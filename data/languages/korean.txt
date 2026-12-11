@@ -841,6 +841,9 @@ Afterimage pop
 Agree
 == 동의
 
+Ahead
+== 앞쪽
+
 Aim
 == 조준
 
@@ -1827,6 +1830,9 @@ Behavior
 
 Behavior type
 == 동작 유형
+
+Behind
+== 뒤쪽
 
 Benchmark frame times for number of seconds to file, then quit
 == 지정된 초 동안의 프레임 시간을 파일에 벤치마크한 후 종료합니다
@@ -3643,6 +3649,9 @@ Could not stage configuration restore.
 Could not start the directory migration
 == 디렉터리 이동을 시작할 수 없습니다
 
+Count
+== 숫자
+
 Count players only
 == 관전자만 카운트
 
@@ -4470,6 +4479,9 @@ Display modes
 
 Display options
 == 표시 옵션
+
+Display style
+== 표시 스타일
 
 Display your race time
 == 레이스 시간 표시
@@ -7003,6 +7015,12 @@ Gores
 Gores actor
 == 고어스 액터
 
+Gores ahead/behind panel opacity
+== Gores 앞뒤 패널 불투명도
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Gores 앞뒤 패널 스타일 (0=숫자, 1=Tee 스킨)
+
 Gores auto weapon switch
 == Gores 자동 무기 전환
 
@@ -9406,6 +9424,9 @@ Maximum rows
 Maximum team size.
 == 최대 팀 규모
 
+Maximum Tees shown per side in Gores ahead/behind panel
+== Gores 앞뒤 패널에서 한쪽당 표시할 최대 Tee 수
+
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == 편집기 기록의 최대 실행 취소 단계 (편집기, 봉투 편집기, 서버 설정 편집기는 독립적)
 
@@ -10645,6 +10666,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 인증된 클라이언트만 투표 허용
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Gores 앞뒤 패널에서 얼지 않은 Tee만 집계
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 자유 관전에만 적용되고 일반 플레이에는 영향이 없습니다. 영화식 부드러움을 0으로 두면 즉시 반응합니다.
 
@@ -10662,6 +10686,9 @@ Only show after joining a team
 
 Only show favorite maps
 == 즐겨찾기 맵만 표시
+
+Only show Gores ahead/behind panel in a non-zero team
+== 0번 외의 팀에서만 Gores 앞뒤 패널 표시
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == 친구 및 팀 필터와 관계없이 나를 언급한 메시지, 귓속말, 내가 보낸 메시지만 표시하며 시스템 메시지와 차단 설정은 유지
@@ -14344,6 +14371,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == 고급 번역 옵션 표시
 
+Show ahead/behind Tees
+== 앞뒤 Tee 패널 표시
+
 Show air jump indicator
 == 공중 점프 표시기 표시
 
@@ -14661,6 +14691,9 @@ Show ghost
 
 Show ghost direction
 == 고스트 방향 표시
+
+Show Gores ahead/behind Tee panel
+== Gores 앞뒤 Tee 패널 표시
 
 Show Gores drown board
 == Gores 익사 보드 표시
@@ -16612,6 +16645,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == 이 서버에서는 팀 모드 변경이 비활성화되었습니다
 
+Team only
+== 팀 내에서만 표시
+
 Team save already in progress
 == 팀 저장이 이미 진행 중입니다
 
@@ -16708,6 +16744,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Tee 크기
 
+Tee skins
+== Tee 스킨
+
 Tee status bar
 == Tee 상태 표시줄
 
@@ -16728,6 +16767,9 @@ Tee Trails
 
 Tee trails
 == 티 흔적
+
+Tees per side
+== 한쪽당 표시 Tee 수
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Teeworlds 0.7 난이도 (0 = 캐주얼, 1 = 보통, 2 = 경쟁)
@@ -18135,6 +18177,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == 해동 타일 외곽선 두께
+
+Unfrozen Tees only
+== 얼지 않은 Tee만 집계
 
 Unhookable tile outline color
 == 갈고리 불가 타일 외곽선 색상

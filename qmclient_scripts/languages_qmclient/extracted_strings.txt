@@ -283,6 +283,7 @@ After hammer fly, whether dummy switches back to previous weapon
 After uploading again, use: reload or hot_reload
 Afterimage pop
 Agree
+Ahead
 Aim
 Aim bind
 Air jump
@@ -619,6 +620,7 @@ Bearer API key
 Before I die
 Behavior
 Behavior type
+Behind
 Benchmark frame times for number of seconds to file, then quit
 Best
 Best quality (all-intra 4:4:4 / MP4)
@@ -1243,6 +1245,7 @@ Could not save title credential
 Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 Could not start the directory migration
+Count
 Count players only
 Countries
 Country flag for grouping this community (ISO 3166-1 numeric)
@@ -1525,6 +1528,7 @@ Display locations and blocking options
 Display mode
 Display modes
 Display options
+Display style
 Display your race time
 Displays connection quality grade
 Displays current position
@@ -2387,6 +2391,8 @@ Go to keyframe
 Go!
 Gores
 Gores actor
+Gores ahead/behind panel opacity
+Gores ahead/behind panel style (0=count, 1=Tee skins)
 Gores auto weapon switch
 Gores drown board
 Gores Mode
@@ -3211,6 +3217,7 @@ Maximum players shown in the Gores team drown board
 Maximum reduction
 Maximum rows
 Maximum team size.
+Maximum Tees shown per side in Gores ahead/behind panel
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 may cause delay
 Measure a fixed cold glyph batch with performance diagnostics enabled
@@ -3640,6 +3647,7 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
 Only allow authorized clients to vote
+Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
 Only multi-action
@@ -3648,6 +3656,7 @@ Only save ghost if better than previous record
 Only save improvements
 Only show after joining a team
 Only show favorite maps
+Only show Gores ahead/behind panel in a non-zero team
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 Only show messages related to me
 Only show outlines in the entities layer
@@ -4895,6 +4904,7 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 Show a subtle shimmer on title text
 Show advanced translation options
+Show ahead/behind Tees
 Show air jump indicator
 Show all
 Show all buttons
@@ -5002,6 +5012,7 @@ Show generated skin outline for local tees
 Show generated skin outline for other tees
 Show ghost
 Show ghost direction
+Show Gores ahead/behind Tee panel
 Show Gores drown board
 Show graphics library warnings and errors if GPU supports (0 = none, 1 = minimal, 2 = impacting performance, 3 = verbose, 4 = all).
 Show grenade and laser trajectory preview
@@ -5666,6 +5677,7 @@ Team message text gradient color
 Team mode can't be changed while racing
 Team mode change disabled
 Team mode change is disabled on this server.
+Team only
 Team Ready
 Team save already in progress
 Team save disabled for teams in practice mode
@@ -5699,6 +5711,7 @@ Tee cry
 Tee freeze probe
 Tee icon size in frozen Tee HUD (default 15)
 Tee size
+Tee skins
 Tee status bar
 Tee to Tee
 Tee trail color
@@ -5706,6 +5719,7 @@ Tee trail color mode (1=Solid, 2=Current Tee color, 3=Rainbow, 4=Tee speed, 5=Ra
 Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy magic, 6=Aurora, 7=Ink, 8=Ignis, 9=Stardust, 10=Black Flash)
 Tee Trails
 Tee trails
+Tees per side
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 Tele
 Teleport
@@ -6182,6 +6196,7 @@ Unfreeze
 Unfreeze opacity
 Unfreeze tile outline color
 Unfreeze tile outline width
+Unfrozen Tees only
 Unhookable tile outline color
 Unhookable tile outline width
 Unhookable tiles

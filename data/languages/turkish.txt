@@ -841,6 +841,9 @@ Afterimage pop
 Agree
 == Kabul Et
 
+Ahead
+== Önde
+
 Aim
 == Nişan al
 
@@ -1827,6 +1830,9 @@ Behavior
 
 Behavior type
 == Davranış türü
+
+Behind
+== Arkada
 
 Benchmark frame times for number of seconds to file, then quit
 == Belirtilen saniye sayısı boyunca kare sürelerini dosyaya benchmark et, ardından çık
@@ -3643,6 +3649,9 @@ Could not stage configuration restore.
 Could not start the directory migration
 == Dizin taşıması başlatılamadı
 
+Count
+== Sayı
+
 Count players only
 == Sadece oyuncuları say
 
@@ -4470,6 +4479,9 @@ Display modes
 
 Display options
 == Görüntü seçenekleri
+
+Display style
+== Görünüm stili
 
 Display your race time
 == Yarış sürenizi gösterir
@@ -7003,6 +7015,12 @@ Gores
 Gores actor
 == Gores aktörü
 
+Gores ahead/behind panel opacity
+== Gores önde/arkada panel opaklığı
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Gores önde/arkada panel stili (0=sayı, 1=Tee görünümleri)
+
 Gores auto weapon switch
 == Gores otomatik silah değiştirme
 
@@ -9406,6 +9424,9 @@ Maximum rows
 Maximum team size.
 == Maksimum takım boyutu.
 
+Maximum Tees shown per side in Gores ahead/behind panel
+== Gores önde/arkada panelinde taraf başına gösterilen en fazla Tee sayısı
+
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == Düzenleyici geçmişinde maksimum geri alma adımı (düzenleyici, zarf düzenleyicisi ve sunucu ayarları düzenleyicisi bağımsızdır)
 
@@ -10645,6 +10666,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Yalnızca yetkili istemcilerin oy kullanmasına izin ver
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Gores önde/arkada panelinde yalnızca donmamış Tee'leri say
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Yalnızca serbest izlemeyi etkiler, normal oyunu değil; sinematik yumuşatmayı 0 yaparsan kamera anında tepki verir.
 
@@ -10662,6 +10686,9 @@ Only show after joining a team
 
 Only show favorite maps
 == Yalnızca favori haritaları göster
+
+Only show Gores ahead/behind panel in a non-zero team
+== Gores önde/arkada panelini yalnızca sıfır olmayan takımda göster
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Arkadaş ve takım filtrelerinden bağımsız olarak yalnızca bahsetmeleri, özel mesajları ve kendi mesajlarını göster; sistem mesajlarını ve susturma ayarlarını koru
@@ -14344,6 +14371,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == Gelişmiş çeviri seçeneklerini göster
 
+Show ahead/behind Tees
+== Öndeki/arkadaki Tee panelini göster
+
 Show air jump indicator
 == Havada zıplama göstergesini göster
 
@@ -14661,6 +14691,9 @@ Show ghost
 
 Show ghost direction
 == Hayalet yönünü göster
+
+Show Gores ahead/behind Tee panel
+== Gores öndeki/arkadaki Tee panelini göster
 
 Show Gores drown board
 == Gores boğulma panosunu göster
@@ -16612,6 +16645,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == Bu sunucuda takım modu değişikliği devre dışı.
 
+Team only
+== Yalnızca takımda
+
 Team save already in progress
 == Takım kaydetme zaten devam ediyor
 
@@ -16708,6 +16744,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Tee boyutu
 
+Tee skins
+== Tee görünümleri
+
 Tee status bar
 == Tee durum çubuğu
 
@@ -16728,6 +16767,9 @@ Tee Trails
 
 Tee trails
 == Tee izleri
+
+Tees per side
+== Taraf başına Tee
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Teeworlds 0.7 zorluk seviyesi (0 = Gündelik, 1 = Normal, 2 = Rekabetçi).
@@ -18135,6 +18177,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == Çözme karolarının kenar kalınlığı
+
+Unfrozen Tees only
+== Yalnızca donmamış Tee'ler
 
 Unhookable tile outline color
 == Kancalanamaz karoların kenar rengi

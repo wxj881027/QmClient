@@ -1,3 +1,5 @@
+#include <game/client/components/hud_editor.h>
+#include <game/client/components/qmclient/gores_relative_progress.h>
 #include <game/client/components/qmclient/map_progress.h>
 
 #include <gtest/gtest.h>
@@ -404,4 +406,78 @@ TEST(QmMapProgress, OneWayRestrictionsAreRespectedAndEmptyMapsStayUnknown)
 	Empty.Finalize();
 	QmMapProgress::CPlayer Player;
 	EXPECT_FALSE(MoveProgressPlayer(Player, Empty, 0).m_Valid);
+}
+
+TEST(QmGoresRelativeProgress, VisibilityRespectsGoresModeAndTeamOnly)
+{
+	EXPECT_FALSE(QmGoresRelativeProgress::IsPanelVisible(false, true, 1, false));
+	EXPECT_FALSE(QmGoresRelativeProgress::IsPanelVisible(true, false, 1, false));
+	EXPECT_FALSE(QmGoresRelativeProgress::IsPanelVisible(true, true, -1, false));
+	EXPECT_FALSE(QmGoresRelativeProgress::IsPanelVisible(true, true, NUM_DDRACE_TEAMS, false));
+	EXPECT_TRUE(QmGoresRelativeProgress::IsPanelVisible(true, true, TEAM_FLOCK, false));
+	EXPECT_FALSE(QmGoresRelativeProgress::IsPanelVisible(true, true, TEAM_FLOCK, true));
+	EXPECT_TRUE(QmGoresRelativeProgress::IsPanelVisible(true, true, 1, true));
+}
+
+TEST(QmGoresRelativeProgress, SplitsAndOrdersAheadAndBehindByDistanceDelta)
+{
+	const QmGoresRelativeProgress::SPlayerSample aSamples[] = {
+		{0, 1, 50, false}, // 自己：排除
+		{1, 1, 20, false}, // 前面 30
+		{2, 1, 40, false}, // 前面 10
+		{3, 1, 50, false}, // 同距：不计
+		{4, 1, 80, true}, // 后面 30（冻结）
+		{5, 1, 60, false}, // 后面 10
+		{6, 2, 10, false}, // 其他队：排除
+		{7, 1, -1, false}, // 无效距离：排除
+		{8, 1, QmMapProgress::INF, false}, // 不可达：排除
+	};
+	QmGoresRelativeProgress::SFilter Filter;
+	Filter.m_TeamOnly = true;
+	Filter.m_UnfrozenOnly = false;
+
+	const auto Summary = QmGoresRelativeProgress::BuildSummary(0, 1, 50, aSamples, Filter);
+	ASSERT_EQ(Summary.m_AheadCount, 2);
+	EXPECT_EQ(Summary.m_aAhead[0].m_ClientId, 2);
+	EXPECT_EQ(Summary.m_aAhead[0].m_DistanceDelta, 10);
+	EXPECT_EQ(Summary.m_aAhead[1].m_ClientId, 1);
+	EXPECT_EQ(Summary.m_aAhead[1].m_DistanceDelta, 30);
+
+	ASSERT_EQ(Summary.m_BehindCount, 2);
+	EXPECT_EQ(Summary.m_aBehind[0].m_ClientId, 5);
+	EXPECT_EQ(Summary.m_aBehind[0].m_DistanceDelta, 10);
+	EXPECT_FALSE(Summary.m_aBehind[0].m_Frozen);
+	EXPECT_EQ(Summary.m_aBehind[1].m_ClientId, 4);
+	EXPECT_EQ(Summary.m_aBehind[1].m_DistanceDelta, 30);
+	EXPECT_TRUE(Summary.m_aBehind[1].m_Frozen);
+}
+
+TEST(QmGoresRelativeProgress, UnfrozenOnlyFilterExcludesFrozenTees)
+{
+	const QmGoresRelativeProgress::SPlayerSample aSamples[] = {
+		{1, TEAM_FLOCK, 15, true},
+		{2, TEAM_FLOCK, 25, false},
+		{3, TEAM_FLOCK, 70, true},
+		{4, TEAM_FLOCK, 80, false},
+	};
+	QmGoresRelativeProgress::SFilter Filter;
+	Filter.m_TeamOnly = false;
+	Filter.m_UnfrozenOnly = true;
+
+	const auto Summary = QmGoresRelativeProgress::BuildSummary(0, TEAM_FLOCK, 50, aSamples, Filter);
+	ASSERT_EQ(Summary.m_AheadCount, 1);
+	EXPECT_EQ(Summary.m_aAhead[0].m_ClientId, 2);
+	ASSERT_EQ(Summary.m_BehindCount, 1);
+	EXPECT_EQ(Summary.m_aBehind[0].m_ClientId, 4);
+}
+
+TEST(QmGoresRelativeProgress, DisplayModeAndHudEditorTokenRoundTrip)
+{
+	EXPECT_EQ(QmGoresRelativeProgress::ResolveDisplayMode(0), QmGoresRelativeProgress::EDisplayMode::COUNT);
+	EXPECT_EQ(QmGoresRelativeProgress::ResolveDisplayMode(1), QmGoresRelativeProgress::EDisplayMode::TEES);
+	EXPECT_EQ(QmGoresRelativeProgress::ResolveDisplayMode(99), QmGoresRelativeProgress::EDisplayMode::COUNT);
+
+	const char *pToken = QmHudEditor::ElementToken(EHudEditorElement::GoresRelativeProgress);
+	EXPECT_STREQ(pToken, "gores_relative_progress");
+	EXPECT_EQ(QmHudEditor::ElementFromToken(pToken), static_cast<int>(EHudEditorElement::GoresRelativeProgress));
 }

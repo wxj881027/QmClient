@@ -841,6 +841,9 @@ Afterimage pop
 Agree
 == 同意
 
+Ahead
+== 前方
+
 Aim
 == エイム
 
@@ -1827,6 +1830,9 @@ Behavior
 
 Behavior type
 == 動作タイプ
+
+Behind
+== 後方
 
 Benchmark frame times for number of seconds to file, then quit
 == 指定秒数のフレームタイムベンチマークをファイルに出力して終了
@@ -3643,6 +3649,9 @@ Could not stage configuration restore.
 Could not start the directory migration
 == ディレクトリの移動を開始できませんでした
 
+Count
+== 人数
+
 Count players only
 == プレイヤーのみカウント
 
@@ -4470,6 +4479,9 @@ Display modes
 
 Display options
 == 表示オプション
+
+Display style
+== 表示スタイル
 
 Display your race time
 == レースタイムを表示
@@ -7003,6 +7015,12 @@ Gores
 Gores actor
 == ゴアアクター
 
+Gores ahead/behind panel opacity
+== Gores 前後パネルの不透明度
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Gores 前後パネルの表示形式（0=人数、1=Tee スキン）
+
 Gores auto weapon switch
 == Gores 自動武器切り替え
 
@@ -9406,6 +9424,9 @@ Maximum rows
 Maximum team size.
 == 最大チームサイズ。
 
+Maximum Tees shown per side in Gores ahead/behind panel
+== Gores 前後パネルの片側に表示する最大 Tee 数
+
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == エディター履歴の最大アンドゥステップ数（エディター、エンベロープエディター、サーバー設定エディターは独立しています）
 
@@ -10645,6 +10666,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 認証されたクライアントのみ投票を許可
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Gores 前後パネルで未凍結の Tee のみを集計
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 影響するのは自由観戦だけで、通常のプレイは変わりません。映画的平滑度を 0 にすると即時反応に戻ります。
 
@@ -10662,6 +10686,9 @@ Only show after joining a team
 
 Only show favorite maps
 == お気に入りマップのみ表示
+
+Only show Gores ahead/behind panel in a non-zero team
+== 0 以外のチーム所属時のみ Gores 前後パネルを表示
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == フレンドやチームのフィルターに関係なく、自分への呼びかけ、ささやき、自分の発言のみ表示。システムメッセージとミュート設定は維持
@@ -14344,6 +14371,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == 高度な翻訳オプションを表示
 
+Show ahead/behind Tees
+== 前後の Tee パネルを表示
+
 Show air jump indicator
 == 空中ジャンプインジケーターを表示
 
@@ -14661,6 +14691,9 @@ Show ghost
 
 Show ghost direction
 == ゴーストの向きを表示
+
+Show Gores ahead/behind Tee panel
+== Gores の前後 Tee パネルを表示
 
 Show Gores drown board
 == Gores 溺死ボードを表示
@@ -16612,6 +16645,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == このサーバーではチームモード変更は無効です。
 
+Team only
+== チーム内のみ表示
+
 Team save already in progress
 == チーム保存は既に進行中です
 
@@ -16708,6 +16744,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Tee サイズ
 
+Tee skins
+== Tee スキン
+
 Tee status bar
 == Tee ステータスバー
 
@@ -16728,6 +16767,9 @@ Tee Trails
 
 Tee trails
 == Tee の軌跡
+
+Tees per side
+== 片側の最大 Tee 表示数
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Teeworlds 0.7 難易度レベル（0 = カジュアル、1 = ノーマル、2 = 競技）
@@ -18135,6 +18177,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == 解凍タイルの輪郭幅
+
+Unfrozen Tees only
+== 未凍結の Tee のみ集計
 
 Unhookable tile outline color
 == フック不可タイルの輪郭色

@@ -841,6 +841,9 @@ Afterimage pop
 Agree
 == 同意
 
+Ahead
+== 前方
+
 Aim
 == 瞄準
 
@@ -1827,6 +1830,9 @@ Behavior
 
 Behavior type
 == 行為類型
+
+Behind
+== 後方
 
 Benchmark frame times for number of seconds to file, then quit
 == 將指定秒數的幀時間基準寫入文件，然後退出
@@ -3643,6 +3649,9 @@ Could not stage configuration restore.
 Could not start the directory migration
 == 無法啟動目錄遷移
 
+Count
+== 數量
+
 Count players only
 == 不計旁觀者
 
@@ -4470,6 +4479,9 @@ Display modes
 
 Display options
 == 顯示選項
+
+Display style
+== 顯示樣式
 
 Display your race time
 == 顯示你的比賽時間
@@ -7003,6 +7015,12 @@ Gores
 Gores actor
 == 演員模式
 
+Gores ahead/behind panel opacity
+== Gores 前後 Tee 面板透明度
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Gores 前後 Tee 面板樣式（0=數量，1=Tee 皮膚）
+
 Gores auto weapon switch
 == Gores 自動武器切換
 
@@ -9406,6 +9424,9 @@ Maximum rows
 Maximum team size.
 == 最大隊伍規模
 
+Maximum Tees shown per side in Gores ahead/behind panel
+== Gores 前後 Tee 面板單側最多顯示的 Tee 數量
+
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == 編輯器歷史記錄中的最大撤銷次數（編輯器、包絡編輯器和伺服器設置編輯器不共享）
 
@@ -10645,6 +10666,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 只允許經過授權的客戶端進行投票
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Gores 前後 Tee 面板僅統計未凍結的 Tee
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 錄影片或看回放時用中等平滑，日常觀戰保持低值；覺得鏡頭拖沓就把平滑度降到 20 以下。
 
@@ -10662,6 +10686,9 @@ Only show after joining a team
 
 Only show favorite maps
 == 僅顯示收藏地圖
+
+Only show Gores ahead/behind panel in a non-zero team
+== 僅在非 0 號隊伍中顯示 Gores 前後 Tee 面板
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == 只看提到自己、私聊和自己發出的聊天，忽略僅好友或僅隊伍的篩選。系統訊息照常顯示，已靜音的玩家仍然隱藏。
@@ -14344,6 +14371,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == 顯示進階翻譯選項
 
+Show ahead/behind Tees
+== 顯示前後 Tee 面板
+
 Show air jump indicator
 == 顯示空中跳指示器
 
@@ -14661,6 +14691,9 @@ Show ghost
 
 Show ghost direction
 == 顯示影子朝向
+
+Show Gores ahead/behind Tee panel
+== 顯示 Gores 前後 Tee 統計面板
 
 Show Gores drown board
 == 顯示 Gores 落水榜
@@ -16612,6 +16645,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == 本伺服器已禁用隊伍模式切換
 
+Team only
+== 僅在隊內顯示
+
 Team save already in progress
 == 隊伍存檔尚未完成
 
@@ -16708,6 +16744,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Tee 大小
 
+Tee skins
+== Tee 皮膚
+
 Tee status bar
 == Tee 狀態欄
 
@@ -16728,6 +16767,9 @@ Tee Trails
 
 Tee trails
 == Tee 軌跡
+
+Tees per side
+== 單側顯示 Tee 數
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Teeworlds 的難度級別 0.7（0：休閒，1：普通，2：競技）
@@ -18135,6 +18177,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == 解凍方塊的描邊寬度
+
+Unfrozen Tees only
+== 僅計算未凍結的 Tee
 
 Unhookable tile outline color
 == 不可鉤方塊描邊顏色
