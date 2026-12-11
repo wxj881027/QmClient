@@ -83,7 +83,6 @@
 #include <engine/favorites.h>
 #include <engine/friends.h>
 #include <engine/gfx/image_manipulation.h>
-#include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/graphics.h>
 #include <engine/map.h>
 #include <engine/serverbrowser.h>
@@ -92,6 +91,7 @@
 #include <engine/shared/csv.h>
 #include <engine/shared/protocol_ex.h>
 #include <engine/shared/qm_background_refresh.h>
+#include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/sound.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
@@ -3035,6 +3035,8 @@ void CGameClient::RenderQmMonitoringHud()
 	if(!g_Config.m_ClShowPerf)
 		return;
 
+	// 地图编辑器不会运行游戏组件的 OnRender，图表绘制时补上同一采样入口。
+	m_QmMonitoring.OnRender();
 	const SQmMonitoringHudLayout Layout = QmComputeMonitoringHudLayout(
 		Graphics()->ScreenWidth(),
 		Graphics()->ScreenHeight());
