@@ -190,8 +190,9 @@ TEST(QmHudPresentationSource, MediaIslandUsesContinuousPresentationState)
 	EXPECT_NE(IslandBody.find("ExitTimeScale"), std::string::npos);
 	EXPECT_EQ(IslandBody.find("EUiAnimInterruptPolicy::QUEUE"), std::string::npos);
 
-	// 武器切换弹簧动画已移除：武器图标回到固定缩放与 40% 非当前透明度，
-	// 旧的按时间戳启动动画的实现与新的 presentation state 都不应重新出现。
+	// 武器栏由独立的单视口动画状态驱动，防止旧时间戳或全局动画节点重新接入 HUD。
+	EXPECT_NE(Header.find("qm_hud_weapon_bar::CAnimation"), std::string::npos);
+	EXPECT_EQ(Header.find("m_aHudWeaponSwitchStartTimes"), std::string::npos);
 	EXPECT_EQ(Source.find("m_aHudWeaponSwitchStartTimes"), std::string::npos);
 	EXPECT_EQ(Source.find("HudActiveWeaponSwitchScale"), std::string::npos);
 	EXPECT_EQ(Source.find("HudWeaponPresentationNodeKey"), std::string::npos);

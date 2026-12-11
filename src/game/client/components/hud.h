@@ -23,6 +23,7 @@
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/hud_island_soft_body.h>
 #include <game/client/components/qmclient/hud_map_progress.h>
+#include <game/client/components/qmclient/hud_weapon_bar_anim.h>
 #include <game/client/components/qmclient/media_cover_spin.h>
 #include <game/client/components/system_media_controls.h>
 #include <game/client/ui_rect.h>
@@ -627,6 +628,7 @@ private:
 	int m_AirjumpEmptyOffset;
 	int m_aWeaponOffset[NUM_WEAPONS];
 	vec2 m_aWeaponHudSize[NUM_WEAPONS];
+	qm_hud_weapon_bar::CAnimation m_WeaponBarAnim;
 	int m_EndlessJumpOffset;
 	int m_EndlessHookOffset;
 	int m_JetpackOffset;
