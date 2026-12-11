@@ -329,7 +329,12 @@ namespace qm_card_order
 		std::vector<int> vIdx(m_vEntries.size());
 		for(size_t i = 0; i < m_vEntries.size(); ++i)
 			vIdx[i] = (int)i;
-		std::stable_sort(vIdx.begin(), vIdx.end(), [&](int a, int b) {
+		NormalizeColumns(vIdx);
+	}
+
+	void CModel::NormalizeColumns(std::vector<int> &vIndices)
+	{
+		std::stable_sort(vIndices.begin(), vIndices.end(), [&](int a, int b) {
 			const char *pTabA = m_vEntries[a].m_pDefaultTab != nullptr ? m_vEntries[a].m_pDefaultTab : "";
 			const char *pTabB = m_vEntries[b].m_pDefaultTab != nullptr ? m_vEntries[b].m_pDefaultTab : "";
 			const int TabCmp = str_comp(pTabA, pTabB);
@@ -343,7 +348,7 @@ namespace qm_card_order
 		int CurCol = -1;
 		int CurOrder = 0;
 		bool Changed = false;
-		for(int i : vIdx)
+		for(int i : vIndices)
 		{
 			const char *pEntryTab = m_vEntries[i].m_pDefaultTab != nullptr ? m_vEntries[i].m_pDefaultTab : "";
 			if(pCurTab == nullptr || str_comp(pEntryTab, pCurTab) != 0 || m_vEntries[i].m_Column != CurCol)
@@ -580,29 +585,34 @@ namespace qm_card_order
 		const bool Parsed = ParsedModel.LoadExplicit(pStr, vDefaults);
 
 		std::vector<SEntry> vMerged;
-		std::vector<SEntry> vNewDefaults;
+		std::vector<int> vNormalizeIndices;
+		std::vector<int> vNewDefaultIndices;
 		vMerged.reserve(vDefaults.size());
+		vNormalizeIndices.reserve(vDefaults.size());
 		for(const SEntry &Default : vDefaults)
 		{
 			if(Default.m_pStableId == nullptr)
 				continue;
+			const int Index = static_cast<int>(vMerged.size());
 			const int ParsedIndex = ParsedModel.FindByStableId(Default.m_pStableId);
 			if(ParsedIndex < 0)
 			{
-				vNewDefaults.push_back(Default);
+				vNewDefaultIndices.push_back(Index);
+				vMerged.push_back(Default);
 				continue;
 			}
 
 			SEntry Entry = ParsedModel.Entry(ParsedIndex);
 			if(Entry.m_pDefaultTab == nullptr)
 				Entry.m_pDefaultTab = Default.m_pDefaultTab;
+			vNormalizeIndices.push_back(Index);
 			vMerged.push_back(Entry);
 		}
 
-		// 同一列中序号相同时，已保存的卡片排在新增的默认卡片之前。
-		vMerged.insert(vMerged.end(), vNewDefaults.begin(), vNewDefaults.end());
+		// 保留注册表的条目顺序，仅在列内序号冲突时优先排列已保存的卡片。
+		vNormalizeIndices.insert(vNormalizeIndices.end(), vNewDefaultIndices.begin(), vNewDefaultIndices.end());
 		ParsedModel.SetEntries(std::move(vMerged));
-		ParsedModel.NormalizeColumns();
+		ParsedModel.NormalizeColumns(vNormalizeIndices);
 		ParsedModel.ClearDirty();
 		SwapContent(ParsedModel);
 		return Parsed;
