@@ -1441,8 +1441,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == Автоматически создавать CSV при завершении игры
 
-Auto-enable after
-== Автовключение через
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == Через сколько минут после входа в игру автоматически включать защиту от самоубийства (0 = никогда)
@@ -8962,9 +8962,6 @@ Lock team
 Lock the team so other players cannot join directly
 == Закрыть команду, чтобы другие игроки не могли войти напрямую
 
-Lock until protection is off
-== Lock until protection is off
-
 Locked
 == Заблокировано
 
@@ -10665,6 +10662,9 @@ On
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == На одну клавишу можно повесить несколько команд, поэтому удаляйте отдельные записи в Назначенные действия, а не очищайте клавишу.
+
+One-key toggle
+== One-key toggle
 
 Online
 == В сети
@@ -14110,6 +14110,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == Отделить от Dynamic Island
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == Разделяйте запятыми
 
@@ -15901,8 +15904,14 @@ Solo split enter key
 Solo split key
 == Клавиша соло-разделения
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == Клавиша выхода из соло-разделения
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == Некоторые шрифты не удалось загрузить. Подробности смотрите в локальной консоли.

@@ -543,6 +543,36 @@ turkish = "0 = never"
 polish = "0 = never"
 
 [[message]]
+key = "Auto-enable after joining"
+[message.translations]
+simplified_chinese = "进服后自动开启"
+traditional_chinese = "進服後自動開啟"
+
+[[message]]
+key = "One-key toggle"
+[message.translations]
+simplified_chinese = "一键轮换"
+traditional_chinese = "一鍵輪換"
+
+[[message]]
+key = "Separate enter and leave keys"
+[message.translations]
+simplified_chinese = "双按键切换"
+traditional_chinese = "雙按鍵切換"
+
+[[message]]
+key = "Solo split toggle key"
+[message.translations]
+simplified_chinese = "单刷模式轮换按键"
+traditional_chinese = "單刷模式輪換按鍵"
+
+[[message]]
+key = "Solo split key layout (0: one key, 1: separate enter and leave keys)"
+[message.translations]
+simplified_chinese = "单刷模式按键布局（0：一键轮换，1：双按键切换）"
+traditional_chinese = "單刷模式按鍵配置（0：一鍵輪換，1：雙按鍵切換）"
+
+[[message]]
 key = "1% low"
 [message.translations]
 simplified_chinese = "1% 最低帧"

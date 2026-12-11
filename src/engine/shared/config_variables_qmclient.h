@@ -573,6 +573,7 @@ MACRO_CONFIG_INT(QmHudNotificationsShowPrompts, qm_hud_notifications_show_prompt
 MACRO_CONFIG_INT(QmHudNotificationsShowUnknown, qm_hud_notifications_show_unknown, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification bar shows unknown server messages")
 MACRO_CONFIG_INT(QmHudNotificationsCompatSolo, qm_hud_notifications_compat_solo, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Compatible with single-player area hints from other servers")
 MACRO_CONFIG_INT(QmSoloSplitRestoreTeam, qm_solo_split_restore_team, 0, 0, 63, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team used when leaving solo split mode")
+MACRO_CONFIG_INT(QmSoloSplitKeyMode, qm_solo_split_key_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Solo split key layout (0: one key, 1: separate enter and leave keys)")
 MACRO_CONFIG_INT(QmSoloSplitLinkDummy, qm_solo_split_link_dummy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Connect dummy automatically for solo split mode")
 MACRO_CONFIG_INT(QmSoloSplitAutoTeamLock, qm_solo_split_auto_team_lock, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Lock both teams immediately when entering solo split mode")
 MACRO_CONFIG_COL(QmHudNotificationsBgColor, qm_hud_notifications_bg_color, 0x99000000, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Notification bar background color")

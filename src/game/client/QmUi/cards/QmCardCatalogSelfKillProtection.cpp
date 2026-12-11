@@ -103,13 +103,18 @@ void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeigh
 	if(Flow.Control("self-kill-protection-auto-delay", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "self-kill-protection-auto-delay", &LabelColumn, Localize("Auto-enable after"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+		const char *pHint = Localize("0 = never");
+		const float HintWidth = std::min(LabelColumn.w * 0.35f, TextRender()->TextWidth(HintSize, pHint));
+		CUIRect HintColumn;
+		LabelColumn.VSplitRight(HintWidth + HintSize * 0.25f, &LabelColumn, &HintColumn);
+		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "self-kill-protection-auto-delay", &LabelColumn, Localize("Auto-enable after joining"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+		if(Flow.Drawing())
+			DoSettingsInlineHint(Ui(), "self-kill-protection-auto-delay", HintColumn, 0.0f, pHint, HintSize);
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_AutoDelayInputId, &Row, &g_Config.m_QmSelfKillAutoDelay, &LabelColumn);
 		RenderQmSettingsSliderWithValueInput(&s_AutoDelayInputId, ControlColumn, &g_Config.m_QmSelfKillAutoDelay, 0, 60, "min", PrewarmOnly);
 	}
 	Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
-	Flow.Text("self-kill-protection-auto-delay-hint", Localize("0 = never"), 0.0f, HintSize, ui_token::settings::RowGap(LineSpacing), MeasureHint, DrawHint);
 	Flow.Text("self-kill-protection-hint", Localize("Protection only applies after crossing the start line. Fast practice still resets normally."), 0.0f, HintSize, 0.0f, MeasureHint, DrawHint);
 }
 

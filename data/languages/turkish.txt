@@ -1441,8 +1441,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == Oyun sonunda otomatik CSV oluştur
 
-Auto-enable after
-== Otomatik açma süresi
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == Oyun içinde bu kadar dakika sonra intihar korumasını otomatik aç (0 = hiçbir zaman)
@@ -8962,9 +8962,6 @@ Lock team
 Lock the team so other players cannot join directly
 == Diğer oyuncular doğrudan katılamasın diye takımı kilitle
 
-Lock until protection is off
-== Lock until protection is off
-
 Locked
 == Kilitli
 
@@ -10665,6 +10662,9 @@ On
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Bir tuş birden çok komut taşıyabilir; tuşu tümden temizlemek yerine Atanmış işlevler altından tek tek sil.
+
+One-key toggle
+== One-key toggle
 
 Online
 == Çevrimiçi
@@ -14110,6 +14110,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == Dynamic Island ayır
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == Virgülle ayır
 
@@ -15901,8 +15904,14 @@ Solo split enter key
 Solo split key
 == Solo bölme tuşu
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == Solo bölmeden çıkma tuşu
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == Bazı yazı tipleri yüklenemedi. Ayrıntılar için yerel konsolu kontrol edin.

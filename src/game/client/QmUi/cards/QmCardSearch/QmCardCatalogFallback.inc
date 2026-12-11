@@ -237,7 +237,7 @@ namespace
 		{Localizable("Press kill 3 times within the window to confirm; the count resets when the window expires.", "Self-kill protection"), nullptr, "连按三次 时间窗 过期重置"},
 		{Localizable("Self-kill off"), nullptr, "关闭自杀 禁止自杀 防误触"},
 		{Localizable("Self-kill on"), nullptr, "开启自杀 允许自杀 解除"},
-		{Localizable("Auto-enable after"), nullptr, "自动开启 开局后 自动拦截 延迟 分钟"},
+		{Localizable("Auto-enable after joining"), nullptr, "进服后自动开启 开局后 自动拦截 延迟 分钟"},
 		{Localizable("0 = never"), nullptr, "0 分钟 永不自动开启"},
 		{Localizable("Only client-initiated K / kill is affected; server commands and map deaths are not.", "Self-kill protection"), nullptr, "跑图 防误触 服务端命令 地图死亡"},
 		{nullptr, "qm_self_kill_auto_delay", nullptr},

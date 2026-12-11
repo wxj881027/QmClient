@@ -488,7 +488,7 @@ Auto-accept team invites by sending /team <n>
 Auto-close chat after unfreeze
 Auto-connect dummy
 Auto-create CSV on game end
-Auto-enable after
+Auto-enable after joining
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 Auto-fetch all players' skins for dummy rotation queue
 Auto-fetch all players' skins for rotation queue
@@ -3059,7 +3059,6 @@ Lock both teams immediately when entering solo split mode
 Lock mouse distance at the moment of the jump.
 Lock team
 Lock the team so other players cannot join directly
-Lock until protection is off
 Locked
 Log output filename
 Log predicted event creation/playback and snapshot confirmation to debug double sounds.
@@ -3647,6 +3646,7 @@ Oldschool
 Omit the typing flag from both tees' outgoing input so other players do not see your typing bubble.
 On
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
+One-key toggle
 Online
 Online friends
 Online Players
@@ -4817,6 +4817,7 @@ Sends a command to the antibot
 Sends a saved .map file from your client to the public test server and reports progress and errors.
 Sensitivity only
 Separate Dynamic Island
+Separate enter and leave keys
 Separate with commas
 Serif
 Server
@@ -5417,7 +5418,9 @@ Solo
 Solo split
 Solo split enter key
 Solo split key
+Solo split key layout (0: one key, 1: separate enter and leave keys)
 Solo split leave key
+Solo split toggle key
 Some fonts could not be loaded. Check the local console for details.
 Some legacy bind wheels could not be migrated.
 Some map images could not be loaded. Check the local console for details.

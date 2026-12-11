@@ -1441,8 +1441,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == Criar CSV automaticamente ao fim do jogo
 
-Auto-enable after
-== Ativar automaticamente após
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == Ativar automaticamente a proteção contra morte após esses minutos na partida (0 = nunca)
@@ -8962,9 +8962,6 @@ Lock team
 Lock the team so other players cannot join directly
 == Bloquear a equipe para impedir entrada direta de outros jogadores
 
-Lock until protection is off
-== Lock until protection is off
-
 Locked
 == Trancado
 
@@ -10665,6 +10662,9 @@ On
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Uma tecla pode ter vários comandos, então remova entradas individuais em Funções atribuídas em vez de limpar a tecla.
+
+One-key toggle
+== One-key toggle
 
 Online
 == Online
@@ -14110,6 +14110,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == Separar Dynamic Island
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == Separe com vírgulas
 
@@ -15901,8 +15904,14 @@ Solo split enter key
 Solo split key
 == Tecla de divisão solo
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == Tecla para sair da divisão solo
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == Algumas fontes não puderam ser carregadas. Verifique o console local para detalhes.

@@ -1471,8 +1471,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == 游戏结束时自动创建 CSV
 
-Auto-enable after
-== 自动开启
+Auto-enable after joining
+== 进服后自动开启
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == 进图多少分钟后自动开启自杀保护（0 = 不自动开启）
@@ -9184,9 +9184,6 @@ Lock team
 Lock the team so other players cannot join directly
 == 锁定队伍，其他玩家不能直接加入
 
-Lock until protection is off
-== 锁定直至关闭保护
-
 Locked
 == 锁定
 
@@ -10947,6 +10944,9 @@ On
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 一个键放多条命令时先确认顺序，避免后一条覆盖前一条的状态；改键后到总览里检查冲突。组合键不要和系统快捷键冲突。
+
+One-key toggle
+== 一键轮换
 
 Online
 == 在线
@@ -14458,6 +14458,9 @@ Sensitivity only
 Separate Dynamic Island
 == 灵动岛分离
 
+Separate enter and leave keys
+== 双按键切换
+
 Separate with commas
 == 用 , 分隔
 
@@ -16258,8 +16261,14 @@ Solo split enter key
 Solo split key
 == 单刷模式按键
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== 单刷模式按键布局（0：一键轮换，1：双按键切换）
+
 Solo split leave key
 == 单刷模式出队按键
+
+Solo split toggle key
+== 单刷模式轮换按键
 
 Some fonts could not be loaded. Check the local console for details.
 == 未能加载某些字体。检查本地控制台以获取详情。

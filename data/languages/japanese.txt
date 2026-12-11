@@ -1441,8 +1441,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == ゲーム終了時に CSV を自動作成
 
-Auto-enable after
-== 自動有効化まで
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == ゲーム参加から何分後に自殺保護を自動で有効にするか（0 = 自動で有効にしない）
@@ -8962,9 +8962,6 @@ Lock team
 Lock the team so other players cannot join directly
 == チームをロックして他のプレイヤーが直接参加できないようにする
 
-Lock until protection is off
-== Lock until protection is off
-
 Locked
 == ロック済み
 
@@ -10665,6 +10662,9 @@ On
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 1 つのキーに複数のコマンドを割り当てられるので、キーを丸ごと消さず割り当て済みの機能で個別に削除します。
+
+One-key toggle
+== One-key toggle
 
 Online
 == オンライン
@@ -14110,6 +14110,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == Dynamic Island から分離
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == カンマで区切る
 
@@ -15901,8 +15904,14 @@ Solo split enter key
 Solo split key
 == ソロスプリットキー
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == ソロスプリット退出キー
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == 一部のフォントを読み込めませんでした。詳細はローカルコンソールを確認してください。

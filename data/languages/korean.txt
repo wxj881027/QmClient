@@ -1441,8 +1441,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == 게임 종료 시 CSV 자동 생성
 
-Auto-enable after
-== 자동 켜기
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == 게임 참가 후 몇 분 뒤에 자살 보호를 자동으로 켤지 (0 = 자동으로 켜지 않음)
@@ -8962,9 +8962,6 @@ Lock team
 Lock the team so other players cannot join directly
 == 다른 플레이어가 직접 가입할 수 없도록 팀 잠그기
 
-Lock until protection is off
-== Lock until protection is off
-
 Locked
 == 잠김
 
@@ -10665,6 +10662,9 @@ On
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 키 하나에 명령을 여러 개 둘 수 있으니, 키를 통째로 지우지 말고 지정된 기능에서 하나씩 삭제하세요.
+
+One-key toggle
+== One-key toggle
 
 Online
 == 온라인
@@ -14110,6 +14110,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == 다이나믹 아일랜드 분리
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == 쉼표로 구분
 
@@ -15901,8 +15904,14 @@ Solo split enter key
 Solo split key
 == 솔로 스플릿 키
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == 솔로 스플릿 퇴장 키
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == 일부 글꼴을 불러올 수 없습니다. 자세한 내용은 로컬 콘솔을 확인하세요.
