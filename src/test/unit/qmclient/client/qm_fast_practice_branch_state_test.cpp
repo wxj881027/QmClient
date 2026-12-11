@@ -120,6 +120,44 @@ TEST(QmFastPracticeRebind, DummyStillReconnectingStaysPending)
 	EXPECT_FALSE(Decision.m_MigrateDummyState);
 }
 
+TEST(QmFastPracticeRenderFreeze, BranchFreezeOverridesServerSnapshotOnBothRenderSources)
+{
+	// 模拟分支世界已深冻结，而服务器快照里的主世界 Tee 未冻结。
+	CCharacterCore BranchCore;
+	BranchCore.m_FreezeEnd = -1;
+	BranchCore.m_DeepFrozen = true;
+	BranchCore.m_LiveFrozen = false;
+	BranchCore.m_IsInFreeze = true;
+	BranchCore.m_Invincible = false;
+
+	struct STestClientData
+	{
+		int m_FreezeEnd;
+		bool m_DeepFrozen;
+		bool m_LiveFrozen;
+		bool m_IsInFreeze;
+		bool m_Invincible;
+		CCharacterCore m_Predicted;
+	};
+
+	STestClientData Client{};
+	Client.m_Predicted.m_FreezeEnd = 0;
+	Client.m_Predicted.m_LiveFrozen = false;
+	Client.m_Predicted.m_Invincible = true;
+
+	QmApplyPracticeRenderFreeze(Client, QmResolvePracticeRenderFreeze(BranchCore));
+
+	// 本地 Tee 的冻结皮肤/武器隐藏读 m_Predicted；HUD 读 ClientData，两份都要一致。
+	EXPECT_EQ(Client.m_FreezeEnd, -1);
+	EXPECT_TRUE(Client.m_DeepFrozen);
+	EXPECT_TRUE(Client.m_IsInFreeze);
+	EXPECT_FALSE(Client.m_Invincible);
+	EXPECT_EQ(Client.m_Predicted.m_FreezeEnd, -1);
+	EXPECT_TRUE(Client.m_Predicted.m_DeepFrozen);
+	EXPECT_TRUE(Client.m_Predicted.m_IsInFreeze);
+	EXPECT_FALSE(Client.m_Predicted.m_Invincible);
+}
+
 TEST(QmFastPracticeRebind, RebindFollowsTheEnabledConnectionNotTheActiveTee)
 {
 	// 启用练习时本体在分身连接上（id 3），主连接是分身（id 5）。之后切换 cl_dummy
@@ -335,7 +373,7 @@ TEST(QmFastPracticeControlledTee, OutOfRangeSlotsAreNeverParticipants)
 TEST(QmFastPracticeEyeEmote, AfkServerBlinkFallsBackToConfiguredEyes)
 {
 	const SQmPracticeEyeEmoteState Override;
-	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_BLINK, true, true, EMOTE_HAPPY, Override, 100), EMOTE_HAPPY);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_BLINK, true, true, false, false, false, EMOTE_HAPPY, Override, 100), EMOTE_HAPPY);
 }
 
 TEST(QmFastPracticeEyeEmote, ExplicitEmoteWinsUntilItsDeadline)
@@ -343,20 +381,35 @@ TEST(QmFastPracticeEyeEmote, ExplicitEmoteWinsUntilItsDeadline)
 	SQmPracticeEyeEmoteState Override;
 	Override.m_Emote = EMOTE_ANGRY;
 	Override.m_EndTick = 120;
-	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_BLINK, true, true, EMOTE_HAPPY, Override, 120), EMOTE_ANGRY);
-	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_BLINK, true, true, EMOTE_HAPPY, Override, 121), EMOTE_HAPPY);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_BLINK, true, true, false, false, false, EMOTE_HAPPY, Override, 120), EMOTE_ANGRY);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_BLINK, true, true, false, false, false, EMOTE_HAPPY, Override, 121), EMOTE_HAPPY);
 }
 
 TEST(QmFastPracticeEyeEmote, InactiveSnapshotUsesConfiguredEyes)
 {
 	const SQmPracticeEyeEmoteState Override;
-	EXPECT_EQ(QmResolvePracticeEyeEmote(-1, false, false, EMOTE_SURPRISE, Override, 100), EMOTE_SURPRISE);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(-1, false, false, false, false, false, EMOTE_SURPRISE, Override, 100), EMOTE_SURPRISE);
 }
 
 TEST(QmFastPracticeEyeEmote, ServerEmoteStillWinsForAnActiveNonAfkTee)
 {
 	const SQmPracticeEyeEmoteState Override;
-	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_PAIN, true, false, EMOTE_HAPPY, Override, 100), EMOTE_PAIN);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_HAPPY, true, false, false, false, false, EMOTE_SURPRISE, Override, 100), EMOTE_HAPPY);
+}
+
+TEST(QmFastPracticeEyeEmote, MainWorldBlinkAndPainDoNotLeakIntoANormalBranchTee)
+{
+	const SQmPracticeEyeEmoteState Override;
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_BLINK, true, false, false, false, false, EMOTE_HAPPY, Override, 100), EMOTE_HAPPY);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_PAIN, true, false, false, false, false, EMOTE_HAPPY, Override, 100), EMOTE_HAPPY);
+}
+
+TEST(QmFastPracticeEyeEmote, BranchFreezeStateDrivesPainAndBlink)
+{
+	const SQmPracticeEyeEmoteState Override;
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_HAPPY, true, false, true, false, true, EMOTE_SURPRISE, Override, 100), EMOTE_PAIN);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_HAPPY, true, false, false, true, true, EMOTE_SURPRISE, Override, 100), EMOTE_PAIN);
+	EXPECT_EQ(QmResolvePracticeEyeEmote(EMOTE_HAPPY, true, false, false, false, true, EMOTE_SURPRISE, Override, 100), EMOTE_BLINK);
 }
 
 TEST(QmFastPracticeEyeEmote, ParsesServerNamesAndCloseAlias)
@@ -398,4 +451,21 @@ TEST(QmFastPracticeDeathTile, NoSavedPointStillPlaysFeedbackWithoutTeleporting)
 	const SQmPracticeDeathTileDecision Decision = QmEvaluatePracticeDeathTile(true, false, false);
 	EXPECT_TRUE(Decision.m_PlayFeedback);
 	EXPECT_FALSE(Decision.m_ReturnToSavedPoint);
+}
+
+TEST(QmFastPracticeInterpolation, MixesTickEndsAndSnapsOverTeleports)
+{
+	CCharacterCore Prev;
+	CCharacterCore Cur;
+	Prev.m_Pos = vec2(0.0f, 0.0f);
+	Cur.m_Pos = vec2(10.0f, 0.0f);
+
+	const vec2 Half = QmPracticeInterpolatedPosition(Prev, Cur, 0.5f);
+	EXPECT_FLOAT_EQ(Half.x, 5.0f);
+	EXPECT_FLOAT_EQ(Half.y, 0.0f);
+
+	Cur.m_Pos = vec2(1000.0f, 0.0f);
+	const vec2 Jump = QmPracticeInterpolatedPosition(Prev, Cur, 0.5f);
+	EXPECT_FLOAT_EQ(Jump.x, 1000.0f);
+	EXPECT_FLOAT_EQ(Jump.y, 0.0f);
 }

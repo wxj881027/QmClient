@@ -453,7 +453,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				static CLineInput s_VoiceServer(g_Config.m_QmVoiceServer, sizeof(g_Config.m_QmVoiceServer));
 				if(!PrewarmOnly && !Ui()->RenderOnly())
 					s_VoiceServer.SetEmptyText("wss://qmclient.icu/ws/voice");
-				ui_widget::InputField(QmClientVoiceTextInputCtx, &s_VoiceServer, ControlCol, "wss://qmclient.icu/ws/voice", BodySize);
+				ui_widget::InputField(QmClientVoiceTextInputCtx, &s_VoiceServer, ControlCol, "wss://qmclient.icu/ws/voice", BodySize, nullptr, true);
 			}
 
 			if(Flow.Control("voice-input-device", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))

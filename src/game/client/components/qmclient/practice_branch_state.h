@@ -35,8 +35,10 @@ inline void QmPracticeSuppressActionInput(CNetObj_PlayerInput &Input, int FireSt
 }
 
 // 练习期间发往真实服务器的输入：保留瞄准与钩子（挂墙本体不会松钩掉落），
-// 释放移动、跳跃、开火与换武器请求。瞄准为零向量时补一个合法方向。
-inline CNetObj_PlayerInput QmBuildPracticeServerLockedInput(const CNetObj_PlayerInput &Source)
+// 释放移动、跳跃与开火。WantedWeapon 由调用方传入进入练习时的可见武器，
+// 让服务器保持在同一条武器上，退出后不会突然变成手枪。
+// 瞄准为零向量时补一个合法方向。
+inline CNetObj_PlayerInput QmBuildPracticeServerLockedInput(const CNetObj_PlayerInput &Source, int WantedWeapon = 0)
 {
 	CNetObj_PlayerInput Input = Source;
 	if(Input.m_TargetX == 0 && Input.m_TargetY == 0)
@@ -44,6 +46,7 @@ inline CNetObj_PlayerInput QmBuildPracticeServerLockedInput(const CNetObj_Player
 	Input.m_Direction = 0;
 	Input.m_Jump = 0;
 	QmPracticeSuppressActionInput(Input, QmPracticeReleasedFireState(Input.m_Fire));
+	Input.m_WantedWeapon = WantedWeapon;
 	return Input;
 }
 
@@ -144,14 +147,22 @@ inline bool QmPracticeEyeEmoteActive(const SQmPracticeEyeEmoteState &Override, i
 	return Override.m_Emote >= 0 && Override.m_Emote < NUM_EMOTES && Override.m_EndTick >= Tick;
 }
 
-// 练习参与者的服务器输入被锁成中性，服务器会长期判它 AFK，并把快照表情固定成眨眼。
-// 因此 AFK 或快照失活时改用本地默认眼睛；手动 /emote 在有效期内优先。
-inline int QmResolvePracticeEyeEmote(int ServerEmote, bool ServerActive, bool ServerAfk, int ConfiguredEmote,
+// 练习参与者的眼睛以分支世界为准：服务器输入被锁成中性后会长期判 AFK，
+// 快照表情固定成眨眼；快照也可能停在主世界的冻结/疼痛表情上。分支里正常
+// 站立时只接受 happy/angry/surprised 这类明确表情，blink/pain 不再泄漏；
+// 真正冻结时由分支核心给出 blink/pain。手动 /emote 在有效期内优先。
+inline int QmResolvePracticeEyeEmote(int ServerEmote, bool ServerActive, bool ServerAfk,
+	bool BranchDeepFrozen, bool BranchLiveFrozen, bool BranchFrozen, int ConfiguredEmote,
 	const SQmPracticeEyeEmoteState &Override, int Tick)
 {
 	if(QmPracticeEyeEmoteActive(Override, Tick))
 		return Override.m_Emote;
-	if(ServerActive && !ServerAfk && ServerEmote >= 0 && ServerEmote < NUM_EMOTES)
+	if(BranchDeepFrozen || BranchLiveFrozen)
+		return EMOTE_PAIN;
+	if(BranchFrozen)
+		return EMOTE_BLINK;
+	if(ServerActive && !ServerAfk && ServerEmote >= 0 && ServerEmote < NUM_EMOTES &&
+		ServerEmote != EMOTE_BLINK && ServerEmote != EMOTE_PAIN)
 		return ServerEmote;
 	return std::clamp(ConfiguredEmote, 0, NUM_EMOTES - 1);
 }
@@ -286,6 +297,57 @@ inline void QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std
 inline bool QmPracticeTickAllowsPredictedEvents(int Tick, int BarrierTick)
 {
 	return Tick > BarrierTick;
+}
+
+// 快速练习参与者的冻结渲染状态。服务器快照的 ReadDDNet 会把主世界时间线的
+// FreezeEnd/Invincible 写进 ClientData 与 m_Predicted；本地/分身 Tee 的冻结皮肤、
+// 武器隐藏和无敌闪光直接读 m_Predicted（players.cpp 的本地路径），所以渲染前
+// 必须把分支核心的这几项同时写回两份。只覆盖 m_FreezeEnd 会让本地 Tee 在快照
+// 节拍上按主世界状态闪成“有武器”。
+struct SQmPracticeRenderFreeze
+{
+	int m_FreezeEnd = 0;
+	bool m_DeepFrozen = false;
+	bool m_LiveFrozen = false;
+	bool m_IsInFreeze = false;
+	bool m_Invincible = false;
+};
+
+inline SQmPracticeRenderFreeze QmResolvePracticeRenderFreeze(const CCharacterCore &BranchCore)
+{
+	SQmPracticeRenderFreeze Freeze;
+	Freeze.m_FreezeEnd = BranchCore.m_FreezeEnd;
+	Freeze.m_DeepFrozen = BranchCore.m_DeepFrozen;
+	Freeze.m_LiveFrozen = BranchCore.m_LiveFrozen;
+	Freeze.m_IsInFreeze = BranchCore.m_IsInFreeze;
+	Freeze.m_Invincible = BranchCore.m_Invincible;
+	return Freeze;
+}
+
+template<typename TClientData>
+void QmApplyPracticeRenderFreeze(TClientData &Client, const SQmPracticeRenderFreeze &Freeze)
+{
+	Client.m_FreezeEnd = Freeze.m_FreezeEnd;
+	Client.m_DeepFrozen = Freeze.m_DeepFrozen;
+	Client.m_LiveFrozen = Freeze.m_LiveFrozen;
+	Client.m_IsInFreeze = Freeze.m_IsInFreeze;
+	Client.m_Invincible = Freeze.m_Invincible;
+
+	Client.m_Predicted.m_FreezeEnd = Freeze.m_FreezeEnd;
+	Client.m_Predicted.m_DeepFrozen = Freeze.m_DeepFrozen;
+	Client.m_Predicted.m_LiveFrozen = Freeze.m_LiveFrozen;
+	Client.m_Predicted.m_IsInFreeze = Freeze.m_IsInFreeze;
+	Client.m_Predicted.m_Invincible = Freeze.m_Invincible;
+}
+
+// 旁观（Q）时预测循环停摆，分支世界仍按 tick 推进；镜头和 Tee 渲染必须在
+// 上一 tick 与当前 tick 之间插值，否则高刷新率下会看到 60Hz 台阶式移动。
+// 位置突变（传送、/r、死亡回退）超过阈值时直接落到当前 tick，避免拉出长线。
+inline vec2 QmPracticeInterpolatedPosition(const CCharacterCore &Prev, const CCharacterCore &Cur, float Intra, float MaxInterpolationDistance = 200.0f)
+{
+	if(distance(Prev.m_Pos, Cur.m_Pos) > MaxInterpolationDistance)
+		return Cur.m_Pos;
+	return mix(Prev.m_Pos, Cur.m_Pos, std::clamp(Intra, 0.0f, 1.0f));
 }
 
 // 重新 fork 出来的是新的分支时间线，旧队列整份作废：带进新世界的事件要么

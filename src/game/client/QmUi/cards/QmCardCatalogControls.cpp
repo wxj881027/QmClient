@@ -78,9 +78,9 @@ void CMenusSettingsControls::DoSettingsControlsMenuLabel(const char *pTextId, co
 	GameClient()->m_Menus.DoSettingsMenuLabel(CMenus::SETTINGS_CONTROLS, -1, -1, pTextId, pRect, pText, Size, Align, Props, MaxWidth);
 }
 
-int CMenusSettingsControls::DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect) const
+int CMenusSettingsControls::DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const bool ProcessInput) const
 {
-	return GameClient()->m_Menus.DoSettingsButton_CheckBox(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect);
+	return GameClient()->m_Menus.DoSettingsButton_CheckBox(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect, SLabelProperties{}, ProcessInput);
 }
 
 bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale, unsigned Flags, const char *pSuffix)
@@ -103,6 +103,11 @@ bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId,
 void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect View, bool ReadOnly)
 {
 	CSettingsContentLayoutFlow Flow(View);
+	if(Group == EBindOptionGroup::FAST_PRACTICE)
+	{
+		RenderFastPracticeSettings(Flow, ReadOnly);
+		Flow.Space(ui_token::settings::SectionGap(m_CardMetrics.m_LineSpacing));
+	}
 	for(CBindOption &BindOption : m_vBindOptions)
 	{
 		if(BindOption.m_Group != Group && !(Group == EBindOptionGroup::MISCELLANEOUS && BindOption.m_Group == EBindOptionGroup::VOTING))
@@ -251,6 +256,20 @@ void CMenusSettingsControls::RenderSettingsMouse(CUIRect View)
 		DoSettingsControlsNumericField("tclient-cursor-scale", &g_Config.m_QmCursorScale, &g_Config.m_QmCursorScale, Button, Localize("Ingame cursor scale"), 0, 500, &CUi::ms_LinearScrollbarScale, 0, "%");
 	if(Flow.Control("tclient-cursor-rotation", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 		DoSettingsControlsNumericField("tclient-cursor-rotation", &g_Config.m_QmCursorRotation, &g_Config.m_QmCursorRotation, Button, Localize("Ingame cursor rotation"), -720, 720, &CUi::ms_LinearScrollbarScale, 0, "deg/s");
+}
+
+void CMenusSettingsControls::RenderMobileSpectator(CUIRect View, const bool ReadOnly)
+{
+	CSettingsContentLayoutFlow Flow(View);
+	CUIRect Button;
+	if(!Flow.Control("controls-mobile-spectator-mode", m_CardMetrics.m_LineHeight, Button))
+		return;
+	if(DoSettingsControlsCheckBox(&g_Config.m_QmMobileSpectatorMode, "controls-mobile-spectator-mode", Localize("Treat this device as a spectator client"), g_Config.m_QmMobileSpectatorMode, &Button, !ReadOnly))
+	{
+		g_Config.m_QmMobileSpectatorMode ^= 1;
+		// 热切换：立刻清掉触控与自动进观战的重试状态，下一帧按新值接管。
+		GameClient()->m_QmMobileSpectator.OnReset();
+	}
 }
 
 void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
@@ -505,6 +524,12 @@ bool CMenusSettingsControls::BuildSettingsCard(const qm_card_catalog::SQmCardBui
 		Out.m_RenderMeasured = [Render](CUIRect &Rect) { Render(Rect); };
 		qm_settings_content::UseDeclaredContent(Out, Ui(), TextRender());
 	};
+	if(str_comp(pStableId, "qm:mobile_spectator_mode") == 0)
+	{
+		Out.m_Render = [this, ReadOnly](CUIRect Rect) { RenderMobileSpectator(Rect, ReadOnly); };
+		UseDeclared();
+		return true;
+	}
 	if(str_comp(pStableId, "deck:controls-mouse") == 0)
 	{
 		Out.m_Render = [this](CUIRect Rect) { RenderSettingsMouse(Rect); };

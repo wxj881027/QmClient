@@ -1754,9 +1754,7 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 
 		const bool InvertTranslation = Input()->KeyIsPressed(KEY_LCTRL) || Input()->KeyIsPressed(KEY_RCTRL);
 		bool SelectedWhisperTarget = false;
-		const auto Shortcut = qm_chat_wheel_shortcuts::Resolve(m_Input.GetString(), m_Mode == MODE_TEAM, m_Mode == MODE_WHISPER,
-			[this](const char *pTitle) { return GameClient()->m_BindWheel.FindChatShortcut(pTitle); },
-			[this](const char *pText) { return GameClient()->m_BindChat.ChatDoBinds(pText); });
+		const auto Shortcut = qm_chat_wheel_shortcuts::Resolve(m_Input.GetString(), m_Mode == MODE_TEAM, m_Mode == MODE_WHISPER, [this](const char *pTitle) { return GameClient()->m_BindWheel.FindChatShortcut(pTitle); }, [this](const char *pText) { return GameClient()->m_BindChat.ChatDoBinds(pText); });
 		if(Shortcut.m_pPreset)
 		{
 			const auto Options = ResolveTranslateSendOptions(g_Config.m_QmTranslateAutoOutgoing != 0, InvertTranslation);
@@ -3336,7 +3334,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 
 	// 图集或配置字体变化时，正文、头衔及表情行的布局缓存一起失效。
 	const uint64_t GlyphAtlasRevision = TextRender()->GlyphAtlasRevision();
-	const std::array<int, 6> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
+	const std::array<int, 7> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
 	if(m_PreparedGlyphAtlasRevision != GlyphAtlasRevision || m_aPreparedChatTextSettings != aChatTextSettings)
 	{
 		m_PreparedGlyphAtlasRevision = GlyphAtlasRevision;
@@ -3364,7 +3362,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 	// 保留消息原始头衔，重新开启本地显示后可以恢复历史消息。
 	const auto VisibleTitle = [&](const auto &Author) {
 		return g_Config.m_QmChatSponsorBadges && QmClient.ShouldShowPlayerTitle(Author.m_ClientId) &&
-			       !(Author.m_LocalTitleAuthor && LocalDeveloperTitle.m_PreferDeveloperBadge) ?
+				       !(Author.m_LocalTitleAuthor && LocalDeveloperTitle.m_PreferDeveloperBadge) ?
 			       Author.m_aQmTitle :
 			       "";
 	};
@@ -3618,7 +3616,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		bool PrimaryIsNetworkText = true;
 		if(pTranslatedText)
 		{
-			const auto Blocks = QmChatTranslationTextBlocks(pText, pTranslatedText, !Line.m_LocalOriginal.empty());
+			const auto Blocks = QmChatTranslationTextBlocks(pText, pTranslatedText, !Line.m_LocalOriginal.empty(), g_Config.m_QmTranslateOutgoingShowOriginal != 0);
 			pText = Blocks.m_pPrimary;
 			pTranslatedText = Blocks.m_pSecondary;
 			PrimaryIsNetworkText = Blocks.m_PrimaryIsNetworkText;
@@ -3627,9 +3625,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			return ReadyInlineEmojis & (NetworkText ? Line.m_EmojiMessage.m_Mask : Line.m_LocalOriginalEmojiMask);
 		};
 		const auto MeasureMessage = [&](CTextCursor &Cursor, const char *pMessage, bool NetworkText) {
-			QmLayoutInlineChatEmojis(Cursor, pMessage, InlineEmojiMask(NetworkText),
-				[&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); },
-				[](EQmChatEmoji, const CUIRect &) {});
+			QmLayoutInlineChatEmojis(Cursor, pMessage, InlineEmojiMask(NetworkText), [&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); }, [](EQmChatEmoji, const CUIRect &) {});
 		};
 
 		// get the y offset (calculate it if we haven't done that yet)

@@ -433,10 +433,18 @@ TEST(UiV2TranslateSettings, ChatAndSettingsShareCanonicalChoices)
 	EXPECT_STREQ(NTranslateUi::BackendCodes()[NTranslateUi::BACKEND_LLM], "llm");
 	EXPECT_STREQ(NTranslateUi::BackendCodes()[NTranslateUi::BACKEND_TENCENT_CLOUD], "tencentcloud");
 	EXPECT_EQ(NTranslateUi::FindBackendIndex("腾讯云"), NTranslateUi::BACKEND_TENCENT_CLOUD);
-	EXPECT_EQ(NTranslateUi::BackendIndexForDisplay("invalid-backend"), NTranslateUi::BACKEND_COUNT);
+	EXPECT_EQ(NTranslateUi::BackendIndexForDisplay("invalid-backend"), NTranslateUi::BACKEND_AUTO);
 	char Backend[32] = "腾讯云";
 	EXPECT_TRUE(NTranslateUi::NormalizeBackend(Backend, sizeof(Backend)));
 	EXPECT_STREQ(Backend, "tencentcloud");
+}
+TEST(UiV2TranslateSettings, LocalLanguageDetectionOnlyExistsForAutomaticNonTargetMode)
+{
+	EXPECT_TRUE(NTranslateUi::UsesLocalLanguageDetection(1, 0, 0, 0));
+	EXPECT_FALSE(NTranslateUi::UsesLocalLanguageDetection(1, 1, 0, 0));
+	EXPECT_TRUE(NTranslateUi::UsesLocalLanguageDetection(0, 0, 1, 0));
+	EXPECT_FALSE(NTranslateUi::UsesLocalLanguageDetection(0, 0, 1, 1));
+	EXPECT_FALSE(NTranslateUi::UsesLocalLanguageDetection(0, 0, 0, 0));
 }
 TEST(UiV2TranslateSettings, UnknownCustomCodeIsNotOverwrittenByRedraw)
 {
@@ -905,16 +913,13 @@ TEST(UiV2TranslateSettings, CustomLanguageCanSelectFirstPresetWithoutLosingItOnR
 	EXPECT_STREQ(aLanguage, "zh");
 }
 
-TEST(UiV2TranslateSettings, UnknownBackendKeepsValueAndCanSelectLlmExplicitly)
+TEST(UiV2TranslateSettings, UnknownBackendFallsBackToAutomaticOnRedraw)
 {
 	char aBackend[32] = "future-service";
-	const int Custom = NTranslateUi::BackendIndexForDisplay(aBackend);
-	EXPECT_EQ(Custom, NTranslateUi::BACKEND_COUNT);
-	EXPECT_FALSE(NTranslateUi::NormalizeBackend(aBackend, sizeof(aBackend)));
-	EXPECT_FALSE(NTranslateUi::CommitBackend(aBackend, sizeof(aBackend), Custom, Custom));
-	EXPECT_STREQ(aBackend, "future-service");
-	EXPECT_TRUE(NTranslateUi::CommitBackend(aBackend, sizeof(aBackend), Custom, NTranslateUi::BACKEND_LLM));
-	EXPECT_STREQ(aBackend, "llm");
+	EXPECT_EQ(NTranslateUi::BackendIndexForDisplay(aBackend), NTranslateUi::BACKEND_AUTO);
+	EXPECT_TRUE(NTranslateUi::NormalizeBackend(aBackend, sizeof(aBackend)));
+	EXPECT_STREQ(aBackend, "auto");
+	EXPECT_EQ(NTranslateUi::BackendIndexForDisplay(aBackend), NTranslateUi::BACKEND_AUTO);
 }
 
 TEST(UiV2TranslateSettings, CustomSourceCanReturnToAutoAndKeepsStandardChoices)

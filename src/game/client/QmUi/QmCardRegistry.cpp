@@ -149,12 +149,12 @@ namespace qm_card_registry
 			{"qm:collision_hitbox", "visual", false, "Collision hitbox", "碰撞箱模式 pengzhuangxiang moshi 碰撞体积可视化 pengzhuang tiji keshihua collision hitbox hitbox mode 显示碰撞 武器交互 危险边界 hazard border 角色检查点 character checkpoints 武器范围 weapon ranges 透明度 visual", "Show hazard borders, character check points and weapon ranges"},
 			{"qm:streamer", "visual", false, "Streamer mode", "主播模式 zhubo moshi 直播 zhibo 隐私 yinsi 敏感词 minganci 屏蔽词 pingbici 反规避 fangui bi 非好友昵称改id feihaoyou nicheng id 非好友皮肤默认 pifu moren 计分板默认国旗 guoqi visual 直播隐藏路人", "Protect names and skins while streaming"},
 			{"qm:gores_actor", "qm-gameplay", false, "Gores actor", "gores 演员 actor 掉水 diaoshui 自动发言 zidong fayan 表情 biaoqing 表情id emoticon 发送概率 gaolv function", "Auto chat when dying in water"},
-			{"qm:gores", "qm-gameplay", false, "Gores", "gores kog king of gores 锤枪切换 chuichang qiehuan 自动切枪 zidong qieqiang 自动切锤 zidong qiechui gun hammer prevweapon fire 开火后切锤 kaihuo qiechui 拿到其他武器停用 快速输入 kuaisu shuru fast input 快速输入其他玩家 移动方块 yidongfangkuai 移动水 yidongshui 预测 yuce axiom quad prediction function", "Gores auto weapon switch"},
+			{"qm:gores", "qm-gameplay", false, "Gores", "gores kog king of gores 锤枪切换 chuichang qiehuan 自动切枪 zidong qieqiang 自动切锤 zidong qiechui gun hammer prevweapon fire 开火后切锤 kaihuo qiechui 拿到其他武器停用 快速输入 kuaisu shuru fast input 快速输入其他玩家 function", "Gores auto weapon switch"},
+			{"qm:axiom_gores", "qm-gameplay", false, "Gores · Axiom", "axiom gores 服务器 fuwuqi 移动方块 yidongfangkuai 移动水 yidongshui 预测 yuce quad prediction 自动登录 zidong denglu 账号 zhanghao mima 官网 guanwang website login account password moving tiles", Localizable("Configure QmClient gameplay helpers")},
 			{"qm:solo_split", "qm-gameplay", false, "Solo split", "单刷 danshua 单刷模式 danshua moshi 分队 fendui 分身 fenshen dummy 队伍 duiwu team 独立 duli 各自进队 gezi jindui 组队 zudui 自动锁队 zidong suodui lock 锁队 一键 yijian 单人 danren 刷图 shuatu solo 同步 tongbu 开局 kaiju function", "Split main and dummy into different teams for solo-run sync"},
 			{"qm:better_scoreboard", "qm-tools", false, "Better scoreboard", "更好的计分板 genghao jifenban better scoreboard 计分板查分 chafen 计分板积分检查 jifenban jifen jiancha scoreboard point check 游玩时间 youwan shijian 累计小时 leiji xiaoshi playtime DDStats qm_scoreboard_playtime 显示死亡后计分板 死亡后显示计分板 siwang hou xianshi jifenban show scoreboard after death 滚动计分板 gundong jifenban fixed-size scoreboard rows mouse wheel 计分板筛选 jifenban shaixuan scoreboard filter 计分板Qm标识 qm biaoshi scoreboard badge function", "Scoreboard"},
 			{"qm:mini_features", "qm-tools", false, "Mini features", "梦的小功能 meng xiaogongneng 粒子拖尾 lizi tuowei 远程粒子 yuancheng lizi 聊天框淡出 liaotian danchu 聊天指令补全 zhiling buquan 命令补全 mingling buquan command completion autocomplete qm_chat_command_completion 聊天表情补全 liaotian biaoqing buquan emoji completion qm_chat_emoji_completion 表情选择 biaoqing xuanze 动画优化 donghua youhua 复读 fudu 锤人换皮 chuiren huanpi 随机表情 suiji biaoqing 连击 lianji combo 说话不弹表情 shuo hua biaoqing 本地彩虹名字 caihong mingzi 更新 gengxin 版本 banben 过旧 guojiu 提示 tishi outdated version warning 新版UI xinban ui settings page shezhi yemian 候选栏 houxuanlan 进程优先级 jincheng youxianji 协作制图 xiezuo zhitu 多人制图 duoren zhitu tune zone 区域着色 quyu zhaose 地图着色 ditu zhaose function", "Only what you can't imagine, nothing Dream can't do"},
-			{"qm:self_kill_protection", "qm-gameplay", false, "Client-side self-kill protection", "自杀保护 zisha baohu 客户端侧自杀 kehu duan ce 自杀 kehuduan zisha 自杀开关 关闭自杀 kaiguan 开启自杀 自动开启 zidong kaiqi 自动拦截 开局 jukaishi 延迟 yanchi 分钟 fenzhong 自动 跑图 shuatu fangwuchu 防误触 拦截 lanjie K键 K jian kill 命令 mingling selfkill self kill protection client-side bind qm_self_kill_off qm_self_kill_on qm_self_kill_enabled qm_self_kill_auto_delay qm_self_kill_mode qm_self_kill_press_count 连按 自定义次数 起点 怎么防止误按自杀键", "Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game"},
-			{"qm:fast_practice", "qm-gameplay", false, "Fast practice", "快速练习 kuaisu lianxi fast practice 分支世界 fenzhi shijie branch world 练习模式 单图练习 练习场 主世界影子 zhushijie yingzi main world ghost 影子透明度 yingzi toumingdu opacity 计时 jishi timer 用时 yongshi qm_fast_practice_show_main_world qm_fast_practice_main_world_alpha qm_fast_practice_timer", "Adjust main-world ghost visibility and the fast practice timer"},
+			{"qm:self_kill_protection", "qm-gameplay", false, "Client-side self-kill protection", "自杀保护 zisha baohu 客户端侧自杀 kehu duan ce 自杀 kehuduan zisha 自杀开关 关闭自杀 kaiguan 开启自杀 自动开启 zidong kaiqi 自动拦截 开局 jukaishi 延迟 yanchi 分钟 fenzhong 自动 跑图 shuatu fangwuchu 防误触 拦截 lanjie K键 K jian kill 命令 mingling selfkill self kill protection client-side bind qm_self_kill_off qm_self_kill_on qm_self_kill_toggle qm_self_kill_enabled qm_self_kill_auto_delay qm_self_kill_mode qm_self_kill_press_count 连按 自定义次数 起点 怎么防止误按自杀键", "Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game"},
 			{"qm:ime", "qm-social", false, "IME", "输入法 shurufa ime 候选栏 houxuanlan 新版输入法 xinban shurufa 自动管理 zidong guanli 背景 beijing 颜色 yanse 透明度 toumingdu 高斯模糊 gaosi mohu function", "Configure the IME candidate bar"},
 			{"qm:jump_hint", "qm-gameplay", false, "Jump hint", "位置跳跃提示 tiaoyue tishi jump hint position edge jump color yanse 颜色 horizontal position shuiping weizhi vertical position chuizhi weizhi font size ziti function", "Customize the position jump hint"},
 			{"qm:weapon_trajectory", "appearance-hook-collision", false, "Weapon trajectory", "武器辅助线 wuqi fuzhuxian weapon trajectory 弹道辅助线 dandao fuzhuxian 手枪辅助线 shouqiang fuzhuxian pistol guide line 预测忍者路径 yuce renzhe lujing predict ninja path 线宽 xian kuan 透明度 toumingdu 始终显示 shizhong xianshi 按键显示 anjian xianshi function 武器弹道辅助线", "Show grenade and laser trajectory preview"},
@@ -184,6 +184,10 @@ namespace qm_card_registry
 			{"qm:laser", "visual", false, "Laser", "激光设置 jiguang laser 增强特效 zengqiang texiao 激光样式 jiguang yangshi 辉光强度 huiguang qiangdu 激光大小 daxiao 半透明 bantouming 圆角端点 yuanjiao duandian 脉冲速度 maichong sudu 脉冲幅度 maichong fudu visual", "Customize laser shape and effects", "appearance-laser", "deck:appearance-laser-enhanced"}, // 数据债：原无 tab 归属，B1 补 visual；功能由外观页承载
 			{"qm:bind_editor", "controls", true, Localizable("Bind"), "控制 控制页 绑定 bangding bind keyboard 键盘 anjian 按键 mouse 鼠标 wheel 滚轮 modifier 修饰键 command 命令", Localizable("Configure keyboard, mouse, wheel, and modifier bindings"), "bind"},
 			{"qm:bind_overview", "controls", true, Localizable("Bind overview"), "控制 控制页 绑定一览 bangding yilan bind overview 所有按键 suoyou anjian key bindings 键位列表 jianwei liebiao 分组展示 fenzu zhanshi 复制全部 fuzhi quanbu copy all", Localizable("Browse all key bindings grouped by function"), "bind"},
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+			// 仅移动端注册：桌面端不会出现这张卡，也不能从桌面设置页切到观战端模式。
+			{"qm:mobile_spectator_mode", "controls", false, Localizable("Mobile spectator client"), "手机 平板 移动端 观战端 观战模式 旁观 guanzhan pangguan spectator client mobile mode 自动进入观战 游戏操作 触控 qm_mobile_spectator_mode", Localizable("Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.")},
+#endif
 
 			// === Tclient section（19）· tclient:<name>（id 不变；行序即两列默认阅读序）===
 			{"tclient:visual-font-cursor", "graphics-visual", false, "Font cursor", "font cursor tclient visual", "Choose the menu font and cursor appearance", "graphics-visual", "tclient:font"},
@@ -194,7 +198,7 @@ namespace qm_card_registry
 			{"tclient:auto-reply", "qm-social", false, "Auto reply", "auto reply tclient", "Define automatic chat reply rules", nullptr, "qm:qiafen"},
 			{"tclient:player-indicator", "appearance-hud", false, "Player indicator", "player indicator tclient", "Highlight selected players in the game world"},
 			{"tclient:pet", "tee-effects", false, "Pet", "pet tclient", "Configure the companion appearance and movement"},
-			{"tclient:hud", "appearance-hud", false, "HUD", "hud tclient", "Adjust TClient heads-up display elements"},
+			{"tclient:hud", "appearance-hud", false, "TClient HUD", "hud tclient", "Adjust TClient heads-up display elements"},
 			{"tclient:tee-status-bar", "appearance-hud", false, "Tee status bar", "tee status bar tclient", "Build the status text shown above Tees"},
 			{"tclient:tile-outlines", "appearance-entity", false, "Tile outlines", "tile outlines tclient 墙体轮廓 qiangti lunkuo 轮廓 lunkuo 描边 miaobian 轮廓宽度 可钩方块 不可钩方块 qm_outline qm_outline_alpha qm_outline_solid_alpha qm_outline_in_entities", "Show configurable outlines around map tiles"},
 			{"tclient:ghost-tools", "ddnet", false, "Ghost tools", "ghost tools tclient", "Configure ghost recording and playback tools"},
@@ -291,7 +295,7 @@ namespace qm_card_registry
 			{"deck:controls-chat", "controls", false, "Chat", "控制 控制页 聊天 键位 controls chat binds", "Bind chat, team chat, and history actions"},
 			{"deck:controls-dummy", "controls", false, "Dummy", "控制 控制页 分身 键位 controls dummy binds", "Bind dummy control and copy actions"},
 			{"deck:controls-miscellaneous", "controls", false, "Miscellaneous", "控制 控制页 杂项 键位 controls miscellaneous binds active disconnect 主动断开 zhudong duankai 异常断开 yichang duankai timeout disconnect qm_timeout_disconnect 计分板怎么呼出鼠标 旁观模式按键", "Bind scoreboard, emote, and console actions"},
-			{"deck:controls-fast-practice", "controls", false, "Fast practice", "controls 快速练习 kuaisu lianxi fast practice 练习绑定 lianxi bangding practice binds 救援 jiuyuan rescue 检查点 jianchadian checkpoint 重生点 chongshengdian respawn 重开 chongkai restart 传送 chuansong teleport 录制 luzhi record 快捷菜单 kuaijie caidan practice menu", "Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions"},
+			{"deck:controls-fast-practice", "controls", false, "Fast practice", "controls 快速练习 kuaisu lianxi fast practice 分支世界 fenzhi shijie branch world 练习模式 单图练习 练习场 主世界影子 zhushijie yingzi main world ghost 影子透明度 yingzi toumingdu opacity 计时 jishi timer 用时 yongshi qm_fast_practice_show_main_world qm_fast_practice_main_world_alpha qm_fast_practice_timer 练习绑定 lianxi bangding practice binds 救援 jiuyuan rescue 检查点 jianchadian checkpoint 重生点 chongshengdian respawn 重开 chongkai restart 传送 chuansong teleport 录制 luzhi record 快捷菜单 kuaijie caidan practice menu", "Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions"},
 			{"deck:controls-custom", "controls", false, "Custom", "控制 控制页 自定义 键位 controls custom binds", "Review and edit custom key bindings"},
 		};
 			// clang-format on
@@ -638,7 +642,9 @@ namespace qm_card_registry
 			{
 				const SCardSettingSearch &Setting = pSettings[SettingIndex];
 				AppendLowerUtf8(Haystack, Setting.m_pLabel);
-				AppendLowerUtf8(Haystack, Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, Setting.m_pContext) : nullptr);
+				// 上下文为空时必须走默认上下文，否则 Localize 内部会对空指针构造 string_view。
+				const char *pContext = Setting.m_pContext != nullptr ? Setting.m_pContext : "";
+				AppendLowerUtf8(Haystack, Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, pContext) : nullptr);
 				AppendLowerUtf8(Haystack, Setting.m_pConfigName);
 				AppendLowerUtf8(Haystack, Setting.m_pAliases);
 			}
@@ -721,7 +727,8 @@ namespace qm_card_registry
 				for(size_t Index = 0; Index < SettingCount; ++Index)
 				{
 					const SCardSettingSearch &Setting = pSettings[Index];
-					const char *pLocalizedLabel = Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, Setting.m_pContext) : nullptr;
+					const char *pContext = Setting.m_pContext != nullptr ? Setting.m_pContext : "";
+					const char *pLocalizedLabel = Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, pContext) : nullptr;
 					const int LabelScore = std::max(FieldScore(Setting.m_pLabel, TokenIndex, SEARCH_WEIGHT_LABEL), FieldScore(pLocalizedLabel, TokenIndex, SEARCH_WEIGHT_LABEL));
 					const int ConfigScore = FieldScore(Setting.m_pConfigName, TokenIndex, SEARCH_WEIGHT_CONFIG, false);
 					TokenScore = std::max(TokenScore, LabelScore);

@@ -29,6 +29,7 @@
 #include <engine/shared/demo.h>
 #include <engine/shared/fifo.h>
 #include <engine/shared/network.h>
+#include <engine/shared/qm_join_watchdog.h>
 #include <engine/shared/snapshot.h>
 #include <engine/textrender.h>
 #include <engine/warning.h>
@@ -256,6 +257,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	int m_NetworkPumpFirstConn = 0;
 	std::chrono::nanoseconds m_LoadingNetworkWindow{};
 	std::chrono::nanoseconds m_LoadingNetworkSpent{};
+	CQmJoinWatchdog m_QmJoinWatchdog;
 
 	// 本进程内是否已经处理过图形致命错误：只处理一次，避免收口流程重入。
 	bool m_QmGraphicsFatalErrorHandled = false;
@@ -636,7 +638,7 @@ public:
 	void OnPostConnect(int Conn);
 
 	void Connect(const char *pAddress, const char *pPassword = nullptr) override;
-	void ConnectInternal(const char *pAddress, const char *pPassword = nullptr);
+	void ConnectInternal(const char *pAddress, const char *pPassword = nullptr, bool IsJoinWatchdogRetry = false);
 	void PollConnectionLookup();
 	void DisconnectWithReason(const char *pReason);
 	void DisconnectInternal();
@@ -736,6 +738,7 @@ public:
 	void OnDemoPlayerMessage(void *pData, int Size) override;
 
 	void Update();
+	void UpdateQmJoinWatchdog();
 
 	void RegisterInterfaces();
 	void RegisterEditor();

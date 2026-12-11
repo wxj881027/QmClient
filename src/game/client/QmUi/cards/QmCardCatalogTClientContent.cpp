@@ -118,7 +118,7 @@ float CMenus::LayoutTClientPetCacheSection(CUIRect &CurrentColumn, bool)
 		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Pet Skin:"), FontSize, TEXTALIGN_ML);
 		static CLineInput s_PetSkin(g_Config.m_QmPetSkin, sizeof(g_Config.m_QmPetSkin));
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_PetSkin, &PetSkinBox, g_Config.m_QmPetSkin, &Label);
-		ui_widget::InputField(TClientPetTextInputCtx, &s_PetSkin, Button, nullptr, EditBoxFontSize);
+		ui_widget::InputField(TClientPetTextInputCtx, &s_PetSkin, Button, nullptr, EditBoxFontSize, nullptr, true);
 	}
 	return CurrentColumn.y - SavedY;
 }
@@ -137,9 +137,7 @@ float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 	if(Flow.Control("tclient-mini-debug", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmMiniDebug, "tclient-mini-debug", Localize("Show position and angle (mini debug)"), &g_Config.m_QmMiniDebug, &Row, LineSize);
 	if(Flow.Control("tclient-notify-when-last", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmNotifyWhenLast, "tclient-notify-when-last", Localize("Notify when only one tee is still alive:"), &g_Config.m_QmNotifyWhenLast, &Row, LineSize);
-	if(Flow.Control("tclient-show-center-line", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), &g_Config.m_QmShowCenter, &Row, LineSize);
+		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmNotifyWhenLast, "tclient-notify-when-last", Localize("Notify when only one tee is still alive"), &g_Config.m_QmNotifyWhenLast, &Row, LineSize);
 	if(const auto NotifyWhenLastRevealScope = SettingsDependentRows::Reveal("notify-when-last", this, Flow, g_Config.m_QmNotifyWhenLast))
 	{
 		if(Flow.Control("tclient-notify-last-text-color", LineSize, NotificationConfig, ui_token::settings::SubRowGap(RowSpacing)))
@@ -147,7 +145,7 @@ float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 			NotificationConfig.VSplitMid(&Button, &NotificationConfig);
 			static CLineInput s_LastInput(g_Config.m_QmNotifyWhenLastText, sizeof(g_Config.m_QmNotifyWhenLastText));
 			s_LastInput.SetEmptyText(Localize("You're the last one!"));
-			ui_widget::InputField(TClientHudTextInputCtx, &s_LastInput, Button, nullptr, EditBoxFontSize);
+			ui_widget::InputField(TClientHudTextInputCtx, &s_LastInput, Button, nullptr, EditBoxFontSize, nullptr, true);
 			static CButtonContainer s_ClientNotifyWhenLastColor;
 			DoLine_ColorPicker(&s_ClientNotifyWhenLastColor, CurrentSettingsContentMetrics(), &NotificationConfig, "", &g_Config.m_QmNotifyWhenLastColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmNotifyWhenLastColor)), false);
 		}
@@ -158,6 +156,8 @@ float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 		if(Flow.Control("tclient-notify-last-size", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-notify-last-size", &g_Config.m_QmNotifyWhenLastSize, &g_Config.m_QmNotifyWhenLastSize, &Button, Localize("Font size"), 1, 50);
 	}
+	if(Flow.Control("tclient-show-center-line", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), &g_Config.m_QmShowCenter, &Row, LineSize);
 	if(const auto ShowCenterLineRevealScope = SettingsDependentRows::Reveal("show-center-line", this, Flow, g_Config.m_QmShowCenter))
 	{
 		CUIRect CenterColor;
@@ -183,8 +183,8 @@ SSettingsSection CMenus::BuildTClientPetCacheSection()
 SSettingsSection CMenus::BuildTClientHudCacheSection()
 {
 	SSettingsSection S;
-	S.m_pName = "HUD";
-	ConfigureSettingsCardSection(S, "HUD", "tclient:hud", [this](CUIRect &Col, bool Render) -> float { return LayoutTClientHudCacheSection(Col, Render); }, Margin);
+	S.m_pName = "TClient HUD";
+	ConfigureSettingsCardSection(S, "TClient HUD", "tclient:hud", [this](CUIRect &Col, bool Render) -> float { return LayoutTClientHudCacheSection(Col, Render); }, Margin);
 	S.m_DependencyConfigInts = {
 		&g_Config.m_QmMiniDebug,
 		&g_Config.m_QmNotifyWhenLast,

@@ -123,11 +123,17 @@ namespace ui_widget
 	void DrawIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, SButtonSurfaceOptions Options, const SIconButtonIconDraw *pIconDraw = nullptr, float IconSize = 0.0f);
 
 	// Radius < 0 使用默认控件圆角；传入短边一半得到圆形按钮。
-	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> Color = std::nullopt, bool TransparentInactive = false, const CUIRect *pHitRect = nullptr, const SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, std::optional<bool> HoveredOverride = std::nullopt, float IconSize = -1.0f);
+	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> Color = std::nullopt, bool TransparentInactive = false, const CUIRect *pHitRect = nullptr, const SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, std::optional<bool> HoveredOverride = std::nullopt, float IconSize = -1.0f, std::optional<ColorRGBA> ForegroundOverride = std::nullopt, std::optional<ColorRGBA> BorderOverride = std::nullopt);
 	// 列表行尾动作的统一入口：透明底、悬浮/按下才出现描边，图标尺寸走
 	// ui_token::list::TrailingActionIconSize，调用点不再各传一套字号。
-	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled = true);
-	bool DoListRowDelete(const IUiContext &Ctx, const void *pId, const CUIRect &Row, const CUIRect &Rect, float BodySize, bool Selected, bool Enabled = true);
+	// pSurfaceColor 只用于给行尾图标算前景色，不再画成按钮底色；浅色选中行上的
+	// 白色垃圾桶不会“消失”，静止态也不会出现一颗常驻的灰色圆底。
+	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled = true, const ColorRGBA *pSurfaceColor = nullptr);
+	// 行尾删除：点击后先弹锚定在按钮旁的二次确认，确认后才返回 true。
+	// pConfirmMessage 在打开时复制，调用方的临时字符串无需跨帧存活；
+	// AlwaysVisible 为 true 时每一行都常显垃圾桶，而不是悬浮/选中才出现；
+	// pBounds 用于把确认气泡限制在列表裁剪区内。
+	bool DoListRowDelete(const IUiContext &Ctx, const void *pId, const CUIRect &Row, const CUIRect &Rect, float BodySize, bool Selected, bool Enabled = true, const ColorRGBA *pSurfaceColor = nullptr, const char *pConfirmMessage = nullptr, bool AlwaysVisible = false, const CUIRect *pBounds = nullptr);
 
 	// 主按钮使用主题强调色；禁用时保留外形并停止交互。
 	bool PrimaryButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled = false, EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL);

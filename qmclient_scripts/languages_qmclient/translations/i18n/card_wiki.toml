@@ -8177,3 +8177,51 @@ brazilian_portuguese = "Ative a contagem regressiva do gancho para ajustar o tam
 portuguese = "Ativa a contagem decrescente do gancho para ajustar o tamanho, as cores e o indicador de gancho infinito."
 turkish = "Boyutunu, renklerini ve sonsuz kanca göstergesini ayarlamak için kanca geri sayımını etkinleştir."
 polish = "Włącz odliczanie haka, aby dostosować rozmiar, kolory i wskaźnik nieskończonego haka."
+
+[[message]]
+key = "Blocks client-side self-kill, either until you press the allow key or until you press kill three times."
+[message.translations]
+simplified_chinese = "拦截客户端主动自杀：可以一直拦截到按下允许键，也可以要求连按 3 次 kill 放行。"
+traditional_chinese = "攔截客戶端主動自殺：可以一直攔截到按下允許鍵，也可以要求連按 3 次 kill 放行。"
+japanese = "クライアント側の自殺をブロックします。許可キーを押すまで、または kill を3回押すまで待つ方式を選べます。"
+korean = "클라이언트 자살을 차단합니다. 허용 키를 누를 때까지 또는 kill을 3번 누를 때까지 기다리는 방식을 선택할 수 있습니다."
+russian = "Блокирует самоубийство на стороне клиента: до нажатия клавиши разрешения или до трёх нажатий kill."
+german = "Blockiert clientseitige Selbstmorde – bis zur Erlaubnistaste oder bis kill dreimal gedrückt wird."
+spanish = "Bloquea el suicidio del cliente hasta que pulses la tecla de permiso o kill tres veces."
+french = "Bloque le suicide côté client jusqu'à l'appui sur la touche d'autorisation ou trois appuis sur kill."
+brazilian_portuguese = "Bloqueia o suicídio iniciado pelo cliente até você pressionar a tecla de permissão ou kill três vezes."
+portuguese = "Bloqueia o suicídio iniciado pelo cliente até você pressionar a tecla de permissão ou kill três vezes."
+turkish = "İstemci intiharını, izin tuşuna basana veya kill'e üç kez basana kadar engeller."
+polish = "Blokuje samobójstwo po stronie klienta do naciśnięcia klawisza zgody lub trzech naciśnięć kill."
+
+[[message]]
+key = "Enable protection and choose Block or Triple press. Block uses the \"Self-kill off\" and \"Self-kill on\" key rows; Triple press uses the press window below."
+[message.translations]
+simplified_chinese = "开启保护并选择「拦截」或「连按三次」。「拦截」使用「关闭自杀/开启自杀」两条按键行；「连按三次」使用下方的连按窗口。"
+traditional_chinese = "開啟保護並選擇「攔截」或「連按三次」。「攔截」使用「關閉自殺/開啟自殺」兩條按鍵列；「連按三次」使用下方的連按視窗。"
+japanese = "保護を有効にして「ブロック」または「3回押し」を選びます。「ブロック」は「自殺禁止/自殺許可」の2つのキー行を使い、「3回押し」は下の連打ウィンドウを使います。"
+korean = "보호를 켜고 \"차단\" 또는 \"3회 누르기\"를 선택하세요. \"차단\"은 \"자살 금지/자살 허용\" 키 행을 사용하고, \"3회 누르기\"는 아래의 연속 입력 시간을 사용합니다."
+russian = "Включите защиту и выберите «Блокировать» или «Три нажатия». «Блокировать» использует строки «Запретить самоубийство/Разрешить самоубийство», «Три нажатия» — окно нажатий ниже."
+german = "Aktiviere den Schutz und wähle „Blockieren“ oder „Dreimal drücken“. „Blockieren“ nutzt die Tastenzeilen „Selbstmord verbieten/Selbstmord erlauben“, „Dreimal drücken“ das Zeitfenster darunter."
+spanish = "Activa la protección y elige «Bloquear» o «Triple pulsación». «Bloquear» usa las filas «Prohibir suicidio/Permitir suicidio»; «Triple pulsación» usa la ventana inferior."
+french = "Activez la protection et choisissez « Bloquer » ou « Triple appui ». « Bloquer » utilise les lignes « Interdire le suicide/Autoriser le suicide » ; « Triple appui » utilise la fenêtre ci-dessous."
+brazilian_portuguese = "Ative a proteção e escolha \"Bloquear\" ou \"Triplo toque\". \"Bloquear\" usa as linhas \"Proibir suicídio/Permitir suicídio\"; \"Triplo toque\" usa a janela abaixo."
+portuguese = "Ative a proteção e escolha \"Bloquear\" ou \"Triplo toque\". \"Bloquear\" usa as linhas \"Proibir suicídio/Permitir suicídio\"; \"Triplo toque\" usa a janela abaixo."
+turkish = "Korumayı açın ve \"Engelle\" veya \"Üç kez bas\" seçin. \"Engelle\" \"İntiharı yasakla/İntiharı serbest bırak\" tuş satırlarını, \"Üç kez bas\" aşağıdaki zaman aralığını kullanır."
+polish = "Włącz ochronę i wybierz „Blokuj” lub „Potrójne naciśnięcie”. „Blokuj” używa wierszy „Zabroń samobójstwa/Zezwól na samobójstwo”, a „Potrójne naciśnięcie” okna poniżej."
+
+[[message]]
+key = "Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes."
+[message.translations]
+simplified_chinese = "只会拦截你的客户端发出的自杀，服务端命令仍然有效。自动开启和按键开关对两种模式都生效。"
+traditional_chinese = "只會攔截你的客戶端發出的自殺，伺服器指令仍然有效。自動開啟和按鍵開關對兩種模式都生效。"
+japanese = "ブロックされるのは自分のクライアントが送る自殺だけで、サーバーコマンドは有効なままです。自動有効化とキー切り替えは両モードに適用されます。"
+korean = "자신의 클라이언트가 보낸 자살만 차단되며 서버 명령은 계속 작동합니다. 자동 활성화와 키 전환은 두 모드 모두에 적용됩니다."
+russian = "Блокируются только самоубийства, отправленные вашим клиентом; команды сервера продолжают работать. Автовключение и клавиши действуют в обоих режимах."
+german = "Nur Selbstmorde deines eigenen Clients werden blockiert, Serverbefehle funktionieren weiter. Automatisches Aktivieren und die Tastenschalter gelten für beide Modi."
+spanish = "Solo se bloquean los suicidios enviados por tu cliente; los comandos del servidor siguen funcionando. La activación automática y las teclas se aplican a ambos modos."
+french = "Seuls les suicides envoyés par votre client sont bloqués ; les commandes serveur fonctionnent toujours. L'activation automatique et les touches s'appliquent aux deux modes."
+brazilian_portuguese = "Apenas suicídios enviados pelo seu cliente são bloqueados; comandos do servidor continuam funcionando. A ativação automática e as teclas valem para os dois modos."
+portuguese = "Apenas suicídios enviados pelo seu cliente são bloqueados; comandos do servidor continuam funcionando. A ativação automática e as teclas valem para os dois modos."
+turkish = "Yalnızca kendi istemcinizin gönderdiği intiharlar engellenir; sunucu komutları çalışmaya devam eder. Otomatik etkinleştirme ve tuş geçişleri iki modda da geçerlidir."
+polish = "Blokowane są tylko samobójstwa wysyłane przez twojego klienta; polecenia serwera nadal działają. Automatyczne włączanie i przełączniki klawiszy dotyczą obu trybów."

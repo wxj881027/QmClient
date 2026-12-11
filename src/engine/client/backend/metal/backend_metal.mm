@@ -3787,13 +3787,15 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 		std::array<CCommandBuffer::SVertex, 4> aVertices{};
 		aVertices[0].m_Pos = vec2(0.0f, 0.0f);
-		aVertices[0].m_Tex = vec2(0.0f, 0.0f);
+		// Vulkan 的背板捕获在 blit 里做了 Y 翻转（dst y=H..0），Metal 这里保持
+		// 同样的目标方向，后续共用采样代码才能在各后端得到一致的模糊背景。
+		aVertices[0].m_Tex = vec2(0.0f, 1.0f);
 		aVertices[1].m_Pos = vec2(static_cast<float>(Target.m_Width), 0.0f);
-		aVertices[1].m_Tex = vec2(1.0f, 0.0f);
+		aVertices[1].m_Tex = vec2(1.0f, 1.0f);
 		aVertices[2].m_Pos = vec2(static_cast<float>(Target.m_Width), static_cast<float>(Target.m_Height));
-		aVertices[2].m_Tex = vec2(1.0f, 1.0f);
+		aVertices[2].m_Tex = vec2(1.0f, 0.0f);
 		aVertices[3].m_Pos = vec2(0.0f, static_cast<float>(Target.m_Height));
-		aVertices[3].m_Tex = vec2(0.0f, 1.0f);
+		aVertices[3].m_Tex = vec2(0.0f, 0.0f);
 		for(CCommandBuffer::SVertex &Vertex : aVertices)
 			Vertex.m_Color = CCommandBuffer::SColor{255, 255, 255, 255};
 
@@ -3952,7 +3954,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(BackbufferPresented)
 		{
 			m_LastPresentTimeNs = time_get_nanoseconds();
-			if(!m_VSync && RefreshRate > 0)
+			// iOS 模拟器的 MTLSimCommandBuffer 未实现 afterMinimumDuration 变体，
+			// 直接调用会抛 unrecognized selector，这里按能力回退到普通呈现。
+			if(!m_VSync && RefreshRate > 0 && [m_CurrentCommandBuffer respondsToSelector:@selector(presentDrawable:afterMinimumDuration:)])
 			{
 				// present pacing：把呈现时刻锚定到固定节奏序列，使每帧显示间隔
 				// 精确等于刷新周期、帧内容年龄恒定，消除快速移动时的速度感波动。

@@ -10,6 +10,7 @@
 #include "QmUi/QmDropdown.h"
 #include "QmUi/QmPopupPointer.h"
 #include "QmUi/QmPopupSource.h"
+#include "QmUi/QmUiFormFactor.h"
 #include "QmUi/QmUiLifetime.h"
 #include "QmUi/UiTokens.h"
 #include "components/tooltips.h"
@@ -45,28 +46,6 @@ class CUiScopedGaussianBlurSuppression;
 namespace ui_widget
 {
 	struct SIconButtonIconDraw;
-}
-
-// 手机屏幕物理尺寸小，同一套虚拟尺寸看着明显偏小；这里给移动端一个固定放大系数，
-// 作用在虚拟屏幕高度上，菜单、服务器列表、卡片等按虚拟单位布局的界面会一起等比放大
-// （不是单独放大字号，避免只放大文字把排版挤坏）。
-// 桌面端保持 1.0，只由 qm_ui_scale 控制，不能被手机端默认值连带放大。
-inline float QmUiMobileScaleBoost()
-{
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
-	return 1.3f;
-#else
-	return 1.0f;
-#endif
-}
-
-inline bool QmUiMobilePlatform()
-{
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
-	return true;
-#else
-	return false;
-#endif
 }
 
 inline float QmUiScaleFactor(int ScalePercent)
@@ -1003,6 +982,7 @@ private:
 	// 下一次 Update 至少输出一个按下脉冲，再在下一可见帧释放。
 	unsigned m_LatchedMouseButtons = 0;
 	unsigned m_MouseEventButtons = 0;
+	unsigned m_MouseButtonsBlockedUntilRelease = 0;
 	unsigned m_PendingMousePresses = 0;
 	// 每帧最多激活一个按钮：触摸按下导致页面切换后，原位置的另一个按钮
 	// 会在同一帧读到同一次按下/抬起，产生双重点击。
@@ -1339,9 +1319,9 @@ public:
 	void SetDropDownFontSize(float FontSize) { m_DropDownFontSize = FontSize; }
 	void SetQmAnimationRuntime(CUiV2AnimationRuntime *pRuntime) { m_pQmAnimationRuntime = pRuntime; }
 	CUiV2AnimationRuntime *QmAnimationRuntime() const { return m_pQmAnimationRuntime; }
-	void InitTooltips(CGameClient *pClient)
+	void InitTooltips(CGameClient *pClient = nullptr)
 	{
-		m_Tooltips.OnInterfacesInit(pClient);
+		m_Tooltips.Init(this, pClient);
 		m_TooltipsInitialized = true;
 	}
 	CTooltips &Tooltips() { return m_Tooltips; }
@@ -1495,6 +1475,7 @@ public:
 	// 拖动控件在处理新按下前认领；同一手指离开矩形后仍归原控件，直到松手或中断。
 	bool CaptureTouchDrag(const void *pId, const CUIRect *pRect);
 	void CancelTouchInput();
+	void ResetPointerInputForHandoff();
 	void RegisterTouchScrollRegion(CScrollRegion *pRegion, const CUIRect *pRect, bool Horizontal, EUiWheelOwnerPriority Priority, bool Eligible);
 	vec2 ConsumeTouchScroll(CScrollRegion *pRegion);
 	void SetMouseSlow(bool MouseSlow) { m_MouseSlow = MouseSlow; }
@@ -1546,16 +1527,20 @@ public:
 		SEditBoxRenderOptions() :
 			m_DrawBackground(true),
 			m_pHitRect(nullptr),
+			m_pKeepFocusRect(nullptr),
 			m_ReleaseFocusOnEnter(true),
 			m_ProcessInput(true),
 			m_CenterVerticallyByInk(false),
 			m_HandleMultilineWheel(true),
-			m_pColorSplits(nullptr)
+			m_pColorSplits(nullptr),
+			m_TextAlpha(1.0f),
+			m_TextOffsetY(0.0f)
 		{
 		}
 
 		bool m_DrawBackground;
 		const CUIRect *m_pHitRect;
+		const CUIRect *m_pKeepFocusRect;
 		// 编辑器等调用者需要保留焦点与确认热键，供外层执行数值／命令提交。
 		bool m_ReleaseFocusOnEnter;
 		// 输入权限与文字排版分离，禁用编辑仍使用相同内边距和滚动偏移。
@@ -1568,6 +1553,11 @@ public:
 		// 多行正文的语法着色：与单行 DoEditBox 同一套 STextColorSplit 语义
 		// （字符序号与长度都按字形计），生命周期由调用方持有到本次绘制结束。
 		const std::vector<STextColorSplit> *m_pColorSplits;
+		// 文本切换过渡用：只淡化正文/光标，不动外壳与边框；淡出到 0 时看起来
+		// 就是「旧文字退场」，调用点可在同一位置叠画旧文本。
+		float m_TextAlpha;
+		// 与 m_TextAlpha 配套的纵向偏移；正值向下、负值向上。
+		float m_TextOffsetY;
 	};
 
 	void DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr) const;

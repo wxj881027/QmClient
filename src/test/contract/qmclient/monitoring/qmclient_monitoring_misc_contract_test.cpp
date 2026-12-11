@@ -95,12 +95,14 @@ TEST(QmMonitoringMiscContract, DemoBrowserStartupDoesNotSynchronouslyFetchAllHea
 {
 	const std::string MenusDemo = ReadRepoFile("src/game/client/components/menus_demo.cpp");
 	const std::string RenderListBody = ExtractSourceFunctionBody(MenusDemo, "void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivated)");
-	const std::string PopulateBody = ExtractSourceFunctionBody(MenusDemo, "void CMenus::DemolistPopulate()");
+	const std::string PopulateBody = ExtractSourceFunctionBody(MenusDemo, "void CMenus::DemolistPopulate(bool UpdateSelection)");
+	const std::string FinishBody = ExtractSourceFunctionBody(MenusDemo, "void CMenus::DemolistFinish(bool UpdateSelection)");
 	ASSERT_FALSE(RenderListBody.empty());
 	ASSERT_FALSE(PopulateBody.empty());
 
-	EXPECT_NE(RenderListBody.find("DemolistPopulate();"), std::string::npos);
-	EXPECT_NE(RenderListBody.find("DemolistOnUpdate(true);"), std::string::npos);
+	EXPECT_NE(RenderListBody.find("DemolistPopulate(true);"), std::string::npos);
+	EXPECT_NE(FinishBody.find("DemolistOnUpdate(UpdateSelection);"), std::string::npos);
+	EXPECT_NE(FinishBody.find("StartDemoMetadataJob();"), std::string::npos);
 	EXPECT_EQ(PopulateBody.find("FetchAllHeaders();"), std::string::npos);
 	EXPECT_EQ(PopulateBody.find("EnsureAllDemoDates();"), std::string::npos);
 	EXPECT_NE(MenusDemo.find("AdvanceDemoBrowserMetadata("), std::string::npos);

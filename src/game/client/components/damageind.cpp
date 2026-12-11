@@ -103,7 +103,7 @@ void CDamageInd::OnRender()
 			const auto &ClientData = GameClient()->m_aClients[ClientId];
 			const bool InFreezeArea = InPractice ? pPracticeCore->m_IsInFreeze :
 							       ClientData.m_Predicted.m_IsInFreeze || (Character.m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0;
-			aFreezeAlpha[ClientId] = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
+			aFreezeAlpha[ClientId] = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_QmFreezeStarsAlphaInsideFreeze);
 			if(aFreezeAlpha[ClientId] > 0.0f)
 			{
 				aFreezeBurst[ClientId] = FreezeStarBurst(FreezeEnd, Tick, TickSpeed);

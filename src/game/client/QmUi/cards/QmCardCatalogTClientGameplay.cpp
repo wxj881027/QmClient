@@ -220,7 +220,7 @@ void CMenus::RenderDDNetJoinCommands(CSettingsContentLayoutFlow &Flow, const SSe
 		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 		DoSettingsLabel(SETTINGS_DDNET, DDNET_TAB_GENERAL, pId, &Label, pLabel, Metrics.m_BodySize, TEXTALIGN_ML);
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Input, &Row, pConfig, &Label);
-		ui_widget::InputField(InputCtx, &Input, Control, pPlaceholder, Metrics.m_BodySize);
+		ui_widget::InputField(InputCtx, &Input, Control, pPlaceholder, Metrics.m_BodySize, nullptr, true);
 	};
 	static CLineInput s_BeforeConnect(g_Config.m_QmExecuteOnConnect, sizeof(g_Config.m_QmExecuteOnConnect));
 	static CLineInput s_OnConnect(g_Config.m_QmExecuteOnJoin, sizeof(g_Config.m_QmExecuteOnJoin));
@@ -274,7 +274,7 @@ float CMenus::LayoutTClientVotingCard(const qm_card_catalog::SQmCardBuildContext
 		VoteMessage.VSplitMid(&Label, &VoteMessage);
 		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Message to send in chat:"), FontSize, TEXTALIGN_ML);
 		static CLineInput s_VoteMessage(g_Config.m_QmAutoVoteWhenFarMessage, sizeof(g_Config.m_QmAutoVoteWhenFarMessage));
-		ui_widget::InputField(TClientVotingTextInputCtx, &s_VoteMessage, VoteMessage, Localize("Leave empty to disable"), EditBoxFontSize);
+		ui_widget::InputField(TClientVotingTextInputCtx, &s_VoteMessage, VoteMessage, Localize("Leave empty to disable"), EditBoxFontSize, nullptr, true);
 	}
 	if(MeasureScope)
 	{
@@ -311,7 +311,7 @@ float CMenus::LayoutTClientFinishNameCard(const qm_card_catalog::SQmCardBuildCon
 			FinishNameBox.VSplitMid(&Label, &Button);
 			DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Finish Name:"), FontSize, TEXTALIGN_ML);
 			static CLineInput s_FinishName(g_Config.m_QmFinishName, sizeof(g_Config.m_QmFinishName));
-			ui_widget::InputField(TClientFinishNameTextInputCtx, &s_FinishName, Button, nullptr, EditBoxFontSize);
+			ui_widget::InputField(TClientFinishNameTextInputCtx, &s_FinishName, Button, nullptr, EditBoxFontSize, nullptr, true);
 		}
 	}
 	if(MeasureScope)

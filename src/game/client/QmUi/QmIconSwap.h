@@ -23,6 +23,7 @@ enum class EQmIconSwapPair
 	PLAY_STOP = 3,
 	SQUARE_PLUS_MINUS = 4,
 	STAR_FAVORITE = 5,
+	CLEAR_UNDO,
 	COUNT,
 };
 
@@ -43,6 +44,9 @@ namespace ui_widget
 			const bool Regular = NormalizedWeight == 0;
 			switch(Pair)
 			{
+			case EQmIconSwapPair::CLEAR_UNDO:
+				return Bold ? "qmclient/ui/clear_undo_swap_bold.png" : Regular ? "qmclient/ui/clear_undo_swap_regular.png" :
+												 "qmclient/ui/clear_undo_swap_light.png";
 			case EQmIconSwapPair::CHEVRON:
 				return Bold ? "qmclient/ui/chevron_swap_bold.png" : Regular ? "qmclient/ui/chevron_swap_regular.png" :
 											      "qmclient/ui/chevron_swap_light.png";

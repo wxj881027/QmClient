@@ -11,7 +11,7 @@ import sys
 
 from prepare_setup_source import prepare
 from build_windows_setup import build_setup, find_iscc
-from verify_windows_package import verify
+from verify_windows_package import verify, verify_setup_source
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,12 +71,13 @@ def main() -> int:
 	portable_package = portable / (args.portable_package_name + ".7z")
 	# 捆绑 FFmpeg 目录按目标平台定位（windows/lib64 等），用于核对归档里的 DLL 版本族。
 	ffmpeg_libdir = REPO_ROOT / "ddnet-libs/ffmpeg" / f"windows/lib{64 if sys.maxsize > 2**32 else 32}"
-	verify(normal_package, build / "qmclient-setup-runtime.txt", build / "qmclient-archive-tools.txt", False, ffmpeg_libdir)
-	verify(portable_package, portable / "qmclient-setup-runtime.txt", portable / "qmclient-archive-tools.txt", True, ffmpeg_libdir)
+	verify(normal_package, build / "qmclient-archive-runtime.txt", build / "qmclient-archive-tools.txt", False, ffmpeg_libdir)
+	verify(portable_package, portable / "qmclient-archive-runtime.txt", portable / "qmclient-archive-tools.txt", True, ffmpeg_libdir)
 	payload = build / "release/setup-source"
 	installer_output = build / "release/windows-installer"
 	installer_output.mkdir(parents=True, exist_ok=True)
 	prepare(build, REPO_ROOT / "data", payload, steam_appid_file=REPO_ROOT / "steam_appid.txt")
+	verify_setup_source(payload, build / "qmclient-setup-runtime.txt", build / "qmclient-archive-tools.txt", ffmpeg_libdir)
 	build_setup(payload, installer_output, build / "release/setup-ui-build", args.version, compiler=compiler, jobs=args.jobs)
 	publish_artifacts([normal_package, installer_output / "QmClient-Setup.exe", portable_package], output)
 	print(f"Windows release artifacts and SHA256SUMS.txt: {output}", flush=True)

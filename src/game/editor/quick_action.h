@@ -57,15 +57,15 @@ public:
 
 	const char *Label() const { return Localize(m_pLabel, "Editor"); }
 
-	// skips to the part of the label after the first colon
-	// useful for buttons that only show the state
+	// 本地化后的动作名称可能使用全角冒号。
 	const char *LabelShort() const
 	{
 		const char *pLabel = Label();
-		const char *pShort = str_find(pLabel, ": ");
-		if(!pShort)
-			return pLabel;
-		return pShort + 2;
+		const char *pColon = str_find(pLabel, ":");
+		const char *pFullwidthColon = str_find(pLabel, "：");
+		if(pFullwidthColon && (!pColon || pFullwidthColon < pColon))
+			return str_utf8_skip_whitespaces(pFullwidthColon + sizeof("：") - 1);
+		return pColon ? str_utf8_skip_whitespaces(pColon + 1) : pLabel;
 	}
 
 	const char *Description() const { return Localize(m_pDescription, "Editor"); }

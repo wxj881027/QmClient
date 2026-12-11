@@ -5,6 +5,7 @@
 #define GAME_CLIENT_COMPONENTS_HUD_MEDIA_ISLAND_LOGIC_H
 
 #include <base/system.h>
+#include <base/time.h>
 
 #include <engine/client/enums.h>
 #include <engine/graphics.h>
@@ -200,6 +201,37 @@ inline SHudInfoStackLines QmHudInfoStackLines(const char *pLocalTime, const char
 		Lines.m_HasSecondary = true;
 	}
 	return Lines;
+}
+
+// 快速练习附岛的两行文本：第一行是标题与练习用时，第二行是命令提示。
+// 用时只取 MM:SS（TIME_MINS），不显示百分秒。RowCount 为 0 表示不显示。
+struct SHudPracticeIslandText
+{
+	char m_aPrimary[128] = {};
+	char m_aSecondary[192] = {};
+	int m_RowCount = 0;
+};
+
+inline SHudPracticeIslandText QmHudPracticeIslandText(bool Enabled, bool ShowTimer, int64_t RunCentiseconds,
+	const char *pTitle, const char *pCommandPrefix)
+{
+	SHudPracticeIslandText Text;
+	if(!Enabled)
+		return Text;
+
+	if(ShowTimer)
+	{
+		char aTime[32];
+		str_time(RunCentiseconds, TIME_MINS, aTime, sizeof(aTime));
+		str_format(Text.m_aPrimary, sizeof(Text.m_aPrimary), "%s · %s", pTitle, aTime);
+	}
+	else
+	{
+		str_copy(Text.m_aPrimary, pTitle, sizeof(Text.m_aPrimary));
+	}
+	str_format(Text.m_aSecondary, sizeof(Text.m_aSecondary), "%s/tc /invincible", pCommandPrefix);
+	Text.m_RowCount = 2;
+	return Text;
 }
 
 // 连接质量图标（数据流量语义）在灵动岛状态区的常驻占位几何。

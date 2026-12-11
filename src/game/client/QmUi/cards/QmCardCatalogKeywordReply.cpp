@@ -6,27 +6,29 @@
 #include <engine/shared/localization.h>
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/QmAnimResolve.h>
+#include <game/client/QmUi/QmEntryListEditor.h>
+#include <game/client/QmUi/QmTextSwap.h>
+#include <game/client/QmUi/QmUndo.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/SettingsSearchReveal.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTheme.h>
-#include <game/client/QmUi/UiForms.h>
 #include <game/client/components/menus.h>
 #include <game/client/gameclient.h>
-#include <game/client/qm_icon.h>
 #include <game/localization.h>
 
 #include <algorithm>
 #include <memory>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
-
-using namespace FontIcons;
 
 using qm_keyword_reply_card::ESaveResult;
 
@@ -39,32 +41,13 @@ struct SAutoReplyRuleInputRow
 	std::unique_ptr<char[]> m_pExtendedReply;
 	int m_AutoRename = 0;
 	int m_Regex = 0;
-	std::string m_TriggerId;
-	std::string m_ReplyId;
-	CButtonContainer m_RenameButton;
-	CButtonContainer m_RegexButton;
-	CButtonContainer m_RemoveButton;
 	CLineInputBuffered<512> m_TriggerInput;
 	CLineInputBuffered<256> m_ReplyInput;
 };
 
 static std::vector<std::unique_ptr<SAutoReplyRuleInputRow>> s_vKeywordRuleRows;
 static bool s_KeywordRuleRowsInited = false;
-static CButtonContainer s_KeywordAddRuleButton;
-static uint64_t s_NextKeywordRuleId = 1;
-static CButtonContainer s_aKeywordTabButtons[3];
-static CUi::SDropDownState *s_pKeywordTabDropDown = nullptr;
 
-namespace qm_card_catalog
-{
-	bool KeywordReplyHasPendingInput()
-	{
-		if(s_pKeywordTabDropDown == nullptr)
-			return false;
-		const auto &Popup = s_pKeywordTabDropDown->m_SelectionPopupContext;
-		return Popup.m_SelectionIndex >= 0 && Popup.m_pCommit && !Popup.m_pCommit->m_Cancelled;
-	}
-}
 static uint64_t s_KeywordRulesLayoutRevision = 1;
 static size_t s_KeywordRulesLayoutCount = 0;
 static bool s_KeywordRulesLayoutHalfFilled = false;
@@ -102,9 +85,6 @@ static void ReleaseRuleInputs(CUi &Ui, SAutoReplyRuleInputRow &Rule)
 static std::unique_ptr<SAutoReplyRuleInputRow> CreateAutoReplyRuleInputRow(const char *pTrigger = "", const char *pReply = "", bool AutoRename = false, bool Regex = false)
 {
 	auto pRow = std::make_unique<SAutoReplyRuleInputRow>();
-	const std::string Prefix = "keyword-rule-" + std::to_string(s_NextKeywordRuleId++);
-	pRow->m_TriggerId = Prefix + "-trigger";
-	pRow->m_ReplyId = Prefix + "-reply";
 	SetRuleInput(pRow->m_TriggerInput, pRow->m_pExtendedTrigger, pTrigger);
 	SetRuleInput(pRow->m_ReplyInput, pRow->m_pExtendedReply, pReply);
 	pRow->m_AutoRename = AutoRename ? 1 : 0;
@@ -148,7 +128,56 @@ catch(const std::length_error &)
 
 static ESaveResult s_KeywordRulesSaveResult = ESaveResult::SAVED;
 
-static int s_KeywordReplyTab = 0;
+static bool CommitKeywordRuleRows()
+{
+	const ESaveResult SaveResult = SaveAutoReplyRulesFromRows(s_vKeywordRuleRows);
+	if(s_KeywordRulesSaveResult != SaveResult)
+		++s_KeywordRulesLayoutRevision;
+	s_KeywordRulesSaveResult = SaveResult;
+	if(SaveResult != ESaveResult::SAVED)
+		return false;
+	str_copy(s_aKeywordRulesConfigCache, g_Config.m_QmKeywordReplyRules, sizeof(s_aKeywordRulesConfigCache));
+	return true;
+}
+
+static void RefreshKeywordRulesLayoutState()
+{
+	const bool HalfFilled = std::any_of(s_vKeywordRuleRows.begin(), s_vKeywordRuleRows.end(), [](const auto &pRule) { return IsAutoReplyRuleRowHalfFilled(*pRule); });
+	UpdateKeywordRulesLayoutState(s_vKeywordRuleRows.size(), HalfFilled);
+}
+
+static int s_KeywordRuleSelected = -1;
+static qm_entry_list_editor::SState s_KeywordRuleListState;
+static std::vector<qm_entry_list_editor::SItem> s_vKeywordRuleItems;
+static CButtonContainer s_KeywordRuleRegexButton;
+static qm_text_swap::SState s_KeywordRuleTitleSwap;
+static qm_text_swap::SState s_KeywordRuleReplySwap;
+
+struct SKeywordRuleDeletion
+{
+	std::unique_ptr<SAutoReplyRuleInputRow> m_pRemovedRule;
+	const SAutoReplyRuleInputRow *m_pRule;
+	int m_Index;
+};
+
+static bool RemoveKeywordRule(CUi &Ui, SKeywordRuleDeletion &Deletion, int Index)
+{
+	Deletion.m_pRemovedRule = std::move(s_vKeywordRuleRows[Index]);
+	s_vKeywordRuleRows.erase(s_vKeywordRuleRows.begin() + Index);
+	if(!CommitKeywordRuleRows())
+	{
+		s_vKeywordRuleRows.insert(s_vKeywordRuleRows.begin() + Index, std::move(Deletion.m_pRemovedRule));
+		return false;
+	}
+	Deletion.m_Index = Index;
+	ReleaseRuleInputs(Ui, *Deletion.m_pRemovedRule);
+	if(s_KeywordRuleSelected > Index)
+		--s_KeywordRuleSelected;
+	else if(s_KeywordRuleSelected == Index)
+		s_KeywordRuleSelected = std::min(Index, (int)s_vKeywordRuleRows.size() - 1);
+	RefreshKeywordRulesLayoutState();
+	return true;
+}
 
 static bool SyncKeywordRuleRows(CUi &Ui)
 {
@@ -173,17 +202,41 @@ static bool SyncKeywordRuleRows(CUi &Ui)
 			vReplacement.push_back(CreateAutoReplyRuleInputRow(Rule.m_Keywords.c_str(), Rule.m_Reply.c_str(), Rule.m_AutoRename, Rule.m_Regex));
 		for(const auto &pRule : s_vKeywordRuleRows)
 			ReleaseRuleInputs(Ui, *pRule);
+		qm_ui_undo::Clear();
 		s_vKeywordRuleRows.swap(vReplacement);
+		s_KeywordRuleSelected = s_vKeywordRuleRows.empty() ? -1 : std::clamp(s_KeywordRuleSelected, -1, (int)s_vKeywordRuleRows.size() - 1);
 		s_KeywordRuleRowsInited = true;
 		if(s_KeywordRulesSaveResult != ESaveResult::SAVED)
 			++s_KeywordRulesLayoutRevision;
 		s_KeywordRulesSaveResult = ESaveResult::SAVED;
-		const bool HalfFilled = std::any_of(s_vKeywordRuleRows.begin(), s_vKeywordRuleRows.end(), [](const auto &pRule) { return IsAutoReplyRuleRowHalfFilled(*pRule); });
-		UpdateKeywordRulesLayoutState(s_vKeywordRuleRows.size(), HalfFilled);
+		RefreshKeywordRulesLayoutState();
 	}
 
 	str_copy(s_aKeywordRulesConfigCache, g_Config.m_QmKeywordReplyRules, sizeof(s_aKeywordRulesConfigCache));
 	return true;
+}
+
+static SAutoReplyRuleInputRow *SelectedKeywordRule()
+{
+	if(s_KeywordRuleSelected < 0 || s_KeywordRuleSelected >= (int)s_vKeywordRuleRows.size())
+		return nullptr;
+	return s_vKeywordRuleRows[s_KeywordRuleSelected].get();
+}
+
+static void SelectKeywordRule(CUi &Ui, const int Index)
+{
+	if(Index == s_KeywordRuleSelected)
+		return;
+	if(auto *pPrevious = SelectedKeywordRule())
+		ReleaseRuleInputs(Ui, *pPrevious);
+	s_KeywordRuleSelected = Index;
+}
+
+static void FocusKeywordRuleTitle(CUi &Ui, SAutoReplyRuleInputRow &Rule)
+{
+	// DoEditBox 依据 m_pLastActiveItem 判定焦点；只 SetActiveItem + Activate
+	// 不会更新这个指针，下一帧输入框会立刻失焦。走统一的 FocusTextInput。
+	Ui.FocusTextInput(&Rule.m_TriggerInput);
 }
 
 void qm_card_catalog::FillKeywordReplyLayoutState(SQmFunctionCardLayoutState &State)
@@ -196,25 +249,29 @@ void qm_card_catalog::FillKeywordReplyLayoutState(SQmFunctionCardLayoutState &St
 void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	const bool CanCommit = Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly();
+	// 绘制趟同样要按「可编辑」外观出图；PrewarmOnly 同时覆盖背景出图趟
+	// （Ctx.m_ReadOnly）和真正的预布局/测量趟。背景出图趟必须按可编辑外观画，
+	// 否则加号/垃圾桶会整排消失；真正输入提交仍只由 CanCommit 放行。
+	const bool BackgroundContentDraw = Ui()->BackgroundRender() && !Ui()->MeasurementOnly() && !m_MenuTextPlanCollecting;
+	const bool CanEdit = !PrewarmOnly || BackgroundContentDraw;
+	const bool CanCommit = CanEdit && Flow.Input() && !Ui()->RenderOnly();
 	const auto &Metrics = CurrentSettingsContentMetrics();
 	const float SmallSize = Metrics.m_SmallSize;
 	const float RowGap = ui_token::settings::RowGap(LineSpacing);
 	IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_keyword_reply_text_inputs", UiScale);
 	CUIRect Row, LabelColumn, ControlColumn;
-	DoSettingsSectionHeading(Ui(), Flow, "status-auto-reply", Localize("Auto reply"), Metrics);
 	const auto StatusReply = [&](const char *pToggleId, const char *pInputId, const char *pLabel, int &Enabled, CLineInput &Reply, const char *pDefaultText) {
 		if(Flow.Control(pToggleId, LineHeight, Row, RowGap))
-			RenderQmFunctionCheckbox(&Enabled, pToggleId, pLabel, &Enabled, &Row, !CanCommit);
+			RenderQmFunctionCheckbox(&Enabled, pToggleId, pLabel, &Enabled, &Row, !CanEdit);
 		if(const auto ReplyRows = SettingsDependentRows::Reveal(pToggleId, this, Flow, Enabled))
 		{
 			if(Flow.Control(pInputId, Metrics.m_InputHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 			{
 				Reply.SetEmptyText(pDefaultText);
 				const bool Highlight = !m_MenuTextPlanCollecting && qm_settings_reveal::OnRow(pInputId, pDefaultText, Row);
-				ui_widget::InputField(TextInputCtx, &Reply, Row, nullptr, BodySize);
+				ui_widget::InputField(TextInputCtx, &Reply, Row, nullptr, BodySize, nullptr, true);
 				if(Highlight)
-					DrawRoundedSurface(Ui(), Row, ColorRGBA(0, 0, 0, 0), ResolveConfiguredAccentColor(), ui_token::radius::BASE, Ui()->PixelSize());
+					DrawRoundedSurface(Ui(), Row, ColorRGBA(), ResolveConfiguredAccentColor(), ui_token::radius::BASE, Ui()->PixelSize());
 			}
 		}
 	};
@@ -222,118 +279,192 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 	static CLineInput s_MinimizedReply(g_Config.m_QmAutoReplyMinimizedMessage, sizeof(g_Config.m_QmAutoReplyMinimizedMessage));
 	StatusReply("tclient-auto-reply-muted", "tclient-auto-reply-muted-message", Localize("Automatically reply to muted players"), g_Config.m_QmAutoReplyMuted, s_MutedReply, Localize("I muted you"));
 	StatusReply("tclient-auto-reply-minimized", "tclient-auto-reply-minimized-message", Localize("Automatically reply while the window is unfocused"), g_Config.m_QmAutoReplyMinimized, s_MinimizedReply, Localize("I am away from the game window"));
-	DoSettingsSectionHeading(Ui(), Flow, "qmclient-keyword-reply-rules", Localize("Keyword rules"), Metrics);
+	// 关键词回复总开关紧贴规则列表，不再藏在「触发限制」里；卡片顶部也不再有
+	// 「自动回复」分区标题，避免把状态回复和关键词回复混成同一段。
+	if(Flow.Control("keyword-enabled", LineHeight, Row, RowGap))
+		RenderQmFunctionCheckbox(&g_Config.m_QmKeywordReplyEnabled, "keyword-enabled", Localize("Enable keyword reply"), &g_Config.m_QmKeywordReplyEnabled, &Row, !CanEdit);
 	const bool CanSaveRules = CanCommit && SyncKeywordRuleRows(*Ui());
-	const char *apTabs[] = {Localize("Rule list"), Localize("Reply content"), Localize("Trigger limits")};
 	QmKeywordReplyRules::SEditorChanges Changes;
-	if(Flow.Control("keyword-tabs", LineHeight, Row, RowGap))
+	s_vKeywordRuleItems.clear();
+	s_vKeywordRuleItems.reserve(s_vKeywordRuleRows.size());
+	for(const auto &pRule : s_vKeywordRuleRows)
 	{
-		if(s_KeywordReplyTab == 0)
-		{
-			const auto HeaderActions = ResolveSettingsInputActionsLayout(Row, 1, Metrics);
-			Row = HeaderActions.m_Input;
-			const CUIRect &Add = HeaderActions.m_Actions.m_aButtons[0];
-			const bool CanAddRule = s_vKeywordRuleRows.size() < MAX_KEYWORD_RULE_ROWS;
-			if(DoButton_Menu_QmIcon(&s_KeywordAddRuleButton, EQmIcon::PLUS, FONT_ICON_PLUS, CanAddRule ? 0 : -1, &Add, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL) && CanCommit)
-			{
-				s_vKeywordRuleRows.push_back(CreateAutoReplyRuleInputRow());
-				// 容器接收规则后，同时登记 UI 焦点和文本输入。
-				CLineInput &TriggerInput = s_vKeywordRuleRows.back()->m_TriggerInput;
-				Ui()->SetActiveItem(&TriggerInput);
-				TriggerInput.Activate(EInputPriority::UI);
-				Changes.m_Added = true;
-			}
-			if(!PrewarmOnly)
-				GameClient()->m_Tooltips.DoToolTip(&s_KeywordAddRuleButton, &Add, Localize("Add"));
-		}
-		const int NewTab = DoNavigationTabs(s_aKeywordTabButtons, apTabs, std::size(apTabs), s_KeywordReplyTab, Row, ui_token::radius::BASE, nullptr, BodySize);
-		if(CanCommit)
-		{
-			s_pKeywordTabDropDown = &m_SettingsRadioStates.at(s_aKeywordTabButtons).m_DropDown;
-			if(NewTab != s_KeywordReplyTab)
-			{
-				for(const auto &pRule : s_vKeywordRuleRows)
-					ReleaseRuleInputs(*Ui(), *pRule);
-				s_KeywordReplyTab = NewTab;
-			}
-		}
-	}
-	if(s_KeywordReplyTab == 2)
-	{
-		if(Flow.Control("keyword-cooldown", LineHeight, Row, RowGap))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-keyword-reply-auto-reply-cooldown", &LabelColumn, Localize("Auto reply cooldown"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			static int s_QmAutoReplyCooldownInputId;
-			RenderQmSettingsSliderWithValueInput(&s_QmAutoReplyCooldownInputId, ControlColumn, &g_Config.m_QmAutoReplyCooldown, 0, 30, "s", !CanCommit);
-		}
-		auto Checkbox = [&](const char *pId, const char *pText, int *pValue) {
-			if(Flow.Control(pId, LineHeight, Row, RowGap))
-				RenderQmFunctionCheckbox(pValue, pText, Localize(pText), pValue, &Row, !CanCommit);
-		};
-		Checkbox("keyword-enabled", Localizable("Enable keyword reply"), &g_Config.m_QmKeywordReplyEnabled);
-		Checkbox("keyword-dummy", Localizable("Reply with dummy"), &g_Config.m_QmKeywordReplyUseDummy);
-		return;
+		const char *pTrigger = pRule->m_TriggerInput.GetString();
+		const char *pReply = pRule->m_ReplyInput.GetString();
+		s_vKeywordRuleItems.push_back({
+			pTrigger[0] != '\0' ? pTrigger : Localize("Keyword"),
+			pReply[0] != '\0' ? pReply : Localize("Reply content"),
+		});
 	}
 
-	for(size_t Index = 0; Index < s_vKeywordRuleRows.size();)
+	const qm_entry_list_editor::SMetrics EntryMetrics{
+		.m_UiScale = UiScale,
+		.m_HeaderHeight = Metrics.m_ButtonHeight,
+		.m_RowHeight = Metrics.m_ListRowHeight * 2.0f,
+		.m_BodySize = BodySize,
+		.m_SmallSize = SmallSize,
+		.m_HeaderGap = RowGap,
+	};
+	qm_entry_list_editor::SOptions EntryOptions;
+	EntryOptions.m_MaxVisibleRows = 4;
+	EntryOptions.m_AllowAdd = CanEdit && s_vKeywordRuleRows.size() < MAX_KEYWORD_RULE_ROWS;
+	EntryOptions.m_pEmptyText = Localize("No entries yet");
+	EntryOptions.m_pAddTooltip = Localize("Add");
+	EntryOptions.m_pDeleteTooltip = Localize("Delete");
+	if(Flow.Control("keyword-rule-list", qm_entry_list_editor::ResolveHeight(EntryMetrics, (int)s_vKeywordRuleRows.size(), EntryOptions), Row,
+		   RowGap))
 	{
-		auto &pRule = s_vKeywordRuleRows[Index];
-		bool RemoveClicked = false;
-		if(Flow.Control(pRule->m_TriggerId.c_str(), LineHeight, Row, RowGap))
+		IUiContext RulesCtx = SettingsUiContext("settings_qmclient_keyword_reply_rules", UiScale);
+		const qm_entry_list_editor::SResult Result = qm_entry_list_editor::Do(RulesCtx, s_KeywordRuleListState, Row, EntryMetrics,
+			Localize("Keyword rules"), s_vKeywordRuleItems, s_KeywordRuleSelected, CanEdit, EntryOptions);
+		bool RulesMutated = false;
+		if(CanCommit && Result.m_AddClicked && s_vKeywordRuleRows.size() < MAX_KEYWORD_RULE_ROWS)
 		{
-			if(s_KeywordReplyTab == 0)
+			s_vKeywordRuleRows.push_back(CreateAutoReplyRuleInputRow());
+			s_KeywordRuleSelected = (int)s_vKeywordRuleRows.size() - 1;
+			s_KeywordRuleListState.ScrollToSelected();
+			FocusKeywordRuleTitle(*Ui(), *s_vKeywordRuleRows.back());
+			Changes.m_Added = true;
+			RulesMutated = true;
+		}
+		if(CanSaveRules && Result.m_Delete >= 0 && Result.m_Delete < (int)s_vKeywordRuleRows.size())
+		{
+			const int Removed = Result.m_Delete;
+			auto pDeletion = std::make_shared<SKeywordRuleDeletion>();
+			pDeletion->m_pRule = s_vKeywordRuleRows[Removed].get();
+			RulesMutated = RemoveKeywordRule(*Ui(), *pDeletion, Removed);
+			if(RulesMutated)
 			{
-				const auto Layout = ResolveSettingsInputActionsLayout(Row, 3, Metrics);
-				Changes.m_TriggerText |= ui_widget::InputField(TextInputCtx, &pRule->m_TriggerInput, Layout.m_Input, Localize("Keyword rules"), BodySize);
-				const auto Option = [&](int ActionIndex, CButtonContainer *pButton, EQmIcon Icon, const char *pFallbackIcon, const char *pTooltip, int *pValue) {
-					const CUIRect &Button = Layout.m_Actions.m_aButtons[ActionIndex];
-					const bool Changed = Ui()->DoButton_QmIcon(pButton, Icon, pFallbackIcon, *pValue, &Button, BUTTONFLAG_LEFT) && CanCommit;
-					if(Changed)
-						*pValue ^= 1;
-					if(!PrewarmOnly)
-						GameClient()->m_Tooltips.DoToolTip(pButton, &Button, pTooltip);
-					return Changed;
-				};
-				Changes.m_Rename |= Option(0, &pRule->m_RenameButton, EQmIcon::PENCIL, FONT_ICON_PENCIL, Localize("Rename"), &pRule->m_AutoRename);
-				Changes.m_Regex |= Option(1, &pRule->m_RegexButton, EQmIcon::TERMINAL, FONT_ICON_TERMINAL, Localize("Regex"), &pRule->m_Regex);
-				const CUIRect &Remove = Layout.m_Actions.m_aButtons[2];
-				RemoveClicked = Ui()->DoButton_QmIcon(&pRule->m_RemoveButton, EQmIcon::MINUS, FONT_ICON_MINUS, 0, &Remove, BUTTONFLAG_LEFT) && CanCommit;
-				if(!PrewarmOnly)
-					GameClient()->m_Tooltips.DoToolTip(&pRule->m_RemoveButton, &Remove, Localize("Remove"));
-			}
-			else
-			{
-				SLabelProperties Props;
-				Props.m_MaxWidth = Row.w;
-				Props.m_EllipsisAtEnd = true;
-				Ui()->DoLabel(&Row, pRule->m_TriggerInput.GetString(), BodySize, TEXTALIGN_ML, Props);
+				qm_ui_undo::Push(Localize("Delete entry"), [this, pDeletion]() {
+					if(s_vKeywordRuleRows.size() >= MAX_KEYWORD_RULE_ROWS ||
+						QmKeywordReplyRules::EditorConfigChanged(s_KeywordRuleRowsInited, s_aKeywordRulesConfigCache, g_Config.m_QmKeywordReplyRules))
+						return false;
+					const int Index = std::min(pDeletion->m_Index, (int)s_vKeywordRuleRows.size());
+					auto *pPrevious = SelectedKeywordRule();
+					s_vKeywordRuleRows.reserve(s_vKeywordRuleRows.size() + 1);
+					const auto It = s_vKeywordRuleRows.insert(s_vKeywordRuleRows.begin() + Index, std::move(pDeletion->m_pRemovedRule));
+					if(!CommitKeywordRuleRows())
+					{
+						pDeletion->m_pRemovedRule = std::move(*It);
+						s_vKeywordRuleRows.erase(It);
+						return false;
+					}
+					if(pPrevious != nullptr)
+						ReleaseRuleInputs(*Ui(), *pPrevious);
+					s_KeywordRuleSelected = Index;
+					s_KeywordRuleListState.ScrollToSelected();
+					RefreshKeywordRulesLayoutState();
+					return true; }, [this, pDeletion]() {
+					if(QmKeywordReplyRules::EditorConfigChanged(s_KeywordRuleRowsInited, s_aKeywordRulesConfigCache, g_Config.m_QmKeywordReplyRules))
+						return false;
+					const auto It = std::find_if(s_vKeywordRuleRows.begin(), s_vKeywordRuleRows.end(), [&](const auto &pRow) { return pRow.get() == pDeletion->m_pRule; });
+					return It != s_vKeywordRuleRows.end() && RemoveKeywordRule(*Ui(), *pDeletion, (int)(It - s_vKeywordRuleRows.begin())); });
 			}
 		}
-		if(s_KeywordReplyTab == 1 && Flow.Control(pRule->m_ReplyId.c_str(), LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
-			Changes.m_ReplyText |= ui_widget::InputField(TextInputCtx, &pRule->m_ReplyInput, Row, Localize("Reply content"), BodySize);
-		if(RemoveClicked)
+		// 增删条目时 Result.m_Selected 仍是操作前的选中项；再走一次选择会把
+		// 刚加出来的新行切回旧行，并释放它的输入焦点。只有列表本身发生
+		// 选中变化时才提交选择。
+		if(CanCommit && !RulesMutated && Result.m_Delete < 0 && Result.m_Selected >= 0 &&
+			Result.m_Selected < (int)s_vKeywordRuleRows.size())
+			SelectKeywordRule(*Ui(), Result.m_Selected);
+	}
+
+	// 选中规则变化时，详情输入框的旧值淡出上移、新值从下方淡入；
+	// 同一规则内逐字编辑不触发换字动画。
+	qm_text_swap::SBinding TitleSwapBinding;
+	qm_text_swap::SBinding ReplySwapBinding;
+	{
+		const uint64_t SwapSalt = reinterpret_cast<uint64_t>(&s_KeywordRuleListState);
+		const uint64_t TitleSwapKey = BuildUiAnimNodeKey(TextInputCtx.m_ScopeHash ^ 0x54535741u, SwapSalt);
+		const uint64_t ReplySwapKey = BuildUiAnimNodeKey(TextInputCtx.m_ScopeHash ^ 0x54535742u, SwapSalt);
+		if(const auto *pSelected = SelectedKeywordRule())
 		{
-			ReleaseRuleInputs(*Ui(), *pRule);
-			s_vKeywordRuleRows.erase(s_vKeywordRuleRows.begin() + Index);
-			Changes.m_Removed = true;
+			const uint64_t ContentId = static_cast<uint64_t>(s_KeywordRuleSelected + 1);
+			TitleSwapBinding = qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleTitleSwap, TitleSwapKey, ContentId,
+				pSelected->m_TriggerInput.GetString());
+			ReplySwapBinding = qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleReplySwap, ReplySwapKey, ContentId,
+				pSelected->m_ReplyInput.GetString());
 		}
 		else
-			++Index;
+		{
+			// 无选中项时推进到空文本：下一次选中不会拿上一条规则的旧值做假过渡。
+			qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleTitleSwap, TitleSwapKey, 0, "");
+			qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleReplySwap, ReplySwapKey, 0, "");
+		}
 	}
-	if(CanSaveRules && Changes.ShouldCommit(false))
+
+	if(auto *pRule = SelectedKeywordRule())
 	{
-		const ESaveResult SaveResult = SaveAutoReplyRulesFromRows(s_vKeywordRuleRows);
-		if(s_KeywordRulesSaveResult != SaveResult)
-			++s_KeywordRulesLayoutRevision;
-		s_KeywordRulesSaveResult = SaveResult;
-		if(SaveResult == ESaveResult::SAVED)
-			str_copy(s_aKeywordRulesConfigCache, g_Config.m_QmKeywordReplyRules, sizeof(s_aKeywordRulesConfigCache));
+		if(Flow.Control("keyword-rule-title", Metrics.m_InputHeight, Row, RowGap))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-keyword-reply-rule-title", &LabelColumn, Localize("Keyword"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			pRule->m_TriggerInput.SetEmptyText(Localize("Keyword reply"));
+			ui_widget::SInputFieldOptions Options;
+			Options.m_pPlaceholder = Localize("Keyword reply");
+			Options.m_FontSize = BodySize;
+			Options.m_Clearable = true;
+			Options.m_AllowClearWithTrailingAction = true;
+			Options.m_TextAlpha = pRule->m_TriggerInput.IsActive() ? 1.0f : TitleSwapBinding.m_Progress;
+			Options.m_TextOffsetY = pRule->m_TriggerInput.IsActive() ? 0.0f : qm_text_swap::ToOffsetY(TitleSwapBinding);
+			// 正则只作用于关键词，不作用于回复内容；用输入框右侧的星号图标切换，
+			// 不再单独占一行「模式」。
+			Options.m_pTrailingActionId = &s_KeywordRuleRegexButton;
+			Options.m_pTrailingActionIcon = FontIcons::FONT_ICON_TERMINAL;
+			Options.m_TrailingActionQmIcon = static_cast<int>(EQmIcon::ASTERISK);
+			Options.m_TrailingActionSelected = pRule->m_Regex != 0;
+			const ui_widget::SInputFieldResult FieldResult = ui_widget::InputField(TextInputCtx, &pRule->m_TriggerInput, ControlColumn, Options);
+			Changes.m_TriggerText |= FieldResult.m_Changed;
+			if(CanCommit && FieldResult.m_TrailingAction)
+			{
+				pRule->m_Regex ^= 1;
+				Changes.m_Regex = true;
+			}
+			qm_text_swap::DrawInputEcho(*Ui(), ControlColumn, UiScale, BodySize, TitleSwapBinding, pRule->m_TriggerInput.IsActive(), ControlColumn.h);
+			const ui_widget::SInputFieldLayout Layout = ui_widget::ResolveInputFieldLayout(ControlColumn, false, true, UiScale, ControlColumn.h, BodySize, 0.0f);
+			GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_KeywordRuleRegexButton, &Layout.m_TrailingRect,
+				Localize("Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."));
+		}
+		if(Flow.Control("keyword-rule-reply", Metrics.m_InputHeight, Row, RowGap))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-keyword-reply-rule-reply", &LabelColumn, Localize("Reply content"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			pRule->m_ReplyInput.SetEmptyText(Localize("Reply content"));
+			ui_widget::SInputFieldOptions Options;
+			Options.m_pPlaceholder = Localize("Reply content");
+			Options.m_FontSize = BodySize;
+			Options.m_Clearable = true;
+			Options.m_TextAlpha = pRule->m_ReplyInput.IsActive() ? 1.0f : ReplySwapBinding.m_Progress;
+			Options.m_TextOffsetY = pRule->m_ReplyInput.IsActive() ? 0.0f : qm_text_swap::ToOffsetY(ReplySwapBinding);
+			const bool Changed = ui_widget::InputField(TextInputCtx, &pRule->m_ReplyInput, ControlColumn, Options).m_Changed;
+			Changes.m_ReplyText |= Changed;
+			qm_text_swap::DrawInputEcho(*Ui(), ControlColumn, UiScale, BodySize, ReplySwapBinding, pRule->m_ReplyInput.IsActive());
+		}
+		if(Flow.Control("keyword-rule-rename", LineHeight, Row, RowGap))
+		{
+			Changes.m_Rename |= RenderQmFunctionCheckbox(&pRule->m_AutoRename, "keyword-rule-rename",
+				Localize("Append Qia to my name after replying"), &pRule->m_AutoRename, &Row, !CanEdit,
+				Localize("Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."));
+		}
 	}
+
+	DoSettingsSectionHeading(Ui(), Flow, "keyword-trigger-limits", Localize("Trigger limits"), Metrics);
+	if(Flow.Control("keyword-cooldown", LineHeight, Row, RowGap))
+	{
+		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
+		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-keyword-reply-auto-reply-cooldown", &LabelColumn, Localize("Auto reply cooldown"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+		static int s_QmAutoReplyCooldownInputId;
+		RenderQmSettingsSliderWithValueInput(&s_QmAutoReplyCooldownInputId, ControlColumn, &g_Config.m_QmAutoReplyCooldown, 0, 30, "s", !CanEdit);
+	}
+	if(Flow.Control("keyword-dummy", LineHeight, Row, RowGap))
+		RenderQmFunctionCheckbox(&g_Config.m_QmKeywordReplyUseDummy, "keyword-dummy", Localize("Reply with dummy"), &g_Config.m_QmKeywordReplyUseDummy, &Row, !CanEdit);
+
+	if(CanSaveRules && Changes.ShouldCommit(false))
+		CommitKeywordRuleRows();
 	if(CanCommit && Changes.Any())
 	{
-		const bool HalfFilled = std::any_of(s_vKeywordRuleRows.begin(), s_vKeywordRuleRows.end(), [](const auto &pRule) { return IsAutoReplyRuleRowHalfFilled(*pRule); });
-		UpdateKeywordRulesLayoutState(s_vKeywordRuleRows.size(), HalfFilled);
+		qm_ui_undo::ClearRedo();
+		RefreshKeywordRulesLayoutState();
 	}
 	const char *pValidation = nullptr;
 	switch(s_KeywordRulesSaveResult)
@@ -356,7 +487,7 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 	{
 		Flow.Space(RowGap);
 		Flow.Text("keyword-validation", pValidation, 0.0f, SmallSize, 0.0f, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [this, SmallSize](const CUIRect &Rect, const char *pText) {
-				TextRender()->TextColor(1.0f, 0.2f, 0.2f, 1.0f);
+				TextRender()->TextColor(ui_token::color::DANGER);
 				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-keyword-reply-rule-validation", &Rect, pText, SmallSize, TEXTALIGN_ML, {}, (int)Rect.w);
 				TextRender()->TextColor(TextRender()->DefaultTextColor()); }, LineHeight);
 	}

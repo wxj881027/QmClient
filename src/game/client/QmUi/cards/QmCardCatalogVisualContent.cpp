@@ -1041,10 +1041,9 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 	static CButtonContainer s_ReaderButtonFocusToggle, s_ClearButtonFocusToggle;
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFocusMode, "qmclient-focus-mode-enable", Localize("Enable Zen mode"), &g_Config.m_QmFocusMode);
 	CUIRect Row;
-	float SectionReveal = 0.0f;
-	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:focus_mode", Metrics, &SectionReveal, Ui()->RenderOnly()))
+	// 细调项直接作为「启用禅模式」的从属行：总开关关闭时整组收起，不再经过「个性调整」折叠。
+	if(const auto FocusModeRows = SettingsDependentRows::Reveal("focus-mode", this, Flow, g_Config.m_QmFocusMode != 0))
 	{
-		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 		// 分区标题也是普通行：行距由它自己声明，行后不再补 Space。
 		const auto RenderSection = [&](const char *pTextId, const char *pLabel, float SpacingBefore) {
 			if(Flow.Control(pTextId, SmallSize, Row, SpacingBefore))
@@ -1054,7 +1053,7 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 		};
-		// 首行紧接收起行：行距仍由这一行自己声明，helper 不再补行尾 Space。
+		// 首行紧接总开关行：行距仍由这一行自己声明，helper 不再补行尾 Space。
 		RenderSection("qmclient-focus-section-interface", "Interface", LineSpacing);
 		DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, Content,
 			{
@@ -1101,12 +1100,9 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 				{&g_Config.m_QmFocusModeHideEcho, "qmclient-focus-hide-echo", Localize("Hide Echo messages")},
 			},
 			Metrics);
-		// 收起区结束：组不再留尾距，而下面那行在收起区之外，由这里补一档边界行距（收起时本段不声明）。
-		// 这处不能改由下一行自己声明：下一行是手写行、没有行前间距参数，且它落在收起区之外，
-		// 这一档必须跟着收起动画一起缩放，所以保留在区间内由这里补。
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
-	if(!Flow.Control("qmclient-focus-mode-key", LineHeight, Row))
+	// 按键行始终可见，方便先绑定再开启禅模式；行距由它自己声明，开启/收起两种状态都和上方保持同一档间隔。
+	if(!Flow.Control("qmclient-focus-mode-key", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		return;
 	CUIRect BindLabel, BindKey;
 	SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &BindLabel, &BindKey);

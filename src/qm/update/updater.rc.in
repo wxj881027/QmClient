@@ -19,6 +19,7 @@ BEGIN
       VALUE "FileVersion", "@QM_UPDATER_VERSION@"
       VALUE "ProductName", "QmClient"
       VALUE "ProductVersion", "@QM_UPDATER_VERSION@"
+      VALUE "LegalCopyright", "Copyright (C) DDNet Team; QmClient fork modifications"
       VALUE "OriginalFilename", "QmClient-Updater.exe"
     END
   END

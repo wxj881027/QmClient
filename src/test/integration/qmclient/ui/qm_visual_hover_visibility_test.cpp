@@ -295,3 +295,39 @@ TEST_F(QmVisualHoverVisibility, PressInsideSuppressedContentDoesNotActivate)
 	FrameWithButton(false);
 	EXPECT_EQ(Click(), 1);
 }
+
+TEST_F(QmVisualHoverVisibility, PointerHandoffPreservesPositionAndRequiresANewPress)
+{
+	CButtonContainer Button;
+	const CUIRect Row{40, 40, 240, 24};
+	const vec2 Position(80, 50);
+	const auto Click = [&]() { return m_Ui.DoButtonLogic(&Button, 0, &Row, BUTTONFLAG_LEFT); };
+
+	Frame(Position);
+	Click();
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	Frame(Position);
+	Click();
+	ASSERT_EQ(m_Ui.ActiveItem(), static_cast<const void *>(&Button));
+
+	const vec2 Remembered = m_Ui.UpdatedMousePos();
+	m_Ui.ResetPointerInputForHandoff();
+	EXPECT_EQ(m_Ui.UpdatedMousePos(), Remembered);
+	Frame(Position);
+	EXPECT_EQ(m_Ui.MouseButton(0), 0);
+	EXPECT_EQ(Click(), 0);
+	Frame(Position);
+	EXPECT_EQ(Click(), 0);
+	EXPECT_EQ(m_Ui.ActiveItem(), nullptr);
+
+	m_Input.m_HeldKey = 0;
+	Frame(Position);
+	EXPECT_EQ(Click(), 0);
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	Frame(Position);
+	EXPECT_EQ(Click(), 0);
+	ASSERT_EQ(m_Ui.ActiveItem(), static_cast<const void *>(&Button));
+	m_Input.m_HeldKey = 0;
+	Frame(Position);
+	EXPECT_EQ(Click(), 1);
+}

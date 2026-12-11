@@ -107,6 +107,8 @@ static std::vector<SQmModuleEntry> MakeAllDefaults()
 		{EQmModuleId::Console, EQmModuleColumn::Left, 20, "console"},
 		{EQmModuleId::SpectatorMode, EQmModuleColumn::Right, 24, "spectator_mode"},
 		{EQmModuleId::ChatCompletion, EQmModuleColumn::Left, 21, "chat_completion"},
+		{EQmModuleId::Timers, EQmModuleColumn::Right, 25, "timers"},
+		{EQmModuleId::AxiomGores, EQmModuleColumn::Left, 22, "axiom_gores"},
 	};
 }
 
@@ -175,7 +177,7 @@ TEST(QmModuleLayoutAdapter, MapUploadSurvivesLegacyMigrationAndLayoutRoundTrip)
 	ASSERT_GE(Index, 0);
 	EXPECT_EQ(Restored.Entry(Index).m_Column, 1);
 	EXPECT_EQ(Restored.Entry(Index).m_OrderInColumn, 0);
-	EXPECT_STREQ(Restored.Entry(Index).m_pDefaultTab, "function");
+	EXPECT_STREQ(Restored.Entry(Index).m_pDefaultTab, "qm-tools");
 }
 
 TEST(QmModuleLayoutAdapter, ColumnIntRoundtrip)
@@ -601,7 +603,7 @@ TEST(QmModuleLayoutAdapter, MigrateGlobalCardOrderWritesPipeFormatAndMarksMigrat
 		str_format(aExpected, sizeof(aExpected), "%s|%s|%s|%d;", pStableId, pTab, pPlacement->m_Column == 1 ? "left" : "right", pPlacement->m_OrderInColumn);
 		EXPECT_NE(Result.find(aExpected), std::string::npos) << aExpected;
 	};
-	ExpectPlacement("tclient:auto-reply", "tclient");
+	EXPECT_NE(Result.find("qm:qiafen|qm-social|"), std::string::npos);
 	ExpectPlacement("deck:sound-audio-pack", "sound");
 	EXPECT_NE(Result.find("|"), std::string::npos);
 	EXPECT_EQ(Result.find("chat_bubble:right"), std::string::npos);

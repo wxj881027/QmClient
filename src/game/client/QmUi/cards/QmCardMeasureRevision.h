@@ -22,8 +22,9 @@ namespace qm_card_catalog
 		case EQmModuleId::GoresActor:
 			return g_Config.m_QmFreezeChatEnabled ? 1u | (g_Config.m_QmFreezeChatEmoticon ? 2u : 0u) : 0u;
 		case EQmModuleId::Gores:
-			return (g_Config.m_QmAxiomAutoLogin ? 1u : 0u) |
-			       ((g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable) ? 2u : 0u);
+			return (g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable) ? 1u : 0u;
+		case EQmModuleId::AxiomGores:
+			return g_Config.m_QmAxiomAutoLogin ? 1u : 0u;
 		case EQmModuleId::Emoticons:
 			return (g_Config.m_QmShowOtherSuperEmotes ? 1u : 0u) |
 			       (g_Config.m_QmShowOtherLaunchEmotes ? 2u : 0u);
@@ -102,7 +103,9 @@ namespace qm_card_catalog
 			       ((g_Config.m_QmSkinOutlineLocal || g_Config.m_QmSkinOutlineOthers) ? 8u : 0u) |
 			       (g_Config.m_QmTinyTees ? 16u : 0u) |
 			       (g_Config.m_QmJellyTee ? 32u : 0u) |
-			       (g_Config.m_ClShowNinja ? 64u : 0u);
+			       (g_Config.m_ClShowNinja ? 64u : 0u) |
+			       (g_Config.m_ClShowFreezeBars ? 128u : 0u) |
+			       (g_Config.m_ClFreezeStars ? 256u : 0u);
 		case EQmModuleId::SkinTransition:
 			return g_Config.m_QmSkinChangeTransition ? 1u : 0u;
 		default: return 0u;

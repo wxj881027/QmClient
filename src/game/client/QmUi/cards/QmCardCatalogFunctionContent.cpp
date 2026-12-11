@@ -114,7 +114,7 @@ void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeigh
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-gores-actor-chat-message", &LabelColumn, Localize("Chat message"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
 		static CLineInput s_FreezeChatMessageQmClient(g_Config.m_QmFreezeChatMessage, sizeof(g_Config.m_QmFreezeChatMessage));
 		s_FreezeChatMessageQmClient.SetEmptyText(Localize("Leave empty to disable"));
-		ui_widget::InputField(TextInputCtx, &s_FreezeChatMessageQmClient, ControlColumn, Localize("Leave empty to disable"), BodySize);
+		ui_widget::InputField(TextInputCtx, &s_FreezeChatMessageQmClient, ControlColumn, Localize("Leave empty to disable"), BodySize, nullptr, true);
 	}
 
 	if(Flow.Control("RenderQmFunctionGoresActorContent-5", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -127,53 +127,13 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	static CButtonContainer s_ReaderButtonGoresToggle, s_ClearButtonGoresToggle;
-	static ui_widget::SPasswordFieldState s_AxiomMainPasswordState, s_AxiomDummyPasswordState;
-	CUIRect Row, LabelColumn, ControlColumn;
+	CUIRect Row, BindLabel, BindKey;
 	// 行距由每行自己声明（声明阶段记到上一行末尾），行后不再补 Space，卡底不会多留一档。
 	auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
 		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
 	};
 	RenderCheckbox(&g_Config.m_QmGores, "qmclient-gores-enable", "Enable Gores mode", &g_Config.m_QmGores);
-	RenderCheckbox(&g_Config.m_QmAxiomQuadPrediction, "qmclient-gores-axiom-quad-prediction", "Moving block and freeze prediction (experimental)", &g_Config.m_QmAxiomQuadPrediction);
-	RenderCheckbox(&g_Config.m_QmMovingTilesEntities, "qmclient-gores-moving-tiles-entities", "Show moving tiles in entities", &g_Config.m_QmMovingTilesEntities);
-	RenderCheckbox(&g_Config.m_QmAxiomAutoLogin, "qmclient-gores-axiom-auto-login", "Auto login Axiom server", &g_Config.m_QmAxiomAutoLogin);
-	const char *pAxiomHelp = Localize("Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.");
-	if(!Flow.Declaring())
-		GameClient()->m_Tooltips.DoToolTipForRect(&g_Config.m_QmAxiomAutoLogin, &Row, pAxiomHelp);
-
-	// Axiom 账号密码只在勾上自动登录后出现：收起时整块不声明，展开时按进度长高，
-	// 密码行自己带行前间距（A 型），所以这里不需要块外再补一档。
-	if(const auto AxiomAutoLoginRevealScope = SettingsDependentRows::Reveal("axiom-auto-login", this, Flow, g_Config.m_QmAxiomAutoLogin))
-	{
-		IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_gores_text_inputs", BodySize / ui_token::font::BODY);
-		auto RenderPassword = [&](const char *pTextId, const char *pText, CLineInput &Input, ui_widget::SPasswordFieldState &State) {
-			if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-				return;
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Input, &Row, Input.GetString(), &LabelColumn);
-			ui_widget::SPasswordFieldOptions Options;
-			Options.m_FontSize = BodySize;
-			Options.m_TrailingWidth = ControlColumn.h;
-			ui_widget::PasswordField(TextInputCtx, &Input, ControlColumn, &State, Options);
-		};
-		static CLineInput s_AxiomLoginPassword(g_Config.m_QmAxiomLoginPassword, sizeof(g_Config.m_QmAxiomLoginPassword));
-		static CLineInput s_AxiomDummyLoginPassword(g_Config.m_QmAxiomDummyLoginPassword, sizeof(g_Config.m_QmAxiomDummyLoginPassword));
-		RenderPassword("qmclient-gores-axiom-main-password", "Axiom main account password", s_AxiomLoginPassword, s_AxiomMainPasswordState);
-		RenderPassword("qmclient-gores-axiom-dummy-password", "Axiom dummy password", s_AxiomDummyLoginPassword, s_AxiomDummyPasswordState);
-	}
-
-	// Axiom 官网入口：注册账号、找回密码都从这里进。
-	if(Flow.Control("qmclient-gores-axiom-website", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-gores-axiom-website", &LabelColumn, Localize("Axiom website"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-		static CButtonContainer s_AxiomWebsiteButton;
-		if(Ui()->DoButton_QmIcon(&s_AxiomWebsiteButton, EQmIcon::ARROW_UP_RIGHT_FROM_SQUARE, FONT_ICON_ARROW_UP_RIGHT_FROM_SQUARE, 0, &ControlColumn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
-			Client()->ViewLink("https://axiom.teeworlds.cn/");
-	}
-
 	RenderCheckbox(&g_Config.m_QmGoresAutoEnable, "qmclient-gores-auto-enable", "Auto enable in Gores mode", &g_Config.m_QmGoresAutoEnable);
 	if(const auto GoresOptionsRows = SettingsDependentRows::Reveal("gores-options", this, Flow, g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable))
 	{
@@ -192,7 +152,6 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 
 	if(!Flow.Control("qmclient-gores-mode-key", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		return;
-	CUIRect BindLabel, BindKey;
 	SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &BindLabel, &BindKey);
 	DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-gores-mode-key", &BindLabel, Localize("Gores mode key"), BodySize, TEXTALIGN_ML, {}, (int)BindLabel.w);
 	// 直接读绑定表，键位行与主世界控制页看到的是同一份数据。
@@ -202,6 +161,58 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 		return;
 	GameClient()->m_Binds.Rebind(GoresBind, Result.m_Bind, "toggle qm_gores 0 1");
 	(void)PrewarmOnly;
+}
+
+void CMenus::RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
+{
+	CSettingsContentLayoutFlow Flow(Content);
+	static ui_widget::SPasswordFieldState s_AxiomMainPasswordState, s_AxiomDummyPasswordState;
+	CUIRect Row, LabelColumn, ControlColumn;
+	// Axiom 服专属：移动方块/水预测、自动登录与官网入口都集中在这张卡。
+	auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
+		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			RenderQmFunctionCheckbox(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+	};
+	RenderCheckbox(&g_Config.m_QmAxiomQuadPrediction, "qmclient-axiom-gores-quad-prediction", "Moving block and freeze prediction (experimental)", &g_Config.m_QmAxiomQuadPrediction);
+	RenderCheckbox(&g_Config.m_QmMovingTilesEntities, "qmclient-axiom-gores-moving-tiles-entities", "Show moving tiles in entities", &g_Config.m_QmMovingTilesEntities);
+	RenderCheckbox(&g_Config.m_QmAxiomAutoLogin, "qmclient-axiom-gores-auto-login", "Auto login Axiom server", &g_Config.m_QmAxiomAutoLogin);
+	const char *pAxiomHelp = Localize("Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.");
+	if(!Flow.Declaring())
+		GameClient()->m_Tooltips.DoToolTipForRect(&g_Config.m_QmAxiomAutoLogin, &Row, pAxiomHelp);
+
+	// Axiom 账号密码只在勾上自动登录后出现：收起时整块不声明，展开时按进度长高，
+	// 密码行自己带行前间距（A 型），所以这里不需要块外再补一档。
+	if(const auto AxiomAutoLoginRevealScope = SettingsDependentRows::Reveal("axiom-gores-auto-login", this, Flow, g_Config.m_QmAxiomAutoLogin))
+	{
+		IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_axiom_gores_text_inputs", BodySize / ui_token::font::BODY);
+		auto RenderPassword = [&](const char *pTextId, const char *pText, CLineInput &Input, ui_widget::SPasswordFieldState &State) {
+			if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				return;
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Input, &Row, Input.GetString(), &LabelColumn);
+			ui_widget::SPasswordFieldOptions Options;
+			Options.m_FontSize = BodySize;
+			Options.m_TrailingWidth = ControlColumn.h;
+			ui_widget::PasswordField(TextInputCtx, &Input, ControlColumn, &State, Options);
+		};
+		static CLineInput s_AxiomLoginPassword(g_Config.m_QmAxiomLoginPassword, sizeof(g_Config.m_QmAxiomLoginPassword));
+		static CLineInput s_AxiomDummyLoginPassword(g_Config.m_QmAxiomDummyLoginPassword, sizeof(g_Config.m_QmAxiomDummyLoginPassword));
+		RenderPassword("qmclient-axiom-gores-main-password", "Axiom main account password", s_AxiomLoginPassword, s_AxiomMainPasswordState);
+		RenderPassword("qmclient-axiom-gores-dummy-password", "Axiom dummy password", s_AxiomDummyLoginPassword, s_AxiomDummyPasswordState);
+	}
+
+	// Axiom 官网入口：注册账号、找回密码都从这里进；按钮贴控制列右边缘。
+	if(Flow.Control("qmclient-axiom-gores-website", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	{
+		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-axiom-gores-website", &LabelColumn, Localize("Axiom website"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+		static CButtonContainer s_AxiomWebsiteButton;
+		const float ButtonSize = minimum(ControlColumn.w, ControlColumn.h);
+		CUIRect ButtonRect = {ControlColumn.x + ControlColumn.w - ButtonSize, ControlColumn.y, ButtonSize, ControlColumn.h};
+		if(Ui()->DoButton_QmIcon(&s_AxiomWebsiteButton, EQmIcon::ARROW_UP_RIGHT_FROM_SQUARE, FONT_ICON_ARROW_UP_RIGHT_FROM_SQUARE, 0, &ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
+			Client()->ViewLink("https://axiom.teeworlds.cn/");
+	}
 }
 
 void CMenus::RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
@@ -226,18 +237,18 @@ void CMenus::RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight
 		RenderQmSettingsSliderWithValueInput(s_RestoreTeamInputId, ControlColumn, &g_Config.m_QmSoloSplitRestoreTeam, 0, 63, "", PrewarmOnly);
 	}
 
-	// 只保留键位行：按下触发 qm_solo_split（toggle 语义，非 toggle 命令）。
-	if(Flow.Control("qmclient-solo-split-key", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("qmclient-solo-split-key-mode", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &BindLabel, &BindKey);
-		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-solo-split-key", &BindLabel, Localize("Solo split key"), BodySize, TEXTALIGN_ML, {}, (int)BindLabel.w);
-		const CBindSlot SoloSplitBind = QmLookupCommandBind(GameClient()->m_Binds, "qm_solo_split");
-		const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&s_ReaderButtonSoloSplit, &s_ClearButtonSoloSplit, &BindKey, SoloSplitBind, false);
-		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Result.m_Bind != SoloSplitBind)
-			GameClient()->m_Binds.Rebind(SoloSplitBind, Result.m_Bind, "qm_solo_split");
+		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn, ESettingsControlWidth::LONG_CHOICE);
+		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-solo-split-key-mode", &LabelColumn, Localize("Solo split key"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+		static CButtonContainer s_aKeyModeButtons[2];
+		const char *apModes[] = {Localize("One-key toggle"), Localize("Separate enter and leave keys")};
+		const int Selected = DoSegmentedChoice(s_aKeyModeButtons, apModes, 2, g_Config.m_QmSoloSplitKeyMode, ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmSoloSplitKeyMode);
+		if(Selected >= 0 && Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
+			g_Config.m_QmSoloSplitKeyMode = Selected;
 	}
 	auto RenderBind = [&](const char *pCommand, const char *pTextId, const char *pText, CButtonContainer &Reader, CButtonContainer &Clear) {
-		if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 			return;
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &BindLabel, &BindKey);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &BindLabel, pText, BodySize, TEXTALIGN_ML, {}, (int)BindLabel.w);
@@ -246,9 +257,14 @@ void CMenus::RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight
 		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Result.m_Bind != Bind)
 			GameClient()->m_Binds.Rebind(Bind, Result.m_Bind, pCommand);
 	};
-	RenderBind("qm_solo_split_enter", "qmclient-solo-split-enter-key", Localize("Solo split enter key"), s_ReaderButtonSoloSplitEnter, s_ClearButtonSoloSplitEnter);
-	RenderBind("qm_solo_split_leave", "qmclient-solo-split-leave-key", Localize("Solo split leave key"), s_ReaderButtonSoloSplitLeave, s_ClearButtonSoloSplitLeave);
-	(void)PrewarmOnly;
+	const bool SeparateKeys = g_Config.m_QmSoloSplitKeyMode != 0;
+	if(const auto ToggleRows = SettingsDependentRows::Reveal("solo-split-toggle-key", this, Flow, !SeparateKeys))
+		RenderBind("qm_solo_split", "qmclient-solo-split-key", Localize("Solo split toggle key"), s_ReaderButtonSoloSplit, s_ClearButtonSoloSplit);
+	if(const auto SeparateRows = SettingsDependentRows::Reveal("solo-split-separate-keys", this, Flow, SeparateKeys))
+	{
+		RenderBind("qm_solo_split_enter", "qmclient-solo-split-enter-key", Localize("Solo split enter key"), s_ReaderButtonSoloSplitEnter, s_ClearButtonSoloSplitEnter);
+		RenderBind("qm_solo_split_leave", "qmclient-solo-split-leave-key", Localize("Solo split leave key"), s_ReaderButtonSoloSplitLeave, s_ClearButtonSoloSplitLeave);
+	}
 }
 
 void CMenus::RenderQmFunctionJumpHintContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
@@ -364,7 +380,7 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
 			pInput->SetEmptyText(Localize(pPlaceholder));
-			ui_widget::InputField(TextInputCtx, pInput, ControlColumn, Localize(pPlaceholder), BodySize);
+			ui_widget::InputField(TextInputCtx, pInput, ControlColumn, Localize(pPlaceholder), BodySize, nullptr, true);
 		}
 	};
 

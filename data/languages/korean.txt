@@ -635,6 +635,9 @@ Add a queue preset
 Add a rcon key
 == rcon 키 추가
 
+Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+
 Add a server as a favorite
 == 서버를 즐겨찾기에 추가
 
@@ -725,9 +728,6 @@ Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 == 플레이어나 그룹을 추가한 뒤 적용할 표시와 채팅 강조를 고릅니다.
 
-Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-== 규칙 목록에서 규칙을 추가하고 답장 내용에 답을 채운 뒤, 트리거 제한에서 키워드 답장 사용을 켜고 자동 답장 대기 시간을 설정합니다.
-
 Add the entire clan '%s' to '%s'
 == 클랜 '%s' 전체를 '%s'에 추가
 
@@ -796,9 +796,6 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 로그 파일 상세도 조정 (-3=없음, -2=오류만, -1=경고, 0=정보, 1=디버그, 2=추적)
-
-Adjust main-world ghost visibility and the fast practice timer
-== 메인 월드 고스트 표시와 빠른 연습 타이머 설정
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -1129,6 +1126,9 @@ Appearance
 
 Appearance of help bubbles
 == 도움말 말풍선 모양
+
+Append Qia to my name after replying
+== Append Qia to my name after replying
 
 Append saved word list chunk
 == 저장된 단어 목록 조각 추가
@@ -1472,8 +1472,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == 게임 종료 시 CSV 자동 생성
 
-Auto-enable after
-== 자동 켜기
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == 게임 참가 후 몇 분 뒤에 자살 보호를 자동으로 켤지 (0 = 자동으로 켜지 않음)
@@ -1597,6 +1597,9 @@ Automatically launch Steam when the client is started externally, so Steam can t
 
 Automatically re-join team 0 after finish (only if unlocked).
 == 완주 후 자동으로 0팀 재가입 (잠금 해제된 경우에만)
+
+Automatically reconnect when the server does not send map info after connecting
+== Automatically reconnect when the server does not send map info after connecting
 
 Automatically record demos
 == 데모 자동 녹화
@@ -2852,9 +2855,6 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == 더미 전환, 더미 점프 또는 더미 복사 옆의 키 칸을 클릭하고 원하는 키를 누르세요.
 
-Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
-== 동작 옆의 키 입력란을 클릭한 뒤 사용할 키를 누르세요. 연습 메뉴에 표시되는 동작과 같습니다.
-
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 찬성과 반대 옆의 키 칸을 클릭하고 각각 원하는 키를 누르세요.
 
@@ -3232,6 +3232,9 @@ Configure keyword-based automatic replies
 
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
+
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Configure moving tile and water prediction, automatic login, and website access for Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -4460,8 +4463,8 @@ disable
 Disable after picking up other weapons
 == 다른 무기를 획득한 후 비활성화
 
-Disable client-side self-kill protection
-== Disable client-side self-kill protection
+Disable client-initiated self-kill (K key / kill command)
+== 클라이언트 발 자살 비활성화 (K키 / kill 명령)
 
 Disable clipping
 == 클리핑 비활성화
@@ -4769,8 +4772,11 @@ Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
 == 드래그하여 순서 변경. 마우스 오른쪽 버튼이나 톱니바퀴로 관리
 
-Drag to the other list to show or hide this option
-== 다른 목록으로 끌어 놓으면 표시 여부가 바뀝니다
+Drag to the other list to hide this option
+== Drag to the other list to hide this option
+
+Drag to the other list to include this option
+== Drag to the other list to include this option
 
 Dragger Inner Color
 == 드래거 내부 색상
@@ -5354,6 +5360,9 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == 현재 팀의 실행에 치트를 활성화하지만, 순위를 획득할 수 없습니다
 
+Enable client-initiated self-kill (K key / kill command)
+== 클라이언트 발 자살 활성화 (K키 / kill 명령)
+
 Enable clip
 == 클립 활성화
 
@@ -5503,6 +5512,9 @@ Enable map compatibility mode using the specified bug (example: grenade-doubleex
 
 Enable mod weapon on %d: %s
 == %d 에서 모드 무기 활성화: %s
+
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == SQLite 대신 MySQL 백엔드 활성화 (MySQL 서버에 연결할 수 없을 때 sv_sqlite_file 으로 폴백)
@@ -8318,6 +8330,12 @@ Join the team of the specified player
 Join Tutorial Server
 == 튜토리얼 서버 접속
 
+Join watchdog automatic reconnect attempts before giving up
+== Join watchdog automatic reconnect attempts before giving up
+
+Join watchdog timeout before reconnecting (milliseconds)
+== Join watchdog timeout before reconnecting (milliseconds)
+
 Join, version, rules, and help messages stay in chat instead of popups
 == 입장, 버전, 규칙 및 도움말 메시지가 팝업 대신 채팅에 표시됩니다
 
@@ -8459,9 +8477,6 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 이동, 점프, 발사, 갈고리 키와 카메라 줌, 표시 관련 단축키입니다.
 
-Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
-== 연습 구조, 체크포인트, 연습 월드 재시작, 순간이동, 녹화 및 연습 메뉴를 여는 키입니다.
-
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 두 번째 tee를 위한 키로, 전환하고 점프·발사·갈고리를 시키며 내 움직임을 복사합니다.
 
@@ -8470,6 +8485,9 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 
 Keys that select each weapon and step to the next or previous one.
 == 각 무기를 고르는 키와 다음 또는 이전 무기로 넘어가는 키입니다.
+
+Keyword
+== Keyword
 
 Keyword reply
 == 키워드 응답
@@ -8894,6 +8912,9 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == 리터럴
 
+Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+
 Live director
 == 라이브 디렉터
 
@@ -9046,9 +9067,6 @@ Lock team
 
 Lock the team so other players cannot join directly
 == 다른 플레이어가 직접 가입할 수 없도록 팀 잠그기
-
-Lock until protection is off
-== Lock until protection is off
 
 Locked
 == 잠김
@@ -9271,9 +9289,6 @@ Map preview rendering unavailable
 
 Map preview shows the entity layer only (hides textures)
 == 지도 미리보기가 엔티티 레이어만 표시합니다 (텍스처 숨김)
-
-Map Preview TODO
-== 맵 미리보기 할 일
 
 Map preview unavailable
 == 맵 미리보기를 사용할 수 없습니다
@@ -9716,8 +9731,14 @@ Mixed
 Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 = keep it inside the app sandbox)
 == 모바일 전용: 다음 실행 시 충돌 보고서를 Downloads/QmClient로 복사합니다 (0 = 앱 샌드박스 안에 보관)
 
+Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == 모바일 관전 카메라: 0=조이스틱, 1=화면 드래그
+
+Mobile spectator client
+== Mobile spectator client
 
 Mode
 == 모드
@@ -10670,8 +10691,8 @@ Notification text size
 Notify when friends come online
 == 친구 접속 시 알림
 
-Notify when only one tee is still alive:
-== 티 한 명만 남았을 때 알림:
+Notify when only one tee is still alive
+== 티 한 명만 남았을 때 알림
 
 Notify when someone highlights you
 == 누군가 나를 하이라이트할 때 알림
@@ -10754,6 +10775,9 @@ On
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 키 하나에 명령을 여러 개 둘 수 있으니, 키를 통째로 지우지 말고 지정된 기능에서 하나씩 삭제하세요.
 
+One-key toggle
+== One-key toggle
+
 Online
 == 온라인
 
@@ -10811,6 +10835,9 @@ Only show skins available in Vanilla Teeworlds
 Only show when the other Tee is not on screen
 == 다른 Tee 가 화면에 없을 때만 표시
 
+Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 변경은 선택한 Tee에만 적용되니, dummy 색을 바꾸려면 먼저 Dummy로 전환하세요.
 
@@ -10828,6 +10855,9 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 
 Opacity of freeze bars inside freeze
 == 얼음 안에서의 해동 게이지 불투명도
+
+Opacity of freeze stars inside freeze
+== 얼음 안에서의 별 효과 불투명도
 
 Opacity of other teams' tees and name plates
 == 다른 팀 Tee와 이름표 불투명도
@@ -11405,6 +11435,9 @@ Pie menu highlight tint (alpha controls tint strength)
 Pie menu opening and closing effects
 == 원형 메뉴 열기 및 닫기 효과
 
+Pie menu preview
+== Pie menu preview
+
 Pie menu rename list (| separates entries; main,dummy renames both)
 == 파이 메뉴 이름 변경 목록 (|로 항목 구분; 본체이름,더미이름으로 둘 다 변경)
 
@@ -11975,6 +12008,9 @@ Press "Select map" to choose a file, check the target server and player shown fo
 Press a key…
 == 키를 누르세요…
 
+Press Ctrl+Z to undo and Ctrl+Y to redo
+== Press Ctrl+Z to undo and Ctrl+Y to redo
+
 Press ESC to close. Watch the scale-in spring on open.
 == ESC를 눌러 닫으십시오. 열 때 스케일 인 스프링 애니메이션을 확인하십시오.
 
@@ -11983,6 +12019,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2를 눌러 로그인한 후 change_map map_name을 입력하세요
+
+Press window
+== 연속 입력 시간
 
 Press your kill key %d times quickly to confirm
 == Press your kill key %d times quickly to confirm
@@ -12301,6 +12340,9 @@ Protect against accidental use of the kill command after crossing the start line
 
 Protect names and skins while streaming
 == 스트리밍 중 이름과 스킨 보호
+
+Protection mode
+== 보호 모드
 
 Protection off key
 == Protection off key
@@ -12862,6 +12904,9 @@ Regex
 
 Region
 == 지역
+
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == 공개 목록을 위해 마스터 서버에 서버 등록, 쉼표로 구분된 프로토콜 허용 (예: 'ipv4,ipv6')
@@ -14180,6 +14225,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == 다이나믹 아일랜드 분리
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == 쉼표로 구분
 
@@ -15125,8 +15173,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == 다른 플레이어의 큰 이모티콘과 발사 이모티콘 표시 여부를 정하고, 이모티콘 발사기를 여는 키를 고릅니다.
 
-Show original text below outgoing translation
-== 발신 번역문 아래에 원문 표시
+Show original text below translations
+== 번역문 아래에 원문 표시
 
 Show other players' coordinates
 == 다른 플레이어의 좌표 표시
@@ -15434,8 +15482,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == 메인 메뉴에서 후원 알림을 가끔 표시
 
-Show the original text locally below translated outgoing messages
-== 전송한 번역 메시지 아래에 원문을 로컬에서만 표시하며, 원문은 서버로 전송하지 않습니다
+Show the original text below translated messages (local display only)
+== 번역된 메시지 아래에 원문 표시(로컬 표시 전용)
 
 Show the pet
 == 펫 표시
@@ -15989,8 +16037,14 @@ Solo split enter key
 Solo split key
 == 솔로 스플릿 키
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == 솔로 스플릿 퇴장 키
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == 일부 글꼴을 불러올 수 없습니다. 자세한 내용은 로컬 콘솔을 확인하세요.
@@ -16723,6 +16777,9 @@ TClient
 
 TClient Developers
 == TClient 개발자
+
+TClient HUD
+== TClient HUD
 
 Tclient settings card ordering (format: id:col:order; semicolon-separated)
 == Tclient 설정 카드 정렬（형식 id:col:order; 세미콜론 구분）
@@ -17639,9 +17696,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == 서버 설정을 확인하려면 /settings 와 설정 이름을 입력하세요. 설정 이름은 다음과 같습니다:
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== 레이스 중 실수 방지: 위의 두 바인딩 행으로 전환하세요. 자살하려면 먼저 활성화 키를 누른 뒤 K를 누릅니다. 서버 명령은 영향을 받지 않습니다
-
 To save all players in your team have to be alive and not in '/spec'
 == 팀을 저장하려면 모든 팀원이 살아 있고 '/spec' 상태가 아니어야 합니다
 
@@ -17716,6 +17770,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == 점수판 커서 전환
+
+Toggle self-kill protection
+== 자살 보호 전환
 
 Toggle solo split mode
 == 솔로 스플릿 모드 전환
@@ -17897,8 +17954,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == 스트리머 모드로 인해 번역 텍스트 숨김
 
-Translated text size
-== 번역문 글자 크기
+Translated/original text size
+== 아래 번역/원문 글자 크기
 
 Translating to %s...
 == %s(으)로 번역 중...
@@ -17951,6 +18008,15 @@ Transmit without holding the talk key when the microphone level reaches or excee
 transmits your player name to info.ddnet.org
 == 플레이어 이름을 info.ddnet.org로 전송합니다
 
+Treat this device as a spectator client
+== Treat this device as a spectator client
+
+Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+
+Treats this phone or tablet as a spectator-only client.
+== Treats this phone or tablet as a spectator-only client.
+
 Trigger key
 == 트리거 키
 
@@ -18001,6 +18067,9 @@ Tune zone (map / override)
 
 Tuning parameter
 == 튜닝 매개변수
+
+Turn it off to play normally; the switch applies immediately without restarting the client.
+== Turn it off to play normally; the switch applies immediately without restarting the client.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == “메인 월드 고스트 표시”를 끄면 다른 플레이어를 포함해 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 잘 보일지 조절할 수 있습니다. “조작”에서 “빠른 연습”을 열어 연습 메뉴 명령에 키를 지정하세요.
@@ -18070,6 +18139,9 @@ Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low value
 
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 == 팀 Tee 발광을 켜고 팀 Tee 발광 강도와 팀 Tee 후광 크기를 설정하세요. 팀 0 발광은 팀이 없는 플레이어를 담당합니다.
+
+Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == 무기 교체 애니메이션 또는 재장전 시 뒤집기 애니메이션을 켜고, 애니메이션 범위를 고른 뒤 길이·거리·회전을 조절하세요.
@@ -18562,9 +18634,6 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 동결 중 고정 예측 여유 사용
-
-Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
-== 재시작 키는 빠르게 누를 수 있는 위치에 두고 녹화 키는 이동 조작과 분리하세요.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 대체 안티핑 평활화 사용, cl_antiping_smooth와 호환되지 않음
@@ -20292,6 +20361,34 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == 사용 작업
+
+[Self-kill protection]
+Block
+== 차단
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== 클라이언트가 보낸 K / kill에만 적용되며 서버 명령과 맵 사망에는 영향이 없습니다.
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== 시간 내에 kill을 3번 눌러 확인하세요. 시간이 지나면 횟수가 초기화됩니다.
+
+[Self-kill protection]
+Self-kill protection: off
+== 자살 보호: 꺼짐
+
+[Self-kill protection]
+Self-kill protection: on
+== 자살 보호: 켜짐
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== 전환: 자살 보호
+
+[Self-kill protection]
+Triple press
+== 3회 누르기
 
 [Settings tab]
 Gameplay

@@ -310,9 +310,7 @@ TEST_F(QmConfirmPopupResult, DangerActionOnEitherButtonRetainsHoverAndPressFeedb
 {
 	m_Ui.MapScreen();
 	g_Config.m_QmUiTextColorMode = 3;
-	constexpr ColorRGBA DangerColor = ui_token::color::DANGER;
-	constexpr vec4 DangerFill(DangerColor.x, DangerColor.y, DangerColor.z, DangerColor.a);
-	g_Config.m_QmUiTextCustomColor = color_cast<ColorHSLA>(DangerColor).Pack(false);
+	g_Config.m_QmUiTextCustomColor = color_cast<ColorHSLA>(ui_token::color::DANGER).Pack(false);
 	for(bool Confirm : {false, true})
 	{
 		SCOPED_TRACE(Confirm);
@@ -323,14 +321,16 @@ TEST_F(QmConfirmPopupResult, DangerActionOnEitherButtonRetainsHoverAndPressFeedb
 		ShowUntitledPanel(Context, "Discard changes?");
 		const vec2 Position = RenderedPanelButton(Confirm).Center();
 		const auto Fill = [&]() { return Graphics().m_vRoundedSubmissions.at(Graphics().m_vRoundedSubmissions.size() - (Confirm ? 1 : 2)).m_FillColor; };
-		EXPECT_EQ(Fill(), DangerFill);
+		const auto &DangerColor = ui_token::color::DANGER;
+		const vec4 Danger(DangerColor.r, DangerColor.g, DangerColor.b, DangerColor.a);
+		EXPECT_EQ(Fill(), Danger);
 		const auto &vLabels = Graphics().m_vTextSubmissions;
 		ASSERT_GE(vLabels.size(), 2u);
 		const auto Outline = vLabels[vLabels.size() - (Confirm ? 1 : 2)].m_OutlineColor;
 		EXPECT_EQ(Outline, ui_token::color::NEUTRAL_WHITE.WithAlpha(Outline.a));
 		Frame(Position, false);
 		const auto Hovered = Fill();
-		EXPECT_NE(Hovered, DangerFill);
+		EXPECT_NE(Hovered, Danger);
 		Frame(Position, true);
 		Frame(Position, true);
 		EXPECT_NE(Fill(), Hovered);

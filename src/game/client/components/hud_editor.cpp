@@ -24,6 +24,7 @@ namespace
 {
 	constexpr float EPSILON = QmHudEditor::EPSILON;
 	constexpr float HUD_EDITOR_EDGE_COINCIDENCE_DISTANCE = QmHudEditor::EDGE_COINCIDENCE_DISTANCE;
+	static_assert(sizeof(g_Config.m_QmJumpHintText) == QmHudEditor::JUMP_HINT_TEXT_SIZE);
 
 	float Clamp01(float Value)
 	{
@@ -39,6 +40,7 @@ CHudEditor::CHudEditor()
 
 void CHudEditor::ResetRuntimeState()
 {
+	CancelUndoCapture();
 	m_DraggingElement = -1;
 	m_DragGrabOffset = vec2(0.0f, 0.0f);
 	m_VisibleFrame.BeginFrame();
@@ -56,11 +58,13 @@ void CHudEditor::OnReset()
 {
 	SetActive(false);
 	ResetRuntimeState();
+	m_LayoutHistory.Clear();
 }
 
 void CHudEditor::OnRelease()
 {
 	ResetRuntimeState();
+	m_LayoutHistory.Clear();
 }
 
 void CHudEditor::OnStateChange(int NewState, int OldState)
@@ -113,6 +117,27 @@ bool CHudEditor::OnInput(const IInput::CEvent &Event)
 			}
 			return true;
 		}
+		// 文本弹窗期间不联动布局历史，吞掉撤销/重做组合键避免落到其他组件。
+		if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && Input()->ModifierIsPressed() && !Input()->AltIsPressed() &&
+			(Event.m_Key == KEY_Z || Event.m_Key == KEY_Y))
+			return true;
+	}
+
+	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && Input()->ModifierIsPressed() && !Input()->AltIsPressed())
+	{
+		if(Event.m_Key == KEY_Z)
+		{
+			if(Input()->ShiftIsPressed())
+				Redo();
+			else
+				Undo();
+			return true;
+		}
+		if(Event.m_Key == KEY_Y)
+		{
+			Redo();
+			return true;
+		}
 	}
 
 	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && Event.m_Key == KEY_ESCAPE)
@@ -130,12 +155,21 @@ void CHudEditor::SetActive(bool Active)
 	if(m_Active == Active)
 		return;
 
+	if(Active)
+	{
+		// 撤销历史只属于本次编辑会话，避免重进编辑器后误撤回上次的布局。
+		m_LayoutHistory.Clear();
+		CancelUndoCapture();
+	}
+
 	m_Active = Active;
 	m_InteractionUiActive = false;
 	Ui()->SetHotItem(nullptr);
 	Ui()->SetActiveItem(nullptr);
 	if(!m_Active)
 	{
+		// 中途退出时先记录进行中的拖动/缩放，再复位运行时状态。
+		CommitUndoCapture();
 		CloseJumpHintTextEditor();
 		ResetRuntimeState();
 		if(m_DirtyLayout)
@@ -264,6 +298,13 @@ void CHudEditor::SyncLayoutConfig()
 	if(m_LayoutLoaded && str_comp(m_aLayoutCache, g_Config.m_QmHudEditorLayout) == 0)
 		return;
 
+	// 控制台或设置外部改写布局后，旧快照会覆盖新值，直接丢弃本会话历史。
+	if(m_LayoutLoaded)
+	{
+		m_LayoutHistory.Clear();
+		CancelUndoCapture();
+	}
+
 	ParseLayoutConfig(g_Config.m_QmHudEditorLayout);
 	str_copy(m_aLayoutCache, g_Config.m_QmHudEditorLayout, sizeof(m_aLayoutCache));
 	m_LayoutLoaded = true;
@@ -307,6 +348,74 @@ void CHudEditor::ResetLayoutConfig()
 	m_DraggingElement = -1;
 	m_DragGrabOffset = vec2(0.0f, 0.0f);
 	ConfigManager()->Save();
+}
+
+CHudEditor::SLayoutSnapshot CHudEditor::CaptureLayoutSnapshot()
+{
+	SyncLayoutConfig();
+
+	SLayoutSnapshot Snapshot;
+	Snapshot.m_aElementStates = m_aElementStates;
+	str_copy(Snapshot.m_aJumpHintText, g_Config.m_QmJumpHintText, sizeof(Snapshot.m_aJumpHintText));
+	return Snapshot;
+}
+
+void CHudEditor::ApplyLayoutSnapshot(const SLayoutSnapshot &Snapshot)
+{
+	m_aElementStates = Snapshot.m_aElementStates;
+	str_copy(g_Config.m_QmJumpHintText, Snapshot.m_aJumpHintText, sizeof(g_Config.m_QmJumpHintText));
+	m_DirtyLayout = true;
+	// 先写回配置再统一保存，布局与跳跃提示文本作为同一个历史步骤落盘。
+	SaveLayoutConfig();
+
+	m_DraggingElement = -1;
+	m_DragGrabOffset = vec2(0.0f, 0.0f);
+	m_MobileScaling = false;
+	m_UndoCaptureActive = false;
+}
+
+void CHudEditor::BeginUndoCapture()
+{
+	if(m_UndoCaptureActive)
+		return;
+	m_UndoCapture = CaptureLayoutSnapshot();
+	m_UndoCaptureActive = true;
+}
+
+void CHudEditor::CommitUndoCapture()
+{
+	if(!m_UndoCaptureActive)
+		return;
+
+	const SLayoutSnapshot Before = m_UndoCapture;
+	m_UndoCaptureActive = false;
+	m_LayoutHistory.Record(Before, CaptureLayoutSnapshot());
+}
+
+void CHudEditor::CancelUndoCapture()
+{
+	m_UndoCaptureActive = false;
+}
+
+void CHudEditor::Undo()
+{
+	// 拖动中按撤销：先结束当前手势，再撤回它。
+	CommitUndoCapture();
+
+	SLayoutSnapshot Restored;
+	if(!m_LayoutHistory.Undo(CaptureLayoutSnapshot(), Restored))
+		return;
+	ApplyLayoutSnapshot(Restored);
+}
+
+void CHudEditor::Redo()
+{
+	CommitUndoCapture();
+
+	SLayoutSnapshot Restored;
+	if(!m_LayoutHistory.Redo(CaptureLayoutSnapshot(), Restored))
+		return;
+	ApplyLayoutSnapshot(Restored);
 }
 
 CHudEditor::SElementState &CHudEditor::EnsureState(EHudEditorElement Element)
@@ -593,12 +702,14 @@ void CHudEditor::OpenJumpHintTextEditor()
 
 void CHudEditor::SaveJumpHintTextEditor()
 {
+	BeginUndoCapture();
 	char aEncoded[sizeof(g_Config.m_QmJumpHintText)];
 	EncodeEscapedNewlines(m_JumpHintTextInput.GetString(), aEncoded, sizeof(aEncoded));
 	if(aEncoded[0] == '\0')
 		str_copy(aEncoded, JUMP_HINT_DEFAULT_TEXT, sizeof(aEncoded));
 	str_copy(g_Config.m_QmJumpHintText, aEncoded, sizeof(g_Config.m_QmJumpHintText));
 	ConfigManager()->Save();
+	CommitUndoCapture();
 	CloseJumpHintTextEditor();
 }
 
@@ -819,7 +930,11 @@ void CHudEditor::OnRender()
 	const bool ResetButtonHovered = Ui()->MouseHovered(&ResetButton);
 	const bool ResetDefaultClicked = Ui()->DoButtonLogic(&s_ResetDefaultButton, 0, &ResetButton, BUTTONFLAG_LEFT) != 0;
 	if(ResetDefaultClicked)
+	{
+		BeginUndoCapture();
 		ResetLayoutConfig();
+		CommitUndoCapture();
+	}
 
 	// 手机上必须有一个看得见的出口：HUD 编辑器原来只能靠 ESC（手机即返回手势）退出。
 	if(QmUiMobilePlatform())
@@ -863,6 +978,7 @@ void CHudEditor::OnRender()
 		{
 			m_DraggingElement = -1;
 			m_DragGrabOffset = vec2(0.0f, 0.0f);
+			CommitUndoCapture();
 			if(m_DirtyLayout)
 				SaveLayoutConfig();
 		}
@@ -875,6 +991,7 @@ void CHudEditor::OnRender()
 		{
 			// 可见元数据缺失期间不能沿用旧缩放起点；与旧拖动一样结束本次手势。
 			m_MobileScaling = false;
+			CommitUndoCapture();
 			if(m_DirtyLayout)
 				SaveLayoutConfig();
 		}
@@ -882,6 +999,7 @@ void CHudEditor::OnRender()
 		{
 			// 选中的元素中途消失（切 Spectate/换层）：必须退出缩放，否则永远挡住拖动。
 			m_MobileScaling = false;
+			CommitUndoCapture();
 		}
 		else if(m_MobileScaling && MobileSelectedIndex >= 0)
 		{
@@ -896,6 +1014,7 @@ void CHudEditor::OnRender()
 			if(!Ui()->MouseButton(0))
 			{
 				m_MobileScaling = false;
+				CommitUndoCapture();
 				if(m_DirtyLayout)
 					SaveLayoutConfig();
 			}
@@ -906,6 +1025,7 @@ void CHudEditor::OnRender()
 			SElementState &State = EnsureState(Selected.m_Element);
 			const vec2 Center = {Selected.m_Rect.x + Selected.m_Rect.w * 0.5f, Selected.m_Rect.y + Selected.m_Rect.h * 0.5f};
 			m_MobileScaling = true;
+			BeginUndoCapture();
 			m_MobileScaleStartPercent = static_cast<float>(State.m_HasCustom ? State.m_ScalePercent : 100);
 			m_MobileScaleStartDistance = maximum(1.0f, length(vec2(Ui()->MouseX(), Ui()->MouseY()) - Center));
 			m_DraggingElement = -1;
@@ -925,6 +1045,7 @@ void CHudEditor::OnRender()
 			const SVisibleElement &Visible = m_VisibleFrame.Elements()[HoveredIndex];
 			const float GrabX = Visible.m_HorizontalPlacement == QmHudEditor::EHorizontalPlacement::TransformOrigin ? Visible.m_TargetUiRect.x : Visible.m_Rect.x;
 			m_DragGrabOffset = vec2(Ui()->MouseX() - GrabX, Ui()->MouseY() - Visible.m_Rect.y);
+			BeginUndoCapture();
 		}
 	}
 
@@ -970,10 +1091,12 @@ void CHudEditor::OnRender()
 			DeltaScale -= 5;
 		if(DeltaScale != 0)
 		{
+			BeginUndoCapture();
 			BeginCustomPosition(State, Visible, *pUiScreen);
 			State.m_ScalePercent = std::clamp(State.m_ScalePercent + DeltaScale, MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
 			ClampStateToScreen(State, Visible.m_BaseWidth, Visible.m_BaseHeight, Visible.m_StateOffsetX, Visible.m_StateOffsetY);
 			m_DirtyLayout = true;
+			CommitUndoCapture();
 			SaveLayoutConfig();
 		}
 	}
@@ -1029,6 +1152,7 @@ void CHudEditor::OnRender()
 		Localize("Drag HUD modules with the left mouse button"),
 		Localize("Modules snap to screen edges, center lines and other HUD modules while dragging"),
 		Localize("Use the mouse wheel on a hovered module to scale it by 5%"),
+		Localize("Press Ctrl+Z to undo and Ctrl+Y to redo"),
 		Localize("Press Esc to exit the HUD editor"),
 	};
 	float HelpWidth = 0.0f;

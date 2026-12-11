@@ -179,12 +179,14 @@ TEST_F(SettingsCardMeasureRevision, DynamicHudTogglesInvalidatePageAndSearchMeas
 	const SBranch aBranches[] = {
 		{EQmModuleId::ChatBubble, &g_Config.m_QmChatBubbleCustomColors},
 		{EQmModuleId::WeaponAnimation, &g_Config.m_QmWeaponReloadAnim},
-		{EQmModuleId::DynamicIsland, &g_Config.m_QmSwitchCountdown},
+		{EQmModuleId::Timers, &g_Config.m_QmSwitchCountdown},
 		{EQmModuleId::Lyrics, &g_Config.m_QmSpotifyEnable},
 		{EQmModuleId::Lyrics, &g_Config.m_QmKugouHookEnable},
 		{EQmModuleId::Lyrics, &g_Config.m_QmQQMusicHookEnable},
 		{EQmModuleId::GoresDrownBoard, &g_Config.m_QmGoresDrownBoard},
 		{EQmModuleId::Emoticons, &g_Config.m_QmShowOtherSuperEmotes},
+		{EQmModuleId::SkinAppearance, &g_Config.m_ClShowFreezeBars},
+		{EQmModuleId::SkinAppearance, &g_Config.m_ClFreezeStars},
 	};
 	for(const SBranch &Branch : aBranches)
 	{

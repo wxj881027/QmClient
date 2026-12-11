@@ -144,7 +144,9 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 	const CUIRect FooterDivider{Panel.x + PanelPaddingX, FooterTop, Panel.w - 2.0f * PanelPaddingX, 0.5f * Scale};
 	FooterDivider.Draw(Ime.m_PanelBorder, IGraphics::CORNER_NONE, 0.0f);
 	const CUIRect Footer{Panel.x + PanelPaddingX + RowTextInsetX, FooterTop + ui_token::chat::command_hud::FOOTER_GAP * LayoutScale, std::max(0.0f, Panel.w - 2.0f * (PanelPaddingX + RowTextInsetX)), FooterFontSize + Scale};
-	DrawLabel(Footer, Localize("Tab / Enter: apply · Up/Down: select"), FooterFontSize, TEXTALIGN_ML, Ime.m_TextMuted);
+	char aFooter[256];
+	str_format(aFooter, sizeof(aFooter), "%s · → %s", Localize("Tab / Enter: apply · Up/Down: select"), Localize("Parameter completion"));
+	DrawLabel(Footer, aFooter, FooterFontSize, TEXTALIGN_ML, Ime.m_TextMuted);
 }
 
 #endif

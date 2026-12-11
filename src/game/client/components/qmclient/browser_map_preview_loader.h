@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <optional>
@@ -44,12 +45,34 @@ inline std::optional<vec2> QmBrowserMapPreviewFindStart(std::span<const CTile> T
 	return TeamSpawn ? TeamSpawn : Start;
 }
 
-// downloadedmaps 前缀枚举回调：挑出 <名>_<sha256|crc>.map 中修改时间最新的一个。
+// 地图下载失败时（例如 HTTP 404 页面被写进 maps/）文件仍然存在，但
+// CMap::Load 一定失败。预览调度先用文件头快速排除这些伪地图，避免每轮
+// 可见预算都被坏条目吃掉，也避免把坏文件写进缓存身份。
+inline bool QmPreviewMapFileHasDataHeader(IStorage *pStorage, const char *pPath, int64_t MaxBytes = -1)
+{
+	if(pStorage == nullptr || pPath == nullptr || pPath[0] == '\0')
+		return false;
+	IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE);
+	if(File == nullptr)
+		return false;
+	const int64_t Length = io_length(File);
+	char aMagic[4] = {};
+	const int Read = io_read(File, aMagic, sizeof(aMagic));
+	io_close(File);
+	// CDataFileReader 同时接受小端和大端字节序的 magic。
+	return (MaxBytes < 0 || (Length > 0 && Length <= MaxBytes)) &&
+	       Read == (int)sizeof(aMagic) &&
+	       (mem_comp(aMagic, "DATA", sizeof(aMagic)) == 0 || mem_comp(aMagic, "ATAD", sizeof(aMagic)) == 0);
+}
+
+// downloadedmaps 前缀枚举回调：挑出 <名>_<sha256|crc>.map 中修改时间最新的有效地图。
 struct SMapDownloadProbeContext
 {
 	const char *m_pPrefix;
 	char m_aBest[IO_MAX_PATH_LENGTH];
 	time_t m_BestTime;
+	IStorage *m_pStorage = nullptr;
+	int64_t m_MaxBytes = -1;
 };
 
 inline int ProbeDownloadedMap(const CFsFileInfo *pInfo, int IsDir, int DirType, void *pUser)
@@ -62,8 +85,12 @@ inline int ProbeDownloadedMap(const CFsFileInfo *pInfo, int IsDir, int DirType, 
 	if(Name.size() <= Prefix.size() || !Name.starts_with(Prefix) || Name[Prefix.size()] != '_' ||
 		!QmMapDownloadSuffixIsHashed(Name.substr(Prefix.size() + 1)))
 		return 0;
+	char aPath[IO_MAX_PATH_LENGTH];
+	str_format(aPath, sizeof(aPath), "downloadedmaps/%s", pInfo->m_pName);
+	if(pProbe->m_pStorage != nullptr && !QmPreviewMapFileHasDataHeader(pProbe->m_pStorage, aPath, pProbe->m_MaxBytes))
+		return 0;
 	pProbe->m_BestTime = pInfo->m_TimeModified;
-	str_format(pProbe->m_aBest, sizeof(pProbe->m_aBest), "downloadedmaps/%s", pInfo->m_pName);
+	str_copy(pProbe->m_aBest, aPath, sizeof(pProbe->m_aBest));
 	return 0;
 }
 
@@ -71,18 +98,20 @@ inline int ProbeDownloadedMap(const CFsFileInfo *pInfo, int IsDir, int DirType, 
 // 1) 客户端刚加载过的地图直接用真实路径（哈希命名也能精确命中）；
 // 2) maps/<名>.map 精确命中；3) maps/ 子目录搜索；
 // 4) downloadedmaps/<名>_<sha256|crc>.map 前缀枚举，取修改时间最新。
-inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentMapPath, const char *pMapName, char *pOut, size_t OutSize)
+inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentMapPath, const char *pMapName, char *pOut, size_t OutSize, int64_t MaxBytes = -1)
 {
-	if(pCurrentMapPath[0] != '\0')
+	if(pStorage == nullptr || pMapName == nullptr || pOut == nullptr || OutSize == 0)
+		return false;
+	if(pCurrentMapPath != nullptr && pCurrentMapPath[0] != '\0')
 	{
 		str_copy(pOut, pCurrentMapPath, OutSize);
-		if(pStorage->FileExists(pOut, IStorage::TYPE_ALL_OR_ABSOLUTE))
+		if(pStorage->FileExists(pOut, IStorage::TYPE_ALL_OR_ABSOLUTE) && QmPreviewMapFileHasDataHeader(pStorage, pOut, MaxBytes))
 			return true;
 	}
 
 	char aMapPath[IO_MAX_PATH_LENGTH];
 	str_format(aMapPath, sizeof(aMapPath), "maps/%s.map", pMapName);
-	if(pStorage->FileExists(aMapPath, IStorage::TYPE_ALL))
+	if(pStorage->FileExists(aMapPath, IStorage::TYPE_ALL) && QmPreviewMapFileHasDataHeader(pStorage, aMapPath, MaxBytes))
 	{
 		str_copy(pOut, aMapPath, OutSize);
 		return true;
@@ -90,10 +119,12 @@ inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentM
 
 	char aLeaf[IO_MAX_PATH_LENGTH];
 	str_format(aLeaf, sizeof(aLeaf), "%s.map", pMapName);
-	if(pStorage->FindFile(aLeaf, "maps", IStorage::TYPE_ALL, pOut, OutSize))
+	if(pStorage->FindFile(aLeaf, "maps", IStorage::TYPE_ALL, pOut, OutSize) && QmPreviewMapFileHasDataHeader(pStorage, pOut, MaxBytes))
 		return true;
 
 	SMapDownloadProbeContext Probe;
+	Probe.m_pStorage = pStorage;
+	Probe.m_MaxBytes = MaxBytes;
 	Probe.m_pPrefix = pMapName;
 	Probe.m_aBest[0] = '\0';
 	Probe.m_BestTime = 0;
@@ -113,6 +144,9 @@ class CQmBrowserMapPreviewLoadJob : public IJob
 	char m_aName[MAX_MAP_LENGTH];
 	char m_aCurrentPath[IO_MAX_PATH_LENGTH];
 	bool m_Sixup;
+	// 实体背景缩略图只需要游戏层之前的背景图层；跳过 game/front 后
+	// 不再解码它们的图片，减少 worker 和显存开销。
+	bool m_BackgroundOnly;
 
 	bool Cancelled() const { return m_Cancelled.load() || State() == STATE_ABORTED; }
 
@@ -126,8 +160,16 @@ public:
 		if(!m_pMap->Load(aPath, IStorage::TYPE_ALL_OR_ABSOLUTE) || Cancelled())
 			return;
 		m_pLayers = std::make_unique<CLayers>();
-		m_pLayers->Init(m_pMap.get(), false);
-		for(const auto *pLayer : {m_pLayers->GameLayer(), m_pLayers->FrontLayer()})
+		// 实体背景与游戏内 CBackground 同路径：只认游戏层，不初始化 skip 表。
+		// 完整初始化会顺带扫描实体层并生成设计层 skip，纯属额外成本。
+		if(m_BackgroundOnly)
+			m_pLayers->Init(m_pMap.get(), true, false);
+		else
+			m_pLayers->Init(m_pMap.get(), false);
+		// 实体背景预览也按游戏内初始镜头取景：优先普通出生点，其次队伍
+		// 出生点/计时起点。没有游戏层的纯背景地图则保持无起点，由渲染端
+		// 回退到原点；不能把所有地图都按整图中心取景。
+		for(const auto *pLayer : {m_pLayers->GameLayer(), m_BackgroundOnly ? nullptr : m_pLayers->FrontLayer()})
 		{
 			if(Cancelled())
 				return;
@@ -146,6 +188,7 @@ public:
 		m_vUsage.resize(Count);
 		int LayersStart, LayersCount;
 		m_pMap->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersCount);
+		bool PassedGameLayer = false;
 		for(int Group = 0; Group < m_pLayers->NumGroups(); ++Group)
 		{
 			const auto *pGroup = m_pLayers->GetGroup(Group);
@@ -154,6 +197,12 @@ public:
 				if(Cancelled())
 					return;
 				const auto *pLayer = m_pLayers->GetLayer(pGroup->m_StartLayer + Layer);
+				if(m_BackgroundOnly && pLayer->m_Type == LAYERTYPE_TILES &&
+					(reinterpret_cast<const CMapItemLayerTilemap *>(pLayer)->m_Flags & TILESLAYERFLAG_GAME))
+				{
+					PassedGameLayer = true;
+					break;
+				}
 				int Image = -1, Usage = 0;
 				if(pLayer->m_Type == LAYERTYPE_TILES)
 				{
@@ -173,6 +222,8 @@ public:
 				if(Image >= 0 && Image < Count)
 					m_vUsage[Image] |= Usage;
 			}
+			if(PassedGameLayer)
+				break;
 		}
 		for(int Index = 0; Index < Count && !Cancelled(); ++Index)
 		{
@@ -229,7 +280,8 @@ public:
 	std::vector<int> m_vUsage;
 	bool m_Success = false;
 	std::optional<vec2> m_Start;
-	CQmBrowserMapPreviewLoadJob(IStorage *pStorage, const char *pName, const char *pCurrentPath, bool Sixup) : m_pStorage(pStorage), m_Sixup(Sixup)
+	CQmBrowserMapPreviewLoadJob(IStorage *pStorage, const char *pName, const char *pCurrentPath, bool Sixup, bool BackgroundOnly = false) :
+		m_pStorage(pStorage), m_Sixup(Sixup), m_BackgroundOnly(BackgroundOnly)
 	{
 		str_copy(m_aName, pName);
 		str_copy(m_aCurrentPath, pCurrentPath);

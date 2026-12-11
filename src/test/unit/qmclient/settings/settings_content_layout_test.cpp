@@ -33,6 +33,34 @@ TEST(SettingsContentLayout, DeclarationDoesNotExecuteControlInputOrDrawing)
 	EXPECT_EQ(vRows[1].m_Text, "A description");
 }
 
+TEST(SettingsContentLayout, RowGapSeparatesFastPracticeToggleAndValueRows)
+{
+	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(1200.0f);
+	EXPECT_FLOAT_EQ(Metrics.m_LineHeight, 20.0f);
+	EXPECT_FLOAT_EQ(Metrics.m_LineSpacing, 5.0f);
+
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 1200, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("fast-practice-show-main-world", Metrics.m_LineHeight, Row);
+		Flow.Control("fast-practice-main-world-alpha", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
+		Flow.Control("fast-practice-timer", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 1200.0f, 1, {});
+	const auto *pToggle = pLayout->Find("fast-practice-show-main-world");
+	const auto *pValue = pLayout->Find("fast-practice-main-world-alpha");
+	const auto *pTimer = pLayout->Find("fast-practice-timer");
+	ASSERT_NE(pToggle, nullptr);
+	ASSERT_NE(pValue, nullptr);
+	ASSERT_NE(pTimer, nullptr);
+	EXPECT_FLOAT_EQ(pValue->m_Rect.y - (pToggle->m_Rect.y + pToggle->m_Rect.h), Metrics.m_LineSpacing);
+	EXPECT_FLOAT_EQ(pTimer->m_Rect.y - (pValue->m_Rect.y + pValue->m_Rect.h), Metrics.m_LineSpacing);
+}
+
 TEST(SettingsContentLayout, InputGrowthPublishesFinalLayoutInTheSameFrame)
 {
 	CSettingsContentLayoutCache Cache;

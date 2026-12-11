@@ -41,3 +41,10 @@ TEST(QmPracticeTimeline, EmptyRecordingProducesAnEmptyTimeline)
 	EXPECT_TRUE(Timeline.m_vSwitchStates.empty());
 	EXPECT_TRUE(Timeline.m_vMessages.empty());
 }
+
+TEST(QmPracticeTimeline, RunCentisecondsRemainValidBeyondIntRange)
+{
+	const int64_t RunTicks = 1'073'741'825;
+	EXPECT_EQ(QmPracticeRunCentiseconds(RunTicks, 50), 2'147'483'650LL);
+	EXPECT_EQ(QmPracticeRunCentiseconds(RunTicks, 0), RunTicks * 100);
+}

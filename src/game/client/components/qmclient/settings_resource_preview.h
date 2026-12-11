@@ -81,6 +81,8 @@ struct SResourcePreviewState
 	bool m_UploadPending = false;
 	bool m_TextureReady = false;
 	bool m_Failed = false;
+	// 实体背景 .map 生成图使用 16:9 预览区，避免方形卡片把宽地图拉伸。
+	bool m_EntityBgMapPreview = false;
 	IGraphics::CTextureHandle m_Texture;
 	// 预览贴图首次真正绘制的时刻（time_get() 刻度，0=未绘制过）：资产页贴图
 	// 加载完成后以此为起点播 0.25s 出场淡入。本结构在预览缓存里持久存在，
@@ -131,6 +133,7 @@ class CSettingsResourcePreviewCache
 {
 public:
 	SResourcePreviewState &GetOrCreate(const SResourcePreviewKey &Key);
+	SResourcePreviewState *Find(const SResourcePreviewKey &Key);
 	const SResourcePreviewState *Find(const SResourcePreviewKey &Key) const;
 	void MarkMetadataReady(const SResourcePreviewKey &Key);
 	void MarkPreviewJobStarted(const SResourcePreviewKey &Key);
@@ -154,6 +157,10 @@ public:
 	void SetShellOnlyFrame(bool ShellOnlyFrame);
 	bool CanHydrateMetadata(ESettingsResourcePreviewPriority Priority);
 	bool CanStartPreviewJob(ESettingsResourcePreviewPriority Priority);
+	// 只查看预算，不消耗。实体背景地图任务先做来源/重试检查，确认真正
+	// 能启动后再扣预算，避免坏条目每帧占住唯一的可见启动名额。
+	bool HasPreviewJobBudget(ESettingsResourcePreviewPriority Priority) const;
+	void ConsumePreviewJobBudget(ESettingsResourcePreviewPriority Priority);
 	bool CanUploadPreview();
 	bool ShellOnlyFrame() const { return m_ShellOnlyFrame; }
 

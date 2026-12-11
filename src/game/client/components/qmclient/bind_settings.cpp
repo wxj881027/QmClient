@@ -1524,14 +1524,15 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			// 删除键与「添加功能」的 chevron 同一条口径：圆形图标按钮、透明底，
 			// 静止态不描边；整行胶囊已经把删除槽包在里面。
 			const bool RemoveAvailable = Parsed.m_Complete && !GameClient()->m_KeyBinder.IsActive();
-			const bool CanRemoveNow = RemoveAvailable && !Ui()->IsPopupOpen();
 			if(pControls != nullptr)
 			{
-				const bool RemoveClicked = ui_widget::DoListRowAction(ui_widget::ControlContext(Ui()), &pControls->m_Remove,
-					EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, RemoveSlot, BodySize, RemoveAvailable);
+				char aDeleteMessage[192];
+				str_format(aDeleteMessage, sizeof(aDeleteMessage), Localize("Delete \"%s\"?"), Parsed.m_vCommands[Index].c_str());
+				const bool RemoveClicked = ui_widget::DoListRowDelete(ui_widget::ControlContext(Ui()), &pControls->m_Remove,
+					Node, RemoveSlot, BodySize, true, RemoveAvailable, nullptr, aDeleteMessage, true);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				StudioToolTip(&GameClient()->m_Tooltips, &pControls->m_Remove, &RemoveSlot, Localize("Delete"));
-				if(RemoveClicked && CanRemoveNow && RemoveRow < 0)
+				if(RemoveClicked && RemoveRow < 0)
 					RemoveRow = (int)Index;
 			}
 		}

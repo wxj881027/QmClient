@@ -1482,6 +1482,8 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		Options.m_FontSize = UiSize;
 		Options.m_pPlaceholder = Jump ? Localize("Line") : Localize("Search");
 		Options.m_ReleaseFocusOnEnter = false;
+		// 查找/替换可一键清空；跳转行是纯数字，不放清除叉。
+		Options.m_Clearable = !Jump;
 		ui_widget::InputField(Ctx, pToolInput, Primary, Options);
 		if(Replace)
 		{
@@ -1983,11 +1985,11 @@ CUi::EPopupMenuFunctionResult CMenus::PopupBindCfgToKey(void *pContext, CUIRect 
 	}
 
 	// 命令正文：默认 exec 本 cfg，也可以换成任意命令（如 +fire / say gg）。
-	ui_widget::STextFieldOptions CommandOptions;
+	ui_widget::SInputFieldOptions CommandOptions;
 	CommandOptions.m_FontSize = Metrics.m_BodySize;
 	CommandOptions.m_TextAlign = TEXTALIGN_ML;
-	CommandOptions.m_CornerRadius = ui_token::radius::BASE;
 	CommandOptions.m_pPlaceholder = "exec qm_bind/keys.cfg";
+	CommandOptions.m_Clearable = true;
 	ui_widget::InputField(Ctx, &pPopup->m_Command, CommandRow, CommandOptions);
 
 	const bool HasKey = pPopup->m_Slot.m_Key > 0 && pPopup->m_Slot.m_Key < KEY_LAST;

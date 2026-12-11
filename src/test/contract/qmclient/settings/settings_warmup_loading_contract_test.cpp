@@ -185,7 +185,8 @@ TEST(SettingsWarmupLoadingContract, TextPlanCollectionUsesPrewarmOnlyRenderers)
 	// 预热调用只带文本计划参数：RenderSettingsQmClient 的第二个参数即 PrewarmOnly。
 	EXPECT_NE(Settings.find("RenderSettingsQmClient(ContentView, CollectingMenuTextPlan);"), std::string::npos);
 	EXPECT_NE(QmClient.find("Ctx.m_pAnim = PrewarmOnly ? nullptr"), std::string::npos);
-	EXPECT_NE(QmClient.find("if(!PrewarmOnly)"), std::string::npos);
+	EXPECT_NE(QmClient.find("const bool ReadOnly = PrewarmOnly || Ui()->RenderOnly();"), std::string::npos);
+	EXPECT_NE(QmClient.find("if(!ReadOnly)"), std::string::npos);
 	EXPECT_EQ(QmClient.find("m_SettingsPageSwitchActive = m_SettingsPageSwitchActive || TabTransitionActive;"), std::string::npos);
 	EXPECT_NE(QmClient.find("QmPerfLogPayload(\"perf/qmclient\", aPayload, Client(), CurrentQmUiPerfPage());"), std::string::npos);
 }

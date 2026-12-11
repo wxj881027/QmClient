@@ -524,22 +524,11 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					CheckboxRow(&g_Config.m_QmShowhudDummyAngle, "appearance-show-dummy-target-angle", Localize("Show dummy angle in movement info HUD"), &g_Config.m_QmShowhudDummyAngle, true);
 				}
 				LogPerfStage(Client(), "appearance_hud_ddrace_section", HudDdraceTimer.ElapsedMs(), false, "page=appearance tab=hud section=ddrace");
-				CPerfTimer HudFreezeBarsTimer;
-				CheckboxRow(&g_Config.m_ClShowFreezeBars, "appearance-show-freeze-bars", Localize("Show freeze bars"), &g_Config.m_ClShowFreezeBars);
-				// 冻结条不透明度由“显示冻结条”开关直接控制显隐，不再藏在“个性调整”里。
-				if(const auto FreezeBarAlphaScope = SettingsDependentRows::Reveal("freeze-bar-alpha", this, Flow, g_Config.m_ClShowFreezeBars != 0))
-				{
-					CUIRect AlphaRow;
-					if(Flow.Control("appearance-freeze-bars-alpha-inside-freeze", LineSize, AlphaRow, ui_token::settings::SubRowGap(RowSpacing)))
-						DoAppearanceNumericField(APPEARANCE_TAB_HUD, "appearance-freeze-bars-alpha-inside-freeze", &g_Config.m_ClFreezeBarsAlphaInsideFreeze, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, AlphaRow, Localize("Opacity of freeze bars inside freeze"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
-				}
-				CheckboxRow(&g_Config.m_ClFreezeStars, "appearance-freeze-stars", Localize("Freeze stars"), &g_Config.m_ClFreezeStars);
 				DoSettingsSectionHeading(Ui(), Flow, "appearance-bind-status-heading", Localize("DDRace HUD Pro"), AppearanceMetrics);
 				CheckboxRow(&g_Config.m_ClShowhudKeyStatusReset, "appearance-show-key-stuck-status", Localize("Show key stuck status"), &g_Config.m_ClShowhudKeyStatusReset);
 				CheckboxRow(&g_Config.m_ClShowhudKeyStatusHammer, "appearance-show-hammer-status", Localize("Show hammer status"), &g_Config.m_ClShowhudKeyStatusHammer);
 				CheckboxRow(&g_Config.m_ClShowhudKeyStatusControl, "appearance-show-dummy-control-status", Localize("Show dummy control status"), &g_Config.m_ClShowhudKeyStatusControl);
 				CheckboxRow(&g_Config.m_ClShowhudKeyStatusSync, "appearance-show-dummy-copy-status", Localize("Show dummy copy status"), &g_Config.m_ClShowhudKeyStatusSync);
-				LogPerfStage(Client(), "appearance_hud_freeze_bars_section", HudFreezeBarsTimer.ElapsedMs(), false, "page=appearance tab=hud section=freeze_bars");
 			});
 			// 计分板颜色组独立成卡：原先塞在 HUD 卡的「个性调整」折叠区里，行 id 保持不变，
 			// 设置搜索、文本缓存和既有测试都不需要改 key。
@@ -766,12 +755,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 				RenderQmChatGradientSettings(RightView, *pChat, AppearanceMetrics);
 			});
-			AddMeasuredCard(5, [this, RowSpacing](float Width) {
-				return LayoutAppearanceChatPreview(*GameClient(), CUIRect{0.0f, 0.0f, Width, 0.0f}, RowSpacing, false);
-			}, [this, RowSpacing](CUIRect ContentRect) {
+			AddMeasuredCard(5, [this, RowSpacing](float Width) { return LayoutAppearanceChatPreview(*GameClient(), CUIRect{0.0f, 0.0f, Width, 0.0f}, RowSpacing, false); }, [this, RowSpacing](CUIRect ContentRect) {
 				if(!Ui()->DrawingSuppressed())
-					LayoutAppearanceChatPreview(*GameClient(), ContentRect, RowSpacing, true);
-			});
+					LayoutAppearanceChatPreview(*GameClient(), ContentRect, RowSpacing, true); });
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_NAME_PLATE)
 		{

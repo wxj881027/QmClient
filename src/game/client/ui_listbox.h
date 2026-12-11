@@ -418,6 +418,10 @@ public:
 	float RowHeight() const { return m_ListBoxRowHeight; }
 	float ScrollOffsetY() const { return -m_ScrollRegion.ContentScrollOffsetY(); }
 	float ViewHeight() const { return m_ScrollRegion.ClipRect()->h; }
+	// DoStart 之后的实际行区宽度：多列网格溢出时这里已经扣掉滚动条让位列，
+	// 与 DoNextItem 返回的 Item.m_Rect 同源。预取卡片内容必须用它，不能再用
+	// ClipRect().w 估算，否则会落到另一个预览缓存 key。
+	float RowAreaWidth() const { return m_ListBoxView.w; }
 	// 可见裁剪区：弹层要贴着父容器摆放时用它当边界，避免飞进导航栏。
 	const CUIRect &ClipRect() const { return *m_ScrollRegion.ClipRect(); }
 	void ScrollToSelected() { m_ListBoxUpdateScroll = true; }

@@ -14,9 +14,10 @@
 
 #include <game/client/ui_rect.h>
 
-#include <utility>
-
+#include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 enum class EInputPriority
 {
@@ -72,6 +73,13 @@ public:
 	{
 		DRAW,
 		GEOMETRY,
+	};
+
+	// 清空按钮的三态：空态 → 再点确认 → 清空后可撤销。
+	enum class EClearAction
+	{
+		NONE,
+		UNDO,
 	};
 
 	struct SMouseSelection
@@ -140,7 +148,30 @@ private:
 
 	char m_ClearButtonId = 0;
 
+	struct SEditSnapshot
+	{
+		std::string m_Text;
+		size_t m_Cursor = 0;
+		size_t m_SelectionStart = 0;
+		size_t m_SelectionEnd = 0;
+	};
+
+	bool m_UndoEnabled = false;
+	std::vector<SEditSnapshot> m_vUndo;
+	std::vector<SEditSnapshot> m_vRedo;
+	size_t m_UndoBytes = 0;
+	int64_t m_LastUndoRecordNs = 0;
+	bool m_LastUndoCoalesced = false;
+	EClearAction m_ClearAction = EClearAction::NONE;
+	int64_t m_ClearActionDeadlineNs = 0;
+
 	void UpdateStrData();
+	void ClearUndoHistory();
+	void PushUndoSnapshot(const SEditSnapshot &Snapshot);
+	void TrimUndoHistory();
+	void RecordUndoIfChanged(const SEditSnapshot &Before, bool Coalesce);
+	SEditSnapshot CaptureEditSnapshot() const;
+	void RestoreEditSnapshot(const SEditSnapshot &Snapshot);
 	enum EMoveDirection
 	{
 		FORWARD,
@@ -192,6 +223,8 @@ public:
 	void SetBuffer(char *pStr, size_t MaxSize, size_t MaxChars);
 
 	void Clear();
+	// X 清空走这里：先记录快照，再清空并打开撤销窗口。
+	void ClearWithUndo(int64_t NowNs, int64_t WindowNs);
 	void Set(const char *pString);
 	void SetRange(const char *pString, size_t Begin, size_t End);
 	void Insert(const char *pString, size_t Begin);
@@ -255,6 +288,18 @@ public:
 	void SetCalculateOffsetCallback(const FCalculateOffsetCallback &pfnCalculateOffsetCallback) { m_pfnCalculateOffsetCallback = pfnCalculateOffsetCallback; }
 
 	bool ProcessInput(const IInput::CEvent &Event);
+
+	void SetUndoEnabled(bool Enabled) { m_UndoEnabled = Enabled; }
+	bool UndoEnabled() const { return m_UndoEnabled; }
+	void RecordUndoSnapshot();
+	bool Undo();
+	bool Redo();
+	bool CanUndo() const { return !m_vUndo.empty(); }
+	bool CanRedo() const { return !m_vRedo.empty(); }
+	void BeginClearUndo(int64_t NowNs, int64_t WindowNs);
+	void CancelClearAction();
+	EClearAction ResolveClearAction(int64_t NowNs);
+
 	bool HasPendingChanges() const { return m_WasChanged; }
 	bool WasChanged()
 	{

@@ -9,6 +9,10 @@ CTooltips::CTooltips()
 	CTooltips::OnReset();
 }
 
+void CTooltips::Init(CUi *, CGameClient *)
+{
+}
+
 // 胶囊表面使用真实公共绘制；完整菜单按钮不属于独立目标，误入即失败。
 int CMenus::DoButton_MenuTab(CButtonContainer *, const char *, int, const CUIRect *, int, SUIAnimator *, const ColorRGBA *, const ColorRGBA *, const ColorRGBA *, float, const CCommunityIcon *, CUIElement *, float, bool)
 {

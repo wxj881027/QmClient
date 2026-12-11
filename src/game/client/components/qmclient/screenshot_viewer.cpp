@@ -44,7 +44,7 @@ bool OpenQmScreenshotViewer(IClient *pClient, const char *pPath, const char *pEr
 {
 	try
 	{
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_EMSCRIPTEN)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS) || defined(CONF_PLATFORM_EMSCRIPTEN)
 		// 移动端和浏览器保留平台原有的文件打开能力。
 		return pClient->ViewFile(pPath);
 #else

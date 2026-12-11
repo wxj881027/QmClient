@@ -108,28 +108,16 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_gores[] = {
-		{Localizable("Moving block and freeze prediction (experimental)"), nullptr, "移动方块预测 移动水预测 延迟补偿"},
-		{Localizable("Show moving tiles in entities"), nullptr, "在实体层显示移动方块 移动水"},
-		{nullptr, "qm_axiom_quad_prediction", nullptr},
-		{nullptr, "qm_moving_tiles_entities", nullptr},
 		{Localizable("Auto enable in Gores mode"), nullptr, "Gores 模式自动启用"},
-		{Localizable("Auto login Axiom server"), nullptr, "自动登录 Axiom 服务器账号 Axiom自动登录"},
 		{Localizable("Auto weapon switch"), nullptr, "自动切锤 Gores自动切锤 自动切锤切枪"},
 		{Localizable("Auto-toggle fast input"), nullptr, "自动开关快速输入"},
 		{Localizable("Auto-toggle fast input others"), nullptr, "自动开关快速输入其他玩家"},
-		{Localizable("Axiom dummy password"), nullptr, "Axiom 分身密码"},
-		{Localizable("Axiom main account password"), nullptr, "Axiom 主号密码"},
-		{Localizable("Axiom website"), nullptr, "Axiom 官网"},
 		{Localizable("Disable after picking up other weapons"), nullptr, "拿到其他武器时停用"},
 		{Localizable("Enable Gores mode"), nullptr, "启用 Gores 模式"},
 		{Localizable("Gores mode key"), nullptr, "Gores 模式按键"},
 		{Localizable("Hide guide lines"), nullptr, "隐藏辅助线"},
 		{Localizable("Skip switch animation when hammering"), nullptr, "锤击时不播放切换武器动画"},
 		{Localizable("Temporarily disable dummy hammering"), nullptr, "临时禁用分身锤"},
-		{Localizable("Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts."), nullptr, "账号即游戏内名字，请先在 Axiom 官网注册。分别填入主号与分身的注册密码；不会自动注册账号。"},
-		{nullptr, "qm_axiom_auto_login", nullptr},
-		{nullptr, "qm_axiom_dummy_login_password", nullptr},
-		{nullptr, "qm_axiom_login_password", nullptr},
 		{nullptr, "qm_gores", nullptr},
 		{nullptr, "qm_gores_auto_enable", nullptr},
 		{nullptr, "qm_gores_auto_weapon_switch", nullptr},
@@ -141,6 +129,26 @@ namespace
 		{nullptr, "qm_gores_suppress_switch_anim", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:gores", qm_gores);
+}
+
+// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_axiom_gores[] = {
+		{Localizable("Moving block and freeze prediction (experimental)"), nullptr, "移动方块预测 移动水预测 延迟补偿"},
+		{Localizable("Show moving tiles in entities"), nullptr, "在实体层显示移动方块 移动水"},
+		{Localizable("Auto login Axiom server"), nullptr, "自动登录 Axiom 服务器账号 Axiom自动登录"},
+		{Localizable("Axiom dummy password"), nullptr, "Axiom 分身密码"},
+		{Localizable("Axiom main account password"), nullptr, "Axiom 主号密码"},
+		{Localizable("Axiom website"), nullptr, "Axiom 官网"},
+		{Localizable("Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts."), nullptr, "账号即游戏内名字，请先在 Axiom 官网注册。分别填入主号与分身的注册密码；不会自动注册账号。"},
+		{nullptr, "qm_axiom_auto_login", nullptr},
+		{nullptr, "qm_axiom_dummy_login_password", nullptr},
+		{nullptr, "qm_axiom_login_password", nullptr},
+		{nullptr, "qm_axiom_quad_prediction", nullptr},
+		{nullptr, "qm_moving_tiles_entities", nullptr},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:axiom_gores", qm_axiom_gores);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
@@ -324,7 +332,8 @@ namespace
 		{Localizable("Detection distance"), nullptr, "检测距离"},
 		{Localizable("Drag options here to hide them"), nullptr, "把选项拖到这里以隐藏"},
 		{Localizable("Drag options here to show them"), nullptr, "把选项拖到这里以显示"},
-		{Localizable("Drag to the other list to show or hide this option"), nullptr, "拖到另一个列表可显示或隐藏该选项"},
+		{Localizable("Drag to the other list to hide this option"), nullptr, "拖到另一个列表即可隐藏该选项"},
+		{Localizable("Drag to the other list to include this option"), nullptr, "拖到另一个列表即可包含该选项"},
 		{Localizable("Enable pie menu"), nullptr, "启用饼菜单"},
 		{Localizable("Example: A|B|C,D|E (C: main, D: dummy)"), nullptr, "示例：A|B|C,D|E（C 为本体，D 为分身）"},
 		{Localizable("Follow server"), nullptr, "跨服跟随"},
@@ -338,6 +347,7 @@ namespace
 		{Localizable("Opacity"), nullptr, "不透明度"},
 		{Localizable("Pie menu effects"), nullptr, "饼菜单开合效果"},
 		{Localizable("Pie menu highlight tint"), nullptr, "饼菜单选中色调"},
+		{Localizable("Pie menu preview"), nullptr, "饼菜单预览"},
 		{Localizable("Rename queue"), nullptr, "改名名单"},
 		{Localizable("Spectate"), nullptr, "观战"},
 		{Localizable("UI scale"), nullptr, "UI 大小"},
@@ -412,6 +422,9 @@ namespace
 		{Localizable("Auto-connect dummy"), nullptr, "自动连接分身"},
 		{Localizable("Solo split enter key"), nullptr, "单刷模式进队按键"},
 		{Localizable("Solo split key"), nullptr, "单刷模式按键 单人分身 一键分队"},
+		{Localizable("One-key toggle"), nullptr, "一键轮换 单刷模式切换"},
+		{Localizable("Separate enter and leave keys"), nullptr, "双按键切换 单刷模式进队出队"},
+		{Localizable("Solo split toggle key"), nullptr, "单刷模式轮换按键"},
 		{Localizable("Solo split leave key"), nullptr, "单刷模式出队按键"},
 		{Localizable("Team when leaving solo split"), nullptr, "退出单刷时的队伍"},
 		{nullptr, "qm_solo_split", nullptr},
@@ -476,7 +489,7 @@ namespace
 		{Localizable("Zhipu API key"), nullptr, "智谱 API 密钥"},
 		{Localizable("Zhipu free models allow only 1 concurrent request"), nullptr, "智谱免费模型只允许 1 个并发请求"},
 		{Localizable("Allow FTAPI to auto-translate received chat messages. Busy chats can overload the free service. Outgoing auto-translation is controlled separately."), nullptr, "接收消息 FTAPI 自动翻译，发送自动翻译单独设置"},
-		{Localizable("Show original text below outgoing translation"), nullptr, "发送翻译下方显示原文"},
+		{Localizable("Show original text below translations"), nullptr, "下方显示原始信息 原始 原文 信息 字幕"},
 		{nullptr, "qm_translate_auto", nullptr},
 		{nullptr, "qm_translate_auto_mode", nullptr},
 		{nullptr, "qm_translate_auto_outgoing", nullptr},
@@ -523,7 +536,7 @@ namespace
 		{Localizable("Testing translation..."), nullptr, "正在测试翻译…"},
 		{Localizable("Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled."), nullptr, "思考控制取决于模型服务。使用服务默认值不代表已关闭思考。"},
 		{Localizable("Thinking parameters"), nullptr, "思考参数格式"},
-		{Localizable("Translated text size"), nullptr, "译文字号"},
+		{Localizable("Translated/original text size"), nullptr, "译文字号 原文字号 下方 字号"},
 		{Localizable("Translation diagnostics"), nullptr, "翻译诊断"},
 		{Localizable("Use server defaults"), nullptr, "使用服务默认值"},
 		{nullptr, "qm_chat_translation_size", nullptr},

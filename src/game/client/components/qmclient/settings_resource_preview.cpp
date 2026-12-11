@@ -90,6 +90,14 @@ const SResourcePreviewState *CSettingsResourcePreviewCache::Find(const SResource
 	return &It->second;
 }
 
+SResourcePreviewState *CSettingsResourcePreviewCache::Find(const SResourcePreviewKey &Key)
+{
+	const auto It = m_vStates.find(Key);
+	if(It == m_vStates.end())
+		return nullptr;
+	return &It->second;
+}
+
 void CSettingsResourcePreviewCache::MarkMetadataReady(const SResourcePreviewKey &Key)
 {
 	GetOrCreate(Key).m_MetadataReady = true;
@@ -221,6 +229,24 @@ bool CSettingsResourcePreviewScheduler::CanStartPreviewJob(ESettingsResourcePrev
 	if(m_ShellOnlyFrame)
 		return false;
 	return ConsumePriorityBudget(Priority);
+}
+
+bool CSettingsResourcePreviewScheduler::HasPreviewJobBudget(ESettingsResourcePreviewPriority Priority) const
+{
+	if(m_ShellOnlyFrame)
+		return false;
+	switch(Priority)
+	{
+	case ESettingsResourcePreviewPriority::VISIBLE: return m_VisibleBudget > 0;
+	case ESettingsResourcePreviewPriority::NEAR_VISIBLE: return m_NearVisibleBudget > 0;
+	case ESettingsResourcePreviewPriority::BACKGROUND: return m_BackgroundBudget > 0;
+	}
+	return false;
+}
+
+void CSettingsResourcePreviewScheduler::ConsumePreviewJobBudget(ESettingsResourcePreviewPriority Priority)
+{
+	ConsumePriorityBudget(Priority);
 }
 
 bool CSettingsResourcePreviewScheduler::CanUploadPreview()

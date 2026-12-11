@@ -91,7 +91,7 @@ public:
 		Runner.m_Position = Pos;
 	}
 
-	bool BlocksKill(int Connection, bool CopyMoves, std::chrono::nanoseconds Now)
+	bool BlocksKill(int Connection, bool CopyMoves, std::chrono::nanoseconds Now, bool Repeated = false)
 	{
 		const bool Started = m_aRunners[Connection].m_Started || (CopyMoves && m_aRunners[!Connection].m_Started);
 		if(!m_RoundActive || !m_Enabled || !Started)
@@ -99,7 +99,7 @@ public:
 			ResetPresses();
 			return false;
 		}
-		if(m_PressesToConfirm == 0)
+		if(m_PressesToConfirm == 0 || Repeated)
 			return true;
 
 		if(m_Confirmation.m_Connection != Connection || m_Confirmation.m_CopyMoves != CopyMoves)

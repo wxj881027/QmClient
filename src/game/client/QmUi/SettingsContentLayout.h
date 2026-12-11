@@ -222,6 +222,7 @@ public:
 	size_t m_MinimumSpacingRow = SIZE_MAX;
 	size_t m_LastGroup = SIZE_MAX;
 	float m_SubRowSpacing = -1.0f;
+	int m_DependentIndentDepth = 0;
 	size_t m_AnonymousGroup = 0;
 	SSettingsRowAnimations *m_pAnimations = nullptr;
 	CSettingsContentLayoutScope(std::vector<SSettingsContentRowDeclaration> &vRows, SSettingsRowAnimations *pAnimations = nullptr) : m_pPrevious(s_pCurrent), m_Pass(ESettingsContentPass::DECLARE), m_pDeclarations(&vRows), m_pAnimations(pAnimations ? pAnimations : (s_pCurrent ? s_pCurrent->m_pAnimations : nullptr)) { s_pCurrent = this; }
@@ -342,6 +343,7 @@ public:
 		float m_Top = 0.0f;
 		float m_PreviousSpacing = -1.0f;
 		float m_Progress = 1.0f;
+		bool m_AddedDependentIndent = false;
 		std::optional<CUIRect> m_Clip;
 	};
 
@@ -361,6 +363,14 @@ public:
 		if(Declaring())
 		{
 			auto &vRows = *m_pScope->m_pDeclarations;
+			if(SubRowSpacing >= 0.0f && Indent > 0.0f)
+			{
+				Reveal.m_AddedDependentIndent = m_pScope->m_DependentIndentDepth < 2;
+				if(Reveal.m_AddedDependentIndent)
+					++m_pScope->m_DependentIndentDepth;
+				else
+					Indent = 0.0f;
+			}
 			Reveal.m_Start = vRows.size();
 			vRows.push_back({pId});
 			vRows.back().m_Progress = Reveal.m_Progress;
@@ -393,6 +403,8 @@ public:
 			vRows[Reveal.m_Start].m_RevealEnd = vRows.size();
 			m_pScope->m_LastGroup = Reveal.m_Start;
 			m_pScope->m_SubRowSpacing = Reveal.m_PreviousSpacing;
+			if(Reveal.m_AddedDependentIndent)
+				--m_pScope->m_DependentIndentDepth;
 		}
 		else if(!m_pScope)
 		{

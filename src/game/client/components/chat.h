@@ -268,7 +268,7 @@ private:
 	QmWordFilterList::CFileList m_BlockWordsFile;
 	QmWordFilterList::CFileList m_StreamerWordsFile;
 	uint64_t m_PreparedGlyphAtlasRevision = 0;
-	std::array<int, 6> m_aPreparedChatTextSettings = {-1, -1, -1, -1, -1, -1};
+	std::array<int, 7> m_aPreparedChatTextSettings = {-1, -1, -1, -1, -1, -1, -1};
 	int64_t m_LargeAreaOpenTick;
 	bool m_LastPresentationShowLargeArea;
 	int m_PendingConsoleLineIndex;

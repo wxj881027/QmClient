@@ -635,6 +635,9 @@ Add a queue preset
 Add a rcon key
 == Добавить ключ rcon
 
+Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+
 Add a server as a favorite
 == Добавить сервер в избранное
 
@@ -725,9 +728,6 @@ Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 == Добавьте игроков или группы, затем выберите, какие метки и подсветка чата к ним применяются.
 
-Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-== Добавьте правила в список правил, заполните текст ответа, затем в ограничениях срабатывания включите автоответ по ключевым словам и задайте задержку автоответа.
-
 Add the entire clan '%s' to '%s'
 == Добавить весь клан «%s» в «%s»
 
@@ -796,9 +796,6 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Настроить подробность файла журнала (-3=Нет, -2=Только ошибки, -1=Предупреждения, 0=Информация, 1=Отладка, 2=Трассировка)
-
-Adjust main-world ghost visibility and the fast practice timer
-== Настройка видимости призраков основного мира и таймера быстрой тренировки
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -1129,6 +1126,9 @@ Appearance
 
 Appearance of help bubbles
 == Внешний вид всплывающих подсказок
+
+Append Qia to my name after replying
+== Append Qia to my name after replying
 
 Append saved word list chunk
 == Добавить сохранённый фрагмент списка слов
@@ -1472,8 +1472,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == Автоматически создавать CSV при завершении игры
 
-Auto-enable after
-== Автовключение через
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == Через сколько минут после входа в игру автоматически включать защиту от самоубийства (0 = никогда)
@@ -1597,6 +1597,9 @@ Automatically launch Steam when the client is started externally, so Steam can t
 
 Automatically re-join team 0 after finish (only if unlocked).
 == Автоматически возвращаться в команду 0 после финиша (только если не заблокировано)
+
+Automatically reconnect when the server does not send map info after connecting
+== Automatically reconnect when the server does not send map info after connecting
 
 Automatically record demos
 == Автоматически записывать демки
@@ -2852,9 +2855,6 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Щёлкните поле клавиши рядом с переключением дамми, прыжком дамми или копией дамми и нажмите нужную клавишу.
 
-Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
-== Нажмите поле клавиши рядом с действием и нажмите нужную клавишу. Это те же действия, что и в меню тренировки.
-
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Щёлкните поле клавиши рядом с за и против и нажмите нужную клавишу для каждого.
 
@@ -3232,6 +3232,9 @@ Configure keyword-based automatic replies
 
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
+
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Configure moving tile and water prediction, automatic login, and website access for Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -4460,8 +4463,8 @@ disable
 Disable after picking up other weapons
 == Отключить после подбора другого оружия
 
-Disable client-side self-kill protection
-== Disable client-side self-kill protection
+Disable client-initiated self-kill (K key / kill command)
+== Отключить самоубийство со стороны клиента (клавиша K / команда kill)
 
 Disable clipping
 == Отключить обрезку.
@@ -4769,8 +4772,11 @@ Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
 == Перетаскивайте для изменения порядка; правый клик или шестерёнка для управления
 
-Drag to the other list to show or hide this option
-== Перетащите в другой список, чтобы показать или скрыть этот пункт
+Drag to the other list to hide this option
+== Drag to the other list to hide this option
+
+Drag to the other list to include this option
+== Drag to the other list to include this option
 
 Dragger Inner Color
 == Внутренний цвет драггера
@@ -5354,6 +5360,9 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == Включить читы для текущего забега вашей команды, но вы не сможете получить ранг
 
+Enable client-initiated self-kill (K key / kill command)
+== Включить самоубийство со стороны клиента (клавиша K / команда kill)
+
 Enable clip
 == Включить фрагмент
 
@@ -5503,6 +5512,9 @@ Enable map compatibility mode using the specified bug (example: grenade-doubleex
 
 Enable mod weapon on %d: %s
 == Включить модовое оружие на %d: %s
+
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == Включить бэкенд MySQL вместо SQLite (возврат к sv_sqlite_file, если сервер MySQL недоступен)
@@ -8318,6 +8330,12 @@ Join the team of the specified player
 Join Tutorial Server
 == Присоединиться к обучающему серверу
 
+Join watchdog automatic reconnect attempts before giving up
+== Join watchdog automatic reconnect attempts before giving up
+
+Join watchdog timeout before reconnecting (milliseconds)
+== Join watchdog timeout before reconnecting (milliseconds)
+
 Join, version, rules, and help messages stay in chat instead of popups
 == Сообщения о входе, версии, правилах и помощи остаются в чате, а не всплывают
 
@@ -8459,9 +8477,6 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Клавиши движения, прыжка, стрельбы и крюка, а также масштаб камеры и переключатели отображения.
 
-Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
-== Клавиши для спасения на тренировке, контрольных точек, перезапуска тренировочного мира, телепортации, записи и меню тренировки.
-
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Клавиши для второго tee: переключение на него, прыжок, выстрел и крюк, а также копирование ваших движений.
 
@@ -8470,6 +8485,9 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 
 Keys that select each weapon and step to the next or previous one.
 == Клавиши выбора оружия и перехода к следующему или предыдущему.
+
+Keyword
+== Keyword
 
 Keyword reply
 == Ответ по ключевому слову
@@ -8894,6 +8912,9 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == Буквально
 
+Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+
 Live director
 == Прямой режиссёр
 
@@ -9046,9 +9067,6 @@ Lock team
 
 Lock the team so other players cannot join directly
 == Закрыть команду, чтобы другие игроки не могли войти напрямую
-
-Lock until protection is off
-== Lock until protection is off
 
 Locked
 == Заблокировано
@@ -9271,9 +9289,6 @@ Map preview rendering unavailable
 
 Map preview shows the entity layer only (hides textures)
 == Предпросмотр карты показывает только слой сущностей (скрывает текстуры)
-
-Map Preview TODO
-== Предпросмотр карты в работе
 
 Map preview unavailable
 == Предпросмотр карты недоступен
@@ -9716,8 +9731,14 @@ Mixed
 Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 = keep it inside the app sandbox)
 == Только для мобильных: при следующем запуске скопировать отчёт о сбое в Downloads/QmClient (0 = оставить в песочнице приложения)
 
+Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == Камера мобильного наблюдателя: 0=джойстик, 1=перетаскивание
+
+Mobile spectator client
+== Mobile spectator client
 
 Mode
 == Режим
@@ -10670,8 +10691,8 @@ Notification text size
 Notify when friends come online
 == Уведомлять, когда друзья заходят в игру
 
-Notify when only one tee is still alive:
-== Уведомлять, когда остался только один ти:
+Notify when only one tee is still alive
+== Уведомлять, когда остался только один ти
 
 Notify when someone highlights you
 == Уведомлять, когда кто-то выделяет вас
@@ -10754,6 +10775,9 @@ On
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == На одну клавишу можно повесить несколько команд, поэтому удаляйте отдельные записи в Назначенные действия, а не очищайте клавишу.
 
+One-key toggle
+== One-key toggle
+
 Online
 == В сети
 
@@ -10811,6 +10835,9 @@ Only show skins available in Vanilla Teeworlds
 Only show when the other Tee is not on screen
 == Показывать только тогда, когда другой ти не на экране
 
+Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == Меняется только выбранный Tee, поэтому перед правкой цветов dummy переключитесь на Dummy.
 
@@ -10828,6 +10855,9 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 
 Opacity of freeze bars inside freeze
 == Прозрачность полос разморозки внутри заморозки
+
+Opacity of freeze stars inside freeze
+== Непрозрачность звёзд в зоне заморозки
 
 Opacity of other teams' tees and name plates
 == Непрозрачность тии и табличек других команд
@@ -11405,6 +11435,9 @@ Pie menu highlight tint (alpha controls tint strength)
 Pie menu opening and closing effects
 == Эффекты открытия и закрытия кругового меню
 
+Pie menu preview
+== Pie menu preview
+
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Список имён кругового меню (| разделяет пункты; основной,дамми меняет оба имени)
 
@@ -11975,6 +12008,9 @@ Press "Select map" to choose a file, check the target server and player shown fo
 Press a key…
 == Нажмите клавишу…
 
+Press Ctrl+Z to undo and Ctrl+Y to redo
+== Press Ctrl+Z to undo and Ctrl+Y to redo
+
 Press ESC to close. Watch the scale-in spring on open.
 == Нажмите ESC, чтобы закрыть. Посмотрите на пружинное масштабирование при открытии.
 
@@ -11983,6 +12019,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == Нажмите F2, войдите и выполните: change_map map_name
+
+Press window
+== Окно нажатий
 
 Press your kill key %d times quickly to confirm
 == Press your kill key %d times quickly to confirm
@@ -12301,6 +12340,9 @@ Protect against accidental use of the kill command after crossing the start line
 
 Protect names and skins while streaming
 == Защищать имена и скины во время стрима
+
+Protection mode
+== Режим защиты
 
 Protection off key
 == Protection off key
@@ -12862,6 +12904,9 @@ Regex
 
 Region
 == Регион
+
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == Зарегистрировать сервер на мастер-сервере для публичного списка, принимает разделённые запятыми протоколы, например 'ipv4,ipv6'
@@ -14180,6 +14225,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == Отделить от Dynamic Island
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == Разделяйте запятыми
 
@@ -15125,8 +15173,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == Показывает или скрывает большие и запускаемые эмоции других игроков, а также задаёт клавишу запуска своих эмоций.
 
-Show original text below outgoing translation
-== Показывать оригинал под переводом исходящего сообщения
+Show original text below translations
+== Показывать оригинал под переводом
 
 Show other players' coordinates
 == Показывать координаты других игроков
@@ -15434,8 +15482,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == Иногда показывать напоминание о спонсорстве в главном меню
 
-Show the original text locally below translated outgoing messages
-== Показывать оригинал под отправленными переведёнными сообщениями только локально, не отправляя оригинал на сервер
+Show the original text below translated messages (local display only)
+== Показывать оригинал под переведёнными сообщениями (только локально)
 
 Show the pet
 == Показать питомца
@@ -15989,8 +16037,14 @@ Solo split enter key
 Solo split key
 == Клавиша соло-разделения
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == Клавиша выхода из соло-разделения
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == Некоторые шрифты не удалось загрузить. Подробности смотрите в локальной консоли.
@@ -16723,6 +16777,9 @@ TClient
 
 TClient Developers
 == Разработчики TClient
+
+TClient HUD
+== TClient HUD
 
 Tclient settings card ordering (format: id:col:order; semicolon-separated)
 == Tclient Порядок карточек настроек (формат id:col:order; разделитель точка с запятой)
@@ -17639,9 +17696,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == Чтобы посмотреть настройку сервера, введите /settings и её название. Названия настроек:
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== Чтобы избежать случайных самоубийств на трассах, используйте две строки привязки выше для переключения. Чтобы совершить самоубийство, сначала нажмите клавишу включения, затем K. Команды сервера не затрагиваются
-
 To save all players in your team have to be alive and not in '/spec'
 == Чтобы сохранить команду, все игроки в ней должны быть живы и не в '/spec'
 
@@ -17716,6 +17770,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == Переключить курсор таблицы счёта
+
+Toggle self-kill protection
+== Переключить защиту от самоубийства
 
 Toggle solo split mode
 == Переключить режим соло-разделения
@@ -17897,8 +17954,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == Переведённый текст скрыт из-за режима стримера
 
-Translated text size
-== Размер текста перевода
+Translated/original text size
+== Размер текста перевода/оригинала ниже
 
 Translating to %s...
 == Перевод на %s...
@@ -17951,6 +18008,15 @@ Transmit without holding the talk key when the microphone level reaches or excee
 transmits your player name to info.ddnet.org
 == передаёт ваше имя игрока на info.ddnet.org
 
+Treat this device as a spectator client
+== Treat this device as a spectator client
+
+Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+
+Treats this phone or tablet as a spectator-only client.
+== Treats this phone or tablet as a spectator-only client.
+
 Trigger key
 == Клавиша вызова
 
@@ -18001,6 +18067,9 @@ Tune zone (map / override)
 
 Tuning parameter
 == Параметр настройки
+
+Turn it off to play normally; the switch applies immediately without restarting the client.
+== Turn it off to play normally; the switch applies immediately without restarting the client.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Отключите «Показывать призрак основного мира», чтобы скрыть всех Tee сервера, включая других игроков. Когда этот параметр включён, их видимость можно менять ползунком непрозрачности. Чтобы назначить клавиши командам из меню тренировки, откройте «Быстрая тренировка» в разделе «Управление».
@@ -18070,6 +18139,9 @@ Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low value
 
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 == Включите Свечение Tee команды и задайте интенсивность свечения и размер ореола; Свечение команды 0 отвечает за игроков без команды.
+
+Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == Включите анимацию смены оружия или переворот при перезарядке, выберите диапазон анимации и настройте длительность, дистанцию и поворот.
@@ -18562,9 +18634,6 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == Использовать фиксированный запас предсказания во время заморозки
-
-Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
-== Назначьте клавишу перезапуска в быстро доступное место и держите клавиши записи отдельно от управления движением.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Использовать альтернативное сглаживание антипинга, несовместимо с cl_antiping_smooth
@@ -20292,6 +20361,34 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == Использовать действие
+
+[Self-kill protection]
+Block
+== Блокировать
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== Затрагиваются только K / kill, отправленные клиентом; команды сервера и смерть на карте не блокируются.
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== Нажмите kill 3 раза в пределах окна для подтверждения; по истечении окна счётчик сбрасывается.
+
+[Self-kill protection]
+Self-kill protection: off
+== Защита от самоубийства: выкл.
+
+[Self-kill protection]
+Self-kill protection: on
+== Защита от самоубийства: вкл.
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== Переключить: защита от самоубийства
+
+[Self-kill protection]
+Triple press
+== Три нажатия
 
 [Settings tab]
 Gameplay

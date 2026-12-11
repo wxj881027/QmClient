@@ -7,3 +7,7 @@ LanguageID=$0409
 [Messages]
 SetupWindowTitle=QmClient Setup - %1
 SelectTasksLabel2=Select the options you need, then click Next.%n%nAfter installing, search for QmClient, DDNet, or DDNet Server in the Start menu.
+
+[CustomMessages]
+QmSetupInstallMediaHooks=Install NetEase Cloud Music / Soda Music lyric integration (process hooks; may trigger antivirus warnings)
+QmSetupInstallTools=Install command-line tools for maps, configuration, and diagnostics (18 tools)

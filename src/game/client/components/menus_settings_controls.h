@@ -15,6 +15,7 @@
 #include <vector>
 
 struct SSettingsCardDefinition;
+class CSettingsContentLayoutFlow;
 namespace qm_card_catalog
 {
 	struct SQmCardBuildContext;
@@ -102,6 +103,7 @@ private:
 	void UpdateSearchMatches();
 
 	void RenderSettingsBinds(EBindOptionGroup Group, CUIRect View, bool ReadOnly);
+	void RenderFastPracticeSettings(CSettingsContentLayoutFlow &Flow, bool ReadOnly);
 
 	void RenderSettingsMouse(CUIRect View);
 	std::vector<CButtonContainer> m_vJoystickIngameModeButtonContainers = {{}, {}};
@@ -110,13 +112,14 @@ private:
 	CUi::SDropDownState m_JoystickDropDownState;
 
 	void RenderSettingsJoystick(CUIRect View, bool ReadOnly);
+	void RenderMobileSpectator(CUIRect View, bool ReadOnly);
 	void RenderJoystickAxisPicker(CUIRect View, bool ReadOnly);
 	void RenderJoystickBar(const CUIRect *pRect, float Current, float Tolerance, bool Active);
 	bool DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "");
 
 	void DoSettingsControlsLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}) const;
 	void DoSettingsControlsMenuLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &Props = {}, int MaxWidth = -1) const;
-	int DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect) const;
+	int DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, bool ProcessInput = true) const;
 };
 
 #endif

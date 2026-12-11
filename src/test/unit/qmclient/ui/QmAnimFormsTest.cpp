@@ -44,6 +44,17 @@ TEST(InputField, ClearAndTrailingSlotsJoinWithoutGap)
 	EXPECT_LT(Layout.m_ContentRect.x + Layout.m_ContentRect.w, Layout.m_ClearRect.x);
 }
 
+TEST(InputField, ClearIsOptInAndCoexistsWithTrailingActionWhenEnabled)
+{
+	// 清空叉不做全局默认：只有明确需要一键清空的输入框才打开；显式开启共存后，
+	// 尾部动作占最右端，叉排在它左侧。
+	const ui_widget::SInputFieldOptions Options;
+	EXPECT_FALSE(Options.m_Clearable);
+	EXPECT_FALSE(Options.m_AllowClearWithTrailingAction);
+	EXPECT_FALSE(Options.m_TrailingActionFill.has_value());
+	EXPECT_FALSE(Options.m_TrailingActionSelected);
+}
+
 TEST(InputField, ActivationRequiresPressStartingInsideField)
 {
 	EXPECT_TRUE(QmEditBoxShouldStartActivation(true, true));

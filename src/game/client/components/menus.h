@@ -61,6 +61,7 @@
 #include <game/client/components/qmclient/audio_pack_catalog.h>
 #include <game/client/components/qmclient/browser_friend_list.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
+#include <game/client/components/qmclient/demo_list_job.h>
 #include <game/client/components/qmclient/local_save_display.h>
 #include <game/client/components/qmclient/map_difficulty_catalog.h>
 #include <game/client/components/qmclient/map_preview_panel.h>
@@ -184,12 +185,12 @@ class CMenus : public CComponent
 public:
 	// QmUi 卡片辅助代码不是 CMenus 的友元；把基类的组件访问器提升为 public，
 	// 避免目录选择器为了读取 Storage/Ui 而复制一份设置页上下文。
-	using CComponentInterfaces::Storage;
-	using CComponentInterfaces::Ui;
-	using CComponentInterfaces::TextRender;
 	using CComponentInterfaces::Client;
-	using CComponentInterfaces::GameClient;
 	using CComponentInterfaces::ConfigManager;
+	using CComponentInterfaces::GameClient;
+	using CComponentInterfaces::Storage;
+	using CComponentInterfaces::TextRender;
+	using CComponentInterfaces::Ui;
 	IUiContext QmSettingsUiContext(const char *pScope, float UiScale = 1.0f) { return SettingsUiContext(pScope, UiScale); }
 	SSettingsContentMetrics QmCurrentSettingsContentMetrics() const { return CurrentSettingsContentMetrics(); }
 
@@ -2037,6 +2038,14 @@ protected:
 	bool m_DemoHeaderFetchComplete = true;
 	bool m_DemoDateFetchComplete = true;
 	bool m_DemoBrowserMetadataBackgroundAllowed = true;
+	std::shared_ptr<qm_demo_list::CListJob> m_pDemoListJob;
+	std::shared_ptr<qm_demo_list::CMetadataJob> m_pDemoMetadataJob;
+	bool m_DemoListLoading = false;
+	bool m_DemoListPendingReset = false;
+	bool m_DemoListLoaded = false;
+	char m_aDemoListLoadedFolder[IO_MAX_PATH_LENGTH] = "";
+	int m_DemoListLoadedStorageType = IStorage::TYPE_ALL;
+	bool m_DemoListLoadedScreenshots = false;
 	int m_DemoRenderSpeed = DEMO_SPEED_INDEX_DEFAULT;
 
 	std::chrono::nanoseconds m_DemoPopulateStartTime{0};
@@ -2086,7 +2095,12 @@ protected:
 	void PumpDemoScreenshotWatermark();
 	void DemolistOnUpdate(bool Reset);
 	void DemolistSelectNeighbor();
-	static int DemolistFetchCallback(const char *pName, int IsDir, int StorageType, void *pUser);
+	void DemolistPopulate(bool UpdateSelection = false);
+	void DemolistPopulateSync();
+	void DemolistApplyEntries(std::vector<qm_demo_list::SEntry> &&vEntries, bool UpdateSelection);
+	void DemolistFinish(bool UpdateSelection);
+	void DemolistPoll();
+	void DemolistCancelJob();
 	bool EnsureDemoDate(CDemoItem &Item);
 	bool EnsureDemoSize(CDemoItem &Item);
 	void EnsureAllDemoDates();
@@ -2333,6 +2347,8 @@ protected:
 	int m_SkipDurationIndex = DEFAULT_SKIP_DURATION_INDEX;
 	bool FetchHeader(CDemoItem &Item);
 	void FetchAllHeaders();
+	void StartDemoMetadataJob();
+	void ApplyDemoMetadataResults(std::vector<qm_demo_list::SMetadataResult> &&vResults);
 	IDemoPlayer *PlaybackPlayer() const;
 	uint64_t m_OnlineReplayControlsGeneration = 0;
 	bool m_DemoControlsWereOnline = false;
@@ -2753,7 +2769,8 @@ public:
 	void SetDemoClipPoint(bool In, int Tick);
 	void AdvanceDemoClipPreview();
 	bool OnlineReplayPanelContains(vec2 Pos) const { return m_OnlineReplayPanelRect.Inside(Pos); }
-	bool PlaybackShortcutsActive() const;
+	bool PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting = false) const;
+	bool PlaybackDirectionShortcutsActive() const;
 	bool ClaimOnlineReplaySpectatorBind(int Key);
 	bool IsActive() const { return m_MenuActive; }
 	// 收起动画期间仍绘制菜单，但输入已经交回游戏；绑定释放不能被当成菜单占用输入。
@@ -2953,7 +2970,6 @@ public:
 	int DoButton_CheckBox_Tristate(const void *pId, const char *pText, TRISTATE Checked, const CUIRect *pRect);
 	std::vector<CDemoItem> m_vDemos;
 	std::vector<CDemoItem *> m_vpFilteredDemos;
-	void DemolistPopulate();
 	void RefreshFilteredDemos();
 	void DemoSeekTick(IDemoPlayer::ETickOffset TickOffset);
 	bool DemoSeekToTick(int Tick);
@@ -3712,6 +3728,7 @@ private:
 	void RenderQmFunctionKeyBindsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth);
 	void RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
+	void RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	// 地图上传卡的内容渲染：实现在 QmUi/cards/QmMapUpload.cpp（卡片目录模块负责自己的渲染）。
 	void RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, bool PrewarmOnly);
@@ -3719,7 +3736,6 @@ private:
 	void RenderQmFunctionEmoticonsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth);
 	// 自杀保护卡的内容渲染：自 MiniFeatures 杂烩卡迁出，独立成 qm:self_kill_protection 卡。
 	void RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
-	void RenderQmFastPracticeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, bool PrewarmOnly);
 	// 灵动岛倒计时位置开关（卡片目录的桥接入口按本地签名调用）。
 	bool ToggleQmHudCountdownLocation(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, int *pValue);
 	// 歌词卡的内容渲染（音乐 Hook 开关 + 歌词开关；Hook 开关改为遍历 QmMusicHookRegistry）。
@@ -3736,7 +3752,6 @@ private:
 	void RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	CTranslateProbe m_TranslateProbe;
-	int m_TranslateProbeDiagnostics = 0;
 	void RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, float ButtonHeight, float CardPadding, float CornerRadius, bool PrewarmOnly);
 	void RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);

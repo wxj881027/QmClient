@@ -30,11 +30,11 @@ namespace qm_card_catalog
 		const std::vector<const char *> s_vFunctionCards = {
 			"qm:gores_actor",
 			"qm:gores",
+			"qm:axiom_gores",
 			"qm:emoticons",
 			"qm:better_scoreboard",
 			"qm:mini_features",
 			"qm:self_kill_protection",
-			"qm:fast_practice",
 			"qm:ime",
 			"qm:jump_hint",
 			"qm:weapon_trajectory",
@@ -100,6 +100,9 @@ namespace qm_card_catalog
 			"deck:controls-miscellaneous",
 			"deck:controls-fast-practice",
 			"deck:controls-custom",
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+			"qm:mobile_spectator_mode",
+#endif
 		};
 
 		const std::vector<const char *> s_vGeneralCards = {

@@ -24,6 +24,11 @@
 
 using namespace qm_mobile_spectator;
 
+bool qm_mobile_spectator::Enabled()
+{
+	return qm_mobile_spectator::PlatformSupported() && g_Config.m_QmMobileSpectatorMode != 0;
+}
+
 void CQmMobileSpectator::OnReset()
 {
 	m_Touch.Cancel();

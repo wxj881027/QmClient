@@ -150,6 +150,26 @@ namespace
 	}
 }
 
+CUi::EPopupMenuFunctionResult CEditor::PopupMenubar(void *pContext, CUIRect View, bool Active)
+{
+	CEditor *pEditor = static_cast<CEditor *>(pContext);
+	if(View.h >= pEditor->m_MenubarPopupContentHeight - 0.01f)
+		return pEditor->m_pfnMenubarPopup(pContext, View, Active);
+
+	CScrollRegionParams Params;
+	Params.m_Interactive = Active;
+	Params.m_WheelOwnerPriority = EUiWheelOwnerPriority::POPUP;
+	vec2 Offset(0.0f, 0.0f);
+	auto &Scroll = pEditor->m_MenubarPopupScroll;
+	Scroll.Begin(&View, &Offset, &Params);
+	View.y += Offset.y;
+	View.h = pEditor->m_MenubarPopupContentHeight;
+	Scroll.AddRect(View);
+	const auto Result = pEditor->m_pfnMenubarPopup(pContext, View, Active);
+	Scroll.End();
+	return Result;
+}
+
 CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect View, bool Active)
 {
 	CEditor *pEditor = static_cast<CEditor *>(pContext);
@@ -158,6 +178,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 	static int s_SaveButton = 0;
 	static int s_SaveAsButton = 0;
 	static int s_SaveCopyButton = 0;
+	static int s_ExportEntityBgButton = 0;
 	static int s_OpenButton = 0;
 	static int s_OpenCurrentMapButton = 0;
 	static int s_AppendButton = 0;
@@ -165,41 +186,41 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 	static int s_ExitButton = 0;
 
 	CUIRect Slot;
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_NewMapButton, Localize("New", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+N] Create a new map.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_NewMapButton, Localize("New", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+N] Create a new map.", "Editor"), ui_token::font::BODY))
 	{
 		pEditor->AddDefaultMap();
 		pEditor->Reset(false);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(10.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_OpenButton, Localize("Load", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+L] Open a map for editing.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::GROUP_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_OpenButton, Localize("Load", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+L] Open a map for editing.", "Editor"), ui_token::font::BODY))
 	{
 		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::MAP, Localize("Load map", "Editor"), Localize("Load", "Editor"), "maps", "", CallbackOpenMap, pEditor);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_OpenCurrentMapButton, pEditor->m_QuickActionLoadCurrentMap.Label(), pEditor->m_QuickActionLoadCurrentMap.Disabled() ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionLoadCurrentMap.Description()))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_OpenCurrentMapButton, pEditor->m_QuickActionLoadCurrentMap.Label(), pEditor->m_QuickActionLoadCurrentMap.Disabled() ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionLoadCurrentMap.Description(), ui_token::font::BODY))
 	{
 		pEditor->m_QuickActionLoadCurrentMap.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(10.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_AppendButton, Localize("Append", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+A] Open a map and add everything from that map to the current one.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::GROUP_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_AppendButton, Localize("Append", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+A] Open a map and add everything from that map to the current one.", "Editor"), ui_token::font::BODY))
 	{
 		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::MAP, Localize("Append map", "Editor"), Localize("Append", "Editor"), "maps", "", CallbackAppendMap, pEditor);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(10.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_SaveButton, Localize("Save", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+S] Save the current map.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::GROUP_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_SaveButton, Localize("Save", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+S] Save the current map.", "Editor"), ui_token::font::BODY))
 	{
 		if(pEditor->Map()->m_aFilename[0] != '\0' && pEditor->Map()->m_ValidSaveFilename)
 		{
@@ -212,17 +233,17 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_SaveAsButton, pEditor->m_QuickActionSaveAs.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionSaveAs.Description()))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_SaveAsButton, pEditor->m_QuickActionSaveAs.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionSaveAs.Description(), ui_token::font::BODY))
 	{
 		pEditor->m_QuickActionSaveAs.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_SaveCopyButton, Localize("Save copy", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+Shift+Alt+S] Save a copy of the current map under a new name.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_SaveCopyButton, Localize("Save copy", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Ctrl+Shift+Alt+S] Save a copy of the current map under a new name.", "Editor"), ui_token::font::BODY))
 	{
 		char aDefaultName[IO_MAX_PATH_LENGTH];
 		fs_split_file_extension(fs_filename(pEditor->Map()->m_aFilename), aDefaultName, sizeof(aDefaultName));
@@ -230,25 +251,41 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(10.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionMapDetails, pEditor->m_QuickActionMapDetails.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionMapDetails.Description()))
+	// 未保存/已修改的地图会先写临时快照再渲染，因此只在已有导出任务时禁用。
+	const bool CanExportEntityBg = !pEditor->EntityBgExportBusy();
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_ExportEntityBgButton, Localize("Export background", "Editor"), CanExportEntityBg ? 0 : -1, &Slot, BUTTONFLAG_LEFT,
+		   CanExportEntityBg ? Localize("Render the background layers of the current map to an image.", "Editor") : Localize("An entity background export is already running.", "Editor"), ui_token::font::BODY))
+	{
+		char aDefaultName[IO_MAX_PATH_LENGTH];
+		fs_split_file_extension(fs_filename(pEditor->Map()->m_aFilename), aDefaultName, sizeof(aDefaultName));
+		if(aDefaultName[0] == '\0')
+			str_copy(aDefaultName, "map");
+		str_append(aDefaultName, "-entity-bg");
+		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_SAVE, CFileBrowser::EFileType::IMAGE, Localize("Export entity background", "Editor"), Localize("Export", "Editor"), "maps", aDefaultName, CallbackExportEntityBg, pEditor);
+		return CUi::POPUP_CLOSE_CURRENT;
+	}
+
+	View.HSplitTop(EditorMenubarPopup::GROUP_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionMapDetails, pEditor->m_QuickActionMapDetails.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionMapDetails.Description(), ui_token::font::BODY))
 	{
 		pEditor->m_QuickActionMapDetails.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_TestMapLocallyButton, pEditor->m_QuickActionTestMapLocally.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionTestMapLocally.Description()))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_TestMapLocallyButton, pEditor->m_QuickActionTestMapLocally.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionTestMapLocally.Description(), ui_token::font::BODY))
 	{
 		pEditor->m_QuickActionTestMapLocally.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	View.HSplitTop(10.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_ExitButton, Localize("Exit", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Escape] Exit from the editor.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::GROUP_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_ExitButton, Localize("Exit", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("[Escape] Exit from the editor.", "Editor"), ui_token::font::BODY))
 	{
 		if(pEditor->HasUnsavedData())
 		{
@@ -271,10 +308,10 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuTools(void *pContext, CUIRect Vi
 	CEditor *pEditor = static_cast<CEditor *>(pContext);
 
 	CUIRect Slot;
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	static int s_RemoveUnusedEnvelopesButton = 0;
 	static CUi::SConfirmPopupContext s_ConfirmPopupContext;
-	if(pEditor->DoButton_MenuItem(&s_RemoveUnusedEnvelopesButton, Localize("Remove unused envelopes", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Remove all unused envelopes from the map.", "Editor")))
+	if(pEditor->DoButton_MenuItem(&s_RemoveUnusedEnvelopesButton, Localize("Remove unused envelopes", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Remove all unused envelopes from the map.", "Editor"), ui_token::font::BODY))
 	{
 		s_ConfirmPopupContext.Reset();
 		s_ConfirmPopupContext.YesNoButtons();
@@ -290,9 +327,9 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuTools(void *pContext, CUIRect Vi
 	}
 
 	static int s_BorderButton = 0;
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_BorderButton, Localize("Place border", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Place tiles in a 2-tile wide border at the edges of the selected tile layer.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_BorderButton, Localize("Place border", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Place tiles in a 2-tile wide border at the edges of the selected tile layer.", "Editor"), ui_token::font::BODY))
 	{
 		std::shared_ptr<CLayerTiles> pT = std::static_pointer_cast<CLayerTiles>(pEditor->Map()->SelectedLayerType(0, LAYERTYPE_TILES));
 		if(pT && !pT->m_HasTele && !pT->m_HasSpeedup && !pT->m_HasSwitch && !pT->m_HasFront && !pT->m_HasTune)
@@ -306,26 +343,26 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuTools(void *pContext, CUIRect Vi
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionGotoPosition, pEditor->m_QuickActionGotoPosition.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionGotoPosition.Description()))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionGotoPosition, pEditor->m_QuickActionGotoPosition.Label(), 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionGotoPosition.Description(), ui_token::font::BODY))
 	{
 		pEditor->m_QuickActionGotoPosition.Call();
 	}
 
 	static int s_TileartButton = 0;
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_TileartButton, Localize("Add tileart", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Generate tileart from image.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_TileartButton, Localize("Add tileart", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Generate tileart from image.", "Editor"), ui_token::font::BODY))
 	{
 		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::IMAGE, Localize("Add tileart", "Editor"), Localize("Open", "Editor"), "mapres", "", CallbackAddTileart, pEditor);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
 	static int s_QuadArtButton = 0;
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_QuadArtButton, Localize("Add quadart", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Generate quadart from image.", "Editor")))
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_QuadArtButton, Localize("Add quadart", "Editor"), 0, &Slot, BUTTONFLAG_LEFT, Localize("Generate quadart from image.", "Editor"), ui_token::font::BODY))
 	{
 		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::IMAGE, Localize("Add quadart", "Editor"), Localize("Open", "Editor"), "mapres", "", CallbackAddQuadArt, pEditor);
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -339,71 +376,83 @@ CUi::EPopupMenuFunctionResult CEditor::PopupCollab(void *pContext, CUIRect View,
 	CEditor *pEditor = static_cast<CEditor *>(pContext);
 
 	CUIRect Slot;
-	View.Margin(8.0f, &View);
+	using namespace EditorMenubarPopup;
 
-	View.HSplitTop(16.0f, &Slot, &View);
-	pEditor->Ui()->DoLabel(&Slot, Localize("Collaboration", "Editor"), 14.0f, TEXTALIGN_ML);
+	View.HSplitTop(COLLAB_TITLE_HEIGHT, &Slot, &View);
+	pEditor->Ui()->DoLabel(&Slot, Localize("Collaboration", "Editor"), ui_token::font::HEADLINE, TEXTALIGN_ML);
 
-	View.HSplitTop(4.0f, nullptr, &View);
-	View.HSplitTop(28.0f, &Slot, &View);
+	View.HSplitTop(ui_token::spacing::XS, nullptr, &View);
+	View.HSplitTop(COLLAB_INTRO_HEIGHT, &Slot, &View);
 	SLabelProperties TextProps;
 	TextProps.m_MaxWidth = Slot.w;
-	pEditor->Ui()->DoLabel(&Slot, Localize("Sync the current editor map snapshot by room code, with up to 4 people collaborating.", "Editor"), 10.0f, TEXTALIGN_ML, TextProps);
+	TextProps.m_EnableWidthCheck = false;
+	pEditor->Ui()->ClipEnable(&Slot);
+	pEditor->Ui()->DoLabel(&Slot, Localize("Sync the current editor map snapshot by room code, with up to 4 people collaborating.", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, TextProps);
+	pEditor->Ui()->ClipDisable();
 
-	View.HSplitTop(6.0f, nullptr, &View);
-	View.HSplitTop(18.0f, &Slot, &View);
+	View.HSplitTop(GROUP_GAP, nullptr, &View);
+	View.HSplitTop(ACTION_HEIGHT, &Slot, &View);
 	char aRoomStatus[64];
 	if(pEditor->m_aCollabRoomCode[0] != '\0')
 		str_format(aRoomStatus, sizeof(aRoomStatus), Localize("Current room: %s (%d/%d people)", "Editor"), pEditor->m_aCollabRoomCode, pEditor->m_CollabMemberCount, pEditor->m_CollabMaxMembers);
 	else
 		str_copy(aRoomStatus, Localize("Not currently in a collaboration room", "Editor"));
-	pEditor->Ui()->DoLabel(&Slot, aRoomStatus, 10.0f, TEXTALIGN_ML, TextProps);
+	SLabelProperties StatusProps = TextProps;
+	StatusProps.m_EllipsisAtEnd = true;
+	pEditor->Ui()->DoLabel(&Slot, aRoomStatus, ui_token::font::BODY, TEXTALIGN_ML, StatusProps);
 
-	View.HSplitTop(4.0f, nullptr, &View);
-	View.HSplitTop(20.0f, &Slot, &View);
+	View.HSplitTop(ui_token::spacing::XS, nullptr, &View);
+	View.HSplitTop(ACTION_HEIGHT, &Slot, &View);
 	CUIRect Label, Input, Copy;
-	Slot.VSplitLeft(48.0f, &Label, &Slot);
-	Slot.VSplitRight(64.0f, &Input, &Copy);
-	Slot.VSplitRight(6.0f, &Input, nullptr);
-	pEditor->Ui()->DoLabel(&Label, Localize("Room code", "Editor"), 10.0f, TEXTALIGN_ML);
-	pEditor->DoEditBox(&pEditor->m_CollabRoomInput, &Input, 10.0f, IGraphics::CORNER_ALL, Localize("Enter a room code to join a collaboration room.", "Editor"));
+	Slot.VSplitLeft(Slot.w * 0.25f, &Label, &Slot);
+	Slot.VSplitRight(Slot.w * 0.35f, &Input, &Copy);
+	Input.VSplitRight(ui_token::spacing::XS, &Input, nullptr);
+	SLabelProperties SingleLineProps;
+	SingleLineProps.m_EnableWidthCheck = false;
+	SingleLineProps.m_EllipsisAtEnd = true;
+	SingleLineProps.m_MaxWidth = Label.w;
+	pEditor->Ui()->DoLabel(&Label, Localize("Room code", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, SingleLineProps);
+	pEditor->DoEditBox(&pEditor->m_CollabRoomInput, &Input, ui_token::font::BODY, IGraphics::CORNER_ALL, Localize("Enter a room code to join a collaboration room.", "Editor"));
 	static int s_CopyRoomCodeButton = 0;
-	if(pEditor->DoButton_Editor(&s_CopyRoomCodeButton, Localize("Duplicate", "Editor"), pEditor->m_aCollabRoomCode[0] == '\0' ? -1 : 0, &Copy, BUTTONFLAG_LEFT, Localize("Copy the current collaboration room code.", "Editor")))
+	if(pEditor->DoButton_Ex(&s_CopyRoomCodeButton, Localize("Duplicate", "Editor"), pEditor->m_aCollabRoomCode[0] == '\0' ? -1 : 0, &Copy, BUTTONFLAG_LEFT, Localize("Copy the current collaboration room code.", "Editor"), IGraphics::CORNER_ALL, ui_token::font::BODY))
 	{
 		pEditor->Input()->SetClipboardText(pEditor->m_aCollabRoomCode);
 		pEditor->SetCollabStatus(Localizable("Room code copied", "Editor"));
 	}
 
-	View.HSplitTop(8.0f, nullptr, &View);
-	View.HSplitTop(22.0f, &Slot, &View);
+	View.HSplitTop(GROUP_GAP, nullptr, &View);
+	View.HSplitTop(ACTION_HEIGHT, &Slot, &View);
 	CUIRect Create, Join, Leave;
-	Slot.VSplitLeft(82.0f, &Create, &Slot);
-	Slot.VSplitLeft(6.0f, nullptr, &Slot);
-	Slot.VSplitLeft(82.0f, &Join, &Slot);
-	Slot.VSplitLeft(6.0f, nullptr, &Slot);
-	Slot.VSplitLeft(82.0f, &Leave, &Slot);
+	const float ButtonWidth = (Slot.w - 2.0f * ui_token::spacing::XS) / 3.0f;
+	Slot.VSplitLeft(ButtonWidth, &Create, &Slot);
+	Slot.VSplitLeft(ui_token::spacing::XS, nullptr, &Slot);
+	Slot.VSplitLeft(ButtonWidth, &Join, &Slot);
+	Slot.VSplitLeft(ui_token::spacing::XS, nullptr, &Slot);
+	Leave = Slot;
 
 	const bool Disconnected = pEditor->m_CollabState == ECollabState::DISCONNECTED;
 	static int s_CreateRoomButton = 0;
-	if(pEditor->DoButton_Editor(&s_CreateRoomButton, Localize("Create room", "Editor"), Disconnected ? 0 : -1, &Create, BUTTONFLAG_LEFT, Localize("Create a collaboration room for up to 4 people.", "Editor")))
+	if(pEditor->DoButton_Ex(&s_CreateRoomButton, Localize("Create room", "Editor"), Disconnected ? 0 : -1, &Create, BUTTONFLAG_LEFT, Localize("Create a collaboration room for up to 4 people.", "Editor"), IGraphics::CORNER_ALL, ui_token::font::BODY))
 		pEditor->CreateCollabRoom();
 
 	static int s_JoinRoomButton = 0;
-	if(pEditor->DoButton_Editor(&s_JoinRoomButton, Localize("Join room", "Editor"), Disconnected ? 0 : -1, &Join, BUTTONFLAG_LEFT, Localize("Use a room code to join a collaboration room.", "Editor")))
+	if(pEditor->DoButton_Ex(&s_JoinRoomButton, Localize("Join room", "Editor"), Disconnected ? 0 : -1, &Join, BUTTONFLAG_LEFT, Localize("Use a room code to join a collaboration room.", "Editor"), IGraphics::CORNER_ALL, ui_token::font::BODY))
 		pEditor->JoinCollabRoom();
 
 	static int s_LeaveRoomButton = 0;
-	if(pEditor->DoButton_Editor(&s_LeaveRoomButton, Localize("Leave room", "Editor"), Disconnected ? -1 : 0, &Leave, BUTTONFLAG_LEFT, Localize("Leave the current collaboration room.", "Editor")))
+	if(pEditor->DoButton_Ex(&s_LeaveRoomButton, Localize("Leave room", "Editor"), Disconnected ? -1 : 0, &Leave, BUTTONFLAG_LEFT, Localize("Leave the current collaboration room.", "Editor"), IGraphics::CORNER_ALL, ui_token::font::BODY))
 		pEditor->LeaveCollabRoom();
 
-	View.HSplitTop(6.0f, nullptr, &View);
-	View.HSplitTop(22.0f, &Slot, &View);
-	if(pEditor->DoButton_Editor(&g_Config.m_QmEditorCollabFollowPlacement, Localize("Follow remote placements", "Editor"), g_Config.m_QmEditorCollabFollowPlacement, &Slot, BUTTONFLAG_LEFT, Localize("Follow remote placements in the collaborative editor", "Editor")))
+	View.HSplitTop(GROUP_GAP, nullptr, &View);
+	View.HSplitTop(ACTION_HEIGHT, &Slot, &View);
+	if(pEditor->DoButton_Ex(&g_Config.m_QmEditorCollabFollowPlacement, Localize("Follow remote placements", "Editor"), g_Config.m_QmEditorCollabFollowPlacement, &Slot, BUTTONFLAG_LEFT, Localize("Follow remote placements in the collaborative editor", "Editor"), IGraphics::CORNER_ALL, ui_token::font::BODY))
 		g_Config.m_QmEditorCollabFollowPlacement ^= 1;
 
-	View.HSplitTop(8.0f, nullptr, &View);
-	View.HSplitTop(36.0f, &Slot, &View);
-	pEditor->Ui()->DoLabel(&Slot, pEditor->m_aCollabStatus, 10.0f, TEXTALIGN_ML, TextProps);
+	View.HSplitTop(GROUP_GAP, nullptr, &View);
+	View.HSplitTop(COLLAB_STATUS_HEIGHT, &Slot, &View);
+	pEditor->Ui()->ClipEnable(&Slot);
+	pEditor->Ui()->DoLabel(&Slot, pEditor->m_aCollabStatus, ui_token::font::BODY, TEXTALIGN_ML, TextProps);
+	pEditor->Ui()->ClipDisable();
 
 	return CUi::POPUP_KEEP_OPEN;
 }
@@ -440,11 +489,11 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuSettings(void *pContext, CUIRect
 	CEditor *pEditor = static_cast<CEditor *>(pContext);
 
 	CUIRect Slot;
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	static int s_EntitiesButtonId = 0;
 	char aButtonText[64];
 	str_format(aButtonText, sizeof(aButtonText), Localize("Entities: %s", "Editor"), EntitiesDisplayName(pEditor->m_SelectEntitiesImage.c_str()));
-	if(pEditor->DoButton_MenuItem(&s_EntitiesButtonId, aButtonText, 0, &Slot, BUTTONFLAG_LEFT, Localize("Choose game layer entities image for different gametypes.", "Editor")))
+	if(pEditor->DoButton_MenuItem(&s_EntitiesButtonId, aButtonText, 0, &Slot, BUTTONFLAG_LEFT, Localize("Choose game layer entities image for different gametypes.", "Editor"), ui_token::font::BODY))
 	{
 		pEditor->m_vSelectEntitiesFiles.clear();
 		pEditor->Storage()->ListDirectory(IStorage::TYPE_ALL, "editor/entities", EntitiesListdirCallback, pEditor);
@@ -455,228 +504,259 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuSettings(void *pContext, CUIRect
 		pEditor->Ui()->DoPopupMenu(&s_PopupEntitiesId, Slot.x, Slot.y + Slot.h, 250, pEditor->m_vSelectEntitiesFiles.size() * 14.0f + 10.0f, pEditor, PopupEntities);
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Brush coloring", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Brush coloring", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 		static int s_ButtonNo = 0;
 		static int s_ButtonYes = 0;
-		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !pEditor->m_BrushColorEnabled, &No, BUTTONFLAG_LEFT, Localize("Disable brush coloring.", "Editor"), IGraphics::CORNER_L))
+		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !pEditor->m_BrushColorEnabled, &No, BUTTONFLAG_LEFT, Localize("Disable brush coloring.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 		{
 			pEditor->m_BrushColorEnabled = false;
 		}
-		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), pEditor->m_BrushColorEnabled, &Yes, BUTTONFLAG_LEFT, Localize("Enable brush coloring.", "Editor"), IGraphics::CORNER_R))
+		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), pEditor->m_BrushColorEnabled, &Yes, BUTTONFLAG_LEFT, Localize("Enable brush coloring.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 		{
 			pEditor->m_BrushColorEnabled = true;
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Allow unused", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Allow unused", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 		if(pEditor->m_AllowPlaceUnusedTiles != EUnusedEntities::ALLOWED_IMPLICIT)
 		{
 			static int s_ButtonNo = 0;
 			static int s_ButtonYes = 0;
-			if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), pEditor->m_AllowPlaceUnusedTiles == EUnusedEntities::NOT_ALLOWED, &No, BUTTONFLAG_LEFT, Localize("[Ctrl+U] Disallow placing unused tiles.", "Editor"), IGraphics::CORNER_L))
+			if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), pEditor->m_AllowPlaceUnusedTiles == EUnusedEntities::NOT_ALLOWED, &No, BUTTONFLAG_LEFT, Localize("[Ctrl+U] Disallow placing unused tiles.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 			{
 				pEditor->m_AllowPlaceUnusedTiles = EUnusedEntities::NOT_ALLOWED;
 			}
-			if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), pEditor->m_AllowPlaceUnusedTiles == EUnusedEntities::ALLOWED_EXPLICIT, &Yes, BUTTONFLAG_LEFT, Localize("[Ctrl+U] Allow placing unused tiles.", "Editor"), IGraphics::CORNER_R))
+			if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), pEditor->m_AllowPlaceUnusedTiles == EUnusedEntities::ALLOWED_EXPLICIT, &Yes, BUTTONFLAG_LEFT, Localize("[Ctrl+U] Allow placing unused tiles.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 			{
 				pEditor->m_AllowPlaceUnusedTiles = EUnusedEntities::ALLOWED_EXPLICIT;
 			}
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
-		CUIRect Off, Dec, Hex;
-		Selector.VSplitLeft(Selector.w / 3.0f, &Off, &Selector);
-		Selector.VSplitMid(&Dec, &Hex);
-
-		pEditor->Ui()->DoLabel(&Label, Localize("Show info", "Editor"), 10.0f, TEXTALIGN_ML);
-		static int s_ButtonOff = 0;
-		static int s_ButtonDec = 0;
-		static int s_ButtonHex = 0;
-		CQuickAction *pAction = &pEditor->m_QuickActionShowInfoOff;
-		if(pEditor->DoButton_Ex(&s_ButtonOff, pAction->LabelShort(), pAction->Active(), &Off, BUTTONFLAG_LEFT, pAction->Description(), IGraphics::CORNER_L))
+		Slot.VSplitLeft(Slot.w * 0.4f, &Label, &Selector);
+		Label.VSplitRight(ui_token::spacing::XS, &Label, nullptr);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
+		pEditor->Ui()->DoLabel(&Label, Localize("Show info", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
+		CQuickAction *const apActions[] = {&pEditor->m_QuickActionShowInfoOff, &pEditor->m_QuickActionShowInfoDec, &pEditor->m_QuickActionShowInfoHex};
+		static int s_aButtonIds[std::size(apActions)];
+		constexpr int aCorners[] = {IGraphics::CORNER_L, IGraphics::CORNER_NONE, IGraphics::CORNER_R};
+		const float SegmentWidth = Selector.w / std::size(apActions);
+		for(size_t i = 0; i < std::size(apActions); ++i)
 		{
-			pAction->Call();
-		}
-		pAction = &pEditor->m_QuickActionShowInfoDec;
-		if(pEditor->DoButton_Ex(&s_ButtonDec, pAction->LabelShort(), pAction->Active(), &Dec, BUTTONFLAG_LEFT, pAction->Description(), IGraphics::CORNER_NONE))
-		{
-			pAction->Call();
-		}
-		pAction = &pEditor->m_QuickActionShowInfoHex;
-		if(pEditor->DoButton_Ex(&s_ButtonHex, pAction->LabelShort(), pAction->Active(), &Hex, BUTTONFLAG_LEFT, pAction->Description(), IGraphics::CORNER_R))
-		{
-			pAction->Call();
+			CQuickAction &Action = *apActions[i];
+			CUIRect Segment;
+			Selector.VSplitLeft(SegmentWidth, &Segment, &Selector);
+			const void *pId = &s_aButtonIds[i];
+			const char *pDescription = Action.Description();
+			if(pEditor->DoButton_Ex(pId, Action.LabelShort(), Action.Active(), &Segment, BUTTONFLAG_LEFT, pDescription, aCorners[i], ui_token::font::BODY))
+				Action.Call();
+			if(Active && pEditor->Ui()->MouseHovered(&Segment))
+				pEditor->Ui()->DoButtonTooltip(pId, &Segment, pDescription);
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Preview quad envelopes", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Preview quad envelopes", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 
 		static int s_ButtonNo = 0;
 		static int s_ButtonYes = 0;
-		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !pEditor->m_ShowEnvelopePreview, &No, BUTTONFLAG_LEFT, Localize("Do not preview the paths of quads with a position envelope when a quad layer is selected.", "Editor"), IGraphics::CORNER_L))
+		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !pEditor->m_ShowEnvelopePreview, &No, BUTTONFLAG_LEFT, Localize("Do not preview the paths of quads with a position envelope when a quad layer is selected.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 		{
 			pEditor->m_ShowEnvelopePreview = false;
 			pEditor->m_ActiveEnvelopePreview = EEnvelopePreview::NONE;
 		}
-		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), pEditor->m_ShowEnvelopePreview, &Yes, BUTTONFLAG_LEFT, Localize("Preview the paths of quads with a position envelope when a quad layer is selected.", "Editor"), IGraphics::CORNER_R))
+		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), pEditor->m_ShowEnvelopePreview, &Yes, BUTTONFLAG_LEFT, Localize("Preview the paths of quads with a position envelope when a quad layer is selected.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 		{
 			pEditor->m_ShowEnvelopePreview = true;
 			pEditor->m_ActiveEnvelopePreview = EEnvelopePreview::NONE;
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Align quads", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Align quads", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 
 		static int s_ButtonNo = 0;
 		static int s_ButtonYes = 0;
-		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdAlignQuads, &No, BUTTONFLAG_LEFT, Localize("Do not perform quad alignment to other quads/points when moving quads.", "Editor"), IGraphics::CORNER_L))
+		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdAlignQuads, &No, BUTTONFLAG_LEFT, Localize("Do not perform quad alignment to other quads/points when moving quads.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 		{
 			g_Config.m_EdAlignQuads = false;
 		}
-		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdAlignQuads, &Yes, BUTTONFLAG_LEFT, Localize("Allow quad alignment to other quads/points when moving quads.", "Editor"), IGraphics::CORNER_R))
+		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdAlignQuads, &Yes, BUTTONFLAG_LEFT, Localize("Allow quad alignment to other quads/points when moving quads.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 		{
 			g_Config.m_EdAlignQuads = true;
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Show quads bounds", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Show quads bounds", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 
 		static int s_ButtonNo = 0;
 		static int s_ButtonYes = 0;
-		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdShowQuadsRect, &No, BUTTONFLAG_LEFT, Localize("Do not show quad bounds when moving quads.", "Editor"), IGraphics::CORNER_L))
+		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdShowQuadsRect, &No, BUTTONFLAG_LEFT, Localize("Do not show quad bounds when moving quads.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 		{
 			g_Config.m_EdShowQuadsRect = false;
 		}
-		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdShowQuadsRect, &Yes, BUTTONFLAG_LEFT, Localize("Show quad bounds when moving quads.", "Editor"), IGraphics::CORNER_R))
+		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdShowQuadsRect, &Yes, BUTTONFLAG_LEFT, Localize("Show quad bounds when moving quads.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 		{
 			g_Config.m_EdShowQuadsRect = true;
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Auto map reload", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Auto map reload", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 
 		static int s_ButtonNo = 0;
 		static int s_ButtonYes = 0;
-		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdAutoMapReload, &No, BUTTONFLAG_LEFT, Localize("Do not run 'hot_reload' on the local server while rcon authed on map save.", "Editor"), IGraphics::CORNER_L))
+		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdAutoMapReload, &No, BUTTONFLAG_LEFT, Localize("Do not run 'hot_reload' on the local server while rcon authed on map save.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 		{
 			g_Config.m_EdAutoMapReload = false;
 		}
-		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdAutoMapReload, &Yes, BUTTONFLAG_LEFT, Localize("Run 'hot_reload' on the local server while rcon authed on map save.", "Editor"), IGraphics::CORNER_R))
+		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdAutoMapReload, &Yes, BUTTONFLAG_LEFT, Localize("Run 'hot_reload' on the local server while rcon authed on map save.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 		{
 			g_Config.m_EdAutoMapReload = true;
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Select layers by tile", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Select layers by tile", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 
 		static int s_ButtonNo = 0;
 		static int s_ButtonYes = 0;
-		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdLayerSelector, &No, BUTTONFLAG_LEFT, Localize("Do not select layers when ctrl+right clicking on a tile.", "Editor"), IGraphics::CORNER_L))
+		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdLayerSelector, &No, BUTTONFLAG_LEFT, Localize("Do not select layers when ctrl+right clicking on a tile.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 		{
 			g_Config.m_EdLayerSelector = false;
 		}
-		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdLayerSelector, &Yes, BUTTONFLAG_LEFT, Localize("Select layers when ctrl+right clicking on a tile.", "Editor"), IGraphics::CORNER_R))
+		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdLayerSelector, &Yes, BUTTONFLAG_LEFT, Localize("Select layers when ctrl+right clicking on a tile.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 		{
 			g_Config.m_EdLayerSelector = true;
 		}
 	}
 
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(12.0f, &Slot, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
 	{
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
+		Slot.VSplitLeft(Slot.w * 0.6f, &Label, &Selector);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
 		CUIRect No, Yes;
 		Selector.VSplitMid(&No, &Yes);
 
-		pEditor->Ui()->DoLabel(&Label, Localize("Show ingame entities", "Editor"), 10.0f, TEXTALIGN_ML);
+		pEditor->Ui()->DoLabel(&Label, Localize("Show ingame entities", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
 
 		static int s_ButtonNo = 0;
 		static int s_ButtonYes = 0;
-		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdShowIngameEntities, &No, BUTTONFLAG_LEFT, Localize("Do not show how weapons, shields, snowflakes and flags appear ingame.", "Editor"), IGraphics::CORNER_L))
+		if(pEditor->DoButton_Ex(&s_ButtonNo, Localize("No", "Editor"), !g_Config.m_EdShowIngameEntities, &No, BUTTONFLAG_LEFT, Localize("Do not show how weapons, shields, snowflakes and flags appear ingame.", "Editor"), IGraphics::CORNER_L, ui_token::font::BODY))
 		{
 			g_Config.m_EdShowIngameEntities = false;
 		}
-		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdShowIngameEntities, &Yes, BUTTONFLAG_LEFT, Localize("Show how weapons, shields, snowflakes and flags appear ingame.", "Editor"), IGraphics::CORNER_R))
+		if(pEditor->DoButton_Ex(&s_ButtonYes, Localize("Yes", "Editor"), g_Config.m_EdShowIngameEntities, &Yes, BUTTONFLAG_LEFT, Localize("Show how weapons, shields, snowflakes and flags appear ingame.", "Editor"), IGraphics::CORNER_R, ui_token::font::BODY))
 		{
 			g_Config.m_EdShowIngameEntities = true;
 		}

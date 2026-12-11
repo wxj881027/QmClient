@@ -543,6 +543,36 @@ turkish = "0 = never"
 polish = "0 = never"
 
 [[message]]
+key = "Auto-enable after joining"
+[message.translations]
+simplified_chinese = "进服后自动开启"
+traditional_chinese = "進服後自動開啟"
+
+[[message]]
+key = "One-key toggle"
+[message.translations]
+simplified_chinese = "一键轮换"
+traditional_chinese = "一鍵輪換"
+
+[[message]]
+key = "Separate enter and leave keys"
+[message.translations]
+simplified_chinese = "双按键切换"
+traditional_chinese = "雙按鍵切換"
+
+[[message]]
+key = "Solo split toggle key"
+[message.translations]
+simplified_chinese = "单刷模式轮换按键"
+traditional_chinese = "單刷模式輪換按鍵"
+
+[[message]]
+key = "Solo split key layout (0: one key, 1: separate enter and leave keys)"
+[message.translations]
+simplified_chinese = "单刷模式按键布局（0：一键轮换，1：双按键切换）"
+traditional_chinese = "單刷模式按鍵配置（0：一鍵輪換，1：雙按鍵切換）"
+
+[[message]]
 key = "1% low"
 [message.translations]
 simplified_chinese = "1% 最低帧"
@@ -17087,6 +17117,22 @@ turkish = "Anahtar Kelime Yanıtı"
 polish = "Odpowiedź na słowa kluczowe"
 
 [[message]]
+key = "Keyword"
+[message.translations]
+simplified_chinese = "关键词"
+traditional_chinese = "Keyword"
+japanese = "Keyword"
+korean = "Keyword"
+russian = "Keyword"
+german = "Keyword"
+spanish = "Keyword"
+french = "Keyword"
+brazilian_portuguese = "Keyword"
+portuguese = "Keyword"
+turkish = "Keyword"
+polish = "Keyword"
+
+[[message]]
 key = "Keyword reply rules (each line: [rename] [regex] keyword=>reply)"
 [message.translations]
 simplified_chinese = "关键词回复规则（每行：[rename] [regex] 关键词=>回复）"
@@ -17103,6 +17149,22 @@ turkish = "Anahtar kelime yanıt kuralları (her satır: [rename] [regex] anahta
 polish = "Zasady odpowiedzi na słowa kluczowe (każda linia: [rename] [regex] słowo kluczowe=>odpowiedź)"
 
 [[message]]
+key = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+[message.translations]
+simplified_chinese = "字面量：按 , ; | 分词并做大小写不敏感子串匹配。正则：把关键词编译为正则表达式。正则只作用于关键词，不作用于回复内容。"
+traditional_chinese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+japanese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+korean = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+russian = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+german = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+spanish = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+french = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+brazilian_portuguese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+portuguese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+turkish = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+polish = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+
+[[message]]
 key = "Keyword reply use Dummy"
 [message.translations]
 simplified_chinese = "关键词回复使用分身"
@@ -17117,6 +17179,22 @@ brazilian_portuguese = "Resposta a palavras-chave usando Dummy"
 portuguese = "Usar Dummy para respostas de palavras-chave"
 turkish = "Anahtar kelime yanıtı için Dummy kullan"
 polish = "Odpowiedzi na słowa kluczowe używają kukły"
+
+[[message]]
+key = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+[message.translations]
+simplified_chinese = "此规则发送回复后，在回复者（你或分身）的名字后追加「恰」。"
+traditional_chinese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+japanese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+korean = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+russian = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+german = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+spanish = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+french = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+brazilian_portuguese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+portuguese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+turkish = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+polish = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
 
 [[message]]
 key = "Keyword rules"
@@ -23383,8 +23461,8 @@ polish = "Tylko inni"
 [[message]]
 key = "Outgoing translation target language code"
 [message.translations]
-simplified_chinese = "出站翻译目标语言代码"
-traditional_chinese = "出站翻譯目標語言代碼"
+simplified_chinese = "发送消息的翻译目标语言代码"
+traditional_chinese = "發送訊息的翻譯目標語言代碼"
 japanese = "送信翻訳のターゲット言語コード"
 korean = "발신 번역 대상 언어 코드"
 russian = "Код целевого языка для исходящего перевода"
@@ -32291,20 +32369,20 @@ turkish = "Tuşta göster"
 polish = "Pokaż na klawiszu"
 
 [[message]]
-key = "Show original text below outgoing translation"
+key = "Show original text below translations"
 [message.translations]
-simplified_chinese = "在出站译文下方显示原文"
-traditional_chinese = "在送出譯文下方顯示原文"
-japanese = "送信する翻訳文の下に原文を表示"
-korean = "발신 번역문 아래에 원문 표시"
-russian = "Показывать оригинал под переводом исходящего сообщения"
-german = "Originaltext unter der Übersetzung ausgehender Nachrichten anzeigen"
-spanish = "Mostrar el texto original debajo de la traducción de mensajes salientes"
-french = "Afficher le texte original sous la traduction des messages sortants"
-brazilian_portuguese = "Mostrar o texto original abaixo da tradução das mensagens enviadas"
-portuguese = "Mostrar o texto original abaixo da tradução das mensagens enviadas"
-turkish = "Giden mesajın çevirisinin altında orijinal metni göster"
-polish = "Pokazuj oryginalny tekst pod tłumaczeniem wysyłanych wiadomości"
+simplified_chinese = "下方显示原始信息"
+traditional_chinese = "下方顯示原始資訊"
+japanese = "翻訳文の下に原文を表示"
+korean = "번역문 아래에 원문 표시"
+russian = "Показывать оригинал под переводом"
+german = "Originaltext unter Übersetzungen anzeigen"
+spanish = "Mostrar el texto original debajo de las traducciones"
+french = "Afficher le texte original sous les traductions"
+brazilian_portuguese = "Mostrar o texto original abaixo das traduções"
+portuguese = "Mostrar o texto original abaixo das traduções"
+turkish = "Çevirilerin altında orijinal metni göster"
+polish = "Pokazuj oryginalny tekst pod tłumaczeniami"
 
 [[message]]
 key = "Show other players' coordinates"
@@ -32995,20 +33073,20 @@ turkish = "Ana menüde ara sıra destekçi hatırlatması göster"
 polish = "Pokazuj czasem przypomnienie w menu głównym"
 
 [[message]]
-key = "Show the original text locally below translated outgoing messages"
+key = "Show the original text below translated messages (local display only)"
 [message.translations]
-simplified_chinese = "发送译文后，在自己的聊天窗口里把原文显示在译文下方。服务器和其他玩家只收到译文。"
-traditional_chinese = "發送譯文後，在自己的聊天視窗中把原文顯示在譯文下方。伺服器和其他玩家只收到譯文。"
-japanese = "送信した翻訳メッセージの下に原文をローカルでのみ表示し、原文はサーバーに送信しません"
-korean = "전송한 번역 메시지 아래에 원문을 로컬에서만 표시하며, 원문은 서버로 전송하지 않습니다"
-russian = "Показывать оригинал под отправленными переведёнными сообщениями только локально, не отправляя оригинал на сервер"
-german = "Originaltext nur lokal unter gesendeten übersetzten Nachrichten anzeigen, ohne ihn an den Server zu senden"
-spanish = "Mostrar el texto original solo localmente debajo de los mensajes traducidos enviados, sin enviar el original al servidor"
-french = "Afficher le texte original uniquement en local sous les messages traduits envoyés, sans envoyer l’original au serveur"
-brazilian_portuguese = "Mostrar o texto original apenas localmente abaixo das mensagens traduzidas enviadas, sem enviar o original ao servidor"
-portuguese = "Mostrar o texto original apenas localmente abaixo das mensagens traduzidas enviadas, sem enviar o original ao servidor"
-turkish = "Orijinal metni gönderilen çevrilmiş mesajların altında yalnızca yerel olarak göster; orijinal metni sunucuya gönderme"
-polish = "Pokazuj oryginalny tekst tylko lokalnie pod wysłanymi przetłumaczonymi wiadomościami, bez wysyłania oryginału na serwer"
+simplified_chinese = "下方显示原始信息；仅影响本地显示，服务器和其他玩家只收到译文。"
+traditional_chinese = "下方顯示原始資訊；僅影響本機顯示，伺服器和其他玩家只會收到譯文。"
+japanese = "翻訳メッセージの下に原文を表示（ローカル表示のみ）"
+korean = "번역된 메시지 아래에 원문 표시(로컬 표시 전용)"
+russian = "Показывать оригинал под переведёнными сообщениями (только локально)"
+german = "Originaltext unter übersetzten Nachrichten anzeigen (nur lokal)"
+spanish = "Mostrar el texto original debajo de los mensajes traducidos (solo local)"
+french = "Afficher le texte original sous les messages traduits (local uniquement)"
+brazilian_portuguese = "Mostrar o texto original abaixo das mensagens traduzidas (apenas local)"
+portuguese = "Mostrar o texto original abaixo das mensagens traduzidas (apenas local)"
+turkish = "Çevrilmiş mesajların altında orijinal metni göster (yalnızca yerel)"
+polish = "Pokazuj oryginalny tekst pod przetłumaczonymi wiadomościami (tylko lokalnie)"
 
 [[message]]
 key = "Show the practice run timer in the HUD"
@@ -38339,20 +38417,20 @@ turkish = "Çevrilmiş mesaj gönderim kuyruğuna eklenemedi; orijinal metin gö
 polish = "Nie udało się dodać przetłumaczonej wiadomości do kolejki wysyłania; oryginał nie został wysłany"
 
 [[message]]
-key = "Translated text size"
+key = "Translated/original text size"
 [message.translations]
-simplified_chinese = "译文字号"
-traditional_chinese = "譯文字號"
-japanese = "翻訳文の文字サイズ"
-korean = "번역문 글자 크기"
-russian = "Размер текста перевода"
-german = "Schriftgröße der Übersetzung"
-spanish = "Tamaño del texto traducido"
-french = "Taille du texte traduit"
-brazilian_portuguese = "Tamanho do texto traduzido"
-portuguese = "Tamanho do texto traduzido"
-turkish = "Çevrilmiş metin boyutu"
-polish = "Rozmiar przetłumaczonego tekstu"
+simplified_chinese = "下方的译文/原文字号"
+traditional_chinese = "下方的譯文/原文字號"
+japanese = "下部の翻訳/原文の文字サイズ"
+korean = "아래 번역/원문 글자 크기"
+russian = "Размер текста перевода/оригинала ниже"
+german = "Schriftgröße für Übersetzung/Original darunter"
+spanish = "Tamaño del texto traducido/original inferior"
+french = "Taille du texte traduit/original ci-dessous"
+brazilian_portuguese = "Tamanho do texto traduzido/original abaixo"
+portuguese = "Tamanho do texto traduzido/original abaixo"
+turkish = "Alttaki çeviri/orijinal metin boyutu"
+polish = "Rozmiar tekstu tłumaczenia/originalu poniżej"
 
 [[message]]
 key = "Translation backend (llm/tencentcloud/libretranslate/ftapi)"
@@ -47476,6 +47554,176 @@ turkish = "Sohbette istemci kimliklerini göster"
 polish = "Pokazuj ID klientów na czacie"
 
 [[message]]
+key = "Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times."
+[message.translations]
+simplified_chinese = "自杀保护模式：0 = 一直拦截到按下允许键，1 = 连按 3 次 kill 确认。"
+traditional_chinese = "自殺保護模式：0 = 一直攔截到按下允許鍵，1 = 連按 3 次 kill 確認。"
+japanese = "自殺保護モード: 0 = 許可キーを押すまでブロック、1 = kill を3回押して確認。"
+korean = "자살 보호 모드: 0 = 허용 키를 누를 때까지 차단, 1 = kill을 3번 눌러 확인."
+russian = "Режим защиты от самоубийства: 0 = блокировать до нажатия клавиши разрешения, 1 = подтверждение тремя нажатиями kill."
+german = "Selbstmordschutzmodus: 0 = bis zur Erlaubnistaste blockieren, 1 = mit dreimal kill bestätigen."
+spanish = "Modo de protección contra el suicidio: 0 = bloquear hasta la tecla de permiso, 1 = confirmar pulsando kill 3 veces."
+french = "Mode de protection contre le suicide : 0 = bloquer jusqu'à la touche d'autorisation, 1 = confirmer avec 3 appuis sur kill."
+brazilian_portuguese = "Modo de proteção contra suicídio: 0 = bloquear até a tecla de permissão, 1 = confirmar pressionando kill 3 vezes."
+portuguese = "Modo de proteção contra suicídio: 0 = bloquear até a tecla de permissão, 1 = confirmar pressionando kill 3 vezes."
+turkish = "İntihar koruması modu: 0 = izin tuşuna kadar engelle, 1 = kill'e 3 kez basarak onayla."
+polish = "Tryb ochrony przed samobójstwem: 0 = blokuj do naciśnięcia klawisza zgody, 1 = potwierdź trzema naciśnięciami kill."
+
+[[message]]
+key = "Time window in seconds for the triple-press self-kill confirmation."
+[message.translations]
+simplified_chinese = "连按三次自杀确认的时间窗口（秒）。"
+traditional_chinese = "連按三次自殺確認的時間視窗（秒）。"
+japanese = "3回押しの自殺確認に使う時間ウィンドウ（秒）。"
+korean = "3회 입력 자살 확인에 사용할 시간 창(초)."
+russian = "Временное окно в секундах для подтверждения самоубийства тремя нажатиями."
+german = "Zeitfenster in Sekunden für die Bestätigung mit dreimal kill."
+spanish = "Ventana de tiempo en segundos para la confirmación con triple pulsación."
+french = "Fenêtre en secondes pour la confirmation par triple appui."
+brazilian_portuguese = "Janela de tempo em segundos para a confirmação com três toques."
+portuguese = "Janela de tempo em segundos para a confirmação com três toques."
+turkish = "Üç kez basma onayı için saniye cinsinden zaman aralığı."
+polish = "Okno czasowe w sekundach dla potwierdzenia potrójnym naciśnięciem."
+
+[[message]]
+key = "Append 恰 to my name after replying"
+[message.translations]
+simplified_chinese = "回复后在自己名字后加「恰」"
+traditional_chinese = "回覆後在自己名字後加「恰」"
+japanese = "Append 恰 to my name after replying"
+korean = "Append 恰 to my name after replying"
+russian = "Append 恰 to my name after replying"
+german = "Append 恰 to my name after replying"
+spanish = "Append 恰 to my name after replying"
+french = "Append 恰 to my name after replying"
+brazilian_portuguese = "Append 恰 to my name after replying"
+portuguese = "Append 恰 to my name after replying"
+turkish = "Append 恰 to my name after replying"
+polish = "Append 恰 to my name after replying"
+
+[[message]]
+key = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+[message.translations]
+simplified_chinese = "只有发出这条规则回复的账号会改名：你，或开启「使用分身回复」时的分身；触发关键词的发言者不会被改名。"
+traditional_chinese = "只有發出這條規則回覆的帳號會改名：你，或開啟「使用分身回覆」時的分身；觸發關鍵詞的發言者不會被改名。"
+japanese = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+korean = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+russian = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+german = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+spanish = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+french = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+brazilian_portuguese = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+portuguese = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+turkish = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+polish = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+
+[[message]]
+key = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+[message.translations]
+simplified_chinese = "在关键词规则列表右上角添加规则，在列表下方编辑关键词和回复内容，然后打开列表上方的「启用关键词回复」并设置「自动回复冷却」。"
+traditional_chinese = "在關鍵詞規則列表右上角新增規則，在列表下方編輯關鍵詞和回覆內容，然後開啟列表上方的「啟用關鍵詞回覆」並設定「自動回覆冷卻」。"
+japanese = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+korean = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+russian = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+german = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+spanish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+french = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+brazilian_portuguese = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+portuguese = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+turkish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+polish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+
+[[message]]
+key = "Append Qia to my name after replying"
+[message.translations]
+simplified_chinese = "回复后在我的名字末尾加上「恰」"
+
+[[message]]
+key = "Automatically reconnect when the server does not send map info after connecting"
+[message.translations]
+simplified_chinese = "连接后未收到服务器地图信息时自动重连"
+
+[[message]]
+key = "Configure moving tile and water prediction, automatic login, and website access for Axiom."
+[message.translations]
+simplified_chinese = "配置 Axiom 服的移动方块与移动水预测、自动登录和官网入口。"
+
+[[message]]
+key = "Drag to the other list to hide this option"
+[message.translations]
+simplified_chinese = "拖到另一个列表以隐藏此选项"
+
+[[message]]
+key = "Drag to the other list to include this option"
+[message.translations]
+simplified_chinese = "拖到另一个列表以显示此选项"
+
+[[message]]
+key = "Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery."
+[message.translations]
+simplified_chinese = "可开启移动实体预测，或在实体层显示移动方块。开启自动登录后可分别填写主号和分身的密码。Axiom 官网提供注册和密码找回。"
+
+[[message]]
+key = "Join watchdog automatic reconnect attempts before giving up"
+[message.translations]
+simplified_chinese = "进服监控放弃前的自动重连次数"
+
+[[message]]
+key = "Join watchdog timeout before reconnecting (milliseconds)"
+[message.translations]
+simplified_chinese = "进服监控等待重连的时间（毫秒）"
+
+[[message]]
+key = "Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately."
+[message.translations]
+simplified_chinese = "仅移动端：将此设备用作观战客户端，自动进入观战、忽略游戏操作并启用移动端观战控件。立即生效。"
+
+[[message]]
+key = "Mobile spectator client"
+[message.translations]
+simplified_chinese = "移动端观战客户端"
+
+[[message]]
+key = "Pie menu preview"
+[message.translations]
+simplified_chinese = "饼菜单预览"
+
+[[message]]
+key = "Press Ctrl+Z to undo and Ctrl+Y to redo"
+[message.translations]
+simplified_chinese = "按 Ctrl+Z 撤销，按 Ctrl+Y 重做"
+
+[[message]]
+key = "Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems."
+[message.translations]
+simplified_chinese = "先在 Axiom 官网注册，再填写密码。建议仅在 Axiom 服启用移动实体预测，遇到异常时请关闭。"
+
+[[message]]
+key = "Treat this device as a spectator client"
+[message.translations]
+simplified_chinese = "将此设备用作观战客户端"
+
+[[message]]
+key = "Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately."
+[message.translations]
+simplified_chinese = "将此设备用作仅观战客户端，自动进入观战、忽略游戏操作并使用移动端观战控件。立即生效。"
+
+[[message]]
+key = "Treats this phone or tablet as a spectator-only client."
+[message.translations]
+simplified_chinese = "将此手机或平板用作仅观战客户端。"
+
+[[message]]
+key = "Turn it off to play normally; the switch applies immediately without restarting the client."
+[message.translations]
+simplified_chinese = "关闭后可正常游玩。此开关立即生效，无需重启客户端。"
+
+[[message]]
+key = "Turn on \"Treat this device as a spectator client\" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls."
+[message.translations]
+simplified_chinese = "在「设置 → 控制」中开启「将此设备用作观战客户端」，即可自动进入观战、忽略游戏操作并显示移动端观战控件。"
+
+[[message]]
 key = "Ahead"
 [message.translations]
 simplified_chinese = "前方"
@@ -47746,3 +47994,83 @@ brazilian_portuguese = "Somente Tees não congelados"
 portuguese = "Apenas Tees não congelados"
 turkish = "Yalnızca donmamış Tee'ler"
 polish = "Tylko niezamrożone Tee"
+
+[[message]]
+key = "Avoid accidental use of the kill command after crossing the start line."
+[message.translations]
+simplified_chinese = "越过起点后防止误触自杀指令。"
+
+[[message]]
+key = "Choose whether to lock the kill key or let it through after several quick presses."
+[message.translations]
+simplified_chinese = "选择锁定自杀键，或在快速连按指定次数后允许自杀。"
+
+[[message]]
+key = "Confirm with repeated presses"
+[message.translations]
+simplified_chinese = "连按确认"
+
+[[message]]
+key = "Laser glow intensity (0-80)"
+[message.translations]
+simplified_chinese = "激光光晕强度（0–80）"
+
+[[message]]
+key = "Lock until protection is off"
+[message.translations]
+simplified_chinese = "锁定直至关闭保护"
+
+[[message]]
+key = "Press your kill key %d times quickly to confirm"
+[message.translations]
+simplified_chinese = "快速连按自杀键 %d 次以确认"
+
+[[message]]
+key = "Presses needed to confirm a kill (at most 0.5 seconds between presses)"
+[message.translations]
+simplified_chinese = "确认自杀所需的连按次数（相邻两次最多间隔 0.5 秒）"
+
+[[message]]
+key = "Presses to confirm"
+[message.translations]
+simplified_chinese = "确认所需次数"
+
+[[message]]
+key = "Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority."
+[message.translations]
+simplified_chinese = "越过起点后防止误触自杀指令。快速练习的重置操作优先。"
+
+[[message]]
+key = "Protection off key"
+[message.translations]
+simplified_chinese = "关闭保护键"
+
+[[message]]
+key = "Protection on key"
+[message.translations]
+simplified_chinese = "开启保护键"
+
+[[message]]
+key = "Protection only applies after crossing the start line. Fast practice still resets normally."
+[message.translations]
+simplified_chinese = "保护在越过起点后生效，快速练习仍可正常重置。"
+
+[[message]]
+key = "Self-kill protection disabled"
+[message.translations]
+simplified_chinese = "已关闭自杀保护"
+
+[[message]]
+key = "Self-kill protection enabled"
+[message.translations]
+simplified_chinese = "已开启自杀保护"
+
+[[message]]
+key = "Self-kill protection mode (0 = locked, 1 = repeated presses)"
+[message.translations]
+simplified_chinese = "自杀保护模式（0 = 锁定，1 = 连按确认）"
+
+[[message]]
+key = "The auto-enable delay starts when you join the map. Fast practice reset and server commands still work."
+[message.translations]
+simplified_chinese = "进入地图后开始计算自动开启的延时。快速练习重置和服务器指令仍然有效。"

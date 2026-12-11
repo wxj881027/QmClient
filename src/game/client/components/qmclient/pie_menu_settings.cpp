@@ -86,26 +86,6 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 		DoLine_ColorPicker(&s_SelectedColor, CurrentSettingsContentMetrics(), &Row, Localize("Pie menu highlight tint"), &g_Config.m_QmPieMenuSelectedColor,
 			color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmPieMenuSelectedColor, true)), false, nullptr, true, false);
 	}
-	static CButtonContainer s_ResetAppearance;
-	if(Flow.Control("pie-reset-appearance", LineHeight, Row, RowGap) && DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, &s_ResetAppearance, "pie-reset-appearance", Localize("Reset pie menu appearance"), 0, &Row, CurrentSettingsContentMetrics()) && CanCommit)
-	{
-		g_Config.m_QmPieMenuScale = DefaultConfig::QmPieMenuScale;
-		g_Config.m_QmPieMenuOpacity = DefaultConfig::QmPieMenuOpacity;
-		g_Config.m_QmPieMenuEffects = DefaultConfig::QmPieMenuEffects;
-		g_Config.m_QmPieMenuSelectedColor = DefaultConfig::QmPieMenuSelectedColor;
-		g_Config.m_QmPieMenuColorFriend = DefaultConfig::QmPieMenuColorFriend;
-		g_Config.m_QmPieMenuColorWhisper = DefaultConfig::QmPieMenuColorWhisper;
-		g_Config.m_QmPieMenuColorMention = DefaultConfig::QmPieMenuColorMention;
-		g_Config.m_QmPieMenuColorCopySkin = DefaultConfig::QmPieMenuColorCopySkin;
-		g_Config.m_QmPieMenuColorSwap = DefaultConfig::QmPieMenuColorSwap;
-		g_Config.m_QmPieMenuColorSpectate = DefaultConfig::QmPieMenuColorSpectate;
-		g_Config.m_QmPieMenuColorInviteTeam = DefaultConfig::QmPieMenuColorInviteTeam;
-		g_Config.m_QmPieMenuColorJoinTeam = DefaultConfig::QmPieMenuColorJoinTeam;
-		g_Config.m_QmPieMenuColorFollow = DefaultConfig::QmPieMenuColorFollow;
-		g_Config.m_QmPieMenuColorScore = DefaultConfig::QmPieMenuColorScore;
-		g_Config.m_QmPieMenuColorCopyName = DefaultConfig::QmPieMenuColorCopyName;
-	}
-
 	if(Flow.Control("pie-rename-queue", LineHeight, Row, RowGap))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -113,7 +93,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 		static CLineInput s_PieMenuRenameQueue(g_Config.m_QmPieMenuRenameQueue, sizeof(g_Config.m_QmPieMenuRenameQueue));
 		if(CanCommit)
 			s_PieMenuRenameQueue.SetEmptyText(Localize("Example: A|B|C,D|E (C: main, D: dummy)"));
-		ui_widget::InputField(TextInputCtx, &s_PieMenuRenameQueue, ControlColumn, Localize("Example: A|B|C,D|E (C: main, D: dummy)"), BodySize);
+		ui_widget::InputField(TextInputCtx, &s_PieMenuRenameQueue, ControlColumn, Localize("Example: A|B|C,D|E (C: main, D: dummy)"), BodySize, nullptr, true);
 		// 改名名单的说明是一整句不可断行的中文，走通用配置提示会因默认阅读宽度被截成省略号；
 		// 这里按内容宽度给出完整提示，整句始终可见。
 		if(!PrewarmOnly)
@@ -197,6 +177,39 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 	// 拖动状态跨趟跨帧保留：只有交互趟推进它，绘制趟只读。
 	static SQmPieOptionPoolDrag s_PieOptionPoolDrag;
 
+	// 预览标题与「恢复默认外观」同一行：重置是整份外观的兜底动作，放标题右侧，
+	// 不再单独占一行全宽按钮。
+	if(Flow.Control("pie-preview-heading", LineHeight, Row, RowGap))
+	{
+		CUIRect HeadingRow = Row;
+		CUIRect ResetButton;
+		const float ResetSide = minimum(LineHeight, Row.h);
+		HeadingRow.VSplitRight(ResetSide, &HeadingRow, &ResetButton);
+		HeadingRow.VSplitRight(ui_token::spacing::SM, &HeadingRow, nullptr);
+		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "pie-preview-heading", &HeadingRow, Localize("Pie menu preview"), BodySize, TEXTALIGN_ML, {}, (int)HeadingRow.w);
+		static CButtonContainer s_ResetAppearance;
+		if(Ui()->DoButton_QmIcon(&s_ResetAppearance, EQmIcon::ARROW_ROTATE_RIGHT, FontIcons::FONT_ICON_ARROW_ROTATE_RIGHT, 0, &ResetButton, BUTTONFLAG_LEFT) && CanCommit)
+		{
+			g_Config.m_QmPieMenuScale = DefaultConfig::QmPieMenuScale;
+			g_Config.m_QmPieMenuOpacity = DefaultConfig::QmPieMenuOpacity;
+			g_Config.m_QmPieMenuEffects = DefaultConfig::QmPieMenuEffects;
+			g_Config.m_QmPieMenuSelectedColor = DefaultConfig::QmPieMenuSelectedColor;
+			g_Config.m_QmPieMenuColorFriend = DefaultConfig::QmPieMenuColorFriend;
+			g_Config.m_QmPieMenuColorWhisper = DefaultConfig::QmPieMenuColorWhisper;
+			g_Config.m_QmPieMenuColorMention = DefaultConfig::QmPieMenuColorMention;
+			g_Config.m_QmPieMenuColorCopySkin = DefaultConfig::QmPieMenuColorCopySkin;
+			g_Config.m_QmPieMenuColorSwap = DefaultConfig::QmPieMenuColorSwap;
+			g_Config.m_QmPieMenuColorSpectate = DefaultConfig::QmPieMenuColorSpectate;
+			g_Config.m_QmPieMenuColorInviteTeam = DefaultConfig::QmPieMenuColorInviteTeam;
+			g_Config.m_QmPieMenuColorJoinTeam = DefaultConfig::QmPieMenuColorJoinTeam;
+			g_Config.m_QmPieMenuColorFollow = DefaultConfig::QmPieMenuColorFollow;
+			g_Config.m_QmPieMenuColorScore = DefaultConfig::QmPieMenuColorScore;
+			g_Config.m_QmPieMenuColorCopyName = DefaultConfig::QmPieMenuColorCopyName;
+		}
+		if(!PrewarmOnly)
+			GameClient()->m_Tooltips.DoToolTip(&s_ResetAppearance, &ResetButton, Localize("Reset pie menu appearance"));
+	}
+
 	CUIRect PreviewRow;
 	if(Flow.Control("pie-preview", PreviewBoxHeight, PreviewRow, RowGap))
 	{
@@ -262,7 +275,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 		}
 	}
 
-	const auto RenderOptionPool = [&](const char *pPoolId, const char *pHeadingText, const char *pEmptyText, float PoolHeight,
+	const auto RenderOptionPool = [&](const char *pPoolId, const char *pHeadingText, const char *pEmptyText, const char *pChipTooltip, float PoolHeight,
 					      const std::array<int, qm_pie_menu::OPTION_COUNT> &Order, int Count, const float *pChipWidths, SQmPieOptionPoolLayout &OutLayout) {
 		// 标题与池容器是两个独立布局行：标题用 <id>-heading，池本身用 <id>。
 		char aHeadingId[96];
@@ -295,12 +308,12 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 						Ui()->MouseHovered(&OutLayout.m_aChips[Slot].m_Rect), Dragged);
 				// 色点/图标/名字都不是独立热区：整个胶囊只有一条 tooltip 说明「拖到另一池」。
 				if(!PrewarmOnly)
-					GameClient()->m_Tooltips.DoToolTip(Entry.m_pColorValue, &OutLayout.m_aChips[Slot].m_Rect, Localize("Drag to the other list to show or hide this option"));
+					GameClient()->m_Tooltips.DoToolTip(Entry.m_pColorValue, &OutLayout.m_aChips[Slot].m_Rect, Localize(pChipTooltip));
 			}
 		}
 	};
-	RenderOptionPool("pie-pool-enabled", "In pie menu", "Drag options here to show them", MeasuredEnabledPool.m_Height, aEnabledOptions, EnabledCount, aEnabledChipWidths, EnabledPoolLayout);
-	RenderOptionPool("pie-pool-disabled", "Not in pie menu", "Drag options here to hide them", MeasuredDisabledPool.m_Height, aDisabledOptions, DisabledCount, aDisabledChipWidths, DisabledPoolLayout);
+	RenderOptionPool("pie-pool-enabled", "In pie menu", "Drag options here to show them", "Drag to the other list to hide this option", MeasuredEnabledPool.m_Height, aEnabledOptions, EnabledCount, aEnabledChipWidths, EnabledPoolLayout);
+	RenderOptionPool("pie-pool-disabled", "Not in pie menu", "Drag options here to hide them", "Drag to the other list to include this option", MeasuredDisabledPool.m_Height, aDisabledOptions, DisabledCount, aDisabledChipWidths, DisabledPoolLayout);
 
 	// 池间拖动：起手记录池与项，指针离开一档间距后才算拖动，松手按落点池切换配置项。
 	// 只有交互趟推进状态；测量趟与只读趟保持原样，避免后台绘制把拖动「走」一遍。

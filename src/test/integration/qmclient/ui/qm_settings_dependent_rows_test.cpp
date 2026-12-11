@@ -47,12 +47,76 @@ namespace
 			Flow.Control("below", 20, Row);
 		}
 
+		void NestedContent()
+		{
+			CUIRect Area{40, 40, 200, 300}, Row;
+			CSettingsContentLayoutFlow Flow(Area);
+			Flow.Control("parent", 20, Row);
+			if(const auto Outer = SettingsDependentRows::Reveal("outer", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+			{
+				Flow.Control("mode", 24, Row);
+				if(const auto Inner = SettingsDependentRows::Reveal("inner", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+				{
+					Flow.Control("param", 24, Row);
+					if(const auto Details = SettingsDependentRows::Reveal("details", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+						Flow.Control("detail", 24, Row);
+				}
+				Flow.Control("mode-sibling", 24, Row);
+			}
+			Flow.Control("parent-sibling", 24, Row);
+		}
+
+		void ExclusiveContent()
+		{
+			CUIRect Area{40, 40, 200, 300}, Row;
+			CSettingsContentLayoutFlow Flow(Area);
+			Flow.Control("parent", 20, Row);
+			if(const auto Outer = SettingsDependentRows::Reveal("outer", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+			{
+				Flow.Control("mode", 24, Row);
+				CSettingsExclusiveReveal Fallback;
+				auto &Group = QmSettingsExclusiveGroup("exclusive", Fallback);
+				Group.Update(0, 2, 0.016f, m_Motion);
+				{
+					const CSettingsExclusiveBranchScope Branch(&m_Ui, Flow, Group, 0);
+					if(Branch.Visible())
+						Flow.Control("param", 24, Row);
+				}
+				{
+					const CSettingsExclusiveBranchScope Branch(&m_Ui, Flow, Group, 1);
+					if(Branch.Visible())
+						Flow.Control("other-param", 24, Row);
+				}
+				Flow.SpaceExact(Group.SlotPadding());
+			}
+		}
+
 		std::shared_ptr<const CSettingsContentLayout> Declare(CSettingsContentLayoutCache &Cache)
 		{
 			auto &vRows = Cache.ScratchDeclarations();
 			{
 				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
 				Content();
+			}
+			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; }, [](const auto &, float) { return 40.0f; });
+		}
+
+		std::shared_ptr<const CSettingsContentLayout> DeclareNested(CSettingsContentLayoutCache &Cache)
+		{
+			auto &vRows = Cache.ScratchDeclarations();
+			{
+				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+				NestedContent();
+			}
+			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; }, [](const auto &, float) { return 40.0f; });
+		}
+
+		std::shared_ptr<const CSettingsContentLayout> DeclareExclusive(CSettingsContentLayoutCache &Cache)
+		{
+			auto &vRows = Cache.ScratchDeclarations();
+			{
+				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+				ExclusiveContent();
 			}
 			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; }, [](const auto &, float) { return 40.0f; });
 		}
@@ -138,6 +202,50 @@ TEST_F(QmSettingsDependentRows, ClosingChildRejectsPressAndReleaseInsideItsVisib
 	EXPECT_EQ(m_Clicks, 0);
 	EXPECT_GT(pLayout->Height(), 40);
 	EXPECT_FALSE(m_Ui.PointerInputSuppressed());
+}
+
+TEST_F(QmSettingsDependentRows, NestedRowsAddAtMostTwoIndentLevels)
+{
+	m_Motion = 0;
+	m_Enabled = true;
+	const auto pLayout = DeclareNested(m_Cache);
+
+	const auto *pMode = pLayout->Find("mode");
+	const auto *pParam = pLayout->Find("param");
+	const auto *pDetail = pLayout->Find("detail");
+	const auto *pModeSibling = pLayout->Find("mode-sibling");
+	const auto *pParentSibling = pLayout->Find("parent-sibling");
+	ASSERT_NE(pMode, nullptr);
+	ASSERT_NE(pParam, nullptr);
+	ASSERT_NE(pDetail, nullptr);
+	ASSERT_NE(pModeSibling, nullptr);
+	ASSERT_NE(pParentSibling, nullptr);
+	const float ExpectedIndent = ui_token::settings::SubRowIndent(ui_token::control::BodySizeFromScale(1.0f));
+	// 布局里的 m_Rect 相对内容原点，只校验缩进本身；绝对坐标由 Replay 的 Row 提供。
+	EXPECT_FLOAT_EQ(pMode->m_Rect.x, ExpectedIndent);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.x, 2.0f * ExpectedIndent);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.w, pMode->m_Rect.w - ExpectedIndent);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.x, pParam->m_Rect.x);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.w, pParam->m_Rect.w);
+	EXPECT_FLOAT_EQ(pModeSibling->m_Rect.x, pMode->m_Rect.x);
+	EXPECT_FLOAT_EQ(pParentSibling->m_Rect.x, 0.0f);
+}
+
+// 设置卡里的模式参数走互斥分支；分支自身缩进为 0，仍与模式行同层。
+TEST_F(QmSettingsDependentRows, ExclusiveModeParametersKeepTheSingleParentIndent)
+{
+	m_Motion = 0;
+	m_Enabled = true;
+	const auto pLayout = DeclareExclusive(m_Cache);
+
+	const auto *pMode = pLayout->Find("mode");
+	const auto *pParam = pLayout->Find("param");
+	const auto *pOther = pLayout->Find("other-param");
+	ASSERT_NE(pMode, nullptr);
+	ASSERT_NE(pParam, nullptr);
+	EXPECT_EQ(pOther, nullptr);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.x, pMode->m_Rect.x);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.w, pMode->m_Rect.w);
 }
 
 TEST_F(QmSettingsDependentRows, NestedDependentRowCollapsesWithMasterAndStaysUnderTrigger)

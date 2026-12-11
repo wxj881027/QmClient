@@ -546,6 +546,7 @@ inline bool QmTooltipActive(const CTooltip &Tooltip, uint64_t Frame, const std::
  */
 class CTooltips : public CComponent
 {
+	CUi *m_pUi = nullptr;
 	std::unordered_map<uintptr_t, CTooltip> m_Tooltips;
 	std::unordered_map<uintptr_t, CUiConfigHintText> m_ConfigHints;
 	std::optional<std::reference_wrapper<CTooltip>> m_ActiveTooltip;
@@ -569,9 +570,15 @@ class CTooltips : public CComponent
 	void RecordSource(const void *pId, const CUIRect &Rect);
 	void ClearActiveTooltip();
 	void ResetPresentation();
+	CUi *Ui() const { return m_pUi; }
+	ITextRender *TextRender() const;
+	IGraphics *Graphics() const;
+	bool SettingsPageActive() const;
+	std::array<int, 9> TooltipContext() const;
 
 public:
 	CTooltips();
+	void Init(CUi *pUi, CGameClient *pClient);
 	int Sizeof() const override { return sizeof(*this); }
 
 	/**

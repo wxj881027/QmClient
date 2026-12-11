@@ -18,7 +18,7 @@
 // 函数分类卡片的文本高度及旧版特性行定义。
 namespace qm_card_catalog
 {
-	// 饼菜单卡片高度：与卡片里的实际布局同一份算式——固定 8 行控件、一个全宽预览容器，
+	// 饼菜单卡片高度：与卡片里的实际布局同一份算式——固定 8 行控件（含预览标题行）、一个全宽预览容器，
 	// 再加两个选项池（各含一行标题与一行胶囊；池内换行会让实际高度更高，卡片自己会再量）。
 	inline float QmPieMenuContentHeight(float ContentWidth, float LineHeight, float BodySize, float LineSpacing, bool Enabled, bool Following)
 	{

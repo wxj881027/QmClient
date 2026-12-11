@@ -11,6 +11,9 @@ import subprocess
 
 REMOVED_BUNDLED_RESOURCES = {
 	"SDL2.dll",
+	"dbgcore.dll",
+	"dbghelp.dll",
+	"symsrv.dll",
 	"data/qmclient/font_catalog.json",
 	"data/qmclient/chat_emojis/agree.png",
 	"data/qmclient/chat_emojis/angry.png",
@@ -53,6 +56,23 @@ REMOVED_BUNDLED_RESOURCES = {
 	"data/qmclient/icons/qm_icons_duotone_msdf.json",
 	"data/qmclient/icons/qm_icons_duotone_msdf.png",
 }
+
+REQUIRED_ROOT_FILES = {
+	"license.txt",
+	"steam_appid.txt",
+	"steam_api.dll",
+	"vcruntime140.dll",
+	"msvcp140.dll",
+	"vcruntime140_1.dll",
+}
+
+SETUP_REQUIRED_FILES = frozenset({
+	"storage.cfg",
+})
+
+SETUP_REQUIRED_EXECUTABLES = frozenset({
+	"QmClient-Uninstaller.exe",
+})
 
 
 # FFmpeg 运行时按族发布，族内版本号随上游大版本变化（FFmpeg 7 是 61/59/5/8，
@@ -112,7 +132,17 @@ def package_entries(package: Path) -> list[str]:
 	return entries
 
 
-def verify(package: Path, runtime_manifest: Path, tools_manifest: Path, portable: bool, ffmpeg_libdir: Path | None = None) -> None:
+def _verify_inventory(
+	names: list[str],
+	runtime_manifest: Path,
+	tools_manifest: Path,
+	portable: bool,
+	ffmpeg_libdir: Path | None,
+	*,
+	require_tools: bool,
+	required_extra: frozenset[str] = frozenset(),
+	required_executables: frozenset[str] = frozenset(),
+) -> None:
 	runtime = read_manifest(runtime_manifest)
 	tools = read_manifest(tools_manifest)
 	required = {"DDNet.exe", "DDNet-Server.exe", "QmClient-Updater.exe"}
@@ -120,8 +150,9 @@ def verify(package: Path, runtime_manifest: Path, tools_manifest: Path, portable
 		raise ValueError("runtime manifest missing required client, server or updater")
 	if portable and tools:
 		raise ValueError("portable package must not declare tools")
+	if require_tools and not tools:
+		raise ValueError("non-portable Windows package must declare the release tool set")
 	expected = runtime | tools
-	names = package_entries(package)
 	if any("?" in name or "\ufffd" in name for name in names):
 		raise ValueError("Windows package has lossy file names")
 	# 删除后的随包资源不能由旧打包缓存重新带回。
@@ -134,28 +165,59 @@ def verify(package: Path, runtime_manifest: Path, tools_manifest: Path, portable
 	expected_names = {name.casefold() for name in expected}
 	missing = sorted(name for name in expected_names if counts[name] != 1)
 	extra = sorted(set(counts) - expected_names)
+	missing_required_executables = sorted(name for name in required_executables if counts[name.casefold()] != 1)
 	# 每个程序须位于唯一包根目录中，与运行依赖 DLL 同级。
 	roots = {PurePosixPath(name).parts[0] for name in executables}
 	misplaced = [name for name in executables if len(PurePosixPath(name).parts) != 2 or "\\" in name]
 	if missing or extra or misplaced or len(roots) != 1:
 		raise ValueError(f"invalid Windows executable payload: missing/duplicate={missing}, extra={extra}, misplaced={misplaced}")
-	# 包根必须携带 steam_appid.txt（SteamAPI_Init 在 CWD 查找），缺失会让非 Steam 位置启动失去运行状态与时长统计。
-	if not any(PurePosixPath(name).parts[1:] == ("steam_appid.txt",) for name in names):
-		raise ValueError("Windows package is missing root steam_appid.txt")
+	if missing_required_executables:
+		raise ValueError(f"Windows package is missing required setup executables: {missing_required_executables}")
+	root_files = {PurePosixPath(name).parts[1] for name in names if len(PurePosixPath(name).parts) == 2}
+	missing_root = sorted(required_name for required_name in REQUIRED_ROOT_FILES if required_name.casefold() not in {name.casefold() for name in root_files})
+	if missing_root:
+		raise ValueError(f"Windows package is missing required root files: {missing_root}")
+	missing_extra = sorted(required_name for required_name in required_extra if required_name.casefold() not in {name.casefold() for name in root_files})
+	if missing_extra:
+		raise ValueError(f"Windows package is missing required setup files: {missing_extra}")
 	check_ffmpeg_runtime(names, ffmpeg_libdir)
+
+
+def verify(package: Path, runtime_manifest: Path, tools_manifest: Path, portable: bool, ffmpeg_libdir: Path | None = None) -> None:
+	_verify_inventory(package_entries(package), runtime_manifest, tools_manifest, portable, ffmpeg_libdir, require_tools=not portable)
+
+
+def verify_setup_source(source: Path, runtime_manifest: Path, tools_manifest: Path, ffmpeg_libdir: Path | None = None) -> None:
+	if not source.is_dir():
+		raise ValueError(f"Setup source is not a directory: {source}")
+	names = [f"QmClient/{path.relative_to(source).as_posix()}" for path in source.rglob("*") if path.is_file()]
+	if not names:
+		raise ValueError("Setup source contains no files")
+	_verify_inventory(
+		names, runtime_manifest, tools_manifest, False, ffmpeg_libdir,
+		require_tools=True, required_extra=SETUP_REQUIRED_FILES, required_executables=SETUP_REQUIRED_EXECUTABLES,
+	)
 
 
 def main() -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("--package", type=Path, action="append", required=True)
+	package = parser.add_mutually_exclusive_group(required=True)
+	package.add_argument("--package", type=Path, action="append")
+	package.add_argument("--setup-source", type=Path)
 	parser.add_argument("--runtime-manifest", type=Path, required=True)
 	parser.add_argument("--tools-manifest", type=Path, required=True)
 	parser.add_argument("--portable", action="store_true")
 	parser.add_argument("--ffmpeg-libdir", type=Path, help="bundled FFmpeg DLL directory the package must match")
 	args = parser.parse_args()
-	for package in args.package:
-		verify(package, args.runtime_manifest, args.tools_manifest, args.portable, args.ffmpeg_libdir)
-		print(f"Verified Windows runtime and tool executable inventory: {package}")
+	if args.setup_source is not None:
+		if args.portable:
+			parser.error("--portable cannot be used with --setup-source")
+		verify_setup_source(args.setup_source, args.runtime_manifest, args.tools_manifest, args.ffmpeg_libdir)
+		print(f"Verified Windows Setup source inventory: {args.setup_source}")
+	else:
+		for package_path in args.package:
+			verify(package_path, args.runtime_manifest, args.tools_manifest, args.portable, args.ffmpeg_libdir)
+			print(f"Verified Windows runtime and tool executable inventory: {package_path}")
 	return 0
 
 

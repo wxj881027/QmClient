@@ -324,7 +324,8 @@ bool CMenusIngameTouchControls::RenderLayoutSettingBlock(CUIRect Block)
 	TouchControlsLayoutTextInputCtx.m_pUi = Ui();
 	TouchControlsLayoutTextInputCtx.m_ScopeHash = MakeUiScopeHash("touch_controls_layout_text_inputs");
 	ui_widget::SInputFieldOptions LayoutInputOptions;
-	LayoutInputOptions.m_Clearable = true;
+	// X/Y/W/H 是半行宽的数字槽，清除叉会把四位数挤到不可读。
+	LayoutInputOptions.m_Clearable = false;
 	LayoutInputOptions.m_FontSize = FONTSIZE;
 	Block.HSplitTop(ROWSIZE, &EditBox, &Block);
 	Block.HSplitTop(ROWGAP, nullptr, &Block);
