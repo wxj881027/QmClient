@@ -90,7 +90,8 @@ TEST_F(QmPopconfirmSource, ShortMessageLeavesRoomForBothLocalizedButtonsAndDange
 	const float Inset = ui_token::dropdown::EntryInsetX(ui_token::popconfirm::FONT_SIZE, ui_token::popconfirm::BUTTON_HEIGHT) + ui_token::popconfirm::BUTTON_PADDING;
 	EXPECT_GE(Cancel.z - 2 * Inset + m_Ui.PixelSize(), m_Ui.TextRender()->TextWidth(ui_token::popconfirm::FONT_SIZE, m_Confirm.m_aCancel));
 	EXPECT_GE(Confirm.z - 2 * Inset + m_Ui.PixelSize(), m_Ui.TextRender()->TextWidth(ui_token::popconfirm::FONT_SIZE, m_Confirm.m_aConfirm));
-	EXPECT_EQ(vSurfaces.back().m_FillColor, ui_token::color::DANGER);
+	const auto &Danger = ui_token::color::DANGER;
+	EXPECT_EQ(vSurfaces.back().m_FillColor, vec4(Danger.r, Danger.g, Danger.b, Danger.a));
 
 	ASSERT_FALSE(Graphics().m_vTextSubmissions.empty());
 	const auto &Clip = Graphics().m_vTextSubmissions.front().m_Clip;
@@ -127,5 +128,6 @@ TEST_F(QmPopconfirmSource, WrappedMessageUsesLineSpacingAndItsOwnSpaceAboveButto
 	EXPECT_NEAR(Clip.m_H / PixelScale, Message.m_H, m_Ui.PixelSize());
 	ASSERT_GE(Graphics().m_vRoundedSubmissions.size(), 2u);
 	EXPECT_LT((Clip.m_Y + Clip.m_H) / PixelScale, Graphics().m_vRoundedSubmissions.back().m_Rect.y);
-	EXPECT_NE(Graphics().m_vRoundedSubmissions.back().m_FillColor, ui_token::color::DANGER);
+	const auto &Danger = ui_token::color::DANGER;
+	EXPECT_NE(Graphics().m_vRoundedSubmissions.back().m_FillColor, vec4(Danger.r, Danger.g, Danger.b, Danger.a));
 }
