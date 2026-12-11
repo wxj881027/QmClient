@@ -9,10 +9,19 @@
 // 漏进在线游戏（默认 k = kill，按 K 暂停会顺手杀掉自己的 tee）。
 // 新增快捷键时先在这里登记，菜单侧再调用同一个键；漏登记会直接失效，
 // 不会静默漏进绑定层。
-inline bool QmPlaybackShortcutKey(int Key)
+inline bool QmPlaybackShortcutKey(int Key, bool LocalEditing = false)
 {
 	switch(Key)
 	{
+	case KEY_TAB:
+	case KEY_I:
+	case KEY_O:
+	case KEY_N:
+	case KEY_S:
+	case KEY_DELETE:
+	case KEY_Z:
+	case KEY_Y:
+		return LocalEditing;
 	case KEY_P:
 	case KEY_UP:
 	case KEY_DOWN:

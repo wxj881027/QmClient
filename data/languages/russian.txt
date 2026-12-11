@@ -76,14 +76,23 @@
 %d / %d maps
 == %d / %d карт
 
+%d enabled clips · %s
+== Включено фрагментов: %d · %s
+
 %d entries
 == %d записей
+
+%d files still need a decision.
+== Нужно выбрать действие для %d файлов.
 
 %d items selected
 == Выбрано %d элементов
 
-%d more cut segments
-== Ещё %d отрезков обрезки
+%d more outputs
+== Ещё %d выходных файлов
+
+%d of %d outputs processed
+== Обработано %d из %d файлов
 
 %d of %d server
 == %d из %d сервера
@@ -103,6 +112,9 @@
 %d points
 == %d очков
 
+%d saved · %d failed · %d skipped or canceled
+== Сохранено: %d · Ошибок: %d · Пропущено или отменено: %d
+
 %d selected items were deleted, but %d items could not be deleted. The first failing item was '%s'.
 == %d выбранных элементов удалено, но %d элементов не удалось удалить. Первый неудачный элемент: «%s».
 
@@ -114,6 +126,9 @@
 
 %d. %s | main: %s | dummy: %s
 == %d. %s | основной: %s | дамми: %s
+
+%d/%d clips enabled · %s
+== Включено фрагментов: %d/%d · %s
 
 %d/%d KiB (%.1f KiB/s)
 == %d/%d КиБ (%.1f КиБ/с)
@@ -138,6 +153,9 @@
 
 %s (/%s %s)
 == %s (/%s %s)
+
+%s (draft)
+== %s (черновик)
 
 %s and %s have swapped
 == %s и %s обменялись
@@ -416,6 +434,10 @@
 == ?!Зажатые клавиши!?
 
 []
+[%d/%d %d%%] Rendering replay
+== [%d/%d %d%%] Рендеринг повтора
+
+[]
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (карта: %s, время: %s)
 
@@ -661,9 +683,6 @@ Add clan name
 Add command
 == Добавить команду
 
-Add current cut to the export list
-== Добавить текущий отрезок в список экспорта
-
 Add debug dummy to server (Debug build only)
 == Добавить отладочного дамми на сервер (только для отладочной сборки)
 
@@ -823,6 +842,9 @@ Adjusts TClient-specific HUD elements that are not part of the standard DDNet HU
 Advanced
 == Расширенные
 
+Advanced encoding and segmentation
+== Расширенные настройки кодирования и сегментов
+
 Advanced options
 == Расширенные настройки
 
@@ -979,6 +1001,9 @@ Already last
 Also apply to dummy
 == Также применить к дамми
 
+Also save the cut replay (.demo)
+== Сохранить также обрезанный повтор (.demo)
+
 Always show
 == Всегда показывать
 
@@ -1011,6 +1036,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Импорт заменяет настройки и привязки, а затем перезапускает клиент, поэтому сначала экспортируйте текущую конфигурацию.
+
+An output path is unavailable or belongs to a source replay.
+== Путь вывода недоступен или занят исходным повтором.
 
 An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 == Обновление готово. При выходе оно установится, а после установки клиент запустится заново.
@@ -1231,6 +1259,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == Ресурсы стрелок
 
+Ask for each file
+== Спрашивать для каждого файла
+
 Aspect ratio preset
 == Пресет соотношения сторон
 
@@ -1248,9 +1279,6 @@ Assets directory
 
 Assets editor
 == Редактор ресурсов
-
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== Назначьте клавиши «Запрет самоубийства» и «Разрешить самоубийство»: после запрета K игнорируется, пока не нажмёте разрешающую.
 
 Assigned group
 == Назначенная группа
@@ -1471,6 +1499,9 @@ Auto-lock delay (seconds)
 Auto-login after entering Axiom community server
 == Автоматический вход на серверы сообщества Axiom
 
+Auto-number
+== Добавлять номер автоматически
+
 Auto-record replay when player sets a new personal best time.
 == Автоматически записывать повтор при установлении нового личного рекорда
 
@@ -1605,6 +1636,9 @@ Average payload
 
 Avg %.*f   ↓ %.*f   ↑ %.*f
 == Средн. %.*f   ↓ %.*f   ↑ %.*f
+
+Avoid accidental use of the kill command after crossing the start line.
+== Avoid accidental use of the kill command after crossing the start line.
 
 Axiom API returned an error
 == API Axiom вернул ошибку
@@ -1816,6 +1850,12 @@ Base prediction margin
 Basic
 == Основные
 
+Batch export of %d replays
+== Пакетный экспорт %d повторов
+
+Batch render (%d)
+== Пакетный рендеринг (%d)
+
 Be nice.
 == Будьте вежливы.
 
@@ -1959,9 +1999,6 @@ Block
 
 Block enemy chat
 == Блокировать чат врагов
-
-Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.
-== В обычной игре блокирует самоубийство клавишей K и командой kill. В быстрой тренировке приоритет имеет сброс тренировки.
 
 Block votes from blacklisted addresses
 == Блокировать голоса с адресов из чёрного списка
@@ -2194,14 +2231,23 @@ Can't swap with yourself
 Cancel
 == Отмена
 
+Cancel export
+== Отменить экспорт
+
 Cancel move
 == Отменить перемещение
+
+Cancel replay export?
+== Отменить экспорт повтора?
 
 Cancel translation test
 == Отменить тест перевода
 
 Cancel your swap request
 == Отменить запрос на обмен
+
+Canceled
+== Отменено
 
 Candidate files
 == Файлы-кандидаты
@@ -2632,6 +2678,9 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == Выберите, когда начинается запись и как называются демо; скорость воспроизведения и слежение камеры настраиваются отдельно.
 
+Choose whether to lock the kill key or let it through after several quick presses.
+== Choose whether to lock the kill key or let it through after several quick presses.
+
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Выберите, к каким частям применять радугу; скорость и насыщенность настройте по вкусу.
 
@@ -2745,9 +2794,6 @@ Clear Changes
 
 Clear chat messages
 == Очистить сообщения чата
-
-Clear current cut (right click to clear all cuts)
-== Очистить текущий отрезок (правый клик — очистить все отрезки)
 
 Clear current queue
 == Очистить текущую очередь
@@ -2869,14 +2915,8 @@ Client prediction
 Client prediction time is high
 == Высокое время предсказания клиента
 
-Client self-kill is disabled (K key / kill command will be ignored)
-== Самоубийство со стороны клиента отключено (клавиша K / команда kill игнорируются)
-
 Client self-kill is disabled (server commands are not affected)
 == Самоубийство со стороны клиента отключено (команды сервера не затрагиваются)
-
-Client self-kill is enabled
-== Самоубийство со стороны клиента включено
 
 Client update rate
 == Частота обновления клиента
@@ -2889,6 +2929,15 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == Защита от самоубийства на стороне клиента
+
+Clip %d
+== Фрагмент %d
+
+Clip list
+== Список фрагментов
+
+Clips from markers
+== Создать фрагменты по меткам
 
 Close
 == Закрыть
@@ -3051,6 +3100,9 @@ Complete snapshots are arriving late or not arriving
 
 Completed
 == Завершено
+
+Completed files will stay on disk.
+== Готовые файлы останутся на диске.
 
 Compressor attack time (ms)
 == Время атаки компрессора (мс)
@@ -3256,6 +3308,9 @@ Confirm disconnect after game end (minutes, -1 off, 0 always)
 Confirm quit after game end (minutes, -1 off, 0 always)
 == Подтверждение выхода после окончания игры (минуты, -1 выкл, 0 всегда)
 
+Confirm with repeated presses
+== Confirm with repeated presses
+
 Conic Bezier
 == Коническая кривая Безье
 
@@ -3414,6 +3469,9 @@ Contents
 
 Continue anyway?
 == Всё равно продолжить?
+
+Continue export
+== Продолжить экспорт
 
 Continuous-curvature UI corners (0 = classic arc, 100 = strongest)
 == Непрерывная кривизна углов интерфейса (0 = классическая дуга, 100 = максимум)
@@ -3643,11 +3701,17 @@ Could not save title credential
 Could not save touch controls to file. See local console for details.
 == Не удалось сохранить сенсорное управление в файл. Подробности в локальной консоли.
 
+Could not slice or save the replay.
+== Не удалось обрезать или сохранить повтор.
+
 Could not stage configuration restore.
 == Не удалось подготовить файлы для восстановления настроек.
 
 Could not start the directory migration
 == Не удалось запустить перенос каталога
+
+Could not start the replay export job.
+== Не удалось запустить экспорт повтора.
 
 Count
 == Число
@@ -3729,9 +3793,6 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == Текущий клан: %s
-
-Current cut is invalid or already added
-== Текущий отрезок недействителен или уже добавлен
 
 Current dummy tee
 == Текущий думми
@@ -3880,17 +3941,8 @@ Customize vote display and interaction
 Custom…
 == Пользовательский…
 
-Cut interval
-== Интервал обрезки
-
-Cut length
-== Длина обрезки
-
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == Точки обрезки могут попадать только на ключевые кадры. Меньшие значения добавляют точки и увеличивают файл; 0 — значение кодировщика по умолчанию.
-
-Cut segments
-== Отрезки обрезки
 
 Cyber
 == Кибер
@@ -4258,9 +4310,6 @@ Deleted "%s"
 Demo
 == Демо
 
-Demo cut saved, but its camera path could not be saved
-== Отрезок демо сохранён, но траекторию камеры сохранить не удалось
-
 Demo directory
 == Папка демозаписей
 
@@ -4411,8 +4460,8 @@ disable
 Disable after picking up other weapons
 == Отключить после подбора другого оружия
 
-Disable client-initiated self-kill (K key / kill command)
-== Отключить самоубийство со стороны клиента (клавиша K / команда kill)
+Disable client-side self-kill protection
+== Disable client-side self-kill protection
 
 Disable clipping
 == Отключить обрезку.
@@ -4672,8 +4721,20 @@ Downloading…
 Downscaled (0.78)
 == Уменьшенный масштаб (0.78)
 
+Draft
+== Черновик
+
+Draft autosaved
+== Черновик сохранён автоматически
+
 Draft file is empty
 == Файл черновика пуст
+
+Draft load failed
+== Не удалось загрузить черновик
+
+Draft save failed
+== Не удалось сохранить черновик
 
 Draft: %d characters · saved as %s
 == Черновик: %d символов · файл %s
@@ -5020,6 +5081,9 @@ Duplicate
 Duplicate chat shortcut title
 == Название чат-команды уже используется
 
+Duplicate clip
+== Дублировать фрагмент
+
 Duration
 == Длительность
 
@@ -5106,6 +5170,9 @@ Edge margin
 
 Edit
 == Редактировать
+
+Edit (%d clips)
+== Монтаж (%d фрагм.)
 
 Edit audio pack
 == Редактировать аудиопакет
@@ -5242,6 +5309,9 @@ Enable antiping (more aggressive prediction)
 Enable antispoof for vanilla 0.6 clients
 == Включить защиту от подмены для ванильных клиентов 0.6
 
+Enable at least one clip to export.
+== Включите хотя бы один фрагмент для экспорта.
+
 Enable audio output and choose a device
 == Enable audio output and choose a device
 
@@ -5284,8 +5354,8 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == Включить читы для текущего забега вашей команды, но вы не сможете получить ранг
 
-Enable client-initiated self-kill (K key / kill command)
-== Включить самоубийство со стороны клиента (клавиша K / команда kill)
+Enable clip
+== Включить фрагмент
 
 Enable collision hitboxes
 == Включить хитбоксы
@@ -5683,8 +5753,8 @@ Encoder used for export. Hardware encoders appear only when available.
 Encoder:
 == Кодировщик:
 
-End (s)
-== Конец (с)
+Encoding format
+== Формат кодирования
 
 End bounce
 == Отскок на краю
@@ -5977,20 +6047,32 @@ EXPLORER
 Export
 == Экспорт
 
+Export %d replays
+== Экспортировать %d повторов
+
+Export (%d clips)
+== Экспорт (%d фрагм.)
+
+Export camera path
+== Экспортировать траекторию камеры
+
+Export clips separately
+== Экспортировать фрагменты отдельно
+
 Export configuration package
 == Экспортировать пакет настроек
-
-Export cut as a separate demo
-== Экспортировать отрезок как отдельное демо
-
-Export demo cut
-== Экспорт обрезки демо
 
 Export failed
 == Не удалось экспортировать
 
 Export failed. Could not compose %d edited slot(s).
 == Не удалось экспортировать. Не удалось объединить изменённые слоты: %d.
+
+Export full replay
+== Экспортировать весь повтор
+
+Export in progress
+== Выполняется экспорт
 
 Export name contains invalid characters.
 == Имя экспорта содержит недопустимые символы.
@@ -6000,9 +6082,6 @@ Export output height in pixels (0 = follow window render size; smaller than wind
 
 Export output width in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 == Ширина вывода экспорта в пикселях (0 = по размеру рендера окна; меньше окна = даунскейл из supersampling)
-
-Export playback speed. The value snaps to the nearest available speed.
-== Скорость воспроизведения при экспорте. Значение привязывается к ближайшей доступной скорости.
 
 Export preset
 == Пресет экспорта
@@ -6016,8 +6095,11 @@ Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=ed
 Export range
 == Диапазон экспорта
 
-Export range (seconds):
-== Диапазон экспорта (сек):
+Export replay
+== Экспортировать повтор
+
+Export results
+== Результаты экспорта
 
 Export selected
 == Экспортировать выбранное
@@ -6118,9 +6200,6 @@ Failed to download the rank 1 demo
 Failed to export audio pack file.
 == Не удалось экспортировать файл аудиопакета.
 
-Failed to export demo cut
-== Не удалось экспортировать обрезку демо
-
 Failed to export skin files.
 == Не удалось экспортировать файлы скина.
 
@@ -6199,9 +6278,6 @@ Fast practice
 Fast, lightweight blur with a softer approximation.
 == Быстрое и лёгкое размытие с более мягким приближением.
 
-Faster export playback
-== Ускорить воспроизведение при экспорте
-
 Faster presets encode quicker but produce larger files
 == Быстрые пресеты кодируют быстрее, но файлы получаются больше
 
@@ -6253,12 +6329,6 @@ Fifo file (non-Windows) or named pipe (Windows) used as input for client console
 File
 == Файл
 
-File '%s' already exists, do you want to overwrite it?
-== Файл '%s' уже существует. Хотите его перезаписать?
-
-File already exists, do you want to overwrite it?
-== Файл уже существует, перезаписать его?
-
 File executed on map change/reload to set default server settings
 == Файл, выполняемый при смене/перезагрузке карты для установки настроек сервера по умолчанию
 
@@ -6267,6 +6337,12 @@ File for storing ranks if sv_use_sql is disabled or as backup SQL server.
 
 File information
 == Информация о файле
+
+File name
+== Имя файла
+
+File name prefix
+== Префикс имени файла
 
 File to write the server's port to (used when running a server from the client)
 == Файл для записи порта сервера (используется при запуске сервера из клиента)
@@ -6282,6 +6358,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Заполните поля команд подключения и входа, разделяйте несколько команд точкой с запятой, а если сервер ещё не готов — увеличьте задержку.
+
+Fill missing points from replay bounds
+== Заполнить пропущенные точки по границам повтора
 
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Фильтр по адресу; поддерживается частичное совпадение. Например, 127.0.0.1:8303
@@ -6370,6 +6449,9 @@ Finished
 Finished maps
 == Завершенные карты
 
+Finishing cancellation
+== Завершение отмены
+
 Finite border
 == Конечная граница
 
@@ -6381,6 +6463,9 @@ First finish
 
 First page in console
 == Первая страница в консоли
+
+Fit full replay
+== Показать весь повтор
 
 Fit view
 == Вписать в кадр
@@ -6408,6 +6493,9 @@ Flag returned
 
 Fluid
 == Жидкость
+
+Focus clip
+== Приблизить фрагмент
 
 Folder
 == Папка
@@ -6751,8 +6839,14 @@ Full map listen in same room
 Full quality nameplate count
 == Число табличек с полным качеством
 
+Full replay: %s
+== Весь повтор: %s
+
 Full width
 == Полная ширина
+
+Full-length clip
+== Добавить фрагмент на весь повтор
 
 Full: uses the complete transition everywhere
 == Полностью: везде используются полные переходы
@@ -7654,6 +7748,9 @@ Hue speed
 Humming
 == Напевание
 
+I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
+== I / O: начало / конец    N: новый    S: разрезать    P / Shift+P: просмотр    Alt: без привязки    Shift: точная перемотка
+
 i = Receive rate
 == i = Скорость приёма
 
@@ -7701,6 +7798,9 @@ If lasers can hit you when shot and pull you to bounce origin (0 for all new map
 
 If the bar covers your chat, lower "Opacity" or "IME font size" first; "Reset IME appearance" brings back the defaults.
 == Если строка закрывает чат, сначала уменьшите непрозрачность или размер шрифта IME; сброс оформления IME вернёт настройки по умолчанию.
+
+If the output exists
+== Если выходной файл уже существует
 
 If the server allows event prediction, play predicted sounds and particles before its reply. A hammer hit can sound twice.
 == Если сервер разрешает предсказание событий, воспроизводит звуки и частицы до ответа сервера. Звук удара молотком может прозвучать дважды.
@@ -8482,8 +8582,8 @@ Laser effect enhancement
 Laser fire
 == Выстрел лазера
 
-Laser glow intensity (0-100)
-== Интенсивность свечения лазера (0-100)
+Laser glow intensity (0-80)
+== Laser glow intensity (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == Полупрозрачность лазера (0=полностью прозрачный, 100=непрозрачный)
@@ -8947,6 +9047,9 @@ Lock team
 Lock the team so other players cannot join directly
 == Закрыть команду, чтобы другие игроки не могли войти напрямую
 
+Lock until protection is off
+== Lock until protection is off
+
 Locked
 == Заблокировано
 
@@ -9253,14 +9356,8 @@ Margin when notification is docked
 Mark demo
 == Отметить демку
 
-Mark the beginning of a cut (right click to reset)
-== Отметить начало обрезки (правый клик — сбросить)
-
 Mark the beginning of a demo cut
 == Отметить начало обрезки демо
-
-Mark the end of a cut (right click to reset)
-== Отметить конец обрезки (правый клик — сбросить)
 
 Mark the end of a demo cut
 == Отметить конец обрезки демо
@@ -9487,6 +9584,9 @@ Merge consecutive identical echo messages within this window in milliseconds (0 
 Merge consecutive identical player messages within 2 seconds
 == Объединять последовательные одинаковые сообщения игрока в течение 2 секунд
 
+Merge into one file
+== Объединить в один файл
+
 Merges chat messages repeated within a short time into a single line.
 == Объединяет повторяющиеся за короткое время сообщения чата в одну строку.
 
@@ -9688,6 +9788,9 @@ Move a friend category to a position
 Move and switch
 == Переместить и переключить
 
+Move down
+== Переместить вниз
+
 Move down (decrease priority)
 == Переместить вниз (понизить приоритет)
 
@@ -9705,6 +9808,9 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Переместить в категорию
+
+Move up
+== Переместить вверх
 
 Move up (increase match color priority)
 == Переместить вверх (повысить приоритет цвета совпадения)
@@ -10071,6 +10177,9 @@ New category name
 
 New cfg
 == Новый cfg
+
+New clip
+== Новый фрагмент
 
 New features
 == Новые возможности
@@ -10672,9 +10781,6 @@ Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Затрагивает только свободное наблюдение, не обычную игру; плавность 0 возвращает мгновенный отклик.
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== Блокируются только самоубийства, отправленные вашим клиентом, команды сервера продолжают работать, поэтому после забега снова нажмите запрещающую клавишу.
-
 Only save ghost if better than previous record
 == Сохранять призрак только в том случае, если он лучше предыдущего рекорда
 
@@ -10870,9 +10976,6 @@ Optional authentication key for the DNSBL provider
 Optional Axiom API key for scoreboard points and map queries (leave empty for anonymous queries)
 == Необязательный ключ API Axiom для очков в таблице результатов и запросов карт (оставьте пустым для анонимных запросов)
 
-Optional export range in seconds. Leave empty to export the whole demo.
-== Необязательный диапазон экспорта в секундах. Оставьте пустым для всего демо.
-
 Optional reason (can appear under the name plate)
 == Необязательная причина (может отображаться под табличкой с именем)
 
@@ -10960,9 +11063,6 @@ Output device open failed
 Output device open failed, try reconnecting speakers/headphones or reselecting output device
 == Ошибка открытия устройства вывода, попробуйте переподключить колонки/наушники или выбрать другое устройство вывода.
 
-Output file name without extension.
-== Имя выходного файла без расширения.
-
 Output resolution
 == Разрешение вывода
 
@@ -10998,6 +11098,12 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 
 Overview
 == Обзор
+
+Overwrite
+== Перезаписать
+
+Overwrite all
+== Перезаписать все
 
 Own hook line width
 == Ширина собственной линии крюка
@@ -11638,9 +11744,6 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Не удалось получить время игры. Скоро будет повторная попытка.
 
-Please add a valid cut first
-== Сначала добавьте действительный отрезок обрезки
-
 Please balance teams!
 == Пожалуйста, сбалансируйте команды!
 
@@ -11658,9 +11761,6 @@ Please save your changes before duplicating a button.
 
 Please use %s as friend name
 == Пожалуйста, используйте %s в качестве имени друга
-
-Please use a different filename
-== Пожалуйста, используйте другое имя файла
 
 Please wait…
 == Пожалуйста, подождите…
@@ -11851,6 +11951,9 @@ Preparing chat export: %d%%
 Preparing demo playback
 == Подготовка воспроизведения демо
 
+Preparing video segment
+== Подготовка сегмента видео
+
 Present mode
 == Режим представления
 
@@ -11880,6 +11983,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == Нажмите F2, войдите и выполните: change_map map_name
+
+Press your kill key %d times quickly to confirm
+== Press your kill key %d times quickly to confirm
 
 Pressed hammer icon color
 == Цвет значка зажатого молота
@@ -11914,6 +12020,12 @@ Pressed: Nothing hookable
 Pressed: Something hookable
 == При нажатии: Зацепляемое
 
+Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+
+Presses to confirm
+== Presses to confirm
+
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == Повторное нажатие клавиши выходит из разделения, и оба Tee возвращаются в команду, заданную в настройке команды при выходе из соло-разделения.
 
@@ -11938,11 +12050,14 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Видимость кнопки при активном редакторе.
 
-Preview cut (P)
-== Просмотр отрезка (P)
+Preview clip
+== Просмотреть фрагмент
 
 Preview dummy nameplate
 == Предпросмотр таблички дамми
+
+Preview enabled clips (Shift+P)
+== Просмотреть включённые фрагменты (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Ошибка предпросмотра. Проверьте изображение и логотип и повторите попытку.
@@ -12181,8 +12296,20 @@ ProRes profile for 4:4:4 input; other encoders ignore it.
 ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 == Переопределение профиля ProRes: -1=авто (4444 для 4:4:4, иначе HQ), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
+Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+
 Protect names and skins while streaming
 == Защищать имена и скины во время стрима
+
+Protection off key
+== Protection off key
+
+Protection on key
+== Protection on key
+
+Protection only applies after crossing the start line. Fast practice still resets normally.
+== Protection only applies after crossing the start line. Fast practice still resets normally.
 
 PTT release delay (ms)
 == Задержка отпускания PTT (мс)
@@ -12207,6 +12334,9 @@ Publish this draft to the news feed
 
 Published
 == Опубликовано
+
+Publishing video
+== Запись готового видео
 
 Publishing…
 == Публикация…
@@ -12676,9 +12806,6 @@ Record demo
 Record to a file
 == Записать в файл
 
-Recorded frame rate; higher is smoother and larger
-== Частота кадров записи; выше — плавнее и крупнее файл
-
 Recorder FPS
 == Частота кадров записи
 
@@ -12976,17 +13103,8 @@ Render all custom colored feet as white feet skin
 Render all feet as solid white base
 == Отображать все ступни как сплошную белую основу
 
-Render complete
-== Рендер завершён
-
 Render crosshair in free spectate mode
 == Отображать прицел в режиме свободного наблюдения
-
-Render cut to video
-== Рендерить отрезок в видео
-
-Render demo
-== Рендерить демо
 
 Render demo content only during video export (hide HUD, chat and spectator overlays)
 == Рендерить только демо: скрывать HUD, чат и информацию наблюдателя при экспорте
@@ -13102,6 +13220,9 @@ Replaces or hides chat lines that match words on your own list before they are s
 Replay
 == Повтор
 
+Replay (.demo)
+== Повтор (.demo)
+
 Replay a saved practice ghost group in demo-style view mode
 == Воспроизвести сохранённую группу призраков практики в режиме просмотра как демо
 
@@ -13122,6 +13243,9 @@ Replay list: loading ...
 
 Replay list: not loaded yet
 == Список реплеев: ещё не загружен
+
+Replay saved, camera path failed
+== Повтор сохранён, траекторию камеры сохранить не удалось
 
 Replays directory
 == Каталог реплеев
@@ -13374,6 +13498,9 @@ Review and edit custom key bindings
 
 Review and reset changed configuration values
 == Review and reset changed configuration values
+
+Review existing files
+== Проверить существующие файлы
 
 Reviews configuration values that differ from their defaults and resets them.
 == Показывает настройки, отличающиеся от значений по умолчанию, и сбрасывает их.
@@ -13647,6 +13774,9 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == Файл сохранений
+
+Saving draft
+== Сохранение черновика
 
 Saving…
 == Сохранение…
@@ -13975,8 +14105,17 @@ Self-kill off
 Self-kill on
 == Включить самоубийство
 
+Self-kill protection disabled
+== Self-kill protection disabled
+
+Self-kill protection enabled
+== Self-kill protection enabled
+
 Self-kill protection enabled automatically
 == Защита от самоубийства включена автоматически
+
+Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Self-kill protection mode (0 = locked, 1 = repeated presses)
 
 Send & Receive
 == Отправить эмоцию в воде
@@ -14194,8 +14333,14 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Режим полноэкранного режима: 0=выкл, 1=исключительный, 2=рабочий стол, 3=оконный полноэкранный
 
+Set in point
+== Установить точку входа
+
 Set microphone mute state (0=on, 1=mute)
 == Установить состояние отключения микрофона (0=вкл, 1=выкл)
+
+Set out point
+== Установить точку выхода
 
 Set practice respawn point
 == Задать точку возрождения практики
@@ -14205,6 +14350,9 @@ Set server to singleplayer mode (no player interaction, must be set before loadi
 
 Set team for a player (spectators = -1, game = 0)
 == Установить команду для игрока (наблюдатели = -1, игра = 0)
+
+Set the missing clip points before exporting.
+== Задайте недостающие точки фрагментов перед экспортом.
 
 Set timeout protection code s
 == Установить код защиты от тайм-аута s
@@ -15691,6 +15839,15 @@ Skin: %s
 Skins directory
 == Папка скинов
 
+Skip
+== Пропустить
+
+Skip clip
+== Пропустить фрагмент
+
+Skip existing files
+== Пропускать существующие файлы
+
 Skip render frames if waiting for previous frame during update cycle
 == Пропускать кадры рендеринга, если ожидается предыдущий кадр во время цикла обновления
 
@@ -15709,6 +15866,9 @@ Skip the weapon switch animation for hammer switches in Gores mode
 Skip Tutorial
 == Пропустить обучение
 
+Skipped
+== Пропущено
+
 Slide left
 == Сдвиг влево
 
@@ -15720,9 +15880,6 @@ Slow down the demo
 
 Slower +%s
 == Замедление +%s
-
-Slower export playback
-== Замедлить воспроизведение при экспорте
 
 Slower than personal best
 == Медленнее личного рекорда
@@ -16012,6 +16169,9 @@ Sphere
 Spin pop
 == Вращающееся появление
 
+Split at playhead
+== Разрезать в позиции воспроизведения
+
 Split main and dummy into different teams for solo-run sync
 == Распределяет основного и двойника по разным командам для синхронизации соло-забегов
 
@@ -16105,9 +16265,6 @@ Stardust: Constellation
 Start
 == Старт
 
-Start (s)
-== Начало (с)
-
 Start and connect to local server
 == Запустить и подключиться к локальному серверу
 
@@ -16116,6 +16273,9 @@ Start at a random queue position on every map join
 
 Start dummy skin queue from a random position when entering a map
 == Начинать очередь скинов Дами со случайной позиции при входе на карту
+
+Start export
+== Начать экспорт
 
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
 == Начните со значения по умолчанию: слегка увеличьте, если другие игроки дёргаются, и уменьшите, если кажется, что вы отстаёте от них.
@@ -16152,9 +16312,6 @@ Start recording the fast-practice line, or resume after a pause. Recording is al
 
 Start skin queue from a random position when entering a map
 == Начинать очередь скинов со случайной позиции при входе на карту
-
-Start the export paused
-== Начать экспорт на паузе
 
 Statboard
 == Статистика
@@ -16260,9 +16417,6 @@ Stop practice
 
 Stop preview
 == Остановить просмотр
-
-Stop preview (P)
-== Остановить просмотр (P)
 
 Stop record
 == Остановить запись
@@ -16963,6 +17117,9 @@ The audio device couldn't be initialised.
 The auth level you need to tele others
 == Уровень прав, необходимый для телепортации других игроков
 
+The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+
 The bind menu is full.
 == Меню биндов заполнено.
 
@@ -17373,6 +17530,9 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == Время ожидания перед обработкой неактивных игроков (в минутах)
+
+Timeline
+== Шкала времени
 
 Timeout code to use for dummy
 == Код тайм-аута для дамми
@@ -17947,9 +18107,6 @@ Tutorial
 Twinkle strength
 == Сила мерцания
 
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== Две клавиши, запрещающие или разрешающие самоубийство по K, чтобы случайное нажатие не кончало забег.
-
 Type
 == Тип
 
@@ -18436,6 +18593,9 @@ Use current skin and colors
 Use custom chat bubble colors
 == Использовать свои цвета пузырей чата
 
+Use custom clip names
+== Использовать заданные имена фрагментов
+
 Use custom colors
 == Использовать свои цвета
 
@@ -18471,6 +18631,9 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Использовать режим высокой пропускной способности (удваивает пропускную способность сервера, только LAN)
+
+Use I and O to mark a clip, or add the full replay.
+== Отметьте фрагмент клавишами I и O или добавьте весь повтор.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Используйте клавишу K, чтобы убить (перезапустить), Q, чтобы поставить на паузу и смотреть за другими игроками. Другие привязки клавиш смотрите в настройках.
@@ -18652,6 +18815,9 @@ Very high quality, very slow
 Very thick borders make text look blurry; keep them near the defaults.
 == Слишком толстые границы делают текст размытым; держитесь близко к значениям по умолчанию.
 
+Video (MP4 / MOV / MKV)
+== Видеофайл (MP4 / MOV / MKV)
+
 Video Background
 == Фоновое видео
 
@@ -18667,20 +18833,8 @@ Video encoding
 Video export
 == Экспорт видео
 
-Video name
-== Имя видео
-
-Video name:
-== Имя видео:
-
 Video quality CRF
 == Качество видео (CRF)
-
-Video rendering is unavailable during online replay.
-== Рендеринг видео недоступен во время онлайн-повтора.
-
-Video was saved to '%s'
-== Видео сохранено в «%s»
 
 Videos directory
 == Каталог видео
@@ -19326,6 +19480,9 @@ Writes a chat message, and optionally sends an emoticon, whenever your tee dies 
 
 Writing item %d failed
 == Не удалось записать элемент %d
+
+Writing replay files
+== Запись файлов повторов
 
 Written %d items
 == Записано %d элементов
@@ -19987,6 +20144,14 @@ Live
 [Demo player duration]
 %s sec.
 == %s сек.
+
+[Demo workbench]
+Redo
+== Повторить
+
+[Demo workbench]
+Undo
+== Отменить
 
 [Direct touch input]
 Active action

@@ -128,12 +128,18 @@ public:
 	virtual const char *CurrentFilename() const = 0;
 };
 
+enum class EDemoSliceOrder
+{
+	CHRONOLOGICAL,
+	AS_GIVEN,
+};
+
 class IDemoEditor : public IInterface
 {
 	MACRO_INTERFACE("demoeditor")
 public:
 	virtual bool Slice(const char *pDemo, const char *pDst, int StartTick, int EndTick, DEMOFUNC_FILTER pfnFilter, void *pUser) = 0;
-	virtual bool Slice(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser) = 0;
+	virtual bool Slice(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser, EDemoSliceOrder Order = EDemoSliceOrder::CHRONOLOGICAL) = 0;
 };
 
 #endif

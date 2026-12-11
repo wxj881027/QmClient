@@ -1,13 +1,13 @@
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/demo_camera.h>
-#include <game/client/components/qmclient/demo_cut.h>
+#include <game/client/components/qmclient/demo_clips.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
 void CMenus::RenderDemoCameraPanel(CUIRect View, bool Enabled)
 {
 	auto &Camera = GameClient()->m_DemoCamera;
-	View.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.05f), IGraphics::CORNER_ALL, 8.0f);
+	View.Draw(ui_token::replay::CONTROL_FILL_SUBTLE, IGraphics::CORNER_ALL, 8.0f);
 	View.Margin(6.0f, &View);
 	CUIRect Row, Label, Button;
 	View.HSplitTop(18.0f, &Row, &View);
@@ -15,14 +15,14 @@ void CMenus::RenderDemoCameraPanel(CUIRect View, bool Enabled)
 	Ui()->DoLabel(&Label, Localize("Camera path"), 11.0f, TEXTALIGN_ML);
 	static CButtonContainer s_Enabled;
 	if(DoButton_Menu(&s_Enabled, Localize("Enable camera path"), Enabled ? Camera.Enabled() : -1, &Button, BUTTONFLAG_LEFT,
-		   nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, Camera.Enabled() ? ui_token::color::ACCENT_PRIMARY_DIM : ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f), nullptr, 10.0f) &&
+		   nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, Camera.Enabled() ? Ui()->QmControlTheme().m_Selected : ui_token::replay::CONTROL_FILL, nullptr, 10.0f) &&
 		Enabled)
 		Camera.SetEnabled(!Camera.Enabled());
 
 	static CButtonContainer s_aButtons[10];
 	int ButtonIndex = 0;
 	const auto TextButton = [&](const char *pText, int Index, bool Available, bool Active = false) {
-		const ColorRGBA Fill = Active ? ui_token::color::ACCENT_PRIMARY_DIM : ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f);
+		const ColorRGBA Fill = Active ? Ui()->QmControlTheme().m_Selected : ui_token::replay::CONTROL_FILL;
 		const bool Result = DoButton_Menu(&s_aButtons[Index], pText, Enabled && Available ? static_cast<int>(Active) : -1, &Button,
 					    BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, Fill, nullptr, 10.0f) != 0;
 		GameClient()->m_Tooltips.DoToolTip(&s_aButtons[Index], &Button, pText);
@@ -81,7 +81,7 @@ void CMenus::RenderDemoCameraPanel(CUIRect View, bool Enabled)
 	{
 		const auto &Frame = Camera.Track().Frames()[Camera.Selected()];
 		char aTime[32];
-		str_time(qm_demo_cut::ToCentiseconds(static_cast<int64_t>(Frame.m_Tick - PlaybackPlayer()->BaseInfo()->m_FirstTick), Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTime, sizeof(aTime));
+		str_time(qm_demo_clips::ToCentiseconds(static_cast<int64_t>(Frame.m_Tick - PlaybackPlayer()->BaseInfo()->m_FirstTick), Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTime, sizeof(aTime));
 		str_format(aStatus, sizeof(aStatus), Localize("Keyframe %d/%d: %s"), Camera.Selected() + 1, static_cast<int>(Camera.Track().Frames().size()), aTime);
 		// 相机过渡的「停住」不能和工坊的 Hold（按住）共用同一个 Localize identity：
 		// 共用会让两处抢同一份译文，术语修一处就污染另一处。
@@ -105,7 +105,7 @@ void CMenus::RenderDemoCameraPanel(CUIRect View, bool Enabled)
 	{
 		Row.VSplitRight(std::min(80.0f, Row.w * 0.3f), &Row, &Button);
 		static CButtonContainer s_Save;
-		if(DoButton_Menu(&s_Save, Localize("Save"), Enabled ? 0 : -1, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f), nullptr, 10.0f) && Enabled)
+		if(DoButton_Menu(&s_Save, Localize("Save"), Enabled ? 0 : -1, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, 10.0f) && Enabled)
 			Camera.Save();
 	}
 	Ui()->DoLabel(&Row, pStatus, 10.0f, TEXTALIGN_ML, {.m_MaxWidth = Row.w - 4.0f, .m_EllipsisAtEnd = true});

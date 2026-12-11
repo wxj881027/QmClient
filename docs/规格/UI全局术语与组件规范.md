@@ -69,6 +69,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`ui_token::hud::font::DEBUG_PRESET` 选字体，`ui_token::hud::font::DebugSize` 按 HUD、菜单或像素视口换算小字档（`src/game/client/QmUi/UiTokens.h`）。引擎统计、游戏诊断和菜单控件信息都按可用行宽绘制。
 - 禁止的反面写法：诊断字段各自写固定字号，或让图标字体状态泄漏到诊断字段。
 
+#### 回放工作台与导出中心（Replay workbench and export center）
+
+- 定义：时间标尺、标记轨、片段轨和镜头轨共享源回放的 tick 坐标。底部工作台的侧栏展示导出顺序，窄屏可切换到独立清单。播放器与回放浏览器共用导出中心。
+- 唯一实现：\`QmUi/QmDemoWorkbench.cpp\`、\`QmUi/QmDemoExport.cpp\`、\`qm_demo_clips::CTimeline\` 和 \`qm_demo_clips::DockLayout\`。控件使用 \`DoButton_Menu\`、\`DoSegmentedChoice\`、\`ui_widget::InputField\` 与 \`CScrollRegion\`。布局与轨道角色取 \`ui_token::panel\`、\`ui_token::replay\`，选中态跟随主题强调色。
+- 禁止的反面写法：每条轨道单独计算 tick 与屏幕坐标，导出弹窗维护第二套片段列表，或在视频抓帧时渲染导出进度。
+
 ### 2.1a 组件角色色（component role colors）
 
 - 定义：某块 UI 自己的身份色（不应随界面主题变化的部分）放在该组件自己的 `ui_token::` 命名空间；调用点只引用语义名，不写数字，也不把组件色塞进全局色表。

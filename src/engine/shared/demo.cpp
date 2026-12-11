@@ -993,7 +993,7 @@ bool CDemoPlayer::DoTick()
 				Pause();
 				// Stop rendering when reaching end of file
 #if defined(CONF_VIDEORECORDER)
-				if(m_UseVideo && IVideo::Current())
+				if(m_UseVideo && IVideo::Current() && !m_KeepOpenAtVideoEnd)
 					Stop();
 #endif
 			}
@@ -1799,7 +1799,7 @@ bool CDemoEditor::Slice(const char *pDemo, const char *pDst, int StartTick, int 
 {
 	try
 	{
-		return SliceImpl(pDemo, pDst, std::vector<SDemoSliceSegment>{{StartTick, EndTick}}, pfnFilter, pUser);
+		return SliceImpl(pDemo, pDst, std::vector<SDemoSliceSegment>{{StartTick, EndTick}}, pfnFilter, pUser, EDemoSliceOrder::CHRONOLOGICAL);
 	}
 	catch(...)
 	{
@@ -1807,11 +1807,11 @@ bool CDemoEditor::Slice(const char *pDemo, const char *pDst, int StartTick, int 
 	}
 }
 
-bool CDemoEditor::Slice(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser) noexcept
+bool CDemoEditor::Slice(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser, EDemoSliceOrder Order) noexcept
 {
 	try
 	{
-		return SliceImpl(pDemo, pDst, vSegments, pfnFilter, pUser);
+		return SliceImpl(pDemo, pDst, vSegments, pfnFilter, pUser, Order);
 	}
 	catch(...)
 	{
@@ -1819,7 +1819,7 @@ bool CDemoEditor::Slice(const char *pDemo, const char *pDst, const std::vector<S
 	}
 }
 
-bool CDemoEditor::SliceImpl(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser)
+bool CDemoEditor::SliceImpl(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser, EDemoSliceOrder Order)
 {
 	// 播放器约 322KB、记录器约 65KB：macOS/iOS 的普通线程栈只有 512KB，作业线程正是
 	// 这种栈，放栈上必然撞保护页（表现为 SIGBUS）。两者都放堆上，用法保持不变。
@@ -1842,6 +1842,8 @@ bool CDemoEditor::SliceImpl(const char *pDemo, const char *pDst, const std::vect
 	{
 		const int StartTick = Segment.m_StartTick == -1 ? pInfo->m_Info.m_FirstTick : Segment.m_StartTick;
 		const int EndTick = Segment.m_EndTick == -1 ? pInfo->m_Info.m_LastTick : Segment.m_EndTick;
+		if(Order == EDemoSliceOrder::AS_GIVEN && (StartTick < pInfo->m_Info.m_FirstTick || EndTick > pInfo->m_Info.m_LastTick || StartTick > EndTick))
+			return false;
 		if(StartTick > EndTick)
 			continue;
 		if(StartTick < MIN_TICK || EndTick >= MAX_TICK)
@@ -1850,11 +1852,12 @@ bool CDemoEditor::SliceImpl(const char *pDemo, const char *pDst, const std::vect
 	}
 	if(vNormalizedSegments.empty())
 		vNormalizedSegments.push_back({pInfo->m_Info.m_FirstTick, pInfo->m_Info.m_LastTick});
-	std::sort(vNormalizedSegments.begin(), vNormalizedSegments.end(), [](const SDemoSliceSegment &Left, const SDemoSliceSegment &Right) {
-		if(Left.m_StartTick != Right.m_StartTick)
-			return Left.m_StartTick < Right.m_StartTick;
-		return Left.m_EndTick < Right.m_EndTick;
-	});
+	if(Order == EDemoSliceOrder::CHRONOLOGICAL)
+		std::sort(vNormalizedSegments.begin(), vNormalizedSegments.end(), [](const SDemoSliceSegment &Left, const SDemoSliceSegment &Right) {
+			if(Left.m_StartTick != Right.m_StartTick)
+				return Left.m_StartTick < Right.m_StartTick;
+			return Left.m_EndTick < Right.m_EndTick;
+		});
 
 	// 使用原片段长度拼接，先检查完整输出范围，不能靠整数截断改变时轴。
 	int64_t NextOutputTick = vNormalizedSegments[0].m_StartTick;

@@ -75,3 +75,46 @@ void CDemoEdit::Run()
 	{
 	}
 }
+
+CDemoExportJob::CDemoExportJob(const CSnapshotDelta &Delta, const CSnapshotDelta &DeltaSixup, IStorage &Storage,
+	std::string Source, std::string Destination, std::vector<SDemoSliceSegment> vSegments,
+	DEMOFUNC_FILTER pFilter, bool ReplaceExisting, FExportCamera ExportCamera) :
+	m_Delta(Delta),
+	m_DeltaSixup(DeltaSixup),
+	m_Storage(Storage),
+	m_Source(std::move(Source)),
+	m_Destination(std::move(Destination)),
+	m_vSegments(std::move(vSegments)),
+	m_pFilter(pFilter),
+	m_ReplaceExisting(ReplaceExisting),
+	m_ExportCamera(std::move(ExportCamera))
+{
+}
+
+void CDemoExportJob::Run()
+{
+	std::error_code Error;
+	const bool Same = std::filesystem::equivalent(fs_path_from_utf8(m_Source.c_str()), fs_path_from_utf8(m_Destination.c_str()), Error);
+	if(Same || (Error && Error != std::errc::no_such_file_or_directory))
+		return;
+
+	class CExportOperations : public demo_output::COperations
+	{
+		bool m_Replace;
+
+	public:
+		explicit CExportOperations(bool Replace) :
+			m_Replace(Replace) {}
+		bool Publish(const char *pTemporary, const char *pDestination) override
+		{
+			return m_Replace ? COperations::Publish(pTemporary, pDestination) :
+					   fs_move_file_no_replace(pTemporary, pDestination) == 0;
+		}
+	} Operations(m_ReplaceExisting);
+
+	CDemoEditor Editor;
+	Editor.Init(&m_Delta, &m_DeltaSixup, &m_Storage, nullptr, &Operations);
+	if(!Editor.Slice(m_Source.c_str(), m_Destination.c_str(), m_vSegments, m_pFilter, nullptr, EDemoSliceOrder::AS_GIVEN))
+		return;
+	m_Result = !m_ExportCamera || m_ExportCamera() ? EResult::SAVED : EResult::CAMERA_FAILED;
+}

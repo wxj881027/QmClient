@@ -196,3 +196,43 @@ TEST(VideoExportTask, SegmentPlanningAvoidsTickAndDurationOverflow)
 	ASSERT_EQ(vLong.size(), 1u);
 	EXPECT_EQ(vLong[0].m_EndTick, End);
 }
+
+TEST(VideoExport, ClipPlanKeepsCustomOrderAndSplitsLongClipsInternally)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 2);
+	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
+		{{700, 940}, {110, 180}}, {{"clips", "/videos/clips.mp4", false}}};
+	ASSERT_TRUE(pTask->ConfigureClips(Request));
+	const auto &vSegments = pTask->Segments();
+	ASSERT_EQ(vSegments.size(), 4u);
+	EXPECT_EQ(vSegments[0].m_StartTick, 700);
+	EXPECT_EQ(vSegments[1].m_StartTick, 800);
+	EXPECT_EQ(vSegments[2].m_EndTick, 940);
+	EXPECT_EQ(vSegments[3].m_StartTick, 110);
+	ASSERT_EQ(pTask->Outputs().size(), 1u);
+	EXPECT_EQ(pTask->Outputs()[0].m_EndSegment, 4);
+}
+
+TEST(VideoExport, SeparateOutputsGroupAllPartsOfEachUserClip)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 2);
+	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::SEPARATE_FILES,
+		{{700, 940}, {110, 180}}, {{"finish", "/videos/finish.mp4", false}, {"start", "/videos/start.mp4", true}}};
+	ASSERT_TRUE(pTask->ConfigureClips(Request));
+	const auto &vOutputs = pTask->Outputs();
+	ASSERT_EQ(vOutputs.size(), 2u);
+	EXPECT_EQ(vOutputs[0].m_Target.m_Name, "finish");
+	EXPECT_EQ(vOutputs[0].m_FirstSegment, 0);
+	EXPECT_EQ(vOutputs[0].m_EndSegment, 3);
+	EXPECT_EQ(vOutputs[1].m_FirstSegment, 3);
+	EXPECT_EQ(vOutputs[1].m_EndSegment, 4);
+}
+
+TEST(VideoExport, ClipSelectionOutsideTheSourceDoesNotFallBackToFullVideo)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 0);
+	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
+		{{700, 1100}}, {{"clips", "/videos/clips.mp4", false}}};
+	EXPECT_FALSE(pTask->ConfigureClips(Request));
+	EXPECT_FALSE(pTask->ExplicitOutputs());
+}

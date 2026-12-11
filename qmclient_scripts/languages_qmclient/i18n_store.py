@@ -90,7 +90,10 @@ def module_name_for_source(source: Path | None) -> str:
         return "tclient"
     if "/menus_browser." in normalized:
         return "server_browser"
-    if "/menus_demo." in normalized or "/QmDemoCameraPanel." in normalized:
+    if normalized.endswith((
+        "/menus_demo.cpp", "/QmDemoCameraPanel.cpp", "/QmDemoWorkbench.cpp",
+        "/QmDemoExport.cpp", "/QmDemoExportVideoSettings.cpp", "/qmclient/demo_export.cpp",
+    )):
         return "demo"
     if (
         "/menus_ingame_touch_controls." in normalized

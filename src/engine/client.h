@@ -21,15 +21,19 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #define CONNECTLINK_DOUBLE_SLASH "ddnet://"
 #define CONNECTLINK_NO_SLASH "ddnet:"
 
 class CCollision;
+class CDemoExportJob;
 class CSnapshot;
 class CSnapshotBuffer;
 class IMap;
 struct SWarning;
+struct SClipVideoExport;
 
 struct SClientSnapshotStats
 {
@@ -236,6 +240,12 @@ public:
 	virtual const char *DemoPlayer_Play(const char *pFilename, int StorageType) = 0;
 #if defined(CONF_VIDEORECORDER)
 	virtual const char *DemoPlayer_Render(const char *pFilename, int StorageType, const char *pVideoName, int SpeedIndex, bool StartPaused = false, float RangeStartSec = -1.0f, float RangeEndSec = -1.0f) = 0;
+	virtual const char *DemoPlayer_RenderClips(const SClipVideoExport &) { return ""; }
+	virtual bool ClipVideoExportActive() const { return false; }
+	virtual int ClipVideoProgress() const { return 0; }
+	virtual std::vector<std::string> TakeClipVideoOutputs() { return {}; }
+	virtual void PauseClipVideoExport(bool) {}
+	virtual void SetDemoExportWindowTitle(const char *) {}
 	// 分段导出的后台拼接是否仍未结束：UI 借此把"渲染完成"推迟到成片真正写出之后。
 	// 默认实现供不支持分段导出的实现（含测试替身）复用。
 	virtual bool VideoExportConcatPending() const { return false; }
@@ -433,6 +443,9 @@ public:
 	virtual bool RaceRecord_IsRecording() = 0;
 	virtual EDemoMarkerResult AddDemoMarker() = 0;
 
+	virtual int DemoSourceStorageType() const { return 0; }
+	virtual std::shared_ptr<CDemoExportJob> StartDemoExport(std::string, std::string, std::vector<SDemoSliceSegment>,
+		DEMOFUNC_FILTER, bool, std::function<bool()>) { return {}; }
 	virtual void DemoSliceBegin() = 0;
 	virtual void DemoSliceEnd() = 0;
 	virtual bool DemoSlice(const char *pDstPath, CLIENTFUNC_FILTER pfnFilter, void *pUser) = 0;
@@ -543,6 +556,7 @@ public:
 	virtual void OnConnected() = 0;
 	virtual void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) = 0;
 	virtual void OnClientBrandsMessage(CUnpacker *pUnpacker) = 0;
+	virtual void OnDemoClipPoint(bool, int) {}
 	virtual bool OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker) = 0;
 	virtual void ResetDemoPlaybackState() = 0;
 	virtual void OnPredict() = 0;

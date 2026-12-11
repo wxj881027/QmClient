@@ -9,7 +9,6 @@
 #include "qmclient/playback_shortcuts.h"
 #include "qmclient/pose_capture.h"
 #include "qmclient/rank_demo_manifest.h"
-#include "qmclient/video_preset_labels.h"
 
 #include <base/hash.h>
 #include <base/math.h>
@@ -26,11 +25,6 @@
 #include <engine/shared/snapshot.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
-#if defined(CONF_VIDEORECORDER)
-#include <engine/client/video_encoder.h>
-
-#include <game/client/QmUi/QmDemoEncoderChoices.h>
-#endif
 
 #include <generated/client_data.h>
 
@@ -282,18 +276,9 @@ void CMenus::RenderDemoCard(const CUIRect &Rect)
 	Inner.Draw(BlurSupported ? ui_token::replay::CARD_FILL_BLURRED : ui_token::replay::CARD_FILL_OPAQUE, IGraphics::CORNER_ALL, qm_demo_ui::CARD_INNER_RADIUS);
 }
 
-void CMenus::RenderDemoDisplayToggle(const CUIRect &Rect, bool &Expanded, CButtonContainer &Button, bool Enabled)
+void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithToggles, CConfig *pExportOptions)
 {
-	Enabled = Enabled && !Ui()->IsPopupOpen();
-	if(DoButton_Menu(&Button, Localize("Demo display"), Enabled ? 0 : -1, &Rect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, qm_demo_ui::CONTROL_RADIUS, 0.0f, Expanded ? ui_token::color::ACCENT_PRIMARY_DIM.WithAlpha(0.18f) : ui_token::replay::CONTROL_FILL, nullptr, qm_demo_ui::CONTROL_FONT_SIZE) && Enabled)
-		Expanded = !Expanded;
-	CUIRect Arrow;
-	Rect.VSplitRight(22.0f, nullptr, &Arrow);
-	Ui()->DoLabel(&Arrow, Expanded ? "-" : "+", 12.0f, TEXTALIGN_MC);
-}
-
-void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithToggles)
-{
+	CConfig &Config = pExportOptions ? *pExportOptions : g_Config;
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
 	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
@@ -314,7 +299,7 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 		Ui()->DoLabel(&Label, pLabel, LabelFontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
 
 		CUIRect Slots[8];
-		const float Gap = 4.0f;
+		const float Gap = std::min(ui_token::spacing::XS, Options.w / (2.0f * Count));
 		const float SlotWidth = (Options.w - Gap * (Count - 1)) / Count;
 		for(int i = 0; i < Count; ++i)
 			Slots[i] = {Options.x + (SlotWidth + Gap) * i, Options.y, SlotWidth, Options.h};
@@ -345,11 +330,11 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	};
 	static CButtonContainer s_aDirectionButtons[4], s_aStrongWeakButtons[3], s_aScopeButtons[5];
 	const char *apDirection[] = {Localize("None", "Show players' key presses"), Localize("Others", "Show players' key presses"), Localize("All", "Show players' key presses"), Localize("Own", "Show players' key presses")};
-	Segments(Localize("Show key presses"), &g_Config.m_QmDemoShowDirection, apDirection, std::size(apDirection), s_aDirectionButtons);
+	Segments(Localize("Show key presses"), &Config.m_QmDemoShowDirection, apDirection, std::size(apDirection), s_aDirectionButtons);
 	const char *apStrength[] = {Localize("Off"), Localize("Icons"), Localize("Icon and number")};
-	Segments(Localize("Strong Weak Hook"), &g_Config.m_QmDemoShowStrongWeak, apStrength, std::size(apStrength), s_aStrongWeakButtons);
+	Segments(Localize("Strong Weak Hook"), &Config.m_QmDemoShowStrongWeak, apStrength, std::size(apStrength), s_aStrongWeakButtons);
 	const char *apScope[] = {Localize("Self"), Localize("Others"), Localize("Strong hook"), Localize("Weak hook"), Localize("All")};
-	Segments(Localize("Hook strength scope"), &g_Config.m_QmDemoStrongWeakScope, apScope, std::size(apScope), s_aScopeButtons);
+	Segments(Localize("Hook strength scope"), &Config.m_QmDemoStrongWeakScope, apScope, std::size(apScope), s_aScopeButtons);
 
 	// 渲染回放弹窗的 HUD 与聊天开关由主区提供，显示分组内不重复绘制。
 	if(!WithToggles)
@@ -363,756 +348,19 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	Context.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
 	CUIRect Hud, Chat;
-	Row.VSplitMid(&Hud, &Chat, 16.0f);
+	Row.VSplitMid(&Hud, &Chat, std::min(ui_token::spacing::LG, Row.w * 0.1f));
 	const auto Toggle = [&](CUIRect Rect, const char *pLabel, int *pValue) {
 		CUIRect Switch;
-		Rect.VSplitRight(34.0f, &Rect, &Switch);
+		Rect.VSplitRight(std::min(34.0f, Rect.w * 0.5f), &Rect, &Switch);
 		Switch.HMargin(2.0f, &Switch);
 		Ui()->DoLabel(&Rect, pLabel, LabelFontSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w - 4.0f});
 		bool Value = *pValue != 0;
 		if(ui_widget::Toggle(Context, pValue, &Value, Switch, Enabled))
 			*pValue = Value;
 	};
-	const auto Bindings = qm_demo_display::ConfigBindings(g_Config, GameClient()->ReplaySessionStatus().ViewMode());
+	const auto Bindings = qm_demo_display::ConfigBindings(Config, GameClient()->ReplaySessionStatus().ViewMode());
 	Toggle(Hud, Localize("Show ingame HUD"), Bindings.m_pHud);
 	Toggle(Chat, Localize("Show chat"), Bindings.m_pChat);
-}
-
-#if defined(CONF_VIDEORECORDER)
-// 渲染回放弹窗中的视频导出分组：分辨率/编码器/容器/画质/导出预设/GOP/名称/范围。
-// 所有行共用 20 高控件与 4 间距；分辨率在普通状态只显示下拉框，选“自定义”后
-// 左侧展开两个等宽输入框，下拉框移到右侧。
-void CMenus::RenderDemoExportSettings(CUIRect View)
-{
-	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-
-	constexpr float FontSize = 11.5f;
-	constexpr float LabelWidth = 140.0f;
-	constexpr float TipWidth = 360.0f;
-
-	IUiContext InputCtx;
-	InputCtx.m_pUi = Ui();
-	InputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	InputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	InputCtx.m_ScopeHash = MakeUiScopeHash("demo_export_input");
-	InputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-
-	static char s_aRowTipIds[10];
-	CUIRect Row, Label, Control;
-
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	// 标题右侧的 ⓘ 打开完整导出说明；和设置卡一致，面板只是解释，不承载操作。
-	CUIRect TitleRow = Row, InfoButton;
-	Row.VSplitRight(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &TitleRow, &InfoButton);
-	const float InfoSize = std::min(InfoButton.w, InfoButton.h);
-	InfoButton = {InfoButton.x + (InfoButton.w - InfoSize) * 0.5f, InfoButton.y + (InfoButton.h - InfoSize) * 0.5f, InfoSize, InfoSize};
-	Ui()->DoLabel(&TitleRow, Localize("Video export"), 11.0f, TEXTALIGN_ML);
-	static CButtonContainer s_VideoExportGuideButton;
-	if(Ui()->DoButton_QmIcon(&s_VideoExportGuideButton, EQmIcon::INFO, FontIcons::FONT_ICON_INFO, 0, &InfoButton, BUTTONFLAG_LEFT))
-		OpenWikiDocumentPopup(SettingsUiContext("qm_demo_export_wiki"), qm_wiki_docs::VideoExport());
-	GameClient()->m_Tooltips.DoToolTip(&s_VideoExportGuideButton, &InfoButton, Localize("Open the guide"));
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
-
-	// 分辨率：固定档位下拉；自定义时左侧两个等宽输入框，中间乘号，右侧下拉框。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect ResolutionRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Output resolution"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	if(m_DemoRenderResolutionPreset < 0 || m_DemoRenderResolutionPreset >= qm_demo_ui::RESOLUTION_PRESET_COUNT)
-		m_DemoRenderResolutionPreset = qm_demo_ui::MatchResolutionPreset(str_toint(m_DemoRenderOutputWidth.GetString()), str_toint(m_DemoRenderOutputHeight.GetString()));
-	const int CurrentResolution = std::clamp(m_DemoRenderResolutionPreset, 0, qm_demo_ui::RESOLUTION_PRESET_COUNT - 1);
-	const bool CustomResolution = CurrentResolution == qm_demo_ui::RESOLUTION_PRESET_CUSTOM;
-	qm_demo_ui::SResolutionControlLayout ResolutionLayout = qm_demo_ui::ResolutionControlLayout(Control, CustomResolution);
-
-	static CUi::SDropDownState s_ResolutionDropDownState;
-	char aaResolutionLabels[qm_demo_ui::RESOLUTION_PRESET_COUNT][64];
-	const char *apResolutionLabels[qm_demo_ui::RESOLUTION_PRESET_COUNT];
-	str_format(aaResolutionLabels[0], sizeof(aaResolutionLabels[0]), "%s (%d × %d)", Localize("Follow window"), Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
-	apResolutionLabels[0] = aaResolutionLabels[0];
-	for(int i = 1; i < qm_demo_ui::RESOLUTION_PRESET_CUSTOM; ++i)
-	{
-		str_format(aaResolutionLabels[i], sizeof(aaResolutionLabels[i]), "%d × %d", qm_demo_ui::RESOLUTION_PRESETS[i].m_Width, qm_demo_ui::RESOLUTION_PRESETS[i].m_Height);
-		apResolutionLabels[i] = aaResolutionLabels[i];
-	}
-	str_format(aaResolutionLabels[qm_demo_ui::RESOLUTION_PRESET_CUSTOM], sizeof(aaResolutionLabels[0]), "%s", Localize("Custom"));
-	apResolutionLabels[qm_demo_ui::RESOLUTION_PRESET_CUSTOM] = aaResolutionLabels[qm_demo_ui::RESOLUTION_PRESET_CUSTOM];
-
-	CUi::SDropDownProperties ResolutionDropDownProps;
-	ResolutionDropDownProps.m_FontSize = FontSize;
-	const int NewResolution = Ui()->DoDropDown(&ResolutionLayout.m_DropDown, CurrentResolution, apResolutionLabels, qm_demo_ui::RESOLUTION_PRESET_COUNT, s_ResolutionDropDownState, ResolutionDropDownProps);
-	if(NewResolution != CurrentResolution)
-	{
-		m_DemoRenderResolutionPreset = NewResolution;
-		if(NewResolution == 0)
-		{
-			m_DemoRenderOutputWidth.Clear();
-			m_DemoRenderOutputHeight.Clear();
-		}
-		else if(NewResolution == qm_demo_ui::RESOLUTION_PRESET_CUSTOM)
-		{
-			char aValue[8];
-			if(m_DemoRenderOutputWidth.IsEmpty())
-			{
-				str_format(aValue, sizeof(aValue), "%d", Graphics()->ScreenWidth());
-				m_DemoRenderOutputWidth.Set(aValue);
-			}
-			if(m_DemoRenderOutputHeight.IsEmpty())
-			{
-				str_format(aValue, sizeof(aValue), "%d", Graphics()->ScreenHeight());
-				m_DemoRenderOutputHeight.Set(aValue);
-			}
-		}
-		else
-		{
-			char aValue[8];
-			str_format(aValue, sizeof(aValue), "%d", qm_demo_ui::RESOLUTION_PRESETS[NewResolution].m_Width);
-			m_DemoRenderOutputWidth.Set(aValue);
-			str_format(aValue, sizeof(aValue), "%d", qm_demo_ui::RESOLUTION_PRESETS[NewResolution].m_Height);
-			m_DemoRenderOutputHeight.Set(aValue);
-		}
-	}
-
-	if(CustomResolution)
-	{
-		ui_widget::SInputFieldOptions WidthOptions;
-		WidthOptions.m_pPlaceholder = Localize("Width");
-		WidthOptions.m_FontSize = FontSize;
-		WidthOptions.m_TextAlign = TEXTALIGN_MC;
-		ui_widget::InputField(InputCtx, &m_DemoRenderOutputWidth, ResolutionLayout.m_WidthInput, WidthOptions);
-		Ui()->DoLabel(&ResolutionLayout.m_Separator, "×", FontSize, TEXTALIGN_MC);
-		ui_widget::SInputFieldOptions HeightOptions;
-		HeightOptions.m_pPlaceholder = Localize("Height");
-		HeightOptions.m_FontSize = FontSize;
-		HeightOptions.m_TextAlign = TEXTALIGN_MC;
-		ui_widget::InputField(InputCtx, &m_DemoRenderOutputHeight, ResolutionLayout.m_HeightInput, HeightOptions);
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[0], &ResolutionRow, Localize("Choose a preset, or Custom to enter width and height. Follow window uses the current render size."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 编码器探测和选项准备失败不发布半列表，后续帧沿原入口重试。
-	const std::vector<video_encoder::SProbeResult> &vProbed = video_encoder::ProbeEncoders();
-	static CUi::SDropDownState s_EncoderDropDownState;
-	static CQmDemoEncoderChoices s_EncoderChoices;
-	const char *pDefaultEncoderLabel = Localize("Default (software)");
-	const bool EncoderChoicesReady = s_EncoderChoices.TryBuild(vProbed, pDefaultEncoderLabel);
-	// 下拉显示的是具体编码器；配置里可能是家族别名（h264/hevc/av1），先解析再匹配，
-	// 否则选了「高效高画质」预设后下拉会错误地停在「Default (software)」上。
-	char aResolvedEncoder[48];
-	const char *pEncoderForMatch = m_DemoRenderEncoder.GetString();
-	if(!vProbed.empty() && video_encoder::ResolveEncoderAlias(pEncoderForMatch, aResolvedEncoder, sizeof(aResolvedEncoder)))
-		pEncoderForMatch = aResolvedEncoder;
-	const int CurrentEncoder = s_EncoderChoices.FindSelection(pEncoderForMatch);
-
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect EncoderRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Encoder:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	CUi::SDropDownProperties EncoderDropDownProps;
-	EncoderDropDownProps.m_FontSize = FontSize;
-	EncoderDropDownProps.m_Enabled = EncoderChoicesReady;
-	const char *apEncoderFallback[] = {pEncoderForMatch[0] ? pEncoderForMatch : pDefaultEncoderLabel};
-	const int NewEncoder = Ui()->DoDropDown(&Control, CurrentEncoder,
-		EncoderChoicesReady ? s_EncoderChoices.Names() : apEncoderFallback,
-		EncoderChoicesReady ? s_EncoderChoices.Num() : 1, s_EncoderDropDownState, EncoderDropDownProps);
-	const char *pNewEncoder = s_EncoderChoices.Encoder(NewEncoder);
-	if(EncoderChoicesReady && pNewEncoder && NewEncoder != CurrentEncoder)
-	{
-		m_DemoRenderEncoder.Set(pNewEncoder);
-		// 手动改编码器 → 导出预设回到自定义，Ok 时兜底不再覆盖用户选择。
-		m_DemoRenderPresetSel = 0;
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[1], &EncoderRow, Localize("Encoder used for export. Hardware encoders appear only when available."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 画质：0-51，留空沿用下方视频编码 CRF；ProRes 的质量由 profile 固定。
-	const video_encoder::SProbeResult *pSelected = vProbed.empty() ? nullptr : video_encoder::FindProbed(pEncoderForMatch);
-	const bool FixedQuality = pSelected && pSelected->m_Available && pSelected->m_QualityKind == video_encoder::EQualityKind::NONE;
-	const char *pQualityLabel = Localize("Quality (CRF):");
-	if(pSelected && pSelected->m_Available)
-	{
-		switch(pSelected->m_QualityKind)
-		{
-		case video_encoder::EQualityKind::CQ_NVENC: pQualityLabel = Localize("Quality (CQ):"); break;
-		case video_encoder::EQualityKind::CQP_AMF: pQualityLabel = Localize("Quality (QP):"); break;
-		case video_encoder::EQualityKind::ICQ_QSV: pQualityLabel = Localize("Quality (ICQ):"); break;
-		case video_encoder::EQualityKind::Q_VT: pQualityLabel = Localize("Quality:"); break;
-		case video_encoder::EQualityKind::NONE: pQualityLabel = Localize("Quality (fixed):"); break;
-		default: break;
-		}
-	}
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect QualityRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, pQualityLabel, FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	if(FixedQuality)
-	{
-		CUIRect FixedControl = Control;
-		FixedControl.Draw(ui_token::replay::CONTROL_FILL_SUBTLE, IGraphics::CORNER_ALL, qm_demo_ui::SEEK_ROUNDING);
-		FixedControl.VMargin(8.0f, &FixedControl);
-		Ui()->DoLabel(&FixedControl, "—", FontSize, TEXTALIGN_MC);
-	}
-	else
-	{
-		ui_widget::SInputFieldOptions QualityOptions;
-		QualityOptions.m_pPlaceholder = Localize("0-51, empty = default");
-		QualityOptions.m_FontSize = FontSize;
-		ui_widget::InputField(InputCtx, &m_DemoRenderQuality, Control, QualityOptions);
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[2], &QualityRow, FixedQuality ? Localize("Quality is fixed by the selected format.") : Localize("Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 色彩采样：4:2:0 最兼容；4:4:4 保留完整色度，细线、彩色小字与描边最清楚。
-	static CUi::SDropDownState s_PixelFormatDropDownState;
-	const char *const apPixelFormatLabels[] = {
-		Localize("Auto"),
-		Localize("4:2:0 (most compatible)"),
-		Localize("4:2:2 (editing)"),
-		Localize("4:4:4 (best details)"),
-	};
-	const int CurrentPixelFormat = std::clamp(m_DemoRenderPixelFormat >= 0 ? m_DemoRenderPixelFormat : g_Config.m_QmVideoPixelFormat, 0, 3);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect PixelFormatRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Color sampling:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	CUi::SDropDownProperties PixelFormatDropDownProps;
-	PixelFormatDropDownProps.m_FontSize = FontSize;
-	const int NewPixelFormat = Ui()->DoDropDown(&Control, CurrentPixelFormat, apPixelFormatLabels, (int)std::size(apPixelFormatLabels), s_PixelFormatDropDownState, PixelFormatDropDownProps);
-	if(NewPixelFormat != CurrentPixelFormat)
-	{
-		m_DemoRenderPixelFormat = NewPixelFormat;
-		// 手动改采样格式 → 导出预设回到自定义。
-		m_DemoRenderPresetSel = 0;
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[8], &PixelFormatRow, Localize("Chroma sampling. 4:2:0 is smallest and most compatible; 4:4:4 keeps full color detail for thin lines and small colored text. Rendering is 8-bit, so 10-bit formats do not add detail by themselves."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 导出抗锯齿：与全局 FSAA 分家的独立档位。跟随全局沿用窗口帧缓冲（窗口开 AA 导出就带）；
-	// 显式档位（含「关」）整段录制画进离屏多采样目标，游玩可以关 AA 保帧率、导出单独开。
-	static CUi::SDropDownState s_VideoFsaaDropDownState;
-	const char *const apVideoFsaaLabels[] = {
-		Localize("Follow graphics setting"),
-		Localize("Off"),
-		"2x",
-		"4x",
-		"8x",
-	};
-	int CurrentVideoFsaa = 0;
-	const int EffectiveVideoFsaa = m_DemoRenderFsaa != -2 ? m_DemoRenderFsaa : g_Config.m_QmVideoFsaa;
-	for(int i = 0; i < (int)std::size(qm_demo_ui::VIDEO_FSAA_CHOICES); ++i)
-	{
-		if(qm_demo_ui::VIDEO_FSAA_CHOICES[i] == EffectiveVideoFsaa)
-			CurrentVideoFsaa = i;
-	}
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect VideoFsaaRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Anti-aliasing:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	CUi::SDropDownProperties VideoFsaaDropDownProps;
-	VideoFsaaDropDownProps.m_FontSize = FontSize;
-	const int NewVideoFsaa = Ui()->DoDropDown(&Control, CurrentVideoFsaa, apVideoFsaaLabels, (int)std::size(apVideoFsaaLabels), s_VideoFsaaDropDownState, VideoFsaaDropDownProps);
-	if(NewVideoFsaa != CurrentVideoFsaa)
-	{
-		m_DemoRenderFsaa = qm_demo_ui::VIDEO_FSAA_CHOICES[NewVideoFsaa];
-		// 抗锯齿只影响导出画面不影响编码参数，不把预设切回自定义（与分辨率行同策略）。
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[9], &VideoFsaaRow, Localize("Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 容器：自定义预设下可换 mp4/mov/mkv；导出文件后缀跟随此选择。
-	static CUi::SDropDownState s_ContainerDropDownState;
-	static const char *const s_apContainers[] = {"MP4", "MOV", "MKV"};
-	static const char *const s_apContainerValues[] = {"mp4", "mov", "mkv"};
-	int ContainerSelection = 0;
-	for(int i = 0; i < (int)std::size(s_apContainerValues); ++i)
-	{
-		if(str_comp(s_apContainerValues[i], m_DemoRenderContainer.GetString()) == 0)
-			ContainerSelection = i;
-	}
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect ContainerRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Container:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	CUi::SDropDownProperties ContainerDropDownProps;
-	ContainerDropDownProps.m_FontSize = FontSize;
-	const int NewContainer = Ui()->DoDropDown(&Control, ContainerSelection, s_apContainers, (int)std::size(s_apContainers), s_ContainerDropDownState, ContainerDropDownProps);
-	if(NewContainer != ContainerSelection)
-	{
-		m_DemoRenderContainer.Set(s_apContainerValues[NewContainer]);
-		// 手动改容器 → 导出预设回到自定义。
-		m_DemoRenderPresetSel = 0;
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[3], &ContainerRow, Localize("Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 导出预设：选择即展开为编码器+容器组合；自定义时三项独立可选。
-	static CUi::SDropDownState s_ExportPresetDropDownState;
-	const char *const apExportPresets[] = {
-		Localize("Custom"),
-		Localize("Daily (H.264 / MP4)"),
-		Localize("Efficient sharing (HEVC / MP4)"),
-		Localize("Editing (all-intra H.264 / MP4)"),
-		Localize("Exchange (ProRes 422 HQ / MOV)"),
-		Localize("Best quality (all-intra 4:4:4 / MP4)"),
-		Localize("Fastest (hardware H.264 / MP4)"),
-	};
-	if(m_DemoRenderContainer.IsEmpty())
-		m_DemoRenderContainer.Set(g_Config.m_QmVideoContainer[0] != '\0' ? g_Config.m_QmVideoContainer : "mp4");
-	const int CurrentExportPreset = m_DemoRenderPresetSel >= 0 ? m_DemoRenderPresetSel : g_Config.m_QmVideoPreset;
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect ExportPresetRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Export preset:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	CUi::SDropDownProperties ExportPresetDropDownProps;
-	ExportPresetDropDownProps.m_FontSize = FontSize;
-	const int NewExportPreset = Ui()->DoDropDown(&Control, CurrentExportPreset, apExportPresets, (int)std::size(apExportPresets), s_ExportPresetDropDownState, ExportPresetDropDownProps);
-	if(NewExportPreset != CurrentExportPreset)
-	{
-		m_DemoRenderPresetSel = NewExportPreset;
-		// 展开预设：把组合写入弹窗输入，用户可看到并可切回自定义微调。
-		switch(NewExportPreset)
-		{
-		case 1:
-			m_DemoRenderEncoder.Set("");
-			m_DemoRenderContainer.Set("mp4");
-			break;
-		case 2:
-			// 家族别名：运行时按 NVENC → QSV → AMF → VideoToolbox 取第一个可用的，
-			// 没有硬件的机器也不会因为预设写死 nvenc 而导出失败。
-			// 文案是「高效分享」而非「高画质」：HEVC 的优势是同画质体积更小，
-			// 保真上限在剪辑/最高画质预设（全帧内 4:4:4）那里。
-			m_DemoRenderEncoder.Set("hevc");
-			m_DemoRenderContainer.Set("mp4");
-			break;
-		case qm_demo_ui::EXPORT_PRESET_EDITING:
-			m_DemoRenderEncoder.Set("");
-			m_DemoRenderContainer.Set("mp4");
-			break;
-		case 4:
-			m_DemoRenderEncoder.Set("prores_ks");
-			m_DemoRenderContainer.Set("mov");
-			break;
-		case qm_demo_ui::EXPORT_PRESET_BEST_QUALITY:
-			// 最高画质：剪辑组合之上把质量压到 14（肉眼无损档），体积比 18 再大一截。
-			m_DemoRenderEncoder.Set("");
-			m_DemoRenderContainer.Set("mp4");
-			break;
-		case qm_demo_ui::EXPORT_PRESET_FASTEST:
-			// 最快速度：h264 家族别名（硬件优先，无硬件回落软件），质量 23 换编码速度。
-			m_DemoRenderEncoder.Set("h264");
-			m_DemoRenderContainer.Set("mp4");
-			break;
-		default: break;
-		}
-		// 每个预设都显式写回 GOP、采样格式与质量：剪辑/最高画质要全帧内 + 4:4:4，
-		// 其余预设必须清回默认，否则从「剪辑」切到「日常分享」会残留 GOP=1 与 4:4:4，
-		// 得到一份体积暴涨、部分播放器打不开的分享片。质量同理（最快速度的 23 不能
-		// 残留到别的预设）。自定义（0）保留用户当前值。
-		if(NewExportPreset != 0)
-		{
-			char aPresetGop[8];
-			str_format(aPresetGop, sizeof(aPresetGop), "%d", qm_demo_ui::PresetGop(NewExportPreset));
-			m_DemoRenderGop.Set(aPresetGop);
-			m_DemoRenderPixelFormat = qm_demo_ui::PresetPixelFormat(NewExportPreset);
-			const int PresetQualityValue = qm_demo_ui::PresetQuality(NewExportPreset);
-			if(PresetQualityValue >= 0)
-			{
-				char aPresetQuality[8];
-				str_format(aPresetQuality, sizeof(aPresetQuality), "%d", PresetQualityValue);
-				m_DemoRenderQuality.Set(aPresetQuality);
-			}
-			else
-				m_DemoRenderQuality.Clear();
-		}
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[4], &ExportPresetRow, Localize("An export preset applies an encoder, container and quality combination. Choose Custom to edit each setting."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 关键帧间隔：剪辑切点只能落在关键帧上；0 = 编码器默认。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect GopRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Keyframe interval (GOP):"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	ui_widget::SInputFieldOptions GopOptions;
-	GopOptions.m_pPlaceholder = Localize("0 = auto");
-	GopOptions.m_FontSize = FontSize;
-	ui_widget::InputField(InputCtx, &m_DemoRenderGop, Control, GopOptions);
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[5], &GopRow, Localize("Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 视频名称：不含扩展名，扩展名由容器决定。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect NameRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Video name:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	ui_widget::SInputFieldOptions NameOptions;
-	NameOptions.m_pPlaceholder = Localize("Video name");
-	NameOptions.m_FontSize = FontSize;
-	ui_widget::InputField(InputCtx, &m_DemoRenderInput, Control, NameOptions);
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[6], &NameRow, Localize("Output file name without extension."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 导出范围（秒）：留空使用 demo 全范围（分段渲染 M3）。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect RangeRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Export range (seconds):"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	CUIRect RangeStart, RangeEnd;
-	Control.VSplitMid(&RangeStart, &RangeEnd, 10.0f);
-	ui_widget::SInputFieldOptions RangeStartOptions;
-	RangeStartOptions.m_pPlaceholder = Localize("Start (s)");
-	RangeStartOptions.m_FontSize = FontSize;
-	ui_widget::InputField(InputCtx, &m_DemoRenderRangeStart, RangeStart, RangeStartOptions);
-	ui_widget::SInputFieldOptions RangeEndOptions;
-	RangeEndOptions.m_pPlaceholder = Localize("End (s)");
-	RangeEndOptions.m_FontSize = FontSize;
-	ui_widget::InputField(InputCtx, &m_DemoRenderRangeEnd, RangeEnd, RangeEndOptions);
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[7], &RangeRow, Localize("Optional export range in seconds. Leave empty to export the whole demo."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-}
-
-// 渲染回放弹窗中的播放选项：纯净渲染开关、三个录制开关、速度与暂停控制。
-void CMenus::RenderDemoPlaybackSettings(CUIRect View)
-{
-	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-
-	constexpr float FontSize = 11.5f;
-	CUIRect Row, Label;
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Ui()->DoLabel(&Row, Localize("Playback options"), 11.0f, TEXTALIGN_ML);
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
-
-	IUiContext ToggleCtx;
-	ToggleCtx.m_pUi = Ui();
-	ToggleCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	ToggleCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	ToggleCtx.m_ScopeHash = MakeUiScopeHash("demo_playback");
-	ToggleCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-
-	static char s_aPlaybackTipIds[6];
-	const auto Bindings = qm_demo_display::ConfigBindings(g_Config);
-	const auto Toggle = [&](CUIRect Cell, const char *pText, int *pValue, bool InputEnabled = true, bool ForceOff = false) {
-		CUIRect Switch;
-		Cell.VSplitRight(38.0f, &Cell, &Switch);
-		Switch.HMargin(1.0f, &Switch);
-		SLabelProperties LabelProps;
-		LabelProps.m_MaxWidth = Cell.w - 4.0f;
-		if(ForceOff)
-			LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		Ui()->DoLabel(&Cell, pText, FontSize, TEXTALIGN_ML, LabelProps);
-		bool Value = ForceOff ? false : *pValue != 0;
-		if(ui_widget::Toggle(ToggleCtx, pValue, &Value, Switch, InputEnabled && !ForceOff))
-			*pValue = Value;
-	};
-
-	// 仅渲染 demo：导出开始后不再把 HUD、聊天、旁观信息和操作提示录进视频。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect RenderDemoOnlyRow = Row;
-	CUIRect RenderDemoOnlyLabel = Row;
-	CUIRect RenderDemoOnlySwitch;
-	RenderDemoOnlyLabel.VSplitRight(38.0f, &RenderDemoOnlyLabel, &RenderDemoOnlySwitch);
-	RenderDemoOnlySwitch.HMargin(1.0f, &RenderDemoOnlySwitch);
-	Ui()->DoLabel(&RenderDemoOnlyLabel, Localize("Render demo only"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = RenderDemoOnlyLabel.w - 4.0f});
-	bool RenderDemoOnly = g_Config.m_QmVideoRenderDemoOnly != 0;
-	if(ui_widget::Toggle(ToggleCtx, &g_Config.m_QmVideoRenderDemoOnly, &RenderDemoOnly, RenderDemoOnlySwitch, true))
-		g_Config.m_QmVideoRenderDemoOnly = RenderDemoOnly ? 1 : 0;
-	RenderDemoOnly = g_Config.m_QmVideoRenderDemoOnly != 0;
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[0], &RenderDemoOnlyRow, Localize("Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works."), 320.0f);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const float ToggleGap = 12.0f;
-	const float ToggleWidth = (Row.w - 2.0f * ToggleGap) / 3.0f;
-	CUIRect HudCell{Row.x, Row.y, ToggleWidth, Row.h};
-	CUIRect ChatCell{Row.x + ToggleWidth + ToggleGap, Row.y, ToggleWidth, Row.h};
-	CUIRect SoundCell{Row.x + 2.0f * (ToggleWidth + ToggleGap), Row.y, ToggleWidth, Row.h};
-	Toggle(HudCell, Localize("Show ingame HUD"), Bindings.m_pHud, !RenderDemoOnly, RenderDemoOnly);
-	Toggle(ChatCell, Localize("Show chat"), Bindings.m_pChat, !RenderDemoOnly, RenderDemoOnly);
-	Toggle(SoundCell, Localize("Use sounds"), &g_Config.m_ClVideoSndEnable);
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[1], &HudCell, Localize("Include the in-game HUD in the recording."), 220.0f);
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[2], &ChatCell, Localize("Include chat in the recording."), 220.0f);
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[3], &SoundCell, Localize("Include game audio in the recording."), 220.0f);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-
-	// 速度行：左侧说明、数字输入（带 × 单位），随后是回退/暂停/快进图标。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect SpeedRow = Row;
-	CUIRect SpeedLabel, SpeedBox;
-	Row.VSplitLeft(110.0f, &SpeedLabel, &Row);
-	Row.VSplitLeft(8.0f, nullptr, &Row);
-	Row.VSplitLeft(std::min(96.0f, Row.w), &SpeedBox, &Row);
-	Row.VSplitLeft(10.0f, nullptr, &Row);
-	Ui()->DoLabel(&SpeedLabel, Localize("Speed"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = SpeedLabel.w - 4.0f});
-
-	static CLineInputBuffered<16> s_SpeedInput;
-	static int s_LastSpeed = -1;
-	if(m_Speed != s_LastSpeed && !Ui()->IsActiveItem(&s_SpeedInput))
-	{
-		char aSpeed[16];
-		str_format(aSpeed, sizeof(aSpeed), "%g", DEMO_SPEEDS[m_Speed]);
-		s_SpeedInput.Set(aSpeed);
-		s_LastSpeed = m_Speed;
-	}
-	ui_widget::SInputFieldOptions SpeedOptions;
-	SpeedOptions.m_pTrailingText = "×";
-	SpeedOptions.m_InlineTrailingText = true;
-	SpeedOptions.m_TrailingWidth = 12.0f;
-	SpeedOptions.m_FontSize = FontSize;
-	SpeedOptions.m_TextAlign = TEXTALIGN_MC;
-	const auto SpeedResult = ui_widget::InputField(ToggleCtx, &s_SpeedInput, SpeedBox, SpeedOptions);
-	if(SpeedResult.m_Committed)
-	{
-		const float RequestedSpeed = str_tofloat(s_SpeedInput.GetString());
-		if(RequestedSpeed > 0.0f)
-		{
-			int ClosestSpeed = 0;
-			float ClosestDistance = 1e9f;
-			for(int i = 0; i < (int)std::size(DEMO_SPEEDS); ++i)
-			{
-				const float Distance = std::abs((float)DEMO_SPEEDS[i] - RequestedSpeed);
-				if(Distance < ClosestDistance)
-				{
-					ClosestDistance = Distance;
-					ClosestSpeed = i;
-				}
-			}
-			m_Speed = ClosestSpeed;
-		}
-		s_LastSpeed = -1;
-	}
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[4], &SpeedRow, Localize("Export playback speed. The value snaps to the nearest available speed."), 240.0f);
-
-	CUIRect SlowDownButton, PausedButton, FastForwardButton;
-	Row.VSplitLeft(20.0f, &SlowDownButton, &Row);
-	Row.VSplitLeft(5.0f, nullptr, &Row);
-	Row.VSplitLeft(20.0f, &PausedButton, &Row);
-	Row.VSplitLeft(5.0f, nullptr, &Row);
-	Row.VSplitLeft(20.0f, &FastForwardButton, &Row);
-
-	static CButtonContainer s_SlowDownButton;
-	if(Ui()->DoButton_QmIcon(&s_SlowDownButton, EQmIcon::BACKWARD, FONT_ICON_BACKWARD, 0, &SlowDownButton, BUTTONFLAG_LEFT))
-		m_Speed = std::clamp(m_Speed - 1, 0, (int)(std::size(DEMO_SPEEDS) - 1));
-	GameClient()->m_Tooltips.DoToolTip(&s_SlowDownButton, &SlowDownButton, Localize("Slower export playback"));
-
-	static CButtonContainer s_PausedButton;
-	if(Ui()->DoButton_QmIcon(&s_PausedButton, EQmIcon::PAUSE, FONT_ICON_PAUSE, 0, &PausedButton, BUTTONFLAG_LEFT))
-		m_StartPaused ^= 1;
-	GameClient()->m_Tooltips.DoToolTip(&s_PausedButton, &PausedButton, Localize("Start the export paused"));
-
-	static CButtonContainer s_FastForwardButton;
-	if(Ui()->DoButton_QmIcon(&s_FastForwardButton, EQmIcon::FORWARD, FONT_ICON_FORWARD, 0, &FastForwardButton, BUTTONFLAG_LEFT))
-		m_Speed = std::clamp(m_Speed + 1, 0, (int)(std::size(DEMO_SPEEDS) - 1));
-	GameClient()->m_Tooltips.DoToolTip(&s_FastForwardButton, &FastForwardButton, Localize("Faster export playback"));
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-}
-#endif
-
-// 渲染回放弹窗内的视频编码分组：CRF / Preset / 录制帧率，改动即时写 g_Config。
-// 每行两栏：左标签、右控件；数值行用 DoScrollbarH + 数值输入框（ui_widget::IntegerField，
-// 与"视频名称"输入框同族），Preset 用 DoDropDown；三行控件列相互对齐。
-void CMenus::RenderDemoEncodeSettings(CUIRect View)
-{
-	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-
-	constexpr float FontSize = 11.5f;
-	constexpr float LabelWidth = 110.0f;
-	CUIRect Row;
-
-	// 分组标题 + 行尾"恢复推荐"小按钮（CRF / Preset / FPS 一起恢复默认值）。
-	CUIRect ResetButton;
-	const char *pResetLabel = Localize("Restore recommended");
-	const float ResetWidth = std::clamp(TextRender()->TextWidth(10.0f, pResetLabel) + 12.0f, 60.0f, 160.0f);
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Row.VSplitRight(ResetWidth, &Row, &ResetButton);
-	Ui()->DoLabel(&Row, Localize("Video encoding"), 11.0f, TEXTALIGN_ML);
-	static CButtonContainer s_ResetEncodeButton;
-	if(DoButton_Menu(&s_ResetEncodeButton, pResetLabel, 0, &ResetButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ResetButton.h * 0.5f, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, 10.0f))
-	{
-		g_Config.m_ClVideoX264Crf = qm_video_encode::CRF_DEFAULT;
-		g_Config.m_ClVideoX264Preset = qm_video_encode::PRESET_RECOMMENDED;
-		g_Config.m_ClVideoRecorderFPS = qm_video_encode::FPS_DEFAULT;
-	}
-	GameClient()->m_Tooltips.DoToolTip(&s_ResetEncodeButton, &ResetButton, Localize("Restore recommended"));
-
-	// 两栏行：先切行间隔，再切左标签列，右侧整块交给控件。
-	const auto TwoColumn = [&](float Height, const char *pLabel, CUIRect *pControl) {
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-		View.HSplitTop(Height, &Row, &View);
-		CUIRect Label;
-		Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, pControl);
-		Ui()->DoLabel(&Label, pLabel, FontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
-	};
-
-	// 数值输入框与"视频名称"同族（ui_widget 输入框组件）：失焦或回车写回配置，
-	// 非法/越界输入回落钳制值。
-	IUiContext EncodeInputCtx;
-	EncodeInputCtx.m_pUi = Ui();
-	EncodeInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	EncodeInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	EncodeInputCtx.m_ScopeHash = MakeUiScopeHash("demo_encode_input");
-	EncodeInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-
-	// 行尾说明列 + 数值输入框列的固定宽度：三行控件列起点一致——CRF/FPS 滑条同宽、
-	// Preset 下拉与滑条左缘平齐且行尾说明右缘对齐、数值输入框右缘对齐。
-	constexpr float TierWidth = 96.0f;
-	constexpr float ValueWidth = 48.0f;
-
-	// CRF 行：滑条 0-51 + 数值输入框，行尾显示当前档位人话；越低越清晰、文件越大。
-	CUIRect Control, FieldArea, Value, TierLabel;
-	TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, Localize("Video quality CRF"), &Control);
-	Control.VSplitRight(TierWidth, &FieldArea, &TierLabel);
-	TierLabel.VSplitLeft(4.0f, nullptr, &TierLabel);
-	FieldArea.VSplitRight(ValueWidth, &Control, &Value);
-	Value.VSplitLeft(4.0f, nullptr, &Value);
-	static CLineInputNumber s_CrfInput;
-	ui_widget::STextFieldOptions CrfFieldOptions;
-	CrfFieldOptions.m_FontSize = FontSize;
-	CrfFieldOptions.m_TextAlign = TEXTALIGN_MC;
-	ui_widget::IntegerField(EncodeInputCtx, &s_CrfInput, &g_Config.m_ClVideoX264Crf, 0, 51, Value, CrfFieldOptions);
-	const int SliderCrf = std::clamp(g_Config.m_ClVideoX264Crf, 0, 51);
-	const int NewCrf = CUi::ms_LinearScrollbarScale.ToAbsolute(Ui()->DoScrollbarH(&g_Config.m_ClVideoX264Crf, &Control, CUi::ms_LinearScrollbarScale.ToRelative(SliderCrf, 0, 51)), 0, 51);
-	if(NewCrf != SliderCrf)
-		g_Config.m_ClVideoX264Crf = NewCrf;
-	GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClVideoX264Crf, &Row, Localize("Lower means better quality and larger files; 18 is recommended"));
-	Ui()->DoLabel(&TierLabel, qm_video_encode::QmVideoCrfTierLabel(g_Config.m_ClVideoX264Crf), FontSize, TEXTALIGN_MR, {.m_MaxWidth = TierLabel.w - 2.0f});
-
-	// Preset 行：独立下拉（选项自带名称+说明），行尾跟随显示当前选中的说明；
-	// placebo（最慢，官方不推荐）说明红色警示。
-	CUIRect HintLabel;
-	TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, Localize("Render preset"), &Control);
-	Control.VSplitRight(TierWidth + ValueWidth, &Control, &HintLabel);
-	HintLabel.VSplitLeft(4.0f, nullptr, &HintLabel);
-	static std::vector<std::string> s_vPresetLabels;
-	static std::vector<const char *> s_vpPresetLabels;
-	s_vPresetLabels.resize(qm_video_encode::PRESET_COUNT);
-	s_vpPresetLabels.resize(qm_video_encode::PRESET_COUNT);
-	for(int i = 0; i < qm_video_encode::PRESET_COUNT; ++i)
-	{
-		char aBuf[256];
-		str_format(aBuf, sizeof(aBuf), "%s - %s", qm_video_encode::QmVideoPresetName(i), qm_video_encode::QmVideoPresetHint(i));
-		s_vPresetLabels[i] = aBuf;
-		s_vpPresetLabels[i] = s_vPresetLabels[i].c_str();
-	}
-	static CUi::SDropDownState s_PresetDropDownState;
-	static CScrollRegion s_PresetDropDownScrollRegion;
-	s_PresetDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_PresetDropDownScrollRegion;
-	CUi::SDropDownProperties PresetProps;
-	PresetProps.m_FontSize = FontSize;
-	g_Config.m_ClVideoX264Preset = Ui()->DoDropDown(&Control, g_Config.m_ClVideoX264Preset, s_vpPresetLabels.data(), qm_video_encode::PRESET_COUNT, s_PresetDropDownState, PresetProps);
-	GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClVideoX264Preset, &Row, Localize("Faster presets encode quicker but produce larger files"));
-	const bool PlaceboPreset = g_Config.m_ClVideoX264Preset == qm_video_encode::PRESET_COUNT - 1;
-	const ColorRGBA PreviousColor = TextRender()->GetTextColor();
-	if(PlaceboPreset)
-		TextRender()->TextColor(ui_token::color::DANGER);
-	Ui()->DoLabel(&HintLabel, qm_video_encode::QmVideoPresetHint(g_Config.m_ClVideoX264Preset), FontSize, TEXTALIGN_MR, {.m_MaxWidth = HintLabel.w - 2.0f});
-	TextRender()->TextColor(PreviousColor);
-
-	// 录制帧率行：滑条 30-240 + 数值输入框；输入框允许 1-1000（含滑条外的值），
-	// 滑条只在被拖动时写回，避免覆盖输入框写入的超范围值。
-	CUIRect RangeHint;
-	TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, Localize("Recorder FPS"), &Control);
-	Control.VSplitRight(TierWidth, &FieldArea, &RangeHint);
-	RangeHint.VSplitLeft(4.0f, nullptr, &RangeHint);
-	FieldArea.VSplitRight(ValueWidth, &Control, &Value);
-	Value.VSplitLeft(4.0f, nullptr, &Value);
-	static CLineInputNumber s_FpsInput;
-	ui_widget::STextFieldOptions FpsFieldOptions;
-	FpsFieldOptions.m_FontSize = FontSize;
-	FpsFieldOptions.m_TextAlign = TEXTALIGN_MC;
-	ui_widget::IntegerField(EncodeInputCtx, &s_FpsInput, &g_Config.m_ClVideoRecorderFPS, 1, 1000, Value, FpsFieldOptions);
-	const int SliderFps = std::clamp(g_Config.m_ClVideoRecorderFPS, qm_video_encode::FPS_SLIDER_MIN, qm_video_encode::FPS_SLIDER_MAX);
-	const int NewFps = CUi::ms_LinearScrollbarScale.ToAbsolute(Ui()->DoScrollbarH(&g_Config.m_ClVideoRecorderFPS, &Control, CUi::ms_LinearScrollbarScale.ToRelative(SliderFps, qm_video_encode::FPS_SLIDER_MIN, qm_video_encode::FPS_SLIDER_MAX)), qm_video_encode::FPS_SLIDER_MIN, qm_video_encode::FPS_SLIDER_MAX);
-	if(NewFps != SliderFps)
-		g_Config.m_ClVideoRecorderFPS = NewFps;
-	GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClVideoRecorderFPS, &Row, Localize("Recorded frame rate; higher is smoother and larger"));
-	Ui()->DoLabel(&RangeHint, "1-1000", FontSize, TEXTALIGN_MR, {.m_MaxWidth = RangeHint.w - 2.0f});
-
-	// 导出管线参数：缓冲线程、采集队列、分段，以及 ProRes 档位。
-	// 这些只在启动导出时读取，因此即时写回配置即可，不需要额外的「应用」按钮。
-	const auto DoPipelineIntRow = [&](const char *pLabel, CLineInputNumber &Input, int *pValue, int Min, int Max, const char *pHint, const char *pTip) {
-		CUIRect PipelineControl, PipelineField, PipelineValue, PipelineHint;
-		TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, pLabel, &PipelineControl);
-		PipelineControl.VSplitRight(TierWidth, &PipelineField, &PipelineHint);
-		PipelineHint.VSplitLeft(4.0f, nullptr, &PipelineHint);
-		PipelineField.VSplitRight(ValueWidth, &PipelineField, &PipelineValue);
-		PipelineValue.VSplitLeft(4.0f, nullptr, &PipelineValue);
-		ui_widget::STextFieldOptions PipelineOptions;
-		PipelineOptions.m_FontSize = FontSize;
-		PipelineOptions.m_TextAlign = TEXTALIGN_MC;
-		ui_widget::IntegerField(EncodeInputCtx, &Input, pValue, Min, Max, PipelineValue, PipelineOptions);
-		GameClient()->m_Tooltips.DoToolTip(pValue, &Row, pTip);
-		Ui()->DoLabel(&PipelineHint, pHint, FontSize, TEXTALIGN_MR, {.m_MaxWidth = PipelineHint.w - 2.0f});
-	};
-	static CLineInputNumber s_ConvertThreadsInput;
-	DoPipelineIntRow(Localize("Convert threads"), s_ConvertThreadsInput, &g_Config.m_QmVideoConvertThreads, 1, 8, "1-8",
-		Localize("Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast."));
-	static CLineInputNumber s_QueueFramesInput;
-	DoPipelineIntRow(Localize("Capture queue"), s_QueueFramesInput, &g_Config.m_QmVideoQueueFrames, 2, 32, "2-32",
-		Localize("Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier."));
-	static CLineInputNumber s_SegmentSecondsInput;
-	DoPipelineIntRow(Localize("Segment length (s)"), s_SegmentSecondsInput, &g_Config.m_QmVideoSegmentSeconds, 0, 3600, "0-3600",
-		Localize("Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors."));
-	static CLineInputNumber s_SegmentWarmupInput;
-	DoPipelineIntRow(Localize("Segment warmup (ticks)"), s_SegmentWarmupInput, &g_Config.m_QmVideoSegmentWarmup, 0, 500, "0-500",
-		Localize("Ticks played without recording before each segment so effects and chat state match the segment start. 50 ticks equal one second."));
-
-	// ProRes 档位：-1 = 自动（4:4:4 输入用 4444，其余用 HQ）。
-	static const int s_aProresValues[] = {-1, 0, 1, 2, 3, 4, 5};
-	const char *const apProresLabels[] = {
-		Localize("Auto"),
-		"Proxy",
-		"LT",
-		"422",
-		"HQ",
-		"4444",
-		"4444XQ",
-	};
-	int ProresIndex = 0;
-	for(int i = 0; i < (int)std::size(s_aProresValues); ++i)
-	{
-		if(s_aProresValues[i] == g_Config.m_QmVideoProresProfile)
-		{
-			ProresIndex = i;
-			break;
-		}
-	}
-	CUIRect ProresControl, ProresHint;
-	TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, Localize("ProRes profile"), &ProresControl);
-	ProresControl.VSplitRight(TierWidth, &ProresControl, &ProresHint);
-	ProresHint.VSplitLeft(4.0f, nullptr, &ProresHint);
-	static CUi::SDropDownState s_ProresDropDownState;
-	CUi::SDropDownProperties ProresDropDownProps;
-	ProresDropDownProps.m_FontSize = FontSize;
-	const int NewProres = Ui()->DoDropDown(&ProresControl, ProresIndex, apProresLabels, (int)std::size(apProresLabels), s_ProresDropDownState, ProresDropDownProps);
-	if(NewProres != ProresIndex)
-		g_Config.m_QmVideoProresProfile = s_aProresValues[NewProres];
-	GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmVideoProresProfile, &Row,
-		Localize("ProRes profile for 4:4:4 input; other encoders ignore it."));
-	Ui()->DoLabel(&ProresHint, g_Config.m_QmVideoProresProfile < 0 ? Localize("Auto") : apProresLabels[ProresIndex], FontSize, TEXTALIGN_MR, {.m_MaxWidth = ProresHint.w - 2.0f});
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-}
-
-bool CMenus::DemoFilterChat(const void *pData, int Size, void *pUser)
-{
-	bool DoFilterChat = *(int *)pUser != 0;
-	if(!DoFilterChat)
-	{
-		return false;
-	}
-
-	CUnpacker Unpacker;
-	Unpacker.Reset(pData, Size);
-
-	int Msg = Unpacker.GetInt();
-	int Sys = Msg & 1;
-	Msg >>= 1;
-
-	return !Unpacker.Error() && !Sys && Msg == NETMSGTYPE_SV_CHAT;
 }
 
 IDemoPlayer *CMenus::PlaybackPlayer() const
@@ -1122,7 +370,7 @@ IDemoPlayer *CMenus::PlaybackPlayer() const
 
 bool CMenus::PlaybackShortcutsActive() const
 {
-	return !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_DemoPlayerState == DEMOPLAYER_NONE && g_Config.m_ClDemoKeyboardShortcuts && !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) && !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
+	return !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE && g_Config.m_ClDemoKeyboardShortcuts && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) && !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
 }
 
 bool CMenus::ClaimOnlineReplaySpectatorBind(int Key)
@@ -1141,11 +389,12 @@ bool CMenus::ClaimOnlineReplaySpectatorBind(int Key)
 	return true;
 }
 
-void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek, int TickToSeek)
+void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek, int TickToSeek, bool PreserveClipPreview)
 {
 	if((PositionToSeek >= 0.0f && PositionToSeek <= 1.0f) || TimeToSeek != 0.0f || TickToSeek >= 0)
 	{
-		m_DemoCutPreview.Reset();
+		if(!PreserveClipPreview)
+			m_DemoWorkbench.m_Preview.Reset();
 		if(GameClient()->ReplaySessionStatus().ViewMode())
 		{
 			if(TickToSeek >= 0)
@@ -1194,7 +443,7 @@ bool CMenus::DemoSeekToTick(int Tick)
 
 void CMenus::DemoSeekTick(IDemoPlayer::ETickOffset TickOffset)
 {
-	m_DemoCutPreview.Reset();
+	m_DemoWorkbench.m_Preview.Reset();
 	if(GameClient()->ReplaySessionStatus().ViewMode())
 	{
 		PlaybackPlayer()->SeekTick(TickOffset);
@@ -1274,12 +523,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		m_OnlineReplayControlsGeneration = Generation;
 		m_DemoControlsDragOperation = 0;
 		m_DemoControlsPositionOffset = vec2(0.0f, 0.0f);
-		m_DemoPlayerState = DEMOPLAYER_NONE;
-		ClearDemoCutOverwriteConfirmation();
-		m_DemoCutPreview.Reset();
-		m_vDemoCutSegments.clear();
-		g_Config.m_ClDemoSliceBegin = -1;
-		g_Config.m_ClDemoSliceEnd = -1;
+		ResetDemoWorkbench();
 		m_PrevSeekAmount = -1.0f;
 		m_PausedBeforeSeeking = true;
 		m_DemoTouchSeeking = false;
@@ -1288,19 +532,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const IDemoPlayer::CInfo *pInfo = PlaybackPlayer()->BaseInfo();
 	// 回放控制卡的强调色跟随 qm_ui_accent_color；不能再用写死的蓝色。
 	const ColorRGBA ReplayAccent = Ui()->QmControlTheme().m_Accent;
-	// 查看模式没有源 demo：切片/导出整段隐藏，避免点了没有可导出的文件。
-	const bool ShowCutControls = !OnlineReplay;
-	if(m_DemoCutPreview.Update(pInfo->m_CurrentTick))
-	{
-		const int EndTick = m_DemoCutPreview.EndTick();
-		if(pInfo->m_CurrentTick > EndTick)
-		{
-			const auto FinishedPreview = m_DemoCutPreview;
-			HandleDemoSeeking(-1.0f, 0.0f, EndTick);
-			m_DemoCutPreview = FinishedPreview;
-		}
-		PlaybackPlayer()->Pause();
-	}
+	if(!OnlineReplay)
+		SyncDemoClips();
+	const bool ShowCutControls = !OnlineReplay && !m_DemoWorkbench.m_Source.empty();
 	const int CurrentTick = pInfo->m_CurrentTick - pInfo->m_FirstTick;
 	const int TotalTicks = maximum(1, pInfo->m_LastTick - pInfo->m_FirstTick);
 
@@ -1369,45 +603,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		m_SkipDurationIndex = NumDurationLabels - 1;
 	}
 
-	const auto &&NormalizePendingSlice = [&]() {
-		SDemoCutSegment Range;
-		qm_demo_cut::ResolveRange(g_Config.m_ClDemoSliceBegin, g_Config.m_ClDemoSliceEnd, pInfo->m_FirstTick, pInfo->m_LastTick, Range);
-		return Range;
-	};
-	const auto PreviewCut = [&]() {
-		if(VideoRendering || m_DemoPlayerState != DEMOPLAYER_NONE || Ui()->IsPopupOpen())
-			return;
-		if(m_DemoCutPreview.IsActive())
-		{
-			m_DemoCutPreview.Reset();
-			PlaybackPlayer()->Pause();
-			return;
-		}
-		const SDemoCutSegment Range = NormalizePendingSlice();
-		if(Range.m_StartTick < 0 || Range.m_StartTick >= Range.m_EndTick)
-			return;
-		HandleDemoSeeking(-1.0f, 0.0f, Range.m_StartTick);
-		if(PlaybackPlayer()->IsPlaying() && m_DemoCutPreview.Start(Range))
-			PlaybackPlayer()->Unpause();
-	};
-	const auto &&AddPendingSlice = [&]() {
-		if(g_Config.m_ClDemoSliceBegin == -1 && g_Config.m_ClDemoSliceEnd == -1)
-			return false;
-		SDemoCutSegment Segment = NormalizePendingSlice();
-		if(Segment.m_StartTick < 0 || Segment.m_StartTick >= Segment.m_EndTick)
-			return false;
-		for(const auto &ExistingSegment : m_vDemoCutSegments)
-		{
-			if(ExistingSegment.m_StartTick == Segment.m_StartTick && ExistingSegment.m_EndTick == Segment.m_EndTick)
-				return false;
-		}
-		m_vDemoCutSegments.push_back(Segment);
-		m_DemoCutPreview.Reset();
-		g_Config.m_ClDemoSliceBegin = -1;
-		g_Config.m_ClDemoSliceEnd = -1;
-		return true;
-	};
-
 	// handle keyboard shortcuts independent of active menu
 	float PositionToSeek = -1.0f;
 	float TimeToSeek = 0.0f;
@@ -1417,23 +612,58 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const auto ShortcutPressed = [&](int Key) {
 		// 键表是唯一登记处：表外的键不参与回放快捷键，绑定层也用同一张表让路，
 		// 两处口径不会漂移。
-		if(!QmPlaybackShortcutKey(Key))
+		if(!QmPlaybackShortcutKey(Key, ShowCutControls))
 			return false;
 		return Input()->KeyPress(Key) && (!OnlineReplay || !m_OnlineReplayShortcutClaims.Claimed(Client()->PerfFrame(), Key));
 	};
-	if(ShortcutsActive)
+	if(ShortcutsActive && !Ui()->RenderOnly())
 	{
+		const bool Control = Input()->ModifierIsPressed();
+		const bool Shift = Input()->ShiftIsPressed();
+		if(ShowCutControls && !VideoRendering && !Input()->AltIsPressed())
+		{
+			auto &Work = m_DemoWorkbench;
+			if(!Control && ShortcutPressed(KEY_TAB))
+				SetDemoWorkbenchExpanded(!Work.m_Expanded);
+			if(Control && ShortcutPressed(KEY_Z))
+			{
+				if(Shift)
+					Work.m_Clips.Redo();
+				else
+					Work.m_Clips.Undo();
+				Work.m_Preview.Reset();
+			}
+			else if(Control && ShortcutPressed(KEY_Y))
+			{
+				Work.m_Clips.Redo();
+				Work.m_Preview.Reset();
+			}
+			else if(!Control)
+			{
+				if(ShortcutPressed(KEY_I))
+					SetDemoClipPoint(true, pInfo->m_CurrentTick);
+				if(ShortcutPressed(KEY_O))
+					SetDemoClipPoint(false, pInfo->m_CurrentTick);
+				if(Work.m_Expanded && ShortcutPressed(KEY_N))
+					Work.m_Clips.NewClip(pInfo->m_CurrentTick);
+				if(Work.m_Expanded && ShortcutPressed(KEY_S))
+					Work.m_Clips.Split(Work.m_Clips.Selected(), pInfo->m_CurrentTick);
+				if(Work.m_Expanded && ShortcutPressed(KEY_DELETE))
+					Work.m_Clips.Remove(Work.m_Clips.Selected());
+				if(ShortcutPressed(KEY_P))
+					PreviewDemoClips(Shift);
+			}
+		}
+
 		// increase/decrease speed
 		if(!Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
 		{
-			if(ShortcutPressed(KEY_P))
-				PreviewCut();
-			if(ShortcutPressed(KEY_UP) || (ControlsActive && ShortcutPressed(KEY_MOUSE_WHEEL_UP)))
+			if(ShortcutPressed(KEY_UP) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_UP)))
 			{
 				PlaybackPlayer()->AdjustSpeedIndex(+1);
 				UpdateLastSpeedChange();
 			}
-			else if(ShortcutPressed(KEY_DOWN) || (ControlsActive && ShortcutPressed(KEY_MOUSE_WHEEL_DOWN)))
+			else if(ShortcutPressed(KEY_DOWN) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_DOWN)))
 			{
 				PlaybackPlayer()->AdjustSpeedIndex(-1);
 				UpdateLastSpeedChange();
@@ -1600,7 +830,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	// 播到末尾自动回到开头；但不能覆盖同一帧里玩家自己按下的跳转与单帧步进
 	// （Home/End/数字写 PositionToSeek，方向键写 TimeToSeek，句号/逗号立即跳）。
-	if(CurrentTick == TotalTicks && !m_DemoCutPreview.IsFinished() && PositionToSeek < 0.0f && TimeToSeek == 0.0f && !TickSteppedThisFrame)
+	if(CurrentTick == TotalTicks && !m_DemoWorkbench.m_Preview.Finished() && PositionToSeek < 0.0f && TimeToSeek == 0.0f && !TickSteppedThisFrame)
 	{
 		PlaybackPlayer()->Pause();
 		PositionToSeek = 0.0f;
@@ -1611,6 +841,20 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	{
 		m_DemoControlsDragOperation = 0;
 		HandleDemoSeeking(PositionToSeek, TimeToSeek);
+		return;
+	}
+
+	if(ShowCutControls && m_DemoWorkbench.m_Expanded && !VideoRendering)
+	{
+		HandleDemoSeeking(PositionToSeek, TimeToSeek);
+		if(ShortcutPressed(KEY_C) && ShortcutsActive)
+		{
+			Client()->Disconnect();
+			SetMenuPage(PAGE_DEMOS);
+			DemolistOnUpdate(false);
+		}
+		else
+			RenderDemoWorkbench(MainView);
 		return;
 	}
 
@@ -1726,34 +970,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		FilledBar.w = 2 * Rounding + (FilledBar.w - 2 * Rounding) * Amount;
 		FilledBar.Draw(ReplayAccent.WithAlpha(0.40f), IGraphics::CORNER_ALL, Rounding);
 
-		// draw highlighting
-		for(const auto &Segment : m_vDemoCutSegments)
-		{
-			const float RatioBegin = (Segment.m_StartTick - pInfo->m_FirstTick) / (float)TotalTicks;
-			const float RatioEnd = (Segment.m_EndTick - pInfo->m_FirstTick) / (float)TotalTicks;
-			const float Span = ((SeekBar.w - 2 * Rounding) * RatioEnd) - ((SeekBar.w - 2 * Rounding) * RatioBegin);
-			if(Span <= 0.0f)
-				continue;
-			Graphics()->TextureClear();
-			Graphics()->QuadsBegin();
-			Graphics()->SetColor(ui_token::color::ACCENT_PRIMARY_DIM);
-			IGraphics::CQuadItem QuadItem(Rounding + SeekBar.x + (SeekBar.w - 2 * Rounding) * RatioBegin, SeekBar.y, Span, SeekBar.h);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
-		}
-
-		if(g_Config.m_ClDemoSliceBegin != -1 && g_Config.m_ClDemoSliceEnd != -1)
-		{
-			float RatioBegin = (g_Config.m_ClDemoSliceBegin - pInfo->m_FirstTick) / (float)TotalTicks;
-			float RatioEnd = (g_Config.m_ClDemoSliceEnd - pInfo->m_FirstTick) / (float)TotalTicks;
-			float Span = ((SeekBar.w - 2 * Rounding) * RatioEnd) - ((SeekBar.w - 2 * Rounding) * RatioBegin);
-			Graphics()->TextureClear();
-			Graphics()->QuadsBegin();
-			Graphics()->SetColor(ReplayAccent.WithAlpha(0.36f));
-			IGraphics::CQuadItem QuadItem(Rounding + SeekBar.x + (SeekBar.w - 2 * Rounding) * RatioBegin, SeekBar.y, Span, SeekBar.h);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
-		}
+		if(ShowCutControls)
+			RenderDemoClipHighlights(SeekBar, Rounding);
 
 		// draw markers
 		for(int i = 0; i < pInfo->m_NumTimelineMarkers; i++)
@@ -1774,36 +992,11 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			Graphics()->QuadsEnd();
 		}
 
-		// draw slice markers
-		// begin
-		if(g_Config.m_ClDemoSliceBegin != -1)
-		{
-			float Ratio = (g_Config.m_ClDemoSliceBegin - pInfo->m_FirstTick) / (float)TotalTicks;
-			Graphics()->TextureClear();
-			Graphics()->QuadsBegin();
-			Graphics()->SetColor(ReplayAccent);
-			IGraphics::CQuadItem QuadItem(Rounding + SeekBar.x + (SeekBar.w - 2 * Rounding) * Ratio, SeekBar.y - 2.0f, 3.0f, SeekBar.h + 4.0f);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
-		}
-
-		// end
-		if(g_Config.m_ClDemoSliceEnd != -1)
-		{
-			float Ratio = (g_Config.m_ClDemoSliceEnd - pInfo->m_FirstTick) / (float)TotalTicks;
-			Graphics()->TextureClear();
-			Graphics()->QuadsBegin();
-			Graphics()->SetColor(ReplayAccent);
-			IGraphics::CQuadItem QuadItem(Rounding + SeekBar.x + (SeekBar.w - 2 * Rounding) * Ratio, SeekBar.y - 2.0f, 3.0f, SeekBar.h + 4.0f);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
-		}
-
 		// draw time
 		char aCurrentTime[32];
-		str_time(qm_demo_cut::ToCentiseconds(CurrentTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aCurrentTime, sizeof(aCurrentTime));
+		str_time(qm_demo_clips::ToCentiseconds(CurrentTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aCurrentTime, sizeof(aCurrentTime));
 		char aTotalTime[32];
-		str_time(qm_demo_cut::ToCentiseconds(TotalTicks, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTotalTime, sizeof(aTotalTime));
+		str_time(qm_demo_clips::ToCentiseconds(TotalTicks, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTotalTime, sizeof(aTotalTime));
 		char aSeekBarLabel[128];
 		str_format(aSeekBarLabel, sizeof(aSeekBarLabel), "%s / %s", aCurrentTime, aTotalTime);
 		Ui()->DoLabel(&TimeBar, aSeekBarLabel, 10.0f, TEXTALIGN_MC);
@@ -1887,7 +1080,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			const float HoveredAmount = SnapToTimelineMarker(std::clamp((Ui()->MouseX() - SeekBar.x - Rounding) / (SeekBar.w - 2 * Rounding), 0.0f, 1.0f));
 			const int HoveredTick = (int)(HoveredAmount * TotalTicks);
 			static char s_aHoveredTime[32];
-			str_time(qm_demo_cut::ToCentiseconds(HoveredTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, s_aHoveredTime, sizeof(s_aHoveredTime));
+			str_time(qm_demo_clips::ToCentiseconds(HoveredTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, s_aHoveredTime, sizeof(s_aHoveredTime));
 			GameClient()->m_Tooltips.DoToolTip(&m_DemoSeekBarId, &SeekBar, s_aHoveredTime);
 		}
 	}
@@ -2042,137 +1235,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	str_format(aBuffer, sizeof(aBuffer), "×%g", pInfo->m_Speed);
 	Ui()->DoLabel(&SpeedBar, aBuffer, Button.h * 0.7f, TEXTALIGN_MC);
 
-	const bool CutControlsEnabled = !VideoRendering && m_DemoPlayerState == DEMOPLAYER_NONE && !Ui()->IsPopupOpen();
+	const bool CutControlsEnabled = !VideoRendering && m_Popup == POPUP_NONE && !Ui()->IsPopupOpen();
 	if(ShowCutControls)
-	{
-		const auto CutControls = qm_demo_ui::CutControls(CutBar, ButtonbarHeight);
-		const auto DoCutMarkerButton = [&](CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Tick, const CUIRect &Rect) {
-			const int Result = DoButton_Menu(pButtonContainer, nullptr, CutControlsEnabled ? 0 : -1, &Rect, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, nullptr, IGraphics::CORNER_ALL, qm_demo_ui::CONTROL_RADIUS, 0.0f, ui_token::replay::CONTROL_FILL);
-			CUIRect Label, IconRect;
-			Rect.Margin(3.0f, &Label);
-			Label.VSplitLeft(16.0f, &IconRect, &Label);
-			Label.VSplitLeft(4.0f, nullptr, &Label);
-			char aTime[32];
-			if(Tick >= 0)
-				str_time(qm_demo_cut::ToCentiseconds((int64_t)Tick - pInfo->m_FirstTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTime, sizeof(aTime));
-			else
-				str_copy(aTime, "--:--.--");
-			TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(CutControlsEnabled ? 1.0f : 0.5f));
-			Ui()->DoLabel_QmIcon(&IconRect, Icon, pFallbackIcon, 12.0f, TEXTALIGN_MC);
-			Ui()->DoLabel(&Label, aTime, 11.0f, TEXTALIGN_MC, {.m_MaxWidth = Label.w, .m_EllipsisAtEnd = true});
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
-			return CutControlsEnabled ? Result : 0;
-		};
-
-		// slice begin button
-		Button = CutControls.m_Start;
-		static CButtonContainer s_SliceBeginButton;
-		const int SliceBeginButtonResult = DoCutMarkerButton(&s_SliceBeginButton, EQmIcon::RIGHT_FROM_BRACKET, FONT_ICON_RIGHT_FROM_BRACKET, g_Config.m_ClDemoSliceBegin, Button);
-		if(SliceBeginButtonResult == 1)
-		{
-			m_DemoCutPreview.Reset();
-			g_Config.m_ClDemoSliceBegin = pInfo->m_CurrentTick;
-			if(CurrentTick > (g_Config.m_ClDemoSliceEnd - pInfo->m_FirstTick))
-				g_Config.m_ClDemoSliceEnd = -1;
-		}
-		else if(SliceBeginButtonResult == 2)
-		{
-			m_DemoCutPreview.Reset();
-			g_Config.m_ClDemoSliceBegin = -1;
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SliceBeginButton, &Button, Localize("Mark the beginning of a cut (right click to reset)"));
-
-		// slice end button
-		Button = CutControls.m_End;
-		static CButtonContainer s_SliceEndButton;
-		const int SliceEndButtonResult = DoCutMarkerButton(&s_SliceEndButton, EQmIcon::RIGHT_TO_BRACKET, FONT_ICON_RIGHT_TO_BRACKET, g_Config.m_ClDemoSliceEnd, Button);
-		if(SliceEndButtonResult == 1)
-		{
-			m_DemoCutPreview.Reset();
-			g_Config.m_ClDemoSliceEnd = pInfo->m_CurrentTick;
-			if(CurrentTick < (g_Config.m_ClDemoSliceBegin - pInfo->m_FirstTick))
-				g_Config.m_ClDemoSliceBegin = -1;
-		}
-		else if(SliceEndButtonResult == 2)
-		{
-			m_DemoCutPreview.Reset();
-			g_Config.m_ClDemoSliceEnd = -1;
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SliceEndButton, &Button, Localize("Mark the end of a cut (right click to reset)"));
-
-		// add slice button
-		Button = CutControls.m_Add;
-		static CButtonContainer s_SliceAddButton;
-		static CUi::SMessagePopupContext s_SliceAddMessagePopupContext;
-		if(Ui()->DoButton_QmIcon(&s_SliceAddButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CutControlsEnabled) && CutControlsEnabled)
-		{
-			if(!AddPendingSlice())
-			{
-				s_SliceAddMessagePopupContext.ErrorColor();
-				str_copy(s_SliceAddMessagePopupContext.m_aMessage, Localize("Current cut is invalid or already added"));
-				Ui()->ShowPopupMessage(Button.x, Button.y + Button.h + 5.0f, &s_SliceAddMessagePopupContext);
-			}
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SliceAddButton, &Button, Localize("Add current cut to the export list"));
-
-		// clear slices button
-		Button = CutControls.m_Clear;
-		static CButtonContainer s_SliceClearButton;
-		const int SliceClearButtonResult = Ui()->DoButton_QmIcon(&s_SliceClearButton, EQmIcon::TRASH, FONT_ICON_TRASH, 0, &Button, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, IGraphics::CORNER_ALL, CutControlsEnabled);
-		if(CutControlsEnabled && SliceClearButtonResult == 1)
-		{
-			m_DemoCutPreview.Reset();
-			if(g_Config.m_ClDemoSliceBegin == -1 && g_Config.m_ClDemoSliceEnd == -1)
-			{
-				m_vDemoCutSegments.clear();
-			}
-			else
-			{
-				g_Config.m_ClDemoSliceBegin = -1;
-				g_Config.m_ClDemoSliceEnd = -1;
-			}
-		}
-		else if(CutControlsEnabled && SliceClearButtonResult == 2)
-		{
-			m_DemoCutPreview.Reset();
-			m_vDemoCutSegments.clear();
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SliceClearButton, &Button, Localize("Clear current cut (right click to clear all cuts)"));
-
-		Button = CutControls.m_Preview;
-		const SDemoCutSegment PendingCut = NormalizePendingSlice();
-		const bool PreviewEnabled = CutControlsEnabled &&
-					    ((PendingCut.m_StartTick >= 0 && PendingCut.m_StartTick < PendingCut.m_EndTick) || m_DemoCutPreview.IsActive());
-		static CButtonContainer s_CutPreviewButton;
-		// 预览/停止同位置双态：复用 PLAY_STOP 帧条（与好友跟随同资产），点击或快捷键 P
-		// 切换时弹簧推进；预览自然结束 Reset() 引起的状态回落也由轨道自动收敛。
-		IUiContext CutPreviewCtx = ui_widget::ControlContext(Ui());
-		ui_widget::SIconSwapBinding CutPreviewIcon = ui_widget::ResolveIconSwapBinding(
-			CutPreviewCtx, EQmIconSwapPair::PLAY_STOP,
-			EQmIcon::PLAY, FONT_ICON_PLAY,
-			EQmIcon::STOP, FONT_ICON_STOP,
-			m_DemoCutPreview.IsActive() ? 1.0f : 0.0f, str_quickhash("demo-cut-preview"), &s_CutPreviewButton, 0.24f, true);
-		ui_widget::SIconButtonIconDraw CutPreviewDraw{&ui_widget::DrawIconSwapBinding, &CutPreviewIcon};
-		if(Ui()->DoButton_QmIcon(&s_CutPreviewButton, EQmIcon::COUNT, nullptr, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, PreviewEnabled, std::nullopt, false, &CutPreviewDraw) &&
-			PreviewEnabled)
-			PreviewCut();
-		GameClient()->m_Tooltips.DoToolTip(&s_CutPreviewButton, &Button, m_DemoCutPreview.IsActive() ? Localize("Stop preview (P)") : Localize("Preview cut (P)"));
-
-		// slice save button
-		const bool SliceEnabled = CutControlsEnabled;
-		Button = CutControls.m_Export;
-		static CButtonContainer s_SliceSaveButton;
-		if(Ui()->DoButton_QmIcon(&s_SliceSaveButton, EQmIcon::ARROW_UP_RIGHT_FROM_SQUARE, FONT_ICON_ARROW_UP_RIGHT_FROM_SQUARE, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, SliceEnabled, ReplayAccent) && SliceEnabled)
-		{
-			m_DemoCutPreview.Reset();
-			char aDemoName[IO_MAX_PATH_LENGTH];
-			PlaybackPlayer()->GetDemoName(aDemoName, sizeof(aDemoName));
-			m_DemoSliceInput.Set(aDemoName);
-			Ui()->SetActiveItem(&m_DemoSliceInput);
-			m_DemoPlayerState = DEMOPLAYER_SLICE_SAVE;
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SliceSaveButton, &Button, Localize("Export cut as a separate demo"));
-	}
+		RenderDemoPlayerActions(CutBar, CutControlsEnabled);
 
 	// close button
 	NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);
@@ -2234,7 +1299,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			GameClient()->m_DemoCamera.SetPanelOpen(false);
 	}
 	NameBar.VSplitRight(8.0f, &NameBar, nullptr);
-	if(DisplayExpanded && m_DemoPlayerState == DEMOPLAYER_NONE && m_Popup == POPUP_NONE)
+	if(DisplayExpanded && m_Popup == POPUP_NONE)
 		RenderDemoDisplaySettings(DisplayBar, CutControlsEnabled);
 
 	if(!OnlineReplay)
@@ -2247,7 +1312,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 				m_DemoDisplayExpanded = false;
 		}
 		NameBar.VSplitRight(8.0f, &NameBar, nullptr);
-		if(CameraExpanded && m_DemoPlayerState == DEMOPLAYER_NONE && m_Popup == POPUP_NONE)
+		if(CameraExpanded && m_Popup == POPUP_NONE)
 			RenderDemoCameraPanel(CameraBar, CutControlsEnabled);
 	}
 
@@ -2275,392 +1340,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	HandleDemoSeeking(PositionToSeek, TimeToSeek);
 
-	// 导出弹窗独立采样背景，不继承播放器控件的模糊抑制。
-	DemoControlsBlurSuppression.reset();
-	// render popups
-	if(m_DemoPlayerState != DEMOPLAYER_NONE)
-	{
-		// prevent element under the active popup from being activated
-		Ui()->SetHotItem(nullptr);
-	}
-	if(m_DemoPlayerState == DEMOPLAYER_SLICE_SAVE)
-	{
-		RenderDemoPlayerSliceSavePopup(MainView);
-	}
-}
-
-void CMenus::ClearDemoCutOverwriteConfirmation()
-{
-	if(m_PendingDemoCutTarget.m_Path.empty())
-		return;
-	Ui()->ClosePopupMenu(&m_DemoCutOverwriteConfirm);
-	m_DemoCutOverwriteConfirm.Reset();
-	m_PendingDemoCutTarget = {};
-}
-
-void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
-{
-	const IDemoPlayer::CInfo *pInfo = PlaybackPlayer()->BaseInfo();
-
-	const bool DisplayExpanded = m_DemoExportDisplayExpanded;
-	const float DisplayPanelHeight = DisplayExpanded ? qm_demo_ui::DISPLAY_HEIGHT + 4.0f : 0.0f;
-	const float ContentHeight = qm_demo_ui::SliceContentHeight((int)m_vDemoCutSegments.size(), DisplayExpanded);
-	CUIRect Box = qm_demo_ui::PopupRect(MainView, ContentHeight + 116.0f);
-
-	// background
-	Box.Draw(ui_token::replay::POPUP_BACKDROP, IGraphics::CORNER_ALL, qm_demo_ui::POPUP_RADIUS);
-	Box.Margin(24.0f, &Box);
-
-	// title
-	CUIRect Title;
-	Box.HSplitTop(24.0f, &Title, &Box);
-	Box.HSplitTop(20.0f, nullptr, &Box);
-	Ui()->DoLabel(&Title, Localize("Export demo cut"), 24.0f, TEXTALIGN_MC);
-
-	CUIRect ButtonBar, AbortButton, OkButton;
-	Box.HSplitBottom(24.0f, &Box, &ButtonBar);
-	static CScrollRegion s_ContentScroll;
-	vec2 ScrollOffset;
-	s_ContentScroll.Begin(&Box, &ScrollOffset);
-	Box.y += ScrollOffset.y;
-	Box.h = ContentHeight;
-	s_ContentScroll.AddRect(Box);
-
-	// slice times
-	CUIRect SliceTimesBar, SliceInterval, SliceLength;
-	Box.HSplitTop(24.0f, &SliceTimesBar, &Box);
-	SliceTimesBar.VSplitMid(&SliceInterval, &SliceLength, 40.0f);
-	Box.HSplitTop(20.0f, nullptr, &Box);
-
-	std::vector<SDemoCutSegment> vExportSegments = m_vDemoCutSegments;
-	if(vExportSegments.empty() && (g_Config.m_ClDemoSliceBegin != -1 || g_Config.m_ClDemoSliceEnd != -1))
-	{
-		SDemoCutSegment Range;
-		if(qm_demo_cut::ResolveRange(g_Config.m_ClDemoSliceBegin, g_Config.m_ClDemoSliceEnd, pInfo->m_FirstTick, pInfo->m_LastTick, Range))
-			vExportSegments.push_back(Range);
-	}
-	std::sort(vExportSegments.begin(), vExportSegments.end(), [](const SDemoCutSegment &Left, const SDemoCutSegment &Right) {
-		if(Left.m_StartTick != Right.m_StartTick)
-			return Left.m_StartTick < Right.m_StartTick;
-		return Left.m_EndTick < Right.m_EndTick;
-	});
-	int64_t TotalCutTicks = 0;
-	for(const auto &Segment : vExportSegments)
-	{
-		TotalCutTicks += maximum(0, Segment.m_EndTick - Segment.m_StartTick + 1);
-	}
-	char aSliceLength[32];
-	str_time(qm_demo_cut::ToCentiseconds(maximum<int64_t>(0, TotalCutTicks - 1), Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aSliceLength, sizeof(aSliceLength));
-	char aBuf[256];
-	if(vExportSegments.size() > 1)
-	{
-		str_format(aBuf, sizeof(aBuf), "%s: %d", Localize("Cut segments"), (int)vExportSegments.size());
-	}
-	else
-	{
-		const int64_t RealSliceBegin = vExportSegments.empty() ? 0 : vExportSegments[0].m_StartTick - pInfo->m_FirstTick;
-		const int64_t RealSliceEnd = vExportSegments.empty() ? 0 : vExportSegments[0].m_EndTick - pInfo->m_FirstTick;
-		char aSliceBegin[32];
-		str_time(qm_demo_cut::ToCentiseconds(RealSliceBegin, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aSliceBegin, sizeof(aSliceBegin));
-		char aSliceEnd[32];
-		str_time(qm_demo_cut::ToCentiseconds(RealSliceEnd, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aSliceEnd, sizeof(aSliceEnd));
-		str_format(aBuf, sizeof(aBuf), "%s: %s – %s", Localize("Cut interval"), aSliceBegin, aSliceEnd);
-	}
-	Ui()->DoLabel(&SliceInterval, aBuf, 18.0f, TEXTALIGN_ML);
-	str_format(aBuf, sizeof(aBuf), "%s: %s", Localize("Cut length"), aSliceLength);
-	Ui()->DoLabel(&SliceLength, aBuf, 18.0f, TEXTALIGN_ML);
-
-	if(!m_vDemoCutSegments.empty())
-	{
-		CUIRect SegmentsHeader, SegmentsList;
-		const float RemainingControlsHeight = 110.0f + DisplayPanelHeight;
-		constexpr float SegmentsHeaderHeight = 20.0f;
-		constexpr float SegmentRowHeight = 20.0f;
-		constexpr float MoreSegmentsHeight = 16.0f;
-		constexpr float SegmentSpacing = 10.0f;
-		const int DesiredVisibleSegments = minimum<int>((int)m_vDemoCutSegments.size(), 4);
-		const float DesiredSegmentsHeight = SegmentsHeaderHeight + DesiredVisibleSegments * SegmentRowHeight +
-						    ((int)m_vDemoCutSegments.size() > DesiredVisibleSegments ? MoreSegmentsHeight : 0.0f) + SegmentSpacing;
-		const float SegmentsAreaHeight = std::clamp(Box.h - RemainingControlsHeight, 0.0f, DesiredSegmentsHeight);
-		CUIRect SegmentsArea;
-		Box.HSplitTop(SegmentsAreaHeight, &SegmentsArea, &Box);
-		SegmentsArea.HSplitTop(std::min(SegmentsHeaderHeight, SegmentsArea.h), &SegmentsHeader, &SegmentsArea);
-		str_format(aBuf, sizeof(aBuf), "%s: %d", Localize("Cut segments"), (int)m_vDemoCutSegments.size());
-		Ui()->DoLabel(&SegmentsHeader, aBuf, 14.0f, TEXTALIGN_ML);
-
-		const int NumVisibleSegments = QmUiVisibleRows(SegmentsArea.h, 0.0f, SegmentRowHeight, (int)m_vDemoCutSegments.size(), 4);
-		SegmentsArea.HSplitTop(NumVisibleSegments * SegmentRowHeight, &SegmentsList, &SegmentsArea);
-		if(NumVisibleSegments > 0)
-		{
-			static CListBox s_CutSegmentsList;
-			static std::vector<CButtonContainer> s_vDeleteButtons;
-			static std::vector<CButtonContainer> s_vPreviewButtons;
-			s_vDeleteButtons.resize(m_vDemoCutSegments.size());
-			s_vPreviewButtons.resize(m_vDemoCutSegments.size());
-			int DeleteIndex = -1;
-			int PreviewIndex = -1;
-			s_CutSegmentsList.SetActive(!Ui()->IsPopupOpen() && !m_DemoSliceInput.IsActive());
-			s_CutSegmentsList.DoStart(SegmentRowHeight, (int)m_vDemoCutSegments.size(), 1, 3, -1, &SegmentsList, false);
-			for(size_t SegmentIndex = 0; SegmentIndex < m_vDemoCutSegments.size(); ++SegmentIndex)
-			{
-				const SDemoCutSegment &Segment = m_vDemoCutSegments[SegmentIndex];
-				const CListboxItem Item = s_CutSegmentsList.DoNextItem(&Segment);
-				if(!Item.m_Visible)
-					continue;
-				CUIRect SegmentLabel, DeleteButton, PreviewButton;
-				Item.m_Rect.VSplitRight(SegmentRowHeight, &SegmentLabel, &DeleteButton);
-				SegmentLabel.VSplitRight(SegmentRowHeight, &SegmentLabel, &PreviewButton);
-				char aSliceBegin[32], aSliceEnd[32];
-				str_time(qm_demo_cut::ToCentiseconds((int64_t)Segment.m_StartTick - pInfo->m_FirstTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aSliceBegin, sizeof(aSliceBegin));
-				str_time(qm_demo_cut::ToCentiseconds((int64_t)Segment.m_EndTick - pInfo->m_FirstTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aSliceEnd, sizeof(aSliceEnd));
-				str_format(aBuf, sizeof(aBuf), "#%d  %s – %s", (int)SegmentIndex + 1, aSliceBegin, aSliceEnd);
-				Ui()->DoLabel(&SegmentLabel, aBuf, 12.0f, TEXTALIGN_ML, {.m_MaxWidth = SegmentLabel.w});
-				if(Ui()->DoButton_QmIcon(&s_vDeleteButtons[SegmentIndex], EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &DeleteButton, BUTTONFLAG_LEFT))
-					DeleteIndex = (int)SegmentIndex;
-				if(Ui()->DoButton_QmIcon(&s_vPreviewButtons[SegmentIndex], EQmIcon::PLAY, FONT_ICON_PLAY, 0, &PreviewButton, BUTTONFLAG_LEFT))
-					PreviewIndex = (int)SegmentIndex;
-				GameClient()->m_Tooltips.DoToolTip(&s_vPreviewButtons[SegmentIndex], &PreviewButton, Localize("Preview"));
-			}
-			s_CutSegmentsList.DoEnd();
-			if(DeleteIndex >= 0)
-			{
-				m_vDemoCutSegments.erase(m_vDemoCutSegments.begin() + DeleteIndex);
-				Ui()->SetActiveItem(nullptr);
-				s_ContentScroll.End();
-				return;
-			}
-			if(PreviewIndex >= 0)
-			{
-				const SDemoCutSegment Segment = m_vDemoCutSegments[PreviewIndex];
-				g_Config.m_ClDemoSliceBegin = Segment.m_StartTick;
-				g_Config.m_ClDemoSliceEnd = Segment.m_EndTick;
-				HandleDemoSeeking(-1.0f, 0.0f, Segment.m_StartTick);
-				if(PlaybackPlayer()->IsPlaying() && m_DemoCutPreview.Start(Segment))
-					PlaybackPlayer()->Unpause();
-				m_DemoPlayerState = DEMOPLAYER_NONE;
-				Ui()->SetActiveItem(nullptr);
-				s_ContentScroll.End();
-				return;
-			}
-		}
-
-		if((int)m_vDemoCutSegments.size() > NumVisibleSegments && SegmentsArea.h >= MoreSegmentsHeight)
-		{
-			CUIRect MoreSegments;
-			SegmentsArea.HSplitTop(MoreSegmentsHeight, &MoreSegments, &SegmentsArea);
-			str_format(aBuf, sizeof(aBuf), Localize("%d more cut segments"), (int)m_vDemoCutSegments.size() - NumVisibleSegments);
-			Ui()->DoLabel(&MoreSegments, aBuf, 12.0f, TEXTALIGN_ML);
-		}
-	}
-
-	IUiContext DemoSliceTextInputCtx;
-	DemoSliceTextInputCtx.m_pUi = Ui();
-	DemoSliceTextInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	DemoSliceTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	DemoSliceTextInputCtx.m_ScopeHash = MakeUiScopeHash("demo_slice_text_input");
-	DemoSliceTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-
-	// file name
-	CUIRect NameLabel, NameBox;
-	Box.HSplitTop(24.0f, &NameLabel, &Box);
-	Box.HSplitTop(20.0f, nullptr, &Box);
-	NameLabel.VSplitLeft(150.0f, &NameLabel, &NameBox);
-	NameBox.VSplitLeft(20.0f, nullptr, &NameBox);
-	Ui()->DoLabel(&NameLabel, Localize("New name:"), 18.0f, TEXTALIGN_ML);
-	ui_widget::SInputFieldOptions SliceNameInputOptions;
-	SliceNameInputOptions.m_pPlaceholder = Localize("New name");
-	SliceNameInputOptions.m_FontSize = 12.0f;
-	ui_widget::InputField(DemoSliceTextInputCtx, &m_DemoSliceInput, NameBox, SliceNameInputOptions);
-
-	// remove chat checkbox
-	static int s_RemoveChat = 0;
-
-	CUIRect CheckBoxBar, RemoveChatCheckBox, RenderCutCheckBox;
-	Box.HSplitTop(24.0f, &CheckBoxBar, &Box);
-	Box.HSplitTop(20.0f, nullptr, &Box);
-	CheckBoxBar.VSplitMid(&RemoveChatCheckBox, &RenderCutCheckBox, 40.0f);
-	if(DoButton_CheckBox(&s_RemoveChat, Localize("Remove chat"), s_RemoveChat, &RemoveChatCheckBox))
-	{
-		s_RemoveChat ^= 1;
-	}
-#if defined(CONF_VIDEORECORDER)
-	static int s_RenderCut = 0;
-	if(GameClient()->ReplaySessionStatus().ViewMode())
-	{
-		const ColorRGBA PreviousColor = TextRender()->GetTextColor();
-		TextRender()->TextColor(PreviousColor.WithMultipliedAlpha(0.4f));
-		DoButton_CheckBox_Common(&s_RenderCut, Localize("Render cut to video"), "-", &RenderCutCheckBox, BUTTONFLAG_LEFT, false);
-		TextRender()->TextColor(PreviousColor);
-		GameClient()->m_Tooltips.DoToolTip(&s_RenderCut, &RenderCutCheckBox, Localize("Video rendering is unavailable during online replay."));
-	}
-	else if(DoButton_CheckBox(&s_RenderCut, Localize("Render cut to video"), s_RenderCut, &RenderCutCheckBox))
-	{
-		s_RenderCut ^= 1;
-	}
-#endif
-
-	// 回放/导出显示选项：折叠开关常驻，展开后显示三组段选与两个开关。
-	CUIRect DisplayOptions;
-	Box.HSplitTop(22.0f, &DisplayOptions, &Box);
-	RenderDemoDisplayToggle(DisplayOptions, m_DemoExportDisplayExpanded, m_DemoExportDisplayButton);
-	if(m_DemoExportDisplayExpanded)
-	{
-		Box.HSplitTop(4.0f, nullptr, &Box);
-		Box.HSplitTop(qm_demo_ui::DISPLAY_HEIGHT, &DisplayOptions, &Box);
-		RenderDemoDisplaySettings(DisplayOptions, !Ui()->IsPopupOpen());
-	}
-	s_ContentScroll.End();
-
-	// buttons
-	ButtonBar.VSplitMid(&AbortButton, &OkButton, 40.0f);
-
-	static CButtonContainer s_ButtonAbort;
-	const bool AbortPressed = DoButton_Menu(&s_ButtonAbort, Localize("Abort"), 0, &AbortButton);
-	static CButtonContainer s_ButtonOk;
-	const bool OkPressed = DoButton_Menu(&s_ButtonOk, Localize("Ok"), 0, &OkButton);
-	if(Ui()->RenderOnly())
-		return;
-
-	if(m_DemoCutOverwriteConfirm.m_Result == CUi::SConfirmPopupContext::UNSET && !Ui()->IsPopupOpen(&m_DemoCutOverwriteConfirm))
-		ClearDemoCutOverwriteConfirmation();
-	if(!Ui()->IsPopupOpen() && (AbortPressed || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE)))
-	{
-		m_DemoPlayerState = DEMOPLAYER_NONE;
-		ClearDemoCutOverwriteConfirmation();
-		Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER);
-		return;
-	}
-
-	if(m_DemoCutOverwriteConfirm.m_Result == CUi::SConfirmPopupContext::UNSET && !Ui()->IsPopupOpen() && (OkPressed || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
-	{
-		if(str_endswith_nocase(m_DemoSliceInput.GetString(), ".demo"))
-		{
-			char aNameWithoutExt[IO_MAX_PATH_LENGTH];
-			fs_split_file_extension(m_DemoSliceInput.GetString(), aNameWithoutExt, sizeof(aNameWithoutExt));
-			m_DemoSliceInput.Set(aNameWithoutExt);
-		}
-
-		static CUi::SMessagePopupContext s_MessagePopupContext;
-		char aDemoName[IO_MAX_PATH_LENGTH];
-		PlaybackPlayer()->GetDemoName(aDemoName, sizeof(aDemoName));
-		if(str_comp_nocase(aDemoName, m_DemoSliceInput.GetString()) == 0)
-		{
-			s_MessagePopupContext.ErrorColor();
-			str_copy(s_MessagePopupContext.m_aMessage, Localize("Please use a different filename"));
-			Ui()->ShowPopupMessage(Ui()->MouseX(), OkButton.y + OkButton.h + 5.0f, &s_MessagePopupContext);
-		}
-		else if(!str_valid_filename(m_DemoSliceInput.GetString()))
-		{
-			s_MessagePopupContext.ErrorColor();
-			str_copy(s_MessagePopupContext.m_aMessage, Localize("This name cannot be used for files and folders"));
-			Ui()->ShowPopupMessage(Ui()->MouseX(), OkButton.y + OkButton.h + 5.0f, &s_MessagePopupContext);
-		}
-		else if(vExportSegments.empty())
-		{
-			s_MessagePopupContext.ErrorColor();
-			str_copy(s_MessagePopupContext.m_aMessage, Localize("Please add a valid cut first"));
-			Ui()->ShowPopupMessage(Ui()->MouseX(), OkButton.y + OkButton.h + 5.0f, &s_MessagePopupContext);
-		}
-		else
-		{
-			SDemoCutTarget Target;
-			Target.m_Directory = qmclient::demo_browser::DemoCutOutputDirectory(*Storage(), g_Config, m_aCurrentDemoFolder, DemoBrowserBrowsingScreenshots());
-			Target.m_Path = qmclient::media_paths::Join(Target.m_Directory, std::string(m_DemoSliceInput.GetString()) + ".demo");
-			if(!qmclient::media_paths::PrepareWrite(Storage(), Target.m_Path))
-			{
-				s_MessagePopupContext.ErrorColor();
-				str_copy(s_MessagePopupContext.m_aMessage, Localize("Failed to save demo"));
-				Ui()->ShowPopupMessage(Ui()->MouseX(), OkButton.y + OkButton.h + 5.0f, &s_MessagePopupContext);
-				return;
-			}
-			m_PendingDemoCutTarget = std::move(Target);
-			if(Storage()->FileExists(m_PendingDemoCutTarget.m_Path.c_str(), IStorage::TYPE_SAVE_OR_ABSOLUTE))
-			{
-				m_DemoCutOverwriteConfirm.Reset();
-				// 覆盖已存在的 demo 文件是破坏性动作：按钮用 Cancel/OK（不用指代不明的 Yes/No），
-				// 确认键走危险色。
-				m_DemoCutOverwriteConfirm.DefaultButtons();
-				m_DemoCutOverwriteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-				str_copy(m_DemoCutOverwriteConfirm.m_aMessage, Localize("File already exists, do you want to overwrite it?"));
-				Ui()->ShowPopupConfirm(Ui()->MouseX(), OkButton.y + OkButton.h + 5.0f, &m_DemoCutOverwriteConfirm);
-			}
-			else
-			{
-				m_DemoCutOverwriteConfirm.m_Result = CUi::SConfirmPopupContext::CONFIRMED;
-			}
-		}
-	}
-
-	if(m_DemoCutOverwriteConfirm.m_Result == CUi::SConfirmPopupContext::CONFIRMED)
-	{
-		m_DemoCutOverwriteConfirm.Reset();
-		const SDemoCutTarget Target = std::exchange(m_PendingDemoCutTarget, {});
-		const std::string &Path = Target.m_Path;
-		if(!qmclient::media_paths::PrepareWrite(Storage(), Path))
-		{
-			static CUi::SMessagePopupContext s_PathErrorContext;
-			s_PathErrorContext.ErrorColor();
-			str_copy(s_PathErrorContext.m_aMessage, Localize("Failed to save demo"));
-			Ui()->ShowPopupMessage(Ui()->MouseX(), ButtonBar.y - 5.0f, &s_PathErrorContext);
-			return;
-		}
-		std::vector<SDemoSliceSegment> vDemoSliceSegments;
-		vDemoSliceSegments.reserve(vExportSegments.size());
-		for(const auto &Segment : vExportSegments)
-			vDemoSliceSegments.push_back({Segment.m_StartTick, Segment.m_EndTick});
-		static CUi::SMessagePopupContext s_MessagePopupContext;
-		const bool Exported = GameClient()->ReplaySessionStatus().ViewMode() ?
-					      GameClient()->m_RankGhost.ExportViewCut(Path.c_str(), vDemoSliceSegments, CMenus::DemoFilterChat, &s_RemoveChat) :
-					      Client()->DemoSlice(Path.c_str(), vDemoSliceSegments, CMenus::DemoFilterChat, &s_RemoveChat);
-		if(!Exported)
-		{
-			s_MessagePopupContext.ErrorColor();
-			str_copy(s_MessagePopupContext.m_aMessage, Localize("Failed to export demo cut"));
-			Ui()->ShowPopupMessage(Ui()->MouseX(), ButtonBar.y - 5.0f, &s_MessagePopupContext);
-			return;
-		}
-		if(!GameClient()->ReplaySessionStatus().ViewMode() && !GameClient()->m_DemoCamera.ExportCut(Path.c_str(), vDemoSliceSegments))
-		{
-			s_MessagePopupContext.ErrorColor();
-			str_copy(s_MessagePopupContext.m_aMessage, Localize("Demo cut saved, but its camera path could not be saved"));
-			Ui()->ShowPopupMessage(Ui()->MouseX(), ButtonBar.y - 5.0f, &s_MessagePopupContext);
-			return;
-		}
-		const char *pFilename = fs_filename(Path.c_str());
-		const bool ShowingCutFolder = !DemoBrowserBrowsingScreenshots() && Target.m_Directory == m_aCurrentDemoFolder;
-		if(ShowingCutFolder)
-		{
-			str_copy(m_aCurrentDemoSelectionName, pFilename);
-			DemolistPopulate();
-			DemolistOnUpdate(false);
-		}
-		m_vDemoCutSegments.clear();
-		m_DemoCutPreview.Reset();
-		m_DemoPlayerState = DEMOPLAYER_NONE;
-#if defined(CONF_VIDEORECORDER)
-		if(s_RenderCut && !GameClient()->ReplaySessionStatus().ViewMode())
-		{
-			m_HasPendingDemoRenderSource = true;
-			str_copy(m_aPendingDemoRenderFolder, Target.m_Directory.c_str());
-			str_copy(m_aPendingDemoRenderSelectionName, pFilename);
-			m_PendingDemoRenderStorageType = qmclient::media_paths::StorageType(Path.c_str());
-			m_Popup = POPUP_RENDER_DEMO;
-			m_StartPaused = false;
-			char aVideoName[IO_MAX_PATH_LENGTH];
-			fs_split_file_extension(pFilename, aVideoName, sizeof(aVideoName));
-			m_DemoRenderInput.Set(aVideoName);
-			InitDemoRenderInputs();
-			Ui()->SetActiveItem(&m_DemoRenderInput);
-			if(ShowingCutFolder && m_DemolistStorageType != IStorage::TYPE_ALL && m_DemolistStorageType != m_PendingDemoRenderStorageType)
-			{
-				m_DemolistStorageType = fs_is_relative_path(Path.c_str()) ? IStorage::TYPE_ALL : IStorage::TYPE_ABSOLUTE;
-				DemolistOnUpdate(false);
-			}
-		}
-#endif
-	}
-	if(m_DemoCutOverwriteConfirm.m_Result == CUi::SConfirmPopupContext::CANCELED)
-		ClearDemoCutOverwriteConfirmation();
 }
 
 int CMenus::DemolistFetchCallback(const char *pName, int IsDir, int StorageType, void *pUser)
@@ -3691,25 +2370,6 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 		m_DemoBrowserListInitialized = true;
 	}
 
-#if defined(CONF_VIDEORECORDER)
-	if(!BrowsingScreenshots && !m_DemoRenderInput.IsEmpty())
-	{
-		if(DemoPlayer()->ErrorMessage()[0] != '\0')
-		{
-			m_DemoRenderInput.Clear();
-		}
-		else if(!Client()->VideoExportConcatPending())
-		{
-			// 分段导出的拼接在后台线程完成：成片写出前不弹"渲染完成"，
-			// 否则用户点开目录只能看到尚未写完的文件。失败时给出可读提示而不谎报成功。
-			if(Client()->VideoExportConcatFailed())
-				GameClient()->Echo(Localize("Failed to save video. See local console for details."));
-			else
-				m_Popup = POPUP_RENDER_DONE;
-			m_DemoRenderInput.Clear();
-		}
-	}
-#endif
 
 	class CColumn
 	{
@@ -4394,12 +3054,17 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	int NumSelectedDeletable = NumSelectedDeletableDemos();
 	CUIRect LeftGroup = MainRow;
 	CUIRect RightGroup;
-	bool CanRenderDemo =
+	int NumExportable = BrowsingScreenshots ? 0 : NumSelectedExportableDemos();
+	bool RenderPose = false;
 #if defined(CONF_VIDEORECORDER)
-		!BrowsingScreenshots && HasSingleSelection && !pSelectedItem->m_IsDir && pSelectedItem->IsReplayFile();
-#else
-		false;
+	RenderPose = !BrowsingScreenshots && pSelectedItem && !pSelectedItem->m_IsDir && pSelectedItem->IsPoseFile();
 #endif
+	char aBatchLabel[96];
+	str_format(aBatchLabel, sizeof(aBatchLabel), Localize("Batch render (%d)"), NumExportable);
+#if !defined(CONF_VIDEORECORDER)
+	str_format(aBatchLabel, sizeof(aBatchLabel), Localize("Export %d replays"), NumExportable);
+#endif
+	const float ExportWidth = NumExportable > 1 ? std::max(ButtonWidth, TextRender()->TextWidth(ui_token::font::SMALL, aBatchLabel) + ui_token::spacing::LG) : ButtonWidth;
 	const bool CanDownloadRankDemo = !BrowsingScreenshots && HasSingleSelection && pSelectedItem->IsDemoFile() && pSelectedItem->m_InfosLoaded && pSelectedItem->m_Valid && pSelectedItem->m_Info.m_aMapName[0] != '\0';
 	int NumRightButtons = 0;
 	if(NumSelectedDeletable > 0)
@@ -4411,14 +3076,14 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	if(BrowsingScreenshots && HasSingleSelection && pSelectedItem != nullptr && !pSelectedItem->m_IsDir &&
 		(str_endswith_nocase(pSelectedItem->m_aFilename, ".png") != nullptr || str_endswith_nocase(pSelectedItem->m_aFilename, ".webp") != nullptr))
 		NumRightButtons++;
-	if(CanRenderDemo)
+	if(NumExportable > 0 || RenderPose)
 		NumRightButtons++;
 	if(CanDownloadRankDemo)
 		NumRightButtons++;
 
 	if(NumRightButtons > 0)
 	{
-		const float RightGroupWidth = NumRightButtons * ButtonWidth + (NumRightButtons - 1) * TightSpacing;
+		const float RightGroupWidth = NumRightButtons * ButtonWidth + (NumRightButtons - 1) * TightSpacing + ExportWidth - ButtonWidth;
 		MainRow.VSplitRight(RightGroupWidth, &LeftGroup, &RightGroup);
 		if(LeftGroup.w > GroupSpacing)
 			LeftGroup.VSplitRight(GroupSpacing, &LeftGroup, nullptr);
@@ -4565,10 +3230,9 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		IsDemoItemSelected(*m_vpFilteredDemos[m_DemolistSelectedIndex]);
 	pSelectedItem = HasSingleSelection ? m_vpFilteredDemos[m_DemolistSelectedIndex] : nullptr;
 	NumSelectedDeletable = NumSelectedDeletableDemos();
+	NumExportable = BrowsingScreenshots ? 0 : NumSelectedExportableDemos();
 #if defined(CONF_VIDEORECORDER)
-	CanRenderDemo = !BrowsingScreenshots && HasSingleSelection && pSelectedItem != nullptr && !pSelectedItem->m_IsDir && pSelectedItem->IsReplayFile();
-#else
-	CanRenderDemo = false;
+	RenderPose = !BrowsingScreenshots && pSelectedItem && !pSelectedItem->m_IsDir && pSelectedItem->IsPoseFile();
 #endif
 	const bool CanDownloadRankDemoNow = !BrowsingScreenshots && HasSingleSelection && pSelectedItem != nullptr && pSelectedItem->IsDemoFile() && pSelectedItem->m_InfosLoaded && pSelectedItem->m_Valid && pSelectedItem->m_Info.m_aMapName[0] != '\0';
 	if(CanDownloadRankDemoNow)
@@ -4679,22 +3343,25 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			SetIconMode(false);
 		}
 #endif
-#if defined(CONF_VIDEORECORDER)
-		// render demo / pose button
-		if(CanRenderDemo)
+		if(NumExportable > 0 || RenderPose)
 		{
 			CUIRect RenderButton;
-			RightGroup.VSplitRight(ButtonWidth, &RightGroup, &RenderButton);
-			if(RightGroup.w > TightSpacing)
-				RightGroup.VSplitRight(TightSpacing, &RightGroup, nullptr);
-			SetIconMode(true);
+			RightGroup.VSplitRight(std::min(ExportWidth, RightGroup.w), &RightGroup, &RenderButton);
 			static CButtonContainer s_RenderButton;
-			if(DoButton_Menu_QmIcon(&s_RenderButton, EQmIcon::VIDEO, FONT_ICON_VIDEO, 0, &RenderButton) || (Input()->KeyPress(KEY_R) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive()))
+			str_format(aBatchLabel, sizeof(aBatchLabel), Localize("Batch render (%d)"), NumExportable);
+#if !defined(CONF_VIDEORECORDER)
+			str_format(aBatchLabel, sizeof(aBatchLabel), Localize("Export %d replays"), NumExportable);
+#endif
+			const bool Clicked = NumExportable > 1 ?
+						     DoButton_Menu(&s_RenderButton, aBatchLabel, 0, &RenderButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
+							     ui_token::radius::BASE, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, ui_token::font::SMALL) != 0 :
+						     DoButton_Menu_QmIcon(&s_RenderButton, EQmIcon::VIDEO, FONT_ICON_VIDEO, 0, &RenderButton) != 0;
+			const bool Shortcut = Input()->KeyPress(KEY_R) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive();
+			if(Clicked || Shortcut)
 			{
-				SetIconMode(false);
-				if(pSelectedItem->IsPoseFile())
+#if defined(CONF_VIDEORECORDER)
+				if(RenderPose)
 				{
-					// 渲染与打开共用同一份地图选择：没有地图时先弹窗，选完再渲染。
 					char aBaseName[IO_MAX_PATH_LENGTH];
 					fs_split_file_extension(pSelectedItem->m_aFilename, aBaseName, sizeof(aBaseName));
 					char aPosesPath[IO_MAX_PATH_LENGTH];
@@ -4702,20 +3369,14 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 					QmStartPoseAction(aPosesPath, qm_pose_map::EAction::RENDER, aBaseName);
 					return;
 				}
-				m_HasPendingDemoRenderSource = false;
-				m_Popup = POPUP_RENDER_DEMO;
-				m_StartPaused = false;
-				char aNameWithoutExt[IO_MAX_PATH_LENGTH];
-				fs_split_file_extension(pSelectedItem->m_aFilename, aNameWithoutExt, sizeof(aNameWithoutExt));
-				m_DemoRenderInput.Set(aNameWithoutExt);
-				InitDemoRenderInputs();
-				Ui()->SetActiveItem(&m_DemoRenderInput);
+#endif
+				OpenBrowserDemoExport();
 				return;
 			}
-			GameClient()->m_Tooltips.DoToolTip(&s_RenderButton, &RenderButton, pSelectedItem->IsPoseFile() ? Localize("Render pose file") : Localize("Render demo"));
-			SetIconMode(false);
+			GameClient()->m_Tooltips.DoToolTip(&s_RenderButton, &RenderButton,
+				RenderPose ? Localize("Render pose file") : NumExportable > 1 ? aBatchLabel :
+												Localize("Export replay"));
 		}
-#endif
 	}
 }
 
@@ -4731,10 +3392,6 @@ void CMenus::PopupConfirmPlayDemo()
 	str_format(aBuf, sizeof(aBuf), "%s/%s", m_aCurrentDemoFolder, pSelectedDemo->m_aFilename);
 	GameClient()->m_DemoCamera.PrepareSource(aBuf, pSelectedDemo->m_StorageType);
 	const char *pError = Client()->DemoPlayer_Play(aBuf, pSelectedDemo->m_StorageType);
-	m_vDemoCutSegments.clear();
-	m_DemoCutPreview.Reset();
-	g_Config.m_ClDemoSliceBegin = -1;
-	g_Config.m_ClDemoSliceEnd = -1;
 	m_LastPauseChange = -1.0f;
 	m_LastSpeedChange = -1.0f;
 	if(pError)
