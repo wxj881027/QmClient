@@ -396,7 +396,8 @@ namespace
 				PWSTR pPath = nullptr;
 				if(SUCCEEDED(pDialog->GetResult(&pItem)) && SUCCEEDED(pItem->GetDisplayName(SIGDN_FILESYSPATH, &pPath)))
 				{
-					SetWindowTextW(m_Edit, pPath);
+					const auto Directory = QmSetup::NormalizeInstallDirectory(pPath);
+					SetWindowTextW(m_Edit, Directory.c_str());
 					CoTaskMemFree(pPath);
 				}
 			}
@@ -412,6 +413,7 @@ namespace
 				Directory.resize(static_cast<size_t>(GetWindowTextLengthW(m_Edit)) + 1, L'\0');
 				GetWindowTextW(m_Edit, Directory.data(), static_cast<int>(Directory.size()));
 				Directory.resize(wcslen(Directory.c_str()));
+				Directory = QmSetup::NormalizeInstallDirectory(std::move(Directory));
 				if(!Directory.empty())
 				{
 					vArguments = QmSetup::NativeArguments(m_Options, Directory, SendMessageW(m_Desktop, BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -956,7 +958,7 @@ namespace
 			// 当前内核使用 PrivilegesRequired=lowest，只读取当前用户的安装记录。
 			for(const REGSAM View : {KEY_WOW64_64KEY, KEY_WOW64_32KEY})
 			{
-				m_Directory = RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: App Path");
+				m_Directory = QmSetup::NormalizeInstallDirectory(RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: App Path"));
 				if(!m_Directory.empty())
 				{
 					const auto Tasks = QmSetup::Lower(RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: Selected Tasks"));
@@ -966,7 +968,7 @@ namespace
 			}
 			m_Upgrade = !m_Directory.empty();
 			if(!m_Options.m_Directory.empty())
-				m_Directory = m_Options.m_Directory;
+				m_Directory = QmSetup::NormalizeInstallDirectory(m_Options.m_Directory);
 			if(m_Directory.empty())
 			{
 				PWSTR pLocal = nullptr;

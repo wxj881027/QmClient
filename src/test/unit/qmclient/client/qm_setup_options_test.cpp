@@ -31,6 +31,23 @@ TEST(QmSetupOptions, InteractiveInstallStartsWithNativeUi)
 	EXPECT_TRUE(Options.m_Directory.empty());
 }
 
+TEST(QmSetupOptions, DriveRootGetsTheApplicationDirectory)
+{
+	EXPECT_EQ(QmSetup::NormalizeInstallDirectory(L"D:\\"), L"D:\\QmClient");
+	EXPECT_EQ(QmSetup::NormalizeInstallDirectory(L"E:/"), L"E:/QmClient");
+}
+
+TEST(QmSetupOptions, ExistingInstallDirectoryIsPreserved)
+{
+	EXPECT_EQ(QmSetup::NormalizeInstallDirectory(L" D:\\QmClient\\ "), L"D:\\QmClient");
+	EXPECT_EQ(QmSetup::NormalizeInstallDirectory(L"D:\\Games\\QmClient"), L"D:\\Games\\QmClient");
+}
+
+TEST(QmSetupOptions, EmptyDirectoryRemainsEmptyAfterTrimming)
+{
+	EXPECT_TRUE(QmSetup::NormalizeInstallDirectory(L" \t\r\n").empty());
+}
+
 TEST(QmSetupOptions, DirectoryOverrideRemainsEditableAndUsesLastArgument)
 {
 	const auto Options = QmSetup::ParseOptions({L"/DIR=C:\\old", L"/Dir=D:\\游戏 客户端", L"/NORESTART", L"/NOICONS"});
