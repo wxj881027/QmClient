@@ -1022,6 +1022,7 @@ void CBindWheel::OnRender()
 		const char *pWheelName = m_State.Wheel() >= 0 && m_State.Wheel() < (int)m_vWheels.size() ?
 						 WheelDisplayName(m_State.Wheel()) :
 						 nullptr;
+		const CUiScopedGaussianBlur BlurScope(Ui(), Alpha);
 		qm_bind_menu_preview::Render(Ui(), GameClient(), m_LastLayout, Menu, vOptions.data(), (int)vOptions.size(),
 			m_SelectedBind, m_ListScroll, UiScale, Alpha, pWheelName, m_RevealProgress);
 	}

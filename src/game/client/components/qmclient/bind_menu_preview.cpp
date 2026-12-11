@@ -387,10 +387,16 @@ namespace qm_bind_menu_preview
 
 		if(Layout.m_Layout == qm_bind_menu::ELayout::WHEEL)
 		{
+			const float BackgroundRadius = Layout.m_WheelBackgroundOuterRadius * RevealScale;
+			if(Surface.a > 0.0f && Surface.a < 1.0f)
+			{
+				const CUIRect Background{Layout.m_Center.x - BackgroundRadius, Layout.m_Center.y - BackgroundRadius, BackgroundRadius * 2.0f, BackgroundRadius * 2.0f};
+				Background.DrawRectBackdrop(IGraphics::CORNER_ALL, BackgroundRadius);
+			}
 			pUi->Graphics()->TextureClear();
 			pUi->Graphics()->QuadsBegin();
 			pUi->Graphics()->SetColor(Surface);
-			pUi->Graphics()->DrawCircle(Layout.m_Center.x, Layout.m_Center.y, Layout.m_WheelBackgroundOuterRadius * RevealScale, 64);
+			pUi->Graphics()->DrawCircle(Layout.m_Center.x, Layout.m_Center.y, BackgroundRadius, 64);
 			pUi->Graphics()->QuadsEnd();
 			const float HubWidth = std::min(Layout.m_WheelRadius * ui_token::bind_menu::WHEEL_HUB_WIDTH_RADIUS_RATIO,
 				Scaled(ui_token::bind_menu::WHEEL_HUB_MIN_WIDTH * 2.0f, UiScale));
@@ -433,7 +439,7 @@ namespace qm_bind_menu_preview
 		const CUIRect Panel = ScaleAbout(Layout.m_Panel, PanelAnchor, RevealScale);
 		const CUIRect Title = ScaleAbout(Layout.m_Title, PanelAnchor, RevealScale);
 		const CUIRect Rows = ScaleAbout(Layout.m_Rows, PanelAnchor, RevealScale);
-		DrawRoundedSurface(pUi, Panel, Surface, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::CARD);
+		Panel.Draw(Surface, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 		Label(pUi, Title, pResolvedTitle, Scaled(ui_token::font::HEADLINE, UiScale), TEXTALIGN_ML,
 			Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 		if(OptionCount == 0)

@@ -304,20 +304,32 @@ TEST(SettingsTeeLayout, GlowPreviewLayoutFitsTwoSlotsAcrossScalesAndNarrowWidths
 		EXPECT_FLOAT_EQ(Empty.m_TeeSize, 0.0f);
 	}
 }
-TEST(SettingsTeeLayout, FreezeOverlayChoosesOneCountdownStyle)
+TEST(SettingsTeeLayout, TimedFreezeShowsEachEnabledOverlay)
 {
-	EXPECT_EQ(FreezeOverlay(150, true, true), EFreezeOverlay::STARS);
-	EXPECT_EQ(FreezeOverlay(150, true, false), EFreezeOverlay::BAR);
-	EXPECT_EQ(FreezeOverlay(150, false, true), EFreezeOverlay::NONE);
-	EXPECT_EQ(FreezeOverlay(150, false, false), EFreezeOverlay::NONE);
+	for(bool ShowBar : {false, true})
+		for(bool ShowStars : {false, true})
+		{
+			const auto Overlay = FreezeOverlay(150, ShowBar, ShowStars);
+			EXPECT_EQ(Overlay.m_Bar, ShowBar);
+			EXPECT_EQ(Overlay.m_Stars, ShowStars);
+		}
 }
 
-TEST(SettingsTeeLayout, DeepFreezeUsesStarsWithoutFakingProgress)
+TEST(SettingsTeeLayout, DeepFreezeShowsStarsWithoutFakingProgress)
 {
-	EXPECT_EQ(FreezeOverlay(-1, true, true), EFreezeOverlay::STARS);
-	EXPECT_EQ(FreezeOverlay(-1, true, false), EFreezeOverlay::NONE);
-	EXPECT_EQ(FreezeOverlay(0, true, true), EFreezeOverlay::NONE);
-	EXPECT_EQ(FreezeOverlay(0, true, false), EFreezeOverlay::NONE);
+	const auto WithStars = FreezeOverlay(-1, true, true);
+	EXPECT_FALSE(WithStars.m_Bar);
+	EXPECT_TRUE(WithStars.m_Stars);
+	const auto WithoutStars = FreezeOverlay(-1, true, false);
+	EXPECT_FALSE(WithoutStars.m_Bar);
+	EXPECT_FALSE(WithoutStars.m_Stars);
+}
+
+TEST(SettingsTeeLayout, UnfrozenTeeShowsNeitherOverlay)
+{
+	const auto Overlay = FreezeOverlay(0, true, true);
+	EXPECT_FALSE(Overlay.m_Bar);
+	EXPECT_FALSE(Overlay.m_Stars);
 }
 
 TEST(SettingsTeeLayout, FreezeStarsCountDownByRemainingSeconds)
