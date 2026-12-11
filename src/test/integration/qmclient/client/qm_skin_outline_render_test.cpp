@@ -81,3 +81,41 @@ TEST_F(CQmSkinOutlineRenderTest, FailedInitialExpansionDoesNotSubmitEmptyTexture
 	EXPECT_EQ(m_Graphics.m_Quads, 1u);
 	Outline.Unload(&m_Graphics);
 }
+
+TEST_F(CQmSkinOutlineRenderTest, RenderGlowCachesTextureAndRetriesAfterFailedReplacement)
+{
+	CQmSkinOutline Outline(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	Outline.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, {1, 0, 0, 0.8f}, 3);
+	ASSERT_EQ(m_Graphics.m_Uploads, 1u);
+	ASSERT_EQ(m_Graphics.m_Quads, 1u);
+
+	// 同一半径复用已上传纹理，不重复上传。
+	Outline.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, {0, 1, 0, 0.8f}, 3);
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	EXPECT_EQ(m_Graphics.m_Quads, 2u);
+
+	// 替换半径分配失败时保留已有纹理缓存，后续恢复可正常替换。
+	const int Unloads = m_Graphics.m_Unloads;
+	s_FailAllocation = true;
+	Outline.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, {0, 0, 1, 0.8f}, 5);
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	EXPECT_EQ(m_Graphics.m_Unloads, Unloads);
+	EXPECT_EQ(m_Graphics.m_Quads, 2u);
+
+	s_FailAllocation = false;
+	Outline.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, {0, 0, 1, 0.8f}, 5);
+	EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+	EXPECT_EQ(m_Graphics.m_Unloads, Unloads + 1);
+	EXPECT_EQ(m_Graphics.m_Quads, 3u);
+	Outline.Unload(&m_Graphics);
+}
+
+TEST_F(CQmSkinOutlineRenderTest, RenderGlowSkipsZeroRadiusAndZeroAlphaWithoutUpload)
+{
+	CQmSkinOutline Outline(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	Outline.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, {1, 1, 1, 1}, 0);
+	Outline.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, {1, 1, 1, 0}, 4);
+	EXPECT_EQ(m_Graphics.m_Uploads, 0u);
+	EXPECT_EQ(m_Graphics.m_Quads, 0u);
+	Outline.Unload(&m_Graphics);
+}

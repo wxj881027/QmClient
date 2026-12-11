@@ -85,8 +85,8 @@ TEST(QmNameplateCards, LoadingOldLayoutKeepsPlacementAndAddsSplitCards)
 	ASSERT_GE(Preview, 0);
 	EXPECT_EQ(Reloaded.Entry(General).m_Column, 2);
 	EXPECT_EQ(Reloaded.Entry(Preview).m_Column, 1);
-	EXPECT_EQ(Reloaded.Entry(General).m_OrderInColumn, 0);
-	EXPECT_EQ(Reloaded.Entry(Preview).m_OrderInColumn, 0);
+	EXPECT_EQ(Reloaded.Entry(General).m_OrderInColumn, Model.Entry(Model.FindByStableId("deck:appearance-name-plate-settings")).m_OrderInColumn);
+	EXPECT_EQ(Reloaded.Entry(Preview).m_OrderInColumn, Model.Entry(Model.FindByStableId("deck:appearance-name-plate-preview")).m_OrderInColumn);
 	for(const char *pId : qm_card_catalog::NameplateCardStableIds())
 	{
 		const int Index = Reloaded.FindByStableId(pId);

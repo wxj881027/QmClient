@@ -41,6 +41,7 @@
 #include <game/client/components/qmclient/jelly_tee.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
+#include <game/client/components/qmclient/team_tee_glow.h>
 #include <game/client/components/qmclient/tee_color_code.h>
 #include <game/client/components/qmclient/tee_hue_cycle.h>
 #include <game/client/components/qmclient/tee_skin_apply.h>
@@ -828,8 +829,8 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	const ColorRGBA OutlineColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmSkinOutlineColor)).WithAlpha(g_Config.m_QmSkinOutlineAlpha / 100.0f);
 	const double NowSeconds = time_get_nanoseconds().count() / 1000000000.0;
 	// 预览场景固定有实体层 freeze，因此冻结 Tee 属于“冻结区内”，进度条和星星
-	// 共用 cl_freezebars_alpha_inside_freeze；0% 时两种冻结效果一起隐藏。
-	const float FreezeAlpha = FreezeOverlayAlpha(1.0f, true, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
+	const float FreezeBarAlpha = FreezeOverlayAlpha(1.0f, true, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
+	const float FreezeStarAlpha = FreezeOverlayAlpha(1.0f, true, g_Config.m_QmFreezeStarsAlphaInsideFreeze);
 	struct SPreviewSample
 	{
 		const CSkin *m_pSkin;
@@ -971,21 +972,21 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	{
 		const SPreviewOverlay &Overlay = aOverlays[OverlayIndex];
 		const int FreezeEnd = Overlay.m_DeepFrozen ? -1 : (Overlay.m_Frozen ? 1 : 0);
-		const EFreezeOverlay Effect = FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars);
+		const SFreezeOverlay Effect = FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars);
 		const float Scale = Overlay.m_Size / 64.0f;
 		constexpr int CountdownSeconds = 3;
 		const double Elapsed = std::fmod(NowSeconds, CountdownSeconds);
-		if(Effect == EFreezeOverlay::BAR)
+		if(Effect.m_Bar)
 		{
 			const float Progress = 1.0f - (float)(Elapsed / CountdownSeconds);
-			GameClient()->m_FreezeBars.RenderBarAt(Overlay.m_TeePos, Progress, FreezeAlpha, Scale);
+			GameClient()->m_FreezeBars.RenderBarAt(Overlay.m_TeePos, Progress, FreezeBarAlpha, Scale);
 		}
-		else if(Effect == EFreezeOverlay::STARS)
+		if(Effect.m_Stars)
 		{
 			const int64_t Burst = (int64_t)std::floor(NowSeconds);
 			const int Amount = FreezeStarAmount(FreezeEnd, CountdownSeconds - (int)Elapsed, 1);
 			const float TimeSinceBurst = (float)std::fmod(Elapsed, 1.0);
-			GameClient()->m_DamageInd.RenderFreezeStarsPreview(Overlay.m_TeePos, Burst, Amount, TimeSinceBurst, FreezeAlpha, Scale);
+			GameClient()->m_DamageInd.RenderFreezeStarsPreview(Overlay.m_TeePos, Burst, Amount, TimeSinceBurst, FreezeStarAlpha, Scale);
 		}
 		const float LabelBottom = Overlay.m_TeePos.y + Overlay.m_MinY - 2.0f * (Overlay.m_Size / 64.0f);
 		GameClient()->m_NamePlates.RenderNamePlateTextPreview(vec2(Overlay.m_TeePos.x, LabelBottom), Overlay.m_pLabel, Overlay.m_Index);
@@ -3568,7 +3569,72 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 		if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), g_Config.m_QmTeamTeeGlow, &TeeGlowRow) && Flow.Input() && !Ui()->RenderOnly())
 			g_Config.m_QmTeamTeeGlow ^= 1;
 	}
-	if(Flow.Control("tee-team-glow-team0-mode", TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::RowGap(TeeMetrics.m_LineSpacing)))
+
+	// 关闭总开关时整组从属预览与参数行收起并立即挂起输入，不再裸露无效控件或把未组队颜色藏进二级折叠。
+	const auto GlowOptionsScope = SettingsDependentRows::Reveal("team-tee-glow-options", this, Flow, g_Config.m_QmTeamTeeGlow != 0);
+	if(!GlowOptionsScope)
+		return;
+
+	CUIRect PreviewRect;
+	if(Flow.Control("tee-team-glow-preview", ResolveSettingsTeeGlowPreviewHeight(TeeMetrics), PreviewRect, ui_token::settings::row::SUB.m_Spacing) &&
+		Flow.Drawing() && !Ui()->DrawingSuppressed())
+	{
+		const SSettingsTeeGlowPreviewLayout Preview = ResolveSettingsTeeGlowPreviewLayout(PreviewRect, TeeMetrics);
+		const float RevealAlpha = std::clamp(Ui()->ControlAlphaScale(), 0.0f, 1.0f);
+		if(Preview.m_TeeSize > 0.0f && RevealAlpha > 0.0f)
+		{
+			const float Radius = std::min(ui_token::radius::MENU, std::min(PreviewRect.w, PreviewRect.h) * 0.5f);
+			DrawRoundedSurface(Ui(), PreviewRect,
+				ui_token::color::PREVIEW_BACKDROP.WithMultipliedAlpha(RevealAlpha),
+				ui_token::color::BORDER_SUBTLE.WithMultipliedAlpha(RevealAlpha),
+				Radius, 1.0f);
+
+			CTeeRenderInfo TeeInfo;
+			const CSkin *pSkin = ResolvePreviewSkin(GameClient()->m_Skins, g_Config.m_ClPlayerSkin);
+			if(pSkin != nullptr)
+				TeeInfo.Apply(pSkin);
+			TeeInfo.ApplyColors(g_Config.m_ClPlayerUseCustomColor != 0, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
+			TeeInfo.m_Size = Preview.m_TeeSize;
+
+			const ColorRGBA TeeBodyColor = QmResolveTeeBodyGlowColor(false, false, {}, {}, TeeInfo.m_CustomColoredSkin, TeeInfo.m_ColorBody, TeeInfo.m_BloodColor);
+			const SQmTeamTeeGlowParams GlowParams = QmResolveTeamTeeGlowParams(g_Config.m_QmTeamTeeGlowStrength, g_Config.m_QmTeamTeeGlowSize, RevealAlpha);
+			const double NowSeconds = g_Config.m_QmTeamTeeGlowTeam0Mode == 3 ? time_get_nanoseconds().count() / 1000000000.0 : 0.0;
+			const ColorRGBA Team1Color = GameClient()->GetDDTeamColor(1, 0.6f);
+
+			char aTeam1Label[32];
+			str_format(aTeam1Label, sizeof(aTeam1Label), Localize("Team %d"), 1);
+			const char *const apSlotLabels[2] = {aTeam1Label, Localize("Team 0")};
+			const int aSlotTeams[2] = {1, 0};
+
+			const CAnimState *pIdleState = CAnimState::GetIdle();
+			vec2 OffsetToMid;
+			CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
+
+			Ui()->ClipEnable(&PreviewRect);
+			for(size_t Index = 0; Index < Preview.m_aSlots.size(); ++Index)
+			{
+				ColorRGBA GlowColor;
+				const bool HasGlow = QmResolveTeamTeeGlowColor(true, true, aSlotTeams[Index], false,
+					g_Config.m_QmTeamTeeGlowTeam0Mode, g_Config.m_QmTeamTeeGlowColor,
+					TeeBodyColor, Team1Color, NowSeconds, static_cast<int>(Index), GlowColor);
+				const vec2 TeePos = Preview.m_aTeeCenters[Index] + vec2(0.0f, OffsetToMid.y);
+				if(TeeInfo.Valid())
+				{
+					if(HasGlow && GlowParams.m_Radius > 0 && GlowParams.m_Alpha > 0.0f)
+						RenderTools()->RenderTeeGlow(pIdleState, &TeeInfo, vec2(1.0f, 0.0f), TeePos, GlowColor, GlowParams.m_Radius, GlowParams.m_Alpha);
+					RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeePos, RevealAlpha);
+				}
+				SLabelProperties LabelProps;
+				LabelProps.m_MaxWidth = Preview.m_aLabelRects[Index].w;
+				LabelProps.m_DisallowNewline = true;
+				LabelProps.m_EllipsisAtEnd = true;
+				QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), Preview.m_aLabelRects[Index], apSlotLabels[Index], TeeMetrics.m_SmallSize, TEXTALIGN_MC, LabelProps);
+			}
+			Ui()->ClipDisable();
+		}
+	}
+
+	if(Flow.Control("tee-team-glow-team0-mode", TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
 	{
 		CUIRect Team0GlowLabel, Team0GlowDropDown;
 		// 配置下拉沿用标准短选项宽度并贴齐行尾，避免多选颜色名把按钮撑满整行。
@@ -3577,30 +3643,28 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-team-glow-team0-label", &Team0GlowLabel, Localize("Team 0 glow"), BodySize, TEXTALIGN_ML);
 		const char *apTeam0GlowModes[] = {Localize("Off"), Localize("Tee color"), Localize("Custom color"), Localize("Rainbow")};
 		static CUi::SDropDownState s_Team0GlowModeDropDownState;
+		static CScrollRegion s_Team0GlowModeScrollRegion;
+		s_Team0GlowModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_Team0GlowModeScrollRegion;
 		const int Team0ModeNew = DoSettingsDropDown(&Team0GlowDropDown, std::clamp(g_Config.m_QmTeamTeeGlowTeam0Mode, 0, 3), apTeam0GlowModes, std::size(apTeam0GlowModes), s_Team0GlowModeDropDownState, {}, &g_Config.m_QmTeamTeeGlowTeam0Mode, nullptr, &TeeGlowRow);
 		if(Flow.Input() && !Ui()->RenderOnly() && Team0ModeNew != g_Config.m_QmTeamTeeGlowTeam0Mode)
 			g_Config.m_QmTeamTeeGlowTeam0Mode = Team0ModeNew;
 	}
-	Flow.Space(ui_token::settings::RowGap(TeeMetrics.m_LineSpacing));
-	float SectionReveal = 0.0f;
-	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "deck:tee-glow", TeeMetrics, &SectionReveal))
-		return;
-	const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
-	const auto Slider = [&](const char *pId, const char *pLabel, int *pValue) {
-		if(Flow.Control(pId, TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::RowGap(TeeMetrics.m_LineSpacing)))
-			DoSettingsScrollbarOption(SETTINGS_TEE, -1, pId, pValue, pValue, &TeeGlowRow, pLabel, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
-	};
-	Slider("tee-team-glow-strength", Localize("Team tee glow intensity"), &g_Config.m_QmTeamTeeGlowStrength);
-	Slider("tee-team-glow-size", Localize("Team tee glow halo size"), &g_Config.m_QmTeamTeeGlowSize);
+	// 自定义颜色行紧跟在「未组队发光」正下方展开，选完「自定义颜色」立即可见。
 	if(const auto TeamTeeGlowTeam0RevealScope = SettingsDependentRows::Reveal("team-tee-glow-team0", this, Flow, g_Config.m_QmTeamTeeGlowTeam0Mode == 2))
 	{
-		if(Flow.Control("tee-team-glow-team0-color", TeeMetrics.m_ButtonHeight, TeeGlowRow, ui_token::settings::RowGap(TeeMetrics.m_LineSpacing)))
+		if(Flow.Control("tee-team-glow-team0-color", TeeMetrics.m_ButtonHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
 		{
 			static CButtonContainer s_Team0GlowColorId;
 			DoLine_ColorPicker(&s_Team0GlowColorId, TeeMetrics, &TeeGlowRow, Localize("Team 0 glow color"), &g_Config.m_QmTeamTeeGlowColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeamTeeGlowColor)), false, nullptr, false, false);
 		}
 	}
+
+	const auto Slider = [&](const char *pId, const char *pLabel, int *pValue) {
+		if(Flow.Control(pId, TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
+			DoSettingsScrollbarOption(SETTINGS_TEE, -1, pId, pValue, pValue, &TeeGlowRow, pLabel, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+	};
+	Slider("tee-team-glow-strength", Localize("Team tee glow intensity"), &g_Config.m_QmTeamTeeGlowStrength);
+	Slider("tee-team-glow-size", Localize("Team tee glow halo size"), &g_Config.m_QmTeamTeeGlowSize);
 }
 
 void CMenus::RefreshSettingsTeeSkins(int RefreshVisibleRows, const char *aRefreshFirstVisibleSkin)

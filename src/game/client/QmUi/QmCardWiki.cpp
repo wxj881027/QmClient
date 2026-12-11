@@ -640,9 +640,9 @@ namespace
 		},
 		{
 			"qm:self_kill_protection",
-			Localizable("Blocks client-side self-kill, either until you press the allow key or until you press kill three times."),
-			Localizable("Enable protection and choose Block or Triple press. Block uses the \"Self-kill off\" and \"Self-kill on\" key rows; Triple press uses the press window below."),
-			Localizable("Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes."),
+			Localizable("Avoid accidental use of the kill command after crossing the start line."),
+			Localizable("Choose whether to lock the kill key or let it through after several quick presses."),
+			Localizable("The auto-enable delay starts when you join the map. Fast practice reset and server commands still work."),
 		},
 		{
 			"qm:skin_appearance",
@@ -793,6 +793,12 @@ namespace
 			Localizable("Draws outlines around map tiles so block edges are easier to see."),
 			Localizable("Enable the outlines, choose color and thickness, then test on a map with many different tiles."),
 			Localizable("Outlines can be distracting in fast maps; lower the opacity instead of disabling them."),
+		},
+		{
+			"tclient:visual-effects",
+			Localizable("Visual effects"),
+			Localizable("Smaller tees"),
+			Localizable("Enable Jelly Tee"),
 		},
 		{
 			"tclient:visual-font-cursor",

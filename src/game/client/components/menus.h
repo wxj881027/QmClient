@@ -184,12 +184,12 @@ class CMenus : public CComponent
 public:
 	// QmUi 卡片辅助代码不是 CMenus 的友元；把基类的组件访问器提升为 public，
 	// 避免目录选择器为了读取 Storage/Ui 而复制一份设置页上下文。
-	using CComponentInterfaces::Storage;
-	using CComponentInterfaces::Ui;
-	using CComponentInterfaces::TextRender;
 	using CComponentInterfaces::Client;
-	using CComponentInterfaces::GameClient;
 	using CComponentInterfaces::ConfigManager;
+	using CComponentInterfaces::GameClient;
+	using CComponentInterfaces::Storage;
+	using CComponentInterfaces::TextRender;
+	using CComponentInterfaces::Ui;
 	IUiContext QmSettingsUiContext(const char *pScope, float UiScale = 1.0f) { return SettingsUiContext(pScope, UiScale); }
 	SSettingsContentMetrics QmCurrentSettingsContentMetrics() const { return CurrentSettingsContentMetrics(); }
 

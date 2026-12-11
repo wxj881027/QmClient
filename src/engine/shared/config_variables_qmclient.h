@@ -341,10 +341,10 @@ MACRO_CONFIG_INT(QmSpeedupReverseAlpha, qm_speedup_reverse_alpha, 85, 0, 100, CF
 // Enhanced Laser Effects (Glow + Pulse) / 增强激光效果（辉光+脉冲）
 MACRO_CONFIG_INT(QmLaserEnhanced, qm_laser_enhanced, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable enhanced laser effect (glow + pulse animation)")
 MACRO_CONFIG_INT(QmLaserStyle, qm_laser_style, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser style")
-MACRO_CONFIG_INT(QmLaserGlowIntensity, qm_laser_glow_intensity, 65, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser glow intensity (0-100)")
+MACRO_CONFIG_INT(QmLaserGlowIntensity, qm_laser_glow_intensity, 40, 0, 80, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser glow intensity (0-80)")
 MACRO_CONFIG_INT(QmLaserPulseSpeed, qm_laser_pulse_speed, 100, 10, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pulse animation speed (percentage, 100=normal)")
 MACRO_CONFIG_INT(QmLaserPulseAmplitude, qm_laser_pulse_amplitude, 40, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pulse Amplitude (0-100)")
-MACRO_CONFIG_INT(QmLaserSize, qm_laser_size, 100, 50, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Size/Thickness (percentage, 100=default)")
+MACRO_CONFIG_INT(QmLaserSize, qm_laser_size, 100, 50, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Size/Thickness (percentage, 100=default)")
 MACRO_CONFIG_INT(QmLaserRoundCaps, qm_laser_round_caps, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Rounded Ends (0=square, 1=round)")
 MACRO_CONFIG_INT(QmLaserAlpha, qm_laser_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Opacity (0=transparent, 100=opaque)")
 
@@ -477,7 +477,7 @@ MACRO_CONFIG_INT(QmCycleTeeHueDummy, qm_cycle_tee_hue_dummy, 0, 0, 1, CFGFLAG_CL
 MACRO_CONFIG_INT(QmCycleTeeHueSpeed, qm_cycle_tee_hue_speed, 72, 0, 360, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Cycle custom Tee hue speed (deg/s)")
 MACRO_CONFIG_INT(QmTeamTeeGlow, qm_team_tee_glow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Draw a glow around tees colored by their race team")
 MACRO_CONFIG_INT(QmTeamTeeGlowTeam0Mode, qm_team_tee_glow_team0_mode, 1, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team 0 (unteamed) tee glow mode: 0=Off, 1=Tee color, 2=Custom color, 3=Rainbow")
-MACRO_CONFIG_COL(QmTeamTeeGlowColor, qm_team_tee_glow_color, 0xFFFFFFFF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team 0 tee glow custom color")
+MACRO_CONFIG_COL(QmTeamTeeGlowColor, qm_team_tee_glow_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team 0 tee glow custom color")
 MACRO_CONFIG_INT(QmTeamTeeGlowStrength, qm_team_tee_glow_strength, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team tee glow intensity in percent")
 MACRO_CONFIG_INT(QmTeamTeeGlowSize, qm_team_tee_glow_size, 40, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team tee glow halo size in percent")
 MACRO_CONFIG_INT(QmRandomEmoteOnHit, qm_random_emote_on_hit, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Random emote when hit by hammer/grenade")
@@ -855,6 +855,14 @@ MACRO_CONFIG_INT(QmGoresDrownBoardMaxPlayers, qm_gores_drown_board_max_players, 
 MACRO_CONFIG_INT(QmGoresDrownBoardOpacity, qm_gores_drown_board_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores team drown board opacity")
 MACRO_CONFIG_INT(QmGoresDrownBoardShowTee, qm_gores_drown_board_show_tee, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show Tees in the Gores team drown board")
 
+// Gores 前后玩家统计面板
+MACRO_CONFIG_INT(QmGoresRelativeProgress, qm_gores_relative_progress, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show Gores ahead/behind Tee panel")
+MACRO_CONFIG_INT(QmGoresRelativeProgressMode, qm_gores_relative_progress_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores ahead/behind panel style (0=count, 1=Tee skins)")
+MACRO_CONFIG_INT(QmGoresRelativeProgressTeamOnly, qm_gores_relative_progress_team_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Only show Gores ahead/behind panel in a non-zero team")
+MACRO_CONFIG_INT(QmGoresRelativeProgressUnfrozenOnly, qm_gores_relative_progress_unfrozen_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Only count unfrozen Tees in Gores ahead/behind panel")
+MACRO_CONFIG_INT(QmGoresRelativeProgressMaxTees, qm_gores_relative_progress_max_tees, 6, 1, 16, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum Tees shown per side in Gores ahead/behind panel")
+MACRO_CONFIG_INT(QmGoresRelativeProgressOpacity, qm_gores_relative_progress_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores ahead/behind panel opacity")
+
 // Camera / View - 相机、视野
 MACRO_CONFIG_INT(QmCameraDrift, qm_camera_drift, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable camera drift effect, slightly drags camera based on speed")
 MACRO_CONFIG_INT(QmCameraDriftAmount, qm_camera_drift_amount, 50, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Camera drift intensity (0-200)")
@@ -1120,14 +1128,14 @@ MACRO_CONFIG_INT(QmPoseSharpen, qm_pose_sharpen, 0, 0, 60, CFGFLAG_CLIENT | CFGF
 // 「客户端卡死」看门狗），需要显式调高，不给默认。
 MACRO_CONFIG_INT(QmPoseCaptureMaxMegapixels, qm_pose_capture_max_megapixels, 40, 0, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose capture pixel budget in megapixels (0 = unlimited)")
 
+MACRO_CONFIG_INT(QmFreezeStarsAlphaInsideFreeze, qm_freeze_stars_alpha_inside_freeze, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Opacity of freeze stars inside freeze")
+
 // Self-kill protection / 自杀保护 - 仅拦截客户端主动自杀（K 键 / kill 命令），服务端命令不受影响。
 // 默认关闭：需要玩家自己按下绑定键（qm_self_kill_off / qm_self_kill_on）或设置卡开关才会拦截，
 // 不会"自己打开"。
-MACRO_CONFIG_INT(QmSelfKillEnabled, qm_self_kill_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.")
-// 保护模式：0 = 一直拦到按下允许键；1 = 时间窗内连按 3 次 kill 才放行。
-MACRO_CONFIG_INT(QmSelfKillMode, qm_self_kill_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.")
-// 连按放行的时间窗（秒）：窗口从第一次计入的 kill 开始计时，超时后重新计数。
-MACRO_CONFIG_INT(QmSelfKillTripleWindow, qm_self_kill_triple_window, 2, 1, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Time window in seconds for the triple-press self-kill confirmation.")
+MACRO_CONFIG_INT(QmSelfKillEnabled, qm_self_kill_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.")
+MACRO_CONFIG_INT(QmSelfKillMode, qm_self_kill_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Self-kill protection mode (0 = locked, 1 = repeated presses)")
+MACRO_CONFIG_INT(QmSelfKillPressCount, qm_self_kill_press_count, 3, 2, 10, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Presses needed to confirm a kill (at most 0.5 seconds between presses)")
 // 进图后自动开启保护的延迟（分钟）。0 = 不自动开启，保持配置里的默认状态。
 // 自动开启只改本局运行时状态，不写回 qm_self_kill_enabled。
 MACRO_CONFIG_INT(QmSelfKillAutoDelay, qm_self_kill_auto_delay, 0, 0, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-enable self-kill protection this many minutes after joining a game (0 = never)")

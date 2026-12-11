@@ -667,13 +667,6 @@ void CMenus::RenderQmHudGoresDrownBoardContent(CUIRect &Content, float LineHeigh
 		CUIRect Row;
 		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
 	};
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoard, "Show Gores drown board", Localize("Show Gores drown board"), &g_Config.m_QmGoresDrownBoard);
-	const auto DrownBoardRows = SettingsDependentRows::Reveal("drown-board", this, Flow, g_Config.m_QmGoresDrownBoard);
-	if(!DrownBoardRows)
-		return;
-
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoardIncludeTeam0, "Include Team 0", Localize("Include Team 0"), &g_Config.m_QmGoresDrownBoardIncludeTeam0);
-
 	CUIRect Row, LabelColumn, ControlColumn;
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
 		if(Flow.Control(pTextId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -684,9 +677,40 @@ void CMenus::RenderQmHudGoresDrownBoardContent(CUIRect &Content, float LineHeigh
 			RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
 		}
 	};
-	static int s_QmGoresDrownBoardMaxPlayersInputId;
-	static int s_QmGoresDrownBoardOpacityInputId;
-	RenderValue("qmclient-gores-drown-board-max-players", "Players shown", &s_QmGoresDrownBoardMaxPlayersInputId, &g_Config.m_QmGoresDrownBoardMaxPlayers, 1, 16);
-	RenderValue("qmclient-gores-drown-board-opacity", "Card opacity", &s_QmGoresDrownBoardOpacityInputId, &g_Config.m_QmGoresDrownBoardOpacity, 0, 100, "%");
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoardShowTee, "Show player Tee", Localize("Show player Tee"), &g_Config.m_QmGoresDrownBoardShowTee);
+
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoard, "Show Gores drown board", Localize("Show Gores drown board"), &g_Config.m_QmGoresDrownBoard);
+	if(const auto DrownBoardRows = SettingsDependentRows::Reveal("drown-board", this, Flow, g_Config.m_QmGoresDrownBoard))
+	{
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoardIncludeTeam0, "Include Team 0", Localize("Include Team 0"), &g_Config.m_QmGoresDrownBoardIncludeTeam0);
+		static int s_QmGoresDrownBoardMaxPlayersInputId;
+		static int s_QmGoresDrownBoardOpacityInputId;
+		RenderValue("qmclient-gores-drown-board-max-players", "Players shown", &s_QmGoresDrownBoardMaxPlayersInputId, &g_Config.m_QmGoresDrownBoardMaxPlayers, 1, 16);
+		RenderValue("qmclient-gores-drown-board-opacity", "Card opacity", &s_QmGoresDrownBoardOpacityInputId, &g_Config.m_QmGoresDrownBoardOpacity, 0, 100, "%");
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoardShowTee, "Show player Tee", Localize("Show player Tee"), &g_Config.m_QmGoresDrownBoardShowTee);
+	}
+
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgress, "Show ahead/behind Tees", Localize("Show ahead/behind Tees"), &g_Config.m_QmGoresRelativeProgress);
+	if(const auto RelativeRows = SettingsDependentRows::Reveal("gores-relative-progress", this, Flow, g_Config.m_QmGoresRelativeProgress))
+	{
+		if(Flow.Control("qmclient-gores-relative-progress-mode", CurrentSettingsContentMetrics().m_ButtonHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			RenderQmHudLabel("qmclient-gores-relative-progress-mode", &LabelColumn, Localize("Display style"), BodySize);
+			static CButtonContainer s_aModeButtons[2];
+			const char *apModeLabels[2] = {Localize("Count"), Localize("Tee skins")};
+			const int CurrentMode = std::clamp(g_Config.m_QmGoresRelativeProgressMode, 0, 1);
+			const int NewMode = DoSegmentedChoice(s_aModeButtons, apModeLabels, std::size(apModeLabels), CurrentMode, ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmGoresRelativeProgressMode);
+			if(NewMode != CurrentMode)
+				g_Config.m_QmGoresRelativeProgressMode = NewMode;
+		}
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressTeamOnly, "Team only", Localize("Team only"), &g_Config.m_QmGoresRelativeProgressTeamOnly);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressUnfrozenOnly, "Unfrozen Tees only", Localize("Unfrozen Tees only"), &g_Config.m_QmGoresRelativeProgressUnfrozenOnly);
+		if(const auto TeeRows = SettingsDependentRows::Reveal("gores-relative-progress-tees", this, Flow, g_Config.m_QmGoresRelativeProgressMode == 1))
+		{
+			static int s_QmGoresRelativeProgressMaxTeesInputId;
+			RenderValue("qmclient-gores-relative-progress-max-tees", "Tees per side", &s_QmGoresRelativeProgressMaxTeesInputId, &g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
+		}
+		static int s_QmGoresRelativeProgressOpacityInputId;
+		RenderValue("qmclient-gores-relative-progress-opacity", "Panel opacity", &s_QmGoresRelativeProgressOpacityInputId, &g_Config.m_QmGoresRelativeProgressOpacity, 0, 100, "%");
+	}
 }

@@ -22,7 +22,11 @@ TEST(QmSearchAnswerCards, EveryAnswerLinksToExistingEditableCards)
 		for(size_t Index = 0; Index < vCards.size(); ++Index)
 		{
 			EXPECT_TRUE(qm_card_catalog::HasCardModule(vCards[Index].m_pStableId));
-			EXPECT_STREQ(vCards[Index].m_pStableId, Answer.m_vRelatedCards[Index]);
+			const auto *pRelated = qm_card_registry::FindByStableId(Answer.m_vRelatedCards[Index]);
+			ASSERT_NE(pRelated, nullptr);
+			const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pRelated, Model);
+			EXPECT_STREQ(vCards[Index].m_pStableId, Target.m_pStableId);
+			EXPECT_STREQ(vCards[Index].m_Target.m_pTab, Target.m_pTab);
 		}
 	}
 }

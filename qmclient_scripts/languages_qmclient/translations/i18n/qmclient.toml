@@ -47692,3 +47692,355 @@ simplified_chinese = "关闭后可正常游玩。此开关立即生效，无需�
 key = "Turn on \"Treat this device as a spectator client\" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls."
 [message.translations]
 simplified_chinese = "在「设置 → 控制」中开启「将此设备用作观战客户端」，即可自动进入观战、忽略游戏操作并显示移动端观战控件。"
+
+[[message]]
+key = "Ahead"
+[message.translations]
+simplified_chinese = "前方"
+traditional_chinese = "前方"
+japanese = "前方"
+korean = "앞쪽"
+russian = "Впереди"
+german = "Vorne"
+spanish = "Delante"
+french = "Devant"
+brazilian_portuguese = "À frente"
+portuguese = "À frente"
+turkish = "Önde"
+polish = "Z przodu"
+
+[[message]]
+key = "Behind"
+[message.translations]
+simplified_chinese = "后方"
+traditional_chinese = "後方"
+japanese = "後方"
+korean = "뒤쪽"
+russian = "Позади"
+german = "Hinten"
+spanish = "Detrás"
+french = "Derrière"
+brazilian_portuguese = "Atrás"
+portuguese = "Atrás"
+turkish = "Arkada"
+polish = "Z tyłu"
+
+[[message]]
+key = "Count"
+[message.translations]
+simplified_chinese = "数量"
+traditional_chinese = "數量"
+japanese = "人数"
+korean = "숫자"
+russian = "Число"
+german = "Anzahl"
+spanish = "Cantidad"
+french = "Nombre"
+brazilian_portuguese = "Contagem"
+portuguese = "Contagem"
+turkish = "Sayı"
+polish = "Liczba"
+
+[[message]]
+key = "Display style"
+[message.translations]
+simplified_chinese = "显示样式"
+traditional_chinese = "顯示樣式"
+japanese = "表示スタイル"
+korean = "표시 스타일"
+russian = "Стиль отображения"
+german = "Anzeigestil"
+spanish = "Estilo de visualización"
+french = "Style d'affichage"
+brazilian_portuguese = "Estilo de exibição"
+portuguese = "Estilo de apresentação"
+turkish = "Görünüm stili"
+polish = "Styl wyświetlania"
+
+[[message]]
+key = "Gores ahead/behind panel opacity"
+[message.translations]
+simplified_chinese = "Gores 前后 Tee 面板透明度"
+traditional_chinese = "Gores 前後 Tee 面板透明度"
+japanese = "Gores 前後パネルの不透明度"
+korean = "Gores 앞뒤 패널 불투명도"
+russian = "Прозрачность панели впереди/позади Gores"
+german = "Deckkraft der Gores-Vorne/Hinten-Anzeige"
+spanish = "Opacidad del panel delante/detrás de Gores"
+french = "Opacité du panneau devant/derrière Gores"
+brazilian_portuguese = "Opacidade do painel à frente/atrás do Gores"
+portuguese = "Opacidade do painel à frente/atrás do Gores"
+turkish = "Gores önde/arkada panel opaklığı"
+polish = "Przezroczystość panelu z przodu/z tyłu Gores"
+
+[[message]]
+key = "Gores ahead/behind panel style (0=count, 1=Tee skins)"
+[message.translations]
+simplified_chinese = "Gores 前后 Tee 面板样式（0=数量，1=Tee 皮肤）"
+traditional_chinese = "Gores 前後 Tee 面板樣式（0=數量，1=Tee 皮膚）"
+japanese = "Gores 前後パネルの表示形式（0=人数、1=Tee スキン）"
+korean = "Gores 앞뒤 패널 스타일 (0=숫자, 1=Tee 스킨)"
+russian = "Стиль панели впереди/позади Gores (0=число, 1=скины Tee)"
+german = "Stil der Gores-Vorne/Hinten-Anzeige (0=Anzahl, 1=Tee-Skins)"
+spanish = "Estilo del panel delante/detrás de Gores (0=cantidad, 1=skins de Tee)"
+french = "Style du panneau devant/derrière Gores (0=nombre, 1=skins Tee)"
+brazilian_portuguese = "Estilo do painel à frente/atrás do Gores (0=contagem, 1=skins de Tee)"
+portuguese = "Estilo do painel à frente/atrás do Gores (0=contagem, 1=skins de Tee)"
+turkish = "Gores önde/arkada panel stili (0=sayı, 1=Tee görünümleri)"
+polish = "Styl panelu z przodu/z tyłu Gores (0=liczba, 1=skórki Tee)"
+
+[[message]]
+key = "Gores drown board and ahead/behind Tees"
+[message.translations]
+simplified_chinese = "Gores 落水榜与前后 Tee 统计"
+traditional_chinese = "Gores 落水榜與前後 Tee 統計"
+japanese = "Gores 溺死ボードと前後の Tee 表示"
+korean = "Gores 익사 보드 및 앞뒤 Tee 표시"
+russian = "Доска утонувших Gores и панель Tee впереди/позади"
+german = "Gores-Ertrunkenenanzeige und Tees vorne/hinten"
+spanish = "Marcador de ahogamientos y Tees delante/detrás de Gores"
+french = "Tableau des noyades Gores et Tees devant/derrière"
+brazilian_portuguese = "Quadro de afogamentos e Tees à frente/atrás do Gores"
+portuguese = "Quadro de afogamentos e Tees à frente/atrás do Gores"
+turkish = "Gores boğulma panosu ve öndeki/arkadaki Tee'ler"
+polish = "Tablica utonięć Gores i Tee z przodu/z tyłu"
+
+[[message]]
+key = "Gores HUD"
+[message.translations]
+simplified_chinese = "Gores 界面"
+traditional_chinese = "Gores 介面"
+japanese = "Gores HUD"
+korean = "Gores HUD"
+russian = "Интерфейс Gores"
+german = "Gores-HUD"
+spanish = "Interfaz Gores"
+french = "Interface Gores"
+brazilian_portuguese = "Interface Gores"
+portuguese = "Interface Gores"
+turkish = "Gores Arayüzü"
+polish = "Interfejs Gores"
+
+[[message]]
+key = "Maximum Tees shown per side in Gores ahead/behind panel"
+[message.translations]
+simplified_chinese = "Gores 前后 Tee 面板单侧最多显示的 Tee 数量"
+traditional_chinese = "Gores 前後 Tee 面板單側最多顯示的 Tee 數量"
+japanese = "Gores 前後パネルの片側に表示する最大 Tee 数"
+korean = "Gores 앞뒤 패널에서 한쪽당 표시할 최대 Tee 수"
+russian = "Максимум Tee на сторону на панели впереди/позади Gores"
+german = "Maximale Anzahl angezeigter Tees pro Seite in der Gores-Vorne/Hinten-Anzeige"
+spanish = "Máximo de Tees mostrados por lado en el panel delante/detrás de Gores"
+french = "Nombre maximal de Tees affichés par côté dans le panneau devant/derrière Gores"
+brazilian_portuguese = "Máximo de Tees mostrados por lado no painel à frente/atrás do Gores"
+portuguese = "Máximo de Tees mostrados por lado no painel à frente/atrás do Gores"
+turkish = "Gores önde/arkada panelinde taraf başına gösterilen en fazla Tee sayısı"
+polish = "Maksymalna liczba Tee na stronę w panelu z przodu/z tyłu Gores"
+
+[[message]]
+key = "Only count unfrozen Tees in Gores ahead/behind panel"
+[message.translations]
+simplified_chinese = "Gores 前后 Tee 面板仅统计未冻结的 Tee"
+traditional_chinese = "Gores 前後 Tee 面板僅統計未凍結的 Tee"
+japanese = "Gores 前後パネルで未凍結の Tee のみを集計"
+korean = "Gores 앞뒤 패널에서 얼지 않은 Tee만 집계"
+russian = "Учитывать только незамороженных Tee на панели впереди/позади Gores"
+german = "Nur nicht eingefrorene Tees in der Gores-Vorne/Hinten-Anzeige zählen"
+spanish = "Contar solo los Tees sin congelar en el panel delante/detrás de Gores"
+french = "Ne compter que les Tees non gelés dans le panneau devant/derrière Gores"
+brazilian_portuguese = "Contar somente Tees não congelados no painel à frente/atrás do Gores"
+portuguese = "Contar apenas Tees não congelados no painel à frente/atrás do Gores"
+turkish = "Gores önde/arkada panelinde yalnızca donmamış Tee'leri say"
+polish = "Zliczaj tylko niezamrożone Tee w panelu z przodu/z tyłu Gores"
+
+[[message]]
+key = "Only show Gores ahead/behind panel in a non-zero team"
+[message.translations]
+simplified_chinese = "仅在非 0 号队伍中显示 Gores 前后 Tee 面板"
+traditional_chinese = "僅在非 0 號隊伍中顯示 Gores 前後 Tee 面板"
+japanese = "0 以外のチーム所属時のみ Gores 前後パネルを表示"
+korean = "0번 외의 팀에서만 Gores 앞뒤 패널 표시"
+russian = "Показывать панель впереди/позади Gores только вне команды 0"
+german = "Gores-Vorne/Hinten-Anzeige nur in einem Team ungleich 0 anzeigen"
+spanish = "Mostrar el panel delante/detrás de Gores solo en un equipo distinto de cero"
+french = "Afficher le panneau devant/derrière Gores uniquement dans une équipe non nulle"
+brazilian_portuguese = "Mostrar o painel à frente/atrás do Gores somente em equipes diferentes de zero"
+portuguese = "Mostrar o painel à frente/atrás do Gores apenas em equipas diferentes de zero"
+turkish = "Gores önde/arkada panelini yalnızca sıfır olmayan takımda göster"
+polish = "Pokazuj panel z przodu/z tyłu Gores tylko w drużynie innej niż 0"
+
+[[message]]
+key = "Show ahead/behind Tees"
+[message.translations]
+simplified_chinese = "显示前后 Tee 面板"
+traditional_chinese = "顯示前後 Tee 面板"
+japanese = "前後の Tee パネルを表示"
+korean = "앞뒤 Tee 패널 표시"
+russian = "Показывать панель Tee впереди и позади"
+german = "Tee-Anzeige vorne/hinten einblenden"
+spanish = "Mostrar panel de Tees delante y detrás"
+french = "Afficher le panneau des Tees devant/derrière"
+brazilian_portuguese = "Mostrar painel de Tees à frente e atrás"
+portuguese = "Mostrar painel de Tees à frente e atrás"
+turkish = "Öndeki/arkadaki Tee panelini göster"
+polish = "Pokaż panel Tee z przodu i z tyłu"
+
+[[message]]
+key = "Show Gores ahead/behind Tee panel"
+[message.translations]
+simplified_chinese = "显示 Gores 前后 Tee 统计面板"
+traditional_chinese = "顯示 Gores 前後 Tee 統計面板"
+japanese = "Gores の前後 Tee パネルを表示"
+korean = "Gores 앞뒤 Tee 패널 표시"
+russian = "Показывать панель Tee впереди и позади в Gores"
+german = "Gores-Anzeige für Tees vorne/hinten einblenden"
+spanish = "Mostrar el panel de Tees delante y detrás en Gores"
+french = "Afficher le panneau des Tees devant/derrière en Gores"
+brazilian_portuguese = "Mostrar o painel de Tees à frente e atrás no Gores"
+portuguese = "Mostrar o painel de Tees à frente e atrás no Gores"
+turkish = "Gores öndeki/arkadaki Tee panelini göster"
+polish = "Pokaż panel Tee z przodu i z tyłu w Gores"
+
+[[message]]
+key = "Team only"
+[message.translations]
+simplified_chinese = "仅在队内显示"
+traditional_chinese = "僅在隊內顯示"
+japanese = "チーム内のみ表示"
+korean = "팀 내에서만 표시"
+russian = "Только в команде"
+german = "Nur im Team"
+spanish = "Solo en equipo"
+french = "Équipe uniquement"
+brazilian_portuguese = "Somente em equipe"
+portuguese = "Apenas em equipa"
+turkish = "Yalnızca takımda"
+polish = "Tylko w drużynie"
+
+[[message]]
+key = "Tee skins"
+[message.translations]
+simplified_chinese = "Tee 皮肤"
+traditional_chinese = "Tee 皮膚"
+japanese = "Tee スキン"
+korean = "Tee 스킨"
+russian = "Скины Tee"
+german = "Tee-Skins"
+spanish = "Skins de Tee"
+french = "Skins Tee"
+brazilian_portuguese = "Skins de Tee"
+portuguese = "Skins de Tee"
+turkish = "Tee görünümleri"
+polish = "Skórki Tee"
+
+[[message]]
+key = "Tees per side"
+[message.translations]
+simplified_chinese = "单侧显示 Tee 数"
+traditional_chinese = "單側顯示 Tee 數"
+japanese = "片側の最大 Tee 表示数"
+korean = "한쪽당 표시 Tee 수"
+russian = "Tee на сторону"
+german = "Tees pro Seite"
+spanish = "Tees por lado"
+french = "Tees par côté"
+brazilian_portuguese = "Tees por lado"
+portuguese = "Tees por lado"
+turkish = "Taraf başına Tee"
+polish = "Tee na stronę"
+
+[[message]]
+key = "Unfrozen Tees only"
+[message.translations]
+simplified_chinese = "仅计算未冻结的 Tee"
+traditional_chinese = "僅計算未凍結的 Tee"
+japanese = "未凍結の Tee のみ集計"
+korean = "얼지 않은 Tee만 집계"
+russian = "Только незамороженные Tee"
+german = "Nur nicht eingefrorene Tees"
+spanish = "Solo Tees sin congelar"
+french = "Uniquement les Tees non gelés"
+brazilian_portuguese = "Somente Tees não congelados"
+portuguese = "Apenas Tees não congelados"
+turkish = "Yalnızca donmamış Tee'ler"
+polish = "Tylko niezamrożone Tee"
+
+[[message]]
+key = "Avoid accidental use of the kill command after crossing the start line."
+[message.translations]
+simplified_chinese = "越过起点后防止误触自杀指令。"
+
+[[message]]
+key = "Choose whether to lock the kill key or let it through after several quick presses."
+[message.translations]
+simplified_chinese = "选择锁定自杀键，或在快速连按指定次数后允许自杀。"
+
+[[message]]
+key = "Confirm with repeated presses"
+[message.translations]
+simplified_chinese = "连按确认"
+
+[[message]]
+key = "Laser glow intensity (0-80)"
+[message.translations]
+simplified_chinese = "激光光晕强度（0–80）"
+
+[[message]]
+key = "Lock until protection is off"
+[message.translations]
+simplified_chinese = "锁定直至关闭保护"
+
+[[message]]
+key = "Press your kill key %d times quickly to confirm"
+[message.translations]
+simplified_chinese = "快速连按自杀键 %d 次以确认"
+
+[[message]]
+key = "Presses needed to confirm a kill (at most 0.5 seconds between presses)"
+[message.translations]
+simplified_chinese = "确认自杀所需的连按次数（相邻两次最多间隔 0.5 秒）"
+
+[[message]]
+key = "Presses to confirm"
+[message.translations]
+simplified_chinese = "确认所需次数"
+
+[[message]]
+key = "Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority."
+[message.translations]
+simplified_chinese = "越过起点后防止误触自杀指令。快速练习的重置操作优先。"
+
+[[message]]
+key = "Protection off key"
+[message.translations]
+simplified_chinese = "关闭保护键"
+
+[[message]]
+key = "Protection on key"
+[message.translations]
+simplified_chinese = "开启保护键"
+
+[[message]]
+key = "Protection only applies after crossing the start line. Fast practice still resets normally."
+[message.translations]
+simplified_chinese = "保护在越过起点后生效，快速练习仍可正常重置。"
+
+[[message]]
+key = "Self-kill protection disabled"
+[message.translations]
+simplified_chinese = "已关闭自杀保护"
+
+[[message]]
+key = "Self-kill protection enabled"
+[message.translations]
+simplified_chinese = "已开启自杀保护"
+
+[[message]]
+key = "Self-kill protection mode (0 = locked, 1 = repeated presses)"
+[message.translations]
+simplified_chinese = "自杀保护模式（0 = 锁定，1 = 连按确认）"
+
+[[message]]
+key = "The auto-enable delay starts when you join the map. Fast practice reset and server commands still work."
+[message.translations]
+simplified_chinese = "进入地图后开始计算自动开启的延时。快速练习重置和服务器指令仍然有效。"

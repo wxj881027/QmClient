@@ -234,3 +234,71 @@ TEST_F(QmSettingsDependentRows, ExclusiveModeParametersKeepTheSingleParentIndent
 	EXPECT_FLOAT_EQ(pParam->m_Rect.x, pMode->m_Rect.x);
 	EXPECT_FLOAT_EQ(pParam->m_Rect.w, pMode->m_Rect.w);
 }
+
+TEST_F(QmSettingsDependentRows, NestedDependentRowCollapsesWithMasterAndStaysUnderTrigger)
+{
+	CSettingsContentLayoutCache Cache;
+	bool Master = false;
+	bool CustomColor = true;
+	const auto RunContent = [&]() {
+		CUIRect Area{40, 40, 240, 300}, Row;
+		CSettingsContentLayoutFlow Flow(Area);
+		Flow.Control("master", 20, Row);
+		if(const auto Options = SettingsDependentRows::Reveal("options", &m_Ui, Flow, Master, 0.016f, 0, 1.0f))
+		{
+			Flow.Control("preview", 90, Row, 6);
+			Flow.Control("mode", 20, Row, 6);
+			if(const auto Custom = SettingsDependentRows::Reveal("custom-color", &m_Ui, Flow, CustomColor, 0.016f, 0, 1.0f))
+				Flow.Control("color-picker", 24, Row, 6);
+			Flow.Control("strength", 20, Row, 6);
+			Flow.Control("size", 20, Row, 6);
+		}
+	};
+	const auto DeclareNested = [&]() {
+		auto &vRows = Cache.ScratchDeclarations();
+		{
+			CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+			RunContent();
+		}
+		return Cache.Resolve(vRows, 240, 0, {});
+	};
+	const auto StepInputAndDeclare = [&](const std::shared_ptr<const CSettingsContentLayout> &pPrev) {
+		{
+			CSettingsContentLayoutScope Scope(*pPrev, ESettingsContentPass::INPUT);
+			RunContent();
+		}
+		return DeclareNested();
+	};
+
+	auto pLayout = DeclareNested();
+	EXPECT_FLOAT_EQ(pLayout->Height(), 20.0f);
+	EXPECT_EQ(pLayout->Find("preview"), nullptr);
+	EXPECT_EQ(pLayout->Find("mode"), nullptr);
+	EXPECT_EQ(pLayout->Find("color-picker"), nullptr);
+
+	Master = true;
+	CustomColor = false;
+	pLayout = StepInputAndDeclare(pLayout);
+	ASSERT_NE(pLayout->Find("preview"), nullptr);
+	ASSERT_NE(pLayout->Find("mode"), nullptr);
+	ASSERT_NE(pLayout->Find("strength"), nullptr);
+	EXPECT_EQ(pLayout->Find("color-picker"), nullptr);
+
+	CustomColor = true;
+	pLayout = StepInputAndDeclare(pLayout);
+	const auto *pMode = pLayout->Find("mode");
+	const auto *pColor = pLayout->Find("color-picker");
+	const auto *pStrength = pLayout->Find("strength");
+	ASSERT_NE(pMode, nullptr);
+	ASSERT_NE(pColor, nullptr);
+	ASSERT_NE(pStrength, nullptr);
+	EXPECT_GT(pColor->m_Rect.y, pMode->m_Rect.y);
+	EXPECT_LT(pColor->m_Rect.y, pStrength->m_Rect.y);
+	EXPECT_GT(pColor->m_Rect.x, pMode->m_Rect.x);
+
+	Master = false;
+	pLayout = StepInputAndDeclare(pLayout);
+	EXPECT_FLOAT_EQ(pLayout->Height(), 20.0f);
+	EXPECT_EQ(pLayout->Find("preview"), nullptr);
+	EXPECT_EQ(pLayout->Find("color-picker"), nullptr);
+}

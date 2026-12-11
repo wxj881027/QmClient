@@ -206,7 +206,10 @@ TEST(QmCatalogSearch, EveryKnownBindActionIsSearchableInItsGroupCard)
 	{
 		SCOPED_TRACE(Action.m_pLabel);
 		ASSERT_LT((int)Action.m_Group, (int)EBindOptionGroup::NUM);
-		const char *pExpected = s_apBindGroupCardStableIds[(int)Action.m_Group];
+		const auto *pGroupCard = qm_card_registry::FindByStableId(s_apBindGroupCardStableIds[(int)Action.m_Group]);
+		ASSERT_NE(pGroupCard, nullptr);
+		const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pGroupCard, Model);
+		const char *pExpected = Target.m_pStableId;
 		const auto Results = qm_card_registry::SearchCards(Action.m_pLabel, Model);
 		const auto It = std::find_if(Results.begin(), Results.end(), [pExpected](const auto &Result) {
 			return str_comp(Result.m_pStableId, pExpected) == 0;
@@ -858,7 +861,7 @@ TEST(QmCatalogSearch, LocateResultsReachTheReorganizedDecks)
 		{"cl_run_on_join", "deck:ddnet-miscellaneous", "ddnet"},
 		{"qm_execute_on_join_delay", "deck:ddnet-miscellaneous", "ddnet"},
 		{"qm_nameplate_ping_circle", "deck:appearance-name-plate-settings", "appearance-name-plate"},
-		{"qm_tooltip_font_size", "deck:graphics-interaction", "graphics-visual"},
+		{"qm_text_caret_style", "deck:graphics-interaction", "graphics-visual"},
 		{"cl_showhud_key_status_reset", "deck:appearance-hud-ddrace", "appearance-hud"},
 		{"qm_auto_reply_muted_message", "qm:qiafen", "qm-social"},
 		{"qm_cursor_in_spec_alpha", "deck:appearance-hud-main", "appearance-hud"},

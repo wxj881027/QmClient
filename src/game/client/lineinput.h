@@ -15,9 +15,8 @@
 #include <game/client/ui_rect.h>
 
 #include <cstdint>
-#include <utility>
-
 #include <string>
+#include <utility>
 #include <vector>
 
 enum class EInputPriority

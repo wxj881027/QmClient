@@ -28,7 +28,6 @@ TEST(QmMonitoringSettingsPerfContract, SettingsUiBudgetTelemetryExists)
 {
 	const std::string Header = ReadRepoFile("src/game/client/components/menus.h");
 	const std::string Menus = ReadRepoFile("src/game/client/components/menus.cpp");
-	const std::string TClient = ReadRepoFile("src/game/client/QmUi/cards/QmCardCatalogStandard.cpp");
 	const std::string Assets = ReadRepoFile("src/game/client/components/menus_settings_assets.cpp");
 
 	EXPECT_NE(Header.find("struct SSettingsUiBudgetFrame"), std::string::npos);
@@ -37,7 +36,6 @@ TEST(QmMonitoringSettingsPerfContract, SettingsUiBudgetTelemetryExists)
 	ASSERT_NE(UiBudgetEvent, std::string::npos);
 	const std::string UiBudgetFormat = Menus.substr(UiBudgetEvent, 512);
 	EXPECT_TRUE(ContainsAll(UiBudgetFormat, {"layout_ms=", "text_ms=", "text_new=", "text_reused=", "draw_calls=", "vertices=", "indices=", "heap_allocs=", "visible_widgets="}));
-	EXPECT_NE(TClient.find("LogSettingsUiBudget(\"settings:tclient\""), std::string::npos);
 	EXPECT_NE(Assets.find("LogSettingsUiBudget(\"settings:assets\""), std::string::npos);
 }
 

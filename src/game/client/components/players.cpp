@@ -180,28 +180,41 @@ static bool GetWarListTeeGlowColor(CGameClient *pGameClient, int ClientId, Color
 	return Color.a > 0.0f;
 }
 
-// 按队伍取 tee 外发光颜色：team 1..N 用 DDTeam 颜色，team 0（未组队）按配置模式取色
+// 按队伍取 tee 外发光颜色：经典红蓝队取阵营色；DDRace 按 team 1..N 取 DDTeam 颜色，team 0（未组队）按配置模式取色
 static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const CTeeRenderInfo &RenderInfo, ColorRGBA &Color)
 {
 	if(!g_Config.m_QmTeamTeeGlow || ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return false;
-	if(!pGameClient->m_aClients[ClientId].m_Active)
+	const auto &ClientData = pGameClient->m_aClients[ClientId];
+	if(!ClientData.m_Active)
 		return false;
 
+	if(pGameClient->IsTeamPlay())
+		return QmResolveTeamPlayTeeGlowColor(true, true, ClientData.m_Team, TEAM_RED, TEAM_BLUE, Color);
+
 	const int Team = pGameClient->m_Teams.Team(ClientId);
-	ColorRGBA TeeColor(1.0f, 1.0f, 1.0f, 1.0f);
-	const CTeeRenderInfo::CSixup &Sixup = RenderInfo.m_aSixup[g_Config.m_ClDummy];
-	if(CTeeRenderInfo::IsDrawableTexture(Sixup.PartTexture(protocol7::SKINPART_BODY)) && Sixup.m_aUseCustomColors[protocol7::SKINPART_BODY])
-		TeeColor = Sixup.m_aColors[protocol7::SKINPART_BODY];
-	else if(RenderInfo.m_CustomColoredSkin)
-		TeeColor = RenderInfo.m_ColorBody;
+	// 冻结切忍者且未开启冻结染色时，从玩家原皮肤取色，避免未组队「Tee 颜色」瞬间跳成白/黑色。
+	const bool UseBaseSkinColor = (RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN) != 0 && !g_Config.m_QmColorFreeze;
+	const CTeeRenderInfo &ColorSource = UseBaseSkinColor ? ClientData.m_RenderInfo : RenderInfo;
+	const CTeeRenderInfo::CSixup &Sixup = ColorSource.m_aSixup[g_Config.m_ClDummy];
+	const bool SixupBodyValid = CTeeRenderInfo::IsDrawableTexture(Sixup.PartTexture(protocol7::SKINPART_BODY));
+	const ColorRGBA TeeColor = QmResolveTeeBodyGlowColor(
+		SixupBodyValid,
+		Sixup.m_aUseCustomColors[protocol7::SKINPART_BODY],
+		Sixup.m_aColors[protocol7::SKINPART_BODY],
+		Sixup.m_BloodColor,
+		ColorSource.m_CustomColoredSkin,
+		ColorSource.m_ColorBody,
+		ColorSource.m_BloodColor);
 	double Seconds = 0.0;
 	if(Team == 0 && g_Config.m_QmTeamTeeGlowTeam0Mode == 3)
 	{
 		if(pGameClient->Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		{
 			const IDemoPlayer::CInfo *pDemoInfo = pGameClient->DemoPlayer()->BaseInfo();
-			Seconds = (static_cast<double>(pDemoInfo->m_CurrentTick) - pDemoInfo->m_FirstTick) / pGameClient->Client()->GameTickSpeed();
+			const double TickSpeed = static_cast<double>(maximum(1, pGameClient->Client()->GameTickSpeed()));
+			const double Intra = pDemoInfo->m_Paused ? 0.0 : static_cast<double>(pGameClient->Client()->IntraGameTick(g_Config.m_ClDummy));
+			Seconds = (static_cast<double>(pDemoInfo->m_CurrentTick - pDemoInfo->m_FirstTick) + Intra) / TickSpeed;
 		}
 		else
 			Seconds = time_get_nanoseconds().count() / 1000000000.0;
@@ -211,25 +224,14 @@ static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const CT
 		g_Config.m_QmTeamTeeGlowColor, TeeColor, TeamColor, Seconds, ClientId, Color);
 }
 
-// 只画 tee outline 层并多次放大叠加，形成外发光光晕
-static void RenderTeeGlow(CRenderTools *pRenderTools, const CAnimState *pAnim, const CTeeRenderInfo &RenderInfo, int Emote, vec2 Direction, vec2 Position, float Alpha, const SQmJellyDeform &JellyDeform, ColorRGBA GlowColor, bool TeamGlow = false)
+// 使用皮肤纯白距离场光晕遮罩绘制平滑外发光，避免黑描边贴图乘色变黑与多层硬边台阶
+static void RenderTeeGlow(CRenderTools *pRenderTools, const CAnimState *pAnim, const CTeeRenderInfo &RenderInfo, int /*Emote*/, vec2 Direction, vec2 Position, float Alpha, const SQmJellyDeform &JellyDeform, ColorRGBA GlowColor, bool TeamGlow = false)
 {
-	CTeeRenderInfo GlowRenderInfo = RenderInfo;
-	GlowRenderInfo.m_TeeRenderFlags = (GlowRenderInfo.m_TeeRenderFlags & ~TEE_PREVIEW_LAYER_ALL) | TEE_PREVIEW_LAYER_OUTLINE | TEE_CUSTOM_OUTLINE_COLOR;
-	GlowRenderInfo.m_OutlineColor = GlowColor;
-
-	const auto Layers = TeamGlow ? QmTeamTeeGlowLayers(g_Config.m_QmTeamTeeGlowStrength, g_Config.m_QmTeamTeeGlowSize, Alpha) :
-				       std::array<SQmTeamTeeGlowLayer, 3>{{{1.13f, Alpha * 0.10f}, {1.08f, Alpha * 0.18f}, {1.035f, Alpha * 0.30f}}};
-	for(const auto &Layer : Layers)
-	{
-		if(Layer.m_Alpha <= 0.0f || GlowColor.a <= 0.0f)
-			continue;
-		pRenderTools->RenderTee(pAnim, &GlowRenderInfo, Emote, Direction, Position,
-			Layer.m_Alpha * GlowColor.a,
-			JellyDeform.m_BodyScale * Layer.m_Scale,
-			JellyDeform.m_FeetScale * Layer.m_Scale,
-			JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
-	}
+	const SQmTeamTeeGlowParams Params = TeamGlow ? QmResolveTeamTeeGlowParams(g_Config.m_QmTeamTeeGlowStrength, g_Config.m_QmTeamTeeGlowSize, Alpha) : QmWarListTeeGlowParams(Alpha);
+	if(Params.m_Radius <= 0 || Params.m_Alpha <= 0.0f || GlowColor.a <= 0.0f)
+		return;
+	pRenderTools->RenderTeeGlow(pAnim, &RenderInfo, Direction, Position, GlowColor, Params.m_Radius, Params.m_Alpha,
+		JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 }
 
 void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha)

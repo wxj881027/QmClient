@@ -184,3 +184,79 @@ TEST(QmScoreboardPresentation, ExpandedPanelCanBeClampedToLeaveRoomForMedia)
 	EXPECT_GE(Rail.x - (Panel.x + Panel.w), QmScoreboardMediaRailGap);
 	EXPECT_LE(Rail.x + Rail.w + QmScoreboardMediaRailScreenMargin, Screen.w);
 }
+
+TEST(QmScoreboardPresentation, SoundMuteBarAnchorsAndClipsAtPanelEdgeNotInsetContent)
+{
+	// 内容区左右各内缩一档面板圆角；静音列若挂在内容区左缘，按钮和裁剪线都会落进面板。
+	const CUIRect Screen{0.0f, 0.0f, 1066.67f, 600.0f};
+	const CUIRect Panel{267.0f, 75.0f, 532.0f, 415.0f};
+	const CUIRect Content{Panel.x + ui_token::radius::CARD, Panel.y, Panel.w - 2.0f * ui_token::radius::CARD, Panel.h};
+
+	const auto InsetLayout = QmScoreboardResolveSoundMuteBarLayout(Content, Screen, 9);
+	EXPECT_GT(InsetLayout.m_ColumnX + QmScoreboardSoundMuteButtonSize, Panel.x);
+	EXPECT_GT(InsetLayout.m_ClipRect.x + InsetLayout.m_ClipRect.w, Panel.x);
+
+	const auto PanelLayout = QmScoreboardResolveSoundMuteBarLayout(Panel, Screen, 9);
+	ASSERT_TRUE(PanelLayout.m_HasSpace);
+	EXPECT_FLOAT_EQ(PanelLayout.m_ClipRect.x, Screen.x);
+	EXPECT_FLOAT_EQ(PanelLayout.m_ClipRect.x + PanelLayout.m_ClipRect.w, Panel.x);
+	EXPECT_FLOAT_EQ(Panel.x - (PanelLayout.m_ColumnX + QmScoreboardSoundMuteButtonSize), QmScoreboardSoundMutePanelGap);
+	EXPECT_GE(PanelLayout.m_ColumnX, Screen.x + QmScoreboardSoundMuteScreenMargin);
+}
+
+TEST(QmScoreboardPresentation, SoundMuteBarFitsWithoutClippingAcrossDesktopViewports)
+{
+	const float BaseWideWidth = QmScoreboardPanelBaseWidth(2, 24.0f, 58.0f);
+	for(const float ScreenWidth : {400.0f, 800.0f, 960.0f, 1066.67f, 1422.22f})
+	{
+		for(const bool HasMedia : {false, true})
+		{
+			SCOPED_TRACE(ScreenWidth);
+			SCOPED_TRACE(HasMedia);
+			const CUIRect Screen{0.0f, 0.0f, ScreenWidth, 600.0f};
+			const float MaxWidth = QmScoreboardMaxPanelWidth(Screen.w, true, HasMedia);
+			const float Width = std::min(BaseWideWidth, MaxWidth);
+			const CUIRect Panel{(Screen.w - Width) * 0.5f, 75.0f, Width, 415.0f};
+			const auto Layout = QmScoreboardResolveSoundMuteBarLayout(Panel, Screen, 9);
+			ASSERT_TRUE(Layout.m_HasSpace);
+			EXPECT_GE(Layout.m_ColumnX, Screen.x + QmScoreboardSoundMuteScreenMargin - 0.001f);
+			EXPECT_FLOAT_EQ(Panel.x - (Layout.m_ColumnX + QmScoreboardSoundMuteButtonSize), QmScoreboardSoundMutePanelGap);
+			EXPECT_FLOAT_EQ(Layout.m_ClipRect.x + Layout.m_ClipRect.w, Panel.x);
+		}
+	}
+}
+
+TEST(QmScoreboardPresentation, SoundMuteBarDisablesSpaceWhenPanelReachesScreenLeft)
+{
+	const CUIRect Screen{20.0f, 0.0f, 400.0f, 600.0f};
+	for(const float PanelX : {20.0f, 10.0f})
+	{
+		SCOPED_TRACE(PanelX);
+		const CUIRect Panel{PanelX, 75.0f, 380.0f, 415.0f};
+		const auto Layout = QmScoreboardResolveSoundMuteBarLayout(Panel, Screen, 9);
+		EXPECT_FALSE(Layout.m_HasSpace);
+		EXPECT_FLOAT_EQ(Layout.m_ClipRect.w, 0.0f);
+		EXPECT_FLOAT_EQ(Layout.m_ColumnX, Screen.x);
+		EXPECT_FLOAT_EQ(Layout.m_ActivationLeft, Screen.x);
+	}
+}
+
+TEST(QmScoreboardPresentation, SoundMuteBarHonorsNonZeroScreenOrigin)
+{
+	const CUIRect Screen{20.0f, 10.0f, 600.0f, 500.0f};
+	const CUIRect TightPanel{40.0f, 75.0f, 560.0f, 380.0f};
+	const auto Tight = QmScoreboardResolveSoundMuteBarLayout(TightPanel, Screen, 9);
+	ASSERT_TRUE(Tight.m_HasSpace);
+	EXPECT_FLOAT_EQ(Tight.m_ClipRect.x, Screen.x);
+	EXPECT_FLOAT_EQ(Tight.m_ClipRect.w, 20.0f);
+	EXPECT_FLOAT_EQ(Tight.m_ColumnX, Screen.x);
+	EXPECT_FLOAT_EQ(Tight.m_ActivationLeft, Screen.x);
+
+	const CUIRect RoomyPanel{120.0f, 75.0f, 400.0f, 380.0f};
+	const auto Roomy = QmScoreboardResolveSoundMuteBarLayout(RoomyPanel, Screen, 9);
+	ASSERT_TRUE(Roomy.m_HasSpace);
+	EXPECT_FLOAT_EQ(Roomy.m_ClipRect.x, Screen.x);
+	EXPECT_FLOAT_EQ(Roomy.m_ClipRect.w, 100.0f);
+	EXPECT_FLOAT_EQ(Roomy.m_ColumnX, RoomyPanel.x - QmScoreboardSoundMuteButtonSize - QmScoreboardSoundMutePanelGap);
+	EXPECT_FLOAT_EQ(Roomy.m_ActivationLeft, RoomyPanel.x - QmScoreboardSoundMuteActivationWidth);
+}

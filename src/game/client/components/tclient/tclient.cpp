@@ -2498,6 +2498,38 @@ bool CTClient::IsGoresMapProgressEnabled() const
 	return IsGoresMapProgressMap() && g_Config.m_QmPlayerStatsMapProgress;
 }
 
+bool CTClient::IsGoresRelativeProgressEnabled() const
+{
+	return IsGoresDrownBoardMode() && g_Config.m_QmGoresRelativeProgress != 0;
+}
+
+bool CTClient::HasGoresDistanceField() const
+{
+	const CCollision *pCollision = Collision();
+	if(!pCollision || !m_GoresDistanceFieldValid || IsDDraceMapProgressMap())
+		return false;
+	const int Width = pCollision->GetWidth();
+	const int Height = pCollision->GetHeight();
+	const int64_t MapCellCount64 = (int64_t)Width * Height;
+	if(MapCellCount64 <= 0 || MapCellCount64 > std::numeric_limits<int>::max())
+		return false;
+	return m_GoresDistanceFieldWidth == Width &&
+	       m_GoresDistanceFieldHeight == Height &&
+	       m_vGoresDistanceToFinish.size() == (size_t)MapCellCount64;
+}
+
+int CTClient::QueryGoresDistanceToFinish(vec2 Pos) const
+{
+	if(!HasGoresDistanceField())
+		return -1;
+	const CCollision *pCollision = Collision();
+	const int Index = pCollision->GetPureMapIndex(Pos);
+	if(Index < 0 || Index >= (int)m_vGoresDistanceToFinish.size())
+		return -1;
+	const int Length = m_vGoresDistanceToFinish[(size_t)Index].m_Length;
+	return Length == QmMapProgress::INF ? -1 : Length;
+}
+
 int CTClient::GoresMapProgressClientId(int Slot) const
 {
 	if(Slot < NUM_DUMMIES)
@@ -3650,11 +3682,21 @@ void CTClient::UpdateGoresMapProgress()
 		m_aGoresMapProgress[NUM_DUMMIES] = 0.0f;
 	};
 
-	if(Client()->State() != IClient::STATE_ONLINE || !IsGoresMapProgressEnabled())
+	if(Client()->State() != IClient::STATE_ONLINE)
 	{
 		ResetAllProgressState();
 		if(m_QmDDraceProgressMap.Size() > 0)
 			ResetDDraceMapProgress();
+		return;
+	}
+	if(!IsGoresMapProgressEnabled())
+	{
+		ResetAllProgressState();
+		if(m_QmDDraceProgressMap.Size() > 0)
+			ResetDDraceMapProgress();
+		// 前后玩家统计面板复用 Gores 全图距离场，未开进度条时也需继续构建。
+		if(IsGoresRelativeProgressEnabled())
+			EnsureGoresDistanceField();
 		return;
 	}
 	if(IsDDraceMapProgressMap())

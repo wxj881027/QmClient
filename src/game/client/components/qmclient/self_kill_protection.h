@@ -1,145 +1,123 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SELF_KILL_PROTECTION_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SELF_KILL_PROTECTION_H
 
-#include <base/types.h>
+#include <base/vmath.h>
 
-// 自杀保护的两种模式：
-//   BLOCK        —— 拦截所有客户端自杀请求，直到玩家按下允许键（qm_self_kill_on / 设置卡开关）。
-//   TRIPLE_PRESS —— 在时间窗内连续按 3 次 kill 才放行一次，窗口过期后重新计数。
-enum class EQmSelfKillMode : int
-{
-	BLOCK = 0,
-	TRIPLE_PRESS = 1,
-};
+#include <engine/client/enums.h>
 
-// 一次客户端自杀请求的判定结果。
-struct SQmSelfKillAttempt
-{
-	// 本次请求是否可以真正发给服务器。
-	bool m_Allowed = false;
-	// 本次请求是否被计入连按序列；按键自动重复和同一 tick 的重复命令不计入。
-	bool m_Counted = false;
-	// 本次请求是否应被静默忽略（按键自动重复 / 同一 tick 的重复命令）。
-	bool m_Ignored = false;
-	// 当前连按进度（从 1 开始）；未计数或拦截模式为 0。
-	int m_Press = 0;
-	// 连按放行需要的次数。
-	int m_Required = 3;
-};
+#include <array>
+#include <chrono>
+#include <optional>
 
 // 自杀保护的状态机。
 //
-// 语义：默认不拦截，只拦客户端主动发起的 K 键 / kill 命令；服务端命令不受影响。
-// 拦截状态只在玩家自己按下绑定键（qm_self_kill_off / qm_self_kill_on）或
-// 在设置卡里勾选后成立，不会"自己打开"。
-//
-// "开局 N 分钟后自动开启"是可选项，默认关闭（DelaySeconds = 0 = 永不自动开启）。
-// 自动开启只改本局的运行时状态，不写回配置：否则一次触发会留在存档里，
-// 下一次启动就变成"莫名其妙自己开着"。配置只记录玩家的意图（键位、默认状态、延迟）。
+// 默认关闭。启用后也要等本次跑图过了起点才拦截本地 kill。
+// 进图后的自动开启只影响本局；主 Tee 和分身各自记录是否过了起点。
 class CQmSelfKillProtection
 {
 public:
-	static constexpr int TRIPLE_PRESS_COUNT = 3;
+	struct SRaceObservation
+	{
+		int m_ClientId;
+		int m_Tick;
+		std::optional<vec2> m_Position;
+		bool m_Paused;
+		bool m_ServerStarted;
+	};
 
-	// 读取配置与开局状态。Enabled 是配置里的默认状态，DelaySeconds 是自动开启延迟。
-	// 配置值本身变了（玩家在设置卡或控制台改了）就当作一次手动开关立即生效，
-	// 对局中改也照做；只有"配置没变"时才靠 BeginRound 取默认值。
-	void Configure(bool Enabled, int DelaySeconds, int Mode = static_cast<int>(EQmSelfKillMode::BLOCK))
+	// 次数为零时保持锁定，直到玩家关闭保护。
+	void Configure(bool Enabled, int DelaySeconds, int PressesToConfirm = 0)
 	{
 		m_AutoDelaySeconds = DelaySeconds > 0 ? DelaySeconds : 0;
-		const int NewMode = Mode == static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS) ? static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS) : static_cast<int>(EQmSelfKillMode::BLOCK);
-		if(NewMode != m_Mode)
+		if(PressesToConfirm != m_PressesToConfirm)
 		{
-			m_Mode = NewMode;
-			ResetAttempt();
+			m_PressesToConfirm = PressesToConfirm;
+			ResetPresses();
 		}
-		if(Enabled != m_ConfiguredEnabled)
-		{
-			m_ConfiguredEnabled = Enabled;
-			m_Blocking = Enabled;
-			ResetAttempt();
-			return;
-		}
+		if(Enabled != m_ConfiguredEnabled || !m_RoundActive)
+			SetEnabled(Enabled);
 		m_ConfiguredEnabled = Enabled;
-		if(!m_RoundActive)
-			m_Blocking = Enabled;
 	}
 
-	// 进入一局：本局状态回到配置默认值，自动开启重新计时。
-	void BeginRound()
-	{
-		m_RoundActive = true;
-		m_RoundSeconds = 0.0f;
-		m_AutoFiredThisRound = false;
-		m_Blocking = m_ConfiguredEnabled;
-		ResetAttempt();
-	}
+	void BeginRound() { ResetRound(true); }
+	void EndRound() { ResetRound(false); }
 
-	// 离开对局 / 切换服务器：回到配置默认值并停止计时。
-	void EndRound()
-	{
-		m_RoundActive = false;
-		m_RoundSeconds = 0.0f;
-		m_AutoFiredThisRound = false;
-		m_Blocking = m_ConfiguredEnabled;
-		ResetAttempt();
-	}
-
-	// 玩家手动开关：写运行时状态（并按需写回配置由调用方处理）。
 	void SetEnabled(bool Enabled)
 	{
-		m_Blocking = Enabled;
-		ResetAttempt();
+		if(m_Enabled != Enabled)
+			ResetPresses();
+		m_Enabled = Enabled;
 	}
-	bool Enabled() const { return m_Blocking; }
 
-	// 是否拦截客户端的自杀请求。
-	bool BlocksKill() const { return m_Blocking; }
+	bool Enabled() const { return m_Enabled; }
 
-	// 放弃进行中的连按序列（例如本次 kill 被快速练习或回放路径接管）。
-	void ResetKillAttempt() { ResetAttempt(); }
+	void ResetPresses() { m_Confirmation = {}; }
 
-	// 记录一次客户端自杀请求：
-	//   BLOCK        —— 永远不放行；
-	//   TRIPLE_PRESS —— 同一时间窗内第 3 次放行，窗口从第一次计数开始计时。
-	// Repeated 表示这次请求来自按住按键产生的自动重复；它既不计数也不重置窗口。
-	SQmSelfKillAttempt RegisterKillAttempt(int64_t Now, int64_t WindowTicks, bool Repeated)
+	void ResetRace(int Connection)
 	{
-		SQmSelfKillAttempt Attempt;
-		Attempt.m_Required = TRIPLE_PRESS_COUNT;
-		if(!m_Blocking)
+		SRunner &Runner = m_aRunners[Connection];
+		if(Runner.m_Started && m_Confirmation.Targets(Connection))
+			ResetPresses();
+		Runner = {};
+	}
+
+	template<typename FIsStartLine>
+	void ObserveRace(int Connection, const SRaceObservation &Observation, FIsStartLine &&IsStartLine)
+	{
+		SRunner &Runner = m_aRunners[Connection];
+		if(Runner.m_ClientId == Observation.m_ClientId && Runner.m_Tick == Observation.m_Tick)
+			return;
+		if(Runner.m_ClientId != Observation.m_ClientId || Runner.m_Tick > Observation.m_Tick ||
+			(!Observation.m_Position && !Observation.m_Paused))
+			ResetRace(Connection);
+
+		Runner.m_ClientId = Observation.m_ClientId;
+		Runner.m_Tick = Observation.m_Tick;
+		if(Observation.m_Paused || !Observation.m_Position)
 		{
-			ResetAttempt();
-			Attempt.m_Allowed = true;
-			return Attempt;
-		}
-		if(m_Mode != static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS))
-			return Attempt;
-		if(Repeated || (m_KillPressCount > 0 && Now == m_LastCountedTick))
-		{
-			Attempt.m_Ignored = true;
-			return Attempt;
+			Runner.m_Position.reset();
+			return;
 		}
 
-		const int64_t Window = WindowTicks > 0 ? WindowTicks : 1;
-		if(m_KillPressCount <= 0 || Now < m_KillFirstPressTick || Now - m_KillFirstPressTick > Window)
+		const vec2 Pos = *Observation.m_Position;
+		if(!Runner.m_Started &&
+			(Observation.m_ServerStarted || (Runner.m_Position && *Runner.m_Position != Pos && IsStartLine(*Runner.m_Position, Pos))) &&
+			!IsStartLine(Pos, Pos))
 		{
-			m_KillPressCount = 1;
-			m_KillFirstPressTick = Now;
+			Runner.m_Started = true;
+			if(m_Confirmation.Targets(Connection))
+				ResetPresses();
 		}
-		else
+		Runner.m_Position = Pos;
+	}
+
+	bool BlocksKill(int Connection, bool CopyMoves, std::chrono::nanoseconds Now, bool Repeated = false)
+	{
+		const bool Started = m_aRunners[Connection].m_Started || (CopyMoves && m_aRunners[!Connection].m_Started);
+		if(!m_RoundActive || !m_Enabled || !Started)
 		{
-			++m_KillPressCount;
+			ResetPresses();
+			return false;
 		}
-		m_LastCountedTick = Now;
-		Attempt.m_Counted = true;
-		Attempt.m_Press = m_KillPressCount;
-		if(m_KillPressCount >= TRIPLE_PRESS_COUNT)
+		if(m_PressesToConfirm == 0 || Repeated)
+			return true;
+
+		if(m_Confirmation.m_Connection != Connection || m_Confirmation.m_CopyMoves != CopyMoves)
+			m_Confirmation = {Connection, CopyMoves};
+		if(const auto LastPress = m_Confirmation.m_LastPress)
 		{
-			ResetAttempt();
-			Attempt.m_Allowed = true;
+			// 一次输入可能执行多个 kill 命令，同一帧只算一次。
+			if(Now == *LastPress)
+				return true;
+			if(Now < *LastPress || Now - *LastPress > std::chrono::milliseconds(500))
+				m_Confirmation.m_Count = 0;
 		}
-		return Attempt;
+		m_Confirmation.m_LastPress = Now;
+		if(++m_Confirmation.m_Count < m_PressesToConfirm)
+			return true;
+
+		m_Confirmation.m_Count = 0;
+		return false;
 	}
 
 	// 每帧推进；返回 true 表示这一帧刚好自动开启，调用方据此回显提示。
@@ -154,10 +132,8 @@ public:
 			return false;
 		m_AutoFiredThisRound = true;
 		// 已经开着就不再重复回显，但延迟仍然算用掉。
-		const bool Changed = !m_Blocking;
-		m_Blocking = true;
-		if(Changed)
-			ResetAttempt();
+		const bool Changed = !m_Enabled;
+		SetEnabled(true);
 		return Changed;
 	}
 
@@ -174,23 +150,43 @@ public:
 	bool AutoEnableScheduled() const { return m_AutoDelaySeconds > 0 && !m_AutoFiredThisRound; }
 
 private:
-	void ResetAttempt()
+	void ResetRound(bool InRound)
 	{
-		m_KillPressCount = 0;
-		m_KillFirstPressTick = 0;
-		m_LastCountedTick = 0;
+		m_RoundActive = InRound;
+		m_RoundSeconds = 0.0f;
+		m_AutoFiredThisRound = false;
+		m_Enabled = m_ConfiguredEnabled;
+		m_aRunners = {};
+		ResetPresses();
 	}
+
+	struct SRunner
+	{
+		int m_ClientId = -1;
+		int m_Tick = -1;
+		std::optional<vec2> m_Position;
+		bool m_Started = false;
+	};
+
+	struct SConfirmation
+	{
+		int m_Connection = -1;
+		bool m_CopyMoves = false;
+		int m_Count = 0;
+		std::optional<std::chrono::nanoseconds> m_LastPress{};
+
+		bool Targets(int Connection) const { return m_Connection == Connection || m_CopyMoves; }
+	};
 
 	bool m_ConfiguredEnabled = false;
 	int m_AutoDelaySeconds = 0;
 	bool m_RoundActive = false;
-	bool m_Blocking = false;
+	bool m_Enabled = false;
 	float m_RoundSeconds = 0.0f;
 	bool m_AutoFiredThisRound = false;
-	int m_Mode = static_cast<int>(EQmSelfKillMode::BLOCK);
-	int m_KillPressCount = 0;
-	int64_t m_KillFirstPressTick = 0;
-	int64_t m_LastCountedTick = 0;
+	int m_PressesToConfirm = 0;
+	std::array<SRunner, NUM_DUMMIES> m_aRunners{};
+	SConfirmation m_Confirmation;
 };
 
 #endif

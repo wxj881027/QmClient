@@ -604,6 +604,7 @@ private:
 	void RenderRecord();
 	void RenderDDRaceEffects();
 	void RenderGoresDrownBoard();
+	void RenderGoresRelativeProgress();
 	float m_TimeCpDiff;
 	float m_aPlayerRecord[NUM_DUMMIES];
 	float m_FinishTimeDiff;

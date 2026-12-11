@@ -83,7 +83,7 @@ void CDamageInd::OnRender()
 	int aFreezeStarAmount[MAX_CLIENTS]{};
 	int64_t aFreezeBurst[MAX_CLIENTS];
 	std::fill_n(aFreezeBurst, MAX_CLIENTS, -1);
-	if(g_Config.m_ClShowFreezeBars && g_Config.m_ClFreezeStars && !GameClient()->m_SuppressEvents && !GameClient()->ReplaySessionStatus().ViewMode())
+	if(g_Config.m_ClFreezeStars && !GameClient()->m_SuppressEvents && !GameClient()->ReplaySessionStatus().ViewMode())
 	{
 		const int TickSpeed = std::max(1, Client()->GameTickSpeed());
 		for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
@@ -96,14 +96,14 @@ void CDamageInd::OnRender()
 				continue;
 
 			const int FreezeEnd = InPractice ? pPracticeCore->m_FreezeEnd : Character.m_ExtendedData.m_FreezeEnd;
-			if(FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars) != EFreezeOverlay::STARS ||
+			if(!FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars).m_Stars ||
 				(FreezeEnd >= 0 && FreezeEnd <= Tick))
 				continue;
 
 			const auto &ClientData = GameClient()->m_aClients[ClientId];
 			const bool InFreezeArea = InPractice ? pPracticeCore->m_IsInFreeze :
 							       ClientData.m_Predicted.m_IsInFreeze || (Character.m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0;
-			aFreezeAlpha[ClientId] = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
+			aFreezeAlpha[ClientId] = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_QmFreezeStarsAlphaInsideFreeze);
 			if(aFreezeAlpha[ClientId] > 0.0f)
 			{
 				aFreezeBurst[ClientId] = FreezeStarBurst(FreezeEnd, Tick, TickSpeed);

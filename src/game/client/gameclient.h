@@ -1111,6 +1111,8 @@ public:
 	static void ConQmSelfKillToggle(IConsole::IResult *pResult, void *pUserData);
 	// 自杀保护：拦截状态与"开局 N 分钟后自动开启"计时都在这台状态机里，
 	// 默认不拦截，只有玩家自己按键/勾选或被显式配置的延迟到点才开启。
+	void ObserveQmSelfKillRaces();
+	void ConfigureQmSelfKillProtection();
 	void UpdateQmSelfKillProtection();
 	void ResetQmSelfKillProtectionRound(bool InRound);
 	void SetQmSelfKillProtection(bool Enabled, bool Announce);

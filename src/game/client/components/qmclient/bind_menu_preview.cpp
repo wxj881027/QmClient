@@ -105,8 +105,8 @@ namespace qm_bind_menu_preview
 				const std::string SkinName = Value(Identity, qm_wheel_presets::SKIN).value_or("default");
 				auto &Skins = pGameClient->m_Skins;
 				const CSkin *pSkin = Skins.PlayerSkinUsesPrefix(SkinName.c_str()) ?
-							 Skins.FindOrNullptr(SkinName.c_str()) :
-							 Skins.FindOrNullptrUnprefixed(SkinName.c_str());
+							     Skins.FindOrNullptr(SkinName.c_str()) :
+							     Skins.FindOrNullptrUnprefixed(SkinName.c_str());
 				if(pSkin == nullptr || !CTeeRenderInfo::IsDrawableTexture(pSkin->m_OriginalSkin.m_Body))
 					pSkin = Skins.Find("default");
 				CTeeRenderInfo Info;
@@ -387,11 +387,9 @@ namespace qm_bind_menu_preview
 
 		if(Layout.m_Layout == qm_bind_menu::ELayout::WHEEL)
 		{
-			pUi->Graphics()->TextureClear();
-			pUi->Graphics()->QuadsBegin();
-			pUi->Graphics()->SetColor(Surface);
-			pUi->Graphics()->DrawCircle(Layout.m_Center.x, Layout.m_Center.y, Layout.m_WheelBackgroundOuterRadius * RevealScale, 64);
-			pUi->Graphics()->QuadsEnd();
+			const float BackgroundRadius = Layout.m_WheelBackgroundOuterRadius * RevealScale;
+			const CUIRect Background{Layout.m_Center.x - BackgroundRadius, Layout.m_Center.y - BackgroundRadius, BackgroundRadius * 2.0f, BackgroundRadius * 2.0f};
+			Background.Draw(Surface, IGraphics::CORNER_ALL, BackgroundRadius);
 			const float HubWidth = std::min(Layout.m_WheelRadius * ui_token::bind_menu::WHEEL_HUB_WIDTH_RADIUS_RATIO,
 				Scaled(ui_token::bind_menu::WHEEL_HUB_MIN_WIDTH * 2.0f, UiScale));
 			const float HubHeight = Scaled(ui_token::font::HEADLINE * 1.8f, UiScale);
@@ -433,7 +431,7 @@ namespace qm_bind_menu_preview
 		const CUIRect Panel = ScaleAbout(Layout.m_Panel, PanelAnchor, RevealScale);
 		const CUIRect Title = ScaleAbout(Layout.m_Title, PanelAnchor, RevealScale);
 		const CUIRect Rows = ScaleAbout(Layout.m_Rows, PanelAnchor, RevealScale);
-		DrawRoundedSurface(pUi, Panel, Surface, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::CARD);
+		Panel.Draw(Surface, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 		Label(pUi, Title, pResolvedTitle, Scaled(ui_token::font::HEADLINE, UiScale), TEXTALIGN_ML,
 			Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 		if(OptionCount == 0)

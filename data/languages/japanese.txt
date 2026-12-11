@@ -838,6 +838,9 @@ Afterimage pop
 Agree
 == 同意
 
+Ahead
+== 前方
+
 Aim
 == エイム
 
@@ -1603,6 +1606,9 @@ Average payload
 Avg %.*f   ↓ %.*f   ↑ %.*f
 == 平均 %.*f   ↓ %.*f   ↑ %.*f
 
+Avoid accidental use of the kill command after crossing the start line.
+== Avoid accidental use of the kill command after crossing the start line.
+
 Axiom API returned an error
 == Axiom API がエラーを返しました
 
@@ -1828,6 +1834,9 @@ Behavior
 Behavior type
 == 動作タイプ
 
+Behind
+== 後方
+
 Benchmark frame times for number of seconds to file, then quit
 == 指定秒数のフレームタイムベンチマークをファイルに出力して終了
 
@@ -1954,9 +1963,6 @@ Block
 Block enemy chat
 == 敵対プレイヤーのチャットをブロック
 
-Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.
-== 通常のプレイでは K キーと kill コマンドによる自滅を防ぎます。高速練習モードでは練習のリセットが優先されます。
-
 Block votes from blacklisted addresses
 == ブラックリストのアドレスからの投票をブロック
 
@@ -1965,9 +1971,6 @@ Block words
 
 Block: fills the character cell behind the next character
 == ブロック：次の文字の文字枠を塗りつぶす
-
-Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
-== クライアント側の自殺をブロックします。許可キーを押すまで、または kill を3回押すまで待つ方式を選べます。
 
 Blue
 == 青
@@ -2629,6 +2632,9 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == 録画を始めるタイミングとデモの命名方法を選びます。再生速度とカメラ追従は別項目です。
 
+Choose whether to lock the kill key or let it through after several quick presses.
+== Choose whether to lock the kill key or let it through after several quick presses.
+
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 虹色を適用する部分を選び、速度と彩度を好みに合わせて調整します。
 
@@ -2863,14 +2869,8 @@ Client prediction
 Client prediction time is high
 == クライアントの予測時間が長い
 
-Client self-kill is disabled (K key / kill command will be ignored)
-== クライアントの自殺は無効になりました（K キー / kill コマンドは無視されます）
-
 Client self-kill is disabled (server commands are not affected)
 == クライアントの自殺は無効になっています（サーバーのコマンドは影響を受けません）
-
-Client self-kill is enabled
-== クライアントの自殺は有効になりました
 
 Client update rate
 == クライアント更新レート
@@ -3252,6 +3252,9 @@ Confirm disconnect after game end (minutes, -1 off, 0 always)
 
 Confirm quit after game end (minutes, -1 off, 0 always)
 == ゲーム終了後の終了確認（分、-1 でオフ、0 で常時）
+
+Confirm with repeated presses
+== Confirm with repeated presses
 
 Conic Bezier
 == 円錐ベジェ
@@ -3645,6 +3648,9 @@ Could not stage configuration restore.
 
 Could not start the directory migration
 == ディレクトリの移動を開始できませんでした
+
+Count
+== 人数
 
 Count players only
 == プレイヤーのみカウント
@@ -4473,6 +4479,9 @@ Display modes
 
 Display options
 == 表示オプション
+
+Display style
+== 表示スタイル
 
 Display your race time
 == レースタイムを表示
@@ -5463,9 +5472,6 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == チームの練習モードを有効にする。/rescue が使用可能になるが、スコアは記録されない
-
-Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
-== 保護を有効にして「ブロック」または「3回押し」を選びます。「ブロック」は「自殺禁止/自殺許可」の2つのキー行を使い、「3回押し」は下の連打ウィンドウを使います。
 
 Enable QmClient style background 3D particles
 == QmClient スタイルの背景 3D パーティクルを有効化
@@ -7015,6 +7021,12 @@ Gores
 Gores actor
 == ゴアアクター
 
+Gores ahead/behind panel opacity
+== Gores 前後パネルの不透明度
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Gores 前後パネルの表示形式（0=人数、1=Tee スキン）
+
 Gores auto weapon switch
 == Gores 自動武器切り替え
 
@@ -8482,8 +8494,8 @@ Laser effect enhancement
 Laser fire
 == レーザー発射
 
-Laser glow intensity (0-100)
-== レーザーのグロー強度 (0-100)
+Laser glow intensity (0-80)
+== Laser glow intensity (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == レーザーの半透明度 (0=完全透明, 100=不透明)
@@ -8949,6 +8961,9 @@ Lock team
 
 Lock the team so other players cannot join directly
 == チームをロックして他のプレイヤーが直接参加できないようにする
+
+Lock until protection is off
+== Lock until protection is off
 
 Locked
 == ロック済み
@@ -9423,6 +9438,9 @@ Maximum rows
 
 Maximum team size.
 == 最大チームサイズ。
+
+Maximum Tees shown per side in Gores ahead/behind panel
+== Gores 前後パネルの片側に表示する最大 Tee 数
 
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == エディター履歴の最大アンドゥステップ数（エディター、エンベロープエディター、サーバー設定エディターは独立しています）
@@ -10669,11 +10687,11 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 認証されたクライアントのみ投票を許可
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Gores 前後パネルで未凍結の Tee のみを集計
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 影響するのは自由観戦だけで、通常のプレイは変わりません。映画的平滑度を 0 にすると即時反応に戻ります。
-
-Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
-== ブロックされるのは自分のクライアントが送る自殺だけで、サーバーコマンドは有効なままです。自動有効化とキー切り替えは両モードに適用されます。
 
 Only save ghost if better than previous record
 == 以前の記録より良い場合のみゴーストを保存
@@ -10686,6 +10704,9 @@ Only show after joining a team
 
 Only show favorite maps
 == お気に入りマップのみ表示
+
+Only show Gores ahead/behind panel in a non-zero team
+== 0 以外のチーム所属時のみ Gores 前後パネルを表示
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == フレンドやチームのフィルターに関係なく、自分への呼びかけ、ささやき、自分の発言のみ表示。システムメッセージとミュート設定は維持
@@ -10722,6 +10743,9 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 
 Opacity of freeze bars inside freeze
 == フリーズ内のフリーズバーの不透明度
+
+Opacity of freeze stars inside freeze
+== フリーズ内の星の不透明度
 
 Opacity of other teams' tees and name plates
 == 他チームのTeeとネームプレートの不透明度
@@ -11890,6 +11914,9 @@ Press F2, log in, then use: change_map map_name
 Press window
 == 連打ウィンドウ
 
+Press your kill key %d times quickly to confirm
+== Press your kill key %d times quickly to confirm
+
 Pressed hammer icon color
 == ハンマー押下時のアイコン色
 
@@ -11922,6 +11949,12 @@ Pressed: Nothing hookable
 
 Pressed: Something hookable
 == 押下時：フック可能なもの
+
+Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+
+Presses to confirm
+== Presses to confirm
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == もう一度キーを押すと分割を解除し、両方の Tee はソロ分割終了時のチーム設定で選んだチームに戻ります。
@@ -12190,11 +12223,23 @@ ProRes profile for 4:4:4 input; other encoders ignore it.
 ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 == ProRes プロファイル上書き: -1=自動（4:4:4 は 4444、その他は HQ）、0=Proxy、1=LT、2=422、3=HQ、4=4444、5=4444XQ
 
+Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+
 Protect names and skins while streaming
 == 配信時に名前とスキンを保護
 
 Protection mode
 == 保護モード
+
+Protection off key
+== Protection off key
+
+Protection on key
+== Protection on key
+
+Protection only applies after crossing the start line. Fast practice still resets normally.
+== Protection only applies after crossing the start line. Fast practice still resets normally.
 
 PTT release delay (ms)
 == PTT 解放遅延（ミリ秒）
@@ -13990,11 +14035,17 @@ Self-kill off
 Self-kill on
 == 自殺を有効化
 
+Self-kill protection disabled
+== Self-kill protection disabled
+
+Self-kill protection enabled
+== Self-kill protection enabled
+
 Self-kill protection enabled automatically
 == 自殺保護が自動で有効になりました
 
-Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
-== 自殺保護モード: 0 = 許可キーを押すまでブロック、1 = kill を3回押して確認。
+Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Self-kill protection mode (0 = locked, 1 = repeated presses)
 
 Send & Receive
 == 送受信
@@ -14389,6 +14440,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == 高度な翻訳オプションを表示
 
+Show ahead/behind Tees
+== 前後の Tee パネルを表示
+
 Show air jump indicator
 == 空中ジャンプインジケーターを表示
 
@@ -14706,6 +14760,9 @@ Show ghost
 
 Show ghost direction
 == ゴーストの向きを表示
+
+Show Gores ahead/behind Tee panel
+== Gores の前後 Tee パネルを表示
 
 Show Gores drown board
 == Gores 溺死ボードを表示
@@ -16660,6 +16717,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == このサーバーではチームモード変更は無効です。
 
+Team only
+== チーム内のみ表示
+
 Team save already in progress
 == チーム保存は既に進行中です
 
@@ -16756,6 +16816,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Tee サイズ
 
+Tee skins
+== Tee スキン
+
 Tee status bar
 == Tee ステータスバー
 
@@ -16776,6 +16839,9 @@ Tee Trails
 
 Tee trails
 == Tee の軌跡
+
+Tees per side
+== 片側の最大 Tee 表示数
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Teeworlds 0.7 難易度レベル（0 = カジュアル、1 = ノーマル、2 = 競技）
@@ -16968,6 +17034,9 @@ The audio device couldn't be initialised.
 
 The auth level you need to tele others
 == 他のプレイヤーをテレポートさせるのに必要な権限レベル
+
+The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 
 The bind menu is full.
 == バインドメニューがいっぱいです。
@@ -17379,9 +17448,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 非アクティブプレイヤーを処理する前の待機時間（分）
-
-Time window in seconds for the triple-press self-kill confirmation.
-== 3回押しの自殺確認に使う時間ウィンドウ（秒）。
 
 Timeout code to use for dummy
 == ダミーに使用するタイムアウトコード
@@ -18198,6 +18264,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == 解凍タイルの輪郭幅
+
+Unfrozen Tees only
+== 未凍結の Tee のみ集計
 
 Unhookable tile outline color
 == フック不可タイルの輪郭色
@@ -20148,20 +20217,12 @@ Block
 == ブロック
 
 [Self-kill protection]
-K and kill stay ignored until you press the "Self-kill on" key.
-== 「自殺許可」キーを押すまで、K と kill は無視されます。
-
-[Self-kill protection]
 Only client-initiated K / kill is affected; server commands and map deaths are not.
 == クライアント側の K / kill のみが対象で、サーバーコマンドやマップ内の死亡には影響しません。
 
 [Self-kill protection]
 Press kill 3 times within the window to confirm; the count resets when the window expires.
 == ウィンドウ内で kill を3回押すと確定します。時間切れでカウントはリセットされます。
-
-[Self-kill protection]
-Self-kill %d/%d: press kill again to confirm
-== 自殺確認 %d/%d：もう一度 kill を押して確定
 
 [Self-kill protection]
 Self-kill protection: off

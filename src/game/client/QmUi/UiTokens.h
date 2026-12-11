@@ -1426,6 +1426,7 @@ namespace ui_token::bind_menu
 // 数值本来就不同，不要互相抄数字；需要跨空间换算时由绘制点按聊天像素尺寸折算。
 namespace ui_token::chat
 {
+	inline constexpr ColorRGBA TRANSLATION_BUBBLE_TINT{0.78f, 0.86f, 1.0f, 1.0f};
 	// 滚动条轨道宽度：旧实现写死 3 单位，这里比它略宽一档，窄屏与高缩放下也抓得住。
 	inline constexpr float SCROLLBAR_WIDTH = spacing::XS;
 	// 轨道离聊天区边缘的外边距（与旧实现同值）；沿长度方向两端也各让出这一档，

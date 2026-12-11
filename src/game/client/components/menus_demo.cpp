@@ -34,8 +34,8 @@
 
 #include <generated/client_data.h>
 
-#include <game/client/QmUi/QmCardWikiPanel.h>
 #include <game/client/QmUi/QmAnimResolve.h>
+#include <game/client/QmUi/QmCardWikiPanel.h>
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmWikiDocs.h>

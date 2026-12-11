@@ -8,12 +8,11 @@
 #include "UiSurface.h"
 #include "UiSurfaceText.h"
 
-#include <game/localization.h>
-
 #include <game/client/qm_icon.h>
 #include <game/client/qm_icon_label.h>
 #include <game/client/ui.h>
 #include <game/client/ui_rect.h>
+#include <game/localization.h>
 
 #include <memory>
 #include <unordered_map>
@@ -285,8 +284,8 @@ namespace ui_widget
 		const ColorRGBA IconColor = ResolveUiSurfaceIconColor(RowSurface, PreferredIconColor);
 		const bool Hovered = Enabled && pUi->VisualSurfaceHovered(&ButtonRect);
 		const std::optional<ColorRGBA> BorderColor = Hovered ?
-			std::optional<ColorRGBA>(ResolveUiSurfaceForeground(RowSurface).WithAlpha(ui_token::feedback::ICON_BORDER_ALPHA)) :
-			std::nullopt;
+								     std::optional<ColorRGBA>(ResolveUiSurfaceForeground(RowSurface).WithAlpha(ui_token::feedback::ICON_BORDER_ALPHA)) :
+								     std::nullopt;
 		return DoIconButton(Ctx, pId, Icon, pFallbackIcon, 0, ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
 			       std::nullopt, true, nullptr, nullptr, ButtonRect.h * 0.5f, Hovered,
 			       ui_token::list::TrailingActionIconSize(BodySize), IconColor, BorderColor) != 0;

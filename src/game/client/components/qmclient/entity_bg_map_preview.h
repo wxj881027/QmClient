@@ -23,8 +23,8 @@
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
 
-#include <game/client/components/maplayers.h>
 #include <game/client/components/mapimages.h>
+#include <game/client/components/maplayers.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
 #include <game/client/gameclient.h>
 #include <game/client/ui.h>

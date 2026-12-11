@@ -92,12 +92,13 @@ TEST(QmDemoUi, PlayerCentersAndDraggingStaysInsideScreen)
 TEST(QmDemoUi, DisplayOptionsExpandUpwardWithoutMovingTheBottomEdge)
 {
 	const CUIRect Screen{40.0f, 20.0f, 400.0f, 300.0f};
-	const CUIRect Collapsed = qm_demo_ui::PlayerRect(Screen, false);
-	const CUIRect Expanded = qm_demo_ui::PlayerRect(Screen, true);
+	const float ExtraHeight = qm_demo_ui::DISPLAY_HEIGHT + 6.0f;
+	const CUIRect Collapsed = qm_demo_ui::PlayerRect(Screen, 0.0f);
+	const CUIRect Expanded = qm_demo_ui::PlayerRect(Screen, ExtraHeight);
 	EXPECT_FLOAT_EQ(Expanded.x, Collapsed.x);
 	EXPECT_FLOAT_EQ(Expanded.w, Collapsed.w);
 	EXPECT_FLOAT_EQ(Expanded.y + Expanded.h, Collapsed.y + Collapsed.h);
-	EXPECT_FLOAT_EQ(Expanded.h - Collapsed.h, qm_demo_ui::DISPLAY_HEIGHT + 6.0f);
+	EXPECT_FLOAT_EQ(Expanded.h - Collapsed.h, ExtraHeight);
 	EXPECT_GE(Expanded.y, Screen.y);
 
 	const CUIRect Dragged = qm_demo_ui::DraggedPlayerRect(Screen, Expanded, 1000.0f, 1000.0f);

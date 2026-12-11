@@ -45,6 +45,7 @@
 #include "components/qmclient/predicted_event_queue.h"
 #include "components/qmclient/qm_hook_coll_tuning.h"
 #include "components/qmclient/qmclient_utils.h"
+#include "components/qmclient/race_start_detection.h"
 #include "components/qmclient/race_timing.h"
 #include "components/qmclient/screenshot_manager.h"
 #include "components/qmclient/spectator_selection.h"
@@ -1997,6 +1998,7 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 
 void CGameClient::OnDummySwap()
 {
+	m_QmSelfKillProtection.ResetPresses();
 	const int ResetSlot = QmDummyResetSlot(g_Config.m_ClDummyResetOnSwitch, g_Config.m_ClDummy);
 	if(ResetSlot >= 0)
 	{
@@ -2824,6 +2826,7 @@ void CGameClient::OnDummyDisconnect()
 	m_Chat.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
 	TClientComponent().CancelSoloSplit();
 	m_aLocalIds[1] = -1;
+	m_QmSelfKillProtection.ResetRace(IClient::CONN_DUMMY);
 	m_aConnectionTeams[IClient::CONN_DUMMY].Reset();
 	m_AutoTeamLock.ResetConnection(IClient::CONN_DUMMY);
 	m_QmDummyDistanceLink = {};
@@ -4790,6 +4793,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 
 	LogSnapshotStage("snapshot_decode");
 	RefreshConnectionLocalIds();
+	ObserveQmSelfKillRaces();
 	// setup local pointers
 	if(m_Snap.m_LocalClientId >= 0)
 	{
@@ -7213,51 +7217,37 @@ void CGameClient::SendKill()
 {
 	if(m_FastPractice.ConsumeKillCommand())
 	{
-		m_QmSelfKillProtection.ResetKillAttempt();
+		m_QmSelfKillProtection.ResetPresses();
 		return;
 	}
 
-	// 自杀保护：只拦截客户端主动发起的自杀（K 键 / kill 命令）。
-	// fast practice 直杀与服务端发起的击杀不受影响；demo 回放路径不拦截。
-	// 拦截状态由 m_QmSelfKillProtection 决定：开局取配置默认值（默认关闭），
-	// 之后只由玩家按键/勾选或显式配置的自动开启延迟改变。
-	if(m_QmSelfKillProtection.BlocksKill() && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+	ConfigureQmSelfKillProtection();
+	const bool CopyMoves = g_Config.m_ClDummyCopyMoves != 0 && Client()->DummyConnected();
+	const int64_t Now = time_get();
+	if(Client()->State() == IClient::STATE_ONLINE &&
+		m_QmSelfKillProtection.BlocksKill(g_Config.m_ClDummy, CopyMoves, std::chrono::nanoseconds(Now), m_QmInputDispatchRepeat))
 	{
-		const int64_t Now = time_get();
-		const int WindowSeconds = std::clamp(g_Config.m_QmSelfKillTripleWindow, 1, 5);
-		const SQmSelfKillAttempt Attempt = m_QmSelfKillProtection.RegisterKillAttempt(
-			Now, static_cast<int64_t>(WindowSeconds) * time_freq(), m_QmInputDispatchRepeat);
-		if(!Attempt.m_Allowed)
+		// 提示每秒最多刷一次，避免连按时刷屏。
+		if(!m_QmInputDispatchRepeat && (m_QmSelfKillHintLastTime == 0 || Now - m_QmSelfKillHintLastTime >= time_freq()))
 		{
-			// 按键自动重复和同一 tick 的重复命令既不计入连按，也不回显。
-			if(Attempt.m_Ignored)
-				return;
+			m_QmSelfKillHintLastTime = Now;
 			char aBuf[256];
-			if(Attempt.m_Press > 0)
-			{
-				str_format(aBuf, sizeof(aBuf), Localize("Self-kill %d/%d: press kill again to confirm", "Self-kill protection"), Attempt.m_Press, Attempt.m_Required);
-			}
+			if(g_Config.m_QmSelfKillMode)
+				str_format(aBuf, sizeof(aBuf), Localize("Press your kill key %d times quickly to confirm"), g_Config.m_QmSelfKillPressCount);
 			else
-			{
-				// 拦截模式的提示每秒最多刷一次，避免按住 K 键刷屏。
-				if(m_QmSelfKillHintLastTime != 0 && Now - m_QmSelfKillHintLastTime < time_freq())
-					return;
-				m_QmSelfKillHintLastTime = Now;
-				str_copy(aBuf, Localize("Client self-kill is disabled (server commands are not affected)"), sizeof(aBuf));
-			}
+				str_copy(aBuf, Localize("Client self-kill is disabled (server commands are not affected)"));
 			// 优先走通知栏本地回显；回显开关关闭时退回控制台输出，保证提示不丢。
 			// 颜色与聊天客户端消息一致（cl_message_client_color），入队固化避免后续配置变化改写旧通知。
 			if(!m_QmHudNotifications.QueueEcho(aBuf, g_Config.m_ClMessageClientColor))
 				dbg_msg("client", "%s", aBuf);
-			return;
 		}
+		return;
 	}
 
-	m_QmSelfKillProtection.ResetKillAttempt();
 	CNetMsg_Cl_Kill Msg;
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);
 
-	if(g_Config.m_ClDummyCopyMoves)
+	if(CopyMoves)
 	{
 		CMsgPacker MsgP(NETMSGTYPE_CL_KILL, false);
 		Client()->SendMsg(!g_Config.m_ClDummy, &MsgP, MSGFLAG_VITAL);
@@ -7326,16 +7316,59 @@ void CGameClient::SetQmSelfKillProtection(bool Enabled, bool Announce)
 		return;
 	// 幂等回显：重复设置同值也提示，保证按键操作有确认反馈。
 	char aBuf[256];
-	str_copy(aBuf, Localize(Enabled ? "Client self-kill is enabled" : "Client self-kill is disabled (K key / kill command will be ignored)"), sizeof(aBuf));
+	str_copy(aBuf, Enabled ? Localize("Self-kill protection enabled") : Localize("Self-kill protection disabled"));
 	if(!m_QmHudNotifications.QueueEcho(aBuf, g_Config.m_ClMessageClientColor))
 		dbg_msg("client", "%s", aBuf);
+}
+
+void CGameClient::ObserveQmSelfKillRaces()
+{
+	if(Client()->State() != IClient::STATE_ONLINE || !m_GameInfo.m_Race)
+		return;
+
+	for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
+	{
+		const int ClientId = m_aLocalIds[Connection];
+		const CSnapshot *pSnapshot = Client()->CurrentSnapshotForConnection(Connection);
+		const auto *pPlayer = pSnapshot && ClientId >= 0 ?
+					      static_cast<const CNetObj_PlayerInfo *>(pSnapshot->FindItem(NETOBJTYPE_PLAYERINFO, ClientId)) :
+					      nullptr;
+		if(!pPlayer || pPlayer->m_Team == TEAM_SPECTATORS)
+		{
+			m_QmSelfKillProtection.ResetRace(Connection);
+			continue;
+		}
+
+		const auto *pCharacter = static_cast<const CNetObj_Character *>(pSnapshot->FindItem(NETOBJTYPE_CHARACTER, ClientId));
+		const auto *pPlayerEx = static_cast<const CNetObj_DDNetPlayer *>(pSnapshot->FindItem(NETOBJTYPE_DDNETPLAYER, ClientId));
+		const auto *pGame = static_cast<const CNetObj_GameInfo *>(pSnapshot->FindItem(NETOBJTYPE_GAMEINFO, 0));
+		const bool Paused = pPlayerEx && (pPlayerEx->m_Flags & (EXPLAYERFLAG_PAUSED | EXPLAYERFLAG_SPEC));
+		const int Tick = Client()->GameTick(Connection);
+		const int RaceStart = pGame && (pGame->m_GameStateFlags & GAMESTATEFLAG_RACETIME) ?
+					      qm_race_timing::DecodeStartTick(pGame->m_WarmupTimer).value_or(-1) :
+					      -1;
+		const std::optional<vec2> Position = pCharacter ? std::optional<vec2>(vec2(pCharacter->m_X, pCharacter->m_Y)) : std::nullopt;
+		// 服务器的广播或无计时器模式不下发起跑 tick，沿用录像的起点检测作回退。
+		m_QmSelfKillProtection.ObserveRace(Connection, {ClientId, Tick, Position, Paused, RaceStart >= 0 && RaceStart <= Tick},
+			[this, Connection](vec2 Prev, vec2 Pos) {
+				if(Connection == g_Config.m_ClDummy && m_GameInfo.m_FlagStartsRace)
+					return RaceHelper()->IsStart(Prev, Pos);
+				return qm_race_start::IsTileStart(*Collision(), Prev, Pos);
+			});
+	}
+}
+
+void CGameClient::ConfigureQmSelfKillProtection()
+{
+	const int PressesToConfirm = g_Config.m_QmSelfKillMode ? g_Config.m_QmSelfKillPressCount : 0;
+	m_QmSelfKillProtection.Configure(g_Config.m_QmSelfKillEnabled != 0, g_Config.m_QmSelfKillAutoDelay * 60, PressesToConfirm);
 }
 
 // 每帧推进自动开启计时：只有玩家显式设置了延迟才会到点开启，默认永不触发。
 // 用墙钟时间推进而不是渲染帧时间：帧时间被夹在 0.1s，掉帧时"进图 N 分钟"会被拉长。
 void CGameClient::UpdateQmSelfKillProtection()
 {
-	m_QmSelfKillProtection.Configure(g_Config.m_QmSelfKillEnabled != 0, g_Config.m_QmSelfKillAutoDelay * 60, g_Config.m_QmSelfKillMode);
+	ConfigureQmSelfKillProtection();
 	// 只在真正进入对局（在线）时计时：菜单、连接中、demo 回放都不推进，
 	// 玩家看到的"开始游戏后 N 分钟"才是他实际在玩的时间。
 	const bool InGame = Client()->State() == IClient::STATE_ONLINE;
@@ -7363,7 +7396,8 @@ void CGameClient::UpdateQmSelfKillProtection()
 // 避免上一局自动开启的状态漏到下一局的开局瞬间。
 void CGameClient::ResetQmSelfKillProtectionRound(bool InRound)
 {
-	m_QmSelfKillProtection.Configure(g_Config.m_QmSelfKillEnabled != 0, g_Config.m_QmSelfKillAutoDelay * 60, g_Config.m_QmSelfKillMode);
+	ConfigureQmSelfKillProtection();
+	m_QmSelfKillHintLastTime = 0;
 	// 进出对局都从零开始计，避免把上一段的时间带进这一局的开头。
 	m_QmSelfKillWallClockLastTime = 0;
 	if(InRound)

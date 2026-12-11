@@ -270,43 +270,66 @@ TEST(SettingsTeeLayout, LeadingCardsPreserveTheOrderOfTheRemainingColumns)
 	EXPECT_EQ(Order(99), (std::vector<int>{30, 31, 32, 10, 20, 11}));
 }
 
-TEST(SettingsTeeLayout, GlowHeightIncludesSlidersAndActualColorButtonHeight)
+TEST(SettingsTeeLayout, GlowPreviewLayoutFitsTwoSlotsAcrossScalesAndNarrowWidths)
 {
 	for(const float Scale : {0.75f, 1.0f, 1.5f})
 	{
 		SCOPED_TRACE(Scale);
 		SSettingsContentMetrics Metrics;
+		Metrics.m_UiScale = Scale;
 		Metrics.m_LineHeight = 20.0f * Scale;
-		Metrics.m_ButtonHeight = 28.0f * Scale;
-		Metrics.m_LineSpacing = 5.0f * Scale;
-		CUIRect Remaining{0.0f, 0.0f, 240.0f * Scale, ResolveSettingsTeeGlowHeight(Metrics, true)};
-		for(int Row = 0; Row < 4; ++Row)
+		Metrics.m_SmallSize = 10.0f * Scale;
+		const float Height = ResolveSettingsTeeGlowPreviewHeight(Metrics);
+		ASSERT_GT(Height, 0.0f);
+
+		for(const float Width : {120.0f * Scale, 320.0f * Scale})
 		{
-			if(Row > 0)
-				Remaining.HSplitTop(Metrics.m_LineSpacing, nullptr, &Remaining);
-			Remaining.HSplitTop(Metrics.m_LineHeight, nullptr, &Remaining);
+			const CUIRect Box{10.0f, 20.0f, Width, Height};
+			const auto Layout = ResolveSettingsTeeGlowPreviewLayout(Box, Metrics);
+			EXPECT_GT(Layout.m_TeeSize, 0.0f);
+			EXPECT_LE(Layout.m_TeeSize, 44.0f * Scale);
+			EXPECT_LT(Layout.m_aTeeCenters[0].x, Layout.m_aTeeCenters[1].x);
+			for(size_t Index = 0; Index < Layout.m_aSlots.size(); ++Index)
+			{
+				EXPECT_GE(Layout.m_aSlots[Index].x, Box.x);
+				EXPECT_LE(Layout.m_aSlots[Index].x + Layout.m_aSlots[Index].w, Box.x + Box.w + 0.01f);
+				EXPECT_GE(Layout.m_aLabelRects[Index].y, Box.y);
+				EXPECT_LE(Layout.m_aLabelRects[Index].y + Layout.m_aLabelRects[Index].h, Box.y + Box.h + 0.01f);
+				EXPECT_GT(Layout.m_aTeeCenters[Index].y, Box.y);
+				EXPECT_LT(Layout.m_aTeeCenters[Index].y, Layout.m_aLabelRects[Index].y);
+			}
 		}
-		EXPECT_FLOAT_EQ(Remaining.h, Metrics.m_LineSpacing + Metrics.m_ButtonHeight);
-		Remaining.HSplitTop(Metrics.m_LineSpacing, nullptr, &Remaining);
-		const auto Color = ResolveSettingsColorRowLayout(Remaining, Metrics, false, false);
-		EXPECT_FLOAT_EQ(Color.m_ConsumedHeight, Remaining.h);
-		EXPECT_FLOAT_EQ(ResolveSettingsTeeGlowHeight(Metrics, false), Remaining.y - Metrics.m_LineSpacing);
+
+		const auto Empty = ResolveSettingsTeeGlowPreviewLayout({0.0f, 0.0f, 0.0f, Height}, Metrics);
+		EXPECT_FLOAT_EQ(Empty.m_TeeSize, 0.0f);
 	}
 }
-TEST(SettingsTeeLayout, FreezeOverlayChoosesOneCountdownStyle)
+TEST(SettingsTeeLayout, TimedFreezeShowsEachEnabledOverlay)
 {
-	EXPECT_EQ(FreezeOverlay(150, true, true), EFreezeOverlay::STARS);
-	EXPECT_EQ(FreezeOverlay(150, true, false), EFreezeOverlay::BAR);
-	EXPECT_EQ(FreezeOverlay(150, false, true), EFreezeOverlay::NONE);
-	EXPECT_EQ(FreezeOverlay(150, false, false), EFreezeOverlay::NONE);
+	for(bool ShowBar : {false, true})
+		for(bool ShowStars : {false, true})
+		{
+			const auto Overlay = FreezeOverlay(150, ShowBar, ShowStars);
+			EXPECT_EQ(Overlay.m_Bar, ShowBar);
+			EXPECT_EQ(Overlay.m_Stars, ShowStars);
+		}
 }
 
-TEST(SettingsTeeLayout, DeepFreezeUsesStarsWithoutFakingProgress)
+TEST(SettingsTeeLayout, DeepFreezeShowsStarsWithoutFakingProgress)
 {
-	EXPECT_EQ(FreezeOverlay(-1, true, true), EFreezeOverlay::STARS);
-	EXPECT_EQ(FreezeOverlay(-1, true, false), EFreezeOverlay::NONE);
-	EXPECT_EQ(FreezeOverlay(0, true, true), EFreezeOverlay::NONE);
-	EXPECT_EQ(FreezeOverlay(0, true, false), EFreezeOverlay::NONE);
+	const auto WithStars = FreezeOverlay(-1, true, true);
+	EXPECT_FALSE(WithStars.m_Bar);
+	EXPECT_TRUE(WithStars.m_Stars);
+	const auto WithoutStars = FreezeOverlay(-1, true, false);
+	EXPECT_FALSE(WithoutStars.m_Bar);
+	EXPECT_FALSE(WithoutStars.m_Stars);
+}
+
+TEST(SettingsTeeLayout, UnfrozenTeeShowsNeitherOverlay)
+{
+	const auto Overlay = FreezeOverlay(0, true, true);
+	EXPECT_FALSE(Overlay.m_Bar);
+	EXPECT_FALSE(Overlay.m_Stars);
 }
 
 TEST(SettingsTeeLayout, FreezeStarsCountDownByRemainingSeconds)

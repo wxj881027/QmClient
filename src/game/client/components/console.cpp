@@ -2058,7 +2058,7 @@ void CGameConsole::OnRender()
 		std::vector<STextColorSplit> vInputColors;
 		std::string Display;
 		const bool ColorsReady = Highlight && QmConsoleSyntaxUi::PrepareInputColors(pConsole->GetString(), Composition,
-			Palette, vInputColors, &pConsole->m_Analysis, HasDiagnostics ? &Display : nullptr);
+							      Palette, vInputColors, &pConsole->m_Analysis, HasDiagnostics ? &Display : nullptr);
 		pConsole->m_BoundingBox = pConsole->m_Input.Render(&InputCursorRect, FontSize, TEXTALIGN_BL, Changed, InputWidth, ConsoleLineSpacing(FontSize), vInputColors);
 		if(HasDiagnostics && ColorsReady)
 		{

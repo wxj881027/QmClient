@@ -3129,9 +3129,7 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 			MeasureCursor.m_FontSize = FontSize;
 			MeasureCursor.m_LineWidth = MaxWidth;
 			MeasureCursor.m_Flags = 0;
-			QmLayoutInlineChatEmojis(MeasureCursor, pDisplayText, InlineEmojiMask,
-				[&](const char *pSegment, int Length) { TextRender()->TextEx(&MeasureCursor, pSegment, Length); },
-				[](EQmChatEmoji, const CUIRect &) {});
+			QmLayoutInlineChatEmojis(MeasureCursor, pDisplayText, InlineEmojiMask, [&](const char *pSegment, int Length) { TextRender()->TextEx(&MeasureCursor, pSegment, Length); }, [](EQmChatEmoji, const CUIRect &) {});
 			TextHeight = MeasureCursor.Height();
 			TextWidth = MeasureCursor.m_LongestLineWidth;
 		}
@@ -3198,9 +3196,7 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 				Cursor.SetPosition(Geometry->m_ContentPosition);
 				if(InlineEmojiMask != 0)
 				{
-					QmLayoutInlineChatEmojis(Cursor, pDisplayText, InlineEmojiMask,
-						[&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); },
-						[&](EQmChatEmoji Emoji, const CUIRect &Rect) { EmojiRenderer.Render(Emoji, Rect.x, Rect.y, Rect.w, Rect.h, TextColor.a); });
+					QmLayoutInlineChatEmojis(Cursor, pDisplayText, InlineEmojiMask, [&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); }, [&](EQmChatEmoji Emoji, const CUIRect &Rect) { EmojiRenderer.Render(Emoji, Rect.x, Rect.y, Rect.w, Rect.h, TextColor.a); });
 				}
 				else
 					qm_chat_bubble::RenderText(TextRender(), Cursor, pDisplayText, TextColor, OutlineColor);

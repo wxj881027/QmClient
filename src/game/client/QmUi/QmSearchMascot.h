@@ -146,6 +146,12 @@ namespace qm_search_mascot
 		return Anchor;
 	}
 
+	inline vec2 ResolveLookDirection(vec2 MouseDelta)
+	{
+		const float Distance = length(MouseDelta);
+		return Distance > 0.001f ? MouseDelta / Distance : vec2(0.0f, 0.0f);
+	}
+
 	// LeanTarget 为 -1..1 的鼠标水平偏移；Poked 只在可交互帧传入。
 	inline void Advance(SState &State, float Dt, float Size, float LeanTarget, bool Visible, bool Poked, bool MotionEnabled, unsigned RandomBits = 0)
 	{

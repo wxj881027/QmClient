@@ -838,6 +838,9 @@ Afterimage pop
 Agree
 == Accepter
 
+Ahead
+== Devant
+
 Aim
 == Viser
 
@@ -1603,6 +1606,9 @@ Average payload
 Avg %.*f   ↓ %.*f   ↑ %.*f
 == Moy. %.*f   ↓ %.*f   ↑ %.*f
 
+Avoid accidental use of the kill command after crossing the start line.
+== Avoid accidental use of the kill command after crossing the start line.
+
 Axiom API returned an error
 == L'API Axiom a renvoyé une erreur
 
@@ -1828,6 +1834,9 @@ Behavior
 Behavior type
 == Type de comportement
 
+Behind
+== Derrière
+
 Benchmark frame times for number of seconds to file, then quit
 == Benchmark des temps d'image pendant un nombre de secondes dans un fichier, puis quitter
 
@@ -1954,9 +1963,6 @@ Block
 Block enemy chat
 == Bloquer le tchat des ennemis
 
-Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.
-== Bloque le suicide par la touche K ou la commande kill en partie normale. En entraînement rapide, la réinitialisation de l’exercice reste prioritaire.
-
 Block votes from blacklisted addresses
 == Bloquer les votes provenant d'adresses sur liste noire
 
@@ -1965,9 +1971,6 @@ Block words
 
 Block: fills the character cell behind the next character
 == Bloc : remplit la cellule du caractère suivant
-
-Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
-== Bloque le suicide côté client jusqu'à l'appui sur la touche d'autorisation ou trois appuis sur kill.
 
 Blue
 == Bleu
@@ -2629,6 +2632,9 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == Choisis quand l'enregistrement démarre et le nom des démos ; la vitesse de lecture et le suivi de caméra sont réglés ailleurs.
 
+Choose whether to lock the kill key or let it through after several quick presses.
+== Choose whether to lock the kill key or let it through after several quick presses.
+
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Choisissez les éléments qui reçoivent l'arc-en-ciel, puis ajustez la vitesse et la saturation à votre goût.
 
@@ -2863,14 +2869,8 @@ Client prediction
 Client prediction time is high
 == Le temps de prédiction du client est élevé
 
-Client self-kill is disabled (K key / kill command will be ignored)
-== Le suicide initié par le client est désactivé (la touche K / la commande kill sera ignorée)
-
 Client self-kill is disabled (server commands are not affected)
 == Le suicide initié par le client est désactivé (les commandes du serveur ne sont pas affectées)
-
-Client self-kill is enabled
-== Le suicide initié par le client est activé
 
 Client update rate
 == Fréquence de mise à jour du client
@@ -3252,6 +3252,9 @@ Confirm disconnect after game end (minutes, -1 off, 0 always)
 
 Confirm quit after game end (minutes, -1 off, 0 always)
 == Confirmer la sortie après la fin de la partie (minutes, -1 désactivé, 0 toujours)
+
+Confirm with repeated presses
+== Confirm with repeated presses
 
 Conic Bezier
 == Bézier conique
@@ -3645,6 +3648,9 @@ Could not stage configuration restore.
 
 Could not start the directory migration
 == Impossible de démarrer la migration du dossier
+
+Count
+== Nombre
 
 Count players only
 == Compter uniquement les joueurs
@@ -4473,6 +4479,9 @@ Display modes
 
 Display options
 == Options d'affichage
+
+Display style
+== Style d'affichage
 
 Display your race time
 == Affiche votre temps de course
@@ -5463,9 +5472,6 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == Activer le mode entraînement pour les équipes. Permet /rescue mais les scores ne sont pas enregistrés
-
-Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
-== Activez la protection et choisissez « Bloquer » ou « Triple appui ». « Bloquer » utilise les lignes « Interdire le suicide/Autoriser le suicide » ; « Triple appui » utilise la fenêtre ci-dessous.
 
 Enable QmClient style background 3D particles
 == Activer les particules 3D d'arrière-plan de style QmClient
@@ -7015,6 +7021,12 @@ Gores
 Gores actor
 == Acteur Gores
 
+Gores ahead/behind panel opacity
+== Opacité du panneau devant/derrière Gores
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Style du panneau devant/derrière Gores (0=nombre, 1=skins Tee)
+
 Gores auto weapon switch
 == Changement d'arme automatique Gores
 
@@ -8482,8 +8494,8 @@ Laser effect enhancement
 Laser fire
 == Tir de laser
 
-Laser glow intensity (0-100)
-== Intensité de la lueur du laser (0-100)
+Laser glow intensity (0-80)
+== Laser glow intensity (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == Semi-transparence du laser (0=totalement transparent, 100=opaque)
@@ -8949,6 +8961,9 @@ Lock team
 
 Lock the team so other players cannot join directly
 == Verrouiller l’équipe pour empêcher les autres joueurs de la rejoindre directement
+
+Lock until protection is off
+== Lock until protection is off
 
 Locked
 == Verrouillé
@@ -9423,6 +9438,9 @@ Maximum rows
 
 Maximum team size.
 == Taille maximale de l'équipe.
+
+Maximum Tees shown per side in Gores ahead/behind panel
+== Nombre maximal de Tees affichés par côté dans le panneau devant/derrière Gores
 
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == Nombre maximal d'étapes d'annulation dans l'historique de l'éditeur (l'éditeur, l'éditeur d'enveloppes et l'éditeur de paramètres du serveur sont indépendants)
@@ -10669,11 +10687,11 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Autoriser uniquement les clients autorisés à voter
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Ne compter que les Tees non gelés dans le panneau devant/derrière Gores
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Seule l'observation libre est concernée, pas le jeu normal ; une douceur à 0 rend la réponse immédiate.
-
-Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
-== Seuls les suicides envoyés par votre client sont bloqués ; les commandes serveur fonctionnent toujours. L'activation automatique et les touches s'appliquent aux deux modes.
 
 Only save ghost if better than previous record
 == Sauvegarder le fantôme uniquement s'il est meilleur que le précédent record
@@ -10686,6 +10704,9 @@ Only show after joining a team
 
 Only show favorite maps
 == Afficher uniquement les cartes favorites
+
+Only show Gores ahead/behind panel in a non-zero team
+== Afficher le panneau devant/derrière Gores uniquement dans une équipe non nulle
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Afficher uniquement les mentions, messages privés et personnels sans tenir compte des filtres d'amis ou d'équipe ; conserver les messages système et respecter les joueurs masqués
@@ -10722,6 +10743,9 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 
 Opacity of freeze bars inside freeze
 == Opacité des barres de dégel dans le freeze
+
+Opacity of freeze stars inside freeze
+== Opacité des étoiles dans la zone de gel
 
 Opacity of other teams' tees and name plates
 == opacité des tees et plaques de nom des autres équipes
@@ -11890,6 +11914,9 @@ Press F2, log in, then use: change_map map_name
 Press window
 == Fenêtre d'appui
 
+Press your kill key %d times quickly to confirm
+== Press your kill key %d times quickly to confirm
+
 Pressed hammer icon color
 == Couleur du marteau maintenu
 
@@ -11922,6 +11949,12 @@ Pressed: Nothing hookable
 
 Pressed: Something hookable
 == Appuyé : Quelque chose d'accrochable
+
+Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+
+Presses to confirm
+== Presses to confirm
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == Appuyer encore sur la touche quitte la séparation et ramène les deux Tees dans l'équipe définie dans équipe en quittant la séparation solo.
@@ -12190,11 +12223,23 @@ ProRes profile for 4:4:4 input; other encoders ignore it.
 ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 == remplacement de profil ProRes : -1=auto (4444 pour 4:4:4, HQ sinon), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
+Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+
 Protect names and skins while streaming
 == Protéger les noms et skins pendant le streaming
 
 Protection mode
 == Mode de protection
+
+Protection off key
+== Protection off key
+
+Protection on key
+== Protection on key
+
+Protection only applies after crossing the start line. Fast practice still resets normally.
+== Protection only applies after crossing the start line. Fast practice still resets normally.
 
 PTT release delay (ms)
 == Délai de relâchement PTT (ms)
@@ -13990,11 +14035,17 @@ Self-kill off
 Self-kill on
 == Activer le suicide
 
+Self-kill protection disabled
+== Self-kill protection disabled
+
+Self-kill protection enabled
+== Self-kill protection enabled
+
 Self-kill protection enabled automatically
 == Protection contre le suicide activée automatiquement
 
-Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
-== Mode de protection contre le suicide : 0 = bloquer jusqu'à la touche d'autorisation, 1 = confirmer avec 3 appuis sur kill.
+Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Self-kill protection mode (0 = locked, 1 = repeated presses)
 
 Send & Receive
 == Envoyer et recevoir
@@ -14389,6 +14440,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == Afficher les options de traduction avancées
 
+Show ahead/behind Tees
+== Afficher le panneau des Tees devant/derrière
+
 Show air jump indicator
 == Afficher l'indicateur de saut aérien
 
@@ -14706,6 +14760,9 @@ Show ghost
 
 Show ghost direction
 == Afficher la direction du fantôme
+
+Show Gores ahead/behind Tee panel
+== Afficher le panneau des Tees devant/derrière en Gores
 
 Show Gores drown board
 == Afficher le tableau des noyades Gores
@@ -16660,6 +16717,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == Le changement de mode d'équipe est désactivé sur ce serveur.
 
+Team only
+== Équipe uniquement
+
 Team save already in progress
 == Sauvegarde de l'équipe déjà en cours
 
@@ -16756,6 +16816,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Taille du tee
 
+Tee skins
+== Skins Tee
+
 Tee status bar
 == Barre d'état du tee
 
@@ -16776,6 +16839,9 @@ Tee Trails
 
 Tee trails
 == Traînées de Tee
+
+Tees per side
+== Tees par côté
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Niveau de difficulté Teeworlds 0.7 (0 = Décontracté, 1 = Normal, 2 = Compétitif)
@@ -16968,6 +17034,9 @@ The audio device couldn't be initialised.
 
 The auth level you need to tele others
 == Niveau d'autorisation requis pour téléporter les autres joueurs
+
+The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 
 The bind menu is full.
 == Le menu de binds est plein.
@@ -17379,9 +17448,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == Temps d'attente avant de gérer les joueurs inactifs (en minutes)
-
-Time window in seconds for the triple-press self-kill confirmation.
-== Fenêtre en secondes pour la confirmation par triple appui.
 
 Timeout code to use for dummy
 == Code de temporisation à utiliser pour le dummy
@@ -18198,6 +18264,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == Épaisseur du contour des tuiles de dégel
+
+Unfrozen Tees only
+== Uniquement les Tees non gelés
 
 Unhookable tile outline color
 == Couleur du contour des tuiles non accrochables
@@ -20148,20 +20217,12 @@ Block
 == Bloquer
 
 [Self-kill protection]
-K and kill stay ignored until you press the "Self-kill on" key.
-== K et kill sont ignorés jusqu'à ce que vous appuyiez sur la touche « Autoriser le suicide ».
-
-[Self-kill protection]
 Only client-initiated K / kill is affected; server commands and map deaths are not.
 == Seuls K / kill envoyés par le client sont concernés ; les commandes serveur et les morts de la carte ne le sont pas.
 
 [Self-kill protection]
 Press kill 3 times within the window to confirm; the count resets when the window expires.
 == Appuyez 3 fois sur kill dans la fenêtre pour confirmer ; le compteur se réinitialise à l'expiration.
-
-[Self-kill protection]
-Self-kill %d/%d: press kill again to confirm
-== Confirmer le suicide %d/%d : appuyez encore sur kill
 
 [Self-kill protection]
 Self-kill protection: off

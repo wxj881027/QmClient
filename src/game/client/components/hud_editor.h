@@ -361,6 +361,7 @@ enum class EHudEditorElement
 	InputOverlay,
 	HudNotifications,
 	GoresDrownBoard,
+	GoresRelativeProgress,
 	// 手机端：底部观战灵动岛（自由视角/跟随对象）。
 	MobileIsland,
 
@@ -453,6 +454,7 @@ namespace QmHudEditor
 		case EHudEditorElement::InputOverlay: return "input_overlay";
 		case EHudEditorElement::HudNotifications: return "hud_notifications";
 		case EHudEditorElement::GoresDrownBoard: return "gores_drown_board";
+		case EHudEditorElement::GoresRelativeProgress: return "gores_relative_progress";
 		case EHudEditorElement::MobileIsland: return "mobile_island";
 		case EHudEditorElement::Count: break;
 		}

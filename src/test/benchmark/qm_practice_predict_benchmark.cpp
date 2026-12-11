@@ -100,7 +100,7 @@ static void BM_PracticeEyeEmoteResolve(benchmark::State &State)
 		int EmoteSum = 0;
 		for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 			EmoteSum += QmResolvePracticeEyeEmote(aServerEmotes[ClientId], !ServerAfk, ServerAfk,
-				EMOTE_HAPPY, Override, 100);
+				false, false, false, EMOTE_HAPPY, Override, 100);
 		benchmark::DoNotOptimize(EmoteSum);
 	}
 	State.SetItemsProcessed(State.iterations() * MAX_CLIENTS);

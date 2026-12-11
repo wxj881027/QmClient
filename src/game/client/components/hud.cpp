@@ -33,6 +33,7 @@
 #include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/dummy_mini_view_layout.h>
 #include <game/client/components/qmclient/dummy_miniview_render.h>
+#include <game/client/components/qmclient/gores_relative_progress.h>
 #include <game/client/components/qmclient/local_time_format.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/perf_logging.h>
@@ -7404,6 +7405,7 @@ void CHud::OnRender()
 		if(LocalCharacterHudVisible || GameClient()->ReplaySessionStatus().ViewMode())
 			RenderDDRaceEffects();
 		RenderGoresDrownBoard();
+		RenderGoresRelativeProgress();
 		if(Client()->State() != IClient::STATE_DEMOPLAYBACK)
 			RenderConnectionWarning();
 		RenderTeambalanceWarning();
@@ -7808,6 +7810,292 @@ try
 catch(const std::bad_alloc &)
 {
 	// 资源失败只跳过本榜当前帧，作用域已恢复文字与投影，下帧重新准备。
+	return;
+}
+catch(const std::length_error &)
+{
+	return;
+}
+
+void CHud::RenderGoresRelativeProgress()
+try
+{
+	if(!g_Config.m_QmGoresRelativeProgress)
+		return;
+
+	const bool Preview = GameClient()->m_HudEditor.IsActive();
+	const bool IsGoresMode = GameClient()->m_TClient.IsGoresDrownBoardMode();
+	if(!Preview && !IsGoresMode)
+		return;
+
+	const float PanelAlpha = std::clamp(g_Config.m_QmGoresRelativeProgressOpacity / 100.0f, 0.0f, 1.0f);
+	if(PanelAlpha <= 0.0f && !Preview)
+		return;
+	const float RenderAlpha = Preview ? maximum(PanelAlpha, 0.55f) : PanelAlpha;
+
+	const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
+	int RefId = GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex);
+	if(RefId < 0 || RefId >= MAX_CLIENTS)
+		RefId = GameClient()->m_aLocalIds[DummyIndex] >= 0 ? GameClient()->m_aLocalIds[DummyIndex] : GameClient()->m_Snap.m_LocalClientId;
+
+	const bool HasRefClient = RefId >= 0 && RefId < MAX_CLIENTS && GameClient()->m_aClients[RefId].m_Active && GameClient()->m_Snap.m_apPlayerInfos[RefId] != nullptr;
+	const int RefTeam = HasRefClient ? GameClient()->m_Teams.Team(RefId) : -1;
+	const bool TeamOnly = g_Config.m_QmGoresRelativeProgressTeamOnly != 0;
+	if(!Preview && !QmGoresRelativeProgress::IsPanelVisible(IsGoresMode, HasRefClient, RefTeam, TeamOnly))
+		return;
+
+	auto ResolveClientPosition = [&](int ClientId, bool AllowSpectatorFallback) -> std::optional<vec2> {
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+			return std::nullopt;
+		const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
+		if(Char.m_Active)
+			return vec2((float)Char.m_Cur.m_X, (float)Char.m_Cur.m_Y);
+		if(AllowSpectatorFallback)
+		{
+			const auto &Client = GameClient()->m_aClients[ClientId];
+			if(Client.m_SpecCharPresent)
+				return Client.m_SpecChar;
+			const auto *pSpec = GameClient()->m_Snap.m_pSpectatorInfo;
+			if(pSpec && pSpec->m_SpectatorId == ClientId)
+				return vec2((float)pSpec->m_X, (float)pSpec->m_Y);
+		}
+		return std::nullopt;
+	};
+
+	QmGoresRelativeProgress::SSummary Summary;
+	bool HasLiveData = false;
+	if(HasRefClient && IsGoresMode && GameClient()->m_TClient.HasGoresDistanceField())
+	{
+		if(const auto RefPos = ResolveClientPosition(RefId, true))
+		{
+			const int RefDist = GameClient()->m_TClient.QueryGoresDistanceToFinish(*RefPos);
+			if(QmGoresRelativeProgress::IsValidDistance(RefDist))
+			{
+				std::array<QmGoresRelativeProgress::SPlayerSample, MAX_CLIENTS> aSamples{};
+				int SampleCount = 0;
+				for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+				{
+					if(ClientId == RefId || !GameClient()->m_aClients[ClientId].m_Active)
+						continue;
+					const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apPlayerInfos[ClientId];
+					if(!pInfo || pInfo->m_Team == TEAM_SPECTATORS)
+						continue;
+					const auto Pos = ResolveClientPosition(ClientId, false);
+					if(!Pos)
+						continue;
+					const int Dist = GameClient()->m_TClient.QueryGoresDistanceToFinish(*Pos);
+					if(!QmGoresRelativeProgress::IsValidDistance(Dist))
+						continue;
+					const bool Frozen = QmHudTeeIsFrozen(
+						GameClient()->m_aClients[ClientId].m_HudFrozenTeeState,
+						GameClient()->m_aClients[ClientId].m_FreezeEnd,
+						GameClient()->m_aClients[ClientId].m_DeepFrozen);
+					aSamples[SampleCount++] = {ClientId, GameClient()->m_Teams.Team(ClientId), Dist, Frozen};
+				}
+				QmGoresRelativeProgress::SFilter Filter;
+				Filter.m_TeamOnly = TeamOnly;
+				Filter.m_UnfrozenOnly = g_Config.m_QmGoresRelativeProgressUnfrozenOnly != 0;
+				Summary = QmGoresRelativeProgress::BuildSummary(RefId, RefTeam, RefDist, {aSamples.data(), (size_t)SampleCount}, Filter);
+				HasLiveData = true;
+			}
+		}
+	}
+
+	if(!HasLiveData)
+	{
+		if(!Preview)
+			return;
+		// HUD 编辑器预览使用占位样本，方便在任意地图调整位置与缩放。
+		Summary.m_aAhead[0] = {-1, 10, false};
+		Summary.m_aAhead[1] = {-1, 20, false};
+		Summary.m_AheadCount = 2;
+		Summary.m_aBehind[0] = {-1, 10, false};
+		Summary.m_aBehind[1] = {-1, 20, false};
+		Summary.m_aBehind[2] = {-1, 30, g_Config.m_QmGoresRelativeProgressUnfrozenOnly == 0};
+		Summary.m_BehindCount = 3;
+	}
+
+	const auto DisplayMode = QmGoresRelativeProgress::ResolveDisplayMode(g_Config.m_QmGoresRelativeProgressMode);
+	const char *pAheadLabel = Localize("Ahead");
+	const char *pBehindLabel = Localize("Behind");
+	const ColorRGBA AheadAccent(0.45f, 0.94f, 0.72f, 1.0f);
+	const ColorRGBA BehindAccent(1.0f, 0.74f, 0.42f, 1.0f);
+
+	constexpr float PaddingX = 6.0f;
+	constexpr float PaddingY = 4.0f;
+	constexpr float LabelFontSize = ui_token::hud::font::CAPTION;
+	constexpr float CountFontSize = ui_token::hud::font::BODY;
+
+	float PanelWidth = 0.0f;
+	float PanelHeight = 0.0f;
+	char aAheadCount[16];
+	char aBehindCount[16];
+	str_format(aAheadCount, sizeof(aAheadCount), "%d", Summary.m_AheadCount);
+	str_format(aBehindCount, sizeof(aBehindCount), "%d", Summary.m_BehindCount);
+
+	const int MaxTees = std::clamp(g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
+	constexpr float TeeSize = 10.0f;
+	constexpr float TeeStep = 9.0f;
+	constexpr float RowHeight = 12.0f;
+	constexpr float RowGap = 2.5f;
+	constexpr float LabelGap = 3.5f;
+	constexpr float DividerGap = 6.0f;
+	constexpr float DividerWidth = 1.0f;
+
+	float LabelColWidth = 0.0f;
+	char aAheadOverflow[16] = {};
+	char aBehindOverflow[16] = {};
+	const int AheadShown = minimum(Summary.m_AheadCount, MaxTees);
+	const int BehindShown = minimum(Summary.m_BehindCount, MaxTees);
+	if(Summary.m_AheadCount > AheadShown)
+		str_format(aAheadOverflow, sizeof(aAheadOverflow), "+%d", Summary.m_AheadCount - AheadShown);
+	if(Summary.m_BehindCount > BehindShown)
+		str_format(aBehindOverflow, sizeof(aBehindOverflow), "+%d", Summary.m_BehindCount - BehindShown);
+
+	if(DisplayMode == QmGoresRelativeProgress::EDisplayMode::COUNT)
+	{
+		const float AheadW = TextRender()->TextWidth(LabelFontSize, pAheadLabel) + LabelGap + TextRender()->TextWidth(CountFontSize, aAheadCount);
+		const float BehindW = TextRender()->TextWidth(LabelFontSize, pBehindLabel) + LabelGap + TextRender()->TextWidth(CountFontSize, aBehindCount);
+		PanelWidth = maximum(PaddingX * 2.0f + AheadW + DividerGap * 2.0f + DividerWidth + BehindW, 68.0f);
+		PanelHeight = PaddingY * 2.0f + CountFontSize + 2.0f;
+	}
+	else
+	{
+		char aAheadHeader[48];
+		char aBehindHeader[48];
+		str_format(aAheadHeader, sizeof(aAheadHeader), "%s %d", pAheadLabel, Summary.m_AheadCount);
+		str_format(aBehindHeader, sizeof(aBehindHeader), "%s %d", pBehindLabel, Summary.m_BehindCount);
+		LabelColWidth = maximum(TextRender()->TextWidth(LabelFontSize, aAheadHeader), TextRender()->TextWidth(LabelFontSize, aBehindHeader));
+
+		auto MeasureTeeStrip = [&](int Shown, const char *pOverflow) {
+			float Width = Shown > 0 ? (TeeSize + (Shown - 1) * TeeStep) : 0.0f;
+			if(pOverflow[0] != '\0')
+				Width += 2.5f + TextRender()->TextWidth(LabelFontSize, pOverflow);
+			return Width;
+		};
+		const float MaxStripWidth = maximum(MeasureTeeStrip(AheadShown, aAheadOverflow), MeasureTeeStrip(BehindShown, aBehindOverflow));
+		PanelWidth = maximum(PaddingX * 2.0f + LabelColWidth + (MaxStripWidth > 0.0f ? LabelGap + MaxStripWidth : 0.0f), 72.0f);
+		PanelHeight = PaddingY * 2.0f + RowHeight * 2.0f + RowGap;
+	}
+
+	const float PanelX = std::clamp(m_Width * 0.5f - PanelWidth * 0.5f, 6.0f, maximum(6.0f, m_Width - PanelWidth - 6.0f));
+	const float PanelY = QmHudTopEffectY(35.0f, PanelHeight, PanelX, PanelX + PanelWidth, m_MediaIslandLastVisibleRect, m_MediaIslandLastVisibleRectValid);
+	const CUIRect PanelRect{PanelX, PanelY, PanelWidth, PanelHeight};
+	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::GoresRelativeProgress, PanelRect);
+	struct SRestoreHudTransform
+	{
+		CHudEditor &m_Editor;
+		const CHudEditor::STransformScope &m_Scope;
+		~SRestoreHudTransform() { m_Editor.EndTransform(m_Scope); }
+	};
+	const SRestoreHudTransform RestoreTransform{GameClient()->m_HudEditor, HudEditorScope};
+
+	Ui()->RenderGaussianBlur(PanelRect, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
+	ColorRGBA BackgroundColor = ui_token::color::SURFACE_GLASS;
+	BackgroundColor.a *= RenderAlpha;
+	{
+		SRoundedSurfaceParams PanelSurface;
+		PanelSurface.m_Radius = ui_token::radius::BASE;
+		PanelSurface.m_Corners = HudEditorScope.m_Corners;
+		DrawRoundedSurface(Ui(), PanelRect, BackgroundColor, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), PanelSurface);
+	}
+
+	const CUiScopedTextRenderState TextState(*TextRender());
+	const ColorRGBA BaseTextColor = TextRender()->DefaultTextColor();
+	TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
+
+	if(DisplayMode == QmGoresRelativeProgress::EDisplayMode::COUNT)
+	{
+		const float LabelY = PanelY + (PanelHeight - LabelFontSize) * 0.5f;
+		const float CountY = PanelY + (PanelHeight - CountFontSize) * 0.5f;
+		const float AheadLabelW = TextRender()->TextWidth(LabelFontSize, pAheadLabel);
+		const float AheadCountW = TextRender()->TextWidth(CountFontSize, aAheadCount);
+		const float BehindLabelW = TextRender()->TextWidth(LabelFontSize, pBehindLabel);
+		const float BehindCountW = TextRender()->TextWidth(CountFontSize, aBehindCount);
+		const float ContentW = AheadLabelW + LabelGap + AheadCountW + DividerGap * 2.0f + DividerWidth + BehindLabelW + LabelGap + BehindCountW;
+		float CursorX = PanelX + (PanelWidth - ContentW) * 0.5f;
+
+		TextRender()->TextColor(BaseTextColor.WithMultipliedAlpha(0.82f));
+		TextRender()->Text(CursorX, LabelY, LabelFontSize, pAheadLabel);
+		CursorX += AheadLabelW + LabelGap;
+
+		TextRender()->TextColor(AheadAccent);
+		TextRender()->Text(CursorX, CountY, CountFontSize, aAheadCount);
+		CursorX += AheadCountW + DividerGap;
+
+		Graphics()->TextureClear();
+		Graphics()->QuadsBegin();
+		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.22f * RenderAlpha);
+		IGraphics::CQuadItem Divider(CursorX + DividerWidth * 0.5f, PanelY + PanelHeight * 0.5f, DividerWidth, PanelHeight - PaddingY * 2.0f);
+		Graphics()->QuadsDraw(&Divider, 1);
+		Graphics()->QuadsEnd();
+		CursorX += DividerWidth + DividerGap;
+
+		TextRender()->TextColor(BaseTextColor.WithMultipliedAlpha(0.82f));
+		TextRender()->Text(CursorX, LabelY, LabelFontSize, pBehindLabel);
+		CursorX += BehindLabelW + LabelGap;
+
+		TextRender()->TextColor(BehindAccent);
+		TextRender()->Text(CursorX, CountY, CountFontSize, aBehindCount);
+	}
+	else
+	{
+		const CTeeRenderInfo PreviewTeeInfo = HasRefClient ? GameClient()->m_aClients[RefId].m_RenderInfo : GameClient()->m_aClients[0].m_RenderInfo;
+		const CAnimState *pIdleState = CAnimState::GetIdle();
+
+		auto RenderTeeRow = [&](float RowY, const char *pLabel, const ColorRGBA &Accent, const QmGoresRelativeProgress::SPlayerEntry *pEntries, int TotalCount, int ShownCount, const char *pOverflow) {
+			const float TextY = RowY + (RowHeight - LabelFontSize) * 0.5f;
+			char aCountText[16];
+			str_format(aCountText, sizeof(aCountText), "%d", TotalCount);
+			const float LabelW = TextRender()->TextWidth(LabelFontSize, pLabel);
+
+			TextRender()->TextColor(BaseTextColor.WithMultipliedAlpha(0.82f));
+			TextRender()->Text(PanelX + PaddingX, TextY, LabelFontSize, pLabel);
+			TextRender()->TextColor(Accent);
+			TextRender()->Text(PanelX + PaddingX + LabelW + 2.5f, TextY, LabelFontSize, aCountText);
+
+			float TeeX = PanelX + PaddingX + LabelColWidth + LabelGap + TeeSize * 0.5f;
+			const float TeeCenterY = RowY + RowHeight * 0.52f;
+			for(int Index = 0; Index < ShownCount; ++Index)
+			{
+				const auto &Entry = pEntries[Index];
+				CTeeRenderInfo TeeInfo = (Entry.m_ClientId >= 0 && Entry.m_ClientId < MAX_CLIENTS) ? GameClient()->m_aClients[Entry.m_ClientId].m_RenderInfo : PreviewTeeInfo;
+				TeeInfo.m_Size = TeeSize;
+				vec2 OffsetToMid;
+				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
+				float Alpha = RenderAlpha;
+				int Emote = (Entry.m_ClientId >= 0 && Entry.m_ClientId < MAX_CLIENTS) ? GameClient()->m_aClients[Entry.m_ClientId].m_RenderCur.m_Emote : EMOTE_NORMAL;
+				if(Entry.m_Frozen)
+				{
+					Alpha *= 0.6f;
+					TeeInfo.m_ColorBody.r *= 0.45f;
+					TeeInfo.m_ColorBody.g *= 0.45f;
+					TeeInfo.m_ColorBody.b *= 0.45f;
+					TeeInfo.m_ColorFeet.r *= 0.45f;
+					TeeInfo.m_ColorFeet.g *= 0.45f;
+					TeeInfo.m_ColorFeet.b *= 0.45f;
+					Emote = EMOTE_PAIN;
+				}
+				RenderTools()->RenderTee(pIdleState, &TeeInfo, Emote, vec2(1.0f, 0.0f), vec2(TeeX, TeeCenterY + OffsetToMid.y), Alpha);
+				TeeX += TeeStep;
+			}
+			if(pOverflow[0] != '\0')
+			{
+				TextRender()->TextColor(BaseTextColor.WithMultipliedAlpha(0.75f));
+				TextRender()->Text(TeeX - TeeStep + TeeSize * 0.5f + 2.5f, TextY, LabelFontSize, pOverflow);
+			}
+		};
+
+		const float Row0Y = PanelY + PaddingY;
+		const float Row1Y = Row0Y + RowHeight + RowGap;
+		RenderTeeRow(Row0Y, pAheadLabel, AheadAccent, Summary.m_aAhead.data(), Summary.m_AheadCount, AheadShown, aAheadOverflow);
+		RenderTeeRow(Row1Y, pBehindLabel, BehindAccent, Summary.m_aBehind.data(), Summary.m_BehindCount, BehindShown, aBehindOverflow);
+	}
+
+	GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::GoresRelativeProgress, PanelRect);
+}
+catch(const std::bad_alloc &)
+{
 	return;
 }
 catch(const std::length_error &)

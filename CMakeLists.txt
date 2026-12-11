@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.16...3.27.4)
+cmake_minimum_required(VERSION 3.16...3.27.4)
 
 # In-source builds can leave generated files in the source tree and contaminate
 # later out-of-source builds.
@@ -3167,7 +3167,8 @@ if(CLIENT)
   set(TARGET_STEAMAPI steam_api)
   set(STEAMAPI_RUNTIME_FILE)
   set(STEAMAPI_RUNTIME_FILE_NAME)
-  if(TARGET_OS STREQUAL "windows" AND STEAM)
+  # 仓库内的官方运行时是 x64。其他 Windows 架构随包携带当前目标编译的 stub。
+  if(TARGET_OS STREQUAL "windows" AND STEAM AND TARGET_CPU_ARCHITECTURE STREQUAL "x86_64")
     set(STEAMAPI_RUNTIME_FILE_NAME steam_api.dll)
     set(STEAMAPI_RUNTIME_FILE "${PROJECT_SOURCE_DIR}/${STEAMAPI_RUNTIME_FILE_NAME}")
     if(NOT EXISTS "${STEAMAPI_RUNTIME_FILE}")
@@ -7757,6 +7758,7 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_font_search_benchmark.cpp
     src/test/benchmark/qm_skin_sort_benchmark.cpp
     src/test/benchmark/qm_skin_list_benchmark.cpp
+    src/test/benchmark/qm_skin_glow_benchmark.cpp
     src/game/client/components/settings_resource_jobs.cpp
     src/game/client/components/settings_runtime_cache.cpp
     src/game/client/QmUi/QmDropdown.cpp
@@ -8074,6 +8076,9 @@ endif()
 if(TARGET game-server)
   list(APPEND CPACK_TARGETS game-server)
 endif()
+if(STEAMAPI_KIND STREQUAL SHARED AND NOT STEAMAPI_RUNTIME_FILE_NAME)
+  list(APPEND CPACK_TARGETS ${TARGET_STEAMAPI})
+endif()
 # 安装器与归档共享运行时目标清单，工具程序不进入 Setup。
 if(TARGET_OS STREQUAL "windows" AND TARGET game-client AND TARGET game-server)
   set(QMCLIENT_SETUP_RUNTIME_FILES "")
@@ -8105,9 +8110,6 @@ if(TARGET_OS STREQUAL "windows")
 endif()
 list(APPEND CPACK_TARGETS ${TARGET_TOOLS})
 
-if(STEAMAPI_KIND STREQUAL SHARED AND NOT STEAMAPI_RUNTIME_FILE_NAME)
-  list(APPEND CPACK_TARGETS ${TARGET_STEAMAPI})
-endif()
 set(CPACK_DIRS
   data
   ${COPY_DIRS}

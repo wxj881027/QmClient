@@ -171,6 +171,22 @@ TEST(QmSearchMascot, PokeLiftsAndSettles)
 	EXPECT_EQ(qm_search_mascot::ResolvePose(State, 88.0f, true, false).m_Emote, EMOTE_NORMAL);
 }
 
+TEST(QmSearchMascot, EyesFollowTheCursorToEitherSide)
+{
+	const vec2 UpperLeft = qm_search_mascot::ResolveLookDirection(vec2(-30.0f, -40.0f));
+	EXPECT_FLOAT_EQ(UpperLeft.x, -0.6f);
+	EXPECT_FLOAT_EQ(UpperLeft.y, -0.8f);
+	const vec2 LowerRight = qm_search_mascot::ResolveLookDirection(vec2(30.0f, 40.0f));
+	EXPECT_FLOAT_EQ(LowerRight.x, 0.6f);
+	EXPECT_FLOAT_EQ(LowerRight.y, 0.8f);
+}
+
+TEST(QmSearchMascot, EyesCenterWhenTheCursorIsAtTheMascot)
+{
+	const vec2 Look = qm_search_mascot::ResolveLookDirection(vec2(0.0f, 0.0f));
+	EXPECT_EQ(Look, vec2(0.0f, 0.0f));
+}
+
 TEST(QmSearchMascot, LeanFollowsCursorAndStaysBounded)
 {
 	qm_search_mascot::SState State;

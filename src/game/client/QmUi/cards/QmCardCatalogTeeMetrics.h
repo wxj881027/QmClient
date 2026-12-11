@@ -22,10 +22,50 @@ inline CUIRect ResolveSettingsHslaSliderRect(const CUIRect &Row, const SSettings
 	return Slider;
 }
 
-inline float ResolveSettingsTeeGlowHeight(const SSettingsContentMetrics &Metrics, bool CustomColor)
+struct SSettingsTeeGlowPreviewLayout
 {
-	return ResolveSettingsRowsHeight(4, Metrics.m_LineHeight, Metrics.m_LineSpacing) +
-	       (CustomColor ? Metrics.m_LineSpacing + std::max(0.0f, Metrics.m_ButtonHeight) : 0.0f);
+	CUIRect m_Box{};
+	std::array<CUIRect, 2> m_aSlots{};
+	std::array<CUIRect, 2> m_aLabelRects{};
+	std::array<vec2, 2> m_aTeeCenters{};
+	float m_TeeSize = 0.0f;
+};
+
+inline float ResolveSettingsTeeGlowPreviewHeight(const SSettingsContentMetrics &Metrics)
+{
+	return std::max(0.0f, Metrics.m_LineHeight * 4.5f);
+}
+
+inline SSettingsTeeGlowPreviewLayout ResolveSettingsTeeGlowPreviewLayout(const CUIRect &View, const SSettingsContentMetrics &Metrics)
+{
+	SSettingsTeeGlowPreviewLayout Layout;
+	Layout.m_Box = View;
+	if(View.w <= 0.0f || View.h <= 0.0f)
+		return Layout;
+
+	const float Scale = std::max(0.5f, Metrics.m_UiScale);
+	const float PadX = std::min(ui_token::spacing::SM * Scale, View.w * 0.1f);
+	const float PadY = std::min(ui_token::spacing::XS * Scale, View.h * 0.12f);
+	const CUIRect Inner{View.x + PadX, View.y + PadY, std::max(0.0f, View.w - 2.0f * PadX), std::max(0.0f, View.h - 2.0f * PadY)};
+	if(Inner.w <= 0.0f || Inner.h <= 0.0f)
+		return Layout;
+
+	const float LabelHeight = std::min(Inner.h * 0.32f, std::max(Metrics.m_SmallSize * 1.25f, 12.0f * Scale));
+	const float StageHeight = std::max(0.0f, Inner.h - LabelHeight);
+	const float SlotWidth = Inner.w * 0.5f;
+	if(SlotWidth <= 0.0f || StageHeight <= 0.0f)
+		return Layout;
+
+	// 为最大光晕留出四周余量并夹住上限，窄屏和高缩放都不会撑出预览框。
+	Layout.m_TeeSize = std::clamp(std::min(SlotWidth * 0.42f, StageHeight * 0.64f), 0.0f, 44.0f * Scale);
+	for(size_t Index = 0; Index < Layout.m_aSlots.size(); ++Index)
+	{
+		const CUIRect Slot{Inner.x + SlotWidth * static_cast<float>(Index), Inner.y, SlotWidth, Inner.h};
+		Layout.m_aSlots[Index] = Slot;
+		Layout.m_aLabelRects[Index] = {Slot.x, Slot.y + StageHeight, Slot.w, LabelHeight};
+		Layout.m_aTeeCenters[Index] = {Slot.x + Slot.w * 0.5f, Slot.y + StageHeight * 0.5f};
+	}
+	return Layout;
 }
 
 inline CUIRect ResolveSettingsTeeEmoteSliderThumb(const SSettingsTeeEmoteSliderLayout &Layout, int Emote, float UiScale, CUiV2AnimationRuntime *pAnimRuntime, uint64_t NodeKey)

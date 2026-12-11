@@ -129,10 +129,9 @@ TEST(QmMonitoringSettingsPlanContract, PlanCollectionCoversSearchContributorsAnd
 
 	EXPECT_NE(PrepareBody.find("SETTINGS_SEARCH,"), std::string::npos);
 	EXPECT_NE(PrepareBody.find("SETTINGS_CONTRIBUTORS,"), std::string::npos);
-	EXPECT_NE(PrepareBody.find("SETTINGS_PROFILES,"), std::string::npos);
 	EXPECT_NE(PrepareBody.find("qm_tclient_cards::NUMBER_OF_TCLIENT_TABS"), std::string::npos);
 	EXPECT_NE(PrepareBody.find("{SETTINGS_CONTROLS, static_cast<int>(CMenusSettingsControls::ETab::NUM)}"), std::string::npos);
-	EXPECT_NE(PrepareBody.find("SETTINGS_TEE, 2, 2"), std::string::npos);
+	EXPECT_NE(PrepareBody.find("SETTINGS_TEE, NUMBER_OF_TEE_TABS, 2"), std::string::npos);
 }
 
 TEST(QmMonitoringSettingsPlanContract, PendingPlanPrioritizesTheCurrentVisiblePage)

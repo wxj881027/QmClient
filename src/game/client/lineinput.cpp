@@ -207,7 +207,7 @@ void CLineInput::ClearUndoHistory()
 void CLineInput::TrimUndoHistory()
 {
 	while(m_vUndo.size() > QM_LINEINPUT_UNDO_LIMIT ||
-	      (m_UndoBytes > QM_LINEINPUT_UNDO_BYTES && m_vUndo.size() > 1))
+		(m_UndoBytes > QM_LINEINPUT_UNDO_BYTES && m_vUndo.size() > 1))
 	{
 		m_UndoBytes -= m_vUndo.front().m_Text.size();
 		m_vUndo.erase(m_vUndo.begin());
@@ -224,7 +224,7 @@ void CLineInput::PushUndoSnapshot(const SEditSnapshot &Snapshot)
 	{
 		const SEditSnapshot &Last = m_vUndo.back();
 		if(Last.m_Text == Snapshot.m_Text && Last.m_Cursor == Snapshot.m_Cursor &&
-		   Last.m_SelectionStart == Snapshot.m_SelectionStart && Last.m_SelectionEnd == Snapshot.m_SelectionEnd)
+			Last.m_SelectionStart == Snapshot.m_SelectionStart && Last.m_SelectionEnd == Snapshot.m_SelectionEnd)
 			return;
 	}
 	m_vUndo.push_back(Snapshot);
@@ -244,7 +244,7 @@ void CLineInput::RecordUndoIfChanged(const SEditSnapshot &Before, bool Coalesce)
 
 	const int64_t NowNs = time_get_nanoseconds().count();
 	if(Coalesce && m_LastUndoCoalesced && !m_vUndo.empty() &&
-	   NowNs - m_LastUndoRecordNs <= QM_LINEINPUT_UNDO_COALESCE_NS)
+		NowNs - m_LastUndoRecordNs <= QM_LINEINPUT_UNDO_COALESCE_NS)
 	{
 		m_LastUndoRecordNs = NowNs;
 		CancelClearAction();

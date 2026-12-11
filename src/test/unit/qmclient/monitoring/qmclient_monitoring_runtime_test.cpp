@@ -581,7 +581,7 @@ TEST(QmMonitoringPerfContract, DevicePerfSnapshotCacheKeepsSampleAndVersionConsi
 	EXPECT_EQ(MismatchCount.load(std::memory_order_relaxed), 0);
 }
 
-TEST(QmMonitoringPerfContract, DevicePerfSamplerStateStopsWorkerOnDisableAndCanRestart)
+TEST(QmMonitoringPerfContract, DevicePerfSamplerStatePausesPublicationAndCanResume)
 {
 	std::atomic<int> SampleCalls{0};
 	auto SampleFn = [&SampleCalls]() {
@@ -602,14 +602,15 @@ TEST(QmMonitoringPerfContract, DevicePerfSamplerStateStopsWorkerOnDisableAndCanR
 	QmUpdateDevicePerfSamplerState(Sampler, false);
 	const int CallsAfterDisable = SampleCalls.load(std::memory_order_relaxed);
 	std::this_thread::sleep_for(std::chrono::milliseconds(30));
-	EXPECT_EQ(SampleCalls.load(std::memory_order_relaxed), CallsAfterDisable);
+	// 关闭前已离开状态锁的一次采样可以完成，但不能发布。
+	EXPECT_LE(SampleCalls.load(std::memory_order_relaxed), CallsAfterDisable + 1);
 	const SQmDevicePerfSnapshot ClearedSnapshot = Sampler.Snapshot();
 	EXPECT_EQ(ClearedSnapshot.m_Version, 0u);
 	EXPECT_FALSE(ClearedSnapshot.m_Sample.m_Available);
 	EXPECT_FLOAT_EQ(ClearedSnapshot.m_Sample.m_GpuUtilPct, -1.0f);
 
 	QmUpdateDevicePerfSamplerState(Sampler, true);
-	ASSERT_TRUE(WaitUntil([&]() { return SampleCalls.load(std::memory_order_relaxed) > CallsAfterDisable; }));
+	ASSERT_TRUE(WaitUntil([&]() { return Sampler.Snapshot().m_Version > 0; }));
 	Sampler.Stop();
 }
 

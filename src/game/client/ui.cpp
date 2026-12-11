@@ -2728,7 +2728,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	// 只查看已路由的确认事件，保留给外层提交；IME 已消费的 Enter 不应从原始按键状态绕回来。
 	const bool SubmitPressed = Active && RenderOptions.m_ReleaseFocusOnEnter && HotkeyPressed(HOTKEY_ENTER);
 	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside &&
-		!(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
+				    !(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
 
 	if(Inside && MouseButtonClicked(0) && pLineInput->IsActive() && (Input()->HasComposition() || Input()->GetCandidateCount()))
 	{
@@ -2876,7 +2876,7 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	const bool Inside = MouseHovered(pHitRect);
 	bool Active = ActiveItem() == pLineInput || pLineInput->IsActive();
 	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside &&
-		!(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
+				    !(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
 	const bool Changed = pLineInput->WasChanged();
 	const bool CursorChanged = pLineInput->WasCursorChanged();
 

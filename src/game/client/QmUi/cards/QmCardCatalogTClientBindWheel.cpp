@@ -1460,7 +1460,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			{
 				const CProfile &Profile = vProfiles[*Match];
 				const char *pName = Identity.FixedName();
-				const char *pTitle = Profile.m_Label[0] != '\0' ? Profile.m_Label : pName[0] != '\0' ? pName : Localize("Identity");
+				const char *pTitle = Profile.m_Label[0] != '\0' ? Profile.m_Label : pName[0] != '\0' ? pName :
+														       Localize("Identity");
 				str_copy(aText, pTitle);
 				if(pName[0] != '\0' && str_comp(pName, pTitle) != 0)
 				{
@@ -1917,9 +1918,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	};
 
 	uint64_t CardRevision = ((uint64_t)vBinds.size() << 8) ^ (uint64_t)s_Wheel ^ ((uint64_t)(SelectedSource + 1) << 16) ^
-				      ((uint64_t)BindWheel.m_vWheels.size() << 24) ^ (uint64_t)WheelLayout ^
-				      ((uint64_t)Menu << 40) ^ ((uint64_t)s_EntryEditMode << 44) ^
-				      ((uint64_t)(s_EntryEditSource + 1) << 52);
+				((uint64_t)BindWheel.m_vWheels.size() << 24) ^ (uint64_t)WheelLayout ^
+				((uint64_t)Menu << 40) ^ ((uint64_t)s_EntryEditMode << 44) ^
+				((uint64_t)(s_EntryEditSource + 1) << 52);
 	if(Menu == qm_bind_menu::EMenu::IDENTITY)
 	{
 		CardRevision = CardRevision * 1099511628211ULL ^ IdentityNeedsTitle();

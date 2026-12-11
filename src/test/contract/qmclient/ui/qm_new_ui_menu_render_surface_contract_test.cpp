@@ -411,8 +411,9 @@ TEST(QmNewUiMenuBranches, NoThemeBackgroundAndFriendRowsUseSharedSdfSurfaces)
 	EXPECT_NE(Browser.find("#include <game/client/QmUi/UiSurface.h>"), std::string::npos);
 	// 圆角数值已收进 ui_token：好友卡使用 server_browser 的卡片圆角，断言跟着 token 走。
 	// 好友列表行头是胶囊（与行选中态同一形状），圆角走 PILL 而不是卡片小圆角。
-	EXPECT_NE(Browser.find("DrawRoundedSurface(Ui(), Header, HeaderColor, ColorRGBA(), ui_token::radius::PILL);"), std::string::npos);
-	EXPECT_NE(Browser.find("DrawRoundedSurface(Ui(), Rect, CardFill, ColorRGBA(), ui_token::server_browser::FRIENDS_CARD_RADIUS);"), std::string::npos);
+	EXPECT_NE(Browser.find("DrawRoundedSurface(Ui(), Header, HeaderColor, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::PILL);"), std::string::npos);
+	EXPECT_NE(Browser.find("DrawRoundedSurface(Ui(), Card, PlayerBackgroundColor("), std::string::npos);
+	EXPECT_NE(Browser.find("ui_token::color::COLOR_TRANSPARENT, FRIENDS_CARD_RADIUS);"), std::string::npos);
 	EXPECT_EQ(Browser.find("Rect.Draw(Color, IGraphics::CORNER_ALL, 5.0f);"), std::string::npos);
 }
 

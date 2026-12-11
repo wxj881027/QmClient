@@ -5,12 +5,14 @@
 
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 #include <string>
 
 inline ColorRGBA QmChatBubbleBackground(ColorRGBA ConfiguredColor, bool OldStyle)
 {
-	return OldStyle ? ConfiguredColor : ConfiguredColor.Multiply(ColorRGBA(0.78f, 0.86f, 1.0f, 1.0f));
+	return OldStyle ? ConfiguredColor : ConfiguredColor.Multiply(ui_token::chat::TRANSLATION_BUBBLE_TINT);
 }
 
 // 隐私隐藏与词表遮蔽分别处理；过滤副本不能使未命中的本地原文消失。

@@ -14,6 +14,8 @@ namespace
 		{nullptr, "qm_team_tee_glow", nullptr},
 		{nullptr, "qm_team_tee_glow_color", nullptr},
 		{nullptr, "qm_team_tee_glow_team0_mode", nullptr},
+		{nullptr, "qm_team_tee_glow_strength", nullptr},
+		{nullptr, "qm_team_tee_glow_size", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:tee-glow", deck_tee_glow);
 }

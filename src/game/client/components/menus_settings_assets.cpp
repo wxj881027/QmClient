@@ -6871,7 +6871,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				{
 					CHttpResponseValidation Validation(*Asset.m_pDownloadTask);
 					DownloadOk = Asset.m_pDownloadTask->StatusCode() == 200 &&
-						Asset.MatchesDownloadHash(Asset.m_pDownloadTask->ResultSha256()) && Validation.Commit();
+						     Asset.MatchesDownloadHash(Asset.m_pDownloadTask->ResultSha256()) && Validation.Commit();
 				}
 				Asset.m_pDownloadTask.reset();
 				Asset.m_DownloadFailed = !DownloadOk;

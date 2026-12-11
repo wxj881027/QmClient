@@ -277,7 +277,7 @@ TEST(SkinsContract, WarListGlowKeepsPriorityOverTeamTeeGlow)
 	const std::string Source = ReadTestSourceFile("src/game/client/components/players.cpp");
 	const std::string Body = ExtractSourceFunctionBody(Source, "void CPlayers::RenderPlayer(");
 
-	// warlist 外发光优先，未命中 warlist 时才回落到队伍外发光；两者共用 RenderTeeGlow 三层绘制。
+	// warlist 外发光优先，未命中 warlist 时才回落到队伍外发光；两者共用 RenderTeeGlow 平滑光晕绘制。
 	const size_t WarList = Body.find("GetWarListTeeGlowColor(GameClient(), ClientId, WarListGlowColor)");
 	ASSERT_NE(WarList, std::string::npos);
 	const size_t TeamGlow = Body.find("GetTeamTeeGlowColor(GameClient(), ClientId, RenderInfo, TeamGlowColor)");

@@ -40,8 +40,8 @@
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmTree.h>
-#include <game/client/QmUi/QmUndo.h>
 #include <game/client/QmUi/QmUiPerf.h>
+#include <game/client/QmUi/QmUndo.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsCardCollapseState.h>
@@ -227,7 +227,6 @@ namespace
 		return MenuTextPlanPageMatchesVisible(ItemPage, VisiblePage) &&
 		       (VisibleTab < 0 ? ItemTab < 0 : ItemTab == VisibleTab);
 	}
-
 
 }
 
@@ -7398,8 +7397,8 @@ bool CMenus::NavigateToSettingsCard(const qm_card_registry::SCardNavigationTarge
 		// 定位与高亮先完整准备；切页只改标量和页签，之后无分配提交。
 		const auto *pDefault = qm_card_registry::FindByStableId(Target.m_pStableId);
 		const auto Destination = pDefault != nullptr && pDefault->m_pNavigationStableId != nullptr ?
-								  qm_card_registry::ResolveCardNavigationTarget(*pDefault, SettingsCardOrderModel(), Client()->IsSixup()) :
-								  Target;
+						 qm_card_registry::ResolveCardNavigationTarget(*pDefault, SettingsCardOrderModel(), Client()->IsSixup()) :
+						 Target;
 		std::string RevealStableId(Destination.m_pStableId);
 		std::string HighlightStableId(Destination.m_pStableId);
 		std::vector<std::string> vHighlightKeysCandidate;

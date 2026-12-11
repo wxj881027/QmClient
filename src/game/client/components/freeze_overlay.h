@@ -4,21 +4,16 @@
 #include <algorithm>
 #include <cstdint>
 
-enum class EFreezeOverlay
+struct SFreezeOverlay
 {
-	NONE,
-	BAR,
-	STARS,
+	bool m_Bar;
+	bool m_Stars;
 };
 
-constexpr EFreezeOverlay FreezeOverlay(int FreezeEnd, bool ShowProgress, bool UseStars)
+constexpr SFreezeOverlay FreezeOverlay(int FreezeEnd, bool ShowProgress, bool ShowStars)
 {
-	if(FreezeEnd == 0 || !ShowProgress)
-		return EFreezeOverlay::NONE;
-	if(UseStars)
-		return EFreezeOverlay::STARS;
-	// 深冻没有解冻截止时间，不能伪造一条永远走不完的进度条。
-	return FreezeEnd < 0 ? EFreezeOverlay::NONE : EFreezeOverlay::BAR;
+	// 深冻没有解冻截止时间，只能显示星星。
+	return {ShowProgress && FreezeEnd > 0, ShowStars && FreezeEnd != 0};
 }
 
 constexpr float FreezeOverlayAlpha(float Alpha, bool InFreezeArea, int InsideOpacity)

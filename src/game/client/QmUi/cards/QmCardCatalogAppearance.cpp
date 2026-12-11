@@ -755,12 +755,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 				RenderQmChatGradientSettings(RightView, *pChat, AppearanceMetrics);
 			});
-			AddMeasuredCard(5, [this, RowSpacing](float Width) {
-				return LayoutAppearanceChatPreview(*GameClient(), CUIRect{0.0f, 0.0f, Width, 0.0f}, RowSpacing, false);
-			}, [this, RowSpacing](CUIRect ContentRect) {
+			AddMeasuredCard(5, [this, RowSpacing](float Width) { return LayoutAppearanceChatPreview(*GameClient(), CUIRect{0.0f, 0.0f, Width, 0.0f}, RowSpacing, false); }, [this, RowSpacing](CUIRect ContentRect) {
 				if(!Ui()->DrawingSuppressed())
-					LayoutAppearanceChatPreview(*GameClient(), ContentRect, RowSpacing, true);
-			});
+					LayoutAppearanceChatPreview(*GameClient(), ContentRect, RowSpacing, true); });
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_NAME_PLATE)
 		{
@@ -1242,11 +1239,11 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 				if(Flow.Control("appearance-laser-glow-intensity", LineSize, Button, RowSpacing))
 				{
-					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-glow-intensity", &g_Config.m_QmLaserGlowIntensity, &g_Config.m_QmLaserGlowIntensity, Button, Localize("Glow intensity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-glow-intensity", &g_Config.m_QmLaserGlowIntensity, &g_Config.m_QmLaserGlowIntensity, Button, Localize("Glow intensity"), 0, 80, &CUi::ms_LinearScrollbarScale, 0, "%");
 				}
 				if(Flow.Control("appearance-laser-size", LineSize, Button, RowSpacing))
 				{
-					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-size", &g_Config.m_QmLaserSize, &g_Config.m_QmLaserSize, Button, Localize("Laser size"), 50, 200, &CUi::ms_LinearScrollbarScale, 0, "%");
+					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-size", &g_Config.m_QmLaserSize, &g_Config.m_QmLaserSize, Button, Localize("Laser size"), 50, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 				}
 				if(Flow.Control("appearance-laser-opacity", LineSize, Button, RowSpacing))
 				{

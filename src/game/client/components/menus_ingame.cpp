@@ -11,8 +11,8 @@
 
 #include <engine/client/ghost.h>
 #include <engine/console.h>
-#include <engine/engine.h>
 #include <engine/demo.h>
+#include <engine/engine.h>
 #include <engine/favorites.h>
 #include <engine/friends.h>
 #include <engine/ghost.h>
