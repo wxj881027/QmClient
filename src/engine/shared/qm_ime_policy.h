@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <list>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -119,7 +120,8 @@ inline bool QmImeShouldSuppressStaleCandidateReload(bool SuppressFlag, bool IsOp
 // IMM 快照保留分页；SDL 快照在原生通知缺失或列表尚未就绪时补齐当前页。
 struct SQmImeCandidateList
 {
-	std::vector<std::string> m_vCandidates;
+	// MSVC Debug 会分配迭代器代理，使用可报告分配失败的带长度构造函数。
+	std::vector<std::string> m_vCandidates = std::vector<std::string>(0);
 	int m_SelectedIndex = -1;
 	int m_PageStart = 0;
 	int m_PageSize = 0;
@@ -127,67 +129,82 @@ struct SQmImeCandidateList
 	// TSF 可提供不等长分页；默认值表示从 IMM 页起点和页大小推导。
 	int m_PageIndex = -1;
 	int m_PageCount = 0;
+
+	void Clear() noexcept
+	{
+		m_vCandidates.clear();
+		m_SelectedIndex = -1;
+		m_PageStart = 0;
+		m_PageSize = 0;
+		m_TotalCount = 0;
+		m_PageIndex = -1;
+		m_PageCount = 0;
+	}
 };
 
 class CQmImeCandidateState
 {
 public:
-	const SQmImeCandidateList &Candidates() const { return m_vTsfElements.empty() ? m_Candidates : m_vTsfElements.back().m_Candidates; }
-	bool AcceptsSdlCandidates() const { return m_vTsfElements.empty() && !m_SuppressStaleReload; }
+	const SQmImeCandidateList &Candidates() const { return HasTsfCandidates() ? m_TsfElements.back().m_Candidates : m_Candidates; }
+	bool HasTsfCandidates() const { return !m_TsfElements.empty(); }
+	size_t TsfElementCount() const { return m_TsfElements.size(); }
+	bool AcceptsSdlCandidates() const { return !HasTsfCandidates() && !m_SuppressStaleReload; }
 	void ResumeComposition() { m_SuppressStaleReload = false; }
 
 	void BeginTsfCandidates(uint32_t ElementId)
 	{
-		for(const auto &Element : m_vTsfElements)
+		for(const auto &Element : m_TsfElements)
 		{
 			if(Element.m_Id == ElementId)
 				return;
 		}
 		// Begin 时内容可能尚未就绪，空快照也必须阻止旧 IMM 候选重新出现。
-		m_vTsfElements.push_back({ElementId, {}});
+		m_TsfElements.emplace_back(ElementId);
 	}
 
-	void UpdateTsfCandidates(uint32_t ElementId, std::optional<SQmImeCandidateList> Candidates)
+	void UpdateTsfCandidates(uint32_t ElementId, std::optional<SQmImeCandidateList> &&Candidates)
 	{
-		for(auto &Element : m_vTsfElements)
+		for(auto &Element : m_TsfElements)
 		{
 			if(Element.m_Id != ElementId)
 				continue;
 			// 回退系统窗口后保留元素所有权，直到 End，避免再次显示自绘候选。
-			Element.m_Candidates = Candidates.has_value() ? std::move(*Candidates) : SQmImeCandidateList{};
+			if(Candidates.has_value())
+				Element.m_Candidates = std::move(*Candidates);
+			else
+				Element.m_Candidates.Clear();
 			return;
 		}
+	}
+
+	bool CancelTsfCandidates(uint32_t ElementId)
+	{
+		for(auto It = m_TsfElements.begin(); It != m_TsfElements.end(); ++It)
+		{
+			if(It->m_Id != ElementId)
+				continue;
+			m_TsfElements.erase(It);
+			return true;
+		}
+		return false;
 	}
 
 	void EndTsfCandidates(uint32_t ElementId)
 	{
-		for(auto It = m_vTsfElements.begin(); It != m_vTsfElements.end(); ++It)
-		{
-			if(It->m_Id != ElementId)
-				continue;
-			m_vTsfElements.erase(It);
-			if(m_vTsfElements.empty())
-				EndComposition();
-			return;
-		}
+		if(CancelTsfCandidates(ElementId) && !HasTsfCandidates())
+			EndComposition();
 	}
 
 	void ResetTsfCandidates()
 	{
-		m_vTsfElements.clear();
+		m_TsfElements.clear();
 		EndComposition();
 	}
 
 	void Clear()
 	{
 		// SDL 队列中的旧提交/关闭通知不能清掉已同步到达的新 TSF 快照。
-		m_Candidates.m_vCandidates.clear();
-		m_Candidates.m_SelectedIndex = -1;
-		m_Candidates.m_PageStart = 0;
-		m_Candidates.m_PageSize = 0;
-		m_Candidates.m_TotalCount = 0;
-		m_Candidates.m_PageIndex = -1;
-		m_Candidates.m_PageCount = 0;
+		m_Candidates.Clear();
 	}
 
 	void EndComposition()
@@ -198,7 +215,7 @@ public:
 
 	void UpdateFromNative(std::optional<SQmImeCandidateList> List, bool IsOpenNotify, bool HasActiveComposition = false)
 	{
-		if(!m_vTsfElements.empty())
+		if(HasTsfCandidates())
 			return;
 		// 提交后可能漏收下一轮打开/编辑通知；仅由当前 IMM 组合串确认恢复。
 		if(HasActiveComposition)
@@ -232,7 +249,7 @@ public:
 		requires std::is_invocable_v<TCopy &, const char *>
 	void UpdateFromSdl(const char *const *ppCandidates, int Count, int SelectedIndex, bool WindowsNumberedCandidates, std::optional<SQmImeCandidateList> NativeCandidates, TCopy &&Copy, bool HasActiveComposition = false) noexcept
 	{
-		if(!m_vTsfElements.empty())
+		if(HasTsfCandidates())
 			return;
 		if(Count <= 0 || ppCandidates == nullptr)
 		{
@@ -277,8 +294,14 @@ private:
 	{
 		uint32_t m_Id;
 		SQmImeCandidateList m_Candidates;
+
+		explicit STsfCandidateElement(uint32_t Id) :
+			m_Id(Id)
+		{
+		}
 	};
-	std::vector<STsfCandidateElement> m_vTsfElements;
+	// 原位构造快照，避免登记元素时触发 MSVC Debug 容器的 noexcept 移动构造。
+	std::list<STsfCandidateElement> m_TsfElements;
 	SQmImeCandidateList m_Candidates;
 	bool m_SuppressStaleReload = false;
 };

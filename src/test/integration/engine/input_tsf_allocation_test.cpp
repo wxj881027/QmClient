@@ -7,7 +7,7 @@ using CQmTsfAllocationTest = qm_tsf_test::CQmTsfLifecycleTest;
 
 TEST_F(CQmTsfAllocationTest, FailedBeginKeepsNativeUiAndAllowsTheSameElementToBeginAgain)
 {
-	// 逐个拒绝本次 Begin 的分配，涵盖元素节点和候选状态；上限只防止无界重试。
+	// 逐个拒绝本次 Begin 的分配，涵盖元素登记与首份快照。
 	for(size_t BeforeFailure = 0; BeforeFailure < 32; ++BeforeFailure)
 	{
 		SCOPED_TRACE(BeforeFailure);
@@ -24,14 +24,14 @@ TEST_F(CQmTsfAllocationTest, FailedBeginKeepsNativeUiAndAllowsTheSameElementToBe
 		{
 			ASSERT_GT(BeforeFailure, 0u);
 			ASSERT_FALSE(Show);
-			ASSERT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
 			EXPECT_EQ(m_State.Candidates().m_vCandidates, (std::vector<std::string>{"你", "好", "吗"}));
 			return;
 		}
 		ASSERT_TRUE(Show);
 		ASSERT_TRUE(m_State.AcceptsSdlCandidates());
+		const int PreviousReads = m_pElement->m_StringCalls;
 		ASSERT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
-		ASSERT_EQ(m_pElement->m_StringCalls, 0);
+		ASSERT_EQ(m_pElement->m_StringCalls, PreviousReads);
 	}
 	FAIL() << "Begin did not recover within the allocation probe limit";
 }

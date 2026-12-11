@@ -28,13 +28,19 @@ namespace qm_tsf_test
 		UINT m_Selection = 0;
 		HRESULT m_SelectionResult = S_OK;
 		HRESULT m_PageResult = S_OK;
+		HRESULT m_NullPageIndexResult = S_OK;
+		HRESULT m_CurrentPageResult = S_OK;
 		UINT m_ExtraReturnedPages = 0;
+		UINT m_FirstPageBufferSize = 0;
+		int m_BufferedPageCalls = 0;
 		int m_FailedStringIndex = -1;
 		int m_MetadataCalls = 0;
 		int m_StringCalls = 0;
 		HRESULT m_ShowResult = S_OK;
 		BOOL m_Shown = TRUE;
 		int m_ShowCalls = 0;
+		int m_IsShownCalls = 0;
+		bool m_IgnoreShow = false;
 		bool m_IsCandidateList = true;
 		std::function<void()> m_OnGetString;
 		std::function<void()> m_OnShow;
@@ -76,7 +82,7 @@ namespace qm_tsf_test
 		HRESULT STDMETHODCALLTYPE Show(BOOL Show) override
 		{
 			++m_ShowCalls;
-			if(SUCCEEDED(m_ShowResult))
+			if(SUCCEEDED(m_ShowResult) && !m_IgnoreShow)
 				m_Shown = Show;
 			if(auto Callback = std::exchange(m_OnShow, {}))
 				Callback();
@@ -84,6 +90,7 @@ namespace qm_tsf_test
 		}
 		HRESULT STDMETHODCALLTYPE IsShown(BOOL *pShown) override
 		{
+			++m_IsShownCalls;
 			*pShown = m_Shown;
 			return S_OK;
 		}
@@ -119,9 +126,13 @@ namespace qm_tsf_test
 		HRESULT STDMETHODCALLTYPE GetPageIndex(UINT *pIndices, UINT Size, UINT *pPageCount) override
 		{
 			++m_MetadataCalls;
+			if(pIndices == nullptr && FAILED(m_NullPageIndexResult))
+				return m_NullPageIndexResult;
 			*pPageCount = (UINT)m_vPageStarts.size();
 			if(pIndices != nullptr)
 			{
+				if(m_BufferedPageCalls++ == 0)
+					m_FirstPageBufferSize = Size;
 				std::copy_n(m_vPageStarts.begin(), std::min((size_t)Size, m_vPageStarts.size()), pIndices);
 				*pPageCount += m_ExtraReturnedPages;
 			}
@@ -132,7 +143,7 @@ namespace qm_tsf_test
 		{
 			++m_MetadataCalls;
 			*pPage = m_CurrentPage;
-			return S_OK;
+			return m_CurrentPageResult;
 		}
 	};
 

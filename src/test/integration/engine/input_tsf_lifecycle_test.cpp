@@ -3,15 +3,94 @@
 using qm_tsf_test::CQmTsfLifecycleTest;
 using qm_tsf_test::CreateCandidates;
 
-TEST_F(CQmTsfLifecycleTest, CandidateUpdatesPopulateCustomUiUntilElementEnds)
+TEST_F(CQmTsfLifecycleTest, BeginPublishesReadyCandidatesWithoutAnUpdate)
 {
 	BeginCandidates();
-	ASSERT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
 	EXPECT_EQ(m_State.Candidates().m_vCandidates, (std::vector<std::string>{"你", "好", "吗"}));
 	EXPECT_FALSE(m_pElement->m_Shown);
 	EXPECT_FALSE(m_State.AcceptsSdlCandidates());
 
 	ASSERT_EQ(m_pSink->EndUIElement(ELEMENT_ID), S_OK);
+	EXPECT_TRUE(m_State.Candidates().m_vCandidates.empty());
+}
+
+TEST_F(CQmTsfLifecycleTest, EmptyBeginKeepsOwnershipUntilTheFirstUpdate)
+{
+	m_pElement->m_vStrings.clear();
+	BeginCandidates();
+
+	ASSERT_TRUE(m_State.Candidates().m_vCandidates.empty());
+	EXPECT_FALSE(m_State.AcceptsSdlCandidates());
+	EXPECT_EQ(m_pElement->m_StringCalls, 0);
+	m_pElement->m_vStrings = {L"新候选"};
+	ASSERT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
+
+	EXPECT_EQ(m_State.Candidates().m_vCandidates, (std::vector<std::string>{"新候选"}));
+	EXPECT_FALSE(m_pElement->m_Shown);
+}
+
+TEST_F(CQmTsfLifecycleTest, FailedInitialReadLeavesNativeUiAndAcceptsSdlAndImm)
+{
+	m_pElement->m_FailedStringIndex = 1;
+	BOOL Show = FALSE;
+	ASSERT_EQ(m_pSink->BeginUIElement(ELEMENT_ID, &Show), S_OK);
+
+	EXPECT_TRUE(Show);
+	EXPECT_EQ(m_pElement->m_ShowCalls, 0);
+	ASSERT_TRUE(m_State.AcceptsSdlCandidates());
+	EXPECT_TRUE(m_State.Candidates().m_vCandidates.empty());
+	const int PreviousReads = m_pElement->m_StringCalls;
+	m_pElement->m_FailedStringIndex = -1;
+	ASSERT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
+	ASSERT_EQ(m_pSink->EndUIElement(ELEMENT_ID), S_OK);
+	EXPECT_EQ(m_pElement->m_StringCalls, PreviousReads);
+
+	const char *apSdlCandidates[] = {"1 SDL 候选"};
+	m_State.UpdateFromSdl(apSdlCandidates, 1, 0, true);
+	EXPECT_EQ(m_State.Candidates().m_vCandidates, (std::vector<std::string>{"SDL 候选"}));
+	m_State.UpdateFromNative(SQmImeCandidateList{{"IMM 候选"}}, false);
+	EXPECT_EQ(m_State.Candidates().m_vCandidates, (std::vector<std::string>{"IMM 候选"}));
+}
+
+TEST_F(CQmTsfLifecycleTest, DuplicateBeginDoesNotRereadOrReplaceCandidates)
+{
+	BeginCandidates();
+	const int PreviousReads = m_pElement->m_StringCalls;
+	m_pElement->m_vStrings = {L"新候选"};
+
+	BeginCandidates();
+
+	EXPECT_EQ(m_pElement->m_StringCalls, PreviousReads);
+	EXPECT_EQ(m_State.Candidates().m_vCandidates, (std::vector<std::string>{"你", "好", "吗"}));
+}
+
+TEST_F(CQmTsfLifecycleTest, NestedUpdateDuringBeginKeepsItsNewerSnapshot)
+{
+	m_pElement->m_vStrings = {L"旧候选"};
+	m_pElement->m_OnGetString = [this] {
+		m_pElement->m_vStrings = {L"新候选"};
+		EXPECT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
+	};
+
+	BeginCandidates();
+
+	EXPECT_EQ(m_State.Candidates().m_vCandidates, (std::vector<std::string>{"新候选"}));
+	EXPECT_EQ(m_pElement->m_StringCalls, 2);
+	EXPECT_EQ(m_pElement->m_ShowCalls, 0);
+}
+
+TEST_F(CQmTsfLifecycleTest, NestedReadFailureDuringBeginLeavesNativeUiVisible)
+{
+	m_pElement->m_OnGetString = [this] {
+		m_pElement->m_FailedStringIndex = 0;
+		EXPECT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
+	};
+	BOOL Show = FALSE;
+	ASSERT_EQ(m_pSink->BeginUIElement(ELEMENT_ID, &Show), S_OK);
+
+	EXPECT_TRUE(Show);
+	EXPECT_EQ(m_pElement->m_ShowCalls, 0);
+	EXPECT_TRUE(m_State.AcceptsSdlCandidates());
 	EXPECT_TRUE(m_State.Candidates().m_vCandidates.empty());
 }
 
@@ -230,6 +309,19 @@ TEST_F(CQmTsfLifecycleTest, SystemFallbackIgnoresSynchronousUpdateFromShow)
 	EXPECT_EQ(m_pElement->m_ShowCalls, 1);
 	EXPECT_TRUE(m_pElement->m_Shown);
 	EXPECT_TRUE(m_State.Candidates().m_vCandidates.empty());
+}
+
+TEST_F(CQmTsfLifecycleTest, UpdateFallbackQueriesVisibilityEvenIfTipIgnoresShow)
+{
+	BeginCandidates();
+	m_pElement->m_FailedStringIndex = 0;
+	m_pElement->m_IgnoreShow = true;
+
+	ASSERT_EQ(m_pSink->UpdateUIElement(ELEMENT_ID), S_OK);
+
+	EXPECT_EQ(m_pElement->m_ShowCalls, 1);
+	EXPECT_EQ(m_pElement->m_IsShownCalls, 1);
+	EXPECT_FALSE(m_pElement->m_Shown);
 }
 
 TEST_F(CQmTsfLifecycleTest, ElementReleaseCannotClearNewCandidatesWithTheSameId)
