@@ -375,6 +375,19 @@ TEST(QmChatTextLayout, OutgoingEchoKeepsTranslationPrimaryAndLocalOriginalSecond
 	EXPECT_TRUE(Blocks.m_PrimaryIsNetworkText);
 }
 
+TEST(QmChatTextLayout, HiddenOriginalKeepsTranslationAsPrimaryForBothDirections)
+{
+	const auto Incoming = QmChatTranslationTextBlocks("network original", "translation", false, false);
+	EXPECT_STREQ(Incoming.m_pPrimary, "translation");
+	EXPECT_EQ(Incoming.m_pSecondary, nullptr);
+	EXPECT_FALSE(Incoming.m_PrimaryIsNetworkText);
+
+	const auto Outgoing = QmChatTranslationTextBlocks("network translation", "local original", true, false);
+	EXPECT_STREQ(Outgoing.m_pPrimary, "network translation");
+	EXPECT_EQ(Outgoing.m_pSecondary, nullptr);
+	EXPECT_TRUE(Outgoing.m_PrimaryIsNetworkText);
+}
+
 TEST(QmChatTextLayout, WordFilterKeepsUnmatchedLocalOriginalVisible)
 {
 	EXPECT_EQ(QmChatTranslationDisplayText("hello world", false, true), "hello world");

@@ -316,7 +316,7 @@ bool CRenderLayerGroup::DoRender(const CRenderLayerParams &Params)
 		return false;
 	}
 
-	if(!g_Config.m_GfxNoclip || Params.m_RenderType == ERenderType::RENDERTYPE_FULL_DESIGN)
+	if(!g_Config.m_GfxNoclip || Params.m_RenderType == ERenderType::RENDERTYPE_FULL_DESIGN || Params.m_PreviewOnly)
 	{
 		Graphics()->ClipDisable();
 		if(m_pGroup->m_Version >= 2 && m_pGroup->m_UseClipping)
@@ -324,6 +324,8 @@ bool CRenderLayerGroup::DoRender(const CRenderLayerParams &Params)
 			std::array<float, 4> aPoints;
 			Graphics()->MapScreenToWorld(Params.m_Center.x, Params.m_Center.y, 100.0f, 100.0f, 100.0f,
 				0, 0, Graphics()->GameScreenAspect(), Params.m_Zoom, aPoints.data());
+			// ClipEnable 的坐标空间是画布而不是离屏目标：后端会把该矩形按
+			// 目标尺寸换算，因此这里必须始终使用画布尺寸。
 			const auto Clip = MapRenderScreen::GroupClip(aPoints, Graphics()->ScreenWidth(), Graphics()->ScreenHeight(),
 				{m_pGroup->m_ClipX, m_pGroup->m_ClipY, m_pGroup->m_ClipW, m_pGroup->m_ClipH});
 			if(!Clip)
@@ -636,8 +638,11 @@ void CRenderLayerTile::Render(const CRenderLayerParams &Params)
 
 bool CRenderLayerTile::DoRender(const CRenderLayerParams &Params)
 {
-	// skip rendering if we render background force, but deactivated tile layer and want to render a tilelayer
-	if(!g_Config.m_ClBackgroundShowTilesLayers && Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)
+	// 实体背景默认不画图块层，避免把墙体当成背景。预览图始终只保留背景
+	// 美术层（四边形等），不跟随玩家的“显示背景地图图块层”开关，否则同一
+	// 张缩略图会混入墙体/前景图块。
+	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE &&
+		(Params.m_PreviewOnly || !g_Config.m_ClBackgroundShowTilesLayers))
 		return false;
 
 	// skip rendering anything but entities if we only want to render entities
@@ -645,7 +650,7 @@ bool CRenderLayerTile::DoRender(const CRenderLayerParams &Params)
 		return false;
 
 	// skip rendering if detail layers if not wanted
-	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN) // detail but no details
+	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && !Params.m_PreviewOnly) // detail but no details
 		return false;
 	return true;
 }
@@ -1606,13 +1611,13 @@ bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)
 		return false;
 
 	// skip rendering if detail layers if not wanted
-	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN) // detail but no details
+	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && !Params.m_PreviewOnly) // detail but no details
 		return false;
 
 	// this option only deactivates quads in the background
 	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)
 	{
-		if(!g_Config.m_ClShowQuads)
+		if(!g_Config.m_ClShowQuads && !Params.m_PreviewOnly)
 			return false;
 	}
 

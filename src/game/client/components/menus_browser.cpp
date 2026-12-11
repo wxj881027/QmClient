@@ -3546,7 +3546,7 @@ float CMenus::RenderServerbrowserFriendsSearch(CUIRect View)
 	const bool ShowCard = pQuery != nullptr && pQuery[0] != '\0';
 	const bool OfflinePlayer = ShowCard && !ClanMode && !OnlineNow;
 	const float ResultHeight = ShowCard ? (OfflinePlayer ? FRIENDS_SEARCH_OFFLINE_CARD_HEIGHT : FRIENDS_SEARCH_RESULT_CARD_HEIGHT) :
-					       (QuickClan ? FRIENDS_SEARCH_QUICK_HEIGHT : 0.0f);
+					      (QuickClan ? FRIENDS_SEARCH_QUICK_HEIGHT : 0.0f);
 	const SQmFriendsSearchLayout Layout = QmFriendsSearchLayout(View, ResultHeight);
 	const CUIRect &Card = Layout.m_Results;
 	if(Card.h < ResultHeight || Card.h <= 0.0f || Card.w <= 0.0f)
@@ -4345,7 +4345,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				{
 					auto &State = m_FollowedClanUi[Clan.m_Tag];
 					const float BodyHeight = Clan.m_vMembers.empty() ? FRIENDS_CLAN_EMPTY_ROW_HEIGHT :
-											  Clan.m_vMembers.size() * (FRIENDS_CARD_ONLINE_HEIGHT + SpacingH);
+											   Clan.m_vMembers.size() * (FRIENDS_CARD_ONLINE_HEIGHT + SpacingH);
 					const float VisibleBody = BodyHeight * ExpandProgress(State.m_Progress, State.m_Expanded);
 					vClanBodyHeights.push_back(VisibleBody);
 					GroupHeight += SpacingH + FRIENDS_CATEGORY_HEIGHT + VisibleBody;
@@ -4916,6 +4916,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendsCategory(void *pContext, CUIRe
 	const IUiContext FriendsCategoryTextInputCtx = pMenus->SettingsUiContext("server_browser_friends_category_text_input");
 	ui_widget::SInputFieldOptions CategoryInputOptions;
 	CategoryInputOptions.m_FontSize = FontSize + 1.0f;
+	CategoryInputOptions.m_Clearable = true;
 	ui_widget::InputField(FriendsCategoryTextInputCtx, &pPopupContext->m_NameInput, Input, CategoryInputOptions);
 
 	View.HSplitTop(6.0f, nullptr, &View);
@@ -4985,6 +4986,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendNote(void *pContext, CUIRect Vi
 	const IUiContext FriendNoteTextInputCtx = pMenus->SettingsUiContext("server_browser_friend_note_text_input");
 	ui_widget::SInputFieldOptions NoteInputOptions;
 	NoteInputOptions.m_FontSize = FontSize + 1.0f;
+	NoteInputOptions.m_Clearable = true;
 	ui_widget::InputField(FriendNoteTextInputCtx, &pPopupContext->m_NoteInput, Input, NoteInputOptions);
 
 	View.HSplitTop(4.0f, nullptr, &View);

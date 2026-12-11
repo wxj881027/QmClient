@@ -28,6 +28,14 @@ namespace
 		Event.m_Flags = IInput::FLAG_PRESS;
 		return Event;
 	}
+
+	IInput::CEvent TextEvent(const char *pText)
+	{
+		IInput::CEvent Event{};
+		Event.m_Flags = IInput::FLAG_TEXT;
+		str_copy(Event.m_aText, pText);
+		return Event;
+	}
 } // namespace
 
 TEST(LineInput, CopyingUnboundInputStartsWithEmptyTextMetrics)
@@ -110,4 +118,74 @@ TEST(LineInput, HiddenCursorOffsetsFollowUtf8Boundaries)
 	Line.SetHidden(true);
 	EXPECT_EQ(Line.OffsetFromActualToDisplay(4), 2u);
 	EXPECT_EQ(Line.OffsetFromDisplayToActual(2), 4u);
+}
+
+TEST(LineInputUndo, ClearWithUndoRestoresTextCursorAndSelection)
+{
+	CLineInputBuffered<64> Line;
+	Line.SetUndoEnabled(true);
+	Line.Set("hello");
+	Line.SetSelection(0, 5);
+	ASSERT_EQ(Line.GetCursorOffset(), 5u);
+
+	Line.ClearWithUndo(0, 1'000);
+	EXPECT_TRUE(Line.IsEmpty());
+	EXPECT_EQ(Line.ResolveClearAction(0), CLineInput::EClearAction::UNDO);
+
+	ASSERT_TRUE(Line.Undo());
+	EXPECT_STREQ(Line.GetString(), "hello");
+	EXPECT_EQ(Line.GetCursorOffset(), 5u);
+	EXPECT_EQ(Line.GetSelectionStart(), 0u);
+	EXPECT_EQ(Line.GetSelectionEnd(), 5u);
+	EXPECT_EQ(Line.ResolveClearAction(0), CLineInput::EClearAction::NONE);
+}
+
+TEST(LineInputUndo, CtrlZAndCtrlYStepThroughTextHistory)
+{
+	CScopedLineInputInput Scoped;
+	CLineInputBuffered<64> Line;
+	Line.SetUndoEnabled(true);
+	Line.Set("ab");
+
+	ASSERT_TRUE(Line.ProcessInput(TextEvent("c")));
+	EXPECT_STREQ(Line.GetString(), "abc");
+
+	Scoped.Input().m_Modifier = true;
+	ASSERT_TRUE(Line.ProcessInput(PressEvent(KEY_Z)));
+	EXPECT_STREQ(Line.GetString(), "ab");
+	ASSERT_TRUE(Line.ProcessInput(PressEvent(KEY_Y)));
+	EXPECT_STREQ(Line.GetString(), "abc");
+	ASSERT_TRUE(Line.ProcessInput(PressEvent(KEY_Z)));
+	Scoped.Input().m_Shift = true;
+	ASSERT_TRUE(Line.ProcessInput(PressEvent(KEY_Z)));
+	EXPECT_STREQ(Line.GetString(), "abc");
+}
+
+TEST(LineInputUndo, ProgrammaticSetAndCursorMovesDoNotFillHistory)
+{
+	CScopedLineInputInput Scoped;
+	CLineInputBuffered<64> Line;
+	Line.SetUndoEnabled(true);
+	Line.Set("abc");
+	EXPECT_FALSE(Line.CanUndo());
+
+	Scoped.Input().m_Modifier = false;
+	ASSERT_TRUE(Line.ProcessInput(PressEvent(KEY_LEFT)));
+	EXPECT_FALSE(Line.CanUndo());
+
+	Line.Set("abcd");
+	EXPECT_FALSE(Line.CanUndo());
+}
+
+TEST(LineInputUndo, ClearUndoButtonExpiresWhileKeyboardUndoRemainsAvailable)
+{
+	CLineInputBuffered<64> Line;
+	Line.SetUndoEnabled(true);
+	Line.Set("x");
+	Line.ClearWithUndo(0, 100);
+	EXPECT_EQ(Line.ResolveClearAction(50), CLineInput::EClearAction::UNDO);
+	EXPECT_EQ(Line.ResolveClearAction(101), CLineInput::EClearAction::NONE);
+	EXPECT_TRUE(Line.IsEmpty());
+	EXPECT_TRUE(Line.Undo());
+	EXPECT_STREQ(Line.GetString(), "x");
 }

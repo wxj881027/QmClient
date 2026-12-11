@@ -185,8 +185,13 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 	// Rank 1 查看模式仍连着服务器，绑定层照常执行。回放快捷键必须在这里让路，
 	// 否则按 K 暂停会顺带触发默认的 kill 绑定、把玩家自己的 tee 杀掉。
 	// 只截按键按下，释放事件继续放行，避免 +jump 这类按住类绑定卡住。
-	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && QmPlaybackShortcutKey(Event.m_Key) &&
-		GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Menus.PlaybackShortcutsActive())
+	// 方向键在回放 HUD 可见时是基础播放控制，离线 demo 也不让绑定层重复消费。
+	const bool PlaybackDirectionClaim = QmPlaybackDirectionKey(Event.m_Key) && GameClient()->m_Menus.PlaybackDirectionShortcutsActive();
+	const bool ViewMode = GameClient()->ReplaySessionStatus().ViewMode();
+	const bool DemoPlayback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool PlaybackClaimsKey = ViewMode ? (GameClient()->m_Menus.PlaybackShortcutsActive() || PlaybackDirectionClaim) :
+						  (DemoPlayback && PlaybackDirectionClaim);
+	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && QmPlaybackShortcutKey(Event.m_Key) && PlaybackClaimsKey)
 		return false;
 
 	const int KeyModifierMask = GetModifierMaskOfKey(Event.m_Key);

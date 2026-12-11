@@ -25,7 +25,7 @@
 #include <engine/shared/localization.h>
 #include <engine/storage.h>
 
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 #include <SDL3/SDL_misc.h>
 #endif
 
@@ -104,7 +104,7 @@ namespace
 			// 本地覆盖和导入的文档也能包含链接，只把网页地址交给系统。
 			if(!str_startswith_nocase(pTarget, "https://") && !str_startswith_nocase(pTarget, "http://"))
 				return;
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 			// 移动端不能走 os_open_link：Android 没有声明，iOS 沙箱禁止 fork/exec。
 			// 外部链接统一交给 SDL 转交系统浏览器。
 			SDL_OpenURL(pTarget);

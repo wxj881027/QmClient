@@ -363,7 +363,7 @@ namespace
 		EXPECT_STREQ(m_Search.GetString(), "skin");
 	}
 
-	TEST_F(QmImeMenuInput, ClickingClearWithoutHoverLetsSearchAcceptTextImmediately)
+	TEST_F(QmImeMenuInput, ClearingSearchOnceKeepsItReadyForTyping)
 	{
 		m_Search.Set("old skin");
 		MoveMouse(m_Rect.Center());
@@ -381,6 +381,7 @@ namespace
 		m_Input.m_HeldKey = 0;
 		BeginFrame();
 		EXPECT_TRUE(Draw(m_Search).m_Cleared);
+		EXPECT_TRUE(m_Search.IsEmpty());
 		ASSERT_TRUE(m_Search.IsActive());
 		m_Session.UpdateFocus(m_Input, CLineInput::GetActiveInput());
 		Text("new skin");

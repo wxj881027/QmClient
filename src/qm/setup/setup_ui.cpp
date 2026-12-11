@@ -35,6 +35,8 @@ namespace
 	constexpr int ID_DIRECTORY = 103;
 	constexpr int ID_MINIMIZE = 104;
 	constexpr int ID_CLOSE = 105;
+	constexpr int ID_TOOLS = 106;
+	constexpr int ID_MEDIAHOOKS = 107;
 
 	D2D1_COLOR_F Color(UINT32 Rgb)
 	{
@@ -78,6 +80,32 @@ namespace
 		return Result;
 	}
 
+	bool TaskListContains(const std::wstring &Tasks, const wchar_t *pName)
+	{
+		size_t Start = 0;
+		while(Start <= Tasks.size())
+		{
+			const size_t End = Tasks.find(L',', Start);
+			const std::wstring Item = Tasks.substr(Start, End == std::wstring::npos ? std::wstring::npos : End - Start);
+			if(QmSetup::Lower(Item) == QmSetup::Lower(pName))
+				return true;
+			if(End == std::wstring::npos)
+				break;
+			Start = End + 1;
+		}
+		return false;
+	}
+
+	bool TaskSelected(const std::wstring &Selected, const std::wstring &Deselected, const wchar_t *pName, bool Default)
+	{
+		// 旧安装没有新任务名时，以新版本默认值迁移；明确取消则保留用户选择。
+		if(TaskListContains(Selected, pName))
+			return true;
+		if(TaskListContains(Deselected, pName))
+			return false;
+		return Default;
+	}
+
 	enum class EPage
 	{
 		OPTIONS,
@@ -93,6 +121,8 @@ namespace
 		HWND m_Edit = nullptr;
 		HWND m_Browse = nullptr;
 		HWND m_Desktop = nullptr;
+		HWND m_Tools = nullptr;
+		HWND m_MediaHooks = nullptr;
 		HWND m_Primary = nullptr;
 		HWND m_Secondary = nullptr;
 		HWND m_LogButton = nullptr;
@@ -118,13 +148,15 @@ namespace
 		QmSetup::CTransition m_Reveal{1.0f};
 		QmSetup::CTransition m_VisualProgress;
 		QmSetup::CTransition m_Check;
+		QmSetup::CTransition m_ToolsCheck;
+		QmSetup::CTransition m_MediaHooksCheck;
 		struct SControlFeedback
 		{
 			HWND m_Window = nullptr;
 			QmSetup::CTransition m_Hover;
 			QmSetup::CTransition m_Press;
 		};
-		std::array<SControlFeedback, 7> m_aFeedback;
+		std::array<SControlFeedback, 9> m_aFeedback;
 		DWORD m_ExitCode = 2;
 		std::wstring m_Directory;
 		std::unique_ptr<QmSetup::CSetupEngine> m_pEngine;
@@ -158,7 +190,7 @@ namespace
 
 		void UpdateAnimationTimer()
 		{
-			bool Active = m_Intro.Active() || m_Reveal.Active() || m_VisualProgress.Active() || m_Check.Active();
+			bool Active = m_Intro.Active() || m_Reveal.Active() || m_VisualProgress.Active() || m_Check.Active() || m_ToolsCheck.Active() || m_MediaHooksCheck.Active();
 			for(const auto &Feedback : m_aFeedback)
 				Active |= Feedback.m_Hover.Active() || Feedback.m_Press.Active();
 			Active |= m_Animations && m_Page == EPage::INSTALLING && m_Progress == 0.0f;
@@ -282,6 +314,8 @@ namespace
 				m_Reveal.Finish();
 				m_VisualProgress.Finish();
 				m_Check.Finish();
+				m_ToolsCheck.Finish();
+				m_MediaHooksCheck.Finish();
 				for(auto &Feedback : m_aFeedback)
 				{
 					Feedback.m_Hover.Finish();
@@ -308,12 +342,14 @@ namespace
 			const SPlacement aControls[] = {
 				{m_Edit, 310, 212, 278, 26},
 				{m_Browse, 616, 198, 96, 48},
-				{m_Desktop, 292, 266, 420, 36},
+				{m_MediaHooks, 292, 250, 420, 30},
+				{m_Tools, 292, 282, 420, 30},
+				{m_Desktop, 292, 314, 420, 30},
 				{m_Primary, HasSecondary ? 512.0f : 296.0f, 354, HasSecondary ? 200.0f : 416.0f, 48},
 				{m_Secondary, 296, 354, 200, 48},
 				{m_LogButton, 296, 298, 150, 38},
 				{m_Status, 296, 112, 416, m_Page == EPage::FAILED ? 168.0f : 48.0f}};
-			HDWP Batch = BeginDeferWindowPos(7);
+			HDWP Batch = BeginDeferWindowPos(9);
 			for(const auto &Control : aControls)
 			{
 				if(!Batch)
@@ -329,7 +365,7 @@ namespace
 		{
 			const HFONT OldFont = m_Font;
 			m_Font = CreateFontW(-Pixels(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-			for(const HWND Control : {m_Edit, m_Browse, m_Desktop, m_Primary, m_Secondary, m_LogButton, m_Status, m_Minimize, m_CloseButton})
+			for(const HWND Control : {m_Edit, m_Browse, m_MediaHooks, m_Tools, m_Desktop, m_Primary, m_Secondary, m_LogButton, m_Status, m_Minimize, m_CloseButton})
 				SendMessageW(Control, WM_SETFONT, reinterpret_cast<WPARAM>(m_Font), TRUE);
 			if(OldFont)
 				DeleteObject(OldFont);
@@ -354,7 +390,7 @@ namespace
 				Feedback.m_Press.Snap(0.0f);
 			}
 			const bool Options = Page == EPage::OPTIONS;
-			for(const HWND Control : {m_Edit, m_Browse, m_Desktop})
+			for(const HWND Control : {m_Edit, m_Browse, m_MediaHooks, m_Tools, m_Desktop})
 				ShowWindow(Control, Options ? SW_SHOW : SW_HIDE);
 			ShowWindow(m_Primary, Page == EPage::INSTALLING ? SW_HIDE : SW_SHOW);
 			// 安装与更新阶段没有「取消」：中途停下只会留下半个安装目录。
@@ -396,7 +432,8 @@ namespace
 				PWSTR pPath = nullptr;
 				if(SUCCEEDED(pDialog->GetResult(&pItem)) && SUCCEEDED(pItem->GetDisplayName(SIGDN_FILESYSPATH, &pPath)))
 				{
-					SetWindowTextW(m_Edit, pPath);
+					const auto Directory = QmSetup::NormalizeInstallDirectory(pPath);
+					SetWindowTextW(m_Edit, Directory.c_str());
 					CoTaskMemFree(pPath);
 				}
 			}
@@ -412,9 +449,14 @@ namespace
 				Directory.resize(static_cast<size_t>(GetWindowTextLengthW(m_Edit)) + 1, L'\0');
 				GetWindowTextW(m_Edit, Directory.data(), static_cast<int>(Directory.size()));
 				Directory.resize(wcslen(Directory.c_str()));
+				Directory = QmSetup::NormalizeInstallDirectory(std::move(Directory));
 				if(!Directory.empty())
 				{
-					vArguments = QmSetup::NativeArguments(m_Options, Directory, SendMessageW(m_Desktop, BM_GETCHECK, 0, 0) == BST_CHECKED);
+					vArguments = QmSetup::NativeArguments(
+						m_Options, Directory,
+						SendMessageW(m_Desktop, BM_GETCHECK, 0, 0) == BST_CHECKED,
+						SendMessageW(m_Tools, BM_GETCHECK, 0, 0) == BST_CHECKED,
+						SendMessageW(m_MediaHooks, BM_GETCHECK, 0, 0) == BST_CHECKED);
 					pEngine = std::make_unique<QmSetup::CSetupEngine>();
 				}
 			}
@@ -634,6 +676,15 @@ namespace
 			return pTarget;
 		}
 
+		QmSetup::CTransition *CheckTransition(HWND Control)
+		{
+			if(Control == m_Tools)
+				return &m_ToolsCheck;
+			if(Control == m_MediaHooks)
+				return &m_MediaHooksCheck;
+			return &m_Check;
+		}
+
 		bool DrawCheckbox(const NMCUSTOMDRAW &Item)
 		{
 			auto *pTarget = ControlTarget(Item.hdc, Item.rc);
@@ -647,7 +698,8 @@ namespace
 			const bool Disabled = !IsWindowEnabled(Control);
 			const float Press = Disabled ? 0.0f : std::clamp(ControlFeedback(Control, true), 0.0f, 1.0f);
 			const float Hover = Disabled ? 0.0f : std::clamp(ControlFeedback(Control, false), 0.0f, 1.0f);
-			const float Check = std::clamp(m_Check.Value(), 0.0f, 1.0f);
+			const auto *pCheck = CheckTransition(Control);
+			const float Check = std::clamp(pCheck->Value(), 0.0f, 1.0f);
 			const bool Focus = (State & BST_FOCUS) != 0 && (SendMessageW(Control, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS) == 0;
 			const UINT32 CheckColor = Blend(Blend(Accent(), Accent(false, true), Hover), Accent(true), Press);
 			wchar_t aCaption[128]{};
@@ -748,10 +800,13 @@ namespace
 			case WM_COMMAND:
 				if(LOWORD(WParam) == ID_DIRECTORY && (HIWORD(WParam) == EN_SETFOCUS || HIWORD(WParam) == EN_KILLFOCUS))
 					InvalidateRect(m_Window, nullptr, FALSE);
-				else if(LOWORD(WParam) == ID_DESKTOP && HIWORD(WParam) == BN_CLICKED)
+				else if((LOWORD(WParam) == ID_DESKTOP || LOWORD(WParam) == ID_TOOLS || LOWORD(WParam) == ID_MEDIAHOOKS) && HIWORD(WParam) == BN_CLICKED)
 				{
-					m_Check.SetTarget(SendMessageW(m_Desktop, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1.0f : 0.0f, m_Animations, 0.18f);
-					InvalidateRect(m_Desktop, nullptr, FALSE);
+					const int Id = LOWORD(WParam);
+					HWND Control = Id == ID_DESKTOP ? m_Desktop : Id == ID_TOOLS ? m_Tools : m_MediaHooks;
+					QmSetup::CTransition *pCheck = CheckTransition(Control);
+					pCheck->SetTarget(SendMessageW(Control, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1.0f : 0.0f, m_Animations, 0.18f);
+					InvalidateRect(Control, nullptr, FALSE);
 					UpdateAnimationTimer();
 				}
 				else if(HIWORD(WParam) == BN_CLICKED)
@@ -761,7 +816,7 @@ namespace
 			case WM_NOTIFY:
 			{
 				const auto *pHeader = reinterpret_cast<const NMHDR *>(LParam);
-				if(pHeader->hwndFrom == m_Desktop && pHeader->code == NM_CUSTOMDRAW)
+				if((pHeader->hwndFrom == m_Desktop || pHeader->hwndFrom == m_Tools || pHeader->hwndFrom == m_MediaHooks) && pHeader->code == NM_CUSTOMDRAW)
 				{
 					const auto &Item = *reinterpret_cast<const NMCUSTOMDRAW *>(LParam);
 					if(Item.dwDrawStage == CDDS_PREPAINT && DrawCheckbox(Item))
@@ -805,11 +860,15 @@ namespace
 				m_LastFrame = Now;
 				const bool Reveal = m_Reveal.Active();
 				const bool Check = m_Check.Active();
+				const bool ToolsCheck = m_ToolsCheck.Active();
+				const bool MediaHooksCheck = m_MediaHooksCheck.Active();
 				const bool Main = Reveal || m_Intro.Active() || m_VisualProgress.Active() || (m_Page == EPage::INSTALLING && m_Progress == 0.0f);
 				m_Intro.Advance(Seconds);
 				m_Reveal.Advance(Seconds);
 				m_VisualProgress.Advance(Seconds);
 				m_Check.Advance(Seconds);
+				m_ToolsCheck.Advance(Seconds);
+				m_MediaHooksCheck.Advance(Seconds);
 				for(auto &Feedback : m_aFeedback)
 				{
 					const bool Changed = Feedback.m_Hover.Active() || Feedback.m_Press.Active();
@@ -827,6 +886,10 @@ namespace
 					InvalidateRect(m_Window, nullptr, FALSE);
 				if(Check)
 					InvalidateRect(m_Desktop, nullptr, FALSE);
+				if(ToolsCheck)
+					InvalidateRect(m_Tools, nullptr, FALSE);
+				if(MediaHooksCheck)
+					InvalidateRect(m_MediaHooks, nullptr, FALSE);
 				UpdateAnimationTimer();
 				return 0;
 			}
@@ -922,9 +985,9 @@ namespace
 				pSelf->UpdateControlFeedback(Window, IsWindowEnabled(Window) && pSelf->m_HoverButton == Window, IsWindowEnabled(Window) && (SendMessageW(Window, BM_GETSTATE, 0, 0) & BST_PUSHED) != 0);
 				break;
 			case BM_SETCHECK:
-				if(Window == pSelf->m_Desktop)
+				if(Window == pSelf->m_Desktop || Window == pSelf->m_Tools || Window == pSelf->m_MediaHooks)
 				{
-					pSelf->m_Check.SetTarget(SendMessageW(Window, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1.0f : 0.0f, pSelf->m_Animations, 0.18f);
+					pSelf->CheckTransition(Window)->SetTarget(SendMessageW(Window, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1.0f : 0.0f, pSelf->m_Animations, 0.18f);
 					pSelf->UpdateAnimationTimer();
 					InvalidateRect(Window, nullptr, FALSE);
 				}
@@ -953,20 +1016,25 @@ namespace
 			}
 			m_pFactory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &m_pRoundStroke);
 			bool DesktopIcon = false;
+			bool Tools = false;
+			bool MediaHooks = true;
 			// 当前内核使用 PrivilegesRequired=lowest，只读取当前用户的安装记录。
 			for(const REGSAM View : {KEY_WOW64_64KEY, KEY_WOW64_32KEY})
 			{
-				m_Directory = RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: App Path");
+				m_Directory = QmSetup::NormalizeInstallDirectory(RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: App Path"));
 				if(!m_Directory.empty())
 				{
-					const auto Tasks = QmSetup::Lower(RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: Selected Tasks"));
-					DesktopIcon = Tasks.find(L"desktopicon") != std::wstring::npos;
+					const auto Selected = QmSetup::Lower(RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: Selected Tasks"));
+					const auto Deselected = QmSetup::Lower(RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: Deselected Tasks"));
+					DesktopIcon = TaskSelected(Selected, Deselected, L"desktopicon", false);
+					Tools = TaskSelected(Selected, Deselected, L"tools", false);
+					MediaHooks = TaskSelected(Selected, Deselected, L"mediahooks", true);
 					break;
 				}
 			}
 			m_Upgrade = !m_Directory.empty();
 			if(!m_Options.m_Directory.empty())
-				m_Directory = m_Options.m_Directory;
+				m_Directory = QmSetup::NormalizeInstallDirectory(m_Options.m_Directory);
 			if(m_Directory.empty())
 			{
 				PWSTR pLocal = nullptr;
@@ -1022,10 +1090,18 @@ namespace
 			m_Edit = CreateWindowExW(0, L"EDIT", m_Directory.c_str(), ControlStyle | ES_AUTOHSCROLL, 0, 0, 0, 0, m_Window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_DIRECTORY)), Instance, nullptr);
 			SendMessageW(m_Edit, EM_LIMITTEXT, 32760, 0);
 			m_Browse = Button(ID_BROWSE, Tr(L"浏览…", L"Browse..."), BS_OWNERDRAW);
+			m_MediaHooks = Button(ID_MEDIAHOOKS, Tr(L"音乐歌词 Hook（网易云/汽水，默认安装）", L"Music lyric hooks (NetEase/Soda, installed)"), BS_AUTOCHECKBOX);
+			m_Tools = Button(ID_TOOLS, Tr(L"命令行工具（18 个，默认不安装）", L"Command-line tools (18, not installed)"), BS_AUTOCHECKBOX);
 			m_Desktop = Button(ID_DESKTOP, Tr(L"创建桌面快捷方式", L"Create a desktop shortcut"), BS_AUTOCHECKBOX);
 			// 保留原生勾选、键盘与可访问性语义，通过自定义绘制统一外观。
+			SetWindowTheme(m_MediaHooks, L"Explorer", nullptr);
+			SetWindowTheme(m_Tools, L"Explorer", nullptr);
 			SetWindowTheme(m_Desktop, L"Explorer", nullptr);
+			SendMessageW(m_MediaHooks, BM_SETCHECK, MediaHooks ? BST_CHECKED : BST_UNCHECKED, 0);
+			SendMessageW(m_Tools, BM_SETCHECK, Tools ? BST_CHECKED : BST_UNCHECKED, 0);
 			SendMessageW(m_Desktop, BM_SETCHECK, DesktopIcon ? BST_CHECKED : BST_UNCHECKED, 0);
+			m_MediaHooksCheck.Snap(MediaHooks ? 1.0f : 0.0f);
+			m_ToolsCheck.Snap(Tools ? 1.0f : 0.0f);
 			m_Check.Snap(DesktopIcon ? 1.0f : 0.0f);
 			m_Primary = Button(IDOK, Tr(L"开始安装", L"Install"), BS_OWNERDRAW);
 			m_Secondary = Button(IDCANCEL, Tr(L"取消", L"Cancel"), BS_OWNERDRAW);
@@ -1033,13 +1109,13 @@ namespace
 			m_Status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0, m_Window, nullptr, Instance, nullptr);
 			m_Minimize = Button(ID_MINIMIZE, Tr(L"最小化", L"Minimize"), BS_OWNERDRAW);
 			m_CloseButton = Button(ID_CLOSE, Tr(L"关闭安装程序", L"Close setup"), BS_OWNERDRAW);
-			if(!m_Edit || !m_Browse || !m_Desktop || !m_Primary || !m_Secondary || !m_LogButton || !m_Status || !m_Minimize || !m_CloseButton)
+			if(!m_Edit || !m_Browse || !m_MediaHooks || !m_Tools || !m_Desktop || !m_Primary || !m_Secondary || !m_LogButton || !m_Status || !m_Minimize || !m_CloseButton)
 			{
 				DestroyWindow(m_Window);
 				return 1;
 			}
 			size_t FeedbackIndex = 0;
-			for(const HWND ButtonWindow : {m_Browse, m_Desktop, m_Primary, m_Secondary, m_LogButton, m_Minimize, m_CloseButton})
+			for(const HWND ButtonWindow : {m_Browse, m_MediaHooks, m_Tools, m_Desktop, m_Primary, m_Secondary, m_LogButton, m_Minimize, m_CloseButton})
 			{
 				m_aFeedback[FeedbackIndex++].m_Window = ButtonWindow;
 				SetWindowSubclass(ButtonWindow, ButtonProc, 1, reinterpret_cast<DWORD_PTR>(this));

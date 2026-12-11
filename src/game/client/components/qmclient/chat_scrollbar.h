@@ -64,7 +64,7 @@ public:
 inline float QmChatScrollbarWidth(const CUIRect &Bounds, float Scale)
 {
 	const float Scaled = std::max(0.0f, Scale);
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 	return std::min(std::max(0.0f, Bounds.w), QM_CHAT_SCROLLBAR_WIDTH * Scaled * 2.5f);
 #else
 	return std::min(std::max(0.0f, Bounds.w), QM_CHAT_SCROLLBAR_WIDTH * Scaled);
@@ -75,7 +75,7 @@ inline float QmChatScrollbarWidth(const CUIRect &Bounds, float Scale)
 inline float QmChatScrollbarBaseMargin(bool OnRight, float Scale)
 {
 	const float Scaled = std::max(0.0f, Scale);
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 	const float MarginScale = OnRight ? 1.5f : 3.0f;
 	return QM_CHAT_SCROLLBAR_MARGIN * Scaled * MarginScale;
 #else

@@ -16,6 +16,16 @@ namespace
 		return pTask;
 	}
 
+	// ConfigureClips 只接受绝对输出路径；POSIX 的 /videos 在 Windows 上仍是相对路径。
+	std::string AbsoluteVideoPath(const char *pName)
+	{
+#if defined(CONF_FAMILY_WINDOWS)
+		return std::string("C:/videos/") + pName;
+#else
+		return std::string("/videos/") + pName;
+#endif
+	}
+
 }
 
 TEST(VideoExportTask, PlanSegmentsCoversWholeRangeWithoutGaps)
@@ -201,7 +211,7 @@ TEST(VideoExport, ClipPlanKeepsCustomOrderAndSplitsLongClipsInternally)
 {
 	auto pTask = MakeTask("clips", 100, 1000, 2);
 	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
-		{{700, 940}, {110, 180}}, {{"clips", "/videos/clips.mp4", false}}};
+		{{700, 940}, {110, 180}}, {{"clips", AbsoluteVideoPath("clips.mp4"), false}}};
 	ASSERT_TRUE(pTask->ConfigureClips(Request));
 	const auto &vSegments = pTask->Segments();
 	ASSERT_EQ(vSegments.size(), 4u);
@@ -217,7 +227,7 @@ TEST(VideoExport, SeparateOutputsGroupAllPartsOfEachUserClip)
 {
 	auto pTask = MakeTask("clips", 100, 1000, 2);
 	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::SEPARATE_FILES,
-		{{700, 940}, {110, 180}}, {{"finish", "/videos/finish.mp4", false}, {"start", "/videos/start.mp4", true}}};
+		{{700, 940}, {110, 180}}, {{"finish", AbsoluteVideoPath("finish.mp4"), false}, {"start", AbsoluteVideoPath("start.mp4"), true}}};
 	ASSERT_TRUE(pTask->ConfigureClips(Request));
 	const auto &vOutputs = pTask->Outputs();
 	ASSERT_EQ(vOutputs.size(), 2u);
@@ -232,7 +242,7 @@ TEST(VideoExport, ClipSelectionOutsideTheSourceDoesNotFallBackToFullVideo)
 {
 	auto pTask = MakeTask("clips", 100, 1000, 0);
 	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
-		{{700, 1100}}, {{"clips", "/videos/clips.mp4", false}}};
+		{{700, 1100}}, {{"clips", AbsoluteVideoPath("clips.mp4"), false}}};
 	EXPECT_FALSE(pTask->ConfigureClips(Request));
 	EXPECT_FALSE(pTask->ExplicitOutputs());
 }

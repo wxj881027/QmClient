@@ -188,10 +188,10 @@ class CRClientVoice
 	bool m_LogDeviceChange = false;
 	std::atomic<bool> m_CaptureUnavailable = false;
 	std::atomic<bool> m_OutputUnavailable = false;
-#if defined(CONF_PLATFORM_ANDROID)
-	bool m_AndroidRecordPermissionRequested = false;
-	std::atomic<bool> m_AndroidRecordPermissionKnown = false;
-	std::atomic<bool> m_AndroidRecordPermissionGranted = false;
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+	bool m_MobileRecordPermissionRequested = false;
+	std::atomic<bool> m_MobileRecordPermissionKnown = false;
+	std::atomic<bool> m_MobileRecordPermissionGranted = false;
 #endif
 	float m_HpfPrevIn = 0.0f;
 	float m_HpfPrevOut = 0.0f;

@@ -560,6 +560,11 @@ void CItems::OnRender()
 	int GunStartTick = (Client()->GameTick(g_Config.m_ClDummy) / 7) * 7;
 
 	bool UsePredicted = !RenderingMini && GameClient()->Predict() && GameClient()->AntiPingGunfire();
+	// 练习分支从地图图层重建整张地图的拾取物，服务器快照只是主世界的局部子集；
+	// 练习期间拾取物以分支世界为唯一绘制源，避免“能捡到但看不见”。
+	// 抛射物与玩家激光同理：主世界 Tee 被隐藏后，快照里的散弹烟雾/爆炸与
+	// 激光仍会留在画面上，必须整组改由分支世界绘制。
+	const bool PracticeBranchWorld = !RenderingMini && GameClient()->m_FastPractice.PracticeWorldClockActive();
 	// 主世界/练习分支只读可玩画布；影子开关由 DrawMechanismWorld()
 	// 使用 m_RankGhost.ViewSwitchers() 和只读机关世界另行叠加。
 	auto &aPlayableSwitchers = GameClient()->PlayableSwitchers();
@@ -602,20 +607,80 @@ void CItems::OnRender()
 				continue;
 			RenderLaser(&Data, true);
 		}
-		for(auto *pPickup = (CPickup *)GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
+		if(!PracticeBranchWorld)
 		{
-			if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[pPickup->m_Number].m_aStatus[PlayableSwitcherTeam] && BlinkingPickup)
-				continue;
-
-			if(pPickup->InDDNetTile())
+			for(auto *pPickup = (CPickup *)GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
 			{
-				if(auto *pPrev = (CPickup *)GameClient()->m_PrevPredictedWorld.GetEntity(pPickup->GetId(), CGameWorld::ENTTYPE_PICKUP))
+				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[pPickup->m_Number].m_aStatus[PlayableSwitcherTeam] && BlinkingPickup)
+					continue;
+
+				if(pPickup->InDDNetTile())
 				{
-					CNetObj_Pickup Data, Prev;
-					if(!pPickup->FillInfo(&Data) || !pPrev->FillInfo(&Prev))
-						continue;
-					RenderPickup(&Prev, &Data, true, pPickup->Flags());
+					if(auto *pPrev = (CPickup *)GameClient()->m_PrevPredictedWorld.GetEntity(pPickup->GetId(), CGameWorld::ENTTYPE_PICKUP))
+					{
+						CNetObj_Pickup Data, Prev;
+						if(!pPickup->FillInfo(&Data) || !pPrev->FillInfo(&Prev))
+							continue;
+						RenderPickup(&Prev, &Data, true, pPickup->Flags());
+					}
 				}
+			}
+		}
+	}
+
+	// 旁观时 Predict() 为假，预测世界不属于练习分支；这里直接遍历分支世界
+	// 补画抛射物与参与者发射的激光，否则 Q 之后练习里的散弹会突然消失。
+	if(PracticeBranchWorld && !UsePredicted)
+	{
+		if(CGameWorld *pPracticeWorld = GameClient()->m_FastPractice.PracticeLightWorld())
+		{
+			std::vector<SSwitchers> *pPracticeSwitchers = GameClient()->m_FastPractice.PracticeSwitchers();
+			const int PracticeTeam = GameClient()->m_FastPractice.PracticeSwitchTeam() >= 0 ?
+							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
+							 PlayableSwitcherTeam;
+			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
+			for(auto *pProj = (CProjectile *)pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->NextEntity())
+			{
+				if(!IsSuper && pProj->m_Number > 0 && pProj->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pProj->m_Number].m_aStatus[PracticeTeam] && (pProj->m_Explosive ? BlinkingProjEx : BlinkingProj))
+					continue;
+
+				CProjectileData Data = pProj->GetData();
+				RenderProjectile(&Data, pProj->GetId(), ScreenRectProjectile);
+			}
+			for(CEntity *pEnt = pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_LASER); pEnt; pEnt = pEnt->NextEntity())
+			{
+				auto *pLaser = dynamic_cast<CLaser *>(pEnt);
+				if(pLaser == nullptr)
+					continue;
+				CLaserData Data = pLaser->GetData();
+				if(!IsLaserInside(Data))
+					continue;
+				RenderLaser(&Data, true);
+			}
+		}
+	}
+
+	if(PracticeBranchWorld)
+	{
+		if(CGameWorld *pPracticeWorld = GameClient()->m_FastPractice.PracticeLightWorld())
+		{
+			std::vector<SSwitchers> *pPracticeSwitchers = GameClient()->m_FastPractice.PracticeSwitchers();
+			const int PracticeTeam = GameClient()->m_FastPractice.PracticeSwitchTeam() >= 0 ?
+							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
+							 PlayableSwitcherTeam;
+			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
+			for(CEntity *pEnt = pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_PICKUP); pEnt; pEnt = pEnt->TypeNext())
+			{
+				auto *pPickup = (CPickup *)pEnt;
+				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pPickup->m_Number].m_aStatus[PracticeTeam] && BlinkingPickup)
+					continue;
+
+				CNetObj_Pickup Data{};
+				if(!pPickup->FillInfo(&Data))
+					continue;
+				if(!ScreenRectPickup.Inside(vec2(Data.m_X, Data.m_Y)))
+					continue;
+				RenderPickup(&Data, &Data, true, pPickup->Flags());
 			}
 		}
 	}
@@ -740,6 +805,9 @@ void CItems::OnRender()
 
 		if(Item.m_Type == NETOBJTYPE_PROJECTILE || Item.m_Type == NETOBJTYPE_DDRACEPROJECTILE || Item.m_Type == NETOBJTYPE_DDNETPROJECTILE)
 		{
+			// 练习分支的抛射物由分支世界唯一绘制，快照抛射物属于主世界。
+			if(PracticeBranchWorld)
+				continue;
 			CProjectileData Data = ExtractProjectileInfo(Item.m_Type, pData, &GameClient()->m_GameWorld, pEntEx);
 			if(!Data.HasValidStart())
 				continue;
@@ -768,6 +836,8 @@ void CItems::OnRender()
 		}
 		else if(Item.m_Type == NETOBJTYPE_PICKUP || Item.m_Type == NETOBJTYPE_DDNETPICKUP)
 		{
+			if(PracticeBranchWorld)
+				continue;
 			CPickupData Data = ExtractPickupInfo(Item.m_Type, pData, pEntEx);
 			if(!Data.HasValidPosition())
 				continue;
@@ -789,6 +859,9 @@ void CItems::OnRender()
 		}
 		else if(Item.m_Type == NETOBJTYPE_LASER || Item.m_Type == NETOBJTYPE_DDNETLASER)
 		{
+			// 主世界玩家发射的激光不能漏进分支画面。
+			if(PracticeBranchWorld)
+				continue;
 			if(UsePredicted)
 			{
 				auto *pLaser = dynamic_cast<CLaser *>(GameClient()->m_GameWorld.FindMatch(Item.m_Id, Item.m_Type, pData));

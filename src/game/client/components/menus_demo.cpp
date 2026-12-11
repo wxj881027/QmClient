@@ -28,6 +28,7 @@
 
 #include <generated/client_data.h>
 
+#include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardWikiPanel.h>
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmToast.h>
@@ -52,6 +53,7 @@
 #include <chrono>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -282,11 +284,11 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
 	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-	constexpr float LabelFontSize = 11.5f;
-	constexpr float SegmentFontSize = 10.0f;
+	constexpr float LabelFontSize = ui_token::font::BODY;
+	constexpr float SegmentFontSize = ui_token::font::SMALL;
 	CUIRect Row;
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Ui()->DoLabel(&Row, Localize("Demo display"), 11.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Row, Localize("Demo display"), ui_token::font::HEADLINE, TEXTALIGN_ML);
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
 
 	// 三组段选使用胶囊滑块：整排是一条深色轨道，选中项由滑动胶囊指示。
@@ -350,12 +352,10 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	CUIRect Hud, Chat;
 	Row.VSplitMid(&Hud, &Chat, std::min(ui_token::spacing::LG, Row.w * 0.1f));
 	const auto Toggle = [&](CUIRect Rect, const char *pLabel, int *pValue) {
-		CUIRect Switch;
-		Rect.VSplitRight(std::min(34.0f, Rect.w * 0.5f), &Rect, &Switch);
-		Switch.HMargin(2.0f, &Switch);
-		Ui()->DoLabel(&Rect, pLabel, LabelFontSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w - 4.0f});
+		const auto Layout = ui_widget::ResolveBooleanControlLayout(Rect, true, LabelFontSize);
+		Ui()->DoLabel(&Layout.m_LabelRect, pLabel, LabelFontSize, TEXTALIGN_ML, {.m_MaxWidth = Layout.m_LabelRect.w - 4.0f});
 		bool Value = *pValue != 0;
-		if(ui_widget::Toggle(Context, pValue, &Value, Switch, Enabled))
+		if(ui_widget::Toggle(Context, pValue, &Value, Layout.m_ControlRect, Enabled))
 			*pValue = Value;
 	};
 	const auto Bindings = qm_demo_display::ConfigBindings(Config, GameClient()->ReplaySessionStatus().ViewMode());
@@ -368,9 +368,19 @@ IDemoPlayer *CMenus::PlaybackPlayer() const
 	return GameClient()->ReplaySessionStatus().ViewMode() ? GameClient()->m_RankGhost.ViewPlayer() : DemoPlayer();
 }
 
-bool CMenus::PlaybackShortcutsActive() const
+bool CMenus::PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting) const
 {
-	return !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE && g_Config.m_ClDemoKeyboardShortcuts && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) && !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
+	return !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
+	       (IgnoreKeyboardShortcutSetting || g_Config.m_ClDemoKeyboardShortcuts) && CLineInput::GetActiveInput() == nullptr &&
+	       !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) &&
+	       !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
+}
+
+bool CMenus::PlaybackDirectionShortcutsActive() const
+{
+	// 方向键与其它回放快捷键共用总开关，但仍让位于输入框、聊天、控制台、弹层与 HUD 编辑器。
+	const bool ControlsActive = GameClient()->ReplaySessionStatus().ViewMode() ? GameClient()->m_Spectator.PlaybackControlsActive() : m_MenuActive;
+	return ControlsActive && PlaybackShortcutsActive(true);
 }
 
 bool CMenus::ClaimOnlineReplaySpectatorBind(int Key)
@@ -485,8 +495,7 @@ void CMenus::SetDemoBrowserSource(EDemoBrowserSource Source)
 	ResetDemoBrowserFolder();
 	m_DemoSearchInput.Clear();
 	ResetDemoScreenshotPreview();
-	DemolistPopulate();
-	DemolistOnUpdate(true);
+	DemolistPopulate(true);
 }
 
 void CMenus::ResetDemoBrowserFolder()
@@ -501,13 +510,13 @@ void CMenus::ResetDemoBrowserFolder()
 
 void CMenus::SyncDemoBrowserDirectory()
 {
+	DemolistPoll();
 	const auto Kind = DemoBrowserBrowsingScreenshots() ? qmclient::media_paths::EKind::SCREENSHOTS : qmclient::media_paths::EKind::DEMOS;
 	if(str_comp(m_aDemoBrowserDirectorySetting, qmclient::media_paths::DirectorySetting(g_Config, Kind)) == 0)
 		return;
 	ResetDemoBrowserFolder();
 	ResetDemoScreenshotPreview();
-	DemolistPopulate();
-	DemolistOnUpdate(true);
+	DemolistPopulate(true);
 }
 
 void CMenus::RenderDemoPlayer(CUIRect MainView)
@@ -609,6 +618,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// 单帧步进是即时跳转（不走 PositionToSeek），末帧回卷必须知道本帧已经步进过。
 	bool TickSteppedThisFrame = false;
 	const bool ShortcutsActive = PlaybackShortcutsActive();
+	const bool DirectionShortcutsActive = PlaybackDirectionShortcutsActive();
 	const auto ShortcutPressed = [&](int Key) {
 		// 键表是唯一登记处：表外的键不参与回放快捷键，绑定层也用同一张表让路，
 		// 两处口径不会漂移。
@@ -655,21 +665,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			}
 		}
 
-		// increase/decrease speed
-		if(!Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
-		{
-			if(ShortcutPressed(KEY_UP) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_UP)))
-			{
-				PlaybackPlayer()->AdjustSpeedIndex(+1);
-				UpdateLastSpeedChange();
-			}
-			else if(ShortcutPressed(KEY_DOWN) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_DOWN)))
-			{
-				PlaybackPlayer()->AdjustSpeedIndex(-1);
-				UpdateLastSpeedChange();
-			}
-		}
-
 		// pause/unpause
 		if(ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER) || ShortcutPressed(KEY_K))
 		{
@@ -683,9 +678,29 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			}
 			UpdateLastPauseChange();
 		}
+	}
 
-		// seek backward/forward configured time
-		if(ShortcutPressed(KEY_LEFT) || ShortcutPressed(KEY_J))
+	// 上下调倍速：方向键属于播放 HUD 的基础操作，不受“快捷键总开关”影响。
+	if(DirectionShortcutsActive && !Ui()->RenderOnly() && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
+	{
+		if(ShortcutPressed(KEY_UP) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_UP)))
+		{
+			PlaybackPlayer()->AdjustSpeedIndex(+1);
+			UpdateLastSpeedChange();
+		}
+		else if(ShortcutPressed(KEY_DOWN) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_DOWN)))
+		{
+			PlaybackPlayer()->AdjustSpeedIndex(-1);
+			UpdateLastSpeedChange();
+		}
+	}
+
+	// 左右跳转：方向键同样不依赖总开关；J/L 仍属于可选快捷键。
+	if(DirectionShortcutsActive || ShortcutsActive)
+	{
+		const bool SeekBackward = (DirectionShortcutsActive && ShortcutPressed(KEY_LEFT)) || (ShortcutsActive && ShortcutPressed(KEY_J));
+		const bool SeekForward = (DirectionShortcutsActive && ShortcutPressed(KEY_RIGHT)) || (ShortcutsActive && ShortcutPressed(KEY_L));
+		if(SeekBackward)
 		{
 			if(Input()->ModifierIsPressed())
 				PositionToSeek = FindPreviousMarkerPosition();
@@ -699,7 +714,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			else
 				TimeToSeek = -SKIP_DURATIONS_SECONDS[m_SkipDurationIndex];
 		}
-		else if(ShortcutPressed(KEY_RIGHT) || ShortcutPressed(KEY_L))
+		else if(SeekForward)
 		{
 			if(Input()->ModifierIsPressed())
 				PositionToSeek = FindNextMarkerPosition();
@@ -713,7 +728,10 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			else
 				TimeToSeek = SKIP_DURATIONS_SECONDS[m_SkipDurationIndex];
 		}
+	}
 
+	if(ShortcutsActive)
+	{
 		// seek to 0-90%
 		const int aSeekPercentKeys[] = {KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};
 		for(unsigned i = 0; i < std::size(aSeekPercentKeys); i++)
@@ -749,9 +767,20 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 
 	const bool DisplayExpanded = m_DemoDisplayExpanded;
+	float DisplayExpandProgress = DisplayExpanded ? 1.0f : 0.0f;
+	if(g_Config.m_QmUiMotionLevel > 0)
+	{
+		CUiV2AnimationRuntime *pAnimRuntime = &GameClient()->UiRuntimeV2()->AnimRuntime();
+		const uint64_t AnimKey = str_quickhash("demo-display-expand");
+		if(Ui()->AnimationsBlocked())
+			DisplayExpandProgress = pAnimRuntime->GetValue(AnimKey, EUiAnimProperty::SCALE, DisplayExpandProgress);
+		else
+			DisplayExpandProgress = ResolveUiAnimSpringValue(*pAnimRuntime, AnimKey, EUiAnimProperty::SCALE, DisplayExpandProgress, ui_token::motion::CARD_LAYOUT_SPRING, 2);
+		DisplayExpandProgress = std::clamp(DisplayExpandProgress, 0.0f, 1.0f);
+	}
 	const bool CameraExpanded = !OnlineReplay && GameClient()->m_DemoCamera.PanelOpen();
 	const bool ShowSkipDuration = NumDurationLabels >= 2;
-	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, DisplayExpanded, CameraExpanded, ShowCutControls);
+	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (qm_demo_ui::DISPLAY_HEIGHT + 6.0f) * DisplayExpandProgress, CameraExpanded, ShowCutControls);
 	const float SeekBarHeight = qm_demo_ui::SEEK_BAR_HEIGHT;
 	const float ButtonbarHeight = qm_demo_ui::TransportButtonSize(PlayerRect.w, ShowSkipDuration);
 	const float NameBarHeight = qm_demo_ui::NAME_BAR_HEIGHT;
@@ -865,6 +894,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const CUIRect DemoControlsPanel = DemoControls;
 	if(OnlineReplay)
 		m_OnlineReplayPanelRect = DemoControlsPanel;
+	AddMenuHitRegion(DemoControlsPanel);
 
 	CUIRect SeekBar, TimeBar, ButtonBar, NameBar, SpeedBar, CutBar, DisplayBar, CameraBar;
 	DemoControls.Margin(qm_demo_ui::PLAYER_MARGIN, &DemoControls);
@@ -879,10 +909,10 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		DemoControls.HSplitTop(qm_demo_ui::CUT_BAR_GAP, nullptr, &DemoControls);
 		DemoControls.HSplitTop(CutBarHeight, &CutBar, &DemoControls);
 	}
-	if(DisplayExpanded)
+	if(DisplayExpandProgress > 0.001f)
 	{
-		DemoControls.HSplitTop(6.0f, nullptr, &DemoControls);
-		DemoControls.HSplitTop(qm_demo_ui::DISPLAY_HEIGHT, &DisplayBar, &DemoControls);
+		DemoControls.HSplitTop(6.0f * DisplayExpandProgress, nullptr, &DemoControls);
+		DemoControls.HSplitTop(qm_demo_ui::DISPLAY_HEIGHT * DisplayExpandProgress, &DisplayBar, &DemoControls);
 	}
 	if(CameraExpanded)
 	{
@@ -999,7 +1029,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		str_time(qm_demo_clips::ToCentiseconds(TotalTicks, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTotalTime, sizeof(aTotalTime));
 		char aSeekBarLabel[128];
 		str_format(aSeekBarLabel, sizeof(aSeekBarLabel), "%s / %s", aCurrentTime, aTotalTime);
-		Ui()->DoLabel(&TimeBar, aSeekBarLabel, 10.0f, TEXTALIGN_MC);
+		Ui()->DoLabel(&TimeBar, aSeekBarLabel, qm_demo_ui::TIME_LABEL_FONT_SIZE, TEXTALIGN_MC);
 		CUIRect Playhead{SeekBar.x + Rounding + (SeekBar.w - 2.0f * Rounding) * Amount - 2.0f, SeekBar.y - 2.0f, 4.0f, SeekBar.h + 4.0f};
 		Playhead.Draw(ui_token::replay::PLAYHEAD, IGraphics::CORNER_ALL, qm_demo_ui::PLAYHEAD_RADIUS);
 
@@ -1138,7 +1168,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(ShowSkipDuration)
 	{
 		ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
-		ButtonBar.VSplitLeft(56.0f, &Button, &ButtonBar);
+		ButtonBar.VSplitLeft(qm_demo_ui::SKIP_DURATION_WIDTH, &Button, &ButtonBar);
 
 		static std::vector<std::string> s_vDurationNames;
 		static std::vector<const char *> s_vpDurationNames;
@@ -1159,7 +1189,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		static CUi::SDropDownState s_SkipDurationDropDownState;
 		static CScrollRegion s_SkipDurationDropDownScrollRegion;
 		s_SkipDurationDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_SkipDurationDropDownScrollRegion;
-		m_SkipDurationIndex = Ui()->DoDropDown(&Button, m_SkipDurationIndex, s_vpDurationNames.data(), NumDurationLabels, s_SkipDurationDropDownState);
+		CUi::SDropDownProperties SkipDurationProps;
+		SkipDurationProps.m_FontSize = ui_token::font::BODY;
+		m_SkipDurationIndex = Ui()->DoDropDown(&Button, m_SkipDurationIndex, s_vpDurationNames.data(), NumDurationLabels, s_SkipDurationDropDownState, SkipDurationProps);
 		GameClient()->m_Tooltips.DoToolTip(&s_SkipDurationDropDownState.m_ButtonContainer, &Button, Localize("Change the skip duration"));
 	}
 
@@ -1230,10 +1262,12 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_SpeedUpButton, &Button, Localize("Speed up the demo"));
 
 	// speed meter
-	ButtonBar.VSplitLeft(36.0f, &SpeedBar, &ButtonBar);
+	ButtonBar.VSplitLeft(qm_demo_ui::SPEED_METER_WIDTH, &SpeedBar, &ButtonBar);
 	char aBuffer[64];
 	str_format(aBuffer, sizeof(aBuffer), "×%g", pInfo->m_Speed);
-	Ui()->DoLabel(&SpeedBar, aBuffer, Button.h * 0.7f, TEXTALIGN_MC);
+	SLabelProperties SpeedLabelProps;
+	SpeedLabelProps.m_EnableWidthCheck = false;
+	Ui()->DoLabel(&SpeedBar, aBuffer, Button.h * qm_demo_ui::SPEED_METER_FONT_RATIO, TEXTALIGN_MC, SpeedLabelProps);
 
 	const bool CutControlsEnabled = !VideoRendering && m_Popup == POPUP_NONE && !Ui()->IsPopupOpen();
 	if(ShowCutControls)
@@ -1271,9 +1305,13 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	NameBar.VSplitRight(Margins, &NameBar, nullptr);
 	NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);
 	static CButtonContainer s_KeyboardShortcutsButton;
-	if(Ui()->DoButton_QmIcon(&s_KeyboardShortcutsButton, EQmIcon::KEYBOARD, FONT_ICON_KEYBOARD, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, g_Config.m_ClDemoKeyboardShortcuts == 0))
+	const bool KeyboardShortcutsEnabled = g_Config.m_ClDemoKeyboardShortcuts != 0;
 	{
-		g_Config.m_ClDemoKeyboardShortcuts ^= 1;
+		CUiScopedControlAlphaScale ShortcutStateAlpha(Ui(), KeyboardShortcutsEnabled ? 1.0f : ui_token::color::TEXT_DISABLED.a);
+		if(Ui()->DoButton_QmIcon(&s_KeyboardShortcutsButton, EQmIcon::KEYBOARD, FONT_ICON_KEYBOARD, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true))
+		{
+			g_Config.m_ClDemoKeyboardShortcuts ^= 1;
+		}
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_KeyboardShortcutsButton, &Button, Localize("Toggle keyboard shortcuts"));
 
@@ -1299,8 +1337,26 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			GameClient()->m_DemoCamera.SetPanelOpen(false);
 	}
 	NameBar.VSplitRight(8.0f, &NameBar, nullptr);
-	if(DisplayExpanded && m_Popup == POPUP_NONE)
-		RenderDemoDisplaySettings(DisplayBar, CutControlsEnabled);
+	if(DisplayExpandProgress > 0.001f && m_Popup == POPUP_NONE)
+	{
+		if(DisplayExpandProgress >= 0.999f)
+		{
+			RenderDemoDisplaySettings(DisplayBar, CutControlsEnabled);
+		}
+		else
+		{
+			// 内容按完整面板排版，再用底边固定的裁剪区逐步露出：
+			// 高度动画和面板内容不会互相挤压，收起时也能反向滑出。
+			CUIRect FullDisplay{
+				DisplayBar.x,
+				DisplayBar.y - qm_demo_ui::DISPLAY_HEIGHT * (1.0f - DisplayExpandProgress),
+				DisplayBar.w,
+				qm_demo_ui::DISPLAY_HEIGHT};
+			Ui()->ClipEnable(&DisplayBar);
+			RenderDemoDisplaySettings(FullDisplay, false);
+			Ui()->ClipDisable();
+		}
+	}
 
 	if(!OnlineReplay)
 	{
@@ -1340,58 +1396,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	HandleDemoSeeking(PositionToSeek, TimeToSeek);
 
-}
-
-int CMenus::DemolistFetchCallback(const char *pName, int IsDir, int StorageType, void *pUser)
-{
-	CMenus *pSelf = (CMenus *)pUser;
-	const char *pBaseFolder = pSelf->DemoBrowserBaseFolder();
-	if(str_comp(pName, ".") == 0 ||
-		(str_comp(pName, "..") == 0 && (pSelf->m_aCurrentDemoFolder[0] == '\0' || (!pSelf->m_DemolistMultipleStorages && str_comp(pSelf->m_aCurrentDemoFolder, pBaseFolder) == 0))) ||
-		(!IsDir && !pSelf->DemoBrowserSupportedFile(pName)))
-	{
-		return 0;
-	}
-
-	if(pSelf->m_aCurrentDemoFolder[0] != '\0' && str_comp(pName, "..") != 0 && qmclient::media_paths::Join(pSelf->m_aCurrentDemoFolder, pName).empty())
-		return 0;
-	CDemoItem Item;
-	str_copy(Item.m_aFilename, pName);
-	if(IsDir)
-	{
-		// QmClient：上级目录显示可读文案，代替技术风格的 "../"
-		if(str_comp(pName, "..") == 0)
-			str_copy(Item.m_aName, Localize("Parent Folder"));
-		else
-			str_format(Item.m_aName, sizeof(Item.m_aName), "%s/", pName);
-		Item.m_Date = 0;
-		Item.m_DateLoaded = true;
-		Item.m_DateValid = false;
-		Item.m_Size = 0;
-		Item.m_SizeLoaded = true;
-	}
-	else
-	{
-		str_copy(Item.m_aName, pName);
-		Item.m_Date = 0;
-		Item.m_DateLoaded = false;
-		Item.m_DateValid = false;
-		Item.m_Size = 0;
-		Item.m_SizeLoaded = false;
-	}
-	Item.m_InfosLoaded = false;
-	Item.m_Valid = false;
-	Item.m_IsDir = IsDir != 0;
-	Item.m_IsLink = false;
-	Item.m_StorageType = StorageType;
-	pSelf->m_vDemos.push_back(Item);
-
-	if(time_get_nanoseconds() - pSelf->m_DemoPopulateStartTime > 500ms)
-	{
-		pSelf->RenderLoading(pSelf->DemoBrowserBrowsingScreenshots() ? Localize("Loading screenshot files") : Localize("Loading demo files"), "", 0);
-	}
-
-	return 0;
 }
 
 bool CMenus::EnsureDemoDate(CDemoItem &Item)
@@ -1472,7 +1476,7 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 	};
 	ClampVisibleWindow(VisibleFirst, VisibleEnd);
 	const bool HasVisibleWindow = VisibleFirst >= 0 && VisibleEnd > VisibleFirst;
-	if(!m_DemoHeaderFetchComplete && HeaderBudget > 0)
+	if(!m_DemoHeaderFetchComplete && HeaderBudget > 0 && m_pDemoMetadataJob == nullptr)
 	{
 		CPerfTimer Timer;
 		int Scanned = 0;
@@ -1508,12 +1512,13 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 			CDemoItem &Item = m_vDemos[m_DemoHeaderFetchCursor++];
 			if(!Item.IsDemoFile())
 				continue;
+			// 已加载条目也要消耗预算：排序/切列时整表都已完成时不能一帧扫完。
+			--RemainingBudget;
 			++Scanned;
 			++BackgroundScanned;
 			if(!Item.m_InfosLoaded)
 			{
 				FetchHeader(Item);
-				--RemainingBudget;
 			}
 			if(Item.m_InfosLoaded)
 			{
@@ -1572,12 +1577,13 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 			CDemoItem &Item = m_vDemos[m_DemoDateFetchCursor++];
 			if(Item.m_IsDir)
 				continue;
+			// 同 header：已带回时间的条目也占预算，避免切日期排序列时 O(N) 扫表。
+			--RemainingBudget;
 			++Scanned;
 			++BackgroundScanned;
 			if(!Item.m_DateLoaded)
 			{
 				EnsureDemoDate(Item);
-				--RemainingBudget;
 			}
 			if(Item.m_DateLoaded)
 			{
@@ -1601,27 +1607,251 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 	}
 }
 
-void CMenus::DemolistPopulate()
+void CMenus::DemolistCancelJob()
 {
-	CPerfTimer StartupTimer;
-	m_ScreenshotManager.ClearThumbnails(Graphics());
-	m_vDemos.clear();
-
-	int NumStoragesWithDemos = 0;
-	const char *pBaseFolder = DemoBrowserBaseFolder();
-	if(pBaseFolder[0] == '\0')
+	if(m_pDemoMetadataJob)
 	{
-		RefreshFilteredDemos();
-		return;
+		m_pDemoMetadataJob->Abort();
+		m_pDemoMetadataJob.reset();
 	}
+	if(m_pDemoListJob)
+	{
+		m_pDemoListJob->Abort();
+		m_pDemoListJob.reset();
+	}
+	m_DemoListLoading = false;
+}
+
+void CMenus::DemolistPopulate(bool UpdateSelection)
+{
+	m_DemoListPendingReset = UpdateSelection;
+	m_DemoPopulateStartTime = time_get_nanoseconds();
+	const char *pBaseFolder = DemoBrowserBaseFolder();
+	int NumStoragesWithDemos = 0;
 	for(int StorageType = IStorage::TYPE_SAVE; fs_is_relative_path(pBaseFolder) && StorageType < Storage()->NumPaths(); ++StorageType)
 	{
 		if(Storage()->FolderExists(pBaseFolder, StorageType))
-		{
 			NumStoragesWithDemos++;
-		}
 	}
 	m_DemolistMultipleStorages = NumStoragesWithDemos > 1;
+	// 顶层只有几条虚拟入口，没有目录枚举成本，保持同步即可。
+	if(pBaseFolder[0] == '\0' || m_aCurrentDemoFolder[0] == '\0')
+	{
+		DemolistPopulateSync();
+		return;
+	}
+
+	DemolistCancelJob();
+	const bool SameTarget = m_DemoListLoaded &&
+				str_comp(m_aDemoListLoadedFolder, m_aCurrentDemoFolder) == 0 &&
+				m_DemoListLoadedStorageType == m_DemolistStorageType &&
+				m_DemoListLoadedScreenshots == DemoBrowserBrowsingScreenshots();
+	if(!SameTarget)
+	{
+		// 切目录时不再短暂展示上一个目录的行，避免用户点到已经失效的条目。
+		m_vDemos.clear();
+		m_vpFilteredDemos.clear();
+		m_vDemoSelection.clear();
+		m_DemolistSelectedIndex = -1;
+		m_DemoSelectionAnchorIndex = -1;
+	}
+	// 浏览 demo 时不必每次刷新都释放截图缩略图；只有进入/离开截图源时才清一次。
+	if(DemoBrowserBrowsingScreenshots() || m_DemoListLoadedScreenshots)
+		m_ScreenshotManager.ClearThumbnails(Graphics());
+	m_DemoListLoading = true;
+
+	try
+	{
+		m_pDemoListJob = std::make_shared<qm_demo_list::CListJob>(Storage(), m_DemolistStorageType, m_aCurrentDemoFolder);
+	}
+	catch(...)
+	{
+		m_pDemoListJob.reset();
+	}
+	if(!m_pDemoListJob || !Engine()->TryAddJob(m_pDemoListJob))
+	{
+		// 作业池拒收或分配失败时回退到同步枚举，功能不因后台失败而不可用。
+		m_pDemoListJob.reset();
+		DemolistPopulateSync();
+	}
+}
+
+void CMenus::DemolistPoll()
+{
+	if(m_pDemoMetadataJob)
+	{
+		const IJob::EJobState MetadataState = m_pDemoMetadataJob->State();
+		if(MetadataState == IJob::STATE_DONE || MetadataState == IJob::STATE_FAILED || MetadataState == IJob::STATE_ABORTED)
+		{
+			std::shared_ptr<qm_demo_list::CMetadataJob> pFinishedMetadataJob = std::move(m_pDemoMetadataJob);
+			m_pDemoMetadataJob.reset();
+			if(MetadataState == IJob::STATE_DONE && pFinishedMetadataJob->Succeeded())
+				ApplyDemoMetadataResults(pFinishedMetadataJob->TakeResults());
+			else
+				m_DemoHeaderFetchComplete = false;
+		}
+	}
+
+	if(!m_pDemoListJob)
+		return;
+	const IJob::EJobState State = m_pDemoListJob->State();
+	if(State != IJob::STATE_DONE && State != IJob::STATE_FAILED && State != IJob::STATE_ABORTED)
+		return;
+
+	std::shared_ptr<qm_demo_list::CListJob> pFinishedJob = std::move(m_pDemoListJob);
+	m_pDemoListJob.reset();
+	if(State == IJob::STATE_DONE && pFinishedJob->Succeeded())
+	{
+		const bool UpdateSelection = m_DemoListPendingReset;
+		m_DemoListPendingReset = false;
+		m_DemoListLoading = false;
+		DemolistApplyEntries(pFinishedJob->TakeEntries(), UpdateSelection);
+		return;
+	}
+
+	// 失败、取消或结果不可用时回退同步路径；正常换目录时旧作业已不再被持有，
+	// 这里只处理当前请求自身的异常终态。
+	m_DemoListLoading = false;
+	DemolistPopulateSync();
+}
+
+void CMenus::DemolistApplyEntries(std::vector<qm_demo_list::SEntry> &&vEntries, bool UpdateSelection)
+{
+	m_vDemos.clear();
+	m_vDemos.reserve(vEntries.size() + 2);
+
+	const char *pBaseFolder = DemoBrowserBaseFolder();
+	for(qm_demo_list::SEntry &Entry : vEntries)
+	{
+		const char *pName = Entry.m_Name.c_str();
+		if(str_comp(pName, ".") == 0 ||
+			(str_comp(pName, "..") == 0 && (m_aCurrentDemoFolder[0] == '\0' || (!m_DemolistMultipleStorages && str_comp(m_aCurrentDemoFolder, pBaseFolder) == 0))) ||
+			(!Entry.m_IsDir && !DemoBrowserSupportedFile(pName)))
+		{
+			continue;
+		}
+		if(m_aCurrentDemoFolder[0] != '\0' && str_comp(pName, "..") != 0 && qmclient::media_paths::Join(m_aCurrentDemoFolder, pName).empty())
+			continue;
+
+		CDemoItem Item;
+		str_copy(Item.m_aFilename, pName);
+		if(Entry.m_IsDir)
+		{
+			// QmClient：上级目录显示可读文案，代替技术风格的 "../"
+			if(str_comp(pName, "..") == 0)
+				str_copy(Item.m_aName, Localize("Parent Folder"));
+			else
+				str_format(Item.m_aName, sizeof(Item.m_aName), "%s/", pName);
+			Item.m_Date = 0;
+			Item.m_DateLoaded = true;
+			Item.m_DateValid = false;
+			Item.m_Size = 0;
+			Item.m_SizeLoaded = true;
+		}
+		else
+		{
+			str_copy(Item.m_aName, pName);
+			// 目录枚举已经带回修改时间，列表日期列不再为每个文件单独查询一次。
+			Item.m_Date = Entry.m_TimeValid ? Entry.m_TimeModified : 0;
+			Item.m_DateLoaded = true;
+			Item.m_DateValid = Entry.m_TimeValid;
+			Item.m_Size = 0;
+			Item.m_SizeLoaded = false;
+		}
+		Item.m_InfosLoaded = false;
+		Item.m_Valid = false;
+		Item.m_IsDir = Entry.m_IsDir;
+		Item.m_IsLink = false;
+		Item.m_StorageType = Entry.m_StorageType;
+		m_vDemos.push_back(Item);
+	}
+
+	// QmClient: 顶层追加 Rank 1 回放缓存入口（文件存放在 qmclient/content/rank1/demos，不在 demos/ 下建目录）
+	if(str_comp(m_aCurrentDemoFolder, pBaseFolder) == 0 && Storage()->FolderExists(CRankGhost::DEMO_CACHE_DIR, IStorage::TYPE_SAVE))
+	{
+		CDemoItem Item;
+		str_copy(Item.m_aFilename, CRankGhost::DEMO_CACHE_DIR);
+		str_copy(Item.m_aName, Localize("Rank 1 replays"));
+		Item.m_Date = 0;
+		Item.m_DateLoaded = true;
+		Item.m_DateValid = false;
+		Item.m_Size = 0;
+		Item.m_SizeLoaded = true;
+		Item.m_InfosLoaded = false;
+		Item.m_Valid = false;
+		Item.m_IsDir = true;
+		Item.m_IsLink = true;
+		Item.m_StorageType = IStorage::TYPE_SAVE;
+		m_vDemos.push_back(Item);
+	}
+
+	// Make sure there is a demo item to navigate back to the parent folder, if the folder contents could not be enumerated.
+	if(m_vDemos.empty() && (str_comp(m_aCurrentDemoFolder, pBaseFolder) != 0 || m_DemolistMultipleStorages))
+	{
+		CDemoItem Item;
+		str_copy(Item.m_aFilename, "..");
+		str_copy(Item.m_aName, Localize("Parent Folder"));
+		Item.m_Date = 0;
+		Item.m_DateLoaded = true;
+		Item.m_DateValid = false;
+		Item.m_Size = 0;
+		Item.m_SizeLoaded = true;
+		Item.m_InfosLoaded = false;
+		Item.m_Valid = false;
+		Item.m_IsDir = true;
+		Item.m_IsLink = false;
+		Item.m_StorageType = m_DemolistStorageType;
+		m_vDemos.push_back(Item);
+	}
+
+	std::stable_sort(m_vDemos.begin(), m_vDemos.end());
+	DemolistFinish(UpdateSelection);
+}
+
+void CMenus::DemolistFinish(bool UpdateSelection)
+{
+	if(DemoBrowserBrowsingScreenshots())
+	{
+		const char *pFolder = m_aCurrentDemoFolder[0] != '\0' ? m_aCurrentDemoFolder : DemoBrowserBaseFolder();
+		m_ScreenshotManager.Refresh(Storage(), pFolder, m_DemolistStorageType);
+	}
+	ResetDemoBrowserMetadataProgress();
+	// 列表枚举已经带回修改时间：日期列无需再逐文件查询。
+	m_DemoDateFetchComplete = true;
+	RefreshFilteredDemos();
+	DemolistOnUpdate(UpdateSelection);
+	m_DemoListLoading = false;
+	m_DemoListLoaded = true;
+	str_copy(m_aDemoListLoadedFolder, m_aCurrentDemoFolder);
+	m_DemoListLoadedStorageType = m_DemolistStorageType;
+	m_DemoListLoadedScreenshots = DemoBrowserBrowsingScreenshots();
+	StartDemoMetadataJob();
+
+	if(QmPerfEnabled())
+	{
+		char aPayload[256];
+		const int MetadataRemaining = (m_DemoHeaderFetchComplete ? 0 : (int)m_vDemos.size()) + (m_DemoDateFetchComplete ? 0 : (int)m_vDemos.size());
+		const double DurationMs = m_DemoPopulateStartTime == std::chrono::nanoseconds::zero() ? 0.0 : std::chrono::duration<double, std::milli>(time_get_nanoseconds() - m_DemoPopulateStartTime).count();
+		str_format(aPayload, sizeof(aPayload), "event=demo_browser_startup items_total=%d items_scanned=%d items_done=%d remaining=%d metadata_remaining=%d budget=%d dur_ms=%.3f trigger=populate source=%s sort=%d fetch_info=%d",
+			(int)m_vDemos.size(), (int)m_vDemos.size(), (int)m_vDemos.size(), 0, MetadataRemaining, 0, DurationMs, DemoBrowserBrowsingScreenshots() ? "screenshots" : "demos", g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
+		QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
+	}
+}
+
+void CMenus::DemolistPopulateSync()
+{
+	DemolistCancelJob();
+	if(DemoBrowserBrowsingScreenshots() || m_DemoListLoadedScreenshots)
+		m_ScreenshotManager.ClearThumbnails(Graphics());
+	m_vDemos.clear();
+
+	const char *pBaseFolder = DemoBrowserBaseFolder();
+	if(pBaseFolder[0] == '\0')
+	{
+		DemolistFinish(m_DemoListPendingReset);
+		m_DemoListPendingReset = false;
+		return;
+	}
 
 	if(m_aCurrentDemoFolder[0] == '\0')
 	{
@@ -1663,67 +1893,18 @@ void CMenus::DemolistPopulate()
 				m_vDemos.push_back(Item);
 			}
 		}
+		DemolistFinish(m_DemoListPendingReset);
+		m_DemoListPendingReset = false;
+		return;
 	}
-	else
-	{
-		m_DemoPopulateStartTime = time_get_nanoseconds();
-		Storage()->ListDirectory(m_DemolistStorageType, m_aCurrentDemoFolder, DemolistFetchCallback, this);
 
-		// QmClient: 顶层追加 Rank 1 回放缓存入口（文件存放在 qmclient/content/rank1/demos，不在 demos/ 下建目录）
-		if(str_comp(m_aCurrentDemoFolder, pBaseFolder) == 0 && Storage()->FolderExists(CRankGhost::DEMO_CACHE_DIR, IStorage::TYPE_SAVE))
-		{
-			CDemoItem Item;
-			str_copy(Item.m_aFilename, CRankGhost::DEMO_CACHE_DIR);
-			str_copy(Item.m_aName, Localize("Rank 1 replays"));
-			Item.m_Date = 0;
-			Item.m_DateLoaded = true;
-			Item.m_DateValid = false;
-			Item.m_Size = 0;
-			Item.m_SizeLoaded = true;
-			Item.m_InfosLoaded = false;
-			Item.m_Valid = false;
-			Item.m_IsDir = true;
-			Item.m_IsLink = true;
-			Item.m_StorageType = IStorage::TYPE_SAVE;
-			m_vDemos.push_back(Item);
-		}
-
-		// Make sure there is a demo item to navigate back to the parent folder, if the folder contents could not be enumerated.
-		if(m_vDemos.empty() && (str_comp(m_aCurrentDemoFolder, pBaseFolder) != 0 || m_DemolistMultipleStorages))
-		{
-			CDemoItem Item;
-			str_copy(Item.m_aFilename, "..");
-			str_copy(Item.m_aName, Localize("Parent Folder"));
-			Item.m_Date = 0;
-			Item.m_DateLoaded = true;
-			Item.m_DateValid = false;
-			Item.m_Size = 0;
-			Item.m_SizeLoaded = true;
-			Item.m_InfosLoaded = false;
-			Item.m_Valid = false;
-			Item.m_IsDir = true;
-			Item.m_IsLink = false;
-			Item.m_StorageType = m_DemolistStorageType;
-			m_vDemos.push_back(Item);
-		}
-
-		std::stable_sort(m_vDemos.begin(), m_vDemos.end());
-	}
-	if(DemoBrowserBrowsingScreenshots())
-	{
-		const char *pFolder = m_aCurrentDemoFolder[0] != '\0' ? m_aCurrentDemoFolder : DemoBrowserBaseFolder();
-		m_ScreenshotManager.Refresh(Storage(), pFolder, m_DemolistStorageType);
-	}
-	ResetDemoBrowserMetadataProgress();
-	RefreshFilteredDemos();
-	if(QmPerfEnabled())
-	{
-		char aPayload[256];
-		const int MetadataRemaining = (m_DemoHeaderFetchComplete ? 0 : (int)m_vDemos.size()) + (m_DemoDateFetchComplete ? 0 : (int)m_vDemos.size());
-		str_format(aPayload, sizeof(aPayload), "event=demo_browser_startup items_total=%d items_scanned=%d items_done=%d remaining=%d metadata_remaining=%d budget=%d dur_ms=%.3f trigger=populate source=%s sort=%d fetch_info=%d",
-			(int)m_vDemos.size(), (int)m_vDemos.size(), (int)m_vDemos.size(), 0, MetadataRemaining, 0, StartupTimer.ElapsedMs(), DemoBrowserBrowsingScreenshots() ? "screenshots" : "demos", g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
-		QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
-	}
+	std::vector<qm_demo_list::SEntry> vEntries;
+	const bool Success = qm_demo_list::Collect(Storage(), m_DemolistStorageType, m_aCurrentDemoFolder, vEntries) == qm_demo_list::ECollectResult::SUCCESS;
+	const bool UpdateSelection = m_DemoListPendingReset;
+	m_DemoListPendingReset = false;
+	if(!Success)
+		vEntries.clear();
+	DemolistApplyEntries(std::move(vEntries), UpdateSelection);
 }
 
 void CMenus::RefreshFilteredDemos()
@@ -2140,13 +2321,103 @@ bool CMenus::FetchHeader(CDemoItem &Item)
 void CMenus::FetchAllHeaders()
 {
 	m_DemoHeaderFetchCursor = 0;
-	m_DemoHeaderFetchComplete = DemoBrowserBrowsingScreenshots();
+	m_DemoHeaderFetchComplete = DemoBrowserBrowsingScreenshots() || !g_Config.m_BrDemoFetchInfo;
 	if(g_Config.m_BrDemoSort == SORT_DATE)
 	{
 		m_DemoDateFetchCursor = 0;
 		m_DemoDateFetchComplete = false;
 	}
-	AdvanceDemoBrowserMetadata(2, g_Config.m_BrDemoSort == SORT_DATE ? 4 : 0, "fetch_info");
+	if(!m_DemoHeaderFetchComplete)
+		StartDemoMetadataJob();
+	// 后台作业不可用（池拒收/分配失败）时保留逐帧少量读取的兜底，避免完全拿不到长度。
+	if(!m_pDemoMetadataJob)
+		AdvanceDemoBrowserMetadata(2, g_Config.m_BrDemoSort == SORT_DATE ? 4 : 0, "fetch_info");
+}
+
+void CMenus::StartDemoMetadataJob()
+{
+	if(m_pDemoMetadataJob)
+	{
+		m_pDemoMetadataJob->Abort();
+		m_pDemoMetadataJob.reset();
+	}
+	if(DemoBrowserBrowsingScreenshots() || !g_Config.m_BrDemoFetchInfo || m_aCurrentDemoFolder[0] == '\0')
+	{
+		m_DemoHeaderFetchComplete = true;
+		return;
+	}
+
+	std::vector<qm_demo_list::SMetadataSource> vSources;
+	try
+	{
+		vSources.reserve(m_vDemos.size());
+		for(const CDemoItem &Item : m_vDemos)
+		{
+			if(!Item.IsDemoFile() || Item.m_InfosLoaded)
+				continue;
+			vSources.push_back({Item.m_aFilename, Item.m_StorageType});
+		}
+	}
+	catch(...)
+	{
+		m_DemoHeaderFetchComplete = false;
+		return;
+	}
+	if(vSources.empty())
+	{
+		m_DemoHeaderFetchComplete = true;
+		m_DemoHeaderFetchCursor = m_vDemos.size();
+		return;
+	}
+
+	try
+	{
+		m_pDemoMetadataJob = std::make_shared<qm_demo_list::CMetadataJob>(DemoPlayer(), Storage(), m_aCurrentDemoFolder, std::move(vSources));
+	}
+	catch(...)
+	{
+		m_pDemoMetadataJob.reset();
+		m_DemoHeaderFetchComplete = false;
+		return;
+	}
+	if(!m_pDemoMetadataJob || !Engine()->TryAddJob(m_pDemoMetadataJob))
+	{
+		m_pDemoMetadataJob.reset();
+		m_DemoHeaderFetchComplete = false;
+		return;
+	}
+	m_DemoHeaderFetchComplete = false;
+}
+
+void CMenus::ApplyDemoMetadataResults(std::vector<qm_demo_list::SMetadataResult> &&vResults)
+{
+	std::map<std::pair<int, std::string>, CDemoItem *> Items;
+	for(CDemoItem &Item : m_vDemos)
+	{
+		if(Item.IsDemoFile())
+			Items.emplace(std::make_pair(Item.m_StorageType, std::string(Item.m_aFilename)), &Item);
+	}
+	for(const qm_demo_list::SMetadataResult &Result : vResults)
+	{
+		const auto It = Items.find(std::make_pair(Result.m_StorageType, Result.m_Name));
+		if(It == Items.end())
+			continue;
+		CDemoItem &Item = *It->second;
+		Item.m_Valid = Result.m_Valid;
+		Item.m_Info = Result.m_Header;
+		Item.m_TimelineMarkers = Result.m_TimelineMarkers;
+		Item.m_MapInfo = Result.m_MapInfo;
+		Item.m_InfosLoaded = true;
+		if(Result.m_SizeValid)
+		{
+			Item.m_Size = Result.m_Size;
+			Item.m_SizeLoaded = true;
+		}
+	}
+	m_DemoHeaderFetchComplete = true;
+	m_DemoHeaderFetchCursor = m_vDemos.size();
+	std::stable_sort(m_vDemos.begin(), m_vDemos.end());
+	DemolistOnUpdate(false);
 }
 
 void CMenus::FinishRankDemoDownload(bool Success, const char *pMessage)
@@ -2161,8 +2432,7 @@ void CMenus::FinishRankDemoDownload(bool Success, const char *pMessage)
 
 	if(Success)
 	{
-		DemolistPopulate();
-		DemolistOnUpdate(false);
+		DemolistPopulate(false);
 		// 下载成功不需要打断操作：轻提示即可；失败才用模态说明原因。
 		qm_ui::Toast(EQmToastKind::SUCCESS, pMessage);
 	}
@@ -2365,8 +2635,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 
 	if(!m_DemoBrowserListInitialized)
 	{
-		DemolistPopulate();
-		DemolistOnUpdate(true);
+		DemolistPopulate(true);
 		m_DemoBrowserListInitialized = true;
 	}
 
@@ -2524,6 +2793,16 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 	const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, ListBox.h) + ui_token::list::ROW_SPACING) / (RowHeight + ui_token::list::ROW_SPACING)));
 	s_ListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 	s_ListBox.DoStart(RowHeight, m_vpFilteredDemos.size(), 1, 3, m_DemolistSelectedIndex, &ListBox, false, IGraphics::CORNER_ALL);
+
+	if(m_DemoListLoading && m_vpFilteredDemos.empty() &&
+		m_DemoPopulateStartTime != std::chrono::nanoseconds::zero() &&
+		time_get_nanoseconds() - m_DemoPopulateStartTime > 120ms)
+	{
+		CUIRect Loading = ListBox;
+		Loading.HSplitTop(std::max(0.0f, (Loading.h - 32.0f) * 0.5f), nullptr, &Loading);
+		Loading.HSplitTop(32.0f, &Loading, nullptr);
+		Ui()->DoLabel(&Loading, BrowsingScreenshots ? Localize("Loading screenshot files") : Localize("Loading demo files"), 12.0f, TEXTALIGN_MC);
+	}
 
 	char aBuf[64];
 	int ItemIndex = -1;
@@ -2997,8 +3276,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 				str_append(m_aCurrentDemoFolder, Item.m_aFilename);
 			}
 		}
-		DemolistPopulate();
-		DemolistOnUpdate(!ParentFolder);
+		DemolistPopulate(!ParentFolder);
 	};
 
 	if(IsActive() && Ui()->Enabled() && !Ui()->RenderOnly() && m_Popup == POPUP_NONE &&
@@ -3049,7 +3327,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		m_DemolistSelectedIndex < (int)m_vpFilteredDemos.size() &&
 		IsDemoItemSelected(*m_vpFilteredDemos[m_DemolistSelectedIndex]);
 	CDemoItem *pSelectedItem = HasSingleSelection ? m_vpFilteredDemos[m_DemolistSelectedIndex] : nullptr;
-	if(!BrowsingScreenshots && pSelectedItem != nullptr && pSelectedItem->IsDemoFile() && !pSelectedItem->m_InfosLoaded)
+	if(!BrowsingScreenshots && pSelectedItem != nullptr && pSelectedItem->IsDemoFile() && !pSelectedItem->m_InfosLoaded && !m_pDemoMetadataJob)
 		FetchHeader(*pSelectedItem);
 	int NumSelectedDeletable = NumSelectedDeletableDemos();
 	CUIRect LeftGroup = MainRow;
@@ -3124,8 +3402,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		if(DoButton_Menu_QmIcon(&s_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &RefreshButton) || Input()->KeyPress(KEY_F5) || (Input()->KeyPress(KEY_R) && Input()->ModifierIsPressed()))
 		{
 			SetIconMode(false);
-			DemolistPopulate();
-			DemolistOnUpdate(false);
+			DemolistPopulate(false);
 		}
 		SetIconMode(false);
 		GameClient()->m_Tooltips.DoToolTip(&s_RefreshButton, &RefreshButton, Localize("Refresh the demo list"));
@@ -3146,7 +3423,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		static CButtonContainer s_DemosDirectoryButton;
 		if(DoButton_Menu(&s_DemosDirectoryButton, BrowsingScreenshots ? Localize("Screenshots directory") : Localize("Demos directory"), 0, &DemosDirectoryButton))
 		{
-			if(qm_mobile_spectator::Enabled() && !BrowsingScreenshots)
+			if(qm_mobile_spectator::PlatformSupported() && !BrowsingScreenshots)
 				GameClient()->m_QmMobileSpectator.ShowMediaFiles(false);
 			else
 			{
@@ -3291,7 +3568,10 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			if(RightGroup.w > TightSpacing)
 				RightGroup.VSplitRight(TightSpacing, &RightGroup, nullptr);
 			SetIconMode(true);
-			if(DoButton_Menu_QmIcon(&s_DeleteButton, EQmIcon::TRASH, FONT_ICON_TRASH, 0, &DeleteButton) || Ui()->ConsumeHotkey(CUi::HOTKEY_DELETE) || (Input()->KeyPress(KEY_D) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive()))
+			const bool DeleteHotkey = !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive() &&
+						  (Ui()->ConsumeHotkey(CUi::HOTKEY_DELETE) ||
+							  (Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed() && Input()->KeyPress(KEY_D)));
+			if(DoButton_Menu_QmIcon(&s_DeleteButton, EQmIcon::TRASH, FONT_ICON_TRASH, 0, &DeleteButton) || DeleteHotkey)
 			{
 				SetIconMode(false);
 				PrepareDemoDeleteTargetsFromSelection();
@@ -3320,7 +3600,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 #if !defined(CONF_VIDEORECORDER)
 		// 手机端没有视频渲染（Android 的 VIDEORECORDER 关闭），但必须有导出入口：
 		// 打开系统文件对话框，把选中的 demo 另存到手机可见的位置。
-		if(qm_mobile_spectator::Enabled() && pSelectedItem != nullptr && !pSelectedItem->m_IsDir)
+		if(qm_mobile_spectator::PlatformSupported() && pSelectedItem != nullptr && !pSelectedItem->m_IsDir)
 		{
 			CUIRect ExportButton;
 			RightGroup.VSplitRight(ButtonWidth, &RightGroup, &ExportButton);
@@ -4221,8 +4501,7 @@ void CMenus::PopupConfirmDeleteSelectedDemos()
 	{
 		if(SelectNeighbor)
 			DemolistSelectNeighbor();
-		DemolistPopulate();
-		DemolistOnUpdate(false);
+		DemolistPopulate(false);
 	}
 
 	if(NumFailed == 0)

@@ -65,6 +65,7 @@ namespace qm_card_catalog
 				ui_widget::SInputFieldOptions InputOptions;
 				InputOptions.m_pPlaceholder = Localize("E.g. @yourname");
 				InputOptions.m_FontSize = Metrics.m_BodySize;
+				InputOptions.m_Clearable = true;
 				ui_widget::InputField(Ctx.m_UiContext, &s_WatermarkTextInput, FieldRect, InputOptions);
 			}
 			if(Flow.Control("watermark-position", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
@@ -268,20 +269,14 @@ namespace qm_card_catalog
 					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, LeadingGap))
 						DrawToggle(pEnabled, pId, pText, Button);
 				};
-				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle,
-					[&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) {
-						DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE);
-					},
-					[&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled); },
-					[&] {
+				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle, [&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) { DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE); }, [&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled); }, [&] {
 						if(const auto AutoDemoRows = SettingsDependentRows::Reveal("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
 						{
 							if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
 								pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
 								g_Config.m_ClAutoDemoOnConnect ^= 1;
 						}
-						DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap);
-					});
+						DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap); });
 				if(qm_screenshot_clipboard::Supported())
 				{
 					DoToggle(&g_Config.m_QmScreenshotClipboard, "general-screenshot-clipboard", Localize("Automatically copy manual screenshots to clipboard"), RowGap);
@@ -290,7 +285,7 @@ namespace qm_card_catalog
 				Flow.Space(RowGap);
 				// 姿势截图的像素预算只影响「渲染 .poses」那一次抓帧，属于出图参数，
 				// 已放到合影渲染弹窗（输出格式 / 分辨率倍数 / 锐化 同一组），这里不再常驻一行。
-				if(qm_mobile_spectator::Enabled())
+				if(qm_mobile_spectator::PlatformSupported())
 				{
 					CUIRect MediaRow;
 					if(Flow.Control("general-mobile-media", GeneralMetrics.m_ButtonHeight, MediaRow))
@@ -305,11 +300,9 @@ namespace qm_card_catalog
 					}
 					Flow.Space(GeneralMetrics.m_SectionGap);
 				}
-				qm_recording_card::RenderPersonalization(pMenus->Ui(), Flow,
-					[&](float *pReveal) { return PersonalizationReveal(pMenus, Content, "deck:general-recording", GeneralMetrics, pReveal); },
-					[&] {
+				qm_recording_card::RenderPersonalization(pMenus->Ui(), Flow, [&](float *pReveal) { return PersonalizationReveal(pMenus, Content, "deck:general-recording", GeneralMetrics, pReveal); }, [&] {
 						qm_media_directory::Render(pMenus, Flow, GeneralMetrics, GeneralCardCtx);
-						if(qm_mobile_spectator::Enabled())
+						if(qm_mobile_spectator::PlatformSupported())
 						{
 							CUIRect MediaRow;
 							if(Flow.Control("general-mobile-media", GeneralMetrics.m_ButtonHeight, MediaRow))
@@ -325,8 +318,7 @@ namespace qm_card_catalog
 						WatermarkCtx.m_pMenus = pMenus;
 						WatermarkCtx.m_UiContext = GeneralCardCtx;
 						WatermarkCtx.m_Metrics = GeneralMetrics;
-						RenderScreenshotWatermarkSettings(WatermarkCtx, Content, false);
-					});
+						RenderScreenshotWatermarkSettings(WatermarkCtx, Content, false); });
 			};
 
 			UseDeclared();

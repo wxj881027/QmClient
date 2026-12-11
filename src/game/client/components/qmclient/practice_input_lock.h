@@ -19,6 +19,7 @@ public:
 	{
 		ClearLocks();
 		m_aPostPracticeSuppressTicks.fill(0);
+		m_aPostPracticeWaitFireRelease.fill(false);
 	}
 
 	void ClearLocks()
@@ -28,11 +29,12 @@ public:
 	}
 
 	// 记录服务器输入锁；已经锁过的槽位由调用方判断是否跳过。
-	bool Capture(int Slot, const CNetObj_PlayerInput &ServerInput)
+	// WantedWeapon 是协议里的 1-based 武器号，0 表示不请求切换。
+	bool Capture(int Slot, const CNetObj_PlayerInput &ServerInput, int WantedWeapon = 0)
 	{
 		if(Slot < 0 || Slot >= NUM_DUMMIES)
 			return false;
-		m_aLockedInputs[Slot] = QmBuildPracticeServerLockedInput(ServerInput);
+		m_aLockedInputs[Slot] = QmBuildPracticeServerLockedInput(ServerInput, WantedWeapon);
 		m_aHasLockedInputs[Slot] = true;
 		return true;
 	}
@@ -58,6 +60,7 @@ public:
 	void BeginPostPracticeSuppression(int Ticks)
 	{
 		m_aPostPracticeSuppressTicks.fill(Ticks);
+		m_aPostPracticeWaitFireRelease.fill(true);
 	}
 
 	// 发送路径唯一入口：
@@ -69,6 +72,20 @@ public:
 			return;
 		if(!Enabled)
 		{
+			// 退出练习时如果开火键还按着，直接放行会被服务器当成一次新的按下。
+			// 先保持压制，等真实输入完全松开后再交还控制权。
+			if(m_aPostPracticeWaitFireRelease[Slot])
+			{
+				// m_Fire 是计数器，只有 bit0 表示本 tick 按下；偶数（包括已释放
+				// 计数器 2/4…）仍然是松开状态，不能用整个位图判断。
+				const bool FireHeld = (Input.m_Fire & 1) != 0;
+				QmPracticeSuppressActionInput(Input, m_aReleasedFireStates[Slot]);
+				if(!FireHeld)
+					m_aPostPracticeWaitFireRelease[Slot] = false;
+				if(m_aPostPracticeSuppressTicks[Slot] > 0)
+					m_aPostPracticeSuppressTicks[Slot]--;
+				return;
+			}
 			if(m_aPostPracticeSuppressTicks[Slot] > 0)
 			{
 				QmPracticeSuppressActionInput(Input, m_aReleasedFireStates[Slot]);
@@ -87,6 +104,7 @@ private:
 	std::array<bool, NUM_DUMMIES> m_aHasLockedInputs{};
 	std::array<int, NUM_DUMMIES> m_aReleasedFireStates{};
 	std::array<int, NUM_DUMMIES> m_aPostPracticeSuppressTicks{};
+	std::array<bool, NUM_DUMMIES> m_aPostPracticeWaitFireRelease{};
 };
 
 #endif

@@ -45,14 +45,22 @@ def find_iscc() -> str:
 	raise ValueError("Inno Setup ISCC is required to build the installation engine")
 
 
-def build_setup(source: Path, output: Path, native_build: Path, version: str, *, compiler: str | None = None, app_id: str | None = None, jobs: int = 6, output_name: str = "QmClient-Setup.exe") -> Path:
+def build_setup(source: Path, output: Path, native_build: Path, version: str, *, compiler: str | None = None, app_id: str | None = None, group_name: str | None = None, jobs: int = 6, output_name: str = "QmClient-Setup.exe") -> Path:
 	numeric = numeric_version(version)
 	identity = setup_identity(app_id)
+	if group_name is None:
+		# 开发安装测试使用独立 AppId 时同步隔离开始菜单组，避免覆盖真实安装。
+		group_name = "QmClient" if app_id is None else f"QmClient-Test-{identity[:8]}"
+	group_name = group_name.strip()
+	if not group_name:
+		raise ValueError("group_name must not be empty")
 	if jobs < 1:
 		raise ValueError("jobs must be positive")
 	source = source.resolve(strict=True)
 	if not source.is_dir() or not (source / "DDNet.exe").is_file():
 		raise ValueError("source must contain the prepared normal-client setup payload")
+	if not (source / "license.txt").is_file():
+		raise ValueError("source must contain license.txt for the installer license page")
 	# 安装版从任意位置启动时，SteamAPI_Init 依赖 exe 旁的 steam_appid.txt；
 	# 在安装器构建入口强制校验，避免调用方漏传后悄悄产出无法被 Steam 识别的包。
 	if not (source / "steam_appid.txt").is_file():
@@ -71,14 +79,16 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	zh_cn = REPO_ROOT / "qmclient_scripts/installer/QmClient-zh_CN.isl"
 	zh_tw = native_build / "QmClient-zh_TW.isl"
 	zh_tw.write_text(re.sub(r"(?m)^LanguageID=\$0804\s*$", "LanguageID=$0404", zh_cn.read_text(encoding="utf-8")), encoding="utf-8")
-	result = subprocess.run([
+	compiler_arguments = [
 		compiler, f"/DSourceDir={source}", f"/DOutputDir={engine_output}", f"/DAppVersion={version}",
 		f"/DSetupArch={setup_arch}",
 		f"/DZhTwMessages={zh_tw}",
 		"/DSetupAppId={{" + identity + "}",
 		f"/DSetupAppIdGuid={identity}",
-		str(INSTALLER_SCRIPT),
-	], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+		f"/DSetupGroupName={group_name}",
+	]
+	compiler_arguments.append(str(INSTALLER_SCRIPT))
+	result = subprocess.run(compiler_arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 	engine_log = native_build / "engine-compile.log"
 	engine_log.write_bytes(result.stdout)
 	if result.returncode or b"Warning:" in result.stdout:
@@ -117,6 +127,7 @@ def main() -> int:
 	parser.add_argument("--version", required=True)
 	parser.add_argument("--iscc")
 	parser.add_argument("--app-id", help="isolated UUID for development installation tests")
+	parser.add_argument("--group-name", help="Start Menu group name; defaults to QmClient, or QmClient-Test-<id> for an isolated app id")
 	parser.add_argument("--jobs", type=int, default=6)
 	parser.add_argument(
 		"--output-name",
@@ -126,7 +137,7 @@ def main() -> int:
 	args = parser.parse_args()
 	if not re.fullmatch(r"QmClient-Setup(?:-arm64)?\.exe", args.output_name):
 		raise SystemExit("output name must be QmClient-Setup.exe or QmClient-Setup-arm64.exe")
-	print(build_setup(args.source, args.output, args.build_dir, args.version, compiler=args.iscc, app_id=args.app_id, jobs=args.jobs, output_name=args.output_name))
+	print(build_setup(args.source, args.output, args.build_dir, args.version, compiler=args.iscc, app_id=args.app_id, group_name=args.group_name, jobs=args.jobs, output_name=args.output_name))
 	return 0
 
 

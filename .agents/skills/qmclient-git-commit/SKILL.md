@@ -30,6 +30,13 @@ description: 用户要求 git commit、PR、版本更新或 Release 时使用；
 
 采用仓库 [.github/pull_request_template.md](../../../.github/pull_request_template.md)，删除不适用的分组、示例检查和占位。模板中的示例命令不扩大验证范围，实际检查由 `qmclient-verification-gate` 决定。
 
+写作前先以 `git log <base>..HEAD` 和 `git diff <base>...HEAD` 确定本 PR 的净改动：
+
+- 只描述当前分支相对 base 真正带来的改动。已经进入 base 的远程/上游提交（包括为合并而拉入的提交）不是本 PR 的内容，不能列成 feat/fix。
+- 合并上游后，只有在本地为适配上游而实际改了行为或接口时才写“适配/接入”，不要把上游已有功能写成自己的交付。
+- 标题写玩家或维护者能感知的能力与问题，不要用“同步/合并/拉取”这类过程词充当主题。
+- 若 base 已包含相关上游实现，可用一句范围说明划清边界，避免 reviewer 误以为本 PR 引入了整块上游功能。
+
 标题与最终 squash commit 风格一致。正文让未读对话的 reviewer 看懂问题、最终行为、验证与真实限制。只勾选已执行项；范围变化后同步重写标题和正文。
 
 开 PR 后不主动查看、轮询或等待 CI；只有用户明确要求时才检查 CI 状态或日志。

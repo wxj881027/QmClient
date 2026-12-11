@@ -84,7 +84,7 @@ TEST_F(QmDropdownSearchFailure, UnknownSnapshotExceptionClosesPopupWithoutUnwind
 	EXPECT_EQ(m_Memory.m_Live, 0);
 }
 
-TEST_F(QmDropdownSearchFailure, ClickingClearRestoresAllEntriesWithoutSelecting)
+TEST_F(QmDropdownSearchFailure, ClearAndUndoUpdateEntriesWithoutSelecting)
 {
 	ASSERT_NO_FATAL_FAILURE(Open());
 	Frame();
@@ -109,6 +109,16 @@ TEST_F(QmDropdownSearchFailure, ClickingClearRestoresAllEntriesWithoutSelecting)
 	ASSERT_TRUE(m_Ui.IsPopupOpen(&m_Context));
 	EXPECT_STREQ(m_Context.m_SearchInput.GetString(), "");
 	EXPECT_EQ(m_Context.m_Search.Indices(), (std::vector<int>{0, 1, 2}));
+	EXPECT_EQ(m_Context.m_SelectionIndex, -1);
+
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	Frame();
+	m_Input.m_HeldKey = 0;
+	Frame();
+
+	ASSERT_TRUE(m_Ui.IsPopupOpen(&m_Context));
+	EXPECT_STREQ(m_Context.m_SearchInput.GetString(), "Arial");
+	EXPECT_EQ(m_Context.m_Search.Indices(), (std::vector<int>{1}));
 	EXPECT_EQ(m_Context.m_SelectionIndex, -1);
 }
 

@@ -158,9 +158,9 @@ namespace
 		},
 		{
 			"deck:controls-fast-practice",
-			Localizable("Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu."),
-			Localizable("Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu."),
-			Localizable("Use a restart key you can reach quickly, and keep recording keys separate from movement controls."),
+			Localizable("Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands."),
+			Localizable("Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu."),
+			Localizable("Only your own copy of the world is simulated: other players are server-side Tees, so switches you hit do not affect them. The ghost toggle and opacity apply to them too."),
 		},
 		{
 			"deck:controls-miscellaneous",
@@ -439,6 +439,12 @@ namespace
 			Localizable("Applying overwrites your font, UI scale, animation and panel colors at once, so note the values you like first."),
 		},
 		{
+			"qm:axiom_gores",
+			Localizable("Configure moving tile and water prediction, automatic login, and website access for Axiom."),
+			Localizable("Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery."),
+			Localizable("Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems."),
+		},
+		{
 			"qm:background_3d",
 			Localizable("Draws drifting 3D shapes such as cubes, hearts or rings in the background, with size, speed, color and glow."),
 			Localizable("Tick \"Enable 3D background particles\", pick a \"Particle type\", then set \"Particle count\", \"Particle speed\" and \"Particle color\"."),
@@ -521,12 +527,6 @@ namespace
 			Localizable("Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, checkpoint and switch tiles."),
 			Localizable("Drag a slider like \"Death opacity\" or \"Teleport opacity\" from 0 to 100%, or use \"Overlay entities\" to fade the whole entity layer."),
 			Localizable("Fading death and freeze tiles helps you see tees and weapons behind them, but the exact tile edge gets harder to judge."),
-		},
-		{
-			"qm:fast_practice",
-			Localizable("Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands."),
-			Localizable("Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu."),
-			Localizable("Only your own copy of the world is simulated: other players are server-side Tees, so switches you hit do not affect them. The ghost toggle and opacity apply to them too."),
 		},
 		{
 			"qm:focus_mode",
@@ -612,6 +612,14 @@ namespace
 			Localizable("Switch on only the ones you recognize; chat completion affects the chat input, and \"Show Qm badge\" adds the Qm marker next to names on the scoreboard."),
 			Localizable("These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered."),
 		},
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+		{
+			"qm:mobile_spectator_mode",
+			Localizable("Treats this phone or tablet as a spectator-only client."),
+			Localizable("Turn on \"Treat this device as a spectator client\" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls."),
+			Localizable("Turn it off to play normally; the switch applies immediately without restarting the client."),
+		},
+#endif
 		{
 			"qm:pie_menu",
 			Localizable("A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin."),
@@ -627,7 +635,7 @@ namespace
 		{
 			"qm:qiafen",
 			Localizable("Define automatic chat reply rules"),
-			Localizable("Add rules in \"Rule list\", fill the answer in \"Reply content\", then under \"Trigger limits\" turn on \"Enable keyword reply\" and set \"Auto reply cooldown\"."),
+			Localizable("Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."),
 			Localizable("Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server."),
 		},
 		{
@@ -785,6 +793,12 @@ namespace
 			Localizable("Draws outlines around map tiles so block edges are easier to see."),
 			Localizable("Enable the outlines, choose color and thickness, then test on a map with many different tiles."),
 			Localizable("Outlines can be distracting in fast maps; lower the opacity instead of disabling them."),
+		},
+		{
+			"tclient:visual-effects",
+			Localizable("Visual effects"),
+			Localizable("Smaller tees"),
+			Localizable("Enable Jelly Tee"),
 		},
 		{
 			"tclient:visual-font-cursor",

@@ -8,6 +8,9 @@
 #include <engine/storage.h>
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/QmAnimResolve.h>
+#include <game/client/QmUi/QmEntryListEditor.h>
+#include <game/client/QmUi/QmTextSwap.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
@@ -1128,20 +1131,22 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	static CLineInputBuffered<BINDWHEEL_MAX_NAME> s_EntryName;
 	static CLineInputBuffered<BINDWHEEL_MAX_CMD> s_EntryCommand;
 	static CLineInputBuffered<256> s_EntryChatText;
+	// 选中不同选项时，详情输入框复用文本切换过渡；同一选项内逐字编辑不触发。
+	static qm_text_swap::SState s_EntryNameSwap;
+	static qm_text_swap::SState s_EntryCommandSwap;
+	static qm_text_swap::SState s_EntryChatTextSwap;
 	static int s_WheelFieldsSource = -2;
 	static CButtonContainer s_aMenuButtons[qm_bind_menu::NUM_MENUS];
 	static CButtonContainer s_aLayoutButtons[2];
 	static CButtonContainer s_ReaderButton, s_ClearButton;
 	static CButtonContainer s_AddButton, s_SaveButton, s_CancelButton;
-	static CButtonContainer s_NewWheelButton, s_MigrateButton;
 	static SPopupMenuId s_MigrationPopup;
 	static bool s_RequestMigrationPopup = false;
-	static CListBox s_List;
-	static CListBox s_WheelList;
-	static std::array<int, BINDWHEEL_MAX_BINDS> s_aItemIds{};
-	static std::array<CButtonContainer, BINDWHEEL_MAX_BINDS> s_aRemoveIds{};
-	static std::array<int, BINDWHEEL_MAX_MENUS> s_aWheelItemIds{};
-	static std::array<CButtonContainer, BINDWHEEL_MAX_MENUS> s_aWheelRemoveIds{};
+	static qm_entry_list_editor::SState s_OptionsList;
+	static std::vector<qm_entry_list_editor::SItem> s_vOptionItems;
+	static qm_entry_list_editor::SState s_WheelList;
+	static std::vector<qm_entry_list_editor::SItem> s_vWheelItems;
+	static std::vector<std::string> s_vWheelLabels;
 
 	auto &BindWheel = GameClient()->m_BindWheel;
 	auto &IdentityEdit = IdentityEditor();
@@ -1188,6 +1193,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		s_EntryEditMode = EEntryEditMode::NONE;
 		s_EntryEditSource = -1;
 		ClearEntryFields();
+		s_EntryNameSwap.Reset();
+		s_EntryCommandSwap.Reset();
+		s_EntryChatTextSwap.Reset();
 		IdentityEdit.m_Rebuildable = false;
 		IdentityEdit.m_Preset = {};
 		IdentityEdit.m_PopupTee = -1;
@@ -1253,6 +1261,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	};
 	const auto BeginAdd = [&] {
 		ClearEntryFields();
+		s_EntryNameSwap.Reset();
+		s_EntryCommandSwap.Reset();
+		s_EntryChatTextSwap.Reset();
 		s_EntryEditMode = EEntryEditMode::ADD;
 		s_EntryEditSource = -1;
 		s_Selection.Clear();
@@ -1273,6 +1284,12 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			AssetEdit.m_PopupSelected = -1;
 			AssetEdit.m_PopupHovered = -1;
 		}
+		if(Menu == qm_bind_menu::EMenu::CUSTOM)
+			Ui()->FocusTextInput(&s_EntryCommand);
+		else if(Menu == qm_bind_menu::EMenu::CHAT)
+			Ui()->FocusTextInput(&s_EntryChatText);
+		else
+			Ui()->FocusTextInput(&s_EntryName);
 	};
 	const auto ClearSelection = [&] {
 		s_Selection.Clear();
@@ -1397,7 +1414,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, pTextId, &Row, pText, ResolvedSize, TEXTALIGN_ML);
 		};
 		const float EntryIndent = ui_token::spacing::MD * UiScale;
-		const auto InputRow = [&](const char *pId, const char *pLabel, CLineInput *pInput, float Spacing, bool Indented = false) {
+		const auto InputRow = [&](const char *pId, const char *pLabel, CLineInput *pInput, float Spacing, bool Indented = false,
+					      qm_text_swap::SState *pSwap = nullptr, uint64_t SwapContentId = 0) {
 			CUIRect Row;
 			if(!Flow.Control(pId, Metrics.m_ButtonHeight, Row, Spacing))
 				return;
@@ -1412,7 +1430,19 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			ui_widget::SInputFieldOptions Options;
 			Options.m_pPlaceholder = pLabel;
 			Options.m_FontSize = Metrics.m_BodySize;
+			Options.m_Clearable = true;
+			qm_text_swap::SBinding Swap;
+			if(pSwap != nullptr)
+			{
+				const uint64_t SwapKey = BuildUiAnimNodeKey(InputCtx.m_ScopeHash ^ 0x54535745u,
+					reinterpret_cast<uintptr_t>(pInput));
+				Swap = qm_text_swap::Resolve(InputCtx, *pSwap, SwapKey, SwapContentId, pInput->GetString());
+				Options.m_TextAlpha = pInput->IsActive() ? 1.0f : Swap.m_Progress;
+				Options.m_TextOffsetY = pInput->IsActive() ? 0.0f : qm_text_swap::ToOffsetY(Swap);
+			}
 			ui_widget::InputField(InputCtx, pInput, Control, Options);
+			if(pSwap != nullptr)
+				qm_text_swap::DrawInputEcho(*Ui(), Control, UiScale, Metrics.m_BodySize, Swap, pInput->IsActive());
 		};
 		const auto ProfileRow = [&](const char *pId, const char *pLabel, int Tee) {
 			CUIRect Row;
@@ -1430,7 +1460,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			{
 				const CProfile &Profile = vProfiles[*Match];
 				const char *pName = Identity.FixedName();
-				const char *pTitle = Profile.m_Label[0] != '\0' ? Profile.m_Label : pName[0] != '\0' ? pName : Localize("Identity");
+				const char *pTitle = Profile.m_Label[0] != '\0' ? Profile.m_Label : pName[0] != '\0' ? pName :
+														       Localize("Identity");
 				str_copy(aText, pTitle);
 				if(pName[0] != '\0' && str_comp(pName, pTitle) != 0)
 				{
@@ -1520,32 +1551,61 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		};
 
 		CUIRect Row;
-		const auto &vWheels = BindWheel.m_vWheels;
-		const int WheelRows = ui_token::list::VisibleRows((int)vWheels.size(), 1, 1, 4);
-		const float WheelRowHeight = Metrics.m_ListRowHeight;
-		const float WheelListPadding = ui_token::list::ContainerPadding(WheelRowHeight);
-		if(Flow.Control("bind-menu-wheel-title", Metrics.m_ButtonHeight, Row, ui_token::settings::SectionGap(Metrics.m_LineSpacing)))
+		s_vWheelItems.clear();
+		s_vWheelLabels.clear();
+		s_vWheelItems.reserve(BindWheel.m_vWheels.size());
+		s_vWheelLabels.reserve(BindWheel.m_vWheels.size());
+		for(int Index = 0; Index < (int)BindWheel.m_vWheels.size(); ++Index)
 		{
-			auto Section = SplitIconStrip(Row, 2);
-			DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, "bind-menu-wheel-title-label", &Section.m_Title,
-				Localize("Preset bar"), Metrics.m_BodySize, TEXTALIGN_ML);
-
-			if(IconButton(s_NewWheelButton, EQmIcon::PLUS, FontIcons::FONT_ICON_PLUS, Section.m_aIcons[0], CanEdit,
-				   Localize("New wheel")))
+			char aLabel[BINDWHEEL_MAX_NAME + 32];
+			str_format(aLabel, sizeof(aLabel), "%s  ·  %s", BindWheel.WheelDisplayName(Index),
+				Localize(qm_bind_menu::LocalizedName(BindWheel.m_vWheels[Index].m_Type)));
+			s_vWheelLabels.emplace_back(aLabel);
+		}
+		for(int Index = 0; Index < (int)BindWheel.m_vWheels.size(); ++Index)
+		{
+			s_vWheelItems.push_back({s_vWheelLabels[Index].c_str(), nullptr, BindWheel.CanDeleteWheel(Index)});
+		}
+		const qm_entry_list_editor::SMetrics WheelMetrics{
+			.m_UiScale = UiScale,
+			.m_HeaderHeight = Metrics.m_ButtonHeight,
+			.m_RowHeight = Metrics.m_ListRowHeight,
+			.m_BodySize = Metrics.m_BodySize,
+			.m_SmallSize = Metrics.m_SmallSize,
+			.m_HeaderGap = ui_token::settings::RowGap(Metrics.m_LineSpacing),
+		};
+		qm_entry_list_editor::SOptions WheelOptions;
+		WheelOptions.m_MaxVisibleRows = 4;
+		WheelOptions.m_AllowAdd = CanEdit && BindWheel.m_vWheels.size() < BINDWHEEL_MAX_MENUS;
+		WheelOptions.m_AllowDelete = BindWheel.m_vWheels.size() > 1;
+		WheelOptions.m_HasSecondaryAction = true;
+		WheelOptions.m_SecondaryActionIcon = EQmIcon::DOWNLOAD_SIMPLE;
+		WheelOptions.m_pSecondaryActionFallbackIcon = FontIcons::FONT_ICON_DOWNLOAD_SIMPLE;
+		WheelOptions.m_pSecondaryActionTooltip = Localize("Migrate legacy");
+		WheelOptions.m_pAddTooltip = Localize("New wheel");
+		WheelOptions.m_pDeleteTooltip = Localize("Delete wheel");
+		if(Flow.Control("bind-menu-wheel-list", qm_entry_list_editor::ResolveHeight(WheelMetrics, (int)s_vWheelItems.size(), WheelOptions), Row,
+			   ui_token::settings::SectionGap(Metrics.m_LineSpacing)))
+		{
+			IUiContext WheelCtx = SettingsUiContext("settings_tclient_bindwheel_preset_list", UiScale);
+			const auto Result = qm_entry_list_editor::Do(WheelCtx, s_WheelList, Row, WheelMetrics, Localize("Preset bar"),
+				s_vWheelItems, s_Wheel, CanEdit, WheelOptions);
+			if(CanInput && Result.m_AddClicked)
 			{
 				const int NewWheel = BindWheel.AddWheel("New wheel", qm_bind_menu::EMenu::CUSTOM, WheelLayout);
 				if(NewWheel >= 0)
 				{
 					s_Wheel = NewWheel;
+					s_WheelList.ScrollToSelected();
 					s_WheelFieldsSource = -2;
 					s_Selection.Clear();
 					SelectedSource = -1;
 					ResetEntryEdit();
+					Ui()->FocusTextInput(&s_WheelName);
 					s_pStatus = "";
 				}
 			}
-			if(IconButton(s_MigrateButton, EQmIcon::DOWNLOAD_SIMPLE, FontIcons::FONT_ICON_DOWNLOAD_SIMPLE, Section.m_aIcons[1],
-				   CanEdit, Localize("Migrate legacy")))
+			if(CanInput && Result.m_SecondaryActionClicked)
 			{
 				s_RequestMigrationPopup = true;
 				auto &Migration = MigrationState();
@@ -1556,60 +1616,20 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				Migration.m_Message.clear();
 				Migration.m_Applied = false;
 			}
-		}
-
-		if(Flow.Control("bind-menu-wheel-list", ui_token::list::PaddedRowsHeight(WheelRows, WheelRowHeight, ui_token::list::ROW_SPACING, WheelListPadding), Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
-		{
-			s_WheelList.SetActive(CanInput);
-			s_WheelList.SetScrollProfile(EQmScrollProfile::SETTINGS_INNER);
-			s_WheelList.SetCapsuleRows(Metrics.m_BodySize);
-			s_WheelList.SetContainerPadding(WheelListPadding);
-			s_WheelList.SetContainerPaddingX(WheelListPadding);
-			s_WheelList.SetDeferredItemFeedback(true);
-			s_WheelList.SetVisibleRowRange(WheelRows, WheelRows);
-			s_WheelList.DoAutoSpacing(ui_token::list::ROW_SPACING);
-			s_WheelList.DoStart(WheelRowHeight, (int)vWheels.size(), 1, 2, s_Wheel, &Row);
-			int RemoveWheel = -1;
-			for(int Index = 0; Index < (int)vWheels.size(); ++Index)
+			if(CanInput && Result.m_Delete >= 0 && Result.m_Delete < (int)BindWheel.m_vWheels.size() &&
+				BindWheel.RemoveWheel(Result.m_Delete))
 			{
-				const bool BuiltinWheel = BindWheel.IsBuiltinWheel(Index);
-				const bool CanRemoveWheel = CanEdit && !BuiltinWheel && vWheels.size() > 1;
-				const float RemoveSize = ui_token::list::TrailingActionSize(Metrics.m_BodySize);
-				const CListboxItem Item = s_WheelList.DoNextItem(&s_aWheelItemIds[Index], Index == s_Wheel, -1.0f,
-					vec2(0.0f, 0.0f), CanRemoveWheel ? RemoveSize : 0.0f);
-				if(!Item.m_Visible)
-					continue;
-				CUIRect OptionRect = Item.m_ContentRect;
-				s_WheelList.DrawItemFeedback(Index, Item, ui_token::list::ContainerRadius(Item.m_Rect.w, Item.m_Rect.h));
-				if(CanRemoveWheel)
-					OptionRect.VSplitRight(RemoveSize + ui_token::spacing::XS * UiScale, &OptionRect, nullptr);
-				char aLabel[BINDWHEEL_MAX_NAME + 32];
-				str_format(aLabel, sizeof(aLabel), "%s  ·  %s", BindWheel.WheelDisplayName(Index), Localize(qm_bind_menu::LocalizedName(vWheels[Index].m_Type)));
-				Ui()->DoLabel(&OptionRect, aLabel, Metrics.m_BodySize, TEXTALIGN_ML);
-				// 行尾动作只在当前行悬浮或已选中时出现；内置预设没有删除入口。
-				if(CanRemoveWheel)
-				{
-					const CUIRect RemoveRect = Item.TrailingAction(RemoveSize);
-					if(ui_widget::DoListRowDelete(ui_widget::ControlContext(Ui()), &s_aWheelRemoveIds[Index], Item.m_Rect,
-						   RemoveRect, Metrics.m_BodySize, Item.m_Selected))
-						RemoveWheel = Index;
-					if(Item.m_Selected || Ui()->VisualMouseHovered(&Item.m_Rect))
-						GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_aWheelRemoveIds[Index], &RemoveRect, Localize("Delete wheel"));
-				}
-			}
-			const int NewSelected = s_WheelList.DoEnd();
-			if(RemoveWheel >= 0 && BindWheel.RemoveWheel(RemoveWheel))
-			{
-				s_Wheel = std::clamp(RemoveWheel, 0, (int)BindWheel.m_vWheels.size() - 1);
+				s_Wheel = std::clamp(Result.m_Delete, 0, (int)BindWheel.m_vWheels.size() - 1);
 				s_WheelFieldsSource = -2;
 				s_Selection.Clear();
 				SelectedSource = -1;
 				ResetEntryEdit();
 				s_pStatus = "";
 			}
-			else if(CanInput && NewSelected != s_Wheel && NewSelected >= 0 && NewSelected < (int)vWheels.size())
+			else if(CanInput && Result.m_Selected != s_Wheel && Result.m_Selected >= 0 &&
+				Result.m_Selected < (int)BindWheel.m_vWheels.size())
 			{
-				s_Wheel = NewSelected;
+				s_Wheel = Result.m_Selected;
 				s_Selection.Clear();
 				SelectedSource = -1;
 				ResetEntryEdit();
@@ -1695,74 +1715,64 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			}
 		}
 
-		const int VisibleRows = vVisible.empty() ? 1 : ui_token::list::VisibleRows((int)vVisible.size(), 1, 1, ui_token::list::MAX_VISIBLE_ROWS);
 		const float RowHeightRows = Menu == qm_bind_menu::EMenu::CHAT ? ui_token::bind_menu::CHAT_OPTION_ROW_HEIGHT_ROWS :
 										ui_token::bind_menu::OPTION_ROW_HEIGHT_ROWS;
 		const float RowHeight = Metrics.m_ListRowHeight * RowHeightRows;
-		const float ListPadding = ui_token::list::ContainerPadding(RowHeight);
-		if(Flow.Control("bind-menu-options", ui_token::list::PaddedRowsHeight(VisibleRows, RowHeight, ui_token::list::ROW_SPACING, ListPadding), Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+		s_vOptionItems.clear();
+		s_vOptionItems.reserve(vVisible.size());
+		for(const int Source : vVisible)
+		{
+			const auto &Bind = vBinds[Source];
+			s_vOptionItems.push_back({Bind.m_aName, Bind.m_aCommand, CanEdit});
+		}
+		qm_entry_list_editor::SMetrics OptionMetrics{
+			.m_UiScale = UiScale,
+			.m_RowHeight = RowHeight,
+			.m_BodySize = Metrics.m_BodySize,
+			.m_SmallSize = Metrics.m_SmallSize,
+		};
+		qm_entry_list_editor::SOptions OptionListOptions;
+		OptionListOptions.m_ShowHeader = false;
+		OptionListOptions.m_AllowAdd = false;
+		OptionListOptions.m_AllowDelete = CanEdit;
+		OptionListOptions.m_MaxVisibleRows = ui_token::list::MAX_VISIBLE_ROWS;
+		OptionListOptions.m_pEmptyText = Localize("No entries yet");
+		OptionListOptions.m_pDeleteTooltip = Localize("Delete entry");
+		const float OptionsListHeight = qm_entry_list_editor::ResolveHeight(OptionMetrics, (int)vVisible.size(), OptionListOptions);
+		if(Flow.Control("bind-menu-options", OptionsListHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
 		{
 			int SelectedVisible = -1;
 			for(int Index = 0; Index < (int)vVisible.size(); ++Index)
 				if(vVisible[Index] == SelectedSource)
 					SelectedVisible = Index;
-			int RemoveSource = -1;
-			s_List.SetActive(CanInput);
-			s_List.SetScrollProfile(EQmScrollProfile::SETTINGS_INNER);
-			s_List.SetCapsuleRows(Metrics.m_BodySize);
-			s_List.SetContainerPadding(ListPadding);
-			s_List.SetContainerPaddingX(ListPadding);
-			s_List.SetDeferredItemFeedback(true);
-			s_List.SetVisibleRowRange(VisibleRows, VisibleRows);
-			s_List.DoAutoSpacing(ui_token::list::ROW_SPACING);
-			s_List.DoStart(RowHeight, (int)vVisible.size(), 1, VisibleRows, SelectedVisible, &Row);
-			for(int Index = 0; Index < (int)vVisible.size(); ++Index)
-			{
-				const float RemoveSize = ui_token::list::TrailingActionSize(Metrics.m_BodySize);
-				const CListboxItem Item = s_List.DoNextItem(&s_aItemIds[Index], Index == SelectedVisible, -1.0f, vec2(0.0f, 0.0f),
-					CanEdit ? RemoveSize : 0.0f);
-				if(!Item.m_Visible)
-					continue;
-				const auto &Bind = vBinds[vVisible[Index]];
-				const auto *pPreset = BindWheel.PresetForBind(vVisible[Index]);
+			IUiContext OptionCtx = SettingsUiContext("settings_tclient_bindwheel_options", UiScale);
+			OptionListOptions.m_RowRenderer = [&](const IUiContext &Ctx, const CUIRect &OptionRect, const qm_entry_list_editor::SItem &, int Index, bool) {
+				const int Source = vVisible[Index];
+				const auto &Bind = vBinds[Source];
+				const auto *pPreset = BindWheel.PresetForBind(Source);
 				const qm_bind_menu_preview::SOption Option{Bind.m_aName, Bind.m_aCommand, pPreset, pPreset == nullptr};
-				CUIRect OptionRect = Item.m_ContentRect;
-				CUIRect RemoveRect = Item.TrailingAction(RemoveSize);
-				if(CanEdit)
-				{
-					OptionRect.VSplitRight(RemoveSize, &OptionRect, nullptr);
-					OptionRect.VSplitRight(ui_token::spacing::XS * UiScale, &OptionRect, nullptr);
-				}
-				const bool Hovered = Ui()->VisualMouseHovered(&Item.m_Rect) || Ui()->VisualHotItem(&s_aItemIds[Index]);
-				s_List.DrawItemFeedback(Index, Item, ui_token::list::ContainerRadius(Item.m_Rect.w, Item.m_Rect.h));
-				qm_bind_menu_preview::RenderOption(Ui(), GameClient(), OptionRect, Menu, Option, UiScale, 1.0f, true);
-				if(CanEdit)
-				{
-					if(ui_widget::DoListRowDelete(ui_widget::ControlContext(Ui()), &s_aRemoveIds[Index], Item.m_Rect,
-						   RemoveRect, Metrics.m_BodySize, Item.m_Selected) &&
-						CanInput)
-						RemoveSource = vVisible[Index];
-					if(Item.m_Selected || Hovered)
-						GameClient()->m_Tooltips.DoToolTipDelayed(&s_aRemoveIds[Index], &RemoveRect, Localize("Delete entry"));
-				}
-				if(Hovered && Ui()->HotItem() != &s_aRemoveIds[Index])
-					GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_aItemIds[Index], &OptionRect,
+				qm_bind_menu_preview::RenderOption(Ctx.m_pUi, GameClient(), OptionRect, Menu, Option, UiScale, 1.0f, true);
+				const bool Hovered = Ctx.m_pUi->VisualMouseHovered(&OptionRect) ||
+						     Ctx.m_pUi->VisualHotItem(&s_OptionsList.m_vRowIds[Index]);
+				if(Hovered && Ctx.m_pUi->HotItem() != &s_OptionsList.m_vDeleteButtons[Index])
+					GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_OptionsList.m_vRowIds[Index], &OptionRect,
 						qm_bind_menu_preview::BuildHoverText(Menu, Option, pPreset).c_str());
-			}
-			const int NewSelected = s_List.DoEnd();
-			const bool ItemClicked = s_List.WasItemSelected();
-			if(RemoveSource >= 0)
+			};
+			const auto Result = qm_entry_list_editor::Do(OptionCtx, s_OptionsList, Row, OptionMetrics, "",
+				s_vOptionItems, SelectedVisible, CanEdit, OptionListOptions);
+			if(CanInput && Result.m_Delete >= 0 && Result.m_Delete < (int)vVisible.size())
 			{
-				BindWheel.RemoveBind(RemoveSource);
+				BindWheel.RemoveBind(vVisible[Result.m_Delete]);
 				ClearSelection();
 				ResetEntryEdit();
 				s_pStatus = "";
 			}
-			else if(CanInput && s_Wheel == InitialWheel && (NewSelected != SelectedVisible || (ItemClicked && NewSelected >= 0)))
+			else if(CanInput && s_Wheel == InitialWheel &&
+				(Result.m_Selected != SelectedVisible || (Result.m_ItemClicked && Result.m_Selected >= 0)))
 			{
-				if(NewSelected >= 0 && NewSelected < (int)vVisible.size())
+				if(Result.m_Selected >= 0 && Result.m_Selected < (int)vVisible.size())
 				{
-					const int Source = vVisible[NewSelected];
+					const int Source = vVisible[Result.m_Selected];
 					SelectedSource = Source;
 					s_Selection.Select(Source, vBinds[Source]);
 					if(s_EntryEditMode != EEntryEditMode::EDIT || s_EntryEditSource != Source)
@@ -1774,10 +1784,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 					ResetEntryEdit();
 				}
 			}
-			if(vVisible.empty())
-				Ui()->DoLabel(&Row, Localize("No entries yet"), Metrics.m_BodySize, TEXTALIGN_MC);
 		}
 
+		const uint64_t EntrySwapContentId = (static_cast<uint64_t>(Menu) << 48) ^
+						    (static_cast<uint64_t>(s_EntryEditMode) << 32) ^
+						    static_cast<uint64_t>(s_EntryEditSource + 2);
 		if(s_EntryEditMode != EEntryEditMode::NONE)
 		{
 			const bool TitleField = Menu == qm_bind_menu::EMenu::CHAT || Menu == qm_bind_menu::EMenu::ASSETS || Menu == qm_bind_menu::EMenu::IDENTITY;
@@ -1785,7 +1796,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			s_EntryName.SetEmptyText(pNameLabel);
 			if(Menu != qm_bind_menu::EMenu::IDENTITY || IdentityNeedsTitle())
 				InputRow("bind-menu-entry-name", pNameLabel, &s_EntryName,
-					ui_token::settings::RowGap(Metrics.m_LineSpacing), true);
+					ui_token::settings::RowGap(Metrics.m_LineSpacing), true, &s_EntryNameSwap, EntrySwapContentId);
 			if(Menu == qm_bind_menu::EMenu::IDENTITY)
 			{
 				ProfileRow("bind-menu-entry-main-profile", Localize("Main tee"), 0);
@@ -1796,7 +1807,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			{
 				s_EntryCommand.SetEmptyText(Localize("Console command"));
 				InputRow("bind-menu-entry-command", Localize("Command"), &s_EntryCommand,
-					ui_token::settings::RowGap(Metrics.m_LineSpacing), true);
+					ui_token::settings::RowGap(Metrics.m_LineSpacing), true, &s_EntryCommandSwap, EntrySwapContentId);
 			}
 			else if(Menu == qm_bind_menu::EMenu::CHAT)
 			{
@@ -1810,7 +1821,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				}
 				s_EntryChatText.SetEmptyText(Localize("Chat phrase"));
 				InputRow("bind-menu-entry-phrase", Localize("Phrase"), &s_EntryChatText,
-					ui_token::settings::RowGap(Metrics.m_LineSpacing), true);
+					ui_token::settings::RowGap(Metrics.m_LineSpacing), true, &s_EntryChatTextSwap, EntrySwapContentId);
 				if(Flow.Control("bind-menu-entry-team", Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
 				{
 					Row.x += EntryIndent;
@@ -1907,9 +1918,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	};
 
 	uint64_t CardRevision = ((uint64_t)vBinds.size() << 8) ^ (uint64_t)s_Wheel ^ ((uint64_t)(SelectedSource + 1) << 16) ^
-				      ((uint64_t)BindWheel.m_vWheels.size() << 24) ^ (uint64_t)WheelLayout ^
-				      ((uint64_t)Menu << 40) ^ ((uint64_t)s_EntryEditMode << 44) ^
-				      ((uint64_t)(s_EntryEditSource + 1) << 52);
+				((uint64_t)BindWheel.m_vWheels.size() << 24) ^ (uint64_t)WheelLayout ^
+				((uint64_t)Menu << 40) ^ ((uint64_t)s_EntryEditMode << 44) ^
+				((uint64_t)(s_EntryEditSource + 1) << 52);
 	if(Menu == qm_bind_menu::EMenu::IDENTITY)
 	{
 		CardRevision = CardRevision * 1099511628211ULL ^ IdentityNeedsTitle();

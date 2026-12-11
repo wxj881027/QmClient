@@ -56,4 +56,11 @@ inline bool QmPlaybackShortcutKey(int Key, bool LocalEditing = false)
 	}
 }
 
+// 方向键是回放 HUD 的基础播放控制：总开关只约束其余可选快捷键，
+// 但方向键仍要让位于输入框、聊天、控制台与弹层。
+inline bool QmPlaybackDirectionKey(int Key)
+{
+	return Key == KEY_UP || Key == KEY_DOWN || Key == KEY_LEFT || Key == KEY_RIGHT;
+}
+
 #endif

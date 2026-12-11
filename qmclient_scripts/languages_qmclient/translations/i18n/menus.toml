@@ -13799,6 +13799,22 @@ turkish = "Dondurucu içindeki çözülme çubuklarının opaklığı"
 polish = "Nieprzezroczystość pasków odmrażania w zamrożeniu"
 
 [[message]]
+key = "Opacity of freeze stars inside freeze"
+[message.translations]
+simplified_chinese = "冻结区域内星星不透明度"
+traditional_chinese = "凍結區域內星星不透明度"
+japanese = "フリーズ内の星の不透明度"
+korean = "얼음 안에서의 별 효과 불투명도"
+russian = "Непрозрачность звёзд в зоне заморозки"
+german = "Deckkraft der Freeze-Sterne im Freeze"
+spanish = "Opacidad de las estrellas de congelación dentro del hielo"
+french = "Opacité des étoiles dans la zone de gel"
+brazilian_portuguese = "Opacidade das estrelas na área de congelamento"
+portuguese = "Opacidade das estrelas na zona de congelamento"
+turkish = "Donma alanındaki yıldızların opaklığı"
+polish = "Nieprzezroczystość gwiazd w strefie zamrożenia"
+
+[[message]]
 key = "Open map editor"
 [message.translations]
 simplified_chinese = "打开地图编辑器"

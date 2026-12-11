@@ -829,8 +829,8 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	const ColorRGBA OutlineColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmSkinOutlineColor)).WithAlpha(g_Config.m_QmSkinOutlineAlpha / 100.0f);
 	const double NowSeconds = time_get_nanoseconds().count() / 1000000000.0;
 	// 预览场景固定有实体层 freeze，因此冻结 Tee 属于“冻结区内”，进度条和星星
-	// 共用 cl_freezebars_alpha_inside_freeze；0% 时两种冻结效果一起隐藏。
-	const float FreezeAlpha = FreezeOverlayAlpha(1.0f, true, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
+	const float FreezeBarAlpha = FreezeOverlayAlpha(1.0f, true, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
+	const float FreezeStarAlpha = FreezeOverlayAlpha(1.0f, true, g_Config.m_QmFreezeStarsAlphaInsideFreeze);
 	struct SPreviewSample
 	{
 		const CSkin *m_pSkin;
@@ -979,14 +979,14 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		if(Effect.m_Bar)
 		{
 			const float Progress = 1.0f - (float)(Elapsed / CountdownSeconds);
-			GameClient()->m_FreezeBars.RenderBarAt(Overlay.m_TeePos, Progress, FreezeAlpha, Scale);
+			GameClient()->m_FreezeBars.RenderBarAt(Overlay.m_TeePos, Progress, FreezeBarAlpha, Scale);
 		}
 		if(Effect.m_Stars)
 		{
 			const int64_t Burst = (int64_t)std::floor(NowSeconds);
 			const int Amount = FreezeStarAmount(FreezeEnd, CountdownSeconds - (int)Elapsed, 1);
 			const float TimeSinceBurst = (float)std::fmod(Elapsed, 1.0);
-			GameClient()->m_DamageInd.RenderFreezeStarsPreview(Overlay.m_TeePos, Burst, Amount, TimeSinceBurst, FreezeAlpha, Scale);
+			GameClient()->m_DamageInd.RenderFreezeStarsPreview(Overlay.m_TeePos, Burst, Amount, TimeSinceBurst, FreezeStarAlpha, Scale);
 		}
 		const float LabelBottom = Overlay.m_TeePos.y + Overlay.m_MinY - 2.0f * (Overlay.m_Size / 64.0f);
 		GameClient()->m_NamePlates.RenderNamePlateTextPreview(vec2(Overlay.m_TeePos.x, LabelBottom), Overlay.m_pLabel, Overlay.m_Index);

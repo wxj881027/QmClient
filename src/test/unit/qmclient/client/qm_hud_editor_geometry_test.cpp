@@ -267,3 +267,88 @@ TEST(QmHudMeasuredGeometry, UsesFreshBoundsAfterReturningFromAHiddenFrame)
 	EXPECT_FLOAT_EQ(Visible.w, 185.0f);
 	EXPECT_FLOAT_EQ(Visible.h, 65.0f);
 }
+
+namespace
+{
+	struct SIntSnapshot
+	{
+		int m_Value = 0;
+
+		bool operator==(const SIntSnapshot &Other) const { return m_Value == Other.m_Value; }
+	};
+}
+
+TEST(QmHudEditorHistory, UndoAndRedoRestorePreviousSnapshots)
+{
+	QmHudEditor::CUndoHistory<SIntSnapshot, 8> History;
+	History.Record({0}, {1});
+	History.Record({1}, {2});
+
+	SIntSnapshot Restored;
+	ASSERT_TRUE(History.Undo({2}, Restored));
+	EXPECT_EQ(Restored.m_Value, 1);
+	ASSERT_TRUE(History.Undo({1}, Restored));
+	EXPECT_EQ(Restored.m_Value, 0);
+	EXPECT_FALSE(History.CanUndo());
+
+	ASSERT_TRUE(History.Redo({0}, Restored));
+	EXPECT_EQ(Restored.m_Value, 1);
+	ASSERT_TRUE(History.Redo({1}, Restored));
+	EXPECT_EQ(Restored.m_Value, 2);
+	EXPECT_FALSE(History.CanRedo());
+}
+
+TEST(QmHudEditorHistory, UnchangedStateDoesNotCreateHistory)
+{
+	QmHudEditor::CUndoHistory<SIntSnapshot, 8> History;
+	History.Record({5}, {5});
+	EXPECT_FALSE(History.CanUndo());
+	EXPECT_FALSE(History.CanRedo());
+}
+
+TEST(QmHudEditorHistory, NewChangeClearsRedoBranch)
+{
+	QmHudEditor::CUndoHistory<SIntSnapshot, 8> History;
+	History.Record({0}, {1});
+
+	SIntSnapshot Restored;
+	ASSERT_TRUE(History.Undo({1}, Restored));
+	ASSERT_TRUE(History.CanRedo());
+
+	History.Record({0}, {2});
+	EXPECT_FALSE(History.CanRedo());
+	ASSERT_TRUE(History.Undo({2}, Restored));
+	EXPECT_EQ(Restored.m_Value, 0);
+}
+
+TEST(QmHudEditorHistory, OldestEntryIsDroppedWhenLimitIsReached)
+{
+	QmHudEditor::CUndoHistory<SIntSnapshot, 3> History;
+	History.Record({0}, {1});
+	History.Record({1}, {2});
+	History.Record({2}, {3});
+	History.Record({3}, {4});
+
+	SIntSnapshot Restored;
+	ASSERT_TRUE(History.Undo({4}, Restored));
+	EXPECT_EQ(Restored.m_Value, 3);
+	ASSERT_TRUE(History.Undo({3}, Restored));
+	EXPECT_EQ(Restored.m_Value, 2);
+	ASSERT_TRUE(History.Undo({2}, Restored));
+	EXPECT_EQ(Restored.m_Value, 1);
+	EXPECT_FALSE(History.CanUndo());
+}
+
+TEST(QmHudEditorHistory, ClearDropsBothStacks)
+{
+	QmHudEditor::CUndoHistory<SIntSnapshot, 8> History;
+	History.Record({0}, {1});
+
+	SIntSnapshot Restored;
+	ASSERT_TRUE(History.Undo({1}, Restored));
+	ASSERT_TRUE(History.CanRedo());
+
+	History.Clear();
+	EXPECT_FALSE(History.CanUndo());
+	EXPECT_FALSE(History.CanRedo());
+}

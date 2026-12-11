@@ -125,6 +125,11 @@ namespace NTranslateUi
 		return FoundIndex >= 0 && FoundIndex < Count ? FoundIndex : Count;
 	}
 
+	inline bool UsesLocalLanguageDetection(const int AutoIncoming, const int IncomingMode, const int AutoOutgoing, const int OutgoingMode)
+	{
+		return (AutoIncoming != 0 && IncomingMode == 0) || (AutoOutgoing != 0 && OutgoingMode == 0);
+	}
+
 	inline int LanguageIndexForDisplay(const char *pValue)
 	{
 		return CustomSelectionIndex(FindLanguageIndex(pValue), LANGUAGE_COUNT);
@@ -137,13 +142,20 @@ namespace NTranslateUi
 
 	inline int BackendIndexForDisplay(const char *pValue)
 	{
-		return CustomSelectionIndex(FindBackendIndex(pValue), BACKEND_COUNT);
+		return DisplayIndex(FindBackendIndex(pValue), BACKEND_AUTO, BACKEND_COUNT);
 	}
 
 	inline bool NormalizeBackend(char *pConfigValue, const size_t ConfigValueSize)
 	{
 		const int BackendIndex = FindBackendIndex(pConfigValue);
-		if(pConfigValue == nullptr || ConfigValueSize == 0 || BackendIndex < 0 || str_comp(pConfigValue, BackendCodes()[BackendIndex]) == 0)
+		if(pConfigValue == nullptr || ConfigValueSize == 0)
+			return false;
+		if(BackendIndex < 0)
+		{
+			str_copy(pConfigValue, BackendCodes()[BACKEND_AUTO], ConfigValueSize);
+			return true;
+		}
+		if(str_comp(pConfigValue, BackendCodes()[BackendIndex]) == 0)
 			return false;
 		str_copy(pConfigValue, BackendCodes()[BackendIndex], ConfigValueSize);
 		return true;

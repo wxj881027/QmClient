@@ -19,14 +19,17 @@
 
 namespace qm_mobile_spectator
 {
-	constexpr bool Enabled()
+	constexpr bool PlatformSupported()
 	{
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 		return true;
 #else
 		return false;
 #endif
 	}
+
+	// 手机观战端是运行期开关：默认关闭，按普通客户端参与游戏；设置页或控制台切换后立即生效。
+	bool Enabled();
 
 	enum EAction
 	{

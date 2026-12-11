@@ -140,7 +140,7 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 					SplitSettingsControlRow(Row, PlayerMetrics, &Label, &Row);
 					str_format(aBuf, sizeof(aBuf), "%s:", Localize("Name"));
 					Ui()->DoLabel(&Label, aBuf, BodySize, TEXTALIGN_ML, {.m_MaxWidth = Label.w, .m_EllipsisAtEnd = true});
-					if(ui_widget::InputField(PlayerIdentityTextInputCtx, &s_NameInput, Row, s_NameInput.GetEmptyText(), BodySize))
+					if(ui_widget::InputField(PlayerIdentityTextInputCtx, &s_NameInput, Row, s_NameInput.GetEmptyText(), BodySize, nullptr, true))
 						SetNeedSendInfo(m_Dummy);
 				});
 			if(Flow.Control("player-clan", PlayerMetrics.m_LineHeight, ClanRow, ui_token::settings::RowGap(PlayerMetrics.m_LineSpacing)))
@@ -148,7 +148,7 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 					SplitSettingsControlRow(Row, PlayerMetrics, &Label, &Row);
 					str_format(aBuf, sizeof(aBuf), "%s:", Localize("Clan"));
 					Ui()->DoLabel(&Label, aBuf, BodySize, TEXTALIGN_ML, {.m_MaxWidth = Label.w, .m_EllipsisAtEnd = true});
-					if(ui_widget::InputField(PlayerIdentityTextInputCtx, &s_ClanInput, Row, "", BodySize))
+					if(ui_widget::InputField(PlayerIdentityTextInputCtx, &s_ClanInput, Row, "", BodySize, nullptr, true))
 						SetNeedSendInfo();
 				});
 		});

@@ -151,15 +151,24 @@ TEST_F(CQmGeneralCardLayoutTest, ClosingRetentionLimitAnimatesItsHeightWithoutRe
 {
 	constexpr float FrameDt = 1.0f / 60.0f;
 	const auto pClosed = MeasureRecording(FrameDt, 2);
+	const auto AdvanceFrame = [&](const CSettingsContentLayout &Layout) {
+		const CSettingsContentLayoutScope Scope(Layout, ESettingsContentPass::INPUT);
+		RecordingRows({0.0f, 0.0f, 320.0f, Layout.Height()}, FrameDt, 2,
+			[](int *, const char *, const char *, const CUIRect &) {});
+	};
 	g_Config.m_ClAutoCSV = 1;
+	AdvanceFrame(*pClosed);
 	const auto pOpening = MeasureRecording(FrameDt, 2);
 	const auto *pOpeningLimit = pOpening->FindReveal("general-auto-csv-max");
 	ASSERT_NE(pOpeningLimit, nullptr);
 	EXPECT_GT(pOpeningLimit->m_Progress, 0.0f);
 	EXPECT_LT(pOpeningLimit->m_Progress, 1.0f);
-	std::shared_ptr<const CSettingsContentLayout> pOpen;
+	auto pOpen = pOpening;
 	for(int Frame = 0; Frame < 60; ++Frame)
+	{
+		AdvanceFrame(*pOpen);
 		pOpen = MeasureRecording(FrameDt, 2);
+	}
 	const auto *pOpenLimit = pOpen->Find("general-auto-csv-max");
 	ASSERT_NE(pOpenLimit, nullptr);
 	EXPECT_FLOAT_EQ(pOpenLimit->m_Rect.h, m_Metrics.m_LineHeight);
@@ -181,9 +190,12 @@ TEST_F(CQmGeneralCardLayoutTest, ClosingRetentionLimitAnimatesItsHeightWithoutRe
 	const auto pClosing = MeasureRecording(FrameDt, 2);
 	EXPECT_LT(pClosing->Height(), pOpen->Height());
 	EXPECT_GT(pClosing->Height(), pClosed->Height());
-	std::shared_ptr<const CSettingsContentLayout> pSettled;
+	auto pSettled = pClosing;
 	for(int Frame = 0; Frame < 60; ++Frame)
+	{
+		AdvanceFrame(*pSettled);
 		pSettled = MeasureRecording(FrameDt, 2);
+	}
 	EXPECT_EQ(pSettled->Find("general-auto-csv-max"), nullptr);
 	EXPECT_FLOAT_EQ(pSettled->Height(), pClosed->Height());
 }

@@ -415,4 +415,6 @@ AssocFileExtension=将 %2 文件扩展名与 %1 建立关联(&A)
 AssocingFileExtension=正在将 %2 文件扩展名与 %1 建立关联...
 AutoStartProgramGroupDescription=启动：
 AutoStartProgram=自动启动 %1
+QmSetupInstallMediaHooks=安装网易云/汽水音乐歌词联动组件（进程 Hook，可能触发安全软件提示）
+QmSetupInstallTools=安装地图、配置与诊断命令行工具（18 个）
 AddonHostProgramNotFound=您选择的文件夹中无法找到 %1。%n%n您确定要继续吗？

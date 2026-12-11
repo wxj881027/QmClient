@@ -17,6 +17,33 @@ CTooltips::CTooltips()
 	CTooltips::OnReset();
 }
 
+void CTooltips::Init(CUi *pUi, CGameClient *pClient)
+{
+	m_pUi = pUi;
+	if(pClient != nullptr)
+		OnInterfacesInit(pClient);
+}
+
+ITextRender *CTooltips::TextRender() const
+{
+	return Ui()->TextRender();
+}
+
+IGraphics *CTooltips::Graphics() const
+{
+	return Ui()->Graphics();
+}
+
+bool CTooltips::SettingsPageActive() const
+{
+	return GameClient() != nullptr && GameClient()->m_Menus.IsSettingsPageActive();
+}
+
+std::array<int, 9> CTooltips::TooltipContext() const
+{
+	return GameClient() != nullptr ? GameClient()->m_Menus.TooltipContext() : std::array<int, 9>{};
+}
+
 void CTooltips::OnReset()
 {
 	m_Frame = 1;
@@ -99,7 +126,7 @@ const char *CTooltips::PrepareCardLabel(const CUIRect *pRect, const char *pText,
 		m_CardLabelHint.m_OnScreen = true;
 		m_CardLabelHint.m_FontSize = ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale));
 		m_CardLabelHint.m_RegisteredFrame = m_Frame;
-		m_CardLabelHint.m_RegisteredContext = GameClient()->m_Menus.TooltipContext();
+		m_CardLabelHint.m_RegisteredContext = TooltipContext();
 		QmTooltipRecordSource(m_CardLabelHint, m_Frame, *pRect, Ui()->IsClipped() ? Ui()->ClipArea() : nullptr, Ui()->MousePos());
 	}
 	return Text.m_Label.c_str();
@@ -118,38 +145,38 @@ void CTooltips::SetFadeTime(const void *pId, float Time)
 
 void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE, Small, Small);
 }
 
 void CTooltips::DoToolTipForRect(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE, Small, true);
 }
 
 void CTooltips::DoToolTipDelayed(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE, false, false);
 }
 
 void CTooltips::DoToolTipForRectDelayed(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE, false, true);
 }
 
 void CTooltips::DoToolTipForRectForced(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE,
 		false, true, false, false, nullptr, EQmTooltipPlacement::AUTO, true);
 }
 
 void CTooltips::DoToolTipWithImage(const void *pId, const CUIRect *pNearRect, const char *pText, const std::shared_ptr<const STooltipImage> &pImage, float WidthHint)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE,
 		false, true, false, false, nullptr, EQmTooltipPlacement::AUTO, false, pImage);
 }
@@ -157,20 +184,20 @@ void CTooltips::DoToolTipWithImage(const void *pId, const CUIRect *pNearRect, co
 void CTooltips::DoToolTipFromSide(const void *pId, const CUIRect *pNearRect, const char *pText, EQmTooltipPlacement Placement, float WidthHint)
 {
 	// 侧向布局只用于普通气泡；设置页的紧凑提示保持即时小字，不引入方向差异。
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE,
 		Small, Small, false, false, nullptr, Small ? EQmTooltipPlacement::AUTO : Placement);
 }
 
 void CTooltips::DoInfoToolTipForRect(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint, float FontSize)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : FontSize, Small, true, true);
 }
 
 void CTooltips::DoSmallToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float FontSize, float WidthHint)
 {
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	// 未显式给字号时与普通气泡走同一套解析：设置页取紧凑小字，页面外取 tooltip 令牌。
 	// 以前设置页里直接吃调用点的默认值 12，比同页其它气泡明显大一号。
 	const float ResolvedFontSize = FontSize > 0.0f ? FontSize : (Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE);
@@ -181,7 +208,7 @@ void CTooltips::DoConfigToolTip(const void *pId, const CUIRect *pNearRect, const
 {
 	if(Ui()->RenderOnly() || pId == nullptr)
 		return;
-	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	const bool Small = SettingsPageActive();
 	if(Small)
 	{
 		DoSettingsToolTipForConfig(pId, pNearRect, pValue, nullptr, pSecondValue);
@@ -200,7 +227,7 @@ void CTooltips::DoConfigToolTip(const void *pId, const CUIRect *pNearRect, const
 
 void CTooltips::DoSettingsToolTipForConfig(const void *pId, const CUIRect *pRect, const void *pConfigValue, const CUIRect *pAnchor, const void *pSecondConfigValue, const char *pSwitchLabel)
 {
-	if(Ui()->RenderOnly() || pId == nullptr || !GameClient()->m_Menus.IsSettingsPageActive())
+	if(Ui()->RenderOnly() || pId == nullptr || !SettingsPageActive())
 		return;
 	RecordSource(pId, *pRect);
 	if(!Ui()->MouseHovered(pRect))
@@ -291,7 +318,7 @@ void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char 
 			Hint->second.SetFallbackDescription(pText);
 		else
 			Hint->second.SetDescription(pText);
-		const bool ShowCommands = GameClient()->m_Menus.IsSettingsPageActive() && g_Config.m_UiSettingsPage == CMenus::SETTINGS_SEARCH;
+		const bool ShowCommands = SettingsPageActive() && g_Config.m_UiSettingsPage == CMenus::SETTINGS_SEARCH;
 		pText = Hint->second.Text(ShowCommands);
 	}
 	const bool HasImage = pImage != nullptr && pImage->m_Texture.IsValid();
@@ -319,7 +346,7 @@ void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char 
 	Tooltip.m_ForcedHover = ForceHover;
 	Tooltip.m_Placement = Placement;
 	Tooltip.m_RegisteredFrame = m_Frame;
-	Tooltip.m_RegisteredContext = GameClient()->m_Menus.TooltipContext();
+	Tooltip.m_RegisteredContext = TooltipContext();
 	Tooltip.m_FromPopup = Ui()->RenderingPopupMenus();
 	Tooltip.m_OnScreen = QmTooltipHovered(Tooltip, *Ui());
 
@@ -376,7 +403,7 @@ void CTooltips::OnRender()
 			Cached.m_pImage.reset();
 	}
 	const double Now = time_get() / static_cast<double>(time_freq());
-	const auto Context = GameClient()->m_Menus.TooltipContext();
+	const auto Context = TooltipContext();
 	if(!m_Context || *m_Context != Context)
 	{
 		ResetPresentation();
@@ -478,14 +505,14 @@ void CTooltips::OnRender()
 	if(HasText && BodyGlyphCount <= 0)
 		return;
 
-	if(GameClient()->m_Menus.IsActive())
+	if(GameClient() != nullptr && GameClient()->m_Menus.IsActive())
 		Ui()->RefreshGaussianBlurFromCurrentBackbuffer();
 	const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 	ColorRGBA Background = Theme.m_Surface;
 	Background.a *= AlphaFactor;
 	Rect.Draw(Background, IGraphics::CORNER_ALL, ui_token::tooltip::RADIUS * UiScale * Scale);
 
-	const ITextRender::CScopedDrawCache SettingsText(*TextRender(), GameClient()->m_Menus.IsSettingsPageActive());
+	const ITextRender::CScopedDrawCache SettingsText(*TextRender(), SettingsPageActive());
 	STextContainerIndex EllipsisIndex;
 	const STextContainerIndex *pCachedEllipsis = nullptr;
 	if(HasText && QmTooltipDrawEllipsis(Facts, BodyGlyphCount))

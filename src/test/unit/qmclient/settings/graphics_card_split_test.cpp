@@ -1,4 +1,4 @@
-// 图像页分组：形状/主题/图标/动效四张卡落在「视觉效果」子页签，显示类两张留在「显示选项」。
+// 图像页分组：视觉效果卡与显示选项卡各自出现在对应子页签。
 // 分组与搜索索引都是结构契约，一旦拆错，卡片会渲染在空页上或搜索指向不存在的配置。
 #include <base/str.h>
 
@@ -47,12 +47,10 @@ namespace
 TEST(GraphicsCardSplit, VisualEffectsPageOwnsTheShapeThemeIconAndMotionCards)
 {
 	const std::vector<const char *> &vVisual = qm_card_catalog::CatalogPageStableIds("graphics-visual");
-	ASSERT_EQ(vVisual.size(), 4u);
-	// 阅读序：先形状/外观，再全局主题，然后图标与动效。
-	EXPECT_STREQ(vVisual[0], CARD_EFFECTS);
-	EXPECT_STREQ(vVisual[1], THEME);
-	EXPECT_STREQ(vVisual[2], ICONS);
-	EXPECT_STREQ(vVisual[3], INTERACTION);
+	const char *const apExpected[] = {"qm:appearance_preset", "tclient:font", CARD_EFFECTS, THEME, ICONS, INTERACTION};
+	ASSERT_EQ(vVisual.size(), std::size(apExpected));
+	for(size_t Index = 0; Index < std::size(apExpected); ++Index)
+		EXPECT_STREQ(vVisual[Index], apExpected[Index]);
 
 	// 搬走的卡不能还留在显示页，否则同一张卡会渲染两遍。
 	EXPECT_FALSE(PageContains("graphics", CARD_EFFECTS));

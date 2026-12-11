@@ -47,3 +47,15 @@ namespace
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-mouse", deck_controls_mouse);
 }
+
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
+// 桌面端不注册这张卡，搜索索引也必须同步缺席，否则会搜到无法打开的条目。
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_mobile_spectator_mode[] = {
+		{Localizable("Treat this device as a spectator client"), "qm_mobile_spectator_mode", "手机 平板 移动端 观战端 观战模式 旁观 spectator client mobile mode"},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:mobile_spectator_mode", qm_mobile_spectator_mode);
+}
+#endif

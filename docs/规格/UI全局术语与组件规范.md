@@ -439,6 +439,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：从属行表示「这一行不存在」；禁用行表示「这一行存在，但当前不能改」。两者语义互斥，判定只看一条：把父项关掉，看这一行还剩什么。
 - 唯一实现：`SettingsDependentRows::Reveal(区块 ID, 菜单, Flow, 条件)`（`SettingsRowReveal.h`）。区块 ID 在卡片内稳定，普通页面和搜索页的布局缓存各自持有弹簧。首次显示读取当前配置。之后仅在输入趟推进，反向切换保留当前速度。
 - 占高与绘制：以墙体轮廓的类型参数为基准。`CSettingsContentLayoutFlow` 先按从属缩进和可用宽度测量完整子行，再以进度计算整个区块的占高。开关、文本、双列说明和多行输入保留自然高度。输入与绘制复用已发布的区块矩形，过渡期间与父层裁切取交集，透明度随进度变化。子行间距取 `ui_token::settings::row::SUB.m_Spacing`；整组左缩进取 `ui_token::settings::SubRowIndent(Metrics.m_BodySize)`（2 个 CJK / 约 4 个拉丁字母，随字号与 UI 缩放）。
+- 从属行由 `SettingsDependentRows::Reveal` 统一计算行首缩进。第一、第二层各增加一档 `SubRowIndent`，第三层起沿用第二层的左边缘。`CSettingsExclusiveBranchScope` 的分支自身缩进为 0，也不占用从属缩进层级。调用方直接嵌套从属组，由组件处理缩进上限。
 - 交互：主控值关闭时立即挂起子控件的指针输入。弹簧到达收起终点后，区块退出布局。禁用行继续占高，只限制编辑。
 - 禁止的反面写法：用配置条件直接跳过行声明，在卡片内静态保存从属行进度，按进度缩短滑杆或文字矩形，给单行手工恢复高度，或用固定留白代替退场。互斥内容按 §3.3 切换，手动折叠区沿用 §3.4 的折叠行。
 
@@ -499,7 +500,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.9a 输入框同行动作（input actions row）
 
 - 定义：输入框填充余宽，右侧动作共用行高和间距；窄行保留输入空间，动作等宽收缩。输入框自身的清除叉与尾部动作共存时，两个命中槽直接相接形成一条内部动作带：清除叉是矩形中段，尾部动作只在外壳右端保留胶囊曲率，不再各自画成独立圆形图标按钮。
-- 唯一实现：`ResolveInputFieldLayout` + `ui_widget::InputField` 负责清除叉与尾部动作槽的接合；共用表面 `ui_widget::SButtonSurfaceOptions::m_UseCallerRadius` 决定是否保留调用方圆角。设置页同行动作走 `ResolveSettingsInputActionsLayout` + `SSettingsInputActionsLayout`（`src/game/client/QmUi/SettingsPageLayout.h`），图标走 `CUi::DoButton_QmIcon`。关键词规则同行放重命名、正则与删除，前两项以选中态表示开关值，并提供 tooltip。
+- 唯一实现：`ResolveInputFieldLayout` + `ui_widget::InputField` 负责清除叉与尾部动作槽的接合；`SInputFieldOptions::m_Clearable` 默认关闭，仅在需要一键清空的输入框显式开启；短输入框、纯数值框不放清除叉，整块可替换的多行词表/文本列表是例外（可保留清除叉），不可交互（只读或弹层禁用）时槽位也不保留；与尾部动作共存由 `m_AllowClearWithTrailingAction` 显式打开，开启后清除叉让到动作左侧。共用表面 `ui_widget::SButtonSurfaceOptions::m_UseCallerRadius` 决定是否保留调用方圆角。设置页同行动作走 `ResolveSettingsInputActionsLayout` + `SSettingsInputActionsLayout`（`src/game/client/QmUi/SettingsPageLayout.h`），图标走 `CUi::DoButton_QmIcon`。关键词规则的单个输入框在右端用尾部动作切换正则模式，关闭时透明底、悬浮时描边，开启时通过 `m_TrailingActionSelected` 常驻主题选中底色和描边，并按合成底色解析图标对比度；保留模式 tooltip；删除动作属于列表行尾，不进入输入框动作带。
+- 清除与撤销：可清除的输入框单击 X 即清空。`ui_widget::InputField` 在同一槽位将叉的笔画变形为撤销箭头（8 秒内有效，强调色），撤销后反向变形。动画遵循全局动效等级，按钮动作即时生效。点击撤销或按 `Ctrl+Z` 恢复清空前的正文、光标与选区。密码框失去焦点且处于隐藏态时丢弃其文字历史。输入框内的 `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 优先撤销该框自己的文字历史；字段没有历史时，才交给当前菜单/设置页的页面级撤销，且只在菜单活动时生效，切页或离开菜单即清空。实际删除列表条目或清空已保存的规则仍须先确认。
 - 禁止的反面写法：调用点用固定像素逐个切右侧按钮；按钮与输入框紧贴；为同行图标另设行高；图标开关缺少选中态或 tooltip；输入框内共存的清除叉与尾部动作之间保留 gap，或让两颗图标各自显示圆形 hover 底。
 
 ### 3.9b 全局悬浮搜索栏（Global search bar）
@@ -571,10 +573,24 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 #### 列表行尾动作（trailing row action）
 
-- 定义：胶囊行内的单个行尾图标动作（删除、移除等）独立接收点击，整行仍保留选中反馈；动作只在当前行被选中或指针悬浮在该行时出现，静止态不画按钮也不抢宽度。不可执行的保护行（内置预设、固定兜底组等）连动作槽都不保留，行文本直接吃满可用宽度。
+- 定义：胶囊行内的单个行尾图标动作（删除、移除等）独立接收点击，整行仍保留选中反馈；默认只在当前行被选中或指针悬浮在该行时出现，静止态不画按钮也不抢宽度。不可执行的保护行（内置预设、固定兜底组等）连动作槽都不保留，行文本直接吃满可用宽度。
 - 唯一实现：给 `CListBox::DoNextItem` 传入动作边长，用同一边长调用 `CListboxItem::TrailingAction` 排版；点击与外观统一走 `ui_widget::DoListRowAction`（`src/game/client/QmUi/UiButtons.cpp`，内部复用 `DoIconButton` 的透明底、悬浮描边与圆形反馈）；边长与图标墨迹取 `ui_token::list::TrailingActionSize(BodySize)` / `TrailingActionIconSize(BodySize)`（`src/game/client/QmUi/UiTokens.h`，`ui_token::list`），调用点不再各传一套 `IconSize`。`SelectionHitRect` 将行选择与双击限制在按钮左侧。
-- **列表删除按钮（List Row Delete）**：可删除条目在整行悬浮或选中时显示垃圾桶，并过渡显隐；隐藏时不接受输入。统一用 `ui_widget::DoListRowDelete`，整行与按钮命中矩形分别传入。内置和只读条目省略删除动作。
+- **列表删除按钮（List Row Delete）**：可删除条目默认在整行悬浮或选中时显示垃圾桶，并过渡显隐；隐藏时不接受输入。只有明确需要常显的列表才传 `AlwaysVisible = true`。统一用 `ui_widget::DoListRowDelete`，整行与按钮命中矩形分别传入；图标与悬浮描边按行实际底色选择高对比前景，常态保持透明；点击先弹锚定在垃圾桶旁的 `QmPopconfirm` 二次确认，确认后才返回 `true`。内置和只读条目省略删除动作。
 - 禁止的反面写法：在整行双击热区上叠放试听按钮，依赖绘制顺序决定是否执行替换；同一列表里一处走 `DoButton_QmIcon`、一处走 `DoIconButton` 并各写一个图标字号；调用方自行开关垃圾桶绘制，导致退出时动画中断；给内置或不可删行留删除动作槽。
+
+#### 条目列表编辑器（Entry List Editor）
+
+- 定义：设置卡内「标题 + 右上角添加 + 可选条目列表 + 行尾垃圾桶」的完整列表段。默认没有选中行；添加条目后由调用点创建数据、选中新条目并请求滚动到该行，详情表单由调用点紧跟在列表下方绘制并按需聚焦对应输入框。
+- 唯一实现：`qm_entry_list_editor::{SMetrics, SOptions, SItem, FRowRenderer, SLayout, SResult, SState, ResolveLayout, ResolveHeight, Do}`（`src/game/client/QmUi/QmEntryListEditor.h/.cpp`）。列表本体走 `CListBox`，行尾删除走 `ui_widget::DoListRowDelete`（默认仅选中或悬浮时显示，透明底，点击后二次确认），右上角动作走 `ui_widget::DoIconButton`；行高、可见行数、容器内边距与行距全部取 `ui_token::list::*` 或调用点传入的 `SMetrics`。`SItem::m_CanDelete` 声明逐行删除权限，可保护内置项并允许自定义项删除；`SOptions::m_AlwaysShowDelete` 仅用于有明确需求的常显列表。`SOptions::m_RowRenderer` 提供自定义行内容（图标、多列、预览），不设时组件绘制标题/副标题两行；`SOptions::m_ShowHeader` 允许宿主在独立工具栏承载标题和动作；`SOptions::m_HasSecondaryAction` 可提供迁移等次要动作。`SOptions::m_pDeleteConfirmMessage` 覆盖确认文案。`SState::ScrollToSelected` 供添加后滚动到新选中项。列表不负责数据持久化，也不替业务输入框决定焦点目标。
+- 接入点：关键词回复的关键词规则列表（`QmCardCatalogKeywordReply.cpp`）；TClient 绑定菜单的预设列表与选项列表（`QmCardCatalogTClientBindWheel.cpp`）。绑定菜单预设里身份、聊天、资源为不可删除项，自定义预设可删除。
+- 禁止的反面写法：为同一段列表分别写一份标题行、添加按钮与删除按钮；把删除做成行内减号或铅笔；在列表行里塞可编辑输入框；详情表单自己再画一份标题栏；空列表不留空态行高；调用点自行拼 `CListBox` 的可见行数与 `PaddedRowsHeight` 导致测量/绘制不一致；初始化时擅自选中首项；将所有行统一设为可删或不可删而忽略 `SItem::m_CanDelete`。
+
+#### 文本切换过渡（Text Swap Transition）
+
+- 定义：同一位置的内容从一个文本换到另一个文本时，旧文本淡出上移、新文本自下方淡入。只有**内容身份**变化才启动过渡；同一身份下逐字编辑是原地更新，不逐键闪烁。测量/只读趟只读进度不推进，一帧多趟出图读到同一进度；动效等级 0 直接落位。
+- 唯一实现：`qm_text_swap::{SState, SBinding, Resolve, SlideDistance, FromOffsetY, ToOffsetY, DrawInputEcho}`（`src/game/client/QmUi/QmTextSwap.h/.cpp`）；时长与曲线取 `ui_token::motion::TEXT_SWAP`，位移取 `ui_token::text_swap::SLIDE` / `SLIDE_REDUCED`。输入框接入时由 `ui_widget::SInputFieldOptions::m_TextAlpha` / `m_TextOffsetY` 透传到 `CUi::SEditBoxRenderOptions`，旧文本统一由 `DrawInputEcho` 按同一内容矩形叠画；旧文本透明度走 `CUiScopedControlAlphaScale`，与从属行显隐同一条退场路径，禁止在调用点手写正文/描边两套 alpha。普通标签可直接读取 `SBinding` 的进度与偏移。
+- 接入点：关键词回复的规则详情关键词/回复输入框（`QmCardCatalogKeywordReply.cpp`，选中规则变化时交叉过渡）；TClient 绑定菜单详情输入框（`QmCardCatalogTClientBindWheel.cpp`，选中不同选项时交叉过渡）。列表行自定义渲染通过 `qm_entry_list_editor::SOptions::m_RowRenderer` 接入。
+- 禁止的反面写法：用 `CLineInput::Set` 直接瞬切并假装有过渡；按文本哈希而不是内容身份启动动画（逐字输入会整行闪烁）；在测量趟推进轨道导致同一帧两层读到不同进度；只淡入新文本而不淡出旧文本（中间会出现空白帧）；为每个列表行各写一份计时器而不复用组件。
 
 - 定义：行式或网格式可滚动集合，行反馈（选中/悬浮）由主题派生，容器内边距与「悬浮是否带描边」都是显式能力。
 - 唯一实现：`CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetItemSelectionInset`、`SetRowFeedbackBorder`、`SetDeferredItemFeedback` + `DrawItemFeedback`、`SetFillViewportHeight`、`SetWheelStepScale`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`DoAutoSpacing`；入场动画 `CQmListEntryAnimation` + `QmListBoxShouldStartEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）；反馈色 `Ui()->QmControlTheme().m_Selected`；悬浮描边 `ui_token::feedback::HOVER_BORDER`；行档 `ui_token::list::RowRadius/RowInsetX/ContainerPadding/PaddedRowsHeight/ROW_SPACING/GRID_SPACING`。`SetWheelStepScale` 只缩放该列表的滚轮位移，不改键盘 PageUp/Down 翻页行数、不改全局 `qm_ui_scroll_step`——高行网格（皮肤列表）用来把「每格两行」降为「每格一行」。`SetDeferredItemFeedback` 让调用方在 `DoNextItem` 之后用**卡片矩形**调 `DrawItemFeedback`（多列网格的格子矩形里含行距与行内退，按格子画反馈会比卡片大一圈）；`SetFillViewportHeight` 让容器**始终占满调用方给的矩形**：条目不足一屏、或最后一行只剩半行，都不收高度（收高度会让面板底部留一条没画到的空档，截图画廊两种情形都撞上过）。**卡片尺寸只由列宽决定**：`QmResolveGalleryRowHeight(CellWidth, CaptionHeight, PreviewAspect)` 按「预览图固定宽高比 + 说明行固定高」算行高，窗口变宽卡片等比变大；面板高度只决定这一屏放得下几行，**末行可以只露一截**（滚动列表的正常形态），超出的内容交给滚动条。禁止按可用高度反推或均分行高去「铺满面板」——那会把卡片拉伸变形，一屏反而只放得下两行（实机反馈「为啥面板只允许两行」）。多列网格的**格间距取 `GRID_SPACING`（12，一档真正的间距）**，不要沿用行胶囊那半档 `ROW_SPACING`（2.5）——卡片是独立视觉件，半档缝会让整片网格贴成一整块；卡片内的文件夹图标先定**墨迹高**（预览区高度的 34%，夹在 18~64）再按 `QmIconInkFontSize` 反算字号，不能拿字号上限当尺寸（旧实现卡 26，大卡片里图标又小又空）。

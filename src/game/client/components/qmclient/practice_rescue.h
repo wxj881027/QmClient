@@ -5,12 +5,81 @@
 
 #include <game/gamecore.h>
 
+#include <cmath>
+
 // 快速练习 /r 的判定规则，逐条对齐服务器 CCharacter::TrySetRescue 与 Rescue。
 // 救援点只在下面四个条件同时成立时刷新；这里不看 m_FreezeTime——被普通冻结但已经
 // 落在平台上的情况，服务器同样会刷新救援点，于是 /r 的结果是就地解冻。
 inline bool QmPracticeCanSetRescuePoint(bool InFreeze, bool DeepFrozen, bool Grounded, bool InFreezePickup)
 {
 	return !InFreeze && !DeepFrozen && Grounded && !InFreezePickup;
+}
+
+// 与 CFastPractice::IsFrozenState 同源：普通冻结计时、深冻、活冻或核心仍带
+// 冻结结束标记都算冻结。放到这里是为了让 /r 命令层和自动救援点采样共用。
+inline bool QmPracticeIsFrozenForRescue(int FreezeTime, bool DeepFrozen, bool LiveFrozen, int FreezeEnd)
+{
+	return FreezeTime > 0 || DeepFrozen || LiveFrozen || FreezeEnd != 0;
+}
+
+// 练习模式的救援点刷新规则。与服务器 TrySetRescue 有意不同：服务器只看
+// “当前是否踩在冻结 tile 上”，被冻住后即使落到普通地面也会继续覆盖救援点；
+// 在练习里这会把水/冻结中的 /r 变成原地解冻，回不到冻结前的平台。冻结期间
+// 保留旧救援点，才能让 /r 真正把人送回上一个安全平台。
+inline bool QmPracticeCanRefreshRescuePoint(bool Frozen, bool InFreeze, bool DeepFrozen, bool Grounded, bool InFreezePickup)
+{
+	return !Frozen && QmPracticeCanSetRescuePoint(InFreeze, DeepFrozen, Grounded, InFreezePickup);
+}
+
+// 角色碰撞盒是否与冻结/死亡 tile 体积重叠。只看中心点会漏掉“脚踩在岸上、
+// 身体已经泡进水里”的情况：此时 m_IsInFreeze 仍可能是 false，救援点会被
+// 刷新到水边。这里按完整物理盒采样中心、四角与四边中点。
+template<typename F>
+inline bool QmPracticeBoxTouchesPenaltyVolume(vec2 Position, float BoxSize, F &&IsPenaltyAt)
+{
+	if(!std::isfinite(Position.x) || !std::isfinite(Position.y) || !std::isfinite(BoxSize) || BoxSize <= 0.0f)
+		return false;
+	const float Half = BoxSize * 0.5f;
+	const vec2 aSamples[] = {
+		{0.0f, 0.0f},
+		{-Half, -Half},
+		{Half, -Half},
+		{-Half, Half},
+		{Half, Half},
+		{0.0f, -Half},
+		{0.0f, Half},
+		{-Half, 0.0f},
+		{Half, 0.0f},
+	};
+	for(const vec2 Offset : aSamples)
+	{
+		if(IsPenaltyAt(Position + Offset))
+			return true;
+	}
+	return false;
+}
+
+// 练习救援点的刷新计划。站地时只记录“当前平台待定点”，不立刻覆盖 /r 的落点；
+// 离开地面（跳跃/走出边缘/被冻结）才把上一帧的站立点固定为救援点。这样落在
+// 新平台上不会把 /r 改成新平台，/r 回的是“上一个平台”。
+struct SQmPracticeRescueRefreshPlan
+{
+	bool m_CaptureGround = false;
+	bool m_SeedRescue = false;
+	bool m_PromoteGround = false;
+};
+
+inline SQmPracticeRescueRefreshPlan QmPlanPracticeRescueRefresh(bool SafeGround, bool HasGroundTee, bool HasRescueAuto)
+{
+	SQmPracticeRescueRefreshPlan Plan;
+	if(SafeGround)
+	{
+		Plan.m_CaptureGround = true;
+		Plan.m_SeedRescue = !HasRescueAuto;
+		return Plan;
+	}
+	Plan.m_PromoteGround = HasGroundTee;
+	return Plan;
 }
 
 struct SQmPracticeRescueDecision

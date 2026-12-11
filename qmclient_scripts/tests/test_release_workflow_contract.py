@@ -151,6 +151,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 
 		self.assertIn("qmclient_scripts/verify_windows_package.py", workflow)
 		self.assertIn("--tools-manifest build/qmclient-archive-tools.txt", workflow)
+		self.assertIn("--setup-source $setupSource", workflow)
 		# 该步骤会打印非 ASCII 文件名，而 Windows 运行器的 stdout 是 cp1252：
 		# 没有显式 UTF-8 输出时会以 UnicodeEncodeError 让构建失败。
 		step = workflow.index("Verify Windows update package contents")

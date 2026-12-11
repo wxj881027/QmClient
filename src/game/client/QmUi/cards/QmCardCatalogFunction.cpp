@@ -14,11 +14,6 @@
 #include <algorithm>
 #include <cmath>
 
-namespace qm_card_catalog
-{
-	bool KeywordReplyHasPendingInput();
-}
-
 void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
@@ -142,6 +137,8 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 		IUiContext ListInputCtx = SettingsUiContext("qmclient_block_words_input", UiScale);
 		ui_widget::SInputFieldOptions InputOptions;
 		InputOptions.m_Mode = ui_widget::EInputFieldMode::MULTILINE;
+		// 多行词表是整块可替换内容：宽输入框保留清除叉，走「再点确认」链路。
+		InputOptions.m_Clearable = true;
 		InputOptions.m_pPlaceholder = Localize("Separate with commas");
 		InputOptions.m_FontSize = BodySize;
 		InputOptions.m_LineSpacing = InputLineSpacing;
@@ -269,6 +266,9 @@ namespace qm_card_catalog
 		case EQmModuleId::Gores:
 			Add(Id, "qm:gores", "Gores Mode", "Gores auto weapon switch", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionGoresContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
 			return true;
+		case EQmModuleId::AxiomGores:
+			Add(Id, "qm:axiom_gores", "Axiom Server (Gores)", "Axiom server moving tiles and login", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionAxiomGoresContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
+			return true;
 		case EQmModuleId::KeyBinds:
 			Add(Id, "qm:key_binds", "Key Bindings", "Common key bindings", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionKeyBindsContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth); });
 			return true;
@@ -331,7 +331,6 @@ namespace qm_card_catalog
 		}
 		case EQmModuleId::QiaFen:
 			Add(Id, "qm:qiafen", "Keyword Reply", "I am a robot", [pMenus, UiScale, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionKeywordReplyContent(pMenus, Content, UiScale, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
-			Out.m_HasPendingPreLayoutInput = KeywordReplyHasPendingInput;
 			return true;
 		case EQmModuleId::PieMenu:
 			Add(Id, "qm:pie_menu", "Pie Menu", "Quick action menu for players", [pMenus, UiScale, LineHeight, BodySize, LineSpacing, LabelWidth, ButtonHeight, CardPadding, CardCornerRadius, ReadOnly](CUIRect &Content) {

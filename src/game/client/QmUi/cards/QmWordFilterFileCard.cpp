@@ -28,7 +28,7 @@ void CMenus::RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, floa
 	if(Flow.Control("word-filter-file-label", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		Ui()->DoLabel(&Row, Localize("Word list file"), BodySize, TEXTALIGN_ML);
 	IUiContext Context = SettingsUiContext(Streamer ? "streamer_word_file" : "chat_word_file", CurrentSettingsContentMetrics().m_UiScale);
-	if(Flow.Control("word-filter-file-path", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)) && ui_widget::InputField(Context, &Input, Row, "", BodySize) && Flow.Input() && !Ui()->RenderOnly())
+	if(Flow.Control("word-filter-file-path", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)) && ui_widget::InputField(Context, &Input, Row, "", BodySize, nullptr, true) && Flow.Input() && !Ui()->RenderOnly())
 	{
 		str_copy(pPath, Input.GetString(), sizeof(g_Config.m_QmBlockWordsFile));
 		GameClient()->m_Chat.ReloadWordFilterFile(Streamer, false);

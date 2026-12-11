@@ -93,7 +93,8 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		// 预测相关行已从「游戏玩法」搬到 DDNet 页「网络补偿」子页签的「客户端预测」卡：
 		// 查询必须命中新卡，而不是继续指向搬走行的旧卡。
 		{"cl_predict_events", "deck:ddnet-prediction"},
-		{"Axiom dummy password", "qm:gores"},
+		{"Axiom dummy password", "qm:axiom_gores"},
+		{"qm_axiom_auto_login", "qm:axiom_gores"},
 		{"qm_ime_auto_manage", "qm:ime"},
 		{"qm_auto_accept_team_invite", "qm:mini_features"},
 		{"Show dummy position in movement info HUD", "deck:appearance-hud-ddrace"},
@@ -205,7 +206,10 @@ TEST(QmCatalogSearch, EveryKnownBindActionIsSearchableInItsGroupCard)
 	{
 		SCOPED_TRACE(Action.m_pLabel);
 		ASSERT_LT((int)Action.m_Group, (int)EBindOptionGroup::NUM);
-		const char *pExpected = s_apBindGroupCardStableIds[(int)Action.m_Group];
+		const auto *pGroupCard = qm_card_registry::FindByStableId(s_apBindGroupCardStableIds[(int)Action.m_Group]);
+		ASSERT_NE(pGroupCard, nullptr);
+		const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pGroupCard, Model);
+		const char *pExpected = Target.m_pStableId;
 		const auto Results = qm_card_registry::SearchCards(Action.m_pLabel, Model);
 		const auto It = std::find_if(Results.begin(), Results.end(), [pExpected](const auto &Result) {
 			return str_comp(Result.m_pStableId, pExpected) == 0;
@@ -857,7 +861,7 @@ TEST(QmCatalogSearch, LocateResultsReachTheReorganizedDecks)
 		{"cl_run_on_join", "deck:ddnet-miscellaneous", "ddnet"},
 		{"qm_execute_on_join_delay", "deck:ddnet-miscellaneous", "ddnet"},
 		{"qm_nameplate_ping_circle", "deck:appearance-name-plate-settings", "appearance-name-plate"},
-		{"qm_tooltip_font_size", "deck:graphics-interaction", "graphics-visual"},
+		{"qm_text_caret_style", "deck:graphics-interaction", "graphics-visual"},
 		{"cl_showhud_key_status_reset", "deck:appearance-hud-ddrace", "appearance-hud"},
 		{"qm_auto_reply_muted_message", "qm:qiafen", "qm-social"},
 		{"qm_cursor_in_spec_alpha", "deck:appearance-hud-main", "appearance-hud"},

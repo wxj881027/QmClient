@@ -64,7 +64,7 @@ CUi::EPopupMenuFunctionResult CTranslateSettingsPopup::Render(void *pContext, CU
 		NTranslateUi::CommitLanguage(g_Config.m_QmTranslateOutgoingTarget, sizeof(g_Config.m_QmTranslateOutgoingTarget), Outbound, NewOutbound);
 	if(Active && !State.m_pUi->RenderOnly())
 		NTranslateUi::NormalizeBackend(g_Config.m_QmTranslateBackend, sizeof(g_Config.m_QmTranslateBackend));
-	const auto Backends = NTranslateUi::NamesWithCustom(NTranslateUi::BackendNames());
+	const auto Backends = NTranslateUi::BackendNames();
 	const int Backend = NTranslateUi::BackendIndexForDisplay(g_Config.m_QmTranslateBackend);
 	const int NewBackend = Panel.DropdownRow(State.m_BackendLabel, Localize("Translation service"), Backend, Backends.data(), Backends.size(), State.m_BackendDropdown);
 	if(Active && !State.m_pUi->RenderOnly())

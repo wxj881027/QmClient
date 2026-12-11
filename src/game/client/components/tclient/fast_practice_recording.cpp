@@ -120,6 +120,13 @@ void CFastPractice::OnPracticePositionJump()
 {
 	// 位置突变只切录制段，不动计时：练习计时统计的是整段练习会话的时长，
 	// /r、传送和死亡回退不应把它清零。
+	// 传送会换到另一块平台：上一帧的“待固定地面点”属于旧位置，不能在新位置
+	// 起跳时被误固化成救援点。
+	for(auto &State : m_aPracticeCommandState)
+	{
+		State.m_HasGroundTee = false;
+		State.m_GroundTee = {};
+	}
 	// 低频诊断点：位置突变必须切段，否则 /pg 出来的线路会带一道穿墙直线。
 	dbg_msg("fast_practice", "segment boundary: frames=%d events=%d switches=%d",
 		GameClient()->m_LocalWorld.CurrentFrameCount(), GameClient()->m_LocalWorld.CurrentEventCount(),

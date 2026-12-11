@@ -715,7 +715,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 				if(!Input.IsActive() && str_comp(Input.GetString(), Effective) != 0)
 					Input.Set(Effective);
 
-				if(ui_widget::InputField(TClientConfigTextInputCtx, &Input, Controls, nullptr, EditBoxFontSize))
+				if(ui_widget::InputField(TClientConfigTextInputCtx, &Input, Controls, nullptr, EditBoxFontSize, nullptr, true))
 				{
 					const char *NewVal = Input.GetString();
 					if(str_comp(NewVal, pStr->m_pStr) == 0)

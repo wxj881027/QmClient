@@ -647,6 +647,9 @@ Add a queue preset
 Add a rcon key
 == 添加 rcon 键
 
+Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+== 在关键词规则列表右上角添加规则，在列表下方编辑关键词和回复内容，然后打开列表上方的「启用关键词回复」并设置「自动回复冷却」。
+
 Add a server as a favorite
 == 将服务器添加为收藏夹
 
@@ -740,9 +743,6 @@ Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 == 敌对列表按玩家名或分组匹配；「隐藏敌人聊天」「屏蔽敌人」在绘制前过滤聊天、替换名字为 ID 并使用默认皮肤；「计分板」「观战」「战队名」开关决定标记出现在哪些界面。列表只存在本地。
 
-Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-== 规则列表每行保存关键词、可选正则和回复文本；聊天命中后按冷却发送回复，可指定由分身发送。规则按顺序匹配，冷却对所有规则共用。
-
 Add the entire clan '%s' to '%s'
 == 将整个战队「%s」加入「%s」
 
@@ -811,9 +811,6 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 调整日志文件中的信息量（-3 = 无，-2 = 仅错误，-1 = 警告，0 = 信息，1 = 调试，2 = 跟踪）
-
-Adjust main-world ghost visibility and the fast practice timer
-== 调整主世界影子的可见性和快速练习计时器
 
 Adjust mouse sensitivity and cursor limits
 == 调整鼠标灵敏度和光标限制
@@ -1150,6 +1147,9 @@ Appearance
 
 Appearance of help bubbles
 == 提示气泡外观
+
+Append Qia to my name after replying
+== 回复后在我的名字末尾加上「恰」
 
 Append saved word list chunk
 == 追加已保存的词表分段
@@ -1502,8 +1502,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == 游戏结束时自动创建 CSV
 
-Auto-enable after
-== 自动开启
+Auto-enable after joining
+== 进服后自动开启
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == 进图多少分钟后自动开启自杀保护（0 = 不自动开启）
@@ -1628,6 +1628,9 @@ Automatically launch Steam when the client is started externally, so Steam can t
 Automatically re-join team 0 after finish (only if unlocked).
 == 完赛后自动回到 0 队（仅未锁定时）
 
+Automatically reconnect when the server does not send map info after connecting
+== 连接后未收到服务器地图信息时自动重连
+
 Automatically record demos
 == 自动录制回放
 
@@ -1668,7 +1671,7 @@ Avg %.*f   ↓ %.*f   ↑ %.*f
 == 平均 %.*f ↓ %.*f ↑ %.*f
 
 Avoid accidental use of the kill command after crossing the start line.
-== Avoid accidental use of the kill command after crossing the start line.
+== 越过起点后防止误触自杀指令。
 
 Axiom API returned an error
 == Axiom API 返回错误
@@ -2751,7 +2754,7 @@ Choose when recording starts and how demos are named; playback speed and camera 
 == 「自动录制 demo」在对局中把服务器下发的原始网络数据写入文件，「最大 demo 数」到达上限后删除最旧文件。「回放长度」控制按 Esc 时保留的最近片段；「启用回放」「保存最佳成绩回放」决定是否落盘。「竞速影子」保存最佳成绩的移动轨迹，「影子透明度」「只保存更好成绩」控制显示和覆盖策略。
 
 Choose whether to lock the kill key or let it through after several quick presses.
-== Choose whether to lock the kill key or let it through after several quick presses.
+== 选择锁定自杀键，或在快速连按指定次数后允许自杀。
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 彩虹效果按时间循环色相，可分别作用于 Tee、他人、钩子和武器；速度控制循环快慢，模式决定渐变方式，旧队伍色开关决定是否保留原队伍配色。只改本地绘制。
@@ -2926,9 +2929,6 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == 「切换分身」连接或断开分身；「分身跳跃」「分身开火」「分身钩子」把对应输入直接写给分身；「复制操作」把当前移动与开火同步给分身。分身输入仍走正常客户端预测和服务器同步，切换键同时改变当前受控 Tee。
-
-Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
-== 点击操作旁的按键栏并按下你想使用的键。这些操作与练习菜单中显示的相同。
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 「赞成」「反对」分别把当前投票结果设为 yes 或 no，按下即发送一次，不改变已投出的票。投票窗口出现时按键才有效，窗口关闭后按键不会缓存。
@@ -3320,6 +3320,9 @@ Configure keyword-based automatic replies
 Configure laser shape, glow, and animation
 == 配置激光形状、辉光和动画
 
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== 配置 Axiom 服的移动方块与移动水预测、自动登录和官网入口。
+
 Configure nameplate text, badges, and visibility
 == 配置名称牌文字、标识和可见性
 
@@ -3396,7 +3399,7 @@ Confirm quit after game end (minutes, -1 off, 0 always)
 == 游戏结束后退出前弹出确认窗口（分钟，-1 关闭，0 始终打开）
 
 Confirm with repeated presses
-== Confirm with repeated presses
+== 连按确认
 
 Conic Bezier
 == 圆锥贝塞尔
@@ -4571,8 +4574,8 @@ disable
 Disable after picking up other weapons
 == 拿到其他武器时停用
 
-Disable client-side self-kill protection
-== Disable client-side self-kill protection
+Disable client-initiated self-kill (K key / kill command)
+== 禁用客户端发起的自杀（K 键 / kill 命令）
 
 Disable clipping
 == 禁用裁剪
@@ -4883,8 +4886,11 @@ Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
 == 拖动排序；右键或齿轮可管理分类
 
-Drag to the other list to show or hide this option
-== 拖到另一个列表即可显示或隐藏该选项
+Drag to the other list to hide this option
+== 拖到另一个列表以隐藏此选项
+
+Drag to the other list to include this option
+== 拖到另一个列表以显示此选项
 
 Dragger Inner Color
 == 光索实心颜色
@@ -5483,6 +5489,9 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == 为你当前队伍启用作弊，但将无法获得排名
 
+Enable client-initiated self-kill (K key / kill command)
+== 启用客户端发起的自杀（K 键 / kill 命令）
+
 Enable clip
 == 启用片段
 
@@ -5632,6 +5641,9 @@ Enable map compatibility mode using the specified bug (example: grenade-doubleex
 
 Enable mod weapon on %d: %s
 == 在 %d 上启用模组武器：%s
+
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== 可开启移动实体预测，或在实体层显示移动方块。开启自动登录后可分别填写主号和分身的密码。Axiom 官网提供注册和密码找回。
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == 启用 MySQL 后端而不是 SQLite 后端（当没有 MySQL 服务器可访问时，sv_sqlite_file 仍用作后备写入服务器）
@@ -8516,6 +8528,12 @@ Join the team of the specified player
 Join Tutorial Server
 == 进入教学服务器
 
+Join watchdog automatic reconnect attempts before giving up
+== 进服监控放弃前的自动重连次数
+
+Join watchdog timeout before reconnecting (milliseconds)
+== 进服监控等待重连的时间（毫秒）
+
 Join, version, rules, and help messages stay in chat instead of popups
 == 入服、版本、规则和帮助消息会留在聊天里，不弹出显示
 
@@ -8660,9 +8678,6 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移动、跳跃、开火和钩子的按键，还有镜头缩放和显示相关的快捷键。
 
-Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
-== 用于练习救援、检查点、重开练习世界、传送、录制和打开练习菜单的按键。
-
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 第二个 tee 的按键：切换到它、让它跳跃、开火或钩子，以及复制你的操作。
 
@@ -8671,6 +8686,9 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 
 Keys that select each weapon and step to the next or previous one.
 == 选择每种武器的按键，以及切换到下一件或上一件武器的按键。
+
+Keyword
+== 关键词
 
 Keyword reply
 == 关键词回复
@@ -8784,7 +8802,7 @@ Laser fire
 == 激光发射
 
 Laser glow intensity (0-80)
-== Laser glow intensity (0-80)
+== 激光光晕强度（0–80）
 
 Laser Opacity (0=transparent, 100=opaque)
 == 激光不透明度（0=完全透明，100=完全不透明）
@@ -9104,6 +9122,9 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == 字面
 
+Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+== 字面量：按 , ; | 分词并做大小写不敏感子串匹配。正则：把关键词编译为正则表达式。正则只作用于关键词，不作用于回复内容。
+
 Live director
 == 直播导播
 
@@ -9268,9 +9289,6 @@ Lock team
 
 Lock the team so other players cannot join directly
 == 锁定队伍，其他玩家不能直接加入
-
-Lock until protection is off
-== Lock until protection is off
 
 Locked
 == 锁定
@@ -9502,9 +9520,6 @@ Map preview rendering unavailable
 
 Map preview shows the entity layer only (hides textures)
 == 地图预览只显示实体层（隐藏贴图）
-
-Map Preview TODO
-== 地图预览待做
 
 Map preview unavailable
 == 地图预览不可用
@@ -9953,8 +9968,14 @@ Mixed
 Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 = keep it inside the app sandbox)
 == 仅移动端：下次启动时把崩溃报告复制到 Downloads/QmClient（0 = 保留在应用沙箱内）
 
+Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== 仅移动端：将此设备用作观战客户端，自动进入观战、忽略游戏操作并启用移动端观战控件。立即生效。
+
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == 手机观战取景方式：0=摇杆，1=拖动画面
+
+Mobile spectator client
+== 移动端观战客户端
 
 Mode
 == 模式
@@ -10949,8 +10970,8 @@ Notification text size
 Notify when friends come online
 == 好友上线提醒
 
-Notify when only one tee is still alive:
-== 当只剩一名存活者时提示：
+Notify when only one tee is still alive
+== 当只剩一名存活者时提示
 
 Notify when someone highlights you
 == 有人提及你时通知
@@ -11036,6 +11057,9 @@ On
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 一个键放多条命令时先确认顺序，避免后一条覆盖前一条的状态；改键后到总览里检查冲突。组合键不要和系统快捷键冲突。
 
+One-key toggle
+== 一键轮换
+
 Online
 == 在线
 
@@ -11099,6 +11123,9 @@ Only show skins available in Vanilla Teeworlds
 Only show when the other Tee is not on screen
 == 仅当另一个 Tee 不在屏幕上时显示
 
+Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+== 只有发出这条规则回复的账号会改名：你，或开启「使用分身回复」时的分身；触发关键词的发言者不会被改名。
+
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 先切到要改的角色再动颜色，避免改错对象；默认眼睛选正常或眨眼最不干扰，名称和战队保持简短。
 
@@ -11116,6 +11143,9 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 
 Opacity of freeze bars inside freeze
 == 解冻进度条不透明度
+
+Opacity of freeze stars inside freeze
+== 冻结区域内星星不透明度
 
 Opacity of other teams' tees and name plates
 == 其他队伍玩家与名牌的透明度
@@ -11319,7 +11349,7 @@ Outgoing language
 == 发送语言
 
 Outgoing translation target language code
-== 出站翻译目标语言代码
+== 发送消息的翻译目标语言代码
 
 Outline
 == 描边
@@ -11701,6 +11731,9 @@ Pie menu highlight tint (alpha controls tint strength)
 
 Pie menu opening and closing effects
 == 饼菜单开合效果
+
+Pie menu preview
+== 饼菜单预览
 
 Pie menu rename list (| separates entries; main,dummy renames both)
 == 饼菜单改名名单（| 分隔选项；C,D 同时改名，C 为本体，D 为分身）
@@ -12281,6 +12314,9 @@ Press "Select map" to choose a file, check the target server and player shown fo
 Press a key…
 == 按任意键…
 
+Press Ctrl+Z to undo and Ctrl+Y to redo
+== 按 Ctrl+Z 撤销，按 Ctrl+Y 重做
+
 Press ESC to close. Watch the scale-in spring on open.
 == 按 Esc 关闭。打开时观察缩放弹入动画。
 
@@ -12290,8 +12326,11 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == 按 F2 登录管理后，输入：change_map 地图名
 
+Press window
+== 连按窗口
+
 Press your kill key %d times quickly to confirm
-== Press your kill key %d times quickly to confirm
+== 快速连按自杀键 %d 次以确认
 
 Pressed hammer icon color
 == 卡锤按下颜色
@@ -12327,10 +12366,10 @@ Pressed: Something hookable
 == 按下后：可钩物体
 
 Presses needed to confirm a kill (at most 0.5 seconds between presses)
-== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== 确认自杀所需的连按次数（相邻两次最多间隔 0.5 秒）
 
 Presses to confirm
-== Presses to confirm
+== 确认所需次数
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == 先设好离开队伍，避免退出后回错队；自动锁队只在确定要跑单图时开。按键分开绑定，防止连按误切。
@@ -12603,19 +12642,22 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 == ProRes 档位覆盖：-1=自动（4:4:4 用 4444，其余用 HQ），0=Proxy，1=LT，2=422，3=HQ，4=4444，5=4444XQ
 
 Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
-== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== 越过起点后防止误触自杀指令。快速练习的重置操作优先。
 
 Protect names and skins while streaming
 == 直播时保护名称和皮肤
 
+Protection mode
+== 保护模式
+
 Protection off key
-== Protection off key
+== 关闭保护键
 
 Protection on key
-== Protection on key
+== 开启保护键
 
 Protection only applies after crossing the start line. Fast practice still resets normally.
-== Protection only applies after crossing the start line. Fast practice still resets normally.
+== 保护在越过起点后生效，快速练习仍可正常重置。
 
 PTT release delay (ms)
 == PTT 释放延迟（毫秒）
@@ -13174,6 +13216,9 @@ Regex
 
 Region
 == 地域
+
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== 先在 Axiom 官网注册，再填写密码。建议仅在 Axiom 服启用移动实体预测，遇到异常时请关闭。
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == 向主服务器注册服务器以进行公开列表，还可以接受要注册的以逗号分隔的协议列表，例如“ipv4，ipv6”
@@ -14448,16 +14493,16 @@ Self-kill on
 == 开启自杀
 
 Self-kill protection disabled
-== Self-kill protection disabled
+== 已关闭自杀保护
 
 Self-kill protection enabled
-== Self-kill protection enabled
+== 已开启自杀保护
 
 Self-kill protection enabled automatically
 == 自杀保护已自动开启
 
 Self-kill protection mode (0 = locked, 1 = repeated presses)
-== Self-kill protection mode (0 = locked, 1 = repeated presses)
+== 自杀保护模式（0 = 锁定，1 = 连按确认）
 
 Send & Receive
 == 收发
@@ -14527,6 +14572,9 @@ Sensitivity only
 
 Separate Dynamic Island
 == 灵动岛分离
+
+Separate enter and leave keys
+== 双按键切换
 
 Separate with commas
 == 用 , 分隔
@@ -15479,8 +15527,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == 决定是否显示其他玩家的大表情和发射表情，并选择打开表情发射器的按键。
 
-Show original text below outgoing translation
-== 在出站译文下方显示原文
+Show original text below translations
+== 下方显示原始信息
 
 Show other players' coordinates
 == 显示他人坐标
@@ -15788,8 +15836,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == 在主菜单偶尔显示赞助提醒
 
-Show the original text locally below translated outgoing messages
-== 发送译文后，在自己的聊天窗口里把原文显示在译文下方。服务器和其他玩家只收到译文。
+Show the original text below translated messages (local display only)
+== 下方显示原始信息；仅影响本地显示，服务器和其他玩家只收到译文。
 
 Show the pet
 == 显示宠物
@@ -16346,8 +16394,14 @@ Solo split enter key
 Solo split key
 == 单刷模式按键
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== 单刷模式按键布局（0：一键轮换，1：双按键切换）
+
 Solo split leave key
 == 单刷模式出队按键
+
+Solo split toggle key
+== 单刷模式轮换按键
 
 Some fonts could not be loaded. Check the local console for details.
 == 未能加载某些字体。检查本地控制台以获取详情。
@@ -17111,6 +17165,9 @@ TClient
 TClient Developers
 == TClient 开发人员
 
+TClient HUD
+== TClient HUD
+
 Tclient settings card ordering (format: id:col:order; semicolon-separated)
 == Tclient 设置卡片排序（格式 id:col:order; 分号分隔）
 
@@ -17517,7 +17574,7 @@ The auth level you need to tele others
 == 将其他玩家传送所需的权限等级
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
-== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== 进入地图后开始计算自动开启的延时。快速练习重置和服务器指令仍然有效。
 
 The bind menu is full.
 == 绑定菜单已满。
@@ -18044,9 +18101,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == 输入 /settings 加设置名即可查看服务器设置。可用设置有：
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== 跑图防误触：用上方两行绑定开关键，需要自杀时先按开启键再按 K；服务端命令不受影响
-
 To save all players in your team have to be alive and not in '/spec'
 == 要保存队伍，队内所有玩家都必须存活且不能处于 '/spec'
 
@@ -18127,6 +18181,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == 切换计分板光标
+
+Toggle self-kill protection
+== 切换自杀保护
 
 Toggle solo split mode
 == 切换单刷模式
@@ -18311,8 +18368,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == 由于主播模式，隐藏翻译文本
 
-Translated text size
-== 译文字号
+Translated/original text size
+== 下方的译文/原文字号
 
 Translating to %s...
 == 正在翻译为 %s……
@@ -18365,6 +18422,15 @@ Transmit without holding the talk key when the microphone level reaches or excee
 transmits your player name to info.ddnet.org
 == 会将玩家昵称发送到 info.ddnet.org
 
+Treat this device as a spectator client
+== 将此设备用作观战客户端
+
+Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== 将此设备用作仅观战客户端，自动进入观战、忽略游戏操作并使用移动端观战控件。立即生效。
+
+Treats this phone or tablet as a spectator-only client.
+== 将此手机或平板用作仅观战客户端。
+
 Trigger key
 == 触发键
 
@@ -18415,6 +18481,9 @@ Tune zone (map / override)
 
 Tuning parameter
 == 调校参数
+
+Turn it off to play normally; the switch applies immediately without restarting the client.
+== 关闭后可正常游玩。此开关立即生效，无需重启客户端。
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 关闭“显示主世界影子”会隐藏服务器上的所有 Tee，包括其他玩家。开启时，可以用不透明度滑条调整它们的可见程度。在“控制”中打开“快速练习”，即可为练习菜单中的命令绑定按键。
@@ -18484,6 +18553,9 @@ Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low value
 
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 == 「队伍 Tee 光晕」按竞速队伍给 Tee 外圈着色；「强度」控制光晕亮度，「光晕大小」控制外扩半径。无队伍的 Team 0 可关闭、跟随 Tee 颜色、使用自定义色或彩虹。光晕在本地绘制，不改变皮肤文件。
+
+Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== 在「设置 → 控制」中开启「将此设备用作观战客户端」，即可自动进入观战、忽略游戏操作并显示移动端观战控件。
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == 切枪动画在武器切换时按持续时间、滑入距离、旋转角度和缓动播放，作用范围可选自己、本地加分身或全部玩家；换弹动画按概率触发翻转。「锤子跟随光标」让锤子持续朝向鼠标，即使两个动画都关闭也生效。动画只改绘制。
@@ -18994,9 +19066,6 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 冻结时使用固定预测量
-
-Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
-== 把重开键放在容易按到的位置，并让录制键与移动按键分开。
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 使用另一套 antiping 平滑算法，与 cl_antiping_smooth 不兼容
@@ -21030,6 +21099,10 @@ Alpha value of the envelope.
 == 动画的不透明度值。
 
 [Editor]
+An entity background export is already running.
+== 实体背景导出正在进行。
+
+[Editor]
 Angle
 == 角度
 
@@ -21946,6 +22019,10 @@ Entities: %s
 == 实体：%s
 
 [Editor]
+Entity background image exported to '%s'.
+== 实体背景图已导出到「%s」。
+
+[Editor]
 Envelope
 == 动画
 
@@ -22126,6 +22203,14 @@ Export
 == 导出
 
 [Editor]
+Export background
+== 导出背景
+
+[Editor]
+Export entity background
+== 导出实体背景
+
+[Editor]
 Export the image to a separate file.
 == 将图像导出为单独的文件。
 
@@ -22174,12 +22259,24 @@ Failed to create the folder '%s'.
 == 无法创建文件夹“%s”。
 
 [Editor]
+Failed to create the temporary map folder.
+== 无法创建临时地图目录。
+
+[Editor]
 Failed to delete file '%s'. Check the local console for details.
 == 无法删除文件“%s”。查看本地控制台获取详细信息。
 
 [Editor]
 Failed to delete folder '%s'. Make sure it's empty first. Check the local console for details.
 == 无法删除文件夹“%s”。请先确保其为空。查看本地控制台获取详细信息。
+
+[Editor]
+Failed to export the entity background image to '%s'.
+== 无法将实体背景图导出到「%s」。
+
+[Editor]
+Failed to export the entity background image.
+== 无法导出实体背景图。
 
 [Editor]
 Failed to join: connection failed
@@ -22228,6 +22325,10 @@ Failed to open the directory '%s'.
 [Editor]
 Failed to open the link '%s' in the default web browser.
 == 无法在默认浏览器中打开链接“%s”。
+
+[Editor]
+Failed to save a temporary map for the entity background export.
+== 无法保存导出实体背景所需的临时地图。
 
 [Editor]
 Failed to save map to file '%s'.
@@ -23360,6 +23461,10 @@ Remove the sound from the map.
 [Editor]
 Remove unused envelopes
 == 删除未使用的导入
+
+[Editor]
+Render the background layers of the current map to an image.
+== 将当前地图的背景图层渲染为图像。
 
 [Editor]
 Replace
@@ -24816,6 +24921,34 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == 使用行为
+
+[Self-kill protection]
+Block
+== 拦截
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== 只影响客户端主动发出的 K / kill；服务端命令和地图死亡不受影响。
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== 在窗口内按 3 次 kill 确认；窗口过期后计数重置。
+
+[Self-kill protection]
+Self-kill protection: off
+== 自杀保护：关
+
+[Self-kill protection]
+Self-kill protection: on
+== 自杀保护：开
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== 切换：自杀保护
+
+[Self-kill protection]
+Triple press
+== 连按三次
 
 [Settings tab]
 Gameplay

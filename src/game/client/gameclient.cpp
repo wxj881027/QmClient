@@ -84,7 +84,6 @@
 #include <engine/favorites.h>
 #include <engine/friends.h>
 #include <engine/gfx/image_manipulation.h>
-#include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/graphics.h>
 #include <engine/map.h>
 #include <engine/serverbrowser.h>
@@ -93,6 +92,7 @@
 #include <engine/shared/csv.h>
 #include <engine/shared/protocol_ex.h>
 #include <engine/shared/qm_background_refresh.h>
+#include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/sound.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
@@ -782,8 +782,9 @@ void CGameClient::OnConsoleInit()
 	pConsole->Register("qm_hook_countdown_flow_style", "?i[value]", CFGFLAG_CLIENT, ConDiscardLegacyHookCountdownFlowStyle, nullptr, "");
 	pConsole->Register("team", "i[team-id]", CFGFLAG_CLIENT, ConTeam, this, "Switch team");
 	pConsole->Register("kill", "", CFGFLAG_CLIENT, ConKill, this, "Kill yourself to restart");
-	pConsole->Register("qm_self_kill_off", "", CFGFLAG_CLIENT, ConQmSelfKillOff, this, "Disable client-side self-kill protection");
-	pConsole->Register("qm_self_kill_on", "", CFGFLAG_CLIENT, ConQmSelfKillOn, this, "Enable self-kill protection");
+	pConsole->Register("qm_self_kill_off", "", CFGFLAG_CLIENT, ConQmSelfKillOff, this, "Disable client-initiated self-kill (K key / kill command)");
+	pConsole->Register("qm_self_kill_on", "", CFGFLAG_CLIENT, ConQmSelfKillOn, this, "Enable client-initiated self-kill (K key / kill command)");
+	pConsole->Register("qm_self_kill_toggle", "", CFGFLAG_CLIENT, ConQmSelfKillToggle, this, "Toggle self-kill protection");
 	pConsole->Register("ready_change", "", CFGFLAG_CLIENT, ConReadyChange7, this, "Change ready state (0.7 only)");
 	// 调试用：不计数、不写盘，直接预览启动赞助提醒浮层。
 	pConsole->Register("qm_sponsor_nudge_preview", "", CFGFLAG_CLIENT, ConQmSponsorNudgePreview, this, "Preview the sponsor reminder without changing the launch count");
@@ -1983,6 +1984,8 @@ void CGameClient::RecordDemoInputWheelEvent() const
 
 void CGameClient::OnInput(const IInput::CEvent &Event)
 {
+	const bool PreviousRepeat = m_QmInputDispatchRepeat;
+	m_QmInputDispatchRepeat = (Event.m_Flags & IInput::FLAG_REPEAT) != 0;
 	for(auto &pComponent : m_vpInput)
 	{
 		// Events with flag `FLAG_RELEASE` must always be forwarded to all components so keys being
@@ -1990,6 +1993,7 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 		if(pComponent->OnInput(Event) && (Event.m_Flags & ~IInput::FLAG_RELEASE) != 0)
 			break;
 	}
+	m_QmInputDispatchRepeat = PreviousRepeat;
 }
 
 void CGameClient::OnDummySwap()
@@ -3035,6 +3039,8 @@ void CGameClient::RenderQmMonitoringHud()
 	if(!g_Config.m_ClShowPerf)
 		return;
 
+	// 地图编辑器不会运行游戏组件的 OnRender，图表绘制时补上同一采样入口。
+	m_QmMonitoring.OnRender();
 	const SQmMonitoringHudLayout Layout = QmComputeMonitoringHudLayout(
 		Graphics()->ScreenWidth(),
 		Graphics()->ScreenHeight());
@@ -5138,7 +5144,11 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	const int PrevGameTick = Client()->PrevGameTick(g_Config.m_ClDummy);
 	const int CurGameTick = Client()->GameTick(g_Config.m_ClDummy);
 	const int PredictedLocalDummy = g_Config.m_ClDummy ^ m_IsDummySwapping;
-	for(int i = 0; i < MAX_CLIENTS; i++)
+	// 快速练习：这些快照属于主世界，其他 Tee 已被裁剪。二段跳粒子由分支
+	// 练习循环自己播放，不能在这里按主世界快照补播，否则会看到“看不见的
+	// Tee 在跳”。
+	const bool DetectSnapshotAirJumps = !m_FastPractice.Enabled();
+	for(int i = 0; i < MAX_CLIENTS && DetectSnapshotAirJumps; i++)
 	{
 		const auto &Character = m_Snap.m_aCharacters[i];
 		if(!Character.m_Active)
@@ -5635,8 +5645,14 @@ void CGameClient::OnPredict()
 
 	// 快速练习是平行世界：全服暂停不冻结练习，先由练习预测接管渲染。
 	// 服务器侧本地角色死亡/短暂失活时也必须继续推进分支，不能先被快照门挡掉。
-	if(m_FastPractice.Enabled() && m_FastPractice.OverridePredict())
-		return;
+	if(m_FastPractice.Enabled())
+	{
+		if(m_FastPractice.OverridePredict())
+			return;
+		// 旁观/服务器暂停时练习分支让出主预测循环。两个世界共用碰撞图，
+		// 先恢复主世界的激光门状态，避免远端玩家预测读到练习分支的开关状态。
+		m_GameWorld.ResetDoorCollision();
+	}
 
 	// we can't predict without our own id or own character
 	if(m_Snap.m_LocalClientId == -1 || !m_Snap.m_aCharacters[m_Snap.m_LocalClientId].m_Active)
@@ -5831,13 +5847,14 @@ void CGameClient::OnPredict()
 			vec2 Pos = pLocalChar->Core()->m_Pos;
 			int Events = pLocalChar->Core()->m_TriggeredEvents;
 
-			if(g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup())
+			// 练习旁观时这里跑的是主世界预测：Tee 已被隐藏，事件不能漏出来。
+			if(g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup() && !m_FastPractice.Enabled())
 				if(Events & COREEVENT_AIR_JUMP)
 				{
 					m_aLastPredictedAirJumpTick[Dummy] = Tick;
 					m_Effects.AirJump(Pos, 1.0f, 1.0f);
 				}
-			if(g_Config.m_SndGame && !m_SuppressEvents)
+			if(g_Config.m_SndGame && !m_SuppressEvents && !m_FastPractice.Enabled())
 			{
 				// QmClient: 这些本地角色核心事件声音在预测侧立即播放，
 				// 必须同时登记已处理屏障事件，否则快照确认路径会因为
@@ -5873,7 +5890,7 @@ void CGameClient::OnPredict()
 			m_aLastNewPredictedTick[!Dummy] = Tick;
 			vec2 Pos = pDummyChar->Core()->m_Pos;
 			int Events = pDummyChar->Core()->m_TriggeredEvents;
-			if(g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup())
+			if(!m_FastPractice.Enabled() && g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup())
 				if(Events & COREEVENT_AIR_JUMP)
 				{
 					m_aLastPredictedAirJumpTick[!Dummy] = Tick;
@@ -5882,7 +5899,14 @@ void CGameClient::OnPredict()
 		}
 
 		if(!QmFinishRegularPredictionTick(m_PredictedWorld, m_RegularPredictedWorld, FinalTickRegular,
-			   [this](int EventTick) { HandlePredictedEvents(EventTick); }))
+			   [this](int EventTick) {
+				   // 练习旁观时 OverridePredict 只推进分支并返回 false，本函数继续按
+				   // 服务器世界跑预测；这些事件属于主世界，Tee 已被隐藏，特效/枪声
+				   // 不能跟着漏出来。分支自己的事件由练习循环单独消费。
+				   if(m_FastPractice.Enabled())
+					   return;
+				   HandlePredictedEvents(EventTick);
+			   }))
 			return;
 		if(Tick == FinalTickRegular)
 		{
@@ -7207,10 +7231,10 @@ void CGameClient::SendKill()
 	const bool CopyMoves = g_Config.m_ClDummyCopyMoves != 0 && Client()->DummyConnected();
 	const int64_t Now = time_get();
 	if(Client()->State() == IClient::STATE_ONLINE &&
-		m_QmSelfKillProtection.BlocksKill(g_Config.m_ClDummy, CopyMoves, std::chrono::nanoseconds(Now)))
+		m_QmSelfKillProtection.BlocksKill(g_Config.m_ClDummy, CopyMoves, std::chrono::nanoseconds(Now), m_QmInputDispatchRepeat))
 	{
 		// 提示每秒最多刷一次，避免连按时刷屏。
-		if(m_QmSelfKillHintLastTime == 0 || Now - m_QmSelfKillHintLastTime >= time_freq())
+		if(!m_QmInputDispatchRepeat && (m_QmSelfKillHintLastTime == 0 || Now - m_QmSelfKillHintLastTime >= time_freq()))
 		{
 			m_QmSelfKillHintLastTime = Now;
 			char aBuf[256];
@@ -7229,7 +7253,7 @@ void CGameClient::SendKill()
 	CNetMsg_Cl_Kill Msg;
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);
 
-	if(g_Config.m_ClDummyCopyMoves)
+	if(CopyMoves)
 	{
 		CMsgPacker MsgP(NETMSGTYPE_CL_KILL, false);
 		Client()->SendMsg(!g_Config.m_ClDummy, &MsgP, MSGFLAG_VITAL);
@@ -7272,6 +7296,19 @@ void CGameClient::ConQmSelfKillOn(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameClient *pSelf = static_cast<CGameClient *>(pUserData);
 	pSelf->SetQmSelfKillProtection(true, true);
+}
+
+void CGameClient::ConQmSelfKillToggle(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameClient *pSelf = static_cast<CGameClient *>(pUserData);
+	const bool Enabled = !pSelf->m_QmSelfKillProtection.Enabled();
+	pSelf->SetQmSelfKillProtection(Enabled, false);
+	// 与 Gores / 禅模式一致：开启用红、关闭用绿；Echo 会解析并固化颜色码。
+	char aBuf[192];
+	str_format(aBuf, sizeof(aBuf), "%s%s",
+		Enabled ? "[[$FF7F7F]]" : "[[$A5FFA5]]",
+		Localize(Enabled ? "Self-kill protection: on" : "Self-kill protection: off", "Self-kill protection"));
+	pSelf->Echo(aBuf);
 }
 
 // 手动开关：同时写运行时状态与配置。配置是玩家的默认状态，
@@ -7476,6 +7513,13 @@ void CGameClient::UpdateHookCollTargets()
 			Target.m_Pos = PracticePos;
 			Target.m_Super = PracticeSuper;
 			Target.m_HookHitDisabled = PracticeHookHitDisabled;
+			continue;
+		}
+		// 分支世界裁剪了其他玩家：主世界快照里的 Tee 不在这条时间线上，
+		// 辅助线不能把它们当作可钩目标，否则会对着看不见/已裁掉的人停线变色。
+		if(m_FastPractice.PracticeWorldClockActive())
+		{
+			Target.m_Valid = false;
 			continue;
 		}
 		Target.m_Pos = HookCollTargetPosition(i, Intra);
@@ -8007,12 +8051,16 @@ void CGameClient::UpdateRenderedCharacters()
 			if(m_FastPractice.ResolvePracticeCharacterCore(i, &pPracticeCore, PracticeTick) && pPracticeCore)
 			{
 				m_aClients[i].m_Predicted = *pPracticeCore;
-				m_aClients[i].m_PrevPredicted = *pPracticeCore;
+				const CCharacterCore *pPrevPracticeCore = m_FastPractice.ResolvePracticePreviousCore(i);
+				m_aClients[i].m_PrevPredicted = pPrevPracticeCore ? *pPrevPracticeCore : *pPracticeCore;
 				pPracticeCore->Write(&m_aClients[i].m_RenderCur);
-				pPracticeCore->Write(&m_aClients[i].m_RenderPrev);
+				if(pPrevPracticeCore)
+					pPrevPracticeCore->Write(&m_aClients[i].m_RenderPrev);
+				else
+					pPracticeCore->Write(&m_aClients[i].m_RenderPrev);
 				m_aClients[i].m_IsPredicted = true;
 				m_aClients[i].m_IsPredictedLocal = true;
-				Pos = pPracticeCore->m_Pos;
+				Pos = pPrevPracticeCore ? QmPracticeInterpolatedPosition(*pPrevPracticeCore, *pPracticeCore, Client()->PredIntraGameTick(g_Config.m_ClDummy)) : pPracticeCore->m_Pos;
 				// 武器与挥锤相位不在核心字段里：旁观时反向预测（AntiPingGunfire）
 				// 不再接管，RenderCur 会保留服务器快照里的武器，分身会从锤子跳成手枪。
 				if(pPracticeChar)
@@ -8033,14 +8081,11 @@ void CGameClient::UpdateRenderedCharacters()
 			m_aClients[i].m_RenderCur.m_Emote = Emote;
 			m_aClients[i].m_RenderPrev.m_Emote = Emote;
 			// 冻结状态也只有分支世界知道：快照里的 FreezeEnd 属于服务器时间线。
-			// players/hud 在渲染阶段统一读 ClientData，因此在这里覆盖一次，冻结隐身、
-			// 解冻进度与 HUD 计数才会和分支里的实际碰撞状态一致。
+			// 本地/分身 Tee 的冻结皮肤与武器隐藏读 m_Predicted，HUD 读 ClientData；
+			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖。
 			if(pPracticeChar)
 			{
-				const CCharacterCore *pCore = pPracticeChar->Core();
-				m_aClients[i].m_FreezeEnd = pCore->m_FreezeEnd;
-				m_aClients[i].m_DeepFrozen = pCore->m_DeepFrozen;
-				m_aClients[i].m_LiveFrozen = pCore->m_LiveFrozen;
+				QmApplyPracticeRenderFreeze(m_aClients[i], QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
 			}
 		}
 		m_aClients[i].m_RenderPos = Pos;

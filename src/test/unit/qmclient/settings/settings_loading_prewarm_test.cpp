@@ -31,7 +31,8 @@ TEST(SettingsTextPlan, ReorganizedSettingTabsEachGetAPrewarmUnit)
 	for(int Tab : {CMenus::TEE_TAB_TEE, CMenus::TEE_TAB_EFFECTS, CMenus::TEE_TAB_PROFILES})
 		for(int Target : {0, 1})
 			EXPECT_EQ(CountTab(CMenus::SETTINGS_TEE, Tab, Target), 1);
-	EXPECT_EQ(std::count_if(vUnits.begin(), vUnits.end(), [](const auto &Unit) { return Unit.m_Kind == MENU_TEXT_PLAN_UNIT_TCLIENT_TAB; }), 4);
+	for(int Tab = 0; Tab < qm_tclient_cards::NUMBER_OF_TCLIENT_TABS; ++Tab)
+		EXPECT_EQ(CountTab(CMenus::SETTINGS_TCLIENT, Tab), 1);
 }
 
 TEST(SettingsLoadingPrewarm, AdvanceRequiresNoProgressToFinish)

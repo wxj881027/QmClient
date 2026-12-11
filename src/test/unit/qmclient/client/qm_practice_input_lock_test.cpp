@@ -49,6 +49,16 @@ TEST(QmPracticeInputLock, UnlockedSlotSendsNeutralInput)
 	EXPECT_EQ(Sent.m_TargetY, 0);
 }
 
+TEST(QmPracticeInputLock, CapturedWeaponRequestKeepsVisibleWeaponOnServer)
+{
+	CPracticeInputLock Lock;
+	ASSERT_TRUE(Lock.Capture(0, MakeInput(), WEAPON_HAMMER + 1));
+
+	CNetObj_PlayerInput Sent = {};
+	Lock.PrepareForSend(Sent, 0, true);
+	EXPECT_EQ(Sent.m_WantedWeapon, WEAPON_HAMMER + 1);
+}
+
 TEST(QmPracticeInputLock, PostPracticeSuppressionCountsDownPerSlot)
 {
 	CPracticeInputLock Lock;
@@ -65,16 +75,54 @@ TEST(QmPracticeInputLock, PostPracticeSuppressionCountsDownPerSlot)
 	Lock.PrepareForSend(Sent, 0, false);
 	EXPECT_EQ(Sent.m_Fire, 2);
 
-	// 槽位 0 的压制窗口已经用完，输入必须原样放行。
+	// 压制窗口用完但仍然按着开火：继续等到真实松开，不能把保持按下当成新的按下。
+	Sent = MakeInput();
+	Sent.m_Fire = 0;
+	Lock.PrepareForSend(Sent, 0, false);
+	EXPECT_EQ(Sent.m_Fire, 2);
+
+	// 槽位 0 已松开且压制窗口用完，下一 tick 输入必须原样放行。
 	Sent = MakeInput();
 	Lock.PrepareForSend(Sent, 0, false);
 	EXPECT_EQ(Sent.m_Fire, 1);
 	EXPECT_EQ(Sent.m_WantedWeapon, 3);
 
-	// 另一个槽位仍在自己的窗口内。
+	// 另一个槽位仍在按住开火，等待释放期间持续压制。
 	Sent = MakeInput();
 	Lock.PrepareForSend(Sent, 1, false);
 	EXPECT_EQ(Sent.m_Fire, 2);
+}
+
+TEST(QmPracticeInputLock, ExitWaitsForRealFireReleaseAfterCountdownExpires)
+{
+	CPracticeInputLock Lock;
+	Lock.SetReleasedFireState(0, 1);
+	Lock.BeginPostPracticeSuppression(1);
+
+	// 倒计时只有 1 tick，但开火一直按住：必须持续压制，不能把“保持按下”
+	// 变成一次新的开火。计数器 3/5（奇数）同样表示按住。
+	for(const int HeldFire : {1, 3, 5})
+	{
+		CNetObj_PlayerInput Sent = MakeInput();
+		Sent.m_Fire = HeldFire;
+		Lock.PrepareForSend(Sent, 0, false);
+		EXPECT_EQ(Sent.m_Fire, 2);
+		EXPECT_EQ(Sent.m_WantedWeapon, 0);
+	}
+
+	// 松开的那一 tick 仍然改写为已释放，避免释放边沿被吞掉。
+	CNetObj_PlayerInput Released = MakeInput();
+	Released.m_Fire = 4;
+	Lock.PrepareForSend(Released, 0, false);
+	EXPECT_EQ(Released.m_Fire, 2);
+	EXPECT_EQ(Released.m_WantedWeapon, 0);
+
+	// 下一 tick 完全交还真实输入。
+	CNetObj_PlayerInput Passed = MakeInput();
+	Passed.m_Fire = 7;
+	Lock.PrepareForSend(Passed, 0, false);
+	EXPECT_EQ(Passed.m_Fire, 7);
+	EXPECT_EQ(Passed.m_WantedWeapon, 3);
 }
 
 TEST(QmPracticeInputLock, ResetClearsLocksAndCountdownButKeepsReleasedFireState)

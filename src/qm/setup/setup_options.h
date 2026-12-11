@@ -27,6 +27,23 @@ namespace QmSetup
 		return Value;
 	}
 
+	inline std::wstring NormalizeInstallDirectory(std::wstring Directory)
+	{
+		const size_t First = Directory.find_first_not_of(L" \t\r\n");
+		if(First == std::wstring::npos)
+			return {};
+		const size_t Last = Directory.find_last_not_of(L" \t\r\n");
+		Directory = Directory.substr(First, Last - First + 1);
+		while(Directory.size() > 3 && (Directory.back() == L'\\' || Directory.back() == L'/'))
+			Directory.pop_back();
+		// 用户选择整个磁盘时补上应用目录，避免把客户端直接铺到磁盘根目录。
+		const bool DriveRoot = Directory.size() == 3 && std::iswalpha(Directory[0]) && Directory[1] == L':' &&
+				       (Directory[2] == L'\\' || Directory[2] == L'/');
+		if(DriveRoot)
+			Directory += L"QmClient";
+		return Directory;
+	}
+
 	struct SOptions
 	{
 		bool m_UseNativeUi = true;
@@ -86,7 +103,7 @@ namespace QmSetup
 		return Result;
 	}
 
-	inline std::vector<std::wstring> NativeArguments(const SOptions &Options, const std::wstring &Directory, bool DesktopIcon)
+	inline std::vector<std::wstring> NativeArguments(const SOptions &Options, const std::wstring &Directory, bool DesktopIcon, bool Tools, bool MediaHooks)
 	{
 		std::vector<std::wstring> vResult;
 		for(const auto &Argument : Options.m_vArguments)
@@ -94,7 +111,21 @@ namespace QmSetup
 			if(Lower(Argument).rfind(L"/dir=", 0) != 0)
 				vResult.push_back(Argument);
 		}
-		vResult.insert(vResult.end(), {L"/VERYSILENT", L"/SUPPRESSMSGBOXES", L"/SP-", L"/NORESTART", L"/NORESTARTAPPLICATIONS", L"/DIR=" + Directory, DesktopIcon ? L"/TASKS=desktopicon" : L"/TASKS="});
+		std::vector<std::wstring> vTasks;
+		if(DesktopIcon)
+			vTasks.push_back(L"desktopicon");
+		if(Tools)
+			vTasks.push_back(L"tools");
+		if(MediaHooks)
+			vTasks.push_back(L"mediahooks");
+		std::wstring Tasks;
+		for(const auto &Task : vTasks)
+		{
+			if(!Tasks.empty())
+				Tasks += L',';
+			Tasks += Task;
+		}
+		vResult.insert(vResult.end(), {L"/VERYSILENT", L"/SUPPRESSMSGBOXES", L"/SP-", L"/NORESTART", L"/NORESTARTAPPLICATIONS", L"/DIR=" + Directory, L"/TASKS=" + Tasks});
 		return vResult;
 	}
 }

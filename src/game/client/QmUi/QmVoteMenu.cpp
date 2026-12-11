@@ -807,6 +807,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		Bottom.VSplitRight(8.0f, &Bottom, nullptr);
 		InputOptions = {};
 		InputOptions.m_pPlaceholder = Localize("Reason (optional)");
+		InputOptions.m_Clearable = true;
 		Ctx.m_ScopeHash = MakeUiScopeHash("qm_axiom_vote_reason");
 		ui_widget::InputField(Ctx, &m_CallvoteReasonInput, Reason, InputOptions);
 	}
@@ -992,6 +993,7 @@ void CMenus::RenderVotePlayerList(CUIRect MainView, bool MoveToSpectators)
 	InputOptions = {};
 	InputOptions.m_pPlaceholder = Localize("Reason (optional)");
 	InputOptions.m_FontSize = 12.0f;
+	InputOptions.m_Clearable = true;
 	Ctx.m_ScopeHash = MakeUiScopeHash("qm_vote_player_reason");
 	if(Input()->KeyPress(KEY_R) && Input()->ModifierIsPressed())
 	{

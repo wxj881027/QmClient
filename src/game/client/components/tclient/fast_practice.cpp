@@ -20,8 +20,10 @@
 #include <game/client/components/qmclient/practice_predict_publish.h>
 #include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/components/qmclient/practice_tick_shift.h>
+#include <game/client/components/qmclient/practice_timeline.h>
 #include <game/client/components/qmclient/predicted_event_queue.h>
 #include <game/client/components/qmclient/snapshot_entities.h>
+#include <game/client/components/qmclient/water_hammer_indicator_logic.h>
 #include <game/client/components/qmclient/world_event_gate.h>
 #include <game/client/gameclient.h>
 #include <game/client/laser_data.h>
@@ -135,7 +137,7 @@ namespace
 		if(!pChar)
 			return false;
 		const CCharacterCore &Core = *pChar->Core();
-		return pChar->m_FreezeTime > 0 || Core.m_DeepFrozen || Core.m_LiveFrozen || Core.m_FreezeEnd != 0;
+		return QmPracticeIsFrozenForRescue(pChar->m_FreezeTime, Core.m_DeepFrozen, Core.m_LiveFrozen, Core.m_FreezeEnd);
 	}
 
 	struct STrackedProjectile
@@ -305,7 +307,17 @@ void CFastPractice::ResetPracticeState()
 	m_InputLock.Reset();
 	m_MainAnchor = {};
 	m_DummyAnchor = {};
+	std::fill(std::begin(m_aPracticePrevCoreValid), std::end(m_aPracticePrevCoreValid), false);
 	m_aPracticeInputFilterStates = {};
+	// 退出/重开练习时预测世界还可能是分支世界的副本，里面排队的音效与特效
+	// 属于练习时间线。不清掉的话，下一帧正常预测会把最后一枪/爆炸带进主世界，
+	// 表现为退出瞬间莫名开枪或冒出粒子。
+	GameClient()->m_PredictedWorld.m_PredictedEvents.clear();
+	GameClient()->m_PrevPredictedWorld.m_PredictedEvents.clear();
+	GameClient()->m_RegularPredictedWorld.m_PredictedEvents.clear();
+	GameClient()->m_PrevRegularPredictedWorld.m_PredictedEvents.clear();
+	GameClient()->m_ExtraPredictedWorld.m_PredictedEvents.clear();
+	GameClient()->m_PredSmoothingWorld.m_PredictedEvents.clear();
 	m_PracticeBaseWorld.Clear();
 	// 分支里的门在销毁时会清掉共享 CCollision 上的门碰撞端点；主世界的门
 	// 需要立即重新装回，否则退出练习后要等下一次快照才恢复实体碰撞。
@@ -517,6 +529,15 @@ float CFastPractice::ServerTeeAlpha(int ClientId, float DefaultAlpha) const
 	return std::min(DefaultAlpha, GhostAlpha);
 }
 
+float CFastPractice::ServerTeeShadowAlpha(int ClientId, float DefaultAlpha) const
+{
+	// 未预测影子画的是服务器快照位置。参与者在练习里已由分支世界接管，
+	// 主世界快照位置只会变成缩放时从身后露出的残影，练习期间直接隐藏。
+	if(m_Enabled && IsPracticeParticipant(ClientId))
+		return 0.0f;
+	return ServerTeeAlpha(ClientId, DefaultAlpha);
+}
+
 int CFastPractice::CurrentPracticeDummyId() const
 {
 	if(!m_Enabled || !m_RequireDummy)
@@ -543,10 +564,9 @@ bool CFastPractice::IsPracticeDummy(int ClientId) const
 	return ClientId >= 0 && ClientId == CurrentPracticeDummyId();
 }
 
-int CFastPractice::PracticeRunCentiseconds() const
+int64_t CFastPractice::PracticeRunCentiseconds() const
 {
-	const int TickSpeed = std::max(Client()->GameTickSpeed(), 1);
-	return (int)((int64_t)m_PracticeRunTicks * 100 / TickSpeed);
+	return QmPracticeRunCentiseconds(m_PracticeRunTicks, Client()->GameTickSpeed());
 }
 
 bool CFastPractice::IsPracticeServerPauseActive() const
@@ -1032,6 +1052,40 @@ bool CFastPractice::InitPracticeWorld()
 		m_HasCarriedSwitchers = true;
 	}
 
+	// fork 源是服务器世界 m_GameWorld，它只按快照带武器；客户端刚切出的
+	// 锤子/武器只存在于 m_PredictedWorld。先记住预测核心的武器状态，等参与者
+	// 建好后覆盖回分支，进练习不会把锤子变成手枪。
+	struct SPracticeWeaponCarry
+	{
+		bool m_Valid = false;
+		CCharacterCore m_Core;
+		int m_LastWeapon = -1;
+		int m_QueuedWeapon = -1;
+	};
+	std::array<SPracticeWeaponCarry, NUM_DUMMIES> aWeaponCarry{};
+	const int aWeaponClientIds[NUM_DUMMIES] = {m_EnableLocalClientId, m_EnableDummyClientId};
+	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
+	{
+		const int ClientId = aWeaponClientIds[Slot];
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || (Slot == 1 && ClientId == aWeaponClientIds[0]))
+			continue;
+		SPracticeWeaponCarry &Carry = aWeaponCarry[Slot];
+		if(CCharacter *pPredicted = GameClient()->m_PredictedWorld.GetCharacterById(ClientId))
+		{
+			Carry.m_Core = pPredicted->GetCore();
+			Carry.m_LastWeapon = pPredicted->GetLastWeapon();
+			Carry.m_QueuedWeapon = pPredicted->GetQueuedWeapon();
+		}
+		else
+		{
+			Carry.m_Core = GameClient()->m_aClients[ClientId].m_Predicted;
+			Carry.m_LastWeapon = Carry.m_Core.m_ActiveWeapon;
+			Carry.m_QueuedWeapon = -1;
+		}
+		const int Weapon = Carry.m_Core.m_ActiveWeapon;
+		Carry.m_Valid = Weapon >= 0 && Weapon < NUM_WEAPONS && Carry.m_Core.m_aWeapons[Weapon].m_Got;
+	}
+
 	if(!m_PracticeBaseWorld.CopyWorldClean(&GameClient()->m_GameWorld))
 		return false;
 	// 主世界只按客户端预测开关创建拾取物与激光类实体，快照又只覆盖镜头
@@ -1053,6 +1107,23 @@ bool CFastPractice::InitPracticeWorld()
 	QmResetPracticePredictedEvents(m_PracticeBaseWorld.m_PredictedEvents);
 	PrunePracticeWorld(m_PracticeBaseWorld);
 	EnsurePracticeParticipants();
+	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
+	{
+		const SPracticeWeaponCarry &Carry = aWeaponCarry[Slot];
+		if(!Carry.m_Valid)
+			continue;
+		CCharacter *pChar = Slot == 0 ? m_PracticeBaseWorld.GetCharacterById(m_EnableLocalClientId) :
+						(m_RequireDummy ? m_PracticeBaseWorld.GetCharacterById(m_EnableDummyClientId) : nullptr);
+		if(pChar == nullptr)
+			continue;
+		CCharacterCore Core = pChar->GetCore();
+		std::copy(std::begin(Carry.m_Core.m_aWeapons), std::end(Carry.m_Core.m_aWeapons), std::begin(Core.m_aWeapons));
+		Core.m_ActiveWeapon = Carry.m_Core.m_ActiveWeapon;
+		Core.m_Ninja = Carry.m_Core.m_Ninja;
+		pChar->SetCore(Core);
+		pChar->SetLastWeapon(Carry.m_LastWeapon >= 0 && Carry.m_LastWeapon < NUM_WEAPONS ? Carry.m_LastWeapon : Core.m_ActiveWeapon);
+		pChar->SetQueuedWeapon(Carry.m_QueuedWeapon);
+	}
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 	{
 		if(!aHadPreviousCharacter[ClientId])
@@ -1197,7 +1268,11 @@ bool CFastPractice::ResolvePracticeSpectatorPosition(vec2 &Position)
 	if(!pChar)
 		return false;
 
-	Position = pChar->Core()->m_Pos;
+	const CCharacterCore *pPrevCore = ResolvePracticePreviousCore(SpecInfo.m_SpectatorId);
+	if(pPrevCore != nullptr)
+		Position = QmPracticeInterpolatedPosition(*pPrevCore, *pChar->Core(), Client()->PredIntraGameTick(g_Config.m_ClDummy));
+	else
+		Position = pChar->Core()->m_Pos;
 	return true;
 }
 
@@ -1240,12 +1315,17 @@ CCharacter *CFastPractice::ResolvePracticeCharacter(int ClientId)
 	return m_PracticeBaseWorld.GetCharacterById(ClientId);
 }
 
-int CFastPractice::ResolvePracticeEyeEmote(int ClientId, int ServerEmote, bool ServerActive, bool ServerAfk) const
+int CFastPractice::ResolvePracticeEyeEmote(int ClientId, int ServerEmote, bool ServerActive, bool ServerAfk)
 {
 	if(!IsPracticeParticipant(ClientId))
 		return ServerEmote;
+	const CCharacterCore *pCore = nullptr;
+	if(CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(ClientId))
+		pCore = pChar->Core();
 	const int ConfiguredEmote = ClientId == m_EnableDummyClientId ? g_Config.m_ClDummyDefaultEyes : g_Config.m_ClPlayerDefaultEyes;
-	return QmResolvePracticeEyeEmote(ServerEmote, ServerActive, ServerAfk, ConfiguredEmote,
+	return QmResolvePracticeEyeEmote(ServerEmote, ServerActive, ServerAfk,
+		pCore != nullptr && pCore->m_DeepFrozen, pCore != nullptr && pCore->m_LiveFrozen,
+		pCore != nullptr && pCore->m_FreezeEnd != 0, ConfiguredEmote,
 		m_aPracticeCommandState[ClientId].m_EyeEmote, m_PracticeBaseWorld.GameTick());
 }
 
@@ -1276,6 +1356,39 @@ CGameWorld *CFastPractice::PracticeLightWorld()
 	if(!m_Enabled || !m_PracticeWorldInitialized)
 		return nullptr;
 	return &m_PracticeBaseWorld;
+}
+
+void CFastPractice::CapturePracticePrevCores()
+{
+	m_aPracticePrevCoreValid[0] = false;
+	m_aPracticePrevCoreValid[1] = false;
+	const int aClientIds[NUM_DUMMIES] = {m_EnableLocalClientId, m_EnableDummyClientId};
+	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
+	{
+		const int ClientId = aClientIds[Slot];
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || (Slot == 1 && ClientId == aClientIds[0]))
+			continue;
+		if(CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(ClientId))
+		{
+			m_aPracticePrevCore[Slot] = pChar->GetCore();
+			m_aPracticePrevCoreTick[Slot] = m_PracticeBaseWorld.GameTick();
+			m_aPracticePrevCoreValid[Slot] = true;
+		}
+	}
+}
+
+const CCharacterCore *CFastPractice::ResolvePracticePreviousCore(int ClientId) const
+{
+	if(!m_Enabled || !m_PracticeWorldInitialized || ClientId < 0)
+		return nullptr;
+	// 只接受紧邻当前 tick 的上一 tick。重新 fork、时间线平移或刚进入旁观时，
+	// 旧快照可能停在很久以前；直接拿来插值会从旧位置拉出一道快速滑影。
+	const int CurrentTick = m_PracticeBaseWorld.GameTick();
+	if(ClientId == m_EnableLocalClientId && m_aPracticePrevCoreValid[0] && m_aPracticePrevCoreTick[0] == CurrentTick - 1)
+		return &m_aPracticePrevCore[0];
+	if(ClientId == m_EnableDummyClientId && m_aPracticePrevCoreValid[1] && m_aPracticePrevCoreTick[1] == CurrentTick - 1)
+		return &m_aPracticePrevCore[1];
+	return nullptr;
 }
 
 bool CFastPractice::ResolvePracticeCharacterCore(int ClientId, const CCharacterCore **ppCore, int &Tick)
@@ -1687,6 +1800,8 @@ void CFastPractice::ResetPracticeTimelineState()
 		State.m_HasRescueManual = false;
 		State.m_AutoTee = {};
 		State.m_ManualTee = {};
+		State.m_HasGroundTee = false;
+		State.m_GroundTee = {};
 		State.m_Records = {};
 	}
 }
@@ -1845,6 +1960,7 @@ void CFastPractice::PublishPracticeWorldState()
 
 	// Keep camera interpolation coherent after hard reset.
 	PublishPracticeWorldSnapshot(m_PracticeBaseWorld, m_EnableLocalClientId, m_RequireDummy ? m_EnableDummyClientId : -1);
+	CapturePracticePrevCores();
 }
 
 bool CFastPractice::PublishPracticeWorldSnapshot(CGameWorld &World, int LocalClientId, int DummyClientId)
@@ -2007,6 +2123,7 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 
 		const vec2 LocalPosBeforeTick = pLocalChar->Core()->m_Pos;
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
+		CapturePracticePrevCores();
 		ApplyPracticeActorInputs(pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, Tick, TargetTick);
 		StepPracticeWorld(GameClient(), m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr);
 		TickPracticeGuns(m_PracticeBaseWorld, Tick);
@@ -2063,6 +2180,7 @@ bool CFastPractice::OverridePredict()
 		// 旁观期间分支已经按自己的时间线推进到当前预测 tick，回到游戏时
 		// 直接接回，不再补跳；只清理旁观期间保留的输入状态。
 		m_SpectatingBranch = false;
+		CapturePracticePrevCores();
 		CapturePracticeInputFilterStates();
 		ReleaseBufferedActionInputState();
 		m_SuppressFireOnNextPredictTick = true;
@@ -2893,18 +3011,44 @@ void CFastPractice::TrackSafeRescuePosition(int ClientId, CCharacter *pChar)
 {
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !pChar)
 		return;
-	// 对齐服务器 CCharacter::TrySetRescue(RESCUEMODE_AUTO)：救援点在
-	// “不在冻结区域、非深度冻结、站在地面、不在冻结拾取物范围内”时每个 tick 覆盖。
-	// 不看 m_FreezeTime——被普通冻结但落在普通平台上时服务器同样会刷新救援点，
-	// 这里若跳过，/r 就会带人回溯到更早的位置，而不是就地解冻。
+	// 练习模式不采用服务器的“站在地面就每 tick 覆盖救援点”：那会让落上新
+	// 平台后 /r 只回到当前平台。这里把 /r 的落点定义为“上一个平台”——站立
+	// 时只记录待定点，离开地面/被冻结时才固化。冻结期间也不刷新，保证水里
+	// 的 /r 回到冻结前的平台。其余安全条件仍与 TrySetRescue 一致。
 	const CCharacterCore *pCore = pChar->Core();
-	if(!QmPracticeCanSetRescuePoint(pCore->m_IsInFreeze, pCore->m_DeepFrozen, pChar->IsGrounded(), IsInFreezePickupRange(pChar)))
-		return;
-
+	// 只看 m_IsInFreeze 会漏掉“脚在岸上、身体已进入水体”的情况：中心 tile
+	// 不是冻结 tile，但碰撞盒已经和水体重叠。此时继续刷新会把 /r 落到水边。
+	const bool InPenaltyVolume = QmPracticeBoxTouchesPenaltyVolume(pCore->m_Pos, CCharacterCore::PhysicalSize(),
+		[this](vec2 Sample) {
+			const int MapIndex = Collision()->GetPureMapIndex(Sample);
+			return QmIsWaterHammerPenaltyTile(Collision()->GetTileIndex(MapIndex)) ||
+			       QmIsWaterHammerPenaltyTile(Collision()->GetFrontTileIndex(MapIndex)) ||
+			       QmIsWaterHammerPenaltyTile(Collision()->GetSwitchType(MapIndex));
+		});
+	const bool SafeGround = QmPracticeCanRefreshRescuePoint(IsFrozenState(pChar) || InPenaltyVolume, pCore->m_IsInFreeze,
+		pCore->m_DeepFrozen, pChar->IsGrounded(), IsInFreezePickupRange(pChar));
 	auto &State = m_aPracticeCommandState[ClientId];
-	// 服务器每个 tick 都覆盖救援点，/r 的落点就是最近一帧的合法位置。
-	State.m_HasRescueAuto = true;
-	CapturePracticeRescueTee(pChar, pChar->GameWorld()->GameTick(), State.m_AutoTee);
+	const SQmPracticeRescueRefreshPlan Plan = QmPlanPracticeRescueRefresh(SafeGround, State.m_HasGroundTee, State.m_HasRescueAuto);
+	if(Plan.m_CaptureGround)
+	{
+		State.m_HasGroundTee = true;
+		CapturePracticeRescueTee(pChar, pChar->GameWorld()->GameTick(), State.m_GroundTee);
+		if(Plan.m_SeedRescue)
+		{
+			// 进入练习后的第一次安全落地：没有历史平台，先用当前点兜底。
+			State.m_AutoTee = State.m_GroundTee;
+			State.m_HasRescueAuto = true;
+		}
+		return;
+	}
+	if(Plan.m_PromoteGround)
+	{
+		// 离开上一块安全地面：把它固定成 /r 的落点，落在新平台后不再覆盖。
+		State.m_AutoTee = State.m_GroundTee;
+		State.m_HasRescueAuto = true;
+		State.m_HasGroundTee = false;
+		State.m_GroundTee = {};
+	}
 }
 
 bool CFastPractice::FindFinishPosition(vec2 &OutPos) const

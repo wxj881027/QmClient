@@ -51,15 +51,6 @@ static const char *NextInt(const char *pCursor, int &Value)
 	return pNext;
 }
 
-[[maybe_unused]] static const char *NextFloat(const char *pCursor, float &Value)
-{
-	char aBuf[128] = "";
-	const char *pNext = NextWord(pCursor, aBuf, sizeof(aBuf));
-	if(!pNext || !str_tofloat(aBuf, &Value))
-		return nullptr;
-	return pNext;
-}
-
 static bool ParseFloatWithPercentSuffix(const char *pWord, float &Value, char &Specifier)
 {
 	char *pEnd = nullptr;

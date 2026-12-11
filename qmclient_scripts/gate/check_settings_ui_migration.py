@@ -61,7 +61,7 @@ PAGE_STABLE_IDS = {
 	"qmclient": (
 		"qm:camera_view", "qm:spectator_mode", "qm:collision_hitbox", "qm:focus_mode", "qm:streamer", "qm:background_3d",
 		"qm:dynamic_island", "qm:timers", "qm:lyrics", "qm:player_stats", "qm:dummy_miniview", "qm:input_overlay", "qm:hud_notifications", "qm:debug_graph",
-		"qm:hj_assist", "qm:solo_split", "qm:self_kill_protection", "qm:fast_practice", "qm:gores", "qm:gores_actor", "qm:gores_drown_board", "qm:jump_hint",
+		"qm:hj_assist", "qm:solo_split", "qm:self_kill_protection", "qm:gores", "qm:gores_actor", "qm:gores_drown_board", "qm:jump_hint",
 		"qm:voice", "qm:translate", "qm:block_words", "qm:qiafen", "qm:friend_notify", "qm:pie_menu", "qm:emoticons", "qm:ime",
 		"qm:mini_features", "qm:better_scoreboard", "qm:map_upload", "tclient:voting", "tclient:finish-name", "tclient:background-draw",
 	),

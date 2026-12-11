@@ -635,6 +635,9 @@ Add a queue preset
 Add a rcon key
 == rcon キーを追加
 
+Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+
 Add a server as a favorite
 == サーバーをお気に入りに追加
 
@@ -725,9 +728,6 @@ Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 == プレイヤーやグループを追加し、適用するマーカーやチャットの強調表示を選びます。
 
-Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-== ルール一覧でルールを追加し、返信内容に答えを入れてから、トリガー制限でキーワード返信を有効にするをオンにし、自動返信のクールダウンを設定します。
-
 Add the entire clan '%s' to '%s'
 == クラン「%s」全体を「%s」に追加
 
@@ -796,9 +796,6 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == ログファイルの詳細度を調整（-3=なし、-2=エラーのみ、-1=警告、0=情報、1=デバッグ、2=トレース）
-
-Adjust main-world ghost visibility and the fast practice timer
-== メインワールドのゴースト表示と高速プラクティスのタイマーを設定します
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -1129,6 +1126,9 @@ Appearance
 
 Appearance of help bubbles
 == ヘルプ吹き出しの外観
+
+Append Qia to my name after replying
+== Append Qia to my name after replying
 
 Append saved word list chunk
 == 保存済み単語リストの断片を追加
@@ -1472,8 +1472,8 @@ Auto-connect dummy
 Auto-create CSV on game end
 == ゲーム終了時に CSV を自動作成
 
-Auto-enable after
-== 自動有効化まで
+Auto-enable after joining
+== Auto-enable after joining
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == ゲーム参加から何分後に自殺保護を自動で有効にするか（0 = 自動で有効にしない）
@@ -1597,6 +1597,9 @@ Automatically launch Steam when the client is started externally, so Steam can t
 
 Automatically re-join team 0 after finish (only if unlocked).
 == 完走後に自動でチーム 0 に再参加（ロック解除時のみ）
+
+Automatically reconnect when the server does not send map info after connecting
+== Automatically reconnect when the server does not send map info after connecting
 
 Automatically record demos
 == デモを自動録画
@@ -2852,9 +2855,6 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == ダミー切り替え、ダミージャンプ、ダミーコピーの横にあるキー欄をクリックし、使いたいキーを押します。
 
-Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
-== 操作の横にあるキー欄をクリックし、使用したいキーを押してください。練習メニューに表示される操作と同じです。
-
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 賛成と反対の横にあるキー欄をクリックし、それぞれに使いたいキーを押します。
 
@@ -3232,6 +3232,9 @@ Configure keyword-based automatic replies
 
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
+
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Configure moving tile and water prediction, automatic login, and website access for Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -4460,8 +4463,8 @@ disable
 Disable after picking up other weapons
 == 他の武器を拾ったら無効化
 
-Disable client-side self-kill protection
-== Disable client-side self-kill protection
+Disable client-initiated self-kill (K key / kill command)
+== クライアント発の自殺を無効化（Kキー / killコマンド）
 
 Disable clipping
 == クリッピングを無効化
@@ -4769,8 +4772,11 @@ Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
 == ドラッグで並べ替え。右クリックまたは歯車で管理
 
-Drag to the other list to show or hide this option
-== もう一方のリストへドラッグすると表示/非表示を切り替えます
+Drag to the other list to hide this option
+== Drag to the other list to hide this option
+
+Drag to the other list to include this option
+== Drag to the other list to include this option
 
 Dragger Inner Color
 == ドラッガー内側の色
@@ -5354,6 +5360,9 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == 現在のチームのランでチートを有効にしますが、ランクは獲得できません
 
+Enable client-initiated self-kill (K key / kill command)
+== クライアント発の自殺を有効化（Kキー / killコマンド）
+
 Enable clip
 == クリップを有効にする
 
@@ -5503,6 +5512,9 @@ Enable map compatibility mode using the specified bug (example: grenade-doubleex
 
 Enable mod weapon on %d: %s
 == %d で mod 武器を有効化：%s
+
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == SQLite の代わりに MySQL バックエンドを有効にする（MySQL サーバーに接続できない場合は sv_sqlite_file にフォールバック）
@@ -8318,6 +8330,12 @@ Join the team of the specified player
 Join Tutorial Server
 == チュートリアルサーバーに参加
 
+Join watchdog automatic reconnect attempts before giving up
+== Join watchdog automatic reconnect attempts before giving up
+
+Join watchdog timeout before reconnecting (milliseconds)
+== Join watchdog timeout before reconnecting (milliseconds)
+
 Join, version, rules, and help messages stay in chat instead of popups
 == 参加、バージョン、ルール、ヘルプメッセージはポップアップではなくチャットに残ります
 
@@ -8459,9 +8477,6 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、ジャンプ、射撃、フックのキーに加え、カメラズームと表示まわりのショートカット。
 
-Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
-== 練習用の救助、チェックポイント、練習ワールドの再開始、テレポート、録画、練習メニューを開くキー。
-
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 二つ目の tee 用のキー。切り替え、ジャンプ・射撃・フック、そして自分の動きのコピーです。
 
@@ -8470,6 +8485,9 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 
 Keys that select each weapon and step to the next or previous one.
 == 各武器を選ぶキーと、次・前の武器に切り替えるキー。
+
+Keyword
+== Keyword
 
 Keyword reply
 == キーワード返信
@@ -8894,6 +8912,9 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == リテラル
 
+Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+
 Live director
 == ライブディレクター
 
@@ -9046,9 +9067,6 @@ Lock team
 
 Lock the team so other players cannot join directly
 == チームをロックして他のプレイヤーが直接参加できないようにする
-
-Lock until protection is off
-== Lock until protection is off
 
 Locked
 == ロック済み
@@ -9271,9 +9289,6 @@ Map preview rendering unavailable
 
 Map preview shows the entity layer only (hides textures)
 == マッププレビューはエンティティ層のみ表示（テクスチャを隠す）
-
-Map Preview TODO
-== マッププレビュー TODO
 
 Map preview unavailable
 == マッププレビューを利用できません
@@ -9716,8 +9731,14 @@ Mixed
 Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 = keep it inside the app sandbox)
 == モバイルのみ：次回起動時にクラッシュレポートを Downloads/QmClient にコピーします（0 = アプリのサンドボックス内に保持）
 
+Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == モバイル観戦のカメラ操作：0=ジョイスティック、1=画面ドラッグ
+
+Mobile spectator client
+== Mobile spectator client
 
 Mode
 == モード
@@ -10670,8 +10691,8 @@ Notification text size
 Notify when friends come online
 == フレンドがオンラインになったら通知
 
-Notify when only one tee is still alive:
-== Tee が1人だけ生存している時に通知：
+Notify when only one tee is still alive
+== Tee が1人だけ生存している時に通知
 
 Notify when someone highlights you
 == 誰かがあなたをハイライトしたときに通知
@@ -10754,6 +10775,9 @@ On
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 1 つのキーに複数のコマンドを割り当てられるので、キーを丸ごと消さず割り当て済みの機能で個別に削除します。
 
+One-key toggle
+== One-key toggle
+
 Online
 == オンライン
 
@@ -10811,6 +10835,9 @@ Only show skins available in Vanilla Teeworlds
 Only show when the other Tee is not on screen
 == もう一方のTeeが画面にいない場合のみ表示
 
+Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 変更は選択中の Tee にだけ効くので、dummy の色を変える前に Dummy へ切り替えてください。
 
@@ -10828,6 +10855,9 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 
 Opacity of freeze bars inside freeze
 == フリーズ内のフリーズバーの不透明度
+
+Opacity of freeze stars inside freeze
+== フリーズ内の星の不透明度
 
 Opacity of other teams' tees and name plates
 == 他チームのTeeとネームプレートの不透明度
@@ -11405,6 +11435,9 @@ Pie menu highlight tint (alpha controls tint strength)
 Pie menu opening and closing effects
 == 円形メニューの開閉エフェクト
 
+Pie menu preview
+== Pie menu preview
+
 Pie menu rename list (| separates entries; main,dummy renames both)
 == パイメニュー名前変更リスト（| で項目を区切る。メイン名,ダミー名で両方を変更）
 
@@ -11975,6 +12008,9 @@ Press "Select map" to choose a file, check the target server and player shown fo
 Press a key…
 == キーを押してください…
 
+Press Ctrl+Z to undo and Ctrl+Y to redo
+== Press Ctrl+Z to undo and Ctrl+Y to redo
+
 Press ESC to close. Watch the scale-in spring on open.
 == ESCで閉じます。開くときのスケールインスプリングを確認してください。
 
@@ -11983,6 +12019,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2 を押してログイン後、change_map map_name を実行します
+
+Press window
+== 連打ウィンドウ
 
 Press your kill key %d times quickly to confirm
 == Press your kill key %d times quickly to confirm
@@ -12301,6 +12340,9 @@ Protect against accidental use of the kill command after crossing the start line
 
 Protect names and skins while streaming
 == 配信時に名前とスキンを保護
+
+Protection mode
+== 保護モード
 
 Protection off key
 == Protection off key
@@ -12862,6 +12904,9 @@ Regex
 
 Region
 == 地域
+
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == 公開リスト用にマスターサーバーにサーバーを登録、カンマ区切りのプロトコルを受け入れます。例: 'ipv4,ipv6'
@@ -14180,6 +14225,9 @@ Sends a saved .map file from your client to the public test server and reports p
 Separate Dynamic Island
 == Dynamic Island から分離
 
+Separate enter and leave keys
+== Separate enter and leave keys
+
 Separate with commas
 == カンマで区切る
 
@@ -15125,8 +15173,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == 他のプレイヤーの大きな表情と発射表情を表示するかを決め、表情ランチャーを開くキーを選びます。
 
-Show original text below outgoing translation
-== 送信する翻訳文の下に原文を表示
+Show original text below translations
+== 翻訳文の下に原文を表示
 
 Show other players' coordinates
 == 他のプレイヤーの座標を表示
@@ -15434,8 +15482,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == メインメニューでスポンサー通知を時々表示する
 
-Show the original text locally below translated outgoing messages
-== 送信した翻訳メッセージの下に原文をローカルでのみ表示し、原文はサーバーに送信しません
+Show the original text below translated messages (local display only)
+== 翻訳メッセージの下に原文を表示（ローカル表示のみ）
 
 Show the pet
 == ペットを表示
@@ -15989,8 +16037,14 @@ Solo split enter key
 Solo split key
 == ソロスプリットキー
 
+Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo split key layout (0: one key, 1: separate enter and leave keys)
+
 Solo split leave key
 == ソロスプリット退出キー
+
+Solo split toggle key
+== Solo split toggle key
 
 Some fonts could not be loaded. Check the local console for details.
 == 一部のフォントを読み込めませんでした。詳細はローカルコンソールを確認してください。
@@ -16723,6 +16777,9 @@ TClient
 
 TClient Developers
 == TClient 開発者
+
+TClient HUD
+== TClient HUD
 
 Tclient settings card ordering (format: id:col:order; semicolon-separated)
 == Tclient 設定カード並び順（形式 id:col:order; セミコロン区切り）
@@ -17639,9 +17696,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == サーバー設定を確認するには /settings と設定名を入力します。設定名は次のとおりです:
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== 走行中の誤爆防止：上の2つのバインド行で切り替えてください。自殺したい場合は、有効化キーを押してから K を押します。サーバーのコマンドには影響しません
-
 To save all players in your team have to be alive and not in '/spec'
 == 保存するには、チーム内の全プレイヤーが生存し、'/spec' 状態でない必要があります
 
@@ -17716,6 +17770,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == スコアボードカーソルを切り替え
+
+Toggle self-kill protection
+== 自殺保護を切り替え
 
 Toggle solo split mode
 == ソロスプリットモードを切り替え
@@ -17897,8 +17954,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == ストリーマーモードのため翻訳テキストを非表示
 
-Translated text size
-== 翻訳文の文字サイズ
+Translated/original text size
+== 下部の翻訳/原文の文字サイズ
 
 Translating to %s...
 == %s に翻訳中...
@@ -17951,6 +18008,15 @@ Transmit without holding the talk key when the microphone level reaches or excee
 transmits your player name to info.ddnet.org
 == プレイヤー名を info.ddnet.org に送信します
 
+Treat this device as a spectator client
+== Treat this device as a spectator client
+
+Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+
+Treats this phone or tablet as a spectator-only client.
+== Treats this phone or tablet as a spectator-only client.
+
 Trigger key
 == トリガーキー
 
@@ -18001,6 +18067,9 @@ Tune zone (map / override)
 
 Tuning parameter
 == 調整パラメーター
+
+Turn it off to play normally; the switch applies immediately without restarting the client.
+== Turn it off to play normally; the switch applies immediately without restarting the client.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンのときは不透明度スライダーで見え方を調整できます。「コントロール」の「高速プラクティス」で練習メニューのコマンドにキーを割り当てられます。
@@ -18070,6 +18139,9 @@ Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low value
 
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 == チーム Tee の発光をオンにし、チーム Tee の発光強度と光輪サイズを設定します。チーム 0 のグローはチームなしのプレイヤーを扱います。
+
+Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == 武器の持ち替えアニメーションかリロード時のフリップアニメーションをオンにし、アニメーション範囲を選んで長さ・距離・回転を調整します。
@@ -18562,9 +18634,6 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 凍結中は固定の予測マージンを使用する
-
-Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
-== 再開始キーはすぐ押せる位置に置き、録画キーは移動操作から離してください。
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 代替アンチピングスムージングを使用、cl_antiping_smooth とは互換性なし
@@ -20292,6 +20361,34 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == アクションを使用
+
+[Self-kill protection]
+Block
+== ブロック
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== クライアント側の K / kill のみが対象で、サーバーコマンドやマップ内の死亡には影響しません。
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== ウィンドウ内で kill を3回押すと確定します。時間切れでカウントはリセットされます。
+
+[Self-kill protection]
+Self-kill protection: off
+== 自殺保護：オフ
+
+[Self-kill protection]
+Self-kill protection: on
+== 自殺保護：オン
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== 切り替え：自殺保護
+
+[Self-kill protection]
+Triple press
+== 3回押し
 
 [Settings tab]
 Gameplay

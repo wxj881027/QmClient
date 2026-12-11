@@ -199,6 +199,19 @@ TEST(QmSelfKillProtection, CommandsInTheSameFrameCountAsOnePress)
 	EXPECT_FALSE(Protection.BlocksKill(0, false, 600ms));
 }
 
+TEST(QmSelfKillProtection, HeldKeyRepeatsDoNotAdvanceConfirmation)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(true, 0, 3);
+	Protection.BeginRound();
+	ObserveRace(Protection, 1, vec2(40.0f, 0.0f), true);
+	EXPECT_TRUE(Protection.BlocksKill(0, false, 0ms));
+	EXPECT_TRUE(Protection.BlocksKill(0, false, 100ms, true));
+	EXPECT_TRUE(Protection.BlocksKill(0, false, 200ms, true));
+	EXPECT_TRUE(Protection.BlocksKill(0, false, 300ms));
+	EXPECT_FALSE(Protection.BlocksKill(0, false, 400ms));
+}
+
 TEST(QmSelfKillProtection, TimeoutRestartsTheConsecutivePressCount)
 {
 	CQmSelfKillProtection Protection;

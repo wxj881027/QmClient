@@ -346,6 +346,7 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 	ui_widget::SInputFieldOptions InputOptions;
 	InputOptions.m_FontSize = Metrics.m_BodySize;
 	InputOptions.m_ProcessInput = Enabled && !OpenPicker;
+	InputOptions.m_Clearable = true;
 	bool ArgumentsChanged = false;
 	for(size_t Index = 0; Index < State.m_vArguments.size(); ++Index)
 	{
@@ -398,7 +399,6 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 	if(Flow.Control("bind-command-input", Metrics.m_LineHeight, CommandRow))
 	{
 		InputOptions.m_ProcessInput = Enabled && !OpenPicker;
-		InputOptions.m_Clearable = true;
 		InputOptions.m_pPlaceholder = Localize("Command");
 		CommandResult = ui_widget::InputField(InputCtx, &State.m_CommandInput, CommandRow, InputOptions);
 		if(CommandResult.m_Changed && Enabled)

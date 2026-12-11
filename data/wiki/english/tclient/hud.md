@@ -7,7 +7,7 @@ A few HUD pieces: a compact vote bar, a position-and-angle readout, a free-spect
 - "Show compact vote HUD" replaces the vanilla vote bar with a small box: description, reason, seconds left and progress, vote bars, your yes/no keys. Scoreboard votes go compact too. Off returns the vanilla bar; never both at once.
 - "Show position and angle (mini debug)" shows top-left coordinates (in 32-unit tiles), facing, horizontal/vertical speed. Spectating follows the spectated player; free view shows the mouse position. With the DDRace panel or health/armor bar on, the block shifts down.
 - "Show the cursor while free spectating" draws one fixed cursor in free view, always at the exact screen center, independent of the weapon.
-- "Notify when only one tee is still alive:" pops your custom text with your color, position and font size when the team has more than one player and exactly one remains unfrozen.
+- "Notify when only one tee is still alive" pops your custom text with your color, position and font size when the team has more than one player and exactly one remains unfrozen.
 - "Show the screen center line" draws horizontal and vertical lines through the screen center; width 0 is a thin line, above 0 a colored block. Hidden while the scoreboard is open.
 
 ## How to tune it

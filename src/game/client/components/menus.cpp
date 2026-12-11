@@ -42,6 +42,7 @@
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmTree.h>
 #include <game/client/QmUi/QmUiPerf.h>
+#include <game/client/QmUi/QmUndo.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsCardCollapseState.h>
@@ -224,7 +225,6 @@ namespace
 		return MenuTextPlanPageMatchesVisible(ItemPage, VisiblePage) &&
 		       (VisibleTab < 0 ? ItemTab < 0 : ItemTab == VisibleTab);
 	}
-
 
 }
 
@@ -1732,7 +1732,7 @@ int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const c
 			HoverColor.a *= AnimValue;
 			CUIRect HoverRect;
 			pRect->Margin(ui_widget::CAPSULE_TAB_INDICATOR_INSET, &HoverRect);
-			DrawRoundedSurface(Ui(), HoverRect, HoverColor, ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
+			DrawRoundedSurface(Ui(), HoverRect, Ui()->ScaleControlAlpha(HoverColor), ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
 		}
 	}
 	else if(Checked)
@@ -1810,7 +1810,7 @@ int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const c
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Checked ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor());
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(Checked ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
 
 	if(pCommunityIcon)
 	{
@@ -2739,7 +2739,7 @@ int CMenus::DoMenuTabV2Internal(CButtonContainer *pButtonContainer, const char *
 			// 与旧版独立退出按钮「红底、悬停变亮红」的观感一致。
 			CUIRect HoverRect;
 			pRect->Margin(ui_widget::CAPSULE_TAB_INDICATOR_INSET, &HoverRect);
-			DrawRoundedSurface(Ui(), HoverRect, pCustomHover != nullptr ? Resolved : MenuCapsuleTabHoverColor(), ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
+			DrawRoundedSurface(Ui(), HoverRect, Ui()->ScaleControlAlpha(pCustomHover != nullptr ? Resolved : MenuCapsuleTabHoverColor()), ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
 		}
 	}
 	else
@@ -2755,7 +2755,7 @@ int CMenus::DoMenuTabV2Internal(CButtonContainer *pButtonContainer, const char *
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Active ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor());
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(Active ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
 
 	if(pCommunityIcon != nullptr)
 	{
@@ -5803,6 +5803,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		ui_widget::SInputFieldOptions RenameInputOptions;
 		RenameInputOptions.m_pPlaceholder = Localize("New name");
 		RenameInputOptions.m_FontSize = 12.0f;
+		RenameInputOptions.m_Clearable = true;
 		ui_widget::InputField(DemoRenameTextInputCtx, &m_DemoRenameInput, TextBox, RenameInputOptions);
 	}
 	else if(m_Popup == POPUP_FIRST_LAUNCH)
@@ -5861,6 +5862,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		ui_widget::SInputFieldOptions PlayerNameInputOptions;
 		PlayerNameInputOptions.m_pPlaceholder = Client()->PlayerName();
 		PlayerNameInputOptions.m_FontSize = 12.0f;
+		PlayerNameInputOptions.m_Clearable = true;
 		ui_widget::InputField(FirstLaunchTextInputCtx, &s_PlayerNameInput, TextBox, PlayerNameInputOptions);
 	}
 	else if(m_Popup == POPUP_JOIN_TUTORIAL)
@@ -6582,7 +6584,10 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 void CMenus::SetActive(bool Active)
 {
 	if(!Active)
+	{
 		m_QmVoteMenu.m_Loader.Suspend();
+		qm_ui_undo::Clear();
+	}
 	if(Active != m_MenuActive)
 	{
 		if(!Active)
@@ -6592,7 +6597,9 @@ void CMenus::SetActive(bool Active)
 		{
 			m_MenuOpenFrame = 0;
 			// 入场动效的唯一起点：轨道值钉到屏幕外，插值交给运行时。
-			StartMenuSlide(GameClient(), Ui(), 0.0f, true);
+			// demo 回放的 HUD 铺满整屏、没有可滑动的菜单外壳，等轨道入场只会白等一帧。
+			if(Client()->State() != IClient::STATE_DEMOPLAYBACK)
+				StartMenuSlide(GameClient(), Ui(), 0.0f, true);
 			if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK &&
 				((m_MenuPage >= PAGE_INTERNET && m_MenuPage <= PAGE_FAVORITE_COMMUNITY_5) || m_MenuPage == PAGE_FAVORITE_MAPS))
 			{
@@ -6650,7 +6657,10 @@ void CMenus::BeginMenuClose()
 		return;
 
 	const bool Online = Client()->State() == IClient::STATE_ONLINE;
-	const bool Animated = g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled();
+	// demo 回放没有菜单壳层，滑出偏移根本不参与 HUD 绘制；若仍等轨道收敛，
+	// HUD 会原地停留到下一条看不见的动画结束才消失，手感就是按了 ESC 却延迟关闭。
+	const bool Immediate = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool Animated = !Immediate && g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled();
 	m_MenuClosing = true;
 	// 收起期间输入已经交回游戏；旧绑定必须现在就释放，
 	// 不能等滑出结束再清，否则会连带清掉期间新按住的计分板。
@@ -7030,8 +7040,8 @@ bool CMenus::NavigateToSettingsCard(const qm_card_registry::SCardNavigationTarge
 		// 定位与高亮先完整准备；切页只改标量和页签，之后无分配提交。
 		const auto *pDefault = qm_card_registry::FindByStableId(Target.m_pStableId);
 		const auto Destination = pDefault != nullptr && pDefault->m_pNavigationStableId != nullptr ?
-								  qm_card_registry::ResolveCardNavigationTarget(*pDefault, SettingsCardOrderModel(), Client()->IsSixup()) :
-								  Target;
+						 qm_card_registry::ResolveCardNavigationTarget(*pDefault, SettingsCardOrderModel(), Client()->IsSixup()) :
+						 Target;
 		std::string RevealStableId(Destination.m_pStableId);
 		std::string HighlightStableId(Destination.m_pStableId);
 		std::vector<std::string> vHighlightKeysCandidate;
@@ -7266,6 +7276,7 @@ void CMenus::LogSettingsTextVisibleLatency()
 
 void CMenus::OnReset()
 {
+	DemolistCancelJob();
 	if(!m_DemoExport.m_Running || !m_DemoExport.m_FromPlayer)
 		ResetDemoWorkbench();
 	m_ScreenshotEditor.Close(this);
@@ -7277,6 +7288,7 @@ void CMenus::OnReset()
 
 void CMenus::OnShutdown()
 {
+	DemolistCancelJob();
 	ResetDemoWorkbench();
 	m_MapDifficultyCatalog.CancelDdnetRequests();
 	m_MapDifficultyCatalog.CancelAxiomRequests();
@@ -9747,6 +9759,7 @@ bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 
 bool CMenus::OnInput(const IInput::CEvent &Event)
 {
+	qm_ui_undo::SetPageKey(qm_ui_undo::HashPageContext(TooltipContext()));
 	if((Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key == KEY_ESCAPE)
 	{
 		if(m_DemoExport.m_Running && !m_DemoExport.m_CancelPrompt)
@@ -9828,7 +9841,22 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 	if((Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_ESCAPE) || IsActive() || QmPoseMapPopupOpen() || QmPoseHudActive())
 	{
 		MarkMenuInteraction();
-		Ui()->OnInput(Event);
+		const bool UiConsumed = Ui()->OnInput(Event);
+		if(!UiConsumed && IsActive() && !Ui()->IsPopupOpen() &&
+			(Event.m_Flags & IInput::FLAG_PRESS) && Input()->ModifierIsPressed() && !Input()->AltIsPressed() &&
+			(Event.m_Key == KEY_Z || Event.m_Key == KEY_Y))
+		{
+			const bool RedoRequested = Event.m_Key == KEY_Y || Input()->ShiftIsPressed();
+			std::string Label;
+			const bool Done = RedoRequested ? qm_ui_undo::Redo(&Label) : qm_ui_undo::Undo(&Label);
+			if(Done)
+			{
+				char aStatus[192];
+				str_format(aStatus, sizeof(aStatus), "%s: %s", Localize(RedoRequested ? "Redo" : "Undo"), Label.c_str());
+				qm_ui::Toast(EQmToastKind::INFO, aStatus);
+			}
+			return true;
+		}
 		return true;
 	}
 	return false;
@@ -10088,6 +10116,7 @@ void CMenus::OnUpdate()
 
 void CMenus::OnRender()
 {
+	qm_ui_undo::SetPageKey(qm_ui_undo::HashPageContext(TooltipContext()));
 #if defined(CONF_VIDEORECORDER)
 	if(m_DemoExport.m_Running && IVideo::Current() && IVideo::Current()->IsRecording())
 		return;

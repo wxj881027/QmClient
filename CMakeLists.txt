@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.16...3.27.4)
+cmake_minimum_required(VERSION 3.16...3.27.4)
 
 # In-source builds can leave generated files in the source tree and contaminate
 # later out-of-source builds.
@@ -172,6 +172,7 @@ option(TOOLS "Compile tools" ON)
 option(DOWNLOAD_GTEST "Download and compile GTest" ${AUTO_DEPENDENCIES_DEFAULT})
 option(DOWNLOAD_BENCHMARK "Download and compile Google Benchmark (enables the qm-benchmarks target)" OFF)
 option(STEAM "Build the Steam release version" ON)
+option(QM_BUNDLE_MSVC_RUNTIME "Bundle the MSVC runtime DLLs next to the Windows client" ON)
 option(DISCORD "Enable Discord rich presence support" OFF)
 option(DISCORD_DYNAMIC "Enable discovering Discord rich presence libraries at runtime (Linux only)" OFF)
 option(PREFER_BUNDLED_LIBS "Prefer bundled libraries over system libraries" ${AUTO_DEPENDENCIES_DEFAULT})
@@ -2335,6 +2336,9 @@ set(EXPECTED_DATA
   qmclient/ui/chevron_swap_bold.png
   qmclient/ui/chevron_swap_light.png
   qmclient/ui/chevron_swap_regular.png
+  qmclient/ui/clear_undo_swap_bold.png
+  qmclient/ui/clear_undo_swap_light.png
+  qmclient/ui/clear_undo_swap_regular.png
   qmclient/ui/play_pause_swap_bold.png
   qmclient/ui/play_pause_swap_light.png
   qmclient/ui/play_pause_swap_regular.png
@@ -2691,6 +2695,61 @@ set(COPY_FILES
 )
 file(COPY ${COPY_FILES} DESTINATION .)
 
+set(QM_MSVC_RUNTIME_DLL_NAMES)
+if(TARGET_OS STREQUAL "windows" AND MSVC AND QM_BUNDLE_MSVC_RUNTIME)
+  set(QM_MSVC_RUNTIME_ARCH "x64")
+  if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+    set(QM_MSVC_RUNTIME_ARCH "arm64")
+  elseif(TARGET_BITS EQUAL 32)
+    set(QM_MSVC_RUNTIME_ARCH "x86")
+  endif()
+  set(QM_MSVC_RUNTIME_DLL_NAMES vcruntime140.dll msvcp140.dll)
+  if(NOT TARGET_BITS EQUAL 32)
+    list(APPEND QM_MSVC_RUNTIME_DLL_NAMES vcruntime140_1.dll)
+  endif()
+
+  file(TO_CMAKE_PATH "${CMAKE_CXX_COMPILER}" QM_MSVC_COMPILER_PATH)
+  string(REGEX REPLACE "/Tools/MSVC/[^/]+/bin/.*$" "/Redist/MSVC" QM_MSVC_REDIST_ROOT "${QM_MSVC_COMPILER_PATH}")
+  set(QM_MSVC_REDIST_DIRS)
+  if(QM_MSVC_REDIST_ROOT)
+    file(GLOB QM_MSVC_REDIST_DIRS
+      "${QM_MSVC_REDIST_ROOT}/${CMAKE_CXX_COMPILER_VERSION}/${QM_MSVC_RUNTIME_ARCH}/Microsoft.VC*.CRT")
+  endif()
+  if(NOT QM_MSVC_REDIST_DIRS AND DEFINED ENV{VCToolsRedistDir})
+    file(TO_CMAKE_PATH "$ENV{VCToolsRedistDir}" QM_MSVC_REDIST_ENV)
+    file(GLOB QM_MSVC_REDIST_DIRS
+      "${QM_MSVC_REDIST_ENV}/${QM_MSVC_RUNTIME_ARCH}/Microsoft.VC*.CRT")
+  endif()
+  if(NOT QM_MSVC_REDIST_DIRS AND QM_MSVC_REDIST_ROOT)
+    file(GLOB QM_MSVC_REDIST_DIRS
+      "${QM_MSVC_REDIST_ROOT}/*/${QM_MSVC_RUNTIME_ARCH}/Microsoft.VC*.CRT")
+    list(SORT QM_MSVC_REDIST_DIRS COMPARE NATURAL ORDER DESCENDING)
+  endif()
+
+  set(QM_MSVC_RUNTIME_DIR)
+  foreach(qm_msvc_redist_dir ${QM_MSVC_REDIST_DIRS})
+    set(qm_msvc_runtime_complete TRUE)
+    foreach(qm_msvc_runtime_name ${QM_MSVC_RUNTIME_DLL_NAMES})
+      if(NOT EXISTS "${qm_msvc_redist_dir}/${qm_msvc_runtime_name}")
+        set(qm_msvc_runtime_complete FALSE)
+      endif()
+    endforeach()
+    if(qm_msvc_runtime_complete)
+      set(QM_MSVC_RUNTIME_DIR "${qm_msvc_redist_dir}")
+      break()
+    endif()
+  endforeach()
+  if(NOT QM_MSVC_RUNTIME_DIR)
+    message(FATAL_ERROR
+      "QM_BUNDLE_MSVC_RUNTIME is ON but the MSVC redistributable DLLs were not found. "
+      "Install the Visual C++ Redistributable files in the Visual Studio VC/Redist tree, "
+      "or configure with -DQM_BUNDLE_MSVC_RUNTIME=OFF.")
+  endif()
+  foreach(qm_msvc_runtime_name ${QM_MSVC_RUNTIME_DLL_NAMES})
+    file(COPY "${QM_MSVC_RUNTIME_DIR}/${qm_msvc_runtime_name}" DESTINATION "${PROJECT_BINARY_DIR}")
+  endforeach()
+endif()
+
 set(COPY_DIRS ${SDL3_COPY_DIRS})
 file(COPY ${COPY_DIRS} DESTINATION .)
 
@@ -2933,6 +2992,7 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   qm_legacy_config.cpp
   qm_default_profile.h
   qm_loading_frame_budget.h
+  qm_join_watchdog.h
   qm_legacy_config.h
   qm_legacy_config_aliases.h
   qm_storage_layout.cpp
@@ -3512,6 +3572,10 @@ if(CLIENT)
     QmUi/SettingsCardWidth.h
     QmUi/SettingsCardGeometry.cpp
     QmUi/SettingsCardGeometry.h
+    QmUi/QmEntryListEditor.cpp
+    QmUi/QmEntryListEditor.h
+    QmUi/QmTextSwap.cpp
+    QmUi/QmTextSwap.h
     QmUi/UiButtons.cpp
     QmUi/UiButtons.h
     QmUi/ThemeSelectionLayout.h
@@ -4673,7 +4737,9 @@ if(CLIENT)
 
   if(TARGET_OS STREQUAL "windows")
     set(VERSION_EXECUTABLE "${CLIENT_EXECUTABLE}")
-    set(VERSION_COMPANY "${CLIENT_EXECUTABLE} Team")
+    set(VERSION_PRODUCT_NAME "QmClient")
+    set(VERSION_COMPANY "QmClient")
+    set(VERSION_LEGAL_COPYRIGHT "Copyright (C) DDNet Team; QmClient fork modifications")
     configure_file("other/versioninfo/versioninfo.rc.in" "client.versioninfo.rc")
     configure_file("other/manifest/client.manifest.in" "client.manifest")
     set(CLIENT_ICON "other/icons/DDNet.rc")
@@ -5038,7 +5104,9 @@ if(SERVER)
   set(SERVER_SRC ${ENGINE_SERVER_WITHOUT_MAIN} ${GAME_SERVER} ${GAME_GENERATED_SERVER})
   if(TARGET_OS STREQUAL "windows")
     set(VERSION_EXECUTABLE "${SERVER_EXECUTABLE}")
-    set(VERSION_COMPANY "${CLIENT_EXECUTABLE} Team")
+    set(VERSION_PRODUCT_NAME "QmClient Server")
+    set(VERSION_COMPANY "QmClient")
+    set(VERSION_LEGAL_COPYRIGHT "Copyright (C) DDNet Team; QmClient fork modifications")
     configure_file("other/versioninfo/versioninfo.rc.in" "server.versioninfo.rc")
     set(SERVER_ICON "other/icons/DDNet-Server.rc")
     set(SERVER_VERSIONINFO "${CMAKE_CURRENT_BINARY_DIR}/server.versioninfo.rc")
@@ -5316,6 +5384,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/client_snapshot_ticks_test.cpp
     src/test/unit/engine/map_download_progress_test.cpp
     src/test/unit/engine/qm_background_refresh_test.cpp
+    src/test/unit/engine/qm_join_watchdog_test.cpp
     src/test/unit/engine/unpacker_raw_test.cpp
     src/test/unit/engine/packer_boundary_test.cpp
     src/test/unit/engine/unpacker_boundary_test.cpp
@@ -6069,7 +6138,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/settings/settings_label_metadata_test.cpp
     src/test/unit/qmclient/settings/settings_content_layout_test.cpp
     src/test/unit/qmclient/settings/settings_search_reveal_scope_test.cpp
-    src/test/unit/qmclient/settings/qm_general_card_layout_test.cpp
     src/test/unit/qmclient/settings/settings_tee_emote_slider_test.cpp
     src/test/unit/qmclient/settings/settings_tee_layout_test.cpp
     src/test/unit/qmclient/settings/settings_tee_skin_list_state_test.cpp
@@ -7342,6 +7410,10 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/SettingsCardWidthState.cpp
       src/game/client/QmUi/QmModuleLayoutAdapter.cpp
       src/game/client/QmUi/QmLineInputMotion.cpp
+      src/test/unit/qmclient/ui/qm_entry_list_editor_test.cpp
+      src/test/unit/qmclient/settings/qm_general_card_layout_test.cpp
+      src/game/client/QmUi/QmTextSwap.cpp
+      src/test/unit/qmclient/ui/qm_text_swap_test.cpp
       src/game/client/QmUi/UiButtons.cpp
       src/game/client/QmUi/UiSurface.cpp
       src/game/client/QmUi/UiForms.cpp
@@ -7465,6 +7537,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/client/swap_countdown_tracker_failure_test.cpp
       src/test/unit/qmclient/client/qm_bindwheel_mutation_test.cpp
       src/test/unit/qmclient/client/qm_bindwheel_chat_shortcut_test.cpp
+      src/game/client/components/qmclient/wheel_presets.cpp
       src/test/unit/qmclient/client/qm_chatbind_mutation_test.cpp
       src/test/unit/qmclient/client/qm_chatbind_config_test.cpp
       src/test/unit/qmclient/client/qm_markdown_allocation_test.cpp
@@ -7765,6 +7838,7 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_font_search_benchmark.cpp
     src/test/benchmark/qm_skin_sort_benchmark.cpp
     src/test/benchmark/qm_skin_list_benchmark.cpp
+    src/test/benchmark/qm_skin_glow_benchmark.cpp
     src/game/client/components/settings_resource_jobs.cpp
     src/game/client/components/settings_runtime_cache.cpp
     src/game/client/QmUi/QmDropdown.cpp
@@ -8092,6 +8166,14 @@ if(TARGET_OS STREQUAL "windows" AND TARGET game-client AND TARGET game-server)
     string(APPEND QMCLIENT_SETUP_RUNTIME_FILES "$<TARGET_FILE_NAME:${qm_setup_target}>\n")
   endforeach()
   file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/qmclient-setup-runtime.txt" CONTENT "${QMCLIENT_SETUP_RUNTIME_FILES}")
+  # 归档不携带安装器专用卸载组件；它只在 Setup 安装目录内配合 unins000 使用。
+  set(QMCLIENT_ARCHIVE_RUNTIME_TARGETS ${CPACK_TARGETS})
+  list(REMOVE_ITEM QMCLIENT_ARCHIVE_RUNTIME_TARGETS qm-client-uninstaller)
+  set(QMCLIENT_ARCHIVE_RUNTIME_FILES "")
+  foreach(qm_archive_target ${QMCLIENT_ARCHIVE_RUNTIME_TARGETS})
+    string(APPEND QMCLIENT_ARCHIVE_RUNTIME_FILES "$<TARGET_FILE_NAME:${qm_archive_target}>\n")
+  endforeach()
+  file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/qmclient-archive-runtime.txt" CONTENT "${QMCLIENT_ARCHIVE_RUNTIME_FILES}")
   # Setup 载荷只允许收录当前配置声明的运行时 DLL。构建目录可能留着旧版本
   # （例如已迁到 SDL3 的 SDL2.dll），按 glob 复制会把废弃运行时重新装回。
   set(QMCLIENT_SETUP_RUNTIME_DLLS "")
@@ -8101,6 +8183,10 @@ if(TARGET_OS STREQUAL "windows" AND TARGET game-client AND TARGET game-server)
       string(APPEND QMCLIENT_SETUP_RUNTIME_DLLS "${qm_setup_runtime_name}\n")
     endif()
   endforeach()
+  foreach(qm_msvc_runtime_name ${QM_MSVC_RUNTIME_DLL_NAMES})
+    string(APPEND QMCLIENT_SETUP_RUNTIME_DLLS "${qm_msvc_runtime_name}\n")
+  endforeach()
+  # Steam 运行库由独立官方文件提供，不在 COPY_FILES 中，但客户端对它存在加载时依赖。
   if(STEAMAPI_RUNTIME_FILE_NAME)
     string(APPEND QMCLIENT_SETUP_RUNTIME_DLLS "${STEAMAPI_RUNTIME_FILE_NAME}\n")
   endif()
@@ -8114,6 +8200,8 @@ if(TARGET_OS STREQUAL "windows")
   file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/qmclient-archive-tools.txt" CONTENT "${QMCLIENT_ARCHIVE_TOOL_FILES}")
 endif()
 list(APPEND CPACK_TARGETS ${TARGET_TOOLS})
+set(CPACK_ARCHIVE_TARGETS ${CPACK_TARGETS})
+list(REMOVE_ITEM CPACK_ARCHIVE_TARGETS qm-client-uninstaller)
 
 set(CPACK_DIRS
   data
@@ -8127,6 +8215,10 @@ set(CPACK_FILES
 if(STEAMAPI_RUNTIME_FILE_NAME)
   list(APPEND CPACK_FILES ${STEAMAPI_RUNTIME_FILE_NAME})
 endif()
+set(CPACK_BINARY_FILES)
+foreach(qm_msvc_runtime_name ${QM_MSVC_RUNTIME_DLL_NAMES})
+  list(APPEND CPACK_BINARY_FILES "${PROJECT_BINARY_DIR}/${qm_msvc_runtime_name}")
+endforeach()
 
 set(CPACK_GEN_FILES
   ${VULKAN_SHADER_FILE_LIST}
@@ -8189,9 +8281,12 @@ endif()
 if(DEV)
   # Don't generate CPack targets.
 else()
-  install(TARGETS ${CPACK_TARGETS} DESTINATION ${CPACK_PACKAGE_FILE_NAME} COMPONENT portable EXCLUDE_FROM_ALL)
+  install(TARGETS ${CPACK_ARCHIVE_TARGETS} DESTINATION ${CPACK_PACKAGE_FILE_NAME} COMPONENT portable EXCLUDE_FROM_ALL)
   install(DIRECTORY ${CPACK_DIRS} DESTINATION ${CPACK_PACKAGE_FILE_NAME} COMPONENT portable EXCLUDE_FROM_ALL)
   install(FILES ${CPACK_FILES} DESTINATION ${CPACK_PACKAGE_FILE_NAME} COMPONENT portable EXCLUDE_FROM_ALL)
+  if(CPACK_BINARY_FILES)
+    install(FILES ${CPACK_BINARY_FILES} DESTINATION ${CPACK_PACKAGE_FILE_NAME} COMPONENT portable EXCLUDE_FROM_ALL)
+  endif()
   foreach(file ${CPACK_GEN_FILES})
     get_filename_component(parent_path ${file} PATH)
     install(FILES "${PROJECT_BINARY_DIR}/${file}" DESTINATION "${CPACK_PACKAGE_FILE_NAME}/${parent_path}" COMPONENT portable EXCLUDE_FROM_ALL)
@@ -8482,13 +8577,16 @@ foreach(ext zip tar.gz tar.xz 7z)
   foreach(file ${CPACK_FILES})
     list(APPEND COPY_FILE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/${file} ${TMPDIR}/)
   endforeach()
+  foreach(file ${CPACK_BINARY_FILES})
+    list(APPEND COPY_FILE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy ${file} ${TMPDIR}/)
+  endforeach()
   foreach(file ${CPACK_GEN_FILES})
     list(APPEND COPY_FILE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_BINARY_DIR}/${file} ${TMPDIR}/${file})
   endforeach()
   foreach(dir ${CPACK_DIRS})
     list(APPEND COPY_DIR_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/${dir} ${TMPDIR}/${dir})
   endforeach()
-  foreach(target ${CPACK_TARGETS})
+  foreach(target ${CPACK_ARCHIVE_TARGETS})
     list(APPEND COPY_TARGET_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${target}> ${TMPDIR}/)
     if(NOT TARGET_OS STREQUAL "mac" AND NOT (TARGET_OS STREQUAL "windows" AND TARGET_CPU_ARCHITECTURE STREQUAL "arm64") AND NOT TARGET_OS STREQUAL "windows")
       list(APPEND STRIP_TARGET_COMMANDS COMMAND strip -s ${TMPDIR}/$<TARGET_FILE_NAME:${target}>)
@@ -8523,7 +8621,7 @@ foreach(ext zip tar.gz tar.xz 7z)
     ${STRIP_TARGET_COMMANDS}
     ${STRIP_PREBUILT_FILE_COMMANDS}
     ${PACKAGE_COMMAND}
-    DEPENDS ${CPACK_TARGETS} ${CPACK_FILES}
+    DEPENDS ${CPACK_TARGETS} ${CPACK_FILES} ${CPACK_BINARY_FILES}
   )
   add_custom_target(package_${EXT_SLUG} DEPENDS ${CPACK_PACKAGE_FILE_NAME}.${ext})
   list(APPEND PACKAGE_TARGETS package_${EXT_SLUG})
@@ -8571,6 +8669,7 @@ unset(CPACK_TARGETS)
 unset(CPACK_DIRS)
 unset(CPACK_FILES)
 unset(CPACK_GEN_FILES)
+unset(CPACK_BINARY_FILES)
 
 include(CPack)
 

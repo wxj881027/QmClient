@@ -533,6 +533,20 @@ def render_morph_frames(pairs, size: int, frames: int):
 	return strip
 
 
+def render_clear_undo_frames(close, undo, size: int, frames: int, upm: int = 1024):
+	# 两个 Phosphor 字形各有一条外轮廓，统一绕向后按最短总位移对齐采样点。
+	close, _ = centered(close)
+	undo, _ = centered(undo)
+	first = resample_polygon(normalize_winding(close[0]), 192)
+	second = resample_polygon(normalize_winding(undo[0]), len(first))
+	count = len(first)
+	start = min(range(count), key=lambda offset: sum(
+		(x - second[(i + offset) % count][0]) ** 2 + (y - second[(i + offset) % count][1]) ** 2
+		for i, (x, y) in enumerate(first)
+	))
+	return render_morph_frames([(first, second[start:] + second[:start], 1)], size, frames)
+
+
 def render_play_pause_frames(play, pause, size: int, frames: int, upm: int = 1024, per_arc: int = 24):
 	"""play ↔ pause 轮廓配对形变。
 
@@ -932,6 +946,7 @@ def main(argv: list[str]) -> int:
 				("play_pause_swap", 0xE3D0, 0xE39E, render_play_pause_frames, (2, 4)),
 				("play_stop_swap", 0xE3D0, 0xE46C, render_play_stop_frames, (2, 2)),
 				("plus_minus_swap", 0xED4A, 0xED4C, render_plus_minus_frames, (3, 3)),
+				("clear_undo_swap", 0xE4F6, 0xE08A, render_clear_undo_frames, (1, 1)),
 			]
 			for name, cp_a, cp_b, renderer, expected in shape_pairs:
 				try:

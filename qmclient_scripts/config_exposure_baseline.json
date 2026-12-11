@@ -72,6 +72,21 @@
 			"note": "跳跃提示默认值迁移标记，代码内部状态"
 		},
 		{
+			"name": "qm_join_watchdog",
+			"category": "console-only",
+			"note": "通过控制台控制进服地图信息超时后是否自动重连"
+		},
+		{
+			"name": "qm_join_watchdog_max_retries",
+			"category": "console-only",
+			"note": "通过控制台调整进服自动重连次数上限"
+		},
+		{
+			"name": "qm_join_watchdog_timeout_ms",
+			"category": "console-only",
+			"note": "通过控制台调整进服等待地图信息的超时时间"
+		},
+		{
 			"name": "qm_launch_count",
 			"category": "internal",
 			"note": "启动计数，用于运营提示阈值"

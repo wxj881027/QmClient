@@ -3,6 +3,7 @@
 #ifndef GAME_CLIENT_QMUI_SETTINGSPAGELAYOUT_H
 #define GAME_CLIENT_QMUI_SETTINGSPAGELAYOUT_H
 
+#include "QmUiFormFactor.h"
 #include "UiCacheQuantization.h"
 #include "UiTokens.h"
 
@@ -260,16 +261,14 @@ struct SSettingsRadioRowLayout
 };
 
 // 字号放大会牵连行高、标签列宽和控制区宽度；只放大字号会立刻把卡片排版压坏
-// （标签互相压行、控件变窄到点不中）。移动端字号暂与桌面一致，排版靠单列适配。
+// （标签互相压行、控件变窄到点不中）。手机与桌面字号保持一致，排版靠单列适配。
 constexpr float QM_SETTINGS_MOBILE_TEXT_SCALE = 1.0f;
 
-constexpr bool QmSettingsMobilePlatform()
+// 设置页只对手机强制单列；平板/展开态折叠屏按实际内容宽度决定列数，窄屏仍会
+// 自然落入单列。这样不会把“是否为移动端”误当成“是否为小屏”。
+inline bool QmSettingsMobilePlatform()
 {
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
-	return true;
-#else
-	return false;
-#endif
+	return QmUiPhoneLayout();
 }
 
 constexpr float ResolveSettingsTextScale(bool MobilePlatform)

@@ -1109,6 +1109,7 @@ public:
 	void SendReadyChange7();
 	static void ConQmSelfKillOff(IConsole::IResult *pResult, void *pUserData);
 	static void ConQmSelfKillOn(IConsole::IResult *pResult, void *pUserData);
+	static void ConQmSelfKillToggle(IConsole::IResult *pResult, void *pUserData);
 	// 自杀保护：拦截状态与"开局 N 分钟后自动开启"计时都在这台状态机里，
 	// 默认不拦截，只有玩家自己按键/勾选或被显式配置的延迟到点才开启。
 	void ObserveQmSelfKillRaces();
@@ -1121,6 +1122,8 @@ public:
 	int64_t m_QmSelfKillHintLastTime = 0;
 	// 自动开启计时用的墙钟采样点；0 表示还没开始计时（离开对局或刚开局）。
 	int64_t m_QmSelfKillWallClockLastTime = 0;
+	// 当前正在分发的是否为按键自动重复事件：连按放行只认真实按下，按住 K 不计数。
+	bool m_QmInputDispatchRepeat = false;
 
 	void ApplyPreInputs(int Tick, bool Direct, CGameWorld &GameWorld);
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;

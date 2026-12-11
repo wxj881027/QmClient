@@ -105,8 +105,8 @@ namespace qm_bind_menu_preview
 				const std::string SkinName = Value(Identity, qm_wheel_presets::SKIN).value_or("default");
 				auto &Skins = pGameClient->m_Skins;
 				const CSkin *pSkin = Skins.PlayerSkinUsesPrefix(SkinName.c_str()) ?
-							 Skins.FindOrNullptr(SkinName.c_str()) :
-							 Skins.FindOrNullptrUnprefixed(SkinName.c_str());
+							     Skins.FindOrNullptr(SkinName.c_str()) :
+							     Skins.FindOrNullptrUnprefixed(SkinName.c_str());
 				if(pSkin == nullptr || !CTeeRenderInfo::IsDrawableTexture(pSkin->m_OriginalSkin.m_Body))
 					pSkin = Skins.Find("default");
 				CTeeRenderInfo Info;

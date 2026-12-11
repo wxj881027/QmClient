@@ -111,6 +111,7 @@ public:
 	bool SetWheel(int Index, const char *pName, qm_bind_menu::EMenu Type, EQmBindWheelLayout Layout);
 	bool RemoveWheel(int Index);
 	bool IsBuiltinWheel(int Index) const;
+	bool CanDeleteWheel(int Index) const;
 	const char *WheelDisplayName(int Index) const;
 	std::vector<int> VisibleBindIndices(int Wheel);
 	const qm_wheel_presets::SPreset *FindChatShortcut(const char *pTitle, int IgnoreIndex = -1);

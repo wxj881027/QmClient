@@ -268,10 +268,12 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		   Localize("Shows the unfreeze progress bar while the Tee is frozen.")) &&
 		g_Config.m_ClShowFreezeBars != 0 && Flow.Input() && !Ui()->RenderOnly())
 		SetSettingsTeeDrownPreviewFrozen(true);
-	if(const auto FreezeBarRows = SettingsDependentRows::Reveal("freeze-bars", this, Flow, g_Config.m_ClShowFreezeBars != 0))
-	{
+	const auto RenderOpacity = [&](const char *pGroup, const char *pRow, bool Enabled, int &Opacity, const char *pLabel) {
+		const auto Rows = SettingsDependentRows::Reveal(pGroup, this, Flow, Enabled);
+		if(!Rows)
+			return;
 		CUIRect Row, Label, Control;
-		if(Flow.Control("tee-freeze-bars-opacity", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
+		if(Flow.Control(pRow, LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 		{
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 			SLabelProperties Props;
@@ -279,16 +281,17 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 			Props.m_StopAtEnd = true;
 			Props.m_MinimumFontSize = 6.0f;
 			Props.m_MaxWidth = Label.w;
-			RenderQmVisualLabel("tee-freeze-bars-opacity", &Label, Localize("Opacity of freeze bars inside freeze"), BodySize, TEXTALIGN_ML, Props);
-			static int s_FreezeBarAlphaId;
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_FreezeBarAlphaId, &Row, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, &Label);
-			RenderQmSettingsSliderWithValueInput(&s_FreezeBarAlphaId, Control, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, 0, 100, "%", PrewarmOnly);
+			RenderQmVisualLabel(pRow, &Label, pLabel, BodySize, TEXTALIGN_ML, Props);
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Opacity, &Row, &Opacity, &Label);
+			RenderQmSettingsSliderWithValueInput(&Opacity, Control, &Opacity, 0, 100, "%", PrewarmOnly);
 		}
-	}
+	};
+	RenderOpacity("freeze-bars", "tee-freeze-bars-opacity", g_Config.m_ClShowFreezeBars != 0, g_Config.m_ClFreezeBarsAlphaInsideFreeze, Localize("Opacity of freeze bars inside freeze"));
 
 	if(RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_ClFreezeStars, "tee-freeze-stars", Localize("Freeze stars"), &g_Config.m_ClFreezeStars) &&
 		g_Config.m_ClFreezeStars != 0 && Flow.Input() && !Ui()->RenderOnly())
 		SetSettingsTeeDrownPreviewFrozen(true);
+	RenderOpacity("freeze-stars", "tee-freeze-stars-opacity", g_Config.m_ClFreezeStars != 0, g_Config.m_QmFreezeStarsAlphaInsideFreeze, Localize("Opacity of freeze stars inside freeze"));
 }
 
 void CMenus::RenderQmVisualSkinTransitionContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)

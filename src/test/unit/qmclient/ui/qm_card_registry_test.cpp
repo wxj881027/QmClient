@@ -126,7 +126,8 @@ TEST(QmCardRegistry, ChatCompletionAppearanceRedirectsToChatSettings)
 	const char *pStableId = "qm:chat_completion";
 	const auto *pCard = qm_card_registry::FindByStableId(pStableId);
 	ASSERT_NE(pCard, nullptr);
-	const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pCard, RegistryModelAfterRoundTrip());
+	const auto Model = RegistryModelAfterRoundTrip();
+	const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pCard, Model);
 	EXPECT_STREQ(Target.m_pTab, "appearance-chat");
 	EXPECT_STREQ(Target.m_pStableId, "deck:appearance-chat-settings");
 	EXPECT_FALSE(qm_card_catalog::HasCardModule(pStableId));
@@ -1381,7 +1382,8 @@ TEST(QmCardRegistry, TimeoutDisconnectSearchPointsToControls)
 TEST(QmCardRegistrySearch, FastPracticeBindingSearchShowsTheControlsCard)
 {
 	const auto Model = RegistryModelAfterRoundTrip();
-	for(const char *pQuery : {"practice_restart", "Stop and save recording", "Toggle main-world ghost"})
+	EXPECT_EQ(qm_card_registry::FindByStableId("qm:fast_practice"), nullptr);
+	for(const char *pQuery : {"practice_restart", "Stop and save recording", "Toggle main-world ghost", "qm_fast_practice_show_main_world", "Main-world ghost opacity", "Show practice timer"})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
@@ -1391,8 +1393,7 @@ TEST(QmCardRegistrySearch, FastPracticeBindingSearchShowsTheControlsCard)
 		ASSERT_NE(Controls, Results.end());
 		EXPECT_STREQ(Controls->m_Target.m_pTab, "controls");
 		EXPECT_EQ(std::count_if(Results.begin(), Results.end(), [](const auto &Result) {
-			const std::string Id = Result.m_pStableId;
-			return Id == "qm:fast_practice" || Id == "deck:controls-miscellaneous";
+			return std::string(Result.m_pStableId) == "deck:controls-miscellaneous";
 		}),
 			0);
 	}

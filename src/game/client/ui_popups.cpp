@@ -2471,6 +2471,8 @@ CUi::EPopupMenuFunctionResult CUi::PopupColorPicker(void *pContext, CUIRect View
 			ui_widget::SInputFieldOptions ValueField;
 			ValueField.m_FontSize = 6.5f;
 			ValueField.m_TextAlign = TEXTALIGN_MC;
+			// 30u 的通道数值槽放不下清除叉：再占 18u 动作槽会把数字正文挤成 0 宽。
+			ValueField.m_Clearable = false;
 			if(ui_widget::InputField(PickerCtx, &Input, ValueRect, ValueField).m_Changed)
 			{
 				const char *pText = pColorPicker->m_aacChannelBuffers[ChannelIndex];
@@ -2655,6 +2657,8 @@ CUi::EPopupMenuFunctionResult CUi::PopupColorPicker(void *pContext, CUIRect View
 			ui_widget::SInputFieldOptions HexField;
 			HexField.m_FontSize = 7.0f;
 			HexField.m_TextAlign = TEXTALIGN_ML;
+			// 清空 Hex 会解析失败并立即回填当前颜色，X 没有实际语义。
+			HexField.m_Clearable = false;
 			const bool HexChanged = ui_widget::InputField(PickerCtx, &pColorPicker->m_HexInput, HexBox, HexField).m_Changed;
 			pUI->DoSmallTooltip(&pColorPicker->m_HexInput, &HexBox, "支持 3/4/6/8 位十六进制颜色（例如 #F00、#FF0000）");
 			if(HexChanged)

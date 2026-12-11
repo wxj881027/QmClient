@@ -458,12 +458,16 @@ namespace ui_widget
 		int m_TrailingActionQmIcon = -1;
 		// 尾部动作按钮常态底色；未指定时默认透明（仅悬停/按下显现反馈）。
 		std::optional<ColorRGBA> m_TrailingActionFill;
+		// 尾部动作作为开关时，启用态使用公共按钮的选中底色和描边。
+		bool m_TrailingActionSelected = false;
 		float m_TrailingWidth = 0.0f;
 		EInputFieldMode m_Mode = EInputFieldMode::TEXT;
 		EInputTextStyle m_TextStyle = EInputTextStyle::BODY;
+		// 清空叉按需开启：只有搜索、名称、地址等明确需要「一键清空」的输入框
+		// 由调用点显式打开。取色通道这类短输入框不显示，避免挤掉正文。
 		bool m_Clearable = false;
-		// 默认与「输入框只放一个尾部动作」的旧约束一致；搜索框显式开启后，
-		// 清除叉在左、尾部动作在右，两者都保留独立点击槽。
+		// 清空叉与尾部动作共存需要显式开启：开启后尾部动作占最右端，
+		// 清除叉在它左侧，两者都保留独立点击槽。
 		bool m_AllowClearWithTrailingAction = false;
 		bool m_SearchHotkeyEnabled = false;
 		bool m_InlineTrailingText = false;
@@ -479,6 +483,9 @@ namespace ui_widget
 		float m_FontSize = ui_token::font::BODY;
 		float m_LineSpacing = 1.0f;
 		float m_MinTextWidth = 0.0f;
+		// 文本切换过渡：只作用于输入文字与光标；外壳、图标和动作按钮保持原样。
+		float m_TextAlpha = 1.0f;
+		float m_TextOffsetY = 0.0f;
 		// <0 保持单行输入框的默认胶囊半径；大号搜索条可显式传 PILL。
 		float m_ShellRadius = -1.0f;
 	};

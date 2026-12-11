@@ -5,12 +5,14 @@
 
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 #include <string>
 
 inline ColorRGBA QmChatBubbleBackground(ColorRGBA ConfiguredColor, bool OldStyle)
 {
-	return OldStyle ? ConfiguredColor : ConfiguredColor.Multiply(ColorRGBA(0.78f, 0.86f, 1.0f, 1.0f));
+	return OldStyle ? ConfiguredColor : ConfiguredColor.Multiply(ui_token::chat::TRANSLATION_BUBBLE_TINT);
 }
 
 // 隐私隐藏与词表遮蔽分别处理；过滤副本不能使未命中的本地原文消失。
@@ -30,10 +32,11 @@ struct SQmChatTranslationTextBlocks
 	bool m_PrimaryIsNetworkText;
 };
 
-// 收到的译文和发送回显统一以译文为正文，原文作为辅助文本。
-inline SQmChatTranslationTextBlocks QmChatTranslationTextBlocks(const char *pNetworkText, const char *pTranslationOrLocalOriginal, bool Outgoing)
+// 收到的译文和发送回显统一以译文为正文；显示原文时原文作为辅助文本。
+inline SQmChatTranslationTextBlocks QmChatTranslationTextBlocks(const char *pNetworkText, const char *pTranslationOrLocalOriginal, bool Outgoing, bool ShowOriginal = true)
 {
-	return Outgoing ? SQmChatTranslationTextBlocks{pNetworkText, pTranslationOrLocalOriginal, true} : SQmChatTranslationTextBlocks{pTranslationOrLocalOriginal, pNetworkText, false};
+	const char *pSecondary = ShowOriginal ? pTranslationOrLocalOriginal : nullptr;
+	return Outgoing ? SQmChatTranslationTextBlocks{pNetworkText, pSecondary, true} : SQmChatTranslationTextBlocks{pTranslationOrLocalOriginal, ShowOriginal ? pNetworkText : nullptr, false};
 }
 
 struct SQmChatTextBlockLayout

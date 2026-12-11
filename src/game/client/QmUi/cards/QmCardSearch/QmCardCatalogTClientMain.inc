@@ -125,9 +125,9 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_hud[] = {
 		{Localizable("Font size"), nullptr, "字体大小"},
-		{Localizable("HUD"), nullptr, "HUD"},
+		{Localizable("TClient HUD"), nullptr, "TClient HUD"},
 		{Localizable("Horizontal position"), nullptr, "水平位置"},
-		{Localizable("Notify when only one tee is still alive:"), nullptr, "当只剩一名存活者时提示："},
+		{Localizable("Notify when only one tee is still alive"), nullptr, "当只剩一名存活者时提示"},
 		{Localizable("Screen center line color"), nullptr, "屏幕中心线颜色"},
 		{Localizable("Screen center line width"), nullptr, "屏幕中心线宽度"},
 		{Localizable("Show position and angle (mini debug)"), nullptr, "显示位置和角度（小型调试）"},

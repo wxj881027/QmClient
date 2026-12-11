@@ -7,6 +7,7 @@
 #include "collab_camera.h"
 #include "collab_join.h"
 #include "editor_actions.h"
+#include "entity_bg_export.h"
 
 #include <base/color.h>
 #include <base/log.h>
@@ -63,6 +64,81 @@ static constexpr int QM_EDITOR_COLLAB_MAX_MEMBERS = 4;
 static constexpr int QM_EDITOR_COLLAB_PUSH_DELAY_MS = 1000;
 static constexpr int QM_EDITOR_COLLAB_MAX_MAP_BYTES = 18 * 1024 * 1024;
 static constexpr int QM_EDITOR_COLLAB_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+
+CEditor::CEditor() :
+#define REGISTER_QUICK_ACTION(name, text, callback, disabled, active, button_color, description) m_QuickAction##name(text, description, callback, disabled, active, button_color),
+#include <game/editor/quick_actions.h>
+#undef REGISTER_QUICK_ACTION
+	m_MapSettingsBackend()
+{
+	m_EntitiesTexture.Invalidate();
+	m_FrontTexture.Invalidate();
+	m_TeleTexture.Invalidate();
+	m_SpeedupTexture.Invalidate();
+	m_SwitchTexture.Invalidate();
+	m_TuneTexture.Invalidate();
+
+	m_Mode = MODE_LAYERS;
+	m_Dialog = 0;
+
+	m_BrushColorEnabled = true;
+
+	m_aFilenamePendingLoad[0] = '\0';
+
+	m_PopupEventActivated = false;
+	m_PopupEventWasActivated = false;
+
+	m_ToolbarPreviewSound = -1;
+
+	m_SelectEntitiesImage = "DDNet";
+
+	m_ShowMousePointer = true;
+
+	m_GuiActive = true;
+
+	m_ShowTileInfo = SHOW_TILE_OFF;
+
+	for(size_t i = 0; i < std::size(m_aSavedColors); ++i)
+	{
+		m_aSavedColors[i] = color_cast<ColorRGBA>(ColorHSLA(i / (float)std::size(m_aSavedColors), 1.0f, 0.5f));
+	}
+
+	m_CheckerTexture.Invalidate();
+	for(auto &CursorTexture : m_aCursorTextures)
+		CursorTexture.Invalidate();
+
+	m_CursorType = CURSOR_NORMAL;
+
+	// DDRace
+
+	m_TeleNumber = 1;
+	m_TeleCheckpointNumber = 1;
+	m_ViewTeleNumber = 0;
+
+	m_TuningNumber = 1;
+	m_ViewTuning = 0;
+
+	m_SwitchNumber = 1;
+	m_SwitchDelay = 0;
+	m_ViewSwitch = 0;
+	m_SpeedupForce = 50;
+	m_SpeedupMaxSpeed = 0;
+	m_SpeedupAngle = 0;
+	m_LargeLayerWasWarned = false;
+	m_PreventUnusedTilesWasWarned = false;
+	m_AllowPlaceUnusedTiles = EUnusedEntities::NOT_ALLOWED;
+	m_BrushDrawDestructive = true;
+}
+
+CEditor::~CEditor()
+{
+	Ui()->OnReset();
+	// 界面只借用这些消息弹窗上下文。
+	for(const auto &Entry : m_PopupMessageContexts)
+		delete Entry.second;
+	m_TileartImageInfo.Free();
+	m_QuadArtImageInfo.Free();
+}
 
 static const char *const CURVE_TYPE_NAMES_SHORT[] = {
 	Localizable("N", "Editor"),
@@ -245,6 +321,16 @@ bool CEditor::CallbackSaveCopyMap(const char *pFilename, int StorageType, void *
 		pEditor->ShowFileDialogError(Localize("Failed to save map to file '%s'.", "Editor"), pFilename);
 		return false;
 	}
+}
+
+bool CEditor::CallbackExportEntityBg(const char *pFilename, int StorageType, void *pUser)
+{
+	dbg_assert(StorageType == IStorage::TYPE_SAVE, "Exporting only allowed for IStorage::TYPE_SAVE");
+
+	CEditor *pEditor = static_cast<CEditor *>(pUser);
+	pEditor->OnDialogClose();
+	pEditor->StartEntityBgExport(pFilename);
+	return true;
 }
 
 bool CEditor::CallbackSaveImage(const char *pFilename, int StorageType, void *pUser)
@@ -3615,6 +3701,31 @@ void CEditor::ShowFileDialogError(const char *pFormat, ...)
 	Ui()->ShowPopupMessage(Ui()->MouseX(), Ui()->MouseY(), pContext);
 }
 
+void CEditor::ShowMessage(const char *pFormat, ...)
+{
+	char aMessage[1024];
+	va_list VarArgs;
+	va_start(VarArgs, pFormat);
+	str_format_v(aMessage, sizeof(aMessage), pFormat, VarArgs);
+	va_end(VarArgs);
+
+	auto ContextIterator = m_PopupMessageContexts.find(aMessage);
+	CUi::SMessagePopupContext *pContext;
+	if(ContextIterator != m_PopupMessageContexts.end())
+	{
+		pContext = ContextIterator->second;
+		Ui()->ClosePopupMenu(pContext);
+	}
+	else
+	{
+		pContext = new CUi::SMessagePopupContext();
+		pContext->DefaultColor(TextRender());
+		str_copy(pContext->m_aMessage, aMessage);
+		m_PopupMessageContexts[pContext->m_aMessage] = pContext;
+	}
+	Ui()->ShowPopupMessage(Ui()->MouseX(), Ui()->MouseY(), pContext);
+}
+
 void CEditor::EnsureCollabClientId()
 {
 	if(m_aCollabClientId[0] != '\0')
@@ -4696,60 +4807,75 @@ void CEditor::DoEditorDragBar(CUIRect View, CUIRect *pDragBar, EDragSide Side, f
 
 void CEditor::RenderMenubar(CUIRect MenuBar)
 {
-	SPopupMenuProperties PopupProperties;
-	PopupProperties.m_Corners = IGraphics::CORNER_R | IGraphics::CORNER_B;
-
-	CUIRect FileButton;
-	static int s_FileButton = 0;
-	MenuBar.VSplitLeft(60.0f, &FileButton, &MenuBar);
-	if(DoButton_Ex(&s_FileButton, Localize("File", "Editor"), 0, &FileButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML))
+	using namespace EditorMenubarPopup;
+	struct SMenu
 	{
-		static SPopupMenuId s_PopupMenuFileId;
-		Ui()->DoPopupMenu(&s_PopupMenuFileId, FileButton.x, FileButton.y + FileButton.h - 1.0f, 120.0f, 188.0f, this, PopupMenuFile, PopupProperties);
-	}
-
-	MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
-
-	CUIRect ToolsButton;
-	static int s_ToolsButton = 0;
-	MenuBar.VSplitLeft(60.0f, &ToolsButton, &MenuBar);
-	if(DoButton_Ex(&s_ToolsButton, Localize("Tools", "Editor"), 0, &ToolsButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML))
+		const char *m_pLabel;
+		const char *m_pTooltip;
+		CUi::FPopupMenuFunction m_pfnPopup;
+		float m_ButtonWidth;
+		float m_ContentWidth;
+		float m_ContentHeight;
+	};
+	const SMenu aMenus[] = {
+		{Localize("File", "Editor"), nullptr, PopupMenuFile, 60.0f, 200.0f, RowsHeight(11, 5)},
+		{Localize("Tools", "Editor"), nullptr, PopupMenuTools, 60.0f, 240.0f, RowsHeight(5)},
+		{Localize("Settings", "Editor"), nullptr, PopupMenuSettings, 60.0f, 300.0f, RowsHeight(10)},
+		{Localize("Collaboration", "Editor"), Localize("Create or join an editor collaboration room for up to 4 people.", "Editor"), PopupCollab, 84.0f, 380.0f, COLLAB_HEIGHT},
+	};
+	static int s_aButtonIds[std::size(aMenus)];
+	constexpr float UtilityButtonWidth = 15.0f;
+	constexpr float UtilityGap = ui_token::spacing::XS;
+	float PreferredButtonWidth = UtilityGap * (std::size(aMenus) - 1);
+	for(const auto &Menu : aMenus)
+		PreferredButtonWidth += Menu.m_ButtonWidth;
+	const bool PopupOpen = Ui()->IsPopupOpen(&m_MenubarPopupId);
+	const bool CanSwitch = PopupOpen && !Ui()->MouseButton(0) && !Ui()->LastMouseButton(0) && !Ui()->MouseInsideOpenPopupMenu();
+	const float AvailableButtonWidth = std::max(0.0f, MenuBar.w - 2.0f * UtilityButtonWidth - 4.0f * UtilityGap - MenuBar.h);
+	const float ButtonScale = std::min(1.0f, AvailableButtonWidth / PreferredButtonWidth);
+	for(size_t i = 0; i < std::size(aMenus); ++i)
 	{
-		static SPopupMenuId s_PopupMenuToolsId;
-		Ui()->DoPopupMenu(&s_PopupMenuToolsId, ToolsButton.x, ToolsButton.y + ToolsButton.h - 1.0f, 200.0f, 78.0f, this, PopupMenuTools, PopupProperties);
-	}
+		const auto &Menu = aMenus[i];
+		CUIRect Button;
+		MenuBar.VSplitLeft(Menu.m_ButtonWidth * ButtonScale, &Button, &MenuBar);
+		if(i + 1 < std::size(aMenus))
+			MenuBar.VSplitLeft(UtilityGap * ButtonScale, nullptr, &MenuBar);
+		const bool Selected = PopupOpen && m_pfnMenubarPopup == Menu.m_pfnPopup;
+		const bool ConnectedCollab = Menu.m_pfnPopup == PopupCollab && m_CollabState == ECollabState::CONNECTED;
+		const bool Clicked = DoButton_Ex(&s_aButtonIds[i], Menu.m_pLabel, Selected || ConnectedCollab, &Button,
+			PopupOpen ? BUTTONFLAG_NONE : BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT, Menu.m_pTooltip, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML);
+		if(m_Dialog != DIALOG_NONE || (!Clicked && !(CanSwitch && !Selected && Ui()->MouseHovered(&Button))))
+			continue;
 
-	MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
+		const CUIRect &Screen = *Ui()->Screen();
+		const float Inset = CUi::PopupMenuContentInset();
+		const float Y = Button.y + Button.h;
+		const float Width = std::min(Menu.m_ContentWidth + Inset, Screen.w);
+		const float Height = std::min(Menu.m_ContentHeight + Inset, Screen.y + Screen.h - Y);
+		if(Width <= Inset || Height <= Inset)
+			continue;
 
-	CUIRect SettingsButton;
-	static int s_SettingsButton = 0;
-	MenuBar.VSplitLeft(60.0f, &SettingsButton, &MenuBar);
-	if(DoButton_Ex(&s_SettingsButton, Localize("Settings", "Editor"), 0, &SettingsButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML))
-	{
-		static SPopupMenuId s_PopupMenuSettingsId;
-		Ui()->DoPopupMenu(&s_PopupMenuSettingsId, SettingsButton.x, SettingsButton.y + SettingsButton.h - 1.0f, 280.0f, 148.0f, this, PopupMenuSettings, PopupProperties);
-	}
-
-	MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
-
-	CUIRect CollabButton;
-	static int s_CollabButton = 0;
-	MenuBar.VSplitLeft(84.0f, &CollabButton, &MenuBar);
-	if(DoButton_Ex(&s_CollabButton, Localize("Collaboration", "Editor"), m_CollabState == ECollabState::CONNECTED, &CollabButton, BUTTONFLAG_LEFT, Localize("Create or join an editor collaboration room for up to 4 people.", "Editor"), IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML))
-	{
-		static SPopupMenuId s_PopupCollabId;
-		Ui()->DoPopupMenu(&s_PopupCollabId, CollabButton.x, CollabButton.y + CollabButton.h - 1.0f, 360.0f, 214.0f, this, PopupCollab, PopupProperties);
+		Ui()->ClosePopupMenu(&m_MenubarPopupId, true, false);
+		m_MenubarPopupScroll.Reset();
+		m_pfnMenubarPopup = Menu.m_pfnPopup;
+		m_MenubarPopupContentHeight = Menu.m_ContentHeight;
+		SPopupMenuProperties Props;
+		Props.m_Corners = IGraphics::CORNER_R | IGraphics::CORNER_B;
+		Props.m_AutoReposition = false;
+		Props.m_BlockUnderlyingScroll = true;
+		Props.m_PressInsideGoesToContent = true;
+		Ui()->DoPopupMenu(&m_MenubarPopupId, std::min(Button.x, Screen.x + Screen.w - Width), Y, Width, Height, this, PopupMenubar, Props);
 	}
 
 	CUIRect ChangedIndicator, Info, Help, Close;
-	MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
+	MenuBar.VSplitLeft(UtilityGap, nullptr, &MenuBar);
 	MenuBar.VSplitLeft(MenuBar.h, &ChangedIndicator, &MenuBar);
-	MenuBar.VSplitRight(15.0f, &MenuBar, &Close);
-	MenuBar.VSplitRight(5.0f, &MenuBar, nullptr);
-	MenuBar.VSplitRight(15.0f, &MenuBar, &Help);
-	MenuBar.VSplitRight(5.0f, &MenuBar, nullptr);
-	MenuBar.VSplitLeft(MenuBar.w * 0.6f, &MenuBar, &Info);
-	MenuBar.VSplitRight(5.0f, &MenuBar, nullptr);
+	MenuBar.VSplitRight(UtilityButtonWidth, &MenuBar, &Close);
+	MenuBar.VSplitRight(UtilityGap, &MenuBar, nullptr);
+	MenuBar.VSplitRight(UtilityButtonWidth, &MenuBar, &Help);
+	MenuBar.VSplitRight(UtilityGap, &MenuBar, nullptr);
+	MenuBar.VSplitLeft(MenuBar.w * 0.35f, &MenuBar, &Info);
+	MenuBar.VSplitRight(std::clamp(MenuBar.w, 0.0f, UtilityGap), &MenuBar, nullptr);
 
 	if(Map()->m_Modified)
 	{
@@ -4773,7 +4899,12 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 	str_timestamp_format(aTimeStr, sizeof(aTimeStr), "%H:%M");
 
 	str_format(aBuf, sizeof(aBuf), Localize("X: %.1f, Y: %.1f, Z: %.1f, T: %.1f, A: %.1f, G: %i  %s", "Editor"), MapView()->MouseWorldPos().x / 32.0f, MapView()->MouseWorldPos().y / 32.0f, MapView()->Zoom()->GetValue(), Map()->m_EnvelopeEvaluator.m_AnimateTime * Map()->m_EnvelopeEvaluator.m_AnimateSpeed, Map()->m_EnvelopeEvaluator.m_AnimateSpeed, MapView()->MapGrid()->Factor(), aTimeStr);
-	Ui()->DoLabel(&Info, aBuf, 10.0f, TEXTALIGN_MR);
+	if(Info.w > 0.0f)
+	{
+		Props.m_MaxWidth = Info.w;
+		Props.m_EnableWidthCheck = false;
+		Ui()->DoLabel(&Info, aBuf, ui_token::font::SMALL, TEXTALIGN_MR, Props);
+	}
 
 	static int s_HelpButton = 0;
 	if(DoButton_Editor(&s_HelpButton, "?", 0, &Help, BUTTONFLAG_LEFT, Localize("[F1] Open the DDNet Wiki page for the map editor in a web browser.", "Editor")))
@@ -4782,7 +4913,7 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 	}
 
 	static int s_CloseButton = 0;
-	if(DoButton_Editor(&s_CloseButton, "×", 0, &Close, BUTTONFLAG_LEFT, Localize("[Escape] Exit from the editor.", "Editor")))
+	if(DoButton_Editor(&s_CloseButton, "×", 0, &Close, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT, Localize("[Escape] Exit from the editor.", "Editor")))
 	{
 		OnClose();
 		g_Config.m_ClEditor = 0;
@@ -4996,6 +5127,11 @@ void CEditor::Render()
 		}
 	}
 
+	// 编辑器不经过 GameClient 的背景层边界：在地图与工具栏画完后、
+	// 菜单/弹窗之前冻结本帧背景，让二级菜单的玻璃模糊有可用的模糊源。
+	if(!Ui()->BackgroundFrameBegun())
+		Ui()->BeginBackgroundFrame();
+
 	Ui()->MapScreen();
 
 	CUIRect TooltipRect;
@@ -5136,6 +5272,8 @@ void CEditor::Render()
 		RenderTooltip(TooltipRect);
 
 	Ui()->RenderBackButton();
+	if(g_Config.m_ClEditor)
+		Ui()->OnRenderTooltip();
 	RenderMousePointer();
 }
 
@@ -5630,6 +5768,7 @@ void CEditor::Init()
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 	m_pSound = Kernel()->RequestInterface<ISound>();
 	m_UI.Init(Kernel());
+	m_UI.InitTooltips();
 	// 编辑器拥有独立 CUi，但图标资源与客户端共享，避免永远落入字体回退。
 	str_copy(m_aCollabStatus, Localize("Not in a collaboration room", "Editor"));
 	m_UI.SetPopupMenuClosedCallback([this]() {
@@ -5906,6 +6045,7 @@ void CEditor::OnRender()
 	Ui()->DoBackButton();
 
 	Render();
+	UpdateEntityBgExport();
 
 	MapView()->ResetMouseDeltaWorld();
 
@@ -5931,6 +6071,8 @@ void CEditor::OnRender()
 
 void CEditor::OnActivate()
 {
+	Ui()->ResetPointerInputForHandoff();
+	Ui()->ClosePopupMenus(false);
 	ResetMentions();
 	ResetIngameMoved();
 	if(m_CollabState == ECollabState::CONNECTED)
@@ -5946,6 +6088,10 @@ void CEditor::OnWindowResize()
 
 void CEditor::OnClose()
 {
+	Ui()->OnReset();
+	if(auto *pGameClient = static_cast<CGameClient *>(Kernel()->RequestInterface<IGameClient>()))
+		pGameClient->Ui()->ResetPointerInputForHandoff();
+
 	m_pCollabRealtime.reset();
 	m_CollabConnectedTick = 0;
 	m_CollabJoinedTransport = false;
@@ -5985,6 +6131,112 @@ void CEditor::LoadCurrentMap()
 	vec2 Center = pGameClient->m_Camera.m_Center;
 
 	MapView()->SetWorldOffset(Center);
+}
+
+void CEditor::StartEntityBgExport(const char *pFilename)
+{
+	if(pFilename == nullptr || pFilename[0] == '\0' || EntityBgExportBusy())
+		return;
+
+	m_EntityBgExportOutputPath = pFilename;
+	// 已保存且没有未落盘改动时直接复用原文件；否则先把当前地图写成临时
+	// 快照，保证导出的就是编辑器里看到的内容。
+	const bool UseSavedMap = Map()->m_aFilename[0] != '\0' && Map()->m_ValidSaveFilename &&
+				 !Map()->m_Modified && !IsSaving(Map());
+	if(UseSavedMap)
+	{
+		CreateEntityBgExportJob(Map()->m_aFilename, pFilename);
+		return;
+	}
+
+	static constexpr const char *TEMP_MAP = "qmclient/cache/maps/previews/entity_bg/editor-export.map";
+	if(!qm_storage::EnsureFolder(Storage(), "qmclient/cache/maps/previews/entity_bg"))
+	{
+		ShowFileDialogError(Localize("Failed to create the temporary map folder.", "Editor"));
+		return;
+	}
+	Storage()->RemoveFile(TEMP_MAP, IStorage::TYPE_SAVE);
+	if(!Save(TEMP_MAP))
+	{
+		ShowFileDialogError(Localize("Failed to save a temporary map for the entity background export.", "Editor"));
+		return;
+	}
+	m_EntityBgExportTempMap = TEMP_MAP;
+	m_EntityBgExportPreparing = true;
+}
+
+void CEditor::CreateEntityBgExportJob(const char *pMapPath, const char *pOutputPath)
+{
+	if(pMapPath == nullptr || pMapPath[0] == '\0' || pOutputPath == nullptr || pOutputPath[0] == '\0')
+	{
+		ShowFileDialogError(Localize("Failed to export the entity background image.", "Editor"));
+		return;
+	}
+	CGameClient *pGameClient = (CGameClient *)Kernel()->RequestInterface<IGameClient>();
+	if(pGameClient == nullptr)
+	{
+		ShowFileDialogError(Localize("Failed to export the entity background image.", "Editor"));
+		return;
+	}
+	try
+	{
+		m_pEntityBgExportJob = std::make_unique<CQmEditorEntityBgExportJob>(pMapPath, pOutputPath,
+			Storage(), Engine(), Graphics(), pGameClient, Ui());
+	}
+	catch(const std::bad_alloc &)
+	{
+		m_pEntityBgExportJob.reset();
+		ShowFileDialogError(Localize("Failed to export the entity background image.", "Editor"));
+	}
+	catch(const std::length_error &)
+	{
+		m_pEntityBgExportJob.reset();
+		ShowFileDialogError(Localize("Failed to export the entity background image.", "Editor"));
+	}
+}
+
+void CEditor::UpdateEntityBgExport()
+{
+	if(m_EntityBgExportPreparing)
+	{
+		if(IsSaving(m_EntityBgExportTempMap.c_str()))
+			return;
+		if(m_EntityBgExportTempMap.empty() || !Storage()->FileExists(m_EntityBgExportTempMap.c_str(), IStorage::TYPE_SAVE))
+		{
+			m_EntityBgExportPreparing = false;
+			m_EntityBgExportTempMap.clear();
+			ShowFileDialogError(Localize("Failed to save a temporary map for the entity background export.", "Editor"));
+			return;
+		}
+		m_EntityBgExportPreparing = false;
+		CreateEntityBgExportJob(m_EntityBgExportTempMap.c_str(), m_EntityBgExportOutputPath.c_str());
+	}
+	if(m_pEntityBgExportJob == nullptr)
+		return;
+	if(!m_pEntityBgExportJob->Advance())
+		return;
+
+	const bool Failed = m_pEntityBgExportJob->Failed();
+	char aOutputPath[IO_MAX_PATH_LENGTH];
+	str_copy(aOutputPath, m_pEntityBgExportJob->OutputPath());
+	m_pEntityBgExportJob.reset();
+
+	if(!m_EntityBgExportTempMap.empty())
+	{
+		Storage()->RemoveFile(m_EntityBgExportTempMap.c_str(), IStorage::TYPE_SAVE);
+		m_EntityBgExportTempMap.clear();
+	}
+
+	char aCompletePath[2 * IO_MAX_PATH_LENGTH];
+	aCompletePath[0] = '\0';
+	Storage()->GetCompletePath(IStorage::TYPE_SAVE, aOutputPath, aCompletePath, sizeof(aCompletePath));
+	if(aCompletePath[0] != '\0')
+		str_copy(aOutputPath, aCompletePath);
+
+	if(Failed)
+		ShowFileDialogError(Localize("Failed to export the entity background image to '%s'.", "Editor"), aOutputPath);
+	else
+		ShowMessage(Localize("Entity background image exported to '%s'.", "Editor"), aOutputPath);
 }
 
 bool CEditor::Save(const char *pFilename)

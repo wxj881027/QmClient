@@ -24,8 +24,13 @@ def assert_setup_launch_failure(setup: Path, workspace: Path) -> None:
 	_inspect_setup_wizard(setup, workspace / "unused-install", override=True, completion=False, launch_failure_temp=temporary)
 
 
+def assert_setup_task_defaults(setup: Path, expected: Path) -> None:
+	_inspect_setup_wizard(setup, expected, override=True, completion=False, assert_task_defaults=True)
+
+
 def _inspect_setup_wizard(
-	setup: Path, expected: Path, *, override: bool, completion: bool, launch_failure_temp: Path | None = None
+	setup: Path, expected: Path, *, override: bool, completion: bool, launch_failure_temp: Path | None = None,
+	assert_task_defaults: bool = False,
 ) -> None:
 	# Setup 的加载器会产生子进程，窗口和清理范围均限定在本次进程树。
 	kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -63,10 +68,10 @@ def _inspect_setup_wizard(
 	arguments = [str(setup), "/LANG=zh_cn", "/NORESTART", "/NOICONS"]
 	if override:
 		arguments.append(f"/DIR={expected}")
-	env = None
-	if launch_failure_temp is not None:
-		env = os.environ.copy()
-		env.update(TMP=str(launch_failure_temp), TEMP=str(launch_failure_temp))
+	temp = launch_failure_temp if launch_failure_temp is not None else expected.parent / "setup-temp"
+	temp.mkdir(parents=True, exist_ok=True)
+	env = os.environ.copy()
+	env.update(TMP=str(temp), TEMP=str(temp))
 	process = subprocess.Popen(arguments, startupinfo=startup, env=env)
 	known = {process.pid}
 
@@ -131,6 +136,24 @@ def _inspect_setup_wizard(
 					if not start_install and kind.casefold().endswith("edit") and value and Path(value) == expected:
 						if not user.IsWindowEnabled(handle):
 							raise AssertionError("installation directory cannot be edited")
+						if assert_task_defaults:
+							def checkbox_state(prefix: str) -> int:
+								matches = [
+									(control, label) for control, control_kind, label in controls
+									if control_kind.casefold() == "button" and label.startswith(prefix)
+								]
+								if len(matches) != 1:
+									raise AssertionError(f"Setup did not expose exactly one checkbox starting with {prefix!r}: {observed}")
+								control, _ = matches[0]
+								if not user.IsWindowEnabled(control):
+									raise AssertionError(f"Setup checkbox is disabled: {prefix}")
+								result = ctypes.c_size_t()
+								user.SendMessageTimeoutW(control, 0x00F0, 0, 0, 2, 2000, ctypes.byref(result))
+								return result.value
+							if checkbox_state("音乐歌词 Hook") != 1:
+								raise AssertionError(f"media hooks must be checked by default: {observed}")
+							if checkbox_state("命令行工具") != 0:
+								raise AssertionError(f"command-line tools must be unchecked by default: {observed}")
 						return
 				buttons = [(handle, value) for handle, kind, value in controls if kind.casefold() in {"tnewbutton", "button"} and user.IsWindowEnabled(handle)]
 				if (

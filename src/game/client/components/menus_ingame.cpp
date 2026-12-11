@@ -11,8 +11,8 @@
 
 #include <engine/client/ghost.h>
 #include <engine/console.h>
-#include <engine/engine.h>
 #include <engine/demo.h>
+#include <engine/engine.h>
 #include <engine/favorites.h>
 #include <engine/friends.h>
 #include <engine/ghost.h>
@@ -1959,6 +1959,7 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 		ui_widget::SInputFieldOptions MapNoteInputOptions;
 		MapNoteInputOptions.m_pPlaceholder = Localize("Map note");
 		MapNoteInputOptions.m_FontSize = FontSizeBody * 0.85f;
+		MapNoteInputOptions.m_Clearable = true;
 		if(ui_widget::InputField(ServerInfoTextInputCtx, &s_MapNoteInput, NoteInput, MapNoteInputOptions).m_Changed)
 			GameClient()->m_TClient.SetMapNote(CurrentServerInfo.m_aMap, s_MapNoteInput.GetString());
 	}
@@ -2083,6 +2084,7 @@ void CMenus::RenderUnfinishedMaps(CUIRect MainView)
 	ui_widget::SInputFieldOptions PlayerNameInputOptions;
 	PlayerNameInputOptions.m_pPlaceholder = Client()->PlayerName();
 	PlayerNameInputOptions.m_FontSize = 12.0f;
+	PlayerNameInputOptions.m_Clearable = true;
 	if(ui_widget::InputField(UnfinishedMapsTextInputCtx, &s_PlayerNameInput, Row, PlayerNameInputOptions).m_Changed)
 		s_NameDirty = true;
 

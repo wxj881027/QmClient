@@ -2,6 +2,30 @@
 
 #include <gtest/gtest.h>
 
+TEST(QmHudPracticeIslandText, TimerDropsCentisecondsAndKeepsCommands)
+{
+	const auto Text = QmHudPracticeIslandText(true, true, 18924, "Fast practice", "Available practice commands: ");
+	EXPECT_STREQ(Text.m_aPrimary, "Fast practice · 03:09");
+	EXPECT_STREQ(Text.m_aSecondary, "Available practice commands: /tc /invincible");
+	EXPECT_EQ(Text.m_RowCount, 2);
+}
+
+TEST(QmHudPracticeIslandText, TimerDisabledKeepsTitleOnly)
+{
+	const auto Text = QmHudPracticeIslandText(true, false, 18924, "Fast practice", "Available practice commands: ");
+	EXPECT_STREQ(Text.m_aPrimary, "Fast practice");
+	EXPECT_STREQ(Text.m_aSecondary, "Available practice commands: /tc /invincible");
+	EXPECT_EQ(Text.m_RowCount, 2);
+}
+
+TEST(QmHudPracticeIslandText, DisabledPracticeProducesNoRows)
+{
+	const auto Text = QmHudPracticeIslandText(false, true, 18924, "Fast practice", "Available practice commands: ");
+	EXPECT_EQ(Text.m_RowCount, 0);
+	EXPECT_STREQ(Text.m_aPrimary, "");
+	EXPECT_STREQ(Text.m_aSecondary, "");
+}
+
 TEST(QmHudRecordingPresentation, OpenScoreboardKeepsClockInsteadOfReplacingItWithRecording)
 {
 	for(const bool Time : {false, true})

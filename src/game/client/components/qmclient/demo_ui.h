@@ -23,6 +23,12 @@ namespace qm_demo_ui
 	constexpr float CUT_SECTION_HEIGHT = CUT_BAR_GAP + CUT_BAR_HEIGHT;
 	constexpr float CONTROL_MARGIN = 3.0f;
 	constexpr float TRANSPORT_BUTTON_MAX = 22.0f;
+	// 时长下拉框要容纳 "0.1 秒"/本地化长文案；过窄会把弹层条目缩到最小字号。
+	constexpr float SKIP_DURATION_WIDTH = 112.0f;
+	// 倍速文字给固定槽位：槽位不够时 DoLabel 会按文案自动缩字号，导致 ×0.25 比 ×0.5 小。
+	constexpr float SPEED_METER_WIDTH = 52.0f;
+	constexpr float SPEED_METER_FONT_RATIO = 0.7f;
+	constexpr float TIME_LABEL_FONT_SIZE = 10.0f;
 	constexpr float SEEK_ROUNDING = 5.0f;
 	constexpr float NAME_ACTION_GAP = 3.0f;
 	// 控制卡外壳、按钮与名称栏的固定排版事实。调用点只引用这些名字，
@@ -39,6 +45,10 @@ namespace qm_demo_ui
 	constexpr float LIVE_ICON_SIZE = 24.0f;
 	constexpr float DEMO_DISPLAY_BUTTON_WIDTH = 80.0f;
 	constexpr float CAMERA_BUTTON_WIDTH = 90.0f;
+	// 裁剪导出弹窗的按钮行与正文之间必须留缝；此前内容直接贴着取消/确定，
+	// 看上去像两组控件共用一条底边。
+	constexpr float SLICE_POPUP_BUTTON_GAP = 8.0f;
+	constexpr float SLICE_POPUP_CHROME_HEIGHT = 24.0f * 2.0f + 24.0f + 20.0f + 24.0f + SLICE_POPUP_BUTTON_GAP;
 
 	// 渲染回放弹窗与设置页卡片共用同一套单行控件节奏：20 高、4 间距。
 	// 分组上下各留 8，标题行 18，标题与首行间隔 4。
@@ -175,18 +185,18 @@ namespace qm_demo_ui
 	constexpr float ENCODE_HEIGHT = 2.0f * RENDER_SECTION_PADDING + RENDER_SECTION_TITLE_HEIGHT +
 					RENDER_SECTION_TITLE_GAP + 7.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
 
-	inline CUIRect PlayerRect(const CUIRect &Screen, bool DisplayExpanded, bool CameraExpanded = false, bool ShowCutControls = true)
+	inline CUIRect PlayerRect(const CUIRect &Screen, float DisplayExtraHeight, bool CameraExpanded = false, bool ShowCutControls = true)
 	{
 		const float Width = std::min(640.0f, std::max(0.0f, Screen.w - 24.0f));
 		const float Height = PLAYER_PANEL_HEIGHT - (ShowCutControls ? 0.0f : CUT_SECTION_HEIGHT) +
-				     (DisplayExpanded ? DISPLAY_HEIGHT + 6.0f : 0.0f) + (CameraExpanded ? CAMERA_HEIGHT + 6.0f : 0.0f);
+				     std::max(0.0f, DisplayExtraHeight) + (CameraExpanded ? CAMERA_HEIGHT + 6.0f : 0.0f);
 		return {Screen.x + (Screen.w - Width) * 0.5f, Screen.y + Screen.h - Height - 12.0f, Width, Height};
 	}
 
 	constexpr float TransportWidth(float ButtonSize, bool ShowSkipDuration)
 	{
 		// 十个播放图标、倍速文字与间距；短回放没有时长下拉框。
-		return 10.0f * ButtonSize + 36.0f + 39.0f + (ShowSkipDuration ? 59.0f : 0.0f);
+		return 10.0f * ButtonSize + SPEED_METER_WIDTH + 39.0f + (ShowSkipDuration ? SKIP_DURATION_WIDTH + CONTROL_MARGIN : 0.0f);
 	}
 
 	inline float TransportButtonSize(float PanelWidth, bool ShowSkipDuration)

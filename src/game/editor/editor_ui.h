@@ -1,6 +1,7 @@
 #ifndef GAME_EDITOR_EDITOR_UI_H
 #define GAME_EDITOR_EDITOR_UI_H
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/ui_listbox.h>
 
 #include <algorithm>
@@ -45,7 +46,25 @@ namespace EditorButtonChecked
 
 namespace EditorFontSizes
 {
-	[[maybe_unused]] static constexpr float MENU = 10.0f;
+	inline constexpr float MENU = ui_token::font::SMALL;
+}
+
+namespace EditorMenubarPopup
+{
+	inline constexpr float ROW_HEIGHT = ui_token::settings::MIN_ROW_HEIGHT;
+	inline constexpr float ROW_GAP = ui_token::spacing::XS / 2.0f;
+	inline constexpr float GROUP_GAP = ui_token::spacing::SM;
+	inline constexpr float ACTION_HEIGHT = ui_token::settings::ROW_HEIGHT;
+	inline constexpr float COLLAB_TITLE_HEIGHT = ACTION_HEIGHT;
+	inline constexpr float COLLAB_INTRO_HEIGHT = 4.0f * ui_token::font::BODY;
+	inline constexpr float COLLAB_STATUS_HEIGHT = 3.0f * ui_token::font::BODY;
+	inline constexpr float COLLAB_HEIGHT = COLLAB_TITLE_HEIGHT + COLLAB_INTRO_HEIGHT + COLLAB_STATUS_HEIGHT +
+					       4.0f * ACTION_HEIGHT + 2.0f * ui_token::spacing::XS + 4.0f * GROUP_GAP;
+
+	constexpr float RowsHeight(int Rows, int GroupGaps = 0)
+	{
+		return Rows * ROW_HEIGHT + (Rows - 1 - GroupGaps) * ROW_GAP + GroupGaps * GROUP_GAP;
+	}
 }
 
 #endif

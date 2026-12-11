@@ -254,7 +254,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		Options.m_FontSize = Metrics.m_BodySize;
 		Options.m_pPlaceholder = pPlaceholder;
 		Options.m_Mode = Search ? ui_widget::EInputFieldMode::SEARCH : ui_widget::EInputFieldMode::TEXT;
-		Options.m_Clearable = Search;
+		// 该行内的输入全部是可整体替换的文本（搜索、战队名、玩家名、理由），
+		// 统一保留清除叉；不在此 helper 里处理任何数值输入。
+		Options.m_Clearable = true;
 		Options.m_ProcessInput = !ReadOnly && Enabled && !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
 		SLabelProperties Props;
 		Props.m_MaxWidth = Rect.w;

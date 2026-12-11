@@ -2,6 +2,10 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "ui.h"
 
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+#include <SDL3/SDL.h>
+#endif
+
 #include "QmUi/QmDropdown.h"
 #include "QmUi/QmUiPerf.h"
 #include "QmUi/UiButtons.h"
@@ -53,6 +57,36 @@ namespace
 		if(pText[0] == '\0' && pLineInput->GetEmptyText() != nullptr)
 			pText = pLineInput->GetEmptyText();
 		pTextRender->TextBoundingBox(FontSize, pText, -1, LineWidth, LineSpacing);
+	}
+}
+
+namespace
+{
+	void UpdateQmUiFormFactor()
+	{
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+		float DisplayScale = 1.0f;
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+		// 游戏侧没有窗口句柄接口；SDL 单窗口应用缓存首个窗口即可拿到显示缩放。
+		static SDL_Window *s_pFormFactorWindow = nullptr;
+		if(s_pFormFactorWindow == nullptr)
+		{
+			int WindowCount = 0;
+			SDL_Window **ppWindows = SDL_GetWindows(&WindowCount);
+			if(ppWindows != nullptr)
+			{
+				if(WindowCount > 0)
+					s_pFormFactorWindow = ppWindows[0];
+				SDL_free(ppWindows);
+			}
+		}
+		if(s_pFormFactorWindow != nullptr)
+			DisplayScale = SDL_GetWindowDisplayScale(s_pFormFactorWindow);
+#endif
+		QmUiSetFormFactor(QmUiResolveFormFactorForDisplay(true, g_Config.m_GfxScreenWidth, g_Config.m_GfxScreenHeight, DisplayScale));
+#else
+		QmUiSetFormFactor(EQmUiFormFactor::DESKTOP);
+#endif
 	}
 }
 
@@ -1110,6 +1144,7 @@ void CUi::ReleaseTrackedTextInput()
 
 void CUi::Update()
 {
+	UpdateQmUiFormFactor();
 	m_PopupSourceClock.Update(Client()->PerfFrame());
 	if(!IsPopupOpen() && PopupSourceFrame() > m_KeyboardFocus.m_Frame + 1)
 		m_KeyboardFocus = {};
@@ -1158,11 +1193,13 @@ void CUi::Update()
 			if(Input()->KeyIsPressed(MouseKey))
 				SampledMouseButtons |= 1u << (MouseKey - KEY_MOUSE_1);
 		}
+		m_MouseButtonsBlockedUntilRelease &= SampledMouseButtons;
 		// 有事件的按钮以事件锁存状态为准；没有事件时仍按物理状态采样。
 		// 待处理按下额外保留一帧，让“按下+抬起”都落在空档时仍能形成一次点击。
 		m_UpdatedMouseButtons = (SampledMouseButtons & ~m_MouseEventButtons) |
 					(m_LatchedMouseButtons & m_MouseEventButtons) |
 					m_PendingMousePresses;
+		m_UpdatedMouseButtons &= ~m_MouseButtonsBlockedUntilRelease;
 		m_MouseEventButtons = 0;
 		m_PendingMousePresses = 0;
 	}
@@ -1439,6 +1476,20 @@ void CUi::CancelTouchInput()
 	m_TouchScrollRegionSeen = false;
 }
 
+void CUi::ResetPointerInputForHandoff()
+{
+	CancelTouchItem();
+	m_UpdatedMouseButtons = m_MouseButtons = m_LastMouseButtons = 0;
+	m_LatchedMouseButtons = m_MouseEventButtons = m_PendingMousePresses = 0;
+	m_MouseDelta = m_UpdatedMouseDelta = vec2(0.0f, 0.0f);
+	m_MouseButtonsBlockedUntilRelease = 0;
+	for(int MouseKey = KEY_MOUSE_1; MouseKey <= KEY_MOUSE_3; ++MouseKey)
+	{
+		if(Input()->KeyIsPressed(MouseKey))
+			m_MouseButtonsBlockedUntilRelease |= 1u << (MouseKey - KEY_MOUSE_1);
+	}
+}
+
 bool CUi::CaptureTouchDrag(const void *pId, const CUIRect *pRect)
 {
 	if(!m_DirectTouchInput || !m_TouchState.m_PrimaryPressed || RenderOnly() || UnderlyingPointerInputBlocked())
@@ -1661,10 +1712,11 @@ bool CUi::OnInput(const IInput::CEvent &Event)
 		{
 			m_LatchedMouseButtons |= Button;
 			m_MouseEventButtons |= Button;
-			m_PendingMousePresses |= Button;
+			m_PendingMousePresses |= Button & ~m_MouseButtonsBlockedUntilRelease;
 		}
 		else if(Event.m_Flags & IInput::FLAG_RELEASE)
 		{
+			m_MouseButtonsBlockedUntilRelease &= ~Button;
 			m_LatchedMouseButtons &= ~Button;
 			m_MouseEventButtons |= Button;
 		}
@@ -1721,6 +1773,7 @@ float CUi::ButtonColorMul(const void *pId)
 
 const CUIRect *CUi::Screen()
 {
+	UpdateQmUiFormFactor();
 	m_Screen.h = QmUiVirtualScreenHeight(g_Config.m_QmUiScale);
 	m_Screen.w = Graphics()->ScreenAspect() * m_Screen.h;
 	return &m_Screen;
@@ -1951,9 +2004,13 @@ int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const
 		// 没有机会在上一帧处理释放，此处同时释放陈旧状态和文本输入焦点。
 		if(m_pActiveItem != nullptr || m_pLastActiveItem != nullptr)
 		{
-			if(CLineInput *pActiveInput = CLineInput::GetActiveInput())
-				pActiveInput->Deactivate();
-			m_pLastActiveItem = nullptr;
+			CLineInput *pActiveInput = CLineInput::GetActiveInput();
+			if(pActiveInput == nullptr || pActiveInput->GetClearButtonId() != pId)
+			{
+				if(pActiveInput != nullptr)
+					pActiveInput->Deactivate();
+				m_pLastActiveItem = nullptr;
+			}
 			SetActiveItem(nullptr);
 		}
 		m_pHotItem = pId;
@@ -1990,6 +2047,8 @@ int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const
 			if(UseCurrentHit ? CurrentPress == Button : (TouchInputActive ? Inside : HotItem() == pId))
 			{
 				SetActiveItem(pId);
+				if(CLineInput *pActiveInput = CLineInput::GetActiveInput(); pActiveInput != nullptr && pActiveInput->GetClearButtonId() == pId)
+					m_pLastActiveItem = pActiveInput;
 				m_ActiveButtonLogicButton = Button;
 			}
 		}
@@ -2627,6 +2686,15 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	pLineInput->SetMultiline(false);
 	DoConfigTooltip(pLineInput, RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect, pLineInput->GetString());
 	CUiScopedSurfaceText SurfaceText(TextRender(), ResolveConfiguredInputSurface(), RenderOptions.m_DrawBackground);
+	if(RenderOptions.m_TextAlpha < 0.999f)
+	{
+		const float Alpha = std::clamp(RenderOptions.m_TextAlpha, 0.0f, 1.0f);
+		TextRender()->TextColor(TextRender()->GetTextColor().WithMultipliedAlpha(Alpha));
+		// 描边比正文退得更快：换字淡出时黑色轮廓若和正文同速，会先糊成一层
+		// 灰黑边，看起来像文字在变黑而不是变透明。与 CUiScopedControlAlphaScale
+		// 的从属行退场保持同一条口径。
+		TextRender()->TextOutlineColor(TextRender()->GetTextOutlineColor().WithMultipliedAlpha(Alpha * Alpha));
+	}
 	const float VSpacing = 2.0f;
 	const float EditBoxRounding = ui_token::radius::BASE;
 	const CUIRect *pHitRect = RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect;
@@ -2635,6 +2703,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	// （例如就地编辑标题）自己在外面缩一次矩形。
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
+	Textbox.y += RenderOptions.m_TextOffsetY;
 	if(MeasurementOnly())
 	{
 		MeasureEditBoxText(TextRender(), pLineInput, FontSize);
@@ -2658,7 +2727,8 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	const bool CursorChanged = pLineInput->WasCursorChanged();
 	// 只查看已路由的确认事件，保留给外层提交；IME 已消费的 Enter 不应从原始按键状态绕回来。
 	const bool SubmitPressed = Active && RenderOptions.m_ReleaseFocusOnEnter && HotkeyPressed(HOTKEY_ENTER);
-	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside;
+	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside &&
+				    !(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
 
 	if(Inside && MouseButtonClicked(0) && pLineInput->IsActive() && (Input()->HasComposition() || Input()->GetCandidateCount()))
 	{
@@ -2770,12 +2840,20 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	pLineInput->SetMultiline(true);
 	DoConfigTooltip(pLineInput, RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect, pLineInput->GetString());
 	CUiScopedSurfaceText SurfaceText(TextRender(), ResolveConfiguredInputSurface(), RenderOptions.m_DrawBackground);
+	if(RenderOptions.m_TextAlpha < 0.999f)
+	{
+		const float Alpha = std::clamp(RenderOptions.m_TextAlpha, 0.0f, 1.0f);
+		TextRender()->TextColor(TextRender()->GetTextColor().WithMultipliedAlpha(Alpha));
+		// 多行编辑器的换字过渡与单行共用同一条描边退场口径。
+		TextRender()->TextOutlineColor(TextRender()->GetTextOutlineColor().WithMultipliedAlpha(Alpha * Alpha));
+	}
 
 	// 上下内边距由 ui_token::cfg_editor::EDITBOX_V_SPACING 统一给：行号槽与
 	// 当前行高亮要叠加同一个值才能和正文逐行对齐，所以不能在这里各写一份 2.0f。
 	const float VSpacing = ui_token::cfg_editor::EDITBOX_V_SPACING;
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
+	Textbox.y += RenderOptions.m_TextOffsetY;
 	const float LineWidth = Textbox.w;
 	if(MeasurementOnly())
 	{
@@ -2797,7 +2875,8 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	UpdateEditBoxFocus(pLineInput, *pHitRect);
 	const bool Inside = MouseHovered(pHitRect);
 	bool Active = ActiveItem() == pLineInput || pLineInput->IsActive();
-	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside;
+	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside &&
+				    !(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
 	const bool Changed = pLineInput->WasChanged();
 	const bool CursorChanged = pLineInput->WasCursorChanged();
 

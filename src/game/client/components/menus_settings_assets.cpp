@@ -4,6 +4,7 @@
 #include "background.h"
 #include "menus.h"
 #include "qmclient/bounded_file_reader.h"
+#include "qmclient/entity_bg_map_preview.h"
 #include "qmclient/perf_logging.h"
 #include "qmclient/settings_asset_hierarchy.h"
 #include "qmclient/settings_asset_image_job.h"
@@ -60,6 +61,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <new>
 #include <optional>
@@ -82,6 +84,7 @@ using namespace FontIcons;
 using namespace std::chrono_literals;
 
 static void CollectEntityBgPreviewPaths(IStorage *pStorage, const char *pAssetName, std::vector<std::string> &vOutPaths);
+static void ResolveEntityBgLocalMapPath(IStorage *pStorage, const char *pAssetName, int StorageType, char *pOut, int OutSize);
 
 namespace
 {
@@ -291,6 +294,7 @@ namespace
 		bool m_FolderIsParent = false;
 		bool m_FolderIsWorkshopRoot = false;
 		bool m_EntityBgHeavyPreviewDeferred = false;
+		bool m_EntityBgMapPreview = false;
 		bool m_Loading = false;
 	};
 
@@ -354,8 +358,35 @@ namespace
 	static CSettingsResourcePreviewCache gs_SettingsAssetsResourcePreviewCache;
 	static CSettingsResourcePreviewUploadScheduler gs_SettingsAssetsResourcePreviewUploadScheduler;
 	static std::unordered_map<SResourcePreviewKey, std::shared_ptr<CSettingsResourcePreviewJob>, SResourcePreviewKeyHash> m_vEntityBgPreviewJobs;
+	static std::unordered_map<SResourcePreviewKey, std::shared_ptr<CQmEntityBgMapPreviewJob>, SResourcePreviewKeyHash> gs_vEntityBgMapPreviewJobs;
+	static std::unordered_map<SResourcePreviewKey, std::string, SResourcePreviewKeyHash> gs_vEntityBgCachedPreviewPaths;
+	static std::unordered_map<SResourcePreviewKey, double, SResourcePreviewKeyHash> gs_vEntityBgMapPreviewRetryAt;
 	// 内容硬失效独立于层级/筛选的本地 epoch；每个类别分别跟踪本地和商店。
 	static uint64_t gs_aAssetsPreviewGenerations[NUMBER_OF_ASSETS_TABS * 2] = {};
+
+	static void InvalidateEntityBgMapPreviewJobs(const SResourcePreviewInvalidationScope &Scope, IGraphics *pGraphics)
+	{
+		(void)pGraphics;
+		for(auto It = gs_vEntityBgMapPreviewJobs.begin(); It != gs_vEntityBgMapPreviewJobs.end();)
+		{
+			if(!Scope.Matches(It->first))
+			{
+				++It;
+				continue;
+			}
+			if(It->second)
+				It->second->CancelPublication();
+			// 任务可能尚未推进到 Fail()，这里必须自己回收 pending，否则卡片
+			// 会永久停在加载态，后续预取也会被挡住。
+			if(SResourcePreviewState *pState = gs_SettingsAssetsResourcePreviewCache.Find(It->first))
+				pState->m_PreviewJobPending = false;
+			It = gs_vEntityBgMapPreviewJobs.erase(It);
+		}
+		for(auto It = gs_vEntityBgCachedPreviewPaths.begin(); It != gs_vEntityBgCachedPreviewPaths.end();)
+			It = Scope.Matches(It->first) ? gs_vEntityBgCachedPreviewPaths.erase(It) : std::next(It);
+		for(auto It = gs_vEntityBgMapPreviewRetryAt.begin(); It != gs_vEntityBgMapPreviewRetryAt.end();)
+			It = Scope.Matches(It->first) ? gs_vEntityBgMapPreviewRetryAt.erase(It) : std::next(It);
+	}
 
 	static uint64_t AssetsCardLocaleHash()
 	{
@@ -580,6 +611,8 @@ namespace
 											   2;
 		InvalidateSettingsResourcePreviews(gs_SettingsAssetsResourcePreviewCache, gs_SettingsAssetsResourcePreviewUploadScheduler,
 			m_vEntityBgPreviewJobs, pGraphics, {aType, pId, Workshop}, pGenerations, GenerationCount);
+		if(Tab == ASSETS_TAB_ENTITY_BG)
+			InvalidateEntityBgMapPreviewJobs({aType, pId, Workshop}, pGraphics);
 	}
 
 	static SResourcePreviewKey BuildAssetsResourcePreviewKey(const char *pAssetId, int Tab, bool Workshop, float UiScale, float CardWidth)
@@ -598,42 +631,219 @@ namespace
 		return Key;
 	}
 
+	static bool EntityBgPreviewStartBlocked(const SResourcePreviewKey &Key, CGameClient *pGameClient, const SResourcePreviewState *pState)
+	{
+		const auto RetryIt = gs_vEntityBgMapPreviewRetryAt.find(Key);
+		const bool HasRetry = RetryIt != gs_vEntityBgMapPreviewRetryAt.end();
+		if(HasRetry && pGameClient != nullptr && pGameClient->Client() != nullptr &&
+			pGameClient->Client()->GlobalTime() < RetryIt->second)
+			return true;
+		// 没有重试时间的失败是源文件缺失/损坏的终态，等列表刷新重新代际；
+		// 有重试时间的渲染失败在冷却结束后继续尝试。
+		return pState != nullptr && pState->m_Failed && !HasRetry;
+	}
+
 	static bool ResolveEntityBgPreviewArtifactSource(IStorage *pStorage, const char *pAssetName, std::string &Path)
 	{
 		Path.clear();
 		if(pStorage == nullptr || pAssetName == nullptr || pAssetName[0] == '\0')
 			return false;
 
+		// 无扩展名与显式 .map 的实体背景按游戏内规则优先解析地图文件；
+		// 只有不存在地图时才回退到同名图片。
+		const char *pExtension = FindBackgroundFileExtension(pAssetName);
+		if(pExtension == nullptr || str_comp_nocase(pExtension, ".map") == 0)
+		{
+			char aMapPath[IO_MAX_PATH_LENGTH];
+			ResolveEntityBgLocalMapPath(pStorage, pAssetName, IStorage::TYPE_ALL, aMapPath, sizeof(aMapPath));
+			if(aMapPath[0] != '\0')
+			{
+				if(QmPreviewMapFileHasDataHeader(pStorage, aMapPath, QM_ENTITY_BG_PREVIEW_MAX_MAP_BYTES))
+				{
+					Path = aMapPath;
+					return true;
+				}
+				// maps/<名>.map 可能是下载失败留下的 404 页面；按客户端加载
+				// 顺序继续找 maps 子目录和 downloadedmaps 里的有效哈希地图。
+				char aResolved[IO_MAX_PATH_LENGTH];
+				if(ResolveLocalPreviewMapPath(pStorage, aMapPath, pAssetName, aResolved, sizeof(aResolved), QM_ENTITY_BG_PREVIEW_MAX_MAP_BYTES))
+				{
+					Path = aResolved;
+					return true;
+				}
+			}
+		}
+
 		std::vector<std::string> vPossiblePaths;
 		CollectEntityBgPreviewPaths(pStorage, pAssetName, vPossiblePaths);
 		for(const std::string &Candidate : vPossiblePaths)
 		{
-			if(pStorage->FileExists(Candidate.c_str(), IStorage::TYPE_ALL))
-			{
-				Path = Candidate;
-				return true;
-			}
+			if(!pStorage->FileExists(Candidate.c_str(), IStorage::TYPE_ALL))
+				continue;
+			if(str_endswith_nocase(Candidate.c_str(), ".map") && !QmPreviewMapFileHasDataHeader(pStorage, Candidate.c_str(), QM_ENTITY_BG_PREVIEW_MAX_MAP_BYTES))
+				continue;
+			Path = Candidate;
+			return true;
 		}
 		return false;
 	}
 
-	static bool StartAssetsEntityBgPreviewArtifactJob(const SResourcePreviewKey &PreviewKey, const CMenus::SCustomEntityBg &Item, IStorage *pStorage, int TargetTextureSize, IEngine *pEngine, SResourcePreviewTelemetry &ResourcePreviewTelemetry)
+	static bool StartAssetsEntityBgPreviewArtifactJob(const SResourcePreviewKey &PreviewKey, const CMenus::SCustomEntityBg &Item,
+		IStorage *pStorage, int TargetTextureSize, IEngine *pEngine, CGameClient *pGameClient, CUi *pUi,
+		SResourcePreviewTelemetry &ResourcePreviewTelemetry)
 	{
-		if(Item.m_IsDirectory || Item.m_PreviewState == CMenus::SCustomItem::PREVIEW_STATE_FAILED || pEngine == nullptr)
+		if(Item.m_IsDirectory || pEngine == nullptr || pGameClient == nullptr)
 			return false;
-		const bool Started = TryStartSettingsResourcePreviewJob(gs_SettingsAssetsResourcePreviewCache, m_vEntityBgPreviewJobs, PreviewKey, *pEngine,
-			[&]() -> std::shared_ptr<CSettingsResourcePreviewJob> {
-				std::string SourcePath;
-				if(!ResolveEntityBgPreviewArtifactSource(pStorage, Item.m_aName, SourcePath))
-					return nullptr;
-				return CSettingsResourcePreviewJob::FromPath(PreviewKey.m_Id, std::move(SourcePath), pStorage, IStorage::TYPE_ALL, TargetTextureSize);
-			});
-		if(Started)
+
+		std::string SourcePath;
+		if(!ResolveEntityBgPreviewArtifactSource(pStorage, Item.m_aName, SourcePath))
+		{
+			// 条目可能来自已删除/移走的文件；明确发布失败态，卡片显示
+			// “预览不可用”而不是永远停在加载中。列表刷新会重新代际失效。
+			try
+			{
+				SResourcePreviewState &State = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
+				State.m_PreviewJobPending = false;
+				State.m_Failed = true;
+			}
+			catch(const std::bad_alloc &)
+			{
+			}
+			catch(const std::length_error &)
+			{
+			}
+			return false;
+		}
+
+		const bool IsMapFile = str_endswith_nocase(SourcePath.c_str(), ".map");
+		// 图片预览的旧状态仍作为“别再重试坏图”的保护；地图条目则交给
+		// 专用渲染任务，不能让传统解码留下的 FAILED 永久挡住 .map。
+		if(!IsMapFile && Item.m_PreviewState == CMenus::SCustomItem::PREVIEW_STATE_FAILED)
+			return false;
+		if(!IsMapFile)
+		{
+			try
+			{
+				SResourcePreviewState &ImagePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
+				ImagePreviewState.m_EntityBgMapPreview = false;
+				// 绘制侧借用商店缩略图时也会把 m_TextureReady 置真，但管线纹理并不存在；
+				// 不清掉这个伪就绪，TryStartSettingsResourcePreviewJob 会永远拒绝启动解码。
+				if(ImagePreviewState.m_TextureReady && !ImagePreviewState.m_Texture.IsValid())
+					ImagePreviewState.m_TextureReady = false;
+			}
+			catch(const std::bad_alloc &)
+			{
+				return false;
+			}
+			catch(const std::length_error &)
+			{
+				return false;
+			}
+			const bool Started = TryStartSettingsResourcePreviewJob(gs_SettingsAssetsResourcePreviewCache, m_vEntityBgPreviewJobs, PreviewKey, *pEngine,
+				[&]() -> std::shared_ptr<CSettingsResourcePreviewJob> {
+					return CSettingsResourcePreviewJob::FromPath(PreviewKey.m_Id, std::move(SourcePath), pStorage, IStorage::TYPE_ALL, TargetTextureSize);
+				});
+			if(Started)
+				++ResourcePreviewTelemetry.m_PreviewJobsStarted;
+			return Started;
+		}
+
+		try
+		{
+			SResourcePreviewState &MapPreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
+			MapPreviewState.m_EntityBgMapPreview = true;
+			// 卡片绘制的商店缩略图借用不写入管线纹理；清掉这种伪就绪，
+			// 让缓存图片解码和地图渲染都能继续推进。
+			if(MapPreviewState.m_TextureReady && !MapPreviewState.m_Texture.IsValid())
+				MapPreviewState.m_TextureReady = false;
+		}
+		catch(const std::bad_alloc &)
+		{
+			return false;
+		}
+		catch(const std::length_error &)
+		{
+			return false;
+		}
+
+		// 上次地图渲染失败后的冷却期内不再做时间戳/哈希探测；缓存图片
+		// 也会在冷却结束后优先走解码路径。
+		const double Now = pGameClient->Client()->GlobalTime();
+		const auto RetryIt = gs_vEntityBgMapPreviewRetryAt.find(PreviewKey);
+		if(RetryIt != gs_vEntityBgMapPreviewRetryAt.end() && Now < RetryIt->second)
+			return false;
+
+		// 任务在途或已经出图时不再探测时间戳/缓存文件；这两项都是每帧可见卡片
+		// 都会命中的热路径。
+		if(gs_vEntityBgMapPreviewJobs.find(PreviewKey) != gs_vEntityBgMapPreviewJobs.end())
+			return false;
+		if(const SResourcePreviewState *pPipelineState = gs_SettingsAssetsResourcePreviewCache.Find(PreviewKey))
+		{
+			if((pPipelineState->m_TextureReady && pPipelineState->m_Texture.IsValid()) ||
+				pPipelineState->m_PreviewJobPending || pPipelineState->m_UploadPending)
+				return false;
+		}
+
+		char aCachePath[IO_MAX_PATH_LENGTH];
+		std::string CachePath;
+		if(QmBuildEntityBgPreviewCachePath(pStorage, SourcePath.c_str(), aCachePath, sizeof(aCachePath)))
+			CachePath = aCachePath;
+
+		// 已经生成过：走普通图片解码，后续完全不再加载/渲染地图。
+		const auto CachedPath = gs_vEntityBgCachedPreviewPaths.find(PreviewKey);
+		const bool RejectedCacheFile = CachedPath != gs_vEntityBgCachedPreviewPaths.end() && CachedPath->second == CachePath;
+		if(!CachePath.empty() && !RejectedCacheFile && pStorage->FileExists(CachePath.c_str(), IStorage::TYPE_SAVE))
+		{
+			try
+			{
+				const auto PathIt = gs_vEntityBgCachedPreviewPaths.insert_or_assign(PreviewKey, CachePath).first;
+				const bool Started = TryStartSettingsResourcePreviewJob(gs_SettingsAssetsResourcePreviewCache, m_vEntityBgPreviewJobs, PreviewKey, *pEngine,
+					[&]() -> std::shared_ptr<CSettingsResourcePreviewJob> {
+						return CSettingsResourcePreviewJob::FromPath(PreviewKey.m_Id, CachePath, pStorage, IStorage::TYPE_SAVE, TargetTextureSize);
+					});
+				if(Started)
+					++ResourcePreviewTelemetry.m_PreviewJobsStarted;
+				else
+					gs_vEntityBgCachedPreviewPaths.erase(PathIt);
+				return Started;
+			}
+			catch(const std::bad_alloc &)
+			{
+			}
+			catch(const std::length_error &)
+			{
+			}
+		}
+
+		// 地图渲染持有地图、图层 GPU 缓冲和离屏目标；只允许少量并发，
+		// 其余可见卡片等前一批完成后再进入。
+		if(gs_vEntityBgMapPreviewJobs.size() >= 4)
+			return false;
+
+		SResourcePreviewState &PreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
+		if((PreviewState.m_TextureReady && PreviewState.m_Texture.IsValid()) || PreviewState.m_PreviewJobPending || PreviewState.m_UploadPending)
+			return false;
+
+		try
+		{
+			auto pJob = std::make_shared<CQmEntityBgMapPreviewJob>(PreviewKey, SourcePath, std::move(CachePath), pStorage, pEngine, pGameClient->Graphics(), pGameClient, pUi);
+			gs_vEntityBgMapPreviewJobs.emplace(PreviewKey, std::move(pJob));
+			PreviewState.m_PreviewJobPending = true;
+			PreviewState.m_Failed = false;
 			++ResourcePreviewTelemetry.m_PreviewJobsStarted;
-		return Started;
+			return true;
+		}
+		catch(const std::bad_alloc &)
+		{
+		}
+		catch(const std::length_error &)
+		{
+		}
+		return false;
 	}
 
-	static void ProcessAssetsResourcePreviewJobs(IGraphics *pGraphics, SResourcePreviewTelemetry &ResourcePreviewTelemetry, SResourcePreviewUploadBudget &UploadBudget)
+	static void ProcessAssetsResourcePreviewJobs(CGameClient *pGameClient, CUi *pUi, IStorage *pStorage, IGraphics *pGraphics,
+		SResourcePreviewTelemetry &ResourcePreviewTelemetry, SResourcePreviewUploadBudget &UploadBudget)
 	{
 		for(auto It = m_vEntityBgPreviewJobs.begin(); It != m_vEntityBgPreviewJobs.end();)
 		{
@@ -643,6 +853,7 @@ namespace
 			{
 				if(pJob)
 					pJob->CancelPublication();
+				gs_vEntityBgCachedPreviewPaths.erase(It->first);
 				It = m_vEntityBgPreviewJobs.erase(It);
 				continue;
 			}
@@ -656,8 +867,69 @@ namespace
 				++It;
 				continue;
 			}
+
+			const auto CachePathIt = gs_vEntityBgCachedPreviewPaths.find(It->first);
+			if(CachePathIt != gs_vEntityBgCachedPreviewPaths.end())
+			{
+				SResourcePreviewState *pState = gs_SettingsAssetsResourcePreviewCache.Find(It->first);
+				if(pState != nullptr && pState->m_Failed)
+				{
+					// 删除失败时保留路径，当前预览仍直接回落到地图渲染。
+					if(pStorage != nullptr && pStorage->RemoveFile(CachePathIt->second.c_str(), IStorage::TYPE_SAVE))
+						gs_vEntityBgCachedPreviewPaths.erase(CachePathIt);
+					pState->m_Failed = false;
+					gs_vEntityBgMapPreviewRetryAt.erase(It->first);
+				}
+				else
+					gs_vEntityBgCachedPreviewPaths.erase(CachePathIt);
+			}
 			It = m_vEntityBgPreviewJobs.erase(It);
 		}
+
+		const double Now = pGameClient != nullptr && pGameClient->Client() != nullptr ? pGameClient->Client()->GlobalTime() : 0.0;
+		for(auto It = gs_vEntityBgMapPreviewJobs.begin(); It != gs_vEntityBgMapPreviewJobs.end();)
+		{
+			const std::shared_ptr<CQmEntityBgMapPreviewJob> &pJob = It->second;
+			const uint64_t CurrentGeneration = gs_aAssetsPreviewGenerations[ASSETS_TAB_ENTITY_BG * 2 + (It->first.m_Workshop ? 1 : 0)];
+			if(It->first.m_ResourceGeneration != CurrentGeneration)
+			{
+				if(pJob)
+					pJob->CancelPublication();
+				if(SResourcePreviewState *pState = gs_SettingsAssetsResourcePreviewCache.Find(It->first))
+					pState->m_PreviewJobPending = false;
+				gs_vEntityBgCachedPreviewPaths.erase(It->first);
+				gs_vEntityBgMapPreviewRetryAt.erase(It->first);
+				It = gs_vEntityBgMapPreviewJobs.erase(It);
+				continue;
+			}
+			if(!pJob)
+			{
+				if(SResourcePreviewState *pState = gs_SettingsAssetsResourcePreviewCache.Find(It->first))
+					pState->m_PreviewJobPending = false;
+				It = gs_vEntityBgMapPreviewJobs.erase(It);
+				continue;
+			}
+			if(!pJob->Advance(gs_SettingsAssetsResourcePreviewCache, gs_SettingsAssetsResourcePreviewUploadScheduler, ResourcePreviewTelemetry))
+			{
+				++It;
+				continue;
+			}
+			if(pJob->Failed())
+			{
+				try
+				{
+					gs_vEntityBgMapPreviewRetryAt[It->first] = Now + 2.0;
+				}
+				catch(const std::bad_alloc &)
+				{
+				}
+				catch(const std::length_error &)
+				{
+				}
+			}
+			It = gs_vEntityBgMapPreviewJobs.erase(It);
+		}
+
 		gs_SettingsAssetsResourcePreviewUploadScheduler.Drain(UploadBudget, ResourcePreviewTelemetry, gs_SettingsAssetsResourcePreviewCache, pGraphics);
 	}
 
@@ -992,6 +1264,21 @@ try
 		*pAdmission = ESettingsAssetImageAdmission::FAILED;
 	if(IsBackgroundVideoExtension(pAssetItem->m_aName))
 		return nullptr;
+
+	// 实体背景 .map 由专用渲染管线处理；传统图片解码只会把条目标成失败，
+	// 反而挡住后续地图渲染。这里先按游戏内优先级确认来源，命中地图就不再排队。
+	const char *pExtension = FindBackgroundFileExtension(pAssetItem->m_aName);
+	if(pExtension == nullptr || str_comp_nocase(pExtension, ".map") == 0)
+	{
+		char aMapPath[IO_MAX_PATH_LENGTH];
+		ResolveEntityBgLocalMapPath(pStorage, pAssetItem->m_aName, IStorage::TYPE_ALL, aMapPath, sizeof(aMapPath));
+		if(aMapPath[0] != '\0' && pStorage != nullptr && pStorage->FileExists(aMapPath, IStorage::TYPE_ALL))
+		{
+			// 阻止传统解码每帧重复探测；地图渲染任务会忽略这个失败状态。
+			pAssetItem->m_PreviewState = CMenus::SCustomItem::PREVIEW_STATE_FAILED;
+			return nullptr;
+		}
+	}
 
 	if(pAdmission)
 		*pAdmission = ESettingsAssetImageAdmission::DEFERRED;
@@ -3092,6 +3379,7 @@ void CMenus::RecoverSettingsAssetCpuPressure(int CurrentTab, bool Deferred)
 		str_format(aType, sizeof(aType), "assets:%s", AssetsSettingsTabName(Tab));
 		DiscardSettingsResourcePreviewInputs(gs_SettingsAssetsResourcePreviewCache, gs_SettingsAssetsResourcePreviewUploadScheduler,
 			m_vEntityBgPreviewJobs, {aType, nullptr, std::nullopt});
+		InvalidateEntityBgMapPreviewJobs({aType, nullptr, std::nullopt}, Graphics());
 		++m_aCustomPreviewEpoch[Tab];
 		m_aaCustomPreviewDecodeQueue[Tab].clear();
 		m_aaCustomPreviewReadyQueue[Tab].clear();
@@ -3425,6 +3713,7 @@ void CMenus::InvalidateSettingsAssetResourcePlan()
 	m_EntityBgHierarchyRefreshRetryAt = std::chrono::nanoseconds(0);
 	InvalidateSettingsResourcePreviews(gs_SettingsAssetsResourcePreviewCache, gs_SettingsAssetsResourcePreviewUploadScheduler,
 		m_vEntityBgPreviewJobs, Graphics(), {}, gs_aAssetsPreviewGenerations, NUMBER_OF_ASSETS_TABS * 2);
+	InvalidateEntityBgMapPreviewJobs({}, Graphics());
 	for(int Tab = ASSETS_TAB_ENTITIES; Tab < NUMBER_OF_ASSETS_TABS; ++Tab)
 	{
 		InvalidateSettingsAssetSearchView(Tab);
@@ -5055,11 +5344,16 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		return Shell;
 	};
 
-	auto ComputeAssetPreviewContentSize = [&](bool WorkshopCard) {
+	auto ComputeAssetPreviewContentSize = [&](bool WorkshopCard, bool MapPreview = false) {
 		float ContentWidth = TextureWidth;
 		float ContentHeight = TextureHeight;
 		const bool EntityTilePreview = s_CurCustomTab == ASSETS_TAB_ENTITIES && gs_SettingsAssetsEntityGamePreview;
-		if(EntityTilePreview)
+		if(MapPreview)
+		{
+			ContentWidth = 160.0f;
+			ContentHeight = 90.0f;
+		}
+		else if(EntityTilePreview)
 		{
 			const float TileContentSize = WorkshopCard ? 112.0f : 104.0f;
 			ContentWidth = TileContentSize;
@@ -5149,7 +5443,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			return;
 		}
 		{
-			const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(WorkshopCard);
+			const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(WorkshopCard, PreviewState.m_EntityBgMapPreview);
 			const CUIRect PreviewRect = ComputePreviewDrawRect(PreviewFrameRect, PreviewContentWidth, PreviewContentHeight);
 			Graphics()->WrapClamp();
 			Graphics()->TextureSet(PreviewState.m_Texture);
@@ -5162,8 +5456,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 	};
 
-	auto DrawResourcePreviewPlaceholder = [&](const CUIRect &PreviewFrameRect, bool WorkshopCard, ESettingsResourcePreviewDrawResult DrawResult) {
-		const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(WorkshopCard);
+	auto DrawResourcePreviewPlaceholder = [&](const CUIRect &PreviewFrameRect, bool WorkshopCard, bool MapPreview, ESettingsResourcePreviewDrawResult DrawResult) {
+		const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(WorkshopCard, MapPreview);
 		CUIRect LoadingRect = ComputePreviewDrawRect(PreviewFrameRect, PreviewContentWidth, PreviewContentHeight);
 		const ColorRGBA PlaceholderColor = DrawResult == ESettingsResourcePreviewDrawResult::FAILED_PLACEHOLDER ? ColorRGBA(0.18f, 0.08f, 0.10f, 0.16f) : ColorRGBA(0.0f, 0.0f, 0.0f, 0.10f);
 		DrawRoundedSurface(Ui(), LoadingRect, PlaceholderColor, ColorRGBA(), 6.0f);
@@ -5187,7 +5481,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		{
 			if(!RenderPreview)
 			{
-				DrawResourcePreviewPlaceholder(PreviewFrameRect, WorkshopCard, ESettingsResourcePreviewDrawResult::PLACEHOLDER);
+				DrawResourcePreviewPlaceholder(PreviewFrameRect, WorkshopCard, PreviewState.m_EntityBgMapPreview, ESettingsResourcePreviewDrawResult::PLACEHOLDER);
 				return;
 			}
 			EnsureAssetsCardPreviewArtifact(PreviewState, PreviewFrameRect, WorkshopCard);
@@ -5197,7 +5491,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		{
 			const SResourcePreviewState PlaceholderState;
 			const ESettingsResourcePreviewDrawResult DrawResult = SettingsResourcePreviewDrawResult(PlaceholderState);
-			DrawResourcePreviewPlaceholder(PreviewFrameRect, WorkshopCard, DrawResult);
+			DrawResourcePreviewPlaceholder(PreviewFrameRect, WorkshopCard, PreviewState.m_EntityBgMapPreview, DrawResult);
 		}
 	};
 
@@ -5272,14 +5566,25 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 	};
 
-	auto RenderEntityBgFallback = [&](const CUIRect &Rect) {
-		CUIRect FallbackRect = Rect;
+	auto RenderEntityBgFallback = [&](const CUIRect &Rect, bool MapPreview, bool Failed) {
+		CUIRect FallbackRect = MapPreview ? ComputePreviewDrawRect(Rect, 160.0f, 90.0f) : Rect;
 		FallbackRect.Margin(6.0f, &FallbackRect);
 		DrawRoundedSurface(Ui(), FallbackRect, ColorRGBA(0.14f, 0.16f, 0.18f, 0.9f), ColorRGBA(), 8.0f);
 
 		CUIRect LabelRect = FallbackRect;
 		LabelRect.Margin(8.0f, &LabelRect);
-		Ui()->DoLabel(&LabelRect, Localize("Map Preview TODO"), ContentMetrics.m_SmallSize, TEXTALIGN_MC);
+		Ui()->DoLabel(&LabelRect, Failed ? Localize("Preview unavailable") : Localize("Loading..."), ContentMetrics.m_SmallSize, TEXTALIGN_MC);
+	};
+
+	// “default”是合成的内置条目：游戏内等价于不指定背景地图，只显示
+	// cl_background_entities_color。这里直接画这份颜色，避免合成一个永远
+	// 找不到 map 文件的加载任务。
+	auto RenderEntityBgDefaultPreview = [&](const CUIRect &Rect) {
+		// 与普通缩略图共用 PreviewFrameRect 的内缩；游戏内的 default 就是
+		// 整屏实体背景色，因此这里必须铺满整个预览框，而不是再按 16:9
+		// 裁成小图留下上下两条深色底。
+		const CUIRect PreviewFrameRect = DrawPreviewFrame(Rect);
+		DrawRoundedSurface(Ui(), PreviewFrameRect, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClBackgroundEntitiesColor)), ColorRGBA(), 8.0f);
 	};
 
 	auto RenderEntityBgVideoFallback = [&](const CUIRect &Rect) {
@@ -5745,7 +6050,10 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		CSettingsResourcePreviewScheduler LocalPreviewPipelineScheduler;
 		LocalPreviewPipelineScheduler.BeginFrame(AssetsPreviewArtifactTokensThisFrame, LocalColumns, AssetsScrollPressure ? 0 : AdaptiveBudget.m_BackgroundTokens, AssetsTextureUploadTokensThisFrame);
 		LocalPreviewPipelineScheduler.SetShellOnlyFrame(AssetsShellOnlyFrame);
-		const float LocalCardWidth = maximum(1.0f, StableCustomList.w / (float)LocalColumns - Margin);
+		// 以 DoStart 后的实际行区宽度为准，和 DoNextItem 得到的 CardRect.w 同源；
+		// 溢出并出现滚动条时行区已经让位，不能再用 ClipRect().w 估算，否则
+		// 预取和绘制会落到两个不同的预览 key，卡片会永久停在加载态。
+		const float LocalCardWidth = maximum(1.0f, s_ListBox.RowAreaWidth() / (float)LocalColumns - Margin);
 		auto PrepareAssetsLocalVisibleContentBudgeted = [&]() {
 			const bool ShowLocalOnlyBadge = pCurrentCategory != nullptr && pCurrentCategory->m_LocalOnlyBadge && !pCurrentCategory->m_WorkshopEnabled;
 			for(int VisibleIndex = LocalVisibleRange.m_FirstItem; VisibleIndex < LocalVisibleRange.m_EndItem; ++VisibleIndex)
@@ -5763,11 +6071,16 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					continue;
 				if(s_CurCustomTab != ASSETS_TAB_ENTITY_BG || pItem->m_RenderTexture.IsValid())
 					continue;
-				const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), TextureWidth);
+				if(str_comp(pItem->m_aName, "default") == 0)
+					continue;
+				// 与卡片绘制使用同一列宽，否则预取任务落在另一个 key 上，地图缩略图永远不会显示。
+				const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), LocalCardWidth);
 				const SResourcePreviewState *pPipelineState = gs_SettingsAssetsResourcePreviewCache.Find(PreviewKey);
 				if(pPipelineState != nullptr && (pPipelineState->m_Texture.IsValid() || pPipelineState->m_PreviewJobPending || pPipelineState->m_UploadPending))
 					continue;
-				if(!LocalPreviewPipelineScheduler.CanStartPreviewJob(ESettingsResourcePreviewPriority::VISIBLE))
+				if(EntityBgPreviewStartBlocked(PreviewKey, GameClient(), pPipelineState))
+					continue;
+				if(!LocalPreviewPipelineScheduler.HasPreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE))
 					break;
 				const int ArtifactTextureSize = SettingsAssetPreviewBudgetedTextureSize(
 					LOCAL_ASSET_PREVIEW_MAX_TEXTURE_SIZE,
@@ -5775,8 +6088,11 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					PreviewBudgetBytes,
 					TextureMemoryUsageBytes,
 					pItem->m_PreviewResidentBytes);
-				if(StartAssetsEntityBgPreviewArtifactJob(PreviewKey, *static_cast<const SCustomEntityBg *>(pItem), Storage(), ArtifactTextureSize, Engine(), LocalResourcePreviewTelemetry))
+				if(StartAssetsEntityBgPreviewArtifactJob(PreviewKey, *static_cast<const SCustomEntityBg *>(pItem), Storage(), ArtifactTextureSize, Engine(), GameClient(), Ui(), LocalResourcePreviewTelemetry))
+				{
+					LocalPreviewPipelineScheduler.ConsumePreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE);
 					++LocalResourcePreviewTelemetry.m_PreviewAdmissions;
+				}
 			}
 		};
 		PrepareAssetsLocalVisibleContentBudgeted();
@@ -5831,6 +6147,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
 			SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
 			PreviewState.m_pAppearStart = &ResourcePreviewState.m_AppearStart;
+			PreviewState.m_EntityBgMapPreview = ResourcePreviewState.m_EntityBgMapPreview;
 			PreviewState.m_Texture = pItem->m_RenderTexture;
 			if(!PreviewState.m_Texture.IsValid())
 			{
@@ -5867,13 +6184,50 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				++LocalResourcePreviewTelemetry.m_PlaceholderCount;
 				PreviewState.m_Loading = true;
 			}
-			RenderAssetsCardPreview(Shell, PreviewState, false, LocalCardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady));
-			if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady)
+			// 兜底：列表最后一行的格子宽度可能和预取时的均分宽度不同。
+			// 绘制侧拿到真实 CardRect.w 后若仍没有任务，就用这个 key 再启动一次；
+			// 已存在的预取任务会让 Start... 直接返回 false，不会重复渲染。
+			const bool IsEntityBgDirectory = s_CurCustomTab == ASSETS_TAB_ENTITY_BG && static_cast<const SCustomEntityBg *>(pItem)->m_IsDirectory;
+			if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady && !IsEntityBgDirectory &&
+				str_comp(pItem->m_aName, "default") != 0 &&
+				!ResourcePreviewState.m_PreviewJobPending && !ResourcePreviewState.m_UploadPending && !ResourcePreviewState.m_Failed &&
+				!EntityBgPreviewStartBlocked(PreviewKey, GameClient(), &ResourcePreviewState) &&
+				LocalPreviewPipelineScheduler.HasPreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE))
 			{
-				if(IsEntityBgVideoAsset(pItem->m_aName))
-					RenderEntityBgVideoFallback(Shell.m_TextureRect);
-				else
-					RenderEntityBgFallback(Shell.m_TextureRect);
+				const int ArtifactTextureSize = SettingsAssetPreviewBudgetedTextureSize(
+					LOCAL_ASSET_PREVIEW_MAX_TEXTURE_SIZE,
+					ASSET_PREVIEW_MIN_TEXTURE_SIZE,
+					PreviewBudgetBytes,
+					TextureMemoryUsageBytes,
+					pItem->m_PreviewResidentBytes);
+				if(StartAssetsEntityBgPreviewArtifactJob(PreviewKey, *static_cast<const SCustomEntityBg *>(pItem), Storage(), ArtifactTextureSize, Engine(), GameClient(), Ui(), LocalResourcePreviewTelemetry))
+				{
+					LocalPreviewPipelineScheduler.ConsumePreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE);
+					++LocalResourcePreviewTelemetry.m_PreviewAdmissions;
+				}
+			}
+			const bool IsEntityBgDefault = s_CurCustomTab == ASSETS_TAB_ENTITY_BG && str_comp(pItem->m_aName, "default") == 0;
+			if(IsEntityBgDefault)
+			{
+				// default 不是图片资源：先画普通占位会留下一个与整框纯色不同形状的
+				// 底块，看起来像纯色溢出或没有铺满。直接独占绘制整框。
+				RenderEntityBgDefaultPreview(Shell.m_TextureRect);
+			}
+			else
+			{
+				RenderAssetsCardPreview(Shell, PreviewState, false, LocalCardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady));
+				if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady)
+				{
+					if(IsEntityBgVideoAsset(pItem->m_aName))
+						RenderEntityBgVideoFallback(Shell.m_TextureRect);
+					else
+					{
+						// 实体层背景条目全部来自 .map 扫描；传统图片解码失败状态只用于
+						// 阻止重复探测，不能当作地图渲染失败的结论。
+						const bool FallbackFailed = ResourcePreviewState.m_Failed;
+						RenderEntityBgFallback(Shell.m_TextureRect, PreviewState.m_EntityBgMapPreview, FallbackFailed);
+					}
+				}
 			}
 
 			if(HasDeleteButton)
@@ -6517,7 +6871,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				{
 					CHttpResponseValidation Validation(*Asset.m_pDownloadTask);
 					DownloadOk = Asset.m_pDownloadTask->StatusCode() == 200 &&
-						Asset.MatchesDownloadHash(Asset.m_pDownloadTask->ResultSha256()) && Validation.Commit();
+						     Asset.MatchesDownloadHash(Asset.m_pDownloadTask->ResultSha256()) && Validation.Commit();
 				}
 				Asset.m_pDownloadTask.reset();
 				Asset.m_DownloadFailed = !DownloadOk;
@@ -7083,7 +7437,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			PreviewPipelineScheduler.BeginFrame(AssetsPreviewArtifactTokensThisFrame, Columns, AssetsScrollPressure ? 0 : AdaptiveBudget.m_BackgroundTokens, AssetsTextureUploadTokensThisFrame);
 			PreviewPipelineScheduler.SetShellOnlyFrame(AssetsShellOnlyFrame);
 			SSettingsAssetsCardHydrationScheduler CardHydrationScheduler = BeginAssetsCardHydrationFrame(AssetsShellOnlyFrame, AssetsTabSwitchCooldownActive, WorkshopVisibleRange.m_RenderedItems, AssetsMetadataLayoutTokensThisFrame, AssetsPreviewArtifactTokensThisFrame);
-			const float WorkshopCardWidth = maximum(1.0f, StableWorkshopListArea.w / (float)Columns - Margin);
+			// 与 DoNextItem 的实际卡片宽度同源，保证预取/元数据/绘制使用同一 key。
+			const float WorkshopCardWidth = maximum(1.0f, s_WorkshopAssetsListBox.RowAreaWidth() / (float)Columns - Margin);
 			auto PrepareAssetsVisibleContentBudgeted = [&]() {
 				CPerfTimer ThumbSchedulingTimer;
 				VisiblePreflight.m_State = EAssetsVisiblePreflightState::PLANNING;
@@ -7115,10 +7470,15 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 							}
 							if(!AssetsContentWarmupBlocked && pLocalItem != nullptr && s_CurCustomTab == ASSETS_TAB_ENTITY_BG)
 							{
-								const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pLocalItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), TextureWidth);
+								if(str_comp(pLocalItem->m_aName, "default") == 0)
+									continue;
+								// 与卡片绘制使用同一列宽，避免预取与绘制 key 不一致。
+								const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pLocalItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), WorkshopCardWidth);
 								const SResourcePreviewState *pPipelineState = gs_SettingsAssetsResourcePreviewCache.Find(PreviewKey);
 								const bool PreviewReady = (pPipelineState != nullptr && pPipelineState->m_Texture.IsValid()) || pLocalItem->m_RenderTexture.IsValid();
-								if(!PreviewReady && PreviewPipelineScheduler.CanStartPreviewJob(ESettingsResourcePreviewPriority::VISIBLE))
+								const bool PreviewBusy = pPipelineState != nullptr && (pPipelineState->m_PreviewJobPending || pPipelineState->m_UploadPending);
+								if(!PreviewReady && !PreviewBusy && !EntityBgPreviewStartBlocked(PreviewKey, GameClient(), pPipelineState) &&
+									PreviewPipelineScheduler.HasPreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE))
 								{
 									const int ArtifactTextureSize = SettingsAssetPreviewBudgetedTextureSize(
 										LOCAL_ASSET_PREVIEW_MAX_TEXTURE_SIZE,
@@ -7126,8 +7486,11 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 										PreviewBudgetBytes,
 										TextureMemoryUsageBytes,
 										pLocalItem->m_PreviewResidentBytes);
-									if(StartAssetsEntityBgPreviewArtifactJob(PreviewKey, *static_cast<const SCustomEntityBg *>(pLocalItem), Storage(), ArtifactTextureSize, Engine(), ResourcePreviewTelemetry))
+									if(StartAssetsEntityBgPreviewArtifactJob(PreviewKey, *static_cast<const SCustomEntityBg *>(pLocalItem), Storage(), ArtifactTextureSize, Engine(), GameClient(), Ui(), ResourcePreviewTelemetry))
+									{
+										PreviewPipelineScheduler.ConsumePreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE);
 										++ResourcePreviewTelemetry.m_PreviewAdmissions;
+									}
 								}
 							}
 						}
@@ -7200,7 +7563,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			ResourcePreviewUploadBudget.m_pFrameBudget = SettingsFrameBudget();
 			ResourcePreviewUploadBudget.m_pGpuUploadLimiter = GameClient()->GpuUploadLimiter();
 			if(!AssetsShellOnlyFrame)
-				ProcessAssetsResourcePreviewJobs(Graphics(), ResourcePreviewTelemetry, ResourcePreviewUploadBudget);
+				ProcessAssetsResourcePreviewJobs(GameClient(), Ui(), Storage(), Graphics(), ResourcePreviewTelemetry, ResourcePreviewUploadBudget);
 			auto CountResourcePreviewPlaceholder = [&]() {
 				++ResourcePreviewTelemetry.m_PlaceholderCount;
 			};
@@ -7265,6 +7628,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
 					SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
 					PreviewState.m_pAppearStart = &ResourcePreviewState.m_AppearStart;
+					PreviewState.m_EntityBgMapPreview = ResourcePreviewState.m_EntityBgMapPreview;
 					if(IsEntityBgDirectory)
 					{
 						const bool IsWorkshopRootFolder = IsEntityBgDirectory &&
@@ -7330,13 +7694,45 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					{
 						CountResourcePreviewPlaceholder();
 					}
-					RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady, PreviewState.m_EntityBgHeavyPreviewDeferred));
-					if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady && !PreviewState.m_DrawFolderIcon)
+					// 组合列表同样用真实格子宽度兜底，覆盖最后一行均分宽度
+					// 与预取宽度不一致的情况。
+					if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady && !IsEntityBgDirectory &&
+						str_comp(pItem->m_aName, "default") != 0 &&
+						!ResourcePreviewState.m_PreviewJobPending && !ResourcePreviewState.m_UploadPending && !ResourcePreviewState.m_Failed &&
+						!EntityBgPreviewStartBlocked(PreviewKey, GameClient(), &ResourcePreviewState) &&
+						PreviewPipelineScheduler.HasPreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE))
 					{
-						if(IsEntityBgVideoAsset(pItem->m_aName))
-							RenderEntityBgVideoFallback(Shell.m_TextureRect);
-						else
-							RenderEntityBgFallback(Shell.m_TextureRect);
+						const int ArtifactTextureSize = SettingsAssetPreviewBudgetedTextureSize(
+							LOCAL_ASSET_PREVIEW_MAX_TEXTURE_SIZE,
+							ASSET_PREVIEW_MIN_TEXTURE_SIZE,
+							PreviewBudgetBytes,
+							TextureMemoryUsageBytes,
+							pItem->m_PreviewResidentBytes);
+						if(StartAssetsEntityBgPreviewArtifactJob(PreviewKey, *static_cast<const SCustomEntityBg *>(pItem), Storage(), ArtifactTextureSize, Engine(), GameClient(), Ui(), ResourcePreviewTelemetry))
+						{
+							PreviewPipelineScheduler.ConsumePreviewJobBudget(ESettingsResourcePreviewPriority::VISIBLE);
+							++ResourcePreviewTelemetry.m_PreviewAdmissions;
+						}
+					}
+					const bool IsEntityBgDefault = s_CurCustomTab == ASSETS_TAB_ENTITY_BG && str_comp(pItem->m_aName, "default") == 0;
+					if(IsEntityBgDefault)
+					{
+						RenderEntityBgDefaultPreview(Shell.m_TextureRect);
+					}
+					else
+					{
+						RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady, PreviewState.m_EntityBgHeavyPreviewDeferred));
+						if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady && !PreviewState.m_DrawFolderIcon)
+						{
+							if(IsEntityBgVideoAsset(pItem->m_aName))
+								RenderEntityBgVideoFallback(Shell.m_TextureRect);
+							else
+							{
+								// 同本地列表：地图条目不使用图片解码失败状态判断预览失败。
+								const bool FallbackFailed = ResourcePreviewState.m_Failed;
+								RenderEntityBgFallback(Shell.m_TextureRect, PreviewState.m_EntityBgMapPreview, FallbackFailed);
+							}
+						}
 					}
 					WorkshopCardPreviewDrawMs += CardPreviewDrawTimer.ElapsedMs();
 

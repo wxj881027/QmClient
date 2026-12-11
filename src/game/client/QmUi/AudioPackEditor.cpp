@@ -548,7 +548,7 @@ void CMenus::RenderAudioPackEditorContent(CUIRect MainView, const IUiContext &Ct
 		return;
 	}
 	const auto Pack = LabelledInput(Ctx, TakeRow(Content, Line), Localize("Pack name"), Metrics);
-	if(ui_widget::InputField(Ctx, &State.m_PackNameInput, Pack, Localize("Pack name"), Metrics.m_BodySize))
+	if(ui_widget::InputField(Ctx, &State.m_PackNameInput, Pack, Localize("Pack name"), Metrics.m_BodySize, nullptr, true))
 		AudioPackEditorRebuildCandidates();
 	TakeRow(Content, ui_token::panel::GAP * Metrics.m_UiScale);
 	const auto Layout = ResolveEditorLayout(Content, Metrics.m_UiScale);

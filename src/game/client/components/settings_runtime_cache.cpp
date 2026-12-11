@@ -4,6 +4,7 @@
 
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/QmUiFormFactor.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/perf_logging.h>
 
@@ -40,11 +41,7 @@ int SettingsCanonicalPage(int Page)
 
 bool SettingsMobilePlatform()
 {
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
-	return true;
-#else
-	return false;
-#endif
+	return QmUiPhoneLayout();
 }
 
 bool SettingsPageHiddenForMobile(int Page, bool MobilePlatform)
