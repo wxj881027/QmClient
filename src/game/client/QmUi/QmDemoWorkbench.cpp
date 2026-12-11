@@ -760,7 +760,7 @@ void CMenus::RenderDemoClipList(CUIRect View)
 				Ui()->SetActiveItem(&Work.m_RenameInput);
 				Work.m_RenameFocus = false;
 			}
-			ui_widget::InputField(ui_widget::ControlContext(Ui()), &Work.m_RenameInput, Row, {});
+			ui_widget::InputField(ui_widget::ControlContext(Ui()), &Work.m_RenameInput, Row, ui_widget::SInputFieldOptions{});
 			if(Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
 			{
 				Clips.Rename(Id, Work.m_RenameInput.GetString());

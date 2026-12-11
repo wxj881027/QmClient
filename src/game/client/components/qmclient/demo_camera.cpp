@@ -281,7 +281,7 @@ bool CQmDemoCamera::ExportCut(IStorage *pStorage, const std::string &Source, con
 		if(Project.m_Track.Empty())
 		{
 			// 同名输出换了回放内容，不能继续使用该路径上旧的镜头。
-			return !pStorage->FileExists(Output.c_str(), IStorage::TYPE_ABSOLUTE) || Save(pStorage, Output, {});
+			return !pStorage->FileExists(Output.c_str(), IStorage::TYPE_ABSOLUTE) || qm_demo_camera::Save(pStorage, Output, {});
 		}
 		if(!vSegments.empty())
 		{
@@ -293,7 +293,7 @@ bool CQmDemoCamera::ExportCut(IStorage *pStorage, const std::string &Source, con
 				return false;
 			Project.m_Track = std::move(*Cut);
 		}
-		return Save(pStorage, Output, Project);
+		return qm_demo_camera::Save(pStorage, Output, Project);
 	}
 	catch(...)
 	{

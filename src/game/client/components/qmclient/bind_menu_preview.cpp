@@ -388,16 +388,8 @@ namespace qm_bind_menu_preview
 		if(Layout.m_Layout == qm_bind_menu::ELayout::WHEEL)
 		{
 			const float BackgroundRadius = Layout.m_WheelBackgroundOuterRadius * RevealScale;
-			if(Surface.a > 0.0f && Surface.a < 1.0f)
-			{
-				const CUIRect Background{Layout.m_Center.x - BackgroundRadius, Layout.m_Center.y - BackgroundRadius, BackgroundRadius * 2.0f, BackgroundRadius * 2.0f};
-				Background.DrawRectBackdrop(IGraphics::CORNER_ALL, BackgroundRadius);
-			}
-			pUi->Graphics()->TextureClear();
-			pUi->Graphics()->QuadsBegin();
-			pUi->Graphics()->SetColor(Surface);
-			pUi->Graphics()->DrawCircle(Layout.m_Center.x, Layout.m_Center.y, BackgroundRadius, 64);
-			pUi->Graphics()->QuadsEnd();
+			const CUIRect Background{Layout.m_Center.x - BackgroundRadius, Layout.m_Center.y - BackgroundRadius, BackgroundRadius * 2.0f, BackgroundRadius * 2.0f};
+			Background.Draw(Surface, IGraphics::CORNER_ALL, BackgroundRadius);
 			const float HubWidth = std::min(Layout.m_WheelRadius * ui_token::bind_menu::WHEEL_HUB_WIDTH_RADIUS_RATIO,
 				Scaled(ui_token::bind_menu::WHEEL_HUB_MIN_WIDTH * 2.0f, UiScale));
 			const float HubHeight = Scaled(ui_token::font::HEADLINE * 1.8f, UiScale);
