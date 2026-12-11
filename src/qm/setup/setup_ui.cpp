@@ -37,6 +37,11 @@ namespace
 	constexpr int ID_CLOSE = 105;
 	constexpr int ID_TOOLS = 106;
 	constexpr int ID_MEDIAHOOKS = 107;
+#if defined(_M_ARM64)
+	constexpr bool HAS_MEDIA_HOOKS = false;
+#else
+	constexpr bool HAS_MEDIA_HOOKS = true;
+#endif
 
 	D2D1_COLOR_F Color(UINT32 Rgb)
 	{
@@ -343,8 +348,8 @@ namespace
 				{m_Edit, 310, 212, 278, 26},
 				{m_Browse, 616, 198, 96, 48},
 				{m_MediaHooks, 292, 250, 420, 30},
-				{m_Tools, 292, 282, 420, 30},
-				{m_Desktop, 292, 314, 420, 30},
+				{m_Tools, 292, HAS_MEDIA_HOOKS ? 282.0f : 250.0f, 420, 30},
+				{m_Desktop, 292, HAS_MEDIA_HOOKS ? 314.0f : 282.0f, 420, 30},
 				{m_Primary, HasSecondary ? 512.0f : 296.0f, 354, HasSecondary ? 200.0f : 416.0f, 48},
 				{m_Secondary, 296, 354, 200, 48},
 				{m_LogButton, 296, 298, 150, 38},
@@ -390,8 +395,9 @@ namespace
 				Feedback.m_Press.Snap(0.0f);
 			}
 			const bool Options = Page == EPage::OPTIONS;
-			for(const HWND Control : {m_Edit, m_Browse, m_MediaHooks, m_Tools, m_Desktop})
+			for(const HWND Control : {m_Edit, m_Browse, m_Tools, m_Desktop})
 				ShowWindow(Control, Options ? SW_SHOW : SW_HIDE);
+			ShowWindow(m_MediaHooks, Options && HAS_MEDIA_HOOKS ? SW_SHOW : SW_HIDE);
 			ShowWindow(m_Primary, Page == EPage::INSTALLING ? SW_HIDE : SW_SHOW);
 			// 安装与更新阶段没有「取消」：中途停下只会留下半个安装目录。
 			// 完成页保留第二个按钮，用来「完成」并直接关窗。
@@ -456,7 +462,7 @@ namespace
 						m_Options, Directory,
 						SendMessageW(m_Desktop, BM_GETCHECK, 0, 0) == BST_CHECKED,
 						SendMessageW(m_Tools, BM_GETCHECK, 0, 0) == BST_CHECKED,
-						SendMessageW(m_MediaHooks, BM_GETCHECK, 0, 0) == BST_CHECKED);
+						HAS_MEDIA_HOOKS && SendMessageW(m_MediaHooks, BM_GETCHECK, 0, 0) == BST_CHECKED);
 					pEngine = std::make_unique<QmSetup::CSetupEngine>();
 				}
 			}
@@ -1017,7 +1023,7 @@ namespace
 			m_pFactory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &m_pRoundStroke);
 			bool DesktopIcon = false;
 			bool Tools = false;
-			bool MediaHooks = true;
+			bool MediaHooks = HAS_MEDIA_HOOKS;
 			// 当前内核使用 PrivilegesRequired=lowest，只读取当前用户的安装记录。
 			for(const REGSAM View : {KEY_WOW64_64KEY, KEY_WOW64_32KEY})
 			{
@@ -1028,7 +1034,7 @@ namespace
 					const auto Deselected = QmSetup::Lower(RegistryString(HKEY_CURRENT_USER, View, L"Inno Setup: Deselected Tasks"));
 					DesktopIcon = TaskSelected(Selected, Deselected, L"desktopicon", false);
 					Tools = TaskSelected(Selected, Deselected, L"tools", false);
-					MediaHooks = TaskSelected(Selected, Deselected, L"mediahooks", true);
+					MediaHooks = HAS_MEDIA_HOOKS && TaskSelected(Selected, Deselected, L"mediahooks", true);
 					break;
 				}
 			}
