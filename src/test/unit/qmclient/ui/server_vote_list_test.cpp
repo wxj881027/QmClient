@@ -1,9 +1,11 @@
 #include <base/str.h>
 
 #include <game/client/components/qmclient/server_vote_list.h>
+#include <game/client/components/qmclient/vote_option_packet.h>
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <initializer_list>
 #include <new>
 #include <stdexcept>
@@ -387,4 +389,46 @@ TEST(QmServerVoteList, RepeatedFailuresDoNotPoisonTheLastCommittedSelection)
 	Operations.m_FailStage = EStage::NONE;
 	ASSERT_TRUE(List.Update(New.First(), 2, ""));
 	EXPECT_EQ(List.SelectedRow(), -1);
+}
+
+TEST(QmVoteOptionBatch, ReportsIncompleteAfterFiveSecondsWithoutOptions)
+{
+	using namespace std::chrono_literals;
+	using EStatus = CQmVoteOptionBatch::EStatus;
+	CQmVoteOptionBatch Batch;
+	Batch.Begin(1s);
+	EXPECT_EQ(Batch.Status(5999ms), EStatus::RECEIVING);
+	EXPECT_EQ(Batch.Status(6s), EStatus::INCOMPLETE);
+	EXPECT_TRUE(Batch.IsOpen());
+}
+
+TEST(QmVoteOptionBatch, NewOptionsExtendAnOpenBatchAndResumeAfterAStall)
+{
+	using namespace std::chrono_literals;
+	using EStatus = CQmVoteOptionBatch::EStatus;
+	CQmVoteOptionBatch Batch;
+	Batch.Begin(1s);
+	Batch.RecordProgress(4s);
+	EXPECT_EQ(Batch.Status(8s), EStatus::RECEIVING);
+	ASSERT_EQ(Batch.Status(9s), EStatus::INCOMPLETE);
+
+	Batch.RecordProgress(10s);
+	EXPECT_EQ(Batch.Status(10s), EStatus::RECEIVING);
+}
+
+TEST(QmVoteOptionBatch, ClearingAStalledBatchAllowsTheNextBatchToStart)
+{
+	using namespace std::chrono_literals;
+	using EStatus = CQmVoteOptionBatch::EStatus;
+	CQmVoteOptionBatch Batch;
+	Batch.Begin(1s);
+	ASSERT_EQ(Batch.Status(6s), EStatus::INCOMPLETE);
+	Batch.Reset();
+
+	Batch.RecordProgress(7s);
+	EXPECT_EQ(Batch.Status(7s), EStatus::IDLE);
+	EXPECT_FALSE(Batch.IsOpen());
+
+	Batch.Begin(8s);
+	EXPECT_EQ(Batch.Status(12s), EStatus::RECEIVING);
 }

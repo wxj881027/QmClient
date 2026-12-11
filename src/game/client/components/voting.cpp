@@ -3,6 +3,7 @@
 #include "voting.h"
 
 #include <base/system.h>
+#include <base/time.h>
 
 #include <engine/shared/config.h>
 #include <engine/textrender.h>
@@ -325,6 +326,7 @@ void CVoting::AddOption(const char *pDescription)
 	str_copy(pOption->m_aDescription, pDescription);
 	++m_NumVoteOptions;
 	++m_OptionsRevision;
+	m_OptionBatch.RecordProgress(time_get_nanoseconds());
 
 	if(m_PendingMapVoteReady)
 		TryCallPendingMapVote();
@@ -364,6 +366,7 @@ void CVoting::RemoveOption(const char *pDescription)
 
 void CVoting::ClearOptions()
 {
+	m_OptionBatch.Reset();
 	++m_OptionsRevision;
 	m_Heap.Reset();
 
@@ -375,6 +378,11 @@ void CVoting::ClearOptions()
 	m_pRecycleLast = nullptr;
 }
 
+CQmVoteOptionBatch::EStatus CVoting::OptionBatchStatus() const
+{
+	return m_OptionBatch.Status(time_get_nanoseconds());
+}
+
 void CVoting::OnReset()
 {
 	m_Opentime = m_Closetime = 0;
@@ -383,7 +391,7 @@ void CVoting::OnReset()
 	m_Yes = m_No = m_Pass = m_Total = 0;
 	m_Voted = 0;
 	if(!GameClient() || !GameClient()->ClientStateOnline())
-		m_ReceivingOptions = false;
+		m_OptionBatch.Reset();
 	ResetScoreboardVoteInteraction();
 
 	// 同服切分类可能重载地图；断开或连接到新服时才丢弃后续投票。
@@ -504,11 +512,11 @@ void CVoting::OnMessage(int MsgType, void *pRawMsg)
 	}
 	else if(MsgType == NETMSGTYPE_SV_VOTEOPTIONGROUPSTART)
 	{
-		m_ReceivingOptions = true;
+		m_OptionBatch.Begin(time_get_nanoseconds());
 	}
 	else if(MsgType == NETMSGTYPE_SV_VOTEOPTIONGROUPEND)
 	{
-		m_ReceivingOptions = false;
+		m_OptionBatch.Reset();
 		TryCallPendingMapVote();
 	}
 }
