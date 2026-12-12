@@ -1230,6 +1230,20 @@ bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, co
 		return true;
 	};
 
+	if(Params.m_Mode == EBlurMode::KAWASE)
+	{
+		// 在临时目标和输出目标之间交替写入。Pass 传递本次偏移的整数部分。
+		static_assert(KAWASE_OFFSETS.size() % 2 == 0);
+		CRenderTargetHandle PassSource = Source;
+		for(size_t i = 0; i < KAWASE_OFFSETS.size(); ++i)
+		{
+			const auto PassDestination = i % 2 == 0 ? aTemporary[0] : Destination;
+			if(!AddBlurPass(PassSource, PassDestination, KAWASE_OFFSETS[i], false, false))
+				return false;
+			PassSource = PassDestination;
+		}
+		return true;
+	}
 	if(!DualKawase)
 	{
 		if(!AddBlurPass(Source, aTemporary[0], 0, true, false))

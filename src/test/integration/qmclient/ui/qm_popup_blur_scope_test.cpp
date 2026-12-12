@@ -135,6 +135,8 @@ namespace
 		int m_NextTarget = 0;
 
 	public:
+		using IGraphics::SetRenderScreenSize;
+
 		int m_OptionalBegin = 0, m_OptionalEnd = 0, m_OptionalUses = 0;
 		void BeginBackdropCommands() override { ++m_OptionalBegin; }
 		void EndBackdropCommands() override { ++m_OptionalEnd; }
@@ -351,6 +353,39 @@ TEST_F(QmUiBlurGraphics, CaptureSupportedBackgroundSkipsOffscreenLayer)
 	EXPECT_TRUE(m_Ui.GaussianBlurTargetReady());
 }
 
+TEST_F(QmUiBlurGraphics, DualKawaseReusesHalfResolutionTargetsFor4kOverlay)
+{
+	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::DUAL);
+	m_Graphics.SetRenderScreenSize(3840, 2160);
+	m_Ui.BeginBackgroundFrame();
+	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+	EXPECT_EQ(m_Graphics.m_LastBlurParams.m_Mode, IGraphics::EBlurMode::DUAL);
+	const std::vector<ivec2> vExpectedSizes = {{1920, 1080}, {960, 540}, {480, 270}, {240, 135}, {1920, 1080}};
+	EXPECT_EQ(m_Graphics.m_vCreatedSizes, vExpectedSizes);
+}
+
+TEST_F(QmUiBlurGraphics, GaussianKeepsScreenSpaceRadiusForBothBackdropSources)
+{
+	m_Ui.BeginBackgroundFrame();
+	ASSERT_EQ(m_Graphics.m_Blurs, 1);
+	const std::vector<ivec2> vExpectedSizes = {{960, 540}, {960, 540}, {960, 540}};
+	EXPECT_EQ(m_Graphics.m_vCreatedSizes, vExpectedSizes);
+	EXPECT_EQ(m_Graphics.m_LastBlurParams.m_Radius, 8);
+	EXPECT_FLOAT_EQ(m_Graphics.m_LastBlurParams.m_Sigma, 4.0f);
+
+	auto Source = m_Graphics.CreateRenderTarget(1920, 1080);
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlurFromTarget(Source));
+	ASSERT_EQ(m_Graphics.m_Blurs, 2);
+	ASSERT_FALSE(m_Graphics.m_vDraws.empty());
+	EXPECT_FLOAT_EQ(m_Graphics.m_vDraws.back().m_W, 960.0f);
+	EXPECT_FLOAT_EQ(m_Graphics.m_vDraws.back().m_H, 540.0f);
+	EXPECT_EQ(m_Graphics.m_LastBlurParams.m_Radius, 8);
+	EXPECT_FLOAT_EQ(m_Graphics.m_LastBlurParams.m_Sigma, 4.0f);
+	m_Graphics.DestroyRenderTarget(&Source);
+}
+
 TEST_F(QmUiBlurGraphics, NoiseBlurModeAllocatesPyramidAndNativeResolutionDestination)
 {
 	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::NOISE);
@@ -361,7 +396,7 @@ TEST_F(QmUiBlurGraphics, NoiseBlurModeAllocatesPyramidAndNativeResolutionDestina
 	EXPECT_EQ(m_Graphics.m_LastBlurParams.m_Mode, IGraphics::EBlurMode::NOISE);
 	for(const auto &Target : m_Graphics.m_LastBlurTemporary)
 		EXPECT_TRUE(Target.IsValid());
-	const std::vector<ivec2> vExpectedSizes = {{480, 270}, {240, 135}, {120, 68}, {1920, 1080}};
+	const std::vector<ivec2> vExpectedSizes = {{960, 540}, {480, 270}, {240, 135}, {120, 68}, {1920, 1080}};
 	EXPECT_EQ(m_Graphics.m_vCreatedSizes, vExpectedSizes);
 }
 
@@ -375,7 +410,7 @@ TEST_F(QmUiBlurGraphics, LayerFallbackAvoidsSwapchainCaptureWhenCaptureUnsupport
 	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
 	m_Ui.RenderGaussianBlur(m_Rect);
 	EXPECT_EQ(m_Graphics.m_MultisampleTargetsCreated, 1);
-	EXPECT_GE(m_Graphics.m_BeginTargets, 2); // 背景层 + 1/4 降采样
+	EXPECT_GE(m_Graphics.m_BeginTargets, 2); // 背景层和降采样
 	EXPECT_EQ(m_Graphics.m_Captures, 0);
 	EXPECT_EQ(m_Graphics.m_Blurs, 1);
 	EXPECT_TRUE(m_Ui.GaussianBlurTargetReady());

@@ -648,6 +648,12 @@ void CUi::DestroyGaussianBlurTargets()
 	m_GaussianBlurMode = -1;
 }
 
+// 半分辨率下，高斯核半径 8 个纹素对应 16 个屏幕像素，标准差对应 8 个屏幕像素。
+static constexpr IGraphics::SGaussianBlurParams UiBackdropBlurParams(IGraphics::EBlurMode Mode)
+{
+	return {8, 4.0f, Mode};
+}
+
 bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget)
 {
 	const uint64_t PerfFrame = Client()->PerfFrame();
@@ -711,10 +717,7 @@ bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTar
 	Graphics()->EndRenderTarget();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 
-	IGraphics::SGaussianBlurParams BlurParams;
-	BlurParams.m_Radius = 4;
-	BlurParams.m_Sigma = 2.0f;
-	BlurParams.m_Mode = static_cast<IGraphics::EBlurMode>(BlurMode);
+	const auto BlurParams = UiBackdropBlurParams(static_cast<IGraphics::EBlurMode>(BlurMode));
 	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
 	{
 		m_GaussianBlurFailedFrame = PerfFrame;
@@ -833,7 +836,7 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 	Graphics()->FlushVertices();
 	if(!RefreshFromBackbuffer && m_BackgroundLayerTarget.IsValid())
 	{
-		// 背景层已经 resolve 成单采样纹理；这里只做 1/4 降采样，不读取交换链。
+		// 背景层已经 resolve 成单采样纹理，直接降采样到模糊源，不读取交换链。
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 		if(!Graphics()->BeginRenderTarget(m_GaussianBlurSource, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
@@ -857,10 +860,7 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 		return false;
 	}
 
-	IGraphics::SGaussianBlurParams BlurParams;
-	BlurParams.m_Radius = 4;
-	BlurParams.m_Sigma = 2.0f;
-	BlurParams.m_Mode = BlurModeEnum;
+	const auto BlurParams = UiBackdropBlurParams(BlurModeEnum);
 	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
 	{
 		m_GaussianBlurFailedFrame = PerfFrame;

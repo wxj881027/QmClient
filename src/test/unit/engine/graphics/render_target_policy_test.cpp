@@ -55,12 +55,27 @@ TEST(GraphicsRenderTargetGaussianBlur, BlurModePyramidPolicyCoversDualAndNoise)
 	EXPECT_EQ(IGraphics::BLUR_MODE_COUNT, 4);
 }
 
-TEST(GraphicsRenderTargetGaussianBlur, DualKawasePyramidUsesHalfAndQuarterResolution)
+TEST(GraphicsRenderTargetGaussianBlur, HalfResolutionKawasePreservesScreenSpaceSpread)
+{
+	// 半纹素处的线性采样对相邻两点等权。各次对称采样的单轴方差可以相加。
+	float Variance = 0.0f;
+	for(const int Offset : IGraphics::KAWASE_OFFSETS)
+	{
+		const float NearPixels = 2.0f * Offset;
+		const float FarPixels = 2.0f * (Offset + 1);
+		Variance += (NearPixels * NearPixels + FarPixels * FarPixels) * 0.5f;
+	}
+	EXPECT_FLOAT_EQ(std::sqrt(Variance), 12.0f);
+}
+
+TEST(GraphicsRenderTargetGaussianBlur, DualKawasePyramidHalvesEachLevel)
 {
 	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(1920, 0), 960);
 	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(1920, 1), 480);
+	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(1920, 2), 240);
 	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(721, 0), 361);
 	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(721, 1), 181);
+	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(721, 2), 91);
 	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(0, 0), 0);
 	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(1920, -1), 0);
 }
