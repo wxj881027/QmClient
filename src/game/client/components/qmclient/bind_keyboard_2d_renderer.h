@@ -174,7 +174,6 @@ namespace qm_bind_studio
 			DrawPlate(Ui, Camera, Keyboard.m_Layout.m_Board, Pitch);
 			DrawPlate(Ui, Camera, Keyboard.m_Layout.m_Mouse, Pitch);
 			Ui.FlushQuadBatch();
-			CUIRect Selection{};
 			if(m_Atlas.IsValid())
 			{
 				Graphics.TextureSet(m_Atlas);
@@ -186,8 +185,6 @@ namespace qm_bind_studio
 				const bool Chosen = Enabled && Key == Selected;
 				const float Press = std::clamp(aPress[Key], 0.0f, 1.0f);
 				const float Side = std::min(Rect.w, Rect.h);
-				if(Chosen)
-					Selection = PadRect(Rect, Side * 0.054f, Side * 0.054f);
 
 				// 只移动键面，按下时收起下沿。命中框和选中框保持原位。
 				const auto Idle = Bound ? ui_token::bind_studio::KEYCAP_BOUND : ui_token::bind_studio::KEYCAP_IDLE;
@@ -235,8 +232,8 @@ namespace qm_bind_studio
 				Graphics.QuadsEnd();
 				Graphics.TextureClear();
 			}
-			if(Selection.w > 0.0f)
-				DrawSurface(Ui, Camera, Selection, 0.0f, ui_token::color::COLOR_TRANSPARENT, Ui.ScaleControlAlpha(Accent),
+			if(Focus.m_OutlineAlpha > 0.0f)
+				DrawSurface(Ui, Camera, Focus.m_Outline, 0.0f, ui_token::color::COLOR_TRANSPARENT, Ui.ScaleControlAlpha(Accent.WithMultipliedAlpha(Focus.m_OutlineAlpha)),
 					Pitch * 0.17f, std::max(ui_token::bind_studio::BORDER_WIDTH, Pitch * 0.043f));
 		}
 
@@ -269,16 +266,8 @@ namespace qm_bind_studio
 			const float Pitch = Keyboard.m_Layout.m_Pitch;
 			if(Pitch <= 0.0f)
 				return;
-			const CUIRect KeyRect = Keyboard.KeyBounds(Selected);
-			if(!Ui.RenderOnly())
-			{
-				const auto Node = BuildUiAnimNodeKey(MakeUiScopeHash("qm_bind_2d_camera"), 1);
-				if(m_Pointer.m_Progress < 0.0f)
-					Anim.SetValue(Node, EUiAnimProperty::SCALE, 0.0f);
-				const auto &Transition = ui_token::bind_studio::FOCUS_TRANSITION_2D;
-				const float Target = m_Pointer.m_CloseUp && KeyRect.w > 0.0f ? 1.0f : 0.0f;
-				m_Pointer.m_Progress = ResolveUiAnimValue(Anim, Node, EUiAnimProperty::SCALE, Target, Transition.m_DurationSec, Transition.m_Easing);
-			}
+			const CUIRect KeyRect = Selected == KEY_UNKNOWN ? CUIRect{} : Keyboard.KeyBounds(Selected);
+			const CUIRect Moving = m_Pointer.m_Motion.FocusRect(Anim, Keyboard.m_Layout, KeyRect, Ui.RenderOnly());
 
 			// 字形是图集里的镂空区域。极暗的主题色先提亮，保留色相与字形对比。
 			const auto Theme = Ui.QmControlTheme().m_Accent.WithAlpha(1.0f);
@@ -298,8 +287,8 @@ namespace qm_bind_studio
 			});
 
 			const auto Camera = m_Pointer.Camera(Keyboard.m_Layout);
-			const SKeyboard2DFocus Focus(Camera, KeyRect, Pitch);
-			const float Sigma = Camera.Active() ? Pitch * Camera.m_Zoom * m_Pointer.m_Progress * 0.065f : 0.0f;
+			const SKeyboard2DFocus Focus(Camera, KeyRect, Moving, Pitch);
+			const float Sigma = Camera.Active() && KeyRect.w > 0.0f ? Pitch * Camera.m_Zoom * m_Pointer.m_Motion.Progress() * 0.065f : 0.0f;
 			Ui.ClipEnable(&Keyboard.m_Canvas);
 			const auto Draw = [&](float FallbackSigma) {
 				DrawScene(Ui, Keyboard, Camera, Focus, FallbackSigma, Binds, ModifierMask, Selected, Accent, aPress);

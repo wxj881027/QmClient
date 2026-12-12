@@ -2606,7 +2606,10 @@ namespace ui_token::bind_studio
 	inline constexpr float FOCUS_ROLL_2D = 0.12f;
 	inline constexpr float FOCUS_CLEAR_2D = 1.10f;
 	inline constexpr float FOCUS_FEATHER_2D = 3.1f;
-	inline constexpr const SUiAnimTransition &FOCUS_TRANSITION_2D = motion::PAGE_SLIDE;
+	// 三条轨道都用临界阻尼。相比整块键盘的推拉，平移和清晰区更快跟上指针。
+	inline constexpr SUiSpringConfig CAMERA_ZOOM_2D = SUiSpringConfig::FromResponse(0.24f, 1.0f);
+	inline constexpr SUiSpringConfig CAMERA_PAN_2D = SUiSpringConfig::FromResponse(0.12f, 1.0f);
+	inline constexpr SUiSpringConfig FOCUS_MOVE_2D = SUiSpringConfig::FromResponse(0.10f, 1.0f);
 
 	// 顶部/底部灵动岛折叠与展开尺寸（为俄/德等 12 语标签与 RGB 微调按钮留足余量）。
 	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;

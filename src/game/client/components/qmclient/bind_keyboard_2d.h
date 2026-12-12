@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_KEYBOARD_2D_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_KEYBOARD_2D_H
 
+#include "bind_keyboard_2d_motion.h"
 #include "bind_studio_layout.h"
 #include "keyboard3d/model.h"
 
@@ -160,13 +161,29 @@ namespace qm_bind_studio
 	struct SKeyboard2DFocus
 	{
 		CUIRect m_Clear{};
+		CUIRect m_Outline{};
+		float m_OutlineAlpha = 0.0f;
 		float m_Feather = 0.0f;
 
-		SKeyboard2DFocus(const SKeyboard2DCamera &Camera, const CUIRect &Key, float Pitch)
+		SKeyboard2DFocus(const SKeyboard2DCamera &Camera, const CUIRect &Key, const CUIRect &Moving, float Pitch)
 		{
 			const float Margin = Pitch * ui_token::bind_studio::FOCUS_CLEAR_2D;
-			m_Clear = Camera.Bounds(PadRect(Key, Margin, Margin));
+			if(Margin <= 0.0f || Key.w <= 0.0f)
+				return;
+
+			// 清晰区随焦点收拢。新键和相邻一圈始终清晰，跨区时最多向后多留一圈。
+			const float Left = std::clamp(Moving.x, Key.x - Margin, Key.x);
+			const float Top = std::clamp(Moving.y, Key.y - Margin, Key.y);
+			const float Right = std::clamp(Moving.x + Moving.w, Key.x + Key.w, Key.x + Key.w + Margin);
+			const float Bottom = std::clamp(Moving.y + Moving.h, Key.y + Key.h, Key.y + Key.h + Margin);
+			m_Clear = Camera.Bounds(PadRect({Left, Top, Right - Left, Bottom - Top}, Margin, Margin));
 			m_Feather = Pitch * Camera.m_Zoom * ui_token::bind_studio::FOCUS_FEATHER_2D;
+
+			// 大幅移向另一排或鼠标时，先淡去远处的描边，避免横穿无关的键帽。
+			const float Pad = std::min(Moving.w, Moving.h) * 0.054f;
+			m_Outline = PadRect(Moving, Pad, Pad);
+			const float Distance = length(Moving.Center() - Key.Center());
+			m_OutlineAlpha = std::max(0.0f, 1.0f - Distance / (2.0f * Margin));
 		}
 
 		CUIRect Outer() const { return PadRect(m_Clear, m_Feather, m_Feather); }
@@ -258,28 +275,32 @@ namespace qm_bind_studio
 		int m_Pressed = KEY_UNKNOWN;
 		EFocus m_Focus = EFocus::FOLLOW;
 		// 用键距保存光轴，锁定时改变窗口大小仍然对准同一键面位置。
-		vec2 m_PivotGrid{};
+		vec2 m_TargetPivotGrid{};
 		vec2 m_LastMouseGrid{};
 		bool m_CloseUp = false;
-		float m_Progress = -1.0f;
+		CKeyboard2DMotion m_Motion;
 
 		bool Locked() const { return m_Focus != EFocus::FOLLOW; }
 
 		SKeyboard2DCamera Camera(const SKeyboardLayout2D &Layout) const
 		{
-			return {Layout, Layout.m_Board.TopLeft() + m_PivotGrid * Layout.m_Pitch, m_Progress};
+			return {Layout, Layout.m_Board.TopLeft() + m_Motion.PivotGrid() * Layout.m_Pitch, m_Motion.Progress()};
 		}
 
-		int Track(const SKeyboard2D &Keyboard, vec2 Mouse, EPhase Phase)
+		int Track(CUiV2AnimationRuntime &Anim, const SKeyboard2D &Keyboard, vec2 Mouse, EPhase Phase)
 		{
 			const auto &Layout = Keyboard.m_Layout;
 			const auto OverPlate = [&](vec2 Point) {
 				return PointInRect(Layout.m_Board, Point.x, Point.y) || PointInRect(Layout.m_Mouse, Point.x, Point.y);
 			};
-			if(Phase == EPhase::BLOCKED || !PointInRect(Keyboard.m_Canvas, Mouse.x, Mouse.y) || Layout.m_Pitch <= 0.0f)
+			const bool InCanvas = PointInRect(Keyboard.m_Canvas, Mouse.x, Mouse.y) && Layout.m_Pitch > 0.0f;
+			const bool Pressed = Phase == EPhase::PRESS || Phase == EPhase::DRAG || Phase == EPhase::RELEASE;
+			if(Phase == EPhase::BLOCKED || !InCanvas)
 			{
 				if(!Locked() && !OverPlate(Mouse))
 					m_CloseUp = false;
+				m_TargetPivotGrid = m_Motion.PivotGrid();
+				m_Motion.UpdateCamera(Anim, m_TargetPivotGrid, m_CloseUp, Pressed && m_Pressed != KEY_UNKNOWN);
 				return KEY_UNKNOWN;
 			}
 
@@ -287,33 +308,28 @@ namespace qm_bind_studio
 			const float Travel = length(Grid - m_LastMouseGrid);
 			m_LastMouseGrid = Grid;
 			const bool CanFollow = !Locked() && m_Pressed == KEY_UNKNOWN && (Phase == EPhase::HOVER || Phase == EPhase::PRESS);
-			if(CanFollow && !m_CloseUp)
+			if(CanFollow && !m_CloseUp && Keyboard.KeyAt(Mouse.x, Mouse.y) != KEY_UNKNOWN)
 			{
-				// 首次拉近时光轴穿过指针，整个过渡中该点都不动。
-				const int Hit = Keyboard.KeyAt(Mouse.x, Mouse.y);
-				if(Hit != KEY_UNKNOWN)
-				{
-					m_PivotGrid = Grid;
-					m_CloseUp = true;
-				}
-				return Hit;
+				m_TargetPivotGrid = Grid;
+				m_CloseUp = true;
 			}
-
-			// 相邻键留在原位置，移出一圈才平移镜头。平移量只取决于指针实际移动，
-			// 从右栏回来停住时，不会因为相机继续移动而连续换键。
-			if(CanFollow && Phase == EPhase::HOVER && Travel > 0.0f)
+			else if(!CanFollow || Pressed)
+				m_TargetPivotGrid = m_Motion.PivotGrid();
+			else if(m_CloseUp && Travel > 0.0f)
 			{
-				const vec2 Delta = Grid - m_PivotGrid;
+				// 相邻键只换焦点。超过一圈才更新平移目标，实际镜头由动效轨道连续接管。
+				const vec2 Delta = Grid - m_TargetPivotGrid;
 				const float Distance = length(Delta);
 				const float Radius = Camera(Layout).m_Zoom * ui_token::bind_studio::FOCUS_CLEAR_2D;
 				if(Distance > Radius)
-					m_PivotGrid += Delta * (std::min(Distance - Radius, Travel) / Distance);
+					m_TargetPivotGrid += Delta * (std::min(Distance - Radius, Travel) / Distance);
 			}
 
-			// 按下至松开、锁定和从右栏返回的第一帧都按实际斜视画面拾取。
+			// 先确定本帧镜头再反投影。右栏立即跟随指针下的键，不等待景深过渡。
+			m_Motion.UpdateCamera(Anim, m_TargetPivotGrid, m_CloseUp, Pressed);
 			const vec2 Point = Camera(Layout).Unproject(Mouse);
 			const int Hit = Keyboard.KeyAt(Point.x, Point.y);
-			if(CanFollow && Hit == KEY_UNKNOWN && !OverPlate(Point))
+			if(CanFollow && Hit == KEY_UNKNOWN && !OverPlate(Point) && !OverPlate(Mouse))
 				m_CloseUp = false;
 			return Hit;
 		}

@@ -4,6 +4,7 @@
 #include <game/client/components/qmclient/bind_studio_layout.h>
 
 #include <gtest/gtest.h>
+#include <test/support/qm_anim_test_helpers.h>
 
 namespace
 {
@@ -354,7 +355,7 @@ TEST(QmBindStudioLayout, DepthOfFieldKeepsWholeLongKeysAndNeighborsClear)
 	for(const auto &Key : {Board.KeyRect(0, 0, 1, 1), Board.KeyRect(3, 5, 6.25f, 1), Board.KeyRect(22, 4, 1, 2), Board.MouseRect(0)})
 	{
 		const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
-		const SKeyboard2DFocus Focus(Camera, Key, Board.m_Pitch);
+		const SKeyboard2DFocus Focus(Camera, Key, Key, Board.m_Pitch);
 		for(float X : {-1.0f, 0.0f, 1.0f})
 			for(float Y : {-1.0f, 0.0f, 1.0f})
 			{
@@ -370,4 +371,115 @@ TEST(QmBindStudioLayout, DepthOfFieldKeepsWholeLongKeysAndNeighborsClear)
 		EXPECT_LT(Far, 1.0f);
 		EXPECT_FLOAT_EQ(Focus.BlurAt(Right + vec2(Focus.Outer().w, 0.0f)), 1.0f);
 	}
+}
+
+TEST(QmBindStudioLayout, CameraSettlesWithoutOvershootAfterReversingDirection)
+{
+	using namespace qm_bind_studio;
+	CScopedQmFullMotion FullMotion;
+	CUiV2AnimationRuntime Anim;
+	CKeyboard2DMotion Motion;
+	const vec2 Start(3.0f, 2.0f);
+	const vec2 End(14.0f, 5.0f);
+	Motion.UpdateCamera(Anim, Start, true, false);
+	EXPECT_EQ(Motion.PivotGrid(), Start);
+	EXPECT_FLOAT_EQ(Motion.Progress(), 0.0f);
+	Anim.Advance(1.0f / 60.0f);
+	Motion.UpdateCamera(Anim, Start, true, false);
+	EXPECT_GT(Motion.Progress(), 0.0f);
+	EXPECT_LT(Motion.Progress(), 0.2f);
+	Motion.UpdateCamera(Anim, End, true, false);
+	Anim.Advance(1.0f / 60.0f);
+	Motion.UpdateCamera(Anim, End, true, false);
+	EXPECT_GT(Motion.PivotGrid().x, Start.x);
+	EXPECT_LT(Motion.PivotGrid().x, End.x);
+
+	// 反向之前，后端已经按旧方向推进了一帧，显示值不能继续向旧目标滑动。
+	for(int Frame = 0; Frame < 40; ++Frame)
+	{
+		const float Zoom = Motion.Progress();
+		const vec2 Pivot = Motion.PivotGrid();
+		Anim.Advance(1.0f / 60.0f);
+		Motion.UpdateCamera(Anim, Start, false, false);
+		EXPECT_LE(Motion.Progress(), Zoom);
+		EXPECT_GE(Motion.Progress(), 0.0f);
+		EXPECT_LE(Motion.PivotGrid().x, Pivot.x);
+		EXPECT_LE(Motion.PivotGrid().y, Pivot.y);
+		EXPECT_GE(Motion.PivotGrid().x, Start.x);
+		EXPECT_GE(Motion.PivotGrid().y, Start.y);
+	}
+	EXPECT_FLOAT_EQ(Motion.Progress(), 0.0f);
+	EXPECT_EQ(Motion.PivotGrid(), Start);
+	Motion.UpdateCamera(Anim, End, true, false);
+	EXPECT_EQ(Motion.PivotGrid(), End);
+}
+
+TEST(QmBindStudioLayout, FocusSlidesAndResizesWithoutBlurringTheNewKeyOrItsNeighbors)
+{
+	using namespace qm_bind_studio;
+	CScopedQmFullMotion FullMotion;
+	CUiV2AnimationRuntime Anim;
+	CKeyboard2DMotion Motion;
+	const auto Board = LayoutKeyboard2D({20, 30, 820, 520}, vec2(23.0f, 6.35f), 7);
+	const auto Small = Board.KeyRect(2, 4, 1, 1);
+	const auto Wide = Board.KeyRect(3, 5, 6.25f, 1);
+	Motion.UpdateCamera(Anim, vec2(2.5f, 4.5f), true, false);
+	AdvanceQmAnimFor(Anim, 0.6f);
+	Motion.UpdateCamera(Anim, vec2(2.5f, 4.5f), true, false);
+	Motion.FocusRect(Anim, Board, Small, false);
+	Motion.FocusRect(Anim, Board, Wide, false);
+	Anim.Advance(1.0f / 60.0f);
+	const auto Moving = Motion.FocusRect(Anim, Board, Wide, false);
+	EXPECT_GT(Moving.w, Small.w);
+	EXPECT_LT(Moving.w, Wide.w);
+	EXPECT_GT(Moving.y, Small.y);
+	EXPECT_LT(Moving.y, Wide.y);
+	const SKeyboard2DCamera Camera(Board, Small.Center(), Motion.Progress());
+	const SKeyboard2DFocus Focus(Camera, Wide, Moving, Board.m_Pitch);
+	EXPECT_NEAR(Focus.m_Outline.Center().x, Moving.Center().x, 0.001f);
+	const vec2 Step(Board.m_Pitch, 0.0f);
+	EXPECT_FLOAT_EQ(Focus.BlurAt(Camera.Project(Wide.TopLeft() - Step)), 0.0f);
+	EXPECT_FLOAT_EQ(Focus.BlurAt(Camera.Project(Wide.TopLeft() + Wide.Size() + Step)), 0.0f);
+
+	Anim.Advance(1.0f / 60.0f);
+	const auto ReadOnly = Motion.FocusRect(Anim, Board, Small, true);
+	EXPECT_EQ(ReadOnly.Center(), Moving.Center());
+	const auto Reversed = Motion.FocusRect(Anim, Board, Small, false);
+	EXPECT_LE(Reversed.w, Moving.w);
+	EXPECT_LE(Reversed.Center().x, Moving.Center().x);
+	AdvanceQmAnimFor(Anim, 0.4f);
+	const auto Rest = Motion.FocusRect(Anim, Board, Small, false);
+	EXPECT_NEAR(Rest.x, Small.x, 0.001f);
+	EXPECT_NEAR(Rest.w, Small.w, 0.001f);
+}
+
+TEST(QmBindStudioLayout, DisablingMotionSettlesTheCurrentCameraAndClearsOldFocus)
+{
+	using namespace qm_bind_studio;
+	CScopedQmFullMotion FullMotion;
+	CUiV2AnimationRuntime Anim;
+	CKeyboard2DMotion Motion;
+	const auto Board = LayoutKeyboard2D({20, 30, 820, 520}, vec2(23.0f, 6.35f), 7);
+	const auto First = Board.KeyRect(2, 4, 1, 1);
+	const auto Last = Board.MouseRect(3);
+	const vec2 Start(2.5f, 4.5f);
+	const vec2 End(10.5f, 3.5f);
+	Motion.UpdateCamera(Anim, Start, true, false);
+	Anim.Advance(1.0f / 60.0f);
+	Motion.UpdateCamera(Anim, End, true, false);
+	Motion.FocusRect(Anim, Board, First, false);
+	Motion.FocusRect(Anim, Board, Last, false);
+	g_Config.m_QmUiMotionLevel = 0;
+	Motion.UpdateCamera(Anim, End, true, false);
+	EXPECT_EQ(Motion.PivotGrid(), End);
+	EXPECT_FLOAT_EQ(Motion.Progress(), 1.0f);
+	EXPECT_NEAR(Motion.FocusRect(Anim, Board, Last, false).x, Last.x, 0.001f);
+	Motion.UpdateCamera(Anim, End, false, false);
+	EXPECT_FLOAT_EQ(Motion.Progress(), 0.0f);
+	Motion.FocusRect(Anim, Board, Last, false);
+	g_Config.m_QmUiMotionLevel = 2;
+	Motion.UpdateCamera(Anim, Start, true, false);
+	Anim.Advance(1.0f / 60.0f);
+	Motion.UpdateCamera(Anim, Start, true, false);
+	EXPECT_NEAR(Motion.FocusRect(Anim, Board, First, false).x, First.x, 0.001f);
 }

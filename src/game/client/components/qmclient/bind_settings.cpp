@@ -1812,7 +1812,7 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 			else
 				Phase = Ui()->LastMouseButton(0) ? EPhase::RELEASE : EPhase::HOVER;
 		}
-		Hovered = Pointer.Track(Keyboard, vec2(Ui()->MouseX(), Ui()->MouseY()), Phase);
+		Hovered = Pointer.Track(GameClient()->UiRuntimeV2()->AnimRuntime(), Keyboard, vec2(Ui()->MouseX(), Ui()->MouseY()), Phase);
 		const auto Result = Pointer.Update(Hovered, Ui()->MouseInside(&Layout.m_Inspector), Phase);
 		if(Result.m_Focus != KEY_UNKNOWN && State.m_Selected != CBindSlot(Result.m_Focus, State.m_ModifierMask))
 		{
