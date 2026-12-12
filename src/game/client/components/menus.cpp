@@ -6225,7 +6225,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		Ui()->SetActiveItem(nullptr);
 }
 
-
 void CMenus::RenderPopupConnecting(CUIRect Screen)
 {
 	if(!m_ConnectionPopupText.IsRegistered())
@@ -6410,7 +6409,6 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 		RefreshBrowserTab(true);
 	}
 }
-
 
 static const char *ThemeTooltipText(const CTheme &Theme)
 {
