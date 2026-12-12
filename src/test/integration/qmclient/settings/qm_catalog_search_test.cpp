@@ -694,19 +694,6 @@ TEST(QmCatalogSearch, AliasNavigationUsesTheSavedLocationOfItsEditableCard)
 	EXPECT_STREQ(It->m_Target.m_pTab, "function");
 }
 
-TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)
-{
-	qm_card_order::CModel Model;
-	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	const auto Results = qm_card_registry::SearchCards("歌词", Model);
-	const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
-		return std::string(Result.m_pStableId) == "qm:lyrics";
-	});
-	ASSERT_NE(It, Results.end());
-	EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
-	EXPECT_STREQ(It->m_Target.m_pStableId, "qm:lyrics");
-}
-
 TEST(QmCatalogSearch, RemovedFavoriteMapsCardHasNoSearchMetadata)
 {
 	const qm_card_registry::SCardSettingSearch *pSettings = nullptr;
@@ -743,6 +730,21 @@ namespace
 		EXPECT_STREQ(It->m_Target.m_pStableId, pCard);
 		EXPECT_TRUE(qm_settings_reveal::KeyMatches(It->m_vMatchKeys, pKey, nullptr));
 	}
+}
+
+TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	ExpectSearchRow(Model, "qm_lyrics_enable", "qm:lyrics", "Enable lyrics");
+	ExpectSearchRow(Model, "qm_lyrics_follow_music_app", "qm:lyrics", "Follow the running music app");
+	const auto Results = qm_card_registry::SearchCards("歌词", Model);
+	const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+		return std::string(Result.m_pStableId) == "qm:lyrics";
+	});
+	ASSERT_NE(It, Results.end());
+	EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
+	EXPECT_STREQ(It->m_Target.m_pStableId, "qm:lyrics");
 }
 
 TEST(QmCatalogSearch, ChineseAbbreviationsKeepTheMatchingRows)

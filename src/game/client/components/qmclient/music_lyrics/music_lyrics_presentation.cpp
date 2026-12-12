@@ -11,6 +11,7 @@
 
 #include <game/client/components/qmclient/netease_hook/qm_netease_hook_protocol.h>
 #include <game/client/gameclient.h>
+#include <game/localization.h>
 
 #include <new>
 #include <stdexcept>
@@ -33,6 +34,11 @@ void CQmLyricsPresentation::OnConsoleInit()
 void CQmLyricsPresentation::ConSing(IConsole::IResult *pResult, void *pUserData)
 {
 	auto *pThis = static_cast<CQmLyricsPresentation *>(pUserData);
+	if(!g_Config.m_QmLyricsEnable)
+	{
+		pThis->m_Singing.Reset();
+		return;
+	}
 	if(pResult->GetInteger(0) == 0)
 	{
 		pThis->m_Singing.OnStroke(false, 0, {});
@@ -78,6 +84,7 @@ void CQmLyricsPresentation::OnMapLoad()
 {
 	m_WorldLyrics.Reset();
 	m_WorldLyricsRenderer.Reset(*TextRender());
+	ResetPreview();
 }
 
 void CQmLyricsPresentation::OnShutdown()
@@ -96,11 +103,45 @@ void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer La
 	using namespace QmMusicLyrics;
 	const SWorldLyricRenderPass Pass{
 		static_cast<EWorldLyricLayer>(g_Config.m_QmWorldLyricsLayer), Layer,
-		g_Config.m_QmWorldLyrics != 0 && Client()->State() == IClient::STATE_ONLINE};
+		g_Config.m_QmLyricsEnable && g_Config.m_QmWorldLyrics && Client()->State() == IClient::STATE_ONLINE};
 	const auto &Camera = GameClient()->m_Camera;
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,
 		Camera.m_Center, Camera.m_Zoom, Camera.m_Zooming, time_get() / static_cast<double>(time_freq()),
 		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), g_Config.m_QmWorldLyricsEffects != 0, Pass);
+}
+
+void CQmLyricsPresentation::ResetPreview()
+{
+	m_Preview.Reset();
+	m_PreviewRenderer.Reset(*TextRender());
+	m_LastPreviewTick = 0;
+}
+
+void CQmLyricsPresentation::RenderWorldLyricsPreview(const CUIRect &Rect)
+{
+	using namespace QmMusicLyrics;
+	if(!g_Config.m_QmLyricsEnable)
+		return;
+
+	m_LastPreviewTick = time_get();
+	const double Now = m_LastPreviewTick / static_cast<double>(time_freq());
+	int SourceId;
+	const auto Current = CurrentSource(SourceId);
+	CSystemMediaControls::SState Media;
+	const bool HasSession = GameClient()->m_SystemMediaControls.GetStateSnapshot(Media);
+	const auto [Source, Example] = WorldLyricPreviewSource(Current, !HasSession || Media.m_Playing,
+		m_LastPreviewTick / (time_freq() / 1000), Localize("Chasing the morning light"));
+
+	SWorldLyricSettings Settings;
+	Settings.m_Effects = g_Config.m_QmWorldLyricsEffects != 0;
+	Settings.m_Palette = WorldLyricPalette(g_Config.m_QmWorldLyricsColor);
+	Settings.m_Title = Example ? Localize("World lyrics") : Media.m_aTitle;
+	Settings.m_Artist = Example ? "" : Media.m_aArtist;
+	m_Preview.Update(true, Example ? -1 : SourceId, Source, g_Config.m_QmLyricsLanguage, vec2(0.0f, 0.0f), Now, Settings);
+	SWorldLyricRenderPass Pass;
+	Pass.m_pPreview = &Rect;
+	m_PreviewRenderer.Render(*TextRender(), *Graphics(), m_Preview, vec2(0.0f, 0.0f), 1.0f, false, Now,
+		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), Settings.m_Effects, Pass);
 }
 
 void CQmLyricsPresentation::OnStateChange(int NewState, int OldState)
@@ -110,29 +151,26 @@ void CQmLyricsPresentation::OnStateChange(int NewState, int OldState)
 
 QmMusicLyrics::SSourceSnapshot CQmLyricsPresentation::RawSource(int &SourceId) const
 {
-	QmMusicLyrics::SSourceSnapshot Source;
-	SourceId = 0;
-	if(g_Config.m_QmNeteaseHookEnable)
+	const auto Active = GameClient()->m_MusicAppWatcher.ActiveSource();
+	SourceId = static_cast<int>(Active);
+	switch(Active)
 	{
-		Source = GameClient()->m_NeteaseIntegration.LyricsSnapshot();
-		SourceId = 1;
+	case EQmMusicSource::NETEASE:
+		return GameClient()->m_NeteaseIntegration.LyricsSnapshot();
+	case EQmMusicSource::SODA:
+	case EQmMusicSource::KUGOU:
+	case EQmMusicSource::QQMUSIC:
+		if(1 + GameClient()->m_MusicLyricsIntegration.ActiveSource() == SourceId)
+			return GameClient()->m_MusicLyricsIntegration.LyricsSnapshot();
+		break;
+	case EQmMusicSource::SPOTIFY:
+		return GameClient()->m_SpotifyIntegration.LyricsSnapshot();
+	case EQmMusicSource::LX_MUSIC:
+		return GameClient()->m_LxMusicIntegration.LyricsSnapshot();
+	case EQmMusicSource::NONE:
+		break;
 	}
-	if(Source.m_SongId == 0 && (g_Config.m_QmSodaHookEnable || g_Config.m_QmKugouHookEnable || g_Config.m_QmQQMusicHookEnable))
-	{
-		Source = GameClient()->m_MusicLyricsIntegration.LyricsSnapshot();
-		SourceId = 1 + GameClient()->m_MusicLyricsIntegration.ActiveSource();
-	}
-	if(Source.m_SongId == 0 && g_Config.m_QmSpotifyEnable)
-	{
-		Source = GameClient()->m_SpotifyIntegration.LyricsSnapshot();
-		SourceId = 5;
-	}
-	if(Source.m_SongId == 0 && g_Config.m_QmLxMusicEnable)
-	{
-		Source = GameClient()->m_LxMusicIntegration.LyricsSnapshot();
-		SourceId = 6;
-	}
-	return Source;
+	return {};
 }
 
 QmMusicLyrics::SSourceSnapshot CQmLyricsPresentation::CurrentSource(int &SourceId) const
@@ -159,6 +197,17 @@ void CQmLyricsPresentation::SynchronizeSinging(const QmMusicLyrics::SSourceSnaps
 
 void CQmLyricsPresentation::OnUpdate()
 {
+	if(m_LastPreviewTick != 0 && time_get() - m_LastPreviewTick > time_freq())
+		ResetPreview();
+	if(!g_Config.m_QmLyricsEnable)
+	{
+		// 取消未发送的哼歌和双击，清掉上一个来源的缓存。再次开启时从当前歌词开始。
+		if(m_Enabled)
+			OnReset();
+		m_Enabled = false;
+		return;
+	}
+	m_Enabled = true;
 	int Connection = 0;
 	int64_t NowMs = 0;
 	const std::string *pMessage = nullptr;
@@ -167,7 +216,7 @@ void CQmLyricsPresentation::OnUpdate()
 		int SourceId;
 		const auto Raw = RawSource(SourceId);
 		const bool NeedsLyrics = g_Config.m_QmWorldLyrics || g_Config.m_QmLyricsInMediaIsland ||
-					 g_Config.m_QmSinging || g_Config.m_QmHumming;
+					 g_Config.m_QmSinging || g_Config.m_QmHumming || m_LastPreviewTick != 0;
 		m_CommunityLyrics.Update(SourceId, Raw, NeedsLyrics,
 			time_get() / (time_freq() / 1000), Storage(), Engine(), Http());
 		const auto Source = m_CommunityLyrics.Apply(SourceId, Raw);

@@ -986,6 +986,8 @@ MACRO_CONFIG_INT(QmRankGhostShowDirection, qm_rank_ghost_show_direction, 1, 0, 1
 // 影子回放是另一条时间线：默认只画画面，不把它的音效和命中特效混进玩家正在听的本地世界。
 MACRO_CONFIG_INT(QmGhostViewFeedback, qm_ghost_view_feedback, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play rank ghost replay sounds and hit effects locally")
 MACRO_CONFIG_INT(QmSmtcShowHud, qm_smtc_show_hud, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show system media info on HUD")
+MACRO_CONFIG_INT(QmLyricsEnable, qm_lyrics_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable lyrics")
+MACRO_CONFIG_INT(QmLyricsFollowMusicApp, qm_lyrics_follow_music_app, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow the running music app")
 MACRO_CONFIG_INT(QmNeteaseHookEnable, qm_netease_hook_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Netease Music hook integration")
 MACRO_CONFIG_INT(QmNeteaseHookTimeoutMs, qm_netease_hook_timeout_ms, 1500, 250, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook heartbeat timeout (milliseconds)")
 MACRO_CONFIG_STR(QmNeteaseHookHelperPath, qm_netease_hook_helper_path, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook helper path (empty=beside QmClient)")
@@ -996,7 +998,7 @@ MACRO_CONFIG_INT(QmWorldLyricsColor, qm_world_lyrics_color, 0, 0, 4, CFGFLAG_CLI
 MACRO_CONFIG_INT(QmWorldLyricsAnchor, qm_world_lyrics_anchor, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics anchor")
 MACRO_CONFIG_INT(QmWorldLyricsLayer, qm_world_lyrics_layer, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics layer")
 MACRO_CONFIG_INT(QmWorldLyricsEffects, qm_world_lyrics_effects, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics atmosphere")
-MACRO_CONFIG_INT(QmLyricsInMediaIsland, qm_lyrics_in_media_island, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable lyrics")
+MACRO_CONFIG_INT(QmLyricsInMediaIsland, qm_lyrics_in_media_island, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show lyrics in Dynamic Island")
 
 MACRO_CONFIG_INT(QmLyricsLanguage, qm_lyrics_language, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Lyrics language (0=Original, 1=Translation, 2=Original and translation)")
 MACRO_CONFIG_INT(QmLyricsSeparateIsland, qm_lyrics_separate_island, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show lyrics in a separate island below Dynamic Island")

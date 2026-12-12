@@ -92,3 +92,55 @@ TEST(QmMusicAppWatcher, ProcessScanOutlivesWatcherReferenceWithoutCallback)
 	Pool.Shutdown();
 	EXPECT_TRUE(Completed.load());
 }
+
+TEST(QmMusicAppWatcher, RecognizesPlayersBySessionIdentifierWithoutMatchingHelpers)
+{
+	EXPECT_EQ(QmPlayingMusicSource(R"(C:\Music\CloudMusic.exe)"), EQmMusicSource::NETEASE);
+	EXPECT_EQ(QmPlayingMusicSource("SodaMusic.exe"), EQmMusicSource::SODA);
+	EXPECT_EQ(QmPlayingMusicSource("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), EQmMusicSource::SPOTIFY);
+	EXPECT_EQ(QmPlayingMusicSource("kugou.exe"), EQmMusicSource::KUGOU);
+	EXPECT_EQ(QmPlayingMusicSource("com.tencent.QQMusic"), EQmMusicSource::QQMUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("cn.toside.music.desktop"), EQmMusicSource::LX_MUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("lx-music-desktop.exe"), EQmMusicSource::LX_MUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("SpotifyHelper.exe"), EQmMusicSource::NONE);
+	EXPECT_EQ(QmPlayingMusicSource("chrome.exe"), EQmMusicSource::NONE);
+	EXPECT_EQ(QmPlayingMusicSource(nullptr), EQmMusicSource::NONE);
+}
+
+TEST(QmMusicAppWatcher, PlayingSessionWinsEvenWhenTheRunningAppsDoNotChange)
+{
+	size_t Count;
+	const auto *pHooks = QmMusicHookRegistry(&Count);
+	const uint64_t Spotify = QmMusicHookMaskForProcess(L"Spotify.exe", pHooks, Count);
+	const uint64_t QQMusic = QmMusicHookMaskForProcess(L"QQMusic.exe", pHooks, Count);
+	CQmMusicSourceSelection Selection;
+	const auto Current = [&] { return Selection.Active(true, true, EQmMusicSource::NETEASE); };
+	Selection.Update(nullptr, Spotify | QQMusic);
+	EXPECT_EQ(Current(), EQmMusicSource::NETEASE);
+	Selection.Update("Spotify.exe", Spotify | QQMusic);
+	EXPECT_EQ(Current(), EQmMusicSource::SPOTIFY);
+	Selection.Update("QQMusic.exe", Spotify | QQMusic);
+	EXPECT_EQ(Current(), EQmMusicSource::QQMUSIC);
+	Selection.Update("chrome.exe", Spotify | QQMusic);
+	EXPECT_EQ(Current(), EQmMusicSource::QQMUSIC);
+	Selection.Update(nullptr, 0);
+	EXPECT_EQ(Current(), EQmMusicSource::QQMUSIC);
+	Selection.Update("chrome.exe", Spotify);
+	EXPECT_EQ(Current(), EQmMusicSource::SPOTIFY);
+	Selection.Update("SodaMusic.exe", Spotify);
+	EXPECT_EQ(Current(), EQmMusicSource::SODA);
+}
+
+TEST(QmMusicAppWatcher, DisablingLyricsOrFollowingDoesNotReplaceManualSource)
+{
+	CQmMusicSourceSelection Selection;
+	const auto Manual = EQmMusicSource::LX_MUSIC;
+	Selection.Update("cloudmusic.exe", 0);
+	EXPECT_EQ(Selection.Active(true, true, Manual), EQmMusicSource::NETEASE);
+	EXPECT_EQ(Selection.Active(false, true, Manual), EQmMusicSource::NONE);
+	EXPECT_EQ(Selection.Active(false, false, Manual), EQmMusicSource::NONE);
+	EXPECT_EQ(Selection.Active(true, false, Manual), Manual);
+	Selection.Reset();
+	EXPECT_EQ(Selection.Active(true, true, Manual), Manual);
+	EXPECT_EQ(Selection.Active(true, true, EQmMusicSource::NONE), EQmMusicSource::NONE);
+}

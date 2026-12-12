@@ -31,6 +31,13 @@ namespace qm_card_catalog
 
 	} // namespace
 
+	void FillLyricsLayoutState(SQmFunctionCardLayoutState &State, const CGameClient &GameClient)
+	{
+		const auto Source = GameClient.m_MusicAppWatcher.ActiveSource();
+		const bool ShowSetup = Source == EQmMusicSource::LX_MUSIC && GameClient.m_LxMusicIntegration.NeedsOpenApiSetup();
+		State.m_LyricsSourceRevision = (static_cast<uint64_t>(Source) << 1) | (ShowSetup ? 1u : 0u);
+	}
+
 	const void *SwitchCountdownFollowTeeId()
 	{
 		return &s_SwitchCountdownFollowTeeId;
