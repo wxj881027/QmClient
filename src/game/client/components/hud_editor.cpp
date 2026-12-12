@@ -210,7 +210,7 @@ void CHudEditor::UpdateVisibleRect(EHudEditorElement Element, const CUIRect &Ren
 		RenderedRect.h * pUiScreen->h / ScreenH};
 
 	const SElementState &State = this->State(Element);
-	const float Scale = QmHudEditor::ResolveScale(State.m_HasCustom ? State.m_ScalePercent : 100, Visible.m_Scalable);
+	const float Scale = State.Scale(Visible.m_Scalable);
 	if(Visible.m_HorizontalPlacement == QmHudEditor::EHorizontalPlacement::VisibleBounds)
 	{
 		Visible.m_BaseWidth = Visible.m_Rect.w / Scale;
@@ -429,18 +429,6 @@ const CHudEditor::SElementState &CHudEditor::State(EHudEditorElement Element) co
 	return m_aElementStates[static_cast<int>(Element)];
 }
 
-void CHudEditor::BeginCustomPosition(SElementState &State, const SVisibleElement &Visible, const CUIRect &Screen) const
-{
-	if(!State.m_HasCustom && Visible.m_HorizontalPlacement != QmHudEditor::EHorizontalPlacement::VisibleBounds)
-	{
-		// 首次缩放或纵向拖动从当前落点开始，避免未保存的另一轴回到零点。
-		const float Scale = QmHudEditor::ResolveScale(State.m_ScalePercent, Visible.m_Scalable);
-		State.m_PosXPermille = round_to_int(QmHudEditor::StoreAxisAnchor(Visible.m_TargetUiRect.x, Visible.m_BaseWidth * Scale, Screen.x, Screen.w, Visible.m_StateOffsetX * Scale) * POSITION_SCALE);
-		State.m_PosYPermille = round_to_int(QmHudEditor::StoreAxisAnchor(Visible.m_TargetUiRect.y, Visible.m_BaseHeight * Scale, Screen.y, Screen.h, Visible.m_StateOffsetY * Scale) * POSITION_SCALE);
-	}
-	State.m_HasCustom = true;
-}
-
 void CHudEditor::ClampStateToScreen(SElementState &State, float BaseWidth, float BaseHeight, float StateOffsetX, float StateOffsetY) const
 {
 	const CUIRect *pScreen = Ui()->Screen();
@@ -506,7 +494,7 @@ bool CHudEditor::ComputeTransformPlacement(EHudEditorElement Element, const CUIR
 	const float TransformToVisibleOffsetY = EffectiveVisibleRect.y - TransformRect.y;
 
 	const SElementState &SavedState = State(Element);
-	const float Scale = QmHudEditor::ResolveScale(SavedState.m_HasCustom ? SavedState.m_ScalePercent : 100, Scalable);
+	const float Scale = SavedState.Scale(Scalable);
 	const float NormY = SavedState.m_HasCustom ? QmHudEditor::ClampStoredAxisPosition(SavedState.m_PosYPermille / (float)POSITION_SCALE) : DefaultNormY;
 
 	const float TransformWidth = TransformRect.w * Scale;
@@ -1007,7 +995,7 @@ void CHudEditor::OnRender()
 			SElementState &State = EnsureState(Selected.m_Element);
 			const vec2 Center = {Selected.m_Rect.x + Selected.m_Rect.w * 0.5f, Selected.m_Rect.y + Selected.m_Rect.h * 0.5f};
 			const float Distance = maximum(1.0f, length(vec2(Ui()->MouseX(), Ui()->MouseY()) - Center));
-			BeginCustomPosition(State, Selected, *pUiScreen);
+			State.BeginCustomPosition(Selected, *pUiScreen);
 			State.m_ScalePercent = qm_mobile_touch::ScaledPercentByDistance(round_to_int(m_MobileScaleStartPercent), m_MobileScaleStartDistance, Distance, MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
 			ClampStateToScreen(State, Selected.m_BaseWidth, Selected.m_BaseHeight, Selected.m_StateOffsetX, Selected.m_StateOffsetY);
 			m_DirtyLayout = true;
@@ -1056,8 +1044,8 @@ void CHudEditor::OnRender()
 		{
 			const SVisibleElement &Visible = m_VisibleFrame.Elements()[VisibleIndex];
 			SElementState &State = EnsureState(Visible.m_Element);
-			BeginCustomPosition(State, Visible, *pUiScreen);
-			const float Scale = QmHudEditor::ResolveScale(State.m_ScalePercent, Visible.m_Scalable);
+			State.BeginCustomPosition(Visible, *pUiScreen);
+			const float Scale = State.Scale(Visible.m_Scalable);
 			const float Width = Visible.m_BaseWidth * Scale;
 			const float Height = Visible.m_BaseHeight * Scale;
 			const float VisibleOffsetX = Visible.m_StateOffsetX * Scale;
@@ -1092,7 +1080,7 @@ void CHudEditor::OnRender()
 		if(DeltaScale != 0)
 		{
 			BeginUndoCapture();
-			BeginCustomPosition(State, Visible, *pUiScreen);
+			State.BeginCustomPosition(Visible, *pUiScreen);
 			State.m_ScalePercent = std::clamp(State.m_ScalePercent + DeltaScale, MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
 			ClampStateToScreen(State, Visible.m_BaseWidth, Visible.m_BaseHeight, Visible.m_StateOffsetX, Visible.m_StateOffsetY);
 			m_DirtyLayout = true;

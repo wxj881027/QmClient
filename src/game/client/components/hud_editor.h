@@ -2,6 +2,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_HUD_EDITOR_H
 #define GAME_CLIENT_COMPONENTS_HUD_EDITOR_H
 
+#include <base/math.h>
+
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
@@ -29,6 +31,7 @@ namespace QmHudEditor
 	inline constexpr float NO_MINIMUM_ANCHOR_Y = -1.0e9f;
 	inline constexpr int MIN_SCALE_PERCENT = 25;
 	inline constexpr int MAX_SCALE_PERCENT = 400;
+	inline constexpr int POSITION_SCALE = 10000;
 
 	inline float ResolveScale(int ScalePercent, bool Scalable = true)
 	{
@@ -364,6 +367,7 @@ enum class EHudEditorElement
 	GoresRelativeProgress,
 	// 手机端：底部观战灵动岛（自由视角/跟随对象）。
 	MobileIsland,
+	FrozenTees,
 
 	Count,
 };
@@ -383,6 +387,33 @@ namespace QmHudEditor
 		float m_StateOffsetY = 0.0f;
 		EHorizontalPlacement m_HorizontalPlacement = EHorizontalPlacement::VisibleBounds;
 		bool m_Scalable = true;
+	};
+
+	struct SElementState
+	{
+		bool m_HasCustom = false;
+		int m_PosXPermille = 0;
+		int m_PosYPermille = 0;
+		int m_ScalePercent = 100;
+
+		float Scale(bool Scalable = true) const { return ResolveScale(m_HasCustom ? m_ScalePercent : 100, Scalable); }
+
+		// 在内容高度尚未确定时读取目标锚点。贴底时返回屏幕底边。
+		float AnchorY(float ScreenHeight) const
+		{
+			return RestoreAxisAnchor(m_PosYPermille / (float)POSITION_SCALE, 0.0f, 0.0f, ScreenHeight, 0.0f);
+		}
+
+		void BeginCustomPosition(const SVisibleElement &Visible, const CUIRect &Screen)
+		{
+			if(m_HasCustom)
+				return;
+
+			// 首次操作可能只滚动滚轮。先记下当前锚点，不能把尚未保存的坐标当成左上角。
+			m_PosXPermille = round_to_int(StoreAxisAnchor(Visible.m_TargetUiRect.x, Visible.m_BaseWidth, Screen.x, Screen.w, Visible.m_StateOffsetX) * POSITION_SCALE);
+			m_PosYPermille = round_to_int(StoreAxisAnchor(Visible.m_TargetUiRect.y, Visible.m_BaseHeight, Screen.y, Screen.h, Visible.m_StateOffsetY) * POSITION_SCALE);
+			m_HasCustom = true;
+		}
 	};
 
 	class CVisibleFrame
@@ -456,6 +487,7 @@ namespace QmHudEditor
 		case EHudEditorElement::GoresDrownBoard: return "gores_drown_board";
 		case EHudEditorElement::GoresRelativeProgress: return "gores_relative_progress";
 		case EHudEditorElement::MobileIsland: return "mobile_island";
+		case EHudEditorElement::FrozenTees: return "frozen_tees";
 		case EHudEditorElement::Count: break;
 		}
 		return "";
@@ -566,6 +598,7 @@ public:
 	bool IsActive() const { return m_Active; }
 	void BeginRenderFrame();
 	void UpdateVisibleRect(EHudEditorElement Element, const CUIRect &RenderedRect);
+	const QmHudEditor::SElementState &LayoutState(EHudEditorElement Element) { return EnsureState(Element); }
 
 	STransformScope PreviewTransform(EHudEditorElement Element, const CUIRect &DefaultRect, bool Scalable = true);
 	STransformScope PreviewTransform(EHudEditorElement Element, const CUIRect &TransformRect, const CUIRect &VisibleRect, bool Scalable = true);
@@ -577,14 +610,7 @@ public:
 	void EndTransform(const STransformScope &Scope);
 
 private:
-	struct SElementState
-	{
-		bool m_HasCustom = false;
-		int m_PosXPermille = 0;
-		int m_PosYPermille = 0;
-		int m_ScalePercent = 100;
-	};
-
+	using SElementState = QmHudEditor::SElementState;
 	using SVisibleElement = QmHudEditor::SVisibleElement;
 
 	struct SAlignmentReferences
@@ -596,7 +622,7 @@ private:
 	};
 
 	static constexpr int ELEMENT_COUNT = static_cast<int>(EHudEditorElement::Count);
-	static constexpr int POSITION_SCALE = 10000;
+	static constexpr int POSITION_SCALE = QmHudEditor::POSITION_SCALE;
 	static constexpr int MIN_SCALE_PERCENT = QmHudEditor::MIN_SCALE_PERCENT;
 	static constexpr int MAX_SCALE_PERCENT = QmHudEditor::MAX_SCALE_PERCENT;
 	static constexpr size_t UNDO_HISTORY_LIMIT = 64;
@@ -660,7 +686,6 @@ private:
 	void Undo();
 	void Redo();
 	void ClampStateToScreen(SElementState &State, float BaseWidth, float BaseHeight, float StateOffsetX, float StateOffsetY) const;
-	void BeginCustomPosition(SElementState &State, const SVisibleElement &Visible, const CUIRect &Screen) const;
 	SElementState &EnsureState(EHudEditorElement Element);
 	const SElementState &State(EHudEditorElement Element) const;
 	int FindHoveredVisibleElement() const;
