@@ -636,3 +636,74 @@ TEST(Keyboard2DModelTest, EachLayoutHitTestsItsRenderedKeysAndMouseButtons)
 			EXPECT_EQ(Keyboard.KeyAt(Outside.Center().x, Outside.Center().y), KEY_UNKNOWN);
 	}
 }
+
+TEST(Keyboard2DModelTest, HoverAndLockUseTheProjectedKeysAcrossAllLayouts)
+{
+	using namespace qm_bind_studio;
+	using qm_keyboard3d::EKeyboardModelId;
+	using EPhase = SKeyboard2DPointer::EPhase;
+	const CUIRect Screen{40, 12, 1066.67f, 600};
+	const auto Layout = LayoutWorkspace2D(Screen, ResolveBindStudioMetrics(Screen.w, ECanvasMode::KEYBOARD_2D).m_UiScale);
+	for(int Id = 0; Id < static_cast<int>(EKeyboardModelId::NUM_MODELS); ++Id)
+	{
+		const auto Model = qm_keyboard3d::BuildKeyboardModelSpec(static_cast<EKeyboardModelId>(Id));
+		const SKeyboard2D Keyboard(Model, Layout.m_Canvas);
+		Keyboard.ForEachKey([&](int Key, const CUIRect &Rect, const char *) {
+			if(Key == KEY_UNKNOWN)
+				return;
+			SKeyboard2DPointer Input;
+			const vec2 Mouse = Rect.Center() + vec2(0.15f * Rect.w, -0.20f * Rect.h);
+			EXPECT_EQ(Input.Track(Keyboard, Mouse, EPhase::HOVER), Key);
+			EXPECT_TRUE(Input.m_CloseUp);
+			Input.m_Progress = 1.0f;
+			const auto Camera = Input.Camera(Keyboard.m_Layout);
+			EXPECT_NEAR(length(Camera.Project(Mouse) - Mouse), 0.0f, 0.001f);
+			Input.Update(Input.Track(Keyboard, Mouse, EPhase::PRESS), false, EPhase::PRESS);
+			const auto Result = Input.Update(Input.Track(Keyboard, Mouse, EPhase::RELEASE), false, EPhase::RELEASE);
+			EXPECT_TRUE(Result.m_Clicked);
+			EXPECT_EQ(Result.m_Focus, Key);
+			EXPECT_EQ(Input.Track(Keyboard, Layout.m_Inspector.Center(), EPhase::HOVER), KEY_UNKNOWN);
+			EXPECT_TRUE(Input.m_CloseUp);
+		});
+	}
+}
+
+TEST(Keyboard2DModelTest, NeighborHoverDoesNotMoveTheCameraAndThePanelPreservesALockedCloseUp)
+{
+	using namespace qm_bind_studio;
+	using EPhase = SKeyboard2DPointer::EPhase;
+	const auto Layout = LayoutWorkspace2D({0, 0, 1066, 600}, 1.0f);
+	const auto Model = qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::FULL_104);
+	const SKeyboard2D Keyboard(Model, Layout.m_Canvas);
+	SKeyboard2DPointer Input;
+	const auto Move = [&](vec2 Mouse, EPhase Phase = EPhase::HOVER) {
+		const int Hit = Input.Track(Keyboard, Mouse, Phase);
+		return Input.Update(Hit, PointInRect(Layout.m_Inspector, Mouse.x, Mouse.y), Phase);
+	};
+
+	const vec2 Start = Keyboard.KeyBounds(KEY_F).Center();
+	EXPECT_EQ(Move(Start).m_Focus, KEY_F);
+	Input.m_Progress = 1.0f;
+	const auto Camera = Input.Camera(Keyboard.m_Layout);
+	const vec2 Next = Camera.Project(Keyboard.KeyBounds(KEY_G).Center());
+	const vec2 Gap = Camera.Project((Start + Keyboard.KeyBounds(KEY_G).Center()) * 0.5f);
+	EXPECT_EQ(Move(Gap).m_Focus, KEY_UNKNOWN);
+	EXPECT_TRUE(Input.m_CloseUp);
+	EXPECT_EQ(Move(Next).m_Focus, KEY_G);
+	EXPECT_EQ(Input.Camera(Keyboard.m_Layout).m_Pivot, Camera.m_Pivot);
+	Move(Next, EPhase::PRESS);
+	EXPECT_TRUE(Move(Next, EPhase::RELEASE).m_Clicked);
+	const vec2 Other = Camera.Project(Keyboard.KeyBounds(KEY_H).Center());
+	EXPECT_EQ(Move(Other).m_Focus, KEY_UNKNOWN);
+	Move(Other, EPhase::PRESS);
+	EXPECT_EQ(Move(Other, EPhase::RELEASE).m_Focus, KEY_H);
+	Move(Layout.m_Inspector.Center());
+	EXPECT_TRUE(Input.Locked());
+	EXPECT_TRUE(Input.m_CloseUp);
+	EXPECT_EQ(Input.Camera(Keyboard.m_Layout).m_Pivot, Camera.m_Pivot);
+	EXPECT_EQ(Move(Next).m_Focus, KEY_G);
+	EXPECT_FALSE(Input.Locked());
+	EXPECT_EQ(Move(Next).m_Focus, KEY_G);
+	Move(Layout.m_Inspector.Center());
+	EXPECT_FALSE(Input.m_CloseUp);
+}

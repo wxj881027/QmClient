@@ -2600,6 +2600,14 @@ namespace ui_token::bind_studio
 	inline constexpr ColorRGBA KEYCAP_BOUND{0.90f, 0.92f, 0.95f, 1.0f};
 	inline constexpr ColorRGBA KEYCAP_IDLE{0.71f, 0.74f, 0.79f, 1.0f};
 
+	// 以键距为景深单位，换配列或缩放窗口后仍看得清当前键和相邻的一圈。
+	inline constexpr float FOCUS_ZOOM_2D = 1.62f;
+	inline constexpr float FOCUS_PITCH_2D = 0.56f;
+	inline constexpr float FOCUS_ROLL_2D = 0.12f;
+	inline constexpr float FOCUS_CLEAR_2D = 1.10f;
+	inline constexpr float FOCUS_FEATHER_2D = 3.1f;
+	inline constexpr const SUiAnimTransition &FOCUS_TRANSITION_2D = motion::PAGE_SLIDE;
+
 	// 顶部/底部灵动岛折叠与展开尺寸（为俄/德等 12 语标签与 RGB 微调按钮留足余量）。
 	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;
 	inline constexpr float TOP_ISLAND_HEIGHT_EXPANDED = 30.0f;

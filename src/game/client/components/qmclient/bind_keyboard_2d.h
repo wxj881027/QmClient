@@ -7,6 +7,7 @@
 #include <engine/keys.h>
 
 #include <array>
+#include <cmath>
 
 namespace qm_bind_studio
 {
@@ -93,14 +94,101 @@ namespace qm_bind_studio
 		}
 	}
 
+	// 以指针在键面上的落点为光轴，先转动键盘，再绕横轴倾斜。键面在 Z=0，
+	// 底板和键帽下沿位于它后面。投影和反向拾取使用相同的焦距与角度。
+	struct SKeyboard2DCamera
+	{
+		vec2 m_Pivot{};
+		float m_Zoom = 1.0f;
+		float m_RollSin = 0.0f;
+		float m_RollCos = 1.0f;
+		float m_PitchSin = 0.0f;
+		float m_PitchCos = 1.0f;
+		float m_InvDistance = 0.0f;
+
+		SKeyboard2DCamera(const SKeyboardLayout2D &Layout, vec2 Pivot, float Progress) :
+			m_Pivot(Pivot)
+		{
+			using namespace ui_token::bind_studio;
+			const float Amount = std::clamp(Progress, 0.0f, 1.0f);
+			if(Amount == 0.0f || Layout.m_Pitch <= 0.0f)
+				return;
+			m_Zoom = 1.0f + (FOCUS_ZOOM_2D - 1.0f) * Amount;
+			m_RollSin = std::sin(FOCUS_ROLL_2D * Amount);
+			m_RollCos = std::cos(FOCUS_ROLL_2D * Amount);
+			m_PitchSin = std::sin(FOCUS_PITCH_2D * Amount);
+			m_PitchCos = std::cos(FOCUS_PITCH_2D * Amount);
+			m_InvDistance = Amount / std::max(Layout.m_Board.w * 1.2f, Layout.m_Pitch * 15.0f);
+		}
+
+		bool Active() const { return m_InvDistance > 0.0f; }
+
+		vec2 Project(vec2 Point, float Height = 0.0f) const
+		{
+			if(!Active())
+				return Point;
+			const vec2 Delta = Point - m_Pivot;
+			const float X = Delta.x * m_RollCos - Delta.y * m_RollSin;
+			const float Y = Delta.x * m_RollSin + Delta.y * m_RollCos;
+			const float Depth = Y * m_PitchSin + Height * m_PitchCos;
+			return m_Pivot + vec2(X, Y * m_PitchCos - Height * m_PitchSin) * (m_Zoom / std::max(0.1f, 1.0f - Depth * m_InvDistance));
+		}
+
+		vec2 Unproject(vec2 Screen) const
+		{
+			if(!Active())
+				return Screen;
+			const vec2 Delta = Screen - m_Pivot;
+			const float Divisor = std::max(0.1f, m_Zoom * m_PitchCos + Delta.y * m_PitchSin * m_InvDistance);
+			const float X = Delta.x * m_PitchCos / Divisor;
+			const float Y = Delta.y / Divisor;
+			return m_Pivot + vec2(X * m_RollCos + Y * m_RollSin, Y * m_RollCos - X * m_RollSin);
+		}
+
+		CUIRect Bounds(const CUIRect &Rect) const
+		{
+			const vec2 A = Project(Rect.TopLeft());
+			const vec2 B = Project(vec2(Rect.x + Rect.w, Rect.y));
+			const vec2 C = Project(vec2(Rect.x, Rect.y + Rect.h));
+			const vec2 D = Project(Rect.TopLeft() + Rect.Size());
+			const float Left = std::min({A.x, B.x, C.x, D.x});
+			const float Top = std::min({A.y, B.y, C.y, D.y});
+			return {Left, Top, std::max({A.x, B.x, C.x, D.x}) - Left, std::max({A.y, B.y, C.y, D.y}) - Top};
+		}
+	};
+
+	struct SKeyboard2DFocus
+	{
+		CUIRect m_Clear{};
+		float m_Feather = 0.0f;
+
+		SKeyboard2DFocus(const SKeyboard2DCamera &Camera, const CUIRect &Key, float Pitch)
+		{
+			const float Margin = Pitch * ui_token::bind_studio::FOCUS_CLEAR_2D;
+			m_Clear = Camera.Bounds(PadRect(Key, Margin, Margin));
+			m_Feather = Pitch * Camera.m_Zoom * ui_token::bind_studio::FOCUS_FEATHER_2D;
+		}
+
+		CUIRect Outer() const { return PadRect(m_Clear, m_Feather, m_Feather); }
+
+		float BlurAt(vec2 Point) const
+		{
+			const float Dx = std::max(0.0f, std::abs(Point.x - m_Clear.Center().x) - m_Clear.w * 0.5f);
+			const float Dy = std::max(0.0f, std::abs(Point.y - m_Clear.Center().y) - m_Clear.h * 0.5f);
+			return std::min(1.0f, length(vec2(Dx, Dy)) / std::max(0.001f, m_Feather));
+		}
+	};
+
 	struct SKeyboard2D
 	{
 		static constexpr std::array<int, 7> s_aMouseKeys = {KEY_MOUSE_1, KEY_MOUSE_3, KEY_MOUSE_2, KEY_MOUSE_WHEEL_UP, KEY_MOUSE_WHEEL_DOWN, KEY_MOUSE_4, KEY_MOUSE_5};
 		const qm_keyboard3d::SKeyboardModelSpec &m_Model;
+		CUIRect m_Canvas;
 		SKeyboardLayout2D m_Layout;
 
 		SKeyboard2D(const qm_keyboard3d::SKeyboardModelSpec &Model, const CUIRect &Canvas) :
-			m_Model(Model)
+			m_Model(Model),
+			m_Canvas(Canvas)
 		{
 			vec2 Grid(0.0f, 0.0f);
 			for(const auto &Key : Model.m_vKeys)
@@ -120,6 +208,16 @@ namespace qm_bind_studio
 				Visit(Key.m_DdnetKey, m_Layout.KeyRect(Key.m_X, Key.m_Y, Key.m_W, Key.m_H), Key.m_Label.c_str());
 			for(size_t i = 0; i < s_aMouseKeys.size(); ++i)
 				Visit(s_aMouseKeys[i], m_Layout.MouseRect(static_cast<int>(i)), nullptr);
+		}
+
+		CUIRect KeyBounds(int DdnetKey) const
+		{
+			CUIRect Result{};
+			ForEachKey([&](int Key, const CUIRect &Rect, const char *) {
+				if(Key == DdnetKey)
+					Result = Rect;
+			});
+			return Result;
 		}
 
 		int KeyAt(float X, float Y) const
@@ -159,8 +257,66 @@ namespace qm_bind_studio
 
 		int m_Pressed = KEY_UNKNOWN;
 		EFocus m_Focus = EFocus::FOLLOW;
+		// 用键距保存光轴，锁定时改变窗口大小仍然对准同一键面位置。
+		vec2 m_PivotGrid{};
+		vec2 m_LastMouseGrid{};
+		bool m_CloseUp = false;
+		float m_Progress = -1.0f;
 
 		bool Locked() const { return m_Focus != EFocus::FOLLOW; }
+
+		SKeyboard2DCamera Camera(const SKeyboardLayout2D &Layout) const
+		{
+			return {Layout, Layout.m_Board.TopLeft() + m_PivotGrid * Layout.m_Pitch, m_Progress};
+		}
+
+		int Track(const SKeyboard2D &Keyboard, vec2 Mouse, EPhase Phase)
+		{
+			const auto &Layout = Keyboard.m_Layout;
+			const auto OverPlate = [&](vec2 Point) {
+				return PointInRect(Layout.m_Board, Point.x, Point.y) || PointInRect(Layout.m_Mouse, Point.x, Point.y);
+			};
+			if(Phase == EPhase::BLOCKED || !PointInRect(Keyboard.m_Canvas, Mouse.x, Mouse.y) || Layout.m_Pitch <= 0.0f)
+			{
+				if(!Locked() && !OverPlate(Mouse))
+					m_CloseUp = false;
+				return KEY_UNKNOWN;
+			}
+
+			const vec2 Grid = (Mouse - Layout.m_Board.TopLeft()) / Layout.m_Pitch;
+			const float Travel = length(Grid - m_LastMouseGrid);
+			m_LastMouseGrid = Grid;
+			const bool CanFollow = !Locked() && m_Pressed == KEY_UNKNOWN && (Phase == EPhase::HOVER || Phase == EPhase::PRESS);
+			if(CanFollow && !m_CloseUp)
+			{
+				// 首次拉近时光轴穿过指针，整个过渡中该点都不动。
+				const int Hit = Keyboard.KeyAt(Mouse.x, Mouse.y);
+				if(Hit != KEY_UNKNOWN)
+				{
+					m_PivotGrid = Grid;
+					m_CloseUp = true;
+				}
+				return Hit;
+			}
+
+			// 相邻键留在原位置，移出一圈才平移镜头。平移量只取决于指针实际移动，
+			// 从右栏回来停住时，不会因为相机继续移动而连续换键。
+			if(CanFollow && Phase == EPhase::HOVER && Travel > 0.0f)
+			{
+				const vec2 Delta = Grid - m_PivotGrid;
+				const float Distance = length(Delta);
+				const float Radius = Camera(Layout).m_Zoom * ui_token::bind_studio::FOCUS_CLEAR_2D;
+				if(Distance > Radius)
+					m_PivotGrid += Delta * (std::min(Distance - Radius, Travel) / Distance);
+			}
+
+			// 按下至松开、锁定和从右栏返回的第一帧都按实际斜视画面拾取。
+			const vec2 Point = Camera(Layout).Unproject(Mouse);
+			const int Hit = Keyboard.KeyAt(Point.x, Point.y);
+			if(CanFollow && Hit == KEY_UNKNOWN && !OverPlate(Point))
+				m_CloseUp = false;
+			return Hit;
+		}
 
 		// 进入右栏后仍显示锁，回到键帽上再恢复跟随。只在原键上松手才算点击。
 		SResult Update(int Hovered, bool InInspector, EPhase Phase)

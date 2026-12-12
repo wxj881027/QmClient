@@ -622,7 +622,10 @@ namespace
 			return;
 		if(g_BindStudioCanvasMode == ECanvasMode::KEYBOARD_2D || Next == static_cast<int>(ECanvasMode::KEYBOARD_2D))
 		{
-			g_BindKeyboard2DRenderer.m_Pointer = {};
+			if(g_BindStudioCanvasMode == ECanvasMode::KEYBOARD_2D)
+				g_BindKeyboard2DRenderer.Release(Ctx.m_pUi->Graphics());
+			else
+				g_BindKeyboard2DRenderer.m_Pointer = {};
 			g_BindStudioChrome = {};
 			g_BindStudioLayout = {};
 		}
@@ -749,7 +752,10 @@ namespace
 							State.m_HasSelected = true;
 							State.m_KeySelectionHeld = true;
 							State.m_Error.clear();
-							g_BindKeyboard3DRenderer.PulseKeyPress(CaptureResult.m_Bind.m_Key, 1.0f);
+							if(g_BindStudioCanvasMode == ECanvasMode::KEYBOARD_2D)
+								g_BindKeyboard2DRenderer.m_Pointer = {};
+							else
+								g_BindKeyboard3DRenderer.PulseKeyPress(CaptureResult.m_Bind.m_Key, 1.0f);
 						}
 					}
 					else
@@ -1799,7 +1805,6 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 			!GameClient()->m_KeyBinder.IsActive() && !State.m_CapturePending && !GameClient()->m_GameConsole.IsActive() &&
 			!CLineInput::GetActiveInput() && State.m_EditActionIndex < 0 && !Ui()->MouseButton(1) && !Ui()->MouseButton(2))
 		{
-			Hovered = Keyboard.KeyAt(Ui()->MouseX(), Ui()->MouseY());
 			if(Ui()->MouseButtonClicked(0))
 				Phase = EPhase::PRESS;
 			else if(Ui()->MouseButton(0))
@@ -1807,6 +1812,7 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 			else
 				Phase = Ui()->LastMouseButton(0) ? EPhase::RELEASE : EPhase::HOVER;
 		}
+		Hovered = Pointer.Track(Keyboard, vec2(Ui()->MouseX(), Ui()->MouseY()), Phase);
 		const auto Result = Pointer.Update(Hovered, Ui()->MouseInside(&Layout.m_Inspector), Phase);
 		if(Result.m_Focus != KEY_UNKNOWN && State.m_Selected != CBindSlot(Result.m_Focus, State.m_ModifierMask))
 		{

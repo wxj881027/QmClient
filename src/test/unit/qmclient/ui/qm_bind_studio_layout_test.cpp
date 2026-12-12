@@ -317,3 +317,57 @@ TEST(QmBindStudioLayout, KeyboardClickMustStartAndEndOnTheSameUnobstructedKey)
 		EXPECT_TRUE(Input.Locked());
 	}
 }
+
+TEST(QmBindStudioLayout, ObliqueCameraKeepsItsPivotFixedAndMagnifiesNearbyKeys)
+{
+	using namespace qm_bind_studio;
+	const auto Board = LayoutKeyboard2D({20, 30, 820, 520}, vec2(23.0f, 6.35f), 7);
+	const auto Pivot = Board.KeyRect(5, 2, 1, 1).Center();
+	const auto Top = Board.KeyRect(5, 0, 1, 1).Center();
+	const auto Bottom = Board.KeyRect(5, 5, 1, 1).Center();
+	const vec2 Across(Board.m_Pitch, 0.0f);
+	const SKeyboard2DCamera Flat(Board, Pivot, 0.0f);
+	EXPECT_EQ(Flat.Project(Top), Top);
+	EXPECT_EQ(Flat.Project(Bottom), Bottom);
+	for(float Amount : {0.0f, 0.15f, 0.72f, 1.0f, 0.48f, 0.0f})
+	{
+		const SKeyboard2DCamera Camera(Board, Pivot, Amount);
+		EXPECT_EQ(Camera.Project(Pivot), Pivot);
+		for(const auto &Point : {Top, Bottom, Board.m_Board.TopLeft(), Board.MouseRect(6).Center()})
+		{
+			const vec2 Recovered = Camera.Unproject(Camera.Project(Point));
+			EXPECT_NEAR(Recovered.x, Point.x, 0.001f);
+			EXPECT_NEAR(Recovered.y, Point.y, 0.001f);
+		}
+	}
+	const SKeyboard2DCamera Close(Board, Pivot, 1.0f);
+	EXPECT_GT(length(Close.Project(Pivot + Across) - Pivot), Board.m_Pitch * 1.4f);
+	EXPECT_GT(Close.Project(Pivot + Across).y, Pivot.y);
+	EXPECT_GT(length(Close.Project(Bottom + Across) - Close.Project(Bottom)),
+		length(Close.Project(Top + Across) - Close.Project(Top)));
+}
+
+TEST(QmBindStudioLayout, DepthOfFieldKeepsWholeLongKeysAndNeighborsClear)
+{
+	using namespace qm_bind_studio;
+	const auto Board = LayoutKeyboard2D({20, 30, 820, 520}, vec2(23.0f, 6.35f), 7);
+	for(const auto &Key : {Board.KeyRect(0, 0, 1, 1), Board.KeyRect(3, 5, 6.25f, 1), Board.KeyRect(22, 4, 1, 2), Board.MouseRect(0)})
+	{
+		const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
+		const SKeyboard2DFocus Focus(Camera, Key, Board.m_Pitch);
+		for(float X : {-1.0f, 0.0f, 1.0f})
+			for(float Y : {-1.0f, 0.0f, 1.0f})
+			{
+				const vec2 Offset(X * Board.m_Pitch, Y * Board.m_Pitch);
+				EXPECT_FLOAT_EQ(Focus.BlurAt(Camera.Project(Key.TopLeft() + Offset)), 0.0f);
+				EXPECT_FLOAT_EQ(Focus.BlurAt(Camera.Project(Key.TopLeft() + Key.Size() + Offset)), 0.0f);
+			}
+		const vec2 Right(Focus.m_Clear.x + Focus.m_Clear.w, Focus.m_Clear.Center().y);
+		const float Near = Focus.BlurAt(Right + vec2(Board.m_Pitch, 0.0f));
+		const float Far = Focus.BlurAt(Right + vec2(3.0f * Board.m_Pitch, 0.0f));
+		EXPECT_GT(Near, 0.0f);
+		EXPECT_GT(Far, Near);
+		EXPECT_LT(Far, 1.0f);
+		EXPECT_FLOAT_EQ(Focus.BlurAt(Right + vec2(Focus.Outer().w, 0.0f)), 1.0f);
+	}
+}
