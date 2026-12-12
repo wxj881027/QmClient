@@ -430,3 +430,37 @@ TEST_F(CInputFocusGlow, TrailingToggleKeepsSelectedFillAndBorderWithoutHover)
 	EXPECT_FLOAT_EQ(DisabledAgain.m_FillColor.a, Idle.m_FillColor.a);
 	EXPECT_FLOAT_EQ(DisabledAgain.m_BorderColor.a, Idle.m_BorderColor.a);
 }
+
+TEST_F(CInputFocusGlow, InputFieldPublishesLayoutUsedForClearAndTrailingSlots)
+{
+	g_Config.m_QmUiMotionLevel = 0;
+	CButtonContainer ActionButton;
+	ui_widget::SInputFieldOptions Options;
+	Options.m_Mode = ui_widget::EInputFieldMode::TEXT;
+	Options.m_Clearable = true;
+	Options.m_AllowClearWithTrailingAction = true;
+	Options.m_pTrailingActionId = &ActionButton;
+	Options.m_pTrailingActionIcon = FontIcons::FONT_ICON_TERMINAL;
+	Options.m_FontSize = 15.0f;
+	m_Plain.Set("stale");
+	AdvanceFrame();
+
+	ui_widget::SInputFieldLayout Layout;
+	ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &m_Plain, m_Rect, Options, &Layout);
+
+	// 调用点拿到的是本趟实际布局：换字回显、清空叉与尾部动作共用同一组矩形。
+	// 旧实现让回显按自己的标志重算，清空叉开启时正文会伸进叉的槽位。
+	const ui_widget::SInputFieldLayout Expected = ui_widget::ResolveInputFieldLayout(m_Rect, false, true, 1.0f, m_Rect.h, 15.0f);
+	EXPECT_FLOAT_EQ(Layout.m_ShellRect.x, Expected.m_ShellRect.x);
+	EXPECT_FLOAT_EQ(Layout.m_ShellRect.w, Expected.m_ShellRect.w);
+	EXPECT_FLOAT_EQ(Layout.m_ShellRect.h, Expected.m_ShellRect.h);
+	EXPECT_FLOAT_EQ(Layout.m_ContentRect.x, Expected.m_ContentRect.x);
+	EXPECT_FLOAT_EQ(Layout.m_ContentRect.w, Expected.m_ContentRect.w);
+	EXPECT_FLOAT_EQ(Layout.m_ClearRect.x, Expected.m_ClearRect.x);
+	EXPECT_FLOAT_EQ(Layout.m_TrailingRect.x, Expected.m_TrailingRect.x);
+	EXPECT_GT(Layout.m_ClearRect.w, 0.0f);
+	EXPECT_GT(Layout.m_TrailingRect.w, 0.0f);
+	EXPECT_FLOAT_EQ(Layout.m_ClearRect.x + Layout.m_ClearRect.w, Layout.m_TrailingRect.x);
+	// 正文只和整条动作带隔一次 IconTextGap；清空叉不再额外吃掉一格间距。
+	EXPECT_NEAR(Layout.m_ContentRect.x + Layout.m_ContentRect.w, Layout.m_ClearRect.x - ui_token::control::IconTextGap(15.0f), 0.01f);
+}

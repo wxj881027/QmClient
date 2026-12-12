@@ -324,12 +324,14 @@ namespace ui_widget
 		if(MinTextWidth > 0.0f)
 		{
 			// 先给正文和尾部动作留位，剩余宽度优先放清空叉，最后放前导图标。
+			// 清空叉与尾部动作相接时属于同一条动作带，只计一次正文级 gap；
+			// 再按槽位各扣一次会把正文额外推远一格。
 			float Available = Layout.m_ContentRect.w - MinTextWidth;
 			if(TrailingWidth > 0.0f)
 				Available -= TrailingWidth + IconGapX;
-			Clearable = Clearable && Available >= SlotWidth + IconGapX;
+			Clearable = Clearable && Available >= SlotWidth + (TrailingWidth > 0.0f ? 0.0f : IconGapX);
 			if(Clearable)
-				Available -= SlotWidth + IconGapX;
+				Available -= SlotWidth + (TrailingWidth > 0.0f ? 0.0f : IconGapX);
 			HasIcon = HasIcon && Available >= SlotWidth + IconGapX;
 		}
 		if(HasIcon)
@@ -350,8 +352,6 @@ namespace ui_widget
 			Layout.m_TrailingRect.w = std::min(TrailingWidth, std::max(0.0f, Rect.w));
 			Layout.m_TrailingRect.x = std::max(Rect.x, RightEdge - Layout.m_TrailingRect.w);
 			Layout.m_TrailingRect.w = std::max(0.0f, RightEdge - Layout.m_TrailingRect.x);
-			const float Consumed = std::min(Layout.m_ContentRect.w, Layout.m_TrailingRect.w + IconGapX);
-			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
 		}
 		if(Clearable)
 		{
@@ -361,8 +361,20 @@ namespace ui_widget
 			Layout.m_ClearRect = Rect;
 			Layout.m_ClearRect.w = std::min(SlotWidth, std::max(0.0f, ClearRight - Rect.x));
 			Layout.m_ClearRect.x = std::max(Rect.x, ClearRight - Layout.m_ClearRect.w);
-			const float Consumed = std::min(Layout.m_ContentRect.w, Layout.m_ClearRect.w + IconGapX);
-			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
+		}
+		// 正文右边界由整条动作带的左边界决定：正文与动作带之间只留一次
+		// IconTextGap。动作带内部槽位直接相接，不再各扣一次 gap；没有动作时
+		// 保持外壳左右对称的 PadX 内退。
+		float ActionLeft = RightEdge;
+		if(TrailingWidth > 0.0f)
+			ActionLeft = std::min(ActionLeft, Layout.m_TrailingRect.x);
+		if(Clearable)
+			ActionLeft = std::min(ActionLeft, Layout.m_ClearRect.x);
+		if(ActionLeft < RightEdge)
+		{
+			const float ContentRight = ActionLeft - IconGapX;
+			Layout.m_ContentRect.w = std::max(0.0f,
+				std::min(Layout.m_ContentRect.w, ContentRight - Layout.m_ContentRect.x));
 		}
 		// 正文框沿用内容框的横向范围，只在纵向退让：行高不变 → 文字视觉中心不变。
 		Layout.m_TextRect = Layout.m_ContentRect;
@@ -497,7 +509,7 @@ namespace ui_widget
 		return Options.m_Mode == EInputFieldMode::MULTILINE ? TEXTALIGN_TL : TEXTALIGN_ML;
 	}
 
-	SInputFieldResult InputField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const SInputFieldOptions &Options);
+	SInputFieldResult InputField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const SInputFieldOptions &Options, SInputFieldLayout *pLayout = nullptr);
 	bool InputField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const char *pPlaceholder, float FontSize);
 	bool InputField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, float FontSize, bool SearchHotkeyEnabled);
 	bool InputField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const char *pPlaceholder, float FontSize, const char *pIcon, bool Clearable);

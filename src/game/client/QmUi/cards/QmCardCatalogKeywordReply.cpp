@@ -413,16 +413,16 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 			Options.m_pTrailingActionIcon = FontIcons::FONT_ICON_TERMINAL;
 			Options.m_TrailingActionQmIcon = static_cast<int>(EQmIcon::ASTERISK);
 			Options.m_TrailingActionSelected = pRule->m_Regex != 0;
-			const ui_widget::SInputFieldResult FieldResult = ui_widget::InputField(TextInputCtx, &pRule->m_TriggerInput, ControlColumn, Options);
+			ui_widget::SInputFieldLayout FieldLayout;
+			const ui_widget::SInputFieldResult FieldResult = ui_widget::InputField(TextInputCtx, &pRule->m_TriggerInput, ControlColumn, Options, &FieldLayout);
 			Changes.m_TriggerText |= FieldResult.m_Changed;
 			if(CanCommit && FieldResult.m_TrailingAction)
 			{
 				pRule->m_Regex ^= 1;
 				Changes.m_Regex = true;
 			}
-			qm_text_swap::DrawInputEcho(*Ui(), ControlColumn, UiScale, BodySize, TitleSwapBinding, pRule->m_TriggerInput.IsActive(), ControlColumn.h);
-			const ui_widget::SInputFieldLayout Layout = ui_widget::ResolveInputFieldLayout(ControlColumn, false, true, UiScale, ControlColumn.h, BodySize, 0.0f);
-			GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_KeywordRuleRegexButton, &Layout.m_TrailingRect,
+			qm_text_swap::DrawInputEcho(*Ui(), FieldLayout, BodySize, TitleSwapBinding, pRule->m_TriggerInput.IsActive());
+			GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_KeywordRuleRegexButton, &FieldLayout.m_TrailingRect,
 				Localize("Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."));
 		}
 		if(Flow.Control("keyword-rule-reply", Metrics.m_InputHeight, Row, RowGap))
@@ -436,9 +436,10 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 			Options.m_Clearable = true;
 			Options.m_TextAlpha = pRule->m_ReplyInput.IsActive() ? 1.0f : ReplySwapBinding.m_Progress;
 			Options.m_TextOffsetY = pRule->m_ReplyInput.IsActive() ? 0.0f : qm_text_swap::ToOffsetY(ReplySwapBinding);
-			const bool Changed = ui_widget::InputField(TextInputCtx, &pRule->m_ReplyInput, ControlColumn, Options).m_Changed;
+			ui_widget::SInputFieldLayout FieldLayout;
+			const bool Changed = ui_widget::InputField(TextInputCtx, &pRule->m_ReplyInput, ControlColumn, Options, &FieldLayout).m_Changed;
 			Changes.m_ReplyText |= Changed;
-			qm_text_swap::DrawInputEcho(*Ui(), ControlColumn, UiScale, BodySize, ReplySwapBinding, pRule->m_ReplyInput.IsActive());
+			qm_text_swap::DrawInputEcho(*Ui(), FieldLayout, BodySize, ReplySwapBinding, pRule->m_ReplyInput.IsActive());
 		}
 		if(Flow.Control("keyword-rule-rename", LineHeight, Row, RowGap))
 		{

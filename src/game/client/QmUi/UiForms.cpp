@@ -263,7 +263,7 @@ namespace ui_widget
 
 	} // namespace
 
-	SInputFieldResult InputField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const SInputFieldOptions &Options)
+	SInputFieldResult InputField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const SInputFieldOptions &Options, SInputFieldLayout *pLayout)
 	{
 		if(Ctx.m_pUi == nullptr || pInput == nullptr)
 			return {};
@@ -294,6 +294,8 @@ namespace ui_widget
 								   Rect.h * CUi::ms_FontmodHeight * ui_token::control::ICON_INK_RATIO;
 		const float BodySize = FontSize > 0.0f ? FontSize : ui_token::control::BodySizeFromScale(Ctx.m_UiScale);
 		const SInputFieldLayout Layout = ResolveInputFieldLayout(Rect, HasIcon, Clearable, Ctx.m_UiScale, InlineTrailingText ? 0.0f : TrailingWidth, BodySize, Options.m_MinTextWidth);
+		if(pLayout != nullptr)
+			*pLayout = Layout;
 		const bool ShowClear = Layout.m_ClearRect.w > 0.0f &&
 				       (QmInputFieldClearVisible(pInput->IsEmpty(), WasActive, WasEmpty) || UndoClear);
 		const float ClearAlpha = Clearable ? AnimateStateValue(Ctx, pInput->GetClearButtonId(), EUiAnimProperty::ALPHA, ShowClear ? 1.0f : 0.0f, ui_token::motion::HOVER_FADE) : 0.0f;

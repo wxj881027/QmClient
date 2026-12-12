@@ -9,6 +9,11 @@
 #include <cstdint>
 #include <string>
 
+namespace ui_widget
+{
+	struct SInputFieldLayout;
+}
+
 // 文本切换过渡（Text Swap Transition）：同一位置的内容从旧文本换到新文本时，
 // 旧文本淡出上移、新文本自下方淡入。组件只保存字符串与进度，绘制由调用点给回调
 // 或直接读取 SBinding 的进度；因此标签、输入框、富文本预览都能复用同一条轨道。
@@ -54,8 +59,8 @@ namespace qm_text_swap
 
 	// 输入框换字时叠画旧文本：与输入框共用内容矩形和表面前景色，
 	// 透明度走 CUiScopedControlAlphaScale，和从属行显隐同一套退场方式。
-	void DrawInputEcho(CUi &Ui, const CUIRect &Rect, float UiScale, float BodySize, const SBinding &Binding,
-		bool InputActive, float TrailingWidth = 0.0f);
+	void DrawInputEcho(CUi &Ui, const ui_widget::SInputFieldLayout &Layout, float BodySize,
+		const SBinding &Binding, bool InputActive);
 } // namespace qm_text_swap
 
 #endif

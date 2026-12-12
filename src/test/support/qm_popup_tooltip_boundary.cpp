@@ -39,6 +39,10 @@ void CTooltips::DoToolTip(const void *, const CUIRect *, const char *, float)
 {
 }
 
+void CTooltips::DoToolTipForRectDelayed(const void *, const CUIRect *, const char *, float)
+{
+}
+
 void CTooltips::DoSmallToolTip(const void *, const CUIRect *, const char *, float, float)
 {
 }

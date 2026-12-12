@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16...3.27.4)
+﻿cmake_minimum_required(VERSION 3.16...3.27.4)
 
 # In-source builds can leave generated files in the source tree and contaminate
 # later out-of-source builds.
@@ -7302,6 +7302,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_multiline_edit_scroll_test.cpp
       src/test/integration/qmclient/ui/qm_wiki_panel_test.cpp
       src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp
+      src/test/integration/qmclient/ui/qm_entry_list_delete_lifetime_test.cpp
       src/test/integration/qmclient/ui/qm_popup_tooltip_source_test.cpp
       src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp
       src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp
@@ -7415,6 +7416,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmTextSwap.cpp
       src/test/unit/qmclient/ui/qm_text_swap_test.cpp
       src/game/client/QmUi/UiButtons.cpp
+      src/game/client/QmUi/QmEntryListEditor.cpp
       src/game/client/QmUi/UiSurface.cpp
       src/game/client/QmUi/UiForms.cpp
       src/game/client/QmUi/UiInlineEdit.cpp
