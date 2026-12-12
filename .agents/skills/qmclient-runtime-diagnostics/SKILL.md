@@ -47,6 +47,12 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 - `--zoom-cycle` 在采样期 1/3、2/3 处发 `zoom 0`/`zoom 20`（已抓帧确认回放内生效），`--set cl_smooth_zoom_time=<ms>` 控制平滑时长；报告 `frames_by_phase` 按当前生效 zoom 状态分桶（起始桶 `zoom 10 (initial)`），秒级时间戳容差 1s，相位太短（<5s）切分不可靠。
 - `--inject-chat N`（仅 connect 模式）采样期内经服务端 `say`/`broadcast` 交替注入 N 条（含中文长句），触发文本冷渲染；demo 模式无服务端聊天链路，该参数会被跳过（报告 `phases` 里没有 `chat_*` 标注即可判定未注入）。
 
+## zoom 基线曲线（P1 实测，2026-12-12）
+
+- 五档（0/5/10/15/20）各一轮 20s 回放：阶段行中位均在 0.002–0.005ms，最大值每档都有 160–196ms 的启动残余（`loop_total`/`connected_total` 等，非 zoom 本身）；剔除 `video_modes_prewarm` 后仍有启动段污染，比较 zoom 时只看中位与行数，不看最大值。
+- 行数异常：zoom 10 为 479 行，其余各档约 257 行——单轮样本下这更像“该档录到的阶段事件更多”而非性能差异，未经重复验证不要引用为结论。
+- `qm_perf` 记的是**阶段耗时**不是帧时间；“某 zoom 档帧率”这类问题要用帧间隔数据（RenderDoc 帧号差或 Tracy），阶段行分布答不了。聚合脚本：`qmclient_scripts/runtime_diagnostics/zoom_curve.py`（回读 perf 日志逐行重算，剔除启动段）。
+
 ## 常见误读
 
 - 以为 `renderdoccmd inject` 能注入已运行的客户端：2026-12-12 本机实测该路径未挂上钩子（无 `.rdc` 产出），脚本改走 capture 启动路径；细节与实测结论见 `references/renderdoc.md`。
