@@ -1,5 +1,6 @@
 #include "QmIslandMessage.h"
 
+#include "QmBadgeGeometry.h"
 #include "UiTextRenderState.h"
 #include "UiTokens.h"
 
@@ -79,8 +80,8 @@ namespace
 		{
 			const char *pCustom = g_Config.m_QmNotifyWhenLastText;
 			str_copy(aText, pCustom[0] ? pCustom : Localize("You're the last unfrozen player!"));
-			Result.m_Icon = EQmIcon::HEART;
-			Result.m_pFallback = FontIcons::FONT_ICON_HEART;
+			Result.m_Icon = EQmIcon::TRIANGLE_EXCLAMATION;
+			Result.m_pFallback = FontIcons::FONT_ICON_TRIANGLE_EXCLAMATION;
 			Result.m_Color = ui_token::color::WARNING;
 			break;
 		}
@@ -100,10 +101,10 @@ namespace
 	}
 }
 
-void QmRenderIslandMessage(IGraphics &Graphics, ITextRender &TextRender, CUi &Ui, const CUIRect &Anchor,
-	float GroupTop, float ScreenWidth, float ScreenHeight, const QmIslandMessages::SMessage &Message)
+void QmRenderIslandMessage(IGraphics &Graphics, ITextRender &TextRender, CUi &Ui, CUIRect Panel,
+	bool Above, const QmIslandMessages::SMessage &Message, const CQmBadgeGeometry &QqIcon)
 {
-	if(Message.m_Kind == EKind::NONE || ScreenWidth < 36.0f)
+	if(Message.m_Kind == EKind::NONE || Panel.w <= 0.0f || Panel.h <= 0.0f)
 		return;
 
 	// 进退场都计入七秒，替换只重置退场时间，不让新消息从全透明重新闪入。
@@ -117,28 +118,33 @@ void QmRenderIslandMessage(IGraphics &Graphics, ITextRender &TextRender, CUi &Ui
 
 	const SPresentation View = Present(Message);
 	constexpr float FontSize = 5.2f;
-	constexpr float IconSize = 6.4f;
+	const float IconSize = std::min({6.4f, Panel.w, Panel.h});
 	constexpr float Padding = 5.0f;
 	constexpr float IconGap = 2.6f;
-	constexpr float FixedWidth = 2.0f * Padding + IconSize + IconGap;
+	const float TextSpace = Panel.w - 2.0f * Padding - IconSize - IconGap;
+	const bool ShowText = TextSpace >= FontSize && Panel.h >= FontSize;
 	const CUiScopedTextRenderState TextState(TextRender);
 	TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
 	TextRender.SetRenderFlags(Alpha < 1.0f ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0);
-	const float TextWidth = TextRender.TextWidth(FontSize, View.m_aText);
-	CUIRect Panel = QmIslandMessagePanel(Anchor, GroupTop, ScreenWidth, ScreenHeight, FixedWidth + TextWidth + 1.0f);
 	if(g_Config.m_QmUiMotionLevel >= 2)
-		Panel.y += (Panel.y < GroupTop ? 1.0f : -1.0f) * (1.0f - Alpha) * 3.5f;
+		Panel.y += (Above ? 1.0f : -1.0f) * (1.0f - Alpha) * 3.5f;
 
 	ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
 	Background.a = g_Config.m_QmHudIslandBgOpacity / 100.0f * Alpha;
-	Graphics.DrawRect(Panel.x, Panel.y, Panel.w, Panel.h, Background, IGraphics::CORNER_ALL, Panel.h * 0.5f);
-	const float Left = Panel.x + Padding + std::max(0.0f, Panel.w - FixedWidth - TextWidth - 1.0f) * 0.5f;
+	Graphics.DrawRect(Panel.x, Panel.y, Panel.w, Panel.h, Background, IGraphics::CORNER_ALL, std::min(Panel.w, Panel.h) * 0.5f);
+	const float TextWidth = ShowText ? std::min(TextSpace, TextRender.TextWidth(FontSize, View.m_aText)) : 0.0f;
+	const float Left = Panel.x + (Panel.w - IconSize - (ShowText ? IconGap + TextWidth : 0.0f)) * 0.5f;
 	const CUIRect Icon{Left, Panel.y + (Panel.h - IconSize) * 0.5f, IconSize, IconSize};
-	Ui.DrawQmIcon(Icon, View.m_Icon, View.m_pFallback, View.m_Color.WithAlpha(Alpha));
+	if(Message.m_Kind == EKind::QQ && QqIcon.Available())
+		QqIcon.Render(&Graphics, Icon, View.m_Color.WithAlpha(Alpha));
+	else
+		Ui.DrawQmIcon(Icon, View.m_Icon, View.m_pFallback, View.m_Color.WithAlpha(Alpha));
+	if(!ShowText)
+		return;
 
 	CTextCursor Cursor;
 	Cursor.m_FontSize = FontSize;
-	Cursor.m_LineWidth = Panel.w - FixedWidth;
+	Cursor.m_LineWidth = TextSpace;
 	Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END;
 	Cursor.SetPosition(vec2(Left + IconSize + IconGap, Panel.y + (Panel.h - FontSize) * 0.5f));
 	TextRender.TextOutlineColor(0.0f, 0.0f, 0.0f, 0.42f * Alpha);

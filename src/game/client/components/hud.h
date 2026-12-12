@@ -9,6 +9,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/QmUi/QmBadgeGeometry.h>
 #include <game/client/QmUi/QmFinishSummary.h>
 #include <game/client/QmUi/QmFinishSummaryMotion.h>
 #include <game/client/QmUi/QmFinishSummarySurface.h>
@@ -35,6 +36,11 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
+
+namespace QmIslandMessages
+{
+	struct SMessage;
+}
 
 constexpr bool QmHudHasClientTarget(int ClientId)
 {
@@ -533,12 +539,13 @@ class CHud : public CComponent
 	bool HasIncomingSwapSlice() const;
 	float GetTopIslandAvoidanceRight() const;
 	IGraphics::CRenderTargetHandle MediaIslandBlurBackdrop();
-	void RenderMediaIsland();
+	void RenderMediaIsland(bool HideLyrics);
 	void UpdateIslandIdle(bool Unobstructed, bool MediaChanged);
 	qm_finish_summary::CSurface m_FinishSummarySurface;
-	void RenderLyricsIsland();
-	void RenderAttachedIslands();
-	CUIRect RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth);
+	void RenderLyricsIsland(bool HideLyrics);
+	void RenderAttachedIslands(const QmIslandMessages::SMessage &Message);
+	void RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth);
+	CQmBadgeGeometry m_QqIcon{EQmBadgeGeometry::QQ};
 	SQmLyricsIslandVisibility m_LyricsVisibility;
 	CUIRect m_LyricsIslandAnchor{};
 	bool m_LyricsIslandAnchorValid = false;
@@ -591,6 +598,7 @@ public:
 	void OnReset() override;
 	void OnRender() override;
 	void OnInit() override;
+	void OnShutdown() override;
 	void OnNewSnapshot() override;
 	void OnRelease() override;
 

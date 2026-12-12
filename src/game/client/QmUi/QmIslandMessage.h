@@ -6,25 +6,36 @@
 
 #include <algorithm>
 
+class CQmBadgeGeometry;
 class CUi;
 class IGraphics;
 class ITextRender;
 
-// 在歌词和练习提示之后排布。靠近下边缘时优先放到整组岛的上面。
-inline CUIRect QmIslandMessagePanel(const CUIRect &Anchor, float GroupTop, float ScreenWidth, float ScreenHeight, float ContentWidth)
+// 下方空间不足时放到整组岛上方，避免后续练习提示盖住消息。
+inline float QmIslandAttachmentY(const CUIRect &Group, float Height, float ScreenHeight)
 {
 	constexpr float Gap = 3.5f;
-	const float Margin = std::clamp(ScreenWidth * 0.5f, 0.0f, 4.0f);
-	const float Width = std::min(std::max(0.0f, ScreenWidth - Margin * 2.0f), std::clamp(ContentWidth, 54.0f, 205.0f));
-	const float Height = std::clamp(ScreenHeight, 0.0f, 11.2f);
-	const float X = std::clamp(Anchor.x + (Anchor.w - Width) * 0.5f, Margin, std::max(Margin, ScreenWidth - Margin - Width));
-	const float Below = Anchor.y + Anchor.h + Gap;
-	const float Above = GroupTop - Height - Gap;
+	const float Below = Group.y + Group.h + Gap;
+	const float Above = Group.y - Height - Gap;
 	const float Y = Below + Height > ScreenHeight && Above >= 0.0f ? Above : Below;
-	return {X, std::clamp(Y, 0.0f, std::max(0.0f, ScreenHeight - Height)), Width, Height};
+	return std::clamp(Y, 0.0f, std::max(0.0f, ScreenHeight - Height));
 }
 
-void QmRenderIslandMessage(IGraphics &Graphics, ITextRender &TextRender, CUi &Ui, const CUIRect &Anchor,
-	float GroupTop, float ScreenWidth, float ScreenHeight, const QmIslandMessages::SMessage &Message);
+// 使用主岛经过 HUD 编辑器变换后的实际边界，不受歌词宽度设置和正文长度影响。
+inline CUIRect QmIslandMessagePanel(const CUIRect &Main, float ScreenHeight)
+{
+	const float Height = std::clamp(ScreenHeight, 0.0f, 11.2f);
+	return {Main.x, QmIslandAttachmentY(Main, Height, ScreenHeight), std::max(0.0f, Main.w), Height};
+}
+
+inline CUIRect QmIslandPracticeAnchor(const CUIRect &Main, const CUIRect &Attached)
+{
+	const float Top = std::min(Main.y, Attached.y);
+	const float Bottom = std::max(Main.y + Main.h, Attached.y + Attached.h);
+	return {Attached.x, Top, Attached.w, Bottom - Top};
+}
+
+void QmRenderIslandMessage(IGraphics &Graphics, ITextRender &TextRender, CUi &Ui, CUIRect Panel,
+	bool Above, const QmIslandMessages::SMessage &Message, const CQmBadgeGeometry &QqIcon);
 
 #endif

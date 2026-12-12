@@ -20,6 +20,7 @@ enum class EQmBadgeGeometry
 	SUN_MIDDLE,
 	SUN_RIGHT,
 	DEVELOPER_LETTERING,
+	QQ,
 };
 
 struct SQmBadgeGeometryQuad

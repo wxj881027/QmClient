@@ -180,20 +180,38 @@ namespace
 		EXPECT_TRUE(Main.Consider(31, 8));
 	}
 
-	TEST(QmIslandMessageLayout, FollowsStackAndFitsLongTextNearScreenEdges)
+	TEST(QmIslandMessageLayout, FollowsBothMainEdgesAtEveryWidth)
 	{
-		const CUIRect Anchor{405.0f, 38.0f, 85.0f, 17.0f};
-		const auto Panel = QmIslandMessagePanel(Anchor, 5.0f, 500.0f, 300.0f, 5000.0f);
-		EXPECT_GT(Panel.y, Anchor.y + Anchor.h);
-		EXPECT_LE(Panel.x + Panel.w, 500.0f);
-		EXPECT_LE(Panel.w, 205.0f);
-		const auto Above = QmIslandMessagePanel({5, 280, 90, 18}, 260, 120, 300, 900);
-		EXPECT_LT(Above.y + Above.h, 260.0f);
-		EXPECT_GE(Above.x, 0.0f);
-		EXPECT_LE(Above.x + Above.w, 120.0f);
-		const auto Tiny = QmIslandMessagePanel({}, 0, 6, 4, 200);
-		EXPECT_GE(Tiny.w, 0.0f);
-		EXPECT_LE(Tiny.x + Tiny.w, 6.0f);
-		EXPECT_LE(Tiny.y + Tiny.h, 4.0f);
+		for(const auto &Main : {CUIRect{405.0f, 38.0f, 85.0f, 17.0f}, CUIRect{-4.0f, 5.0f, 38.5f, 11.2f}, CUIRect{25.5f, 15.0f, 263.0f, 24.0f}})
+		{
+			const auto Panel = QmIslandMessagePanel(Main, 300.0f);
+			EXPECT_FLOAT_EQ(Panel.x, Main.x);
+			EXPECT_FLOAT_EQ(Panel.w, Main.w);
+			EXPECT_FLOAT_EQ(Panel.y, Main.y + Main.h + 3.5f);
+		}
+	}
+
+	TEST(QmIslandMessageLayout, PracticeAvoidsBothIslandsNearBottom)
+	{
+		for(const float Top : {5.0f, 260.0f, 280.0f})
+		{
+			const CUIRect Main{40.0f, Top, 90.0f, 18.0f};
+			const auto Panel = QmIslandMessagePanel(Main, 300.0f);
+			const auto Group = QmIslandPracticeAnchor(Main, Panel);
+			const float PracticeY = QmIslandAttachmentY(Group, 13.3f, 300.0f);
+			EXPECT_TRUE(Panel.y > Main.y + Main.h || Panel.y + Panel.h < Main.y);
+			EXPECT_TRUE(PracticeY > Main.y + Main.h || PracticeY + 13.3f < Main.y);
+			EXPECT_TRUE(PracticeY > Panel.y + Panel.h || PracticeY + 13.3f < Panel.y);
+			EXPECT_GE(PracticeY, 0.0f);
+			EXPECT_LE(PracticeY + 13.3f, 300.0f);
+		}
+	}
+
+	TEST(QmIslandMessageLayout, CollapsedMainDoesNotCreateAnOversizedPanel)
+	{
+		const auto Panel = QmIslandMessagePanel({}, 4.0f);
+		EXPECT_FLOAT_EQ(Panel.w, 0.0f);
+		EXPECT_GE(Panel.y, 0.0f);
+		EXPECT_LE(Panel.y + Panel.h, 4.0f);
 	}
 }
