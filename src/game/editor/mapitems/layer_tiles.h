@@ -118,6 +118,7 @@ public:
 
 	void MakePalette() const;
 	void Render(const CEditorMap *pRenderMap) override;
+	void RenderWithOpacity(const CEditorMap *pRenderMap, float Opacity);
 
 	int ConvertX(float x) const;
 	int ConvertY(float y) const;
@@ -165,6 +166,7 @@ public:
 		int m_Height = -1;
 		int m_Color = 0;
 	};
+	static bool ApplyCommonProperties(SCommonPropState &State, CEditorMap *pEditorMap, const std::vector<std::shared_ptr<CLayerTiles>> &vpLayers, const std::vector<int> &vLayerIndices);
 	static CUi::EPopupMenuFunctionResult RenderCommonProperties(SCommonPropState &State, CEditorMap *pEditorMap, CUIRect *pToolbox, std::vector<std::shared_ptr<CLayerTiles>> &vpLayers, std::vector<int> &vLayerIndices);
 
 	bool IsEnvelopeUsed(int EnvelopeIndex) const override;

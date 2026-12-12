@@ -155,8 +155,8 @@ void CMapView::RenderEditorMap()
 		Map()->m_pGameGroup->MapScreen();
 		for(auto &pLayer : Map()->m_pGameGroup->m_vpLayers)
 		{
-			if(pLayer->m_Visible && pLayer->IsEntitiesLayer())
-				pLayer->Render(Map());
+			if(pLayer->m_Visible && pLayer->IsEntitiesLayer() && Editor()->m_EntityOpacity > 0)
+				static_cast<CLayerTiles &>(*pLayer).RenderWithOpacity(Map(), Editor()->m_EntityOpacity / 100.0f);
 		}
 	}
 
@@ -166,6 +166,27 @@ void CMapView::RenderEditorMap()
 		Map()->SelectedGroup()->MapScreen();
 		pSelectedTilesLayer->ShowInfo();
 	}
+}
+
+void CEditor::ConfigureTilePicker(const CLayerTiles &Layer)
+{
+	m_pTilesetPicker->m_Image = Layer.m_Image;
+	if(m_BrushColorEnabled)
+	{
+		m_pTilesetPicker->m_Color = Layer.m_Color;
+		m_pTilesetPicker->m_Color.a = 255;
+	}
+	else
+	{
+		m_pTilesetPicker->m_Color = {255, 255, 255, 255};
+	}
+
+	m_pTilesetPicker->m_HasGame = Layer.m_HasGame;
+	m_pTilesetPicker->m_HasTele = Layer.m_HasTele;
+	m_pTilesetPicker->m_HasSpeedup = Layer.m_HasSpeedup;
+	m_pTilesetPicker->m_HasFront = Layer.m_HasFront;
+	m_pTilesetPicker->m_HasSwitch = Layer.m_HasSwitch;
+	m_pTilesetPicker->m_HasTune = Layer.m_HasTune;
 }
 
 void CEditor::DoMapEditor(CUIRect View)
@@ -182,7 +203,7 @@ void CEditor::DoMapEditor(CUIRect View)
 		View.w = View.h = Max;
 	}
 
-	const bool Inside = Ui()->MouseInside(&View);
+	const bool Inside = Ui()->MouseInside(&View) && !m_Canvas.Contains(Ui()->MousePos());
 
 	// fetch mouse position
 	float wx = MapView()->MouseWorldPos().x;
@@ -208,24 +229,7 @@ void CEditor::DoMapEditor(CUIRect View)
 		if(pTileLayer)
 		{
 			Graphics()->MapScreen(x, y, x + w, y + h);
-			m_pTilesetPicker->m_Image = pTileLayer->m_Image;
-			if(m_BrushColorEnabled)
-			{
-				m_pTilesetPicker->m_Color = pTileLayer->m_Color;
-				m_pTilesetPicker->m_Color.a = 255;
-			}
-			else
-			{
-				m_pTilesetPicker->m_Color = {255, 255, 255, 255};
-			}
-
-			m_pTilesetPicker->m_HasGame = pTileLayer->m_HasGame;
-			m_pTilesetPicker->m_HasTele = pTileLayer->m_HasTele;
-			m_pTilesetPicker->m_HasSpeedup = pTileLayer->m_HasSpeedup;
-			m_pTilesetPicker->m_HasFront = pTileLayer->m_HasFront;
-			m_pTilesetPicker->m_HasSwitch = pTileLayer->m_HasSwitch;
-			m_pTilesetPicker->m_HasTune = pTileLayer->m_HasTune;
-
+			ConfigureTilePicker(*pTileLayer);
 			m_pTilesetPicker->Render(Map());
 
 			if(m_ShowTileInfo != SHOW_TILE_OFF)
@@ -293,7 +297,7 @@ void CEditor::DoMapEditor(CUIRect View)
 		MapView()->MapGrid()->Render();
 	}
 
-	const bool ShouldPan = Ui()->HotItem() == MapView() && ((Input()->ModifierIsPressed() && Ui()->MouseButton(0)) || Ui()->MouseButton(2));
+	const bool ShouldPan = Ui()->HotItem() == MapView() && (((Input()->ModifierIsPressed() || StudioPan()) && Ui()->MouseButton(0)) || Ui()->MouseButton(2));
 	if(m_pContainerPanned == MapView())
 	{
 		// do panning
@@ -400,7 +404,7 @@ void CEditor::DoMapEditor(CUIRect View)
 			else
 			{
 				// Alt behavior handled in CEditor::MouseAxisLock
-				str_copy(m_aTooltip, Localize("Use left mouse button to paint with the brush. Right click to clear the brush. Hold Alt to lock the mouse movement to a single axis.", "Editor"));
+				str_copy(m_aTooltip, Localize("Right drag to grab tiles. Esc clears the brush. Space pans the canvas.", "Editor"));
 			}
 
 			const bool DrawingToolsHandled = (Map()->m_MapViewState.m_ActiveOp == CMapView::EActiveOp::NONE || m_DrawingTools.IsDrawing()) && m_pContainerPanned == nullptr && m_DrawingTools.HandleMapEditorInput(this, apEditLayers, NumEditLayers, Inside);
@@ -541,14 +545,14 @@ void CEditor::DoMapEditor(CUIRect View)
 					}
 				}
 			}
-			else if(!DrawingToolsHandled)
+			else if(!DrawingToolsHandled && !StudioPan() && !m_pContainerPanned && !CLineInput::GetActiveInput() && !Ui()->IsPopupOpen())
 			{
-				if(Ui()->MouseButton(1))
+				if(Ui()->MouseButtonClicked(1))
 				{
 					m_pBrush->Clear();
 				}
 
-				if(!Input()->ModifierIsPressed() && Ui()->MouseButton(0) && Map()->m_MapViewState.m_ActiveOp == CMapView::EActiveOp::NONE && !m_QuadKnife.IsActive())
+				if(!Input()->ModifierIsPressed() && Ui()->MouseButtonClicked(0) && Map()->m_MapViewState.m_ActiveOp == CMapView::EActiveOp::NONE && !m_QuadKnife.IsActive())
 				{
 					Ui()->SetActiveItem(MapView());
 
@@ -802,6 +806,8 @@ void CEditor::DoMapEditor(CUIRect View)
 		m_ActiveEnvelopePreview = EEnvelopePreview::NONE;
 	}
 
+	if(!m_ShowPicker)
+		m_DrawingTools.RenderSelection(this);
 	Ui()->MapScreen();
 }
 

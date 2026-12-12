@@ -208,6 +208,11 @@ void CLayerTiles::MakePalette() const
 
 void CLayerTiles::Render(const CEditorMap *pRenderMap)
 {
+	RenderWithOpacity(pRenderMap, 1.0f);
+}
+
+void CLayerTiles::RenderWithOpacity(const CEditorMap *pRenderMap, float Opacity)
+{
 	IGraphics::CTextureHandle Texture;
 	if(m_Image >= 0 && (size_t)m_Image < pRenderMap->m_vpImages.size())
 	{
@@ -233,7 +238,7 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 
 	ColorRGBA ColorEnv = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 	pRenderMap->m_EnvelopeEvaluator.EnvelopeEval(m_ColorEnvOffset, m_ColorEnv, ColorEnv, 4);
-	const ColorRGBA Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f).Multiply(ColorEnv);
+	const ColorRGBA Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f * Opacity).Multiply(ColorEnv);
 
 	Graphics()->BlendNone();
 	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE);
@@ -357,6 +362,8 @@ static void InitGrabbedLayer(std::shared_ptr<T> &pLayer, CLayerTiles *pThisLayer
 
 int CLayerTiles::BrushGrab(CLayerGroup *pBrush, CUIRect Rect)
 {
+	// 侧栏和临时全屏图集共用拾取器，普通图层则要复制区域内的实体参数。
+	const bool Palette = this == Editor()->m_pTilesetPicker.get();
 	CIntRect r;
 	Convert(Rect, &r);
 	Clamp(&r);
@@ -380,7 +387,7 @@ int CLayerTiles::BrushGrab(CLayerGroup *pBrush, CUIRect Rect)
 				pGrabbed->m_pTiles[y * pGrabbed->m_Width + x] = GetTile(r.x + x, r.y + y);
 
 				// copy the tele data
-				if(!Editor()->m_ShowPicker)
+				if(!Palette)
 				{
 					pGrabbed->m_pTeleTile[y * pGrabbed->m_Width + x] = static_cast<CLayerTele *>(this)->m_pTeleTile[(r.y + y) * m_Width + (r.x + x)];
 					unsigned char TgtIndex = pGrabbed->m_pTeleTile[y * pGrabbed->m_Width + x].m_Type;
@@ -424,7 +431,7 @@ int CLayerTiles::BrushGrab(CLayerGroup *pBrush, CUIRect Rect)
 				pGrabbed->m_pTiles[y * pGrabbed->m_Width + x] = GetTile(r.x + x, r.y + y);
 
 				// copy the speedup data
-				if(!Editor()->m_ShowPicker)
+				if(!Palette)
 				{
 					pGrabbed->m_pSpeedupTile[y * pGrabbed->m_Width + x] = static_cast<CLayerSpeedup *>(this)->m_pSpeedupTile[(r.y + y) * m_Width + (r.x + x)];
 					if(IsValidSpeedupTile(pGrabbed->m_pSpeedupTile[y * pGrabbed->m_Width + x].m_Type))
@@ -468,7 +475,7 @@ int CLayerTiles::BrushGrab(CLayerGroup *pBrush, CUIRect Rect)
 				pGrabbed->m_pTiles[y * pGrabbed->m_Width + x] = GetTile(r.x + x, r.y + y);
 
 				// copy the switch data
-				if(!Editor()->m_ShowPicker)
+				if(!Palette)
 				{
 					pGrabbed->m_pSwitchTile[y * pGrabbed->m_Width + x] = static_cast<CLayerSwitch *>(this)->m_pSwitchTile[(r.y + y) * m_Width + (r.x + x)];
 					if(IsValidSwitchTile(pGrabbed->m_pSwitchTile[y * pGrabbed->m_Width + x].m_Type))
@@ -510,7 +517,7 @@ int CLayerTiles::BrushGrab(CLayerGroup *pBrush, CUIRect Rect)
 			{
 				pGrabbed->m_pTiles[y * pGrabbed->m_Width + x] = GetTile(r.x + x, r.y + y);
 
-				if(!Editor()->m_ShowPicker)
+				if(!Palette)
 				{
 					pGrabbed->m_pTuneTile[y * pGrabbed->m_Width + x] = static_cast<CLayerTune *>(this)->m_pTuneTile[(r.y + y) * m_Width + (r.x + x)];
 					if(IsValidTuneTile(pGrabbed->m_pTuneTile[y * pGrabbed->m_Width + x].m_Type))
@@ -1200,6 +1207,89 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderProperties(CUIRect *pToolBox)
 	return CUi::POPUP_KEEP_OPEN;
 }
 
+bool CLayerTiles::ApplyCommonProperties(SCommonPropState &State, CEditorMap *pEditorMap, const std::vector<std::shared_ptr<CLayerTiles>> &vpLayers, const std::vector<int> &vLayerIndices)
+{
+	CEditor *pEditor = pEditorMap->Editor();
+	const bool HasModifiedSize = (State.m_Modified & SCommonPropState::MODIFIED_SIZE) != 0;
+	const bool HasModifiedColor = (State.m_Modified & SCommonPropState::MODIFIED_COLOR) != 0;
+
+	if(HasModifiedSize)
+	{
+		// 撤销和重做会逐轴调整尺寸，期间也不能超过数据块的容量。
+		const auto SizeFits = [&](const auto &pLayer) {
+			const int MaxCells = MaxTileLayerCells(*pEditorMap, ResizeAffectsGameLayers(*pLayer));
+			return State.m_Width > 0 && State.m_Height > 0 &&
+			       TileLayerSizeFits(maximum(State.m_Width, pLayer->m_Width), maximum(State.m_Height, pLayer->m_Height), MaxCells);
+		};
+		if(!std::all_of(vpLayers.begin(), vpLayers.end(), SizeFits))
+		{
+			ShowTileLayerSizeError(pEditor);
+			return false;
+		}
+	}
+
+	std::vector<std::shared_ptr<IEditorAction>> vpActions;
+	int j = 0;
+	int GroupIndex = pEditorMap->m_SelectedGroup;
+	for(auto &pLayer : vpLayers)
+	{
+		int LayerIndex = vLayerIndices[j++];
+		if(HasModifiedSize)
+		{
+			std::map<int, std::shared_ptr<CLayer>> SavedLayers;
+			SavedLayers[LAYERTYPE_TILES] = pLayer->Duplicate();
+			if(ResizeAffectsGameLayers(*pLayer))
+			{
+				if(pEditorMap->m_pFrontLayer && !pLayer->m_HasFront)
+					SavedLayers[LAYERTYPE_FRONT] = pEditorMap->m_pFrontLayer->Duplicate();
+				if(pEditorMap->m_pTeleLayer && !pLayer->m_HasTele)
+					SavedLayers[LAYERTYPE_TELE] = pEditorMap->m_pTeleLayer->Duplicate();
+				if(pEditorMap->m_pSwitchLayer && !pLayer->m_HasSwitch)
+					SavedLayers[LAYERTYPE_SWITCH] = pEditorMap->m_pSwitchLayer->Duplicate();
+				if(pEditorMap->m_pSpeedupLayer && !pLayer->m_HasSpeedup)
+					SavedLayers[LAYERTYPE_SPEEDUP] = pEditorMap->m_pSpeedupLayer->Duplicate();
+				if(pEditorMap->m_pTuneLayer && !pLayer->m_HasTune)
+					SavedLayers[LAYERTYPE_TUNE] = pEditorMap->m_pTuneLayer->Duplicate();
+				if(!pLayer->m_HasGame)
+					SavedLayers[LAYERTYPE_GAME] = pEditorMap->m_pGameLayer->Duplicate();
+			}
+
+			int PrevW = pLayer->m_Width;
+			int PrevH = pLayer->m_Height;
+			pLayer->Resize(State.m_Width, State.m_Height);
+
+			if(PrevW != State.m_Width)
+			{
+				std::shared_ptr<CEditorActionEditLayerTilesProp> pAction;
+				vpActions.push_back(pAction = std::make_shared<CEditorActionEditLayerTilesProp>(pEditorMap, GroupIndex, LayerIndex, ETilesProp::PROP_WIDTH, PrevW, State.m_Width));
+				pAction->SetSavedLayers(SavedLayers);
+			}
+
+			if(PrevH != State.m_Height)
+			{
+				std::shared_ptr<CEditorActionEditLayerTilesProp> pAction;
+				vpActions.push_back(pAction = std::make_shared<CEditorActionEditLayerTilesProp>(pEditorMap, GroupIndex, LayerIndex, ETilesProp::PROP_HEIGHT, PrevH, State.m_Height));
+				pAction->SetSavedLayers(SavedLayers);
+			}
+		}
+
+		if(HasModifiedColor && !pLayer->IsEntitiesLayer())
+		{
+			const int PackedColor = PackColor(pLayer->m_Color);
+			pLayer->m_Color = UnpackColor(State.m_Color);
+			vpActions.push_back(std::make_shared<CEditorActionEditLayerTilesProp>(pEditorMap, GroupIndex, LayerIndex, ETilesProp::PROP_COLOR, PackedColor, State.m_Color));
+		}
+
+		pLayer->FlagModified(0, 0, pLayer->m_Width, pLayer->m_Height);
+	}
+	State.m_Modified = 0;
+
+	char aDisplay[256];
+	str_format(aDisplay, sizeof(aDisplay), Localize("Edit %d layers common property: %s", "Editor"), (int)vpLayers.size(), HasModifiedColor && HasModifiedSize ? Localize("color, size", "Editor") : (HasModifiedColor ? Localize("Color", "Editor") : Localize("size", "Editor")));
+	pEditorMap->m_EditorHistory.RecordAction(std::make_shared<CEditorActionBulk>(pEditorMap, vpActions, aDisplay));
+	return true;
+}
+
 CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropState &State, CEditorMap *pEditorMap, CUIRect *pToolbox, std::vector<std::shared_ptr<CLayerTiles>> &vpLayers, std::vector<int> &vLayerIndices)
 {
 	CEditor *pEditor = pEditorMap->Editor();
@@ -1210,83 +1300,8 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropSta
 		static int s_CommitButton = 0;
 		if(pEditor->DoButton_Editor(&s_CommitButton, Localize("Commit", "Editor"), 0, &Commit, BUTTONFLAG_LEFT, Localize("Apply the changes.", "Editor")))
 		{
-			bool HasModifiedSize = (State.m_Modified & SCommonPropState::MODIFIED_SIZE) != 0;
-			bool HasModifiedColor = (State.m_Modified & SCommonPropState::MODIFIED_COLOR) != 0;
-
-			if(HasModifiedSize)
-			{
-				// 撤销和重做会逐轴调整尺寸，期间也不能超过数据块的容量。
-				const auto SizeFits = [&](const auto &pLayer) {
-					const int MaxCells = MaxTileLayerCells(*pEditorMap, ResizeAffectsGameLayers(*pLayer));
-					return State.m_Width > 0 && State.m_Height > 0 &&
-					       TileLayerSizeFits(maximum(State.m_Width, pLayer->m_Width), maximum(State.m_Height, pLayer->m_Height), MaxCells);
-				};
-				if(!std::all_of(vpLayers.begin(), vpLayers.end(), SizeFits))
-				{
-					ShowTileLayerSizeError(pEditor);
-					return CUi::POPUP_KEEP_OPEN;
-				}
-			}
-
-			std::vector<std::shared_ptr<IEditorAction>> vpActions;
-			int j = 0;
-			int GroupIndex = pEditorMap->m_SelectedGroup;
-			for(auto &pLayer : vpLayers)
-			{
-				int LayerIndex = vLayerIndices[j++];
-				if(HasModifiedSize)
-				{
-					std::map<int, std::shared_ptr<CLayer>> SavedLayers;
-					SavedLayers[LAYERTYPE_TILES] = pLayer->Duplicate();
-					if(ResizeAffectsGameLayers(*pLayer))
-					{ // Need to save all entities layers when any entity layer
-						if(pEditorMap->m_pFrontLayer && !pLayer->m_HasFront)
-							SavedLayers[LAYERTYPE_FRONT] = pEditorMap->m_pFrontLayer->Duplicate();
-						if(pEditorMap->m_pTeleLayer && !pLayer->m_HasTele)
-							SavedLayers[LAYERTYPE_TELE] = pEditorMap->m_pTeleLayer->Duplicate();
-						if(pEditorMap->m_pSwitchLayer && !pLayer->m_HasSwitch)
-							SavedLayers[LAYERTYPE_SWITCH] = pEditorMap->m_pSwitchLayer->Duplicate();
-						if(pEditorMap->m_pSpeedupLayer && !pLayer->m_HasSpeedup)
-							SavedLayers[LAYERTYPE_SPEEDUP] = pEditorMap->m_pSpeedupLayer->Duplicate();
-						if(pEditorMap->m_pTuneLayer && !pLayer->m_HasTune)
-							SavedLayers[LAYERTYPE_TUNE] = pEditorMap->m_pTuneLayer->Duplicate();
-						if(!pLayer->m_HasGame)
-							SavedLayers[LAYERTYPE_GAME] = pEditorMap->m_pGameLayer->Duplicate();
-					}
-
-					int PrevW = pLayer->m_Width;
-					int PrevH = pLayer->m_Height;
-					pLayer->Resize(State.m_Width, State.m_Height);
-
-					if(PrevW != State.m_Width)
-					{
-						std::shared_ptr<CEditorActionEditLayerTilesProp> pAction;
-						vpActions.push_back(pAction = std::make_shared<CEditorActionEditLayerTilesProp>(pEditorMap, GroupIndex, LayerIndex, ETilesProp::PROP_WIDTH, PrevW, State.m_Width));
-						pAction->SetSavedLayers(SavedLayers);
-					}
-
-					if(PrevH != State.m_Height)
-					{
-						std::shared_ptr<CEditorActionEditLayerTilesProp> pAction;
-						vpActions.push_back(pAction = std::make_shared<CEditorActionEditLayerTilesProp>(pEditorMap, GroupIndex, LayerIndex, ETilesProp::PROP_HEIGHT, PrevH, State.m_Height));
-						pAction->SetSavedLayers(SavedLayers);
-					}
-				}
-
-				if(HasModifiedColor && !pLayer->IsEntitiesLayer())
-				{
-					const int PackedColor = PackColor(pLayer->m_Color);
-					pLayer->m_Color = UnpackColor(State.m_Color);
-					vpActions.push_back(std::make_shared<CEditorActionEditLayerTilesProp>(pEditorMap, GroupIndex, LayerIndex, ETilesProp::PROP_COLOR, PackedColor, State.m_Color));
-				}
-
-				pLayer->FlagModified(0, 0, pLayer->m_Width, pLayer->m_Height);
-			}
-			State.m_Modified = 0;
-
-			char aDisplay[256];
-			str_format(aDisplay, sizeof(aDisplay), Localize("Edit %d layers common property: %s", "Editor"), (int)vpLayers.size(), HasModifiedColor && HasModifiedSize ? Localize("color, size", "Editor") : (HasModifiedColor ? Localize("Color", "Editor") : Localize("size", "Editor")));
-			pEditorMap->m_EditorHistory.RecordAction(std::make_shared<CEditorActionBulk>(pEditorMap, vpActions, aDisplay));
+			if(!ApplyCommonProperties(State, pEditorMap, vpLayers, vLayerIndices))
+				return CUi::POPUP_KEEP_OPEN;
 		}
 	}
 	else
