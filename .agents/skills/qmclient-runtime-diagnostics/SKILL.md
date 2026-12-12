@@ -47,6 +47,11 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 - `--zoom-cycle` 在采样期 1/3、2/3 处发 `zoom 0`/`zoom 20`（已抓帧确认回放内生效），`--set cl_smooth_zoom_time=<ms>` 控制平滑时长；报告 `frames_by_phase` 按当前生效 zoom 状态分桶（起始桶 `zoom 10 (initial)`），秒级时间戳容差 1s，相位太短（<5s）切分不可靠。
 - `--inject-chat N`（仅 connect 模式）采样期内经服务端 `say`/`broadcast` 交替注入 N 条（含中文长句），触发文本冷渲染；demo 模式无服务端聊天链路，该参数会被跳过（报告 `phases` 里没有 `chat_*` 标注即可判定未注入）。
 
+## 帧结构计数：开关效应在噪声内（P3 实测，2026-12-12）
+
+- 基线 vs `cl_text_entities=0` 两张回放帧（`convert` XML 数 chunk）：DrawIndexed 734/735、BindPipeline 295/299、BindDescriptorSets 626/624、PushConstants 1423/1426、RenderPass 8/8——差异 ±0.5% 即帧间噪声，实体文字层对提交结构无可测贡献。
+- 能数出结构、答不了时间：要定位“哪一帧变慢”仍需 Tracy 时间线（P4 未立项）。两帧 XML 原件与 `.rdc` 在 `tmp/p3/`（临时区，可清理后重抓）。
+
 ## 图层 A/B：阶段行口径测不出层开销（P2 实测，2026-12-12）
 
 - 四轮同负载对比（基线 283 行 / 关实体文字 316 行 / 关背景瓦片 306 行 / 关 HUD 261 行）：关掉图层后行数没有干净下降，关实体文字反而多——阈值过滤的事件计数受轮间启动抖动主导，±10% 是噪声不是效应。
