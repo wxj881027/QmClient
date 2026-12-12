@@ -994,7 +994,7 @@ fragment float4 qmclient_gaussian_blur_fragment(SMetalVertexOut Input [[stage_in
 	const float2 Texel = Uniforms.m_TexelOffsetRadius.xy;
 	if(Mode == 1)
 	{
-		const float Step = Pass == 0 ? 1.5 : 2.5;
+		const float Step = float(Pass) + 0.5;
 		const float2 Offset = Texel * Step;
 		return (Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, Offset.y)) +
 			Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, Offset.y)) +

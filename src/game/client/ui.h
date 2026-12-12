@@ -88,21 +88,17 @@ inline CUIRect QmUiSquareIconButtonRect(const CUIRect &Rect)
 
 constexpr int UiGaussianBlurTargetDimension(int ScreenDimension)
 {
-	return ScreenDimension > 0 ? (ScreenDimension + 3) / 4 : 0;
+	return ScreenDimension > 0 ? ScreenDimension / 2 + ScreenDimension % 2 : 0;
 }
 
-// 噪点模式需要把最终模糊目标保持在原生像素（超 2560 时等比半分辨率），
-// 避免 1/4 缓冲放大后把磨砂颗粒糊成粗大色块；其余模式维持 1/4 尺寸。
+// 长边不超过 2560 时，噪点按原生像素生成，避免放大磨砂颗粒。
+// 其余情况与模糊源同尺寸，宽高均为屏幕的一半。
 constexpr ivec2 UiBlurDestinationSize(int ScreenWidth, int ScreenHeight, IGraphics::EBlurMode Mode)
 {
 	if(ScreenWidth <= 0 || ScreenHeight <= 0)
 		return ivec2(0, 0);
-	if(Mode == IGraphics::EBlurMode::NOISE)
-	{
-		if(ScreenWidth > 2560 || ScreenHeight > 2560)
-			return ivec2((ScreenWidth + 1) / 2, (ScreenHeight + 1) / 2);
+	if(Mode == IGraphics::EBlurMode::NOISE && ScreenWidth <= 2560 && ScreenHeight <= 2560)
 		return ivec2(ScreenWidth, ScreenHeight);
-	}
 	return ivec2(UiGaussianBlurTargetDimension(ScreenWidth), UiGaussianBlurTargetDimension(ScreenHeight));
 }
 

@@ -19,6 +19,7 @@
 #include <test/test.h>
 
 #include <array>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -424,21 +425,28 @@ TEST(UiV2Layout, ScoreboardSoundMuteVerticalButtons)
 	EXPECT_FLOAT_EQ(vChildren[8].m_Box.m_Y, 208.0f);
 }
 
-TEST(QmGaussianBlurRender, TargetUsesQuarterResolutionAndRoundsUp)
+TEST(QmGaussianBlurRender, TargetUsesHalfResolutionAndRoundsUp)
 {
-	EXPECT_EQ(UiGaussianBlurTargetDimension(1920), 480);
-	EXPECT_EQ(UiGaussianBlurTargetDimension(1080), 270);
-	EXPECT_EQ(UiGaussianBlurTargetDimension(1081), 271);
+	EXPECT_EQ(UiGaussianBlurTargetDimension(3840), 1920);
+	EXPECT_EQ(UiGaussianBlurTargetDimension(2160), 1080);
+	EXPECT_EQ(UiGaussianBlurTargetDimension(1081), 541);
 	EXPECT_EQ(UiGaussianBlurTargetDimension(1), 1);
 	EXPECT_EQ(UiGaussianBlurTargetDimension(0), 0);
+	EXPECT_EQ(UiGaussianBlurTargetDimension(-1), 0);
+	constexpr int MaxDimension = std::numeric_limits<int>::max();
+	EXPECT_EQ(UiGaussianBlurTargetDimension(MaxDimension), MaxDimension / 2 + 1);
 }
 
 TEST(QmGaussianBlurRender, DestinationSizeDependsOnModeAndScreenDimensions)
 {
 	using EBlurMode = IGraphics::EBlurMode;
-	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::GAUSSIAN), ivec2(480, 270));
-	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::KAWASE), ivec2(480, 270));
-	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::DUAL), ivec2(480, 270));
+	for(const auto Mode : {EBlurMode::GAUSSIAN, EBlurMode::KAWASE, EBlurMode::DUAL})
+	{
+		SCOPED_TRACE(static_cast<int>(Mode));
+		EXPECT_EQ(UiBlurDestinationSize(1920, 1080, Mode), ivec2(960, 540));
+		EXPECT_EQ(UiBlurDestinationSize(3840, 2160, Mode), ivec2(1920, 1080));
+		EXPECT_EQ(UiBlurDestinationSize(1921, 1081, Mode), ivec2(961, 541));
+	}
 	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::NOISE), ivec2(1920, 1080));
 	EXPECT_EQ(UiBlurDestinationSize(2560, 1440, EBlurMode::NOISE), ivec2(2560, 1440));
 	EXPECT_EQ(UiBlurDestinationSize(3840, 2160, EBlurMode::NOISE), ivec2(1920, 1080));

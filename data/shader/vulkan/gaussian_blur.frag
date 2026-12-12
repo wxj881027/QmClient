@@ -39,7 +39,7 @@ void main()
 {
 	if(gBlur.gMode == 1)
 	{
-		float Step = gBlur.gPass == 0 ? 1.5 : 2.5;
+		float Step = float(gBlur.gPass) + 0.5;
 		vec2 Offset = gBlur.gTexelOffset * Step;
 		FragClr = (texture(gTextureSampler, texCoord + vec2(Offset.x, Offset.y)) +
 			texture(gTextureSampler, texCoord + vec2(-Offset.x, Offset.y)) +

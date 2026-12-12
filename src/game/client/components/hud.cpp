@@ -1286,7 +1286,7 @@ IGraphics::CRenderTargetHandle CHud::MediaIslandBlurBackdrop()
 {
 	if(!QmHudMediaIslandShouldPrepareBackdropBlur(g_Config.m_QmHudIslandBgOpacity, g_Config.m_QmGaussianBlur != 0) || !Graphics()->HasMediaIslandSdf())
 		return IGraphics::CRenderTargetHandle();
-	// HUD 不再自行捕获交换链：共享背景层已冻结，按需触发 1/4 降采样/模糊即可。
+	// 共享背景层已冻结，HUD 按需复用本帧模糊，无需自行捕获交换链。
 	Ui()->PrepareGaussianBlur();
 	if(!Ui()->GaussianBlurTargetReady())
 		return IGraphics::CRenderTargetHandle();
