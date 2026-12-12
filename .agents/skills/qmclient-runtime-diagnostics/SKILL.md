@@ -46,7 +46,9 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 
 - 构建：`-DQMCLIENT_ENABLE_TRACY=ON`（默认关；关时零依赖、宏为空转，2026-12-12 双路径均编译验证）。依赖经 FetchContent 拉 v0.15.0（`cmake/Download_Tracy_CMakeLists.txt.in`，与 benchmark 同模式）；客户端与抓帧工具版本必须一致（0.11 客户端连 0.15 工具会协议拒绝）。
 - 运行：配置 `qm_tracy 1`（默认 0），与 `qm_perf` 并存（职责不同：Tracy 给逐帧时间线，`qm_perf` 给阶段阈值统计）。埋点：主循环 FrameMark（`CClient::Run` 每迭代）、`GraphicsSwap`、`GameClientUpdate`、`GameClientRender`、`VkPresent`（Vulkan 呈现调用）。条件构造保证 `qm_tracy=0` 时近零开销；源位置必须是每调用点静态常量（实例成员会被 Tracy 按指针去重读到悬空数据，已实测踩坑）。
-- 抓取：`tracy-capture -o out.tracy -f -s <秒>` 连本机 8086；统计：`tracy-csvexport out.tracy`（本机 scoop 装 0.15.0）。实测一轮（回放 8s）：Frames 1765、Zones 5346；GraphicsSwap 均值 7.4µs、VkPresent 均值 218µs、GameClientUpdate 均值 125µs；同轮 `qm_perf` 215 行可互证（帧数与阶段行同期）。
+- 抓取：`tracy-capture -o out.tracy -f -s <秒>` 连本机 8086；统计：`tracy-csvexport out.tracy`（`--frames` 看帧集、截尾均值 `-t=99` 避启动尖峰、`-u -f <区名>` 逐事件落点找尖峰帧）。实测一轮（回放 8s）：Frames 1765、Zones 5346；GraphicsSwap 均值 7.4µs、VkPresent 均值 218µs、GameClientUpdate 中位 90µs。
+- 尖峰定位（2026-12-12）：逐事件落点显示 GameClientUpdate 全程仅 2 帧 >2ms，最大 5.13ms 出现在启动后 3.49s——是加载尾巴不是持续卡顿；不要拿单帧最大值当“明显瓶颈”引用，先看时间戳位置。
+- 呈现模式 A/B（`gfx_vulkan_present_mode` 2=mailbox / 3=fifo，2026-12-12）：两轮 8s 的 VkPresent 截尾均值 FIFO 47.7µs / MAILBOX 179µs，GraphicsSwap 与 Update 无实质差；后台窗口下呈现不形成背压，**输入延迟差异测不出来**（需 input→photon 量测，不在现有工装内），不要据此选模式定论。
 - 协作者口径：**CI 不开**——`.github/workflows/*` 均不传 `QMCLIENT_ENABLE_TRACY`，保持默认关（不引入构建期网络拉取与版本耦合）。协作者本地开启需：装 Tracy 0.15.x 抓帧工具（`scoop install tracy`）、配置时允许 FetchContent 拉源码（或预置 `tracy-src`）；工具大版本与客户端库不一致会协议拒绝连接，按报错对齐版本即可。
 
 ## 压力负载：demo 回放与配置 A/B
