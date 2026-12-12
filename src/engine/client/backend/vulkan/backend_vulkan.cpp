@@ -99,6 +99,7 @@ namespace vulkan_memory
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/client/qm_tracy.h>
+#include <engine/client/qm_tracy_gpu.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
@@ -1253,6 +1254,13 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	std::chrono::nanoseconds m_FrameProfileStartTime = 0ns;
 	uint64_t m_LastFrameProfileLogFrame = 0;
 	VkQueryPool m_FrameTimestampQueryPool = VK_NULL_HANDLE;
+#if defined(QMCLIENT_TRACY_ENABLED)
+	// Tracy GPU 上下文（per-pass GPU 时间）：仅构建开启且启动时 qm_tracy 开启才创建，
+	// 创建失败保持空，下面的 QM_GPU_ZONE 全部空转。中途开关配置不中途创建/销毁（避免池生命周期竞态）。
+	tracy::VkCtx *m_pTracyVkCtx = nullptr;
+	tracy::VkCtxScope *m_pTracyGpuFrameScope = nullptr;
+	tracy::VkCtxScope *m_pTracyGpuRtScope = nullptr;
+#endif
 	std::vector<bool> m_vFrameTimestampQueriesPending;
 	struct SMemoryTimestampQuery
 	{
@@ -2905,6 +2913,10 @@ protected:
 		if(!FlushSwapRenderPass(false))
 			return false;
 		m_SwapRenderPassActive = false;
+#if defined(QMCLIENT_TRACY_ENABLED)
+		delete m_pTracyGpuFrameScope;
+		m_pTracyGpuFrameScope = nullptr;
+#endif
 		EndFrameTimestampQuery(CommandBuffer);
 
 		bool CaptureSnapshot = m_PresentedSnapshotRequested;
@@ -2921,6 +2933,11 @@ protected:
 		if(CaptureSnapshot && !RecordPresentedSnapshot(CommandBuffer))
 			return false;
 
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// GPU 区结果回收：Collect 会把查询池重置录进缓冲，必须在 End 之前调用。
+		if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled())
+			m_pTracyVkCtx->Collect(CommandBuffer);
+#endif
 		if(!CheckVulkanResult(vkEndCommandBuffer(CommandBuffer), GFX_ERROR_TYPE_RENDER_RECORDING, "vkEndCommandBuffer (frame) failed."))
 			return false;
 
@@ -3167,6 +3184,14 @@ protected:
 		if(!CheckVulkanResult(vkBeginCommandBuffer(CommandBuffer, &BeginInfo), GFX_ERROR_TYPE_RENDER_RECORDING, "vkBeginCommandBuffer (frame) failed."))
 			return false;
 		BeginFrameTimestampQuery(CommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// 整帧 GPU 区：与 BeginFrameTimestampQuery 同起点，Execute 侧配对结束。
+		if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled() && m_pTracyGpuFrameScope == nullptr)
+		{
+			static constexpr tracy::SourceLocationData s_GpuFrameLoc{"GpuFrame", "", __FILE__, __LINE__, 0};
+			m_pTracyGpuFrameScope = new tracy::VkCtxScope(m_pTracyVkCtx, &s_GpuFrameLoc, CommandBuffer, true);
+		}
+#endif
 
 		BeginSwapRenderPass(m_VKRenderPass);
 		for(size_t RenderThreadIndex = 0; RenderThreadIndex < m_vDrawCommandStates.size(); ++RenderThreadIndex)
@@ -6643,6 +6668,13 @@ public:
 
 	void DestroyCommandPool()
 	{
+#if defined(QMCLIENT_TRACY_ENABLED)
+		if(m_pTracyVkCtx != nullptr)
+		{
+			tracy::DestroyVkContext(m_pTracyVkCtx);
+			m_pTracyVkCtx = nullptr;
+		}
+#endif
 		for(auto &CommandPool : m_vCommandPools)
 		{
 			if(CommandPool != VK_NULL_HANDLE)
@@ -7833,6 +7865,25 @@ public:
 
 		if(!CreateCommandBuffers())
 			return -1;
+
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// Tracy GPU 上下文：借池 0 的一次性缓冲完成查询池重置提交（构造内自带 submit+wait）。
+		// 失败不阻断启动，仅 GPU 区整体空转（CPU 区不受影响）。
+		if(m_pTracyVkCtx == nullptr && qm_tracy::Enabled())
+		{
+			VkCommandBuffer Scratch = VK_NULL_HANDLE;
+			VkCommandBufferAllocateInfo ScratchInfo{};
+			ScratchInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+			ScratchInfo.commandPool = m_vCommandPools[0];
+			ScratchInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+			ScratchInfo.commandBufferCount = 1;
+			if(vkAllocateCommandBuffers(m_VKDevice, &ScratchInfo, &Scratch) == VK_SUCCESS)
+			{
+				m_pTracyVkCtx = tracy::CreateVkContext(m_VKInstance, m_VKGPU, m_VKDevice, m_VKGraphicsQueue, Scratch, vkGetInstanceProcAddr, vkGetDeviceProcAddr, false);
+				vkFreeCommandBuffers(m_VKDevice, m_vCommandPools[0], 1, &Scratch);
+			}
+		}
+#endif
 
 		if(!CreateSyncObjects())
 			return -1;

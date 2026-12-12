@@ -3369,6 +3369,7 @@ if(CLIENT)
     qm_hang_diagnostics.h
     qm_tracy.cpp
     qm_tracy.h
+    qm_tracy_gpu.h
     qm_graphics_diagnostics.h
     qm_storage_mode.h
     demoedit.cpp

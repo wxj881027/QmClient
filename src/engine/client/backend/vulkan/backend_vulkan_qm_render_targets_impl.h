@@ -251,6 +251,7 @@ inline bool CCommandProcessorFragment_Vulkan::FlushSwapRenderPass(bool PreserveM
 		Info.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
 		Info.clearValueCount = Load ? 0 : 1;
 		Info.pClearValues = &m_SwapPassClearColor;
+		QM_TRACY_GPU_ZONE(_qm_gpu_swap_pass, m_pTracyVkCtx, CommandBuffer, "GpuSwapPass");
 		vkCmdBeginRenderPass(CommandBuffer, &Info, VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS);
 		if(!ExecutePendingRenderThreadCommandBuffers(CommandBuffer))
 			return false;
@@ -538,6 +539,14 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	RenderPassInfo.clearValueCount = Target.m_HasDepth ? (Multisampled ? 3u : 2u) : 1u;
 	RenderPassInfo.pClearValues = aClearValues.data();
 	vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+#if defined(QMCLIENT_TRACY_ENABLED)
+	// 离屏 RT 区跨 Begin/End 两函数，用成员指针持有（Begin 处创建、End 处析构）。
+	if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled() && m_pTracyGpuRtScope == nullptr)
+	{
+		static constexpr tracy::SourceLocationData s_GpuRtLoc{"GpuRenderTarget", "", __FILE__, __LINE__, 0};
+		m_pTracyGpuRtScope = new tracy::VkCtxScope(m_pTracyVkCtx, &s_GpuRtLoc, CommandBuffer, true);
+	}
+#endif
 
 	m_SavedHasDynamicViewport = m_HasDynamicViewport;
 	m_SavedDynamicViewportOffset = m_DynamicViewportOffset;
@@ -563,6 +572,10 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CComman
 		return true;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
 	vkCmdEndRenderPass(CommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+	delete m_pTracyGpuRtScope;
+	m_pTracyGpuRtScope = nullptr;
+#endif
 	m_In3DPass = false;
 	SRenderTarget &Target = m_vRenderTargets[m_ActiveRenderTargetId];
 	// 多采样 render pass 在结束子通道时已完成 resolve，resolve 图从此可被采样；
@@ -859,6 +872,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	if(m_HasError)
 		return false;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
+	QM_TRACY_GPU_ZONE(_qm_gpu_blur, m_pTracyVkCtx, CommandBuffer, "GpuGaussianBlur");
 	if(!ExecutePendingRenderThreadCommandBuffers(CommandBuffer))
 		return false;
 	CCommandBuffer::SState State{};

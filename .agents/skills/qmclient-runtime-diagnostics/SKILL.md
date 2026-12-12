@@ -49,6 +49,7 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - 抓取：`tracy-capture -o out.tracy -f -s <秒>` 连本机 8086；统计：`tracy-csvexport out.tracy`（`--frames` 看帧集、截尾均值 `-t=99` 避启动尖峰、`-u -f <区名>` 逐事件落点找尖峰帧）。实测一轮（回放 8s）：Frames 1765、Zones 5346；GraphicsSwap 均值 7.4µs、VkPresent 均值 218µs、GameClientUpdate 中位 90µs。
 - 尖峰定位（2026-12-12）：逐事件落点显示 GameClientUpdate 全程仅 2 帧 >2ms，最大 5.13ms 出现在启动后 3.49s——是加载尾巴不是持续卡顿；不要拿单帧最大值当“明显瓶颈”引用，先看时间戳位置。
 - 呈现模式 A/B（`gfx_vulkan_present_mode` 2=mailbox / 3=fifo，2026-12-12）：两轮 8s 的 VkPresent 截尾均值 FIFO 47.7µs / MAILBOX 179µs，GraphicsSwap 与 Update 无实质差；后台窗口下呈现不形成背压，**输入延迟差异测不出来**（需 input→photon 量测，不在现有工装内），不要据此选模式定论。
+- Vulkan GPU 区（已集成）：`GpuFrame`（整帧跨 Prepare/Execute 配对）/`GpuSwapPass`/`GpuGaussianBlur`/`GpuRenderTarget` 四区，`tracy-csvexport -g` 导出逐事件、按名聚合。关键坑：`VkCtx::Collect` 会把查询池重置**录进命令缓冲**，必须在 `vkEndCommandBuffer` 之前调用（放提交点会录进已结束缓冲）；上下文在 Init 期创建（借池 0 scratch 缓冲提交重置），仅启动时 `qm_tracy=1` 才创建，中途改配置不中途建/毁。per-pass 实测：SwapPass 385µs 占 48%、RT+Blur 合计 ~143µs（模糊仅 4%，非大头）、区外间隙 ~270µs。
 - 协作者口径：**CI 不开**——`.github/workflows/*` 均不传 `QMCLIENT_ENABLE_TRACY`，保持默认关（不引入构建期网络拉取与版本耦合）。协作者本地开启需：装 Tracy 0.15.x 抓帧工具（`scoop install tracy`）、配置时允许 FetchContent 拉源码（或预置 `tracy-src`）；工具大版本与客户端库不一致会协议拒绝连接，按报错对齐版本即可。
 
 ## 压力负载：demo 回放与配置 A/B
