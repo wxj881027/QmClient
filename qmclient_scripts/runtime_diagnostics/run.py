@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Runtime diagnostics: spawn client+server, record qm_perf frames, optional RenderDoc capture.
+
+独立 tmp 工作区跑一轮：启服务端→启客户端（Vulkan、窗口化）→连接→sleep --duration→
+回收客户端日志里的 qm_perf 帧行并汇总分布；--renderdoc 时额外注入抓一帧。
+输出落 tmp/runtime-diagnostics/run-<id>/（report.json + 原始日志 + 抓帧文件）。
+进程启停复用 integration 脚手架（ddnet_integration 的 TestEnvironment/Client/Server），
+不另写一套进程管理。
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "qmclient_scripts" / "integration"))
+import ddnet_integration  # noqa: E402
+
+
+def _find_renderdoccmd() -> str | None:
+	candidates = [
+		shutil.which("renderdoccmd"),
+		str(REPO_ROOT.parent / "renderdoc" / "current" / "bin" / "renderdoccmd.exe"),
+		"D:\\Scoop\\apps\\renderdoc\\current\\bin\\renderdoccmd.exe",
+		"D:\\Scoop\\apps\\renderdoc\\1.47\\renderdoccmd.exe",
+	]
+	for candidate in candidates:
+		if candidate and Path(candidate).is_file():
+			return candidate
+	return shutil.which("renderdoccli")
+
+
+def _frame_rows(lines: list[str]) -> list[str]:
+	# qm_perf 阶段行格式（perf_logging.h）：stage=<名> duration_ms=<值> frame=<id> session=<id>
+	return [line for line in lines if "duration_ms" in line]
+
+
+def summarize_frames(rows: list[str]) -> dict:
+	"""只统计明确的帧耗时数值行；格式未知时如实返回行数与前 5 行样本，不臆测列义。"""
+	import re
+
+	numbers: list[float] = []
+	stage_buckets: dict[str, list[float]] = {}
+	for row in rows:
+		# 日志有两份书写：纯文本 stage=<名> duration_ms=<值> 与 JSON "duration_ms":<值>
+		match = re.search(r'"?duration_ms"?\s*[:=]\s*"?([0-9]+(?:\.[0-9]+)?)', row)
+		if not match:
+			continue
+		value = float(match.group(1))
+		numbers.append(value)
+		stage_match = re.search(r'"stage"\s*:\s*"([^"]+)"|stage=([^\s"]+)', row)
+		if stage_match:
+			stage = stage_match.group(1) or stage_match.group(2)
+			stage_buckets.setdefault(stage, []).append(value)
+	result: dict = {"matched_rows": len(rows), "numeric_samples": len(numbers), "sample_rows": rows[:5]}
+	if numbers:
+		sorted_nums = sorted(numbers)
+		def pct(p: float) -> float:
+			return sorted_nums[min(int(p * len(sorted_nums)), len(sorted_nums) - 1)]
+		result.update({
+			"min_ms": sorted_nums[0], "median_ms": pct(0.5), "p95_ms": pct(0.95),
+			"max_ms": sorted_nums[-1], "mean_ms": round(sum(numbers) / len(numbers), 3),
+			"by_stage": {
+				stage: {"samples": len(values), "median_ms": sorted(values)[len(values) // 2], "max_ms": max(values)}
+				for stage, values in stage_buckets.items()
+			},
+		})
+	return result
+
+
+
+def _send_f12_to_client(pid: int) -> bool:
+	"""向桌面合成一次真实 F12 按键并尝试把客户端窗口带到前台。
+
+	RenderDoc 的 Vulkan 层在 Present 钩子里轮询 GetAsyncKeyState(VK_F12)，
+	PostMessage 只进消息队列、不改异步键状态。SendInput 必须给出正确的
+	x64 INPUT 布局（40 字节：type@0、wVk@8、dwFlags@12、dwExtraInfo@24），
+	cbSize 不符时系统直接拒绝。代价：这次按键是真实桌面输入（明示于日志），频率为每轮诊断至多一次。"""
+	if os.name != "nt":
+		return False
+	try:
+		import struct as _struct
+
+		kernel32 = ctypes.windll.kernel32
+		user32 = ctypes.windll.user32
+		kernel32.GetLastError.restype = ctypes.c_ulong
+		user32.SendInput.argtypes = [ctypes.c_uint, ctypes.c_void_p, ctypes.c_int]
+		user32.SendInput.restype = ctypes.c_uint
+
+		hwnd = _find_visible_window(pid)
+		if hwnd:
+			_attach_foreground(hwnd)
+
+		# 按住约 0.5 秒再释放：RenderDoc 在 Present 钩子里轮询异步键当前是否按下，
+		# 瞬时按下+释放可能整段落在两帧之间被错过。
+		down = ctypes.create_string_buffer(40)
+		_struct.pack_into("<I", down, 0, 1)
+		_struct.pack_into("<H", down, 8, 0x7B)  # wVk = VK_F12
+		up = ctypes.create_string_buffer(40)
+		_struct.pack_into("<I", up, 0, 1)
+		_struct.pack_into("<H", up, 8, 0x7B)
+		_struct.pack_into("<I", up, 12, 0x0002)  # KEYEVENTF_KEYUP
+		if user32.SendInput(1, ctypes.byref(down), 40) != 1:
+			return False
+		time.sleep(0.5)
+		return user32.SendInput(1, ctypes.byref(up), 40) == 1
+	except Exception:
+		return False
+
+
+def _renderdoc_capture_second_client(renderdoc_cmd, client_exe, build_dir, server_port, out_dir) -> tuple[str, str]:
+	"""经 renderdoccmd capture 拉起第二个客户端连同一服务器并抓一帧（已实测路径）。
+
+	inject 已运行进程在本机未挂上钩子（日志只有 Injecting into PID、无后续），而
+	capture 启动路径实测可抓（cap_frame<N>.rdc）。第二个客户端需要自己的隔离存储
+	根（QMCLIENT_TEST_STORAGE_ROOT），与脚手架客户端分开；F12 经 SendInput 合成。
+	返回 (capture_file, error)。"""
+	template = out_dir / "capture"
+	storage_root = (out_dir / "capture-storage").resolve()
+	storage_root.mkdir(parents=True, exist_ok=True)
+	env = dict(os.environ)
+	env["QMCLIENT_TEST_STORAGE_ROOT"] = str(storage_root)
+	proc = subprocess.Popen(
+		[renderdoc_cmd, "capture", "-c", str(template), str(client_exe),
+		 "gfx_backend Vulkan", "gfx_fullscreen 0", "cl_save_settings 0",
+		 "cl_input_fifo rdprobe_fifo", f"connect localhost:{server_port}"],
+		stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
+		cwd=str(storage_root),
+	)
+	child_pid = 0
+	try:
+		# 等渲染循环跑起来再发 F12；探针实测约十余秒可抓。
+		time.sleep(6)
+		child_pid = _find_newest_ddnet_pid(exclude=proc.pid)
+		sent = _send_f12_to_client(child_pid) if child_pid else False
+		time.sleep(4)
+	finally:
+		try:
+			proc.kill()
+			out, _ = proc.communicate(timeout=10)
+		except Exception:
+			out = ""
+		if child_pid:
+			subprocess.run(["powershell", "-NoProfile", "-Command", f"Stop-Process -Id {child_pid} -Force -ErrorAction SilentlyContinue"], capture_output=True)
+	(out_dir / "renderdoc-capture.log").write_text(out or "", encoding="utf-8")
+	matches = sorted(out_dir.glob("capture_frame*.rdc")) if out_dir.is_dir() else []
+	if matches:
+		return str(matches[-1]), ""
+	return "", "未生成 .rdc（renderdoccmd capture 路径未抓到帧，见 renderdoc-capture.log）"
+
+
+def _find_newest_ddnet_pid(exclude: int) -> int:
+	out = subprocess.run(
+		["powershell", "-NoProfile", "-Command",
+		 "Get-Process DDNet -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 3 -ExpandProperty Id"],
+		capture_output=True, text=True,
+	).stdout
+	for line in out.splitlines():
+		line = line.strip()
+		if line.isdigit() and int(line) != exclude:
+			return int(line)
+	return 0
+
+
+def _find_visible_window(pid: int) -> int:
+	user32 = ctypes.windll.user32
+	found: list[int] = []
+
+	def _cb(hwnd, _lparam):
+		owner = ctypes.c_ulong(0)
+		user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+		if owner.value == pid and user32.IsWindowVisible(hwnd):
+			found.append(hwnd)
+			return False
+		return True
+
+	Callback = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+	callback = Callback(_cb)  # 持有引用到枚举结束，否则回调对象被回收
+	user32.EnumWindows(callback, 0)
+	return found[0] if found else 0
+
+
+def _attach_foreground(hwnd: int) -> None:
+	user32 = ctypes.windll.user32
+	kernel32 = ctypes.windll.kernel32
+	fg = user32.GetForegroundWindow()
+	if not fg or fg == hwnd:
+		return
+	fg_thread = user32.GetWindowThreadProcessId(fg, None)
+	win_thread = user32.GetWindowThreadProcessId(hwnd, None)
+	cur_thread = kernel32.GetCurrentThreadId()
+	if fg_thread and win_thread and cur_thread:
+		user32.AttachThreadInput(cur_thread, fg_thread, True)
+		user32.AttachThreadInput(cur_thread, win_thread, True)
+		user32.SetForegroundWindow(hwnd)
+		user32.AttachThreadInput(cur_thread, fg_thread, False)
+		user32.AttachThreadInput(cur_thread, win_thread, False)
+
+
+def main() -> int:
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
+	parser.add_argument("--duration", type=float, required=True, help="进游戏后的采样时长（秒），必填")
+	parser.add_argument("--map", default="dm1")
+	parser.add_argument("--renderdoc", action="store_true", help="连接后注入 RenderDoc 抓一帧")
+	parser.add_argument("--output-dir", type=Path, default=None)
+	args = parser.parse_args()
+
+	build_dir = args.build_dir.resolve()
+	client_exe = build_dir / "DDNet.exe" if os.name == "nt" else build_dir / "DDNet"
+	server_exe = build_dir / ("DDNet-Server.exe" if os.name == "nt" else "DDNet-Server")
+	for exe in (client_exe, server_exe):
+		if not exe.is_file():
+			raise SystemExit(f"构建产物不存在：{exe}")
+
+	run_id = hashlib.sha1(f"{time.time()}-{os.getpid()}".encode()).hexdigest()[:8]
+	out_dir = (args.output_dir or REPO_ROOT / "tmp" / "runtime-diagnostics" / f"run-{run_id}").resolve()
+	out_dir.mkdir(parents=True, exist_ok=True)
+	tmp_dir = out_dir / "work"
+	tmp_dir.mkdir(parents=True, exist_ok=True)
+
+	renderdoc_cmd = _find_renderdoccmd() if args.renderdoc else None
+	if args.renderdoc and not renderdoc_cmd:
+		raise SystemExit("--renderdoc 需要 renderdoccmd（scoop install renderdoc），未找到")
+
+	runner = ddnet_integration.TestRunner(
+		ddnet=str(client_exe),
+		ddnet_server=str(server_exe),
+		ddnet_mastersrv=None,
+		repo_dir=str(REPO_ROOT),
+		dir=str(build_dir),
+		valgrind_memcheck=False,
+		keep_tmpdirs=True,
+		timeout_multiplier=1.0,
+	)
+	env = ddnet_integration.TestEnvironment(runner, "runtime-diagnostics", str(tmp_dir), timeout=600)
+	capture_file = ""
+	capture_error = ""
+	try:
+		server = env.server(["sv_map", args.map])
+		client = env.client([
+			"gfx_backend Vulkan",
+			"gfx_fullscreen 0",
+			"qm_perf 1",
+			"qm_perf_auto_record 1",
+		])
+		server.wait_for_startup(timeout=30)
+		client.wait_for_startup(timeout=30)
+		client.command(f"connect localhost:{server.port}")
+		server.wait_for_log_prefix("server: player has entered the game", timeout=30)
+		time.sleep(args.duration)
+		if args.renderdoc:
+			capture_file, capture_error = _renderdoc_capture_second_client(
+				renderdoc_cmd, client_exe, build_dir, server.port, out_dir
+			)
+	finally:
+		try:
+			client.exit()
+		except Exception:
+			pass
+		try:
+			server.exit()
+		except Exception:
+			pass
+		env.kill_all()
+
+	# qm_perf 阶段行写到客户端自己的日志文件，不进 stdout/stderr（见 perf_logging.h），
+	# 路径从客户端日志首行得知或直接扫 dumps/QmClient_Perf/ 取最新一份。
+	perf_logs = sorted(tmp_dir.glob("dumps/QmClient_Perf/*.log"), key=lambda x: x.stat().st_mtime)
+	perf_log_path = perf_logs[-1] if perf_logs else None
+	perf_lines: list[str] = []
+	if perf_log_path is not None:
+		perf_lines = perf_log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+		shutil.copyfile(perf_log_path, out_dir / perf_log_path.name)
+	rows = _frame_rows(perf_lines)
+	(out_dir / "client.stderr.log").write_text("\n".join(client.full_stderr), encoding="utf-8") if 'client' in dir() else None
+	(out_dir / "client.stdout.log").write_text("\n".join(client.full_stdout), encoding="utf-8") if 'client' in dir() else None
+	report = {
+		"run_id": run_id,
+		"condition": {
+			"client_exe": str(client_exe),
+			"client_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(client_exe.stat().st_mtime)),
+			"map": args.map, "duration_s": args.duration, "backend": "Vulkan",
+			"window": "windowed (gfx_fullscreen 0)", "qm_perf_threshold": "production default (20-400ms clamp, see perf_logging.h)",
+		},
+		"frames": summarize_frames(rows),
+		"perf_log": perf_log_path.name if perf_log_path is not None else "",
+		"renderdoc": {"requested": args.renderdoc, "capture_file": capture_file if Path(capture_file).is_file() else "", "error": capture_error},
+	}
+	(out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+	print(json.dumps(report, ensure_ascii=False, indent=2))
+	print(f"报告已写入: {out_dir / 'report.json'}")
+	return 1 if (args.renderdoc and not report["renderdoc"]["capture_file"]) else 0
+
+
+if __name__ == "__main__":
+	raise SystemExit(main())

@@ -56,5 +56,6 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 | 代码审查、深度质量审计、发布风险审查             | `.agents/skills/qmclient-code-review/SKILL.md`                    |
 | `Localize` 文案、翻译链与术语同步              | `.agents/skills/qmclient-i18n-workflow/SKILL.md`                  |
 | 提交、PR、版本号与发布通道                       | `.agents/skills/qmclient-git-commit/SKILL.md`                     |
+| 运行时帧率、卡顿、Vulkan 抓帧诊断               | `.agents/skills/qmclient-runtime-diagnostics/SKILL.md`            |
 | 新建、更新或归档文档 / HTML 汇报                 | `docs/AGENTS.md`                                                  |
 | 维护规则或调用项目脚本                           | `.agents/README.md` / `qmclient_scripts/scripts_overview.md`    |

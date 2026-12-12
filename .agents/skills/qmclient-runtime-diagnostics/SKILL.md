@@ -1,0 +1,48 @@
+---
+name: qmclient-runtime-diagnostics
+description: QmClient 客户端运行时性能诊断：按症状在 qm_perf 帧日志、CPU 微基准、RenderDoc 抓帧三条路径间选路并记录可比条件。用户报告帧率低、卡顿、Vulkan 优化或要求运行时实测时使用。
+---
+
+# QmClient 运行时诊断
+
+定位"进游戏后帧率/卡顿/Vulkan 开销"类问题。先选路径再采集：路径选错时数字再密也没有归因价值。
+
+## 路径选路
+
+| 症状 | 路径 | 工具 |
+|---|---|---|
+| 帧率整体低、周期性卡顿、想看分布 | 轻量常驻数据 | `qm_perf` 帧日志（客户端内 `qm_perf 1`，产出后按 `perf_logging.h` 格式解析） |
+| 怀疑某段纯 CPU 热路径变慢 | CPU 微基准 | `qmclient_scripts/benchmark/run.py`（默认重复 10 次、预热 0.2s），口径见 verification skill 性能参考 |
+| 怀疑 GPU 提交、Vulkan 管线切换、命令缓冲录制贵 | 抓帧 | RenderDoc（Windows/Linux）或 Xcode Instruments（macOS）；本机无工具时按 `references/renderdoc.md` 安装与注册 layer |
+
+三条路径互补：微基准证明不了整帧体验，抓帧证明不了稳态帧率分布，`qm_perf` 看不到 GPU 内部。结论必须注明在哪条路径上测得。
+
+## 记录条件（缺一不可，写进交付说明）
+
+操作路径、客户端版本（commit）、renderer（`gfx_backend`）、窗口模式与分辨率、刷新率、UI scale、采样时长与方式。只有同条件操作能互比；`qm_perf` 自动选取上一份日志时只作趋势参考。
+
+## 实测脚本
+
+`qmclient_scripts/runtime_diagnostics/run.py` 封装本机一轮完整流程（独立 tmp 工作区）：
+
+```text
+python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast --duration 20
+python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast --renderdoc --duration 20
+```
+
+- `--duration` 必填（秒），没有静默默认；
+- `--renderdoc` 在连接后注入 RenderDoc 并触发一次抓帧，抓帧文件与帧日志一起落 `tmp/runtime-diagnostics/run-<id>/`；抓帧失败不吞错误，退出码非零且报告里写明原因。
+
+## 依赖关系
+
+- 复用 `qmclient_scripts/integration/ddnet_integration.py` 的进程脚手架（TestEnvironment / Client / Server），不另写进程管理。
+- 判定口径仍以根 `AGENTS.md` 与 verification skill 为准：没有同条件基线只报告测量值，微基准不等于帧耗时，gate 通过不代表运行时通过。
+- 需要改后端或埋 Tracy 时先按根 `AGENTS.md` 的授权边界确认（引擎核心/图形后端不默认可改）。
+
+## 常见误读
+
+- 以为 `renderdoccmd inject` 能注入已运行的客户端：2026-12-12 本机实测该路径未挂上钩子（无 `.rdc` 产出），脚本改走 capture 启动路径；细节与实测结论见 `references/renderdoc.md`。
+
+- 把微基准的某个 case 变快说成“帧率提升了”——没有帧级证据不能这么说。
+- 用单张 RenderDoc 抓帧推断稳态帧率——只能证明那一帧的提交结构。
+- 把自动选取的上一份 `qm_perf` 日志当严格对比——那只是趋势参考，必须同条件重采。
