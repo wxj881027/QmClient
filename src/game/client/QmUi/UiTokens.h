@@ -2627,6 +2627,7 @@ namespace ui_token::bind_studio
 	inline constexpr float ROW_HEIGHT = 16.0f;
 	inline constexpr float BUTTON_HEIGHT = 18.0f;
 	inline constexpr float BADGE_HEIGHT = 13.0f;
+	inline constexpr float COMPACT_TOOLBAR_BREAKPOINT = 310.0f;
 
 	// 胶囊与圆角卡片统一引用全局 radius::PILL / radius::CARD，表面底色遵循 ResolveConfiguredInterfaceSurface。
 	inline constexpr float RADIUS_PILL = radius::PILL;
