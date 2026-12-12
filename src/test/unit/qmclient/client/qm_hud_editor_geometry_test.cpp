@@ -18,6 +18,55 @@ TEST(QmHudTransformScale, ScalableElementsKeepTheirScaleAndBounds)
 	EXPECT_FLOAT_EQ(QmHudEditor::ResolveScale(500), 4.0f);
 }
 
+TEST(QmHudFrozenTeesEditor, LayoutTokenIsIndependentOfPacketLossAndIsland)
+{
+	const auto Element = EHudEditorElement::FrozenTees;
+	EXPECT_STREQ(QmHudEditor::ElementToken(Element), "frozen_tees");
+	EXPECT_EQ(QmHudEditor::ElementFromToken("frozen_tees"), static_cast<int>(Element));
+	EXPECT_EQ(QmHudEditor::ElementFromToken("text_info"), static_cast<int>(EHudEditorElement::TextInfo));
+	EXPECT_EQ(QmHudEditor::ElementFromToken("media_island"), static_cast<int>(EHudEditorElement::MediaIsland));
+}
+
+TEST(QmHudFrozenTeesEditor, FirstWheelStepStartsAtTheDisplayedPosition)
+{
+	const CUIRect Screen{0.0f, 0.0f, 1000.0f, 600.0f};
+	QmHudEditor::SVisibleElement Visible;
+	Visible.m_Element = EHudEditorElement::FrozenTees;
+	Visible.m_TargetUiRect = {600.0f, 0.0f, 240.0f, 36.0f};
+	Visible.m_BaseWidth = Visible.m_TargetUiRect.w;
+	Visible.m_BaseHeight = Visible.m_TargetUiRect.h;
+	QmHudEditor::SElementState State;
+	State.BeginCustomPosition(Visible, Screen);
+	ASSERT_TRUE(State.m_HasCustom);
+	State.m_ScalePercent = 105;
+	const float Width = Visible.m_BaseWidth * State.Scale(Visible.m_Scalable);
+	const auto Placement = QmHudEditor::ResolveHorizontalPlacement(Visible.m_HorizontalPlacement,
+		State.m_HasCustom, State.m_PosXPermille / (float)QmHudEditor::POSITION_SCALE, 0.0f, Width, 0.0f, Screen.x, Screen.w);
+	EXPECT_FLOAT_EQ(Placement.m_Position, 600.0f);
+	EXPECT_FLOAT_EQ(Placement.m_Width, 252.0f);
+	EXPECT_EQ(State.m_PosYPermille, 0);
+}
+
+TEST(QmHudFrozenTeesEditor, ResizingAfterADragKeepsTheSavedEdgeWhenTeamSizeChanges)
+{
+	const CUIRect Screen{0.0f, 0.0f, 1000.0f, 600.0f};
+	QmHudEditor::SVisibleElement Visible;
+	Visible.m_Element = EHudEditorElement::FrozenTees;
+	Visible.m_TargetUiRect = {760.0f, 150.0f, 240.0f, 36.0f};
+	Visible.m_BaseWidth = Visible.m_TargetUiRect.w;
+	Visible.m_BaseHeight = Visible.m_TargetUiRect.h;
+	QmHudEditor::SElementState State;
+	State.BeginCustomPosition(Visible, Screen);
+	State.m_ScalePercent = 150;
+	Visible.m_TargetUiRect = {600.0f, 0.0f, 120.0f, 36.0f};
+	Visible.m_BaseWidth = Visible.m_TargetUiRect.w;
+	State.BeginCustomPosition(Visible, Screen);
+	const float Width = Visible.m_BaseWidth * State.Scale(Visible.m_Scalable);
+	const float X = QmHudEditor::RestoreAxisAnchor(State.m_PosXPermille / (float)QmHudEditor::POSITION_SCALE, Width, Screen.x, Screen.w, 0.0f);
+	EXPECT_FLOAT_EQ(X + Width, Screen.w);
+	EXPECT_FLOAT_EQ(State.AnchorY(Screen.h), 150.0f);
+}
+
 TEST(QmHudHorizontalPlacement, PointAnchorIgnoresAsymmetricVisibleBounds)
 {
 	for(const float Width : {80.0f, 300.0f, 1000.0f})

@@ -129,6 +129,7 @@ class CHud : public CComponent
 {
 	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = 3;
 	float m_Width, m_Height;
+	CUIRect m_FrozenHudRect{};
 
 	int m_HudQuadContainerIndex;
 	SScoreInfo m_aScoreInfo[2];
@@ -513,6 +514,7 @@ class CHud : public CComponent
 	void RenderCursor();
 
 	void RenderTextInfo();
+	void RenderFrozenHud();
 	void RenderSwapCountdown();
 	void RenderSwitchCountdowns();
 	void UpdateSwitchCountdownTracker();
@@ -606,6 +608,7 @@ public:
 
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	void HandleSpamProtectionMessage(const char *pMessage);
+	const CUIRect &FrozenHudRect() const { return m_FrozenHudRect; }
 	void RenderNinjaBarPos(float x, float y, float Width, float Height, float Progress, float Alpha = 1.0f);
 	void RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, bool AnimateTee = true, int Corners = IGraphics::CORNER_ALL);
 	void RenderProgressBar(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int Corners = IGraphics::CORNER_ALL);

@@ -20,14 +20,20 @@
 #include <game/client/prediction/gameworld.h>
 #include <game/localization.h>
 
+#include <array>
 #include <cstdint>
 #include <new>
 #include <stdexcept>
 
-static constexpr float ROW_HEIGHT = 46.0f;
-// 击杀消息使用 1800 逻辑高度，是普通 HUD 坐标的六倍。
-static constexpr float FONT_SIZE = ui_token::hud::font::CAPTION * 6.0f;
+static constexpr float ROW_HEIGHT = QmInfoMessages::ROW_HEIGHT;
+static constexpr float FONT_SIZE = ui_token::hud::font::CAPTION * QmInfoMessages::HUD_SCALE;
 static constexpr float RACE_FLAG_SIZE = 52.0f;
+static constexpr float TEE_OFFSET = 24.0f;
+static constexpr float TEE_RADIUS = 32.0f;
+static constexpr float TEAM_TEE_STEP = 44.0f;
+static constexpr float WEAPON_OFFSET = 32.0f;
+static constexpr float WEAPON_HALF_SIZE = 48.0f;
+static constexpr float KILLER_OFFSET = 52.0f;
 static constexpr int NUM_FLAG_QUADS = 4;
 
 template<typename TOperation>
@@ -113,7 +119,7 @@ void CInfoMessages::OnInit()
 			float ScaleX, ScaleY;
 			Graphics()->QuadsSetSubset(0, 0, 1, 1);
 			Graphics()->GetSpriteScale(g_pData->m_Weapons.m_aId[i].m_pSpriteBody, ScaleX, ScaleY);
-			Graphics()->QuadContainerAddSprite(m_SpriteQuadContainerIndex, 96.f * ScaleX, 96.f * ScaleY);
+			Graphics()->QuadContainerAddSprite(m_SpriteQuadContainerIndex, 2.0f * WEAPON_HALF_SIZE * ScaleX, 2.0f * WEAPON_HALF_SIZE * ScaleY);
 		}
 
 		Graphics()->QuadsSetSubset(0, 0, 1, 1);
@@ -175,7 +181,7 @@ void CInfoMessages::AddInfoMsg(const CInfoMsg &InfoMsg)
 		dbg_assert(InfoMsg.m_aVictimIds[i] >= 0 && InfoMsg.m_apVictimManagedTeeRenderInfos[i] != nullptr, "Info message victim invalid");
 	}
 
-	const float Height = 1.5f * 400.0f * 3.0f;
+	const float Height = QmInfoMessages::HEIGHT;
 	const float Width = Height * Graphics()->ScreenAspect();
 
 	struct SRestoreScreen
@@ -351,6 +357,23 @@ void CInfoMessages::OnRaceFinishMessage(const CNetMsg_Sv_RaceFinish *pMsg)
 	AddInfoMsg(Finish);
 }
 
+float CInfoMessages::MessageWidth(const CInfoMsg &InfoMsg) const
+{
+	const auto TextWidth = [this](const STextContainerIndex &Index) {
+		return Index.Valid() ? TextRender()->GetBoundingBoxTextContainer(Index).m_W : 0.0f;
+	};
+	const float VictimWidth = TextWidth(InfoMsg.m_VictimTextContainerIndex) + TEE_OFFSET;
+	if(InfoMsg.m_Type == EType::TYPE_FINISH)
+		return TextWidth(InfoMsg.m_DiffTextContainerIndex) + TextWidth(InfoMsg.m_TimeTextContainerIndex) + RACE_FLAG_SIZE + VictimWidth + TEE_RADIUS;
+
+	const float WeaponCenter = VictimWidth + InfoMsg.m_TeamSize * TEAM_TEE_STEP + WEAPON_OFFSET;
+	if(InfoMsg.m_aVictimIds[0] != InfoMsg.m_KillerId && InfoMsg.m_pKillerManagedTeeRenderInfo)
+		return WeaponCenter + KILLER_OFFSET + TEE_OFFSET + TEE_RADIUS + TextWidth(InfoMsg.m_KillerTextContainerIndex);
+	if(InfoMsg.m_Weapon >= 0 && m_SpriteQuadContainerIndex >= 0)
+		return WeaponCenter + WEAPON_HALF_SIZE;
+	return VictimWidth + maximum(0, InfoMsg.m_TeamSize - 1) * TEAM_TEE_STEP + TEE_RADIUS;
+}
+
 void CInfoMessages::RenderKillMsg(const CInfoMsg &InfoMsg, float x, float y)
 {
 	ColorRGBA TextColor;
@@ -367,7 +390,7 @@ void CInfoMessages::RenderKillMsg(const CInfoMsg &InfoMsg, float x, float y)
 		RenderInfoMessageText(*TextRender(), InfoMsg.m_VictimTextContainerIndex, TextColor, x, y);
 
 	// render victim flag
-	x -= 24.0f;
+	x -= TEE_OFFSET;
 	if(CanRenderFlags && (InfoMsg.m_ModeSpecial & 1))
 	{
 		int QuadOffset;
@@ -388,17 +411,17 @@ void CInfoMessages::RenderKillMsg(const CInfoMsg &InfoMsg, float x, float y)
 	for(int j = (InfoMsg.m_TeamSize - 1); j >= 0; j--)
 	{
 		RenderTools()->RenderIdleTeeAtCenter(&InfoMsg.m_apVictimManagedTeeRenderInfos[j]->TeeRenderInfo(), vec2(x, y + ROW_HEIGHT / 2.0f), EMOTE_PAIN, vec2(-1, 0));
-		x -= 44.0f;
+		x -= TEAM_TEE_STEP;
 	}
 
 	// render weapon
-	x -= 32.0f;
+	x -= WEAPON_OFFSET;
 	if(m_SpriteQuadContainerIndex >= 0 && InfoMsg.m_Weapon >= 0)
 	{
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeapons[InfoMsg.m_Weapon]);
 		Graphics()->RenderQuadContainerAsSprite(m_SpriteQuadContainerIndex, NUM_FLAG_QUADS + InfoMsg.m_Weapon, x, y + 28);
 	}
-	x -= 52.0f;
+	x -= KILLER_OFFSET;
 
 	// render killer (only if different from victim)
 	if(InfoMsg.m_aVictimIds[0] != InfoMsg.m_KillerId)
@@ -421,12 +444,12 @@ void CInfoMessages::RenderKillMsg(const CInfoMsg &InfoMsg, float x, float y)
 		}
 
 		// render killer tee
-		x -= 24.0f;
+		x -= TEE_OFFSET;
 		if(InfoMsg.m_pKillerManagedTeeRenderInfo != nullptr)
 		{
 			RenderTools()->RenderIdleTeeAtCenter(&InfoMsg.m_pKillerManagedTeeRenderInfo->TeeRenderInfo(), vec2(x, y + ROW_HEIGHT / 2.0f), EMOTE_ANGRY, vec2(1, 0));
 		}
-		x -= 32.0f;
+		x -= TEE_RADIUS;
 
 		// render killer name
 		if(InfoMsg.m_KillerTextContainerIndex.Valid())
@@ -464,9 +487,23 @@ void CInfoMessages::RenderFinishMsg(const CInfoMsg &InfoMsg, float x, float y)
 	}
 
 	// render victim tee
-	x -= 24.0f;
+	x -= TEE_OFFSET;
 	const int Emote = InfoMsg.m_RecordPersonal ? EMOTE_HAPPY : EMOTE_NORMAL;
 	RenderTools()->RenderIdleTeeAtCenter(&InfoMsg.m_apVictimManagedTeeRenderInfos[0]->TeeRenderInfo(), vec2(x, y + ROW_HEIGHT / 2.0f), Emote, vec2(-1, 0));
+}
+
+float CInfoMessages::StartY() const
+{
+	float Y = 30.0f;
+	const float ScreenHeight = Graphics()->ScreenHeight();
+	if(g_Config.m_ClShowPerf && ScreenHeight > 0.0f)
+	{
+		const CUIRect Panel = QmComputeMonitoringHudLayout(Graphics()->ScreenWidth(), ScreenHeight).m_PanelRect;
+		Y += (Panel.y + Panel.h) * QmInfoMessages::HEIGHT / ScreenHeight;
+	}
+	if(g_Config.m_ClShowPacketLoss && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		Y += 100.0f;
+	return Y;
 }
 
 void CInfoMessages::OnRender()
@@ -477,23 +514,19 @@ void CInfoMessages::OnRender()
 	if(GetQmFocusModeDecisions().m_HideInfoMessages)
 		return;
 
-	const float Height = 1.5f * 400.0f * 3.0f;
+	const float Height = QmInfoMessages::HEIGHT;
 	const float Width = Height * Graphics()->ScreenAspect();
 
 	Graphics()->MapScreen(0, 0, Width, Height);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 
 	const float StartX = Width - 10.0f;
-	float y = 30.0f;
-	const float ScreenHeight = Graphics()->ScreenHeight();
-	if(g_Config.m_ClShowPerf && ScreenHeight > 0.0f)
-	{
-		const CUIRect Panel = QmComputeMonitoringHudLayout(Graphics()->ScreenWidth(), ScreenHeight).m_PanelRect;
-		y += (Panel.y + Panel.h) * Height / ScreenHeight;
-	}
-	if(g_Config.m_ClShowPacketLoss && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-		y += 100.0f;
+	float y = StartY();
 
+	const CUIRect &FrozenHud = GameClient()->m_Hud.FrozenHudRect();
+	std::array<const CInfoMsg *, MAX_INFOMSGS> apVisible{};
+	int NumVisible = 0;
+	float FeedWidth = 0.0f;
 	for(int i = 1; i <= MAX_INFOMSGS; i++)
 	{
 		CInfoMsg &InfoMsg = m_aInfoMsgs[(m_InfoMsgCurrent + i) % MAX_INFOMSGS];
@@ -515,15 +548,24 @@ void CInfoMessages::OnRender()
 			DeleteTextContainers(InfoMsg);
 		CreateTextContainersIfNotCreated(InfoMsg);
 
-		if(InfoMsg.m_Type == EType::TYPE_KILL && g_Config.m_ClShowKillMessages)
-		{
-			RenderKillMsg(InfoMsg, StartX, y);
-			y += ROW_HEIGHT;
-		}
-		else if(InfoMsg.m_Type == EType::TYPE_FINISH && g_Config.m_ClShowFinishMessages)
-		{
-			RenderFinishMsg(InfoMsg, StartX, y);
-			y += ROW_HEIGHT;
-		}
+		if((InfoMsg.m_Type == EType::TYPE_KILL && !g_Config.m_ClShowKillMessages) ||
+			(InfoMsg.m_Type == EType::TYPE_FINISH && !g_Config.m_ClShowFinishMessages))
+			continue;
+		apVisible[NumVisible++] = &InfoMsg;
+		if(FrozenHud.w > 0.0f)
+			FeedWidth = maximum(FeedWidth, MessageWidth(InfoMsg));
+	}
+
+	// 整列一起移动，避免长名字或后续消息单独绕开列表，打断原有行距。
+	const vec2 Offset = QmInfoMessages::AvoidFrozenTees({StartX - FeedWidth, y, FeedWidth, NumVisible * ROW_HEIGHT}, FrozenHud);
+	y += Offset.y;
+	for(int i = 0; i < NumVisible; ++i)
+	{
+		const CInfoMsg &InfoMsg = *apVisible[i];
+		if(InfoMsg.m_Type == EType::TYPE_KILL)
+			RenderKillMsg(InfoMsg, StartX + Offset.x, y);
+		else
+			RenderFinishMsg(InfoMsg, StartX + Offset.x, y);
+		y += ROW_HEIGHT;
 	}
 }
