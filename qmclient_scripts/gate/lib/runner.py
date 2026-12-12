@@ -230,6 +230,7 @@ def run(
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
     stdin=None,
+    raw_output: bool = False,
 ) -> tuple[int, str]:
     _prepare_console_output()
     if title:
@@ -269,7 +270,8 @@ def run(
         # 检查 warning 文本（只对需要 fail_on_warnings 的调用方生效）
         pass
 
-    return (0, bounded)
+    # 结构化输出（如 JSON）必须用未截断原文：控制台截断会把文本切碎，解析必失败。
+    return (0, filtered if raw_output else bounded)
 
 
 def _truncate_console_output(output: str, limit: int | None = None) -> str:

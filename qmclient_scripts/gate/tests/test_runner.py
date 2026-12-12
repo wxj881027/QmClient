@@ -75,6 +75,19 @@ class GateRunnerOutputTruncationTest(unittest.TestCase):
 			result_code, output = runner.run([sys.executable, "-c", code], title="noisy")
 		return result_code, output, console.getvalue(), out_dir
 
+	def test_raw_output_returns_untruncated_text_for_structured_parsing(self):
+		import json
+		with __import__("tempfile").TemporaryDirectory() as tmpdir:
+			out_dir = Path(tmpdir) / "gate-output"
+			env = {"QM_GATE_OUTPUT_LIMIT": "2000", "QM_GATE_OUTPUT_DIR": str(out_dir)}
+			console = io.StringIO()
+			code = "import json; print(json.dumps({'items': list(range(2000))}))"
+			with mock.patch.dict(os.environ, env), mock.patch.object(sys, "stdout", console):
+				result_code, output = runner.run([sys.executable, "-c", code], title="json", raw_output=True)
+			self.assertEqual(result_code, 0)
+			self.assertEqual(json.loads(output), {"items": list(range(2000))})
+			self.assertIn("gate output truncated", console.getvalue())
+
 	def test_large_output_truncated_everywhere_but_full_log_on_disk(self):
 		with __import__("tempfile").TemporaryDirectory() as tmpdir:
 			result_code, output, console_text, out_dir = self._run_noisy(tmpdir)

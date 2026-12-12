@@ -19,7 +19,7 @@ def run(results: ResultCollector, included: list[str], dry_run: bool = False) ->
 		return
 	code, output = runner.run(
 		[sys.executable, str(INVENTORY_SCRIPT), "--root", str(REPO_ROOT), "--json"],
-		title="测试层级与注册库存", check=False,
+		title="测试层级与注册库存", check=False, raw_output=True,
 	)
 	if code != 0:
 		results.add("FAIL", "测试层级与注册库存", output)
