@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == 配置
 
-Alive notification color
-== 生存通知の色
-
-Alive notification font size
-== 生存通知のフォントサイズ
-
-Alive notification horizontal position (percentage of screen width)
-== 生存通知の水平位置（画面幅のパーセント）
-
 Alive notification text
 == 生存通知のテキスト
-
-Alive notification vertical position (percentage of screen height)
-== 生存通知の垂直位置（画面高さのパーセント）
 
 Alive: %.1fs/%.1fs
 == 生存：%.1fs/%.1fs

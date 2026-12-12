@@ -866,20 +866,8 @@ Alias of poses_video
 Alignment
 == 对齐
 
-Alive notification color
-== 存活提醒颜色
-
-Alive notification font size
-== 存活提醒字体大小
-
-Alive notification horizontal position (percentage of screen width)
-== 存活提醒水平位置（占屏幕宽度百分比）
-
 Alive notification text
 == 存活提醒文本
-
-Alive notification vertical position (percentage of screen height)
-== 存活提醒垂直位置（占屏幕高度百分比）
 
 Alive: %.1fs/%.1fs
 == 存活：%.1fs/%.1fs

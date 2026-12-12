@@ -1,6 +1,6 @@
 {
   "summary": {
-    "must_i18n": 11964,
+    "must_i18n": 11960,
     "business_data": 14726,
     "test_only": 10494,
     "needs_review": 5739,
@@ -13260,630 +13260,602 @@
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 199,
-      "text": "Alive notification color",
-      "category": "must_i18n",
-      "reason": "active source key (indirect)"
-    },
-    {
-      "file": "src/engine/shared/config_variables_tclient.h",
       "line": 200,
-      "text": "Alive notification horizontal position (percentage of screen width)",
-      "category": "must_i18n",
-      "reason": "active source key (indirect)"
-    },
-    {
-      "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 201,
-      "text": "Alive notification vertical position (percentage of screen height)",
-      "category": "must_i18n",
-      "reason": "active source key (indirect)"
-    },
-    {
-      "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 202,
-      "text": "Alive notification font size",
-      "category": "must_i18n",
-      "reason": "active source key (indirect)"
-    },
-    {
-      "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 204,
       "text": "Render crosshair in free spectate mode",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 205,
+      "line": 201,
       "text": "Crosshair opacity in free spectate",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 209,
+      "line": 205,
       "text": "Scale down Tee",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 210,
+      "line": 206,
       "text": "Small Tee size",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 211,
+      "line": 207,
       "text": "Scale down other Tees as well",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 213,
+      "line": 209,
       "text": "In-game crosshair scale percent (50=half, 200=double)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 214,
+      "line": 210,
       "text": "In-game crosshair rotation speed in degrees per second (0=static, negative=reverse)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 217,
+      "line": 213,
       "text": "Enable rainbow rendering for Tee",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 218,
+      "line": 214,
       "text": "Enable rainbow rendering for hook",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 219,
+      "line": 215,
       "text": "Enable rainbow rendering for weapon",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 221,
+      "line": 217,
       "text": "Enable rainbow rendering for other players' Tees",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 222,
+      "line": 218,
       "text": "Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 223,
+      "line": 219,
       "text": "Rainbow speed percent (50=half speed, 200=double)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 226,
+      "line": 222,
       "text": "Enable visual markers for enemy list",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 227,
+      "line": 223,
       "text": "Show clan on nameplates for enemies",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 228,
+      "line": 224,
       "text": "Show enemy reason",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 229,
+      "line": 225,
       "text": "Show enemy color in chat",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 230,
+      "line": 226,
       "text": "Show enemy color in scoreboard",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 231,
+      "line": 227,
       "text": "Allow duplicate enemy entries",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 232,
+      "line": 228,
       "text": "Show enemy color in spectator menu",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 234,
+      "line": 230,
       "text": "Use enemy list to drive player indicators",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 235,
+      "line": 231,
       "text": "Use enemy color instead of frozen color",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 236,
+      "line": 232,
       "text": "Show all enemy groups",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 237,
+      "line": 233,
       "text": "Show enemy group players",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 238,
+      "line": 234,
       "text": "Show team group players",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 241,
+      "line": 237,
       "text": "Enable status bar",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 243,
+      "line": 239,
       "text": "Use 12-hour clock for local time",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 244,
+      "line": 240,
       "text": "Show local time seconds",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 245,
+      "line": 241,
       "text": "Status bar height",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 247,
+      "line": 243,
       "text": "Status bar background color",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 248,
+      "line": 244,
       "text": "Status bar text color",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 249,
+      "line": 245,
       "text": "Status bar background opacity",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 250,
+      "line": 246,
       "text": "Status bar text opacity",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 252,
+      "line": 248,
       "text": "Show labels on status bar items",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 253,
+      "line": 249,
       "text": "Status bar item order",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 256,
+      "line": 252,
       "text": "Enable Tee trail",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 257,
+      "line": 253,
       "text": "Show Tee trail for others",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 258,
+      "line": 254,
       "text": "Trail width",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 259,
+      "line": 255,
       "text": "Trail length",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 260,
+      "line": 256,
       "text": "Trail opacity",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 261,
+      "line": 257,
       "text": "Trail color",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 262,
+      "line": 258,
       "text": "Taper trail ends",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 263,
+      "line": 259,
       "text": "Fade opacity along trail length",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 264,
+      "line": 260,
       "text": "Tee trail color mode (1=Solid, 2=Current Tee color, 3=Rainbow, 4=Tee speed, 5=Random)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 266,
+      "line": 262,
       "text": "Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy magic, 6=Aurora, 7=Ink, 8=Ignis, 9=Stardust, 10=Black Flash)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 267,
+      "line": 263,
       "text": "Use the selected tee trail style palette",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 270,
+      "line": 266,
       "text": "Auto-reply to muted players",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 271,
+      "line": 267,
       "text": "Reply to messages from muted players",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 272,
+      "line": 268,
       "text": "Auto-reply when game minimized",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 273,
+      "line": 269,
       "text": "Message to reply when game minimized",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 276,
+      "line": 272,
       "text": "Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 277,
+      "line": 273,
       "text": "Message to send on auto vote, leave empty to not send",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 278,
+      "line": 274,
       "text": "Wait time before triggering auto vote",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 281,
+      "line": 277,
       "text": "Custom font for Latin text (family, or family + style)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 282,
+      "line": 278,
       "text": "Show system fonts",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 284,
+      "line": 280,
       "text": "Variable custom font weight for Latin text",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 285,
+      "line": 281,
       "text": "Custom font for Chinese/CJK text (family, or family + style); empty = follow the Latin custom font",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 286,
+      "line": 282,
       "text": "Variable custom font weight for Chinese/CJK text",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 287,
+      "line": 283,
       "text": "Custom font for icon/symbol glyphs; empty = follow CJK or Latin font",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 290,
+      "line": 286,
       "text": "Background stroke width",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 291,
+      "line": 287,
       "text": "Stroke retention time (0=Never disappear)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 292,
+      "line": 288,
       "text": "Max stroke entries to keep",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 293,
+      "line": 289,
       "text": "Background stroke color",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 294,
+      "line": 290,
       "text": "Auto save and load background strokes",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 297,
+      "line": 293,
       "text": "Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 300,
+      "line": 296,
       "text": "Show pet",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 301,
+      "line": 297,
       "text": "Pet skin",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 302,
+      "line": 298,
       "text": "Pet size relative to normal player",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 303,
+      "line": 299,
       "text": "Pet opacity (100=Opaque, 50=Semi-transparent)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 306,
+      "line": 302,
       "text": "Try to change name near finish",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 307,
+      "line": 303,
       "text": "Name to change to near finish (when qm_change_name_near_finish enabled)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 310,
+      "line": 306,
       "text": "Make frozen players look more like volleyballs (0=Disabled, 1=Only volleyball maps, 2=Always)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 311,
+      "line": 307,
       "text": "Player skin used for volleyball appearance",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 314,
+      "line": 310,
       "text": "Show player hitboxes (1=predicted only, 2=predicted and unpredicted)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 316,
+      "line": 312,
       "text": "Command executed when pointing at someone and shooting (default kill, only works when remote console is authenticated)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 317,
+      "line": 313,
       "text": "Command executed by qm_mod_weapon, target id appended at end",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 320,
+      "line": 316,
       "text": "Console command executed before connecting to server",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 321,
+      "line": 317,
       "text": "Console command executed after joining server",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 322,
+      "line": 318,
       "text": "Tick delay before executing qm_execute_on_join",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 325,
+      "line": 321,
       "text": "Custom community list fetch URL (must be https, leave empty to disable)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 328,
+      "line": 324,
       "text": "Enable Discord RPC (requires restart)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 331,
+      "line": 327,
       "text": "Show TClient config variables",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 332,
+      "line": 328,
       "text": "Show DDNet config variables",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 333,
+      "line": 329,
       "text": "Show QmClient config variables",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 334,
+      "line": 330,
       "text": "Use compact list view for config variables",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_tclient.h",
-      "line": 335,
+      "line": 331,
       "text": "Show only modified config variables",
       "category": "must_i18n",
       "reason": "active source key (indirect)"

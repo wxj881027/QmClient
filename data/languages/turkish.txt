@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == Hizalama
 
-Alive notification color
-== Canlı bildirimi rengi
-
-Alive notification font size
-== Canlı bildirimi yazı tipi boyutu
-
-Alive notification horizontal position (percentage of screen width)
-== Canlı bildirimi yatay konumu (ekran genişliğinin yüzdesi)
-
 Alive notification text
 == Canlı bildirimi metni
-
-Alive notification vertical position (percentage of screen height)
-== Canlı bildirimi dikey konumu (ekran yüksekliğinin yüzdesi)
 
 Alive: %.1fs/%.1fs
 == Canlı: %.1fs/%.1fs

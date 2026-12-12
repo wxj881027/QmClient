@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == Wyrównanie
 
-Alive notification color
-== Kolor powiadomienia o życiu
-
-Alive notification font size
-== Rozmiar czcionki powiadomienia o życiu
-
-Alive notification horizontal position (percentage of screen width)
-== Pozioma pozycja powiadomienia o życiu (procent szerokości ekranu)
-
 Alive notification text
 == Tekst powiadomienia o życiu
-
-Alive notification vertical position (percentage of screen height)
-== Pionowa pozycja powiadomienia o życiu (procent wysokości ekranu)
 
 Alive: %.1fs/%.1fs
 == Żywy: %.1fs/%.1fs

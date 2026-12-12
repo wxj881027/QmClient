@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == Ausrichtung
 
-Alive notification color
-== Farbe der Überlebensbenachrichtigung
-
-Alive notification font size
-== Schriftgröße der Überlebensbenachrichtigung
-
-Alive notification horizontal position (percentage of screen width)
-== Horizontale Position der Überlebensbenachrichtigung (Prozent der Bildschirmbreite)
-
 Alive notification text
 == Text der Überlebensbenachrichtigung
-
-Alive notification vertical position (percentage of screen height)
-== Vertikale Position der Überlebensbenachrichtigung (Prozent der Bildschirmhöhe)
 
 Alive: %.1fs/%.1fs
 == Lebend: %.1fs/%.1fs

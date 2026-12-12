@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == 정렬
 
-Alive notification color
-== 생존 알림 색상
-
-Alive notification font size
-== 생존 알림 글꼴 크기
-
-Alive notification horizontal position (percentage of screen width)
-== 생존 알림 가로 위치 (화면 너비 백분율)
-
 Alive notification text
 == 생존 알림 텍스트
-
-Alive notification vertical position (percentage of screen height)
-== 생존 알림 세로 위치 (화면 높이 백분율)
 
 Alive: %.1fs/%.1fs
 == 생존: %.1fs/%.1fs

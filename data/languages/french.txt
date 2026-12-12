@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == Alignement
 
-Alive notification color
-== Couleur de notification de survie
-
-Alive notification font size
-== Taille de police de notification de survie
-
-Alive notification horizontal position (percentage of screen width)
-== Position horizontale de notification de survie (pourcentage de la largeur de l'écran)
-
 Alive notification text
 == Texte de notification de survie
-
-Alive notification vertical position (percentage of screen height)
-== Position verticale de notification de survie (pourcentage de la hauteur de l'écran)
 
 Alive: %.1fs/%.1fs
 == En vie : %.1fs/%.1fs

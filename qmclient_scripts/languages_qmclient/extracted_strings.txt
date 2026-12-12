@@ -286,11 +286,7 @@ Alias of poses_open
 Alias of poses_render
 Alias of poses_video
 Alignment
-Alive notification color
-Alive notification font size
-Alive notification horizontal position (percentage of screen width)
 Alive notification text
-Alive notification vertical position (percentage of screen height)
 Alive: %.1fs/%.1fs
 All
 All categories

@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == Alineación
 
-Alive notification color
-== Color de notificación de vivo
-
-Alive notification font size
-== Tamaño de fuente de notificación de vivo
-
-Alive notification horizontal position (percentage of screen width)
-== Posición horizontal de notificación de vivo (porcentaje del ancho de pantalla)
-
 Alive notification text
 == Texto de notificación de vivo
-
-Alive notification vertical position (percentage of screen height)
-== Posición vertical de notificación de vivo (porcentaje del alto de pantalla)
 
 Alive: %.1fs/%.1fs
 == Vivo: %.1fs/%.1fs

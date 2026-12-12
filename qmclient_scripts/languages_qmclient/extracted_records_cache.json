@@ -3368,39 +3368,11 @@
       "line": 371
     },
     {
-      "key": "Alive notification color",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_tclient.h",
-      "context": "",
-      "line": 199
-    },
-    {
-      "key": "Alive notification font size",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_tclient.h",
-      "context": "",
-      "line": 202
-    },
-    {
-      "key": "Alive notification horizontal position (percentage of screen width)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_tclient.h",
-      "context": "",
-      "line": 200
-    },
-    {
       "key": "Alive notification text",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
       "line": 198
-    },
-    {
-      "key": "Alive notification vertical position (percentage of screen height)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_tclient.h",
-      "context": "",
-      "line": 201
     },
     {
       "key": "Alive: %.1fs/%.1fs",
@@ -3813,7 +3785,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 231
+      "line": 227
     },
     {
       "key": "Allow Duplicate Entries",
@@ -5759,7 +5731,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 294
+      "line": 290
     },
     {
       "key": "Auto save chat log",
@@ -5899,7 +5871,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 276
+      "line": 272
     },
     {
       "key": "Auto weapon switch",
@@ -6109,14 +6081,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 270
+      "line": 266
     },
     {
       "key": "Auto-reply when game minimized",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 272
+      "line": 268
     },
     {
       "key": "Auto-save chat log",
@@ -7187,14 +7159,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 293
+      "line": 289
     },
     {
       "key": "Background stroke width",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 290
+      "line": 286
     },
     {
       "key": "Background, border and title effects of the settings cards",
@@ -12836,14 +12808,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 317
+      "line": 313
     },
     {
       "key": "Command executed when pointing at someone and shooting (default kill, only works when remote console is authenticated)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 316
+      "line": 312
     },
     {
       "key": "Command is not available on solo servers",
@@ -14068,14 +14040,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 321
+      "line": 317
     },
     {
       "key": "Console command executed before connecting to server",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 320
+      "line": 316
     },
     {
       "key": "Console font size",
@@ -15636,7 +15608,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 205
+      "line": 201
     },
     {
       "key": "Ctrl+right-click a tile to select its layer in editor",
@@ -16224,7 +16196,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 325
+      "line": 321
     },
     {
       "key": "Custom entities cannot have the same name as default entities.",
@@ -16245,21 +16217,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 285
+      "line": 281
     },
     {
       "key": "Custom font for icon/symbol glyphs; empty = follow CJK or Latin font",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 287
+      "line": 283
     },
     {
       "key": "Custom font for Latin text (family, or family + style)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 281
+      "line": 277
     },
     {
       "key": "Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.",
@@ -22363,7 +22335,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 297
+      "line": 293
     },
     {
       "key": "Emote assets",
@@ -22895,7 +22867,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 328
+      "line": 324
     },
     {
       "key": "Enable DNSBL (DNS-based Blackhole List)",
@@ -23504,28 +23476,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 218
+      "line": 214
     },
     {
       "key": "Enable rainbow rendering for other players' Tees",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 221
+      "line": 217
     },
     {
       "key": "Enable rainbow rendering for Tee",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 217
+      "line": 213
     },
     {
       "key": "Enable rainbow rendering for weapon",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 219
+      "line": 215
     },
     {
       "key": "Enable regular chat sound",
@@ -23763,7 +23735,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 241
+      "line": 237
     },
     {
       "key": "Enable stereo positioning",
@@ -23847,7 +23819,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 256
+      "line": 252
     },
     {
       "key": "Enable tee trails",
@@ -24001,7 +23973,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 226
+      "line": 222
     },
     {
       "key": "Enable voice",
@@ -26185,7 +26157,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 263
+      "line": 259
     },
     {
       "key": "Fade out",
@@ -34347,14 +34319,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 214
+      "line": 210
     },
     {
       "key": "In-game crosshair scale percent (50=half, 200=double)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 213
+      "line": 209
     },
     {
       "key": "Inactive",
@@ -39443,7 +39415,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 310
+      "line": 306
     },
     {
       "key": "Make sure the backend supports OpenAI-compatible thinking parameters",
@@ -40563,7 +40535,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 292
+      "line": 288
     },
     {
       "key": "Max visible notifications",
@@ -41102,7 +41074,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 273
+      "line": 269
     },
     {
       "key": "Message to send in chat:",
@@ -41123,7 +41095,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 277
+      "line": 273
     },
     {
       "key": "Messages",
@@ -42859,7 +42831,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 307
+      "line": 303
     },
     {
       "key": "Name:",
@@ -48718,7 +48690,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 303
+      "line": 299
     },
     {
       "key": "Pet size",
@@ -48739,14 +48711,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 302
+      "line": 298
     },
     {
       "key": "Pet skin",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 301
+      "line": 297
     },
     {
       "key": "Pet Skin:",
@@ -50048,7 +50020,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 311
+      "line": 307
     },
     {
       "key": "Player spawn",
@@ -53765,7 +53737,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 222
+      "line": 218
     },
     {
       "key": "Rainbow others",
@@ -53814,7 +53786,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 223
+      "line": 219
     },
     {
       "key": "Rainbow Tees",
@@ -56110,7 +56082,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 204
+      "line": 200
     },
     {
       "key": "Render demo content only during video export (hide HUD, chat and spectator overlays)",
@@ -56663,7 +56635,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 271
+      "line": 267
     },
     {
       "key": "Reply to the last whisper target",
@@ -59071,14 +59043,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 211
+      "line": 207
     },
     {
       "key": "Scale down Tee",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 209
+      "line": 205
     },
     {
       "key": "Scale max mouse distance to 1000 for better aim",
@@ -62263,7 +62235,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 236
+      "line": 232
     },
     {
       "key": "Show all video modes",
@@ -62564,7 +62536,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 227
+      "line": 223
     },
     {
       "key": "Show client ID",
@@ -62781,7 +62753,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 332
+      "line": 328
     },
     {
       "key": "Show DDNet map finishes in server browser",
@@ -63054,21 +63026,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 229
+      "line": 225
     },
     {
       "key": "Show enemy color in scoreboard",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 230
+      "line": 226
     },
     {
       "key": "Show enemy color in spectator menu",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 232
+      "line": 228
     },
     {
       "key": "Show enemy color in spectator menu",
@@ -63117,14 +63089,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 237
+      "line": 233
     },
     {
       "key": "Show enemy reason",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 228
+      "line": 224
     },
     {
       "key": "Show entities",
@@ -64062,7 +64034,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 252
+      "line": 248
     },
     {
       "key": "Show labels on status bar items",
@@ -64118,7 +64090,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 244
+      "line": 240
     },
     {
       "key": "Show logs of the last i seconds",
@@ -64426,7 +64398,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 335
+      "line": 331
     },
     {
       "key": "Show only servers with unfinished maps",
@@ -64755,7 +64727,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 300
+      "line": 296
     },
     {
       "key": "Show ping colored circle in nameplates",
@@ -64783,7 +64755,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 314
+      "line": 310
     },
     {
       "key": "Show player key presses when rendering video (1=others, 2=include self, 3=self only)",
@@ -65007,7 +64979,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 333
+      "line": 329
     },
     {
       "key": "Show QmClient title in player nameplate (0 = hide)",
@@ -65371,7 +65343,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 282
+      "line": 278
     },
     {
       "key": "Show system fonts",
@@ -65420,7 +65392,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 331
+      "line": 327
     },
     {
       "key": "Show team",
@@ -65441,7 +65413,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 238
+      "line": 234
     },
     {
       "key": "Show team invite option",
@@ -65490,7 +65462,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 257
+      "line": 253
     },
     {
       "key": "Show Tees in the Gores team drown board",
@@ -67296,7 +67268,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 210
+      "line": 206
     },
     {
       "key": "Smaller tees",
@@ -69403,14 +69375,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 247
+      "line": 243
     },
     {
       "key": "Status bar background opacity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 249
+      "line": 245
     },
     {
       "key": "Status Bar Codes",
@@ -69445,7 +69417,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 245
+      "line": 241
     },
     {
       "key": "Status bar height",
@@ -69466,21 +69438,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 253
+      "line": 249
     },
     {
       "key": "Status bar text color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 248
+      "line": 244
     },
     {
       "key": "Status bar text opacity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 250
+      "line": 246
     },
     {
       "key": "Status normal, check details below if still experiencing issues",
@@ -69921,7 +69893,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 291
+      "line": 287
     },
     {
       "key": "Strokes are local only and vanish when you leave the map; set the fade time to 0 to keep them until you draw again.",
@@ -70992,7 +70964,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 262
+      "line": 258
     },
     {
       "key": "Taper trail width",
@@ -72014,14 +71986,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 264
+      "line": 260
     },
     {
       "key": "Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy magic, 6=Aurora, 7=Ink, 8=Ignis, 9=Stardust, 10=Black Flash)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 266
+      "line": 262
     },
     {
       "key": "Tee trails",
@@ -74268,7 +74240,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 322
+      "line": 318
     },
     {
       "key": "Tick the actions you want, such as \"Auto unspec on unfreeze\" or \"Auto team lock\"; \"Lock delay\" and \"Spectator opacity\" appear below.",
@@ -75787,14 +75759,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 261
+      "line": 257
     },
     {
       "key": "Trail length",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 259
+      "line": 255
     },
     {
       "key": "Trail length",
@@ -75829,14 +75801,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 260
+      "line": 256
     },
     {
       "key": "Trail width",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 258
+      "line": 254
     },
     {
       "key": "Trail width",
@@ -76298,7 +76270,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 306
+      "line": 302
     },
     {
       "key": "Try toggling voice or reconnecting to server",
@@ -78706,7 +78678,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 243
+      "line": 239
     },
     {
       "key": "Use a fixed prediction margin while frozen",
@@ -78783,7 +78755,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 334
+      "line": 330
     },
     {
       "key": "Use configured outline colors and widths for procedural entities",
@@ -78958,14 +78930,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 235
+      "line": 231
     },
     {
       "key": "Use enemy list to drive player indicators",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 234
+      "line": 230
     },
     {
       "key": "Use high bandwidth mode (doubles server bandwidth, LAN only)",
@@ -79357,7 +79329,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 267
+      "line": 263
     },
     {
       "key": "Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`",
@@ -79602,14 +79574,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 286
+      "line": 282
     },
     {
       "key": "Variable custom font weight for Latin text",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 284
+      "line": 280
     },
     {
       "key": "Variants",
@@ -80589,7 +80561,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
       "context": "",
-      "line": 278
+      "line": 274
     },
     {
       "key": "Waiting for local server to start…",
