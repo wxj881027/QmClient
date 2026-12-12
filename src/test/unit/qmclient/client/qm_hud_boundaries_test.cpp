@@ -1,4 +1,7 @@
 #include <game/client/components/hud.h>
+#include <game/client/components/hud_editor.h>
+#include <game/client/components/hud_frozen_tee_state.h>
+#include <game/client/components/infomessages.h>
 
 #include <gtest/gtest.h>
 
@@ -94,4 +97,79 @@ TEST(QmHudBoundaries, ScoreHudSkipsRecreationForEmptyText)
 {
 	const STextContainerIndex Index;
 	EXPECT_FALSE(SScoreInfo::NeedsTextContainer(Index, ""));
+}
+
+TEST(QmHudInfoMessages, ShiftTheWholeFeedBelowTheRenderedTeeList)
+{
+	const CUIRect Feed{2840.0f, 30.0f, 350.0f, 138.0f};
+	for(const CUIRect &List : {CUIRect{313.0f, 0.0f, 216.0f, 15.0f}, CUIRect{370.0f, 16.0f, 150.0f, 54.0f}})
+	{
+		const vec2 Offset = QmInfoMessages::AvoidFrozenTees(Feed, List);
+		EXPECT_FLOAT_EQ(Offset.x, 0.0f);
+		EXPECT_GT(Feed.y + Offset.y, (List.y + List.h) * 6.0f);
+		EXPECT_LE(Feed.y + Offset.y + Feed.h, 1800.0f);
+	}
+}
+
+TEST(QmHudInfoMessages, ClearedOrMovedTeeListReleasesTheOriginalPosition)
+{
+	const CUIRect Feed{2840.0f, 30.0f, 350.0f, 92.0f};
+	for(const CUIRect &List : {CUIRect{}, CUIRect{25.0f, 0.0f, 200.0f, 30.0f}, CUIRect{420.0f, 70.0f, 100.0f, 30.0f}})
+	{
+		const vec2 Offset = QmInfoMessages::AvoidFrozenTees(Feed, List);
+		EXPECT_FLOAT_EQ(Offset.x, 0.0f);
+		EXPECT_FLOAT_EQ(Offset.y, 0.0f);
+	}
+}
+
+TEST(QmHudInfoMessages, ExistingMonitoringAndPacketLossSpaceIsNotAddedTwice)
+{
+	const CUIRect Feed{2840.0f, 230.0f, 350.0f, 46.0f};
+	EXPECT_FLOAT_EQ(QmInfoMessages::AvoidFrozenTees(Feed, {390.0f, 0.0f, 140.0f, 18.0f}).y, 0.0f);
+	const vec2 Offset = QmInfoMessages::AvoidFrozenTees(Feed, {390.0f, 0.0f, 140.0f, 48.0f});
+	EXPECT_GT(Feed.y + Offset.y, 288.0f);
+	EXPECT_LT(Feed.y + Offset.y, 340.0f);
+}
+
+TEST(QmHudInfoMessages, OnlyLongerMessagesReachAListNearTheCenter)
+{
+	const CUIRect List{320.0f, 0.0f, 90.0f, 18.0f};
+	EXPECT_FLOAT_EQ(QmInfoMessages::AvoidFrozenTees({2890.0f, 30.0f, 300.0f, 46.0f}, List).y, 0.0f);
+	EXPECT_GT(QmInfoMessages::AvoidFrozenTees({2390.0f, 30.0f, 800.0f, 46.0f}, List).y, 0.0f);
+}
+
+TEST(QmHudInfoMessages, TallListLeavesTheFeedVisibleOnItsLeft)
+{
+	const CUIRect Feed{2800.0f, 30.0f, 390.0f, 230.0f};
+	const CUIRect List{300.0f, 0.0f, 220.0f, 270.0f};
+	const vec2 Offset = QmInfoMessages::AvoidFrozenTees(Feed, List);
+	EXPECT_FLOAT_EQ(Offset.y, 0.0f);
+	EXPECT_GE(Feed.x + Offset.x, 0.0f);
+	EXPECT_LT(Feed.x + Feed.w + Offset.x, List.x * 6.0f);
+}
+
+TEST(QmHudInfoMessages, FullWidthListLeavesSpaceForAllMessagesAtEitherEdge)
+{
+	for(const float StartY : {30.0f, 130.0f, 330.0f})
+	{
+		SCOPED_TRACE(StartY);
+		const CUIRect Feed{2800.0f, StartY, 390.0f, 230.0f};
+		for(const int StoredY : {0, 800, 1600, 3200, 10000})
+		{
+			SCOPED_TRACE(StoredY);
+			const QmHudEditor::SElementState State{true, 10000, StoredY, 380};
+			auto Layout = QmHudFrozenTeeLayout(533.0f, 300.0f, 64, 15.0f, 6, false, 0.0f, State.Scale());
+			Layout.LimitHeight(QmInfoMessages::MaxFrozenHudHeight(State.AnchorY(300.0f), StartY) / State.Scale());
+			ASSERT_GT(Layout.Capacity(), 0);
+			const float Width = Layout.m_Rect.w * State.Scale();
+			const float Height = Layout.m_Rect.h * State.Scale();
+			const float Y = QmHudEditor::RestoreAxisAnchor(StoredY / (float)QmHudEditor::POSITION_SCALE, Height, 0.0f, 300.0f, 0.0f);
+			const CUIRect List{533.0f - Width, Y, Width, Height};
+			const vec2 Offset = QmInfoMessages::AvoidFrozenTees(Feed, List);
+			const float Top = Feed.y + Offset.y;
+			EXPECT_GE(Top, StartY);
+			EXPECT_LE(Top + Feed.h, 1800.0f);
+			EXPECT_TRUE(Top >= (List.y + List.h) * 6.0f || Top + Feed.h <= List.y * 6.0f);
+		}
+	}
 }

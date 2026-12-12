@@ -30,6 +30,7 @@
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/animstate.h>
+#include <game/client/components/infomessages.h>
 #include <game/client/components/qmclient/cursor_rotation.h>
 #include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/dummy_mini_view_layout.h>
@@ -200,21 +201,19 @@ namespace
 		int m_Count = 0;
 	};
 
+	struct SRestoreHudTransform
+	{
+		CHudEditor &m_Editor;
+		const CHudEditor::STransformScope &m_Scope;
+		~SRestoreHudTransform() { m_Editor.EndTransform(m_Scope); }
+	};
+
 	struct SHudFrozenTeamInfo
 	{
 		bool m_Available = false;
 		int m_NumInTeam = 0;
 		int m_NumFrozen = 0;
 		int m_LocalTeamId = 0;
-	};
-
-	struct SHudFrozenHudRect
-	{
-		bool m_Visible = false;
-		float m_X = 0.0f;
-		float m_Y = 0.0f;
-		float m_W = 0.0f;
-		float m_H = 0.0f;
 	};
 
 	struct SHudGameTimerInfo
@@ -314,35 +313,6 @@ namespace
 
 		str_format(pBuf, BufSize, Localize("Team %d"), Team);
 		return pBuf[0] != '\0';
-	}
-
-	SHudFrozenHudRect BuildFrozenHudRect(const CGameClient &GameClient, float HudWidth, float HudHeight, float TopIslandAvoidanceRight)
-	{
-		SHudFrozenHudRect Result;
-		const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(GameClient);
-		if(!g_Config.m_QmShowFrozenHud || !FrozenInfo.m_Available || FrozenInfo.m_NumInTeam <= 0 || GameClient.m_Scoreboard.IsActive() || (FrozenInfo.m_LocalTeamId == 0 && g_Config.m_QmFrozenHudTeamOnly))
-			return Result;
-
-		const float TeeSize = g_Config.m_QmFrozenHudTeeSize;
-		int MaxTees = (int)(8.3f * (HudWidth / HudHeight) * 13.0f / TeeSize);
-		if(!g_Config.m_ClShowPerf && !g_Config.m_ClShowPacketLoss)
-			MaxTees = (int)(9.5f * (HudWidth / HudHeight) * 13.0f / TeeSize);
-		const int MaxRows = g_Config.m_QmFrozenMaxRows;
-		float StartPos = HudWidth / 2.0f + 38.0f * (HudWidth / HudHeight) / 1.78f;
-		if(TopIslandAvoidanceRight > 0.0f)
-			StartPos = std::max(StartPos, TopIslandAvoidanceRight + TeeSize * 0.5f + 4.0f);
-
-		const float RowLeft = StartPos - TeeSize * 0.5f;
-		const float AvailableRowWidth = std::max(TeeSize, HudWidth - RowLeft);
-		MaxTees = std::max(1, std::min(MaxTees, (int)std::floor(AvailableRowWidth / TeeSize)));
-
-		const int TotalRows = std::min(MaxRows, (FrozenInfo.m_NumInTeam + MaxTees - 1) / MaxTees);
-		Result.m_Visible = TotalRows > 0;
-		Result.m_X = RowLeft;
-		Result.m_Y = 0.0f;
-		Result.m_W = TeeSize * std::min(FrozenInfo.m_NumInTeam, MaxTees);
-		Result.m_H = TeeSize + 3.0f + (TotalRows - 1) * TeeSize;
-		return Result;
 	}
 
 	SHudGameTimerInfo BuildHudGameTimerInfo(const CGameClient &GameClient, const IClient &Client, ITextRender *pTextRender, float HudWidth)
@@ -1957,46 +1927,32 @@ bool CHud::GetDummyMiniMapRect(float &X, float &Y, float &W, float &H) const
 {
 	if(!g_Config.m_QmDummyMiniView)
 		return false;
-	if(GameClient()->m_HudEditor.IsActive())
+	if(!GameClient()->m_HudEditor.IsActive())
 	{
-		const float SizeScale = g_Config.m_QmDummyMiniViewSize / 100.0f;
-		const float MaxHeight = 80.0f * SizeScale;
-		const float Margin = 5.0f;
-		const float Aspect = m_Width / m_Height;
-		H = MaxHeight;
-		W = MaxHeight * Aspect;
-		if(W > m_Width - Margin * 2.0f)
-		{
-			W = m_Width - Margin * 2.0f;
-			H = W / Aspect;
-		}
-		X = m_Width - Margin - W;
-		Y = Margin;
-		return true;
+		if(!Client()->DummyConnected())
+			return false;
+
+		const int DummyClientId = GameClient()->m_aLocalIds[1];
+		const int MainClientId = GameClient()->m_aLocalIds[0];
+		if(DummyClientId < 0 || DummyClientId >= MAX_CLIENTS)
+			return false;
+		const int MiniViewClientId = g_Config.m_ClDummy ? MainClientId : DummyClientId;
+		if(MiniViewClientId < 0 || MiniViewClientId >= MAX_CLIENTS)
+			return false;
+		const CGameClient::CClientData &MiniClient = GameClient()->m_aClients[MiniViewClientId];
+		if(!MiniClient.m_Active)
+			return false;
+		vec2 TargetPos;
+		if(!TryGetDummyMiniViewTargetPos(*GameClient(), *Client(), MiniViewClientId, TargetPos))
+			return false;
+		if(!IsDummyMiniViewTargetOutsideCurrentView(*GameClient(), Graphics(), MiniViewClientId))
+			return false;
+
+		const int MapW = GameClient()->Collision()->GetWidth();
+		const int MapH = GameClient()->Collision()->GetHeight();
+		if(MapW <= 0 || MapH <= 0)
+			return false;
 	}
-	if(!Client()->DummyConnected())
-		return false;
-
-	const int DummyClientId = GameClient()->m_aLocalIds[1];
-	const int MainClientId = GameClient()->m_aLocalIds[0];
-	if(DummyClientId < 0 || DummyClientId >= MAX_CLIENTS)
-		return false;
-	const int MiniViewClientId = g_Config.m_ClDummy ? MainClientId : DummyClientId;
-	if(MiniViewClientId < 0 || MiniViewClientId >= MAX_CLIENTS)
-		return false;
-	const CGameClient::CClientData &MiniClient = GameClient()->m_aClients[MiniViewClientId];
-	if(!MiniClient.m_Active)
-		return false;
-	vec2 TargetPos;
-	if(!TryGetDummyMiniViewTargetPos(*GameClient(), *Client(), MiniViewClientId, TargetPos))
-		return false;
-	if(!IsDummyMiniViewTargetOutsideCurrentView(*GameClient(), Graphics(), MiniViewClientId))
-		return false;
-
-	const int MapW = GameClient()->Collision()->GetWidth();
-	const int MapH = GameClient()->Collision()->GetHeight();
-	if(MapW <= 0 || MapH <= 0)
-		return false;
 
 	const float SizeScale = g_Config.m_QmDummyMiniViewSize / 100.0f;
 	const float MaxHeight = 80.0f * SizeScale;
@@ -2014,14 +1970,7 @@ bool CHud::GetDummyMiniMapRect(float &X, float &Y, float &W, float &H) const
 	X = m_Width - Margin - W;
 	Y = Margin;
 
-	const SHudFrozenHudRect FrozenHudRect = BuildFrozenHudRect(*GameClient(), m_Width, m_Height, GetTopIslandAvoidanceRight());
-	if(FrozenHudRect.m_Visible)
-	{
-		const bool OverlapsFrozenHudX = X < FrozenHudRect.m_X + FrozenHudRect.m_W && X + W > FrozenHudRect.m_X;
-		const bool OverlapsFrozenHudY = Y < FrozenHudRect.m_Y + FrozenHudRect.m_H;
-		if(OverlapsFrozenHudX && OverlapsFrozenHudY)
-			Y = minimum(m_Height - H - Margin, FrozenHudRect.m_Y + FrozenHudRect.m_H + 4.0f);
-	}
+	Y = minimum(m_Height - H - Margin, QmHudTopEffectY(Y, H, X, X + W, m_FrozenHudRect, m_FrozenHudRect.w > 0.0f, 4.0f));
 	return true;
 }
 
@@ -2343,128 +2292,84 @@ void CHud::RenderTextInfo()
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon]);
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], m_Width / 2.0f, m_Height / 2.0f, 0.36f, 0.36f);
 	}
-	if((g_Config.m_QmShowFrozenText > 0 || g_Config.m_QmShowFrozenHud > 0) && GameClient()->m_GameInfo.m_EntitiesDDRace)
+}
+
+void CHud::RenderFrozenHud()
+{
+	if((!g_Config.m_QmShowFrozenText && !g_Config.m_QmShowFrozenHud) || !GameClient()->m_GameInfo.m_EntitiesDDRace)
+		return;
+
+	const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
+	char aBuf[64];
+	if(BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf)) && !HasVisibleMediaIsland())
+		TextRender()->Text(m_Width / 2.0f - TextRender()->TextWidth(10.0f, aBuf) / 2.0f, 12.0f, 10.0f, aBuf);
+
+	if(!g_Config.m_QmShowFrozenHud || FrozenInfo.m_NumInTeam <= 0 || GameClient()->m_Scoreboard.IsActive() || (FrozenInfo.m_LocalTeamId == 0 && g_Config.m_QmFrozenHudTeamOnly))
+		return;
+
+	CHudEditor &Editor = GameClient()->m_HudEditor;
+	const auto &State = Editor.LayoutState(EHudEditorElement::FrozenTees);
+	const float Scale = State.Scale();
+	// 只有默认位置跟随灵动岛，拖走后岛的伸缩不应改变列表的行数。
+	const float IslandRight = State.m_HasCustom ? 0.0f : GetTopIslandAvoidanceRight();
+	auto Layout = QmHudFrozenTeeLayout(m_Width, m_Height, FrozenInfo.m_NumInTeam, g_Config.m_QmFrozenHudTeeSize, g_Config.m_QmFrozenMaxRows,
+		g_Config.m_ClShowPerf || g_Config.m_ClShowPacketLoss, IslandRight, Scale);
+	if(Layout.Capacity() == 0)
+		return;
+	if(State.m_HasCustom && Layout.m_Rows > 1 && (g_Config.m_ClShowKillMessages || g_Config.m_ClShowFinishMessages) && !GetQmFocusModeDecisions().m_HideInfoMessages)
+		Layout.LimitHeight(QmInfoMessages::MaxFrozenHudHeight(State.AnchorY(m_Height), GameClient()->m_InfoMessages.StartY()) / Scale);
+
+	CTeeRenderInfo FreezeInfo;
+	if(!g_Config.m_QmShowFrozenHudSkins)
 	{
-		const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
-		const int NumInTeam = FrozenInfo.m_NumInTeam;
-		const int LocalTeamID = FrozenInfo.m_LocalTeamId;
+		const CSkin *pSkin = GameClient()->m_Skins.Find("x_ninja");
+		FreezeInfo.m_OriginalRenderSkin = pSkin->m_OriginalSkin;
+		FreezeInfo.m_ColorableRenderSkin = pSkin->m_ColorableSkin;
+		FreezeInfo.m_BloodColor = pSkin->m_BloodColor;
+		FreezeInfo.m_SkinMetrics = pSkin->m_Metrics;
+		FreezeInfo.m_ColorBody = ColorRGBA(1.0f, 1.0f, 1.0f);
+		FreezeInfo.m_ColorFeet = ColorRGBA(1.0f, 1.0f, 1.0f);
+		FreezeInfo.m_CustomColoredSkin = false;
+	}
 
-		// Show freeze text
-		char aBuf[64];
-		const bool ShowFrozenSummary = BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf));
-		if(ShowFrozenSummary && !HasVisibleMediaIsland())
-			TextRender()->Text(m_Width / 2.0f - TextRender()->TextWidth(10.0f, aBuf) / 2.0f, 12.0f, 10.0f, aBuf);
+	const auto Scope = Editor.BeginTransform(EHudEditorElement::FrozenTees, Layout.m_Rect);
+	const SRestoreHudTransform RestoreTransform{Editor, Scope};
+	m_FrozenHudRect = Scope.m_VisibleRect.w > 0.0f ? Scope.m_VisibleRect : Layout.m_Rect;
+	{
+		const CUiScopedGaussianBlur Blur(Ui());
+		Layout.m_Rect.Draw(ui_token::color::SURFACE_GLASS, Scope.m_Corners, ui_token::radius::BASE);
+	}
 
-		// str_format(aBuf, sizeof(aBuf), "%d", GameClient()->m_aClients[GameClient()->m_Snap.m_LocalClientId].m_PrevPredicted.m_FreezeEnd);
-		// str_format(aBuf, sizeof(aBuf), "%d", g_Config.m_ClWhatsMyPing);
-		// TextRender()->Text(0, m_Width / 2 - TextRender()->TextWidth(0, 10, aBuf, -1, -1.0f) / 2, 20, 10, aBuf, -1.0f);
-
-		if(g_Config.m_QmShowFrozenHud > 0 && !GameClient()->m_Scoreboard.IsActive() && !(LocalTeamID == 0 && g_Config.m_QmFrozenHudTeamOnly))
+	// 空间不足时先显示未冻结的队员，再用剩余位置显示冻结的队员。
+	const bool Overflow = FrozenInfo.m_NumInTeam > Layout.Capacity();
+	int NumDisplayed = 0;
+	for(int Pass = 0; Pass < (Overflow ? 2 : 1); ++Pass)
+	{
+		for(int i = 0; i < MAX_CLIENTS && NumDisplayed < Layout.Capacity(); ++i)
 		{
-			CTeeRenderInfo FreezeInfo;
-			const CSkin *pSkin = GameClient()->m_Skins.Find("x_ninja");
-			FreezeInfo.m_OriginalRenderSkin = pSkin->m_OriginalSkin;
-			FreezeInfo.m_ColorableRenderSkin = pSkin->m_ColorableSkin;
-			FreezeInfo.m_BloodColor = pSkin->m_BloodColor;
-			FreezeInfo.m_SkinMetrics = pSkin->m_Metrics;
-			FreezeInfo.m_ColorBody = ColorRGBA(1.0f, 1.0f, 1.0f);
-			FreezeInfo.m_ColorFeet = ColorRGBA(1.0f, 1.0f, 1.0f);
-			FreezeInfo.m_CustomColoredSkin = false;
+			if(!GameClient()->m_Snap.m_apPlayerInfos[i] || GameClient()->m_Teams.Team(i) != FrozenInfo.m_LocalTeamId)
+				continue;
 
-			float progressiveOffset = 0.0f;
-			float TeeSize = g_Config.m_QmFrozenHudTeeSize;
-			int MaxTees = (int)(8.3f * (m_Width / m_Height) * 13.0f / TeeSize);
-			if(!g_Config.m_ClShowPerf && !g_Config.m_ClShowPacketLoss)
-				MaxTees = (int)(9.5f * (m_Width / m_Height) * 13.0f / TeeSize);
-			int MaxRows = g_Config.m_QmFrozenMaxRows;
-			float StartPos = m_Width / 2.0f + 38.0f * (m_Width / m_Height) / 1.78f;
-			const float AvoidanceRight = GetTopIslandAvoidanceRight();
-			if(AvoidanceRight > 0.0f)
-				StartPos = std::max(StartPos, AvoidanceRight + TeeSize * 0.5f + 4.0f);
+			const auto &Player = GameClient()->m_aClients[i];
+			const bool Frozen = QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
+			if(Overflow && Frozen != (Pass == 1))
+				continue;
 
-			const float RowLeft = StartPos - TeeSize * 0.5f;
-			const float AvailableRowWidth = std::max(TeeSize, m_Width - RowLeft);
-			MaxTees = std::max(1, std::min(MaxTees, (int)std::floor(AvailableRowWidth / TeeSize)));
-
-			int TotalRows = std::min(MaxRows, (NumInTeam + MaxTees - 1) / MaxTees);
-			const float FrozenHudX = StartPos - TeeSize / 2.0f;
-			const float FrozenHudY = 0.0f;
-			const float FrozenHudW = TeeSize * std::min(NumInTeam, MaxTees);
-			const float FrozenHudH = TeeSize + 3.0f + (TotalRows - 1) * TeeSize;
-			const CUIRect FrozenHudRect{FrozenHudX, FrozenHudY, FrozenHudW, FrozenHudH};
-			Ui()->RenderGaussianBlur(FrozenHudRect, 1.0f, IGraphics::CORNER_B, ui_token::radius::BASE);
-			// 玻璃底必须和模糊遮罩用同一条形状：旧直绘路径的圆角是一圈四边形拼的，
-			// 换连续曲率后边缘对不上，会露出断续的硬边。
-			SRoundedSurfaceParams FrozenHudSurface;
-			FrozenHudSurface.m_Radius = ui_token::radius::BASE;
-			FrozenHudSurface.m_Corners = IGraphics::CORNER_B;
-			DrawRoundedSurface(Ui(), FrozenHudRect, ui_token::color::SURFACE_GLASS, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), FrozenHudSurface);
-
-			bool Overflow = NumInTeam > MaxTees * MaxRows;
-
-			int NumDisplayed = 0;
-			int NumInRow = 0;
-			int CurrentRow = 0;
-
-			for(int OverflowIndex = 0; OverflowIndex < 1 + Overflow; OverflowIndex++)
+			CTeeRenderInfo TeeInfo = Frozen && !g_Config.m_QmShowFrozenHudSkins ? FreezeInfo : Player.m_RenderInfo;
+			TeeInfo.m_Size = Layout.m_TeeSize;
+			float Alpha = 1.0f;
+			if(g_Config.m_QmShowFrozenHudSkins && Frozen)
 			{
-				for(int i = 0; i < MAX_CLIENTS && NumDisplayed < MaxTees * MaxRows; i++)
-				{
-					if(!GameClient()->m_Snap.m_apPlayerInfos[i])
-						continue;
-					if(GameClient()->m_Teams.Team(i) == LocalTeamID)
-					{
-						bool Frozen = false;
-						CTeeRenderInfo TeeInfo = GameClient()->m_aClients[i].m_RenderInfo;
-						if(QmHudTeeIsFrozen(
-							   GameClient()->m_aClients[i].m_HudFrozenTeeState,
-							   GameClient()->m_aClients[i].m_FreezeEnd,
-							   GameClient()->m_aClients[i].m_DeepFrozen))
-						{
-							if(!g_Config.m_QmShowFrozenHudSkins)
-								TeeInfo = FreezeInfo;
-							Frozen = true;
-						}
-
-						if(Overflow && Frozen && OverflowIndex == 0)
-							continue;
-						if(Overflow && !Frozen && OverflowIndex == 1)
-							continue;
-
-						NumDisplayed++;
-						NumInRow++;
-						if(NumInRow > MaxTees)
-						{
-							NumInRow = 1;
-							progressiveOffset = 0.0f;
-							CurrentRow++;
-						}
-
-						TeeInfo.m_Size = TeeSize;
-						const CAnimState *pIdleState = CAnimState::GetIdle();
-						vec2 OffsetToMid;
-						CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
-						vec2 TeeRenderPos(StartPos + progressiveOffset, TeeSize * (0.7f) + CurrentRow * TeeSize);
-						float Alpha = 1.0f;
-						CNetObj_Character CurChar = GameClient()->m_aClients[i].m_RenderCur;
-						if(g_Config.m_QmShowFrozenHudSkins && Frozen)
-						{
-							Alpha = 0.6f;
-							TeeInfo.m_ColorBody.r *= 0.4f;
-							TeeInfo.m_ColorBody.g *= 0.4f;
-							TeeInfo.m_ColorBody.b *= 0.4f;
-							TeeInfo.m_ColorFeet.r *= 0.4f;
-							TeeInfo.m_ColorFeet.g *= 0.4f;
-							TeeInfo.m_ColorFeet.b *= 0.4f;
-						}
-						if(Frozen)
-							RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_PAIN, vec2(1.0f, 0.0f), TeeRenderPos, Alpha);
-						else
-							RenderTools()->RenderTee(pIdleState, &TeeInfo, CurChar.m_Emote, vec2(1.0f, 0.0f), TeeRenderPos);
-						progressiveOffset += TeeSize;
-					}
-				}
+				Alpha = 0.6f;
+				TeeInfo.m_ColorBody.r *= 0.4f;
+				TeeInfo.m_ColorBody.g *= 0.4f;
+				TeeInfo.m_ColorBody.b *= 0.4f;
+				TeeInfo.m_ColorFeet.r *= 0.4f;
+				TeeInfo.m_ColorFeet.g *= 0.4f;
+				TeeInfo.m_ColorFeet.b *= 0.4f;
 			}
+			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Frozen ? EMOTE_PAIN : Player.m_RenderCur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(NumDisplayed), Alpha);
+			++NumDisplayed;
 		}
 	}
 }
@@ -7266,6 +7171,8 @@ void CHud::OnNewSnapshot()
 
 void CHud::OnRender()
 {
+	// 计分板、隐藏 HUD 和提前返回的帧都不能沿用上帧的列表占位。
+	m_FrozenHudRect = {};
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
@@ -7388,6 +7295,7 @@ void CHud::OnRender()
 			RenderScoreHud();
 		RenderDummyActions();
 		RenderWarmupTimer();
+		RenderFrozenHud();
 		RenderDummyMiniMap();
 		RenderTextInfo();
 		GameClient()->m_TClient.RenderCenterLines();
@@ -7739,12 +7647,6 @@ try
 	const float BoardY = QmHudTopEffectY(35.0f, BoardHeight, BoardX, BoardX + BoardWidth, m_MediaIslandLastVisibleRect, m_MediaIslandLastVisibleRectValid);
 	const CUIRect BoardRect{BoardX, BoardY, BoardWidth, BoardHeight};
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::GoresDrownBoard, BoardRect);
-	struct SRestoreHudTransform
-	{
-		CHudEditor &m_Editor;
-		const CHudEditor::STransformScope &m_Scope;
-		~SRestoreHudTransform() { m_Editor.EndTransform(m_Scope); }
-	};
 	const SRestoreHudTransform RestoreTransform{GameClient()->m_HudEditor, HudEditorScope};
 
 	Ui()->RenderGaussianBlur(BoardRect, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
@@ -7987,12 +7889,6 @@ try
 	const float PanelY = QmHudTopEffectY(35.0f, PanelHeight, PanelX, PanelX + PanelWidth, m_MediaIslandLastVisibleRect, m_MediaIslandLastVisibleRectValid);
 	const CUIRect PanelRect{PanelX, PanelY, PanelWidth, PanelHeight};
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::GoresRelativeProgress, PanelRect);
-	struct SRestoreHudTransform
-	{
-		CHudEditor &m_Editor;
-		const CHudEditor::STransformScope &m_Scope;
-		~SRestoreHudTransform() { m_Editor.EndTransform(m_Scope); }
-	};
 	const SRestoreHudTransform RestoreTransform{GameClient()->m_HudEditor, HudEditorScope};
 
 	Ui()->RenderGaussianBlur(PanelRect, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
