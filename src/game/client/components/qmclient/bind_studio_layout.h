@@ -85,9 +85,9 @@ namespace qm_bind_studio
 		return std::clamp(ScreenW / 960.0f, 0.78f, 1.0f);
 	}
 
-	inline SSettingsContentMetrics ResolveBindStudioMetrics(float ScreenW)
+	inline SSettingsContentMetrics ResolveBindStudioMetrics(float ScreenW, ECanvasMode Mode = ECanvasMode::KEYBOARD_3D)
 	{
-		const float Scale = ResolveBindStudioScale(ScreenW);
+		const float Scale = ResolveBindStudioScale(ScreenW) * (Mode == ECanvasMode::KEYBOARD_2D ? ui_token::bind_studio::CONTROL_SCALE_2D : 1.0f);
 		SSettingsContentMetrics Metrics;
 		Metrics.m_UiScale = Scale;
 		Metrics.m_BodySize = ui_token::bind_studio::FONT_BODY * Scale;
@@ -208,46 +208,77 @@ namespace qm_bind_studio
 		return {Top.x + Top.w - Pad - Width, Top.y + Pad, Width, Top.h - 2.0f * Pad};
 	}
 
+	struct SWorkspaceLayout2D
+	{
+		CUIRect m_Back{};
+		CUIRect m_Models{};
+		CUIRect m_Modes{};
+		CUIRect m_Canvas{};
+		CUIRect m_Inspector{};
+	};
+
+	// 2D 的可用画布只由窗口和缩放决定，悬停、切换页签和编辑都不会移动键位。
+	inline SWorkspaceLayout2D LayoutWorkspace2D(const CUIRect &Screen, float Scale)
+	{
+		using namespace ui_token::bind_studio;
+		const float Margin = MARGIN_2D * Scale;
+		const float Header = HEADER_HEIGHT_2D * Scale;
+		const float Body = Screen.h - Header - 3.0f * Margin;
+		const float Width = Screen.w - 3.0f * Margin;
+		if(Scale <= 0.0f || Width <= 3.0f * Header || Body <= 0.0f)
+			return {};
+
+		const float Left = Screen.x + Margin;
+		const float Top = Screen.y + Margin;
+		const float Inspector = std::min(INSPECTOR_WIDTH_2D * Scale, Width * 0.39f);
+		const float Canvas = Width - Inspector;
+		const float Right = Left + Canvas + Margin;
+		const float Models = std::min(MODEL_WIDTH_2D * Scale, Canvas - Header - Margin);
+		const float ModelsX = Left + std::max(Header + Margin, (Canvas - Models) * 0.5f);
+		return {
+			{Left, Top, Header, Header},
+			{ModelsX, Top, Models, Header},
+			{Right, Top, Inspector, Header},
+			{Left, Top + Header + Margin, Canvas, Body},
+			{Right, Top + Header + Margin, Inspector, Body},
+		};
+	}
+
 	struct SKeyboardLayout2D
 	{
-		vec2 m_Origin{};
-		vec2 m_MouseOrigin{};
+		CUIRect m_Board{};
+		CUIRect m_Mouse{};
 		float m_Pitch = 0.0f;
 
 		CUIRect KeyRect(float X, float Y, float Width, float Height) const
 		{
-			const float Gap = m_Pitch * 0.12f;
-			return {m_Origin.x + X * m_Pitch + Gap * 0.5f, m_Origin.y + Y * m_Pitch + Gap * 0.5f,
+			const float Gap = m_Pitch * 0.14f;
+			return {m_Board.x + X * m_Pitch + Gap * 0.5f, m_Board.y + Y * m_Pitch + Gap * 0.5f,
 				Width * m_Pitch - Gap, Height * m_Pitch - Gap};
 		}
 
 		CUIRect MouseRect(int Index) const
 		{
-			return {m_MouseOrigin.x + Index * m_Pitch * 1.25f, m_MouseOrigin.y, m_Pitch, m_Pitch};
+			return {m_Mouse.x + Index * m_Pitch * 1.25f, m_Mouse.y, m_Mouse.h, m_Mouse.h};
 		}
 	};
 
-	// 键盘与鼠标共用等比网格，抽屉推出时为它让位，点击区域始终与键帽使用同一个矩形。
-	inline SKeyboardLayout2D LayoutKeyboard2D(const CUIRect &Screen, const SLayoutRects &Chrome, float Scale, vec2 GridSize, int MouseCount)
+	// 鼠标单独居中，即使切到窄数字区也不挤压两侧的鼠标键。
+	inline SKeyboardLayout2D LayoutKeyboard2D(const CUIRect &Canvas, vec2 GridSize, int MouseCount)
 	{
-		if(Screen.w <= 0.0f || Screen.h <= 0.0f || GridSize.x <= 0.0f || GridSize.y <= 0.0f || MouseCount <= 0)
+		if(Canvas.w <= 0.0f || Canvas.h <= 0.0f || GridSize.x <= 0.0f || GridSize.y <= 0.0f || MouseCount <= 0)
 			return {};
-		const float Margin = ui_token::bind_studio::EDGE_MARGIN * Scale;
-		const float Left = Screen.x + Margin;
-		const float Right = std::min(Chrome.m_RightCollapsedTab.x, Chrome.m_RightDrawer.x) - Margin;
-		const float Top = Chrome.m_TopIsland.y + ui_token::bind_studio::TOP_ISLAND_HEIGHT_EXPANDED * Scale + Margin;
-		const float Bottom = Chrome.m_BottomIsland.y - Margin;
-		if(Right <= Left || Bottom <= Top)
-			return {};
-
 		const float MouseWidth = 1.0f + (MouseCount - 1) * 1.25f;
 		const float UnitsX = std::max(GridSize.x, MouseWidth);
-		const float UnitsY = GridSize.y + 1.65f;
-		const float Pitch = std::min((Right - Left) / (UnitsX + 1.5f), (Bottom - Top) / (UnitsY + 1.0f));
-		const vec2 Center{std::min(Screen.Center().x, Right - UnitsX * Pitch * 0.5f), (Top + Bottom) * 0.5f};
+		const float UnitsY = GridSize.y + 2.1f;
+		const float Pitch = std::min(Canvas.w / (UnitsX + 1.15f), Canvas.h / (UnitsY + 1.15f));
+		const vec2 Center = Canvas.Center();
 		const vec2 Origin = Center - vec2(GridSize.x, UnitsY) * (Pitch * 0.5f);
-		const vec2 MouseOrigin{Center.x - MouseWidth * Pitch * 0.5f, Origin.y + (UnitsY - 1.0f) * Pitch};
-		return {Origin, MouseOrigin, Pitch};
+		return {
+			{Origin.x, Origin.y, GridSize.x * Pitch, GridSize.y * Pitch},
+			{Center.x - MouseWidth * Pitch * 0.5f, Origin.y + (UnitsY - 1.0f) * Pitch, MouseWidth * Pitch, Pitch},
+			Pitch,
+		};
 	}
 
 	inline SLayoutTargets EvaluateBindStudioTargets(

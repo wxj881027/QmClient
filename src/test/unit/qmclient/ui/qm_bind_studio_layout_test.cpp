@@ -226,46 +226,94 @@ TEST(QmBindStudioLayout, CompactModeButtonsDoNotExpandOutFromUnderThePointer)
 	EXPECT_TRUE(EvaluateBindStudioTargets(Screen, Scale, Chrome, Layout, Summary.x, Summary.y, false, false, false, 0.25f, &Chrome).m_TopExpanded);
 }
 
-TEST(QmBindStudioLayout, KeyboardAndMouseAvoidTheInspectorDuringTheSlide)
+TEST(QmBindStudioLayout, FixedColumnsKeepTheToolbarAndKeysSeparateFromTheInspector)
 {
 	using namespace qm_bind_studio;
-	const CUIRect aScreens[] = {{0, 0, 800, 600}, {20, 50, 1066, 600}, {0, 0, 2560, 1080}};
+	const CUIRect aScreens[] = {{0, 0, 640, 480}, {0, 0, 800, 600}, {20, 50, 1066, 600}, {0, 0, 1422, 600}, {0, 0, 2560, 1080}};
 	for(const auto &Screen : aScreens)
 	{
-		const float Scale = ResolveBindStudioScale(Screen.w);
-		for(float Drawer : {0.0f, 0.5f, 1.0f})
+		const float Scale = ResolveBindStudioMetrics(Screen.w, ECanvasMode::KEYBOARD_2D).m_UiScale;
+		const auto Layout = LayoutWorkspace2D(Screen, Scale);
+		EXPECT_TRUE(RectInsideScreen(Layout.m_Inspector, Screen));
+		EXPECT_TRUE(RectInsideScreen(Layout.m_Canvas, Screen));
+		EXPECT_FALSE(RectsOverlap(Layout.m_Canvas, Layout.m_Inspector));
+		EXPECT_FLOAT_EQ(Layout.m_Canvas.y, Layout.m_Inspector.y);
+		EXPECT_FLOAT_EQ(Layout.m_Canvas.h, Layout.m_Inspector.h);
+		EXPECT_FLOAT_EQ(Layout.m_Modes.x, Layout.m_Inspector.x);
+		EXPECT_FLOAT_EQ(Layout.m_Modes.w, Layout.m_Inspector.w);
+		EXPECT_FALSE(RectsOverlap(Layout.m_Back, Layout.m_Models));
+		EXPECT_FALSE(RectsOverlap(Layout.m_Models, Layout.m_Modes));
+		for(const auto &Rect : {Layout.m_Back, Layout.m_Models, Layout.m_Modes})
 		{
-			const auto Chrome = ComputeBindStudioLayout(Screen, Scale, 1, 0, Drawer, 0, 0);
-			const auto Board = LayoutKeyboard2D(Screen, Chrome, Scale, vec2(23.0f, 6.35f), 7);
+			EXPECT_TRUE(RectInsideScreen(Rect, Screen));
+			EXPECT_FALSE(RectsOverlap(Rect, Layout.m_Canvas));
+			EXPECT_FALSE(RectsOverlap(Rect, Layout.m_Inspector));
+		}
+		for(const auto Grid : {vec2(23.0f, 6.35f), vec2(4.0f, 6.0f)})
+		{
+			const auto Board = LayoutKeyboard2D(Layout.m_Canvas, Grid, 7);
 			ASSERT_GT(Board.m_Pitch, 0.0f);
+			EXPECT_NEAR(Board.m_Board.Center().x, Layout.m_Canvas.Center().x, 0.01f);
+			EXPECT_NEAR(Board.m_Mouse.Center().x, Layout.m_Canvas.Center().x, 0.01f);
+			EXPECT_FALSE(RectsOverlap(Board.m_Board, Board.m_Mouse));
 			const auto TopLeft = Board.KeyRect(0, 0, 1, 1);
-			const auto TallEnter = Board.KeyRect(22, 4.35f, 1, 2);
+			const auto TallEnter = Board.KeyRect(Grid.x - 1, Grid.y - 2, 1, 2);
 			EXPECT_FLOAT_EQ(TopLeft.w, TopLeft.h);
 			EXPECT_GT(TallEnter.h, TopLeft.h * 2);
 			for(const auto &Rect : {TopLeft, TallEnter, Board.MouseRect(0), Board.MouseRect(6)})
 			{
-				EXPECT_TRUE(RectInsideScreen(Rect, Screen));
-				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_RightDrawer));
-				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_RightCollapsedTab));
-				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_TopIsland));
-				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_BottomIsland));
+				EXPECT_TRUE(RectInsideScreen(Rect, Layout.m_Canvas));
+				EXPECT_FALSE(RectsOverlap(Rect, Layout.m_Inspector));
 			}
 		}
 	}
 }
 
+TEST(QmBindStudioLayout, HoverFollowsImmediatelyAndClickProtectsTheRouteToTheInspector)
+{
+	qm_bind_studio::SKeyboard2DPointer Input;
+	using EPhase = qm_bind_studio::SKeyboard2DPointer::EPhase;
+	EXPECT_EQ(Input.Update(KEY_W, false, EPhase::HOVER).m_Focus, KEY_W);
+	EXPECT_EQ(Input.Update(KEY_A, false, EPhase::HOVER).m_Focus, KEY_A);
+	Input.Update(KEY_A, false, EPhase::PRESS);
+	const auto Click = Input.Update(KEY_A, false, EPhase::RELEASE);
+	EXPECT_TRUE(Click.m_Clicked);
+	EXPECT_EQ(Click.m_Focus, KEY_A);
+	EXPECT_TRUE(Input.Locked());
+	for(int Key : {KEY_S, KEY_D, KEY_UNKNOWN, KEY_KP_ENTER, KEY_MOUSE_3})
+		EXPECT_EQ(Input.Update(Key, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+
+	// 弹窗挡着右栏时不能解除锁定。
+	Input.Update(KEY_UNKNOWN, true, EPhase::BLOCKED);
+	EXPECT_EQ(Input.Update(KEY_D, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+	EXPECT_EQ(Input.Update(KEY_UNKNOWN, true, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+	EXPECT_EQ(Input.Update(KEY_UNKNOWN, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+	EXPECT_TRUE(Input.Locked());
+	EXPECT_EQ(Input.Update(KEY_MOUSE_5, false, EPhase::HOVER).m_Focus, KEY_MOUSE_5);
+	EXPECT_FALSE(Input.Locked());
+	EXPECT_EQ(Input.Update(KEY_SPACE, false, EPhase::HOVER).m_Focus, KEY_SPACE);
+}
+
 TEST(QmBindStudioLayout, KeyboardClickMustStartAndEndOnTheSameUnobstructedKey)
 {
 	qm_bind_studio::SKeyboard2DPointer Input;
-	EXPECT_EQ(Input.Update(KEY_A, true, true, false), KEY_UNKNOWN);
-	EXPECT_EQ(Input.Update(KEY_D, true, false, true), KEY_UNKNOWN);
-	Input.Update(KEY_A, true, true, false);
-	Input.Update(KEY_A, false, false, false);
-	EXPECT_EQ(Input.Update(KEY_A, true, false, true), KEY_UNKNOWN);
+	using EPhase = qm_bind_studio::SKeyboard2DPointer::EPhase;
+	EXPECT_FALSE(Input.Update(KEY_A, false, EPhase::PRESS).m_Clicked);
+	EXPECT_EQ(Input.Update(KEY_D, false, EPhase::DRAG).m_Focus, KEY_UNKNOWN);
+	EXPECT_FALSE(Input.Update(KEY_D, false, EPhase::RELEASE).m_Clicked);
+	EXPECT_FALSE(Input.Locked());
+	Input.Update(KEY_A, false, EPhase::PRESS);
+	EXPECT_EQ(Input.Update(KEY_A, false, EPhase::BLOCKED).m_Focus, KEY_UNKNOWN);
+	EXPECT_FALSE(Input.Update(KEY_A, false, EPhase::RELEASE).m_Clicked);
+
+	// 已锁定时也可以直接点另一个键，只有完整点击才换锁。
 	for(int Key : {KEY_A, KEY_SPACE, KEY_KP_ENTER, KEY_MOUSE_WHEEL_DOWN, KEY_MOUSE_5})
 	{
-		EXPECT_EQ(Input.Update(Key, true, true, false), KEY_UNKNOWN);
-		EXPECT_EQ(Input.Update(Key, true, false, true), Key);
-		EXPECT_EQ(Input.Update(Key, true, false, true), KEY_UNKNOWN);
+		EXPECT_FALSE(Input.Update(Key, false, EPhase::PRESS).m_Clicked);
+		const auto Released = Input.Update(Key, false, EPhase::RELEASE);
+		EXPECT_TRUE(Released.m_Clicked);
+		EXPECT_EQ(Released.m_Focus, Key);
+		EXPECT_FALSE(Input.Update(Key, false, EPhase::RELEASE).m_Clicked);
+		EXPECT_TRUE(Input.Locked());
 	}
 }

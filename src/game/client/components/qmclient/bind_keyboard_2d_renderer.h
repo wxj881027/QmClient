@@ -72,6 +72,17 @@ namespace qm_bind_studio
 				Draw(0, 0, Rect.w, Rect.h, 0, 0, W, H);
 		}
 
+		static void DrawPlate(CUi &Ui, const CUIRect &Bounds, float Pitch)
+		{
+			const CUIRect Plate = PadRect(Bounds, Pitch * 0.38f, Pitch * 0.38f);
+			const float Radius = Pitch * 0.48f;
+			CUIRect Shadow = Plate;
+			Shadow.y += Pitch * 0.09f;
+			DrawRoundedSurface(&Ui, Shadow, Ui.ScaleControlAlpha(ui_token::color::NEUTRAL_BLACK.WithAlpha(0.24f)), ui_token::color::COLOR_TRANSPARENT, Radius);
+			DrawRoundedSurface(&Ui, Plate, Ui.ScaleControlAlpha(ui_token::bind_studio::PLATE_2D),
+				Ui.ScaleControlAlpha(ui_token::bind_studio::BORDER_GLASS), Radius, ui_token::bind_studio::BORDER_WIDTH);
+		}
+
 		static void DrawFallback(CUi &Ui, const CBinds &Binds, int Key, const char *pLabel, const CUIRect &Rect, ColorRGBA Color, bool Solid)
 		{
 			char aName[64];
@@ -112,7 +123,15 @@ namespace qm_bind_studio
 				if(m_Atlas.IsNullTexture())
 					m_Atlas.Invalidate();
 			}
-			const auto Accent = ResolveUiSurfaceIconColor(ui_token::color::SURFACE_BACKDROP, Ui.QmControlTheme().m_Accent.WithAlpha(1.0f));
+			const float Pitch = Keyboard.m_Layout.m_Pitch;
+			if(Pitch <= 0.0f)
+				return;
+			DrawPlate(Ui, Keyboard.m_Layout.m_Board, Pitch);
+			DrawPlate(Ui, Keyboard.m_Layout.m_Mouse, Pitch);
+
+			// 字形是图集里的镂空区域。极暗的主题色先提亮，保留色相与字形对比。
+			const auto Theme = Ui.QmControlTheme().m_Accent.WithAlpha(1.0f);
+			const auto Accent = CompositeUiSurface(ui_token::color::NEUTRAL_WHITE.WithAlpha(std::clamp(0.48f - UiSurfaceLuminance(Theme), 0.0f, 0.48f)), Theme);
 			const auto Scope = MakeUiScopeHash("qm_bind_studio_2d_key");
 			// 动画可能创建新轨道，先完成状态更新，再统一提交图集绘制。
 			std::array<float, KEY_LAST> aPress{};
@@ -136,26 +155,36 @@ namespace qm_bind_studio
 				const bool Enabled = Key != KEY_UNKNOWN;
 				const bool Bound = Enabled && Binds.Get(Key, ModifierMask)[0] != '\0';
 				const bool Chosen = Enabled && Key == Selected;
-				const bool Hot = Enabled && Key == Hovered;
-				const float Press = aPress[Key];
+				const float Press = std::clamp(aPress[Key], 0.0f, 1.0f);
 				const float Side = std::min(Rect.w, Rect.h);
 				if(Chosen)
-					Selection = PadRect(Rect, Side * 0.045f, Side * 0.045f);
-				Rect.Margin(Side * 0.065f * Press, &Rect);
-				const bool Highlight = Hot || Chosen || Press > 0.1f;
-				const ColorRGBA Color = Ui.ScaleControlAlpha(Highlight ? Accent : ui_token::color::NEUTRAL_WHITE.WithAlpha(Bound ? 0.96f : Enabled ? 0.68f : 0.26f));
+					Selection = PadRect(Rect, Side * 0.054f, Side * 0.054f);
+
+				// 只移动键面，按下时收起下沿。命中框和选中框保持原位。
+				const auto Idle = Bound ? ui_token::bind_studio::KEYCAP_BOUND : ui_token::bind_studio::KEYCAP_IDLE;
+				const auto Face = Chosen ? Accent : CompositeUiSurface(Accent.WithAlpha(Press * 0.65f), Idle);
+				const ColorRGBA Color = Ui.ScaleControlAlpha(Face.WithAlpha(Enabled ? 1.0f : 0.34f));
 				const auto Image = KeycapImage(Key);
-				const bool Solid = Bound || Press > 0.1f;
+				const float Depth = Side * 0.055f;
+				const CUIRect Base{Rect.x, Rect.y + Depth, Rect.w, Rect.h - Depth};
+				Rect.y += Depth * Press;
+				Rect.h -= Depth;
+				Rect.Margin(Side * 0.03f * Press, &Rect);
 				if(m_Atlas.IsValid())
 				{
 					if(Image.m_Solid >= 0)
 					{
+						if(Enabled && Key < KEY_MOUSE_1)
+						{
+							Graphics.SetColor(Ui.ScaleControlAlpha(ui_token::color::NEUTRAL_BLACK.WithAlpha(0.38f)));
+							DrawKeycap(Graphics, Base, Image, true);
+						}
 						Graphics.SetColor(Color);
-						DrawKeycap(Graphics, Rect, Image, Solid);
+						DrawKeycap(Graphics, Rect, Image, Enabled);
 					}
 				}
 				else
-					DrawFallback(Ui, Binds, Key, pLabel, Rect, Color, Solid);
+					DrawFallback(Ui, Binds, Key, pLabel, Rect, Color, Enabled);
 			});
 			if(m_Atlas.IsValid())
 			{
@@ -165,7 +194,7 @@ namespace qm_bind_studio
 			}
 			if(Selection.w > 0.0f)
 				DrawRoundedSurface(&Ui, Selection, ui_token::color::COLOR_TRANSPARENT, Ui.ScaleControlAlpha(Accent),
-					std::min(Selection.w, Selection.h) * 0.16f, ui_token::bind_studio::BORDER_WIDTH);
+					Pitch * 0.17f, std::max(ui_token::bind_studio::BORDER_WIDTH, Pitch * 0.043f));
 		}
 	};
 }

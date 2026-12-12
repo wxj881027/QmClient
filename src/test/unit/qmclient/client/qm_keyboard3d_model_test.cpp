@@ -612,11 +612,11 @@ TEST(Keyboard2DModelTest, EachLayoutHitTestsItsRenderedKeysAndMouseButtons)
 	using namespace qm_bind_studio;
 	using qm_keyboard3d::EKeyboardModelId;
 	const CUIRect Screen{0, 0, 1066.67f, 600};
-	const auto Chrome = ComputeBindStudioLayout(Screen, 1.0f, 0, 0, 1, 0, 0);
+	const auto Layout = LayoutWorkspace2D(Screen, ResolveBindStudioMetrics(Screen.w, ECanvasMode::KEYBOARD_2D).m_UiScale);
 	for(int Id = 0; Id < static_cast<int>(EKeyboardModelId::NUM_MODELS); ++Id)
 	{
 		const auto Model = qm_keyboard3d::BuildKeyboardModelSpec(static_cast<EKeyboardModelId>(Id));
-		const SKeyboard2D Keyboard(Model, Screen, Chrome, 1.0f);
+		const SKeyboard2D Keyboard(Model, Layout.m_Canvas);
 		int MouseKeys = 0;
 		int Keys = 0;
 		Keyboard.ForEachKey([&](int Key, const CUIRect &Rect, const char *) {
@@ -632,6 +632,7 @@ TEST(Keyboard2DModelTest, EachLayoutHitTestsItsRenderedKeysAndMouseButtons)
 		});
 		EXPECT_EQ(MouseKeys, 7);
 		EXPECT_EQ(Keys, static_cast<int>(Model.m_vKeys.size()));
-		EXPECT_EQ(Keyboard.KeyAt(Chrome.m_RightDrawer.Center().x, Chrome.m_RightDrawer.Center().y), KEY_UNKNOWN);
+		for(const auto &Outside : {Layout.m_Inspector, Layout.m_Modes, Layout.m_Models})
+			EXPECT_EQ(Keyboard.KeyAt(Outside.Center().x, Outside.Center().y), KEY_UNKNOWN);
 	}
 }

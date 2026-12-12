@@ -2570,7 +2570,7 @@ namespace ui_token::list
 	inline constexpr const SUiAnimTransition &SCROLLBAR_FADE = motion::HOVER_FADE;
 } // namespace ui_token::list
 
-// 独立 3D Bind 工作室（全屏画布优先 + 悬浮灵动岛 + 右侧悬停抽屉）：
+// 独立 Bind 工作室：2D 固定双栏，3D 全屏画布与悬停抽屉。
 // 独立于设置页卡片的桌面级紧凑字阶与玻璃态表面令牌，不与设置页共用大号控件尺度。
 namespace ui_token::bind_studio
 {
@@ -2587,6 +2587,18 @@ namespace ui_token::bind_studio
 	inline constexpr float DRAWER_PADDING = 8.0f;
 	inline constexpr float CHIP_GAP = 3.0f;
 	inline constexpr float ROW_GAP = 3.5f;
+
+	// 2D 两栏共享顶部基线。键帽从冷灰到灰白区分绑定状态，当前键单独取主题色。
+	inline constexpr float CONTROL_SCALE_2D = 1.18f;
+	inline constexpr float MARGIN_2D = 12.0f;
+	inline constexpr float HEADER_HEIGHT_2D = 24.0f;
+	inline constexpr float MODEL_WIDTH_2D = 312.0f;
+	inline constexpr float INSPECTOR_WIDTH_2D = 264.0f;
+	inline constexpr ColorRGBA BACKDROP_2D{0.045f, 0.056f, 0.082f, 0.88f};
+	inline constexpr ColorRGBA PANEL_2D{0.095f, 0.108f, 0.142f, 0.90f};
+	inline constexpr ColorRGBA PLATE_2D{0.12f, 0.136f, 0.17f, 0.85f};
+	inline constexpr ColorRGBA KEYCAP_BOUND{0.90f, 0.92f, 0.95f, 1.0f};
+	inline constexpr ColorRGBA KEYCAP_IDLE{0.71f, 0.74f, 0.79f, 1.0f};
 
 	// 顶部/底部灵动岛折叠与展开尺寸（为俄/德等 12 语标签与 RGB 微调按钮留足余量）。
 	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;

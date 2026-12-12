@@ -99,7 +99,7 @@ namespace qm_bind_studio
 		const qm_keyboard3d::SKeyboardModelSpec &m_Model;
 		SKeyboardLayout2D m_Layout;
 
-		SKeyboard2D(const qm_keyboard3d::SKeyboardModelSpec &Model, const CUIRect &Screen, const SLayoutRects &Chrome, float Scale) :
+		SKeyboard2D(const qm_keyboard3d::SKeyboardModelSpec &Model, const CUIRect &Canvas) :
 			m_Model(Model)
 		{
 			vec2 Grid(0.0f, 0.0f);
@@ -108,7 +108,7 @@ namespace qm_bind_studio
 				Grid.x = std::max(Grid.x, Key.m_X + Key.m_W);
 				Grid.y = std::max(Grid.y, Key.m_Y + Key.m_H);
 			}
-			m_Layout = LayoutKeyboard2D(Screen, Chrome, Scale, Grid, static_cast<int>(s_aMouseKeys.size()));
+			m_Layout = LayoutKeyboard2D(Canvas, Grid, static_cast<int>(s_aMouseKeys.size()));
 		}
 
 		template<typename F>
@@ -135,19 +135,67 @@ namespace qm_bind_studio
 
 	struct SKeyboard2DPointer
 	{
-		int m_Pressed = KEY_UNKNOWN;
-
-		int Update(int Hovered, bool CanInteract, bool Pressed, bool Released)
+		enum class EPhase
 		{
-			if(!CanInteract)
+			HOVER,
+			PRESS,
+			DRAG,
+			RELEASE,
+			BLOCKED,
+		};
+
+		struct SResult
+		{
+			int m_Focus = KEY_UNKNOWN;
+			bool m_Clicked = false;
+		};
+
+		enum class EFocus
+		{
+			FOLLOW,
+			LOCKED,
+			RETURN_FROM_INSPECTOR,
+		};
+
+		int m_Pressed = KEY_UNKNOWN;
+		EFocus m_Focus = EFocus::FOLLOW;
+
+		bool Locked() const { return m_Focus != EFocus::FOLLOW; }
+
+		// 进入右栏后仍显示锁，回到键帽上再恢复跟随。只在原键上松手才算点击。
+		SResult Update(int Hovered, bool InInspector, EPhase Phase)
+		{
+			if(Phase == EPhase::BLOCKED)
+			{
 				m_Pressed = KEY_UNKNOWN;
-			else if(Pressed)
+				return {};
+			}
+			if(InInspector)
+			{
+				if(Locked())
+					m_Focus = EFocus::RETURN_FROM_INSPECTOR;
+				m_Pressed = KEY_UNKNOWN;
+				return {};
+			}
+			if(Phase == EPhase::HOVER)
+				m_Pressed = KEY_UNKNOWN;
+			else if(Phase == EPhase::PRESS)
 				m_Pressed = Hovered;
-			if(!Released)
-				return KEY_UNKNOWN;
-			const int Clicked = Hovered == m_Pressed ? Hovered : KEY_UNKNOWN;
-			m_Pressed = KEY_UNKNOWN;
-			return Clicked;
+			if(Phase == EPhase::RELEASE)
+			{
+				const bool Clicked = Hovered != KEY_UNKNOWN && Hovered == m_Pressed;
+				m_Pressed = KEY_UNKNOWN;
+				if(Clicked)
+				{
+					m_Focus = EFocus::LOCKED;
+					return {Hovered, true};
+				}
+				return {};
+			}
+			if(m_Focus == EFocus::LOCKED || Phase == EPhase::DRAG || Hovered == KEY_UNKNOWN)
+				return {};
+			m_Focus = EFocus::FOLLOW;
+			return {Hovered, false};
 		}
 	};
 }
