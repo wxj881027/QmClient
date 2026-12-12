@@ -971,6 +971,9 @@ Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 == Zezwól na uprawnienia mikrofonu w ustawieniach systemu, a następnie ponownie włącz głos
 
+Allow notification access in Windows settings
+== Zezwól na dostęp do powiadomień w ustawieniach systemu Windows
+
 Allow voting to kick players
 == Zezwól na głosowanie w celu wyrzucenia graczy
 
@@ -1128,7 +1131,7 @@ Appearance of help bubbles
 == Wygląd dymków pomocy
 
 Append Qia to my name after replying
-== Append Qia to my name after replying
+== Dopisz „恰” na końcu mojego nicku po wysłaniu odpowiedzi
 
 Append saved word list chunk
 == Dopisz zapisany fragment listy słów
@@ -1473,7 +1476,7 @@ Auto-create CSV on game end
 == Automatycznie twórz CSV po zakończeniu gry
 
 Auto-enable after joining
-== Auto-enable after joining
+== Włącz automatycznie po dołączeniu
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == Automatycznie włącz ochronę przed samobójstwem po tylu minutach w grze (0 = nigdy)
@@ -1599,7 +1602,7 @@ Automatically re-join team 0 after finish (only if unlocked).
 == Automatycznie dołącz ponownie do drużyny 0 po ukończeniu (tylko jeśli odblokowane)
 
 Automatically reconnect when the server does not send map info after connecting
-== Automatically reconnect when the server does not send map info after connecting
+== Połącz ponownie automatycznie, jeśli po nawiązaniu połączenia serwer nie wyśle informacji o mapie
 
 Automatically record demos
 == Automatycznie nagrywaj dema
@@ -1641,7 +1644,7 @@ Avg %.*f   ↓ %.*f   ↑ %.*f
 == Średnia %.*f   ↓ %.*f   ↑ %.*f
 
 Avoid accidental use of the kill command after crossing the start line.
-== Avoid accidental use of the kill command after crossing the start line.
+== Zapobiega przypadkowemu użyciu komendy kill po przekroczeniu linii startu.
 
 Axiom API returned an error
 == API Axiom zwróciło błąd
@@ -2682,7 +2685,7 @@ Choose when recording starts and how demos are named; playback speed and camera 
 == Wybierz, kiedy zaczyna się nagrywanie i jak nazywane są dema; prędkość odtwarzania i podążanie kamery ustawia się osobno.
 
 Choose whether to lock the kill key or let it through after several quick presses.
-== Choose whether to lock the kill key or let it through after several quick presses.
+== Wybierz, czy zablokować klawisz samobójstwa, czy zezwolić na tę akcję po kilku szybkich naciśnięciach.
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Wybierz, które części mają tęczę; prędkość i nasycenie dopasuj do upodobań.
@@ -3234,7 +3237,7 @@ Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
 Configure moving tile and water prediction, automatic login, and website access for Axiom.
-== Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Skonfiguruj przewidywanie ruchu bloków i wody, automatyczne logowanie oraz dostęp do strony Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -3312,7 +3315,7 @@ Confirm quit after game end (minutes, -1 off, 0 always)
 == Potwierdź wyjście po zakończeniu gry (minuty, -1 wyłączone, 0 zawsze)
 
 Confirm with repeated presses
-== Confirm with repeated presses
+== Potwierdź kilkoma naciśnięciami
 
 Conic Bezier
 == Bézier stożkowa
@@ -4773,10 +4776,10 @@ Drag to reorder; right-click or use the gear to manage
 == Przeciągnij, aby zmienić kolejność; kliknij prawym lub użyj zębatki, aby zarządzać
 
 Drag to the other list to hide this option
-== Drag to the other list to hide this option
+== Przeciągnij na drugą listę, aby ukryć tę opcję
 
 Drag to the other list to include this option
-== Drag to the other list to include this option
+== Przeciągnij na drugą listę, aby pokazać tę opcję
 
 Dragger Inner Color
 == Kolor wewnętrzny przeciągacza
@@ -5514,7 +5517,7 @@ Enable mod weapon on %d: %s
 == Włącz broń moda na %d: %s
 
 Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
-== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Włącz przewidywanie ruchu obiektów lub wyświetlanie ruchomych bloków na warstwie encji. Po włączeniu automatycznego logowania możesz podać osobne hasła dla głównego konta i kukły. Na stronie Axiom możesz założyć konto i odzyskać hasło.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == Włącz backend MySQL zamiast SQLite (powrót do sv_sqlite_file, gdy serwer MySQL jest nieosiągalny)
@@ -6247,6 +6250,9 @@ Failed to save camera path
 
 Failed to save demo
 == Nie udało się zapisać nagrania demo
+
+Failed to save highlight
+== Nie udało się zapisać najciekawszego momentu
 
 Failed to save screenshot
 == Nie udało się zapisać zrzutu ekranu
@@ -7460,6 +7466,9 @@ Hide player names in Zen Mode
 Hide projectile effects in Zen Mode
 == Ukryj efekty ostrzału w trybie Zen
 
+Hide save codes and QQ message previews
+== Ukrywaj kody zapisów i podgląd wiadomości QQ
+
 Hide scoreboard
 == Ukryj tablicę wyników
 
@@ -7537,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Podświetl wartość pingu
+
+Highlight save notifications
+== Powiadomienia o zapisie najciekawszych momentów
+
+Highlight saved
+== Zapisano najciekawszy moment
 
 Highlight selected players in the game world
 == Highlight selected players in the game world
@@ -8331,10 +8346,10 @@ Join Tutorial Server
 == Dołącz do serwera samouczka
 
 Join watchdog automatic reconnect attempts before giving up
-== Join watchdog automatic reconnect attempts before giving up
+== Maksymalna liczba automatycznych prób ponownego połączenia podczas dołączania do serwera
 
 Join watchdog timeout before reconnecting (milliseconds)
-== Join watchdog timeout before reconnecting (milliseconds)
+== Czas oczekiwania na ponowne połączenie podczas dołączania do serwera (ms)
 
 Join, version, rules, and help messages stay in chat instead of popups
 == Komunikaty wejścia, wersji, zasad i pomocy zostają na czacie zamiast w popupach
@@ -8601,7 +8616,7 @@ Laser fire
 == Strzał z lasera
 
 Laser glow intensity (0-80)
-== Laser glow intensity (0-80)
+== Intensywność poświaty lasera (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == Półprzezroczystość lasera (0=całkowicie przezroczysty, 100=nieprzezroczysty)
@@ -9732,13 +9747,13 @@ Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 =
 == Tylko mobile: skopiuj raport awarii do Downloads/QmClient przy następnym uruchomieniu (0 = zostaw w piaskownicy aplikacji)
 
 Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
-== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Tylko na urządzeniach mobilnych. Używaj tego urządzenia jako klienta obserwatora. Klient automatycznie dołącza do obserwatorów, ignoruje polecenia sterujące grą i włącza mobilne sterowanie obserwatorem. Zmiana działa od razu.
 
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == Kamera mobilnego widza: 0=dżojstik, 1=przeciąganie widoku
 
 Mobile spectator client
-== Mobile spectator client
+== Mobilny klient obserwatora
 
 Mode
 == Tryb
@@ -10688,11 +10703,11 @@ Notification hold time
 Notification text size
 == Rozmiar tekstu powiadomienia
 
+Notify me when I'm the last unfrozen player
+== Powiadom mnie, gdy wszyscy oprócz mnie są zamrożeni
+
 Notify when friends come online
 == Powiadom, gdy znajomi wchodzą online
-
-Notify when only one tee is still alive
-== Powiadom, gdy tylko jeden tee żyje
 
 Notify when someone highlights you
 == Powiadom, gdy ktoś cię wyróżni
@@ -10776,7 +10791,7 @@ One key can hold several commands, so remove single entries under "Bound functio
 == Jeden klawisz może mieć kilka komend, więc usuwaj pojedyncze wpisy w Przypisane funkcje zamiast czyścić cały klawisz.
 
 One-key toggle
-== One-key toggle
+== Przełączanie jednym klawiszem
 
 Online
 == Online
@@ -10804,6 +10819,9 @@ Only count unfrozen Tees in Gores ahead/behind panel
 
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Dotyczy tylko swobodnego oglądania, nie zwykłej gry; wygładzenie 0 przywraca natychmiastową reakcję.
+
+Only new QQ notifications appear in game
+== W grze widać tylko nowe powiadomienia QQ
 
 Only save ghost if better than previous record
 == Zapisz ducha tylko jeśli jest lepszy od poprzedniego rekordu
@@ -11436,7 +11454,7 @@ Pie menu opening and closing effects
 == Efekty otwierania i zamykania menu kołowego
 
 Pie menu preview
-== Pie menu preview
+== Podgląd menu kołowego
 
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Lista nazw menu kołowego (| rozdziela wpisy; główna postać,dummy zmienia obie nazwy)
@@ -12009,7 +12027,7 @@ Press a key…
 == Naciśnij klawisz…
 
 Press Ctrl+Z to undo and Ctrl+Y to redo
-== Press Ctrl+Z to undo and Ctrl+Y to redo
+== Naciśnij Ctrl+Z, aby cofnąć, lub Ctrl+Y, aby ponowić
 
 Press ESC to close. Watch the scale-in spring on open.
 == Naciśnij ESC, aby zamknąć. Zobacz sprężyste skalowanie przy otwieraniu.
@@ -12024,7 +12042,7 @@ Press window
 == Okno naciśnięć
 
 Press your kill key %d times quickly to confirm
-== Press your kill key %d times quickly to confirm
+== Aby potwierdzić, szybko naciśnij klawisz samobójstwa %d razy
 
 Pressed hammer icon color
 == Kolor ikony przytrzymanego młota
@@ -12060,10 +12078,10 @@ Pressed: Something hookable
 == Po wciśnięciu: Coś do zahaczenia
 
 Presses needed to confirm a kill (at most 0.5 seconds between presses)
-== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Liczba naciśnięć do potwierdzenia samobójstwa (odstęp do 0,5 sekundy między naciśnięciami)
 
 Presses to confirm
-== Presses to confirm
+== Liczba naciśnięć do potwierdzenia
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == Ponowne naciśnięcie klawisza wychodzi z podziału, a oba Tee wracają do drużyny ustawionej w opcji drużyny przy wyjściu z podziału solo.
@@ -12336,7 +12354,7 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 == Nadpisanie profilu ProRes: -1=auto (4444 dla 4:4:4, w innym wypadku HQ), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
 Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
-== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Zapobiega przypadkowemu użyciu komendy kill po przekroczeniu linii startu. Reset w trybie szybkiego ćwiczenia ma pierwszeństwo.
 
 Protect names and skins while streaming
 == Chroń nazwy i skórki podczas streamowania
@@ -12345,13 +12363,13 @@ Protection mode
 == Tryb ochrony
 
 Protection off key
-== Protection off key
+== Klawisz wyłączenia ochrony
 
 Protection on key
-== Protection on key
+== Klawisz włączenia ochrony
 
 Protection only applies after crossing the start line. Fast practice still resets normally.
-== Protection only applies after crossing the start line. Fast practice still resets normally.
+== Ochrona działa dopiero po przekroczeniu linii startu. Reset w trybie szybkiego ćwiczenia nadal działa normalnie.
 
 PTT release delay (ms)
 == Opóźnienie zwolnienia PTT (ms)
@@ -12496,6 +12514,9 @@ QQ Music hook heartbeat timeout (milliseconds)
 
 QQ Music hook helper path (empty=beside QmClient)
 == Ścieżka pomocnika QQ Music Hook (pusta = obok QmClient)
+
+QQ received a new message
+== Nowa wiadomość w QQ
 
 Quads are used for background decoration
 == Quady są używane do dekoracji tła
@@ -12767,6 +12788,9 @@ Ratio
 Ratio threshold for local target language detection
 == Lokalny próg rozpoznawania języka docelowego
 
+Read QQ messages from Windows notifications
+== Odczytuj wiadomości QQ z powiadomień systemu Windows
+
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 == Przejrzyj listę i naciśnij zastosuj zalecany wygląd Qm; jeśli brakuje czcionki, panel to zgłosi, a obecne czcionki zostaną.
 
@@ -12906,7 +12930,7 @@ Region
 == Region
 
 Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
-== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Zarejestruj się na stronie Axiom przed wpisaniem haseł. Używaj przewidywania ruchu obiektów na serwerach Axiom i wyłącz je w razie problemów.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == Zarejestruj serwer u serwera głównego dla publicznej listy, akceptuje protokoły oddzielone przecinkami, np. 'ipv4,ipv6'
@@ -13496,6 +13520,9 @@ Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
 == Przywracanie zapisu %d: główny '%s', dummy '%s'.
 
+Restoring save %d…
+== Wczytywanie zapisu %d…
+
 Results include cards on other pages; the tab switches automatically.
 == Wyniki obejmują karty na innych stronach; zakładka przełącza się automatycznie.
 
@@ -13730,6 +13757,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Zapisz i przypisz
 
+Save and restore notifications
+== Powiadomienia o zapisie i wczytywaniu
+
 Save asset before closing?
 == Zapisać zasób przed zamknięciem?
 
@@ -13745,6 +13775,9 @@ Save changes
 Save changes back to this preset
 == Zapisz zmiany w tym presecie
 
+Save details hidden
+== Ukryto szczegóły zapisu
+
 Save drawings to a given csv file (defaults to map name)
 == Zapisz rysunki do podanego pliku csv (domyślnie nazwa mapy)
 
@@ -13756,6 +13789,9 @@ Save ghost
 
 Save last %d min
 == Zapisz ostatnie %d min
+
+Save loaded
+== Wczytano zapis
 
 Save loaded; local record removed.
 == Zapis wczytany; lokalny wpis usunięty.
@@ -13774,6 +13810,9 @@ Save replay of best time per game
 
 Save restore dismissed.
 == Przywracanie anulowane.
+
+Save restore not confirmed
+== Nie potwierdzono wczytania zapisu
 
 Save restore stopped without confirming success. The local record was kept.
 == Nie potwierdzono wczytania. Przywracanie zatrzymano, a lokalny wpis zachowano.
@@ -13819,6 +13858,12 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == Plik zapisów
+
+Saves on this map · %d
+== Zapisy na tej mapie · %d
+
+Saves on this map · %d · /qm yes to restore
+== Zapisy na tej mapie · %d · Wpisz /qm yes, aby wczytać
 
 Saving draft
 == Zapisywanie wersji roboczej
@@ -14151,16 +14196,16 @@ Self-kill on
 == Włącz samobójstwo
 
 Self-kill protection disabled
-== Self-kill protection disabled
+== Ochrona przed samobójstwem wyłączona
 
 Self-kill protection enabled
-== Self-kill protection enabled
+== Ochrona przed samobójstwem włączona
 
 Self-kill protection enabled automatically
 == Ochrona przed samobójstwem włączona automatycznie
 
 Self-kill protection mode (0 = locked, 1 = repeated presses)
-== Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Tryb ochrony przed samobójstwem (0 = blokada, 1 = potwierdzenie kilkoma naciśnięciami)
 
 Send & Receive
 == Wyślij i odbierz
@@ -14226,7 +14271,7 @@ Separate Dynamic Island
 == Oddziel Dynamic Island
 
 Separate enter and leave keys
-== Separate enter and leave keys
+== Osobne klawisze dołączania i opuszczania
 
 Separate with commas
 == Oddziel przecinkami
@@ -15130,9 +15175,6 @@ Show ninja skin
 
 Show notification bar advanced settings
 == Pokaż zaawansowane ustawienia paska powiadomień
-
-Show notification when only one Tee alive
-== Pokaż powiadomienie, gdy żyje tylko jeden Tee
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Pokaż liczbę zamrożonych Tee w drużynie (0=Wyłączone, 1=Pokaż aktywne Tee, 2=Pokaż zamrożone Tee)
@@ -16038,13 +16080,13 @@ Solo split key
 == Klawisz podziału solo
 
 Solo split key layout (0: one key, 1: separate enter and leave keys)
-== Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Układ klawiszy podziału solo (0 = jeden klawisz, 1 = osobne klawisze dołączania i opuszczania)
 
 Solo split leave key
 == Klawisz wyjścia z podziału solo
 
 Solo split toggle key
-== Solo split toggle key
+== Klawisz przełączania podziału solo
 
 Some fonts could not be loaded. Check the local console for details.
 == Niektóre czcionki nie mogły zostać załadowane. Sprawdź konsolę lokalną, aby uzyskać szczegóły.
@@ -16871,6 +16913,12 @@ Team save in progress. You'll be able to load with '/load %s'
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
 == Trwa zapisywanie drużyny. Będziesz mógł załadować za pomocą '/load %s', jeśli zapis się powiedzie, lub '/load %s', jeśli się nie powiedzie
 
+Team saved
+== Zapisano drużynę
+
+Team saved · /load %s
+== Zapisano drużynę · /load %s
+
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 == Drużyna pomyślnie zapisana przez %s. Połączenie z bazą danych nie powiodło się, użyto wygenerowanego kodu zapisu, aby uniknąć kolizji. Użyj '/load %s' na %s, aby kontynuować
 
@@ -17175,7 +17223,7 @@ The auth level you need to tele others
 == Poziom uprawnień wymagany do teleportowania innych graczy
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
-== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== Odliczanie do automatycznego włączenia rozpoczyna się po wejściu na mapę. Reset w trybie szybkiego ćwiczenia i komendy serwera nadal działają.
 
 The bind menu is full.
 == Menu bindów jest pełne.
@@ -18009,13 +18057,13 @@ transmits your player name to info.ddnet.org
 == przesyła Twoją nazwę gracza do info.ddnet.org
 
 Treat this device as a spectator client
-== Treat this device as a spectator client
+== Używaj tego urządzenia jako klienta obserwatora
 
 Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
-== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Używaj tego urządzenia wyłącznie do obserwowania. Klient automatycznie dołącza do obserwatorów, ignoruje polecenia sterujące grą i korzysta z mobilnego sterowania obserwatorem. Zmiana działa od razu.
 
 Treats this phone or tablet as a spectator-only client.
-== Treats this phone or tablet as a spectator-only client.
+== Używa tego telefonu lub tabletu wyłącznie jako klienta obserwatora.
 
 Trigger key
 == Klawisz wyzwalający
@@ -18069,7 +18117,7 @@ Tuning parameter
 == Parametr strojenia
 
 Turn it off to play normally; the switch applies immediately without restarting the client.
-== Turn it off to play normally; the switch applies immediately without restarting the client.
+== Wyłącz tę opcję, aby grać normalnie. Zmiana działa od razu, bez ponownego uruchamiania klienta.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Wyłącz „Pokaż ducha głównego świata”, aby ukryć wszystkie Tee z serwera, również te należące do innych graczy. Gdy ta opcja jest włączona, widoczność Tee można regulować suwakiem krycia. W sekcji „Sterowanie” otwórz „Szybkie ćwiczenie”, aby przypisać klawisze do poleceń z menu ćwiczeń.
@@ -18141,7 +18189,7 @@ Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow h
 == Włącz Poświatę Tee drużyny, ustaw intensywność poświaty i rozmiar aureoli; Poświata drużyny 0 obsługuje graczy bez drużyny.
 
 Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
-== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== W menu Ustawienia → Sterowanie włącz opcję „Używaj tego urządzenia jako klienta obserwatora”. Klient automatycznie dołączy do obserwatorów, zignoruje polecenia sterujące grą i wyświetli mobilne sterowanie obserwatorem.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == Włącz animację zmiany broni lub obrót przy przeładowaniu, wybierz zasięg animacji i ustaw czas, odległość oraz obrót.
@@ -19115,6 +19163,9 @@ Waiting for local server to start…
 Waiting for local server to stop…
 == Oczekiwanie na zatrzymanie lokalnego serwera…
 
+Waiting for notification access…
+== Oczekiwanie na dostęp do powiadomień…
+
 Waiting for snapshot
 == Oczekiwanie na snapshot
 
@@ -19472,6 +19523,9 @@ Windowed borderless
 Windowed fullscreen
 == Pełny ekran w oknie
 
+Windows notification access is unavailable
+== Brak dostępu do powiadomień systemu Windows
+
 Winter theme
 == Zima
 
@@ -19823,8 +19877,8 @@ You're not in a team with /practice turned on. Note that you can't earn a rank w
 You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
 == Grasz na lokalnym serwerze, ponieważ nie znaleziono dostępnego serwera samouczka.\n\nTwój wynik zostanie zapisany tylko lokalnie.
 
-You're the last one!
-== Jesteś ostatni!
+You're the last unfrozen player!
+== Wszyscy oprócz ciebie są zamrożeni!
 
 Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.
 == Konto to twoja nazwa w grze – zarejestruj je najpierw na stronie internetowej Axiom. Wpisz zarejestrowane hasła głównego konta i dummy. Ta opcja nie rejestruje kont.

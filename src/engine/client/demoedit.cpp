@@ -24,11 +24,12 @@ CDemoEdit::COperations &CDemoEdit::Operations()
 	return m_pOperations ? *m_pOperations : s_Operations;
 }
 
-CDemoEdit::CDemoEdit(const char *pNetVersion, CSnapshotDelta *pSnapshotDelta, CSnapshotDelta *pSnapshotDeltaSixup, IStorage *pStorage, const char *pDemo, const char *pDst, int StartTick, int EndTick, COperations *pOperations) :
+CDemoEdit::CDemoEdit(const char *pNetVersion, CSnapshotDelta *pSnapshotDelta, CSnapshotDelta *pSnapshotDeltaSixup, IStorage *pStorage, const char *pDemo, const char *pDst, int StartTick, int EndTick, COperations *pOperations, bool IsHighlight) :
 	m_pSnapshotDelta(std::make_unique<CSnapshotDelta>(*pSnapshotDelta)),
 	m_pSnapshotDeltaSixup(std::make_unique<CSnapshotDelta>(*pSnapshotDeltaSixup)),
 	m_pStorage(pStorage),
-	m_pOperations(pOperations)
+	m_pOperations(pOperations),
+	m_IsHighlight(IsHighlight)
 {
 	std::string Source, Destination;
 	if(!demo_output::Resolve(*pStorage, pDemo, Source) ||

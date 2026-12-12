@@ -129,6 +129,13 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_dynamic_island[] = {
+		{Localizable("Save and restore notifications"), "qm_hud_island_save_messages", "消息中心 存档提醒 读档 恢复 /qm yes"},
+		{Localizable("Highlight save notifications"), "qm_hud_island_highlights", "消息中心 高光保存 回放"},
+		{Localizable("Notify me when I'm the last unfrozen player"), "qm_last_notify", "LAST! 最后一人 未冻结 最后存活"},
+		{Localizable("You're the last unfrozen player!"), "qm_last_notify_text", "最后一人 提示文字"},
+#if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
+		{Localizable("Read QQ messages from Windows notifications"), "qm_hud_island_qq", "消息中心 QQ消息 系统通知 通知权限"},
+#endif
 		{Localizable("Show finish summary"), nullptr, "结算卡 通关结算 完成用时 个人最佳 排名 完成进度 总分"},
 		{nullptr, "qm_finish_summary", nullptr},
 		{Localizable("Always show song title and artist"), nullptr, "始终显示歌曲名与歌手"},

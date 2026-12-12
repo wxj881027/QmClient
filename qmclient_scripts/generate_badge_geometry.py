@@ -1,4 +1,4 @@
-"""将现有徽章 SVG 的路径离线展开为几何四边形，不增加客户端解析依赖。"""
+"""将徽章与通知图标的 SVG 路径离线展开为几何四边形，不增加客户端解析依赖。"""
 
 import math
 import pathlib
@@ -237,6 +237,7 @@ def main():
     for style in ("Moon", "Sun"):
         for part, left, right in (("Left", 0, 40), ("Middle", 40, 85), ("Right", 85, 117)):
             lines += mesh(style + part, f"data/qmclient/title_badges/{style.lower()}.svg", (left, 0, right, 24))
+    lines += mesh("Qq", "datasrc/qmclient/qq.svg", (0, 0, 24, 24))
     lines += ["// clang-format on", "", "#endif", ""]
     OUTPUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 

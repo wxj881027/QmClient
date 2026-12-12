@@ -557,6 +557,7 @@ public:
 	virtual void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) = 0;
 	virtual void OnClientBrandsMessage(CUnpacker *pUnpacker) = 0;
 	virtual void OnDemoClipPoint(bool, int) {}
+	virtual void OnHighlightSaved(bool) {}
 	virtual bool OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker) = 0;
 	virtual void ResetDemoPlaybackState() = 0;
 	virtual void OnPredict() = 0;
