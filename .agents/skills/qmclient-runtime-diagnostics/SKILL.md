@@ -79,6 +79,7 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 
 - 脚手架窗口在后台（无焦点）：主循环走非激活节拍——本地代码 `qm_background_refresh_mode` 默认 0=跟随显示器刷新率（`client.cpp:5991` 的 `QmResolveBackgroundRefreshRate`），上游对应 `cl_refresh_rate_inactive` 默认 120。实测同场景（回放、8s 抓取窗）：默认模式 1773 帧≈127fps；改 `qm_background_refresh_mode 2`（不限）382735 帧≈28700 loop/s。**1700 多帧是节拍上限不是性能**；拿它跟前台专注窗口（不限速）的 3000fps 比是口径错误。
 - 要测真实帧率上限：后台跑批必须显式 `qm_background_refresh_mode 2`（并在报告条件里注明）；或前台窗口人工测。FrameMark 数的是主循环迭代次数，不限速时含忙等迭代，与呈现帧率不是一回事，引用时注明口径。
+- 1200→3000fps 归因（不限速回放）：呈现速率 ~1400/s 由 GPU 填充卡住（Update 15.9µs / Swap 4.4µs / VkPresent 等待 90µs）；关 HUD、`gfx_asyncrender_old 0`、换 OpenGL 均无效（实测排除）；降分辨率 640×360 速率 ×3.1。翻倍需砍约一半像素工作量（分辨率/后处理 pass），微优化（管线绑定去重）天花板不够；先用 Tracy Vulkan GPU 区量 per-pass 再定点。
 
 ## 常见误读
 
