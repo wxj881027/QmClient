@@ -31,13 +31,13 @@ void CEditor::SelectQuadTool()
 		return;
 	for(size_t Offset = 0; Offset < Map()->m_vpGroups.size(); ++Offset)
 	{
-		const int Group = (Map()->m_SelectedGroup + Offset) % Map()->m_vpGroups.size();
+		const size_t Group = (Map()->m_SelectedGroup + Offset) % Map()->m_vpGroups.size();
 		const auto &vpLayers = Map()->m_vpGroups[Group]->m_vpLayers;
 		for(size_t i = 0; i < vpLayers.size(); ++i)
 		{
 			if(vpLayers[i]->m_Type == LAYERTYPE_QUADS)
 			{
-				Map()->SelectLayer(i, Group);
+				Map()->SelectLayer((int)i, (int)Group);
 				m_LayerPanelState.m_ScrollToSelectionNext = true;
 				return;
 			}

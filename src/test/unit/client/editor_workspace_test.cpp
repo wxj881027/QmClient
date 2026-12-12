@@ -88,7 +88,7 @@ TEST(EditorWorkspace, FitCentersTheWholeGameLayerBetweenUnequalPanels)
 	const CUIRect Screen{0, 0, 1066, 600};
 	const CUIRect View = EditorWorkspace::Layout(Screen, 240, true, 96).m_View;
 	const vec2 WorldSize(1430.0f, 804.0f);
-	for(const vec2 MapSize : {vec2(1600, 1600), vec2(6400, 960), vec2(512, 3200), vec2(2210, 110) * 32.0f, vec2(80, 1800) * 32.0f})
+	for(const vec2 MapSize : {vec2(1600, 1600), vec2(50, 36) * 32.0f, vec2(6400, 960), vec2(512, 3200), vec2(2210, 110) * 32.0f, vec2(80, 1800) * 32.0f})
 	{
 		const auto Frame = EditorWorkspace::FrameGameLayer(Screen, View, MapSize, WorldSize);
 		const auto Project = [&](vec2 Point) {

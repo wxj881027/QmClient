@@ -104,7 +104,7 @@ void CPrompt::Render()
 	}
 
 	s_ListBox.SetActive(!Ui()->IsPopupOpen());
-	s_ListBox.DoStart(TAB, m_vpFilteredPromptList.size(), 1, 5, m_PromptSelectedIndex, &Suggestions, false);
+	s_ListBox.DoStart(TAB, (int)m_vpFilteredPromptList.size(), 1, 5, m_PromptSelectedIndex, &Suggestions, false);
 
 	const float LabelWidth = Suggestions.w * 0.33f;
 

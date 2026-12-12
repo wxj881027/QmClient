@@ -101,6 +101,8 @@ CUIRect EditorWorkspace::Column(CUIRect Area, int Index, int Count)
 
 void CEditor::FitGameLayer()
 {
+	if(!Map()->m_pGameLayer)
+		return;
 	const CUIRect Screen = *Ui()->Screen();
 	const bool Tools = m_Mode == MODE_LAYERS;
 	const float Extra = m_ActiveExtraEditor == EXTRAEDITOR_NONE ? 0.0f : m_aExtraEditorSplits[(int)m_ActiveExtraEditor];
@@ -116,6 +118,7 @@ void CEditor::FitGameLayer()
 	const float Level = Frame.m_Zoom * 100.0f;
 	pZoom->SetValueRange(pZoom->GetMinValue(), std::max(pZoom->GetMaxValue(), Level));
 	pZoom->SetValueInstant(Level);
+	MapView()->UpdateZoom();
 }
 
 void CEditor::OpenMapDialog()
@@ -379,7 +382,7 @@ void CEditor::RenderPhysicsLayers(CUIRect Area)
 	};
 	static int s_aIds[std::size(aPhysics)];
 	const CUIRect First = Row(Area);
-	for(size_t i = 0; i < std::size(aPhysics); ++i)
+	for(int i = 0; i < (int)std::size(aPhysics); ++i)
 	{
 		const auto &Entry = aPhysics[i];
 		const CUIRect Button = i < 3 ? Column(First, i, 3) : Column(Area, i - 3, 2);
@@ -399,7 +402,7 @@ void CEditor::RenderPhysicsLayers(CUIRect Area)
 		{
 			if(vpLayers[Index].get() == Entry.m_pLayer)
 			{
-				Map()->SelectLayer(Index);
+				Map()->SelectLayer((int)Index);
 				m_LayerPanelState.m_ScrollToSelectionNext = true;
 				return;
 			}

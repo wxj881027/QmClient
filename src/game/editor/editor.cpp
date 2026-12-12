@@ -2572,7 +2572,7 @@ void CEditor::OpenLayerProperties(int Index, vec2 Position)
 		std::iter_swap(vSelection.begin(), It);
 		for(size_t i = 0; i < vSelection.size(); ++i)
 		{
-			const auto pLayer = Map()->SelectedLayerType(i, LAYERTYPE_TILES);
+			const auto pLayer = Map()->SelectedLayerType((int)i, LAYERTYPE_TILES);
 			if(!pLayer)
 			{
 				Context.m_vpLayers.clear();
@@ -6023,11 +6023,12 @@ void CEditor::OnDialogClose()
 
 void CEditor::LoadCurrentMap()
 {
-	if(Load(m_pClient->GetCurrentMapPath(), IStorage::TYPE_SAVE))
+	// 从游戏载入时沿用当前镜头，直接打开文件才取全图。
+	if(LoadMapTab(m_pClient->GetCurrentMapPath(), IStorage::TYPE_SAVE))
 	{
 		Map()->m_ValidSaveFilename = !str_startswith(m_pClient->GetCurrentMapPath(), "downloadedmaps/");
 	}
-	else if(Load(m_pClient->GetCurrentMapPath(), IStorage::TYPE_ALL))
+	else if(LoadMapTab(m_pClient->GetCurrentMapPath(), IStorage::TYPE_ALL))
 	{
 		Map()->m_ValidSaveFilename = false;
 	}
@@ -6191,6 +6192,14 @@ bool CEditor::HandleMapDrop(const char *pFilename, int StorageType)
 
 bool CEditor::Load(const char *pFilename, int StorageType)
 {
+	if(!LoadMapTab(pFilename, StorageType))
+		return false;
+	FitGameLayer();
+	return true;
+}
+
+bool CEditor::LoadMapTab(const char *pFilename, int StorageType)
+{
 	std::vector<std::string> vLoadMessages;
 	const auto ErrorHandler = [&](const char *pErrorMessage) {
 		vLoadMessages.emplace_back(pErrorMessage);
@@ -6207,6 +6216,7 @@ bool CEditor::Load(const char *pFilename, int StorageType)
 		m_vpMaps.push_back(std::move(pNewMap));
 		m_SelectedMap = m_vpMaps.size() - 1;
 		m_MapTabsRevealSelected = true;
+		m_LayerPanelState.m_ScrollToSelectionNext = true;
 		UpdateMapDisplayNames();
 
 		for(CEditorComponent &Component : m_vComponents)

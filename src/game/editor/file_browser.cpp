@@ -247,7 +247,7 @@ void CFileBrowser::Render()
 	}
 
 	// File list
-	m_ListBox.DoStart(EditorWorkspace::ROW, m_vpFilteredFileList.size(), 1, 5, m_SelectedFileIndex, &View, false, IGraphics::CORNER_ALL);
+	m_ListBox.DoStart(EditorWorkspace::ROW, (int)m_vpFilteredFileList.size(), 1, 5, m_SelectedFileIndex, &View, false, IGraphics::CORNER_ALL);
 
 	for(size_t i = 0; i < m_vpFilteredFileList.size(); i++)
 	{

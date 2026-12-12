@@ -244,6 +244,7 @@ public:
 	void HandleWriterFinishJobs();
 	bool IsSaving(const char *pFilename) const;
 	bool IsSaving(const CEditorMap *pMap) const;
+	bool LoadMapTab(const char *pFilename, int StorageType);
 	void UpdateMapDisplayNames();
 
 	enum class ECollabState

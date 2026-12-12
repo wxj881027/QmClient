@@ -414,14 +414,14 @@ void CEditor::CreateGrassLayer()
 		ShowFileDialogError("%s", Localize("Could not load the grass_main automapper rules.", "Editor"));
 		return;
 	}
-	const int Image = It - vpImages.begin();
+	const int Image = (int)(It - vpImages.begin());
 	const auto &vpLayers = Map()->m_pGameGroup->m_vpLayers;
 	// 重复点击只定位已生成的图层。手工修过的地面要在该层明确点击重新铺砖。
 	for(size_t i = 0; i < vpLayers.size(); ++i)
 	{
 		if(vpLayers[i]->m_Type == LAYERTYPE_TILES && str_comp(vpLayers[i]->m_aName, "Grass Auto") == 0 && static_cast<const CLayerTiles &>(*vpLayers[i]).m_Image == Image)
 		{
-			Map()->SelectLayer(i);
+			Map()->SelectLayer((int)i);
 			m_LayerPanelState.m_ScrollToSelectionNext = true;
 			return;
 		}
