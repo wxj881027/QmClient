@@ -358,41 +358,14 @@
 100%
 == 100%
 
-100% Full Size
-== 100% Tam Boyut
-
 128 player id <-> 64 player id map update rate
 == 128 <-> 64 oyuncu kimliği harita güncelleme hızı
 
-20-Key Numpad
-== 20 Tuşlu Sayısal Tuş Takımı
+2D Bind Studio keyboard layout preset
+== 2D Bind Studio klavye düzeni ön ayarı
 
 3D background
 == 3D arka plan
-
-3D Bind Studio camera preset
-== 3D Bind Studio kamera ön ayarı
-
-3D Bind Studio keyboard layout preset
-== 3D Bind Studio dizilim ön ayarı
-
-3D Bind Studio keycap legend mode
-== 3D Bind Studio tuş baskısı modu
-
-3D Bind Studio lighting preset
-== 3D Bind Studio ışık ön ayarı
-
-3D Bind Studio material finish preset
-== 3D Bind Studio malzeme ön ayarı
-
-3D Bind Studio mouse colour preset (0 = follow keyboard)
-== 3D Bind Studio fare rengi ön ayarı (0 = klavyeyi takip et)
-
-3D Bind Studio mouse mold preset
-== 3D Bind Studio fare kalıbı ön ayarı
-
-3D Bind Studio RGB lighting preset (-1 = custom)
-== 3D Bind Studio RGB aydınlatma ön ayarı (-1 = özel)
 
 45° Aim
 == 45° Nişan
@@ -409,20 +382,11 @@
 60%
 == 60%
 
-60% Compact
-== 60% Kompakt
-
 75%
 == 75%
 
-75% Rotary Knob
-== 75% Döner Düğmeli
-
 80%
 == 80%
-
-80% TKL
-== 80% TKL
 
 === All Local Saves ===
 == === Tüm yerel saveler ===
@@ -988,9 +952,6 @@ Allows maps to render with more detail
 
 Alpha
 == Alfa
-
-Alphas
-== Harf Tuşları
 
 Already first (none is the fixed fallback group)
 == Zaten ilk sırada (none sabit yedek gruptur)
@@ -1805,12 +1766,6 @@ Background stroke width
 Background, border and title effects of the settings cards
 == Ayar kartlarının arka plan, kenarlık ve başlık efektleri
 
-Backlight: Off
-== Arka Aydınlatma: Kapalı
-
-Backlight: On
-== Arka Aydınlatma: Açık
-
 Baidu Translate
 == Baidu çevirisi
 
@@ -2051,9 +2006,6 @@ Both
 Both sides of keyword rules must be filled
 == Anahtar kelime kurallarının her iki tarafı da doldurulmalıdır
 
-Bottom
-== Alt
-
 Bottom left
 == Sol alt
 
@@ -2077,9 +2029,6 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == Köşeli parantezli unvan rengi: 0 = sunucuyu takip et, 1 = tek renk, 2 = gökkuşağı
-
-Breathe
-== Nefes
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Parlak arka planlar metin kontrastını düşürür; katmanı yeterince koyu tutun.
@@ -2363,9 +2312,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == Merkez çizgisi genişliği (qm_show_center gerektirir)
 
-Ceramic White
-== Seramik beyaz
-
 CFG
 == CFG
 
@@ -2434,6 +2380,9 @@ Changing name to %s near finish
 
 Character effects
 == Karakter efektleri
+
+Chasing the morning light
+== Sabah ışığının peşinde
 
 Chat
 == Sohbet
@@ -3746,9 +3695,6 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == Çılgın pompalı tüfek mermi sesi açık/kapalı
 
-Cream Macaron
-== Krem Makaron
-
 Create
 == Oluştur
 
@@ -3917,9 +3863,6 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == Özel filigran metni
 
-Custom zone RGB profile for 3D Bind Studio
-== 3D Bind Studio için özel bölge RGB profili
-
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3935,9 +3878,6 @@ Customize laser shape and effects
 Customize QmClient visuals and effects
 == QmClient görsellerini ve efektlerini özelleştir
 
-Customize RGB lighting
-== RGB aydınlatmayı özelleştir
-
 Customize the position jump hint
 == Customize the position jump hint
 
@@ -3949,9 +3889,6 @@ Custom…
 
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == Kesme noktaları yalnızca anahtar karelerde olabilir. Küçük değerler daha fazla kesme noktası ve daha büyük dosyalar sağlar; 0 kodlayıcı varsayılanını kullanır.
-
-Cyber
-== Siber
 
 Cycle custom Tee hue
 == Özel Tee tonunu döngüye al
@@ -4793,9 +4730,6 @@ Dragger laser outline color
 Dragger Outline Color
 == Sürükleyici Dış Çizgi Rengi
 
-Dramatic
-== Dramatik
-
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == Diğer teelerin sunucudaki konumunda bir hayalet göstererek tahmin edilen konumla karşılaştırmanızı sağlar.
 
@@ -5585,9 +5519,6 @@ Enable repeat function
 Enable replays
 == Tekrar oynatmaları etkinleştir
 
-Enable RGB backlighting in 3D Bind Studio
-== 3D Bind Studio'da RGB arka ışığı etkinleştir
-
 Enable rotation
 == Döndürmeyi etkinleştir
 
@@ -6052,9 +5983,6 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == Deneysel: PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir.
-
-Explode
-== Patlatılmış Görünüm
 
 EXPLORER
 == EXPLORER
@@ -6569,6 +6497,9 @@ Follow server
 Follow Tee
 == Tee'yi takip et
 
+Follow the running music app
+== Çalışan müzik uygulamasını takip et
+
 Follow their clan [%s]
 == Oyuncunun [%s] klanını takip et
 
@@ -6827,9 +6758,6 @@ Friends only
 From
 == Kaynak
 
-Front
-== Ön
-
 Frozen color darkening
 == Donma rengi koyulaştırması
 
@@ -6877,9 +6805,6 @@ Fully block enemy players
 
 Fun
 == Eğlence
-
-Function row
-== İşlev Satırı
 
 Game
 == Oyun
@@ -7219,9 +7144,6 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == Grafik izleme düzeyi: 0 = kapalı, 1 = dönemsel özet, 2 = özet ve yavaş kareler, 3 = ayrıntılı arka uç izlemesi
-
-Graphite Grey
-== Grafit gri
 
 Greek
 == Yunanca
@@ -8258,9 +8180,6 @@ Invite to team
 Invites are disabled
 == Davetiyeler devre dışı
 
-Isometric
-== İzometrik
-
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == Bu bir tanılama katmanıdır, oyun verisi değildir; haritayı kapladığında saydamlığı azalt.
 
@@ -8747,9 +8666,6 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == Poz oturumundan ayrıl
 
-Left FPS Keypad
-== Sol FPS Tuş Takımı
-
 Left jump
 == Sol zıplama
 
@@ -8812,9 +8728,6 @@ LibreTranslate endpoint
 
 Light
 == Hafif
-
-Lilac Dream
-== Leylak Rüyası
 
 Limit cursor to game window
 == İmleci oyun penceresiyle sınırla
@@ -9413,9 +9326,6 @@ Match by
 Match ghost by map version instead of map name
 == Ghost'u harita adı yerine harita sürümüyle eşle
 
-Match keyboard
-== Klavyeyle aynı
-
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == Şarkı sözü adasının genişliğini yardımcı adalar hariç ana Dynamic Island ile eşleştir
 
@@ -9772,9 +9682,6 @@ Modern terminal
 
 Modified
 == Değiştirilmiş
-
-Modifiers
-== Değiştirici Tuşlar
 
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == Modüller sürüklerken ekran kenarlarına, orta çizgilere ve diğer HUD modüllerine yapışır
@@ -10159,9 +10066,6 @@ Nameplates
 
 Native scale (1.0)
 == Yerel ölçek (1.0)
-
-Navigation
-== Gezinme Tuşları
 
 Need to have started the map to swap with a player.
 == Bir oyuncuyla yer değiştirmek için haritayı başlatmış olmanız gerekir.
@@ -10739,9 +10643,6 @@ NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; us
 o = Send rate
 == o = Gönderme hızı
 
-Obsidian Black
-== Obsidyen Siyah
-
 Off
 == Kapalı
 
@@ -10933,9 +10834,6 @@ Open settings
 
 Open spectator mode selector
 == İzleyici modu seçiciyi aç
-
-Open standalone 3D bind editor workspace
-== Bağımsız 3D tuş atama çalışma alanını aç
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Kartı açın ve yalnızca istediğiniz öğeleri etkinleştirin; her seçenek ne çizdiğini açıklar.
@@ -11272,9 +11170,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Tarayıcıdan sp_dc çerezini yapıştırın
-
-Pastel Rainbow
-== Pastel Gökkuşağı
 
 Path must stay inside qm_bind/
 == Yol qm_bind/ içinde kalmalı
@@ -12650,9 +12545,6 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == Gökkuşağı Teeleri
 
-Rainbow Wave
-== Gökkuşağı Dalgası
-
 Rainbow weapons
 == Gökkuşağı silahları
 
@@ -13400,9 +13292,6 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Tüm veya tek bir ayar değişkenini varsayılana sıfırla
 
-Reset camera view
-== Kamera görünümünü sıfırla
-
 Reset chat on escape
 == Escape tuşunda sohbeti sıfırla
 
@@ -13526,9 +13415,6 @@ Restoring save %d…
 Results include cards on other pages; the tab switches automatically.
 == Sonuçlar diğer sayfalardaki kartları da içerir; sekme otomatik olarak değişir.
 
-Retro Beige
-== Retro Bej
-
 Retry
 == Yeniden dene
 
@@ -13579,9 +13465,6 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == Pratik dünyasını geri sar
-
-RGB
-== RGB
 
 Rifle
 == Tüfek
@@ -13714,12 +13597,6 @@ Run server
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Siz girerken sunucu gerçek Tee'nizi girdiğiniz yerde tutarken kendi harita kopyanızı çalıştırır; tur süresi ve pratik komut tuşlarıyla birlikte.
-
-Sakura
-== Kiraz Çiçeği
-
-Sakura Pink
-== Kiraz Pembesi
 
 Same as "vote no"
 == "hayır oyu" ile aynı
@@ -15752,9 +15629,6 @@ Shut down
 Shutdown server when empty
 == Sunucu boşken kapat
 
-Side
-== Yan
-
 Silent disconnect
 == Sessiz bağlantı kesme
 
@@ -16048,9 +15922,6 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == Yumuşak
-
-Soft Day
-== Yumuşak Gün Işığı
 
 Soft reveal
 == Yumuşak belirme
@@ -16412,9 +16283,6 @@ Start skin queue from a random position when entering a map
 Statboard
 == İstatistik Tablosu
 
-Static
-== Sabit
-
 Statistics
 == İstatistikler
 
@@ -16592,9 +16460,6 @@ Strong Weak Hook
 Stuck input display scope
 == Gösterim kapsamı
 
-Studio
-== Stüdyo
-
 Style
 == Stil
 
@@ -16745,9 +16610,6 @@ Switching back to default output
 Sync remote stats
 == Uzak istatistikleri senkronize et
 
-Sync underglow
-== Alt ışığı eşitle
-
 Sync Workshop Assets
 == Workshop Varlıklarını Senkronize Et
 
@@ -16780,12 +16642,6 @@ System prompt text color
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: uygula · Yukarı/Aşağı: seç
-
-Tactical
-== Taktik
-
-Tactical Olive
-== Taktik Zeytin
 
 Take a screenshot
 == Ekran görüntüsü al
@@ -17666,9 +17522,6 @@ Timestamp
 Tiny Tee Size
 == Minik Tee Boyutu
 
-Titanium Silver
-== Titanyum Gümüş
-
 Title
 == Başlık
 
@@ -17914,9 +17767,6 @@ Tooltip preview
 
 Tooltips
 == Araç ipuçları
-
-Top
-== Üst
 
 Top left
 == Sol üst
@@ -18520,9 +18370,6 @@ Unlimited
 
 Unload the rank ghost
 == Rank hayaletini kaldır
-
-Unlock
-== Kilidi aç
 
 Unlock a team
 == Bir takımın kilidini aç
@@ -19199,9 +19046,6 @@ War List
 Warlist
 == Savaş Listesi
 
-Warm Desk
-== Sıcak Masa
-
 Warmup
 == Isınma
 
@@ -19214,9 +19058,6 @@ Warn about team balance
 Warning
 == Uyarı
 
-WASD
-== WASD
-
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == Arkadaş listeni izler, bir arkadaş çevrimiçi olduğunda veya haritana girdiğinde haber verir; isteğe bağlı otomatik selamlama da var.
 
@@ -19228,9 +19069,6 @@ Watermark editor
 
 Watermark position
 == Filigran konumu
-
-Wave
-== Dalga
 
 Weak hook
 == Zayıf kanca
@@ -20127,30 +19965,6 @@ Train
 [Bind keyboard key]
 Menu
 == Menü tuşu
-
-[Bind Studio legend]
-CFG
-== CFG Adı
-
-[Bind Studio legend]
-Minimal
-== Basit
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== .cfg betikleri için DDNet yapılandırma tuş adlarını göster
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== Tuş yazılarını, Shift simgelerini ve atanmış komutları göster
-
-[Bind Studio legend]
-Show minimal primary legends only
-== Yalnızca sade ana tuş yazılarını göster
-
-[Bind Studio legend]
-Standard
-== Stand.
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

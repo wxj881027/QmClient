@@ -358,41 +358,14 @@
 100%
 == 100%
 
-100% Full Size
-== 100% 全尺寸
-
 128 player id <-> 64 player id map update rate
 == 128 玩家 ID <-> 64 玩家 ID 地圖更新速率
 
-20-Key Numpad
-== 20 鍵數字區
+2D Bind Studio keyboard layout preset
+== 2D 綁定工作室鍵盤配列預設
 
 3D background
 == 3D 背景
-
-3D Bind Studio camera preset
-== 3D 綁定工作室視角預設
-
-3D Bind Studio keyboard layout preset
-== 3D 綁定工作室鍵盤配列預設
-
-3D Bind Studio keycap legend mode
-== 3D 綁定工作室鍵帽字元模式
-
-3D Bind Studio lighting preset
-== 3D 綁定工作室燈光預設
-
-3D Bind Studio material finish preset
-== 3D 綁定工作室材質預設
-
-3D Bind Studio mouse colour preset (0 = follow keyboard)
-== 3D 綁定工作室滑鼠配色預設（0 = 跟隨鍵盤）
-
-3D Bind Studio mouse mold preset
-== 3D 綁定工作室滑鼠模具預設
-
-3D Bind Studio RGB lighting preset (-1 = custom)
-== 3D 綁定工作室 RGB 燈效預設（-1 = 自訂）
 
 45° Aim
 == 45°瞄準
@@ -409,20 +382,11 @@
 60%
 == 60%
 
-60% Compact
-== 60% 緊湊型
-
 75%
 == 75%
 
-75% Rotary Knob
-== 75% 旋鈕版
-
 80%
 == 80%
-
-80% TKL
-== 80% TKL 配列
 
 === All Local Saves ===
 == === 所有本地存檔 ===
@@ -988,9 +952,6 @@ Allows maps to render with more detail
 
 Alpha
 == 透明度
-
-Alphas
-== 字母區
 
 Already first (none is the fixed fallback group)
 == 已在最前（none 固定為兜底組）
@@ -1805,12 +1766,6 @@ Background stroke width
 Background, border and title effects of the settings cards
 == 設定卡片的背景、邊框與標題效果
 
-Backlight: Off
-== 背光：關
-
-Backlight: On
-== 背光：開
-
 Baidu Translate
 == 百度翻譯
 
@@ -2051,9 +2006,6 @@ Both
 Both sides of keyword rules must be filled
 == 關鍵詞規則的兩側都必須填寫
 
-Bottom
-== 底部
-
 Bottom left
 == 左下
 
@@ -2077,9 +2029,6 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == 方括號頭銜顏色：0 = 跟隨伺服器，1 = 單色，2 = 彩虹
-
-Breathe
-== 呼吸
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 用純色或暗色地圖背景能保持文字對比度；開啟地圖細節後如果選單字發灰，先加深背景色。背景實體隻影響觀感，效能緊張時可以關掉。
@@ -2363,9 +2312,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == 中心線寬度（需啟用 qm_show_center）
 
-Ceramic White
-== 陶瓷白
-
 CFG
 == CFG
 
@@ -2434,6 +2380,9 @@ Changing name to %s near finish
 
 Character effects
 == 角色特效
+
+Chasing the morning light
+== 追著晨光奔跑
 
 Chat
 == 聊天
@@ -3746,9 +3695,6 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == 瘋狂霰彈槍子彈聲音開/關
 
-Cream Macaron
-== 奶油馬卡龍
-
 Create
 == 建立
 
@@ -3917,9 +3863,6 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == 自訂浮水印文字
 
-Custom zone RGB profile for 3D Bind Studio
-== 3D 綁定工作室的自訂分區 RGB 方案
-
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3935,9 +3878,6 @@ Customize laser shape and effects
 Customize QmClient visuals and effects
 == 自訂 QmClient 視覺與特效
 
-Customize RGB lighting
-== 自訂 RGB 燈效
-
 Customize the position jump hint
 == Customize the position jump hint
 
@@ -3949,9 +3889,6 @@ Custom…
 
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == 剪輯切點只能落在關鍵影格上；數值越小切點越密、檔案越大；0 使用編碼器預設值。
-
-Cyber
-== 賽博
 
 Cycle custom Tee hue
 == 循環自定義 Tee 色調
@@ -4793,9 +4730,6 @@ Dragger laser outline color
 Dragger Outline Color
 == 光索外框顏色
 
-Dramatic
-== 暗調曜黑
-
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == 在其他玩家的伺服器位置畫出影子，方便和本機預測的位置對照。
 
@@ -5585,9 +5519,6 @@ Enable repeat function
 Enable replays
 == 啟用短時回放
 
-Enable RGB backlighting in 3D Bind Studio
-== 在 3D 綁定工作室中啟用 RGB 背光
-
 Enable rotation
 == 啟用輪換
 
@@ -6052,9 +5983,6 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == 實驗性：伺服器支援 PingEx 時，依主連線的探測回覆統計，為後續送出的 UDP 封包增加副本。上傳流量可能增至三倍；下行掉包和遲到的重複封包仍可能造成問題。
-
-Explode
-== 爆炸視圖
 
 EXPLORER
 == EXPLORER
@@ -6569,6 +6497,9 @@ Follow server
 Follow Tee
 == 跟隨 Tee
 
+Follow the running music app
+== 跟隨正在執行的音樂應用程式
+
 Follow their clan [%s]
 == 關注其戰隊 [%s]
 
@@ -6827,9 +6758,6 @@ Friends only
 From
 == 從
 
-Front
-== 正面
-
 Frozen color darkening
 == 凍結時顏色變暗強度
 
@@ -6877,9 +6805,6 @@ Fully block enemy players
 
 Fun
 == 娛樂
-
-Function row
-== 功能鍵列
 
 Game
 == 遊戲
@@ -7219,9 +7144,6 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == 圖形追蹤等級：0 = 關閉，1 = 定期摘要，2 = 摘要與慢影格，3 = 詳細後端追蹤
-
-Graphite Grey
-== 石墨灰
 
 Greek
 == 希臘文
@@ -8258,9 +8180,6 @@ Invite to team
 Invites are disabled
 == 本伺服器已禁用隊伍邀請
 
-Isometric
-== 等軸測
-
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == 只在排查卡頓時開啟，並保持較低不透明度；看幀時間而不是單看 FPS，持續高於參考線才說明渲染超預算。
 
@@ -8747,9 +8666,6 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == 離開姿態會話
 
-Left FPS Keypad
-== 左側單手鍵盤
-
 Left jump
 == 左跳
 
@@ -8812,9 +8728,6 @@ LibreTranslate endpoint
 
 Light
 == 輕體
-
-Lilac Dream
-== 丁香幻夢
 
 Limit cursor to game window
 == 限制游標在遊戲視窗內
@@ -9413,9 +9326,6 @@ Match by
 Match ghost by map version instead of map name
 == 按地圖版本而不是僅按地圖名稱匹配鬼魂
 
-Match keyboard
-== 跟隨鍵盤
-
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == 讓歌詞島始終與靈動島主島等寬，不包含眼睛等附島
 
@@ -9772,9 +9682,6 @@ Modern terminal
 
 Modified
 == 僅已修改
-
-Modifiers
-== 修飾鍵
 
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == 拖動時模塊會吸附到屏幕邊緣、中線和其他 HUD 模塊
@@ -10159,9 +10066,6 @@ Nameplates
 
 Native scale (1.0)
 == 原生縮放 (1.0)
-
-Navigation
-== 導航鍵區
 
 Need to have started the map to swap with a player.
 == 你需要先開始地圖，才能和其他玩家交換位置
@@ -10739,9 +10643,6 @@ NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; us
 o = Send rate
 == o = 發送速率
 
-Obsidian Black
-== 曜石黑
-
 Off
 == 關
 
@@ -10933,9 +10834,6 @@ Open settings
 
 Open spectator mode selector
 == 打開旁觀者模式選擇器
-
-Open standalone 3D bind editor workspace
-== 開啟獨立 3D 按鍵綁定編輯器工作區
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == 這組 TClient HUD 包括螢幕中心準星/參考線、迷你除錯資訊、迷你投票提示、最近通知和旁觀游標；每項獨立繪製，位置和顏色分別配置。它們不改變 DDNet 原生 HUD。
@@ -11272,9 +11170,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == 貼上瀏覽器中的 sp_dc cookie
-
-Pastel Rainbow
-== 馬卡龍彩虹
 
 Path must stay inside qm_bind/
 == 路徑必須位於 qm_bind/ 之內
@@ -12650,9 +12545,6 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == 彩虹色 Tee
 
-Rainbow Wave
-== 彩虹波浪
-
 Rainbow weapons
 == 彩虹色武器
 
@@ -13400,9 +13292,6 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == 將全部或單個調參變量重置為默認值
 
-Reset camera view
-== 重設相機視角
-
 Reset chat on escape
 == 按退出鍵時重置聊天
 
@@ -13526,9 +13415,6 @@ Restoring save %d…
 Results include cards on other pages; the tab switches automatically.
 == 優先選標題完全匹配的結果；跳到卡片後確認副標題和控制元件，避免同名功能進錯頁面。
 
-Retro Beige
-== 復古米灰
-
 Retry
 == 重試
 
@@ -13579,9 +13465,6 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == 回溯練習世界
-
-RGB
-== RGB
 
 Rifle
 == 步槍
@@ -13714,12 +13597,6 @@ Run server
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 運行屬於你自己的地圖副本，伺服器保留你進入時的真實角色；附帶本次用時與練習指令綁定。
-
-Sakura
-== 櫻粉
-
-Sakura Pink
-== 櫻花粉
 
 Same as "vote no"
 == 與“投反對票”相同
@@ -15752,9 +15629,6 @@ Shut down
 Shutdown server when empty
 == 一旦沒有人在伺服器上就關閉伺服器
 
-Side
-== 側面
-
 Silent disconnect
 == 靜默中斷連線
 
@@ -16048,9 +15922,6 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == 柔和
-
-Soft Day
-== 柔光白晝
 
 Soft reveal
 == 唯美漸顯
@@ -16412,9 +16283,6 @@ Start skin queue from a random position when entering a map
 Statboard
 == 統計板
 
-Static
-== 靜止
-
 Statistics
 == 統計數據
 
@@ -16592,9 +16460,6 @@ Strong Weak Hook
 Stuck input display scope
 == 顯示範圍
 
-Studio
-== 攝影棚
-
 Style
 == 樣式
 
@@ -16745,9 +16610,6 @@ Switching back to default output
 Sync remote stats
 == 同步遠程統計
 
-Sync underglow
-== 同步底燈
-
 Sync Workshop Assets
 == 同步商店資源
 
@@ -16780,12 +16642,6 @@ System prompt text color
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：套用 · 上下鍵：選擇
-
-Tactical
-== 戰術
-
-Tactical Olive
-== 戰術橄欖綠
 
 Take a screenshot
 == 截圖
@@ -17666,9 +17522,6 @@ Timestamp
 Tiny Tee Size
 == 迷你 Tee 大小
 
-Titanium Silver
-== 鈦空銀
-
 Title
 == 標題
 
@@ -17914,9 +17767,6 @@ Tooltip preview
 
 Tooltips
 == 提示氣泡
-
-Top
-== 俯視
 
 Top left
 == 左上
@@ -18520,9 +18370,6 @@ Unlimited
 
 Unload the rank ghost
 == 卸載 Rank 影子
-
-Unlock
-== 解鎖
 
 Unlock a team
 == 解鎖隊伍
@@ -19199,9 +19046,6 @@ War List
 Warlist
 == 敵對列表
 
-Warm Desk
-== 暖光桌面
-
 Warmup
 == 熱身
 
@@ -19214,9 +19058,6 @@ Warn about team balance
 Warning
 == 警告
 
-WASD
-== WASD
-
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == 盯著你的好友清單，在好友上線或進入你所在的地圖時提醒你，還可以自動打招呼。
 
@@ -19228,9 +19069,6 @@ Watermark editor
 
 Watermark position
 == 浮水印位置
-
-Wave
-== 波浪
 
 Weak hook
 == 弱鉤
@@ -20127,30 +19965,6 @@ Train
 [Bind keyboard key]
 Menu
 == 選單鍵
-
-[Bind Studio legend]
-CFG
-== CFG 鍵名
-
-[Bind Studio legend]
-Minimal
-== 極簡
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== 顯示 .cfg 腳本使用的 DDNet 設定鍵名
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== 顯示鍵帽主字元、Shift 副符號及已綁定的指令提示
-
-[Bind Studio legend]
-Show minimal primary legends only
-== 僅顯示簡潔的主字元刻印，隱藏綁定提示與次級符號
-
-[Bind Studio legend]
-Standard
-== 標準
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

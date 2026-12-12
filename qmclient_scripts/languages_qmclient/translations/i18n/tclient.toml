@@ -12128,22 +12128,6 @@ turkish = "Yeni yumuşatma açıkken sık yön değiştiren teeler daha uzun sü
 polish = "Przy nowym wygładzaniu tee często zmieniający kierunek dłużej pozostaje blisko pozycji z serwera. Pomaga to przy ratowaniu w Gores, ale wahania opóźnienia mogą być bardziej widoczne."
 
 [[message]]
-key = "Open standalone 3D bind editor workspace"
-[message.translations]
-simplified_chinese = "打开独立 3D 按键绑定编辑器工作区"
-traditional_chinese = "開啟獨立 3D 按鍵綁定編輯器工作區"
-japanese = "独立した 3D バインド編集ワークスペースを開く"
-korean = "독립형 3D 바인드 편집 작업 공간 열기"
-russian = "Открыть отдельную 3D-мастерскую привязок клавиш"
-german = "Eigenständigen 3D-Bind-Editor-Arbeitsbereich öffnen"
-spanish = "Abrir espacio independiente del editor de binds 3D"
-french = "Ouvrir l'espace indépendant de l'éditeur de binds 3D"
-brazilian_portuguese = "Abrir espaço independente do editor de binds 3D"
-portuguese = "Abrir espaço independente do editor de binds 3D"
-turkish = "Bağımsız 3D tuş atama çalışma alanını aç"
-polish = "Otwórz niezależną przestrzeń edytora przypisań 3D"
-
-[[message]]
 key = "Wheel name"
 [message.translations]
 simplified_chinese = "轮盘名称"

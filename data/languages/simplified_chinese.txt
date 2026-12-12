@@ -361,41 +361,14 @@
 100%
 == 100%
 
-100% Full Size
-== 100% 全尺寸
-
 128 player id <-> 64 player id map update rate
 == 128 玩家 ID <-> 64 玩家 ID 地图更新速率
 
-20-Key Numpad
-== 20 键数字区
+2D Bind Studio keyboard layout preset
+== 2D 绑定工作室键盘配列预设
 
 3D background
 == 3D 背景
-
-3D Bind Studio camera preset
-== 3D 绑定工作室视角预设
-
-3D Bind Studio keyboard layout preset
-== 3D 绑定工作室键盘配列预设
-
-3D Bind Studio keycap legend mode
-== 3D 绑定工作室键帽字符模式
-
-3D Bind Studio lighting preset
-== 3D 绑定工作室灯光预设
-
-3D Bind Studio material finish preset
-== 3D 绑定工作室材质预设
-
-3D Bind Studio mouse colour preset (0 = follow keyboard)
-== 3D 绑定工作室鼠标配色预设（0 = 跟随键盘）
-
-3D Bind Studio mouse mold preset
-== 3D 绑定工作室鼠标模具预设
-
-3D Bind Studio RGB lighting preset (-1 = custom)
-== 3D 绑定工作室 RGB 灯效预设（-1 = 自定义）
 
 45 Degree Angle
 == 45° 精准角
@@ -415,20 +388,11 @@
 60%
 == 60%
 
-60% Compact
-== 60% 紧凑型
-
 75%
 == 75%
 
-75% Rotary Knob
-== 75% 旋钮版
-
 80%
 == 80%
-
-80% TKL
-== 80% TKL 配列
 
 === All Local Saves ===
 == === 所有本地存档 ===
@@ -1006,9 +970,6 @@ Allows maps to render with more detail
 
 Alpha
 == 透明度
-
-Alphas
-== 字母区
 
 Already first (none is the fixed fallback group)
 == 已在最前（none 固定为兜底组）
@@ -1838,12 +1799,6 @@ Background stroke width
 Background, border and title effects of the settings cards
 == 设置卡片的背景、边框与标题效果
 
-Backlight: Off
-== 背光：关
-
-Backlight: On
-== 背光：开
-
 Badges are informational: a bind can chain several commands, and one command can be bound to several keys.
 == 徽标只是说明：一条绑定可以串多个命令，同一个命令也可以同时绑在别的键上。
 
@@ -2102,9 +2057,6 @@ Both
 Both sides of keyword rules must be filled
 == 关键词规则的两侧都必须填写
 
-Bottom
-== 底部
-
 Bottom left
 == 左下
 
@@ -2128,9 +2080,6 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == 方括号头衔颜色：0 = 跟随服务器，1 = 单色，2 = 彩虹
-
-Breathe
-== 呼吸
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 用纯色或暗色地图背景能保持文字对比度；开启地图细节后如果菜单字发灰，先加深背景色。背景实体只影响观感，性能紧张时可以关掉。
@@ -2432,9 +2381,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == 中心线宽度（需启用 qm_show_center）
 
-Ceramic White
-== 陶瓷白
-
 CFG
 == CFG
 
@@ -2506,6 +2452,9 @@ Changing name to %s near finish
 
 Character effects
 == 角色特效
+
+Chasing the morning light
+== 追着晨光奔跑
 
 Chat
 == 聊天
@@ -3839,9 +3788,6 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == 疯狂霰弹枪子弹声音开/关
 
-Cream Macaron
-== 奶油马卡龙
-
 Create
 == 创建
 
@@ -4013,9 +3959,6 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == 自定义水印文本
 
-Custom zone RGB profile for 3D Bind Studio
-== 3D 绑定工作室的自定义分区 RGB 方案
-
 Customize additional nameplate text
 == 自定义额外名牌文本
 
@@ -4031,9 +3974,6 @@ Customize laser shape and effects
 Customize QmClient visuals and effects
 == 自定义栖梦客户端的视觉与特效
 
-Customize RGB lighting
-== 自定义 RGB 灯效
-
 Customize the position jump hint
 == 自定义位置跳跃提示
 
@@ -4045,9 +3985,6 @@ Custom…
 
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == 剪辑切点只能落在关键帧上；数值越小切点越密、文件越大；0 使用编码器默认值。
-
-Cyber
-== 赛博
 
 Cycle custom Tee hue
 == 循环自定义 Tee 色调
@@ -4907,9 +4844,6 @@ Dragger laser outline color
 Dragger Outline Color
 == 光索外框颜色
 
-Dramatic
-== 暗调曜黑
-
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == 在其他玩家的服务器位置画出影子，方便和本地预测的位置对照。
 
@@ -5714,9 +5648,6 @@ Enable repeat function
 Enable replays
 == 启用短时回放
 
-Enable RGB backlighting in 3D Bind Studio
-== 在 3D 绑定工作室中启用 RGB 背光
-
 Enable rotation
 == 启用轮换
 
@@ -6187,9 +6118,6 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == 实验性：服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。
-
-Explode
-== 爆炸视图
 
 EXPLORER
 == EXPLORER
@@ -6731,6 +6659,9 @@ Follow server
 Follow Tee
 == 跟随 Tee
 
+Follow the running music app
+== 跟随正在运行的音乐应用
+
 Follow their clan [%s]
 == 关注其战队 [%s]
 
@@ -6989,9 +6920,6 @@ Friends only
 From
 == 从
 
-Front
-== 正面
-
 Frozen color darkening
 == 冻结时颜色变暗强度
 
@@ -7042,9 +6970,6 @@ Fully block enemy players
 
 Fun
 == 娱乐
-
-Function row
-== 功能键行
 
 Game
 == 游戏
@@ -7384,9 +7309,6 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == 图形跟踪级别：0 = 关闭，1 = 定期摘要，2 = 摘要和慢帧，3 = 详细后端跟踪
-
-Graphite Grey
-== 石墨灰
 
 Greek
 == 希腊文
@@ -8453,9 +8375,6 @@ Invite to team
 Invites are disabled
 == 本服务器已禁用队伍邀请
 
-Isometric
-== 等轴测
-
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == 只在排查卡顿时打开，并保持较低不透明度；看帧时间而不是单看 FPS，持续高于参考线才说明渲染超预算。
 
@@ -8954,9 +8873,6 @@ Leave the pose session
 Left
 == 左
 
-Left FPS Keypad
-== 左侧单手键盘
-
 Left jump
 == 左跳
 
@@ -9019,9 +8935,6 @@ LibreTranslate endpoint
 
 Light
 == 轻体
-
-Lilac Dream
-== 丁香幻梦
 
 Limit cursor to game window
 == 限制光标在游戏窗口内
@@ -9647,9 +9560,6 @@ Match by
 Match ghost by map version instead of map name
 == 按地图版本而不是地图名称匹配幽灵
 
-Match keyboard
-== 跟随键盘
-
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == 让歌词岛始终与灵动岛主岛等宽，不包含眼睛等附岛
 
@@ -10009,9 +9919,6 @@ Modern terminal
 
 Modified
 == 仅已修改
-
-Modifiers
-== 修饰键
 
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == 拖动时模块会吸附到屏幕边缘、中线和其他 HUD 模块
@@ -10399,9 +10306,6 @@ Nameplates
 
 Native scale (1.0)
 == 原生缩放 (1.0)
-
-Navigation
-== 导航键区
 
 Need to have started the map to swap with a player.
 == 你需要先开始地图，才能和其他玩家交换位置
@@ -11018,9 +10922,6 @@ NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; us
 o = Send rate
 == o = 发送速率
 
-Obsidian Black
-== 曜石黑
-
 occupied
 == 已占用
 
@@ -11221,9 +11122,6 @@ Open settings
 
 Open spectator mode selector
 == 打开旁观者模式选择器
-
-Open standalone 3D bind editor workspace
-== 打开独立 3D 按键绑定编辑器工作区
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == 这组 TClient HUD 包括屏幕中心准星/参考线、迷你调试信息、迷你投票提示、最近通知和旁观光标；每项独立绘制，位置和颜色分别配置。它们不改变 DDNet 原生 HUD。
@@ -11569,9 +11467,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == 粘贴浏览器中的 sp_dc cookie
-
-Pastel Rainbow
-== 马卡龙彩虹
 
 Path must stay inside qm_bind/
 == 路径必须位于 qm_bind/ 之内
@@ -12959,9 +12854,6 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == 彩虹色 Tee
 
-Rainbow Wave
-== 彩虹波浪
-
 Rainbow weapons
 == 彩虹色武器
 
@@ -13718,9 +13610,6 @@ Reset all or one tuning variable to default
 Reset both
 == 全部重置
 
-Reset camera view
-== 重置相机视角
-
 Reset chat on escape
 == 按退出键时重置聊天框
 
@@ -13853,9 +13742,6 @@ Restoring save %d…
 Results include cards on other pages; the tab switches automatically.
 == 优先选标题完全匹配的结果；跳到卡片后确认副标题和控件，避免同名功能进错页面。
 
-Retro Beige
-== 复古米灰
-
 Retry
 == 重试
 
@@ -13906,9 +13792,6 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == 回溯练习世界
-
-RGB
-== RGB
 
 Rifle
 == 步枪
@@ -14044,12 +13927,6 @@ Run server
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 运行属于你自己的地图副本，服务器保留你进入时的真实角色；附带本次用时与练习命令绑定。
-
-Sakura
-== 樱粉
-
-Sakura Pink
-== 樱花粉
 
 Same as "vote no"
 == 与“投反对票”相同
@@ -16106,9 +15983,6 @@ Shut down
 Shutdown server when empty
 == 一旦没有人在服务器上就关闭服务器
 
-Side
-== 侧面
-
 Silent disconnect
 == 静默断开连接
 
@@ -16405,9 +16279,6 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == 柔和
-
-Soft Day
-== 柔光白昼
 
 Soft reveal
 == 唯美渐显
@@ -16778,9 +16649,6 @@ State - Toggle
 State - Toggle restore
 == 状态 · 切换复原
 
-Static
-== 静止
-
 Statistics
 == 统计数据
 
@@ -16961,9 +16829,6 @@ Strong Weak Hook
 Stuck input display scope
 == 显示范围
 
-Studio
-== 影棚
-
 Style
 == 样式
 
@@ -17126,9 +16991,6 @@ Sync
 Sync remote stats
 == 同步远程统计
 
-Sync underglow
-== 同步底灯
-
 Sync Workshop Assets
 == 同步商店资源
 
@@ -17161,12 +17023,6 @@ System prompt text color
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：应用 · 上下键：选择
-
-Tactical
-== 战术
-
-Tactical Olive
-== 战术橄榄绿
 
 Tag examples:
 == 标签示例：
@@ -18071,9 +17927,6 @@ Timestamp
 Tiny Tee Size
 == 迷你 Tee 大小
 
-Titanium Silver
-== 钛空银
-
 Title
 == 标题
 
@@ -18328,9 +18181,6 @@ Tooltip preview
 
 Tooltips
 == 提示气泡
-
-Top
-== 俯视
 
 Top left
 == 左上
@@ -18940,9 +18790,6 @@ Unlimited
 
 Unload the rank ghost
 == 卸载 Rank 影子
-
-Unlock
-== 解锁
 
 Unlock a team
 == 解锁队伍
@@ -19649,9 +19496,6 @@ War List
 Warlist
 == 敌对列表
 
-Warm Desk
-== 暖光桌面
-
 Warmup
 == 热身
 
@@ -19664,9 +19508,6 @@ Warn about team balance
 Warning
 == 警告
 
-WASD
-== WASD
-
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == 盯着你的好友列表，在好友上线或进入你所在地图时提醒你，还可以自动打招呼。
 
@@ -19678,9 +19519,6 @@ Watermark editor
 
 Watermark position
 == 水印位置
-
-Wave
-== 波浪
 
 Weak hook
 == 弱钩
@@ -20595,30 +20433,6 @@ Train
 [Bind keyboard key]
 Menu
 == 菜单键
-
-[Bind Studio legend]
-CFG
-== CFG 键名
-
-[Bind Studio legend]
-Minimal
-== 极简
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== 显示 .cfg 脚本使用的 DDNet 配置键名
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== 显示键帽主字符、Shift 副符号及已绑定的指令提示
-
-[Bind Studio legend]
-Show minimal primary legends only
-== 仅显示简洁的主字符刻印，隐藏绑定提示与次级符号
-
-[Bind Studio legend]
-Standard
-== 标准
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

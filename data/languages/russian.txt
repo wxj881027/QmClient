@@ -358,41 +358,14 @@
 100%
 == 100%
 
-100% Full Size
-== 100% полноразмерная
-
 128 player id <-> 64 player id map update rate
 == Частота обновления карты для ID игроков 128 <-> 64
 
-20-Key Numpad
-== 20-клавишный цифровой блок
+2D Bind Studio keyboard layout preset
+== Пресет раскладки клавиатуры в 2D Bind Studio
 
 3D background
 == 3D фон
-
-3D Bind Studio camera preset
-== Пресет камеры 3D Bind Studio
-
-3D Bind Studio keyboard layout preset
-== Пресет раскладки 3D Bind Studio
-
-3D Bind Studio keycap legend mode
-== Режим надписей на кейкапах 3D Bind Studio
-
-3D Bind Studio lighting preset
-== Пресет освещения 3D Bind Studio
-
-3D Bind Studio material finish preset
-== Пресет материала 3D Bind Studio
-
-3D Bind Studio mouse colour preset (0 = follow keyboard)
-== Пресет цвета мыши 3D Bind Studio (0 = как у клавиатуры)
-
-3D Bind Studio mouse mold preset
-== Пресет корпуса мыши 3D Bind Studio
-
-3D Bind Studio RGB lighting preset (-1 = custom)
-== Пресет RGB-подсветки 3D Bind Studio (-1 = свой)
 
 45° Aim
 == Прицел 45°
@@ -409,20 +382,11 @@
 60%
 == 60%
 
-60% Compact
-== 60% компактная
-
 75%
 == 75%
 
-75% Rotary Knob
-== 75% с поворотной ручкой
-
 80%
 == 80%
-
-80% TKL
-== 80% TKL
 
 === All Local Saves ===
 == === Все локальные сохранения ===
@@ -988,9 +952,6 @@ Allows maps to render with more detail
 
 Alpha
 == Альфа
-
-Alphas
-== Алфавитный блок
 
 Already first (none is the fixed fallback group)
 == Уже первая (none — фиксированная запасная группа)
@@ -1805,12 +1766,6 @@ Background stroke width
 Background, border and title effects of the settings cards
 == Фон, рамка и заголовок карточек настроек
 
-Backlight: Off
-== Подсветка: выкл.
-
-Backlight: On
-== Подсветка: вкл.
-
 Baidu Translate
 == Перевод Baidu
 
@@ -2051,9 +2006,6 @@ Both
 Both sides of keyword rules must be filled
 == Обе стороны правил ключевых слов должны быть заполнены
 
-Bottom
-== Снизу
-
 Bottom left
 == Слева внизу
 
@@ -2077,9 +2029,6 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == Цвет титула в скобках: 0 = как на сервере, 1 = один цвет, 2 = радуга
-
-Breathe
-== Дыхание
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Светлый фон снижает контраст текста; держите затемнение достаточно тёмным.
@@ -2363,9 +2312,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == Ширина центральной линии (требуется qm_show_center)
 
-Ceramic White
-== Керамический белый
-
 CFG
 == CFG
 
@@ -2434,6 +2380,9 @@ Changing name to %s near finish
 
 Character effects
 == Эффекты персонажа
+
+Chasing the morning light
+== В погоне за утренним светом
 
 Chat
 == Чат
@@ -3746,9 +3695,6 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == Включение/выключение звука сумасшедшего дробовика
 
-Cream Macaron
-== Кремовый макарун
-
 Create
 == Создать
 
@@ -3917,9 +3863,6 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == Пользовательский текст водяного знака
 
-Custom zone RGB profile for 3D Bind Studio
-== Свой профиль RGB по зонам для 3D Bind Studio
-
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3935,9 +3878,6 @@ Customize laser shape and effects
 Customize QmClient visuals and effects
 == Настроить визуальные эффекты QmClient
 
-Customize RGB lighting
-== Настроить RGB-подсветку
-
 Customize the position jump hint
 == Customize the position jump hint
 
@@ -3949,9 +3889,6 @@ Custom…
 
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == Точки обрезки могут попадать только на ключевые кадры. Меньшие значения добавляют точки и увеличивают файл; 0 — значение кодировщика по умолчанию.
-
-Cyber
-== Кибер
 
 Cycle custom Tee hue
 == Циклически менять оттенок пользовательского Tee
@@ -4793,9 +4730,6 @@ Dragger laser outline color
 Dragger Outline Color
 == Внешний цвет драггера
 
-Dramatic
-== Драматичный
-
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == Показывает призрака в серверной позиции другого игрока для сравнения с предсказанной позицией.
 
@@ -5585,9 +5519,6 @@ Enable repeat function
 Enable replays
 == Включить повторы
 
-Enable RGB backlighting in 3D Bind Studio
-== Включить RGB-подсветку в 3D Bind Studio
-
 Enable rotation
 == Включить ротацию
 
@@ -6052,9 +5983,6 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == Экспериментально: при поддержке PingEx статистика ответов на пробы основного соединения определяет число копий последующих исходящих UDP-пакетов. Исходящий трафик может утроиться; потери на приёме и запоздалые копии всё ещё могут мешать.
-
-Explode
-== Разобрать
 
 EXPLORER
 == EXPLORER
@@ -6569,6 +6497,9 @@ Follow server
 Follow Tee
 == Следовать за Tee
 
+Follow the running music app
+== Следовать за запущенным музыкальным приложением
+
 Follow their clan [%s]
 == Подписаться на клан игрока [%s]
 
@@ -6827,9 +6758,6 @@ Friends only
 From
 == Откуда
 
-Front
-== Спереди
-
 Frozen color darkening
 == Затемнение цвета заморозки
 
@@ -6877,9 +6805,6 @@ Fully block enemy players
 
 Fun
 == Развлечение
-
-Function row
-== Ряд F-клавиш
 
 Game
 == Игра
@@ -7219,9 +7144,6 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == Уровень трассировки графики: 0 = выкл., 1 = периодическая сводка, 2 = сводка и медленные кадры, 3 = подробная трассировка бэкенда
-
-Graphite Grey
-== Графитовый серый
 
 Greek
 == Греческий
@@ -8258,9 +8180,6 @@ Invite to team
 Invites are disabled
 == Приглашения отключены
 
-Isometric
-== Изометрия
-
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == Это диагностический оверлей, а не игровые данные; если он закрывает карту, уменьшите непрозрачность.
 
@@ -8747,9 +8666,6 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == Покинуть сеанс поз
 
-Left FPS Keypad
-== Левый игровой кейпад
-
 Left jump
 == Левый прыжок
 
@@ -8812,9 +8728,6 @@ LibreTranslate endpoint
 
 Light
 == Лёгкий
-
-Lilac Dream
-== Сиреневый сон
 
 Limit cursor to game window
 == Ограничить курсор окном игры
@@ -9413,9 +9326,6 @@ Match by
 Match ghost by map version instead of map name
 == Сопоставлять ghost по версии карты, а не по имени карты
 
-Match keyboard
-== Как у клавиатуры
-
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == Сохранять ширину текста равной основной части динамического острова без дополнительных островков
 
@@ -9772,9 +9682,6 @@ Modern terminal
 
 Modified
 == Изменённые
-
-Modifiers
-== Модификаторы
 
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == Модули привязываются к краям экрана, центральным линиям и другим модулям HUD при перетаскивании
@@ -10159,9 +10066,6 @@ Nameplates
 
 Native scale (1.0)
 == Нативный масштаб (1.0)
-
-Navigation
-== Навигация
 
 Need to have started the map to swap with a player.
 == Необходимо начать карту, чтобы обменяться с игроком.
@@ -10739,9 +10643,6 @@ NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; us
 o = Send rate
 == o = Скорость отправки
 
-Obsidian Black
-== Обсидиановый чёрный
-
 Off
 == Выкл
 
@@ -10933,9 +10834,6 @@ Open settings
 
 Open spectator mode selector
 == Открыть выбор режима наблюдателя
-
-Open standalone 3D bind editor workspace
-== Открыть отдельную 3D-мастерскую привязок клавиш
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Откройте карточку и включите только нужные элементы; каждая опция поясняет, что она рисует.
@@ -11272,9 +11170,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Вставьте sp_dc cookie из браузера
-
-Pastel Rainbow
-== Пастельная радуга
 
 Path must stay inside qm_bind/
 == Путь должен оставаться внутри qm_bind/
@@ -12650,9 +12545,6 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == Радужные ти
 
-Rainbow Wave
-== Радужная волна
-
 Rainbow weapons
 == Радужное оружие
 
@@ -13400,9 +13292,6 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Сбросить все или одну переменную тюнинга до значения по умолчанию
 
-Reset camera view
-== Сбросить вид камеры
-
 Reset chat on escape
 == Сбрасывать чат при нажатии Escape
 
@@ -13526,9 +13415,6 @@ Restoring save %d…
 Results include cards on other pages; the tab switches automatically.
 == В результатах есть карточки с других страниц; вкладка переключается автоматически.
 
-Retro Beige
-== Ретро-бежевый
-
 Retry
 == Повторить
 
@@ -13579,9 +13465,6 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == Откатить мир практики
-
-RGB
-== RGB
 
 Rifle
 == Винтовка
@@ -13714,12 +13597,6 @@ Run server
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Запускает вашу личную копию карты, а сервер оставляет вашего настоящего ти на месте входа; в комплекте таймер забега и привязки команд практики.
-
-Sakura
-== Сакура
-
-Sakura Pink
-== Нежная сакура
 
 Same as "vote no"
 == То же, что и "vote no"
@@ -15752,9 +15629,6 @@ Shut down
 Shutdown server when empty
 == Выключать сервер, когда он пуст
 
-Side
-== Сбоку
-
 Silent disconnect
 == Тихое отключение
 
@@ -16048,9 +15922,6 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == Мягко
-
-Soft Day
-== Мягкий дневной
 
 Soft reveal
 == Плавное проявление
@@ -16412,9 +16283,6 @@ Start skin queue from a random position when entering a map
 Statboard
 == Статистика
 
-Static
-== Статично
-
 Statistics
 == Статистика
 
@@ -16592,9 +16460,6 @@ Strong Weak Hook
 Stuck input display scope
 == Область отображения
 
-Studio
-== Студия
-
 Style
 == Стиль
 
@@ -16745,9 +16610,6 @@ Switching back to default output
 Sync remote stats
 == Синхронизировать удаленную статистику
 
-Sync underglow
-== Синхр. нижнюю подсветку
-
 Sync Workshop Assets
 == Синхронизировать ресурсы Мастерской
 
@@ -16780,12 +16642,6 @@ System prompt text color
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: применить · вверх/вниз: выбор
-
-Tactical
-== Тактический
-
-Tactical Olive
-== Тактический оливковый
 
 Take a screenshot
 == Сделать скриншот
@@ -17666,9 +17522,6 @@ Timestamp
 Tiny Tee Size
 == Размер мини-ти
 
-Titanium Silver
-== Титановое серебро
-
 Title
 == Заголовок
 
@@ -17914,9 +17767,6 @@ Tooltip preview
 
 Tooltips
 == Подсказки
-
-Top
-== Сверху
 
 Top left
 == Слева вверху
@@ -18520,9 +18370,6 @@ Unlimited
 
 Unload the rank ghost
 == Выгрузить ghost ранга
-
-Unlock
-== Разблокировать
 
 Unlock a team
 == Разблокировать команду
@@ -19199,9 +19046,6 @@ War List
 Warlist
 == Список врагов
 
-Warm Desk
-== Тёплый стол
-
 Warmup
 == Разминка
 
@@ -19214,9 +19058,6 @@ Warn about team balance
 Warning
 == Предупреждение
 
-WASD
-== WASD
-
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == Следит за списком друзей и сообщает, когда друг заходит в сеть или на вашу карту; есть необязательное авто-приветствие.
 
@@ -19228,9 +19069,6 @@ Watermark editor
 
 Watermark position
 == Положение водяного знака
-
-Wave
-== Волна
 
 Weak hook
 == Слабый крюк
@@ -20127,30 +19965,6 @@ Train
 [Bind keyboard key]
 Menu
 == Клавиша меню
-
-[Bind Studio legend]
-CFG
-== Имена CFG
-
-[Bind Studio legend]
-Minimal
-== Миним.
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== Показывать имена клавиш DDNet для .cfg-скриптов
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== Показывать основные символы, Shift-знаки и привязанные команды
-
-[Bind Studio legend]
-Show minimal primary legends only
-== Показывать только минимальные основные символы
-
-[Bind Studio legend]
-Standard
-== Обыч.
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

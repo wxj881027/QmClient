@@ -358,41 +358,14 @@
 100%
 == 100%
 
-100% Full Size
-== 100% Vollgröße
-
 128 player id <-> 64 player id map update rate
 == Aktualisierungsrate der Karte für 128-<->-64-Spieler-IDs
 
-20-Key Numpad
-== 20-Tasten-Ziffernblock
+2D Bind Studio keyboard layout preset
+== Voreinstellung für das Tastaturlayout in 2D Bind Studio
 
 3D background
 == 3D-Hintergrund
-
-3D Bind Studio camera preset
-== 3D-Bind-Studio-Kamera-Voreinstellung
-
-3D Bind Studio keyboard layout preset
-== 3D-Bind-Studio-Layout-Voreinstellung
-
-3D Bind Studio keycap legend mode
-== 3D-Bind-Studio-Tastenkappen-Beschriftung
-
-3D Bind Studio lighting preset
-== 3D-Bind-Studio-Beleuchtungs-Voreinstellung
-
-3D Bind Studio material finish preset
-== 3D-Bind-Studio-Material-Voreinstellung
-
-3D Bind Studio mouse colour preset (0 = follow keyboard)
-== 3D-Bind-Studio-Mausfarben-Voreinstellung (0 = wie Tastatur)
-
-3D Bind Studio mouse mold preset
-== 3D-Bind-Studio-Mausform-Voreinstellung
-
-3D Bind Studio RGB lighting preset (-1 = custom)
-== 3D-Bind-Studio-RGB-Beleuchtungs-Voreinstellung (-1 = eigenes)
 
 45° Aim
 == 45°-Zielen
@@ -409,20 +382,11 @@
 60%
 == 60%
 
-60% Compact
-== 60% Kompakt
-
 75%
 == 75%
 
-75% Rotary Knob
-== 75% Drehregler
-
 80%
 == 80%
-
-80% TKL
-== 80% TKL
 
 === All Local Saves ===
 == === Alle lokalen Saves ===
@@ -988,9 +952,6 @@ Allows maps to render with more detail
 
 Alpha
 == Alpha
-
-Alphas
-== Buchstabentasten
 
 Already first (none is the fixed fallback group)
 == Bereits an erster Stelle (none ist die feste Ausweichgruppe)
@@ -1805,12 +1766,6 @@ Background stroke width
 Background, border and title effects of the settings cards
 == Hintergrund, Rahmen und Titeleffekte der Einstellungskarten
 
-Backlight: Off
-== Beleuchtung: Aus
-
-Backlight: On
-== Beleuchtung: Ein
-
 Baidu Translate
 == Baidu-Übersetzung
 
@@ -2051,9 +2006,6 @@ Both
 Both sides of keyword rules must be filled
 == Beide Seiten der Schlüsselwortregeln müssen ausgefüllt sein
 
-Bottom
-== Unten
-
 Bottom left
 == Unten links
 
@@ -2077,9 +2029,6 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == Farbe des Titels in Klammern: 0 = Server folgen, 1 = einfarbig, 2 = Regenbogen
-
-Breathe
-== Atmen
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Helle Hintergründe mindern den Textkontrast; halte die Überlagerung dunkel genug.
@@ -2363,9 +2312,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == Breite der Mittellinie (erfordert qm_show_center)
 
-Ceramic White
-== Keramikweiß
-
 CFG
 == CFG
 
@@ -2434,6 +2380,9 @@ Changing name to %s near finish
 
 Character effects
 == Figureneffekte
+
+Chasing the morning light
+== Dem Morgenlicht hinterher
 
 Chat
 == Chat
@@ -3746,9 +3695,6 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == Crazy-Schrotflinten-Kugel-Sound an/aus
 
-Cream Macaron
-== Creme-Macaron
-
 Create
 == Erstellen
 
@@ -3917,9 +3863,6 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == Benutzerdefinierter Wasserzeichentext
 
-Custom zone RGB profile for 3D Bind Studio
-== Eigenes Zonen-RGB-Profil für 3D Bind Studio
-
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3935,9 +3878,6 @@ Customize laser shape and effects
 Customize QmClient visuals and effects
 == QmClient-Optik und -Effekte anpassen
 
-Customize RGB lighting
-== RGB-Beleuchtung anpassen
-
 Customize the position jump hint
 == Customize the position jump hint
 
@@ -3949,9 +3889,6 @@ Custom…
 
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == Schnittpunkte können nur auf Keyframes liegen. Kleinere Werte ermöglichen mehr Schnittpunkte und größere Dateien; 0 verwendet den Encoder-Standard.
-
-Cyber
-== Cyber-Stil
 
 Cycle custom Tee hue
 == Benutzerdefinierten Tee-Farbton wechseln
@@ -4793,9 +4730,6 @@ Dragger laser outline color
 Dragger Outline Color
 == Schlepper-Außenfarbe
 
-Dramatic
-== Dramatisch
-
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == Zeigt an der Serverposition anderer Tees einen Geist zum Vergleich mit der vorhergesagten Position.
 
@@ -5585,9 +5519,6 @@ Enable repeat function
 Enable replays
 == Wiederholungen aktivieren
 
-Enable RGB backlighting in 3D Bind Studio
-== RGB-Hintergrundbeleuchtung in 3D Bind Studio aktivieren
-
 Enable rotation
 == Rotation aktivieren
 
@@ -6052,9 +5983,6 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == Experimentell: Mit PingEx werden anhand der Antwortstatistik der Hauptverbindung Kopien späterer ausgehender UDP-Pakete gesendet. Der Upload kann sich verdreifachen; Empfangsverluste und verspätete Duplikate können weiterhin stören.
-
-Explode
-== Explosionsansicht
 
 EXPLORER
 == EXPLORER
@@ -6569,6 +6497,9 @@ Follow server
 Follow Tee
 == Tee folgen
 
+Follow the running music app
+== Aktiver Musik-App folgen
+
 Follow their clan [%s]
 == Clan [%s] dieses Spielers abonnieren
 
@@ -6827,9 +6758,6 @@ Friends only
 From
 == Von
 
-Front
-== Vorne
-
 Frozen color darkening
 == Abdunklung der Frostfarbe
 
@@ -6877,9 +6805,6 @@ Fully block enemy players
 
 Fun
 == Spaß
-
-Function row
-== Funktionstasten
 
 Game
 == Spiel
@@ -7219,9 +7144,6 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == Grafik-Trace-Stufe: 0 = aus, 1 = regelmäßige Zusammenfassung, 2 = Zusammenfassung und langsame Frames, 3 = detaillierter Backend-Trace
-
-Graphite Grey
-== Graphitgrau
 
 Greek
 == Griechisch
@@ -8258,9 +8180,6 @@ Invite to team
 Invites are disabled
 == Einladungen sind deaktiviert
 
-Isometric
-== Isometrisch
-
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == Es ist ein Diagnose-Overlay, keine Gameplay-Anzeige; senke die Deckkraft, wenn es die Map verdeckt.
 
@@ -8747,9 +8666,6 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == Posen-Sitzung verlassen
 
-Left FPS Keypad
-== Linkes FPS-Tastenfeld
-
 Left jump
 == Links springen
 
@@ -8812,9 +8728,6 @@ LibreTranslate endpoint
 
 Light
 == Leicht
-
-Lilac Dream
-== Fliedertraum
 
 Limit cursor to game window
 == Cursor auf das Spielfenster begrenzen
@@ -9413,9 +9326,6 @@ Match by
 Match ghost by map version instead of map name
 == Ghost nach Kartenversion statt nach Kartennamen abgleichen
 
-Match keyboard
-== Wie Tastatur
-
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == Liedtextinsel an die Breite der Hauptinsel von Dynamic Island anpassen, ohne Nebeninseln
 
@@ -9772,9 +9682,6 @@ Modern terminal
 
 Modified
 == Geändert
-
-Modifiers
-== Modifikatortasten
 
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == Module rasten beim Ziehen an Bildschirmrändern, Mittellinien und anderen HUD-Modulen ein
@@ -10159,9 +10066,6 @@ Nameplates
 
 Native scale (1.0)
 == Native Skalierung (1.0)
-
-Navigation
-== Navigationstasten
 
 Need to have started the map to swap with a player.
 == Du musst die Karte gestartet haben, um mit einem Spieler zu tauschen.
@@ -10739,9 +10643,6 @@ NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; us
 o = Send rate
 == o = Senderate
 
-Obsidian Black
-== Obsidianschwarz
-
 Off
 == Aus
 
@@ -10933,9 +10834,6 @@ Open settings
 
 Open spectator mode selector
 == Zuschauermodus-Auswahl öffnen
-
-Open standalone 3D bind editor workspace
-== Eigenständigen 3D-Bind-Editor-Arbeitsbereich öffnen
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Öffne die Karte und aktiviere nur die gewünschten Elemente; jede Option erklärt, was sie zeichnet.
@@ -11272,9 +11170,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == sp_dc-Cookie aus dem Browser einfügen
-
-Pastel Rainbow
-== Pastell-Regenbogen
 
 Path must stay inside qm_bind/
 == Der Pfad muss innerhalb von qm_bind/ bleiben
@@ -12650,9 +12545,6 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == Regenbogen-Tees
 
-Rainbow Wave
-== Regenbogenwelle
-
 Rainbow weapons
 == Regenbogen-Waffen
 
@@ -13400,9 +13292,6 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Alle oder eine Tuning-Variable auf Standard zurücksetzen
 
-Reset camera view
-== Kameraperspektive zurücksetzen
-
 Reset chat on escape
 == Chat bei Escape zurücksetzen
 
@@ -13526,9 +13415,6 @@ Restoring save %d…
 Results include cards on other pages; the tab switches automatically.
 == Ergebnisse umfassen auch Karten auf anderen Seiten; der Tab wechselt automatisch.
 
-Retro Beige
-== Retro-Beige
-
 Retry
 == Wiederholen
 
@@ -13579,9 +13465,6 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == Übungswelt zurückspulen
-
-RGB
-== RGB
 
 Rifle
 == Gewehr
@@ -13714,12 +13597,6 @@ Run server
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Startet deine eigene Kopie der Karte, während der Server deinen echten Tee dort lässt, wo du gestartet bist – mit Laufzeit und Tasten für die Übungsbefehle.
-
-Sakura
-== Kirschblüte
-
-Sakura Pink
-== Kirschblütenrosa
 
 Same as "vote no"
 == Gleich wie "vote no"
@@ -15752,9 +15629,6 @@ Shut down
 Shutdown server when empty
 == Server herunterfahren, wenn leer
 
-Side
-== Seite
-
 Silent disconnect
 == Stille Trennung
 
@@ -16048,9 +15922,6 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == Sanft
-
-Soft Day
-== Weiches Tageslicht
 
 Soft reveal
 == Sanftes Einblenden
@@ -16412,9 +16283,6 @@ Start skin queue from a random position when entering a map
 Statboard
 == Statistiktafel
 
-Static
-== Statisch
-
 Statistics
 == Statistiken
 
@@ -16592,9 +16460,6 @@ Strong Weak Hook
 Stuck input display scope
 == Anzeigebereich
 
-Studio
-== Fotostudio
-
 Style
 == Stil
 
@@ -16745,9 +16610,6 @@ Switching back to default output
 Sync remote stats
 == Remote-Statistiken synchronisieren
 
-Sync underglow
-== Unterbodenlicht synchron.
-
 Sync Workshop Assets
 == Workshop-Assets synchronisieren
 
@@ -16780,12 +16642,6 @@ System prompt text color
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: anwenden · Hoch/Runter: auswählen
-
-Tactical
-== Taktisch
-
-Tactical Olive
-== Taktisches Oliv
 
 Take a screenshot
 == Einen Screenshot machen
@@ -17666,9 +17522,6 @@ Timestamp
 Tiny Tee Size
 == Winzige Tee-Größe
 
-Titanium Silver
-== Titansilber
-
 Title
 == Titel
 
@@ -17914,9 +17767,6 @@ Tooltip preview
 
 Tooltips
 == Tooltips
-
-Top
-== Oben
 
 Top left
 == Oben links
@@ -18520,9 +18370,6 @@ Unlimited
 
 Unload the rank ghost
 == Rang-Geist entladen
-
-Unlock
-== Entsperren
 
 Unlock a team
 == Ein Team entsperren
@@ -19199,9 +19046,6 @@ War List
 Warlist
 == Kriegsliste
 
-Warm Desk
-== Warmes Schreibtischlicht
-
 Warmup
 == Aufwärmen
 
@@ -19214,9 +19058,6 @@ Warn about team balance
 Warning
 == Warnung
 
-WASD
-== WASD
-
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == Beobachtet deine Freundesliste und meldet, wenn Freunde online kommen oder auf deine Map joinen; optional mit automatischer Begrüßung.
 
@@ -19228,9 +19069,6 @@ Watermark editor
 
 Watermark position
 == Wasserzeichenposition
-
-Wave
-== Welle
 
 Weak hook
 == Schwacher Haken
@@ -20127,30 +19965,6 @@ Train
 [Bind keyboard key]
 Menu
 == Menütaste
-
-[Bind Studio legend]
-CFG
-== CFG-Key
-
-[Bind Studio legend]
-Minimal
-== Kurz
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== DDNet-Konfigurationsnamen für .cfg-Skripte anzeigen
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== Tastenbeschriftungen, Shift-Symbole und gebundene Befehle anzeigen
-
-[Bind Studio legend]
-Show minimal primary legends only
-== Nur minimale Hauptbeschriftungen anzeigen
-
-[Bind Studio legend]
-Standard
-== Norm.
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
