@@ -33,7 +33,7 @@ python qmclient_scripts/benchmark/run.py --filter ".*" --smoke
 python qmclient_scripts/benchmark/run.py --filter "BM_FontCategoryClassify|BM_AnimLayoutCacheHits" --min-time 1 --warmup 0.2 --repetitions 7
 ```
 
-默认至少计时 0.2 秒、预热 0.05 秒、重复 5 次，并使用原生随机交错。样本波动高时延长测量、核对系统负载/电源及本次进程的 CPU 亲和性；这些参数不是统一验收阈值。`--smoke` 只证明 case 能完成，摘要不含性能指标。
+默认至少计时 0.2 秒、预热 0.2 秒、重复 10 次，并使用原生随机交错。样本波动高时延长测量、核对系统负载/电源及本次进程的 CPU 亲和性；这些参数不是统一验收阈值。`--smoke` 只证明 case 能完成，摘要不含性能指标。
 
 产物默认放独立 `tmp/benchmarks/run-<id>/`，可用 `--output-dir` 指定尚不存在的目录；不会覆盖已有基线。原生 `results.json` 保留原始重复和 aggregate，`summary.json` 分别记录 CPU/real time 与 CV，`run.json` 记录 revision/diff、CMake 设置和二进制来源。`MEASURED` 不意味着无回退或样本充分稳定。
 
@@ -65,14 +65,13 @@ python -m unittest qmclient_scripts.tests.test_benchmark_results qmclient_script
 - 比较匹配 case 的 CPU/real time、单位、吞吐与重复统计，注明使用哪种时间。没有同条件基线只报告本次测量；单次 ns/us 数值不证明收益，微基准分布不等于帧耗时 p95/p99。
 - 本次改动导致回退时调查生产路径和测量范围，不削弱 case 或调宽阈值来放行；无性能收益的改动需要说明其正确性或架构价值。
 
-## 客户端场景与旧 HTML 工具
+## 客户端场景与运行时诊断
 
-`qmclient_scripts/perf/` 保留为客户端 `qm_perf_debug` 日志的离线分析工具，输出 HTML 和 JSON；它用于帧耗时、卡顿归因、配置变化和采样偏差，使用方式见 [perf/README.md](../../../../qmclient_scripts/perf/README.md)。常规代码性能验证优先 benchmark，不要求生成 HTML。
+离线 HTML 分析脚本（旧 `qmclient_scripts/perf/`）已删除；它与生产侧无关的判断依据是多年无实际使用记录。客户端运行时帧数据改走两条路径：
 
-场景实测记录操作路径、客户端版本、renderer、窗口模式、刷新率、UI scale 和采样方式；只有同条件操作才能作为严格对比。自动选择上一份日志仅是趋势参考。
+- 轻量常驻数据：生产侧 `qm_perf` 帧日志（`perf_logging.h`/`perf_diagnostics.h`，`qm_perf <0|1>` 开关）保留，适合快速看帧耗时分布与卡顿时刻；
+- 抓帧与时间线：平台工具（Windows/Linux 用 RenderDoc 抓帧 + Tracy Profiler 时间线，macOS 用 Xcode Instruments/Metal 工具），见 [Vulkan 性能诊断指南](../../../../docs/规格/2026-12-12-Vulkan性能诊断指南.md)。
 
-仅在修改诊断或分析器时运行其对应测试：在 `qmclient_scripts/perf/` 执行 `bun run test`；TypeScript 逻辑变化补 `npx --no-install tsc --noEmit`（需已安装本地依赖）。跨语言字段用生产日志与解析输出验证，源码字符串合同只能检查真正的构建/架构边界。
-
-未来淘汰 HTML 工具时，先确认真实场景日志有替代消费入口，再同步清理 CLI、解析与报表模块、测试、依赖、忽略项和文档；不能仅因已有 CPU benchmark 就断定场景诊断不再需要。
+场景实测记录操作路径、客户端版本、renderer、窗口模式、刷新率、UI scale 和采样方式；只有同条件操作才能作为严格对比。Tracy 若后续集成进客户端，其埋点与开关口径单独成文（当前未集成）。
 
 性能交付记录实际命令、过滤 case、环境、基线和关键结果；未运行的场景、设备或平台验证如实说明，不能用构建、功能测试或 gate 替代。
