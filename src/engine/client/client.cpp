@@ -15,6 +15,7 @@
 #include "qm_forced_exit_watchdog.h"
 #include "qm_graphics_diagnostics.h"
 #include "qm_storage_mode.h"
+#include "qm_tracy.h"
 #include "replay_save.h"
 #include "server_info_client.h"
 #include "server_info_update.h"
@@ -2537,6 +2538,7 @@ void CClient::Render()
 	}
 	else
 	{
+		QM_TRACY_ZONE("GameClientRender");
 		CPerfTimer StageTimer;
 		GameClient()->OnRender();
 		QmPerfLogStage("perf/render", "gameclient_onrender", StageTimer.ElapsedMs(), false, this);
@@ -5004,6 +5006,7 @@ void CClient::Update()
 	}
 	else
 	{
+		QM_TRACY_ZONE("GameClientUpdate");
 		if(UpdateStagePerf)
 		{
 			CPerfTimer StageTimer;
@@ -5773,6 +5776,7 @@ void CClient::Run()
 		// 主线程实际可支配的 CPU 忙时。Swap 自身的阶段日志仍保留墙钟耗时。
 		double MainThreadSwapMs = 0.0;
 		++m_PerfFrame;
+		QM_TRACY_FRAME_MARK();
 		set_new_tick();
 		UpdateHangHeartbeat();
 
@@ -6231,6 +6235,7 @@ void CClient::Run()
 						}
 						}
 				}
+				QM_TRACY_ZONE("GraphicsSwap");
 				if(PerfEnabled)
 				{
 					CPerfTimer StageTimer;

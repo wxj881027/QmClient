@@ -39,6 +39,12 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 - 判定口径仍以根 `AGENTS.md` 与 verification skill 为准：没有同条件基线只报告测量值，微基准不等于帧耗时，gate 通过不代表运行时通过。
 - 需要改后端或埋 Tracy 时先按根 `AGENTS.md` 的授权边界确认（引擎核心/图形后端不默认可改）。
 
+## Tracy 时间线（构建期开关，2026-12-12 已集成）
+
+- 构建：`-DQMCLIENT_ENABLE_TRACY=ON`（默认关；关时零依赖、宏为空转，2026-12-12 双路径均编译验证）。依赖经 FetchContent 拉 v0.15.0（`cmake/Download_Tracy_CMakeLists.txt.in`，与 benchmark 同模式）；客户端与抓帧工具版本必须一致（0.11 客户端连 0.15 工具会协议拒绝）。
+- 运行：配置 `qm_tracy 1`（默认 0），与 `qm_perf` 并存（职责不同：Tracy 给逐帧时间线，`qm_perf` 给阶段阈值统计）。埋点：主循环 FrameMark（`CClient::Run` 每迭代）、`GraphicsSwap`、`GameClientUpdate`、`GameClientRender`、`VkPresent`（Vulkan 呈现调用）。条件构造保证 `qm_tracy=0` 时近零开销；源位置必须是每调用点静态常量（实例成员会被 Tracy 按指针去重读到悬空数据，已实测踩坑）。
+- 抓取：`tracy-capture -o out.tracy -f -s <秒>` 连本机 8086；统计：`tracy-csvexport out.tracy`（本机 scoop 装 0.15.0）。实测一轮（回放 8s）：Frames 1765、Zones 5346；GraphicsSwap 均值 7.4µs、VkPresent 均值 218µs、GameClientUpdate 均值 125µs；同轮 `qm_perf` 215 行可互证（帧数与阶段行同期）。
+
 ## 压力负载：demo 回放与配置 A/B
 
 - `--demo-fixture` 回放仓内夹具 `qmclient_scripts/integration/fixtures/pumpl_stress.demo`（实录对局在 t+40s 关键帧处字节裁剪的尾段约 20s，服务端 50Hz 快照流，播放即真实帧负载；溯源见同目录 README）。裁剪验证法：按 chunk 格式数到目标 tick 的关键帧、截字节、更新头部长度字段（BE），已实测可播。该段视野内 3+ Tee 同屏（45s 处抓帧确认）；仍非满员对局，要更重负载另录同样方法裁首段入夹具。

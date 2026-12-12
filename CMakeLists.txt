@@ -171,6 +171,7 @@ option(SERVER "Compile server" ON)
 option(TOOLS "Compile tools" ON)
 option(DOWNLOAD_GTEST "Download and compile GTest" ${AUTO_DEPENDENCIES_DEFAULT})
 option(DOWNLOAD_BENCHMARK "Download and compile Google Benchmark (enables the qm-benchmarks target)" OFF)
+option(QMCLIENT_ENABLE_TRACY "Link Tracy profiler client for runtime diagnostics (runtime markers gated by qm_tracy)" OFF)
 option(STEAM "Build the Steam release version" ON)
 option(QM_BUNDLE_MSVC_RUNTIME "Bundle the MSVC runtime DLLs next to the Windows client" ON)
 option(DISCORD "Enable Discord rich presence support" OFF)
@@ -1313,6 +1314,46 @@ if(NOT(TARGET benchmark::benchmark) AND DOWNLOAD_BENCHMARK)
         endif()
       endif()
     endif()
+  endif()
+endif()
+
+########################################################################
+# TRACY（可选，构建期开关；默认关闭时零依赖、零开销）
+########################################################################
+
+if(QMCLIENT_ENABLE_TRACY)
+  set(QM_TRACY_VERSION v0.15.0)
+  configure_file(cmake/Download_Tracy_CMakeLists.txt.in tracy-download/CMakeLists.txt)
+  set(TRACY_CMAKE_ARGS -G "${CMAKE_GENERATOR}")
+  if(CMAKE_MAKE_PROGRAM)
+    list(APPEND TRACY_CMAKE_ARGS "-DCMAKE_MAKE_PROGRAM:FILEPATH=${CMAKE_MAKE_PROGRAM}")
+  endif()
+  execute_process(COMMAND ${CMAKE_COMMAND} ${TRACY_CMAKE_ARGS} .
+    RESULT_VARIABLE result
+    WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/tracy-download
+  )
+  if(result)
+    message(FATAL_ERROR "Tracy 下载配置失败（网络不可达时请预置 tracy-src 或关闭 QMCLIENT_ENABLE_TRACY）")
+  endif()
+  execute_process(COMMAND ${CMAKE_COMMAND} --build .
+    RESULT_VARIABLE result
+    WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/tracy-download
+  )
+  if(result)
+    message(FATAL_ERROR "Tracy 下载失败")
+  endif()
+  set(TRACY_STATIC ON CACHE BOOL "" FORCE)
+  set(TRACY_ENABLE ON CACHE BOOL "" FORCE)
+  add_subdirectory(
+    ${PROJECT_BINARY_DIR}/tracy-src
+    ${PROJECT_BINARY_DIR}/tracy-build
+    EXCLUDE_FROM_ALL
+  )
+  if(NOT TARGET TracyClient)
+    message(FATAL_ERROR "Tracy 子项目未提供 TracyClient 目标")
+  endif()
+  if(MSVC)
+    set_property(TARGET TracyClient PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded$<${DBG}:Debug>)
   endif()
 endif()
 
@@ -3196,6 +3237,12 @@ set(LIBS
 
 # Targets
 add_library(engine-gfx EXCLUDE_FROM_ALL OBJECT ${ENGINE_GFX})
+if(QMCLIENT_ENABLE_TRACY)
+  # 埋点落点目标之一：engine-gfx（Vulkan 后端呈现区）。game-client 目标在后文创建，
+  # 其布线在 game-client 创建处补齐（见 QMCLIENT_ENABLE_TRACY 块）。
+  target_compile_definitions(engine-gfx PRIVATE QMCLIENT_TRACY_ENABLED)
+  target_link_libraries(engine-gfx PRIVATE TracyClient)
+endif()
 target_include_directories(engine-gfx PRIVATE ${PNG_INCLUDE_DIRS})
 if(WebP_FOUND)
   target_compile_definitions(engine-gfx PRIVATE CONF_WEBP)
@@ -3320,6 +3367,8 @@ if(CLIENT)
     map_download_resolver.h
     qm_hang_diagnostics.cpp
     qm_hang_diagnostics.h
+    qm_tracy.cpp
+    qm_tracy.h
     qm_graphics_diagnostics.h
     qm_storage_mode.h
     demoedit.cpp
@@ -4815,6 +4864,11 @@ if(CLIENT)
     )
   endif()
   add_dependencies(game-client generate_content_types)
+  if(QMCLIENT_ENABLE_TRACY)
+    # 主循环帧标记与 Swap 区（qm_tracy.cpp 实现亦在 CLIENT_SRC 内）
+    target_compile_definitions(game-client PRIVATE QMCLIENT_TRACY_ENABLED)
+    target_link_libraries(game-client TracyClient)
+  endif()
   if(TARGET qm-nmt-hook64)
     add_dependencies(game-client qm-nmt-hook64 qm-nmt-helper qm-nmt-bootstrap)
     add_custom_command(TARGET game-client POST_BUILD

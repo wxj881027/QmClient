@@ -200,6 +200,11 @@
 			"name": "qm_ui_corner_smoothing_squircle",
 			"category": "internal",
 			"note": "UI 圆角平滑参数（Squircle 曲线），随主题固定"
+		},
+		{
+			"name": "qm_tracy",
+			"category": "console-only",
+			"note": "Tracy 标记运行时开关（构建期 QMCLIENT_ENABLE_TRACY 决定链接），按设计无设置页入口，只通过控制台修改"
 		}
 	]
 }
