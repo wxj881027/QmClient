@@ -79585,21 +79585,21 @@
     },
     {
       "file": "src/game/editor/map_view.cpp",
-      "line": 707,
+      "line": 702,
       "text": "Switch proof position to",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/map_view.cpp",
-      "line": 709,
+      "line": 704,
       "text": "Current proof position at",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/map_view.cpp",
-      "line": 723,
+      "line": 718,
       "text": "Current proof position at",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -185952,21 +185952,21 @@
     },
     {
       "file": "src/game/editor/map_view.cpp",
-      "line": 707,
+      "line": 702,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/map_view.cpp",
-      "line": 709,
+      "line": 704,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/map_view.cpp",
-      "line": 723,
+      "line": 718,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"

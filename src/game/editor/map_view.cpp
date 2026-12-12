@@ -607,11 +607,6 @@ void CEditor::DoMapEditor(CUIRect View)
 					}
 				}
 			}
-			else
-			{
-				if(!Ui()->MouseButton(0))
-					Ui()->SetActiveItem(nullptr);
-			}
 		}
 
 		// quad & sound editing

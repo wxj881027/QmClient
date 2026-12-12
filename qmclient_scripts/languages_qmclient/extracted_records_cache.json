@@ -16168,14 +16168,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/map_view.cpp",
       "context": "Editor",
-      "line": 709
+      "line": 704
     },
     {
       "key": "Current proof position at",
       "category": "localize_or_localizable",
       "source": "src/game/editor/map_view.cpp",
       "context": "Editor",
-      "line": 723
+      "line": 718
     },
     {
       "key": "Current rescue mode: %s",
@@ -71685,7 +71685,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/map_view.cpp",
       "context": "Editor",
-      "line": 707
+      "line": 702
     },
     {
       "key": "Switch skin on hammer",
