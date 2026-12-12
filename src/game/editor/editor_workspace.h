@@ -39,7 +39,7 @@ namespace EditorWorkspace
 		const float UnitY = WorldAtNormalZoom.y / Screen.h;
 		const float FitX = MapSize.x / (std::max(1.0f, View.w - 4 * INSET) * UnitX);
 		const float FitY = MapSize.y / (std::max(1.0f, View.h - 4 * INSET) * UnitY);
-		const float Zoom = std::clamp(std::max(FitX, FitY), 0.1f, 20.0f);
+		const float Zoom = std::max({FitX, FitY, 0.1f});
 		const vec2 Delta = Screen.Center() - View.Center();
 		return {MapSize * 0.5f + vec2(Delta.x * UnitX, Delta.y * UnitY) * Zoom, Zoom};
 	}

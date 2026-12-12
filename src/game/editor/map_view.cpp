@@ -62,7 +62,7 @@ static bool IsEditLayerSelected(const std::pair<int, std::shared_ptr<CLayer>> *p
 
 void CMapView::CState::Reset(CEditor *pEditor)
 {
-	m_Zoom = CSmoothValue(200.0f, 10.0f, 2000.0f);
+	m_Zoom = CSmoothValue(200.0f, 10.0f, MAX_MANUAL_ZOOM);
 	m_Zoom.OnInit(pEditor);
 	m_WorldZoom = 1.0f;
 	m_WorldOffset = vec2(0.0f, 0.0f);
@@ -906,12 +906,23 @@ void CMapView::ZoomMouseTarget(float ZoomFactor)
 	OffsetWorld((vec2(MouseWorldX, MouseWorldY) - GetWorldOffset()) * (1.0f - ZoomFactor));
 }
 
+void CMapView::ChangeZoom(float Amount)
+{
+	// 超宽地图的全图视图可能比常规上限远几倍。按比例放大到常规范围，再沿用原步长。
+	const float Current = Zoom()->GetValue();
+	if(Current > MAX_MANUAL_ZOOM && Amount < 0.0f)
+		Zoom()->SetValue(std::max(MAX_MANUAL_ZOOM, Current * (1.0f + Amount / 200.0f)));
+	else
+		Zoom()->ChangeValue(Amount);
+}
+
 void CMapView::UpdateZoom()
 {
 	float OldLevel = Zoom()->GetValue();
 	bool UpdatedZoom = Zoom()->UpdateValue();
-	Zoom()->SetValueRange(10.0f, g_Config.m_EdLimitMaxZoomLevel ? 2000.0f : std::numeric_limits<float>::max());
-	float NewLevel = Zoom()->GetValue();
+	const float NewLevel = Zoom()->GetValue();
+	// 全图以外不允许继续缩远，放大后同步收回临时范围。
+	Zoom()->SetValueRange(10.0f, g_Config.m_EdLimitMaxZoomLevel ? std::max(MAX_MANUAL_ZOOM, NewLevel) : std::numeric_limits<float>::max());
 	if(UpdatedZoom && g_Config.m_EdZoomTarget)
 		ZoomMouseTarget(NewLevel / OldLevel);
 	Map()->m_MapViewState.m_WorldZoom = NewLevel / 100.0f;

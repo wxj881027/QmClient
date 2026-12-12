@@ -735,7 +735,13 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 		ToolbarTop.VSplitLeft(43.0f, &Button, &ToolbarTop);
 		static int s_ZoomNormalButton = 0;
 		char aZoom[32];
-		str_format(aZoom, sizeof(aZoom), "%.0f%%", 10000.0f / MapView()->Zoom()->GetValue());
+		const float Percent = 10000.0f / MapView()->Zoom()->GetValue();
+		if(Percent < 0.01f)
+			str_copy(aZoom, "<0.01%");
+		else if(Percent < 5.0f)
+			str_format(aZoom, sizeof(aZoom), "%.2f%%", Percent);
+		else
+			str_format(aZoom, sizeof(aZoom), "%.0f%%", Percent);
 		if(DoButton_Ex(&s_ZoomNormalButton, aZoom, 0, &Button, BUTTONFLAG_LEFT, m_QuickActionResetZoom.Description(), IGraphics::CORNER_NONE))
 		{
 			m_QuickActionResetZoom.Call();
@@ -752,8 +758,8 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 
 		static int s_FitGameLayer;
 		ToolbarTop.VSplitLeft(2 * EditorWorkspace::ROW, &Button, &ToolbarTop);
-		if(DoButton_Editor(&s_FitGameLayer, Localize("Fit", "Editor"), 0, &Button, BUTTONFLAG_LEFT, Localize("Fit the game layer in the canvas.", "Editor")))
-			FitGameLayer();
+		if(DoButton_Editor(&s_FitGameLayer, Localize("Fit", "Editor"), 0, &Button, BUTTONFLAG_LEFT, m_QuickActionFitMap.Description()))
+			m_QuickActionFitMap.Call();
 		ToolbarTop = Header;
 
 		// undo/redo group
@@ -4840,9 +4846,9 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 	MenuBar.VSplitRight(UtilityButtonWidth, &MenuBar, &Help);
 
 	static int s_HelpButton = 0;
-	if(DoButton_Editor(&s_HelpButton, "?", 0, &Help, BUTTONFLAG_LEFT, Localize("[?] First map and shortcuts", "Editor")))
+	if(DoButton_Editor(&s_HelpButton, "?", 0, &Help, BUTTONFLAG_LEFT, m_QuickActionWorkspaceGuide.Description()))
 	{
-		OpenWorkspaceGuide();
+		m_QuickActionWorkspaceGuide.Call();
 	}
 
 	static int s_CloseButton = 0;
@@ -5084,9 +5090,9 @@ void CEditor::Render()
 	if(m_Dialog == DIALOG_NONE && !CLineInput::GetActiveInput() && !Ui()->IsPopupHovered() && Ui()->MouseInside(&View) && !m_Canvas.Contains(Ui()->MousePos()))
 	{
 		if(Input()->KeyPress(KEY_KP_MINUS))
-			MapView()->Zoom()->ChangeValue(50.0f);
+			MapView()->ChangeZoom(50.0f);
 		if(Input()->KeyPress(KEY_KP_PLUS))
-			MapView()->Zoom()->ChangeValue(-50.0f);
+			MapView()->ChangeZoom(-50.0f);
 		if(Input()->KeyPress(KEY_KP_MULTIPLY))
 			MapView()->ResetZoom();
 
@@ -5094,9 +5100,9 @@ void CEditor::Render()
 		if(!DrawingToolsWheelHandled && (m_pBrush->IsEmpty() || !Input()->ShiftIsPressed()))
 		{
 			if(Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN))
-				MapView()->Zoom()->ChangeValue(20.0f);
+				MapView()->ChangeZoom(20.0f);
 			if(Input()->KeyPress(KEY_MOUSE_WHEEL_UP))
-				MapView()->Zoom()->ChangeValue(-20.0f);
+				MapView()->ChangeZoom(-20.0f);
 		}
 		if(!DrawingToolsWheelHandled && !m_pBrush->IsEmpty())
 		{

@@ -1,7 +1,7 @@
 {
   "summary": {
-    "must_i18n": 12168,
-    "business_data": 14917,
+    "must_i18n": 12166,
+    "business_data": 14916,
     "test_only": 10500,
     "needs_review": 5739,
     "violation": 0
@@ -73978,960 +73978,939 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 755,
+      "line": 761,
       "text": "Fit",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 755,
-      "text": "Fit the game layer in the canvas.",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 778,
+      "line": 784,
       "text": "Minimap",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 778,
+      "line": 784,
       "text": "Show the minimap. Click or drag it to move the view.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 790,
+      "line": 796,
       "text": "[X] Flip the brush horizontally.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 798,
+      "line": 804,
       "text": "[Y] Flip the brush vertically.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 819,
+      "line": 825,
       "text": "[Shift+R] Rotate the brush counter-clockwise.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 826,
+      "line": 832,
       "text": "Rotation of the brush in degrees. Use left mouse button to drag and change the value. Hold shift to be more precise.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 831,
+      "line": 837,
       "text": "[R] Rotate the brush clockwise.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 894,
+      "line": 900,
       "text": "Switch",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 900,
+      "line": 906,
       "text": "Speedup",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 906,
+      "line": 912,
       "text": "Tune",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 912,
+      "line": 918,
       "text": "Tele",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 970,
+      "line": 976,
       "text": "[Ctrl+D] Toggle brush draw mode: preserve or override existing tiles.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 970,
+      "line": 976,
       "text": "Destructive",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 986,
+      "line": 992,
       "text": "Size: %zu × %zu",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 1081,
+      "line": 1087,
       "text": "Left mouse button to move. Hold alt to ignore grid.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 1750,
+      "line": 1756,
       "text": "Hold shift to keep alignment on one axis.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 1873,
+      "line": 1879,
       "text": "Left mouse button to move. Hold shift to move pivot. Hold alt to ignore grid. Shift+right click to delete.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2050,
+      "line": 2056,
       "text": "Hold shift to keep alignment on one axis.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2104,
+      "line": 2110,
       "text": "Left mouse button to move. Hold shift to move the texture. Hold alt to ignore grid.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2336,
+      "line": 2342,
       "text": "Left mouse button to move. Hold ctrl to rotate. Hold alt to ignore grid.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2451,
+      "line": 2457,
       "text": "Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2713,
+      "line": 2719,
       "text": "Left click to toggle visibility. Right click to show this group only.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2754,
+      "line": 2760,
       "text": "Group %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2758,
+      "line": 2764,
       "text": "Expand or collapse the group.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2763,
+      "line": 2769,
       "text": "Select group. Shift+left click to select all layers. Double click to collapse.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2763,
+      "line": 2769,
       "text": "Select group. Shift+left click to select all layers. Double click to expand.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2879,
+      "line": 2885,
       "text": "Left click to toggle visibility. Right click to show only this layer within its group.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2925,
+      "line": 2931,
       "text": "Tiles",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2930,
+      "line": 2936,
       "text": "Quads",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2935,
+      "line": 2941,
       "text": "Sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2949,
+      "line": 2955,
       "text": "Quads",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2951,
+      "line": 2957,
       "text": "Sounds",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2962,
+      "line": 2968,
       "text": "Select layer. Hold shift to select multiple.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3199,
+      "line": 3205,
       "text": "Collapse all",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3199,
+      "line": 3205,
       "text": "Expand all",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3203,
+      "line": 3209,
       "text": "Expand or collapse all groups.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3252,
+      "line": 3258,
       "text": "Failed to load image from file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3259,
+      "line": 3265,
       "text": "Failed to convert image from file \"%s\".",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3268,
+      "line": 3274,
       "text": "Failed to load image from file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3283,
+      "line": 3289,
       "text": "No image selected.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3296,
+      "line": 3302,
       "text": "Image named '%s' was already added.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3336,
+      "line": 3342,
       "text": "Image named '%s' was already added.",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 3364,
-      "text": "Failed to open sound file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
       "line": 3370,
+      "text": "Failed to open sound file '%s'.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 3376,
       "text": "Failed to load sound from file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3387,
+      "line": 3393,
       "text": "Sound named '%s' was already added.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3416,
+      "line": 3422,
       "text": "No sound selected.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3429,
+      "line": 3435,
       "text": "Sound named '%s' was already added.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3514,
+      "line": 3520,
       "text": "Embed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3514,
+      "line": 3520,
       "text": "External",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3544,
+      "line": 3550,
       "text": "Select image.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3641,
+      "line": 3647,
       "text": "Embed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3663,
+      "line": 3669,
       "text": "Select sound.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3694,
+      "line": 3700,
       "text": "Add sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3694,
+      "line": 3700,
       "text": "Load a new sound to use in the map.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3695,
+      "line": 3701,
       "text": "Add",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3695,
+      "line": 3701,
       "text": "Add sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3888,
+      "line": 3894,
       "text": "Left the collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3898,
+      "line": 3904,
       "text": "Collaboration connection lost; please try again",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4002,
+      "line": 4008,
       "text": "Creating collaboration room...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4016,
+      "line": 4022,
       "text": "Enter the room code",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4036,
+      "line": 4042,
       "text": "Joining collaboration room...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4056,
+      "line": 4062,
       "text": "Collaboration connection cancelled",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4063,
+      "line": 4069,
       "text": "Left the collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4088,
+      "line": 4094,
       "text": "Left the collaboration room, but could not notify the collaboration service",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4092,
+      "line": 4098,
       "text": "Leaving collaboration room...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4109,
+      "line": 4115,
       "text": "Syncing map snapshot...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4113,
+      "line": 4119,
       "text": "Sync failed: could not save the map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4126,
+      "line": 4132,
       "text": "Sync failed: could not read the map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4133,
+      "line": 4139,
       "text": "Sync failed: the map is too large to sync in real time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4159,
+      "line": 4165,
       "text": "Sync failed: could not connect to the collaboration service",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4177,
+      "line": 4183,
       "text": "Failed to create room: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4177,
+      "line": 4183,
       "text": "Failed to join: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4181,
+      "line": 4187,
       "text": "The room is full; up to 4 people can collaborate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4185,
+      "line": 4191,
       "text": "Failed to join: the room code is invalid or the room has expired",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4189,
+      "line": 4195,
       "text": "Failed to create room: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4189,
+      "line": 4195,
       "text": "Failed to join: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4215,
+      "line": 4221,
       "text": "Joined room %s (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4234,
+      "line": 4240,
       "text": "Left the collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4257,
+      "line": 4263,
       "text": "Sync interrupted: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4261,
+      "line": 4267,
       "text": "Sync interrupted: the room does not exist or has expired",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4269,
+      "line": 4275,
       "text": "Sync interrupted: you are no longer in this room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4277,
+      "line": 4283,
       "text": "Sync failed: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4285,
+      "line": 4291,
       "text": "Synced to room %s (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4313,
+      "line": 4319,
       "text": "Sync interrupted: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4317,
+      "line": 4323,
       "text": "Sync interrupted: the room does not exist or has expired",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4325,
+      "line": 4331,
       "text": "Sync interrupted: you are no longer in this room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4333,
+      "line": 4339,
       "text": "Sync failed: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4352,
+      "line": 4358,
       "text": "Received a sync update from room %s (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4357,
+      "line": 4363,
       "text": "Room %s is in sync (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4385,
+      "line": 4391,
       "text": "Sync failed: the received map snapshot is too large",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4393,
+      "line": 4399,
       "text": "Sync failed: the map snapshot data is invalid",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4402,
+      "line": 4408,
       "text": "Sync failed: could not write the remote map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4408,
+      "line": 4414,
       "text": "Sync failed: could not write the complete remote map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4420,
+      "line": 4426,
       "text": "Loaded the collaboration room's map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4461,
+      "line": 4467,
       "text": "Sync interrupted: the map was loaded, but the editor could not refresh it",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4463,
+      "line": 4469,
       "text": "Sync failed: could not load the remote map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4552,
+      "line": 4558,
       "text": "X: %.1f, Y: %.1f, Z: %.1f, T: %.1f, A: %.1f, G: %i  %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4570,
+      "line": 4576,
       "text": "%s Right click for context menu.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4607,
+      "line": 4613,
       "text": "Editor",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4607,
+      "line": 4613,
       "text": "Show map editor history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4613,
+      "line": 4619,
       "text": "Envelope",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4613,
+      "line": 4619,
       "text": "Show envelope editor history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4619,
+      "line": 4625,
       "text": "Settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4619,
+      "line": 4625,
       "text": "Show server settings editor history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4629,
+      "line": 4635,
       "text": "Editor history. Click on an action to undo all actions above.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4644,
+      "line": 4650,
       "text": "Clear the history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4693,
+      "line": 4699,
       "text": "Loaded map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4742,
+      "line": 4748,
       "text": "Change the size of the editor by dragging.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4788,
+      "line": 4794,
       "text": "File",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4789,
+      "line": 4795,
       "text": "Tools",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4790,
+      "line": 4796,
       "text": "Settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4791,
+      "line": 4797,
       "text": "Collaboration",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4791,
+      "line": 4797,
       "text": "Create or join an editor collaboration room for up to 4 people.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4843,
-      "text": "[?] First map and shortcuts",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 4849,
+      "line": 4855,
       "text": "[Escape] Exit from the editor.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4858,
+      "line": 4864,
       "text": "https://wiki.ddnet.org/wiki/Mapping",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4861,
+      "line": 4867,
       "text": "Failed to open the link '%s' in the default web browser.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4926,
+      "line": 4932,
       "text": "saving current brush to %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4931,
+      "line": 4937,
       "text": "loading brush from slot %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4970,
+      "line": 4976,
       "text": "Append",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4970,
+      "line": 4976,
       "text": "Append map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5001,
+      "line": 5007,
       "text": "Save copy",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5001,
+      "line": 5007,
       "text": "Save map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5116,
+      "line": 5122,
       "text": "Use Shift+Mouse wheel up/down to adjust the tile numbers. Use Ctrl+F to change all tile numbers to the first unused number.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5120,
+      "line": 5126,
       "text": "Use Shift+Mouse wheel up/down to adjust the angle.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5209,
+      "line": 5215,
       "text": "Saving…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5256,
+      "line": 5262,
       "text": "Left click to pick a color from the screen. Right click to cancel pipette mode.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5676,
+      "line": 5682,
       "text": "Not in a collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5813,
+      "line": 5819,
       "text": "Sync failed: map snapshot save failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5849,
+      "line": 5855,
       "text": "saving '%s' done",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5982,
+      "line": 5988,
       "text": "Room %s is in sync (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5984,
+      "line": 5990,
       "text": "Not in a collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6058,
+      "line": 6064,
       "text": "Failed to create the temporary map folder.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6064,
+      "line": 6070,
       "text": "Failed to save a temporary map for the entity background export.",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 6075,
-      "text": "Failed to export the entity background image.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -74944,63 +74923,70 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6092,
+      "line": 6087,
       "text": "Failed to export the entity background image.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6097,
+      "line": 6098,
       "text": "Failed to export the entity background image.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6111,
+      "line": 6103,
+      "text": "Failed to export the entity background image.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 6117,
       "text": "Failed to save a temporary map for the entity background export.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6140,
+      "line": 6146,
       "text": "Failed to export the entity background image to '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6142,
+      "line": 6148,
       "text": "Entity background image exported to '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6159,
+      "line": 6165,
       "text": "The file path is too long.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6216,
+      "line": 6222,
       "text": "Loaded map '%s'",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6257,
+      "line": 6263,
       "text": "Not in a collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6288,
+      "line": 6294,
       "text": "Unnamed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -76967,455 +76953,455 @@
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 119,
+      "line": 123,
       "text": "Load",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 119,
+      "line": 123,
       "text": "Load map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 127,
+      "line": 131,
       "text": "Save",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 127,
+      "line": 131,
       "text": "Save map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 154,
+      "line": 158,
       "text": "Map studio",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 182,
+      "line": 186,
       "text": "Find an editor command.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 188,
+      "line": 192,
       "text": "[Ctrl+O / Ctrl+L] Open a map for editing.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 191,
+      "line": 195,
       "text": "[Ctrl+S] Save the current map.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 191,
+      "line": 195,
       "text": "Save",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 194,
+      "line": 198,
       "text": "Playtest",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 195,
+      "line": 199,
       "text": "Save the map in maps/ before playtesting.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 247,
+      "line": 251,
       "text": "Images",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 247,
+      "line": 251,
       "text": "Layers",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 247,
+      "line": 251,
       "text": "Sounds",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 248,
+      "line": 252,
       "text": "Go to images management.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 248,
+      "line": 252,
       "text": "Go to layers management.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 248,
+      "line": 252,
       "text": "Go to sounds management.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 284,
+      "line": 288,
       "text": "1 new mention",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 286,
+      "line": 290,
       "text": "9+ new mentions",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 288,
+      "line": 292,
       "text": "%d new mentions",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 290,
+      "line": 294,
       "text": "Moved ingame",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 293,
+      "line": 297,
       "text": "Moved ingame",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 303,
+      "line": 307,
       "text": "+ Group",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 303,
+      "line": 307,
       "text": "+ Quad",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 303,
+      "line": 307,
       "text": "+ Tiles",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 337,
+      "line": 341,
       "text": "Images",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 337,
+      "line": 341,
       "text": "Sounds",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 341,
+      "line": 345,
       "text": "Use the playback controls above to preview the sound.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 345,
+      "line": 349,
       "text": "Load a PNG to use on a tile or quad layer.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 345,
+      "line": 349,
       "text": "Load an Opus file to use on a sound layer.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 348,
+      "line": 352,
       "text": "Add image",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 348,
+      "line": 352,
       "text": "Add sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 353,
+      "line": 357,
       "text": "Add",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 353,
+      "line": 357,
       "text": "Add sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 370,
+      "line": 374,
       "text": "Front",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 371,
+      "line": 375,
       "text": "Tele",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 372,
+      "line": 376,
       "text": "Speedup",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 373,
+      "line": 377,
       "text": "Switch",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 374,
+      "line": 378,
       "text": "Tune",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 469,
+      "line": 473,
       "text": "Drag to navigate the game layer.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 506,
+      "line": 510,
       "text": "Close",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 508,
+      "line": 512,
       "text": "First map and shortcuts",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 511,
+      "line": 515,
       "text": "1. On Game, pick a hookable tile. Drag with F to draw the ground.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 512,
+      "line": 516,
       "text": "2. Put a spawn above the ground. Place start and finish lines across the route.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 513,
+      "line": 517,
       "text": "3. Generate grass, save in maps/ and choose Playtest.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 525,
+      "line": 529,
       "text": "Brush / eraser",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 526,
+      "line": 530,
       "text": "Select · Enter copies, Delete clears",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 527,
+      "line": 531,
       "text": "Pick a tile · right drag grabs a region",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 528,
+      "line": 532,
       "text": "Bucket · Shift replaces all matches",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 529,
+      "line": 533,
       "text": "Fill rectangle / line",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 530,
+      "line": 534,
       "text": "Drag shape / stamp by size",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 531,
+      "line": 535,
       "text": "Fade",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 532,
+      "line": 536,
       "text": "Hold for the full tile picker",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 533,
+      "line": 537,
       "text": "Flip brush horizontally / vertically",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 534,
+      "line": 538,
       "text": "Rotate brush right / left",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 535,
+      "line": 539,
       "text": "Edit / add quad",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 536,
+      "line": 540,
       "text": "Duplicate quads or toggle tile overwrite",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 537,
+      "line": 541,
       "text": "Drag to pan",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 538,
+      "line": 542,
       "text": "Fit map / hide panels",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 539,
+      "line": 543,
       "text": "Toggle grid",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 540,
+      "line": 544,
       "text": "Undo / redo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 541,
+      "line": 545,
       "text": "Find an editor command.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 542,
+      "line": 546,
       "text": "Open / save map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 543,
+      "line": 547,
       "text": "Cancel tool / clear brush / exit",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 544,
+      "line": 548,
       "text": "Open the mapping wiki in your browser",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -82869,7 +82855,7 @@
     {
       "file": "src/game/editor/quick_actions.h",
       "line": 18,
-      "text": "[?] First map and shortcuts",
+      "text": "[?] Open the first map guide and keyboard shortcuts.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -82883,7 +82869,7 @@
     {
       "file": "src/game/editor/quick_actions.h",
       "line": 26,
-      "text": "0 · Fit map",
+      "text": "[0] Fit the game layer in the canvas.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -180856,64 +180842,57 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 755,
+      "line": 761,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 778,
+      "line": 784,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 790,
+      "line": 796,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 798,
+      "line": 804,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 819,
+      "line": 825,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 826,
+      "line": 832,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 831,
+      "line": 837,
       "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 894,
-      "text": "Editor layer type",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
       "line": 900,
-      "text": "Editor",
+      "text": "Editor layer type",
       "category": "business_data",
       "reason": "localization context metadata"
     },
@@ -180927,209 +180906,209 @@
     {
       "file": "src/game/editor/editor.cpp",
       "line": 912,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 918,
       "text": "Editor layer type",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 970,
+      "line": 976,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 986,
+      "line": 992,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 1081,
+      "line": 1087,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 1750,
+      "line": 1756,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 1873,
+      "line": 1879,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2050,
+      "line": 2056,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2104,
+      "line": 2110,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2336,
+      "line": 2342,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2451,
+      "line": 2457,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2713,
+      "line": 2719,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2754,
+      "line": 2760,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2758,
+      "line": 2764,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2763,
+      "line": 2769,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2879,
+      "line": 2885,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2925,
+      "line": 2931,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2930,
+      "line": 2936,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2935,
+      "line": 2941,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2949,
+      "line": 2955,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2951,
+      "line": 2957,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2962,
+      "line": 2968,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3199,
+      "line": 3205,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3203,
+      "line": 3209,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3252,
+      "line": 3258,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3259,
+      "line": 3265,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3268,
+      "line": 3274,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3283,
+      "line": 3289,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3296,
+      "line": 3302,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3336,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 3364,
+      "line": 3342,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -181143,301 +181122,301 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3387,
+      "line": 3376,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3416,
+      "line": 3393,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3429,
+      "line": 3422,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3514,
+      "line": 3435,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3544,
+      "line": 3520,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3641,
+      "line": 3550,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3663,
+      "line": 3647,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3694,
+      "line": 3669,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3695,
+      "line": 3700,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3888,
+      "line": 3701,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3898,
+      "line": 3894,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4002,
+      "line": 3904,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4016,
+      "line": 4008,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4036,
+      "line": 4022,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4056,
+      "line": 4042,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4063,
+      "line": 4062,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4088,
+      "line": 4069,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4092,
+      "line": 4094,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4109,
+      "line": 4098,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4113,
+      "line": 4115,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4126,
+      "line": 4119,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4133,
+      "line": 4132,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4159,
+      "line": 4139,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4177,
+      "line": 4165,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4181,
+      "line": 4183,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4185,
+      "line": 4187,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4189,
+      "line": 4191,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4215,
+      "line": 4195,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4234,
+      "line": 4221,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4257,
+      "line": 4240,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4261,
+      "line": 4263,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4269,
+      "line": 4267,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4277,
+      "line": 4275,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4285,
+      "line": 4283,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4313,
+      "line": 4291,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4317,
+      "line": 4319,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4325,
+      "line": 4323,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4333,
+      "line": 4331,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4352,
+      "line": 4339,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4357,
+      "line": 4358,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4385,
+      "line": 4363,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4393,
+      "line": 4391,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4402,
+      "line": 4399,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -181451,42 +181430,42 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4420,
+      "line": 4414,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4461,
+      "line": 4426,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4463,
+      "line": 4467,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4552,
+      "line": 4469,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4570,
+      "line": 4558,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4607,
+      "line": 4576,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -181507,182 +181486,175 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4629,
+      "line": 4625,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4644,
+      "line": 4635,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4693,
+      "line": 4650,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4742,
+      "line": 4699,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4788,
+      "line": 4748,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4789,
+      "line": 4794,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4790,
+      "line": 4795,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4791,
+      "line": 4796,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4843,
+      "line": 4797,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4849,
+      "line": 4855,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4858,
+      "line": 4864,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4861,
+      "line": 4867,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4926,
+      "line": 4932,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4931,
+      "line": 4937,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4970,
+      "line": 4976,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5001,
+      "line": 5007,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5116,
+      "line": 5122,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5120,
+      "line": 5126,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5209,
+      "line": 5215,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5256,
+      "line": 5262,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5676,
+      "line": 5682,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5813,
+      "line": 5819,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5849,
+      "line": 5855,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5982,
+      "line": 5988,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5984,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 6058,
+      "line": 5990,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -181696,7 +181668,7 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6075,
+      "line": 6070,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -181710,63 +181682,70 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6092,
+      "line": 6087,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6097,
+      "line": 6098,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6111,
+      "line": 6103,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6140,
+      "line": 6117,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6142,
+      "line": 6146,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6159,
+      "line": 6148,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6216,
+      "line": 6165,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6257,
+      "line": 6222,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6288,
+      "line": 6263,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 6294,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -183558,49 +183537,35 @@
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 119,
+      "line": 123,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 127,
+      "line": 131,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 154,
+      "line": 158,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 182,
+      "line": 186,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 188,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor_workspace.cpp",
-      "line": 191,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor_workspace.cpp",
-      "line": 194,
+      "line": 192,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -183614,28 +183579,28 @@
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 247,
+      "line": 198,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 248,
+      "line": 199,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 284,
+      "line": 251,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 286,
+      "line": 252,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -183656,21 +183621,28 @@
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 293,
+      "line": 292,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 303,
+      "line": 294,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 337,
+      "line": 297,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor_workspace.cpp",
+      "line": 307,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -183691,43 +183663,22 @@
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 348,
+      "line": 349,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 353,
+      "line": 352,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 370,
+      "line": 357,
       "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor_workspace.cpp",
-      "line": 371,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor_workspace.cpp",
-      "line": 372,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor_workspace.cpp",
-      "line": 373,
-      "text": "Editor layer type",
       "category": "business_data",
       "reason": "localization context metadata"
     },
@@ -183740,28 +183691,42 @@
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 469,
+      "line": 375,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 506,
+      "line": 376,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 508,
+      "line": 377,
+      "text": "Editor layer type",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor_workspace.cpp",
+      "line": 378,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 511,
+      "line": 473,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor_workspace.cpp",
+      "line": 510,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -183775,35 +183740,21 @@
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 513,
+      "line": 515,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 525,
+      "line": 516,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor_workspace.cpp",
-      "line": 526,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor_workspace.cpp",
-      "line": 527,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor_workspace.cpp",
-      "line": 528,
+      "line": 517,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -183916,6 +183867,34 @@
     {
       "file": "src/game/editor/editor_workspace.cpp",
       "line": 544,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor_workspace.cpp",
+      "line": 545,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor_workspace.cpp",
+      "line": 546,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor_workspace.cpp",
+      "line": 547,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor_workspace.cpp",
+      "line": 548,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"

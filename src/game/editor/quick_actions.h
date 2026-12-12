@@ -15,7 +15,7 @@ REGISTER_QUICK_ACTION(
 	ALWAYS_FALSE,
 	ALWAYS_FALSE,
 	DEFAULT_BTN,
-	Localizable("[?] First map and shortcuts", "Editor"))
+	Localizable("[?] Open the first map guide and keyboard shortcuts.", "Editor"))
 REGISTER_QUICK_ACTION(
 	FitMap,
 	Localizable("Fit map", "Editor"),
@@ -23,7 +23,7 @@ REGISTER_QUICK_ACTION(
 	[&]() { return m_Mode != MODE_LAYERS; },
 	ALWAYS_FALSE,
 	DEFAULT_BTN,
-	Localizable("0 · Fit map", "Editor"))
+	Localizable("[0] Fit the game layer in the canvas.", "Editor"))
 REGISTER_QUICK_ACTION(
 	GenerateGrass,
 	Localizable("Generate grass", "Editor"),
@@ -271,7 +271,7 @@ REGISTER_QUICK_ACTION(
 REGISTER_QUICK_ACTION(
 	ZoomOut,
 	Localizable("Zoom out", "Editor"),
-	[&]() { MapView()->Zoom()->ChangeValue(50.0f); },
+	[&]() { MapView()->ChangeZoom(50.0f); },
 	ALWAYS_FALSE,
 	ALWAYS_FALSE,
 	DEFAULT_BTN,
@@ -279,7 +279,7 @@ REGISTER_QUICK_ACTION(
 REGISTER_QUICK_ACTION(
 	ZoomIn,
 	Localizable("Zoom in", "Editor"),
-	[&]() { MapView()->Zoom()->ChangeValue(-50.0f); },
+	[&]() { MapView()->ChangeZoom(-50.0f); },
 	ALWAYS_FALSE,
 	ALWAYS_FALSE,
 	DEFAULT_BTN,

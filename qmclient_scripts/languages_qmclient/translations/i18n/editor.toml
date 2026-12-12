@@ -6639,10 +6639,10 @@ context = "Editor"
 simplified_chinese = "全图"
 
 [[message]]
-key = "Fit the game layer in the canvas."
+key = "[0] Fit the game layer in the canvas."
 context = "Editor"
 [message.translations]
-simplified_chinese = "调整视图，让游戏层完整显示在画布中。"
+simplified_chinese = "[0] 调整视图，让游戏层完整显示在画布中。"
 
 [[message]]
 key = "%d × %d · Click to place · Esc to exit"
@@ -7251,10 +7251,10 @@ context = "Editor"
 simplified_chinese = "3. 点击「生成草地」，保存到 maps/，再点「本地试玩」。"
 
 [[message]]
-key = "[?] First map and shortcuts"
+key = "[?] Open the first map guide and keyboard shortcuts."
 context = "Editor"
 [message.translations]
-simplified_chinese = "[?] 新手指南与快捷键"
+simplified_chinese = "[?] 打开新手指南和快捷键列表。"
 
 [[message]]
 key = "[B] Return to the brush."

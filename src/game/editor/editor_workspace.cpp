@@ -111,7 +111,11 @@ void CEditor::FitGameLayer()
 	const SFrame Frame = FrameGameLayer(Screen, View, vec2(Game.m_Width, Game.m_Height) * 32.0f, vec2(aWorld[2] - aWorld[0], aWorld[3] - aWorld[1]));
 	MapView()->SetWorldOffset(Frame.m_Center);
 	MapView()->SetEditorOffset(vec2(0.0f, 0.0f));
-	MapView()->Zoom()->SetValueInstant(Frame.m_Zoom * 100.0f);
+	// 全图只临时放宽到恰好装下当前地图的比例，不改手动缩放配置。
+	CSmoothValue *pZoom = MapView()->Zoom();
+	const float Level = Frame.m_Zoom * 100.0f;
+	pZoom->SetValueRange(pZoom->GetMinValue(), std::max(pZoom->GetMaxValue(), Level));
+	pZoom->SetValueInstant(Level);
 }
 
 void CEditor::OpenMapDialog()

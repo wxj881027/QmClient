@@ -20701,8 +20701,12 @@ Relative aim
 == 9+ 条新被提及消息
 
 [Editor]
-[?] First map and shortcuts
-== [?] 新手指南与快捷键
+[0] Fit the game layer in the canvas.
+== [0] 调整视图，让游戏层完整显示在画布中。
+
+[Editor]
+[?] Open the first map guide and keyboard shortcuts.
+== [?] 打开新手指南和快捷键列表。
 
 [Editor]
 [Alt+Down] Move the selected command down.
@@ -22575,10 +22579,6 @@ Fit map
 [Editor]
 Fit map / hide panels
 == 适配全图 / 隐藏面板
-
-[Editor]
-Fit the game layer in the canvas.
-== 调整视图，让游戏层完整显示在画布中。
 
 [Editor]
 Fix

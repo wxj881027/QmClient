@@ -23,6 +23,8 @@ public:
 		PAN_EDITOR,
 	};
 
+	static constexpr float MAX_MANUAL_ZOOM = 2000.0f;
+
 	class CState
 	{
 	public:
@@ -45,6 +47,7 @@ public:
 	void OnMapLoad() override;
 
 	void ZoomMouseTarget(float ZoomFactor);
+	void ChangeZoom(float Amount);
 	void UpdateZoom();
 
 	void RenderGroupBorder();

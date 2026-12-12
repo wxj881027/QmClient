@@ -6865,7 +6865,8 @@ Zoom to current mouse target
 [Editor]	2. Put a spawn above the ground. Place start and finish lines across the route.
 [Editor]	3. Generate grass, save in maps/ and choose Playtest.
 [Editor]	9+ new mentions
-[Editor]	[?] First map and shortcuts
+[Editor]	[0] Fit the game layer in the canvas.
+[Editor]	[?] Open the first map guide and keyboard shortcuts.
 [Editor]	[Alt+Down] Move the selected command down.
 [Editor]	[Alt+Enter] Update the selected command based on the entered value.
 [Editor]	[Alt+Up] Move the selected command up.
@@ -7334,7 +7335,6 @@ Zoom to current mouse target
 [Editor]	Fit
 [Editor]	Fit map
 [Editor]	Fit map / hide panels
-[Editor]	Fit the game layer in the canvas.
 [Editor]	Fix
 [Editor]	Fix this command (needed before it can be chosen).
 [Editor]	Fix this command.
