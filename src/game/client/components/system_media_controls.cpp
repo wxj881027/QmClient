@@ -9,6 +9,7 @@
 #include <engine/shared/config.h>
 
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/gameclient.h>
 
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 #include <base/perf_timer.h>
@@ -693,7 +694,7 @@ static int64_t MediaNowMs() { return time_get_impl() / (time_freq() / 1000); }
 
 bool CSystemMediaControls::SyncNeteaseHookConfiguration() noexcept
 {
-	const bool HookEnabled = g_Config.m_QmNeteaseHookEnable != 0;
+	const bool HookEnabled = GameClient() && GameClient()->m_MusicAppWatcher.ActiveSource() == EQmMusicSource::NETEASE;
 	const bool Changed = !m_NeteaseHookConfigInitialized || HookEnabled != m_LastNeteaseHookEnabled ||
 			     (HookEnabled && m_LastNeteaseHookHelperPath != g_Config.m_QmNeteaseHookHelperPath);
 	if(!Changed)

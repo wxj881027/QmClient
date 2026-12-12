@@ -141,12 +141,12 @@ TEST(QmThemeScan, BundledCoversAreExcludedWhileBundledMapsAndUserImagesStaySelec
 	const std::vector<SThemeFileEntry> Entries = ScanThemeEntries(Storage);
 	ASSERT_EQ(Entries.size(), 2u);
 	EXPECT_EQ(Entries[0].m_Name, "autumn");
-	EXPECT_FALSE(Entries[0].m_IsImage);
+	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
 	EXPECT_TRUE(Entries[0].m_IsBundled);
 	EXPECT_EQ(Entries[0].m_DayFile, "autumn_day.map");
 	EXPECT_EQ(Entries[0].m_IconPath, "themes/autumn.png");
 	EXPECT_EQ(Entries[1].m_Name, "custom");
-	EXPECT_TRUE(Entries[1].m_IsImage);
+	EXPECT_EQ(Entries[1].m_FileType, EThemeFileType::PNG);
 	EXPECT_FALSE(Entries[1].m_IsBundled);
 }
 
@@ -161,9 +161,9 @@ TEST_F(QmThemeListRequest, CompleteScanPublishesSortedUniqueEntriesAfterDefaults
 	ASSERT_EQ(m_Themes.size(), 6u);
 	EXPECT_EQ(m_Themes[0].m_Name, "");
 	EXPECT_EQ(m_Themes[4].m_Name, "a");
-	EXPECT_TRUE(m_Themes[4].m_IsImage);
+	EXPECT_EQ(m_Themes[4].m_FileType, EThemeFileType::PNG);
 	EXPECT_EQ(m_Themes[5].m_Name, "z");
-	EXPECT_FALSE(m_Themes[5].m_IsImage);
+	EXPECT_EQ(m_Themes[5].m_FileType, EThemeFileType::MAP);
 	EXPECT_EQ(m_Themes[5].m_IconPath, "themes/z.png");
 }
 

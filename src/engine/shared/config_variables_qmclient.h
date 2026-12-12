@@ -989,6 +989,8 @@ MACRO_CONFIG_INT(QmRankGhostShowDirection, qm_rank_ghost_show_direction, 1, 0, 1
 // 影子回放是另一条时间线：默认只画画面，不把它的音效和命中特效混进玩家正在听的本地世界。
 MACRO_CONFIG_INT(QmGhostViewFeedback, qm_ghost_view_feedback, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play rank ghost replay sounds and hit effects locally")
 MACRO_CONFIG_INT(QmSmtcShowHud, qm_smtc_show_hud, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show system media info on HUD")
+MACRO_CONFIG_INT(QmLyricsEnable, qm_lyrics_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable lyrics")
+MACRO_CONFIG_INT(QmLyricsFollowMusicApp, qm_lyrics_follow_music_app, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow the running music app")
 MACRO_CONFIG_INT(QmNeteaseHookEnable, qm_netease_hook_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Netease Music hook integration")
 MACRO_CONFIG_INT(QmNeteaseHookTimeoutMs, qm_netease_hook_timeout_ms, 1500, 250, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook heartbeat timeout (milliseconds)")
 MACRO_CONFIG_STR(QmNeteaseHookHelperPath, qm_netease_hook_helper_path, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook helper path (empty=beside QmClient)")
@@ -999,7 +1001,7 @@ MACRO_CONFIG_INT(QmWorldLyricsColor, qm_world_lyrics_color, 0, 0, 4, CFGFLAG_CLI
 MACRO_CONFIG_INT(QmWorldLyricsAnchor, qm_world_lyrics_anchor, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics anchor")
 MACRO_CONFIG_INT(QmWorldLyricsLayer, qm_world_lyrics_layer, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics layer")
 MACRO_CONFIG_INT(QmWorldLyricsEffects, qm_world_lyrics_effects, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics atmosphere")
-MACRO_CONFIG_INT(QmLyricsInMediaIsland, qm_lyrics_in_media_island, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable lyrics")
+MACRO_CONFIG_INT(QmLyricsInMediaIsland, qm_lyrics_in_media_island, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show lyrics in Dynamic Island")
 
 MACRO_CONFIG_INT(QmLyricsLanguage, qm_lyrics_language, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Lyrics language (0=Original, 1=Translation, 2=Original and translation)")
 MACRO_CONFIG_INT(QmLyricsSeparateIsland, qm_lyrics_separate_island, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show lyrics in a separate island below Dynamic Island")
@@ -1174,7 +1176,9 @@ MACRO_CONFIG_INT(QmUiCapsuleStyle, qm_ui_capsule_style, 0, 0, 2, CFGFLAG_CLIENT 
 // 100% = 原生 iOS 胶囊实测的肩部（直边提前 0.4154 R 起弯），0% = 正半圆端帽。
 MACRO_CONFIG_INT(QmUiCapsuleAppleStrength, qm_ui_capsule_apple_strength, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Strength of the Apple capsule ends (0 = semicircle, 100 = strongest)")
 
-// 3D Bind 工作室持久化外观与灯效配置（配列/材质/影棚灯光/机位预设/字符模式/RGB 分区）
+// 2D 独立保存配列，首次使用全尺寸键盘，不改动已有 3D 工作室的配列和外观。
+MACRO_CONFIG_INT(QmBindStudio3D, qm_bind_studio_3d, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use the 3D keyboard in Bind Studio")
+MACRO_CONFIG_INT(QmBindStudio2DModel, qm_bind_studio_2d_model, 2, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "2D Bind Studio keyboard layout preset")
 MACRO_CONFIG_INT(QmBindStudioModel, qm_bind_studio_model, 1, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio keyboard layout preset")
 MACRO_CONFIG_INT(QmBindStudioFinish, qm_bind_studio_finish, 0, 0, 7, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio material finish preset")
 MACRO_CONFIG_INT(QmBindStudioLighting, qm_bind_studio_lighting, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio lighting preset")

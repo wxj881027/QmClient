@@ -194,7 +194,7 @@ void CLxMusicIntegration::OnUpdate()
 	if(GameClient() == nullptr)
 		return;
 
-	const bool Enabled = g_Config.m_QmLxMusicEnable != 0;
+	const bool Enabled = GameClient()->m_MusicAppWatcher.ActiveSource() == EQmMusicSource::LX_MUSIC;
 	const int ManualPort = g_Config.m_QmLxMusicPort;
 	if(!m_pImpl->m_ConfigInitialized || Enabled != m_pImpl->m_LastEnabled || ManualPort != m_pImpl->m_LastPort)
 	{
@@ -486,7 +486,7 @@ bool CLxMusicIntegration::GetStatus(char *pBuffer, size_t BufferSize) const
 	if(pBuffer == nullptr || BufferSize == 0)
 		return false;
 	pBuffer[0] = '\0';
-	if(g_Config.m_QmLxMusicEnable == 0)
+	if(!GameClient() || GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::LX_MUSIC)
 		return false;
 
 	// 「一键开启」的结果优先显示一段时间,否则会被下一轮轮询的状态覆盖掉。
@@ -526,7 +526,7 @@ bool CLxMusicIntegration::GetStatus(char *pBuffer, size_t BufferSize) const
 
 bool CLxMusicIntegration::NeedsOpenApiSetup() const
 {
-	if(g_Config.m_QmLxMusicEnable == 0)
+	if(!GameClient() || GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::LX_MUSIC)
 		return false;
 	// 手动指定端口说明用户自己配过,不再代劳。
 	if(g_Config.m_QmLxMusicPort > 0)

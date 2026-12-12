@@ -436,7 +436,7 @@ void CMenuBackground::ProcessThemeIconJobs()
 
 		CQmThemeIconLoadJob::SResult Result = pJob->TakeResult();
 		auto ThemeIt = std::find_if(m_vThemes.begin(), m_vThemes.end(), [&](const CTheme &Theme) {
-			return str_comp(Theme.m_Name.c_str(), Result.m_ThemeName.c_str()) == 0;
+			return Theme.m_SelectionName == Result.m_ThemeName;
 		});
 		if(ThemeIt != m_vThemes.end())
 		{
@@ -574,7 +574,11 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				continue;
 			const std::string &File = ResolveThemeEntryFile(Theme.m_AnyFile, Theme.m_DayFile, Theme.m_NightFile, IsDaytime);
 			if(!File.empty())
-				pMenuMap = File.c_str();
+			{
+				// File 在离开循环时析构，后面的文件检测和播放仍需使用完整路径。
+				str_copy(aMenuMapClean, File.c_str(), sizeof(aMenuMapClean));
+				pMenuMap = aMenuMapClean;
+			}
 			break;
 		}
 		const bool HasImageExtension = IsBackgroundImageExtension(pMenuMap);

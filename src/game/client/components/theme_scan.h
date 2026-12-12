@@ -16,19 +16,38 @@ inline bool IsThemeFileCandidate(const char *pName)
 	return pExtension != nullptr && str_length(pName) > str_length(pExtension);
 }
 
-// 主题列表只扫描 .png 与 .map：png 是自定义背景图，map 是可带昼夜变体的地图主题。
+enum class EThemeFileType
+{
+	MAP,
+	PNG,
+	MP4,
+};
+
+inline const char *ThemeFileExtension(EThemeFileType Type)
+{
+	switch(Type)
+	{
+	case EThemeFileType::MAP: return ".map";
+	case EThemeFileType::PNG: return ".png";
+	case EThemeFileType::MP4: return ".mp4";
+	}
+	return "";
+}
+
+// 主题列表限定这三种格式，旧配置里的其他格式仍由背景加载器识别。
 inline bool IsThemeScanCandidate(const char *pName)
 {
 	if(pName == nullptr)
 		return false;
-	const bool HasExtension = str_endswith_nocase(pName, ".png") != nullptr || str_endswith_nocase(pName, ".map") != nullptr;
+	const bool HasExtension = str_endswith_nocase(pName, ".png") != nullptr || str_endswith_nocase(pName, ".map") != nullptr ||
+				  str_endswith_nocase(pName, ".mp4") != nullptr;
 	return HasExtension && str_length(pName) > 4;
 }
 
 struct SThemeFileEntry
 {
 	std::string m_Name; // 显示与配置使用的基名（去掉扩展名与 _day/_night）
-	bool m_IsImage = false;
+	EThemeFileType m_FileType = EThemeFileType::MAP;
 	bool m_HasDay = false;
 	bool m_HasNight = false;
 	std::string m_AnyFile; // 不分昼夜的文件
@@ -98,13 +117,12 @@ inline std::string ThemeDisplayName(const char *pName)
 	return Name;
 }
 
-// 列表显示名：自带主题保持基名（首字母大写）；用户主题保留真实扩展名，
-// 让玩家能分清同名的 png 与 map 是两种不同背景。
-inline std::string ThemeDisplayName(const char *pName, bool IsBundled, bool IsImage)
+// 自带地图主题沿用基名。用户主题和 MP4 显示扩展名，便于区分同名文件。
+inline std::string ThemeDisplayName(const char *pName, bool IsBundled, EThemeFileType Type)
 {
 	std::string Name = ThemeDisplayName(pName);
-	if(!IsBundled && pName != nullptr && pName[0] != '\0')
-		Name += IsImage ? ".png" : ".map";
+	if((!IsBundled || Type == EThemeFileType::MP4) && pName != nullptr && pName[0] != '\0')
+		Name += ThemeFileExtension(Type);
 	return Name;
 }
 
@@ -165,6 +183,11 @@ inline bool IsSelectableThemeFile(const char *pName, bool IsDirectory, bool IsBu
 {
 	if(IsDirectory || !IsThemeScanCandidate(pName))
 		return false;
+#if !defined(CONF_VIDEORECORDER)
+	// 与 CBackground::LoadVideoBackground 使用相同的编译条件，避免随机主题抽到无法播放的视频。
+	if(IsBackgroundVideoExtension(pName))
+		return false;
+#endif
 	return !IsBundled || !IsBackgroundImageExtension(pName);
 }
 
@@ -176,7 +199,7 @@ inline size_t SelectRandomThemeIndex(size_t ThemeCount, size_t FirstSelectable, 
 	return FirstSelectable + RandomValue % (ThemeCount - FirstSelectable);
 }
 
-// 地图与图片分别成条：同名 png 与 map 是两种背景，不能互相吞并。
+// 同名的地图、图片和视频各占一行。
 // 同一种类的 _day/_night 变体归并到一条，选中后按当前时段挑文件。
 inline void AppendThemeFileEntry(std::vector<SThemeFileEntry> &vEntries, const char *pName, bool IsDirectory, bool IsBundled = false)
 {
@@ -189,13 +212,14 @@ inline void AppendThemeFileEntry(std::vector<SThemeFileEntry> &vEntries, const c
 	if(str_comp_nocase(Name.c_str(), "none") == 0 || str_comp_nocase(Name.c_str(), "auto") == 0 ||
 		str_comp_nocase(Name.c_str(), "auto_day") == 0 || str_comp_nocase(Name.c_str(), "rand") == 0)
 		return;
-	const bool IsImage = str_endswith_nocase(pName, ".png") != nullptr;
+	const EThemeFileType Type = IsBackgroundVideoExtension(pName) ? EThemeFileType::MP4 :
+				    IsBackgroundImageExtension(pName) ? EThemeFileType::PNG : EThemeFileType::MAP;
 	const std::string Stem(pName, str_length(pName) - str_length(FindBackgroundFileExtension(pName)));
 	const bool DayOnly = str_endswith_nocase(Stem.c_str(), "_day") != nullptr;
 	const bool NightOnly = str_endswith_nocase(Stem.c_str(), "_night") != nullptr;
 	for(auto &Entry : vEntries)
 	{
-		if(Entry.m_Name != Name || Entry.m_IsImage != IsImage)
+		if(Entry.m_Name != Name || Entry.m_FileType != Type)
 			continue;
 		if(DayOnly)
 		{
@@ -220,7 +244,7 @@ inline void AppendThemeFileEntry(std::vector<SThemeFileEntry> &vEntries, const c
 	}
 	SThemeFileEntry Entry;
 	Entry.m_Name = Name;
-	Entry.m_IsImage = IsImage;
+	Entry.m_FileType = Type;
 	Entry.m_IsBundled = IsBundled;
 	if(DayOnly)
 	{
