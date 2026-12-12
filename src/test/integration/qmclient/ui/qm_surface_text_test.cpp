@@ -9,6 +9,7 @@ namespace
 	class QmSurfaceText : public qm_ui_test::CRealUiFixture
 	{
 	protected:
+		bool NeedsFreshTextRender() const override { return true; }
 		CUIElement::SUIElementRect m_Label;
 		const CUIRect m_Rect{0, 0, 320, 24};
 

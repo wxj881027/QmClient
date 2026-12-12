@@ -5,6 +5,7 @@ namespace
 	class QmTextTemporaryLifetime : public qm_ui_test::CRealUiFixture
 	{
 	protected:
+		bool NeedsFreshTextRender() const override { return true; }
 		ITextRender &Text() { return *m_Ui.TextRender(); }
 		IEngineTextRender &Engine() { return *static_cast<IEngineTextRender *>(m_Ui.TextRender()); }
 		using EDeleteFailure = qm_ui_test::CRealUiTestGraphics::EDeleteFailure;

@@ -19,6 +19,7 @@ namespace
 
 class QmMeasurementClipFailure : public CClipMemoryOwner, public qm_ui_test::CRealUiFixture
 {
+	bool NeedsFreshTextRender() const override { return true; }
 	const CUIRect m_Parent{20, 30, 240, 120};
 
 protected:

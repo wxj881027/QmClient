@@ -349,10 +349,98 @@ namespace qm_ui_test
 		~CScopedRealUiConfig() { g_Config = m_Previous; }
 	};
 
+	// 进程级共享的字体引擎：TextRender 的 Kernel() 接口在注册进 Kernel 的那一刻绑定、
+	// 一次绑定不可替换（见 kernel.cpp 的 RegisterInterfaceImpl），所以共享对象必须
+	// 连同它的 Console/Storage/Graphics 替身一起存活，测试间复用同一实例时只重置
+	// 提交记录与计数，绝不重建或 Shutdown（Shutdown 会销毁 FreeType 与全部字形缓存，
+	// 那正是原来的每测 200–300ms 来源）。成员销毁顺序：TextRender 先于 Graphics——
+	// TextRender 析构可能经 Graphics 回收容器句柄，类中声明顺序即销毁逆序。
+	class CSharedRealUiText
+	{
+	public:
+		// CTestInfo 必须先于 Storage 声明：成员按声明逆序销毁，Info 最后走，
+		// 避免它在字体加载后误删存储根目录（每测路径同理，到 TearDown 才销毁）。
+		CTestInfo m_Info;
+		std::unique_ptr<IKernel> m_pKernel;
+		std::unique_ptr<IConsole> m_pConsole;
+		std::unique_ptr<IStorage> m_pStorage;
+		CQmRejectingTestEngine m_Engine;
+		CRealUiTestGraphics m_Graphics;
+
+	public:
+		std::unique_ptr<IEngineTextRender> m_pText;
+		int m_LoadFontsCalls = 0;
+
+		// 测试图形提交记录的每测重置：用例间不共享计数与提交向量；字形纹理句柄经
+		// m_NextId 递增分配，重置句柄表后旧句柄失效与逐测新建替身的语义一致。
+		void ResetSubmissionState()
+		{
+			m_Graphics.m_vRoundedSubmissions.clear();
+			m_Graphics.m_vRoundedClips.clear();
+			m_Graphics.m_vClipStack.clear();
+			m_Graphics.m_vRectSubmissions.clear();
+			m_Graphics.m_vTextSubmissions.clear();
+			m_Graphics.m_vLegacyDraws.clear();
+			m_Graphics.m_vLegacyRecolors.clear();
+			m_Graphics.m_vQuadVertexColors.clear();
+			m_Graphics.ResetCounters();
+			m_Graphics.ResetDeviceBuffers();
+			m_Graphics.m_DirectBufferObjectDeleteCalls = 0;
+			m_Graphics.m_HasSdfTexture = false;
+			m_Graphics.m_TextBuffering = true;
+			m_Graphics.m_RecordLegacyText = false;
+			m_Graphics.m_FailLegacyDrawAfter = -1;
+			m_Graphics.m_LegacyTexture = -1;
+			m_Graphics.m_LegacyKeepCalls = 0;
+			m_Graphics.m_LegacyReplayCalls = 0;
+		}
+	};
+
+	// 首次调用才创建（顺带完成 Init + LoadFonts），此后进程内复用同一实例；
+	// 创建失败时返回空指针，调用方 SetUp 以 ASSERT 方式暴露。
+	inline const CSharedRealUiText *SharedRealUiTextForTest()
+	{
+		static CSharedRealUiText *pBundle = []() -> CSharedRealUiText * {
+			auto Bundle = new CSharedRealUiText();
+			Bundle->m_Info.m_DeleteTestStorageFilesOnSuccess = false;
+			Bundle->m_pStorage = Bundle->m_Info.CreateTestStorage();
+			if(Bundle->m_pStorage == nullptr)
+			{
+				delete Bundle;
+				return nullptr;
+			}
+			Bundle->m_pKernel.reset(IKernel::Create());
+			Bundle->m_pConsole = CreateConsole(CFGFLAG_CLIENT);
+			Bundle->m_Graphics.m_pStorage = Bundle->m_pStorage.get();
+			Bundle->m_pKernel->RegisterInterface<IConsole>(Bundle->m_pConsole.get(), false);
+			Bundle->m_pKernel->RegisterInterface<IStorage>(Bundle->m_pStorage.get(), false);
+			Bundle->m_pKernel->RegisterInterface<IGraphics>(&Bundle->m_Graphics, false);
+			Bundle->m_pKernel->RegisterInterface<IEngine>(&Bundle->m_Engine, false);
+			Bundle->m_pText.reset(CreateEngineTextRender());
+			Bundle->m_pKernel->RegisterInterface<IEngineTextRender>(Bundle->m_pText.get(), false);
+			if(!Bundle->m_pText->Init())
+			{
+				delete Bundle;
+				return nullptr;
+			}
+			++Bundle->m_LoadFontsCalls;
+			if(!Bundle->m_pText->LoadFonts())
+			{
+				delete Bundle;
+				return nullptr;
+			}
+			return Bundle;
+		}();
+		return pBundle;
+	}
+
 	class CRealUiFixture : public ::testing::Test
 	{
 		CScopedRealUiConfig m_ConfigGuard;
 		CTestInfo m_Info;
+		// 默认路径复用进程级共享字体引擎（见 CSharedRealUiText）；覆写 Graphics 的
+		// 用例保留旧的逐测创建路径，两条路径的 Init/LoadFonts 失败都通过返回空指针暴露。
+		const CSharedRealUiText *m_pSharedText = nullptr;
 		std::unique_ptr<IKernel> m_pEngineKernel;
 		std::unique_ptr<IConsole> m_pConsole;
 		std::unique_ptr<IStorage> m_pStorage;
@@ -362,6 +450,7 @@ namespace qm_ui_test
 		std::unique_ptr<IEngineTextRender> m_pText;
 		std::unique_ptr<CRealUiTestKernel> m_pUiKernel;
 		bool m_TextInitialized = false;
+		bool m_SharedText = false;
 		bool m_UiInitialized = false;
 		bool m_PreviousAutoManaged = CLineInput::TextInputAutoManaged();
 
@@ -369,15 +458,26 @@ namespace qm_ui_test
 		CUi m_Ui;
 		explicit CRealUiFixture(IAllocationResource *pPopupCallbackMemory = nullptr, IAllocationResource *pClipMemory = nullptr) :
 			m_Ui(pPopupCallbackMemory, pClipMemory) {}
-		CRealUiTestGraphics &Graphics() { return m_Graphics; }
+		CRealUiTestGraphics &Graphics() { return *UiGraphics(); }
 		// 真实 UI 环境默认挂动画运行时（生产 gameclient 恒挂）；动效等级
 		// 默认 0 时资格门仍禁动画，需要动画的测试显式开 FullMotion 并用
 		// AdvanceAnimFrame 同步驱动轨道时钟。
 		CUiV2AnimationRuntime m_AnimRuntime;
 		void AdvanceAnimFrame(float Dt = 1.0f / 60.0f) { m_AnimRuntime.Advance(Dt); }
+		// 依赖干净字形缓存/容器初始状态的套件覆写为 true，继续逐测创建 TextRender；
+		// 其余套件复用进程级共享实例（字体只加载一次）。判定必须在构造期完成，
+		// 因为 SetUp 已把共享 Graphics 作为设备注册进当测 Kernel。
+		virtual bool NeedsFreshTextRender() const { return false; }
 		virtual IInput *UiInput() { return nullptr; }
 		virtual IClient *UiClient() { return nullptr; }
-		virtual CRealUiTestGraphics *UiGraphics() { return &m_Graphics; }
+		virtual CRealUiTestGraphics *UiGraphics()
+		{
+			// 共享路径下默认测试必须读到真实设备（bundle 替身）的提交记录；覆写本函数的
+			// 子类走逐测路径、自带替身，不进入此分支（m_SharedText 恒为 false）。
+			if(m_SharedText && m_pSharedText != nullptr)
+				return &const_cast<CSharedRealUiText *>(m_pSharedText)->m_Graphics;
+			return &m_Graphics;
+		}
 
 		void SetUp() override
 		{
@@ -388,12 +488,25 @@ namespace qm_ui_test
 			g_Config.m_QmGaussianBlur = 0;
 			g_Config.m_QmTextRasterMode = 0;
 			g_Config.m_QmPerfEnabled = false;
+			// 默认实现可复用进程级共享字体引擎：真实 Graphics 替身的默认实例与 bundle
+			// 的替身共用同一对象，提交记录每测归零；覆写 UiGraphics() 的子类自带设备替身，
+			// 无法与共享实例的那台设备同时生效，继续走逐测创建与销毁的旧路径。
+			const bool UseSharedGraphics = !NeedsFreshTextRender() && UiGraphics() == &m_Graphics;
+			m_pSharedText = UseSharedGraphics ? SharedRealUiTextForTest() : nullptr;
+			m_SharedText = m_pSharedText != nullptr;
+			if(m_SharedText)
+			{
+				const_cast<CSharedRealUiText *>(m_pSharedText)->ResetSubmissionState();
+				m_TextInitialized = true;
+			}
 			m_Info.m_DeleteTestStorageFilesOnSuccess = false;
 			m_pStorage = m_Info.CreateTestStorage();
 			ASSERT_NE(m_pStorage, nullptr);
 			m_pEngineKernel.reset(IKernel::Create());
 			m_pConsole = CreateConsole(CFGFLAG_CLIENT);
 			auto *pGraphics = UiGraphics();
+			if(m_SharedText)
+				pGraphics = &const_cast<CSharedRealUiText *>(m_pSharedText)->m_Graphics;
 			pGraphics->m_pStorage = m_pStorage.get();
 			m_pEngineKernel->RegisterInterface<IConsole>(m_pConsole.get(), false);
 			m_pEngineKernel->RegisterInterface<IStorage>(m_pStorage.get(), false);
@@ -401,12 +514,20 @@ namespace qm_ui_test
 			m_pEngineKernel->RegisterInterface<IEngine>(&m_Engine, false);
 			IClient *pClient = UiClient() != nullptr ? UiClient() : &m_DefaultClient;
 			m_pEngineKernel->RegisterInterface<IClient>(pClient, false);
-			m_pText.reset(CreateEngineTextRender());
-			m_pEngineKernel->RegisterInterface<IEngineTextRender>(m_pText.get(), false);
-			ASSERT_TRUE(m_pText->Init());
-			m_TextInitialized = true;
-			ASSERT_TRUE(m_pText->LoadFonts());
-			m_pUiKernel = std::make_unique<CRealUiTestKernel>(pGraphics, m_pText.get(), UiInput(), UiClient());
+			if(m_SharedText)
+			{
+				m_pText = nullptr;
+			}
+			else
+			{
+				m_pText.reset(CreateEngineTextRender());
+				m_pEngineKernel->RegisterInterface<IEngineTextRender>(m_pText.get(), false);
+				ASSERT_TRUE(m_pText->Init());
+				m_TextInitialized = true;
+				ASSERT_TRUE(m_pText->LoadFonts());
+			}
+			IEngineTextRender *pTextRender = m_SharedText ? const_cast<CSharedRealUiText *>(m_pSharedText)->m_pText.get() : m_pText.get();
+			m_pUiKernel = std::make_unique<CRealUiTestKernel>(pGraphics, pTextRender, UiInput(), UiClient());
 			m_Ui.Init(m_pUiKernel.get());
 			m_Ui.SetQmAnimationRuntime(&m_AnimRuntime);
 			// 独立 UI 目标把提示生命周期隔离为可替换边界；启用标签解析，不创建真实 owner。
@@ -431,8 +552,10 @@ namespace qm_ui_test
 				CLineInput::Init(nullptr, nullptr, nullptr, nullptr);
 			}
 			CLineInput::SetTextInputAutoManaged(m_PreviousAutoManaged);
-			if(m_TextInitialized)
+			if(m_TextInitialized && !m_SharedText)
 				m_pText->Shutdown();
+			// 共享路径不 Shutdown（那会销毁全进程字形缓存）；提交记录在下个用例的
+			// SetUp 开头统一归零，此处无须清理。
 		}
 	};
 }

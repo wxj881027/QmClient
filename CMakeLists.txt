@@ -7295,6 +7295,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/settings/qm_graphics_mode_choice_test.cpp
       src/test/unit/qmclient/settings/qm_menu_settings_card_layout_migration_test.cpp
       src/test/integration/qmclient/ui/qm_popup_blur_scope_test.cpp
+      src/test/integration/qmclient/ui/qm_real_ui_fixture_reuse_test.cpp
       src/test/integration/qmclient/ui/qm_clip_suspend_test.cpp
       src/test/integration/qmclient/ui/qm_author_name_blur_test.cpp
       src/game/client/QmUi/QmAuthorName.cpp

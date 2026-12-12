@@ -19,6 +19,7 @@ namespace
 	class QmListBoxRowSpacing : public qm_ui_test::CRealUiFixture
 	{
 	protected:
+		bool NeedsFreshTextRender() const override { return true; }
 		qm_ui_test::CTestInput m_Input;
 		qm_ui_test::CTestUiClient m_Client;
 

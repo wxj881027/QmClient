@@ -39,6 +39,8 @@ namespace
 	class CInputFocusGlow : public qm_ui_test::CRealUiFixture
 	{
 	protected:
+		// 依赖干净字形缓存，逐测创建 TextRender。
+		bool NeedsFreshTextRender() const override { return true; }
 		qm_ui_test::CTestInput m_Input;
 		qm_ui_test::CTestUiClient m_Client;
 		CLineInputBuffered<128> m_Search;

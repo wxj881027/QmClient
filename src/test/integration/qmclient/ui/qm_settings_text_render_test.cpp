@@ -5,7 +5,12 @@
 
 namespace
 {
-	using QmSettingsTextRender = qm_ui_test::CRealUiFixture;
+	// 该文件直接以基类作 TEST_F fixture；它断言字形上传字节数，依赖干净缓存。
+	class QmSettingsTextRender : public qm_ui_test::CRealUiFixture
+	{
+	protected:
+		bool NeedsFreshTextRender() const override { return true; }
+	};
 }
 
 TEST_F(QmSettingsTextRender, LabelAndPreviewReuseDrawsInsideSettingsOnly)
