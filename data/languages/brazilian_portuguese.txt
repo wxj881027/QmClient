@@ -1131,7 +1131,7 @@ Appearance of help bubbles
 == Aparência dos balões de ajuda
 
 Append Qia to my name after replying
-== Append Qia to my name after replying
+== Adicionar “恰” ao fim do meu nome depois de responder
 
 Append saved word list chunk
 == Adicionar trecho salvo da lista
@@ -1476,7 +1476,7 @@ Auto-create CSV on game end
 == Criar CSV automaticamente ao fim do jogo
 
 Auto-enable after joining
-== Auto-enable after joining
+== Ativar automaticamente ao entrar
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == Ativar automaticamente a proteção contra morte após esses minutos na partida (0 = nunca)
@@ -1602,7 +1602,7 @@ Automatically re-join team 0 after finish (only if unlocked).
 == Reentrar automaticamente no time 0 após terminar (apenas se desbloqueado)
 
 Automatically reconnect when the server does not send map info after connecting
-== Automatically reconnect when the server does not send map info after connecting
+== Reconectar automaticamente se o servidor não enviar informações do mapa após a conexão
 
 Automatically record demos
 == Gravar demos automaticamente
@@ -1644,7 +1644,7 @@ Avg %.*f   ↓ %.*f   ↑ %.*f
 == Média %.*f   ↓ %.*f   ↑ %.*f
 
 Avoid accidental use of the kill command after crossing the start line.
-== Avoid accidental use of the kill command after crossing the start line.
+== Evita o uso acidental do comando kill após cruzar a linha de partida.
 
 Axiom API returned an error
 == A API do Axiom retornou um erro
@@ -2685,7 +2685,7 @@ Choose when recording starts and how demos are named; playback speed and camera 
 == Escolha quando a gravação começa e como as demos são nomeadas; velocidade de reprodução e câmera automática são opções à parte.
 
 Choose whether to lock the kill key or let it through after several quick presses.
-== Choose whether to lock the kill key or let it through after several quick presses.
+== Escolha entre bloquear a tecla de suicídio ou permitir a ação após pressioná-la várias vezes em rápida sucessão.
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Escolha quais partes recebem o arco-íris e ajuste a velocidade e a saturação como preferir.
@@ -3237,7 +3237,7 @@ Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
 Configure moving tile and water prediction, automatic login, and website access for Axiom.
-== Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Configure a previsão de movimento de blocos e água, o login automático e o acesso ao site do Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -3315,7 +3315,7 @@ Confirm quit after game end (minutes, -1 off, 0 always)
 == Confirmar saída após fim da partida (minutos, -1 desligado, 0 sempre)
 
 Confirm with repeated presses
-== Confirm with repeated presses
+== Confirmar com toques repetidos
 
 Conic Bezier
 == Bézier cônica
@@ -4776,10 +4776,10 @@ Drag to reorder; right-click or use the gear to manage
 == Arraste para reordenar; clique direito ou engrenagem para gerenciar
 
 Drag to the other list to hide this option
-== Drag to the other list to hide this option
+== Arraste para a outra lista para ocultar esta opção
 
 Drag to the other list to include this option
-== Drag to the other list to include this option
+== Arraste para a outra lista para mostrar esta opção
 
 Dragger Inner Color
 == Cor interna do arrastador
@@ -5517,7 +5517,7 @@ Enable mod weapon on %d: %s
 == Ativar arma de mod no %d: %s
 
 Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
-== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Ative a previsão de entidades móveis ou exiba blocos móveis na camada de entidades. Ative o login automático para inserir senhas diferentes para a conta principal e o dummy. No site do Axiom, você pode criar uma conta e recuperar a senha.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == Habilitar backend MySQL em vez de SQLite (fallback para sv_sqlite_file quando nenhum servidor MySQL estiver acessível)
@@ -8346,10 +8346,10 @@ Join Tutorial Server
 == Entrar no Servidor Tutorial
 
 Join watchdog automatic reconnect attempts before giving up
-== Join watchdog automatic reconnect attempts before giving up
+== Máximo de tentativas de reconexão automática ao entrar no servidor
 
 Join watchdog timeout before reconnecting (milliseconds)
-== Join watchdog timeout before reconnecting (milliseconds)
+== Tempo de espera antes de reconectar ao entrar no servidor (milissegundos)
 
 Join, version, rules, and help messages stay in chat instead of popups
 == Mensagens de entrada, versão, regras e ajuda ficam no chat em vez de pop-ups
@@ -8616,7 +8616,7 @@ Laser fire
 == Disparo de laser
 
 Laser glow intensity (0-80)
-== Laser glow intensity (0-80)
+== Intensidade do brilho do laser (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == Transparência do laser (0=totalmente transparente, 100=opaco)
@@ -9747,13 +9747,13 @@ Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 =
 == Somente mobile: copiar o relatório de falha para Downloads/QmClient na próxima inicialização (0 = manter dentro do sandbox do aplicativo)
 
 Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
-== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Apenas em dispositivos móveis. Usa este dispositivo como cliente espectador. O cliente entra automaticamente como espectador, ignora os comandos de jogo e ativa os controles de espectador para dispositivos móveis. O efeito é imediato.
 
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == Câmera de espectador móvel: 0=joystick, 1=arrastar a visão
 
 Mobile spectator client
-== Mobile spectator client
+== Cliente espectador para dispositivos móveis
 
 Mode
 == Modo
@@ -10791,7 +10791,7 @@ One key can hold several commands, so remove single entries under "Bound functio
 == Uma tecla pode ter vários comandos, então remova entradas individuais em Funções atribuídas em vez de limpar a tecla.
 
 One-key toggle
-== One-key toggle
+== Alternar com uma tecla
 
 Online
 == Online
@@ -11454,7 +11454,7 @@ Pie menu opening and closing effects
 == Efeitos de abertura e fechamento do menu radial
 
 Pie menu preview
-== Pie menu preview
+== Prévia do menu radial
 
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Lista de nomes do menu radial (| separa entradas; principal,dummy renomeia ambos)
@@ -12027,7 +12027,7 @@ Press a key…
 == Pressione uma tecla…
 
 Press Ctrl+Z to undo and Ctrl+Y to redo
-== Press Ctrl+Z to undo and Ctrl+Y to redo
+== Pressione Ctrl+Z para desfazer e Ctrl+Y para refazer
 
 Press ESC to close. Watch the scale-in spring on open.
 == Pressione ESC para fechar. Observe a animação elástica de escala ao abrir.
@@ -12042,7 +12042,7 @@ Press window
 == Janela de toques
 
 Press your kill key %d times quickly to confirm
-== Press your kill key %d times quickly to confirm
+== Pressione a tecla de suicídio %d vezes rapidamente para confirmar
 
 Pressed hammer icon color
 == Cor do ícone do martelo pressionado
@@ -12078,10 +12078,10 @@ Pressed: Something hookable
 == Ao pressionar: Algo engatável
 
 Presses needed to confirm a kill (at most 0.5 seconds between presses)
-== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Toques necessários para confirmar o suicídio (no máximo 0,5 segundo entre toques)
 
 Presses to confirm
-== Presses to confirm
+== Toques para confirmar
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == Pressionar a tecla de novo sai da divisão e ambos os Tees voltam ao time definido em time ao sair da divisão solo.
@@ -12354,7 +12354,7 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 == Substituição de perfil ProRes: -1=auto (4444 para 4:4:4, HQ nos demais), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
 Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
-== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Evita o uso acidental do comando kill após cruzar a linha de partida. A reinicialização da prática rápida tem prioridade.
 
 Protect names and skins while streaming
 == Proteger nomes e skins durante transmissão
@@ -12363,13 +12363,13 @@ Protection mode
 == Modo de proteção
 
 Protection off key
-== Protection off key
+== Tecla para desativar a proteção
 
 Protection on key
-== Protection on key
+== Tecla para ativar a proteção
 
 Protection only applies after crossing the start line. Fast practice still resets normally.
-== Protection only applies after crossing the start line. Fast practice still resets normally.
+== A proteção só se aplica após cruzar a linha de partida. A prática rápida continua reiniciando normalmente.
 
 PTT release delay (ms)
 == Atraso de liberação do PTT (ms)
@@ -12930,7 +12930,7 @@ Region
 == Região
 
 Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
-== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Cadastre-se no site do Axiom antes de inserir as senhas. Use a previsão de entidades móveis no Axiom e desative-a se houver problemas.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == Registrar servidor no servidor mestre para lista pública, aceita protocolos separados por vírgula, ex. 'ipv4,ipv6'
@@ -14196,16 +14196,16 @@ Self-kill on
 == Ativar morte própria
 
 Self-kill protection disabled
-== Self-kill protection disabled
+== Proteção contra morte desativada
 
 Self-kill protection enabled
-== Self-kill protection enabled
+== Proteção contra morte ativada
 
 Self-kill protection enabled automatically
 == Proteção contra morte ativada automaticamente
 
 Self-kill protection mode (0 = locked, 1 = repeated presses)
-== Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Modo de proteção contra morte (0 = bloqueio, 1 = confirmação com toques repetidos)
 
 Send & Receive
 == Enviar e Receber
@@ -14271,7 +14271,7 @@ Separate Dynamic Island
 == Separar Dynamic Island
 
 Separate enter and leave keys
-== Separate enter and leave keys
+== Teclas diferentes para entrar e sair
 
 Separate with commas
 == Separe com vírgulas
@@ -16080,13 +16080,13 @@ Solo split key
 == Tecla de divisão solo
 
 Solo split key layout (0: one key, 1: separate enter and leave keys)
-== Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Teclas da divisão solo (0 = uma tecla, 1 = teclas diferentes para entrar e sair)
 
 Solo split leave key
 == Tecla para sair da divisão solo
 
 Solo split toggle key
-== Solo split toggle key
+== Tecla para alternar a divisão solo
 
 Some fonts could not be loaded. Check the local console for details.
 == Algumas fontes não puderam ser carregadas. Verifique o console local para detalhes.
@@ -17223,7 +17223,7 @@ The auth level you need to tele others
 == Nível de autorização necessário para teleportar outros jogadores
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
-== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== A contagem para a ativação automática começa ao entrar no mapa. A reinicialização da prática rápida e os comandos do servidor continuam funcionando.
 
 The bind menu is full.
 == O menu de binds está cheio.
@@ -18057,13 +18057,13 @@ transmits your player name to info.ddnet.org
 == transmite seu nome de jogador para info.ddnet.org
 
 Treat this device as a spectator client
-== Treat this device as a spectator client
+== Usar este dispositivo como cliente espectador
 
 Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
-== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Use este dispositivo apenas para assistir. O cliente entra automaticamente como espectador, ignora os comandos de jogo e usa os controles de espectador para dispositivos móveis. O efeito é imediato.
 
 Treats this phone or tablet as a spectator-only client.
-== Treats this phone or tablet as a spectator-only client.
+== Usa este celular ou tablet apenas como cliente espectador.
 
 Trigger key
 == Tecla de gatilho
@@ -18117,7 +18117,7 @@ Tuning parameter
 == Parâmetro de ajuste
 
 Turn it off to play normally; the switch applies immediately without restarting the client.
-== Turn it off to play normally; the switch applies immediately without restarting the client.
+== Desative esta opção para jogar normalmente. A mudança é imediata e não requer reiniciar o cliente.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Desative “Mostrar fantasma do mundo principal” para ocultar todos os Tees do servidor, incluindo os dos outros jogadores. Com a opção ativada, ajuste a visibilidade deles na barra de opacidade. Em “Controles”, abra “Prática rápida” para atribuir teclas aos comandos do menu de prática.
@@ -18189,7 +18189,7 @@ Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow h
 == Ative o brilho dos Tees da equipe e ajuste intensidade e tamanho do halo; o brilho da equipe 0 cuida de quem está sem equipe.
 
 Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
-== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Em Configurações → Controles, ative “Usar este dispositivo como cliente espectador”. O cliente entra automaticamente como espectador, ignora os comandos de jogo e exibe os controles de espectador para dispositivos móveis.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == Ative a animação ao trocar de arma ou o giro ao recarregar, escolha um alcance da animação e ajuste duração, distância e rotação.

@@ -1131,7 +1131,7 @@ Appearance of help bubbles
 == 도움말 말풍선 모양
 
 Append Qia to my name after replying
-== Append Qia to my name after replying
+== 답장 후 내 이름 끝에 ‘恰’ 추가
 
 Append saved word list chunk
 == 저장된 단어 목록 조각 추가
@@ -1476,7 +1476,7 @@ Auto-create CSV on game end
 == 게임 종료 시 CSV 자동 생성
 
 Auto-enable after joining
-== Auto-enable after joining
+== 접속 후 자동으로 켜기
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == 게임 참가 후 몇 분 뒤에 자살 보호를 자동으로 켤지 (0 = 자동으로 켜지 않음)
@@ -1602,7 +1602,7 @@ Automatically re-join team 0 after finish (only if unlocked).
 == 완주 후 자동으로 0팀 재가입 (잠금 해제된 경우에만)
 
 Automatically reconnect when the server does not send map info after connecting
-== Automatically reconnect when the server does not send map info after connecting
+== 접속 후 서버에서 맵 정보를 보내지 않으면 자동으로 재접속
 
 Automatically record demos
 == 데모 자동 녹화
@@ -1644,7 +1644,7 @@ Avg %.*f   ↓ %.*f   ↑ %.*f
 == 평균 %.*f   ↓ %.*f   ↑ %.*f
 
 Avoid accidental use of the kill command after crossing the start line.
-== Avoid accidental use of the kill command after crossing the start line.
+== 출발선을 지난 후 실수로 자살 명령을 실행하지 않도록 합니다.
 
 Axiom API returned an error
 == Axiom API에서 오류를 반환했습니다
@@ -2685,7 +2685,7 @@ Choose when recording starts and how demos are named; playback speed and camera 
 == 녹화 시작 시점과 데모 이름을 붙이는 방식을 고릅니다. 재생 속도와 카메라 추적은 따로 설정합니다.
 
 Choose whether to lock the kill key or let it through after several quick presses.
-== Choose whether to lock the kill key or let it through after several quick presses.
+== 자살 키를 잠그거나 빠르게 여러 번 눌러야 자살할 수 있도록 설정합니다.
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 무지개 효과를 적용할 부분을 선택하고 속도와 채도를 원하는 대로 조정하세요.
@@ -3237,7 +3237,7 @@ Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
 Configure moving tile and water prediction, automatic login, and website access for Axiom.
-== Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Axiom의 움직이는 타일 및 물 예측, 자동 로그인과 웹사이트 접속을 설정합니다.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -3315,7 +3315,7 @@ Confirm quit after game end (minutes, -1 off, 0 always)
 == 게임 종료 후 종료 확인 (분, -1=끄기, 0=항상)
 
 Confirm with repeated presses
-== Confirm with repeated presses
+== 연속 입력으로 확인
 
 Conic Bezier
 == 원뿔 베지어
@@ -4776,10 +4776,10 @@ Drag to reorder; right-click or use the gear to manage
 == 드래그하여 순서 변경. 마우스 오른쪽 버튼이나 톱니바퀴로 관리
 
 Drag to the other list to hide this option
-== Drag to the other list to hide this option
+== 이 옵션을 숨기려면 다른 목록으로 드래그하세요
 
 Drag to the other list to include this option
-== Drag to the other list to include this option
+== 이 옵션을 표시하려면 다른 목록으로 드래그하세요
 
 Dragger Inner Color
 == 드래거 내부 색상
@@ -5517,7 +5517,7 @@ Enable mod weapon on %d: %s
 == %d 에서 모드 무기 활성화: %s
 
 Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
-== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== 움직이는 엔티티를 예측하거나 엔티티 레이어에 움직이는 타일을 표시할 수 있습니다. 자동 로그인을 켜면 본 계정과 더미의 비밀번호를 따로 입력할 수 있습니다. 계정 등록과 비밀번호 복구는 Axiom 웹사이트에서 할 수 있습니다.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == SQLite 대신 MySQL 백엔드 활성화 (MySQL 서버에 연결할 수 없을 때 sv_sqlite_file 으로 폴백)
@@ -8346,10 +8346,10 @@ Join Tutorial Server
 == 튜토리얼 서버 접속
 
 Join watchdog automatic reconnect attempts before giving up
-== Join watchdog automatic reconnect attempts before giving up
+== 서버 접속 감시 중 자동 재접속을 시도할 최대 횟수
 
 Join watchdog timeout before reconnecting (milliseconds)
-== Join watchdog timeout before reconnecting (milliseconds)
+== 서버 접속 감시 중 재접속까지 기다리는 시간(밀리초)
 
 Join, version, rules, and help messages stay in chat instead of popups
 == 입장, 버전, 규칙 및 도움말 메시지가 팝업 대신 채팅에 표시됩니다
@@ -8616,7 +8616,7 @@ Laser fire
 == 레이저 발사
 
 Laser glow intensity (0-80)
-== Laser glow intensity (0-80)
+== 레이저 광선 강도 (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == 레이저 반투명도 (0=완전 투명, 100=불투명)
@@ -9747,13 +9747,13 @@ Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 =
 == 모바일 전용: 다음 실행 시 충돌 보고서를 Downloads/QmClient로 복사합니다 (0 = 앱 샌드박스 안에 보관)
 
 Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
-== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== 모바일 전용입니다. 이 기기를 관전 클라이언트로 사용합니다. 자동으로 관전에 참여하고 게임 플레이 입력을 무시하며 모바일 관전 조작을 활성화합니다. 즉시 적용됩니다.
 
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == 모바일 관전 카메라: 0=조이스틱, 1=화면 드래그
 
 Mobile spectator client
-== Mobile spectator client
+== 모바일 관전 클라이언트
 
 Mode
 == 모드
@@ -10791,7 +10791,7 @@ One key can hold several commands, so remove single entries under "Bound functio
 == 키 하나에 명령을 여러 개 둘 수 있으니, 키를 통째로 지우지 말고 지정된 기능에서 하나씩 삭제하세요.
 
 One-key toggle
-== One-key toggle
+== 키 하나로 전환
 
 Online
 == 온라인
@@ -11454,7 +11454,7 @@ Pie menu opening and closing effects
 == 원형 메뉴 열기 및 닫기 효과
 
 Pie menu preview
-== Pie menu preview
+== 원형 메뉴 미리보기
 
 Pie menu rename list (| separates entries; main,dummy renames both)
 == 파이 메뉴 이름 변경 목록 (|로 항목 구분; 본체이름,더미이름으로 둘 다 변경)
@@ -12027,7 +12027,7 @@ Press a key…
 == 키를 누르세요…
 
 Press Ctrl+Z to undo and Ctrl+Y to redo
-== Press Ctrl+Z to undo and Ctrl+Y to redo
+== Ctrl+Z로 실행 취소, Ctrl+Y로 다시 실행
 
 Press ESC to close. Watch the scale-in spring on open.
 == ESC를 눌러 닫으십시오. 열 때 스케일 인 스프링 애니메이션을 확인하십시오.
@@ -12042,7 +12042,7 @@ Press window
 == 연속 입력 시간
 
 Press your kill key %d times quickly to confirm
-== Press your kill key %d times quickly to confirm
+== 자살 키를 빠르게 %d번 눌러 확인하세요
 
 Pressed hammer icon color
 == 해머를 누를 때 아이콘 색상
@@ -12078,10 +12078,10 @@ Pressed: Something hookable
 == 누른 후: 걸 수 있는 대상
 
 Presses needed to confirm a kill (at most 0.5 seconds between presses)
-== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== 자살 확인에 필요한 연속 입력 횟수(입력 간격 최대 0.5초)
 
 Presses to confirm
-== Presses to confirm
+== 확인에 필요한 입력 횟수
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == 키를 다시 누르면 분할이 해제되고 두 Tee 모두 솔로 분할 종료 시 팀 설정에서 고른 팀으로 돌아갑니다.
@@ -12354,7 +12354,7 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 == ProRes 프로필 재정의: -1=자동 (4:4:4는 4444, 그 외는 HQ), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
 Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
-== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== 출발선을 지난 후 실수로 자살 명령을 실행하지 않도록 합니다. 빠른 연습 초기화가 우선 적용됩니다.
 
 Protect names and skins while streaming
 == 스트리밍 중 이름과 스킨 보호
@@ -12363,13 +12363,13 @@ Protection mode
 == 보호 모드
 
 Protection off key
-== Protection off key
+== 보호 끄기 키
 
 Protection on key
-== Protection on key
+== 보호 켜기 키
 
 Protection only applies after crossing the start line. Fast practice still resets normally.
-== Protection only applies after crossing the start line. Fast practice still resets normally.
+== 보호는 출발선을 지난 후에만 적용됩니다. 빠른 연습 초기화는 평소처럼 작동합니다.
 
 PTT release delay (ms)
 == PTT 해제 지연 (밀리초)
@@ -12930,7 +12930,7 @@ Region
 == 지역
 
 Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
-== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== 비밀번호를 입력하기 전에 Axiom 웹사이트에서 계정을 등록하세요. 움직이는 엔티티 예측은 Axiom 서버에서 사용하고 문제가 발생하면 끄세요.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == 공개 목록을 위해 마스터 서버에 서버 등록, 쉼표로 구분된 프로토콜 허용 (예: 'ipv4,ipv6')
@@ -14196,16 +14196,16 @@ Self-kill on
 == 자살 켜기
 
 Self-kill protection disabled
-== Self-kill protection disabled
+== 자살 보호가 꺼졌습니다
 
 Self-kill protection enabled
-== Self-kill protection enabled
+== 자살 보호가 켜졌습니다
 
 Self-kill protection enabled automatically
 == 자살 보호가 자동으로 켜졌습니다
 
 Self-kill protection mode (0 = locked, 1 = repeated presses)
-== Self-kill protection mode (0 = locked, 1 = repeated presses)
+== 자살 보호 모드(0 = 잠금, 1 = 연속 입력으로 확인)
 
 Send & Receive
 == 보내기 및 받기
@@ -14271,7 +14271,7 @@ Separate Dynamic Island
 == 다이나믹 아일랜드 분리
 
 Separate enter and leave keys
-== Separate enter and leave keys
+== 입장 키와 퇴장 키 분리
 
 Separate with commas
 == 쉼표로 구분
@@ -16080,13 +16080,13 @@ Solo split key
 == 솔로 스플릿 키
 
 Solo split key layout (0: one key, 1: separate enter and leave keys)
-== Solo split key layout (0: one key, 1: separate enter and leave keys)
+== 솔로 스플릿 키 배치(0 = 키 하나로 전환, 1 = 입장 키와 퇴장 키 분리)
 
 Solo split leave key
 == 솔로 스플릿 퇴장 키
 
 Solo split toggle key
-== Solo split toggle key
+== 솔로 스플릿 전환 키
 
 Some fonts could not be loaded. Check the local console for details.
 == 일부 글꼴을 불러올 수 없습니다. 자세한 내용은 로컬 콘솔을 확인하세요.
@@ -17223,7 +17223,7 @@ The auth level you need to tele others
 == 다른 플레이어를 순간이동시키는 데 필요한 권한 레벨
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
-== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== 맵에 들어가면 자동 활성화까지의 대기 시간이 시작됩니다. 빠른 연습 초기화와 서버 명령은 계속 사용할 수 있습니다.
 
 The bind menu is full.
 == 바인드 메뉴가 가득 찼습니다.
@@ -18057,13 +18057,13 @@ transmits your player name to info.ddnet.org
 == 플레이어 이름을 info.ddnet.org로 전송합니다
 
 Treat this device as a spectator client
-== Treat this device as a spectator client
+== 이 기기를 관전 클라이언트로 사용
 
 Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
-== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== 이 기기를 관전 전용 클라이언트로 사용합니다. 자동으로 관전에 참여하고 게임 플레이 입력을 무시하며 모바일 관전 조작을 사용합니다. 즉시 적용됩니다.
 
 Treats this phone or tablet as a spectator-only client.
-== Treats this phone or tablet as a spectator-only client.
+== 이 휴대전화나 태블릿을 관전 전용 클라이언트로 사용합니다.
 
 Trigger key
 == 트리거 키
@@ -18117,7 +18117,7 @@ Tuning parameter
 == 튜닝 매개변수
 
 Turn it off to play normally; the switch applies immediately without restarting the client.
-== Turn it off to play normally; the switch applies immediately without restarting the client.
+== 끄면 정상적으로 플레이할 수 있습니다. 클라이언트를 다시 시작하지 않아도 즉시 적용됩니다.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == “메인 월드 고스트 표시”를 끄면 다른 플레이어를 포함해 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 잘 보일지 조절할 수 있습니다. “조작”에서 “빠른 연습”을 열어 연습 메뉴 명령에 키를 지정하세요.
@@ -18189,7 +18189,7 @@ Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow h
 == 팀 Tee 발광을 켜고 팀 Tee 발광 강도와 팀 Tee 후광 크기를 설정하세요. 팀 0 발광은 팀이 없는 플레이어를 담당합니다.
 
 Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
-== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== 설정 → 조작에서 ‘이 기기를 관전 클라이언트로 사용’을 켜면 자동으로 관전에 참여하고 게임 플레이 입력을 무시하며 모바일 관전 조작을 표시합니다.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == 무기 교체 애니메이션 또는 재장전 시 뒤집기 애니메이션을 켜고, 애니메이션 범위를 고른 뒤 길이·거리·회전을 조절하세요.

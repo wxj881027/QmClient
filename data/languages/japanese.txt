@@ -1131,7 +1131,7 @@ Appearance of help bubbles
 == ヘルプ吹き出しの外観
 
 Append Qia to my name after replying
-== Append Qia to my name after replying
+== 返信後に自分の名前の末尾に「恰」を付ける
 
 Append saved word list chunk
 == 保存済み単語リストの断片を追加
@@ -1476,7 +1476,7 @@ Auto-create CSV on game end
 == ゲーム終了時に CSV を自動作成
 
 Auto-enable after joining
-== Auto-enable after joining
+== 参加後に自動で有効化
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == ゲーム参加から何分後に自殺保護を自動で有効にするか（0 = 自動で有効にしない）
@@ -1602,7 +1602,7 @@ Automatically re-join team 0 after finish (only if unlocked).
 == 完走後に自動でチーム 0 に再参加（ロック解除時のみ）
 
 Automatically reconnect when the server does not send map info after connecting
-== Automatically reconnect when the server does not send map info after connecting
+== 接続後にサーバーからマップ情報が届かない場合は自動で再接続する
 
 Automatically record demos
 == デモを自動録画
@@ -1644,7 +1644,7 @@ Avg %.*f   ↓ %.*f   ↑ %.*f
 == 平均 %.*f   ↓ %.*f   ↑ %.*f
 
 Avoid accidental use of the kill command after crossing the start line.
-== Avoid accidental use of the kill command after crossing the start line.
+== スタートラインを越えた後に誤って自殺コマンドを実行するのを防ぎます。
 
 Axiom API returned an error
 == Axiom API がエラーを返しました
@@ -2685,7 +2685,7 @@ Choose when recording starts and how demos are named; playback speed and camera 
 == 録画を始めるタイミングとデモの命名方法を選びます。再生速度とカメラ追従は別項目です。
 
 Choose whether to lock the kill key or let it through after several quick presses.
-== Choose whether to lock the kill key or let it through after several quick presses.
+== 自殺キーをロックするか、指定回数の連打で自殺できるようにするかを選びます。
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 虹色を適用する部分を選び、速度と彩度を好みに合わせて調整します。
@@ -3237,7 +3237,7 @@ Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
 Configure moving tile and water prediction, automatic login, and website access for Axiom.
-== Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Axiom の移動タイルと移動する水の予測、自動ログイン、公式サイトへのアクセスを設定します。
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -3315,7 +3315,7 @@ Confirm quit after game end (minutes, -1 off, 0 always)
 == ゲーム終了後の終了確認（分、-1 でオフ、0 で常時）
 
 Confirm with repeated presses
-== Confirm with repeated presses
+== 連打で確定
 
 Conic Bezier
 == 円錐ベジェ
@@ -4776,10 +4776,10 @@ Drag to reorder; right-click or use the gear to manage
 == ドラッグで並べ替え。右クリックまたは歯車で管理
 
 Drag to the other list to hide this option
-== Drag to the other list to hide this option
+== この項目を非表示にするには、もう一方のリストにドラッグします
 
 Drag to the other list to include this option
-== Drag to the other list to include this option
+== この項目を表示するには、もう一方のリストにドラッグします
 
 Dragger Inner Color
 == ドラッガー内側の色
@@ -5517,7 +5517,7 @@ Enable mod weapon on %d: %s
 == %d で mod 武器を有効化：%s
 
 Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
-== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== 移動エンティティの予測を有効にするか、エンティティレイヤーに移動タイルを表示できます。自動ログインを有効にすると、メインとダミーのパスワードを個別に入力できます。アカウント登録とパスワードの再設定は Axiom 公式サイトで行えます。
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == SQLite の代わりに MySQL バックエンドを有効にする（MySQL サーバーに接続できない場合は sv_sqlite_file にフォールバック）
@@ -8346,10 +8346,10 @@ Join Tutorial Server
 == チュートリアルサーバーに参加
 
 Join watchdog automatic reconnect attempts before giving up
-== Join watchdog automatic reconnect attempts before giving up
+== サーバー参加時の監視による自動再接続の上限回数
 
 Join watchdog timeout before reconnecting (milliseconds)
-== Join watchdog timeout before reconnecting (milliseconds)
+== サーバー参加時に再接続まで待つ時間（ミリ秒）
 
 Join, version, rules, and help messages stay in chat instead of popups
 == 参加、バージョン、ルール、ヘルプメッセージはポップアップではなくチャットに残ります
@@ -8616,7 +8616,7 @@ Laser fire
 == レーザー発射
 
 Laser glow intensity (0-80)
-== Laser glow intensity (0-80)
+== レーザーのグロー強度 (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == レーザーの半透明度 (0=完全透明, 100=不透明)
@@ -9747,13 +9747,13 @@ Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 =
 == モバイルのみ：次回起動時にクラッシュレポートを Downloads/QmClient にコピーします（0 = アプリのサンドボックス内に保持）
 
 Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
-== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== モバイル専用です。この端末を観戦用クライアントとして使用します。自動で観戦に参加し、プレイ操作を無視してモバイル用の観戦操作を有効にします。すぐに反映されます。
 
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == モバイル観戦のカメラ操作：0=ジョイスティック、1=画面ドラッグ
 
 Mobile spectator client
-== Mobile spectator client
+== モバイル観戦クライアント
 
 Mode
 == モード
@@ -10791,7 +10791,7 @@ One key can hold several commands, so remove single entries under "Bound functio
 == 1 つのキーに複数のコマンドを割り当てられるので、キーを丸ごと消さず割り当て済みの機能で個別に削除します。
 
 One-key toggle
-== One-key toggle
+== 単一キーで切り替え
 
 Online
 == オンライン
@@ -11454,7 +11454,7 @@ Pie menu opening and closing effects
 == 円形メニューの開閉エフェクト
 
 Pie menu preview
-== Pie menu preview
+== 円形メニューのプレビュー
 
 Pie menu rename list (| separates entries; main,dummy renames both)
 == パイメニュー名前変更リスト（| で項目を区切る。メイン名,ダミー名で両方を変更）
@@ -12027,7 +12027,7 @@ Press a key…
 == キーを押してください…
 
 Press Ctrl+Z to undo and Ctrl+Y to redo
-== Press Ctrl+Z to undo and Ctrl+Y to redo
+== Ctrl+Z で元に戻し、Ctrl+Y でやり直します
 
 Press ESC to close. Watch the scale-in spring on open.
 == ESCで閉じます。開くときのスケールインスプリングを確認してください。
@@ -12042,7 +12042,7 @@ Press window
 == 連打ウィンドウ
 
 Press your kill key %d times quickly to confirm
-== Press your kill key %d times quickly to confirm
+== 自殺キーをすばやく %d 回押して確定
 
 Pressed hammer icon color
 == ハンマー押下時のアイコン色
@@ -12078,10 +12078,10 @@ Pressed: Something hookable
 == 押下時：フック可能なもの
 
 Presses needed to confirm a kill (at most 0.5 seconds between presses)
-== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== 自殺の確定に必要な連打回数（間隔は最大 0.5 秒）
 
 Presses to confirm
-== Presses to confirm
+== 確定に必要な回数
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == もう一度キーを押すと分割を解除し、両方の Tee はソロ分割終了時のチーム設定で選んだチームに戻ります。
@@ -12354,7 +12354,7 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 == ProRes プロファイル上書き: -1=自動（4:4:4 は 4444、その他は HQ）、0=Proxy、1=LT、2=422、3=HQ、4=4444、5=4444XQ
 
 Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
-== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== スタートラインを越えた後に誤って自殺コマンドを実行するのを防ぎます。高速プラクティスのリセットが優先されます。
 
 Protect names and skins while streaming
 == 配信時に名前とスキンを保護
@@ -12363,13 +12363,13 @@ Protection mode
 == 保護モード
 
 Protection off key
-== Protection off key
+== 保護を無効にするキー
 
 Protection on key
-== Protection on key
+== 保護を有効にするキー
 
 Protection only applies after crossing the start line. Fast practice still resets normally.
-== Protection only applies after crossing the start line. Fast practice still resets normally.
+== 保護はスタートラインを越えた後のみ有効です。高速プラクティスは通常どおりリセットできます。
 
 PTT release delay (ms)
 == PTT 解放遅延（ミリ秒）
@@ -12930,7 +12930,7 @@ Region
 == 地域
 
 Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
-== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== パスワードを入力する前に Axiom 公式サイトで登録してください。移動エンティティの予測は Axiom で使用し、問題が起きたら無効にしてください。
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == 公開リスト用にマスターサーバーにサーバーを登録、カンマ区切りのプロトコルを受け入れます。例: 'ipv4,ipv6'
@@ -14196,16 +14196,16 @@ Self-kill on
 == 自殺を有効化
 
 Self-kill protection disabled
-== Self-kill protection disabled
+== 自殺保護を無効にしました
 
 Self-kill protection enabled
-== Self-kill protection enabled
+== 自殺保護を有効にしました
 
 Self-kill protection enabled automatically
 == 自殺保護が自動で有効になりました
 
 Self-kill protection mode (0 = locked, 1 = repeated presses)
-== Self-kill protection mode (0 = locked, 1 = repeated presses)
+== 自殺保護モード（0 = ロック、1 = 連打で確定）
 
 Send & Receive
 == 送受信
@@ -14271,7 +14271,7 @@ Separate Dynamic Island
 == Dynamic Island から分離
 
 Separate enter and leave keys
-== Separate enter and leave keys
+== 参加と退出に別々のキーを使用
 
 Separate with commas
 == カンマで区切る
@@ -16080,13 +16080,13 @@ Solo split key
 == ソロスプリットキー
 
 Solo split key layout (0: one key, 1: separate enter and leave keys)
-== Solo split key layout (0: one key, 1: separate enter and leave keys)
+== ソロスプリットのキー配置（0 = 単一キーで切り替え、1 = 参加と退出に別々のキーを使用）
 
 Solo split leave key
 == ソロスプリット退出キー
 
 Solo split toggle key
-== Solo split toggle key
+== ソロスプリット切り替えキー
 
 Some fonts could not be loaded. Check the local console for details.
 == 一部のフォントを読み込めませんでした。詳細はローカルコンソールを確認してください。
@@ -17223,7 +17223,7 @@ The auth level you need to tele others
 == 他のプレイヤーをテレポートさせるのに必要な権限レベル
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
-== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== マップに入った時点から自動有効化までの時間を計ります。高速プラクティスのリセットとサーバーコマンドは引き続き使えます。
 
 The bind menu is full.
 == バインドメニューがいっぱいです。
@@ -18057,13 +18057,13 @@ transmits your player name to info.ddnet.org
 == プレイヤー名を info.ddnet.org に送信します
 
 Treat this device as a spectator client
-== Treat this device as a spectator client
+== この端末を観戦用クライアントとして使用する
 
 Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
-== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== この端末を観戦専用クライアントとして使用します。自動で観戦に参加し、プレイ操作を無視してモバイル用の観戦操作を使用します。すぐに反映されます。
 
 Treats this phone or tablet as a spectator-only client.
-== Treats this phone or tablet as a spectator-only client.
+== このスマートフォンまたはタブレットを観戦専用クライアントとして使用します。
 
 Trigger key
 == トリガーキー
@@ -18117,7 +18117,7 @@ Tuning parameter
 == 調整パラメーター
 
 Turn it off to play normally; the switch applies immediately without restarting the client.
-== Turn it off to play normally; the switch applies immediately without restarting the client.
+== 無効にすると通常どおりプレイできます。クライアントの再起動は不要で、すぐに反映されます。
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンのときは不透明度スライダーで見え方を調整できます。「コントロール」の「高速プラクティス」で練習メニューのコマンドにキーを割り当てられます。
@@ -18189,7 +18189,7 @@ Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow h
 == チーム Tee の発光をオンにし、チーム Tee の発光強度と光輪サイズを設定します。チーム 0 のグローはチームなしのプレイヤーを扱います。
 
 Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
-== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== 「設定 → コントロール」で「この端末を観戦用クライアントとして使用する」を有効にすると、自動で観戦に参加し、プレイ操作を無視してモバイル用の観戦操作を表示します。
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == 武器の持ち替えアニメーションかリロード時のフリップアニメーションをオンにし、アニメーション範囲を選んで長さ・距離・回転を調整します。

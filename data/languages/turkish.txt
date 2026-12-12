@@ -1131,7 +1131,7 @@ Appearance of help bubbles
 == Yardım balonlarının görünümü
 
 Append Qia to my name after replying
-== Append Qia to my name after replying
+== Yanıt verdikten sonra adımın sonuna “恰” ekle
 
 Append saved word list chunk
 == Kaydedilmiş kelime listesi parçasını ekle
@@ -1476,7 +1476,7 @@ Auto-create CSV on game end
 == Oyun sonunda otomatik CSV oluştur
 
 Auto-enable after joining
-== Auto-enable after joining
+== Katıldıktan sonra otomatik etkinleştir
 
 Auto-enable self-kill protection this many minutes after joining a game (0 = never)
 == Oyun içinde bu kadar dakika sonra intihar korumasını otomatik aç (0 = hiçbir zaman)
@@ -1602,7 +1602,7 @@ Automatically re-join team 0 after finish (only if unlocked).
 == Bitişten sonra otomatik olarak 0 takımına yeniden katıl (yalnızca kilitli değilse)
 
 Automatically reconnect when the server does not send map info after connecting
-== Automatically reconnect when the server does not send map info after connecting
+== Bağlandıktan sonra sunucu harita bilgisi göndermezse otomatik olarak yeniden bağlan
 
 Automatically record demos
 == Demoları otomatik kaydet
@@ -1644,7 +1644,7 @@ Avg %.*f   ↓ %.*f   ↑ %.*f
 == Ort. %.*f   ↓ %.*f   ↑ %.*f
 
 Avoid accidental use of the kill command after crossing the start line.
-== Avoid accidental use of the kill command after crossing the start line.
+== Başlangıç çizgisini geçtikten sonra kill komutunun yanlışlıkla kullanılmasını önler.
 
 Axiom API returned an error
 == Axiom API bir hata döndürdü
@@ -2685,7 +2685,7 @@ Choose when recording starts and how demos are named; playback speed and camera 
 == Kaydın ne zaman başlayacağını ve demoların nasıl adlandırılacağını seçin; oynatma hızı ve kamera takibi ayrıdır.
 
 Choose whether to lock the kill key or let it through after several quick presses.
-== Choose whether to lock the kill key or let it through after several quick presses.
+== İntihar tuşunu kilitlemeyi veya art arda birkaç kez hızlıca basıldığında çalışmasına izin vermeyi seçin.
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Gökkuşağının hangi kısımlara uygulanacağını seçin; hızı ve doygunluğu isteğinize göre ayarlayın.
@@ -3237,7 +3237,7 @@ Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
 Configure moving tile and water prediction, automatic login, and website access for Axiom.
-== Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Axiom için hareketli blok ve su tahminini, otomatik girişi ve web sitesine erişimi ayarlayın.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -3315,7 +3315,7 @@ Confirm quit after game end (minutes, -1 off, 0 always)
 == Oyun bittikten sonra çıkmayı onayla (dakika, -1 kapalı, 0 her zaman)
 
 Confirm with repeated presses
-== Confirm with repeated presses
+== Art arda basarak onayla
 
 Conic Bezier
 == Konik Bézier
@@ -4776,10 +4776,10 @@ Drag to reorder; right-click or use the gear to manage
 == Yeniden sıralamak için sürükleyin; yönetmek için sağ tıklayın veya dişliyi kullanın
 
 Drag to the other list to hide this option
-== Drag to the other list to hide this option
+== Bu seçeneği gizlemek için diğer listeye sürükleyin
 
 Drag to the other list to include this option
-== Drag to the other list to include this option
+== Bu seçeneği göstermek için diğer listeye sürükleyin
 
 Dragger Inner Color
 == Sürükleyici İç Rengi
@@ -5517,7 +5517,7 @@ Enable mod weapon on %d: %s
 == %d üzerinde mod silahını etkinleştir: %s
 
 Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
-== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Hareketli varlık tahminini etkinleştirin veya hareketli blokları varlık katmanında gösterin. Ana hesap ve dummy için ayrı parolalar girmek üzere otomatik girişi etkinleştirin. Axiom web sitesinden hesap oluşturabilir ve parolanızı kurtarabilirsiniz.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == SQLite yerine MySQL arka ucu etkinleştir (MySQL sunucusuna ulaşılamadığında sv_sqlite_file'a geri dön)
@@ -8346,10 +8346,10 @@ Join Tutorial Server
 == Eğitim Sunucusuna Katıl
 
 Join watchdog automatic reconnect attempts before giving up
-== Join watchdog automatic reconnect attempts before giving up
+== Sunucuya katılırken izin verilen en fazla otomatik yeniden bağlanma denemesi
 
 Join watchdog timeout before reconnecting (milliseconds)
-== Join watchdog timeout before reconnecting (milliseconds)
+== Sunucuya katılırken yeniden bağlanmadan önce beklenecek süre (milisaniye)
 
 Join, version, rules, and help messages stay in chat instead of popups
 == Katılma, sürüm, kurallar ve yardım mesajları açılır bildirim yerine sohbette kalır
@@ -8616,7 +8616,7 @@ Laser fire
 == Lazer ateşi
 
 Laser glow intensity (0-80)
-== Laser glow intensity (0-80)
+== Lazer parıltı yoğunluğu (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == Lazer yarı saydamlığı (0=tamamen şeffaf, 100=opak)
@@ -9747,13 +9747,13 @@ Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 =
 == Yalnızca mobil: çökme raporunu bir sonraki açılışta Downloads/QmClient konumuna kopyala (0 = uygulama korumalı alanında bırak)
 
 Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
-== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Yalnızca mobil cihazlarda kullanılabilir. Bu cihazı izleyici istemcisi olarak kullanır. Otomatik olarak izleyicilere katılır, oyun girdilerini yok sayar ve mobil izleyici kontrollerini etkinleştirir. Değişiklik hemen uygulanır.
 
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == Mobil izleyici kamerası: 0=joystick, 1=görünümü sürükle
 
 Mobile spectator client
-== Mobile spectator client
+== Mobil izleyici istemcisi
 
 Mode
 == Mod
@@ -10791,7 +10791,7 @@ One key can hold several commands, so remove single entries under "Bound functio
 == Bir tuş birden çok komut taşıyabilir; tuşu tümden temizlemek yerine Atanmış işlevler altından tek tek sil.
 
 One-key toggle
-== One-key toggle
+== Tek tuşla değiştir
 
 Online
 == Çevrimiçi
@@ -11454,7 +11454,7 @@ Pie menu opening and closing effects
 == Dairesel menü açılma ve kapanma efektleri
 
 Pie menu preview
-== Pie menu preview
+== Dairesel menü önizlemesi
 
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Dairesel menü ad listesi (| girdileri ayırır; ana karakter,dummy iki adı da değiştirir)
@@ -12027,7 +12027,7 @@ Press a key…
 == Bir tuşa basın…
 
 Press Ctrl+Z to undo and Ctrl+Y to redo
-== Press Ctrl+Z to undo and Ctrl+Y to redo
+== Geri almak için Ctrl+Z, yinelemek için Ctrl+Y tuşlarına basın
 
 Press ESC to close. Watch the scale-in spring on open.
 == Kapatmak için ESC'ye bas. Açılırken ölçek yay animasyonunu izle.
@@ -12042,7 +12042,7 @@ Press window
 == Basma aralığı
 
 Press your kill key %d times quickly to confirm
-== Press your kill key %d times quickly to confirm
+== Onaylamak için intihar tuşuna hızlıca %d kez basın
 
 Pressed hammer icon color
 == Çekiç basılıyken simge rengi
@@ -12078,10 +12078,10 @@ Pressed: Something hookable
 == Basınca: Kancalanabilir bir şey
 
 Presses needed to confirm a kill (at most 0.5 seconds between presses)
-== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== İntiharı onaylamak için gereken basış sayısı (iki basış arasında en fazla 0,5 saniye)
 
 Presses to confirm
-== Presses to confirm
+== Onay için gereken basış sayısı
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == Tuşa tekrar basmak bölmeyi bırakır ve iki Tee de solo bölmeden çıkarken takım ayarında seçilen takıma döner.
@@ -12354,7 +12354,7 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 == ProRes profil geçersiz kılma: -1=otomatik (4:4:4 için 4444, aksi halde HQ), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
 Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
-== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Başlangıç çizgisini geçtikten sonra kill komutunun yanlışlıkla kullanılmasını önler. Hızlı antrenman sıfırlamasına öncelik verilir.
 
 Protect names and skins while streaming
 == Yayın yaparken isimleri ve skinleri koru
@@ -12363,13 +12363,13 @@ Protection mode
 == Koruma modu
 
 Protection off key
-== Protection off key
+== Korumayı kapatma tuşu
 
 Protection on key
-== Protection on key
+== Korumayı açma tuşu
 
 Protection only applies after crossing the start line. Fast practice still resets normally.
-== Protection only applies after crossing the start line. Fast practice still resets normally.
+== Koruma yalnızca başlangıç çizgisini geçtikten sonra uygulanır. Hızlı antrenman normal şekilde sıfırlanabilir.
 
 PTT release delay (ms)
 == PTT bırakma gecikmesi (ms)
@@ -12930,7 +12930,7 @@ Region
 == Bölge
 
 Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
-== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Parolalarınızı girmeden önce Axiom web sitesine kaydolun. Hareketli varlık tahminini Axiom'da kullanın ve sorun yaşarsanız kapatın.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == Sunucuyu genel liste için ana sunucuya kaydet, virgülle ayrılmış protokolleri kabul eder, örn. 'ipv4,ipv6'
@@ -14196,16 +14196,16 @@ Self-kill on
 == İntiharı aç
 
 Self-kill protection disabled
-== Self-kill protection disabled
+== İntihar koruması kapatıldı
 
 Self-kill protection enabled
-== Self-kill protection enabled
+== İntihar koruması açıldı
 
 Self-kill protection enabled automatically
 == İntihar koruması otomatik olarak açıldı
 
 Self-kill protection mode (0 = locked, 1 = repeated presses)
-== Self-kill protection mode (0 = locked, 1 = repeated presses)
+== İntihar koruması modu (0 = kilitli, 1 = art arda basarak onayla)
 
 Send & Receive
 == Gönder ve Al
@@ -14271,7 +14271,7 @@ Separate Dynamic Island
 == Dynamic Island ayır
 
 Separate enter and leave keys
-== Separate enter and leave keys
+== Giriş ve çıkış için ayrı tuşlar
 
 Separate with commas
 == Virgülle ayır
@@ -16080,13 +16080,13 @@ Solo split key
 == Solo bölme tuşu
 
 Solo split key layout (0: one key, 1: separate enter and leave keys)
-== Solo split key layout (0: one key, 1: separate enter and leave keys)
+== Solo bölme tuş düzeni (0 = tek tuş, 1 = giriş ve çıkış için ayrı tuşlar)
 
 Solo split leave key
 == Solo bölmeden çıkma tuşu
 
 Solo split toggle key
-== Solo split toggle key
+== Solo bölme geçiş tuşu
 
 Some fonts could not be loaded. Check the local console for details.
 == Bazı yazı tipleri yüklenemedi. Ayrıntılar için yerel konsolu kontrol edin.
@@ -17223,7 +17223,7 @@ The auth level you need to tele others
 == Başkalarını ışınlamak için gereken yetki seviyesi
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
-== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== Otomatik etkinleştirme için geri sayım haritaya katıldığınızda başlar. Hızlı antrenmanı sıfırlama ve sunucu komutları çalışmaya devam eder.
 
 The bind menu is full.
 == Bağlama menüsü dolu.
@@ -18057,13 +18057,13 @@ transmits your player name to info.ddnet.org
 == oyuncu adınızı info.ddnet.org'a iletir
 
 Treat this device as a spectator client
-== Treat this device as a spectator client
+== Bu cihazı izleyici istemcisi olarak kullan
 
 Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
-== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Bu cihazı yalnızca izleyici istemcisi olarak kullanır. Otomatik olarak izleyicilere katılır, oyun girdilerini yok sayar ve mobil izleyici kontrollerini kullanır. Değişiklik hemen uygulanır.
 
 Treats this phone or tablet as a spectator-only client.
-== Treats this phone or tablet as a spectator-only client.
+== Bu telefonu veya tableti yalnızca izleyici istemcisi olarak kullanır.
 
 Trigger key
 == Tetik tuşu
@@ -18117,7 +18117,7 @@ Tuning parameter
 == Ayar parametresi
 
 Turn it off to play normally; the switch applies immediately without restarting the client.
-== Turn it off to play normally; the switch applies immediately without restarting the client.
+== Normal oynamak için bu seçeneği kapatın. Değişiklik istemciyi yeniden başlatmadan hemen uygulanır.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Diğer oyuncularınkiler dâhil sunucudaki tüm Tee’leri gizlemek için “Ana dünya hayaletini göster” seçeneğini kapatın. Seçenek açıkken görünürlüğü opaklık kaydırıcısıyla ayarlayabilirsiniz. Antrenman menüsündeki komutlara tuş atamak için “Kontroller” altında “Hızlı antrenman” bölümünü açın.
@@ -18189,7 +18189,7 @@ Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow h
 == Takım Tee parlamasını aç, sonra takım Tee parlama yoğunluğunu ve hale boyutunu ayarla; takımsız oyuncuları Takım 0 parlaması kapsar.
 
 Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
-== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Ayarlar → Kontroller bölümünde “Bu cihazı izleyici istemcisi olarak kullan” seçeneğini açın. İstemci otomatik olarak izleyicilere katılır, oyun girdilerini yok sayar ve mobil izleyici kontrollerini gösterir.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == Silah değiştirme animasyonunu veya şarjör doldururken dönme animasyonunu aç, animasyon aralığını seç ve süre, mesafe ile dönüşü ayarla.
