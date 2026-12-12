@@ -246,8 +246,9 @@ namespace
 			{CBindSlot(KEY_MOUSE_WHEEL_UP, KeyModifier::NONE), CBindSlot(KEY_MOUSE_WHEEL_DOWN, KeyModifier::NONE)});
 		Add("no_ninja", "关闭黑蛋皮肤", "不显示忍者黑蛋，改用原皮肤。", ECategory::CAMERA, CBindSlot(KEY_UNKNOWN, KeyModifier::NONE), false,
 			{{"Hide ninja", "cl_show_ninja 0", {}}});
+		// 玩家昵称由显示范围控制，虚影仍读取旧开关。隐藏时保留准星距离偏好。
 		Add("nameplates", "关闭姓名板", "关掉姓名板、战队名与强弱钩。", ECategory::CAMERA, CBindSlot(KEY_UNKNOWN, KeyModifier::NONE), false,
-			{{"Hide all", "cl_nameplates 0; cl_nameplates_clan 0; cl_nameplates_always 0; cl_nameplates_own 0; cl_nameplates_strong 0", {}}});
+			{{"Hide all", "qm_nameplate_show_scope 0; cl_nameplates 0; cl_nameplates_own 0; cl_nameplates_clan 0; cl_nameplates_strong 0", {}}});
 		Add("demo_render", "渲染录像参数", "录像帧率、画质与界面开关。", ECategory::CAMERA, CBindSlot(KEY_UNKNOWN, KeyModifier::NONE), false,
 			{{"Render", "cl_video_recorder_fps 60; cl_video_crf 18; cl_video_preset 5; cl_video_show_hook_coll_other 0; cl_video_show_direction 1; cl_video_showhud 0; cl_video_showchat 0; cl_video_sound_enable 0", {}}});
 		Add("change_name", "改名字", "一次改本体与分身名字。", ECategory::UTILITY, CBindSlot(KEY_6, KeyModifier::NONE), false,
