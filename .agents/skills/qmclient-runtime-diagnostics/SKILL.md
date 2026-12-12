@@ -39,6 +39,12 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 - 判定口径仍以根 `AGENTS.md` 与 verification skill 为准：没有同条件基线只报告测量值，微基准不等于帧耗时，gate 通过不代表运行时通过。
 - 需要改后端或埋 Tracy 时先按根 `AGENTS.md` 的授权边界确认（引擎核心/图形后端不默认可改）。
 
+## 压力负载：demo 回放与配置 A/B
+
+- `--demo-fixture` 回放仓内夹具 `qmclient_scripts/integration/fixtures/pumpl_stress.demo`（实录对局，tick 为服务端 50Hz 快照流，播放即真实帧负载；无需另录）。限制：该录像视野内通常只有 1 个 Tee 活动，实体密集段的渲染开销测不出来；要测多 Tee 需另录一段多人同屏的 demo 入夹具。
+- `--set KEY=VALUE` 可重复，用于逐项 A/B：`cl_default_zoom`（zoom 档位，0–20）、`cl_smooth_zoom_time`、`cl_text_entities`（实体文字层）、`cl_background_show_tiles_layers`（背景瓦片）、`cl_showhud*`、`cl_antiping*` 预测族。"实体层自渲染"无现成总开关，属渲染路径属性，用 RenderDoc 帧结构判定而非配置 A/B。
+- demo 回放自带内嵌地图快照，不依赖服务器地图；录像里的 HUD/键盘叠加层（录制方客户端设置）也会进画面，A/B 时注意别把录制方残留当被测变量。
+
 ## 常见误读
 
 - 以为 `renderdoccmd inject` 能注入已运行的客户端：2026-12-12 本机实测该路径未挂上钩子（无 `.rdc` 产出），脚本改走 capture 启动路径；细节与实测结论见 `references/renderdoc.md`。

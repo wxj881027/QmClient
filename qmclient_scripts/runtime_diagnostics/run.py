@@ -212,6 +212,10 @@ def main() -> int:
 	parser.add_argument("--duration", type=float, required=True, help="进游戏后的采样时长（秒），必填")
 	parser.add_argument("--map", default="dm1")
 	parser.add_argument("--renderdoc", action="store_true", help="连接后注入 RenderDoc 抓一帧")
+	parser.add_argument("--demo", type=Path, default=None, help="回放 demo 压帧（替代 connect；默认夹具 pumpl_stress.demo）")
+	parser.add_argument("--demo-fixture", action="store_true", help="使用仓内夹具 demo（qmclient_scripts/integration/fixtures/pumpl_stress.demo）")
+	parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+	                    help="客户端启动时追加的配置命令，可重复；记录进 report.condition.set")
 	parser.add_argument("--output-dir", type=Path, default=None)
 	args = parser.parse_args()
 
@@ -227,6 +231,12 @@ def main() -> int:
 	out_dir.mkdir(parents=True, exist_ok=True)
 	tmp_dir = out_dir / "work"
 	tmp_dir.mkdir(parents=True, exist_ok=True)
+
+	demo_src = args.demo
+	if args.demo_fixture and demo_src is None:
+		demo_src = REPO_ROOT / "qmclient_scripts" / "integration" / "fixtures" / "pumpl_stress.demo"
+	if demo_src is not None and not demo_src.is_file():
+		raise SystemExit(f"demo 不存在：{demo_src}")
 
 	renderdoc_cmd = _find_renderdoccmd() if args.renderdoc else None
 	if args.renderdoc and not renderdoc_cmd:
@@ -252,11 +262,18 @@ def main() -> int:
 			"gfx_fullscreen 0",
 			"qm_perf 1",
 			"qm_perf_auto_record 1",
-		])
+		] + [s.replace("=", " ", 1) for s in args.set])
 		server.wait_for_startup(timeout=30)
 		client.wait_for_startup(timeout=30)
-		client.command(f"connect localhost:{server.port}")
-		server.wait_for_log_prefix("server: player has entered the game", timeout=30)
+		if demo_src is not None:
+			# demo 播放自带内嵌地图快照，不连服务器（服务端仅作占位）。拷贝进客户端工作区再 play。
+			demo_dst = tmp_dir / "demos" / demo_src.name
+			demo_dst.parent.mkdir(parents=True, exist_ok=True)
+			shutil.copyfile(demo_src, demo_dst)
+			client.command(f'play "demos/{demo_src.name}"')
+		else:
+			client.command(f"connect localhost:{server.port}")
+			server.wait_for_log_prefix("server: player has entered the game", timeout=30)
 		time.sleep(args.duration)
 		if args.renderdoc:
 			capture_file, capture_error = _renderdoc_capture_second_client(
@@ -290,6 +307,8 @@ def main() -> int:
 			"client_exe": str(client_exe),
 			"client_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(client_exe.stat().st_mtime)),
 			"map": args.map, "duration_s": args.duration, "backend": "Vulkan",
+			"mode": "demo" if demo_src is not None else "connect", "demo": str(demo_src) if demo_src is not None else "",
+			"set": list(args.set),
 			"window": "windowed (gfx_fullscreen 0)", "qm_perf_threshold": "production default (20-400ms clamp, see perf_logging.h)",
 		},
 		"frames": summarize_frames(rows),
