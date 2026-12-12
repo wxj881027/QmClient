@@ -2624,6 +2624,20 @@ void CGameClient::OnRender()
 		Ui()->BeginBackgroundFrame(AllowUnusedBackdrop);
 	};
 	const auto RenderComponent = [&](CComponent *pComponent) {
+		// Tracy GPU 子区（诊断）：按组件身份把命令流切成互斥区段，关闭时后端整体空转。
+		const char *pGpuZone = nullptr;
+		if(pComponent == &m_Background)
+			pGpuZone = "GpuZoneBackground";
+		else if(pComponent == &m_MapLayersBackground || pComponent == &m_MapLayersForeground)
+			pGpuZone = "GpuZoneTileLayers";
+		else if(pComponent == &m_Players || pComponent == &m_Particles || pComponent == &m_Effects || pComponent == &m_Items)
+			pGpuZone = "GpuZoneEntities";
+		else if(pComponent == &m_Chat || pComponent == &m_Controls)
+			pGpuZone = "GpuZoneTextUi";
+		else if(pComponent == &m_Menus)
+			pGpuZone = "GpuZoneQmUiOther";
+		if(pGpuZone != nullptr)
+			Graphics()->TracyGpuMarker(pGpuZone, true);
 		if(pComponent == &m_Hud)
 			ReachBackgroundBoundary();
 		if(pComponent == &m_Menus)
@@ -2636,6 +2650,8 @@ void CGameClient::OnRender()
 		{
 			pComponent->OnRender();
 		}
+		if(pGpuZone != nullptr)
+			Graphics()->TracyGpuMarker(pGpuZone, false);
 	};
 	if(g_Config.m_QmPerfEnabled)
 	{

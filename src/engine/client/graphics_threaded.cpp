@@ -906,6 +906,16 @@ bool CGraphics_Threaded::BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA
 	return true;
 }
 
+void CGraphics_Threaded::TracyGpuMarker(const char *pName, bool Begin)
+{
+	// 诊断区标记：先刷批保证标记落在前序绘制之后；pName 须为静态字面量。
+	FlushVertices();
+	CCommandBuffer::SCommand_TracyGpuMarker Cmd;
+	Cmd.m_Begin = Begin;
+	Cmd.m_pName = pName;
+	AddCmd(Cmd);
+}
+
 void CGraphics_Threaded::EndRenderTarget()
 {
 	if(!IsRenderTargetSupported() || !m_RenderTargetActive)

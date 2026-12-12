@@ -212,6 +212,7 @@ public:
 		CMD_BEGIN_3D,
 		CMD_DRAW_MESH_3D,
 		CMD_END_3D,
+		CMD_TRACY_GPU_MARKER, // 诊断专用：命令流内 GPU 区起止标记（仅构建开启 Tracy 时有后端实现）
 
 		CMD_COUNT,
 	};
@@ -371,6 +372,14 @@ public:
 			SCommand(CMD_BEGIN_3D) {}
 		SState m_State;
 		S3DViewUniformData *m_pView = nullptr;
+	};
+
+	struct SCommand_TracyGpuMarker : public SCommand
+	{
+		SCommand_TracyGpuMarker() :
+			SCommand(CMD_TRACY_GPU_MARKER) {}
+		bool m_Begin = true;
+		const char *m_pName = nullptr; // 静态字符串字面量，生命周期不限
 	};
 
 	struct SCommand_DrawMesh3D : public SCommand
@@ -1557,6 +1566,7 @@ public:
 	CRenderTargetHandle CreateRenderTargetInternal(int Width, int Height, int SampleCount, bool WithDepth);
 	void DestroyRenderTarget(CRenderTargetHandle *pTarget) override;
 	bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA ClearColor) override;
+	void TracyGpuMarker(const char *pName, bool Begin) override;
 	void EndRenderTarget() override;
 	void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override;
 	void BeginBackdropCommands() override { m_pCommandBuffer->BeginBackdropCommands(); }

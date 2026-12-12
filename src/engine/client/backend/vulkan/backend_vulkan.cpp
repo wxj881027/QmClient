@@ -3074,6 +3074,12 @@ protected:
 	[[nodiscard]] bool PrepareFrame()
 	{
 		m_ForceSingleThreadedRender = false;
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// 诊断测量期间强制单线程录制：命令流标记区依赖录制顺序，线程池复用会跨线程错配区栈。
+		// 只影响录制调度（GPU 执行的工作量不变），且仅在 Tracy GPU 上下文存在时生效。
+		if(m_pTracyVkCtx != nullptr)
+			m_ForceSingleThreadedRender = true;
+#endif
 		m_FrameProfilingActive = FrameProfilingEnabled();
 		ResetFrameProfileData();
 
@@ -8961,6 +8967,7 @@ public:
 	[[nodiscard]] bool Cmd_RenderTarget_Destroy(const CCommandBuffer::SCommand_RenderTarget_Destroy *pCommand);
 
 	[[nodiscard]] bool Cmd_RenderTarget_Begin(const CCommandBuffer::SCommand_RenderTarget_Begin *pCommand);
+	[[nodiscard]] bool Cmd_TracyGpuMarker(const CCommandBuffer::SCommand_TracyGpuMarker *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderTarget_End(const CCommandBuffer::SCommand_RenderTarget_End *pCommand);
 

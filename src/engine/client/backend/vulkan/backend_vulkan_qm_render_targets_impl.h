@@ -495,6 +495,42 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Destroy(const CCo
 	return DestroyQmVulkanRenderTargetAfterUse(m_RenderingPaused, Target.m_Image, [this] { return CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the device before destroying a paused render target failed."); }, [this] { return SubmitCurrentCommandsAndRestartSwapPass(); }, [this, &Target] { DestroyRenderTarget(Target); });
 }
 
+inline bool CCommandProcessorFragment_Vulkan::Cmd_TracyGpuMarker(const CCommandBuffer::SCommand_TracyGpuMarker *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
+{
+#if defined(QMCLIENT_TRACY_ENABLED)
+	(void)ExecBuffer;
+	if(m_pTracyVkCtx == nullptr || !qm_tracy::Enabled() || pCommand->m_pName == nullptr)
+		return true;
+	// 命令在多个渲染线程的二级缓冲里执行：区栈必须按线程隔离，标记录进当前执行缓冲。
+	static thread_local std::vector<tracy::VkCtxScope *> s_vScopes;
+	if(pCommand->m_Begin)
+	{
+		// 每名称一个静态源位置（Tracy 按指针去重），按字面量指针缓存；
+		// 名称指针本身即调用点静态字面量，生命周期与进程一致。
+		static thread_local std::unordered_map<const char *, const tracy::SourceLocationData *> s_aLocs;
+		auto It = s_aLocs.find(pCommand->m_pName);
+		if(It == s_aLocs.end())
+		{
+			const tracy::SourceLocationData *pLoc = new tracy::SourceLocationData{pCommand->m_pName, "", __FILE__, __LINE__, 0};
+			It = s_aLocs.emplace(pCommand->m_pName, pLoc).first;
+		}
+		VkCommandBuffer *pDrawCommandBuffer = nullptr;
+		if(!GetGraphicCommandBuffer(pDrawCommandBuffer, ExecBuffer.m_ThreadIndex) || pDrawCommandBuffer == nullptr)
+			return true;
+		s_vScopes.push_back(new tracy::VkCtxScope(m_pTracyVkCtx, It->second, *pDrawCommandBuffer, true));
+	}
+	else if(!s_vScopes.empty())
+	{
+		delete s_vScopes.back();
+		s_vScopes.pop_back();
+	}
+#else
+	(void)pCommand;
+	(void)ExecBuffer;
+#endif
+	return true;
+}
+
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CCommandBuffer::SCommand_RenderTarget_Begin *pCommand)
 {
 	if(m_RenderingPaused)
@@ -938,6 +974,7 @@ inline void CCommandProcessorFragment_Vulkan::RegisterQmRenderTargetCommands()
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_DESTROY)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_Destroy(static_cast<const CCommandBuffer::SCommand_RenderTarget_Destroy *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_BEGIN)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_Begin(static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_END)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_End(static_cast<const CCommandBuffer::SCommand_RenderTarget_End *>(pBaseCommand)); }};
+	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TRACY_GPU_MARKER)] = {true, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_TracyGpuMarker(static_cast<const CCommandBuffer::SCommand_TracyGpuMarker *>(pBaseCommand), ExecBuffer); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_DRAW)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_Draw(static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_CAPTURE_BACKBUFFER)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_CaptureBackbuffer(static_cast<const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_GaussianBlurPass(static_cast<const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *>(pBaseCommand)); }};

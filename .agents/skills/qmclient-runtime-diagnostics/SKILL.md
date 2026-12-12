@@ -60,6 +60,13 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - `--zoom-cycle` 在采样期 1/3、2/3 处发 `zoom 0`/`zoom 20`（已抓帧确认回放内生效），`--set cl_smooth_zoom_time=<ms>` 控制平滑时长；报告 `frames_by_phase` 按当前生效 zoom 状态分桶（起始桶 `zoom 10 (initial)`），秒级时间戳容差 1s，相位太短（<5s）切分不可靠。
 - `--inject-chat N`（仅 connect 模式）采样期内经服务端 `say`/`broadcast` 交替注入 N 条（含中文长句），触发文本冷渲染；demo 模式无服务端聊天链路，该参数会被跳过（报告 `phases` 里没有 `chat_*` 标注即可判定未注入）。
 
+## 统一口径与纠偏（2026-12-13，覆盖此前各节口径）
+
+- 所有 GPU 测量必须【不限帧 + 同一段固定回放 + 固定录制时长 + 同步 P0 频率核验】；限帧（240Hz）数据作废（GPU 占空比 ~20%，区均值虚高 50–66%）。每区同时报单次均值与每帧摊销。
+- 模糊触发率 70.5%（非 42%）；SwapPass 被模糊劈成两段时摊销才是真实占用；关模糊整帧净省 ~160–200µs，无独立区外间隙。zoom 不敏感只排除顶点瓶颈。
+- SwapPass 子区（命令流标记 `CMD_TRACY_GPU_MARKER`，五区覆盖 92.4%）：TileLayers 140.5µs/次、摊销 281µs 占 88.6% 是第一刀候选；Entities/TextUi/QmUi <3%。标记必须按渲染命令调度且测量期强制单线程录制（线程池复用错配区栈会写坏 trace）；`qm_background_refresh_mode 2` 是所有不限帧测量的前置条件。
+- ROI：模糊链固定全屏半分辨率，但面板并集仅占屏 0.02%；按外接矩形局部化预计整帧均摊省 85–125µs，画质一致。
+
 ## 帧结构计数：开关效应在噪声内（P3 实测，2026-12-12）
 
 - 基线 vs `cl_text_entities=0` 两张回放帧（`convert` XML 数 chunk）：DrawIndexed 734/735、BindPipeline 295/299、BindDescriptorSets 626/624、PushConstants 1423/1426、RenderPass 8/8——差异 ±0.5% 即帧间噪声，实体文字层对提交结构无可测贡献。

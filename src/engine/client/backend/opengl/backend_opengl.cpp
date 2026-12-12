@@ -1236,6 +1236,8 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 	case CCommandBuffer::CMD_RENDER_TARGET_DESTROY:
 		Cmd_RenderTarget_Destroy(static_cast<const CCommandBuffer::SCommand_RenderTarget_Destroy *>(pBaseCommand));
 		break;
+	case CCommandBuffer::CMD_TRACY_GPU_MARKER:
+		break; // 诊断标记：OpenGL 后端无对应实现，静默跳过
 	case CCommandBuffer::CMD_RENDER_TARGET_BEGIN:
 		Cmd_RenderTarget_Begin(static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(pBaseCommand));
 		break;
