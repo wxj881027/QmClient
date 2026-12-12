@@ -500,6 +500,7 @@ protected:
 	bool m_ReuseTextContainer = false;
 	virtual ColorRGBA GetRenderTextColor() const { return m_Color; }
 	virtual ColorRGBA GetRenderOutlineColor(const ColorRGBA &) const { return s_OutlineColor; }
+	virtual float ExtraVerticalPadding() const { return 0.0f; }
 
 	CNamePlatePartText(CGameClient &This) :
 		CNamePlatePart(This)
@@ -527,7 +528,7 @@ public:
 			if(!m_Visible)
 				return;
 			const float EffectPadding = m_UseTextEffects ? QmNameplateTextEffectPadding(g_Config.m_QmNameplateTextEffects, g_Config.m_QmNameplateTextBorderRange, g_Config.m_QmNameplateTextGlowRange) : 0.0f;
-			m_Size = m_RenderSize + vec2(EffectPadding * 2.0f, EffectPadding * 2.0f);
+			m_Size = m_RenderSize + vec2(EffectPadding * 2.0f, EffectPadding * 2.0f + ExtraVerticalPadding() * 2.0f);
 			return;
 		}
 
@@ -566,7 +567,7 @@ public:
 		const STextBoundingBox Container = This.TextRender()->GetBoundingBoxTextContainer(m_TextContainerIndex);
 		m_RenderSize = vec2(Container.m_W, Container.m_H);
 		const float EffectPadding = m_UseTextEffects ? QmNameplateTextEffectPadding(g_Config.m_QmNameplateTextEffects, g_Config.m_QmNameplateTextBorderRange, g_Config.m_QmNameplateTextGlowRange) : 0.0f;
-		m_Size = m_RenderSize + vec2(EffectPadding * 2.0f, EffectPadding * 2.0f);
+		m_Size = m_RenderSize + vec2(EffectPadding * 2.0f, EffectPadding * 2.0f + ExtraVerticalPadding() * 2.0f);
 		// 测量和尺寸也成功后才发布本部件的密度与缓存代际。
 		m_BakedDensityRevision = Data.m_DensityRevision;
 		m_TextCache.OnUpdate(This.TextRender()->GlyphAtlasRevision());
@@ -883,6 +884,10 @@ protected:
 		m_ReuseTextContainer = m_TextContainerIndex.Valid() && SameFontSize;
 		return Changed;
 	}
+	float ExtraVerticalPadding() const override
+	{
+		return g_Config.m_QmTitleTextWave ? m_FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f;
+	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = LabelFontSize(Data);
@@ -903,9 +908,11 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		CNamePlatePartText::Update(This, Data);
-		m_ReserveLineHeight = QmReserveNameplateTitleRow(Data.m_ShowName, g_Config.m_QmShowNameplateTitle != 0, NameplateFreeMoveEnabled());
-		m_Size = QmNameplateTitleSlot(Data.m_FontSize, g_Config.m_QmNameplateTitleScale,
-			g_Config.m_QmTitleTextWave != 0, m_Visible ? BadgeSize().x : 0.0f);
+		if(m_Visible)
+		{
+			m_Size = BadgeSize();
+			m_Size.y += ExtraVerticalPadding() * 2.0f;
+		}
 	}
 
 	void Render(CGameClient &This, vec2 Pos) const override

@@ -684,7 +684,6 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_TClient, "tclient");
 	AddComponent(&m_FastPractice, "fast_practice");
 	AddComponent(&m_Voice, "voice");
-	AddComponent(&m_MusicAppWatcher, "music_app_watcher");
 	AddComponent(&m_SystemMediaControls, "system_media_controls");
 	AddComponent(&m_NeteaseIntegration, "netease_integration");
 	AddComponent(&m_MusicLyricsIntegration, "music_lyrics_integration");
@@ -692,6 +691,7 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_LxMusicIntegration, "lxmusic_integration");
 	AddComponent(&m_LyricsPresentation, "lyrics_presentation");
 	AddComponent(&m_LyricsPresentation.m_RenderWorldLyricsBackground, "lyrics_world_background");
+	AddComponent(&m_MusicAppWatcher, "music_app_watcher");
 	AddComponent(&m_Players, "players");
 	AddComponent(&m_MovingTilesBackground, "moving_tiles_background");
 	AddComponent(&m_MapLayersForeground, "map_layers_foreground");

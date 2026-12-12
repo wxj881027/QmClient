@@ -16,13 +16,6 @@
 inline constexpr float QM_TITLE_TEXT_WAVE_AMPLITUDE = 0.08f;
 inline constexpr float QM_TITLE_TEXT_WAVE_FPS = 30.0f;
 
-// 文字、带底板头衔和 Dev 徽章共用行高。无头衔时宽度为零，只保留纵向空间。
-inline vec2 QmNameplateTitleSlot(float NameFontSize, int ScalePercent, bool Wave, float Width)
-{
-	const float Height = QmNameplateTitleHeight(NameFontSize, ScalePercent);
-	return vec2(Width, Wave ? Height * (1.0f + 2.0f * QM_TITLE_TEXT_WAVE_AMPLITUDE) : Height);
-}
-
 std::string QmTitleDisplayText(const char *pTitle, const SQmTitleAppearance &Appearance);
 void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, const SQmTitleAppearance &Appearance, bool Wave, double Time);
 CUIRect QmMeasureTitleText(ITextRender &TextRender, const char *pText, float FontSize);

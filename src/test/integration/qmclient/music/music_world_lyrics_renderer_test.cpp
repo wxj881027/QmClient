@@ -1,7 +1,6 @@
 #include <engine/client/glyph_outline.h>
 
 #include <game/client/components/qmclient/music_lyrics/music_world_lyrics.h>
-#include <game/client/ui_rect.h>
 
 #include <test/support/prediction_allocation_failure.h>
 #include <test/support/qm_real_ui_fixture.h>
@@ -184,27 +183,6 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	m_Renderer.Reset(Text());
 	EXPECT_TRUE(Device().m_Buffers.empty());
 	EXPECT_TRUE(Device().m_Containers.empty());
-}
-
-TEST_F(MusicWorldLyricsRenderer, PreviewFollowsTheCardAndRestoresTheMenuProjection)
-{
-	Device().m_TextBuffering = false;
-	Device().m_RecordLegacyText = true;
-	CUIRect Rect{170.0f, 240.0f, 290.0f, 80.0f};
-	QmMusicLyrics::SWorldLyricRenderPass Pass;
-	Pass.m_pPreview = &Rect;
-	for(const float Top : {240.0f, 410.0f})
-	{
-		Rect.y = Top;
-		Device().m_vLegacyDraws.clear();
-		Draw(QmMusicLyrics::EWorldLyricStyle::CLASSIC, false, Pass);
-		ExpectCallerState();
-		ASSERT_FALSE(Device().m_vLegacyDraws.empty());
-		const auto &Screen = Device().m_LegacyDrawScreen;
-		const vec2 Origin = vec2(100, 200) - Screen.m_TopLeft / Screen.Size() * vec2(800, 500);
-		EXPECT_NEAR(Origin.x, Rect.Center().x, 0.01f);
-		EXPECT_NEAR(Origin.y, Rect.Center().y, 0.01f);
-	}
 }
 
 TEST_F(MusicWorldLyricsRenderer, SettledLyricsKeepWorldLineHeightWhileDriftingByFractionalPixels)

@@ -3693,12 +3693,11 @@ public:
 
 private:
 	void RenderBindEditorWorkspace(CUIRect Screen);
-	void RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsContentMetrics &Metrics);
 	bool HandleBindEditorWorkspaceInput(const IInput::CEvent &Event);
 	// 绑定一览点一行时，把焦点交给键盘/3D 工作区的这个键（Key+Modifier）。
 	void FocusBindKey(int Key, int Modifier);
 	void RenderSettingsQmClientBindCard(CUIRect &Content, bool ReadOnly);
-	void RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, bool ReadOnly, bool FixedHeader = false);
+	void RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, bool ReadOnly);
 	void ReleaseBindKeyboard3DPreview();
 	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
 	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);

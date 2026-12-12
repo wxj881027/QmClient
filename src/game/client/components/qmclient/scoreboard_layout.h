@@ -73,23 +73,6 @@ inline CUIRect QmScoreboardHeaderButtonRect(CUIRect Slot)
 	return Slot;
 }
 
-inline float QmScoreboardPlayerCountWidth(float TextWidth)
-{
-	return ui_token::control::ResolveTextMaxWidth(TextWidth) + ui_token::control::IconBox(QmScoreboardHeaderFontSize) +
-	       ui_token::control::IconTextGap(QmScoreboardHeaderFontSize) +
-	       2.0f * (ui_token::control::PadX(QmScoreboardHeaderFontSize) + ui_token::spacing::XS);
-}
-
-inline ui_token::control::SIconTextRowLayout QmScoreboardPlayerCountLayout(CUIRect Panel, float TextWidth)
-{
-	Panel.VMargin(std::min(Panel.w * 0.5f, ui_token::control::PadX(QmScoreboardHeaderFontSize)), &Panel);
-	auto Layout = ui_token::control::ResolveIconTextRow(Panel, TextWidth,
-		std::min(Panel.h, ui_token::control::IconBox(QmScoreboardHeaderFontSize)), ui_token::control::IconTextGap(QmScoreboardHeaderFontSize));
-	// VMargin 改变左右边距。图标需在行内垂直居中，保持原有的横向占位。
-	Layout.m_Icon.HMargin((Panel.h - Layout.m_Icon.w) * 0.5f, &Layout.m_Icon);
-	return Layout;
-}
-
 inline float QmScoreboardTeamBottomPadding(int LastTeam)
 {
 	return LastTeam > TEAM_FLOCK ? ui_token::spacing::SM : 0.0f;

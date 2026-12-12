@@ -49,12 +49,6 @@ public:
 	}
 };
 
-// 高度按整组名称牌的设置决定，与该玩家是否拥有头衔无关。自由移动的行偏移也沿用这个基准。
-inline bool QmReserveNameplateTitleRow(bool ShowName, bool ShowTitles, bool FreeMove)
-{
-	return ShowName && (ShowTitles || FreeMove);
-}
-
 enum class ENameplateCoreRow
 {
 	NAME,

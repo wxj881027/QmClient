@@ -228,7 +228,7 @@ void CNeteaseIntegration::OnUpdate()
 {
 	if(!m_Initialized || GameClient() == nullptr)
 		return;
-	if(GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NETEASE)
+	if(!g_Config.m_QmNeteaseHookEnable)
 	{
 		ClearForStaleMedia();
 		return;

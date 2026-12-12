@@ -1072,7 +1072,7 @@ void CTClient::OnConsoleInit()
 	// 本地存档列表命令
 	Console()->Register("savelist", "?s[map]", CFGFLAG_CLIENT, ConSaveList, this, "List local saves for current map (or specified map)");
 	// 打开独立 3D 按键绑定工作区
-	Console()->Register("qm_bind_editor", "", CFGFLAG_CLIENT, ConBindEditor, this, "Bind editor");
+	Console()->Register("qm_bind_editor", "", CFGFLAG_CLIENT, ConBindEditor, this, "Open standalone 3D bind editor workspace");
 
 	// 注册保存回调
 	ConfigManager()->RegisterCallback(ConfigSaveFavoriteMaps, this);
