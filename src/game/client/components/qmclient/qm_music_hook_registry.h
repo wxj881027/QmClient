@@ -21,7 +21,7 @@ enum class EQmMusicSource
 };
 
 // 音乐 Hook 注册表:一个 Hook 一行。未来新增音乐客户端 Hook 时在此追加一行,
-// 设置页的互斥开关与「跟随启动应用」的自动切换都会自动覆盖新条目。
+// 设置页的互斥开关与「跟随正在运行的音乐应用」共用这里的来源。
 // 注意:设置页文案需要像现有条目一样在 translations/i18n 源文件中登记
 // (extract_strings 只扫描字面量 Localize 调用)。
 struct SQmMusicHookEntry
@@ -92,11 +92,18 @@ inline EQmMusicSource QmPlayingMusicSource(const char *pAppId)
 {
 	if(!pAppId || !*pAppId)
 		return EQmMusicSource::NONE;
-	const auto Matches = [pAppId](const char *pName) {
-		const auto IsSeparator = [](char Ch) {
-			return Ch == '.' || Ch == '!' || Ch == '_' || Ch == '/' || Ch == '\\' || Ch == '\0';
-		};
+	if(const char *pLast = str_rchr(pAppId, '/'))
+		pAppId = pLast + 1;
+	if(const char *pLast = str_rchr(pAppId, '\\'))
+		pAppId = pLast + 1;
+	const char *pExe = str_endswith_nocase(pAppId, ".exe");
+	const auto Matches = [pAppId, pExe](const char *pName) {
 		const int Length = str_length(pName);
+		if(pExe)
+			return pExe - pAppId == Length && str_comp_nocase_num(pAppId, pName, Length) == 0;
+		const auto IsSeparator = [](char Ch) {
+			return Ch == '.' || Ch == '!' || Ch == '_' || Ch == '\0';
+		};
 		for(const char *p = str_find_nocase(pAppId, pName); p; p = str_find_nocase(p + Length, pName))
 			if((p == pAppId || IsSeparator(p[-1])) && IsSeparator(p[Length]))
 				return true;

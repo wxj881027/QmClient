@@ -103,6 +103,9 @@ TEST(QmMusicAppWatcher, RecognizesPlayersBySessionIdentifierWithoutMatchingHelpe
 	EXPECT_EQ(QmPlayingMusicSource("cn.toside.music.desktop"), EQmMusicSource::LX_MUSIC);
 	EXPECT_EQ(QmPlayingMusicSource("lx-music-desktop.exe"), EQmMusicSource::LX_MUSIC);
 	EXPECT_EQ(QmPlayingMusicSource("SpotifyHelper.exe"), EQmMusicSource::NONE);
+	EXPECT_EQ(QmPlayingMusicSource(R"(C:\Music\Spotify\Spotify.Helper.exe)"), EQmMusicSource::NONE);
+	EXPECT_EQ(QmPlayingMusicSource("C:/Music/CloudMusic/QQMusic.exe"), EQmMusicSource::QQMUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("C:/Music/Spotify/helper.exe"), EQmMusicSource::NONE);
 	EXPECT_EQ(QmPlayingMusicSource("chrome.exe"), EQmMusicSource::NONE);
 	EXPECT_EQ(QmPlayingMusicSource(nullptr), EQmMusicSource::NONE);
 }
