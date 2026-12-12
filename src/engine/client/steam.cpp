@@ -34,15 +34,64 @@
 namespace
 {
 
+	// Unix argv 拆分：引号内不拆词、引号本身去掉；没有引号语法的参数按空白切。
+	std::vector<std::string> SplitSteamLaunchArguments(const char *pArguments)
+	{
+		std::vector<std::string> vArguments;
+		if(pArguments == nullptr)
+			return vArguments;
+		std::string Current;
+		char Quote = '\0';
+		bool InToken = false;
+		for(const char *pCursor = pArguments; *pCursor != '\0'; ++pCursor)
+		{
+			const char Ch = *pCursor;
+			if(Quote != '\0')
+			{
+				if(Ch == Quote)
+					Quote = '\0';
+				else
+					Current += Ch;
+				continue;
+			}
+			if(Ch == '"' || Ch == '\'')
+			{
+				Quote = Ch;
+				InToken = true;
+			}
+			else if(Ch == ' ' || Ch == '\t')
+			{
+				if(InToken)
+				{
+					vArguments.push_back(std::move(Current));
+					Current.clear();
+					InToken = false;
+				}
+			}
+			else
+			{
+				Current += Ch;
+				InToken = true;
+			}
+		}
+		if(InToken)
+			vArguments.push_back(std::move(Current));
+		return vArguments;
+	}
+
 #if defined(CONF_FAMILY_WINDOWS)
-	bool LaunchSteamWindows(const char *pPath)
+	bool LaunchSteamWindows(const char *pPath, const char *pArguments)
 	{
 		const std::wstring WidePath = windows_utf8_to_wide(pPath);
+		std::wstring WideParameters = windows_utf8_to_wide(pArguments != nullptr ? pArguments : "");
+		if(!WideParameters.empty())
+			WideParameters += L" ";
+		WideParameters += L"-silent";
 		SHELLEXECUTEINFOW Info = {};
 		Info.cbSize = sizeof(Info);
 		Info.lpVerb = L"open";
 		Info.lpFile = WidePath.c_str();
-		Info.lpParameters = L"-silent";
+		Info.lpParameters = WideParameters.c_str();
 		Info.nShow = SW_SHOWMINNOACTIVE;
 		// Steam 可能复用已启动的实例。这里只需要 shell 的启动结果。
 		std::fenv_t Environment;
@@ -53,7 +102,7 @@ namespace
 		return Launched;
 	}
 #elif defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_MACOS) && !defined(CONF_PLATFORM_EMSCRIPTEN)
-	bool LaunchSteamUnix(const char *pPath)
+	bool LaunchSteamUnix(const char *pPath, const char *pArguments)
 	{
 		// 在启动前准备回收者，否则线程创建失败后就没有人等待子进程退出。
 		std::promise<PROCESS> Launch;
@@ -79,8 +128,13 @@ namespace
 		pResult.release();
 		thread_detach(pReaper);
 
-		const char *apArguments[] = {"-silent"};
-		const PROCESS Child = shell_execute(pPath, EShellExecuteWindowState::BACKGROUND, apArguments, 1);
+		std::vector<std::string> vArguments = SplitSteamLaunchArguments(pArguments);
+		vArguments.emplace_back("-silent");
+		std::vector<const char *> apArguments;
+		apArguments.reserve(vArguments.size());
+		for(const std::string &Argument : vArguments)
+			apArguments.push_back(Argument.c_str());
+		const PROCESS Child = shell_execute(pPath, EShellExecuteWindowState::BACKGROUND, apArguments.data(), (int)apArguments.size());
 		Launch.set_value(Child);
 		return Child != INVALID_PROCESS;
 	}
@@ -284,8 +338,10 @@ namespace
 } // namespace
 #endif
 
-bool SteamFindClient(char *pBuffer, int BufferSize, ESteamClientSource *pSource, const char *pManualPath)
+bool SteamFindClient(char *pBuffer, int BufferSize, ESteamClientSource *pSource, const char *pManualPath, std::string *pLaunchArguments)
 {
+	if(pLaunchArguments != nullptr)
+		pLaunchArguments->clear();
 	if(pSource != nullptr)
 		*pSource = ESteamClientSource::NOT_FOUND;
 	if(pBuffer == nullptr || BufferSize <= 0)
@@ -295,21 +351,26 @@ bool SteamFindClient(char *pBuffer, int BufferSize, ESteamClientSource *pSource,
 	return false;
 #else
 	bool ManualFound = false;
+	SSteamManualLaunch ManualLaunch;
 #if defined(CONF_FAMILY_WINDOWS)
 	ManualFound = SteamProbeValidateManualPath(pManualPath, pBuffer, BufferSize);
+	if(ManualFound)
+		ManualLaunch = ParseSteamManualLaunch(pManualPath, ESteamClientPlatform::WINDOWS);
 #else
 #if defined(CONF_PLATFORM_MACOS)
-	const std::string ManualPath = SteamManualPathCandidate(pManualPath, ESteamClientPlatform::MACOS);
-	ManualFound = steam_path::Accept(ManualPath.c_str(), pBuffer, BufferSize, fs_is_dir);
+	ManualLaunch = ParseSteamManualLaunch(pManualPath, ESteamClientPlatform::MACOS);
+	ManualFound = steam_path::Accept(ManualLaunch.m_Path.c_str(), pBuffer, BufferSize, fs_is_dir);
 #else
-	const std::string ManualPath = SteamManualPathCandidate(pManualPath, ESteamClientPlatform::UNIX);
-	ManualFound = steam_path::Accept(ManualPath.c_str(), pBuffer, BufferSize, fs_is_file);
+	ManualLaunch = ParseSteamManualLaunch(pManualPath, ESteamClientPlatform::UNIX);
+	ManualFound = steam_path::Accept(ManualLaunch.m_Path.c_str(), pBuffer, BufferSize, fs_is_file);
 #endif
 #endif
 	if(ManualFound)
 	{
 		if(pSource != nullptr)
 			*pSource = ESteamClientSource::MANUAL;
+		if(pLaunchArguments != nullptr)
+			*pLaunchArguments = ManualLaunch.m_Arguments;
 		return true;
 	}
 #if defined(CONF_FAMILY_WINDOWS)
@@ -345,22 +406,28 @@ bool SteamOpenClient()
 	// 智能识别：先定位 Steam 客户端再启动；未安装时直接放弃，
 	// 绝不把找不到的名字交给 shell，避免触发系统「找不到文件」弹窗。
 	ESteamClientSource Source;
-	return steam_startup::Open([&Source](char *pPath, int Size) {
-		const bool Found = SteamFindClient(pPath, Size, &Source, g_Config.m_QmSteamClientPath);
+	std::string LaunchArguments;
+	return steam_startup::Open([&Source, &LaunchArguments](char *pPath, int Size) {
+		const bool Found = SteamFindClient(pPath, Size, &Source, g_Config.m_QmSteamClientPath, &LaunchArguments);
 		if(!Found)
 			dbg_msg("steam", "steam client not found, skip launch");
-		return Found; }, [&Source](const char *pPath) {
+		return Found; }, [&Source, &LaunchArguments](const char *pPath) {
 		if(g_Config.m_Debug)
 			dbg_msg("steam", "found steam client: '%s', source=%s", pPath, SteamSourceName(Source));
 #if defined(CONF_PLATFORM_MACOS)
+		// macOS 只能按路径打开 .app，启动参数没有透传入口，手动填写的参数在此忽略。
 		return os_open_link(pPath) != 0;
 #elif defined(CONF_FAMILY_WINDOWS)
-		return LaunchSteamWindows(pPath);
+		return LaunchSteamWindows(pPath, LaunchArguments.c_str());
 #elif defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_EMSCRIPTEN)
-		return LaunchSteamUnix(pPath);
+		return LaunchSteamUnix(pPath, LaunchArguments.c_str());
 #else
-		const char *apArguments[] = {"-silent"};
-		return shell_execute(pPath, EShellExecuteWindowState::BACKGROUND, apArguments, 1) != INVALID_PROCESS;
+		std::vector<std::string> vArguments = SplitSteamLaunchArguments(LaunchArguments.c_str());
+		vArguments.emplace_back("-silent");
+		std::vector<const char *> apArguments;
+		for(const std::string &Argument : vArguments)
+			apArguments.push_back(Argument.c_str());
+		return shell_execute(pPath, EShellExecuteWindowState::BACKGROUND, apArguments.data(), (int)apArguments.size()) != INVALID_PROCESS;
 #endif
 	});
 #endif

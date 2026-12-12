@@ -5,6 +5,8 @@
 
 #include <base/types.h>
 
+#include <string>
+
 class ISteam : public IInterface
 {
 	MACRO_INTERFACE("steam")
@@ -46,9 +48,11 @@ struct SSteamClientInfo
 	bool m_ManualPathRejected = false;
 };
 
-bool SteamFindClient(char *pBuffer, int BufferSize, ESteamClientSource *pSource = nullptr, const char *pManualPath = nullptr);
+bool SteamFindClient(char *pBuffer, int BufferSize, ESteamClientSource *pSource = nullptr, const char *pManualPath = nullptr, std::string *pLaunchArguments = nullptr);
 SSteamClientInfo SteamInspectClient(const char *pManualPath);
 
+// 手动路径可写「steam.exe + 启动参数」（如 -silent 之外的登录参数）：pLaunchArguments
+// 非空时回填参数原文（仅手动路径命中时，自动探测没有可透传的参数），调用方启动时透传。
 // 打开 Steam 主窗口，不启动任何游戏。
 // 先经 SteamFindClient 定位客户端再启动；未安装时直接返回 false，
 // 不调用 shell，因此不会触发系统「找不到文件」弹窗。

@@ -1448,9 +1448,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 얼음 해제 시 자동 관전 해제
 
-Auto update on · turn it off in Settings
-== 자동 업데이트 켜짐 · 설정에서 끌 수 있습니다
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 최소 시간 후 맵 변경 자동 투표 (0=끄기, 1=반대, 2=찬성)
 
@@ -1462,6 +1459,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == /team <n>을 보내 팀 초대 자동 수락
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== 자동 확인 켜짐 · 백그라운드에서 새 버전만 확인합니다(다운로드 없음) · 설정에서 끌 수 있습니다
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== 자동 확인 켜짐 · 다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다
 
 Auto-close chat after unfreeze
 == 얼음 해제 후 자동 채팅 닫기
@@ -4703,11 +4706,17 @@ Downloaded
 Downloaded "%s"
 == "%s"을(를) 다운로드했습니다
 
+Downloaded updates install when you quit · turn it off in Settings
+== 다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다
+
 Downloaded: %.1f MiB (total size unknown)
 == 다운로드됨: %.1f MiB (전체 크기 알 수 없음)
 
 Downloading %d%%
 == 다운로드 중 %d%%
+
+Downloading an update in the background · turn it off in Settings
+== 업데이트를 백그라운드에서 다운로드 중 · 설정에서 끌 수 있습니다
 
 Downloading map
 == 맵 다운로드 중
@@ -5141,8 +5150,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 다이내믹 아일랜드 연결 아이콘 사용자 지정 색상
 
+e.g. /Applications/Steam.app
+== 예: /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== 예: /usr/bin/steam
+
 E.g. @yourname
 == 예: @yourname
+
+e.g. D:\Steam\steam.exe
+== 예: D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 각 서비스에는 해당 API 키와 네트워크 연결이 필요합니다. 키를 바꾼 뒤에는 테스트 번역을 다시 실행하세요.
@@ -5854,9 +5872,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == 후원 코드를 입력하고 "등록"을 누른 뒤 칭호를 작성하고 "저장"을 누르세요. "이 닉네임에서만 표시"를 켜면 하나의 닉네임에만 연결됩니다.
-
-Enter the Steam client program path, without command arguments
-== 실행 인수 없이 Steam 클라이언트 프로그램 경로를 입력하세요
 
 Enter Username
 == 사용자 이름 입력
@@ -16451,6 +16466,9 @@ Steam client path
 Steam client path (leave empty to detect automatically)
 == Steam 클라이언트 경로 (비워두면 자동 감지)
 
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Steam 클라이언트 경로 (실행 인수 포함 가능, 비워두면 자동 감지)
+
 Steam integration
 == Steam 통합
 
@@ -18595,9 +18613,6 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 창이 비활성 상태일 때 초당 업데이트 횟수. 0 = 무제한
-
-Updating in the background · turn it off in Settings
-== 백그라운드에서 업데이트 중 · 설정에서 끌 수 있습니다
 
 Updating preview…
 == 미리보기 업데이트 중…

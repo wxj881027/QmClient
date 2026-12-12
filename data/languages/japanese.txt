@@ -1448,9 +1448,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 凍結解除時に自動で観戦解除
 
-Auto update on · turn it off in Settings
-== 自動更新オン · 設定でオフにできます
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 最小時間経過後のマップ変更時の自動投票（0=オフ、1=反対、2=賛成）
 
@@ -1462,6 +1459,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == /team <n> を送信してチーム招待を自動承認
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== 自動チェックオン · 新バージョンをバックグラウンドで確認するだけ（ダウンロードなし）· 設定でオフにできます
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== 自動チェックオン · ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます
 
 Auto-close chat after unfreeze
 == 凍結解除後にチャットを自動で閉じる
@@ -4703,11 +4706,17 @@ Downloaded
 Downloaded "%s"
 == 「%s」をダウンロードしました
 
+Downloaded updates install when you quit · turn it off in Settings
+== ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます
+
 Downloaded: %.1f MiB (total size unknown)
 == ダウンロード済み：%.1f MiB（総サイズ不明）
 
 Downloading %d%%
 == ダウンロード中 %d%%
+
+Downloading an update in the background · turn it off in Settings
+== 更新をバックグラウンドでダウンロード中 · 設定でオフにできます
 
 Downloading map
 == マップをダウンロード中
@@ -5141,8 +5150,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == ダイナミックアイランド接続アイコンのカスタム色
 
+e.g. /Applications/Steam.app
+== 例: /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== 例: /usr/bin/steam
+
 E.g. @yourname
 == 例：@yourname
+
+e.g. D:\Steam\steam.exe
+== 例: D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 各サービスにはそれぞれのAPIキーとネットワーク接続が必要です。キーを変えたらテスト翻訳をもう一度実行してください。
@@ -5854,9 +5872,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == スポンサーコードを入力して「引き換える」を押し、称号を書いて「保存」を押します。「このニックネームのみ表示」を有効にすると1つのニックネームに紐付けられます。
-
-Enter the Steam client program path, without command arguments
-== 起動引数を付けずに Steam クライアントのパスを入力してください
 
 Enter Username
 == ユーザー名を入力
@@ -16451,6 +16466,9 @@ Steam client path
 Steam client path (leave empty to detect automatically)
 == Steam クライアントのパス（空欄で自動検出）
 
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Steam クライアントのパス（起動引数も指定可、空欄で自動検出）
+
 Steam integration
 == Steam 連携
 
@@ -18595,9 +18613,6 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == ウィンドウが非アクティブのときの 1 秒あたりの更新回数。0 = 無制限
-
-Updating in the background · turn it off in Settings
-== バックグラウンドで更新中 · 設定でオフにできます
 
 Updating preview…
 == プレビュー更新中…

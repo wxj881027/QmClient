@@ -48268,3 +48268,83 @@ polish = "Tryb ochrony przed samobójstwem (0 = zablokowany, 1 = potwierdzenie w
 key = "The auto-enable delay starts when you join the map. Fast practice reset and server commands still work."
 [message.translations]
 simplified_chinese = "进入地图后开始计算自动开启的延时。快速练习重置和服务器指令仍然有效。"
+
+[[message]]
+key = "Steam client path with optional launch arguments (leave empty to detect automatically)"
+[message.translations]
+simplified_chinese = "Steam 客户端路径（可带启动参数，留空自动检测）"
+traditional_chinese = "Steam 用戶端路徑（可帶啟動參數，留空自動偵測）"
+japanese = "Steam クライアントのパス（起動引数も指定可、空欄で自動検出）"
+korean = "Steam 클라이언트 경로 (실행 인수 포함 가능, 비워두면 자동 감지)"
+russian = "Путь к клиенту Steam (можно с аргументами запуска; пусто — автоопределение)"
+german = "Steam-Clientpfad (mit optionalen Startargumenten; leer für automatische Erkennung)"
+spanish = "Ruta del cliente de Steam (con argumentos de inicio opcionales; vacía para detectar automáticamente)"
+french = "Chemin du client Steam (arguments de lancement facultatifs ; vide pour la détection automatique)"
+brazilian_portuguese = "Caminho do cliente Steam (com argumentos de inicialização opcionais; vazio para detectar automaticamente)"
+portuguese = "Caminho do cliente Steam (com argumentos de arranque opcionais; vazio para deteção automática)"
+turkish = "Steam istemci yolu (isteğe bağlı çalıştırma bağımsızlarıyla; otomatik algılama için boş bırakın)"
+polish = "Ścieżka klienta Steam (z opcjonalnymi argumentami uruchamiania; pusta oznacza automatyczne wykrywanie)"
+
+[[message]]
+key = "Auto-check on · checks for new versions in the background, no download · turn it off in Settings"
+[message.translations]
+simplified_chinese = "自动检查已开启 · 只在后台查看新版本，不会下载 · 可在设置中关闭"
+traditional_chinese = "自動檢查已開啟 · 只在背景查看新版本，不會下載 · 可在設定中關閉"
+japanese = "自動チェックオン · 新バージョンをバックグラウンドで確認するだけ（ダウンロードなし）· 設定でオフにできます"
+korean = "자동 확인 켜짐 · 백그라운드에서 새 버전만 확인합니다(다운로드 없음) · 설정에서 끌 수 있습니다"
+russian = "Автопроверка включена · проверка новых версий в фоне, без скачивания · отключается в настройках"
+german = "Automatische Prüfung an · sucht im Hintergrund nach neuen Versionen, kein Download · in den Einstellungen abschaltbar"
+spanish = "Comprobación automática activada · busca versiones nuevas en segundo plano, sin descargar · se desactiva en Ajustes"
+french = "Vérification automatique activée · recherche les nouvelles versions en arrière-plan, sans téléchargement · désactivable dans les réglages"
+brazilian_portuguese = "Verificação automática ativada · verifica novas versões em segundo plano, sem baixar · desative nas configurações"
+portuguese = "Verificação automática ativa · verifica novas versões em segundo plano, sem descarregar · desative nas definições"
+turkish = "Otomatik kontrol açık · yeni sürümleri arka planda denetler, indirme yapmaz · Ayarlardan kapatılabilir"
+polish = "Automatyczne sprawdzanie włączone · sprawdza nowe wersje w tle, bez pobierania · wyłącz w ustawieniach"
+
+[[message]]
+key = "Auto-check on · downloaded updates install when you quit · turn them off in Settings"
+[message.translations]
+simplified_chinese = "自动检查已开启 · 已下载的更新将在退出时安装 · 可在设置中关闭"
+traditional_chinese = "自動檢查已開啟 · 已下載的更新將在退出時安裝 · 可在設定中關閉"
+japanese = "自動チェックオン · ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます"
+korean = "자동 확인 켜짐 · 다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다"
+russian = "Автопроверка включена · скачанные обновления устанавливаются при выходе · отключается в настройках"
+german = "Automatische Prüfung an · heruntergeladene Updates werden beim Beenden installiert · in den Einstellungen abschaltbar"
+spanish = "Comprobación automática activada · las actualizaciones descargadas se instalan al salir · se desactivan en Ajustes"
+french = "Vérification automatique activée · les mises à jour téléchargées s’installent à la sortie · désactivables dans les réglages"
+brazilian_portuguese = "Verificação automática ativada · atualizações baixadas são instaladas ao sair · desative nas configurações"
+portuguese = "Verificação automática ativa · atualizações descarregadas são instaladas ao sair · desative nas definições"
+turkish = "Otomatik kontrol açık · indirilen güncellemeler çıkışta kurulur · Ayarlardan kapatılabilir"
+polish = "Automatyczne sprawdzanie włączone · pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach"
+
+[[message]]
+key = "Downloaded updates install when you quit · turn it off in Settings"
+[message.translations]
+simplified_chinese = "已下载的更新将在退出时安装 · 可在设置中关闭"
+traditional_chinese = "已下載的更新將在退出時安裝 · 可在設定中關閉"
+japanese = "ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます"
+korean = "다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다"
+russian = "Скачанные обновления устанавливаются при выходе · отключается в настройках"
+german = "Heruntergeladene Updates werden beim Beenden installiert · in den Einstellungen abschaltbar"
+spanish = "Las actualizaciones descargadas se instalan al salir · se desactivan en Ajustes"
+french = "Les mises à jour téléchargées s’installent à la sortie · désactivables dans les réglages"
+brazilian_portuguese = "Atualizações baixadas são instaladas ao sair · desative nas configurações"
+portuguese = "Atualizações descarregadas são instaladas ao sair · desative nas definições"
+turkish = "İndirilen güncellemeler çıkışta kurulur · Ayarlardan kapatılabilir"
+polish = "Pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach"
+
+[[message]]
+key = "Downloading an update in the background · turn it off in Settings"
+[message.translations]
+simplified_chinese = "正在后台下载更新 · 可在设置中关闭"
+traditional_chinese = "正在背景下載更新 · 可在設定中關閉"
+japanese = "更新をバックグラウンドでダウンロード中 · 設定でオフにできます"
+korean = "업데이트를 백그라운드에서 다운로드 중 · 설정에서 끌 수 있습니다"
+russian = "Скачивание обновления в фоне · отключается в настройках"
+german = "Update wird im Hintergrund heruntergeladen · in den Einstellungen abschaltbar"
+spanish = "Descargando una actualización en segundo plano · se desactiva en Ajustes"
+french = "Téléchargement d’une mise à jour en arrière-plan · désactivable dans les réglages"
+brazilian_portuguese = "Baixando uma atualização em segundo plano · desative nas configurações"
+portuguese = "A descarregar uma atualização em segundo plano · desative nas definições"
+turkish = "Güncelleme arka planda indiriliyor · Ayarlardan kapatılabilir"
+polish = "Pobieranie aktualizacji w tle · wyłącz w ustawieniach"

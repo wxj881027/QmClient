@@ -16,8 +16,9 @@
 //   ---        分隔线
 //   **粗体**  *斜体*  `行内代码`  [文字](http/https 链接)
 //   [[settings:卡片 stableId|按钮文字]]  → 设置跳转按钮（整行或行内均可）
+//   | a | b |      管道表格（表头 + | --- | 分隔行；单元格内 \| 转义、行内样式按普通段落处理）
 //
-// 不支持（按普通文字处理，避免额外攻击面与带宽）：原始 HTML、图片、表格、代码块、嵌套列表。
+// 不支持（按普通文字处理，避免额外攻击面与带宽）：原始 HTML、图片、代码块、嵌套列表。
 namespace qm_md
 {
 	enum class EBlockKind
@@ -31,6 +32,7 @@ namespace qm_md
 		QUOTE,
 		SEPARATOR,
 		SETTINGS_BUTTON,
+		TABLE,
 	};
 
 	struct SSpan
@@ -49,6 +51,9 @@ namespace qm_md
 		std::string m_SettingsCardId; // SETTINGS_BUTTON：设置卡片 stableId
 		std::string m_SettingsLabel; // SETTINGS_BUTTON：按钮文字，可能为空（调用方给默认值）
 		int m_Number = 0; // NUMBERED：显示序号
+		// TABLE：每行为一格列表，第一行是表头；各行已按分隔行列数补齐/截断。
+		std::vector<std::vector<SSpan>> m_vRows;
+		std::vector<char> m_vAligns; // TABLE 每列对齐：'l' / 'c' / 'r'
 	};
 
 	struct SParseLimits

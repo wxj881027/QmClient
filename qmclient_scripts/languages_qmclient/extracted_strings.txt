@@ -490,11 +490,12 @@ Auto translate sent messages
 Auto unmute when speaking
 Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
-Auto update on · turn it off in Settings
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 Auto weapon switch
 Auto-accept team invites
 Auto-accept team invites by sending /team <n>
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
 Auto-close chat after unfreeze
 Auto-connect dummy
 Auto-create CSV on game end
@@ -1603,8 +1604,10 @@ Download update
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 Downloaded
 Downloaded "%s"
+Downloaded updates install when you quit · turn it off in Settings
 Downloaded: %.1f MiB (total size unknown)
 Downloading %d%%
+Downloading an update in the background · turn it off in Settings
 Downloading map
 Downloading map %d%%
 Downloading rank 1 demo
@@ -1752,7 +1755,10 @@ Dynamic Island background alpha
 Dynamic Island background color
 Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color, 3=Custom
 Dynamic island connection icon custom color
+e.g. /Applications/Steam.app
+e.g. /usr/bin/steam
 E.g. @yourname
+e.g. D:\Steam\steam.exe
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 Earth
 Ease in out quad
@@ -1992,7 +1998,6 @@ Enter player name
 Enter solo mode
 Enter solo split mode
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
-Enter the Steam client program path, without command arguments
 Enter Username
 Enter your sponsor code
 Entities
@@ -5603,6 +5608,7 @@ Status Scheme:
 Stay in the map
 Steam client path
 Steam client path (leave empty to detect automatically)
+Steam client path with optional launch arguments (leave empty to detect automatically)
 Steam integration
 Steam is installed
 Steam is installed but not running
@@ -6339,7 +6345,6 @@ Update ready to install
 Update sources are temporarily unavailable
 Updates
 Updates per second while the window is inactive; 0 = unlimited
-Updating in the background · turn it off in Settings
 Updating preview…
 Updating public word list...
 Upload .map files. Server and admin passwords: s.

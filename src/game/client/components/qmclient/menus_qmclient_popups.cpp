@@ -190,6 +190,137 @@ namespace
 		return Text;
 	}
 
+	// 表格单元格在解析层用 \x1f 拼成一行 spans，这里按列拆回每格的样式片段。
+	std::vector<std::vector<qm_md::SSpan>> SplitQmMarkdownTableRow(const std::vector<qm_md::SSpan> &vRowSpans, size_t Columns)
+	{
+		std::vector<std::vector<qm_md::SSpan>> vCells(Columns);
+		size_t Col = 0;
+		for(const qm_md::SSpan &Span : vRowSpans)
+		{
+			if(Span.m_Text == "\x1f")
+			{
+				++Col;
+				continue;
+			}
+			if(Col < Columns)
+				vCells[Col].push_back(Span);
+		}
+		return vCells;
+	}
+
+	std::string QmMarkdownCellsText(const std::vector<qm_md::SSpan> &vSpans)
+	{
+		std::string Text;
+		for(const qm_md::SSpan &Span : vSpans)
+			Text += Span.m_Text;
+		return Text;
+	}
+
+	// 表格列宽：每列先保底可读宽度，剩余空间按最长单元格内容分配（与 Wiki 表格同思路）。
+	struct SQmMarkdownTableLayout
+	{
+		std::vector<float> m_vColWidths;
+		std::vector<int> m_vRowLineCounts;
+		float m_Pad = 0.0f;
+		float m_Height = 0.0f;
+	};
+
+	SQmMarkdownTableLayout LayoutQmMarkdownTable(ITextRender *pTextRender, const qm_md::SBlock &Block, float Width, float FontSize, float LineFactor)
+	{
+		SQmMarkdownTableLayout Layout;
+		const size_t Columns = Block.m_vAligns.size();
+		if(Columns == 0 || Block.m_vRows.empty() || Width <= 0.0f)
+			return Layout;
+		const float EqualWidth = Width / (float)Columns;
+		Layout.m_Pad = std::min(FontSize * 0.7f, EqualWidth * 0.25f);
+		const float MinContentWidth = std::min(FontSize * 3.0f, std::max(1.0f, EqualWidth - Layout.m_Pad * 2.0f));
+		const float MinColumnWidth = MinContentWidth + Layout.m_Pad * 2.0f;
+		std::vector<float> vDesired(Columns, 0.0f);
+		std::vector<std::vector<std::vector<qm_md::SSpan>>> vAllCells;
+		vAllCells.reserve(Block.m_vRows.size());
+		for(const std::vector<qm_md::SSpan> &RowSpans : Block.m_vRows)
+		{
+			std::vector<std::vector<qm_md::SSpan>> vCells = SplitQmMarkdownTableRow(RowSpans, Columns);
+			for(size_t Col = 0; Col < Columns; ++Col)
+			{
+				const std::string Text = QmMarkdownCellsText(vCells[Col]);
+				vDesired[Col] = std::max(vDesired[Col], pTextRender->TextWidth(FontSize, Text.c_str()));
+			}
+			vAllCells.push_back(std::move(vCells));
+		}
+		float TotalWeight = 0.0f;
+		for(float &Desired : vDesired)
+		{
+			Desired = std::max(0.0f, Desired - MinContentWidth);
+			TotalWeight += Desired;
+		}
+		Layout.m_vColWidths.assign(Columns, EqualWidth);
+		if(TotalWeight > 0.0f)
+		{
+			const float Remaining = std::max(0.0f, Width - MinColumnWidth * (float)Columns);
+			for(size_t Col = 0; Col < Columns; ++Col)
+				Layout.m_vColWidths[Col] = MinColumnWidth + Remaining * (vDesired[Col] / TotalWeight);
+		}
+		for(const auto &vCells : vAllCells)
+		{
+			int MaxLines = 1;
+			for(size_t Col = 0; Col < Columns; ++Col)
+			{
+				const std::string Text = QmMarkdownCellsText(vCells[Col]);
+				const float CellWidth = std::max(FontSize, Layout.m_vColWidths[Col] - Layout.m_Pad * 2.0f);
+				MaxLines = std::max(MaxLines, QmWrappedLineCount(pTextRender, FontSize, Text.c_str(), CellWidth));
+			}
+			Layout.m_vRowLineCounts.push_back(MaxLines);
+			Layout.m_Height += (float)MaxLines * FontSize * LineFactor + Layout.m_Pad * 2.0f;
+		}
+		return Layout;
+	}
+
+	// 在 Rect 内画一张表：表头行加粗，其余行用面板边框色分隔；对齐按分隔行的冒号。
+	// 行分隔线与列内边距让表格成块可读，而不是把管道字符原样吐出来。
+	void DrawQmMarkdownTable(CMenus *pMenus, const IUiContext &Ctx, const qm_md::SBlock &Block, const SQmMarkdownTableLayout &Layout, const CUIRect &Rect, float FontSize, float LineFactor, const ColorRGBA &Border)
+	{
+		const size_t Columns = Layout.m_vColWidths.size();
+		if(Columns == 0 || Block.m_vRows.empty())
+			return;
+		float Y = Rect.y;
+		for(size_t Row = 0; Row < Block.m_vRows.size(); ++Row)
+		{
+			const float RowHeight = (Row < Layout.m_vRowLineCounts.size() ? (float)Layout.m_vRowLineCounts[Row] : 1.0f) * FontSize * LineFactor + Layout.m_Pad * 2.0f;
+			if(Row > 0)
+			{
+				const CUIRect Line{Rect.x, Y, Rect.w, std::max(1.0f, FontSize * 0.08f)};
+				DrawRoundedSurface(Ctx, Line, Border, ColorRGBA(), 0.0f);
+			}
+			const std::vector<std::vector<qm_md::SSpan>> vCells = SplitQmMarkdownTableRow(Block.m_vRows[Row], Columns);
+			float X = Rect.x;
+			for(size_t Col = 0; Col < Columns; ++Col)
+			{
+				const std::string Text = QmMarkdownCellsText(vCells[Col]);
+				if(!Text.empty())
+				{
+					CUIRect CellRect{X + Layout.m_Pad, Y + Layout.m_Pad, std::max(1.0f, Layout.m_vColWidths[Col] - Layout.m_Pad * 2.0f), RowHeight - Layout.m_Pad * 2.0f};
+					const char Align = Col < Block.m_vAligns.size() ? Block.m_vAligns[Col] : 'l';
+					const int TextAlign = Align == 'c' ? TEXTALIGN_TC : Align == 'r' ? TEXTALIGN_TR :
+													   TEXTALIGN_TL;
+					SLabelProperties Props;
+					Props.m_MaxWidth = CellRect.w;
+					Props.m_LineSpacing = FontSize * (LineFactor - 1.0f);
+					CUIRect CellLabel = CellRect;
+					pMenus->Ui()->DoLabel(&CellLabel, Text.c_str(), FontSize, TextAlign, Props);
+					if(Row == 0)
+					{
+						// 表头加粗：同 Wiki 表格一样错开一帧像素重绘（无粗体字重接口时的廉价做法）。
+						CellLabel.x += FontSize * 0.04f;
+						pMenus->Ui()->DoLabel(&CellLabel, Text.c_str(), FontSize, TextAlign, Props);
+					}
+				}
+				X += Layout.m_vColWidths[Col];
+			}
+			Y += RowHeight;
+		}
+	}
+
 	template<typename T, typename F>
 	bool TryPrepareQmPopupMarkdown(const char *pMarkdown, std::vector<T> &vOutput, F PrepareBlock)
 	{
@@ -444,6 +575,21 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 				}
 				continue;
 			}
+			if(Block.m_Kind == qm_md::EBlockKind::TABLE)
+			{
+				const float TableFont = BodySize;
+				const SQmMarkdownTableLayout TableLayout = LayoutQmMarkdownTable(TextRender(), Block, std::max(80.0f, Content.w), TableFont, 1.55f);
+				if(TableLayout.m_Height <= 0.0f)
+					continue;
+				CUIRect TableRect;
+				Content.HSplitTop(TableLayout.m_Height + Gap * 0.5f, &TableRect, &Content);
+				if(!s_ScrollRegion.AddRect(TableRect))
+					continue;
+				TextRender()->TextColor(PanelForeground.WithMultipliedAlpha(0.72f));
+				DrawQmMarkdownTable(this, Ctx, Block, TableLayout, TableRect, TableFont, 1.55f, PanelTheme.m_Border);
+				TextRender()->TextColor(PanelForeground);
+				continue;
+			}
 			const std::string &Text = Prepared.m_Text;
 			if(Text.empty())
 				continue;
@@ -632,12 +778,14 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			Client()->ViewLink(qm_update::MANUAL_DOWNLOAD_URL);
 		if(Ctx.m_pTooltips != nullptr)
 			Ctx.m_pTooltips->DoToolTipForRect(&s_ReleasePageButton, &ReleaseIcon, Localize("Open the release page in a browser"));
-		// 自动检查开着时，后台会在玩家不知情的时候联网与下载：标题右侧点明这件事，
-		// 并直接告诉玩家去设置里关，而不是让他满面板找开关。
+		// 自动检查只在后台查版本元数据，不会下载或安装；退出安装只处理已下载好的更新。
+		// 标题右侧按实际开着的开关点明是哪一种自动行为，并直接告诉玩家去设置里关，
+		// 而不是笼统写「自动更新已开启」让他以为会自动下载安装。
 		float CaptionRight = ReleaseIcon.x - PanelMetrics.m_Spacing;
-		if(g_Config.m_QmUpdateAutoCheck)
+		const auto AutoHint = ResolveQmClientUpdateAutoHint(g_Config.m_QmUpdateAutoCheck != 0, g_Config.m_QmUpdateInstallOnExit != 0, Update.IsUpdateDownloading());
+		if(AutoHint != EQmClientUpdateAutoHint::NONE)
 		{
-			// 提示右侧的齿轮直接跳到设置页的「更新」卡片，并高亮自动更新开关；
+			// 提示右侧的齿轮直接跳到设置页的「更新」卡片，并高亮自动检查开关；
 			// 不要求玩家先记住开关藏在哪个设置页。
 			CUIRect SettingsIcon = ReleaseIcon;
 			SettingsIcon.x -= SettingsIcon.w + PanelMetrics.m_Spacing;
@@ -660,7 +808,10 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 				Ctx.m_pTooltips->DoToolTipForRect(&s_UpdateSettingsButton, &SettingsIcon, Localize("Open settings"));
 
 			CaptionRight = SettingsIcon.x - PanelMetrics.m_Spacing;
-			const char *pHint = Update.IsUpdateDownloading() ? Localize("Updating in the background · turn it off in Settings") : Localize("Auto update on · turn it off in Settings");
+			const char *pHint = AutoHint == EQmClientUpdateAutoHint::DOWNLOADING                    ? Localize("Downloading an update in the background · turn it off in Settings") :
+					    AutoHint == EQmClientUpdateAutoHint::AUTO_CHECK_AND_INSTALL_ON_EXIT ? Localize("Auto-check on · downloaded updates install when you quit · turn them off in Settings") :
+					    AutoHint == EQmClientUpdateAutoHint::INSTALL_ON_EXIT                ? Localize("Downloaded updates install when you quit · turn it off in Settings") :
+														  Localize("Auto-check on · checks for new versions in the background, no download · turn it off in Settings");
 			const float HintSize = PanelMetrics.m_FontSize * 0.8f;
 			const float NaturalWidth = TextRender()->TextWidth(HintSize, pHint);
 			const float HintWidth = std::min(std::max(0.0f, CaptionRight - HeaderLayout.m_Title.x), NaturalWidth);
@@ -802,6 +953,8 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			float m_FontScale = 1;
 			float m_Height = 0;
 			float m_Indent = 0;
+			qm_md::SBlock m_Block; // TABLE 时保存整块（行/对齐），m_Text 留空
+			SQmMarkdownTableLayout m_Table;
 		};
 		// 说明是「读信息」不是「读正文」：比面板正文小一号、行距收紧，一屏能多看好几段。
 		constexpr float QM_NOTE_SCALE = 0.9f;
@@ -821,7 +974,10 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 					Paragraph.m_Marker = "•";
 				else if(Block.m_Kind == qm_md::EBlockKind::NUMBERED)
 					Paragraph.m_Marker = std::to_string(Block.m_Number) + ".";
-				Paragraph.m_Text = QmMarkdownBlockText(Block);
+				if(Block.m_Kind == qm_md::EBlockKind::TABLE)
+					Paragraph.m_Block = Block;
+				else
+					Paragraph.m_Text = QmMarkdownBlockText(Block);
 				// 发布说明中的链接与设置标记仅作文本，不执行第三方动作。
 				if(Block.m_Kind == qm_md::EBlockKind::SETTINGS_BUTTON)
 					Paragraph.m_Text = Block.m_SettingsLabel;
@@ -829,7 +985,7 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 					Paragraph.m_FontScale = 1.15f;
 				if(Block.m_Kind == qm_md::EBlockKind::QUOTE)
 					Paragraph.m_FontScale = ui_token::font::TIP / ui_token::font::BODY;
-				if(!Paragraph.m_Text.empty() || Block.m_Kind == qm_md::EBlockKind::SEPARATOR)
+				if(!Paragraph.m_Text.empty() || Block.m_Kind == qm_md::EBlockKind::SEPARATOR || Block.m_Kind == qm_md::EBlockKind::TABLE)
 					vPrepared.push_back(std::move(Paragraph));
 			});
 			if(Prepared)
@@ -859,8 +1015,14 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 				{
 					const float Size = NoteBody * Paragraph.m_FontScale;
 					Paragraph.m_Indent = Paragraph.m_Marker.empty() ? 0.0f : std::min(Content.w * 0.25f, TextRender()->TextWidth(Size, Paragraph.m_Marker.c_str()) + NoteGap);
-					Paragraph.m_Height = Paragraph.m_Kind == qm_md::EBlockKind::SEPARATOR ? 1.0f + NoteGap :
-														QmWrappedLineCount(TextRender(), Size, Paragraph.m_Text.c_str(), std::max(1.0f, Content.w - Paragraph.m_Indent)) * Size * QM_NOTE_LINE_FACTOR + NoteGap;
+					if(Paragraph.m_Kind == qm_md::EBlockKind::TABLE)
+					{
+						Paragraph.m_Table = LayoutQmMarkdownTable(TextRender(), Paragraph.m_Block, std::max(1.0f, Content.w), Size, QM_NOTE_LINE_FACTOR);
+						Paragraph.m_Height = Paragraph.m_Table.m_Height + NoteGap;
+					}
+					else
+						Paragraph.m_Height = Paragraph.m_Kind == qm_md::EBlockKind::SEPARATOR ? 1.0f + NoteGap :
+															QmWrappedLineCount(TextRender(), Size, Paragraph.m_Text.c_str(), std::max(1.0f, Content.w - Paragraph.m_Indent)) * Size * QM_NOTE_LINE_FACTOR + NoteGap;
 				}
 				s_NotesWidth = Content.w;
 				s_NotesSize = BodySize;
@@ -875,6 +1037,15 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 					{
 						Row.h = 1.0f;
 						DrawRoundedSurface(Ctx, Row, PanelTheme.m_Border, ColorRGBA(), 0.0f);
+					}
+					continue;
+				}
+				if(Paragraph.m_Kind == qm_md::EBlockKind::TABLE)
+				{
+					if(s_ScrollRegion.AddRect(Row))
+					{
+						Row.h = Paragraph.m_Table.m_Height;
+						DrawQmMarkdownTable(this, Ctx, Paragraph.m_Block, Paragraph.m_Table, Row, NoteBody * Paragraph.m_FontScale, QM_NOTE_LINE_FACTOR, PanelTheme.m_Border);
 					}
 					continue;
 				}

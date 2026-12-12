@@ -53,13 +53,15 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 	CUIRect Row;
 	if(Flow.Control("qm-steam-auto-launch", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
 		RenderQmFunctionCheckbox(&g_Config.m_QmSteamAutoLaunch, "qm-steam-auto-launch", Localize("Launch Steam automatically when starting externally"), &g_Config.m_QmSteamAutoLaunch, &Row, ReadOnly);
-	const auto TextRow = [&](const char *pId, const char *pText, float Size) {
-		Flow.Text(pId, pText, 0.0f, Size, ui_token::settings::RowGap(Metrics.m_LineSpacing), [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, pId, Size](const CUIRect &TextRect, const char *pValue) {
-				SLabelProperties Props;
-				Props.m_MaxWidth = TextRect.w;
-				DoSettingsMenuLabel(SETTINGS_GENERAL, -1, -1, pId, &TextRect, pValue, Size, TEXTALIGN_ML, Props); }, Metrics.m_LineHeight);
-	};
 	const char *pPathLabel = Localize("Steam client path (leave empty to detect automatically)");
+	// 输入框为空时给路径参考示例（占位文本），不再用单独一行说明文字重复交代。
+#if defined(CONF_FAMILY_WINDOWS)
+	const char *pPathPlaceholder = Localize("e.g. D:\\Steam\\steam.exe");
+#elif defined(CONF_PLATFORM_MACOS)
+	const char *pPathPlaceholder = Localize("e.g. /Applications/Steam.app");
+#else
+	const char *pPathPlaceholder = Localize("e.g. /usr/bin/steam");
+#endif
 	const auto PathPresentation = ResolveSettingsLabelPresentation("qm-steam-client-path", pPathLabel, [](const char *pKey) { return Localize(pKey); });
 	// 路径行压成一行：标签在左、输入框在右，重新检测收成输入框右侧的方形图标按钮，不再各占一行。
 	if(Flow.Control("qm-steam-client-path", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
@@ -72,7 +74,7 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 		SLabelProperties Props;
 		Props.m_MaxWidth = PathLabel.w;
 		DoSettingsMenuLabel(SETTINGS_GENERAL, -1, -1, "qm-steam-client-path", &PathLabel, PathPresentation.m_pText, Metrics.m_BodySize, TEXTALIGN_ML, Props);
-		if(ui_widget::InputField(Ctx, &s_ManualPathInput, PathInput, "", Metrics.m_BodySize, nullptr, true) && !ReadOnly)
+		if(ui_widget::InputField(Ctx, &s_ManualPathInput, PathInput, pPathPlaceholder, Metrics.m_BodySize, nullptr, true) && !ReadOnly)
 			str_copy(g_Config.m_QmSteamClientPath, s_ManualPathInput.GetString());
 		// 重新检测只留图标，说明走悬浮提示，和卡片里其它刷新图标保持一致。
 		if(Ui()->DoButton_QmIcon(&s_DetectButton, EQmIcon::ARROW_ROTATE_RIGHT, FontIcons::FONT_ICON_ARROW_ROTATE_RIGHT, 0, &PathDetectButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !ReadOnly && !s_Probe.Pending()) && Flow.Input() && !ReadOnly)
@@ -93,8 +95,11 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 		pStatus = Localize("Steam is installed but not running");
 	else
 		pStatus = Localize("Steam is installed");
-	TextRow("qm-steam-status", pStatus, Metrics.m_BodySize);
-	const char *pInvalidPath = Localize("Manual Steam path is invalid; using automatic detection");
-	const char *pSelectHelp = Localize("Enter the Steam client program path, without command arguments");
-	TextRow("qm-steam-help", s_Probe.HasResult() && Info.m_ManualPathRejected ? pInvalidPath : pSelectHelp, Metrics.m_SmallSize);
+	// 状态（含手动路径无效时的提示）合成一行说明文本：小字 + 次级色，不再单开一行讲解。
+	if(s_Probe.HasResult() && Info.m_ManualPathRejected)
+		pStatus = Localize("Manual Steam path is invalid; using automatic detection");
+	Flow.Text("qm-steam-status", pStatus, 0.0f, Metrics.m_SmallSize, ui_token::settings::RowGap(Metrics.m_LineSpacing), [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, &Metrics](const CUIRect &TextRect, const char *pValue) {
+			SLabelProperties Props;
+			Props.m_MaxWidth = TextRect.w;
+			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), TextRect, pValue, Metrics.m_SmallSize, TEXTALIGN_ML, Props); }, Metrics.m_LineHeight);
 }

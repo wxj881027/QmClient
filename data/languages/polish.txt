@@ -1448,9 +1448,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Automatyczne wyłączanie obserwowania po odmrożeniu
 
-Auto update on · turn it off in Settings
-== Automatyczne aktualizacje włączone · wyłącz w ustawieniach
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Automatyczne głosowanie przy zmianie mapy po minimalnym czasie trwania (0=Wył., 1=Sprzeciw, 2=Zgoda)
 
@@ -1462,6 +1459,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == Automatycznie akceptuj zaproszenia do drużyny, wysyłając /team <n>
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== Automatyczne sprawdzanie włączone · sprawdza nowe wersje w tle, bez pobierania · wyłącz w ustawieniach
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== Automatyczne sprawdzanie włączone · pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach
 
 Auto-close chat after unfreeze
 == Automatyczne zamykanie czatu po odmrożeniu
@@ -4703,11 +4706,17 @@ Downloaded
 Downloaded "%s"
 == Pobrano "%s"
 
+Downloaded updates install when you quit · turn it off in Settings
+== Pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach
+
 Downloaded: %.1f MiB (total size unknown)
 == Pobrano: %.1f MiB (łączny rozmiar nieznany)
 
 Downloading %d%%
 == Pobieranie %d%%
+
+Downloading an update in the background · turn it off in Settings
+== Pobieranie aktualizacji w tle · wyłącz w ustawieniach
 
 Downloading map
 == Pobieranie mapy
@@ -5141,8 +5150,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Niestandardowy kolor ikony połączenia wyspy
 
+e.g. /Applications/Steam.app
+== np. /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== np. /usr/bin/steam
+
 E.g. @yourname
 == Np. @yourname
+
+e.g. D:\Steam\steam.exe
+== np. D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Każda usługa wymaga własnego klucza API i dostępu do sieci; po zmianie klucza uruchom ponownie test tłumaczenia.
@@ -5854,9 +5872,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == Wpisz kod sponsora i naciśnij „Zrealizuj”, następnie wpisz tytuł i naciśnij „Zapisz”. Zaznacz „Pokazuj tylko z tym nickiem”, aby przypisać tytuł do jednego nicku.
-
-Enter the Steam client program path, without command arguments
-== Wpisz ścieżkę programu Steam bez argumentów uruchamiania
 
 Enter Username
 == Wprowadź nazwę użytkownika
@@ -16451,6 +16466,9 @@ Steam client path
 Steam client path (leave empty to detect automatically)
 == Ścieżka klienta Steam (pusta oznacza automatyczne wykrywanie)
 
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Ścieżka klienta Steam (z opcjonalnymi argumentami uruchamiania; pusta oznacza automatyczne wykrywanie)
+
 Steam integration
 == Integracja ze Steam
 
@@ -18595,9 +18613,6 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Liczba aktualizacji na sekundę, gdy okno jest nieaktywne; 0 = bez ograniczeń
-
-Updating in the background · turn it off in Settings
-== Aktualizacja w tle · wyłącz w ustawieniach
 
 Updating preview…
 == Aktualizowanie podglądu…

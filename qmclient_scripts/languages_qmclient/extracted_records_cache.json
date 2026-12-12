@@ -418,7 +418,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6327
+      "line": 6326
     },
     {
       "key": "%d:%02d.%03dmin",
@@ -481,28 +481,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6333
+      "line": 6332
     },
     {
       "key": "%i minutes left",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6333
+      "line": 6332
     },
     {
       "key": "%i second left",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6337
+      "line": 6336
     },
     {
       "key": "%i seconds left",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6337
+      "line": 6336
     },
     {
       "key": "%lld pts",
@@ -754,7 +754,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 680
+      "line": 831
     },
     {
       "key": "%s: %d points",
@@ -2168,14 +2168,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6288
+      "line": 6287
     },
     {
       "key": "Abort",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6406
+      "line": 6405
     },
     {
       "key": "Abort",
@@ -4702,7 +4702,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6422
+      "line": 6420
     },
     {
       "key": "Apply",
@@ -5951,13 +5951,6 @@
       "line": 181
     },
     {
-      "key": "Auto update on · turn it off in Settings",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "context": "",
-      "line": 663
-    },
-    {
       "key": "Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_tclient.h",
@@ -5998,6 +5991,20 @@
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 547
+    },
+    {
+      "key": "Auto-check on · checks for new versions in the background, no download · turn it off in Settings",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "context": "",
+      "line": 814
+    },
+    {
+      "key": "Auto-check on · downloaded updates install when you quit · turn them off in Settings",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "context": "",
+      "line": 812
     },
     {
       "key": "Auto-close chat after unfreeze",
@@ -6613,7 +6620,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6428
+      "line": 6426
     },
     {
       "key": "Available practice commands: ",
@@ -8699,7 +8706,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6437
+      "line": 6435
     },
     {
       "key": "Button browser",
@@ -9252,7 +9259,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 902
+      "line": 1073
     },
     {
       "key": "Cancel",
@@ -10806,7 +10813,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 908
+      "line": 1079
     },
     {
       "key": "check ddnet-saves.txt in config_directory.",
@@ -10855,21 +10862,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 351
+      "line": 482
     },
     {
       "key": "Check for updates",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 354
+      "line": 485
     },
     {
       "key": "Check for updates",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 906
+      "line": 1077
     },
     {
       "key": "Check for updates",
@@ -10981,7 +10988,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 87
+      "line": 89
     },
     {
       "key": "Checking Steam...",
@@ -13893,7 +13900,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6342
+      "line": 6341
     },
     {
       "key": "Connected",
@@ -13942,7 +13949,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6241
+      "line": 6240
     },
     {
       "key": "Connection disconnected",
@@ -19087,7 +19094,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 80
+      "line": 82
     },
     {
       "key": "Detection distance",
@@ -19122,7 +19129,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 317
+      "line": 448
     },
     {
       "key": "Developer title",
@@ -19486,7 +19493,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 908
+      "line": 1079
     },
     {
       "key": "Disconnect",
@@ -20200,14 +20207,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 904
+      "line": 1075
     },
     {
       "key": "Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 777
+      "line": 928
     },
     {
       "key": "Downloaded",
@@ -20245,11 +20252,18 @@
       "line": 6885
     },
     {
+      "key": "Downloaded updates install when you quit · turn it off in Settings",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "context": "",
+      "line": 813
+    },
+    {
       "key": "Downloaded: %.1f MiB (total size unknown)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 735
+      "line": 886
     },
     {
       "key": "Downloading %d%%",
@@ -20259,11 +20273,18 @@
       "line": 3295
     },
     {
+      "key": "Downloading an update in the background · turn it off in Settings",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "context": "",
+      "line": 811
+    },
+    {
       "key": "Downloading map",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6325
+      "line": 6324
     },
     {
       "key": "Downloading map",
@@ -20347,7 +20368,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 299
+      "line": 430
     },
     {
       "key": "Draft load failed",
@@ -20368,7 +20389,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 345
+      "line": 476
     },
     {
       "key": "Drag",
@@ -21834,11 +21855,39 @@
       "line": 105
     },
     {
+      "key": "e.g. /Applications/Steam.app",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
+      "context": "",
+      "line": 61
+    },
+    {
+      "key": "e.g. /usr/bin/steam",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
+      "context": "",
+      "line": 63
+    },
+    {
       "key": "E.g. @yourname",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
       "context": "",
       "line": 66
+    },
+    {
+      "key": "e.g. D:\\Steam\\steam.exe",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
+      "context": "",
+      "line": 59
+    },
+    {
+      "key": "e.g. D:\\Steam\\steam.exe",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "context": "",
+      "line": 10
     },
     {
       "key": "Each service needs its own API key and network access; run \"Test translation\" after changing keys.",
@@ -24634,20 +24683,6 @@
       "line": 125
     },
     {
-      "key": "Enter the Steam client program path, without command arguments",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "context": "",
-      "line": 98
-    },
-    {
-      "key": "Enter the Steam client program path, without command arguments",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "context": "",
-      "line": 10
-    },
-    {
       "key": "Enter Username",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
@@ -24925,7 +24960,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 521
+      "line": 667
     },
     {
       "key": "Envelope",
@@ -25660,7 +25695,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 903
+      "line": 1074
     },
     {
       "key": "Exit editing",
@@ -27193,7 +27228,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 9972
+      "line": 9970
     },
     {
       "key": "Fast, lightweight blur with a softer approximation.",
@@ -27396,7 +27431,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 249
+      "line": 380
     },
     {
       "key": "Feature Search",
@@ -30231,7 +30266,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6346
+      "line": 6345
     },
     {
       "key": "Getting server list from master server",
@@ -31680,7 +31715,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6430
+      "line": 6428
     },
     {
       "key": "Heavy glow costs fill rate; disable it if frame time rises in big fights.",
@@ -32787,6 +32822,62 @@
       "source": "src/game/client/QmUi/QmCardRegistry.cpp",
       "context": "",
       "line": 282
+    },
+    {
+      "key": "Hook collision line opacity",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
+      "context": "",
+      "line": 925
+    },
+    {
+      "key": "Hook collision line opacity",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
+      "context": "",
+      "line": 953
+    },
+    {
+      "key": "Hook collision line opacity",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
+      "context": "",
+      "line": 42
+    },
+    {
+      "key": "Hook collision line opacity",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
+      "context": "",
+      "line": 43
+    },
+    {
+      "key": "Hook collision line width",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
+      "context": "",
+      "line": 920
+    },
+    {
+      "key": "Hook collision line width",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
+      "context": "",
+      "line": 948
+    },
+    {
+      "key": "Hook collision line width",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
+      "context": "",
+      "line": 56
+    },
+    {
+      "key": "Hook collision line width",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
+      "context": "",
+      "line": 57
     },
     {
       "key": "Hook collisions",
@@ -36167,7 +36258,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6432
+      "line": 6430
     },
     {
       "key": "k = Resend loss",
@@ -38708,7 +38799,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10501
+      "line": 10499
     },
     {
       "key": "Loading DDNet Client",
@@ -38743,7 +38834,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6352
+      "line": 6351
     },
     {
       "key": "Loading demo file from storage",
@@ -38771,7 +38862,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6349
+      "line": 6348
     },
     {
       "key": "Loading map file from storage",
@@ -38806,7 +38897,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10501
+      "line": 10499
     },
     {
       "key": "Loading race demo files",
@@ -39765,7 +39856,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 97
+      "line": 100
     },
     {
       "key": "Manual Steam path is invalid; using automatic detection",
@@ -43454,14 +43545,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 239
+      "line": 370
     },
     {
       "key": "New features",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 909
+      "line": 1080
     },
     {
       "key": "New features (unread)",
@@ -43678,7 +43769,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6434
+      "line": 6432
     },
     {
       "key": "Next",
@@ -43979,7 +44070,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6267
+      "line": 6266
     },
     {
       "key": "No assets",
@@ -44119,7 +44210,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 719
+      "line": 870
     },
     {
       "key": "No content yet",
@@ -44245,7 +44336,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 718
+      "line": 869
     },
     {
       "key": "No drives found",
@@ -44539,7 +44630,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6420
+      "line": 6418
     },
     {
       "key": "No noise reduction",
@@ -44763,7 +44854,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 845
+      "line": 1001
     },
     {
       "key": "No results",
@@ -46803,34 +46894,6 @@
       "line": 139
     },
     {
-      "key": "Opacity of others' hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
-      "context": "",
-      "line": 953
-    },
-    {
-      "key": "Opacity of others' hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
-      "context": "",
-      "line": 42
-    },
-    {
-      "key": "Opacity of your own hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
-      "context": "",
-      "line": 925
-    },
-    {
-      "key": "Opacity of your own hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
-      "context": "",
-      "line": 43
-    },
-    {
       "key": "Open",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmMediaDirectorySettings.cpp",
@@ -46975,21 +47038,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 415
+      "line": 546
     },
     {
       "key": "Open settings",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 557
+      "line": 703
     },
     {
       "key": "Open settings",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 660
+      "line": 808
     },
     {
       "key": "Open spectator mode selector",
@@ -47052,14 +47115,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6506
+      "line": 6504
     },
     {
       "key": "Open the drafts folder",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 335
+      "line": 466
     },
     {
       "key": "Open the folder containing demo files",
@@ -47101,7 +47164,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 634
+      "line": 780
     },
     {
       "key": "Open the selected file.",
@@ -49117,7 +49180,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6426
+      "line": 6424
     },
     {
       "key": "Pickups",
@@ -52820,14 +52883,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 296
+      "line": 427
     },
     {
       "key": "Publish this draft to the news feed",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 339
+      "line": 470
     },
     {
       "key": "Published",
@@ -52841,7 +52904,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 290
+      "line": 421
     },
     {
       "key": "Publishing video",
@@ -52862,7 +52925,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 286
+      "line": 417
     },
     {
       "key": "Pulse",
@@ -54185,7 +54248,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 9967
+      "line": 9965
     },
     {
       "key": "Rank 1 demo already cached under 'Rank 1 replays': %s",
@@ -54619,7 +54682,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 299
+      "line": 430
     },
     {
       "key": "Really? Not even a little?",
@@ -55046,7 +55109,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 9857
+      "line": 9855
     },
     {
       "key": "Redo",
@@ -55200,7 +55263,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6512
+      "line": 6510
     },
     {
       "key": "Refresh",
@@ -55431,7 +55494,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 854
+      "line": 1010
     },
     {
       "key": "Reload",
@@ -55508,7 +55571,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 327
+      "line": 458
     },
     {
       "key": "Reload the map",
@@ -56908,7 +56971,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6355
+      "line": 6354
     },
     {
       "key": "Require matching X coordinates rounded to hundredths of a tile for the whole interval. Normal mode allows a difference of 0.03 tiles.",
@@ -57629,7 +57692,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 905
+      "line": 1076
     },
     {
       "key": "Retry details",
@@ -60870,7 +60933,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6358
+      "line": 6357
     },
     {
       "key": "Sending locally, suggest the other party unmute or confirm they can receive",
@@ -61668,7 +61731,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 519
+      "line": 665
     },
     {
       "key": "Settings",
@@ -69680,17 +69743,10 @@
     },
     {
       "key": "Steam client path (leave empty to detect automatically)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 22
-    },
-    {
-      "key": "Steam client path (leave empty to detect automatically)",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 62
+      "line": 56
     },
     {
       "key": "Steam client path (leave empty to detect automatically)",
@@ -69698,6 +69754,13 @@
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "context": "",
       "line": 13
+    },
+    {
+      "key": "Steam client path with optional launch arguments (leave empty to detect automatically)",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 22
     },
     {
       "key": "Steam integration",
@@ -69711,7 +69774,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 95
+      "line": 97
     },
     {
       "key": "Steam is installed",
@@ -69725,7 +69788,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 93
+      "line": 95
     },
     {
       "key": "Steam is installed but not running",
@@ -69739,7 +69802,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 91
+      "line": 93
     },
     {
       "key": "Steam is running",
@@ -69753,7 +69816,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
       "context": "",
-      "line": 89
+      "line": 91
     },
     {
       "key": "Steam not found",
@@ -69865,7 +69928,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 9972
+      "line": 9970
     },
     {
       "key": "Stop preview",
@@ -70705,7 +70768,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6424
+      "line": 6422
     },
     {
       "key": "Switching",
@@ -72007,7 +72070,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 518
+      "line": 664
     },
     {
       "key": "Tee 0.7",
@@ -73568,7 +73631,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10168
+      "line": 10166
     },
     {
       "key": "The server rejected the map upload.",
@@ -73645,7 +73708,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6481
+      "line": 6479
     },
     {
       "key": "Theme gradient",
@@ -76508,7 +76571,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6258
+      "line": 6257
     },
     {
       "key": "Tune",
@@ -77026,14 +77089,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6264
+      "line": 6263
     },
     {
       "key": "UDP seems to be filtered.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6261
+      "line": 6260
     },
     {
       "key": "UDP socket not open",
@@ -77551,7 +77614,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 9857
+      "line": 9855
     },
     {
       "key": "Undo",
@@ -78601,14 +78664,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 616
+      "line": 762
     },
     {
       "key": "Update",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 687
+      "line": 838
     },
     {
       "key": "Update",
@@ -78730,13 +78793,6 @@
       "line": 528
     },
     {
-      "key": "Updating in the background · turn it off in Settings",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "context": "",
-      "line": 663
-    },
-    {
       "key": "Updating preview…",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/QmScreenshotEditor.cpp",
@@ -78853,7 +78909,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 584
+      "line": 730
     },
     {
       "key": "Usage: %s %s",
@@ -82111,20 +82167,6 @@
       "line": 406
     },
     {
-      "key": "Width of others' hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
-      "context": "",
-      "line": 948
-    },
-    {
-      "key": "Width of others' hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
-      "context": "",
-      "line": 56
-    },
-    {
       "key": "Width of players column in server browser",
       "category": "indirect",
       "source": "src/engine/shared/config_variables.h",
@@ -82144,20 +82186,6 @@
       "source": "src/engine/shared/config_variables.h",
       "context": "",
       "line": 408
-    },
-    {
-      "key": "Width of your own hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
-      "context": "",
-      "line": 920
-    },
-    {
-      "key": "Width of your own hook collision line",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
-      "context": "",
-      "line": 57
     },
     {
       "key": "Wiki storage is not available",
@@ -82220,7 +82248,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6436
+      "line": 6434
     },
     {
       "key": "With free movement enabled, select multiple nameplate elements in the preview and drag them together.",

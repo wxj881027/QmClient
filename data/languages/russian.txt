@@ -1448,9 +1448,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Автоматически прекращать наблюдение при разморозке
 
-Auto update on · turn it off in Settings
-== Автообновление включено · отключается в настройках
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Автоматическое голосование за смену карты после минимальной длительности (0=Выкл, 1=Против, 2=За)
 
@@ -1462,6 +1459,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == Автоматически принимать приглашения в команду, отправляя /team <n>
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== Автопроверка включена · проверка новых версий в фоне, без скачивания · отключается в настройках
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== Автопроверка включена · скачанные обновления устанавливаются при выходе · отключается в настройках
 
 Auto-close chat after unfreeze
 == Автоматически закрывать чат после разморозки
@@ -4703,11 +4706,17 @@ Downloaded
 Downloaded "%s"
 == "%s" скачано
 
+Downloaded updates install when you quit · turn it off in Settings
+== Скачанные обновления устанавливаются при выходе · отключается в настройках
+
 Downloaded: %.1f MiB (total size unknown)
 == Загружено: %.1f MiB (общий размер неизвестен)
 
 Downloading %d%%
 == Загрузка %d%%
+
+Downloading an update in the background · turn it off in Settings
+== Скачивание обновления в фоне · отключается в настройках
 
 Downloading map
 == Загрузка карты
@@ -5141,8 +5150,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Свой цвет значка подключения на острове
 
+e.g. /Applications/Steam.app
+== напр. /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== напр. /usr/bin/steam
+
 E.g. @yourname
 == Напр. @yourname
+
+e.g. D:\Steam\steam.exe
+== напр. D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Каждому сервису нужен свой API-ключ и доступ к сети; после смены ключа снова нажмите «Проверить перевод».
@@ -5854,9 +5872,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == Введите спонсорский код и нажмите «Активировать», затем впишите титул и нажмите «Сохранить». Включите «Показывать только с этим ником», чтобы привязать титул к одному нику.
-
-Enter the Steam client program path, without command arguments
-== Укажите путь к клиенту Steam без аргументов запуска
 
 Enter Username
 == Введите имя пользователя
@@ -16451,6 +16466,9 @@ Steam client path
 Steam client path (leave empty to detect automatically)
 == Путь к клиенту Steam (пусто — автоопределение)
 
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Путь к клиенту Steam (можно с аргументами запуска; пусто — автоопределение)
+
 Steam integration
 == Интеграция со Steam
 
@@ -18595,9 +18613,6 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Число обновлений в секунду, когда окно неактивно; 0 = без ограничения
-
-Updating in the background · turn it off in Settings
-== Обновление в фоне · отключается в настройках
 
 Updating preview…
 == Обновление предпросмотра…

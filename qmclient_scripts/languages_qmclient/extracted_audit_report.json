@@ -1,8 +1,8 @@
 {
   "summary": {
-    "must_i18n": 11998,
-    "business_data": 14902,
-    "test_only": 10522,
+    "must_i18n": 12002,
+    "business_data": 14907,
+    "test_only": 10541,
     "needs_review": 5745,
     "violation": 0
   },
@@ -5974,7 +5974,7 @@
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 22,
-      "text": "Steam client path (leave empty to detect automatically)",
+      "text": "Steam client path with optional launch arguments (leave empty to detect automatically)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
@@ -23796,14 +23796,14 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
       "line": 920,
-      "text": "Width of your own hook collision line",
+      "text": "Hook collision line width",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
       "line": 925,
-      "text": "Opacity of your own hook collision line",
+      "text": "Hook collision line opacity",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -23824,14 +23824,14 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
       "line": 948,
-      "text": "Width of others' hook collision line",
+      "text": "Hook collision line width",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogAppearance.cpp",
       "line": 953,
-      "text": "Opacity of others' hook collision line",
+      "text": "Hook collision line opacity",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -29962,64 +29962,78 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 62,
+      "line": 56,
       "text": "Steam client path (leave empty to detect automatically)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 80,
+      "line": 59,
+      "text": "e.g. D:\\Steam\\steam.exe",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
+      "line": 61,
+      "text": "e.g. /Applications/Steam.app",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
+      "line": 63,
+      "text": "e.g. /usr/bin/steam",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
+      "line": 82,
       "text": "Detect Steam again",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 87,
+      "line": 89,
       "text": "Checking Steam...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 89,
+      "line": 91,
       "text": "Steam not found",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 91,
+      "line": 93,
       "text": "Steam is running",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 93,
+      "line": 95,
       "text": "Steam is installed but not running",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 95,
+      "line": 97,
       "text": "Steam is installed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 97,
+      "line": 100,
       "text": "Manual Steam path is invalid; using automatic detection",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 98,
-      "text": "Enter the Steam client program path, without command arguments",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -37250,14 +37264,14 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 42,
-      "text": "Opacity of others' hook collision line",
+      "text": "Hook collision line opacity",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 43,
-      "text": "Opacity of your own hook collision line",
+      "text": "Hook collision line opacity",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -37348,14 +37362,14 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 56,
-      "text": "Width of others' hook collision line",
+      "text": "Hook collision line width",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 57,
-      "text": "Width of your own hook collision line",
+      "text": "Hook collision line width",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -42619,7 +42633,7 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 10,
-      "text": "Enter the Steam client program path, without command arguments",
+      "text": "e.g. D:\\Steam\\steam.exe",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -53440,280 +53454,280 @@
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6241,
+      "line": 6240,
       "text": "Connecting to",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6258,
+      "line": 6257,
       "text": "Trying to determine UDP connectivity…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6261,
+      "line": 6260,
       "text": "UDP seems to be filtered.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6264,
+      "line": 6263,
       "text": "UDP and TCP IP addresses seem to be different. Try disabling VPN, proxy or network accelerators.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6267,
+      "line": 6266,
       "text": "No answer from server yet.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6288,
+      "line": 6287,
       "text": "Abort",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6325,
+      "line": 6324,
       "text": "Downloading map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6327,
+      "line": 6326,
       "text": "%d/%d KiB (%.1f KiB/s)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6333,
+      "line": 6332,
       "text": "%i minute left",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6333,
+      "line": 6332,
       "text": "%i minutes left",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6337,
+      "line": 6336,
       "text": "%i second left",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6337,
+      "line": 6336,
       "text": "%i seconds left",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6342,
+      "line": 6341,
       "text": "Connected",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6346,
+      "line": 6345,
       "text": "Getting game info",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6349,
+      "line": 6348,
       "text": "Loading map file from storage",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6352,
+      "line": 6351,
       "text": "Loading demo file from storage",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6355,
+      "line": 6354,
       "text": "Requesting to join the game",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6358,
+      "line": 6357,
       "text": "Sending initial client info",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6406,
+      "line": 6405,
       "text": "Abort",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6420,
+      "line": 6418,
       "text": "No menu background image",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6422,
+      "line": 6420,
       "text": "Applies the current season's theme in its daytime version",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6424,
+      "line": 6422,
       "text": "Switches between the daytime and nighttime versions of the seasonal theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6426,
+      "line": 6424,
       "text": "Picks a random theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6428,
+      "line": 6426,
       "text": "Autumn theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6430,
+      "line": 6428,
       "text": "Heavens theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6432,
+      "line": 6430,
       "text": "Jungle theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6434,
+      "line": 6432,
       "text": "Newyear theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6436,
+      "line": 6434,
       "text": "Winter theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6437,
+      "line": 6435,
       "text": "Bundled theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6481,
+      "line": 6479,
       "text": "Theme",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6506,
+      "line": 6504,
       "text": "Open the directory to add custom themes",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6512,
+      "line": 6510,
       "text": "Refresh",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9857,
+      "line": 9855,
       "text": "Redo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9857,
+      "line": 9855,
       "text": "Undo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9967,
+      "line": 9965,
       "text": "Rank 1",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9972,
+      "line": 9970,
       "text": "Fast practice",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9972,
+      "line": 9970,
       "text": "Stop practice",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10168,
+      "line": 10166,
       "text": "The server is running a non-standard tuning on a pure game type.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10501,
+      "line": 10499,
       "text": "Loading DDNet Client",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10501,
+      "line": 10499,
       "text": "Loading menu images",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -68091,287 +68105,301 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 239,
+      "line": 370,
       "text": "New features",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 249,
+      "line": 380,
       "text": "Feature guide and announcements",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 286,
+      "line": 417,
       "text": "Publishing…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 290,
+      "line": 421,
       "text": "Published",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 296,
+      "line": 427,
       "text": "Publish failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 299,
+      "line": 430,
       "text": "Draft file is empty",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 299,
+      "line": 430,
       "text": "Ready to publish",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 317,
+      "line": 448,
       "text": "Developer publishing",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 327,
+      "line": 458,
       "text": "Reload the draft from news.md",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 335,
+      "line": 466,
       "text": "Open the drafts folder",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 339,
+      "line": 470,
       "text": "Publish this draft to the news feed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 345,
+      "line": 476,
       "text": "Draft: %d characters · saved as %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 351,
+      "line": 482,
       "text": "Check for updates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 354,
+      "line": 485,
       "text": "Check for updates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 415,
+      "line": 546,
       "text": "Open settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 518,
+      "line": 664,
       "text": "Tee",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 519,
+      "line": 665,
       "text": "Settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 521,
+      "line": 667,
       "text": "Entry: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 557,
+      "line": 703,
       "text": "Open settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 584,
+      "line": 730,
       "text": "Usage: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 616,
+      "line": 762,
       "text": "Update",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 634,
+      "line": 780,
       "text": "Open the release page in a browser",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 660,
+      "line": 808,
       "text": "Open settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 663,
-      "text": "Auto update on · turn it off in Settings",
+      "line": 811,
+      "text": "Downloading an update in the background · turn it off in Settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 663,
-      "text": "Updating in the background · turn it off in Settings",
+      "line": 812,
+      "text": "Auto-check on · downloaded updates install when you quit · turn them off in Settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 680,
+      "line": 813,
+      "text": "Downloaded updates install when you quit · turn it off in Settings",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "line": 814,
+      "text": "Auto-check on · checks for new versions in the background, no download · turn it off in Settings",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "line": 831,
       "text": "%s · Up to date",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 687,
+      "line": 838,
       "text": "Update",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 718,
+      "line": 869,
       "text": "No downloadable portable package for this version",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 719,
+      "line": 870,
       "text": "No compatible Windows update package for this version",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 735,
+      "line": 886,
       "text": "Downloaded: %.1f MiB (total size unknown)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 777,
+      "line": 928,
       "text": "Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 845,
+      "line": 1001,
       "text": "No release notes provided",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 854,
+      "line": 1010,
       "text": "Release notes",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 902,
+      "line": 1073,
       "text": "Cancel",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 903,
+      "line": 1074,
       "text": "Exit and install",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 904,
+      "line": 1075,
       "text": "Download update",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 905,
+      "line": 1076,
       "text": "Retry",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 906,
+      "line": 1077,
       "text": "Check for updates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 908,
+      "line": 1079,
       "text": "Check again",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 908,
+      "line": 1079,
       "text": "Discard update",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 909,
+      "line": 1080,
       "text": "New features",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -98067,17 +98095,10 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 63,
+      "line": 65,
       "text": "qm-steam-client-path",
       "category": "business_data",
       "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardCatalogSteam.cpp",
-      "line": 75,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogTClient.cpp",
@@ -108072,6 +108093,13 @@
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 8,
       "text": "cl_skip_start_menu",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "line": 10,
+      "text": "qm_steam_client_path",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
@@ -123323,78 +123351,85 @@
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6252,
+      "line": 6251,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6325,
+      "line": 6324,
       "text": "%s: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6361,
+      "line": 6360,
       "text": "Invalid loading state %d for RenderPopupLoading",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6421,
+      "line": 6419,
       "text": "auto",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6423,
+      "line": 6421,
       "text": "auto_day",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6425,
+      "line": 6423,
       "text": "rand",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6427,
+      "line": 6425,
       "text": "autumn",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6429,
+      "line": 6427,
       "text": "heavens",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6431,
+      "line": 6429,
       "text": "jungle",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6433,
+      "line": 6431,
       "text": "newyear",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6435,
+      "line": 6433,
       "text": "winter",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/menus.cpp",
+      "line": 6499,
+      "text": "themes",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
@@ -123407,573 +123442,580 @@
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6503,
-      "text": "themes",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/menus.cpp",
-      "line": 6582,
+      "line": 6580,
       "text": "themes=%d selected=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6583,
+      "line": 6581,
       "text": "theme_selection_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6738,
+      "line": 6736,
       "text": "settings_general",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6739,
+      "line": 6737,
       "text": "settings_tee",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6740,
+      "line": 6738,
       "text": "settings_appearance",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6741,
+      "line": 6739,
       "text": "settings_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6742,
+      "line": 6740,
       "text": "settings_graphics",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6743,
+      "line": 6741,
       "text": "settings_sound",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6744,
+      "line": 6742,
       "text": "settings_ddnet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6745,
+      "line": 6743,
       "text": "settings_assets",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6746,
+      "line": 6744,
       "text": "settings_tclient",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6747,
+      "line": 6745,
       "text": "settings_qmclient",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6748,
+      "line": 6746,
       "text": "settings_search",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6749,
+      "line": 6747,
       "text": "settings_contributors",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6750,
+      "line": 6748,
       "text": "settings_unknown",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6874,
+      "line": 6872,
       "text": "general",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6876,
+      "line": 6874,
       "text": "player",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6876,
+      "line": 6874,
       "text": "tee",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6876,
+      "line": 6874,
       "text": "tee7",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6881,
+      "line": 6879,
       "text": "tee-effects",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6893,
+      "line": 6891,
       "text": "function",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6893,
+      "line": 6891,
       "text": "qmclient-overview",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6896,
+      "line": 6894,
       "text": "function",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6898,
+      "line": 6896,
       "text": "credits-qmclient",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6898,
+      "line": 6896,
       "text": "qmclient-contributors",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6903,
+      "line": 6901,
       "text": "credits-links",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6908,
+      "line": 6906,
       "text": "credits-other",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6908,
+      "line": 6906,
       "text": "qmclient-contributors-ddnet",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6908,
+      "line": 6906,
       "text": "tclient-info",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6914,
+      "line": 6912,
       "text": "tclient",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6919,
+      "line": 6917,
       "text": "bind",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6919,
+      "line": 6917,
       "text": "bind-official",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6919,
+      "line": 6917,
       "text": "qmclient-bind",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6924,
+      "line": 6922,
       "text": "bind-workshop",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6929,
+      "line": 6927,
       "text": "bind-cfg",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6934,
+      "line": 6932,
       "text": "tclient-bind-wheel",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6934,
+      "line": 6932,
       "text": "tclient-chat-binds",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6939,
+      "line": 6937,
       "text": "tclient-warlist",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6944,
+      "line": 6942,
       "text": "tclient-status-bar",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6949,
+      "line": 6947,
       "text": "tclient-info",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6954,
+      "line": 6952,
       "text": "tclient-profiles",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6954,
+      "line": 6952,
       "text": "tee-profiles",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6959,
+      "line": 6957,
       "text": "controls-configs",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6959,
+      "line": 6957,
       "text": "tclient-configs",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6964,
+      "line": 6962,
       "text": "graphics",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6969,
+      "line": 6967,
       "text": "graphics-visual",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6975,
+      "line": 6973,
       "text": "sound",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6977,
+      "line": 6975,
       "text": "ddnet",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6982,
+      "line": 6980,
       "text": "ddnet-prediction",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6988,
+      "line": 6986,
       "text": "controls",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6993,
+      "line": 6991,
       "text": "appearance-hud",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 6998,
+      "line": 6996,
       "text": "appearance-chat",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7003,
+      "line": 7001,
       "text": "appearance-name-plate",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7008,
+      "line": 7006,
       "text": "appearance-hook-collision",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7013,
+      "line": 7011,
       "text": "appearance-info-messages",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7019,
+      "line": 7017,
       "text": "appearance-entity",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7024,
+      "line": 7022,
       "text": "appearance-laser",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7032,
+      "line": 7030,
       "text": "card_navigation",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7065,
+      "line": 7063,
       "text": "dummy_clan",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7065,
+      "line": 7063,
       "text": "dummy_country",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7065,
+      "line": 7063,
       "text": "dummy_name",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7067,
+      "line": 7065,
       "text": "player_clan",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7067,
+      "line": 7065,
       "text": "player_country",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7067,
+      "line": 7065,
       "text": "player_name",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7129,
+      "line": 7127,
       "text": "dropdown_first_wheel",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7142,
+      "line": 7140,
       "text": " cap_limited=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7142,
+      "line": 7140,
       "text": " window_end_frame=%",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7142,
+      "line": 7140,
       "text": "event=fps_summary operation=%s context=%s page=%s tab=%s sample_frames=%d sample_seconds=%.3f fps_avg=%.3f fps_min=%.3f fps_1pct_low=%.3f fps_1pct_source=real_sampled fps_max=%.3f frame_ms_avg=%.3f frame_ms_p95=%.3f frame_ms_p99=%.3f frame_ms_max=%.3f menu_ms_max=%.3f window_start_frame=%",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7161,
+      "line": 7159,
       "text": "perf/fps",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7177,
+      "line": 7175,
       "text": "ingame_esc_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7178,
+      "line": 7176,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7186,
+      "line": 7184,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7186,
+      "line": 7184,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7201,
+      "line": 7199,
       "text": "page_switch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7254,
+      "line": 7252,
       "text": " graphics_reset=%u start_frame=%",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7254,
+      "line": 7252,
       "text": " ready_frame=%",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7254,
+      "line": 7252,
       "text": "event=settings_text_visible_latency source=%s page=%d tab=%d visible_ms=%.3f visible_frames=%d dur_ms=%.3f frames=%d first_frame_new=%d candidates=%d pool_hit=%d render_ready_hit=%d misses=%d stale=%d text_new=%d text_new_key=%d text_rebuild=%d glyph_revision=%",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7275,
+      "line": 7273,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7275,
+      "line": 7273,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7298,
+      "line": 7296,
       "text": "could not save DDNet map difficulty cache",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
+      "line": 7296,
+      "text": "map_difficulty",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/menus.cpp",
+      "line": 7298,
+      "text": "could not save Axiom map difficulty cache",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/menus.cpp",
       "line": 7298,
       "text": "map_difficulty",
       "category": "business_data",
@@ -123981,706 +124023,706 @@
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7300,
-      "text": "could not save Axiom map difficulty cache",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/menus.cpp",
-      "line": 7300,
-      "text": "map_difficulty",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/menus.cpp",
-      "line": 7342,
+      "line": 7340,
       "text": "qmclient",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7397,
+      "line": 7395,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7398,
+      "line": 7396,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7491,
+      "line": 7489,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7524,
+      "line": 7522,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7606,
+      "line": 7604,
       "text": "glyph_atlas",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7622,
+      "line": 7620,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7676,
+      "line": 7674,
       "text": "event=settings_text_key_mismatch key=%.200s",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7677,
+      "line": 7675,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7677,
+      "line": 7675,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7720,
+      "line": 7718,
       "text": "event=settings_text_invalid_hit key=%.200s text_id=%.64s elem=%p pool=%d container=%d cached_w=%.1f cached_h=%.1f cached_text=%.32s screen_h=%.1f",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7721,
+      "line": 7719,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7733,
+      "line": 7731,
       "text": " plan_same_key=%d plan_key=%.150s plan_rect=%.1f:%.1f:%.1f:%.1f",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7737,
+      "line": 7735,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7737,
+      "line": 7735,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7745,
+      "line": 7743,
       "text": "key_mismatch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7745,
+      "line": 7743,
       "text": "missing_descriptor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7745,
+      "line": 7743,
       "text": "not_built",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7745,
+      "line": 7743,
       "text": "settings_text_miss",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7760,
+      "line": 7758,
       "text": "key_mismatch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7760,
+      "line": 7758,
       "text": "missing_descriptor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7760,
+      "line": 7758,
       "text": "settings_text_stale",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7760,
+      "line": 7758,
       "text": "stale_generation",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7980,
+      "line": 7978,
       "text": "event=settings_text_style_rebuild text_changed=%d size_changed=%d baked_color=%d font=%.4f/%.4f align=%d/%d maxw=%.4f/%.4f flags=%d/%d cursor=%d/%d text=%.40s",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7990,
+      "line": 7988,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7990,
+      "line": 7988,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 7998,
+      "line": 7996,
       "text": "event=settings_text_first_rebuild had_valid=%d old_w=%.1f old_h=%.1f new_w=%.1f new_h=%.1f text=%.48s",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8000,
+      "line": 7998,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8000,
+      "line": 7998,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8139,
+      "line": 8137,
       "text": "menu_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8232,
+      "line": 8230,
       "text": "event=settings_text_prebuild_fail id=%s text_len=%d prepared_len=%d raw_w=%.1f raw_h=%.1f rect_w=%.1f rect_h=%.1f font=%.1f",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8235,
+      "line": 8233,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8235,
+      "line": 8233,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8368,
+      "line": 8366,
       "text": "ingame_esc_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8637,
+      "line": 8635,
       "text": "event=settings_text_plan_unit kind=%d page=%d tab=%d subtab=%d duration_ms=%.3f collect_ms=%.3f commit_ms=%.3f committed=%d budget=%d units_per_sec=%.3f screen=%.0fx%.0f graphics=%dx%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8640,
+      "line": 8638,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8640,
+      "line": 8638,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8757,
+      "line": 8755,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8761,
+      "line": 8759,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8761,
+      "line": 8759,
       "text": "%s%d:%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8761,
+      "line": 8759,
       "text": ",",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8766,
+      "line": 8764,
       "text": " distinct=%zu batches=%zu visible_items=%zu page=%d tab=%d input_sizes=%s",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8766,
+      "line": 8764,
       "text": "event=settings_text_glyph_demand inputs=%zu demands=%",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8770,
+      "line": 8768,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8770,
+      "line": 8768,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8884,
+      "line": 8882,
       "text": "event=settings_text_startup_gap page=%d tab=%d subtab=%d text_id=%s text=%s key=%s rect=%.1f:%.1f:%.1f:%.1f pool=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8887,
+      "line": 8885,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8887,
+      "line": 8885,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8957,
+      "line": 8955,
       "text": "before_target",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8958,
+      "line": 8956,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8959,
+      "line": 8957,
       "text": "none",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8959,
+      "line": 8957,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8975,
+      "line": 8973,
       "text": " glyph_distinct=%zu glyph_batches=%zu glyph_batch_cursor=%zu phase=%s scope=%s operation=%s screen=%.0fx%.0f graphics=%dx%d language_plan_items=%d languages=%zu",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8975,
+      "line": 8973,
       "text": "event=settings_text_prebuild built=%d reused=%d remaining=%d pool_missing=%d plan_cursor_remaining=%d collection_remaining=%d budget=%d granted_tokens=%d skip_reason=%s glyph_demand=%",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8981,
+      "line": 8979,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8981,
+      "line": 8979,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8985,
+      "line": 8983,
       "text": " phase=%s scope=%s operation=%s",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8985,
+      "line": 8983,
       "text": "event=settings_text_plan_collection units_done=%d units_total=%d remaining=%d budget=%d complete=%d dirty=%d units_per_sec=%.3f work_ms=%.3f collected_items=%zu descriptors=%zu missing_descriptors_total=%",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8991,
+      "line": 8989,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 8991,
+      "line": 8989,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9016,
+      "line": 9014,
       "text": "startup_text_prewarm",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9016,
+      "line": 9014,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9104,
+      "line": 9102,
       "text": ",",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9114,
+      "line": 9112,
       "text": ",",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9122,
+      "line": 9120,
       "text": "event=settings_text_visible_prebuild missing_before=%d built=%d failed=%d budget=%d remaining=%d same_page=%d other_page=%d offscreen=%d page=%d tab=%d built_ids=%.220s failed_ids=%.200s",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9124,
+      "line": 9122,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9124,
+      "line": 9122,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9136,
+      "line": 9134,
       "text": "ingame_esc",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9144,
+      "line": 9142,
       "text": "stable_text_ingame_esc",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9145,
+      "line": 9143,
       "text": "ingame_esc_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9145,
+      "line": 9143,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9157,
+      "line": 9155,
       "text": "budget_zero",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9162,
+      "line": 9160,
       "text": "no_screen",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9195,
+      "line": 9193,
       "text": "stable_text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9232,
+      "line": 9230,
       "text": "no_headroom",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9237,
+      "line": 9235,
       "text": "stable_text_prebuild",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9257,
+      "line": 9255,
       "text": "collection_dirty",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9267,
+      "line": 9265,
       "text": "layout_changed",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9267,
+      "line": 9265,
       "text": "plan_pending",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9404,
+      "line": 9402,
       "text": "glyph_wait",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9406,
+      "line": 9404,
       "text": "token_budget",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9417,
+      "line": 9415,
       "text": " operation=%s page=%s tab=%s subtab=%d context=%s mode=%s reason=%s frame_ms_avg=%.3f frame_ms_p95=%.3f target_ms=%.3f visible_tokens=%d prefetch_tokens=%d background_tokens=%d gpu_upload_tokens=%d resource_upload_tokens=%d text_tokens=%d text_container_tokens=%d glyph_rasterize_tokens=%d glyph_upload_tokens=%d paragraph_layout_tokens=%d metadata_layout_tokens=%d preview_artifact_tokens=%d texture_upload_tokens=%d card_draw_tokens=%d demo_tokens=%d backlog=%d scroll=%d jump_scroll=%d tab_switch_first_frame=%d frame_pressure=%d text_create_ewma_ms=%.3f text_upload_ewma_ms=%.3f glyph_raster_ewma_ms=%.3f glyph_upload_ewma_ms=%.3f text_scroll_cap=%d text_idle_cap=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9417,
+      "line": 9415,
       "text": "event=settings_adaptive_budget source=%s frame=%",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9456,
+      "line": 9454,
       "text": "perf/settings-resource",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9456,
+      "line": 9454,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9483,
+      "line": 9481,
       "text": "event=text_prewarm_window window_ms=%.1f attempts=%d skipped_not_idle=%d skipped_no_headroom=%d frames=%d budget_ms_per_frame=%.3f used_ms_per_frame=%.3f used_percent=%.1f built=%d remaining=%d pool_missing=%d plan_cursor_remaining=%d collection_remaining=%d glyph_batches_remaining=%d worker_enabled=%d worker_pending=%d worker_active=%d atlas_dim=%zu atlas_growths=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9494,
+      "line": 9492,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9547,
+      "line": 9545,
       "text": " tab=%d subtab=%d layout_ms=%.3f text_ms=%.3f text_new=%d text_reused=%d draw_calls=%d vertices=%d indices=%d heap_allocs=%d visible_widgets=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9547,
+      "line": 9545,
       "text": "event=settings_ui_budget page=%s operation=%s frame=%",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9562,
+      "line": 9560,
       "text": "perf/ui_budget",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9562,
+      "line": 9560,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9623,
+      "line": 9621,
       "text": "event=settings_text_stale reason=%s",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9623,
+      "line": 9621,
       "text": "style",
       "category": "business_data",
       "reason": "debug or telemetry format payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9624,
+      "line": 9622,
       "text": "perf/settings-text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9624,
+      "line": 9622,
       "text": "settings",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9857,
+      "line": 9855,
       "text": "%s: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 9918,
+      "line": 9916,
       "text": "password",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10070,
+      "line": 10068,
       "text": "could not save DDNet map difficulty cache",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
+      "line": 10068,
+      "text": "map_difficulty",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/menus.cpp",
+      "line": 10070,
+      "text": "could not save Axiom map difficulty cache",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/menus.cpp",
       "line": 10070,
       "text": "map_difficulty",
       "category": "business_data",
@@ -124688,308 +124730,294 @@
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10072,
-      "text": "could not save Axiom map difficulty cache",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/menus.cpp",
-      "line": 10072,
-      "text": "map_difficulty",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/menus.cpp",
-      "line": 10080,
+      "line": 10078,
       "text": "ingame_esc_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10080,
+      "line": 10078,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10115,
+      "line": 10113,
       "text": "settings_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10115,
+      "line": 10113,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10156,
+      "line": 10154,
       "text": "telemetry_flush",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10183,
+      "line": 10181,
       "text": "ingame_esc_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10225,
+      "line": 10223,
       "text": "ui_update",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10244,
+      "line": 10242,
       "text": "render_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10250,
+      "line": 10248,
       "text": "menu_text_runtime_drain",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10265,
+      "line": 10263,
       "text": "ingame_server_info_prepare",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10271,
+      "line": 10269,
       "text": "ingame_snapshot_text_drain",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10277,
+      "line": 10275,
       "text": "ingame_ui_text_drain",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10288,
+      "line": 10286,
       "text": "ingame_text_runtime_drain",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10304,
+      "line": 10302,
       "text": "cursor_render",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10346,
+      "line": 10344,
       "text": "state=%s active=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10347,
+      "line": 10345,
       "text": "menus_onrender_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10455,
+      "line": 10453,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10461,
+      "line": 10459,
       "text": "Invalid tristate. Checked: %d",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10467,
+      "line": 10465,
       "text": ".png",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10474,
+      "line": 10472,
       "text": "menuimages/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10480,
+      "line": 10478,
       "text": "Failed to load menu image from '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10481,
+      "line": 10479,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10481,
+      "line": 10479,
       "text": "menus",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10488,
+      "line": 10486,
       "text": "Failed to load menu image from '%s': must be an RGBA image",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10489,
+      "line": 10487,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10489,
+      "line": 10487,
       "text": "menus",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10546,
+      "line": 10544,
       "text": "event=page_switch from=%s to=%s dur_ms=%.3f source=menu_page_switch",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10547,
+      "line": 10545,
       "text": "perf/interaction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10565,
+      "line": 10563,
       "text": "menu_page_switch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10566,
+      "line": 10564,
       "text": "menu_page_switch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10602,
+      "line": 10600,
       "text": "settings_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10603,
+      "line": 10601,
       "text": "menu_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10630,
+      "line": 10628,
       "text": "event=page_switch from=%s to=%s dur_ms=%.3f source=game_page_switch",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10631,
+      "line": 10629,
       "text": "perf/interaction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10636,
+      "line": 10634,
       "text": "game_page_switch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10637,
+      "line": 10635,
       "text": "game_page_switch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10649,
+      "line": 10647,
       "text": "settings_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10650,
+      "line": 10648,
       "text": "menu_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10655,
+      "line": 10653,
       "text": "ingame_server_info",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10655,
+      "line": 10653,
       "text": "server_info",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10721,
+      "line": 10719,
       "text": "page=%s force=%d current_type=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/menus.cpp",
-      "line": 10722,
+      "line": 10720,
       "text": "refresh_browser_tab",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -150014,77 +150042,84 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 223,
+      "line": 200,
+      "text": "\u001f",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "line": 354,
       "text": "qm_new_features_popup",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 345,
+      "line": 476,
       "text": "news.md",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 469,
+      "line": 615,
       "text": "%d.",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 518,
+      "line": 664,
       "text": "QmClient",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 518,
+      "line": 664,
       "text": "tee-effects",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 519,
+      "line": 665,
       "text": "%s → %s → %s → %s",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 600,
+      "line": 746,
       "text": "popup_state=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 600,
+      "line": 746,
       "text": "qm-update",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 603,
+      "line": 749,
       "text": "qm_update_popup",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 733,
+      "line": 884,
       "text": "%.1f / %.1f MiB (%d%%)",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 823,
+      "line": 976,
       "text": ".",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
@@ -153199,21 +153234,49 @@
     },
     {
       "file": "src/game/client/components/qmclient/qm_markdown.cpp",
-      "line": 256,
+      "line": 327,
+      "text": "[[settings:",
+      "category": "business_data",
+      "reason": "structured payload template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_markdown.cpp",
+      "line": 327,
+      "text": "]]",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_markdown.cpp",
+      "line": 327,
+      "text": "|",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_markdown.cpp",
+      "line": 334,
+      "text": "\u001f",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_markdown.cpp",
+      "line": 390,
       "text": "* ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/qm_markdown.cpp",
-      "line": 256,
+      "line": 390,
       "text": "+ ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/qm_markdown.cpp",
-      "line": 256,
+      "line": 390,
       "text": "- ",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -193191,6 +193254,34 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/benchmark/qm_physics_benchmark.cpp",
+      "line": 32,
+      "text": "map load failed",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/benchmark/qm_physics_benchmark.cpp",
+      "line": 41,
+      "text": "collision init failed",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/benchmark/qm_physics_benchmark.cpp",
+      "line": 74,
+      "text": "map load failed",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/benchmark/qm_physics_benchmark.cpp",
+      "line": 117,
+      "text": "map load failed",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/benchmark/qm_render_layer_batch_benchmark.cpp",
       "line": 158,
       "text": "Unexpected visible edge count",
@@ -213065,7 +213156,7 @@
     },
     {
       "file": "src/test/integration/qmclient/client/qm_text_temporary_lifetime_test.cpp",
-      "line": 30,
+      "line": 31,
       "text": "Failed to prepare reusable text container",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -217888,49 +217979,49 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
-      "line": 173,
+      "line": 174,
       "text": "The newly selected mode declares more settings in this same frame.",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
-      "line": 335,
+      "line": 336,
       "text": "Description shown only on hover",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
-      "line": 373,
+      "line": 374,
       "text": "Long subtitle that must remain inside the narrow card",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
-      "line": 411,
+      "line": 412,
       "text": "This translation result is a long description that must wrap onto more lines when the card becomes narrow.",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
-      "line": 444,
+      "line": 445,
       "text": "Advanced options",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
-      "line": 450,
+      "line": 451,
       "text": "The expanded description adds a visible row measured by the real text renderer.",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
-      "line": 491,
+      "line": 492,
       "text": "first long word, second long word, third long word, fourth long word, fifth long word",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -218175,77 +218266,77 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 60,
+      "line": 61,
       "text": "Are you sure that you want to disconnect?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 80,
+      "line": 81,
       "text": "Delete this skin?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 95,
+      "line": 96,
       "text": "Reset the controls?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 109,
+      "line": 110,
       "text": "Remove this friend?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 132,
+      "line": 133,
       "text": "Remove this friend?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 138,
+      "line": 139,
       "text": "确定要将好友 \"Anna34\" 从你的好友列表中删除？",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 162,
+      "line": 163,
       "text": "Remove this friend?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 244,
+      "line": 245,
       "text": "\\n\\nThere are unsaved changes in the touch controls editor. Saving first is recommended.",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 263,
+      "line": 264,
       "text": "Reset settings?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 287,
+      "line": 288,
       "text": "Unable to save the file.\\nChoose a different folder.",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp",
-      "line": 321,
+      "line": 322,
       "text": "Discard changes?",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -219246,28 +219337,28 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_multiline_edit_scroll_test.cpp",
-      "line": 95,
+      "line": 96,
       "text": "one line only",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_multiline_edit_scroll_test.cpp",
-      "line": 122,
+      "line": 123,
       "text": "中\\n\\nend",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_multiline_edit_scroll_test.cpp",
-      "line": 147,
+      "line": 148,
       "text": "中文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_multiline_edit_scroll_test.cpp",
-      "line": 173,
+      "line": 174,
       "text": "echo first_argument second_argument third_argument fourth_argument",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -220044,42 +220135,42 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 24,
+      "line": 29,
       "text": "Track preview",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 32,
+      "line": 37,
       "text": "Track preview",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 67,
+      "line": 72,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 70,
+      "line": 75,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 147,
+      "line": 152,
       "text": "Refresh rate",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 184,
+      "line": 189,
       "text": "设置",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -220212,21 +220303,21 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_surface_text_test.cpp",
-      "line": 41,
+      "line": 42,
       "text": "DDNet CHN6 - Novice",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_surface_text_test.cpp",
-      "line": 99,
+      "line": 100,
       "text": "Theme outline",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_surface_text_test.cpp",
-      "line": 100,
+      "line": 101,
       "text": "Theme outline",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -220247,140 +220338,140 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 70,
+      "line": 71,
       "text": "完整中文提示保留最后一字",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 84,
+      "line": 85,
       "text": "第一行保留中文末字\\nSecond line wraps without losing its final Z",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 99,
+      "line": 100,
       "text": "窄视口提示恢复后仍然保留最后一字",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 124,
+      "line": 125,
       "text": "First line\\nSecond line\\nThird line",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 128,
+      "line": 129,
       "text": "First line\\nSecond line\\nThird line",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 138,
+      "line": 139,
       "text": "中文末字",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 150,
+      "line": 151,
       "text": "最后一字Z",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 164,
+      "line": 165,
       "text": "Ágj中文\\n最後一字Z",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 177,
+      "line": 178,
       "text": "动画中保持中文末字\\nEnglish words keep their final Z",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 247,
+      "line": 248,
       "text": "完整中文末字Z",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 300,
+      "line": 301,
       "text": "最后一字Z LastZ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 313,
+      "line": 314,
       "text": " Ágj ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 313,
+      "line": 314,
       "text": "中文末字Z",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 313,
+      "line": 314,
       "text": "导出截图",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 313,
+      "line": 314,
       "text": "提示文字",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 334,
+      "line": 335,
       "text": "中文末字Z\\nÁgj words wrap inside the tooltip",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 354,
+      "line": 355,
       "text": "切换气泡保留最后字\\nEnglish final Z",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 475,
+      "line": 476,
       "text": "预测余量",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 489,
+      "line": 490,
       "text": "预测边界（毫秒）",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp",
-      "line": 533,
+      "line": 534,
       "text": "只够一行时仍画省略号，正文会被整段丢掉",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -230985,98 +231076,140 @@
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 18,
-      "text": "\"D:/Games/steam.exe\" -silent",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 18,
+      "line": 19,
       "text": "D:/Games/steam.exe -silent",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
+      "line": 20,
+      "text": "\"D:/Games/steam.exe\" -silent",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/engine/steam_client_path_test.cpp",
+      "line": 21,
+      "text": "D:/Games/steam.exe -login alice -silent",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/engine/steam_client_path_test.cpp",
+      "line": 24,
+      "text": "-login alice -silent",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/engine/steam_client_path_test.cpp",
+      "line": 25,
+      "text": "\"D:/Games/Steam Client/steam.exe\" -silent",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/engine/steam_client_path_test.cpp",
       "line": 27,
-      "text": " \\t",
+      "text": "D:\\Games\\Steam Client\\steam.exe",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/engine/steam_client_path_test.cpp",
+      "line": 32,
+      "text": "D:/Games/other.exe -silent",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/engine/steam_client_path_test.cpp",
+      "line": 33,
+      "text": "D:/Games/steam.exe -silent\\n-other",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
       "line": 47,
+      "text": " \\t",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/engine/steam_client_path_test.cpp",
+      "line": 67,
       "text": "D:\\测试\\Steam\\steam.exe",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 50,
+      "line": 70,
       "text": "D:\\测试\\Steam\\steam.exe",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 83,
+      "line": 103,
       "text": " \"D:/测试目录/Steam\" ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 85,
+      "line": 105,
       "text": "D:\\测试目录\\Steam\\steam.exe",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 90,
+      "line": 110,
       "text": " \"D:/Steam/STEAM.EXE\" ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 128,
+      "line": 148,
       "text": "/home/测试",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 130,
+      "line": 150,
       "text": "/home/测试/.steam/steam/steam.sh",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 191,
+      "line": 211,
       "text": "invalid output reached filesystem",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 218,
+      "line": 238,
       "text": "/home/测试/steam",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 220,
+      "line": 240,
       "text": "/home/测试/steam",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/steam_client_path_test.cpp",
-      "line": 224,
+      "line": 244,
       "text": "/home/测试/steam",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -244655,6 +244788,69 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 111,
+      "text": "## 下载\\n| 平台 | 下载 |\\n| --- | --- |\\n| Windows x64 | 安装包 · 便携版 |\\n| Linux x86_64 | tar.xz |\\n尾注",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 134,
+      "text": "平台",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 135,
+      "text": "下载",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 136,
+      "text": "Windows x64",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 137,
+      "text": "安装包 · 便携版",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 142,
+      "text": "尾注",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 147,
+      "text": "| a | b | c |\\n| :--- | :---: | ---: |\\n| x\\|y | **bold** |\\n| only |",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 165,
+      "text": "| 不是表格 | 只是竖线 |\\n下一行",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_markdown_test.cpp",
+      "line": 168,
+      "text": "| 不是表格 | 只是竖线 |",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/unit/qmclient/client/qm_media_command_queue_test.cpp",
       "line": 30,
       "text": "media command preparation",
@@ -250032,98 +250228,98 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 325,
+      "line": 337,
       "text": " + std::string(64, 'a') + R",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 451,
+      "line": 463,
       "text": " + std::string(64, 'a') + R",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 466,
+      "line": 478,
       "text": "Invalid GitHub release metadata",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 476,
+      "line": 488,
       "text": "GitHub release version is not newer",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 489,
+      "line": 501,
       "text": "GitHub release version is not newer",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 503,
+      "line": 515,
       "text": "GitHub release version is not newer",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 516,
+      "line": 528,
       "text": "GitHub release is missing a required update asset",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 530,
+      "line": 542,
       "text": "GitHub release version is not newer",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 544,
+      "line": 556,
       "text": "GitHub release version is not newer",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 554,
+      "line": 566,
       "text": "## Changes\\nFixed update checks",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 582,
+      "line": 594,
       "text": "Packages will follow",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 614,
+      "line": 626,
       "text": "<html>gateway error</html>",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 663,
+      "line": 675,
       "text": ",\"body\":\"Release notes\"",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qmclient_update_manifest_test.cpp",
-      "line": 663,
+      "line": 675,
       "text": "Release notes",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -265491,14 +265687,14 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 42,
-      "text": "其他玩家的钩子辅助线不透明度",
+      "text": "钩子辅助线不透明度 其他玩家的钩子辅助线不透明度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 43,
-      "text": "自己的钩子辅助线不透明度",
+      "text": "钩子辅助线不透明度 自己的钩子辅助线不透明度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
@@ -265589,14 +265785,14 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 56,
-      "text": "其他玩家的钩子辅助线线宽度",
+      "text": "钩子辅助线宽度 其他玩家的钩子辅助线宽度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogAppearance.inc",
       "line": 57,
-      "text": "自己的钩子辅助线线宽度",
+      "text": "钩子辅助线宽度 自己的钩子辅助线宽度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
@@ -270958,7 +271154,7 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 10,
-      "text": "填写 Steam 客户端程序路径，不要附带启动参数",
+      "text": "Steam 路径示例 输入框提示 steam.exe 路径 启动参数",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
@@ -281765,14 +281961,14 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 684,
+      "line": 835,
       "text": "%s → %s · %s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "line": 686,
+      "line": 837,
       "text": "%s · %s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

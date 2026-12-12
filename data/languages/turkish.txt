@@ -1448,9 +1448,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Çözülünce otomatik seyirciden çık
 
-Auto update on · turn it off in Settings
-== Otomatik güncelleme açık · Ayarlardan kapatılabilir
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Minimum süre sonunda harita değişikliğinde otomatik oyla (0=Kapalı, 1=Karşı, 2=Kabul)
 
@@ -1462,6 +1459,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == /team <n> göndererek takım davetlerini otomatik kabul et
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== Otomatik kontrol açık · yeni sürümleri arka planda denetler, indirme yapmaz · Ayarlardan kapatılabilir
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== Otomatik kontrol açık · indirilen güncellemeler çıkışta kurulur · Ayarlardan kapatılabilir
 
 Auto-close chat after unfreeze
 == Çözülmeden sonra sohbeti otomatik kapat
@@ -4703,11 +4706,17 @@ Downloaded
 Downloaded "%s"
 == "%s" indirildi
 
+Downloaded updates install when you quit · turn it off in Settings
+== İndirilen güncellemeler çıkışta kurulur · Ayarlardan kapatılabilir
+
 Downloaded: %.1f MiB (total size unknown)
 == İndirilen: %.1f MiB (toplam boyut bilinmiyor)
 
 Downloading %d%%
 == İndiriliyor %d%%
+
+Downloading an update in the background · turn it off in Settings
+== Güncelleme arka planda indiriliyor · Ayarlardan kapatılabilir
 
 Downloading map
 == Harita indiriliyor
@@ -5141,8 +5150,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Dynamic Island özel bağlantı simge rengi
 
+e.g. /Applications/Steam.app
+== örn. /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== örn. /usr/bin/steam
+
 E.g. @yourname
 == Örn. @yourname
+
+e.g. D:\Steam\steam.exe
+== örn. D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Her hizmetin kendi API anahtarı ve ağ erişimi gerekir; anahtarı değiştirdikten sonra çeviriyi test et'i yeniden çalıştır.
@@ -5854,9 +5872,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == Sponsor kodunu gir ve "Kullan" düğmesine bas, ardından unvanı yaz ve "Kaydet"e bas. Tek bir takma ada bağlamak için "Yalnızca bu takma adla göster" seçeneğini işaretle.
-
-Enter the Steam client program path, without command arguments
-== Başlatma bağımsız değişkenleri olmadan Steam istemci yolunu girin
 
 Enter Username
 == Kullanıcı Adı Gir
@@ -16451,6 +16466,9 @@ Steam client path
 Steam client path (leave empty to detect automatically)
 == Steam istemci yolu (otomatik algılama için boş bırakın)
 
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Steam istemci yolu (isteğe bağlı çalıştırma bağımsızlarıyla; otomatik algılama için boş bırakın)
+
 Steam integration
 == Steam entegrasyonu
 
@@ -18595,9 +18613,6 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Pencere etkin değilken saniyedeki güncelleme sayısı; 0 = sınırsız
-
-Updating in the background · turn it off in Settings
-== Arka planda güncelleniyor · Ayarlardan kapatılabilir
 
 Updating preview…
 == Önizleme güncelleniyor…

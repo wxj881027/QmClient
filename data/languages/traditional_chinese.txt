@@ -1448,9 +1448,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 解凍自動取消旁觀
 
-Auto update on · turn it off in Settings
-== 自動更新已開啟 · 可在設定中關閉
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 達到最小時長後自動處理換圖投票（0=關閉，1=反對，2=同意）
 
@@ -1462,6 +1459,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == 透過傳送 /team <n> 自動接受組隊邀請
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== 自動檢查已開啟 · 只在背景查看新版本，不會下載 · 可在設定中關閉
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== 自動檢查已開啟 · 已下載的更新將在退出時安裝 · 可在設定中關閉
 
 Auto-close chat after unfreeze
 == 解凍後自動關閉聊天
@@ -4703,11 +4706,17 @@ Downloaded
 Downloaded "%s"
 == 已下載"%s"
 
+Downloaded updates install when you quit · turn it off in Settings
+== 已下載的更新將在退出時安裝 · 可在設定中關閉
+
 Downloaded: %.1f MiB (total size unknown)
 == 已下載：%.1f MiB（總大小未知）
 
 Downloading %d%%
 == 正在下載 %d%%
+
+Downloading an update in the background · turn it off in Settings
+== 正在背景下載更新 · 可在設定中關閉
 
 Downloading map
 == 正在下載地圖
@@ -5141,8 +5150,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 靈動島連線圖示自訂顏色
 
+e.g. /Applications/Steam.app
+== 例如 /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== 例如 /usr/bin/steam
+
 E.g. @yourname
 == 例如 @yourname
+
+e.g. D:\Steam\steam.exe
+== 例如 D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 先只開收到訊息翻譯，確認服務商和金鑰可用再開傳送翻譯；目標語言設成自己實際使用的語言。公共聊天裡自動翻譯傳送內容可能造成語義偏差，謹慎開啟。
@@ -5854,9 +5872,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == 填入贊助兌換碼並點「兌換」，寫下稱號後點「儲存」。勾選「僅在指定暱稱下顯示」可把稱號綁定到某一個暱稱。
-
-Enter the Steam client program path, without command arguments
-== 填寫 Steam 用戶端程式路徑，不要附帶啟動參數
 
 Enter Username
 == 輸入賬號名稱
@@ -16451,6 +16466,9 @@ Steam client path
 Steam client path (leave empty to detect automatically)
 == Steam 用戶端路徑（留空自動偵測）
 
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Steam 用戶端路徑（可帶啟動參數，留空自動偵測）
+
 Steam integration
 == Steam 整合
 
@@ -18595,9 +18613,6 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 視窗處於非活動狀態時每秒的更新次數；0 = 不限
-
-Updating in the background · turn it off in Settings
-== 正在背景下更新 · 可在設定中關閉
 
 Updating preview…
 == 正在更新預覽…

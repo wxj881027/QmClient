@@ -92,6 +92,31 @@ inline EQmClientUpdateStatus ResolveQmClientUpdateStatus(bool Checking, bool Dow
 	return EQmClientUpdateStatus::IDLE;
 }
 
+// 更新标题栏右侧的自动行为提示：自动检查与退出安装是两个独立开关，
+// 不能笼统写成「自动更新已开启」——自动检查只查元数据，不会自动下载；
+// 退出安装只处理已经下载好的更新。下载中状态优先于静态开关说明。
+enum class EQmClientUpdateAutoHint
+{
+	NONE,
+	AUTO_CHECK, // 只开自动检查：后台只查版本，不下载、不安装
+	INSTALL_ON_EXIT, // 只开退出安装：已下载的更新退出时自动装（当前未必有已下载更新）
+	AUTO_CHECK_AND_INSTALL_ON_EXIT, // 两个开关都开
+	DOWNLOADING, // 正在后台下载（手动触发也会显示，与开关无关）
+};
+
+inline EQmClientUpdateAutoHint ResolveQmClientUpdateAutoHint(bool AutoCheck, bool InstallOnExit, bool Downloading)
+{
+	if(Downloading)
+		return EQmClientUpdateAutoHint::DOWNLOADING;
+	if(AutoCheck && InstallOnExit)
+		return EQmClientUpdateAutoHint::AUTO_CHECK_AND_INSTALL_ON_EXIT;
+	if(AutoCheck)
+		return EQmClientUpdateAutoHint::AUTO_CHECK;
+	if(InstallOnExit)
+		return EQmClientUpdateAutoHint::INSTALL_ON_EXIT;
+	return EQmClientUpdateAutoHint::NONE;
+}
+
 // 操作文案和点击路径共用状态，检查完成不会隐式开始下载。
 inline EQmClientUpdateAction ResolveQmClientUpdateAction(bool Busy, bool Ready, bool Fetched, bool Failed, bool Downloadable)
 {

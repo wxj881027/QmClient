@@ -19,7 +19,7 @@ MACRO_CONFIG_INT(QmEditorCollabFollowPlacement, qm_editor_collab_follow_placemen
 
 // Log / 日志
 MACRO_CONFIG_INT(QmSteamAutoLaunch, qm_steam_auto_launch, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically launch Steam when the client is started externally, so Steam can track your playtime")
-MACRO_CONFIG_STR(QmSteamClientPath, qm_steam_client_path, 1024, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Steam client path (leave empty to detect automatically)")
+MACRO_CONFIG_STR(QmSteamClientPath, qm_steam_client_path, 1024, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Steam client path with optional launch arguments (leave empty to detect automatically)")
 MACRO_CONFIG_INT(QmConsoleFilterMask, qm_console_filter_mask, 15, 0, 15, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Local console log category filter mask (bit flags)")
 MACRO_CONFIG_INT(QmConsoleFontSize, qm_console_font_size, 9, 1, 24, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Console font size")
 // 0=现代终端 1=经典 PowerShell 2=自定义；3 起为 Windows Terminal 内置配色
