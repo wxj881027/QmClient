@@ -814,6 +814,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 		return false;
 	// 结束通道完成 MSAA resolve；恢复 LOAD 通道时保留多采样附件，不能丢失捕获前的画面。
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
+	QM_TRACY_GPU_ZONE(_qm_gpu_capture, m_pTracyVkCtx, CommandBuffer, "GpuCaptureBackbuffer");
 	VkImage &SwapImage = m_vSwapChainImages[m_CurImageIndex];
 	// 捕获的是刚在本命令缓冲写入/resolve 的颜色附件，不是已经由呈现引擎读取的图像。
 	// 必须等待 COLOR_ATTACHMENT_OUTPUT 写入；通用 PRESENT barrier 的 MEMORY_READ 不覆盖 resolve 写入。

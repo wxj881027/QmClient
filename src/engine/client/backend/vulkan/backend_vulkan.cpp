@@ -1260,6 +1260,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	tracy::VkCtx *m_pTracyVkCtx = nullptr;
 	tracy::VkCtxScope *m_pTracyGpuFrameScope = nullptr;
 	tracy::VkCtxScope *m_pTracyGpuRtScope = nullptr;
+	tracy::VkCtxScope *m_pTracyGpuMemScope = nullptr;
 #endif
 	std::vector<bool> m_vFrameTimestampQueriesPending;
 	struct SMemoryTimestampQuery
@@ -2803,6 +2804,12 @@ protected:
 		{
 			auto &MemoryCommandBuffer = m_vMemoryCommandBuffers[m_CurImageIndex];
 			EndMemoryTimestampQuery(MemoryCommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+			if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled())
+				m_pTracyVkCtx->Collect(MemoryCommandBuffer);
+			delete m_pTracyGpuMemScope;
+			m_pTracyGpuMemScope = nullptr;
+#endif
 			VkResult EndCommandBufferResult = vkEndCommandBuffer(MemoryCommandBuffer);
 			if(EndCommandBufferResult != VK_SUCCESS)
 			{
@@ -7951,6 +7958,13 @@ public:
 			if(!CheckVulkanResult(vkBeginCommandBuffer(MemCommandBuffer, &BeginInfo), GFX_ERROR_TYPE_RENDER_RECORDING, "vkBeginCommandBuffer (memory) failed."))
 				return false;
 			BeginMemoryTimestampQuery(MemCommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+			if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled() && m_pTracyGpuMemScope == nullptr)
+			{
+				static constexpr tracy::SourceLocationData s_GpuMemLoc{"GpuMemoryUpload", "", __FILE__, __LINE__, 0};
+				m_pTracyGpuMemScope = new tracy::VkCtxScope(m_pTracyVkCtx, &s_GpuMemLoc, MemCommandBuffer, true);
+			}
+#endif
 		}
 		pMemCommandBuffer = &MemCommandBuffer;
 		return true;
