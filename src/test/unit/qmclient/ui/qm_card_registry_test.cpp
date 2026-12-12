@@ -1105,7 +1105,7 @@ TEST(QmCardRegistry, BuildDefaultEntriesCoversEveryRegisteredCard)
 
 // 意图：全局搜索页不能只展示 stableId 占位符，注册表要提供可读标题与搜索关键词。
 // 这样用户搜索 "audio pack" / "Audio packs" 时能找到音频包卡片。
-TEST(QmCardRegistry, ProvidesSearchMetadataForGlobalCards)
+TEST(QmCardRegistrySearch, ProvidesSearchMetadataForGlobalCards)
 {
 	const auto *AudioPack = qm_card_registry::FindByStableId("deck:sound-audio-pack");
 	ASSERT_NE(AudioPack, nullptr);
@@ -1121,7 +1121,7 @@ TEST(QmCardRegistry, ProvidesSearchMetadataForGlobalCards)
 }
 
 // 意图：公共 Search 的 stable ID、标题和跳转目标都必须来自 registry/model，不能为 Search 建第二张 metadata 表。
-TEST(QmCardRegistry, SearchReturnsCanonicalStableIdAndNavigationTarget)
+TEST(QmCardRegistrySearch, SearchReturnsCanonicalStableIdAndNavigationTarget)
 {
 	qm_card_order::CModel Model;
 	Model.LoadMerged("", qm_card_registry::BuildDefaultEntries());
@@ -1140,7 +1140,7 @@ TEST(QmCardRegistry, SearchReturnsCanonicalStableIdAndNavigationTarget)
 }
 
 // 意图：历史/裁剪 model 缺少卡片时，Search 必须使用 registry 默认 tab，保证导航目标仍有效。
-TEST(QmCardRegistry, SearchFallsBackToDefaultTabWhenModelDoesNotContainCard)
+TEST(QmCardRegistrySearch, SearchFallsBackToDefaultTabWhenModelDoesNotContainCard)
 {
 	qm_card_order::CModel Model;
 	const auto Results = qm_card_registry::SearchCards("monitor", Model);
@@ -1152,7 +1152,7 @@ TEST(QmCardRegistry, SearchFallsBackToDefaultTabWhenModelDoesNotContainCard)
 }
 
 // 意图：tab 是 model placement 而不是 Search metadata；移动后 Search 必须使用当前 tab，且不复制 registry 条目。
-TEST(QmCardRegistry, SearchUsesCurrentModelTabWithoutDuplicatingMetadata)
+TEST(QmCardRegistrySearch, SearchUsesCurrentModelTabWithoutDuplicatingMetadata)
 {
 	qm_card_order::CModel Model;
 	Model.LoadMerged("", qm_card_registry::BuildDefaultEntries());
@@ -1166,7 +1166,7 @@ TEST(QmCardRegistry, SearchUsesCurrentModelTabWithoutDuplicatingMetadata)
 }
 // 意图：全局搜索页替代旧 QmClient 模块搜索后，registry 必须承接旧中文/拼音功能词。
 // 否则用户搜索旧入口能搜到的具体功能时，会在新 Search 页漏掉对应 qm:* 卡片。
-TEST(QmCardRegistry, QmCardsPreserveLegacyModuleSearchKeywords)
+TEST(QmCardRegistrySearch, QmCardsPreserveLegacyModuleSearchKeywords)
 {
 	struct SExpectedKeyword
 	{
@@ -1193,7 +1193,7 @@ TEST(QmCardRegistry, QmCardsPreserveLegacyModuleSearchKeywords)
 }
 
 // 外观词指向 Tee 外观卡；换皮动画已经有独立卡片。
-TEST(QmCardRegistry, SkinSettingsSearchFindsOwningCard)
+TEST(QmCardRegistrySearch, SkinSettingsSearchFindsOwningCard)
 {
 	const qm_card_order::CModel Model = RegistryModelAfterRoundTrip();
 	const auto ExpectOwner = [&Model](const char *pQuery, const char *pOwner, const char *pOther, const char *pTab) {
@@ -1346,7 +1346,7 @@ TEST(QmCardRegistry, AllQimengLegacyKeysMigratable)
 	}
 }
 
-TEST(QmCardRegistry, TimeoutDisconnectSearchPointsToControls)
+TEST(QmCardRegistrySearch, TimeoutDisconnectSearchPointsToControls)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
@@ -1432,7 +1432,7 @@ TEST(QmCardRegistry, LegacyBindTabMovesCardsIntoControls)
 	EXPECT_FALSE(qm_card_registry::RepairLegacyBindTab(Model));
 }
 
-TEST(QmCardRegistry, FavoriteMapsCardIsRemovedFromSettingsAndSearch)
+TEST(QmCardRegistrySearch, FavoriteMapsCardIsRemovedFromSettingsAndSearch)
 {
 	EXPECT_EQ(qm_card_registry::FindByStableId("qm:favorite_maps"), nullptr);
 	EXPECT_FALSE(qm_card_catalog::HasCardModule("qm:favorite_maps"));

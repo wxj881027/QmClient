@@ -16,6 +16,11 @@ SMOKE_SCENARIO = re.compile(r"^def\s+smoke_[a-z0-9_]+\s*\(", re.MULTILINE)
 E2E_SCENARIO = re.compile(r"^\s*def\s+scenario_[a-z0-9_]+\s*\(", re.MULTILINE)
 SUITE_TEST = re.compile(r"^\s*(?:TEST(?:_F|_P)?|TYPED_TEST(?:_P)?)\s*\(\s*([^,]+),", re.MULTILINE)
 TEST_ID = re.compile(r"^\s*(?:TEST(?:_F|_P)?|TYPED_TEST(?:_P)?)\s*\(\s*([^,]+),\s*([^\)]+)\)", re.MULTILINE)
+# 拆分阈值唯一定义：文件超限行数 / 单 suite 超限用例数由 test_structure gate 以 FAIL 拦截；
+# 源码合同引用数只进入 high_debt 观察清单，不单独拦截（合同文件有其存在理由）。
+MAX_TEST_FILE_LINES = 2000
+MAX_SUITE_TESTS = 50
+HIGH_DEBT_SOURCE_READS = 20
 
 
 def classify_cpp(path: Path, tests: int, source_reads: int) -> str:
@@ -179,13 +184,23 @@ def build_inventory(root: Path) -> dict[str, object]:
 				"path": item["path"],
 				"suite": suite,
 				"tests": count,
-				"reason": "suite exceeds 50 tests; split by behavior or lifecycle",
+				"reason": f"suite exceeds {MAX_SUITE_TESTS} tests; split by behavior or lifecycle",
 			}
 			for item in cpp
 			for suite, count in item["suites"].items()
-			if count > 50
+			if count > MAX_SUITE_TESTS
 		],
-		"high_debt_cpp_files": [item for item in cpp if item["lines"] >= 1500 or item["source_contract_references"] >= 20],
+		"oversized_cpp_files": [
+			{
+				"path": item["path"],
+				"lines": item["lines"],
+				"tests": item["tests"],
+				"reason": f"file exceeds {MAX_TEST_FILE_LINES} lines; split by state machine, component or scenario",
+			}
+			for item in cpp
+			if item["lines"] > MAX_TEST_FILE_LINES
+		],
+		"high_debt_cpp_files": [item for item in cpp if item["lines"] > MAX_TEST_FILE_LINES or item["source_contract_references"] >= HIGH_DEBT_SOURCE_READS],
 	}
 
 

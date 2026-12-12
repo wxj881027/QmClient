@@ -55,6 +55,21 @@ class TestStructureGateTest(unittest.TestCase):
 			"src/test/contract/a_contract_test.cpp": 'TEST(Domain, ResourceManifest) { ReadRepoFile("data/catalog.json"); }',
 		}, "src/test/unit/a_test.cpp src/test/contract/a_contract_test.cpp", "PASS", "均为零")
 
+	def test_oversized_suite_fails(self):
+		body = "\n".join(f"TEST(LargeSuite, Case{i}) {{}}" for i in range(51))
+		self.check_repository({"src/test/unit/large_suite_test.cpp": body},
+			"src/test/unit/large_suite_test.cpp", "FAIL", "超限 suite")
+
+	def test_oversized_file_fails(self):
+		body = "\n".join(["TEST(LargeFile, Case) {}"] + ["// padding"] * 2000)
+		self.check_repository({"src/test/unit/large_file_test.cpp": body},
+			"src/test/unit/large_file_test.cpp", "FAIL", "超限大文件")
+
+	def test_at_thresholds_passes(self):
+		lines = [f"TEST(EdgeSuite, Case{i}) {{}}" for i in range(50)] + ["// padding"] * 1950
+		self.check_repository({"src/test/unit/edge_test.cpp": "\n".join(lines)},
+			"src/test/unit/edge_test.cpp", "PASS", "均为零")
+
 	def test_invalid_inventory_output_fails(self):
 		results = ResultCollector()
 		with mock.patch.object(test_structure.runner, "run", return_value=(0, "invalid json")):
