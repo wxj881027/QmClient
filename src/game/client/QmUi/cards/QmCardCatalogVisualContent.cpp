@@ -39,6 +39,7 @@
 #include <game/client/ui_listbox.h>
 #include <game/localization.h>
 #include <game/map/qm_entity_procedural.h>
+#include <game/map/render_layer.h>
 
 #include <algorithm>
 #include <array>
@@ -106,6 +107,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	s_QmEntityMotionLevelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMotionLevelDropDownScrollRegion;
 	s_QmEntityMapEdgeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMapEdgeDropDownScrollRegion;
 
+	const bool Gores = GameClient()->m_MapLayersForeground.IsGoresEntityServer();
 	CUIRect StyleRow, StyleLabelColumn, StyleControlColumn;
 	if(Flow.Control("entity-render-style", LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
 	{
@@ -113,8 +115,8 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		Ui()->DoLabel(&StyleLabelColumn, Localize("Entity render style"), BodySize, TEXTALIGN_ML);
 		const char *apStyleNames[] = {
 			Localize("Follow entity skin"),
-			"A - Solid",
-			"B - Enamel",
+			Gores ? "A - Solid (Gores)" : "A - Solid",
+			Gores ? "B - Enamel (Gores)" : "B - Enamel",
 		};
 		const int Style = std::clamp(g_Config.m_QmEntityRenderStyle, 0, (int)std::size(apStyleNames) - 1);
 		const int NewStyle = DoSettingsDropDown(&StyleControlColumn, Style, apStyleNames, (int)std::size(apStyleNames), s_QmEntityRenderStyleDropDownState, {}, &g_Config.m_QmEntityRenderStyle, nullptr, &StyleRow);
@@ -138,7 +140,8 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	}
 	RenderToggle(&g_Config.m_QmEntityCustomColors, "entity-custom-colors", Localize("Custom colors"), &g_Config.m_QmEntityCustomColors);
 	RenderToggle(&g_Config.m_QmEntitySurfaceOutline, "entity-surface-outline", Localize("Show outlines"), &g_Config.m_QmEntitySurfaceOutline);
-	RenderToggle(&g_Config.m_QmEntityRoundedCorners, "entity-rounded-corners", Localize("Rounded outer corners"), &g_Config.m_QmEntityRoundedCorners);
+	if(const auto Reveal = SettingsDependentRows::Reveal("rounded-corners", this, Flow, !Gores || g_Config.m_QmEntityRenderStyle != QM_ENTITY_STYLE_SOLID))
+		RenderToggle(&g_Config.m_QmEntityRoundedCorners, "entity-rounded-corners", Localize("Rounded outer corners"), &g_Config.m_QmEntityRoundedCorners);
 	{
 		static CUi::SDropDownState s_aEntityEffectDropDowns[QM_ENTITY_EFFECT_TARGET_COUNT];
 		static CScrollRegion s_aEntityEffectScrollRegions[QM_ENTITY_EFFECT_TARGET_COUNT];
@@ -286,6 +289,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	const auto Metrics = CurrentSettingsContentMetrics();
+	const auto *pGoresPalette = GameClient()->m_MapLayersForeground.IsGoresEntityServer() ? QmGoresEntityPalette(g_Config.m_QmEntityRenderStyle) : nullptr;
 	static std::array<CButtonContainer, 2> s_aPreviewModeButtons;
 	static int s_PreviewMode = 0;
 	static CButtonContainer s_BackgroundColorId;
@@ -297,8 +301,10 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 	CUIRect ModeRow;
 	if(Flow.Control("entity-preview-mode", LineHeight, ModeRow, ui_token::settings::RowGap(LineSpacing)))
 	{
-		const char *apModes[] = {Localize("Tiles"), Localize("Map")};
-		s_PreviewMode = DoSegmentedChoice(s_aPreviewModeButtons.data(), apModes, (int)std::size(apModes), s_PreviewMode, ModeRow, ui_token::radius::BASE, nullptr, BodySize);
+		const char *apModes[] = {Localize("Tiles"), pGoresPalette ? "Gores" : Localize("Map")};
+		const int Mode = DoSegmentedChoice(s_aPreviewModeButtons.data(), apModes, (int)std::size(apModes), s_PreviewMode, ModeRow, ui_token::radius::BASE, nullptr, BodySize);
+		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
+			s_PreviewMode = Mode;
 	}
 
 	CUIRect Preview;
@@ -314,6 +320,51 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 	Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityPreviewBackgroundColor)));
 	Graphics()->QuadsDrawTL(&Backdrop, 1);
 	Graphics()->QuadsEnd();
+
+	CRenderLayerParams Params{};
+	Params.m_EntityOverlayVal = 100;
+	Params.m_EntityTime = Client()->LocalTime();
+	Params.m_pGoresPalette = pGoresPalette;
+	if(pGoresPalette && s_PreviewMode == 1)
+	{
+		// 连续冻结边、单格钩点、窄口和落脚台。示意图只用于比较当前样式。
+		static constexpr int Width = 22;
+		static constexpr auto s_aMap = [] {
+			constexpr char aaRows[][Width + 1] = {
+				"##########XXXX########",
+				"#######~~~XXXX~~######",
+				"~~###~~...~~~~..~~~###",
+				"..~~~....~~~.......~~~",
+				".........~#~..........",
+				"..~~~~...~~~.......~~~",
+				"~~####~~.....~~~...###",
+				"##XXXX##~~.~~XXX~~~###",
+				"##########~###########",
+			};
+			std::array<int, Width * std::size(aaRows)> aMap{};
+			for(size_t Y = 0; Y < std::size(aaRows); ++Y)
+			{
+				for(int X = 0; X < Width; ++X)
+				{
+					switch(aaRows[Y][X])
+					{
+					case '#': aMap[Y * Width + X] = QM_ENTITY_GRID_WALL_SOLID; break;
+					case 'X': aMap[Y * Width + X] = QM_ENTITY_GRID_WALL_NOHOOK; break;
+					case '~': aMap[Y * Width + X] = CQmEntityOverlayBuildPlan::FREEZE + 1; break;
+					}
+				}
+			}
+			return aMap;
+		}();
+		constexpr int Height = s_aMap.size() / Width;
+		const float Cell = std::min(Preview.w / (Width + 1.0f), Preview.h / (Height + 1.0f));
+		const vec2 Origin(Preview.x + (Preview.w - Cell * Width) * 0.5f, Preview.y + (Preview.h - Cell * Height) * 0.5f);
+		static CQmEntitySurfacePreview s_GoresMap;
+		Ui()->ClipEnable(&Preview);
+		s_GoresMap.Draw(Graphics(), Params, Origin, Cell, Width, s_aMap);
+		Ui()->ClipDisable();
+		return;
+	}
 
 	struct SSample
 	{
@@ -346,7 +397,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 	const bool Custom = g_Config.m_QmEntityCustomColors != 0;
 	const bool Enamel = g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL;
 	const float OutlineWidth = g_Config.m_QmEntitySurfaceOutline ? ShapeSize * g_Config.m_QmEntitySurfaceOutlineWidth / 32.0f : 0.0f;
-	const float Radius = g_Config.m_QmEntityRoundedCorners ? ShapeSize * 6.0f / 32.0f : 0.0f;
+	const float Radius = g_Config.m_QmEntityRoundedCorners && (!pGoresPalette || pGoresPalette->m_SoftEdges) ? ShapeSize * 6.0f / 32.0f : 0.0f;
 	auto CategoryColor = [&](CQmEntityOverlayBuildPlan::ECategory Category) {
 		const int Opacity = Category == CQmEntityOverlayBuildPlan::DEATH         ? g_Config.m_QmEntityOverlayDeathAlpha :
 				    Category == CQmEntityOverlayBuildPlan::FREEZE        ? g_Config.m_QmEntityOverlayFreezeAlpha :
@@ -561,6 +612,13 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			Ui()->DoLabel(&Label, aSamples[Index].m_pLabel, BodySize * 0.82f, TEXTALIGN_MC);
 		}
 		const CUIRect Shape{Left + (CellWidth - ShapeSize) * 0.5f, Top + LabelHeight + (CellHeight - ShapeSize) * 0.5f, ShapeSize, ShapeSize};
+		if(pGoresPalette && (QmEntityGridIsWallType(aSamples[Index].m_Type) || QmEntityIsBlockCategory(CQmEntityOverlayBuildPlan::Classify(aSamples[Index].m_SkinTile))))
+		{
+			static std::array<CQmEntitySurfacePreview, std::size(aSamples)> s_aSurfaces;
+			const std::array<int, 1> aTile{aSamples[Index].m_Type};
+			s_aSurfaces[Index].Draw(Graphics(), Params, vec2(Shape.x, Shape.y), ShapeSize, 1, aTile);
+			continue;
+		}
 		if(!QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle))
 		{
 			IGraphics::CTextureHandle TileTexture;
