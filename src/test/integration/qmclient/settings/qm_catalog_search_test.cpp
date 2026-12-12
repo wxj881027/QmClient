@@ -754,6 +754,14 @@ TEST(QmCatalogSearch, ChineseAbbreviationsKeepTheMatchingRows)
 	ExpectSearchRow(Model, "聊天背景", "deck:appearance-chat-settings", "Chat background color");
 }
 
+TEST(QmCatalogSearch, NameplateDistanceAndCommandFindTheAlwaysVisibleSwitch)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	for(const char *pQuery : {"始终显示铭牌", "准星距离", "cl_nameplates_always"})
+		ExpectSearchRow(Model, pQuery, "deck:appearance-name-plate-settings", "cl_nameplates_always");
+}
+
 TEST(QmCatalogSearch, PinyinUsesLocalizedLabelsAndAliases)
 {
 	qm_card_order::CModel Model;
