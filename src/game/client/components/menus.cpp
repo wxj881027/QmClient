@@ -2106,7 +2106,9 @@ int CMenus::DoButton_CheckBox_Common_WithLabelElement(const void *pId, const cha
 		const auto Layout = ui_widget::ResolveBooleanControlLayout(*pRect, HasLabel, FontSize);
 		Label = Layout.m_LabelRect;
 		Control = Layout.m_ControlRect;
-		ui_widget::DrawToggle(Context, pId, pBoxText[0] == 'X', Control, true, ProcessInput, pRect);
+		// ProcessInput 只决定是否消费点击，不是动画开关：设置卡片会先回放输入趟，
+		// 再在只读绘制趟重画一次。若把绘制趟的 false 传给 Animate，开关就会硬切。
+		ui_widget::DrawToggle(Context, pId, pBoxText[0] == 'X', Control, true, true, pRect);
 	}
 	if(!m_MenuTextPlanCollecting)
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, pRect, pConfigValue, &Label, nullptr, HasCustomGlyph ? nullptr : pText);
@@ -2170,7 +2172,7 @@ int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void 
 	IUiContext Context = SettingsUiContext("settings-switch", CurrentSettingsContentMetrics().m_UiScale);
 	bool ToggleValue = Checked != 0;
 	const bool Changed = ui_widget::ToggleInput(Context, pId, &ToggleValue, ToggleRect, *pRect, ProcessInput).m_Changed;
-	ui_widget::DrawToggle(Context, pId, ToggleValue, ToggleRect, true, ProcessInput, pRect);
+	ui_widget::DrawToggle(Context, pId, ToggleValue, ToggleRect, true, true, pRect);
 	return Changed ? 1 : 0;
 }
 
