@@ -44,6 +44,8 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 - `--demo-fixture` 回放仓内夹具 `qmclient_scripts/integration/fixtures/pumpl_stress.demo`（实录对局在 t+40s 关键帧处字节裁剪的尾段约 20s，服务端 50Hz 快照流，播放即真实帧负载；溯源见同目录 README）。裁剪验证法：按 chunk 格式数到目标 tick 的关键帧、截字节、更新头部长度字段（BE），已实测可播。该段视野内 3+ Tee 同屏（45s 处抓帧确认）；仍非满员对局，要更重负载另录同样方法裁首段入夹具。
 - `--set KEY=VALUE` 可重复，用于逐项 A/B：`cl_default_zoom`（zoom 档位，0–20）、`cl_smooth_zoom_time`、`cl_text_entities`（实体文字层）、`cl_background_show_tiles_layers`（背景瓦片）、`cl_showhud*`、`cl_antiping*` 预测族。"实体层自渲染"无现成总开关，属渲染路径属性，用 RenderDoc 帧结构判定而非配置 A/B。
 - demo 回放自带内嵌地图快照，不依赖服务器地图；录像里的 HUD/键盘叠加层（录制方客户端设置）也会进画面，A/B 时注意别把录制方残留当被测变量。
+- `--zoom-cycle` 在采样期 1/3、2/3 处发 `zoom 0`/`zoom 20`（已抓帧确认回放内生效），`--set cl_smooth_zoom_time=<ms>` 控制平滑时长；报告 `frames_by_phase` 按当前生效 zoom 状态分桶（起始桶 `zoom 10 (initial)`），秒级时间戳容差 1s，相位太短（<5s）切分不可靠。
+- `--inject-chat N`（仅 connect 模式）采样期内经服务端 `say`/`broadcast` 交替注入 N 条（含中文长句），触发文本冷渲染；demo 模式无服务端聊天链路，该参数会被跳过（报告 `phases` 里没有 `chat_*` 标注即可判定未注入）。
 
 ## 常见误读
 

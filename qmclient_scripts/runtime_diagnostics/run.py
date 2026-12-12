@@ -206,6 +206,70 @@ def _attach_foreground(hwnd: int) -> None:
 		user32.AttachThreadInput(cur_thread, win_thread, False)
 
 
+_CHAT_POOL = [
+	"流畅度测试 {i}：这一轮注入一些比较长的中文聊天消息看文本冷渲染",
+	"broadcast style announcement {i} with some english words mixed in for layout",
+	"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii {i}",
+	"短{i}",
+]
+
+
+def _sample(client, server, connected: bool, duration: float, inject_chat: int, zoom_cycle: bool, phases: list) -> None:
+	"""采样期主循环：按 0.25s 步进执行计划内动作并记录相位边界（epoch 秒）。
+
+	聊天注入在采样窗内均匀分布（say/broadcast 交替），zoom_cycle 在 1/3、2/3 处发
+	zoom 0 / zoom 20（zoom 10 为起始相位）。demo 模式没有服务端聊天链路，inject_chat 如实跳过。"""
+	start = time.time()
+	phases.append({"label": "start", "at": start})
+	chat_at = [start + duration * (k + 1) / (inject_chat + 1) for k in range(inject_chat)] if inject_chat > 0 and connected else []
+	zoom_at = [(start + duration / 3, "zoom 0"), (start + 2 * duration / 3, "zoom 20")] if zoom_cycle else []
+	chat_i = 0
+	while time.time() - start < duration:
+		now = time.time()
+		while chat_at and now >= chat_at[0]:
+			chat_at.pop(0)
+			text = _CHAT_POOL[chat_i % len(_CHAT_POOL)].format(i=chat_i)
+			server.command(f"{'broadcast' if chat_i % 2 else 'say'} {text}")
+			phases.append({"label": f"chat_{'broadcast' if chat_i % 2 else 'say'}_{chat_i}", "at": now})
+			chat_i += 1
+		while zoom_at and now >= zoom_at[0][0]:
+			_, cmd = zoom_at.pop(0)
+			client.command(cmd)
+			phases.append({"label": cmd, "at": now})
+		time.sleep(0.25)
+	phases.append({"label": "end", "at": time.time()})
+
+
+def _rows_by_phase(rows: list[str], phases: list) -> dict:
+	"""按 perf 日志行首时间戳（秒级）把帧行切进 zoom 状态区间并逐态汇总。
+
+	桶键是当前生效的 zoom 命令（起始相位 zoom 10）；chat_* 只是时间标注、不单独成桶，
+	其效应看"注入时刻之后第一个 zoom 桶内的 text/chat 相关 stage"。无时间戳行归 unmatched。"""
+	import re as _re
+	from datetime import datetime as _dt
+
+	zoom_bounds = [(p["at"], p["label"]) for p in phases if p["label"].startswith("zoom")]
+	buckets: dict[str, list[str]] = {"zoom 10 (initial)": []}
+	for _, lab in zoom_bounds:
+		buckets.setdefault(lab, [])
+	unmatched: list[str] = []
+	for row in rows:
+		m = _re.match(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})", row)
+		if not m:
+			unmatched.append(row)
+			continue
+		ts = _dt.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").timestamp()
+		label = "zoom 10 (initial)"
+		for at, lab in zoom_bounds:
+			if ts >= at - 1.0:  # 秒级戳容差 -1s
+				label = lab
+		buckets.setdefault(label, []).append(row)
+	out = {label: summarize_frames(bucket) for label, bucket in buckets.items() if bucket}
+	if unmatched:
+		out["unmatched_timestamp"] = summarize_frames(unmatched)
+	return out
+
+
 def main() -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
@@ -216,6 +280,10 @@ def main() -> int:
 	parser.add_argument("--demo-fixture", action="store_true", help="使用仓内夹具 demo（qmclient_scripts/integration/fixtures/pumpl_stress.demo）")
 	parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
 	                    help="客户端启动时追加的配置命令，可重复；记录进 report.condition.set")
+	parser.add_argument("--inject-chat", type=int, default=0, metavar="N",
+	                    help="采样期内经服务端 say/broadcast 注入 N 条消息（含中文长句，触发文本冷渲染）；仅 connect 模式")
+	parser.add_argument("--zoom-cycle", action="store_true",
+	                    help="采样期在 1/3、2/3 处发 zoom 10→0→20-consoles 命令（平滑过渡用 --set cl_smooth_zoom_time 控制），按相位切分帧统计")
 	parser.add_argument("--output-dir", type=Path, default=None)
 	args = parser.parse_args()
 
@@ -255,6 +323,7 @@ def main() -> int:
 	env = ddnet_integration.TestEnvironment(runner, "runtime-diagnostics", str(tmp_dir), timeout=600)
 	capture_file = ""
 	capture_error = ""
+	phases: list[dict] = []  # [{label, at(epoch)}] 采样期动作的时间边界，供按相位切分帧行
 	try:
 		server = env.server(["sv_map", args.map])
 		client = env.client([
@@ -274,7 +343,7 @@ def main() -> int:
 		else:
 			client.command(f"connect localhost:{server.port}")
 			server.wait_for_log_prefix("server: player has entered the game", timeout=30)
-		time.sleep(args.duration)
+		_sample(client, server, demo_src is None, args.duration, args.inject_chat, args.zoom_cycle, phases)
 		if args.renderdoc:
 			capture_file, capture_error = _renderdoc_capture_second_client(
 				renderdoc_cmd, client_exe, build_dir, server.port, out_dir
@@ -312,6 +381,8 @@ def main() -> int:
 			"window": "windowed (gfx_fullscreen 0)", "qm_perf_threshold": "production default (20-400ms clamp, see perf_logging.h)",
 		},
 		"frames": summarize_frames(rows),
+		"phases": phases,
+		"frames_by_phase": _rows_by_phase(rows, phases),
 		"perf_log": perf_log_path.name if perf_log_path is not None else "",
 		"renderdoc": {"requested": args.renderdoc, "capture_file": capture_file if Path(capture_file).is_file() else "", "error": capture_error},
 	}
