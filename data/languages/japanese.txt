@@ -2531,6 +2531,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == チャットスコアはメッセージごとに増加し、1 ティックごとに 1 減少します
 
+Chat scrollbar position (0=left, 1=right)
+== チャットのスクロールバー位置（0=左、1=右）
+
 Chat sound volume
 == チャットサウンド音量
 
@@ -7592,12 +7595,6 @@ Hook attaches to player
 Hook collision line
 == フック衝突線
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== フック衝突線のアルファ（0 不可視、100 完全可視）
-
-Hook collision line opacity
-== フック衝突線の不透明度
-
 Hook Collisions
 == フック衝突
 
@@ -8737,6 +8734,9 @@ Left FPS Keypad
 
 Left jump
 == 左ジャンプ
+
+Left side
+== 左側
 
 Left/right channel width
 == 左右チャンネル幅
@@ -10862,6 +10862,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == 他チームのTeeとネームプレートの不透明度
 
+Opacity of others' hook collision line
+== 他のプレイヤーのフック衝突線の不透明度
+
+Opacity of your own hook collision line
+== 自分のフック衝突線の不透明度
+
 Open
 == 開く
 
@@ -11042,6 +11048,9 @@ Other game modes
 Other modes
 == その他のモード
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== 他のプレイヤーのフック衝突線のアルファ（0 不可視、100 完全可視）
+
 Other players' hook line width
 == 他のプレイヤーのフックラインの幅
 
@@ -11134,6 +11143,9 @@ Overwrite
 
 Overwrite all
 == すべて上書き
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== 自分のフック衝突線のアルファ（0 不可視、100 完全可視）
 
 Own hook line width
 == 自分のフックラインの幅
@@ -13574,6 +13586,9 @@ Rifle laser outline color
 Right jump
 == 右ジャンプ
 
+Right side
+== 右側
+
 Right-click to disable auto-translate
 == 右クリックで自動翻訳を無効化
 
@@ -13972,6 +13987,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == スクロールしてクレジットをご覧ください。
+
+Scrollbar position
+== スクロールバーの位置
 
 Search
 == 検索
@@ -14641,6 +14659,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == プレイヤーの上にチャットメッセージを表示
+
+Show chat scrollbar
+== チャットのスクロールバーを表示
 
 Show chat when rendering video
 == 動画レンダリング時にチャットを表示
@@ -15464,8 +15485,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == 天体称号の背景を表示
 
-Show the chat scrollbar on the right
-== チャットのスクロールバーを右側に表示
+Show the chat scrollbar when the chat is open
+== チャットが開いているときにチャットのスクロールバーを表示
 
 Show the cursor while free spectating
 == フリースペクテイト中にカーソルを表示

@@ -9687,38 +9687,6 @@ turkish = "Kanca çarpışma çizgisi"
 polish = "Linia kolizji haka"
 
 [[message]]
-key = "Hook collision line alpha (0 invisible, 100 fully visible)"
-[message.translations]
-simplified_chinese = "钩子辅助线不透明度（0 不可见，100 完全可见）"
-traditional_chinese = "鉤子輔助線 Alpha（0 不可見，100 完全可見）"
-japanese = "フック衝突線のアルファ（0 不可視、100 完全可視）"
-korean = "갈고리 충돌선 알파 (0 투명, 100 완전 불투명)"
-russian = "Альфа линии столкновения крюка (0 невидимо, 100 полностью видимо)"
-german = "Alpha der Haken-Kollisionslinie (0 unsichtbar, 100 voll sichtbar)"
-spanish = "Alfa de la línea de colisión del gancho (0 invisible, 100 completamente visible)"
-french = "Alpha de la ligne de collision du crochet (0 invisible, 100 complètement visible)"
-brazilian_portuguese = "Alfa da linha de colisão de gancho (0 invisível, 100 totalmente visível)"
-portuguese = "Alfa da linha de colisão de gancho (0 invisível, 100 totalmente visível)"
-turkish = "Kanca çarpışma çizgisi alfası (0 görünmez, 100 tamamen görünür)"
-polish = "Alfa linii kolizji haka (0 niewidoczna, 100 w pełni widoczna)"
-
-[[message]]
-key = "Hook collision line opacity"
-[message.translations]
-simplified_chinese = "钩子辅助线不透明度"
-traditional_chinese = "鉤子輔助線不透明度"
-japanese = "フック衝突線の不透明度"
-korean = "갈고리 충돌선 불투명도"
-russian = "Прозрачность линии столкновения крюка"
-german = "Deckkraft der Haken-Kollisionslinie"
-spanish = "Opacidad de la línea de colisión de gancho"
-french = "Opacité de la ligne de collision de crochet"
-brazilian_portuguese = "Opacidade da linha de colisão de gancho"
-portuguese = "Opacidade da linha de colisão de gancho"
-turkish = "Kanca çarpışma çizgisi opaklığı"
-polish = "Nieprzezroczystość linii kolizji haka"
-
-[[message]]
 key = "Hook Collisions"
 [message.translations]
 simplified_chinese = "钩子辅助线"
@@ -13815,6 +13783,38 @@ turkish = "Donma alanındaki yıldızların opaklığı"
 polish = "Nieprzezroczystość gwiazd w strefie zamrożenia"
 
 [[message]]
+key = "Opacity of others' hook collision line"
+[message.translations]
+simplified_chinese = "其他玩家的钩子辅助线不透明度"
+traditional_chinese = "其他玩家的鉤子輔助線不透明度"
+japanese = "他のプレイヤーのフック衝突線の不透明度"
+korean = "다른 플레이어의 갈고리 충돌선 불투명도"
+russian = "Прозрачность линии столкновения крюка других игроков"
+german = "Deckkraft der Haken-Kollisionslinie anderer Spieler"
+spanish = "Opacidad de la línea de colisión de gancho de otros jugadores"
+french = "Opacité de la ligne de collision de crochet des autres joueurs"
+brazilian_portuguese = "Opacidade da linha de colisão de gancho de outros jogadores"
+portuguese = "Opacidade da linha de colisão de gancho de outros jogadores"
+turkish = "Diğer oyuncuların kanca çarpışma çizgisinin opaklığı"
+polish = "Nieprzezroczystość linii kolizji haka innych graczy"
+
+[[message]]
+key = "Opacity of your own hook collision line"
+[message.translations]
+simplified_chinese = "自己的钩子辅助线不透明度"
+traditional_chinese = "自己的鉤子輔助線不透明度"
+japanese = "自分のフック衝突線の不透明度"
+korean = "자신의 갈고리 충돌선 불투명도"
+russian = "Прозрачность собственной линии столкновения крюка"
+german = "Deckkraft der eigenen Haken-Kollisionslinie"
+spanish = "Opacidad de la línea de colisión de gancho propia"
+french = "Opacité de sa propre ligne de collision de crochet"
+brazilian_portuguese = "Opacidade da própria linha de colisão de gancho"
+portuguese = "Opacidade da própria linha de gancho"
+turkish = "Kendi kanca çarpışma çizgisinin opaklığı"
+polish = "Nieprzezroczystość własnej linii kolizji haka"
+
+[[message]]
 key = "Open map editor"
 [message.translations]
 simplified_chinese = "打开地图编辑器"
@@ -14007,6 +14007,22 @@ turkish = "Diğer"
 polish = "Inne"
 
 [[message]]
+key = "Other players' hook collision line alpha (0 invisible, 100 fully visible)"
+[message.translations]
+simplified_chinese = "其他玩家的钩子辅助线不透明度（0 不可见，100 完全可见）"
+traditional_chinese = "其他玩家的鉤子輔助線 Alpha（0 不可見，100 完全可見）"
+japanese = "他のプレイヤーのフック衝突線のアルファ（0 不可視、100 完全可視）"
+korean = "다른 플레이어의 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)"
+russian = "Альфа линии столкновения крюка других игроков (0 невидимо, 100 полностью видимо)"
+german = "Alpha der Haken-Kollisionslinie anderer Spieler (0 unsichtbar, 100 voll sichtbar)"
+spanish = "Alfa de la línea de colisión de gancho de otros jugadores (0 invisible, 100 completamente visible)"
+french = "Alpha de la ligne de collision de crochet des autres joueurs (0 invisible, 100 complètement visible)"
+brazilian_portuguese = "Alfa da linha de colisão de gancho de outros jogadores (0 invisível, 100 totalmente visível)"
+portuguese = "Alfa da linha de colisão de gancho de outros jogadores (0 invisível, 100 totalmente visível)"
+turkish = "Diğer oyuncuların kanca çarpışma çizgisi alfası (0 görünmez, 100 tamamen görünür)"
+polish = "Alfa linii kolizji haka innych graczy (0 niewidoczna, 100 w pełni widoczna)"
+
+[[message]]
 key = "Other players' hook line width"
 [message.translations]
 simplified_chinese = "其他玩家的钩子辅助线宽度"
@@ -14133,6 +14149,22 @@ brazilian_portuguese = "Substituir localização de estimativa de ping, opções
 portuguese = "Substituir localização de estimativa de ping, opções: auto, af, as, as:cn, eu, na, oc, sa (auto, África, Ásia, China, Europa, América do Norte, Oceânia/Austrália, América do Sul)"
 turkish = "Ping tahmini konumunu geçersiz kıl, seçenekler: auto, af, as, as:cn, eu, na, oc, sa (auto, Afrika, Asya, Çin, Avrupa, Kuzey Amerika, Okyanusya/Avustralya, Güney Amerika)"
 polish = "Zastąp lokalizację szacowania pingu, opcje: auto, af, as, as:cn, eu, na, oc, sa (auto, Afryka, Azja, Chiny, Europa, Ameryka Północna, Oceania/Australia, Ameryka Południowa)"
+
+[[message]]
+key = "Own hook collision line alpha (0 invisible, 100 fully visible)"
+[message.translations]
+simplified_chinese = "自己的钩子辅助线不透明度（0 不可见，100 完全可见）"
+traditional_chinese = "自己的鉤子輔助線 Alpha（0 不可見，100 完全可見）"
+japanese = "自分のフック衝突線のアルファ（0 不可視、100 完全可視）"
+korean = "자신의 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)"
+russian = "Альфа собственной линии столкновения крюка (0 невидимо, 100 полностью видимо)"
+german = "Alpha der eigenen Haken-Kollisionslinie (0 unsichtbar, 100 voll sichtbar)"
+spanish = "Alfa de la línea de colisión de gancho propia (0 invisible, 100 completamente visible)"
+french = "Alpha de sa propre ligne de collision de crochet (0 invisible, 100 complètement visible)"
+brazilian_portuguese = "Alfa da própria linha de colisão de gancho (0 invisível, 100 totalmente visível)"
+portuguese = "Alfa da própria linha de colisão de gancho (0 invisível, 100 totalmente visível)"
+turkish = "Kendi kanca çarpışma çizgisi alfası (0 görünmez, 100 tamamen görünür)"
+polish = "Alfa własnej linii kolizji haka (0 niewidoczna, 100 w pełni widoczna)"
 
 [[message]]
 key = "Own hook line width"

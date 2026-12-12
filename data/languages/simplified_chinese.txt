@@ -2603,6 +2603,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == 每条消息都会增加聊天分数，每个 tick 减少 1。
 
+Chat scrollbar position (0=left, 1=right)
+== 聊天框滚动条位置（0=左侧，1=右侧）
+
 Chat sound volume
 == 聊天提示音量
 
@@ -7775,12 +7778,6 @@ Hook attaches to player
 Hook collision line
 == 钩子辅助线
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== 钩子辅助线不透明度（0 不可见，100 完全可见）
-
-Hook collision line opacity
-== 钩子辅助线不透明度
-
 Hook Collisions
 == 钩子辅助线
 
@@ -8944,6 +8941,9 @@ Left FPS Keypad
 
 Left jump
 == 左跳
+
+Left side
+== 左侧
 
 Left/right channel width
 == 左右声道宽度
@@ -11150,6 +11150,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == 其他队伍玩家与名牌的透明度
 
+Opacity of others' hook collision line
+== 其他玩家的钩子辅助线不透明度
+
+Opacity of your own hook collision line
+== 自己的钩子辅助线不透明度
+
 Open
 == 打开
 
@@ -11330,6 +11336,9 @@ Other game modes
 Other modes
 == 其他模式
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== 其他玩家的钩子辅助线不透明度（0 不可见，100 完全可见）
+
 Other players' hook line width
 == 其他玩家的钩子辅助线宽度
 
@@ -11428,6 +11437,9 @@ Overwrites
 
 overwrites
 == 处会覆盖
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== 自己的钩子辅助线不透明度（0 不可见，100 完全可见）
 
 Own hook line width
 == 自己的钩子辅助线宽度
@@ -13904,6 +13916,9 @@ Right
 Right jump
 == 右跳
 
+Right side
+== 右侧
+
 Right-click to disable auto-translate
 == 右键关闭自动翻译
 
@@ -14308,6 +14323,9 @@ Scroll to browse
 
 Scroll to browse the credits.
 == 名单是编译进客户端的只读文本，按贡献者和工作人员分组滚动展示；不读取网络，也不能在界面内编辑。
+
+Scrollbar position
+== 滚动条位置
 
 Search
 == 搜索
@@ -14989,6 +15007,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == 在玩家头顶显示聊天消息
+
+Show chat scrollbar
+== 显示聊天框滚动条
 
 Show chat when rendering video
 == 渲染视频时显示聊天框
@@ -15818,8 +15839,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == 显示天体头衔底图
 
-Show the chat scrollbar on the right
-== 在右侧显示聊天框滚动条
+Show the chat scrollbar when the chat is open
+== 聊天打开时显示聊天框滚动条
 
 Show the cursor while free spectating
 == 自由观战时显示光标

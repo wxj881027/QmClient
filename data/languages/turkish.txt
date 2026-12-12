@@ -2531,6 +2531,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == Sohbet puanı mesaj başına artar ve her tick'te 1 azalır
 
+Chat scrollbar position (0=left, 1=right)
+== Sohbet kaydırma çubuğu konumu (0=sol, 1=sağ)
+
 Chat sound volume
 == Sohbet sesi seviyesi
 
@@ -7592,12 +7595,6 @@ Hook attaches to player
 Hook collision line
 == Kanca çarpışma çizgisi
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== Kanca çarpışma çizgisi alfası (0 görünmez, 100 tamamen görünür)
-
-Hook collision line opacity
-== Kanca çarpışma çizgisi opaklığı
-
 Hook Collisions
 == Kanca Çarpışmaları
 
@@ -8737,6 +8734,9 @@ Left FPS Keypad
 
 Left jump
 == Sol zıplama
+
+Left side
+== Sol
 
 Left/right channel width
 == Sol/sağ kanal genişliği
@@ -10862,6 +10862,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == Diğer takımların Tee ve isim etiketlerinin opaklığı
 
+Opacity of others' hook collision line
+== Diğer oyuncuların kanca çarpışma çizgisinin opaklığı
+
+Opacity of your own hook collision line
+== Kendi kanca çarpışma çizgisinin opaklığı
+
 Open
 == Aç
 
@@ -11042,6 +11048,9 @@ Other game modes
 Other modes
 == Diğer modlar
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== Diğer oyuncuların kanca çarpışma çizgisi alfası (0 görünmez, 100 tamamen görünür)
+
 Other players' hook line width
 == Diğer oyuncuların kanca çizgisi genişliği
 
@@ -11134,6 +11143,9 @@ Overwrite
 
 Overwrite all
 == Tümünün üzerine yaz
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== Kendi kanca çarpışma çizgisi alfası (0 görünmez, 100 tamamen görünür)
 
 Own hook line width
 == Kendi kanca çizgisi genişliği
@@ -13574,6 +13586,9 @@ Rifle laser outline color
 Right jump
 == Sağ zıplama
 
+Right side
+== Sağ
+
 Right-click to disable auto-translate
 == Otomatik çeviriyi devre dışı bırakmak için sağ tıklayın
 
@@ -13972,6 +13987,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == Künyeye göz atmak için kaydırın.
+
+Scrollbar position
+== Kaydırma çubuğu konumu
 
 Search
 == Ara
@@ -14641,6 +14659,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == Oyuncuların üzerinde sohbet mesajlarını göster
+
+Show chat scrollbar
+== Sohbet kaydırma çubuğunu göster
 
 Show chat when rendering video
 == Video oluştururken sohbeti göster
@@ -15464,8 +15485,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == Göksel unvanın arka planını göster
 
-Show the chat scrollbar on the right
-== Sohbet kaydırma çubuğunu sağda göster
+Show the chat scrollbar when the chat is open
+== Sohbet açıkken sohbet kaydırma çubuğunu göster
 
 Show the cursor while free spectating
 == Serbest izlerken imleci göster

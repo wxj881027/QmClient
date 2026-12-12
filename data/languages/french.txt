@@ -2531,6 +2531,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == Le score de chat augmente par message et diminue de 1 par tick
 
+Chat scrollbar position (0=left, 1=right)
+== Position de la barre de défilement du chat (0=gauche, 1=droite)
+
 Chat sound volume
 == Volume sonore du chat
 
@@ -7592,12 +7595,6 @@ Hook attaches to player
 Hook collision line
 == Ligne de collision de crochet
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== Alpha de la ligne de collision du crochet (0 invisible, 100 complètement visible)
-
-Hook collision line opacity
-== Opacité de la ligne de collision de crochet
-
 Hook Collisions
 == Collisions de crochet
 
@@ -8737,6 +8734,9 @@ Left FPS Keypad
 
 Left jump
 == Saut gauche
+
+Left side
+== Gauche
 
 Left/right channel width
 == Largeur du canal gauche/droit
@@ -10862,6 +10862,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == opacité des tees et plaques de nom des autres équipes
 
+Opacity of others' hook collision line
+== Opacité de la ligne de collision de crochet des autres joueurs
+
+Opacity of your own hook collision line
+== Opacité de sa propre ligne de collision de crochet
+
 Open
 == Ouvrir
 
@@ -11042,6 +11048,9 @@ Other game modes
 Other modes
 == Autres modes
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== Alpha de la ligne de collision de crochet des autres joueurs (0 invisible, 100 complètement visible)
+
 Other players' hook line width
 == Largeur de la ligne de crochet des autres joueurs
 
@@ -11134,6 +11143,9 @@ Overwrite
 
 Overwrite all
 == Tout écraser
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== Alpha de sa propre ligne de collision de crochet (0 invisible, 100 complètement visible)
 
 Own hook line width
 == Largeur de sa propre ligne de crochet
@@ -13574,6 +13586,9 @@ Rifle laser outline color
 Right jump
 == Saut droit
 
+Right side
+== Droite
+
 Right-click to disable auto-translate
 == Clic droit pour désactiver la traduction automatique
 
@@ -13972,6 +13987,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == Fais défiler pour parcourir les crédits.
+
+Scrollbar position
+== Position de la barre de défilement
 
 Search
 == Rechercher
@@ -14641,6 +14659,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == Afficher les messages de chat au-dessus des joueurs
+
+Show chat scrollbar
+== Afficher la barre de défilement du chat
 
 Show chat when rendering video
 == Afficher le chat lors du rendu vidéo
@@ -15464,8 +15485,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == Afficher le fond du titre céleste
 
-Show the chat scrollbar on the right
-== Afficher la barre de défilement du chat à droite
+Show the chat scrollbar when the chat is open
+== Afficher la barre de défilement du chat lorsque le chat est ouvert
 
 Show the cursor while free spectating
 == Afficher le curseur en spectateur libre

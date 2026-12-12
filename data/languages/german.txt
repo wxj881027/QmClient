@@ -2531,6 +2531,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == Chat-Punktzahl steigt pro Nachricht und sinkt um 1 pro Tick
 
+Chat scrollbar position (0=left, 1=right)
+== Position der Chat-Scrollleiste (0=links, 1=rechts)
+
 Chat sound volume
 == Lautstärke des Chat-Sounds
 
@@ -7592,12 +7595,6 @@ Hook attaches to player
 Hook collision line
 == Haken-Kollisionslinie
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== Alpha der Haken-Kollisionslinie (0 unsichtbar, 100 voll sichtbar)
-
-Hook collision line opacity
-== Deckkraft der Haken-Kollisionslinie
-
 Hook Collisions
 == Haken-Kollisionen
 
@@ -8737,6 +8734,9 @@ Left FPS Keypad
 
 Left jump
 == Links springen
+
+Left side
+== Links
 
 Left/right channel width
 == Linke/rechte Kanalbreite
@@ -10862,6 +10862,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == Deckkraft der Tees und Namensschilder anderer Teams
 
+Opacity of others' hook collision line
+== Deckkraft der Haken-Kollisionslinie anderer Spieler
+
+Opacity of your own hook collision line
+== Deckkraft der eigenen Haken-Kollisionslinie
+
 Open
 == Öffnen
 
@@ -11042,6 +11048,9 @@ Other game modes
 Other modes
 == Andere Modi
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== Alpha der Haken-Kollisionslinie anderer Spieler (0 unsichtbar, 100 voll sichtbar)
+
 Other players' hook line width
 == Hakenlinienbreite anderer Spieler
 
@@ -11134,6 +11143,9 @@ Overwrite
 
 Overwrite all
 == Alle überschreiben
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== Alpha der eigenen Haken-Kollisionslinie (0 unsichtbar, 100 voll sichtbar)
 
 Own hook line width
 == Eigene Hakenlinienbreite
@@ -13574,6 +13586,9 @@ Rifle laser outline color
 Right jump
 == Rechts springen
 
+Right side
+== Rechts
+
 Right-click to disable auto-translate
 == Rechtsklick zum Deaktivieren der Automatikübersetzung
 
@@ -13972,6 +13987,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == Scrolle, um die Credits zu durchsuchen.
+
+Scrollbar position
+== Position der Scrollleiste
 
 Search
 == Suchen
@@ -14641,6 +14659,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == Chat-Nachrichten über Spielern anzeigen
+
+Show chat scrollbar
+== Chat-Scrollleiste anzeigen
 
 Show chat when rendering video
 == Chat beim Rendern von Videos anzeigen
@@ -15464,8 +15485,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == Hintergrund des Himmelskörper-Titels anzeigen
 
-Show the chat scrollbar on the right
-== Chat-Scrollleiste rechts anzeigen
+Show the chat scrollbar when the chat is open
+== Chat-Scrollleiste anzeigen, wenn der Chat geöffnet ist
 
 Show the cursor while free spectating
 == Cursor beim freien Zuschauen anzeigen

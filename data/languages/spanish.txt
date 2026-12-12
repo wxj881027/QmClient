@@ -2531,6 +2531,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == Puntuación de chat aumenta por mensaje y disminuye en 1 por tick
 
+Chat scrollbar position (0=left, 1=right)
+== Posición de la barra de desplazamiento del chat (0=izquierda, 1=derecha)
+
 Chat sound volume
 == Volumen del sonido del chat
 
@@ -7592,12 +7595,6 @@ Hook attaches to player
 Hook collision line
 == Línea de colisión de gancho
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== Alfa de la línea de colisión del gancho (0 invisible, 100 completamente visible)
-
-Hook collision line opacity
-== Opacidad de la línea de colisión de gancho
-
 Hook Collisions
 == Colisiones de gancho
 
@@ -8737,6 +8734,9 @@ Left FPS Keypad
 
 Left jump
 == Salto izquierdo
+
+Left side
+== Izquierda
 
 Left/right channel width
 == Ancho del canal izquierdo/derecho
@@ -10862,6 +10862,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == Opacidad de los tees y placas de nombre de otros equipos
 
+Opacity of others' hook collision line
+== Opacidad de la línea de colisión de gancho de otros jugadores
+
+Opacity of your own hook collision line
+== Opacidad de la línea de colisión de gancho propia
+
 Open
 == Abrir
 
@@ -11042,6 +11048,9 @@ Other game modes
 Other modes
 == Otros modos
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== Alfa de la línea de colisión de gancho de otros jugadores (0 invisible, 100 completamente visible)
+
 Other players' hook line width
 == Ancho de línea de gancho de otros jugadores
 
@@ -11134,6 +11143,9 @@ Overwrite
 
 Overwrite all
 == Sobrescribir todo
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== Alfa de la línea de colisión de gancho propia (0 invisible, 100 completamente visible)
 
 Own hook line width
 == Ancho de línea de gancho propio
@@ -13574,6 +13586,9 @@ Rifle laser outline color
 Right jump
 == Salto derecho
 
+Right side
+== Derecha
+
 Right-click to disable auto-translate
 == Clic derecho para desactivar traducción automática
 
@@ -13972,6 +13987,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == Desplázate para recorrer los créditos.
+
+Scrollbar position
+== Posición de la barra de desplazamiento
 
 Search
 == Buscar
@@ -14641,6 +14659,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == Mostrar mensajes de chat sobre los jugadores
+
+Show chat scrollbar
+== Mostrar la barra de desplazamiento del chat
 
 Show chat when rendering video
 == Mostrar chat al renderizar video
@@ -15464,8 +15485,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == Mostrar el fondo del título celeste
 
-Show the chat scrollbar on the right
-== Mostrar la barra de desplazamiento del chat a la derecha
+Show the chat scrollbar when the chat is open
+== Mostrar la barra de desplazamiento del chat cuando el chat está abierto
 
 Show the cursor while free spectating
 == Mostrar el cursor mientras se especta libremente

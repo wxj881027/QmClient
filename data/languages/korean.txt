@@ -2531,6 +2531,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == 채팅 점수는 메시지당 증가하고 틱당 1씩 감소
 
+Chat scrollbar position (0=left, 1=right)
+== 채팅 스크롤바 위치 (0=왼쪽, 1=오른쪽)
+
 Chat sound volume
 == 채팅 소리 볼륨
 
@@ -7592,12 +7595,6 @@ Hook attaches to player
 Hook collision line
 == 갈고리 충돌선
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)
-
-Hook collision line opacity
-== 갈고리 충돌선 불투명도
-
 Hook Collisions
 == 갈고리 충돌
 
@@ -8737,6 +8734,9 @@ Left FPS Keypad
 
 Left jump
 == 왼쪽 점프
+
+Left side
+== 왼쪽
 
 Left/right channel width
 == 좌/우 채널 폭
@@ -10862,6 +10862,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == 다른 팀 Tee와 이름표 불투명도
 
+Opacity of others' hook collision line
+== 다른 플레이어의 갈고리 충돌선 불투명도
+
+Opacity of your own hook collision line
+== 자신의 갈고리 충돌선 불투명도
+
 Open
 == 열기
 
@@ -11042,6 +11048,9 @@ Other game modes
 Other modes
 == 기타 모드
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== 다른 플레이어의 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)
+
 Other players' hook line width
 == 다른 플레이어의 갈고리 선 너비
 
@@ -11134,6 +11143,9 @@ Overwrite
 
 Overwrite all
 == 모두 덮어쓰기
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== 자신의 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)
 
 Own hook line width
 == 자신의 갈고리 선 너비
@@ -13574,6 +13586,9 @@ Rifle laser outline color
 Right jump
 == 오른쪽 점프
 
+Right side
+== 오른쪽
+
 Right-click to disable auto-translate
 == 우클릭하여 자동 번역 비활성화
 
@@ -13972,6 +13987,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == 스크롤하여 크레딧을 둘러보세요.
+
+Scrollbar position
+== 스크롤바 위치
 
 Search
 == 검색
@@ -14641,6 +14659,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == 플레이어 위에 채팅 메시지 표시
+
+Show chat scrollbar
+== 채팅 스크롤바 표시
 
 Show chat when rendering video
 == 비디오 렌더링 시 채팅 표시
@@ -15464,8 +15485,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == 천체 칭호 배경 표시
 
-Show the chat scrollbar on the right
-== 채팅 스크롤바를 오른쪽에 표시
+Show the chat scrollbar when the chat is open
+== 채팅이 열려 있을 때 채팅 스크롤바 표시
 
 Show the cursor while free spectating
 == 자유 관전 중 커서 표시

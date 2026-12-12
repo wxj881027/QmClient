@@ -4803,6 +4803,22 @@ turkish = "Sohbet mesajı stili"
 polish = "Styl wiadomości"
 
 [[message]]
+key = "Chat scrollbar position (0=left, 1=right)"
+[message.translations]
+simplified_chinese = "聊天框滚动条位置（0=左侧，1=右侧）"
+traditional_chinese = "聊天捲軸位置（0=左側，1=右側）"
+japanese = "チャットのスクロールバー位置（0=左、1=右）"
+korean = "채팅 스크롤바 위치 (0=왼쪽, 1=오른쪽)"
+russian = "Положение полосы прокрутки чата (0=слева, 1=справа)"
+german = "Position der Chat-Scrollleiste (0=links, 1=rechts)"
+spanish = "Posición de la barra de desplazamiento del chat (0=izquierda, 1=derecha)"
+french = "Position de la barre de défilement du chat (0=gauche, 1=droite)"
+brazilian_portuguese = "Posição da barra de rolagem do chat (0=esquerda, 1=direita)"
+portuguese = "Posição da barra de deslocamento do chat (0=esquerda, 1=direita)"
+turkish = "Sohbet kaydırma çubuğu konumu (0=sol, 1=sağ)"
+polish = "Pozycja paska przewijania czatu (0=lewo, 1=prawo)"
+
+[[message]]
 key = "Chat Translate Button UI"
 [message.translations]
 simplified_chinese = "聊天翻译按钮 UI"
@@ -17869,6 +17885,22 @@ turkish = "Sol zıplama"
 polish = "Lewy skok"
 
 [[message]]
+key = "Left side"
+[message.translations]
+simplified_chinese = "左侧"
+traditional_chinese = "左側"
+japanese = "左側"
+korean = "왼쪽"
+russian = "Слева"
+german = "Links"
+spanish = "Izquierda"
+french = "Gauche"
+brazilian_portuguese = "Esquerda"
+portuguese = "Esquerda"
+turkish = "Sol"
+polish = "Lewo"
+
+[[message]]
 key = "Left/right channel width"
 [message.translations]
 simplified_chinese = "左右声道宽度"
@@ -28776,6 +28808,22 @@ turkish = "Sağ zıplama"
 polish = "Prawy skok"
 
 [[message]]
+key = "Right side"
+[message.translations]
+simplified_chinese = "右侧"
+traditional_chinese = "右側"
+japanese = "右側"
+korean = "오른쪽"
+russian = "Справа"
+german = "Rechts"
+spanish = "Derecha"
+french = "Droite"
+brazilian_portuguese = "Direita"
+portuguese = "Direita"
+turkish = "Sağ"
+polish = "Prawo"
+
+[[message]]
 key = "Ring"
 [message.translations]
 simplified_chinese = "圆环"
@@ -29467,6 +29515,22 @@ brazilian_portuguese = "Velocidade de rolagem"
 portuguese = "Velocidade de deslocamento"
 turkish = "Kaydırma hızı"
 polish = "Prędkość przewijania"
+
+[[message]]
+key = "Scrollbar position"
+[message.translations]
+simplified_chinese = "滚动条位置"
+traditional_chinese = "捲軸位置"
+japanese = "スクロールバーの位置"
+korean = "스크롤바 위치"
+russian = "Положение полосы прокрутки"
+german = "Position der Scrollleiste"
+spanish = "Posición de la barra de desplazamiento"
+french = "Position de la barre de défilement"
+brazilian_portuguese = "Posição da barra de rolagem"
+portuguese = "Posição da barra de deslocamento"
+turkish = "Kaydırma çubuğu konumu"
+polish = "Pozycja paska przewijania"
 
 [[message]]
 key = "Search country flag…"
@@ -31035,6 +31099,22 @@ brazilian_portuguese = "Mostrar mensagens de chat acima dos jogadores"
 portuguese = "Mostrar mensagens de chat acima dos jogadores"
 turkish = "Oyuncuların üzerinde sohbet mesajlarını göster"
 polish = "Pokaż wiadomości czatu nad graczami"
+
+[[message]]
+key = "Show chat scrollbar"
+[message.translations]
+simplified_chinese = "显示聊天框滚动条"
+traditional_chinese = "顯示聊天捲軸"
+japanese = "チャットのスクロールバーを表示"
+korean = "채팅 스크롤바 표시"
+russian = "Показывать полосу прокрутки чата"
+german = "Chat-Scrollleiste anzeigen"
+spanish = "Mostrar la barra de desplazamiento del chat"
+french = "Afficher la barre de défilement du chat"
+brazilian_portuguese = "Mostrar a barra de rolagem do chat"
+portuguese = "Mostrar a barra de deslocamento do chat"
+turkish = "Sohbet kaydırma çubuğunu göster"
+polish = "Pokaż pasek przewijania czatu"
 
 [[message]]
 key = "Show collision and weapon interaction"
@@ -33039,6 +33119,22 @@ brazilian_portuguese = "Mostrar a barra de rolagem do chat à direita"
 portuguese = "Mostrar a barra de deslocamento do chat à direita"
 turkish = "Sohbet kaydırma çubuğunu sağda göster"
 polish = "Pokaż pasek przewijania czatu po prawej"
+
+[[message]]
+key = "Show the chat scrollbar when the chat is open"
+[message.translations]
+simplified_chinese = "聊天打开时显示聊天框滚动条"
+traditional_chinese = "聊天開啟時顯示聊天捲軸"
+japanese = "チャットが開いているときにチャットのスクロールバーを表示"
+korean = "채팅이 열려 있을 때 채팅 스크롤바 표시"
+russian = "Показывать полосу прокрутки чата, когда чат открыт"
+german = "Chat-Scrollleiste anzeigen, wenn der Chat geöffnet ist"
+spanish = "Mostrar la barra de desplazamiento del chat cuando el chat está abierto"
+french = "Afficher la barre de défilement du chat lorsque le chat est ouvert"
+brazilian_portuguese = "Mostrar a barra de rolagem do chat quando o chat estiver aberto"
+portuguese = "Mostrar a barra de deslocamento do chat quando o chat estiver aberto"
+turkish = "Sohbet açıkken sohbet kaydırma çubuğunu göster"
+polish = "Pokaż pasek przewijania czatu, gdy czat jest otwarty"
 
 [[message]]
 key = "Show the Gores team drown board"

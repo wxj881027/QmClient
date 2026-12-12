@@ -2531,6 +2531,9 @@ Chat phrase
 Chat score increases per message and decreases by 1 per tick
 == 每條消息的聊天分數都會增加，並且每次勾選都會減少 1。
 
+Chat scrollbar position (0=left, 1=right)
+== 聊天捲軸位置（0=左側，1=右側）
+
 Chat sound volume
 == 聊天提示音量
 
@@ -7592,12 +7595,6 @@ Hook attaches to player
 Hook collision line
 == 鉤子輔助線
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== 鉤子輔助線 Alpha（0 不可見，100 完全可見）
-
-Hook collision line opacity
-== 鉤子輔助線不透明度
-
 Hook Collisions
 == 鉤子輔助線
 
@@ -8737,6 +8734,9 @@ Left FPS Keypad
 
 Left jump
 == 左跳
+
+Left side
+== 左側
 
 Left/right channel width
 == 左右聲道寬度
@@ -10862,6 +10862,12 @@ Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
 == 其他隊伍玩家與名牌的透明度
 
+Opacity of others' hook collision line
+== 其他玩家的鉤子輔助線不透明度
+
+Opacity of your own hook collision line
+== 自己的鉤子輔助線不透明度
+
 Open
 == 開啟
 
@@ -11042,6 +11048,9 @@ Other game modes
 Other modes
 == 其他模式
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== 其他玩家的鉤子輔助線 Alpha（0 不可見，100 完全可見）
+
 Other players' hook line width
 == 其他玩家的鉤子輔助線寬度
 
@@ -11134,6 +11143,9 @@ Overwrite
 
 Overwrite all
 == 全部覆寫
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== 自己的鉤子輔助線 Alpha（0 不可見，100 完全可見）
 
 Own hook line width
 == 自己的鉤子輔助線寬度
@@ -13574,6 +13586,9 @@ Rifle laser outline color
 Right jump
 == 右跳
 
+Right side
+== 右側
+
 Right-click to disable auto-translate
 == 右鍵關閉自動翻譯
 
@@ -13972,6 +13987,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == 名單是編譯進使用者端的只讀文字，按貢獻者和工作人員分組滾動展示；不讀取網路，也不能在介面內編輯。
+
+Scrollbar position
+== 捲軸位置
 
 Search
 == 搜索
@@ -14641,6 +14659,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == 在玩家頭頂顯示聊天消息
+
+Show chat scrollbar
+== 顯示聊天捲軸
 
 Show chat when rendering video
 == 渲染視頻時顯示聊天
@@ -15464,8 +15485,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == 顯示天體頭銜底圖
 
-Show the chat scrollbar on the right
-== 在右側顯示聊天捲軸
+Show the chat scrollbar when the chat is open
+== 聊天開啟時顯示聊天捲軸
 
 Show the cursor while free spectating
 == 自由觀戰時顯示光標

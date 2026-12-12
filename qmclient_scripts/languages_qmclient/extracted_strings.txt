@@ -865,6 +865,7 @@ Chat message style
 Chat messages to send when entering freeze, comma-separated (empty=none)
 Chat phrase
 Chat score increases per message and decreases by 1 per tick
+Chat scrollbar position (0=left, 1=right)
 Chat sound volume
 Chat translation settings
 Chat width
@@ -2589,8 +2590,6 @@ Hook
 Hook attaches to ground
 Hook attaches to player
 Hook collision line
-Hook collision line alpha (0 invisible, 100 fully visible)
-Hook collision line opacity
 Hook Collisions
 Hook collisions
 Hook countdown colors
@@ -2979,6 +2978,7 @@ Leave the pose session
 Left
 Left FPS Keypad
 Left jump
+Left side
 Left/right channel width
 Legacy bind script
 Legacy bind wheels could not be migrated.
@@ -3714,6 +3714,8 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 Opacity of freeze bars inside freeze
 Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
+Opacity of others' hook collision line
+Opacity of your own hook collision line
 Open
 Open a bind wheel by id
 Open a drive first
@@ -3774,6 +3776,7 @@ Original only
 Other
 Other game modes
 Other modes
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
 Other players' hook line width
 Other players' shadow opacity
 Other sounds
@@ -3807,6 +3810,7 @@ Overwrite
 Overwrite all
 Overwrites
 overwrites
+Own hook collision line alpha (0 invisible, 100 fully visible)
 Own hook line width
 p = Ping latency
 Pack name
@@ -4632,6 +4636,7 @@ Rifle Laser Outline Color
 Rifle laser outline color
 Right
 Right jump
+Right side
 Right-click to disable auto-translate
 Right-click to enable auto-translate
 Ring
@@ -4767,6 +4772,7 @@ Scroll step
 Scroll the list to see sponsors and support options.
 Scroll to browse
 Scroll to browse the credits.
+Scrollbar position
 Search
 Search and navigate settings
 Search by name below or use the heart in the server info tab to follow a player.
@@ -4994,6 +5000,7 @@ Show chat (2 always show large chat area)
 Show chat bubbles above players
 Show chat in demo preview and video
 Show chat messages above players
+Show chat scrollbar
 Show chat when rendering video
 Show clan above name plates
 Show clan for enemies
@@ -5270,7 +5277,7 @@ Show teleporter tile outlines
 Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
-Show the chat scrollbar on the right
+Show the chat scrollbar when the chat is open
 Show the cursor while free spectating
 Show the Gores team drown board
 Show the number of frozen tees
