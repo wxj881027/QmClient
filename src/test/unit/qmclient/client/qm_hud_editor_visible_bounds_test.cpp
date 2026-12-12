@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
 TEST(QmHudEditorVisibleBounds, ReportedContentReplacesEstimatedEmptySpace)
 {
 	QmHudEditor::CVisibleBounds Bounds;
@@ -150,6 +152,76 @@ TEST(QmPlayerStateHudBounds, RotatedWeaponIncludesAllFourCorners)
 	EXPECT_NEAR(Rect.y, 7.393398f, 0.0001f);
 	EXPECT_NEAR(Rect.w, 25.213204f, 0.0001f);
 	EXPECT_NEAR(Rect.h, 25.213204f, 0.0001f);
+}
+
+TEST(QmPlayerStateHudBounds, SwitchingWeaponsKeepsTheDefaultAndSavedEdgeAnchors)
+{
+	std::array<qm_hud_weapon_bar::SWeaponTarget, NUM_WEAPONS> aTargets{};
+	aTargets[WEAPON_HAMMER] = {true, 14.0f};
+	aTargets[WEAPON_GUN] = {true, 30.0f};
+	std::array<vec2, NUM_WEAPONS> aSizes{};
+	aSizes[WEAPON_HAMMER] = vec2(19.2f, 14.4f);
+	aSizes[WEAPON_GUN] = vec2(14.310835f, 7.1554175f);
+
+	const auto DefaultX = [](const CUIRect &Rect) {
+		const auto Placement = QmHudEditor::ResolveHorizontalPlacement(QmHudEditor::EHorizontalPlacement::VisibleBounds,
+			false, 0.0f, 0.0f, Rect.w, Rect.x, 0.0f, 533.0f);
+		return Placement.m_Position;
+	};
+	for(int MotionLevel : {0, 1, 2})
+	{
+		SCOPED_TRACE(MotionLevel);
+		qm_hud_weapon_bar::CAnimation Bar;
+		const auto Measure = [&](int Active) {
+			Bar.Update(1, Active, aTargets, MotionLevel, 1.0f / 60.0f);
+			CQmPlayerStateHudBounds Bounds;
+			Bounds.AddWeaponBar(Bar, 17.0f, aSizes);
+			return Bounds.Rect();
+		};
+		const CUIRect Initial = Measure(WEAPON_HAMMER);
+		// 默认位置下，放大的锤子和选框留白需要向右避让屏幕左边。
+		ASSERT_GT(DefaultX(Initial), 0.0f);
+		for(int Active : std::array<int, 6>{WEAPON_GUN, WEAPON_GUN, WEAPON_GUN, WEAPON_HAMMER, WEAPON_GUN, -1})
+		{
+			SCOPED_TRACE(Active);
+			const CUIRect Rect = Measure(Active);
+			EXPECT_FLOAT_EQ(DefaultX(Rect), DefaultX(Initial));
+			for(float Edge : {0.0f, 1.0f})
+			{
+				SCOPED_TRACE(Edge);
+				EXPECT_FLOAT_EQ(QmHudEditor::RestoreAxisAnchor(Edge, Rect.w, 0.0f, 533.0f, Rect.x),
+					QmHudEditor::RestoreAxisAnchor(Edge, Initial.w, 0.0f, 533.0f, Initial.x));
+				EXPECT_FLOAT_EQ(QmHudEditor::RestoreAxisAnchor(Edge, Rect.h, 0.0f, 300.0f, Rect.y - 5.0f),
+					QmHudEditor::RestoreAxisAnchor(Edge, Initial.h, 0.0f, 300.0f, Initial.y - 5.0f));
+			}
+		}
+	}
+}
+
+TEST(QmPlayerStateHudBounds, WeaponBoundsFollowTheNewLoadoutDuringReflowAndFadeOut)
+{
+	std::array<qm_hud_weapon_bar::SWeaponTarget, NUM_WEAPONS> aTargets{};
+	aTargets[WEAPON_HAMMER] = {true, 14.0f};
+	aTargets[WEAPON_GUN] = {true, 30.0f};
+	std::array<vec2, NUM_WEAPONS> aSizes{};
+	aSizes[WEAPON_HAMMER] = vec2(19.2f, 14.4f);
+	aSizes[WEAPON_GUN] = vec2(14.310835f, 7.1554175f);
+	qm_hud_weapon_bar::CAnimation Bar;
+	Bar.Update(1, WEAPON_HAMMER, aTargets, 2, 0.0f);
+	aTargets[WEAPON_HAMMER] = {};
+	aTargets[WEAPON_GUN].m_PosX = 13.0f;
+	Bar.Update(1, WEAPON_GUN, aTargets, 2, 1.0f / 60.0f);
+	ASSERT_GT(Bar.Slot(WEAPON_HAMMER).m_Alpha, 0.0f);
+	ASSERT_GT(Bar.Slot(WEAPON_GUN).m_PosX, 13.0f);
+
+	CQmPlayerStateHudBounds Bounds;
+	Bounds.AddWeaponBar(Bar, 17.0f, aSizes);
+	CQmPlayerStateHudBounds GunOnly;
+	GunOnly.AddWeapon(13.0f, 17.0f, aSizes[WEAPON_GUN] * 1.2f);
+	EXPECT_FLOAT_EQ(Bounds.Rect().x, GunOnly.Rect().x);
+	EXPECT_FLOAT_EQ(Bounds.Rect().y, GunOnly.Rect().y);
+	EXPECT_FLOAT_EQ(Bounds.Rect().w, GunOnly.Rect().w);
+	EXPECT_FLOAT_EQ(Bounds.Rect().h, GunOnly.Rect().h);
 }
 
 TEST(QmPlayerStateHudBounds, NinjaBarExtendsBounds)

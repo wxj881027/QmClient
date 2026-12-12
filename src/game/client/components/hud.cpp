@@ -5570,6 +5570,7 @@ void CHud::RenderPlayerState(const int ClientId)
 
 		const float Dt = std::clamp(GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, 0.0f, qm_hud_weapon_bar::MAX_FRAME_DT);
 		m_WeaponBarAnim.Update(ClientId, pPlayer->m_Weapon, aWeaponTargets, g_Config.m_QmUiMotionLevel, Dt);
+		VisibleBounds.AddWeaponBar(m_WeaponBarAnim, y, m_aWeaponHudSize);
 		const int ActiveWeapon = m_WeaponBarAnim.ActiveWeapon();
 		const auto RenderWeapon = [&](int Weapon) {
 			const auto &Slot = m_WeaponBarAnim.Slot(Weapon);
@@ -5583,9 +5584,6 @@ void CHud::RenderPlayerState(const int ClientId)
 		Graphics()->QuadsSetRotation(pi * 7 / 4);
 		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
 		{
-			const auto &Target = aWeaponTargets[Weapon];
-			if(Target.m_Held)
-				VisibleBounds.AddWeapon(Target.m_PosX, y, m_aWeaponHudSize[Weapon] * qm_hud_weapon_bar::SteadyScale(Weapon == ActiveWeapon));
 			if(Weapon != ActiveWeapon)
 				RenderWeapon(Weapon);
 		}
