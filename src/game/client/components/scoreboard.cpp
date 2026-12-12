@@ -708,37 +708,33 @@ void CScoreboard::RenderTitleBar(CUIRect TitleBar, int Team, const char *pTitle,
 	RenderTitleScore(ScoreLabel, Team, TitleFontSize);
 }
 
-void CScoreboard::RenderServerPlayerCount(CUIRect Rect, const char *pText)
+void CScoreboard::RenderServerPlayerCount(CUIRect Rect, const char *pText, float TextWidth)
 {
 	const float ContentAlpha = m_AnimContentAlpha;
 	if(ContentAlpha <= 0.001f || pText[0] == '\0')
 		return;
 
-	constexpr float FontSize = 10.0f;
-	constexpr float PaddingX = 5.0f;
-
-	Rect.VMargin(6.0f, &Rect);
-	Rect.HMargin(4.0f, &Rect);
+	Rect = QmScoreboardHeaderButtonRect(Rect);
 	if(Rect.w <= 1.0f || Rect.h <= 1.0f)
 		return;
 
 	{
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
-		Rect.Draw(ScoreboardUiColorSurface(ContentAlpha, 0.18f), IGraphics::CORNER_ALL, 5.0f);
+		Rect.Draw(ScoreboardUiColorSurface(ContentAlpha, 0.18f), IGraphics::CORNER_ALL, ui_token::list::RowRadius(Rect.h));
 	}
 
 	const ColorRGBA TextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(ContentAlpha);
-	CUIRect Content = Rect;
-	Content.HMargin(PaddingX, &Content);
-
-	const float IconSize = FontSize + 2.0f;
-	CUIRect IconRect;
-	Content.VSplitLeft(IconSize, &IconRect, &Content);
-	Content.VSplitLeft(3.0f, nullptr, &Content);
-	IconRect.VMargin((IconRect.h - IconSize) * 0.5f, &IconRect);
-
-	Ui()->DrawQmIcon(IconRect, EQmIcon::USERS, FontIcons::FONT_ICON_USERS, TextColor);
-	Ui()->DoLabel(&Content, pText, FontSize, TEXTALIGN_ML);
+	const auto Layout = QmScoreboardPlayerCountLayout(Rect, TextWidth);
+	if(Layout.m_Icon.w > 0.0f)
+		Ui()->DrawQmIcon(Layout.m_Icon, EQmIcon::USERS, FontIcons::FONT_ICON_USERS, TextColor);
+	if(Layout.m_Text.w <= 0.0f)
+		return;
+	SLabelProperties Props;
+	Props.m_DisallowNewline = true;
+	Props.m_MaxWidth = Layout.m_Text.w < TextWidth ? Layout.m_Text.w : ui_token::control::ResolveTextMaxWidth(TextWidth);
+	Props.m_EllipsisAtEnd = true;
+	Props.m_MinimumFontSize = QmScoreboardHeaderFontSize;
+	Ui()->DoLabel(&Layout.m_Text, pText, QmScoreboardHeaderFontSize, TEXTALIGN_ML, Props);
 }
 
 void CScoreboard::RenderGoals(CUIRect Goals)
@@ -2440,11 +2436,11 @@ void CScoreboard::OnRender()
 	char aServerPlayersBuf[64] = "";
 	if(ShowServerPlayers)
 		str_format(aServerPlayersBuf, sizeof(aServerPlayersBuf), "%s: %d/%d", Localize("Players"), GameClient()->m_Snap.m_NumPlayers, ServerInfo.m_MaxClients);
-	const float ServerPlayersFontSize = 10.0f;
-	const float ServerPlayersWidth = ShowServerPlayers ? TextRender()->TextWidth(ServerPlayersFontSize, aServerPlayersBuf) + 34.0f : 0.0f;
+	const float ServerPlayersTextWidth = ShowServerPlayers ? TextRender()->TextWidth(QmScoreboardHeaderFontSize, aServerPlayersBuf) : 0.0f;
+	const float ServerPlayersWidth = ShowServerPlayers ? QmScoreboardPlayerCountWidth(ServerPlayersTextWidth) : 0.0f;
 	auto &&DoServerPlayers = [&](CUIRect Rect) {
 		if(ShowServerPlayers)
-			RenderServerPlayerCount(Rect, aServerPlayersBuf);
+			RenderServerPlayerCount(Rect, aServerPlayersBuf, ServerPlayersTextWidth);
 	};
 
 	const ColorRGBA PrevTextColor = TextRender()->GetTextColor();

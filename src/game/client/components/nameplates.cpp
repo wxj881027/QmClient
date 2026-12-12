@@ -884,10 +884,6 @@ protected:
 		m_ReuseTextContainer = m_TextContainerIndex.Valid() && SameFontSize;
 		return Changed;
 	}
-	float ExtraVerticalPadding() const override
-	{
-		return g_Config.m_QmTitleTextWave ? m_FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f;
-	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = LabelFontSize(Data);
@@ -908,11 +904,10 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		CNamePlatePartText::Update(This, Data);
-		if(m_Visible)
-		{
-			m_Size = BadgeSize();
-			m_Size.y += ExtraVerticalPadding() * 2.0f;
-		}
+		// 自由移动的偏移以各行默认位置为基准，开关头衔也不能改变这个基准。
+		m_ReserveLineHeight = Data.m_ShowName && (g_Config.m_QmShowNameplateTitle || NameplateFreeMoveEnabled());
+		m_Size = QmNameplateTitleSlot(Data.m_FontSize, g_Config.m_QmNameplateTitleScale,
+			g_Config.m_QmTitleTextWave != 0, m_Visible ? BadgeSize().x : 0.0f);
 	}
 
 	void Render(CGameClient &This, vec2 Pos) const override

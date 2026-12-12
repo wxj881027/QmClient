@@ -1,4 +1,5 @@
 #include <game/client/components/qmclient/nameplate_layout.h>
+#include <game/client/components/qmclient/qm_title_badge.h>
 
 #include <gtest/gtest.h>
 
@@ -223,6 +224,40 @@ TEST(QmNameplateIdentityLayout, TitleDefaultsAboveNameAndBothOffsetsAreIndepende
 	EXPECT_EQ(aBothMoved[Name], vec2(-16.0f, 12.0f));
 	EXPECT_EQ(aBothMoved[Title], aTitleMoved[Title]);
 	EXPECT_EQ(aBothMoved[Clan], aDefaults[Clan]);
+}
+
+TEST(QmNameplateIdentityLayout, RemovingTitleLeavesOtherDraggedRowsAndPreviewHeightInPlace)
+{
+	constexpr size_t Title = static_cast<size_t>(ENameplateCoreRow::TITLE);
+	std::array<vec2, kNameplateCoreRowCount> aOffsets{};
+	aOffsets[static_cast<size_t>(ENameplateCoreRow::CLAN)] = vec2(-6.0f, 55.0f);
+	aOffsets[static_cast<size_t>(ENameplateCoreRow::KEYS_UP)] = vec2(4.0f, 40.0f);
+	for(const int Scale : {50, 100, 200})
+	{
+		for(const bool Wave : {false, true})
+		{
+			CPartLayout Part;
+			Part.SetReserveLineHeight(true);
+			auto aSizes = NameplateKeyLayoutSizes();
+			std::array<float, kNameplateCoreRowCount> aHeights{};
+			for(size_t i = 0; i < aHeights.size(); ++i)
+				aHeights[i] = aSizes[i].y;
+			Part.SetSize(QmNameplateTitleSlot(30.0f, Scale, Wave, 90.0f));
+			aSizes[Title] = Part.LayoutSize();
+			aHeights[Title] = aSizes[Title].y;
+			const auto WithTitle = QmNameplateCoreRowPositions(aSizes, aOffsets);
+			const float Span = QmNameplatePreviewContentSpan(aHeights);
+			Part.SetEnabled(false);
+			Part.SetSize(QmNameplateTitleSlot(30.0f, Scale, Wave, 0.0f));
+			aSizes[Title] = Part.LayoutSize();
+			aHeights[Title] = aSizes[Title].y;
+			EXPECT_FALSE(Part.Visible());
+			EXPECT_FLOAT_EQ(aSizes[Title].x, 0.0f);
+			EXPECT_GE(aSizes[Title].y, QmNameplateTitleHeight(30.0f, Scale));
+			EXPECT_EQ(QmNameplateCoreRowPositions(aSizes, aOffsets), WithTitle);
+			EXPECT_FLOAT_EQ(QmNameplatePreviewContentSpan(aHeights), Span);
+		}
+	}
 }
 
 TEST(QmNameplateKeyLayout, MovingEachInputOnlyChangesItsOwnPosition)
