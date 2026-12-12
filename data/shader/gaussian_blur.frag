@@ -34,7 +34,7 @@ void main()
 	vec2 Texel = gTexelOffset;
 	if(gMode == 1)
 	{
-		float Step = gPass == 0 ? 1.5 : 2.5;
+		float Step = float(gPass) + 0.5;
 		vec2 Offset = Texel * Step;
 		FragClr = (texture(gTextureSampler, texCoord + vec2(Offset.x, Offset.y)) +
 			texture(gTextureSampler, texCoord + vec2(-Offset.x, Offset.y)) +

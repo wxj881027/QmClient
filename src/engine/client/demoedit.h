@@ -35,6 +35,7 @@ private:
 	char m_aDst[IO_MAX_PATH_LENGTH];
 	int m_StartTick;
 	int m_EndTick;
+	const bool m_IsHighlight;
 	bool m_Success = false;
 
 protected:
@@ -42,8 +43,9 @@ protected:
 
 public:
 	// 存储与操作对象为借用，须覆盖作业完成；快照差分器在构造时复制。
-	CDemoEdit(const char *pNetVersion, CSnapshotDelta *pSnapshotDelta, CSnapshotDelta *pSnapshotDeltaSixup, IStorage *pStorage, const char *pDemo, const char *pDst, int StartTick, int EndTick, COperations *pOperations = nullptr);
+	CDemoEdit(const char *pNetVersion, CSnapshotDelta *pSnapshotDelta, CSnapshotDelta *pSnapshotDeltaSixup, IStorage *pStorage, const char *pDemo, const char *pDst, int StartTick, int EndTick, COperations *pOperations = nullptr, bool IsHighlight = false);
 	const char *Destination() const { return m_aDst; }
+	bool IsHighlight() const { return m_IsHighlight; }
 	bool Success() const { return m_Success; }
 };
 // 编辑器导出保留源回放；剪辑和相机路径写入共用一个作业。

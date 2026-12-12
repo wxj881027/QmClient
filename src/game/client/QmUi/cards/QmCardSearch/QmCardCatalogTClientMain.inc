@@ -124,22 +124,11 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_hud[] = {
-		{Localizable("Font size"), nullptr, "字体大小"},
 		{Localizable("TClient HUD"), nullptr, "TClient HUD"},
-		{Localizable("Horizontal position"), nullptr, "水平位置"},
-		{Localizable("Notify when only one tee is still alive"), nullptr, "当只剩一名存活者时提示"},
 		{Localizable("Screen center line color"), nullptr, "屏幕中心线颜色"},
 		{Localizable("Screen center line width"), nullptr, "屏幕中心线宽度"},
 		{Localizable("Show position and angle (mini debug)"), nullptr, "显示位置和角度（小型调试）"},
 		{Localizable("Show the screen center line"), nullptr, "显示屏幕中心线"},
-		{Localizable("Vertical position"), nullptr, "垂直位置"},
-		{Localizable("You're the last one!"), nullptr, "就你一个啦！"},
-		{nullptr, "qm_last_notify", nullptr},
-		{nullptr, "qm_last_notify_color", nullptr},
-		{nullptr, "qm_last_notify_size", nullptr},
-		{nullptr, "qm_last_notify_text", nullptr},
-		{nullptr, "qm_last_notify_x", nullptr},
-		{nullptr, "qm_last_notify_y", nullptr},
 		{nullptr, "qm_mini_debug", nullptr},
 		{nullptr, "qm_show_center", nullptr},
 		{nullptr, "qm_show_center_color", nullptr},

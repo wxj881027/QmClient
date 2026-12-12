@@ -648,6 +648,12 @@ void CUi::DestroyGaussianBlurTargets()
 	m_GaussianBlurMode = -1;
 }
 
+// 半分辨率下，高斯核半径 8 个纹素对应 16 个屏幕像素，标准差对应 8 个屏幕像素。
+static constexpr IGraphics::SGaussianBlurParams UiBackdropBlurParams(IGraphics::EBlurMode Mode)
+{
+	return {8, 4.0f, Mode};
+}
+
 bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget)
 {
 	const uint64_t PerfFrame = Client()->PerfFrame();
@@ -711,10 +717,7 @@ bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTar
 	Graphics()->EndRenderTarget();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 
-	IGraphics::SGaussianBlurParams BlurParams;
-	BlurParams.m_Radius = 4;
-	BlurParams.m_Sigma = 2.0f;
-	BlurParams.m_Mode = static_cast<IGraphics::EBlurMode>(BlurMode);
+	const auto BlurParams = UiBackdropBlurParams(static_cast<IGraphics::EBlurMode>(BlurMode));
 	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
 	{
 		m_GaussianBlurFailedFrame = PerfFrame;
@@ -752,8 +755,7 @@ bool CUi::RefreshGaussianBlurFromCurrentBackbuffer()
 bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 {
 	const uint64_t PerfFrame = Client()->PerfFrame();
-	// 本帧已经由显式来源（3D 工作区视口）备好模糊：玻璃面板直接复用，
-	// 不能再去降采样背景层，否则面板会模糊到视口以外的内容。
+	// 有显式离屏来源时，后续面板继续复用，避免背景层覆盖已经生成的模糊。
 	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid())
 		return true;
 	if(!RefreshFromBackbuffer && m_BackgroundBlurFrame == PerfFrame)
@@ -834,7 +836,7 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 	Graphics()->FlushVertices();
 	if(!RefreshFromBackbuffer && m_BackgroundLayerTarget.IsValid())
 	{
-		// 背景层已经 resolve 成单采样纹理；这里只做 1/4 降采样，不读取交换链。
+		// 背景层已经 resolve 成单采样纹理，直接降采样到模糊源，不读取交换链。
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 		if(!Graphics()->BeginRenderTarget(m_GaussianBlurSource, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
@@ -858,10 +860,7 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 		return false;
 	}
 
-	IGraphics::SGaussianBlurParams BlurParams;
-	BlurParams.m_Radius = 4;
-	BlurParams.m_Sigma = 2.0f;
-	BlurParams.m_Mode = BlurModeEnum;
+	const auto BlurParams = UiBackdropBlurParams(BlurModeEnum);
 	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
 	{
 		m_GaussianBlurFailedFrame = PerfFrame;

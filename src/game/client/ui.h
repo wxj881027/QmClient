@@ -88,21 +88,17 @@ inline CUIRect QmUiSquareIconButtonRect(const CUIRect &Rect)
 
 constexpr int UiGaussianBlurTargetDimension(int ScreenDimension)
 {
-	return ScreenDimension > 0 ? (ScreenDimension + 3) / 4 : 0;
+	return ScreenDimension > 0 ? ScreenDimension / 2 + ScreenDimension % 2 : 0;
 }
 
-// 噪点模式需要把最终模糊目标保持在原生像素（超 2560 时等比半分辨率），
-// 避免 1/4 缓冲放大后把磨砂颗粒糊成粗大色块；其余模式维持 1/4 尺寸。
+// 长边不超过 2560 时，噪点按原生像素生成，避免放大磨砂颗粒。
+// 其余情况与模糊源同尺寸，宽高均为屏幕的一半。
 constexpr ivec2 UiBlurDestinationSize(int ScreenWidth, int ScreenHeight, IGraphics::EBlurMode Mode)
 {
 	if(ScreenWidth <= 0 || ScreenHeight <= 0)
 		return ivec2(0, 0);
-	if(Mode == IGraphics::EBlurMode::NOISE)
-	{
-		if(ScreenWidth > 2560 || ScreenHeight > 2560)
-			return ivec2((ScreenWidth + 1) / 2, (ScreenHeight + 1) / 2);
+	if(Mode == IGraphics::EBlurMode::NOISE && ScreenWidth <= 2560 && ScreenHeight <= 2560)
 		return ivec2(ScreenWidth, ScreenHeight);
-	}
 	return ivec2(UiGaussianBlurTargetDimension(ScreenWidth), UiGaussianBlurTargetDimension(ScreenHeight));
 }
 
@@ -907,8 +903,7 @@ private:
 	int m_GaussianBlurMode = -1;
 	bool m_GaussianBlurPrepared = false;
 	uint64_t m_GaussianBlurPreparedFrame = 0;
-	// 本帧模糊源取自哪个离屏目标（3D 工作区走视口目标，其余走背景层）。
-	// 同一帧换了来源必须重算，否则岛上玻璃会拿到视口以外的旧模糊。
+	// 记录显式指定的离屏目标。同一帧切换来源后要重新生成模糊。
 	IGraphics::CRenderTargetHandle m_GaussianBlurSourceTarget;
 	// 同帧失败闩：捕获/模糊在某一帧失败后，同帧后续矩形直接跳过重试，
 	// 避免对同一帧反复 FlushQuadBatch + 背板捕获 + 模糊提交（失败风暴）。
@@ -1213,8 +1208,7 @@ public:
 
 	// 供 HUD Dynamic Island 等外部消费者复用同一份模糊结果。准备按 PerfFrame 缓存，
 	// 目标内容在两次准备之间保持不变；句柄随窗口尺寸/开关销毁重建，消费方须每帧重新取用。
-	// 从任意离屏目标准备本帧模糊源（例如 3D 工作区的视口目标：视口铺满整屏、
-	// 不经过背景层，岛上玻璃面板要模糊的是它而不是空背景层）。
+	// 从已绘制的离屏目标准备本帧的模糊源。
 	// 必须在该目标本帧内容已写入之后、任何玻璃面板绘制之前调用。
 	bool PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget);
 	// 在页面绘制完成后、弹层遮罩之前调用。显式离屏来源仍有优先权。

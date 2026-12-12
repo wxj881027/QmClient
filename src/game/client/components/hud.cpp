@@ -23,6 +23,7 @@
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmFinishSummary.h>
 #include <game/client/QmUi/QmHookCountdownRender.h>
+#include <game/client/QmUi/QmIslandMessage.h>
 #include <game/client/QmUi/QmLayout.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
@@ -1239,9 +1240,15 @@ void CHud::OnReset()
 	ResetHudContainers();
 }
 
+void CHud::OnShutdown()
+{
+	m_QqIcon.Shutdown(Graphics());
+}
+
 void CHud::OnInit()
 {
 	OnReset();
+	m_QqIcon.Init(Graphics());
 
 	Graphics()->SetColor(1.0, 1.0, 1.0, 1.0);
 
@@ -1279,7 +1286,7 @@ IGraphics::CRenderTargetHandle CHud::MediaIslandBlurBackdrop()
 {
 	if(!QmHudMediaIslandShouldPrepareBackdropBlur(g_Config.m_QmHudIslandBgOpacity, g_Config.m_QmGaussianBlur != 0) || !Graphics()->HasMediaIslandSdf())
 		return IGraphics::CRenderTargetHandle();
-	// HUD 不再自行捕获交换链：共享背景层已冻结，按需触发 1/4 降采样/模糊即可。
+	// 共享背景层已冻结，HUD 按需复用本帧模糊，无需自行捕获交换链。
 	Ui()->PrepareGaussianBlur();
 	if(!Ui()->GaussianBlurTargetReady())
 		return IGraphics::CRenderTargetHandle();
@@ -2336,28 +2343,12 @@ void CHud::RenderTextInfo()
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon]);
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], m_Width / 2.0f, m_Height / 2.0f, 0.36f, 0.36f);
 	}
-	// render team in freeze text and last notify
-	if((g_Config.m_QmShowFrozenText > 0 || g_Config.m_QmShowFrozenHud > 0 || g_Config.m_QmNotifyWhenLast) && GameClient()->m_GameInfo.m_EntitiesDDRace)
+	if((g_Config.m_QmShowFrozenText > 0 || g_Config.m_QmShowFrozenHud > 0) && GameClient()->m_GameInfo.m_EntitiesDDRace)
 	{
 		const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
 		const int NumInTeam = FrozenInfo.m_NumInTeam;
-		const int NumFrozen = FrozenInfo.m_NumFrozen;
 		const int LocalTeamID = FrozenInfo.m_LocalTeamId;
 
-		// Notify when last
-		if(g_Config.m_QmNotifyWhenLast)
-		{
-			if(NumInTeam > 1 && NumInTeam - NumFrozen == 1)
-			{
-				TextRender()->TextColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNotifyWhenLastColor)));
-				float FontSize = g_Config.m_QmNotifyWhenLastSize;
-				float XPos = std::clamp((g_Config.m_QmNotifyWhenLastX / 100.0f) * m_Width, 1.0f, m_Width - FontSize);
-				float YPos = std::clamp((g_Config.m_QmNotifyWhenLastY / 100.0f) * m_Height, 1.0f, m_Height - FontSize);
-
-				TextRender()->Text(XPos, YPos, FontSize, g_Config.m_QmNotifyWhenLastText, -1.0f);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
-			}
-		}
 		// Show freeze text
 		char aBuf[64];
 		const bool ShowFrozenSummary = BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf));
@@ -3393,10 +3384,9 @@ void CHud::EnsureMediaIslandFrameCache() const
 	Cache.Reset();
 	Cache.m_Frame = CurrentFrame;
 	Cache.m_Valid = true;
-	const bool MusicLyricsEnabled = QmHudMusicLyricsSourceEnabled(g_Config.m_QmSodaHookEnable != 0, g_Config.m_QmKugouHookEnable != 0, g_Config.m_QmQQMusicHookEnable != 0);
-	// LX Music 本身注册了系统媒体会话,开启歌词后媒体岛也能拿到它的封面与歌名。
-	const bool MediaHudEnabled = g_Config.m_QmSmtcShowHud && SystemMediaControls::AnyMediaSourceEnabled(g_Config.m_QmSmtcEnable != 0, g_Config.m_QmNeteaseHookEnable != 0 || MusicLyricsEnabled || g_Config.m_QmSpotifyEnable != 0 || g_Config.m_QmLxMusicEnable != 0);
-	const bool DetachedLyrics = g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
+	const bool MusicLyricsEnabled = GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NONE;
+	const bool MediaHudEnabled = g_Config.m_QmSmtcShowHud && SystemMediaControls::AnyMediaSourceEnabled(g_Config.m_QmSmtcEnable != 0, MusicLyricsEnabled);
+	const bool DetachedLyrics = g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
 	const bool HasSession = (MediaHudEnabled || DetachedLyrics) && GameClient()->m_SystemMediaControls.GetStateSnapshot(Cache.m_MediaState);
 	Cache.m_HasMediaState = MediaHudEnabled && HasSession;
 
@@ -3760,7 +3750,7 @@ void CHud::UpdateIslandIdle(bool Unobstructed, bool MediaChanged)
 	State.m_IdleEgg.Update(Eligible, Active, ServerAfk, Dt, g_Config.m_QmUiMotionLevel, RandomRoll, RandomChoice);
 }
 
-void CHud::RenderMediaIsland()
+void CHud::RenderMediaIsland(bool HideLyrics)
 {
 	EnsureMediaIslandFrameCache();
 	auto &AnimState = m_MediaIslandAnimState;
@@ -4017,7 +4007,7 @@ void CHud::RenderMediaIsland()
 	const bool ShowTeam = BuildHudTeamText(*GameClient(), aTeamBuf, sizeof(aTeamBuf));
 	const char *pLyricsIslandBuf = m_MediaIslandFrameCache.m_aLyrics;
 	const ColorRGBA &LyricsIslandColor = m_MediaIslandFrameCache.m_LyricsColor;
-	const bool ShowLyricsIslandLine = !g_Config.m_QmLyricsSeparateIsland && (m_MediaIslandFrameCache.m_ShowLyrics || LyricsActive);
+	const bool ShowLyricsIslandLine = !HideLyrics && !g_Config.m_QmLyricsSeparateIsland && (m_MediaIslandFrameCache.m_ShowLyrics || LyricsActive);
 	const SHudMediaIslandSwapRows SwapRows = QmHudMediaIslandSwapRows(0, TimerCapsule.m_Visible, ShowLyricsIslandLine, m_MediaIslandFrameCache.m_LyricsRowCount);
 	const auto LeftPlan = QmHudMediaIslandPlanLeftWing(HasMediaState, ShowTeam, ShowFrozenSummary, ShowRecordingStatus, ShowMapProgress, ShowInfoStack, TimerCapsule.m_Visible);
 	const bool ShowMapProgressRow = ShowMapProgress && !LeftPlan.m_MapProgressOnLeft;
@@ -5570,6 +5560,7 @@ void CHud::RenderPlayerState(const int ClientId)
 
 		const float Dt = std::clamp(GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, 0.0f, qm_hud_weapon_bar::MAX_FRAME_DT);
 		m_WeaponBarAnim.Update(ClientId, pPlayer->m_Weapon, aWeaponTargets, g_Config.m_QmUiMotionLevel, Dt);
+		VisibleBounds.AddWeaponBar(m_WeaponBarAnim, y, m_aWeaponHudSize);
 		const int ActiveWeapon = m_WeaponBarAnim.ActiveWeapon();
 		const auto RenderWeapon = [&](int Weapon) {
 			const auto &Slot = m_WeaponBarAnim.Slot(Weapon);
@@ -5583,9 +5574,6 @@ void CHud::RenderPlayerState(const int ClientId)
 		Graphics()->QuadsSetRotation(pi * 7 / 4);
 		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
 		{
-			const auto &Target = aWeaponTargets[Weapon];
-			if(Target.m_Held)
-				VisibleBounds.AddWeapon(Target.m_PosX, y, m_aWeaponHudSize[Weapon] * qm_hud_weapon_bar::SteadyScale(Weapon == ActiveWeapon));
 			if(Weapon != ActiveWeapon)
 				RenderWeapon(Weapon);
 		}
@@ -7405,15 +7393,18 @@ void CHud::OnRender()
 		GameClient()->m_TClient.RenderCenterLines();
 		RenderFollowSwitchCountdowns();
 		RenderFollowHookCountdown();
+		// 同一帧只读一次消息槽，让内嵌歌词、歌词附岛与通知同时切换。
+		const auto &Message = GameClient()->m_IslandMessages.Current();
+		const bool ShowMessage = Message.m_Kind != QmIslandMessages::EKind::NONE;
 		if(ShowMediaIsland)
-			RenderMediaIsland();
+			RenderMediaIsland(ShowMessage);
 		else
 		{
 			RenderLocalTime((m_Width / 7) * 3);
 			RenderLegacyMediaInfo();
 		}
-		RenderLyricsIsland();
-		RenderPracticeIsland();
+		RenderLyricsIsland(ShowMessage);
+		RenderAttachedIslands(Message);
 		if(LocalCharacterHudVisible || GameClient()->ReplaySessionStatus().ViewMode())
 			RenderDDRaceEffects();
 		RenderGoresDrownBoard();
@@ -8165,11 +8156,11 @@ void CHud::RenderRecord()
 	}
 }
 
-void CHud::RenderLyricsIsland()
+void CHud::RenderLyricsIsland(bool HideLyrics)
 {
 	const bool EditorActive = GameClient()->m_HudEditor.IsActive();
 	const bool Attached = g_Config.m_QmLyricsIslandFollowWidth != 0;
-	const bool Enabled = g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
+	const bool Enabled = g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
 	auto &Visibility = m_LyricsVisibility;
 	const bool CanShow = Enabled && (!Attached || m_LyricsIslandAnchorValid || EditorActive);
 	const auto &Lyrics = GameClient()->m_LyricsPresentation.Frame();
@@ -8203,6 +8194,9 @@ void CHud::RenderLyricsIsland()
 			apRows[i] = Visibility.m_aaCachedRows[i];
 		Progress = Visibility.m_CachedProgress;
 	}
+	// 通知占位期间仍更新歌词和暂停计时，收回后直接显示当前行。
+	if(HideLyrics)
+		return;
 	// 主岛与歌词同时退场时，附岛仍沿最后一个有效锚点收起。
 	const bool RetainAnchor = Attached && !Visibility.m_TargetVisible && m_LyricsIslandAnchor.w > 0.0f;
 	const CUIRect Anchor = m_LyricsIslandAnchorValid || RetainAnchor ? m_LyricsIslandAnchor : CUIRect{m_Width * 0.5f - 52.5f, 5.0f, 105.0f, 11.2f};
@@ -8210,7 +8204,7 @@ void CHud::RenderLyricsIsland()
 		apRows, Count, Progress, MediaIslandBlurBackdrop(), Visibility.m_Position);
 }
 
-void CHud::RenderPracticeIsland()
+void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)
 {
 	// 计时只跟着分支世界推进的 tick 走，不走墙钟：进入练习起算，
 	// /r、传送、重开、死亡回退都不清零，显示的是整段练习会话的用时。
@@ -8218,20 +8212,31 @@ void CHud::RenderPracticeIsland()
 		GameClient()->m_FastPractice.Enabled(), g_Config.m_QmFastPracticeTimer != 0,
 		GameClient()->m_FastPractice.PracticeRunCentiseconds(),
 		Localize("Fast practice"), Localize("Available practice commands: "));
-	if(Text.m_RowCount <= 0)
+	const bool ShowMessage = Message.m_Kind != QmIslandMessages::EKind::NONE;
+	if(Text.m_RowCount <= 0 && !ShowMessage)
 		return;
 
 	CUIRect Anchor = m_LyricsIslandAnchorValid ? m_LyricsIslandAnchor : CUIRect{m_Width * 0.5f - 52.5f, 5.0f, 105.0f, 11.2f};
 	const bool FollowWidth = g_Config.m_QmLyricsIslandFollowWidth != 0;
-	// 歌词附岛与练习提示都挂在主岛下方；两者同时存在时练习提示顺延到歌词下方。
-	if(g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland &&
+	if(ShowMessage)
+	{
+		const CUIRect Panel = QmIslandMessagePanel(Anchor, m_Height);
+		QmRenderIslandMessage(*Graphics(), *TextRender(), *Ui(), Panel, Panel.y < Anchor.y, Message, m_QqIcon);
+		Anchor = QmIslandPracticeAnchor(Anchor, Panel);
+	}
+	else if(g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland &&
 		m_LyricsVisibility.m_Presence > 0.005f)
 	{
 		const int LyricsRowCount = std::clamp(m_LyricsVisibility.m_CachedRowCount, 1, 2);
 		const CUIRect LyricsAnchor = m_LyricsIslandAnchorValid || m_LyricsIslandAnchor.w > 0.0f ? m_LyricsIslandAnchor : Anchor;
-		Anchor = QmLyricsIslandLayout(LyricsAnchor, m_Width, m_Height, LyricsRowCount, FollowWidth);
+		Anchor = QmIslandPracticeAnchor(LyricsAnchor, QmLyricsIslandLayout(LyricsAnchor, m_Width, m_Height, LyricsRowCount, FollowWidth));
 	}
+	if(Text.m_RowCount > 0)
+		RenderPracticeIsland(Text, Anchor, FollowWidth);
+}
 
+void CHud::RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth)
+{
 	constexpr float FontSize = 4.368f;
 	constexpr float PaddingX = 4.9f;
 	constexpr float RowHeight = 4.9f;
@@ -8251,7 +8256,7 @@ void CHud::RenderPracticeIsland()
 	const float ContentWidth = std::max(FollowWidth ? Anchor.w : 105.0f, RowsWidth + PaddingX * 2.0f);
 	const float PanelWidth = std::clamp(ContentWidth, 70.0f, std::max(70.0f, m_Width - 8.0f));
 	const float PanelX = std::clamp(Anchor.x + (Anchor.w - PanelWidth) * 0.5f, 4.0f, std::max(4.0f, m_Width - 4.0f - PanelWidth));
-	const float PanelY = std::clamp(Anchor.y + Anchor.h + 3.5f, 0.0f, std::max(0.0f, m_Height - PanelHeight));
+	const float PanelY = QmIslandAttachmentY(Anchor, PanelHeight, m_Height);
 
 	ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
 	Background.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);

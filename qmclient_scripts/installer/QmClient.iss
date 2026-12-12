@@ -80,7 +80,9 @@ Name: "en"; MessagesFile: "compiler:Default.isl,QmClient-en.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+#if SetupArch == "x64compatible"
 Name: "mediahooks"; Description: "{cm:QmSetupInstallMediaHooks}"
+#endif
 Name: "tools"; Description: "{cm:QmSetupInstallTools}"; Flags: unchecked
 
 [InstallDelete]
@@ -95,11 +97,13 @@ Type: files; Name: "{app}\swscale-8.dll"
 Type: files; Name: "{app}\dbgcore.dll"
 Type: files; Name: "{app}\dbghelp.dll"
 Type: files; Name: "{app}\symsrv.dll"
+#if SetupArch == "x64compatible"
 Type: files; Name: "{app}\qm-nmt-helper.exe"; Tasks: not mediahooks
 Type: files; Name: "{app}\qm-nmt-hook64.dll"; Tasks: not mediahooks
 Type: files; Name: "{app}\qm-nmt-bootstrap.dll"; Tasks: not mediahooks
 Type: files; Name: "{app}\qm-soda-helper.exe"; Tasks: not mediahooks
 Type: files; Name: "{app}\qm-music-helper.exe"; Tasks: not mediahooks
+#endif
 Type: files; Name: "{app}\config_retrieve.exe"; Tasks: not tools
 Type: files; Name: "{app}\config_store.exe"; Tasks: not tools
 Type: files; Name: "{app}\demo_extract_chat.exe"; Tasks: not tools
@@ -209,11 +213,14 @@ Type: files; Name: "{app}\data\qmclient\fonts\霞鹜文楷\OFL.txt"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\storage.cfg,\QmClient-Uninstaller.exe,\qm-nmt-helper.exe,\qm-nmt-hook64.dll,\qm-nmt-bootstrap.dll,\qm-soda-helper.exe,\qm-music-helper.exe,\config_retrieve.exe,\config_store.exe,\demo_extract_chat.exe,\dilate.exe,\map_convert_07.exe,\map_diff.exe,\map_extract.exe,\map_find_env.exe,\map_generator.exe,\map_optimize.exe,\map_replace_area.exe,\map_replace_image.exe,\map_resave.exe,\map_test.exe,\stun.exe,\twping.exe,\unicode_confusables.exe,\uuid.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+; ARM64 的客户端构建不生成这组 x64 音乐组件。
+#if SetupArch == "x64compatible"
 Source: "{#SourceDir}\qm-nmt-helper.exe"; DestDir: "{app}"; Flags: ignoreversion; Tasks: mediahooks
 Source: "{#SourceDir}\qm-nmt-hook64.dll"; DestDir: "{app}"; Flags: ignoreversion; Tasks: mediahooks
 Source: "{#SourceDir}\qm-nmt-bootstrap.dll"; DestDir: "{app}"; Flags: ignoreversion; Tasks: mediahooks
 Source: "{#SourceDir}\qm-soda-helper.exe"; DestDir: "{app}"; Flags: ignoreversion; Tasks: mediahooks
 Source: "{#SourceDir}\qm-music-helper.exe"; DestDir: "{app}"; Flags: ignoreversion; Tasks: mediahooks
+#endif
 Source: "{#SourceDir}\config_retrieve.exe"; DestDir: "{app}"; Flags: ignoreversion; Tasks: tools
 Source: "{#SourceDir}\config_store.exe"; DestDir: "{app}"; Flags: ignoreversion; Tasks: tools
 Source: "{#SourceDir}\demo_extract_chat.exe"; DestDir: "{app}"; Flags: ignoreversion; Tasks: tools

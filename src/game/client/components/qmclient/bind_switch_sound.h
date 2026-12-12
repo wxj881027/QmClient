@@ -1,12 +1,12 @@
-#ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_KEYBOARD3D_SWITCH_SOUND_H
-#define GAME_CLIENT_COMPONENTS_QMCLIENT_KEYBOARD3D_SWITCH_SOUND_H
+#ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_SWITCH_SOUND_H
+#define GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_SWITCH_SOUND_H
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
 
-namespace qm_keyboard3d
+namespace qm_bind_studio
 {
 	enum class ESwitchSoundVariant
 	{
@@ -49,6 +49,6 @@ namespace qm_keyboard3d
 		}
 		return vPcm;
 	}
-} // namespace qm_keyboard3d
+} // namespace qm_bind_studio
 
 #endif

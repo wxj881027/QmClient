@@ -2342,6 +2342,7 @@ set(EXPECTED_DATA
   qmclient/search_logo_silver_ear.png
   qmclient/map_difficulty.sql
   qmclient/title_badges/logo_sdf.png
+  qmclient/ui/bind_keycaps.png
   qmclient/ui/password_icon_bold.png
   qmclient/ui/password_icon_light.png
   qmclient/ui/password_icon_regular.png
@@ -3536,6 +3537,8 @@ if(CLIENT)
     QmUi/QmIslandSurface.h
     QmUi/QmIslandIdleEasterEgg.cpp
     QmUi/QmIslandIdleEasterEgg.h
+    QmUi/QmIslandMessage.cpp
+    QmUi/QmIslandMessage.h
     QmUi/QmIslandSwapSlice.cpp
     QmUi/QmIslandSwapSlice.h
     QmUi/QmIslandVotePanel.cpp
@@ -3904,21 +3907,21 @@ if(CLIENT)
     components/qmclient/bind_editor.cpp
     components/qmclient/bind_editor.h
     components/qmclient/chat_bind_config.h
+    components/qmclient/bind_key_guide.h
+    components/qmclient/bind_key_guide_renderer.h
+    components/qmclient/bind_keyboard_2d.h
+    components/qmclient/bind_keyboard_2d_blur.h
+    components/qmclient/bind_keyboard_2d_keycap.h
+    components/qmclient/bind_keyboard_2d_motion.h
+    components/qmclient/bind_keyboard_2d_renderer.h
+    components/qmclient/bind_keyboard_layouts.cpp
+    components/qmclient/bind_keyboard_layouts.h
     components/qmclient/bind_mouse_diagram.cpp
     components/qmclient/bind_mouse_diagram.h
     components/qmclient/bind_overview.h
     components/qmclient/bind_settings.cpp
-    components/qmclient/keyboard3d/atlas.cpp
-    components/qmclient/keyboard3d/atlas.h
-    components/qmclient/keyboard3d/lighting.cpp
-    components/qmclient/keyboard3d/lighting.h
-    components/qmclient/keyboard3d/math3d.h
-    components/qmclient/keyboard3d/model.cpp
-    components/qmclient/keyboard3d/model.h
-    components/qmclient/keyboard3d/mouse_mesh.cpp
-    components/qmclient/keyboard3d/mouse_mesh.h
-    components/qmclient/keyboard3d/renderer.cpp
-    components/qmclient/keyboard3d/renderer.h
+    components/qmclient/bind_studio_layout.h
+    components/qmclient/bind_switch_sound.h
     components/qmclient/browser_score.h
     components/qmclient/bind_workshop.cpp
     components/qmclient/bind_workshop.h
@@ -3999,6 +4002,11 @@ if(CLIENT)
     components/qmclient/hud_notifications/hud_notification_queue.h
     components/qmclient/input_overlay.cpp
     components/qmclient/input_overlay.h
+    components/qmclient/island_messages/island_messages.cpp
+    components/qmclient/island_messages/island_messages.h
+    components/qmclient/island_messages/message_state.h
+    components/qmclient/island_messages/qq_notifications.cpp
+    components/qmclient/island_messages/qq_notifications.h
     components/qmclient/jelly_tee.cpp
     components/qmclient/jelly_tee.h
     components/qmclient/auto_reply.h
@@ -5900,11 +5908,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/base/prng_test.cpp
     src/test/unit/qmclient/client/qm_bind_editor_console_test.cpp
     src/test/unit/qmclient/client/qm_bind_editor_test.cpp
+    src/test/unit/qmclient/client/qm_bind_keyboard_test.cpp
     src/test/unit/qmclient/client/qm_bind_mouse_diagram_test.cpp
-    src/test/unit/qmclient/client/qm_keyboard3d_math_test.cpp
-    src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp
-    src/test/unit/qmclient/client/qm_mouse_mesh_test.cpp
-    src/test/unit/qmclient/client/qm_mouse_shape_test.cpp
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_plan_test.cpp
@@ -6052,6 +6057,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_practice_timeline_test.cpp
     src/test/unit/qmclient/client/qm_local_world_frame_test.cpp
     src/test/unit/qmclient/client/qm_ghost_team_metadata_test.cpp
+    src/test/unit/qmclient/client/qm_island_messages_test.cpp
     src/test/unit/qmclient/client/qm_media_island_content_test.cpp
     src/test/unit/qmclient/client/qm_media_island_satellite_test.cpp
     src/test/unit/qmclient/client/qm_switch_countdown_timing_test.cpp
@@ -6819,16 +6825,13 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/qm/music/qm_qqmusic_protocol.h
     src/game/client/components/qmclient/modes.cpp
     src/game/client/components/qmclient/bind_editor.cpp
+    src/game/client/components/qmclient/bind_keyboard_layouts.cpp
     src/game/client/components/qmclient/bind_mouse_diagram.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_workshop_layout.cpp
     src/game/client/components/qmclient/cfg_text_editor.cpp
     src/game/client/components/qmclient/console_completion.cpp
     src/game/client/components/qmclient/console_syntax.cpp
-    src/game/client/components/qmclient/keyboard3d/atlas.cpp
-    src/game/client/components/qmclient/keyboard3d/lighting.cpp
-    src/game/client/components/qmclient/keyboard3d/model.cpp
-    src/game/client/components/qmclient/keyboard3d/mouse_mesh.cpp
     src/game/client/components/qmclient/wheel_presets.cpp
     src/game/client/components/qmclient/settings_resource_preview.cpp
     src/game/client/components/qmclient/tee_hue_cycle.cpp

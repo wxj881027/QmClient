@@ -39,6 +39,30 @@ TEST(QmScoreboardPresentation, HeaderButtonsKeepEqualHeightsAndUnshrunkLabelSpac
 	}
 }
 
+TEST(QmScoreboardPresentation, PlayerCountCentersTheIconAndMeasuredLabelAsOneGroup)
+{
+	for(const float Width : {31.25f, 66.7f, 136.0f})
+	{
+		const float NaturalWidth = QmScoreboardPlayerCountWidth(Width);
+		for(const float SlotWidth : {NaturalWidth, NaturalWidth + 25.0f, NaturalWidth - 15.0f, 16.0f})
+		{
+			const CUIRect Slot{37.0f, 19.0f, SlotWidth, 40.0f};
+			const CUIRect Panel = QmScoreboardHeaderButtonRect(Slot);
+			const auto Layout = QmScoreboardPlayerCountLayout(Panel, Width);
+			const auto &Icon = Layout.m_Icon;
+			const auto &Label = Layout.m_Text;
+			EXPECT_NEAR(Icon.x - Panel.x, Panel.x + Panel.w - (Label.x + Label.w), 0.001f);
+			EXPECT_FLOAT_EQ(Icon.w, Icon.h);
+			EXPECT_FLOAT_EQ(Icon.y + Icon.h * 0.5f, Label.y + Label.h * 0.5f);
+			EXPECT_LE(Icon.x + Icon.w, Label.x);
+			EXPECT_GE(Icon.x, Panel.x);
+			EXPECT_LE(Label.x + Label.w, Panel.x + Panel.w + 0.001f);
+			if(SlotWidth >= NaturalWidth)
+				EXPECT_FLOAT_EQ(Label.w, Width);
+		}
+	}
+}
+
 TEST(QmScoreboardPresentation, AdjacentTeamsOnlyRoundOuterEnds)
 {
 	const CUIRect Band{0.0f, 0.0f, 200.0f, 60.0f};

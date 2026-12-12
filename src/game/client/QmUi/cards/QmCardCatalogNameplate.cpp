@@ -81,6 +81,7 @@ namespace qm_card_catalog
 																				ShowScope, Metrics, pOverrideSource, &g_Config.m_QmNameplateShowScope))
 					g_Config.m_QmNameplateShowScope = ShowScope;
 
+				CheckBox(Flow, "cl_nameplates_always", Localize("Always show nameplates regardless of distance"), &g_Config.m_ClNamePlatesAlways);
 				CheckBox(Flow, "appearance-show-clan-above-name-plates", Localize("Show clan above name plates"), &g_Config.m_ClNamePlatesClan);
 				pMenus->DoSettingsToggleGroup(Page, Tab, Tab, Content,
 					{

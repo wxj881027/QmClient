@@ -454,7 +454,7 @@ static float ClampPresentationProgress(float Value)
 
 static bool ShouldCensorChatInput(const char *pInput)
 {
-	return g_Config.m_ClStreamerMode &&
+	return CQmIslandMessages::PrivateMode() &&
 	       (str_startswith(pInput, "/login ") ||
 		       str_startswith(pInput, "/register ") ||
 		       str_startswith(pInput, "/code ") ||
@@ -2566,6 +2566,7 @@ void CChat::StoreSave(const char *pText)
 	char aSaveCode[64];
 
 	str_truncate(aSaveCode, sizeof(aSaveCode), pMid + 13, (pOn ? pOn : pEnd) - pMid - 13);
+	GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::SAVED, 0, aSaveCode);
 
 	char aTimestamp[20];
 	str_timestamp_format(aTimestamp, sizeof(aTimestamp), FORMAT_SPACE);
@@ -2940,6 +2941,8 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 {
 	if(pLine == nullptr || ClientId < CLIENT_MSG || ClientId >= MAX_CLIENTS)
 		return;
+	if(ClientId < 0 && CQmIslandMessages::PrivateMode() && CQmIslandMessages::IsSaveCodeLine(pLine, ClientId == SERVER_MSG))
+		pLine = Localize("Save details hidden");
 	const char *pOriginalLine = pLine;
 
 	// 只领取本地发送者的真实服务器回显；接收连接可以是另一分身连接。
@@ -3540,21 +3543,8 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			str_format(aCount, sizeof(aCount), " [%d]", Line.m_TimesRepeated + 1);
 
 		const char *pText = Line.m_aText;
-		if(Config()->m_ClStreamerMode && Line.m_ClientId == SERVER_MSG)
-		{
-			if(str_startswith(Line.m_aText, "Team save in progress. You'll be able to load with '/load ") && str_endswith(Line.m_aText, "'"))
-			{
-				pText = "Team save in progress. You'll be able to load with '/load *** *** ***'";
-			}
-			else if(str_startswith(Line.m_aText, "Team save in progress. You'll be able to load with '/load") && str_endswith(Line.m_aText, "if it fails"))
-			{
-				pText = "Team save in progress. You'll be able to load with '/load *** *** ***' if save is successful or with '/load *** *** ***' if it fails";
-			}
-			else if(str_startswith(Line.m_aText, "Team successfully saved by ") && str_endswith(Line.m_aText, " to continue"))
-			{
-				pText = "Team successfully saved by ***. Use '/load *** *** ***' to continue";
-			}
-		}
+		if(Line.m_ClientId < 0 && CQmIslandMessages::PrivateMode() && CQmIslandMessages::IsSaveCodeLine(pText, Line.m_ClientId == SERVER_MSG))
+			pText = Localize("Save details hidden");
 
 		const CColoredParts ColoredParts = CColoredParts::ParseOrBorrow(pText, Line.m_ClientId == CLIENT_MSG);
 		Line.m_ColorPreparationPending = ColoredParts.ParseFailed();
@@ -4000,6 +3990,11 @@ void CChat::OnRender()
 	m_TranslateButton.m_RectValid = false;
 	ReloadWordFilterFile(false, false);
 	ReloadWordFilterFile(true, false);
+	if(m_LastSavePrivacy != CQmIslandMessages::PrivateMode())
+	{
+		m_LastSavePrivacy = CQmIslandMessages::PrivateMode();
+		RebuildChat();
+	}
 	if(m_LastStreamerFilterWords != g_Config.m_QmStreamerFilterWords || m_LastStreamerFilterRevision != QmStreamerWordFilter::Revision())
 	{
 		m_LastStreamerFilterWords = g_Config.m_QmStreamerFilterWords;

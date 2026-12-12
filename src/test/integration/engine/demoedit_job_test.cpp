@@ -109,9 +109,36 @@ namespace
 
 TEST_F(DemoEditJobIntegration, NewlyPreparedJobStartsWithAnExplicitFailureResult)
 {
+	EXPECT_FALSE(m_pState->m_pJob->IsHighlight());
 	EXPECT_FALSE(m_pState->m_pJob->Success());
 	EXPECT_EQ(m_pState->m_pJob->State(), IJob::STATE_QUEUED);
 	EXPECT_EQ(m_pState->m_Data.Read("target.demo"), "previous");
+}
+
+TEST_F(DemoEditJobIntegration, HighlightOnlyReportsTheFinalPublishResultOnce)
+{
+	const auto pState = m_pState;
+	auto &Data = pState->m_Data;
+	pState->m_Operations.m_PublishFails = true;
+	pState->m_pJob.reset();
+	pState->m_pJob = std::make_shared<CReplayJobForTest>("test", &*Data.m_pDelta, &*Data.m_pDeltaSixup,
+		Data.m_pStorage.get(), "source.demo", "target.demo", 100, 150, &pState->m_Operations, true);
+	std::deque<std::shared_ptr<CDemoEdit>> Jobs{pState->m_pJob};
+	int Notifications = 0;
+	const auto Notify = [&](const std::shared_ptr<CDemoEdit> &pJob) {
+		++Notifications;
+		EXPECT_TRUE(pJob->IsHighlight());
+		EXPECT_EQ(pJob->State(), IJob::STATE_DONE);
+		EXPECT_FALSE(pJob->Success());
+	};
+	EXPECT_FALSE(replay_save::ConsumeCompleted(Jobs, Notify));
+	EXPECT_EQ(Notifications, 0);
+	ASSERT_TRUE(RunOnWorker());
+	ASSERT_TRUE(pState->m_Accepted);
+	EXPECT_TRUE(replay_save::ConsumeCompleted(Jobs, Notify));
+	EXPECT_FALSE(replay_save::ConsumeCompleted(Jobs, Notify));
+	EXPECT_EQ(Notifications, 1);
+	EXPECT_EQ(Data.Read("target.demo"), "previous");
 }
 
 TEST_F(DemoEditJobIntegration, FailedInputPreservesBothTheSourceAndOldTarget)

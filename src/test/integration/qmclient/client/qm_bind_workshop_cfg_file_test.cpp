@@ -3,8 +3,10 @@
 #include <engine/shared/config.h>
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_workshop.h>
 #include <game/client/components/qmclient/cfg_text_editor.h>
+#include <game/client/components/qmclient/modes.h>
 
 #include <gtest/gtest.h>
 
@@ -228,6 +230,49 @@ TEST_F(CBindWorkshopCfgFileTest, EveryBuiltinCfgExecutesFromARealFile)
 		}
 	}
 	EXPECT_GT(NumExecuted, 10u);
+}
+
+TEST_F(CBindWorkshopCfgFileTest, HideNameplatesBindTurnsOffScopeWithoutChangingDistancePreference)
+{
+	const auto *pPreset = FindPreset("nameplates");
+	ASSERT_NE(pPreset, nullptr);
+	WriteFile("nameplates.cfg", qm_bind_editor::BindCommand("n", qm_bind_workshop::ResolveVariantCommand(*pPreset, 0)) + "\n");
+	IConsole *pConsole = m_pSession->Console();
+	pConsole->ExecuteLine("exec nameplates.cfg");
+	const auto Bind = m_pSession->m_BindMap.find("n");
+	ASSERT_NE(Bind, m_pSession->m_BindMap.end());
+
+	const auto SetValue = [](IConsole::IResult *pResult, void *pUser) {
+		*static_cast<int *>(pUser) = pResult->GetInteger(0);
+	};
+	int Scope = QM_NAMEPLATE_SHOW_SCOPE_ALL;
+	int Always = 1;
+	int Clan = 1;
+	int Strong = 2;
+	int LegacyOthers = 1;
+	int LegacyOwn = 1;
+	pConsole->Register("qm_nameplate_show_scope", "i[value]", CFGFLAG_CLIENT, SetValue, &Scope, "");
+	pConsole->Register("cl_nameplates_always", "i[value]", CFGFLAG_CLIENT, SetValue, &Always, "");
+	pConsole->Register("cl_nameplates_clan", "i[value]", CFGFLAG_CLIENT, SetValue, &Clan, "");
+	pConsole->Register("cl_nameplates_strong", "i[value]", CFGFLAG_CLIENT, SetValue, &Strong, "");
+	pConsole->Register("cl_nameplates", "i[value]", CFGFLAG_CLIENT, SetValue, &LegacyOthers, "");
+	pConsole->Register("cl_nameplates_own", "i[value]", CFGFLAG_CLIENT, SetValue, &LegacyOwn, "");
+
+	pConsole->ExecuteLine(Bind->second.c_str());
+	EXPECT_EQ(Scope, QM_NAMEPLATE_SHOW_SCOPE_OFF);
+	EXPECT_EQ(Always, 1);
+	EXPECT_EQ(Clan, 0);
+	EXPECT_EQ(Strong, 0);
+	EXPECT_EQ(LegacyOthers, 0);
+	EXPECT_EQ(LegacyOwn, 0);
+
+	// 切回只看他人后，主动选择靠近才显示的玩家也能保留原值。
+	Scope = QM_NAMEPLATE_SHOW_SCOPE_OTHERS;
+	Always = 0;
+	pConsole->ExecuteLine(Bind->second.c_str());
+	EXPECT_EQ(Scope, QM_NAMEPLATE_SHOW_SCOPE_OFF);
+	EXPECT_EQ(Always, 0);
+	EXPECT_TRUE(m_pSession->m_vUnknown.empty());
 }
 
 TEST_F(CBindWorkshopCfgFileTest, DfHdfCfgBindsRemoveStuckHammerSequence)

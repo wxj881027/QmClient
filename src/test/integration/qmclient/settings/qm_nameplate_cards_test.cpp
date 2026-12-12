@@ -75,6 +75,12 @@ TEST(QmNameplateCards, LoadingOldLayoutKeepsPlacementAndAddsSplitCards)
 		"deck:appearance-name-plate-settings|appearance-name-plate|right|0;"
 		"deck:appearance-name-plate-preview|appearance-name-plate|left|0;",
 		vDefaults));
+	const int SavedGeneral = Model.FindByStableId("deck:appearance-name-plate-settings");
+	const int SavedPreview = Model.FindByStableId("deck:appearance-name-plate-preview");
+	ASSERT_GE(SavedGeneral, 0);
+	ASSERT_GE(SavedPreview, 0);
+	EXPECT_EQ(Model.Entry(SavedGeneral).m_OrderInColumn, 0);
+	EXPECT_EQ(Model.Entry(SavedPreview).m_OrderInColumn, 0);
 	char aSerialized[32768];
 	ASSERT_TRUE(Model.Serialize(aSerialized, sizeof(aSerialized)));
 	qm_card_order::CModel Reloaded;
@@ -85,8 +91,8 @@ TEST(QmNameplateCards, LoadingOldLayoutKeepsPlacementAndAddsSplitCards)
 	ASSERT_GE(Preview, 0);
 	EXPECT_EQ(Reloaded.Entry(General).m_Column, 2);
 	EXPECT_EQ(Reloaded.Entry(Preview).m_Column, 1);
-	EXPECT_EQ(Reloaded.Entry(General).m_OrderInColumn, Model.Entry(Model.FindByStableId("deck:appearance-name-plate-settings")).m_OrderInColumn);
-	EXPECT_EQ(Reloaded.Entry(Preview).m_OrderInColumn, Model.Entry(Model.FindByStableId("deck:appearance-name-plate-preview")).m_OrderInColumn);
+	EXPECT_EQ(Reloaded.Entry(General).m_OrderInColumn, Model.Entry(SavedGeneral).m_OrderInColumn);
+	EXPECT_EQ(Reloaded.Entry(Preview).m_OrderInColumn, Model.Entry(SavedPreview).m_OrderInColumn);
 	for(const char *pId : qm_card_catalog::NameplateCardStableIds())
 	{
 		const int Index = Reloaded.FindByStableId(pId);

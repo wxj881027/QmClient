@@ -66,6 +66,7 @@
 #include <engine/shared/fifo.h>
 #include <engine/shared/filecollection.h>
 #include <engine/shared/jobs.h>
+#include <engine/shared/localization.h>
 #include <engine/shared/map.h>
 #include <engine/shared/masterserver.h>
 #include <engine/shared/network.h>
@@ -5347,7 +5348,10 @@ void CClient::Update()
 	{
 		replay_save::ConsumeCompleted(m_EditJobs, [this](const std::shared_ptr<CDemoEdit> &pJob) {
 			char aBuf[IO_MAX_PATH_LENGTH + 64];
-			if(pJob->State() == IJob::STATE_DONE && pJob->Success())
+			const bool Success = pJob->State() == IJob::STATE_DONE && pJob->Success();
+			if(pJob->IsHighlight())
+				GameClient()->OnHighlightSaved(Success);
+			if(Success)
 			{
 				str_format(aBuf, sizeof(aBuf), "Successfully saved the replay to '%s'!", pJob->Destination());
 				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "replay", aBuf);
@@ -8040,10 +8044,14 @@ void CClient::Con_SaveReplay(IConsole::IResult *pResult, void *pUserData)
 
 void CClient::SaveReplay(const int Length, const char *pFilename)
 {
-	const auto ReportFailure = [this]() noexcept {
+	const bool IsHighlight = pFilename[0] == '\0';
+	const auto ReportFailure = [this, IsHighlight](const char *pMessage = Localizable("Failed to save demo")) noexcept {
 		try
 		{
-			GameClient()->Echo(Localize("Failed to save demo"));
+			if(IsHighlight)
+				GameClient()->OnHighlightSaved(false);
+			if(pMessage)
+				GameClient()->Echo(Localize(pMessage));
 		}
 		catch(...)
 		{
@@ -8054,7 +8062,7 @@ void CClient::SaveReplay(const int Length, const char *pFilename)
 		if(!g_Config.m_ClReplays)
 		{
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "replay", "Feature is disabled. Please enable it via configuration.");
-			GameClient()->Echo(Localize("Replay feature is disabled!"));
+			ReportFailure(Localizable("Replay feature is disabled!"));
 			return;
 		}
 
@@ -8062,15 +8070,17 @@ void CClient::SaveReplay(const int Length, const char *pFilename)
 		if(!pRecorder->IsRecording())
 		{
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "replay", "ERROR: demorecorder isn't recording. Try to rejoin to fix that.");
+			ReportFailure(nullptr);
 		}
 		else if(pRecorder->Length() < 1)
 		{
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "replay", "ERROR: demorecorder isn't recording for at least 1 second.");
+			ReportFailure(nullptr);
 		}
 		else
 		{
 			char aFilename[IO_MAX_PATH_LENGTH];
-			if(pFilename[0] == '\0')
+			if(IsHighlight)
 			{
 				char aTimestamp[20];
 				str_timestamp(aTimestamp, sizeof(aTimestamp));
@@ -8089,9 +8099,16 @@ void CClient::SaveReplay(const int Length, const char *pFilename)
 			str_copy(aFilename, Path.c_str());
 			const int EndTick = GameTick(g_Config.m_ClDummy);
 			const int StartTick = replay_save::StartTick(EndTick, Length, GameTickSpeed());
-			const auto Result = replay_save::Submit(*pRecorder, m_EditJobs, [&]() { return std::make_shared<CDemoEdit>(GameClient()->NetVersion(), &m_SnapshotDelta, &m_SnapshotDeltaSixup, m_pStorage, pRecorder->CurrentFilename(), aFilename, StartTick, EndTick); }, [this](const std::shared_ptr<CDemoEdit> &pJob) { return Engine()->TryAddJob(pJob); }, [this]() {
+			const auto MakeJob = [&]() {
+				return std::make_shared<CDemoEdit>(GameClient()->NetVersion(), &m_SnapshotDelta, &m_SnapshotDeltaSixup,
+					m_pStorage, pRecorder->CurrentFilename(), aFilename, StartTick, EndTick, nullptr, IsHighlight);
+			};
+			const auto Enqueue = [this](const std::shared_ptr<CDemoEdit> &pJob) { return Engine()->TryAddJob(pJob); };
+			const auto Restart = [this]() {
 				DemoRecorder_UpdateReplayRecorder();
-				return !g_Config.m_ClReplays || DemoRecorder(RECORDER_REPLAYS)->IsRecording(); });
+				return !g_Config.m_ClReplays || DemoRecorder(RECORDER_REPLAYS)->IsRecording();
+			};
+			const auto Result = replay_save::Submit(*pRecorder, m_EditJobs, MakeJob, Enqueue, Restart);
 			if(Result.m_Outcome == replay_save::EOutcome::SUBMITTED)
 				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "replay", "Saving replay...");
 			else

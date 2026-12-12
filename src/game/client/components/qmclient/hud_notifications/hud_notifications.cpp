@@ -46,6 +46,8 @@ int CQmHudNotifications::BuildVisibleNotificationList(bool PreviewContent, const
 		for(int SourceIndex = (int)m_vNotifications.size() - 1; SourceIndex >= 0 && NumVisible < MaxVisible; --SourceIndex)
 		{
 			SNotification &Notification = m_vNotifications[SourceIndex];
+			if(CQmIslandMessages::PrivateMode() && CQmIslandMessages::IsSaveCodeLine(Notification.m_aCollapseText, Notification.m_Kind == EKind::System))
+				str_copy(Notification.m_aText, Localize("Save details hidden"));
 			QmStreamerWordFilter::Filter(Notification.m_aText, g_Config.m_QmStreamerFilterWords != 0);
 			apVisible[NumVisible++] = &Notification;
 		}

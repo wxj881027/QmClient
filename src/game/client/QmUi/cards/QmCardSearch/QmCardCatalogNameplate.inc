@@ -43,6 +43,7 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_name_plate_settings[] = {
 		{Localizable("All", "Show name plates"), nullptr, "全体", "Show name plates"},
+		{Localizable("Always show nameplates regardless of distance"), "cl_nameplates_always", "始终显示铭牌 始终显示名牌 铭牌常显 准星距离"},
 		{Localizable("Clan plates size"), nullptr, "战队名称大小"},
 		{Localizable("Client IDs size"), nullptr, "客户端 ID 大小"},
 		{Localizable("Coords size"), nullptr, "坐标大小"},

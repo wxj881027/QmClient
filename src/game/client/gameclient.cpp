@@ -672,6 +672,7 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_Ghost, "ghost");
 	AddComponent(&m_QmClient, "qmclient");
 	AddComponent(&m_FinishSummary, "finish_summary");
+	AddComponent(&m_IslandMessages, "island_messages");
 	AddComponent(&m_QmAxiomAutoLogin, "axiom_auto_login");
 	AddComponent(&m_QmAxiomScores, "axiom_scores");
 	AddComponent(&m_QmDdnetPlayerSearch, "ddnet_player_search");
@@ -684,6 +685,7 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_TClient, "tclient");
 	AddComponent(&m_FastPractice, "fast_practice");
 	AddComponent(&m_Voice, "voice");
+	AddComponent(&m_MusicAppWatcher, "music_app_watcher");
 	AddComponent(&m_SystemMediaControls, "system_media_controls");
 	AddComponent(&m_NeteaseIntegration, "netease_integration");
 	AddComponent(&m_MusicLyricsIntegration, "music_lyrics_integration");
@@ -691,7 +693,6 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_LxMusicIntegration, "lxmusic_integration");
 	AddComponent(&m_LyricsPresentation, "lyrics_presentation");
 	AddComponent(&m_LyricsPresentation.m_RenderWorldLyricsBackground, "lyrics_world_background");
-	AddComponent(&m_MusicAppWatcher, "music_app_watcher");
 	AddComponent(&m_Players, "players");
 	AddComponent(&m_MovingTilesBackground, "moving_tiles_background");
 	AddComponent(&m_MapLayersForeground, "map_layers_foreground");
@@ -9001,6 +9002,12 @@ void CGameClient::SnapCollectEntities()
 	QmAttachSnapshotEntityExtensions(m_vSnapEntities, m_vSnapEntityExtensionsScratch);
 }
 
+void CGameClient::OnHighlightSaved(bool Success)
+{
+	using QmIslandMessages::EKind;
+	m_IslandMessages.Post(Success ? EKind::HIGHLIGHT_SAVED : EKind::HIGHLIGHT_FAILED);
+}
+
 void CGameClient::OnSaveCodeNetMessage(const CNetMsg_Sv_SaveCode *pMsg)
 {
 	char aBuf[512];
@@ -9010,7 +9017,9 @@ void CGameClient::OnSaveCodeNetMessage(const CNetMsg_Sv_SaveCode *pMsg)
 	int State = pMsg->m_State;
 	if(State == SAVESTATE_PENDING)
 	{
-		if(pMsg->m_pCode[0] == '\0')
+		if(CQmIslandMessages::PrivateMode())
+			str_copy(aBuf, Localize("Saving…"));
+		else if(pMsg->m_pCode[0] == '\0')
 		{
 			str_format(aBuf, sizeof(aBuf),
 				Localize("Team save in progress. You'll be able to load with '/load %s'"),
@@ -9027,7 +9036,10 @@ void CGameClient::OnSaveCodeNetMessage(const CNetMsg_Sv_SaveCode *pMsg)
 	}
 	else if(State == SAVESTATE_DONE)
 	{
-		if(pMsg->m_pServerName[0] == '\0')
+		m_IslandMessages.Post(QmIslandMessages::EKind::SAVED, 0, pMsg->m_pCode[0] ? pMsg->m_pCode : pMsg->m_pGeneratedCode);
+		if(CQmIslandMessages::PrivateMode())
+			str_copy(aBuf, Localize("Team saved"));
+		else if(pMsg->m_pServerName[0] == '\0')
 		{
 			str_format(aBuf, sizeof(aBuf),
 				"Team successfully saved by %s. Use '/load %s' to continue",
@@ -9046,7 +9058,10 @@ void CGameClient::OnSaveCodeNetMessage(const CNetMsg_Sv_SaveCode *pMsg)
 	}
 	else if(State == SAVESTATE_FALLBACKFILE)
 	{
-		if(pMsg->m_pServerName[0] == '\0')
+		m_IslandMessages.Post(QmIslandMessages::EKind::SAVED, 0, pMsg->m_pGeneratedCode);
+		if(CQmIslandMessages::PrivateMode())
+			str_copy(aBuf, Localize("Team saved"));
+		else if(pMsg->m_pServerName[0] == '\0')
 		{
 			str_format(aBuf, sizeof(aBuf),
 				Localize("Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' to continue"),
@@ -9065,6 +9080,7 @@ void CGameClient::OnSaveCodeNetMessage(const CNetMsg_Sv_SaveCode *pMsg)
 	}
 	else if(State == SAVESTATE_ERROR)
 	{
+		m_IslandMessages.Post(QmIslandMessages::EKind::SAVE_FAILED);
 		m_Chat.AddLine(-1, TEAM_ALL, Localize("Save failed!"));
 	}
 

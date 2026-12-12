@@ -368,7 +368,10 @@ public:
 
 	static constexpr int MEDIA_ISLAND_SDF_MAX_ITEMS = 12;
 	static constexpr int GAUSSIAN_BLUR_MAX_RADIUS = 10;
-	static constexpr int DUAL_KAWASE_PYRAMID_LEVELS = 2;
+	// Kawase 每次再偏移半个纹素做线性过滤，半分辨率下保持单轴标准差约 12 个屏幕像素。
+	static constexpr std::array<int, 4> KAWASE_OFFSETS = {1, 2, 2, 4};
+	// 背景模糊源为屏幕宽高的一半，继续缩小三级使最小层保持在屏幕的 1/16。
+	static constexpr int DUAL_KAWASE_PYRAMID_LEVELS = 3;
 	enum class EBlurMode
 	{
 		GAUSSIAN = 0,
@@ -871,10 +874,8 @@ public:
 	// Captures all drawing submitted before this call and scales the current backbuffer
 	// into Target without a CPU readback. Must be called outside an active render target.
 	virtual bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) = 0;
-	// Must be called outside an active render target. Gaussian and Kawase use
-	// the first same-sized temporary target. Dual Kawase uses both temporary
-	// targets as a half/quarter-resolution pyramid before reconstructing the
-	// full-sized destination.
+	// 必须在非活动渲染目标状态下调用。高斯和 Kawase 只用第一个同尺寸临时目标。
+	// Dual Kawase 和噪点模式逐层减半，再逐层放大到输出尺寸。
 	virtual bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
 	// 必须在非活动渲染目标状态下调用。Source 和 Destination 为完整分辨率目标，
 	// 三个中间目标必须使用相同的较小尺寸。操作依次执行降采样、模糊和升采样。

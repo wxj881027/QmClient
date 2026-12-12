@@ -92,6 +92,7 @@
 #include "components/qmclient/hammer_hit_detection.h"
 #include "components/qmclient/hud_notifications/hud_notifications.h"
 #include "components/qmclient/input_overlay.h"
+#include "components/qmclient/island_messages/island_messages.h"
 #include "components/qmclient/map_covers.h"
 #include "components/qmclient/mobile_spectator.h"
 #include "components/qmclient/monitoring/monitoring.h"
@@ -348,6 +349,7 @@ public:
 	CQmMonitoring m_QmMonitoring;
 	CQmMobileSpectator m_QmMobileSpectator;
 	CQmHudNotifications m_QmHudNotifications;
+	CQmIslandMessages m_IslandMessages;
 	CQmWaterHammerIndicator m_QmWaterHammerIndicator;
 	CQmWeaponTrajectory m_QmWeaponTrajectory;
 	CRankGhost m_RankGhost;
@@ -1035,6 +1037,7 @@ public:
 	void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) override;
 	void OnClientBrandsMessage(CUnpacker *pUnpacker) override;
 	void OnDemoClipPoint(bool In, int Tick) override;
+	void OnHighlightSaved(bool Success) override;
 	bool OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker) override;
 	void ResetDemoPlaybackState() override;
 	void InvalidateSnapshot() override;

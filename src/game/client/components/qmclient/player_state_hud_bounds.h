@@ -1,11 +1,13 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_PLAYER_STATE_HUD_BOUNDS_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_PLAYER_STATE_HUD_BOUNDS_H
 
+#include <game/client/components/qmclient/hud_weapon_bar_anim.h>
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
+#include <span>
 
-// 只累计本帧实际绘制的玩家状态内容，不把预留行和独立媒体面板算入编辑框。
+// 按当前玩家状态的布局计算编辑框，不计入预留行和独立媒体面板。
 class CQmPlayerStateHudBounds
 {
 	CUIRect m_Rect{};
@@ -34,6 +36,17 @@ public:
 		constexpr float DiagonalScale = 0.7071067811865475f;
 		const float Extent = (Size.x + Size.y) * DiagonalScale;
 		AddRect({CenterX - Extent * 0.5f, CenterY - Extent * 0.5f, Extent, Extent});
+	}
+
+	void AddWeaponBar(const qm_hud_weapon_bar::CAnimation &Bar, float CenterY, std::span<const vec2, NUM_WEAPONS> aSizes)
+	{
+		// 编辑器用上一帧的边界恢复贴边位置。为每个持有的武器预留选中时的稳态尺寸，切枪时整栏就不会移动。
+		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
+		{
+			const auto &Slot = Bar.Slot(Weapon);
+			if(Slot.m_Held)
+				AddWeapon(Slot.m_TargetX, CenterY, aSizes[Weapon] * qm_hud_weapon_bar::ACTIVE_SCALE);
+		}
 	}
 
 	CUIRect Rect() const

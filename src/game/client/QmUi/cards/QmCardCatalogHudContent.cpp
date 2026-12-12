@@ -118,6 +118,48 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFinishSummary, "Show finish summary", Localize("Show finish summary"), &g_Config.m_QmFinishSummary);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
+	DeclaredCheckbox(Content, LineHeight, ui_token::settings::SectionGap(LineSpacing), &g_Config.m_QmHudIslandSaveMessages, "Save and restore notifications", Localize("Save and restore notifications"), &g_Config.m_QmHudIslandSaveMessages);
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandHighlights, "Highlight save notifications", Localize("Highlight save notifications"), &g_Config.m_QmHudIslandHighlights);
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmNotifyWhenLast, "Notify me when I'm the last unfrozen player", Localize("Notify me when I'm the last unfrozen player"), &g_Config.m_QmNotifyWhenLast);
+	if(const auto LastRows = SettingsDependentRows::Reveal("island-last", this, Flow, g_Config.m_QmNotifyWhenLast))
+	{
+		CUIRect Row;
+		if(Flow.Control("island-last-text", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			static CLineInput s_LastInput(g_Config.m_QmNotifyWhenLastText, sizeof(g_Config.m_QmNotifyWhenLastText));
+			s_LastInput.SetEmptyText(Localize("You're the last unfrozen player!"));
+			IUiContext Context = SettingsUiContext("island_last_text");
+			ui_widget::InputField(Context, &s_LastInput, Row, nullptr, CurrentSettingsContentMetrics().m_BodySize, nullptr, true);
+		}
+	}
+#if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
+	auto &Qq = GameClient()->m_IslandMessages.Qq();
+	if(DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandQq, "Read QQ messages from Windows notifications", Localize("Read QQ messages from Windows notifications"), &g_Config.m_QmHudIslandQq) &&
+		Flow.Input() && !Ui()->RenderOnly())
+	{
+		if(g_Config.m_QmHudIslandQq)
+			Qq.RequestAccess();
+		else
+			Qq.Stop();
+	}
+	if(const auto QqRows = SettingsDependentRows::Reveal("island-qq", this, Flow, g_Config.m_QmHudIslandQq))
+	{
+		CUIRect Row;
+		if(Flow.Control("island-qq-access", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			using EAccess = QmIslandMessages::CQqNotifications::EAccess;
+			const char *pStatus;
+			switch(Qq.Access())
+			{
+			case EAccess::ALLOWED: pStatus = Localize("Only new QQ notifications appear in game"); break;
+			case EAccess::DENIED: pStatus = Localize("Allow notification access in Windows settings"); break;
+			case EAccess::UNAVAILABLE: pStatus = Localize("Windows notification access is unavailable"); break;
+			default: pStatus = Localize("Waiting for notification access…"); break;
+			}
+			RenderQmHudLabel("island-qq-access", &Row, pStatus, CurrentSettingsContentMetrics().m_BodySize);
+		}
+	}
+#endif
 	float SectionReveal = 0.0f;
 	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
 		return;
@@ -243,35 +285,39 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		CUIRect Row;
 		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
 	};
-	// 音乐 Hook 开关：同一时间只能启用一个，点开其中一个时自动关闭其余。
-	// 遍历 QmMusicHookRegistry 而非硬编码 Netease/Soda，新增 Hook 只需在注册表登记即自动覆盖。
-	size_t HookCount = 0;
-	const SQmMusicHookEntry *apHooks = QmMusicHookRegistry(&HookCount);
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsEnable, "Enable lyrics", Localize("Enable lyrics"), &g_Config.m_QmLyricsEnable);
+	const auto LyricsRows = SettingsDependentRows::Reveal("lyrics-enabled", this, Flow, g_Config.m_QmLyricsEnable != 0);
+	if(!LyricsRows)
+		return;
+
+	const float SubGap = ui_token::settings::SubRowGap(LineSpacing);
+	DeclaredCheckbox(Content, LineHeight, SubGap, &g_Config.m_QmLyricsFollowMusicApp, "Follow the running music app", Localize("Follow the running music app"), &g_Config.m_QmLyricsFollowMusicApp);
+	size_t HookCount;
+	const auto *pHooks = QmMusicHookRegistry(&HookCount);
+	auto Active = GameClient()->m_MusicAppWatcher.ActiveSource();
 	for(size_t i = 0; i < HookCount; ++i)
 	{
-		const SQmMusicHookEntry &Hook = apHooks[i];
-		const bool Changed = DeclaredCheckbox(Content, LineHeight, LineSpacing, Hook.m_pEnableConfig, Hook.m_pSettingsTextId, Localize(Hook.m_pSettingsText), Hook.m_pEnableConfig);
-		if(Changed && *Hook.m_pEnableConfig != 0)
+		const auto &Hook = pHooks[i];
+		// 自动跟随时也用配置地址作为稳定控件标识，只有玩家手选时才改写保存的来源。
+		int Checked = Active == Hook.m_Source;
+		if(DeclaredCheckbox(Content, LineHeight, SubGap, Hook.m_pEnableConfig, Hook.m_pSettingsTextId, Localize(Hook.m_pSettingsText), &Checked) &&
+			Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
 		{
-			// 互斥：打开一个 Hook 时自动关闭其余 Hook。
+			g_Config.m_QmLyricsFollowMusicApp = 0;
+			Active = Checked ? Hook.m_Source : EQmMusicSource::NONE;
 			for(size_t j = 0; j < HookCount; ++j)
-			{
-				if(j != i)
-					*apHooks[j].m_pEnableConfig = 0;
-			}
+				*pHooks[j].m_pEnableConfig = pHooks[j].m_Source == Active;
 		}
 	}
-	// 兜底：配置被外部直接改成多个 Hook 同时开启时，保留第一个，关闭其余。
-	int FirstEnabled = -1;
-	for(size_t i = 0; Flow.Input() && !Ui()->RenderOnly() && i < HookCount; ++i)
+
+	CUIRect Preview;
+	if(Flow.Control("qm-world-lyrics-preview", LineHeight * 4.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
+		Flow.Drawing() && !PrewarmOnly && !Ui()->DrawingSuppressed() && g_Config.m_QmLyricsEnable)
 	{
-		if(*apHooks[i].m_pEnableConfig != 0)
-		{
-			if(FirstEnabled == -1)
-				FirstEnabled = (int)i;
-			else
-				*apHooks[i].m_pEnableConfig = 0;
-		}
+		Preview.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+		Ui()->ClipEnable(&Preview);
+		GameClient()->m_LyricsPresentation.RenderWorldLyricsPreview(Preview);
+		Ui()->ClipDisable();
 	}
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
 		{
@@ -315,7 +361,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);
 	}
-	if(const auto KugouActionsRows = SettingsDependentRows::Reveal("kugou-actions", this, Flow, g_Config.m_QmKugouHookEnable != 0))
+	if(const auto KugouActionsRows = SettingsDependentRows::Reveal("kugou-actions", this, Flow, Active == EQmMusicSource::KUGOU))
 	{
 		CUIRect Row, SetupButton, RestoreButton;
 		if(Flow.Control("hud-lyrics-kugou-actions", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -333,7 +379,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 				GameClient()->m_MusicLyricsIntegration.RunKugouSetup(Restore);
 		}
 	}
-	if(const auto HookStatusRows = SettingsDependentRows::Reveal("hook-status", this, Flow, g_Config.m_QmKugouHookEnable != 0 || g_Config.m_QmQQMusicHookEnable != 0))
+	if(const auto HookStatusRows = SettingsDependentRows::Reveal("hook-status", this, Flow, Active == EQmMusicSource::KUGOU || Active == EQmMusicSource::QQMUSIC))
 	{
 		CUIRect Row;
 		if(Flow.Control("qmclient-music-hook-status", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -343,7 +389,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 			RenderQmHudLabel("qmclient-music-hook-status", &Row, aStatus, CurrentSettingsContentMetrics().m_BodySize);
 		}
 	}
-	if(const auto SpotifyLyricsRevealScope = SettingsDependentRows::Reveal("spotify-lyrics", this, Flow, g_Config.m_QmSpotifyEnable != 0))
+	if(const auto SpotifyLyricsRevealScope = SettingsDependentRows::Reveal("spotify-lyrics", this, Flow, Active == EQmMusicSource::SPOTIFY))
 	{
 		static CLineInput s_SpotifySpDc(g_Config.m_QmSpotifySpDc, sizeof(g_Config.m_QmSpotifySpDc));
 		CUIRect Row, LabelColumn, InputColumn;
@@ -361,7 +407,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 	}
 	// LX Music 由本机 HTTP 轮询,连接状态只能靠一行文本反馈:
 	// 端口冲突(常见于 LX 数据同步服务)与开放 API 未开启都在这里说明。
-	if(const auto LxOptionsRows = SettingsDependentRows::Reveal("lx-options", this, Flow, g_Config.m_QmLxMusicEnable != 0))
+	if(const auto LxOptionsRows = SettingsDependentRows::Reveal("lx-options", this, Flow, Active == EQmMusicSource::LX_MUSIC))
 	{
 		CUIRect Row;
 		// 开放 API 已开启时不再显示按钮:点它只会得到「已经是开启状态」。

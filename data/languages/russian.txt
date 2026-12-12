@@ -358,41 +358,14 @@
 100%
 == 100%
 
-100% Full Size
-== 100% полноразмерная
-
 128 player id <-> 64 player id map update rate
 == Частота обновления карты для ID игроков 128 <-> 64
 
-20-Key Numpad
-== 20-клавишный цифровой блок
+2D Bind Studio keyboard layout preset
+== Пресет раскладки клавиатуры в 2D Bind Studio
 
 3D background
 == 3D фон
-
-3D Bind Studio camera preset
-== Пресет камеры 3D Bind Studio
-
-3D Bind Studio keyboard layout preset
-== Пресет раскладки 3D Bind Studio
-
-3D Bind Studio keycap legend mode
-== Режим надписей на кейкапах 3D Bind Studio
-
-3D Bind Studio lighting preset
-== Пресет освещения 3D Bind Studio
-
-3D Bind Studio material finish preset
-== Пресет материала 3D Bind Studio
-
-3D Bind Studio mouse colour preset (0 = follow keyboard)
-== Пресет цвета мыши 3D Bind Studio (0 = как у клавиатуры)
-
-3D Bind Studio mouse mold preset
-== Пресет корпуса мыши 3D Bind Studio
-
-3D Bind Studio RGB lighting preset (-1 = custom)
-== Пресет RGB-подсветки 3D Bind Studio (-1 = свой)
 
 45° Aim
 == Прицел 45°
@@ -409,20 +382,11 @@
 60%
 == 60%
 
-60% Compact
-== 60% компактная
-
 75%
 == 75%
 
-75% Rotary Knob
-== 75% с поворотной ручкой
-
 80%
 == 80%
-
-80% TKL
-== 80% TKL
 
 === All Local Saves ===
 == === Все локальные сохранения ===
@@ -971,6 +935,9 @@ Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 == Разрешите доступ к микрофону в настройках системы, затем снова включите голос.
 
+Allow notification access in Windows settings
+== Разрешите доступ к уведомлениям в параметрах Windows
+
 Allow voting to kick players
 == Разрешить голосование за кик игроков
 
@@ -985,9 +952,6 @@ Allows maps to render with more detail
 
 Alpha
 == Альфа
-
-Alphas
-== Алфавитный блок
 
 Already first (none is the fixed fallback group)
 == Уже первая (none — фиксированная запасная группа)
@@ -1128,7 +1092,7 @@ Appearance of help bubbles
 == Внешний вид всплывающих подсказок
 
 Append Qia to my name after replying
-== Добавлять «Qia» в конец имени после ответа
+== Добавлять «恰» в конец моего имени после ответа
 
 Append saved word list chunk
 == Добавить сохранённый фрагмент списка слов
@@ -1602,7 +1566,7 @@ Automatically re-join team 0 after finish (only if unlocked).
 == Автоматически возвращаться в команду 0 после финиша (только если не заблокировано)
 
 Automatically reconnect when the server does not send map info after connecting
-== Автоматически переподключаться, если сервер не прислал информацию о карте после подключения
+== Автоматически переподключаться, если после подключения сервер не прислал данные карты
 
 Automatically record demos
 == Автоматически записывать демки
@@ -1644,7 +1608,7 @@ Avg %.*f   ↓ %.*f   ↑ %.*f
 == Средн. %.*f   ↓ %.*f   ↑ %.*f
 
 Avoid accidental use of the kill command after crossing the start line.
-== Предотвращать случайное использование команды kill после пересечения стартовой линии
+== Защищает от случайного выполнения команды kill после пересечения линии старта.
 
 Axiom API returned an error
 == API Axiom вернул ошибку
@@ -1804,12 +1768,6 @@ Background stroke width
 
 Background, border and title effects of the settings cards
 == Фон, рамка и заголовок карточек настроек
-
-Backlight: Off
-== Подсветка: выкл.
-
-Backlight: On
-== Подсветка: вкл.
 
 Baidu Translate
 == Перевод Baidu
@@ -2051,9 +2009,6 @@ Both
 Both sides of keyword rules must be filled
 == Обе стороны правил ключевых слов должны быть заполнены
 
-Bottom
-== Снизу
-
 Bottom left
 == Слева внизу
 
@@ -2077,9 +2032,6 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == Цвет титула в скобках: 0 = как на сервере, 1 = один цвет, 2 = радуга
-
-Breathe
-== Дыхание
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Светлый фон снижает контраст текста; держите затемнение достаточно тёмным.
@@ -2363,9 +2315,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == Ширина центральной линии (требуется qm_show_center)
 
-Ceramic White
-== Керамический белый
-
 CFG
 == CFG
 
@@ -2434,6 +2383,9 @@ Changing name to %s near finish
 
 Character effects
 == Эффекты персонажа
+
+Chasing the morning light
+== В погоне за утренним светом
 
 Chat
 == Чат
@@ -2688,7 +2640,7 @@ Choose when recording starts and how demos are named; playback speed and camera 
 == Выберите, когда начинается запись и как называются демо; скорость воспроизведения и слежение камеры настраиваются отдельно.
 
 Choose whether to lock the kill key or let it through after several quick presses.
-== Выбрать: блокировать клавишу самоубийства или разрешать её после нескольких быстрых нажатий
+== Можно заблокировать клавишу самоубийства или разрешить действие после нескольких быстрых нажатий.
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Выберите, к каким частям применять радугу; скорость и насыщенность настройте по вкусу.
@@ -3240,7 +3192,7 @@ Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
 Configure moving tile and water prediction, automatic login, and website access for Axiom.
-== Настроить предсказание движущихся тайлов и воды, автовход и доступ к сайту для Axiom
+== Настройка предсказания движения блоков и воды на Axiom, автоматического входа и доступа к сайту.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -3318,7 +3270,7 @@ Confirm quit after game end (minutes, -1 off, 0 always)
 == Подтверждение выхода после окончания игры (минуты, -1 выкл, 0 всегда)
 
 Confirm with repeated presses
-== Подтверждение повторными нажатиями
+== Подтверждать повторными нажатиями
 
 Conic Bezier
 == Коническая кривая Безье
@@ -3749,9 +3701,6 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == Включение/выключение звука сумасшедшего дробовика
 
-Cream Macaron
-== Кремовый макарун
-
 Create
 == Создать
 
@@ -3920,9 +3869,6 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == Пользовательский текст водяного знака
 
-Custom zone RGB profile for 3D Bind Studio
-== Свой профиль RGB по зонам для 3D Bind Studio
-
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3938,9 +3884,6 @@ Customize laser shape and effects
 Customize QmClient visuals and effects
 == Настроить визуальные эффекты QmClient
 
-Customize RGB lighting
-== Настроить RGB-подсветку
-
 Customize the position jump hint
 == Customize the position jump hint
 
@@ -3952,9 +3895,6 @@ Custom…
 
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == Точки обрезки могут попадать только на ключевые кадры. Меньшие значения добавляют точки и увеличивают файл; 0 — значение кодировщика по умолчанию.
-
-Cyber
-== Кибер
 
 Cycle custom Tee hue
 == Циклически менять оттенок пользовательского Tee
@@ -4785,10 +4725,10 @@ Drag to reorder; right-click or use the gear to manage
 == Перетаскивайте для изменения порядка; правый клик или шестерёнка для управления
 
 Drag to the other list to hide this option
-== Перетащите в другой список, чтобы скрыть эту опцию
+== Перетащите в другой список, чтобы скрыть этот пункт
 
 Drag to the other list to include this option
-== Перетащите в другой список, чтобы показать эту опцию
+== Перетащите в другой список, чтобы показать этот пункт
 
 Dragger Inner Color
 == Внутренний цвет драггера
@@ -4801,9 +4741,6 @@ Dragger laser outline color
 
 Dragger Outline Color
 == Внешний цвет драггера
-
-Dramatic
-== Драматичный
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == Показывает призрака в серверной позиции другого игрока для сравнения с предсказанной позицией.
@@ -5535,7 +5472,7 @@ Enable mod weapon on %d: %s
 == Включить модовое оружие на %d: %s
 
 Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
-== Включите предсказание движущихся сущностей или отображение движущихся тайлов в слое сущностей. При включённом автовходе можно отдельно указать пароли для основного аккаунта и дамми. На сайте Axiom доступны регистрация аккаунта и восстановление пароля
+== Включите предсказание движения объектов или отображение движущихся блоков на слое сущностей. При автоматическом входе можно задать отдельные пароли для основного игрока и дамми. Зарегистрироваться и восстановить пароль можно на сайте Axiom.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == Включить бэкенд MySQL вместо SQLite (возврат к sv_sqlite_file, если сервер MySQL недоступен)
@@ -5602,9 +5539,6 @@ Enable repeat function
 
 Enable replays
 == Включить повторы
-
-Enable RGB backlighting in 3D Bind Studio
-== Включить RGB-подсветку в 3D Bind Studio
 
 Enable rotation
 == Включить ротацию
@@ -6068,9 +6002,6 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == Экспериментально: при поддержке PingEx статистика ответов на пробы основного соединения определяет число копий последующих исходящих UDP-пакетов. Исходящий трафик может утроиться; потери на приёме и запоздалые копии всё ещё могут мешать.
 
-Explode
-== Разобрать
-
 EXPLORER
 == EXPLORER
 
@@ -6265,6 +6196,9 @@ Failed to save camera path
 
 Failed to save demo
 == Не удалось сохранить демозапись
+
+Failed to save highlight
+== Не удалось сохранить лучший момент
 
 Failed to save screenshot
 == Не удалось сохранить снимок экрана
@@ -6581,6 +6515,9 @@ Follow server
 Follow Tee
 == Следовать за Tee
 
+Follow the running music app
+== Следовать за запущенным музыкальным приложением
+
 Follow their clan [%s]
 == Подписаться на клан игрока [%s]
 
@@ -6839,9 +6776,6 @@ Friends only
 From
 == Откуда
 
-Front
-== Спереди
-
 Frozen color darkening
 == Затемнение цвета заморозки
 
@@ -6889,9 +6823,6 @@ Fully block enemy players
 
 Fun
 == Развлечение
-
-Function row
-== Ряд F-клавиш
 
 Game
 == Игра
@@ -7232,9 +7163,6 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == Уровень трассировки графики: 0 = выкл., 1 = периодическая сводка, 2 = сводка и медленные кадры, 3 = подробная трассировка бэкенда
 
-Graphite Grey
-== Графитовый серый
-
 Greek
 == Греческий
 
@@ -7478,6 +7406,9 @@ Hide player names in Zen Mode
 Hide projectile effects in Zen Mode
 == Скрыть эффекты обстрела в режиме дзен
 
+Hide save codes and QQ message previews
+== Скрывать коды сохранений и текст сообщений QQ
+
 Hide scoreboard
 == Скрыть таблицу очков
 
@@ -7555,6 +7486,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Выделять значение пинга
+
+Highlight save notifications
+== Уведомления о сохранении лучших моментов
+
+Highlight saved
+== Лучший момент сохранён
 
 Highlight selected players in the game world
 == Highlight selected players in the game world
@@ -8261,9 +8198,6 @@ Invite to team
 Invites are disabled
 == Приглашения отключены
 
-Isometric
-== Изометрия
-
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == Это диагностический оверлей, а не игровые данные; если он закрывает карту, уменьшите непрозрачность.
 
@@ -8349,10 +8283,10 @@ Join Tutorial Server
 == Присоединиться к обучающему серверу
 
 Join watchdog automatic reconnect attempts before giving up
-== Количество попыток автопереподключения до отказа от подключения
+== Максимальное число попыток автоматического переподключения при входе на сервер
 
 Join watchdog timeout before reconnecting (milliseconds)
-== Тайм-аут контроля подключения перед переподключением (миллисекунды)
+== Время ожидания при входе на сервер до повторного подключения (мс)
 
 Join, version, rules, and help messages stay in chat instead of popups
 == Сообщения о входе, версии, правилах и помощи остаются в чате, а не всплывают
@@ -8619,7 +8553,7 @@ Laser fire
 == Выстрел лазера
 
 Laser glow intensity (0-80)
-== Интенсивность свечения лазера (0–80)
+== Интенсивность свечения лазера (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == Полупрозрачность лазера (0=полностью прозрачный, 100=непрозрачный)
@@ -8750,9 +8684,6 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == Покинуть сеанс поз
 
-Left FPS Keypad
-== Левый игровой кейпад
-
 Left jump
 == Левый прыжок
 
@@ -8818,9 +8749,6 @@ LibreTranslate endpoint
 
 Light
 == Лёгкий
-
-Lilac Dream
-== Сиреневый сон
 
 Limit cursor to game window
 == Ограничить курсор окном игры
@@ -9419,9 +9347,6 @@ Match by
 Match ghost by map version instead of map name
 == Сопоставлять ghost по версии карты, а не по имени карты
 
-Match keyboard
-== Как у клавиатуры
-
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == Сохранять ширину текста равной основной части динамического острова без дополнительных островков
 
@@ -9753,7 +9678,7 @@ Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 =
 == Только для мобильных: при следующем запуске скопировать отчёт о сбое в Downloads/QmClient (0 = оставить в песочнице приложения)
 
 Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
-== Только на мобильных устройствах: использовать это устройство как клиент наблюдателя (автовход в наблюдатели, игнорирование игрового ввода, мобильное управление наблюдателем). Применяется сразу
+== Только для мобильных устройств. Клиент автоматически переходит в наблюдатели, игнорирует игровые команды ввода и включает мобильное управление наблюдением. Изменения вступают в силу сразу.
 
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == Камера мобильного наблюдателя: 0=джойстик, 1=перетаскивание
@@ -9778,9 +9703,6 @@ Modern terminal
 
 Modified
 == Изменённые
-
-Modifiers
-== Модификаторы
 
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == Модули привязываются к краям экрана, центральным линиям и другим модулям HUD при перетаскивании
@@ -10165,9 +10087,6 @@ Nameplates
 
 Native scale (1.0)
 == Нативный масштаб (1.0)
-
-Navigation
-== Навигация
 
 Need to have started the map to swap with a player.
 == Необходимо начать карту, чтобы обменяться с игроком.
@@ -10709,11 +10628,11 @@ Notification hold time
 Notification text size
 == Размер текста уведомления
 
+Notify me when I'm the last unfrozen player
+== Сообщать, когда все, кроме меня, заморожены
+
 Notify when friends come online
 == Уведомлять, когда друзья заходят в игру
-
-Notify when only one tee is still alive
-== Уведомлять, когда остался только один ти
 
 Notify when someone highlights you
 == Уведомлять, когда кто-то выделяет вас
@@ -10744,9 +10663,6 @@ NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; us
 
 o = Send rate
 == o = Скорость отправки
-
-Obsidian Black
-== Обсидиановый чёрный
 
 Off
 == Выкл
@@ -10825,6 +10741,9 @@ Only count unfrozen Tees in Gores ahead/behind panel
 
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Затрагивает только свободное наблюдение, не обычную игру; плавность 0 возвращает мгновенный отклик.
+
+Only new QQ notifications appear in game
+== В игре видны только новые уведомления QQ
 
 Only save ghost if better than previous record
 == Сохранять призрак только в том случае, если он лучше предыдущего рекорда
@@ -10936,9 +10855,6 @@ Open settings
 
 Open spectator mode selector
 == Открыть выбор режима наблюдателя
-
-Open standalone 3D bind editor workspace
-== Открыть отдельную 3D-мастерскую привязок клавиш
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Откройте карточку и включите только нужные элементы; каждая опция поясняет, что она рисует.
@@ -11282,9 +11198,6 @@ Paste friend code
 Paste sp_dc from Spotify web cookies
 == Вставьте sp_dc cookie из браузера
 
-Pastel Rainbow
-== Пастельная радуга
-
 Path must stay inside qm_bind/
 == Путь должен оставаться внутри qm_bind/
 
@@ -11463,7 +11376,7 @@ Pie menu opening and closing effects
 == Эффекты открытия и закрытия кругового меню
 
 Pie menu preview
-== Предпросмотр пи-меню
+== Предпросмотр кругового меню
 
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Список имён кругового меню (| разделяет пункты; основной,дамми меняет оба имени)
@@ -12036,7 +11949,7 @@ Press a key…
 == Нажмите клавишу…
 
 Press Ctrl+Z to undo and Ctrl+Y to redo
-== Нажмите Ctrl+Z, чтобы отменить, и Ctrl+Y, чтобы повторить
+== Нажмите Ctrl+Z, чтобы отменить действие, или Ctrl+Y, чтобы повторить
 
 Press ESC to close. Watch the scale-in spring on open.
 == Нажмите ESC, чтобы закрыть. Посмотрите на пружинное масштабирование при открытии.
@@ -12051,7 +11964,7 @@ Press window
 == Окно нажатий
 
 Press your kill key %d times quickly to confirm
-== Нажмите клавишу самоубийства %d раз быстро, чтобы подтвердить
+== Для подтверждения быстро нажмите клавишу самоубийства %d раз
 
 Pressed hammer icon color
 == Цвет значка зажатого молота
@@ -12087,10 +12000,10 @@ Pressed: Something hookable
 == При нажатии: Зацепляемое
 
 Presses needed to confirm a kill (at most 0.5 seconds between presses)
-== Число нажатий для подтверждения самоубийства (не более 0.5 секунды между нажатиями)
+== Число нажатий для подтверждения самоубийства (интервал не более 0,5 с)
 
 Presses to confirm
-== Нажатий для подтверждения
+== Число нажатий для подтверждения
 
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == Повторное нажатие клавиши выходит из разделения, и оба Tee возвращаются в команду, заданную в настройке команды при выходе из соло-разделения.
@@ -12363,7 +12276,7 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 == Переопределение профиля ProRes: -1=авто (4444 для 4:4:4, иначе HQ), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
 Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
-== Защита от случайного использования команды kill после пересечения стартовой линии. Сброс быстрой тренировки имеет приоритет
+== Защищает от случайного выполнения команды kill после пересечения линии старта. Сброс в режиме быстрой тренировки имеет приоритет.
 
 Protect names and skins while streaming
 == Защищать имена и скины во время стрима
@@ -12378,7 +12291,7 @@ Protection on key
 == Клавиша включения защиты
 
 Protection only applies after crossing the start line. Fast practice still resets normally.
-== Защита действует только после пересечения стартовой линии. Быстрая тренировка по-прежнему сбрасывается как обычно
+== Защита действует только после пересечения линии старта. Сброс в режиме быстрой тренировки работает как обычно.
 
 PTT release delay (ms)
 == Задержка отпускания PTT (мс)
@@ -12524,6 +12437,9 @@ QQ Music hook heartbeat timeout (milliseconds)
 QQ Music hook helper path (empty=beside QmClient)
 == Путь к помощнику QQ Music Hook (пусто = рядом с QmClient)
 
+QQ received a new message
+== Новое сообщение в QQ
+
 Quads are used for background decoration
 == Квады используются для фонового декора
 
@@ -12655,9 +12571,6 @@ Rainbow speed percent (50=half speed, 200=double)
 
 Rainbow Tees
 == Радужные ти
-
-Rainbow Wave
-== Радужная волна
 
 Rainbow weapons
 == Радужное оружие
@@ -12793,6 +12706,9 @@ Ratio
 
 Ratio threshold for local target language detection
 == Порог доли распознавания локального целевого языка
+
+Read QQ messages from Windows notifications
+== Читать сообщения QQ из уведомлений Windows
 
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 == Проверьте список и нажмите применить рекомендуемое оформление Qm; если шрифта нет, панель сообщит об этом, а текущие шрифты останутся.
@@ -12933,7 +12849,7 @@ Region
 == Регион
 
 Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
-== Сначала зарегистрируйтесь на сайте Axiom, затем вводите пароли. Используйте предсказание движущихся сущностей на Axiom и отключайте его при проблемах
+== Зарегистрируйтесь на сайте Axiom, прежде чем вводить пароли. Используйте предсказание движения объектов на Axiom и отключите его при возникновении проблем.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == Зарегистрировать сервер на мастер-сервере для публичного списка, принимает разделённые запятыми протоколы, например 'ipv4,ipv6'
@@ -13403,9 +13319,6 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Сбросить все или одну переменную тюнинга до значения по умолчанию
 
-Reset camera view
-== Сбросить вид камеры
-
 Reset chat on escape
 == Сбрасывать чат при нажатии Escape
 
@@ -13523,11 +13436,11 @@ Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
 == Восстановление сохранения %d: основной '%s', дамми '%s'.
 
+Restoring save %d…
+== Загрузка сохранения %d…
+
 Results include cards on other pages; the tab switches automatically.
 == В результатах есть карточки с других страниц; вкладка переключается автоматически.
-
-Retro Beige
-== Ретро-бежевый
 
 Retry
 == Повторить
@@ -13579,9 +13492,6 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == Откатить мир практики
-
-RGB
-== RGB
 
 Rifle
 == Винтовка
@@ -13718,12 +13628,6 @@ Run server
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Запускает вашу личную копию карты, а сервер оставляет вашего настоящего ти на месте входа; в комплекте таймер забега и привязки команд практики.
 
-Sakura
-== Сакура
-
-Sakura Pink
-== Нежная сакура
-
 Same as "vote no"
 == То же, что и "vote no"
 
@@ -13760,6 +13664,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Сохранить и привязать
 
+Save and restore notifications
+== Уведомления о сохранении и загрузке
+
 Save asset before closing?
 == Сохранить ресурс перед закрытием?
 
@@ -13775,6 +13682,9 @@ Save changes
 Save changes back to this preset
 == Сохранить изменения в этот пресет
 
+Save details hidden
+== Данные сохранения скрыты
+
 Save drawings to a given csv file (defaults to map name)
 == Сохранить рисунки в указанный CSV-файл (по умолчанию имя карты)
 
@@ -13786,6 +13696,9 @@ Save ghost
 
 Save last %d min
 == Сохранить последние %d мин
+
+Save loaded
+== Сохранение загружено
 
 Save loaded; local record removed.
 == Сохранение загружено, локальная запись удалена.
@@ -13804,6 +13717,9 @@ Save replay of best time per game
 
 Save restore dismissed.
 == Восстановление сохранения отменено.
+
+Save restore not confirmed
+== Загрузка сохранения не подтверждена
 
 Save restore stopped without confirming success. The local record was kept.
 == Успешная загрузка не подтверждена, восстановление остановлено. Локальная запись сохранена.
@@ -13849,6 +13765,12 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == Файл сохранений
+
+Saves on this map · %d
+== Сохранений на карте · %d
+
+Saves on this map · %d · /qm yes to restore
+== Сохранений на карте · %d · /qm yes для загрузки
 
 Saving draft
 == Сохранение черновика
@@ -14259,7 +14181,7 @@ Separate Dynamic Island
 == Отделить от Dynamic Island
 
 Separate enter and leave keys
-== Раздельные клавиши входа и выхода
+== Разные клавиши для входа и выхода
 
 Separate with commas
 == Разделяйте запятыми
@@ -15167,9 +15089,6 @@ Show ninja skin
 Show notification bar advanced settings
 == Показывать расширенные настройки панели уведомлений
 
-Show notification when only one Tee alive
-== Показывать уведомление, когда жив только один Tee
-
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Показывать количество замороженных Tee в команде (0=Выкл, 1=Показать активного Tee, 2=Показать замороженного Tee)
 
@@ -15746,9 +15665,6 @@ Shut down
 Shutdown server when empty
 == Выключать сервер, когда он пуст
 
-Side
-== Сбоку
-
 Silent disconnect
 == Тихое отключение
 
@@ -16043,9 +15959,6 @@ SodaMusic hook helper path (empty=beside QmClient)
 Soft
 == Мягко
 
-Soft Day
-== Мягкий дневной
-
 Soft reveal
 == Плавное проявление
 
@@ -16074,7 +15987,7 @@ Solo split key
 == Клавиша соло-разделения
 
 Solo split key layout (0: one key, 1: separate enter and leave keys)
-== Раскладка клавиш соло-разделения (0: одна клавиша, 1: раздельные клавиши входа и выхода)
+== Клавиши соло-разделения (0 = одна клавиша, 1 = разные клавиши для входа и выхода)
 
 Solo split leave key
 == Клавиша выхода из соло-разделения
@@ -16406,9 +16319,6 @@ Start skin queue from a random position when entering a map
 Statboard
 == Статистика
 
-Static
-== Статично
-
 Statistics
 == Статистика
 
@@ -16589,9 +16499,6 @@ Strong Weak Hook
 Stuck input display scope
 == Область отображения
 
-Studio
-== Студия
-
 Style
 == Стиль
 
@@ -16742,9 +16649,6 @@ Switching back to default output
 Sync remote stats
 == Синхронизировать удаленную статистику
 
-Sync underglow
-== Синхр. нижнюю подсветку
-
 Sync Workshop Assets
 == Синхронизировать ресурсы Мастерской
 
@@ -16777,12 +16681,6 @@ System prompt text color
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: применить · вверх/вниз: выбор
-
-Tactical
-== Тактический
-
-Tactical Olive
-== Тактический оливковый
 
 Take a screenshot
 == Сделать скриншот
@@ -16909,6 +16807,12 @@ Team save in progress. You'll be able to load with '/load %s'
 
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
 == Сохранение команды выполняется. Вы сможете загрузиться с помощью '/load %s' в случае успеха или '/load %s' в случае неудачи
+
+Team saved
+== Команда сохранена
+
+Team saved · /load %s
+== Команда сохранена · /load %s
 
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 == Команда успешно сохранена %s. Соединение с базой данных не удалось, используется сгенерированный код сохранения во избежание коллизий. Используйте '/load %s' на %s для продолжения
@@ -17214,7 +17118,7 @@ The auth level you need to tele others
 == Уровень прав, необходимый для телепортации других игроков
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
-== Задержка автовключения начинается при входе на карту. Сброс быстрой тренировки и серверные команды по-прежнему работают
+== Отсчёт до автоматического включения начинается при входе на карту. Сброс в режиме быстрой тренировки и команды сервера по-прежнему доступны.
 
 The bind menu is full.
 == Меню биндов заполнено.
@@ -17657,9 +17561,6 @@ Timestamp
 Tiny Tee Size
 == Размер мини-ти
 
-Titanium Silver
-== Титановое серебро
-
 Title
 == Заголовок
 
@@ -17906,9 +17807,6 @@ Tooltip preview
 Tooltips
 == Подсказки
 
-Top
-== Сверху
-
 Top left
 == Слева вверху
 
@@ -18051,10 +17949,10 @@ Treat this device as a spectator client
 == Использовать это устройство как клиент наблюдателя
 
 Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
-== Использовать это устройство как клиента только для наблюдения: автовход в наблюдатели, игнорирование игрового ввода, мобильное управление наблюдателем. Применяется сразу
+== Клиент на этом устройстве работает только в режиме наблюдения. Он автоматически переходит в наблюдатели, игнорирует игровые команды ввода и использует мобильное управление наблюдением. Изменения вступают в силу сразу.
 
 Treats this phone or tablet as a spectator-only client.
-== Использует этот телефон или планшет как клиента только для наблюдения.
+== Использовать телефон или планшет только для наблюдения.
 
 Trigger key
 == Клавиша вызова
@@ -18108,7 +18006,7 @@ Tuning parameter
 == Параметр настройки
 
 Turn it off to play normally; the switch applies immediately without restarting the client.
-== Выключите, чтобы играть как обычно; переключатель применяется сразу без перезапуска клиента
+== Отключите, чтобы играть как обычно. Настройка применяется сразу, без перезапуска клиента.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Отключите «Показывать призрак основного мира», чтобы скрыть всех Tee сервера, включая других игроков. Когда этот параметр включён, их видимость можно менять ползунком непрозрачности. Чтобы назначить клавиши командам из меню тренировки, откройте «Быстрая тренировка» в разделе «Управление».
@@ -18180,7 +18078,7 @@ Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow h
 == Включите Свечение Tee команды и задайте интенсивность свечения и размер ореола; Свечение команды 0 отвечает за игроков без команды.
 
 Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
-== Включите «Использовать это устройство как клиент наблюдателя» в разделе Настройки — Управление; клиент автоматически войдёт в наблюдатели, будет игнорировать игровой ввод и покажет мобильное управление наблюдателем
+== В разделе «Настройки → Управление» включите «Использовать это устройство как клиент наблюдателя». Клиент автоматически перейдёт в наблюдатели, будет игнорировать игровые команды ввода и покажет мобильные элементы управления наблюдением.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == Включите анимацию смены оружия или переворот при перезарядке, выберите диапазон анимации и настройте длительность, дистанцию и поворот.
@@ -18511,9 +18409,6 @@ Unlimited
 
 Unload the rank ghost
 == Выгрузить ghost ранга
-
-Unlock
-== Разблокировать
 
 Unlock a team
 == Разблокировать команду
@@ -19151,6 +19046,9 @@ Waiting for local server to start…
 Waiting for local server to stop…
 == Ожидание остановки локального сервера…
 
+Waiting for notification access…
+== Ожидание разрешения на доступ к уведомлениям…
+
 Waiting for snapshot
 == Ожидание снимка
 
@@ -19184,9 +19082,6 @@ War List
 Warlist
 == Список врагов
 
-Warm Desk
-== Тёплый стол
-
 Warmup
 == Разминка
 
@@ -19199,9 +19094,6 @@ Warn about team balance
 Warning
 == Предупреждение
 
-WASD
-== WASD
-
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == Следит за списком друзей и сообщает, когда друг заходит в сеть или на вашу карту; есть необязательное авто-приветствие.
 
@@ -19213,9 +19105,6 @@ Watermark editor
 
 Watermark position
 == Положение водяного знака
-
-Wave
-== Волна
 
 Weak hook
 == Слабый крюк
@@ -19501,6 +19390,9 @@ Windowed borderless
 
 Windowed fullscreen
 == Оконный полноэкранный
+
+Windows notification access is unavailable
+== Нет доступа к уведомлениям Windows
 
 Winter theme
 == Зима
@@ -19853,8 +19745,8 @@ You're not in a team with /practice turned on. Note that you can't earn a rank w
 You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
 == Вы играете на локальном сервере, так как не удалось найти онлайн учебный сервер.\n\nВаша запись будет сохранена только локально.
 
-You're the last one!
-== Ты последний!
+You're the last unfrozen player!
+== Все, кроме тебя, заморожены!
 
 Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.
 == Аккаунт — это ваше имя в игре. Сначала зарегистрируйте его на сайте Axiom. Укажите зарегистрированные пароли основного аккаунта и дамми. Эта настройка не регистрирует аккаунты.
@@ -20103,30 +19995,6 @@ Train
 [Bind keyboard key]
 Menu
 == Клавиша меню
-
-[Bind Studio legend]
-CFG
-== Имена CFG
-
-[Bind Studio legend]
-Minimal
-== Миним.
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== Показывать имена клавиш DDNet для .cfg-скриптов
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== Показывать основные символы, Shift-знаки и привязанные команды
-
-[Bind Studio legend]
-Show minimal primary legends only
-== Показывать только минимальные основные символы
-
-[Bind Studio legend]
-Standard
-== Обыч.
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

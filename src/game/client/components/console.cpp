@@ -2474,13 +2474,13 @@ void CGameConsole::OnRender()
 				if(SelectionRange)
 				{
 					SelectionCursor.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
-					SelectionCursor.m_SelectionStart = SelectionRange->m_Start;
-					SelectionCursor.m_SelectionEnd = SelectionRange->m_End;
+					SelectionCursor.m_SelectionStart = static_cast<int>(str_utf8_offset_chars_to_bytes(pText, SelectionRange->m_Start));
+					SelectionCursor.m_SelectionEnd = static_cast<int>(str_utf8_offset_chars_to_bytes(pText, SelectionRange->m_End));
 				}
 				if(CaretCharacter)
 				{
 					SelectionCursor.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_SET;
-					SelectionCursor.m_CursorCharacter = *CaretCharacter;
+					SelectionCursor.m_CursorCharacter = static_cast<int>(str_utf8_offset_chars_to_bytes(pText, *CaretCharacter));
 				}
 				TextRender()->TextEx(&SelectionCursor, pText);
 				const CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
@@ -2497,8 +2497,8 @@ void CGameConsole::OnRender()
 				LinkCursor.m_Flags = 0;
 				LinkCursor.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
 				LinkCursor.m_RenderSelection = false;
-				LinkCursor.m_SelectionStart = Range.m_StartChar;
-				LinkCursor.m_SelectionEnd = Range.m_EndChar;
+				LinkCursor.m_SelectionStart = Range.m_StartByte;
+				LinkCursor.m_SelectionEnd = Range.m_EndByte;
 				TextRender()->TextEx(&LinkCursor, pText);
 				// 使用实际换行后的链接矩形，空白处不会被最近字符的光标吸附误判。
 				const bool LinkHovered = !SettingsOpen && QmConsoleText::ShouldHighlightLinkHover(CtrlPressed, LinkCursor.m_vSelectionQuads, LinkHoverMouse);

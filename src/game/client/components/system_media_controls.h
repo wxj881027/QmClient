@@ -270,9 +270,9 @@ namespace SystemMediaControls
 		return {(Width - Side) / 2, (Height - Side) / 2, Side};
 	}
 
-	inline bool AnyMediaSourceEnabled(bool SmtcEnabled, bool NeteaseHookEnabled)
+	inline bool AnyMediaSourceEnabled(bool SmtcEnabled, bool LyricsSourceEnabled)
 	{
-		return SmtcEnabled || NeteaseHookEnabled;
+		return SmtcEnabled || LyricsSourceEnabled;
 	}
 
 	struct SAlbumArtGradient

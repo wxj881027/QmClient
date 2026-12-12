@@ -694,19 +694,6 @@ TEST(QmCatalogSearch, AliasNavigationUsesTheSavedLocationOfItsEditableCard)
 	EXPECT_STREQ(It->m_Target.m_pTab, "function");
 }
 
-TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)
-{
-	qm_card_order::CModel Model;
-	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	const auto Results = qm_card_registry::SearchCards("歌词", Model);
-	const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
-		return std::string(Result.m_pStableId) == "qm:lyrics";
-	});
-	ASSERT_NE(It, Results.end());
-	EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
-	EXPECT_STREQ(It->m_Target.m_pStableId, "qm:lyrics");
-}
-
 TEST(QmCatalogSearch, RemovedFavoriteMapsCardHasNoSearchMetadata)
 {
 	const qm_card_registry::SCardSettingSearch *pSettings = nullptr;
@@ -745,6 +732,21 @@ namespace
 	}
 }
 
+TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	ExpectSearchRow(Model, "qm_lyrics_enable", "qm:lyrics", "Enable lyrics");
+	ExpectSearchRow(Model, "qm_lyrics_follow_music_app", "qm:lyrics", "Follow the running music app");
+	const auto Results = qm_card_registry::SearchCards("歌词", Model);
+	const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+		return std::string(Result.m_pStableId) == "qm:lyrics";
+	});
+	ASSERT_NE(It, Results.end());
+	EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
+	EXPECT_STREQ(It->m_Target.m_pStableId, "qm:lyrics");
+}
+
 TEST(QmCatalogSearch, ChineseAbbreviationsKeepTheMatchingRows)
 {
 	qm_card_order::CModel Model;
@@ -754,6 +756,14 @@ TEST(QmCatalogSearch, ChineseAbbreviationsKeepTheMatchingRows)
 	ExpectSearchRow(Model, "聊天背景", "deck:appearance-chat-settings", "Chat background color");
 	ExpectSearchRow(Model, "显示聊天框滚动条", "deck:appearance-chat-settings", "Show chat scrollbar");
 	ExpectSearchRow(Model, "滚动条位置", "deck:appearance-chat-settings", "Scrollbar position");
+}
+
+TEST(QmCatalogSearch, NameplateDistanceAndCommandFindTheAlwaysVisibleSwitch)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	for(const char *pQuery : {"始终显示铭牌", "准星距离", "cl_nameplates_always"})
+		ExpectSearchRow(Model, pQuery, "deck:appearance-name-plate-settings", "cl_nameplates_always");
 }
 
 TEST(QmCatalogSearch, PinyinUsesLocalizedLabelsAndAliases)

@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_QMUI_QMCONSOLEUI_H
 #define GAME_CLIENT_QMUI_QMCONSOLEUI_H
 
+#include <base/str.h>
+
 #include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiSurfaceText.h>
@@ -289,6 +291,7 @@ namespace QmConsoleUi
 			Cursor.m_LineWidth = m_LineWidth;
 			Cursor.m_MaxLines = MaxLines;
 			Cursor.m_LineSpacing = m_LineSpacing;
+			Cursor.m_UseByteOffsets = true;
 			return Cursor;
 		}
 
@@ -300,7 +303,7 @@ namespace QmConsoleUi
 			Hit.m_RenderCursor = false;
 			Hit.m_ReleaseMouse = Mouse;
 			TextRender.TextEx(&Hit, pText);
-			return std::max(0, Hit.m_CursorCharacter);
+			return Hit.m_CursorCharacter > 0 && pText != nullptr ? static_cast<int>(str_utf8_offset_bytes_to_chars(pText, Hit.m_CursorCharacter)) : 0;
 		}
 	};
 

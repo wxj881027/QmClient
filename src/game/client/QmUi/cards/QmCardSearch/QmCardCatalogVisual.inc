@@ -162,6 +162,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_streamer[] = {
+		{Localizable("Hide save codes and QQ message previews"), "cl_streamer_mode", "隐藏存档码 QQ 消息预览 通知隐私 主播模式"},
 		{Localizable("Filter sensitive words"), nullptr, "过滤内置敏感词 屏蔽词 反规避"},
 		{nullptr, "qm_streamer_filter_words", nullptr},
 		{nullptr, "qm_streamer_words_file", "文件词表 读取文件 外部词库"},
