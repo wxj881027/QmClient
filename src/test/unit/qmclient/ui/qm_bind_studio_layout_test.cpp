@@ -1,5 +1,6 @@
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/components/qmclient/bind_key_guide.h>
 #include <game/client/components/qmclient/bind_keyboard_2d.h>
 #include <game/client/components/qmclient/bind_keyboard_2d_blur.h>
 #include <game/client/components/qmclient/bind_keyboard_2d_keycap.h>
@@ -43,213 +44,26 @@ TEST(QmBindStudioLayout, StudioTokensStayMoreCompactThanSettingsMetrics)
 	EXPECT_LT(StudioMetrics.m_SmallSize, SettingsMetrics.m_SmallSize);
 	EXPECT_LT(StudioMetrics.m_HeadlineSize, SettingsMetrics.m_HeadlineSize);
 	EXPECT_LT(StudioMetrics.m_LineHeight, SettingsMetrics.m_LineHeight);
-	EXPECT_LT(ui_token::bind_studio::TOP_ISLAND_WIDTH_COMPACT, ui_token::bind_studio::TOP_ISLAND_WIDTH_EXPANDED);
-	EXPECT_LT(ui_token::bind_studio::BOTTOM_ISLAND_WIDTH_COMPACT, ui_token::bind_studio::BOTTOM_ISLAND_WIDTH_EXPANDED);
-	EXPECT_LT(ui_token::bind_studio::ISLAND_HEIGHT_COMPACT, ui_token::bind_studio::BOTTOM_ISLAND_HEIGHT_EXPANDED);
 }
 
-TEST(QmBindStudioLayout, FloatingIslandsStayWithinBoundsAndNeverOverlapAcrossExtremeResolutions)
-{
-	constexpr CUIRect aScreens[] = {
-		{0.0f, 0.0f, 800.0f, 600.0f},
-		{0.0f, 0.0f, 1066.67f, 600.0f},
-		{0.0f, 0.0f, 1920.0f, 1080.0f},
-		{0.0f, 0.0f, 2560.0f, 1440.0f},
-		{0.0f, 0.0f, 3840.0f, 2160.0f},
-	};
-	constexpr float aProgress[] = {0.0f, 0.5f, 1.0f};
-
-	for(const CUIRect &Screen : aScreens)
-	{
-		const float Scale = qm_bind_studio::ResolveBindStudioScale(Screen.w);
-		for(const float TopP : aProgress)
-		{
-			for(const float BotP : aProgress)
-			{
-				for(const float DrawerP : aProgress)
-				{
-					const auto Layout = qm_bind_studio::ComputeBindStudioLayout(
-						Screen, Scale, TopP, BotP, DrawerP, Screen.x + Screen.w * 0.5f, Screen.y + Screen.h * 0.5f, 1.0f);
-					EXPECT_TRUE(RectInsideScreen(Layout.m_TopLeftSubIsland, Screen));
-					EXPECT_TRUE(RectInsideScreen(Layout.m_TopIsland, Screen));
-					EXPECT_TRUE(RectInsideScreen(Layout.m_TopSubIsland, Screen));
-					EXPECT_TRUE(RectInsideScreen(Layout.m_BottomIsland, Screen));
-					EXPECT_TRUE(RectInsideScreen(Layout.m_RightCollapsedTab, Screen));
-					EXPECT_FALSE(RectsOverlap(Layout.m_TopLeftSubIsland, Layout.m_TopIsland));
-					EXPECT_FALSE(RectsOverlap(Layout.m_TopLeftSubIsland, Layout.m_TopSubIsland));
-					EXPECT_FALSE(RectsOverlap(Layout.m_TopLeftSubIsland, Layout.m_BottomIsland));
-					EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_TopSubIsland));
-					EXPECT_FALSE(RectsOverlap(Layout.m_TopSubIsland, Layout.m_BottomIsland));
-					EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_BottomIsland));
-					if(DrawerP >= 0.99f)
-					{
-						EXPECT_TRUE(RectInsideScreen(Layout.m_RightDrawer, Screen));
-						EXPECT_FALSE(RectsOverlap(Layout.m_TopLeftSubIsland, Layout.m_RightDrawer));
-						EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_RightDrawer));
-						EXPECT_FALSE(RectsOverlap(Layout.m_TopSubIsland, Layout.m_RightDrawer));
-						EXPECT_FALSE(RectsOverlap(Layout.m_BottomIsland, Layout.m_RightDrawer));
-					}
-					else if(DrawerP <= 0.01f)
-					{
-						EXPECT_FALSE(RectsOverlap(Layout.m_TopLeftSubIsland, Layout.m_RightCollapsedTab));
-						EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_RightCollapsedTab));
-						EXPECT_FALSE(RectsOverlap(Layout.m_TopSubIsland, Layout.m_RightCollapsedTab));
-						EXPECT_FALSE(RectsOverlap(Layout.m_BottomIsland, Layout.m_RightCollapsedTab));
-					}
-				}
-			}
-		}
-	}
-}
-
-TEST(QmBindStudioLayout, HoverRevealPinAndActiveInputControlDrawerAndIslandTargets)
-{
-	const CUIRect Screen{0.0f, 0.0f, 1066.67f, 600.0f};
-	const float Scale = qm_bind_studio::ResolveBindStudioScale(Screen.w);
-	const auto IdleLayout = qm_bind_studio::ComputeBindStudioLayout(Screen, Scale, 0.0f, 0.0f, 0.0f, 500.0f, 300.0f);
-	EXPECT_FALSE(IdleLayout.m_PointerOccludes3D);
-
-	qm_bind_studio::SChromeState Chrome;
-	const auto IdleTargets = qm_bind_studio::EvaluateBindStudioTargets(Screen, Scale, Chrome, IdleLayout, 500.0f, 300.0f, false, false, false);
-	EXPECT_FALSE(IdleTargets.m_TopExpanded);
-	EXPECT_FALSE(IdleTargets.m_BottomExpanded);
-	EXPECT_FALSE(IdleTargets.m_DrawerVisible);
-
-	// 悬停顶部、底部与右侧唤醒带，分别展开对应模块
-	const auto TopHover = qm_bind_studio::EvaluateBindStudioTargets(Screen, Scale, Chrome, IdleLayout, Screen.w * 0.5f, 12.0f, false, false, false);
-	EXPECT_TRUE(TopHover.m_TopExpanded);
-	EXPECT_FALSE(TopHover.m_BottomExpanded);
-	EXPECT_FALSE(TopHover.m_DrawerVisible);
-
-	const auto BottomHover = qm_bind_studio::EvaluateBindStudioTargets(Screen, Scale, Chrome, IdleLayout, Screen.w * 0.5f, Screen.h - 12.0f, false, false, false);
-	EXPECT_FALSE(BottomHover.m_TopExpanded);
-	EXPECT_TRUE(BottomHover.m_BottomExpanded);
-	EXPECT_FALSE(BottomHover.m_DrawerVisible);
-
-	const auto RightEdgeHover = qm_bind_studio::EvaluateBindStudioTargets(Screen, Scale, Chrome, IdleLayout, Screen.w - 8.0f, Screen.h * 0.5f, false, false, false);
-	EXPECT_TRUE(RightEdgeHover.m_DrawerVisible);
-
-	// 在键盘中央输入/弹窗/按键捕获期间离开抽屉，抽屉保持打开防止打断编辑
-	const auto TypingGuard = qm_bind_studio::EvaluateBindStudioTargets(Screen, Scale, Chrome, IdleLayout, 200.0f, 300.0f, true, false, false);
-	EXPECT_TRUE(TypingGuard.m_DrawerVisible);
-
-	// 点击 3D 键帽后即使指针仍在画面正中，抽屉也保持打开
-	Chrome.m_DrawerHeldByKeyClick = true;
-	const auto KeyHeld = qm_bind_studio::EvaluateBindStudioTargets(Screen, Scale, Chrome, IdleLayout, 420.0f, 300.0f, false, false, false);
-	EXPECT_TRUE(KeyHeld.m_DrawerVisible);
-
-	// 抽屉完全展开时指针落在抽屉内会屏蔽底层 3D 视口交互
-	const auto OpenLayout = qm_bind_studio::ComputeBindStudioLayout(Screen, Scale, 0.0f, 0.0f, 1.0f, Screen.w - 40.0f, Screen.h * 0.5f);
-	EXPECT_TRUE(OpenLayout.m_PointerOccludes3D);
-
-	// 右副灵动岛弹出时指针悬停其上同样屏蔽 3D 视口交互
-	const auto SubProbe = qm_bind_studio::ComputeBindStudioLayout(Screen, Scale, 0.0f, 0.0f, 0.0f, 500.0f, 300.0f, 1.0f);
-	const auto SubHover = qm_bind_studio::ComputeBindStudioLayout(
-		Screen, Scale, 0.0f, 0.0f, 0.0f,
-		SubProbe.m_TopSubIsland.x + SubProbe.m_TopSubIsland.w * 0.5f,
-		SubProbe.m_TopSubIsland.y + SubProbe.m_TopSubIsland.h * 0.5f,
-		1.0f);
-	EXPECT_TRUE(SubHover.m_PointerOccludes3D);
-
-	// 左侧常驻返回副灵动岛悬停也屏蔽 3D 视口交互
-	const auto LeftSubHover = qm_bind_studio::ComputeBindStudioLayout(
-		Screen, Scale, 0.0f, 0.0f, 0.0f,
-		SubProbe.m_TopLeftSubIsland.x + SubProbe.m_TopLeftSubIsland.w * 0.5f,
-		SubProbe.m_TopLeftSubIsland.y + SubProbe.m_TopLeftSubIsland.h * 0.5f,
-		0.0f);
-	EXPECT_TRUE(LeftSubHover.m_PointerOccludes3D);
-}
-
-TEST(QmBindStudioLayout, TopIslandRequiresDwellAndKeepsClusterExpandedAcrossSubIslands)
-{
-	const CUIRect Screen{0.0f, 0.0f, 1920.0f, 1080.0f};
-	const float Scale = qm_bind_studio::ResolveBindStudioScale(Screen.w);
-	const auto CompactLayout = qm_bind_studio::ComputeBindStudioLayout(Screen, Scale, 0.0f, 0.0f, 0.0f, 500.0f, 500.0f, 1.0f);
-
-	// 顶部收折态外部空白区不应触发展开
-	qm_bind_studio::SChromeState Chrome;
-	const float SkyLeftX = CompactLayout.m_TopIsland.x - 140.0f;
-	const auto SkyHover = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, CompactLayout,
-		SkyLeftX, CompactLayout.m_TopIsland.y + CompactLayout.m_TopIsland.h * 0.5f,
-		false, false, false, 0.30f, &Chrome);
-	EXPECT_FALSE(SkyHover.m_TopExpanded);
-
-	// 移入紧凑主岛未满 0.11s 驻留阈值时不展开，跨过阈值后展开
-	const float CenterX = CompactLayout.m_TopIsland.x + CompactLayout.m_TopIsland.w * 0.5f;
-	const float CenterY = CompactLayout.m_TopIsland.y + CompactLayout.m_TopIsland.h * 0.5f;
-	const auto EarlyHover = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, CompactLayout, CenterX, CenterY, false, false, false, 0.05f, &Chrome);
-	EXPECT_FALSE(EarlyHover.m_TopExpanded);
-
-	const auto DwellHover = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, CompactLayout, CenterX, CenterY, false, false, false, 0.08f, &Chrome);
-	EXPECT_TRUE(DwellHover.m_TopExpanded);
-
-	// 展开后指针穿过间距移到右副灵动岛与左副灵动岛，仍保持展开不回缩
-	const auto ExpandedLayout = qm_bind_studio::ComputeBindStudioLayout(Screen, Scale, 1.0f, 0.0f, 0.0f, CenterX, CenterY, 1.0f);
-	const float GapToRightX = ExpandedLayout.m_TopIsland.x + ExpandedLayout.m_TopIsland.w + 2.0f;
-	const auto BridgeRight = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, ExpandedLayout, GapToRightX, CenterY, false, false, false, 0.04f, &Chrome);
-	EXPECT_TRUE(BridgeRight.m_TopExpanded);
-
-	const float RightSubCenterX = ExpandedLayout.m_TopSubIsland.x + ExpandedLayout.m_TopSubIsland.w * 0.5f;
-	const auto OnRightSub = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, ExpandedLayout, RightSubCenterX, CenterY, false, false, false, 0.30f, &Chrome);
-	EXPECT_TRUE(OnRightSub.m_TopExpanded);
-
-	const float LeftSubCenterX = ExpandedLayout.m_TopLeftSubIsland.x + ExpandedLayout.m_TopLeftSubIsland.w * 0.5f;
-	const auto OnLeftSub = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, ExpandedLayout, LeftSubCenterX, CenterY, false, false, false, 0.30f, &Chrome);
-	EXPECT_TRUE(OnLeftSub.m_TopExpanded);
-
-	// 离开整簇区域后先处于 0.24s 宽限期内保持展开，超过宽限期后才收回
-	const auto GraceHold = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, ExpandedLayout, Screen.w * 0.5f, 400.0f, false, false, false, 0.10f, &Chrome);
-	EXPECT_TRUE(GraceHold.m_TopExpanded);
-
-	const auto Released = qm_bind_studio::EvaluateBindStudioTargets(
-		Screen, Scale, Chrome, ExpandedLayout, Screen.w * 0.5f, 400.0f, false, false, false, 0.20f, &Chrome);
-	EXPECT_FALSE(Released.m_TopExpanded);
-}
-
-TEST(QmBindStudioLayout, CompactModeButtonsDoNotExpandOutFromUnderThePointer)
-{
-	using namespace qm_bind_studio;
-	const CUIRect Screen{0.0f, 0.0f, 1066.67f, 600.0f};
-	const float Scale = ResolveBindStudioScale(Screen.w);
-	const auto Layout = ComputeBindStudioLayout(Screen, Scale, 0, 0, 0, 0, 0);
-	const CUIRect Selector = CompactCanvasSelector(Layout.m_TopIsland, Scale);
-	ASSERT_TRUE(RectInsideScreen(Selector, Layout.m_TopIsland));
-	SChromeState Chrome;
-	for(int i = 0; i < 3; ++i)
-	{
-		const float X = Selector.x + (i + 0.5f) * Selector.w / 3.0f;
-		const auto Targets = EvaluateBindStudioTargets(Screen, Scale, Chrome, Layout, X, Selector.Center().y, false, false, false, 0.25f, &Chrome);
-		EXPECT_FALSE(Targets.m_TopExpanded);
-	}
-	const auto Summary = Layout.m_TopIsland.Center();
-	EXPECT_TRUE(EvaluateBindStudioTargets(Screen, Scale, Chrome, Layout, Summary.x, Summary.y, false, false, false, 0.25f, &Chrome).m_TopExpanded);
-}
-
-TEST(QmBindStudioLayout, FixedColumnsKeepTheToolbarAndKeysSeparateFromTheInspector)
+TEST(QmBindStudioLayout, FullCanvasExtendsBehindTheInspectorWithoutHidingOverviewKeys)
 {
 	using namespace qm_bind_studio;
 	const CUIRect aScreens[] = {{0, 0, 640, 480}, {0, 0, 800, 600}, {20, 50, 1066, 600}, {0, 0, 1422, 600}, {0, 0, 2560, 1080}};
 	for(const auto &Screen : aScreens)
 	{
-		const float Scale = ResolveBindStudioMetrics(Screen.w, ECanvasMode::KEYBOARD_2D).m_UiScale;
+		const float Scale = ResolveBindStudioMetrics(Screen.w).m_UiScale;
 		const auto Layout = LayoutWorkspace2D(Screen, Scale);
 		EXPECT_TRUE(RectInsideScreen(Layout.m_Inspector, Screen));
 		EXPECT_TRUE(RectInsideScreen(Layout.m_Canvas, Screen));
-		EXPECT_FALSE(RectsOverlap(Layout.m_Canvas, Layout.m_Inspector));
-		EXPECT_FLOAT_EQ(Layout.m_Canvas.y, Layout.m_Inspector.y);
-		EXPECT_FLOAT_EQ(Layout.m_Canvas.h, Layout.m_Inspector.h);
-		EXPECT_FLOAT_EQ(Layout.m_Modes.x, Layout.m_Inspector.x);
-		EXPECT_FLOAT_EQ(Layout.m_Modes.w, Layout.m_Inspector.w);
+		EXPECT_TRUE(RectInsideScreen(Layout.m_Inspector, Layout.m_Canvas));
+		EXPECT_TRUE(RectInsideScreen(Layout.m_KeyboardArea, Layout.m_Canvas));
+		EXPECT_FALSE(RectsOverlap(Layout.m_KeyboardArea, Layout.m_Inspector));
+		EXPECT_TRUE(RectInsideScreen(Layout.Grip(Scale), Layout.m_Inspector));
+		EXPECT_FLOAT_EQ(Layout.m_Cfg.x + Layout.m_Cfg.w, Layout.m_Inspector.x + Layout.m_Inspector.w);
 		EXPECT_FALSE(RectsOverlap(Layout.m_Back, Layout.m_Models));
-		EXPECT_FALSE(RectsOverlap(Layout.m_Models, Layout.m_Modes));
-		for(const auto &Rect : {Layout.m_Back, Layout.m_Models, Layout.m_Modes})
+		EXPECT_FALSE(RectsOverlap(Layout.m_Models, Layout.m_Cfg));
+		for(const auto &Rect : {Layout.m_Back, Layout.m_Models, Layout.m_Cfg})
 		{
 			EXPECT_TRUE(RectInsideScreen(Rect, Screen));
 			EXPECT_FALSE(RectsOverlap(Rect, Layout.m_Canvas));
@@ -257,10 +71,10 @@ TEST(QmBindStudioLayout, FixedColumnsKeepTheToolbarAndKeysSeparateFromTheInspect
 		}
 		for(const auto Grid : {vec2(23.0f, 6.35f), vec2(4.0f, 6.0f)})
 		{
-			const auto Board = LayoutKeyboard2D(Layout.m_Canvas, Grid, 7);
+			const auto Board = LayoutKeyboard2D(Layout.m_KeyboardArea, Grid, 7);
 			ASSERT_GT(Board.m_Pitch, 0.0f);
-			EXPECT_NEAR(Board.m_Board.Center().x, Layout.m_Canvas.Center().x, 0.01f);
-			EXPECT_NEAR(Board.m_Mouse.Center().x, Layout.m_Canvas.Center().x, 0.01f);
+			EXPECT_NEAR(Board.m_Board.Center().x, Layout.m_KeyboardArea.Center().x, 0.01f);
+			EXPECT_NEAR(Board.m_Mouse.Center().x, Layout.m_KeyboardArea.Center().x, 0.01f);
 			EXPECT_FALSE(RectsOverlap(Board.m_Board, Board.m_Mouse));
 			const auto TopLeft = Board.KeyRect(0, 0, 1, 1);
 			const auto TallEnter = Board.KeyRect(Grid.x - 1, Grid.y - 2, 1, 2);
@@ -268,11 +82,99 @@ TEST(QmBindStudioLayout, FixedColumnsKeepTheToolbarAndKeysSeparateFromTheInspect
 			EXPECT_GT(TallEnter.h, TopLeft.h * 2);
 			for(const auto &Rect : {TopLeft, TallEnter, Board.MouseRect(0), Board.MouseRect(6)})
 			{
-				EXPECT_TRUE(RectInsideScreen(Rect, Layout.m_Canvas));
+				EXPECT_TRUE(RectInsideScreen(Rect, Layout.m_KeyboardArea));
 				EXPECT_FALSE(RectsOverlap(Rect, Layout.m_Inspector));
 			}
 		}
 	}
+}
+
+TEST(QmBindStudioLayout, DragKeepsTheGrabPointClampsToCanvasAndSurvivesResize)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Screen{50.0f, 25.0f, 1066.0f, 600.0f};
+	SInspectorPosition Position;
+	auto Layout = LayoutWorkspace2D(Screen, 1.0f, Position);
+	const vec2 Start = Layout.Grip(1.0f).Center();
+	const vec2 Delta(-105.0f, 10.0f);
+	const auto Board = Layout.m_KeyboardArea;
+	Position.Begin(Layout, Start);
+	Position.Drag(Layout, Start + Delta);
+	EXPECT_NEAR(length(Layout.Grip(1.0f).Center() - Start - Delta), 0.0f, 0.001f);
+	EXPECT_EQ(Layout.m_KeyboardArea.Center(), Board.Center());
+	Position.Drag(Layout, vec2(-100.0f, -100.0f));
+	EXPECT_EQ(Layout.m_Inspector.TopLeft(), Layout.m_Canvas.TopLeft());
+	const auto Resized = LayoutWorkspace2D({80, 60, 640, 480}, 0.9f, Position);
+	EXPECT_EQ(Resized.m_Inspector.TopLeft(), Resized.m_Canvas.TopLeft());
+	Position.Drag(Layout, vec2(3000.0f, 3000.0f));
+	EXPECT_TRUE(RectInsideScreen(Layout.m_Inspector, Layout.m_Canvas));
+	EXPECT_NEAR(length(Layout.m_Inspector.TopLeft() + Layout.m_Inspector.Size() - Layout.m_Canvas.TopLeft() - Layout.m_Canvas.Size()), 0.0f, 0.001f);
+}
+
+TEST(QmBindStudioLayout, LeaderAnchorsStayOnTheProjectedKeyAndReachTheNearestPanelEdge)
+{
+	using namespace qm_bind_studio;
+	const auto Layout = LayoutWorkspace2D({40, 18, 1066, 600}, 1.0f);
+	const auto Board = LayoutKeyboard2D(Layout.m_KeyboardArea, vec2(23.0f, 6.35f), 7);
+	const CUIRect Key = Board.KeyRect(12.0f, 3.35f, 1.0f, 1.0f);
+	CUIRect Left = Layout.m_Inspector;
+	Left.x = Layout.m_Canvas.x;
+	for(float Progress : {0.0f, 0.25f, 0.6f, 1.0f})
+	{
+		const SKeyboard2DCamera Camera(Board, Key.Center() + vec2(8, 4), Progress);
+		for(const auto &Panel : {Layout.m_Inspector, Left})
+		{
+			const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Panel, Camera, Key, 40.0f, 1.0f);
+			ASSERT_TRUE(Guide.Visible());
+			const vec2 Source = Camera.Unproject(Guide.m_Anchor);
+			EXPECT_TRUE(PointInRect(Key, Source.x, Source.y));
+			EXPECT_FLOAT_EQ(Guide.m_Dock.x, Panel.x > Key.x ? Panel.x : Panel.x + Panel.w);
+			EXPECT_FLOAT_EQ(Guide.m_Dock.y, Guide.m_Bend.y);
+			EXPECT_TRUE(PointInRect(Panel, Guide.m_Dock.x, Guide.m_Dock.y));
+			EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Layout.m_Canvas));
+			EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
+			EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
+		}
+	}
+}
+
+TEST(QmBindStudioLayout, LeaderKeepsLongCommandsInViewAndTurnsDownForTheTopRow)
+{
+	using namespace qm_bind_studio;
+	const auto Layout = LayoutWorkspace2D({30, 25, 800, 600}, 1.0f);
+	const auto Board = LayoutKeyboard2D(Layout.m_KeyboardArea, vec2(23.0f, 6.35f), 7);
+	const CUIRect Top{Layout.m_Inspector.x - 48.0f, Layout.m_Canvas.y + 4.0f, 32.0f, 32.0f};
+	for(const auto &Key : {Top, Board.KeyRect(22, 4.35f, 1, 2), Board.KeyRect(3.75f, 5.35f, 6.25f, 1), Board.MouseRect(6)})
+	{
+		const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
+		const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Key, 4000.0f, 1.0f);
+		ASSERT_TRUE(Guide.Visible());
+		if(Key.y == Top.y)
+			EXPECT_GT(Guide.m_Bend.y, Guide.m_Anchor.y);
+		EXPECT_LE(Guide.m_Label.w, ui_token::bind_studio::GUIDE_MAX_WIDTH);
+		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Layout.m_Canvas));
+		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Layout.m_Inspector));
+		EXPECT_TRUE(PointInRect(Layout.m_Inspector, Guide.m_Dock.x, Guide.m_Dock.y));
+	}
+}
+
+TEST(QmBindStudioLayout, LeaderAttachesVerticallyOrHidesWhenThePanelCoversTheKey)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Canvas{25, 30, 750, 580};
+	const auto Board = LayoutKeyboard2D(Canvas, vec2(23.0f, 6.35f), 7);
+	const CUIRect Key{320, 260, 40, 42};
+	const SKeyboard2DCamera Camera(Board, Key.Center(), 0.9f);
+	for(const CUIRect Panel : {CUIRect{230, 62, 260, 160}, CUIRect{230, 365, 260, 180}})
+	{
+		const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 38.0f, 1.0f);
+		ASSERT_TRUE(Guide.Visible());
+		EXPECT_FLOAT_EQ(Guide.m_Dock.y, Panel.y < Key.y ? Panel.y + Panel.h : Panel.y);
+		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Canvas));
+		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
+	}
+	EXPECT_FALSE(LayoutKeyGuide(Canvas, Canvas, Camera, Key, 38.0f, 1.0f).Visible());
+	EXPECT_FALSE(LayoutKeyGuide(Canvas, {450, 50, 275, 480}, Camera, {}, 38.0f, 1.0f).Visible());
 }
 
 TEST(QmBindStudioLayout, HoverFollowsImmediatelyAndClickProtectsTheRouteToTheInspector)

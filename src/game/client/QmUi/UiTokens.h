@@ -2570,7 +2570,7 @@ namespace ui_token::list
 	inline constexpr const SUiAnimTransition &SCROLLBAR_FADE = motion::HOVER_FADE;
 } // namespace ui_token::list
 
-// 独立 Bind 工作室：2D 固定双栏，3D 全屏画布与悬停抽屉。
+// 按键绑定编辑器的键盘、悬浮面板和连线。
 // 独立于设置页卡片的桌面级紧凑字阶与玻璃态表面令牌，不与设置页共用大号控件尺度。
 namespace ui_token::bind_studio
 {
@@ -2578,24 +2578,24 @@ namespace ui_token::bind_studio
 	inline constexpr float FONT_TITLE = 10.0f;
 	inline constexpr float FONT_BODY = 9.0f;
 	inline constexpr float FONT_SMALL = 8.0f;
-	inline constexpr float FONT_MICRO = 7.0f;
 
-	// 画布边缘留白、悬浮岛内边距与芯片间距。
-	inline constexpr float EDGE_MARGIN = 8.0f;
-	inline constexpr float ISLAND_GAP = 6.0f;
-	inline constexpr float ISLAND_PADDING = 4.0f;
-	inline constexpr float DRAWER_PADDING = 8.0f;
+	inline constexpr float PANEL_GAP = 6.0f;
 	inline constexpr float CHIP_GAP = 3.0f;
 	inline constexpr float ROW_GAP = 3.5f;
 
-	// 2D 两栏共享顶部基线。键帽从冷灰到灰白区分绑定状态，当前键单独取主题色。
+	// 空键用暗灰描边，已绑定键用灰白实心，选中键使用主题色。
 	inline constexpr float CONTROL_SCALE_2D = 1.18f;
 	inline constexpr float MARGIN_2D = 12.0f;
 	inline constexpr float HEADER_HEIGHT_2D = 24.0f;
 	inline constexpr float MODEL_WIDTH_2D = 312.0f;
+	inline constexpr float CFG_WIDTH = 60.0f;
 	inline constexpr float INSPECTOR_WIDTH_2D = 264.0f;
+	inline constexpr float INSPECTOR_HEIGHT_2D = 380.0f;
+	inline constexpr float GRIP_HEIGHT = 15.0f;
+	inline constexpr float GRIP_WIDTH = 32.0f;
 	inline constexpr ColorRGBA BACKDROP_2D{0.045f, 0.056f, 0.082f, 0.88f};
-	inline constexpr ColorRGBA PANEL_2D{0.095f, 0.108f, 0.142f, 0.90f};
+	inline constexpr ColorRGBA PANEL_2D{0.075f, 0.091f, 0.128f, 0.72f};
+	inline constexpr float PANEL_FALLBACK_ALPHA = 0.93f;
 	inline constexpr ColorRGBA PLATE_2D{0.12f, 0.136f, 0.17f, 0.85f};
 	inline constexpr ColorRGBA KEYCAP_BOUND{0.90f, 0.92f, 0.95f, 1.0f};
 	inline constexpr ColorRGBA KEYCAP_IDLE{0.22f, 0.245f, 0.29f, 1.0f};
@@ -2613,55 +2613,32 @@ namespace ui_token::bind_studio
 	inline constexpr SUiSpringConfig CAMERA_PAN_2D = SUiSpringConfig::FromResponse(0.12f, 1.0f);
 	inline constexpr SUiSpringConfig FOCUS_MOVE_2D = SUiSpringConfig::FromResponse(0.10f, 1.0f);
 
-	// 顶部/底部灵动岛折叠与展开尺寸（为俄/德等 12 语标签与 RGB 微调按钮留足余量）。
-	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;
-	inline constexpr float TOP_ISLAND_HEIGHT_EXPANDED = 30.0f;
-	inline constexpr float TOP_ISLAND_WIDTH_COMPACT = 270.0f;
-	inline constexpr float TOP_ISLAND_WIDTH_EXPANDED = 620.0f;
-	inline constexpr float BOTTOM_ISLAND_HEIGHT_EXPANDED = 52.0f;
-	inline constexpr float BOTTOM_ISLAND_WIDTH_COMPACT = 330.0f;
-	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 690.0f;
-
-	// 右侧悬停抽屉与折叠边缘窄条。
-	inline constexpr float DRAWER_WIDTH = 272.0f;
-	inline constexpr float DRAWER_MAX_WIDTH = 308.0f;
-	inline constexpr float DRAWER_WIDTH_RATIO = 0.25f;
-	inline constexpr float DRAWER_COLLAPSED_TAB_WIDTH = 24.0f;
-	inline constexpr float DRAWER_COLLAPSED_TAB_HEIGHT = 96.0f;
-	inline constexpr float DRAWER_TAB_HEIGHT = 20.0f;
-
-	// 抽屉内部微控件高度与圆角。
-	inline constexpr float ROW_HEIGHT = 17.0f;
+	// 指示线与浮窗在景深合成后绘制。
+	inline constexpr ColorRGBA GUIDE_GLOW{0.16f, 0.54f, 1.0f, 1.0f};
+	inline constexpr ColorRGBA GUIDE_CORE{0.83f, 0.96f, 1.0f, 1.0f};
+	inline constexpr ColorRGBA GUIDE_LABEL{0.029f, 0.075f, 0.15f, 0.96f};
+	inline constexpr float GUIDE_TEXT_HEIGHT = 10.0f;
+	inline constexpr float GUIDE_LABEL_HEIGHT = 19.0f;
+	inline constexpr float GUIDE_LABEL_PADDING = 7.0f;
+	inline constexpr float GUIDE_LIFT = 36.0f;
+	inline constexpr float GUIDE_MAX_WIDTH = 204.0f;
+	inline constexpr float TEMPORARY_KEY_SIZE = 38.0f;
+	inline constexpr float TAB_HEIGHT = 20.0f;
+	inline constexpr float ROW_HEIGHT = 16.0f;
 	inline constexpr float BUTTON_HEIGHT = 18.0f;
 	inline constexpr float BADGE_HEIGHT = 13.0f;
-	inline constexpr float SWATCH_SIZE = 13.0f;
-	inline constexpr float COMPACT_TOOLBAR_BREAKPOINT = 310.0f;
-
-	// 悬浮唤醒触发带宽度（靠近顶/底/右侧边缘即展开）。
-	inline constexpr float HOVER_ZONE_TOP = 38.0f;
-	inline constexpr float HOVER_ZONE_BOTTOM = 38.0f;
-	inline constexpr float HOVER_ZONE_RIGHT = 38.0f;
 
 	// 胶囊与圆角卡片统一引用全局 radius::PILL / radius::CARD，表面底色遵循 ResolveConfiguredInterfaceSurface。
 	inline constexpr float RADIUS_PILL = radius::PILL;
 	inline constexpr float RADIUS_CARD = radius::CARD;
 	inline constexpr float BORDER_WIDTH = 1.0f;
-	inline constexpr float INLINE_HINT_ALPHA = 0.62f;
-
-	inline constexpr float SURFACE_ALPHA_COLLAPSED = 0.86f;
-	inline constexpr float SURFACE_ALPHA_EXPANDED = 0.94f;
-	inline constexpr float SURFACE_ALPHA_DRAWER = 0.92f;
 	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.12f};
 	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.24f};
 	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
 	inline constexpr float TOOLTIP_DELAY_SECONDS = 0.24f;
-
-	// 灵动岛与悬停抽屉统一弹簧物理（经 CUiV2AnimationRuntime 推进，自动响应动效分级）。
-	inline constexpr SUiSpringConfig ISLAND_SPRING{1.0f, 520.0f, 40.0f, 0.005f, 0.02f};
-	inline constexpr SUiSpringConfig DRAWER_SPRING{1.0f, 460.0f, 38.0f, 0.005f, 0.02f};
 } // namespace ui_token::bind_studio
 
-// CFG 文本编辑器（3D Bind 工作室内的文稿工作区）：
+// CFG 文本编辑器（按键绑定编辑器的文稿工作区）
 // 只放「尺寸」——字号、行高、行号槽与工具条高度。颜色一律取当前界面主题
 // （ResolveConfiguredInterfaceSurface / ResolveConfiguredAccentColor / SUiTheme），
 // 编辑器不得自带一套硬编码深色皮肤。

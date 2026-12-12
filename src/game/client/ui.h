@@ -907,8 +907,7 @@ private:
 	int m_GaussianBlurMode = -1;
 	bool m_GaussianBlurPrepared = false;
 	uint64_t m_GaussianBlurPreparedFrame = 0;
-	// 本帧模糊源取自哪个离屏目标（3D 工作区走视口目标，其余走背景层）。
-	// 同一帧换了来源必须重算，否则岛上玻璃会拿到视口以外的旧模糊。
+	// 记录显式指定的离屏目标。同一帧切换来源后要重新生成模糊。
 	IGraphics::CRenderTargetHandle m_GaussianBlurSourceTarget;
 	// 同帧失败闩：捕获/模糊在某一帧失败后，同帧后续矩形直接跳过重试，
 	// 避免对同一帧反复 FlushQuadBatch + 背板捕获 + 模糊提交（失败风暴）。
@@ -1213,8 +1212,7 @@ public:
 
 	// 供 HUD Dynamic Island 等外部消费者复用同一份模糊结果。准备按 PerfFrame 缓存，
 	// 目标内容在两次准备之间保持不变；句柄随窗口尺寸/开关销毁重建，消费方须每帧重新取用。
-	// 从任意离屏目标准备本帧模糊源（例如 3D 工作区的视口目标：视口铺满整屏、
-	// 不经过背景层，岛上玻璃面板要模糊的是它而不是空背景层）。
+	// 从已绘制的离屏目标准备本帧的模糊源。
 	// 必须在该目标本帧内容已写入之后、任何玻璃面板绘制之前调用。
 	bool PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget);
 	// 在页面绘制完成后、弹层遮罩之前调用。显式离屏来源仍有优先权。

@@ -2,9 +2,10 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_KEYBOARD_2D_H
 
 #include "bind_keyboard_2d_motion.h"
+#include "bind_keyboard_layouts.h"
 #include "bind_studio_layout.h"
-#include "keyboard3d/model.h"
 
+#include <engine/input.h>
 #include <engine/keys.h>
 
 #include <array>
@@ -199,13 +200,15 @@ namespace qm_bind_studio
 	struct SKeyboard2D
 	{
 		static constexpr std::array<int, 7> s_aMouseKeys = {KEY_MOUSE_1, KEY_MOUSE_3, KEY_MOUSE_2, KEY_MOUSE_WHEEL_UP, KEY_MOUSE_WHEEL_DOWN, KEY_MOUSE_4, KEY_MOUSE_5};
-		const qm_keyboard3d::SKeyboardModelSpec &m_Model;
+		const SKeyboardModelSpec &m_Model;
 		CUIRect m_Canvas;
+		CUIRect m_Inspector;
 		SKeyboardLayout2D m_Layout;
 
-		SKeyboard2D(const qm_keyboard3d::SKeyboardModelSpec &Model, const CUIRect &Canvas) :
+		SKeyboard2D(const SKeyboardModelSpec &Model, const SWorkspaceLayout2D &Workspace) :
 			m_Model(Model),
-			m_Canvas(Canvas)
+			m_Canvas(Workspace.m_Canvas),
+			m_Inspector(Workspace.m_Inspector)
 		{
 			vec2 Grid(0.0f, 0.0f);
 			for(const auto &Key : Model.m_vKeys)
@@ -213,8 +216,10 @@ namespace qm_bind_studio
 				Grid.x = std::max(Grid.x, Key.m_X + Key.m_W);
 				Grid.y = std::max(Grid.y, Key.m_Y + Key.m_H);
 			}
-			m_Layout = LayoutKeyboard2D(Canvas, Grid, static_cast<int>(s_aMouseKeys.size()));
+			m_Layout = LayoutKeyboard2D(Workspace.m_KeyboardArea, Grid, static_cast<int>(s_aMouseKeys.size()));
 		}
+
+		bool InInspector(vec2 Mouse) const { return PointInRect(m_Inspector, Mouse.x, Mouse.y); }
 
 		template<typename F>
 		void ForEachKey(F &&Visit) const
@@ -222,7 +227,7 @@ namespace qm_bind_studio
 			if(m_Layout.m_Pitch <= 0.0f)
 				return;
 			for(const auto &Key : m_Model.m_vKeys)
-				Visit(Key.m_DdnetKey, m_Layout.KeyRect(Key.m_X, Key.m_Y, Key.m_W, Key.m_H), Key.m_Label.c_str());
+				Visit(Key.m_DdnetKey, m_Layout.KeyRect(Key.m_X, Key.m_Y, Key.m_W, Key.m_H), Key.m_pLabel);
 			for(size_t i = 0; i < s_aMouseKeys.size(); ++i)
 				Visit(s_aMouseKeys[i], m_Layout.MouseRect(static_cast<int>(i)), nullptr);
 		}
@@ -234,6 +239,53 @@ namespace qm_bind_studio
 				if(Key == DdnetKey)
 					Result = Rect;
 			});
+			return Result;
+		}
+
+		// 配列外的实体键单独画在空白处，不写入布局，也不会成为原键盘的悬停命中区。
+		CUIRect TemporaryKey(int Key, bool Locked, float Scale) const
+		{
+			if(!Locked || Key <= KEY_UNKNOWN || Key >= KEY_MOUSE_1 || Scale <= 0.0f ||
+				m_Layout.m_Pitch <= 0.0f || KeyBounds(Key).w > 0.0f)
+				return {};
+
+			const float Gap = ui_token::bind_studio::PANEL_GAP * Scale;
+			const auto FreeAreas = [&](const CUIRect &Rect) {
+				const auto Block = PadRect(Rect, m_Layout.m_Pitch * 0.5f, m_Layout.m_Pitch * 0.5f);
+				const float Right = Block.x + Block.w;
+				const float Bottom = Block.y + Block.h;
+				return std::array<CUIRect, 4>{{
+					{m_Canvas.x, m_Canvas.y, Block.x - m_Canvas.x, m_Canvas.h},
+					{Right, m_Canvas.y, m_Canvas.x + m_Canvas.w - Right, m_Canvas.h},
+					{m_Canvas.x, m_Canvas.y, m_Canvas.w, Block.y - m_Canvas.y},
+					{m_Canvas.x, Bottom, m_Canvas.w, m_Canvas.y + m_Canvas.h - Bottom},
+				}};
+			};
+			// 先取面板两侧空间，给水平连线留位置。镜头拉回全景时临时键保持原位。
+			const auto Sides = FreeAreas(m_Inspector);
+			const auto Board = FreeAreas(m_Layout.m_Board);
+			const auto Mouse = FreeAreas(m_Layout.m_Mouse);
+			const auto Image = KeycapImage(Key);
+			const float Ratio = Image.m_Solid < 0 ? 1.8f : static_cast<float>(Image.m_Width) / Image.m_Height;
+			CUIRect Result{};
+			float Best = 0.0f;
+			for(const auto &Side : {Sides[0], Sides[1]})
+			{
+				for(const auto &A : Board)
+				{
+					for(const auto &B : Mouse)
+					{
+						const auto Area = Side.Intersection(A).Intersection(B);
+						const float Space = std::min((Area.w - 2.0f * Gap) / Ratio, Area.h - 2.0f * Gap);
+						if(Space <= Best)
+							continue;
+						Best = Space;
+						const float H = std::min(Space, ui_token::bind_studio::TEMPORARY_KEY_SIZE * Scale);
+						const float W = H * Ratio;
+						Result = {Area.Center().x - W * 0.5f, Area.Center().y - H * 0.5f, W, H};
+					}
+				}
+			}
 			return Result;
 		}
 
@@ -273,6 +325,8 @@ namespace qm_bind_studio
 		};
 
 		int m_Pressed = KEY_UNKNOWN;
+		int m_CameraKey = KEY_UNKNOWN;
+		int m_PendingModifier = KEY_UNKNOWN;
 		EFocus m_Focus = EFocus::FOLLOW;
 		// 用键距保存光轴，锁定时改变窗口大小仍然对准同一键面位置。
 		vec2 m_TargetPivotGrid{};
@@ -281,6 +335,37 @@ namespace qm_bind_studio
 		CKeyboard2DMotion m_Motion;
 
 		bool Locked() const { return m_Focus != EFocus::FOLLOW; }
+
+		// 修饰键单独敲击时选中它，参与组合键时只选主键。快捷键和编辑器输入会取消待选键。
+		bool AcceptKey(const IInput::CEvent &Event, bool IsModifier, bool Blocked)
+		{
+			if(Blocked)
+			{
+				m_PendingModifier = KEY_UNKNOWN;
+				return false;
+			}
+			if(Event.m_Flags & IInput::FLAG_REPEAT)
+				return false;
+			if(Event.m_Flags & IInput::FLAG_PRESS)
+			{
+				m_PendingModifier = IsModifier ? Event.m_Key : KEY_UNKNOWN;
+				return !IsModifier && Event.m_Key > KEY_UNKNOWN && Event.m_Key < KEY_MOUSE_1;
+			}
+			if((Event.m_Flags & IInput::FLAG_RELEASE) && IsModifier && Event.m_Key == m_PendingModifier)
+			{
+				m_PendingModifier = KEY_UNKNOWN;
+				return true;
+			}
+			return false;
+		}
+
+		// 实体键可能落在当前特写外。点击键帽时则保留鼠标下的投影位置。
+		void LockKey(int Key)
+		{
+			m_Pressed = KEY_UNKNOWN;
+			m_CameraKey = Key;
+			m_Focus = EFocus::LOCKED;
+		}
 
 		SKeyboard2DCamera Camera(const SKeyboardLayout2D &Layout) const
 		{
@@ -295,13 +380,29 @@ namespace qm_bind_studio
 			};
 			const bool InCanvas = PointInRect(Keyboard.m_Canvas, Mouse.x, Mouse.y) && Layout.m_Pitch > 0.0f;
 			const bool Pressed = Phase == EPhase::PRESS || Phase == EPhase::DRAG || Phase == EPhase::RELEASE;
-			if(Phase == EPhase::BLOCKED || !InCanvas)
+			const bool InInspector = Keyboard.InInspector(Mouse);
+			const bool Blocked = Phase == EPhase::BLOCKED || !InCanvas || InInspector;
+			if(m_CameraKey != KEY_UNKNOWN || Blocked)
 			{
-				if(!Locked() && !OverPlate(Mouse))
-					m_CloseUp = false;
-				m_TargetPivotGrid = m_Motion.PivotGrid();
-				m_Motion.UpdateCamera(Anim, m_TargetPivotGrid, m_CloseUp, Pressed && m_Pressed != KEY_UNKNOWN);
-				return KEY_UNKNOWN;
+				if(m_CameraKey != KEY_UNKNOWN)
+				{
+					const CUIRect Target = Keyboard.KeyBounds(m_CameraKey);
+					m_CloseUp = Target.w > 0.0f && Layout.m_Pitch > 0.0f;
+					if(m_CloseUp)
+						m_TargetPivotGrid = (Target.Center() - Layout.m_Board.TopLeft()) / Layout.m_Pitch;
+				}
+				else
+				{
+					if(!Locked() && (InInspector || !OverPlate(Mouse)))
+						m_CloseUp = false;
+					m_TargetPivotGrid = m_Motion.PivotGrid();
+				}
+				m_Motion.UpdateCamera(Anim, m_TargetPivotGrid, m_CloseUp, Pressed && !Blocked);
+				if(Blocked)
+					return KEY_UNKNOWN;
+				m_LastMouseGrid = (Mouse - Layout.m_Board.TopLeft()) / Layout.m_Pitch;
+				const vec2 Point = Camera(Layout).Unproject(Mouse);
+				return Keyboard.KeyAt(Point.x, Point.y);
 			}
 
 			const vec2 Grid = (Mouse - Layout.m_Board.TopLeft()) / Layout.m_Pitch;
@@ -359,6 +460,7 @@ namespace qm_bind_studio
 				m_Pressed = KEY_UNKNOWN;
 				if(Clicked)
 				{
+					m_CameraKey = KEY_UNKNOWN;
 					m_Focus = EFocus::LOCKED;
 					return {Hovered, true};
 				}
@@ -367,6 +469,7 @@ namespace qm_bind_studio
 			if(m_Focus == EFocus::LOCKED || Phase == EPhase::DRAG || Hovered == KEY_UNKNOWN)
 				return {};
 			m_Focus = EFocus::FOLLOW;
+			m_CameraKey = KEY_UNKNOWN;
 			return {Hovered, false};
 		}
 	};

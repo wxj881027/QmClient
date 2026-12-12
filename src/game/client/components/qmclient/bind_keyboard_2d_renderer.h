@@ -173,6 +173,26 @@ namespace qm_bind_studio
 			Ui.DoLabel(&Label, pLabel, std::min(Side * Camera.m_Zoom * 0.42f, Label.w * 1.1f / std::max(1, str_length(pLabel))), TEXTALIGN_MC);
 		}
 
+		void DrawTemporaryKey(CUi &Ui, const CBinds &Binds, const SKeyboardLayout2D &Layout, int Key, const CUIRect &Rect, ColorRGBA Accent, float Pixel) const
+		{
+			const SKeyboard2DCamera Flat(Layout, Rect.Center(), 0.0f);
+			const float Side = std::min(Rect.w, Rect.h);
+			const auto Image = KeycapImage(Key);
+			if(!m_Atlas.IsValid() || Image.m_Solid < 0)
+			{
+				DrawFallback(Ui, Flat, Binds, Key, nullptr, Rect, ResolveKeycapStyle(Key, false, true, 0.0f, Accent, Side, Pixel), Pixel);
+				return;
+			}
+			Ui.FlushQuadBatch();
+			IGraphics &Graphics = *Ui.Graphics();
+			Graphics.TextureSet(m_Atlas);
+			Graphics.QuadsBegin();
+			Graphics.SetColor(Ui.ScaleControlAlpha(Accent));
+			DrawKeycap(Graphics, Flat, Rect, Image, true, 0.0f);
+			Graphics.SetColor(ui_token::color::NEUTRAL_WHITE);
+			Graphics.QuadsEnd();
+		}
+
 		void DrawScene(CUi &Ui, const SKeyboard2D &Keyboard, const SKeyboard2DCamera &Camera, const SKeyboard2DFocus &Focus, float Pixel, float FallbackSigma,
 			const CBinds &Binds, int ModifierMask, int Selected, ColorRGBA Accent, const std::array<float, KEY_LAST> &aPress) const
 		{
@@ -257,7 +277,7 @@ namespace qm_bind_studio
 			m_Pointer = {};
 		}
 
-		void Render(CUi &Ui, CUiV2AnimationRuntime &Anim, const SKeyboard2D &Keyboard, const CBinds &Binds, int ModifierMask, int Selected, int Hovered)
+		void Render(CUi &Ui, CUiV2AnimationRuntime &Anim, const SKeyboard2D &Keyboard, const CBinds &Binds, int ModifierMask, int Selected, int Hovered, const CUIRect &TemporaryKey)
 		{
 			if(Ui.DrawingSuppressed())
 				return;
@@ -305,6 +325,8 @@ namespace qm_bind_studio
 			};
 			if(Sigma <= 0.0f || !m_Atlas.IsValid() || !m_Blur.Render(Graphics, Keyboard.m_Canvas, Focus, Sigma, [&] { Draw(0.0f); }))
 				Draw(Sigma);
+			if(TemporaryKey.w > 0.0f)
+				DrawTemporaryKey(Ui, Binds, Keyboard.m_Layout, Selected, TemporaryKey, Accent, Pixel * Camera.m_Zoom);
 			Ui.ClipDisable();
 		}
 	};

@@ -2868,7 +2868,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	{
 		Box.VSplitRight(MenubarIconGap, &Box, nullptr);
 		Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
-		// 独立 3D Bind 编辑器紧邻地图编辑器左侧。
+		// 独立 Bind 编辑器紧邻地图编辑器左侧。
 		aRightNavSlots[SlotBindEditor] = Button;
 		GameClient()->m_Tooltips.DoToolTip(&s_BindEditorButton, &Button, Localize("Bind editor"));
 	}
@@ -4763,9 +4763,6 @@ void CMenus::Render()
 	const float MenuSlideY = SlideApplies ? MenuSlideOffset(GameClient()->UiRuntimeV2()->AnimRuntime(), false) : 0.0f;
 	// 菜单首帧先显示界面，避免首次创建模糊 render target、捕获 backbuffer
 	// 和执行 blur pass 阻塞 ESC 打开路径；下一帧再恢复完整的半透明模糊效果。
-	// 独立 Bind 编辑器的 3D 视口不经过背景层，但它自己会把视口离屏目标交给
-	// CUi::PrepareGaussianBlurFromTarget 当模糊源（见 RenderBindEditorWorkspace），
-	// 所以这里不必再按模式把 alpha 压成 0 —— 压成 0 等于玻璃岛永远不模糊。
 	CUiScopedGaussianBlur GaussianBlurScope(Ui(), MenuOpenFrame == 0 ? 0.0f : 1.0f);
 	CPerfTimer RenderTimer;
 	m_MenuUiPerfScrollActive = false;
@@ -6916,7 +6913,7 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	}
 	else if(str_comp(pTab, "bind") == 0 || str_comp(pTab, "qmclient-bind") == 0 || str_comp(pTab, "bind-official") == 0)
 	{
-		// Bind 已升级为独立全屏 3D 编辑工作区，不再留在 设置-控制 页内；旧深链接直接打开独立工作区。
+		// 旧深链接直接打开独立的按键绑定编辑器。
 		OpenBindEditorWorkspace();
 	}
 	else if(str_comp(pTab, "bind-workshop") == 0)
@@ -7325,7 +7322,7 @@ void CMenus::OnShutdown()
 	ClearSettingsAssetPreviewResources();
 	ClearSettingsTeePreviewCache();
 	ClearSettingsLanguageRowCache();
-	ReleaseBindKeyboard3DPreview();
+	ReleaseBindKeyboardPreview();
 	ResetDemoScreenshotPreview();
 	m_ScreenshotManager.ClearThumbnails(Graphics());
 	m_CommunityIcons.Shutdown();
@@ -10380,8 +10377,6 @@ void CMenus::RenderBackgroundLayer()
 	ms_ColorTabbarInactive = ms_ColorTabbarInactiveOutgame;
 	ms_ColorTabbarActive = ms_ColorTabbarActiveOutgame;
 	ms_ColorTabbarHover = ms_ColorTabbarHoverOutgame;
-	if(m_BindEditorWorkspaceActive && !BindEditorWorkspaceUsesMenuBackground())
-		return;
 	if(!GameClient()->m_MenuBackground.Render())
 		RenderBackground();
 }

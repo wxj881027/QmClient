@@ -13,7 +13,7 @@
 
 namespace qm_bind_studio
 {
-	// 只对左栏做景深合成。直接渲染键盘到纹理，不截取帧缓冲或复用菜单的模糊源。
+	// 键盘和鼠标先在画布上合成景深。浮窗随后单独采样，避免文字和连线被模糊。
 	class CKeyboard2DBlur
 	{
 		IGraphics::CRenderTargetHandle m_Supersampled;
@@ -119,7 +119,7 @@ namespace qm_bind_studio
 
 			Graphics.DrawRenderTarget(m_Blurred, Draw);
 
-			// 羽化从清晰区的外边界开始。靠近画布边缘时保留完整轮廓，由左栏的裁剪区
+			// 羽化从清晰区的外边界开始。靠近画布边缘时保留完整轮廓，由画布的裁剪区
 			// 切掉超出的部分，不能把取样范围压回画布，否则两张图的键帽会错位。
 			const CUIRect Outer = Focus.Outer();
 			Draw.m_X = Outer.x;

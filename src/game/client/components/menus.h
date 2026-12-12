@@ -3683,23 +3683,20 @@ private:
 	static CUi::EPopupMenuFunctionResult PopupBindCfgToKey(void *pContext, CUIRect View, bool Active);
 
 public:
-	// 独立全屏 3D Bind 编辑器工作区：从设置-控制页迁出，直接由右上角导航栏或深链接打开。
+	// 右上角导航栏和深链接共用独立的按键绑定编辑器。
 	void OpenBindEditorWorkspace(int FocusKey = 0, int ModifierMask = 0);
 	void CloseBindEditorWorkspace();
 	bool BindEditorWorkspaceActive() const { return m_BindEditorWorkspaceActive; }
-	// 工作室是否以菜单背景（主题地图）打底：只有 CFG 文稿工作区需要，
-	// 3D 视口自己铺满整屏，不能透出菜单背景。
-	bool BindEditorWorkspaceUsesMenuBackground() const;
 
 private:
 	void RenderBindEditorWorkspace(CUIRect Screen);
 	void RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsContentMetrics &Metrics);
 	bool HandleBindEditorWorkspaceInput(const IInput::CEvent &Event);
-	// 绑定一览点一行时，把焦点交给键盘/3D 工作区的这个键（Key+Modifier）。
+	// 在绑定一览中选择一行时，聚焦对应的键和修饰键。
 	void FocusBindKey(int Key, int Modifier);
 	void RenderSettingsQmClientBindCard(CUIRect &Content, bool ReadOnly);
 	void RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, bool ReadOnly, bool FixedHeader = false);
-	void ReleaseBindKeyboard3DPreview();
+	void ReleaseBindKeyboardPreview();
 	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
 	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
 	static CUi::EPopupMenuFunctionResult PopupQmBindCommands(void *pContext, CUIRect View, bool Active);
