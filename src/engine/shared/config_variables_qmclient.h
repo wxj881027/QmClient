@@ -1173,7 +1173,9 @@ MACRO_CONFIG_INT(QmUiCapsuleStyle, qm_ui_capsule_style, 0, 0, 2, CFGFLAG_CLIENT 
 // 100% = 原生 iOS 胶囊实测的肩部（直边提前 0.4154 R 起弯），0% = 正半圆端帽。
 MACRO_CONFIG_INT(QmUiCapsuleAppleStrength, qm_ui_capsule_apple_strength, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Strength of the Apple capsule ends (0 = semicircle, 100 = strongest)")
 
-// 3D Bind 工作室持久化外观与灯效配置（配列/材质/影棚灯光/机位预设/字符模式/RGB 分区）
+// 2D 独立保存配列，首次使用全尺寸键盘，不改动已有 3D 工作室的配列和外观。
+MACRO_CONFIG_INT(QmBindStudio3D, qm_bind_studio_3d, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use the 3D keyboard in Bind Studio")
+MACRO_CONFIG_INT(QmBindStudio2DModel, qm_bind_studio_2d_model, 2, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "2D Bind Studio keyboard layout preset")
 MACRO_CONFIG_INT(QmBindStudioModel, qm_bind_studio_model, 1, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio keyboard layout preset")
 MACRO_CONFIG_INT(QmBindStudioFinish, qm_bind_studio_finish, 0, 0, 7, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio material finish preset")
 MACRO_CONFIG_INT(QmBindStudioLighting, qm_bind_studio_lighting, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio lighting preset")

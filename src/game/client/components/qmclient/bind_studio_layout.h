@@ -10,6 +10,19 @@
 
 namespace qm_bind_studio
 {
+	enum class ECanvasMode
+	{
+		KEYBOARD_2D,
+		KEYBOARD_3D,
+		CFG_EDITOR,
+		NUM_MODES,
+	};
+
+	inline ECanvasMode KeyboardMode(bool Use3D)
+	{
+		return Use3D ? ECanvasMode::KEYBOARD_3D : ECanvasMode::KEYBOARD_2D;
+	}
+
 	struct SChromeState
 	{
 		bool m_TopPinned = false;
@@ -185,6 +198,58 @@ namespace qm_bind_studio
 		return Out;
 	}
 
+	// 折叠时也能直接切换画布。悬停在这段按钮上不展开顶栏，避免按下和抬起时按钮移位。
+	inline CUIRect CompactCanvasSelector(CUIRect Top, float Scale)
+	{
+		const float Pad = ui_token::bind_studio::ISLAND_PADDING * Scale;
+		if(Top.w <= 2.0f * Pad || Top.h <= 2.0f * Pad)
+			return {};
+		const float Width = std::min(108.0f * Scale, (Top.w - 2.0f * Pad) * 0.45f);
+		return {Top.x + Top.w - Pad - Width, Top.y + Pad, Width, Top.h - 2.0f * Pad};
+	}
+
+	struct SKeyboardLayout2D
+	{
+		vec2 m_Origin{};
+		vec2 m_MouseOrigin{};
+		float m_Pitch = 0.0f;
+
+		CUIRect KeyRect(float X, float Y, float Width, float Height) const
+		{
+			const float Gap = m_Pitch * 0.12f;
+			return {m_Origin.x + X * m_Pitch + Gap * 0.5f, m_Origin.y + Y * m_Pitch + Gap * 0.5f,
+				Width * m_Pitch - Gap, Height * m_Pitch - Gap};
+		}
+
+		CUIRect MouseRect(int Index) const
+		{
+			return {m_MouseOrigin.x + Index * m_Pitch * 1.25f, m_MouseOrigin.y, m_Pitch, m_Pitch};
+		}
+	};
+
+	// 键盘与鼠标共用等比网格，抽屉推出时为它让位，点击区域始终与键帽使用同一个矩形。
+	inline SKeyboardLayout2D LayoutKeyboard2D(const CUIRect &Screen, const SLayoutRects &Chrome, float Scale, vec2 GridSize, int MouseCount)
+	{
+		if(Screen.w <= 0.0f || Screen.h <= 0.0f || GridSize.x <= 0.0f || GridSize.y <= 0.0f || MouseCount <= 0)
+			return {};
+		const float Margin = ui_token::bind_studio::EDGE_MARGIN * Scale;
+		const float Left = Screen.x + Margin;
+		const float Right = std::min(Chrome.m_RightCollapsedTab.x, Chrome.m_RightDrawer.x) - Margin;
+		const float Top = Chrome.m_TopIsland.y + ui_token::bind_studio::TOP_ISLAND_HEIGHT_EXPANDED * Scale + Margin;
+		const float Bottom = Chrome.m_BottomIsland.y - Margin;
+		if(Right <= Left || Bottom <= Top)
+			return {};
+
+		const float MouseWidth = 1.0f + (MouseCount - 1) * 1.25f;
+		const float UnitsX = std::max(GridSize.x, MouseWidth);
+		const float UnitsY = GridSize.y + 1.65f;
+		const float Pitch = std::min((Right - Left) / (UnitsX + 1.5f), (Bottom - Top) / (UnitsY + 1.0f));
+		const vec2 Center{std::min(Screen.Center().x, Right - UnitsX * Pitch * 0.5f), (Top + Bottom) * 0.5f};
+		const vec2 Origin = Center - vec2(GridSize.x, UnitsY) * (Pitch * 0.5f);
+		const vec2 MouseOrigin{Center.x - MouseWidth * Pitch * 0.5f, Origin.y + (UnitsY - 1.0f) * Pitch};
+		return {Origin, MouseOrigin, Pitch};
+	}
+
 	inline SLayoutTargets EvaluateBindStudioTargets(
 		const CUIRect &Screen,
 		float Scale,
@@ -214,7 +279,8 @@ namespace qm_bind_studio
 		// - 未展开态仅响应紧凑主岛自身（加 4px 缓冲 + 悬停防抖），不抢左/右副岛也不被空白顶部误触；
 		// - 已展开态扩大为覆盖「左副岛 <-> 主岛 <-> 右副岛」的连续桥接集群，并保留离开缓冲，
 		//   确保指针在主岛与副岛之间滑动时不会突然回缩移位。
-		const bool InTopMain = PointInRect(PadRect(PrevLayout.m_TopIsland, EnterPad, EnterPad), MouseX, MouseY);
+		const bool OverSelector = PointInRect(CompactCanvasSelector(PrevLayout.m_TopIsland, ClampedScale), MouseX, MouseY);
+		const bool InTopMain = !OverSelector && PointInRect(PadRect(PrevLayout.m_TopIsland, EnterPad, EnterPad), MouseX, MouseY);
 		CUIRect TopClusterRect = PadRect(PrevLayout.m_TopIsland, LeavePad, LeavePad);
 		if(PrevLayout.m_TopLeftSubIsland.w > 0.0f)
 		{

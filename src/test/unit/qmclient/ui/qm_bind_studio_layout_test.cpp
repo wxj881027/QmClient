@@ -1,5 +1,6 @@
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/components/qmclient/bind_keyboard_2d.h>
 #include <game/client/components/qmclient/bind_studio_layout.h>
 
 #include <gtest/gtest.h>
@@ -204,4 +205,67 @@ TEST(QmBindStudioLayout, TopIslandRequiresDwellAndKeepsClusterExpandedAcrossSubI
 	const auto Released = qm_bind_studio::EvaluateBindStudioTargets(
 		Screen, Scale, Chrome, ExpandedLayout, Screen.w * 0.5f, 400.0f, false, false, false, 0.20f, &Chrome);
 	EXPECT_FALSE(Released.m_TopExpanded);
+}
+
+TEST(QmBindStudioLayout, CompactModeButtonsDoNotExpandOutFromUnderThePointer)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Screen{0.0f, 0.0f, 1066.67f, 600.0f};
+	const float Scale = ResolveBindStudioScale(Screen.w);
+	const auto Layout = ComputeBindStudioLayout(Screen, Scale, 0, 0, 0, 0, 0);
+	const CUIRect Selector = CompactCanvasSelector(Layout.m_TopIsland, Scale);
+	ASSERT_TRUE(RectInsideScreen(Selector, Layout.m_TopIsland));
+	SChromeState Chrome;
+	for(int i = 0; i < 3; ++i)
+	{
+		const float X = Selector.x + (i + 0.5f) * Selector.w / 3.0f;
+		const auto Targets = EvaluateBindStudioTargets(Screen, Scale, Chrome, Layout, X, Selector.Center().y, false, false, false, 0.25f, &Chrome);
+		EXPECT_FALSE(Targets.m_TopExpanded);
+	}
+	const auto Summary = Layout.m_TopIsland.Center();
+	EXPECT_TRUE(EvaluateBindStudioTargets(Screen, Scale, Chrome, Layout, Summary.x, Summary.y, false, false, false, 0.25f, &Chrome).m_TopExpanded);
+}
+
+TEST(QmBindStudioLayout, KeyboardAndMouseAvoidTheInspectorDuringTheSlide)
+{
+	using namespace qm_bind_studio;
+	const CUIRect aScreens[] = {{0, 0, 800, 600}, {20, 50, 1066, 600}, {0, 0, 2560, 1080}};
+	for(const auto &Screen : aScreens)
+	{
+		const float Scale = ResolveBindStudioScale(Screen.w);
+		for(float Drawer : {0.0f, 0.5f, 1.0f})
+		{
+			const auto Chrome = ComputeBindStudioLayout(Screen, Scale, 1, 0, Drawer, 0, 0);
+			const auto Board = LayoutKeyboard2D(Screen, Chrome, Scale, vec2(23.0f, 6.35f), 7);
+			ASSERT_GT(Board.m_Pitch, 0.0f);
+			const auto TopLeft = Board.KeyRect(0, 0, 1, 1);
+			const auto TallEnter = Board.KeyRect(22, 4.35f, 1, 2);
+			EXPECT_FLOAT_EQ(TopLeft.w, TopLeft.h);
+			EXPECT_GT(TallEnter.h, TopLeft.h * 2);
+			for(const auto &Rect : {TopLeft, TallEnter, Board.MouseRect(0), Board.MouseRect(6)})
+			{
+				EXPECT_TRUE(RectInsideScreen(Rect, Screen));
+				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_RightDrawer));
+				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_RightCollapsedTab));
+				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_TopIsland));
+				EXPECT_FALSE(RectsOverlap(Rect, Chrome.m_BottomIsland));
+			}
+		}
+	}
+}
+
+TEST(QmBindStudioLayout, KeyboardClickMustStartAndEndOnTheSameUnobstructedKey)
+{
+	qm_bind_studio::SKeyboard2DPointer Input;
+	EXPECT_EQ(Input.Update(KEY_A, true, true, false), KEY_UNKNOWN);
+	EXPECT_EQ(Input.Update(KEY_D, true, false, true), KEY_UNKNOWN);
+	Input.Update(KEY_A, true, true, false);
+	Input.Update(KEY_A, false, false, false);
+	EXPECT_EQ(Input.Update(KEY_A, true, false, true), KEY_UNKNOWN);
+	for(int Key : {KEY_A, KEY_SPACE, KEY_KP_ENTER, KEY_MOUSE_WHEEL_DOWN, KEY_MOUSE_5})
+	{
+		EXPECT_EQ(Input.Update(Key, true, true, false), KEY_UNKNOWN);
+		EXPECT_EQ(Input.Update(Key, true, false, true), Key);
+		EXPECT_EQ(Input.Update(Key, true, false, true), KEY_UNKNOWN);
+	}
 }

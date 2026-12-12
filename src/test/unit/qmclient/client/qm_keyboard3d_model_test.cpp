@@ -1,5 +1,6 @@
 #include <engine/keys.h>
 
+#include <game/client/components/qmclient/bind_keyboard_2d.h>
 #include <game/client/components/qmclient/keyboard3d/atlas.h>
 #include <game/client/components/qmclient/keyboard3d/lighting.h>
 #include <game/client/components/qmclient/keyboard3d/model.h>
@@ -603,5 +604,34 @@ TEST(Keyboard3DModelTest, MousePlanformKeepsSolidNoseAndTailInsteadOfDegenerateP
 		for(const auto *pvVerts : {&Geom.m_vMouseCaseVertices, &Geom.m_vMouseSkirtVertices, &Geom.m_vMouseDiffuserVertices})
 			for(const auto &V : *pvVerts)
 				EXPECT_GE(V.m_Pos.y, 0.0f) << "mouse geometry dips below the desk plane";
+	}
+}
+
+TEST(Keyboard2DModelTest, EachLayoutHitTestsItsRenderedKeysAndMouseButtons)
+{
+	using namespace qm_bind_studio;
+	using qm_keyboard3d::EKeyboardModelId;
+	const CUIRect Screen{0, 0, 1066.67f, 600};
+	const auto Chrome = ComputeBindStudioLayout(Screen, 1.0f, 0, 0, 1, 0, 0);
+	for(int Id = 0; Id < static_cast<int>(EKeyboardModelId::NUM_MODELS); ++Id)
+	{
+		const auto Model = qm_keyboard3d::BuildKeyboardModelSpec(static_cast<EKeyboardModelId>(Id));
+		const SKeyboard2D Keyboard(Model, Screen, Chrome, 1.0f);
+		int MouseKeys = 0;
+		int Keys = 0;
+		Keyboard.ForEachKey([&](int Key, const CUIRect &Rect, const char *) {
+			const auto Tile = KeycapImage(Key);
+			EXPECT_GE(Tile.m_Solid, 0);
+			EXPECT_GE(Tile.m_Outline, 0);
+			EXPECT_NE(Tile.m_Solid, Tile.m_Outline);
+			EXPECT_EQ(Keyboard.KeyAt(Rect.Center().x, Rect.Center().y), Key);
+			if(Key >= KEY_MOUSE_1)
+				++MouseKeys;
+			else
+				++Keys;
+		});
+		EXPECT_EQ(MouseKeys, 7);
+		EXPECT_EQ(Keys, static_cast<int>(Model.m_vKeys.size()));
+		EXPECT_EQ(Keyboard.KeyAt(Chrome.m_RightDrawer.Center().x, Chrome.m_RightDrawer.Center().y), KEY_UNKNOWN);
 	}
 }
