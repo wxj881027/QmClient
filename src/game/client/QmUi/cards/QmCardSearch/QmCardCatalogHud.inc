@@ -269,7 +269,9 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_lyrics[] = {
-		{Localizable("World lyrics"), "qm_world_lyrics", "世界歌词 地图歌词 发光 漂浮 world lyrics floating glow"},
+		{Localizable("Enable lyrics"), "qm_lyrics_enable", "启用歌词 歌词总开关"},
+		{Localizable("Follow the running music app"), "qm_lyrics_follow_music_app", "跟随正在运行的音乐应用 自动切换歌词来源 播放器 正在播放"},
+		{Localizable("World lyrics"), "qm_world_lyrics", "世界歌词 世界歌词预览 地图歌词 发光 漂浮 world lyrics floating glow"},
 		{Localizable("World lyrics style"), "qm_world_lyrics_style", "流光卡拉 OK 唯美渐显 经典漂浮 karaoke shimmer soft reveal classic float"},
 		{Localizable("World lyrics color"), "qm_world_lyrics_color", "经典冰蓝 亮橙渐变 樱粉渐变 薄荷绿渐变 紫罗兰渐变 ice blue bright orange cherry pink mint green violet gradient"},
 		{Localizable("World lyrics anchor"), "qm_world_lyrics_anchor", "留在地图 轻柔跟随 镜头 anchor follow camera"},

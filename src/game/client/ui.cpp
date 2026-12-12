@@ -752,8 +752,7 @@ bool CUi::RefreshGaussianBlurFromCurrentBackbuffer()
 bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 {
 	const uint64_t PerfFrame = Client()->PerfFrame();
-	// 本帧已经由显式来源（3D 工作区视口）备好模糊：玻璃面板直接复用，
-	// 不能再去降采样背景层，否则面板会模糊到视口以外的内容。
+	// 有显式离屏来源时，后续面板继续复用，避免背景层覆盖已经生成的模糊。
 	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid())
 		return true;
 	if(!RefreshFromBackbuffer && m_BackgroundBlurFrame == PerfFrame)
