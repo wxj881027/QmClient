@@ -117,12 +117,11 @@ inline std::string ThemeDisplayName(const char *pName)
 	return Name;
 }
 
-// 列表显示名：自带主题保持基名（首字母大写）；用户主题保留真实扩展名，
-// 让玩家能分清同名的图片、地图与视频。
+// 自带地图主题沿用基名。用户主题和 MP4 显示扩展名，便于区分同名文件。
 inline std::string ThemeDisplayName(const char *pName, bool IsBundled, EThemeFileType Type)
 {
 	std::string Name = ThemeDisplayName(pName);
-	if(!IsBundled && pName != nullptr && pName[0] != '\0')
+	if((!IsBundled || Type == EThemeFileType::MP4) && pName != nullptr && pName[0] != '\0')
 		Name += ThemeFileExtension(Type);
 	return Name;
 }

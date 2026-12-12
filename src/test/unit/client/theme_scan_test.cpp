@@ -237,6 +237,7 @@ TEST(ThemeScan, DisplayNamesKeepExtensionsForUserThemesOnly)
 	EXPECT_EQ(ThemeDisplayName("autumn", false, EThemeFileType::MAP), "Autumn.map");
 	EXPECT_EQ(ThemeDisplayName("autumn", false, EThemeFileType::PNG), "Autumn.png");
 	EXPECT_EQ(ThemeDisplayName("autumn", false, EThemeFileType::MP4), "Autumn.mp4");
+	EXPECT_EQ(ThemeDisplayName("autumn", true, EThemeFileType::MP4), "Autumn.mp4");
 	EXPECT_EQ(ThemeDisplayName("autumn", true, EThemeFileType::MAP), "Autumn");
 	EXPECT_EQ(ThemeDisplayName("autumn", true, EThemeFileType::PNG), "Autumn");
 	EXPECT_EQ(ThemeDisplayName("", true, EThemeFileType::MAP), "None");
