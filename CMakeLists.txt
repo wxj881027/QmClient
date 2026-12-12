@@ -4073,6 +4073,7 @@ if(CLIENT)
     components/qmclient/map_preview_panel.cpp
     components/qmclient/map_preview_panel.h
     components/qmclient/map_image_decode_job.cpp
+    components/qmclient/background_image_load_job.cpp
     components/qmclient/map_image_decode_job.h
     components/qmclient/vote_map_library.cpp
     components/qmclient/vote_map_library.h
@@ -4271,6 +4272,7 @@ if(CLIENT)
     components/qmclient/screenshot_image_job.cpp
     components/qmclient/screenshot_image_job.h
     components/qmclient/screenshot_preview_timing.h
+    components/qmclient/background_image_load_job.h
     components/qmclient/theme_icon_load_job.h
     components/qmclient/theme_list_load_request.h
     components/qmclient/theme_catalog.h
