@@ -1,10 +1,15 @@
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/qmclient/bind_keyboard_2d.h>
+#include <game/client/components/qmclient/bind_keyboard_2d_blur.h>
+#include <game/client/components/qmclient/bind_keyboard_2d_keycap.h>
 #include <game/client/components/qmclient/bind_studio_layout.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 #include <test/support/qm_anim_test_helpers.h>
+
+#include <unordered_map>
 
 namespace
 {
@@ -482,4 +487,164 @@ TEST(QmBindStudioLayout, DisablingMotionSettlesTheCurrentCameraAndClearsOldFocus
 	Anim.Advance(1.0f / 60.0f);
 	Motion.UpdateCamera(Anim, Start, true, false);
 	EXPECT_NEAR(Motion.FocusRect(Anim, Board, First, false).x, First.x, 0.001f);
+}
+
+TEST(QmBindStudioKeycaps, EmptyKeysHaveLightLegendsAndThinOutlinesWhileSelectionFillsTheWholeKey)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Key{40, 50, 48, 48};
+	const ColorRGBA Accent(0.40f, 0.75f, 1.0f);
+	const auto Empty = ResolveKeycapStyle(KEY_F, false, false, 0.0f, Accent, Key.h, 1.0f);
+	const auto Bound = ResolveKeycapStyle(KEY_F, true, false, 0.0f, Accent, Key.h, 1.0f);
+	const float Dark = UiSurfaceLuminance(Empty.m_Face);
+	EXPECT_GT((UiSurfaceLuminance(Bound.m_Face) + 0.05f) / (Dark + 0.05f), 5.0f);
+	EXPECT_GT((UiSurfaceLuminance(Empty.m_Ink) + 0.05f) / (Dark + 0.05f), 4.5f);
+	EXPECT_FLOAT_EQ(Bound.m_Stroke, 0.0f);
+	int Layers = 0;
+	Empty.ForEachLayer(Key, false, [&](const CUIRect &Rect, bool Solid, ColorRGBA Color) {
+		EXPECT_EQ(Solid, Layers == 1);
+		EXPECT_EQ(Color, Solid ? Empty.m_Face : Empty.m_Ink);
+		EXPECT_NEAR(Rect.Center().x, Key.Center().x, 0.001f);
+		if(Solid)
+		{
+			EXPECT_GT(Rect.x, Key.x);
+			EXPECT_LT(Rect.x - Key.x, 1.5f);
+		}
+		++Layers;
+	});
+	EXPECT_EQ(Layers, 2);
+	for(bool HasBind : {false, true})
+	{
+		const auto Selected = ResolveKeycapStyle(KEY_F, HasBind, true, 0.8f, Accent, Key.h, 1.0f);
+		Layers = 0;
+		Selected.ForEachLayer(Key, false, [&](const CUIRect &Rect, bool Solid, ColorRGBA Color) {
+			EXPECT_TRUE(Solid);
+			EXPECT_EQ(Color, Accent);
+			EXPECT_EQ(Rect.Size(), Key.Size());
+			++Layers;
+		});
+		EXPECT_EQ(Layers, 1);
+	}
+}
+
+TEST(QmBindStudioKeycaps, RotatedKeycapsSampleTransparentMarginsWithoutSplittingTheLongKey)
+{
+	using namespace qm_bind_studio;
+	for(const int Key : {KEY_A, KEY_SPACE, KEY_KP_PLUS, KEY_MOUSE_WHEEL_UP})
+	{
+		const auto Image = KeycapImage(Key);
+		const CUIRect Rect{40, 60, Key == KEY_SPACE ? 295.0f : 44.0f, Key == KEY_KP_PLUS ? 95.0f : 44.0f};
+		for(bool Solid : {true, false})
+		{
+			const int Tile = Solid ? Image.m_Solid : Image.m_Outline;
+			const float TileX = static_cast<float>(Tile % KEYCAP_COLUMNS);
+			const float TileY = static_cast<float>(KEYCAP_ROWS - 1 - Tile / KEYCAP_COLUMNS);
+			int Slices = 0;
+			vec4 Previous{};
+			ForEachKeycapSlice(Rect, Image, Solid, [&](vec4 Bounds, vec4 UV) {
+				EXPECT_GT(UV.x * KEYCAP_COLUMNS, TileX);
+				EXPECT_GT(UV.y * KEYCAP_ROWS, TileY);
+				EXPECT_LT(UV.z * KEYCAP_COLUMNS, TileX + 1.0f);
+				EXPECT_LT(UV.w * KEYCAP_ROWS, TileY + 1.0f);
+				if(Slices == 0)
+				{
+					EXPECT_LT(Bounds.x, Rect.x);
+					EXPECT_LT(Bounds.y, Rect.y);
+					EXPECT_LT((UV.x * KEYCAP_COLUMNS - TileX) * KEYCAP_TILE, (KEYCAP_TILE - Image.m_Width) * 0.5f);
+				}
+				else if(Key == KEY_SPACE)
+					EXPECT_FLOAT_EQ(Bounds.x, Previous.z);
+				else
+					EXPECT_FLOAT_EQ(Bounds.y, Previous.w);
+				Previous = Bounds;
+				++Slices;
+			});
+			EXPECT_EQ(Slices, Key == KEY_SPACE || Key == KEY_KP_PLUS ? 5 : 1);
+			EXPECT_GT(Previous.z, Rect.x + Rect.w);
+			EXPECT_GT(Previous.w, Rect.y + Rect.h);
+		}
+	}
+}
+
+namespace
+{
+	class CKeyboardTargetGraphics final : public CIconBenchmarkGraphics
+	{
+	public:
+		std::unordered_map<int, ivec2> m_Sizes;
+		CRenderTargetHandle m_Active;
+		ivec2 m_BlurSize{};
+		ivec2 m_FocusSize{};
+		bool m_RejectLargeTarget = false;
+		bool m_Resolved = false;
+
+		bool IsRenderTargetGaussianBlurSupported() const override { return true; }
+		CRenderTargetHandle CreateRenderTarget(int Width, int Height) override
+		{
+			if(m_RejectLargeTarget && Width > 1000)
+				return {};
+			const auto Target = CreateRenderTargetHandle(m_NextId++);
+			m_Sizes.emplace(Target.Id(), ivec2(Width, Height));
+			return Target;
+		}
+		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override
+		{
+			EXPECT_EQ(m_Sizes.erase(pTarget->Id()), 1u);
+			pTarget->Invalidate();
+		}
+		bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA ClearColor) override
+		{
+			EXPECT_FALSE(m_Active.IsValid());
+			m_Active = Target;
+			return true;
+		}
+		void EndRenderTarget() override { m_Active.Invalidate(); }
+		void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override
+		{
+			if(m_Active.IsValid())
+			{
+				EXPECT_TRUE(Params.m_Opaque);
+				EXPECT_EQ(m_Sizes.at(Target.Id()), m_Sizes.at(m_Active.Id()) * 2);
+				m_Resolved = true;
+			}
+			else if(Params.m_EdgeFeather > 0.0f)
+				m_FocusSize = m_Sizes.at(Target.Id());
+		}
+		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary,
+			CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override
+		{
+			m_BlurSize = m_Sizes.at(Source.Id());
+			EXPECT_EQ(m_BlurSize, m_Sizes.at(aTemporary[0].Id()));
+			EXPECT_EQ(m_BlurSize, m_Sizes.at(Destination.Id()));
+			return true;
+		}
+	};
+}
+
+TEST(QmBindStudioKeycaps, SupersamplingDoesNotEnlargeTheBlurPassOrRequireHighResolutionTargets)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Canvas{0, 0, 900, 600};
+	const auto Board = LayoutKeyboard2D(Canvas, vec2(23.0f, 6.35f), 7);
+	const auto Key = Board.KeyRect(2, 4, 1, 1);
+	const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
+	const SKeyboard2DFocus Focus(Camera, Key, Key, Board.m_Pitch);
+	for(bool Reject : {false, true})
+	{
+		CKeyboardTargetGraphics Graphics;
+		Graphics.m_RejectLargeTarget = Reject;
+		CKeyboard2DBlur Blur;
+		int Draws = 0;
+		ASSERT_TRUE(Blur.Render(Graphics, Canvas, Focus, 1.5f, [&] {
+			EXPECT_EQ(Graphics.m_Sizes.at(Graphics.m_Active.Id()), Reject ? ivec2(900, 600) : ivec2(1800, 1200));
+			++Draws;
+		}));
+		EXPECT_EQ(Draws, 1);
+		EXPECT_EQ(Graphics.m_Resolved, !Reject);
+		EXPECT_EQ(Graphics.m_BlurSize, ivec2(900, 600));
+		EXPECT_EQ(Graphics.m_FocusSize, ivec2(900, 600));
+		EXPECT_FALSE(Graphics.m_Active.IsValid());
+		Blur.Release(&Graphics);
+		EXPECT_TRUE(Graphics.m_Sizes.empty());
+	}
 }

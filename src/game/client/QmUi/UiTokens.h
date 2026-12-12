@@ -2598,7 +2598,9 @@ namespace ui_token::bind_studio
 	inline constexpr ColorRGBA PANEL_2D{0.095f, 0.108f, 0.142f, 0.90f};
 	inline constexpr ColorRGBA PLATE_2D{0.12f, 0.136f, 0.17f, 0.85f};
 	inline constexpr ColorRGBA KEYCAP_BOUND{0.90f, 0.92f, 0.95f, 1.0f};
-	inline constexpr ColorRGBA KEYCAP_IDLE{0.71f, 0.74f, 0.79f, 1.0f};
+	inline constexpr ColorRGBA KEYCAP_IDLE{0.22f, 0.245f, 0.29f, 1.0f};
+	inline constexpr ColorRGBA KEYCAP_IDLE_INK{0.78f, 0.81f, 0.87f, 1.0f};
+	inline constexpr float KEYCAP_IDLE_STROKE_PX = 1.2f;
 
 	// 以键距为景深单位，换配列或缩放窗口后仍看得清当前键和相邻的一圈。
 	inline constexpr float FOCUS_ZOOM_2D = 1.62f;

@@ -3,9 +3,11 @@
 
 #include "bind_keyboard_2d.h"
 #include "bind_keyboard_2d_blur.h"
+#include "bind_keyboard_2d_keycap.h"
 
 #include <base/str.h>
 
+#include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
 #include <engine/input.h>
 #include <engine/storage.h>
@@ -27,71 +29,55 @@ namespace qm_bind_studio
 		uint32_t m_GraphicsVersion = 0;
 		bool m_LoadAttempted = false;
 
-		// Kenney Input Prompts 1.5A（CC0），Keyboard & Mouse Double。索引按原图集从左下开始数。
+		static IGraphics::CTextureHandle LoadAtlas(IGraphics &Graphics)
+		{
+			constexpr const char *pPath = "qmclient/ui/bind_keycaps.png";
+			struct SImage
+			{
+				CImageInfo m_Image;
+				~SImage() { m_Image.Free(); }
+			} Decoded;
+			CImageInfo &Image = Decoded.m_Image;
+			if(!Graphics.LoadPng(Image, pPath, IStorage::TYPE_ALL) || !Image.m_pData ||
+				Image.m_Width != KEYCAP_COLUMNS * KEYCAP_TILE || Image.m_Height != KEYCAP_ROWS * KEYCAP_TILE)
+				return {};
+			ConvertToRgba(Image);
+			if(Image.m_Format != CImageInfo::FORMAT_RGBA)
+				return {};
+
+			// 原图的透明像素带有底色。只清掉隐藏的颜色，保留字形的半透明边缘和鼠标上的彩色标记。
+			for(size_t i = 0; i < Image.m_Width * Image.m_Height; ++i)
+			{
+				auto *pPixel = Image.m_pData + i * 4;
+				if(pPixel[3] == 0)
+					pPixel[0] = pPixel[1] = pPixel[2] = 255;
+			}
+			return Graphics.LoadTextureRawMove(Image, 0, pPath);
+		}
+
 		static void DrawKeycap(IGraphics &Graphics, const SKeyboard2DCamera &Camera, const CUIRect &Rect, SKeycapImage Image, bool Solid, float Height)
 		{
-			const int Tile = Solid ? Image.m_Solid : Image.m_Outline;
-			constexpr int Columns = 17;
-			constexpr int Rows = 16;
-			constexpr int Side = 128;
-			const float W = static_cast<float>(Image.m_Width);
-			const float H = static_cast<float>(Image.m_Height);
-			const float X = (Tile % Columns) * Side + (Side - W) * 0.5f;
-			const float Y = (Rows - 1 - Tile / Columns) * Side + (Side - H) * 0.5f;
-			const auto Draw = [&](float Left, float Top, float Right, float Bottom, float U0, float V0, float U1, float V1) {
-				const float L = (X + U0) / (Columns * Side);
-				const float R = (X + U1) / (Columns * Side);
-				const float T = (Y + V0) / (Rows * Side);
-				const float B = (Y + V1) / (Rows * Side);
+			ForEachKeycapSlice(Rect, Image, Solid, [&](vec4 Bounds, vec4 UV) {
 				if(!Camera.Active())
 				{
-					Graphics.QuadsSetSubset(L, T, R, B);
-					const IGraphics::CQuadItem Quad(Rect.x + Left, Rect.y + Top, Right - Left, Bottom - Top);
+					Graphics.QuadsSetSubset(UV.x, UV.y, UV.z, UV.w);
+					const IGraphics::CQuadItem Quad(Bounds.x, Bounds.y, Bounds.z - Bounds.x, Bounds.w - Bounds.y);
 					Graphics.QuadsDrawTL(&Quad, 1);
 					return;
 				}
-				// 自由四边形依次接收左上、右上、左下、右下，UV 也要按同样的顺序提交。
-				Graphics.QuadsSetSubsetFree(L, T, R, T, L, B, R, B);
+				// 自由四边形依次接收左上、右上、左下、右下，UV 也按同样的顺序提交。
+				Graphics.QuadsSetSubsetFree(UV.x, UV.y, UV.z, UV.y, UV.x, UV.w, UV.z, UV.w);
 				const IGraphics::CFreeformItem Quad(
-					Camera.Project(vec2(Rect.x + Left, Rect.y + Top), Height),
-					Camera.Project(vec2(Rect.x + Right, Rect.y + Top), Height),
-					Camera.Project(vec2(Rect.x + Left, Rect.y + Bottom), Height),
-					Camera.Project(vec2(Rect.x + Right, Rect.y + Bottom), Height));
+					Camera.Project(vec2(Bounds.x, Bounds.y), Height),
+					Camera.Project(vec2(Bounds.z, Bounds.y), Height),
+					Camera.Project(vec2(Bounds.x, Bounds.w), Height),
+					Camera.Project(vec2(Bounds.z, Bounds.w), Height));
 				Graphics.QuadsDrawFreeform(&Quad, 1);
-			};
-
-			// 长键只延展字形两侧的留白，圆角、描边和中央字符保持等比。
-			constexpr float Edge = 12.0f;
-			const float Scale = std::min(Rect.w / W, Rect.h / H);
-			const float EdgeSize = Edge * Scale;
-			const float ExtraX = (Rect.w - W * Scale) * 0.5f;
-			const float ExtraY = (Rect.h - H * Scale) * 0.5f;
-			if(ExtraX > std::max(0.5f, Rect.w * 0.03f))
-			{
-				const float Start = EdgeSize + ExtraX;
-				const float End = Rect.w - Start;
-				Draw(0, 0, EdgeSize, Rect.h, 0, 0, Edge, H);
-				Draw(EdgeSize, 0, Start, Rect.h, Edge, 0, Edge, H);
-				Draw(Start, 0, End, Rect.h, Edge, 0, W - Edge, H);
-				Draw(End, 0, Rect.w - EdgeSize, Rect.h, W - Edge, 0, W - Edge, H);
-				Draw(Rect.w - EdgeSize, 0, Rect.w, Rect.h, W - Edge, 0, W, H);
-			}
-			else if(ExtraY > 0.5f)
-			{
-				const float Start = EdgeSize + ExtraY;
-				const float End = Rect.h - Start;
-				Draw(0, 0, Rect.w, EdgeSize, 0, 0, W, Edge);
-				Draw(0, EdgeSize, Rect.w, Start, 0, Edge, W, Edge);
-				Draw(0, Start, Rect.w, End, 0, Edge, W, H - Edge);
-				Draw(0, End, Rect.w, Rect.h - EdgeSize, 0, H - Edge, W, H - Edge);
-				Draw(0, Rect.h - EdgeSize, Rect.w, Rect.h, 0, H - Edge, W, H);
-			}
-			else
-				Draw(0, 0, Rect.w, Rect.h, 0, 0, W, H);
+			});
 		}
 
 		// 复用全局圆角轮廓。底板、边框和键面共用一台相机，长键的四角也随透视收缩。
-		static void DrawSurface(CUi &Ui, const SKeyboard2DCamera &Camera, const CUIRect &Rect, float Height, ColorRGBA Fill, ColorRGBA Border, float Radius, float BorderWidth = 0.0f)
+		static void DrawSurface(CUi &Ui, const SKeyboard2DCamera &Camera, const CUIRect &Rect, float Pixel, float Height, ColorRGBA Fill, ColorRGBA Border, float Radius, float BorderWidth = 0.0f)
 		{
 			if(!Camera.Active())
 			{
@@ -99,56 +85,77 @@ namespace qm_bind_studio
 				return;
 			}
 			IGraphics &Graphics = *Ui.Graphics();
-			SRoundedSurfacePlan Plan;
-			Plan.m_Rect = Rect;
-			Plan.m_Radius = Radius;
-			Plan.m_BorderWidth = BorderWidth;
 			const int Curve = g_Config.m_QmUiCornerCurve;
 			const float Smoothing = QmEffectiveCornerSmoothing();
 			const float Seam = QmEffectiveCapsuleSeam();
+			const auto Outline = [&](float Inset) {
+				SRoundedSurfacePlan Plan;
+				Plan.m_Rect = PadRect(Rect, -Inset, -Inset);
+				Plan.m_Radius = Radius;
+				Plan.m_CornerRadiusOffset = -Inset;
+				auto aPoints = ResolveRoundedSurfaceOutline(Plan, IGraphics::CORNER_ALL, Curve, Smoothing, Seam);
+				for(vec2 &Point : aPoints)
+					Point = Camera.Project(Point, Height);
+				return aPoints;
+			};
+			// 沿投影前的同心轮廓建立覆盖率渐变。内外两侧各跨一个屏幕像素，
+			// 透明选中框的内沿沿用描边色，只降低透明度，避免出现黑边。
+			const auto Band = [&](const auto &aOuter, const auto &aInner, ColorRGBA Outside, ColorRGBA Inside) {
+				std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aRing;
+				for(size_t i = 0; i < aRing.size(); ++i)
+				{
+					const size_t Next = (i + 1) % aRing.size();
+					aRing[i] = IGraphics::CFreeformItem(aOuter[i], aOuter[Next], aInner[i], aInner[Next]);
+				}
+				const IGraphics::CColorVertex aColors[] = {{0, Outside}, {1, Outside}, {2, Inside}, {3, Inside}};
+				Graphics.SetColorVertex(aColors, std::size(aColors));
+				Graphics.QuadsDrawFreeform(aRing.data(), static_cast<int>(aRing.size()));
+			};
+			const bool HasBorder = Border.a > 0.0f && BorderWidth > 0.0f;
+			const ColorRGBA Edge = HasBorder ? Border : Fill;
+			const float Feather = std::min(Pixel * 0.55f, std::min(Rect.w, Rect.h) * 0.1f);
 			Graphics.TextureClear();
 			Graphics.QuadsBegin();
+			auto aInner = Outline(Feather);
+			Band(Outline(-Feather), aInner, Edge.WithAlpha(0.0f), Edge);
+			if(HasBorder)
+			{
+				const float Width = std::max(BorderWidth, 2.0f * Feather);
+				if(Width > 2.0f * Feather)
+				{
+					const auto aCore = Outline(Width - Feather);
+					Band(aInner, aCore, Border, Border);
+					aInner = aCore;
+				}
+				const auto aFill = Outline(Width + Feather);
+				Band(aInner, aFill, Border, Fill.a > 0.0f ? Fill : Border.WithAlpha(0.0f));
+				aInner = aFill;
+			}
 			if(Fill.a > 0.0f)
 			{
-				const auto aPoints = ResolveRoundedSurfaceOutline(Plan, IGraphics::CORNER_ALL, Curve, Smoothing, Seam);
 				const vec2 Center = Camera.Project(Rect.Center(), Height);
 				std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aFan;
-				vec2 Previous = Camera.Project(aPoints.back(), Height);
-				for(size_t i = 0; i < aPoints.size(); ++i)
-				{
-					const vec2 Point = Camera.Project(aPoints[i], Height);
-					aFan[i] = IGraphics::CFreeformItem(Previous, Point, Center, Center);
-					Previous = Point;
-				}
+				for(size_t i = 0; i < aFan.size(); ++i)
+					aFan[i] = IGraphics::CFreeformItem(aInner[i], aInner[(i + 1) % aInner.size()], Center, Center);
 				Graphics.SetColor(Fill);
 				Graphics.QuadsDrawFreeform(aFan.data(), static_cast<int>(aFan.size()));
-			}
-			if(Border.a > 0.0f && BorderWidth > 0.0f)
-			{
-				auto aRing = ResolveRoundedSurfaceBorderMesh(Plan, IGraphics::CORNER_ALL, Curve, Smoothing, Seam);
-				for(auto &Quad : aRing)
-					Quad = IGraphics::CFreeformItem(
-						Camera.Project(vec2(Quad.m_X0, Quad.m_Y0), Height), Camera.Project(vec2(Quad.m_X1, Quad.m_Y1), Height),
-						Camera.Project(vec2(Quad.m_X2, Quad.m_Y2), Height), Camera.Project(vec2(Quad.m_X3, Quad.m_Y3), Height));
-				Graphics.SetColor(Border);
-				Graphics.QuadsDrawFreeform(aRing.data(), static_cast<int>(aRing.size()));
 			}
 			Graphics.SetColor(ui_token::color::NEUTRAL_WHITE);
 			Graphics.QuadsEnd();
 		}
 
-		static void DrawPlate(CUi &Ui, const SKeyboard2DCamera &Camera, const CUIRect &Bounds, float Pitch)
+		static void DrawPlate(CUi &Ui, const SKeyboard2DCamera &Camera, const CUIRect &Bounds, float Pitch, float Pixel)
 		{
 			const CUIRect Plate = PadRect(Bounds, Pitch * 0.38f, Pitch * 0.38f);
 			const float Radius = Pitch * 0.48f;
 			CUIRect Shadow = Plate;
 			Shadow.y += Pitch * 0.09f;
-			DrawSurface(Ui, Camera, Shadow, -Pitch * 0.20f, Ui.ScaleControlAlpha(ui_token::color::NEUTRAL_BLACK.WithAlpha(0.24f)), ui_token::color::COLOR_TRANSPARENT, Radius);
-			DrawSurface(Ui, Camera, Plate, -Pitch * 0.13f, Ui.ScaleControlAlpha(ui_token::bind_studio::PLATE_2D),
+			DrawSurface(Ui, Camera, Shadow, Pixel, -Pitch * 0.20f, Ui.ScaleControlAlpha(ui_token::color::NEUTRAL_BLACK.WithAlpha(0.24f)), ui_token::color::COLOR_TRANSPARENT, Radius);
+			DrawSurface(Ui, Camera, Plate, Pixel, -Pitch * 0.13f, Ui.ScaleControlAlpha(ui_token::bind_studio::PLATE_2D),
 				Ui.ScaleControlAlpha(ui_token::bind_studio::BORDER_GLASS), Radius, ui_token::bind_studio::BORDER_WIDTH);
 		}
 
-		static void DrawFallback(CUi &Ui, const SKeyboard2DCamera &Camera, const CBinds &Binds, int Key, const char *pLabel, const CUIRect &Rect, ColorRGBA Color, bool Solid)
+		static void DrawFallback(CUi &Ui, const SKeyboard2DCamera &Camera, const CBinds &Binds, int Key, const char *pLabel, const CUIRect &Rect, const SKeycapStyle &Style, float Pixel)
 		{
 			char aName[64];
 			if(!pLabel)
@@ -157,22 +164,22 @@ namespace qm_bind_studio
 				pLabel = aName;
 			}
 			const float Side = std::min(Rect.w, Rect.h);
-			const ColorRGBA Fill = Solid ? Color : ui_token::color::COLOR_TRANSPARENT;
-			DrawSurface(Ui, Camera, Rect, 0.0f, Fill, Color, Side * 0.14f, Side * 0.05f);
+			const float Width = Style.m_Face.a == 0.0f ? Side * 0.05f : Style.m_Stroke;
+			DrawSurface(Ui, Camera, Rect, Pixel, 0.0f, Ui.ScaleControlAlpha(Style.m_Face), Ui.ScaleControlAlpha(Style.m_Ink), Side * 0.14f, Width);
 			const CUIRect Label = Camera.Bounds(Rect);
 			CUiScopedTextRenderState TextState(*Ui.TextRender());
-			Ui.TextRender()->TextColor(Solid ? ResolveUiSurfaceForeground(Fill) : Color);
+			Ui.TextRender()->TextColor(Ui.ScaleControlAlpha(Style.m_Ink));
 			Ui.TextRender()->TextOutlineColor(ui_token::color::COLOR_TRANSPARENT);
 			Ui.DoLabel(&Label, pLabel, std::min(Side * Camera.m_Zoom * 0.42f, Label.w * 1.1f / std::max(1, str_length(pLabel))), TEXTALIGN_MC);
 		}
 
-		void DrawScene(CUi &Ui, const SKeyboard2D &Keyboard, const SKeyboard2DCamera &Camera, const SKeyboard2DFocus &Focus, float FallbackSigma,
+		void DrawScene(CUi &Ui, const SKeyboard2D &Keyboard, const SKeyboard2DCamera &Camera, const SKeyboard2DFocus &Focus, float Pixel, float FallbackSigma,
 			const CBinds &Binds, int ModifierMask, int Selected, ColorRGBA Accent, const std::array<float, KEY_LAST> &aPress) const
 		{
 			IGraphics &Graphics = *Ui.Graphics();
 			const float Pitch = Keyboard.m_Layout.m_Pitch;
-			DrawPlate(Ui, Camera, Keyboard.m_Layout.m_Board, Pitch);
-			DrawPlate(Ui, Camera, Keyboard.m_Layout.m_Mouse, Pitch);
+			DrawPlate(Ui, Camera, Keyboard.m_Layout.m_Board, Pitch, Pixel);
+			DrawPlate(Ui, Camera, Keyboard.m_Layout.m_Mouse, Pitch, Pixel);
 			Ui.FlushQuadBatch();
 			if(m_Atlas.IsValid())
 			{
@@ -187,44 +194,44 @@ namespace qm_bind_studio
 				const float Side = std::min(Rect.w, Rect.h);
 
 				// 只移动键面，按下时收起下沿。命中框和选中框保持原位。
-				const auto Idle = Bound ? ui_token::bind_studio::KEYCAP_BOUND : ui_token::bind_studio::KEYCAP_IDLE;
-				const auto Face = Chosen ? Accent : CompositeUiSurface(Accent.WithAlpha(Press * 0.65f), Idle);
-				const ColorRGBA Color = Ui.ScaleControlAlpha(Face.WithAlpha(Enabled ? 1.0f : 0.34f));
+				const auto Style = ResolveKeycapStyle(Key, Bound, Chosen, Press, Accent, Side, Pixel);
 				const auto Image = KeycapImage(Key);
 				const float Depth = Side * 0.055f;
 				const CUIRect Base{Rect.x, Rect.y + Depth, Rect.w, Rect.h - Depth};
 				Rect.y += Depth * Press;
 				Rect.h -= Depth;
 				Rect.Margin(Side * 0.03f * Press, &Rect);
-				if(m_Atlas.IsValid())
+				if(!m_Atlas.IsValid())
 				{
-					if(Image.m_Solid >= 0)
-					{
-						if(Enabled && Key < KEY_MOUSE_1)
-						{
-							Graphics.SetColor(Ui.ScaleControlAlpha(ui_token::color::NEUTRAL_BLACK.WithAlpha(0.38f)));
-							DrawKeycap(Graphics, Camera, Base, Image, true, -Side * 0.10f);
-						}
-						const float Height = -Side * 0.10f * Press;
-						const float Defocus = FallbackSigma > 0.0f ? Focus.BlurAt(Camera.Project(Rect.Center())) : 0.0f;
-						if(Defocus > 0.0f)
-						{
-							// 后端不支持离屏模糊或当前已在离屏绘制时，直接对远处的键帽做多点取样。
-							static constexpr vec2 s_aTaps[] = {
-								{1.0f, 0.0f}, {-1.0f, 0.0f}, {-0.5f, 0.866f}, {0.5f, -0.866f}, {0.5f, 0.866f}, {-0.5f, -0.866f}};
-							Graphics.SetColor(Color.WithMultipliedAlpha(0.22f));
-							for(const vec2 Tap : s_aTaps)
-							{
-								const vec2 Offset = Tap * (Defocus * FallbackSigma / Camera.m_Zoom);
-								DrawKeycap(Graphics, Camera, {Rect.x + Offset.x, Rect.y + Offset.y, Rect.w, Rect.h}, Image, Enabled, Height);
-							}
-						}
-						Graphics.SetColor(Color.WithMultipliedAlpha(1.0f - Defocus * 0.78f));
-						DrawKeycap(Graphics, Camera, Rect, Image, Enabled, Height);
-					}
+					DrawFallback(Ui, Camera, Binds, Key, pLabel, Rect, Style, Pixel);
+					return;
 				}
-				else
-					DrawFallback(Ui, Camera, Binds, Key, pLabel, Rect, Color, Enabled);
+				if(Image.m_Solid < 0)
+					return;
+				if(Enabled && Key < KEY_MOUSE_1)
+				{
+					Graphics.SetColor(Ui.ScaleControlAlpha(ui_token::color::NEUTRAL_BLACK.WithAlpha(0.38f)));
+					DrawKeycap(Graphics, Camera, Base, Image, true, -Side * 0.10f);
+				}
+				const float Height = -Side * 0.10f * Press;
+				const float Defocus = FallbackSigma > 0.0f ? Focus.BlurAt(Camera.Project(Rect.Center())) : 0.0f;
+				Style.ForEachLayer(Rect, Key >= KEY_MOUSE_1, [&](const CUIRect &Layer, bool Solid, ColorRGBA Tint) {
+					const auto Color = Ui.ScaleControlAlpha(Tint);
+					if(Defocus > 0.0f)
+					{
+						// 已在离屏绘制或后端不支持离屏模糊时，只给焦外键帽加多点采样。
+						static constexpr vec2 s_aTaps[] = {
+							{1.0f, 0.0f}, {-1.0f, 0.0f}, {-0.5f, 0.866f}, {0.5f, -0.866f}, {0.5f, 0.866f}, {-0.5f, -0.866f}};
+						Graphics.SetColor(Color.WithMultipliedAlpha(0.22f));
+						for(const vec2 Tap : s_aTaps)
+						{
+							const vec2 Offset = Tap * (Defocus * FallbackSigma / Camera.m_Zoom);
+							DrawKeycap(Graphics, Camera, {Layer.x + Offset.x, Layer.y + Offset.y, Layer.w, Layer.h}, Image, Solid, Height);
+						}
+					}
+					Graphics.SetColor(Color.WithMultipliedAlpha(1.0f - Defocus * 0.78f));
+					DrawKeycap(Graphics, Camera, Layer, Image, Solid, Height);
+				});
 			});
 			if(m_Atlas.IsValid())
 			{
@@ -233,7 +240,7 @@ namespace qm_bind_studio
 				Graphics.TextureClear();
 			}
 			if(Focus.m_OutlineAlpha > 0.0f)
-				DrawSurface(Ui, Camera, Focus.m_Outline, 0.0f, ui_token::color::COLOR_TRANSPARENT, Ui.ScaleControlAlpha(Accent.WithMultipliedAlpha(Focus.m_OutlineAlpha)),
+				DrawSurface(Ui, Camera, Focus.m_Outline, Pixel, 0.0f, ui_token::color::COLOR_TRANSPARENT, Ui.ScaleControlAlpha(Accent.WithMultipliedAlpha(Focus.m_OutlineAlpha)),
 					Pitch * 0.17f, std::max(ui_token::bind_studio::BORDER_WIDTH, Pitch * 0.043f));
 		}
 
@@ -259,7 +266,7 @@ namespace qm_bind_studio
 			{
 				m_GraphicsVersion = Graphics.GraphicsResourcesResetVersion();
 				m_LoadAttempted = true;
-				m_Atlas = Graphics.LoadTexture("qmclient/ui/bind_keycaps.png", IStorage::TYPE_ALL);
+				m_Atlas = LoadAtlas(Graphics);
 				if(m_Atlas.IsNullTexture())
 					m_Atlas.Invalidate();
 			}
@@ -289,9 +296,12 @@ namespace qm_bind_studio
 			const auto Camera = m_Pointer.Camera(Keyboard.m_Layout);
 			const SKeyboard2DFocus Focus(Camera, KeyRect, Moving, Pitch);
 			const float Sigma = Camera.Active() && KeyRect.w > 0.0f ? Pitch * Camera.m_Zoom * m_Pointer.m_Motion.Progress() * 0.065f : 0.0f;
+			// 必须在切换离屏目标之前取得最终屏幕的像素尺寸。
+			const vec2 Span = Graphics.GetScreen().Size();
+			const float Pixel = std::max(Span.x / std::max(Graphics.ScreenWidth(), 1), Span.y / std::max(Graphics.ScreenHeight(), 1)) / Camera.m_Zoom;
 			Ui.ClipEnable(&Keyboard.m_Canvas);
 			const auto Draw = [&](float FallbackSigma) {
-				DrawScene(Ui, Keyboard, Camera, Focus, FallbackSigma, Binds, ModifierMask, Selected, Accent, aPress);
+				DrawScene(Ui, Keyboard, Camera, Focus, Pixel, FallbackSigma, Binds, ModifierMask, Selected, Accent, aPress);
 			};
 			if(Sigma <= 0.0f || !m_Atlas.IsValid() || !m_Blur.Render(Graphics, Keyboard.m_Canvas, Focus, Sigma, [&] { Draw(0.0f); }))
 				Draw(Sigma);

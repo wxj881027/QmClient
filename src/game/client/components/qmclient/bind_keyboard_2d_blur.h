@@ -16,6 +16,7 @@ namespace qm_bind_studio
 	// 只对左栏做景深合成。直接渲染键盘到纹理，不截取帧缓冲或复用菜单的模糊源。
 	class CKeyboard2DBlur
 	{
+		IGraphics::CRenderTargetHandle m_Supersampled;
 		IGraphics::CRenderTargetHandle m_Sharp;
 		IGraphics::CRenderTargetHandle m_Blurred;
 		std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_LEVELS> m_aScratch{};
@@ -37,6 +38,9 @@ namespace qm_bind_studio
 				m_Sharp = Graphics.CreateRenderTarget(Width, Height);
 				m_aScratch[0] = Graphics.CreateRenderTarget(Width, Height);
 				m_Blurred = Graphics.CreateRenderTarget(Width, Height);
+				// 最后申请高分辨率目标，资源不足时仍可沿用单倍清晰层与景深。
+				if(m_Sharp.IsValid() && m_aScratch[0].IsValid() && m_Blurred.IsValid())
+					m_Supersampled = Graphics.CreateRenderTarget(Width * 2, Height * 2);
 			}
 			return m_Sharp.IsValid() && m_aScratch[0].IsValid() && m_Blurred.IsValid();
 		}
@@ -46,10 +50,11 @@ namespace qm_bind_studio
 		{
 			if(pGraphics && m_Version == pGraphics->GraphicsResourcesResetVersion())
 			{
-				for(auto *pTarget : {&m_Sharp, &m_Blurred, &m_aScratch[0]})
+				for(auto *pTarget : {&m_Supersampled, &m_Sharp, &m_Blurred, &m_aScratch[0]})
 					if(pTarget->IsValid())
 						pGraphics->DestroyRenderTarget(pTarget);
 			}
+			m_Supersampled.Invalidate();
 			m_Sharp.Invalidate();
 			m_Blurred.Invalidate();
 			m_aScratch[0].Invalidate();
@@ -62,13 +67,17 @@ namespace qm_bind_studio
 			const auto Screen = Graphics.GetScreen();
 			if(Screen.Size().x <= 0.0f || Screen.Size().y <= 0.0f || Canvas.w <= 0.0f || Canvas.h <= 0.0f)
 				return false;
-			// 限制高分屏上的中间纹理大小，焦距、模糊半径与画面使用同一比例。
-			const float Scale = std::min({Graphics.ScreenWidth() / Screen.Size().x, Graphics.ScreenHeight() / Screen.Size().y, 1920.0f / Canvas.w, 1280.0f / Canvas.h});
+			// 推拉过程中只变换键盘，不随倍率重建纹理。景深维持原来的像素预算，
+			// 两倍宽高的清晰层用线性采样缩回，每个输出像素覆盖四个子像素。
+			const float DisplayScale = std::min(Graphics.ScreenWidth() / Screen.Size().x, Graphics.ScreenHeight() / Screen.Size().y);
+			const float Scale = std::min({DisplayScale, 1920.0f / Canvas.w, 1280.0f / Canvas.h});
 			const int Width = static_cast<int>(std::round(Canvas.w * Scale));
 			const int Height = static_cast<int>(std::round(Canvas.h * Scale));
-			if(!Prepare(Graphics, Width, Height) || !Graphics.BeginRenderTarget(m_Sharp, ui_token::color::COLOR_TRANSPARENT))
+			if(!Prepare(Graphics, Width, Height))
 				return false;
-			{
+			const auto RenderInto = [&](IGraphics::CRenderTargetHandle Target, auto &&Draw) {
+				if(!Graphics.BeginRenderTarget(Target, ui_token::color::COLOR_TRANSPARENT))
+					return false;
 				struct SRestore
 				{
 					IGraphics &m_Graphics;
@@ -81,8 +90,26 @@ namespace qm_bind_studio
 					}
 				} Restore{Graphics, Screen};
 				Graphics.MapScreen(Canvas.x, Canvas.y, Canvas.x + Canvas.w, Canvas.y + Canvas.h);
-				DrawKeyboard();
+				Draw();
+				return true;
+			};
+			IGraphics::SRenderTargetDrawParams Draw;
+			Draw.m_NativeTextureCoordinates = true;
+			Draw.m_X = Canvas.x;
+			Draw.m_Y = Canvas.y;
+			Draw.m_W = Canvas.w;
+			Draw.m_H = Canvas.h;
+			const bool HighRes = m_Supersampled.IsValid() && RenderInto(m_Supersampled, DrawKeyboard);
+			if(HighRes)
+			{
+				// 直接复制 RGBA，透明区域不能在缩小这一步重复混合。
+				auto Copy = Draw;
+				Copy.m_Opaque = true;
+				if(!RenderInto(m_Sharp, [&] { Graphics.DrawRenderTarget(m_Supersampled, Copy); }))
+					return false;
 			}
+			else if(!RenderInto(m_Sharp, DrawKeyboard))
+				return false;
 
 			IGraphics::SGaussianBlurParams Params;
 			Params.m_Sigma = std::clamp(Sigma * Scale, 0.35f, 4.5f);
@@ -90,12 +117,6 @@ namespace qm_bind_studio
 			if(!Graphics.GaussianBlurRenderTarget(m_Sharp, m_aScratch, m_Blurred, Params))
 				return false;
 
-			IGraphics::SRenderTargetDrawParams Draw;
-			Draw.m_NativeTextureCoordinates = true;
-			Draw.m_X = Canvas.x;
-			Draw.m_Y = Canvas.y;
-			Draw.m_W = Canvas.w;
-			Draw.m_H = Canvas.h;
 			Graphics.DrawRenderTarget(m_Blurred, Draw);
 
 			// 羽化从清晰区的外边界开始。靠近画布边缘时保留完整轮廓，由左栏的裁剪区
@@ -110,7 +131,8 @@ namespace qm_bind_studio
 			Draw.m_EdgeFeather = Focus.m_Feather;
 			Draw.SetTextureCoordinates((Outer.x - Canvas.x) / Canvas.w, (Outer.y - Canvas.y) / Canvas.h,
 				(Outer.x + Outer.w - Canvas.x) / Canvas.w, (Outer.y + Outer.h - Canvas.y) / Canvas.h);
-			Graphics.DrawRenderTarget(m_Sharp, Draw);
+			// 高分屏的焦点区域直接取高分辨率层，不再把模糊层的尺寸上限放大回屏幕。
+			Graphics.DrawRenderTarget(HighRes && DisplayScale > Scale ? m_Supersampled : m_Sharp, Draw);
 			return true;
 		}
 	};

@@ -812,11 +812,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.22 Bind 工作室的 2D 双栏与 3D 悬停抽屉
 
 - 独立全屏 Bind 工作室默认显示 2D 键盘。顶部可切换「2D / 3D / CFG」。按返回或 Esc 从 CFG 回到上次的键盘模式，从键盘回到原页面。两个键盘共用当前选键、修饰键、绑定、概览与撤销栈，分别保存配列。`qm_bind_studio_3d` 默认值为 0。
-- 2D 顶部只保留返回、配列和模式切换。`qm_bind_studio_2d_model` 默认为 2（104 键）。左栏在深色磨砂底上显示 Kenney Input Prompts 1.5A（CC0）圆角键帽。灰白亮度区分空键和已绑定键，主题色标记当前键。左右键、中键、滚轮和侧键在下方单独居中。`LayoutWorkspace2D` 先划出固定双栏，`SKeyboard2D` 在左栏内用 `LayoutKeyboard2D` 计算绘制和命中共用的矩形。
+- 2D 顶部只保留返回、配列和模式切换。`qm_bind_studio_2d_model` 默认为 2（104 键）。左栏在深色磨砂底上显示 Kenney Input Prompts 1.5A（CC0）圆角键帽。空绑定用暗灰键面、浅色字和细描边（`KEYCAP_IDLE`、`KEYCAP_IDLE_INK`、`KEYCAP_IDLE_STROKE_PX`），已绑定用灰白实心（`KEYCAP_BOUND`），选中时整个键面使用主题色。左右键、中键、滚轮和侧键在下方单独居中。`LayoutWorkspace2D` 先划出固定双栏，`SKeyboard2D` 在左栏内用 `LayoutKeyboard2D` 计算绘制和命中共用的矩形。
 - 2D 右栏常驻。当前键、撤销和修饰键固定在「绑定 / 绑定概览」上方。悬停键帽或鼠标键立即更新当前键，划过空隙保留选中。点击锁定后，经过其他键不换选中。指针进入右栏再回到键帽上时恢复跟随，也可直接点另一键重新锁定。输入命令、录入新键或操作弹窗时暂停跟随。
 - 2D 悬停镜头（Keyboard focus）在指针落点拉近并倾斜整块键盘。当前键和相邻一圈清晰，向外逐渐模糊。指针在相邻键之间移动时只换焦点，移得更远再平移镜头。移出键盘和鼠标区时恢复全景，点击锁定后进入右栏仍保留特写。顶栏和右栏不参与透视与模糊。
 - `SKeyboard2DPointer::Track` 在拾取前更新 `CKeyboard2DMotion`。镜头推拉、平移、焦点移动分别使用 `CAMERA_ZOOM_2D`、`CAMERA_PAN_2D`、`FOCUS_MOVE_2D`，三者均为临界阻尼，反向时不越过新目标。按下到松开期间固定视角，绘制和拾取共用同一帧 `SKeyboard2DCamera` 的 `Project` / `Unproject`。
-- 键帽主题色和右栏立即响应。选中框中心和宽高随焦点平滑移动，远距离切换时淡去途中的描边。清晰区按完整键帽外扩一个键距，`SKeyboard2DFocus` 提供边界和羽化宽度。`CKeyboard2DBlur` 仅对左侧画布做离屏高斯模糊，无法使用离屏目标时由 `CKeyboard2DRenderer` 对焦外键帽多点采样。转场跟随全局动效等级。
+- 键帽主题色和右栏立即响应。选中框中心和宽高随焦点平滑移动，远距离切换时淡去途中的描边。清晰区按完整键帽外扩一个键距，`SKeyboard2DFocus` 提供边界和羽化宽度。转场跟随全局动效等级。
+- `ForEachKeycapSlice` 在图块外沿保留透明采样区，长键的内部切片保持相接。斜视下选中框内外缘都用像素覆盖率过渡。`CKeyboard2DBlur` 在左栏用两倍宽高绘制清晰层，缩小后再做高斯模糊。高分辨率目标不可用时退回单倍绘制，无法使用离屏模糊时由 `CKeyboard2DRenderer` 对焦外键帽多点采样。
 - 3D 保留模型、视角、材质、灯光和 RGB 设置。点键或悬停右边缘展开检视抽屉，抽屉里也能打开 CFG。
 - 3D 顶部摘要和底部灵动岛的紧凑触发区保留 4px 缓冲，悬停 `0.11s` 展开。直接点顶部模式条时按钮保持原位。展开后，顶部悬停区域覆盖主岛和两侧副岛，离开后宽限 `0.24s`。拖拽或缩放镜头偏离预设时，右副灵动岛 `m_TopSubIsland` 提供重置视角的入口，回归预设后收起。
 - 全部字号与行距取专用紧凑令牌，图标按钮常态透明无背景且禁用态仅降透明而不画斜杠，悬停提示统一按矩形区域与工作室延迟计时触发，胶囊/圆角卡片弧度、苹果曲率与表面毛玻璃底色跟随游戏内 UI 设置，3D 键帽文字与中文提示直接读取设置页当前自定义字体（`ITextRender::QmCopyActiveFontBytes`），工作室选型/灯光配置自动写入 `QmBindStudio*` 配置项持久化。**检视抽屉里的行制只有一套**：已绑定功能行、「添加功能」下拉触发器、参数行与「命令」输入框一律取 `SSettingsContentMetrics::m_LineHeight` 与 `ResolveConfiguredControlSurface()` 控件底，圆角统一 `ui_token::list::RowRadius(行高)`，行胶囊占满整行（删除键在胶囊之内），正文左缘与输入框正文同一条 `PadX` 内退；编辑态是「一条输入框 + 两个同高图标按钮」，不再给整行套行底再给输入框描第二圈强调色。**3D 模式的玻璃岛使用该视口自己的离屏目标作为模糊源**：该模式不产出菜单背景层，`CMenus::RenderBindEditorWorkspace` 在 `g_BindKeyboard3DRenderer.Render(...)` 之后立刻调用 `CUi::PrepareGaussianBlurFromTarget(g_BindKeyboard3DRenderer.Target())`，壳层不需要再按模式把 blur 作用域 alpha 压成 0。
