@@ -917,12 +917,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 
 					if(Flow.Control("appearance-hook-collision-own-width", LineSize, Button, RowSpacing))
 					{
-						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-own-width", &g_Config.m_ClHookCollSize, &g_Config.m_ClHookCollSize, Button, Localize("Width of your own hook collision line"), 0, 20, &CUi::ms_LinearScrollbarScale);
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-own-width", &g_Config.m_ClHookCollSize, &g_Config.m_ClHookCollSize, Button, Localize("Hook collision line width"), 0, 20, &CUi::ms_LinearScrollbarScale);
 					}
 
 					if(Flow.Control("appearance-hook-collision-own-opacity", LineSize, Button, RowSpacing))
 					{
-						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-own-opacity", &g_Config.m_ClHookCollAlpha, &g_Config.m_ClHookCollAlpha, Button, Localize("Opacity of your own hook collision line"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-own-opacity", &g_Config.m_ClHookCollAlpha, &g_Config.m_ClHookCollAlpha, Button, Localize("Hook collision line opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 					}
 				}
 
@@ -945,12 +945,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 
 					if(Flow.Control("appearance-hook-collision-other-width", LineSize, Button, RowSpacing))
 					{
-						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-other-width", &g_Config.m_ClHookCollSizeOther, &g_Config.m_ClHookCollSizeOther, Button, Localize("Width of others' hook collision line"), 0, 20, &CUi::ms_LinearScrollbarScale);
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-other-width", &g_Config.m_ClHookCollSizeOther, &g_Config.m_ClHookCollSizeOther, Button, Localize("Hook collision line width"), 0, 20, &CUi::ms_LinearScrollbarScale);
 					}
 
 					if(Flow.Control("appearance-hook-collision-other-opacity", LineSize, Button, RowSpacing))
 					{
-						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-other-opacity", &g_Config.m_ClHookCollAlphaOther, &g_Config.m_ClHookCollAlphaOther, Button, Localize("Opacity of others' hook collision line"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-other-opacity", &g_Config.m_ClHookCollAlphaOther, &g_Config.m_ClHookCollAlphaOther, Button, Localize("Hook collision line opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 					}
 				}
 				// 旧版单段线：把分段提示线并回一条，恢复原版 DDNet 的观感。
