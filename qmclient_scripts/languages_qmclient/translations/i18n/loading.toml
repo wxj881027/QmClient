@@ -3022,3 +3022,48 @@ brazilian_portuguese = "Alternar a proteção contra suicídio"
 portuguese = "Alternar a proteção contra suicídio"
 turkish = "İntihar korumasını aç/kapat"
 polish = "Przełącz ochronę przed samobójstwem"
+
+[[message]]
+key = "Press your kill key %d times quickly to confirm"
+[message.translations]
+traditional_chinese = "快速連按自殺鍵 %d 次以確認"
+japanese = "確認するには kill キーを素早く %d 回押します"
+korean = "확인하려면 kill 키를 빠르게 %d번 누르세요"
+russian = "Нажмите клавишу самоубийства %d раз быстро, чтобы подтвердить"
+german = "Drücke deine Selbstmord-Taste %d Mal schnell zur Bestätigung"
+spanish = "Pulsa tu tecla de suicidio %d veces rápidamente para confirmar"
+french = "Appuyez rapidement %d fois sur votre touche suicide pour confirmer"
+brazilian_portuguese = "Pressione sua tecla de suicídio %d vezes rapidamente para confirmar"
+portuguese = "Prima a sua tecla de suicídio %d vezes rapidamente para confirmar"
+turkish = "Onaylamak için intihar tuşuna hızla %d kez bas"
+polish = "Naciśnij szybko klawisz samobójstwa %d razy, aby potwierdzić"
+
+[[message]]
+key = "Self-kill protection disabled"
+[message.translations]
+traditional_chinese = "已關閉自殺保護"
+japanese = "自滅保護はオフです"
+korean = "자살 보호가 꺼져 있습니다"
+russian = "Защита от самоубийства отключена"
+german = "Selbstmordschutz ist deaktiviert"
+spanish = "Protección contra el suicidio desactivada"
+french = "Protection contre le suicide désactivée"
+brazilian_portuguese = "Proteção contra morte desativada"
+portuguese = "Proteção contra morte desativada"
+turkish = "İntihar koruması kapalı"
+polish = "Ochrona przed samobójstwem wyłączona"
+
+[[message]]
+key = "Self-kill protection enabled"
+[message.translations]
+traditional_chinese = "已開啟自殺保護"
+japanese = "自滅保護はオンです"
+korean = "자살 보호가 켜져 있습니다"
+russian = "Защита от самоубийства включена"
+german = "Selbstmordschutz ist aktiviert"
+spanish = "Protección contra el suicidio activada"
+french = "Protection contre le suicide activée"
+brazilian_portuguese = "Proteção contra morte ativada"
+portuguese = "Proteção contra morte ativada"
+turkish = "İntihar koruması açık"
+polish = "Ochrona przed samobójstwem włączona"
