@@ -72,6 +72,12 @@ Linux/macOS 使用 `cmake --build cmake-build-fast --target <目标> -j 8`。首
 
 过滤测试先确保 `testrunner` 已针对当前源码构建，再从 build 目录运行：PowerShell/cmd 用 `.\testrunner.exe --gtest_filter=<suite.test>`，Git Bash 用 `./testrunner.exe --gtest_filter=<suite.test>`，Linux/macOS 用 `./testrunner --gtest_filter=<suite.test>`。测试临时产物使用 build 下 `tmp/tests/`；源码合同测试不能依赖当前工作目录查找源码。
 
+构建、测试与 gate 的输出处理（agent 上下文友好，违反会显著污染会话）：
+
+- 完整输出先落盘（建议 `tmp/<名称>.log`），再生成摘要进对话；需要细节时按摘要给出的路径回读原文，不把原始日志整段贴回上下文。gate 的 runner 已内置：控制台与返回值统一截断（默认 12000 字符，`QM_GATE_OUTPUT_LIMIT` 可覆盖），超限原文写入 `tmp/gate-output/`，汇总清单里保留 `完整输出已保存至: <路径>` 指针行。
+- 手动构建/测试用 `python qmclient_scripts/build_summary.py --log tmp/<log>` 出摘要（错误/警告原行、例行进度折叠、末尾带原文路径）；CTest 的 `Testing/Temporary/LastTest.log` 同样适用。
+- 不要用 `tail -n` 判断构建或测试是否通过——报错行经常不在输出末尾，会误判。用退出码 + 摘要里的错误行判定。
+
 ## 视觉与证据
 
 常规烟测与截图使用窗口化（`gfx_fullscreen 0`）；纯启动烟测尽量后台最小化，性能烟测使用窗口化全屏保证全分辨率（如 4K）。前台交互、截图或渲染检查不能用最小化结果替代。仅操作当前工作区开发目录下由本次脚本启动的实例；脚本使用初始默认 cfg（跳过 Welcome，名字 `Nameless Tee`，国家 `CHN`），清理前核对进程归属。可自动化截图时直接附截图；交互或最终视觉交人工验收并等待反馈。交付时写明实际执行的验证、结果和未覆盖场景；人工验证命令使用实际工作区与构建目录的 PowerShell 路径。
