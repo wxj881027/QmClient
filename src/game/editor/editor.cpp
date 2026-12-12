@@ -972,7 +972,6 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 				m_BrushDrawDestructive = !m_BrushDrawDestructive;
 			ToolbarBottom.VSplitLeft(5.0f * OptionScale, &Button, &ToolbarBottom);
 		}
-
 	}
 }
 

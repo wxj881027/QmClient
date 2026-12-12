@@ -726,7 +726,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4571
+      "line": 4570
     },
     {
       "key": "%s sec.",
@@ -1531,7 +1531,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4844
+      "line": 4843
     },
     {
       "key": "[?] First map and shortcuts",
@@ -1846,7 +1846,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4850
+      "line": 4849
     },
     {
       "key": "[Escape] Exit from the editor.",
@@ -2490,7 +2490,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3696
+      "line": 3695
     },
     {
       "key": "Add",
@@ -3015,14 +3015,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3695
+      "line": 3694
     },
     {
       "key": "Add sound",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3696
+      "line": 3695
     },
     {
       "key": "Add sound",
@@ -4737,7 +4737,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4971
+      "line": 4970
     },
     {
       "key": "Append",
@@ -4765,7 +4765,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4971
+      "line": 4970
     },
     {
       "key": "Append map",
@@ -10148,7 +10148,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4743
+      "line": 4742
     },
     {
       "key": "Change the skip duration",
@@ -12052,7 +12052,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4645
+      "line": 4644
     },
     {
       "key": "Clearable text...",
@@ -12241,7 +12241,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2452
+      "line": 2451
     },
     {
       "key": "Client",
@@ -12619,7 +12619,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4792
+      "line": 4791
     },
     {
       "key": "Collaboration",
@@ -12633,14 +12633,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4057
+      "line": 4056
     },
     {
       "key": "Collaboration connection lost; please try again",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3899
+      "line": 3898
     },
     {
       "key": "Collapse",
@@ -12661,7 +12661,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3200
+      "line": 3199
     },
     {
       "key": "Collapse all clans",
@@ -15888,7 +15888,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4792
+      "line": 4791
     },
     {
       "key": "Create preset",
@@ -15930,7 +15930,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4003
+      "line": 4002
     },
     {
       "key": "Credits",
@@ -22741,14 +22741,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4608
+      "line": 4607
     },
     {
       "key": "Editor history. Click on an action to undo all actions above.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4630
+      "line": 4629
     },
     {
       "key": "Edits individual Tee 7 skin parts and previews the result.",
@@ -22846,14 +22846,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3515
+      "line": 3514
     },
     {
       "key": "Embed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3642
+      "line": 3641
     },
     {
       "key": "Embed",
@@ -25037,7 +25037,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4017
+      "line": 4016
     },
     {
       "key": "Enter the sponsor code, press Redeem, then write the title and press Save. Tick \"Only show with this nickname\" to bind it to one nickname.",
@@ -25170,7 +25170,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6143
+      "line": 6142
     },
     {
       "key": "Entity edge glow",
@@ -25338,7 +25338,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4614
+      "line": 4613
     },
     {
       "key": "Envelope",
@@ -26178,7 +26178,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3200
+      "line": 3199
     },
     {
       "key": "Expand all clans",
@@ -26199,14 +26199,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3204
+      "line": 3203
     },
     {
       "key": "Expand or collapse the group.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2759
+      "line": 2758
     },
     {
       "key": "Expanded personalization sections (format: stableId=1;stableId2=0;)",
@@ -26563,7 +26563,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3515
+      "line": 3514
     },
     {
       "key": "External console password. Must be set to enable economy.",
@@ -26955,7 +26955,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3260
+      "line": 3259
     },
     {
       "key": "Failed to copy main asset image.",
@@ -26976,14 +26976,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4178
+      "line": 4177
     },
     {
       "key": "Failed to create room: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4190
+      "line": 4189
     },
     {
       "key": "Failed to create the folder '%s'.",
@@ -26997,7 +26997,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6059
+      "line": 6058
     },
     {
       "key": "Failed to create the update working directory",
@@ -27081,35 +27081,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6141
+      "line": 6140
     },
     {
       "key": "Failed to export the entity background image.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6076
+      "line": 6075
     },
     {
       "key": "Failed to export the entity background image.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6082
+      "line": 6081
     },
     {
       "key": "Failed to export the entity background image.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6093
+      "line": 6092
     },
     {
       "key": "Failed to export the entity background image.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6098
+      "line": 6097
     },
     {
       "key": "Failed to fetch the replay list",
@@ -27130,21 +27130,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4178
+      "line": 4177
     },
     {
       "key": "Failed to join: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4190
+      "line": 4189
     },
     {
       "key": "Failed to join: the room code is invalid or the room has expired",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4186
+      "line": 4185
     },
     {
       "key": "Failed to load",
@@ -27186,14 +27186,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3253
+      "line": 3252
     },
     {
       "key": "Failed to load image from file '%s'.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3269
+      "line": 3268
     },
     {
       "key": "Failed to load image from file '%s'.",
@@ -27242,7 +27242,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3371
+      "line": 3370
     },
     {
       "key": "Failed to load the image (check the local console for details).",
@@ -27277,7 +27277,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3365
+      "line": 3364
     },
     {
       "key": "Failed to open the directory '%s'.",
@@ -27305,7 +27305,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4862
+      "line": 4861
     },
     {
       "key": "Failed to prepare main asset image.",
@@ -27347,14 +27347,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6065
+      "line": 6064
     },
     {
       "key": "Failed to save a temporary map for the entity background export.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6112
+      "line": 6111
     },
     {
       "key": "Failed to save camera path",
@@ -27956,7 +27956,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4789
+      "line": 4788
     },
     {
       "key": "File",
@@ -31911,7 +31911,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2755
+      "line": 2754
     },
     {
       "key": "Group color",
@@ -33346,14 +33346,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 1751
+      "line": 1750
     },
     {
       "key": "Hold shift to keep alignment on one axis.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2051
+      "line": 2050
     },
     {
       "key": "Hold still",
@@ -34102,7 +34102,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4859
+      "line": 4858
     },
     {
       "key": "https://wiki.ddnet.org/wiki/Touch_controls",
@@ -34648,14 +34648,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3297
+      "line": 3296
     },
     {
       "key": "Image named '%s' was already added.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3337
+      "line": 3336
     },
     {
       "key": "Image not found",
@@ -36727,14 +36727,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4216
+      "line": 4215
     },
     {
       "key": "Joining collaboration room...",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4037
+      "line": 4036
     },
     {
       "key": "Joining Tutorial server",
@@ -38330,7 +38330,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4093
+      "line": 4092
     },
     {
       "key": "Left",
@@ -38351,21 +38351,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5257
+      "line": 5256
     },
     {
       "key": "Left click to toggle visibility. Right click to show only this layer within its group.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2880
+      "line": 2879
     },
     {
       "key": "Left click to toggle visibility. Right click to show this group only.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2714
+      "line": 2713
     },
     {
       "key": "Left jump",
@@ -38386,28 +38386,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 1082
+      "line": 1081
     },
     {
       "key": "Left mouse button to move. Hold ctrl to rotate. Hold alt to ignore grid.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2337
+      "line": 2336
     },
     {
       "key": "Left mouse button to move. Hold shift to move pivot. Hold alt to ignore grid. Shift+right click to delete.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 1874
+      "line": 1873
     },
     {
       "key": "Left mouse button to move. Hold shift to move the texture. Hold alt to ignore grid.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2105
+      "line": 2104
     },
     {
       "key": "Left side",
@@ -38421,28 +38421,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3889
+      "line": 3888
     },
     {
       "key": "Left the collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4064
+      "line": 4063
     },
     {
       "key": "Left the collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4235
+      "line": 4234
     },
     {
       "key": "Left the collaboration room, but could not notify the collaboration service",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4089
+      "line": 4088
     },
     {
       "key": "Left/right channel width",
@@ -39226,7 +39226,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3695
+      "line": 3694
     },
     {
       "key": "Load a PNG to use on a tile or quad layer.",
@@ -39345,21 +39345,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4694
+      "line": 4693
     },
     {
       "key": "Loaded map '%s'",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6217
+      "line": 6216
     },
     {
       "key": "Loaded the collaboration room's map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4421
+      "line": 4420
     },
     {
       "key": "Loading",
@@ -39443,7 +39443,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4932
+      "line": 4931
     },
     {
       "key": "Loading commands…",
@@ -45085,7 +45085,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3284
+      "line": 3283
     },
     {
       "key": "No input device available",
@@ -45694,7 +45694,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3417
+      "line": 3416
     },
     {
       "key": "No sounds match this search.",
@@ -46261,21 +46261,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5677
+      "line": 5676
     },
     {
       "key": "Not in a collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5985
+      "line": 5984
     },
     {
       "key": "Not in a collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6258
+      "line": 6257
     },
     {
       "key": "Not in pie menu",
@@ -54178,14 +54178,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2931
+      "line": 2930
     },
     {
       "key": "Quads",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2950
+      "line": 2949
     },
     {
       "key": "Quads",
@@ -55585,7 +55585,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4353
+      "line": 4352
     },
     {
       "key": "Receiving",
@@ -58819,14 +58819,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4358
+      "line": 4357
     },
     {
       "key": "Room %s is in sync (%d/%d people)",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5983
+      "line": 5982
     },
     {
       "key": "Room code",
@@ -59610,7 +59610,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5002
+      "line": 5001
     },
     {
       "key": "Save copy",
@@ -59743,7 +59743,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5002
+      "line": 5001
     },
     {
       "key": "Save map",
@@ -60016,7 +60016,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5850
+      "line": 5849
     },
     {
       "key": "saving '%s' done",
@@ -60030,7 +60030,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4927
+      "line": 4926
     },
     {
       "key": "Saving draft",
@@ -60093,7 +60093,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5210
+      "line": 5209
     },
     {
       "key": "Say in chat",
@@ -61297,28 +61297,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2764
+      "line": 2763
     },
     {
       "key": "Select group. Shift+left click to select all layers. Double click to expand.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2764
+      "line": 2763
     },
     {
       "key": "Select image.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3545
+      "line": 3544
     },
     {
       "key": "Select layer. Hold shift to select multiple.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2963
+      "line": 2962
     },
     {
       "key": "Select layers by tile",
@@ -61402,7 +61402,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3664
+      "line": 3663
     },
     {
       "key": "Select the country flag for each player",
@@ -62711,14 +62711,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4620
+      "line": 4619
     },
     {
       "key": "Settings",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4791
+      "line": 4790
     },
     {
       "key": "Settings card background",
@@ -64314,7 +64314,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4614
+      "line": 4613
     },
     {
       "key": "Show existing saves",
@@ -65350,7 +65350,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4608
+      "line": 4607
     },
     {
       "key": "Show map name on screenshots",
@@ -66309,7 +66309,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4620
+      "line": 4619
     },
     {
       "key": "Show server uptime",
@@ -67821,7 +67821,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 987
+      "line": 986
     },
     {
       "key": "Skidding",
@@ -69158,7 +69158,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2936
+      "line": 2935
     },
     {
       "key": "Sound",
@@ -69228,14 +69228,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3388
+      "line": 3387
     },
     {
       "key": "Sound named '%s' was already added.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3430
+      "line": 3429
     },
     {
       "key": "Sound place (x%d)",
@@ -69284,7 +69284,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2952
+      "line": 2951
     },
     {
       "key": "Sounds",
@@ -71916,133 +71916,133 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4160
+      "line": 4159
     },
     {
       "key": "Sync failed: could not load the remote map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4464
+      "line": 4463
     },
     {
       "key": "Sync failed: could not read the map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4127
+      "line": 4126
     },
     {
       "key": "Sync failed: could not save the map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4114
+      "line": 4113
     },
     {
       "key": "Sync failed: could not write the complete remote map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4409
+      "line": 4408
     },
     {
       "key": "Sync failed: could not write the remote map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4403
+      "line": 4402
     },
     {
       "key": "Sync failed: map snapshot save failed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5814
+      "line": 5813
     },
     {
       "key": "Sync failed: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4278
+      "line": 4277
     },
     {
       "key": "Sync failed: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4334
+      "line": 4333
     },
     {
       "key": "Sync failed: the map is too large to sync in real time",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4134
+      "line": 4133
     },
     {
       "key": "Sync failed: the map snapshot data is invalid",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4394
+      "line": 4393
     },
     {
       "key": "Sync failed: the received map snapshot is too large",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4386
+      "line": 4385
     },
     {
       "key": "Sync interrupted: connection failed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4258
+      "line": 4257
     },
     {
       "key": "Sync interrupted: connection failed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4314
+      "line": 4313
     },
     {
       "key": "Sync interrupted: the map was loaded, but the editor could not refresh it",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4462
+      "line": 4461
     },
     {
       "key": "Sync interrupted: the room does not exist or has expired",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4262
+      "line": 4261
     },
     {
       "key": "Sync interrupted: the room does not exist or has expired",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4318
+      "line": 4317
     },
     {
       "key": "Sync interrupted: you are no longer in this room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4270
+      "line": 4269
     },
     {
       "key": "Sync interrupted: you are no longer in this room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4326
+      "line": 4325
     },
     {
       "key": "Sync remote stats",
@@ -72077,7 +72077,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4286
+      "line": 4285
     },
     {
       "key": "Syncing",
@@ -72098,7 +72098,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4110
+      "line": 4109
     },
     {
       "key": "Syncing remote stats",
@@ -74401,7 +74401,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6160
+      "line": 6159
     },
     {
       "key": "The file path is too long.",
@@ -74681,7 +74681,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4182
+      "line": 4181
     },
     {
       "key": "The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.",
@@ -75689,7 +75689,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2926
+      "line": 2925
     },
     {
       "key": "Tiles",
@@ -76970,7 +76970,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4790
+      "line": 4789
     },
     {
       "key": "Tooltip preview",
@@ -79623,7 +79623,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6289
+      "line": 6288
     },
     {
       "key": "Unpin player",
@@ -80638,14 +80638,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5121
+      "line": 5120
     },
     {
       "key": "Use Shift+Mouse wheel up/down to adjust the tile numbers. Use Ctrl+F to change all tile numbers to the first unused number.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5117
+      "line": 5116
     },
     {
       "key": "Use skin color for frozen feet",
@@ -83767,7 +83767,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4553
+      "line": 4552
     },
     {
       "key": "Y",
