@@ -452,6 +452,32 @@ TEST(QmGradientPalette, AddingStopsCopiesOpacityWithoutChangingTheOverallOpacity
 	}
 }
 
+TEST(QmGradientPalette, ResetSlotAndSwatchesStayInsideTheSingleRow)
+{
+	const CUIRect Row{10.0f, 20.0f, 420.0f, 28.0f};
+	for(int Count = 1; Count <= CMessageGradient::MAX_COLORS; ++Count)
+	{
+		SCOPED_TRACE(Count);
+		const auto Layout = ResolveQmGradientPaletteRow(Row, 28.0f, 6.0f, Count, true);
+		ASSERT_GT(Layout.m_SwatchSide, 0.0f);
+		ASSERT_GT(Layout.m_Reset.w, 0.0f);
+		EXPECT_GE(Layout.m_Reset.x, Layout.m_Add.x + Layout.m_Add.w);
+		EXPECT_GE(Layout.m_Reset.x, Layout.m_Remove.x + Layout.m_Remove.w);
+		EXPECT_LE(Layout.m_Reset.x + Layout.m_Reset.w, Row.x + Row.w + 0.001f);
+		EXPECT_GE(Layout.m_Add.x, Layout.m_Remove.x + Layout.m_Remove.w);
+		EXPECT_GE(Layout.m_Remove.x, Layout.m_Swatches.x + Layout.m_Swatches.w - 0.001f);
+		float PreviousRight = Layout.m_Swatches.x;
+		for(int Index = 0; Index < Count; ++Index)
+		{
+			const CUIRect Swatch = Layout.Swatch(Index);
+			EXPECT_GE(Swatch.x, PreviousRight);
+			EXPECT_GE(Swatch.x, Layout.m_Swatches.x);
+			EXPECT_LE(Swatch.x + Swatch.w, Layout.m_Swatches.x + Layout.m_Swatches.w + 0.001f);
+			PreviousRight = Swatch.x + Swatch.w;
+		}
+	}
+}
+
 TEST(QmColorGradient, CharacterSplitsKeepStopOpacityAndTheExistingTextOffset)
 {
 	CTextCursor Cursor;

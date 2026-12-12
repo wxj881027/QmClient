@@ -95,6 +95,7 @@ namespace
 		ITextRender *pTextRender = GameClient.TextRender();
 		constexpr float PreviewScale = 2.0f;
 		const bool Modern = g_Config.m_ClChatOld == 0;
+		const bool ShowScrollbar = g_Config.m_QmChatShowScrollbar != 0;
 		const bool OnRight = g_Config.m_QmChatScrollbarRight != 0;
 		const float FontSize = Chat.FontSize() * PreviewScale;
 		const float PaddingX = Modern ? Chat.MessagePaddingX() * PreviewScale : 0.0f;
@@ -106,8 +107,8 @@ namespace
 		CUIRect Inner;
 		Content.Margin(Margin, &Inner);
 		Inner.w = std::max(0.0f, Inner.w);
-		const float ScrollbarReserve = std::min(Inner.w, QmChatScrollbarWidth(Inner, PreviewScale) + 2.0f * QmChatScrollbarBaseMargin(OnRight, PreviewScale));
-		const float MessagesX = Inner.x + (OnRight ? 0.0f : ScrollbarReserve);
+		const float ScrollbarReserve = ShowScrollbar ? std::min(Inner.w, QmChatScrollbarWidth(Inner, PreviewScale) + 2.0f * QmChatScrollbarBaseMargin(OnRight, PreviewScale)) : 0.0f;
+		const float MessagesX = Inner.x + (!ShowScrollbar || OnRight ? 0.0f : ScrollbarReserve);
 		const float TextX = MessagesX + PaddingX / 2.0f;
 		const float MessagesWidth = std::max(0.0f, std::min(g_Config.m_ClChatWidth * PreviewScale, Inner.w - ScrollbarReserve));
 		const float LineWidth = std::max(1.0f, MessagesWidth - 1.5f * PaddingX);
@@ -260,10 +261,13 @@ namespace
 		const float HistoryHeight = std::max(RowHeight, Y - Inner.y);
 		if(Draw)
 		{
-			const float RailHeight = std::min(Inner.h, HistoryHeight);
-			const auto Scrollbar = QmResolveChatScrollbarFrame(Inner, Inner.y, RailHeight, RailHeight * 2.0f, 1.0f, OnRight, PreviewScale);
-			if(Scrollbar.m_Visible)
-				QmDrawChatScrollbar(pUi, Scrollbar.m_Rail, Scrollbar.m_Thumb, false);
+			if(ShowScrollbar)
+			{
+				const float RailHeight = std::min(Inner.h, HistoryHeight);
+				const auto Scrollbar = QmResolveChatScrollbarFrame(Inner, Inner.y, RailHeight, RailHeight * 2.0f, 1.0f, OnRight, PreviewScale);
+				if(Scrollbar.m_Visible)
+					QmDrawChatScrollbar(pUi, Scrollbar.m_Rail, Scrollbar.m_Thumb, false);
+			}
 			pUi->ClipDisable();
 		}
 		pTextRender->SetRenderFlags(PreviousFlags);
@@ -482,7 +486,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				{
 					CUIRect Row;
 					if(Flow.Control("tclient-freeview-cursor-opacity", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
-						DoAppearanceNumericField(APPEARANCE_TAB_HUD, "tclient-freeview-cursor-opacity", &g_Config.m_QmRenderCursorSpecAlpha, &g_Config.m_QmRenderCursorSpecAlpha, Row, Localize("Freeview cursor opacity"), 0, 100);
+						DoAppearanceNumericField(APPEARANCE_TAB_HUD, "tclient-freeview-cursor-opacity", &g_Config.m_QmRenderCursorSpecAlpha, &g_Config.m_QmRenderCursorSpecAlpha, Row, Localize("Freeview cursor opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 				}
 				ToggleRow("appearance-show-votes-after-voting", Localize("Show votes window after voting"), &g_Config.m_ClShowVotesAfterVoting);
 				ToggleRow("tclient-mini-vote-hud", Localize("Show compact vote HUD"), &g_Config.m_QmMiniVoteHud);
@@ -627,7 +631,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						{&g_Config.m_ClShowChatFriends, "appearance-chat-friends-only", Localize("Show only chat messages from friends")},
 						{&g_Config.m_ClShowChatTeamMembersOnly, "appearance-chat-team-members-only", Localize("Show only chat messages from team members")},
 						{&g_Config.m_QmChatRelatedOnly, "appearance-chat-related-only", Localize("Only show messages related to me")},
-						{&g_Config.m_QmChatScrollbarRight, "appearance-chat-scrollbar-right", Localize("Show the chat scrollbar on the right")},
 					},
 					AppearanceMetrics, !RenderOnly);
 				DoSettingsToggleGroup(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, LeftView,
@@ -684,6 +687,30 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					if(Flow.Control("appearance-color-ClChatBackgroundColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
 						DoLine_ColorPicker(&s_BackgroundColor, AppearanceMetrics, &ColorRow, Localize("Chat background color"), &g_Config.m_ClChatBackgroundColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::ClChatBackgroundColor, true)), false, nullptr, true);
 				}
+
+				if(Flow.Control("appearance-chat-scrollbar", LineSize, Button, ui_token::settings::RowGap(RowSpacing)))
+				{
+					if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, &g_Config.m_QmChatShowScrollbar, "appearance-chat-scrollbar", Localize("Show chat scrollbar"), g_Config.m_QmChatShowScrollbar, &Button))
+					{
+						g_Config.m_QmChatShowScrollbar ^= 1;
+					}
+				}
+				if(const auto ChatScrollbarRows = SettingsDependentRows::Reveal("appearance-chat-scrollbar-position", this, Flow, g_Config.m_QmChatShowScrollbar != 0))
+				{
+					if(Flow.Control("appearance-chat-scrollbar-position", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
+					{
+						CUIRect LabelColumn, ControlColumn;
+						// 两段选择占满整条控制列，并强制胶囊：窄宽也不退化成下拉框。
+						SplitSettingsControlRow(Button, AppearanceMetrics, &LabelColumn, &ControlColumn);
+						DoSettingsMenuLabel(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, "appearance-chat-scrollbar-position", &LabelColumn, Localize("Scrollbar position"), AppearanceBodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+						static CButtonContainer s_aChatScrollbarPositionButtons[2];
+						const char *apPositions[] = {Localize("Left side"), Localize("Right side")};
+						const int CurrentPosition = g_Config.m_QmChatScrollbarRight != 0 ? 1 : 0;
+						const int SelectedPosition = DoSegmentedChoice(s_aChatScrollbarPositionButtons, apPositions, 2, CurrentPosition, ControlColumn, ui_token::radius::PILL, nullptr, AppearanceBodySize, &g_Config.m_QmChatScrollbarRight, nullptr, false);
+						if(Flow.Input() && !RenderOnly && !Ui()->RenderOnly() && SelectedPosition >= 0 && SelectedPosition != CurrentPosition)
+							g_Config.m_QmChatScrollbarRight = SelectedPosition;
+					}
+				}
 			};
 			DeclareDefinition(ChatSettingsDefinition);
 			vCards.push_back(std::move(ChatSettingsDefinition));
@@ -698,12 +725,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				if(VisibilityChanged)
 				{
 					pChat->RebuildChat();
-					ConfigManager()->Save();
 				}
 				if(DeclaredCheckbox(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, &g_Config.m_QmChatHideSystemPrefix, "appearance-chat-hide-system-prefix", Localize("Hide system message prefix"), &g_Config.m_QmChatHideSystemPrefix, &RightView, LineSize, RowSpacing, AppearanceBodySize))
 				{
 					pChat->RebuildChat();
-					ConfigManager()->Save();
 				}
 
 				float SectionReveal = 0.0f;
@@ -717,43 +742,38 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				// Message Colors and extra settings
 				static CButtonContainer s_SystemMessageReset, s_SystemMessageAdd, s_SystemMessageRemove;
 				static unsigned s_aSystemMessageColorValues[CMessageGradient::MAX_COLORS];
-				DoMessageGradientLine(*pChat, &RightView, APPEARANCE_TAB_CHAT, "appearance-chat-system-message", Localize("System message"), &g_Config.m_ClMessageSystemColor, g_Config.m_ClMessageSystemGradient, sizeof(g_Config.m_ClMessageSystemGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageSystemColor)), &s_SystemMessageReset, &s_SystemMessageAdd, &s_SystemMessageRemove, s_aSystemMessageColorValues, EQmChatGradientRole::SYSTEM, true, nullptr, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
+				DoMessageGradientLine(&RightView, APPEARANCE_TAB_CHAT, "appearance-chat-system-message", Localize("System message"), &g_Config.m_ClMessageSystemColor, g_Config.m_ClMessageSystemGradient, sizeof(g_Config.m_ClMessageSystemGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageSystemColor)), &s_SystemMessageReset, &s_SystemMessageAdd, &s_SystemMessageRemove, s_aSystemMessageColorValues, EQmChatGradientRole::SYSTEM, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
 				static CButtonContainer s_HighlightedMessageReset, s_HighlightedMessageAdd, s_HighlightedMessageRemove;
 				static unsigned s_aHighlightedMessageColorValues[CMessageGradient::MAX_COLORS];
-				DoMessageGradientLine(*pChat, &RightView, APPEARANCE_TAB_CHAT, "appearance-chat-highlighted-message", Localize("Highlighted message"), &g_Config.m_ClMessageHighlightColor, g_Config.m_ClMessageHighlightGradient, sizeof(g_Config.m_ClMessageHighlightGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageHighlightColor)), &s_HighlightedMessageReset, &s_HighlightedMessageAdd, &s_HighlightedMessageRemove, s_aHighlightedMessageColorValues, EQmChatGradientRole::HIGHLIGHT, true, nullptr, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
+				DoMessageGradientLine(&RightView, APPEARANCE_TAB_CHAT, "appearance-chat-highlighted-message", Localize("Highlighted message"), &g_Config.m_ClMessageHighlightColor, g_Config.m_ClMessageHighlightGradient, sizeof(g_Config.m_ClMessageHighlightGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageHighlightColor)), &s_HighlightedMessageReset, &s_HighlightedMessageAdd, &s_HighlightedMessageRemove, s_aHighlightedMessageColorValues, EQmChatGradientRole::HIGHLIGHT, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
 
 				static CButtonContainer s_TeamMessageReset, s_TeamMessageAdd, s_TeamMessageRemove;
 				static unsigned s_aTeamMessageColorValues[CMessageGradient::MAX_COLORS];
-				DoMessageGradientLine(*pChat, &RightView, APPEARANCE_TAB_CHAT, "appearance-chat-team-message", Localize("Team message"), &g_Config.m_ClMessageTeamColor, g_Config.m_ClMessageTeamGradient, sizeof(g_Config.m_ClMessageTeamGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageTeamColor)), &s_TeamMessageReset, &s_TeamMessageAdd, &s_TeamMessageRemove, s_aTeamMessageColorValues, EQmChatGradientRole::TEAM, true, nullptr, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
+				DoMessageGradientLine(&RightView, APPEARANCE_TAB_CHAT, "appearance-chat-team-message", Localize("Team message"), &g_Config.m_ClMessageTeamColor, g_Config.m_ClMessageTeamGradient, sizeof(g_Config.m_ClMessageTeamGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageTeamColor)), &s_TeamMessageReset, &s_TeamMessageAdd, &s_TeamMessageRemove, s_aTeamMessageColorValues, EQmChatGradientRole::TEAM, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
 
 				static CButtonContainer s_FriendMessageReset, s_FriendMessageAdd, s_FriendMessageRemove;
 				static unsigned s_aFriendMessageColorValues[CMessageGradient::MAX_COLORS];
-				DoMessageGradientLine(*pChat, &RightView, APPEARANCE_TAB_CHAT, "appearance-chat-friend-message", Localize("Friend message"), &g_Config.m_ClMessageFriendColor, g_Config.m_ClMessageFriendGradient, sizeof(g_Config.m_ClMessageFriendGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendColor)), &s_FriendMessageReset, &s_FriendMessageAdd, &s_FriendMessageRemove, s_aFriendMessageColorValues, EQmChatGradientRole::FRIEND, true, nullptr, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
+				DoMessageGradientLine(&RightView, APPEARANCE_TAB_CHAT, "appearance-chat-friend-message", Localize("Friend message"), &g_Config.m_ClMessageFriendColor, g_Config.m_ClMessageFriendGradient, sizeof(g_Config.m_ClMessageFriendGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendColor)), &s_FriendMessageReset, &s_FriendMessageAdd, &s_FriendMessageRemove, s_aFriendMessageColorValues, EQmChatGradientRole::FRIEND, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
+				static CButtonContainer s_FriendMessageHeartReset;
+				if(const auto FriendHeartRows = SettingsDependentRows::Reveal("appearance-chat-friend-heart", this, Flow, g_Config.m_ClMessageFriend != 0))
+				{
+					CUIRect ColorRow;
+					// 好友爱心属于「好友消息」的颜色细节：紧跟在父行下面，走从属行缩进。
+					if(Flow.Control("appearance-color-ClMessageFriendHeartColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::SubRowGap(RowSpacing)))
+						DoLine_ColorPicker(&s_FriendMessageHeartReset, AppearanceMetrics, &ColorRow, Localize("Friend heart"), &g_Config.m_ClMessageFriendHeartColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendHeartColor)), false);
+				}
 
 				static CButtonContainer s_NormalMessageReset, s_NormalMessageAdd, s_NormalMessageRemove;
 				static unsigned s_aNormalMessageColorValues[CMessageGradient::MAX_COLORS];
-				DoMessageGradientLine(*pChat, &RightView, APPEARANCE_TAB_CHAT, "appearance-chat-normal-message", Localize("Normal message"), &g_Config.m_ClMessageColor, g_Config.m_ClMessageGradient, sizeof(g_Config.m_ClMessageGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageColor)), &s_NormalMessageReset, &s_NormalMessageAdd, &s_NormalMessageRemove, s_aNormalMessageColorValues, EQmChatGradientRole::NORMAL, true, nullptr, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
+				DoMessageGradientLine(&RightView, APPEARANCE_TAB_CHAT, "appearance-chat-normal-message", Localize("Normal message"), &g_Config.m_ClMessageColor, g_Config.m_ClMessageGradient, sizeof(g_Config.m_ClMessageGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageColor)), &s_NormalMessageReset, &s_NormalMessageAdd, &s_NormalMessageRemove, s_aNormalMessageColorValues, EQmChatGradientRole::NORMAL, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
 
 				str_format(aBuf, sizeof(aBuf), "%s (echo)", Localize("Client message"));
 				static CButtonContainer s_ClientMessageReset, s_ClientMessageAdd, s_ClientMessageRemove;
 				static unsigned s_aClientMessageColorValues[CMessageGradient::MAX_COLORS];
 				// TClient
-				DoMessageGradientLine(*pChat, &RightView, APPEARANCE_TAB_CHAT, "appearance-chat-client-message", aBuf, &g_Config.m_ClMessageClientColor, g_Config.m_ClMessageClientGradient, sizeof(g_Config.m_ClMessageClientGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageClientColor)), &s_ClientMessageReset, &s_ClientMessageAdd, &s_ClientMessageRemove, s_aClientMessageColorValues, EQmChatGradientRole::CLIENT, true, nullptr, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
+				DoMessageGradientLine(&RightView, APPEARANCE_TAB_CHAT, "appearance-chat-client-message", aBuf, &g_Config.m_ClMessageClientColor, g_Config.m_ClMessageClientGradient, sizeof(g_Config.m_ClMessageClientGradient), color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageClientColor)), &s_ClientMessageReset, &s_ClientMessageAdd, &s_ClientMessageRemove, s_aClientMessageColorValues, EQmChatGradientRole::CLIENT, LineSize, RowSpacing, AppearanceBodySize, AppearanceMetrics.m_ButtonHeight);
 
-				static CButtonContainer s_FriendMessageHeartReset;
-				const unsigned OldFriendMessageHeartColor = g_Config.m_ClMessageFriendHeartColor;
-				{
-					CUIRect ColorRow;
-					// 行距由行自己声明，行后不再补 Space。
-					if(Flow.Control("appearance-color-ClMessageFriendHeartColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
-						DoLine_ColorPicker(&s_FriendMessageHeartReset, AppearanceMetrics, &ColorRow, Localize("Friend heart"), &g_Config.m_ClMessageFriendHeartColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendHeartColor)), true);
-				}
-				if(g_Config.m_ClMessageFriendHeartColor != OldFriendMessageHeartColor)
-				{
-					pChat->RebuildChat();
-					ConfigManager()->Save();
-				}
-				RenderQmChatGradientSettings(RightView, *pChat, AppearanceMetrics);
+				RenderQmChatGradientSettings(RightView, AppearanceMetrics);
 			});
 			AddMeasuredCard(5, [this, RowSpacing](float Width) { return LayoutAppearanceChatPreview(*GameClient(), CUIRect{0.0f, 0.0f, Width, 0.0f}, RowSpacing, false); }, [this, RowSpacing](CUIRect ContentRect) {
 				if(!Ui()->DrawingSuppressed())
@@ -894,6 +914,16 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_AppearanceAlwaysShowHookCollOwn, "appearance-always-show-own-hook-collision", Localize("Always show own player's hook collision line"), g_Config.m_ClShowHookCollOwn == 2, &Button))
 							g_Config.m_ClShowHookCollOwn = g_Config.m_ClShowHookCollOwn != 2 ? 2 : 1;
 					}
+
+					if(Flow.Control("appearance-hook-collision-own-width", LineSize, Button, RowSpacing))
+					{
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-own-width", &g_Config.m_ClHookCollSize, &g_Config.m_ClHookCollSize, Button, Localize("Hook collision line width"), 0, 20, &CUi::ms_LinearScrollbarScale);
+					}
+
+					if(Flow.Control("appearance-hook-collision-own-opacity", LineSize, Button, RowSpacing))
+					{
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-own-opacity", &g_Config.m_ClHookCollAlpha, &g_Config.m_ClHookCollAlpha, Button, Localize("Hook collision line opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+					}
 				}
 
 				if(Flow.Control("appearance-show-other-hook-collision", LineSize, Button, RowSpacing))
@@ -912,21 +942,16 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_AppearanceAlwaysShowHookCollOther, "appearance-always-show-other-hook-collision", Localize("Always show other players' hook collision lines"), g_Config.m_ClShowHookCollOther == 2, &Button))
 							g_Config.m_ClShowHookCollOther = g_Config.m_ClShowHookCollOther != 2 ? 2 : 1;
 					}
-				}
 
-				if(Flow.Control("appearance-hook-collision-own-width", LineSize, Button, RowSpacing))
-				{
-					DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-own-width", &g_Config.m_ClHookCollSize, &g_Config.m_ClHookCollSize, Button, Localize("Width of your own hook collision line"), 0, 20, &CUi::ms_LinearScrollbarScale);
-				}
+					if(Flow.Control("appearance-hook-collision-other-width", LineSize, Button, RowSpacing))
+					{
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-other-width", &g_Config.m_ClHookCollSizeOther, &g_Config.m_ClHookCollSizeOther, Button, Localize("Hook collision line width"), 0, 20, &CUi::ms_LinearScrollbarScale);
+					}
 
-				if(Flow.Control("appearance-hook-collision-other-width", LineSize, Button, RowSpacing))
-				{
-					DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-other-width", &g_Config.m_ClHookCollSizeOther, &g_Config.m_ClHookCollSizeOther, Button, Localize("Width of others' hook collision line"), 0, 20, &CUi::ms_LinearScrollbarScale);
-				}
-
-				if(Flow.Control("appearance-hook-collision-opacity", LineSize, Button, RowSpacing))
-				{
-					DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-opacity", &g_Config.m_ClHookCollAlpha, &g_Config.m_ClHookCollAlpha, Button, Localize("Hook collision line opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+					if(Flow.Control("appearance-hook-collision-other-opacity", LineSize, Button, RowSpacing))
+					{
+						DoAppearanceNumericField(APPEARANCE_TAB_HOOK_COLLISION, "appearance-hook-collision-other-opacity", &g_Config.m_ClHookCollAlphaOther, &g_Config.m_ClHookCollAlphaOther, Button, Localize("Hook collision line opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+					}
 				}
 				// 旧版单段线：把分段提示线并回一条，恢复原版 DDNet 的观感。
 				if(Flow.Control("appearance-revert-hook-line", LineSize, Button, RowSpacing))
@@ -938,7 +963,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				static CButtonContainer s_HookCollNoCollResetId, s_HookCollHookableCollResetId, s_HookCollTeeCollResetId, s_HookCollTipColorResetId, s_HookCollPressedNoCollResetId, s_HookCollPressedHookableResetId, s_HookCollPressedTeeResetId, s_HookCollPressedTipResetId;
 				static int s_HookCollToolTip;
 
-				DoAppearanceHeading(LeftView, "appearance-hook-collision-colors-title", Localize("Colors of the hook collision line, in case of a possible collision with:"), HeadlineFontSize, HeadlineHeight, RowSpacing);
+				// 分区标题走 §9.1 全局入口（字号/段前距/颜色统一由 DoSettingsSectionHeading 定档）；
+				// 与上方主 Flow 分开构造是为了让标题行后的 LeftView 游标与既有 tooltip 矩形口径不变。
+				{
+					CSettingsContentLayoutFlow HeadingFlow(LeftView);
+					DoSettingsSectionHeading(Ui(), HeadingFlow, "appearance-hook-collision-colors-title", Localize("Colors of the hook collision line, in case of a possible collision with:"), AppearanceMetrics);
+				}
 
 				Ui()->RegisterPassiveHotItem(&s_HookCollToolTip, &LeftView);
 				GameClient()->m_Tooltips.DoToolTip(&s_HookCollToolTip, &LeftView, Localize("Your movements are not taken into account when calculating the line colors"));
@@ -1041,7 +1071,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				// ***** Hook collisions preview ***** //
 				// PressedColor/PressedTipColor：对应分类的"按下后"配置色（开关开启时始终生效），
 				// 与 players.cpp 按下态渲染逻辑保持一致
-				auto DoHookCollision = [this](const vec2 &Pos, const float &Length, const int &Size, const ColorRGBA &Color, const ColorRGBA &TipColor, const bool &Invert, unsigned PressedColor = 0, unsigned PressedTipColor = 0) {
+				auto DoHookCollision = [this](const vec2 &Pos, const float &Length, const int &Size, const ColorRGBA &Color, const ColorRGBA &TipColor, const bool &Invert, unsigned PressedColor = 0, unsigned PressedTipColor = 0, int AlphaPercent = 100) {
 					ColorRGBA ColorModified = Color;
 					ColorRGBA TipColorModified = TipColor;
 					if(Invert)
@@ -1057,8 +1087,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 							TipColorModified = color_cast<ColorRGBA>(ColorHSLA(PressedTipColor, true));
 						}
 					}
-					ColorModified = ColorModified.WithMultipliedAlpha((float)g_Config.m_ClHookCollAlpha / 100);
-					TipColorModified = TipColorModified.WithMultipliedAlpha((float)g_Config.m_ClHookCollAlpha / 100);
+					ColorModified = ColorModified.WithMultipliedAlpha((float)AlphaPercent / 100);
+					TipColorModified = TipColorModified.WithMultipliedAlpha((float)AlphaPercent / 100);
 					const bool DrawTip = TipColor.a > 0.0f && !g_Config.m_QmRevertHookLine;
 					Graphics()->TextureClear();
 					if(Size > 0)
@@ -1144,7 +1174,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CUIRect PreviewNoColl = aRows[0];
 				TeeRenderPos = vec2(PreviewNoColl.x + LeftMargin, PreviewNoColl.y + PreviewNoColl.h / 2.0f);
 				if(g_Config.m_ClShowHookCollOwn != 0)
-					DoHookCollision(TeeRenderPos, PreviewNoColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl);
+					DoHookCollision(TeeRenderPos, PreviewNoColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl, 0, g_Config.m_ClHookCollAlpha);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
 				CUIRect NoHookTileRect;
@@ -1159,7 +1189,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CUIRect PreviewColl = aRows[1];
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				if(g_Config.m_ClShowHookCollOwn != 0)
-					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorHookableColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedHookable);
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorHookableColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedHookable, 0, g_Config.m_ClHookCollAlpha);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
 				CUIRect HookTileRect;
@@ -1175,7 +1205,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				DummyRenderPos = vec2(PreviewColl.x + PreviewColl.w - LineLength - 5.f + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				if(g_Config.m_ClShowHookCollOwn != 0)
-					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedTee);
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedTee, 0, g_Config.m_ClHookCollAlpha);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &DummySkinInfo, 0, vec2(1.0f, 0.0f), DummyRenderPos);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
@@ -1184,7 +1214,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				DummyRenderPos = vec2(PreviewColl.x + PreviewColl.w - LineLength - 5.f + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				if(g_Config.m_ClShowHookCollOther != 0)
-					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSizeOther, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedTee);
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSizeOther, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedTee, 0, g_Config.m_ClHookCollAlphaOther);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), DummyRenderPos);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &DummySkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
@@ -1192,7 +1222,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				PreviewColl = aRows[4];
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				if(g_Config.m_ClShowHookCollOwn != 0)
-					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollTipColor, true)), s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl, g_Config.m_QmHookCollPressedTip);
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollTipColor, true)), s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl, g_Config.m_QmHookCollPressedTip, g_Config.m_ClHookCollAlpha);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 			});
 		}
@@ -1435,6 +1465,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatShowIds);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClMessageFriend);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatHideSystemPrefix);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatShowScrollbar);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatScrollbarRight);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClChatTeamColors);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatSponsorBadges);

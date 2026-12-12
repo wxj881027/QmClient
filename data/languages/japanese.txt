@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == 配置
 
-Alive notification color
-== 生存通知の色
-
-Alive notification font size
-== 生存通知のフォントサイズ
-
-Alive notification horizontal position (percentage of screen width)
-== 生存通知の水平位置（画面幅のパーセント）
-
 Alive notification text
 == 生存通知のテキスト
-
-Alive notification vertical position (percentage of screen height)
-== 生存通知の垂直位置（画面高さのパーセント）
 
 Alive: %.1fs/%.1fs
 == 生存：%.1fs/%.1fs
@@ -1412,9 +1400,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 凍結解除時に自動で観戦解除
 
-Auto update on · turn it off in Settings
-== 自動更新オン · 設定でオフにできます
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 最小時間経過後のマップ変更時の自動投票（0=オフ、1=反対、2=賛成）
 
@@ -1426,6 +1411,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == /team <n> を送信してチーム招待を自動承認
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== 自動チェックオン · 新バージョンをバックグラウンドで確認するだけ（ダウンロードなし）· 設定でオフにできます
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== 自動チェックオン · ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます
 
 Auto-close chat after unfreeze
 == 凍結解除後にチャットを自動で閉じる
@@ -2482,6 +2473,9 @@ Chat phrase
 
 Chat score increases per message and decreases by 1 per tick
 == チャットスコアはメッセージごとに増加し、1 ティックごとに 1 減少します
+
+Chat scrollbar position (0=left, 1=right)
+== チャットのスクロールバー位置（0=左、1=右）
 
 Chat sound volume
 == チャットサウンド音量
@@ -4640,11 +4634,17 @@ Downloaded
 Downloaded "%s"
 == 「%s」をダウンロードしました
 
+Downloaded updates install when you quit · turn it off in Settings
+== ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます
+
 Downloaded: %.1f MiB (total size unknown)
 == ダウンロード済み：%.1f MiB（総サイズ不明）
 
 Downloading %d%%
 == ダウンロード中 %d%%
+
+Downloading an update in the background · turn it off in Settings
+== 更新をバックグラウンドでダウンロード中 · 設定でオフにできます
 
 Downloading map
 == マップをダウンロード中
@@ -5075,8 +5075,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == ダイナミックアイランド接続アイコンのカスタム色
 
+e.g. /Applications/Steam.app
+== 例: /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== 例: /usr/bin/steam
+
 E.g. @yourname
 == 例：@yourname
+
+e.g. D:\Steam\steam.exe
+== 例: D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 各サービスにはそれぞれのAPIキーとネットワーク接続が必要です。キーを変えたらテスト翻訳をもう一度実行してください。
@@ -5785,9 +5794,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == スポンサーコードを入力して「引き換える」を押し、称号を書いて「保存」を押します。「このニックネームのみ表示」を有効にすると1つのニックネームに紐付けられます。
-
-Enter the Steam client program path, without command arguments
-== 起動引数を付けずに Steam クライアントのパスを入力してください
 
 Enter Username
 == ユーザー名を入力
@@ -7529,11 +7535,11 @@ Hook attaches to player
 Hook collision line
 == フック衝突線
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== フック衝突線のアルファ（0 不可視、100 完全可視）
-
 Hook collision line opacity
 == フック衝突線の不透明度
+
+Hook collision line width
+== フック衝突線の幅
 
 Hook Collisions
 == フック衝突
@@ -8668,6 +8674,9 @@ Leave the pose session
 
 Left jump
 == 左ジャンプ
+
+Left side
+== 左側
 
 Left/right channel width
 == 左右チャンネル幅
@@ -10958,6 +10967,9 @@ Other game modes
 Other modes
 == その他のモード
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== 他のプレイヤーのフック衝突線のアルファ（0 不可視、100 完全可視）
+
 Other players' hook line width
 == 他のプレイヤーのフックラインの幅
 
@@ -11050,6 +11062,9 @@ Overwrite
 
 Overwrite all
 == すべて上書き
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== 自分のフック衝突線のアルファ（0 不可視、100 完全可視）
 
 Own hook line width
 == 自分のフックラインの幅
@@ -13484,6 +13499,9 @@ Rifle laser outline color
 Right jump
 == 右ジャンプ
 
+Right side
+== 右側
+
 Right-click to disable auto-translate
 == 右クリックで自動翻訳を無効化
 
@@ -13894,6 +13912,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == スクロールしてクレジットをご覧ください。
+
+Scrollbar position
+== スクロールバーの位置
 
 Search
 == 検索
@@ -14563,6 +14584,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == プレイヤーの上にチャットメッセージを表示
+
+Show chat scrollbar
+== チャットのスクロールバーを表示
 
 Show chat when rendering video
 == 動画レンダリング時にチャットを表示
@@ -15383,8 +15407,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == 天体称号の背景を表示
 
-Show the chat scrollbar on the right
-== チャットのスクロールバーを右側に表示
+Show the chat scrollbar when the chat is open
+== チャットが開いているときにチャットのスクロールバーを表示
 
 Show the cursor while free spectating
 == フリースペクテイト中にカーソルを表示
@@ -16339,6 +16363,9 @@ Steam client path
 
 Steam client path (leave empty to detect automatically)
 == Steam クライアントのパス（空欄で自動検出）
+
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Steam クライアントのパス（起動引数も指定可、空欄で自動検出）
 
 Steam integration
 == Steam 連携
@@ -18470,9 +18497,6 @@ Updates
 Updates per second while the window is inactive; 0 = unlimited
 == ウィンドウが非アクティブのときの 1 秒あたりの更新回数。0 = 無制限
 
-Updating in the background · turn it off in Settings
-== バックグラウンドで更新中 · 設定でオフにできます
-
 Updating preview…
 == プレビュー更新中…
 
@@ -19331,9 +19355,6 @@ Width of map column in server browser
 Width of name column in server browser
 == サーバーブラウザの名前列の幅
 
-Width of others' hook collision line
-== 他のプレイヤーのフック衝突線の幅
-
 Width of players column in server browser
 == サーバーブラウザのプレイヤー列の幅
 
@@ -19342,9 +19363,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == サーバーブラウザのタイプ列の幅
-
-Width of your own hook collision line
-== 自分のフック衝突線の幅
 
 Wiki storage is not available
 == Wiki ストレージを利用できません

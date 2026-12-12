@@ -140,7 +140,7 @@ class BenchmarkRunnerIntegrationTest(unittest.TestCase):
 
 	def test_partial_repetitions_are_not_success(self) -> None:
 		with self.assertRaisesRegex(ResultError, "expected 5 repetitions, got 4"):
-			self.execute("partial")
+			self.execute("partial", repetitions=5)
 
 	def test_smoke_is_distinct_from_performance_measurement(self) -> None:
 		summary = self.execute("valid", smoke=True)

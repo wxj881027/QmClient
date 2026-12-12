@@ -23,6 +23,7 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 - `cmd.exe` 中直接运行：`.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8`。
 - 首次配置：`cmd /c ".\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF"`；测试目标 `run_cxx_tests`、`run_rust_tests`。
 - 同一目录下的构建、测试、benchmark、打包与 gate 串行运行；本地偏好仅读取 `.agents/machine.local.json`。
+- **命令输出精简（agent 上下文友好）**：构建、测试与 gate 的完整输出先落盘到 `tmp/<名称>.log`，再用摘要进入对话，不得把原始日志整段贴回上下文。gate 的 runner 对控制台与返回值统一截断（默认 12000 字符），超限原文落 `tmp/gate-output/`，摘要里保留 `完整输出已保存至: <路径>` 指针，需要细节时按路径回读原文。手动构建/测试日志用 `python qmclient_scripts/build_summary.py --log tmp/<log>` 生成摘要（错误/警告原行、例行进度折叠、末尾原文指针）。不要用 `tail` 猜测通过与否：报错可能不在最后几行。细则见 `qmclient_scripts/scripts_overview.md` 的输出精简口径与 verification skill。
 
 ### 迭代验证流程（默认按此执行）
 
@@ -55,5 +56,6 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 | 代码审查、深度质量审计、发布风险审查             | `.agents/skills/qmclient-code-review/SKILL.md`                    |
 | `Localize` 文案、翻译链与术语同步              | `.agents/skills/qmclient-i18n-workflow/SKILL.md`                  |
 | 提交、PR、版本号与发布通道                       | `.agents/skills/qmclient-git-commit/SKILL.md`                     |
+| 运行时帧率、卡顿、Vulkan 抓帧诊断               | `.agents/skills/qmclient-runtime-diagnostics/SKILL.md`            |
 | 新建、更新或归档文档 / HTML 汇报                 | `docs/AGENTS.md`                                                  |
 | 维护规则或调用项目脚本                           | `.agents/README.md` / `qmclient_scripts/scripts_overview.md`    |

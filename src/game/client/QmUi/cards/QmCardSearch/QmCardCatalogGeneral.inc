@@ -7,7 +7,7 @@ namespace
 		{nullptr, "cl_menu_map", nullptr},
 		{nullptr, "cl_skip_start_menu", nullptr},
 		{Localizable("Checking Steam..."), nullptr, "正在检测 Steam…"},
-		{Localizable("Enter the Steam client program path, without command arguments"), nullptr, "填写 Steam 客户端程序路径，不要附带启动参数"},
+		{Localizable("e.g. D:\\Steam\\steam.exe"), "qm_steam_client_path", "Steam 路径示例 输入框提示 steam.exe 路径 启动参数"},
 		{Localizable("Launch Steam automatically when starting externally"), "qm_steam_auto_launch", "从外部启动时自动启动 Steam"},
 		{Localizable("Manual Steam path is invalid; using automatic detection"), nullptr, "手动填写的 Steam 路径无效，已使用自动检测"},
 		{Localizable("Steam client path (leave empty to detect automatically)"), "qm_steam_client_path", "Steam 客户端路径（留空自动检测）"},

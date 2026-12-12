@@ -44,6 +44,25 @@ TEST(InputField, ClearAndTrailingSlotsJoinWithoutGap)
 	EXPECT_LT(Layout.m_ContentRect.x + Layout.m_ContentRect.w, Layout.m_ClearRect.x);
 }
 
+TEST(InputField, ActionBandCostsOneTextGap)
+{
+	const CUIRect Rect{10.0f, 20.0f, 240.0f, 24.0f};
+	constexpr float BodySize = 12.0f;
+	const float Gap = ui_token::control::IconTextGap(BodySize);
+
+	// 单个清空叉、单个尾部动作和两者相接的动作带都只从正文末尾让一次 gap；
+	// 不能每个槽位各扣一次，否则正文会离右侧图标越来越远。
+	const ui_widget::SInputFieldLayout ClearOnly = ui_widget::ResolveInputFieldLayout(Rect, false, true, 1.0f, 0.0f, BodySize);
+	EXPECT_NEAR(ClearOnly.m_ContentRect.x + ClearOnly.m_ContentRect.w, ClearOnly.m_ClearRect.x - Gap, 0.001f);
+
+	const ui_widget::SInputFieldLayout TrailingOnly = ui_widget::ResolveInputFieldLayout(Rect, false, false, 1.0f, Rect.h, BodySize);
+	EXPECT_NEAR(TrailingOnly.m_ContentRect.x + TrailingOnly.m_ContentRect.w, TrailingOnly.m_TrailingRect.x - Gap, 0.001f);
+
+	const ui_widget::SInputFieldLayout Joined = ui_widget::ResolveInputFieldLayout(Rect, false, true, 1.0f, Rect.h, BodySize);
+	EXPECT_FLOAT_EQ(Joined.m_ClearRect.x + Joined.m_ClearRect.w, Joined.m_TrailingRect.x);
+	EXPECT_NEAR(Joined.m_ContentRect.x + Joined.m_ContentRect.w, Joined.m_ClearRect.x - Gap, 0.001f);
+}
+
 TEST(InputField, ClearIsOptInAndCoexistsWithTrailingActionWhenEnabled)
 {
 	// 清空叉不做全局默认：只有明确需要一键清空的输入框才打开；显式开启共存后，

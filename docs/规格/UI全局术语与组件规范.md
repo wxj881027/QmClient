@@ -470,7 +470,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.6 分段选择（Segmented choice）
 
-- 定义：行内多选一，值绑定配置；窄窗口退化下拉。
+- 定义：行内多选一，值绑定配置；窄窗口默认退化下拉，调用点可传 `AllowDropdown=false` 强制保留胶囊。
 - 唯一实现：`CMenus::DoSegmentedChoice` / `DoSegmentedChoiceInternal` / `DoNavigationTabs`（`menus.cpp`）、`PrepareSettingsChoice`（`src/game/client/QmUi/SettingsChoice.h`）、`SSettingsChoiceLayout`（`SettingsPageLayout.h`）。
 - 禁止的反面写法：一排单选按钮；自己算等分宽度；导航型选择用 `DoSegmentedChoice`（应走 `DoNavigationTabs`）。
 
@@ -588,7 +588,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 #### 文本切换过渡（Text Swap Transition）
 
 - 定义：同一位置的内容从一个文本换到另一个文本时，旧文本淡出上移、新文本自下方淡入。只有**内容身份**变化才启动过渡；同一身份下逐字编辑是原地更新，不逐键闪烁。测量/只读趟只读进度不推进，一帧多趟出图读到同一进度；动效等级 0 直接落位。
-- 唯一实现：`qm_text_swap::{SState, SBinding, Resolve, SlideDistance, FromOffsetY, ToOffsetY, DrawInputEcho}`（`src/game/client/QmUi/QmTextSwap.h/.cpp`）；时长与曲线取 `ui_token::motion::TEXT_SWAP`，位移取 `ui_token::text_swap::SLIDE` / `SLIDE_REDUCED`。输入框接入时由 `ui_widget::SInputFieldOptions::m_TextAlpha` / `m_TextOffsetY` 透传到 `CUi::SEditBoxRenderOptions`，旧文本统一由 `DrawInputEcho` 按同一内容矩形叠画；旧文本透明度走 `CUiScopedControlAlphaScale`，与从属行显隐同一条退场路径，禁止在调用点手写正文/描边两套 alpha。普通标签可直接读取 `SBinding` 的进度与偏移。
+- 唯一实现：`qm_text_swap::{SState, SBinding, Resolve, SlideDistance, FromOffsetY, ToOffsetY, DrawInputEcho}`（`src/game/client/QmUi/QmTextSwap.h/.cpp`）；时长与曲线取 `ui_token::motion::TEXT_SWAP`，位移取 `ui_token::text_swap::SLIDE` / `SLIDE_REDUCED`。输入框接入时由 `ui_widget::SInputFieldOptions::m_TextAlpha` / `m_TextOffsetY` 透传到 `CUi::SEditBoxRenderOptions`，`ui_widget::InputField` 通过 `SInputFieldLayout` 输出同趟实际布局，旧文本统一由 `DrawInputEcho` 按该内容矩形叠画；调用点不得重算布局，清空叉、尾部动作与窄框让位必须同源。旧文本透明度走 `CUiScopedControlAlphaScale`，与从属行显隐同一条退场路径，禁止在调用点手写正文/描边两套 alpha。普通标签可直接读取 `SBinding` 的进度与偏移。
 - 接入点：关键词回复的规则详情关键词/回复输入框（`QmCardCatalogKeywordReply.cpp`，选中规则变化时交叉过渡）；TClient 绑定菜单详情输入框（`QmCardCatalogTClientBindWheel.cpp`，选中不同选项时交叉过渡）。列表行自定义渲染通过 `qm_entry_list_editor::SOptions::m_RowRenderer` 接入。
 - 禁止的反面写法：用 `CLineInput::Set` 直接瞬切并假装有过渡；按文本哈希而不是内容身份启动动画（逐字输入会整行闪烁）；在测量趟推进轨道导致同一帧两层读到不同进度；只淡入新文本而不淡出旧文本（中间会出现空白帧）；为每个列表行各写一份计时器而不复用组件。
 

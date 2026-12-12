@@ -55,6 +55,18 @@ TEST(QmClientUpdateAction, CompatibleNewVersionOffersDownloadBeforeInstall)
 	EXPECT_EQ(ResolveQmClientUpdateAction(false, true, true, false, true), EQmClientUpdateAction::INSTALL);
 }
 
+TEST(QmClientUpdateAutoHint, DistinguishesAutoCheckFromInstallOnExit)
+{
+	// 两个开关独立：只开自动检查时标题栏只能说「在查版本」，不能说成会自动下载安装。
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, false, false), EQmClientUpdateAutoHint::AUTO_CHECK);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, true, false), EQmClientUpdateAutoHint::INSTALL_ON_EXIT);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, true, false), EQmClientUpdateAutoHint::AUTO_CHECK_AND_INSTALL_ON_EXIT);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, false, false), EQmClientUpdateAutoHint::NONE);
+	// 下载中优先于开关说明，且手动下载时也提示（与自动检查无关）。
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, true, true), EQmClientUpdateAutoHint::DOWNLOADING);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, false, true), EQmClientUpdateAutoHint::DOWNLOADING);
+}
+
 TEST(QmClientUpdateAction, FailureOffersRetryAndRecoveredMetadataOffersDownload)
 {
 	EXPECT_EQ(ResolveQmClientUpdateAction(false, false, true, true, true), EQmClientUpdateAction::RETRY);

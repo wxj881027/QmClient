@@ -4853,6 +4853,22 @@ turkish = "Sohbet mesajı stili"
 polish = "Styl wiadomości"
 
 [[message]]
+key = "Chat scrollbar position (0=left, 1=right)"
+[message.translations]
+simplified_chinese = "聊天框滚动条位置（0=左侧，1=右侧）"
+traditional_chinese = "聊天捲軸位置（0=左側，1=右側）"
+japanese = "チャットのスクロールバー位置（0=左、1=右）"
+korean = "채팅 스크롤바 위치 (0=왼쪽, 1=오른쪽)"
+russian = "Положение полосы прокрутки чата (0=слева, 1=справа)"
+german = "Position der Chat-Scrollleiste (0=links, 1=rechts)"
+spanish = "Posición de la barra de desplazamiento del chat (0=izquierda, 1=derecha)"
+french = "Position de la barre de défilement du chat (0=gauche, 1=droite)"
+brazilian_portuguese = "Posição da barra de rolagem do chat (0=esquerda, 1=direita)"
+portuguese = "Posição da barra de deslocamento do chat (0=esquerda, 1=direita)"
+turkish = "Sohbet kaydırma çubuğu konumu (0=sol, 1=sağ)"
+polish = "Pozycja paska przewijania czatu (0=lewo, 1=prawo)"
+
+[[message]]
 key = "Chat Translate Button UI"
 [message.translations]
 simplified_chinese = "聊天翻译按钮 UI"
@@ -17919,6 +17935,22 @@ turkish = "Sol zıplama"
 polish = "Lewy skok"
 
 [[message]]
+key = "Left side"
+[message.translations]
+simplified_chinese = "左侧"
+traditional_chinese = "左側"
+japanese = "左側"
+korean = "왼쪽"
+russian = "Слева"
+german = "Links"
+spanish = "Izquierda"
+french = "Gauche"
+brazilian_portuguese = "Esquerda"
+portuguese = "Esquerda"
+turkish = "Sol"
+polish = "Lewo"
+
+[[message]]
 key = "Left/right channel width"
 [message.translations]
 simplified_chinese = "左右声道宽度"
@@ -28826,6 +28858,22 @@ turkish = "Sağ zıplama"
 polish = "Prawy skok"
 
 [[message]]
+key = "Right side"
+[message.translations]
+simplified_chinese = "右侧"
+traditional_chinese = "右側"
+japanese = "右側"
+korean = "오른쪽"
+russian = "Справа"
+german = "Rechts"
+spanish = "Derecha"
+french = "Droite"
+brazilian_portuguese = "Direita"
+portuguese = "Direita"
+turkish = "Sağ"
+polish = "Prawo"
+
+[[message]]
 key = "Ring"
 [message.translations]
 simplified_chinese = "圆环"
@@ -29517,6 +29565,22 @@ brazilian_portuguese = "Velocidade de rolagem"
 portuguese = "Velocidade de deslocamento"
 turkish = "Kaydırma hızı"
 polish = "Prędkość przewijania"
+
+[[message]]
+key = "Scrollbar position"
+[message.translations]
+simplified_chinese = "滚动条位置"
+traditional_chinese = "捲軸位置"
+japanese = "スクロールバーの位置"
+korean = "스크롤바 위치"
+russian = "Положение полосы прокрутки"
+german = "Position der Scrollleiste"
+spanish = "Posición de la barra de desplazamiento"
+french = "Position de la barre de défilement"
+brazilian_portuguese = "Posição da barra de rolagem"
+portuguese = "Posição da barra de deslocamento"
+turkish = "Kaydırma çubuğu konumu"
+polish = "Pozycja paska przewijania"
 
 [[message]]
 key = "Search country flag…"
@@ -31085,6 +31149,22 @@ brazilian_portuguese = "Mostrar mensagens de chat acima dos jogadores"
 portuguese = "Mostrar mensagens de chat acima dos jogadores"
 turkish = "Oyuncuların üzerinde sohbet mesajlarını göster"
 polish = "Pokaż wiadomości czatu nad graczami"
+
+[[message]]
+key = "Show chat scrollbar"
+[message.translations]
+simplified_chinese = "显示聊天框滚动条"
+traditional_chinese = "顯示聊天捲軸"
+japanese = "チャットのスクロールバーを表示"
+korean = "채팅 스크롤바 표시"
+russian = "Показывать полосу прокрутки чата"
+german = "Chat-Scrollleiste anzeigen"
+spanish = "Mostrar la barra de desplazamiento del chat"
+french = "Afficher la barre de défilement du chat"
+brazilian_portuguese = "Mostrar a barra de rolagem do chat"
+portuguese = "Mostrar a barra de deslocamento do chat"
+turkish = "Sohbet kaydırma çubuğunu göster"
+polish = "Pokaż pasek przewijania czatu"
 
 [[message]]
 key = "Show collision and weapon interaction"
@@ -33089,6 +33169,22 @@ brazilian_portuguese = "Mostrar a barra de rolagem do chat à direita"
 portuguese = "Mostrar a barra de deslocamento do chat à direita"
 turkish = "Sohbet kaydırma çubuğunu sağda göster"
 polish = "Pokaż pasek przewijania czatu po prawej"
+
+[[message]]
+key = "Show the chat scrollbar when the chat is open"
+[message.translations]
+simplified_chinese = "聊天打开时显示聊天框滚动条"
+traditional_chinese = "聊天開啟時顯示聊天捲軸"
+japanese = "チャットが開いているときにチャットのスクロールバーを表示"
+korean = "채팅이 열려 있을 때 채팅 스크롤바 표시"
+russian = "Показывать полосу прокрутки чата, когда чат открыт"
+german = "Chat-Scrollleiste anzeigen, wenn der Chat geöffnet ist"
+spanish = "Mostrar la barra de desplazamiento del chat cuando el chat está abierto"
+french = "Afficher la barre de défilement du chat lorsque le chat est ouvert"
+brazilian_portuguese = "Mostrar a barra de rolagem do chat quando o chat estiver aberto"
+portuguese = "Mostrar a barra de deslocamento do chat quando o chat estiver aberto"
+turkish = "Sohbet açıkken sohbet kaydırma çubuğunu göster"
+polish = "Pokaż pasek przewijania czatu, gdy czat jest otwarty"
 
 [[message]]
 key = "Show the Gores team drown board"
@@ -47905,3 +48001,83 @@ brazilian_portuguese = "Seguir o aplicativo de música em execução"
 portuguese = "Seguir a aplicação de música em execução"
 turkish = "Çalışan müzik uygulamasını takip et"
 polish = "Podążaj za aktywną aplikacją muzyczną"
+
+[[message]]
+key = "Steam client path with optional launch arguments (leave empty to detect automatically)"
+[message.translations]
+simplified_chinese = "Steam 客户端路径（可带启动参数，留空自动检测）"
+traditional_chinese = "Steam 用戶端路徑（可帶啟動參數，留空自動偵測）"
+japanese = "Steam クライアントのパス（起動引数も指定可、空欄で自動検出）"
+korean = "Steam 클라이언트 경로 (실행 인수 포함 가능, 비워두면 자동 감지)"
+russian = "Путь к клиенту Steam (можно с аргументами запуска; пусто — автоопределение)"
+german = "Steam-Clientpfad (mit optionalen Startargumenten; leer für automatische Erkennung)"
+spanish = "Ruta del cliente de Steam (con argumentos de inicio opcionales; vacía para detectar automáticamente)"
+french = "Chemin du client Steam (arguments de lancement facultatifs ; vide pour la détection automatique)"
+brazilian_portuguese = "Caminho do cliente Steam (com argumentos de inicialização opcionais; vazio para detectar automaticamente)"
+portuguese = "Caminho do cliente Steam (com argumentos de arranque opcionais; vazio para deteção automática)"
+turkish = "Steam istemci yolu (isteğe bağlı çalıştırma bağımsızlarıyla; otomatik algılama için boş bırakın)"
+polish = "Ścieżka klienta Steam (z opcjonalnymi argumentami uruchamiania; pusta oznacza automatyczne wykrywanie)"
+
+[[message]]
+key = "Auto-check on · checks for new versions in the background, no download · turn it off in Settings"
+[message.translations]
+simplified_chinese = "自动检查已开启 · 只在后台查看新版本，不会下载 · 可在设置中关闭"
+traditional_chinese = "自動檢查已開啟 · 只在背景查看新版本，不會下載 · 可在設定中關閉"
+japanese = "自動チェックオン · 新バージョンをバックグラウンドで確認するだけ（ダウンロードなし）· 設定でオフにできます"
+korean = "자동 확인 켜짐 · 백그라운드에서 새 버전만 확인합니다(다운로드 없음) · 설정에서 끌 수 있습니다"
+russian = "Автопроверка включена · проверка новых версий в фоне, без скачивания · отключается в настройках"
+german = "Automatische Prüfung an · sucht im Hintergrund nach neuen Versionen, kein Download · in den Einstellungen abschaltbar"
+spanish = "Comprobación automática activada · busca versiones nuevas en segundo plano, sin descargar · se desactiva en Ajustes"
+french = "Vérification automatique activée · recherche les nouvelles versions en arrière-plan, sans téléchargement · désactivable dans les réglages"
+brazilian_portuguese = "Verificação automática ativada · verifica novas versões em segundo plano, sem baixar · desative nas configurações"
+portuguese = "Verificação automática ativa · verifica novas versões em segundo plano, sem descarregar · desative nas definições"
+turkish = "Otomatik kontrol açık · yeni sürümleri arka planda denetler, indirme yapmaz · Ayarlardan kapatılabilir"
+polish = "Automatyczne sprawdzanie włączone · sprawdza nowe wersje w tle, bez pobierania · wyłącz w ustawieniach"
+
+[[message]]
+key = "Auto-check on · downloaded updates install when you quit · turn them off in Settings"
+[message.translations]
+simplified_chinese = "自动检查已开启 · 已下载的更新将在退出时安装 · 可在设置中关闭"
+traditional_chinese = "自動檢查已開啟 · 已下載的更新將在退出時安裝 · 可在設定中關閉"
+japanese = "自動チェックオン · ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます"
+korean = "자동 확인 켜짐 · 다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다"
+russian = "Автопроверка включена · скачанные обновления устанавливаются при выходе · отключается в настройках"
+german = "Automatische Prüfung an · heruntergeladene Updates werden beim Beenden installiert · in den Einstellungen abschaltbar"
+spanish = "Comprobación automática activada · las actualizaciones descargadas se instalan al salir · se desactivan en Ajustes"
+french = "Vérification automatique activée · les mises à jour téléchargées s’installent à la sortie · désactivables dans les réglages"
+brazilian_portuguese = "Verificação automática ativada · atualizações baixadas são instaladas ao sair · desative nas configurações"
+portuguese = "Verificação automática ativa · atualizações descarregadas são instaladas ao sair · desative nas definições"
+turkish = "Otomatik kontrol açık · indirilen güncellemeler çıkışta kurulur · Ayarlardan kapatılabilir"
+polish = "Automatyczne sprawdzanie włączone · pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach"
+
+[[message]]
+key = "Downloaded updates install when you quit · turn it off in Settings"
+[message.translations]
+simplified_chinese = "已下载的更新将在退出时安装 · 可在设置中关闭"
+traditional_chinese = "已下載的更新將在退出時安裝 · 可在設定中關閉"
+japanese = "ダウンロード済みの更新は終了時にインストールされます · 設定でオフにできます"
+korean = "다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다"
+russian = "Скачанные обновления устанавливаются при выходе · отключается в настройках"
+german = "Heruntergeladene Updates werden beim Beenden installiert · in den Einstellungen abschaltbar"
+spanish = "Las actualizaciones descargadas se instalan al salir · se desactivan en Ajustes"
+french = "Les mises à jour téléchargées s’installent à la sortie · désactivables dans les réglages"
+brazilian_portuguese = "Atualizações baixadas são instaladas ao sair · desative nas configurações"
+portuguese = "Atualizações descarregadas são instaladas ao sair · desative nas definições"
+turkish = "İndirilen güncellemeler çıkışta kurulur · Ayarlardan kapatılabilir"
+polish = "Pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach"
+
+[[message]]
+key = "Downloading an update in the background · turn it off in Settings"
+[message.translations]
+simplified_chinese = "正在后台下载更新 · 可在设置中关闭"
+traditional_chinese = "正在背景下載更新 · 可在設定中關閉"
+japanese = "更新をバックグラウンドでダウンロード中 · 設定でオフにできます"
+korean = "업데이트를 백그라운드에서 다운로드 중 · 설정에서 끌 수 있습니다"
+russian = "Скачивание обновления в фоне · отключается в настройках"
+german = "Update wird im Hintergrund heruntergeladen · in den Einstellungen abschaltbar"
+spanish = "Descargando una actualización en segundo plano · se desactiva en Ajustes"
+french = "Téléchargement d’une mise à jour en arrière-plan · désactivable dans les réglages"
+brazilian_portuguese = "Baixando uma atualização em segundo plano · desative nas configurações"
+portuguese = "A descarregar uma atualização em segundo plano · desative nas definições"
+turkish = "Güncelleme arka planda indiriliyor · Ayarlardan kapatılabilir"
+polish = "Pobieranie aktualizacji w tle · wyłącz w ustawieniach"

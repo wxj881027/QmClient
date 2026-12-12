@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == 정렬
 
-Alive notification color
-== 생존 알림 색상
-
-Alive notification font size
-== 생존 알림 글꼴 크기
-
-Alive notification horizontal position (percentage of screen width)
-== 생존 알림 가로 위치 (화면 너비 백분율)
-
 Alive notification text
 == 생존 알림 텍스트
-
-Alive notification vertical position (percentage of screen height)
-== 생존 알림 세로 위치 (화면 높이 백분율)
 
 Alive: %.1fs/%.1fs
 == 생존: %.1fs/%.1fs
@@ -1412,9 +1400,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 얼음 해제 시 자동 관전 해제
 
-Auto update on · turn it off in Settings
-== 자동 업데이트 켜짐 · 설정에서 끌 수 있습니다
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 최소 시간 후 맵 변경 자동 투표 (0=끄기, 1=반대, 2=찬성)
 
@@ -1426,6 +1411,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == /team <n>을 보내 팀 초대 자동 수락
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== 자동 확인 켜짐 · 백그라운드에서 새 버전만 확인합니다(다운로드 없음) · 설정에서 끌 수 있습니다
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== 자동 확인 켜짐 · 다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다
 
 Auto-close chat after unfreeze
 == 얼음 해제 후 자동 채팅 닫기
@@ -2482,6 +2473,9 @@ Chat phrase
 
 Chat score increases per message and decreases by 1 per tick
 == 채팅 점수는 메시지당 증가하고 틱당 1씩 감소
+
+Chat scrollbar position (0=left, 1=right)
+== 채팅 스크롤바 위치 (0=왼쪽, 1=오른쪽)
 
 Chat sound volume
 == 채팅 소리 볼륨
@@ -4640,11 +4634,17 @@ Downloaded
 Downloaded "%s"
 == "%s"을(를) 다운로드했습니다
 
+Downloaded updates install when you quit · turn it off in Settings
+== 다운로드된 업데이트는 종료 시 설치됩니다 · 설정에서 끌 수 있습니다
+
 Downloaded: %.1f MiB (total size unknown)
 == 다운로드됨: %.1f MiB (전체 크기 알 수 없음)
 
 Downloading %d%%
 == 다운로드 중 %d%%
+
+Downloading an update in the background · turn it off in Settings
+== 업데이트를 백그라운드에서 다운로드 중 · 설정에서 끌 수 있습니다
 
 Downloading map
 == 맵 다운로드 중
@@ -5075,8 +5075,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 다이내믹 아일랜드 연결 아이콘 사용자 지정 색상
 
+e.g. /Applications/Steam.app
+== 예: /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== 예: /usr/bin/steam
+
 E.g. @yourname
 == 예: @yourname
+
+e.g. D:\Steam\steam.exe
+== 예: D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 각 서비스에는 해당 API 키와 네트워크 연결이 필요합니다. 키를 바꾼 뒤에는 테스트 번역을 다시 실행하세요.
@@ -5785,9 +5794,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == 후원 코드를 입력하고 "등록"을 누른 뒤 칭호를 작성하고 "저장"을 누르세요. "이 닉네임에서만 표시"를 켜면 하나의 닉네임에만 연결됩니다.
-
-Enter the Steam client program path, without command arguments
-== 실행 인수 없이 Steam 클라이언트 프로그램 경로를 입력하세요
 
 Enter Username
 == 사용자 이름 입력
@@ -7529,11 +7535,11 @@ Hook attaches to player
 Hook collision line
 == 갈고리 충돌선
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)
-
 Hook collision line opacity
 == 갈고리 충돌선 불투명도
+
+Hook collision line width
+== 갈고리 충돌선 너비
 
 Hook Collisions
 == 갈고리 충돌
@@ -8668,6 +8674,9 @@ Leave the pose session
 
 Left jump
 == 왼쪽 점프
+
+Left side
+== 왼쪽
 
 Left/right channel width
 == 좌/우 채널 폭
@@ -10958,6 +10967,9 @@ Other game modes
 Other modes
 == 기타 모드
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== 다른 플레이어의 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)
+
 Other players' hook line width
 == 다른 플레이어의 갈고리 선 너비
 
@@ -11050,6 +11062,9 @@ Overwrite
 
 Overwrite all
 == 모두 덮어쓰기
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== 자신의 갈고리 충돌선 알파 (0 투명, 100 완전 불투명)
 
 Own hook line width
 == 자신의 갈고리 선 너비
@@ -13484,6 +13499,9 @@ Rifle laser outline color
 Right jump
 == 오른쪽 점프
 
+Right side
+== 오른쪽
+
 Right-click to disable auto-translate
 == 우클릭하여 자동 번역 비활성화
 
@@ -13894,6 +13912,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == 스크롤하여 크레딧을 둘러보세요.
+
+Scrollbar position
+== 스크롤바 위치
 
 Search
 == 검색
@@ -14563,6 +14584,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == 플레이어 위에 채팅 메시지 표시
+
+Show chat scrollbar
+== 채팅 스크롤바 표시
 
 Show chat when rendering video
 == 비디오 렌더링 시 채팅 표시
@@ -15383,8 +15407,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == 천체 칭호 배경 표시
 
-Show the chat scrollbar on the right
-== 채팅 스크롤바를 오른쪽에 표시
+Show the chat scrollbar when the chat is open
+== 채팅이 열려 있을 때 채팅 스크롤바 표시
 
 Show the cursor while free spectating
 == 자유 관전 중 커서 표시
@@ -16339,6 +16363,9 @@ Steam client path
 
 Steam client path (leave empty to detect automatically)
 == Steam 클라이언트 경로 (비워두면 자동 감지)
+
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Steam 클라이언트 경로 (실행 인수 포함 가능, 비워두면 자동 감지)
 
 Steam integration
 == Steam 통합
@@ -18470,9 +18497,6 @@ Updates
 Updates per second while the window is inactive; 0 = unlimited
 == 창이 비활성 상태일 때 초당 업데이트 횟수. 0 = 무제한
 
-Updating in the background · turn it off in Settings
-== 백그라운드에서 업데이트 중 · 설정에서 끌 수 있습니다
-
 Updating preview…
 == 미리보기 업데이트 중…
 
@@ -19331,9 +19355,6 @@ Width of map column in server browser
 Width of name column in server browser
 == 서버 브라우저에서 이름 열의 너비
 
-Width of others' hook collision line
-== 다른 플레이어의 갈고리 충돌선 너비
-
 Width of players column in server browser
 == 서버 브라우저에서 플레이어 열의 너비
 
@@ -19342,9 +19363,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == 서버 브라우저에서 유형 열의 너비
-
-Width of your own hook collision line
-== 자신의 갈고리 충돌선 너비
 
 Wiki storage is not available
 == Wiki 저장소를 사용할 수 없습니다

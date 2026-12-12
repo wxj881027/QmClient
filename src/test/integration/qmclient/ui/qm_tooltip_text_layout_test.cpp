@@ -17,6 +17,7 @@ namespace
 	class QmTooltipTextLayout : public qm_ui_test::CRealUiFixture
 	{
 	protected:
+		bool NeedsFreshTextRender() const override { return true; }
 		ITextRender &TextRender() { return *m_Ui.TextRender(); }
 		SQmTooltipTextLayout Measure(const char *pText, vec2 Available = vec2(500, 300), float Width = 300, float Font = 14)
 		{

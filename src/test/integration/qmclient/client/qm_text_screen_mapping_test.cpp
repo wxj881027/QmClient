@@ -5,6 +5,7 @@ namespace
 	class QmTextScreenMapping : public qm_ui_test::CRealUiFixture
 	{
 	protected:
+		bool NeedsFreshTextRender() const override { return true; }
 		STextContainerIndex m_Container;
 		ITextRender &Text() { return *m_Ui.TextRender(); }
 		void SetUp() override

@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == Alignement
 
-Alive notification color
-== Couleur de notification de survie
-
-Alive notification font size
-== Taille de police de notification de survie
-
-Alive notification horizontal position (percentage of screen width)
-== Position horizontale de notification de survie (pourcentage de la largeur de l'écran)
-
 Alive notification text
 == Texte de notification de survie
-
-Alive notification vertical position (percentage of screen height)
-== Position verticale de notification de survie (pourcentage de la hauteur de l'écran)
 
 Alive: %.1fs/%.1fs
 == En vie : %.1fs/%.1fs
@@ -1412,9 +1400,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Quitter automatiquement le mode spectateur lors du dégel
 
-Auto update on · turn it off in Settings
-== Mise à jour auto activée · désactivable dans les réglages
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Vote automatique sur le changement de carte après la durée minimale (0=Désactivé, 1=Opposé, 2=D'accord)
 
@@ -1426,6 +1411,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == Accepter automatiquement les invitations d'équipe en envoyant /team <n>
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== Vérification automatique activée · recherche les nouvelles versions en arrière-plan, sans téléchargement · désactivable dans les réglages
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== Vérification automatique activée · les mises à jour téléchargées s’installent à la sortie · désactivables dans les réglages
 
 Auto-close chat after unfreeze
 == Fermer automatiquement le tchat après le dégel
@@ -2482,6 +2473,9 @@ Chat phrase
 
 Chat score increases per message and decreases by 1 per tick
 == Le score de chat augmente par message et diminue de 1 par tick
+
+Chat scrollbar position (0=left, 1=right)
+== Position de la barre de défilement du chat (0=gauche, 1=droite)
 
 Chat sound volume
 == Volume sonore du chat
@@ -4640,11 +4634,17 @@ Downloaded
 Downloaded "%s"
 == "%s" téléchargé
 
+Downloaded updates install when you quit · turn it off in Settings
+== Les mises à jour téléchargées s’installent à la sortie · désactivables dans les réglages
+
 Downloaded: %.1f MiB (total size unknown)
 == Téléchargé : %.1f MiB (taille totale inconnue)
 
 Downloading %d%%
 == Téléchargement %d%%
+
+Downloading an update in the background · turn it off in Settings
+== Téléchargement d’une mise à jour en arrière-plan · désactivable dans les réglages
 
 Downloading map
 == Téléchargement de la carte
@@ -5075,8 +5075,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Couleur personnalisée de l'icône de connexion de l'îlot
 
+e.g. /Applications/Steam.app
+== par ex. /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== par ex. /usr/bin/steam
+
 E.g. @yourname
 == Ex. @yourname
+
+e.g. D:\Steam\steam.exe
+== par ex. D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Chaque service a besoin de sa propre clé d'API et d'un accès réseau ; relance le test de traduction après avoir changé une clé.
@@ -5785,9 +5794,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == Saisissez le code de sponsor et cliquez sur « Échanger », écrivez le titre puis cliquez sur « Enregistrer ». Cochez « Afficher uniquement avec ce pseudo » pour le lier à un seul pseudo.
-
-Enter the Steam client program path, without command arguments
-== Saisissez le chemin du client Steam sans arguments de lancement
 
 Enter Username
 == Entrer le nom d'utilisateur
@@ -7529,11 +7535,11 @@ Hook attaches to player
 Hook collision line
 == Ligne de collision de crochet
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== Alpha de la ligne de collision du crochet (0 invisible, 100 complètement visible)
-
 Hook collision line opacity
 == Opacité de la ligne de collision de crochet
+
+Hook collision line width
+== Largeur de la ligne de collision de crochet
 
 Hook Collisions
 == Collisions de crochet
@@ -8668,6 +8674,9 @@ Leave the pose session
 
 Left jump
 == Saut gauche
+
+Left side
+== Gauche
 
 Left/right channel width
 == Largeur du canal gauche/droit
@@ -10958,6 +10967,9 @@ Other game modes
 Other modes
 == Autres modes
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== Alpha de la ligne de collision de crochet des autres joueurs (0 invisible, 100 complètement visible)
+
 Other players' hook line width
 == Largeur de la ligne de crochet des autres joueurs
 
@@ -11050,6 +11062,9 @@ Overwrite
 
 Overwrite all
 == Tout écraser
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== Alpha de sa propre ligne de collision de crochet (0 invisible, 100 complètement visible)
 
 Own hook line width
 == Largeur de sa propre ligne de crochet
@@ -13484,6 +13499,9 @@ Rifle laser outline color
 Right jump
 == Saut droit
 
+Right side
+== Droite
+
 Right-click to disable auto-translate
 == Clic droit pour désactiver la traduction automatique
 
@@ -13894,6 +13912,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == Fais défiler pour parcourir les crédits.
+
+Scrollbar position
+== Position de la barre de défilement
 
 Search
 == Rechercher
@@ -14563,6 +14584,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == Afficher les messages de chat au-dessus des joueurs
+
+Show chat scrollbar
+== Afficher la barre de défilement du chat
 
 Show chat when rendering video
 == Afficher le chat lors du rendu vidéo
@@ -15383,8 +15407,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == Afficher le fond du titre céleste
 
-Show the chat scrollbar on the right
-== Afficher la barre de défilement du chat à droite
+Show the chat scrollbar when the chat is open
+== Afficher la barre de défilement du chat lorsque le chat est ouvert
 
 Show the cursor while free spectating
 == Afficher le curseur en spectateur libre
@@ -16339,6 +16363,9 @@ Steam client path
 
 Steam client path (leave empty to detect automatically)
 == Chemin du client Steam (vide pour la détection automatique)
+
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Chemin du client Steam (arguments de lancement facultatifs ; vide pour la détection automatique)
 
 Steam integration
 == Intégration Steam
@@ -18470,9 +18497,6 @@ Updates
 Updates per second while the window is inactive; 0 = unlimited
 == Mises à jour par seconde lorsque la fenêtre est inactive ; 0 = illimité
 
-Updating in the background · turn it off in Settings
-== Mise à jour en arrière-plan · désactivable dans les réglages
-
 Updating preview…
 == Mise à jour de l’aperçu…
 
@@ -19331,9 +19355,6 @@ Width of map column in server browser
 Width of name column in server browser
 == Largeur de la colonne du nom dans le navigateur de serveurs
 
-Width of others' hook collision line
-== Largeur de la ligne de collision du grappin des autres
-
 Width of players column in server browser
 == Largeur de la colonne Joueurs dans le navigateur de serveurs
 
@@ -19342,9 +19363,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == Largeur de la colonne Type dans le navigateur de serveurs
-
-Width of your own hook collision line
-== Largeur de ta propre ligne de collision du grappin
 
 Wiki storage is not available
 == Stockage du wiki indisponible

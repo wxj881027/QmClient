@@ -46,7 +46,7 @@ def run_logged(command: list[str], cwd: Path, log: Path, timeout: float | None) 
 	return result.stdout
 
 
-def execute_benchmarks(command: list[str], cwd: Path, output: Path, *, pattern: str, min_time: float = 0.2, warmup: float = 0.05, repetitions: int = 5, interleave: bool = True, smoke: bool = False, timeout: float = 600) -> dict:
+def execute_benchmarks(command: list[str], cwd: Path, output: Path, *, pattern: str, min_time: float = 0.2, warmup: float = 0.2, repetitions: int = 10, interleave: bool = True, smoke: bool = False, timeout: float = 600) -> dict:
 	common = [f"--benchmark_filter={pattern}"]
 	listing = run_logged(command + common + ["--benchmark_list_tests=true"], cwd, output / "list.log", timeout)
 	expected = [name.strip() for name in listing.splitlines() if name.strip()]
@@ -134,8 +134,8 @@ def main(argv: list[str] | None = None) -> int:
 	parser.add_argument("--filter", required=True, help="Google Benchmark 正则；全量用 .*")
 	parser.add_argument("--output-dir", type=Path)
 	parser.add_argument("--min-time", type=_finite, default=0.2)
-	parser.add_argument("--warmup", type=_finite, default=0.05)
-	parser.add_argument("--repetitions", type=int, default=5)
+	parser.add_argument("--warmup", type=_finite, default=0.2)
+	parser.add_argument("--repetitions", type=int, default=10)
 	parser.add_argument("--interleave", action=argparse.BooleanOptionalAction, default=True)
 	parser.add_argument("--smoke", action="store_true", help="仅检查所有 case 能运行，不能作为性能证据")
 	parser.add_argument("--timeout", type=_finite, default=600, help="枚举及测量进程超时秒数；不取消构建的子进程")

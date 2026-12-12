@@ -851,20 +851,8 @@ Alias of poses_video
 Alignment
 == Wyrównanie
 
-Alive notification color
-== Kolor powiadomienia o życiu
-
-Alive notification font size
-== Rozmiar czcionki powiadomienia o życiu
-
-Alive notification horizontal position (percentage of screen width)
-== Pozioma pozycja powiadomienia o życiu (procent szerokości ekranu)
-
 Alive notification text
 == Tekst powiadomienia o życiu
-
-Alive notification vertical position (percentage of screen height)
-== Pionowa pozycja powiadomienia o życiu (procent wysokości ekranu)
 
 Alive: %.1fs/%.1fs
 == Żywy: %.1fs/%.1fs
@@ -1412,9 +1400,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Automatyczne wyłączanie obserwowania po odmrożeniu
 
-Auto update on · turn it off in Settings
-== Automatyczne aktualizacje włączone · wyłącz w ustawieniach
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Automatyczne głosowanie przy zmianie mapy po minimalnym czasie trwania (0=Wył., 1=Sprzeciw, 2=Zgoda)
 
@@ -1426,6 +1411,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == Automatycznie akceptuj zaproszenia do drużyny, wysyłając /team <n>
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== Automatyczne sprawdzanie włączone · sprawdza nowe wersje w tle, bez pobierania · wyłącz w ustawieniach
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== Automatyczne sprawdzanie włączone · pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach
 
 Auto-close chat after unfreeze
 == Automatyczne zamykanie czatu po odmrożeniu
@@ -2482,6 +2473,9 @@ Chat phrase
 
 Chat score increases per message and decreases by 1 per tick
 == Wynik czatu wzrasta za każdą wiadomość i maleje o 1 na tick
+
+Chat scrollbar position (0=left, 1=right)
+== Pozycja paska przewijania czatu (0=lewo, 1=prawo)
 
 Chat sound volume
 == Głośność dźwięku czatu
@@ -4640,11 +4634,17 @@ Downloaded
 Downloaded "%s"
 == Pobrano "%s"
 
+Downloaded updates install when you quit · turn it off in Settings
+== Pobrane aktualizacje instalują się przy wyjściu · wyłącz w ustawieniach
+
 Downloaded: %.1f MiB (total size unknown)
 == Pobrano: %.1f MiB (łączny rozmiar nieznany)
 
 Downloading %d%%
 == Pobieranie %d%%
+
+Downloading an update in the background · turn it off in Settings
+== Pobieranie aktualizacji w tle · wyłącz w ustawieniach
 
 Downloading map
 == Pobieranie mapy
@@ -5075,8 +5075,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Niestandardowy kolor ikony połączenia wyspy
 
+e.g. /Applications/Steam.app
+== np. /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== np. /usr/bin/steam
+
 E.g. @yourname
 == Np. @yourname
+
+e.g. D:\Steam\steam.exe
+== np. D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Każda usługa wymaga własnego klucza API i dostępu do sieci; po zmianie klucza uruchom ponownie test tłumaczenia.
@@ -5785,9 +5794,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == Wpisz kod sponsora i naciśnij „Zrealizuj”, następnie wpisz tytuł i naciśnij „Zapisz”. Zaznacz „Pokazuj tylko z tym nickiem”, aby przypisać tytuł do jednego nicku.
-
-Enter the Steam client program path, without command arguments
-== Wpisz ścieżkę programu Steam bez argumentów uruchamiania
 
 Enter Username
 == Wprowadź nazwę użytkownika
@@ -7529,11 +7535,11 @@ Hook attaches to player
 Hook collision line
 == Linia kolizji haka
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== Alfa linii kolizji haka (0 niewidoczna, 100 w pełni widoczna)
-
 Hook collision line opacity
 == Nieprzezroczystość linii kolizji haka
+
+Hook collision line width
+== Szerokość linii kolizji haka
 
 Hook Collisions
 == Asysta celowania
@@ -8668,6 +8674,9 @@ Leave the pose session
 
 Left jump
 == Lewy skok
+
+Left side
+== Lewo
 
 Left/right channel width
 == Szerokość kanału lewego/prawego
@@ -10958,6 +10967,9 @@ Other game modes
 Other modes
 == Inne tryby
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== Alfa linii kolizji haka innych graczy (0 niewidoczna, 100 w pełni widoczna)
+
 Other players' hook line width
 == Szerokość linii haka innych graczy
 
@@ -11050,6 +11062,9 @@ Overwrite
 
 Overwrite all
 == Zastąp wszystkie
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== Alfa własnej linii kolizji haka (0 niewidoczna, 100 w pełni widoczna)
 
 Own hook line width
 == Szerokość linii własnego haka
@@ -13484,6 +13499,9 @@ Rifle laser outline color
 Right jump
 == Prawy skok
 
+Right side
+== Prawo
+
 Right-click to disable auto-translate
 == Kliknij prawym przyciskiem, aby wyłączyć automatyczne tłumaczenie
 
@@ -13894,6 +13912,9 @@ Scroll the list to see sponsors and support options.
 
 Scroll to browse the credits.
 == Przewiń, aby przejrzeć podziękowania.
+
+Scrollbar position
+== Pozycja paska przewijania
 
 Search
 == Szukaj
@@ -14563,6 +14584,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == Pokaż wiadomości czatu nad graczami
+
+Show chat scrollbar
+== Pokaż pasek przewijania czatu
 
 Show chat when rendering video
 == Pokaż czat podczas renderowania wideo
@@ -15383,8 +15407,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == Pokazuj tło tytułu kosmicznego
 
-Show the chat scrollbar on the right
-== Pokaż pasek przewijania czatu po prawej
+Show the chat scrollbar when the chat is open
+== Pokaż pasek przewijania czatu, gdy czat jest otwarty
 
 Show the cursor while free spectating
 == Pokaż kursor podczas wolnej obserwacji
@@ -16339,6 +16363,9 @@ Steam client path
 
 Steam client path (leave empty to detect automatically)
 == Ścieżka klienta Steam (pusta oznacza automatyczne wykrywanie)
+
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Ścieżka klienta Steam (z opcjonalnymi argumentami uruchamiania; pusta oznacza automatyczne wykrywanie)
 
 Steam integration
 == Integracja ze Steam
@@ -18470,9 +18497,6 @@ Updates
 Updates per second while the window is inactive; 0 = unlimited
 == Liczba aktualizacji na sekundę, gdy okno jest nieaktywne; 0 = bez ograniczeń
 
-Updating in the background · turn it off in Settings
-== Aktualizacja w tle · wyłącz w ustawieniach
-
 Updating preview…
 == Aktualizowanie podglądu…
 
@@ -19331,9 +19355,6 @@ Width of map column in server browser
 Width of name column in server browser
 == Szerokość kolumny nazwy w przeglądarce serwerów
 
-Width of others' hook collision line
-== Szerokość linii kolizji haka innych graczy
-
 Width of players column in server browser
 == Szerokość kolumny graczy w przeglądarce serwerów
 
@@ -19342,9 +19363,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == Szerokość kolumny typu w przeglądarce serwerów
-
-Width of your own hook collision line
-== Szerokość linii kolizji własnego haka
 
 Wiki storage is not available
 == Magazyn Wiki jest niedostępny

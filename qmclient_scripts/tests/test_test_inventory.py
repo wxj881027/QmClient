@@ -172,16 +172,30 @@ auto Source = ReadTestSourceFile("src/engine/client/text.cpp");
 			inventory = build_inventory(root)
 		self.assertEqual(inventory["suite_violations"][0]["suite"], "LargeSuite")
 
-	def test_inventory_reports_files_at_documented_split_threshold(self):
+	def test_inventory_reports_files_over_the_2000_line_threshold(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			(root / "src/test").mkdir(parents=True)
-			body = "TEST(LargeFile, Case) {}\n" + "// padding\n" * 1499
+			body = "TEST(LargeFile, Case) {}\n" + "// padding\n" * 2000
 			(root / "src/test/large_file.cpp").write_text(body, encoding="utf-8")
 			for path in (root / "qmclient_scripts/tests", root / "qmclient_scripts/gate/tests", root / "qmclient_scripts/integration"):
 				path.mkdir(parents=True)
 			inventory = build_inventory(root)
 		self.assertEqual(inventory["high_debt_cpp_files"][0]["path"], "src/test/large_file.cpp")
+		self.assertEqual(inventory["oversized_cpp_files"][0]["path"], "src/test/large_file.cpp")
+		self.assertEqual(inventory["oversized_cpp_files"][0]["lines"], 2001)
+
+	def test_inventory_allows_files_at_exactly_2000_lines(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / "src/test").mkdir(parents=True)
+			body = "TEST(EdgeFile, Case) {}\n" + "// padding\n" * 1999
+			(root / "src/test/edge_file.cpp").write_text(body, encoding="utf-8")
+			for path in (root / "qmclient_scripts/tests", root / "qmclient_scripts/gate/tests", root / "qmclient_scripts/integration"):
+				path.mkdir(parents=True)
+			inventory = build_inventory(root)
+		self.assertEqual(inventory["oversized_cpp_files"], [])
+		self.assertEqual(inventory["high_debt_cpp_files"], [])
 
 	def test_inventory_counts_independent_e2e_scenarios(self):
 		with tempfile.TemporaryDirectory() as directory:

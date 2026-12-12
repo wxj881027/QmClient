@@ -1440,9 +1440,10 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				Options.m_TextAlpha = pInput->IsActive() ? 1.0f : Swap.m_Progress;
 				Options.m_TextOffsetY = pInput->IsActive() ? 0.0f : qm_text_swap::ToOffsetY(Swap);
 			}
-			ui_widget::InputField(InputCtx, pInput, Control, Options);
+			ui_widget::SInputFieldLayout FieldLayout;
+			ui_widget::InputField(InputCtx, pInput, Control, Options, &FieldLayout);
 			if(pSwap != nullptr)
-				qm_text_swap::DrawInputEcho(*Ui(), Control, UiScale, Metrics.m_BodySize, Swap, pInput->IsActive());
+				qm_text_swap::DrawInputEcho(*Ui(), FieldLayout, Metrics.m_BodySize, Swap, pInput->IsActive());
 		};
 		const auto ProfileRow = [&](const char *pId, const char *pLabel, int Tee) {
 			CUIRect Row;

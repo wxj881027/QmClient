@@ -19,10 +19,17 @@ bool CMenus::DoColorGradientPaletteRow(const CUIRect &Row, const SQmGradientPale
 	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, const SSettingsContentMetrics &Metrics,
 	bool HasAlpha, bool ReadOnly, CUIRect *pPreview)
 {
-	const int NumColors = Stops.Count();
-	const auto Layout = ResolveQmGradientPaletteRow(Row, Metrics.m_ButtonHeight, Metrics.m_LineSpacing, NumColors);
+	const auto Layout = ResolveQmGradientPaletteRow(Row, Metrics.m_ButtonHeight, Metrics.m_LineSpacing, Stops.Count());
 	if(pPreview != nullptr)
 		*pPreview = Layout.m_Preview;
+	return DoColorGradientPaletteRowInLayout(Layout, Stops, pAddButton, pRemoveButton, Metrics, HasAlpha, ReadOnly);
+}
+
+bool CMenus::DoColorGradientPaletteRowInLayout(const SQmGradientPaletteRowLayout &Layout, const SQmGradientPaletteStops &Stops,
+	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, const SSettingsContentMetrics &Metrics,
+	bool HasAlpha, bool ReadOnly)
+{
+	const int NumColors = Stops.Count();
 	if(Layout.m_SwatchSide <= 0.0f)
 		return false;
 

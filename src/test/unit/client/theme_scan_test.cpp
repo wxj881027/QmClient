@@ -246,7 +246,7 @@ TEST(ThemeScan, DisplayNamesKeepExtensionsForUserThemesOnly)
 
 TEST(ThemeScan, EntryMatchesLegacyFileNamesAndBaseName)
 {
-	const SThemeFileEntry Entry{"autumn", false, true, true, "", "autumn_day.map", "autumn_night.map", "themes/autumn.png"};
+	const SThemeFileEntry Entry{"autumn", EThemeFileType::MAP, true, true, "", "autumn_day.map", "autumn_night.map", "themes/autumn.png"};
 	EXPECT_TRUE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), "autumn"));
 	EXPECT_TRUE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), "autumn_day.map"));
 	EXPECT_TRUE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), "autumn_night.map"));

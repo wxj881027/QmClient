@@ -43,6 +43,23 @@ TEST_F(QmAdaptiveChoice, ActualLongTextAndFontSizeChangeThePresentation)
 	EXPECT_TRUE(PrepareSettingsChoice(m_Ui, m_State, Controls, apLabels, 3, 40).m_UseDropdown);
 }
 
+TEST_F(QmAdaptiveChoice, ForcedCapsuleIgnoresNarrowWidthAndClosesDropdown)
+{
+	const char *apLabels[] = {"Left side", "Right side"};
+	CUIRect Trigger{40, 40, 80, 20};
+	EXPECT_TRUE(PrepareSettingsChoice(m_Ui, m_State, Trigger, apLabels, 2, 40).m_UseDropdown);
+	Frame({80, 50}, false);
+	m_Ui.DoDropDown(&Trigger, 0, apLabels, 2, m_State.m_DropDown);
+	Frame({80, 50}, true);
+	m_Ui.DoDropDown(&Trigger, 0, apLabels, 2, m_State.m_DropDown);
+	Frame({80, 50}, false);
+	m_Ui.DoDropDown(&Trigger, 0, apLabels, 2, m_State.m_DropDown);
+	ASSERT_TRUE(m_Ui.IsPopupOpen(&m_State.m_DropDown.m_SelectionPopupContext));
+	EXPECT_FALSE(PrepareSettingsChoice(m_Ui, m_State, Trigger, apLabels, 2, 40, false).m_UseDropdown);
+	EXPECT_FALSE(m_Ui.IsPopupOpen(&m_State.m_DropDown.m_SelectionPopupContext));
+	EXPECT_EQ(m_State.m_DropDown.m_SelectionPopupContext.m_SelectionIndex, -1);
+}
+
 TEST_F(QmAdaptiveChoice, GrowingToCapsuleClosesPopupAndDiscardsItsPendingSelection)
 {
 	const char *apLabels[] = {"White", "Black", "Rainbow"};

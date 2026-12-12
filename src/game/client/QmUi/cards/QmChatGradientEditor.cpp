@@ -4,7 +4,6 @@
 
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
-#include <game/client/components/chat.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/chat_gradient.h>
 #include <game/client/gameclient.h>
@@ -14,7 +13,7 @@
 
 #include <array>
 
-bool CMenus::DoMessageGradientLine(CChat &Chat, CUIRect *pView, int Tab, const char *pLabelTextId, const char *pLabel, unsigned *pBaseColor, char *pGradient, int GradientSize, ColorRGBA DefaultColor, CButtonContainer *pResetButton, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues, EQmChatGradientRole Role, bool CheckBoxSpacing, int *pCheckBoxValue, float LineHeight, float LineSpacing, float BodySize, float ButtonHeight)
+bool CMenus::DoMessageGradientLine(CUIRect *pView, int Tab, const char *pLabelTextId, const char *pLabel, unsigned *pBaseColor, char *pGradient, int GradientSize, ColorRGBA DefaultColor, CButtonContainer *pResetButton, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues, EQmChatGradientRole Role, float LineHeight, float LineSpacing, float BodySize, float ButtonHeight)
 {
 	const float ResolvedButtonHeight = ButtonHeight > 0.0f ? ButtonHeight : LineHeight;
 	SSettingsContentMetrics Metrics;
@@ -25,48 +24,57 @@ bool CMenus::DoMessageGradientLine(CChat &Chat, CUIRect *pView, int Tab, const c
 	Metrics.m_LineSpacing = LineSpacing;
 
 	CSettingsContentLayoutFlow Flow(*pView);
-	CUIRect TopRow;
-	// 行距由本行自己声明（声明阶段记到上一行末尾）：行后不再补 Space，
-	// 下面的调色板行同样自带行距，相邻两块之间不会再叠成双倍间距。
-	const bool HasTopRow = Flow.Control(pLabelTextId, ResolvedButtonHeight, TopRow, ui_token::settings::RowGap(LineSpacing));
-	bool Changed = false;
-	if(HasTopRow)
-	{
-		const SSettingsColorRowLayout TopLayout = ResolveSettingsColorRowLayout(TopRow, Metrics, CheckBoxSpacing && pCheckBoxValue == nullptr);
-		CUIRect Label = TopLayout.m_LabelRect;
-		Label.w = TopLayout.m_ColorButtonRect.x + TopLayout.m_ColorButtonRect.w - Label.x;
+	CUIRect Row;
+	// 标签、色标、重置和增删同处一行：颜色行不是复选框的从属项，不能再为
+	// 复选框缩进预留空白，也不该把一个配置拆成上下两行。
+	const bool HasRow = Flow.Control(pLabelTextId, ResolvedButtonHeight, Row, ui_token::settings::RowGap(LineSpacing));
+	const SQmGradientPaletteBinding Binding{pBaseColor, pGradient, GradientSize, false};
+	int NumColors = Binding.Load(pColorValues);
+	std::array<unsigned *, CMessageGradient::MAX_COLORS> apColors;
+	for(size_t Index = 0; Index < apColors.size(); ++Index)
+		apColors[Index] = &pColorValues[Index];
 
-		if(pCheckBoxValue != nullptr)
+	bool Changed = false;
+	if(HasRow)
+	{
+		const float PreferredSide = std::min(ResolvedButtonHeight, Row.h);
+		const float DesiredControlsWidth = PreferredSide * (NumColors + 3) + LineSpacing * (NumColors + 3);
+		const float LabelReserve = std::clamp(Row.w * 0.35f, 90.0f, 220.0f);
+		const float ControlsWidth = std::min(DesiredControlsWidth, std::max(0.0f, Row.w - LabelReserve - LineSpacing));
+		CUIRect Label = Row;
+		CUIRect Controls = {};
+		if(ControlsWidth > 0.0f)
+		{
+			Row.VSplitRight(ControlsWidth, &Label, &Controls);
+			Label.w = std::max(0.0f, Label.w - LineSpacing);
+		}
+
+		if(Label.w > 0.0f)
 		{
 			SLabelProperties LabelProps;
-			if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, Tab, Tab, pCheckBoxValue, pLabelTextId, pLabel, *pCheckBoxValue, &Label, LabelProps, true, BodySize) && !Ui()->RenderOnly())
-			{
-				*pCheckBoxValue ^= 1;
-				Changed = true;
-			}
+			LabelProps.m_MaxWidth = Label.w;
+			LabelProps.m_EllipsisAtEnd = true;
+			DoSettingsMenuLabel(SETTINGS_APPEARANCE, Tab, Tab, pLabelTextId, &Label, pLabel, BodySize, TEXTALIGN_ML, LabelProps);
 		}
-		if(pCheckBoxValue == nullptr)
-			DoSettingsMenuLabel(SETTINGS_APPEARANCE, Tab, Tab, pLabelTextId, &Label, pLabel, BodySize, TEXTALIGN_ML);
 
-		GameClient()->m_Tooltips.DoToolTip(pResetButton, &TopLayout.m_ResetButtonRect, Localize("Reset"));
-		if(Ui()->DoButton_QmIcon(pResetButton, EQmIcon::ARROW_ROTATE_RIGHT, FontIcons::FONT_ICON_ARROW_ROTATE_RIGHT, 0, &TopLayout.m_ResetButtonRect, BUTTONFLAG_LEFT) && !Ui()->RenderOnly())
+		SQmGradientPaletteRowLayout RowLayout = ResolveQmGradientPaletteRow(Controls, Metrics.m_ButtonHeight, Metrics.m_LineSpacing, NumColors, true);
+		GameClient()->m_Tooltips.DoToolTip(pResetButton, &RowLayout.m_Reset, Localize("Reset"));
+		if(Ui()->DoButton_QmIcon(pResetButton, EQmIcon::ARROW_ROTATE_RIGHT, FontIcons::FONT_ICON_ARROW_ROTATE_RIGHT, 0, &RowLayout.m_Reset, BUTTONFLAG_LEFT) && Flow.Input() && !Ui()->RenderOnly())
 		{
 			*pBaseColor = color_cast<ColorHSLA>(DefaultColor).Pack(false);
 			CMessageGradient::Reset(pGradient, GradientSize);
 			QmChatGradientBinding(g_Config, Role).Reset();
+			NumColors = Binding.Load(pColorValues);
+			RowLayout = ResolveQmGradientPaletteRow(Controls, Metrics.m_ButtonHeight, Metrics.m_LineSpacing, NumColors, true);
 			Changed = true;
 		}
-	}
-	Changed |= DoColorGradientPalette(pView, pBaseColor, pGradient, GradientSize, pAddButton, pRemoveButton, pColorValues, Metrics, CheckBoxSpacing);
-	if(Changed)
-	{
-		Chat.RebuildChat();
-		ConfigManager()->Save();
+		Changed |= DoColorGradientPaletteRowInLayout(RowLayout, {apColors, NumColors}, pAddButton, pRemoveButton, Metrics, true, !Flow.Input());
+		Binding.Store(pColorValues, NumColors);
 	}
 	return Changed;
 }
 
-void CMenus::RenderQmChatGradientSettings(CUIRect &Content, CChat &Chat, const SSettingsContentMetrics &Metrics)
+void CMenus::RenderQmChatGradientSettings(CUIRect &Content, const SSettingsContentMetrics &Metrics)
 {
 	const float Height = std::max(Metrics.m_LineHeight, Metrics.m_ButtonHeight);
 	CSettingsContentLayoutFlow Flow(Content);
@@ -100,9 +108,5 @@ void CMenus::RenderQmChatGradientSettings(CUIRect &Content, CChat &Chat, const S
 			s_Role = std::clamp(Selected, 0, 5);
 	}
 	const auto Binding = QmChatGradientBinding(g_Config, static_cast<EQmChatGradientRole>(s_Role));
-	if(DoColorGradientGeometry(Content, Binding, s_aStates[s_Role], Metrics, LabelWidth))
-	{
-		Chat.RebuildChat();
-		ConfigManager()->Save();
-	}
+	DoColorGradientGeometry(Content, Binding, s_aStates[s_Role], Metrics, LabelWidth);
 }

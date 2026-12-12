@@ -577,9 +577,9 @@ ui_widget::SCapsuleTabBarStyle CMenus::MenuCapsuleTabBarStyle() const
 	return Style;
 }
 
-int CMenus::DoSegmentedChoice(CButtonContainer *pButtons, const char *const *ppLabels, const int Count, const int Current, const CUIRect &Segments, const float Rounding, const ui_widget::SCapsuleTabBarStyle *pCapsuleStyle, float FontSize, const void *pConfigValue, const void *pSecondConfigValue)
+int CMenus::DoSegmentedChoice(CButtonContainer *pButtons, const char *const *ppLabels, const int Count, const int Current, const CUIRect &Segments, const float Rounding, const ui_widget::SCapsuleTabBarStyle *pCapsuleStyle, float FontSize, const void *pConfigValue, const void *pSecondConfigValue, const bool AllowDropdown)
 {
-	return DoSegmentedChoiceInternal(pButtons, ppLabels, Count, Current, Segments, Rounding, pCapsuleStyle, FontSize, pConfigValue, pSecondConfigValue, false);
+	return DoSegmentedChoiceInternal(pButtons, ppLabels, Count, Current, Segments, Rounding, pCapsuleStyle, FontSize, pConfigValue, pSecondConfigValue, false, AllowDropdown);
 }
 
 int CMenus::DoNavigationTabs(CButtonContainer *pButtons, const char *const *ppLabels, const int Count, const int Current, const CUIRect &Segments, const float Rounding, const ui_widget::SCapsuleTabBarStyle *pCapsuleStyle, const float FontSize)
@@ -587,7 +587,7 @@ int CMenus::DoNavigationTabs(CButtonContainer *pButtons, const char *const *ppLa
 	return DoSegmentedChoiceInternal(pButtons, ppLabels, Count, Current, Segments, Rounding, pCapsuleStyle, FontSize, nullptr, nullptr, true);
 }
 
-int CMenus::DoSegmentedChoiceInternal(CButtonContainer *pButtons, const char *const *ppLabels, const int Count, const int Current, const CUIRect &Segments, const float Rounding, const ui_widget::SCapsuleTabBarStyle *pCapsuleStyle, float FontSize, const void *pConfigValue, const void *pSecondConfigValue, const bool Navigation)
+int CMenus::DoSegmentedChoiceInternal(CButtonContainer *pButtons, const char *const *ppLabels, const int Count, const int Current, const CUIRect &Segments, const float Rounding, const ui_widget::SCapsuleTabBarStyle *pCapsuleStyle, float FontSize, const void *pConfigValue, const void *pSecondConfigValue, const bool Navigation, const bool AllowDropdown)
 {
 	int NewValue = Current;
 	if(pButtons == nullptr)
@@ -595,7 +595,7 @@ int CMenus::DoSegmentedChoiceInternal(CButtonContainer *pButtons, const char *co
 	if(FontSize <= 0.0f)
 		FontSize = std::max(0.0f, Segments.h - 4.0f) * CUi::ms_FontmodHeight;
 	SSettingsRadioState &State = m_SettingsRadioStates[pButtons];
-	const auto Layout = PrepareSettingsChoice(*Ui(), State, Segments, ppLabels, Count, FontSize);
+	const auto Layout = PrepareSettingsChoice(*Ui(), State, Segments, ppLabels, Count, FontSize, AllowDropdown);
 	if(Count <= 0 || ppLabels == nullptr)
 		return NewValue;
 	if(Layout.m_UseDropdown)
@@ -2106,7 +2106,9 @@ int CMenus::DoButton_CheckBox_Common_WithLabelElement(const void *pId, const cha
 		const auto Layout = ui_widget::ResolveBooleanControlLayout(*pRect, HasLabel, FontSize);
 		Label = Layout.m_LabelRect;
 		Control = Layout.m_ControlRect;
-		ui_widget::DrawToggle(Context, pId, pBoxText[0] == 'X', Control, true, ProcessInput, pRect);
+		// ProcessInput 只决定是否消费点击，不是动画开关：设置卡片会先回放输入趟，
+		// 再在只读绘制趟重画一次。若把绘制趟的 false 传给 Animate，开关就会硬切。
+		ui_widget::DrawToggle(Context, pId, pBoxText[0] == 'X', Control, true, true, pRect);
 	}
 	if(!m_MenuTextPlanCollecting)
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, pRect, pConfigValue, &Label, nullptr, HasCustomGlyph ? nullptr : pText);
@@ -2170,7 +2172,7 @@ int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void 
 	IUiContext Context = SettingsUiContext("settings-switch", CurrentSettingsContentMetrics().m_UiScale);
 	bool ToggleValue = Checked != 0;
 	const bool Changed = ui_widget::ToggleInput(Context, pId, &ToggleValue, ToggleRect, *pRect, ProcessInput).m_Changed;
-	ui_widget::DrawToggle(Context, pId, ToggleValue, ToggleRect, true, ProcessInput, pRect);
+	ui_widget::DrawToggle(Context, pId, ToggleValue, ToggleRect, true, true, pRect);
 	return Changed ? 1 : 0;
 }
 
@@ -6220,7 +6222,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		Ui()->SetActiveItem(nullptr);
 }
 
-
 void CMenus::RenderPopupConnecting(CUIRect Screen)
 {
 	if(!m_ConnectionPopupText.IsRegistered())
@@ -6405,7 +6406,6 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 		RefreshBrowserTab(true);
 	}
 }
-
 
 static const char *ThemeTooltipText(const CTheme &Theme)
 {

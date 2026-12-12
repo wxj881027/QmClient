@@ -866,20 +866,8 @@ Alias of poses_video
 Alignment
 == 对齐
 
-Alive notification color
-== 存活提醒颜色
-
-Alive notification font size
-== 存活提醒字体大小
-
-Alive notification horizontal position (percentage of screen width)
-== 存活提醒水平位置（占屏幕宽度百分比）
-
 Alive notification text
 == 存活提醒文本
-
-Alive notification vertical position (percentage of screen height)
-== 存活提醒垂直位置（占屏幕高度百分比）
 
 Alive: %.1fs/%.1fs
 == 存活：%.1fs/%.1fs
@@ -1442,9 +1430,6 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 解冻自动取消旁观
 
-Auto update on · turn it off in Settings
-== 自动更新已开启 · 可在设置中关闭
-
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 达到最小时长后自动处理换图投票（0=关闭，1=反对，2=同意）
 
@@ -1456,6 +1441,12 @@ Auto-accept team invites
 
 Auto-accept team invites by sending /team <n>
 == 通过发送 /team <n> 自动接受组队邀请
+
+Auto-check on · checks for new versions in the background, no download · turn it off in Settings
+== 自动检查已开启 · 只在后台查看新版本，不会下载 · 可在设置中关闭
+
+Auto-check on · downloaded updates install when you quit · turn them off in Settings
+== 自动检查已开启 · 已下载的更新将在退出时安装 · 可在设置中关闭
 
 Auto-close chat after unfreeze
 == 解冻后自动关闭聊天框
@@ -2554,6 +2545,9 @@ Chat phrase
 
 Chat score increases per message and decreases by 1 per tick
 == 每条消息都会增加聊天分数，每个 tick 减少 1。
+
+Chat scrollbar position (0=left, 1=right)
+== 聊天框滚动条位置（0=左侧，1=右侧）
 
 Chat sound volume
 == 聊天提示音量
@@ -4754,11 +4748,17 @@ Downloaded
 Downloaded "%s"
 == 已下载"%s"
 
+Downloaded updates install when you quit · turn it off in Settings
+== 已下载的更新将在退出时安装 · 可在设置中关闭
+
 Downloaded: %.1f MiB (total size unknown)
 == 已下载：%.1f MiB（总大小未知）
 
 Downloading %d%%
 == 正在下载 %d%%
+
+Downloading an update in the background · turn it off in Settings
+== 正在后台下载更新 · 可在设置中关闭
 
 Downloading map
 == 正在下载地图
@@ -5198,8 +5198,17 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 灵动岛连接图标自定义颜色
 
+e.g. /Applications/Steam.app
+== 例如 /Applications/Steam.app
+
+e.g. /usr/bin/steam
+== 例如 /usr/bin/steam
+
 E.g. @yourname
 == 例如 @yourname
+
+e.g. D:\Steam\steam.exe
+== 例如 D:\Steam\steam.exe
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 先只开收到消息翻译，确认服务商和密钥可用再开发送翻译；目标语言设成自己实际使用的语言。公共聊天里自动翻译发送内容可能造成语义偏差，谨慎开启。
@@ -5914,9 +5923,6 @@ Enter solo split mode
 
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 == 填入赞助兑换码并点「兑换」，写下称号后点「保存」。勾选「仅在指定昵称下显示」可把称号绑定到某一个昵称。
-
-Enter the Steam client program path, without command arguments
-== 填写 Steam 客户端程序路径，不要附带启动参数
 
 Enter Username
 == 输入账号名称
@@ -7712,11 +7718,11 @@ Hook attaches to player
 Hook collision line
 == 钩子辅助线
 
-Hook collision line alpha (0 invisible, 100 fully visible)
-== 钩子辅助线不透明度（0 不可见，100 完全可见）
-
 Hook collision line opacity
 == 钩子辅助线不透明度
+
+Hook collision line width
+== 钩子辅助线宽度
 
 Hook Collisions
 == 钩子辅助线
@@ -8875,6 +8881,9 @@ Left
 
 Left jump
 == 左跳
+
+Left side
+== 左侧
 
 Left/right channel width
 == 左右声道宽度
@@ -11246,6 +11255,9 @@ Other game modes
 Other modes
 == 其他模式
 
+Other players' hook collision line alpha (0 invisible, 100 fully visible)
+== 其他玩家的钩子辅助线不透明度（0 不可见，100 完全可见）
+
 Other players' hook line width
 == 其他玩家的钩子辅助线宽度
 
@@ -11344,6 +11356,9 @@ Overwrites
 
 overwrites
 == 处会覆盖
+
+Own hook collision line alpha (0 invisible, 100 fully visible)
+== 自己的钩子辅助线不透明度（0 不可见，100 完全可见）
 
 Own hook line width
 == 自己的钩子辅助线宽度
@@ -13814,6 +13829,9 @@ Right
 Right jump
 == 右跳
 
+Right side
+== 右侧
+
 Right-click to disable auto-translate
 == 右键关闭自动翻译
 
@@ -14230,6 +14248,9 @@ Scroll to browse
 
 Scroll to browse the credits.
 == 名单是编译进客户端的只读文本，按贡献者和工作人员分组滚动展示；不读取网络，也不能在界面内编辑。
+
+Scrollbar position
+== 滚动条位置
 
 Search
 == 搜索
@@ -14911,6 +14932,9 @@ Show chat in demo preview and video
 
 Show chat messages above players
 == 在玩家头顶显示聊天消息
+
+Show chat scrollbar
+== 显示聊天框滚动条
 
 Show chat when rendering video
 == 渲染视频时显示聊天框
@@ -15737,8 +15761,8 @@ Show the areas where freeze projectiles and lasers can freeze a Tee
 Show the celestial title backdrop
 == 显示天体头衔底图
 
-Show the chat scrollbar on the right
-== 在右侧显示聊天框滚动条
+Show the chat scrollbar when the chat is open
+== 聊天打开时显示聊天框滚动条
 
 Show the cursor while free spectating
 == 自由观战时显示光标
@@ -16705,6 +16729,9 @@ Steam client path
 
 Steam client path (leave empty to detect automatically)
 == Steam 客户端路径（留空自动检测）
+
+Steam client path with optional launch arguments (leave empty to detect automatically)
+== Steam 客户端路径（可带启动参数，留空自动检测）
 
 Steam integration
 == Steam 集成
@@ -18899,9 +18926,6 @@ Updates
 Updates per second while the window is inactive; 0 = unlimited
 == 窗口处于非活动状态时每秒的更新次数；0 = 不限
 
-Updating in the background · turn it off in Settings
-== 正在后台更新 · 可在设置中关闭
-
 Updating preview…
 == 正在更新预览…
 
@@ -19790,9 +19814,6 @@ Width of map column in server browser
 Width of name column in server browser
 == 服务器浏览器中名称列的宽度
 
-Width of others' hook collision line
-== 其他玩家的钩子辅助线宽度
-
 Width of players column in server browser
 == 服务器浏览器中玩家列的宽度
 
@@ -19801,9 +19822,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == 服务器浏览器中类型列的宽度
-
-Width of your own hook collision line
-== 自己的钩子辅助线宽度
 
 Wiki storage is not available
 == 无法访问 Wiki 存储

@@ -75,17 +75,56 @@ namespace steam_path
 	}
 }
 
-// 手动路径只接受客户端文件本身，不把参数或相对路径交给进程启动器。
-inline std::string SteamManualPathCandidate(const char *pInput, ESteamClientPlatform Platform)
+// 手动输入可以写「可执行文件 + 启动参数」：先把第一个引号/空白界定的路径 token
+// 与其后的参数拆开；参数里出现换行视为整行无效，避免把多行内容当命令行透传。
+inline bool SplitSteamManualLaunchText(const char *pInput, std::string &OutPathToken, std::string &OutArguments)
 {
-	std::string Path = pInput != nullptr ? pInput : "";
-	const size_t Start = Path.find_first_not_of(" \t");
+	OutPathToken.clear();
+	OutArguments.clear();
+	if(pInput == nullptr)
+		return false;
+	std::string_view Input(pInput);
+	const size_t Start = Input.find_first_not_of(" \t");
 	if(Start == std::string::npos)
-		return {};
-	Path = Path.substr(Start, Path.find_last_not_of(" \t") - Start + 1);
-	if(Path.size() >= 2 && Path.front() == '"' && Path.back() == '"')
-		Path = Path.substr(1, Path.size() - 2);
-	if(Path.empty() || Path.size() >= 1024 || Path.find_first_of("\"\r\n") != std::string::npos)
+		return false;
+	Input = Input.substr(Start, Input.find_last_not_of(" \t") - Start + 1);
+	std::string_view Rest;
+	if(Input.front() == '"')
+	{
+		const size_t CloseQuote = Input.find('"', 1);
+		if(CloseQuote == std::string_view::npos)
+			return false;
+		OutPathToken = std::string(Input.substr(1, CloseQuote - 1));
+		Rest = Input.substr(CloseQuote + 1);
+	}
+	else
+	{
+		const size_t Separator = Input.find_first_of(" \t");
+		OutPathToken = std::string(Input.substr(0, Separator));
+		Rest = Separator == std::string_view::npos ? std::string_view{} : Input.substr(Separator);
+	}
+	const size_t ArgsBegin = Rest.find_first_not_of(" \t");
+	if(ArgsBegin != std::string_view::npos)
+	{
+		Rest = Rest.substr(ArgsBegin, Rest.find_last_not_of(" \t") - ArgsBegin + 1);
+		if(Rest.find_first_of("\r\n") != std::string_view::npos)
+			return false;
+		OutArguments = std::string(Rest);
+	}
+	return !OutPathToken.empty();
+}
+
+struct SSteamManualLaunch
+{
+	std::string m_Path;
+	std::string m_Arguments;
+	bool Valid() const { return !m_Path.empty(); }
+};
+
+// 已拆出的路径 token 按平台规则校验（带空格路径已由引号界定，不再按空白拆）。
+inline std::string ValidateSteamManualPathToken(std::string Path, ESteamClientPlatform Platform)
+{
+	if(Path.size() >= 1024 || Path.find_first_of("\"\r\n") != std::string::npos)
 		return {};
 	if(Platform == ESteamClientPlatform::WINDOWS)
 	{
@@ -106,6 +145,30 @@ inline std::string SteamManualPathCandidate(const char *pInput, ESteamClientPlat
 			return {};
 	}
 	return Path;
+}
+
+// 手动路径只接受客户端文件本身（可带启动参数），不把相对路径交给进程启动器。
+inline std::string SteamManualPathCandidate(const char *pInput, ESteamClientPlatform Platform)
+{
+	std::string PathToken;
+	std::string Arguments;
+	if(!SplitSteamManualLaunchText(pInput, PathToken, Arguments))
+		return {};
+	return ValidateSteamManualPathToken(std::move(PathToken), Platform);
+}
+
+// 拆出已验证的可执行文件路径与用户填写的启动参数；无参数时 m_Arguments 为空。
+inline SSteamManualLaunch ParseSteamManualLaunch(const char *pInput, ESteamClientPlatform Platform)
+{
+	SSteamManualLaunch Launch;
+	std::string PathToken;
+	std::string Arguments;
+	if(!SplitSteamManualLaunchText(pInput, PathToken, Arguments))
+		return Launch;
+	Launch.m_Path = ValidateSteamManualPathToken(PathToken, Platform);
+	if(Launch.Valid())
+		Launch.m_Arguments = std::move(Arguments);
+	return Launch;
 }
 
 #endif

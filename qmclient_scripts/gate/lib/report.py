@@ -29,6 +29,17 @@ class CheckItem:
 	status: Status = "RUN"
 
 
+def _summary_preview(detail: str, limit: int = 200) -> str:
+	"""汇总清单里每项只给前 200 字，但 runner 落盘的指针行必须保留可见。"""
+	preview = detail[:limit]
+	if len(detail) > limit:
+		for line in detail.splitlines():
+			if "gate output truncated" in line:
+				preview += f"\n{line.strip()}"
+				break
+	return preview
+
+
 class ResultCollector:
 	def __init__(self, allowlist_path: Path | None = None):
 		self.items: list[CheckItem] = []
@@ -285,16 +296,16 @@ class ResultCollector:
 		if skips:
 			print("\n跳过清单：")
 			for item in skips:
-				print(f"[SKIP] {item.title}: {item.detail[:200]}")
+				print(f"[SKIP] {item.title}: {_summary_preview(item.detail)}")
 
 		warns = [i for i in self.items if i.level == "WARN"]
 		if warns:
 			print("\n警告清单：")
 			for item in warns:
-				print(f"[WARN] {item.title}: {item.detail[:200]}")
+				print(f"[WARN] {item.title}: {_summary_preview(item.detail)}")
 
 		fails = [i for i in self.items if i.level == "FAIL"]
 		if fails:
 			print("\n失败清单：")
 			for item in fails:
-				print(f"[FAIL] {item.title}: {item.detail[:200]}")
+				print(f"[FAIL] {item.title}: {_summary_preview(item.detail)}")

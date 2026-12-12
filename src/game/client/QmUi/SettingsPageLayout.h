@@ -455,13 +455,13 @@ inline SSettingsInputActionsLayout ResolveSettingsInputActionsLayout(const CUIRe
 	return Layout;
 }
 
-inline SSettingsChoiceLayout ResolveSettingsChoiceLayout(const CUIRect &Controls, const int Count, const float MeasuredOptionWidth)
+inline SSettingsChoiceLayout ResolveSettingsChoiceLayout(const CUIRect &Controls, const int Count, const float MeasuredOptionWidth, const bool AllowDropdown = true)
 {
 	SSettingsChoiceLayout Layout;
 	if(Count <= 0)
 		return Layout;
 	const float MinimumWidth = std::max({72.0f, Controls.h * 3.0f, MeasuredOptionWidth});
-	Layout.m_UseDropdown = Count > SSettingsChoiceLayout::MAX_SEGMENTS || std::max(0.0f, Controls.w) / Count < MinimumWidth;
+	Layout.m_UseDropdown = AllowDropdown && (Count > SSettingsChoiceLayout::MAX_SEGMENTS || std::max(0.0f, Controls.w) / Count < MinimumWidth);
 	if(!Layout.m_UseDropdown)
 	{
 		Layout.m_SegmentCount = Count;

@@ -119,15 +119,13 @@ float qm_text_swap::ToOffsetY(const SBinding &Binding)
 	return Binding.m_Active ? SlideDistance() * (1.0f - Binding.m_Progress) : 0.0f;
 }
 
-void qm_text_swap::DrawInputEcho(CUi &Ui, const CUIRect &Rect, const float UiScale, const float BodySize,
-	const SBinding &Binding, const bool InputActive, const float TrailingWidth)
+void qm_text_swap::DrawInputEcho(CUi &Ui, const ui_widget::SInputFieldLayout &Layout, const float BodySize,
+	const SBinding &Binding, const bool InputActive)
 {
 	if(InputActive || !Binding.m_Active || Binding.m_pFromText == nullptr || Binding.m_pFromText[0] == '\0' ||
 		Binding.m_Progress >= 0.999f)
 		return;
 
-	const ui_widget::SInputFieldLayout Layout =
-		ui_widget::ResolveInputFieldLayout(Rect, false, false, UiScale, TrailingWidth, BodySize, 0.0f);
 	CUIRect TextRect = Layout.m_ContentRect;
 	TextRect.y += FromOffsetY(Binding);
 
@@ -135,14 +133,14 @@ void qm_text_swap::DrawInputEcho(CUi &Ui, const CUIRect &Rect, const float UiSca
 	Props.m_MaxWidth = std::max(1.0f, TextRect.w);
 	Props.m_DisallowNewline = true;
 	Props.m_EllipsisAtEnd = true;
-	const float FontSize = std::min(BodySize, Rect.h * CUi::ms_FontmodHeight);
+	const float FontSize = std::min(BodySize, Layout.m_ShellRect.h * CUi::ms_FontmodHeight);
 
 	// 和输入框共用同一块底色与前景色；退场只压透明度，不再手写「正文 × Fade /
 	// 描边 × Fade²」。CUiScopedControlAlphaScale 就是从属行显隐用的那条路径，
 	// 黑色描边会先于正文退掉，不会在尾巴上留下一层发黑的轮廓。
 	CUiScopedSurfaceText SurfaceText(Ui.TextRender(), ResolveConfiguredInputSurface());
 	CUiScopedControlAlphaScale Fade(&Ui, 1.0f - Binding.m_Progress);
-	Ui.ClipEnable(&Rect);
+	Ui.ClipEnable(&Layout.m_ShellRect);
 	Ui.DoLabel(&TextRect, Binding.m_pFromText, FontSize, TEXTALIGN_ML, Props);
 	Ui.ClipDisable();
 }

@@ -13,9 +13,29 @@ TEST(SteamManualPath, AcceptsQuotedCustomDriveAndNormalizesSeparators)
 	EXPECT_EQ(SteamManualPathCandidate(" \"D:/Games/Steam Client/Steam.EXE\" \t", ESteamClientPlatform::WINDOWS), "D:\\Games\\Steam Client\\Steam.EXE");
 }
 
-TEST(SteamManualPath, RejectsRelativeNetworkOtherProgramsAndArguments)
+TEST(SteamManualPath, ParsesOptionalLaunchArgumentsAfterTheProgramPath)
 {
-	for(const char *pPath : {"steam.exe", "D:steam.exe", "\\\\server\\Steam\\steam.exe", "D:/Games/tool.exe", "D:/Games/steam.exe -silent", "\"D:/Games/steam.exe\" -silent", "D:/Games/steam.exe\n"})
+	// 输入框支持「steam.exe + 启动参数」：探测只认程序路径，参数在启动时透传。
+	EXPECT_EQ(SteamManualPathCandidate("D:/Games/steam.exe -silent", ESteamClientPlatform::WINDOWS), "D:\\Games\\steam.exe");
+	EXPECT_EQ(SteamManualPathCandidate("\"D:/Games/steam.exe\" -silent", ESteamClientPlatform::WINDOWS), "D:\\Games\\steam.exe");
+	const auto Launch = ParseSteamManualLaunch("D:/Games/steam.exe -login alice -silent", ESteamClientPlatform::WINDOWS);
+	ASSERT_TRUE(Launch.Valid());
+	EXPECT_EQ(Launch.m_Path, "D:\\Games\\steam.exe");
+	EXPECT_EQ(Launch.m_Arguments, "-login alice -silent");
+	const auto Quoted = ParseSteamManualLaunch("\"D:/Games/Steam Client/steam.exe\" -silent", ESteamClientPlatform::WINDOWS);
+	ASSERT_TRUE(Quoted.Valid());
+	EXPECT_EQ(Quoted.m_Path, "D:\\Games\\Steam Client\\steam.exe");
+	EXPECT_EQ(Quoted.m_Arguments, "-silent");
+	const auto NoArguments = ParseSteamManualLaunch("D:/Games/steam.exe", ESteamClientPlatform::WINDOWS);
+	ASSERT_TRUE(NoArguments.Valid());
+	EXPECT_TRUE(NoArguments.m_Arguments.empty());
+	EXPECT_FALSE(ParseSteamManualLaunch("D:/Games/other.exe -silent", ESteamClientPlatform::WINDOWS).Valid());
+	EXPECT_FALSE(ParseSteamManualLaunch("D:/Games/steam.exe -silent\n-other", ESteamClientPlatform::WINDOWS).Valid());
+}
+
+TEST(SteamManualPath, RejectsRelativeNetworkAndOtherPrograms)
+{
+	for(const char *pPath : {"steam.exe", "D:steam.exe", "\\\\server\\Steam\\steam.exe", "D:/Games/tool.exe", "D:/Games/steam.exe\n"})
 	{
 		SCOPED_TRACE(pPath);
 		EXPECT_TRUE(SteamManualPathCandidate(pPath, ESteamClientPlatform::WINDOWS).empty());

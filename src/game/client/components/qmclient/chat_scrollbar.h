@@ -139,9 +139,10 @@ inline CUIRect QmChatScrollbarRail(const CUIRect &Bounds, float Top, float Heigh
 }
 
 // 历史正文与预览都避开轨道及其两侧间距；切换位置不改变内容可用宽度。
-inline float QmChatHistoryStartX(bool OnRight)
+// 关闭滚动条后不再为左侧轨道预留空白，正文回到常规起点。
+inline float QmChatHistoryStartX(bool ShowScrollbar, bool OnRight)
 {
-	return OnRight ? 5.0f : QM_CHAT_SCROLLBAR_RESERVE;
+	return !ShowScrollbar || OnRight ? 5.0f : QM_CHAT_SCROLLBAR_RESERVE;
 }
 
 // ---------------------------------------------------------------------------

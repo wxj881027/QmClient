@@ -15,6 +15,46 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _CONSOLE_OUTPUT_LIMIT = 12000
+# 返回值与控制台共用同一上限（QM_GATE_OUTPUT_LIMIT 可覆盖，单位字符）：检查项把返回值
+# 直接塞进 detail 是常态，返回值不截断则控制台截了也白截。完整输出落盘到
+# QM_GATE_OUTPUT_DIR（默认 tmp/gate-output/），截断文本里带路径指针，agent 可按需回读原文。
+_TRUNCATED_MARKER = "[gate output truncated: showing first/last part; 完整输出已保存至: "
+
+
+def _output_limit() -> int:
+    requested = os.environ.get("QM_GATE_OUTPUT_LIMIT", "").strip()
+    if requested.isdecimal() and int(requested) > 0:
+        return int(requested)
+    return _CONSOLE_OUTPUT_LIMIT
+
+
+def _output_dir() -> Path:
+    override = os.environ.get("QM_GATE_OUTPUT_DIR", "").strip()
+    return Path(override) if override else REPO_ROOT / "tmp" / "gate-output"
+
+
+def _save_full_output(output: str) -> Path:
+    directory = _output_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    name = f"{os.getpid()}-{int(__import__('time').time() * 1000)}.log"
+    path = directory / name
+    path.write_text(output, encoding="utf-8")
+    return path
+
+
+def _bounded(output: str) -> str:
+    """超限时落完整原文到 tmp/gate-output/ 并返回首尾截断+路径指针；未超限原样返回。"""
+    limit = _output_limit()
+    if len(output) <= limit:
+        return output
+    try:
+        saved = _save_full_output(output)
+        pointer = f"{_TRUNCATED_MARKER}{saved.as_posix()}]"
+    except OSError:
+        pointer = f"{_TRUNCATED_MARKER}<落盘失败>]"
+    head_limit = max((limit - len(pointer) - 32) * 7 // 10, 0)
+    tail_limit = max(limit - len(pointer) - 32 - head_limit, 0)
+    return output[:head_limit].rstrip() + f"\n\n{pointer}\n\n" + output[len(output) - tail_limit:].lstrip() if tail_limit else output[:head_limit] + f"\n\n{pointer}"
 
 
 def resolve_parallel_jobs() -> str:
@@ -190,6 +230,7 @@ def run(
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
     stdin=None,
+    raw_output: bool = False,
 ) -> tuple[int, str]:
     _prepare_console_output()
     if title:
@@ -215,23 +256,29 @@ def run(
         line for line in output.splitlines() if not line.startswith("注意: 包含文件:")
     ]
     filtered = "\n".join(lines)
-    if filtered:
-        print(_truncate_console_output(filtered))
+    bounded = _bounded(filtered)
+    if bounded:
+        print(bounded)
 
     if proc.returncode != 0:
         return (
             proc.returncode,
-            f"{title or '命令'} 失败，退出码 {proc.returncode}\n{filtered}",
+            f"{title or '命令'} 失败，退出码 {proc.returncode}\n{bounded}",
         )
 
     if check:
         # 检查 warning 文本（只对需要 fail_on_warnings 的调用方生效）
         pass
 
-    return (0, filtered)
+    # 结构化输出（如 JSON）必须用未截断原文：控制台截断会把文本切碎，解析必失败。
+    return (0, filtered if raw_output else bounded)
 
 
-def _truncate_console_output(output: str, limit: int = _CONSOLE_OUTPUT_LIMIT) -> str:
+def _truncate_console_output(output: str, limit: int | None = None) -> str:
+    # 保留旧签名兼容 strict_build 等直接调用方：显式 limit 时按该 limit 截断（不落盘），
+    # 未传时走统一上限并落盘，与 run() 的返回值口径一致。
+    if limit is None:
+        return _bounded(output)
     if len(output) <= limit:
         return output
     head_limit = int(limit * 0.7)

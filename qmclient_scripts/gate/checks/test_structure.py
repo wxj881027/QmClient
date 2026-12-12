@@ -19,7 +19,7 @@ def run(results: ResultCollector, included: list[str], dry_run: bool = False) ->
 		return
 	code, output = runner.run(
 		[sys.executable, str(INVENTORY_SCRIPT), "--root", str(REPO_ROOT), "--json"],
-		title="测试层级与注册库存", check=False,
+		title="测试层级与注册库存", check=False, raw_output=True,
 	)
 	if code != 0:
 		results.add("FAIL", "测试层级与注册库存", output)
@@ -34,6 +34,8 @@ def run(results: ResultCollector, included: list[str], dry_run: bool = False) ->
 			"未注册文件": registration["unregistered_files"],
 			"缺失源码": registration["missing_sources"],
 			"重复测试 ID": inventory["duplicate_tests"],
+			"超限 suite": inventory.get("suite_violations", []),
+			"超限大文件": inventory.get("oversized_cpp_files", []),
 		}
 		failures = {name: items for name, items in problems.items() if items}
 	except (ValueError, KeyError, TypeError) as error:
@@ -42,4 +44,4 @@ def run(results: ResultCollector, included: list[str], dry_run: bool = False) ->
 	if failures:
 		results.add("FAIL", "测试层级与注册库存", json.dumps(failures, ensure_ascii=False, indent=2))
 	else:
-		results.add("PASS", "测试层级与注册库存", "混合声明、未注册文件、缺失源码与重复 ID 均为零；不代表行为或性能覆盖")
+		results.add("PASS", "测试层级与注册库存", "混合声明、未注册文件、缺失源码、重复 ID、超限 suite 与超限大文件均为零；不代表行为或性能覆盖")
