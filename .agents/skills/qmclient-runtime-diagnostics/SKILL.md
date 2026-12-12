@@ -26,9 +26,12 @@ description: QmClient 客户端运行时性能诊断：按症状在 qm_perf 帧�
 `qmclient_scripts/runtime_diagnostics/run.py` 封装本机一轮完整流程（独立 tmp 工作区）：
 
 ```text
-python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast --duration 20
-python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast --renderdoc --duration 20
+python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-process-tests --duration 20
+python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-process-tests --renderdoc --duration 20
 ```
+
+- `--build-dir` 必须指向隔离存储构建（`QMCLIENT_TEST_STORAGE=ON`，本机是 `cmake-build-fast-process-tests`）：普通 `cmake-build-fast` 客户端会在隔离工作区启动时卡 Storage Error（2026-12-12 实测），样本轮次全部作废。
+- 跑前核对（任一不过先修工具链）：`renderdoccmd vulkanlayer --explain` 显示已注册；`--renderdoc` 还需要 `qm_tracy` 未开启也无妨（抓帧与 Tracy 互不依赖）。
 
 - `--duration` 必填（秒），没有静默默认；
 - `--renderdoc` 在连接后注入 RenderDoc 并触发一次抓帧，抓帧文件与帧日志一起落 `tmp/runtime-diagnostics/run-<id>/`；抓帧失败不吞错误，退出码非零且报告里写明原因。
@@ -44,6 +47,7 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 - 构建：`-DQMCLIENT_ENABLE_TRACY=ON`（默认关；关时零依赖、宏为空转，2026-12-12 双路径均编译验证）。依赖经 FetchContent 拉 v0.15.0（`cmake/Download_Tracy_CMakeLists.txt.in`，与 benchmark 同模式）；客户端与抓帧工具版本必须一致（0.11 客户端连 0.15 工具会协议拒绝）。
 - 运行：配置 `qm_tracy 1`（默认 0），与 `qm_perf` 并存（职责不同：Tracy 给逐帧时间线，`qm_perf` 给阶段阈值统计）。埋点：主循环 FrameMark（`CClient::Run` 每迭代）、`GraphicsSwap`、`GameClientUpdate`、`GameClientRender`、`VkPresent`（Vulkan 呈现调用）。条件构造保证 `qm_tracy=0` 时近零开销；源位置必须是每调用点静态常量（实例成员会被 Tracy 按指针去重读到悬空数据，已实测踩坑）。
 - 抓取：`tracy-capture -o out.tracy -f -s <秒>` 连本机 8086；统计：`tracy-csvexport out.tracy`（本机 scoop 装 0.15.0）。实测一轮（回放 8s）：Frames 1765、Zones 5346；GraphicsSwap 均值 7.4µs、VkPresent 均值 218µs、GameClientUpdate 均值 125µs；同轮 `qm_perf` 215 行可互证（帧数与阶段行同期）。
+- 协作者口径：**CI 不开**——`.github/workflows/*` 均不传 `QMCLIENT_ENABLE_TRACY`，保持默认关（不引入构建期网络拉取与版本耦合）。协作者本地开启需：装 Tracy 0.15.x 抓帧工具（`scoop install tracy`）、配置时允许 FetchContent 拉源码（或预置 `tracy-src`）；工具大版本与客户端库不一致会协议拒绝连接，按报错对齐版本即可。
 
 ## 压力负载：demo 回放与配置 A/B
 
@@ -56,7 +60,7 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 ## 帧结构计数：开关效应在噪声内（P3 实测，2026-12-12）
 
 - 基线 vs `cl_text_entities=0` 两张回放帧（`convert` XML 数 chunk）：DrawIndexed 734/735、BindPipeline 295/299、BindDescriptorSets 626/624、PushConstants 1423/1426、RenderPass 8/8——差异 ±0.5% 即帧间噪声，实体文字层对提交结构无可测贡献。
-- 能数出结构、答不了时间：要定位“哪一帧变慢”仍需 Tracy 时间线（P4 未立项）。两帧 XML 原件与 `.rdc` 在 `tmp/p3/`（临时区，可清理后重抓）。
+- 能数出结构、答不了时间：定位“哪一帧变慢”走上方 Tracy 时间线章节。两帧 XML 原件与 `.rdc` 在 `tmp/p3/`（临时区，可清理后重抓）。
 
 ## 图层 A/B：阶段行口径测不出层开销（P2 实测，2026-12-12）
 
