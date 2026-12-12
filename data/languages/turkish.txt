@@ -971,6 +971,9 @@ Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 == Sistem ayarlarından mikrofon iznine izin ver, ardından sesi tekrar aç
 
+Allow notification access in Windows settings
+== Windows ayarlarında bildirimlere erişime izin verin
+
 Allow voting to kick players
 == Oyuncuları atmak için oylamaya izin ver
 
@@ -6248,6 +6251,9 @@ Failed to save camera path
 Failed to save demo
 == Demo kaydedilemedi
 
+Failed to save highlight
+== Öne çıkan an kaydedilemedi
+
 Failed to save screenshot
 == Ekran görüntüsü kaydedilemedi
 
@@ -7460,6 +7466,9 @@ Hide player names in Zen Mode
 Hide projectile effects in Zen Mode
 == Zen modunda topçu efektlerini gizle
 
+Hide save codes and QQ message previews
+== Kayıt kodlarını ve QQ mesaj önizlemelerini gizle
+
 Hide scoreboard
 == Skor tablosunu gizle
 
@@ -7537,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Ping değerini vurgula
+
+Highlight save notifications
+== Öne çıkan anları kaydetme bildirimleri
+
+Highlight saved
+== Öne çıkan an kaydedildi
 
 Highlight selected players in the game world
 == Highlight selected players in the game world
@@ -10688,11 +10703,11 @@ Notification hold time
 Notification text size
 == Bildirim metin boyutu
 
+Notify me when I'm the last unfrozen player
+== Benden başka herkes donduğunda bildir
+
 Notify when friends come online
 == Arkadaşlar çevrimiçi olduğunda bildir
-
-Notify when only one tee is still alive
-== Yalnızca bir tee hayatta kaldığında bildir
 
 Notify when someone highlights you
 == Birisi sizi vurguladığında bildir
@@ -10804,6 +10819,9 @@ Only count unfrozen Tees in Gores ahead/behind panel
 
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Yalnızca serbest izlemeyi etkiler, normal oyunu değil; sinematik yumuşatmayı 0 yaparsan kamera anında tepki verir.
+
+Only new QQ notifications appear in game
+== Oyunda yalnızca yeni QQ bildirimleri gösterilir
 
 Only save ghost if better than previous record
 == Yalnızca önceki kayıttan daha iyiyse hayalet kaydet
@@ -12497,6 +12515,9 @@ QQ Music hook heartbeat timeout (milliseconds)
 QQ Music hook helper path (empty=beside QmClient)
 == QQ Music Hook yardımcı yolu (boş = QmClient'ın yanında)
 
+QQ received a new message
+== QQ'da yeni bir mesaj var
+
 Quads are used for background decoration
 == Dörtgenler arka plan dekorasyonu için kullanılır
 
@@ -12766,6 +12787,9 @@ Ratio
 
 Ratio threshold for local target language detection
 == Yerel hedef dil tanıma oranı eşiği
+
+Read QQ messages from Windows notifications
+== Windows bildirimlerinden QQ mesajlarını oku
 
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 == Listelenen satırları okuyup Qm önerilen görünümü uygula düğmesine basın; yazı tipi yoksa panel bunu söyler ve mevcut yazı tipleriniz kalır.
@@ -13496,6 +13520,9 @@ Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
 == %d numaralı kayıt geri yükleniyor: ana oyuncu '%s', kukla '%s'.
 
+Restoring save %d…
+== %d numaralı kayıt yükleniyor…
+
 Results include cards on other pages; the tab switches automatically.
 == Sonuçlar diğer sayfalardaki kartları da içerir; sekme otomatik olarak değişir.
 
@@ -13730,6 +13757,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Kaydet ve bağla
 
+Save and restore notifications
+== Kaydetme ve yükleme bildirimleri
+
 Save asset before closing?
 == Kapatmadan önce varlık kaydedilsin mi?
 
@@ -13745,6 +13775,9 @@ Save changes
 Save changes back to this preset
 == Değişiklikleri bu ön ayara kaydet
 
+Save details hidden
+== Kayıt ayrıntıları gizlendi
+
 Save drawings to a given csv file (defaults to map name)
 == Çizimleri verilen bir csv dosyasına kaydet (varsayılan harita adı)
 
@@ -13756,6 +13789,9 @@ Save ghost
 
 Save last %d min
 == Son %d dakikayı kaydet
+
+Save loaded
+== Kayıt yüklendi
 
 Save loaded; local record removed.
 == Kayıt yüklendi; yerel kayıt girdisi silindi.
@@ -13774,6 +13810,9 @@ Save replay of best time per game
 
 Save restore dismissed.
 == Geri yükleme iptal edildi.
+
+Save restore not confirmed
+== Kaydın yüklendiği doğrulanamadı
 
 Save restore stopped without confirming success. The local record was kept.
 == Yükleme başarısı doğrulanamadı. Geri yükleme durduruldu ve yerel kayıt korundu.
@@ -13819,6 +13858,12 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == Kayıtlı oyun dosyası
+
+Saves on this map · %d
+== Bu haritadaki kayıtlar · %d
+
+Saves on this map · %d · /qm yes to restore
+== Bu haritadaki kayıtlar · %d · Yüklemek için /qm yes
 
 Saving draft
 == Taslak kaydediliyor
@@ -15130,9 +15175,6 @@ Show ninja skin
 
 Show notification bar advanced settings
 == Bildirim çubuğu gelişmiş ayarlarını göster
-
-Show notification when only one Tee alive
-== Yalnızca bir Tee hayatta kaldığında bildirim göster
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Takımdaki donmuş Tee sayısını göster (0=Kapalı, 1=Aktif Tee'yi göster, 2=Donmuş Tee'yi göster)
@@ -16870,6 +16912,12 @@ Team save in progress. You'll be able to load with '/load %s'
 
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
 == Takım kaydı devam ediyor. Kayıt başarılı olursa '/load %s' ile veya başarısız olursa '/load %s' ile yükleyebileceksiniz
+
+Team saved
+== Takım kaydedildi
+
+Team saved · /load %s
+== Takım kaydedildi · /load %s
 
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 == Takım %s tarafından başarıyla kaydedildi. Veritabanı bağlantısı başarısız oldu, çakışmaları önlemek için bunun yerine oluşturulan kayıt kodu kullanılıyor. Devam etmek için %s üzerinde '/load %s' kullanın
@@ -19115,6 +19163,9 @@ Waiting for local server to start…
 Waiting for local server to stop…
 == Yerel sunucunun durması bekleniyor…
 
+Waiting for notification access…
+== Bildirimlere erişim izni bekleniyor…
+
 Waiting for snapshot
 == Anlık görüntü bekleniyor
 
@@ -19472,6 +19523,9 @@ Windowed borderless
 Windowed fullscreen
 == Pencereli tam ekran
 
+Windows notification access is unavailable
+== Windows bildirimlerine erişilemiyor
+
 Winter theme
 == Kış
 
@@ -19823,8 +19877,8 @@ You're not in a team with /practice turned on. Note that you can't earn a rank w
 You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
 == Çevrimiçi bir Eğitim sunucusu bulunamadığı için yerel bir sunucuda oynuyorsunuz.\n\nKaydınız yalnızca yerel olarak kaydedilecektir.
 
-You're the last one!
-== Son sensin!
+You're the last unfrozen player!
+== Senden başka herkes dondu!
 
 Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.
 == Hesabınız oyun içi adınızdır – önce Axiom web sitesinde kaydedin. Ana hesap ve dummy için kayıtlı parolaları girin. Bu seçenek hesap oluşturmaz.

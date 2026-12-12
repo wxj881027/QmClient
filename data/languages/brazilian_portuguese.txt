@@ -971,6 +971,9 @@ Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 == Permita a permissão do microfone nas configurações do sistema e reabra o áudio
 
+Allow notification access in Windows settings
+== Permita o acesso às notificações nas configurações do Windows
+
 Allow voting to kick players
 == Permitir votação para expulsar jogadores
 
@@ -6248,6 +6251,9 @@ Failed to save camera path
 Failed to save demo
 == Não foi possível salvar a demo
 
+Failed to save highlight
+== Não foi possível salvar o destaque
+
 Failed to save screenshot
 == Não foi possível salvar a captura de tela
 
@@ -7460,6 +7466,9 @@ Hide player names in Zen Mode
 Hide projectile effects in Zen Mode
 == Ocultar efeitos de tiro de canhão no modo Zen
 
+Hide save codes and QQ message previews
+== Ocultar códigos de salvamento e prévias de mensagens do QQ
+
 Hide scoreboard
 == Ocultar placar
 
@@ -7537,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Destacar valor de ping
+
+Highlight save notifications
+== Avisos de salvamento de destaques
+
+Highlight saved
+== Destaque salvo
 
 Highlight selected players in the game world
 == Highlight selected players in the game world
@@ -10688,11 +10703,11 @@ Notification hold time
 Notification text size
 == Tamanho do texto da notificação
 
+Notify me when I'm the last unfrozen player
+== Avisar quando todos menos eu estiverem congelados
+
 Notify when friends come online
 == Notificar quando amigos ficarem online
-
-Notify when only one tee is still alive
-== Notificar quando apenas um tee ainda estiver vivo
 
 Notify when someone highlights you
 == Notificar quando alguém te destacar
@@ -10804,6 +10819,9 @@ Only count unfrozen Tees in Gores ahead/behind panel
 
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Só afeta a observação livre, não o jogo normal; com suavidade 0 a câmera responde na hora.
+
+Only new QQ notifications appear in game
+== Só novas notificações do QQ aparecem no jogo
 
 Only save ghost if better than previous record
 == Salvar ghost apenas se for melhor que o recorde anterior
@@ -12497,6 +12515,9 @@ QQ Music hook heartbeat timeout (milliseconds)
 QQ Music hook helper path (empty=beside QmClient)
 == Caminho do auxiliar do QQ Music Hook (vazio = ao lado do QmClient)
 
+QQ received a new message
+== Nova mensagem no QQ
+
 Quads are used for background decoration
 == Quads são usados para decoração de fundo
 
@@ -12766,6 +12787,9 @@ Ratio
 
 Ratio threshold for local target language detection
 == Limiar de proporção de reconhecimento do idioma alvo local
+
+Read QQ messages from Windows notifications
+== Ler mensagens do QQ nas notificações do Windows
 
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 == Veja as linhas listadas e pressione aplicar a aparência recomendada do Qm; se a fonte faltar, o painel avisa e suas fontes atuais permanecem.
@@ -13496,6 +13520,9 @@ Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
 == Restaurando jogo salvo %d: principal '%s', dummy '%s'.
 
+Restoring save %d…
+== Carregando o jogo salvo %d…
+
 Results include cards on other pages; the tab switches automatically.
 == Os resultados incluem cartões de outras páginas; a aba muda automaticamente.
 
@@ -13730,6 +13757,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Salvar e vincular
 
+Save and restore notifications
+== Avisos de salvamento e carregamento
+
 Save asset before closing?
 == Salvar asset antes de fechar?
 
@@ -13745,6 +13775,9 @@ Save changes
 Save changes back to this preset
 == Salvar alterações neste preset
 
+Save details hidden
+== Detalhes do jogo salvo ocultos
+
 Save drawings to a given csv file (defaults to map name)
 == Salvar desenhos em um arquivo csv (padrão é nome do mapa)
 
@@ -13756,6 +13789,9 @@ Save ghost
 
 Save last %d min
 == Salvar últimos %d min
+
+Save loaded
+== Jogo salvo carregado
 
 Save loaded; local record removed.
 == Jogo salvo carregado; registro local removido.
@@ -13774,6 +13810,9 @@ Save replay of best time per game
 
 Save restore dismissed.
 == Restauração cancelada.
+
+Save restore not confirmed
+== Não foi possível confirmar o carregamento do jogo salvo
 
 Save restore stopped without confirming success. The local record was kept.
 == O carregamento não foi confirmado. A restauração parou e o registro local foi mantido.
@@ -13819,6 +13858,12 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == Arquivo de saves
+
+Saves on this map · %d
+== Jogos salvos neste mapa · %d
+
+Saves on this map · %d · /qm yes to restore
+== Jogos salvos neste mapa · %d · /qm yes para carregar
 
 Saving draft
 == Salvando rascunho
@@ -15130,9 +15175,6 @@ Show ninja skin
 
 Show notification bar advanced settings
 == Mostrar configurações avançadas da barra de notificações
-
-Show notification when only one Tee alive
-== Mostrar notificação quando apenas um Tee estiver vivo
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Mostrar número de Tees congelados na equipe (0=Desligado, 1=Mostrar Tee ativo, 2=Mostrar Tee congelado)
@@ -16870,6 +16912,12 @@ Team save in progress. You'll be able to load with '/load %s'
 
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
 == Save da equipe em andamento. Você poderá carregar com '/load %s' se o save for bem-sucedido ou com '/load %s' se falhar
+
+Team saved
+== Equipe salva
+
+Team saved · /load %s
+== Equipe salva · /load %s
 
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 == Equipe salva com sucesso por %s. A conexão com o banco de dados falhou, usando código de save gerado para evitar colisões. Use '/load %s' em %s para continuar
@@ -19115,6 +19163,9 @@ Waiting for local server to start…
 Waiting for local server to stop…
 == Aguardando o servidor local parar…
 
+Waiting for notification access…
+== Aguardando acesso às notificações…
+
 Waiting for snapshot
 == Aguardando snapshot
 
@@ -19472,6 +19523,9 @@ Windowed borderless
 Windowed fullscreen
 == Tela cheia janelada
 
+Windows notification access is unavailable
+== Não foi possível acessar as notificações do Windows
+
 Winter theme
 == Inverno
 
@@ -19823,8 +19877,8 @@ You're not in a team with /practice turned on. Note that you can't earn a rank w
 You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
 == Você está jogando em um servidor local porque nenhum servidor Tutorial online foi encontrado.\n\nSeu recorde será salvo apenas localmente.
 
-You're the last one!
-== Você é o último!
+You're the last unfrozen player!
+== Todos menos você estão congelados!
 
 Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.
 == Sua conta é o seu nome no jogo – registre-a primeiro no site da Axiom. Insira as senhas registradas da conta principal e do dummy. Esta opção não registra contas.

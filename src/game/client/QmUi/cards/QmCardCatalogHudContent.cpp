@@ -118,6 +118,48 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFinishSummary, "Show finish summary", Localize("Show finish summary"), &g_Config.m_QmFinishSummary);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
+	DeclaredCheckbox(Content, LineHeight, ui_token::settings::SectionGap(LineSpacing), &g_Config.m_QmHudIslandSaveMessages, "Save and restore notifications", Localize("Save and restore notifications"), &g_Config.m_QmHudIslandSaveMessages);
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandHighlights, "Highlight save notifications", Localize("Highlight save notifications"), &g_Config.m_QmHudIslandHighlights);
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmNotifyWhenLast, "Notify me when I'm the last unfrozen player", Localize("Notify me when I'm the last unfrozen player"), &g_Config.m_QmNotifyWhenLast);
+	if(const auto LastRows = SettingsDependentRows::Reveal("island-last", this, Flow, g_Config.m_QmNotifyWhenLast))
+	{
+		CUIRect Row;
+		if(Flow.Control("island-last-text", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			static CLineInput s_LastInput(g_Config.m_QmNotifyWhenLastText, sizeof(g_Config.m_QmNotifyWhenLastText));
+			s_LastInput.SetEmptyText(Localize("You're the last unfrozen player!"));
+			IUiContext Context = SettingsUiContext("island_last_text");
+			ui_widget::InputField(Context, &s_LastInput, Row, nullptr, CurrentSettingsContentMetrics().m_BodySize, nullptr, true);
+		}
+	}
+#if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
+	auto &Qq = GameClient()->m_IslandMessages.Qq();
+	if(DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandQq, "Read QQ messages from Windows notifications", Localize("Read QQ messages from Windows notifications"), &g_Config.m_QmHudIslandQq) &&
+		Flow.Input() && !Ui()->RenderOnly())
+	{
+		if(g_Config.m_QmHudIslandQq)
+			Qq.RequestAccess();
+		else
+			Qq.Stop();
+	}
+	if(const auto QqRows = SettingsDependentRows::Reveal("island-qq", this, Flow, g_Config.m_QmHudIslandQq))
+	{
+		CUIRect Row;
+		if(Flow.Control("island-qq-access", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			using EAccess = QmIslandMessages::CQqNotifications::EAccess;
+			const char *pStatus;
+			switch(Qq.Access())
+			{
+			case EAccess::ALLOWED: pStatus = Localize("Only new QQ notifications appear in game"); break;
+			case EAccess::DENIED: pStatus = Localize("Allow notification access in Windows settings"); break;
+			case EAccess::UNAVAILABLE: pStatus = Localize("Windows notification access is unavailable"); break;
+			default: pStatus = Localize("Waiting for notification access…"); break;
+			}
+			RenderQmHudLabel("island-qq-access", &Row, pStatus, CurrentSettingsContentMetrics().m_BodySize);
+		}
+	}
+#endif
 	float SectionReveal = 0.0f;
 	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
 		return;

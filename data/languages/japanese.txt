@@ -971,6 +971,9 @@ Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 == システム設定でマイクの許可を許可してから、ボイスを再度開いてください
 
+Allow notification access in Windows settings
+== Windows の設定で通知へのアクセスを許可してください
+
 Allow voting to kick players
 == プレイヤーをキックする投票を許可
 
@@ -6248,6 +6251,9 @@ Failed to save camera path
 Failed to save demo
 == デモの保存に失敗しました
 
+Failed to save highlight
+== ハイライトの保存に失敗しました
+
 Failed to save screenshot
 == スクリーンショットの保存に失敗しました
 
@@ -7460,6 +7466,9 @@ Hide player names in Zen Mode
 Hide projectile effects in Zen Mode
 == 禅モードで砲撃エフェクトを非表示
 
+Hide save codes and QQ message previews
+== セーブコードと QQ のメッセージプレビューを隠す
+
 Hide scoreboard
 == スコアボードを非表示
 
@@ -7537,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Ping 値をハイライト
+
+Highlight save notifications
+== ハイライトの保存通知
+
+Highlight saved
+== ハイライトを保存しました
 
 Highlight selected players in the game world
 == Highlight selected players in the game world
@@ -10688,11 +10703,11 @@ Notification hold time
 Notification text size
 == 通知のテキストサイズ
 
+Notify me when I'm the last unfrozen player
+== 自分だけが凍っていないときに通知する
+
 Notify when friends come online
 == フレンドがオンラインになったら通知
-
-Notify when only one tee is still alive
-== Tee が1人だけ生存している時に通知
 
 Notify when someone highlights you
 == 誰かがあなたをハイライトしたときに通知
@@ -10804,6 +10819,9 @@ Only count unfrozen Tees in Gores ahead/behind panel
 
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 影響するのは自由観戦だけで、通常のプレイは変わりません。映画的平滑度を 0 にすると即時反応に戻ります。
+
+Only new QQ notifications appear in game
+== ゲーム中は新しい QQ 通知だけが表示されます
 
 Only save ghost if better than previous record
 == 以前の記録より良い場合のみゴーストを保存
@@ -12497,6 +12515,9 @@ QQ Music hook heartbeat timeout (milliseconds)
 QQ Music hook helper path (empty=beside QmClient)
 == QQ Music Hook ヘルパーのパス（空欄の場合は QmClient と同じディレクトリ）
 
+QQ received a new message
+== QQ に新しいメッセージが届きました
+
 Quads are used for background decoration
 == 背景装飾に使用されるクアッド
 
@@ -12766,6 +12787,9 @@ Ratio
 
 Ratio threshold for local target language detection
 == ローカルターゲット言語認識割合しきい値
+
+Read QQ messages from Windows notifications
+== Windows の通知から QQ のメッセージを読み取る
 
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 == 一覧を確認してから Qm 推奨外観を適用のボタンを押します。フォントが無い場合はパネルに表示され、現在のフォントはそのまま残ります。
@@ -13496,6 +13520,9 @@ Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
 == セーブ %d を復元中：メイン「%s」、ダミー「%s」。
 
+Restoring save %d…
+== セーブ %d を読み込み中…
+
 Results include cards on other pages; the tab switches automatically.
 == 結果には他のページのカードも含まれ、タブは自動的に切り替わります。
 
@@ -13730,6 +13757,9 @@ Save all changes before turning off the editor?
 Save and bind
 == 保存して割り当て
 
+Save and restore notifications
+== セーブとロードの通知
+
 Save asset before closing?
 == 閉じる前にアセットを保存しますか？
 
@@ -13745,6 +13775,9 @@ Save changes
 Save changes back to this preset
 == 変更をこのプリセットに保存
 
+Save details hidden
+== セーブの詳細を非表示にしました
+
 Save drawings to a given csv file (defaults to map name)
 == 描画を指定の csv ファイルに保存（デフォルトはマップ名）
 
@@ -13756,6 +13789,9 @@ Save ghost
 
 Save last %d min
 == 最後の %d 分を保存
+
+Save loaded
+== セーブを読み込みました
 
 Save loaded; local record removed.
 == セーブを読み込み、ローカルの記録を削除しました。
@@ -13774,6 +13810,9 @@ Save replay of best time per game
 
 Save restore dismissed.
 == セーブの復元をキャンセルしました。
+
+Save restore not confirmed
+== セーブの読み込みを確認できませんでした
 
 Save restore stopped without confirming success. The local record was kept.
 == 読み込み成功を確認できなかったため復元を停止しました。ローカルの記録は保持されています。
@@ -13819,6 +13858,12 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == ファイルを保存
+
+Saves on this map · %d
+== このマップのセーブ · %d 件
+
+Saves on this map · %d · /qm yes to restore
+== このマップのセーブ · %d 件 · /qm yes でロード
 
 Saving draft
 == 下書きを保存中
@@ -15130,9 +15175,6 @@ Show ninja skin
 
 Show notification bar advanced settings
 == 通知バー詳細設定を表示
-
-Show notification when only one Tee alive
-== 生存している Tee が 1 体だけのときに通知を表示
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == チーム内のフリーズ Tee の数を表示 (0=オフ, 1=アクティブ Tee を表示, 2=フリーズ Tee を表示)
@@ -16870,6 +16912,12 @@ Team save in progress. You'll be able to load with '/load %s'
 
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
 == チームセーブ進行中。成功した場合は '/load %s'、失敗した場合は '/load %s' でロードできます
+
+Team saved
+== チームを保存しました
+
+Team saved · /load %s
+== チームを保存しました · /load %s
 
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 == %s がチームを保存しました。データベース接続に失敗したため、衝突を避けるために生成されたセーブコードを使用します。%s で '/load %s' を使用して続行してください
@@ -19115,6 +19163,9 @@ Waiting for local server to start…
 Waiting for local server to stop…
 == ローカルサーバーの停止を待機中…
 
+Waiting for notification access…
+== 通知へのアクセス許可を待っています…
+
 Waiting for snapshot
 == スナップショットを待機中
 
@@ -19472,6 +19523,9 @@ Windowed borderless
 Windowed fullscreen
 == ウィンドウフルスクリーン
 
+Windows notification access is unavailable
+== Windows の通知にアクセスできません
+
 Winter theme
 == 冬
 
@@ -19823,8 +19877,8 @@ You're not in a team with /practice turned on. Note that you can't earn a rank w
 You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
 == オンラインのチュートリアルサーバーが見つからなかったため、ローカルサーバーでプレイしています。\n\n記録はローカルにのみ保存されます。
 
-You're the last one!
-== あなたが最後の一人です！
+You're the last unfrozen player!
+== 凍っていないのはあなただけです！
 
 Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.
 == アカウントはゲーム内の名前です。まず Axiom ウェブサイトで登録してください。メインとダミーの登録済みパスワードを入力してください。この設定ではアカウント登録は行われません。

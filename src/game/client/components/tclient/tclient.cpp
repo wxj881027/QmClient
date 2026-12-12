@@ -4470,6 +4470,7 @@ void CTClient::CompleteLocalSaveLoad(bool Success)
 	const auto Request = m_LocalSaveConfirmation.TakeRequest();
 	const bool Automatic = m_LocalSaveRestore.Active();
 	m_LocalSaveRestore.Reset();
+	GameClient()->m_IslandMessages.Post(Success ? QmIslandMessages::EKind::RESTORED : QmIslandMessages::EKind::RESTORE_FAILED);
 	if(Success)
 	{
 		const bool Removed = RemoveLocalSaveByCode(Request.m_Map.c_str(), Request.m_Code.c_str());
@@ -4505,6 +4506,8 @@ bool CTClient::TryHandleLocalSaveReply(const char *pLine)
 	}
 	if(Reply.m_Kind == QmLocalSaves::EReply::NO)
 	{
+		if(m_LocalSavePromptActive || m_LocalSaveRestore.Active())
+			GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::DISMISSED);
 		m_LocalSavePromptActive = false;
 		m_LocalSaveRestore.Reset();
 		GameClient()->Echo(Localize("Save restore dismissed."));
@@ -4553,8 +4556,12 @@ bool CTClient::TryHandleLocalSaveReply(const char *pLine)
 		return true;
 	}
 	m_LocalSaveRestore.Begin(Entry, Names, time_get(), time_freq());
+	GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::RESTORING, Reply.m_Index);
 	char aMessage[512];
-	str_format(aMessage, sizeof(aMessage), Localize("Restoring save %d: main '%s', dummy '%s'."), Reply.m_Index, Names[0].c_str(), Names[1].c_str());
+	if(CQmIslandMessages::PrivateMode())
+		str_format(aMessage, sizeof(aMessage), Localize("Restoring save %d…"), Reply.m_Index);
+	else
+		str_format(aMessage, sizeof(aMessage), Localize("Restoring save %d: main '%s', dummy '%s'."), Reply.m_Index, Names[0].c_str(), Names[1].c_str());
 	GameClient()->Echo(aMessage);
 	return true;
 }
@@ -4593,6 +4600,7 @@ void CTClient::UpdateLocalSaveRestore()
 		if(Client()->IsSixup())
 		{
 			m_LocalSaveRestore.Reset();
+			GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::RESTORE_FAILED);
 			GameClient()->Echo(Localize("This connection cannot change names while connected. Reconnect with the saved names first."));
 			break;
 		}
@@ -4630,6 +4638,7 @@ void CTClient::UpdateLocalSaveRestore()
 	}
 	case QmLocalSaves::EAction::FAILED:
 		m_LocalSaveRestore.Reset();
+		GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::RESTORE_FAILED);
 		GameClient()->Echo(Localize("Save restore stopped: connection, names or team were not ready. The local record was kept."));
 		break;
 	case QmLocalSaves::EAction::WAIT:
@@ -4673,30 +4682,35 @@ void CTClient::MaybeShowLocalSaveJoinHint()
 	str_format(aMessage, sizeof(aMessage), Localize("- You have %d saves on this map!"), (int)vMatchedEntries.size());
 	GameClient()->Echo(aMessage);
 
-	std::string PlayersLine = Localize("- Save owners in order:");
-	std::string CodesLine = Localize("- Save codes in order:");
-	const int DisplayCount = minimum((int)vMatchedEntries.size(), LOCAL_SAVE_JOIN_HINT_MAX_ITEMS);
-	for(int EntryIndex = 0; EntryIndex < DisplayCount; ++EntryIndex)
+	const bool Private = CQmIslandMessages::PrivateMode();
+	if(!Private)
 	{
-		const SLocalSaveEntry *pEntry = vMatchedEntries[EntryIndex];
-		if(EntryIndex > 0)
+		std::string PlayersLine = Localize("- Save owners in order:");
+		std::string CodesLine = Localize("- Save codes in order:");
+		const int DisplayCount = minimum((int)vMatchedEntries.size(), LOCAL_SAVE_JOIN_HINT_MAX_ITEMS);
+		for(int EntryIndex = 0; EntryIndex < DisplayCount; ++EntryIndex)
 		{
-			PlayersLine += ",";
-			CodesLine += ",";
+			const SLocalSaveEntry *pEntry = vMatchedEntries[EntryIndex];
+			if(EntryIndex > 0)
+			{
+				PlayersLine += ",";
+				CodesLine += ",";
+			}
+			PlayersLine += pEntry->m_Players.empty() ? Localize("Unknown") : pEntry->m_Players;
+			CodesLine += pEntry->m_Code.empty() ? Localize("No code") : pEntry->m_Code;
 		}
-		PlayersLine += pEntry->m_Players.empty() ? Localize("Unknown") : pEntry->m_Players;
-		CodesLine += pEntry->m_Code.empty() ? Localize("No code") : pEntry->m_Code;
+		if(DisplayCount < (int)vMatchedEntries.size())
+		{
+			PlayersLine += ",...";
+			CodesLine += ",...";
+		}
+		GameClient()->Echo(PlayersLine.c_str());
+		GameClient()->Echo(CodesLine.c_str());
 	}
-	if(DisplayCount < (int)vMatchedEntries.size())
-	{
-		PlayersLine += ",...";
-		CodesLine += ",...";
-	}
-	GameClient()->Echo(PlayersLine.c_str());
-	GameClient()->Echo(CodesLine.c_str());
 
 	m_vLocalSaveCandidates = QmLocalSaves::Candidates(vEntries, pCurrentMap);
 	m_LocalSavePromptActive = !m_vLocalSaveCandidates.empty();
+	GameClient()->m_IslandMessages.Post(m_LocalSavePromptActive ? QmIslandMessages::EKind::RESTORABLE : QmIslandMessages::EKind::MAP_SAVES, (int)vMatchedEntries.size());
 	if(m_LocalSavePromptActive)
 	{
 		auto World = LocalSaveWorld();
@@ -4706,6 +4720,12 @@ void CTClient::MaybeShowLocalSaveJoinHint()
 		for(size_t Index = 0; Index < m_vLocalSaveCandidates.size(); ++Index)
 		{
 			const auto &Entry = m_vLocalSaveCandidates[Index];
+			if(Private)
+			{
+				str_format(aMessage, sizeof(aMessage), "%d. %s", (int)Index + 1, Entry.m_Time.c_str());
+				GameClient()->Echo(aMessage);
+				continue;
+			}
 			std::array<std::string, 2> Names;
 			QmLocalSaves::ParseNames(Entry.m_Players, Names);
 			Names = QmLocalSaves::AssignNames(Names, World.m_aNames);
@@ -4748,6 +4768,7 @@ void CTClient::ConSaveList(IConsole::IResult *pResult, void *pUserData)
 		str_copy(aTitle, Localize("=== All Local Saves ==="));
 	pThis->GameClient()->Echo(aTitle);
 
+	const bool Private = CQmIslandMessages::PrivateMode();
 	for(const SLocalSaveEntry &Entry : vEntries)
 	{
 		// 过滤地图
@@ -4760,9 +4781,11 @@ void CTClient::ConSaveList(IConsole::IResult *pResult, void *pUserData)
 
 		// 输出格式: [玩家名] 密码 (地图: xxx, 保存时间: xxx)
 		char aOutput[512];
+		const char *pPlayers = Entry.m_Players.empty() ? Localize("Unknown") : Entry.m_Players.c_str();
+		const char *pCode = Entry.m_Code.empty() ? Localize("No code") : Entry.m_Code.c_str();
 		str_format(aOutput, sizeof(aOutput), Localize("[%s] %s (Map: %s, Time: %s)"),
-			Entry.m_Players.empty() ? Localize("Unknown") : Entry.m_Players.c_str(),
-			Entry.m_Code.empty() ? Localize("No code") : Entry.m_Code.c_str(),
+			Private ? "***" : pPlayers,
+			Private ? "***" : pCode,
 			Entry.m_Map.empty() ? Localize("Unknown") : Entry.m_Map.c_str(),
 			Entry.m_Time.empty() ? Localize("Unknown") : Entry.m_Time.c_str());
 		pThis->GameClient()->Echo(aOutput);

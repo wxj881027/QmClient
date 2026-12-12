@@ -263,6 +263,7 @@ private:
 	std::array<int, 7> m_aPrevTitleVisibility = {};
 	bool m_PrevSponsorChatEffects = true;
 	int m_LastStreamerFilterWords = -1;
+	bool m_LastSavePrivacy = false;
 	uint64_t m_LastStreamerFilterRevision = 0;
 	QmPublicWordFilter::CClient m_PublicWords;
 	QmWordFilterList::CFileList m_BlockWordsFile;

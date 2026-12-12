@@ -537,7 +537,8 @@ class CHud : public CComponent
 	void UpdateIslandIdle(bool Unobstructed, bool MediaChanged);
 	qm_finish_summary::CSurface m_FinishSummarySurface;
 	void RenderLyricsIsland();
-	void RenderPracticeIsland();
+	void RenderAttachedIslands();
+	CUIRect RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth);
 	SQmLyricsIslandVisibility m_LyricsVisibility;
 	CUIRect m_LyricsIslandAnchor{};
 	bool m_LyricsIslandAnchorValid = false;

@@ -3524,6 +3524,8 @@ if(CLIENT)
     QmUi/QmIslandSurface.h
     QmUi/QmIslandIdleEasterEgg.cpp
     QmUi/QmIslandIdleEasterEgg.h
+    QmUi/QmIslandMessage.cpp
+    QmUi/QmIslandMessage.h
     QmUi/QmIslandSwapSlice.cpp
     QmUi/QmIslandSwapSlice.h
     QmUi/QmIslandVotePanel.cpp
@@ -3987,6 +3989,11 @@ if(CLIENT)
     components/qmclient/hud_notifications/hud_notification_queue.h
     components/qmclient/input_overlay.cpp
     components/qmclient/input_overlay.h
+    components/qmclient/island_messages/island_messages.cpp
+    components/qmclient/island_messages/island_messages.h
+    components/qmclient/island_messages/message_state.h
+    components/qmclient/island_messages/qq_notifications.cpp
+    components/qmclient/island_messages/qq_notifications.h
     components/qmclient/jelly_tee.cpp
     components/qmclient/jelly_tee.h
     components/qmclient/auto_reply.h
@@ -6040,6 +6047,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_practice_timeline_test.cpp
     src/test/unit/qmclient/client/qm_local_world_frame_test.cpp
     src/test/unit/qmclient/client/qm_ghost_team_metadata_test.cpp
+    src/test/unit/qmclient/client/qm_island_messages_test.cpp
     src/test/unit/qmclient/client/qm_media_island_content_test.cpp
     src/test/unit/qmclient/client/qm_media_island_satellite_test.cpp
     src/test/unit/qmclient/client/qm_switch_countdown_timing_test.cpp

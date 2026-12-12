@@ -382,10 +382,7 @@ namespace qm_tclient_cards
 			return HashValueFnv1a64(Hash, g_Config.m_QmWarListIndicatorColors);
 		}
 		if(str_comp(pStableCardId, "tclient:hud") == 0)
-		{
-			Hash = HashValueFnv1a64(Hash, g_Config.m_QmNotifyWhenLast);
 			return HashValueFnv1a64(Hash, g_Config.m_QmShowCenter);
-		}
 		if(str_comp(pStableCardId, "tclient:tee-status-bar") == 0)
 			return HashValueFnv1a64(Hash, g_Config.m_QmShowFrozenText > 0);
 		if(str_comp(pStableCardId, "tclient:finish-name") == 0)

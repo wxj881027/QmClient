@@ -327,6 +327,7 @@ Allow FTAPI to auto-translate received chat messages. Busy chats can overload th
 Allow insecure HTTP protocol in addition to secure HTTPS. Primarily for testing.
 Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
+Allow notification access in Windows settings
 Allow voting to kick players
 Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
@@ -2129,6 +2130,7 @@ Failed to read saves file
 Failed to record video. See local console for details.
 Failed to save camera path
 Failed to save demo
+Failed to save highlight
 Failed to save screenshot
 Failed to save video
 Failed to save video. See local console for details.
@@ -2542,6 +2544,7 @@ Hide player messages in Zen mode
 Hide player name plates in Zen Mode
 Hide player names in Zen Mode
 Hide projectile effects in Zen Mode
+Hide save codes and QQ message previews
 Hide scoreboard
 Hide scoreboard in Zen mode
 Hide sensitive info like /save password
@@ -2568,6 +2571,8 @@ Highlight game type
 Highlight held hammer and hook inputs while frozen
 Highlight message text gradient color
 Highlight ping value
+Highlight save notifications
+Highlight saved
 Highlight selected players in the game world
 Highlight the X coordinate when a teammate stays horizontally aligned with you or your dummy for the configured time.
 Highlighted message
@@ -3653,8 +3658,8 @@ Notification display duration (ms)
 Notification echo overlay text color
 Notification hold time
 Notification text size
+Notify me when I'm the last unfrozen player
 Notify when friends come online
-Notify when only one tee is still alive
 Notify when someone highlights you
 Novice
 Number of reserved slots for special players.
@@ -3694,6 +3699,7 @@ Only allow authorized clients to vote
 Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 Only multi-action
+Only new QQ notifications appear in game
 Only one press event is allowed
 Only save ghost if better than previous record
 Only save improvements
@@ -4265,6 +4271,7 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 QQ group: 1076765929 (click to copy)
 QQ Music hook heartbeat timeout (milliseconds)
 QQ Music hook helper path (empty=beside QmClient)
+QQ received a new message
 Quads are used for background decoration
 Quality
 Quality (CQ):
@@ -4356,6 +4363,7 @@ Rank ghost: this replay has no playable tee
 Rank ghost: timed out waiting for the map to load
 Ratio
 Ratio threshold for local target language detection
+Read QQ messages from Windows notifications
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 Ready
 Ready to import: %d friends, %d categories.
@@ -4605,6 +4613,7 @@ Restore the practice world to the state it had when fast practice was enabled. T
 Restored previous bind
 Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
+Restoring save %d…
 Results include cards on other pages; the tab switches automatically.
 Retro Beige
 Retry
@@ -4685,21 +4694,25 @@ Save a replay of the last defined amount of seconds
 Save all changes before switching selected button?
 Save all changes before turning off the editor?
 Save and bind
+Save and restore notifications
 Save asset before closing?
 Save banlist in a file
 Save before renaming
 Save changes
 Save changes back to this preset
+Save details hidden
 Save drawings to a given csv file (defaults to map name)
 Save failed!
 Save ghost
 Save last %d min
+Save loaded
 Save loaded; local record removed.
 Save loaded; the local record could not be removed.
 Save player names in replay
 Save PNG copy
 Save replay of best time per game
 Save restore dismissed.
+Save restore not confirmed
 Save restore stopped without confirming success. The local record was kept.
 Save restore stopped: connection, names or team were not ready. The local record was kept.
 Save settings file on exit
@@ -4715,6 +4728,8 @@ Saved
 Saved with your title and shared with other QmClient players.
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
+Saves on this map · %d
+Saves on this map · %d · /qm yes to restore
 Saving draft
 Saving…
 Say in chat
@@ -5159,7 +5174,6 @@ Show name plates
 Show names in chat in team colors
 Show ninja skin
 Show notification bar advanced settings
-Show notification when only one Tee alive
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 Show number of spectators
 Show old DDRace client records
@@ -5753,6 +5767,8 @@ Team save already in progress
 Team save disabled for teams in practice mode
 Team save in progress. You'll be able to load with '/load %s'
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
+Team saved
+Team saved · /load %s
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' to continue
 Team tee glow
@@ -6519,6 +6535,7 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 Waiting for local server to start…
 Waiting for local server to stop…
+Waiting for notification access…
 Waiting for snapshot
 Waiting for the voice WebSocket connection
 Waiting to open
@@ -6641,6 +6658,7 @@ Window and monitor
 Windowed
 Windowed borderless
 Windowed fullscreen
+Windows notification access is unavailable
 Winter theme
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 With Gores auto-switch on and extra weapons equipped, pressing fire briefly selects the hammer, then restores your weapon.
@@ -6759,7 +6777,7 @@ You will receive whispers
 You'll lose unsaved changes after deselecting.
 You're not in a team with /practice turned on. Note that you can't earn a rank with practice enabled.
 You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
-You're the last one!
+You're the last unfrozen player!
 Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.
 Your current race time is %s
 Your current version is outdated. Please update from the QQ group.

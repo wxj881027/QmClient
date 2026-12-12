@@ -989,6 +989,9 @@ Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 == 需要在系统设置里允许麦克风权限，然后重新打开语音
 
+Allow notification access in Windows settings
+== 请在 Windows 设置中允许访问通知
+
 Allow voting to kick players
 == 允许投票踢出玩家
 
@@ -6395,6 +6398,9 @@ Failed to save camera path
 Failed to save demo
 == 回放保存失败
 
+Failed to save highlight
+== 高光保存失败
+
 Failed to save screenshot
 == 截图保存失败
 
@@ -7634,6 +7640,9 @@ Hide player names in Zen Mode
 Hide projectile effects in Zen Mode
 == 禅模式下隐藏投射物特效
 
+Hide save codes and QQ message previews
+== 隐藏存档码和 QQ 消息预览
+
 Hide scoreboard
 == 隐藏计分板
 
@@ -7711,6 +7720,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == 高亮显示 ping 值
+
+Highlight save notifications
+== 高光保存通知
+
+Highlight saved
+== 高光已保存
 
 Highlight selected players in the game world
 == 高亮游戏世界中的选定玩家
@@ -10967,11 +10982,11 @@ Notification hold time
 Notification text size
 == 通知文字大小
 
+Notify me when I'm the last unfrozen player
+== 只剩我没冻住时提醒我
+
 Notify when friends come online
 == 好友上线提醒
-
-Notify when only one tee is still alive
-== 当只剩一名存活者时提示
 
 Notify when someone highlights you
 == 有人提及你时通知
@@ -11089,6 +11104,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 
 Only multi-action
 == 只看多动作
+
+Only new QQ notifications appear in game
+== 游戏中只显示新收到的 QQ 通知
 
 Only one press event is allowed
 == 只能有一个按下事件
@@ -12803,6 +12821,9 @@ QQ Music hook heartbeat timeout (milliseconds)
 QQ Music hook helper path (empty=beside QmClient)
 == QQ 音乐 Hook 辅助程序路径（留空则使用 QmClient 所在目录中的程序）
 
+QQ received a new message
+== QQ 收到一条新消息
+
 Quads are used for background decoration
 == 显示用作背景装饰的贴图
 
@@ -13075,6 +13096,9 @@ Ratio
 
 Ratio threshold for local target language detection
 == 本地目标语言识别占比阈值
+
+Read QQ messages from Windows notifications
+== 从 Windows 通知中读取 QQ 消息
 
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 == 预设是一组字体、UI 缩放、动画强度、面板透明度和界面颜色的固定值；应用时逐项写入对应配置并立即重载界面。字体缺失时只跳过字体项，其余值仍会应用，面板会列出实际写入的每一项。
@@ -13823,6 +13847,9 @@ Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
 == 正在恢复存档 %d：本体“%s”，分身“%s”。
 
+Restoring save %d…
+== 正在读取第 %d 个存档…
+
 Results include cards on other pages; the tab switches automatically.
 == 优先选标题完全匹配的结果；跳到卡片后确认副标题和控件，避免同名功能进错页面。
 
@@ -14063,6 +14090,9 @@ Save all changes before turning off the editor?
 Save and bind
 == 保存并绑定
 
+Save and restore notifications
+== 存档和读档提醒
+
 Save asset before closing?
 == 关闭前保存材质吗？
 
@@ -14078,6 +14108,9 @@ Save changes
 Save changes back to this preset
 == 将改动保存回此预设
 
+Save details hidden
+== 已隐藏存档详情
+
 Save drawings to a given csv file (defaults to map name)
 == 将绘图保存到给定的 csv 文件（默认为地图名称）
 
@@ -14089,6 +14122,9 @@ Save ghost
 
 Save last %d min
 == 保存前 %d 分钟
+
+Save loaded
+== 存档已读取
 
 Save loaded; local record removed.
 == 存档读取成功，已删除本地记录。
@@ -14107,6 +14143,9 @@ Save replay of best time per game
 
 Save restore dismissed.
 == 已取消本次存档恢复。
+
+Save restore not confirmed
+== 未能确认读档成功
 
 Save restore stopped without confirming success. The local record was kept.
 == 未确认读档成功，恢复流程已停止。本地记录已保留。
@@ -14152,6 +14191,12 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == 存档密码文件
+
+Saves on this map · %d
+== 本图有 %d 个存档
+
+Saves on this map · %d · /qm yes to restore
+== 本图有 %d 个存档 · 输入 /qm yes 读取
 
 Saving draft
 == 正在保存草稿
@@ -15484,9 +15529,6 @@ Show ninja skin
 
 Show notification bar advanced settings
 == 显示通知栏高级设置
-
-Show notification when only one Tee alive
-== 仅剩一个 Tee 存活时显示提示
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == 显示队伍中冻结 Tee 的数量（0=关闭，1=显示活动 Tee，2=显示冻结 Tee）
@@ -17266,6 +17308,12 @@ Team save in progress. You'll be able to load with '/load %s'
 
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
 == 正在保存队伍进度：成功后可用「/load %s」读取，失败则用「/load %s」
+
+Team saved
+== 队伍已存档
+
+Team saved · /load %s
+== 队伍已存档 · /load %s
 
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 == 队伍已由 %s 成功存档。数据库连接失败，因此改用生成的存档码避免冲突。请在 %s 上用 '/load %s' 继续
@@ -19565,6 +19613,9 @@ Waiting for local server to start…
 Waiting for local server to stop…
 == 等待本地服务器关闭…
 
+Waiting for notification access…
+== 正在等待通知访问授权…
+
 Waiting for snapshot
 == 等待快照
 
@@ -19931,6 +19982,9 @@ Windowed borderless
 Windowed fullscreen
 == 窗口化全屏
 
+Windows notification access is unavailable
+== 无法访问 Windows 通知
+
 Winter theme
 == 冬天
 
@@ -20285,8 +20339,8 @@ You're not in a team with /practice turned on. Note that you can't earn a rank w
 You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
 == 由于未找到在线教程服务器，你正在本地服务器游玩。\n\n 你的记录只会被保存在本地。
 
-You're the last one!
-== 就你一个啦！
+You're the last unfrozen player!
+== 只剩你没冻住，快救队友！
 
 Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.
 == 账号即游戏内名字，请先在 Axiom 官网注册。分别填入主号与分身的注册密码；不会自动注册账号。

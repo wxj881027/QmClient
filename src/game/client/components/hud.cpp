@@ -23,6 +23,7 @@
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmFinishSummary.h>
 #include <game/client/QmUi/QmHookCountdownRender.h>
+#include <game/client/QmUi/QmIslandMessage.h>
 #include <game/client/QmUi/QmLayout.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
@@ -2336,28 +2337,12 @@ void CHud::RenderTextInfo()
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon]);
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], m_Width / 2.0f, m_Height / 2.0f, 0.36f, 0.36f);
 	}
-	// render team in freeze text and last notify
-	if((g_Config.m_QmShowFrozenText > 0 || g_Config.m_QmShowFrozenHud > 0 || g_Config.m_QmNotifyWhenLast) && GameClient()->m_GameInfo.m_EntitiesDDRace)
+	if((g_Config.m_QmShowFrozenText > 0 || g_Config.m_QmShowFrozenHud > 0) && GameClient()->m_GameInfo.m_EntitiesDDRace)
 	{
 		const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
 		const int NumInTeam = FrozenInfo.m_NumInTeam;
-		const int NumFrozen = FrozenInfo.m_NumFrozen;
 		const int LocalTeamID = FrozenInfo.m_LocalTeamId;
 
-		// Notify when last
-		if(g_Config.m_QmNotifyWhenLast)
-		{
-			if(NumInTeam > 1 && NumInTeam - NumFrozen == 1)
-			{
-				TextRender()->TextColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNotifyWhenLastColor)));
-				float FontSize = g_Config.m_QmNotifyWhenLastSize;
-				float XPos = std::clamp((g_Config.m_QmNotifyWhenLastX / 100.0f) * m_Width, 1.0f, m_Width - FontSize);
-				float YPos = std::clamp((g_Config.m_QmNotifyWhenLastY / 100.0f) * m_Height, 1.0f, m_Height - FontSize);
-
-				TextRender()->Text(XPos, YPos, FontSize, g_Config.m_QmNotifyWhenLastText, -1.0f);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
-			}
-		}
 		// Show freeze text
 		char aBuf[64];
 		const bool ShowFrozenSummary = BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf));
@@ -7413,7 +7398,7 @@ void CHud::OnRender()
 			RenderLegacyMediaInfo();
 		}
 		RenderLyricsIsland();
-		RenderPracticeIsland();
+		RenderAttachedIslands();
 		if(LocalCharacterHudVisible || GameClient()->ReplaySessionStatus().ViewMode())
 			RenderDDRaceEffects();
 		RenderGoresDrownBoard();
@@ -8210,7 +8195,7 @@ void CHud::RenderLyricsIsland()
 		apRows, Count, Progress, MediaIslandBlurBackdrop(), Visibility.m_Position);
 }
 
-void CHud::RenderPracticeIsland()
+void CHud::RenderAttachedIslands()
 {
 	// 计时只跟着分支世界推进的 tick 走，不走墙钟：进入练习起算，
 	// /r、传送、重开、死亡回退都不清零，显示的是整段练习会话的用时。
@@ -8218,10 +8203,12 @@ void CHud::RenderPracticeIsland()
 		GameClient()->m_FastPractice.Enabled(), g_Config.m_QmFastPracticeTimer != 0,
 		GameClient()->m_FastPractice.PracticeRunCentiseconds(),
 		Localize("Fast practice"), Localize("Available practice commands: "));
-	if(Text.m_RowCount <= 0)
+	const auto &Message = GameClient()->m_IslandMessages.Current();
+	if(Text.m_RowCount <= 0 && Message.m_Kind == QmIslandMessages::EKind::NONE)
 		return;
 
 	CUIRect Anchor = m_LyricsIslandAnchorValid ? m_LyricsIslandAnchor : CUIRect{m_Width * 0.5f - 52.5f, 5.0f, 105.0f, 11.2f};
+	const float GroupTop = Anchor.y;
 	const bool FollowWidth = g_Config.m_QmLyricsIslandFollowWidth != 0;
 	// 歌词附岛与练习提示都挂在主岛下方；两者同时存在时练习提示顺延到歌词下方。
 	if(g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland &&
@@ -8231,7 +8218,13 @@ void CHud::RenderPracticeIsland()
 		const CUIRect LyricsAnchor = m_LyricsIslandAnchorValid || m_LyricsIslandAnchor.w > 0.0f ? m_LyricsIslandAnchor : Anchor;
 		Anchor = QmLyricsIslandLayout(LyricsAnchor, m_Width, m_Height, LyricsRowCount, FollowWidth);
 	}
+	if(Text.m_RowCount > 0)
+		Anchor = RenderPracticeIsland(Text, Anchor, FollowWidth);
+	QmRenderIslandMessage(*Graphics(), *TextRender(), *Ui(), Anchor, GroupTop, m_Width, m_Height, Message);
+}
 
+CUIRect CHud::RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth)
+{
 	constexpr float FontSize = 4.368f;
 	constexpr float PaddingX = 4.9f;
 	constexpr float RowHeight = 4.9f;
@@ -8267,4 +8260,5 @@ void CHud::RenderPracticeIsland()
 	TextRender()->SetFontPreset(PreviousPreset);
 	TextRender()->SetRenderFlags(PreviousFlags);
 	TextRender()->TextOutlineColor(PreviousOutline);
+	return {PanelX, PanelY, PanelWidth, PanelHeight};
 }

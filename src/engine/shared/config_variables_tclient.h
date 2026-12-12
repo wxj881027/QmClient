@@ -194,8 +194,8 @@ MACRO_CONFIG_INT(QmShowhudDummySpeed, qm_showhud_dummy_speed, 0, 0, 1, CFGFLAG_C
 MACRO_CONFIG_INT(QmShowhudDummyAngle, qm_showhud_dummy_angle, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show dummy angle in movement info HUD")
 MACRO_CONFIG_INT(QmShowLocalTimeSeconds, qm_show_local_time_seconds, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Include seconds in local time display")
 
-MACRO_CONFIG_INT(QmNotifyWhenLast, qm_last_notify, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show notification when only one Tee alive")
-MACRO_CONFIG_STR(QmNotifyWhenLastText, qm_last_notify_text, 64, "Last!", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Alive notification text")
+MACRO_CONFIG_INT(QmNotifyWhenLast, qm_last_notify, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notify me when I'm the last unfrozen player")
+MACRO_CONFIG_STR(QmNotifyWhenLastText, qm_last_notify_text, 64, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Alive notification text")
 MACRO_CONFIG_COL(QmNotifyWhenLastColor, qm_last_notify_color, 256, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Alive notification color")
 MACRO_CONFIG_INT(QmNotifyWhenLastX, qm_last_notify_x, 20, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Alive notification horizontal position (percentage of screen width)")
 MACRO_CONFIG_INT(QmNotifyWhenLastY, qm_last_notify_y, 1, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Alive notification vertical position (percentage of screen height)")
