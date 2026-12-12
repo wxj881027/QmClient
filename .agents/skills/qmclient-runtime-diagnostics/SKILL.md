@@ -75,6 +75,11 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - 行数异常：zoom 10 为 479 行，其余各档约 257 行——单轮样本下这更像“该档录到的阶段事件更多”而非性能差异，未经重复验证不要引用为结论。
 - `qm_perf` 记的是**阶段耗时**不是帧时间；“某 zoom 档帧率”这类问题要用帧间隔数据（RenderDoc 帧号差或 Tracy），阶段行分布答不了。聚合脚本：`qmclient_scripts/runtime_diagnostics/zoom_curve.py`（回读 perf 日志逐行重算，剔除启动段）。
 
+## 后台窗口帧率天花板（2026-12-12 实测，极易误读）
+
+- 脚手架窗口在后台（无焦点）：主循环走非激活节拍——本地代码 `qm_background_refresh_mode` 默认 0=跟随显示器刷新率（`client.cpp:5991` 的 `QmResolveBackgroundRefreshRate`），上游对应 `cl_refresh_rate_inactive` 默认 120。实测同场景（回放、8s 抓取窗）：默认模式 1773 帧≈127fps；改 `qm_background_refresh_mode 2`（不限）382735 帧≈28700 loop/s。**1700 多帧是节拍上限不是性能**；拿它跟前台专注窗口（不限速）的 3000fps 比是口径错误。
+- 要测真实帧率上限：后台跑批必须显式 `qm_background_refresh_mode 2`（并在报告条件里注明）；或前台窗口人工测。FrameMark 数的是主循环迭代次数，不限速时含忙等迭代，与呈现帧率不是一回事，引用时注明口径。
+
 ## 常见误读
 
 - 以为 `renderdoccmd inject` 能注入已运行的客户端：2026-12-12 本机实测该路径未挂上钩子（无 `.rdc` 产出），脚本改走 capture 启动路径；细节与实测结论见 `references/renderdoc.md`。
