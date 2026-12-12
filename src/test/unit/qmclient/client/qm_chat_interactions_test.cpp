@@ -901,8 +901,16 @@ TEST(QmChatScrollbar, PreviewUsesTheSameScaledRailAndHandleGeometry)
 TEST(QmChatScrollbar, LeftHistoryReservesTheSameGapAsPreview)
 {
 	const auto Rail = QmChatScrollbarRail({0, 0, 200, 100}, 0, 100, false);
-	EXPECT_FLOAT_EQ(QmChatHistoryStartX(false) - (Rail.x + Rail.w), QM_CHAT_SCROLLBAR_MARGIN);
-	EXPECT_FLOAT_EQ(QmChatHistoryStartX(true), 5);
+	EXPECT_FLOAT_EQ(QmChatHistoryStartX(true, false) - (Rail.x + Rail.w), QM_CHAT_SCROLLBAR_MARGIN);
+	EXPECT_FLOAT_EQ(QmChatHistoryStartX(true, true), 5);
+}
+
+TEST(QmChatScrollbar, HiddenScrollbarReleasesLeftHistoryReserve)
+{
+	EXPECT_FLOAT_EQ(QmChatHistoryStartX(false, false), 5);
+	EXPECT_FLOAT_EQ(QmChatHistoryStartX(false, true), 5);
+	EXPECT_FLOAT_EQ(QmChatHistoryStartX(true, false), QM_CHAT_SCROLLBAR_RESERVE);
+	EXPECT_FLOAT_EQ(QmChatHistoryStartX(true, true), 5);
 }
 
 TEST(QmChatScrollbar, HiddenRailKeepsBothSidesInTheNextHudBounds)
@@ -912,7 +920,7 @@ TEST(QmChatScrollbar, HiddenRailKeepsBothSidesInTheNextHudBounds)
 	{
 		SCOPED_TRACE(OnRight);
 		CQmChatVisibleBounds Bounds(ChatRect);
-		const float X = QmChatHistoryStartX(OnRight);
+		const float X = QmChatHistoryStartX(true, OnRight);
 		Bounds.Extend({X, 250.0f, ChatRect.w - X, 20.0f});
 		ASSERT_TRUE(Bounds.Valid());
 		const auto Rail = QmChatScrollbarRail(ChatRect, 50.0f, 220.0f, OnRight);
@@ -939,7 +947,7 @@ TEST(QmChatScrollbar, BothRailsRemainVisibleAtEitherScaledScreenEdge)
 			{
 				SCOPED_TRACE(::testing::Message() << OnRight << "/" << AtRightEdge << "/" << Scale);
 				CQmChatVisibleBounds Bounds(ChatRect);
-				const float X = QmChatHistoryStartX(OnRight);
+				const float X = QmChatHistoryStartX(true, OnRight);
 				Bounds.Extend({X, 250.0f, ChatRect.w - X, 20.0f});
 				QmHudEditor::CVisibleBounds HudBounds;
 				HudBounds.Observe(ChatRect, ChatRect, ChatRect, Bounds.Rect());

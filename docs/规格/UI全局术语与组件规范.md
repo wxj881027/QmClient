@@ -470,7 +470,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.6 分段选择（Segmented choice）
 
-- 定义：行内多选一，值绑定配置；窄窗口退化下拉。
+- 定义：行内多选一，值绑定配置；窄窗口默认退化下拉，调用点可传 `AllowDropdown=false` 强制保留胶囊。
 - 唯一实现：`CMenus::DoSegmentedChoice` / `DoSegmentedChoiceInternal` / `DoNavigationTabs`（`menus.cpp`）、`PrepareSettingsChoice`（`src/game/client/QmUi/SettingsChoice.h`）、`SSettingsChoiceLayout`（`SettingsPageLayout.h`）。
 - 禁止的反面写法：一排单选按钮；自己算等分宽度；导航型选择用 `DoSegmentedChoice`（应走 `DoNavigationTabs`）。
 

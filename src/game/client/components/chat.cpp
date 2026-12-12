@@ -1047,7 +1047,7 @@ float CChat::HistoryStartX() const
 {
 	// 手机端左侧有系统手势/边缘误触区，整体右移 10 个聊天单位（约 40px），
 	// 否则输入行最左侧的翻译按钮有一半落在边缘区域，点不到。
-	return QmChatHistoryStartX(g_Config.m_QmChatScrollbarRight != 0) + (QmUiMobilePlatform() ? 10.0f : 0.0f);
+	return QmChatHistoryStartX(g_Config.m_QmChatShowScrollbar != 0, g_Config.m_QmChatScrollbarRight != 0) + (QmUiMobilePlatform() ? 10.0f : 0.0f);
 }
 
 void CChat::UpdatePointerState()
@@ -3334,7 +3334,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 
 	// 图集或配置字体变化时，正文、头衔及表情行的布局缓存一起失效。
 	const uint64_t GlyphAtlasRevision = TextRender()->GlyphAtlasRevision();
-	const std::array<int, 7> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
+	const std::array<int, 8> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatShowScrollbar, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
 	if(m_PreparedGlyphAtlasRevision != GlyphAtlasRevision || m_aPreparedChatTextSettings != aChatTextSettings)
 	{
 		m_PreparedGlyphAtlasRevision = GlyphAtlasRevision;
@@ -4075,6 +4075,7 @@ void CChat::OnRender()
 	const float Height = 300.0f;
 	const float Width = Height * Graphics()->ScreenAspect();
 	Graphics()->MapScreen(0.0f, 0.0f, Width, Height);
+	const bool ChatScrollbarEnabled = g_Config.m_QmChatShowScrollbar != 0;
 	const bool ChatScrollbarOnRight = g_Config.m_QmChatScrollbarRight != 0;
 	const CUIRect ChatRect = {0.0f, 50.0f, std::min(Width, std::max(190.0f, g_Config.m_ClChatWidth + 32.0f)), 250.0f};
 	// 聊天是固定区域元素：选框、拖动和位置锚定都按整块区域算。
@@ -4571,7 +4572,7 @@ void CChat::OnRender()
 	// 内容总高度和当前进度。轨道按列表规则两端内缩，滑块按"视口/内容"算长度，
 	// 不再有聊天自己的一档上限与反馈内缩；内容装得下就不出现。
 	SQmChatScrollbarFrame ScrollbarFrame = QmResolveChatScrollbarFrame(ChatRect, HeightLimit, HistoryHeight, HistoryContentHeight, QmChatHistoryScrollbarValue(m_HistoryScroll.Offset(), HistoryScrollMetrics), ChatScrollbarOnRight);
-	const bool ShowChatScrollbar = InputActive && MaxScroll > 0 && ScrollbarFrame.m_Visible;
+	const bool ShowChatScrollbar = ChatScrollbarEnabled && InputActive && MaxScroll > 0 && ScrollbarFrame.m_Visible;
 	bool ScrollbarHovered = false;
 	if(ShowChatScrollbar)
 	{
@@ -4626,6 +4627,8 @@ void CChat::OnRender()
 	else
 	{
 		m_ScrollbarDragging = false;
+		if(!Ui()->RenderOnly() && Ui()->CheckActiveItem(QmChatScrollbarId()))
+			Ui()->SetActiveItem(nullptr);
 	}
 
 	const vec2 MousePos = PointerLocalPos();
@@ -5024,7 +5027,7 @@ void CChat::OnRender()
 		// 所以给一份固定几何（内容高度按视口两倍，停在最新一条），左右跟随配置。
 		const float PreviewHistoryHeight = maximum(0.0f, PreviewBottom - CHAT_HEIGHT_MIN);
 		const SQmChatScrollbarFrame PreviewScrollbar = QmResolveChatScrollbarFrame(ChatRect, CHAT_HEIGHT_MIN, PreviewHistoryHeight, PreviewHistoryHeight * 2.0f, 1.0f, ChatScrollbarOnRight);
-		if(PreviewScrollbar.m_Visible)
+		if(ChatScrollbarEnabled && PreviewScrollbar.m_Visible)
 			QmDrawChatScrollbar(Ui(), PreviewScrollbar.m_Rail, PreviewScrollbar.m_Thumb, false);
 	}
 	Graphics()->ClipDisable();

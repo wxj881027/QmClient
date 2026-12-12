@@ -752,6 +752,8 @@ TEST(QmCatalogSearch, ChineseAbbreviationsKeepTheMatchingRows)
 	ExpectSearchRow(Model, "深冻轮廓", "tclient:tile-outlines", "Deep freeze");
 	ExpectSearchRow(Model, "实体透明", "qm:entity_overlay", "Overlay entities");
 	ExpectSearchRow(Model, "聊天背景", "deck:appearance-chat-settings", "Chat background color");
+	ExpectSearchRow(Model, "显示聊天框滚动条", "deck:appearance-chat-settings", "Show chat scrollbar");
+	ExpectSearchRow(Model, "滚动条位置", "deck:appearance-chat-settings", "Scrollbar position");
 }
 
 TEST(QmCatalogSearch, PinyinUsesLocalizedLabelsAndAliases)

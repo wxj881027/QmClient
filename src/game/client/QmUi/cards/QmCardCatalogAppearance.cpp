@@ -95,6 +95,7 @@ namespace
 		ITextRender *pTextRender = GameClient.TextRender();
 		constexpr float PreviewScale = 2.0f;
 		const bool Modern = g_Config.m_ClChatOld == 0;
+		const bool ShowScrollbar = g_Config.m_QmChatShowScrollbar != 0;
 		const bool OnRight = g_Config.m_QmChatScrollbarRight != 0;
 		const float FontSize = Chat.FontSize() * PreviewScale;
 		const float PaddingX = Modern ? Chat.MessagePaddingX() * PreviewScale : 0.0f;
@@ -106,8 +107,8 @@ namespace
 		CUIRect Inner;
 		Content.Margin(Margin, &Inner);
 		Inner.w = std::max(0.0f, Inner.w);
-		const float ScrollbarReserve = std::min(Inner.w, QmChatScrollbarWidth(Inner, PreviewScale) + 2.0f * QmChatScrollbarBaseMargin(OnRight, PreviewScale));
-		const float MessagesX = Inner.x + (OnRight ? 0.0f : ScrollbarReserve);
+		const float ScrollbarReserve = ShowScrollbar ? std::min(Inner.w, QmChatScrollbarWidth(Inner, PreviewScale) + 2.0f * QmChatScrollbarBaseMargin(OnRight, PreviewScale)) : 0.0f;
+		const float MessagesX = Inner.x + (!ShowScrollbar || OnRight ? 0.0f : ScrollbarReserve);
 		const float TextX = MessagesX + PaddingX / 2.0f;
 		const float MessagesWidth = std::max(0.0f, std::min(g_Config.m_ClChatWidth * PreviewScale, Inner.w - ScrollbarReserve));
 		const float LineWidth = std::max(1.0f, MessagesWidth - 1.5f * PaddingX);
@@ -260,10 +261,13 @@ namespace
 		const float HistoryHeight = std::max(RowHeight, Y - Inner.y);
 		if(Draw)
 		{
-			const float RailHeight = std::min(Inner.h, HistoryHeight);
-			const auto Scrollbar = QmResolveChatScrollbarFrame(Inner, Inner.y, RailHeight, RailHeight * 2.0f, 1.0f, OnRight, PreviewScale);
-			if(Scrollbar.m_Visible)
-				QmDrawChatScrollbar(pUi, Scrollbar.m_Rail, Scrollbar.m_Thumb, false);
+			if(ShowScrollbar)
+			{
+				const float RailHeight = std::min(Inner.h, HistoryHeight);
+				const auto Scrollbar = QmResolveChatScrollbarFrame(Inner, Inner.y, RailHeight, RailHeight * 2.0f, 1.0f, OnRight, PreviewScale);
+				if(Scrollbar.m_Visible)
+					QmDrawChatScrollbar(pUi, Scrollbar.m_Rail, Scrollbar.m_Thumb, false);
+			}
 			pUi->ClipDisable();
 		}
 		pTextRender->SetRenderFlags(PreviousFlags);
@@ -627,7 +631,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						{&g_Config.m_ClShowChatFriends, "appearance-chat-friends-only", Localize("Show only chat messages from friends")},
 						{&g_Config.m_ClShowChatTeamMembersOnly, "appearance-chat-team-members-only", Localize("Show only chat messages from team members")},
 						{&g_Config.m_QmChatRelatedOnly, "appearance-chat-related-only", Localize("Only show messages related to me")},
-						{&g_Config.m_QmChatScrollbarRight, "appearance-chat-scrollbar-right", Localize("Show the chat scrollbar on the right")},
 					},
 					AppearanceMetrics, !RenderOnly);
 				DoSettingsToggleGroup(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, LeftView,
@@ -683,6 +686,30 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					CUIRect ColorRow;
 					if(Flow.Control("appearance-color-ClChatBackgroundColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
 						DoLine_ColorPicker(&s_BackgroundColor, AppearanceMetrics, &ColorRow, Localize("Chat background color"), &g_Config.m_ClChatBackgroundColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::ClChatBackgroundColor, true)), false, nullptr, true);
+				}
+
+				if(Flow.Control("appearance-chat-scrollbar", LineSize, Button, ui_token::settings::RowGap(RowSpacing)))
+				{
+					if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, &g_Config.m_QmChatShowScrollbar, "appearance-chat-scrollbar", Localize("Show chat scrollbar"), g_Config.m_QmChatShowScrollbar, &Button))
+					{
+						g_Config.m_QmChatShowScrollbar ^= 1;
+					}
+				}
+				if(const auto ChatScrollbarRows = SettingsDependentRows::Reveal("appearance-chat-scrollbar-position", this, Flow, g_Config.m_QmChatShowScrollbar != 0))
+				{
+					if(Flow.Control("appearance-chat-scrollbar-position", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
+					{
+						CUIRect LabelColumn, ControlColumn;
+						// 两段选择占满整条控制列，并强制胶囊：窄宽也不退化成下拉框。
+						SplitSettingsControlRow(Button, AppearanceMetrics, &LabelColumn, &ControlColumn);
+						DoSettingsMenuLabel(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, "appearance-chat-scrollbar-position", &LabelColumn, Localize("Scrollbar position"), AppearanceBodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+						static CButtonContainer s_aChatScrollbarPositionButtons[2];
+						const char *apPositions[] = {Localize("Left side"), Localize("Right side")};
+						const int CurrentPosition = g_Config.m_QmChatScrollbarRight != 0 ? 1 : 0;
+						const int SelectedPosition = DoSegmentedChoice(s_aChatScrollbarPositionButtons, apPositions, 2, CurrentPosition, ControlColumn, ui_token::radius::PILL, nullptr, AppearanceBodySize, &g_Config.m_QmChatScrollbarRight, nullptr, false);
+						if(Flow.Input() && !RenderOnly && !Ui()->RenderOnly() && SelectedPosition >= 0 && SelectedPosition != CurrentPosition)
+							g_Config.m_QmChatScrollbarRight = SelectedPosition;
+					}
 				}
 			};
 			DeclareDefinition(ChatSettingsDefinition);
@@ -1428,6 +1455,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatShowIds);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClMessageFriend);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatHideSystemPrefix);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatShowScrollbar);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatScrollbarRight);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClChatTeamColors);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatSponsorBadges);
