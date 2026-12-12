@@ -543,54 +543,6 @@ turkish = "Kabul Et"
 polish = "Zgadzam się"
 
 [[message]]
-key = "Alive notification color"
-[message.translations]
-simplified_chinese = "存活提醒颜色"
-traditional_chinese = "存活提醒顏色"
-japanese = "生存通知の色"
-korean = "생존 알림 색상"
-russian = "Цвет уведомления о жизни"
-german = "Farbe der Überlebensbenachrichtigung"
-spanish = "Color de notificación de vivo"
-french = "Couleur de notification de survie"
-brazilian_portuguese = "Cor da notificação de vivo"
-portuguese = "Cor da notificação de vivo"
-turkish = "Canlı bildirimi rengi"
-polish = "Kolor powiadomienia o życiu"
-
-[[message]]
-key = "Alive notification font size"
-[message.translations]
-simplified_chinese = "存活提醒字体大小"
-traditional_chinese = "存活提醒字體大小"
-japanese = "生存通知のフォントサイズ"
-korean = "생존 알림 글꼴 크기"
-russian = "Размер шрифта уведомления о жизни"
-german = "Schriftgröße der Überlebensbenachrichtigung"
-spanish = "Tamaño de fuente de notificación de vivo"
-french = "Taille de police de notification de survie"
-brazilian_portuguese = "Tamanho da fonte da notificação de vivo"
-portuguese = "Tamanho da fonte da notificação de vivo"
-turkish = "Canlı bildirimi yazı tipi boyutu"
-polish = "Rozmiar czcionki powiadomienia o życiu"
-
-[[message]]
-key = "Alive notification horizontal position (percentage of screen width)"
-[message.translations]
-simplified_chinese = "存活提醒水平位置（占屏幕宽度百分比）"
-traditional_chinese = "存活提醒水平位置（佔屏幕寬度百分比）"
-japanese = "生存通知の水平位置（画面幅のパーセント）"
-korean = "생존 알림 가로 위치 (화면 너비 백분율)"
-russian = "Горизонтальное положение уведомления о жизни (в процентах от ширины экрана)"
-german = "Horizontale Position der Überlebensbenachrichtigung (Prozent der Bildschirmbreite)"
-spanish = "Posición horizontal de notificación de vivo (porcentaje del ancho de pantalla)"
-french = "Position horizontale de notification de survie (pourcentage de la largeur de l'écran)"
-brazilian_portuguese = "Posição horizontal da notificação de vivo (porcentagem da largura da tela)"
-portuguese = "Posição horizontal da notificação de vivo (percentagem da largura do ecrã)"
-turkish = "Canlı bildirimi yatay konumu (ekran genişliğinin yüzdesi)"
-polish = "Pozioma pozycja powiadomienia o życiu (procent szerokości ekranu)"
-
-[[message]]
 key = "Alive notification text"
 [message.translations]
 simplified_chinese = "存活提醒文本"
@@ -605,22 +557,6 @@ brazilian_portuguese = "Texto da notificação de vivo"
 portuguese = "Texto da notificação de vivo"
 turkish = "Canlı bildirimi metni"
 polish = "Tekst powiadomienia o życiu"
-
-[[message]]
-key = "Alive notification vertical position (percentage of screen height)"
-[message.translations]
-simplified_chinese = "存活提醒垂直位置（占屏幕高度百分比）"
-traditional_chinese = "存活提醒垂直位置（佔屏幕高度百分比）"
-japanese = "生存通知の垂直位置（画面高さのパーセント）"
-korean = "생존 알림 세로 위치 (화면 높이 백분율)"
-russian = "Вертикальное положение уведомления о жизни (в процентах от высоты экрана)"
-german = "Vertikale Position der Überlebensbenachrichtigung (Prozent der Bildschirmhöhe)"
-spanish = "Posición vertical de notificación de vivo (porcentaje del alto de pantalla)"
-french = "Position verticale de notification de survie (pourcentage de la hauteur de l'écran)"
-brazilian_portuguese = "Posição vertical da notificação de vivo (porcentagem da altura da tela)"
-portuguese = "Posição vertical da notificação de vivo (percentagem da altura do ecrã)"
-turkish = "Canlı bildirimi dikey konumu (ekran yüksekliğinin yüzdesi)"
-polish = "Pionowa pozycja powiadomienia o życiu (procent wysokości ekranu)"
 
 [[message]]
 key = "All items"
@@ -12013,7 +11949,6 @@ brazilian_portuguese = "Entradas não atribuídas ficam neste grupo integrado. E
 portuguese = "As entradas não atribuídas ficam neste grupo integrado. Não pode ser editado nem eliminado."
 turkish = "Atanmamış kayıtlar bu yerleşik gruba düşer. Düzenlenemez veya silinemez."
 polish = "Nieprzypisane wpisy trafiają do tej wbudowanej grupy. Nie można jej edytować ani usunąć."
-
 
 [[message]]
 key = "At full entity overlay, draw supported moving blocks and freeze zones so they remain visible without map artwork."
