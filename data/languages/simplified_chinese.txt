@@ -7778,6 +7778,12 @@ Hook attaches to player
 Hook collision line
 == 钩子辅助线
 
+Hook collision line opacity
+== 钩子辅助线不透明度
+
+Hook collision line width
+== 钩子辅助线宽度
+
 Hook Collisions
 == 钩子辅助线
 
@@ -11149,12 +11155,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == 其他队伍玩家与名牌的透明度
-
-Opacity of others' hook collision line
-== 其他玩家的钩子辅助线不透明度
-
-Opacity of your own hook collision line
-== 自己的钩子辅助线不透明度
 
 Open
 == 打开
@@ -19922,9 +19922,6 @@ Width of map column in server browser
 Width of name column in server browser
 == 服务器浏览器中名称列的宽度
 
-Width of others' hook collision line
-== 其他玩家的钩子辅助线宽度
-
 Width of players column in server browser
 == 服务器浏览器中玩家列的宽度
 
@@ -19933,9 +19930,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == 服务器浏览器中类型列的宽度
-
-Width of your own hook collision line
-== 自己的钩子辅助线宽度
 
 Wiki storage is not available
 == 无法访问 Wiki 存储

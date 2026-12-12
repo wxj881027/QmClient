@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == 갈고리 충돌선
 
+Hook collision line opacity
+== 갈고리 충돌선 불투명도
+
+Hook collision line width
+== 갈고리 충돌선 너비
+
 Hook Collisions
 == 갈고리 충돌
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == 다른 팀 Tee와 이름표 불투명도
-
-Opacity of others' hook collision line
-== 다른 플레이어의 갈고리 충돌선 불투명도
-
-Opacity of your own hook collision line
-== 자신의 갈고리 충돌선 불투명도
 
 Open
 == 열기
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == 서버 브라우저에서 이름 열의 너비
 
-Width of others' hook collision line
-== 다른 플레이어의 갈고리 충돌선 너비
-
 Width of players column in server browser
 == 서버 브라우저에서 플레이어 열의 너비
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == 서버 브라우저에서 유형 열의 너비
-
-Width of your own hook collision line
-== 자신의 갈고리 충돌선 너비
 
 Wiki storage is not available
 == Wiki 저장소를 사용할 수 없습니다

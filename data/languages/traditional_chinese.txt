@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == 鉤子輔助線
 
+Hook collision line opacity
+== 鉤子輔助線不透明度
+
+Hook collision line width
+== 鉤子輔助線寬度
+
 Hook Collisions
 == 鉤子輔助線
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == 其他隊伍玩家與名牌的透明度
-
-Opacity of others' hook collision line
-== 其他玩家的鉤子輔助線不透明度
-
-Opacity of your own hook collision line
-== 自己的鉤子輔助線不透明度
 
 Open
 == 開啟
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == 伺服器瀏覽器中名稱列的寬度
 
-Width of others' hook collision line
-== 其他玩家的鉤子輔助線線寬度
-
 Width of players column in server browser
 == 伺服器瀏覽器中玩家列的寬度
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == 伺服器瀏覽器中類型列的寬度
-
-Width of your own hook collision line
-== 自己的鉤子輔助線線寬度
 
 Wiki storage is not available
 == 無法存取 Wiki 儲存空間

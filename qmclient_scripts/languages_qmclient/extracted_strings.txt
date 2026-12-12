@@ -2590,6 +2590,8 @@ Hook
 Hook attaches to ground
 Hook attaches to player
 Hook collision line
+Hook collision line opacity
+Hook collision line width
 Hook Collisions
 Hook collisions
 Hook countdown colors
@@ -3714,8 +3716,6 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 Opacity of freeze bars inside freeze
 Opacity of freeze stars inside freeze
 Opacity of other teams' tees and name plates
-Opacity of others' hook collision line
-Opacity of your own hook collision line
 Open
 Open a bind wheel by id
 Open a drive first
@@ -6638,11 +6638,9 @@ Width of friends column in server browser
 Width of latency column in server browser
 Width of map column in server browser
 Width of name column in server browser
-Width of others' hook collision line
 Width of players column in server browser
 Width of Qm clients column in server browser
 Width of type column in server browser
-Width of your own hook collision line
 Wiki storage is not available
 Window and monitor
 Windowed

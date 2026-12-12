@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == Ligne de collision de crochet
 
+Hook collision line opacity
+== Opacité de la ligne de collision de crochet
+
+Hook collision line width
+== Largeur de la ligne de collision de crochet
+
 Hook Collisions
 == Collisions de crochet
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == opacité des tees et plaques de nom des autres équipes
-
-Opacity of others' hook collision line
-== Opacité de la ligne de collision de crochet des autres joueurs
-
-Opacity of your own hook collision line
-== Opacité de sa propre ligne de collision de crochet
 
 Open
 == Ouvrir
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == Largeur de la colonne du nom dans le navigateur de serveurs
 
-Width of others' hook collision line
-== Largeur de la ligne de collision du grappin des autres
-
 Width of players column in server browser
 == Largeur de la colonne Joueurs dans le navigateur de serveurs
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == Largeur de la colonne Type dans le navigateur de serveurs
-
-Width of your own hook collision line
-== Largeur de ta propre ligne de collision du grappin
 
 Wiki storage is not available
 == Stockage du wiki indisponible

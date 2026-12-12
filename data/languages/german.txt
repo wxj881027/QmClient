@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == Haken-Kollisionslinie
 
+Hook collision line opacity
+== Deckkraft der Haken-Kollisionslinie
+
+Hook collision line width
+== Breite der Haken-Kollisionslinie
+
 Hook Collisions
 == Haken-Kollisionen
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == Deckkraft der Tees und Namensschilder anderer Teams
-
-Opacity of others' hook collision line
-== Deckkraft der Haken-Kollisionslinie anderer Spieler
-
-Opacity of your own hook collision line
-== Deckkraft der eigenen Haken-Kollisionslinie
 
 Open
 == Öffnen
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == Breite der Namensspalte im Server-Browser
 
-Width of others' hook collision line
-== Breite der Hakenkollisionslinie anderer
-
 Width of players column in server browser
 == Breite der Spielerspalte im Server-Browser
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == Breite der Typenspalte im Server-Browser
-
-Width of your own hook collision line
-== Breite der eigenen Hakenkollisionslinie
 
 Wiki storage is not available
 == Wiki-Speicher nicht verfügbar

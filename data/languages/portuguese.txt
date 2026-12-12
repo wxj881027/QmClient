@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == Linha de colisão de gancho
 
+Hook collision line opacity
+== Opacidade da linha de colisão de gancho
+
+Hook collision line width
+== Largura da linha de colisão de gancho
+
 Hook Collisions
 == Colisões de Gancho
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == Opacidade dos tees e placas de nome de outras equipas
-
-Opacity of others' hook collision line
-== Opacidade da linha de colisão de gancho de outros jogadores
-
-Opacity of your own hook collision line
-== Opacidade da própria linha de gancho
 
 Open
 == Abrir
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == Largura da coluna de nome no navegador de servidores
 
-Width of others' hook collision line
-== Largura da linha de colisão do gancho dos outros
-
 Width of players column in server browser
 == Largura da coluna de jogadores no navegador de servidores
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == Largura da coluna de tipo no navegador de servidores
-
-Width of your own hook collision line
-== Largura da tua própria linha de colisão do gancho
 
 Wiki storage is not available
 == Armazenamento do Wiki indisponível

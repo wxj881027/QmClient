@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == Линия столкновения крюка
 
+Hook collision line opacity
+== Прозрачность линии столкновения крюка
+
+Hook collision line width
+== Ширина линии столкновения крюка
+
 Hook Collisions
 == Столкновения крюка
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == Непрозрачность тии и табличек других команд
-
-Opacity of others' hook collision line
-== Прозрачность линии столкновения крюка других игроков
-
-Opacity of your own hook collision line
-== Прозрачность собственной линии столкновения крюка
 
 Open
 == Открыть
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == Ширина столбца имени в браузере серверов
 
-Width of others' hook collision line
-== Ширина линии столкновения крюка других
-
 Width of players column in server browser
 == Ширина столбца игроков в списке серверов
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == Ширина столбца типа в списке серверов
-
-Width of your own hook collision line
-== Ширина линии столкновения твоего крюка
 
 Wiki storage is not available
 == Хранилище Wiki недоступно

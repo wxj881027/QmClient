@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == フック衝突線
 
+Hook collision line opacity
+== フック衝突線の不透明度
+
+Hook collision line width
+== フック衝突線の幅
+
 Hook Collisions
 == フック衝突
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == 他チームのTeeとネームプレートの不透明度
-
-Opacity of others' hook collision line
-== 他のプレイヤーのフック衝突線の不透明度
-
-Opacity of your own hook collision line
-== 自分のフック衝突線の不透明度
 
 Open
 == 開く
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == サーバーブラウザの名前列の幅
 
-Width of others' hook collision line
-== 他のプレイヤーのフック衝突線の幅
-
 Width of players column in server browser
 == サーバーブラウザのプレイヤー列の幅
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == サーバーブラウザのタイプ列の幅
-
-Width of your own hook collision line
-== 自分のフック衝突線の幅
 
 Wiki storage is not available
 == Wiki ストレージを利用できません

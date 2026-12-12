@@ -7595,6 +7595,12 @@ Hook attaches to player
 Hook collision line
 == Kanca çarpışma çizgisi
 
+Hook collision line opacity
+== Kanca çarpışma çizgisi opaklığı
+
+Hook collision line width
+== Kanca çarpışma çizgisi genişliği
+
 Hook Collisions
 == Kanca Çarpışmaları
 
@@ -10861,12 +10867,6 @@ Opacity of freeze stars inside freeze
 
 Opacity of other teams' tees and name plates
 == Diğer takımların Tee ve isim etiketlerinin opaklığı
-
-Opacity of others' hook collision line
-== Diğer oyuncuların kanca çarpışma çizgisinin opaklığı
-
-Opacity of your own hook collision line
-== Kendi kanca çarpışma çizgisinin opaklığı
 
 Open
 == Aç
@@ -19463,9 +19463,6 @@ Width of map column in server browser
 Width of name column in server browser
 == Sunucu tarayıcısında isim sütununun genişliği
 
-Width of others' hook collision line
-== Başkalarının kanca çarpışma çizgisi genişliği
-
 Width of players column in server browser
 == Sunucu tarayıcısında oyuncu sütununun genişliği
 
@@ -19474,9 +19471,6 @@ Width of Qm clients column in server browser
 
 Width of type column in server browser
 == Sunucu tarayıcısında tür sütununun genişliği
-
-Width of your own hook collision line
-== Kendi kanca çarpışma çizgisi genişliği
 
 Wiki storage is not available
 == Wiki depolaması kullanılamıyor

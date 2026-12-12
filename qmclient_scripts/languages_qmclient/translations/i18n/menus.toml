@@ -9687,6 +9687,38 @@ turkish = "Kanca çarpışma çizgisi"
 polish = "Linia kolizji haka"
 
 [[message]]
+key = "Hook collision line opacity"
+[message.translations]
+simplified_chinese = "钩子辅助线不透明度"
+traditional_chinese = "鉤子輔助線不透明度"
+japanese = "フック衝突線の不透明度"
+korean = "갈고리 충돌선 불투명도"
+russian = "Прозрачность линии столкновения крюка"
+german = "Deckkraft der Haken-Kollisionslinie"
+spanish = "Opacidad de la línea de colisión de gancho"
+french = "Opacité de la ligne de collision de crochet"
+brazilian_portuguese = "Opacidade da linha de colisão de gancho"
+portuguese = "Opacidade da linha de colisão de gancho"
+turkish = "Kanca çarpışma çizgisi opaklığı"
+polish = "Nieprzezroczystość linii kolizji haka"
+
+[[message]]
+key = "Hook collision line width"
+[message.translations]
+simplified_chinese = "钩子辅助线宽度"
+traditional_chinese = "鉤子輔助線寬度"
+japanese = "フック衝突線の幅"
+korean = "갈고리 충돌선 너비"
+russian = "Ширина линии столкновения крюка"
+german = "Breite der Haken-Kollisionslinie"
+spanish = "Ancho de la línea de colisión de gancho"
+french = "Largeur de la ligne de collision de crochet"
+brazilian_portuguese = "Largura da linha de colisão de gancho"
+portuguese = "Largura da linha de colisão de gancho"
+turkish = "Kanca çarpışma çizgisi genişliği"
+polish = "Szerokość linii kolizji haka"
+
+[[message]]
 key = "Hook Collisions"
 [message.translations]
 simplified_chinese = "钩子辅助线"
@@ -13781,38 +13813,6 @@ brazilian_portuguese = "Opacidade das estrelas na área de congelamento"
 portuguese = "Opacidade das estrelas na zona de congelamento"
 turkish = "Donma alanındaki yıldızların opaklığı"
 polish = "Nieprzezroczystość gwiazd w strefie zamrożenia"
-
-[[message]]
-key = "Opacity of others' hook collision line"
-[message.translations]
-simplified_chinese = "其他玩家的钩子辅助线不透明度"
-traditional_chinese = "其他玩家的鉤子輔助線不透明度"
-japanese = "他のプレイヤーのフック衝突線の不透明度"
-korean = "다른 플레이어의 갈고리 충돌선 불투명도"
-russian = "Прозрачность линии столкновения крюка других игроков"
-german = "Deckkraft der Haken-Kollisionslinie anderer Spieler"
-spanish = "Opacidad de la línea de colisión de gancho de otros jugadores"
-french = "Opacité de la ligne de collision de crochet des autres joueurs"
-brazilian_portuguese = "Opacidade da linha de colisão de gancho de outros jogadores"
-portuguese = "Opacidade da linha de colisão de gancho de outros jogadores"
-turkish = "Diğer oyuncuların kanca çarpışma çizgisinin opaklığı"
-polish = "Nieprzezroczystość linii kolizji haka innych graczy"
-
-[[message]]
-key = "Opacity of your own hook collision line"
-[message.translations]
-simplified_chinese = "自己的钩子辅助线不透明度"
-traditional_chinese = "自己的鉤子輔助線不透明度"
-japanese = "自分のフック衝突線の不透明度"
-korean = "자신의 갈고리 충돌선 불투명도"
-russian = "Прозрачность собственной линии столкновения крюка"
-german = "Deckkraft der eigenen Haken-Kollisionslinie"
-spanish = "Opacidad de la línea de colisión de gancho propia"
-french = "Opacité de sa propre ligne de collision de crochet"
-brazilian_portuguese = "Opacidade da própria linha de colisão de gancho"
-portuguese = "Opacidade da própria linha de gancho"
-turkish = "Kendi kanca çarpışma çizgisinin opaklığı"
-polish = "Nieprzezroczystość własnej linii kolizji haka"
 
 [[message]]
 key = "Open map editor"
@@ -24279,22 +24279,6 @@ turkish = "Sunucu tarayıcısında isim sütununun genişliği"
 polish = "Szerokość kolumny nazwy w przeglądarce serwerów"
 
 [[message]]
-key = "Width of others' hook collision line"
-[message.translations]
-simplified_chinese = "其他玩家的钩子辅助线宽度"
-traditional_chinese = "其他玩家的鉤子輔助線線寬度"
-japanese = "他のプレイヤーのフック衝突線の幅"
-korean = "다른 플레이어의 갈고리 충돌선 너비"
-russian = "Ширина линии столкновения крюка других"
-german = "Breite der Hakenkollisionslinie anderer"
-spanish = "Ancho de la línea de colisión del gancho de otros"
-french = "Largeur de la ligne de collision du grappin des autres"
-brazilian_portuguese = "Largura da linha de colisão do gancho dos outros"
-portuguese = "Largura da linha de colisão do gancho dos outros"
-turkish = "Başkalarının kanca çarpışma çizgisi genişliği"
-polish = "Szerokość linii kolizji haka innych graczy"
-
-[[message]]
 key = "Width of players column in server browser"
 [message.translations]
 simplified_chinese = "服务器浏览器中玩家列的宽度"
@@ -24341,22 +24325,6 @@ brazilian_portuguese = "Largura da coluna de tipo no navegador de servidores"
 portuguese = "Largura da coluna de tipo no navegador de servidores"
 turkish = "Sunucu tarayıcısında tür sütununun genişliği"
 polish = "Szerokość kolumny typu w przeglądarce serwerów"
-
-[[message]]
-key = "Width of your own hook collision line"
-[message.translations]
-simplified_chinese = "自己的钩子辅助线宽度"
-traditional_chinese = "自己的鉤子輔助線線寬度"
-japanese = "自分のフック衝突線の幅"
-korean = "자신의 갈고리 충돌선 너비"
-russian = "Ширина линии столкновения твоего крюка"
-german = "Breite der eigenen Hakenkollisionslinie"
-spanish = "Ancho de tu propia línea de colisión del gancho"
-french = "Largeur de ta propre ligne de collision du grappin"
-brazilian_portuguese = "Largura da sua própria linha de colisão do gancho"
-portuguese = "Largura da tua própria linha de colisão do gancho"
-turkish = "Kendi kanca çarpışma çizgisi genişliği"
-polish = "Szerokość linii kolizji własnego haka"
 
 [[message]]
 key = "Windowed"
