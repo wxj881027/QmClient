@@ -23,7 +23,7 @@ namespace
 	{
 		EQmIcon m_Icon = EQmIcon::BOOKMARK;
 		const char *m_pFallback = FontIcons::FONT_ICON_BOOKMARK;
-		ColorRGBA m_Color = ui_token::color::NUMBER_ACCENT_DEEP;
+		ColorRGBA m_Color = ui_token::finish_summary::NUMBER_ACCENT_DEEP;
 		char m_aText[640] = {};
 	};
 
