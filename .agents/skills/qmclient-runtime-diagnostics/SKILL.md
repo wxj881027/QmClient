@@ -41,7 +41,7 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast 
 
 ## 压力负载：demo 回放与配置 A/B
 
-- `--demo-fixture` 回放仓内夹具 `qmclient_scripts/integration/fixtures/pumpl_stress.demo`（实录对局，tick 为服务端 50Hz 快照流，播放即真实帧负载；无需另录）。限制：该录像视野内通常只有 1 个 Tee 活动，实体密集段的渲染开销测不出来；要测多 Tee 需另录一段多人同屏的 demo 入夹具。
+- `--demo-fixture` 回放仓内夹具 `qmclient_scripts/integration/fixtures/pumpl_stress.demo`（实录对局在 t+40s 关键帧处字节裁剪的尾段约 20s，服务端 50Hz 快照流，播放即真实帧负载；溯源见同目录 README）。裁剪验证法：按 chunk 格式数到目标 tick 的关键帧、截字节、更新头部长度字段（BE），已实测可播。该段视野内 3+ Tee 同屏（45s 处抓帧确认）；仍非满员对局，要更重负载另录同样方法裁首段入夹具。
 - `--set KEY=VALUE` 可重复，用于逐项 A/B：`cl_default_zoom`（zoom 档位，0–20）、`cl_smooth_zoom_time`、`cl_text_entities`（实体文字层）、`cl_background_show_tiles_layers`（背景瓦片）、`cl_showhud*`、`cl_antiping*` 预测族。"实体层自渲染"无现成总开关，属渲染路径属性，用 RenderDoc 帧结构判定而非配置 A/B。
 - demo 回放自带内嵌地图快照，不依赖服务器地图；录像里的 HUD/键盘叠加层（录制方客户端设置）也会进画面，A/B 时注意别把录制方残留当被测变量。
 
