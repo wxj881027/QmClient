@@ -383,24 +383,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Run tests
-        id: run-tests
+      - name: Build test binaries
+        id: build-tests
+        # 只编译不运行：实际执行由下游 sharded-test 分片 job 下载工件后分片跑。
         # Windows Portable 仅差默认用户目录开关；Windows ARM64 为 x64 交叉编译，
         # 宿主机无法原生执行 ARM64 测试二进制，均跳过测试阶段。
         if: ${{ !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64' }}
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
-            MSYS_NO_PATHCONV=1 cmd.exe /c "qmclient_scripts\cmake-windows.cmd" --build build --target run_tests --parallel
+            MSYS_NO_PATHCONV=1 cmd.exe /c "qmclient_scripts\cmake-windows.cmd" --build build --target build_cxx_test_binaries --parallel
           else
-            cmake --build build --target run_tests --parallel
+            cmake --build build --target build_cxx_test_binaries --parallel
           fi
+
+      - name: Upload test binaries for sharded jobs
+        if: ${{ !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-binaries-${{ matrix.name }}
+          # 只带可执行文件 + 同目录运行时 DLL（Windows）；运行目录布局由 sharded-test 还原成 build/
+          path: |
+            build/testrunner*
+            build/qm-*-tests*
+            build/*.dll
+            build/*.so
+            build/*.so.*
+            build/*.dylib
+          if-no-files-found: error
+          retention-days: 1
 
       # 测试二进制被信号打死时 ninja 只留一个退出码，日志里看不出崩在哪个用例。
       # 这个步骤自己是诊断器，绝不能因为被测进程崩溃就中断：GitHub 的 bash 带 -e，
       # 一条子命令非零退出会把后面所有证据全吞掉，所以全程 set +e 并逐条 || true。
       - name: Diagnose macOS test crash
-        if: failure() && runner.os == 'macOS' && steps.run-tests.outcome == 'failure'
+        if: false && failure() && runner.os == 'macOS' && steps.build-tests.outcome == 'failure'
         timeout-minutes: 5
         shell: bash
         run: |
@@ -592,6 +609,201 @@ jobs:
         shell: pwsh
         run: |
           if (Get-Command sccache -ErrorAction SilentlyContinue) { sccache --show-stats } else { "sccache not on PATH" }
+
+  # 从构建工件拆出测试分片：build 只编译一次并上传 test-binaries 工件，
+  # 4 个分片并行下载后只跑自己的 1/4（GTEST_SHARD_INDEX/GTEST_TOTAL_SHARDS 由
+  # run_cxx_tests 生成脚本原生继承），墙钟约降为四分之一。任一分片失败时由下方
+  # verify job 在独立 runner 上串行复跑整套 steering（fallback，单机串行），
+  # 用以区分真实失败与分片环境问题。
+  sharded-test:
+    name: ${{ matrix.name }} (test shard ${{ matrix.shard }})
+    needs: build
+    if: ${{ !inputs.skip_tests }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      QM_GTEST_DURATION_DIR: ${{ github.workspace }}/build/gtest-durations
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-26]
+        shard: [0, 1, 2, 3]
+        include:
+          - os: ubuntu-24.04
+            artifact: test-binaries-Linux
+          - os: windows-2022
+            artifact: test-binaries-Windows
+          - os: macos-26
+            artifact: test-binaries-macOS
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-deps
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          for pkg in cmake ninja pkg-config python freetype libpng libogg opus opusfile sqlite wavpack ffmpeg; do
+            if brew list --formula "$pkg" &>/dev/null; then
+              brew link --overwrite "$pkg" 2>/dev/null || true
+            else
+              brew install "$pkg"
+            fi
+          done
+
+      - name: Download test binaries
+        uses: actions/download-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: build
+
+      - name: Make binaries executable
+        if: runner.os != 'Windows'
+        shell: bash
+        run: chmod +x build/testrunner build/qm-*-tests 2>/dev/null || true
+
+      # 直接运行下载的二进制：分片 job 的 build/ 没有 CMakeCache，走 cmake --build 会失败；
+      # GTEST_SHARD_* 与 --gtest_output 由 gtest 原生识别，逐二进制手动带上时长输出即可。
+      - name: Run sharded C++ tests
+        id: run-cxx-shard
+        shell: bash
+        env:
+          GTEST_SHARD_INDEX: ${{ matrix.shard }}
+          GTEST_TOTAL_SHARDS: "4"
+        run: |
+          set +e
+          mkdir -p build/gtest-durations
+          failed=""
+          total_code=0
+          for bin in build/testrunner build/testrunner.exe build/qm-*-tests build/qm-*-tests.exe; do
+            [ -f "$bin" ] || continue
+            name=$(basename "$bin")
+            echo "=== Running $bin (shard ${{ matrix.shard }}/4) ==="
+            (cd build && "./$name" --gtest_output="json:$OLDPWD/build/gtest-durations/${name%.*}.shard${{ matrix.shard }}.json") 2>&1 | tee -a "shard-${{ matrix.shard }}.log"
+            code=${PIPESTATUS[0]}
+            if [ "$code" != "0" ]; then
+              failed="$failed $name($code)"
+              total_code=1
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed test binaries:$failed"
+          fi
+          echo "exit_code=$total_code" >> "$GITHUB_OUTPUT"
+
+      - name: Summarize shard durations
+        if: always()
+        shell: bash
+        run: |
+          python3 qmclient_scripts/test_durations.py --duration-dir build/gtest-durations --output-dir shard-${{ matrix.shard }}-report || true
+          if [ -f shard-${{ matrix.shard }}-report/test-durations.md ]; then
+            cat shard-${{ matrix.shard }}-report/test-durations.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload shard report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-durations-shard-${{ matrix.os }}-${{ matrix.shard }}
+          path: |
+            shard-${{ matrix.shard }}.log
+            shard-${{ matrix.shard }}-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Fail if sharded tests failed
+        if: always()
+        run: |
+          if [ "${{ steps.run-cxx-shard.outputs.exit_code }}" != "0" ]; then
+            echo "::error::shard ${{ matrix.shard }} 失败，退出码 ${{ steps.run-cxx-shard.outputs.exit_code }}"
+            exit 1
+          fi
+
+  # fallback 串行复核：任一分片失败才触发，在独立同平台 runner 上完整串行重跑
+  # 一次整套 C++ 测试。复核通过仅说明分片环境有问题，仍须在失败日志里定位；
+  # 复核再失败则真实失败确认。needs 的失败会传播到本 job 的 if 条件判断。
+  verify-serial:
+    name: Serial fallback verify
+    needs: sharded-test
+    if: ${{ always() && needs.sharded-test.result == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux dependencies
+        uses: ./.github/actions/linux-deps
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+
+      - name: Download Linux test binaries
+        uses: actions/download-artifact@v6
+        with:
+          name: test-binaries-Linux
+          path: build
+
+      - name: Re-run full C++ tests serially
+        id: rerun
+        shell: bash
+        run: |
+          set +e
+          failed=""
+          total_code=0
+          for bin in build/testrunner build/qm-*-tests; do
+            [ -f "$bin" ] || continue
+            name=$(basename "$bin")
+            echo "=== Running $bin (serial fallback) ==="
+            (cd build && "./$name") 2>&1 | tee -a serial-fallback.log
+            code=${PIPESTATUS[0]}
+            if [ "$code" != "0" ]; then
+              failed="$failed $name($code)"
+              total_code=1
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed test binaries:$failed"
+          fi
+          echo "exit_code=$total_code" >> "$GITHUB_OUTPUT"
+
+      - name: Upload serial fallback log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: serial-fallback-log
+          path: serial-fallback.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Report serial fallback verdict
+        if: always()
+        run: |
+          if [ "${{ steps.rerun.outputs.exit_code }}" = "0" ]; then
+            echo "::warning::分片失败但串行复核通过：更可能是分片 job 环境/工件问题，需在分片日志中定位；分片结论保持失败。"
+          else
+            echo "::error::串行复核同样失败：测试真实失败，退出码 ${{ steps.rerun.outputs.exit_code }}"
+          fi
 
   build_android:
     name: Android

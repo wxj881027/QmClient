@@ -199,6 +199,18 @@ option(QM_STRICT_WARNINGS "Treat compiler warnings as errors" OFF)
 option(QMCLIENT_PORTABLE "Build a dedicated Windows portable client defaulting to executable-relative profile" OFF)
 option(QMCLIENT_TEST_STORAGE "Enable isolated storage in a non-release test client" OFF)
 option(QMCLIENT_CANDIDATE_BUILD "Mark this build as a manual preview candidate using a formal X.Y version" OFF)
+option(QMCLIENT_ENABLE_COVERAGE "Instrument C/C++ with source coverage (Clang: -fprofile-instr-generate/-fcoverage-mapping, GNU: --coverage); only for dedicated coverage builds, never for shipped binaries" OFF)
+if(QMCLIENT_ENABLE_COVERAGE)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    add_compile_options(-fprofile-instr-generate -fcoverage-mapping)
+    add_link_options(-fprofile-instr-generate)
+  elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options(--coverage)
+    add_link_options(--coverage)
+  else()
+    message(FATAL_ERROR "QMCLIENT_ENABLE_COVERAGE 仅支持 Clang 或 GNU 编译器，当前为 ${CMAKE_CXX_COMPILER_ID}；请用独立构建目录并参见 .github/workflows/coverage.yml")
+  endif()
+endif()
 if((QMCLIENT_PORTABLE OR QMCLIENT_TEST_STORAGE) AND NOT TARGET_OS STREQUAL "windows")
   message(FATAL_ERROR "QmClient dedicated storage builds currently require Windows")
 endif()
@@ -7107,6 +7119,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     list(APPEND TARGETS_OWN qm-tsf-allocation-tests)
     list(APPEND TARGETS_LINK qm-tsf-allocation-tests)
     add_test(NAME qm-tsf-allocation-tests COMMAND $<TARGET_FILE:qm-tsf-allocation-tests>)
+    set_tests_properties(qm-tsf-allocation-tests PROPERTIES LABELS cxx)
   endif()
 
   if(QM_GTEST_MAIN_TARGET AND TARGET_OS STREQUAL "windows")
@@ -7204,10 +7217,17 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     list(APPEND TARGETS_OWN qm-nmt-tests)
     enable_testing()
     add_test(NAME qm-nmt-tests COMMAND $<TARGET_FILE:qm-nmt-tests>)
+    set_tests_properties(qm-nmt-tests PROPERTIES LABELS cxx)
   endif()
 
   list(APPEND TARGETS_OWN ${TARGET_TESTRUNNER})
   list(APPEND TARGETS_LINK ${TARGET_TESTRUNNER})
+  # 全部测试二进制都注册成独立 CTest 用例：ctest 可逐二进制并行调度（run_cxx_tests_parallel），
+  # 而 run_cxx_tests 仍是逐个串行跑完所有失败点的权威入口。enable_testing 此前只在 Windows
+  # 的 qm-nmt 分支里调用，别的平台没有 CTestTestfile，这里统一打开。
+  enable_testing()
+  add_test(NAME testrunner COMMAND $<TARGET_FILE:${TARGET_TESTRUNNER}>)
+  set_tests_properties(testrunner PROPERTIES LABELS cxx)
 
   if(FREETYPE_FOUND)
     add_executable(qm-ui-popup-tests EXCLUDE_FROM_ALL
@@ -7478,6 +7498,7 @@ src/game/client/components/settings_runtime_cache.cpp
     list(APPEND TARGETS_OWN qm-ui-popup-tests)
     list(APPEND TARGETS_LINK qm-ui-popup-tests)
     add_test(NAME qm-ui-popup-tests COMMAND $<TARGET_FILE:qm-ui-popup-tests>)
+    set_tests_properties(qm-ui-popup-tests PROPERTIES LABELS cxx)
   endif()
 
   if(TARGET_OS STREQUAL "windows" OR TARGET_OS STREQUAL "linux" OR TARGET_OS STREQUAL "mac")
@@ -7496,6 +7517,7 @@ src/game/client/components/settings_runtime_cache.cpp
     list(APPEND TARGETS_OWN qm-script-allocation-tests)
     list(APPEND TARGETS_LINK qm-script-allocation-tests)
     add_test(NAME qm-script-allocation-tests COMMAND $<TARGET_FILE:qm-script-allocation-tests>)
+    set_tests_properties(qm-script-allocation-tests PROPERTIES LABELS cxx)
   endif()
 
   if(CLIENT)
@@ -7717,6 +7739,7 @@ src/game/client/components/settings_runtime_cache.cpp
     list(APPEND TARGETS_OWN qm-prediction-tests)
     list(APPEND TARGETS_LINK qm-prediction-tests)
     add_test(NAME qm-prediction-tests COMMAND $<TARGET_FILE:qm-prediction-tests>)
+    set_tests_properties(qm-prediction-tests PROPERTIES LABELS cxx)
   endif()
 
   # 独立测试目标也进入日常 C++ gate，避免只有注册却从未执行。
@@ -7749,7 +7772,22 @@ src/game/client/components/settings_runtime_cache.cpp
 "set(Failed \"\")
 foreach(Binary IN ITEMS ${QM_CXX_TEST_BINARIES})
   message(STATUS \"Running \${Binary}\")
-  execute_process(COMMAND \"\${Binary}\" RESULT_VARIABLE Result)
+  get_filename_component(BinaryName \"\${Binary}\" NAME_WE)
+  set(BinaryArgs \"\${Binary}\")
+  # 分片透传（GTEST_SHARD_INDEX/GTEST_TOTAL_SHARDS，gtest 官方分片变量名）：环境变量由 execute_process 原生继承，
+  # 每个二进制只跑自己负责的子集，CI 矩阵分片据此并行。
+  # 时长输出：设置 QM_GTEST_DURATION_DIR 时追加 --gtest_output=json:<目录>/<二进制>.json，
+  # 分片运行时带分片下标防覆盖，供 qmclient_scripts/test_durations.py 汇总（等价 GTEST_OUTPUT）。
+  if(DEFINED ENV{QM_GTEST_DURATION_DIR} AND NOT \"\$ENV{QM_GTEST_DURATION_DIR}\" STREQUAL \"\")
+    file(MAKE_DIRECTORY \"\$ENV{QM_GTEST_DURATION_DIR}\")
+    set(DurationFile \"\$ENV{QM_GTEST_DURATION_DIR}/\${BinaryName}\")
+    if(DEFINED ENV{GTEST_SHARD_INDEX} AND NOT \"\$ENV{GTEST_SHARD_INDEX}\" STREQUAL \"\")
+      string(APPEND DurationFile \".shard\$ENV{GTEST_SHARD_INDEX}\")
+    endif()
+    string(APPEND DurationFile \".json\")
+    list(APPEND BinaryArgs \"--gtest_output=json:\${DurationFile}\")
+  endif()
+  execute_process(COMMAND \${BinaryArgs} RESULT_VARIABLE Result)
   if(NOT Result EQUAL 0)
     # 崩溃的测试二进制只留下退出码，日志里看不出是被信号打死还是断言失败。
     message(STATUS \"Test binary failed: \${Binary} (exit code \${Result})\")
@@ -7763,6 +7801,26 @@ endif()
   add_custom_target(run_cxx_tests
     COMMAND ${CMAKE_COMMAND} -P ${QM_CXX_TEST_SCRIPT}
     COMMENT Running unit tests
+    DEPENDS ${CXX_TEST_DEPENDS}
+    WORKING_DIRECTORY ${PROJECT_BINARY_DIR}
+    USES_TERMINAL
+  )
+  # CTest 并行入口：6 个测试二进制各是一条 CTest 用例，-j 并行调度省的是二进制之间
+  # 串行等待的墙钟；单个 testrunner 内部仍保持串行（分片见生成脚本）。并行度可用环境变量
+  # QM_CXX_TEST_JOBS 覆盖，默认 6。同一构建目录内只通过这一个目标并行，不与其他
+  # 构建/测试目标同时跑（见 scripts_overview 的串行约束）。
+  if(DEFINED ENV{QM_CXX_TEST_JOBS} AND NOT "$ENV{QM_CXX_TEST_JOBS}" STREQUAL "")
+    set(QM_CXX_TEST_JOBS "$ENV{QM_CXX_TEST_JOBS}")
+  else()
+    set(QM_CXX_TEST_JOBS 6)
+  endif()
+  # 纯构建入口：只编译全部测试二进制、不运行。Release CI 的构建腿用它产出工件，
+  # 实际运行由下游分片 job 下载二进制后分片执行，避免"构建腿串行全跑一遍 +
+  # 分片再跑一遍"的双倍成本。
+  add_custom_target(build_cxx_test_binaries DEPENDS ${CXX_TEST_DEPENDS})
+  add_custom_target(run_cxx_tests_parallel
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR} ${CMAKE_CTEST_COMMAND} --output-on-failure -j ${QM_CXX_TEST_JOBS} -L cxx
+    COMMENT "Running C++ tests in parallel via CTest"
     DEPENDS ${CXX_TEST_DEPENDS}
     WORKING_DIRECTORY ${PROJECT_BINARY_DIR}
     USES_TERMINAL

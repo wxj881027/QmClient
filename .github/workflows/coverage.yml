@@ -1,0 +1,140 @@
+name: C++ Coverage Report
+
+# 只产出报告、不拦截合并：先让 line/function/region 覆盖率可知（口径见
+# qmclient_scripts/coverage_report.py 文件头），下限阈值以后再议。
+# 与构建矩阵分离：Debug + Clang 源级插桩全量编译成本高，故按变更分类仅
+# 在运行时代码变化、推送 main/master 或手动触发时运行。
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  merge_group:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Classify Changes
+    runs-on: ubuntu-latest
+    outputs:
+      runtime_changed: ${{ steps.changed.outputs.runtime_changed }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+
+    - name: Classify changed paths
+      id: changed
+      run: python3 qmclient_scripts/gate/tools/ci_changed_paths.py
+
+  coverage:
+    name: Build, test and report coverage
+    needs: changes
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'push' || needs.changes.outputs.runtime_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_HTTP_MULTIPLEXING: false
+      SDL_AUDIO_DRIVER: dummy
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
+      with:
+        submodules: recursive
+        fetch-depth: 0
+
+    - name: Prepare Linux
+      uses: ./.github/actions/linux-deps
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+
+    - name: Configure with coverage instrumentation
+      run: |
+        set -o pipefail
+        mkdir -p coverage-build/coverage
+        cd coverage-build
+        export CC=clang
+        export CXX=clang++
+        cmake -G Ninja \
+          -DCMAKE_BUILD_TYPE=Debug \
+          -DHEADLESS_CLIENT=ON \
+          -DVULKAN=OFF \
+          -DDOWNLOAD_GTEST=ON \
+          -DDEV=ON \
+          -DIPO=OFF \
+          -DQMCLIENT_ENABLE_COVERAGE=ON \
+          .. 2>&1 | tee ../coverage-configure.log
+
+    - name: Build and run C++ tests under instrumentation
+      continue-on-error: true
+      id: run-tests
+      run: |
+        set -o pipefail
+        cd coverage-build
+        export LLVM_PROFILE_FILE="$PWD/coverage/coverage-%p.profraw"
+        set +e
+        cmake --build . --config Debug --target run_cxx_tests 2>&1 | tee ../coverage-tests.log
+        test_result=$?
+        set -e
+        echo "exit_code=$test_result" >> "$GITHUB_OUTPUT"
+
+    - name: Generate coverage report
+      if: always()
+      run: |
+        set -o pipefail
+        python3 qmclient_scripts/coverage_report.py \
+          --build-dir coverage-build \
+          --profile-dir coverage-build/coverage \
+          --output-dir coverage-report 2>&1 | tee coverage-report.log
+        bins=$(find coverage-build -maxdepth 1 -type f \( -name testrunner -o -name 'qm-*-tests' \) | sort)
+        llvm-cov export -format=lcov \
+          -instr-profile coverage-report/default.profdata \
+          $bins > coverage-report/coverage.lcov 2>&1 \
+          || echo "::warning::lcov 导出失败，仅保留 summary JSON/Markdown"
+
+    - name: Upload coverage report
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: coverage-report
+        path: |
+          coverage-report/coverage-summary.json
+          coverage-report/coverage.md
+          coverage-report/coverage.lcov
+        if-no-files-found: ignore
+        retention-days: 30
+
+    - name: Summarize coverage
+      if: always()
+      run: |
+        if [ -f coverage-report/coverage.md ]; then
+          cat coverage-report/coverage.md >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "覆盖率报告未生成，见 coverage-report.log / coverage-tests.log" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Fail if tests or report generation failed
+      if: always()
+      run: |
+        failed=false
+        if [ "${{ steps.run-tests.outputs.exit_code }}" != "0" ]; then
+          echo "::error::run_cxx_tests 退出码 ${{ steps.run-tests.outputs.exit_code }}"
+          failed=true
+        fi
+        if [ ! -f coverage-report/coverage-summary.json ]; then
+          echo "::error::覆盖率报告未生成"
+          failed=true
+        fi
+        if [ "$failed" = true ]; then
+          exit 1
+        fi

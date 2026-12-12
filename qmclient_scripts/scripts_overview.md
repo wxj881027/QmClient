@@ -113,7 +113,17 @@ python qmclient_scripts/test_inventory.py
 python qmclient_scripts/test_inventory.py --json > tmp/test-inventory.json
 ```
 
-其中 `python_unit_files` / `python_unit_cases` 只统计单元脚本，`python_integration_files` / `python_integration_cases` 单独统计 `qmclient_scripts/integration/test*.py`；`process_smoke_runners` 表示真实进程 runner 数量，`process_smoke_scenarios` 表示 runner 注册的场景数量；`e2e_scenarios` 只统计独立的完整端到端场景，不能用 smoke 数量替代。该统计按文件命名和测试目录划分层级，源码合同引用与运行时行为必须结合人工审查；统计结果不能替代 line、function 或 branch coverage 报告。
+其中 `python_unit_files` / `python_unit_cases` 只统计单元脚本，`python_integration_files` / `python_integration_cases` 单独统计 `qmclient_scripts/integration/test*.py`；`process_smoke_runners` 表示真实进程 runner 数量，`process_smoke_scenarios` 表示 runner 注册的场景数量；`e2e_scenarios` 只统计独立的完整端到端场景，不能用 smoke 数量替代。该统计按文件命名和测试目录划分层级，源码合同引用与运行时行为必须结合人工审查；统计结果不能替代覆盖率报告。单个测试文件行数上限与单 suite 用例上限在同一库存中以 `oversized_cpp_files` / `suite_violations` 报告，并由 gate 的测试结构检查以 FAIL 拦截（阈值常量见 `test_inventory.py`）。
+
+C++ 覆盖率报告（Clang 源级插桩，CI 入口 `.github/workflows/coverage.yml`）：
+
+```text
+python3 qmclient_scripts/coverage_report.py --build-dir <build> --profile-dir <build>/coverage --output-dir tmp/coverage-report
+```
+
+该报告只统计仓库 `src/`（排除 `src/test/`）下被测试二进制编译过的实现文件，给出 line/function 与 region（近似 branch）比例及未覆盖行最多的文件；不含 Rust 与未运行二进制，不设阈值拦截。
+
+命令输出精简口径（agent 上下文友好）：gate 的 `runner.run` 对返回值与控制台都设统一上限（默认 12000 字符，`QM_GATE_OUTPUT_LIMIT` 可覆盖），超出时完整原文写入 `tmp/gate-output/`（或 `QM_GATE_OUTPUT_DIR`），控制台与汇总清单里只保留首尾片段加 `完整输出已保存至: <路径>` 指针；`ResultCollector.write_summary` 的清单预览据此保留指针行。手动编译/测试时把完整输出重定向到 `tmp/` 下日志，再用 `python qmclient_scripts/build_summary.py --log tmp/<log>` 生成摘要（错误/警告原行保留、例行进度折叠、编译器包含文件提示丢弃、末尾给出原文路径），需要细节时按路径回读原文，不要把整份日志贴回上下文。
 
 QmClient 真实进程 smoke/E2E（需要已构建的 `DDNet` 与 `DDNet-Server`）可按场景运行：
 
@@ -273,7 +283,15 @@ python3 qmclient_scripts/gate/tools/refresh_allowlist.py --report tmp/check-gate
 - 严格调试检查目录默认是 `cmake-build-debug` / `cmake-build-analyze`
 - Windows 默认通过 `qmclient_scripts/cmake-windows.cmd` 进入 CMake
 - 在 Windows 宿主上验证 Linux 构建时，推荐通过 WSL Ubuntu + GCC/G++ + CMake + Ninja 走原生 Linux 口径，并使用独立目录（例如 `cmake-build-linux-release`），不要复用 Windows 的 `cmake-build-fast`
-- 同一 build 目录里的 `game-client`、`testrunner`、`run_cxx_tests`、`run_rust_tests`、`package_default` 必须串行执行，不要并行调度；并行验证只能通过拆分到不同 build 目录实现
+- 同一 build 目录里的 `game-client`、`testrunner`、`run_cxx_tests`、`run_rust_tests`、`package_default` 必须串行执行，不要并行调度；例外仅限测试内部并行：`run_cxx_tests_parallel` 用逐二进制注册的 CTest 集并行调度 6 个测试二进制，`run_cxx_tests` 支持通过 `GTEST_SHARD_INDEX`/`GTEST_TOTAL_SHARDS` 环境变量分片透传、通过 `QM_GTEST_DURATION_DIR` 开启逐用例 JSON 时长输出；并行验证只能通过拆分到不同 build 目录实现
+
+测试运行时优化入口（与源码卫生串行约束的边界）：
+
+```text
+- CTest 并行：cmake --build <build> --target run_cxx_tests_parallel（QM_CXX_TEST_JOBS 覆盖并行度，默认 6）
+- 分片：GTEST_SHARD_INDEX=0 GTEST_TOTAL_SHARDS=4 的环境下任一测试二进制只跑自己负责的子集（轮询分发）；Release CI 的 `build.yml` 已按「构建一次上传工件 → 4 分片并行下载运行 → 任一分片失败时独立 runner 串行复核（verify-serial）」拆分，本地仍用 `run_cxx_tests` 串行入口或 `run_cxx_tests_parallel`
+- 时长报告：QM_GTEST_DURATION_DIR=<dir> 下运行 run_cxx_tests 收集逐二进制 JSON，python qmclient_scripts/test_durations.py --duration-dir <dir> 汇总最慢用例/suite
+```
 
 ### 结果分类
 
