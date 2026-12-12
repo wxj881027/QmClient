@@ -2,6 +2,7 @@
 
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/render.h>
+#include <game/client/ui_rect.h>
 
 #include <new>
 #include <stdexcept>
@@ -243,7 +244,21 @@ namespace QmMusicLyrics
 		// 新行沿用缩放起手时的字形密度，实际绘制仍逐帧跟随镜头。
 		if(!Zooming || m_BakeZoom <= 0.0f)
 			m_BakeZoom = Zoom;
-		Graphics.MapScreenToGameInterface(0.0f, 0.0f, m_BakeZoom);
+		const CUIRect *pPreview = Pass.m_pPreview;
+		if(pPreview)
+		{
+			// 预览沿用世界文字的字号、逐字遮罩和粒子。把卡片中心映射到原点，留出题头和浮动空间。
+			constexpr float Width = world_lyrics::LINE_WIDTH + 2.0f * world_lyrics::CULL_PADDING;
+			constexpr float Height = world_lyrics::MAIN_SIZE + world_lyrics::TRANSLATION_SIZE + world_lyrics::ROW_GAP +
+						 world_lyrics::TITLE_SIZE + world_lyrics::TITLE_GAP + 2.0f * world_lyrics::ENTER_LIFT;
+			const float Scale = std::min(pPreview->w / Width, pPreview->h / Height);
+			if(Scale <= 0.0f)
+				return;
+			const vec2 Center = pPreview->Center();
+			Graphics.MapScreen((X0 - Center.x) / Scale, (Y0 - Center.y) / Scale, (X1 - Center.x) / Scale, (Y1 - Center.y) / Scale);
+		}
+		else
+			Graphics.MapScreenToGameInterface(0.0f, 0.0f, m_BakeZoom);
 
 		CWorldLyricStack::TBounds aBounds;
 		std::array<float, CWorldLyricsState::SLOT_COUNT> aAlphas{};
@@ -270,8 +285,8 @@ namespace QmMusicLyrics
 			for(size_t Index = 0; Index < aRows.size(); ++Index)
 			{
 				auto &Row = aRows[Index];
-				const auto Text = Line.m_Active ? std::string_view(Line.m_aRows[Index]) : std::string_view();
-				PrepareRow(TextRender, Row, Text, Index == 0 ? world_lyrics::MAIN_SIZE : world_lyrics::TRANSLATION_SIZE, Index == 0);
+				const auto Text = Line.m_Active && (!pPreview || Age == 0) ? std::string_view(Line.m_aRows[Index]) : std::string_view();
+				PrepareRow(TextRender, Row, Text, Index == 0 ? world_lyrics::MAIN_SIZE : world_lyrics::TRANSLATION_SIZE, Index == 0, pPreview != nullptr);
 				if(Row.m_Initialized)
 				{
 					Height += Row.m_Size.y;
@@ -288,7 +303,8 @@ namespace QmMusicLyrics
 			const float Extra = Age == 0 ? HeadingHeight : 0.0f;
 			if(Extra > 0.0f)
 				Width = std::max(Width, m_aHeading[0].m_Size.x + (m_aHeading[1].m_Initialized ? m_aHeading[1].m_Size.x + world_lyrics::TITLE_GAP : 0.0f));
-			aBounds[Age] = {Visual.m_Position - vec2(0.0f, Extra * 0.5f), vec2(Width, Height + Extra), Line.m_Serial};
+			const vec2 Center = pPreview ? Visual.m_Position - Line.m_Anchor - vec2(Line.m_Stagger, 0.0f) : Visual.m_Position - vec2(0.0f, Extra * 0.5f);
+			aBounds[Age] = {Center, vec2(Width, Height + Extra), Line.m_Serial};
 		}
 		m_Stack.Update(aBounds, Now);
 		if(HeadingHeight > 0.0f && aBounds[0].m_Serial != 0)
@@ -298,7 +314,8 @@ namespace QmMusicLyrics
 			m_HasHeadingPosition = true;
 		}
 
-		Graphics.MapScreenToGameInterface(Camera.x, Camera.y, Zoom);
+		if(!pPreview)
+			Graphics.MapScreenToGameInterface(Camera.x, Camera.y, Zoom);
 		float Left, Top, Right, Bottom;
 		Graphics.GetScreen(&Left, &Top, &Right, &Bottom);
 		const auto Palette = State.Palette(Now);

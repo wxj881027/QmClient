@@ -6539,12 +6539,12 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 
 		if(!Item.m_Visible)
 			continue;
-		// 自带主题说明各自的功能；玩家目录里的 png/map 不挂气泡，
+		// 自带主题说明各自的功能；玩家目录里的自定义主题不挂气泡，
 		// 避免所有行都回落到同一条“菜单中的背景图”配置说明。
 		if(const char *pTooltip = ThemeTooltipText(Theme))
 			GameClient()->m_Tooltips.DoToolTip(&Theme.m_Name, &Item.m_Rect, pTooltip);
 
-		const std::string Name = ThemeDisplayName(Theme.m_Name.c_str(), Theme.m_IsBundled, Theme.m_IsImage);
+		const std::string Name = ThemeDisplayName(Theme.m_Name.c_str(), Theme.m_IsBundled, Theme.m_FileType);
 		// 行内容一律排在 m_ContentRect：胶囊行会按字号让出左右内边距，并给覆盖式滚动条
 		// 那一列再让一条缝，用 m_Rect 摆图标/名称会压到滚动条下面。
 		const auto RowLayout = ResolveThemeSelectionRowLayout(Item.m_ContentRect, TextRender()->TextWidth(Metrics.m_BodySize, Name.c_str()), Metrics.m_LineSpacing);

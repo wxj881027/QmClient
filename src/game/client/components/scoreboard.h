@@ -247,7 +247,7 @@ class CScoreboard : public CComponent
 	void RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFontSize);
 	void RenderTitle(CUIRect TitleLabel, int Team, const char *pTitle, float TitleFontSize, bool Subpixel);
 	void RenderTitleBar(CUIRect TitleBar, int Team, const char *pTitle, bool Subpixel);
-	void RenderServerPlayerCount(CUIRect Rect, const char *pText);
+	void RenderServerPlayerCount(CUIRect Rect, const char *pText, float TextWidth);
 	void RenderGoals(CUIRect Goals);
 	void RenderFooter(CUIRect Footer);
 	// 旁观者列表按实测行数/行宽收缩，背景只包住内容；返回实际占用的面板矩形。

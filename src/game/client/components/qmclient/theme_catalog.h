@@ -24,11 +24,11 @@ public:
 		m_Name(pName), m_HasDay(HasDay), m_HasNight(HasNight) {}
 	std::string m_Name;
 	// 配置里保存的选择键：自带主题用基名，用户主题用带后缀的基名，
-	// 这样同名 png 与 map 不会互相覆盖选择。
+	// 同名地图、图片和视频各自保留独立的选择键。
 	std::string m_SelectionName;
 	bool m_HasDay;
 	bool m_HasNight;
-	bool m_IsImage = false;
+	EThemeFileType m_FileType = EThemeFileType::MAP;
 	bool m_IsBundled = false;
 	std::string m_AnyFile;
 	std::string m_DayFile;
@@ -37,13 +37,13 @@ public:
 	std::string m_IconPath;
 	bool m_IconLoadRequested = false;
 	bool m_IconLoadFailed = false;
-	// 同名地图与图片是两条独立条目：按名字排序，再按种类固定先后，避免顺序随实现漂移。
+	// 同名地图、图片和视频分别成条：按名字排序，再按种类固定先后，避免顺序随实现漂移。
 	bool operator<(const CTheme &Other) const
 	{
 		if(m_Name != Other.m_Name)
 			return m_Name < Other.m_Name;
-		if(m_IsImage != Other.m_IsImage)
-			return m_IsImage < Other.m_IsImage;
+		if(m_FileType != Other.m_FileType)
+			return m_FileType < Other.m_FileType;
 		if(m_IsBundled != Other.m_IsBundled)
 			return m_IsBundled < Other.m_IsBundled;
 		return m_SelectionName < Other.m_SelectionName;
@@ -119,16 +119,16 @@ bool PublishThemeEntries(std::vector<CTheme, TAllocator> &Themes, size_t Preserv
 		for(const auto &Entry : Entries)
 		{
 			const auto It = std::find_if(Candidate.begin(), Candidate.end(), [&](const CTheme &Theme) {
-				return Theme.m_IsImage == Entry.m_IsImage && str_comp(Theme.m_Name.c_str(), Entry.m_Name.c_str()) == 0;
+				return Theme.m_FileType == Entry.m_FileType && str_comp(Theme.m_Name.c_str(), Entry.m_Name.c_str()) == 0;
 			});
 			if(It != Candidate.end())
 				continue;
 			auto &Theme = Candidate.emplace_back(Entry.m_Name.c_str(), Entry.m_HasDay, Entry.m_HasNight);
 			Theme.m_IconPath = Entry.m_IconPath;
-			Theme.m_IsImage = Entry.m_IsImage;
+			Theme.m_FileType = Entry.m_FileType;
 			Theme.m_IsBundled = Entry.m_IsBundled;
-			Theme.m_SelectionName = Entry.m_IsBundled ? Entry.m_Name :
-								    (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + (Entry.m_IsImage ? ".png" : ".map"));
+			Theme.m_SelectionName = Entry.m_IsBundled && Entry.m_FileType != EThemeFileType::MP4 ? Entry.m_Name :
+								    (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + ThemeFileExtension(Entry.m_FileType));
 			Theme.m_AnyFile = Entry.m_AnyFile;
 			Theme.m_DayFile = Entry.m_DayFile;
 			Theme.m_NightFile = Entry.m_NightFile;
@@ -159,7 +159,7 @@ bool TryQueueThemeIcon(CTheme &Theme, std::vector<std::shared_ptr<CQmThemeIconLo
 			Theme.m_IconLoadFailed = true;
 			return false;
 		}
-		auto pJob = std::make_shared<CQmThemeIconLoadJob>(Theme.m_Name.c_str(), Theme.m_IconPath.c_str(), &Storage, pDecode);
+		auto pJob = std::make_shared<CQmThemeIconLoadJob>(Theme.m_SelectionName.c_str(), Theme.m_IconPath.c_str(), &Storage, pDecode);
 		Jobs.push_back(pJob);
 		Tracked = true;
 		if(!Engine.TryAddJob(pJob))

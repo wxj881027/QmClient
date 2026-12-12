@@ -3393,10 +3393,9 @@ void CHud::EnsureMediaIslandFrameCache() const
 	Cache.Reset();
 	Cache.m_Frame = CurrentFrame;
 	Cache.m_Valid = true;
-	const bool MusicLyricsEnabled = QmHudMusicLyricsSourceEnabled(g_Config.m_QmSodaHookEnable != 0, g_Config.m_QmKugouHookEnable != 0, g_Config.m_QmQQMusicHookEnable != 0);
-	// LX Music 本身注册了系统媒体会话,开启歌词后媒体岛也能拿到它的封面与歌名。
-	const bool MediaHudEnabled = g_Config.m_QmSmtcShowHud && SystemMediaControls::AnyMediaSourceEnabled(g_Config.m_QmSmtcEnable != 0, g_Config.m_QmNeteaseHookEnable != 0 || MusicLyricsEnabled || g_Config.m_QmSpotifyEnable != 0 || g_Config.m_QmLxMusicEnable != 0);
-	const bool DetachedLyrics = g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
+	const bool MusicLyricsEnabled = GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NONE;
+	const bool MediaHudEnabled = g_Config.m_QmSmtcShowHud && SystemMediaControls::AnyMediaSourceEnabled(g_Config.m_QmSmtcEnable != 0, MusicLyricsEnabled);
+	const bool DetachedLyrics = g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
 	const bool HasSession = (MediaHudEnabled || DetachedLyrics) && GameClient()->m_SystemMediaControls.GetStateSnapshot(Cache.m_MediaState);
 	Cache.m_HasMediaState = MediaHudEnabled && HasSession;
 
@@ -8169,7 +8168,7 @@ void CHud::RenderLyricsIsland()
 {
 	const bool EditorActive = GameClient()->m_HudEditor.IsActive();
 	const bool Attached = g_Config.m_QmLyricsIslandFollowWidth != 0;
-	const bool Enabled = g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
+	const bool Enabled = g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
 	auto &Visibility = m_LyricsVisibility;
 	const bool CanShow = Enabled && (!Attached || m_LyricsIslandAnchorValid || EditorActive);
 	const auto &Lyrics = GameClient()->m_LyricsPresentation.Frame();
@@ -8224,7 +8223,7 @@ void CHud::RenderPracticeIsland()
 	CUIRect Anchor = m_LyricsIslandAnchorValid ? m_LyricsIslandAnchor : CUIRect{m_Width * 0.5f - 52.5f, 5.0f, 105.0f, 11.2f};
 	const bool FollowWidth = g_Config.m_QmLyricsIslandFollowWidth != 0;
 	// 歌词附岛与练习提示都挂在主岛下方；两者同时存在时练习提示顺延到歌词下方。
-	if(g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland &&
+	if(g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland &&
 		m_LyricsVisibility.m_Presence > 0.005f)
 	{
 		const int LyricsRowCount = std::clamp(m_LyricsVisibility.m_CachedRowCount, 1, 2);

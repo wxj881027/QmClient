@@ -5,6 +5,8 @@
 
 #include <engine/textrender.h>
 
+class CUIRect;
+
 namespace QmMusicLyrics
 {
 	struct SWorldLyricBounds
@@ -96,6 +98,7 @@ namespace QmMusicLyrics
 		EWorldLyricLayer m_Selected = EWorldLyricLayer::FOREGROUND;
 		EWorldLyricLayer m_Layer = EWorldLyricLayer::FOREGROUND;
 		bool m_Available = true;
+		const CUIRect *m_pPreview = nullptr;
 	};
 
 	class CWorldLyricsRenderer

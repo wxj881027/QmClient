@@ -10,6 +10,19 @@
 
 namespace qm_bind_studio
 {
+	enum class ECanvasMode
+	{
+		KEYBOARD_2D,
+		KEYBOARD_3D,
+		CFG_EDITOR,
+		NUM_MODES,
+	};
+
+	inline ECanvasMode KeyboardMode(bool Use3D)
+	{
+		return Use3D ? ECanvasMode::KEYBOARD_3D : ECanvasMode::KEYBOARD_2D;
+	}
+
 	struct SChromeState
 	{
 		bool m_TopPinned = false;
@@ -72,9 +85,9 @@ namespace qm_bind_studio
 		return std::clamp(ScreenW / 960.0f, 0.78f, 1.0f);
 	}
 
-	inline SSettingsContentMetrics ResolveBindStudioMetrics(float ScreenW)
+	inline SSettingsContentMetrics ResolveBindStudioMetrics(float ScreenW, ECanvasMode Mode = ECanvasMode::KEYBOARD_3D)
 	{
-		const float Scale = ResolveBindStudioScale(ScreenW);
+		const float Scale = ResolveBindStudioScale(ScreenW) * (Mode == ECanvasMode::KEYBOARD_2D ? ui_token::bind_studio::CONTROL_SCALE_2D : 1.0f);
 		SSettingsContentMetrics Metrics;
 		Metrics.m_UiScale = Scale;
 		Metrics.m_BodySize = ui_token::bind_studio::FONT_BODY * Scale;
@@ -185,6 +198,89 @@ namespace qm_bind_studio
 		return Out;
 	}
 
+	// 折叠时也能直接切换画布。悬停在这段按钮上不展开顶栏，避免按下和抬起时按钮移位。
+	inline CUIRect CompactCanvasSelector(CUIRect Top, float Scale)
+	{
+		const float Pad = ui_token::bind_studio::ISLAND_PADDING * Scale;
+		if(Top.w <= 2.0f * Pad || Top.h <= 2.0f * Pad)
+			return {};
+		const float Width = std::min(108.0f * Scale, (Top.w - 2.0f * Pad) * 0.45f);
+		return {Top.x + Top.w - Pad - Width, Top.y + Pad, Width, Top.h - 2.0f * Pad};
+	}
+
+	struct SWorkspaceLayout2D
+	{
+		CUIRect m_Back{};
+		CUIRect m_Models{};
+		CUIRect m_Modes{};
+		CUIRect m_Canvas{};
+		CUIRect m_Inspector{};
+	};
+
+	// 2D 的可用画布只由窗口和缩放决定，悬停、切换页签和编辑都不会移动键位。
+	inline SWorkspaceLayout2D LayoutWorkspace2D(const CUIRect &Screen, float Scale)
+	{
+		using namespace ui_token::bind_studio;
+		const float Margin = MARGIN_2D * Scale;
+		const float Header = HEADER_HEIGHT_2D * Scale;
+		const float Body = Screen.h - Header - 3.0f * Margin;
+		const float Width = Screen.w - 3.0f * Margin;
+		if(Scale <= 0.0f || Width <= 3.0f * Header || Body <= 0.0f)
+			return {};
+
+		const float Left = Screen.x + Margin;
+		const float Top = Screen.y + Margin;
+		const float Inspector = std::min(INSPECTOR_WIDTH_2D * Scale, Width * 0.39f);
+		const float Canvas = Width - Inspector;
+		const float Right = Left + Canvas + Margin;
+		const float Models = std::min(MODEL_WIDTH_2D * Scale, Canvas - Header - Margin);
+		const float ModelsX = Left + std::max(Header + Margin, (Canvas - Models) * 0.5f);
+		return {
+			{Left, Top, Header, Header},
+			{ModelsX, Top, Models, Header},
+			{Right, Top, Inspector, Header},
+			{Left, Top + Header + Margin, Canvas, Body},
+			{Right, Top + Header + Margin, Inspector, Body},
+		};
+	}
+
+	struct SKeyboardLayout2D
+	{
+		CUIRect m_Board{};
+		CUIRect m_Mouse{};
+		float m_Pitch = 0.0f;
+
+		CUIRect KeyRect(float X, float Y, float Width, float Height) const
+		{
+			const float Gap = m_Pitch * 0.14f;
+			return {m_Board.x + X * m_Pitch + Gap * 0.5f, m_Board.y + Y * m_Pitch + Gap * 0.5f,
+				Width * m_Pitch - Gap, Height * m_Pitch - Gap};
+		}
+
+		CUIRect MouseRect(int Index) const
+		{
+			return {m_Mouse.x + Index * m_Pitch * 1.25f, m_Mouse.y, m_Mouse.h, m_Mouse.h};
+		}
+	};
+
+	// 鼠标单独居中，即使切到窄数字区也不挤压两侧的鼠标键。
+	inline SKeyboardLayout2D LayoutKeyboard2D(const CUIRect &Canvas, vec2 GridSize, int MouseCount)
+	{
+		if(Canvas.w <= 0.0f || Canvas.h <= 0.0f || GridSize.x <= 0.0f || GridSize.y <= 0.0f || MouseCount <= 0)
+			return {};
+		const float MouseWidth = 1.0f + (MouseCount - 1) * 1.25f;
+		const float UnitsX = std::max(GridSize.x, MouseWidth);
+		const float UnitsY = GridSize.y + 2.1f;
+		const float Pitch = std::min(Canvas.w / (UnitsX + 1.15f), Canvas.h / (UnitsY + 1.15f));
+		const vec2 Center = Canvas.Center();
+		const vec2 Origin = Center - vec2(GridSize.x, UnitsY) * (Pitch * 0.5f);
+		return {
+			{Origin.x, Origin.y, GridSize.x * Pitch, GridSize.y * Pitch},
+			{Center.x - MouseWidth * Pitch * 0.5f, Origin.y + (UnitsY - 1.0f) * Pitch, MouseWidth * Pitch, Pitch},
+			Pitch,
+		};
+	}
+
 	inline SLayoutTargets EvaluateBindStudioTargets(
 		const CUIRect &Screen,
 		float Scale,
@@ -214,7 +310,8 @@ namespace qm_bind_studio
 		// - 未展开态仅响应紧凑主岛自身（加 4px 缓冲 + 悬停防抖），不抢左/右副岛也不被空白顶部误触；
 		// - 已展开态扩大为覆盖「左副岛 <-> 主岛 <-> 右副岛」的连续桥接集群，并保留离开缓冲，
 		//   确保指针在主岛与副岛之间滑动时不会突然回缩移位。
-		const bool InTopMain = PointInRect(PadRect(PrevLayout.m_TopIsland, EnterPad, EnterPad), MouseX, MouseY);
+		const bool OverSelector = PointInRect(CompactCanvasSelector(PrevLayout.m_TopIsland, ClampedScale), MouseX, MouseY);
+		const bool InTopMain = !OverSelector && PointInRect(PadRect(PrevLayout.m_TopIsland, EnterPad, EnterPad), MouseX, MouseY);
 		CUIRect TopClusterRect = PadRect(PrevLayout.m_TopIsland, LeavePad, LeavePad);
 		if(PrevLayout.m_TopLeftSubIsland.w > 0.0f)
 		{

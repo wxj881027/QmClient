@@ -180,6 +180,7 @@ TEST_F(SettingsCardMeasureRevision, DynamicHudTogglesInvalidatePageAndSearchMeas
 		{EQmModuleId::ChatBubble, &g_Config.m_QmChatBubbleCustomColors},
 		{EQmModuleId::WeaponAnimation, &g_Config.m_QmWeaponReloadAnim},
 		{EQmModuleId::Timers, &g_Config.m_QmSwitchCountdown},
+		{EQmModuleId::Lyrics, &g_Config.m_QmLyricsEnable},
 		{EQmModuleId::Lyrics, &g_Config.m_QmSpotifyEnable},
 		{EQmModuleId::Lyrics, &g_Config.m_QmKugouHookEnable},
 		{EQmModuleId::Lyrics, &g_Config.m_QmQQMusicHookEnable},
