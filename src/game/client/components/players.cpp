@@ -464,7 +464,7 @@ void CPlayers::RenderHookCollLine(
 	float Alpha = 1.0f;
 	if(GameClient()->IsOtherTeam(ClientId))
 		Alpha = g_Config.m_ClShowOthersAlpha / 100.0f;
-	Alpha *= (float)g_Config.m_ClHookCollAlpha / 100;
+	Alpha *= (float)QmHookCollAlphaPercent(Local, g_Config.m_ClHookCollAlpha, g_Config.m_ClHookCollAlphaOther) / 100;
 	Alpha = GameClient()->m_FastPractice.ServerTeeAlpha(ClientId, Alpha);
 	if(Alpha <= 0.0f)
 		return;

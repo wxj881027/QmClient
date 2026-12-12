@@ -55,3 +55,19 @@ TEST(QmHookCollTuning, InvalidPredictedOwnerDoesNotReadAnotherPlayersTuning)
 		EXPECT_FALSE(QmHookCollTuningClient(true, RenderedId, 7));
 	}
 }
+
+TEST(QmHookCollAlpha, LocalPlayerUsesOwnOpacity)
+{
+	EXPECT_EQ(QmHookCollAlphaPercent(true, 40, 90), 40);
+}
+
+TEST(QmHookCollAlpha, OtherPlayerUsesOtherOpacity)
+{
+	EXPECT_EQ(QmHookCollAlphaPercent(false, 40, 90), 90);
+}
+
+TEST(QmHookCollAlpha, OpacityIsClampedToConfiguredRange)
+{
+	EXPECT_EQ(QmHookCollAlphaPercent(true, -20, 0), 0);
+	EXPECT_EQ(QmHookCollAlphaPercent(false, 100, 250), 100);
+}

@@ -14,4 +14,12 @@ inline std::optional<int> QmHookCollTuningClient(bool IsPredicted, int RenderedI
 	return Id;
 }
 
+// 钩子辅助线按归属取专用透明度：本地玩家用自己的值，其他玩家用 other 值。
+// 两份配置独立保存，互不覆盖；百分比按配置声明的 0..100 钳制。
+inline int QmHookCollAlphaPercent(bool Local, int OwnAlphaPercent, int OtherAlphaPercent)
+{
+	const int Percent = Local ? OwnAlphaPercent : OtherAlphaPercent;
+	return Percent < 0 ? 0 : (Percent > 100 ? 100 : Percent);
+}
+
 #endif

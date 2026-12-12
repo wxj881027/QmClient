@@ -307,13 +307,10 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		CUIElement &DisplayModeLabel = SettingsTextElement(SETTINGS_QMCLIENT, m_QmClientSettingsTab, "qmclient-display-mode");
 		DoSettingsLabelStreamed(DisplayModeLabel, &LabelColumn, Localize("Display mode"), BodySize, TEXTALIGN_ML);
-		static std::vector<const char *> s_WeaponTrajectoryModeNames;
-		s_WeaponTrajectoryModeNames = {Localize("Off"), Localize("Show on key"), Localize("Always show")};
-		static CUi::SDropDownState s_WeaponTrajectoryModeDropDownState;
-		static CScrollRegion s_WeaponTrajectoryModeDropDownScrollRegion;
-		s_WeaponTrajectoryModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WeaponTrajectoryModeDropDownScrollRegion;
-		const int WeaponTrajectoryModeNew = DoSettingsDropDown(&ControlColumn, std::clamp(g_Config.m_QmWeaponTrajectory, 0, 2), s_WeaponTrajectoryModeNames.data(), s_WeaponTrajectoryModeNames.size(), s_WeaponTrajectoryModeDropDownState, {}, &g_Config.m_QmWeaponTrajectory, nullptr, &Row);
-		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && g_Config.m_QmWeaponTrajectory != WeaponTrajectoryModeNew)
+		static CButtonContainer s_aWeaponTrajectoryModeButtons[3];
+		const char *apModes[] = {Localize("Off"), Localize("Show on key"), Localize("Always show")};
+		const int WeaponTrajectoryModeNew = DoSegmentedChoice(s_aWeaponTrajectoryModeButtons, apModes, std::size(apModes), std::clamp(g_Config.m_QmWeaponTrajectory, 0, 2), ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmWeaponTrajectory);
+		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && WeaponTrajectoryModeNew >= 0 && g_Config.m_QmWeaponTrajectory != WeaponTrajectoryModeNew)
 			g_Config.m_QmWeaponTrajectory = WeaponTrajectoryModeNew;
 	}
 	const auto TrajectoryOptionsRows = SettingsDependentRows::Reveal("trajectory-options", this, Flow, g_Config.m_QmWeaponTrajectory != 0);
