@@ -226,6 +226,14 @@ TEST(QmNameplateIdentityLayout, TitleDefaultsAboveNameAndBothOffsetsAreIndepende
 	EXPECT_EQ(aBothMoved[Clan], aDefaults[Clan]);
 }
 
+TEST(QmNameplateIdentityLayout, HiddenNamesDoNotGainAnEmptyTitleRow)
+{
+	EXPECT_FALSE(QmReserveNameplateTitleRow(false, true, true));
+	EXPECT_FALSE(QmReserveNameplateTitleRow(true, false, false));
+	EXPECT_TRUE(QmReserveNameplateTitleRow(true, false, true));
+	EXPECT_TRUE(QmReserveNameplateTitleRow(true, true, false));
+}
+
 TEST(QmNameplateIdentityLayout, RemovingTitleLeavesOtherDraggedRowsAndPreviewHeightInPlace)
 {
 	constexpr size_t Title = static_cast<size_t>(ENameplateCoreRow::TITLE);
@@ -237,7 +245,7 @@ TEST(QmNameplateIdentityLayout, RemovingTitleLeavesOtherDraggedRowsAndPreviewHei
 		for(const bool Wave : {false, true})
 		{
 			CPartLayout Part;
-			Part.SetReserveLineHeight(true);
+			Part.SetReserveLineHeight(QmReserveNameplateTitleRow(true, true, true));
 			auto aSizes = NameplateKeyLayoutSizes();
 			std::array<float, kNameplateCoreRowCount> aHeights{};
 			for(size_t i = 0; i < aHeights.size(); ++i)
