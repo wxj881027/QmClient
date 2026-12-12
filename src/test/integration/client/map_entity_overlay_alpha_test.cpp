@@ -34,6 +34,7 @@ namespace
 		int m_ProceduralQuads = 0;
 		float m_MaxProceduralQuadWidth = 0.0f;
 		float m_EnamelBatchStyle = 0.0f;
+		ColorRGBA m_BatchFreeze;
 		bool m_ProceduralBatch = false;
 		bool m_TileBuffering = true;
 		float m_ViewScale = 1.0f;
@@ -104,6 +105,8 @@ namespace
 		{
 			m_vSurfaceCommands.push_back('F');
 			m_EnamelBatchStyle = Params.m_Params0.w;
+			const vec4 &Freeze = Params.m_aCategoryColors[CQmEntityOverlayBuildPlan::FREEZE];
+			m_BatchFreeze = ColorRGBA(Freeze.x, Freeze.y, Freeze.z, Freeze.w);
 			m_ProceduralQuads += NumQuads;
 			for(int Quad = 0; Quad < NumQuads; ++Quad)
 			{
@@ -219,6 +222,9 @@ namespace
 		int m_OldSurfaceOutline = g_Config.m_QmEntitySurfaceOutline;
 		int m_OldSurfaceOutlineWidth = g_Config.m_QmEntitySurfaceOutlineWidth;
 		int m_OldCustomOutlineColors = g_Config.m_QmEntityCustomOutlineColors;
+		int m_OldUnifiedOutlineColor = g_Config.m_QmEntityUnifiedOutlineColor;
+		int m_OldCustomColors = g_Config.m_QmEntityCustomColors;
+		int m_OldMapEdgeExtend = g_Config.m_QmEntityMapEdgeExtend;
 
 		void SetUp() override
 		{
@@ -321,6 +327,9 @@ namespace
 			g_Config.m_QmEntitySurfaceOutline = m_OldSurfaceOutline;
 			g_Config.m_QmEntitySurfaceOutlineWidth = m_OldSurfaceOutlineWidth;
 			g_Config.m_QmEntityCustomOutlineColors = m_OldCustomOutlineColors;
+			g_Config.m_QmEntityUnifiedOutlineColor = m_OldUnifiedOutlineColor;
+			g_Config.m_QmEntityCustomColors = m_OldCustomColors;
+			g_Config.m_QmEntityMapEdgeExtend = m_OldMapEdgeExtend;
 		}
 
 		void Prepare(bool Walls = false, bool Dense = false, bool Spawns = false, bool Joined = false, bool SeparateLayers = false, int RaceMarker = TILE_AIR)
@@ -431,13 +440,14 @@ namespace
 			EXPECT_EQ(m_Images.m_EntityTextureRequests, 2);
 		}
 
-		std::vector<ColorRGBA> Draw(int OverlayPercent, bool RenderBorder = false)
+		std::vector<ColorRGBA> Draw(int OverlayPercent, bool RenderBorder = false, const SQmGoresEntityPalette *pGoresPalette = nullptr)
 		{
 			m_Graphics.m_vDraws.clear();
 			m_Graphics.m_ProceduralQuads = 0;
 			CRenderLayerParams Params{};
 			Params.m_RenderType = RENDERTYPE_FOREGROUND;
 			Params.m_EntityOverlayVal = OverlayPercent;
+			Params.m_pGoresPalette = pGoresPalette;
 			Params.m_RenderText = false;
 			Params.m_RenderTileBorder = RenderBorder;
 			EXPECT_TRUE(m_pLayer->DoRender(Params));
@@ -798,6 +808,174 @@ TEST_F(MapEntityOverlayAlphaIntegration, DistantProceduralWallsReuseBufferedPale
 	m_Graphics.m_ViewScale = 1.0f;
 	Draw(80);
 	EXPECT_EQ(m_Graphics.m_ProceduralQuads, 4);
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, GoresFreezeKeepsItsColorAcrossZoomAndResetsWithoutReloading)
+{
+	m_Graphics.m_ProceduralBatch = true;
+	g_Config.m_QmEntityCustomColors = 0;
+	g_Config.m_QmEntityOverlayFreezeAlpha = 60;
+	g_Config.m_QmEntitySurfaceOutline = 0;
+	ASSERT_NO_FATAL_FAILURE(Prepare(false, false, false, false, false, TILE_FREEZE));
+
+	for(int Style : {QM_ENTITY_STYLE_SOLID, QM_ENTITY_STYLE_ENAMEL})
+	{
+		g_Config.m_QmEntityRenderStyle = Style;
+		const auto *pPalette = QmGoresEntityPalette(Style);
+		m_Graphics.m_ViewScale = 1.0f;
+		Draw(80);
+		ASSERT_GT(m_Graphics.m_ProceduralQuads, 0);
+		const ColorRGBA Normal = m_Graphics.m_BatchFreeze;
+		EXPECT_FLOAT_EQ(Normal.a, 0.22f * 0.8f * 0.6f);
+
+		Draw(80, false, pPalette);
+		const ColorRGBA Gores = m_Graphics.m_BatchFreeze;
+		EXPECT_GT(Gores.a, 0.43f);
+		EXPECT_LE(Gores.a, 0.48f + 0.0001f);
+		EXPECT_LT(std::max({Gores.r, Gores.g, Gores.b}), 0.2f);
+		m_Graphics.m_ViewScale = 1024.0f;
+		const auto vFar = Draw(80, false, pPalette);
+		ASSERT_EQ(vFar.size(), 1u);
+		EXPECT_EQ(vFar.front(), Gores);
+		EXPECT_EQ(m_Graphics.m_ProceduralQuads, 0);
+
+		m_Graphics.m_ViewScale = 1.0f;
+		Draw(80);
+		EXPECT_EQ(m_Graphics.m_BatchFreeze, Normal);
+	}
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, GoresWallsOnlyStrokeTheOutsideOfConnectedRuns)
+{
+	m_Graphics.m_ProceduralBatch = true;
+	g_Config.m_QmEntityWallAlpha = 100;
+	g_Config.m_QmEntitySurfaceOutline = 1;
+	g_Config.m_QmEntityCustomOutlineColors = 0;
+	g_Config.m_QmEntityMapEdgeExtend = 0;
+	g_Config.m_QmEntityRoundedCorners = 1;
+	ASSERT_NO_FATAL_FAILURE(Prepare(true, true));
+	m_Graphics.m_TileBuffering = false;
+
+	for(int Style : {QM_ENTITY_STYLE_SOLID, QM_ENTITY_STYLE_ENAMEL})
+	{
+		g_Config.m_QmEntityRenderStyle = Style;
+		m_Graphics.m_vProceduralCorners.clear();
+		m_Graphics.m_vTeleBorders.clear();
+		Draw(100, false, QmGoresEntityPalette(Style));
+		ASSERT_FALSE(m_Graphics.m_vProceduralCorners.empty());
+		const bool Rounded = std::any_of(m_Graphics.m_vProceduralCorners.begin(), m_Graphics.m_vProceduralCorners.end(), [](unsigned Corners) { return Corners != 0; });
+		EXPECT_EQ(Rounded, Style == QM_ENTITY_STYLE_ENAMEL);
+		// 左三格可钩，右三格禁钩。长竖边只能出现在整排的两端。
+		int Sides = 0;
+		for(const auto &Quad : m_Graphics.m_vTeleBorders)
+		{
+			const auto [Top, Bottom] = std::minmax({Quad.m_Y0, Quad.m_Y1, Quad.m_Y2, Quad.m_Y3});
+			if(Bottom - Top < 16.0f)
+				continue;
+			++Sides;
+			EXPECT_TRUE(Quad.m_X0 <= 1.0f || Quad.m_X0 >= 191.0f);
+		}
+		EXPECT_EQ(Sides, 2);
+	}
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, GoresRespectsCustomWallAndWaterFillsInImmediateMode)
+{
+	m_Graphics.m_TileBuffering = false;
+	g_Config.m_QmEntityCustomColors = 1;
+	g_Config.m_QmEntityRoundedCorners = 0;
+	g_Config.m_QmEntitySurfaceOutline = 0;
+	g_Config.m_QmEntityWallAlpha = 50;
+	g_Config.m_QmEntityOverlayFreezeAlpha = 40;
+	ASSERT_NO_FATAL_FAILURE(Prepare(false, false, false, true));
+	for(int Style : {QM_ENTITY_STYLE_SOLID, QM_ENTITY_STYLE_ENAMEL})
+	{
+		g_Config.m_QmEntityRenderStyle = Style;
+		m_Graphics.m_vFreeformColors.clear();
+		Draw(70);
+		const auto vCustom = m_Graphics.m_vFreeformColors;
+		ASSERT_EQ(vCustom.size(), 2u);
+		EXPECT_FLOAT_EQ(vCustom[0].a, 0.35f);
+		EXPECT_FLOAT_EQ(vCustom[1].a, 0.22f * 0.7f * 0.4f);
+		m_Graphics.m_vFreeformColors.clear();
+		Draw(70, false, QmGoresEntityPalette(Style));
+		EXPECT_EQ(m_Graphics.m_vFreeformColors, vCustom);
+	}
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, GoresPreviewRestoresTheWallEdgeWhenWaterIsHidden)
+{
+	g_Config.m_QmEntityRenderStyle = QM_ENTITY_STYLE_SOLID;
+	g_Config.m_QmEntitySurfaceOutline = 1;
+	g_Config.m_QmEntityCustomOutlineColors = 0;
+	g_Config.m_QmEntityWallAlpha = 100;
+	CRenderLayerParams Params{};
+	Params.m_pGoresPalette = QmGoresEntityPalette(QM_ENTITY_STYLE_SOLID);
+	Params.m_EntityOverlayVal = 100;
+	CQmEntitySurfacePreview Preview;
+	const int aGrid[] = {QM_ENTITY_GRID_WALL_SOLID, CQmEntityOverlayBuildPlan::FREEZE + 1};
+	const auto HasRightWallEdge = [&](int WaterAlpha) {
+		g_Config.m_QmEntityOverlayFreezeAlpha = WaterAlpha;
+		m_Graphics.m_vTeleBorders.clear();
+		Preview.Draw(&m_Graphics, Params, vec2(0, 0), 32.0f, 2, aGrid);
+		return std::any_of(m_Graphics.m_vTeleBorders.begin(), m_Graphics.m_vTeleBorders.end(), [](const auto &Quad) {
+			return Quad.m_X0 == 31.0f && Quad.m_X1 == 32.0f && Quad.m_Y2 - Quad.m_Y0 > 16.0f;
+		});
+	};
+	EXPECT_FALSE(HasRightWallEdge(100));
+	EXPECT_TRUE(HasRightWallEdge(0));
+	EXPECT_FALSE(HasRightWallEdge(50));
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, GoresEnamelShadesContinuousRimsButKeepsCustomOutlinesFlat)
+{
+	g_Config.m_QmEntityRenderStyle = QM_ENTITY_STYLE_ENAMEL;
+	g_Config.m_QmEntitySurfaceOutline = 1;
+	g_Config.m_QmEntityRoundedCorners = 1;
+	g_Config.m_QmEntityOverlayFreezeAlpha = 100;
+	g_Config.m_QmEntityUnifiedOutlineColor = 1;
+	CRenderLayerParams Params{};
+	Params.m_pGoresPalette = QmGoresEntityPalette(QM_ENTITY_STYLE_ENAMEL);
+	Params.m_EntityOverlayVal = 100;
+	CQmEntitySurfacePreview Preview;
+	constexpr int Water = CQmEntityOverlayBuildPlan::FREEZE + 1;
+	const int aGrid[] = {Water, Water, Water, Water};
+	m_Graphics.m_CaptureGradient = true;
+	for(int Custom : {0, 1})
+	{
+		g_Config.m_QmEntityCustomOutlineColors = Custom;
+		m_Graphics.m_vTeleBorders.clear();
+		m_Graphics.m_vFreeformColors.clear();
+		m_Graphics.m_GradientColorsByX.clear();
+		Preview.Draw(&m_Graphics, Params, vec2(0, 0), 32.0f, 4, aGrid);
+		std::vector<ColorRGBA> vTop, vBottom;
+		for(size_t Index = 0; Index < m_Graphics.m_vTeleBorders.size(); ++Index)
+		{
+			const auto &Quad = m_Graphics.m_vTeleBorders[Index];
+			// 避开两端圆角，只取中间两块的水平描边。
+			if(Quad.m_X0 < 32.0f || Quad.m_X1 > 96.0f || Quad.m_X1 - Quad.m_X0 != 32.0f || Quad.m_Y2 - Quad.m_Y0 != 1.0f)
+				continue;
+			(Quad.m_Y0 == 0.0f ? vTop : vBottom).push_back(m_Graphics.m_vFreeformColors[Index]);
+		}
+		ASSERT_EQ(vTop.size(), 2u);
+		ASSERT_EQ(vBottom.size(), 2u);
+		EXPECT_EQ(vTop[0], vTop[1]);
+		EXPECT_EQ(vBottom[0], vBottom[1]);
+		if(Custom)
+		{
+			EXPECT_EQ(vTop[0], vBottom[0]);
+			EXPECT_EQ(vTop[0].WithAlpha(1.0f), color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOutlineColor)));
+			EXPECT_TRUE(m_Graphics.m_GradientColorsByX.empty());
+		}
+		else
+		{
+			EXPECT_GT(vTop[0].b, vBottom[0].b);
+			// 圆弧与水平边连接处的顶点应当取到相同颜色。
+			const auto &Arc = m_Graphics.m_GradientColorsByX;
+			for(const ColorRGBA Edge : {vTop[0], vBottom[0]})
+				EXPECT_TRUE(std::any_of(Arc.begin(), Arc.end(), [&](const auto &Vertex) { return Vertex.second == Edge; }));
+		}
+	}
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, AdjacentFinishTilesUseOneContinuousProceduralQuad)

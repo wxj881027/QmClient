@@ -25,6 +25,7 @@ using offset_ptr32 = unsigned int;
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 // 一次 RenderTileLayer 提交：起始索引偏移与索引数量。
@@ -122,6 +123,19 @@ public:
 	bool m_DebugRenderClusterClips;
 	bool m_DebugRenderTileClips;
 	bool m_DeferEntitySurfaceOutlines = false;
+	const SQmGoresEntityPalette *m_pGoresPalette = nullptr;
+};
+
+// 设置卡片的小样只包含连续表面，复用地图的拼接、填充、描边及渐变。
+class CQmEntitySurfacePreview
+{
+	int m_Width = 0;
+	std::vector<int> m_vMaterials;
+	std::vector<unsigned> m_vTopology;
+	qm_outline::CRegions m_Regions;
+
+public:
+	void Draw(IGraphics *pGraphics, const CRenderLayerParams &Params, vec2 Origin, float TileSize, int Width, std::span<const int> Grid);
 };
 
 class CRenderLayer : public CRenderComponent
