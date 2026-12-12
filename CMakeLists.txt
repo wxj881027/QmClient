@@ -7975,6 +7975,7 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/game/client/components/qmclient/tee_trail_style_stardust.cpp
     src/game/client/components/qmclient/tee_trail_style_blackflash.cpp
     src/test/benchmark/qm_steam_benchmark.cpp
+    src/test/benchmark/qm_datafile_benchmark.cpp
     # Steam 客户端探测链（SteamFindClient 基准；依赖 steam_api 的链接桩）
     src/engine/client/steam.cpp
     src/engine/client/steam_probe.cpp
