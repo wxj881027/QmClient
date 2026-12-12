@@ -4,7 +4,6 @@
 
 #include <game/client/components/hud_frozen_tee_state.h>
 #include <game/client/components/hud_media_island_logic.h>
-#include <game/client/components/qmclient/qm_music_hook_registry.h>
 #include <game/client/components/system_media_controls.h>
 #include <game/client/components/tclient/pet.h>
 
@@ -95,18 +94,10 @@ TEST(QmHudMediaIslandRecording, AlphaBreathRepeatsEveryTwoPointFourSeconds)
 
 TEST(QmHudMediaIslandLyrics, EachSupportedHookEnablesUnifiedLyrics)
 {
-	CQmMusicSourceSelection Selection;
-	size_t Count;
-	const auto *pHooks = QmMusicHookRegistry(&Count);
-	for(size_t i = 0; i < Count; ++i)
-	{
-		const auto Source = pHooks[i].m_Source;
-		const auto Enabled = Selection.Active(true, false, Source);
-		const auto Disabled = Selection.Active(false, false, Source);
-		EXPECT_TRUE(SystemMediaControls::AnyMediaSourceEnabled(false, Enabled != EQmMusicSource::NONE));
-		EXPECT_FALSE(SystemMediaControls::AnyMediaSourceEnabled(false, Disabled != EQmMusicSource::NONE));
-		EXPECT_TRUE(SystemMediaControls::AnyMediaSourceEnabled(true, Disabled != EQmMusicSource::NONE));
-	}
+	EXPECT_FALSE(QmHudMusicLyricsSourceEnabled(false, false, false));
+	EXPECT_TRUE(QmHudMusicLyricsSourceEnabled(true, false, false));
+	EXPECT_TRUE(QmHudMusicLyricsSourceEnabled(false, true, false));
+	EXPECT_TRUE(QmHudMusicLyricsSourceEnabled(false, false, true));
 }
 
 TEST(QmHudMediaIslandRecording, SdfDotIsAPlainCircleWithPixelFeather)

@@ -190,8 +190,9 @@ void CMusicLyricsIntegration::OnReset()
 bool CMusicLyricsIntegration::SyncHookConfiguration()
 try
 {
-	const auto Active = GameClient() ? GameClient()->m_MusicAppWatcher.ActiveSource() : EQmMusicSource::NONE;
-	const int Source = Active == EQmMusicSource::SODA ? 1 : Active == EQmMusicSource::KUGOU ? 2 : Active == EQmMusicSource::QQMUSIC ? 3 : 0;
+	const int Source = g_Config.m_QmSodaHookEnable ? 1 : g_Config.m_QmKugouHookEnable ? 2 :
+						     g_Config.m_QmQQMusicHookEnable       ? 3 :
+											    0;
 	const char *pPath = Source == 1 ? g_Config.m_QmSodaHookHelperPath : Source == 2 ? g_Config.m_QmKugouHookHelperPath :
 								    Source == 3         ? g_Config.m_QmQQMusicHookHelperPath :
 											  "";

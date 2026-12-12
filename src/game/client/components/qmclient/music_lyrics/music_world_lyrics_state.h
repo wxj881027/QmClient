@@ -19,23 +19,6 @@ namespace QmMusicLyrics
 {
 	namespace world_lyrics = ui_token::world_lyrics;
 
-	// 示例只供预览使用，不参与社区歌词查询、岛上歌词、唱歌或哼歌。
-	struct SWorldLyricPreviewSource
-	{
-		SSourceSnapshot m_Source;
-		bool m_Example;
-	};
-
-	inline SWorldLyricPreviewSource WorldLyricPreviewSource(const SSourceSnapshot &Source, bool Playing, int64_t NowMs, std::string_view Translation)
-	{
-		if(Playing && Source.m_Active && Source.m_SongId != 0 && DisplayRows(Source.m_Original, Source.m_Translation, 0).m_Count > 0)
-			return {Source, false};
-
-		constexpr int64_t DurationMs = 4800;
-		const int64_t Start = NowMs - NowMs % DurationMs;
-		return {{1, 0, 0, true, nullptr, "Chasing the morning light", Translation, Start, Start + DurationMs, NowMs}, true};
-	}
-
 	enum class EWorldLyricStyle
 	{
 		KARAOKE,

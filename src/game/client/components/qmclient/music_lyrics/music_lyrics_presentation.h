@@ -31,7 +31,6 @@ public:
 	void OnMapLoad() override;
 	void OnStateChange(int NewState, int OldState) override;
 	const SFrame &Frame() const { return m_Frame; }
-	void RenderWorldLyricsPreview(const CUIRect &Rect);
 
 	template<QmMusicLyrics::EWorldLyricLayer Layer>
 	class CRenderWorldLyrics final : public CComponent
@@ -49,13 +48,11 @@ public:
 
 private:
 	void RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer Layer);
-	void ResetPreview();
 	static void ConSing(IConsole::IResult *pResult, void *pUserData);
 	QmMusicLyrics::SSourceSnapshot RawSource(int &SourceId) const;
 	QmMusicLyrics::SSourceSnapshot CurrentSource(int &SourceId) const;
 	void SynchronizeSinging(const QmMusicLyrics::SSourceSnapshot &Source, int SourceId);
 
-	bool m_Enabled = false;
 	SFrame m_Frame;
 	QmMusicLyrics::CLyricDisplayHold m_DisplayHold;
 	QmMusicLyrics::CCommunityLyrics m_CommunityLyrics;
@@ -63,9 +60,6 @@ private:
 	QmMusicLyrics::CSingingState m_Singing;
 	QmMusicLyrics::CWorldLyricsState m_WorldLyrics;
 	QmMusicLyrics::CWorldLyricsRenderer m_WorldLyricsRenderer;
-	QmMusicLyrics::CWorldLyricsState m_Preview;
-	QmMusicLyrics::CWorldLyricsRenderer m_PreviewRenderer;
-	int64_t m_LastPreviewTick = 0;
 };
 
 #endif

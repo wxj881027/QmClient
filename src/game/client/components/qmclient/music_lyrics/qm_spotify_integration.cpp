@@ -264,7 +264,7 @@ void CSpotifyIntegration::OnUpdate()
 		return;
 
 	// 配置同步:开关 / sp_dc 变化。
-	const bool Enabled = GameClient()->m_MusicAppWatcher.ActiveSource() == EQmMusicSource::SPOTIFY;
+	const bool Enabled = g_Config.m_QmSpotifyEnable != 0;
 	bool SpDcChanged = false;
 	if(!m_pImpl->m_ConfigInitialized || m_pImpl->m_LastRawSpDc != g_Config.m_QmSpotifySpDc)
 	{

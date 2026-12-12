@@ -27,41 +27,6 @@ namespace
 	}
 }
 
-TEST(QmWorldLyrics, PreviewUsesPlayingLineWithOriginalWordTiming)
-{
-	const auto Data = TimedLyrics();
-	const auto Live = TimedSource(Data, 1350);
-	const auto [Preview, Example] = WorldLyricPreviewSource(Live, true, 12000, "示例");
-	EXPECT_FALSE(Example);
-	EXPECT_EQ(Preview.m_pData, &Data);
-	EXPECT_EQ(Preview.m_PositionMs, Live.m_PositionMs);
-	EXPECT_EQ(Preview.m_Original, Live.m_Original);
-	EXPECT_EQ(Preview.m_Translation, Live.m_Translation);
-}
-
-TEST(QmWorldLyrics, PreviewFallsBackToAnimatedExampleWithoutChangingTheLiveLine)
-{
-	const auto Paused = Source();
-	const auto [Preview, Example] = WorldLyricPreviewSource(Paused, false, 1000, "示例");
-	ASSERT_TRUE(Example);
-	EXPECT_EQ(Preview.m_pData, nullptr);
-	EXPECT_EQ(Paused.m_Original, "first");
-	EXPECT_TRUE(WorldLyricPreviewSource({}, true, 1000, "示例").m_Example);
-	EXPECT_TRUE(WorldLyricPreviewSource(Source(0, "  "), true, 1000, "示例").m_Example);
-	auto Inactive = Paused;
-	Inactive.m_Active = false;
-	EXPECT_TRUE(WorldLyricPreviewSource(Inactive, true, 1000, "示例").m_Example);
-
-	CWorldLyricsState State;
-	State.Update(true, -1, Preview, static_cast<int>(EDisplayLanguage::BILINGUAL), vec2(0, 0), 1.0);
-	ASSERT_EQ(State.Current().m_RowCount, 2);
-	EXPECT_EQ(State.Current().m_aRows[1], "示例");
-	const float Progress = State.Current().m_LineProgress;
-	const auto Next = WorldLyricPreviewSource({}, true, 2000, "示例");
-	State.Update(true, -1, Next.m_Source, static_cast<int>(EDisplayLanguage::BILINGUAL), vec2(0, 0), 2.0);
-	EXPECT_GT(State.Current().m_LineProgress, Progress);
-}
-
 TEST(QmWorldLyrics, MovingThroughTheMapDoesNotMoveAnExistingAnchor)
 {
 	CWorldLyricsState State;

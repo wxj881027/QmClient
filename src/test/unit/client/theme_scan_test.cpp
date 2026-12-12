@@ -22,23 +22,13 @@ TEST(ThemeScan, UnsupportedFilesAndEmptyNamesAreRejected)
 	EXPECT_FALSE(IsThemeFileCandidate(nullptr));
 }
 
-TEST(ThemeScan, ScanCandidateIncludesMp4AlongsidePngAndMap)
+TEST(ThemeScan, ScanCandidateRestrictsToListedPngAndMap)
 {
-	for(const char *pName : {"autumn.map", "AUTUMN.MAP", "photo.png", "Photo.PNG", "autumn.mp4", "录像 (1).MP4"})
+	for(const char *pName : {"autumn.map", "AUTUMN.MAP", "photo.png", "Photo.PNG"})
 		EXPECT_TRUE(IsThemeScanCandidate(pName)) << pName;
-	for(const char *pName : {"autumn.webp", "autumn.webm", "autumn.jpg", "notes.txt", "themes", ".map", ".png", ".mp4", ""})
+	for(const char *pName : {"autumn.webp", "autumn.mp4", "autumn.jpg", "notes.txt", "themes", ".map", ".png", ""})
 		EXPECT_FALSE(IsThemeScanCandidate(pName)) << pName;
 	EXPECT_FALSE(IsThemeScanCandidate(nullptr));
-}
-
-TEST(ThemeScan, Mp4SelectionRequiresVideoPlaybackAndAFile)
-{
-	EXPECT_FALSE(IsSelectableThemeFile("folder.mp4", true, false));
-#if defined(CONF_VIDEORECORDER)
-	EXPECT_TRUE(IsSelectableThemeFile("clip.MP4", false, false));
-#else
-	EXPECT_FALSE(IsSelectableThemeFile("clip.MP4", false, false));
-#endif
 }
 
 TEST(ThemeScan, BundledCoverImagesAreNotSelectableThemes)
@@ -59,7 +49,7 @@ TEST(ThemeScan, BundledCoverDoesNotProduceAThemeEntry)
 	AppendThemeFileEntry(Entries, "autumn_day.map", false, true);
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(Entries[0].m_Name, "autumn");
-	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
+	EXPECT_FALSE(Entries[0].m_IsImage);
 	EXPECT_TRUE(Entries[0].m_IsBundled);
 	EXPECT_EQ(Entries[0].m_DayFile, "autumn_day.map");
 	EXPECT_EQ(Entries[0].m_IconPath, "themes/autumn.png");
@@ -71,7 +61,7 @@ TEST(ThemeScan, UserDirectoryImagesRemainSelectableThemes)
 	AppendThemeFileEntry(Entries, "photo.png", false, false);
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(Entries[0].m_Name, "photo");
-	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::PNG);
+	EXPECT_TRUE(Entries[0].m_IsImage);
 	EXPECT_FALSE(Entries[0].m_IsBundled);
 	EXPECT_EQ(Entries[0].m_AnyFile, "photo.png");
 }
@@ -119,7 +109,7 @@ TEST(ThemeScan, ReservedBuiltinNamesAreNotSelectableFiles)
 	// 内置项名称保留给功能主题，同名 png 不能成为独立背景。
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(Entries[0].m_Name, "autumn");
-	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::PNG);
+	EXPECT_TRUE(Entries[0].m_IsImage);
 	EXPECT_EQ(Entries[0].m_IconPath, "themes/autumn.png");
 }
 
@@ -131,7 +121,7 @@ TEST(ThemeScan, DayNightMapVariantsMergeIntoOneEntry)
 	ASSERT_EQ(Entries.size(), 1u);
 	const auto &Entry = Entries[0];
 	EXPECT_EQ(Entry.m_Name, "autumn");
-	EXPECT_EQ(Entry.m_FileType, EThemeFileType::MAP);
+	EXPECT_FALSE(Entry.m_IsImage);
 	EXPECT_TRUE(Entry.m_HasDay);
 	EXPECT_TRUE(Entry.m_HasNight);
 	EXPECT_TRUE(Entry.m_AnyFile.empty());
@@ -148,9 +138,9 @@ TEST(ThemeScan, MapAndImageWithSameBaseStaySeparate)
 	AppendThemeFileEntry(Entries, "autumn.png", false);
 	ASSERT_EQ(Entries.size(), 2u);
 	EXPECT_EQ(Entries[0].m_Name, "autumn");
-	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
+	EXPECT_FALSE(Entries[0].m_IsImage);
 	EXPECT_EQ(Entries[1].m_Name, "autumn");
-	EXPECT_EQ(Entries[1].m_FileType, EThemeFileType::PNG);
+	EXPECT_TRUE(Entries[1].m_IsImage);
 }
 
 TEST(ThemeScan, NonDayNightFileServesBothTimes)
@@ -179,15 +169,15 @@ TEST(ThemeScan, DuplicateFilesAcrossStoragePathsProduceOneEntry)
 	AppendThemeFileEntry(Entries, "autumn.png", false);
 	AppendThemeFileEntry(Entries, "autumn.png", false);
 	ASSERT_EQ(Entries.size(), 2u);
-	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
-	EXPECT_EQ(Entries[1].m_FileType, EThemeFileType::PNG);
+	EXPECT_FALSE(Entries[0].m_IsImage);
+	EXPECT_TRUE(Entries[1].m_IsImage);
 }
 
 TEST(ThemeScan, UnsupportedThemeFormatsAndDirectoriesAreIgnored)
 {
 	std::vector<SThemeFileEntry> Entries;
 	AppendThemeFileEntry(Entries, "autumn.webp", false);
-	AppendThemeFileEntry(Entries, "autumn.webm", false);
+	AppendThemeFileEntry(Entries, "autumn.mp4", false);
 	AppendThemeFileEntry(Entries, "notes.txt", false);
 	AppendThemeFileEntry(Entries, "folder.map", true);
 	AppendThemeFileEntry(Entries, nullptr, false);
@@ -201,9 +191,9 @@ TEST(ThemeScan, DiscoveryPreservesCaseAndImagePreviewPath)
 	AppendThemeFileEntry(Entries, "Photo.PNG", false);
 	ASSERT_EQ(Entries.size(), 2u);
 	EXPECT_EQ(Entries[0].m_Name, "Desert");
-	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
+	EXPECT_FALSE(Entries[0].m_IsImage);
 	EXPECT_EQ(Entries[1].m_Name, "Photo");
-	EXPECT_EQ(Entries[1].m_FileType, EThemeFileType::PNG);
+	EXPECT_TRUE(Entries[1].m_IsImage);
 	EXPECT_EQ(Entries[1].m_IconPath, "themes/Photo.PNG");
 }
 
@@ -216,7 +206,7 @@ TEST(ThemeScan, FreshScanOnlyContainsRemainingFiles)
 	AppendThemeFileEntry(Refreshed, "autumn.png", false);
 	ASSERT_EQ(Refreshed.size(), 1u);
 	EXPECT_EQ(Refreshed[0].m_Name, "autumn");
-	EXPECT_EQ(Refreshed[0].m_FileType, EThemeFileType::PNG);
+	EXPECT_TRUE(Refreshed[0].m_IsImage);
 	EXPECT_EQ(Before.size(), 2u);
 }
 
@@ -234,14 +224,12 @@ TEST(ThemeScan, DisplayNamesUseBuiltinLabelsAndCapitalizedBaseNames)
 
 TEST(ThemeScan, DisplayNamesKeepExtensionsForUserThemesOnly)
 {
-	EXPECT_EQ(ThemeDisplayName("autumn", false, EThemeFileType::MAP), "Autumn.map");
-	EXPECT_EQ(ThemeDisplayName("autumn", false, EThemeFileType::PNG), "Autumn.png");
-	EXPECT_EQ(ThemeDisplayName("autumn", false, EThemeFileType::MP4), "Autumn.mp4");
-	EXPECT_EQ(ThemeDisplayName("autumn", true, EThemeFileType::MP4), "Autumn.mp4");
-	EXPECT_EQ(ThemeDisplayName("autumn", true, EThemeFileType::MAP), "Autumn");
-	EXPECT_EQ(ThemeDisplayName("autumn", true, EThemeFileType::PNG), "Autumn");
-	EXPECT_EQ(ThemeDisplayName("", true, EThemeFileType::MAP), "None");
-	EXPECT_EQ(ThemeDisplayName("auto", true, EThemeFileType::MAP), "Seasons");
+	EXPECT_EQ(ThemeDisplayName("autumn", false, false), "Autumn.map");
+	EXPECT_EQ(ThemeDisplayName("autumn", false, true), "Autumn.png");
+	EXPECT_EQ(ThemeDisplayName("autumn", true, false), "Autumn");
+	EXPECT_EQ(ThemeDisplayName("autumn", true, true), "Autumn");
+	EXPECT_EQ(ThemeDisplayName("", true, false), "None");
+	EXPECT_EQ(ThemeDisplayName("auto", true, false), "Seasons");
 }
 
 TEST(ThemeScan, EntryMatchesLegacyFileNamesAndBaseName)

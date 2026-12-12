@@ -52,14 +52,22 @@ TEST(QmHudMediaIslandSource, MovesClockAndFrozenCountIntoStackAndReplacesClockSl
 	EXPECT_EQ(RenderBody.find("%s CP%d"), std::string::npos);
 }
 
-TEST(QmHudMediaIslandSource, LegacyMediaIslandUsesFrameCacheForRenderingAndAvoidance)
+TEST(QmHudMediaIslandSource, DisablesNeteaseOnlyWorkWhenTheHookIsOff)
 {
 	const std::string HudSource = ReadTestSourceFile("src/game/client/components/hud.cpp");
+	const std::string HudCacheBody = FunctionBody(HudSource, "void CHud::EnsureMediaIslandFrameCache() const");
 	const std::string VisibleBody = FunctionBody(HudSource, "bool CHud::HasVisibleMediaIsland() const");
 	const std::string AvoidanceBody = FunctionBody(HudSource, "float CHud::GetTopIslandAvoidanceRight() const");
+	const std::string IntegrationSource = ReadTestSourceFile("src/game/client/components/qmclient/netease/netease_integration.cpp");
+	const std::string IntegrationBody = FunctionBody(IntegrationSource, "void CNeteaseIntegration::OnUpdate()");
 
+	// 关闭网易云 hook 时，媒体岛缓存不再把网易云算作可用媒体源（判断已并入
+	// SystemMediaControls::AnyMediaSourceEnabled 的入参，不再单独开 if）。
+	EXPECT_NE(HudCacheBody.find("g_Config.m_QmNeteaseHookEnable != 0"), std::string::npos);
 	EXPECT_NE(VisibleBody.find("if(g_Config.m_QmHudIslandUseOriginalStyle)"), std::string::npos);
 	EXPECT_NE(AvoidanceBody.find("if(g_Config.m_QmHudIslandUseOriginalStyle)"), std::string::npos);
+	EXPECT_NE(IntegrationBody.find("if(!g_Config.m_QmNeteaseHookEnable)"), std::string::npos);
+	EXPECT_NE(IntegrationBody.find("ClearForStaleMedia();"), std::string::npos);
 	EXPECT_NE(FunctionBody(HudSource, "float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)").find("EnsureMediaIslandFrameCache();"), std::string::npos);
 }
 

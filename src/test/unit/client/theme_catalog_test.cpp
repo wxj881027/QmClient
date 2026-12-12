@@ -150,49 +150,14 @@ TEST(ThemeCatalog, UserSelectionNamesKeepExtensionsAndSeparateMapFromImage)
 	ASSERT_TRUE(EnsureDefaultThemeEntries(Themes));
 	const std::vector<SThemeFileEntry> Entries{
 		{.m_Name = "foo", .m_HasDay = true, .m_HasNight = true, .m_DayFile = "foo_day.map", .m_NightFile = "foo_night.map", .m_IconPath = "foo.png"},
-		{.m_Name = "foo", .m_FileType = EThemeFileType::PNG, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "foo.png", .m_IconPath = "foo.png"}};
+		{.m_Name = "foo", .m_IsImage = true, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "foo.png", .m_IconPath = "foo.png"}};
 	ASSERT_TRUE(PublishThemeEntries(Themes, 4, [&] { return Entries; }));
 	ASSERT_EQ(Themes.size(), 6u);
-	EXPECT_EQ(Themes[4].m_FileType, EThemeFileType::MAP);
+	EXPECT_FALSE(Themes[4].m_IsImage);
 	EXPECT_EQ(Themes[4].m_SelectionName, "foo.map");
-	EXPECT_EQ(Themes[5].m_FileType, EThemeFileType::PNG);
+	EXPECT_TRUE(Themes[5].m_IsImage);
 	EXPECT_EQ(Themes[5].m_SelectionName, "foo.png");
 }
-
-TEST(ThemeCatalog, SameBaseVideoKeepsItsOwnSelectionAndResolvesTheExactFile)
-{
-	std::vector<CTheme> Themes;
-	ASSERT_TRUE(EnsureDefaultThemeEntries(Themes));
-	const std::vector<SThemeFileEntry> Entries{
-		{.m_Name = "风景 (1)", .m_FileType = EThemeFileType::MP4, .m_AnyFile = "风景 (1).MP4"},
-		{.m_Name = "风景 (1)", .m_FileType = EThemeFileType::MAP, .m_AnyFile = "风景 (1).map"},
-		{.m_Name = "风景 (1)", .m_FileType = EThemeFileType::PNG, .m_AnyFile = "风景 (1).png"}};
-	ASSERT_TRUE(PublishThemeEntries(Themes, BUNDLED_THEME_COUNT, [&] { return Entries; }));
-	ASSERT_EQ(Themes.size(), BUNDLED_THEME_COUNT + 3);
-	const auto &Video = Themes.back();
-	ASSERT_EQ(Video.m_FileType, EThemeFileType::MP4);
-	EXPECT_EQ(Video.m_SelectionName, "风景 (1).MP4");
-	EXPECT_EQ(ResolveThemeEntryFile(Video.m_AnyFile, Video.m_DayFile, Video.m_NightFile, false), Video.m_SelectionName);
-	for(const auto &Theme : Themes)
-		EXPECT_EQ(ThemeEntryMatchesSelection(Theme.m_Name.c_str(), Theme.m_AnyFile.c_str(), Theme.m_DayFile.c_str(),
-				  Theme.m_NightFile.c_str(), Video.m_SelectionName.c_str(), Theme.m_SelectionName.c_str()), &Theme == &Video);
-}
-
-#if defined(CONF_VIDEORECORDER)
-TEST(ThemeCatalog, DayAndNightVideosKeepTheirSuffixAlongsideMaps)
-{
-	std::vector<SThemeFileEntry> Entries;
-	for(const char *pName : {"scene_day.mp4", "scene_night.MP4", "scene_day.mp4", "scene.map"})
-		AppendThemeFileEntry(Entries, pName, false);
-	std::vector<CTheme> Themes;
-	ASSERT_TRUE(PublishThemeEntries(Themes, 0, [&] { return Entries; }));
-	ASSERT_EQ(Themes.size(), 2u);
-	const auto &Video = Themes.back();
-	EXPECT_EQ(Video.m_SelectionName, "scene.mp4");
-	EXPECT_EQ(ResolveThemeEntryFile(Video.m_AnyFile, Video.m_DayFile, Video.m_NightFile, true), "scene_day.mp4");
-	EXPECT_EQ(ResolveThemeEntryFile(Video.m_AnyFile, Video.m_DayFile, Video.m_NightFile, false), "scene_night.MP4");
-}
-#endif
 
 TEST(ThemeCatalog, SnapshotAllocationFailureRetainsCatalogAndCanPublishTheSameResultLater)
 {
@@ -248,7 +213,7 @@ TEST(ThemeCatalog, RepeatedPublicationKeepsExistingMetadataAndDoesNotDuplicateNa
 {
 	std::vector<CTheme> Themes;
 	ASSERT_TRUE(EnsureDefaultThemeEntries(Themes));
-	const std::vector<SThemeFileEntry> Entries{{.m_Name = "selected.png", .m_FileType = EThemeFileType::PNG, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "selected.png", .m_IconPath = "icon.png"}};
+	const std::vector<SThemeFileEntry> Entries{{.m_Name = "selected.png", .m_IsImage = true, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "selected.png", .m_IconPath = "icon.png"}};
 	ASSERT_TRUE(PublishThemeEntries(Themes, 4, [&] { return Entries; }));
 	Themes.back().m_IconLoadFailed = true;
 	Themes.back().m_IconPath = "retained.png";
