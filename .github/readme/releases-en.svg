@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="146" height="44" viewBox="0 0 146 44" role="img" aria-label="All releases">
+  <rect y="3" width="146" height="41" rx="14" fill="#E883A6"/>
+  <rect width="146" height="41" rx="14" fill="#FAD6E3"/>
+  <g transform="translate(17 10) scale(.88)" fill="none" stroke="#62254C" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6m2-3v6l4 2"/>
+  </g>
+  <text x="46" y="26" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="bold" fill="#62254C">All releases</text>
+</svg>

@@ -1,82 +1,106 @@
-<h1 align="center">
-  <img src="data/qmclient/gui_logo.png" alt="QmClient" width="460"><br>
-  QmClient · 栖梦客户端
-</h1>
+<h1 align="center">QmClient · 栖梦客户端</h1>
+
+<p align="center">基于 DDNet 和 TaterClient 的定制客户端</p>
 
 <p align="center">
-  基于 DDNet 和 TaterClient 的定制客户端。<br>
-  让机关门倒计时跟着 Tee 走，在灵动岛看 Gores 进度和通关成绩。
+  <a href="https://github.com/wxj881027/QmClient/releases/latest"><img src=".github/readme/stable-zh.svg" height="44" alt="下载正式版"></a>
+  <a href="https://github.com/wxj881027/QmClient/releases"><img src=".github/readme/releases-zh.svg" height="44" alt="预览版与更新记录"></a>
+  <a href="https://qm.qq.com/cgi-bin/qm/qr?k=ntqdhb9_nB5GeWBo8IVMZoypYmbMwCQ1&amp;jump_from=webapi&amp;authKey=e4HiooMF/hxk8UZhTv8qDu7/8bZ9e3xc7rZYaLlyeifWglGT9KDchsQ7zjpinDr7"><img src=".github/readme/qq.svg" height="44" alt="加入 QQ 群 1076765929"></a>
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/wxj881027/QmClient/releases/latest">下载正式版</a></strong> ·
-  <a href="https://github.com/wxj881027/QmClient/releases">预览版与更新记录</a> ·
-  <a href="https://github.com/wxj881027/QmClient/issues/new/choose">反馈问题</a> ·
-  <a href="#从源码构建">从源码构建</a> ·
-  <a href="#版权与-fork">版权与 Fork</a> ·
+  <a href="#下载与启动">安装</a> &nbsp;·&nbsp;
+  <a href="#地图工坊">地图工坊</a> &nbsp;·&nbsp;
+  <a href="#社区与反馈">反馈</a> &nbsp;·&nbsp;
+  <a href="#从源码构建">构建</a> &nbsp;·&nbsp;
   <a href="README_en.md" lang="en">English</a>
 </p>
 
 ## 下载与启动
 
-日常跑图推荐用[正式版](https://github.com/wxj881027/QmClient/releases/latest)。想试新功能，可以在[发布列表](https://github.com/wxj881027/QmClient/releases)里找标有 **Pre-release** 的预览版。
+日常跑图推荐[正式版](https://github.com/wxj881027/QmClient/releases/latest)。想试新功能，在[发布列表](https://github.com/wxj881027/QmClient/releases)中找标有 **Pre-release** 的预览版。展开 **Assets** 选择安装包。
 
-在发布页展开 **Assets**，按系统选择文件。
+<details>
+<summary><strong>Windows</strong> · x64、ARM64 和免安装压缩包</summary>
 
-| 系统 | 下载与启动 |
+- 压缩包 `.zip` 或 `.7z` 需要完整解压，再运行 `DDNet.exe`。
+- 如果该版本提供安装包，x64 选 `QmClient-Setup.exe`，ARM64 选 `QmClient-Setup-arm64.exe`。
+
+</details>
+
+<details>
+<summary><strong>macOS、Linux 和 Android</strong> · 文件选择</summary>
+
+- **macOS** 打开 `.dmg`，将应用拖到「应用程序」文件夹。
+- **Linux** 选择与 Ubuntu 版本匹配的 `.tar.xz`，解压后运行 `DDNet`。
+- **Android** 下载通用包 `QmClient-android.apk`，用于移动端观战。
+
+</details>
+
+## 跑图时的 HUD
+
+在 **设置 → 搜索** 输入关键词，直接在卡片上调整。
+
+- **机关门还剩几秒？** 搜 `开关倒计时`，让它跟随 Tee、显示在灵动岛，或两处同时显示。
+- **这张图跑了多远？** 搜 `地图进度条`，按 Gores 检查点查看进度，位置可以自己选。
+- **这次快了多少？** 搜 `结算卡`，过线后在灵动岛查看用时，对比已有的个人最佳成绩。
+
+<details>
+<summary><strong>更多设置</strong> · 钩子辅助线、队友冻结提醒和歌词</summary>
+
+| 搜索词 | 在卡片里调整 |
 | --- | --- |
-| Windows | 下载 `.zip` 或 `.7z` 后，完整解压并运行 `DDNet.exe`。如果该版本提供安装包，x64 选 `QmClient-Setup.exe`，ARM64 选 `QmClient-Setup-arm64.exe`。 |
-| macOS | 打开 `.dmg`，将应用拖到「应用程序」文件夹。 |
-| Linux | 选择与 Ubuntu 版本匹配的 `.tar.xz`，解压后运行 `DDNet`。 |
-| Android | 下载通用包 `QmClient-android.apk`，用于移动端观战。 |
+| `钩子辅助线` | 给可钩、不可钩和命中 Tee 三种结果分别配色，调整线宽后看预览。 |
+| `灵动岛` | 开启「只剩我没冻住时提醒我」，自定义提醒内容。 |
+| `歌词` | 启用歌词并选择音乐来源，在灵动岛看当前一句，或让歌词浮在地图上。 |
 
-## 跑图前先调好 HUD
+</details>
 
-以下示例对应 `master` 分支，部分功能可能尚未进入正式版。
+<sub>以上功能以 <code>master</code> 分支为准。找不到结算卡或冻结提醒时，先在「灵动岛」里关闭「使用原始样式」。</sub>
 
-在 **设置 → 搜索** 里输入 `开关倒计时`，直接在结果卡片上勾选 **启用开关倒计时**。选 **跟随 Tee**，机关门的剩余时间就会显示在角色旁边。也可以选 **显示在灵动岛内**，两个位置能同时开启。
+## 地图工坊
 
-| 想做什么 | 搜索 | 调整方式 |
-| --- | --- | --- |
-| 看清钩子会钩到哪里 | `钩子辅助线` | 给可钩、不可钩和命中 Tee 三种结果分别配色，调整线宽后看预览。 |
-| 跑 Gores 时看进度 | `地图进度条` | 按地图检查点显示进度。可以独立摆放，也可以放进玩家统计 HUD 或灵动岛。 |
-| 组队时接收冻结提醒 | `灵动岛` | 开启 **只剩我没冻住时提醒我**，还能自己写提示语。 |
-| 过线后对比个人最佳 | `结算卡` | 开启 **显示结算卡**，在灵动岛查看本次用时。有历史成绩时，还能看到与个人最佳的差距。 |
-| 边玩边看歌词 | `歌词` | 启用歌词，选好音乐来源。可以在灵动岛看当前一句，也可以让歌词浮在地图上。 |
+在地图工坊设好图形尺寸，点击画布就能反复盖印。想复用一段地形，框选后按 <kbd>Enter</kbd> 复制到画笔，再到新位置放下。
 
-如果找不到提醒或结算卡选项，先在「灵动岛」卡片里关闭 **使用原始样式**。
+<details>
+<summary><strong>分享截图</strong> · 加上地图名、时间或自己的 Logo</summary>
 
-## 截图和制图
+从截图列表打开「水印编辑器」，调整水印后选择「另存 PNG 副本」，原图会保留。
 
-- **截图** · 在截图列表打开水印编辑器，加上地图名、时间或自己的 Logo。选择 **另存 PNG 副本** 即可保留原图。
-- **地图工坊** · 框选一段地形，按 <kbd>Enter</kbd> 复制到画笔，就能在别处复用。也可以设好图形尺寸，连续点击盖印。
+</details>
 
-## 反馈问题
+## 社区与反馈
 
-先在 [Issues](https://github.com/wxj881027/QmClient/issues) 搜一下是否有人遇到过同样的问题。
+[加入 QQ 群](https://qm.qq.com/cgi-bin/qm/qr?k=ntqdhb9_nB5GeWBo8IVMZoypYmbMwCQ1&jump_from=webapi&authKey=e4HiooMF/hxk8UZhTv8qDu7/8bZ9e3xc7rZYaLlyeifWglGT9KDchsQ7zjpinDr7) · `1076765929`　找队友，聊跑图。
 
-- [报告 Bug](https://github.com/wxj881027/QmClient/issues/new?template=01-bug-report.yml) 时，请写明系统、客户端版本、复现步骤、预期和实际结果。如果只在特定地图或服务器出现，请附上名称。
-- [提出建议](https://github.com/wxj881027/QmClient/issues/new?template=02-feature-request.yml) 时，说说你当时在做什么、哪一步不方便，以及希望怎么操作。
+[查看已有讨论](https://github.com/wxj881027/QmClient/issues) &nbsp; / &nbsp; [报告 Bug](https://github.com/wxj881027/QmClient/issues/new?template=01-bug-report.yml) &nbsp; / &nbsp; [提出建议](https://github.com/wxj881027/QmClient/issues/new?template=02-feature-request.yml)
 
 ## 版权与 Fork
 
 欢迎 Fork QmClient、阅读源码、交流实现思路。你可以在本地编译、修改和测试客户端供个人使用，也可以通过 Pull Request 把改动提交给我们。**这些操作无需事先申请，也没有人数限制。**
 
-### 反对作弊
+> **我们坚决反对并公开批评 Fork QmClient 后加入作弊功能的做法。** 即使改了名字、免费分享，或只在小范围内使用，我们的立场也一样。
 
-**我们坚决反对并公开批评 Fork QmClient 后加入作弊功能的做法。** 即使改了名字、免费分享，或只在小范围内使用，我们的立场也一样。
+<details>
+<summary><strong>反作弊与社区规则</strong></summary>
 
 在 DDNet 里，一支队伍可能要花几个小时才能跑完一张图。靠作弊取得成绩，对认真练习、互相配合的玩家不公平。借用 QmClient 的名字推广作弊版本，还会让人误以为项目的开发者和画师支持这种做法。
 
 禁止以 QmClient 的名义发布或宣传作弊客户端、插件或脚本。我们不为这类版本提供支持，官方社区也禁止发布、推广和交易作弊内容。
 
-### 代码与美术资源
+</details>
+
+<details>
+<summary><strong>代码与美术资源</strong></summary>
 
 - **原创代码**的著作权归各自作者所有。欢迎在其他项目中独立实现类似功能。如果要把 QmClient 原创代码复制或移植到其他项目、对外分发包含这些代码的衍生客户端，或将这些代码用于商业用途，请先取得相应权利人的书面许可。
 - **原创美术**的版权归各自画师所有。未经画师许可，请勿从 `data/qmclient` 提取、修改或单独分发原创美术资源，也不得将其用于其他项目、商业用途或 AI 训练。
 - **上游代码和第三方资源**沿用各自的许可证。以上说明不改变已有授权。详见 [license.txt](license.txt)。
 
-### 发布衍生客户端前
+</details>
+
+<details>
+<summary><strong>发布衍生客户端前</strong></summary>
 
 仅为学习、个人使用或提交 PR 而 Fork 仓库，我们不要求改名或清理资源。要把修改版作为独立客户端对外发布，请先取得所需授权，并遵守以下要求。
 
@@ -86,7 +110,12 @@
 
 第三方版本由发布者负责维护。发现冒用官方身份、盗用美术或借项目名义传播作弊内容的情况，欢迎通过 [GitHub Issues](https://github.com/wxj881027/QmClient/issues) 反馈。
 
+</details>
+
 ## 从源码构建
+
+<details>
+<summary><strong>准备环境与拉取源码</strong></summary>
 
 先安装 Git、CMake、Ninja、Rust（含 Cargo）和 Python 3。在构建所用的 Python 环境中安装 `fonttools` 和 `Pillow`。
 
@@ -96,6 +125,8 @@ cd QmClient
 ```
 
 已有仓库可在根目录运行 `git submodule update --init --recursive`，补齐 `ddnet-libs` 和 `vendor/minhook`。
+
+</details>
 
 <details>
 <summary><strong>Windows x64 · PowerShell</strong></summary>
@@ -159,7 +190,7 @@ cmake --build cmake-build-fast --target run_tests -j 8
 
 感谢每一位提交代码、实机测试、反馈问题、提出建议和捐赠支持的朋友。
 
-[![QmClient 贡献者](https://contrib.rocks/image?repo=wxj881027/QmClient)](https://github.com/wxj881027/QmClient/graphs/contributors)
+[查看所有代码贡献者](https://github.com/wxj881027/QmClient/graphs/contributors)
 
 感谢 Magnus Auvinen（Teeworlds）、Shereef Marzouk（DDRace）、Dennis Felsing（DDNet），以及 DDNet、Teeworlds、DDRace、TaterClient、RClient、Best Client 和 Cactus Client 的所有贡献者。
 

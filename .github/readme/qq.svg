@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="44" viewBox="0 0 184 44" role="img" aria-label="QQ 1076765929">
+  <rect y="3" width="184" height="41" rx="14" fill="#66AFDE"/>
+  <rect width="184" height="41" rx="14" fill="#C4E9FF"/>
+  <g transform="translate(17 10) scale(.88)" fill="none" stroke="#1B3768" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 11c0 4.5-4 8-9 8a10 10 0 0 1-3.5-.6L3 21l1.7-5.5A7.2 7.2 0 0 1 3 11c0-4.5 4-8 9-8s9 3.5 9 8Z"/><path d="M8 11h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.8"/>
+  </g>
+  <text x="46" y="26" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="bold" fill="#1B3768">QQ 1076765929</text>
+</svg>
