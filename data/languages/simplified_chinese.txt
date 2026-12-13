@@ -20673,6 +20673,10 @@ Relative aim
 == + 四边形
 
 [Editor]
++ Same    × Other or empty    · Any
+== + 同类    × 异类或空    · 不限
+
+[Editor]
 + Tiles
 == + 图块层
 
@@ -21129,6 +21133,10 @@ Aspect ratio
 == 纵横比
 
 [Editor]
+Assign a tile before generating a layer.
+== 先指定图块，再生成装饰层。
+
+[Editor]
 author
 == 作者
 
@@ -21143,6 +21151,10 @@ Auto map reload
 [Editor]
 Auto Rule
 == 自动规则
+
+[Editor]
+Auto tile
+== 自动贴图
 
 [Editor]
 Automap
@@ -21297,6 +21309,10 @@ Change the size of the editor by dragging.
 == 拖动以调整编辑器尺寸。
 
 [Editor]
+Check the source layer, image and grid size.
+== 请检查参考层、图像和切格尺寸。
+
+[Editor]
 Checkpoint
 == 检查点
 
@@ -21311,6 +21327,10 @@ CHECKPOINT TELEPORT: After having touched this tile, any CFRM will teleport you 
 [Editor]
 Choose
 == 选择
+
+[Editor]
+Choose a result tile, then click its neighbors to set conditions.
+== 选好要贴的图块，再点击周围八格设置匹配条件。
 
 [Editor]
 Choose a tile before filling.
@@ -21345,12 +21365,24 @@ Clean up game tiles
 == 清理游戏图块
 
 [Editor]
+Clear rule
+== 清空规则
+
+[Editor]
+Clear slot
+== 清空此格
+
+[Editor]
 Clear the history.
 == 清空历史记录。
 
 [Editor]
 Click a tile to use it as a brush.
 == 单击图块，将它设为画笔。
+
+[Editor]
+Click the top left tile to assign all nine slots.
+== 点击素材区的左上角，一次填好九宫格。
 
 [Editor]
 Click to fill · Shift to replace all
@@ -21453,6 +21485,10 @@ Color:
 == 颜色：
 
 [Editor]
+Columns
+== 列数
+
+[Editor]
 Command
 == 命令
 
@@ -21501,6 +21537,14 @@ Copy the current collaboration room code.
 == 复制当前协作房间码。
 
 [Editor]
+Could not add the decoration layer.
+== 无法添加装饰层。
+
+[Editor]
+Could not build the tile atlas. The original image is unchanged.
+== 图集生成失败，原图保持不变。
+
+[Editor]
 Could not generate the quad art image.
 == 无法生成四边形图像。
 
@@ -21517,6 +21561,10 @@ Could not replace command
 == 无法执行替换命令
 
 [Editor]
+Could not save rules.
+== 规则保存失败。
+
+[Editor]
 Course
 == 赛道与出生点
 
@@ -21527,6 +21575,10 @@ Create
 [Editor]
 Create a collaboration room for up to 4 people.
 == 创建最多 4 人的协作制图房间。
+
+[Editor]
+Create a decoration layer from game tiles or a layer outline using your own image.
+== 用自己的图像，按游戏层地形或普通图层轮廓生成装饰层。
 
 [Editor]
 Create a grass_main layer from hookable tiles. Select it again to edit the result.
@@ -21583,6 +21635,10 @@ Create a new tuning layer.
 [Editor]
 Create an identical copy of the selected layer.
 == 创建所选层的相同副本。
+
+[Editor]
+Create decoration layer
+== 生成装饰层
 
 [Editor]
 Create new folder
@@ -21649,6 +21705,10 @@ Custom entities cannot have the same name as default entities.
 == 自定义实体不能与默认实体同名。
 
 [Editor]
+Custom rules
+== 自定义规则
+
+[Editor]
 custom(1)
 == 自定义（1）
 
@@ -21671,6 +21731,10 @@ custom(5)
 [Editor]
 Custom…
 == 自定义…
+
+[Editor]
+Cycle through same terrain, different or empty, and any.
+== 点击切换同类、异类或空格、不限。
 
 [Editor]
 Death
@@ -22013,8 +22077,16 @@ Duplicate quads or toggle tile overwrite
 == 复制四边形或切换图块覆盖
 
 [Editor]
+Edge
+== 边缘
+
+[Editor]
 Edge softness strength.
 == 边缘柔化强度。
+
+[Editor]
+Edges and corners
+== 边缘与转角
 
 [Editor]
 Edit %d layers common property: %s
@@ -22365,6 +22437,10 @@ Evil tele
 == 重置速度传送
 
 [Editor]
+Example
+== 示例地形
+
+[Editor]
 Exit
 == 退出
 
@@ -22577,6 +22653,10 @@ Fill rectangle / line
 == 矩形填充 / 线条
 
 [Editor]
+Fill tile
+== 中心填充
+
+[Editor]
 Find an editor command.
 == 查找编辑器命令。
 
@@ -22591,6 +22671,10 @@ FINISH: End of race.
 [Editor]
 First map and shortcuts
 == 新手指南与快捷键
+
+[Editor]
+First matching rule wins.
+== 优先使用编号最小的匹配规则。
 
 [Editor]
 Fit
@@ -22649,6 +22733,10 @@ folder
 == 文件夹
 
 [Editor]
+Follow drawing
+== 跟随绘制
+
+[Editor]
 Follow remote placements
 == 跟随其他协作者的放置
 
@@ -22663,6 +22751,10 @@ Font typer
 [Editor]
 Force
 == 力量
+
+[Editor]
+Free an image slot for the generated tile atlas.
+== 请先为生成的图集腾出一个图像名额。
 
 [Editor]
 Freeze
@@ -22993,6 +23085,10 @@ Ingame
 == 游戏内
 
 [Editor]
+Inner corners
+== 内角
+
+[Editor]
 Invalid parameter value: %s (position %d, parameter "%s"); out of range [%d, %d]
 == 参数值无效：%s（位置 %d，参数“%s”）；超出范围 [%d, %d]
 
@@ -23023,6 +23119,10 @@ Jump to beginning of animation.
 [Editor]
 JUMP: Sets defined amount of jumps (default is 2).
 == 跳跃：设置定义的跳跃次数（默认为2）。
+
+[Editor]
+Keep both layers in the same group with matching dimensions and the original atlas.
+== 参考层和装饰层需要同组、同尺寸，且装饰层须保留原图集。
 
 [Editor]
 Keep the mouse path as a polyline.
@@ -23217,6 +23317,10 @@ Live Gametiles
 == 实时游戏图块
 
 [Editor]
+Live preview
+== 实时预览
+
+[Editor]
 Live Unfreeze
 == 实时解冻
 
@@ -23255,6 +23359,10 @@ Load custom entities
 [Editor]
 Load map
 == 加载地图
+
+[Editor]
+Load rules
+== 读取规则
 
 [Editor]
 Loaded map
@@ -23299,6 +23407,10 @@ map already contains image %s with the same data, removing duplicate
 [Editor]
 Map details
 == 地图详情
+
+[Editor]
+Map preview
+== 地图预览
 
 [Editor]
 Map settings error
@@ -23417,6 +23529,10 @@ No
 == 否
 
 [Editor]
+No compatible rules saved for this image.
+== 本机没有适用于这张图的规则。
+
+[Editor]
 No grass tiles were generated. Check the map and the grass_main rules.
 == 未生成草地，请检查地图和 grass_main 规则。
 
@@ -23427,6 +23543,14 @@ No image selected.
 [Editor]
 No layer selected
 == 尚未选择图层
+
+[Editor]
+No matches in this part of the map.
+== 这片区域没有匹配的图块。
+
+[Editor]
+No matches. Draw the selected terrain or turn on follow drawing.
+== 没有匹配的图块。先画出对应地形，或开启「跟随绘制」。
 
 [Editor]
 No matching commands
@@ -23463,6 +23587,10 @@ NORMAL SPIKE: Kills the tee and gives points to the killer. Amount of points giv
 [Editor]
 Not currently in a collaboration room
 == 当前未加入协作房间
+
+[Editor]
+Not enough memory to create the decoration layer.
+== 内存不足，无法生成装饰层。
 
 [Editor]
 Not in a collaboration room
@@ -23533,12 +23661,24 @@ out
 == 出
 
 [Editor]
+Out of memory. Follow drawing was turned off.
+== 内存不足，已关闭跟随绘制。
+
+[Editor]
+Outer corners
+== 外角
+
+[Editor]
 Outline
 == 描边
 
 [Editor]
 Outline thickness.
 == 轮廓粗细。
+
+[Editor]
+Outline · All non-empty tiles connect.
+== 按轮廓铺图，所有非空格相互连接。
 
 [Editor]
 Override with this command.
@@ -23585,8 +23725,20 @@ Physics overlay opacity. Zero shows the artwork only.
 == 调节物理层不透明度，设为零只显示外观。
 
 [Editor]
+Pick 3 × 3
+== 取 3 × 3 九宫格
+
+[Editor]
 Pick a brush, then click an empty slot to keep it for this session.
 == 选好画笔后单击空槽，本次运行期间可随时取用。
+
+[Editor]
+Pick a fill tile to start.
+== 先选一格用作中心填充。
+
+[Editor]
+Pick a tile for the highlighted slot.
+== 从图集中为高亮位置选一个图块。
 
 [Editor]
 Pick a tile · right drag grabs a region
@@ -23595,6 +23747,10 @@ Pick a tile · right drag grabs a region
 [Editor]
 Pick mapres image for currently selected layer.
 == 为当前选中的层选择mapres图像。
+
+[Editor]
+Pick the top left of a complete 3 × 3 block.
+== 请选择能完整取出 3 × 3 图块的左上角。
 
 [Editor]
 Pick tile
@@ -23857,6 +24013,14 @@ Render the background layers of the current map to an image.
 == 将当前地图的背景图层渲染为图像。
 
 [Editor]
+Repeat image
+== 整张平铺
+
+[Editor]
+Repeat the entire image on each matching tile.
+== 每个匹配的格子都贴一张完整的图。
+
+[Editor]
 Replace
 == 替换
 
@@ -23875,6 +24039,10 @@ Replace sound
 [Editor]
 Replace the image with a new one.
 == 用新图像替换该图像。
+
+[Editor]
+Replace the local preset for this image and source type.
+== 覆盖本机为这张图和当前参考层类型保存的规则。
 
 [Editor]
 Replace the sound with a new one.
@@ -23981,6 +24149,18 @@ Rotation of the envelope.
 == 动画的旋转值。
 
 [Editor]
+Rows
+== 行数
+
+[Editor]
+Rules loaded for this image.
+== 已读取这张图的规则。
+
+[Editor]
+Rules saved on this computer.
+== 规则已保存到本机。
+
+[Editor]
 Run 'hot_reload' on the local server while rcon authed on map save.
 == 保存地图时（RCON 已认证）在本地服务器执行“hot_reload”。
 
@@ -24023,6 +24203,10 @@ Save image
 [Editor]
 Save map
 == 保存地图
+
+[Editor]
+Save rules
+== 保存规则
 
 [Editor]
 Save sound
@@ -24097,6 +24281,10 @@ Select a quad layer to edit vertices and colors.
 == 选择四边形图层，编辑顶点与颜色。
 
 [Editor]
+Select a slot, then pick a tile. Right click to clear.
+== 先选位置，再从图集中选图块。右键点击位置可清空。
+
+[Editor]
 Select a tile layer to use this tool.
 == 选择图块层后才能使用该工具。
 
@@ -24139,6 +24327,10 @@ Select sound.
 [Editor]
 Select the envelope.
 == 选择动画。
+
+[Editor]
+Select the layer used to generate these tiles.
+== 选中生成这层贴图时使用的参考层。
 
 [Editor]
 Select the wanted image:
@@ -24361,6 +24553,10 @@ Slice
 == 切割
 
 [Editor]
+Slice grid
+== 按行列切图
+
+[Editor]
 Slice rectangle
 == 矩形裁剪
 
@@ -24439,6 +24635,10 @@ Sound. TO
 [Editor]
 Sounds
 == 声音
+
+[Editor]
+Source layer
+== 参考层
 
 [Editor]
 Space + drag · Pan
@@ -24917,6 +25117,10 @@ Tile
 == 图块
 
 [Editor]
+Tile 0 is reserved for empty space.
+== 0 号图块保留为空格。
+
+[Editor]
 Tile art
 == 图块艺术
 
@@ -25087,6 +25291,10 @@ Unused tiles can't be placed by default because they could get a use later and t
 [Editor]
 Unused tiles disabled
 == 未使用图块已禁用
+
+[Editor]
+Update nearby tiles after each stroke on the source layer in this session.
+== 本次编辑期间，每在参考层画完一笔，只更新附近的图块。
 
 [Editor]
 Use a room code to join a collaboration room.

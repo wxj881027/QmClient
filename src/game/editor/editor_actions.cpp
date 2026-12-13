@@ -2,6 +2,7 @@
 
 #include <base/log.h>
 
+#include <game/editor/auto_tile_layer.h>
 #include <game/editor/editor.h>
 #include <game/editor/mapitems.h>
 #include <game/editor/mapitems/image.h>
@@ -49,6 +50,8 @@ CEditorBrushDrawAction::CEditorBrushDrawAction(CEditorMap *pMap, int Group) :
 		return;
 	}
 
+	// 在收集笔画历史前计算相邻装饰格，让两层共用一次撤销和重做。
+	EditorAutoTile::SyncFollowers(*Map()->m_vpGroups[Group]);
 	for(size_t k = 0; k < Map()->m_vpGroups[Group]->m_vpLayers.size(); k++)
 	{
 		auto pLayer = Map()->m_vpGroups[Group]->m_vpLayers[k];

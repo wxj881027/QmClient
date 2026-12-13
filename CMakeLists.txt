@@ -4520,6 +4520,12 @@ if(CLIENT)
   set_src(GAME_EDITOR GLOB_RECURSE src/game/editor
     auto_map.cpp
     auto_map.h
+    auto_tile.cpp
+    auto_tile.h
+    auto_tile_editor.h
+    auto_tile_layer.cpp
+    auto_tile_layer.h
+    auto_tile_preset.cpp
     collab_camera.cpp
     collab_camera.h
     collab_join.h
@@ -4535,6 +4541,7 @@ if(CLIENT)
     editor_action.h
     editor_actions.cpp
     editor_actions.h
+    editor_auto_tile.cpp
     editor_history.cpp
     editor_history.h
     editor_inspector.cpp
@@ -5760,6 +5767,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/editor_map_group_import_test.cpp
     src/test/unit/client/editor_image_decode_job_test.cpp
     src/test/unit/client/editor_automapper_tile_test.cpp
+    src/test/unit/client/editor_auto_tile_test.cpp
     src/test/unit/client/editor_tile_selection_brush_test.cpp
     src/test/unit/client/editor_brush_dispatch_test.cpp
     src/test/unit/client/editor_envelope_export_order_test.cpp
@@ -6697,6 +6705,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/demo_render_queue.cpp
     src/engine/client/demoedit.cpp
     src/engine/client/ghost.cpp
+    src/game/editor/auto_tile.cpp
+    src/game/editor/auto_tile_preset.cpp
     src/game/editor/collab_camera.cpp
     src/game/editor/mapitems/save_job.cpp
     src/game/editor/mapitems/image_decode_job.cpp

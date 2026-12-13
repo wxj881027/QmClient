@@ -10,6 +10,10 @@
 #include <memory>
 
 class CEditorTileBuffer;
+namespace EditorAutoTile
+{
+	struct SLink;
+}
 namespace EditorTiles
 {
 	class CGrid;
@@ -210,6 +214,8 @@ public:
 	int m_AutomapperReference;
 	int m_Seed;
 	bool m_AutoAutomapper;
+	// 仅当前地图会话使用，不复制到画笔或复制出的普通图层。
+	std::shared_ptr<EditorAutoTile::SLink> m_pAutoTileLink;
 	bool m_HasTele;
 	bool m_HasSpeedup;
 	bool m_HasFront;

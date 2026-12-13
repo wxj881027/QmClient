@@ -7651,3 +7651,315 @@ key = "Special layers"
 context = "Editor"
 [message.translations]
 simplified_chinese = "特殊图层"
+
+[[message]]
+key = "+ Same    × Other or empty    · Any"
+context = "Editor"
+[message.translations]
+simplified_chinese = "+ 同类    × 异类或空    · 不限"
+
+[[message]]
+key = "Assign a tile before generating a layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "先指定图块，再生成装饰层。"
+
+[[message]]
+key = "Auto tile"
+context = "Editor"
+[message.translations]
+simplified_chinese = "自动贴图"
+
+[[message]]
+key = "Check the source layer, image and grid size."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请检查参考层、图像和切格尺寸。"
+
+[[message]]
+key = "Choose a result tile, then click its neighbors to set conditions."
+context = "Editor"
+[message.translations]
+simplified_chinese = "选好要贴的图块，再点击周围八格设置匹配条件。"
+
+[[message]]
+key = "Clear rule"
+context = "Editor"
+[message.translations]
+simplified_chinese = "清空规则"
+
+[[message]]
+key = "Clear slot"
+context = "Editor"
+[message.translations]
+simplified_chinese = "清空此格"
+
+[[message]]
+key = "Click the top left tile to assign all nine slots."
+context = "Editor"
+[message.translations]
+simplified_chinese = "点击素材区的左上角，一次填好九宫格。"
+
+[[message]]
+key = "Columns"
+context = "Editor"
+[message.translations]
+simplified_chinese = "列数"
+
+[[message]]
+key = "Could not add the decoration layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "无法添加装饰层。"
+
+[[message]]
+key = "Could not build the tile atlas. The original image is unchanged."
+context = "Editor"
+[message.translations]
+simplified_chinese = "图集生成失败，原图保持不变。"
+
+[[message]]
+key = "Could not save rules."
+context = "Editor"
+[message.translations]
+simplified_chinese = "规则保存失败。"
+
+[[message]]
+key = "Create a decoration layer from game tiles or a layer outline using your own image."
+context = "Editor"
+[message.translations]
+simplified_chinese = "用自己的图像，按游戏层地形或普通图层轮廓生成装饰层。"
+
+[[message]]
+key = "Create decoration layer"
+context = "Editor"
+[message.translations]
+simplified_chinese = "生成装饰层"
+
+[[message]]
+key = "Custom rules"
+context = "Editor"
+[message.translations]
+simplified_chinese = "自定义规则"
+
+[[message]]
+key = "Cycle through same terrain, different or empty, and any."
+context = "Editor"
+[message.translations]
+simplified_chinese = "点击切换同类、异类或空格、不限。"
+
+[[message]]
+key = "Edge"
+context = "Editor"
+[message.translations]
+simplified_chinese = "边缘"
+
+[[message]]
+key = "Edges and corners"
+context = "Editor"
+[message.translations]
+simplified_chinese = "边缘与转角"
+
+[[message]]
+key = "Example"
+context = "Editor"
+[message.translations]
+simplified_chinese = "示例地形"
+
+[[message]]
+key = "Fill tile"
+context = "Editor"
+[message.translations]
+simplified_chinese = "中心填充"
+
+[[message]]
+key = "First matching rule wins."
+context = "Editor"
+[message.translations]
+simplified_chinese = "优先使用编号最小的匹配规则。"
+
+[[message]]
+key = "Follow drawing"
+context = "Editor"
+[message.translations]
+simplified_chinese = "跟随绘制"
+
+[[message]]
+key = "Free an image slot for the generated tile atlas."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请先为生成的图集腾出一个图像名额。"
+
+[[message]]
+key = "Inner corners"
+context = "Editor"
+[message.translations]
+simplified_chinese = "内角"
+
+[[message]]
+key = "Keep both layers in the same group with matching dimensions and the original atlas."
+context = "Editor"
+[message.translations]
+simplified_chinese = "参考层和装饰层需要同组、同尺寸，且装饰层须保留原图集。"
+
+[[message]]
+key = "Live preview"
+context = "Editor"
+[message.translations]
+simplified_chinese = "实时预览"
+
+[[message]]
+key = "Load rules"
+context = "Editor"
+[message.translations]
+simplified_chinese = "读取规则"
+
+[[message]]
+key = "Map preview"
+context = "Editor"
+[message.translations]
+simplified_chinese = "地图预览"
+
+[[message]]
+key = "No compatible rules saved for this image."
+context = "Editor"
+[message.translations]
+simplified_chinese = "本机没有适用于这张图的规则。"
+
+[[message]]
+key = "No matches in this part of the map."
+context = "Editor"
+[message.translations]
+simplified_chinese = "这片区域没有匹配的图块。"
+
+[[message]]
+key = "No matches. Draw the selected terrain or turn on follow drawing."
+context = "Editor"
+[message.translations]
+simplified_chinese = "没有匹配的图块。先画出对应地形，或开启「跟随绘制」。"
+
+[[message]]
+key = "Not enough memory to create the decoration layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "内存不足，无法生成装饰层。"
+
+[[message]]
+key = "Out of memory. Follow drawing was turned off."
+context = "Editor"
+[message.translations]
+simplified_chinese = "内存不足，已关闭跟随绘制。"
+
+[[message]]
+key = "Outer corners"
+context = "Editor"
+[message.translations]
+simplified_chinese = "外角"
+
+[[message]]
+key = "Outline · All non-empty tiles connect."
+context = "Editor"
+[message.translations]
+simplified_chinese = "按轮廓铺图，所有非空格相互连接。"
+
+[[message]]
+key = "Pick 3 × 3"
+context = "Editor"
+[message.translations]
+simplified_chinese = "取 3 × 3 九宫格"
+
+[[message]]
+key = "Pick a fill tile to start."
+context = "Editor"
+[message.translations]
+simplified_chinese = "先选一格用作中心填充。"
+
+[[message]]
+key = "Pick a tile for the highlighted slot."
+context = "Editor"
+[message.translations]
+simplified_chinese = "从图集中为高亮位置选一个图块。"
+
+[[message]]
+key = "Pick the top left of a complete 3 × 3 block."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请选择能完整取出 3 × 3 图块的左上角。"
+
+[[message]]
+key = "Repeat image"
+context = "Editor"
+[message.translations]
+simplified_chinese = "整张平铺"
+
+[[message]]
+key = "Repeat the entire image on each matching tile."
+context = "Editor"
+[message.translations]
+simplified_chinese = "每个匹配的格子都贴一张完整的图。"
+
+[[message]]
+key = "Replace the local preset for this image and source type."
+context = "Editor"
+[message.translations]
+simplified_chinese = "覆盖本机为这张图和当前参考层类型保存的规则。"
+
+[[message]]
+key = "Rows"
+context = "Editor"
+[message.translations]
+simplified_chinese = "行数"
+
+[[message]]
+key = "Rules loaded for this image."
+context = "Editor"
+[message.translations]
+simplified_chinese = "已读取这张图的规则。"
+
+[[message]]
+key = "Rules saved on this computer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "规则已保存到本机。"
+
+[[message]]
+key = "Save rules"
+context = "Editor"
+[message.translations]
+simplified_chinese = "保存规则"
+
+[[message]]
+key = "Select a slot, then pick a tile. Right click to clear."
+context = "Editor"
+[message.translations]
+simplified_chinese = "先选位置，再从图集中选图块。右键点击位置可清空。"
+
+[[message]]
+key = "Select the layer used to generate these tiles."
+context = "Editor"
+[message.translations]
+simplified_chinese = "选中生成这层贴图时使用的参考层。"
+
+[[message]]
+key = "Slice grid"
+context = "Editor"
+[message.translations]
+simplified_chinese = "按行列切图"
+
+[[message]]
+key = "Source layer"
+context = "Editor"
+[message.translations]
+simplified_chinese = "参考层"
+
+[[message]]
+key = "Tile 0 is reserved for empty space."
+context = "Editor"
+[message.translations]
+simplified_chinese = "0 号图块保留为空格。"
+
+[[message]]
+key = "Update nearby tiles after each stroke on the source layer in this session."
+context = "Editor"
+[message.translations]
+simplified_chinese = "本次编辑期间，每在参考层画完一笔，只更新附近的图块。"

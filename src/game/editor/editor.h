@@ -59,6 +59,11 @@
 template<typename T>
 using FDropdownRenderCallback = std::function<void(const T &, char (&aOutput)[128], std::vector<STextColorSplit> &)>;
 
+namespace EditorAutoTile
+{
+	struct SDialog;
+}
+
 // CEditor SPECIFIC
 enum
 {
@@ -785,6 +790,11 @@ public:
 	void RenderNavigator(CUIRect View, CUIRect Frame);
 	void RenderInspector(CUIRect Area);
 	void CreateGrassLayer();
+	SPopupMenuId m_AutoTilePopup{};
+	std::shared_ptr<EditorAutoTile::SDialog> m_pAutoTileDialog;
+	void OpenAutoTile();
+	void AddAutoTileImage();
+	static CUi::EPopupMenuFunctionResult PopupAutoTile(void *pContext, CUIRect View, bool Active);
 	void RenderTileLibrary(CUIRect Panel, const std::shared_ptr<CLayerTiles> &pLayer);
 	void ConfigureTilePicker(const CLayerTiles &Layer);
 	void ChooseTile(const CLayerTiles &Layer, int Index);

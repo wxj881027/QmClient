@@ -6858,6 +6858,7 @@ Zoom to current mouse target
 [Editor]	%s value: %s (position %d, parameter "%s")
 [Editor]	+ Group
 [Editor]	+ Quad
+[Editor]	+ Same    × Other or empty    · Any
 [Editor]	+ Tiles
 [Editor]	0 · Fit map
 [Editor]	1 new mention
@@ -6972,10 +6973,12 @@ Zoom to current mouse target
 [Editor]	Are you sure that you want to delete the %s '%s'?
 [Editor]	Are you sure that you want to remove all unused envelopes from this map?
 [Editor]	Aspect ratio
+[Editor]	Assign a tile before generating a layer.
 [Editor]	author
 [Editor]	Author:
 [Editor]	Auto map reload
 [Editor]	Auto Rule
+[Editor]	Auto tile
 [Editor]	Automap
 [Editor]	automapper
 [Editor]	automapper reference
@@ -7014,10 +7017,12 @@ Zoom to current mouse target
 [Editor]	Change the animation settings.
 [Editor]	Change the grid settings.
 [Editor]	Change the size of the editor by dragging.
+[Editor]	Check the source layer, image and grid size.
 [Editor]	Checkpoint
 [Editor]	CHECKPOINT TELEPORT TO: Tees will appear here after touching TELEPORT CHECKPOINT with the same number and falling into CFROM TELEPORT.
 [Editor]	CHECKPOINT TELEPORT: After having touched this tile, any CFRM will teleport you to CTO with the same number.
 [Editor]	Choose
+[Editor]	Choose a result tile, then click its neighbors to set conditions.
 [Editor]	Choose a tile before filling.
 [Editor]	Choose a tile first. Hold P to open the picker.
 [Editor]	Choose game layer entities image for different gametypes.
@@ -7026,8 +7031,11 @@ Zoom to current mouse target
 [Editor]	Choose this command.
 [Editor]	Circle
 [Editor]	Clean up game tiles
+[Editor]	Clear rule
+[Editor]	Clear slot
 [Editor]	Clear the history.
 [Editor]	Click a tile to use it as a brush.
+[Editor]	Click the top left tile to assign all nine slots.
 [Editor]	Click to fill · Shift to replace all
 [Editor]	Click to recall. Ctrl+click to overwrite. Right click to clear this slot.
 [Editor]	Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.
@@ -7053,6 +7061,7 @@ Zoom to current mouse target
 [Editor]	Color+
 [Editor]	color, size
 [Editor]	Color:
+[Editor]	Columns
 [Editor]	Command
 [Editor]	Commands
 [Editor]	Commit
@@ -7065,13 +7074,17 @@ Zoom to current mouse target
 [Editor]	Construct 'tele' game tiles (x%d)
 [Editor]	Construct game tiles from this layer.
 [Editor]	Copy the current collaboration room code.
+[Editor]	Could not add the decoration layer.
+[Editor]	Could not build the tile atlas. The original image is unchanged.
 [Editor]	Could not generate the quad art image.
 [Editor]	Could not generate the tile art image.
 [Editor]	Could not load the grass_main automapper rules.
 [Editor]	Could not replace command
+[Editor]	Could not save rules.
 [Editor]	Course
 [Editor]	Create
 [Editor]	Create a collaboration room for up to 4 people.
+[Editor]	Create a decoration layer from game tiles or a layer outline using your own image.
 [Editor]	Create a grass_main layer from hookable tiles. Select it again to edit the result.
 [Editor]	Create a new color envelope.
 [Editor]	Create a new folder.
@@ -7086,6 +7099,7 @@ Zoom to current mouse target
 [Editor]	Create a new tile layer.
 [Editor]	Create a new tuning layer.
 [Editor]	Create an identical copy of the selected layer.
+[Editor]	Create decoration layer
 [Editor]	Create new folder
 [Editor]	Create or join an editor collaboration room for up to 4 people.
 [Editor]	Create Quadart
@@ -7102,12 +7116,14 @@ Zoom to current mouse target
 [Editor]	Current room: %s (%d/%d people)
 [Editor]	curve type
 [Editor]	Custom entities cannot have the same name as default entities.
+[Editor]	Custom rules
 [Editor]	custom(1)
 [Editor]	custom(2)
 [Editor]	custom(3)
 [Editor]	custom(4)
 [Editor]	custom(5)
 [Editor]	Custom…
+[Editor]	Cycle through same terrain, different or empty, and any.
 [Editor]	Death
 [Editor]	DEATH: Kills the tee.
 [Editor]	Decrease animation speed.
@@ -7193,7 +7209,9 @@ Zoom to current mouse target
 [Editor]	Duplicate layer
 [Editor]	Duplicate quads
 [Editor]	Duplicate quads or toggle tile overwrite
+[Editor]	Edge
 [Editor]	Edge softness strength.
+[Editor]	Edges and corners
 [Editor]	Edit %d layers common property: %s
 [Editor]	Edit / add quad
 [Editor]	Edit command %d
@@ -7281,6 +7299,7 @@ Zoom to current mouse target
 [Editor]	Error: The image '%s' (size %zu x%zu) has a width or height that is not divisible by 16 and therefore cannot be used for tile layers. The image of group #%zu '%s', layer #%zu '%s', has been unset.
 [Editor]	Error: Unsupported image type of image %d '%s'.
 [Editor]	Evil tele
+[Editor]	Example
 [Editor]	Exit
 [Editor]	Exit the editor
 [Editor]	Expand all
@@ -7334,10 +7353,12 @@ Zoom to current mouse target
 [Editor]	Fill
 [Editor]	Fill rectangle
 [Editor]	Fill rectangle / line
+[Editor]	Fill tile
 [Editor]	Find an editor command.
 [Editor]	Finish
 [Editor]	FINISH: End of race.
 [Editor]	First map and shortcuts
+[Editor]	First matching rule wins.
 [Editor]	Fit
 [Editor]	Fit map
 [Editor]	Fit map / hide panels
@@ -7352,10 +7373,12 @@ Zoom to current mouse target
 [Editor]	FLAG: Place where red team flag is.
 [Editor]	Flip brush horizontally / vertically
 [Editor]	folder
+[Editor]	Follow drawing
 [Editor]	Follow remote placements
 [Editor]	Follow remote placements in the collaborative editor
 [Editor]	Font typer
 [Editor]	Force
+[Editor]	Free an image slot for the generated tile atlas.
 [Editor]	Freeze
 [Editor]	Freeze grenade
 [Editor]	FREEZE: Freezes tees for 3 seconds.
@@ -7438,6 +7461,7 @@ Zoom to current mouse target
 [Editor]	Increase animation speed.
 [Editor]	Increase value.
 [Editor]	Ingame
+[Editor]	Inner corners
 [Editor]	Invalid parameter value: %s (position %d, parameter "%s"); out of range [%d, %d]
 [Editor]	JETPACK OFF: You lose your jetpack gun.
 [Editor]	JETPACK: You have a jetpack gun.
@@ -7446,6 +7470,7 @@ Zoom to current mouse target
 [Editor]	Joining collaboration room...
 [Editor]	Jump to beginning of animation.
 [Editor]	JUMP: Sets defined amount of jumps (default is 2).
+[Editor]	Keep both layers in the same group with matching dimensions and the original atlas.
 [Editor]	Keep the mouse path as a polyline.
 [Editor]	KILL: Kills the tee.
 [Editor]	L
@@ -7494,6 +7519,7 @@ Zoom to current mouse target
 [Editor]	Live Freeze
 [Editor]	LIVE FREEZE: Live frozen tees cannot move or jump, while hook and weapons can still be used.
 [Editor]	Live Gametiles
+[Editor]	Live preview
 [Editor]	Live Unfreeze
 [Editor]	LIVE UNFREEZE: Removes LIVE FREEZE effect.
 [Editor]	Load
@@ -7504,6 +7530,7 @@ Zoom to current mouse target
 [Editor]	Load current map
 [Editor]	Load custom entities
 [Editor]	Load map
+[Editor]	Load rules
 [Editor]	Loaded map
 [Editor]	Loaded map '%s'
 [Editor]	Loaded the collaboration room's map snapshot
@@ -7515,6 +7542,7 @@ Zoom to current mouse target
 [Editor]	map already contains image %s but contents of appended image is different. Renaming to %s
 [Editor]	map already contains image %s with the same data, removing duplicate
 [Editor]	Map details
+[Editor]	Map preview
 [Editor]	Map settings error
 [Editor]	Map studio
 [Editor]	Max images
@@ -7544,9 +7572,12 @@ Zoom to current mouse target
 [Editor]	NINJA: Gives you ninja for a period of time.
 [Editor]	NINJA: Makes you invisible in the darkest nights.
 [Editor]	No
+[Editor]	No compatible rules saved for this image.
 [Editor]	No grass tiles were generated. Check the map and the grass_main rules.
 [Editor]	No image selected.
 [Editor]	No layer selected
+[Editor]	No matches in this part of the map.
+[Editor]	No matches. Draw the selected terrain or turn on follow drawing.
 [Editor]	No matching commands
 [Editor]	No matching tiles
 [Editor]	No sound selected.
@@ -7556,6 +7587,7 @@ Zoom to current mouse target
 [Editor]	None:
 [Editor]	NORMAL SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
 [Editor]	Not currently in a collaboration room
+[Editor]	Not enough memory to create the decoration layer.
 [Editor]	Not in a collaboration room
 [Editor]	Number
 [Editor]	Number of sides for the N-gon.
@@ -7573,8 +7605,11 @@ Zoom to current mouse target
 [Editor]	Optimize
 [Editor]	Order
 [Editor]	out
+[Editor]	Out of memory. Follow drawing was turned off.
+[Editor]	Outer corners
 [Editor]	Outline
 [Editor]	Outline thickness.
+[Editor]	Outline · All non-empty tiles connect.
 [Editor]	Override with this command.
 [Editor]	P · Full atlas
 [Editor]	Paint bucket
@@ -7586,9 +7621,13 @@ Zoom to current mouse target
 [Editor]	Physics %d%%
 [Editor]	Physics layers · tiles
 [Editor]	Physics overlay opacity. Zero shows the artwork only.
+[Editor]	Pick 3 × 3
 [Editor]	Pick a brush, then click an empty slot to keep it for this session.
+[Editor]	Pick a fill tile to start.
+[Editor]	Pick a tile for the highlighted slot.
 [Editor]	Pick a tile · right drag grabs a region
 [Editor]	Pick mapres image for currently selected layer.
+[Editor]	Pick the top left of a complete 3 × 3 block.
 [Editor]	Pick tile
 [Editor]	Pipette
 [Editor]	Place border
@@ -7654,11 +7693,14 @@ Zoom to current mouse target
 [Editor]	Remove the sound from the map.
 [Editor]	Remove unused envelopes
 [Editor]	Render the background layers of the current map to an image.
+[Editor]	Repeat image
+[Editor]	Repeat the entire image on each matching tile.
 [Editor]	Replace
 [Editor]	Replace image
 [Editor]	Replace matching tiles
 [Editor]	Replace sound
 [Editor]	Replace the image with a new one.
+[Editor]	Replace the local preset for this image and source type.
 [Editor]	Replace the sound with a new one.
 [Editor]	reserved settings(1)
 [Editor]	reserved settings(2)
@@ -7685,6 +7727,9 @@ Zoom to current mouse target
 [Editor]	Rotate brush right / left
 [Editor]	Rotation of the brush in degrees. Use left mouse button to drag and change the value. Hold shift to be more precise.
 [Editor]	Rotation of the envelope.
+[Editor]	Rows
+[Editor]	Rules loaded for this image.
+[Editor]	Rules saved on this computer.
 [Editor]	Run 'hot_reload' on the local server while rcon authed on map save.
 [Editor]	Run a local server with the current map and connect you to it.
 [Editor]	Run the automapper.
@@ -7696,6 +7741,7 @@ Zoom to current mouse target
 [Editor]	Save file with the specified name.
 [Editor]	Save image
 [Editor]	Save map
+[Editor]	Save rules
 [Editor]	Save sound
 [Editor]	Save the map in maps/ before playtesting.
 [Editor]	saving '%s' done
@@ -7714,6 +7760,7 @@ Zoom to current mouse target
 [Editor]	Search:
 [Editor]	Seed
 [Editor]	Select a quad layer to edit vertices and colors.
+[Editor]	Select a slot, then pick a tile. Right click to clear.
 [Editor]	Select a tile layer to use this tool.
 [Editor]	Select a writable tile layer.
 [Editor]	Select group. Shift+left click to select all layers. Double click to collapse.
@@ -7725,6 +7772,7 @@ Zoom to current mouse target
 [Editor]	Select proof mode.
 [Editor]	Select sound.
 [Editor]	Select the envelope.
+[Editor]	Select the layer used to generate these tiles.
 [Editor]	Select the wanted image:
 [Editor]	Select the wanted sound:
 [Editor]	Select tiles
@@ -7780,6 +7828,7 @@ Zoom to current mouse target
 [Editor]	Size: %d × %d
 [Editor]	Size: %zu × %zu
 [Editor]	Slice
+[Editor]	Slice grid
 [Editor]	Slice rectangle
 [Editor]	Smooth
 [Editor]	SNOWFLAKE: Works like a FREEZE tile. Freezes tees for 3 seconds by default.
@@ -7800,6 +7849,7 @@ Zoom to current mouse target
 [Editor]	Sound+
 [Editor]	Sound. TO
 [Editor]	Sounds
+[Editor]	Source layer
 [Editor]	Space + drag · Pan
 [Editor]	Spawn
 [Editor]	SPAWN: Blue team members spawn here, same as normal spawn in DDRace.
@@ -7919,6 +7969,7 @@ Zoom to current mouse target
 [Editor]	This tile cannot be used on the selected layer.
 [Editor]	Through
 [Editor]	Tile
+[Editor]	Tile 0 is reserved for empty space.
 [Editor]	Tile art
 [Editor]	Tile library
 [Editor]	Tiles
@@ -7962,6 +8013,7 @@ Zoom to current mouse target
 [Editor]	Unnamed
 [Editor]	Unused tiles can't be placed by default because they could get a use later and then destroy your map.\n\nActivate the 'Allow unused' setting to be able to place every tile.
 [Editor]	Unused tiles disabled
+[Editor]	Update nearby tiles after each stroke on the source layer in this session.
 [Editor]	Use a room code to join a collaboration room.
 [Editor]	Use Clipping
 [Editor]	Use left mouse button to drag and change the value. Hold shift to be more precise. Right click to edit as text.
