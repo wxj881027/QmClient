@@ -6919,6 +6919,11 @@ void CHud::RenderSpectatorHud()
 	if(!g_Config.m_ClShowhudSpectator)
 		return;
 
+	// 禅模式开启时旁观提示条彻底不画（连带不触发背景毛玻璃捕获）：判断放在绘制入口，
+	// 覆盖主 HUD 路径与旁观兜底路径两个调用点。HUD 编辑器预览时豁免，与地图进度条一致。
+	if(!GameClient()->m_HudEditor.IsActive() && GetQmFocusModeDecisions().m_FocusActive)
+		return;
+
 	// TClient
 	float AdjustedHeight = m_Height - (g_Config.m_QmStatusBar ? g_Config.m_QmStatusBarHeight : 0.0f);
 	// 手机：底部还有灵动岛和状态区，观战条往上抬、加高，别贴着屏幕边。
