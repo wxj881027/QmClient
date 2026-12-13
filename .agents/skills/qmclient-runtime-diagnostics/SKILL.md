@@ -75,6 +75,7 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - ROI：模糊链固定全屏半分辨率，但面板并集仅占屏 0.02%；按外接矩形局部化预计整帧均摊省 85–125µs，画质一致。
 - 第一刀已落地（单 ROI 包围盒，`qm_blur_roi` 开关）：4K 实测 GpuFrame trim 均摊 696.9→557.5µs，捕获 52.4→6.6µs；目标集不得帧中销毁（DeviceWaitIdle 卡帧），改缓存池复用。详见统一报告第 7 节。
 - 第二刀已落地（无纹理全不透明 Quad 层关混合，`qm_quad_blend_off` 开关）：同构建 A/B SwapPass 604.8→560.0µs。Clear≈2µs、Store≈0µs 故 LOAD_OP_DONT_CARE 不做；SwapPass 区外残差约 155µs（pass 内组件标记外间隙）待 per-draw 计数工具。第三刀阶段 0 审计结论：即时路径已按 TILEFLAG_OPAQUE 分桶，缓冲路径分桶收益在参考图 <10µs 且需视觉构建重构，3B 前置条件（不透明覆盖≥25%）不满足，均记录未实施。详见统一报告第 8、9 节。
+- 多小框 ROI 已落地（`qm_blur_roi`，最多 3 框）：真旁观场景（聊天+自由视角条+MOTD）GpuFrame trim 1536→834µs；模糊开启测量仍须用纯净通道（子区开+模糊在旁观场景会损毁 trace）；旁观切换须客户端 `say "/spec"`，服务器控制台 `spec` 无效（ClientId=-1）。监控调试图表已补毛玻璃。实体层补测：ov50 时 blend_off 因 Alpha=0.5 自动失效（正确）；ov100 纯实体 Frame ~446µs、分区仅 28%；entities tileset 不透明覆盖 0%，3A/3B 在实体模式下同样无收益。详见统一报告第 13、14 节。
 
 ## 帧结构计数：开关效应在噪声内（P3 实测，2026-12-12）
 
