@@ -7579,3 +7579,75 @@ key = "Use the playback controls above to preview the sound."
 context = "Editor"
 [message.translations]
 simplified_chinese = "使用顶部播放控件试听这段声音。"
+
+[[message]]
+key = "Solo selected layers"
+context = "Editor"
+[message.translations]
+simplified_chinese = "独显选中图层"
+
+[[message]]
+key = "[Shift+I] Show only the selected visible layers. Click again to restore the full view."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[Shift+I] 只显示选中且可见的图层。再点一次恢复原视图。"
+
+[[message]]
+key = "Solo"
+context = "Editor layer view"
+[message.translations]
+simplified_chinese = "独显"
+
+[[message]]
+key = "Store / recall brush 1"
+context = "Editor"
+[message.translations]
+simplified_chinese = "存入 / 取用 1 号画笔"
+
+[[message]]
+key = "P · Full atlas"
+context = "Editor"
+[message.translations]
+simplified_chinese = "P · 完整图集"
+
+[[message]]
+key = "Drag to pick tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖选图块"
+
+[[message]]
+key = "Drag over the atlas to pick a brush. Release outside to cancel."
+context = "Editor"
+[message.translations]
+simplified_chinese = "在图集里拖出画笔，移到图集外松手即可取消。"
+
+[[message]]
+key = "Brush slots"
+context = "Editor"
+[message.translations]
+simplified_chinese = "画笔槽"
+
+[[message]]
+key = "Ctrl + click to store"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Ctrl + 单击存入"
+
+[[message]]
+key = "Click to recall. Ctrl+click to overwrite. Right click to clear this slot."
+context = "Editor"
+[message.translations]
+simplified_chinese = "单击取用，Ctrl+单击覆盖，右键清空这个画笔槽。"
+
+[[message]]
+key = "Pick a brush, then click an empty slot to keep it for this session."
+context = "Editor"
+[message.translations]
+simplified_chinese = "选好画笔后单击空槽，本次运行期间可随时取用。"
+
+[[message]]
+key = "Special layers"
+context = "Editor"
+[message.translations]
+simplified_chinese = "特殊图层"

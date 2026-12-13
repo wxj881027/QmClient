@@ -5,12 +5,32 @@
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
+#include <vector>
 
 class CEditor;
+class CLayer;
 struct SPopupMenuProperties;
 
 namespace EditorWorkspace
 {
+	// 画布和工具使用不透明的中性底，选中的工具与下一步操作共用一个强调色。
+	namespace Style
+	{
+		inline constexpr ColorRGBA FRAME{0x18181b};
+		inline constexpr ColorRGBA SIDEBAR{0x232326};
+		inline constexpr ColorRGBA CANVAS{0x101013};
+		inline constexpr ColorRGBA FIELD{0x19191c};
+		inline constexpr ColorRGBA CONTROL{0x303034};
+		inline constexpr ColorRGBA HOVER{0x3c3c41};
+		inline constexpr ColorRGBA EDGE{0x454549};
+		inline constexpr ColorRGBA DIVIDER{0x343437};
+		inline constexpr ColorRGBA PRIMARY{0xf4f2ef};
+		inline constexpr ColorRGBA SECONDARY{0xbab9bd};
+		inline constexpr ColorRGBA DISABLED{0x828188};
+		inline constexpr ColorRGBA APRICOT{0xff975c};
+		inline constexpr float RADIUS = 4.0f;
+	}
+
 	inline constexpr float GAP = ui_token::spacing::XS;
 	inline constexpr float INSET = ui_token::spacing::SM;
 	inline constexpr float ROW = ui_token::settings::ROW_HEIGHT;
@@ -21,10 +41,28 @@ namespace EditorWorkspace
 	inline constexpr float MIN_TREE = 7 * ROW;
 	inline constexpr float DEFAULT_TREE = 8 * ROW;
 	inline constexpr float TOOL_WIDTH = 11 * ROW;
-	inline constexpr float COMMAND_WIDTH = 20 * ROW;
+	inline constexpr float COMMAND_WIDTH = 18 * ROW;
 	inline constexpr float INLINE_WIDTH = 53 * ROW;
 	inline constexpr float ZOOM_WIDTH = 7 * ROW;
 	inline constexpr float SWATCHES = 2 * (ROW + GAP);
+
+	// 只过滤当前画布的绘制。选区为空时恢复正常视图，不改动眼睛开关。
+	class CLayerFilter
+	{
+		const std::vector<int> *m_pSelection;
+		int m_Group;
+
+	public:
+		CLayerFilter(bool Solo, int Group, const std::vector<int> &vSelection) :
+			m_pSelection(Solo && Group >= 0 && !vSelection.empty() ? &vSelection : nullptr),
+			m_Group(Group) {}
+
+		bool ShowGroup(int Group) const { return !m_pSelection || m_Group == Group; }
+		bool ShowLayer(int Index) const
+		{
+			return !m_pSelection || std::find(m_pSelection->begin(), m_pSelection->end(), Index) != m_pSelection->end();
+		}
+	};
 
 	struct SFrame
 	{
@@ -137,6 +175,8 @@ namespace EditorWorkspace
 	};
 
 	ColorRGBA Accent();
+	ColorRGBA OnAccent();
+	void LayerIcon(CEditor *pEditor, const CUIRect &Rect, const CLayer &Layer);
 	SPopupMenuProperties PopupProperties();
 	void Panel(CEditor *pEditor, const CUIRect &Rect, bool Elevated = false);
 	void Dock(CEditor *pEditor, const CUIRect &Rect);

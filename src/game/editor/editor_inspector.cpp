@@ -43,23 +43,6 @@ namespace
 		return NUM_LAYERS;
 	}
 
-	IGraphics::CTextureHandle TileTexture(CEditor *pEditor, const CLayerTiles &Layer)
-	{
-		switch(EntityType(Layer))
-		{
-		case LAYER_GAME: return pEditor->GetEntitiesTexture();
-		case LAYER_FRONT: return pEditor->GetFrontTexture();
-		case LAYER_TELE: return pEditor->GetTeleTexture();
-		case LAYER_SPEEDUP: return pEditor->GetSpeedupTexture();
-		case LAYER_SWITCH: return pEditor->GetSwitchTexture();
-		case LAYER_TUNE: return pEditor->GetTuneTexture();
-		default:
-			if(Layer.m_Image >= 0 && (size_t)Layer.m_Image < pEditor->Map()->m_vpImages.size())
-				return pEditor->Map()->m_vpImages[Layer.m_Image]->m_Texture;
-			return {};
-		}
-	}
-
 	void DrawTile(CEditor *pEditor, IGraphics::CTextureHandle Texture, const CUIRect &Rect, int Index)
 	{
 		IGraphics *pGraphics = pEditor->Graphics();
@@ -92,18 +75,32 @@ namespace
 	};
 }
 
+IGraphics::CTextureHandle CEditor::TileTexture(const CLayerTiles &Layer)
+{
+	switch(EntityType(Layer))
+	{
+	case LAYER_GAME: return GetEntitiesTexture();
+	case LAYER_FRONT: return GetFrontTexture();
+	case LAYER_TELE: return GetTeleTexture();
+	case LAYER_SPEEDUP: return GetSpeedupTexture();
+	case LAYER_SWITCH: return GetSwitchTexture();
+	case LAYER_TUNE: return GetTuneTexture();
+	default:
+		if(Layer.m_Image >= 0 && (size_t)Layer.m_Image < Map()->m_vpImages.size())
+			return Map()->m_vpImages[Layer.m_Image]->m_Texture;
+		return {};
+	}
+}
+
 void CEditor::ChooseTile(const CLayerTiles &Layer, int Index)
 {
-	ConfigureTilePicker(Layer);
-	m_pBrush->Clear();
-	m_pTilesetPicker->BrushGrab(m_pBrush.get(), {Index % 16 * 32.0f, Index / 16 * 32.0f, 32.0f, 32.0f});
-	m_DrawingTools.OnChooseTile();
+	ChooseAtlasRegion(Layer, Index, Index);
 }
 
 void CEditor::RenderTileLibrary(CUIRect Area, const std::shared_ptr<CLayerTiles> &pLayer)
 {
 	auto &State = m_Inspector;
-	const auto Texture = TileTexture(this, *pLayer);
+	const auto Texture = TileTexture(*pLayer);
 	const int Type = EntityType(*pLayer);
 	const bool Cards = Type != NUM_LAYERS && m_SelectEntitiesImage == "DDNet";
 	const bool Searchable = Cards && !State.m_Atlas;
@@ -143,6 +140,7 @@ void CEditor::RenderTileLibrary(CUIRect Area, const std::shared_ptr<CLayerTiles>
 	if(!Texture.IsValid())
 		return;
 
+	RenderBrushSlots(Area, !Searchable);
 	int Selected = -1;
 	if(m_pBrush->m_vpLayers.size() == 1 && m_pBrush->m_vpLayers.front()->m_Type == LAYERTYPE_TILES)
 	{
@@ -195,38 +193,10 @@ void CEditor::RenderTileLibrary(CUIRect Area, const std::shared_ptr<CLayerTiles>
 	const char *pFocusedLabel = nullptr;
 	if(!Searchable)
 	{
-		const float Size = std::min(Area.w, Area.h);
-		const CUIRect Grid{Area.Center().x - Size / 2, Area.y, Size, Size};
-		Grid.Draw(ui_token::color::SURFACE_ELEVATED, IGraphics::CORNER_NONE, 0);
-		Graphics()->TextureSet(Texture);
-		Graphics()->QuadsBegin();
-		IGraphics::CQuadItem Atlas(Grid.x, Grid.y, Grid.w, Grid.h);
-		Graphics()->QuadsDrawTL(&Atlas, 1);
-		Graphics()->QuadsEnd();
-
-		const float Cell = Size / 16.0f;
-		const auto CellRect = [&](int Index) -> CUIRect {
-			return {Grid.x + (Index % 16) * Cell, Grid.y + (Index / 16) * Cell, Cell, Cell};
-		};
-		if(Selected >= 0)
-			CellRect(Selected).DrawOutline(Accent());
-		if(Ui()->MouseHovered(&Grid) && !Ui()->IsPopupOpen())
-		{
-			const int X = std::clamp((int)((Ui()->MouseX() - Grid.x) / Cell), 0, 15);
-			const int Y = std::clamp((int)((Ui()->MouseY() - Grid.y) / Cell), 0, 15);
-			Focused = X + Y * 16;
-			const CUIRect Hover = CellRect(Focused);
-			Hover.DrawOutline(ui_token::color::TEXT_PRIMARY);
-			const bool Valid = m_DrawingTools.IsValidTileForLayer(this, pLayer, Focused);
-			Ui()->SetHotItem(&s_aTileIds[Focused]);
-			if(Valid && Ui()->CheckActiveItem(nullptr) && Ui()->MouseButtonClicked(0) && m_Dialog == DIALOG_NONE)
-				Choose(Focused);
-			const char *pHint = Valid ? Explain(Focused) : Localize("This tile cannot be used on the selected layer.", "Editor");
-			if(pHint)
-				str_copy(m_aTooltip, pHint);
-		}
+		RenderAtlas(Area, pLayer, Texture, Foot, Cards ? Type : NUM_LAYERS);
+		return;
 	}
-	else
+
 	{
 		const char *pTerrain = Localize("Terrain", "Editor");
 		const char *pCourse = Localize("Course", "Editor");
@@ -264,7 +234,10 @@ void CEditor::RenderTileLibrary(CUIRect Area, const std::shared_ptr<CLayerTiles>
 		};
 
 		CScrollRegionParams Params;
-		Params.m_ScrollbarThickness = GAP;
+		Params.m_ScrollbarThickness = 3.0f;
+		Params.m_RailBgColor = Style::SIDEBAR;
+		Params.m_SliderColor = Style::EDGE;
+		Params.m_SliderColorHover = Style::SECONDARY;
 		Params.m_ScrollbarMargin = 0;
 		Params.m_ScrollUnit = 4 * ROW;
 		vec2 Offset;
@@ -323,9 +296,9 @@ void CEditor::RenderTileLibrary(CUIRect Area, const std::shared_ptr<CLayerTiles>
 			const bool Active = Selected == Index;
 			const void *pId = &s_aTileIds[Index];
 			const bool Hover = Ui()->MouseInside(&Clip) && Ui()->MouseHovered(&Button);
-			DrawRoundedSurface(Ui(), Button, Active ? Accent().WithAlpha(0.16f) : Hover ? ui_token::color::LIST_ITEM_HOVER :
-												      ui_token::color::SURFACE_ELEVATED,
-				Active ? Accent() : ui_token::color::BORDER_SUBTLE, ui_token::radius::SMALL_MENU, Active ? 0.8f : 0.5f);
+			DrawRoundedSurface(Ui(), Button, Active ? Accent().WithAlpha(0.12f) : Hover ? Style::HOVER :
+												      Style::CONTROL,
+				Active ? Accent() : Style::DIVIDER, Style::RADIUS, Active ? 0.8f : 0.0f);
 			if(Hover)
 			{
 				Focused = Index;
@@ -342,7 +315,7 @@ void CEditor::RenderTileLibrary(CUIRect Area, const std::shared_ptr<CLayerTiles>
 			Text.HSplitBottom(ui_token::font::TIP + GAP, &Text, &Number);
 			Label(this, Text, pName ? pName : Localize("Tile", "Editor"));
 			SLabelProperties Props;
-			Props.SetColor(ui_token::color::TEXT_SECONDARY);
+			Props.SetColor(Style::SECONDARY);
 			Ui()->DoLabel(&Number, aNumber, ui_token::font::TIP, TEXTALIGN_ML, Props);
 		};
 		if(Type == LAYER_GAME || Type == LAYER_FRONT)
@@ -457,6 +430,9 @@ void CEditor::RenderInspector(CUIRect Area)
 		Ui()->ReleaseActiveTextInput(&State.m_Search);
 		State.m_Search.Clear();
 		State.m_LibraryScroll.Reset();
+		if(Ui()->IsActiveItem(&State.m_AtlasAnchor))
+			Ui()->SetActiveItem(nullptr);
+		State.m_AtlasAnchor = -1;
 		State.m_pLayer = pLayer;
 		State.m_LastSize = {};
 	}
@@ -466,13 +442,24 @@ void CEditor::RenderInspector(CUIRect Area)
 	CUIRect OptionsBar;
 	Area.HSplitTop(ROW, &OptionsBar, &Area);
 	Area.HSplitTop(INSET, nullptr, &Area);
+	Heading.VSplitRight(std::min(3 * ROW, Heading.w * 0.36f), &Heading, &Properties);
+	Properties.HMargin(INSET, &Properties);
+	CUIRect Solo;
+	Heading.VSplitRight(GAP, &Heading, nullptr);
+	Heading.VSplitRight(std::min(2 * ROW, Heading.w * 0.48f), &Heading, &Solo);
+	Solo.HMargin(INSET, &Solo);
+	static int s_Solo;
+	if(DoButton_Editor(&s_Solo, Localize("Solo", "Editor layer view"), m_QuickActionIsolateLayers.Active(), &Solo, BUTTONFLAG_LEFT, m_QuickActionIsolateLayers.Description()))
+		m_QuickActionIsolateLayers.Call();
 	if(!pLayer)
 	{
 		Title(this, Heading, Localize("No layer selected", "Editor"));
 		return;
 	}
-	Heading.VSplitRight(std::min(3 * ROW, Heading.w * 0.44f), &Heading, &Properties);
-	Properties.HMargin(INSET, &Properties);
+	CUIRect Marker;
+	Heading.VSplitLeft(ui_token::font::BODY, &Marker, &Heading);
+	LayerIcon(this, Marker, *pLayer);
+	Heading.VMargin(GAP, &Heading);
 	Label(this, Heading, LayerTitle(*pLayer), true);
 	static int s_Properties;
 	if(DoButton_Editor(&s_Properties, Localize("Properties", "Editor"), 0, &Properties, BUTTONFLAG_LEFT, Localize("Edit the selected layer.", "Editor")))
@@ -530,7 +517,9 @@ void CEditor::RenderInspector(CUIRect Area)
 			State.m_DraftSize = Size;
 		}
 		CUIRect Card = Row(Area, 3 * ROW + 4 * GAP, INSET);
-		DrawRoundedSurface(Ui(), Card, ui_token::color::SURFACE_ELEVATED, ui_token::color::BORDER_SUBTLE, ui_token::radius::BASE, 0.5f);
+		CUIRect Separator = Card;
+		Separator.h = 0.6f;
+		Separator.Draw(Style::EDGE, IGraphics::CORNER_NONE, 0);
 		Card.Margin(GAP, &Card);
 		Title(this, Row(Card), pTiles->IsEntitiesLayer() ? Localize("Physics layers · tiles", "Editor") : Localize("Layer size · tiles", "Editor"));
 		const CUIRect Fields = Row(Card);
@@ -574,7 +563,7 @@ void CEditor::RenderInspector(CUIRect Area)
 		if(pTiles == Map()->m_pGameLayer && Options == 0)
 		{
 			const CUIRect Button = Row(Area, ROW, INSET);
-			if(DoButton_Editor(&s_Generate, Localize("Generate grass", "Editor"), 1, &Button, BUTTONFLAG_LEFT, Localize("Create a grass_main layer from hookable tiles. Select it again to edit the result.", "Editor")))
+			if(DoButton_Editor(&s_Generate, Localize("Generate grass", "Editor"), 0, &Button, BUTTONFLAG_LEFT, Localize("Create a grass_main layer from hookable tiles. Select it again to edit the result.", "Editor")))
 			{
 				CreateGrassLayer();
 				return;

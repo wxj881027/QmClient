@@ -3,18 +3,19 @@
 #include "editor_workspace.h"
 #include "mapitems.h"
 
+#include <base/math.h>
 #include <base/str.h>
 
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/UiSurface.h>
-#include <game/client/QmUi/UiTheme.h>
 #include <game/client/qm_icon.h>
 #include <game/editor/mapitems/layer_tiles.h>
 #include <game/localization.h>
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 using namespace EditorWorkspace;
@@ -22,7 +23,7 @@ using namespace FontIcons;
 
 void CEditorDrawingTools::RenderStampSample(CEditor *pEditor, CUIRect Rect)
 {
-	DrawRoundedSurface(pEditor->Ui(), Rect, ui_token::color::SURFACE_OVERLAY, ui_token::color::BORDER_SUBTLE, ui_token::radius::BASE, 0.5f);
+	DrawRoundedSurface(pEditor->Ui(), Rect, Style::FIELD, Style::DIVIDER, Style::RADIUS, 0.5f);
 	Rect.Margin(GAP, &Rect);
 	CUIRect Caption;
 	Rect.HSplitBottom(ROW, &Rect, &Caption);
@@ -57,6 +58,49 @@ void CEditorDrawingTools::RenderStampSample(CEditor *pEditor, CUIRect Rect)
 
 namespace
 {
+	// 用四边形画等粗的线段，让窄屏与高分辨率下的轮廓都可辨。
+	void Stroke(IGraphics *pGraphics, vec2 A, vec2 B)
+	{
+		const vec2 Direction = normalize(B - A);
+		const vec2 Offset = vec2(-Direction.y, Direction.x) * 0.62f;
+		IGraphics::CFreeformItem Item(A + Offset, B + Offset, A - Offset, B - Offset);
+		pGraphics->QuadsDrawFreeform(&Item, 1);
+	}
+
+	void DrawShapeIcon(IGraphics *pGraphics, const CUIRect &Rect, CEditorTileStamp::EShape Shape, ColorRGBA Color)
+	{
+		using EShape = CEditorTileStamp::EShape;
+		const float Radius = std::min(8.0f, Rect.w * 0.32f);
+		const vec2 Center = Rect.Center();
+		pGraphics->TextureClear();
+		pGraphics->QuadsBegin();
+		pGraphics->SetColor(Color);
+		if(Shape == EShape::RECT)
+		{
+			const vec2 A(Radius, Radius * 0.76f);
+			const vec2 B(Radius, -A.y);
+			Stroke(pGraphics, Center - A, Center + B);
+			Stroke(pGraphics, Center + B, Center + A);
+			Stroke(pGraphics, Center + A, Center - B);
+			Stroke(pGraphics, Center - B, Center - A);
+		}
+		else
+		{
+			const int Sides = Shape == EShape::TRIANGLE ? 3 : Shape == EShape::NGON ? 6 :
+												  24;
+			const vec2 Scale(Radius, Shape == EShape::ELLIPSE ? Radius * 0.65f : Radius);
+			vec2 Prev = Center - vec2(0, Scale.y);
+			for(int i = 1; i <= Sides; ++i)
+			{
+				const float Angle = 2 * pi * i / Sides;
+				const vec2 Next = Center + Scale * vec2(std::sin(Angle), -std::cos(Angle));
+				Stroke(pGraphics, Prev, Next);
+				Prev = Next;
+			}
+		}
+		pGraphics->QuadsEnd();
+	}
+
 	// 图标库未包含框选、橡皮擦和油漆桶。使用相同的线宽绘制轮廓。
 	void DrawToolGlyph(CEditor *pEditor, const CUIRect &Rect, CEditorDrawingTools::ETool Tool, ColorRGBA Color)
 	{
@@ -64,11 +108,10 @@ namespace
 		IGraphics *pGraphics = pEditor->Graphics();
 		const vec2 Origin = Rect.Center() - vec2(7.0f, 7.0f);
 		const auto Line = [&](float X, float Y, float U, float V) {
-			IGraphics::CLineItem Segment(Origin.x + X, Origin.y + Y, Origin.x + U, Origin.y + V);
-			pGraphics->LinesDraw(&Segment, 1);
+			Stroke(pGraphics, Origin + vec2(X, Y), Origin + vec2(U, V));
 		};
 		pGraphics->TextureClear();
-		pGraphics->LinesBegin();
+		pGraphics->QuadsBegin();
 		pGraphics->SetColor(Color);
 		if(Tool == ETool::SELECT)
 		{
@@ -101,7 +144,7 @@ namespace
 			Line(12, 9, 13, 12);
 			Line(11, 12, 13, 12);
 		}
-		pGraphics->LinesEnd();
+		pGraphics->QuadsEnd();
 	}
 }
 
@@ -156,10 +199,11 @@ void CEditorDrawingTools::RenderRail(CEditor *pEditor, CUIRect Panel)
 		const bool Active = Quad ? Quads && !pEditor->StudioPan() : (pEditor->StudioPan() ? Tool.m_Tool == ETool::PAN : m_Tool == Tool.m_Tool && Tiles);
 		const void *pId = &s_aIds[i];
 		const bool Hot = pUi->HotItem() == pId;
-		const ColorRGBA Text = Active ? Accent() : ResolveConfiguredTextColor().WithAlpha(!Enabled ? ui_token::color::TEXT_DISABLED.a : Hot ? 1.0f :
-																		      ui_token::color::TEXT_SECONDARY.a);
+		const ColorRGBA Text = Active ? OnAccent() : !Enabled ? Style::DISABLED :
+						     Hot              ? Style::PRIMARY :
+									Style::SECONDARY;
 		if(Active || Hot)
-			DrawRoundedSurface(pUi, Button, Active ? Accent().WithAlpha(0.16f) : ui_token::color::SURFACE_HIGHLIGHT, Active ? Accent().WithAlpha(0.6f) : ui_token::color::BORDER_SUBTLE, ui_token::radius::SMALL_MENU, 0.65f);
+			Button.Draw(Active ? Accent() : Style::HOVER, IGraphics::CORNER_ALL, Style::RADIUS + 1.0f);
 		char aHint[384];
 		str_format(aHint, sizeof(aHint), "[%s] %s", Tool.m_pKey, Enabled ? Tool.m_pTip : Localize("Select a tile layer to use this tool.", "Editor"));
 		if(pEditor->DoButtonLogic(pId, Enabled ? 0 : -1, &Button, BUTTONFLAG_LEFT, aHint) && Enabled)
@@ -174,15 +218,20 @@ void CEditorDrawingTools::RenderRail(CEditor *pEditor, CUIRect Panel)
 		CUIRect Icon = Button;
 		Icon.y -= GAP / 2;
 		Icon.x -= 1.0f;
-		SLabelProperties Props;
-		Props.SetColor(Text);
 		if(Tool.m_pFallback)
-			pUi->DoLabel_QmIcon(&Icon, Tool.m_Icon, Tool.m_pFallback, ui_token::font::TITLE, TEXTALIGN_MC, Props);
+		{
+			const CQmIconSemanticColorScope KeepSelectionColor(Active || !Enabled);
+			const CUIRect Target{Icon.Center().x - 7.5f, Icon.Center().y - 7.5f, 15.0f, 15.0f};
+			pUi->DrawQmIcon(Target, Tool.m_Icon, Tool.m_pFallback, Text);
+		}
 		else
 			DrawToolGlyph(pEditor, Icon, Tool.m_Tool, Text);
 		CUIRect Letter;
+		SLabelProperties Props;
 		Button.Margin(1.5f, &Letter);
-		pUi->DoLabel(&Letter, Tool.m_pKey, ui_token::font::TIP - 2.0f, TEXTALIGN_BR, Props);
+		Props.SetColor(Active ? OnAccent() : Hot ? Style::PRIMARY :
+							   Style::DISABLED);
+		pUi->DoLabel(&Letter, Tool.m_pKey, ui_token::font::TIP - 1.0f, TEXTALIGN_BR, Props);
 	}
 	m_RailScroll.End();
 }
@@ -292,24 +341,51 @@ void CEditorDrawingTools::RenderPanel(CEditor *pEditor, CUIRect Panel)
 	{
 		const bool Stamp = m_Tool == ETool::STAMP;
 		using EStamp = CEditorTileStamp::EShape;
-		static int s_aShapes[5], s_aStyles[2];
-		const char *apLabels[] = {Localize("Rectangle", "Editor"), Localize("Ellipse", "Editor"), Localize("Triangle", "Editor"), Localize("N-gon", "Editor")};
-		const EShape aDrag[] = {EShape::RECT, EShape::ELLIPSE, EShape::TRIANGLE, EShape::NGON};
-		const EStamp aStamp[] = {EStamp::RECT, EStamp::ELLIPSE, EStamp::TRIANGLE, EStamp::NGON};
-		Title(pEditor, Next(), Stamp ? Localize("Shape stamp", "Editor") : Localize("Drag a shape", "Editor"));
-		if(Stamp && Choose(&s_aShapes[4], Next(), Localize("Circle", "Editor"), m_StampSettings.m_Shape == EStamp::CIRCLE))
-			m_StampSettings.m_Shape = EStamp::CIRCLE;
-		for(size_t i = 0; i < std::size(aDrag); ++i)
+		struct SShapeButton
 		{
-			if(i % 2 == 0)
-				Strip = Next();
-			const bool Selected = Stamp ? m_StampSettings.m_Shape == aStamp[i] : m_Shape == aDrag[i];
-			if(Choose(&s_aShapes[i], Column(Strip, i % 2, 2), apLabels[i], Selected))
+			const char *m_pLabel;
+			EStamp m_Stamp;
+			EShape m_Drag;
+		};
+		const SShapeButton aShapes[] = {
+			{Localize("Circle", "Editor"), EStamp::CIRCLE, EShape::ELLIPSE},
+			{Localize("Rectangle", "Editor"), EStamp::RECT, EShape::RECT},
+			{Localize("Ellipse", "Editor"), EStamp::ELLIPSE, EShape::ELLIPSE},
+			{Localize("Triangle", "Editor"), EStamp::TRIANGLE, EShape::TRIANGLE},
+			{Localize("N-gon", "Editor"), EStamp::NGON, EShape::NGON},
+		};
+		static int s_aShapes[std::size(aShapes)], s_aStyles[2];
+		Title(pEditor, Next(), Stamp ? Localize("Shape stamp", "Editor") : Localize("Drag a shape", "Editor"));
+		const int First = Stamp ? 0 : 1;
+		Strip = Next((Stamp ? 3 : 2) * TAB - GAP);
+		if(Stamp)
+			Strip.HMargin(INSET, &Strip);
+		for(int i = First; i < (int)std::size(aShapes); ++i)
+		{
+			const auto &Shape = aShapes[i];
+			const bool Active = Stamp ? m_StampSettings.m_Shape == Shape.m_Stamp : m_Shape == Shape.m_Drag;
+			const CUIRect Button = Column(Strip, i - First, std::size(aShapes) - First);
+			const bool Hot = pEditor->Ui()->HotItem() == &s_aShapes[i];
+			const ColorRGBA Color = Active ? Accent() : Hot ? Style::PRIMARY :
+									  Style::SECONDARY;
+			DrawRoundedSurface(pEditor->Ui(), Button, Active ? Accent().WithAlpha(0.13f) : Hot ? Style::HOVER :
+													     Style::CONTROL,
+				Active ? Accent() : Style::EDGE, Style::RADIUS, Active ? 0.8f : 0.0f);
+			CUIRect Icon, Caption;
+			Button.HSplitBottom(ROW, &Icon, &Caption);
+			Icon.y += GAP * 0.5f;
+			DrawShapeIcon(pEditor->Graphics(), Icon, Shape.m_Stamp, Color);
+			SLabelProperties Props;
+			Props.m_MaxWidth = Caption.w - 2.0f;
+			Props.m_EllipsisAtEnd = true;
+			Props.SetColor(Color);
+			pEditor->Ui()->DoLabel(&Caption, Shape.m_pLabel, ui_token::font::SMALL, TEXTALIGN_MC, Props);
+			if(pEditor->DoButtonLogic(&s_aShapes[i], Active, &Button, BUTTONFLAG_LEFT, Shape.m_pLabel))
 			{
 				if(Stamp)
-					m_StampSettings.m_Shape = aStamp[i];
+					m_StampSettings.m_Shape = Shape.m_Stamp;
 				else
-					m_Shape = aDrag[i];
+					m_Shape = Shape.m_Drag;
 			}
 		}
 		Strip = Next();

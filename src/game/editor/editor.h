@@ -471,6 +471,7 @@ public:
 		ivec2 m_LastSize{};
 		ivec2 m_DraftSize{};
 		bool m_Atlas = false;
+		int m_AtlasAnchor = -1;
 		CLineInputBuffered<96> m_Search;
 		CScrollRegion m_LibraryScroll;
 	} m_Inspector;
@@ -540,9 +541,9 @@ public:
 	int DoButton_Ex(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = EditorFontSizes::MENU, int Align = TEXTALIGN_MC);
 	int DoButton_FontIcon(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 10.0f);
 	// 图集优先、字形回退（pFallbackIcon 为 FontIcons::FONT_ICON_* 字形）。
-	int DoButton_QmIcon(const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 10.0f);
+	int DoButton_QmIcon(const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 11.5f);
 	int DoButton_MenuItem(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags = BUTTONFLAG_LEFT, const char *pToolTip = nullptr, float FontSize = EditorFontSizes::MENU);
-	int DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip = nullptr, int Corners = IGraphics::CORNER_ALL, float FontSize = 10.0f, const char *pSubtitle = nullptr);
+	int DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip = nullptr, int Corners = IGraphics::CORNER_ALL, float FontSize = 10.0f, const char *pSubtitle = nullptr, const CLayer *pLayer = nullptr);
 	bool DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize, int Corners = IGraphics::CORNER_ALL, const char *pToolTip = nullptr, const std::vector<STextColorSplit> &vColorSplits = {});
 	bool DoClearableEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize, int Corners = IGraphics::CORNER_ALL, const char *pToolTip = nullptr, const std::vector<STextColorSplit> &vColorSplits = {});
 	SEditResult<int> UiDoValueSelector(const void *pId, CUIRect *pRect, const char *pLabel, int Current, int Min, int Max, int Step, float Scale, const char *pToolTip, bool IsDegree = false, bool IsHex = false, int Corners = IGraphics::CORNER_ALL, const ColorRGBA *pColor = nullptr, bool ShowValue = true);
@@ -787,6 +788,11 @@ public:
 	void RenderTileLibrary(CUIRect Panel, const std::shared_ptr<CLayerTiles> &pLayer);
 	void ConfigureTilePicker(const CLayerTiles &Layer);
 	void ChooseTile(const CLayerTiles &Layer, int Index);
+	void ChooseAtlasRegion(const CLayerTiles &Layer, int First, int Last);
+	IGraphics::CTextureHandle TileTexture(const CLayerTiles &Layer);
+	void RenderAtlas(CUIRect Area, const std::shared_ptr<CLayerTiles> &pLayer, IGraphics::CTextureHandle Texture, CUIRect Foot, int EntityLayer);
+	void RenderBrushSlots(CUIRect &Area, bool ShowEmpty);
+	void UseBrushSlot(int Slot, bool Store);
 	void OpenLayerProperties(int Index, vec2 Position);
 	void HandleStudioShortcuts();
 	void SelectQuadTool();

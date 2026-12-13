@@ -516,8 +516,11 @@ void CEditor::DoAudioPreview(CUIRect View, const void *pPlayPauseButtonId, const
 void CEditor::DoMapTabs(CUIRect MapTabs)
 {
 	CScrollRegionParams ScrollParams;
-	ScrollParams.m_ScrollbarThickness = 6.0f;
-	ScrollParams.m_ScrollbarMargin = 2.0f;
+	ScrollParams.m_ScrollbarThickness = 3.0f;
+	ScrollParams.m_ScrollbarMargin = 0.0f;
+	ScrollParams.m_SliderColor = EditorWorkspace::Style::EDGE;
+	ScrollParams.m_SliderColorHover = EditorWorkspace::Style::SECONDARY;
+	ScrollParams.m_RailBgColor = EditorWorkspace::Style::FRAME;
 	ScrollParams.m_ScrollbarNoOuterMargin = true;
 	ScrollParams.m_ScrollUnit = 140.0f;
 	ScrollParams.m_ScrollHorizontal = true;
@@ -525,23 +528,26 @@ void CEditor::DoMapTabs(CUIRect MapTabs)
 	m_MapTabsScrollRegion.Begin(&MapTabs, &ScrollOffset, &ScrollParams);
 	MapTabs.x += ScrollOffset.x;
 
+	const float TabMax = std::clamp(MapTabs.w / (m_vpMaps.size() == 2 ? 2.0f : 1.0f) - 18.0f, 44.0f, 120.0f);
 	std::optional<size_t> CloseIndex;
 	for(size_t Index = 0; Index < m_vpMaps.size(); ++Index)
 	{
 		CEditorMap &Map = *m_vpMaps[Index];
-		const float ButtonWidth = std::clamp(TextRender()->TextWidth(10.0f, Map.m_aDisplayName) + 10.0f, 60.0f, 120.0f);
+		const float ButtonWidth = std::clamp(TextRender()->TextWidth(10.0f, Map.m_aDisplayName) + 10.0f, std::min(54.0f, TabMax), TabMax);
 		CUIRect Tab;
-		MapTabs.VSplitLeft(ButtonWidth + 18.0f, &Tab, &MapTabs);
+		MapTabs.VSplitLeft(ButtonWidth + 16.0f, &Tab, &MapTabs);
 		MapTabs.VSplitLeft(2.0f, nullptr, &MapTabs);
 		if(!m_MapTabsScrollRegion.AddRect(Tab, m_MapTabsRevealSelected && m_SelectedMap == Index))
 			continue;
 
 		CUIRect CloseButton;
-		Tab.VSplitRight(18.0f, &Tab, &CloseButton);
+		if(m_SelectedMap == Index)
+			Tab.Draw(EditorWorkspace::Style::CONTROL, IGraphics::CORNER_ALL, EditorWorkspace::Style::RADIUS);
+		Tab.VSplitRight(16.0f, &Tab, &CloseButton);
 		const bool Saving = IsSaving(&Map);
 		char aTooltip[256];
 		str_format(aTooltip, sizeof(aTooltip), Localize("File: %s", "Editor"), Map.m_aFilename[0] == '\0' ? Map.m_aDisplayName : Map.m_aFilename);
-		const int TabResult = DoButton_Ex(&Map.m_TabSelectButtonId, Map.m_aDisplayName, m_SelectedMap == Index ? 1 : 0, &Tab, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT | (Saving ? 0 : (int)BUTTONFLAG_MIDDLE), aTooltip, IGraphics::CORNER_L);
+		const int TabResult = DoButton_Ex(&Map.m_TabSelectButtonId, Map.m_aDisplayName, 0, &Tab, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT | (Saving ? 0 : (int)BUTTONFLAG_MIDDLE), aTooltip, IGraphics::CORNER_L);
 		int CloseResult;
 		if(Saving)
 		{
@@ -632,7 +638,7 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 	const bool ExtraOptions = pSelected && (pSelected == Map()->m_pTeleLayer || pSelected == Map()->m_pSwitchLayer || pSelected == Map()->m_pSpeedupLayer || pSelected == Map()->m_pTuneLayer || pSelected->m_Type == LAYERTYPE_QUADS || Asset);
 	const float OptionScale = std::min(1.0f, ToolbarBottom.w / (125.0f + (ExtraOptions ? (Asset ? 105.0f : 65.0f) : 0.0f)));
 
-	const float TopScale = std::min(1.0f, ToolbarTop.w / EditorWorkspace::COMMAND_WIDTH);
+	const float TopScale = std::min(1.0f, ToolbarTop.w / (20 * EditorWorkspace::ROW));
 	// top line buttons
 	{
 		// detail button
@@ -2449,8 +2455,8 @@ void CEditor::DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRG
 		const float Size = std::max(3.0f, Ui()->HotItem() == pId ? ColorRect.w : ColorRect.w - EditorWorkspace::GAP);
 		ColorRect = {pRect->Center().x - Size / 2, pRect->Center().y - Size / 2, Size, Size};
 	}
-	const float Radius = Swatch ? ColorRect.w / 2 : ui_token::radius::SMALL_MENU;
-	ColorRect.Draw(ui_token::color::TEXT_PRIMARY.WithAlpha(0.5f * Ui()->ButtonColorMul(pId)), IGraphics::CORNER_ALL, Radius);
+	const float Radius = Swatch ? EditorWorkspace::Style::RADIUS : ui_token::radius::SMALL_MENU;
+	ColorRect.Draw(ui_token::color::TEXT_PRIMARY.WithAlpha((Swatch ? 0.18f : 0.5f) * Ui()->ButtonColorMul(pId)), IGraphics::CORNER_ALL, Radius);
 	ColorRect.Margin(1.0f, &ColorRect);
 	ColorRect.Draw(Color, IGraphics::CORNER_ALL, Radius - 1.0f);
 
@@ -2716,7 +2722,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 		{
 			Slot.VSplitLeft(EditorWorkspace::ROW, &VisibleToggle, &Slot);
 
-			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_Visible, Map()->m_vpGroups[g]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, g == Map()->m_SelectedGroup, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show this group only.", "Editor"), IGraphics::CORNER_L, 8.0f);
+			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_Visible, Map()->m_vpGroups[g]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, 0, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show this group only.", "Editor"), IGraphics::CORNER_L, 11.0f);
 			if(MouseClick == 1)
 			{
 				Map()->m_vpGroups[g]->m_Visible = !Map()->m_vpGroups[g]->m_Visible;
@@ -2761,11 +2767,11 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 			CUIRect Fold;
 			Slot.VSplitLeft(EditorWorkspace::ROW, &Fold, &Slot);
-			if(DoButton_QmIcon(&Group.m_Collapse, Group.m_Collapse ? EQmIcon::CHEVRON_RIGHT : EQmIcon::CHEVRON_DOWN, Group.m_Collapse ? FONT_ICON_CHEVRON_RIGHT : FONT_ICON_CHEVRON_DOWN, g == Map()->m_SelectedGroup, &Fold, BUTTONFLAG_LEFT, Localize("Expand or collapse the group.", "Editor"), IGraphics::CORNER_NONE))
+			if(DoButton_QmIcon(&Group.m_Collapse, Group.m_Collapse ? EQmIcon::CHEVRON_RIGHT : EQmIcon::CHEVRON_DOWN, Group.m_Collapse ? FONT_ICON_CHEVRON_RIGHT : FONT_ICON_CHEVRON_DOWN, 0, &Fold, BUTTONFLAG_LEFT, Localize("Expand or collapse the group.", "Editor"), IGraphics::CORNER_NONE))
 				Map()->m_vpGroups[g]->m_Collapse = !Group.m_Collapse;
 			bool Clicked;
 			bool Abrupted;
-			if(int Result = DoButton_DraggableEx(Map()->m_vpGroups[g].get(), aBuf, g == Map()->m_SelectedGroup, &Slot, &Clicked, &Abrupted,
+			if(int Result = DoButton_DraggableEx(Map()->m_vpGroups[g].get(), aBuf, 0, &Slot, &Clicked, &Abrupted,
 				   BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Map()->m_vpGroups[g]->m_Collapse ? Localize("Select group. Shift+left click to select all layers. Double click to expand.", "Editor") : Localize("Select group. Shift+left click to select all layers. Double click to collapse.", "Editor"), IGraphics::CORNER_R))
 			{
 				if(State.m_Operation == ELayerOperation::NONE)
@@ -2882,7 +2888,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 			Slot.VSplitLeft(12.0f, nullptr, &Slot);
 			Slot.VSplitLeft(EditorWorkspace::ROW, &VisibleToggle, &Button);
 
-			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, IsLayerSelected, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show only this layer within its group.", "Editor"), IGraphics::CORNER_L, 8.0f);
+			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, IsLayerSelected, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show only this layer within its group.", "Editor"), IGraphics::CORNER_L, 11.0f);
 			if(MouseClick == 1)
 			{
 				Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible = !Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible;
@@ -2965,7 +2971,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 			bool Clicked;
 			bool Abrupted;
 			if(int Result = DoButton_DraggableEx(Map()->m_vpGroups[g]->m_vpLayers[i].get(), aBuf, Checked, &Button, &Clicked, &Abrupted,
-				   BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Select layer. Hold shift to select multiple.", "Editor"), IGraphics::CORNER_R, ui_token::font::SMALL, aDetail))
+				   BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Select layer. Hold shift to select multiple.", "Editor"), IGraphics::CORNER_R, ui_token::font::SMALL, aDetail, &Layer))
 			{
 				if(State.m_Operation == ELayerOperation::NONE)
 				{
@@ -3206,7 +3212,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 		CollapseAllButton.HSplitTop(RowHeight, &CollapseAllButton, nullptr);
 		static int s_CollapseAllButton = 0;
-		if(DoButton_Editor(&s_CollapseAllButton, pActionText, 0, &CollapseAllButton, BUTTONFLAG_LEFT, Localize("Expand or collapse all groups.", "Editor")))
+		if(DoButton_Ex(&s_CollapseAllButton, pActionText, 0, &CollapseAllButton, BUTTONFLAG_LEFT, Localize("Expand or collapse all groups.", "Editor"), IGraphics::CORNER_ALL, ui_token::font::TIP + 1.0f))
 		{
 			for(const auto &pGroup : Map()->m_vpGroups)
 			{
@@ -4543,7 +4549,7 @@ void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
 	{
 		CQuickAction &Action = *apActions[i];
 		const CUIRect Button = Column(Buttons, i, 3);
-		if(DoButton_Editor(&Action, Action.Label(), Action.Color(), &Button, BUTTONFLAG_LEFT, Action.Description()))
+		if(DoButton_Ex(&Action, Action.Label(), Action.Color(), &Button, BUTTONFLAG_LEFT, Action.Description(), IGraphics::CORNER_ALL))
 			Action.Call();
 	}
 
@@ -4883,8 +4889,8 @@ void CEditor::Render()
 	str_copy(m_aTooltip, "");
 
 	// render checker
-	RenderBackground(View, m_CheckerTexture, 32.0f, ui_token::color::SURFACE_OVERLAY.a);
-	View.Draw(ui_token::color::SURFACE_GLASS, IGraphics::CORNER_NONE, 0.0f);
+	RenderBackground(View, m_CheckerTexture, 24.0f, 0.35f);
+	View.Draw(EditorWorkspace::Style::CANVAS.WithAlpha(0.88f), IGraphics::CORNER_NONE, 0.0f);
 
 	using namespace EditorWorkspace;
 	m_ShowPicker = m_Mode == MODE_LAYERS &&
@@ -4926,17 +4932,7 @@ void CEditor::Render()
 		{
 			if(Input()->KeyPress(i) && !Ui()->IsPopupOpen() && (i != KEY_0 || Input()->AltIsPressed() || Input()->ModifierIsPressed()) && !(i == KEY_3 && Input()->ShiftIsPressed()))
 			{
-				int Slot = i - KEY_1;
-				if(Input()->ModifierIsPressed() && !m_pBrush->IsEmpty())
-				{
-					dbg_msg("editor", Localize("saving current brush to %d", "Editor"), Slot);
-					m_apSavedBrushes[Slot] = std::make_shared<CLayerGroup>(*m_pBrush);
-				}
-				else if(m_apSavedBrushes[Slot])
-				{
-					dbg_msg("editor", Localize("loading brush from slot %d", "Editor"), Slot);
-					m_pBrush = std::make_shared<CLayerGroup>(*m_apSavedBrushes[Slot]);
-				}
+				UseBrushSlot(i - KEY_1, Input()->ModifierIsPressed());
 			}
 		}
 	}
@@ -4944,7 +4940,7 @@ void CEditor::Render()
 	if(m_GuiActive)
 	{
 		Panel(this, Workspace.m_Tree);
-		Panel(this, Workspace.m_Status);
+		Panel(this, Workspace.m_Status, true);
 		if(m_Mode == MODE_LAYERS)
 		{
 			Panel(this, Workspace.m_Rail, true);

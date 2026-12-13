@@ -93,6 +93,8 @@ void CEditor::HandleStudioShortcuts()
 	{
 		if(Input()->KeyPress(KEY_3))
 			m_QuickActionToggleGrid.Call();
+		else if(Input()->KeyPress(KEY_I))
+			m_QuickActionIsolateLayers.Call();
 		else if(Input()->KeyPress(KEY_SLASH))
 			OpenWorkspaceGuide();
 		return;

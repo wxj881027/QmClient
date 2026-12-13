@@ -17,6 +17,14 @@ REGISTER_QUICK_ACTION(
 	DEFAULT_BTN,
 	Localizable("[?] Open the first map guide and keyboard shortcuts.", "Editor"))
 REGISTER_QUICK_ACTION(
+	IsolateLayers,
+	Localizable("Solo selected layers", "Editor"),
+	[&]() { Map()->m_MapViewState.m_IsolateLayers = !Map()->m_MapViewState.m_IsolateLayers; },
+	[&]() { return m_Mode != MODE_LAYERS; },
+	[&]() { return Map()->m_MapViewState.m_IsolateLayers; },
+	DEFAULT_BTN,
+	Localizable("[Shift+I] Show only the selected visible layers. Click again to restore the full view.", "Editor"))
+REGISTER_QUICK_ACTION(
 	FitMap,
 	Localizable("Fit map", "Editor"),
 	[&]() { FitGameLayer(); },

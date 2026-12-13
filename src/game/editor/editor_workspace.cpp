@@ -11,6 +11,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/lineinput.h>
 #include <game/client/qm_icon.h>
@@ -33,35 +34,53 @@ using namespace FontIcons;
 
 ColorRGBA EditorWorkspace::Accent()
 {
-	// 灰白主题下保留工具和图层的选中色，彩色主题沿用玩家设置。
+	// 显式选择彩色主题时沿用用户偏好，灰白主题下给工作区独立的强调色。
 	const ColorRGBA Color = ResolveConfiguredAccentColor();
-	return Color.r == Color.g && Color.g == Color.b ? ui_token::color::ACCENT_PRIMARY : Color;
+	return Color.r == Color.g && Color.g == Color.b ? Style::APRICOT : Color;
+}
+
+ColorRGBA EditorWorkspace::OnAccent()
+{
+	const ColorRGBA Color = Accent();
+	return Color.r * 0.299f + Color.g * 0.587f + Color.b * 0.114f > 0.55f ? Style::CANVAS : Style::PRIMARY;
+}
+
+void EditorWorkspace::LayerIcon(CEditor *pEditor, const CUIRect &Rect, const CLayer &Layer)
+{
+	const CQmIconSemanticColorScope KeepLayerColor;
+	const CUIRect Icon{Rect.Center().x - 6.0f, Rect.Center().y - 6.0f, 12.0f, 12.0f};
+	CUi *pUi = pEditor->Ui();
+	if(Layer.m_Type == LAYERTYPE_QUADS)
+		pUi->DrawQmIcon(Icon, EQmIcon::PEN_TO_SQUARE, FONT_ICON_PEN_TO_SQUARE, ColorRGBA(0xc0a2f6));
+	else if(Layer.m_Type == LAYERTYPE_SOUNDS)
+		pUi->DrawQmIcon(Icon, EQmIcon::MUSIC, FONT_ICON_MUSIC, ColorRGBA(0xf494b6));
+	else if(!Layer.IsEntitiesLayer())
+		pUi->DrawQmIcon(Icon, EQmIcon::IMAGE, FONT_ICON_IMAGE, ColorRGBA(0x8ed6af));
+	else if(Layer.m_Type == LAYERTYPE_TILES && static_cast<const CLayerTiles &>(Layer).m_HasTele)
+		pUi->DrawQmIcon(Icon, EQmIcon::ARROWS_OUT, FONT_ICON_ARROWS_LEFT_RIGHT, ColorRGBA(0x6ed4d7));
+	else
+		pUi->DrawQmIcon(Icon, EQmIcon::BORDER_ALL, FONT_ICON_BORDER_ALL, ColorRGBA(0x8fb9fe));
 }
 
 SPopupMenuProperties EditorWorkspace::PopupProperties()
 {
-	// 编辑器的底图可能非常明亮，先与面板底色合成，保证文字对比度。
 	SPopupMenuProperties Props;
-	const SUiTheme Theme = ResolveConfiguredDropdownListTheme();
-	Props.m_BackgroundColor = CompositeUiSurface(ResolveConfiguredInterfaceSurface(), ui_token::color::SURFACE_ELEVATED.WithAlpha(1.0f));
-	Props.m_BorderColor = Theme.m_Border;
+	Props.m_BackgroundColor = Style::SIDEBAR;
+	Props.m_BorderColor = Style::EDGE;
 	return Props;
 }
 
 void EditorWorkspace::Panel(CEditor *pEditor, const CUIRect &Rect, bool Elevated)
 {
-	const ColorRGBA Base = (Elevated ? ui_token::color::SURFACE_ELEVATED : ui_token::color::SURFACE_GLASS).WithAlpha(1.0f);
-	const ColorRGBA Surface = CompositeUiSurface(ResolveConfiguredInterfaceSurface(), CompositeUiSurface(Accent().WithAlpha(0.035f), Base));
-	Rect.Draw(Surface, IGraphics::CORNER_NONE, ui_token::radius::NONE);
+	Rect.Draw(Elevated ? Style::FRAME : Style::SIDEBAR, IGraphics::CORNER_NONE, 0);
 }
 
 void EditorWorkspace::Dock(CEditor *pEditor, const CUIRect &Rect)
 {
 	CUIRect Shadow = Rect;
 	Shadow.y += GAP * 0.5f;
-	Shadow.Draw(ui_token::color::SURFACE_SHADOW, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	const ColorRGBA Base = CompositeUiSurface(ResolveConfiguredInterfaceSurface(), ui_token::color::SURFACE_GLASS.WithAlpha(1.0f));
-	DrawRoundedSurface(pEditor->Ui(), Rect, Base.WithAlpha(0.97f), ui_token::color::BORDER_SUBTLE, ui_token::radius::BASE, 0.5f);
+	Shadow.Draw(Style::CANVAS.WithAlpha(0.32f), IGraphics::CORNER_ALL, 6.0f);
+	DrawRoundedSurface(pEditor->Ui(), Rect, Style::FRAME.WithAlpha(0.98f), Style::EDGE, 6.0f, 0.55f);
 }
 
 void EditorWorkspace::Title(CEditor *pEditor, const CUIRect &Rect, const char *pText)
@@ -69,7 +88,7 @@ void EditorWorkspace::Title(CEditor *pEditor, const CUIRect &Rect, const char *p
 	SLabelProperties Props;
 	Props.m_MaxWidth = Rect.w;
 	Props.m_EllipsisAtEnd = true;
-	Props.SetColor(Accent());
+	Props.SetColor(Style::PRIMARY);
 	pEditor->Ui()->DoLabel(&Rect, pText, ui_token::font::SMALL, TEXTALIGN_ML, Props);
 }
 
@@ -81,7 +100,7 @@ void EditorWorkspace::Label(CEditor *pEditor, const CUIRect &Rect, const char *p
 	Props.m_MaxWidth = Rect.w;
 	Props.m_EllipsisAtEnd = true;
 	Props.m_EnableWidthCheck = false;
-	Props.SetColor(ResolveConfiguredTextColor().WithAlpha(Secondary ? ui_token::color::TEXT_SECONDARY.a : 1.0f));
+	Props.SetColor(Secondary ? Style::SECONDARY : Style::PRIMARY);
 	pEditor->Ui()->DoLabel(&Rect, pText, Title ? ui_token::font::BODY : ui_token::font::SMALL, TEXTALIGN_ML, Props);
 }
 
@@ -136,7 +155,7 @@ void CEditor::SaveCurrentMap()
 
 CUIRect CEditor::RenderWorkspaceHeader(CUIRect &MenuBar)
 {
-	Panel(this, MenuBar);
+	Panel(this, MenuBar, true);
 	const bool Wrapped = MenuBar.h > HEADER;
 	const bool Brand = MenuBar.w >= 34 * ROW;
 	const bool Inline = MenuBar.w >= INLINE_WIDTH;
@@ -154,14 +173,25 @@ CUIRect CEditor::RenderWorkspaceHeader(CUIRect &MenuBar)
 		MenuBar.VSplitLeft(4.5f * ROW, &Name, &MenuBar);
 		Name.VSplitLeft(TAB, &Logo, &Name);
 		Name.VSplitLeft(GAP, nullptr, &Name);
-		Logo.Draw4(Accent(), ui_token::color::ACCENT_PRIMARY_PRESS, ui_token::color::ACCENT_PRIMARY_PRESS, Accent().WithAlpha(0.55f), IGraphics::CORNER_ALL, ui_token::radius::BASE);
-		Ui()->DoLabel(&Logo, "QM", ui_token::font::BODY, TEXTALIGN_MC);
+		// 三张错层的等距图块，与图层树共用视觉符号。
+		const vec2 Center = Logo.Center();
+		Graphics()->TextureClear();
+		Graphics()->QuadsBegin();
+		for(int i = 1; i >= -1; --i)
+		{
+			const float Y = Center.y + 4.75f * i;
+			IGraphics::CFreeformItem Tile(Center.x - 10, Y, Center.x, Y - 5, Center.x, Y + 5, Center.x + 10, Y);
+			Graphics()->SetColor(i < 0 ? Accent() : i == 0 ? ColorRGBA(0xd9673f) :
+									 ColorRGBA(0x8f4433));
+			Graphics()->QuadsDrawFreeform(&Tile, 1);
+		}
+		Graphics()->QuadsEnd();
 		CUIRect Subtitle;
 		Name.HSplitBottom(ui_token::font::TIP, &Name, &Subtitle);
 		Label(this, Name, Localize("Map studio", "Editor"), true);
 		SLabelProperties Props;
-		Props.SetColor(ui_token::color::TEXT_SECONDARY);
-		Ui()->DoLabel(&Subtitle, "DDNet .map", ui_token::font::TIP, TEXTALIGN_ML, Props);
+		Props.SetColor(Style::SECONDARY);
+		Ui()->DoLabel(&Subtitle, "QM STUDIO", ui_token::font::TIP, TEXTALIGN_ML, Props);
 	}
 
 	CUIRect NewTab, Open, Save, Play, Command;
@@ -195,12 +225,25 @@ CUIRect CEditor::RenderWorkspaceHeader(CUIRect &MenuBar)
 	if(DoButton_QmIcon(&s_Open, EQmIcon::FOLDER_OPEN, FONT_ICON_FOLDER_OPEN, 0, &Open, BUTTONFLAG_LEFT, Localize("[Ctrl+O / Ctrl+L] Open a map for editing.", "Editor"), IGraphics::CORNER_ALL))
 		OpenMapDialog();
 	const bool Saving = IsSaving(Map());
-	if(DoButton_Editor(&s_Save, Localize("Save", "Editor"), Saving ? -1 : (int)Map()->m_Modified, &Save, BUTTONFLAG_LEFT, Localize("[Ctrl+S] Save the current map.", "Editor")) && !Saving)
-		SaveCurrentMap();
 	const bool CanTest = !Saving && !Map()->m_Modified && str_startswith(Map()->m_aFilename, "maps/");
-	if(DoButton_Editor(&s_Play, Localize("Playtest", "Editor"), CanTest ? 1 : -1, &Play, BUTTONFLAG_LEFT,
-		   CanTest ? m_QuickActionTestMapLocally.Description() : Localize("Save the map in maps/ before playtesting.", "Editor")) &&
-		CanTest)
+	const auto Action = [&](const void *pId, CUIRect Button, const char *pLabel, const char *pTip, bool Enabled, bool Primary) {
+		const bool Hot = Enabled && Ui()->HotItem() == pId;
+		const ColorRGBA Fill = Primary ? Accent() : Hot ? Style::HOVER :
+								  Style::CONTROL;
+		Button.Draw(Primary && Hot ? CompositeUiSurface(OnAccent().WithAlpha(0.10f), Fill) : Fill, IGraphics::CORNER_ALL, Style::RADIUS);
+		SLabelProperties Props;
+		Props.m_MaxWidth = Button.w - GAP;
+		Props.m_EllipsisAtEnd = true;
+		Props.SetColor(Primary ? OnAccent() : Enabled ? Style::PRIMARY :
+								Style::DISABLED);
+		const CUiScopedTextRenderState TextState(*TextRender());
+		TextRender()->TextOutlineColor(ui_token::color::COLOR_TRANSPARENT);
+		Ui()->DoLabel(&Button, pLabel, ui_token::font::SMALL, TEXTALIGN_MC, Props);
+		return DoButtonLogic(pId, Enabled ? 0 : -1, &Button, BUTTONFLAG_LEFT, pTip) && Enabled;
+	};
+	if(Action(&s_Save, Save, Localize("Save", "Editor"), Localize("[Ctrl+S] Save the current map.", "Editor"), !Saving, !Saving && !CanTest))
+		SaveCurrentMap();
+	if(Action(&s_Play, Play, Localize("Playtest", "Editor"), CanTest ? m_QuickActionTestMapLocally.Description() : Localize("Save the map in maps/ before playtesting.", "Editor"), CanTest, CanTest))
 		m_QuickActionTestMapLocally.Call();
 	return Toolbar;
 }
@@ -234,6 +277,8 @@ void CEditor::RenderWorkspaceToolbar(const SLayout &Layout, CUIRect Toolbar)
 	CUIRect Lower;
 	Layout.m_Tree.Margin(INSET, &Lower);
 	Lower.HSplitBottom(SWATCHES, nullptr, &Lower);
+	CUIRect Rule{Lower.x, Lower.y - GAP, Lower.w, 0.6f};
+	Rule.Draw(Style::EDGE, IGraphics::CORNER_NONE, 0);
 	Commands.m_Transform = Row(Lower);
 	Commands.m_Colors = Row(Lower);
 	Layout.m_Tools.VMargin(INSET, &Commands.m_Options);
@@ -259,10 +304,24 @@ void CEditor::RenderModebar(CUIRect View)
 	for(int i = 0; i < NUM_MODES; ++i)
 	{
 		const CUIRect Button = Column(View, i, NUM_MODES);
-		const bool Clicked = Button.w < 2 * ROW ?
-					     DoButton_QmIcon(&s_aIds[i], aIcons[i], apIcons[i], m_Mode == i, &Button, BUTTONFLAG_LEFT, apTips[i], IGraphics::CORNER_ALL) :
-					     DoButton_Editor(&s_aIds[i], apNames[i], m_Mode == i, &Button, BUTTONFLAG_LEFT, apTips[i]);
-		if(Clicked)
+		const bool Active = m_Mode == i;
+		const bool Hot = Ui()->HotItem() == &s_aIds[i];
+		if(Hot)
+			Button.Draw(Style::CONTROL, IGraphics::CORNER_ALL, Style::RADIUS);
+		SLabelProperties Props;
+		Props.SetColor(Active || Hot ? Style::PRIMARY : Style::SECONDARY);
+		Props.m_MaxWidth = Button.w;
+		Props.m_EllipsisAtEnd = true;
+		if(Button.w < 2 * ROW)
+			Ui()->DoLabel_QmIcon(&Button, aIcons[i], apIcons[i], ui_token::font::BODY, TEXTALIGN_MC, Props);
+		else
+			Ui()->DoLabel(&Button, apNames[i], ui_token::font::SMALL, TEXTALIGN_MC, Props);
+		if(Active)
+		{
+			CUIRect Bar{Button.x + GAP, Button.y + Button.h + 1, Button.w - 2 * GAP, 1.5f};
+			Bar.Draw(Accent(), IGraphics::CORNER_ALL, 0.75f);
+		}
+		if(DoButtonLogic(&s_aIds[i], Active, &Button, BUTTONFLAG_LEFT, apTips[i]))
 			m_Mode = i;
 	}
 	if(m_Dialog == DIALOG_NONE && !CLineInput::GetActiveInput())
@@ -313,12 +372,19 @@ void CEditor::RenderWorkspaceSidebar(CUIRect Tree, CUIRect View)
 			{
 				CQuickAction &Action = *apActions[i];
 				const CUIRect Button = Column(New, i, 3);
-				if(DoButton_Editor(&s_aButtons[i], apLabels[i], 0, &Button, BUTTONFLAG_LEFT, Action.Description()))
+				if(DoButton_Ex(&s_aButtons[i], apLabels[i], 0, &Button, BUTTONFLAG_LEFT, Action.Description(), IGraphics::CORNER_ALL))
 					Action.Call();
 			}
-			if(Tree.h >= 9 * ROW && Map()->SelectedGroup() == Map()->m_pGameGroup)
-				RenderPhysicsLayers(Row(Tree, 2 * ROW + GAP));
-			Tree.HSplitTop(GAP, nullptr, &Tree);
+			// 把特殊图层固定在树下方，切换分组时不移动光标下的图层行。
+			if(Tree.h >= 10 * ROW && Map()->SelectedGroup() == Map()->m_pGameGroup)
+			{
+				CUIRect Actions;
+				Tree.HSplitBottom(3 * TAB + GAP, &Tree, &Actions);
+				Row(Actions, 0.6f, GAP - 0.6f).Draw(Style::EDGE, IGraphics::CORNER_NONE, 0);
+				Title(this, Row(Actions), Localize("Special layers", "Editor"));
+				RenderPhysicsLayers(Row(Actions, 2 * ROW + GAP));
+			}
+			Row(Tree, 0.6f, GAP - 0.6f).Draw(Style::DIVIDER, IGraphics::CORNER_NONE, 0);
 		}
 		RenderLayers(Tree);
 	}
@@ -424,7 +490,7 @@ void CEditor::RenderNavigator(CUIRect View, CUIRect Frame)
 	const vec2 Size = vec2(Game.m_Width, Game.m_Height) * Scale;
 	const vec2 Start = Area.Center() - Size / 2.0f;
 	const CUIRect MapRect{Start.x, Start.y, Size.x, Size.y};
-	MapRect.Draw(ui_token::color::ACCENT_PRIMARY_DIM, IGraphics::CORNER_NONE, 0.0f);
+	MapRect.Draw(Style::CONTROL, IGraphics::CORNER_NONE, 0.0f);
 
 	// 大图只采样缩略图分辨率内的格子。将连续地形合为一段，不按地图大小分配内存。
 	const int Step = std::max(1, (int)std::ceil(1.0f / Scale));
@@ -495,7 +561,7 @@ void CEditor::OpenWorkspaceGuide()
 	static SPopupMenuId s_Guide;
 	CUIRect Panel = *Ui()->Screen();
 	const float Width = std::min(32 * ROW, Panel.w - 2 * INSET);
-	const float Height = std::min(20 * ROW, Panel.h - 2 * INSET);
+	const float Height = std::min(21 * ROW, Panel.h - 2 * INSET);
 	auto Props = PopupProperties();
 	Props.m_BlockUnderlyingScroll = true;
 	Props.m_BlockUnderlyingPointerInput = true;
@@ -512,17 +578,22 @@ CUi::EPopupMenuFunctionResult CEditor::PopupWorkspaceGuide(void *pContext, CUIRe
 	static int s_Close;
 	if(pEditor->DoButton_Editor(&s_Close, "×", 0, &Close, BUTTONFLAG_LEFT, Localize("Close", "Editor")))
 		return CUi::POPUP_CLOSE_CURRENT;
+	CUIRect Mark;
+	Header.VSplitLeft(GAP, &Mark, &Header);
+	Mark.HMargin(GAP, &Mark);
+	Mark.Draw(Accent(), IGraphics::CORNER_ALL, GAP * 0.5f);
+	Header.VSplitLeft(INSET, nullptr, &Header);
 	Label(pEditor, Header, Localize("First map and shortcuts", "Editor"), true);
 
 	const char *apSteps[] = {
 		Localize("1. On Game, pick a hookable tile. Drag with F to draw the ground.", "Editor"),
 		Localize("2. Put a spawn above the ground. Place start and finish lines across the route.", "Editor"),
 		Localize("3. Generate grass, save in maps/ and choose Playtest.", "Editor")};
-	const float LineHeight = std::min(TAB, (View.h - INSET * 2) / 13);
+	const float LineHeight = std::min(TAB, (View.h - INSET * 2) / 14);
 	for(const char *pStep : apSteps)
 		Label(pEditor, Row(View, LineHeight, 0), pStep);
 	View.HSplitTop(INSET, nullptr, &View);
-	Row(View, 0.5f, INSET).Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0);
+	Row(View, 0.5f, INSET).Draw(Style::EDGE, IGraphics::CORNER_NONE, 0);
 	struct SShortcut
 	{
 		const char *m_pKeys;
@@ -537,6 +608,8 @@ CUi::EPopupMenuFunctionResult CEditor::PopupWorkspaceGuide(void *pContext, CUIRe
 		{"U / J", Localize("Drag shape / stamp by size", "Editor")},
 		{"V", Localize("Fade", "Editor")},
 		{"P", Localize("Hold for the full tile picker", "Editor")},
+		{"Shift+I", Localize("Solo selected layers", "Editor")},
+		{"Ctrl+1 / 1", Localize("Store / recall brush 1", "Editor")},
 		{"X / Y", Localize("Flip brush horizontally / vertically", "Editor")},
 		{"R / Shift+R", Localize("Rotate brush right / left", "Editor")},
 		{"Q / Ctrl+Q", Localize("Edit / add quad", "Editor")},
@@ -554,7 +627,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupWorkspaceGuide(void *pContext, CUIRe
 	{
 		CUIRect Line = Row(View, LineHeight, 0);
 		if(i % 2 == 0)
-			Line.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::SMALL_MENU);
+			Line.Draw(Style::CONTROL, IGraphics::CORNER_ALL, Style::RADIUS);
 		for(int Col = 0; Col < 2; ++Col)
 		{
 			const auto &Shortcut = aShortcuts[Col * Rows + i];
@@ -562,7 +635,10 @@ CUi::EPopupMenuFunctionResult CEditor::PopupWorkspaceGuide(void *pContext, CUIRe
 			Item.VMargin(GAP, &Item);
 			CUIRect Key;
 			Item.VSplitLeft(std::min(4 * ROW, Item.w * 0.34f), &Key, &Item);
-			Title(pEditor, Key, Shortcut.m_pKeys);
+			SLabelProperties Props;
+			Props.m_MaxWidth = Key.w - GAP;
+			Props.SetColor(Accent());
+			pEditor->Ui()->DoLabel(&Key, Shortcut.m_pKeys, ui_token::font::SMALL, TEXTALIGN_ML, Props);
 			Label(pEditor, Item, Shortcut.m_pLabel);
 		}
 	}

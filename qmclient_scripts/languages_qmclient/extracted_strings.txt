@@ -6924,6 +6924,7 @@ Zoom to current mouse target
 [Editor]	[NumPad-] Zoom out horizontally, hold shift to zoom vertically.
 [Editor]	[Numpad-] Zoom out.
 [Editor]	[R] Rotate the brush clockwise.
+[Editor]	[Shift+I] Show only the selected visible layers. Click again to restore the full view.
 [Editor]	[Shift+R] Rotate the brush counter-clockwise.
 [Editor]	[U] Drag a rectangle, ellipse, triangle or polygon.
 [Editor]	[V] Draw a dithered transition.
@@ -6997,6 +6998,7 @@ Zoom to current mouse target
 [Editor]	Brush / eraser
 [Editor]	Brush coloring
 [Editor]	Brush draw (x%d) on %d layers
+[Editor]	Brush slots
 [Editor]	Brush · Draw with the selected tile or region.
 [Editor]	Bucket fill
 [Editor]	Bucket · Shift replaces all matches
@@ -7027,6 +7029,7 @@ Zoom to current mouse target
 [Editor]	Clear the history.
 [Editor]	Click a tile to use it as a brush.
 [Editor]	Click to fill · Shift to replace all
+[Editor]	Click to recall. Ctrl+click to overwrite. Right click to clear this slot.
 [Editor]	Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.
 [Editor]	Clip H
 [Editor]	Clip W
@@ -7091,6 +7094,7 @@ Zoom to current mouse target
 [Editor]	credits
 [Editor]	Credits:
 [Editor]	CREDITS: Who designed the entities.
+[Editor]	Ctrl + click to store
 [Editor]	Ctrl+Q · Add quad
 [Editor]	Ctrl+Q · Add sound source
 [Editor]	Current path: %s
@@ -7155,12 +7159,14 @@ Zoom to current mouse target
 [Editor]	Drag a rectangle inside the quad to create a cropped quad.
 [Editor]	Drag a shape
 [Editor]	Drag inside the quad to slice a rectangle. Hold alt to ignore grid. Right click to cancel.
+[Editor]	Drag over the atlas to pick a brush. Release outside to cancel.
 [Editor]	Drag shape / stamp by size
 [Editor]	Drag to adjust. Double click or right click to type a number.
 [Editor]	Drag to draw. Right drag to grab tiles. Space pans the canvas.
 [Editor]	Drag to move the canvas.
 [Editor]	Drag to navigate the game layer.
 [Editor]	Drag to pan
+[Editor]	Drag to pick tiles
 [Editor]	Drag to select · Enter to copy
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Medium strength.
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Strong.
@@ -7570,6 +7576,7 @@ Zoom to current mouse target
 [Editor]	Outline
 [Editor]	Outline thickness.
 [Editor]	Override with this command.
+[Editor]	P · Full atlas
 [Editor]	Paint bucket
 [Editor]	Paint bucket · Fill connected tiles. Hold Shift to replace all matching tiles.
 [Editor]	Pan
@@ -7579,6 +7586,7 @@ Zoom to current mouse target
 [Editor]	Physics %d%%
 [Editor]	Physics layers · tiles
 [Editor]	Physics overlay opacity. Zero shows the artwork only.
+[Editor]	Pick a brush, then click an empty slot to keep it for this session.
 [Editor]	Pick a tile · right drag grabs a region
 [Editor]	Pick mapres image for currently selected layer.
 [Editor]	Pick tile
@@ -7779,6 +7787,7 @@ Zoom to current mouse target
 [Editor]	Solid
 [Editor]	Solo off
 [Editor]	Solo on
+[Editor]	Solo selected layers
 [Editor]	SOLO: You are now in a solo part.
 [Editor]	SOLO: You are now out of the solo part.
 [Editor]	Sort by filename.
@@ -7799,6 +7808,7 @@ Zoom to current mouse target
 [Editor]	SPAWN: Here tees will appear after joining the game or dying.
 [Editor]	SPAWN: Red team members spawn here, same as normal spawn in DDRace.
 [Editor]	SPAWN: Red team members spawn here.
+[Editor]	Special layers
 [Editor]	Speed
 [Editor]	SPEEDER: Causes weapons, SHIELD, SNOWFLAKE and SPINNING LASER to move quickly.
 [Editor]	SPEEDER: Causes weapons, SHIELD, SNOWFLAKE and SPINNING LASER to move slowly.
@@ -7824,6 +7834,7 @@ Zoom to current mouse target
 [Editor]	Stop audio preview.
 [Editor]	STOPPER: You can hook and shoot through it. You can't go through it against the arrow.
 [Editor]	STOPPER: You can hook and shoot through it. You can't go through it.
+[Editor]	Store / recall brush 1
 [Editor]	Straight
 [Editor]	Stroke axis
 [Editor]	SUPER JUMP OFF: You don't have unlimited air jumps.
@@ -8008,6 +8019,7 @@ Zoom to current mouse target
 [Editor file label]	Name:
 [Editor layer type]	Switch
 [Editor layer type]	Tele
+[Editor layer view]	Solo
 [Editor numeric value]	value
 [Editor property label]	Name:
 [Editor property offset]	shift

@@ -20937,6 +20937,10 @@ Relative aim
 == [R] 顺时针旋转画笔。
 
 [Editor]
+[Shift+I] Show only the selected visible layers. Click again to restore the full view.
+== [Shift+I] 只显示选中且可见的图层。再点一次恢复原视图。
+
+[Editor]
 [Shift+R] Rotate the brush counter-clockwise.
 == [Shift+R] 逆时针旋转画笔。
 
@@ -21229,6 +21233,10 @@ Brush draw (x%d) on %d layers
 == 画笔绘制（x%d）于 %d 个图层
 
 [Editor]
+Brush slots
+== 画笔槽
+
+[Editor]
 Brush · Draw with the selected tile or region.
 == 画笔 · 用选中的图块或区域绘制。
 
@@ -21347,6 +21355,10 @@ Click a tile to use it as a brush.
 [Editor]
 Click to fill · Shift to replace all
 == 单击填充 · 按住 Shift 全局替换
+
+[Editor]
+Click to recall. Ctrl+click to overwrite. Right click to clear this slot.
+== 单击取用，Ctrl+单击覆盖，右键清空这个画笔槽。
 
 [Editor]
 Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.
@@ -21605,6 +21617,10 @@ CREDITS: Who designed the entities.
 == 制作人员：谁设计了这些实体。
 
 [Editor]
+Ctrl + click to store
+== Ctrl + 单击存入
+
+[Editor]
 Ctrl+Q · Add quad
 == Ctrl+Q · 添加四边形
 
@@ -21861,6 +21877,10 @@ Drag inside the quad to slice a rectangle. Hold alt to ignore grid. Right click 
 == 在 Quad 内拖拽进行矩形裁剪。按住 Alt 忽略网格，右键取消。
 
 [Editor]
+Drag over the atlas to pick a brush. Release outside to cancel.
+== 在图集里拖出画笔，移到图集外松手即可取消。
+
+[Editor]
 Drag shape / stamp by size
 == 拖拽绘图 / 按尺寸盖印
 
@@ -21883,6 +21903,10 @@ Drag to navigate the game layer.
 [Editor]
 Drag to pan
 == 拖动平移画布
+
+[Editor]
+Drag to pick tiles
+== 拖选图块
 
 [Editor]
 Drag to select · Enter to copy
@@ -23521,6 +23545,10 @@ Override with this command.
 == 用该命令覆盖。
 
 [Editor]
+P · Full atlas
+== P · 完整图集
+
+[Editor]
 Paint bucket
 == 油漆桶
 
@@ -23555,6 +23583,10 @@ Physics layers · tiles
 [Editor]
 Physics overlay opacity. Zero shows the artwork only.
 == 调节物理层不透明度，设为零只显示外观。
+
+[Editor]
+Pick a brush, then click an empty slot to keep it for this session.
+== 选好画笔后单击空槽，本次运行期间可随时取用。
 
 [Editor]
 Pick a tile · right drag grabs a region
@@ -24357,6 +24389,10 @@ Solo on
 == 进入单人区
 
 [Editor]
+Solo selected layers
+== 独显选中图层
+
+[Editor]
 SOLO: You are now in a solo part.
 == 单人：你现在在单人区域。
 
@@ -24435,6 +24471,10 @@ SPAWN: Red team members spawn here, same as normal spawn in DDRace.
 [Editor]
 SPAWN: Red team members spawn here.
 == 出生点：红队成员在这里出生。
+
+[Editor]
+Special layers
+== 特殊图层
 
 [Editor]
 Speed
@@ -24535,6 +24575,10 @@ STOPPER: You can hook and shoot through it. You can't go through it against the 
 [Editor]
 STOPPER: You can hook and shoot through it. You can't go through it.
 == 阻挡器：你可以使用钩子和武器穿过它。但是你不能通过它。
+
+[Editor]
+Store / recall brush 1
+== 存入 / 取用 1 号画笔
 
 [Editor]
 Straight
@@ -25271,6 +25315,10 @@ Switch
 [Editor layer type]
 Tele
 == 传送
+
+[Editor layer view]
+Solo
+== 独显
 
 [Editor numeric value]
 value

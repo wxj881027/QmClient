@@ -8,6 +8,11 @@
 #include <memory>
 #include <vector>
 
+namespace EditorWorkspace
+{
+	class CLayerFilter;
+}
+
 class CLayerGroup : public CMapObject
 {
 public:
@@ -34,7 +39,7 @@ public:
 	void OnAttach(CEditorMap *pMap) override;
 
 	void Convert(CUIRect *pRect) const;
-	void Render(const CEditorMap *pRenderMap);
+	void Render(const CEditorMap *pRenderMap, const EditorWorkspace::CLayerFilter *pFilter = nullptr);
 	void MapScreen();
 	void Mapping(float *pPoints) const;
 

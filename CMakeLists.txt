@@ -4537,6 +4537,8 @@ if(CLIENT)
     editor_inspector.cpp
     editor_object.cpp
     editor_object.h
+    editor_palette.cpp
+    editor_palette.h
     editor_props.cpp
     editor_server_settings.cpp
     editor_server_settings.h
@@ -5724,6 +5726,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/editor_collab_camera_test.cpp
     src/test/unit/client/editor_collab_camera_reload_test.cpp
     src/test/unit/client/editor_collab_join_test.cpp
+    src/test/unit/client/editor_palette_test.cpp
     src/test/unit/client/editor_quad_slice_test.cpp
     src/test/unit/client/editor_tile_region_test.cpp
     src/test/unit/client/editor_tile_stamp_test.cpp

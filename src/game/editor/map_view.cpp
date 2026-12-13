@@ -62,6 +62,7 @@ static bool IsEditLayerSelected(const std::pair<int, std::shared_ptr<CLayer>> *p
 
 void CMapView::CState::Reset(CEditor *pEditor)
 {
+	m_IsolateLayers = false;
 	m_Zoom = CSmoothValue(200.0f, 10.0f, MAX_MANUAL_ZOOM);
 	m_Zoom.OnInit(pEditor);
 	m_WorldZoom = 1.0f;
@@ -143,19 +144,27 @@ void CMapView::RenderEditorMap()
 			Map()->m_pSwitchLayer->m_Visible = AnyHidden;
 	}
 
-	for(auto &pGroup : Map()->m_vpGroups)
+	const EditorWorkspace::CLayerFilter Filter(Map()->m_MapViewState.m_IsolateLayers, Map()->m_SelectedGroup, Map()->m_vSelectedLayers);
+	bool DrawEntities = false;
+	for(size_t i = 0; i < Map()->m_vpGroups.size(); ++i)
 	{
-		if(pGroup->m_Visible)
-			pGroup->Render(Map());
+		const auto &pGroup = Map()->m_vpGroups[i];
+		if(!pGroup->m_Visible || !Filter.ShowGroup((int)i))
+			continue;
+		pGroup->Render(Map(), &Filter);
+		if(pGroup == Map()->m_pGameGroup)
+			DrawEntities = true;
 	}
 
-	// render the game, tele, speedup, front, tune and switch above everything else
-	if(Map()->m_pGameGroup->m_Visible)
+	// 物理层最后绘制，与普通图层使用相同的独显范围。
+	if(DrawEntities && Editor()->m_EntityOpacity > 0)
 	{
 		Map()->m_pGameGroup->MapScreen();
-		for(auto &pLayer : Map()->m_pGameGroup->m_vpLayers)
+		const auto &vpLayers = Map()->m_pGameGroup->m_vpLayers;
+		for(size_t i = 0; i < vpLayers.size(); ++i)
 		{
-			if(pLayer->m_Visible && pLayer->IsEntitiesLayer() && Editor()->m_EntityOpacity > 0)
+			const auto &pLayer = vpLayers[i];
+			if(pLayer->m_Visible && pLayer->IsEntitiesLayer() && Filter.ShowLayer((int)i))
 				static_cast<CLayerTiles &>(*pLayer).RenderWithOpacity(Map(), Editor()->m_EntityOpacity / 100.0f);
 		}
 	}

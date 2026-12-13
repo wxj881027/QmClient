@@ -28,6 +28,7 @@ public:
 	class CState
 	{
 	public:
+		bool m_IsolateLayers = false;
 		CSmoothValue m_Zoom;
 		float m_WorldZoom;
 		vec2 m_WorldOffset;

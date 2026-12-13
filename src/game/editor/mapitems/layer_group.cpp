@@ -67,7 +67,7 @@ void CLayerGroup::MapScreen()
 	Graphics()->MapScreen(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
 }
 
-void CLayerGroup::Render(const CEditorMap *pRenderMap)
+void CLayerGroup::Render(const CEditorMap *pRenderMap, const EditorWorkspace::CLayerFilter *pFilter)
 {
 	MapScreen();
 
@@ -82,9 +82,10 @@ void CLayerGroup::Render(const CEditorMap *pRenderMap)
 		Graphics()->ClipEnable(Clip->m_X, Clip->m_Y, Clip->m_Width, Clip->m_Height);
 	}
 
-	for(auto &pLayer : m_vpLayers)
+	for(size_t i = 0; i < m_vpLayers.size(); ++i)
 	{
-		if(pLayer->m_Visible)
+		const auto &pLayer = m_vpLayers[i];
+		if(pLayer->m_Visible && (!pFilter || pFilter->ShowLayer((int)i)))
 		{
 			if(pLayer->m_Type == LAYERTYPE_TILES)
 			{
@@ -107,9 +108,10 @@ void CLayerGroup::Render(const CEditorMap *pRenderMap)
 		}
 	}
 
-	for(auto &pLayer : m_vpLayers)
+	for(size_t i = 0; i < m_vpLayers.size(); ++i)
 	{
-		if(pLayer->m_Visible && pLayer->m_Type == LAYERTYPE_TILES && !pLayer->IsEntitiesLayer())
+		const auto &pLayer = m_vpLayers[i];
+		if(pLayer->m_Visible && pLayer->m_Type == LAYERTYPE_TILES && !pLayer->IsEntitiesLayer() && (!pFilter || pFilter->ShowLayer((int)i)))
 		{
 			std::shared_ptr<CLayerTiles> pTiles = std::static_pointer_cast<CLayerTiles>(pLayer);
 			if(pTiles->m_HasGame || pTiles->m_HasFront || pTiles->m_HasTele || pTiles->m_HasSpeedup || pTiles->m_HasTune || pTiles->m_HasSwitch)

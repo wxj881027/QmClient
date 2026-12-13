@@ -69,7 +69,7 @@ void CPrompt::Render()
 	using namespace EditorWorkspace;
 	Ui()->MapScreen();
 	CUIRect Overlay = *Ui()->Screen();
-	Overlay.Draw(ui_token::color::SURFACE_SHADOW, IGraphics::CORNER_NONE, ui_token::radius::NONE);
+	Overlay.Draw(Style::CANVAS.WithAlpha(0.47f), IGraphics::CORNER_NONE, ui_token::radius::NONE);
 	CUIRect Background;
 	Overlay.VMargin(std::max(INSET, (Overlay.w - 30 * ROW) / 2), &Background);
 	Background.HMargin(std::max(INSET, (Overlay.h - 21 * ROW) / 2), &Background);
@@ -115,20 +115,27 @@ void CPrompt::Render()
 			continue;
 
 		CUIRect LabelColumn, DescColumn;
-		float Margin = 5.0f;
+		if(Item.m_Selected)
+		{
+			CUIRect Marker;
+			Item.m_Rect.VSplitLeft(2.0f, &Marker, nullptr);
+			Marker.HMargin(GAP, &Marker);
+			Marker.Draw(Accent(), IGraphics::CORNER_ALL, 1.0f);
+		}
+		const float Margin = INSET;
 		Item.m_Rect.VMargin(Margin, &LabelColumn);
 		LabelColumn.VSplitLeft(LabelWidth, &LabelColumn, &DescColumn);
 		DescColumn.VSplitLeft(Margin, nullptr, &DescColumn);
 
 		SLabelProperties Props;
+		Props.SetColor(Style::PRIMARY);
 		Props.m_MaxWidth = LabelColumn.w;
 		Props.m_EllipsisAtEnd = true;
 		Ui()->DoLabel(&LabelColumn, m_vpFilteredPromptList[i]->Label(), 10.0f, TEXTALIGN_ML, Props);
 
 		Props.m_MaxWidth = DescColumn.w;
-		TextRender()->TextColor(TextRender()->DefaultTextColor().WithAlpha(Item.m_Selected ? 1.0f : 0.8f));
+		Props.SetColor(Item.m_Selected ? Style::PRIMARY : Style::SECONDARY);
 		Ui()->DoLabel(&DescColumn, m_vpFilteredPromptList[i]->Description(), 10.0f, TEXTALIGN_MR, Props);
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
 
 	m_PromptSelectedIndex = s_ListBox.DoEnd();
