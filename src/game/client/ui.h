@@ -1390,7 +1390,7 @@ public:
 	bool FocusTextInput(CLineInput *pLineInput);
 	void ReleaseActiveTextInput(CLineInput *pLineInput)
 	{
-		m_ActiveItemValid = true;
+		// 其他控件必须自行确认本帧仍在使用，否则旧页面的按钮会一直占用输入。
 		if(m_pActiveItem == pLineInput)
 			m_pActiveItem = nullptr;
 		if(m_pLastActiveItem == pLineInput)

@@ -4,6 +4,7 @@
 
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
+#include <game/client/QmUi/UiNavigation.h>
 
 #include <test/support/qm_real_ui_fixture.h>
 #include <test/support/qm_ui_test_client.h>
@@ -294,6 +295,50 @@ TEST_F(QmVisualHoverVisibility, PressInsideSuppressedContentDoesNotActivate)
 	EXPECT_EQ(Click(), 0);
 	FrameWithButton(false);
 	EXPECT_EQ(Click(), 1);
+}
+
+TEST_F(QmVisualHoverVisibility, ReleasingHiddenFilterDoesNotKeepPreviousPageButtonActive)
+{
+	CButtonContainer OpenEditor, Back;
+	CLineInputBuffered<64> Filter;
+	const CUIRect MenuSlot{40, 40, 120, 24};
+	const CUIRect BackButton{20, 80, 80, 24};
+	IUiContext Context;
+	Context.m_pUi = &m_Ui;
+
+	// 导航栏在按下时切页，下一帧不再绘制入口按钮。
+	Frame(MenuSlot.Center());
+	m_Ui.DoButtonLogic(&OpenEditor, 0, &MenuSlot, BUTTONFLAG_LEFT);
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	m_Ui.StartCheck();
+	Frame(MenuSlot.Center());
+	ASSERT_EQ(ui_widget::CapsuleTabBarPressedIndex(Context, &MenuSlot, 1), 0);
+	m_Ui.DoButtonLogic(&OpenEditor, 0, &MenuSlot, BUTTONFLAG_LEFT);
+	m_Ui.FinishCheck();
+	ASSERT_TRUE(m_Ui.IsActiveItem(&OpenEditor));
+
+	// 绑定页每帧释放已收起的功能选择器搜索框，旧按钮应随页面离开。
+	m_Input.m_HeldKey = 0;
+	m_Ui.StartCheck();
+	Frame(BackButton.Center());
+	m_Ui.ReleaseActiveTextInput(&Filter);
+	m_Ui.FinishCheck();
+	EXPECT_EQ(m_Ui.ActiveItem(), nullptr);
+	EXPECT_EQ(m_Ui.HotItem(), nullptr);
+
+	const auto BackFrame = [&](bool Held) {
+		m_Input.m_HeldKey = Held ? KEY_MOUSE_1 : 0;
+		m_Ui.StartCheck();
+		Frame(BackButton.Center());
+		const int Result = m_Ui.DoButtonLogic(&Back, 0, &BackButton, BUTTONFLAG_LEFT);
+		m_Ui.ReleaseActiveTextInput(&Filter);
+		m_Ui.FinishCheck();
+		return Result;
+	};
+	EXPECT_EQ(BackFrame(false), 0);
+	EXPECT_EQ(BackFrame(true), 0);
+	EXPECT_TRUE(m_Ui.IsActiveItem(&Back));
+	EXPECT_EQ(BackFrame(false), 1);
 }
 
 TEST_F(QmVisualHoverVisibility, PointerHandoffPreservesPositionAndRequiresANewPress)
