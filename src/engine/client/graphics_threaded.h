@@ -461,6 +461,11 @@ public:
 		SCommand_RenderTarget_CaptureBackbuffer() :
 			SCommand(CMD_RENDER_TARGET_CAPTURE_BACKBUFFER) {}
 		int m_TargetId = -1;
+		// ROI 子矩形（交换链物理像素）；W/H <= 0 表示全屏。
+		int m_SrcX = 0;
+		int m_SrcY = 0;
+		int m_SrcW = -1;
+		int m_SrcH = -1;
 	};
 
 	struct SCommand_RenderTarget_GaussianBlurPass : public SCommand
@@ -1237,6 +1242,7 @@ public:
 	virtual bool HasRenderTargets() { return false; }
 	virtual bool HasRenderTargetGaussianBlur() { return false; }
 	virtual bool HasBackbufferCapture() { return false; }
+	virtual bool HasBackbufferRoiCapture() { return false; }
 	virtual bool HasRenderTargetMSAA() { return false; }
 	virtual int RenderTargetMaxSamples() { return 1; }
 	// 读回命令是否保证点亮完成信号（GL 是；Vulkan/Metal 的命令表没有完成回调，
@@ -1297,6 +1303,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_GLRenderTargetsSupported;
 	bool m_GLRenderTargetGaussianBlurSupported;
 	bool m_GLBackbufferCaptureSupported;
+	bool m_GLBackbufferRoiCaptureSupported = false;
 	bool m_GLRenderTargetMSAASupported;
 	// 离屏渲染目标的设备最大采样数（GL_MAX_SAMPLES / 交换链采样数），与窗口 FSAA 配置无关。
 	int m_RenderTargetMaxSamples = 1;
@@ -1572,7 +1579,8 @@ public:
 	void BeginBackdropCommands() override { m_pCommandBuffer->BeginBackdropCommands(); }
 	void EndBackdropCommands() override { m_pCommandBuffer->EndBackdropCommands(); }
 	void UseBackdropCommands() override { m_pCommandBuffer->UseBackdropCommands(); }
-	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override;
+	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target, int SrcX = 0, int SrcY = 0, int SrcW = -1, int SrcH = -1) override;
+	bool IsRoiBackbufferCaptureSupported() const override { return m_GLBackbufferRoiCaptureSupported; }
 	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
 	bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
 	CRenderTargetReadbackHandle BeginRenderTargetReadback(CRenderTargetHandle Target) override;

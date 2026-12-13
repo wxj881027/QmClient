@@ -583,6 +583,18 @@ void CUi::BeginBackgroundFrame(bool AllowUnusedBackdrop)
 	const uint64_t Frame = Client()->PerfFrame();
 	if(m_BackgroundFrame == Frame)
 		return;
+	// 上帧登记的淘汰目标集在此真正销毁（边界时刻无标记区打开，避免区内提交破坏录制）。
+	if(!m_vGaussianBlurPendingDestroy.empty() && m_pGraphics != nullptr)
+	{
+		for(auto &Set : m_vGaussianBlurPendingDestroy)
+		{
+			Graphics()->DestroyRenderTarget(&Set.m_Source);
+			for(auto &Target : Set.m_aTemporary)
+				Graphics()->DestroyRenderTarget(&Target);
+			Graphics()->DestroyRenderTarget(&Set.m_Destination);
+		}
+		m_vGaussianBlurPendingDestroy.clear();
+	}
 	// 背景层仍处于活动状态时不能降采样（会嵌套 BeginRenderTarget）；
 	// 正常调用顺序保证先 EndBackgroundLayer。
 	if(m_BackgroundLayerActive)
@@ -639,12 +651,59 @@ void CUi::EndGaussianBlurSuppression()
 		--m_GaussianBlurSuppressionDepth;
 }
 
+void CUi::RetireCurrentBlurTargetSetToCache()
+{
+	// 当前目标集整套退役进缓存（句柄转移，不销毁任何 GPU 资源）。
+	if(!m_GaussianBlurSource.IsValid())
+		return;
+	SBlurTargetSet Retired;
+	Retired.m_Width = m_GaussianBlurWidth;
+	Retired.m_Height = m_GaussianBlurHeight;
+	Retired.m_TargetWidth = m_GaussianBlurTargetWidth;
+	Retired.m_TargetHeight = m_GaussianBlurTargetHeight;
+	Retired.m_Mode = m_GaussianBlurMode;
+	Retired.m_Source = m_GaussianBlurSource;
+	Retired.m_aTemporary = m_aGaussianBlurTemporary;
+	Retired.m_Destination = m_GaussianBlurTarget;
+	m_GaussianBlurSource.Invalidate();
+	for(auto &Target : m_aGaussianBlurTemporary)
+		Target.Invalidate();
+	m_GaussianBlurTarget.Invalidate();
+	m_GaussianBlurPrepared = false;
+	m_vGaussianBlurTargetCache.push_back(Retired);
+	if(m_vGaussianBlurTargetCache.size() > 16)
+	{
+		SBlurTargetSet &Evicted = m_vGaussianBlurTargetCache.front();
+		Graphics()->DestroyRenderTarget(&Evicted.m_Source);
+		for(auto &Target : Evicted.m_aTemporary)
+			Graphics()->DestroyRenderTarget(&Target);
+		Graphics()->DestroyRenderTarget(&Evicted.m_Destination);
+		m_vGaussianBlurTargetCache.erase(m_vGaussianBlurTargetCache.begin());
+	}
+}
+
 void CUi::DestroyGaussianBlurTargets()
 {
 	m_GaussianBlurPrepared = false;
 	m_GaussianBlurSourceTarget.Invalidate();
 	if(m_pGraphics == nullptr)
 		return;
+	for(auto &Set : m_vGaussianBlurTargetCache)
+	{
+		Graphics()->DestroyRenderTarget(&Set.m_Source);
+		for(auto &Target : Set.m_aTemporary)
+			Graphics()->DestroyRenderTarget(&Target);
+		Graphics()->DestroyRenderTarget(&Set.m_Destination);
+	}
+	m_vGaussianBlurTargetCache.clear();
+	for(auto &Set : m_vGaussianBlurPendingDestroy)
+	{
+		Graphics()->DestroyRenderTarget(&Set.m_Source);
+		for(auto &Target : Set.m_aTemporary)
+			Graphics()->DestroyRenderTarget(&Target);
+		Graphics()->DestroyRenderTarget(&Set.m_Destination);
+	}
+	m_vGaussianBlurPendingDestroy.clear();
 	Graphics()->DestroyRenderTarget(&m_GaussianBlurSource);
 	for(auto &Target : m_aGaussianBlurTemporary)
 		Graphics()->DestroyRenderTarget(&Target);
@@ -654,12 +713,110 @@ void CUi::DestroyGaussianBlurTargets()
 	m_GaussianBlurTargetWidth = 0;
 	m_GaussianBlurTargetHeight = 0;
 	m_GaussianBlurMode = -1;
+	m_GaussianBlurRoiX = 0;
+	m_GaussianBlurRoiY = 0;
+	m_GaussianBlurRoiW = 0;
+	m_GaussianBlurRoiH = 0;
 }
 
 // 半分辨率下，高斯核半径 8 个纹素对应 16 个屏幕像素，标准差对应 8 个屏幕像素。
 static constexpr IGraphics::SGaussianBlurParams UiBackdropBlurParams(IGraphics::EBlurMode Mode)
 {
 	return {8, 4.0f, Mode};
+}
+
+// 单 ROI 局部模糊的物理矩形：由批量入口预声明的虚拟坐标并集换算。
+// DualKawase 3 级等效支撑半径约 56 个屏幕像素，保守取 64px padding 后
+// 向外对齐到 16px 网格（2^(级数+1)）再钳位到屏幕，防各级降采样半像素抖动；
+// 面积超过半屏（如全屏菜单）直接回退全屏路径。
+struct SBlurRoi
+{
+	int m_X = 0;
+	int m_Y = 0;
+	int m_W = 0;
+	int m_H = 0;
+	bool m_Full = true;
+};
+static SBlurRoi ResolveBlurRoi(IGraphics *pGraphics, int DeclX, int DeclY, int DeclW, int DeclH)
+{
+	SBlurRoi Roi;
+	const int ScreenW = pGraphics->ScreenWidth();
+	const int ScreenH = pGraphics->ScreenHeight();
+	Roi.m_W = ScreenW;
+	Roi.m_H = ScreenH;
+	if(pGraphics == nullptr || ScreenW <= 0 || ScreenH <= 0 || DeclW <= 0 || DeclH <= 0)
+		return Roi;
+	// 非对称 padding：聊天锚定左下，新气泡向右/向上生长，预测区按生长方向预留；
+	// 其余方向只需覆盖模糊核支撑（约 64px）。
+	constexpr int PadL = 64;
+	constexpr int PadR = 1024;
+	constexpr int PadT = 256;
+	constexpr int PadB = 64;
+	// 对齐到 512px 粗分桶：聊天区每帧微动时 ROI 尺寸基本不变，避免目标逐帧销毁重建。
+	constexpr int Align = 512;
+	const int X0 = DeclX - PadL;
+	const int Y0 = DeclY - PadT;
+	const int X1 = DeclX + DeclW + PadR;
+	const int Y1 = DeclY + DeclH + PadB;
+	Roi.m_X = std::clamp((X0 / Align) * Align, 0, ScreenW);
+	Roi.m_Y = std::clamp((Y0 / Align) * Align, 0, ScreenH);
+	Roi.m_W = std::clamp(((X1 + Align - 1) / Align) * Align, 0, ScreenW) - Roi.m_X;
+	Roi.m_H = std::clamp(((Y1 + Align - 1) / Align) * Align, 0, ScreenH) - Roi.m_Y;
+	if(Roi.m_W <= 0 || Roi.m_H <= 0)
+	{
+		Roi = {};
+		Roi.m_W = ScreenW;
+		Roi.m_H = ScreenH;
+		return Roi;
+	}
+	const double AreaFrac = (double)Roi.m_W * Roi.m_H / ((double)ScreenW * ScreenH);
+	if(AreaFrac > 0.5)
+	{
+		Roi.m_X = 0;
+		Roi.m_Y = 0;
+		Roi.m_W = ScreenW;
+		Roi.m_H = ScreenH;
+		return Roi;
+	}
+	Roi.m_Full = false;
+	return Roi;
+}
+
+void CUi::DeclareGaussianBlurRoi(const CUIRect &Rect)
+{
+	if(Rect.w <= 0.0f || Rect.h <= 0.0f || Client() == nullptr)
+		return;
+	const uint64_t Frame = Client()->PerfFrame();
+	if(m_GaussianBlurDeclaredFrame != Frame)
+	{
+		// 帧滚动：上一帧完整累积的虚拟并集就地换算为物理像素并冻结（此刻屏幕映射仍是 UI 坐标）。
+		if(m_GaussianBlurDeclaredValid && Graphics() != nullptr)
+		{
+			float SX0, SY0, SX1, SY1;
+			Graphics()->GetScreen(&SX0, &SY0, &SX1, &SY1);
+			const float MW = SX1 - SX0;
+			const float MH = SY1 - SY0;
+			if(MW > 0 && MH > 0)
+			{
+				const float PSX = Graphics()->ScreenWidth() / MW;
+				const float PSY = Graphics()->ScreenHeight() / MH;
+				m_GaussianBlurPrevRoiX = (int)std::floor((m_GaussianBlurDeclaredRoi.x - SX0) * PSX);
+				m_GaussianBlurPrevRoiY = (int)std::floor((m_GaussianBlurDeclaredRoi.y - SY0) * PSY);
+				m_GaussianBlurPrevRoiW = (int)std::ceil((m_GaussianBlurDeclaredRoi.x + m_GaussianBlurDeclaredRoi.w - SX0) * PSX) - m_GaussianBlurPrevRoiX;
+				m_GaussianBlurPrevRoiH = (int)std::ceil((m_GaussianBlurDeclaredRoi.y + m_GaussianBlurDeclaredRoi.h - SY0) * PSY) - m_GaussianBlurPrevRoiY;
+				m_GaussianBlurPrevDeclaredValid = m_GaussianBlurPrevRoiW > 0 && m_GaussianBlurPrevRoiH > 0;
+			}
+		}
+		m_GaussianBlurDeclaredRoi = Rect;
+		m_GaussianBlurDeclaredFrame = Frame;
+		m_GaussianBlurDeclaredValid = true;
+		return;
+	}
+	const float X0 = std::min(m_GaussianBlurDeclaredRoi.x, Rect.x);
+	const float Y0 = std::min(m_GaussianBlurDeclaredRoi.y, Rect.y);
+	const float X1 = std::max(m_GaussianBlurDeclaredRoi.x + m_GaussianBlurDeclaredRoi.w, Rect.x + Rect.w);
+	const float Y1 = std::max(m_GaussianBlurDeclaredRoi.y + m_GaussianBlurDeclaredRoi.h, Rect.y + Rect.h);
+	m_GaussianBlurDeclaredRoi = {X0, Y0, X1 - X0, Y1 - Y0};
 }
 
 bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget)
@@ -796,12 +953,17 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 	if(m_GaussianBlurFailedFrame == PerfFrame)
 		return false;
 
-	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
-	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
+	// 单 ROI：仅交换链捕获路径（Vulkan 能力位）且本帧有预声明、面积未超半屏时生效；
+	// 其余一律全屏原路径（离屏背景层路径不换算，避免子区 UV 与整图不一致）。
+	const bool WillCapture = RefreshFromBackbuffer || !m_BackgroundLayerTarget.IsValid();
+	const bool RoiEligible = g_Config.m_QmBlurRoi != 0 && Graphics()->IsRoiBackbufferCaptureSupported() && WillCapture && m_GaussianBlurForceFullFrame != PerfFrame;
+	const SBlurRoi Roi = RoiEligible && m_GaussianBlurPrevDeclaredValid ? ResolveBlurRoi(Graphics(), m_GaussianBlurPrevRoiX, m_GaussianBlurPrevRoiY, m_GaussianBlurPrevRoiW, m_GaussianBlurPrevRoiH) : SBlurRoi{};
+	const int BlurWidth = Roi.m_Full ? UiGaussianBlurTargetDimension(Graphics()->ScreenWidth()) : UiGaussianBlurTargetDimension(Roi.m_W);
+	const int BlurHeight = Roi.m_Full ? UiGaussianBlurTargetDimension(Graphics()->ScreenHeight()) : UiGaussianBlurTargetDimension(Roi.m_H);
 	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
 	const IGraphics::EBlurMode BlurModeEnum = static_cast<IGraphics::EBlurMode>(BlurMode);
 	const bool DualKawase = IGraphics::UsesDualKawasePyramid(BlurModeEnum);
-	const ivec2 DestinationSize = UiBlurDestinationSize(Graphics()->ScreenWidth(), Graphics()->ScreenHeight(), BlurModeEnum);
+	const ivec2 DestinationSize = Roi.m_Full ? UiBlurDestinationSize(Graphics()->ScreenWidth(), Graphics()->ScreenHeight(), BlurModeEnum) : ivec2(BlurWidth, BlurHeight);
 	const int TemporaryCount = DualKawase ? IGraphics::DUAL_KAWASE_PYRAMID_LEVELS : 1;
 	if(BlurWidth <= 0 || BlurHeight <= 0 || DestinationSize.x <= 0 || DestinationSize.y <= 0)
 	{
@@ -814,15 +976,28 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 		DestinationSize.x != m_GaussianBlurTargetWidth || DestinationSize.y != m_GaussianBlurTargetHeight ||
 		BlurMode != m_GaussianBlurMode || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
 	{
-		DestroyGaussianBlurTargets();
-		m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
-		for(int Level = 0; Level < TemporaryCount; ++Level)
+		RetireCurrentBlurTargetSetToCache();
+		const auto CachedIt = std::find_if(m_vGaussianBlurTargetCache.begin(), m_vGaussianBlurTargetCache.end(), [&](const SBlurTargetSet &Set) {
+			return Set.m_Width == BlurWidth && Set.m_Height == BlurHeight && Set.m_TargetWidth == DestinationSize.x && Set.m_TargetHeight == DestinationSize.y && Set.m_Mode == BlurMode && Set.m_Source.IsValid();
+		});
+		if(CachedIt != m_vGaussianBlurTargetCache.end())
 		{
-			const int TemporaryWidth = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurWidth, Level) : BlurWidth;
-			const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
-			m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
+			m_GaussianBlurSource = CachedIt->m_Source;
+			m_aGaussianBlurTemporary = CachedIt->m_aTemporary;
+			m_GaussianBlurTarget = CachedIt->m_Destination;
+			m_vGaussianBlurTargetCache.erase(CachedIt);
 		}
-		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(DestinationSize.x, DestinationSize.y);
+		else
+		{
+			m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
+			for(int Level = 0; Level < TemporaryCount; ++Level)
+			{
+				const int TemporaryWidth = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurWidth, Level) : BlurWidth;
+				const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
+				m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
+			}
+			m_GaussianBlurTarget = Graphics()->CreateRenderTarget(DestinationSize.x, DestinationSize.y);
+		}
 		const bool CreatedTemporaryTargets = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
 		if(!m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
 		{
@@ -836,6 +1011,10 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 		m_GaussianBlurTargetHeight = DestinationSize.y;
 		m_GaussianBlurMode = BlurMode;
 	}
+	m_GaussianBlurRoiX = Roi.m_X;
+	m_GaussianBlurRoiY = Roi.m_Y;
+	m_GaussianBlurRoiW = Roi.m_W;
+	m_GaussianBlurRoiH = Roi.m_H;
 
 	if(!RefreshFromBackbuffer && m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame)
 		return true;
@@ -861,7 +1040,7 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 		Graphics()->EndRenderTarget();
 		Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 	}
-	else if(!Graphics()->CaptureBackbufferToRenderTarget(m_GaussianBlurSource))
+	else if(!Graphics()->CaptureBackbufferToRenderTarget(m_GaussianBlurSource, Roi.m_Full ? 0 : Roi.m_X, Roi.m_Full ? 0 : Roi.m_Y, Roi.m_Full ? -1 : Roi.m_W, Roi.m_Full ? -1 : Roi.m_H))
 	{
 		m_GaussianBlurFailedFrame = PerfFrame;
 		m_GaussianBlurPrepared = false;
@@ -1008,6 +1187,25 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	if(ClipX1 <= ClipX0 || ClipY1 <= ClipY0)
 		return;
 
+	// ROI 安全兜底：已按局部 ROI 备好模糊、而本面板落在 ROI 之外（未预声明入口）时，
+	// 销毁局部目标并按全屏重备整帧，任何后续面板都不裁切。
+	const bool RoiActive = m_GaussianBlurRoiW > 0 && m_GaussianBlurRoiH > 0 &&
+			       (m_GaussianBlurRoiW < Graphics()->ScreenWidth() || m_GaussianBlurRoiH < Graphics()->ScreenHeight());
+	if(RoiActive && (ClipX0 < m_GaussianBlurRoiX || ClipY0 < m_GaussianBlurRoiY ||
+				ClipX1 > m_GaussianBlurRoiX + m_GaussianBlurRoiW || ClipY1 > m_GaussianBlurRoiY + m_GaussianBlurRoiH))
+	{
+		// 不销毁任何目标：当前集退役进缓存，本帧强制全屏重备，下一帧边界重新按声明切回局部集。
+		RetireCurrentBlurTargetSetToCache();
+		m_GaussianBlurForceFullFrame = Client() ? Client()->PerfFrame() : 0;
+		m_GaussianBlurDeclaredValid = false;
+		m_BackgroundBlurFrame = 0;
+		m_GaussianBlurPreparedFrame = 0;
+		if(!PrepareGaussianBlur())
+			return;
+	}
+	const bool UseRoiUV = m_GaussianBlurRoiW > 0 && m_GaussianBlurRoiH > 0 &&
+			      (m_GaussianBlurRoiW < Graphics()->ScreenWidth() || m_GaussianBlurRoiH < Graphics()->ScreenHeight());
+
 	Graphics()->ClipEnable(ClipX0, ClipY0, ClipX1 - ClipX0, ClipY1 - ClipY0);
 	Graphics()->BlendNormal();
 	// 掩码必须和面板落在同一块物理像素矩形上：面板走 SDF 前会把矩形对齐到物理像素，
@@ -1028,11 +1226,27 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	DrawParams.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 	DrawParams.m_CornerCurve = (float)g_Config.m_QmUiCornerCurve;
 	DrawParams.m_CornerSeam = QmEffectiveCapsuleSeam();
-	DrawParams.SetTextureCoordinates(
-		(MaskRect.x - ScreenX0) / MappedWidth,
-		1.0f - (MaskRect.y - ScreenY0) / MappedHeight,
-		(MaskRect.x + MaskRect.w - ScreenX0) / MappedWidth,
-		1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
+	if(UseRoiUV)
+	{
+		// 局部目标只覆盖 ROI：UV 改为相对 ROI 物理矩形的比例，其余与全屏路径一致。
+		const float RoiX1 = (MaskRect.x - ScreenX0) * PixelScaleX;
+		const float RoiY1 = (MaskRect.y - ScreenY0) * PixelScaleY;
+		const float RoiX2 = (MaskRect.x + MaskRect.w - ScreenX0) * PixelScaleX;
+		const float RoiY2 = (MaskRect.y + MaskRect.h - ScreenY0) * PixelScaleY;
+		DrawParams.SetTextureCoordinates(
+			(RoiX1 - m_GaussianBlurRoiX) / m_GaussianBlurRoiW,
+			1.0f - (RoiY1 - m_GaussianBlurRoiY) / m_GaussianBlurRoiH,
+			(RoiX2 - m_GaussianBlurRoiX) / m_GaussianBlurRoiW,
+			1.0f - (RoiY2 - m_GaussianBlurRoiY) / m_GaussianBlurRoiH);
+	}
+	else
+	{
+		DrawParams.SetTextureCoordinates(
+			(MaskRect.x - ScreenX0) / MappedWidth,
+			1.0f - (MaskRect.y - ScreenY0) / MappedHeight,
+			(MaskRect.x + MaskRect.w - ScreenX0) / MappedWidth,
+			1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
+	}
 	Graphics()->DrawRenderTarget(GaussianBlurTarget(), DrawParams);
 	if(IsClipped())
 		UpdateClipping();

@@ -8812,6 +8812,7 @@ public:
 		pCommand->m_pCapabilities->m_RenderTargetDepth = false;
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = false;
 		pCommand->m_pCapabilities->m_BackbufferCapture = false;
+		pCommand->m_pCapabilities->m_BackbufferRoiCapture = false;
 		pCommand->m_pCapabilities->m_RenderTargetMSAA = false;
 		// 交换链通道结束时已 resolve，捕获读取单采样交换链；离屏管线也独立使用单采样。
 		pCommand->m_pCapabilities->m_RenderTargetExternalPassRequiresSingleSample = false;
@@ -8876,6 +8877,8 @@ public:
 		pCommand->m_pCapabilities->m_Render3D.store(m_Render3DPipelinesValid && SupportsRenderTargetDepth(), std::memory_order_release);
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = SupportsRenderTargetGaussianBlur();
 		pCommand->m_pCapabilities->m_BackbufferCapture = SupportsBackbufferCapture();
+		// ROI 子捕获仅 Vulkan blit 实现；能力位随捕获支持同步发布。
+		pCommand->m_pCapabilities->m_BackbufferRoiCapture = SupportsBackbufferCapture();
 		pCommand->m_pCapabilities->m_pRenderTargetSupportReason = RenderTargetReadbackSupportReason();
 
 		std::array<uint32_t, (size_t)CCommandBuffer::MAX_VERTICES / 4 * 6> aIndices;

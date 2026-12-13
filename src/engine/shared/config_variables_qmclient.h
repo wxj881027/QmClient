@@ -960,6 +960,7 @@ MACRO_CONFIG_INT(QmTracy, qm_tracy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Ena
 MACRO_CONFIG_INT(QmTracyForceSingleThread, qm_tracy_force_single_thread, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tracy GPU measurement: force single-threaded command recording for trace integrity")
 MACRO_CONFIG_INT(QmTracyGpuZones, qm_tracy_gpu_zones, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)")
 MACRO_CONFIG_INT(QmBlurRoiProbe, qm_blur_roi_probe, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Blur ROI diagnostic probe: physical rect + caller stats")
+MACRO_CONFIG_INT(QmBlurRoi, qm_blur_roi, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Single-ROI localized backdrop blur (Vulkan capture subset); 0 = full-screen path")
 MACRO_CONFIG_INT(QmChatCommandCompletion, qm_chat_command_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show command completion in chat")
 MACRO_CONFIG_INT(QmChatEmojiCompletion, qm_chat_emoji_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show emoji completion in chat")
 MACRO_CONFIG_INT(QmMessageMerge, qm_message_merge, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Merge consecutive identical player messages within 2 seconds")

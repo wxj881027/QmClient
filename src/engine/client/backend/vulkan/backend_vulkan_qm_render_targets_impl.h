@@ -865,9 +865,17 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 	BlitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	BlitRegion.srcSubresource.layerCount = 1;
 	const VkExtent2D SourceViewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
+	// ROI 子捕获：源矩形为交换链物理像素子集；目标由调用方按半分辨率同比例创建。
+	// 越界钳位到实际交换链范围，防调用方对齐误差导致 blit 越界。
+	const bool Roi = pCommand->m_SrcW > 0 && pCommand->m_SrcH > 0;
+	const int32_t RoiX0 = Roi ? std::clamp(pCommand->m_SrcX, 0, (int32_t)SourceViewport.width) : 0;
+	const int32_t RoiY0 = Roi ? std::clamp(pCommand->m_SrcY, 0, (int32_t)SourceViewport.height) : 0;
+	const int32_t RoiX1 = Roi ? std::clamp(pCommand->m_SrcX + pCommand->m_SrcW, 0, (int32_t)SourceViewport.width) : (int32_t)SourceViewport.width;
+	const int32_t RoiY1 = Roi ? std::clamp(pCommand->m_SrcY + pCommand->m_SrcH, 0, (int32_t)SourceViewport.height) : (int32_t)SourceViewport.height;
+	BlitRegion.srcOffsets[0] = {RoiX0, RoiY0, 0};
 	BlitRegion.srcOffsets[1] = {
-		(int32_t)SourceViewport.width,
-		(int32_t)SourceViewport.height,
+		RoiX1,
+		RoiY1,
 		1};
 	BlitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	BlitRegion.dstSubresource.layerCount = 1;

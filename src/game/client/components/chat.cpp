@@ -4808,6 +4808,8 @@ void CChat::OnRender()
 			if(BackgroundBaseColor.a > 0.0f && BubbleRect.w > 0.0f && BubbleRect.h > 0.0f)
 			{
 				const float BubbleRounding = Line.m_BackgroundRounding * QuadScale;
+				// 按真实绘制矩形累积本帧并集，供下一帧边界的局部模糊预判（坐标即屏幕虚拟坐标）。
+				Ui()->DeclareGaussianBlurRoi(BubbleRect);
 				Ui()->RenderGaussianBlur(BubbleRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding);
 				SRoundedSurfaceParams BubbleParams;
 				BubbleParams.m_Radius = BubbleRounding;
