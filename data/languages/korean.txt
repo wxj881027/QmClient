@@ -7982,6 +7982,9 @@ Initializing map layers
 Ink: Paper Bloom
 == 수묵: 종이 위의 번짐
 
+Inline emoji suggestions
+== 인라인 이모지 추천
+
 Input
 == 입력
 
@@ -16516,6 +16519,9 @@ Successfully saved the replay!
 
 Sudden Death
 == 서든 데스
+
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== 채팅에서 커서 바로 앞의 중국어 단어에 맞는 이모지를 추천합니다. Tab 키를 누르면 해당 단어가 이모지로 바뀝니다.
 
 Suicides
 == 자살 횟수

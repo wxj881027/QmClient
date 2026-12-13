@@ -1583,6 +1583,18 @@ namespace ui_token::chat
 		inline constexpr ColorRGBA TEXT_SELECTED{249.0f / 255.0f, 240.0f / 255.0f, 165.0f / 255.0f, 1.0f};
 	} // namespace completion
 
+	// 光标上方的单条表情建议。尺寸随输入字号变化，颜色复用聊天补全浮层。
+	namespace inline_emoji
+	{
+		inline constexpr float INITIAL_ALPHA = 0.16f;
+		inline constexpr float WORD_SCALE = 0.82f;
+		inline constexpr float KEY_SCALE = 0.70f;
+		inline constexpr float GAP_EM = 0.45f;
+		inline constexpr float PADDING_EM = 0.60f;
+		inline constexpr float HEIGHT_EM = 1.85f;
+		inline constexpr float KEY_HEIGHT_EM = 1.25f;
+	} // namespace inline_emoji
+
 	// 聊天表情补全宫格浮层（聊天逻辑单位，300 虚拟屏高）。
 	// 与单列文字型的命令补全分离：按大图宫格呈现表情贴图与短码，不复用窄行高度。
 	namespace emoji_hud

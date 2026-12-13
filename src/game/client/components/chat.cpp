@@ -556,6 +556,7 @@ void CChat::HideCompletionHuds(bool KeepEmojiButtonPress)
 {
 	m_CommandHud.Hide();
 	m_EmojiHud.Hide();
+	m_InlineEmoji.Hide();
 	if(!KeepEmojiButtonPress)
 	{
 		m_EmojiButtonInput.Reset();
@@ -572,13 +573,21 @@ void CChat::ToggleEmojiBrowser()
 		Input()->StartTextInput();
 	}
 	m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
+	m_InlineEmoji.Hide();
 }
 
-void CChat::RenderCompletionHuds()
+bool CChat::InlineEmojiAvailable() const
+{
+	return g_Config.m_QmChatInlineEmoji && m_Input.IsActive() && !m_CompletionUsed &&
+	       !m_CommandHud.HasCandidates() && !m_EmojiHud.OwnsEmojiInput();
+}
+
+void CChat::RenderCompletionHuds(float FontSize)
 {
 	const vec2 MousePos = GetChatMousePos();
 	QmRenderChatCommandHud(m_CommandHud, Ui(), TextRender(), MousePos);
 	QmRenderChatEmojiHud(m_EmojiHud, Ui(), TextRender(), MousePos, &GameClient()->m_QmChatEmoji);
+	QmRenderChatInlineEmoji(m_InlineEmoji, *Ui(), m_Input.GetCaretPosition(), m_InputTextRect, FontSize);
 }
 
 void CChat::RefreshPlayerRosterRevision()
@@ -963,6 +972,7 @@ void CChat::RenderCommandHud(float X, float Bottom, float Width, float FontSize,
 	const float AvailableHeight = maximum(0.0f, Bottom - ScreenTop - ScreenMargin);
 	m_CommandHud.SetLayout(X, Bottom, Width, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
 	m_EmojiHud.SetLayout(X, Bottom, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
+	m_InlineEmoji.Update(m_Input, *Input(), InlineEmojiAvailable(), GameClient()->UiRuntimeV2()->AnimRuntime());
 }
 
 void CChat::RebuildChat()
@@ -1607,8 +1617,8 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	const bool ChatLineMenuOpen = Ui()->IsPopupOpen(&m_ChatLinePopupContext);
 	const bool TargetMenuOpen = Ui()->IsPopupOpen(&m_TargetPopupContext);
 	const bool AnyChatPopupOpen = LanguageMenuOpen || ChatLineMenuOpen || TargetMenuOpen;
-	const bool CommandHudEnabled = g_Config.m_QmChatCommandCompletion || g_Config.m_QmChatEmojiCompletion;
-	const bool CompletionBlocked = AnyChatPopupOpen || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CommandHudEnabled;
+	const bool CompletionEnabled = g_Config.m_QmChatCommandCompletion || g_Config.m_QmChatEmojiCompletion || g_Config.m_QmChatInlineEmoji;
+	const bool CompletionBlocked = AnyChatPopupOpen || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CompletionEnabled;
 	if(CompletionBlocked || Input()->HasComposition())
 		HideCompletionHuds(!CompletionBlocked && g_Config.m_QmChatEmojiCompletion != 0);
 	else
@@ -1635,6 +1645,8 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 			return true;
 	}
 	if(!CompletionBlocked && !Input()->HasComposition() && HandleCommandHudInput(Event))
+		return true;
+	if(!CompletionBlocked && m_InlineEmoji.TryAccept(Event, m_Input, *Input(), InlineEmojiAvailable()))
 		return true;
 	const bool IsWheelEvent = Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN;
 	// 聊天弹层由公共弹层栈绘制，滚轮增量只在 CUi 的滚轮归属帧里从 CUi 热键取；
@@ -4452,7 +4464,7 @@ void CChat::OnRender()
 	// 编辑器预览同样不能被“当前这一局隐藏聊天/录像不录聊天”挡掉，否则选框里没有占位。
 	if(!HudEditorPreview && !ShouldRenderHistory(DisplayChat, InputActive, DemoPlayback, VideoRendering))
 	{
-		RenderCompletionHuds();
+		RenderCompletionHuds(ScaledFontSize);
 		GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 		return;
 	}
@@ -5034,7 +5046,7 @@ void CChat::OnRender()
 	GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::Chat, ChatElementRect);
 
 	// 与输入法候选栏相同，浮层覆盖聊天记录，不参与记录布局。
-	RenderCompletionHuds();
+	RenderCompletionHuds(ScaledFontSize);
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 
 	// 渲染聊天相关弹窗（翻译设置、聊天行菜单、发送对象）。

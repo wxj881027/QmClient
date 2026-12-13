@@ -7982,6 +7982,9 @@ Initializing map layers
 Ink: Paper Bloom
 == Tinta: florescer no papel
 
+Inline emoji suggestions
+== Sugestões de emojis no texto
+
 Input
 == Entrada
 
@@ -16516,6 +16519,9 @@ Successfully saved the replay!
 
 Sudden Death
 == Morte súbita
+
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== Sugerir emojis para palavras em chinês no chat. Pressione Tab para substituir a palavra antes do cursor.
 
 Suicides
 == Suicídios

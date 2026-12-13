@@ -410,6 +410,7 @@ private:
 	CQmChatCommandUsage m_CommandUsage;
 	CQmChatCommandHud m_CommandHud;
 	CQmChatEmojiHud m_EmojiHud;
+	CQmChatInlineEmoji m_InlineEmoji;
 
 	using CHistoryEntry = SQmChatHistoryEntry;
 	CHistoryEntry *m_pHistoryEntry = nullptr;
@@ -452,7 +453,8 @@ private:
 	bool BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufSize) const;
 	void HideCompletionHuds(bool KeepEmojiButtonPress = false);
 	void ToggleEmojiBrowser();
-	void RenderCompletionHuds();
+	bool InlineEmojiAvailable() const;
+	void RenderCompletionHuds(float FontSize);
 	void RefreshPlayerRosterRevision();
 	bool ServerSupportsWhisperCommand() const;
 	uint64_t CommandHudSourceRevision(bool *pOutHasPendingWhisper = nullptr) const;

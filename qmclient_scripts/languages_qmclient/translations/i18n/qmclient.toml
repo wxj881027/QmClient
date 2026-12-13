@@ -48081,3 +48081,19 @@ brazilian_portuguese = "Baixando uma atualização em segundo plano · desative 
 portuguese = "A descarregar uma atualização em segundo plano · desative nas definições"
 turkish = "Güncelleme arka planda indiriliyor · Ayarlardan kapatılabilir"
 polish = "Pobieranie aktualizacji w tle · wyłącz w ustawieniach"
+
+[[message]]
+key = "Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor."
+[message.translations]
+simplified_chinese = "聊天时，根据光标前的中文词提示表情。按 Tab 替换这个词。"
+traditional_chinese = "聊天時，依據游標前的中文詞提示表情。按 Tab 取代這個詞。"
+japanese = "チャットでカーソル直前の中国語の単語に合う絵文字を表示します。Tab キーでその単語を絵文字に置き換えます。"
+korean = "채팅에서 커서 바로 앞의 중국어 단어에 맞는 이모지를 추천합니다. Tab 키를 누르면 해당 단어가 이모지로 바뀝니다."
+russian = "Предлагать эмодзи для китайских слов в чате. Нажмите Tab, чтобы заменить слово перед курсором."
+german = "Im Chat Emojis für chinesische Wörter vorschlagen. Drücke Tab, um das Wort vor dem Cursor zu ersetzen."
+spanish = "Sugerir emojis para palabras en chino en el chat. Pulsa Tab para sustituir la palabra anterior al cursor."
+french = "Suggérer des émojis pour les mots chinois dans le chat. Appuyez sur Tab pour remplacer le mot avant le curseur."
+brazilian_portuguese = "Sugerir emojis para palavras em chinês no chat. Pressione Tab para substituir a palavra antes do cursor."
+portuguese = "Sugerir emojis para palavras em chinês na conversa. Prima Tab para substituir a palavra antes do cursor."
+turkish = "Sohbette Çince kelimeler için emoji öner. İmlecin önündeki kelimeyi değiştirmek için Tab tuşuna bas."
+polish = "Podpowiadaj emoji dla chińskich słów na czacie. Naciśnij Tab, aby zastąpić słowo przed kursorem."

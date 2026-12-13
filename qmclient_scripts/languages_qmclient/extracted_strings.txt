@@ -2720,6 +2720,7 @@ Initializing assets
 Initializing components
 Initializing map layers
 Ink: Paper Bloom
+Inline emoji suggestions
 Input
 Input device
 Input device not found
@@ -5626,6 +5627,7 @@ Subtle title text shimmer
 Success
 Successfully saved the replay!
 Sudden Death
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
 Suicides
 Sun
 Super

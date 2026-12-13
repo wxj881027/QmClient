@@ -7982,6 +7982,9 @@ Initializing map layers
 Ink: Paper Bloom
 == Mürekkep: kâğıtta çiçeklenme
 
+Inline emoji suggestions
+== Satır içi emoji önerileri
+
 Input
 == Giriş
 
@@ -16516,6 +16519,9 @@ Successfully saved the replay!
 
 Sudden Death
 == Ani Ölüm
+
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== Sohbette Çince kelimeler için emoji öner. İmlecin önündeki kelimeyi değiştirmek için Tab tuşuna bas.
 
 Suicides
 == İntiharlar
