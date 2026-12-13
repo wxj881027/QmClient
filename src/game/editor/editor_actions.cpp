@@ -229,6 +229,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 			pSpeedupLayer->m_pSpeedupTile[Index].m_Angle = Data.m_Angle;
 			pSpeedupLayer->m_pSpeedupTile[Index].m_Type = Data.m_Type;
 			pSpeedupLayer->m_pTiles[Index].m_Index = Data.m_Index;
+			pSpeedupLayer->InvalidateTiles(x, y);
 			Modified = true;
 		}
 	}
@@ -253,6 +254,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 			pTeleLayer->m_pTeleTile[Index].m_Number = Data.m_Number;
 			pTeleLayer->m_pTeleTile[Index].m_Type = Data.m_Type;
 			pTeleLayer->m_pTiles[Index].m_Index = Data.m_Index;
+			pTeleLayer->InvalidateTiles(x, y);
 			Modified = true;
 		}
 	}
@@ -279,6 +281,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 			pSwitchLayer->m_pSwitchTile[Index].m_Flags = Data.m_Flags;
 			pSwitchLayer->m_pSwitchTile[Index].m_Delay = Data.m_Delay;
 			pSwitchLayer->m_pTiles[Index].m_Index = Data.m_Index;
+			pSwitchLayer->InvalidateTiles(x, y);
 			Modified = true;
 		}
 	}
@@ -303,6 +306,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 			pTuneLayer->m_pTuneTile[Index].m_Number = Data.m_Number;
 			pTuneLayer->m_pTuneTile[Index].m_Type = Data.m_Type;
 			pTuneLayer->m_pTiles[Index].m_Index = Data.m_Index;
+			pTuneLayer->InvalidateTiles(x, y);
 			Modified = true;
 		}
 	}
@@ -1212,6 +1216,7 @@ void CEditorActionEditLayerTilesProp::RestoreLayer(int Layer, const std::shared_
 		};
 
 		CopyLayer(pLayerTiles->m_pTiles, pSavedLayerTiles->m_pTiles, pLayerTiles->m_Width, pLayerTiles->m_Height, pSavedLayerTiles->m_Width, pSavedLayerTiles->m_Height, sizeof(CTile));
+		pLayerTiles->InvalidateTiles(0, 0, pLayerTiles->m_Width, pLayerTiles->m_Height);
 
 		if(pLayerTiles->m_HasTele)
 		{

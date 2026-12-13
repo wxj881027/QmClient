@@ -122,6 +122,7 @@ void CMapView::RenderGroupBorder()
 
 void CMapView::RenderEditorMap()
 {
+	m_TileBuffer.BeginFrame(Graphics(), Map());
 	if(Editor()->m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->ShiftIsPressed() && !Input()->ModifierIsPressed() && Input()->KeyPress(KEY_G))
 	{
 		const bool AnyHidden =

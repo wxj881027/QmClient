@@ -4542,6 +4542,8 @@ if(CLIENT)
     editor_props.cpp
     editor_server_settings.cpp
     editor_server_settings.h
+    editor_tile_buffer.cpp
+    editor_tile_buffer.h
     editor_trackers.cpp
     editor_trackers.h
     editor_ui.cpp
@@ -5728,6 +5730,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/editor_collab_join_test.cpp
     src/test/unit/client/editor_palette_test.cpp
     src/test/unit/client/editor_quad_slice_test.cpp
+    src/test/unit/client/editor_tile_buffer_test.cpp
     src/test/unit/client/editor_tile_region_test.cpp
     src/test/unit/client/editor_tile_stamp_test.cpp
     src/test/unit/client/editor_workspace_test.cpp

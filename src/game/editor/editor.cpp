@@ -5993,6 +5993,7 @@ void CEditor::OnWindowResize()
 
 void CEditor::OnClose()
 {
+	MapView()->TileBuffer().Clear();
 	Ui()->OnReset();
 	if(auto *pGameClient = static_cast<CGameClient *>(Kernel()->RequestInterface<IGameClient>()))
 		pGameClient->Ui()->ResetPointerInputForHandoff();

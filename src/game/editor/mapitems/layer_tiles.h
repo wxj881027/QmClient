@@ -7,6 +7,13 @@
 #include <game/editor/enums.h>
 
 #include <map>
+#include <memory>
+
+class CEditorTileBuffer;
+namespace EditorTiles
+{
+	class CGrid;
+}
 
 struct STileStateChange
 {
@@ -184,6 +191,7 @@ public:
 	}
 
 	void FlagModified(int x, int y, int w, int h);
+	void InvalidateTiles(int X, int Y, int Width = 1, int Height = 1) const;
 
 	bool m_HasGame;
 	int m_Image;
@@ -222,6 +230,10 @@ protected:
 	void ShowPreventUnusedTilesWarning();
 
 	friend class CAutomapper;
+
+private:
+	friend class CEditorTileBuffer;
+	std::shared_ptr<EditorTiles::CGrid> m_pTileGrid;
 };
 
 #endif

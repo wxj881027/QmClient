@@ -173,11 +173,15 @@ void CLayerTiles::SetTile(int x, int y, CTile Tile)
 void CLayerTiles::SetTileIgnoreHistory(int x, int y, CTile Tile) const
 {
 	if(IsTilePositionInLayer(*this, x, y))
+	{
 		m_pTiles[y * m_Width + x] = Tile;
+		InvalidateTiles(x, y);
+	}
 }
 
 void CLayerTiles::RecordStateChange(int x, int y, CTile Previous, CTile Tile)
 {
+	InvalidateTiles(x, y);
 	STileStateChange &Change = m_TilesHistory[y][x];
 	if(!Change.m_Changed)
 		Change = STileStateChange{true, Previous, Tile};
@@ -240,10 +244,13 @@ void CLayerTiles::RenderWithOpacity(const CEditorMap *pRenderMap, float Opacity)
 	pRenderMap->m_EnvelopeEvaluator.EnvelopeEval(m_ColorEnvOffset, m_ColorEnv, ColorEnv, 4);
 	const ColorRGBA Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f * Opacity).Multiply(ColorEnv);
 
-	Graphics()->BlendNone();
-	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE);
-	Graphics()->BlendNormal();
-	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_TRANSPARENT);
+	if(Map() != pRenderMap || !Editor()->MapView()->TileBuffer().Render(*this, Color, Texture.IsValid()))
+	{
+		Graphics()->BlendNone();
+		Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE);
+		Graphics()->BlendNormal();
+		Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_TRANSPARENT);
+	}
 
 	// Render DDRace Layers
 	if(m_RenderOverlays)
@@ -661,6 +668,7 @@ void CLayerTiles::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerTiles::BrushFlipX()
 {
+	m_pTileGrid.reset();
 	BrushFlipXImpl(m_pTiles);
 
 	if(m_HasTele || m_HasSpeedup || m_HasTune)
@@ -677,6 +685,7 @@ void CLayerTiles::BrushFlipX()
 
 void CLayerTiles::BrushFlipY()
 {
+	m_pTileGrid.reset();
 	BrushFlipYImpl(m_pTiles);
 
 	if(m_HasTele || m_HasSpeedup || m_HasTune)
@@ -693,6 +702,7 @@ void CLayerTiles::BrushFlipY()
 
 void CLayerTiles::BrushRotate(float Amount)
 {
+	m_pTileGrid.reset();
 	int Rotation = (round_to_int(360.0f * Amount / (pi * 2)) / 90) % 4; // 0=0°, 1=90°, 2=180°, 3=270°
 	if(Rotation < 0)
 		Rotation += 4;
@@ -743,6 +753,7 @@ const char *CLayerTiles::TypeName() const
 
 void CLayerTiles::Resize(int NewW, int NewH)
 {
+	m_pTileGrid.reset();
 	CTile *pNewData = new CTile[NewW * NewH];
 	mem_zero(pNewData, (size_t)NewW * NewH * sizeof(CTile));
 
@@ -779,6 +790,7 @@ void CLayerTiles::Resize(int NewW, int NewH)
 
 void CLayerTiles::Shift(EShiftDirection Direction)
 {
+	m_pTileGrid.reset();
 	ShiftImpl(m_pTiles, Direction, Map()->m_ShiftBy);
 }
 
@@ -1399,8 +1411,15 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropSta
 	return CUi::POPUP_KEEP_OPEN;
 }
 
+void CLayerTiles::InvalidateTiles(int X, int Y, int Width, int Height) const
+{
+	if(m_pTileGrid)
+		m_pTileGrid->Invalidate(X, Y, Width, Height);
+}
+
 void CLayerTiles::FlagModified(int x, int y, int w, int h)
 {
+	InvalidateTiles(x, y, w, h);
 	Map()->OnModify();
 	if(m_Seed != 0 && m_AutomapperConfig != -1 && m_AutoAutomapper && m_Image >= 0)
 	{
