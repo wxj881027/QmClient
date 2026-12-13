@@ -4,6 +4,7 @@
 #include <engine/shared/config.h>
 #include <engine/shared/demo.h>
 #include <engine/shared/network.h>
+#include <engine/shared/qm_crash_context.h>
 #include <engine/storage.h>
 
 #include <game/client/components/qmclient/race_demo_storage.h>
@@ -34,6 +35,10 @@ namespace
 		};
 
 		std::array<int, COUNT> m_aCalls{};
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+		QmCrashContext::EPhase m_LastWritePhase = QmCrashContext::EPhase::STARTUP;
+		QmCrashContext::EPhase m_LastClosePhase = QmCrashContext::EPhase::STARTUP;
+#endif
 		EOperation m_Failure = COUNT;
 		int m_FailureCall = 0;
 
@@ -55,6 +60,10 @@ namespace
 
 		unsigned Write(IOHANDLE File, const void *pData, unsigned Size) noexcept override
 		{
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+			if(QmCrashContext::gs_pPhase)
+				m_LastWritePhase = QmCrashContext::gs_pPhase->load();
+#endif
 			return CFileOperations::Write(File, pData, Fails(WRITE) && Size > 0 ? Size - 1 : Size);
 		}
 
@@ -81,6 +90,10 @@ namespace
 
 		int Close(IOHANDLE File) noexcept override
 		{
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+			if(QmCrashContext::gs_pPhase)
+				m_LastClosePhase = QmCrashContext::gs_pPhase->load();
+#endif
 			const int Result = CFileOperations::Close(File);
 			return Fails(CLOSE) ? 1 : Result;
 		}
@@ -205,6 +218,35 @@ TEST_F(DemoRecorderIoIntegration, HealthySnapshotAndMessageChunksRemainReadable)
 	EXPECT_EQ(Player.Load(m_pStorage.get(), SOURCE, IStorage::TYPE_SAVE), 0);
 	Player.Stop();
 }
+
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+TEST_F(DemoRecorderIoIntegration, ReportsOnlyTheActiveRecordingOperationAndRestoresUpdateAfterFailure)
+{
+	using QmCrashContext::EPhase;
+	struct CBinding
+	{
+		std::atomic<EPhase> m_Phase{EPhase::UPDATE};
+		std::atomic<EPhase> *m_pPrevious = QmCrashContext::gs_pPhase;
+		CBinding() { QmCrashContext::gs_pPhase = &m_Phase; }
+		~CBinding() { QmCrashContext::gs_pPhase = m_pPrevious; }
+	} Binding;
+
+	ASSERT_EQ(Start(), 0);
+	EXPECT_EQ(m_Operations.m_LastWritePhase, EPhase::DEMO_START);
+	EXPECT_EQ(Binding.m_Phase.load(), EPhase::UPDATE);
+	m_Recorder.RecordSnapshot(100, CSnapshot::EmptySnapshot(), sizeof(CSnapshot));
+	EXPECT_EQ(m_Operations.m_LastWritePhase, EPhase::DEMO_SNAPSHOT);
+	EXPECT_EQ(Binding.m_Phase.load(), EPhase::UPDATE);
+	m_Operations.Fail(COperations::WRITE);
+	RecordMessage();
+	EXPECT_TRUE(m_Recorder.HasWriteError());
+	EXPECT_EQ(m_Operations.m_LastWritePhase, EPhase::DEMO_MESSAGE);
+	EXPECT_EQ(Binding.m_Phase.load(), EPhase::UPDATE);
+	EXPECT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), -1);
+	EXPECT_EQ(m_Operations.m_LastClosePhase, EPhase::DEMO_STOP);
+	EXPECT_EQ(Binding.m_Phase.load(), EPhase::UPDATE);
+}
+#endif
 
 TEST_F(DemoRecorderIoIntegration, SnapshotMarkerFailureStopsBeforeSnapshotPayload)
 {
