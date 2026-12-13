@@ -3004,6 +3004,7 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   config_variables_tclient.h
   qm_legacy_config.cpp
   qm_default_profile.h
+  qm_crash_context.h
   qm_loading_frame_budget.h
   qm_join_watchdog.h
   qm_legacy_config.h
@@ -3309,6 +3310,8 @@ if(CLIENT)
     qm_festive_message_box.h
     qm_festive_report_text.cpp
     qm_festive_report_text.h
+    qm_crash_monitor.cpp
+    qm_crash_monitor.h
     qm_crash_report_file.h
     qm_crash_report_marker.h
     qm_forced_exit_watchdog.h

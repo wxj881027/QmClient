@@ -39,6 +39,7 @@ void crashdump_set_live_report_fd(int file);
 
 // 记录已识别的图形后端名称。传入 nullptr 或未识别的名称时清除记录。
 void crashdump_set_graphics_backend(const char *pBackendName);
+const char *crashdump_graphics_backend_for_report();
 
 /**
  * 为指定报告启动一个干净的客户端崩溃报告进程。

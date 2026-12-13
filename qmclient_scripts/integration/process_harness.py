@@ -293,6 +293,18 @@ class Process:
 			self._process.kill()
 			self._process.wait(timeout=10)
 
+	def terminate_with_status(self, status: int) -> None:
+		"""只结束当前夹具启动的 Windows 子进程，模拟跳过进程内处理器的退出。"""
+		if os.name != "nt" or self._process.poll() is not None:
+			raise RuntimeError("expected a running Windows test process")
+		terminate = ctypes.WinDLL("kernel32", use_last_error=True).TerminateProcess
+		terminate.argtypes = [wintypes.HANDLE, wintypes.UINT]
+		terminate.restype = wintypes.BOOL
+		if not terminate(int(self._process._handle), status):
+			raise ctypes.WinError(ctypes.get_last_error())
+		if self.wait_for_exit(10) != status:
+			raise AssertionError(f"unexpected exit status, expected 0x{status:08X}")
+
 
 class ProcessEnvironment:
 	"""一对 DDNet 客户端/服务端进程 + 独立临时工作目录。"""

@@ -10,6 +10,7 @@
 #include "map_download_resolver.h"
 #include "message_repack.h"
 #include "perf_file_logger.h"
+#include "qm_crash_monitor.h"
 #include "qm_crash_report_file.h"
 #include "qm_crash_report_marker.h"
 #include "qm_forced_exit_watchdog.h"
@@ -76,6 +77,7 @@
 #include <engine/shared/protocol_ex.h>
 #include <engine/shared/protocolglue.h>
 #include <engine/shared/qm_background_refresh.h>
+#include <engine/shared/qm_crash_context.h>
 #include <engine/shared/qm_default_profile.h>
 #include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/shared/qm_removed_config.h>
@@ -501,6 +503,9 @@ static constexpr const char *gs_pQmCrashDumpDir = "dumps/QmClient_Crash";
 static constexpr const char *gs_pQmLifecycleMarkerFile = qm_storage::LIFECYCLE_MARKER_FILE;
 #if defined(CONF_FAMILY_WINDOWS)
 static constexpr const char *gs_pQmCrashReporterBaselineFile = qm_storage::CRASH_REPORTER_MARKER_FILE;
+#if defined(CONF_CRASHDUMP)
+static QmCrashMonitor::CMonitor gs_CrashMonitor;
+#endif
 #endif
 static bool gs_aLoadedPreviousConfigPath[ConfigDomain::NUM] = {};
 
@@ -509,7 +514,16 @@ static bool gs_aLoadedPreviousConfigPath[ConfigDomain::NUM] = {};
 // 配置保存完成后启动本看门狗线程：清理若未在超时前解除看门狗，直接强制退出。
 static void StartForcedExitWatchdog()
 {
-	const bool Started = gs_ForcedExitWatchdog.Start(std::chrono::seconds(gs_ForcedExitTimeoutSeconds), []() { std::_Exit(0); });
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+	const auto pTimeout = gs_CrashMonitor.WatchdogTimeout();
+#endif
+	const bool Started = gs_ForcedExitWatchdog.Start(std::chrono::seconds(gs_ForcedExitTimeoutSeconds), [=]() {
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+		if(pTimeout)
+			pTimeout->store(gs_ForcedExitTimeoutSeconds, std::memory_order_relaxed);
+#endif
+		std::_Exit(0);
+	});
 	if(Started)
 		log_info("client", "shutdown watchdog armed: forcing exit if shutdown does not finish within %lld seconds", (long long)gs_ForcedExitTimeoutSeconds);
 	else
@@ -2516,6 +2530,7 @@ const char *CClient::ErrorString() const
 
 void CClient::Render()
 {
+	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::RENDER);
 	if(!QmPerfEnabled())
 	{
 		if(m_EditorActive)
@@ -4868,6 +4883,7 @@ void CClient::UpdateQmJoinWatchdog()
 
 void CClient::Update()
 {
+	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::UPDATE);
 	m_QmPerfLastSnapshotPredictMs = 0.0;
 	m_QmPerfUpdatePumpMs = 0.0;
 	m_QmPerfUpdatePollMapLoadMs = 0.0;
@@ -5591,6 +5607,9 @@ void CClient::Run()
 		}
 	}
 
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+	gs_CrashMonitor.SetBackend(crashdump_graphics_backend_for_report());
+#endif
 	// 可见窗口先呈现干净的初始帧；隐藏窗口只清理后缓冲，等有效内容就绪再显示。
 	Graphics()->Clear(0, 0, 0);
 	if(Graphics()->WindowOpen())
@@ -5729,6 +5748,7 @@ void CClient::Run()
 	// 没有加载帧的启动路径也走同一入口，避免后台渲染关闭时窗口始终隐藏。
 	EnsureWindowShown();
 
+	const QmCrashContext::CPhaseScope LoopPhase(QmCrashContext::EPhase::MAIN_LOOP);
 	while(true)
 	{
 		const bool PerfEnabled = QmPerfEnabled();
@@ -6488,6 +6508,7 @@ void CClient::Run()
 		m_GlobalTime = (time_get() - m_GlobalStartTime) / (float)time_freq();
 	}
 
+	const QmCrashContext::CPhaseScope ShutdownPhase(QmCrashContext::EPhase::SHUTDOWN);
 	GameClient()->RenderShutdownMessage();
 	DisconnectInternal();
 
@@ -8573,6 +8594,16 @@ void CClient::StopHangWatchdog()
 
 void CClient::UpdateHangHeartbeat()
 {
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+	const auto &aRecorders = DemoRecorders();
+	unsigned ActiveRecorders = 0;
+	for(int i = 0; i < RECORDER_MAX; ++i)
+	{
+		if(aRecorders[i].IsRecording())
+			ActiveRecorders |= 1U << i;
+	}
+	gs_CrashMonitor.RecordHeartbeat(m_State, GameTick(CONN_MAIN), ActiveRecorders);
+#endif
 	QmHangDiagnostics::SSnapshot Info;
 	Info.m_State = m_State;
 	str_copy(Info.m_aCurrentMap, m_aCurrentMap);
@@ -9329,6 +9360,11 @@ int SDL_main(int argc, char *argv2[])
 int main(int argc, const char **argv)
 #endif
 {
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+	// 仅接收两个十进制句柄。等待进程不初始化 COM、SDL、配置和游戏，也不会再启动监视器。
+	if(argc >= 2 && str_comp(argv[1], "--qm-crash-monitor") == 0)
+		return argc == 4 ? QmCrashMonitor::Run(argv[2], argv[3]) : 2;
+#endif
 	const int64_t MainStart = time_get();
 
 #if defined(CONF_PLATFORM_HARMONYOS)
@@ -9727,7 +9763,12 @@ int main(int argc, const char **argv)
 			.m_vButtons = vButtons,
 		});
 		if(MessageResult.has_value())
+		{
 			crashdump_suppress_reporter_once();
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+			gs_CrashMonitor.SuppressDialog();
+#endif
+		}
 		if(GotGraphicsError && MessageResult && *MessageResult == 0)
 		{
 			pClient->ViewLink("https://wiki.ddnet.org/wiki/GFX_Troubleshooting");
@@ -9790,11 +9831,13 @@ int main(int argc, const char **argv)
 		pStorage->GetCompletePath(IStorage::TYPE_SAVE, aBufName, aBufPath, sizeof(aBufPath));
 		fs_makedir_rec_for(aBufPath);
 		crashdump_init_if_available(aBufPath);
-	}
-
-#if defined(CONF_FAMILY_WINDOWS)
-	ShowPendingQmCrashReport(pStorage);
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+		if(const unsigned MonitorId = gs_CrashMonitor.Start(aBufPath))
+			log_info("crashdump", "exit monitor started (pid=%u)", MonitorId);
+		else
+			log_warn("crashdump", "exit monitor unavailable; keeping in-process crash handlers");
 #endif
+	}
 
 	IConsole *pConsole = CreateConsole(CFGFLAG_CLIENT).release();
 	pKernel->RegisterInterface(pConsole);
@@ -9962,6 +10005,11 @@ int main(int argc, const char **argv)
 	pConsole->ParseArguments(argc - 1, &argv[1]);
 	pConsole->SetUnknownCommandCallback(IConsole::EmptyUnknownCommandCallback, nullptr);
 
+#if defined(CONF_FAMILY_WINDOWS)
+	// 配置文件和命令行都生效后再决定是否显示上次遗留的报告。
+	ShowPendingQmCrashReport(pStorage);
+#endif
+
 #if defined(CONF_PLATFORM_ANDROID)
 	if(g_Config.m_QmMobileCrashReportExport != 0)
 	{
@@ -10088,6 +10136,10 @@ int main(int argc, const char **argv)
 	// QmClient: 从这里开始销毁图形后端。个别图形驱动（NVIDIA nvoglv64.dll 等）
 	// 会在销毁设备/上下文时访问已释放内存。进程此时本来就要结束，这类退出期故障
 	// 不再弹窗或写完整转储，只留一条日志；标记在清理前后各置一次以限定作用范围。
+	const QmCrashContext::CPhaseScope ShutdownPhase(QmCrashContext::EPhase::SHUTDOWN);
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
+	gs_CrashMonitor.SuppressDialog();
+#endif
 	crashdump_mark_shutdown_begin(nullptr);
 
 	PerformCleanup();

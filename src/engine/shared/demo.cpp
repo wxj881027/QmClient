@@ -7,6 +7,7 @@
 #include <base/system.h>
 
 #include <engine/shared/config.h>
+#include <engine/shared/qm_crash_context.h>
 #include <engine/storage.h>
 
 #if defined(CONF_VIDEORECORDER)
@@ -134,6 +135,7 @@ int CDemoRecorder::Start(class IStorage *pStorage, const char *pFilename, const 
 try
 {
 	dbg_assert(m_File == 0, "Demo recorder already recording");
+	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_START);
 
 	m_pStorage = pStorage;
 	m_WriteError = false;
@@ -434,6 +436,7 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size)
 
 void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size, bool Keyframe)
 {
+	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_SNAPSHOT);
 	if(Keyframe || m_LastKeyFrame == -1 || (Tick - m_LastKeyFrame) > SERVER_TICK_SPEED * 5)
 	{
 		// write full tickmarker
@@ -476,6 +479,7 @@ void CDemoRecorder::RecordTickMarker(int Tick, bool Keyframe)
 
 void CDemoRecorder::RecordMessage(const void *pData, int Size)
 {
+	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_MESSAGE);
 	if(m_pfnFilter)
 	{
 		if(m_pfnFilter(pData, Size, m_pUser))
@@ -582,6 +586,7 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 {
 	if(!m_File)
 		return -1;
+	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_STOP);
 
 	if(Mode == IDemoRecorder::EStopMode::KEEP_FILE && !m_WriteError)
 	{
