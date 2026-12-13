@@ -356,7 +356,8 @@ namespace
 		const CUIRect &Rect,
 		float FontSize,
 		float Scale,
-		bool Selected)
+		bool Selected,
+		float Radius = ui_token::bind_studio::RADIUS_PILL)
 	{
 		if(Rect.w <= 1.0f || Rect.h <= 1.0f)
 			return false;
@@ -365,7 +366,7 @@ namespace
 		const ColorRGBA Border = Selected ? BindEditorAccent(pUi) :
 					 Hovered  ? ui_token::bind_studio::BORDER_GLASS_HOVER :
 						    ui_token::bind_studio::BORDER_GLASS;
-		DrawRoundedSurface(pUi, Rect, BaseFill, Border, ui_token::bind_studio::RADIUS_PILL, ui_token::bind_studio::BORDER_WIDTH);
+		DrawRoundedSurface(pUi, Rect, BaseFill, Border, Radius, ui_token::bind_studio::BORDER_WIDTH);
 		CUiScopedSurfaceText SurfaceText(pTextRender, BaseFill);
 		SLabelProperties Props;
 		Props.m_MaxWidth = std::max(1.0f, Rect.w - 6.0f * Scale);
@@ -434,7 +435,7 @@ namespace
 		g_BindKeyboard2DRenderer.m_Pointer = {};
 	}
 
-	void RenderStudioModifiers(CUi *pUi, SBindEditorUiState &State, CUIRect &Inner, float FontSize, float Scale, float Gap)
+	void RenderStudioModifiers(CUi *pUi, SBindEditorUiState &State, CUIRect Inner, float FontSize, float Scale, float Gap)
 	{
 		static constexpr std::array<const char *, 4> s_apModLabels = {"Ctrl", "Alt", "Shift", "Win"};
 		static constexpr std::array<int, 4> s_aModIds = {KeyModifier::CTRL, KeyModifier::ALT, KeyModifier::SHIFT, KeyModifier::GUI};
@@ -445,7 +446,7 @@ namespace
 			CUIRect ModBtn;
 			Inner.VSplitLeft(ButtonWidth, &ModBtn, &Inner);
 			const bool Checked = (State.ActiveSlot().m_ModifierMask & ModifierBit(s_aModIds[Idx])) != 0;
-			if(RenderStudioChipButton(pUi, pUi->TextRender(), &State.m_aModifierButtons[Idx], s_apModLabels[Idx], ModBtn, FontSize, Scale, Checked))
+			if(RenderStudioChipButton(pUi, pUi->TextRender(), &State.m_aModifierButtons[Idx], s_apModLabels[Idx], ModBtn, FontSize, Scale, Checked, ui_token::radius::TIGHT))
 			{
 				State.m_ModifierMask = State.ActiveSlot().m_ModifierMask ^ ModifierBit(s_aModIds[Idx]);
 				if(State.m_HasSelected)
@@ -454,6 +455,22 @@ namespace
 			}
 			if(Idx + 1 < s_apModLabels.size())
 				Inner.VSplitLeft(Gap, nullptr, &Inner);
+		}
+	}
+
+	void DrawStudioActionRow(CUi *pUi, const CUIRect &Row, size_t Index, size_t Count, float Padding, bool Hovered)
+	{
+		// 相邻行共用直边，只有列表首尾保留圆角。编辑时也保留分隔线和行高。
+		const int Corners = (Index == 0 ? IGraphics::CORNER_T : IGraphics::CORNER_NONE) | (Index + 1 == Count ? IGraphics::CORNER_B : IGraphics::CORNER_NONE);
+		DrawRoundedSurface(pUi, Row, ResolveConfiguredControlSurface(), ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE, 0.0f, Corners);
+		if(Hovered)
+			DrawRoundedSurface(pUi, Row, ui_token::color::TINT_ROW_ACTIVE, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE, 0.0f, Corners);
+		if(Index > 0)
+		{
+			CUIRect Divider;
+			Row.VMargin(Padding, &Divider);
+			Divider.h = ui_token::bind_studio::BORDER_WIDTH;
+			DrawRoundedSurface(pUi, Divider, ui_token::bind_studio::BORDER_GLASS, ui_token::color::COLOR_TRANSPARENT, 0.0f);
 		}
 	}
 
@@ -1130,7 +1147,7 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 	Content.h = Columns.h;
 }
 
-void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, const bool ReadOnly, bool FixedHeader)
+void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, const bool ReadOnly, bool Studio)
 {
 	SBindEditorUiState &State = BindEditorState();
 	const float LineHeight = Metrics.m_LineHeight;
@@ -1138,7 +1155,7 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 	const float BodySize = Metrics.m_BodySize;
 
 	CSettingsContentLayoutFlow Flow(Right);
-	if(!FixedHeader)
+	if(!Studio)
 	{
 		const CBindSlot ActiveSlot = State.ActiveSlot();
 		char aActiveKeyName[128];
@@ -1162,7 +1179,7 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 	CUIRect BoundHeader;
 	if(Flow.Control("bind-bound-functions", LineHeight, BoundHeader, LineSpacing))
 	{
-		if(!FixedHeader)
+		if(!Studio)
 		{
 			CUIRect UndoRect;
 			const float UndoSize = std::max(LineHeight, LineHeight * Metrics.m_UiScale);
@@ -1171,7 +1188,7 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 		}
 		DoSettingsMenuLabel(SETTINGS_CONTROLS, -1, -1, "qm-bind-editor-current", &BoundHeader, Localize("Bound functions"), BodySize, TEXTALIGN_ML, {}, (int)BoundHeader.w);
 	}
-	Flow.Space(LineSpacing * 0.4f);
+	Flow.Space(Studio ? LineSpacing : LineSpacing * 0.4f);
 	const auto ApplyActionEdit = [&](const int EditIndex) {
 		const CBindSlot EditSlot = State.m_EditActionSlot;
 		qm_bind_editor::SCommands Current = qm_bind_editor::SplitCommands(GameClient()->m_Binds.Get(EditSlot.m_Key, EditSlot.m_ModifierMask));
@@ -1233,19 +1250,28 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 		State.m_EditActionIndex = -1;
 		State.m_EditActionRectValid = false;
 	}
+	const float NodeHeight = Studio ? Metrics.m_ListRowHeight : LineHeight;
+	const float PadX = ui_token::control::PadX(BodySize) + (Studio ? Metrics.m_CardGap * 0.5f : 0.0f);
 	if(Parsed.m_vCommands.empty())
 	{
 		CUIRect EmptyRow;
-		if(Flow.Control("bind-empty-functions", LineHeight, EmptyRow))
+		if(Flow.Control("bind-empty-functions", NodeHeight, EmptyRow))
+		{
+			if(Studio)
+			{
+				DrawStudioActionRow(Ui(), EmptyRow, 0, 1, PadX, false);
+				EmptyRow.VMargin(PadX, &EmptyRow);
+			}
+			CUiScopedSurfaceText EmptyText(TextRender(), ResolveConfiguredControlSurface(), Studio);
+			if(Studio)
+				TextRender()->TextColor(TextRender()->GetTextColor().WithMultipliedAlpha(0.65f));
 			Ui()->DoLabel(&EmptyRow, Localize("No functions bound"), BodySize, TEXTALIGN_ML);
-		Flow.Space(LineSpacing);
+		}
+		if(!Studio)
+			Flow.Space(LineSpacing);
 	}
 	else
 	{
-		// 已绑定功能行必须与下方「添加功能」下拉、命令输入框同高：旧版把它单独
-		// 放大到 1.55×行高，于是每一条 hook 都比输入框高出一截，右侧 ✕ 也跟着
-		// 撑大。行高统一取 Metrics.m_LineHeight。
-		const float NodeHeight = LineHeight;
 		const bool CanEditRows = ContentDraw && Parsed.m_Complete && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive();
 		IUiContext ActionCtx = SettingsUiContext("qm_bind_editor_action_edit", Metrics.m_UiScale);
 		if(ReadOnly)
@@ -1271,18 +1297,21 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			char aId[64];
 			str_format(aId, sizeof(aId), "bind-flow-node-%d", (int)Index);
 			const bool HasRow = Flow.Control(aId, NodeHeight, Row);
-			Flow.Space(LineSpacing * 0.35f);
+			if(!Studio)
+				Flow.Space(LineSpacing * 0.35f);
 			if(!HasRow)
 				continue;
 			SBindEditorUiState::SActionControls *pControls = Index < State.m_vActionControls.size() ? &State.m_vActionControls[Index] : nullptr;
-			if(State.m_EditActionIndex == (int)Index && State.m_EditActionSlot == ActiveSlot)
+			const bool Editing = State.m_EditActionIndex == (int)Index && State.m_EditActionSlot == ActiveSlot;
+			if(Studio)
+				DrawStudioActionRow(Ui(), Row, Index, Parsed.m_vCommands.size(), PadX, !Editing && CanEditRows && Ui()->VisualMouseHovered(&Row));
+			if(Editing)
 			{
-				// 编辑态 = 「一条输入框 + 两个同高图标按钮」，不再给整行套一层行底、
-				// 再给输入框描一圈强调色（旧版两层轮廓叠在一起，读成一个臃肿的深色块）。
-				// 输入框自己带外壳与焦点环，行底留给非编辑态。
 				State.m_EditActionRect = Row;
 				State.m_EditActionRectValid = true;
-				const float IconButtonSize = NodeHeight;
+				if(Studio)
+					Row.Margin((NodeHeight - Metrics.m_ButtonHeight) * 0.5f, &Row);
+				const float IconButtonSize = Row.h;
 				const float IconGap = ui_token::spacing::XS * Metrics.m_UiScale;
 				CUIRect InputRect, ActionArea, ConfirmIcon, CancelIcon;
 				Row.VSplitRight(2.0f * IconButtonSize + 2.0f * IconGap, &InputRect, &ActionArea);
@@ -1332,34 +1361,31 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 				}
 				continue;
 			}
-			// 行胶囊占满整行（含右侧删除键位）：删除键是行内动作，不能落在胶囊外面
-			// 自成一块，否则同一行会出现两个高度不同的表面。
-			CUIRect Node = Row;
-			const float NodeRadius = ui_token::list::RowRadius(Node.h);
-			// 行底与「添加功能」下拉、命令输入框同一层：都取控件底 token，圆角都取列表
-			// 胶囊档，行高不再自己收内退——早先这里用 SURFACE_ELEVATED + radius::BASE
-			// 并 VMargin 掉 4px，于是同一条命令比输入框矮一截、底色也深一档。
-			DrawRoundedSurface(Ui(), Node, ResolveConfiguredControlSurface(), ui_token::color::COLOR_TRANSPARENT, NodeRadius);
-			const bool RowHovered = Ui()->MouseInside(&Node);
-			if(RowHovered)
+			// 命令编辑和删除分别命中，点击垃圾桶不会先进入编辑。
+			CUIRect Content, Label, RemoveSlot;
+			if(Studio)
 			{
-				DrawRoundedSurface(Ui(), Node, ui_token::color::TINT_ROW_ACTIVE, ui_token::color::COLOR_TRANSPARENT, NodeRadius);
-				DrawRoundedSurface(Ui(), Node, ui_token::color::COLOR_TRANSPARENT, ui_token::feedback::ACTIVE_BORDER, NodeRadius, ui_token::feedback::ICON_BORDER_WIDTH);
+				Row.VSplitRight(NodeHeight, &Content, &RemoveSlot);
+				Content.VSplitLeft(PadX, nullptr, &Label);
 			}
-			// 正文与「命令」输入框同一条内退：输入框正文从 PadX 起排，行这里先退 PadX
-			// 再放强调点，两行左缘因此落在同一条竖线上。
-			const float PadX = ui_token::control::PadX(BodySize);
-			const float RemoveSize = ui_token::list::TrailingActionSize(BodySize);
-			CUIRect Content, Marker, Label, RemoveSlot;
-			Node.VSplitLeft(PadX, nullptr, &Content);
-			Content.VSplitRight(RemoveSize, &Content, &RemoveSlot);
-			Content.VSplitLeft(LineHeight * 0.30f, &Marker, &Label);
-			Label.VSplitLeft(ui_token::control::IconTextGap(BodySize), nullptr, &Label);
+			else
+			{
+				const float NodeRadius = ui_token::list::RowRadius(Row.h);
+				DrawRoundedSurface(Ui(), Row, ResolveConfiguredControlSurface(), ui_token::color::COLOR_TRANSPARENT, NodeRadius);
+				if(Ui()->MouseInside(&Row))
+				{
+					DrawRoundedSurface(Ui(), Row, ui_token::color::TINT_ROW_ACTIVE, ui_token::color::COLOR_TRANSPARENT, NodeRadius);
+					DrawRoundedSurface(Ui(), Row, ui_token::color::COLOR_TRANSPARENT, ui_token::feedback::ACTIVE_BORDER, NodeRadius, ui_token::feedback::ICON_BORDER_WIDTH);
+				}
+				CUIRect Marker;
+				Row.VSplitLeft(PadX, nullptr, &Content);
+				Content.VSplitRight(ui_token::list::TrailingActionSize(BodySize), &Content, &RemoveSlot);
+				Content.VSplitLeft(LineHeight * 0.30f, &Marker, &Label);
+				Label.VSplitLeft(ui_token::control::IconTextGap(BodySize), nullptr, &Label);
+				Marker.HMargin(LineHeight * 0.30f, &Marker);
+				DrawRoundedSurface(Ui(), Marker, BindEditorAccent(Ui()), ui_token::color::COLOR_TRANSPARENT, Marker.w * 0.5f);
+			}
 			Label.VSplitRight(PadX * 0.5f, &Label, nullptr);
-			// 强调点是一条竖向小胶囊：HMargin 才是纵向收（VMargin 改的是 x/w），
-			// 写成 VMargin 会把它横向压扁、高度仍是整行高。
-			Marker.HMargin(LineHeight * 0.30f, &Marker);
-			DrawRoundedSurface(Ui(), Marker, BindEditorAccent(Ui()), ui_token::color::COLOR_TRANSPARENT, Marker.w * 0.5f);
 			SLabelProperties Props;
 			Props.m_MaxWidth = std::max(1.0f, Label.w);
 			Props.m_EllipsisAtEnd = true;
@@ -1368,8 +1394,6 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			// 变成一块深底上的浅字。
 			CUiScopedSurfaceText RowText(TextRender(), ResolveConfiguredControlSurface());
 			Ui()->DoLabel(&Label, Parsed.m_vCommands[Index].c_str(), BodySize, TEXTALIGN_ML, Props);
-			// 整行点击的命中区必须排除删除槽：胶囊把删除键包进来了，用整条 Node
-			// 做命中会让「点删除」先被判成「进入编辑」，删除永远点不到。
 			if(pControls != nullptr && CanEditRows && Ui()->DoButtonLogic(&pControls->m_Row, 0, &Content, BUTTONFLAG_LEFT) && Ui()->MouseHovered(&Content))
 			{
 				State.m_EditActionIndex = (int)Index;
@@ -1380,15 +1404,13 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 				Ui()->SetActiveItem(&State.m_EditActionInput);
 				State.m_Error.clear();
 			}
-			// 删除键与「添加功能」的 chevron 同一条口径：圆形图标按钮、透明底，
-			// 静止态不描边；整行胶囊已经把删除槽包在里面。
 			const bool RemoveAvailable = Parsed.m_Complete && !GameClient()->m_KeyBinder.IsActive();
 			if(pControls != nullptr)
 			{
 				char aDeleteMessage[192];
 				str_format(aDeleteMessage, sizeof(aDeleteMessage), Localize("Delete \"%s\"?"), Parsed.m_vCommands[Index].c_str());
 				const bool RemoveClicked = ui_widget::DoListRowDelete(ui_widget::ControlContext(Ui()), &pControls->m_Remove,
-					Node, RemoveSlot, BodySize, true, RemoveAvailable, nullptr, aDeleteMessage, true);
+					Row, RemoveSlot, BodySize, true, RemoveAvailable, nullptr, aDeleteMessage, true);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				StudioToolTip(&GameClient()->m_Tooltips, &pControls->m_Remove, &RemoveSlot, Localize("Delete"));
 				if(RemoveClicked && RemoveRow < 0)
@@ -1410,8 +1432,15 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 		}
 	}
 
-	Flow.Space(LineSpacing * 0.35f);
-	RenderQmBindCommandEditor(Right, ActiveSlot, ReadOnly, &Metrics);
+	if(Studio)
+	{
+		CUIRect Divider;
+		if(Flow.Control("bind-add-divider", 2.0f * Metrics.m_SectionGap, Divider))
+			ui_widget::DrawFadeDivider(Ui(), Divider);
+	}
+	else
+		Flow.Space(LineSpacing * 0.35f);
+	RenderQmBindCommandEditor(Right, ActiveSlot, ReadOnly, Metrics, Studio);
 
 	const bool HasStatusLine = !State.m_Error.empty() || !State.m_Status.empty();
 	if(HasStatusLine)
@@ -1503,7 +1532,6 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	using namespace ui_token::bind_studio;
 	const bool ReadOnly = Ui()->RenderOnly();
 	const float Scale = Metrics.m_UiScale;
-	const float Gap = PANEL_GAP * Scale;
 	auto Layout = qm_bind_studio::LayoutWorkspace2D(Screen, Scale, g_BindInspectorPosition);
 	if(Layout.m_Inspector.w <= 0.0f || Layout.m_Inspector.h <= 0.0f)
 		return;
@@ -1575,7 +1603,11 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 		CUiScopedGaussianBlurSuppression SuppressBlur(Ui());
 		g_BindKeyboard2DRenderer.Render(*Ui(), Anim, Keyboard, GameClient()->m_Binds, Selected.m_ModifierMask, Selected.m_Key, Hovered, TemporaryKey);
 	}
-	DrawStudioGlassPanel(*Ui(), Layout.m_Inspector, Surface, Scale);
+	const auto Inspector = qm_bind_studio::LayoutInspector(Layout, Metrics);
+	if(Inspector.m_Content.h <= 0.0f)
+		return;
+	const ColorRGBA Panel = Surface.WithAlpha(INSPECTOR_ALPHA);
+	DrawStudioGlassPanel(*Ui(), Layout.m_Inspector, Panel, Scale);
 	CUiScopedGaussianBlurSuppression SuppressBlur(Ui());
 	const CUIRect Grip = Layout.Grip(Scale);
 	const bool GripActive = Ui()->IsActiveItem(&g_BindInspectorGrip) || Ui()->MouseInside(&Grip);
@@ -1583,36 +1615,22 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	const CUIRect Handle{Grip.Center().x - GripWidth * 0.5f, Grip.Center().y - Scale, GripWidth, Scale * 2.0f};
 	DrawRoundedSurface(Ui(), Handle, GripActive ? GUIDE_CORE : BORDER_GLASS_HOVER, ui_token::color::COLOR_TRANSPARENT, RADIUS_PILL);
 
-	CUIRect Inner, Header, Modifiers, Tabs;
-	Layout.m_Inspector.HSplitTop(Grip.h, nullptr, &Inner);
-	Inner.VMargin(MARGIN_2D * Scale, &Inner);
-	Inner.HSplitBottom(MARGIN_2D * Scale, &Inner, nullptr);
-	Inner.HSplitTop(HEADER_HEIGHT_2D * Scale, &Header, &Inner);
-	Inner.HSplitTop(Gap, nullptr, &Inner);
-	Inner.HSplitTop(Metrics.m_ButtonHeight, &Modifiers, &Inner);
-	Inner.HSplitTop(2.0f * Gap, nullptr, &Inner);
-	Inner.HSplitTop(TAB_HEIGHT * Scale, &Tabs, &Inner);
-	Inner.HSplitTop(Gap, nullptr, &Inner);
-
-	// 键位输入、修饰键和撤销始终可用，滚动长命令列表不会把它们带出视口。
-	CUIRect Icon, Undo;
-	Header.VSplitLeft(Header.h, &Icon, &Header);
-	Header.VSplitLeft(Gap, nullptr, &Header);
-	Header.VSplitRight(Header.h, &Header, &Undo);
-	Header.VSplitRight(Gap, &Header, nullptr);
-	const ColorRGBA Accent = ResolveUiSurfaceIconColor(Surface, Ui()->QmControlTheme().m_Accent.WithAlpha(1.0f));
-	DrawRoundedSurface(Ui(), Icon, Accent.WithAlpha(0.14f), ui_token::color::COLOR_TRANSPARENT, Icon.h * 0.32f);
+	// 锁定时让状态图标与键帽指示线使用同一组蓝白色。
+	CUIRect Icon = Inspector.m_Icon;
+	const ColorRGBA Accent = ResolveUiSurfaceIconColor(Panel, Ui()->QmControlTheme().m_Accent.WithAlpha(1.0f));
+	DrawRoundedSurface(Ui(), Icon, Pointer.Locked() ? GUIDE_GLOW.WithAlpha(0.24f) : Accent.WithAlpha(0.14f),
+		Pointer.Locked() ? GUIDE_GLOW : ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE, BORDER_WIDTH);
 	Icon.Margin(Icon.h * 0.22f, &Icon);
 	Ui()->DrawQmIcon(Icon, Pointer.Locked() ? EQmIcon::LOCK : EQmIcon::KEYBOARD,
-		Pointer.Locked() ? FontIcons::FONT_ICON_LOCK : FontIcons::FONT_ICON_KEYBOARD, Accent);
-	RenderBindKeyCapture(GameClient(), State, Header, Metrics.m_HeadlineSize, ReadOnly);
-	RenderBindUndoButton(Ui(), GameClient(), State, Undo, true);
-	RenderStudioModifiers(Ui(), State, Modifiers, Metrics.m_SmallSize, Scale, CHIP_GAP * Scale);
+		Pointer.Locked() ? FontIcons::FONT_ICON_LOCK : FontIcons::FONT_ICON_KEYBOARD, Pointer.Locked() ? GUIDE_CORE : Accent);
+	RenderBindKeyCapture(GameClient(), State, Inspector.m_Capture, Metrics.m_HeadlineSize, ReadOnly);
+	RenderBindUndoButton(Ui(), GameClient(), State, Inspector.m_Undo, true);
+	RenderStudioModifiers(Ui(), State, Inspector.m_Modifiers, Metrics.m_BodySize, Scale, CHIP_GAP * Scale);
 
 	static CButtonContainer s_aTabs[2];
 	const char *apLabels[] = {Localize("Bind"), Localize("Bind overview")};
 	const int Tab = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_2d_tabs"), s_aTabs, apLabels,
-		2, g_WorkspaceInspectorTab == 1 ? 1 : 0, Tabs, Surface, Metrics.m_BodySize);
+		2, g_WorkspaceInspectorTab == 1 ? 1 : 0, Inspector.m_Tabs, Panel, Metrics.m_BodySize);
 	if(!ReadOnly)
 		g_WorkspaceInspectorTab = Tab;
 
@@ -1624,7 +1642,8 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 		s_ScrolledSlot = State.ActiveSlot();
 	}
 	CScrollRegion &Scroll = Tab == 1 ? s_OverviewScroll : s_BindScroll;
-	const auto Policy = QmResolveScrollPolicy({EQmScrollProfile::SETTINGS_OUTER}, Scale, 0.0f);
+	CUIRect Inner = Inspector.m_Content;
+	const auto Policy = QmResolveScrollPolicy({EQmScrollProfile::SETTINGS_INNER, EQmScrollAxis::VERTICAL, Metrics.m_ListRowHeight}, Scale, 0.0f);
 	const auto Params = QmScrollRegionParamsFromPolicy(Policy);
 	vec2 Offset(0.0f, 0.0f);
 	Scroll.Begin(&Inner, &Offset, &Params);

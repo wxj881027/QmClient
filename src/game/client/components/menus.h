@@ -3697,10 +3697,10 @@ private:
 	// 在绑定一览中选择一行时，聚焦对应的键和修饰键。
 	void FocusBindKey(int Key, int Modifier);
 	void RenderSettingsQmClientBindCard(CUIRect &Content, bool ReadOnly);
-	void RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, bool ReadOnly, bool FixedHeader = false);
+	void RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, bool ReadOnly, bool Studio = false);
 	void ReleaseBindKeyboardPreview();
-	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
-	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
+	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly, const SSettingsContentMetrics *pStudioMetrics = nullptr);
+	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly, const SSettingsContentMetrics &Metrics, bool Studio);
 	static CUi::EPopupMenuFunctionResult PopupQmBindCommands(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupQmMigrateLegacyWheels(void *pContext, CUIRect View, bool Active);
 	void RenderQmSettingsSliderWithValueInput(const void *pId, const CUIRect &ControlColumn, int *pValue, int MinValue, int MaxValue, const char *pSuffix, bool PrewarmOnly, unsigned Flags = 0u);
