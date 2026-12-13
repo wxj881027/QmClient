@@ -1589,6 +1589,11 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 
 	bool Force = Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE || Params.m_RenderType == ERenderType::RENDERTYPE_FULL_DESIGN;
 	float Alpha = Force ? 1.f : (100 - Params.m_EntityOverlayVal) / 100.0f;
+	// 第二刀阶段 B：无纹理且顶点全不透明、无颜色包络的 Quad 层在 Alpha==1 时可关混合
+	//（混合结果恒等替换，画质零损）；仅限常规背景/前景通道，预览与强制通道保持原样。
+	const bool DisableBlend = g_Config.m_QmQuadBlendOff != 0 && Alpha == 1.0f && !Force && !Params.m_PreviewOnly && AllQuadsOpaqueNoTexture();
+	if(DisableBlend)
+		Graphics()->BlendNone();
 	if(!Graphics()->IsQuadBufferingEnabled() || !m_TileAndQuadBuffering)
 	{
 		const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
@@ -1599,6 +1604,8 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 	{
 		RenderQuadLayer(Alpha, Params);
 	}
+	if(DisableBlend)
+		Graphics()->BlendNormal();
 
 	if(Params.m_DebugRenderQuadClips && m_LayerClip.has_value())
 	{
@@ -1608,6 +1615,39 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 		RenderMap()->RenderDebugClip(LayerClip.m_X, LayerClip.m_Y, LayerClip.m_Width, LayerClip.m_Height, ColorRGBA(1.0f, 0.0f, 0.5f, 1.0f), Params.m_Zoom, aDebugText);
 	}
 	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgQuad" : "GpuZoneBgQuad", false);
+}
+
+bool CRenderLayerQuads::AllQuadsOpaqueNoTexture()
+{
+	if(m_OpaqueChecked)
+		return m_AllQuadsOpaque;
+	m_OpaqueChecked = true;
+	m_AllQuadsOpaque = false;
+	// 有纹理的层不参与：纹理 Alpha 未经逐像素核验，关混合可能改变透明纹素结果。
+	if(m_pLayerQuads->m_Image >= 0)
+		return false;
+	if(m_VisualQuad.has_value() && QmCheckedOptional(m_VisualQuad).m_IsTextured)
+		return false;
+	for(const auto &QuadCluster : m_vQuadClusters)
+	{
+		if(QuadCluster.m_Grouped && QuadCluster.m_ColorEnv >= 0)
+			return false;
+	}
+	const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
+	if(Quads.empty())
+		return false;
+	for(const CQuad &Quad : Quads)
+	{
+		if(Quad.m_ColorEnv >= 0)
+			return false;
+		for(int V = 0; V < 4; ++V)
+		{
+			if(Quad.m_aColors[V].a != 255)
+				return false;
+		}
+	}
+	m_AllQuadsOpaque = true;
+	return true;
 }
 
 bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)

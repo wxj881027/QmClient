@@ -337,9 +337,13 @@ protected:
 		bool m_IsTextured;
 	};
 	void RenderQuadLayer(float Alpha, const CRenderLayerParams &Params);
+	bool AllQuadsOpaqueNoTexture();
 
 	std::optional<CRenderLayerQuads::CQuadLayerVisuals> m_VisualQuad;
 	CMapItemLayerQuads *m_pLayerQuads;
+	// 第二刀阶段 B：全 Quad 不透明且无纹理判定缓存（渲染时懒计算一次）。
+	bool m_OpaqueChecked = false;
+	bool m_AllQuadsOpaque = false;
 
 	class CQuadCluster
 	{

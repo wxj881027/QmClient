@@ -73,6 +73,8 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - 模糊触发率 70.5%（非 42%）；SwapPass 被模糊劈成两段时摊销才是真实占用；关模糊整帧净省 ~160–200µs，无独立区外间隙。zoom 不敏感只排除顶点瓶颈。
 - SwapPass 子区（命令流标记 `CMD_TRACY_GPU_MARKER`，五区覆盖 92.4%）：TileLayers 140.5µs/次、摊销 281µs 占 88.6% 是第一刀候选；Entities/TextUi/QmUi <3%。标记必须按渲染命令调度且测量期强制单线程录制（线程池复用错配区栈会写坏 trace）；`qm_background_refresh_mode 2` 是所有不限帧测量的前置条件。
 - ROI：模糊链固定全屏半分辨率，但面板并集仅占屏 0.02%；按外接矩形局部化预计整帧均摊省 85–125µs，画质一致。
+- 第一刀已落地（单 ROI 包围盒，`qm_blur_roi` 开关）：4K 实测 GpuFrame trim 均摊 696.9→557.5µs，捕获 52.4→6.6µs；目标集不得帧中销毁（DeviceWaitIdle 卡帧），改缓存池复用。详见 `docs/规格/2026-12-13-第一刀背景模糊单ROI包围盒报告.md`。
+- 第二刀已落地（无纹理全不透明 Quad 层关混合，`qm_quad_blend_off` 开关）：同构建 A/B SwapPass 604.8→560.0µs。Clear≈2µs、Store≈0µs 故 LOAD_OP_DONT_CARE 不做；SwapPass 区外残差约 155µs（pass 内组件标记外间隙）待 per-draw 计数工具。第三刀阶段 0 审计结论：即时路径已按 TILEFLAG_OPAQUE 分桶，缓冲路径分桶收益在参考图 <10µs 且需视觉构建重构，3B 前置条件（不透明覆盖≥25%）不满足，均记录未实施。详见 `docs/规格/2026-12-13-第二刀缺口与BgQuad审计及第三刀阶段0报告.md`。
 
 ## 帧结构计数：开关效应在噪声内（P3 实测，2026-12-12）
 

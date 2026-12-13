@@ -225,6 +225,11 @@
 			"name": "qm_blur_roi",
 			"category": "console-only",
 			"note": "单 ROI 局部模糊开关（Vulkan 子集捕获），默认 1；关时走原全屏模糊链"
+		},
+		{
+			"name": "qm_quad_blend_off",
+			"category": "console-only",
+			"note": "第二刀：无纹理全不透明 Quad 层关混合开关，默认 1；关时恢复恒混合"
 		}
 	]
 }

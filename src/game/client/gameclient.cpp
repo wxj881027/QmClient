@@ -2634,8 +2634,12 @@ void CGameClient::OnRender()
 			pGpuZone = "GpuZoneEntities";
 		else if(pComponent == &m_Chat || pComponent == &m_Controls)
 			pGpuZone = "GpuZoneTextUi";
+		else if(pComponent == &m_Hud)
+			pGpuZone = "GpuZoneHud";
 		else if(pComponent == &m_Menus)
 			pGpuZone = "GpuZoneQmUiOther";
+		else
+			pGpuZone = "GpuZoneOther";
 		if(pGpuZone != nullptr)
 			Graphics()->TracyGpuMarker(pGpuZone, true);
 		if(pComponent == &m_Hud)
