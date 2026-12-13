@@ -3179,7 +3179,11 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	if(PressedRight == 0 || PressedRight == 1)
 		SetDemoBrowserSource(PressedRight == 0 ? DEMO_BROWSER_SOURCE_SCREENSHOTS : DEMO_BROWSER_SOURCE_DEMOS);
 	else if(SlotBindEditor >= 0 && PressedRight == SlotBindEditor)
+	{
+		// 按下时就切到独立工作区，入口按钮收不到松开事件，不能把这次按下带进键盘。
+		Ui()->ResetPointerInputForHandoff();
 		OpenBindEditorWorkspace();
+	}
 	else if(PressedRight == SlotEditor)
 	{
 		if(MobileSpectator)
