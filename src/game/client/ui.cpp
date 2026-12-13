@@ -27,6 +27,12 @@
 #include <base/perf_timer.h>
 #include <base/system.h>
 
+#if defined(CONF_PLATFORM_WIN64)
+#include <windows.h>
+
+#include <intrin.h>
+// crashdump 同款：动态加载 dbghelp，避免 DbgHelp.h 与工程宏冲突。
+#endif
 #include <engine/client.h>
 #include <engine/client/optional_backdrop.h>
 #include <engine/graphics.h>
@@ -40,9 +46,11 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <string>
 
 using namespace FontIcons;
 
@@ -881,6 +889,84 @@ IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
 
 void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, float Rounding)
 {
+	// 诊断采样（qm_blur_roi）：统计真实触发模糊的调用者与物理像素矩形。
+	// Rect 是 QmUi 虚拟坐标（600 高），物理像素须经当前屏幕映射换算。
+	if(g_Config.m_QmBlurRoiProbe != 0 && Rect.w > 0.0f && Rect.h > 0.0f && Alpha > 0.0f && !DrawingSuppressed() && m_GaussianBlurSuppressionDepth <= 0)
+	{
+		static uint64_t s_LastFrame = UINT64_MAX;
+		static uint64_t s_Frames = 0;
+		static uint64_t s_Calls = 0;
+		static double s_SumPhysFrac = 0;
+		static double s_SumBBoxFrac = 0;
+		static double s_FramePhys = 0;
+		static float s_MinX = 0, s_MinY = 0, s_MaxX = 0, s_MaxY = 0;
+		static bool s_HasRect = false;
+		static std::map<const char *, uint64_t> s_ByCaller;
+		static std::map<uintptr_t, uint64_t> s_ByAddr;
+		const uint64_t Frame = Client() ? Client()->PerfFrame() : 0;
+		if(Frame != s_LastFrame)
+		{
+			if(s_LastFrame != UINT64_MAX)
+			{
+				const double ScreenPx = (double)Graphics()->ScreenWidth() * Graphics()->ScreenHeight();
+				++s_Frames;
+				s_SumPhysFrac += s_HasRect && ScreenPx > 0 ? s_FramePhys / ScreenPx : 0;
+				s_SumBBoxFrac += s_HasRect && ScreenPx > 0 ? (double)(s_MaxX - s_MinX) * (s_MaxY - s_MinY) / ScreenPx : 0;
+				if(s_Frames % 300 == 0)
+				{
+					dbg_msg("qm_blur_roi", "frames=%llu calls=%llu avg_phys_frac=%.4f avg_bbox_frac=%.4f", (unsigned long long)s_Frames, (unsigned long long)s_Calls, s_SumPhysFrac / s_Frames, s_SumBBoxFrac / s_Frames);
+					for(const auto &Pair : s_ByCaller)
+						dbg_msg("qm_blur_roi_caller", "%s calls=%llu", Pair.first, (unsigned long long)Pair.second);
+					for(const auto &Pair : s_ByAddr)
+						dbg_msg("qm_blur_roi_addr", "caller_rva=0x%llx calls=%llu", (unsigned long long)(Pair.first - (uintptr_t)GetModuleHandleA(nullptr)), (unsigned long long)Pair.second);
+				}
+			}
+			s_LastFrame = Frame;
+			s_FramePhys = 0;
+			s_HasRect = false;
+		}
+		float SX0, SY0, SX1, SY1;
+		Graphics()->GetScreen(&SX0, &SY0, &SX1, &SY1);
+		const float MW = SX1 - SX0, MH = SY1 - SY0;
+		if(MW > 0 && MH > 0)
+		{
+			const float PSX = Graphics()->ScreenWidth() / MW;
+			const float PSY = Graphics()->ScreenHeight() / MH;
+			const float PX0 = (Rect.x - SX0) * PSX;
+			const float PY0 = (Rect.y - SY0) * PSY;
+			const float PX1 = (Rect.x + Rect.w - SX0) * PSX;
+			const float PY1 = (Rect.y + Rect.h - SY0) * PSY;
+			s_FramePhys += (double)(PX1 - PX0) * (PY1 - PY0);
+			if(!s_HasRect)
+			{
+				s_MinX = PX0;
+				s_MinY = PY0;
+				s_MaxX = PX1;
+				s_MaxY = PY1;
+				s_HasRect = true;
+			}
+			else
+			{
+				s_MinX = std::min(s_MinX, PX0);
+				s_MinY = std::min(s_MinY, PY0);
+				s_MaxX = std::max(s_MaxX, PX1);
+				s_MaxY = std::max(s_MaxY, PY1);
+			}
+			++s_Calls;
+			// 调用者符号：帧外返回地址经 DbgHelp 符号化（诊断专用，静态缓存名字符串）。
+#if defined(CONF_PLATFORM_WIN64)
+			{
+				void *aFrames[6];
+				const USHORT NumFrames = RtlCaptureStackBackTrace(0, 6, aFrames, nullptr);
+				const uintptr_t Addr = NumFrames >= 2 ? (uintptr_t)aFrames[1] : (uintptr_t)_ReturnAddress();
+				s_ByAddr[Addr]++;
+				s_ByCaller["by_rva"]++;
+			}
+#else
+			s_ByCaller["RenderGaussianBlur"]++;
+#endif
+		}
+	}
 	// 调用方（模糊作用域与 HUD 背景）只看作用域，不看 qm_gaussian_blur，因此功能关闭时
 	// 每个半透明矩形仍会走到这里。关闭是用户的正常选择、不是失败，不能打 trace——
 	// 否则 qm_graphics_trace 一开，加载界面/主菜单每帧都会刷满 "prepare failed"。

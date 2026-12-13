@@ -617,6 +617,8 @@ ColorRGBA CRenderLayerTile::GetRenderColor(const CRenderLayerParams &Params) con
 
 void CRenderLayerTile::Render(const CRenderLayerParams &Params)
 {
+	// Tracy GPU 诊断子区：按渲染通道区分背景/前景瓦片层；关闭时接口空转。
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgTile" : "GpuZoneBgTile", true);
 	if(!RenderTileLayerProcedural(Params))
 	{
 		UseTexture(GetTexture());
@@ -634,6 +636,7 @@ void CRenderLayerTile::Render(const CRenderLayerParams &Params)
 		str_format(aDebugText, sizeof(aDebugText), "Group %d LayerId %d", m_GroupId, m_LayerId);
 		RenderMap()->RenderDebugClip(Clip.m_X, Clip.m_Y, Clip.m_Width, Clip.m_Height, ColorRGBA(1.0f, 0.5f, 0.0f, 1.0f), Params.m_Zoom, aDebugText);
 	}
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgTile" : "GpuZoneBgTile", false);
 }
 
 bool CRenderLayerTile::DoRender(const CRenderLayerParams &Params)
@@ -1580,6 +1583,8 @@ CMapLoadTask CRenderLayerQuads::CalculateClipping(CQuadCluster &QuadCluster)
 
 void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 {
+	// Tracy GPU 诊断子区：按渲染通道区分背景/前景 Quad 层；关闭时接口空转。
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgQuad" : "GpuZoneBgQuad", true);
 	UseTexture(GetTexture());
 
 	bool Force = Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE || Params.m_RenderType == ERenderType::RENDERTYPE_FULL_DESIGN;
@@ -1602,6 +1607,7 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 		const auto &LayerClip = QmCheckedOptional(m_LayerClip);
 		RenderMap()->RenderDebugClip(LayerClip.m_X, LayerClip.m_Y, LayerClip.m_Width, LayerClip.m_Height, ColorRGBA(1.0f, 0.0f, 0.5f, 1.0f), Params.m_Zoom, aDebugText);
 	}
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgQuad" : "GpuZoneBgQuad", false);
 }
 
 bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)

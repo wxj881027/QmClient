@@ -60,6 +60,13 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - `--zoom-cycle` 在采样期 1/3、2/3 处发 `zoom 0`/`zoom 20`（已抓帧确认回放内生效），`--set cl_smooth_zoom_time=<ms>` 控制平滑时长；报告 `frames_by_phase` 按当前生效 zoom 状态分桶（起始桶 `zoom 10 (initial)`），秒级时间戳容差 1s，相位太短（<5s）切分不可靠。
 - `--inject-chat N`（仅 connect 模式）采样期内经服务端 `say`/`broadcast` 交替注入 N 条（含中文长句），触发文本冷渲染；demo 模式无服务端聊天链路，该参数会被跳过（报告 `phases` 里没有 `chat_*` 标注即可判定未注入）。
 
+## 4K 核验结论（2026-12-13，见 specs/2026-12-13-GPU核验与精准定位报告.md）
+
+- SwapPass 650→317µs 是分辨率漂移假象，不是多线程；4K 锁定后基线 648µs，多线程 vs 单线程差 ~7%。测量必须显式锁 `gfx_screen_width/height` 并以启动日志 `physical=` 为准；报告首行打印物理分辨率。
+- TileLayers 四分（4K）：BgQuad 252.9µs（55.4%）+ FgTile 204.0µs（44.7%）覆盖 100%；第一刀是背景 Quad 层 overdraw。
+- 模糊调用者实测：Chat 气泡（chat.cpp:4811）占 88%，不受 cl_showhud 控制；稳态 1.53 次/帧；物理面积和 3.4–3.7%、并集包围盒 3.5–3.8%，面板聚集聊天区，单 ROI 包围盒成立。此前 0.02% 是虚拟坐标误算。
+- 探针：`qm_blur_roi_probe`（默认关）在 RenderGaussianBlur 入口统计物理像素与调用者 RVA；多线程录制会写坏标记 trace，A/B 用 `qm_tracy_force_single_thread` / `qm_tracy_gpu_zones`。
+
 ## 统一口径与纠偏（2026-12-13，覆盖此前各节口径）
 
 - 所有 GPU 测量必须【不限帧 + 同一段固定回放 + 固定录制时长 + 同步 P0 频率核验】；限帧（240Hz）数据作废（GPU 占空比 ~20%，区均值虚高 50–66%）。每区同时报单次均值与每帧摊销。

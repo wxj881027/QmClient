@@ -3077,7 +3077,8 @@ protected:
 #if defined(QMCLIENT_TRACY_ENABLED)
 		// 诊断测量期间强制单线程录制：命令流标记区依赖录制顺序，线程池复用会跨线程错配区栈。
 		// 只影响录制调度（GPU 执行的工作量不变），且仅在 Tracy GPU 上下文存在时生效。
-		if(m_pTracyVkCtx != nullptr)
+		// qm_tracy_force_single_thread=0 时不强制，用于核验多线程拆分本身的开销。
+		if(m_pTracyVkCtx != nullptr && g_Config.m_QmTracyForceSingleThread != 0)
 			m_ForceSingleThreadedRender = true;
 #endif
 		m_FrameProfilingActive = FrameProfilingEnabled();
@@ -5525,7 +5526,7 @@ public:
 			return false;
 		}
 		m_LastVulkanPresentModeConfig = g_Config.m_GfxVulkanPresentMode;
-		dbg_msg("vulkan", "swapchain present: requested_mode=%d vsync=%d present_mode=%d images=%u", g_Config.m_GfxVulkanPresentMode, g_Config.m_GfxVsync, (int)PresentMode, SwapImgCount);
+		dbg_msg("vulkan", "swapchain present: requested_mode=%d vsync=%d present_mode=%d images=%u physical=%ux%u", g_Config.m_GfxVulkanPresentMode, g_Config.m_GfxVsync, (int)PresentMode, SwapImgCount, m_VKSwapImgAndViewportExtent.m_SwapImageViewport.width, m_VKSwapImgAndViewportExtent.m_SwapImageViewport.height);
 
 		return true;
 	}
