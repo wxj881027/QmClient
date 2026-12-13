@@ -2,6 +2,7 @@
 #define GAME_EDITOR_MAP_VIEW_H
 
 #include "component.h"
+#include "editor_tile_buffer.h"
 #include "map_grid.h"
 #include "proof_mode.h"
 #include "smooth_value.h"
@@ -23,9 +24,12 @@ public:
 		PAN_EDITOR,
 	};
 
+	static constexpr float MAX_MANUAL_ZOOM = 2000.0f;
+
 	class CState
 	{
 	public:
+		bool m_IsolateLayers = false;
 		CSmoothValue m_Zoom;
 		float m_WorldZoom;
 		vec2 m_WorldOffset;
@@ -45,10 +49,12 @@ public:
 	void OnMapLoad() override;
 
 	void ZoomMouseTarget(float ZoomFactor);
+	void ChangeZoom(float Amount);
 	void UpdateZoom();
 
 	void RenderGroupBorder();
 	void RenderEditorMap();
+	CEditorTileBuffer &TileBuffer() { return m_TileBuffer; }
 	void UpdateMouseWorld();
 	void ResetMouseDeltaWorld();
 	float MouseWorldScale() const;
@@ -86,6 +92,7 @@ public:
 	const CMapGrid *MapGrid() const;
 
 private:
+	CEditorTileBuffer m_TileBuffer;
 	CProofMode m_ProofMode;
 	CMapGrid m_MapGrid;
 };

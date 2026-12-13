@@ -229,7 +229,7 @@ bool CEditor::CallbackAddQuadArt(const char *pFilepath, int StorageType, void *p
 	static SPopupMenuId s_PopupQuadArtId;
 	constexpr float PopupWidth = 400.0f;
 	constexpr float PopupHeight = 120.0f;
-	SPopupMenuProperties Props;
+	auto Props = EditorWorkspace::PopupProperties();
 	Props.m_OnClosed = [pEditor] {
 		// 大图确认弹层接管已读取的像素。
 		if(!pEditor->m_PopupEventActivated || pEditor->m_PopupEventType != POPEVENT_QUADART_BIG_IMAGE)

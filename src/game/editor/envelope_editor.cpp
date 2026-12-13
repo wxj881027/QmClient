@@ -1043,7 +1043,7 @@ void CEnvelopeEditor::Render(CUIRect View)
 					else if(ButtonResult == 2)
 					{
 						Editor()->m_PopupEnvelopeSelectedPoint = i;
-						Ui()->DoPopupMenu(&m_PopupCurvetypeId, Ui()->MouseX(), Ui()->MouseY(), 80, (float)NUM_CURVETYPES * 14.0f + 10.0f, Editor(), CEditor::PopupEnvelopeCurvetype);
+						Ui()->DoPopupMenu(&m_PopupCurvetypeId, Ui()->MouseX(), Ui()->MouseY(), 80, (float)NUM_CURVETYPES * 14.0f + 10.0f, Editor(), CEditor::PopupEnvelopeCurvetype, EditorWorkspace::PopupProperties());
 					}
 				}
 			}
@@ -1136,7 +1136,7 @@ void CEnvelopeEditor::Render(CUIRect View)
 		// render handles
 		{
 			const auto &&ShowPopupEnvPoint = [&]() {
-				Ui()->DoPopupMenu(&m_PopupEnvPointId, Ui()->MouseX(), Ui()->MouseY(), 150, 56 + (pEnvelope->GetChannels() == 4 && !Map()->IsTangentSelected() ? 16.0f : 0.0f), Editor(), CEditor::PopupEnvPoint);
+				Ui()->DoPopupMenu(&m_PopupEnvPointId, Ui()->MouseX(), Ui()->MouseY(), 150, 56 + (pEnvelope->GetChannels() == 4 && !Map()->IsTangentSelected() ? 16.0f : 0.0f), Editor(), CEditor::PopupEnvPoint, EditorWorkspace::PopupProperties());
 			};
 
 			if(m_Operation == EEnvelopeEditorOp::OP_NONE)
@@ -1278,7 +1278,7 @@ void CEnvelopeEditor::Render(CUIRect View)
 									}
 									else if(Map()->m_vSelectedEnvelopePoints.size() > 1)
 									{
-										Ui()->DoPopupMenu(&m_PopupEnvPointMultiId, Ui()->MouseX(), Ui()->MouseY(), 100, 22, Editor(), CEditor::PopupEnvPointMulti);
+										Ui()->DoPopupMenu(&m_PopupEnvPointMultiId, Ui()->MouseX(), Ui()->MouseY(), 100, 22, Editor(), CEditor::PopupEnvPointMulti, EditorWorkspace::PopupProperties());
 									}
 									Ui()->SetActiveItem(nullptr);
 									m_Operation = EEnvelopeEditorOp::OP_NONE;

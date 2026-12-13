@@ -1670,7 +1670,7 @@ simplified_chinese = "绘图工具：椭圆"
 key = "Drawing tool: Fade"
 context = "Editor"
 [message.translations]
-simplified_chinese = "绘图工具：Fade"
+simplified_chinese = "绘图工具：渐变"
 
 [[message]]
 key = "Drawing tool: Fill"
@@ -3571,7 +3571,7 @@ simplified_chinese = "阶"
 key = "N-gon"
 context = "Editor"
 [message.translations]
-simplified_chinese = "N边"
+simplified_chinese = "多边形"
 
 [[message]]
 key = "N-gon shape."
@@ -3781,7 +3781,7 @@ simplified_chinese = "出"
 key = "Outline"
 context = "Editor"
 [message.translations]
-simplified_chinese = "轮廓"
+simplified_chinese = "描边"
 
 [[message]]
 key = "Outline thickness."
@@ -5749,7 +5749,7 @@ simplified_chinese = "工具"
 key = "Triangle"
 context = "Editor"
 [message.translations]
-simplified_chinese = "三角"
+simplified_chinese = "三角形"
 
 [[message]]
 key = "Triangle shape."
@@ -6379,3 +6379,1275 @@ key = "Render the background layers of the current map to an image."
 context = "Editor"
 [message.translations]
 simplified_chinese = "将当前地图的背景图层渲染为图像。"
+
+[[message]]
+key = "%d × %d tiles. Click to place. Right click to return to the brush."
+context = "Editor"
+[message.translations]
+simplified_chinese = "%d × %d 格。单击放置，右键回到画笔。"
+
+[[message]]
+key = "%d × %d · %d tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "%d × %d · 共 %d 格"
+
+[[message]]
+key = "Alt + drag · Fill"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Alt + 拖动 · 填充"
+
+[[message]]
+key = "Brush"
+context = "Editor"
+[message.translations]
+simplified_chinese = "画笔"
+
+[[message]]
+key = "Brush · %d × %d"
+context = "Editor"
+[message.translations]
+simplified_chinese = "笔刷 · %d × %d"
+
+[[message]]
+key = "Choose a tile first. Hold Space to open the picker."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请先选一个图块。按住空格可打开图块表。"
+
+[[message]]
+key = "Click · Place a copy"
+context = "Editor"
+[message.translations]
+simplified_chinese = "单击 · 放置图形"
+
+[[message]]
+key = "Close the selected map."
+context = "Editor"
+[message.translations]
+simplified_chinese = "关闭选中的地图。"
+
+[[message]]
+key = "Close the selected map. This map has unsaved changes."
+context = "Editor"
+[message.translations]
+simplified_chinese = "关闭选中的地图。还有改动未保存。"
+
+[[message]]
+key = "Ctrl + drag · Pan"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Ctrl + 拖动 · 平移"
+
+[[message]]
+key = "Ctrl + Z · Undo"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Ctrl + Z · 撤销"
+
+[[message]]
+key = "Drag a shape"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖拽绘制"
+
+[[message]]
+key = "Drag to adjust. Double click or right click to type a number."
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖动调整数值，双击或右键可直接输入。"
+
+[[message]]
+key = "Empty brush · Erase"
+context = "Editor"
+[message.translations]
+simplified_chinese = "空笔刷 · 擦除"
+
+[[message]]
+key = "Finish"
+context = "Editor"
+[message.translations]
+simplified_chinese = "终点"
+
+[[message]]
+key = "Group %d"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图层组 %d"
+
+[[message]]
+key = "Images"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图片"
+
+[[message]]
+key = "Layers"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图层"
+
+[[message]]
+key = "Map editor"
+context = "Editor"
+[message.translations]
+simplified_chinese = "地图编辑器"
+
+[[message]]
+key = "Paint with the current brush. Right click to clear it."
+context = "Editor"
+[message.translations]
+simplified_chinese = "用当前笔刷绘制，右键清空笔刷。"
+
+[[message]]
+key = "Place shape"
+context = "Editor"
+[message.translations]
+simplified_chinese = "放置图形"
+
+[[message]]
+key = "Playtest"
+context = "Editor"
+[message.translations]
+simplified_chinese = "本地试玩"
+
+[[message]]
+key = "Right click · Back to brush"
+context = "Editor"
+[message.translations]
+simplified_chinese = "右键 · 回到画笔"
+
+[[message]]
+key = "Save the map in maps/ before playtesting."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请先将地图保存到 maps/ 目录，再本地试玩。"
+
+[[message]]
+key = "Select a writable tile layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请选择可写的图块层。"
+
+[[message]]
+key = "Set the size of a shape, then click to place copies."
+context = "Editor"
+[message.translations]
+simplified_chinese = "设好图形尺寸后，单击画布即可重复放置。"
+
+[[message]]
+key = "Shape stamp"
+context = "Editor"
+[message.translations]
+simplified_chinese = "预生成图形"
+
+[[message]]
+key = "Shortcuts"
+context = "Editor"
+[message.translations]
+simplified_chinese = "常用快捷键"
+
+[[message]]
+key = "Sides"
+context = "Editor"
+[message.translations]
+simplified_chinese = "边数"
+
+[[message]]
+key = "Solid"
+context = "Editor"
+[message.translations]
+simplified_chinese = "实心"
+
+[[message]]
+key = "Sounds"
+context = "Editor"
+[message.translations]
+simplified_chinese = "声音"
+
+[[message]]
+key = "Space · All tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "空格 · 全部图块"
+
+[[message]]
+key = "Space · Choose a tile"
+context = "Editor"
+[message.translations]
+simplified_chinese = "空格 · 选择图块"
+
+[[message]]
+key = "Spawn"
+context = "Editor"
+[message.translations]
+simplified_chinese = "出生点"
+
+[[message]]
+key = "Stamp"
+context = "Editor"
+[message.translations]
+simplified_chinese = "预生成"
+
+[[message]]
+key = "Start"
+context = "Editor"
+[message.translations]
+simplified_chinese = "起点"
+
+[[message]]
+key = "Tab · Hide panels"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Tab · 隐藏面板"
+
+[[message]]
+key = "This map is being saved."
+context = "Editor"
+[message.translations]
+simplified_chinese = "正在保存这张地图。"
+
+[[message]]
+key = "Tile #%d"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图块 #%d"
+
+[[message]]
+key = "Unnamed"
+context = "Editor"
+[message.translations]
+simplified_chinese = "未命名"
+
+[[message]]
+key = "Wheel · Zoom"
+context = "Editor"
+[message.translations]
+simplified_chinese = "滚轮 · 缩放"
+
+[[message]]
+key = "Expand or collapse the group."
+context = "Editor"
+[message.translations]
+simplified_chinese = "展开或折叠图层组。"
+
+[[message]]
+key = "Fit"
+context = "Editor"
+[message.translations]
+simplified_chinese = "全图"
+
+[[message]]
+key = "[0] Fit the game layer in the canvas."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[0] 调整视图，让游戏层完整显示在画布中。"
+
+[[message]]
+key = "%d × %d · Click to place · Esc to exit"
+context = "Editor"
+[message.translations]
+simplified_chinese = "%d × %d · 单击放置 · Esc 退出"
+
+[[message]]
+key = "+ Group"
+context = "Editor"
+[message.translations]
+simplified_chinese = "+ 分组"
+
+[[message]]
+key = "+ Quad"
+context = "Editor"
+[message.translations]
+simplified_chinese = "+ 四边形"
+
+[[message]]
+key = "+ Tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "+ 图块层"
+
+[[message]]
+key = "0 · Fit map"
+context = "Editor"
+[message.translations]
+simplified_chinese = "0 · 适配全图"
+
+[[message]]
+key = "[R] Rotate the brush clockwise."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[R] 顺时针旋转画笔。"
+
+[[message]]
+key = "[Shift+R] Rotate the brush counter-clockwise."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[Shift+R] 逆时针旋转画笔。"
+
+[[message]]
+key = "[X] Flip the brush horizontally."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[X] 水平翻转画笔。"
+
+[[message]]
+key = "[Y] Flip the brush vertically."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[Y] 垂直翻转画笔。"
+
+[[message]]
+key = "Add a quad layer to edit quads."
+context = "Editor"
+[message.translations]
+simplified_chinese = "先添加四边形图层，再编辑四边形。"
+
+[[message]]
+key = "Apply both dimensions. Tiles outside the new size will be cropped."
+context = "Editor"
+[message.translations]
+simplified_chinese = "同时应用宽度和高度。超出新尺寸的图块会被裁掉。"
+
+[[message]]
+key = "Brush · Draw with the selected tile or region."
+context = "Editor"
+[message.translations]
+simplified_chinese = "画笔 · 用选中的图块或区域绘制。"
+
+[[message]]
+key = "Categories"
+context = "Editor"
+[message.translations]
+simplified_chinese = "分类"
+
+[[message]]
+key = "Choose a tile before filling."
+context = "Editor"
+[message.translations]
+simplified_chinese = "先选一个图块再填充。"
+
+[[message]]
+key = "Choose a tile first. Hold P to open the picker."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请先选择图块。按住 P 打开图块选择器。"
+
+[[message]]
+key = "Choose an image in layer properties."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请在图层属性里选择图片。"
+
+[[message]]
+key = "Click a tile to use it as a brush."
+context = "Editor"
+[message.translations]
+simplified_chinese = "单击图块，将它设为画笔。"
+
+[[message]]
+key = "Click to fill · Shift to replace all"
+context = "Editor"
+[message.translations]
+simplified_chinese = "单击填充 · 按住 Shift 全局替换"
+
+[[message]]
+key = "Course"
+context = "Editor"
+[message.translations]
+simplified_chinese = "赛道与出生点"
+
+[[message]]
+key = "Ctrl+Q · Add quad"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Ctrl+Q · 添加四边形"
+
+[[message]]
+key = "Ctrl+Q · Add sound source"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Ctrl+Q · 添加声源"
+
+[[message]]
+key = "Deep freeze"
+context = "Editor"
+[message.translations]
+simplified_chinese = "深度冻结"
+
+[[message]]
+key = "Deep unfreeze"
+context = "Editor"
+[message.translations]
+simplified_chinese = "解除深冻"
+
+[[message]]
+key = "Del · Erase"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Del · 清空"
+
+[[message]]
+key = "Discard the pending dimensions."
+context = "Editor"
+[message.translations]
+simplified_chinese = "放弃尚未应用的尺寸。"
+
+[[message]]
+key = "Drag to move the canvas."
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖动鼠标平移画布。"
+
+[[message]]
+key = "Drag to navigate the game layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "在缩略图上拖动，移动游戏层视图。"
+
+[[message]]
+key = "Drag to select · Enter to copy"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖动框选 · 按回车复制"
+
+[[message]]
+key = "Edit the selected layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "编辑所选图层。"
+
+[[message]]
+key = "Effects"
+context = "Editor"
+[message.translations]
+simplified_chinese = "状态效果"
+
+[[message]]
+key = "Enter · Copy to brush"
+context = "Editor"
+[message.translations]
+simplified_chinese = "回车 · 复制到画笔"
+
+[[message]]
+key = "Erase selection"
+context = "Editor"
+[message.translations]
+simplified_chinese = "清空选区"
+
+[[message]]
+key = "Eraser"
+context = "Editor"
+[message.translations]
+simplified_chinese = "橡皮擦"
+
+[[message]]
+key = "Eraser · Drag to remove tiles without losing your brush."
+context = "Editor"
+[message.translations]
+simplified_chinese = "橡皮擦 · 拖动擦除图块，保留原来的画笔。"
+
+[[message]]
+key = "Evil tele"
+context = "Editor"
+[message.translations]
+simplified_chinese = "重置速度传送"
+
+[[message]]
+key = "Eyedropper"
+context = "Editor"
+[message.translations]
+simplified_chinese = "吸管"
+
+[[message]]
+key = "Eyedropper · Pick a tile from the active layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "吸管 · 从当前图层拾取图块。"
+
+[[message]]
+key = "Find an editor command."
+context = "Editor"
+[message.translations]
+simplified_chinese = "查找编辑器命令。"
+
+[[message]]
+key = "Hand"
+context = "Editor"
+[message.translations]
+simplified_chinese = "抓手"
+
+[[message]]
+key = "Hand · Drag to pan. Hold Space to pan with any tool."
+context = "Editor"
+[message.translations]
+simplified_chinese = "抓手 · 拖动画布。使用其他工具时也可以按住空格平移。"
+
+[[message]]
+key = "Hold P · Full tile picker"
+context = "Editor"
+[message.translations]
+simplified_chinese = "按住 P · 打开完整图集"
+
+[[message]]
+key = "Layer"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图层"
+
+[[message]]
+key = "Layer properties"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图层属性"
+
+[[message]]
+key = "Layer size · tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图层尺寸（格）"
+
+[[message]]
+key = "Line · Drag to draw. Hold Shift to snap to 45 degrees."
+context = "Editor"
+[message.translations]
+simplified_chinese = "线条 · 拖动绘制直线。按住 Shift 按 45 度吸附。"
+
+[[message]]
+key = "Map studio"
+context = "Editor"
+[message.translations]
+simplified_chinese = "地图工坊"
+
+[[message]]
+key = "Minimap"
+context = "Editor"
+[message.translations]
+simplified_chinese = "缩略图"
+
+[[message]]
+key = "Mirror"
+context = "Editor"
+[message.translations]
+simplified_chinese = "对称"
+
+[[message]]
+key = "Mirror strokes around the center of the active layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "以当前图层中心为基准对称绘制。"
+
+[[message]]
+key = "More tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "其他图块"
+
+[[message]]
+key = "No layer selected"
+context = "Editor"
+[message.translations]
+simplified_chinese = "尚未选择图层"
+
+[[message]]
+key = "No matching tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "没有匹配的图块"
+
+[[message]]
+key = "Off"
+context = "Editor"
+[message.translations]
+simplified_chinese = "关"
+
+[[message]]
+key = "One way"
+context = "Editor"
+[message.translations]
+simplified_chinese = "单向穿透"
+
+[[message]]
+key = "Paint bucket"
+context = "Editor"
+[message.translations]
+simplified_chinese = "油漆桶"
+
+[[message]]
+key = "Paint bucket · Fill connected tiles. Hold Shift to replace all matching tiles."
+context = "Editor"
+[message.translations]
+simplified_chinese = "油漆桶 · 填充连通区域。按住 Shift 替换所有同编号图块。"
+
+[[message]]
+key = "Physics layers · tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "物理层尺寸（格）"
+
+[[message]]
+key = "Properties"
+context = "Editor"
+[message.translations]
+simplified_chinese = "属性"
+
+[[message]]
+key = "Quads · %d"
+context = "Editor"
+[message.translations]
+simplified_chinese = "四边形 · %d"
+
+[[message]]
+key = "R · Rotate selected quads"
+context = "Editor"
+[message.translations]
+simplified_chinese = "R · 旋转选中的四边形"
+
+[[message]]
+key = "Replace matching tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "替换同编号图块"
+
+[[message]]
+key = "Resize"
+context = "Editor"
+[message.translations]
+simplified_chinese = "应用尺寸"
+
+[[message]]
+key = "Right click a layer to edit its properties."
+context = "Editor"
+[message.translations]
+simplified_chinese = "右键单击图层可编辑属性。"
+
+[[message]]
+key = "Right click a value to type."
+context = "Editor"
+[message.translations]
+simplified_chinese = "右键单击数值可直接输入。"
+
+[[message]]
+key = "Search by name or tile number"
+context = "Editor"
+[message.translations]
+simplified_chinese = "搜索图块名称或编号"
+
+[[message]]
+key = "Select a quad layer to edit vertices and colors."
+context = "Editor"
+[message.translations]
+simplified_chinese = "选择四边形图层，编辑顶点与颜色。"
+
+[[message]]
+key = "Select a tile layer to use this tool."
+context = "Editor"
+[message.translations]
+simplified_chinese = "选择图块层后才能使用该工具。"
+
+[[message]]
+key = "Select · Drag an area. Enter copies it to the brush. Delete clears it."
+context = "Editor"
+[message.translations]
+simplified_chinese = "框选 · 拖出选区后，按回车复制到画笔，按 Delete 清空。"
+
+[[message]]
+key = "Selection"
+context = "Editor"
+[message.translations]
+simplified_chinese = "框选"
+
+[[message]]
+key = "Show the minimap. Click or drag it to move the view."
+context = "Editor"
+[message.translations]
+simplified_chinese = "显示缩略图。单击或拖动可移动视图。"
+
+[[message]]
+key = "Solo off"
+context = "Editor"
+[message.translations]
+simplified_chinese = "退出单人区"
+
+[[message]]
+key = "Solo on"
+context = "Editor"
+[message.translations]
+simplified_chinese = "进入单人区"
+
+[[message]]
+key = "Space + drag · Pan"
+context = "Editor"
+[message.translations]
+simplified_chinese = "空格 + 拖动 · 平移"
+
+[[message]]
+key = "Straight"
+context = "Editor"
+[message.translations]
+simplified_chinese = "直线"
+
+[[message]]
+key = "Switch off"
+context = "Editor"
+[message.translations]
+simplified_chinese = "关闭开关"
+
+[[message]]
+key = "Switch on"
+context = "Editor"
+[message.translations]
+simplified_chinese = "开启开关"
+
+[[message]]
+key = "Tele"
+context = "Editor"
+[message.translations]
+simplified_chinese = "传送"
+
+[[message]]
+key = "Tele checkpoint"
+context = "Editor"
+[message.translations]
+simplified_chinese = "传送检查点"
+
+[[message]]
+key = "Tele in"
+context = "Editor"
+[message.translations]
+simplified_chinese = "传送入口"
+
+[[message]]
+key = "Tele out"
+context = "Editor"
+[message.translations]
+simplified_chinese = "传送出口"
+
+[[message]]
+key = "Terrain"
+context = "Editor"
+[message.translations]
+simplified_chinese = "基础地形"
+
+[[message]]
+key = "This tile cannot be used on the selected layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "所选图层不能使用该图块。"
+
+[[message]]
+key = "Through"
+context = "Editor"
+[message.translations]
+simplified_chinese = "穿透"
+
+[[message]]
+key = "Tile"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图块"
+
+[[message]]
+key = "Tile library"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图块库"
+
+[[message]]
+key = "Timed off"
+context = "Editor"
+[message.translations]
+simplified_chinese = "定时关闭"
+
+[[message]]
+key = "Timed on"
+context = "Editor"
+[message.translations]
+simplified_chinese = "定时开启"
+
+[[message]]
+key = "Wall jump"
+context = "Editor"
+[message.translations]
+simplified_chinese = "墙跳"
+
+[[message]]
+key = "Could not load the grass_main automapper rules."
+context = "Editor"
+[message.translations]
+simplified_chinese = "无法载入 grass_main 自动映射规则。"
+
+[[message]]
+key = "Create a grass_main layer from hookable tiles. Select it again to edit the result."
+context = "Editor"
+[message.translations]
+simplified_chinese = "根据可钩图块生成草地，再次点击可选中已有的草地图层。"
+
+[[message]]
+key = "Drag to draw. Right drag to grab tiles. Space pans the canvas."
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖动绘制，右键拖动取样，按住空格平移画布。"
+
+[[message]]
+key = "Draw hookable tiles on the game layer first."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请先在 Game 层画出可钩图块。"
+
+[[message]]
+key = "Draw with the brush. Right drag to grab tiles. Hold Space to pan."
+context = "Editor"
+[message.translations]
+simplified_chinese = "用画笔绘制，右键拖动取样，按住空格平移画布。"
+
+[[message]]
+key = "Generate grass"
+context = "Editor"
+[message.translations]
+simplified_chinese = "生成草地"
+
+[[message]]
+key = "No grass tiles were generated. Check the map and the grass_main rules."
+context = "Editor"
+[message.translations]
+simplified_chinese = "未生成草地，请检查地图和 grass_main 规则。"
+
+[[message]]
+key = "Physics %"
+context = "Editor"
+[message.translations]
+simplified_chinese = "物理 %"
+
+[[message]]
+key = "Physics overlay opacity. Zero shows the artwork only."
+context = "Editor"
+[message.translations]
+simplified_chinese = "调节物理层不透明度，设为零只显示外观。"
+
+[[message]]
+key = "Shift constrains the shape or angle. Ctrl+wheel adjusts thickness."
+context = "Editor"
+[message.translations]
+simplified_chinese = "按住 Shift 约束形状或角度，Ctrl 加滚轮调整粗细。"
+
+[[message]]
+key = "1. On Game, pick a hookable tile. Drag with F to draw the ground."
+context = "Editor"
+[message.translations]
+simplified_chinese = "1. 选中 Game 层，在图块库选「可钩」，按 F 拖出地面。"
+
+[[message]]
+key = "2. Put a spawn above the ground. Place start and finish lines across the route."
+context = "Editor"
+[message.translations]
+simplified_chinese = "2. 在地面上方放置出生点，沿路线依次画出起点和终点。"
+
+[[message]]
+key = "3. Generate grass, save in maps/ and choose Playtest."
+context = "Editor"
+[message.translations]
+simplified_chinese = "3. 点击「生成草地」，保存到 maps/，再点「本地试玩」。"
+
+[[message]]
+key = "[?] Open the first map guide and keyboard shortcuts."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[?] 打开新手指南和快捷键列表。"
+
+[[message]]
+key = "[B] Return to the brush."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[B] 切回画笔。"
+
+[[message]]
+key = "[Ctrl+D] Duplicate selected quads one tile down and right."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[Ctrl+D] 将选中的四边形向右下方各偏移一格复制。"
+
+[[message]]
+key = "[Ctrl+O / Ctrl+L] Open a map for editing."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[Ctrl+O / Ctrl+L] 打开地图进行编辑。"
+
+[[message]]
+key = "[E] Erase tiles without changing the brush."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[E] 擦除图块，保留当前画笔。"
+
+[[message]]
+key = "[F] Drag to fill a rectangle."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[F] 拖动填充矩形区域。"
+
+[[message]]
+key = "[G] Fill a connected area. Shift replaces all matching tiles."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[G] 填充连通区域，按住 Shift 替换所有匹配图块。"
+
+[[message]]
+key = "[I] Pick a tile from the canvas."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[I] 从画布拾取图块。"
+
+[[message]]
+key = "[J] Set a radius or size. Click to stamp a circle or polygon."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[J] 输入半径或尺寸，单击放置圆形或多边形。"
+
+[[message]]
+key = "[L] Draw a straight line or curve."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[L] 绘制直线或曲线。"
+
+[[message]]
+key = "[M] Select a region to copy or erase."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[M] 框选区域后复制或擦除。"
+
+[[message]]
+key = "[U] Drag a rectangle, ellipse, triangle or polygon."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[U] 拖出矩形、椭圆、三角形或多边形。"
+
+[[message]]
+key = "[V] Draw a dithered transition."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[V] 绘制疏密渐变。"
+
+[[message]]
+key = "Brush / eraser"
+context = "Editor"
+[message.translations]
+simplified_chinese = "画笔 / 橡皮擦"
+
+[[message]]
+key = "Bucket fill"
+context = "Editor"
+[message.translations]
+simplified_chinese = "油漆桶"
+
+[[message]]
+key = "Bucket · Shift replaces all matches"
+context = "Editor"
+[message.translations]
+simplified_chinese = "油漆桶，按住 Shift 全局替换"
+
+[[message]]
+key = "Cancel tool, then exit"
+context = "Editor"
+[message.translations]
+simplified_chinese = "取消工具，再按一次退出"
+
+[[message]]
+key = "Close"
+context = "Editor"
+[message.translations]
+simplified_chinese = "关闭"
+
+[[message]]
+key = "Commands"
+context = "Editor"
+[message.translations]
+simplified_chinese = "命令面板"
+
+[[message]]
+key = "Drag shape / stamp by size"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖拽绘图 / 按尺寸盖印"
+
+[[message]]
+key = "Drag to pan"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖动平移画布"
+
+[[message]]
+key = "Draw shape"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖拽绘图"
+
+[[message]]
+key = "Duplicate quads"
+context = "Editor"
+[message.translations]
+simplified_chinese = "复制四边形"
+
+[[message]]
+key = "Duplicate quads or toggle tile overwrite"
+context = "Editor"
+[message.translations]
+simplified_chinese = "复制四边形或切换图块覆盖"
+
+[[message]]
+key = "Edit / add quad"
+context = "Editor"
+[message.translations]
+simplified_chinese = "编辑 / 添加四边形"
+
+[[message]]
+key = "Fill rectangle"
+context = "Editor"
+[message.translations]
+simplified_chinese = "矩形填充"
+
+[[message]]
+key = "Fill rectangle / line"
+context = "Editor"
+[message.translations]
+simplified_chinese = "矩形填充 / 线条"
+
+[[message]]
+key = "First map and shortcuts"
+context = "Editor"
+[message.translations]
+simplified_chinese = "新手指南与快捷键"
+
+[[message]]
+key = "Fit map"
+context = "Editor"
+[message.translations]
+simplified_chinese = "适配全图"
+
+[[message]]
+key = "Fit map / hide panels"
+context = "Editor"
+[message.translations]
+simplified_chinese = "适配全图 / 隐藏面板"
+
+[[message]]
+key = "Flip brush horizontally / vertically"
+context = "Editor"
+[message.translations]
+simplified_chinese = "水平 / 垂直翻转画笔"
+
+[[message]]
+key = "Hold for the full tile picker"
+context = "Editor"
+[message.translations]
+simplified_chinese = "按住打开完整图集"
+
+[[message]]
+key = "No matching commands"
+context = "Editor"
+[message.translations]
+simplified_chinese = "没有匹配的命令"
+
+[[message]]
+key = "Open / save map"
+context = "Editor"
+[message.translations]
+simplified_chinese = "打开 / 保存地图"
+
+[[message]]
+key = "Open the mapping wiki in your browser"
+context = "Editor"
+[message.translations]
+simplified_chinese = "在浏览器打开作图百科"
+
+[[message]]
+key = "Pick a tile · right drag grabs a region"
+context = "Editor"
+[message.translations]
+simplified_chinese = "取样，右键拖动抓取区域"
+
+[[message]]
+key = "Pick tile"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拾取图块"
+
+[[message]]
+key = "Rotate brush right / left"
+context = "Editor"
+[message.translations]
+simplified_chinese = "顺时针 / 逆时针旋转画笔"
+
+[[message]]
+key = "Search commands by name or shortcut"
+context = "Editor"
+[message.translations]
+simplified_chinese = "按名称或快捷键搜索命令"
+
+[[message]]
+key = "Select tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "框选图块"
+
+[[message]]
+key = "Select · Enter copies, Delete clears"
+context = "Editor"
+[message.translations]
+simplified_chinese = "框选，回车复制，Delete 清空"
+
+[[message]]
+key = "Show help"
+context = "Editor"
+[message.translations]
+simplified_chinese = "查看帮助"
+
+[[message]]
+key = "Stamp shapes"
+context = "Editor"
+[message.translations]
+simplified_chinese = "预生成图形"
+
+[[message]]
+key = "Undo / redo"
+context = "Editor"
+[message.translations]
+simplified_chinese = "撤销 / 重做"
+
+[[message]]
+key = "Cancel tool / clear brush / exit"
+context = "Editor"
+[message.translations]
+simplified_chinese = "取消工具 / 清空画笔 / 退出"
+
+[[message]]
+key = "Choose the mirror axes for drawing."
+context = "Editor"
+[message.translations]
+simplified_chinese = "选择绘制时的对称轴。"
+
+[[message]]
+key = "Layer axis"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图层对称"
+
+[[message]]
+key = "Mirror around the layer center or the first tile of each stroke."
+context = "Editor"
+[message.translations]
+simplified_chinese = "点击切换对称中心，可选图层中心或每次落笔处。"
+
+[[message]]
+key = "Physics %d%%"
+context = "Editor"
+[message.translations]
+simplified_chinese = "物理层 %d%%"
+
+[[message]]
+key = "Right drag to grab tiles. Esc clears the brush. Space pans the canvas."
+context = "Editor"
+[message.translations]
+simplified_chinese = "右键拖动取样，Esc 清空画笔，按住空格平移画布。"
+
+[[message]]
+key = "Stroke axis"
+context = "Editor"
+[message.translations]
+simplified_chinese = "起笔对称"
+
+[[message]]
+key = "Choose image"
+context = "Editor"
+[message.translations]
+simplified_chinese = "选择图片"
+
+[[message]]
+key = "Load a PNG to use on a tile or quad layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "导入 PNG，可用于图块层或四边形层。"
+
+[[message]]
+key = "Load an Opus file to use on a sound layer."
+context = "Editor"
+[message.translations]
+simplified_chinese = "导入 Opus 文件，可用于声音层。"
+
+[[message]]
+key = "Use the playback controls above to preview the sound."
+context = "Editor"
+[message.translations]
+simplified_chinese = "使用顶部播放控件试听这段声音。"
+
+[[message]]
+key = "Solo selected layers"
+context = "Editor"
+[message.translations]
+simplified_chinese = "独显选中图层"
+
+[[message]]
+key = "[Shift+I] Show only the selected visible layers. Click again to restore the full view."
+context = "Editor"
+[message.translations]
+simplified_chinese = "[Shift+I] 只显示选中且可见的图层。再点一次恢复原视图。"
+
+[[message]]
+key = "Solo"
+context = "Editor layer view"
+[message.translations]
+simplified_chinese = "独显"
+
+[[message]]
+key = "Store / recall brush 1"
+context = "Editor"
+[message.translations]
+simplified_chinese = "存入 / 取用 1 号画笔"
+
+[[message]]
+key = "P · Full atlas"
+context = "Editor"
+[message.translations]
+simplified_chinese = "P · 完整图集"
+
+[[message]]
+key = "Drag to pick tiles"
+context = "Editor"
+[message.translations]
+simplified_chinese = "拖选图块"
+
+[[message]]
+key = "Drag over the atlas to pick a brush. Release outside to cancel."
+context = "Editor"
+[message.translations]
+simplified_chinese = "在图集里拖出画笔，移到图集外松手即可取消。"
+
+[[message]]
+key = "Brush slots"
+context = "Editor"
+[message.translations]
+simplified_chinese = "画笔槽"
+
+[[message]]
+key = "Ctrl + click to store"
+context = "Editor"
+[message.translations]
+simplified_chinese = "Ctrl + 单击存入"
+
+[[message]]
+key = "Click to recall. Ctrl+click to overwrite. Right click to clear this slot."
+context = "Editor"
+[message.translations]
+simplified_chinese = "单击取用，Ctrl+单击覆盖，右键清空这个画笔槽。"
+
+[[message]]
+key = "Pick a brush, then click an empty slot to keep it for this session."
+context = "Editor"
+[message.translations]
+simplified_chinese = "选好画笔后单击空槽，本次运行期间可随时取用。"
+
+[[message]]
+key = "Special layers"
+context = "Editor"
+[message.translations]
+simplified_chinese = "特殊图层"

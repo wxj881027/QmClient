@@ -4525,6 +4525,8 @@ if(CLIENT)
     component.h
     drawing_tools.cpp
     drawing_tools.h
+    drawing_tools_edit.cpp
+    drawing_tools_panel.cpp
     editor.cpp
     editor.h
     editor_action.h
@@ -4532,15 +4534,22 @@ if(CLIENT)
     editor_actions.h
     editor_history.cpp
     editor_history.h
+    editor_inspector.cpp
     editor_object.cpp
     editor_object.h
+    editor_palette.cpp
+    editor_palette.h
     editor_props.cpp
     editor_server_settings.cpp
     editor_server_settings.h
+    editor_tile_buffer.cpp
+    editor_tile_buffer.h
     editor_trackers.cpp
     editor_trackers.h
     editor_ui.cpp
     editor_ui.h
+    editor_workspace.cpp
+    editor_workspace.h
     enums.h
     explanations.cpp
     explanations.h
@@ -4619,6 +4628,9 @@ if(CLIENT)
     references.h
     smooth_value.cpp
     smooth_value.h
+    tile_region.h
+    tile_stamp.cpp
+    tile_stamp.h
     tileart.cpp
   )
   set_src(GAME_MAP GLOB_RECURSE src/game/map
@@ -5716,7 +5728,12 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/editor_collab_camera_test.cpp
     src/test/unit/client/editor_collab_camera_reload_test.cpp
     src/test/unit/client/editor_collab_join_test.cpp
+    src/test/unit/client/editor_palette_test.cpp
     src/test/unit/client/editor_quad_slice_test.cpp
+    src/test/unit/client/editor_tile_buffer_test.cpp
+    src/test/unit/client/editor_tile_region_test.cpp
+    src/test/unit/client/editor_tile_stamp_test.cpp
+    src/test/unit/client/editor_workspace_test.cpp
     src/test/unit/client/editor_envelope_values_test.cpp
     src/test/unit/client/editor_server_settings_validation_test.cpp
     src/test/unit/client/editor_value_selector_test.cpp
@@ -6683,6 +6700,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/editor/mapitems/envelope.cpp
     src/game/editor/map_object.cpp
     src/game/editor/mapitems/layer.cpp
+    src/game/editor/tile_stamp.cpp
     src/game/map/envelope_eval.cpp
     src/game/map/envelope_extrema.cpp
     src/game/map/render_map.cpp

@@ -1,11 +1,14 @@
 #ifndef GAME_EDITOR_DRAWING_TOOLS_H
 #define GAME_EDITOR_DRAWING_TOOLS_H
 
+#include "tile_region.h"
+#include "tile_stamp.h"
+
 #include <base/vmath.h>
 
 #include <game/client/ui_rect.h>
+#include <game/client/ui_scrollregion.h>
 
-#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -24,6 +27,13 @@ public:
 		SHAPE,
 		LINE,
 		FADE,
+		STAMP,
+		ERASE,
+		SELECT,
+		PICK,
+		BUCKET,
+		PAN,
+		MIRROR_BRUSH,
 	};
 
 	enum class EShape
@@ -36,6 +46,7 @@ public:
 
 	enum class ELineMode
 	{
+		STRAIGHT,
 		SHARP,
 		SMOOTH,
 	};
@@ -55,23 +66,45 @@ public:
 	void CancelDrawing();
 	void Reset();
 
-	void RenderToolbar(CEditor *pEditor, CUIRect *pToolbar);
+	void RenderRail(CEditor *pEditor, CUIRect Panel);
+	void RenderContext(CEditor *pEditor, CUIRect Panel);
+	float OptionsHeight() const;
+	void RenderPanel(CEditor *pEditor, CUIRect Panel);
+	void SetTool(ETool Tool);
+	ETool Tool() const { return m_Tool; }
+	const char *ToolName() const;
+	bool IsValidTileForLayer(CEditor *pEditor, const std::shared_ptr<CLayerTiles> &pLayer, int Index) const;
+	void OnChooseTile();
+	bool CancelTool();
+	void GrabSelection(CEditor *pEditor, bool Erase);
+	bool HasSelection(const CEditor *pEditor) const;
 	bool HandleMapEditorInput(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers, bool Inside);
 	bool HandleWheelInput(CEditor *pEditor, CUIRect View);
 	bool WantsQuickFill(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers) const;
 	void RenderPreview(CEditor *pEditor);
+	void RenderSelection(CEditor *pEditor) const;
 
 private:
-	struct SCell
+	static constexpr int64_t MAX_CELLS = 1024 * 1024;
+	using SCell = EditorTileRegion::SCell;
+
+	struct SSelection
 	{
-		int m_X;
-		int m_Y;
+		std::weak_ptr<CLayerTiles> m_pLayer;
+		ivec2 m_First{};
+		ivec2 m_Last{};
 	};
+
+	SSelection m_Selection;
+	bool m_RightGrab = false;
+	bool m_AltGrab = false;
+	CScrollRegion m_RailScroll;
 
 	struct SDragState
 	{
 		ivec2 m_Start;
 		ivec2 m_Current;
+		ivec2 m_Size;
 		ETool m_Tool;
 		std::vector<ivec2> m_vPath;
 		std::vector<SCell> m_vPreviewCells;
@@ -82,6 +115,7 @@ private:
 	EShape m_Shape;
 	ELineMode m_LineMode;
 	ESymmetry m_Symmetry;
+	bool m_MirrorAtStart = false;
 
 	bool m_ShapeOutline;
 	int m_ShapeThickness;
@@ -94,12 +128,13 @@ private:
 	int m_FadeRandomness;
 	bool m_FadeAir;
 
+	CEditorTileStamp::SSettings m_StampSettings;
+	CEditorTileStamp m_Stamp;
+	CScrollRegion m_PanelScroll;
 	bool m_Drawing;
 	SDragState m_Drag;
 
-	void SetTool(ETool Tool);
 	const char *ToolName(ETool Tool) const;
-	const char *ToolName() const;
 	const char *ActionName() const;
 	bool IsTileToolTarget(const CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers) const;
 
@@ -107,7 +142,11 @@ private:
 	void UpdateDrag(CEditor *pEditor, int TileX, int TileY);
 	void FinishDrag(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers);
 	void RebuildPreview(CEditor *pEditor, bool Commit);
+	void HandleStamp(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers, ivec2 Center, const float (&aPoints)[4]);
+	void RecordDrawing(CEditor *pEditor, const char *pActionName);
 
+	void HandleBucket(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers, ivec2 Tile);
+	void HandleSelection(CEditor *pEditor, const std::shared_ptr<CLayerTiles> &pLayer, ivec2 Tile, bool Quick);
 	void BuildFillCells(std::vector<SCell> &vCells) const;
 	void BuildShapeCells(std::vector<SCell> &vCells) const;
 	void BuildLineCells(std::vector<SCell> &vCells) const;
@@ -122,11 +161,8 @@ private:
 	std::shared_ptr<CLayerTiles> MakeTileBrush(CEditor *pEditor, const std::shared_ptr<CLayerTiles> &pTargetLayer, int BrushTileX, int BrushTileY, bool Empty, bool *pSourceAir = nullptr) const;
 	void StampCell(CEditor *pEditor, const std::shared_ptr<CLayerTiles> &pLayer, int x, int y, bool Empty) const;
 	bool SubmitCells(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers, const std::vector<SCell> &vCells);
-	bool IsValidTileForLayer(CEditor *pEditor, const std::shared_ptr<CLayerTiles> &pLayer, int Index) const;
 
-	void DoToolButton(CEditor *pEditor, CUIRect *pToolbar, ETool Tool, const char *pLabel, const char *pTooltip);
-	void DoSmallButton(CEditor *pEditor, CUIRect *pToolbar, const void *pId, const char *pLabel, bool Active, const char *pTooltip, const std::function<void()> &OnClick);
-	int DoValue(CEditor *pEditor, CUIRect *pToolbar, const void *pId, const char *pLabel, int Value, int Min, int Max, int Step, float Scale, const char *pTooltip, bool IsDegree = false);
+	void RenderStampSample(CEditor *pEditor, CUIRect Rect);
 };
 
 #endif

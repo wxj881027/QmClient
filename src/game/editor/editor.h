@@ -8,6 +8,7 @@
 #include "editor_server_settings.h"
 #include "editor_trackers.h"
 #include "editor_ui.h"
+#include "editor_workspace.h"
 #include "font_typer.h"
 #include "layer_selector.h"
 #include "map_view.h"
@@ -243,6 +244,7 @@ public:
 	void HandleWriterFinishJobs();
 	bool IsSaving(const char *pFilename) const;
 	bool IsSaving(const CEditorMap *pMap) const;
+	bool LoadMapTab(const char *pFilename, int StorageType);
 	void UpdateMapDisplayNames();
 
 	enum class ECollabState
@@ -369,7 +371,7 @@ public:
 
 	CUi::SColorPickerPopupContext m_ColorPickerPopupContext;
 	const void *m_pColorPickerPopupActiveId = nullptr;
-	void DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRGBA Color, const std::function<void(ColorRGBA Color)> &SetColor);
+	void DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRGBA Color, const std::function<void(ColorRGBA Color)> &SetColor, bool Swatch = false);
 
 	int m_Mode;
 	int m_Dialog;
@@ -459,7 +461,20 @@ public:
 	};
 	EExtraEditor m_ActiveExtraEditor = EXTRAEDITOR_NONE;
 	float m_aExtraEditorSplits[NUM_EXTRAEDITORS] = {250.0f, 250.0f, 250.0f};
-	float m_ToolBoxWidth = 100.0f;
+	float m_ToolBoxWidth = EditorWorkspace::DEFAULT_TREE;
+	EditorWorkspace::SCanvas m_Canvas;
+	bool m_ShowNavigator = true;
+	int m_EntityOpacity = 78;
+	struct SInspector
+	{
+		std::weak_ptr<CLayer> m_pLayer;
+		ivec2 m_LastSize{};
+		ivec2 m_DraftSize{};
+		bool m_Atlas = false;
+		int m_AtlasAnchor = -1;
+		CLineInputBuffered<96> m_Search;
+		CScrollRegion m_LibraryScroll;
+	} m_Inspector;
 
 	bool m_ShowEnvelopePreview = false;
 	enum class EEnvelopePreview
@@ -526,9 +541,9 @@ public:
 	int DoButton_Ex(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = EditorFontSizes::MENU, int Align = TEXTALIGN_MC);
 	int DoButton_FontIcon(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 10.0f);
 	// 图集优先、字形回退（pFallbackIcon 为 FontIcons::FONT_ICON_* 字形）。
-	int DoButton_QmIcon(const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 10.0f);
+	int DoButton_QmIcon(const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 11.5f);
 	int DoButton_MenuItem(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags = BUTTONFLAG_LEFT, const char *pToolTip = nullptr, float FontSize = EditorFontSizes::MENU);
-	int DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip = nullptr, int Corners = IGraphics::CORNER_ALL, float FontSize = 10.0f);
+	int DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip = nullptr, int Corners = IGraphics::CORNER_ALL, float FontSize = 10.0f, const char *pSubtitle = nullptr, const CLayer *pLayer = nullptr);
 	bool DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize, int Corners = IGraphics::CORNER_ALL, const char *pToolTip = nullptr, const std::vector<STextColorSplit> &vColorSplits = {});
 	bool DoClearableEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize, int Corners = IGraphics::CORNER_ALL, const char *pToolTip = nullptr, const std::vector<STextColorSplit> &vColorSplits = {});
 	SEditResult<int> UiDoValueSelector(const void *pId, CUIRect *pRect, const char *pLabel, int Current, int Min, int Max, int Step, float Scale, const char *pToolTip, bool IsDegree = false, bool IsHex = false, int Corners = IGraphics::CORNER_ALL, const ColorRGBA *pColor = nullptr, bool ShowValue = true);
@@ -680,7 +695,7 @@ public:
 		CPoint m_aPoints[NUM_POINTS];
 	};
 	void DoMapEditor(CUIRect View);
-	void DoToolbarLayers(CUIRect Toolbar);
+	void DoToolbarLayers(const EditorWorkspace::SCommands &Commands);
 	void DoToolbarImages(CUIRect Toolbar);
 	void DoToolbarSounds(CUIRect Toolbar);
 	void DoQuad(int LayerIndex, const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int Index);
@@ -764,6 +779,28 @@ public:
 	void RenderSelectedImage(CUIRect View) const;
 	void RenderSounds(CUIRect Toolbox);
 	void RenderModebar(CUIRect View);
+	CUIRect RenderWorkspaceHeader(CUIRect &MenuBar);
+	void FitGameLayer();
+	void RenderWorkspaceToolbar(const EditorWorkspace::SLayout &Layout, CUIRect Toolbar);
+	void RenderNavigator(CUIRect View, CUIRect Frame);
+	void RenderInspector(CUIRect Area);
+	void CreateGrassLayer();
+	void RenderTileLibrary(CUIRect Panel, const std::shared_ptr<CLayerTiles> &pLayer);
+	void ConfigureTilePicker(const CLayerTiles &Layer);
+	void ChooseTile(const CLayerTiles &Layer, int Index);
+	void ChooseAtlasRegion(const CLayerTiles &Layer, int First, int Last);
+	IGraphics::CTextureHandle TileTexture(const CLayerTiles &Layer);
+	void RenderAtlas(CUIRect Area, const std::shared_ptr<CLayerTiles> &pLayer, IGraphics::CTextureHandle Texture, CUIRect Foot, int EntityLayer);
+	void RenderBrushSlots(CUIRect &Area, bool ShowEmpty);
+	void UseBrushSlot(int Slot, bool Store);
+	void OpenLayerProperties(int Index, vec2 Position);
+	void HandleStudioShortcuts();
+	void SelectQuadTool();
+	bool StudioPan();
+	void RenderWorkspaceSidebar(CUIRect Tree, CUIRect View);
+	void RenderPhysicsLayers(CUIRect View);
+	void SaveCurrentMap();
+	void OpenMapDialog();
 	void RenderStatusbar(CUIRect View, CUIRect *pTooltipRect);
 	void RenderTooltip(CUIRect TooltipRect);
 
@@ -784,6 +821,9 @@ public:
 
 	void RenderMenubar(CUIRect Menubar);
 	void ShowHelp();
+	void OpenWorkspaceGuide();
+	static CUi::EPopupMenuFunctionResult PopupWorkspaceGuide(void *pContext, CUIRect View, bool Active);
+	void DuplicateSelectedQuads();
 	void DoMapTabs(CUIRect MapTabs);
 
 	void DoAudioPreview(CUIRect View, const void *pPlayPauseButtonId, const void *pStopButtonId, const void *pSeekBarId, int SampleId);

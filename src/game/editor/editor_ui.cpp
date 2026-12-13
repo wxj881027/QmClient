@@ -6,8 +6,17 @@
 #include <game/editor/editor.h>
 #include <game/editor/editor_ui.h>
 
+using namespace EditorWorkspace;
+
 namespace
 {
+	ColorRGBA ButtonText(int Checked)
+	{
+		if(Checked < 0)
+			return Style::DISABLED;
+		return Checked == 1 || Checked == 7 ? Accent() : Style::PRIMARY;
+	}
+
 	CUi::SEditBoxRenderOptions EditorEditBoxOptions()
 	{
 		CUi::SEditBoxRenderOptions Options;
@@ -27,57 +36,25 @@ void CEditor::UpdateTooltip(const void *pId, const CUIRect *pRect, const char *p
 
 ColorRGBA CEditor::GetButtonColor(const void *pId, int Checked)
 {
+	const bool Hot = Ui()->HotItem() == pId;
+	const bool Active = Ui()->IsActiveItem(pId);
 	if(Checked < 0)
-		return ColorRGBA(0, 0, 0, 0.5f);
+		return Style::FIELD;
+	if(Checked == 8)
+		return ui_token::color::COLOR_TRANSPARENT;
 
-	switch(Checked)
-	{
-	case EditorButtonChecked::DANGEROUS_ACTION:
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1.0f, 0.0f, 0.0f, 0.75f);
-		return ColorRGBA(1.0f, 0.0f, 0.0f, 0.5f);
-	case 8: // invisible
-		return ColorRGBA(0, 0, 0, 0);
-	case 7: // selected + game layers
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1, 0, 0, 0.4f);
-		return ColorRGBA(1, 0, 0, 0.2f);
+	// 资源缺失、未使用和危险操作仍各自保留警示色，普通选中项跟随界面强调色。
+	if(Checked == EditorButtonChecked::DANGEROUS_ACTION || Checked == 4 || Checked == 5)
+		return ui_token::color::DANGER.WithAlpha(Hot || Checked == 5 ? 0.62f : 0.4f);
+	if(Checked == 2 || Checked == 3)
+		return ui_token::color::WARNING.WithAlpha(Hot || Checked == 3 ? 0.48f : 0.25f);
+	if(Checked == 1 || Checked == 7)
+		return Accent().WithAlpha(Hot || Active ? 0.22f : 0.095f);
+	if(Checked == 6 && !Hot)
+		return Style::PRIMARY.WithAlpha(0.035f);
 
-	case 6: // game layers
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1, 1, 1, 0.4f);
-		return ColorRGBA(1, 1, 1, 0.2f);
-
-	case 5: // selected + image/sound should be embedded
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1, 0, 0, 0.75f);
-		return ColorRGBA(1, 0, 0, 0.5f);
-
-	case 4: // image/sound should be embedded
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1, 0, 0, 1.0f);
-		return ColorRGBA(1, 0, 0, 0.875f);
-
-	case 3: // selected + unused image/sound
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1, 0, 1, 0.75f);
-		return ColorRGBA(1, 0, 1, 0.5f);
-
-	case 2: // unused image/sound
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(0, 0, 1, 0.75f);
-		return ColorRGBA(0, 0, 1, 0.5f);
-
-	case 1: // selected
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1, 0, 0, 0.75f);
-		return ColorRGBA(1, 0, 0, 0.5f);
-
-	default: // regular
-		if(Ui()->HotItem() == pId)
-			return ColorRGBA(1, 1, 1, 0.75f);
-		return ColorRGBA(1, 1, 1, 0.5f);
-	}
+	return Active ? Style::EDGE : Hot ? Style::HOVER :
+					    Style::CONTROL;
 }
 
 int CEditor::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip)
@@ -94,9 +71,15 @@ int CEditor::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, i
 
 int CEditor::DoButton_Editor(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip)
 {
-	DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ColorRGBA(), 3.0f);
-	CUIRect NewRect = *pRect;
-	Ui()->DoLabel(&NewRect, pText, 10.0f, TEXTALIGN_MC);
+	DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ui_token::color::COLOR_TRANSPARENT, Style::RADIUS);
+	if(pText[0])
+	{
+		SLabelProperties Props;
+		Props.m_MaxWidth = std::max(0.0f, pRect->w - EditorWorkspace::GAP);
+		Props.m_EllipsisAtEnd = true;
+		Props.SetColor(ButtonText(Checked));
+		Ui()->DoLabel(pRect, pText, ui_token::font::SMALL, TEXTALIGN_MC, Props);
+	}
 	Checked %= 2;
 	return DoButtonLogic(pId, Checked, pRect, Flags, pToolTip);
 }
@@ -115,12 +98,14 @@ int CEditor::DoButton_Env(const void *pId, const char *pText, int Checked, const
 
 int CEditor::DoButton_Ex(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize, int Align)
 {
-	DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ColorRGBA(), Corners == IGraphics::CORNER_NONE ? 0.0f : 3.0f, 0.0f, Corners);
+	if(Checked != 0 || Ui()->HotItem() == pId || Ui()->IsActiveItem(pId))
+		DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ui_token::color::COLOR_TRANSPARENT, Corners == IGraphics::CORNER_NONE ? 0.0f : Style::RADIUS, 0.0f, Corners);
 
 	CUIRect Rect;
 	pRect->VMargin(((Align & TEXTALIGN_MASK_HORIZONTAL) == TEXTALIGN_CENTER) ? 1.0f : 5.0f, &Rect);
 
 	SLabelProperties Props;
+	Props.SetColor(ButtonText(Checked));
 	Props.m_MaxWidth = Rect.w;
 	Props.m_EllipsisAtEnd = true;
 	Props.m_EnableWidthCheck = false;
@@ -131,7 +116,7 @@ int CEditor::DoButton_Ex(const void *pId, const char *pText, int Checked, const 
 
 int CEditor::DoButton_FontIcon(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize)
 {
-	DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ColorRGBA(), 3.0f, 0.0f, Corners);
+	DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ui_token::color::COLOR_TRANSPARENT, Style::RADIUS, 0.0f, Corners);
 
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING);
@@ -144,10 +129,12 @@ int CEditor::DoButton_FontIcon(const void *pId, const char *pText, int Checked, 
 
 int CEditor::DoButton_QmIcon(const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize)
 {
-	DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ColorRGBA(), Corners == IGraphics::CORNER_NONE ? 0.0f : 3.0f, 0.0f, Corners);
+	if(Checked != 0 || Ui()->HotItem() == pId || Ui()->IsActiveItem(pId))
+		DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ui_token::color::COLOR_TRANSPARENT, Corners == IGraphics::CORNER_NONE ? 0.0f : Style::RADIUS, 0.0f, Corners);
 
-	// 图集优先；图集未就绪时 DoLabel_QmIcon 内部回退到 pFallbackIcon 字形。
-	Ui()->DoLabel_QmIcon(pRect, Icon, pFallbackIcon, FontSize, TEXTALIGN_MC);
+	const ColorRGBA Color = Checked == 0 && Ui()->HotItem() != pId ? Style::SECONDARY : ButtonText(Checked);
+	const CUIRect IconRect{pRect->Center().x - FontSize / 2, pRect->Center().y - FontSize / 2, FontSize, FontSize};
+	Ui()->DrawQmIcon(IconRect, Icon, pFallbackIcon, Color);
 
 	return DoButtonLogic(pId, Checked, pRect, Flags, pToolTip);
 }
@@ -155,7 +142,7 @@ int CEditor::DoButton_QmIcon(const void *pId, EQmIcon Icon, const char *pFallbac
 int CEditor::DoButton_MenuItem(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, float FontSize)
 {
 	if((Ui()->HotItem() == pId && Checked == 0) || Checked > 0)
-		DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ColorRGBA(), 3.0f);
+		DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ui_token::color::COLOR_TRANSPARENT, Style::RADIUS);
 
 	CUIRect Rect;
 	pRect->VMargin(5.0f, &Rect);
@@ -166,16 +153,17 @@ int CEditor::DoButton_MenuItem(const void *pId, const char *pText, int Checked, 
 	Props.m_EnableWidthCheck = false;
 	if(Checked < 0)
 	{
-		Props.SetColor(ColorRGBA(0.6f, 0.6f, 0.6f, 1.0f));
+		Props.SetColor(Style::DISABLED);
 	}
 	Ui()->DoLabel(&Rect, pText, FontSize, TEXTALIGN_ML, Props);
 
 	return DoButtonLogic(pId, Checked, pRect, Flags, pToolTip);
 }
 
-int CEditor::DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip, int Corners, float FontSize)
+int CEditor::DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip, int Corners, float FontSize, const char *pSubtitle, const CLayer *pLayer)
 {
-	DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ColorRGBA(), 3.0f, 0.0f, Corners);
+	if(Checked != 0 || Ui()->HotItem() == pId || Ui()->IsActiveItem(pId))
+		DrawRoundedSurface(Ui(), *pRect, GetButtonColor(pId, Checked), ui_token::color::COLOR_TRANSPARENT, Style::RADIUS, 0.0f, Corners);
 
 	CUIRect Rect;
 	pRect->VMargin(pRect->w > 20.0f ? 5.0f : 0.0f, &Rect);
@@ -183,7 +171,20 @@ int CEditor::DoButton_DraggableEx(const void *pId, const char *pText, int Checke
 	SLabelProperties Props;
 	Props.m_MaxWidth = Rect.w;
 	Props.m_EllipsisAtEnd = true;
-	Ui()->DoLabel(&Rect, pText, FontSize, TEXTALIGN_MC, Props);
+	if(pLayer && pSubtitle && pSubtitle[0])
+	{
+		CUIRect Marker, Detail;
+		Rect.VSplitLeft(ui_token::font::BODY, &Marker, &Rect);
+		Rect.VSplitLeft(GAP, nullptr, &Rect);
+		LayerIcon(this, Marker, *pLayer);
+		Rect.HMargin(EditorWorkspace::GAP * 0.5f, &Rect);
+		Rect.HSplitBottom(ui_token::font::TIP + EditorWorkspace::GAP * 0.5f, &Rect, &Detail);
+		Props.m_MaxWidth = Rect.w;
+		Props.SetColor(Checked == 1 || Checked == 7 ? Style::PRIMARY : Style::SECONDARY);
+		Ui()->DoLabel(&Detail, pSubtitle, ui_token::font::TIP, TEXTALIGN_ML, Props);
+	}
+	Props.SetColor(pLayer ? ButtonText(Checked) : Style::PRIMARY);
+	Ui()->DoLabel(&Rect, pText, FontSize, TEXTALIGN_ML, Props);
 
 	if(Ui()->MouseInside(pRect))
 	{
@@ -337,7 +338,8 @@ SEditResult<int> CEditor::UiDoValueSelector(const void *pId, CUIRect *pRect, con
 		{
 			str_format(aBuf, sizeof(aBuf), "%d", Current);
 		}
-		DrawRoundedSurface(Ui(), *pRect, pColor ? *pColor : GetButtonColor(pId, 0), ColorRGBA(), 3.0f, 0.0f, Corners);
+		const bool Focused = Ui()->HotItem() == pId || s_pDragId == pId;
+		DrawRoundedSurface(Ui(), *pRect, pColor ? *pColor : Style::FIELD, Focused ? Accent() : Style::EDGE, Style::RADIUS, pColor ? 0.0f : 0.55f, Corners);
 		CUIRect Textbox;
 		pRect->VMargin(2.0f, &Textbox);
 		Ui()->DoLabel(&Textbox, aBuf, 10, TEXTALIGN_MC);
