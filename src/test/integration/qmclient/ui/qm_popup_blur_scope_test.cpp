@@ -225,7 +225,7 @@ namespace
 		}
 		void EndRenderTarget() override { ++m_EndTargets; }
 		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override { pTarget->Invalidate(); }
-		bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target, int SrcX, int SrcY, int SrcW, int SrcH) override
+		bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override
 		{
 			EXPECT_TRUE(Target.IsValid());
 			++m_Captures;

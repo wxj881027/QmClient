@@ -121,7 +121,7 @@ public:
 	bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA ClearColor) override { throw std::logic_error("unexpected graphics boundary: BeginRenderTarget"); }
 	void EndRenderTarget() override { throw std::logic_error("unexpected graphics boundary: EndRenderTarget"); }
 	void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override { throw std::logic_error("unexpected graphics boundary: DrawRenderTarget"); }
-	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target, int SrcX, int SrcY, int SrcW, int SrcH) override { throw std::logic_error("unexpected graphics boundary: CaptureBackbufferToRenderTarget"); }
+	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override { throw std::logic_error("unexpected graphics boundary: CaptureBackbufferToRenderTarget"); }
 	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override { throw std::logic_error("unexpected graphics boundary: GaussianBlurRenderTarget"); }
 	bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override { throw std::logic_error("unexpected graphics boundary: DualBlurRenderTarget"); }
 	CRenderTargetReadbackHandle BeginRenderTargetReadback(CRenderTargetHandle Target) override { throw std::logic_error("unexpected graphics boundary: BeginRenderTargetReadback"); }

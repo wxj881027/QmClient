@@ -91,15 +91,6 @@ constexpr int UiGaussianBlurTargetDimension(int ScreenDimension)
 	return ScreenDimension > 0 ? ScreenDimension / 2 + ScreenDimension % 2 : 0;
 }
 
-// 多 ROI 局部模糊的声明矩形（物理像素，声明时就地换算）。
-struct SBlurPhysRect
-{
-	int m_X = 0;
-	int m_Y = 0;
-	int m_W = 0;
-	int m_H = 0;
-};
-
 // 长边不超过 2560 时，噪点按原生像素生成，避免放大磨砂颗粒。
 // 其余情况与模糊源同尺寸，宽高均为屏幕的一半。
 constexpr ivec2 UiBlurDestinationSize(int ScreenWidth, int ScreenHeight, IGraphics::EBlurMode Mode)
@@ -911,21 +902,6 @@ private:
 	std::vector<SBlurTargetSet> m_vGaussianBlurPendingDestroy;
 	uint64_t m_GaussianBlurForceFullFrame = 0;
 	void RetireCurrentBlurTargetSetToCache();
-	void AddBlurTargetSetToCache(SBlurTargetSet &&Set);
-	SBlurTargetSet AcquireBlurTargetSet(int BlurWidth, int BlurHeight, int DestinationWidth, int DestinationHeight, int BlurMode, bool DualKawase);
-	// 多 ROI 局部模糊（第二刀任务 1）：最多 3 个独立小框各自备一套目标集；
-	// 面板按包含关系选框绘制，总面积过半时统一回退全屏单集（仍走下方单集路径）。
-	struct SPreparedBlurBox
-	{
-		int m_X = 0;
-		int m_Y = 0;
-		int m_W = 0;
-		int m_H = 0;
-		SBlurTargetSet m_Set;
-	};
-	std::vector<SPreparedBlurBox> m_vPreparedBlurBoxes;
-	uint64_t m_BlurBoxesFrame = 0;
-	void RetirePreparedBlurBoxesToCache();
 	// 世界/菜单背景离屏层：多采样附件在 End 时 resolve，模糊只采样 resolve 图。
 	IGraphics::CRenderTargetHandle m_BackgroundLayerTarget;
 	int m_BackgroundLayerWidth = 0;
@@ -941,11 +917,17 @@ private:
 	int m_GaussianBlurTargetWidth = 0;
 	int m_GaussianBlurTargetHeight = 0;
 	int m_GaussianBlurMode = -1;
-	// 多 ROI 局部模糊：本帧各面板在绘制时就地声明的物理像素矩形列表（声明时刻屏幕映射仍是 UI 坐标，
-	// 边界时刻可能是游戏坐标，故必须在声明时换算）；帧滚动后冻结为上一帧列表供边界预判。
-	std::vector<SBlurPhysRect> m_vGaussianBlurDeclared;
+	// 单 ROI 局部模糊：批量入口预声明的本帧虚拟坐标并集，Prepare 时换算为物理像素。
+	CUIRect m_GaussianBlurDeclaredRoi = {};
 	uint64_t m_GaussianBlurDeclaredFrame = 0;
-	std::vector<SBlurPhysRect> m_vGaussianBlurPrevDeclared;
+	bool m_GaussianBlurDeclaredValid = false;
+	// 上一帧的声明并集（已换算为物理像素）：背景边界在聊天绘制前就要备好模糊，
+	// 只能按帧间连续性用它预判；边界时刻的屏幕映射可能是游戏坐标，故声明时就地换算。
+	int m_GaussianBlurPrevRoiX = 0;
+	int m_GaussianBlurPrevRoiY = 0;
+	int m_GaussianBlurPrevRoiW = 0;
+	int m_GaussianBlurPrevRoiH = 0;
+	bool m_GaussianBlurPrevDeclaredValid = false;
 	// 本次准备实际采用的 ROI 物理矩形（全屏时即整屏）；最终绘制的 UV 与兜底判断都看它。
 	int m_GaussianBlurRoiX = 0;
 	int m_GaussianBlurRoiY = 0;

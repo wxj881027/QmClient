@@ -404,9 +404,6 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 		return;
 
 	const SUiTheme Theme = ResolveInputFallbackTheme();
-	// 调试图表面板补背景毛玻璃：与其它 HUD 面板同路径（绘制时声明自身矩形，自动进入多 ROI 聚类）；
-	// 模糊关闭时 RenderGaussianBlur 内部空转直接返回，面板走原纯色表面。
-	Ui()->RenderGaussianBlur(Layout.m_PanelRect, 1.0f, IGraphics::CORNER_ALL, ui_token::radius::BASE * Scale);
 	Layout.m_PanelRect.Draw(Theme.m_Surface.WithMultipliedAlpha(QmComputeMonitoringPanelOpacity(g_Config.m_QmMonitoringHudOpacity)), IGraphics::CORNER_ALL, ui_token::radius::BASE * Scale);
 
 	CUIRect Content, Summary, Network, Graph;
