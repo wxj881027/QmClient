@@ -1,21 +1,73 @@
-# Q1menG Client
+<h1 align="center">
+  <img src="data/qmclient/gui_logo.png" alt="QmClient" width="460"><br>
+  QmClient
+</h1>
 
 <p align="center">
-   <img src="data/qmclient/gui_logo.png" alt="Q1menG Client Logo" style="width:60%; max-width:760px;" />
+  A custom client built on DDNet and TaterClient.<br>
+  Keep switch timers beside your Tee and see Gores progress and finish times in the Dynamic Island.
 </p>
 
 <p align="center">
-  A project to rebuild a customised client based on DDNet / TaterClient
+  <strong><a href="https://github.com/wxj881027/QmClient/releases/latest">Download stable</a></strong> ·
+  <a href="https://github.com/wxj881027/QmClient/releases">Previews and release notes</a> ·
+  <a href="https://github.com/wxj881027/QmClient/issues/new/choose">Feedback</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="#copyright-and-forks">Copyright and forks</a> ·
+  <a href="README.md" lang="zh-CN">简体中文</a>
 </p>
 
-> This document is also available in [中文](README.md).
+## Download and launch
 
-## 📝 Project Overview
+For everyday play, use the [stable release](https://github.com/wxj881027/QmClient/releases/latest). To try upcoming features, look for **Pre-release** on the [releases page](https://github.com/wxj881027/QmClient/releases).
 
-Q1menG Client (QmClient) is a customised client built upon DDNet and TaterClient.
-The aim is to provide a more modern UI experience, a wider range of configurable visual effects, and more user-friendly day-to-day features, whilst maintaining compatibility with the core gameplay.
+Expand **Assets** on the release page and choose a file for your platform.
 
-## 🛡️ Original Code, Art Assets & Development Stance
+| Platform | What to download |
+| --- | --- |
+| Windows | Extract the entire `.zip` or `.7z` archive and run `DDNet.exe`. If the release includes installers, choose `QmClient-Setup.exe` for x64 or `QmClient-Setup-arm64.exe` for ARM64. |
+| macOS | Open the `.dmg` and drag the app to Applications. |
+| Linux | Extract the `.tar.xz` for your Ubuntu version and run `DDNet`. |
+| Android | Download the universal `QmClient-android.apk` to spectate on mobile. |
+
+## Set up your HUD
+
+These examples follow the `master` branch. Some features may not be in the stable release yet.
+
+Open **Settings → Search** and type `switch countdown`. Tick **Enable switch countdown** on the result card. Choose **Follow Tee** to see the remaining time beside your Tee, **Show in Dynamic Island** to keep it at the top of the screen, or both.
+
+| Goal | Search for | What to change |
+| --- | --- | --- |
+| See where your hook will land | `Hook collision line` | Set different colours for hookable tiles, unhookable tiles and Tees. Preview the colours and line width. |
+| Track progress on Gores maps | `Map progress bar` | Show progress based on map checkpoints. Place the bar on its own, in the player stats HUD or in the Dynamic Island. |
+| Get a warning when all your teammates are frozen | `Dynamic Island` | Enable **Notify me when I'm the last unfrozen player** and customise the message. |
+| Compare a finish with your personal best | `Show finish summary` | Turn on the summary to see your time in the Dynamic Island. If you have a previous best, you can see the difference. |
+| Follow a song while playing | `Lyrics` | Enable lyrics and select your music source. Show the current line in the Dynamic Island or display floating lyrics on the map. |
+
+If you can't find the freeze warning or finish summary, turn off **Use original style** on the Dynamic Island card.
+
+## Screenshots and map editing
+
+- **Screenshots** · Open the watermark editor from the screenshot list. Add the map name, a timestamp or your logo, then save a PNG copy to keep the original intact.
+- **Map studio** · Select a section of terrain and press <kbd>Enter</kbd> to copy it to your brush. You can also set a shape's size once and click to stamp copies across the map.
+
+## Feedback
+
+Search [existing issues](https://github.com/wxj881027/QmClient/issues) first.
+
+- [Report a bug](https://github.com/wxj881027/QmClient/issues/new?template=01-bug-report.yml) with your platform, client version, steps to reproduce, expected result and actual result. Include the map or server name if it only happens there.
+- [Suggest a feature](https://github.com/wxj881027/QmClient/issues/new?template=02-feature-request.yml) by describing what you were doing, where you got stuck and how you'd like it to work.
+
+## Copyright and forks
+
+This project is based on DDNet and TaterClient. **Only upstream code from DDNet and TaterClient remains under the zlib/libpng licence.**
+
+**All original code in QmClient and all art assets in `data/qmclient` are excluded from the above open-source licence, with All Rights Reserved.** Modified versions must be clearly attributed, must not misrepresent the identity of the original authors, and must comply with the copyright and derivative client notices in this repository.
+
+See [license.txt](license.txt) for the upstream terms. Read both notices below before forking or developing a derivative. If the development team, intended audience or distribution exceeds **20 people**, contact the team via a [GitHub issue](https://github.com/wxj881027/QmClient/issues/new/choose) and obtain explicit consent before proceeding.
+
+<details>
+<summary><strong>Original Code, Art Assets &amp; Development Stance</strong></summary>
 
 **1. Development Stance: Respect Real Gameplay, Reject Shoddy Imitation**
 
@@ -39,7 +91,10 @@ Commercial use, modification, redistribution, extraction/reuse, or use in AI mod
 
 Any crashes, bugs, degraded user experience, security vulnerabilities, or account risks caused by third-party clients that copy, modify, cobble together, or recreate QmClient features without authorisation have no affiliation with QmClient. The official team provides no support for such builds and does not endorse their quality.
 
-## 📢 Notice Regarding Forks & Derivative Clients
+</details>
+
+<details>
+<summary><strong>Notice Regarding Forks &amp; Derivative Clients</strong></summary>
 
 To protect the reputation and original work of QmClient, and to prevent third-party modified builds from impersonating the project, copying original work without authorisation, or misleading users, we hereby issue the following requirements to all individuals and organisations who fork this repository, perform secondary development, repackage, or distribute derivative clients:
 
@@ -85,82 +140,94 @@ We welcome players and community members to help keep the community healthy. If 
 
 This notice does not alter the existing licence of upstream code. When removing QmClient branding and original content, you must still preserve required copyright, licence, and attribution notices for upstream projects in accordance with their applicable licences; factual attribution of code origin must not be used to imply official endorsement or authorisation.
 
-**Third-party modified builds must be published under their own identity and bear full responsibility for their modifications and actions. QmClient does not accept anyone attaching its name to cheat functionality, nor does it tolerate unauthorised copying or the degradation of its original work.
+**Third-party modified builds must be published under their own identity and bear full responsibility for their modifications and actions. QmClient does not accept anyone attaching its name to cheat functionality, nor does it tolerate unauthorised copying or the degradation of its original work.**
 
-## ✨ Features
+> Section 4 refers to `Version.cpp`. The current repository defines the client name and version in [src/game/version.h](src/game/version.h).
 
-- **Modern UI & Native Animations**
-  Built with Skia and RmlUi for a modern interface experience, featuring smooth UI transitions, HUD animations, a customisable sidebar, and dynamic island-style overlays.
-- **Gameplay Visuals & Custom Effects**
-  Refined for DDNet and Gores gameplay with hook collision visualisation, tile outlines, custom particle trails, and extensive client customisation options.
-- **Enhanced Input & Interaction**
-  Integrates native SDL3 IME candidate rendering for a smoother in-game text input experience, alongside community splash screens and quality-of-life improvements.
-- **In-Game Music & Lyrics Integration**
-  Supports multi-platform lyrics fetching and parsing to display real-time lyrics and media info directly in-game.
-- **Full Core Ecosystem Compatibility**
-  Delivers a major upgrade to visuals and interaction while maintaining full compatibility with DDNet servers, maps, and core gameplay.
+</details>
 
-## ❤️ Contributors
+## Build from source
 
-We would like to thank everyone who has contributed code, reported issues, tested builds, and shared suggestions for QmClient.
-
-[![Contributors](https://contrib.rocks/image?repo=wxj881027/QmClient)](https://github.com/wxj881027/QmClient/graphs/contributors)
-
-## 🚀 Build
-
-### Windows
-
-Use the repository wrapper script so `cmake` always runs inside a properly configured MSVC developer environment, even from a standard PowerShell or `cmd.exe` session:
-
-```bat
-qmclient_scripts/cmake-windows.cmd -S . -B cmake-build-fast
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
-```
-
-### macOS / Linux / Already-Initialised Developer Shell
+Install Git, CMake, Ninja, Rust with Cargo and Python 3. Install `fonttools` and `Pillow` in the Python environment used for the build.
 
 ```sh
-cmake -S . -B cmake-build-fast
+git clone --recurse-submodules https://github.com/wxj881027/QmClient.git
+cd QmClient
+```
+
+For an existing checkout, run `git submodule update --init --recursive` from the repository root to fetch `ddnet-libs` and `vendor/minhook`.
+
+<details>
+<summary><strong>Windows x64 · PowerShell</strong></summary>
+
+Install the **Desktop development with C++** workload in Visual Studio 2022 or Build Tools. The wrapper loads the MSVC environment for each command.
+
+```powershell
+.\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DDOWNLOAD_GTEST=ON
+.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
+```
+
+Run `cmake-build-fast/DDNet.exe` after the build finishes.
+
+</details>
+
+<details>
+<summary><strong>Linux · Ubuntu</strong></summary>
+
+Install a C/C++ compiler, the packages in the [Ubuntu dependency list](.github/actions/linux-deps/action.yml) and `libdbus-1-dev`.
+
+```sh
+cmake -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DDOWNLOAD_GTEST=ON
 cmake --build cmake-build-fast --target game-client -j 8
 ```
 
-## ✅ Test
+</details>
 
-### Windows
+<details>
+<summary><strong>macOS · Metal</strong></summary>
 
-```bat
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_cxx_tests
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_rust_tests
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_tests
-```
-
-### macOS / Linux / Already-Initialised Developer Shell
+Install Xcode and the Homebrew packages listed under `Install macOS dependencies` in the [build workflow](.github/workflows/build.yml).
 
 ```sh
-cmake --build cmake-build-fast --target run_cxx_tests
-cmake --build cmake-build-fast --target run_rust_tests
-cmake --build cmake-build-fast --target run_tests
+cmake -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DDOWNLOAD_GTEST=ON \
+  -DPREFER_BUNDLED_LIBS=OFF -DVULKAN=OFF -DMETAL=ON -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)"
+cmake --build cmake-build-fast --target game-client -j 8
 ```
 
-## 🙏 Special Thanks
+</details>
 
-- All contributors to DDNet, Teeworlds, DDRace, TaterClient, RClient, Best Client, and CactusClient
-- Friends who participated in hands-on testing, provided feedback, and sparked new ideas
-- Everyone who continues to contribute to the open-source community
-- All donors and supporters – thank you
+<details>
+<summary><strong>Run the C++ and Rust tests</strong></summary>
 
-## 🏛 Credits
+With the configuration above, `run_tests` runs both suites. To run just one, substitute `run_cxx_tests` or `run_rust_tests`.
 
-### Game & Client Upstream
-- Teeworlds — Magnus Auvinen
-- DDRace — Shereef Marzouk
-- DDNet — Dennis Felsing and contributors
-- TaterClient — Community modifications
-- Best Client — Community modifications
+**Windows**
 
-### Music & Lyrics Ecosystem
-- [BetterLyrics](https://github.com/jayfunc/BetterLyrics) — [jayfunc](https://github.com/jayfunc)
-- [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) — [XY Wang (WXRIW)](https://github.com/WXRIW)
+```powershell
+.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target run_tests -j 8
+```
+
+**Linux / macOS**
+
+```sh
+cmake --build cmake-build-fast --target run_tests -j 8
+```
+
+</details>
+
+## Credits
+
+Thank you to everyone who contributed code, tested builds, reported problems, suggested improvements or supported the project through donations.
+
+[![QmClient contributors](https://contrib.rocks/image?repo=wxj881027/QmClient)](https://github.com/wxj881027/QmClient/graphs/contributors)
+
+Special thanks to Magnus Auvinen (Teeworlds), Shereef Marzouk (DDRace), Dennis Felsing (DDNet) and all contributors to Teeworlds, DDRace, DDNet, TaterClient, RClient, Best Client and Cactus Client.
+
+<details>
+<summary><strong>Music and lyrics projects</strong></summary>
+
+- [BetterLyrics](https://github.com/jayfunc/BetterLyrics) · [jayfunc](https://github.com/jayfunc)
+- [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) · [XY Wang (WXRIW)](https://github.com/WXRIW)
 - [163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)
 - [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi)
 - [qq-music-api](https://github.com/Rain120/qq-music-api)
@@ -170,8 +237,4 @@ cmake --build cmake-build-fast --target run_tests
 - [ntextcat](https://github.com/ivanakcheurov/ntextcat)
 - [LyricParser](https://github.com/HyPlayer/LyricParser)
 
-## 📜 License
-
-This project is based on DDNet and TaterClient. **Only upstream code from DDNet and TaterClient remains under the zlib/libpng licence.**
-
-**All original code in QmClient and all art assets in `data/qmclient` are excluded from the above open-source licence, with All Rights Reserved.** Modified versions must be clearly attributed, must not misrepresent the identity of the original authors, and must comply with the copyright and derivative client notices in this repository.
+</details>

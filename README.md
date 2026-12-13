@@ -1,21 +1,73 @@
-# QmClient Qm客户端
+<h1 align="center">
+  <img src="data/qmclient/gui_logo.png" alt="QmClient" width="460"><br>
+  QmClient · 栖梦客户端
+</h1>
 
 <p align="center">
-   <img src="data/qmclient/gui_logo.png" alt="Q1menG 客户端标志" style="width:60%; max-width:760px;" />
+  基于 DDNet 和 TaterClient 的定制客户端。<br>
+  让机关门倒计时跟着 Tee 走，在灵动岛看 Gores 进度和通关成绩。
 </p>
 
 <p align="center">
-  基于 DDNet / TaterClient 构建的定制客户端项目
+  <strong><a href="https://github.com/wxj881027/QmClient/releases/latest">下载正式版</a></strong> ·
+  <a href="https://github.com/wxj881027/QmClient/releases">预览版与更新记录</a> ·
+  <a href="https://github.com/wxj881027/QmClient/issues/new/choose">反馈问题</a> ·
+  <a href="#从源码构建">从源码构建</a> ·
+  <a href="#版权与衍生版本">版权与 Fork</a> ·
+  <a href="README_en.md" lang="en">English</a>
 </p>
 
-> 本文档另有 [English 版本](README_en.md)
+## 下载与启动
 
-## 📝 项目概述
+日常跑图推荐用[正式版](https://github.com/wxj881027/QmClient/releases/latest)。想试新功能，可以在[发布列表](https://github.com/wxj881027/QmClient/releases)里找标有 **Pre-release** 的预览版。
 
-QmClient 客户端是基于 DDNet 和 TaterClient 构建的定制版本。
-项目旨在提供更现代的 UI 体验、更丰富的视觉效果配置选项，同时保持与核心游戏玩法的兼容性。
+在发布页展开 **Assets**，按系统选择文件。
 
-## 🛡️ 原创代码、美术资源与创作立场声明
+| 系统 | 下载与启动 |
+| --- | --- |
+| Windows | 下载 `.zip` 或 `.7z` 后，完整解压并运行 `DDNet.exe`。如果该版本提供安装包，x64 选 `QmClient-Setup.exe`，ARM64 选 `QmClient-Setup-arm64.exe`。 |
+| macOS | 打开 `.dmg`，将应用拖到「应用程序」文件夹。 |
+| Linux | 选择与 Ubuntu 版本匹配的 `.tar.xz`，解压后运行 `DDNet`。 |
+| Android | 下载通用包 `QmClient-android.apk`，用于移动端观战。 |
+
+## 跑图前先调好 HUD
+
+以下示例对应 `master` 分支，部分功能可能尚未进入正式版。
+
+在 **设置 → 搜索** 里输入 `开关倒计时`，直接在结果卡片上勾选 **启用开关倒计时**。选 **跟随 Tee**，机关门的剩余时间就会显示在角色旁边。也可以选 **显示在灵动岛内**，两个位置能同时开启。
+
+| 想做什么 | 搜索 | 调整方式 |
+| --- | --- | --- |
+| 看清钩子会钩到哪里 | `钩子辅助线` | 给可钩、不可钩和命中 Tee 三种结果分别配色，调整线宽后看预览。 |
+| 跑 Gores 时看进度 | `地图进度条` | 按地图检查点显示进度。可以独立摆放，也可以放进玩家统计 HUD 或灵动岛。 |
+| 组队时接收冻结提醒 | `灵动岛` | 开启 **只剩我没冻住时提醒我**，还能自己写提示语。 |
+| 过线后对比个人最佳 | `结算卡` | 开启 **显示结算卡**，在灵动岛查看本次用时。有历史成绩时，还能看到与个人最佳的差距。 |
+| 边玩边看歌词 | `歌词` | 启用歌词，选好音乐来源。可以在灵动岛看当前一句，也可以让歌词浮在地图上。 |
+
+如果找不到提醒或结算卡选项，先在「灵动岛」卡片里关闭 **使用原始样式**。
+
+## 截图和制图
+
+- **截图** · 在截图列表打开水印编辑器，加上地图名、时间或自己的 Logo。选择 **另存 PNG 副本** 即可保留原图。
+- **地图工坊** · 框选一段地形，按 <kbd>Enter</kbd> 复制到画笔，就能在别处复用。也可以设好图形尺寸，连续点击盖印。
+
+## 反馈问题
+
+先在 [Issues](https://github.com/wxj881027/QmClient/issues) 搜一下是否有人遇到过同样的问题。
+
+- [报告 Bug](https://github.com/wxj881027/QmClient/issues/new?template=01-bug-report.yml) 时，请写明系统、客户端版本、复现步骤、预期和实际结果。如果只在特定地图或服务器出现，请附上名称。
+- [提出建议](https://github.com/wxj881027/QmClient/issues/new?template=02-feature-request.yml) 时，说说你当时在做什么、哪一步不方便，以及希望怎么操作。
+
+## 版权与衍生版本
+
+本项目基于 DDNet 和 TaterClient 构建，**仅 DDNet 与 TaterClient 的上游代码沿用 zlib/libpng 许可证**。
+
+**QmClient 的原创代码以及 `data/qmclient` 目录下的所有美术资源均不适用上述开源许可证，保留所有权利。** 任何修改版本均须明确标注来源，不得歪曲原作者身份，且不得违反本仓库的版权与衍生客户端声明。
+
+上游许可见 [license.txt](license.txt)。计划 Fork 或二次开发时，请先阅读下方两份声明。参与开发人数或面向的用户及分发规模超过 **20 人**，须事先通过 [GitHub Issue](https://github.com/wxj881027/QmClient/issues/new/choose) 联系团队并获得明确同意。
+
+<details>
+<summary><strong>原创代码、美术资源与创作立场声明</strong></summary>
 
 **一、创作立场：尊重真实体验，拒绝粗制滥造**
 
@@ -39,7 +91,10 @@ QmClient 的每一项原创功能与交互细节，均源于团队成员的真�
 
 任何未经授权擅自搬运、魔改、拼凑或复刻 QmClient 功能所产生的第三方客户端，其引发的崩溃、BUG、体验劣化、安全隐患或账号风险均与 QmClient 项目无关。官方对此类第三方产物不提供任何技术支持，亦不为其质量背书。
 
-## 📢 Fork 与衍生客户端声明
+</details>
+
+<details>
+<summary><strong>Fork 与衍生客户端声明</strong></summary>
 
 为维护 QmClient 项目声誉与原创权益，防止第三方修改版本冒用项目身份、未经授权搬运原创内容或误导用户，现向所有 Fork 本仓库、进行二次开发、重新打包或分发衍生客户端的个人及组织，郑重声明以下要求：
 
@@ -87,82 +142,92 @@ QmClient 官方社区严禁发布、推广、交易或传播任何作弊内容�
 
 **第三方修改版本必须以自己的身份发布，并对自己的修改和行为负责。QmClient 不接受任何人将作弊功能冠以本项目之名，亦不接受任何未经授权的抄袭与糟践。**
 
-## ✨ 功能特性
+> 声明第四条提到的文件名是 `Version.cpp`。当前仓库在 [src/game/version.h](src/game/version.h) 中定义客户端名称和版本号。
 
-- **现代 UI 与自绘动效**
-  基于 Skia 与 RmlUi 打造的现代界面体系，支持流畅的 UI 过渡、HUD 动画、自定义侧边栏以及灵动岛风格的悬浮组件，告别传统界面的生硬感。
-- **玩法视觉与特效定制**
-  面向 DDNet 与 Gores 玩法深度打磨，提供子弹碰撞可视化、图块轮廓高亮、自定义粒子拖尾等丰富的视觉效果与精细化配置选项。
-- **增强输入与日常交互**
-  集成 SDL3 输入法（IME）候选框原生渲染，大幅优化游戏内的中文输入与交互体验，同时保留社区趣味彩蛋与启动画面。
-- **游戏内音乐与歌词支持**
-  整合多平台歌词获取与解析能力，支持在游玩过程中同步展示实时歌词与媒体信息。
-- **核心生态完整兼容**
-  在全面升级视觉表现与交互细节的同时，保持与 DDNet 服务器、地图及核心玩法的完整兼容性。
+</details>
 
-## ❤️ 贡献者
+## 从源码构建
 
-感谢每一位为 QmClient 提交代码、反馈问题、参与测试和提出改进建议的贡献者。
-
-[![贡献者](https://contrib.rocks/image?repo=wxj881027/QmClient)](https://github.com/wxj881027/QmClient/graphs/contributors)
-
-## 🚀 构建
-
-### Windows
-
-使用仓库自带的包装脚本，即使在普通的 PowerShell 或 `cmd.exe` 会话中，也能确保 `cmake` 在正确配置的 MSVC 开发环境中运行：
-
-```bat
-qmclient_scripts/cmake-windows.cmd -S . -B cmake-build-fast
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
-```
-
-### macOS / Linux / 已初始化的开发环境
+先安装 Git、CMake、Ninja、Rust（含 Cargo）和 Python 3。在构建所用的 Python 环境中安装 `fonttools` 和 `Pillow`。
 
 ```sh
-cmake -S . -B cmake-build-fast
+git clone --recurse-submodules https://github.com/wxj881027/QmClient.git
+cd QmClient
+```
+
+已有仓库可在根目录运行 `git submodule update --init --recursive`，补齐 `ddnet-libs` 和 `vendor/minhook`。
+
+<details>
+<summary><strong>Windows x64 · PowerShell</strong></summary>
+
+安装 Visual Studio 2022 或 Build Tools 的「使用 C++ 的桌面开发」工作负载。仓库脚本会为当前命令加载 MSVC 环境。
+
+```powershell
+.\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DDOWNLOAD_GTEST=ON
+.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
+```
+
+构建完成后运行 `cmake-build-fast/DDNet.exe`。
+
+</details>
+
+<details>
+<summary><strong>Linux · Ubuntu</strong></summary>
+
+安装 C/C++ 编译器、[Ubuntu 依赖清单](.github/actions/linux-deps/action.yml)中的软件包和 `libdbus-1-dev`。
+
+```sh
+cmake -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DDOWNLOAD_GTEST=ON
 cmake --build cmake-build-fast --target game-client -j 8
 ```
 
-## ✅ 测试
+</details>
 
-### Windows
+<details>
+<summary><strong>macOS · Metal</strong></summary>
 
-```bat
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_cxx_tests
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_rust_tests
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_tests
-```
-
-### macOS / Linux / 已初始化的开发环境
+安装 Xcode 和 [构建工作流](.github/workflows/build.yml)中 `Install macOS dependencies` 步骤列出的 Homebrew 依赖。
 
 ```sh
-cmake --build cmake-build-fast --target run_cxx_tests
-cmake --build cmake-build-fast --target run_rust_tests
-cmake --build cmake-build-fast --target run_tests
+cmake -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DDOWNLOAD_GTEST=ON \
+  -DPREFER_BUNDLED_LIBS=OFF -DVULKAN=OFF -DMETAL=ON -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)"
+cmake --build cmake-build-fast --target game-client -j 8
 ```
 
-## 🙏 特别感谢
+</details>
 
-- DDNet、Teeworlds、DDRace、TaterClient、RClient、Best Client 与 Cactus Client 的所有贡献者
-- 参与实机测试、提供真实反馈与启发灵感的朋友们
-- 持续为开源社区贡献力量的每一位开发者
-- 所有支持与捐赠本项目的朋友 – *感谢你们*
+<details>
+<summary><strong>运行 C++ 和 Rust 测试</strong></summary>
 
-## 🏛 致谢
+按上文配置后，用 `run_tests` 运行两组测试。只跑一组时，换成 `run_cxx_tests` 或 `run_rust_tests`。
 
-### 游戏与客户端上游
+**Windows**
 
-- Teeworlds — Magnus Auvinen
-- DDRace — Shereef Marzouk
-- DDNet — Dennis Felsing 及全体贡献者
-- TaterClient — 社区修改版本
-- Best Client — 社区修改版本
+```powershell
+.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target run_tests -j 8
+```
 
-### 音乐与歌词生态
+**Linux / macOS**
 
-- [BetterLyrics](https://github.com/jayfunc/BetterLyrics) — [jayfunc](https://github.com/jayfunc)
-- [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) — [XY Wang (WXRIW)](https://github.com/WXRIW)
+```sh
+cmake --build cmake-build-fast --target run_tests -j 8
+```
+
+</details>
+
+## 致谢
+
+感谢每一位提交代码、实机测试、反馈问题、提出建议和捐赠支持的朋友。
+
+[![QmClient 贡献者](https://contrib.rocks/image?repo=wxj881027/QmClient)](https://github.com/wxj881027/QmClient/graphs/contributors)
+
+感谢 Magnus Auvinen（Teeworlds）、Shereef Marzouk（DDRace）、Dennis Felsing（DDNet），以及 DDNet、Teeworlds、DDRace、TaterClient、RClient、Best Client 和 Cactus Client 的所有贡献者。
+
+<details>
+<summary><strong>音乐与歌词项目</strong></summary>
+
+- [BetterLyrics](https://github.com/jayfunc/BetterLyrics) · [jayfunc](https://github.com/jayfunc)
+- [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) · [XY Wang (WXRIW)](https://github.com/WXRIW)
 - [163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)
 - [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi)
 - [qq-music-api](https://github.com/Rain120/qq-music-api)
@@ -172,8 +237,4 @@ cmake --build cmake-build-fast --target run_tests
 - [ntextcat](https://github.com/ivanakcheurov/ntextcat)
 - [LyricParser](https://github.com/HyPlayer/LyricParser)
 
-## 📜 许可证
-
-本项目基于 DDNet 和 TaterClient 构建，**仅 DDNet 与 TaterClient 的上游代码沿用 zlib/libpng 许可证**。
-
-**QmClient 的原创代码以及 `data/qmclient` 目录下的所有美术资源均不适用上述开源许可证，保留所有权利。** 任何修改版本均须明确标注来源，不得歪曲原作者身份，且不得违反本仓库的版权与衍生客户端声明。
+</details>
