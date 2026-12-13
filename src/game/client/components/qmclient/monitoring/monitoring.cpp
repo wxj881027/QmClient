@@ -404,7 +404,13 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 		return;
 
 	const SUiTheme Theme = ResolveInputFallbackTheme();
-	Layout.m_PanelRect.Draw(Theme.m_Surface.WithMultipliedAlpha(QmComputeMonitoringPanelOpacity(g_Config.m_QmMonitoringHudOpacity)), IGraphics::CORNER_ALL, ui_token::radius::BASE * Scale);
+	const ColorRGBA Surface = Theme.m_Surface.WithMultipliedAlpha(QmComputeMonitoringPanelOpacity(g_Config.m_QmMonitoringHudOpacity));
+	const float Radius = ui_token::radius::BASE * Scale;
+	// 半透明底由 Draw 在模糊作用域内自动处理；零底色仍保留毛玻璃。
+	const bool Scoped = Ui()->GaussianBlurScopeActive();
+	if(Surface.a < 1.0f && (!Scoped || Surface.a <= 0.0f))
+		Ui()->RenderGaussianBlur(Layout.m_PanelRect, Scoped ? Ui()->GaussianBlurScopeAlpha() : 1.0f, IGraphics::CORNER_ALL, Radius);
+	Layout.m_PanelRect.Draw(Surface, IGraphics::CORNER_ALL, Radius);
 
 	CUIRect Content, Summary, Network, Graph;
 	Layout.m_PanelRect.Margin(PADDING * Scale, &Content);

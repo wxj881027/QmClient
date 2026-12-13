@@ -956,7 +956,17 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	PushConstants.m_aWeights = pCommand->m_aWeights;
 	PushConstants.m_Pass = pCommand->m_Pass;
 	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), &PushConstants);
-	vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+	// 保留全屏视口、纹理和采样网格，仅限制最终输出的片元范围。
+	const auto &Regions = pCommand->m_Regions;
+	if(Regions.m_Count == 0)
+		vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+	for(int i = 0; i < Regions.m_Count; ++i)
+	{
+		const auto Rect = Regions.m_aRects[i].Scissor(Destination.m_Width, Destination.m_Height);
+		const VkRect2D Scissor{{Rect.m_X0, Rect.m_Y0}, {(uint32_t)(Rect.m_X1 - Rect.m_X0), (uint32_t)(Rect.m_Y1 - Rect.m_Y0)}};
+		vkCmdSetScissor(CommandBuffer, 0, 1, &Scissor);
+		vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+	}
 	ResetDrawCommandState(0);
 	return true;
 }

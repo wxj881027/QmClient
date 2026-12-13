@@ -473,6 +473,7 @@ public:
 		IGraphics::EBlurMode m_Mode = IGraphics::EBlurMode::GAUSSIAN;
 		int m_Pass = 0;
 		bool m_Upsample = false;
+		SBackdropRegions m_Regions;
 		std::array<float, IGraphics::GAUSSIAN_BLUR_MAX_RADIUS + 1> m_aWeights{};
 	};
 
@@ -921,6 +922,8 @@ public:
 	void BeginBackdropCommands()
 	{
 		m_pBackdropBefore = m_pCmdBufferTail;
+		m_pFinalBackdropPass = nullptr;
+		m_BackdropRegions = {};
 		m_pBackdropLast = nullptr;
 		m_RecordingBackdrop = true;
 	}
@@ -932,8 +935,11 @@ public:
 			return;
 		m_RecordingBackdrop = false;
 		size_t Count = 0;
-		for(const SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head(); pCmd; pCmd = pCmd->m_pNext)
+		SCommand_RenderTarget_GaussianBlurPass *pFinal = nullptr;
+		for(SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head(); pCmd; pCmd = pCmd->m_pNext)
 		{
+			if(pCmd->m_Cmd == CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
+				pFinal = static_cast<SCommand_RenderTarget_GaussianBlurPass *>(pCmd);
 			// 创建、销毁及顺带刷出的世界绘制有独立副作用，整段保留。
 			if(pCmd->m_Cmd != CMD_RENDER_TARGET_CAPTURE_BACKBUFFER && pCmd->m_Cmd != CMD_RENDER_TARGET_BEGIN &&
 				pCmd->m_Cmd != CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS && pCmd->m_Cmd != CMD_RENDER_TARGET_END)
@@ -943,14 +949,30 @@ public:
 		if(Count)
 		{
 			m_pBackdropLast = m_pCmdBufferTail;
+			m_pFinalBackdropPass = pFinal;
 			m_BackdropCommands = Count;
 		}
 	}
 
-	void UseBackdropCommands() { m_pBackdropLast = nullptr; }
+	void UseBackdropCommands()
+	{
+		m_pBackdropLast = nullptr;
+		m_pFinalBackdropPass = nullptr;
+	}
+
+	void UseBackdropRegion(SBackdropRegion Region)
+	{
+		m_pBackdropLast = nullptr;
+		if(m_pFinalBackdropPass && !m_BackdropRegions.Add(Region))
+			m_pFinalBackdropPass = nullptr;
+	}
 
 	void DiscardUnusedBackdrop()
 	{
+		// 仅在提交前收齐本帧消费者后裁剪末级。中途提前提交的命令始终保留全图。
+		if(m_pFinalBackdropPass && m_BackdropRegions.m_Count > 0)
+			m_pFinalBackdropPass->m_Regions = m_BackdropRegions;
+		m_pFinalBackdropPass = nullptr;
 		if(!m_pBackdropLast)
 			return;
 		if(m_pBackdropBefore)
@@ -1097,6 +1119,7 @@ public:
 		m_pCmdBufferHead = m_pCmdBufferTail = nullptr;
 		m_RecordingBackdrop = false;
 		m_pBackdropBefore = m_pBackdropLast = nullptr;
+		m_pFinalBackdropPass = nullptr;
 		m_CmdBuffer.Reset();
 		m_DataBuffer.Reset();
 
@@ -1114,6 +1137,8 @@ private:
 	SCommand *m_pCmdBufferTail;
 	SCommand *m_pBackdropBefore = nullptr;
 	SCommand *m_pBackdropLast = nullptr;
+	SCommand_RenderTarget_GaussianBlurPass *m_pFinalBackdropPass = nullptr;
+	SBackdropRegions m_BackdropRegions;
 	size_t m_BackdropCommands = 0;
 	bool m_RecordingBackdrop = false;
 	SCommand_Upload *m_pUploadHead;
@@ -1572,6 +1597,7 @@ public:
 	void BeginBackdropCommands() override { m_pCommandBuffer->BeginBackdropCommands(); }
 	void EndBackdropCommands() override { m_pCommandBuffer->EndBackdropCommands(); }
 	void UseBackdropCommands() override { m_pCommandBuffer->UseBackdropCommands(); }
+	void UseBackdropRegion(SBackdropRegion Region) override { m_pCommandBuffer->UseBackdropRegion(Region); }
 	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override;
 	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
 	bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;

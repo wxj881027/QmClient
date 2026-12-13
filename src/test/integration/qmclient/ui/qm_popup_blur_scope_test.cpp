@@ -141,6 +141,12 @@ namespace
 		void BeginBackdropCommands() override { ++m_OptionalBegin; }
 		void EndBackdropCommands() override { ++m_OptionalEnd; }
 		void UseBackdropCommands() override { ++m_OptionalUses; }
+		std::vector<SBackdropRegion> m_vRegions;
+		void UseBackdropRegion(SBackdropRegion Region) override
+		{
+			++m_OptionalUses;
+			m_vRegions.push_back(Region);
+		}
 
 		bool m_CaptureSupported = true, m_BlurSupported = true;
 		bool m_CaptureSucceeds = true, m_BlurSucceeds = true;
@@ -328,6 +334,35 @@ TEST_F(QmUiBlurGraphics, IngameBackdropBecomesRequiredOnlyWhenSampled)
 	EXPECT_EQ(m_Graphics.m_Captures, 1);
 	EXPECT_EQ(m_Graphics.m_Blurs, 1);
 	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+}
+
+TEST_F(QmUiBlurGraphics, MovingHudSamplesFollowFullScreenTextureWithoutRecapture)
+{
+	for(float X : {1600.0f, 130.0f, 1600.0f})
+	{
+		m_Client.AdvanceFrame();
+		m_Ui.BeginBackgroundFrame(true);
+		m_Ui.RenderGaussianBlur({X, 10, 240, 120});
+		m_Ui.RenderGaussianBlur({20, 960, 300, 80});
+		ASSERT_EQ(m_Graphics.m_vRegions.size(), 2u);
+		ASSERT_EQ(m_Graphics.m_vDraws.size(), 2u);
+		EXPECT_GT(m_Graphics.m_vRegions.front().m_V0, 0.8f);
+		EXPECT_LT(m_Graphics.m_vRegions.back().m_V1, 0.2f);
+		EXPECT_FLOAT_EQ(m_Graphics.m_vRegions.front().m_U0, X / 1920.0f);
+		for(size_t i = 0; i < 2; ++i)
+		{
+			const auto &Region = m_Graphics.m_vRegions[i];
+			const auto &Draw = m_Graphics.m_vDraws[i];
+			EXPECT_FLOAT_EQ(Region.m_U0, Draw.m_U0);
+			EXPECT_FLOAT_EQ(Region.m_U1, Draw.m_U1);
+			EXPECT_FLOAT_EQ(Region.m_V0, Draw.m_V1);
+			EXPECT_FLOAT_EQ(Region.m_V1, Draw.m_V0);
+		}
+		m_Graphics.m_vRegions.clear();
+		m_Graphics.m_vDraws.clear();
+	}
+	EXPECT_EQ(m_Graphics.m_Captures, 3);
+	EXPECT_EQ(m_Graphics.m_Blurs, 3);
 }
 
 TEST_F(QmUiBlurGraphics, RequestingBlurTextureDirectlyKeepsPreparedBackdrop)

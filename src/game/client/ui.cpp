@@ -1033,7 +1033,9 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		1.0f - (MaskRect.y - ScreenY0) / MappedHeight,
 		(MaskRect.x + MaskRect.w - ScreenX0) / MappedWidth,
 		1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
-	Graphics()->DrawRenderTarget(GaussianBlurTarget(), DrawParams);
+	if(m_pOptionalBackdrop)
+		m_pOptionalBackdrop->UseBackdropRegion({DrawParams.m_U0, DrawParams.m_V1, DrawParams.m_U1, DrawParams.m_V0});
+	Graphics()->DrawRenderTarget(m_GaussianBlurTarget, DrawParams);
 	if(IsClipped())
 		UpdateClipping();
 	else

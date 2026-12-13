@@ -146,6 +146,74 @@ TEST_F(CGraphicsCommandBatchTest, MergeNeedsNoAdditionalCommandStorage)
 	EXPECT_EQ(m_Buffer.m_CommandCount, 1u);
 }
 
+TEST_F(CGraphicsCommandBatchTest, OnlyFinalBlurPassUsesCurrentFrameSamples)
+{
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass{}));
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass{}));
+	m_Buffer.EndBackdropCommands();
+	m_Buffer.UseBackdropRegion({0.8f, 0.9f, 1.0f, 1.0f});
+	m_Buffer.UseBackdropRegion({0.0f, 0.0f, 0.2f, 0.1f});
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_EQ(m_Buffer.m_CommandCount, 2u);
+	const auto *pFirst = static_cast<const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *>(m_Buffer.Head());
+	EXPECT_EQ(pFirst->m_Regions.m_Count, 0);
+	const auto &Regions = static_cast<const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *>(pFirst->m_pNext)->m_Regions;
+	ASSERT_EQ(Regions.m_Count, 2);
+	const auto Top = Regions.m_aRects[0].Scissor(961, 541);
+	EXPECT_LT(Top.m_X0, 769);
+	EXPECT_GT(Top.m_Y0, 480);
+	EXPECT_EQ(Top.m_X1, 961);
+	EXPECT_EQ(Top.m_Y1, 541);
+	const auto Bottom = Regions.m_aRects[1].Scissor(961, 541);
+	EXPECT_EQ(Bottom.m_X0, 0);
+	EXPECT_EQ(Bottom.m_Y0, 0);
+	EXPECT_GT(Bottom.m_X1, 192);
+	EXPECT_GT(Bottom.m_Y1, 54);
+}
+
+TEST_F(CGraphicsCommandBatchTest, RegionOverflowKeepsFullBlurUntilNextFrame)
+{
+	using TPass = CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass;
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(TPass{}));
+	m_Buffer.EndBackdropCommands();
+	for(float X : {0.0f, 0.2f, 0.4f, 0.6f, 0.8f})
+		m_Buffer.UseBackdropRegion({X, 0.0f, X + 0.1f, 0.1f});
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	EXPECT_EQ(static_cast<const TPass *>(m_Buffer.Head())->m_Regions.m_Count, 0);
+
+	m_Buffer.Reset();
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(TPass{}));
+	m_Buffer.EndBackdropCommands();
+	m_Buffer.UseBackdropRegion({0.0f, 0.1f, 0.2f, 0.3f});
+	m_Buffer.UseBackdropRegion({0.4f, 0.2f, 0.7f, 0.5f});
+	m_Buffer.UseBackdropRegion({0.1f, 0.2f, 0.5f, 0.4f});
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	const auto &Regions = static_cast<const TPass *>(m_Buffer.Head())->m_Regions;
+	ASSERT_EQ(Regions.m_Count, 1);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_U0, 0.0f);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_V0, 0.1f);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_U1, 0.7f);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_V1, 0.5f);
+}
+
+TEST_F(CGraphicsCommandBatchTest, DirectTextureReadForcesFullBlurEvenBetweenPanelDraws)
+{
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass{}));
+	m_Buffer.EndBackdropCommands();
+	m_Buffer.UseBackdropRegion({0.1f, 0.2f, 0.3f, 0.4f});
+	m_Buffer.UseBackdropCommands();
+	m_Buffer.UseBackdropRegion({0.7f, 0.8f, 0.9f, 1.0f});
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *>(m_Buffer.Head())->m_Regions.m_Count, 0);
+}
+
 TEST_F(CGraphicsCommandBatchTest, UnusedBackdropLeavesWorldAndHudInOrder)
 {
 	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_Clear{}));
