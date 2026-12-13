@@ -1491,13 +1491,11 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		const float RoiY1 = (MaskRect.y - ScreenY0) * PixelScaleY;
 		const float RoiX2 = (MaskRect.x + MaskRect.w - ScreenX0) * PixelScaleX;
 		const float RoiY2 = (MaskRect.y + MaskRect.h - ScreenY0) * PixelScaleY;
-		// 子矩形目标直接按物理像素从上向下存入纹理（blit dstOffsets 顶部翻转），
-		// 与全屏路径的约定一致（不取 1-v）：U/V 均为相对框物理矩形的比例。
 		DrawParams.SetTextureCoordinates(
 			(RoiX1 - pCoveringBox->m_X) / pCoveringBox->m_W,
-			(RoiY1 - pCoveringBox->m_Y) / pCoveringBox->m_H,
+			1.0f - (RoiY1 - pCoveringBox->m_Y) / pCoveringBox->m_H,
 			(RoiX2 - pCoveringBox->m_X) / pCoveringBox->m_W,
-			(RoiY2 - pCoveringBox->m_Y) / pCoveringBox->m_H);
+			1.0f - (RoiY2 - pCoveringBox->m_Y) / pCoveringBox->m_H);
 	}
 	else if(UseRoiUV)
 	{
