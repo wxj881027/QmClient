@@ -5853,6 +5853,7 @@ void CClient::Run()
 		}
 
 		// update input
+		m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::INPUT);
 		{
 			bool QuitRequested = std::exchange(m_QuitRequestedWhileLoading, false);
 			if(PerfEnabled)
@@ -5951,6 +5952,7 @@ void CClient::Run()
 				m_EditorActive = false;
 			}
 
+			m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::CLIENT_UPDATE);
 			double ClientUpdateMs = 0.0;
 			if(PerfEnabled)
 			{
@@ -5999,6 +6001,7 @@ void CClient::Run()
 			}
 			int64_t Now = time_get();
 
+			m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::RENDER_PREPARE);
 			bool IsRenderActive = (g_Config.m_GfxBackgroundRender || m_pGraphics->WindowOpen());
 
 			bool AsyncRenderOld = g_Config.m_GfxAsyncRenderOld;
@@ -6171,6 +6174,7 @@ void CClient::Run()
 					m_VideoOffscreenFailed = false;
 				}
 #endif
+				m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::FRAME_RENDER);
 				double FrameRenderMs = 0.0;
 				if(PerfEnabled)
 				{
@@ -6251,6 +6255,7 @@ void CClient::Run()
 						}
 						}
 				}
+				m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::GRAPHICS_SWAP);
 				if(PerfEnabled)
 				{
 					CPerfTimer StageTimer;
@@ -6266,6 +6271,7 @@ void CClient::Run()
 					m_pGraphics->Swap();
 					MainThreadSwapMs = StageTimer.ElapsedMs();
 				}
+				m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::FRAME_END);
 				// 合影截图：TakeScreenshot 请求已在 Swap 之前提交，由本帧的 ScreenshotDirect
 				// 消费；这里只负责撤掉合成快照，避免假角色留在之后的正常渲染里。
 				if(m_PoseScreenshotHandled)
@@ -6437,6 +6443,7 @@ void CClient::Run()
 #endif
 		}
 
+		m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::FRAME_END);
 		AutoScreenshot_Cleanup();
 		AutoStatScreenshot_Cleanup();
 		AutoCSV_Cleanup();
@@ -6466,6 +6473,7 @@ void CClient::Run()
 #endif
 		)
 		{
+			m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::IDLE_WAIT);
 			const int64_t EffectiveWakeTime =
 #if defined(CONF_PLATFORM_HARMONYOS)
 				QmHarmonyUnlimitedLoop ? time_get() + time_freq() / 1000 :
@@ -6508,6 +6516,7 @@ void CClient::Run()
 		m_GlobalTime = (time_get() - m_GlobalStartTime) / (float)time_freq();
 	}
 
+	m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::SHUTDOWN);
 	const QmCrashContext::CPhaseScope ShutdownPhase(QmCrashContext::EPhase::SHUTDOWN);
 	GameClient()->RenderShutdownMessage();
 	DisconnectInternal();
@@ -8606,6 +8615,12 @@ void CClient::UpdateHangHeartbeat()
 #endif
 	QmHangDiagnostics::SSnapshot Info;
 	Info.m_State = m_State;
+#if defined(CONF_FAMILY_WINDOWS)
+	Info.m_MainThreadId = GetCurrentThreadId();
+#endif
+	Info.m_SmtcEnabled = g_Config.m_QmSmtcEnable != 0;
+	Info.m_LyricsEnabled = g_Config.m_QmLyricsEnable != 0;
+	str_copy(Info.m_aConfiguredBackend, g_Config.m_GfxBackend);
 	str_copy(Info.m_aCurrentMap, m_aCurrentMap);
 	const NETADDR *pAddr = ServerAddress();
 	if(!pAddr || pAddr->type == NETTYPE_INVALID)
@@ -8668,6 +8683,14 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 		str_format(aBuf, sizeof(aBuf), "No heartbeat duration: %.1f seconds\n", SecondsSinceHeartbeat);
 		io_write(File, aBuf, str_length(aBuf));
 
+		str_format(aBuf, sizeof(aBuf), "Last main loop stage: %s\nConfigured graphics backend: %s\nSMTC enabled: %d\nLyrics enabled: %d\n",
+			QmHangDiagnostics::MainStageName(Snapshot.m_Stage), Snapshot.m_aConfiguredBackend, Snapshot.m_SmtcEnabled, Snapshot.m_LyricsEnabled);
+		io_write(File, aBuf, str_length(aBuf));
+#if defined(CONF_FAMILY_WINDOWS)
+		str_format(aBuf, sizeof(aBuf), "Main thread ID: %lu\n", Snapshot.m_MainThreadId);
+		io_write(File, aBuf, str_length(aBuf));
+#endif
+
 		str_format(aBuf, sizeof(aBuf), "Heartbeat clock: now=%lld, last=%lld, delta=%lld\n", (long long)Now, (long long)LastHeartbeat, (long long)(Now - LastHeartbeat));
 		io_write(File, aBuf, str_length(aBuf));
 
@@ -8701,6 +8724,7 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 	str_format(aDumpPath, sizeof(aDumpPath), "%s/%s", m_aHangDumpDir, aDumpFilename);
 	fs_makedir_rec_for(aDumpPath);
 	const auto DumpResult = QmHangDiagnostics::WriteDump(aDumpPath);
+	const bool Appended = QmHangDiagnostics::AppendDumpResult(aReportPath, aDumpPath, DumpResult);
 	if(!DumpResult.Written())
 	{
 		try
@@ -8710,10 +8734,10 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 		}
 		catch(...)
 		{
-			// 附加错误说明分配失败后，仍继续追加原始结果和尝试报告器。
+			// 日志说明分配失败后仍继续尝试报告器。
 		}
 	}
-	if(!QmHangDiagnostics::AppendDumpResult(aReportPath, aDumpPath, DumpResult))
+	if(!Appended)
 		log_warn("hang", "failed to append minidump result to '%s': status=%s stage=%s error=%lu dump='%s'", aReportPath,
 			DumpResult.Written() ? "written" : "failed", QmHangDiagnostics::DumpStageName(DumpResult.m_Stage), DumpResult.m_Error, aDumpPath);
 #endif
@@ -9364,6 +9388,10 @@ int main(int argc, const char **argv)
 	// 仅接收两个十进制句柄。等待进程不初始化 COM、SDL、配置和游戏，也不会再启动监视器。
 	if(argc >= 2 && str_comp(argv[1], "--qm-crash-monitor") == 0)
 		return argc == 4 ? QmCrashMonitor::Run(argv[2], argv[3]) : 2;
+#endif
+#if defined(CONF_FAMILY_WINDOWS)
+	if(const auto Result = QmHangDiagnostics::RunDumpWorker(argc, argv))
+		return *Result;
 #endif
 	const int64_t MainStart = time_get();
 

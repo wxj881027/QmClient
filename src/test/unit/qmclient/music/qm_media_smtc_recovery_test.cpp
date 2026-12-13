@@ -142,6 +142,88 @@ TEST(QmMediaSmtcRecovery, MetadataGraceAlsoExpiresAfterAWait)
 	EXPECT_FALSE(Recovery.KeepCachedAfterFailure(Now + 2s));
 }
 
+TEST(QmMediaSmtcRecovery, PlaybackEventsCoalesceWithoutLosingAMetadataChangeOrPostponingIt)
+{
+	using namespace SystemMediaControls;
+	CSmtcRefreshSchedule Schedule;
+	const TSmtcTime Now{};
+	EXPECT_FALSE(Schedule.BeginRefresh(Now));
+	EXPECT_TRUE(Schedule.NotifyEvent(false));
+	const auto Due = Schedule.NextRefresh(Now + 1s);
+	EXPECT_GT(Due, Now);
+	EXPECT_LT(Due, Now + 1s);
+	for(int i = 0; i < 1000; ++i)
+		EXPECT_FALSE(Schedule.NotifyEvent(i == 4));
+	EXPECT_EQ(Schedule.NextRefresh(Now + 1s), Due);
+	EXPECT_TRUE(Schedule.BeginRefresh(Due));
+	EXPECT_FALSE(Schedule.HasMediaPropertiesChange());
+	EXPECT_EQ(Schedule.NextRefresh(Now + 1s), Now + 1s);
+}
+
+TEST(QmMediaSmtcRecovery, CommandsAndEarlierPollsBypassPlaybackEventDelay)
+{
+	using namespace SystemMediaControls;
+	CSmtcRefreshSchedule Schedule;
+	const TSmtcTime Now{};
+	Schedule.BeginRefresh(Now);
+	Schedule.NotifyEvent(true);
+	EXPECT_EQ(Schedule.NextRefresh(Now + 1ms), Now + 1ms);
+	Schedule.NotifyImmediate(false);
+	Schedule.NotifyEvent(false);
+	EXPECT_LE(Schedule.NextRefresh(Now + 1s), Now);
+	EXPECT_TRUE(Schedule.BeginRefresh(Now));
+}
+
+TEST(QmMediaSmtcRecovery, InterruptedCoverReadsBackOffButANewTrackCanStartImmediately)
+{
+	using namespace SystemMediaControls;
+	const TSmtcTime Now{};
+	CAlbumArtRefresh Refresh;
+	ASSERT_TRUE(Refresh.BeginTrack({1, {"First", "", ""}}, Now));
+	Refresh.DeferProbe(Now);
+	Refresh.RequestProbe(Now + 1ms);
+	EXPECT_FALSE(Refresh.ProbeDue(Now + 1ms));
+	EXPECT_LE(Refresh.NextProbe(), Now + 1s);
+	ASSERT_TRUE(Refresh.BeginTrack({1, {"Second", "", ""}}, Now + 2ms));
+	EXPECT_TRUE(Refresh.ProbeDue(Now + 2ms));
+}
+
+TEST(QmMediaSmtcRecovery, RepeatedSameTrackNotificationsDoNotContinuouslyDecodeTheCover)
+{
+	using namespace SystemMediaControls;
+	const TSmtcTime Now{};
+	CAlbumArtRefresh Refresh;
+	Refresh.BeginTrack({1, {"Track", "", ""}}, Now);
+	ASSERT_EQ(Refresh.FinishProbe(Now, SAlbumArtFingerprint{16, 123}), EAlbumArtProbeResult::PUBLISH);
+	Refresh.RequestProbe(Now + 200ms);
+	EXPECT_FALSE(Refresh.ProbeDue(Now + 200ms));
+	EXPECT_LE(Refresh.NextProbe(), Now + 1s);
+	Refresh.RequestProbe(Now + 250ms, true);
+	EXPECT_TRUE(Refresh.ProbeDue(Now + 250ms));
+}
+
+TEST(QmMediaSmtcRecovery, FailedUploadCannotTriggerAnImmediateDecodeLoop)
+{
+	using namespace SystemMediaControls;
+	const TSmtcTime Now{};
+	CAlbumArtRefresh Refresh;
+	Refresh.BeginTrack({1, {"Track", "", ""}}, Now);
+	ASSERT_EQ(Refresh.FinishProbe(Now, SAlbumArtFingerprint{16, 123}), EAlbumArtProbeResult::PUBLISH);
+	Refresh.RequestProbe(Now, true);
+	EXPECT_FALSE(Refresh.ProbeDue(Now));
+	EXPECT_TRUE(Refresh.ProbeDue(Now + 200ms));
+}
+
+TEST(QmMediaSmtcRecovery, SourcePixelBudgetAppliesBeforeScalingWithoutOverflow)
+{
+	using SystemMediaControls::AlbumArtSourceFitsBudget;
+	EXPECT_TRUE(AlbumArtSourceFitsBudget(4096, 4096));
+	EXPECT_TRUE(AlbumArtSourceFitsBudget(1920, 1080));
+	EXPECT_FALSE(AlbumArtSourceFitsBudget(0, 1080));
+	EXPECT_FALSE(AlbumArtSourceFitsBudget(4096, 4097));
+	EXPECT_FALSE(AlbumArtSourceFitsBudget(65536, 65536));
+}
+
 TEST(QmMediaSmtcRecovery, MissingThumbnailRetriesAndCanArriveLate)
 {
 	using namespace SystemMediaControls;

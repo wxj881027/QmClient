@@ -90,6 +90,26 @@ namespace
 
 std::optional<int> QmCrashdumpProcessProbe(int argc, const char **ppArgv)
 {
+#if defined(CONF_FAMILY_WINDOWS)
+	// 只在测试进程中模拟采集器未写任何数据就退出、或长时间无响应。
+	if(argc == 4 && str_comp(ppArgv[1], "--qm-hang-dump-worker") == 0)
+	{
+		char aMode[16]{};
+		const DWORD Length = GetEnvironmentVariableA("QM_TEST_HANG_WORKER", aMode, sizeof(aMode));
+		if(Length > 0 && Length < sizeof(aMode))
+		{
+			if(str_comp(aMode, "empty") == 0)
+				return 0;
+			if(str_comp(aMode, "stall") == 0)
+			{
+				Sleep(12000);
+				return 0;
+			}
+		}
+	}
+	if(const auto Result = QmHangDiagnostics::RunDumpWorker(argc, ppArgv))
+		return Result;
+#endif
 	if(argc < 2 || str_comp(ppArgv[1], "--qm-test-crashdump") != 0)
 		return std::nullopt;
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
@@ -104,8 +124,12 @@ std::optional<int> QmCrashdumpProcessProbe(int argc, const char **ppArgv)
 	const bool HangDumpFlush = str_comp(ppArgv[2], "hangdump-flush-failure") == 0;
 	const bool HangDumpClose = str_comp(ppArgv[2], "hangdump-close-failure") == 0;
 	const bool HangDumpBoth = str_comp(ppArgv[2], "hangdump-both-failure") == 0;
-	if(HangDumpNative || HangDumpFlush || HangDumpClose || HangDumpBoth)
+	const bool HangDumpEmpty = str_comp(ppArgv[2], "hangdump-empty") == 0;
+	const bool HangDumpStall = str_comp(ppArgv[2], "hangdump-stall") == 0;
+	if(HangDumpNative || HangDumpFlush || HangDumpClose || HangDumpBoth || HangDumpEmpty || HangDumpStall)
 	{
+		if((HangDumpEmpty || HangDumpStall) && !SetEnvironmentVariableA("QM_TEST_HANG_WORKER", HangDumpEmpty ? "empty" : "stall"))
+			return 4;
 		SetErrorMode(SEM_NOGPFAULTERRORBOX | SEM_FAILCRITICALERRORS);
 		crash_output::SWindowsFileOperations Operations;
 		Operations.m_pfnClose = CloseHangDumpFile;
@@ -114,7 +138,7 @@ std::optional<int> QmCrashdumpProcessProbe(int argc, const char **ppArgv)
 		gs_HangDumpCloseCalls = 0;
 		gs_HangDumpFailClose = HangDumpClose || HangDumpBoth;
 		const auto Result = QmHangDiagnostics::WriteDump(ppArgv[3], nullptr, &Operations);
-		std::printf("hangdump stage=%s error=%lu written=%d closes=%d\n", QmHangDiagnostics::DumpStageName(Result.m_Stage), Result.m_Error, Result.Written() ? 1 : 0, gs_HangDumpCloseCalls);
+		std::printf("hangdump stage=%s error=%lu written=%d closes=%d thread=%lu\n", QmHangDiagnostics::DumpStageName(Result.m_Stage), Result.m_Error, Result.Written() ? 1 : 0, gs_HangDumpCloseCalls, GetCurrentThreadId());
 		return 0;
 	}
 	const bool Recovered = str_comp(ppArgv[2], "recovered") == 0;
