@@ -301,8 +301,43 @@ def scenario_hangdump_publishes_after_complete_native_output(binary: Path, direc
 	result = run_probe(binary, directory, "hangdump-native", dump)
 	check_hangdump_result(result, "complete", 0, True, 1)
 	require_native_dump(dump)
+	# 转储必须包含发起请求的线程，避免误采集辅助进程自己。
+	thread_id = int(result.stdout.split(b"thread=")[1].strip())
+	with dump.open("rb") as file:
+		file.seek(8)
+		stream_count, directory_rva = struct.unpack("<II", file.read(8))
+		for index in range(stream_count):
+			file.seek(directory_rva + 12 * index)
+			stream_type, size, rva = struct.unpack("<III", file.read(12))
+			if stream_type != 3:  # ThreadListStream
+				continue
+			file.seek(rva)
+			count = struct.unpack("<I", file.read(4))[0]
+			if size < 4 + count * 48:
+				raise AssertionError("truncated minidump thread list")
+			threads = struct.iter_unpack("<I44x", file.read(count * 48))
+			if (thread_id,) not in threads:
+				raise AssertionError("hang dump does not include the calling process thread")
+			break
+		else:
+			raise AssertionError("hang dump has no thread list")
 	if Path(str(dump) + ".tmp").exists():
 		raise AssertionError("successful hang dump publication retained the candidate")
+
+
+def scenario_hangdump_empty_worker_output_is_never_published(binary: Path, directory: Path) -> None:
+	_, _, dump, _ = paths(directory)
+	dump.write_bytes(b"previous dump")
+	check_hangdump_result(run_probe(binary, directory, "hangdump-empty", dump), "write_dump", 13, False, 1)
+	if dump.read_bytes() != b"previous dump":
+		raise AssertionError("empty output replaced the previous hang dump")
+
+
+def scenario_hangdump_stalled_worker_times_out(binary: Path, directory: Path) -> None:
+	_, _, dump, _ = paths(directory)
+	check_hangdump_result(run_probe(binary, directory, "hangdump-stall", dump), "wait_worker", 1460, False, 1)
+	if dump.exists():
+		raise AssertionError("timeout published an incomplete dump")
 
 
 def scenario_hangdump_candidate_open_failure_preserves_old_dump(binary: Path, directory: Path) -> None:
@@ -346,6 +381,8 @@ def scenario_hangdump_first_error_survives_later_close_failure(binary: Path, dir
 
 SCENARIOS = {
 	"hangdump_complete": scenario_hangdump_publishes_after_complete_native_output,
+	"hangdump_empty": scenario_hangdump_empty_worker_output_is_never_published,
+	"hangdump_stall": scenario_hangdump_stalled_worker_times_out,
 	"hangdump_candidate_failure": scenario_hangdump_candidate_open_failure_preserves_old_dump,
 	"hangdump_publish_failure": scenario_hangdump_publish_failure_preserves_target_and_candidate,
 	"hangdump_flush_failure": scenario_hangdump_flush_feedback_failure_preserves_old_dump,

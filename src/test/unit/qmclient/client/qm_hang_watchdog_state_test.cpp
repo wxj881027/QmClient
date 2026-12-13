@@ -59,6 +59,22 @@ TEST(QmHangWatchdogState, FreshHeartbeatPreventsClaimingPreviousTimeout)
 	EXPECT_STREQ(Snapshot->m_aServerAddr, "127.0.0.1:8303");
 }
 
+TEST(QmHangWatchdogState, StageUpdatesDoNotExtendTheDeadlineOrChangeAClaimedReport)
+{
+	using namespace QmHangDiagnostics;
+	CSnapshotStore Store;
+	Store.StartWatchdog();
+	PublishHeartbeat(Store, 10, IClient::STATE_ONLINE, "map", "server");
+	Store.MarkStage(EMainStage::CLIENT_UPDATE);
+	Store.MarkStage(EMainStage::GRAPHICS_SWAP);
+	const auto Snapshot = Store.TryClaimReport(20, 10);
+	ASSERT_TRUE(Snapshot.has_value());
+	PublishHeartbeat(Store, 21, IClient::STATE_OFFLINE, "", "unknown");
+	EXPECT_EQ(Snapshot->m_LastHeartbeat, 10);
+	EXPECT_STREQ(MainStageName(Snapshot->m_Stage), "graphics_swap");
+	EXPECT_EQ(Store.Read().m_Stage, EMainStage::HEARTBEAT);
+}
+
 TEST(QmHangWatchdogState, ClaimedSnapshotSurvivesTwoLaterHeartbeatUpdates)
 {
 	QmHangDiagnostics::CSnapshotStore State;
