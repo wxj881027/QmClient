@@ -107,3 +107,27 @@ TEST_F(CSkinResizePlan, NativeResizeCanRetryAfterTheBoundaryKeptTheOriginalImage
 	EXPECT_GT(m_Plan.m_Body.m_MaxWidth, 0);
 	EXPECT_GT(m_Plan.m_Feet.m_MaxHeight, 0);
 }
+
+TEST_F(CSkinResizePlan, HandCenterIncludesOutlineAndIgnoresFaintPadding)
+{
+	Prepare(8, 8);
+	std::memset(m_Image.m_pData, 0, m_Image.DataSize());
+	m_Image.m_pData[3] = 16;
+	m_Image.m_pData[(4 * 8 + 4) * 4 + 3] = 255;
+	CImageInfo Outline = m_Image.DeepCopy();
+	ASSERT_NE(Outline.m_pData, nullptr);
+	Outline.m_pData[(5 * 8 + 7) * 4 + 3] = 255;
+	const auto Hand = CSkins::MeasureHand(m_Image, Outline);
+	Outline.Free();
+	EXPECT_FLOAT_EQ(Hand.m_Diameter, 0.5f);
+	EXPECT_EQ(Hand.m_CenterOffset, vec2(0.25f, 0.125f));
+}
+
+TEST_F(CSkinResizePlan, EmptyPalmDoesNotInventAContactPoint)
+{
+	Prepare(4, 4);
+	std::memset(m_Image.m_pData, 0, m_Image.DataSize());
+	const auto Hand = CSkins::MeasureHand(m_Image, CImageInfo{});
+	EXPECT_EQ(Hand.m_CenterOffset, vec2(0, 0));
+	EXPECT_EQ(Hand.m_Diameter, 0.0f);
+}

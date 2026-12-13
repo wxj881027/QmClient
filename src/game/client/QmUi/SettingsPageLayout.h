@@ -1109,12 +1109,12 @@ inline float ResolveQmHudPlayerStatsHeight(const SSettingsContentMetrics &Metric
 	return (EmbeddedProgress ? 6.0f : 10.0f) * Metrics.m_RowStep - Metrics.m_LineSpacing;
 }
 
-inline float ResolveQmHudInputOverlayHeight(const SSettingsContentMetrics &Metrics, const bool Enabled)
+inline float ResolveQmHudInputOverlayHeight(const SSettingsContentMetrics &Metrics, const bool Enabled, const bool Bongo = false)
 {
 	if(!Enabled)
 		return Metrics.m_LineHeight;
-	// 八个基本控件，加字号、颜色、标签和外观恢复；实际页面优先使用内容探针。
-	return 12.0f * Metrics.m_RowStep;
+	// 桌宠共用一个整体大小，普通布局分开设置键鼠大小。
+	return (Bongo ? 12.0f : 13.0f) * Metrics.m_RowStep;
 }
 
 inline float ResolveQmHudDummyMiniViewHeight(const SSettingsContentMetrics &Metrics, const bool Expanded)

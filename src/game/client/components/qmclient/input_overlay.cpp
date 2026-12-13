@@ -141,6 +141,8 @@ void CInputOverlay::OnInit()
 
 void CInputOverlay::OnShutdown()
 {
+	m_Bongo.reset();
+	m_BongoTexture.reset();
 	m_pFileTimeJob.reset();
 	m_vObsLayouts.clear();
 }
@@ -153,10 +155,14 @@ void CInputOverlay::OnWindowResize()
 
 bool CInputOverlay::HasCountingFocus() const
 {
+	return g_Config.m_QmInputOverlay && g_Config.m_QmInputOverlayKeyCounts && HasGameplayFocus();
+}
+
+bool CInputOverlay::HasGameplayFocus() const
+{
 	IEngineGraphics *pEngineGraphics = Kernel()->RequestInterface<IEngineGraphics>();
 	const bool WindowActive = pEngineGraphics == nullptr || pEngineGraphics->WindowActive() != 0;
-	return g_Config.m_QmInputOverlay && g_Config.m_QmInputOverlayKeyCounts &&
-	       Client()->State() == IClient::STATE_ONLINE && WindowActive && !g_Config.m_ClEditor &&
+	return Client()->State() == IClient::STATE_ONLINE && WindowActive && !g_Config.m_ClEditor &&
 	       !GameClient()->m_Menus.IsActive() && !GameClient()->m_Chat.IsActive() && !GameClient()->m_GameConsole.IsActive() &&
 	       !GameClient()->m_HudEditor.IsActive() && !GameClient()->m_Spectator.IsActive() && !GameClient()->m_KeyBinder.IsActive() &&
 	       !GameClient()->m_BindWheel.IsActive() && !GameClient()->m_PieMenu.IsActive() && !GameClient()->m_Emoticon.IsActive() &&
@@ -169,7 +175,9 @@ void CInputOverlay::ObservePhysicalInput(const IInput::CEvent &Event, bool HadCo
 	if(Enabled && (Event.m_Flags & IInput::FLAG_PRESS))
 	{
 		// 只统计当前布局声明的键，不让尚未显示的键在后台累计。
-		if(m_ConfigMode == EConfigMode::VECTOR)
+		if(g_Config.m_QmInputOverlayBongo && (!m_BongoTexture || CTeeRenderInfo::IsDrawableTexture(m_BongoTexture->Handle())))
+			Enabled = QmInputOverlay::Bongo::HasKey(Event.m_Key);
+		else if(m_ConfigMode == EConfigMode::VECTOR)
 			Enabled = std::any_of(m_vElements.begin(), m_vElements.end(), [&](const SElement &Element) {
 				return (Element.m_InputKind == EInputKind::KEY && Element.m_Key == Event.m_Key) ||
 				       (Element.m_InputKind == EInputKind::MOUSE && Element.m_MouseButton > 0 && QmInputOverlay::NativeMouseButtonKey(Element.m_MouseButton) == Event.m_Key);
@@ -212,15 +220,59 @@ void CInputOverlay::RenderKeyCount(int Key, const CUIRect &Rect, float Opacity)
 	TextRender()->TextOutlineColor(PreviousOutline);
 }
 
+void CInputOverlay::UpdateBongoInput()
+{
+	using namespace QmInputOverlay::Bongo;
+	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const auto *pRecorded = Demo ? GameClient()->DemoInputPlaybackState() : nullptr;
+	CBongoAnimation::SInput Frame;
+	vec2 Aim(0, 0);
+	if(pRecorded)
+	{
+		Aim = vec2(pRecorded->m_TargetX, pRecorded->m_TargetY);
+		for(size_t i = 0; i < std::size(s_aKeycaps); ++i)
+			Frame.m_aKeys[i] = DemoInputKeyIsPressed(pRecorded, s_aKeycaps[i].m_Key);
+		for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
+			Frame.m_aButtons[i] = DemoInputKeyIsPressed(pRecorded, s_aMouseButtons[i].DemoKey());
+		Frame.m_Wheel = m_Bongo->m_WheelSequence != pRecorded->m_WheelSequence && pRecorded->m_WheelMask != 0;
+		m_Bongo->m_WheelSequence = pRecorded->m_WheelSequence;
+	}
+	else if(!Demo && HasGameplayFocus())
+	{
+		// 只读取本帧输入，单帧内完成的轻敲也要落到键帽上。
+		Aim = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
+		for(size_t i = 0; i < std::size(s_aKeycaps); ++i)
+		{
+			const int Key = s_aKeycaps[i].m_Key;
+			Frame.m_aKeys[i] = Input()->KeyIsPressed(Key) || Input()->KeyPress(Key);
+		}
+		for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
+		{
+			const auto &Button = s_aMouseButtons[i];
+			Frame.m_aButtons[i] = Input()->NativeMousePressed(Button.m_NativeButton) || Input()->KeyPress(Button.m_Key);
+		}
+		Frame.m_Wheel = Input()->KeyPress(KEY_MOUSE_WHEEL_UP) || Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
+				Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) || Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
+	}
+	m_Bongo->Advance(Frame, ResolveAim(Aim, GameClient()->m_Controls.GetMaxMouseDistance()), QmUiRenderDeltaSeconds(Client()->RenderFrameTime()), g_Config.m_QmUiMotionLevel);
+}
+
 void CInputOverlay::OnRender()
 {
-	if(!g_Config.m_QmInputOverlay)
+	if(!g_Config.m_QmInputOverlay || !g_Config.m_QmInputOverlayBongo)
+	{
+		m_Bongo.reset();
+		m_BongoTexture.reset();
+	}
+	if(!g_Config.m_QmInputOverlay ||
+		(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK) ||
+		GameClient()->m_Menus.IsActive() || GameClient()->m_Scoreboard.IsActive())
+	{
+		m_Bongo.reset();
 		return;
-	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-		return;
-	if(GameClient()->m_Menus.IsActive())
-		return;
-	if(GameClient()->m_Scoreboard.IsActive())
+	}
+
+	if(g_Config.m_QmInputOverlayBongo && RenderBongo())
 		return;
 
 	if(!m_ConfigLoaded)

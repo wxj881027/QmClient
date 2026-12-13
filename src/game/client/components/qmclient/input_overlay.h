@@ -2,6 +2,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_OVERLAY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_OVERLAY_H
 
+#include "input_overlay_bongo.h"
+
 #include <base/color.h>
 #include <base/vmath.h>
 
@@ -188,8 +190,12 @@ public:
 	void OnRender() override;
 	void OnShutdown() override;
 	void OnWindowResize() override;
-	void OnReset() override { m_KeyCounts.ReleaseKeys(); }
-	void OnRelease() override { m_KeyCounts.ReleaseKeys(); }
+	void OnReset() override { OnRelease(); }
+	void OnRelease() override
+	{
+		m_KeyCounts.ReleaseKeys();
+		m_Bongo.reset();
+	}
 	bool HasCountingFocus() const;
 	void ObservePhysicalInput(const IInput::CEvent &Event, bool HadCountingFocus);
 	void ResetKeyCounts() { m_KeyCounts.ResetCounts(); }
@@ -333,8 +339,13 @@ private:
 	int DetectObsPressedOffset(const CImageInfo &Image, const std::vector<SObsElement> &Elements) const;
 
 	bool IsActiveInput(const SElement &Element) const;
+	bool HasGameplayFocus() const;
+	bool RenderBongo();
+	void UpdateBongoInput();
 	void RenderKeyCount(int Key, const CUIRect &Rect, float Opacity);
 
+	std::optional<QmInputOverlay::CObsLayoutTexture> m_BongoTexture;
+	std::optional<QmInputOverlay::Bongo::CBongoAnimation> m_Bongo;
 	QmInputOverlay::CKeyPressCounter m_KeyCounts;
 	EConfigMode m_ConfigMode = EConfigMode::VECTOR;
 	std::vector<SElement> m_vElements;

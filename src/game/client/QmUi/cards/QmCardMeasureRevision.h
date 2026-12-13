@@ -78,7 +78,7 @@ namespace qm_card_catalog
 		case EQmModuleId::Coords: return g_Config.m_QmSpeedupReverseHint ? 1u : 0u;
 		case EQmModuleId::Ime: return (g_Config.m_QmNewIme != 0 ? 1u : 0u) | (g_Config.m_QmImeAutoManage != 0 ? 2u : 0u);
 		case EQmModuleId::PlayerStats: return (g_Config.m_QmPlayerStatsMapProgress ? 1u : 0u) | (static_cast<uint64_t>(g_Config.m_QmPlayerStatsMapProgressStyle) << 1);
-		case EQmModuleId::InputOverlay: return g_Config.m_QmInputOverlay ? 1u : 0u;
+		case EQmModuleId::InputOverlay: return g_Config.m_QmInputOverlay ? (g_Config.m_QmInputOverlayBongo ? 2u : 1u) : 0u;
 		case EQmModuleId::Console: return static_cast<uint64_t>(g_Config.m_QmConsoleFontSize) | (static_cast<uint64_t>(QmConsoleAppearance::IsCustomScheme(g_Config.m_QmConsoleColorScheme)) << 8);
 		case EQmModuleId::HudNotifications:
 		{

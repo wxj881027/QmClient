@@ -4,7 +4,13 @@ A keyboard and mouse texture overlaid on the game view, lighting up with real ke
 
 ## In game
 
-Pressed keys switch to their pressed state on the texture. It draws both online and in replays, and hides while a menu or the scoreboard is open. The layout is read from `input_overlay.json` (OBS style), the file is checked for changes every 0.5 seconds and reloaded immediately; if parsing fails, the last working layout stays in use.
+The overlay appears online and in replays. Opening a menu or the scoreboard hides it. The regular layout checks `input_overlay.json` for changes every 0.5 seconds and keeps the last working layout if parsing fails.
+
+## Bongo Tee
+
+Turn on "Show inputs", then enable "Bongo Tee". This option is off by default. Your Tee sits behind a white desk, looks toward the crosshair and operates the keyboard and mouse. Switching to your dummy changes both the skin and the aim direction. Replays use recorded inputs.
+
+Use "Size" to scale the whole desk, or drag it and scroll in the HUD editor. The editor saves each layout separately. Turn off Bongo Tee to return to the regular keyboard and mouse. With key press counts enabled, the desk only labels keys you have pressed.
 
 ## How to tune it
 

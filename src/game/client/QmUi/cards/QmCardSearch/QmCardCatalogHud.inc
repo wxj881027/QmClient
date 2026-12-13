@@ -241,6 +241,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_input_overlay[] = {
+		{Localizable("Bongo Tee"), nullptr, "BongoCat Bongo Cat 邦戈猫 键盘猫 键鼠桌宠"},
 		{Localizable("Horizontal position"), nullptr, "水平位置"},
 		{Localizable("Key press count color"), nullptr, "按键计数颜色"},
 		{Localizable("Key press count font size"), nullptr, "按键计数字号"},
@@ -250,8 +251,11 @@ namespace
 		{Localizable("Opacity"), nullptr, "不透明度"},
 		{Localizable("Show inputs"), nullptr, "显示按键 按键回显 键鼠叠加"},
 		{Localizable("Show key press counts"), nullptr, "显示按键累计次数"},
+		{Localizable("Size"), nullptr, "桌宠大小"},
 		{Localizable("Vertical position"), nullptr, "垂直位置"},
 		{nullptr, "qm_input_overlay", nullptr},
+		{nullptr, "qm_input_overlay_bongo", nullptr},
+		{nullptr, "qm_input_overlay_bongo_scale", nullptr},
 		{nullptr, "qm_input_overlay_count_color", nullptr},
 		{nullptr, "qm_input_overlay_count_label", nullptr},
 		{nullptr, "qm_input_overlay_count_size", nullptr},
