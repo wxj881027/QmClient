@@ -7764,8 +7764,11 @@ void CGameClient::UpdatePrediction()
 				GameTeam, IsLocal, false);
 		}
 
-	for(const CSnapEntities &EntData : SnapEntities())
-		m_GameWorld.NetObjAdd(EntData.m_Item.m_Id, EntData.m_Item.m_Type, EntData.m_Item.m_pData, EntData.m_pDataEx);
+	{
+		CGameWorld::CProjectileIndex Projectiles(m_GameWorld, SnapEntities().size());
+		for(const CSnapEntities &EntData : SnapEntities())
+			m_GameWorld.NetObjAdd(EntData.m_Item.m_Id, EntData.m_Item.m_Type, EntData.m_Item.m_pData, EntData.m_pDataEx, &Projectiles);
+	}
 
 	if(m_GameWorld.NetObjEnd())
 		return;

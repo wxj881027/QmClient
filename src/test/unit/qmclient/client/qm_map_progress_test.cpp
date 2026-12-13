@@ -481,3 +481,33 @@ TEST(QmGoresRelativeProgress, DisplayModeAndHudEditorTokenRoundTrip)
 	EXPECT_STREQ(pToken, "gores_relative_progress");
 	EXPECT_EQ(QmHudEditor::ElementFromToken(pToken), static_cast<int>(EHudEditorElement::GoresRelativeProgress));
 }
+
+TEST(QmMapProgress, SparseScanKeepsDefaultAirAcrossUnwrittenRowsAndRestarts)
+{
+	constexpr int Width = 2101;
+	QmMapProgress::CMap Map(Width, 1);
+	Map.SetTile(4, QmMapProgress::MakeTile(TILE_FINISH));
+	Map.SetTile(0, QmMapProgress::MakeTile(TILE_START));
+	EXPECT_FALSE(Map.Tile(Width - 1).Blocked());
+	Map.FinalizeStep(5);
+	ASSERT_FALSE(Map.Finalized());
+	Map.Finalize();
+	ASSERT_TRUE(Map.Ready());
+
+	QmMapProgress::CField Field;
+	Field.Start(Map, 0);
+	Field.Step(Map, Width);
+	ASSERT_TRUE(Field.Settled(Width - 1));
+	EXPECT_EQ(Field.Length(Width - 1), Width - 5);
+	Field.Start(Map, 1);
+	EXPECT_FALSE(Field.Settled(Width - 1));
+	EXPECT_EQ(Field.Next(Width - 1), -1);
+	Field.Step(Map, 8);
+	EXPECT_TRUE(Field.Settled(4));
+	EXPECT_EQ(Field.Length(Width - 1), -1);
+	Field.Step(Map, Width);
+	std::vector<int> vRoute;
+	ASSERT_TRUE(Field.BuildRoute(Width - 1, vRoute));
+	EXPECT_EQ(vRoute.size(), (size_t)Width - 4);
+	EXPECT_EQ(vRoute.back(), 4);
+}

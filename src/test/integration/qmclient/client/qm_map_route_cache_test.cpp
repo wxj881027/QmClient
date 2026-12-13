@@ -131,3 +131,27 @@ TEST(QmMapRouteCache, EnteringATimeCheckpointRefreshesTheSegmentAtTheSameTile)
 	EXPECT_EQ(Cache.QueryVisible({-1.0f, -1.0f, 7.0f, 1.0f}).size(), 4u);
 	EXPECT_EQ(Cache.Point(1), vec2(4.0f, 0.0f));
 }
+
+TEST(QmMapRouteCache, ExpansionBeyondTheSettledOriginKeepsDottedRouteCached)
+{
+	QmMapProgress::CMap Map(4096, 1);
+	Map.SetTile(0, QmMapProgress::MakeTile(TILE_START));
+	Map.SetTile(2, QmMapProgress::MakeTile(TILE_FINISH));
+	Map.Finalize();
+	QmMapProgress::CPlayer Player;
+	CQmRouteRenderCache Cache;
+	int Builds = 0;
+	Player.Update(Map, 0, 0, 8);
+	ASSERT_TRUE(PublishRoute(Cache, Player, Builds));
+	ASSERT_EQ(Cache.QueryVisible({-1.0f, -1.0f, 4096.0f, 1.0f}).size(), 3u);
+	for(int Tick = 0; Tick < 128; ++Tick)
+	{
+		Player.Update(Map, 0, 0, 16);
+		ASSERT_TRUE(PublishRoute(Cache, Player, Builds));
+	}
+	EXPECT_EQ(Builds, 1);
+	Player.Update(Map, 1, 0, 8);
+	ASSERT_TRUE(PublishRoute(Cache, Player, Builds));
+	EXPECT_EQ(Builds, 2);
+	EXPECT_EQ(Cache.Point(0), vec2(1.0f, 0.0f));
+}

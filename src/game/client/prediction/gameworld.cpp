@@ -366,6 +366,32 @@ CEntity *CGameWorld::GetEntity(int Id, int EntityType)
 	return nullptr;
 }
 
+CGameWorld::CProjectileIndex::CProjectileIndex(CGameWorld &World, size_t NumItems)
+{
+	// 小快照直接遍历，避免每次都清空整个索引。
+	if(NumItems < 32)
+		return;
+	m_pWorld = &World;
+	m_apFirst.fill(nullptr);
+	for(CEntity *pEnt = World.FindFirst(ENTTYPE_PROJECTILE); pEnt; pEnt = pEnt->TypeNext())
+	{
+		auto &pFirst = m_apFirst[Slot(pEnt->GetId())];
+		if(!pFirst)
+			pFirst = pEnt;
+	}
+}
+
+CEntity *CGameWorld::FindProjectile(int Id, const CProjectileIndex *pProjectiles)
+{
+	if(!pProjectiles || pProjectiles->m_pWorld != this)
+		return GetEntity(Id, ENTTYPE_PROJECTILE);
+	// 槽位只缩短搜索前缀。同槽的其他 ID 继续沿原链查找，重复 ID 仍取第一个。
+	for(auto *pEnt = pProjectiles->m_apFirst[CProjectileIndex::Slot(Id)]; pEnt; pEnt = pEnt->TypeNext())
+		if(pEnt->GetId() == Id)
+			return pEnt;
+	return nullptr;
+}
+
 void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id)
 {
 	if(Owner < 0 && m_WorldConfig.m_IsSolo && !(Weapon == WEAPON_SHOTGUN && m_WorldConfig.m_IsDDRace))
@@ -463,7 +489,7 @@ catch(const std::bad_alloc &)
 	m_SnapshotUpdateFailed = true;
 }
 
-void CGameWorld::NetObjAdd(int ObjId, int ObjType, const void *pObjData, const CNetObj_EntityEx *pDataEx)
+void CGameWorld::NetObjAdd(int ObjId, int ObjType, const void *pObjData, const CNetObj_EntityEx *pDataEx, CProjectileIndex *pProjectiles)
 try
 {
 	if(m_SnapshotUpdateFailed)
@@ -480,7 +506,7 @@ try
 		if(NetProj.m_Type != WEAPON_SHOTGUN && absolute(length(NetProj.m_Direction) - 1.f) > 0.02f) // workaround to skip grenades on ball mod
 			return;
 
-		if(CProjectile *pProj = (CProjectile *)GetEntity(ObjId, ENTTYPE_PROJECTILE))
+		if(auto *pProj = static_cast<CProjectile *>(FindProjectile(ObjId, pProjectiles)))
 		{
 			if(NetProj.Match(pProj))
 			{
@@ -498,6 +524,9 @@ try
 				if(pProj->m_Id == -1 && NetProj.Match(pProj))
 				{
 					pProj->m_Id = ObjId;
+					// 原地认领的实体可能位于同槽其他实体前后，重置该槽的查找起点。
+					if(pProjectiles && pProjectiles->m_pWorld == this)
+						pProjectiles->m_apFirst[CProjectileIndex::Slot(ObjId)] = FindFirst(ENTTYPE_PROJECTILE);
 					pProj->Keep();
 					return;
 				}
@@ -529,6 +558,8 @@ try
 		}
 		CProjectile *pProj = new CProjectile(NetProj);
 		InsertEntity(pProj);
+		if(pProjectiles && pProjectiles->m_pWorld == this)
+			pProjectiles->m_apFirst[CProjectileIndex::Slot(ObjId)] = pProj;
 	}
 	else if((ObjType == NETOBJTYPE_PICKUP || ObjType == NETOBJTYPE_DDNETPICKUP) && m_WorldConfig.m_PredictWeapons)
 	{
@@ -850,7 +881,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 		}
 }
 
-CEntity *CGameWorld::FindMatch(int ObjId, int ObjType, const void *pObjData)
+CEntity *CGameWorld::FindMatch(int ObjId, int ObjType, const void *pObjData, const CProjectileIndex *pProjectiles)
 {
 	switch(ObjType)
 	{
@@ -870,7 +901,7 @@ CEntity *CGameWorld::FindMatch(int ObjId, int ObjType, const void *pObjData)
 		CProjectileData Data = ExtractProjectileInfo(ObjType, pObjData, this, nullptr);
 		if(!Data.HasValidStart())
 			return nullptr;
-		CProjectile *pEnt = (CProjectile *)GetEntity(ObjId, ENTTYPE_PROJECTILE);
+		auto *pEnt = static_cast<CProjectile *>(FindProjectile(ObjId, pProjectiles));
 		if(pEnt && CProjectile(this, ObjId, &Data).Match(pEnt))
 		{
 			return pEnt;

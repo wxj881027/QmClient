@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <new>
 #include <optional>
 #include <queue>
@@ -122,6 +123,7 @@ namespace QmMapProgress
 	{
 		friend class CField;
 		std::vector<STile> m_vTiles;
+		int m_Size = 0;
 		std::vector<int> m_vStarts;
 		std::vector<int> m_vFinishes;
 		std::vector<int> m_vSpawns;
@@ -143,13 +145,29 @@ namespace QmMapProgress
 			if(Width > 0 && Height > 0 && Size <= INF)
 			{
 				m_Width = Width;
-				m_vTiles.resize((size_t)Size);
+				// 预留地址，随扫描分批构造格子，避免进图首帧写完整张地图。
+				m_Size = (int)Size;
+				m_vTiles.reserve((size_t)Size);
 			}
 		}
 
-		int Size() const { return (int)m_vTiles.size(); }
-		const STile &Tile(int Index) const { return m_vTiles[(size_t)Index]; }
-		void SetTile(int Index, const STile &Tile) { m_vTiles[(size_t)Index] = Tile; }
+		int Size() const { return m_Size; }
+		const STile &Tile(int Index) const
+		{
+			static constexpr STile Empty{};
+			return (size_t)Index < m_vTiles.size() ? m_vTiles[(size_t)Index] : Empty;
+		}
+		void SetTile(int Index, const STile &Tile)
+		{
+			if((size_t)Index == m_vTiles.size())
+				m_vTiles.push_back(Tile);
+			else
+			{
+				if((size_t)Index > m_vTiles.size())
+					m_vTiles.resize((size_t)Index + 1);
+				m_vTiles[(size_t)Index] = Tile;
+			}
+		}
 		bool Finalized() const { return m_Finalized; }
 		bool Ready() const { return m_Finalized && !m_vStarts.empty() && !m_vFinishes.empty(); }
 		int CheckpointCount() const { return m_CheckpointCount; }
@@ -161,6 +179,8 @@ namespace QmMapProgress
 			for(; Budget > 0 && m_ScanCursor < Size(); --Budget, ++m_ScanCursor)
 			{
 				const int Index = m_ScanCursor;
+				if((size_t)Index == m_vTiles.size())
+					m_vTiles.emplace_back();
 				STile &Cell = m_vTiles[(size_t)Index];
 				if(Cell.Blocked())
 					continue;
@@ -256,7 +276,16 @@ namespace QmMapProgress
 			bool m_Settled = false;
 		};
 		using TNode = std::pair<SRouteCost, int>;
-		std::vector<SLabel> m_vLabels;
+		// 只为寻路实际到达的区域分配标签。切换计时段或回传点时，按页复用内存。
+		static constexpr size_t PAGE_SIZE = 512;
+		using TLabels = std::array<SLabel, PAGE_SIZE>;
+		struct SPage
+		{
+			std::unique_ptr<TLabels> m_pLabels;
+			uint64_t m_Revision = 0;
+		};
+		std::vector<SPage> m_vPages;
+		int m_Size = 0;
 		std::priority_queue<TNode, std::vector<TNode>, std::greater<TNode>> m_Queue;
 		std::array<const std::vector<int> *, 2> m_apPending = {};
 		int m_PendingSlot = 0;
@@ -266,6 +295,28 @@ namespace QmMapProgress
 		int m_CheckOutputNumber = 0;
 		int m_Stage = -2;
 		uint64_t m_Revision = 0;
+
+		SLabel &WriteLabel(int Index)
+		{
+			auto &Page = m_vPages[(size_t)Index / PAGE_SIZE];
+			if(!Page.m_pLabels)
+				Page.m_pLabels = std::make_unique<TLabels>();
+			else if(Page.m_Revision != m_Revision)
+				Page.m_pLabels->fill({});
+			Page.m_Revision = m_Revision;
+			return (*Page.m_pLabels)[(size_t)Index % PAGE_SIZE];
+		}
+
+		const SLabel *SettledLabel(int Index) const
+		{
+			if(Index < 0 || Index >= m_Size)
+				return nullptr;
+			const auto &Page = m_vPages[(size_t)Index / PAGE_SIZE];
+			if(!Page.m_pLabels || Page.m_Revision != m_Revision)
+				return nullptr;
+			const auto &Label = (*Page.m_pLabels)[(size_t)Index % PAGE_SIZE];
+			return Label.m_Settled ? &Label : nullptr;
+		}
 
 		bool Allowed(const CMap &Map, int Index) const
 		{
@@ -281,12 +332,11 @@ namespace QmMapProgress
 
 		void Relax(int Index, int Target, const SRouteCost &NewCost)
 		{
-			auto &Label = m_vLabels[(size_t)Index];
+			auto &Label = WriteLabel(Index);
 			if(!(NewCost < Label.m_Cost))
 				return;
 			Label.m_Cost = NewCost;
 			Label.m_Next = Target;
-			++m_Revision;
 			m_Queue.emplace(NewCost, Index);
 		}
 
@@ -310,15 +360,28 @@ namespace QmMapProgress
 		uint64_t Revision() const { return m_Revision; }
 		bool Matches(int TeleCheckpoint, int Stage) const { return m_TeleCheckpoint == TeleCheckpoint && m_Stage == Stage; }
 		bool Complete() const { return m_Queue.empty() && m_apPending[0] == nullptr && m_apPending[1] == nullptr; }
-		bool Settled(int Index) const { return Index >= 0 && Index < (int)m_vLabels.size() && m_vLabels[(size_t)Index].m_Settled; }
-		int Length(int Index) const { return Settled(Index) ? m_vLabels[(size_t)Index].m_Cost.m_Length : -1; }
-		SRouteCost Cost(int Index) const { return Settled(Index) ? m_vLabels[(size_t)Index].m_Cost : SRouteCost{}; }
-		int Next(int Index) const { return Settled(Index) ? m_vLabels[(size_t)Index].m_Next : -1; }
+		bool Settled(int Index) const { return SettledLabel(Index) != nullptr; }
+		int Length(int Index) const
+		{
+			const auto *pLabel = SettledLabel(Index);
+			return pLabel ? pLabel->m_Cost.m_Length : -1;
+		}
+		SRouteCost Cost(int Index) const
+		{
+			const auto *pLabel = SettledLabel(Index);
+			return pLabel ? pLabel->m_Cost : SRouteCost{};
+		}
+		int Next(int Index) const
+		{
+			const auto *pLabel = SettledLabel(Index);
+			return pLabel ? pLabel->m_Next : -1;
+		}
 
 		void Start(const CMap &Map, int TeleCheckpoint, int Stage = -1)
 		{
 			++m_Revision;
-			m_vLabels.assign((size_t)Map.Size(), {});
+			m_vPages.resize(((size_t)Map.Size() + PAGE_SIZE - 1) / PAGE_SIZE);
+			m_Size = Map.Size();
 			m_Queue = {};
 			m_apPending = {};
 			m_PendingSlot = 0;
@@ -334,7 +397,7 @@ namespace QmMapProgress
 			{
 				if(!Allowed(Map, Index))
 					continue;
-				auto &Label = m_vLabels[(size_t)Index];
+				auto &Label = WriteLabel(Index);
 				Label.m_Cost = {0, 0, 0};
 				m_Queue.emplace(Label.m_Cost, Index);
 			}
@@ -348,7 +411,7 @@ namespace QmMapProgress
 				{
 					const auto &vInputs = *m_apPending[(size_t)m_PendingSlot];
 					const auto &Exit = Map.Tile(m_PendingTarget);
-					const auto ExitCost = m_vLabels[(size_t)m_PendingTarget].m_Cost.AddTile(Exit.m_Water, Exit.m_NearDeath, 0);
+					const auto ExitCost = Cost(m_PendingTarget).AddTile(Exit.m_Water, Exit.m_NearDeath, 0);
 					while(Budget > 0 && m_PendingCursor < (int)vInputs.size())
 					{
 						--Budget;
@@ -372,11 +435,10 @@ namespace QmMapProgress
 				--Budget;
 				const auto [Cost, Index] = m_Queue.top();
 				m_Queue.pop();
-				auto &Label = m_vLabels[(size_t)Index];
+				auto &Label = WriteLabel(Index);
 				if(Label.m_Settled || Cost != Label.m_Cost)
 					continue;
 				Label.m_Settled = true;
-				++m_Revision;
 				const STile &Cell = Map.Tile(Index);
 				const SRouteCost EnterCost = Cost.AddTile(Cell.m_Water, Cell.m_NearDeath, 1, Cell.m_Grounded);
 				const int X = Index % Map.m_Width;
@@ -420,7 +482,7 @@ namespace QmMapProgress
 		bool BuildRoute(int Index, std::vector<int> &vRoute) const
 		{
 			vRoute.clear();
-			for(size_t Step = 0; Step < m_vLabels.size() && Settled(Index); ++Step)
+			for(int Step = 0; Step < m_Size && Settled(Index); ++Step)
 			{
 				vRoute.push_back(Index);
 				Index = Next(Index);
@@ -584,7 +646,12 @@ namespace QmMapProgress
 
 		int RouteIndex() const { return m_CurrentIndex; }
 		bool UsesSegmentRoute() const { return m_UseSegmentForRoute; }
-		uint64_t RouteRevision() const { return (m_UseSegmentForRoute ? m_Segment : m_Global).Revision(); }
+		uint64_t RouteRevision() const
+		{
+			// 起点结算后，通往终点的各个后继已固定。扩展其他区域时可继续使用同一路线。
+			const auto &Field = m_UseSegmentForRoute ? m_Segment : m_Global;
+			return (Field.Revision() << 1) | static_cast<uint64_t>(Field.Settled(m_CurrentIndex));
+		}
 
 		bool BuildRoute(std::vector<int> &vRoute) const
 		try
