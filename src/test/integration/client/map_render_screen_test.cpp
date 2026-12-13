@@ -4,7 +4,9 @@
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
 
+#include <cstring>
 #include <limits>
+#include <vector>
 
 namespace
 {
@@ -51,12 +53,7 @@ namespace
 			auto &Visuals = *m_VisualTiles;
 			Visuals.m_Width = Visuals.m_Height = 2;
 			Visuals.m_BufferContainerIndex = 1;
-			Visuals.m_vTilesOfLayer.resize(4);
-			for(int i = 0; i < 4; ++i)
-			{
-				Visuals.m_vTilesOfLayer[i].SetIndexBufferByteOffset(FirstQuad + i);
-				Visuals.m_vTilesOfLayer[i].Draw(true);
-			}
+			Visuals.m_vBlockOffsets = {FirstQuad, FirstQuad + 4};
 			Visuals.m_BorderKillTile.Draw(true);
 			Visuals.m_BorderTopLeft.Draw(true);
 			Visuals.m_vBorderLeft.resize(2);
@@ -200,4 +197,107 @@ TEST(MapRenderScreenIntegration, EmptyLayerClipDoesNotSuppressTheIndependentMapB
 	Layer.Buffered(true);
 	EXPECT_EQ(Graphics.m_BufferVertices, 0);
 	EXPECT_GT(Graphics.m_Borders, 0);
+}
+
+namespace
+{
+	class CTileUploadGraphics : public CScreenGraphics
+	{
+	public:
+		struct SVertex
+		{
+			vec2 m_Pos;
+			ubvec4 m_Uv;
+		};
+		std::vector<SVertex> m_vVertices;
+		unsigned m_RepeatedQuads = 0;
+		bool IsTileBufferingEnabled() override { return true; }
+		CTextureHandle Atlas() { return CreateTextureHandle(1); }
+		int CreateBufferObject(size_t Size, void *pData, int Flags, bool Moved) override
+		{
+			static_assert(sizeof(SVertex) == sizeof(vec2) + sizeof(ubvec4));
+			m_vVertices.resize(Size / sizeof(SVertex));
+			std::memcpy(m_vVertices.data(), pData, m_vVertices.size() * sizeof(SVertex));
+			return CScreenGraphics::CreateBufferObject(Size, pData, Flags, Moved);
+		}
+		void RenderBorderTiles(int Container, const ColorRGBA &Color, char *pOffset, const vec2 &Offset, const vec2 &Scale, uint32_t Quads) override
+		{
+			EXPECT_EQ(Offset, vec2(0.0f, 0.0f));
+			EXPECT_EQ(Scale, vec2(1.0f, 1.0f));
+			m_LastBufferOffset = reinterpret_cast<offset_ptr>(pOffset);
+			m_RepeatedQuads += Quads;
+		}
+	};
+
+	class CUploadedTileLayer : public CRenderLayerTile
+	{
+		IGraphics::CTextureHandle m_Atlas;
+		IGraphics::CTextureHandle GetTexture() const override { return m_Atlas; }
+
+	public:
+		CUploadedTileLayer(CTileUploadGraphics &Graphics, CMapItemLayerTilemap &Item, CTile *pTiles) :
+			CRenderLayerTile(0, 0, 0, &Item), m_Atlas(Graphics.Atlas())
+		{
+			CRenderComponent::OnInit(&Graphics, nullptr, nullptr);
+			m_pTiles = pTiles;
+			m_LayerClip = CClipRegion(0, 0, Item.m_Width * 32.0f, Item.m_Height * 32.0f);
+			UploadTileData(m_VisualTiles, 0, false).Finish();
+		}
+		~CUploadedTileLayer() override { Unload(); }
+		void Draw() { RenderTileLayer(ColorRGBA(1, 1, 1, 1), CRenderLayerParams{}); }
+	};
+}
+
+TEST(MapRenderScreenIntegration, TileRunsRepeatAtlasCoordinatesAndBreakAtGapsAndFlips)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 12;
+	Item.m_Height = 3;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	for(int X : {1, 2, 3, 5, 6, 7, 8, 9})
+		vTiles[Item.m_Width + X].m_Index = 3;
+	vTiles[Item.m_Width + 6].m_Flags = TILEFLAG_XFLIP;
+	vTiles[Item.m_Width + 9].m_Index = 7;
+	CTileUploadGraphics Graphics;
+	Graphics.m_X1 = Item.m_Width * 32.0f;
+	Graphics.m_Y1 = Item.m_Height * 32.0f;
+	CUploadedTileLayer Layer(Graphics, Item, vTiles.data());
+	Layer.Draw();
+	ASSERT_EQ(Graphics.m_RepeatedQuads, 5u);
+	const auto &v = Graphics.m_vVertices;
+	ASSERT_EQ(v.size(), 20u);
+	EXPECT_EQ(v[0].m_Pos, vec2(32, 32));
+	EXPECT_EQ(v[1].m_Pos, vec2(128, 32));
+	EXPECT_EQ(v[1].m_Uv.x, 3);
+	EXPECT_EQ(v[4].m_Pos, vec2(160, 32));
+	EXPECT_EQ(v[8].m_Uv.x, 1);
+	EXPECT_EQ(v[9].m_Uv.x, 0);
+	EXPECT_EQ(v[13].m_Uv.x, 2);
+	EXPECT_EQ(v[16].m_Uv.z, 7);
+}
+
+TEST(MapRenderScreenIntegration, PartialBlockAtMapEdgeDrawsWithoutResubmittingEarlierBlocks)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 38;
+	Item.m_Height = 19;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	for(int X = 1; X < 37; ++X)
+		vTiles[Item.m_Width + X].m_Index = 1;
+	vTiles[17 * Item.m_Width + 35].m_Index = 7;
+	CTileUploadGraphics Graphics;
+	Graphics.m_X1 = Item.m_Width * 32.0f;
+	Graphics.m_Y1 = Item.m_Height * 32.0f;
+	CUploadedTileLayer Layer(Graphics, Item, vTiles.data());
+	Layer.Draw();
+	ASSERT_EQ(Graphics.m_RepeatedQuads, 4u);
+	ASSERT_EQ(Graphics.m_vVertices.size(), 16u);
+	EXPECT_EQ(Graphics.m_vVertices[1].m_Pos, Graphics.m_vVertices[4].m_Pos);
+	EXPECT_EQ(Graphics.m_vVertices[5].m_Pos, Graphics.m_vVertices[8].m_Pos);
+	Graphics.m_RepeatedQuads = 0;
+	Graphics.m_X0 = 34 * 32.0f;
+	Graphics.m_Y0 = 17 * 32.0f;
+	Layer.Draw();
+	EXPECT_EQ(Graphics.m_RepeatedQuads, 1u);
+	EXPECT_EQ(Graphics.m_LastBufferOffset, 3u * 6 * sizeof(uint32_t));
 }

@@ -151,8 +151,17 @@ static CQmEntityOverlayBuildPlan::ECategory QmOutlineCategory(int Type)
 	}
 }
 
+void COutlines::ClearGeometry()
+{
+	if(m_QuadContainer != -1)
+		Graphics()->DeleteQuadContainer(m_QuadContainer);
+	m_CachedQuads = -1;
+	m_LastDraw = {};
+}
+
 void COutlines::OnMapLoad()
 {
+	ClearGeometry();
 	m_MapPreparation.Reset();
 	m_MapDataSize = {0, 0};
 	std::vector<int>().swap(m_vMapData);
@@ -214,7 +223,7 @@ void COutlines::OnRender()
 {
 	if(!g_Config.m_QmOutline || (Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK))
 	{
-		if(m_MapPreparation.HasWork())
+		if(m_MapPreparation.HasWork() || m_QuadContainer != -1)
 			OnMapLoad();
 		return;
 	}
@@ -293,77 +302,161 @@ void COutlines::OnRender()
 		return false;
 	};
 
-	Graphics()->TextureClear();
-	Graphics()->QuadsBegin();
-	for(int y = Range->m_Begin.y; y < Range->m_End.y; y++)
+	SQmOutlineDrawKey Key;
+	static_assert(OUTLINE_SOLID == std::tuple_size_v<decltype(Key.m_aStyles)>);
+	Key.m_Begin = Range->m_Begin;
+	Key.m_End = Range->m_End;
+	Key.m_Alpha = g_Config.m_QmOutlineAlpha;
+	Key.m_SolidAlpha = g_Config.m_QmOutlineSolidAlpha;
+	for(int Type = OUTLINE_UNFREEZE; Type <= OUTLINE_SOLID; ++Type)
 	{
-		QmVisitOutlineRow(m_vMapData, m_MapDataSize.x, m_MapDataSize.y, y, Range->m_Begin.x, Range->m_End.x, Enabled, [&](int x, int Type, int Neighbors) {
-			const COutlineConfig &Config = aConfigs[Type];
-			const ColorRGBA &OutlineColor = aColors[Type];
-			bool aNeighbors[8];
-			for(int i = 0; i < 8; ++i)
-				aNeighbors[i] = (Neighbors & (1 << i)) != 0;
-			// Figure out edges
-			IGraphics::CQuadItem aQuads[8];
-			int NumQuads = 0;
-			// Lone corners first
-			if(!aNeighbors[0] && aNeighbors[1] && aNeighbors[3])
-				aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Config.m_Width, Config.m_Width);
-			if(!aNeighbors[2] && aNeighbors[1] && aNeighbors[4])
-				aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale, Config.m_Width, Config.m_Width);
-			if(!aNeighbors[5] && aNeighbors[3] && aNeighbors[6])
-				aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Scale - Config.m_Width, Config.m_Width, Config.m_Width);
-			if(!aNeighbors[7] && aNeighbors[6] && aNeighbors[4])
-				aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale + Scale - Config.m_Width, Config.m_Width, Config.m_Width);
-			// Top
-			if(!aNeighbors[1])
-				aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Scale, Config.m_Width);
-			// Bottom
-			if(!aNeighbors[6])
-				aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Scale - Config.m_Width, Scale, Config.m_Width);
-			// Left
-			if(!aNeighbors[3])
-			{
-				if(aNeighbors[1] && aNeighbors[6])
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Config.m_Width, Scale);
-				else if(aNeighbors[6])
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width);
-				else if(aNeighbors[1])
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Config.m_Width, Scale - Config.m_Width);
-				else
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width * 2.0f);
-			}
-			// Right
-			if(!aNeighbors[4])
-			{
-				if(aNeighbors[1] && aNeighbors[6])
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale, Config.m_Width, Scale);
-				else if(aNeighbors[6])
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width);
-				else if(aNeighbors[1])
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale, Config.m_Width, Scale - Config.m_Width);
-				else
-					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width * 2.0f);
-			}
-			if(NumQuads <= 0)
-				return;
-
-			if(apGradients[Type] && m_GradientRegions.Ready())
-			{
-				const int TileX = std::clamp(x, 0, m_MapDataSize.x - 1);
-				const int TileY = std::clamp(y, 0, m_MapDataSize.y - 1);
-				const auto Region = m_GradientRegions.At((size_t)TileY * m_MapDataSize.x + TileX, TileX);
-				const qm_outline::SBrush Brush{apGradients[Type], Region.m_Left * Scale, Region.m_Right * Scale};
-				for(int i = 0; i < NumQuads; ++i)
-					qm_outline::DrawGradientRect(Graphics(), Brush, aQuads[i], OutlineColor.a);
-			}
-			else
-			{
-				Graphics()->SetColor(OutlineColor);
-				Graphics()->QuadsDrawTL(aQuads, NumQuads);
-			}
-		});
+		if(!aEnabled[Type])
+			continue;
+		auto &Style = Key.m_aStyles[Type - 1];
+		Style.m_Width = aConfigs[Type].m_Width;
+		const auto Palette = qm_outline::PaletteConfig(aTypes[Type]);
+		Style.m_Count = Palette.Count();
+		for(int i = 0; i < Style.m_Count; ++i)
+			Style.m_aColors[i] = *Palette.m_apColors[i];
 	}
 
+	Graphics()->TextureClear();
+	// 顶点使用世界坐标。只有可见格范围或配色改变时才需要重算，不按浮点镜头位置失效。
+	const bool SameView = Key == m_LastDraw;
+	if(!SameView)
+	{
+		m_LastDraw = Key;
+		m_CachedQuads = -1;
+	}
+	else if(m_CachedQuads >= 0)
+	{
+		if(m_CachedQuads > 0)
+			Graphics()->RenderQuadContainer(m_QuadContainer, 0, m_CachedQuads, false);
+		return;
+	}
+
+	const auto Draw = [&](bool Cache) {
+		int Quads = 0;
+		const auto Append = [&](const auto *pItems, int Count) {
+			if(Quads >= 0)
+				Quads = Graphics()->QuadContainerAddQuads(m_QuadContainer, pItems, Count) < 0 ? -1 : Quads + Count;
+		};
+		for(int y = Range->m_Begin.y; y < Range->m_End.y; y++)
+		{
+			QmVisitOutlineRow(m_vMapData, m_MapDataSize.x, m_MapDataSize.y, y, Range->m_Begin.x, Range->m_End.x, Enabled, [&](int x, int Type, int Neighbors) {
+				const COutlineConfig &Config = aConfigs[Type];
+				const ColorRGBA &OutlineColor = aColors[Type];
+				bool aNeighbors[8];
+				for(int i = 0; i < 8; ++i)
+					aNeighbors[i] = (Neighbors & (1 << i)) != 0;
+				// Figure out edges
+				IGraphics::CQuadItem aQuads[8];
+				int NumQuads = 0;
+				// Lone corners first
+				if(!aNeighbors[0] && aNeighbors[1] && aNeighbors[3])
+					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Config.m_Width, Config.m_Width);
+				if(!aNeighbors[2] && aNeighbors[1] && aNeighbors[4])
+					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale, Config.m_Width, Config.m_Width);
+				if(!aNeighbors[5] && aNeighbors[3] && aNeighbors[6])
+					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Scale - Config.m_Width, Config.m_Width, Config.m_Width);
+				if(!aNeighbors[7] && aNeighbors[6] && aNeighbors[4])
+					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale + Scale - Config.m_Width, Config.m_Width, Config.m_Width);
+				// Top
+				if(!aNeighbors[1])
+					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Scale, Config.m_Width);
+				// Bottom
+				if(!aNeighbors[6])
+					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Scale - Config.m_Width, Scale, Config.m_Width);
+				// Left
+				if(!aNeighbors[3])
+				{
+					if(aNeighbors[1] && aNeighbors[6])
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Config.m_Width, Scale);
+					else if(aNeighbors[6])
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width);
+					else if(aNeighbors[1])
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale, Config.m_Width, Scale - Config.m_Width);
+					else
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width * 2.0f);
+				}
+				// Right
+				if(!aNeighbors[4])
+				{
+					if(aNeighbors[1] && aNeighbors[6])
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale, Config.m_Width, Scale);
+					else if(aNeighbors[6])
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width);
+					else if(aNeighbors[1])
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale, Config.m_Width, Scale - Config.m_Width);
+					else
+						aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width * 2.0f);
+				}
+				if(NumQuads <= 0)
+					return;
+
+				if(apGradients[Type] && m_GradientRegions.Ready())
+				{
+					const int TileX = std::clamp(x, 0, m_MapDataSize.x - 1);
+					const int TileY = std::clamp(y, 0, m_MapDataSize.y - 1);
+					const auto Region = m_GradientRegions.At((size_t)TileY * m_MapDataSize.x + TileX, TileX);
+					const qm_outline::SBrush Brush{apGradients[Type], Region.m_Left * Scale, Region.m_Right * Scale};
+					for(int i = 0; i < NumQuads; ++i)
+					{
+						const auto &Rect = aQuads[i];
+						const float Right = Rect.m_X + Rect.m_Width;
+						const float Bottom = Rect.m_Y + Rect.m_Height;
+						qm_outline::VisitGradientQuad(Brush, {vec2(Rect.m_X, Rect.m_Y), vec2(Right, Rect.m_Y), vec2(Right, Bottom), vec2(Rect.m_X, Bottom)}, OutlineColor.a, OutlineColor.a, [&](const auto &aVertices, const auto &Item) {
+							Graphics()->SetColorVertex(aVertices, std::size(aVertices));
+							if(Cache)
+								Append(&Item, 1);
+							else
+								Graphics()->QuadsDrawFreeform(&Item, 1);
+						});
+					}
+				}
+				else
+				{
+					Graphics()->SetColor(OutlineColor);
+					if(Cache)
+						Append(aQuads, NumQuads);
+					else
+						Graphics()->QuadsDrawTL(aQuads, NumQuads);
+				}
+			});
+		}
+
+		return Quads;
+	};
+
+	// 连续两帧取景相同再上传。快速平移和持续缩放时保持即时绘制。
+	Graphics()->QuadsBegin();
+	if(SameView && Graphics()->IsQuadContainerBufferingEnabled())
+	{
+		try
+		{
+			if(m_QuadContainer == -1)
+				m_QuadContainer = Graphics()->CreateQuadContainer(false);
+			else
+				Graphics()->QuadContainerReset(m_QuadContainer);
+			if(m_QuadContainer >= 0)
+			{
+				m_CachedQuads = Draw(true);
+				if(m_CachedQuads > 0)
+					Graphics()->QuadContainerUpload(m_QuadContainer);
+			}
+		}
+		catch(const std::bad_alloc &)
+		{
+			ClearGeometry();
+		}
+		catch(const std::length_error &)
+		{
+			ClearGeometry();
+		}
+	}
+	if(m_CachedQuads < 0)
+		Draw(false);
 	Graphics()->QuadsEnd();
+	if(m_CachedQuads > 0)
+		Graphics()->RenderQuadContainer(m_QuadContainer, 0, m_CachedQuads, false);
 }

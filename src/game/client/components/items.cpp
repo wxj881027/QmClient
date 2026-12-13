@@ -797,7 +797,13 @@ void CItems::OnRender()
 		}
 	}
 
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	// showall 下同一帧可能包含数百个投射物。仅给当前绘制的世界建索引，
+	// 不跨预测、分身或小窗复用实体指针。少量物件仍走原有的线性查找。
+	auto &World = GameClient()->m_GameWorld;
+	const auto &vEntities = GameClient()->SnapEntities();
+	const CGameWorld::CProjectileIndex Projectiles(World, UsePredicted && !PracticeBranchWorld ? vEntities.size() : 0);
+
+	for(const CSnapEntities &Ent : vEntities)
 	{
 		const IClient::CSnapItem Item = Ent.m_Item;
 		const void *pData = Item.m_pData;
@@ -815,9 +821,8 @@ void CItems::OnRender()
 			if(Inactive && (Data.m_Explosive ? BlinkingProjEx : BlinkingProj))
 				continue;
 			if(UsePredicted)
-
 			{
-				if(auto *pProj = (CProjectile *)GameClient()->m_GameWorld.FindMatch(Item.m_Id, Item.m_Type, pData))
+				if(auto *pProj = static_cast<CProjectile *>(World.FindMatch(Item.m_Id, Item.m_Type, pData, &Projectiles)))
 				{
 					bool IsOtherTeam = GameClient()->IsOtherTeam(pProj->GetOwner());
 					if(pProj->m_LastRenderTick <= 0 && (pProj->m_Type != WEAPON_SHOTGUN || (!pProj->m_Freeze && !pProj->m_Explosive)) // skip ddrace shotgun bullets
@@ -845,14 +850,14 @@ void CItems::OnRender()
 
 			if(Inactive && BlinkingPickup)
 				continue;
+			if(!ScreenRectPickup.Inside(Data.m_Pos))
+				continue;
 			if(UsePredicted)
 			{
 				auto *pPickup = (CPickup *)GameClient()->m_GameWorld.FindMatch(Item.m_Id, Item.m_Type, pData);
 				if(pPickup && pPickup->InDDNetTile())
 					continue;
 			}
-			if(!ScreenRectPickup.Inside(Data.m_Pos))
-				continue;
 			const void *pPrev = Client()->SnapFindItem(IClient::SNAP_PREV, Item.m_Type, Item.m_Id);
 			if(pPrev)
 				RenderPickup((const CNetObj_Pickup *)pPrev, (const CNetObj_Pickup *)pData, false, Data.m_Flags);
@@ -862,16 +867,15 @@ void CItems::OnRender()
 			// 主世界玩家发射的激光不能漏进分支画面。
 			if(PracticeBranchWorld)
 				continue;
+			CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, &World, pEntEx);
+			if(!IsLaserInside(Data))
+				continue;
 			if(UsePredicted)
 			{
-				auto *pLaser = dynamic_cast<CLaser *>(GameClient()->m_GameWorld.FindMatch(Item.m_Id, Item.m_Type, pData));
+				auto *pLaser = dynamic_cast<CLaser *>(World.FindMatch(Item.m_Id, Item.m_Type, pData));
 				if(pLaser && pLaser->GetOwner() >= 0 && GameClient()->m_aClients[pLaser->GetOwner()].m_IsPredictedLocal)
 					continue;
 			}
-
-			CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, &GameClient()->m_GameWorld, pEntEx);
-			if(!IsLaserInside(Data))
-				continue;
 			bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
 
 			bool IsEntBlink = false;

@@ -5,6 +5,7 @@
 #include <game/map/map_load_task.h>
 #include <game/map/qm_outline_gradient.h>
 
+#include <array>
 #include <new>
 #include <stdexcept>
 #include <utility>
@@ -43,6 +44,24 @@ bool QmPrepareOutlineMapCache(ivec2 &Size, std::vector<int> &vData, TBuild &&Bui
 	return false;
 }
 
+struct SQmOutlineDrawKey
+{
+	struct SStyle
+	{
+		int m_Width = 0;
+		int m_Count = 0;
+		std::array<unsigned, qm_outline::MAX_COLORS> m_aColors{};
+		bool operator==(const SStyle &) const = default;
+	};
+
+	ivec2 m_Begin{};
+	ivec2 m_End{};
+	int m_Alpha = 0;
+	int m_SolidAlpha = 0;
+	std::array<SStyle, 8> m_aStyles{};
+	bool operator==(const SQmOutlineDrawKey &) const = default;
+};
+
 class COutlines : public CComponent
 {
 private:
@@ -51,10 +70,15 @@ private:
 	ivec2 m_MapDataSize;
 	std::vector<int> m_vMapData;
 	qm_outline::CRegions m_GradientRegions;
+	SQmOutlineDrawKey m_LastDraw;
+	int m_QuadContainer = -1;
+	int m_CachedQuads = -1;
+	void ClearGeometry();
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
 	void OnMapLoad() override;
+	void OnShutdown() override { ClearGeometry(); }
 	void OnRender() override;
 };
 

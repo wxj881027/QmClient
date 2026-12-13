@@ -36,11 +36,11 @@ struct STileLayerDrawRange
 
 // 把可见行区间折算成提交段：整层左右边界都在可见区时所有可见行连续，只有一段；
 // 否则逐行合并相邻行。与渲染后端无关，可单独测量。
-template<typename TOffsetAt, typename TDrawAt>
-void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, TOffsetAt OffsetAt, TDrawAt DrawAt, std::vector<STileLayerDrawRange> &vRanges)
+template<typename TOffsetAt, typename TQuadCountAt>
+void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, TOffsetAt OffsetAt, TQuadCountAt QuadCountAt, std::vector<STileLayerDrawRange> &vRanges)
 {
 	vRanges.clear();
-	if(Width <= 0 || X0 < 0 || X1 > Width || Y0 >= Y1)
+	if(Width <= 0 || X0 < 0 || X0 >= X1 || X1 > Width || Y0 < 0 || Y0 >= Y1)
 		return;
 
 	if(X0 == 0 && X1 == Width)
@@ -50,7 +50,7 @@ void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, TOffs
 		const offset_ptr Start = OffsetAt(StartIndex);
 		const offset_ptr End = OffsetAt(EndIndex);
 		dbg_assert(End >= Start, "Tile offsets are not monotone.");
-		const unsigned int Count = (unsigned int)((End - Start) / sizeof(unsigned int)) + (DrawAt(EndIndex) ? 6u : 0u);
+		const unsigned int Count = (unsigned int)((End - Start) / sizeof(unsigned int)) + 6u * QuadCountAt(EndIndex);
 		if(Count != 0)
 			vRanges.push_back({Start, Count});
 		return;
@@ -64,7 +64,7 @@ void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, TOffs
 		const offset_ptr RowStart = OffsetAt(StartIndex);
 		const offset_ptr RowEnd = OffsetAt(EndIndex);
 		dbg_assert(RowEnd >= RowStart, "Tile offsets are not monotone.");
-		const unsigned int Count = (unsigned int)((RowEnd - RowStart) / sizeof(unsigned int)) + (DrawAt(EndIndex) ? 6u : 0u);
+		const unsigned int Count = (unsigned int)((RowEnd - RowStart) / sizeof(unsigned int)) + 6u * QuadCountAt(EndIndex);
 		if(Count == 0)
 			continue;
 		if(!vRanges.empty())
@@ -268,7 +268,9 @@ protected:
 			}
 		};
 
-		std::vector<CTileVisual> m_vTilesOfLayer;
+		// 图内每个块记录首个四边形，末尾哨兵指向边框数据之前。
+		std::vector<offset_ptr32> m_vBlockOffsets;
+		bool m_HasRepeatedTiles = false;
 
 		CTileVisual m_BorderTopLeft;
 		CTileVisual m_BorderTopRight;
