@@ -107,6 +107,40 @@ namespace SystemMediaControls
 	using TSmtcTime = std::chrono::steady_clock::time_point;
 	constexpr auto SMTC_METADATA_RETRY_DELAY = std::chrono::milliseconds(150);
 
+	// 合并播放器连续派发的进度和元数据事件。只限制事件驱动的重读，控制命令和定时轮询仍可提前唤醒。
+	class CSmtcRefreshSchedule
+	{
+		TSmtcTime m_NextEventAllowed = TSmtcTime::min();
+		TSmtcTime m_Wakeup = TSmtcTime::max();
+		bool m_MediaPropertiesChanged = false;
+
+	public:
+		bool NotifyEvent(bool MediaPropertiesChanged)
+		{
+			m_MediaPropertiesChanged |= MediaPropertiesChanged;
+			if(m_Wakeup <= m_NextEventAllowed)
+				return false;
+			m_Wakeup = m_NextEventAllowed;
+			return true;
+		}
+
+		void NotifyImmediate(bool MediaPropertiesChanged)
+		{
+			m_MediaPropertiesChanged |= MediaPropertiesChanged;
+			m_Wakeup = TSmtcTime::min();
+		}
+
+		TSmtcTime NextRefresh(TSmtcTime Poll) const { return std::min(Poll, m_Wakeup); }
+		bool HasMediaPropertiesChange() const { return m_MediaPropertiesChanged; }
+
+		bool BeginRefresh(TSmtcTime Now)
+		{
+			m_Wakeup = TSmtcTime::max();
+			m_NextEventAllowed = Now + SMTC_METADATA_RETRY_DELAY;
+			return std::exchange(m_MediaPropertiesChanged, false);
+		}
+	};
+
 	class CSmtcMetadataRecovery
 	{
 	public:
@@ -204,6 +238,8 @@ namespace SystemMediaControls
 		{
 			if(!m_Key)
 				return;
+			if(Reload)
+				m_NextProbe = std::min(m_NextProbe, m_EarliestReload);
 			m_Reload |= Reload;
 			if(!m_Pending)
 			{
@@ -216,18 +252,27 @@ namespace SystemMediaControls
 		TSmtcTime NextProbe() const { return m_Pending ? m_NextProbe : TSmtcTime::max(); }
 		bool ProbeDue(TSmtcTime Now) const { return Now >= NextProbe(); }
 
+		// 读取中再收到元数据事件时，先让下一轮核对曲目，不沿用已到期的截止时间反复启动解码。
+		void DeferProbe(TSmtcTime Now)
+		{
+			m_NextProbe = Now + m_Backoff;
+			m_Backoff = std::min(m_Backoff * 2, std::chrono::milliseconds(750));
+		}
+
 		EAlbumArtProbeResult FinishProbe(TSmtcTime Now, std::optional<SAlbumArtFingerprint> Fingerprint)
 		{
 			const bool PreviousArt = Fingerprint && !m_CurrentFingerprint && Fingerprint == m_PreviousFingerprint;
 			if(Now < m_Deadline && (!Fingerprint || PreviousArt))
 			{
-				m_NextProbe = std::min(m_Deadline, Now + m_Backoff);
-				m_Backoff = std::min(m_Backoff * 2, std::chrono::milliseconds(750));
+				DeferProbe(Now);
+				m_NextProbe = std::min(m_Deadline, m_NextProbe);
 				return PreviousArt ? EAlbumArtProbeResult::RETRY_PREVIOUS : EAlbumArtProbeResult::RETRY_MISSING;
 			}
 
 			m_Pending = false;
-			m_NextProbe = Now + std::chrono::milliseconds(150);
+			// 同曲目按元数据轮询周期复查。上传失败和图形重建可提前重试，但不能逐帧重传。
+			m_EarliestReload = Now + SMTC_METADATA_RETRY_DELAY;
+			m_NextProbe = Fingerprint ? Now + std::chrono::seconds(1) : m_EarliestReload;
 			const bool Reload = std::exchange(m_Reload, false);
 			if(!Fingerprint)
 				return EAlbumArtProbeResult::NO_ART;
@@ -243,6 +288,7 @@ namespace SystemMediaControls
 		std::optional<SAlbumArtFingerprint> m_CurrentFingerprint;
 		TSmtcTime m_Deadline{};
 		TSmtcTime m_NextProbe{};
+		TSmtcTime m_EarliestReload{};
 		std::chrono::milliseconds m_Backoff{};
 		bool m_Pending = false;
 		bool m_Reload = false;
@@ -418,6 +464,13 @@ namespace SystemMediaControls
 		uint32_t m_Width = 0;
 		uint32_t m_Height = 0;
 	};
+
+	// 缩放只限制输出，原图解码仍可能占用完整的像素缓冲。
+	inline bool AlbumArtSourceFitsBudget(uint32_t Width, uint32_t Height)
+	{
+		constexpr uint64_t MaxPixels = 4096ULL * 4096;
+		return Width > 0 && Height > 0 && static_cast<uint64_t>(Width) * Height <= MaxPixels;
+	}
 
 	inline SAlbumArtDecodeSize CalculateAlbumArtDecodeSize(uint32_t Width, uint32_t Height)
 	{

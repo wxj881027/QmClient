@@ -57,10 +57,10 @@ struct CQmPlayerVolume::SImpl
 	{
 		std::vector<SSession> vSessions;
 		winrt::com_ptr<IMMDeviceEnumerator> pEnumerator;
-		if(SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), pEnumerator.put_void())))
+		if(SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), pEnumerator.put_void())) && pEnumerator)
 		{
 			winrt::com_ptr<IMMDeviceCollection> pDevices;
-			if(SUCCEEDED(pEnumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, pDevices.put())))
+			if(SUCCEEDED(pEnumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, pDevices.put())) && pDevices)
 			{
 				UINT DeviceCount = 0;
 				pDevices->GetCount(&DeviceCount);
@@ -69,16 +69,17 @@ struct CQmPlayerVolume::SImpl
 					winrt::com_ptr<IMMDevice> pDevice;
 					winrt::com_ptr<IAudioSessionManager2> pManager;
 					winrt::com_ptr<IAudioSessionEnumerator> pSessions;
-					if(FAILED(pDevices->Item(DeviceIndex, pDevice.put())) ||
-						FAILED(pDevice->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, pManager.put_void())) ||
-						FAILED(pManager->GetSessionEnumerator(pSessions.put())))
+					// 播放器切换设备或关闭时，跳过枚举期间失效的端点和会话。
+					if(FAILED(pDevices->Item(DeviceIndex, pDevice.put())) || !pDevice ||
+						FAILED(pDevice->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, pManager.put_void())) || !pManager ||
+						FAILED(pManager->GetSessionEnumerator(pSessions.put())) || !pSessions)
 						continue;
 					int Count = 0;
 					pSessions->GetCount(&Count);
 					for(int Index = 0; Index < Count; ++Index)
 					{
 						winrt::com_ptr<IAudioSessionControl> pControl;
-						if(FAILED(pSessions->GetSession(Index, pControl.put())))
+						if(FAILED(pSessions->GetSession(Index, pControl.put())) || !pControl)
 							continue;
 						auto pControl2 = pControl.try_as<IAudioSessionControl2>();
 						AudioSessionState State;
@@ -89,7 +90,7 @@ struct CQmPlayerVolume::SImpl
 							continue;
 						auto pVolume = pControl.try_as<ISimpleAudioVolume>();
 						LPWSTR pId = nullptr;
-						if(pVolume && SUCCEEDED(pControl2->GetSessionInstanceIdentifier(&pId)))
+						if(pVolume && SUCCEEDED(pControl2->GetSessionInstanceIdentifier(&pId)) && pId)
 						{
 							// 先接管原生字符串，后面的字符串或容器分配失败也会释放。
 							const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> pIdentifier(pId, CoTaskMemFree);

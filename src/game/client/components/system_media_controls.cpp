@@ -103,12 +103,21 @@ using SMediaCommand = CQmMediaCommandQueue::SCommand;
 class CSmtcWakeup
 {
 public:
+	void NotifyEvent(bool MediaPropertiesChanged)
+	{
+		{
+			const std::scoped_lock Lock(m_Mutex);
+			if(!m_Schedule.NotifyEvent(MediaPropertiesChanged))
+				return;
+		}
+		m_Condition.notify_one();
+	}
+
 	void Notify(bool MediaPropertiesChanged = false)
 	{
 		{
 			const std::scoped_lock Lock(m_Mutex);
-			m_Pending = true;
-			m_MediaPropertiesChanged |= MediaPropertiesChanged;
+			m_Schedule.NotifyImmediate(MediaPropertiesChanged);
 		}
 		m_Condition.notify_one();
 	}
@@ -116,20 +125,25 @@ public:
 	bool TakeMediaPropertiesChange()
 	{
 		const std::scoped_lock Lock(m_Mutex);
-		m_Pending = false;
-		return std::exchange(m_MediaPropertiesChanged, false);
+		return m_Schedule.BeginRefresh(std::chrono::steady_clock::now());
 	}
 
 	bool HasMediaPropertiesChange()
 	{
 		const std::scoped_lock Lock(m_Mutex);
-		return m_MediaPropertiesChanged;
+		return m_Schedule.HasMediaPropertiesChange();
 	}
 
 	bool WaitUntil(SystemMediaControls::TSmtcTime Deadline)
 	{
 		std::unique_lock Lock(m_Mutex);
-		m_Condition.wait_until(Lock, Deadline, [&] { return m_Pending || m_Stopping; });
+		while(!m_Stopping)
+		{
+			const auto Next = m_Schedule.NextRefresh(Deadline);
+			if(Next <= std::chrono::steady_clock::now())
+				break;
+			m_Condition.wait_until(Lock, Next);
+		}
 		return !m_Stopping;
 	}
 
@@ -145,8 +159,7 @@ public:
 private:
 	std::mutex m_Mutex;
 	std::condition_variable m_Condition;
-	bool m_Pending = false;
-	bool m_MediaPropertiesChanged = false;
+	SystemMediaControls::CSmtcRefreshSchedule m_Schedule;
 	bool m_Stopping = false;
 };
 
@@ -369,6 +382,8 @@ using namespace winrt::Windows::Media::Control;
 template<typename TAsyncOp, typename TStopRequested>
 static bool WaitForAsync(const TAsyncOp &Operation, TStopRequested StopRequested, std::chrono::steady_clock::duration Budget = std::chrono::seconds(3))
 {
+	if(!Operation)
+		return false;
 	using SystemMediaControls::EMediaRequestStatus;
 	using winrt::Windows::Foundation::AsyncStatus;
 	AsyncStatus Status = AsyncStatus::Started;
@@ -446,21 +461,25 @@ static std::unique_ptr<SDecodedAlbumArt> PrepareAlbumArt(const winrt::Windows::S
 {
 	try
 	{
+		if(StopRequested())
+			return nullptr;
 		const auto StreamOp = Thumbnail.OpenReadAsync();
 		if(!WaitForAsync(StreamOp, StopRequested, std::chrono::milliseconds(350)))
 			return nullptr;
 		const auto Stream = StreamOp.GetResults();
-		if(!Stream)
+		if(!Stream || StopRequested())
 			return nullptr;
 
 		const auto DecoderOp = winrt::Windows::Graphics::Imaging::BitmapDecoder::CreateAsync(Stream);
 		if(!WaitForAsync(DecoderOp, StopRequested, std::chrono::milliseconds(350)))
 			return nullptr;
 		const auto Decoder = DecoderOp.GetResults();
-		if(!Decoder)
+		if(!Decoder || StopRequested())
 			return nullptr;
 		const uint32_t Width = Decoder.PixelWidth();
 		const uint32_t Height = Decoder.PixelHeight();
+		if(!SystemMediaControls::AlbumArtSourceFitsBudget(Width, Height))
+			return nullptr;
 		const auto DecodeSize = SystemMediaControls::CalculateAlbumArtDecodeSize(Width, Height);
 		if(DecodeSize.m_Width == 0 || DecodeSize.m_Height == 0)
 			return nullptr;
@@ -771,7 +790,7 @@ namespace
 		SSmtcManagerEvents(TSmtcManager Manager, const std::shared_ptr<CSmtcWakeup> &pWakeup) :
 			m_Manager(std::move(Manager))
 		{
-			const auto Notify = [pWakeup](const auto &, const auto &) { pWakeup->Notify(true); };
+			const auto Notify = [pWakeup](const auto &, const auto &) { pWakeup->NotifyEvent(true); };
 			m_Current = TrySubscribeSmtcEvent([&] { return m_Manager.CurrentSessionChanged(Notify); });
 			m_Sessions = TrySubscribeSmtcEvent([&] { return m_Manager.SessionsChanged(Notify); });
 		}
@@ -883,9 +902,9 @@ namespace
 			m_Source(Candidate.m_Source)
 		{
 			m_Media = TrySubscribeSmtcEvent([&] {
-				return m_Session.MediaPropertiesChanged([pWakeup](const auto &, const auto &) { pWakeup->Notify(true); });
+				return m_Session.MediaPropertiesChanged([pWakeup](const auto &, const auto &) { pWakeup->NotifyEvent(true); });
 			});
-			const auto Notify = [pWakeup](const auto &, const auto &) { pWakeup->Notify(); };
+			const auto Notify = [pWakeup](const auto &, const auto &) { pWakeup->NotifyEvent(false); };
 			m_Playback = TrySubscribeSmtcEvent([&] { return m_Session.PlaybackInfoChanged(Notify); });
 			m_Timeline = TrySubscribeSmtcEvent([&] { return m_Session.TimelinePropertiesChanged(Notify); });
 		}
@@ -1260,7 +1279,11 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 				return Stop.load(std::memory_order_relaxed) || !m_BackendEnabled.load(std::memory_order_relaxed) || pWakeup->HasMediaPropertiesChange();
 			};
 			auto pPrepared = ReadSmtcAlbumArt(Media->m_Properties, ArtSuperseded);
-			if(!ArtSuperseded())
+			if(ArtSuperseded())
+			{
+				AlbumArt.DeferProbe(std::chrono::steady_clock::now());
+			}
+			else
 			{
 				const std::optional<SAlbumArtFingerprint> Fingerprint = pPrepared ? std::optional{pPrepared->m_Fingerprint} : std::nullopt;
 				if(AlbumArt.FinishProbe(std::chrono::steady_clock::now(), Fingerprint) == EAlbumArtProbeResult::PUBLISH)
