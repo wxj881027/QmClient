@@ -222,7 +222,6 @@
 			"note": "模糊 ROI 诊断采样开关（物理像素矩形与调用者统计），默认 0"
 		},
 		{
-			"name": "qm_blur_roi",
 			"category": "console-only",
 			"note": "单 ROI 局部模糊开关（Vulkan 子集捕获），默认 1；关时走原全屏模糊链"
 		},

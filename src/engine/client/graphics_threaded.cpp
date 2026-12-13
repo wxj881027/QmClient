@@ -249,7 +249,6 @@ CGraphics_Threaded::CGraphics_Threaded()
 	m_GLRenderTargetsSupported = false;
 	m_GLRenderTargetGaussianBlurSupported = false;
 	m_GLBackbufferCaptureSupported = false;
-	m_GLBackbufferRoiCaptureSupported = false;
 	m_GLRenderTargetMSAASupported = false;
 	m_RenderTargetMaxSamples = 1;
 	m_ReadbackCompletionSignal = false;
@@ -1174,27 +1173,17 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	});
 }
 
-bool CGraphics_Threaded::CaptureBackbufferToRenderTarget(CRenderTargetHandle Target, int SrcX, int SrcY, int SrcW, int SrcH)
+bool CGraphics_Threaded::CaptureBackbufferToRenderTarget(CRenderTargetHandle Target)
 {
 	if(!IsBackbufferCaptureSupported() || m_RenderTargetActive || !Target.IsValid())
 		return false;
 	const size_t TargetId = Target.Id();
 	if(!m_RenderTargets.IsLive(TargetId))
 		return false;
-	// ROI 子捕获仅对具备能力位的后端开启；其余后端收到子矩形时按全屏处理
-	// （目标尺寸契约由调用方在同能力位下创建，能力位关闭时调用方不会传子矩形）。
-	const bool Roi = SrcW > 0 && SrcH > 0 && IsRoiBackbufferCaptureSupported();
 
 	FlushVertices();
 	CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer Cmd;
 	Cmd.m_TargetId = (int)TargetId;
-	if(Roi)
-	{
-		Cmd.m_SrcX = SrcX;
-		Cmd.m_SrcY = SrcY;
-		Cmd.m_SrcW = SrcW;
-		Cmd.m_SrcH = SrcH;
-	}
 	AddCmd(Cmd);
 	return true;
 }
@@ -4229,7 +4218,6 @@ int CGraphics_Threaded::IssueInit()
 		m_GLRenderTargetsSupported = m_pBackend->HasRenderTargets();
 		m_GLRenderTargetGaussianBlurSupported = m_pBackend->HasRenderTargetGaussianBlur();
 		m_GLBackbufferCaptureSupported = m_pBackend->HasBackbufferCapture();
-		m_GLBackbufferRoiCaptureSupported = m_pBackend->HasBackbufferRoiCapture();
 		m_GLRenderTargetMSAASupported = m_pBackend->HasRenderTargetMSAA();
 		m_RenderTargetMaxSamples = std::max(m_pBackend->RenderTargetMaxSamples(), 1);
 		m_ReadbackCompletionSignal = m_pBackend->ReadbackCompletionSignal();
@@ -4708,7 +4696,6 @@ void CGraphics_Threaded::Shutdown()
 	m_GLRenderTargetsSupported = false;
 	m_GLRenderTargetGaussianBlurSupported = false;
 	m_GLBackbufferCaptureSupported = false;
-	m_GLBackbufferRoiCaptureSupported = false;
 	m_GLRenderTargetMSAASupported = false;
 	m_ReadbackCompletionSignal = false;
 	m_OffscreenFrameTarget.Invalidate();

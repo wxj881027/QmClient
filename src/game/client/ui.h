@@ -886,22 +886,6 @@ private:
 	IGraphics::CRenderTargetHandle m_GaussianBlurSource;
 	std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_LEVELS> m_aGaussianBlurTemporary;
 	IGraphics::CRenderTargetHandle m_GaussianBlurTarget;
-	// ROI 尺寸随聊天内容变化时目标集按尺寸缓存复用，避免逐帧销毁重建（销毁走 DeviceWaitIdle）。
-	struct SBlurTargetSet
-	{
-		int m_Width = 0;
-		int m_Height = 0;
-		int m_TargetWidth = 0;
-		int m_TargetHeight = 0;
-		int m_Mode = -1;
-		IGraphics::CRenderTargetHandle m_Source;
-		std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_LEVELS> m_aTemporary;
-		IGraphics::CRenderTargetHandle m_Destination;
-	};
-	std::vector<SBlurTargetSet> m_vGaussianBlurTargetCache;
-	std::vector<SBlurTargetSet> m_vGaussianBlurPendingDestroy;
-	uint64_t m_GaussianBlurForceFullFrame = 0;
-	void RetireCurrentBlurTargetSetToCache();
 	// 世界/菜单背景离屏层：多采样附件在 End 时 resolve，模糊只采样 resolve 图。
 	IGraphics::CRenderTargetHandle m_BackgroundLayerTarget;
 	int m_BackgroundLayerWidth = 0;
@@ -917,22 +901,6 @@ private:
 	int m_GaussianBlurTargetWidth = 0;
 	int m_GaussianBlurTargetHeight = 0;
 	int m_GaussianBlurMode = -1;
-	// 单 ROI 局部模糊：批量入口预声明的本帧虚拟坐标并集，Prepare 时换算为物理像素。
-	CUIRect m_GaussianBlurDeclaredRoi = {};
-	uint64_t m_GaussianBlurDeclaredFrame = 0;
-	bool m_GaussianBlurDeclaredValid = false;
-	// 上一帧的声明并集（已换算为物理像素）：背景边界在聊天绘制前就要备好模糊，
-	// 只能按帧间连续性用它预判；边界时刻的屏幕映射可能是游戏坐标，故声明时就地换算。
-	int m_GaussianBlurPrevRoiX = 0;
-	int m_GaussianBlurPrevRoiY = 0;
-	int m_GaussianBlurPrevRoiW = 0;
-	int m_GaussianBlurPrevRoiH = 0;
-	bool m_GaussianBlurPrevDeclaredValid = false;
-	// 本次准备实际采用的 ROI 物理矩形（全屏时即整屏）；最终绘制的 UV 与兜底判断都看它。
-	int m_GaussianBlurRoiX = 0;
-	int m_GaussianBlurRoiY = 0;
-	int m_GaussianBlurRoiW = 0;
-	int m_GaussianBlurRoiH = 0;
 	bool m_GaussianBlurPrepared = false;
 	uint64_t m_GaussianBlurPreparedFrame = 0;
 	// 记录显式指定的离屏目标。同一帧切换来源后要重新生成模糊。
@@ -1237,9 +1205,6 @@ public:
 	bool GaussianBlurScopeActive() const { return !m_vGaussianBlurScopeAlphas.empty() && m_GaussianBlurSuppressionDepth == 0; }
 	float GaussianBlurScopeAlpha() const { return GaussianBlurScopeActive() ? m_vGaussianBlurScopeAlphas.back() : 0.0f; }
 	void RenderGaussianBlur(const CUIRect &Rect, float Alpha = 1.0f, int Corners = IGraphics::CORNER_NONE, float Rounding = 0.0f);
-	// 批量绘制入口（如聊天块）在首个模糊面板前预声明本帧并集，令单 ROI 局部模糊一次覆盖全部面板。
-	// Rect 为 QmUi 虚拟坐标；未预声明或超出已备 ROI 的面板在绘制时自动回退全屏重备。
-	void DeclareGaussianBlurRoi(const CUIRect &Rect);
 
 	// 供 HUD Dynamic Island 等外部消费者复用同一份模糊结果。准备按 PerfFrame 缓存，
 	// 目标内容在两次准备之间保持不变；句柄随窗口尺寸/开关销毁重建，消费方须每帧重新取用。

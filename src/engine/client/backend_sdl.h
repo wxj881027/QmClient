@@ -192,7 +192,6 @@ struct SBackendCapabilities
 	bool m_RenderTargetDepth = false;
 	bool m_RenderTargetGaussianBlur = false;
 	bool m_BackbufferCapture = false;
-	bool m_BackbufferRoiCapture = false;
 	bool m_RenderTargetMSAA = false;
 	// 离屏渲染目标真正可用的最大采样数（来自设备上限，与窗口 FSAA 配置无关）。
 	// 视频导出在窗口不开 AA 的机器上也要能请求离屏多采样；1 表示只支持单采样目标。
@@ -433,7 +432,6 @@ public:
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }
 	bool HasRenderTargetGaussianBlur() override { return m_Capabilities.m_RenderTargetGaussianBlur; }
 	bool HasBackbufferCapture() override { return m_Capabilities.m_BackbufferCapture; }
-	bool HasBackbufferRoiCapture() override { return m_Capabilities.m_BackbufferRoiCapture; }
 	bool HasRenderTargetMSAA() override { return m_Capabilities.m_RenderTargetMSAA; }
 	int RenderTargetMaxSamples() override { return m_Capabilities.m_RenderTargetMaxSamples; }
 	bool ReadbackCompletionSignal() const override { return m_Capabilities.m_ReadbackCompletionSignal; }

@@ -749,8 +749,6 @@ public:
 	virtual bool IsRenderTargetSupported() const = 0;
 	virtual bool IsRenderTargetGaussianBlurSupported() const = 0;
 	virtual bool IsBackbufferCaptureSupported() const = 0;
-	// ROI 子集捕获能力：后端支持仅拷贝背板子矩形到小目标时为 true（当前仅 Vulkan）。
-	virtual bool IsRoiBackbufferCaptureSupported() const { return false; }
 	// 仅后端能创建与交换链同采样数的离屏目标时返回 true。背景/文字分层依赖它：
 	// 世界先写入多采样离屏目标并 resolve，文字再直接写交换链，模糊只采样已 resolve 的背景。
 	virtual bool IsMultisampleRenderTargetSupported() const { return false; }
@@ -875,8 +873,7 @@ public:
 	virtual void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) = 0;
 	// Captures all drawing submitted before this call and scales the current backbuffer
 	// into Target without a CPU readback. Must be called outside an active render target.
-	// SrcW/SrcH <= 0 表示全屏捕获；ROI 模式须与后端能力位一致，目标尺寸须与子矩形对齐（半分辨率由调用方保证）。
-	virtual bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target, int SrcX = 0, int SrcY = 0, int SrcW = -1, int SrcH = -1) = 0;
+	virtual bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) = 0;
 	// 必须在非活动渲染目标状态下调用。高斯和 Kawase 只用第一个同尺寸临时目标。
 	// Dual Kawase 和噪点模式逐层减半，再逐层放大到输出尺寸。
 	virtual bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
