@@ -16,6 +16,7 @@
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_overview.h>
+#include <game/client/components/qmclient/bind_studio_layout.h>
 #include <game/client/components/qmclient/bind_workshop.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
@@ -268,10 +269,11 @@ CUi::EPopupMenuFunctionResult CMenus::PopupQmBindCommands(void *pContext, CUIRec
 	return CUi::POPUP_KEEP_OPEN;
 }
 
-void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, const bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride)
+void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, const bool ReadOnly, const SSettingsContentMetrics &Metrics, bool Studio)
 {
 	SBindCommandEditorState &State = CommandEditorState();
-	const SSettingsContentMetrics Metrics = pMetricsOverride != nullptr ? *pMetricsOverride : ResolveSettingsContentMetrics(Content.w);
+	const float FieldHeight = Studio ? Metrics.m_InputHeight : Metrics.m_LineHeight;
+	const float FieldGap = Studio ? Metrics.m_CardGap : ui_token::settings::RowGap(Metrics.m_LineSpacing);
 	const bool Enabled = (!ReadOnly || Ui()->BackgroundRender()) && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive() && !GameClient()->m_GameConsole.IsActive();
 	if(!ReadOnly && State.m_Slot != Slot)
 	{
@@ -281,13 +283,10 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Selector;
 	bool OpenPicker = false;
-	if(Flow.Control("bind-command-selector", Metrics.m_LineHeight, Selector))
+	if(Flow.Control("bind-command-selector", FieldHeight, Selector))
 	{
 		const bool PickerOpen = Ui()->IsPopupOpen(&State.m_PopupId);
 		const char *pSelection = State.m_SelectedLabel.empty() ? nullptr : Localize(State.m_SelectedLabel.c_str());
-		// 「添加功能」是一枚下拉触发器：与下方「命令」输入框同一高度、同一层底色、
-		// 同一个胶囊圆角。旧版把它拆成「整条按钮 + 旁边独立圆箭头」，于是出现两种
-		// 底色、两个高度，箭头还比文字大一圈。
 		ui_widget::SDropdownTriggerOptions TriggerOptions;
 		TriggerOptions.m_Enabled = Enabled;
 		TriggerOptions.m_Open = PickerOpen;
@@ -336,7 +335,7 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 		if(!ReadOnly && !Ui()->IsPopupOpen(&State.m_PopupId))
 			Ui()->ReleaseActiveTextInput(&State.m_Filter);
 	}
-	Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+	Flow.Space(FieldGap);
 	IUiContext InputCtx = SettingsUiContext("qm_bind_command_editor", Metrics.m_UiScale);
 	if(ReadOnly)
 	{
@@ -381,23 +380,28 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 		char aInputId[64];
 		str_format(aInputId, sizeof(aInputId), "bind-argument-%d-input", (int)Index);
 		CUIRect InputRect;
-		if(Flow.Control(aInputId, Metrics.m_LineHeight, InputRect, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+		if(Flow.Control(aInputId, FieldHeight, InputRect, FieldGap))
 		{
 			InputOptions.m_ProcessInput = Enabled && !OpenPicker && Argument.m_Included;
 			InputOptions.m_pPlaceholder = Argument.m_Parameter.m_Optional ? Localize("Optional") : nullptr;
 			if(ui_widget::InputField(InputCtx, &Argument.m_Input, InputRect, InputOptions).m_Changed && Enabled)
 				ArgumentsChanged = true;
 		}
-		Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+		Flow.Space(FieldGap);
 	}
 	if(ArgumentsChanged)
 		UpdateCommand(State);
 
-	CUIRect CommandRow;
-	CUIRect AddRow;
+	CUIRect CommandRow, AddRow;
+	bool InlineAdd = false;
 	ui_widget::SInputFieldResult CommandResult{};
-	if(Flow.Control("bind-command-input", Metrics.m_LineHeight, CommandRow))
+	if(Flow.Control("bind-command-input", FieldHeight, CommandRow))
 	{
+		if(Studio)
+		{
+			const float AddSize = ui_token::control::BodySizeFromScale(Metrics.m_UiScale);
+			InlineAdd = qm_bind_studio::SplitCommandRow(CommandRow, AddRow, TextRender()->TextWidth(AddSize, Localize("Add")), Metrics);
+		}
 		InputOptions.m_ProcessInput = Enabled && !OpenPicker;
 		InputOptions.m_pPlaceholder = Localize("Command");
 		CommandResult = ui_widget::InputField(InputCtx, &State.m_CommandInput, CommandRow, InputOptions);
@@ -409,9 +413,11 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 		}
 	}
 	const bool CanAdd = Enabled && !OpenPicker && State.m_ArgumentsValid && !State.m_CommandInput.IsEmpty();
-	if(Flow.Control("bind-command-add", Metrics.m_ButtonHeight, AddRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+	if(InlineAdd || Flow.Control("bind-command-add", Studio ? FieldHeight : Metrics.m_ButtonHeight, AddRow, FieldGap))
 	{
-		const bool Add = DoSettingsButton_Menu(SETTINGS_CONTROLS, -1, -1, &State.m_AddButton, "bind-command-add", Localize("Add"), CanAdd ? 0 : -1, &AddRow, Metrics);
+		const bool Add = Studio ?
+					 ui_widget::PrimaryButton(InputCtx, &State.m_AddButton, Localize("Add"), AddRow, !CanAdd) :
+					 DoSettingsButton_Menu(SETTINGS_CONTROLS, -1, -1, &State.m_AddButton, "bind-command-add", Localize("Add"), CanAdd ? 0 : -1, &AddRow, Metrics);
 		if(CanAdd && (Add || CommandResult.m_Submitted))
 		{
 			using qm_card_catalog::EBindCommandCommitResult;
@@ -440,7 +446,7 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 			}
 		}
 	}
-	Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+	Flow.Space(FieldGap);
 	if(State.m_pError != nullptr)
 	{
 		Flow.Text("bind-command-error", Localize(State.m_pError), 0.0f, Metrics.m_SmallSize, ui_token::settings::RowGap(Metrics.m_LineSpacing), [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this, Metrics](const CUIRect &Error, const char *pText) {
@@ -586,11 +592,12 @@ namespace
 	}
 } // namespace
 
-void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride)
+void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, const SSettingsContentMetrics *pStudioMetrics)
 {
 	SBindOverviewState &State = BindOverviewState();
+	const bool Studio = pStudioMetrics != nullptr;
 	const CBinds *pBinds = &GameClient()->m_Binds;
-	const SSettingsContentMetrics Metrics = pMetricsOverride != nullptr ? *pMetricsOverride : ResolveSettingsContentMetrics(Content.w);
+	const SSettingsContentMetrics Metrics = Studio ? *pStudioMetrics : ResolveSettingsContentMetrics(Content.w);
 	const bool Enabled = (!ReadOnly || Ui()->BackgroundRender()) && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive() && !GameClient()->m_GameConsole.IsActive();
 
 	// 绑定变化时重建条目；过滤与排序每帧重算，绑定数量小，测量与绘制共享结果。
@@ -613,14 +620,14 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 			TextRender()->TextColor(TextRender()->DefaultTextColor()); }, Metrics.m_RowStep);
 
 	CUIRect Toolbar;
-	if(Flow.Control("bind-overview-toolbar", Metrics.m_ButtonHeight, Toolbar))
+	if(Flow.Control("bind-overview-toolbar", Studio ? Metrics.m_InputHeight : Metrics.m_ButtonHeight, Toolbar))
 	{
 		const float Scale = Metrics.m_UiScale;
 		const bool CompactToolbar = Content.w < ui_token::bind_studio::COMPACT_TOOLBAR_BREAKPOINT * Scale;
 		char aMultiLabel[96];
 		str_format(aMultiLabel, sizeof(aMultiLabel), "%s  ·%d", Localize("Only multi-action"), State.m_MultiActionCount);
 		CUIRect Filter, Sort, Copy, Conflicts;
-		const float CopyW = CompactToolbar ? Metrics.m_ButtonHeight : 96.0f * Scale;
+		const float CopyW = CompactToolbar ? Toolbar.h : 96.0f * Scale;
 		const float SortW = CompactToolbar ? std::min(76.0f * Scale, Toolbar.w * 0.34f) : 130.0f * Scale;
 		Toolbar.VSplitRight(CopyW, &Toolbar, &Copy);
 		Toolbar.VSplitRight(4.0f * Scale, &Toolbar, nullptr);
@@ -733,13 +740,16 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 		Flow.Space(ui_token::settings::SubRowGap(Metrics.m_LineSpacing));
 	}
 
-	// 徽标列固定宽度：被标记与未被标记的行共用同一列宽，键名与命令两条竖线不因
-	// 徽标出现而抖动；宽度按最长的组合文案量出来，窄卡片时整体收敛。
-	std::string BadgeProbe = Localize("Multi");
-	BadgeProbe += " · ";
-	BadgeProbe += Localize("Same function");
-	const float BadgeColumn = std::min(160.0f * Metrics.m_UiScale,
-		std::max(56.0f * Metrics.m_UiScale, TextRender()->TextWidth(Metrics.m_SmallSize, BadgeProbe.c_str()) + 20.0f * Metrics.m_UiScale));
+	// 设置卡片为徽标保留固定列，浮窗把徽标放到命令下方，避免挤掉正文。
+	float BadgeColumn = 0.0f;
+	if(!Studio)
+	{
+		std::string BadgeProbe = Localize("Multi");
+		BadgeProbe += " · ";
+		BadgeProbe += Localize("Same function");
+		BadgeColumn = std::min(160.0f * Metrics.m_UiScale,
+			std::max(56.0f * Metrics.m_UiScale, TextRender()->TextWidth(Metrics.m_SmallSize, BadgeProbe.c_str()) + 20.0f * Metrics.m_UiScale));
+	}
 	int EntryIndex = 0;
 	bool HasAny = false;
 	for(int GroupIndex = 0; GroupIndex < (int)EBindOptionGroup::NUM; ++GroupIndex)
@@ -768,7 +778,9 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 			CUIRect Row;
 			char aRowId[64];
 			str_format(aRowId, sizeof(aRowId), "bind-overview-entry-%d", EntryIndex++);
-			if(Flow.Control(aRowId, Metrics.m_LineHeight, Row))
+			const bool Flagged = Entry.m_Flags != qm_bind_workshop::OCCUPANCY_NONE;
+			const float BadgeLine = Studio && Flagged ? Metrics.m_BadgeHeight + Metrics.m_LineSpacing : 0.0f;
+			if(Flow.Control(aRowId, Studio ? Metrics.m_ListRowHeight + BadgeLine : Metrics.m_LineHeight, Row))
 			{
 				if(Enabled && EntryIndex < (int)State.m_aRowButtons.size())
 				{
@@ -779,19 +791,33 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 				// 悬停反馈：整行可点却原来没有任何视觉回应，鼠标在上面像失灵。
 				if(Enabled && Ui()->MouseHovered(&Row))
 					DrawRoundedSurface(Ui(), Row, ui_token::color::TINT_ROW_HOVER, ColorRGBA(), ui_token::radius::TIGHT);
-				const bool Flagged = Entry.m_Flags != qm_bind_workshop::OCCUPANCY_NONE;
-				// 被标记的行只加一档很淡的警告底色：正文与描边保持中性，颜色不抢命令文本。
-				if(Flagged)
+				if(Flagged && !Studio)
 					DrawRoundedSurface(Ui(), Row, ui_token::color::WARNING.WithAlpha(0.08f), ColorRGBA(), ui_token::radius::TIGHT);
-				CUIRect Columns = Row, Badge;
-				Columns.VSplitRight(BadgeColumn, &Columns, &Badge);
-				CUIRect KeyRect, CommandRect;
-				Columns.VSplitLeft(std::min(Columns.w * 0.42f, 160.0f * Metrics.m_UiScale), &KeyRect, &CommandRect);
-				KeyRect.VSplitRight(4.0f * Metrics.m_UiScale, &KeyRect, nullptr);
-				SLabelProperties KeyProps;
-				KeyProps.m_MaxWidth = std::max(1.0f, KeyRect.w);
-				KeyProps.m_EllipsisAtEnd = true;
-				Ui()->DoLabel(&KeyRect, Entry.m_DisplayKeyName.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, KeyProps);
+				CUIRect KeyRect, CommandRect, Badge;
+				const ColorRGBA KeyFill = Studio ? ResolveConfiguredControlSurface() : ui_token::color::COLOR_TRANSPARENT;
+				if(Studio)
+				{
+					const auto Layout = qm_bind_studio::LayoutOverviewRow(Row, Metrics);
+					KeyRect = Layout.m_Key;
+					CommandRect = Layout.m_Command;
+					Badge = Layout.m_Badge;
+					DrawRoundedSurface(Ui(), KeyRect, KeyFill, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::TIGHT);
+					KeyRect.VMargin(ui_token::control::PadX(Metrics.m_BodySize), &KeyRect);
+				}
+				else
+				{
+					CUIRect Columns;
+					Row.VSplitRight(BadgeColumn, &Columns, &Badge);
+					Columns.VSplitLeft(std::min(Columns.w * 0.42f, 160.0f * Metrics.m_UiScale), &KeyRect, &CommandRect);
+					KeyRect.VSplitRight(4.0f * Metrics.m_UiScale, &KeyRect, nullptr);
+				}
+				{
+					CUiScopedSurfaceText KeyText(TextRender(), KeyFill, Studio);
+					SLabelProperties KeyProps;
+					KeyProps.m_MaxWidth = std::max(1.0f, KeyRect.w);
+					KeyProps.m_EllipsisAtEnd = true;
+					Ui()->DoLabel(&KeyRect, Entry.m_DisplayKeyName.c_str(), Metrics.m_BodySize, Studio ? TEXTALIGN_MC : TEXTALIGN_ML, KeyProps);
+				}
 				SLabelProperties Props;
 				Props.m_MaxWidth = std::max(1.0f, CommandRect.w);
 				Props.m_EllipsisAtEnd = true;
@@ -802,7 +828,7 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 					const float BadgeTextWidth = TextRender()->TextWidth(Metrics.m_SmallSize, FlagTags.c_str());
 					const float BadgeWidth = std::min(Badge.w, BadgeTextWidth + 12.0f * Metrics.m_UiScale);
 					const float BadgeHeight = std::min(Badge.h, Metrics.m_BadgeHeight);
-					CUIRect BadgeRect{Badge.x + Badge.w - BadgeWidth, Badge.y + (Badge.h - BadgeHeight) * 0.5f, BadgeWidth, BadgeHeight};
+					CUIRect BadgeRect{Studio ? Badge.x : Badge.x + Badge.w - BadgeWidth, Badge.y + (Badge.h - BadgeHeight) * 0.5f, BadgeWidth, BadgeHeight};
 					DrawRoundedSurface(Ui(), BadgeRect, ui_token::color::WARNING.WithAlpha(0.12f), ui_token::color::WARNING.WithAlpha(0.10f), ui_token::radius::PILL, 1.0f);
 					SLabelProperties BadgeProps;
 					BadgeProps.m_MaxWidth = std::max(1.0f, BadgeRect.w - 6.0f * Metrics.m_UiScale);

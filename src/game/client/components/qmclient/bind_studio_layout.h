@@ -43,11 +43,11 @@ namespace qm_bind_studio
 		Metrics.m_LineHeight = ui_token::bind_studio::ROW_HEIGHT * Scale;
 		Metrics.m_LineSpacing = ui_token::bind_studio::ROW_GAP * Scale;
 		Metrics.m_RowStep = Metrics.m_LineHeight + Metrics.m_LineSpacing;
-		Metrics.m_InputHeight = ui_token::bind_studio::ROW_HEIGHT * Scale;
+		Metrics.m_InputHeight = ui_token::bind_studio::INPUT_HEIGHT * Scale;
 		Metrics.m_ButtonHeight = ui_token::bind_studio::BUTTON_HEIGHT * Scale;
 		Metrics.m_SectionGap = 2.0f * Metrics.m_LineSpacing;
 		Metrics.m_BadgeHeight = ui_token::bind_studio::BADGE_HEIGHT * Scale;
-		Metrics.m_ListRowHeight = ui_token::bind_studio::ROW_HEIGHT * Scale;
+		Metrics.m_ListRowHeight = ui_token::bind_studio::LIST_ROW_HEIGHT * Scale;
 		Metrics.m_LabelWidth = 84.0f * Scale;
 		Metrics.m_CardGap = ui_token::bind_studio::PANEL_GAP * Scale;
 		return Metrics;
@@ -124,6 +124,82 @@ namespace qm_bind_studio
 		Layout.m_KeyboardArea.w -= Inspector + Margin;
 		Layout.m_Inspector = {0.0f, 0.0f, Inspector, std::min(INSPECTOR_HEIGHT_2D * Scale, Body * 0.90f)};
 		Position.Place(Layout);
+		return Layout;
+	}
+
+	struct SInspectorLayout
+	{
+		CUIRect m_Icon{};
+		CUIRect m_Capture{};
+		CUIRect m_Undo{};
+		CUIRect m_Modifiers{};
+		CUIRect m_Tabs{};
+		CUIRect m_Content{};
+	};
+
+	// 拖动条和键位操作固定在浮窗上方，只有页签下的内容参与滚动。
+	inline SInspectorLayout LayoutInspector(const SWorkspaceLayout2D &Workspace, const SSettingsContentMetrics &Metrics)
+	{
+		using namespace ui_token::bind_studio;
+		const float Scale = Metrics.m_UiScale;
+		const float Gap = Metrics.m_CardGap;
+		const float Margin = MARGIN_2D * Scale;
+		const float HeaderHeight = HEADER_HEIGHT_2D * Scale;
+		const float Grip = Workspace.Grip(Scale).h;
+		CUIRect Inner = Workspace.m_Inspector;
+		SInspectorLayout Layout;
+		Inner.HSplitTop(Grip, nullptr, &Inner);
+		Inner.VMargin(Margin, &Inner);
+		Inner.HSplitBottom(Margin, &Inner, nullptr);
+		CUIRect Header;
+		Inner.HSplitTop(HeaderHeight, &Header, &Inner);
+		Header.VSplitLeft(HeaderHeight, &Layout.m_Icon, &Header);
+		Header.VSplitRight(HeaderHeight, &Header, &Layout.m_Undo);
+		Header.VMargin(Gap, &Layout.m_Capture);
+		Inner.HSplitTop(Gap, nullptr, &Inner);
+		Inner.HSplitTop(Metrics.m_ButtonHeight, &Layout.m_Modifiers, &Inner);
+		Inner.HSplitTop(Metrics.m_SectionGap, nullptr, &Inner);
+		Inner.HSplitTop(TAB_HEIGHT * Scale, &Layout.m_Tabs, &Inner);
+		Inner.HSplitTop(Gap, nullptr, &Layout.m_Content);
+		if(Layout.m_Capture.w <= 0.0f || Layout.m_Content.h <= 0.0f)
+			return {};
+		return Layout;
+	}
+
+	// 给命令正文和清空按钮留足空间。窗口过窄或译文过长时，添加按钮换到下一行。
+	inline bool SplitCommandRow(CUIRect &Input, CUIRect &Add, float LabelWidth, const SSettingsContentMetrics &Metrics)
+	{
+		const float Gap = Metrics.m_CardGap;
+		const float Padding = ui_token::control::PadX(ui_token::control::BodySizeFromScale(Metrics.m_UiScale));
+		const float ButtonWidth = std::max(3.0f * Input.h, LabelWidth + 2.0f * Padding);
+		if(Input.w < 5.0f * Input.h + Gap + ButtonWidth)
+			return false;
+		Input.VSplitRight(ButtonWidth, &Input, &Add);
+		Input.VSplitRight(Gap, &Input, nullptr);
+		return true;
+	}
+
+	struct SOverviewRow
+	{
+		CUIRect m_Key{};
+		CUIRect m_Command{};
+		CUIRect m_Badge{};
+	};
+
+	inline SOverviewRow LayoutOverviewRow(const CUIRect &Row, const SSettingsContentMetrics &Metrics)
+	{
+		SOverviewRow Layout;
+		CUIRect Main, Details;
+		Row.HSplitTop(Metrics.m_ListRowHeight, &Main, &Details);
+		const float KeyWidth = std::min(Main.w * 0.34f, Metrics.m_LabelWidth);
+		Main.VSplitLeft(KeyWidth, &Layout.m_Key, &Layout.m_Command);
+		Layout.m_Key.VSplitRight(Metrics.m_CardGap, &Layout.m_Key, nullptr);
+		Layout.m_Key.HMargin((Main.h - Metrics.m_ButtonHeight) * 0.5f, &Layout.m_Key);
+		if(Details.h > 0.0f)
+		{
+			Details.VSplitLeft(KeyWidth, nullptr, &Layout.m_Badge);
+			Layout.m_Badge.h = std::min(Details.h, Metrics.m_BadgeHeight);
+		}
 		return Layout;
 	}
 

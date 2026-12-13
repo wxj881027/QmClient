@@ -111,6 +111,86 @@ TEST(QmBindStudioLayout, DragKeepsTheGrabPointClampsToCanvasAndSurvivesResize)
 	EXPECT_NEAR(length(Layout.m_Inspector.TopLeft() + Layout.m_Inspector.Size() - Layout.m_Canvas.TopLeft() - Layout.m_Canvas.Size()), 0.0f, 0.001f);
 }
 
+TEST(QmBindStudioLayout, FloatingControlsRemainSeparateFromTheScrollAreaAfterDragging)
+{
+	using namespace qm_bind_studio;
+	const CUIRect aScreens[] = {{0, 0, 480, 360}, {0, 0, 640, 480}, {20, 50, 1066, 600}, {0, 0, 1422, 600}};
+	for(const auto &Screen : aScreens)
+	{
+		const auto Metrics = ResolveBindStudioMetrics(Screen.w);
+		SInspectorPosition Position;
+		auto Workspace = LayoutWorkspace2D(Screen, Metrics.m_UiScale);
+		const vec2 Start = Workspace.Grip(Metrics.m_UiScale).Center();
+		Position.Begin(Workspace, Start);
+		Position.Drag(Workspace, Workspace.m_Canvas.TopLeft());
+		const auto Inspector = LayoutInspector(Workspace, Metrics);
+		const CUIRect aRects[] = {Workspace.Grip(Metrics.m_UiScale), Inspector.m_Icon, Inspector.m_Capture, Inspector.m_Undo,
+			Inspector.m_Modifiers, Inspector.m_Tabs, Inspector.m_Content};
+		for(const auto &Rect : aRects)
+		{
+			EXPECT_TRUE(RectInsideScreen(Rect, Workspace.m_Inspector));
+			for(const auto &Other : aRects)
+			{
+				if(&Rect == &Other)
+					break;
+				EXPECT_FALSE(RectsOverlap(Rect, Other));
+			}
+		}
+		EXPECT_FLOAT_EQ(Inspector.m_Content.x, Inspector.m_Tabs.x);
+		EXPECT_FLOAT_EQ(Inspector.m_Content.w, Inspector.m_Tabs.w);
+		EXPECT_GT(Inspector.m_Content.h, 2.0f * Metrics.m_ListRowHeight + 2.0f * Metrics.m_InputHeight);
+	}
+}
+
+TEST(QmBindStudioLayout, CommandAndAddShareTheRowWhenThereIsRoom)
+{
+	using namespace qm_bind_studio;
+	const auto Metrics = ResolveBindStudioMetrics(1066.0f);
+	const auto Workspace = LayoutWorkspace2D({0, 0, 1066, 600}, Metrics.m_UiScale);
+	CUIRect Row = LayoutInspector(Workspace, Metrics).m_Content;
+	Row.h = Metrics.m_InputHeight;
+	CUIRect Input = Row, Add{};
+	ASSERT_TRUE(SplitCommandRow(Input, Add, 24.0f, Metrics));
+	EXPECT_TRUE(RectInsideScreen(Input, Row));
+	EXPECT_TRUE(RectInsideScreen(Add, Row));
+	EXPECT_GT(Add.x, Input.x + Input.w);
+	EXPECT_GT(Input.w, Add.w);
+	EXPECT_FLOAT_EQ(Input.h, Add.h);
+	EXPECT_FLOAT_EQ(Add.x + Add.w, Row.x + Row.w);
+}
+
+TEST(QmBindStudioLayout, WrappingTheAddButtonKeepsTheFullInputWidth)
+{
+	using namespace qm_bind_studio;
+	const auto Metrics = ResolveBindStudioMetrics(640.0f);
+	CUIRect Narrow{5, 10, 110, Metrics.m_InputHeight};
+	CUIRect Wide{5, 10, 220, Metrics.m_InputHeight};
+	CUIRect Add{};
+	EXPECT_FALSE(SplitCommandRow(Narrow, Add, 24.0f, Metrics));
+	EXPECT_FLOAT_EQ(Narrow.w, 110.0f);
+	EXPECT_FALSE(SplitCommandRow(Wide, Add, 165.0f, Metrics));
+	EXPECT_FLOAT_EQ(Wide.w, 220.0f);
+}
+
+TEST(QmBindStudioLayout, OverviewBadgesDoNotReduceTheCommandWidth)
+{
+	using namespace qm_bind_studio;
+	const auto Metrics = ResolveBindStudioMetrics(640.0f);
+	CUIRect Row{20, 80, 180, Metrics.m_ListRowHeight};
+	const auto Plain = LayoutOverviewRow(Row, Metrics);
+	EXPECT_TRUE(RectInsideScreen(Plain.m_Key, Row));
+	EXPECT_TRUE(RectInsideScreen(Plain.m_Command, Row));
+	EXPECT_FALSE(RectsOverlap(Plain.m_Key, Plain.m_Command));
+	EXPECT_FLOAT_EQ(Plain.m_Badge.h, 0.0f);
+	Row.h += Metrics.m_BadgeHeight + Metrics.m_LineSpacing;
+	const auto Tagged = LayoutOverviewRow(Row, Metrics);
+	EXPECT_TRUE(RectInsideScreen(Tagged.m_Badge, Row));
+	EXPECT_GE(Tagged.m_Badge.y, Tagged.m_Command.y + Tagged.m_Command.h);
+	EXPECT_FLOAT_EQ(Tagged.m_Badge.x, Tagged.m_Command.x);
+	EXPECT_FLOAT_EQ(Plain.m_Command.x, Tagged.m_Command.x);
+	EXPECT_FLOAT_EQ(Plain.m_Command.w, Tagged.m_Command.w);
+}
+
 TEST(QmBindStudioLayout, LeaderAnchorsStayOnTheProjectedKeyAndReachTheNearestPanelEdge)
 {
 	using namespace qm_bind_studio;

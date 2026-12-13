@@ -2581,7 +2581,7 @@ namespace ui_token::bind_studio
 
 	inline constexpr float PANEL_GAP = 6.0f;
 	inline constexpr float CHIP_GAP = 3.0f;
-	inline constexpr float ROW_GAP = 3.5f;
+	inline constexpr float ROW_GAP = 5.0f;
 
 	// 空键用暗灰描边，已绑定键用灰白实心，选中键使用主题色。
 	inline constexpr float CONTROL_SCALE_2D = 1.18f;
@@ -2590,12 +2590,13 @@ namespace ui_token::bind_studio
 	inline constexpr float MODEL_WIDTH_2D = 312.0f;
 	inline constexpr float CFG_WIDTH = 60.0f;
 	inline constexpr float INSPECTOR_WIDTH_2D = 264.0f;
-	inline constexpr float INSPECTOR_HEIGHT_2D = 380.0f;
+	inline constexpr float INSPECTOR_HEIGHT_2D = 288.0f;
 	inline constexpr float GRIP_HEIGHT = 15.0f;
 	inline constexpr float GRIP_WIDTH = 32.0f;
 	inline constexpr ColorRGBA BACKDROP_2D{0.045f, 0.056f, 0.082f, 0.88f};
 	inline constexpr ColorRGBA PANEL_2D{0.075f, 0.091f, 0.128f, 0.72f};
-	inline constexpr float PANEL_FALLBACK_ALPHA = 0.93f;
+	inline constexpr float INSPECTOR_ALPHA = 0.89f;
+	inline constexpr float PANEL_FALLBACK_ALPHA = 0.96f;
 	inline constexpr ColorRGBA PLATE_2D{0.12f, 0.136f, 0.17f, 0.85f};
 	inline constexpr ColorRGBA KEYCAP_BOUND{0.90f, 0.92f, 0.95f, 1.0f};
 	inline constexpr ColorRGBA KEYCAP_IDLE{0.22f, 0.245f, 0.29f, 1.0f};
@@ -2623,9 +2624,11 @@ namespace ui_token::bind_studio
 	inline constexpr float GUIDE_LIFT = 36.0f;
 	inline constexpr float GUIDE_MAX_WIDTH = 204.0f;
 	inline constexpr float TEMPORARY_KEY_SIZE = 38.0f;
-	inline constexpr float TAB_HEIGHT = 20.0f;
+	inline constexpr float TAB_HEIGHT = 22.0f;
 	inline constexpr float ROW_HEIGHT = 16.0f;
-	inline constexpr float BUTTON_HEIGHT = 18.0f;
+	inline constexpr float INPUT_HEIGHT = 22.0f;
+	inline constexpr float LIST_ROW_HEIGHT = 24.0f;
+	inline constexpr float BUTTON_HEIGHT = 20.0f;
 	inline constexpr float BADGE_HEIGHT = 13.0f;
 	inline constexpr float COMPACT_TOOLBAR_BREAKPOINT = 310.0f;
 
