@@ -315,7 +315,6 @@ void CFastPractice::ResetPracticeState()
 	GameClient()->m_PredictedWorld.m_PredictedEvents.clear();
 	GameClient()->m_PrevPredictedWorld.m_PredictedEvents.clear();
 	GameClient()->m_RegularPredictedWorld.m_PredictedEvents.clear();
-	GameClient()->m_PrevRegularPredictedWorld.m_PredictedEvents.clear();
 	GameClient()->m_ExtraPredictedWorld.m_PredictedEvents.clear();
 	GameClient()->m_PredSmoothingWorld.m_PredictedEvents.clear();
 	m_PracticeBaseWorld.Clear();

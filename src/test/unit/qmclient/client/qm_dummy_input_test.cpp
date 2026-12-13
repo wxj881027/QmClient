@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <vector>
 
 // 分身输入闭环：按键事件 -> 开火计数器、切分身 -> 输入交接、
@@ -230,4 +231,96 @@ TEST(QmDummyHammer, DisablingHammerReleasesTheLastFireState)
 	EXPECT_EQ(QmReleasedFireState(5), 6);
 	EXPECT_EQ(QmReleasedFireState(6), 6);
 	EXPECT_EQ(QmReleasedFireState(0), 0);
+}
+
+TEST(QmPreInputHistory, ReplaysBothInputPhasesInClientOrderWithLastValuePerOwner)
+{
+	auto pHistory = std::make_unique<CQmPreInputHistory>();
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_IntendedTick = 317;
+	for(int Id : {MAX_CLIENTS - 1, 64, 0, 63, 64})
+	{
+		Msg.m_Owner = Id;
+		++Msg.m_Fire;
+		ASSERT_TRUE(pHistory->Store(Msg));
+	}
+
+	for(int Pass = 0; Pass < 2; ++Pass)
+	{
+		std::vector<int> vOwners;
+		pHistory->ForEach(317, [&](const CNetMsg_Sv_PreInput &Input) {
+			vOwners.push_back(Input.m_Owner);
+			if(Input.m_Owner == 64)
+				EXPECT_EQ(Input.m_Fire, 5);
+		});
+		EXPECT_EQ(vOwners, (std::vector<int>{0, 63, 64, MAX_CLIENTS - 1}));
+	}
+}
+
+TEST(QmPreInputHistory, WrapOnlyReplacesTheSendingPlayersSlot)
+{
+	auto pHistory = std::make_unique<CQmPreInputHistory>();
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_IntendedTick = 12;
+	Msg.m_Owner = 1;
+	ASSERT_TRUE(pHistory->Store(Msg));
+	Msg.m_Owner = 2;
+	ASSERT_TRUE(pHistory->Store(Msg));
+	Msg.m_IntendedTick = 212;
+	ASSERT_TRUE(pHistory->Store(Msg));
+	// 另一位玩家延迟到达的旧圈消息仍可用于重算，不能遮住较新的 tick。
+	Msg.m_IntendedTick = 12;
+	Msg.m_Owner = 3;
+	ASSERT_TRUE(pHistory->Store(Msg));
+
+	std::vector<int> vOwners;
+	const auto Record = [&](const CNetMsg_Sv_PreInput &Input) { vOwners.push_back(Input.m_Owner); };
+	pHistory->ForEach(12, Record);
+	EXPECT_EQ(vOwners, (std::vector<int>{1, 3}));
+	vOwners.clear();
+	pHistory->ForEach(212, Record);
+	EXPECT_EQ(vOwners, (std::vector<int>{2}));
+	vOwners.clear();
+	pHistory->ForEach(412, Record);
+	EXPECT_TRUE(vOwners.empty());
+}
+
+TEST(QmPreInputHistory, PlayerDepartureAndConnectionResetDiscardStaleRecords)
+{
+	auto pHistory = std::make_unique<CQmPreInputHistory>();
+	CNetMsg_Sv_PreInput Msg{};
+	for(int Tick : {0, 199})
+	{
+		Msg.m_IntendedTick = Tick;
+		Msg.m_Owner = 66;
+		ASSERT_TRUE(pHistory->Store(Msg));
+		Msg.m_Owner = 2;
+		ASSERT_TRUE(pHistory->Store(Msg));
+	}
+	pHistory->ResetClient(66);
+	for(int Tick : {0, 199})
+	{
+		std::vector<int> vOwners;
+		pHistory->ForEach(Tick, [&](const CNetMsg_Sv_PreInput &Input) { vOwners.push_back(Input.m_Owner); });
+		EXPECT_EQ(vOwners, (std::vector<int>{2}));
+	}
+	pHistory->Reset();
+	for(int Tick : {0, 199})
+		pHistory->ForEach(Tick, [](const CNetMsg_Sv_PreInput &) { ADD_FAILURE(); });
+}
+
+TEST(QmPreInputHistory, InvalidTickOrOwnerCannotPublishAnInput)
+{
+	auto pHistory = std::make_unique<CQmPreInputHistory>();
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_IntendedTick = 5;
+	Msg.m_Owner = -1;
+	EXPECT_FALSE(pHistory->Store(Msg));
+	Msg.m_Owner = MAX_CLIENTS;
+	EXPECT_FALSE(pHistory->Store(Msg));
+	Msg.m_Owner = 0;
+	Msg.m_IntendedTick = -1;
+	EXPECT_FALSE(pHistory->Store(Msg));
+	pHistory->ForEach(-1, [](const CNetMsg_Sv_PreInput &) { ADD_FAILURE(); });
+	pHistory->ForEach(5, [](const CNetMsg_Sv_PreInput &) { ADD_FAILURE(); });
 }

@@ -1,7 +1,11 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_STATE_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_STATE_H
 
+#include <engine/shared/protocol.h>
 #include <generated/protocol.h>
+
+#include <bit>
+#include <cstdint>
 
 // 输入位图与按键边沿的纯判定。
 //
@@ -30,5 +34,73 @@ inline int QmReleasedFireState(int FireState)
 {
 	return (FireState + 1) & ~1;
 }
+
+// 按 tick 聚合各玩家的预输入。每位玩家独立覆盖自己的环槽，不能因为
+// 某个玩家发来了下一圈的输入就丢掉同槽其他玩家尚未消费的记录。
+class CQmPreInputHistory
+{
+	static constexpr int HISTORY_SIZE = 200;
+	static constexpr int WORD_BITS = 64;
+	static constexpr int WORDS = (MAX_CLIENTS + WORD_BITS - 1) / WORD_BITS;
+	struct SSlot
+	{
+		uint64_t m_aOwners[WORDS]{};
+		int m_NewestTick = -1;
+	};
+	// 索引连续存放。没有新输入的 tick 无需访问上一圈的消息数组。
+	SSlot m_aSlots[HISTORY_SIZE];
+	CNetMsg_Sv_PreInput m_aaInputs[HISTORY_SIZE][MAX_CLIENTS];
+
+public:
+	bool Store(const CNetMsg_Sv_PreInput &Input)
+	{
+		const int Id = Input.m_Owner;
+		if(Id < 0 || Id >= MAX_CLIENTS || Input.m_IntendedTick < 0)
+			return false;
+		const int Index = Input.m_IntendedTick % HISTORY_SIZE;
+		SSlot &Slot = m_aSlots[Index];
+		m_aaInputs[Index][Id] = Input;
+		if(Input.m_IntendedTick > Slot.m_NewestTick)
+			Slot.m_NewestTick = Input.m_IntendedTick;
+		Slot.m_aOwners[Id / WORD_BITS] |= uint64_t{1} << (Id % WORD_BITS);
+		return true;
+	}
+
+	void ResetClient(int Id)
+	{
+		if(Id < 0 || Id >= MAX_CLIENTS)
+			return;
+		for(auto &Slot : m_aSlots)
+			Slot.m_aOwners[Id / WORD_BITS] &= ~(uint64_t{1} << (Id % WORD_BITS));
+	}
+
+	void Reset()
+	{
+		for(auto &Slot : m_aSlots)
+			Slot = {};
+	}
+
+	// 两次输入阶段和回滚重算均按原先的玩家编号升序读取，不消费记录。
+	template<typename F>
+	void ForEach(int Tick, F &&Visit) const
+	{
+		if(Tick < 0)
+			return;
+		const int Index = Tick % HISTORY_SIZE;
+		const SSlot &Slot = m_aSlots[Index];
+		if(Tick > Slot.m_NewestTick)
+			return;
+		for(int Word = 0; Word < WORDS; ++Word)
+		{
+			for(uint64_t Owners = Slot.m_aOwners[Word]; Owners; Owners &= Owners - 1)
+			{
+				const int Id = Word * WORD_BITS + std::countr_zero(Owners);
+				const auto &Input = m_aaInputs[Index][Id];
+				if(Input.m_IntendedTick == Tick)
+					Visit(Input);
+			}
+		}
+	}
+};
 
 #endif

@@ -1366,6 +1366,11 @@ int *CClient::GetInput(int Tick, int IsDummy) const
 	return nullptr;
 }
 
+void CClient::GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
+{
+	QmInputRange(m_aInputs[IsDummy ^ g_Config.m_ClDummy], FirstTick, Inputs);
+}
+
 // ------ state handling -----
 void CClient::SetState(EClientState State)
 {
@@ -5041,6 +5046,10 @@ void CClient::Update()
 	std::optional<CPerfTimer> SnapshotPredictTimer;
 	if(PerfEnabled)
 		SnapshotPredictTimer.emplace();
+	int PublishedSnapshots = 0;
+	double PublishMs = 0.0;
+	double OnPredictMs = 0.0;
+	const bool DummySwapped = m_LastDummy != (bool)g_Config.m_ClDummy;
 
 	if(State() == IClient::STATE_ONLINE)
 	{
@@ -5159,11 +5168,17 @@ void CClient::Update()
 			bool Repredict = false;
 			int64_t Now = m_aGameTime[g_Config.m_ClDummy].Get(time_get());
 			int64_t PredNow = m_PredictedTime.Get(time_get());
+			const auto Publish = [&](bool Swapped) {
+				CPerfTimer Timer(PerfEnabled);
+				PublishSourceSnapshot(Swapped);
+				PublishMs += Timer.ElapsedMs();
+				++PublishedSnapshots;
+			};
 
 			if(m_LastDummy != (bool)g_Config.m_ClDummy && m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV])
 			{
 				// Load snapshot for m_ClDummy
-				PublishSourceSnapshot(true);
+				Publish(true);
 				Repredict = true;
 			}
 
@@ -5182,7 +5197,7 @@ void CClient::Update()
 				m_aCurGameTick[g_Config.m_ClDummy] = m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT]->m_Tick;
 				m_aPrevGameTick[g_Config.m_ClDummy] = m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV]->m_Tick;
 
-				PublishSourceSnapshot(false);
+				Publish(false);
 				Repredict = true;
 			}
 
@@ -5226,7 +5241,11 @@ void CClient::Update()
 			if(Repredict)
 			{
 				if(m_aPredTick[g_Config.m_ClDummy] > m_aCurGameTick[g_Config.m_ClDummy] && m_aPredTick[g_Config.m_ClDummy] < m_aCurGameTick[g_Config.m_ClDummy] + MaxLatencyTicks())
+				{
+					CPerfTimer Timer(PerfEnabled);
 					GameClient()->OnPredict();
+					OnPredictMs = Timer.ElapsedMs();
+				}
 			}
 
 			// fetch server info if we don't have it
@@ -5292,6 +5311,15 @@ void CClient::Update()
 	{
 		m_QmPerfLastSnapshotPredictMs = SnapshotPredictTimer->ElapsedMs();
 		QmPerfLogStage("perf/main_thread", "update_snapshot_predict", m_QmPerfLastSnapshotPredictMs, false, this);
+		// 一次 Update 可能连续发布多份快照，只在末尾执行一次预测。
+		if(State() == IClient::STATE_ONLINE && (m_QmPerfLastSnapshotPredictMs >= QM_PERF_SLOW_FRAME_MS || PublishedSnapshots > 1))
+		{
+			char aPayload[320];
+			str_format(aPayload, sizeof(aPayload),
+				"event=snapshot_predict_detail total_ms=%.3f conn=%d dummy_swapped=%d published_snapshots=%d publish_ms=%.3f on_predict_ms=%.3f",
+				m_QmPerfLastSnapshotPredictMs, g_Config.m_ClDummy, DummySwapped ? 1 : 0, PublishedSnapshots, PublishMs, OnPredictMs);
+			QmPerfLogPayload("perf/tick", aPayload, this);
+		}
 	}
 
 	// STRESS TEST: join the server again
@@ -6329,7 +6357,7 @@ void CClient::Run()
 					FrameAccumulatedSnapshotPredictMs = 0.0;
 					FrameAccumulatedRenderMs = 0.0;
 
-					if(FrameMs >= 3.125)
+					if(FrameMs >= QM_PERF_SLOW_FRAME_MS)
 					{
 						char aPayload[1024];
 						const bool HasSnapshot = CurrentState == IClient::STATE_ONLINE && m_aLastSnapshotTime[Conn] > 0;

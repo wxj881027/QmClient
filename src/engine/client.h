@@ -21,6 +21,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -302,6 +303,12 @@ public:
 
 	// input
 	virtual int *GetInput(int Tick, int IsDummy = 0) const = 0;
+	// 只借用当前输入环，调用方不得跨输入写入或连接切换保留指针。
+	virtual void GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
+	{
+		for(std::size_t i = 0; i < Inputs.size(); ++i)
+			Inputs[i] = GetInput(FirstTick + static_cast<int>(i), IsDummy);
+	}
 
 	// remote console
 	virtual void RconAuth(const char *pUsername, const char *pPassword, bool Dummy) = 0;

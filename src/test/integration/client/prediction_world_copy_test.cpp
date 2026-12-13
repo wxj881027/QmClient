@@ -196,6 +196,28 @@ TEST(PredictionWorldCopy, NullAndSelfCopyRemainNoOps)
 	EXPECT_EQ(World.m_pChild, nullptr);
 }
 
+TEST(PredictionWorldCopy, RegularPredictionProcessesEventsWithoutAllocatingAnUnusedCopy)
+{
+	CPredictionTestWorld Predicted, Regular;
+	Regular.m_GameTick = 80;
+	AddPickup(Predicted, 3);
+	int HandledTick = -1;
+	bool Success;
+	bool Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Success = QmFinishRegularPredictionTick(Predicted, Regular, Predicted.GameTick(), [&](int Tick) {
+			HandledTick = Tick;
+		}, false);
+		Allocated = Failure.Triggered();
+	}
+	EXPECT_TRUE(Success);
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(HandledTick, Predicted.GameTick());
+	EXPECT_EQ(Regular.GameTick(), 80);
+	EXPECT_EQ(Regular.FindFirst(CGameWorld::ENTTYPE_PICKUP), nullptr);
+}
+
 TEST(PredictionWorldCopy, FastInputRepredictionPlaysEachHammerSwingAndHitOnce)
 {
 	CPredictionTestWorld Predicted, Regular;
