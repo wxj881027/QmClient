@@ -70,7 +70,7 @@ python -m unittest qmclient_scripts.tests.test_benchmark_results qmclient_script
 离线 HTML 分析脚本（旧 `qmclient_scripts/perf/`）已删除；它与生产侧无关的判断依据是多年无实际使用记录。客户端运行时帧数据改走两条路径：
 
 - 轻量常驻数据：生产侧 `qm_perf` 帧日志（`perf_logging.h`/`perf_diagnostics.h`，`qm_perf <0|1>` 开关）保留，适合快速看帧耗时分布与卡顿时刻；
-- 抓帧与时间线：平台工具（Windows/Linux 用 RenderDoc 抓帧 + Tracy Profiler 时间线，macOS 用 Xcode Instruments/Metal 工具），见 [Vulkan 性能诊断指南](../../../../docs/规格/2026-12-12-Vulkan性能诊断指南.md)。
+- 抓帧与时间线：平台工具（Windows/Linux 用 RenderDoc 抓帧 + Tracy Profiler 时间线，macOS 用 Xcode Instruments/Metal 工具），见 [Vulkan 性能诊断与渲染优化报告](../../../../docs/规格/Vulkan性能诊断与渲染优化报告.md)。
 
 场景实测记录操作路径、客户端版本、renderer、窗口模式、刷新率、UI scale 和采样方式；只有同条件操作才能作为严格对比。Tracy 若后续集成进客户端，其埋点与开关口径单独成文（当前未集成）。
 

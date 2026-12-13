@@ -60,7 +60,7 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - `--zoom-cycle` 在采样期 1/3、2/3 处发 `zoom 0`/`zoom 20`（已抓帧确认回放内生效），`--set cl_smooth_zoom_time=<ms>` 控制平滑时长；报告 `frames_by_phase` 按当前生效 zoom 状态分桶（起始桶 `zoom 10 (initial)`），秒级时间戳容差 1s，相位太短（<5s）切分不可靠。
 - `--inject-chat N`（仅 connect 模式）采样期内经服务端 `say`/`broadcast` 交替注入 N 条（含中文长句），触发文本冷渲染；demo 模式无服务端聊天链路，该参数会被跳过（报告 `phases` 里没有 `chat_*` 标注即可判定未注入）。
 
-## 4K 核验结论（2026-12-13，见 specs/2026-12-13-GPU核验与精准定位报告.md）
+## 4K 核验结论（2026-12-13，见统一报告 docs/规格/Vulkan性能诊断与渲染优化报告.md 第 6 节）
 
 - SwapPass 650→317µs 是分辨率漂移假象，不是多线程；4K 锁定后基线 648µs，多线程 vs 单线程差 ~7%。测量必须显式锁 `gfx_screen_width/height` 并以启动日志 `physical=` 为准；报告首行打印物理分辨率。
 - TileLayers 四分（4K）：BgQuad 252.9µs（55.4%）+ FgTile 204.0µs（44.7%）覆盖 100%；第一刀是背景 Quad 层 overdraw。
@@ -73,8 +73,8 @@ python qmclient_scripts/runtime_diagnostics/run.py --build-dir cmake-build-fast-
 - 模糊触发率 70.5%（非 42%）；SwapPass 被模糊劈成两段时摊销才是真实占用；关模糊整帧净省 ~160–200µs，无独立区外间隙。zoom 不敏感只排除顶点瓶颈。
 - SwapPass 子区（命令流标记 `CMD_TRACY_GPU_MARKER`，五区覆盖 92.4%）：TileLayers 140.5µs/次、摊销 281µs 占 88.6% 是第一刀候选；Entities/TextUi/QmUi <3%。标记必须按渲染命令调度且测量期强制单线程录制（线程池复用错配区栈会写坏 trace）；`qm_background_refresh_mode 2` 是所有不限帧测量的前置条件。
 - ROI：模糊链固定全屏半分辨率，但面板并集仅占屏 0.02%；按外接矩形局部化预计整帧均摊省 85–125µs，画质一致。
-- 第一刀已落地（单 ROI 包围盒，`qm_blur_roi` 开关）：4K 实测 GpuFrame trim 均摊 696.9→557.5µs，捕获 52.4→6.6µs；目标集不得帧中销毁（DeviceWaitIdle 卡帧），改缓存池复用。详见 `docs/规格/2026-12-13-第一刀背景模糊单ROI包围盒报告.md`。
-- 第二刀已落地（无纹理全不透明 Quad 层关混合，`qm_quad_blend_off` 开关）：同构建 A/B SwapPass 604.8→560.0µs。Clear≈2µs、Store≈0µs 故 LOAD_OP_DONT_CARE 不做；SwapPass 区外残差约 155µs（pass 内组件标记外间隙）待 per-draw 计数工具。第三刀阶段 0 审计结论：即时路径已按 TILEFLAG_OPAQUE 分桶，缓冲路径分桶收益在参考图 <10µs 且需视觉构建重构，3B 前置条件（不透明覆盖≥25%）不满足，均记录未实施。详见 `docs/规格/2026-12-13-第二刀缺口与BgQuad审计及第三刀阶段0报告.md`。
+- 第一刀已落地（单 ROI 包围盒，`qm_blur_roi` 开关）：4K 实测 GpuFrame trim 均摊 696.9→557.5µs，捕获 52.4→6.6µs；目标集不得帧中销毁（DeviceWaitIdle 卡帧），改缓存池复用。详见统一报告第 7 节。
+- 第二刀已落地（无纹理全不透明 Quad 层关混合，`qm_quad_blend_off` 开关）：同构建 A/B SwapPass 604.8→560.0µs。Clear≈2µs、Store≈0µs 故 LOAD_OP_DONT_CARE 不做；SwapPass 区外残差约 155µs（pass 内组件标记外间隙）待 per-draw 计数工具。第三刀阶段 0 审计结论：即时路径已按 TILEFLAG_OPAQUE 分桶，缓冲路径分桶收益在参考图 <10µs 且需视觉构建重构，3B 前置条件（不透明覆盖≥25%）不满足，均记录未实施。详见统一报告第 8、9 节。
 
 ## 帧结构计数：开关效应在噪声内（P3 实测，2026-12-12）
 
