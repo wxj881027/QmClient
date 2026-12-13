@@ -12,7 +12,6 @@
 #include <game/client/components/tooltips.h>
 #include <game/client/ui.h>
 
-#include <array>
 #include <iterator>
 
 namespace qm_bind_studio
@@ -20,31 +19,8 @@ namespace qm_bind_studio
 	inline void DrawKeyGuideLine(CUi &Ui, const SKeyGuide &Guide, float Scale, float Alpha)
 	{
 		using namespace ui_token::bind_studio;
-		const vec2 First = Guide.m_Bend - Guide.m_Anchor;
-		const vec2 Last = Guide.m_Dock - Guide.m_Bend;
-		const float Radius = std::min({6.0f * Scale, length(First) * 0.45f, length(Last) * 0.45f});
-		if(Radius <= 0.0f)
-			return;
-		const vec2 Entry = Guide.m_Bend - normalize(First) * Radius;
-		const vec2 Exit = Guide.m_Bend + normalize(Last) * Radius;
-		// 折角用短二次曲线过渡。相邻的色带共用顶点，避免半透明辉光在接缝处叠亮。
-		constexpr size_t Steps = 6;
-		std::array<vec2, Steps + 3> aPoints;
-		aPoints.front() = Guide.m_Anchor;
-		aPoints.back() = Guide.m_Dock;
-		for(size_t i = 0; i <= Steps; ++i)
-		{
-			const float T = static_cast<float>(i) / Steps;
-			aPoints[i + 1] = Entry * ((1.0f - T) * (1.0f - T)) + Guide.m_Bend * (2.0f * T * (1.0f - T)) + Exit * (T * T);
-		}
-		std::array<vec2, Steps + 3> aNormals;
-		for(size_t i = 0; i < aPoints.size(); ++i)
-		{
-			const vec2 Before = i == 0 ? First : aPoints[i] - aPoints[i - 1];
-			const vec2 After = i + 1 == aPoints.size() ? Last : aPoints[i + 1] - aPoints[i];
-			const vec2 Direction = normalize(normalize(Before) + normalize(After));
-			aNormals[i] = vec2(-Direction.y, Direction.x);
-		}
+		const vec2 Direction = normalize(Guide.m_Dock - Guide.m_Anchor);
+		const vec2 Normal(-Direction.y, Direction.x);
 
 		Ui.FlushQuadBatch();
 		IGraphics &Graphics = *Ui.Graphics();
@@ -55,16 +31,13 @@ namespace qm_bind_studio
 		Graphics.TextureClear();
 		Graphics.QuadsBegin();
 		const auto Band = [&](float From, float To, ColorRGBA Inner, ColorRGBA Outer) {
-			std::array<IGraphics::CFreeformItem, Steps + 2> aBand;
-			for(size_t i = 0; i < aBand.size(); ++i)
-			{
-				aBand[i] = IGraphics::CFreeformItem(
-					aPoints[i] + aNormals[i] * From, aPoints[i + 1] + aNormals[i + 1] * From,
-					aPoints[i] + aNormals[i] * To, aPoints[i + 1] + aNormals[i + 1] * To);
-			}
+			// 白芯和两侧辉光共用同一条直线，每条色带从键帽直接画到浮窗。
+			const IGraphics::CFreeformItem Quad(
+				Guide.m_Anchor + Normal * From, Guide.m_Dock + Normal * From,
+				Guide.m_Anchor + Normal * To, Guide.m_Dock + Normal * To);
 			const IGraphics::CColorVertex aColors[] = {{0, Inner}, {1, Inner}, {2, Outer}, {3, Outer}};
 			Graphics.SetColorVertex(aColors, std::size(aColors));
-			Graphics.QuadsDrawFreeform(aBand.data(), static_cast<int>(aBand.size()));
+			Graphics.QuadsDrawFreeform(&Quad, 1);
 		};
 		const auto White = Ui.ScaleControlAlpha(GUIDE_CORE.WithAlpha(Alpha));
 		const auto Blue = Ui.ScaleControlAlpha(GUIDE_GLOW.WithAlpha(0.80f * Alpha));
@@ -112,6 +85,8 @@ namespace qm_bind_studio
 			return;
 
 		DrawKeyGuideLine(Ui, Guide, Scale, Alpha);
+		if(Guide.m_Label.w <= 0.0f)
+			return;
 		DrawRoundedSurface(&Ui, Guide.m_Label, GUIDE_LABEL.WithAlpha(GUIDE_LABEL.a * Alpha),
 			GUIDE_GLOW.WithAlpha(0.70f * Alpha), Guide.m_Label.h * 0.36f, BORDER_WIDTH);
 		SLabelProperties Props;

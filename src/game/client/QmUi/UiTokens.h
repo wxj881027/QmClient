@@ -2620,7 +2620,6 @@ namespace ui_token::bind_studio
 	inline constexpr float GUIDE_TEXT_HEIGHT = 10.0f;
 	inline constexpr float GUIDE_LABEL_HEIGHT = 19.0f;
 	inline constexpr float GUIDE_LABEL_PADDING = 7.0f;
-	inline constexpr float GUIDE_LIFT = 36.0f;
 	inline constexpr float GUIDE_MAX_WIDTH = 204.0f;
 	inline constexpr float TEMPORARY_KEY_SIZE = 38.0f;
 	inline constexpr float TAB_HEIGHT = 20.0f;
