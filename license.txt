@@ -1,3 +1,39 @@
+QmClient original code and artwork
+----------------------------------
+
+The following terms apply only to QmClient's original contributions.
+They do not limit rights granted by law, existing licences or GitHub's
+terms for public repositories. Upstream and third-party works retain
+their own licences.
+
+You may use official QmClient releases, fork the repository, study the
+code, build, modify and test it locally for personal use, and submit
+changes to QmClient. These activities have no team size limit. You may
+also implement similar features independently.
+
+The authors retain copyright in their original QmClient code. Obtain
+written permission from the relevant rights holders before copying or
+porting that code into another project, distributing a derivative client
+containing that code or using that code commercially.
+
+Original QmClient artwork under 'data/qmclient/' belongs to its artists.
+The code permissions above do not grant a separate licence to the artwork.
+Extraction, modification, separate redistribution, reuse in other projects,
+commercial use and AI training require the artists' permission unless
+already authorised.
+
+Project policy
+--------------
+
+We strongly oppose forking QmClient to add cheats. Do not use the QmClient
+name to promote or distribute cheats. For our policy on derivative builds,
+see https://github.com/wxj881027/QmClient/blob/master/README_en.md#copyright-and-forks
+
+------------------------------------------------------------------------
+
+Upstream and third-party notices
+-------------------------------
+
 Teeworlds Copyright (C) 2007-2014 Magnus Auvinen
 DDRace    Copyright (C) 2010-2011 Shereef Marzouk
 DDNet     Copyright (C)           Dennis Felsing
