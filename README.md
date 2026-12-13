@@ -1,21 +1,82 @@
-# QmClient Qm客户端
+<p align="center">
+  <img src="data/qmclient/gui_logo.png" alt="QmClient 标志" width="720" />
+</p>
+
+<h1 align="center">QmClient · 栖梦客户端</h1>
 
 <p align="center">
-   <img src="data/qmclient/gui_logo.png" alt="Q1menG 客户端标志" style="width:60%; max-width:760px;" />
+  <strong>基于 DDNet / TaterClient 构建的定制客户端项目</strong>
 </p>
 
 <p align="center">
-  基于 DDNet / TaterClient 构建的定制客户端项目
+  <a href="https://qmclient.icu/"><img src="https://img.shields.io/badge/Website-qmclient.icu-brightgreen?style=flat-square" alt="官网" /></a>
+  <a href="https://github.com/wxj881027/QmClient/releases"><img src="https://img.shields.io/github/v/release/wxj881027/QmClient?include_prereleases&amp;style=flat-square" alt="最新发布" /></a>
+  <a href="https://github.com/wxj881027/QmClient/releases"><img src="https://img.shields.io/github/downloads/wxj881027/QmClient/total?style=flat-square" alt="下载量" /></a>
+  <a href="https://github.com/wxj881027/QmClient/actions/workflows/build.yml"><img src="https://github.com/wxj881027/QmClient/actions/workflows/build.yml/badge.svg" alt="构建状态" /></a>
 </p>
 
-> 本文档另有 [English 版本](README_en.md)
+<p align="center">
+  <a href="https://qmclient.icu/">官方网站</a> · <a href="#downloads">下载</a> · <a href="#features">功能特性</a> · <a href="#build">构建指南</a>
+</p>
 
-## 📝 项目概述
+<p align="center">
+  简体中文 | <a href="README_en.md">English</a>
+</p>
+
+<p align="center">
+  <img src=".github/assets/header-divider.svg" width="900" alt="" />
+</p>
+
+<details>
+<summary>目录（点击展开）</summary>
+
+- [功能特性](#features)
+- [下载](#downloads)
+- [构建](#build)
+- [测试](#test)
+- [贡献者](#contributors)
+- [特别感谢](#thanks)
+- [许可证](#license)
+
+</details>
+
+## 项目概述
 
 QmClient 客户端是基于 DDNet 和 TaterClient 构建的定制版本。
 项目旨在提供更现代的 UI 体验、更丰富的视觉效果配置选项，同时保持与核心游戏玩法的兼容性。
 
-## 🛡️ 原创代码、美术资源与创作立场声明
+<a id="features"></a>
+
+## 功能特性
+
+| 特性 | 说明 |
+| --- | --- |
+| **现代 UI 与自绘动效** | 自研 QmUi 组件体系构建于 DDNet 原生 UI 之上：统一的卡片、页签、弹窗等组件，全局动画 Token 驱动的界面过渡与 HUD 动效，以及灵动岛式悬浮通知。 |
+| **玩法视觉与特效定制** | 面向 DDNet 与 Gores 玩法：图块碰撞体积（实心、冻结、死亡等）、钩子碰撞与武器弹道可视化，多款可切换的 Tee 拖尾样式，以及丰富的精细化配置选项。 |
+| **增强输入与日常交互** | 基于 SDL3 文本输入定位系统 IME 候选窗，改善游戏内中文输入体验；键位绑定工作台支持键盘布局可视化编辑与预览。 |
+| **游戏内音乐与歌词支持** | 接入网易云音乐等播放器与 LX Music 等歌词来源，游玩时同步展示歌曲信息与逐行、逐字歌词，并支持封面显示与世界频道歌词。 |
+| **核心生态完整兼容** | 基于 DDNet / TaterClient 构建，与 DDNet 服务器、地图和核心玩法保持兼容。 |
+
+<a id="downloads"></a>
+
+## 下载
+
+<!-- qm-downloads:begin -->
+
+以下直链对应当前最新预览版 `v4.0-preview.193`。预览版用于测试，不建议作为主力客户端；正式版与历史版本见 [Releases](https://github.com/wxj881027/QmClient/releases)。
+
+| 平台 | 获取 | 系统要求 |
+| --- | --- | --- |
+| Windows | [安装包](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-Setup.exe) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-Setup.exe?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-Setup.exe) · [便携版](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-windows-portable.7z) · [ARM64 安装包](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-Setup-arm64.exe) | Windows x64；ARM64 设备使用 ARM64 安装包 |
+| macOS | [DMG](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-macOS.dmg) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-macOS.dmg?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-macOS.dmg) | macOS |
+| Linux | [tar.xz](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-ubuntu-24.04.tar.xz) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-ubuntu-24.04.tar.xz?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-ubuntu-24.04.tar.xz) | Ubuntu 24.04 x86_64 |
+| Android | [通用 APK](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-android.apk) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-android.apk?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-android.apk) · [arm64-v8a](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-android-arm64-v8a.apk) · [armeabi-v7a](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-android-armeabi-v7a.apk) | Android，按设备架构选择，或直接使用通用 APK |
+| iOS | [IPA（未签名）](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-iOS.ipa) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-iOS.ipa?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-iOS.ipa) | 需自行签名安装；移动端定位为观战 |
+| HarmonyOS | [HAP（未签名）](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.193/QmClient-harmonyos-unsigned.hap) | 需自行签名安装 |
+
+<!-- qm-downloads:end -->
+
+## 原创代码、美术资源与创作立场声明
 
 **一、创作立场：尊重真实体验，拒绝粗制滥造**
 
@@ -39,7 +100,7 @@ QmClient 的每一项原创功能与交互细节，均源于团队成员的真�
 
 任何未经授权擅自搬运、魔改、拼凑或复刻 QmClient 功能所产生的第三方客户端，其引发的崩溃、BUG、体验劣化、安全隐患或账号风险均与 QmClient 项目无关。官方对此类第三方产物不提供任何技术支持，亦不为其质量背书。
 
-## 📢 Fork 与衍生客户端声明
+## Fork 与衍生客户端声明
 
 为维护 QmClient 项目声誉与原创权益，防止第三方修改版本冒用项目身份、未经授权搬运原创内容或误导用户，现向所有 Fork 本仓库、进行二次开发、重新打包或分发衍生客户端的个人及组织，郑重声明以下要求：
 
@@ -87,26 +148,26 @@ QmClient 官方社区严禁发布、推广、交易或传播任何作弊内容�
 
 **第三方修改版本必须以自己的身份发布，并对自己的修改和行为负责。QmClient 不接受任何人将作弊功能冠以本项目之名，亦不接受任何未经授权的抄袭与糟践。**
 
-## ✨ 功能特性
+<a id="contributors"></a>
 
-- **现代 UI 与自绘动效**
-  基于 Skia 与 RmlUi 打造的现代界面体系，支持流畅的 UI 过渡、HUD 动画、自定义侧边栏以及灵动岛风格的悬浮组件，告别传统界面的生硬感。
-- **玩法视觉与特效定制**
-  面向 DDNet 与 Gores 玩法深度打磨，提供子弹碰撞可视化、图块轮廓高亮、自定义粒子拖尾等丰富的视觉效果与精细化配置选项。
-- **增强输入与日常交互**
-  集成 SDL3 输入法（IME）候选框原生渲染，大幅优化游戏内的中文输入与交互体验，同时保留社区趣味彩蛋与启动画面。
-- **游戏内音乐与歌词支持**
-  整合多平台歌词获取与解析能力，支持在游玩过程中同步展示实时歌词与媒体信息。
-- **核心生态完整兼容**
-  在全面升级视觉表现与交互细节的同时，保持与 DDNet 服务器、地图及核心玩法的完整兼容性。
-
-## ❤️ 贡献者
+## 贡献者
 
 感谢每一位为 QmClient 提交代码、反馈问题、参与测试和提出改进建议的贡献者。
 
-[![贡献者](https://contrib.rocks/image?repo=wxj881027/QmClient)](https://github.com/wxj881027/QmClient/graphs/contributors)
+<p>
+  <a href="https://github.com/wxj881027"><img src="https://github.com/wxj881027.png?size=80" width="80" alt="wxj881027" /></a>
+  <a href="https://github.com/wuqie-xuanzhao"><img src="https://github.com/wuqie-xuanzhao.png?size=80" width="80" alt="wuqie-xuanzhao" /></a>
+  <a href="https://github.com/ZerolAcqua"><img src="https://github.com/ZerolAcqua.png?size=80" width="80" alt="ZerolAcqua" /></a>
+  <a href="https://github.com/NemuNeko"><img src="https://github.com/NemuNeko.png?size=80" width="80" alt="NemuNeko" /></a>
+</p>
 
-## 🚀 构建
+wxj881027 · wuqie-xuanzhao · ZerolAcqua · NemuNeko
+
+名单按 QmClient 专属路径（`src/game/client/components/qmclient/`、`src/game/client/QmUi/`、`src/qm/`、`data/qmclient/` 等）的提交记录归并生成，同一贡献者的多个姓名与邮箱已合并；DDNet、TaterClient 等上游贡献者的致谢见下方「致谢」一节。
+
+<a id="build"></a>
+
+## 构建
 
 ### Windows
 
@@ -124,7 +185,9 @@ cmake -S . -B cmake-build-fast
 cmake --build cmake-build-fast --target game-client -j 8
 ```
 
-## ✅ 测试
+<a id="test"></a>
+
+## 测试
 
 ### Windows
 
@@ -142,14 +205,16 @@ cmake --build cmake-build-fast --target run_rust_tests
 cmake --build cmake-build-fast --target run_tests
 ```
 
-## 🙏 特别感谢
+<a id="thanks"></a>
+
+## 特别感谢
 
 - DDNet、Teeworlds、DDRace、TaterClient、RClient、Best Client 与 Cactus Client 的所有贡献者
 - 参与实机测试、提供真实反馈与启发灵感的朋友们
 - 持续为开源社区贡献力量的每一位开发者
 - 所有支持与捐赠本项目的朋友 – *感谢你们*
 
-## 🏛 致谢
+## 致谢
 
 ### 游戏与客户端上游
 
@@ -158,6 +223,8 @@ cmake --build cmake-build-fast --target run_tests
 - DDNet — Dennis Felsing 及全体贡献者
 - TaterClient — 社区修改版本
 - Best Client — 社区修改版本
+- Axiom — 社区修改版本（移动图块与水预测等）
+- XyrionClient — 社区修改版本（四边形碰撞实现参考）
 
 ### 音乐与歌词生态
 
@@ -171,8 +238,20 @@ cmake --build cmake-build-fast --target run_tests
 - [QRCD](https://github.com/xmcp/QRCD)
 - [ntextcat](https://github.com/ivanakcheurov/ntextcat)
 - [LyricParser](https://github.com/HyPlayer/LyricParser)
+- [AMLL (Apple Music-like Lyrics)](https://github.com/amll-dev/applemusic-like-lyrics) — [amll-ttml-db](https://github.com/amll-dev/amll-ttml-db) 社区逐字歌词库（CC0）与 YRC 解析参考
+- [LRCLIB](https://lrclib.net) — 开放歌词 API（Spotify 歌词兜底）
+- [LX Music](https://github.com/lyswhut/lx-music-desktop) — [lyswhut](https://github.com/lyswhut)（开放 API 集成）
+- [DangoMusic](https://github.com/Sorihiko/DangoMusic) — [Sorihiko](https://github.com/Sorihiko)（世界歌词视觉参考）
 
-## 📜 许可证
+### 第三方库与参考实现
+
+- [ChaiScript](https://github.com/ChaiScript/ChaiScript) — Jonathan Turner / Jason Turner（BSD 许可证，经 TaterClient 引入的脚本引擎）
+- [Ketch](https://github.com/linroid/Ketch) — [linroid](https://github.com/linroid)（更新器分段下载机制参考，未复制其代码）
+- [Citizen Lab: Chat Censorship](https://github.com/citizenlab/chat-censorship) — 主播模式词过滤的主题参考资料
+
+<a id="license"></a>
+
+## 许可证
 
 本项目基于 DDNet 和 TaterClient 构建，**仅 DDNet 与 TaterClient 的上游代码沿用 zlib/libpng 许可证**。
 

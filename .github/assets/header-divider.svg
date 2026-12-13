@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="28" viewBox="0 0 1200 28" role="img" aria-label="">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e07b39"/>
+      <stop offset="0.5" stop-color="#e04060"/>
+      <stop offset="1" stop-color="#e07b39"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="12" width="1200" height="4" rx="2" fill="#888888" fill-opacity="0.28"/>
+  <rect x="0" y="12" width="260" height="4" rx="2" fill="url(#g)">
+    <animateTransform attributeName="transform" type="translate" from="-280 0" to="1220 0" dur="6s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur="6s" repeatCount="indefinite"/>
+  </rect>
+</svg>
