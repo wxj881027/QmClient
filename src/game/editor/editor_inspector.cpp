@@ -1,3 +1,4 @@
+#include "auto_tile_layer.h"
 #include "editor.h"
 #include "editor_actions.h"
 #include "editor_workspace.h"
@@ -559,17 +560,49 @@ void CEditor::RenderInspector(CUIRect Area)
 	}
 	if(Area.h > 7 * ROW && Map()->m_vSelectedLayers.size() == 1)
 	{
-		static int s_Generate, s_Map;
-		if(pTiles == Map()->m_pGameLayer && Options == 0)
+		static int s_Generate, s_Map, s_AutoTile, s_Follow, s_Source;
+		const bool Grass = pTiles == Map()->m_pGameLayer && Options == 0;
+		if(EditorAutoTile::CanUse(*Map(), pTiles))
 		{
-			const CUIRect Button = Row(Area, ROW, INSET);
-			if(DoButton_Editor(&s_Generate, Localize("Generate grass", "Editor"), 0, &Button, BUTTONFLAG_LEFT, Localize("Create a grass_main layer from hookable tiles. Select it again to edit the result.", "Editor")))
+			const CUIRect Buttons = Row(Area, ROW, GAP);
+			const CUIRect Auto = Grass ? Column(Buttons, 0, 2) : Buttons;
+			if(DoButton_Editor(&s_AutoTile, Localize("Auto tile", "Editor"), 1, &Auto, BUTTONFLAG_LEFT, m_QuickActionAutoTile.Description()))
 			{
-				CreateGrassLayer();
+				OpenAutoTile();
 				return;
 			}
+			if(Grass)
+			{
+				const CUIRect Button = Column(Buttons, 1, 2);
+				if(DoButton_Editor(&s_Generate, Localize("Generate grass", "Editor"), 0, &Button, BUTTONFLAG_LEFT, Localize("Create a grass_main layer from hookable tiles. Select it again to edit the result.", "Editor")))
+				{
+					CreateGrassLayer();
+					return;
+				}
+			}
+			if(const auto &pLink = pTiles->m_pAutoTileLink)
+			{
+				const auto pGroup = Map()->SelectedGroup();
+				const bool Available = pLink->Usable(*pGroup, *pTiles);
+				const CUIRect Bar = Row(Area);
+				const CUIRect Follow = Column(Bar, 0, 2);
+				const CUIRect Source = Column(Bar, 1, 2);
+				if(DoButton_Editor(&s_Follow, Localize("Follow drawing", "Editor"), Available ? (int)pLink->m_Follow : -1, &Follow, BUTTONFLAG_LEFT,
+					   Available ? Localize("Update nearby tiles after each stroke on the source layer in this session.", "Editor") : Localize("Keep both layers in the same group with matching dimensions and the original atlas.", "Editor")) &&
+					Available)
+					pLink->m_Follow = !pLink->m_Follow;
+				const auto It = std::find(pGroup->m_vpLayers.begin(), pGroup->m_vpLayers.end(), pLink->m_pSource.lock());
+				const bool Found = It != pGroup->m_vpLayers.end();
+				if(DoButton_Editor(&s_Source, Localize("Source layer", "Editor"), Found ? 0 : -1, &Source, BUTTONFLAG_LEFT, Localize("Select the layer used to generate these tiles.", "Editor")) && Found)
+				{
+					Map()->SelectLayer((int)(It - pGroup->m_vpLayers.begin()));
+					m_pBrush->Clear();
+					m_LayerPanelState.m_ScrollToSelectionNext = true;
+					return;
+				}
+			}
 		}
-		else if(!pTiles->IsEntitiesLayer() && pTiles->m_Image >= 0 && (size_t)pTiles->m_Image < Map()->m_vpImages.size() && !pTiles->m_Readonly)
+		if(!pTiles->IsEntitiesLayer() && pTiles->m_Image >= 0 && (size_t)pTiles->m_Image < Map()->m_vpImages.size() && !pTiles->m_Readonly)
 		{
 			auto &Mapper = Map()->m_vpImages[pTiles->m_Image]->m_Automapper;
 			if(Mapper.IsLoaded() && pTiles->m_AutomapperConfig >= 0 && pTiles->m_AutomapperConfig < Mapper.ConfigNamesNum())

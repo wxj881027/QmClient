@@ -33,6 +33,17 @@ REGISTER_QUICK_ACTION(
 	DEFAULT_BTN,
 	Localizable("[0] Fit the game layer in the canvas.", "Editor"))
 REGISTER_QUICK_ACTION(
+	AutoTile,
+	Localizable("Auto tile", "Editor"),
+	[&]() { OpenAutoTile(); },
+	[&]() {
+		const auto pLayer = Map()->SelectedLayerType(0, LAYERTYPE_TILES);
+		return m_Mode != MODE_LAYERS || Map()->m_vSelectedLayers.size() != 1 || !pLayer || (pLayer != Map()->m_pGameLayer && pLayer->IsEntitiesLayer());
+	},
+	ALWAYS_FALSE,
+	DEFAULT_BTN,
+	Localizable("Create a decoration layer from game tiles or a layer outline using your own image.", "Editor"))
+REGISTER_QUICK_ACTION(
 	GenerateGrass,
 	Localizable("Generate grass", "Editor"),
 	[&]() { CreateGrassLayer(); },
