@@ -219,6 +219,127 @@ namespace
 
 } // namespace
 
+// 源文件始终只读。目录由本任务独占，释放时只清理本次生成的固定文件名。
+struct CRankGhost::SDemoImport
+{
+	std::unique_ptr<void, decltype(&io_close)> m_pSource{nullptr, io_close};
+	std::unique_ptr<void, decltype(&io_close)> m_pCopy{nullptr, io_close};
+	int64_t m_Remaining = 0;
+	std::string m_Directory;
+
+	bool Prepare(IStorage &Storage, const char *pFilename)
+	{
+		if(!pFilename || !str_endswith_nocase(pFilename, ".demo") || str_length(pFilename) >= IO_MAX_PATH_LENGTH)
+			return false;
+		m_pSource.reset(Storage.OpenFile(pFilename, IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE));
+		if(!m_pSource)
+			return false;
+		m_Remaining = io_length(m_pSource.get());
+		if(m_Remaining <= 0 || !qm_storage::EnsureFolder(&Storage, RANK1_ROOT))
+			return false;
+
+		static std::atomic<uint64_t> s_Sequence{0};
+		for(int Attempt = 0; Attempt < 64; ++Attempt)
+		{
+			char aPath[IO_MAX_PATH_LENGTH];
+			str_format(aPath, sizeof(aPath), "%s/import-%d-%llu", RANK1_ROOT, pid(), static_cast<unsigned long long>(s_Sequence.fetch_add(1)));
+			std::string Absolute;
+			if(!demo_output::Resolve(Storage, aPath, Absolute) || Absolute.size() + 64 >= IO_MAX_PATH_LENGTH)
+				return false;
+			const auto Result = demo_output::COperations().CreateDirectory(Absolute.c_str());
+			if(Result == demo_output::COperations::ECreate::EXISTS)
+				continue;
+			if(Result != demo_output::COperations::ECreate::CREATED)
+				return false;
+			m_Directory = aPath;
+			m_pStorage = &Storage;
+			m_pCopy.reset(Storage.OpenFile((m_Directory + "/source.demo").c_str(), IOFLAG_WRITE, IStorage::TYPE_SAVE));
+			return m_pCopy != nullptr;
+		}
+		return false;
+	}
+
+	bool CopyBlock()
+	{
+		unsigned char aBuffer[64 * 1024];
+		const unsigned Bytes = static_cast<unsigned>(std::min<int64_t>(sizeof(aBuffer), m_Remaining));
+		if(io_read(m_pSource.get(), aBuffer, Bytes) != Bytes || io_write(m_pCopy.get(), aBuffer, Bytes) != Bytes)
+			return false;
+		m_Remaining -= Bytes;
+		if(m_Remaining > 0)
+			return true;
+		const bool Complete = io_read(m_pSource.get(), aBuffer, 1) == 0 && !io_error(m_pSource.get()) && !io_error(m_pCopy.get());
+		m_pSource.reset();
+		return io_close(m_pCopy.release()) == 0 && Complete;
+	}
+
+	~SDemoImport()
+	{
+		if(!m_pStorage)
+			return;
+		m_pCopy.reset();
+		const std::string Base = m_Directory + "/tracks";
+		RemoveGhostCacheFiles(m_pStorage, (Base + ".gho").c_str());
+		m_pStorage->RemoveFile((Base + ".qmevt").c_str(), IStorage::TYPE_SAVE);
+		m_pStorage->RemoveFile((Base + "/events.qmevt").c_str(), IStorage::TYPE_SAVE);
+		m_pStorage->RemoveFolder(Base.c_str(), IStorage::TYPE_SAVE);
+		m_pStorage->RemoveFile((m_Directory + "/source.demo").c_str(), IStorage::TYPE_SAVE);
+		m_pStorage->RemoveFolder(m_Directory.c_str(), IStorage::TYPE_SAVE);
+	}
+
+private:
+	IStorage *m_pStorage = nullptr;
+};
+
+void CRankGhost::ImportDemo(const char *pFilename)
+{
+	if(IsBusy() || m_UnloadPending || m_RetryLoadPending)
+	{
+		Echo(Localize("Rank ghost: another task is already running"));
+		return;
+	}
+	if(Client()->State() != IClient::STATE_ONLINE)
+	{
+		Echo(Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
+		return;
+	}
+	auto pImport = std::make_unique<SDemoImport>();
+	if(!pImport->Prepare(*Storage(), pFilename))
+	{
+		char aError[IO_MAX_PATH_LENGTH + 128];
+		str_format(aError, sizeof(aError), Localize("Failed to open file '%s'.", "Editor"), pFilename);
+		Echo(aError);
+		return;
+	}
+	m_pImport = std::move(pImport);
+	m_Stage = EStage::COPY_DEMO;
+	ClearPendingRequest();
+	m_PendingMode = EPendingMode::GHOST;
+	m_PendingView = true;
+}
+
+void CRankGhost::UpdateImport()
+{
+	const auto Deadline = time_get_nanoseconds() + std::chrono::milliseconds(2);
+	do
+	{
+		if(!m_pImport->CopyBlock())
+		{
+			Fail(Localize("Rank ghost: failed to write the ghost file"));
+			return;
+		}
+	} while(m_pImport->m_Remaining && time_get_nanoseconds() < Deadline);
+	if(m_pImport->m_Remaining)
+		return;
+
+	m_ActiveEntry = {};
+	m_ActiveEntry.m_Map = Client()->GetCurrentMap();
+	m_ActiveEntry.m_Names = "Tee 0";
+	str_format(m_aDemoStoragePath, sizeof(m_aDemoStoragePath), "%s/source.demo", m_pImport->m_Directory.c_str());
+	str_format(m_aGhostStoragePath, sizeof(m_aGhostStoragePath), "%s/tracks.gho", m_pImport->m_Directory.c_str());
+	StartParse();
+}
+
 CRankGhost::CRankGhost() = default;
 
 CRankGhost::~CRankGhost()
@@ -238,8 +359,8 @@ void CRankGhost::OnConsoleInit()
 	Console()->Register("qm_rank_ghost", "?s[map] ?i[rank]", CFGFLAG_CLIENT, ConRankGhost, this,
 		"Load the official rank replay of a map as a ghost (default: current map, rank 1)");
 	Console()->Register("qm_rank_ghost_off", "", CFGFLAG_CLIENT, ConRankGhostOff, this, "Unload the rank ghost");
-	Console()->Register("qm_rank_ghost_view", "", CFGFLAG_CLIENT, ConRankGhostView, this,
-		"Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)");
+	Console()->Register("qm_rank_ghost_view", "?r[demo]", CFGFLAG_CLIENT, ConRankGhostView, this,
+		"Toggle ghost view mode or import a local demo for the current map");
 }
 
 void CRankGhost::ConRankGhost(IConsole::IResult *pResult, void *pUserData)
@@ -259,8 +380,9 @@ void CRankGhost::ConRankGhostOff(IConsole::IResult *pResult, void *pUserData)
 void CRankGhost::ConRankGhostView(IConsole::IResult *pResult, void *pUserData)
 {
 	CRankGhost *pSelf = (CRankGhost *)pUserData;
-	(void)pResult;
-	if(pSelf->m_ViewMode)
+	if(pResult->NumArguments())
+		pSelf->ImportDemo(pResult->GetString(0));
+	else if(pSelf->m_ViewMode)
 		pSelf->ViewStop();
 	else if(!pSelf->m_vLoadedSlots.empty())
 		pSelf->EnterViewMode();
@@ -311,6 +433,7 @@ void CRankGhost::AbortTask()
 	if(m_pParse && m_pParse->m_Context.m_pPlayer)
 		m_pParse->m_Context.m_pPlayer->Stop();
 	m_pParse.reset();
+	m_pImport.reset();
 	m_Stage = EStage::IDLE;
 	// 时间线补齐被中断时必须清掉标记，否则下一次正常解析会误跳过影子写出
 	m_EventRebuildOnly = false;
@@ -402,6 +525,9 @@ void CRankGhost::OnUpdate()
 	{
 	case EStage::IDLE:
 		break;
+	case EStage::COPY_DEMO:
+		UpdateImport();
+		break;
 	case EStage::FETCH_MANIFEST:
 		UpdateManifestStage();
 		break;
@@ -449,6 +575,8 @@ void CRankGhost::OnReset()
 	m_RetryLoadNextAttempt = KeepRetryLoad ? time_get() + time_freq() / 2 : 0;
 	// 地图切换/断线会清空 CGhost 的全部槽位，这里同步失效本地记录，
 	// 避免之后误卸载别的影子。
+	m_pLoadedImport.reset();
+	m_aLoadedReplayFilename[0] = '\0';
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
 	m_vLoadedGhostTeams.clear();
@@ -1035,6 +1163,8 @@ void CRankGhost::EnsureDemoOnlyReady()
 void CRankGhost::OnGhostsUnloaded()
 {
 	// 引擎侧已清空全部槽位，这里只同步本地记录
+	m_pLoadedImport.reset();
+	m_aLoadedReplayFilename[0] = '\0';
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
 	m_vLoadedGhostTeams.clear();
@@ -1086,9 +1216,6 @@ void CRankGhost::OnGhostUnloaded(int Slot)
 // 按条目加载缓存：多轨目录（<base>/）优先，其次单文件（<base>.gho）
 bool CRankGhost::LoadGhostTarget(bool *pHaveTimeline)
 {
-	char aDemoPath[IO_MAX_PATH_LENGTH];
-	BuildEntryCachePaths(m_ActiveEntry, aDemoPath, sizeof(aDemoPath), m_aGhostStoragePath, sizeof(m_aGhostStoragePath));
-
 	char aGroupDir[IO_MAX_PATH_LENGTH];
 	str_copy(aGroupDir, m_aGhostStoragePath, sizeof(aGroupDir));
 	const size_t Len = str_length(aGroupDir);
@@ -1225,6 +1352,7 @@ void CRankGhost::RegisterLoadedGhost(const char *pStoragePath, int Slot)
 // 加载成功后的公共收尾：按需进入查看模式
 void CRankGhost::AfterGhostLoaded()
 {
+	m_pLoadedImport = std::move(m_pImport);
 	str_copy(m_aLoadedReplayFilename, m_aDemoStoragePath);
 	if(m_PendingView)
 	{
@@ -1313,6 +1441,8 @@ void CRankGhost::UnloadGhost()
 	// 模式"的请求标记；显式卸载/失败路径各自负责清除它。
 	for(int Slot : m_vLoadedSlots)
 		GameClient()->m_Ghost.Unload(Slot);
+	m_pLoadedImport.reset();
+	m_aLoadedReplayFilename[0] = '\0';
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
 	m_vLoadedGhostTeams.clear();
@@ -1410,7 +1540,12 @@ void CRankGhost::RecordViewMessage(int RelTick, EViewMessageType Type, const int
 	mem_zero(Message.m_aData, sizeof(Message.m_aData));
 	if(NumInts > 0)
 		mem_copy(Message.m_aData, pData, (size_t)std::min(NumInts, (int)std::size(Message.m_aData)) * sizeof(int));
-	m_vViewMessages.push_back(Message);
+	if(m_pParse->m_vMessages.size() >= qmclient::rank_ghost::MAX_TIMELINE_BYTES / sizeof(Message))
+	{
+		m_pParse->m_Context.m_LimitExceeded = true;
+		return;
+	}
+	m_pParse->m_vMessages.push_back(Message);
 }
 
 const CRankGhost::SViewMessage *CRankGhost::FindLatestViewMessage(EViewMessageType Type, int RelTick) const

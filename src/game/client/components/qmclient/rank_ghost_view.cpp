@@ -4,6 +4,7 @@
 
 #include "rank_demo_cache.h"
 #include "rank_ghost.h"
+#include "rank_ghost_parse.h"
 #include "rank_view_camera.h"
 #include "rank_view_timeline.h"
 
@@ -126,7 +127,7 @@ try
 		if(pMetadata->Load(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, false) != -1)
 		{
 			Info = *pMetadata->BaseInfo();
-			if(Info.m_NumTimelineMarkers >= 2)
+			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
 				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
 			HaveMetadata = true;
 			pMetadata->Stop();
@@ -355,7 +356,18 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 	const int NumItems = pSnapshot->NumItems();
 	for(int i = 0; i < NumItems; i++)
 	{
-		const int Type = pSnapshot->GetItemType(i);
+		int Type = pSnapshot->GetItemType(i);
+		if(m_pParse->m_Context.m_pPlayer->IsSixup())
+		{
+			switch(Type)
+			{
+			case protocol7::NETEVENTTYPE_EXPLOSION: Type = NETEVENTTYPE_EXPLOSION; break;
+			case protocol7::NETEVENTTYPE_HAMMERHIT: Type = NETEVENTTYPE_HAMMERHIT; break;
+			case protocol7::NETEVENTTYPE_SPAWN: Type = NETEVENTTYPE_SPAWN; break;
+			case protocol7::NETEVENTTYPE_DEATH: Type = NETEVENTTYPE_DEATH; break;
+			default: continue;
+			}
+		}
 		int NumInts = 0;
 		// 事件对象都使用固定的 int 字段；这里按生成协议的实际布局拷贝，
 		// 让终点、出生、死亡和地图世界音效也进入独立查看时间线。
@@ -390,15 +402,15 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 				if(((unsigned)pState->m_aStatus[j / 32] >> (j % 32)) & 1)
 					Record.m_aStatus[j / 32] |= 1u << (j % 32);
 			}
-			if(!m_vViewSwitchStates.empty())
+			if(!m_pParse->m_vSwitchStates.empty())
 			{
-				const SViewSwitchState &Last = m_vViewSwitchStates.back();
+				const SViewSwitchState &Last = m_pParse->m_vSwitchStates.back();
 				if(Last.m_HighestSwitchNumber == Record.m_HighestSwitchNumber &&
 					Last.m_Team == Record.m_Team &&
 					mem_comp(Last.m_aStatus, Record.m_aStatus, sizeof(Record.m_aStatus)) == 0)
 					continue;
 			}
-			m_vViewSwitchStates.push_back(Record);
+			m_pParse->m_vSwitchStates.push_back(Record);
 			continue;
 		}
 
@@ -409,7 +421,7 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 		Event.m_Type = Type;
 		mem_zero(Event.m_aData, sizeof(Event.m_aData));
 		mem_copy(Event.m_aData, pItem->Data(), NumInts * sizeof(int));
-		m_vViewEvents.push_back(Event);
+		m_pParse->m_vEvents.push_back(Event);
 	}
 }
 

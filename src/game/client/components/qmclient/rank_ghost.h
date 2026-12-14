@@ -258,6 +258,7 @@ private:
 	enum class EStage
 	{
 		IDLE,
+		COPY_DEMO,
 		FETCH_MANIFEST,
 		FETCH_DEMO,
 		PARSE,
@@ -274,6 +275,11 @@ private:
 
 	// 解析期间的状态，定义在 cpp（避免头文件依赖 ghost/snapshot 数据结构）
 	struct SParseState;
+	struct SDemoImport;
+	std::unique_ptr<SDemoImport> m_pImport;
+	std::unique_ptr<SDemoImport> m_pLoadedImport;
+	void ImportDemo(const char *pFilename);
+	void UpdateImport();
 
 	static constexpr const char *MANIFEST_URL = "https://ddnet.org/watch/watchable.jsonl";
 	static constexpr const char *DEMO_URL_PREFIX = "https://ddnet.org/watch/demos";
