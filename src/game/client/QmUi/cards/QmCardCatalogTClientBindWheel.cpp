@@ -1924,7 +1924,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				((uint64_t)(s_EntryEditSource + 1) << 52);
 	if(Menu == qm_bind_menu::EMenu::IDENTITY)
 	{
-		CardRevision = CardRevision * 1099511628211ULL ^ IdentityNeedsTitle();
+		CardRevision = CardRevision * 1099511628211ULL ^ static_cast<uint64_t>(IdentityNeedsTitle());
 		CardRevision = CardRevision * 1099511628211ULL ^ str_quickhash(s_EntryName.GetString());
 		if(SelectedSource >= 0)
 			CardRevision = CardRevision * 1099511628211ULL ^ str_quickhash(vBinds[SelectedSource].m_aName);

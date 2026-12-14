@@ -664,7 +664,7 @@ TEST_F(QmSettingsAssetImageJob, QuotaPressureDefersBeforeEngineAdmissionAndLater
 TEST_F(QmSettingsAssetImageJob, DirectConstructorCannotBypassInjectedQuota)
 {
 	CSettingsAssetMemoryBudget Budget(WorkingBytes() - 1);
-	EXPECT_THROW(std::make_shared<CFullAsyncImageLoadJob>(std::vector<std::string>{"image.png"}, m_pStorage.get(), "image", IStorage::TYPE_SAVE, 0,
+	EXPECT_THROW(CFullAsyncImageLoadJob(std::vector<std::string>{"image.png"}, m_pStorage.get(), "image", IStorage::TYPE_SAVE, 0,
 			     nullptr, static_cast<CFullAsyncImageLoadJob::FResize>(ResizeImage), ASSET_PREVIEW_MAX_DECODED_BYTES, &Budget),
 		std::bad_alloc);
 	EXPECT_EQ(Budget.Used(), 0u);
