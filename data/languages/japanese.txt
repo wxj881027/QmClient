@@ -1979,6 +1979,15 @@ Body
 Bold
 == 太字
 
+Bongo Tee
+== Bongo Tee を表示
+
+Bongo Tee scale (percent)
+== Bongo Tee の表示倍率（パーセント）
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Bongo Tee のスキン名（空欄にすると操作中の Tee のスキンを使用）
+
 Border
 == 境界線
 
@@ -15535,6 +15544,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 
 Show your current team
 == 現在のチームを表示
+
+Show your Tee using the keyboard and mouse
+== キーボードとマウスを操作する Tee を表示
 
 Show zzz emoji next to afk players
 == AFK プレイヤーの横に zzz 絵文字を表示

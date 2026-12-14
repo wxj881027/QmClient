@@ -645,6 +645,32 @@ public:
 		return true;
 	}
 
+	// 在上传前测量已拆出的掌心和轮廓，避免在 HUD 绘制时回读纹理。
+	static CSkin::SHandMetrics MeasureHand(const CImageInfo &Hand, const CImageInfo &Outline)
+	{
+		SSkinMetricPlan Bounds;
+		bool Found = false;
+		for(const auto *pImage : {&Hand, &Outline})
+		{
+			if(!pImage->m_pData || pImage->m_Format != CImageInfo::FORMAT_RGBA || !pImage->m_Width || !pImage->m_Height)
+				continue;
+			SSkinMetricPlan Part;
+			if(!MeasureSkinSprite(Part, *pImage, {1, 1, 0, 0, 1, 1}, 64))
+				continue;
+			if(!Found)
+				Bounds = Part;
+			else
+				MergeSkinMetricPlans(Bounds, Part);
+			Found = true;
+		}
+		if(!Found)
+			return {};
+		const vec2 Extent(Bounds.m_Width, Bounds.m_Height);
+		const vec2 Full(Bounds.m_MaxWidth, Bounds.m_MaxHeight);
+		const vec2 Center = (vec2(Bounds.m_OffsetX, Bounds.m_OffsetY) + Extent * 0.5f) / Full;
+		return {Center - vec2(0.5f, 0.5f), std::max(Extent.x / Full.x, Extent.y / Full.y)};
+	}
+
 	typedef std::function<void()> TSkinLoadedCallback;
 
 	int Sizeof() const override { return sizeof(*this); }
@@ -935,7 +961,7 @@ private:
 		return Image.m_Format == CImageInfo::FORMAT_RGBA &&
 		       Image.m_Width == (size_t)NewWidth && Image.m_Height == (size_t)NewHeight;
 	}
-	static bool MeasureSkinSprite(SSkinMetricPlan &Plan, const CImageInfo &Image, const SSkinSpriteSpec &Sprite)
+	static bool MeasureSkinSprite(SSkinMetricPlan &Plan, const CImageInfo &Image, const SSkinSpriteSpec &Sprite, unsigned char AlphaThreshold = 0)
 	{
 		const int GridPixelsWidth = Image.m_Width / Sprite.m_GridX;
 		const int GridPixelsHeight = Image.m_Height / Sprite.m_GridY;
@@ -954,7 +980,7 @@ private:
 			for(int x = 0; x < CheckWidth; x++)
 			{
 				const size_t OffsetAlpha = (y + ImgY) * Pitch + (x + ImgX) * Image.PixelSize() + 3;
-				if(Image.m_pData[OffsetAlpha] > 0)
+				if(Image.m_pData[OffsetAlpha] > AlphaThreshold)
 				{
 					MaxY = maximum(MaxY, y);
 					MinY = minimum(MinY, y);

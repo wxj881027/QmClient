@@ -1979,6 +1979,15 @@ Body
 Bold
 == Negrita
 
+Bongo Tee
+== Mostrar Bongo Tee
+
+Bongo Tee scale (percent)
+== Escala de Bongo Tee (porcentaje)
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Nombre de la apariencia de Bongo Tee (déjalo vacío para usar la del Tee activo)
+
 Border
 == Borde
 
@@ -15535,6 +15544,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 
 Show your current team
 == Mostrar tu equipo actual
+
+Show your Tee using the keyboard and mouse
+== Mostrar a tu Tee usando el teclado y el ratón
 
 Show zzz emoji next to afk players
 == Mostrar emoji zzz junto a jugadores AFK

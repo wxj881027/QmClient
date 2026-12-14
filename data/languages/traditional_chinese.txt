@@ -1979,6 +1979,15 @@ Body
 Bold
 == 粗體
 
+Bongo Tee
+== Bongo Tee 桌寵
+
+Bongo Tee scale (percent)
+== Bongo Tee 整體縮放比例（百分比）
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Bongo Tee 造型名稱（留空則跟隨目前角色的造型）
+
 Border
 == 邊框
 
@@ -15535,6 +15544,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 
 Show your current team
 == 查看自己所在隊伍
+
+Show your Tee using the keyboard and mouse
+== 顯示操作鍵盤和滑鼠的 Bongo Tee
 
 Show zzz emoji next to afk players
 == 在掛機玩家旁顯示 zzz 表情

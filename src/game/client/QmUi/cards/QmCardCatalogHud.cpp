@@ -146,6 +146,19 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	if(!InputOverlayRows)
 		return;
 
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
+	if(const auto SkinRows = SettingsDependentRows::Reveal("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
+	{
+		CUIRect SkinRow, Label, Field;
+		if(Flow.Control("qmclient-input-overlay-bongo-skin", LineHeight, SkinRow, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(SkinRow, Metrics, &Label, &Field);
+			RenderQmHudLabel("qmclient-input-overlay-bongo-skin", &Label, Localize("Skin"), BodySize);
+			static CLineInput s_BongoSkin(g_Config.m_QmInputOverlayBongoSkin, sizeof(g_Config.m_QmInputOverlayBongoSkin));
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_BongoSkin, &SkinRow, g_Config.m_QmInputOverlayBongoSkin, &Label);
+			ui_widget::InputField(SettingsUiContext("settings_input_overlay_bongo_skin", Metrics.m_UiScale), &s_BongoSkin, Field, Localize("Follow Tee"), BodySize, nullptr, true);
+		}
+	}
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayKeyCounts, "Show key press counts", Localize("Show key press counts"), &g_Config.m_QmInputOverlayKeyCounts);
 	CUIRect ResetRow;
 	if(Flow.Control("hud-input-overlay-reset-counts", LineHeight, ResetRow, ui_token::settings::RowGap(LineSpacing)))
@@ -174,8 +187,16 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	static int s_QmInputOverlayOpacityInputId;
 	static int s_QmInputOverlayPosXInputId;
 	static int s_QmInputOverlayPosYInputId;
-	RenderValue("qmclient-input-overlay-keyboard-size", Localizable("Keyboard size"), &s_QmInputOverlayScaleInputId, &g_Config.m_QmInputOverlayScale, 1, 200);
-	RenderValue("qmclient-input-overlay-mouse-size", Localizable("Mouse size"), &s_QmInputOverlayMouseScaleInputId, &g_Config.m_QmInputOverlayMouseScale, 1, 200);
+	if(const auto BongoRows = SettingsDependentRows::Reveal("input-overlay-bongo", this, Flow, g_Config.m_QmInputOverlayBongo))
+	{
+		static int s_BongoScaleInputId;
+		RenderValue("qmclient-input-overlay-bongo-size", Localizable("Size"), &s_BongoScaleInputId, &g_Config.m_QmInputOverlayBongoScale, 1, 200);
+	}
+	if(const auto LayoutRows = SettingsDependentRows::Reveal("input-overlay-layout", this, Flow, !g_Config.m_QmInputOverlayBongo))
+	{
+		RenderValue("qmclient-input-overlay-keyboard-size", Localizable("Keyboard size"), &s_QmInputOverlayScaleInputId, &g_Config.m_QmInputOverlayScale, 1, 200);
+		RenderValue("qmclient-input-overlay-mouse-size", Localizable("Mouse size"), &s_QmInputOverlayMouseScaleInputId, &g_Config.m_QmInputOverlayMouseScale, 1, 200);
+	}
 	RenderValue("qmclient-input-overlay-opacity", Localizable("Opacity"), &s_QmInputOverlayOpacityInputId, &g_Config.m_QmInputOverlayOpacity, 0, 100);
 	RenderValue("qmclient-input-overlay-horizontal-position", Localizable("Horizontal position"), &s_QmInputOverlayPosXInputId, &g_Config.m_QmInputOverlayPosX, 0, 100);
 	RenderValue("qmclient-input-overlay-vertical-position", Localizable("Vertical position"), &s_QmInputOverlayPosYInputId, &g_Config.m_QmInputOverlayPosY, 0, 100);
