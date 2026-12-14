@@ -1687,13 +1687,14 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 		SetActiveWeapon(pChar->m_Weapon);
 	}
 
-	// reset all input except direction and hook for non-local players (as in vanilla prediction)
+	// 非本地玩家保留方向、钩子和跳跃按住状态，避免下一帧误触发额外跳跃。
 	if(!IsLocal)
 	{
 		mem_zero(&m_Input, sizeof(m_Input));
 		mem_zero(&m_SavedInput, sizeof(m_SavedInput));
 		m_Input.m_Direction = m_SavedInput.m_Direction = m_Core.m_Direction;
 		m_Input.m_Hook = m_SavedInput.m_Hook = (m_Core.m_HookState != HOOK_IDLE);
+		m_Input.m_Jump = m_SavedInput.m_Jump = (m_Core.m_Jumped & 1) != 0;
 
 		if(pExtended && pExtended->m_TargetX != 0 && pExtended->m_TargetY != 0)
 		{

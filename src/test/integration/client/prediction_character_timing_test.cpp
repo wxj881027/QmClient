@@ -2,8 +2,11 @@
 
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/collision.h>
+#include <game/layers.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
 #include <limits>
@@ -17,8 +20,10 @@ namespace
 		CNetObj_Character m_Input{};
 		CCharacter *m_pCharacter;
 
-		explicit CScenario(int Tick = 100, int Weapon = WEAPON_HAMMER)
+		explicit CScenario(int Tick = 100, int Weapon = WEAPON_HAMMER, CCollision *pCollision = nullptr)
 		{
+			if(pCollision)
+				m_World.Init(pCollision, m_World.TuningList(), nullptr);
 			m_World.m_GameTick = Tick;
 			m_World.m_WorldConfig.m_PredictWeapons = true;
 			m_World.m_WorldConfig.m_InfiniteAmmo = true;
@@ -52,6 +57,24 @@ namespace
 			m_pCharacter->Read(&m_Input, &Extended, false);
 		}
 	};
+}
+
+TEST(PredictionCharacterTiming, RemoteJumpHoldFollowsSnapshotAcrossTicks)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	CScenario S(100, WEAPON_HAMMER, &Collision);
+	for(int Jumped : {1, 3, 2, 0})
+	{
+		S.m_Input.m_Jumped = Jumped;
+		S.m_pCharacter->Read(&S.m_Input, nullptr, false);
+		S.m_pCharacter->PreTick();
+		EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Jump, Jumped & 1);
+		S.m_World.m_GameTick++;
+	}
 }
 
 TEST(PredictionCharacterTiming, OldNinjaActivationAtOppositeTickExtremeExpires)
