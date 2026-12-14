@@ -226,10 +226,16 @@ try
 	GameClient()->m_Menus.SetActive(false);
 	// 查看模式不跟跑，清掉对齐标记，退出后由下一次跑图重新对齐
 	m_LastAlignedRaceTick = -1;
-	// 首次进入必须给出可退出的指引：控制面板由 ESC 开关，退出回放要走游戏菜单（双击 ESC）
-	const char *pHint = Localize("Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.");
-	Echo(pHint);
-	GameClient()->m_QmHudNotifications.QueueEcho(pHint, g_Config.m_ClMessageClientColor);
+	GameClient()->m_Spectator.OpenReplayPanel();
+	char aSpectateKey[64];
+	GameClient()->m_Binds.GetKey("+spectate", aSpectateKey, sizeof(aSpectateKey));
+	char aSpectateHint[192] = "";
+	if(aSpectateKey[0] != '\0')
+		str_format(aSpectateHint, sizeof(aSpectateHint), " | %s: %s", aSpectateKey, Localize("Spectate", "Predefined touch button behaviors"));
+	char aHint[512];
+	str_format(aHint, sizeof(aHint), "R: %s HUD | Esc: %s%s", Localize("Replay"), Localize("Ingame Menu", "Predefined touch button behaviors"), aSpectateHint);
+	Echo(aHint);
+	GameClient()->m_QmHudNotifications.QueueEcho(aHint, g_Config.m_ClMessageClientColor);
 }
 catch(const std::bad_alloc &)
 {

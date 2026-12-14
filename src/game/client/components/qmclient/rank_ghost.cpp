@@ -225,15 +225,33 @@ struct CRankGhost::SDemoImport
 	std::unique_ptr<void, decltype(&io_close)> m_pSource{nullptr, io_close};
 	std::unique_ptr<void, decltype(&io_close)> m_pCopy{nullptr, io_close};
 	int64_t m_Remaining = 0;
+	bool m_LiveRecording = false;
 	std::string m_Directory;
 
-	bool Prepare(IStorage &Storage, const char *pFilename, int StorageType)
+	bool Prepare(IStorage &Storage, IClient &Client, const char *pFilename, int StorageType)
 	{
 		if(!pFilename || !str_endswith_nocase(pFilename, ".demo") || str_length(pFilename) >= IO_MAX_PATH_LENGTH)
 			return false;
-		m_pSource.reset(Storage.OpenFile(pFilename, IOFLAG_READ, StorageType));
+		char aSource[IO_MAX_PATH_LENGTH];
+		m_pSource.reset(Storage.OpenFile(pFilename, IOFLAG_READ, StorageType, aSource, sizeof(aSource)));
 		if(!m_pSource)
 			return false;
+		// 同一录制可从保存目录、链接目录或绝对路径打开。只刷新对应录制器，随后固定读取长度。
+		for(int Index = 0; Index < RECORDER_MAX; ++Index)
+		{
+			IDemoRecorder *pRecorder = Client.DemoRecorder(Index);
+			if(!pRecorder || !pRecorder->IsRecording())
+				continue;
+			char aRecording[IO_MAX_PATH_LENGTH];
+			Storage.GetCompletePath(IStorage::TYPE_SAVE_OR_ABSOLUTE, pRecorder->CurrentFilename(), aRecording, sizeof(aRecording));
+			std::error_code Error;
+			if(!std::filesystem::equivalent(fs_path_from_utf8(aSource), fs_path_from_utf8(aRecording), Error))
+				continue;
+			if(!pRecorder->FlushForPlayback())
+				return false;
+			m_LiveRecording = true;
+			break;
+		}
 		m_Remaining = io_length(m_pSource.get());
 		if(m_Remaining <= 0 || !qm_storage::EnsureFolder(&Storage, RANK1_ROOT))
 			return false;
@@ -268,7 +286,7 @@ struct CRankGhost::SDemoImport
 		m_Remaining -= Bytes;
 		if(m_Remaining > 0)
 			return true;
-		const bool Complete = io_read(m_pSource.get(), aBuffer, 1) == 0 && !io_error(m_pSource.get()) && !io_error(m_pCopy.get());
+		const bool Complete = (m_LiveRecording || io_read(m_pSource.get(), aBuffer, 1) == 0) && !io_error(m_pSource.get()) && !io_error(m_pCopy.get());
 		m_pSource.reset();
 		return io_close(m_pCopy.release()) == 0 && Complete;
 	}
@@ -295,16 +313,16 @@ void CRankGhost::ImportDemo(const char *pFilename, int StorageType)
 {
 	if(IsBusy() || m_UnloadPending || m_RetryLoadPending)
 	{
-		Echo(Localize("Rank ghost: another task is already running"));
+		Echo(Localize("Loading Demo"));
 		return;
 	}
 	if(Client()->State() != IClient::STATE_ONLINE)
 	{
-		Echo(Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
+		Echo(Localize("Error playing demo"));
 		return;
 	}
 	auto pImport = std::make_unique<SDemoImport>();
-	if(!pImport->Prepare(*Storage(), pFilename, StorageType))
+	if(!pImport->Prepare(*Storage(), *Client(), pFilename, StorageType))
 	{
 		char aError[IO_MAX_PATH_LENGTH + 128];
 		str_format(aError, sizeof(aError), Localize("Failed to open file '%s'.", "Editor"), pFilename);
@@ -325,7 +343,7 @@ void CRankGhost::UpdateImport()
 	{
 		if(!m_pImport->CopyBlock())
 		{
-			Fail(Localize("Rank ghost: failed to write the ghost file"));
+			Fail(Localize("Error playing demo"));
 			return;
 		}
 	} while(m_pImport->m_Remaining && time_get_nanoseconds() < Deadline);
@@ -462,10 +480,12 @@ void CRankGhost::OnUpdate()
 		m_RetryLoadPending = false;
 		m_RetryLoadDeadline = 0;
 		m_RetryLoadNextAttempt = 0;
+		const bool LocalReplay = m_pImport || m_pLoadedImport;
 		if(m_Stage != EStage::IDLE)
 			AbortTask();
 		UnloadGhost();
-		Echo(Localize("Rank ghost unloaded"));
+		if(!LocalReplay)
+			Echo(Localize("Rank ghost unloaded"));
 	}
 
 	if(m_StartPending)
@@ -883,7 +903,10 @@ bool CRankGhost::DescribeTask(char *pBuf, size_t BufSize) const
 	case EStage::PARSE:
 		if(m_pParse == nullptr || m_pParse->m_Context.m_pPlayer == nullptr)
 			return false;
-		str_format(pBuf, BufSize, Localize("Rank ghost: converting the replay (%d%%)"), Progress.m_Percent);
+		if(m_pImport)
+			str_format(pBuf, BufSize, "%s (%d%%)", Localize("Loading Demo"), Progress.m_Percent);
+		else
+			str_format(pBuf, BufSize, Localize("Rank ghost: converting the replay (%d%%)"), Progress.m_Percent);
 		return true;
 	default:
 		return false;

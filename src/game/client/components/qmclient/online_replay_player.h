@@ -259,53 +259,22 @@ public:
 	}
 };
 
-// Esc 的控制层状态独立于播放会话；打开菜单不产生停止或镜头重置命令。
+// 控制栏可见性跟随查看会话，菜单、聊天等临时输入占用只暂停交互。
 class COnlineReplayUiState
 {
 	bool m_PanelOpen = false;
-	bool m_EscapeDown = false;
-	bool m_Armed = false;
-	bool m_PanelBeforeEscape = false;
-	float m_LastEscapeTime = 0.0f;
 
 public:
-	enum class EAction
-	{
-		NONE,
-		TOGGLE_PANEL,
-		OPEN_MENU
-	};
 	bool PanelOpen() const { return m_PanelOpen; }
-	void Reset() { *this = {}; }
-	// 隐藏控制卡但不结束回放；点击卡外或按隐藏按钮走这里。
-	void ClosePanel()
+	void OpenPanel() { m_PanelOpen = true; }
+	void ClosePanel() { m_PanelOpen = false; }
+	bool HandlePanelKey(int Key, bool Repeat)
 	{
-		m_PanelOpen = false;
-		m_Armed = false;
-		m_PanelBeforeEscape = false;
-	}
-	void ReleaseEscape() { m_EscapeDown = false; }
-	void CancelEscape()
-	{
-		m_Armed = false;
-		m_EscapeDown = false;
-	}
-	EAction PressEscape(float Now)
-	{
-		if(m_EscapeDown)
-			return EAction::NONE;
-		m_EscapeDown = true;
-		if(m_Armed && Now >= m_LastEscapeTime && Now - m_LastEscapeTime <= 0.4f)
-		{
-			m_Armed = false;
-			m_PanelOpen = m_PanelBeforeEscape;
-			return EAction::OPEN_MENU;
-		}
-		m_PanelBeforeEscape = m_PanelOpen;
-		m_PanelOpen = !m_PanelOpen;
-		m_Armed = true;
-		m_LastEscapeTime = Now;
-		return EAction::TOGGLE_PANEL;
+		if(Key != KEY_R)
+			return false;
+		if(!Repeat)
+			m_PanelOpen = !m_PanelOpen;
+		return true;
 	}
 };
 

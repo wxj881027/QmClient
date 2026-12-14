@@ -379,17 +379,6 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 		return true;
 	}
 
-	// 控制层与菜单分别处理 Esc，播放会话保持不变。
-	if(Event.m_Key == KEY_ESCAPE && (Event.m_Flags & IInput::FLAG_RELEASE))
-		m_ReplayUi.ReleaseEscape();
-	if(GameClient()->ReplaySessionStatus().ViewMode() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Chat.IsActive() && !GameClient()->m_Menus.IsActive() && !Ui()->IsPopupOpen() && !GameClient()->m_Menus.OnlineReplayPopupActive())
-	{
-		if((Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key == KEY_ESCAPE)
-			return m_ReplayUi.PressEscape(Client()->LocalTime()) != COnlineReplayUiState::EAction::OPEN_MENU;
-	}
-	else
-		m_ReplayUi.CancelEscape();
-
 	// 控制卡显示时，点击卡外只负责收起卡；下一次点击才恢复成员点选，
 	// 避免“想关面板”顺手切走了镜头。
 	if(PlaybackControlsActive() && (Event.m_Flags & IInput::FLAG_PRESS) &&
@@ -429,6 +418,12 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 	// 自由视角的旁观绑定优先；共用播放 HUD 同帧跳过此键，避免同时跳转时间轴。
 	if((Event.m_Flags & IInput::FLAG_PRESS) && GameClient()->m_Menus.ClaimOnlineReplaySpectatorBind(Event.m_Key))
 		return false;
+
+	if(GameClient()->ReplaySessionStatus().ViewMode() && (Event.m_Flags & IInput::FLAG_PRESS) &&
+		!GameClient()->m_PieMenu.IsActive() && !GameClient()->m_Menus.OnlineReplayPopupActive() &&
+		CBinds::GetModifierMask(Input()) == KeyModifier::NONE && GameClient()->m_Menus.PlaybackShortcutsActive(true) &&
+		m_ReplayUi.HandlePanelKey(Event.m_Key, Event.m_Flags & IInput::FLAG_REPEAT))
+		return true;
 
 	// QmClient：查看模式下鼠标归 UI 光标时吞掉鼠标键，点击控制条不再误触发射击/钩爪。
 	// 鼠标事件交给共用播放 HUD，滚轮保持普通 demo 的倍速语义。
@@ -476,11 +471,6 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 	}
 
 	return false;
-}
-
-void CSpectator::OnRelease()
-{
-	OnReset();
 }
 
 void CSpectator::OnRender()
@@ -1261,13 +1251,19 @@ void CSpectator::RenderTeleSearch(vec2 Center, const CUIRect &RowRect, const CUI
 
 void CSpectator::OnReset()
 {
+	OnRelease();
+	m_ReplayUi.ClosePanel();
+}
+
+// 关闭菜单会释放输入，保留玩家选择的回放控制栏状态。
+void CSpectator::OnRelease()
+{
 	m_WasActive = false;
 	m_Active = false;
 	m_PresentationInitialized = false;
 	m_SelectedSpectatorId = NO_SELECTION;
 	m_MultiViewActivateDelay = 0.0f;
 	m_TouchState = {};
-	m_ReplayUi.Reset();
 	m_TeleNumberInput.Deactivate();
 	m_TeleNumberInput.Set("1");
 	m_IgnoreTeleNumberTextEvent = false;

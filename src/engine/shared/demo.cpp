@@ -337,6 +337,15 @@ enum
 	CHUNKTYPE_DELTA = 3,
 };
 
+bool CDemoRecorder::FlushForPlayback()
+{
+	if(!m_File || m_WriteError)
+		return false;
+	if(FileOperations().Flush(m_File) != 0 || FileOperations().Error(m_File) != 0)
+		MarkWriteError();
+	return !m_WriteError;
+}
+
 bool CDemoRecorder::WriteTickMarker(int Tick, bool Keyframe)
 {
 	if(!m_File || m_WriteError)

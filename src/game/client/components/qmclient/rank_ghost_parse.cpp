@@ -428,7 +428,7 @@ void CRankGhost::StartParse()
 			m_pParse.reset();
 			if(!m_EventRebuildOnly)
 				Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
-			Fail(Localize("Rank ghost: this replay has no playable tee"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: this replay has no playable tee"));
 			return;
 		}
 		if(std::find(Parse.m_vAllowedGhosts.begin(), Parse.m_vAllowedGhosts.end(), Parse.m_Cid) == Parse.m_vAllowedGhosts.end())
@@ -437,7 +437,7 @@ void CRankGhost::StartParse()
 	}
 	if(Parse.m_Cid < 0 || Parse.m_Cid >= MAX_CLIENTS)
 	{
-		Fail(Localize("Rank ghost: this replay has no playable tee"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: this replay has no playable tee"));
 		return;
 	}
 	STrackContext &Primary = Parse.m_Tracks[Parse.m_Cid];
@@ -452,7 +452,10 @@ void CRankGhost::StartParse()
 	if(Parse.m_pPlayer->Load(Storage(), m_aDemoStoragePath, IStorage::TYPE_SAVE, false) == -1)
 	{
 		char aBuf[512];
-		str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: failed to load the replay: %s"), Parse.m_pPlayer->ErrorMessage());
+		if(m_pImport)
+			str_copy(aBuf, Localize("Invalid Demo"));
+		else
+			str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: failed to load the replay: %s"), Parse.m_pPlayer->ErrorMessage());
 		// CDemoPlayer 析构要求文件已关闭，否则 dbg_assert 在 Release 下也会 abort
 		Parse.m_pPlayer->Stop();
 		m_pParse.reset();
@@ -466,7 +469,7 @@ void CRankGhost::StartParse()
 	const IDemoPlayer::CInfo *pInfo = Parse.m_pPlayer->BaseInfo();
 	if(pInfo->m_FirstTick < 0 || pInfo->m_LastTick <= pInfo->m_FirstTick || pInfo->m_LastTick == std::numeric_limits<int>::max())
 	{
-		Fail(Localize("Rank ghost: the replay has an invalid run range"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 		return;
 	}
 	Parse.m_HasRunMarkers = !m_pImport && pInfo->m_NumTimelineMarkers >= 2;
@@ -480,7 +483,7 @@ void CRankGhost::StartParse()
 			m_pParse.reset();
 			if(!m_EventRebuildOnly)
 				Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
-			Fail(Localize("Rank ghost: the replay has an invalid run range"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 			return;
 		}
 	}
@@ -507,21 +510,22 @@ void CRankGhost::StartParse()
 		if(Client()->State() != IClient::STATE_ONLINE || !pMap || str_comp(Client()->GetCurrentMap(), Parse.m_aMapName) != 0 ||
 			(pMapInfo->m_Sha256 ? *pMapInfo->m_Sha256 != pMap->Sha256() : pMapInfo->m_Crc != pMap->Crc()))
 		{
-			log_error("rank_ghost", "demo map mismatch: %s", Parse.m_aMapName);
-			Fail(Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
+			char aError[512];
+			str_format(aError, sizeof(aError), "%s: %s (%s: %s)", Localize("Error playing demo"), Parse.m_aMapName, Localize("Map"), Client()->GetCurrentMap());
+			Fail(aError);
 			return;
 		}
 		Parse.m_MapSha256 = pMap->Sha256();
 	}
 	if(!Parse.m_pPlayer->Play())
 	{
-		Fail(Localize("Rank ghost: the replay has an invalid run range"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 		return;
 	}
 
 	m_Stage = EStage::PARSE;
 	log_info("rank_ghost", "parsing demo: run ticks [%d, %d], cid=%d", Parse.m_RunStart, Parse.m_RunEnd, Parse.m_Cid);
-	Echo(Localize("Rank ghost: converting the replay ..."));
+	Echo(m_pImport ? Localize("Loading Demo") : Localize("Rank ghost: converting the replay ..."));
 }
 
 void CRankGhost::UpdateParseStage()
@@ -571,9 +575,16 @@ void CRankGhost::UpdateParseStage()
 			break;
 	}
 
+	if(m_pImport && pPlayer->ErrorMessage()[0] != '\0')
+	{
+		char aError[512];
+		str_format(aError, sizeof(aError), "%s: %s", Localize("Error playing demo"), pPlayer->ErrorMessage());
+		Fail(aError);
+		return;
+	}
 	if(m_pParse->m_Context.m_LimitExceeded || (m_pImport && (Failed || !pPlayer->IsPlaying() || Stalled)))
 	{
-		Fail(Localize("Rank ghost: the replay has an invalid run range"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 		return;
 	}
 	if(!Failed && !Stalled && pPlayer->IsPlaying() && !pPlayer->BaseInfo()->m_Paused)
@@ -655,7 +666,7 @@ void CRankGhost::FinishParse()
 	if(vpTracks.empty() || (int)vpTracks[0]->m_vPath.size() < MIN_PATH_TICKS || !RunComplete || TimeMs <= 0)
 	{
 		Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
-		Fail(Localize("Rank ghost: could not extract the runner's path from the replay"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: could not extract the runner's path from the replay"));
 		return;
 	}
 	// StartTick 必须是轨迹 tick 所在的原始时间轴（demo 绝对 tick）：
@@ -702,7 +713,7 @@ void CRankGhost::FinishParse()
 		}
 		if(!Published)
 		{
-			Fail(Localize("Rank ghost: failed to write the ghost file"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to write the ghost file"));
 			return;
 		}
 		if(!WriteGhostTeamMetadataForTracks(Storage(), m_aGhostStoragePath, false, vpTracks, Parse))
@@ -740,7 +751,7 @@ void CRankGhost::FinishParse()
 				Storage()->RemoveFile(aPath, IStorage::TYPE_SAVE);
 			}
 			log_error("rank_ghost", "failed to write multi-track ghost file '%s'", aFailedPath);
-			Fail(Localize("Rank ghost: failed to write the ghost file"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to write the ghost file"));
 			return;
 		}
 		log_info("rank_ghost", "multi-track ghost written: %d tracks", (int)vpTracks.size());
@@ -764,7 +775,7 @@ void CRankGhost::FinishParse()
 			return;
 		}
 		log_error("rank_ghost", "ghost written but loading failed (map is loaded)");
-		Fail(Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
 		return;
 	}
 	log_info("rank_ghost", "ghost loaded: %d tracks, %d ms", (int)vpTracks.size(), TimeMs);
@@ -775,7 +786,8 @@ void CRankGhost::FinishParse()
 		str_copy(aName, m_ActiveEntry.m_Names.c_str(), sizeof(aName));
 	char aTime[32];
 	str_format(aTime, sizeof(aTime), "%.2f", TimeMs / 1000.0f);
-	NotifyLoaded(aName, aTime);
+	if(!m_pLoadedImport)
+		NotifyLoaded(aName, aTime);
 }
 void CRankGhost::OnDemoPlayerSnapshot(void *pData, int Size)
 {

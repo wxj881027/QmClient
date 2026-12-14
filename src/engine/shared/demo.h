@@ -100,6 +100,7 @@ public:
 	void RecordMessage(const void *pData, int Size);
 
 	bool IsRecording() const override { return m_File != nullptr; }
+	bool FlushForPlayback() override;
 	bool HasWriteError() const override { return m_WriteError; }
 	const char *CurrentFilename() const override { return m_aCurrentFilename; }
 

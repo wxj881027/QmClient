@@ -74,6 +74,8 @@ namespace
 	};
 	EDemoConfirm gs_DemoConfirmAction = EDemoConfirm::NONE;
 	CUi::SConfirmPopupContext gs_DemoConfirm;
+	std::string gs_PendingDemoPath;
+	int gs_PendingDemoStorage = IStorage::TYPE_ALL;
 
 	// 需要读原因的错误统一走居中 Alert（不用 Toast：一行放不下、用户要读）。
 	void ShowDemoError(CUi *pUi, const char *pMessage)
@@ -1290,7 +1292,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_ExitButton, &Button, Localize("Close the demo player"));
 
-	// 仅隐藏控制卡、不结束查看模式；Esc 再次呼出。
+	// 仅隐藏控制卡、不结束查看模式；R 再次呼出。
 	if(OnlineReplay)
 	{
 		NameBar.VSplitRight(Margins, &NameBar, nullptr);
@@ -1298,7 +1300,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		static CButtonContainer s_HideHudButton;
 		if(Ui()->DoButton_QmIcon(&s_HideHudButton, EQmIcon::EYE_OFF, FONT_ICON_EYE_SLASH, 0, &Button, BUTTONFLAG_LEFT))
 			GameClient()->m_Spectator.CloseReplayPanel();
-		GameClient()->m_Tooltips.DoToolTip(&s_HideHudButton, &Button, Localize("Hide HUD"));
+		char aHideHint[128];
+		str_format(aHideHint, sizeof(aHideHint), "%s (R)", Localize("Hide HUD"));
+		GameClient()->m_Tooltips.DoToolTip(&s_HideHudButton, &Button, aHideHint);
 	}
 
 	// toggle keyboard shortcuts button
@@ -3210,7 +3214,13 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			if(Result == CUi::SConfirmPopupContext::CONFIRMED)
 			{
 				if(Action == EDemoConfirm::PLAY_DEMO)
-					PopupConfirmPlayDemo();
+				{
+					const CDemoItem *pDemo = GetSelectedDemo();
+					if(pDemo && NumSelectedDemos() == 1 && IsDemoItemSelected(*pDemo) && pDemo->IsDemoFile() && pDemo->m_StorageType == gs_PendingDemoStorage &&
+						gs_PendingDemoPath == std::string(m_aCurrentDemoFolder) + "/" + pDemo->m_aFilename)
+						PopupConfirmPlayDemo();
+					return;
+				}
 				else if(Action == EDemoConfirm::DELETE_SELECTED)
 					PopupConfirmDeleteSelectedDemos();
 			}
@@ -3472,8 +3482,12 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 					QmStartPoseAction(aPosesPath, qm_pose_map::EAction::OPEN, nullptr);
 					return;
 				}
-				else if(GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmDisconnectTime && g_Config.m_ClConfirmDisconnectTime >= 0)
+				else if(Client()->State() == IClient::STATE_ONLINE)
 				{
+					if(gs_DemoConfirmAction != EDemoConfirm::NONE)
+						return;
+					gs_PendingDemoPath = std::string(m_aCurrentDemoFolder) + "/" + pSelectedItem->m_aFilename;
+					gs_PendingDemoStorage = pSelectedItem->m_StorageType;
 					ShowDemoConfirm(Ui(), EDemoConfirm::PLAY_DEMO, Localize("Are you sure that you want to disconnect and play this demo?"));
 				}
 				else
@@ -3523,7 +3537,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		SetIconMode(true);
 		const bool Clicked = DoButton_Menu_QmIcon(&s_ViewButton, EQmIcon::EYE, FONT_ICON_EYE, Viewer.IsBusy() ? -1 : 0, &ViewButton);
 		SetIconMode(false);
-		GameClient()->m_Tooltips.DoToolTip(&s_ViewButton, &ViewButton, Viewer.IsBusy() ? Localize("Rank ghost: another task is already running") : Localize("View replay"));
+		GameClient()->m_Tooltips.DoToolTip(&s_ViewButton, &ViewButton, Viewer.IsBusy() ? Localize("Loading Demo") : Localize("View replay"));
 		if(Clicked && !Viewer.IsBusy())
 		{
 			const std::string Path = std::string(m_aCurrentDemoFolder) + "/" + pSelectedItem->m_aFilename;
@@ -3690,6 +3704,13 @@ void CMenus::PopupConfirmPlayDemo()
 	}
 	char aBuf[IO_MAX_PATH_LENGTH];
 	str_format(aBuf, sizeof(aBuf), "%s/%s", m_aCurrentDemoFolder, pSelectedDemo->m_aFilename);
+	if(!Storage()->FileExists(aBuf, pSelectedDemo->m_StorageType))
+	{
+		char aError[IO_MAX_PATH_LENGTH + 128];
+		str_format(aError, sizeof(aError), Localize("Failed to open file '%s'.", "Editor"), aBuf);
+		ShowDemoError(Ui(), aError);
+		return;
+	}
 	GameClient()->m_DemoCamera.PrepareSource(aBuf, pSelectedDemo->m_StorageType);
 	const char *pError = Client()->DemoPlayer_Play(aBuf, pSelectedDemo->m_StorageType);
 	m_LastPauseChange = -1.0f;

@@ -3443,21 +3443,13 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || !DemoCached))
 			{
 				str_copy(m_aPendingRankDemoPlayPath, aDemoPath, sizeof(m_aPendingRankDemoPlayPath));
-				// 播放回放必然断开服务器：除显式禁用确认（负值）外一律弹窗，防止误触退服
-				if(g_Config.m_ClConfirmDisconnectTime >= 0)
-				{
-					// 播放回放必然断开服务器：Cancel/OK + 危险色。
-					s_RankDemoPlayConfirm.Reset();
-					s_RankDemoPlayConfirm.DefaultButtons();
-					s_RankDemoPlayConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-					str_copy(s_RankDemoPlayConfirm.m_aMessage, Localize("Are you sure that you want to disconnect and play this demo?"), sizeof(s_RankDemoPlayConfirm.m_aMessage));
-					Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_RankDemoPlayConfirm);
-					s_RankDemoPlayPending = true;
-				}
-				else
-				{
-					PopupConfirmRankDemoPlay();
-				}
+				// 播放回放必然断开服务器：Cancel/OK + 危险色。
+				s_RankDemoPlayConfirm.Reset();
+				s_RankDemoPlayConfirm.DefaultButtons();
+				s_RankDemoPlayConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
+				str_copy(s_RankDemoPlayConfirm.m_aMessage, Localize("Are you sure that you want to disconnect and play this demo?"), sizeof(s_RankDemoPlayConfirm.m_aMessage));
+				Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_RankDemoPlayConfirm);
+				s_RankDemoPlayPending = true;
 			}
 		}
 
