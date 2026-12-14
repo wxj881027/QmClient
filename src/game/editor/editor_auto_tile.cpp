@@ -140,18 +140,18 @@ namespace EditorAutoTile
 	static void RenderImages(CEditor &Editor, SDialog &State, CUIRect Area)
 	{
 		const auto &vpImages = Editor.Map()->m_vpImages;
-		constexpr int PAGE_SIZE = 12;
-		const int Count = std::max(1, ((int)vpImages.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+		constexpr int IMAGES_PER_PAGE = 12;
+		const int Count = std::max(1, ((int)vpImages.size() + IMAGES_PER_PAGE - 1) / IMAGES_PER_PAGE);
 		State.m_ImagePage = std::clamp(State.m_ImagePage, 0, Count - 1);
 		CUIRect Foot;
 		Area.HSplitBottom(ROW, &Area, &Foot);
 		Pages(Editor, Foot, Count, State.m_ImagePage);
 		const float Height = Area.h / 4 - GAP;
 		const auto pCurrent = State.m_pImage.lock();
-		static int s_aImages[PAGE_SIZE];
-		for(int i = 0; i < PAGE_SIZE; ++i)
+		static int s_aImages[IMAGES_PER_PAGE];
+		for(int i = 0; i < IMAGES_PER_PAGE; ++i)
 		{
-			const size_t Index = (size_t)State.m_ImagePage * PAGE_SIZE + i;
+			const size_t Index = (size_t)State.m_ImagePage * IMAGES_PER_PAGE + i;
 			if(Index >= vpImages.size())
 				break;
 			const auto &pImage = vpImages[Index];
