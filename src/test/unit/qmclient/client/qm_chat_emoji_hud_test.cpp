@@ -26,6 +26,63 @@ namespace
 	}
 }
 
+TEST(QmChatInlineEmojiWords, EachOfTheFiftyWordsHasItsOwnEmoji)
+{
+	std::set<std::string_view> Words;
+	std::set<std::string_view> Emojis;
+	for(const auto &Entry : CQmChatInlineEmoji::ms_aEntries)
+	{
+		SCOPED_TRACE(Entry.m_Word.data());
+		EXPECT_TRUE(Words.insert(Entry.m_Word).second);
+		EXPECT_TRUE(Emojis.insert(Entry.m_pEmoji).second);
+		EXPECT_TRUE(str_utf8_check(Entry.m_pEmoji));
+		EXPECT_EQ(CQmChatInlineEmoji::Match(Entry.m_Word, Entry.m_Word.size()), &Entry);
+	}
+	EXPECT_EQ(Words.size(), 50u);
+	EXPECT_EQ(Emojis.size(), 50u);
+}
+
+TEST(QmChatInlineEmojiWords, TakesLongestSuffixAtCursorInsteadOfSearchingTheSentence)
+{
+	const auto *pLong = CQmChatInlineEmoji::Match("刚破纪录了", str_length("刚破纪录"));
+	ASSERT_NE(pLong, nullptr);
+	EXPECT_EQ(pLong->m_Word, "破纪录");
+	EXPECT_STREQ(pLong->m_pEmoji, "🎉");
+	const auto *pShort = CQmChatInlineEmoji::Match("新纪录", str_length("新纪录"));
+	ASSERT_NE(pShort, nullptr);
+	EXPECT_STREQ(pShort->m_pEmoji, "🏆");
+	EXPECT_EQ(CQmChatInlineEmoji::Match("刚破纪录了", str_length("刚破纪录了")), nullptr);
+	EXPECT_EQ(CQmChatInlineEmoji::Match("生气", 0), nullptr);
+	EXPECT_EQ(CQmChatInlineEmoji::Match("生气", 5), nullptr);
+	EXPECT_EQ(CQmChatInlineEmoji::Match("生气", 7), nullptr);
+}
+
+TEST(QmChatInlineEmojiWords, IgnoresCommandsShortcutsAndColonCompletion)
+{
+	for(const char *pText : {"", "/w Alice 生气", "/生气", ":生气", "你好 ：生气", "﹕生气", "sq", "gg", "hi", "666", "气", "？", "!"})
+	{
+		SCOPED_TRACE(pText);
+		EXPECT_EQ(CQmChatInlineEmoji::Match(pText, str_length(pText)), nullptr);
+	}
+}
+
+TEST(QmChatEmojiHud, ColonTokenAndBrowserRetainControlUntilInputChanges)
+{
+	CQmChatEmojiHud Hud;
+	for(const char *pInput : {":", "：s", "你好 :sq", "﹕x生气"})
+	{
+		SCOPED_TRACE(pInput);
+		PopulateAllEmojis(Hud, pInput, str_length(pInput));
+		EXPECT_TRUE(Hud.OwnsEmojiInput());
+	}
+	PopulateAllEmojis(Hud, "生气", str_length("生气"));
+	EXPECT_FALSE(Hud.OwnsEmojiInput());
+	Hud.ToggleBrowser("生气", str_length("生气"));
+	EXPECT_TRUE(Hud.OwnsEmojiInput());
+	Hud.Dismiss();
+	EXPECT_FALSE(Hud.OwnsEmojiInput());
+}
+
 TEST(QmChatEmojiHud, AllBuiltinEmojisArrangeIntoFullEightByTwoGridWithLargeIcons)
 {
 	CQmChatEmojiHud Hud;

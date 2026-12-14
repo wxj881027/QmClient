@@ -5,12 +5,19 @@
 
 #include <base/str.h>
 
+#include <engine/input.h>
+#include <engine/keys.h>
+
+#include <game/client/QmUi/QmAnimResolve.h>
+#include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/lineinput.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -470,6 +477,8 @@ public:
 	}
 
 	bool Active() const { return m_Valid && m_Active && !m_vCandidates.empty(); }
+	// 即使没有匹配的短码，正在编辑的冒号词也不交给行内建议。
+	bool OwnsEmojiInput() const { return m_Valid && (m_Browsing || m_ColonLength > 0); }
 	bool Visible() const { return m_Layout.m_VisibleRows > 0; }
 	bool IsPressed() const { return m_PressedIndex >= 0; }
 	const SLayout &Layout() const { return m_Layout; }
@@ -479,6 +488,143 @@ public:
 	int FirstVisibleIndex() const { return m_Layout.m_VisibleRows > 0 ? m_RowOffset * m_Layout.m_Columns : 0; }
 	int LastVisibleIndex() const { return m_Layout.m_VisibleRows > 0 ? std::min(Count(), (m_RowOffset + m_Layout.m_VisibleRows) * m_Layout.m_Columns) : 0; }
 	const SCandidate &Candidate(int Index) const { return m_vCandidates[Index]; }
+};
+
+class CQmChatInlineEmoji
+{
+public:
+	struct SEntry
+	{
+		std::string_view m_Word;
+		const char *m_pEmoji;
+	};
+
+	// 每个词和表情只出现一次。直接插入 Unicode 表情，中文两侧无需为短码补空格。
+	static constexpr SEntry ms_aEntries[] = {
+		{"笑死", "😂"},
+		{"爆笑", "🤣"},
+		{"大哭", "😭"},
+		{"伤心", "😢"},
+		{"生气", "😡"},
+		{"骂人", "🤬"},
+		{"不爽", "😠"},
+		{"尴尬", "😅"},
+		{"呵呵", "🙃"},
+		{"震惊", "😱"},
+		{"害怕", "😨"},
+		{"害羞", "😳"},
+		{"求求", "🥺"},
+		{"帅气", "😎"},
+		{"思考", "🤔"},
+		{"睡觉", "😴"},
+		{"恶心", "🤮"},
+		{"炸裂", "🤯"},
+		{"沉默", "😶"},
+		{"小丑", "🤡"},
+		{"演员", "🎭"},
+		{"寄了", "💀"},
+		{"幽灵", "👻"},
+		{"问号", "❓"},
+		{"警告", "❗"},
+		{"红温", "💢"},
+		{"流汗", "💦"},
+		{"起飞", "🔥"},
+		{"粪图", "💩"},
+		{"龟速", "🐢"},
+		{"猪头", "🐖"},
+		{"狗头", "🐶"},
+		{"猫猫", "🐱"},
+		{"脑子", "🧠"},
+		{"围观", "👀"},
+		{"快跑", "🏃"},
+		{"炸了", "💣"},
+		{"厉害", "👍"},
+		{"差评", "👎"},
+		{"鼓掌", "👏"},
+		{"谢谢", "🙏"},
+		{"握手", "🤝"},
+		{"没问题", "👌"},
+		{"再见", "👋"},
+		{"爱心", "❤️"},
+		{"心碎", "💔"},
+		{"破纪录", "🎉"},
+		{"纪录", "🏆"},
+		{"吃饭", "🍚"},
+		{"喝茶", "☕"},
+	};
+
+	static const SEntry *Match(std::string_view Text, size_t Cursor)
+	{
+		if(Cursor == 0 || Cursor > Text.size() || Text.front() == '/')
+			return nullptr;
+
+		const std::string_view Prefix = Text.substr(0, Cursor);
+		const SEntry *pBest = nullptr;
+		for(const SEntry &Entry : ms_aEntries)
+		{
+			if((!pBest || Entry.m_Word.size() > pBest->m_Word.size()) && Prefix.ends_with(Entry.m_Word))
+				pBest = &Entry;
+		}
+		if(!pBest)
+			return nullptr;
+		// 宫格关闭时仍保留原来的冒号 Tab 补全。
+		const auto Before = Prefix.substr(0, Cursor - pBest->m_Word.size());
+		if(Before.ends_with(':') || Before.ends_with("：") || Before.ends_with("﹕"))
+			return nullptr;
+		return pBest;
+	}
+
+private:
+	const SEntry *m_pShown = nullptr;
+	float m_Alpha = 0.0f;
+
+	static const SEntry *Candidate(const CLineInput &Line, const IInput &Input, bool Available)
+	{
+		if(!Available || Line.HasSelection() || Input.HasComposition())
+			return nullptr;
+		return Match({Line.GetString(), Line.GetLength()}, Line.GetCursorOffset());
+	}
+
+public:
+	void Hide() { m_pShown = nullptr; }
+	const SEntry *Shown() const { return m_pShown; }
+	float Alpha() const { return m_Alpha; }
+
+	void Update(const CLineInput &Line, const IInput &Input, bool Available, CUiV2AnimationRuntime &Anim)
+	{
+		const SEntry *pNext = Candidate(Line, Input, Available);
+		if(!pNext)
+		{
+			Hide();
+			return;
+		}
+		const auto Node = BuildUiAnimNodeKey(MakeUiScopeHash("chat_inline_emoji"), reinterpret_cast<uintptr_t>(this));
+		if(pNext != m_pShown)
+		{
+			m_pShown = pNext;
+			Anim.SetValue(Node, EUiAnimProperty::ALPHA, ui_token::chat::inline_emoji::INITIAL_ALPHA);
+		}
+		m_Alpha = Anim.ResolveTargetValue(Node, EUiAnimProperty::ALPHA, 1.0f, ui_token::motion::LIST_ENTRY_FADE);
+	}
+
+	bool TryAccept(const IInput::CEvent &Event, CLineInput &Line, const IInput &Input, bool Available)
+	{
+		if(!m_pShown || Event.m_Key != KEY_TAB || !(Event.m_Flags & IInput::FLAG_PRESS) ||
+			Input.ShiftIsPressed() || Input.ModifierIsPressed() || Input.AltIsPressed())
+			return false;
+
+		// 同一帧内草稿、光标和输入归属都可能变化，不沿用绘制时的替换范围。
+		const SEntry *pEntry = Candidate(Line, Input, Available);
+		const bool Accept = pEntry && pEntry == m_pShown;
+		Hide();
+		if(!Accept)
+			return false;
+
+		const size_t Cursor = Line.GetCursorOffset();
+		Line.RecordUndoSnapshot();
+		Line.SetRange(pEntry->m_pEmoji, Cursor - pEntry->m_Word.size(), Cursor);
+		return true;
+	}
 };
 
 #endif

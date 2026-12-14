@@ -7991,6 +7991,9 @@ Initializing map layers
 Ink: Paper Bloom
 == 墨：和紙のにじみ
 
+Inline emoji suggestions
+== インライン絵文字候補
+
 Input
 == 入力
 
@@ -16528,6 +16531,9 @@ Successfully saved the replay!
 
 Sudden Death
 == サドンデス
+
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== チャットでカーソル直前の中国語の単語に合う絵文字を表示します。Tab キーでその単語を絵文字に置き換えます。
 
 Suicides
 == 自殺数

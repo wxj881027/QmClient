@@ -3,12 +3,203 @@
 #include <game/client/components/qmclient/console_appearance.h>
 
 #include <test/support/qm_real_ui_fixture.h>
+#include <test/support/qm_ui_test_input.h>
 
 #include <algorithm>
 #include <utility>
 #include <vector>
 
 using QmChatEmojiHudRender = qm_ui_test::CRealUiFixture;
+
+namespace
+{
+	class QmChatInlineEmoji : public qm_ui_test::CRealUiFixture
+	{
+	protected:
+		class CKeys : public qm_ui_test::CTestInput
+		{
+		public:
+			bool m_Alt = false;
+			bool AltIsPressed() const override { return m_Alt; }
+		};
+
+		CKeys m_Keys;
+		CLineInputBuffered<128> m_Line;
+		CQmChatInlineEmoji m_Hint;
+
+		IInput *UiInput() override { return &m_Keys; }
+		void Update(bool Available = true) { m_Hint.Update(m_Line, m_Keys, Available, m_AnimRuntime); }
+		bool Press(int Key, bool Available = true)
+		{
+			return m_Hint.TryAccept({IInput::FLAG_PRESS, Key, 0, {}}, m_Line, m_Keys, Available);
+		}
+	};
+}
+
+TEST_F(QmChatInlineEmoji, OnlyReplacesTheWordToTheLeftOfTheCaret)
+{
+	m_Line.Set("我有点生气了😅");
+	m_Line.SetCursorOffset(str_length("我有点生气"));
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	EXPECT_STREQ(m_Hint.Shown()->m_pEmoji, "😡");
+	EXPECT_STREQ(m_Line.GetString(), "我有点生气了😅");
+	EXPECT_EQ(m_Line.GetCursorOffset(), str_length("我有点生气"));
+	ASSERT_TRUE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "我有点😡了😅");
+	EXPECT_EQ(m_Line.GetCursorOffset(), str_length("我有点😡"));
+	EXPECT_FALSE(m_Line.HasSelection());
+	EXPECT_EQ(m_Hint.Shown(), nullptr);
+	EXPECT_FALSE(Press(KEY_TAB));
+}
+
+TEST_F(QmChatInlineEmoji, FullBufferKeepsTheVariationSelectorAndSuffix)
+{
+	CLineInputBuffered<sizeof("我爱心你"), 4> Line;
+	Line.Set("我爱心你");
+	Line.SetCursorOffset(str_length("我爱心"));
+	m_Hint.Update(Line, m_Keys, true, m_AnimRuntime);
+	ASSERT_TRUE(m_Hint.TryAccept({IInput::FLAG_PRESS, KEY_TAB, 0, {}}, Line, m_Keys, true));
+	EXPECT_STREQ(Line.GetString(), "我❤️你");
+	EXPECT_EQ(Line.GetCursorOffset(), str_length("我❤️"));
+	EXPECT_EQ(Line.GetNumChars(), 4u);
+}
+
+TEST_F(QmChatInlineEmoji, TypingBackspaceAndCaretMovesInvalidateTheLastFrame)
+{
+	m_Line.Set("我有点生气");
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	ASSERT_TRUE(m_Line.ProcessInput({IInput::FLAG_TEXT, KEY_UNKNOWN, 0, "了"}));
+	EXPECT_FALSE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "我有点生气了");
+	Update();
+	EXPECT_EQ(m_Hint.Shown(), nullptr);
+	ASSERT_TRUE(m_Line.ProcessInput({IInput::FLAG_PRESS, KEY_BACKSPACE, 0, {}}));
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	ASSERT_TRUE(m_Line.ProcessInput({IInput::FLAG_PRESS, KEY_LEFT, 0, {}}));
+	EXPECT_FALSE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "我有点生气");
+	Update();
+	EXPECT_EQ(m_Hint.Shown(), nullptr);
+}
+
+TEST_F(QmChatInlineEmoji, ChangedWordAtSameOffsetRequiresAFreshPreview)
+{
+	m_Line.Set("生气");
+	Update();
+	m_Line.Set("伤心");
+	EXPECT_FALSE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "伤心");
+	Update();
+	ASSERT_TRUE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "😢");
+}
+
+TEST_F(QmChatInlineEmoji, EnterModifiedTabAndTabReleaseKeepTheDraft)
+{
+	m_Line.Set("生气");
+	Update();
+	EXPECT_FALSE(Press(KEY_RETURN));
+	EXPECT_FALSE(Press(KEY_KP_ENTER));
+	EXPECT_FALSE(m_Hint.TryAccept({IInput::FLAG_RELEASE, KEY_TAB, 0, {}}, m_Line, m_Keys, true));
+	for(bool *pModifier : {&m_Keys.m_Shift, &m_Keys.m_Modifier, &m_Keys.m_Alt})
+	{
+		*pModifier = true;
+		EXPECT_FALSE(Press(KEY_TAB));
+		*pModifier = false;
+	}
+	EXPECT_STREQ(m_Line.GetString(), "生气");
+	EXPECT_TRUE(Press(KEY_TAB));
+}
+
+TEST_F(QmChatInlineEmoji, CompositionCandidatesSelectionAndLostOwnershipBlockPreviewAndAcceptance)
+{
+	m_Line.Set("生气");
+	Update();
+	m_Keys.m_Composing = true;
+	EXPECT_FALSE(Press(KEY_TAB));
+	Update();
+	EXPECT_EQ(m_Hint.Shown(), nullptr);
+	m_Keys.m_Composing = false;
+	m_Keys.m_CandidateCount = 3;
+	Update();
+	EXPECT_EQ(m_Hint.Shown(), nullptr);
+	m_Keys.m_CandidateCount = 0;
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	m_Line.SelectAll();
+	EXPECT_FALSE(Press(KEY_TAB));
+	Update();
+	EXPECT_EQ(m_Hint.Shown(), nullptr);
+	m_Line.SelectNothing();
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	EXPECT_FALSE(Press(KEY_TAB, false));
+	Update(false);
+	EXPECT_EQ(m_Hint.Shown(), nullptr);
+	EXPECT_STREQ(m_Line.GetString(), "生气");
+}
+
+TEST_F(QmChatInlineEmoji, FadeContinuesForSameCandidateAndStopsWhenMotionIsDisabled)
+{
+	g_Config.m_QmUiMotionLevel = 2;
+	m_Line.Set("生气");
+	Update();
+	const float Start = m_Hint.Alpha();
+	EXPECT_GT(Start, 0.0f);
+	EXPECT_LT(Start, 0.5f);
+	AdvanceAnimFrame(0.05f);
+	Update();
+	const float Partial = m_Hint.Alpha();
+	EXPECT_GT(Partial, Start);
+	EXPECT_LT(Partial, 1.0f);
+	m_Line.Set("我生气");
+	Update();
+	EXPECT_FLOAT_EQ(m_Hint.Alpha(), Partial);
+	m_Line.Set("谢谢");
+	Update();
+	EXPECT_FLOAT_EQ(m_Hint.Alpha(), Start);
+	g_Config.m_QmUiMotionLevel = 0;
+	Update();
+	EXPECT_FLOAT_EQ(m_Hint.Alpha(), 1.0f);
+	g_Config.m_QmUiMotionLevel = 2;
+	Update();
+	EXPECT_FLOAT_EQ(m_Hint.Alpha(), 1.0f);
+	m_Hint.Hide();
+	EXPECT_FALSE(Press(KEY_TAB));
+	Update();
+	EXPECT_FLOAT_EQ(m_Hint.Alpha(), Start);
+}
+
+TEST_F(QmChatInlineEmoji, PreviewStaysOnScreenAndOutsideBothInputLines)
+{
+	m_Line.Set("破纪录");
+	Graphics().MapScreen(0.0f, 0.0f, 400.0f, 300.0f);
+	const auto Color = m_Ui.TextRender()->GetTextColor();
+	for(vec2 Caret : {vec2(1, 274), vec2(399, 274), vec2(200, 10)})
+	{
+		Update();
+		Graphics().m_vRoundedSubmissions.clear();
+		Graphics().m_vTextSubmissions.clear();
+		const CUIRect Input{0.0f, Caret.y - 8.0f, 400.0f, 18.0f};
+		QmRenderChatInlineEmoji(m_Hint, m_Ui, Caret, Input, 8.0f);
+		ASSERT_FALSE(Graphics().m_vRoundedSubmissions.empty());
+		ASSERT_GE(Graphics().m_vTextSubmissions.size(), 3u);
+		const vec4 Panel = Graphics().m_vRoundedSubmissions.front().m_Rect;
+		EXPECT_GE(Panel.x, 0.0f);
+		EXPECT_GE(Panel.y, 0.0f);
+		EXPECT_LE(Panel.x + Panel.z, 400.0f);
+		EXPECT_LE(Panel.y + Panel.w, 300.0f);
+		EXPECT_TRUE(Panel.y + Panel.w <= Input.y || Panel.y >= Input.y + Input.h);
+		EXPECT_EQ(m_Ui.TextRender()->GetTextColor(), Color);
+	}
+	Graphics().MapScreen(0.0f, 0.0f, 12.0f, 15.0f);
+	QmRenderChatInlineEmoji(m_Hint, m_Ui, vec2(6, 5), {0, 5, 12, 8}, 8.0f);
+	EXPECT_FALSE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "破纪录");
+}
 
 TEST_F(QmChatEmojiHudRender, DrawsLargeSquareEmojiTilesAndRecoversFromLabelAllocationFailure)
 {

@@ -7991,6 +7991,9 @@ Initializing map layers
 Ink: Paper Bloom
 == 水墨：宣紙漾墨
 
+Inline emoji suggestions
+== 行內表情建議
+
 Input
 == 輸入
 
@@ -16528,6 +16531,9 @@ Successfully saved the replay!
 
 Sudden Death
 == 決勝
+
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== 聊天時，依據游標前的中文詞提示表情。按 Tab 取代這個詞。
 
 Suicides
 == 自殺數

@@ -400,10 +400,17 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 命令行尾次数使用 `ui_token::chat::command_hud` 的字号、间距和透明度，空间不足时隐藏次数。
 
+### 2.16e 聊天行内表情建议（inline emoji suggestion）
+
+- 定义：聊天输入框在光标紧前方命中中文词根时，只在正文区外淡入一条建议。按无修饰的 Tab 替换最长命中词，继续输入或回车不采纳建议。
+- 唯一实现：`ui_token::chat::inline_emoji`（`src/game/client/QmUi/UiTokens.h`）提供尺寸和初始透明度，`CQmChatInlineEmoji`（`src/game/client/components/qmclient/chat_emoji_hud.h`）管理一对一词表、输入校验和淡入，`QmRenderChatInlineEmoji`（`src/game/client/components/qmclient/chat_emoji_hud_render.h`）复用聊天补全配色。独立开关 `qm_chat_inline_emoji` 默认开启。
+- 禁止的反面写法：把预览写入草稿、为提示挪动正文、每帧重播淡入，或在输入法组字选词、存在选区、命令、表情宫格和玩家名循环补全时抢占 Tab。
+
 | 补全浮层 | 触发条件 | 布局与导航 | 唯一实现 |
 | --- | --- | --- | --- |
 | 聊天命令补全 | 行首首个 token 以 `/` 开头 | 单列两行（命令 + 参数 / 说明），四周内边距、强调色选中底与底栏快捷键提示，上下选择 | `CQmChatCommandHud` + `QmRenderChatCommandHud` |
 | 聊天表情补全 | 点击表情按钮或当前 token 以 `:` 或 `：` 开头（非命令首个 token） | 自适应大图宫格（贴图 + 短码），上下进入后支持四方向导航，溢出可按行滚动 | `CQmChatEmojiHud` + `QmRenderChatEmojiHud` |
+| 行内表情建议 | 普通聊天中光标前命中中文词根 | 单条 Unicode 表情预览，仅 Tab 采纳 | `CQmChatInlineEmoji` + `QmRenderChatInlineEmoji` |
 
 ### 2.18 图标按钮（icon button）
 
