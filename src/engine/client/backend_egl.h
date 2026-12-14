@@ -8,12 +8,15 @@
 #include <engine/client/graphics_threaded.h>
 #include <engine/graphics.h>
 
+#ifdef CONF_HEADLESS_EGL
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 
+#endif
 #include <atomic>
 #include <cstdint>
 
+#ifdef CONF_HEADLESS_EGL
 class CCommandProcessorFragment_EGL
 {
 	EGLDisplay m_Display = nullptr;
@@ -53,10 +56,13 @@ private:
 	void Cmd_VSync(const CCommandBuffer::SCommand_VSync *pCommand);
 };
 
+#endif
 class CCommandProcessor_EGL_GL : public CGraphicsBackend_Threaded::ICommandProcessor
 {
 	CCommandProcessorFragment_GLBase *m_pGLBackend;
+#ifdef CONF_HEADLESS_EGL
 	CCommandProcessorFragment_EGL m_EGL;
+#endif
 	CCommandProcessorFragment_General m_General;
 
 	SGfxErrorContainer m_Error;
@@ -78,15 +84,21 @@ public:
 
 class CGraphicsBackend_EGL : public CGraphicsBackend_Threaded
 {
+#ifdef CONF_HEADLESS_EGL
 	EGLDisplay m_Display{nullptr};
 	EGLContext m_Context{nullptr};
 	EGLSurface m_Surface{nullptr};
 
+#endif
 	ICommandProcessor *m_pProcessor{nullptr};
 	std::atomic<uint64_t> m_TextureMemoryUsage{0};
 	std::atomic<uint64_t> m_BufferMemoryUsage{0};
 	std::atomic<uint64_t> m_StreamMemoryUsage{0};
 	std::atomic<uint64_t> m_StagingMemoryUsage{0};
+	std::atomic<uint64_t> m_DeviceMemoryBudgetBytes{0};
+	std::atomic<uint64_t> m_DeviceMemoryUsageBytes{0};
+	std::atomic<uint64_t> m_DeviceMemoryBudgetSequence{0};
+	std::atomic<bool> m_DeviceMemoryBudgetAvailable{false};
 
 	TTwGraphicsGpuList m_GpuList;
 	TGLBackendReadPresentedImageData m_ReadPresentedImageDataFunc;
@@ -98,6 +110,8 @@ class CGraphicsBackend_EGL : public CGraphicsBackend_Threaded
 	char m_aRendererString[256]{};
 	char m_aErrorString[256]{};
 
+	EBackendType m_BackendType = BACKEND_TYPE_OPENGL;
+	int InitProcessor(int Width, int Height, IStorage *pStorage, int GlewMajor = 0, int GlewMinor = 0, int GlewPatch = 0);
 	int InitOpenGL(int Width, int Height, int Flags, class IStorage *pStorage);
 	void DestroyEglResources();
 
@@ -113,7 +127,7 @@ public:
 
 	const TTwGraphicsGpuList &GetGpus() const override;
 	int GetNumScreens() const override { return 1; }
-	const char *GetScreenName(int Screen) const override { return "EGL Offscreen"; }
+	const char *GetScreenName(int Screen) const override { return "Offscreen"; }
 
 	void GetVideoModes(CVideoMode *pModes, int MaxModes, int *pNumModes, float HiDPIScale, int MaxWindowWidth, int MaxWindowHeight, int ScreenId) override;
 	bool GetCurrentVideoMode(CVideoMode &CurMode, float HiDPIScale, int MaxWindowWidth, int MaxWindowHeight, int ScreenId) override;
@@ -152,9 +166,17 @@ public:
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
+	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }
+	bool HasRenderTargetGaussianBlur() override { return m_Capabilities.m_RenderTargetGaussianBlur; }
+	bool HasBackbufferCapture() override { return m_Capabilities.m_BackbufferCapture; }
+	bool HasRenderTargetMSAA() override { return m_Capabilities.m_RenderTargetMSAA; }
+	int RenderTargetMaxSamples() override { return m_Capabilities.m_RenderTargetMaxSamples; }
+	bool ReadbackCompletionSignal() const override { return m_Capabilities.m_ReadbackCompletionSignal; }
+	bool RenderTargetExternalPassRequiresSingleSample() override { return m_Capabilities.m_RenderTargetExternalPassRequiresSingleSample; }
+	const char *RenderTargetSupportReason() override { return m_Capabilities.m_RenderTargets ? "supported" : m_Capabilities.m_pRenderTargetSupportReason; }
 	bool Uses2DTextureArrays() override { return m_Capabilities.m_2DArrayTextures; }
 	bool HasTextureArraysSupport() const override { return m_Capabilities.m_2DArrayTextures || m_Capabilities.m_3DTextures; }
-	EBackendType GetBackendType() const override { return BACKEND_TYPE_OPENGL; }
+	EBackendType GetBackendType() const override { return m_BackendType; }
 
 	const char *GetErrorString() override { return m_aErrorString[0] ? m_aErrorString : nullptr; }
 	const char *GetVendorString() override { return m_aVendorString; }

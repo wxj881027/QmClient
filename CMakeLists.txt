@@ -2415,6 +2415,8 @@ set(EXPECTED_DATA
   shader/media_island_sdf.vert
   shader/rounded_rect_sdf.frag
   shader/rounded_rect_sdf.vert
+  shader/procedural_entities.frag
+  shader/procedural_entities.vert
   shader/procedural_ring.frag
   shader/procedural_ring.vert
   shader/pipeline.frag
@@ -2441,6 +2443,8 @@ set(EXPECTED_DATA
   shader/vulkan/media_island_sdf.vert
   shader/vulkan/rounded_rect_sdf.frag
   shader/vulkan/rounded_rect_sdf.vert
+  shader/vulkan/procedural_entities.frag
+  shader/vulkan/procedural_entities.vert
   shader/vulkan/procedural_ring.frag
   shader/vulkan/procedural_ring.vert
   shader/vulkan/prim.frag
@@ -5342,11 +5346,17 @@ if(TOOLS)
     unicode_confusables.cpp
     uuid.cpp
   )
+  set(MAP_RENDER_NATIVE OFF)
+  if(CLIENT AND TARGET_OS STREQUAL "mac" AND METAL)
+    set(MAP_RENDER_NATIVE METAL)
+  elseif(CLIENT AND VULKAN AND TARGET_OS MATCHES "^(windows|linux)$")
+    set(MAP_RENDER_NATIVE VULKAN)
+  endif()
   foreach(ABS_T ${TOOLS_SRC})
     file(RELATIVE_PATH T "${PROJECT_SOURCE_DIR}/src/tools/" ${ABS_T})
     if(T MATCHES "\\.cpp$")
       string(REGEX REPLACE "\\.cpp$" "" TOOL "${T}")
-      if(TOOL MATCHES "^map_render$" AND NOT EGL_FOUND)
+      if(TOOL MATCHES "^map_render$" AND NOT EGL_FOUND AND NOT MAP_RENDER_NATIVE)
         continue()
       endif()
       set(TOOL_DEPS ${DEPS})
@@ -5368,8 +5378,16 @@ if(TOOLS)
       endif()
       if(TOOL MATCHES "^map_render$")
         list(APPEND TOOL_INCLUDE_DIRS ${PNG_INCLUDE_DIRS} ${FREETYPE_INCLUDE_DIRS} ${GLEW_INCLUDE_DIRS})
-        list(APPEND TOOL_DEPS $<TARGET_OBJECTS:engine-gfx> ${GLEW_DEP})
-        list(APPEND TOOL_LIBS ${PNG_LIBRARIES} ${FREETYPE_LIBRARIES} ${WebP_LIBRARIES} ${GLEW_LIBRARIES} ${CMAKE_DL_LIBS} ${EGL_LIBRARY} ${OPENGL_gl_LIBRARY})
+        list(APPEND TOOL_DEPS $<TARGET_OBJECTS:engine-gfx>)
+        list(APPEND TOOL_LIBS ${PNG_LIBRARIES} ${FREETYPE_LIBRARIES} ${WebP_LIBRARIES} ${CMAKE_DL_LIBS})
+        if(EGL_FOUND)
+          list(APPEND TOOL_DEPS ${GLEW_DEP})
+          list(APPEND TOOL_LIBS ${GLEW_LIBRARIES} EGL::EGL ${OPENGL_gl_LIBRARY})
+        endif()
+        if(MAP_RENDER_NATIVE)
+          list(APPEND TOOL_INCLUDE_DIRS ${SDL3_INCLUDE_DIRS})
+          list(APPEND TOOL_LIBS ${SDL3_LIBRARIES})
+        endif()
       endif()
       set(EXCLUDE_FROM_ALL)
       if(DEV)
@@ -5389,13 +5407,6 @@ if(TOOLS)
         target_sources(map_render PRIVATE
           src/engine/client/graphics_threaded.cpp
           src/engine/client/backend_egl.cpp
-          src/engine/client/backend/opengl/backend_opengl.cpp
-          src/engine/client/backend/opengl/backend_opengl3.cpp
-          src/engine/client/backend/opengl/backend_opengl3_qm_pipelines.cpp
-          src/engine/client/backend/opengl/backend_opengl_qm_render_targets.cpp
-          src/engine/client/backend/opengl/opengl_sl.cpp
-          src/engine/client/backend/opengl/opengl_sl_program.cpp
-          src/engine/client/backend/glsl_shader_compiler.cpp
           src/engine/client/backend/backend_base.cpp
           src/engine/client/backend_threaded.cpp
           src/engine/client/blocklist_driver.cpp
@@ -5410,6 +5421,34 @@ if(TOOLS)
         )
         target_include_directories(map_render PRIVATE ${PROJECT_BINARY_DIR})
         target_compile_definitions(map_render PRIVATE BACKEND_NO_SDL)
+        if(EGL_FOUND)
+          target_compile_definitions(map_render PRIVATE CONF_HEADLESS_EGL)
+          target_sources(map_render PRIVATE
+          src/engine/client/backend/opengl/backend_opengl.cpp
+          src/engine/client/backend/opengl/backend_opengl3.cpp
+          src/engine/client/backend/opengl/backend_opengl3_qm_pipelines.cpp
+          src/engine/client/backend/opengl/backend_opengl_qm_render_targets.cpp
+          src/engine/client/backend/opengl/opengl_sl.cpp
+          src/engine/client/backend/opengl/opengl_sl_program.cpp
+          src/engine/client/backend/glsl_shader_compiler.cpp
+          )
+        endif()
+        if(MAP_RENDER_NATIVE STREQUAL "VULKAN")
+          target_sources(map_render PRIVATE src/engine/client/backend/vulkan/backend_vulkan.cpp src/engine/client/backend/vulkan/backend_vulkan_qm_ext.cpp)
+          target_compile_definitions(map_render PRIVATE CONF_BACKEND_VULKAN)
+          target_include_directories(map_render SYSTEM PRIVATE ${VULKAN_INCLUDE_DIRS})
+          target_link_libraries(map_render ${VULKAN_LIBRARIES})
+          if(TARGET build_vulkan_shaders)
+            add_dependencies(map_render build_vulkan_shaders)
+          endif()
+        elseif(MAP_RENDER_NATIVE STREQUAL "METAL")
+          target_sources(map_render PRIVATE src/engine/client/backend/metal/backend_metal.mm)
+          target_compile_definitions(map_render PRIVATE CONF_BACKEND_METAL CONF_BACKEND_METAL_READY)
+          target_link_libraries(map_render "-framework Metal" "-framework QuartzCore" "-framework Foundation")
+          if(TARGET build_metal_shaders)
+            add_dependencies(map_render build_metal_shaders)
+          endif()
+        endif()
         if(GLEW_BUNDLED)
           target_compile_definitions(map_render PRIVATE CONF_GLEW_HAS_CONTEXT_INIT)
         endif()
@@ -8279,7 +8318,7 @@ if(TOOLS)
     endif()
   else()
     set(TARGET_TOOLS config_retrieve config_store demo_extract_chat dilate map_convert_07 map_diff map_extract)
-    if(EGL_FOUND)
+    if(TARGET map_render)
       list(APPEND TARGET_TOOLS map_render)
     endif()
   endif()

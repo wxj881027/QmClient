@@ -412,9 +412,8 @@ int main(int argc, const char **argv)
 	g_Config.m_GfxBorderless = 1;
 	g_Config.m_GfxVsync = 0;
 	g_Config.m_GfxFsaaSamples = 0;
-	g_Config.m_GfxGLMajor = 3;
-	g_Config.m_GfxGLMinor = 3;
-	g_Config.m_GfxGLPatch = 0;
+	g_Config.m_QmVulkanApiVersion = 14;
+	str_copy(g_Config.m_GfxGpuName, "auto");
 	g_Config.m_GfxNoclip = 1;
 
 	std::unique_ptr<IKernel> pKernel(IKernel::Create());
@@ -425,18 +424,9 @@ int main(int argc, const char **argv)
 	}
 
 	CMinimalEngine *pEngine = new CMinimalEngine();
-	pEngine->m_JobPool.Init(2);
 	pKernel->RegisterInterface(pEngine);
 
 	pKernel->RegisterInterface(pStorage.get(), false);
-
-	CGraphics_Threaded Graphics;
-	pKernel->RegisterInterface(&Graphics, false);
-	if(Graphics.Init() != 0)
-	{
-		log_error_color(ErrorLogColor, TOOL_NAME, "Failed to initialize graphics");
-		return 1;
-	}
 
 	std::unique_ptr<IEngineMap> pMap(CreateEngineMap());
 	if(!pMap)
@@ -450,6 +440,17 @@ int main(int argc, const char **argv)
 	if(!pMap->Load(InputMap.c_str(), IStorage::TYPE_ABSOLUTE))
 	{
 		log_error_color(ErrorLogColor, TOOL_NAME, "Failed to load map '%s'", InputMap.c_str());
+		return 1;
+	}
+
+	pEngine->m_JobPool.Init(2);
+	auto pGraphics = std::make_unique<CGraphics_Threaded>();
+	auto &Graphics = *pGraphics;
+	pKernel->RegisterInterface(&Graphics, false);
+	if(Graphics.Init() != 0)
+	{
+		pEngine->ShutdownJobs();
+		log_error_color(ErrorLogColor, TOOL_NAME, "Failed to initialize graphics");
 		return 1;
 	}
 
@@ -501,18 +502,17 @@ int main(int argc, const char **argv)
 	RenderParams.m_DebugRenderClusterClips = false;
 	RenderParams.m_DebugRenderTileClips = false;
 
-	// Set up initial screen mapping
-	Graphics.MapScreen(0, 0, OutputWidth, OutputHeight);
-	Graphics.Clear(0, 0, 0);
-
-	MapRenderer.Render(RenderParams);
-
-	// Read framebuffer pixels and save directly
 	CImageInfo Image;
-	Graphics.ReadFramebuffer(Image);
-
-	// Flush remaining commands
-	Graphics.Swap();
+	auto Target = Graphics.CreateRenderTarget(OutputWidth, OutputHeight);
+	if(Graphics.BeginRenderTarget(Target, ColorRGBA(0, 0, 0, 1)))
+	{
+		Graphics.MapScreen(0, 0, OutputWidth, OutputHeight);
+		MapRenderer.Render(RenderParams);
+		Graphics.EndRenderTarget();
+		Graphics.Swap();
+		Graphics.ReadRenderTarget(Target, Image);
+	}
+	Graphics.DestroyRenderTarget(&Target);
 
 	int ReturnCode = 1;
 	if(Image.m_pData)

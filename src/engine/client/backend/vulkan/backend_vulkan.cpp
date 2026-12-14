@@ -1332,6 +1332,9 @@ private:
 	VkDevice m_VKDevice = VK_NULL_HANDLE;
 	VkQueue m_VKGraphicsQueue = VK_NULL_HANDLE;
 	VkQueue m_VKPresentQueue = VK_NULL_HANDLE;
+	// 工具没有窗口和呈现队列，用帧槽的 fence 保护自有图像。
+	bool m_Headless = false;
+	std::vector<SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID>> m_vOffscreenMemory;
 	VkSurfaceKHR m_VKPresentSurface = VK_NULL_HANDLE;
 	SSwapImgViewportExtent m_VKSwapImgAndViewportExtent;
 
@@ -2990,7 +2993,7 @@ protected:
 		}
 
 		std::array<VkSemaphore, 1> aSignalSemaphores = {m_vQueueSubmitSemaphores[m_CurImageIndex]};
-		SubmitInfo.signalSemaphoreCount = aSignalSemaphores.size();
+		SubmitInfo.signalSemaphoreCount = m_Headless ? 0 : aSignalSemaphores.size();
 		SubmitInfo.pSignalSemaphores = aSignalSemaphores.data();
 
 		VkResult ResetSubmitFenceResult = vkResetFences(m_VKDevice, 1, &m_vQueueSubmitFences[m_CurImageIndex]);
@@ -3020,6 +3023,9 @@ protected:
 			}
 		}
 		MarkFrameTimestampQueryPending(m_CurImageIndex);
+
+		if(m_Headless)
+			return QueueSubmitRes == VK_SUCCESS;
 
 		std::swap(m_vBusyAcquireImageSemaphores[m_CurImageIndex], m_AcquireImageSemaphore);
 
@@ -3100,6 +3106,11 @@ protected:
 
 		uint32_t ImageIndex = 0;
 		auto Acquire = [this, &ImageIndex] {
+			if(m_Headless)
+			{
+				ImageIndex = m_CurFrame % m_SwapChainImageCount;
+				return VK_SUCCESS;
+			}
 			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 			const VkResult Result = m_pfnAcquireNextImageKHR(m_VKDevice, m_VKSwapChain, std::numeric_limits<uint64_t>::max(), m_AcquireImageSemaphore, VK_NULL_HANDLE, &ImageIndex);
 			if(m_FrameProfilingActive)
@@ -3139,7 +3150,7 @@ protected:
 		else if(!CheckVulkanResult(AcqResult, GFX_ERROR_TYPE_SWAP_FAILED, "vkAcquireNextImageKHR failed."))
 			return false;
 		m_CurImageIndex = ImageIndex;
-		m_AcquireSemaphoreConsumed = false;
+		m_AcquireSemaphoreConsumed = m_Headless;
 
 		VkResult WaitForImageFenceResult = WaitForFences(1, &m_vQueueSubmitFences[m_CurImageIndex], VK_TRUE, std::numeric_limits<uint64_t>::max());
 		if(WaitForImageFenceResult != VK_SUCCESS)
@@ -4527,7 +4538,8 @@ public:
 	std::set<std::string> OurDeviceExtensions()
 	{
 		std::set<std::string> OurExt;
-		OurExt.emplace(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+		if(!m_Headless)
+			OurExt.emplace(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 		return OurExt;
 	}
 
@@ -4546,7 +4558,7 @@ public:
 	[[nodiscard]] bool ResolveRequestedVulkanApiVersion()
 	{
 		uint32_t LoaderApiVersion = VK_API_VERSION_1_0;
-		auto pfnGetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+		auto pfnGetInstanceProcAddr = m_Headless ? &vkGetInstanceProcAddr : reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
 		if(pfnGetInstanceProcAddr == nullptr)
 		{
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Could not resolve vkGetInstanceProcAddr from SDL.");
@@ -5176,6 +5188,8 @@ public:
 		}
 #endif
 
+		if(m_Headless)
+			return true;
 		m_pfnCreateSwapchainKHR = reinterpret_cast<PFN_vkCreateSwapchainKHR>(vkGetDeviceProcAddr(m_VKDevice, "vkCreateSwapchainKHR"));
 		m_pfnDestroySwapchainKHR = reinterpret_cast<PFN_vkDestroySwapchainKHR>(vkGetDeviceProcAddr(m_VKDevice, "vkDestroySwapchainKHR"));
 		m_pfnGetSwapchainImagesKHR = reinterpret_cast<PFN_vkGetSwapchainImagesKHR>(vkGetDeviceProcAddr(m_VKDevice, "vkGetSwapchainImagesKHR"));
@@ -6929,6 +6943,15 @@ public:
 		DestroyMultiSamplerImageAttachments(InitializationFailure);
 
 		DestroyImageViews();
+		for(size_t i = 0; i < m_vOffscreenMemory.size(); ++i)
+		{
+			if(m_vSwapChainImages[i] != VK_NULL_HANDLE)
+			{
+				vkDestroyImage(m_VKDevice, m_vSwapChainImages[i], nullptr);
+				FreeImageMemBlock(m_vOffscreenMemory[i]);
+			}
+		}
+		m_vOffscreenMemory.clear();
 		ClearSwapChainImageHandles();
 
 		DestroySwapChain(ForceSwapChainDestruct);
@@ -6944,7 +6967,7 @@ public:
 			// 设备已空闲或丢失。可直接释放独立分配，帧槽和缓存的空闲链无需重建。
 			m_VulkanInitializationComplete = false;
 			m_vNonFlushedStagingBufferRange.clear();
-			if(m_SwapchainCreated || m_VKSwapChain != VK_NULL_HANDLE || m_VKRenderPass != VK_NULL_HANDLE)
+			if(m_SwapchainCreated || !m_vOffscreenMemory.empty() || m_VKSwapChain != VK_NULL_HANDLE || m_VKRenderPass != VK_NULL_HANDLE)
 				CleanupVulkanSwapChain(true);
 
 			// clean all images, buffers, buffer containers
@@ -7086,6 +7109,8 @@ public:
 
 	int RecreateSwapChain()
 	{
+		if(m_Headless)
+			return 0;
 		const int64_t QmRecreateStart = time_get();
 		m_PresentedSnapshotValid = false;
 		VkResult WaitIdleResult = DeviceWaitIdle();
@@ -7164,13 +7189,14 @@ public:
 		std::vector<std::string> vVKExtensions;
 		std::vector<std::string> vVKLayers;
 
+		m_Headless = pWindow == nullptr;
 		m_CanvasWidth = CanvasWidth;
 		m_CanvasHeight = CanvasHeight;
 
 		if(!ResolveRequestedVulkanApiVersion())
 			return -1;
 
-		if(!GetVulkanExtensions(vVKExtensions))
+		if(!m_Headless && !GetVulkanExtensions(vVKExtensions))
 			return -1;
 
 		if(!GetVulkanLayers(vVKLayers))
@@ -7230,7 +7256,7 @@ public:
 
 		GetDeviceQueue();
 
-		if(!CreateSurface(pWindow))
+		if(!m_Headless && !CreateSurface(pWindow))
 			return -1;
 
 		return 0;
@@ -7708,10 +7734,22 @@ public:
 
 	int InitVulkanSwapChain()
 	{
-		if(!CreateSwapChain())
-			return -1;
-
-		if(!GetSwapChainImageHandles())
+		if(m_Headless)
+		{
+			m_VKSurfFormat = {VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+			VkSurfaceCapabilitiesKHR Canvas{};
+			Canvas.currentExtent = {m_CanvasWidth, m_CanvasHeight};
+			m_VKSwapImgAndViewportExtent = GetSwapImageSize(Canvas);
+			m_SwapChainImageCount = 2;
+			m_vSwapChainImages.resize(m_SwapChainImageCount);
+			m_vOffscreenMemory.resize(m_SwapChainImageCount);
+			for(uint32_t i = 0; i < m_SwapChainImageCount; ++i)
+			{
+				if(!CreateImage(m_CanvasWidth, m_CanvasHeight, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, m_vSwapChainImages[i], m_vOffscreenMemory[i], VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_SAMPLE_COUNT_1_BIT))
+					return -1;
+			}
+		}
+		else if(!CreateSwapChain() || !GetSwapChainImageHandles())
 			return -1;
 
 		if(!CreateImageViews())
@@ -7722,13 +7760,14 @@ public:
 			return -1;
 		}
 
-		if(!CreateRenderPass(m_VKRenderPass, true))
+		const VkImageLayout FinalLayout = m_Headless ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		if(!CreateRenderPass(m_VKRenderPass, true, false, FinalLayout))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderPassLoad, false, true, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR))
+		if(!CreateRenderPass(m_VKRenderPassLoad, false, true, FinalLayout, FinalLayout))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderPassDiscard, true, false, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_UNDEFINED, false, VK_FORMAT_UNDEFINED, false))
+		if(!CreateRenderPass(m_VKRenderPassDiscard, true, false, FinalLayout, VK_IMAGE_LAYOUT_UNDEFINED, false, VK_FORMAT_UNDEFINED, false))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderPassLoadDiscard, false, true, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, false, VK_FORMAT_UNDEFINED, false))
+		if(!CreateRenderPass(m_VKRenderPassLoadDiscard, false, true, FinalLayout, FinalLayout, false, VK_FORMAT_UNDEFINED, false))
 			return -1;
 		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat()))
 			return -1;

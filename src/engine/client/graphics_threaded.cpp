@@ -4334,7 +4334,7 @@ int CGraphics_Threaded::InitWindow()
 			g_Config.m_GfxGLPatch = 0;
 		}
 	}
-#if defined(CONF_BACKEND_VULKAN)
+#if defined(CONF_BACKEND_VULKAN) && !defined(BACKEND_NO_SDL)
 	const char *pEnvDriver = SDL_getenv("DDNET_DRIVER");
 	const bool VulkanForcedByEnvironment = pEnvDriver != nullptr && str_comp_nocase(pEnvDriver, "Vulkan") == 0;
 	const bool VulkanConfigured = pEnvDriver == nullptr && str_comp_nocase(g_Config.m_GfxBackend, "Vulkan") == 0;
