@@ -10,6 +10,19 @@
 #include <limits>
 #include <vector>
 
+TEST(Snapshot, FullWidthInternalTypeRoundTrips)
+{
+	CSnapshotBuilder Builder;
+	Builder.Init();
+	const int Value = 42;
+	ASSERT_TRUE(Builder.NewItem(0xffff, 17, &Value, sizeof(Value)));
+	CSnapshotBuffer Buffer;
+	Builder.Finish(&Buffer);
+	const auto *pItem = Buffer.AsSnapshot()->GetItem(0);
+	EXPECT_EQ(pItem->InternalType(), 0xffff);
+	EXPECT_EQ(pItem->Id(), 17);
+}
+
 TEST(Snapshot, CrcOneInt)
 {
 	CSnapshotBuilder Builder;

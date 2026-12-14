@@ -108,7 +108,7 @@ const void *CSnapshot::FindItem(int Type, int Id) const
 			return nullptr;
 		}
 	}
-	int Index = GetItemIndex((InternalType << 16) | Id);
+	int Index = GetItemIndex(static_cast<int>((static_cast<unsigned>(InternalType) << 16) | static_cast<unsigned>(Id)));
 	return Index < 0 ? nullptr : GetItem(Index)->Data();
 }
 
@@ -261,19 +261,19 @@ void CSnapshotDelta::UndiffItem(const int *pPast, const int *pDiff, int *pOut, i
 	}
 }
 
-CSnapshotDelta::CSnapshotDelta()
+CSnapshotDelta::CSnapshotDelta() :
+	m_aSnapshotDataRate(CSnapshot::MAX_TYPE + 1),
+	m_aSnapshotDataUpdates(CSnapshot::MAX_TYPE + 1)
 {
 	std::fill(std::begin(m_aItemSizes), std::end(m_aItemSizes), 0);
-	std::fill(std::begin(m_aSnapshotDataRate), std::end(m_aSnapshotDataRate), 0);
-	std::fill(std::begin(m_aSnapshotDataUpdates), std::end(m_aSnapshotDataUpdates), 0);
 	mem_zero(&m_Empty, sizeof(m_Empty));
 }
 
 CSnapshotDelta::CSnapshotDelta(const CSnapshotDelta &Old)
 {
 	mem_copy(m_aItemSizes, Old.m_aItemSizes, sizeof(m_aItemSizes));
-	mem_copy(m_aSnapshotDataRate, Old.m_aSnapshotDataRate, sizeof(m_aSnapshotDataRate));
-	mem_copy(m_aSnapshotDataUpdates, Old.m_aSnapshotDataUpdates, sizeof(m_aSnapshotDataUpdates));
+	m_aSnapshotDataRate = Old.m_aSnapshotDataRate;
+	m_aSnapshotDataUpdates = Old.m_aSnapshotDataUpdates;
 	mem_zero(&m_Empty, sizeof(m_Empty));
 }
 
@@ -442,7 +442,7 @@ int CSnapshotDelta::DebugDumpDelta(const void *pSrcData, int DataSize)
 	// (all other items should be copied from the last full snap)
 	for(int d = 0; d < pDelta->m_NumDeletedItems; d++)
 	{
-		int Type = pDeleted[d] >> 16;
+		int Type = static_cast<unsigned>(pDeleted[d]) >> 16;
 		int Id = pDeleted[d] & 0xffff;
 		dbg_msg("delta_dump", "  %3d %12d %08x deleted Type=%d Id=%d", DumpIndex++, pDeleted[d], pDeleted[d], Type, Id);
 	}
@@ -609,7 +609,7 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 		if(ItemSize < 0 || (const char *)pEnd - (const char *)pData < ItemSize)
 			return -205;
 
-		const int Key = (Type << 16) | Id;
+		const int Key = static_cast<int>((static_cast<unsigned>(Type) << 16) | static_cast<unsigned>(Id));
 
 		// create the item if needed
 		std::optional<int> ExistingIndex = Builder.FindItemIndexByKey(Key);
@@ -853,7 +853,7 @@ int CSnapshotBuilder::Finish(CSnapshotBuffer *pBuffer)
 
 int CSnapshotBuilder::GetTypeFromIndex(int Index) const
 {
-	return CSnapshot::MAX_TYPE - Index;
+	return CSnapshot::MAX_EXTENDED_TYPE - Index;
 }
 
 bool CSnapshotBuilder::AddExtendedItemType(int Index)
@@ -964,7 +964,7 @@ void *CSnapshotBuilder::NewItemRaw(int Type, int Id, int Size)
 	else if(Type < 0)
 		return nullptr;
 
-	pObj->m_TypeAndId = (Type << 16) | Id;
+	pObj->m_TypeAndId = static_cast<int>((static_cast<unsigned>(Type) << 16) | static_cast<unsigned>(Id));
 	m_aOffsets[m_NumItems] = m_DataSize;
 	m_DataSize += ItemSize;
 	m_NumItems++;

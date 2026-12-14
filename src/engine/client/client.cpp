@@ -2373,7 +2373,7 @@ void CClient::RenderDebug()
 	const auto *pCurrent = m_aapSnapshots[g_Config.m_ClDummy][IClient::SNAP_CURRENT];
 	if(pCurrent)
 	{
-		for(int i = CSnapshot::MAX_TYPE; i > CSnapshot::MAX_TYPE - 64; --i)
+		for(int i = CSnapshot::MAX_EXTENDED_TYPE; i > CSnapshot::MAX_EXTENDED_TYPE - 64; --i)
 		{
 			const uint64_t Bits = SnapshotDelta()->GetDataRate(i);
 			const uint64_t Updates = SnapshotDelta()->GetDataUpdates(i);
