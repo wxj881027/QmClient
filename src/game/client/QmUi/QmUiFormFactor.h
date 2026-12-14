@@ -19,7 +19,7 @@ inline constexpr int QM_UI_TABLET_MIN_SHORT_SIDE = 600;
 inline constexpr int QM_UI_TABLET_ENTER_SHORT_SIDE = 640;
 inline constexpr int QM_UI_TABLET_EXIT_SHORT_SIDE = 560;
 
-inline constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int Width, int Height)
+constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int Width, int Height)
 {
 	if(!MobilePlatform)
 		return EQmUiFormFactor::DESKTOP;
@@ -30,7 +30,7 @@ inline constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int 
 	return ShortSide >= QM_UI_TABLET_MIN_SHORT_SIDE ? EQmUiFormFactor::TABLET : EQmUiFormFactor::PHONE;
 }
 
-inline constexpr EQmUiFormFactor QmUiApplyFormFactorHysteresis(int ShortSide, EQmUiFormFactor Current)
+constexpr EQmUiFormFactor QmUiApplyFormFactorHysteresis(int ShortSide, EQmUiFormFactor Current)
 {
 	if(ShortSide <= 0)
 		return Current;

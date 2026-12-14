@@ -2141,7 +2141,7 @@ bool CGameClient::GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const C
 	return false;
 }
 
-void CGameClient::SetPreparedMapCollision(std::shared_ptr<CCollision> pCollision)
+void CGameClient::SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision)
 {
 	m_pPreparedMapCollision = std::move(pCollision);
 }

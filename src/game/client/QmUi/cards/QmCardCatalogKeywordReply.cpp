@@ -379,7 +379,7 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 		const uint64_t ReplySwapKey = BuildUiAnimNodeKey(TextInputCtx.m_ScopeHash ^ 0x54535742u, SwapSalt);
 		if(const auto *pSelected = SelectedKeywordRule())
 		{
-			const uint64_t ContentId = static_cast<uint64_t>(s_KeywordRuleSelected + 1);
+			const uint64_t ContentId = static_cast<uint64_t>(s_KeywordRuleSelected) + 1;
 			TitleSwapBinding = qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleTitleSwap, TitleSwapKey, ContentId,
 				pSelected->m_TriggerInput.GetString());
 			ReplySwapBinding = qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleReplySwap, ReplySwapKey, ContentId,

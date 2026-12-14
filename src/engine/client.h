@@ -451,8 +451,8 @@ public:
 	virtual EDemoMarkerResult AddDemoMarker() = 0;
 
 	virtual int DemoSourceStorageType() const { return 0; }
-	virtual std::shared_ptr<CDemoExportJob> StartDemoExport(std::string, std::string, std::vector<SDemoSliceSegment>,
-		DEMOFUNC_FILTER, bool, std::function<bool()>) { return {}; }
+	virtual std::shared_ptr<CDemoExportJob> StartDemoExport(const std::string &, const std::string &, const std::vector<SDemoSliceSegment> &,
+		DEMOFUNC_FILTER, bool, std::function<bool()> &&) { return {}; }
 	virtual void DemoSliceBegin() = 0;
 	virtual void DemoSliceEnd() = 0;
 	virtual bool DemoSlice(const char *pDstPath, CLIENTFUNC_FILTER pfnFilter, void *pUser) = 0;
@@ -544,7 +544,7 @@ public:
 	virtual bool ConnectionResourcePreparationFailed() const { return false; }
 	// 每次替换地图前都通知，即使客户端仍处于加载状态。
 	virtual void OnMapLoadStart() {}
-	virtual void SetPreparedMapCollision(std::shared_ptr<CCollision> pCollision) {}
+	virtual void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) {}
 	// Render-only idle throttle requested by the game UI; 0 keeps the configured rate.
 	virtual int RenderThrottleRefreshRate() const = 0;
 	virtual void OnStateChange(int NewState, int OldState) = 0;

@@ -38,7 +38,6 @@ namespace qm_card_catalog
 		LabelProps.m_DisallowNewline = true;
 		LabelProps.m_StopAtEnd = true;
 		LabelProps.m_MinimumFontSize = 6.0f;
-		const auto WatermarkRowStyle = ui_token::settings::MakeSubRowStyle(Metrics.m_BodySize, Metrics.m_LineSpacing);
 		const float ParentGap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
 		if(ShowEnable)
 		{

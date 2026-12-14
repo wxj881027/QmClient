@@ -216,7 +216,7 @@ public:
 				Image.m_pData[Offset + 3] -= Original;
 			}
 		}
-		pPixels.release();
+		Image.m_pData = pPixels.release();
 		return Image;
 	}
 
@@ -327,7 +327,7 @@ public:
 			return {};
 		}
 
-		pPixels.release();
+		Image.m_pData = pPixels.release();
 		return Image;
 	}
 

@@ -144,7 +144,7 @@ public:
 			Dismiss();
 			return;
 		}
-		if(!pInput || Cursor > str_length(pInput))
+		if(!pInput || Cursor > static_cast<size_t>(str_length(pInput)))
 			return;
 		Hide();
 		m_Input = pInput;

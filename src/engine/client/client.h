@@ -1001,8 +1001,8 @@ public:
 
 	int m_DemoSourceStorageType = IStorage::TYPE_ALL_OR_ABSOLUTE;
 	int DemoSourceStorageType() const override { return m_DemoSourceStorageType; }
-	std::shared_ptr<CDemoExportJob> StartDemoExport(std::string Source, std::string Destination, std::vector<SDemoSliceSegment> vSegments,
-		DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> ExportCamera) override;
+	std::shared_ptr<CDemoExportJob> StartDemoExport(const std::string &Source, const std::string &Destination, const std::vector<SDemoSliceSegment> &vSegments,
+		DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> &&ExportCamera) override;
 	void DemoSliceBegin() override;
 	void DemoSliceEnd() override;
 	bool DemoSlice(const char *pDstPath, CLIENTFUNC_FILTER pfnFilter, void *pUser) override;

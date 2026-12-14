@@ -413,12 +413,12 @@ SQmEntityCellTopology QmBuildEntityCellTopology(int X, int Y, F &&GetBlock)
 template<typename F>
 void QmAccumulateEntitySurfaceTopologyRow(int Width, int Height, int Y, std::span<unsigned> Topology, const F &GetMaterial, bool ExtendMapBoundary)
 {
-	auto SampleMaterial = [&](int X, int Y) {
-		if(X >= 0 && X < Width && Y >= 0 && Y < Height)
-			return static_cast<int>(GetMaterial(X, Y));
+	auto SampleMaterial = [&](int X, int SampleY) {
+		if(X >= 0 && X < Width && SampleY >= 0 && SampleY < Height)
+			return static_cast<int>(GetMaterial(X, SampleY));
 		if(!ExtendMapBoundary)
 			return 0;
-		return static_cast<int>(GetMaterial(std::clamp(X, 0, Width - 1), std::clamp(Y, 0, Height - 1)));
+		return static_cast<int>(GetMaterial(std::clamp(X, 0, Width - 1), std::clamp(SampleY, 0, Height - 1)));
 	};
 	int TopLeft = SampleMaterial(-1, Y - 1);
 	int BottomLeft = SampleMaterial(-1, Y);

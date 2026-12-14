@@ -839,11 +839,11 @@ void CMenus::ShowDemoClipContext(int Id)
 	Work.m_ContextId = Id;
 	Ui()->DoPopupMenu(&Work.m_ContextPopup, Ui()->MouseX(), Ui()->MouseY(), replay::WORKBENCH_CONTEXT_WIDTH, 6 * (replay::WORKBENCH_ROW + spacing::XS), this, [](void *pContext, CUIRect View, bool Active) {
 			auto &Menus = *static_cast<CMenus *>(pContext);
-			auto &Work = Menus.m_DemoWorkbench;
-			auto &Clips = Work.m_Clips;
-			const int Id = Work.m_ContextId;
-			const auto *pClip = Clips.Find(Id);
-			if(!pClip || !Work.m_Expanded)
+			auto &PopupWork = Menus.m_DemoWorkbench;
+			auto &Clips = PopupWork.m_Clips;
+			const int ClipId = PopupWork.m_ContextId;
+			const auto *pClip = Clips.Find(ClipId);
+			if(!pClip || !PopupWork.m_Expanded)
 				return CUi::POPUP_CLOSE_CURRENT;
 
 			static CButtonContainer s_aContextButtons[6];
@@ -856,22 +856,22 @@ void CMenus::ShowDemoClipContext(int Id)
 			if(Action(Localize("Preview clip"), pClip->Complete()))
 				Menus.PreviewDemoClips(false);
 			else if(Action(Localize("Split at playhead"), pClip->Complete()))
-				Clips.Split(Id, Menus.PlaybackPlayer()->BaseInfo()->m_CurrentTick);
+				Clips.Split(ClipId, Menus.PlaybackPlayer()->BaseInfo()->m_CurrentTick);
 			else if(Action(Localize("Rename")))
 			{
 				char aName[qm_demo_clips::MAX_NAME_BYTES];
 				QmDemoClipName(*pClip, aName, sizeof(aName));
-				Work.m_RenameId = Id;
-				Work.m_RenameFocus = true;
-				Work.m_RenameInput.Set(aName);
-				Work.m_List = true;
+				PopupWork.m_RenameId = ClipId;
+				PopupWork.m_RenameFocus = true;
+				PopupWork.m_RenameInput.Set(aName);
+				PopupWork.m_List = true;
 			}
 			else if(Action(Localize("Duplicate clip")))
-				Clips.Duplicate(Id);
+				Clips.Duplicate(ClipId);
 			else if(Action(pClip->m_Enabled ? Localize("Skip clip") : Localize("Enable clip")))
-				Clips.Toggle(Id);
+				Clips.Toggle(ClipId);
 			else if(Action(Localize("Delete")))
-				Clips.Remove(Id);
+				Clips.Remove(ClipId);
 			else
 				return CUi::POPUP_KEEP_OPEN;
 			return CUi::POPUP_CLOSE_CURRENT; }, CUi::SecondaryPanelProperties());

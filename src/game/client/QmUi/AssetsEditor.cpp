@@ -303,11 +303,11 @@ void CMenus::AssetsEditorRenderExitConfirm(const CUIRect &Rect)
 	};
 	Ui()->DoPopupMenu(&gs_ExitDialog, Rect.x, Rect.y, Size.m_Width, Size.m_Height, this, [](void *pContext, CUIRect Box, bool Active) {
 		auto *pMenus = static_cast<CMenus *>(pContext);
-		auto &State = pMenus->m_AssetsEditorState;
+		auto &DialogState = pMenus->m_AssetsEditorState;
 		const auto Metrics = qm_dialog::ConfirmMetrics(gs_ExitDialog.m_Scale);
-		const char *pMessage = State.m_StatusIsError ? State.m_aStatusMessage : Localize("You have unsaved changes.");
-		const auto ErrorColor = State.m_StatusIsError ? std::optional<ColorRGBA>(ui_token::color::DANGER) : std::nullopt;
-		const CUIRect Buttons = qm_dialog::DrawContent(*pMenus->Ui(), Box, Metrics, pMessage, true, Localize("Save asset before closing?"), ErrorColor);
+		const char *pDialogMessage = DialogState.m_StatusIsError ? DialogState.m_aStatusMessage : Localize("You have unsaved changes.");
+		const auto ErrorColor = DialogState.m_StatusIsError ? std::optional<ColorRGBA>(ui_token::color::DANGER) : std::nullopt;
+		const CUIRect Buttons = qm_dialog::DrawContent(*pMenus->Ui(), Box, Metrics, pDialogMessage, true, Localize("Save asset before closing?"), ErrorColor);
 		static CButtonContainer s_aActions[3];
 		const char *apLabels[] = {Localize("Save"), Localize("Discard"), Localize("Cancel")};
 		for(int i = 0; i < 3; ++i)

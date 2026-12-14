@@ -181,7 +181,7 @@ void QmVisitChatEmojiSegments(const char *pText, TVisit Visit)
 	if(pText == nullptr || pText[0] == '\0')
 		return;
 	const std::string_view Text(pText);
-	if((Text.find(':') == Text.npos && Text.find("：") == Text.npos && Text.find("﹕") == Text.npos) || !str_utf8_check(pText))
+	if((Text.find(':') == std::string_view::npos && Text.find("：") == std::string_view::npos && Text.find("﹕") == std::string_view::npos) || !str_utf8_check(pText))
 	{
 		Visit(SQmChatEmojiSegment{Text});
 		return;
