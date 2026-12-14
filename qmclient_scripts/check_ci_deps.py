@@ -42,6 +42,7 @@ EXPECTED_EXTRA: dict[str, set[str]] = {
 	"build.yml": {"libdbus-1-dev", "libogg-dev", "libopus-dev", "libopusfile-dev", "libwavpack-dev"},
 	"clang-tidy.yml": {"libmariadb-dev", "libwebsockets-dev", "libminiupnpc-dev"},
 	"codeql-analysis.yml": {"libmariadb-dev", "libwebsockets-dev"},
+	"coverage.yml": {"clang", "llvm"},
 	"style.yml": {"ddnet-tools", "shellcheck", "tidy", "graphviz", "python3-clang", "wget", "gnupg", "ca-certificates"},
 }
 

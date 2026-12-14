@@ -67,6 +67,15 @@ class ObjectTargetsTest(unittest.TestCase):
 		]
 		(root / "compile_commands.json").write_text(json.dumps(payload), encoding="utf-8")
 
+	def test_absolute_object_path_uses_the_relative_ninja_target(self):
+		with TemporaryDirectory() as temporary:
+			root = Path(temporary)
+			source = "src/test/ui.cpp"
+			target = "CMakeFiles/qm-ui-popup-tests.dir/src/test/ui.cpp.o"
+			self.write_database(root, [(source, str(root / target))])
+			with mock.patch.object(clang_tidy_build, "BUILD_DIR", root):
+				self.assertEqual([target], clang_tidy_build.object_targets_for([source]))
+
 	def test_maps_sources_to_object_paths(self):
 		with TemporaryDirectory() as temporary:
 			root = Path(temporary)
