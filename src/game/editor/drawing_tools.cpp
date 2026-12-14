@@ -86,7 +86,7 @@ namespace
 		for(size_t i = 1; i < vPath.size(); ++i)
 		{
 			const ivec2 To = LinePoint(vPath, i, Smooth);
-			const int Steps = maximum(absolute(To.x - From.x), absolute(To.y - From.y)) + 1;
+			const int Steps = std::max(absolute(To.x - From.x), absolute(To.y - From.y)) + 1;
 			Work += Steps * WorkPerPoint;
 			if(Work > Budget)
 				break;
@@ -596,10 +596,10 @@ void CEditorDrawingTools::AddLine(std::vector<SCell> &vCells, ivec2 From, ivec2 
 
 void CEditorDrawingTools::BuildFillCells(std::vector<SCell> &vCells) const
 {
-	const int MinX = minimum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-	const int MaxX = maximum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-	const int MinY = minimum(m_Drag.m_Start.y, m_Drag.m_Current.y);
-	const int MaxY = maximum(m_Drag.m_Start.y, m_Drag.m_Current.y);
+	const int MinX = std::min(m_Drag.m_Start.x, m_Drag.m_Current.x);
+	const int MaxX = std::max(m_Drag.m_Start.x, m_Drag.m_Current.x);
+	const int MinY = std::min(m_Drag.m_Start.y, m_Drag.m_Current.y);
+	const int MaxY = std::max(m_Drag.m_Start.y, m_Drag.m_Current.y);
 	for(int y = MinY; y <= MaxY; ++y)
 		for(int x = MinX; x <= MaxX; ++x)
 			AddCell(vCells, x, y);
@@ -609,10 +609,10 @@ void CEditorDrawingTools::BuildShapeCells(std::vector<SCell> &vCells) const
 {
 	if(m_Shape == EShape::RECT)
 	{
-		const int MinX = minimum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-		const int MaxX = maximum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-		const int MinY = minimum(m_Drag.m_Start.y, m_Drag.m_Current.y);
-		const int MaxY = maximum(m_Drag.m_Start.y, m_Drag.m_Current.y);
+		const int MinX = std::min(m_Drag.m_Start.x, m_Drag.m_Current.x);
+		const int MaxX = std::max(m_Drag.m_Start.x, m_Drag.m_Current.x);
+		const int MinY = std::min(m_Drag.m_Start.y, m_Drag.m_Current.y);
+		const int MaxY = std::max(m_Drag.m_Start.y, m_Drag.m_Current.y);
 		if(!m_ShapeOutline)
 		{
 			for(int y = MinY; y <= MaxY; ++y)
@@ -644,14 +644,14 @@ void CEditorDrawingTools::BuildShapeCells(std::vector<SCell> &vCells) const
 		return;
 	}
 
-	const float MinX = minimum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-	const float MaxX = maximum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-	const float MinY = minimum(m_Drag.m_Start.y, m_Drag.m_Current.y);
-	const float MaxY = maximum(m_Drag.m_Start.y, m_Drag.m_Current.y);
+	const float MinX = std::min(m_Drag.m_Start.x, m_Drag.m_Current.x);
+	const float MaxX = std::max(m_Drag.m_Start.x, m_Drag.m_Current.x);
+	const float MinY = std::min(m_Drag.m_Start.y, m_Drag.m_Current.y);
+	const float MaxY = std::max(m_Drag.m_Start.y, m_Drag.m_Current.y);
 	const float CenterX = (MinX + MaxX) * 0.5f;
 	const float CenterY = (MinY + MaxY) * 0.5f;
-	const float RadiusX = maximum(0.5f, (MaxX - MinX + 1.0f) * 0.5f);
-	const float RadiusY = maximum(0.5f, (MaxY - MinY + 1.0f) * 0.5f);
+	const float RadiusX = std::max(0.5f, (MaxX - MinX + 1.0f) * 0.5f);
+	const float RadiusY = std::max(0.5f, (MaxY - MinY + 1.0f) * 0.5f);
 
 	if(m_Shape == EShape::ELLIPSE)
 	{
@@ -669,8 +669,8 @@ void CEditorDrawingTools::BuildShapeCells(std::vector<SCell> &vCells) const
 				}
 				else
 				{
-					const float InnerX = maximum(0.5f, RadiusX - m_ShapeThickness);
-					const float InnerY = maximum(0.5f, RadiusY - m_ShapeThickness);
+					const float InnerX = std::max(0.5f, RadiusX - m_ShapeThickness);
+					const float InnerY = std::max(0.5f, RadiusY - m_ShapeThickness);
 					const float InnerNx = (x - CenterX) / InnerX;
 					const float InnerNy = (y - CenterY) / InnerY;
 					if(Dist <= 1.0f && InnerNx * InnerNx + InnerNy * InnerNy >= 1.0f)
@@ -743,10 +743,10 @@ void CEditorDrawingTools::BuildLineCells(std::vector<SCell> &vCells) const
 
 void CEditorDrawingTools::BuildFadeCells(std::vector<SCell> &vCells) const
 {
-	const int MinX = minimum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-	const int MaxX = maximum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-	const int MinY = minimum(m_Drag.m_Start.y, m_Drag.m_Current.y);
-	const int MaxY = maximum(m_Drag.m_Start.y, m_Drag.m_Current.y);
+	const int MinX = std::min(m_Drag.m_Start.x, m_Drag.m_Current.x);
+	const int MaxX = std::max(m_Drag.m_Start.x, m_Drag.m_Current.x);
+	const int MinY = std::min(m_Drag.m_Start.y, m_Drag.m_Current.y);
+	const int MaxY = std::max(m_Drag.m_Start.y, m_Drag.m_Current.y);
 	const float Angle = m_FadeAngle * pi / 180.0f;
 	const float DirX = std::cos(Angle);
 	const float DirY = std::sin(Angle);
@@ -758,7 +758,7 @@ void CEditorDrawingTools::BuildFadeCells(std::vector<SCell> &vCells) const
 	};
 	const float MinProjection = *std::min_element(std::begin(aCorners), std::end(aCorners));
 	const float MaxProjection = *std::max_element(std::begin(aCorners), std::end(aCorners));
-	const float ProjectionRange = maximum(1.0f, MaxProjection - MinProjection);
+	const float ProjectionRange = std::max(1.0f, MaxProjection - MinProjection);
 
 	for(int y = MinY; y <= MaxY; ++y)
 	{
@@ -769,7 +769,7 @@ void CEditorDrawingTools::BuildFadeCells(std::vector<SCell> &vCells) const
 			float Probability = mix((float)m_FadeStart, (float)m_FadeEnd, t) / 100.0f;
 			if(m_FadeSoftness > 0)
 			{
-				const float Edge = minimum(minimum((float)(x - MinX + 1), (float)(MaxX - x + 1)), minimum((float)(y - MinY + 1), (float)(MaxY - y + 1)));
+				const float Edge = std::min(std::min((float)(x - MinX + 1), (float)(MaxX - x + 1)), std::min((float)(y - MinY + 1), (float)(MaxY - y + 1)));
 				const float SoftRange = 1.0f + m_FadeSoftness / 20.0f;
 				Probability *= std::clamp(Edge / SoftRange, 0.0f, 1.0f);
 			}
@@ -840,14 +840,14 @@ void CEditorDrawingTools::RebuildPreview(CEditor *pEditor, bool Commit)
 		pBuild = &CEditorDrawingTools::BuildShapeCells;
 		if(m_Shape == EShape::RECT && m_ShapeOutline)
 		{
-			const int64_t Rings = std::min<int64_t>(m_ShapeThickness, (minimum(Width, Height) + 1) / 2);
+			const int64_t Rings = std::min<int64_t>(m_ShapeThickness, (std::min(Width, Height) + 1) / 2);
 			Work = 2 * Rings * (Width + Height);
 		}
 		else if(m_Shape == EShape::TRIANGLE || m_Shape == EShape::NGON)
 		{
 			const int Sides = m_Shape == EShape::TRIANGLE ? 3 : std::clamp(m_ShapeNgonSides, 3, 16);
 			const int Thickness = m_ShapeOutline ? m_ShapeThickness : 1;
-			const int64_t EdgeWork = Sides * (maximum(Width, Height) + 2) * Thickness * Thickness;
+			const int64_t EdgeWork = Sides * (std::max(Width, Height) + 2) * Thickness * Thickness;
 			Work = m_ShapeOutline ? EdgeWork : Area + EdgeWork;
 		}
 		break;
@@ -1148,10 +1148,10 @@ void CEditorDrawingTools::RenderPreview(CEditor *pEditor)
 	pEditor->Graphics()->SetColor((PreviewTool == ETool::ERASE ? ui_token::color::DANGER : EditorWorkspace::Accent()).WithAlpha(0.58f));
 	if(DrawBounds)
 	{
-		const int MinX = minimum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-		const int MaxX = maximum(m_Drag.m_Start.x, m_Drag.m_Current.x);
-		const int MinY = minimum(m_Drag.m_Start.y, m_Drag.m_Current.y);
-		const int MaxY = maximum(m_Drag.m_Start.y, m_Drag.m_Current.y);
+		const int MinX = std::min(m_Drag.m_Start.x, m_Drag.m_Current.x);
+		const int MaxX = std::max(m_Drag.m_Start.x, m_Drag.m_Current.x);
+		const int MinY = std::min(m_Drag.m_Start.y, m_Drag.m_Current.y);
+		const int MaxY = std::max(m_Drag.m_Start.y, m_Drag.m_Current.y);
 		IGraphics::CQuadItem Quad(MinX * 32.0f, MinY * 32.0f, (MaxX - MinX + 1) * 32.0f, (MaxY - MinY + 1) * 32.0f);
 		pEditor->Graphics()->QuadsDrawTL(&Quad, 1);
 	}

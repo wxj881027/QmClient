@@ -393,7 +393,7 @@ namespace
 	{
 		const ColorHSLA UiHsla(g_Config.m_QmUiColor);
 		const ColorRGBA UiColor = color_cast<ColorRGBA>(UiHsla);
-		const float BaseAlpha = maximum(UiColor.a, 0.70f);
+		const float BaseAlpha = std::max(UiColor.a, 0.70f);
 		const float UiAlpha = g_Config.m_QmUiOpacity / 100.0f;
 		return ColorRGBA(
 			std::clamp(UiColor.r * ColorScale, 0.0f, 1.0f),
@@ -433,7 +433,7 @@ namespace
 	ColorRGBA MenuDangerTabDefaultColor()
 	{
 		const ColorRGBA Base = MenuTabDefaultColor();
-		return ColorRGBA(maximum(Base.r, 0.20f), Base.g * 0.35f, Base.b * 0.35f, maximum(Base.a, 0.32f));
+		return ColorRGBA(std::max(Base.r, 0.20f), Base.g * 0.35f, Base.b * 0.35f, std::max(Base.a, 0.32f));
 	}
 
 	ColorRGBA MenuDangerTabHoverColor()
@@ -1802,8 +1802,8 @@ int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const c
 	// Extend clipping vertically to include the animated rect so "float up"
 	// animations don't cut off icon/text.
 	CUIRect ContentClip = *pRect;
-	const float ClipTop = minimum(pRect->y, AnimatedLabelRect.y);
-	const float ClipBottom = maximum(pRect->y + pRect->h, AnimatedLabelRect.y + AnimatedLabelRect.h);
+	const float ClipTop = std::min(pRect->y, AnimatedLabelRect.y);
+	const float ClipBottom = std::max(pRect->y + pRect->h, AnimatedLabelRect.y + AnimatedLabelRect.h);
 	ContentClip.y = ClipTop;
 	ContentClip.h = ClipBottom - ClipTop;
 	Ui()->ClipEnable(&ContentClip);
@@ -2070,7 +2070,7 @@ void CMenus::SplitSettingsScrollbarRects(const CUIRect &Rect, unsigned Flags, CU
 		CUIRect Controls;
 		Rect.VSplitLeft(LabelWidth, &Label, &Controls);
 		Controls.VSplitRight(ValueWidth, &ScrollBar, &ValueText);
-		ScrollBar.VMargin(minimum(10.0f, Rect.w * 0.025f), &ScrollBar);
+		ScrollBar.VMargin(std::min(10.0f, Rect.w * 0.025f), &ScrollBar);
 	}
 
 	if(pLabelRect != nullptr)
@@ -2966,7 +2966,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 				const uint64_t NodeKey = BuildUiAnimNodeKey(s_FavoriteCommunityAppearScopeHash, static_cast<uint64_t>(str_quickhash(pCommunity->Id())));
 				const SUiPresenceResult Presence = Tree.ResolvePresence(AnimRuntime, NodeKey, true, AppearTransition);
 				const float AppearStrength = std::clamp(Presence.m_Alpha, 0.0f, 1.0f);
-				const float RevealWidth = maximum(2.0f, Slot.w * AppearStrength);
+				const float RevealWidth = std::max(2.0f, Slot.w * AppearStrength);
 				Slot.x += (Slot.w - RevealWidth) * 0.5f;
 				Slot.w = RevealWidth;
 
@@ -3611,8 +3611,8 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		{
 			if(Selected[Index])
 				continue;
-			Other.m_Maps = SaturatingAdd(Other.m_Maps, maximum(0, vSortedModeStats[Index].m_Maps));
-			Other.m_PlaytimeSeconds = SaturatingAdd(Other.m_PlaytimeSeconds, maximum<int64_t>(0, vSortedModeStats[Index].m_PlaytimeSeconds));
+			Other.m_Maps = SaturatingAdd(Other.m_Maps, std::max(0, vSortedModeStats[Index].m_Maps));
+			Other.m_PlaytimeSeconds = SaturatingAdd(Other.m_PlaytimeSeconds, std::max<int64_t>(0, vSortedModeStats[Index].m_PlaytimeSeconds));
 		}
 		vDisplayModeStats.push_back(std::move(Other));
 	}
@@ -3802,7 +3802,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	if(DoButton_Menu(&s_TotalHoursButton, Localize("Total hours"), s_ShowTotalHours ? 1 : 0, &ActionBottom, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL, 0.0f, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr, 12.0f))
 		s_ShowTotalHours = !s_ShowTotalHours;
 
-	const float ChartRadius = std::clamp(minimum(BodyMain.h * 0.40f, BodyMain.w * 0.24f), 44.0f, 92.0f);
+	const float ChartRadius = std::clamp(std::min(BodyMain.h * 0.40f, BodyMain.w * 0.24f), 44.0f, 92.0f);
 	// 环厚对齐参考图：内径约为外径的 0.62，环本身才是画面主体，而不是一条细描边。
 	const float ChartInnerRadius = ChartRadius * 0.62f;
 	const vec2 ChartCenter(BodyMain.x + ChartRadius + 4.0f, BodyMain.y + BodyMain.h * 0.5f);
@@ -3819,8 +3819,8 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	int64_t TotalModePlaytime = 0;
 	for(const auto &Stats : vDisplayModeStats)
 	{
-		TotalMaps += maximum(0, Stats.m_Maps);
-		TotalModePlaytime = SaturatingAdd(TotalModePlaytime, maximum<int64_t>(0, Stats.m_PlaytimeSeconds));
+		TotalMaps += std::max(0, Stats.m_Maps);
+		TotalModePlaytime = SaturatingAdd(TotalModePlaytime, std::max<int64_t>(0, Stats.m_PlaytimeSeconds));
 	}
 	// DDStats 的原图按各模式累计游玩时间分配比例；只有没有任何时长时才退回地图数。
 	const bool ChartUsesMaps = TotalModePlaytime <= 0 && TotalMaps > 0;
@@ -3933,9 +3933,9 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		const float CapRadius = RingThickness * 0.5f;
 		// 段间细缝按环宽换算成角度：参考图的圆环是一整圈分色，段与段之间只有一道窄槽。
 		// 占比极小的段最多让出 35% 的弧长，避免小分段被缝隙吃光。
-		const float MaxGapAngle = std::clamp(RingThickness * 0.08f, 1.5f, 3.0f) / maximum(MidRadius, 1.0f);
+		const float MaxGapAngle = std::clamp(RingThickness * 0.08f, 1.5f, 3.0f) / std::max(MidRadius, 1.0f);
 		// 圆角端帽：端帽圆心比分段边界再向内收一个 CapAngle，圆弧补到边界正好对齐。
-		const float CapAngle = std::asin(std::clamp(CapRadius / maximum(MidRadius, 1.0f), 0.0f, 1.0f));
+		const float CapAngle = std::asin(std::clamp(CapRadius / std::max(MidRadius, 1.0f), 0.0f, 1.0f));
 		struct SStatsArc
 		{
 			int m_ModeIndex;
@@ -3955,7 +3955,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 			const float Sweep = 2.0f * pi * ChartWeight / (float)TotalChartWeight;
 			if(Sweep <= 0.0f)
 				continue;
-			const float GapAngle = vDisplayModeStats.size() > 1 ? minimum(Sweep * 0.35f, MaxGapAngle) : 0.0f;
+			const float GapAngle = vDisplayModeStats.size() > 1 ? std::min(Sweep * 0.35f, MaxGapAngle) : 0.0f;
 			const float ArcStart = StartAngle + GapAngle * 0.5f;
 			const float ArcEnd = StartAngle + Sweep - GapAngle * 0.5f;
 			// 太短的段放不下两枚端帽，保持平头，避免端帽盖到相邻分段。
@@ -4010,7 +4010,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 				IGraphics::SProceduralRingParams Params;
 				Params.m_Rect = vec4(ChartCenter.x - OuterRadius, ChartCenter.y - OuterRadius, OuterRadius * 2.0f, OuterRadius * 2.0f);
 				Params.m_Color = Color;
-				Params.m_RingInnerRadius = maximum(0.0f, InnerRadius) / (OuterRadius * 2.0f);
+				Params.m_RingInnerRadius = std::max(0.0f, InnerRadius) / (OuterRadius * 2.0f);
 				Params.m_RingOuterRadius = 0.5f;
 				Params.m_RingStartAngle = StartAngleValue;
 				Params.m_RingEndAngle = EndAngleValue;
@@ -4030,7 +4030,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 				{
 					const float A0 = StartAngleValue + ArcSweep * Segment / Segments - (Segment > 0 ? Overlap : 0.0f);
 					const float A1 = StartAngleValue + ArcSweep * (Segment + 1) / Segments + (Segment + 1 < Segments ? Overlap : 0.0f);
-					aSectors[Segment] = QmStatisticsRingSegment(ChartCenter, OuterRadius, maximum(0.0f, InnerRadius), A0, A1);
+					aSectors[Segment] = QmStatisticsRingSegment(ChartCenter, OuterRadius, std::max(0.0f, InnerRadius), A0, A1);
 				}
 				Graphics()->QuadsDrawFreeform(aSectors, Segments);
 				Graphics()->QuadsEnd();
@@ -4149,7 +4149,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	}
 	const bool ShowScoreColumn = HasScoreText && Legend.w >= 380.0f;
 	char aLegendNames[8][256];
-	size_t LegendNameCount = minimum<size_t>(vDisplayModeStats.size(), std::size(aLegendNames));
+	size_t LegendNameCount = std::min<size_t>(vDisplayModeStats.size(), std::size(aLegendNames));
 	float LegendNameWidth = 0.0f;
 	for(size_t Index = 0; Index < LegendNameCount; ++Index)
 	{
@@ -4160,9 +4160,9 @@ void CMenus::RenderStatistics(CUIRect MainView)
 			str_format(aLegendNames[Index], sizeof(aLegendNames[Index]), "%s · %s", pModeName, pModeSource);
 		else
 			str_copy(aLegendNames[Index], pModeName);
-		LegendNameWidth = maximum(LegendNameWidth, TextRender()->TextWidth(ui_token::font::BODY, aLegendNames[Index]));
+		LegendNameWidth = std::max(LegendNameWidth, TextRender()->TextWidth(ui_token::font::BODY, aLegendNames[Index]));
 	}
-	LegendNameWidth = std::clamp(LegendNameWidth, 80.0f, maximum(80.0f, Legend.w * 0.55f));
+	LegendNameWidth = std::clamp(LegendNameWidth, 80.0f, std::max(80.0f, Legend.w * 0.55f));
 	// 数值列按实测文字宽度定宽：表头与所有数值取最大者再加左右留白，
 	// 列宽贴着内容，居中之后的表头正好压在数字上，也不会在窄列里把表头挤到数字左边。
 	char aMapsTexts[8][32] = {};
@@ -4179,10 +4179,10 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		const int64_t ChartWeight = QmStatisticsChartWeight(Stats.m_Maps, Stats.m_PlaytimeSeconds, ChartUsesMaps);
 		const double ChartPercent = TotalChartWeight > 0 ? 100.0 * ChartWeight / TotalChartWeight : 0.0;
 		str_format(aDurationTexts[Index], sizeof(aDurationTexts[Index]), "%.1f%% · %s", ChartPercent, aDuration);
-		MapsTextWidth = maximum(MapsTextWidth, TextRender()->TextWidth(ui_token::font::BODY, aMapsTexts[Index]));
-		DurationTextWidth = maximum(DurationTextWidth, TextRender()->TextWidth(ui_token::font::BODY, aDurationTexts[Index]));
+		MapsTextWidth = std::max(MapsTextWidth, TextRender()->TextWidth(ui_token::font::BODY, aMapsTexts[Index]));
+		DurationTextWidth = std::max(DurationTextWidth, TextRender()->TextWidth(ui_token::font::BODY, aDurationTexts[Index]));
 		if(aScoreTexts[Index][0])
-			ScoreTextWidth = maximum(ScoreTextWidth, TextRender()->TextWidth(ui_token::font::BODY, aScoreTexts[Index]));
+			ScoreTextWidth = std::max(ScoreTextWidth, TextRender()->TextWidth(ui_token::font::BODY, aScoreTexts[Index]));
 	}
 	const float ColumnPadding = 12.0f;
 	float MapsWidth = MapsTextWidth + ColumnPadding * 2.0f;
@@ -4236,7 +4236,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	CUIRect HeaderLine = HeaderRow;
 	HeaderLine.y += HeaderRow.h - 1.0f;
 	HeaderLine.h = 1.0f;
-	HeaderLine.w = maximum(0.0f, TableContentRight - HeaderLine.x);
+	HeaderLine.w = std::max(0.0f, TableContentRight - HeaderLine.x);
 	HeaderLine.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0.0f);
 	Legend.HSplitTop(StatsTableHeaderHeight, nullptr, &Legend);
 	for(size_t Index = 0; Index < vDisplayModeStats.size(); ++Index)
@@ -4254,10 +4254,10 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		{
 			CUIRect Highlight = Row;
 			Highlight.x -= 8.0f;
-			Highlight.w = maximum(0.0f, TableContentRight + 8.0f - Highlight.x);
+			Highlight.w = std::max(0.0f, TableContentRight + 8.0f - Highlight.x);
 			// 上下各让出一档行距：胶囊高度小于行高，文字到胶囊边才有余量。
 			Highlight.y += ui_token::list::ROW_HIGHLIGHT_INSET_Y;
-			Highlight.h = maximum(0.0f, Highlight.h - ui_token::list::ROW_HIGHLIGHT_INSET_Y * 2.0f);
+			Highlight.h = std::max(0.0f, Highlight.h - ui_token::list::ROW_HIGHLIGHT_INSET_Y * 2.0f);
 			Highlight.Draw(Ui()->QmControlTheme().m_Selected, IGraphics::CORNER_ALL, ui_token::radius::PILL);
 		}
 		const ColorRGBA Color = aModeColors[Index % std::size(aModeColors)];
@@ -4285,7 +4285,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 			CUIRect RowLine = Row;
 			RowLine.y += Row.h - 1.0f;
 			RowLine.h = 1.0f;
-			RowLine.w = maximum(0.0f, TableContentRight - RowLine.x);
+			RowLine.w = std::max(0.0f, TableContentRight - RowLine.x);
 			RowLine.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0.0f);
 		}
 		if(RowHovered && Index < std::size(s_aModeTooltipText))
@@ -4467,7 +4467,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	}
 
 	CUIRect StatisticsEndRect = Window;
-	StatisticsEndRect.y = maximum(BottomLeft.y + BottomLeft.h, BottomRight.y + BottomRight.h);
+	StatisticsEndRect.y = std::max(BottomLeft.y + BottomLeft.h, BottomRight.y + BottomRight.h);
 	StatisticsEndRect.h = 1.0f;
 	s_StatisticsScrollRegion.AddRect(StatisticsEndRect);
 	s_StatisticsScrollRegion.End();
@@ -4690,7 +4690,7 @@ void CMenus::PrewarmSettingsTextPlanBeforeFirstFrame()
 		str_format(aPayload, sizeof(aPayload),
 			"event=settings_text_plan_startup elapsed_ms=%.3f units=%d units_per_sec=%.3f complete=%d remaining=%d glyph_queued=%d glyph_batches=%d glyph_remaining_batches=%d glyph_complete=%d prebuild_ms=%.3f prebuild_built=%d visible_missing=%d glyph_revision=%" PRIu64 " graphics_reset=%u",
 			ElapsedMs, Units, UnitsPerSecond, m_SettingsMenuTextPlanCollectionComplete ? 1 : 0,
-			maximum(0, (int)m_vSettingsMenuTextPlanCollectionUnits.size() - (int)m_SettingsMenuTextPlanCollectionCursor),
+			std::max(0, (int)m_vSettingsMenuTextPlanCollectionUnits.size() - (int)m_SettingsMenuTextPlanCollectionCursor),
 			GlyphStats.m_NewlyQueued, GlyphStats.m_Batches, GlyphStats.m_RemainingBatches, GlyphStats.m_Complete ? 1 : 0,
 			PrebuildMs, PrebuildBuilt, CountMissingVisibleSettingsMenuTextPoolItems(),
 			TextRender()->GlyphAtlasRevision(), Graphics()->GraphicsResourcesResetVersion());
@@ -5583,7 +5583,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 			constexpr float InfoLineGap = 16.0f;
 			constexpr float InfoBlockHeight = InfoLineHeight * 2.0f + InfoLineGap;
 			CUIRect Info = Box;
-			Info.HSplitTop(maximum(0.0f, (Info.h - InfoBlockHeight) * 0.5f), nullptr, &Info);
+			Info.HSplitTop(std::max(0.0f, (Info.h - InfoBlockHeight) * 0.5f), nullptr, &Info);
 			CUIRect InfoLine;
 			Info.HSplitTop(InfoLineHeight, &InfoLine, &Info);
 			Ui()->DoLabel(&InfoLine, pUnsavedInfo, InfoFontSize, TEXTALIGN_MC, {.m_MaxWidth = InfoLine.w});
@@ -6323,7 +6323,7 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 
 		str_format(aLabel1, sizeof(aLabel1), Localize("%d/%d KiB (%.1f KiB/s)"), Client()->MapDownloadAmount() / 1024, Client()->MapDownloadTotalsize() / 1024, m_DownloadSpeed / 1024.0f);
 
-		const int SecondsLeft = maximum(1, m_DownloadSpeed > 0.0f ? static_cast<int>((Client()->MapDownloadTotalsize() - Client()->MapDownloadAmount()) / m_DownloadSpeed) : 1);
+		const int SecondsLeft = std::max(1, m_DownloadSpeed > 0.0f ? static_cast<int>((Client()->MapDownloadTotalsize() - Client()->MapDownloadAmount()) / m_DownloadSpeed) : 1);
 		const int MinutesLeft = SecondsLeft / 60;
 		if(MinutesLeft > 0)
 		{
@@ -6772,7 +6772,7 @@ int CMenus::IdleRenderFrameRate() const
 	if(time_get_nanoseconds() - m_LastMenuInteractionTime < MENU_IDLE_INTERACTION_GRACE_TIME)
 		return 0;
 
-	return maximum(MENU_IDLE_REFRESH_RATE, Graphics()->ScreenRefreshRate());
+	return std::max(MENU_IDLE_REFRESH_RATE, Graphics()->ScreenRefreshRate());
 }
 
 CMenus::SSettingsScrollRegionFrame CMenus::BeginSettingsScrollRegion(CScrollRegion &ScrollRegion, CUIRect *pView, const CScrollRegionParams &Params, float PreviousOffsetY)
@@ -8264,7 +8264,7 @@ CMenus::SSettingsTextGlyphPrewarmStats CMenus::PrewarmSettingsTextGlyphs(int Max
 		return Stats;
 	}
 	const auto &Batches = m_SettingsMenuTextGlyphDemand.PrewarmBatches();
-	Stats.m_RemainingBatches = maximum(0, (int)Batches.size() - (int)m_SettingsMenuTextGlyphBatchCursor);
+	Stats.m_RemainingBatches = std::max(0, (int)Batches.size() - (int)m_SettingsMenuTextGlyphBatchCursor);
 	while(m_SettingsMenuTextGlyphBatchCursor < Batches.size() && Stats.m_Batches < MaxBatches &&
 		Stats.m_NewlyQueued < MaxNewGlyphs)
 	{
@@ -8278,7 +8278,7 @@ CMenus::SSettingsTextGlyphPrewarmStats CMenus::PrewarmSettingsTextGlyphs(int Max
 		++m_SettingsMenuTextGlyphBatchCursor;
 		++Stats.m_Batches;
 	}
-	Stats.m_RemainingBatches = maximum(0, (int)Batches.size() - (int)m_SettingsMenuTextGlyphBatchCursor);
+	Stats.m_RemainingBatches = std::max(0, (int)Batches.size() - (int)m_SettingsMenuTextGlyphBatchCursor);
 	Stats.m_Complete = m_SettingsMenuTextGlyphBatchCursor >= Batches.size();
 	return Stats;
 }
@@ -8574,7 +8574,7 @@ void CMenus::CollectSettingsMenuTextPlanUnit(const SSettingsMenuTextPlanCollecti
 bool CMenus::AdvanceSettingsMenuTextPlanCollection(int Budget, const char *pOperationOverride, int64_t Deadline)
 {
 	m_SettingsMenuTextLastCollectionStats = {};
-	m_SettingsMenuTextLastCollectionStats.m_Budget = maximum(Budget, 0);
+	m_SettingsMenuTextLastCollectionStats.m_Budget = std::max(Budget, 0);
 	if(Budget > 0 && Ui()->Screen() != nullptr)
 	{
 		const int CurrentScreenBucket = round_to_int(Ui()->Screen()->w);
@@ -8587,11 +8587,11 @@ bool CMenus::AdvanceSettingsMenuTextPlanCollection(int Budget, const char *pOper
 	if(!Prepared || Budget <= 0 || Ui()->Screen() == nullptr)
 	{
 		m_SettingsMenuTextLastCollectionStats.m_UnitsDone = (int)m_SettingsMenuTextPlanCollectionCursor;
-		m_SettingsMenuTextLastCollectionStats.m_Remaining = maximum(0, (int)m_vSettingsMenuTextPlanCollectionUnits.size() - (int)m_SettingsMenuTextPlanCollectionCursor);
+		m_SettingsMenuTextLastCollectionStats.m_Remaining = std::max(0, (int)m_vSettingsMenuTextPlanCollectionUnits.size() - (int)m_SettingsMenuTextPlanCollectionCursor);
 		m_SettingsMenuTextLastCollectionStats.m_Complete = Prepared && m_SettingsMenuTextPlanCollectionComplete;
 		m_SettingsMenuTextLastCollectionStats.m_Dirty = !Prepared || m_SettingsMenuTextPlanCollectionDirty;
 		if(!Prepared)
-			m_SettingsMenuTextLastCollectionStats.m_Remaining = maximum(1, m_SettingsMenuTextLastCollectionStats.m_Remaining);
+			m_SettingsMenuTextLastCollectionStats.m_Remaining = std::max(1, m_SettingsMenuTextLastCollectionStats.m_Remaining);
 		return Prepared && m_SettingsMenuTextPlanCollectionComplete;
 	}
 
@@ -8633,7 +8633,7 @@ bool CMenus::AdvanceSettingsMenuTextPlanCollection(int Budget, const char *pOper
 			char aPayload[448];
 			str_format(aPayload, sizeof(aPayload),
 				"event=settings_text_plan_unit kind=%d page=%d tab=%d subtab=%d duration_ms=%.3f collect_ms=%.3f commit_ms=%.3f committed=%d budget=%d units_per_sec=%.3f screen=%.0fx%.0f graphics=%dx%d",
-				(int)Unit.m_Kind, Unit.m_Page, Unit.m_Tab, Unit.m_Subtab, UnitMs, CollectMs, maximum(0.0, UnitMs - CollectMs), Committed ? 1 : 0, Budget, UnitsPerSecond,
+				(int)Unit.m_Kind, Unit.m_Page, Unit.m_Tab, Unit.m_Subtab, UnitMs, CollectMs, std::max(0.0, UnitMs - CollectMs), Committed ? 1 : 0, Budget, UnitsPerSecond,
 				UnitX1 - UnitX0, UnitY1 - UnitY0, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
 			QmPerfLogPayload("perf/settings-text", aPayload, Client(), "settings");
 		}
@@ -8657,7 +8657,7 @@ bool CMenus::AdvanceSettingsMenuTextPlanCollection(int Budget, const char *pOper
 	}
 	m_SettingsMenuTextPlanCollectionComplete = m_SettingsMenuTextPlanCollectionCursor >= m_vSettingsMenuTextPlanCollectionUnits.size();
 	m_SettingsMenuTextLastCollectionStats.m_UnitsDone = (int)m_SettingsMenuTextPlanCollectionCursor;
-	m_SettingsMenuTextLastCollectionStats.m_Remaining = maximum(0, (int)m_vSettingsMenuTextPlanCollectionUnits.size() - (int)m_SettingsMenuTextPlanCollectionCursor);
+	m_SettingsMenuTextLastCollectionStats.m_Remaining = std::max(0, (int)m_vSettingsMenuTextPlanCollectionUnits.size() - (int)m_SettingsMenuTextPlanCollectionCursor);
 	m_SettingsMenuTextLastCollectionStats.m_Complete = m_SettingsMenuTextPlanCollectionComplete;
 	m_SettingsMenuTextLastCollectionStats.m_Dirty = CollectionFailed || m_SettingsMenuTextPlanCollectionDirty;
 	if(m_SettingsMenuTextPlanCollectionComplete && !m_SettingsMenuTextPlanCollectionDirty &&
@@ -8794,7 +8794,7 @@ int CMenus::CountMissingSettingsMenuTextPlanItems() const
 {
 	if(m_SettingsMenuTextPlanCollectionDirty || !m_SettingsMenuTextPlanCollectionComplete)
 		return SettingsTextPlanPendingUnitCount(m_vSettingsMenuTextPlanCollectionUnits.size(), m_SettingsMenuTextPlanCollectionCursor, m_SettingsMenuTextPlanCollectionDirty);
-	return maximum(0, (int)m_vSettingsMenuTextPrebuildPlan.size() - (int)m_SettingsMenuTextPlanCursor);
+	return std::max(0, (int)m_vSettingsMenuTextPrebuildPlan.size() - (int)m_SettingsMenuTextPlanCursor);
 }
 
 int CMenus::CountMissingSettingsMenuTextPoolItems()
@@ -9137,16 +9137,16 @@ void CMenus::PrebuildIngameEscTextPoolBeforeOpen(int Budget)
 	Input.m_FrameMsAverage = MenuTextCpuMsAverage(Client(), Performance);
 	Input.m_FrameMsP95 = MenuTextCpuMsP95(Client(), Performance);
 	Input.m_TargetFrameMs = MenuTextTargetFrameMs(Graphics());
-	Input.m_BackgroundBacklog = maximum(Budget, 0) + CountMissingSettingsMenuTextPlanItems();
+	Input.m_BackgroundBacklog = std::max(Budget, 0) + CountMissingSettingsMenuTextPlanItems();
 	Input.m_WindowActive = true;
 	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsText, "stable_text_ingame_esc", Input);
-	PrebuildSettingsMenuTextPool(minimum(Budget, maximum(1, AdaptiveBudget.m_TextPrebuildTokens)), "target_settings", "ingame_esc_open");
+	PrebuildSettingsMenuTextPool(std::min(Budget, std::max(1, AdaptiveBudget.m_TextPrebuildTokens)), "target_settings", "ingame_esc_open");
 }
 
 int CMenus::PrebuildSettingsTextPoolForLoading(int Budget, const char *pOperationOverride)
 {
 	m_SettingsMenuTextLastPrebuildStats = {};
-	m_SettingsMenuTextLastPrebuildStats.m_Budget = maximum(Budget, 0);
+	m_SettingsMenuTextLastPrebuildStats.m_Budget = std::max(Budget, 0);
 	m_SettingsMenuTextLastPrebuildStats.m_CursorRemaining = CountMissingSettingsMenuTextPlanItems();
 	m_SettingsMenuTextLastPrebuildStats.m_CollectionRemaining = SettingsTextPlanCollectionRemaining();
 	m_SettingsMenuTextLastPrebuildStats.m_Remaining = m_SettingsMenuTextLastPrebuildStats.m_CursorRemaining;
@@ -9198,7 +9198,7 @@ int CMenus::PrebuildSettingsTextPoolForLoading(int Budget, const char *pOperatio
 	Input.m_TargetFrameMs = MenuTextTargetFrameMs(Graphics());
 	Input.m_ScrollActive = m_SettingsScrollActive;
 	Input.m_PostScrollRecoveryFrames = m_SettingsPostScrollRecoveryFrames;
-	Input.m_BackgroundBacklog = maximum(Budget, 0) + CountMissingSettingsMenuTextPlanItems() + SettingsTextPlanCollectionRemaining();
+	Input.m_BackgroundBacklog = std::max(Budget, 0) + CountMissingSettingsMenuTextPlanItems() + SettingsTextPlanCollectionRemaining();
 	Input.m_WindowActive = true;
 
 	// 同一主循环帧内 OnUpdate、菜单渲染和 idle prewarm 可能各调一次；
@@ -9240,17 +9240,17 @@ int CMenus::PrebuildSettingsTextPoolForLoading(int Budget, const char *pOperatio
 	const CScopedMenuTextPoolPrebuild PoolPrebuildScope(this);
 	// 阻塞加载阶段用调用方的请求预算；运行时才交给自适应窗口按帧压力收紧。
 	// 之前 loading 也套用自适应 1 token，96 步只建 96 条，剩余约 604 条拖到菜单空闲预热。
-	// 自适应窗口给出 0 时，本帧必须完全不推进；不能再被 maximum(1) 拉回一条。
-	const int TextTokenLimit = m_MenuTextStartupPrewarm ? maximum(0, Budget) :
-							      maximum(0, SettingsTextPrewarmTokenBudget(m_MenuTextBlockingPrewarm, Budget, AdaptiveBudget.m_TextPrebuildTokens));
+	// 自适应窗口给出 0 时，本帧必须完全不推进；不能再被 std::max(1) 拉回一条。
+	const int TextTokenLimit = m_MenuTextStartupPrewarm ? std::max(0, Budget) :
+							      std::max(0, SettingsTextPrewarmTokenBudget(m_MenuTextBlockingPrewarm, Budget, AdaptiveBudget.m_TextPrebuildTokens));
 	m_SettingsMenuTextLastPrebuildStats.m_GrantedTokens = TextTokenLimit;
-	const int PlanCollectionBudget = QmMenuTextPlanCollectionUnitsForStep(minimum(Budget, TextTokenLimit));
+	const int PlanCollectionBudget = QmMenuTextPlanCollectionUnitsForStep(std::min(Budget, TextTokenLimit));
 	if(m_MenuTextBlockingPrewarm)
 	{
 		AdvanceSettingsMenuTextPlanCollection(PlanCollectionBudget, pOperationOverride, PrewarmBudget.m_Deadline);
 		if(m_SettingsMenuTextLastCollectionStats.m_Dirty)
 		{
-			m_SettingsMenuTextLastPrebuildStats.m_CursorRemaining = maximum(1, m_SettingsMenuTextLastCollectionStats.m_Remaining);
+			m_SettingsMenuTextLastPrebuildStats.m_CursorRemaining = std::max(1, m_SettingsMenuTextLastCollectionStats.m_Remaining);
 			m_SettingsMenuTextLastPrebuildStats.m_CollectionRemaining = m_SettingsMenuTextLastCollectionStats.m_Remaining;
 			m_SettingsMenuTextLastPrebuildStats.m_pSkipReason = "collection_dirty";
 			RecordQmTextPrewarmSample(PrewarmWorkStart, WarmupBudgetMs, m_SettingsMenuTextLastPrebuildStats.m_Built);
@@ -9265,7 +9265,7 @@ int CMenus::PrebuildSettingsTextPoolForLoading(int Budget, const char *pOperatio
 		m_SettingsMenuTextLastPrebuildStats.m_pSkipReason = m_SettingsMenuTextPlanCollectionDirty ? "layout_changed" : "plan_pending";
 		return Budget;
 	}
-	int RemainingBudget = minimum(Budget, TextTokenLimit);
+	int RemainingBudget = std::min(Budget, TextTokenLimit);
 	if(m_SettingsMenuTextPlanGeneration != m_MenuTextPoolGeneration)
 	{
 		m_SettingsMenuTextPlanGeneration = m_MenuTextPoolGeneration;
@@ -9296,7 +9296,7 @@ int CMenus::PrebuildSettingsTextPoolForLoading(int Budget, const char *pOperatio
 			const auto PixelSize = PixelSizeForFont(Item.m_FontSize);
 			if(!SettingsMenuTextPlanItemBuildable(Item) || !PixelSize)
 				continue;
-			const int Request = minimum(64, QueueBudget);
+			const int Request = std::min(64, QueueBudget);
 			(void)TextRender()->QmQueueTextGlyphsForPrewarm(Item.m_Text.c_str(), *PixelSize, Request);
 			QueueBudget -= Request;
 			if(!PrewarmBudget.HasTime(time_get_nanoseconds().count()))
@@ -9385,11 +9385,11 @@ int CMenus::PrebuildSettingsTextPoolForLoading(int Budget, const char *pOperatio
 	{
 		// 最近 miss 缓存只作为静态需求表之后的次级来源，并限制每步数量；
 		// 不使用个人使用热力直接覆盖全局静态排序。
-		const int DynamicBudget = minimum(QM_MENU_TEXT_DYNAMIC_GLYPH_PREWARM_PER_STEP, PrewarmBudget.m_RemainingGlyphs);
+		const int DynamicBudget = std::min(QM_MENU_TEXT_DYNAMIC_GLYPH_PREWARM_PER_STEP, PrewarmBudget.m_RemainingGlyphs);
 		if(DynamicBudget > 0)
 		{
 			const int Done = TextRender()->QmPrewarmRecentGlyphs(DynamicBudget);
-			PrewarmBudget.m_RemainingGlyphs = maximum(0, PrewarmBudget.m_RemainingGlyphs - Done);
+			PrewarmBudget.m_RemainingGlyphs = std::max(0, PrewarmBudget.m_RemainingGlyphs - Done);
 		}
 	}
 	m_SettingsMenuTextLastPrebuildStats.m_CursorRemaining = CountMissingSettingsMenuTextPlanItems();
@@ -9462,14 +9462,14 @@ void CMenus::RecordQmTextPrewarmSample(int64_t StartNs, double BudgetMs, int Bui
 	if(m_QmTextPrewarmWindowStartNs == 0)
 		m_QmTextPrewarmWindowStartNs = NowNs;
 	++m_QmTextPrewarmWindowFrames;
-	m_QmTextPrewarmWindowBudgetMs += maximum(0.0, BudgetMs);
+	m_QmTextPrewarmWindowBudgetMs += std::max(0.0, BudgetMs);
 	m_QmTextPrewarmWindowUsedMs += (double)(NowNs - StartNs) / 1000000.0;
-	m_QmTextPrewarmWindowBuilt += maximum(0, Built);
+	m_QmTextPrewarmWindowBuilt += std::max(0, Built);
 	const int64_t WindowNs = NowNs - m_QmTextPrewarmWindowStartNs;
 	if(WindowNs < 1000 * 1000 * 1000LL)
 		return;
 	const double WindowMs = (double)WindowNs / 1000000.0;
-	const double Frames = maximum(1, m_QmTextPrewarmWindowFrames);
+	const double Frames = std::max(1, m_QmTextPrewarmWindowFrames);
 	const double BudgetPerFrame = m_QmTextPrewarmWindowBudgetMs / Frames;
 	const double UsedPerFrame = m_QmTextPrewarmWindowUsedMs / Frames;
 	const double UsedPercent = BudgetPerFrame > 0.0 ? UsedPerFrame * 100.0 / BudgetPerFrame : 0.0;
@@ -9483,7 +9483,7 @@ void CMenus::RecordQmTextPrewarmSample(int64_t StartNs, double BudgetMs, int Bui
 		m_QmTextPrewarmWindowFrames, BudgetPerFrame, UsedPerFrame, UsedPercent,
 		m_QmTextPrewarmWindowBuilt, ReportedMissing, PoolMissing,
 		CursorRemaining, m_SettingsMenuTextLastCollectionStats.m_Remaining,
-		maximum(0, (int)m_SettingsMenuTextGlyphDemand.PrewarmBatches().size() - (int)m_SettingsMenuTextGlyphBatchCursor),
+		std::max(0, (int)m_SettingsMenuTextGlyphDemand.PrewarmBatches().size() - (int)m_SettingsMenuTextGlyphBatchCursor),
 		TextRender()->QmGlyphWorkerEnabled() ? 1 : 0,
 		TextRender()->QmGlyphWorkerPendingCount(), TextRender()->QmGlyphWorkerActiveCount(),
 		TextRender()->QmGlyphAtlasDimension(), TextRender()->QmGlyphAtlasGrowthCount());

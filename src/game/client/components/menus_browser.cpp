@@ -375,11 +375,11 @@ struct SFriendRingSample
 
 static SFriendRingSample FriendRingSample(const CUIRect &Rect, float Radius, float Distance)
 {
-	const float Width = maximum(0.0f, Rect.w);
-	const float Height = maximum(0.0f, Rect.h);
-	Radius = minimum(Radius, minimum(Width, Height) * 0.5f);
-	const float StraightWidth = maximum(0.0f, Width - 2.0f * Radius);
-	const float StraightHeight = maximum(0.0f, Height - 2.0f * Radius);
+	const float Width = std::max(0.0f, Rect.w);
+	const float Height = std::max(0.0f, Rect.h);
+	Radius = std::min(Radius, std::min(Width, Height) * 0.5f);
+	const float StraightWidth = std::max(0.0f, Width - 2.0f * Radius);
+	const float StraightHeight = std::max(0.0f, Height - 2.0f * Radius);
 	const float ArcLength = pi * Radius * 0.5f;
 	const float aLengths[] = {StraightWidth, ArcLength, StraightHeight, ArcLength, StraightWidth, ArcLength, StraightHeight, ArcLength};
 	const float Perimeter = 2.0f * StraightWidth + 2.0f * StraightHeight + 4.0f * ArcLength;
@@ -475,9 +475,9 @@ static void DrawFriendFollowRing(CUi *pUi, const CUIRect &Rect, float Alpha, boo
 		return;
 	// 几何必须与卡片本体完全一致：卡片的圆角是 FRIENDS_CARD_RADIUS，
 	// 光环若另取半径或额外内缩，加宽卡片后两者会明显对不上。
-	const float Radius = minimum(ui_token::server_browser::FRIENDS_CARD_RADIUS, minimum(Rect.w, Rect.h) * 0.5f);
+	const float Radius = std::min(ui_token::server_browser::FRIENDS_CARD_RADIUS, std::min(Rect.w, Rect.h) * 0.5f);
 	const CUIRect Ring = Rect;
-	const float Perimeter = 2.0f * maximum(0.0f, Ring.w + Ring.h - 4.0f * Radius) + 2.0f * pi * Radius;
+	const float Perimeter = 2.0f * std::max(0.0f, Ring.w + Ring.h - 4.0f * Radius) + 2.0f * pi * Radius;
 	if(Perimeter <= 16.0f)
 		return;
 
@@ -526,13 +526,13 @@ static void DrawFriendFollowRing(CUi *pUi, const CUIRect &Rect, float Alpha, boo
 	// 采样按段长自适应，而不是按周长均分：卡片很宽，直边占掉绝大部分周长后，
 	// 四个 90° 圆角只分到两三段，法线跨 30° 以上，圆角会被画成折线。
 	// 直边按 12 单位一段，圆弧按固定角步长（≤8°）细分，圆角才是平滑弧。
-	const float StraightWidth = maximum(0.0f, Ring.w - 2.0f * Radius);
-	const float StraightHeight = maximum(0.0f, Ring.h - 2.0f * Radius);
+	const float StraightWidth = std::max(0.0f, Ring.w - 2.0f * Radius);
+	const float StraightHeight = std::max(0.0f, Ring.h - 2.0f * Radius);
 	constexpr float StraightStep = 12.0f;
 	constexpr float ArcStepRadians = 8.0f * pi / 180.0f;
-	const int StraightWidthSegments = maximum(1, (int)std::ceil(StraightWidth / StraightStep));
-	const int StraightHeightSegments = maximum(1, (int)std::ceil(StraightHeight / StraightStep));
-	const int CornerSegments = maximum(2, (int)std::ceil((pi * 0.5f) / ArcStepRadians));
+	const int StraightWidthSegments = std::max(1, (int)std::ceil(StraightWidth / StraightStep));
+	const int StraightHeightSegments = std::max(1, (int)std::ceil(StraightHeight / StraightStep));
+	const int CornerSegments = std::max(2, (int)std::ceil((pi * 0.5f) / ArcStepRadians));
 	const int TotalSegments = 2 * StraightWidthSegments + 2 * StraightHeightSegments + 4 * CornerSegments;
 
 	std::vector<SFriendRingSample> vSamples;
@@ -1396,7 +1396,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				Label.HSplitTop(ui_token::server_browser::EMPTY_STATE_TITLE_HEIGHT, &Label, &Button);
 				Button.HSplitTop(ui_token::server_browser::EMPTY_STATE_TITLE_BUTTON_GAP, nullptr, &Button);
 				Button.HSplitTop(ui_token::server_browser::EMPTY_STATE_BUTTON_HEIGHT, &Button, nullptr);
-				Button.VMargin(maximum(0.0f, (Button.w - ui_token::server_browser::EMPTY_STATE_BUTTON_WIDTH) / 2.0f), &Button);
+				Button.VMargin(std::max(0.0f, (Button.w - ui_token::server_browser::EMPTY_STATE_BUTTON_WIDTH) / 2.0f), &Button);
 				char aBuf[128];
 				str_format(aBuf, sizeof(aBuf), Localize("No local servers found (ports %d-%d)"), IServerBrowser::LAN_PORT_BEGIN, IServerBrowser::LAN_PORT_END);
 				Ui()->DoLabel(&Label, aBuf, 16.0f, TEXTALIGN_MC);
@@ -1470,7 +1470,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	// 可见行取整：按实际可用高度收敛到整数行，首/末行不会被裁掉半行。
 	// 容器内边距（显式能力）：服务器列表也要首/末行与容器边缘留白。
 	s_ListBox.SetContainerPadding(ui_token::list::ContainerPadding(BrowserRowStep));
-	const int ServerVisibleRows = maximum(1, (int)std::floor(std::max(0.0f, View.h - 2.0f * ui_token::list::ContainerPadding(BrowserRowStep)) / BrowserRowStep));
+	const int ServerVisibleRows = std::max(1, (int)std::floor(std::max(0.0f, View.h - 2.0f * ui_token::list::ContainerPadding(BrowserRowStep)) / BrowserRowStep));
 	s_ListBox.SetVisibleRowRange(1, ServerVisibleRows);
 	s_ListBox.DoStart(BrowserRowStep, NumServers, 1, 3, SelectedServerIndex, &View, false, IGraphics::CORNER_ALL, EntryAlpha);
 
@@ -1529,7 +1529,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	std::vector<CUIElement *> &vpServerBrowserUiElements = m_avpServerBrowserUiElements[ServerBrowser()->GetCurrentType()];
 	// 按服务器稳定索引保存文本容器，而不是按排序后位置保存。排序按延迟/玩家
 	// 数变化时，位置会频繁交换；按位置缓存会让滚动每帧重建可见行的文字。
-	const int ServerCacheSize = maximum(ServerBrowser()->NumServers(), NumServers);
+	const int ServerCacheSize = std::max(ServerBrowser()->NumServers(), NumServers);
 	if(vpServerBrowserUiElements.size() < (size_t)ServerCacheSize)
 		vpServerBrowserUiElements.resize(ServerCacheSize, nullptr);
 
@@ -1672,7 +1672,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 							const int64_t StarNowTick = time_get();
 							if(StarNowTick != s_StarDtTick)
 							{
-								s_StarDt = s_StarDtTick == 0 ? 1.0f / 60.0f : std::clamp((float)(StarNowTick - s_StarDtTick) / (float)maximum<int64_t>(1, time_freq()), 1.0f / 1000.0f, 0.1f);
+								s_StarDt = s_StarDtTick == 0 ? 1.0f / 60.0f : std::clamp((float)(StarNowTick - s_StarDtTick) / (float)std::max<int64_t>(1, time_freq()), 1.0f / 1000.0f, 0.1f);
 								s_StarDtTick = StarNowTick;
 							}
 							StarIt->second = ui_widget::AdvanceIconPop(StarIt->second, s_StarDt, g_Config.m_QmUiMotionLevel > 0);
@@ -1954,7 +1954,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		{
 			char aPayload[256];
 			const int ItemsTotal = ServerBrowser()->NumSortedServers();
-			const int RowsSkipped = maximum(0, ItemsTotal - RowsRendered);
+			const int RowsSkipped = std::max(0, ItemsTotal - RowsRendered);
 			str_format(aPayload, sizeof(aPayload),
 				"event=list_frame page=server_browser items_total=%d rows_visible=%d rows_rendered=%d rows_iterated=%d rows_skipped=%d dur_ms=%.3f source=server_browser",
 				ItemsTotal, RowsVisible, RowsRendered, RowsIterated, RowsSkipped, ListFrameDurationMs);
@@ -1970,7 +1970,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		MenuUiPerf.m_ItemsTotal = NumServers;
 		MenuUiPerf.m_ItemsVisible = RowsVisible;
 		MenuUiPerf.m_ItemsProcessed = RowsIterated;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, NumServers - RowsRendered);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, NumServers - RowsRendered);
 		MenuUiPerf.m_UiMs = (float)ListFrameDurationMs;
 		QmLogMenuUiFramePerf(MenuUiPerf, Client());
 	}
@@ -1980,8 +1980,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		CUIRect Fade = ListView;
 		Fade.VSplitRight(BrowserScrollbarReserve, &Fade, nullptr);
 		constexpr float FadeHeight = 44.0f;
-		Fade.y += maximum(Fade.h - FadeHeight, 0.0f);
-		Fade.h = minimum(Fade.h, FadeHeight);
+		Fade.y += std::max(Fade.h - FadeHeight, 0.0f);
+		Fade.h = std::min(Fade.h, FadeHeight);
 		// 渐变的下沿必须跟容器圆角走：它是列表体最底下 44px 的压暗层，方形下沿会正好
 		// 把卡片底部的两个圆角盖成直角（用户实机看到的就是这一条）。上沿接在内容中间，
 		// 保持直边——那里加圆角会把跨过渐变起点的行切出缺口。
@@ -2099,7 +2099,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 	const float LoadingProgressionTimeDiff = s_LoadingProgressionFadeEnd - Client()->GlobalTime();
 	if(LoadingProgressionTimeDiff > 0.0f)
 	{
-		const float RefreshBarAlpha = minimum(LoadingProgressionTimeDiff, 0.8f);
+		const float RefreshBarAlpha = std::min(LoadingProgressionTimeDiff, 0.8f);
 		RefreshBar.h = 2.0f;
 		RefreshBar.w *= ServerBrowser()->LoadingProgression() / 100.0f;
 		RefreshBar.Draw(BrowserOpacityColor(ColorRGBA(1.0f, 1.0f, 1.0f, RefreshBarAlpha)), IGraphics::CORNER_NONE, 0.0f);
@@ -2446,15 +2446,15 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 	// 有可见留白（实机反馈：上下左右边距都得做，但不必太大）。
 	const float Padding = ui_token::list::ContainerPadding(RowHeight);
 	// 只按整数行开口：滚动视口边界落在行与行的缝隙里，首/末行不会被裁成半个胶囊。
-	const int VisibleGridRows = maximum(1, (int)std::floor((std::max(0.0f, View.h - 2.0f * Padding) - RowHeight - RowSpacing * 0.5f) / RowStep) + 1);
+	const int VisibleGridRows = std::max(1, (int)std::floor((std::max(0.0f, View.h - 2.0f * Padding) - RowHeight - RowSpacing * 0.5f) / RowStep) + 1);
 	// 容器总高 = 整数行内容 + 上下两档内边距（调用点测高用 FilterGridExtent 同一条公式）。
 	View.h = std::min(View.h, VisibleGridRows * RowStep + 2.0f * Padding);
 	// 行区排在内边距内侧：滚动区、格宽、左右内退都从这条线开始算。
 	CUIRect Layout = View;
 	Layout.x += Padding;
-	Layout.w = maximum(0.0f, Layout.w - 2.0f * Padding);
+	Layout.w = std::max(0.0f, Layout.w - 2.0f * Padding);
 	Layout.y += Padding;
-	Layout.h = maximum(0.0f, Layout.h - 2.0f * Padding);
+	Layout.h = std::max(0.0f, Layout.h - 2.0f * Padding);
 
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = EQmScrollProfile::FILTER_GRID;
@@ -2842,7 +2842,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupCountrySelection(void *pContext, CUIR
 
 	// 整数行：可见行由可用高度收敛，最后一行完整可见；列表再高也不越出内容区。
 	// 可见行按「可用高 − 上下两档内边距」取整：内边距不会挤掉一行。
-	s_ListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, GridArea.h - 2.0f * ui_token::list::ContainerPadding(FlagCellHeight)) / FlagCellStep)));
+	s_ListBox.SetVisibleRowRange(1, std::max(1, (int)std::floor(std::max(0.0f, GridArea.h - 2.0f * ui_token::list::ContainerPadding(FlagCellHeight)) / FlagCellStep)));
 	s_ListBox.DoStart(FlagCellStep, s_vFiltered.size(), Columns, 1, SelectedIndex, &GridArea, false);
 
 	for(size_t i = 0; i < s_vFiltered.size(); ++i)
@@ -3030,7 +3030,7 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 
 	// 暴露 IP 行的让位：与好友分类同一台状态机、同一条 smoothstep，只有交互趟推进。
 	const int64_t ExposeNow = time_get();
-	const int64_t ExposeFreq = maximum<int64_t>(1, time_freq());
+	const int64_t ExposeFreq = std::max<int64_t>(1, time_freq());
 	const float ExposeTarget = s_FavoriteIntent ? 1.0f : 0.0f;
 	if(LocalEasedProgressShouldRetarget(!Ui()->RenderOnly(), s_ExposeRowAnim.m_To, ExposeTarget))
 		s_ExposeRowAnim.Retarget(ExposeTarget, ExposeNow, ExposeFreq);
@@ -3196,7 +3196,7 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 	s_ListBox.SetReserveRightWhenOverflowing(true);
 	s_ListBox.DoAutoSpacing(0.0f);
 	s_ListBox.SetItemSelectionInset(ui_token::list::ROW_SPACING * 0.5f);
-	s_ListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, View.h) / PlayerRowStep)));
+	s_ListBox.SetVisibleRowRange(1, std::max(1, (int)std::floor(std::max(0.0f, View.h) / PlayerRowStep)));
 	// 整个工具箱共用浏览器的过渡，这里的玩家行直接使用最终位置。
 	s_ListBox.DoStart(PlayerRowStep, (int)pSelectedServer->m_vClients.size(), 1, 3, -1, &View, false, IGraphics::CORNER_NONE, 1.0f);
 
@@ -3308,7 +3308,7 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 		}
 		else if(HeartClicked)
 		{
-			const int DefaultCategoryIndex = maximum(0, GameClient()->Friends()->FindCategory(GameClient()->Friends()->DefaultCategory()));
+			const int DefaultCategoryIndex = std::max(0, GameClient()->Friends()->FindCategory(GameClient()->Friends()->DefaultCategory()));
 			GameClient()->Friends()->AddFriend(CurrentClient.m_aName, CurrentClient.m_aClan, GameClient()->Friends()->GetCategory(DefaultCategoryIndex));
 			FriendlistOnUpdate();
 			Client()->ServerBrowserUpdate();
@@ -3387,7 +3387,7 @@ void CMenus::AddBrowserFollowedPlayer(const char *pName, const char *pClan, cons
 		if(Friends.NumFriends() >= IFriends::MAX_FRIENDS)
 			return;
 		Friends.AddFriend(pName, pClan, pCategory);
-		m_FriendAddCategoryIndex = maximum(0, Friends.FindCategory(pCategory));
+		m_FriendAddCategoryIndex = std::max(0, Friends.FindCategory(pCategory));
 		FriendlistOnUpdate();
 		Client()->ServerBrowserUpdate();
 	}
@@ -3581,7 +3581,7 @@ float CMenus::RenderServerbrowserFriendsSearch(CUIRect View)
 	Body.VSplitRight(std::min(FRIENDS_ACTION_GAP, Body.w), &Body, nullptr);
 	const char *pStatus = Followed ? Localize("Followed") : Localize("Not followed");
 	const float StatusWidth = ui_tag::MeasureWidth(TextRender(), pStatus);
-	Body.VSplitRight(std::min(StatusWidth, maximum(0.0f, Body.w - FRIENDS_CARD_BODY_HEIGHT - FRIENDS_CARD_NAME_MIN_WIDTH)), &Body, &Status);
+	Body.VSplitRight(std::min(StatusWidth, std::max(0.0f, Body.w - FRIENDS_CARD_BODY_HEIGHT - FRIENDS_CARD_NAME_MIN_WIDTH)), &Body, &Status);
 	if(Status.w > 0.0f)
 		ui_tag::DrawInRect(Ui(), ui_tag::FitRect(Status, StatusWidth), pStatus, ui_tag::EColorMode::DERIVED, TagColor);
 
@@ -3706,7 +3706,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	const bool MenuUiPerfEnabled = QmPerfEnabled();
 	const auto MenuUiStartTime = MenuUiPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 	const int64_t ExpandNow = time_get();
-	const int64_t ExpandFreq = maximum<int64_t>(1, time_freq());
+	const int64_t ExpandFreq = std::max<int64_t>(1, time_freq());
 	const float FontSize = 10.0f;
 	const float SpacingH = FRIENDS_CATEGORY_ROW_GAP;
 	// 标签按译文实测宽度收窄，不再常驻预留 32 单位；只在真正跟随时占位。
@@ -3734,11 +3734,11 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	FriendlistOnUpdate();
 	CUIRect List = View;
 	const float SearchHeight = RenderServerbrowserFriendsSearch(View);
-	List.h = maximum(0.0f, List.h - SearchHeight);
+	List.h = std::max(0.0f, List.h - SearchHeight);
 	List.HSplitTop(std::min(FRIENDS_LIST_TOP_INSET, List.h), nullptr, &List);
 
 	const IFriends &Friends = *GameClient()->Friends();
-	const int NumCategories = maximum(1, Friends.NumCategories());
+	const int NumCategories = std::max(1, Friends.NumCategories());
 	const bool IgnoreClan = g_Config.m_ClFriendsIgnoreClan != 0;
 	if(!m_BrowserFriendList.Update(Friends, *ServerBrowser(), IgnoreClan))
 		return;
@@ -4045,8 +4045,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				// 主色（accent）派生的一档更深色——同一色系、更实，读作「这张卡
 				// 上的状态」；右缘让 6 单位，避免边框压到卡片彩虹描边。
 				CUIRect FollowTag = FollowSlot;
-				FollowTag.w = maximum(0.0f, FollowTag.w - FollowTagRightInset);
-				FollowTag = ui_tag::FitRect(FollowTag, minimum(FollowTagWidth, FollowTag.w));
+				FollowTag.w = std::max(0.0f, FollowTag.w - FollowTagRightInset);
+				FollowTag = ui_tag::FitRect(FollowTag, std::min(FollowTagWidth, FollowTag.w));
 				// 文字等槽位展开到接近满宽再画，避免中途把 "Follow" 压成 "F…"。
 				if(FollowTagCurrentWidth >= FollowTagSlotWidth * 0.9f)
 				{
@@ -4326,7 +4326,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				pEmptyText = Localize("Search by name below or use the heart in the server info tab to follow a player.");
 			const bool QuickClan = ClanCategory && vFollowedClans.empty() && CanAddFriends && g_Config.m_PlayerClan[0] != '\0';
 			const float EmptyHeight = pEmptyText != nullptr ?
-							  TextRender()->TextBoundingBox(FontSize, pEmptyText, -1, maximum(0.0f, List.w - 2.0f * FRIENDS_CARD_PADDING)).m_H + 2.0f * FRIENDS_CARD_PADDING :
+							  TextRender()->TextBoundingBox(FontSize, pEmptyText, -1, std::max(0.0f, List.w - 2.0f * FRIENDS_CARD_PADDING)).m_H + 2.0f * FRIENDS_CARD_PADDING :
 							  0.0f;
 			float GroupHeight = EmptyHeight + (QuickClan ? FRIENDS_SEARCH_QUICK_HEIGHT : 0.0f);
 			std::vector<float> vClanBodyHeights;
@@ -4488,7 +4488,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		{
 			if(InsertIndex <= 0)
 			{
-				LineY = maximum(ListViewport.y, vFilteredHeaders.front()->m_Rect.y - SpacingH * 0.5f);
+				LineY = std::max(ListViewport.y, vFilteredHeaders.front()->m_Rect.y - SpacingH * 0.5f);
 			}
 			else if(InsertIndex >= (int)vFilteredHeaders.size())
 			{
@@ -4504,9 +4504,9 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		}
 
 		const int FromIndex = s_CategoryDragState.m_DraggingIndex;
-		int TargetIndex = minimum(vFilteredHeaders.front()->m_CategoryIndex, FromIndex);
+		int TargetIndex = std::min(vFilteredHeaders.front()->m_CategoryIndex, FromIndex);
 		if(InsertIndex >= (int)vFilteredHeaders.size())
-			TargetIndex = maximum(vFilteredHeaders.back()->m_CategoryIndex, FromIndex);
+			TargetIndex = std::max(vFilteredHeaders.back()->m_CategoryIndex, FromIndex);
 		else if(InsertIndex > 0)
 		{
 			const int NextIndex = vFilteredHeaders[InsertIndex]->m_CategoryIndex;
@@ -4516,7 +4516,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		const float LinePadding = std::clamp(6.0f * UiScale, 3.0f, 8.0f);
 		CUIRect LineRect;
 		LineRect.x = ListViewport.x + LinePadding;
-		LineRect.w = maximum(0.0f, ListViewport.w - LinePadding * 2.0f);
+		LineRect.w = std::max(0.0f, ListViewport.w - LinePadding * 2.0f);
 		LineRect.y = LineY - CategoryDropPreviewThickness * 0.5f;
 		LineRect.h = CategoryDropPreviewThickness;
 
@@ -4633,7 +4633,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		MenuUiPerf.m_ItemsTotal = TotalFriendItems;
 		MenuUiPerf.m_ItemsVisible = VisibleFriendItems;
 		MenuUiPerf.m_ItemsProcessed = VisibleFriendItems;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, TotalFriendItems - VisibleFriendItems);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, TotalFriendItems - VisibleFriendItems);
 		MenuUiPerf.m_UiMs = MenuUiPerfEnabled ? (float)std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MenuUiStartTime).count() : -1.0f;
 		QmLogMenuUiFramePerf(MenuUiPerf, Client());
 	}
@@ -4741,7 +4741,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			const char *pCategory = m_vFriendMoveCategoryNames[Index].c_str();
 			if(GameClient()->Friends()->SetFriendCategory(m_aMoveCategoryFriendName, m_aMoveCategoryFriendClan, pCategory))
 			{
-				m_FriendAddCategoryIndex = maximum(0, GameClient()->Friends()->FindCategory(pCategory));
+				m_FriendAddCategoryIndex = std::max(0, GameClient()->Friends()->FindCategory(pCategory));
 				FriendlistOnUpdate();
 				Client()->ServerBrowserUpdate();
 			}
@@ -5008,7 +5008,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendNote(void *pContext, CUIRect Vi
 
 void CMenus::RefreshFriendsCategoryNames()
 {
-	const int NumCategories = maximum(1, GameClient()->Friends()->NumCategories());
+	const int NumCategories = std::max(1, GameClient()->Friends()->NumCategories());
 	m_vFriendsCategoryNames.clear();
 	m_vFriendsCategoryNames.reserve(NumCategories);
 	for(int CategoryIndex = 0; CategoryIndex < NumCategories; ++CategoryIndex)
@@ -5017,7 +5017,7 @@ void CMenus::RefreshFriendsCategoryNames()
 
 void CMenus::ApplyFriendsCategoryExpandedState()
 {
-	const int NumCategories = maximum(1, GameClient()->Friends()->NumCategories());
+	const int NumCategories = std::max(1, GameClient()->Friends()->NumCategories());
 	m_vFriendsCategoryExpanded.assign(NumCategories, true);
 
 	const char *pState = g_Config.m_ClFriendsCategoryExpanded;
@@ -5037,7 +5037,7 @@ void CMenus::ApplyFriendsCategoryExpandedState()
 
 void CMenus::SaveFriendsCategoryExpandedState()
 {
-	const int NumCategories = maximum(1, GameClient()->Friends()->NumCategories());
+	const int NumCategories = std::max(1, GameClient()->Friends()->NumCategories());
 	char aState[sizeof(g_Config.m_ClFriendsCategoryExpanded)];
 	int Pos = 0;
 	for(int CategoryIndex = 0; CategoryIndex < NumCategories && Pos + 1 < (int)sizeof(aState); ++CategoryIndex)
@@ -5062,7 +5062,7 @@ void CMenus::SaveFriendsCategoryExpandedState()
 
 void CMenus::FriendlistOnUpdate()
 {
-	const int NumCategories = maximum(1, GameClient()->Friends()->NumCategories());
+	const int NumCategories = std::max(1, GameClient()->Friends()->NumCategories());
 	const bool ConfigChanged = m_FriendsCategoryExpandedLoaded &&
 				   str_comp(m_FriendsCategoryExpandedStateCache.c_str(), g_Config.m_ClFriendsCategoryExpanded) != 0;
 
@@ -5872,7 +5872,7 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	// 背景/测量趟只读，避免同一帧多趟渲染把展开动画提前推到终点。
 	static SLocalEasedProgress s_CommunitiesFilterExpand;
 	const int64_t CommunitiesNow = time_get();
-	const int64_t CommunitiesFreq = maximum<int64_t>(1, time_freq());
+	const int64_t CommunitiesFreq = std::max<int64_t>(1, time_freq());
 	const float CommunitiesExpandTarget = m_CommunitiesFilterCollapsed ? 0.0f : 1.0f;
 	if(LocalEasedProgressShouldRetarget(!Ui()->RenderOnly(), s_CommunitiesFilterExpand.m_To, CommunitiesExpandTarget))
 		s_CommunitiesFilterExpand.Retarget(CommunitiesExpandTarget, CommunitiesNow, CommunitiesFreq);
@@ -6048,7 +6048,7 @@ CTeeRenderInfo CMenus::GetTeeRenderInfo(vec2 Size, const char *pSkinName, bool C
 	CTeeRenderInfo TeeInfo;
 	TeeInfo.Apply(GameClient()->m_Skins.Find(pSkinName));
 	TeeInfo.ApplyColors(CustomSkinColors, CustomSkinColorBody, CustomSkinColorFeet);
-	TeeInfo.m_Size = minimum(Size.x, Size.y);
+	TeeInfo.m_Size = std::min(Size.x, Size.y);
 	return TeeInfo;
 }
 

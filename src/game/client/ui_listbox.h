@@ -31,7 +31,7 @@ constexpr bool QmListBoxInitialScrollRemainsPending(bool InitialScrollPending, i
 constexpr bool QmListBoxShouldScrollToSelectionAfterRenderGap(bool AutoScrollOnReentry, bool WasDrawnBefore, int64_t RenderGap, int64_t Frequency, int SelectedIndex)
 {
 	return AutoScrollOnReentry && WasDrawnBefore && SelectedIndex >= 0 &&
-	       RenderGap > maximum<int64_t>(1, Frequency) / 4;
+	       RenderGap > std::max<int64_t>(1, Frequency) / 4;
 }
 
 inline CUIRect QmListBoxEntryAnimatedRect(const CUIRect &Rect, float OffsetY)

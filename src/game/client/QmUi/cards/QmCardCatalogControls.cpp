@@ -489,14 +489,14 @@ uint64_t CMenusSettingsControls::SettingsCardsRevision(bool ReadOnly) const
 	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)(g_Config.m_InpControllerEnable != 0);
 	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)(g_Config.m_InpControllerAbsolute != 0);
 	const int NumJoysticks = Input()->NumJoysticks();
-	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)maximum(0, NumJoysticks);
+	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)std::max(0, NumJoysticks);
 	if(NumJoysticks > 0)
 	{
 		const IInput::IJoystick *pActiveJoystick = Input()->GetActiveJoystick();
 		if(pActiveJoystick != nullptr)
 		{
-			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)maximum(0, pActiveJoystick->GetIndex());
-			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)maximum(0, pActiveJoystick->GetNumAxes());
+			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)std::max(0, pActiveJoystick->GetIndex());
+			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)std::max(0, pActiveJoystick->GetNumAxes());
 		}
 	}
 	const bool HasControllerJoystick = NumJoysticks > 0 && Input()->GetActiveJoystick() != nullptr;

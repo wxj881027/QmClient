@@ -407,7 +407,7 @@ void CEditorMap::SelectNextLayer()
 	const int LayerCount = (int)pGroup->m_vpLayers.size();
 	int CurrentLayer = -1;
 	for(int Selected : m_vSelectedLayers)
-		CurrentLayer = maximum(Selected, CurrentLayer);
+		CurrentLayer = std::max(Selected, CurrentLayer);
 
 	if(CurrentLayer < LayerCount - 1)
 	{
@@ -422,7 +422,7 @@ void CEditorMap::SelectNextLayer()
 			return;
 		}
 	}
-	SelectLayer(maximum(0, LayerCount - 1));
+	SelectLayer(std::max(0, LayerCount - 1));
 }
 
 void CEditorMap::SelectPreviousLayer()
@@ -436,7 +436,7 @@ void CEditorMap::SelectPreviousLayer()
 
 	int CurrentLayer = (int)pGroup->m_vpLayers.size();
 	for(int Selected : m_vSelectedLayers)
-		CurrentLayer = minimum(Selected, CurrentLayer);
+		CurrentLayer = std::min(Selected, CurrentLayer);
 
 	if(CurrentLayer > 0)
 	{

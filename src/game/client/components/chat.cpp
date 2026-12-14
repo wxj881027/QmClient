@@ -116,12 +116,12 @@ static SQmChatEmojiCursorLayout LayoutQmChatEmoji(CTextCursor &Cursor, float Siz
 	const float AlignedFontSize = Cursor.m_AlignedFontSize > 0.0f ? Cursor.m_AlignedFontSize : Cursor.m_FontSize;
 	// 表情按文字基线对齐时会向光标顶部伸出；把光标的图片位置下移同样的
 	// 伸出量，使图片完整落在本行的垂直预算内，而不侵入上一行。
-	Cursor.m_Y += maximum(0.0f, EmojiSize - AlignedFontSize);
+	Cursor.m_Y += std::max(0.0f, EmojiSize - AlignedFontSize);
 	const CUIRect Rect = {Cursor.m_X, Cursor.m_Y + QmChatEmojiBaselineOffset(AlignedFontSize, EmojiSize), EmojiSize, EmojiSize};
 	Cursor.m_X += EmojiSize;
-	Cursor.m_LongestLineWidth = maximum(Cursor.m_LongestLineWidth, Cursor.m_X - Cursor.m_StartX);
-	Cursor.m_MaxCharacterHeight = maximum(Cursor.m_MaxCharacterHeight, EmojiSize);
-	return {Rect, maximum(Cursor.Height(), Rect.y - Cursor.m_StartY + EmojiSize)};
+	Cursor.m_LongestLineWidth = std::max(Cursor.m_LongestLineWidth, Cursor.m_X - Cursor.m_StartX);
+	Cursor.m_MaxCharacterHeight = std::max(Cursor.m_MaxCharacterHeight, EmojiSize);
+	return {Rect, std::max(Cursor.Height(), Rect.y - Cursor.m_StartY + EmojiSize)};
 }
 
 static int BlockWordsSeparatorLength(const char *pStr)
@@ -482,7 +482,7 @@ CChat::CChat()
 		if(ShouldCensorChatInput(pStr))
 		{
 			bool Censor = false;
-			const size_t NumLetters = minimum(NumChars, sizeof(ms_aDisplayText) - 1);
+			const size_t NumLetters = std::min(NumChars, sizeof(ms_aDisplayText) - 1);
 			for(size_t i = 0; i < NumLetters; ++i)
 			{
 				if(Censor)
@@ -778,7 +778,7 @@ void CChat::ApplyCommandHudCompletion(const std::string &Completion, size_t Curs
 	if(Bytes != Completion.size())
 		return;
 	m_Input.Set(Completion.c_str());
-	m_Input.SetCursorOffset(minimum(Cursor, m_Input.GetLength()));
+	m_Input.SetCursorOffset(std::min(Cursor, m_Input.GetLength()));
 	m_Input.SelectNothing();
 	m_CompletionChosen = -1;
 	m_CompletionUsed = false;
@@ -958,9 +958,9 @@ void CChat::RenderCommandHud(float X, float Bottom, float Width, float FontSize,
 	m_EmojiHud.SetInputTransform(OffsetX, OffsetY, Scale);
 	float ScreenLeft, ScreenTop, ScreenRight, ScreenBottom;
 	Graphics()->GetScreen(&ScreenLeft, &ScreenTop, &ScreenRight, &ScreenBottom);
-	const float ScreenMargin = 4.0f / maximum(Scale, 0.01f);
-	Bottom = minimum(Bottom, ScreenBottom - ScreenMargin);
-	const float AvailableHeight = maximum(0.0f, Bottom - ScreenTop - ScreenMargin);
+	const float ScreenMargin = 4.0f / std::max(Scale, 0.01f);
+	Bottom = std::min(Bottom, ScreenBottom - ScreenMargin);
+	const float AvailableHeight = std::max(0.0f, Bottom - ScreenTop - ScreenMargin);
 	m_CommandHud.SetLayout(X, Bottom, Width, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
 	m_EmojiHud.SetLayout(X, Bottom, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
 }
@@ -1067,7 +1067,7 @@ void CChat::UpdatePointerState()
 		return;
 	}
 
-	const vec2 WindowSize = vec2(maximum(1, Graphics()->WindowWidth()), maximum(1, Graphics()->WindowHeight()));
+	const vec2 WindowSize = vec2(std::max(1, Graphics()->WindowWidth()), std::max(1, Graphics()->WindowHeight()));
 	if(!m_PointerFinger.has_value())
 		m_Pointer.m_LocalPos = SQmChatViewport{m_ChatInputMapRect, WindowSize}.ToLocal(Ui()->UpdatedMousePos());
 	m_Pointer.m_Down = Input()->KeyIsPressed(KEY_MOUSE_1);
@@ -1103,13 +1103,13 @@ static bool SkipChatHistoryLine(const SQmFocusModeDecisions &Focus, int ClientId
 CChat::SQmChatHistoryExtent CChat::MeasureVisibleHistory(int BacklogLine, bool ShowLargeArea, float FallbackLineHeight, float ExtraLineSpacing, float ViewportHeight) const
 {
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	const float Fallback = maximum(0.0f, FallbackLineHeight);
-	const float Spacing = maximum(0.0f, ExtraLineSpacing);
+	const float Fallback = std::max(0.0f, FallbackLineHeight);
+	const float Spacing = std::max(0.0f, ExtraLineSpacing);
 
 	SQmChatHistoryExtent Extent;
 	float aRowExtents[MAX_LINES];
 	int RowCount = 0;
-	for(int i = 0, LinesToSkip = maximum(0, BacklogLine); i < MAX_LINES; ++i)
+	for(int i = 0, LinesToSkip = std::max(0, BacklogLine); i < MAX_LINES; ++i)
 	{
 		const CLine &Line = m_aLines[((m_CurrentLine - i) + MAX_LINES) % MAX_LINES];
 		if(!Line.m_Initialized)
@@ -1811,7 +1811,7 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 			str_append(aBuf, pSuffix);
 			m_Input.Set(aBuf);
 			m_Input.SetCursorOffset(CompletionEnd);
-			m_PlaceholderLength = maximum(0, static_cast<int>(m_Input.GetCursorOffset()) - m_PlaceholderOffset);
+			m_PlaceholderLength = std::max(0, static_cast<int>(m_Input.GetCursorOffset()) - m_PlaceholderOffset);
 		};
 
 		// 表情补全：半角/全角冒号前缀，行为对齐官方 Tab 循环补全
@@ -2258,11 +2258,11 @@ void CChat::OpenChatTargetMenu()
 	constexpr float HeaderHeight = 20.0f;
 	constexpr float MaxListHeight = 210.0f;
 	const float FixedHeight = HeaderHeight + 12.0f + 2.0f * (RowHeight + RowSpacing) + 10.0f;
-	const float ListHeight = minimum(Context.m_NumPlayers * (RowHeight + RowSpacing), MaxListHeight);
+	const float ListHeight = std::min(Context.m_NumPlayers * (RowHeight + RowSpacing), MaxListHeight);
 	const float MenuHeight = FixedHeight + ListHeight + 4.0f;
 
 	// 前缀在聊天自己的 300 高坐标系里，弹层要锚到 UI 屏幕坐标。
-	const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(maximum(1, Graphics()->WindowWidth()), maximum(1, Graphics()->WindowHeight()))};
+	const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(std::max(1, Graphics()->WindowWidth()), std::max(1, Graphics()->WindowHeight()))};
 	const CUIRect Anchor = Viewport.ToUi(m_InputPrefixRect, *Ui()->Screen());
 	Ui()->DoPopupMenu(&m_TargetPopupContext, Anchor.x, Anchor.y, MenuWidth, MenuHeight, &m_TargetPopupContext, PopupChatTargetMenu);
 }
@@ -2610,7 +2610,7 @@ static void CleanupOldChatLogs(IStorage *pStorage, const char *pToday, int KeepD
 
 	SChatLogCleanupData Data;
 	Data.m_pStorage = pStorage;
-	Data.m_CutoffDate = TodayDate - (time_t)maximum(KeepDays - 1, 0) * 24 * 60 * 60;
+	Data.m_CutoffDate = TodayDate - (time_t)std::max(KeepDays - 1, 0) * 24 * 60 * 60;
 	pStorage->ListDirectory(IStorage::TYPE_SAVE, QM_CHAT_LOG_DIR, ChatLogCleanupCallback, &Data);
 	LastCleanupDate = pToday;
 }
@@ -3684,7 +3684,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			if(RenderChatEmoji)
 			{
 				const SQmChatEmojiCursorLayout EmojiLayout = LayoutQmChatEmoji(AppendCursor, QmChatEmojiChatDisplaySize(FontSize));
-				Line.m_Layout.m_Height = maximum(AppendCursor.Height(), EmojiLayout.m_RequiredHeight + 2.0f * TitleBobPadding) + RealMsgPaddingY;
+				Line.m_Layout.m_Height = std::max(AppendCursor.Height(), EmojiLayout.m_RequiredHeight + 2.0f * TitleBobPadding) + RealMsgPaddingY;
 			}
 			else if(pTranslatedText || pTranslatedError)
 			{
@@ -3928,7 +3928,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 				TextRender()->CreateOrAppendTextContainer(BodyContainer, &SecondaryCursor, "]");
 			}
 			AppendCursor = std::move(SecondaryCursor);
-			AppendCursor.m_LongestLineWidth = maximum(OriginalWidth, AppendCursor.m_LongestLineWidth);
+			AppendCursor.m_LongestLineWidth = std::max(OriginalWidth, AppendCursor.m_LongestLineWidth);
 			TextRender()->TextColor(Color);
 		}
 		else
@@ -3945,9 +3945,9 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			}
 			else
 			{
-				FullWidth += maximum(LineCursor.m_LongestLineWidth, AppendCursor.m_LongestLineWidth);
+				FullWidth += std::max(LineCursor.m_LongestLineWidth, AppendCursor.m_LongestLineWidth);
 			}
-			Line.m_ContentWidth = maximum(0.0f, FullWidth);
+			Line.m_ContentWidth = std::max(0.0f, FullWidth);
 			if(!g_Config.m_ClChatOld)
 			{
 				// 消息气泡：单行取整行高一半 → 完整胶囊，多行保持圆角矩形（圆角比旧的一档大）。
@@ -4075,7 +4075,7 @@ void CChat::OnRender()
 	// 若按当帧内容包围盒上报，消息一多一少整块就会被重新锚定到保存位置，
 	// 实机里最后一条消息永远贴着那个点，改行内留白也看不出变化。
 	const float ChatElementBottom = 300.0f - (g_Config.m_QmStatusBar ? g_Config.m_QmStatusBarHeight : 0.0f);
-	CUIRect ChatElementRect{ChatRect.x, CHAT_HEIGHT_MIN, ChatRect.w, maximum(0.0f, ChatElementBottom - CHAT_HEIGHT_MIN)};
+	CUIRect ChatElementRect{ChatRect.x, CHAT_HEIGHT_MIN, ChatRect.w, std::max(0.0f, ChatElementBottom - CHAT_HEIGHT_MIN)};
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::Chat, ChatRect);
 	float MapX0, MapY0, MapX1, MapY1;
 	Graphics()->GetScreen(&MapX0, &MapY0, &MapX1, &MapY1);
@@ -4126,7 +4126,7 @@ void CChat::OnRender()
 	if(InputActive || HudEditorPreview)
 	{
 		const SQmChatInputLayout InputLayout = QmChatResolveInputLayout(x, y, InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
-		ChatContentRight = maximum(ChatContentRight, InputLayout.m_TextStartX + InputPrefixWidth);
+		ChatContentRight = std::max(ChatContentRight, InputLayout.m_TextStartX + InputPrefixWidth);
 
 		// render chat input
 		CTextCursor InputCursor;
@@ -4146,7 +4146,7 @@ void CChat::OnRender()
 			CUIRect TargetChip = {ModeChip.x + ModeChip.w + 2.0f, ChipY, InputChannelChipWidth, ChipHeight};
 			ModeChip.Draw(ui_token::color::SURFACE_GLASS, IGraphics::CORNER_ALL, 4.0f);
 			TargetChip.Draw(ui_token::color::SURFACE_GLASS, IGraphics::CORNER_ALL, 4.0f);
-			Ui()->DoLabel(&TargetChip, FontIcons::FONT_ICON_CHEVRON_DOWN, minimum(9.0f, InputCursor.m_FontSize), TEXTALIGN_MC);
+			Ui()->DoLabel(&TargetChip, FontIcons::FONT_ICON_CHEVRON_DOWN, std::min(9.0f, InputCursor.m_FontSize), TEXTALIGN_MC);
 			// 两个按钮之间留出间隔，正文从按钮区右端开始。
 			InputCursor.m_X = InputLayout.m_TextStartX + InputPrefixWidth;
 		}
@@ -4155,10 +4155,10 @@ void CChat::OnRender()
 
 		const float MessageMaxWidth = InputLayout.m_MessageMaxWidth;
 		const float InputContentHeight = 2.25f * InputCursor.m_FontSize;
-		const float InputClipPaddingTop = maximum(1.0f, InputCursor.m_FontSize * 0.18f);
-		const float InputClipPaddingBottom = maximum(1.0f, InputCursor.m_FontSize * 0.10f);
-		const float InputClipPaddingX = maximum(1.0f, InputCursor.m_FontSize * 0.18f);
-		const float InputClipPaddingRight = minimum(InputClipPaddingX, QM_CHAT_TRANSLATE_BUTTON_GAP - 1.0f);
+		const float InputClipPaddingTop = std::max(1.0f, InputCursor.m_FontSize * 0.18f);
+		const float InputClipPaddingBottom = std::max(1.0f, InputCursor.m_FontSize * 0.10f);
+		const float InputClipPaddingX = std::max(1.0f, InputCursor.m_FontSize * 0.18f);
+		const float InputClipPaddingRight = std::min(InputClipPaddingX, QM_CHAT_TRANSLATE_BUTTON_GAP - 1.0f);
 		const CUIRect InputContentRect = {InputCursor.m_X, InputCursor.m_Y, MessageMaxWidth, InputContentHeight};
 		const CUIRect InputClippingRect = {InputContentRect.x - InputClipPaddingX, InputContentRect.y - InputClipPaddingTop, InputContentRect.w + InputClipPaddingX + InputClipPaddingRight, InputContentRect.h + InputClipPaddingTop + InputClipPaddingBottom};
 		InputBlockRect = {x, InputContentRect.y, InputLineWidth, InputContentRect.h};
@@ -4168,7 +4168,7 @@ void CChat::OnRender()
 		// 两个按钮只在手机端存在：桌面保留「全体: 」整块前缀，不能留下隐形热区。
 		if(MobileChannelChips)
 		{
-			m_InputModeRect = {InputLayout.m_TextStartX - 2.0f, InputContentRect.y, maximum(1.0f, InputModeLabelWidth + 4.0f), InputContentRect.h};
+			m_InputModeRect = {InputLayout.m_TextStartX - 2.0f, InputContentRect.y, std::max(1.0f, InputModeLabelWidth + 4.0f), InputContentRect.h};
 			m_InputTargetRect = {m_InputModeRect.x + m_InputModeRect.w + 2.0f, InputContentRect.y, InputChannelChipWidth, InputContentRect.h};
 		}
 		else
@@ -4176,8 +4176,8 @@ void CChat::OnRender()
 			m_InputModeRect = {};
 			m_InputTargetRect = {};
 		}
-		m_InputPrefixRect = {InputLayout.m_TextStartX, InputContentRect.y, maximum(1.0f, InputPrefixWidth), InputContentRect.h};
-		m_InputTextRect = {InputContentRect.x, InputContentRect.y, maximum(1.0f, x + InputLineWidth - InputContentRect.x), InputContentRect.h};
+		m_InputPrefixRect = {InputLayout.m_TextStartX, InputContentRect.y, std::max(1.0f, InputPrefixWidth), InputContentRect.h};
+		m_InputTextRect = {InputContentRect.x, InputContentRect.y, std::max(1.0f, x + InputLineWidth - InputContentRect.x), InputContentRect.h};
 
 		// 触摸点输入行：正文区移动光标并拉起软键盘；前缀打开发送对象；松手补一次软键盘。
 		// 聊天输入是自绘的，不像 DoEditBox 会自动维护鼠标选择状态，这里补齐同样的流程。
@@ -4336,7 +4336,7 @@ void CChat::OnRender()
 		if(!CommandGhost.empty())
 		{
 			const vec2 CaretPosition = m_Input.GetCaretPosition();
-			const float RemainingWidth = maximum(0.0f, InputContentRect.x + MessageMaxWidth - CaretPosition.x);
+			const float RemainingWidth = std::max(0.0f, InputContentRect.x + MessageMaxWidth - CaretPosition.x);
 			if(RemainingWidth > 1.0f)
 			{
 				CTextCursor GhostCursor;
@@ -4403,7 +4403,7 @@ void CChat::OnRender()
 		if(HasCommandPreview)
 		{
 			CTextCursor PreviewCursor;
-			const float PreviewY = InputContentRect.y + minimum(BoundingBox.m_H, InputContentRect.h) + 2.0f;
+			const float PreviewY = InputContentRect.y + std::min(BoundingBox.m_H, InputContentRect.h) + 2.0f;
 			PreviewCursor.SetPosition(vec2(InputContentRect.x, PreviewY));
 			PreviewCursor.m_FontSize = CommandPreviewFontSize;
 			PreviewCursor.m_LineWidth = MessageMaxWidth;
@@ -4426,7 +4426,7 @@ void CChat::OnRender()
 		if(CanShowCompletionHuds)
 		{
 			const vec2 CaretPosition = m_Input.GetCaretPosition();
-			RenderCommandHud(CaretPosition.x, CaretPosition.y - ui_token::chat::emoji_hud::ANCHOR_GAP, minimum(InputLineWidth, ChatRect.w - x), ScaledFontSize, ChatRect, HudEditorScope.m_Applied ? HudEditorScope.m_TargetRect : ChatRect);
+			RenderCommandHud(CaretPosition.x, CaretPosition.y - ui_token::chat::emoji_hud::ANCHOR_GAP, std::min(InputLineWidth, ChatRect.w - x), ScaledFontSize, ChatRect, HudEditorScope.m_Applied ? HudEditorScope.m_TargetRect : ChatRect);
 		}
 	}
 	else
@@ -4484,7 +4484,7 @@ void CChat::OnRender()
 	{
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		ChatPixelSize = (ScreenY1 - ScreenY0) / maximum(1, Graphics()->ScreenHeight());
+		ChatPixelSize = (ScreenY1 - ScreenY0) / std::max(1, Graphics()->ScreenHeight());
 		ExtraLineSpacing = (float)g_Config.m_QmChatLineSpacing * ChatPixelSize;
 	}
 
@@ -4492,7 +4492,7 @@ void CChat::OnRender()
 	const vec2 CommandHudMousePos = GetChatMousePos();
 	const bool InsideCommandHud = m_CommandHud.Contains(CommandHudMousePos.x, CommandHudMousePos.y) || m_EmojiHud.Contains(CommandHudMousePos.x, CommandHudMousePos.y);
 	const bool CommandHudPressed = m_CommandHud.IsPressed() || m_EmojiHud.IsPressed();
-	const float HistoryHeight = maximum(0.0f, HistoryBottom - HeightLimit);
+	const float HistoryHeight = std::max(0.0f, HistoryBottom - HeightLimit);
 	// 历史内容尺寸一到手就分成两把尺子：
 	//   行数 → 滚轮推进、行号夹取、滑块进度（0 = 顶部/最旧）；
 	//   总高度 → 滑块长度。消息会换行，"条数"并不等于"高度"，用条数算比例会把
@@ -4502,8 +4502,8 @@ void CChat::OnRender()
 	const float HistoryContentHeight = HistoryExtent.m_Height;
 	// 可见容量按最旧一侧的实际行高量出：把末尾几条高消息算进来，
 	// 才能保证滚动上限真正覆盖到最旧一条，而不是用默认行高少算一条。
-	const int VisibleLineCapacity = maximum(1, HistoryExtent.m_FittingLines);
-	const int MaxScroll = maximum(0, TotalVisibleLines - VisibleLineCapacity);
+	const int VisibleLineCapacity = std::max(1, HistoryExtent.m_FittingLines);
+	const int MaxScroll = std::max(0, TotalVisibleLines - VisibleLineCapacity);
 	// 聊天历史的滚动偏移单位是"行"：视口 = 可显示行数、内容 = 总行数，推进一律交给
 	// 公共滚动实现（QmScroll 的 CQmScrollState）：滚轮走弹簧/平滑档，拖动直接跟手，
 	// 松手后由同一条越界回弹把偏移收回合法范围。聊天不再自己按整数行瞬时跳。
@@ -4772,9 +4772,9 @@ void CChat::OnRender()
 		if(AnimAlpha <= 0.001f)
 			continue;
 
-		const float RenderScale = maximum(0.0f, Line.m_Presentation.m_RenderScale);
+		const float RenderScale = std::max(0.0f, Line.m_Presentation.m_RenderScale);
 		const float RenderedContentWidth = Line.m_ContentWidth * RenderScale;
-		ChatContentRight = maximum(ChatContentRight, x + AnimOffsetX + RenderedContentWidth);
+		ChatContentRight = std::max(ChatContentRight, x + AnimOffsetX + RenderedContentWidth);
 		const CUIRect RenderedTextRect = {x + AnimOffsetX, RenderY, RenderedContentWidth, LineHeight * RenderScale};
 		const bool MouseInsideLine = HistoryClipRect.Inside(MousePos) && IsChatLineHit(RenderedTextRect, MousePos);
 		if(CopyClickReleased && MouseInsideLine)
@@ -4979,7 +4979,7 @@ void CChat::OnRender()
 		// 最后一行底部同样停在输入行上沿，改行距时编辑器不会和实机错位。
 		// 正文可用宽度与真实消息同一条换算，长句在这里也必须换行，
 		// 不能画成一条冲出聊天气泡和蓝框的长线。
-		const float PreviewTextMaxWidth = maximum(1.0f, ChatRect.w - x - RealMsgPaddingX * 2.0f - (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
+		const float PreviewTextMaxWidth = std::max(1.0f, ChatRect.w - x - RealMsgPaddingX * 2.0f - (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
 		float PreviewCursorY = PreviewBottom;
 		for(int PreviewIndex = 0; PreviewIndex < (int)std::size(s_aPreviewLines) && PreviewCursorY > CHAT_HEIGHT_MIN; ++PreviewIndex)
 		{
@@ -4989,12 +4989,12 @@ void CChat::OnRender()
 			char aPreviewText[256];
 			str_format(aPreviewText, sizeof(aPreviewText), "%s: %s", Line.m_pPrefix, Line.m_pMessage);
 			const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize(), aPreviewText, -1, PreviewTextMaxWidth);
-			const float LineHeight = maximum(RowHeight, TextBox.m_H + RealMsgPaddingY);
+			const float LineHeight = std::max(RowHeight, TextBox.m_H + RealMsgPaddingY);
 			const float PreviewY = PreviewCursorY - LineHeight;
 			if(PreviewY < CHAT_HEIGHT_MIN)
 				break;
-			const float PreviewWidth = minimum(ChatRect.w - x, TextBox.m_W + RealMsgPaddingX * 1.5f + (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
-			ChatContentRight = maximum(ChatContentRight, x + PreviewWidth);
+			const float PreviewWidth = std::min(ChatRect.w - x, TextBox.m_W + RealMsgPaddingX * 1.5f + (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
+			ChatContentRight = std::max(ChatContentRight, x + PreviewWidth);
 
 			if(!g_Config.m_ClChatOld)
 			{
@@ -5018,7 +5018,7 @@ void CChat::OnRender()
 
 		// 实机只有在输入框打开、历史超过视口时才画滚动条；编辑器要预览的就是那个状态，
 		// 所以给一份固定几何（内容高度按视口两倍，停在最新一条），左右跟随配置。
-		const float PreviewHistoryHeight = maximum(0.0f, PreviewBottom - CHAT_HEIGHT_MIN);
+		const float PreviewHistoryHeight = std::max(0.0f, PreviewBottom - CHAT_HEIGHT_MIN);
 		const SQmChatScrollbarFrame PreviewScrollbar = QmResolveChatScrollbarFrame(ChatRect, CHAT_HEIGHT_MIN, PreviewHistoryHeight, PreviewHistoryHeight * 2.0f, 1.0f, ChatScrollbarOnRight);
 		if(ChatScrollbarEnabled && PreviewScrollbar.m_Visible)
 			QmDrawChatScrollbar(Ui(), PreviewScrollbar.m_Rail, PreviewScrollbar.m_Thumb, false);
@@ -5311,7 +5311,7 @@ vec2 CChat::GetChatMousePos() const
 {
 	const float Height = 300.0f;
 	const float Width = Height * Graphics()->ScreenAspect();
-	const vec2 WindowSize(maximum(1.0f, (float)Graphics()->WindowWidth()), maximum(1.0f, (float)Graphics()->WindowHeight()));
+	const vec2 WindowSize(std::max(1.0f, (float)Graphics()->WindowWidth()), std::max(1.0f, (float)Graphics()->WindowHeight()));
 	const vec2 UiMousePos = Ui()->UpdatedMousePos() * vec2(Ui()->Screen()->w, Ui()->Screen()->h) / WindowSize;
 	const vec2 UiToChatScale(Width / Ui()->Screen()->w, Height / Ui()->Screen()->h);
 	return UiMousePos * UiToChatScale;
@@ -5321,14 +5321,14 @@ vec2 CChat::GetChatLocalMousePos() const
 {
 	if(m_ChatInputMapRect.w <= 0.0f || m_ChatInputMapRect.h <= 0.0f)
 		return GetChatMousePos();
-	const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(maximum(1, Graphics()->WindowWidth()), maximum(1, Graphics()->WindowHeight()))};
+	const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(std::max(1, Graphics()->WindowWidth()), std::max(1, Graphics()->WindowHeight()))};
 	return Viewport.ToLocal(Ui()->UpdatedMousePos());
 }
 
 vec2 CChat::GetUiMousePos() const
 {
 	const CUIRect *pScreen = Ui()->Screen();
-	const vec2 WindowSize(maximum(1.0f, (float)Graphics()->WindowWidth()), maximum(1.0f, (float)Graphics()->WindowHeight()));
+	const vec2 WindowSize(std::max(1.0f, (float)Graphics()->WindowWidth()), std::max(1.0f, (float)Graphics()->WindowHeight()));
 	return vec2(pScreen->x, pScreen->y) + Ui()->UpdatedMousePos() * vec2(pScreen->w, pScreen->h) / WindowSize;
 }
 
@@ -5356,7 +5356,7 @@ void CChat::RenderInputButton(const CUIRect &ButtonRect, bool Emoji)
 	const bool IsEnabled = Emoji ? IsOpen : m_TranslateButton.m_AutoTranslateEnabled;
 
 	// 圆形图标按钮：按钮区本身就是正方形（宽高都取输入行行高），按胶囊档绘制即正圆。
-	const float Diameter = minimum(ButtonRect.w, ButtonRect.h);
+	const float Diameter = std::min(ButtonRect.w, ButtonRect.h);
 	const CUIRect Circle{ButtonRect.x + (ButtonRect.w - Diameter) * 0.5f, ButtonRect.y + (ButtonRect.h - Diameter) * 0.5f, Diameter, Diameter};
 	// 描边与图标都由同一个直径按 token 派生：描边只占直径的零头（细勾边），
 	// 图标墨迹接近内圈，不会再出现「粗框套小点」。
@@ -5401,7 +5401,7 @@ void CChat::RenderInputButton(const CUIRect &ButtonRect, bool Emoji)
 	{
 		const char *pTooltip = Emoji ? (IsOpen ? Localize("Close") : Localize("Emoticons")) : IsEnabled ? Localize("Right-click to disable auto-translate") :
 														  Localize("Right-click to enable auto-translate");
-		const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(maximum(1, Graphics()->WindowWidth()), maximum(1, Graphics()->WindowHeight()))};
+		const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(std::max(1, Graphics()->WindowWidth()), std::max(1, Graphics()->WindowHeight()))};
 		const CUIRect TooltipRect = Viewport.ToUi(ButtonRect, *Ui()->Screen());
 		GameClient()->m_Tooltips.DoToolTipForRect(Emoji ? static_cast<const void *>(&m_EmojiButtonRect) : static_cast<const void *>(&m_TranslateButton), &TooltipRect, pTooltip);
 	}
@@ -5462,7 +5462,7 @@ void CChat::OpenLanguageMenu()
 	m_TouchTargetPressed = false;
 	// 翻译二级菜单是纯触控操作：弹出时必须收掉软键盘，否则菜单被键盘顶掉一半。
 	Input()->StopTextInput();
-	const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(maximum(1, Graphics()->WindowWidth()), maximum(1, Graphics()->WindowHeight()))};
+	const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(std::max(1, Graphics()->WindowWidth()), std::max(1, Graphics()->WindowHeight()))};
 	const CUIRect Button = Viewport.ToUi({m_TranslateButton.m_X, m_TranslateButton.m_Y, m_TranslateButton.m_W, m_TranslateButton.m_H}, *Ui()->Screen());
 	m_LanguagePopupContext.Open(Ui(), vec2(Button.x + Button.w, Button.y), GameClient());
 }

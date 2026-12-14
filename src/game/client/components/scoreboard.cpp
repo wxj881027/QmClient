@@ -172,10 +172,10 @@ namespace
 		if(VisibleRows > 1)
 		{
 			const float Window = Style == 2 ? SCOREBOARD_TEXT_ENTRY_WINDOW_SLOW_SEC : SCOREBOARD_TEXT_ENTRY_WINDOW_SEC;
-			Step = minimum(Step, Window / (float)(VisibleRows - 1));
+			Step = std::min(Step, Window / (float)(VisibleRows - 1));
 		}
 		// 尾部区块的序号远大于行数：夹到行数上，正好拖在最后一行之后一步。
-		const int EffIndex = VisibleRows > 0 ? minimum(Index, VisibleRows) : Index;
+		const int EffIndex = VisibleRows > 0 ? std::min(Index, VisibleRows) : Index;
 		const float Local = ElapsedSec - (float)EffIndex * Step;
 		const float Fade = std::clamp(Local / ui_token::motion::LIST_ENTRY_FADE.m_DurationSec, 0.0f, 1.0f);
 		return Fade * Fade * (3.0f - 2.0f * Fade);
@@ -604,7 +604,7 @@ void CScoreboard::RenderTitle(CUIRect TitleLabel, int Team, const char *pTitle, 
 			const float MaxWidth = 300.0f;
 			const float Margin = 5.0f;
 			const char *pDescription = GameClient()->m_aMapDescription;
-			const float TextWidth = minimum(std::ceil(TextRender()->TextWidth(m_MapTitlePopupContext.m_FontSize, pDescription) + 0.5f), MaxWidth);
+			const float TextWidth = std::min(std::ceil(TextRender()->TextWidth(m_MapTitlePopupContext.m_FontSize, pDescription) + 0.5f), MaxWidth);
 			float TextHeight = 0.0f;
 			STextSizeProperties TextSizeProps{};
 			TextSizeProps.m_pHeight = &TextHeight;
@@ -784,8 +784,8 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	CTextCursor Cursor;
 	Cursor.SetPosition(vec2(0.0f, 0.0f));
 	Cursor.m_FontSize = 11.0f;
-	Cursor.m_LineWidth = maximum(0.0f, Area.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
-	Cursor.m_MaxLines = maximum(1, round_truncate(AvailableHeight / Cursor.m_FontSize));
+	Cursor.m_LineWidth = std::max(0.0f, Area.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
+	Cursor.m_MaxLines = std::max(1, round_truncate(AvailableHeight / Cursor.m_FontSize));
 
 	int RemainingSpectators = 0;
 	for(const CNetObj_PlayerInfo *pInfo : GameClient()->m_Snap.m_apInfoByName)
@@ -879,7 +879,7 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	const float PanelHeight = QmScoreboardSpectatorPanelHeight(AvailableHeight, MeasureCursor.m_LineCount, Cursor.m_MaxLines, Cursor.m_FontSize, 10.0f);
 	// 单行时宽度收到文字实测宽度；折行说明内容本来就撑满，保持整宽。
 	const float PanelWidth = MeasureCursor.m_LineCount <= 1 ?
-					 minimum(Area.w, MeasureCursor.m_LongestLineWidth + 2.0f * SCOREBOARD_FOOTER_PAD_X + 4.0f) :
+					 std::min(Area.w, MeasureCursor.m_LongestLineWidth + 2.0f * SCOREBOARD_FOOTER_PAD_X + 4.0f) :
 					 Area.w;
 	const CUIRect SpectatorPanel = QmScoreboardFooterBlock(Area, CursorY, PanelWidth, PanelHeight, Gap);
 	if(SpectatorPanel.w <= 0.0f)
@@ -889,9 +889,9 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	// 水平单独用 PAD_X，行宽测量时也是同一个值。
 	CUIRect SpectatorList = SpectatorPanel;
 	SpectatorList.y += 5.0f;
-	SpectatorList.h = maximum(0.0f, SpectatorList.h - 10.0f);
+	SpectatorList.h = std::max(0.0f, SpectatorList.h - 10.0f);
 	SpectatorList.x += SCOREBOARD_FOOTER_PAD_X;
-	SpectatorList.w = maximum(0.0f, SpectatorList.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
+	SpectatorList.w = std::max(0.0f, SpectatorList.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
 	Cursor.SetPosition(SpectatorList.TopLeft());
 	Cursor.m_LineWidth = SpectatorList.w;
 
@@ -982,7 +982,7 @@ void CScoreboard::RenderFooter(CUIRect Footer)
 			}
 			CUIRect Label = MediaBar;
 			Label.x = Cover.x + Cover.w + SCOREBOARD_MEDIA_COVER_GAP;
-			Label.w = maximum(0.0f, MediaBar.x + MediaBar.w - SCOREBOARD_FOOTER_PAD_X - Label.x);
+			Label.w = std::max(0.0f, MediaBar.x + MediaBar.w - SCOREBOARD_FOOTER_PAD_X - Label.x);
 			TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ContentAlpha));
 			TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(ContentAlpha));
 			SLabelProperties Props;
@@ -1015,8 +1015,8 @@ void CScoreboard::RenderCursorHint(CUIRect Hint, const char *pHint, const char *
 	Hint.Draw(ScoreboardUiColorSurface(ContentAlpha), IGraphics::CORNER_ALL, SCOREBOARD_PANEL_RADIUS);
 	CUIRect Content, Label, Key;
 	Hint.VMargin(SCOREBOARD_FOOTER_PAD_X, &Content);
-	const float Gap = minimum(ui_token::spacing::XS, Content.w);
-	const float ChipWidth = minimum(KeyWidth, (Content.w - Gap) * 0.65f);
+	const float Gap = std::min(ui_token::spacing::XS, Content.w);
+	const float ChipWidth = std::min(KeyWidth, (Content.w - Gap) * 0.65f);
 	if(Bound)
 	{
 		Content.VSplitRight(ChipWidth, &Label, &Key);
@@ -1243,7 +1243,7 @@ void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
 	const float BodyFontSize = 9.0f;
 	const float Padding = 6.0f;
 	const float InnerGap = 2.0f;
-	const float InfoTextWidth = maximum(TextRender()->TextWidth(TitleFontSize, pTitle), TextRender()->TextWidth(BodyFontSize, pDescription));
+	const float InfoTextWidth = std::max(TextRender()->TextWidth(TitleFontSize, pTitle), TextRender()->TextWidth(BodyFontSize, pDescription));
 	const float InfoWidth = std::clamp(InfoTextWidth + Padding * 2.0f, 170.0f, 360.0f);
 	const float InfoHeight = Padding * 2.0f + TitleFontSize + InnerGap + BodyFontSize + 2.0f;
 
@@ -1441,7 +1441,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	const CUIRect PlayerRows = ScoreboardPlayerRowsRect(Scoreboard, SCOREBOARD_HEADLINE_FONT_SIZE * 2.0f);
 	// 按原分列容量规划密度，短末列不能因实际人数少而放大字号。
 	const float TeamBottomPadding = EndRow > FirstRow ? QmScoreboardTeamBottomPadding(Plan.m_aRows[EndRow - 1].m_DDTeam) : 0.0f;
-	const SQmScoreboardRowMetrics RowMetrics = QmScoreboardRowMetrics(maximum(0.0f, PlayerRows.h - TeamBottomPadding), NumPlayers, NumTeamLabels, NumTeamModeLabels, Scroll);
+	const SQmScoreboardRowMetrics RowMetrics = QmScoreboardRowMetrics(std::max(0.0f, PlayerRows.h - TeamBottomPadding), NumPlayers, NumTeamLabels, NumTeamModeLabels, Scroll);
 	const float LineHeight = RowMetrics.m_LineHeight;
 	const float TeeSizeMod = RowMetrics.m_TeeSizeMod;
 	const float Spacing = RowMetrics.m_Spacing;
@@ -1449,7 +1449,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	const float FontSize = RowMetrics.m_FontSize;
 	// 练习/锁队图标随行字号等比缩小：固定 12px 在人多压缩行高时会比队伍标签文字还大。
 	// 基准场景（FontSize=12）下正好等于 SCOREBOARD_TEAM_MODE_ICON_SIZE，行为不变。
-	const float TeamModeIconSize = minimum(SCOREBOARD_TEAM_MODE_ICON_SIZE, FontSize);
+	const float TeamModeIconSize = std::min(SCOREBOARD_TEAM_MODE_ICON_SIZE, FontSize);
 
 	// 表头固定，玩家区域使用与服务器列表相同的连续坐标滚动。
 	CUIRect ScrollViewport = PlayerRows;
@@ -1483,7 +1483,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 
 	const SScoreboardRowRenderDetail RowDetail = ResolveScoreboardRowRenderDetail();
 	const bool ShowClientBrand = RowDetail.m_ShowClientBrand && g_Config.m_QmClientShowBadge;
-	const float ClientBrandLength = ShowClientBrand ? maximum(TextRender()->TextWidth(FontSize, "Qm"), TextRender()->TextWidth(FontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
+	const float ClientBrandLength = ShowClientBrand ? std::max(TextRender()->TextWidth(FontSize, "Qm"), TextRender()->TextWidth(FontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
 	const float ClientBrandOffset = Scoreboard.x + QmScoreboardRowInsetX;
 	const float ScoreOffset = ClientBrandOffset + ClientBrandLength;
 	const bool MillisecondScore = GameClient()->m_Snap.m_ScoreMode.UseFinishFields(GameClient()->m_ReceivedDDNetPlayer, GameClient()->m_ReceivedDDNetPlayerFinishTimes);
@@ -1505,7 +1505,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		ScoreLength = QmScoreboardTimeColumnWidth(ScoreLength, MinutesLength, MillisLength, TrueMilliseconds);
 	}
 	const float ScoreLabelWidth = TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, pScore);
-	ScoreLength = maximum(ScoreLength, ScoreLabelWidth);
+	ScoreLength = std::max(ScoreLength, ScoreLabelWidth);
 	const float StatsLength = State.m_StatsLength;
 	const float StatsOffset = ScoreOffset + ScoreLength + ui_token::spacing::SM;
 	const float TeeOffset = ShowStatistics ? StatsOffset + StatsLength + ui_token::spacing::SM : StatsOffset;
@@ -1547,7 +1547,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		float LabelWidth = ClanHeaderWidth;
 		if(LabelWidth > ClanLength)
 			LabelWidth = TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, pClanLabel, -1, ClanLength, MiddleTextFlags);
-		const float LabelInset = maximum(0.0f, (ClanLength - LabelWidth) * 0.5f);
+		const float LabelInset = std::max(0.0f, (ClanLength - LabelWidth) * 0.5f);
 		CTextCursor Cursor;
 		Cursor.SetPosition(vec2(ClanOffset + LabelInset, HeadlineY));
 		Cursor.m_FontSize = SCOREBOARD_HEADLINE_FONT_SIZE;
@@ -1695,9 +1695,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			CUIRect CardButton = Row;
 			if(MobileRow)
 			{
-				const float CardButtonWidth = minimum(LineHeight, Row.w * 0.5f);
+				const float CardButtonWidth = std::min(LineHeight, Row.w * 0.5f);
 				RowHit.VSplitRight(CardButtonWidth, &RowHit, &CardButton);
-				CardButton.HMargin(minimum(2.0f, CardButton.h * 0.2f), &CardButton);
+				CardButton.HMargin(std::min(2.0f, CardButton.h * 0.2f), &CardButton);
 			}
 
 			const int ButtonResult = Ui()->DoButtonLogic(&ClientData, 0, &RowHit, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT);
@@ -1717,7 +1717,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 				const bool CardActive = Ui()->IsPopupOpen(&m_ScoreboardPopupContext) && m_ScoreboardPopupContext.m_ClientId == ClientId;
 				CardButton.Draw(HoveredCard || CardActive ? ScoreboardDecorationColor(ui_token::color::TINT_HUD_CARD_ACTIVE.WithMultipliedAlpha(ItemAlpha)) : ScoreboardDecorationColor(ui_token::color::TINT_HUD_CARD.WithMultipliedAlpha(ItemAlpha)), IGraphics::CORNER_ALL, RoundRadius);
 				TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ItemAlpha));
-				Ui()->DoLabel(&CardButton, FontIcons::FONT_ICON_ELLIPSIS, minimum(LineHeight * 0.7f, 10.0f), TEXTALIGN_MC);
+				Ui()->DoLabel(&CardButton, FontIcons::FONT_ICON_ELLIPSIS, std::min(LineHeight * 0.7f, 10.0f), TEXTALIGN_MC);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				if(Ui()->DoButtonLogic(&m_aRowCardButtons[ClientId], 0, &CardButton, BUTTONFLAG_LEFT) && !m_MobileRowDragScroll)
 					OpenCard = true;
@@ -1786,7 +1786,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		{
 			const char *pClientBrandLabel = ClientBrandPrefix(ClientBrand);
 			const float ClientBrandWidth = TextRender()->TextWidth(FontSize, pClientBrandLabel);
-			const float ClientBrandX = ClientBrandOffset + maximum(0.0f, ClientBrandLength - CLIENT_BRAND_LABEL_GAP - ClientBrandWidth) / 2.0f;
+			const float ClientBrandX = ClientBrandOffset + std::max(0.0f, ClientBrandLength - CLIENT_BRAND_LABEL_GAP - ClientBrandWidth) / 2.0f;
 			TextRender()->TextColor(ClientBrandScoreboardColor(ClientBrand, ItemAlpha));
 			TextRender()->Text(ClientBrandX, TextY, FontSize, pClientBrandLabel);
 			TextRender()->TextColor(TextColor);
@@ -1840,7 +1840,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			{
 				const float ValueWidth = TextRender()->TextWidth(FontSize, aPointsValue);
 				const float ValueFontSize = ValueWidth > StatsLength ? FontSize * StatsLength / ValueWidth : FontSize;
-				TextRender()->Text(StatsOffset + StatsLength - minimum(ValueWidth, StatsLength), Row.y + (Row.h - ValueFontSize) / 2.0f, ValueFontSize, aPointsValue);
+				TextRender()->Text(StatsOffset + StatsLength - std::min(ValueWidth, StatsLength), Row.y + (Row.h - ValueFontSize) / 2.0f, ValueFontSize, aPointsValue);
 			}
 		}
 
@@ -1983,7 +1983,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			if(HasWar)
 				TextRender()->TextColor(GameClient()->m_WarList.GetClanColor(ClientId).WithMultipliedAlpha(ItemAlpha));
 
-			const float ClanInset = maximum(0.0f, (ClanLength - TextRender()->TextWidth(FontSize, pClanName)) * 0.5f);
+			const float ClanInset = std::max(0.0f, (ClanLength - TextRender()->TextWidth(FontSize, pClanName)) * 0.5f);
 			CTextCursor Cursor;
 			Cursor.SetPosition(vec2(ClanOffset + ClanInset, TextY));
 			Cursor.m_FontSize = FontSize;
@@ -2092,12 +2092,12 @@ void CScoreboard::OnRender()
 		const bool RawAutoActive = IsAutoActive();
 		if(RawAutoActive)
 		{
-			m_AutoOnFrames = minimum(m_AutoOnFrames + 1, 2);
+			m_AutoOnFrames = std::min(m_AutoOnFrames + 1, 2);
 			m_AutoOffFrames = 0;
 		}
 		else
 		{
-			m_AutoOffFrames = minimum(m_AutoOffFrames + 1, 2);
+			m_AutoOffFrames = std::min(m_AutoOffFrames + 1, 2);
 			m_AutoOnFrames = 0;
 		}
 		if(m_AutoOnFrames >= 2)
@@ -2317,7 +2317,7 @@ void CScoreboard::OnRender()
 	BuildPlayerRowPlan(TEAM_RED, RedPlayerRows);
 	if(Teams)
 		BuildPlayerRowPlan(TEAM_BLUE, BluePlayerRows);
-	const int NumPlayers = Teams ? maximum(RedPlayerRows.m_Count, BluePlayerRows.m_Count) : RedPlayerRows.m_Count;
+	const int NumPlayers = Teams ? std::max(RedPlayerRows.m_Count, BluePlayerRows.m_Count) : RedPlayerRows.m_Count;
 	// 滚动模式：非队伍玩法且人数超过一屏时，固定行高只显示一列，滚轮查看其余玩家。
 	const bool ScrollMode = ScoreboardScrollModeEnabled(Teams, g_Config.m_QmScoreboardScroll, NumPlayers);
 	if(!ScrollMode)
@@ -2338,7 +2338,7 @@ void CScoreboard::OnRender()
 		else
 			RenderState.m_pStatsLabel = Localize("Points");
 		RenderState.m_StatsLabelWidth = TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, RenderState.m_pStatsLabel);
-		RenderState.m_StatsLength = maximum(TextRender()->TextWidth(BaseRowFontSize, "999999"), RenderState.m_StatsLabelWidth);
+		RenderState.m_StatsLength = std::max(TextRender()->TextWidth(BaseRowFontSize, "999999"), RenderState.m_StatsLabelWidth);
 		StatsExtraWidth = RenderState.m_StatsLength + ui_token::spacing::SM;
 	}
 
@@ -2347,9 +2347,9 @@ void CScoreboard::OnRender()
 	const bool HasMedia = GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState);
 	const float MaxScoreboardWidth = QmScoreboardMaxPanelWidth(Screen.w, !QmUiMobilePlatform(), HasMedia);
 	const int ScoreboardColumns = ScrollMode ? 1 : (Teams ? 2 : (NumPlayers <= 16 ? 1 : (NumPlayers <= 64 ? 2 : 3)));
-	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? maximum(TextRender()->TextWidth(BaseRowFontSize, "Qm"), TextRender()->TextWidth(BaseRowFontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
+	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? std::max(TextRender()->TextWidth(BaseRowFontSize, "Qm"), TextRender()->TextWidth(BaseRowFontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
 	const float BaseScoreboardWidth = QmScoreboardPanelBaseWidth(ScoreboardColumns, ClientBrandExtraWidth, StatsExtraWidth);
-	const float ScoreboardWidth = minimum(BaseScoreboardWidth, MaxScoreboardWidth);
+	const float ScoreboardWidth = std::min(BaseScoreboardWidth, MaxScoreboardWidth);
 	const float TitleHeight = 30.0f;
 
 	// 手机：面板顶到更高、整体加高，列表能看到更多行（桌面维持原高度）。
@@ -2421,7 +2421,7 @@ void CScoreboard::OnRender()
 	};
 	static CButtonContainer s_ScoreboardStatisticsButton;
 	const char *pStatisticsLabel = g_Config.m_QmScoreboardPlaytime ? Localize("Show points") : Localize("Show playtime");
-	const float StatisticsButtonWidth = QmScoreboardHeaderButtonWidth(maximum(TextRender()->TextWidth(SortButtonFontSize, Localize("Show points")), TextRender()->TextWidth(SortButtonFontSize, Localize("Show playtime"))));
+	const float StatisticsButtonWidth = QmScoreboardHeaderButtonWidth(std::max(TextRender()->TextWidth(SortButtonFontSize, Localize("Show points")), TextRender()->TextWidth(SortButtonFontSize, Localize("Show playtime"))));
 	auto &&DoStatisticsButton = [&](CUIRect Rect) {
 		if(DoHeaderButton(&s_ScoreboardStatisticsButton, pStatisticsLabel, Rect, ScoreboardUiColorSurface(1.0f, 0.18f), &g_Config.m_QmScoreboardPlaytime))
 		{
@@ -2890,7 +2890,7 @@ CUi::EPopupMenuFunctionResult CScoreboard::PopupScoreboard(void *pContext, CUIRe
 	{
 		const int ActionsNum = 6;
 		const float ActionSize = 25.0f;
-		const float ActionSpacing = minimum(17.5f, (View.w - (ActionsNum * ActionSize)) / (ActionsNum - 1));
+		const float ActionSpacing = std::min(17.5f, (View.w - (ActionsNum * ActionSize)) / (ActionsNum - 1));
 		const float ActionsWidth = ActionsNum * ActionSize + (ActionsNum - 1) * ActionSpacing;
 		int ActionCorners = IGraphics::CORNER_ALL;
 
@@ -2910,7 +2910,7 @@ CUi::EPopupMenuFunctionResult CScoreboard::PopupScoreboard(void *pContext, CUIRe
 			Container = CUiV2LegacyAdapter::ToCUIRect(vSectionChildren[1].m_Box);
 			View = CUiV2LegacyAdapter::ToCUIRect(vSectionChildren[2].m_Box);
 		}
-		Container.VMargin(maximum(0.0f, (Container.w - ActionsWidth) * 0.5f), &Container);
+		Container.VMargin(std::max(0.0f, (Container.w - ActionsWidth) * 0.5f), &Container);
 		CUiV2LayoutEngine LayoutEngine;
 		SUiStyle ActionRowStyle;
 		ActionRowStyle.m_Axis = EUiAxis::ROW;

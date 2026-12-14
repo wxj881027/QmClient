@@ -137,7 +137,7 @@ namespace
 
 void CEnvelope::Eval(float Time, ColorRGBA &Result, size_t Channels, bool Loop) const
 {
-	Channels = minimum<size_t>(Channels, GetChannels(), CEnvPoint::MAX_CHANNELS);
+	Channels = std::min<size_t>({Channels, static_cast<size_t>(GetChannels()), CEnvPoint::MAX_CHANNELS});
 	int64_t EndMillis = 0;
 	for(const auto &Point : m_vPoints)
 		EndMillis = std::max<int64_t>(EndMillis, Point.m_Time.GetInternal());
@@ -437,24 +437,24 @@ std::pair<float, float> CEnvelope::GetValueRange(int ChannelMask)
 				{
 					// value handle
 					const float v = fx2f(Point.m_aValues[c]);
-					Top = maximum(Top, v);
-					Bottom = minimum(Bottom, v);
+					Top = std::max(Top, v);
+					Bottom = std::min(Bottom, v);
 				}
 
 				if(NextPoint(PointIndex, c) >= 0 && Point.m_Curvetype == CURVETYPE_BEZIER)
 				{
 					// out-tangent handle
 					const float v = fx2f(Point.m_aValues[c] + Point.m_Bezier.m_aOutTangentDeltaY[c]);
-					Top = maximum(Top, v);
-					Bottom = minimum(Bottom, v);
+					Top = std::max(Top, v);
+					Bottom = std::min(Bottom, v);
 				}
 
 				if(PreviousPoint(PointIndex, c) >= 0 && m_vPoints[PreviousPoint(PointIndex, c)].m_Curvetype == CURVETYPE_BEZIER)
 				{
 					// in-tangent handle
 					const float v = fx2f(Point.m_aValues[c] + Point.m_Bezier.m_aInTangentDeltaY[c]);
-					Top = maximum(Top, v);
-					Bottom = minimum(Bottom, v);
+					Top = std::max(Top, v);
+					Bottom = std::min(Bottom, v);
 				}
 			}
 		}

@@ -101,7 +101,7 @@ std::optional<CDoor::SCollisionGeometry> CDoor::CalcCollisionGeometry(vec2 Pos, 
 		Geometry.m_Length = round_to_int(DirLength);
 	}
 	// 写入和清理都只采样 i < length - 1；检查同一浮点表达式的最后实际采样点。
-	const vec2 Last = Pos + Geometry.m_Direction * maximum(0, Geometry.m_Length - 2);
+	const vec2 Last = Pos + Geometry.m_Direction * std::max(0, Geometry.m_Length - 2);
 	if(!QmCollision::CanRoundPosition(Last))
 		return std::nullopt;
 	return Geometry;

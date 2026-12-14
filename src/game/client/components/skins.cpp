@@ -131,7 +131,7 @@ static int SettingsSkinDecodeJobWorkerBudget()
 #if defined(CONF_PLATFORM_EMSCRIPTEN)
 	return 4;
 #else
-	return maximum(1, std::max(4, (int)std::thread::hardware_concurrency()) - 2);
+	return std::max(1, std::max(4, (int)std::thread::hardware_concurrency()) - 2);
 #endif
 }
 
@@ -414,26 +414,26 @@ static float SettingsSkinTargetFrameMs()
 {
 	// 按实际生效的帧率给上传/收尾留余量：渲染上限与客户端更新上限取更严格的那个；
 	// 两者都未限制时才按 144Hz 估算，避免在 300/320Hz 下仍按 144Hz 的宽松预算做同步工作。
-	const int RenderRate = maximum(0, g_Config.m_GfxRefreshRate);
-	const int UpdateRate = maximum(0, g_Config.m_ClRefreshRate);
+	const int RenderRate = std::max(0, g_Config.m_GfxRefreshRate);
+	const int UpdateRate = std::max(0, g_Config.m_ClRefreshRate);
 	int EffectiveRate = 0;
 	if(RenderRate > 0 && UpdateRate > 0)
-		EffectiveRate = minimum(RenderRate, UpdateRate);
+		EffectiveRate = std::min(RenderRate, UpdateRate);
 	else
-		EffectiveRate = maximum(RenderRate, UpdateRate);
+		EffectiveRate = std::max(RenderRate, UpdateRate);
 	if(EffectiveRate <= 0)
 		EffectiveRate = 144;
-	return 1000.0f / (float)maximum(EffectiveRate, 30);
+	return 1000.0f / (float)std::max(EffectiveRate, 30);
 }
 
 // 准入与回收必须共用同一个驻留上限，否则会出现“按 512 准入、按 128 回收”。
 static int SettingsSkinEffectiveCountFuseLimit(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive, int LoadedLimit = -1)
 {
-	const int ConfiguredLimit = maximum(0, LoadedLimit >= 0 ? LoadedLimit : g_Config.m_ClSkinsLoadedMax);
+	const int ConfiguredLimit = std::max(0, LoadedLimit >= 0 ? LoadedLimit : g_Config.m_ClSkinsLoadedMax);
 	const size_t ResidencyLimit = TeeSettingsActive ?
 					      (size_t)ConfiguredLimit :
 					      SettingsSkinInactiveResidencyLimit((size_t)ConfiguredLimit);
-	return minimum(SettingsSkinSourceCountFuseLimit(Context, TeeSettingsActive, (int)ResidencyLimit), ConfiguredLimit);
+	return std::min(SettingsSkinSourceCountFuseLimit(Context, TeeSettingsActive, (int)ResidencyLimit), ConfiguredLimit);
 }
 
 [[maybe_unused]] static int SettingsSkinGpuUploadUnits(const CGameClient *pGameClient)
@@ -570,7 +570,7 @@ static bool SyncSkinQueueEntriesInPlace(std::vector<CSkins::CSkinQueueEntry> &Qu
 	bool Changed = false;
 	for(size_t DesiredIndex = 0; DesiredIndex < DesiredCount; ++DesiredIndex)
 	{
-		auto It = std::find(Queue.begin() + minimum(DesiredIndex, Queue.size()), Queue.end(), pDesiredEntries[DesiredIndex]);
+		auto It = std::find(Queue.begin() + std::min(DesiredIndex, Queue.size()), Queue.end(), pDesiredEntries[DesiredIndex]);
 		if(It == Queue.end())
 		{
 			Queue.insert(Queue.begin() + DesiredIndex, pDesiredEntries[DesiredIndex]);
@@ -1745,8 +1745,8 @@ void CSkins::UpdateForSettingsWarmup()
 size_t CSkins::LoadedSkinLimit() const
 {
 	if(m_SettingsDeviceMemoryBudgetLastQueryNs == 0)
-		return (size_t)maximum(0, g_Config.m_ClSkinsLoadedMax);
-	return (size_t)maximum(0, m_SettingsDeviceLoadedSkinLimit);
+		return (size_t)std::max(0, g_Config.m_ClSkinsLoadedMax);
+	return (size_t)std::max(0, m_SettingsDeviceLoadedSkinLimit);
 }
 
 size_t CSkins::DeviceSkinSourceBytesBudget(size_t ConfiguredBudgetBytes) const
@@ -1761,10 +1761,10 @@ size_t CSkins::DeviceSkinSourceBytesBudget(size_t ConfiguredBudgetBytes) const
 int CSkins::DeviceLoadedSkinLimit(int ConfiguredLimit, size_t SourceBytesBudget) const
 {
 	if(!m_SettingsDeviceMemoryBudgetAvailable)
-		return maximum(0, ConfiguredLimit);
+		return std::max(0, ConfiguredLimit);
 	const size_t AverageSkinBytes = SettingsSkinSourceBytesEstimate(256, 128, 2);
 	if(AverageSkinBytes == 0)
-		return maximum(0, ConfiguredLimit);
+		return std::max(0, ConfiguredLimit);
 	const int BudgetLimit = (int)std::min<size_t>(SourceBytesBudget / AverageSkinBytes, (size_t)std::numeric_limits<int>::max());
 	return ConfiguredLimit > 0 ? std::clamp(BudgetLimit, 1, ConfiguredLimit) : 0;
 }
@@ -1789,7 +1789,7 @@ void CSkins::UpdateDeviceMemoryBudget(bool TeeSettingsActive)
 		}
 	}
 
-	const size_t ConfiguredLimit = (size_t)maximum(0, g_Config.m_ClSkinsLoadedMax);
+	const size_t ConfiguredLimit = (size_t)std::max(0, g_Config.m_ClSkinsLoadedMax);
 	const size_t ResidencyLimit = TeeSettingsActive ? ConfiguredLimit : SettingsSkinInactiveResidencyLimit(ConfiguredLimit);
 	const size_t ConfiguredSourceBytesBudget = SettingsSkinSourceBytesEstimate(256, 128, 2) * ResidencyLimit;
 	const size_t EffectiveSourceBytesBudget = DeviceSkinSourceBytesBudget(ConfiguredSourceBytesBudget);
@@ -1849,7 +1849,7 @@ void CSkins::PrepareSettingsThroughputForFrame()
 	const bool DecodeJobsSaturated =
 		LoadedDelta <= 0 &&
 		LoadingJobsReadyForMainThread == 0 &&
-		LoadingJobsAwaitingResult >= minimum(maximum(1, CurrentNormalWindow), SettingsSkinDecodeJobWorkerBudget());
+		LoadingJobsAwaitingResult >= std::min(std::max(1, CurrentNormalWindow), SettingsSkinDecodeJobWorkerBudget());
 
 	m_SettingsThroughputControllerOutput = SettingsSkinThroughputControllerStep({
 											    FrameContext,
@@ -1880,9 +1880,9 @@ void CSkins::PrepareSettingsThroughputForFrame()
 	if(m_SettingsDeviceMemoryConstrained)
 	{
 		m_SettingsThroughputControllerOutput.m_CountFuseLimit =
-			minimum(m_SettingsThroughputControllerOutput.m_CountFuseLimit, EffectiveLoadedLimit);
+			std::min(m_SettingsThroughputControllerOutput.m_CountFuseLimit, EffectiveLoadedLimit);
 		m_SettingsThroughputControllerOutput.m_NormalLoadingWindow =
-			minimum(m_SettingsThroughputControllerOutput.m_NormalLoadingWindow, EffectiveLoadedLimit);
+			std::min(m_SettingsThroughputControllerOutput.m_NormalLoadingWindow, EffectiveLoadedLimit);
 		m_SettingsThroughputControllerOutput.m_BackgroundDrainActive = false;
 		m_SettingsThroughputControllerOutput.m_BackgroundRequestBudget = 0;
 	}
@@ -2217,7 +2217,7 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 {
 	const size_t SourceBytesInUse = m_SkinSourceBytes.BytesInUse();
 	const bool TeeSettingsActive = ActiveSettingsTeePage(GameClient());
-	const size_t ConfiguredLoadedLimit = (size_t)maximum(0, g_Config.m_ClSkinsLoadedMax);
+	const size_t ConfiguredLoadedLimit = (size_t)std::max(0, g_Config.m_ClSkinsLoadedMax);
 	const size_t ResidencyLimit = TeeSettingsActive ? ConfiguredLoadedLimit : SettingsSkinInactiveResidencyLimit(ConfiguredLoadedLimit);
 	const size_t ConfiguredSourceBytesBudget = SettingsSkinSourceBytesEstimate(256, 128, 2) * ResidencyLimit;
 	const size_t SourceBytesBudget = DeviceSkinSourceBytesBudget(ConfiguredSourceBytesBudget);
@@ -2296,7 +2296,7 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 			NumToUnload--;
 		}
 	}
-	const size_t MaxSkipped = maximum<size_t>(1, m_SkinsUsageList.size() / 8);
+	const size_t MaxSkipped = std::max<size_t>(1, m_SkinsUsageList.size() / 8);
 	size_t NumSkipped = 0;
 	const std::vector<std::string> &vUsageSnapshot = SettingsSkinNameSnapshot(m_SkinsUsageList, true);
 	for(const std::string &SkinName : vUsageSnapshot)
@@ -3265,8 +3265,8 @@ bool CSkins::MaterializeSkinListEntry(int Index)
 
 void CSkins::MaterializeSkinListRange(int FirstIndex, int EndIndex, bool RequestVisible)
 {
-	const int First = maximum(0, FirstIndex);
-	const int End = minimum(EndIndex, m_SkinList.ItemCount());
+	const int First = std::max(0, FirstIndex);
+	const int End = std::min(EndIndex, m_SkinList.ItemCount());
 	for(int Index = First; Index < End; ++Index)
 	{
 		MaterializeSkinListEntry(Index);
@@ -3398,7 +3398,7 @@ bool CSkins::PoseSkinsReady(const std::vector<std::string> &vNames, std::string 
 bool CSkins::PrewarmPlayerPreviewReady(int Dummy, int MaxEntries, bool ProgressiveListReady)
 {
 	CSkinList &List = SkinList();
-	const int VisibleTotal = minimum(List.ItemCount(), MaxEntries);
+	const int VisibleTotal = std::min(List.ItemCount(), MaxEntries);
 	const char *pSelectedSkinRaw = Dummy ? g_Config.m_ClDummySkin : g_Config.m_ClPlayerSkin;
 	const char *pSelectedSkin = pSelectedSkinRaw != nullptr && pSelectedSkinRaw[0] != '\0' ? pSelectedSkinRaw : "default";
 
@@ -4162,7 +4162,7 @@ void CSkins::ApplySkinListPlan(std::vector<SSettingsSkinListEntry> &&vPlannedEnt
 	// merge 都不会清空或重排已出现的前缀。
 	m_vPendingSkinListEntries.clear();
 	m_vPendingSkinListEntries.resize(m_SkinList.m_vSkins.size());
-	const int FirstPageEntries = minimum((int)m_SkinList.m_vPlannedEntries.size(), SettingsSkinListFirstPageEntryCount(SETTINGS_SKIN_LIST_MAX_COLUMNS));
+	const int FirstPageEntries = std::min((int)m_SkinList.m_vPlannedEntries.size(), SettingsSkinListFirstPageEntryCount(SETTINGS_SKIN_LIST_MAX_COLUMNS));
 	for(int Index = 0; Index < FirstPageEntries; ++Index)
 	{
 		if(MaterializeSkinListEntry(Index))
@@ -4436,7 +4436,7 @@ bool CSkins::AddSkinQueue(const char *pName, bool UseCustomColor, int ColorBody,
 	}
 
 	auto &Queue = m_aSkinQueue[Dummy];
-	const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT, maximum(0, SkinQueueLengthVar(Dummy)));
+	const int Limit = std::min(SKIN_QUEUE_HARD_LIMIT, std::max(0, SkinQueueLengthVar(Dummy)));
 	if((int)Queue.size() >= Limit)
 	{
 		return false;
@@ -4575,7 +4575,7 @@ bool CSkins::ShuffleSkinQueue(int Dummy)
 void CSkins::TrimSkinQueueToLimit(int Dummy)
 {
 	auto &Queue = m_aSkinQueue[Dummy];
-	const int Limit = maximum(0, SkinQueueLengthVar(Dummy));
+	const int Limit = std::max(0, SkinQueueLengthVar(Dummy));
 	if((int)Queue.size() > Limit)
 	{
 		PrepareSkinQueueEdit(Dummy, AppliedSkinQueuePresetIndex(Dummy));
@@ -4609,7 +4609,7 @@ bool CSkins::AddSkinQueuePreset(const char *pName, int Dummy)
 
 	char aPresetName[MAX_SKIN_LENGTH];
 	if(pName == nullptr || pName[0] == '\0')
-		str_format(aPresetName, sizeof(aPresetName), Localize("Preset %d"), maximum(1, (int)Presets.size() - 1));
+		str_format(aPresetName, sizeof(aPresetName), Localize("Preset %d"), std::max(1, (int)Presets.size() - 1));
 	else
 		str_copy(aPresetName, pName, sizeof(aPresetName));
 

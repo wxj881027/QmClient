@@ -357,7 +357,7 @@ void CPieMenu::OnRender()
 	if(m_Lifecycle.State() == EMenuState::OPENING)
 	{
 		float TimeSinceOpen = (time_get() - m_OpenTime) / (float)time_freq();
-		const float t = g_Config.m_QmPieMenuEffects && g_Config.m_QmUiMotionLevel > 0 ? minimum(maximum(TimeSinceOpen / ANIMATION_DURATION, 0.0f), 1.0f) : 1.0f;
+		const float t = g_Config.m_QmPieMenuEffects && g_Config.m_QmUiMotionLevel > 0 ? std::min(std::max(TimeSinceOpen / ANIMATION_DURATION, 0.0f), 1.0f) : 1.0f;
 		const float Inv = 1.0f - t;
 		// 平滑三次缓出：前段迅猛旋开扩张，后段柔和卡入锁定
 		m_AnimationProgress = 1.0f - Inv * Inv * Inv;
@@ -370,7 +370,7 @@ void CPieMenu::OnRender()
 	else if(m_Lifecycle.State() == EMenuState::CLOSING)
 	{
 		float TimeSinceClose = (time_get() - m_CloseTime) / (float)time_freq();
-		const float t = g_Config.m_QmPieMenuEffects && g_Config.m_QmUiMotionLevel > 0 ? minimum(maximum(TimeSinceClose / CLOSE_DURATION, 0.0f), 1.0f) : 1.0f;
+		const float t = g_Config.m_QmPieMenuEffects && g_Config.m_QmUiMotionLevel > 0 ? std::min(std::max(TimeSinceClose / CLOSE_DURATION, 0.0f), 1.0f) : 1.0f;
 		CommitProgress = t;
 		m_AnimationProgress = 1.0f - t;
 		if(t >= 1.0f)
@@ -455,7 +455,7 @@ void CPieMenu::OnRender()
 				else
 				{
 					// 其余未选中扇区极速淡隐
-					SectorAlpha *= maximum(0.0f, 1.0f - CommitProgress * 2.5f);
+					SectorAlpha *= std::max(0.0f, 1.0f - CommitProgress * 2.5f);
 				}
 			}
 			if(SectorAlpha > 0.001f)
@@ -485,7 +485,7 @@ void CPieMenu::OnRender()
 				}
 				else
 				{
-					SectorAlpha *= maximum(0.0f, 1.0f - CommitProgress * 2.5f);
+					SectorAlpha *= std::max(0.0f, 1.0f - CommitProgress * 2.5f);
 				}
 			}
 			if(SectorAlpha > 0.001f)
@@ -581,8 +581,8 @@ void CPieMenu::RenderSector(int Index, float InnerRadius, float OuterRadius, boo
 	// Draw icon
 	const char *pIcon = GetOptionIcon(Option);
 	const float Scale = OuterRadius / OUTER_RADIUS;
-	const float AvailableWidth = maximum(1.0f, 1.35f * MidRadius * sinf(minimum(BladeSpan, 180.0f) * pi / 360.0f));
-	float IconSize = minimum(45.0f * Scale, AvailableWidth * 0.65f);
+	const float AvailableWidth = std::max(1.0f, 1.35f * MidRadius * sinf(std::min(BladeSpan, 180.0f) * pi / 360.0f));
+	float IconSize = std::min(45.0f * Scale, AvailableWidth * 0.65f);
 
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, ContentAlpha);
 	// 旧字形入口也统一从图标注册表解析，图集不可用时才交给随包字体。
@@ -606,7 +606,7 @@ void CPieMenu::RenderRenameSector(int Index, int SectorCount, float InnerRadius,
 		return;
 
 	float AnglePerSector = 360.0f / SectorCount;
-	float DynamicGap = SectorCount == 1 ? 0.0f : minimum(SECTOR_GAP, AnglePerSector * 0.35f);
+	float DynamicGap = SectorCount == 1 ? 0.0f : std::min(SECTOR_GAP, AnglePerSector * 0.35f);
 	float BladeSpan = (AnglePerSector - DynamicGap) * SpanFactor;
 	float StartAngle = START_ANGLE + AngleOffset + AnglePerSector * Index + DynamicGap / 2.0f;
 	float EndAngle = StartAngle + BladeSpan;
@@ -637,7 +637,7 @@ void CPieMenu::RenderRenameSector(int Index, int SectorCount, float InnerRadius,
 
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, ContentAlpha);
 	float TextWidth = TextRender()->TextWidth(TextSize, pRenameName);
-	const float AvailableWidth = maximum(1.0f, minimum(OuterRadius - InnerRadius, MidRadius * sinf(minimum(BladeSpan, 180.0f) * pi / 360.0f)));
+	const float AvailableWidth = std::max(1.0f, std::min(OuterRadius - InnerRadius, MidRadius * sinf(std::min(BladeSpan, 180.0f) * pi / 360.0f)));
 	if(TextWidth > AvailableWidth)
 	{
 		TextSize *= AvailableWidth / TextWidth;
@@ -692,8 +692,8 @@ void CPieMenu::RenderCenterInfo(float Alpha)
 float CPieMenu::MenuScale() const
 {
 	const float MaximumRadius = m_vRenameQueue.empty() ? OUTER_RADIUS * 1.12f : SECONDARY_OUTER_RADIUS * 1.06f;
-	const float FitScale = minimum(Graphics()->ScreenWidth(), Graphics()->ScreenHeight()) * 0.46f / MaximumRadius;
-	return minimum(g_Config.m_QmPieMenuScale / 100.0f, FitScale);
+	const float FitScale = std::min(Graphics()->ScreenWidth(), Graphics()->ScreenHeight()) * 0.46f / MaximumRadius;
+	return std::min(g_Config.m_QmPieMenuScale / 100.0f, FitScale);
 }
 
 vec2 CPieMenu::GetSectorPosition(int Index, float Radius) const
@@ -705,7 +705,7 @@ vec2 CPieMenu::GetSectorPosition(int Index, float Radius) const
 
 float CPieMenu::GetSectorAngle(int Index) const
 {
-	float AnglePerSector = 360.0f / maximum(1, VisibleOptionCount());
+	float AnglePerSector = 360.0f / std::max(1, VisibleOptionCount());
 	return START_ANGLE + AnglePerSector * (Index + 0.5f);
 }
 

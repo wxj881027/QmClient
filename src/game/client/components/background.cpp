@@ -317,11 +317,11 @@ namespace
 		if(Image.m_Width <= MAX_BACKGROUND_IMAGE_DIMENSION && Image.m_Height <= MAX_BACKGROUND_IMAGE_DIMENSION)
 			return false;
 
-		const double Scale = minimum(
+		const double Scale = std::min(
 			(double)MAX_BACKGROUND_IMAGE_DIMENSION / (double)Image.m_Width,
 			(double)MAX_BACKGROUND_IMAGE_DIMENSION / (double)Image.m_Height);
-		const int NewWidth = maximum(1, (int)std::floor((double)Image.m_Width * Scale));
-		const int NewHeight = maximum(1, (int)std::floor((double)Image.m_Height * Scale));
+		const int NewWidth = std::max(1, (int)std::floor((double)Image.m_Width * Scale));
+		const int NewHeight = std::max(1, (int)std::floor((double)Image.m_Height * Scale));
 		ResizeImage(Image, NewWidth, NewHeight);
 		return true;
 	}

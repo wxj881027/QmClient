@@ -601,7 +601,7 @@ try
 						Second = Dist;
 					}
 				}
-				if(pClosest && maximum(First, 2.f) * 1.2f < Second)
+				if(pClosest && std::max(First, 2.f) * 1.2f < Second)
 					NetProj.m_Owner = pClosest->m_Id;
 			}
 		}

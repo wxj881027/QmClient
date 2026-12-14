@@ -56,7 +56,7 @@ namespace
 				str_copy(Client.m_aName, pClientName);
 				str_copy(Client.m_aClan, "Clan");
 				Client.m_FriendState = m_pFriends->GetFriendState(pClientName, "Clan");
-				Info.m_FriendState = maximum(Info.m_FriendState, Client.m_FriendState);
+				Info.m_FriendState = std::max(Info.m_FriendState, Client.m_FriendState);
 				Info.m_vClients.push_back(Client);
 			}
 			return Info;

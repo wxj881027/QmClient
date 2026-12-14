@@ -576,12 +576,12 @@ namespace
 		Scheduler.m_TabSwitchShellOnlyFrame = AssetsTabSwitchFirstFrame;
 		if(AssetsTabSwitchFirstFrame)
 		{
-			Scheduler.m_MetadataBudget = maximum(1, minimum(VisibleCardCount, MetadataLayoutTokens));
+			Scheduler.m_MetadataBudget = std::max(1, std::min(VisibleCardCount, MetadataLayoutTokens));
 			Scheduler.m_PreviewBudget = 0;
 			return Scheduler;
 		}
-		Scheduler.m_MetadataBudget = maximum(0, minimum(VisibleCardCount, MetadataLayoutTokens));
-		Scheduler.m_PreviewBudget = AssetsTabSwitchCooldownActive ? 0 : maximum(0, minimum(VisibleCardCount, PreviewArtifactTokens));
+		Scheduler.m_MetadataBudget = std::max(0, std::min(VisibleCardCount, MetadataLayoutTokens));
+		Scheduler.m_PreviewBudget = AssetsTabSwitchCooldownActive ? 0 : std::max(0, std::min(VisibleCardCount, PreviewArtifactTokens));
 		return Scheduler;
 	}
 
@@ -4566,7 +4566,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		constexpr float MinButtonWidth = 90.0f;
 		constexpr float HorizontalPadding = 18.0f;
 		// 量宽用与绘制同一个字号（按钮正文），否则长译文会被算窄再截断。
-		return maximum(MinButtonWidth, TextRender()->TextWidth(ContentMetrics.m_BodySize, Localize(pLabel), -1, -1.0f) + HorizontalPadding);
+		return std::max(MinButtonWidth, TextRender()->TextWidth(ContentMetrics.m_BodySize, Localize(pLabel), -1, -1.0f) + HorizontalPadding);
 	};
 	const float AssetsDirButtonWidth = ComputeToolbarButtonWidth("Assets directory");
 	const float AssetsEditorButtonWidth = ComputeToolbarButtonWidth("Assets editor");
@@ -4849,20 +4849,20 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	const int AdaptiveMetadataLayoutTokens = AdaptiveBudget.m_MetadataLayoutTokens;
 	const int AdaptivePreviewArtifactTokens = AdaptiveBudget.m_PreviewArtifactTokens;
 	const int AdaptiveTextureUploadTokens = AdaptiveBudget.m_TextureUploadTokens;
-	const int AssetsInitialMetadataLayoutTokens = maximum(1, minimum(AdaptiveBudget.m_VisibleTokens, 4));
+	const int AssetsInitialMetadataLayoutTokens = std::max(1, std::min(AdaptiveBudget.m_VisibleTokens, 4));
 	const int AssetsMetadataLayoutTokensThisFrame = AssetsShellOnlyFrame ? AssetsInitialMetadataLayoutTokens : (AssetsScrollPressure ? AssetsInitialMetadataLayoutTokens : AdaptiveMetadataLayoutTokens);
 	const int AssetsPreviewArtifactTokensThisFrame = AssetsContentWarmupBlocked ? 0 : AdaptivePreviewArtifactTokens;
 	// 滚动期间后台/预取仍全停（原设计），但**可见卡片**的缩略图保留涓流推进：
 	// 之前滚动期启动/上传全部清零，用户滚到哪都是空占位、停下后才慢慢补，
 	// 体感就是"每页只加载那么多材质"。涓流上限 2/帧，GPU 上传限流器与逐帧
 	// 字节预算仍然生效，不会造成滚动掉帧。壳帧（tab 切换首帧/翻页）保持全停。
-	const int AssetsVisibleTrickleTokens = AssetsShellOnlyFrame ? 0 : maximum(1, minimum(2, AdaptiveBudget.m_VisibleTokens));
+	const int AssetsVisibleTrickleTokens = AssetsShellOnlyFrame ? 0 : std::max(1, std::min(2, AdaptiveBudget.m_VisibleTokens));
 	const int AssetsTextureUploadTokensThisFrame = AssetsShellOnlyFrame ? 0 : (AssetsScrollPressure ? AssetsVisibleTrickleTokens : AdaptiveTextureUploadTokens);
-	const int MaxPreviewDecodeStartsPerFrame = AssetsShellOnlyFrame ? 0 : (AssetsScrollPressure ? AssetsVisibleTrickleTokens : maximum(1, AdaptiveBudget.m_VisibleTokens + AdaptivePrefetchTokens + AdaptiveBackgroundTokens));
-	const int MaxPreviewHighPriorityDecodeStartsPerFrame = AssetsShellOnlyFrame ? 0 : maximum(MaxPreviewDecodeStartsPerFrame, AssetsScrollPressure ? AssetsVisibleTrickleTokens : AdaptiveBudget.m_VisibleTokens + AdaptivePrefetchTokens);
-	const int MaxWorkshopThumbStartsPerFrameAdaptive = AssetsShellOnlyFrame ? 0 : (AssetsScrollPressure ? AssetsVisibleTrickleTokens : maximum(1, AdaptiveBudget.m_VisibleTokens + AdaptivePrefetchTokens + AdaptiveBackgroundTokens));
-	const int MaxWorkshopThumbHighPriorityStartsPerFrame = AssetsShellOnlyFrame ? 0 : maximum(MaxWorkshopThumbStartsPerFrameAdaptive, AssetsScrollPressure ? AssetsVisibleTrickleTokens : AdaptiveBudget.m_VisibleTokens);
-	const int MaxWorkshopThumbJumpStartsPerFrame = maximum(1, minimum(MaxWorkshopThumbStartsPerFrameAdaptive, AssetsScrollPressure ? AssetsVisibleTrickleTokens : AdaptiveBudget.m_VisibleTokens));
+	const int MaxPreviewDecodeStartsPerFrame = AssetsShellOnlyFrame ? 0 : (AssetsScrollPressure ? AssetsVisibleTrickleTokens : std::max(1, AdaptiveBudget.m_VisibleTokens + AdaptivePrefetchTokens + AdaptiveBackgroundTokens));
+	const int MaxPreviewHighPriorityDecodeStartsPerFrame = AssetsShellOnlyFrame ? 0 : std::max(MaxPreviewDecodeStartsPerFrame, AssetsScrollPressure ? AssetsVisibleTrickleTokens : AdaptiveBudget.m_VisibleTokens + AdaptivePrefetchTokens);
+	const int MaxWorkshopThumbStartsPerFrameAdaptive = AssetsShellOnlyFrame ? 0 : (AssetsScrollPressure ? AssetsVisibleTrickleTokens : std::max(1, AdaptiveBudget.m_VisibleTokens + AdaptivePrefetchTokens + AdaptiveBackgroundTokens));
+	const int MaxWorkshopThumbHighPriorityStartsPerFrame = AssetsShellOnlyFrame ? 0 : std::max(MaxWorkshopThumbStartsPerFrameAdaptive, AssetsScrollPressure ? AssetsVisibleTrickleTokens : AdaptiveBudget.m_VisibleTokens);
+	const int MaxWorkshopThumbJumpStartsPerFrame = std::max(1, std::min(MaxWorkshopThumbStartsPerFrameAdaptive, AssetsScrollPressure ? AssetsVisibleTrickleTokens : AdaptiveBudget.m_VisibleTokens));
 	constexpr int MaxAssetsTabSwitchVisibleThumbStartsFirstFrame = 2;
 	constexpr int MaxAssetsTabSwitchVisibleThumbStartsPerFrame = 2;
 	const int VisibleThumbStartLimitThisFrame = AssetsShellOnlyFrame ? 0 : (AssetsTabSwitchFirstFrame ? MaxAssetsTabSwitchVisibleThumbStartsFirstFrame : (AssetsTabSwitchCooldownActive ? MaxAssetsTabSwitchVisibleThumbStartsPerFrame : MaxWorkshopThumbStartsPerFrameAdaptive));
@@ -4901,7 +4901,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		RefreshAssetsUploadBudget();
 	};
 	RemainingHeavyResourceBatches = SettingsResourceClampSharedHeavyBudget(MaxPreviewUploadsPerFrame, ResourceFrameContext, 4, 1);
-	m_SettingsFrameBudget.m_MaxGpuUploads = maximum(m_SettingsFrameBudget.m_MaxGpuUploads, MaxPreviewUploadsPerFrame);
+	m_SettingsFrameBudget.m_MaxGpuUploads = std::max(m_SettingsFrameBudget.m_MaxGpuUploads, MaxPreviewUploadsPerFrame);
 	const uint64_t TextureMemoryUsageBytes = Graphics()->TextureMemoryUsage();
 	auto CountResidentPreviewBytes = [&]() {
 		// 其它页的搜索指针可能尚未重建；统计只读取当前拥有条目的列表。
@@ -5155,9 +5155,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				CombinedVisibleAdmission.Record(true, false);
 		}
 
-		const int PrefetchItems = maximum(1, ItemsPerRow) * PreviewPrefetchRows;
-		const int FirstRelevant = maximum(0, FirstIndex - PrefetchItems);
-		const int LastRelevant = minimum((int)SearchListSize - 1, LastIndex + PrefetchItems);
+		const int PrefetchItems = std::max(1, ItemsPerRow) * PreviewPrefetchRows;
+		const int FirstRelevant = std::max(0, FirstIndex - PrefetchItems);
+		const int LastRelevant = std::min((int)SearchListSize - 1, LastIndex + PrefetchItems);
 		for(int Index = FirstRelevant; Index <= LastRelevant && PreviewDecodeStartsThisFrame < MaxPreviewDecodeStartsPerFrame; ++Index)
 		{
 			if(SettingsAssetPreviewShouldPrioritizeVisibleRange(Index, FirstIndex, LastIndex))
@@ -5223,9 +5223,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	};
 
 	auto ComputePreviewDrawRect = [&](const CUIRect &TextureRect, float ContentWidth, float ContentHeight) {
-		const float SafeContentWidth = maximum(ContentWidth, 1.0f);
-		const float SafeContentHeight = maximum(ContentHeight, 1.0f);
-		const float FrameScale = minimum(TextureRect.w / SafeContentWidth, TextureRect.h / SafeContentHeight);
+		const float SafeContentWidth = std::max(ContentWidth, 1.0f);
+		const float SafeContentHeight = std::max(ContentHeight, 1.0f);
+		const float FrameScale = std::min(TextureRect.w / SafeContentWidth, TextureRect.h / SafeContentHeight);
 		const float DrawWidth = SafeContentWidth * FrameScale;
 		const float DrawHeight = SafeContentHeight * FrameScale;
 		return CUIRect{
@@ -5280,9 +5280,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		{
 			Shell.m_HasActionButton = true;
 			TitleRect.VSplitRight(16.0f, &TitleRect, &Shell.m_ActionButtonRect);
-			TitleRect.VSplitRight(minimum(3.0f, TitleRect.w), &TitleRect, nullptr);
+			TitleRect.VSplitRight(std::min(3.0f, TitleRect.w), &TitleRect, nullptr);
 			Shell.m_ActionButtonRect.Margin(AssetCardHeaderControlMargin, &Shell.m_ActionButtonRect);
-			const float ControlHeight = minimum(AssetCardHeaderControlHeight, Shell.m_ActionButtonRect.h);
+			const float ControlHeight = std::min(AssetCardHeaderControlHeight, Shell.m_ActionButtonRect.h);
 			if(Shell.m_ActionButtonRect.h > ControlHeight)
 			{
 				const float VerticalInset = (Shell.m_ActionButtonRect.h - ControlHeight) / 2.0f;
@@ -5293,25 +5293,25 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 		const float BadgeGap = 2.0f;
 		const float TitleMinWidth = 12.0f;
-		const float HeaderControlHeight = minimum(AssetCardHeaderControlHeight, TitleRect.h);
+		const float HeaderControlHeight = std::min(AssetCardHeaderControlHeight, TitleRect.h);
 		auto ComputeBadgeWidth = [&](const char *pLabel) {
 			if(pLabel == nullptr || pLabel[0] == '\0')
 				return AssetsCardStatusTagMinWidth;
 			// 宽度 = 文本实测宽 + 标签自己的固定内边距（ui_tag::PADDING_X × 2）。
-			return maximum(AssetsCardStatusTagMinWidth, ui_tag::MeasureWidth(TextRender(), pLabel));
+			return std::max(AssetsCardStatusTagMinWidth, ui_tag::MeasureWidth(TextRender(), pLabel));
 		};
 		auto ReserveTrailingRect = [&](CUIRect &AvailableRect, float DesiredWidth, float DesiredMinWidth, CUIRect &OutRect, bool &OutVisible) {
 			if(AvailableRect.w <= 0.0f)
 				return;
-			const float ReservedTitleWidth = minimum(TitleMinWidth, AvailableRect.w);
-			const float MaxWidth = maximum(0.0f, AvailableRect.w - ReservedTitleWidth);
+			const float ReservedTitleWidth = std::min(TitleMinWidth, AvailableRect.w);
+			const float MaxWidth = std::max(0.0f, AvailableRect.w - ReservedTitleWidth);
 			if(MaxWidth < DesiredMinWidth)
 				return;
-			const float Width = minimum(DesiredWidth, MaxWidth);
+			const float Width = std::min(DesiredWidth, MaxWidth);
 			AvailableRect.VSplitRight(Width, &AvailableRect, &OutRect);
 			OutVisible = true;
 			if(AvailableRect.w > BadgeGap)
-				AvailableRect.VSplitRight(minimum(BadgeGap, AvailableRect.w), &AvailableRect, nullptr);
+				AvailableRect.VSplitRight(std::min(BadgeGap, AvailableRect.w), &AvailableRect, nullptr);
 		};
 		if(pStatusLabel != nullptr && pStatusLabel[0] != '\0')
 		{
@@ -5319,7 +5319,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			if(Shell.m_HasStatusTag)
 			{
 				// 标签高度固定（ui_tag::HEIGHT），在头部行里垂直居中。
-				const float TagHeight = minimum(ui_tag::HEIGHT, Shell.m_StatusTagRect.h);
+				const float TagHeight = std::min(ui_tag::HEIGHT, Shell.m_StatusTagRect.h);
 				Shell.m_StatusTagRect.y += (Shell.m_StatusTagRect.h - TagHeight) * 0.5f;
 				Shell.m_StatusTagRect.h = TagHeight;
 			}
@@ -5329,7 +5329,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			ReserveTrailingRect(TitleRect, ComputeBadgeWidth(Localize("Local-only")), AssetsCardStatusTagMinWidth, Shell.m_LocalOnlyBadgeRect, Shell.m_HasLocalOnlyBadge);
 			if(Shell.m_HasLocalOnlyBadge)
 			{
-				const float TagHeight = minimum(ui_tag::HEIGHT, Shell.m_LocalOnlyBadgeRect.h);
+				const float TagHeight = std::min(ui_tag::HEIGHT, Shell.m_LocalOnlyBadgeRect.h);
 				Shell.m_LocalOnlyBadgeRect.y += (Shell.m_LocalOnlyBadgeRect.h - TagHeight) * 0.5f;
 				Shell.m_LocalOnlyBadgeRect.h = TagHeight;
 			}
@@ -5430,7 +5430,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			const int64_t Now = time_get();
 			if(AppearStart == 0)
 				AppearStart = Now;
-			const float AppearElapsed = static_cast<float>(Now - AppearStart) / static_cast<float>(maximum<int64_t>(1, time_freq()));
+			const float AppearElapsed = static_cast<float>(Now - AppearStart) / static_cast<float>(std::max<int64_t>(1, time_freq()));
 			const float AppearT = std::clamp(AppearElapsed / 0.25f, 0.0f, 1.0f);
 			AppearAlpha = AppearT * AppearT * (3.0f - 2.0f * AppearT);
 		}
@@ -5499,7 +5499,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		if(RowHeight <= 0.0f || Columns <= 0 || ListArea.w <= 0.0f || ListArea.h <= 0.0f)
 			return;
 		CUIRect RowView = ListArea;
-		const int VisibleRows = maximum(1, minimum(3, (int)std::ceil(ListArea.h / RowHeight)));
+		const int VisibleRows = std::max(1, std::min(3, (int)std::ceil(ListArea.h / RowHeight)));
 		const bool ShowAuthorRow = AssetsCardShellShowsAuthorRow(s_CurCustomTab, WorkshopCard, false);
 		for(int Row = 0; Row < VisibleRows; ++Row)
 		{
@@ -5661,7 +5661,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		int DeferredCompleted = 0;
 		constexpr size_t MaxPreviewDecodePollsPerFrame = 24;
 		const size_t PendingCount = vDecodeQueue.size();
-		const size_t DecodePolls = minimum(PendingCount, MaxPreviewDecodePollsPerFrame);
+		const size_t DecodePolls = std::min(PendingCount, MaxPreviewDecodePollsPerFrame);
 		for(size_t i = 0; i < DecodePolls; ++i)
 		{
 			const SSettingsAssetPreviewHandle &Handle = vDecodeQueue.front();
@@ -5717,7 +5717,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 			const ESettingsResourcePriority FinalizePriority = pItem->m_PreviewHighPriority ? ESettingsResourcePriority::VISIBLE : ESettingsResourcePriority::BACKGROUND;
 			// 滚动期可见优先级保留涓流，否则滚动过程中解码完成的预览永远无法落盘。
-			const int MaxFinalizesForFrame = SettingsResourceFrameStageBudget(FinalizeFrameContext, FinalizePriority, MaxPreviewDecodeFinalizesPerFrame, minimum(MaxPreviewDecodeFinalizesPerFrame, AssetsVisibleTrickleTokens));
+			const int MaxFinalizesForFrame = SettingsResourceFrameStageBudget(FinalizeFrameContext, FinalizePriority, MaxPreviewDecodeFinalizesPerFrame, std::min(MaxPreviewDecodeFinalizesPerFrame, AssetsVisibleTrickleTokens));
 			if(SettingsAssetPreviewShouldDeferFinalize(PreviewDecodeFinalizesThisFrame, DecodeFinalizeTimer.ElapsedMs(), MaxFinalizesForFrame, MaxPreviewDecodeFinalizeMsPerFrame))
 			{
 				if(!SettingsAssetQueueDeferFront(vDecodeQueue))
@@ -5869,7 +5869,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 					UploadPriority = pItem->m_PreviewHighPriority ? ESettingsResourcePriority::VISIBLE : ESettingsResourcePriority::BACKGROUND;
 					// 与商店上传同规：滚动期可见优先级保留涓流（调度器积压也能继续排空）。
-					const int MaxUploadsForFrame = SettingsResourceFrameStageBudget(UploadFrameContext, UploadPriority, MaxPreviewUploadsPerFrame, minimum(MaxPreviewUploadsPerFrame, AssetsVisibleTrickleTokens));
+					const int MaxUploadsForFrame = SettingsResourceFrameStageBudget(UploadFrameContext, UploadPriority, MaxPreviewUploadsPerFrame, std::min(MaxPreviewUploadsPerFrame, AssetsVisibleTrickleTokens));
 					if(UploadedPreviewsThisFrame >= MaxUploadsForFrame)
 					{
 						UploadBlocked = true;
@@ -6001,14 +6001,14 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		const ColorRGBA LocalRowFeedbackColor = Ui()->QmControlTheme().m_Selected;
 		s_ListBox.SetItemColors(LocalRowFeedbackColor, LocalRowFeedbackColor, LocalRowFeedbackColor);
 		// 整数行：列表高度停在整行边界，底部不再裁出半张卡。
-		s_ListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, CustomList.h) / LocalRowHeight)));
+		s_ListBox.SetVisibleRowRange(1, std::max(1, (int)std::floor(std::max(0.0f, CustomList.h) / LocalRowHeight)));
 		// 反馈矩形贴合卡片（卡片与格子之间有半格间隙）。卡片是独立视觉件，
 		// 悬浮时勾一圈白边才读作「这张卡被指向」，行式列表仍保持纯填充。
 		s_ListBox.SetItemSelectionInset(Margin / 2.0f);
 		s_ListBox.SetRowFeedbackBorder(true);
 		// 列宽按「行让位」这一份宽度算，与行胶囊右缘同源，不再写 ScrollbarWidthMax。
 		const CUIRect StableCustomList = AssetsCardListAreaWithStableScrollbar(CustomList, s_ListBox.RowReserveWidth());
-		const int LocalColumns = maximum(1, (int)(StableCustomList.w / (Margin + TextureWidth)));
+		const int LocalColumns = std::max(1, (int)(StableCustomList.w / (Margin + TextureWidth)));
 		OldSelected = SelectedCustomAssetIndex(s_CurCustomTab, SearchListSize);
 		static int s_LastEntryRestartSeq = -1;
 		if(s_LastEntryRestartSeq != s_AssetsListEntryRestartSeq)
@@ -6053,7 +6053,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		// 以 DoStart 后的实际行区宽度为准，和 DoNextItem 得到的 CardRect.w 同源；
 		// 溢出并出现滚动条时行区已经让位，不能再用 ClipRect().w 估算，否则
 		// 预取和绘制会落到两个不同的预览 key，卡片会永久停在加载态。
-		const float LocalCardWidth = maximum(1.0f, s_ListBox.RowAreaWidth() / (float)LocalColumns - Margin);
+		const float LocalCardWidth = std::max(1.0f, s_ListBox.RowAreaWidth() / (float)LocalColumns - Margin);
 		auto PrepareAssetsLocalVisibleContentBudgeted = [&]() {
 			const bool ShowLocalOnlyBadge = pCurrentCategory != nullptr && pCurrentCategory->m_LocalOnlyBadge && !pCurrentCategory->m_WorkshopEnabled;
 			for(int VisibleIndex = LocalVisibleRange.m_FirstItem; VisibleIndex < LocalVisibleRange.m_EndItem; ++VisibleIndex)
@@ -6273,7 +6273,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 		const int PreviousFirstVisibleIndex = s_AssetsLastFirstVisibleIndex[s_CurCustomTab];
 		const int PreviousLastVisibleIndex = s_AssetsLastLastVisibleIndex[s_CurCustomTab];
-		const int VisibleJumpThreshold = maximum(1, LocalColumns) * 2;
+		const int VisibleJumpThreshold = std::max(1, LocalColumns) * 2;
 		const bool ListJumpScrollActive =
 			FirstVisibleIndex >= 0 && PreviousFirstVisibleIndex >= 0 &&
 			(abs(FirstVisibleIndex - PreviousFirstVisibleIndex) >= VisibleJumpThreshold ||
@@ -6900,7 +6900,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			CPerfTimer WorkshopDecodeFinalizeTimer;
 			constexpr size_t MaxWorkshopThumbDecodePollsPerFrame = 24;
 			const size_t PendingWorkshopDecodes = WorkshopState.m_vDecodeThumbQueue.size();
-			const size_t WorkshopDecodePolls = minimum(PendingWorkshopDecodes, MaxWorkshopThumbDecodePollsPerFrame);
+			const size_t WorkshopDecodePolls = std::min(PendingWorkshopDecodes, MaxWorkshopThumbDecodePollsPerFrame);
 			for(size_t Poll = 0; Poll < WorkshopDecodePolls; ++Poll)
 			{
 				const std::string &AssetId = WorkshopState.m_vDecodeThumbQueue.front();
@@ -6949,7 +6949,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				const ESettingsResourcePriority FinalizePriority = pAsset->m_ThumbHighPriority ? ESettingsResourcePriority::VISIBLE : ESettingsResourcePriority::BACKGROUND;
 				// 滚动期可见优先级保留涓流落盘：此前第 4 参传 0，把 6522 行
 				// "滚动期保留 4 次落盘"的预算整个清零，涓流上传恢复时也无图可传。
-				const int MaxFinalizesForFrame = SettingsResourceFrameStageBudget(FinalizeFrameContext, FinalizePriority, MaxWorkshopThumbDecodeFinalizesThisFrame, minimum(MaxWorkshopThumbDecodeFinalizesThisFrame, AssetsVisibleTrickleTokens));
+				const int MaxFinalizesForFrame = SettingsResourceFrameStageBudget(FinalizeFrameContext, FinalizePriority, MaxWorkshopThumbDecodeFinalizesThisFrame, std::min(MaxWorkshopThumbDecodeFinalizesThisFrame, AssetsVisibleTrickleTokens));
 				if(SettingsAssetPreviewShouldDeferFinalize(WorkshopThumbFinalizesThisFrame, WorkshopDecodeFinalizeTimer.ElapsedMs(), MaxFinalizesForFrame, MaxWorkshopThumbDecodeFinalizeMsPerFrame))
 				{
 					if(!Defer(pAsset->m_ThumbHighPriority))
@@ -7057,7 +7057,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						UploadPriority = pAsset->m_ThumbHighPriority ? ESettingsResourcePriority::VISIBLE : ESettingsResourcePriority::BACKGROUND;
 						// 滚动上下文里可见优先级保留涓流预算（ScrollActiveVisibleBudget），
 						// 之前传 0 等于把框架自带的滚动期可见涓流关死了。
-						const int MaxUploadsForFrame = SettingsResourceFrameStageBudget(UploadFrameContext, UploadPriority, MaxWorkshopThumbUploadsPerFrame, minimum(MaxWorkshopThumbUploadsPerFrame, AssetsVisibleTrickleTokens));
+						const int MaxUploadsForFrame = SettingsResourceFrameStageBudget(UploadFrameContext, UploadPriority, MaxWorkshopThumbUploadsPerFrame, std::min(MaxWorkshopThumbUploadsPerFrame, AssetsVisibleTrickleTokens));
 						if(WorkshopGpuUploadsThisFrame >= MaxUploadsForFrame)
 						{
 							WorkshopUploadBlocked = true;
@@ -7295,7 +7295,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				s_AssetsResetListScrollOnTabSwitch = false;
 			}
 			// 整数行：列表高度停在整行边界，底部不再裁出半张卡。
-			s_WorkshopAssetsListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, WorkshopListArea.h) / WorkshopRowHeight)));
+			s_WorkshopAssetsListBox.SetVisibleRowRange(1, std::max(1, (int)std::floor(std::max(0.0f, WorkshopListArea.h) / WorkshopRowHeight)));
 			s_WorkshopAssetsListBox.DoStart(WorkshopRowHeight, CombinedCount, Columns, 1, OldCombinedSelected, &WorkshopListArea, false, IGraphics::CORNER_ALL);
 			{
 				const double ReflowNow = time_get();
@@ -7334,7 +7334,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			CombinedVisibleAdmission.m_LocalCount = (int)LocalAssetCount;
 			const int PreviousFirstVisibleCombinedIndex = s_AssetsLastFirstVisibleCombinedIndex[s_CurCustomTab];
 			const int PreviousLastVisibleCombinedIndex = s_AssetsLastLastVisibleCombinedIndex[s_CurCustomTab];
-			const int WorkshopVisibleJumpThreshold = maximum(1, Columns) * 2;
+			const int WorkshopVisibleJumpThreshold = std::max(1, Columns) * 2;
 			const bool WorkshopListJumpScrollActive =
 				WorkshopVisibleRange.m_FirstItem < WorkshopVisibleRange.m_EndItem && PreviousFirstVisibleCombinedIndex >= 0 &&
 				(abs(WorkshopVisibleRange.m_FirstItem - PreviousFirstVisibleCombinedIndex) >= WorkshopVisibleJumpThreshold ||
@@ -7438,18 +7438,18 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			PreviewPipelineScheduler.SetShellOnlyFrame(AssetsShellOnlyFrame);
 			SSettingsAssetsCardHydrationScheduler CardHydrationScheduler = BeginAssetsCardHydrationFrame(AssetsShellOnlyFrame, AssetsTabSwitchCooldownActive, WorkshopVisibleRange.m_RenderedItems, AssetsMetadataLayoutTokensThisFrame, AssetsPreviewArtifactTokensThisFrame);
 			// 与 DoNextItem 的实际卡片宽度同源，保证预取/元数据/绘制使用同一 key。
-			const float WorkshopCardWidth = maximum(1.0f, s_WorkshopAssetsListBox.RowAreaWidth() / (float)Columns - Margin);
+			const float WorkshopCardWidth = std::max(1.0f, s_WorkshopAssetsListBox.RowAreaWidth() / (float)Columns - Margin);
 			auto PrepareAssetsVisibleContentBudgeted = [&]() {
 				CPerfTimer ThumbSchedulingTimer;
 				VisiblePreflight.m_State = EAssetsVisiblePreflightState::PLANNING;
-				VisiblePreflight.m_VisibleCount = maximum(0, WorkshopVisibleRange.m_EndItem - WorkshopVisibleRange.m_FirstItem);
+				VisiblePreflight.m_VisibleCount = std::max(0, WorkshopVisibleRange.m_EndItem - WorkshopVisibleRange.m_FirstItem);
 				VisiblePreflight.m_HalfVisibleCount = Columns;
 				VisiblePreflight.m_GeometryStable = CombinedCount > 0 && Columns > 0 && WorkshopRowHeight > 0.0f;
 
 				if(WorkshopVisibleRange.m_FirstItem < WorkshopVisibleRange.m_EndItem)
 				{
 					const int FirstLocalListIndex = WorkshopVisibleRange.m_FirstItem;
-					const int LastLocalListIndex = minimum(WorkshopVisibleRange.m_EndItem - 1, (int)LocalAssetCount - 1);
+					const int LastLocalListIndex = std::min(WorkshopVisibleRange.m_EndItem - 1, (int)LocalAssetCount - 1);
 					if(FirstLocalListIndex <= LastLocalListIndex)
 					{
 						for(int LocalListIndex = FirstLocalListIndex; LocalListIndex <= LastLocalListIndex; ++LocalListIndex)
@@ -7504,7 +7504,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				}
 
 				VisiblePreflight.m_State = EAssetsVisiblePreflightState::WARMING_VISIBLE;
-				const int PrefetchEnd = minimum((int)CombinedCount, WorkshopVisibleRange.m_EndItem + (AssetsScrollPressure ? 0 : Columns));
+				const int PrefetchEnd = std::min((int)CombinedCount, WorkshopVisibleRange.m_EndItem + (AssetsScrollPressure ? 0 : Columns));
 				for(int CombinedIndex = WorkshopVisibleRange.m_FirstItem; CombinedIndex < PrefetchEnd; ++CombinedIndex)
 				{
 					if(CombinedIndex < (int)LocalAssetCount)
@@ -7556,7 +7556,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			PrepareAssetsVisibleContentBudgeted();
 			const int AssetsMetadataHydratedThisFrame = DrainAssetsCardMetadataHydrationRequests(AssetsMetadataLayoutTokensThisFrame, ResourcePreviewTelemetry);
 			SSettingsResourceMergeBudget ResourcePreviewUploadMergeBudget;
-			ResourcePreviewUploadMergeBudget.m_MaxGpuUploads = AssetsShellOnlyFrame ? 0 : minimum(AssetsTextureUploadTokensThisFrame, GameClient()->GpuUploadLimiter()->RemainingUploads());
+			ResourcePreviewUploadMergeBudget.m_MaxGpuUploads = AssetsShellOnlyFrame ? 0 : std::min(AssetsTextureUploadTokensThisFrame, GameClient()->GpuUploadLimiter()->RemainingUploads());
 			SResourcePreviewUploadBudget ResourcePreviewUploadBudget;
 			ResourcePreviewUploadBudget.m_MaxUploads = ResourcePreviewUploadMergeBudget.m_MaxGpuUploads;
 			ResourcePreviewUploadBudget.m_pMergeBudget = &ResourcePreviewUploadMergeBudget;
@@ -8084,7 +8084,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		gs_aInitCustomList[s_CurCustomTab] = true;
 	}
 
-	float ToolbarX = ToolbarUsesOwnRows ? ToolbarArea.x : ToolbarArea.x + maximum(0.0f, ToolbarArea.w - ToolbarWidth);
+	float ToolbarX = ToolbarUsesOwnRows ? ToolbarArea.x : ToolbarArea.x + std::max(0.0f, ToolbarArea.w - ToolbarWidth);
 	float ToolbarY = ToolbarArea.y;
 	const float ToolbarRowStartX = ToolbarX;
 	auto PlaceToolbarButton = [&](CUIRect &ButtonRect, float ButtonWidth) {
@@ -8095,7 +8095,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 		if(ToolbarX > ToolbarRowStartX)
 			ToolbarX += ToolbarGap;
-		ButtonRect = {ToolbarX, ToolbarY + 5.0f, ButtonWidth, maximum(0.0f, ms_ButtonHeight - 5.0f)};
+		ButtonRect = {ToolbarX, ToolbarY + 5.0f, ButtonWidth, std::max(0.0f, ms_ButtonHeight - 5.0f)};
 		ToolbarX += ButtonWidth;
 	};
 	if(ShowEntityPreviewToggle)

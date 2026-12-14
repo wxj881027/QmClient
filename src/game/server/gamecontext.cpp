@@ -730,7 +730,7 @@ void CGameContext::SnapSwitchers(int SnappingClient)
 	std::fill(std::begin(SwitchState.m_aEndTicks), std::end(SwitchState.m_aEndTicks), 0);
 
 	std::sort(vEndTicks.begin(), vEndTicks.end());
-	const int NumTimedSwitchers = minimum((int)vEndTicks.size(), (int)std::size(SwitchState.m_aEndTicks));
+	const int NumTimedSwitchers = std::min((int)vEndTicks.size(), (int)std::size(SwitchState.m_aEndTicks));
 
 	for(int i = 0; i < NumTimedSwitchers; i++)
 	{
@@ -1873,7 +1873,7 @@ void CGameContext::ProgressVoteOptions(int ClientId)
 		return; // shouldn't happen / fail silently
 
 	int VotesLeft = m_NumVoteOptions - pPl->m_SendVoteIndex;
-	int NumVotesToSend = minimum(g_Config.m_SvSendVotesPerTick, VotesLeft);
+	int NumVotesToSend = std::min(g_Config.m_SvSendVotesPerTick, VotesLeft);
 
 	if(!VotesLeft)
 	{
@@ -2583,7 +2583,7 @@ void CGameContext::QmTrackChatMessage(int ClientId, const char *pMessage)
 			continue;
 		if(Now - Entry.m_Tick > Window)
 			continue;
-		if(maximum(Length, Entry.m_Length) - minimum(Length, Entry.m_Length) > 32)
+		if(std::max(Length, Entry.m_Length) - std::min(Length, Entry.m_Length) > 32)
 			continue;
 		CPlayer *pOther = m_apPlayers[Entry.m_ClientId];
 		const bool OtherSameSession = pOther != nullptr && pOther->GetUniqueCid() == Entry.m_UniqueClientId;
@@ -2702,7 +2702,7 @@ void CGameContext::QmCheckHighPingJoinMute()
 
 		pPlayer->m_QmHighPingMuteApplied = true;
 		const int MuteTicks = QM_HIGH_PING_JOIN_MUTE_SECONDS * Server()->TickSpeed();
-		pPlayer->m_QmHighPingMuteUntil = maximum(pPlayer->m_QmHighPingMuteUntil, Now + MuteTicks);
+		pPlayer->m_QmHighPingMuteUntil = std::max(pPlayer->m_QmHighPingMuteUntil, Now + MuteTicks);
 
 		char aBuf[128];
 		str_format(aBuf, sizeof(aBuf), "检测到高延迟（%d ms），已限制本客户端发言 %d 秒。", Info.m_Latency, QM_HIGH_PING_JOIN_MUTE_SECONDS);
@@ -4967,7 +4967,7 @@ bool CGameContext::OnMapChange(char *pNewMapName, int MapNameSize)
 		TotalLength += str_length(pLine) + 1;
 	}
 
-	char *pSettings = (char *)malloc(maximum(1, TotalLength));
+	char *pSettings = (char *)malloc(std::max(1, TotalLength));
 	int Offset = 0;
 	for(const char *pLine : vpLines)
 	{

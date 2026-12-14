@@ -767,8 +767,8 @@ void CCharacter::HandleSkippableTiles(int Index)
 			constexpr float MaxSpeedScale = 5.0f;
 			if(MaxSpeed == 0)
 			{
-				float MaxRampSpeed = GetTuning(GetOverriddenTuneZone())->m_VelrampRange / (50 * log(maximum((float)GetTuning(GetOverriddenTuneZone())->m_VelrampCurvature, 1.01f)));
-				MaxSpeed = maximum(MaxRampSpeed, GetTuning(GetOverriddenTuneZone())->m_VelrampStart / 50) * MaxSpeedScale;
+				float MaxRampSpeed = GetTuning(GetOverriddenTuneZone())->m_VelrampRange / (50 * log(std::max((float)GetTuning(GetOverriddenTuneZone())->m_VelrampCurvature, 1.01f)));
+				MaxSpeed = std::max(MaxRampSpeed, GetTuning(GetOverriddenTuneZone())->m_VelrampStart / 50) * MaxSpeedScale;
 			}
 
 			// (signed) length of projection
@@ -1549,7 +1549,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 			{
 				if(m_FreezeTime == 0)
 					Freeze();
-				m_FreezeTime = maximum<int64_t>(1, static_cast<int64_t>(pExtended->m_FreezeEnd) - GameWorld()->GameTick());
+				m_FreezeTime = std::max<int64_t>(1, static_cast<int64_t>(pExtended->m_FreezeEnd) - GameWorld()->GameTick());
 			}
 			else if(pExtended->m_FreezeEnd == -1)
 			{
@@ -1711,10 +1711,10 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	// (this is only needed for autofire weapons to prevent the predicted reload timer from desyncing)
 	if(IsLocal && m_Core.m_ActiveWeapon != -1 && m_Core.m_ActiveWeapon != WEAPON_HAMMER && !m_Core.m_aWeapons[WEAPON_NINJA].m_Got)
 	{
-		if(static_cast<int64_t>(maximum(m_LastTuneZoneTick, m_LastWeaponSwitchTick)) + GameWorld()->GameTickSpeed() < GameWorld()->GameTick())
+		if(static_cast<int64_t>(std::max(m_LastTuneZoneTick, m_LastWeaponSwitchTick)) + GameWorld()->GameTickSpeed() < GameWorld()->GameTick())
 		{
 			const int FireDelayTicks = GetTuning(GetOverriddenTuneZone())->GetWeaponFireDelay(m_Core.m_ActiveWeapon) * GameWorld()->GameTickSpeed();
-			m_ReloadTimer = maximum<int64_t>(0, static_cast<int64_t>(m_AttackTick) + FireDelayTicks - GameWorld()->GameTick());
+			m_ReloadTimer = std::max<int64_t>(0, static_cast<int64_t>(m_AttackTick) + FireDelayTicks - GameWorld()->GameTick());
 		}
 	}
 }

@@ -445,8 +445,8 @@ void CRankGhost::StartParse()
 		// 没有起止标记：整段回放就是这一轮，从回放起点开始、到回放结束为止。
 		// m_RunEnd 用回放自身的末尾 tick 作上界——不能取"无穷大"，否则轨迹预留会按
 		// 上界申请巨额内存；真正的结束 tick 由解析中观察到的最大 tick 决定。
-		Parse.m_RunStart = maximum(0, pInfo->m_FirstTick);
-		Parse.m_RunEnd = maximum(pInfo->m_LastTick, Parse.m_RunStart < std::numeric_limits<int>::max() ? Parse.m_RunStart + 1 : Parse.m_RunStart);
+		Parse.m_RunStart = std::max(0, pInfo->m_FirstTick);
+		Parse.m_RunEnd = std::max(pInfo->m_LastTick, Parse.m_RunStart < std::numeric_limits<int>::max() ? Parse.m_RunStart + 1 : Parse.m_RunStart);
 		log_info("rank_ghost", "demo has no run start/end markers, using the whole replay");
 	}
 
@@ -531,7 +531,7 @@ void CRankGhost::FinishParse()
 		Parse.m_pPlayer->Stop();
 
 	// 无起止标记时以解析到的最后 tick 为终点（回放放完即这一轮结束）
-	int RunEnd = Parse.m_HasRunMarkers ? Parse.m_RunEnd : maximum(Parse.m_LastSeenTick, Parse.m_RunStart + 1);
+	int RunEnd = Parse.m_HasRunMarkers ? Parse.m_RunEnd : std::max(Parse.m_LastSeenTick, Parse.m_RunStart + 1);
 	// 有标记但文件比终点标记短：轨迹以实际看到的最后 tick 收尾，否则播放时间线
 	// 长于轨迹，结尾会停在最后一帧。只差结尾 1 秒内视为正常收尾，截断在半路的
 	// 回放仍按失败处理
@@ -770,7 +770,7 @@ void CRankGhost::OnDemoPlayerMessage(void *pData, int Size)
 	const int Tick = Parse.m_pPlayer->Info()->m_Info.m_CurrentTick;
 	if(Tick < Parse.m_RunStart || static_cast<int64_t>(Tick) > static_cast<int64_t>(Parse.m_RunEnd) + 2)
 		return;
-	const int RelTick = minimum(Tick - Parse.m_RunStart, Parse.m_RunEnd - Parse.m_RunStart);
+	const int RelTick = std::min(Tick - Parse.m_RunStart, Parse.m_RunEnd - Parse.m_RunStart);
 
 	if(Parse.m_pPlayer->IsSixup())
 	{

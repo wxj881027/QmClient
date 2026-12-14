@@ -1409,7 +1409,7 @@ void CRankGhost::RecordViewMessage(int RelTick, EViewMessageType Type, const int
 	Message.m_Type = Type;
 	mem_zero(Message.m_aData, sizeof(Message.m_aData));
 	if(NumInts > 0)
-		mem_copy(Message.m_aData, pData, (size_t)minimum(NumInts, (int)std::size(Message.m_aData)) * sizeof(int));
+		mem_copy(Message.m_aData, pData, (size_t)std::min(NumInts, (int)std::size(Message.m_aData)) * sizeof(int));
 	m_vViewMessages.push_back(Message);
 }
 

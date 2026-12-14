@@ -46,7 +46,7 @@ void CLayerGroup::Convert(CUIRect *pRect) const
 
 void CLayerGroup::Mapping(float *pPoints) const
 {
-	float NormalParallaxZoom = std::clamp((double)(maximum(m_ParallaxX, m_ParallaxY)), 0., 100.);
+	float NormalParallaxZoom = std::clamp((double)(std::max(m_ParallaxX, m_ParallaxY)), 0., 100.);
 	float ParallaxZoom = Editor()->Map()->m_PreviewZoom ? NormalParallaxZoom : 100.0f;
 
 	Graphics()->MapScreenToWorld(
@@ -158,8 +158,8 @@ void CLayerGroup::GetSize(float *pWidth, float *pHeight) const
 	{
 		float LayerWidth, LayerHeight;
 		pLayer->GetSize(&LayerWidth, &LayerHeight);
-		*pWidth = maximum(*pWidth, LayerWidth);
-		*pHeight = maximum(*pHeight, LayerHeight);
+		*pWidth = std::max(*pWidth, LayerWidth);
+		*pHeight = std::max(*pHeight, LayerHeight);
 	}
 }
 

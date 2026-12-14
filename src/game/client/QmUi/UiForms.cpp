@@ -187,7 +187,7 @@ namespace ui_widget
 			// 输入框图标的两档字号：带语义图标沿用 0.58×0.8 倍方框，纯字形图标用 0.65。
 			// 静止态、交叉淡化、形变帧条三条路径必须共用同一个值——字号不一致时，
 			// 同一帧里重复绘制的第二层会变成「大一圈的影子」。
-			const float IconFontSize = minimum(Rect.w, Rect.h) * (HasQmIcon ? INPUT_ICON_FONT_RATIO : 0.65f);
+			const float IconFontSize = std::min(Rect.w, Rect.h) * (HasQmIcon ? INPUT_ICON_FONT_RATIO : 0.65f);
 			const bool IsEyeMorphIcon = QmIcon == static_cast<int>(EQmIcon::EYE) || QmIcon == static_cast<int>(EQmIcon::EYE_OFF);
 			if(IsEyeMorphIcon && pAnimationId != nullptr && Ctx.m_pUi != nullptr && g_Config.m_QmUiMotionLevel > 0)
 			{
@@ -462,7 +462,7 @@ namespace ui_widget
 			{
 				const ColorRGBA Color = IconColor.WithMultipliedAlpha(ClearAlpha);
 				if(Morphing)
-					DrawIconSwap(Ctx, ClearRect, EQmIconSwapPair::CLEAR_UNDO, minimum(ClearRect.w, ClearRect.h) * INPUT_ICON_FONT_RATIO, Progress, Color);
+					DrawIconSwap(Ctx, ClearRect, EQmIconSwapPair::CLEAR_UNDO, std::min(ClearRect.w, ClearRect.h) * INPUT_ICON_FONT_RATIO, Progress, Color);
 				else
 					DrawInputFieldIcon(Ctx, ClearRect, UndoClear ? FontIcons::FONT_ICON_UNDO : FontIcons::FONT_ICON_XMARK, Color, static_cast<int>(UndoClear ? EQmIcon::UNDO : EQmIcon::CLOSE));
 			}

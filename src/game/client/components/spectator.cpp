@@ -637,7 +637,7 @@ void CSpectator::OnRender()
 		aIsFriend[DisplayCount] = aDisplayPlayers[DisplayCount].m_Friend;
 		++DisplayCount;
 	}
-	const int GhostCount = minimum(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - DisplayCount);
+	const int GhostCount = std::min(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - DisplayCount);
 	for(int i = 0; i < GhostCount; ++i)
 	{
 		int Team = TEAM_FLOCK;
@@ -695,8 +695,8 @@ void CSpectator::OnRender()
 	const float TitleBlockHeight = qm_spectator_layout::GroupTitle(vec2(0.0f, 0.0f), RowWidth - BoxOffset, TitleHeight, LayoutScale).m_Height;
 	const int NormalPlayerCount = GhostStartOrder;
 	const float NormalColumnHeight = qm_spectator_friends::MaxColumnHeight(NormalPlayerCount, FriendCount, PerLine, LineHeight, TitleBlockHeight);
-	const float GhostColumnHeight = GhostCount > 0 ? TitleBlockHeight + minimum(GhostCount, PerLine) * LineHeight : 0.0f;
-	const float PlayersBottom = StartY + BoxMove + maximum(NormalColumnHeight, GhostColumnHeight);
+	const float GhostColumnHeight = GhostCount > 0 ? TitleBlockHeight + std::min(GhostCount, PerLine) * LineHeight : 0.0f;
+	const float PlayersBottom = StartY + BoxMove + std::max(NormalColumnHeight, GhostColumnHeight);
 	const auto SelectorLayout = qm_spectator_layout::Build(ScreenCenter, ObjWidth, !ViewModeActive, PlayersBottom, 300.0f * LayoutScale);
 	const CUIRect &SpectatorRect = SelectorLayout.m_Panel;
 	const CUIRect &SpectatorMouseRect = SelectorLayout.m_Mouse;
@@ -844,7 +844,7 @@ void CSpectator::OnRender()
 
 	int TeamBandEnd = 0;
 	CUIRect TeamBand{};
-	const float BandRadius = minimum(RoundRadius, LineHeight * 0.5f);
+	const float BandRadius = std::min(RoundRadius, LineHeight * 0.5f);
 	const auto TeamAt = [&](int Row) { return aDisplayPlayers[aDisplayOrder[Row]].m_DDTeam; };
 	int ColumnRow = 0;
 	for(int i = 0; i < DisplayCount; ++i)
@@ -878,11 +878,11 @@ void CSpectator::OnRender()
 		const bool StartsTeamBand = DDTeam != TEAM_FLOCK && i >= TeamBandEnd;
 		if(StartsTeamBand)
 		{
-			int GroupEnd = minimum(DisplayCount, i + PerLine - ColumnRow);
+			int GroupEnd = std::min(DisplayCount, i + PerLine - ColumnRow);
 			if(i < FriendCount)
-				GroupEnd = minimum(GroupEnd, FriendCount);
+				GroupEnd = std::min(GroupEnd, FriendCount);
 			if(i < GhostStartOrder)
-				GroupEnd = minimum(GroupEnd, GhostStartOrder);
+				GroupEnd = std::min(GroupEnd, GhostStartOrder);
 			TeamBandEnd = qm_spectator_layout::TeamBandEnd(i, GroupEnd, TeamAt);
 
 			// 整段共用一个表面，队内行之间不再叠加两道抗锯齿边缘。
@@ -1051,7 +1051,7 @@ void CSpectator::OnRender()
 		{
 			char aTeamBuf[32];
 			str_format(aTeamBuf, sizeof(aTeamBuf), Localize("Team %d"), DDTeam);
-			const float TeamFontSize = maximum(7.0f, FontSize * 0.55f);
+			const float TeamFontSize = std::max(7.0f, FontSize * 0.55f);
 			ColorRGBA TeamColor = DDTeam == TEAM_FLOCK ? ColorRGBA(0.85f, 0.85f, 0.85f, 1.0f) : GameClient()->GetDDTeamColor(DDTeam, 0.8f);
 			TeamColor.a *= NameAlpha;
 			// 压缩布局里两行会互相压住；这种尺寸只保留队伍底色，不硬塞小字。

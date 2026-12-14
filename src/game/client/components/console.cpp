@@ -84,7 +84,7 @@ namespace
 	SQmScrollConfig ConsoleScrollConfig(float LineHeight, int VisibleLines)
 	{
 		SQmScrollConfig Config = QmNativeWheelScrollConfig(1.0f, g_Config.m_UiSmoothScrollTime / 1000.0f);
-		const float SafeLine = maximum(1.0f, LineHeight);
+		const float SafeLine = std::max(1.0f, LineHeight);
 		Config.m_WheelScale = (float)QmConsoleWheelLines(QmWheelStepScale(), VisibleLines) * SafeLine;
 		return Config;
 	}
@@ -278,8 +278,8 @@ public:
 			STextSizeProperties Props;
 			Props.m_pVisualTop = &VisualTop;
 			QmChatExport::SGlyph Glyph;
-			Glyph.m_Advance = maximum(1, round_to_int(pTextRender->TextWidth(FontSize, aCharacter, Length, -1.0f, 0, Props)));
-			Glyph.m_OffsetY = maximum(0, round_to_int(VisualTop));
+			Glyph.m_Advance = std::max(1, round_to_int(pTextRender->TextWidth(FontSize, aCharacter, Length, -1.0f, 0, Props)));
+			Glyph.m_OffsetY = std::max(0, round_to_int(VisualTop));
 			const int MaskWidth = FontSize * 3;
 			const int MaskHeight = FontSize * 2;
 			std::vector<uint8_t> vMask((size_t)MaskWidth * MaskHeight * 4, 0);
@@ -291,15 +291,15 @@ public:
 			if(Key.second != ' ')
 				pTextRender->UploadEntityLayerText(Mask, MaskWidth, MaskHeight, aCharacter, Length, 0, 0, FontSize);
 			else
-				Glyph.m_Advance = maximum(Glyph.m_Advance, FontSize / 3);
+				Glyph.m_Advance = std::max(Glyph.m_Advance, FontSize / 3);
 			for(int Y = 0; Y < MaskHeight; ++Y)
 				for(int X = 0; X < MaskWidth; ++X)
 					if(vMask[((size_t)Y * MaskWidth + X) * 4 + 3] != 0)
 					{
-						Glyph.m_Width = maximum(Glyph.m_Width, X + 1);
-						Glyph.m_Height = maximum(Glyph.m_Height, Y + 1);
+						Glyph.m_Width = std::max(Glyph.m_Width, X + 1);
+						Glyph.m_Height = std::max(Glyph.m_Height, Y + 1);
 					}
-			Glyph.m_Advance = maximum(Glyph.m_Advance, Glyph.m_Width + 1);
+			Glyph.m_Advance = std::max(Glyph.m_Advance, Glyph.m_Width + 1);
 			Glyph.m_vAlpha.resize((size_t)Glyph.m_Width * Glyph.m_Height);
 			for(int Y = 0; Y < Glyph.m_Height; ++Y)
 				for(int X = 0; X < Glyph.m_Width; ++X)
@@ -551,7 +551,7 @@ void CGameConsole::CInstance::PumpBacklogPending()
 			UpdateEntryTextAttributes(pEntry);
 			if(MatchesLogFilter(pEntry))
 			{
-				m_NewLineCounter += pEntry->m_LineCount - maximum(PreviousLineCount, 0);
+				m_NewLineCounter += pEntry->m_LineCount - std::max(PreviousLineCount, 0);
 				InvalidateTotalBacklogLines();
 			}
 		}
@@ -1017,8 +1017,8 @@ void CGameConsole::CInstance::ToggleChatExportEntry(CBacklogEntry *pEntry, bool 
 	const bool Select = !pEntry->m_ExportSelected;
 	if(RangeSelect && m_ChatExportAnchorId >= 0)
 	{
-		const int RangeStart = minimum(m_ChatExportAnchorId, pEntry->m_ExportId);
-		const int RangeEnd = maximum(m_ChatExportAnchorId, pEntry->m_ExportId);
+		const int RangeStart = std::min(m_ChatExportAnchorId, pEntry->m_ExportId);
+		const int RangeEnd = std::max(m_ChatExportAnchorId, pEntry->m_ExportId);
 		for(CBacklogEntry *pRangeEntry = m_Backlog.First(); pRangeEntry; pRangeEntry = m_Backlog.Next(pRangeEntry))
 		{
 			if(IsChatExportableEntry(pRangeEntry) && pRangeEntry->m_ExportId >= RangeStart && pRangeEntry->m_ExportId <= RangeEnd)
@@ -1077,7 +1077,7 @@ int CGameConsole::CInstance::GetLinesToScroll(int Direction, int LinesToScroll)
 		pEntry = m_Backlog.Prev(pEntry);
 	}
 
-	int Amount = maximum(0, Line - LinesToSkip);
+	int Amount = std::max(0, Line - LinesToSkip);
 	while(pEntry && (LinesToScroll > 0 ? Amount < LinesToScroll : true))
 	{
 		if(pEntry->m_LineCount == -1 || pEntry->m_ColorPreparationPending)
@@ -1087,7 +1087,7 @@ int CGameConsole::CInstance::GetLinesToScroll(int Direction, int LinesToScroll)
 		pEntry = Direction == -1 ? m_Backlog.Prev(pEntry) : m_Backlog.Next(pEntry);
 	}
 
-	return LinesToScroll > 0 ? minimum(Amount, LinesToScroll) : Amount;
+	return LinesToScroll > 0 ? std::min(Amount, LinesToScroll) : Amount;
 }
 
 void CGameConsole::CInstance::ScrollToCenter(int StartLine, int EndLine)
@@ -1095,7 +1095,7 @@ void CGameConsole::CInstance::ScrollToCenter(int StartLine, int EndLine)
 	// This method is used to scroll lines from `StartLine` to `EndLine` to the center of the screen, if possible.
 
 	// Find target line
-	int Target = maximum(0, (int)ceil(StartLine - minimum(StartLine - EndLine, m_LinesRendered) / 2) - m_LinesRendered / 2);
+	int Target = std::max(0, (int)ceil(StartLine - std::min(StartLine - EndLine, m_LinesRendered) / 2) - m_LinesRendered / 2);
 	if(m_BacklogCurLine == Target)
 		return;
 
@@ -1892,9 +1892,9 @@ void CGameConsole::OnRender()
 				}
 				else if(!Hint.m_Help.empty())
 				{
-					const float Width = maximum(1.0f, Screen.w - x - 10.0f);
+					const float Width = std::max(1.0f, Screen.w - x - 10.0f);
 					const float Height = TextRender()->TextBoundingBox(FontSize, aCommandHelpText, -1, Width, ConsoleLineSpacing(FontSize)).m_H;
-					HelpLines = std::clamp((int)std::ceil(Height / maximum(1.0f, LineHeight)), 1, 2 - HintLines);
+					HelpLines = std::clamp((int)std::ceil(Height / std::max(1.0f, LineHeight)), 1, 2 - HintLines);
 				}
 				HintLines += HelpLines + 1;
 			}
@@ -2221,10 +2221,10 @@ void CGameConsole::OnRender()
 			y = QmConsoleUi::LogBottomBeforeSeparator(y - 2.0f, FontSize);
 		const float LogTop = RowHeight;
 		const float LogBottom = y;
-		const float LogHeight = maximum(0.0f, LogBottom - LogTop);
+		const float LogHeight = std::max(0.0f, LogBottom - LogTop);
 		const float ContentAlpha = pConsole->m_FilterContentMotion.Resolve(pConsole->m_LogFilterMask, Client()->GlobalTime(), g_Config.m_QmUiMotionLevel > 0);
 		const float LogTextBottom = LogBottom - pConsole->m_FilterContentMotion.Offset();
-		const int VisibleBacklogLines = maximum(1, (int)std::floor(LogHeight / LineHeight));
+		const int VisibleBacklogLines = std::max(1, (int)std::floor(LogHeight / LineHeight));
 		const int TotalBacklogLines = pConsole->TotalBacklogLines();
 		// 滚动推进：滚轮、翻页、滑块与触控拖动都写进同一份 CQmScrollState（弹簧 + 橡皮筋），
 		// 每帧在这里结算一次，读回「整行 + 亚行余量」。行锚继续服务选区、状态栏与搜索跳转，
@@ -2235,7 +2235,7 @@ void CGameConsole::OnRender()
 			Scroll.SnapToNearestLine();
 		const CQmConsoleScrollRuntime::SFrame ScrollFrame = Scroll.Advance(GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, LogHeight, TotalBacklogLines, LineHeight, ConsoleScrollConfig(LineHeight, VisibleBacklogLines));
 		const float SubLine = ScrollFrame.m_SubLine;
-		const int MaxScroll = maximum(0, TotalBacklogLines - VisibleBacklogLines);
+		const int MaxScroll = std::max(0, TotalBacklogLines - VisibleBacklogLines);
 		pConsole->m_BacklogCurLine = std::clamp(ScrollFrame.m_Line, 0, MaxScroll);
 		if(pConsole->m_BacklogLastActiveLine >= 0)
 			pConsole->m_BacklogLastActiveLine = std::clamp(pConsole->m_BacklogLastActiveLine, 0, MaxScroll);
@@ -2261,8 +2261,8 @@ void CGameConsole::OnRender()
 			// 轨道与滑块几何来自公共覆盖式滚动条，与控制台设置面板、设置页列表完全同一条算法：
 			// 轨道两端内缩、滑块 = 视口/内容 × 轨道、夹在最小滑块与轨道之间。
 			const CUIRect Owner{0.0f, LogTop, Screen.w, LogHeight};
-			const float ConsoleContentHeight = (float)maximum(TotalBacklogLines, 1) * LineHeight;
-			const float MaxOffset = maximum(ScrollFrame.m_MaxOffset, 1.0f);
+			const float ConsoleContentHeight = (float)std::max(TotalBacklogLines, 1) * LineHeight;
+			const float MaxOffset = std::max(ScrollFrame.m_MaxOffset, 1.0f);
 			const float ScrollProgress = 1.0f - std::clamp(ScrollFrame.m_Offset / MaxOffset, 0.0f, 1.0f);
 			const auto ScrollbarFrame = ui_widget::ResolveOverlayScrollbarFrame(Owner, LogTop, LogHeight, ConsoleContentHeight, ScrollProgress, true,
 				CONSOLE_SCROLLBAR_WIDTH, CONSOLE_SCROLLBAR_MARGIN, CONSOLE_SCROLLBAR_MIN_THUMB);
@@ -2340,7 +2340,7 @@ void CGameConsole::OnRender()
 		pConsole->m_BacklogLastActiveLine = pConsole->m_BacklogCurLine;
 
 		int LineNum = -1;
-		pConsole->m_LinesRendered = minimum(VisibleBacklogLines, TotalBacklogLines - pConsole->m_BacklogCurLine);
+		pConsole->m_LinesRendered = std::min(VisibleBacklogLines, TotalBacklogLines - pConsole->m_BacklogCurLine);
 
 		int SkippedLines = 0;
 		bool First = true;
@@ -2556,7 +2556,7 @@ void CGameConsole::OnRender()
 				CaretParams.m_Style = qm_text_caret::StyleFromConfig(g_Config.m_QmTextCaretStyle);
 				CaretParams.m_Cell = {Position.x, Position.y, 0.0f, SelectionCursor.m_AlignedFontSize};
 				// XScale 是「屏幕像素 / 世界单位」，取倒数即一个世界单位占多少像素。
-				CaretParams.m_WorldPerPixel = 1.0f / maximum(XScale, 0.001f);
+				CaretParams.m_WorldPerPixel = 1.0f / std::max(XScale, 0.001f);
 				// 相位只由绝对时间推导：每帧现取全局时间，和聊天输入、设置页输入同一时钟源，
 				// 因此控制台光标按 ui_token::motion::CARET_BLINK_PERIOD_SEC 闪烁且与其它输入框同相位。
 				CaretParams.m_TimeSec = qm_text_caret::NowSeconds();
@@ -2602,7 +2602,7 @@ void CGameConsole::OnRender()
 		str_format(aLinesBuf, sizeof(aLinesBuf), Localize("Lines %d - %d (%s)"), LineStart, LineEnd,
 			Scroll.Following() ? Localize("Following") : Localize("Locked"));
 		const auto ToolbarButton = [&](const CUIRect &Rect, const char *pLabel, float Scale, bool Selected = false, uint64_t AnimationKey = 0, float Presence = 1.0f, float IndicatorWidth = 0.0f) {
-			return QmConsoleUi::Button(Ui(), Rect, pLabel, maximum(1.0f, FontSize * Scale), Selected,
+			return QmConsoleUi::Button(Ui(), Rect, pLabel, std::max(1.0f, FontSize * Scale), Selected,
 				m_ButtonPressPosition, ButtonMousePosition, pConsole->m_MouseIsPress, ButtonReleased, !SettingsOpen && m_ConsoleState == CONSOLE_OPEN,
 				IndicatorWidth, LocalConsole ? &Palette : nullptr, AnimationKey, Presence);
 		};
@@ -2700,7 +2700,7 @@ void CGameConsole::OnRender()
 				const bool ShowVersion = VersionWidth + 20.0f <= Screen.w - ToolbarRightMargin;
 				if(ShowVersion)
 				{
-					const CUIRect VersionRect = {0.0f, 0.0f, maximum(0.0f, Screen.w - ToolbarRightMargin - 10.0f - HeaderSlide), HeaderLineHeight};
+					const CUIRect VersionRect = {0.0f, 0.0f, std::max(0.0f, Screen.w - ToolbarRightMargin - 10.0f - HeaderSlide), HeaderLineHeight};
 					Ui()->DoLabel(&VersionRect, aVersion, FontSize, TEXTALIGN_MR);
 				}
 
@@ -2723,7 +2723,7 @@ void CGameConsole::OnRender()
 					ui_widget::DrawProgressRing(Ui(), vec2(LoadingX + FontSize / 2.0f, SecondRowY + HeaderLineHeight / 2.0f), FontSize / 2.0f,
 						{.m_Progress = Percentage, .m_Color = ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(HeaderPresence)});
 					const float LoadingRight = ShowClientVersion ? Screen.w - ToolbarRightMargin - ClientVersionWidth - 20.0f : Screen.w - 10.0f;
-					const CUIRect LoadingRect = {LoadingX + FontSize + 2.0f, SecondRowY, maximum(0.0f, LoadingRight - LoadingX - FontSize - 12.0f), HeaderLineHeight};
+					const CUIRect LoadingRect = {LoadingX + FontSize + 2.0f, SecondRowY, std::max(0.0f, LoadingRight - LoadingX - FontSize - 12.0f), HeaderLineHeight};
 					SLabelProperties LoadingProps;
 					LoadingProps.m_MaxWidth = LoadingRect.w;
 					LoadingProps.m_EllipsisAtEnd = true;
@@ -2731,7 +2731,7 @@ void CGameConsole::OnRender()
 				}
 				if(ShowClientVersion)
 				{
-					const CUIRect ClientRect = {0.0f, SecondRowY, maximum(0.0f, Screen.w - ToolbarRightMargin - 10.0f - HeaderSlide), HeaderLineHeight};
+					const CUIRect ClientRect = {0.0f, SecondRowY, std::max(0.0f, Screen.w - ToolbarRightMargin - 10.0f - HeaderSlide), HeaderLineHeight};
 					Ui()->DoLabel(&ClientRect, pClientVersion, FontSize, TEXTALIGN_MR);
 				}
 			}
@@ -2770,7 +2770,7 @@ void CGameConsole::OnRender()
 			const float StatusWidth = TextRender()->TextWidth(FontSize * 0.8f, aStatus);
 			const float HintX = Screen.w - HintWidth - 10.0f;
 			const bool ShowHints = StatusWidth + HintWidth + 30.0f <= Screen.w;
-			const CUIRect StatusRect = {10.0f, FooterPanelY, ShowHints ? HintX - 20.0f : maximum(0.0f, Screen.w - 20.0f), FooterPanelHeight};
+			const CUIRect StatusRect = {10.0f, FooterPanelY, ShowHints ? HintX - 20.0f : std::max(0.0f, Screen.w - 20.0f), FooterPanelHeight};
 			SLabelProperties Props;
 			Props.m_MaxWidth = StatusRect.w;
 			Props.m_EllipsisAtEnd = true;

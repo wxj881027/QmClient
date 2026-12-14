@@ -1060,7 +1060,7 @@ void CQmClient::RecordQmClientLocalRaceFinish(int TimeMs)
 	m_QmLastLocalFinishRecordTime = Now;
 	// 两条通道的时间都是毫秒；score 字段按正的完成秒数累计，
 	// 不再沿用旧 GAMEOVER 路径的负值语义。
-	RecordQmClientLocalMapFinish(pGameType, maximum<int>(1, TimeMs / 1000));
+	RecordQmClientLocalMapFinish(pGameType, std::max<int>(1, TimeMs / 1000));
 }
 
 void CQmClient::AccumulateQmClientLocalModePlaytime(int64_t Now)

@@ -1086,7 +1086,7 @@ bool CScoreWorker::ShowTop(IDbConnection *pSqlServer, const ISqlData *pGameData,
 	const auto *pData = dynamic_cast<const CSqlPlayerRequest *>(pGameData);
 	auto *pResult = dynamic_cast<CScorePlayerResult *>(pGameData->m_pResult.get());
 
-	int LimitStart = maximum(absolute(pData->m_Offset) - 1, 0);
+	int LimitStart = std::max(absolute(pData->m_Offset) - 1, 0);
 	const char *pAny = "%";
 
 	const bool Ascending = pData->m_Offset >= 0;
@@ -1219,7 +1219,7 @@ bool CScoreWorker::ShowTeamTop5(IDbConnection *pSqlServer, const ISqlData *pGame
 	auto *pResult = dynamic_cast<CScorePlayerResult *>(pGameData->m_pResult.get());
 	auto *paMessages = pResult->m_Data.m_aaMessages;
 
-	int LimitStart = maximum(absolute(pData->m_Offset) - 1, 0);
+	int LimitStart = std::max(absolute(pData->m_Offset) - 1, 0);
 	const char *pOrder = pData->m_Offset >= 0 ? "ASC" : "DESC";
 	const char *pAny = "%";
 
@@ -1316,7 +1316,7 @@ bool CScoreWorker::ShowPlayerTeamTop5(IDbConnection *pSqlServer, const ISqlData 
 	auto *pResult = dynamic_cast<CScorePlayerResult *>(pGameData->m_pResult.get());
 	auto *paMessages = pResult->m_Data.m_aaMessages;
 
-	int LimitStart = maximum(absolute(pData->m_Offset) - 1, 0);
+	int LimitStart = std::max(absolute(pData->m_Offset) - 1, 0);
 	const char *pOrder = pData->m_Offset >= 0 ? "ASC" : "DESC";
 
 	// check sort method
@@ -1396,7 +1396,7 @@ bool CScoreWorker::ShowTimes(IDbConnection *pSqlServer, const ISqlData *pGameDat
 	auto *pResult = dynamic_cast<CScorePlayerResult *>(pGameData->m_pResult.get());
 	auto *paMessages = pResult->m_Data.m_aaMessages;
 
-	int LimitStart = maximum(absolute(pData->m_Offset) - 1, 0);
+	int LimitStart = std::max(absolute(pData->m_Offset) - 1, 0);
 	const char *pOrder = pData->m_Offset >= 0 ? "DESC" : "ASC";
 
 	char aCurrentTimestamp[512];
@@ -1556,7 +1556,7 @@ bool CScoreWorker::ShowTopPoints(IDbConnection *pSqlServer, const ISqlData *pGam
 	auto *pResult = dynamic_cast<CScorePlayerResult *>(pGameData->m_pResult.get());
 	auto *paMessages = pResult->m_Data.m_aaMessages;
 
-	int LimitStart = maximum(pData->m_Offset - 1, 0);
+	int LimitStart = std::max(pData->m_Offset - 1, 0);
 
 	char aBuf[512];
 	str_format(aBuf, sizeof(aBuf),
@@ -2091,7 +2091,7 @@ bool CScoreWorker::ListSaves(IDbConnection *pSqlServer, const ISqlData *pGameDat
 				const char *pNameEnd = str_find(pNameStart, "\t");
 				if(pNameEnd)
 				{
-					int NameLen = minimum((int)(pNameEnd - pNameStart), (int)sizeof(aPlayerName) - 1);
+					int NameLen = std::min((int)(pNameEnd - pNameStart), (int)sizeof(aPlayerName) - 1);
 					str_copy(aPlayerName, pNameStart, NameLen + 1);
 				}
 			}

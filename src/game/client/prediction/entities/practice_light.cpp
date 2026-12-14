@@ -122,7 +122,7 @@ bool CPracticeLight::InitFromSnapshot(vec2 SnapshotHub, vec2 SnapshotFrom, int S
 	m_Rotation = std::atan2(Delta.x, Delta.y);
 	if(m_Rotation < 0.0f)
 		m_Rotation += 2.0f * pi;
-	m_CurveLength = minimum((int)std::lround(Length), m_Length);
+	m_CurveLength = std::min((int)std::lround(Length), m_Length);
 	m_LengthL = 0;
 	m_EvalTick = SnapshotEvalTick > 0 ? SnapshotEvalTick : GameWorld()->GameTick();
 	RefreshGeometry();

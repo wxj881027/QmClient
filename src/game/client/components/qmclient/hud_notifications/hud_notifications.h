@@ -133,14 +133,14 @@ namespace QmHudNotifications
 
 	inline float NotificationBoxWidth(const CUIRect &BaseRect, float NaturalBoxWidth)
 	{
-		return minimum(BaseRect.w, NaturalBoxWidth);
+		return std::min(BaseRect.w, NaturalBoxWidth);
 	}
 
 	inline CUIRect NotificationVisibleRect(const CUIRect &BaseRect, float VisibleWidth, float UsedHeight, EHorizontalFlow Flow, float MaxSlideOffset = 0.0f)
 	{
-		const float Width = maximum(0.0f, VisibleWidth) + maximum(0.0f, MaxSlideOffset);
-		const float Height = maximum(0.0f, UsedHeight);
-		const float X = Flow == EHorizontalFlow::LeftToRight ? BaseRect.x - maximum(0.0f, MaxSlideOffset) : BaseRect.x + BaseRect.w - maximum(0.0f, VisibleWidth);
+		const float Width = std::max(0.0f, VisibleWidth) + std::max(0.0f, MaxSlideOffset);
+		const float Height = std::max(0.0f, UsedHeight);
+		const float X = Flow == EHorizontalFlow::LeftToRight ? BaseRect.x - std::max(0.0f, MaxSlideOffset) : BaseRect.x + BaseRect.w - std::max(0.0f, VisibleWidth);
 		return {X, BaseRect.y, Width, Height};
 	}
 
@@ -151,12 +151,12 @@ namespace QmHudNotifications
 
 	inline CUIRect EditorPreviewDragRect(const CUIRect &BaseRect, float StableWidth, float BoxHeight, float Gap, int VisibleCount)
 	{
-		return {BaseRect.x, BaseRect.y, maximum(0.0f, StableWidth), StackedVisibleHeight(BoxHeight, Gap, VisibleCount)};
+		return {BaseRect.x, BaseRect.y, std::max(0.0f, StableWidth), StackedVisibleHeight(BoxHeight, Gap, VisibleCount)};
 	}
 
 	inline CUIRect EditorPreviewRenderBaseRect(const CUIRect &AnchorRect, float RenderWidth, EHorizontalFlow Flow)
 	{
-		const float Width = maximum(AnchorRect.w, RenderWidth);
+		const float Width = std::max(AnchorRect.w, RenderWidth);
 		const float X = Flow == EHorizontalFlow::LeftToRight ? AnchorRect.x : AnchorRect.x + AnchorRect.w - Width;
 		return {X, AnchorRect.y, Width, AnchorRect.h};
 	}

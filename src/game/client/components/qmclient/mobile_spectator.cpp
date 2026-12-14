@@ -196,10 +196,10 @@ void CQmMobileSpectator::RenderMobileVoteBar(const SQmMobileVoteBarLayout &Layou
 	DrawButtonSurface(Layout.m_Panel, ui_token::color::NEUTRAL_BLACK.WithMultipliedAlpha(0.45f), 10.0f);
 
 	char aBuf[256];
-	str_format(aBuf, sizeof(aBuf), Localize("%ds left"), maximum(0, Voting.SecondsLeft()));
+	str_format(aBuf, sizeof(aBuf), Localize("%ds left"), std::max(0, Voting.SecondsLeft()));
 	CUIRect Description = Layout.m_Description;
 	CUIRect Time;
-	const float TimeWidth = minimum(80.0f, TextRender()->TextWidth(Layout.m_FontSize, aBuf));
+	const float TimeWidth = std::min(80.0f, TextRender()->TextWidth(Layout.m_FontSize, aBuf));
 	Description.VSplitRight(TimeWidth, &Description, &Time);
 	SLabelProperties Props;
 	Props.m_EllipsisAtEnd = true;
@@ -393,7 +393,7 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 				const std::chrono::nanoseconds Held = time_get_nanoseconds() - m_ScoreboardOutsidePressTime;
 				float MaxMove = 0.0f;
 				for(const auto &State : vFingers)
-					MaxMove = maximum(MaxMove, distance(State.m_Position, m_ScoreboardOutsideStart));
+					MaxMove = std::max(MaxMove, distance(State.m_Position, m_ScoreboardOutsideStart));
 				m_ScoreboardOutsideFinger.reset();
 				if(qm_mobile_touch::OutsideTapClosesPanel(MaxMove, std::chrono::duration_cast<std::chrono::milliseconds>(Held).count()))
 					GameClient()->m_Scoreboard.SetActive(false);

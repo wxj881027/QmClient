@@ -59,7 +59,7 @@ TEST(SkinsContract, SkinQueueIntervalUsesMilliseconds)
 	EXPECT_NE(UpdateBody.find("std::chrono::milliseconds(QueueInterval)"), std::string::npos);
 	EXPECT_EQ(UpdateBody.find("QueueInterval * 1000"), std::string::npos);
 	EXPECT_NE(UpdateBody.find("const int QueueInterval = SkinQueueIntervalVar(Dummy);"), std::string::npos);
-	EXPECT_EQ(UpdateBody.find("maximum(1, SkinQueueIntervalVar"), std::string::npos);
+	EXPECT_EQ(UpdateBody.find("std::max(1, SkinQueueIntervalVar"), std::string::npos);
 	EXPECT_EQ(Source.find("SKIN_QUEUE_INTERVAL_UNITS_PER_SECOND = 10;"), std::string::npos);
 	EXPECT_EQ(Config.find("皮肤队列切换间隔（0.1 秒）"), std::string::npos);
 

@@ -55,7 +55,7 @@ inline bool QmChatBubbleTextSizeSafe(float FontSize, float ViewHeight, int Pixel
 	const float Pixels = FontSize * Scale;
 	if(!std::isfinite(Pixels) || static_cast<double>(Pixels) >= static_cast<double>(std::numeric_limits<int>::max()) + 1.0)
 		return false;
-	const int Actual = maximum(1, static_cast<int>(Pixels));
+	const int Actual = std::max(1, static_cast<int>(Pixels));
 	return std::isfinite(Actual / Scale);
 }
 

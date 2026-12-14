@@ -166,7 +166,7 @@ void CCountryFlags::LoadCountryflagsIndexfile()
 
 	std::fill(std::begin(m_aCodeIndexLUT), std::end(m_aCodeIndexLUT), DefaultIndex);
 	for(size_t i = 0; i < m_vCountryFlags.size(); ++i)
-		m_aCodeIndexLUT[maximum(0, (m_vCountryFlags[i].m_CountryCode - CODE_LB) % CODE_RANGE)] = i;
+		m_aCodeIndexLUT[std::max(0, (m_vCountryFlags[i].m_CountryCode - CODE_LB) % CODE_RANGE)] = i;
 
 	log_debug("countryflags", "Loaded %" PRIzu " country flags", m_vCountryFlags.size());
 }
@@ -261,7 +261,7 @@ const CCountryFlags::CCountryFlag &CCountryFlags::GetByCountryCode(int CountryCo
 	if(m_vCountryFlags.empty())
 		return s_InvalidFlag;
 	CountryCode = QmNormalizeCountryCode(CountryCode);
-	size_t Index = m_aCodeIndexLUT[maximum(0, (CountryCode - CODE_LB) % CODE_RANGE)];
+	size_t Index = m_aCodeIndexLUT[std::max(0, (CountryCode - CODE_LB) % CODE_RANGE)];
 	if(Index >= m_vCountryFlags.size())
 		return s_InvalidFlag;
 	const_cast<CCountryFlags *>(this)->StartFlagLoadJob(Index);
@@ -280,7 +280,7 @@ void CCountryFlags::PrewarmByCountryCodes(const std::vector<int> &vCountryCodes)
 	for(int CountryCode : vCountryCodes)
 	{
 		CountryCode = QmNormalizeCountryCode(CountryCode);
-		size_t Index = m_aCodeIndexLUT[maximum(0, (CountryCode - CODE_LB) % CODE_RANGE)];
+		size_t Index = m_aCodeIndexLUT[std::max(0, (CountryCode - CODE_LB) % CODE_RANGE)];
 		StartFlagLoadJob(Index);
 	}
 }
@@ -298,7 +298,7 @@ bool CCountryFlags::PrewarmByCountryCodesReady(const std::vector<int> &vCountryC
 	for(int CountryCode : vCountryCodes)
 	{
 		CountryCode = QmNormalizeCountryCode(CountryCode);
-		size_t Index = m_aCodeIndexLUT[maximum(0, (CountryCode - CODE_LB) % CODE_RANGE)];
+		size_t Index = m_aCodeIndexLUT[std::max(0, (CountryCode - CODE_LB) % CODE_RANGE)];
 		if(Index >= m_vCountryFlags.size() || m_vLoadTriggered[Index])
 			continue;
 		StartFlagLoadJob(Index);
@@ -309,7 +309,7 @@ bool CCountryFlags::PrewarmByCountryCodesReady(const std::vector<int> &vCountryC
 	for(int CountryCode : vCountryCodes)
 	{
 		CountryCode = QmNormalizeCountryCode(CountryCode);
-		size_t Index = m_aCodeIndexLUT[maximum(0, (CountryCode - CODE_LB) % CODE_RANGE)];
+		size_t Index = m_aCodeIndexLUT[std::max(0, (CountryCode - CODE_LB) % CODE_RANGE)];
 		if(Index >= m_vCountryFlags.size() || !m_vCountryFlags[Index].m_Loaded)
 			return false;
 	}

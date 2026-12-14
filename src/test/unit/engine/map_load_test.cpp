@@ -30,7 +30,7 @@ namespace
 		Version.m_Version = 1;
 		Writer.AddItem(MAPITEMTYPE_VERSION, 0, sizeof(Version), &Version);
 
-		const size_t TileCount = (size_t)maximum(Width, 0) * (size_t)maximum(Height, 0);
+		const size_t TileCount = (size_t)std::max(Width, 0) * (size_t)std::max(Height, 0);
 		std::vector<CTile> vTiles(TileCount);
 		const int RealDataIndex = Writer.AddData(vTiles.size() * sizeof(CTile), vTiles.data());
 

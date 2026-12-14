@@ -338,10 +338,10 @@ namespace EntityBgPreview
 				break;
 			if(pGroup->m_Version >= 2 && pGroup->m_UseClipping && pGroup->m_ClipW > 0 && pGroup->m_ClipH > 0)
 			{
-				ClipMin.x = minimum(ClipMin.x, (float)pGroup->m_ClipX);
-				ClipMin.y = minimum(ClipMin.y, (float)pGroup->m_ClipY);
-				ClipMax.x = maximum(ClipMax.x, (float)pGroup->m_ClipX + (float)pGroup->m_ClipW);
-				ClipMax.y = maximum(ClipMax.y, (float)pGroup->m_ClipY + (float)pGroup->m_ClipH);
+				ClipMin.x = std::min(ClipMin.x, (float)pGroup->m_ClipX);
+				ClipMin.y = std::min(ClipMin.y, (float)pGroup->m_ClipY);
+				ClipMax.x = std::max(ClipMax.x, (float)pGroup->m_ClipX + (float)pGroup->m_ClipW);
+				ClipMax.y = std::max(ClipMax.y, (float)pGroup->m_ClipY + (float)pGroup->m_ClipH);
 				HaveClip = true;
 			}
 		}
@@ -382,7 +382,7 @@ namespace EntityBgPreview
 
 		const vec2 BoundsSize = Max - Min;
 		// 取较小比例是 cover：视口至少覆盖设计框的一边，另一边按比例裁切。
-		const float Zoom = std::clamp(minimum(BoundsSize.x / BaseWidth, BoundsSize.y / BaseHeight) * 0.999f, 0.05f, 32.0f);
+		const float Zoom = std::clamp(std::min(BoundsSize.x / BaseWidth, BoundsSize.y / BaseHeight) * 0.999f, 0.05f, 32.0f);
 		return SCoverCamera{(Min + Max) * 0.5f, Zoom};
 	}
 }
@@ -402,8 +402,8 @@ public:
 		m_pGraphics(pGraphics),
 		m_pGameClient(pGameClient),
 		m_pUi(pUi),
-		m_TargetWidth(maximum(1, TargetWidth)),
-		m_TargetHeight(maximum(1, TargetHeight)),
+		m_TargetWidth(std::max(1, TargetWidth)),
+		m_TargetHeight(std::max(1, TargetHeight)),
 		m_GraphicsResetVersion(pGraphics != nullptr ? pGraphics->GraphicsResourcesResetVersion() : 0)
 	{
 	}

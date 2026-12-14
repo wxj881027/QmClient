@@ -545,7 +545,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		SyncDemoClips();
 	const bool ShowCutControls = !OnlineReplay && !m_DemoWorkbench.m_Source.empty();
 	const int CurrentTick = pInfo->m_CurrentTick - pInfo->m_FirstTick;
-	const int TotalTicks = maximum(1, pInfo->m_LastTick - pInfo->m_FirstTick);
+	const int TotalTicks = std::max(1, pInfo->m_LastTick - pInfo->m_FirstTick);
 
 	// When rendering a demo and starting paused, render the pause indicator permanently.
 #if defined(CONF_VIDEORECORDER)
@@ -1008,7 +1008,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		{
 			const float Ratio = (pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) / (float)TotalTicks;
 			const float MarkerX = Rounding + SeekBar.x + (SeekBar.w - 2 * Rounding) * Ratio;
-			const float MarkerWidth = maximum(2.0f, Ui()->PixelSize() * 2.0f);
+			const float MarkerWidth = std::max(2.0f, Ui()->PixelSize() * 2.0f);
 			Graphics()->TextureClear();
 			Graphics()->QuadsBegin();
 			Graphics()->SetColor(ui_token::replay::MARKER_SHADOW);
@@ -1395,7 +1395,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 
 	HandleDemoSeeking(PositionToSeek, TimeToSeek);
-
 }
 
 bool CMenus::EnsureDemoDate(CDemoItem &Item)
@@ -1450,7 +1449,7 @@ void CMenus::EnsureAllDemoDates()
 	Input.m_BackgroundBacklog = (int)m_vDemos.size();
 	Input.m_WindowActive = true;
 	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::DemoBrowser, "demo_browser", Input);
-	AdvanceDemoBrowserMetadata(0, maximum(1, AdaptiveBudget.m_DemoMetadataTokens), "ensure_dates");
+	AdvanceDemoBrowserMetadata(0, std::max(1, AdaptiveBudget.m_DemoMetadataTokens), "ensure_dates");
 }
 
 void CMenus::ResetDemoBrowserMetadataProgress()
@@ -1471,8 +1470,8 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 			End = -1;
 			return;
 		}
-		First = minimum(maximum(First, 0), (int)m_vpFilteredDemos.size());
-		End = minimum(maximum(End, First), (int)m_vpFilteredDemos.size());
+		First = std::min(std::max(First, 0), (int)m_vpFilteredDemos.size());
+		End = std::min(std::max(End, First), (int)m_vpFilteredDemos.size());
 	};
 	ClampVisibleWindow(VisibleFirst, VisibleEnd);
 	const bool HasVisibleWindow = VisibleFirst >= 0 && VisibleEnd > VisibleFirst;
@@ -1536,7 +1535,7 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 		{
 			char aPayload[384];
 			str_format(aPayload, sizeof(aPayload), "event=demo_browser_header_fetch items_total=%d items_scanned=%d items_done=%d visible_first=%d visible_end=%d visible_scanned=%d visible_done=%d background_scanned=%d background_done=%d remaining=%d budget=%d dur_ms=%.3f trigger=%s source=%s sort=%d fetch_info=%d",
-				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, maximum(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor), HeaderBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
+				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, std::max(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor), HeaderBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
 			QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
 		}
 	}
@@ -1601,7 +1600,7 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 		{
 			char aPayload[384];
 			str_format(aPayload, sizeof(aPayload), "event=demo_browser_date_fetch items_total=%d items_scanned=%d items_done=%d visible_first=%d visible_end=%d visible_scanned=%d visible_done=%d background_scanned=%d background_done=%d remaining=%d budget=%d dur_ms=%.3f trigger=%s source=%s sort=%d fetch_info=%d",
-				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, maximum(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor), DateBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
+				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, std::max(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor), DateBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
 			QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
 		}
 	}
@@ -2005,8 +2004,8 @@ void CMenus::SelectDemoRange(int StartIndex, int EndIndex, bool Additive)
 	if(!Additive)
 		m_vDemoSelection.clear();
 
-	const int RangeStart = minimum(StartIndex, EndIndex);
-	const int RangeEnd = maximum(StartIndex, EndIndex);
+	const int RangeStart = std::min(StartIndex, EndIndex);
+	const int RangeEnd = std::max(StartIndex, EndIndex);
 	for(int DemoIndex = RangeStart; DemoIndex <= RangeEnd; ++DemoIndex)
 	{
 		const SDemoSelectionEntry Entry = DemoSelectionEntryFromItem(*m_vpFilteredDemos[DemoIndex]);
@@ -2639,7 +2638,6 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 		m_DemoBrowserListInitialized = true;
 	}
 
-
 	class CColumn
 	{
 	public:
@@ -2790,7 +2788,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 	// 视口按可用高度收敛到整数行：滚动边界落在行与行的缝隙里，首/末行不会被裁成半个
 	// 胶囊。最小与最大行数都取这个值——列表要填满外层给的 ListBox，而且末尾还跟着
 	// 缓存为空时的提示行，按条目数收高度会把提示行裁掉。
-	const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, ListBox.h) + ui_token::list::ROW_SPACING) / (RowHeight + ui_token::list::ROW_SPACING)));
+	const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, ListBox.h) + ui_token::list::ROW_SPACING) / (RowHeight + ui_token::list::ROW_SPACING)));
 	s_ListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 	s_ListBox.DoStart(RowHeight, m_vpFilteredDemos.size(), 1, 3, m_DemolistSelectedIndex, &ListBox, false, IGraphics::CORNER_ALL);
 
@@ -2968,7 +2966,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 	static int s_DemoLastFirstVisibleIndex = -1;
 	static int s_DemoLastEndVisibleIndex = -1;
 	const bool DemoListScrollActive = s_ListBox.ScrollbarActive() || s_ListBox.ScrollbarAnimating();
-	const int DemoJumpThreshold = maximum(1, VisibleRows * 2);
+	const int DemoJumpThreshold = std::max(1, VisibleRows * 2);
 	const bool DemoListJumpScrollActive =
 		FirstVisibleIndex >= 0 && EndVisibleIndex > FirstVisibleIndex &&
 		s_DemoLastFirstVisibleIndex >= 0 &&
@@ -2985,18 +2983,18 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 	AdaptiveBudgetInput.m_TargetFrameMs = QmUiTargetFrameMs();
 	AdaptiveBudgetInput.m_ScrollActive = DemoListScrollActive;
 	AdaptiveBudgetInput.m_JumpScrollActive = DemoListJumpScrollActive;
-	AdaptiveBudgetInput.m_VisibleWaiting = maximum(0, VisibleRows);
+	AdaptiveBudgetInput.m_VisibleWaiting = std::max(0, VisibleRows);
 	AdaptiveBudgetInput.m_BackgroundBacklog =
-		(m_DemoHeaderFetchComplete ? 0 : maximum(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor)) +
-		(m_DemoDateFetchComplete ? 0 : maximum(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor));
+		(m_DemoHeaderFetchComplete ? 0 : std::max(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor)) +
+		(m_DemoDateFetchComplete ? 0 : std::max(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor));
 	AdaptiveBudgetInput.m_WindowActive = true;
 	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::DemoBrowser, "demo_browser", AdaptiveBudgetInput);
 	const bool MetadataBackgroundAllowed = AdaptiveBudget.m_BackgroundTokens > 0 && !AdaptiveBudgetInput.m_ScrollActive && !AdaptiveBudgetInput.m_JumpScrollActive;
 	const int DemoHeaderBudget = g_Config.m_BrDemoFetchInfo && !BrowsingScreenshots ?
-					     (MetadataBackgroundAllowed ? maximum(1, AdaptiveBudget.m_DemoMetadataTokens / 2) : minimum(AdaptiveBudget.m_DemoMetadataTokens, maximum(0, EndVisibleIndex - FirstVisibleIndex))) :
+					     (MetadataBackgroundAllowed ? std::max(1, AdaptiveBudget.m_DemoMetadataTokens / 2) : std::min(AdaptiveBudget.m_DemoMetadataTokens, std::max(0, EndVisibleIndex - FirstVisibleIndex))) :
 					     0;
 	const int DemoDateBudget = g_Config.m_BrDemoSort == SORT_DATE ?
-					   (MetadataBackgroundAllowed ? maximum(1, AdaptiveBudget.m_DemoMetadataTokens) : minimum(AdaptiveBudget.m_DemoMetadataTokens, maximum(0, EndVisibleIndex - FirstVisibleIndex))) :
+					   (MetadataBackgroundAllowed ? std::max(1, AdaptiveBudget.m_DemoMetadataTokens) : std::min(AdaptiveBudget.m_DemoMetadataTokens, std::max(0, EndVisibleIndex - FirstVisibleIndex))) :
 					   0;
 	m_DemoBrowserMetadataBackgroundAllowed = MetadataBackgroundAllowed;
 	AdvanceDemoBrowserMetadata(
@@ -3025,7 +3023,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 		MenuUiPerf.m_ItemsTotal = (int)m_vpFilteredDemos.size();
 		MenuUiPerf.m_ItemsVisible = VisibleRows;
 		MenuUiPerf.m_ItemsProcessed = VisibleRows;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, (int)m_vpFilteredDemos.size() - VisibleRows);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, (int)m_vpFilteredDemos.size() - VisibleRows);
 		MenuUiPerf.m_UiMs = (float)ListFrameDurationMs;
 		QmLogMenuUiFramePerf(MenuUiPerf, Client());
 	}
@@ -3309,7 +3307,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	ButtonsView.HSplitTop(3.0f, nullptr, &ButtonsView);
 	ButtonsView.HSplitBottom(3.0f, &ButtonsView, nullptr);
 
-	const float RowHeight = minimum(22.0f, ButtonsView.h);
+	const float RowHeight = std::min(22.0f, ButtonsView.h);
 	if(ButtonsView.h > RowHeight)
 	{
 		const float VerticalMargin = (ButtonsView.h - RowHeight) / 2.0f;
@@ -3370,8 +3368,8 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	// quick search
 	{
 		CUIRect DemoSearch;
-		const float SearchWidth = maximum(220.0f, minimum(LeftGroup.w * 0.48f, 360.0f));
-		LeftGroup.VSplitLeft(minimum(SearchWidth, LeftGroup.w), &DemoSearch, &LeftGroup);
+		const float SearchWidth = std::max(220.0f, std::min(LeftGroup.w * 0.48f, 360.0f));
+		LeftGroup.VSplitLeft(std::min(SearchWidth, LeftGroup.w), &DemoSearch, &LeftGroup);
 		if(LeftGroup.w > TightSpacing)
 			LeftGroup.VSplitLeft(TightSpacing, nullptr, &LeftGroup);
 		ui_widget::SInputFieldOptions NewUiSearchOptions;
@@ -3418,8 +3416,8 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	if(HasSingleSelection && pSelectedItem->m_StorageType != IStorage::TYPE_ALL)
 	{
 		CUIRect DemosDirectoryButton;
-		const float DirectoryWidth = minimum(maximum(LeftGroup.w, 120.0f), 188.0f);
-		LeftGroup.VSplitLeft(minimum(DirectoryWidth, LeftGroup.w), &DemosDirectoryButton, &LeftGroup);
+		const float DirectoryWidth = std::min(std::max(LeftGroup.w, 120.0f), 188.0f);
+		LeftGroup.VSplitLeft(std::min(DirectoryWidth, LeftGroup.w), &DemosDirectoryButton, &LeftGroup);
 		static CButtonContainer s_DemosDirectoryButton;
 		if(DoButton_Menu(&s_DemosDirectoryButton, BrowsingScreenshots ? Localize("Screenshots directory") : Localize("Demos directory"), 0, &DemosDirectoryButton))
 		{
@@ -4172,7 +4170,7 @@ void CMenus::RenderQmPoseMapPopup(CUIRect View)
 	const float RenderRowHeight = qm_demo_ui::PoseMapRenderRowsHeight(State.m_RenderMode ? qm_demo_ui::POSE_MAP_RENDER_ROWS : 0);
 	const float FixedAbove = qm_demo_ui::POSE_MAP_HINT_HEIGHT + qm_demo_ui::POSE_MAP_GAP + qm_demo_ui::POSE_MAP_ROW_HEIGHT + RenderRowHeight + qm_demo_ui::POSE_MAP_LIST_GAP;
 	const float FixedBelow = qm_demo_ui::POSE_MAP_ERROR_HEIGHT + qm_demo_ui::POSE_MAP_GAP + BUTTONS_GAP + BUTTONS_HEIGHT;
-	const float ListHeight = maximum(View.h - FixedAbove - FixedBelow, qm_demo_ui::POSE_MAP_ROW_HEIGHT);
+	const float ListHeight = std::max(View.h - FixedAbove - FixedBelow, qm_demo_ui::POSE_MAP_ROW_HEIGHT);
 	const float RowTop = View.y + qm_demo_ui::POSE_MAP_HINT_HEIGHT + qm_demo_ui::POSE_MAP_GAP;
 	const float ListTop = RowTop + qm_demo_ui::POSE_MAP_ROW_HEIGHT + RenderRowHeight + qm_demo_ui::POSE_MAP_LIST_GAP;
 	const float ButtonsTop = View.y + View.h - BUTTONS_HEIGHT;
@@ -4362,7 +4360,7 @@ void CMenus::RenderQmPoseMapPopup(CUIRect View)
 	State.m_ListBox.SetActive(true);
 	State.m_ListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::POPUP);
 	State.m_ListBox.SetScrollProfile(EQmScrollProfile::POPUP_LIST);
-	const int VisibleRows = maximum((int)(ListHeight / qm_demo_ui::POSE_MAP_ROW_HEIGHT), 1);
+	const int VisibleRows = std::max((int)(ListHeight / qm_demo_ui::POSE_MAP_ROW_HEIGHT), 1);
 	State.m_ListBox.DoStart(qm_demo_ui::POSE_MAP_ROW_HEIGHT, (int)vRows.size(), 1, VisibleRows, SelectedIndex, &ListArea, true);
 	for(size_t Index = 0; Index < vRows.size(); ++Index)
 	{

@@ -171,8 +171,8 @@ inline int SettingsCardDeckDropIndexForColumnItems(const std::vector<SSettingsCa
 	float ColumnRight = vColumnItems.front().m_Rect.x + vColumnItems.front().m_Rect.w;
 	for(const SSettingsCardDeckItem &Item : vColumnItems)
 	{
-		ColumnLeft = minimum(ColumnLeft, Item.m_Rect.x);
-		ColumnRight = maximum(ColumnRight, Item.m_Rect.x + Item.m_Rect.w);
+		ColumnLeft = std::min(ColumnLeft, Item.m_Rect.x);
+		ColumnRight = std::max(ColumnRight, Item.m_Rect.x + Item.m_Rect.w);
 	}
 	if(MouseX < ColumnLeft || MouseX > ColumnRight)
 		return FallbackDropIndex;
@@ -244,14 +244,14 @@ struct SSecondaryPanelSpec
 
 inline CUIRect SettingsSecondaryPanelRect(const SSecondaryPanelSpec &Spec)
 {
-	const float AvailableWidth = maximum(0.0f, Spec.m_ScreenWidth - Spec.m_Margin * 2.0f);
-	const float AvailableHeight = maximum(0.0f, Spec.m_ScreenHeight - Spec.m_Margin * 2.0f);
-	const float MaxWidth = Spec.m_MaxWidth > 0.0f ? minimum(Spec.m_MaxWidth, AvailableWidth) : AvailableWidth;
-	const float MaxHeight = Spec.m_MaxHeight > 0.0f ? minimum(Spec.m_MaxHeight, AvailableHeight) : AvailableHeight;
-	const float Width = std::clamp(Spec.m_PreferredWidth, minimum(Spec.m_MinWidth, MaxWidth), MaxWidth);
-	const float Height = std::clamp(Spec.m_PreferredHeight, minimum(Spec.m_MinHeight, MaxHeight), MaxHeight);
-	const float X = std::clamp(Spec.m_AnchorX, Spec.m_Margin, maximum(Spec.m_Margin, Spec.m_ScreenWidth - Spec.m_Margin - Width));
-	const float Y = std::clamp(Spec.m_AnchorY, Spec.m_Margin, maximum(Spec.m_Margin, Spec.m_ScreenHeight - Spec.m_Margin - Height));
+	const float AvailableWidth = std::max(0.0f, Spec.m_ScreenWidth - Spec.m_Margin * 2.0f);
+	const float AvailableHeight = std::max(0.0f, Spec.m_ScreenHeight - Spec.m_Margin * 2.0f);
+	const float MaxWidth = Spec.m_MaxWidth > 0.0f ? std::min(Spec.m_MaxWidth, AvailableWidth) : AvailableWidth;
+	const float MaxHeight = Spec.m_MaxHeight > 0.0f ? std::min(Spec.m_MaxHeight, AvailableHeight) : AvailableHeight;
+	const float Width = std::clamp(Spec.m_PreferredWidth, std::min(Spec.m_MinWidth, MaxWidth), MaxWidth);
+	const float Height = std::clamp(Spec.m_PreferredHeight, std::min(Spec.m_MinHeight, MaxHeight), MaxHeight);
+	const float X = std::clamp(Spec.m_AnchorX, Spec.m_Margin, std::max(Spec.m_Margin, Spec.m_ScreenWidth - Spec.m_Margin - Width));
+	const float Y = std::clamp(Spec.m_AnchorY, Spec.m_Margin, std::max(Spec.m_Margin, Spec.m_ScreenHeight - Spec.m_Margin - Height));
 	return {X, Y, Width, Height};
 }
 

@@ -945,7 +945,7 @@ void CMenusIngameTouchControls::RenderTouchButtonBrowser(CUIRect MainView)
 		s_PreviewListBox.SetActive(true);
 		// 行距只留半档；视口按可用高度收敛到整数行（边界落在行缝里，首/末行不会被裁成
 		// 半个胶囊）。列表体高度固定取这个值，仍吃满外层给的 MainView。
-		const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, MainView.h) + ui_token::list::ROW_SPACING) / (ROWSIZE + ui_token::list::ROW_SPACING)));
+		const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, MainView.h) + ui_token::list::ROW_SPACING) / (ROWSIZE + ui_token::list::ROW_SPACING)));
 		s_PreviewListBox.DoAutoSpacing(ui_token::list::ROW_SPACING);
 		s_PreviewListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 		s_PreviewListBox.DoStart(ROWSIZE, m_vpMutableButtons.size(), 1, 4, m_SelectedPreviewButtonIndex, &MainView, true, IGraphics::CORNER_B);
@@ -1470,9 +1470,9 @@ void CMenusIngameTouchControls::CacheAllSettingsFromTarget(CTouchControls::CTouc
 			auto *pTargetBehavior = static_cast<CTouchControls::CBindToggleTouchButtonBehavior *>(pTargetButton->m_pBehavior.get());
 			auto TargetCommands = pTargetBehavior->GetCommand();
 			// Can't use resize here :(
-			while(m_vBehaviorElements.size() > maximum<size_t>(TargetCommands.size(), 2))
+			while(m_vBehaviorElements.size() > std::max<size_t>(TargetCommands.size(), 2))
 				m_vBehaviorElements.pop_back();
-			while(m_vBehaviorElements.size() < maximum<size_t>(TargetCommands.size(), 2))
+			while(m_vBehaviorElements.size() < std::max<size_t>(TargetCommands.size(), 2))
 				m_vBehaviorElements.emplace_back(std::make_unique<CBehaviorElements>());
 			for(unsigned CommandIndex = 0; CommandIndex < TargetCommands.size(); CommandIndex++)
 			{

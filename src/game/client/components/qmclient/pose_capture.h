@@ -158,7 +158,7 @@ namespace qm_pose
 		constexpr size_t PIXEL_BYTES = 4;
 		if(static_cast<size_t>(Width) > std::numeric_limits<size_t>::max() / PIXEL_BYTES / static_cast<size_t>(Height))
 			return;
-		const int Strength = minimum(Amount, 100);
+		const int Strength = std::min(Amount, 100);
 		// 只在检测到边缘时锐化，避免把缓变渐变变成分层色带。
 		constexpr int EDGE_THRESHOLD = 12;
 
@@ -189,7 +189,7 @@ namespace qm_pose
 					const int Sum = pCurrent[Left + Channel] + pCurrent[Right + Channel] +
 							pAbove[Index + Channel] + pBelow[Index + Channel];
 					aDiff[Channel] = 4 * pCurrent[Index + Channel] - Sum;
-					Response = maximum(Response, maximum(aDiff[Channel], -aDiff[Channel]));
+					Response = std::max(Response, std::max(aDiff[Channel], -aDiff[Channel]));
 				}
 				if(Response <= EDGE_THRESHOLD)
 					continue;
@@ -198,7 +198,7 @@ namespace qm_pose
 				for(int Channel = 0; Channel < 3; ++Channel)
 				{
 					const int Value = (16 * pCurrent[Index + Channel] + Strength * aDiff[Channel]) / 16;
-					pOutput[Index + Channel] = static_cast<uint8_t>(minimum(maximum(Value, 0), 255));
+					pOutput[Index + Channel] = static_cast<uint8_t>(std::min(std::max(Value, 0), 255));
 				}
 			}
 			std::swap(pCurrent, pPrevious);

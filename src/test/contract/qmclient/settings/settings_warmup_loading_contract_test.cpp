@@ -110,7 +110,7 @@ TEST(SettingsWarmupLoadingContract, LoadingPrewarmDoesNotPumpResourceWork)
 	EXPECT_NE(PrewarmBody.find("m_MapImages.EntitiesPrewarmFinished()"), std::string::npos);
 	EXPECT_NE(PrewarmBody.find("m_MapImages.AdvanceEntitiesPrewarm();"), std::string::npos);
 	EXPECT_NE(GameClientSource.find("PrewarmSettingsRuntimeCachesDuringLoading(pLoadingDDNetCaption, pLoadingMessageAssets);"), std::string::npos);
-	EXPECT_EQ(PrewarmBody.find("maximum(CMenus::SettingsRuntimeCacheWarmupSteps() * 4, 1)"), std::string::npos);
+	EXPECT_EQ(PrewarmBody.find("std::max(CMenus::SettingsRuntimeCacheWarmupSteps() * 4, 1)"), std::string::npos);
 	EXPECT_EQ(PrewarmBody.find("m_Skins.OnUpdate();"), std::string::npos);
 }
 

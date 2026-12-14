@@ -45,9 +45,9 @@ private:
 		constexpr int MaxDimension = 512;
 		if(Image.m_Width <= MaxDimension && Image.m_Height <= MaxDimension)
 			return true;
-		const double Scale = minimum((double)MaxDimension / (double)Image.m_Width, (double)MaxDimension / (double)Image.m_Height);
-		const int Width = maximum(1, (int)std::floor((double)Image.m_Width * Scale));
-		const int Height = maximum(1, (int)std::floor((double)Image.m_Height * Scale));
+		const double Scale = std::min((double)MaxDimension / (double)Image.m_Width, (double)MaxDimension / (double)Image.m_Height);
+		const int Width = std::max(1, (int)std::floor((double)Image.m_Width * Scale));
+		const int Height = std::max(1, (int)std::floor((double)Image.m_Height * Scale));
 		ResizeImage(Image, Width, Height);
 		// ResizeImage 分配失败会保留原图，不能把超限像素作为成功图标交给上传。
 		return Image.m_Width == (size_t)Width && Image.m_Height == (size_t)Height;

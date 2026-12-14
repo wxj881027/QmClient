@@ -161,7 +161,7 @@ void CEnvelopeEditor::ResetZoomEnvelope(const std::shared_ptr<CEnvelope> &pEnvel
 	else
 	{
 		// calculate biggest possible spacing
-		float SpacingFactor = minimum(1.25f, State.m_ZoomY.GetMaxValue() / ValueRange);
+		float SpacingFactor = std::min(1.25f, State.m_ZoomY.GetMaxValue() / ValueRange);
 		State.m_ZoomY.SetValueInstant(SpacingFactor * ValueRange);
 		float Space = 1.0f / SpacingFactor;
 		float Spacing = (1.0f - Space) / 2.0f;
@@ -186,7 +186,7 @@ void CEnvelopeEditor::ResetZoomEnvelope(const std::shared_ptr<CEnvelope> &pEnvel
 	}
 	else
 	{
-		float SpacingFactor = minimum(1.25f, State.m_ZoomX.GetMaxValue() / EndTime);
+		float SpacingFactor = std::min(1.25f, State.m_ZoomX.GetMaxValue() / EndTime);
 		State.m_ZoomX.SetValueInstant(SpacingFactor * EndTime);
 		float Space = 1.0f / SpacingFactor;
 		float Spacing = (1.0f - Space) / 2.0f;
@@ -1642,8 +1642,8 @@ void CEnvelopeEditor::Render(CUIRect View)
 			{
 				const double Value = pEnvelope->m_vPoints[SelectedIndex].m_Time.GetInternal();
 				m_vInitialPositionsX.push_back(Value);
-				MaximumX = maximum(MaximumX, Value);
-				MinimumX = minimum(MinimumX, Value);
+				MaximumX = std::max(MaximumX, Value);
+				MinimumX = std::min(MinimumX, Value);
 			}
 			m_Midpoint.x = (MaximumX - MinimumX) / 2.0f + MinimumX;
 
@@ -1654,8 +1654,8 @@ void CEnvelopeEditor::Render(CUIRect View)
 			{
 				double Value = pEnvelope->m_vPoints[SelectedIndex].m_aValues[SelectedChannel];
 				m_vInitialPositionsY.push_back(Value);
-				MaximumY = maximum(MaximumY, Value);
-				MinimumY = minimum(MinimumY, Value);
+				MaximumY = std::max(MaximumY, Value);
+				MinimumY = std::min(MinimumY, Value);
 			}
 			m_Midpoint.y = (MaximumY - MinimumY) / 2.0f + MinimumY;
 		}
@@ -1775,10 +1775,10 @@ void CEnvelopeEditor::Render(CUIRect View)
 				float ValueStart = ScreenToEnvelopeY(View, m_MouseStart.y);
 				float ValueEnd = ScreenToEnvelopeY(View, Ui()->MouseY());
 
-				float TimeMin = minimum(TimeStart, TimeEnd);
-				float TimeMax = maximum(TimeStart, TimeEnd);
-				float ValueMin = minimum(ValueStart, ValueEnd);
-				float ValueMax = maximum(ValueStart, ValueEnd);
+				float TimeMin = std::min(TimeStart, TimeEnd);
+				float TimeMax = std::max(TimeStart, TimeEnd);
+				float ValueMin = std::min(ValueStart, ValueEnd);
+				float ValueMax = std::max(ValueStart, ValueEnd);
 
 				if(!Input()->ShiftIsPressed())
 					Map()->DeselectEnvPoints();
@@ -1874,8 +1874,8 @@ void CEnvelopeEditor::RenderColorBar(CUIRect ColorBar, const std::shared_ptr<CEn
 	{
 		return;
 	}
-	const float StartX = maximum(EnvelopeToScreenX(ColorBar, 0.0f), ColorBar.x);
-	const float TotalWidth = minimum(EnvelopeToScreenX(ColorBar, pEnvelope->EndTime()) - StartX, ColorBar.x + ColorBar.w - StartX);
+	const float StartX = std::max(EnvelopeToScreenX(ColorBar, 0.0f), ColorBar.x);
+	const float TotalWidth = std::min(EnvelopeToScreenX(ColorBar, pEnvelope->EndTime()) - StartX, ColorBar.x + ColorBar.w - StartX);
 	if(TotalWidth <= 0.0f)
 	{
 		return;

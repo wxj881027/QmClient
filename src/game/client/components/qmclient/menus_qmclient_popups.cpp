@@ -179,7 +179,7 @@ namespace
 		STextSizeProperties TextSizeProps{};
 		TextSizeProps.m_pLineCount = &LineCount;
 		pTextRender->TextWidth(FontSize, pText, -1, MaxWidth, 0, TextSizeProps);
-		return maximum(1, LineCount);
+		return std::max(1, LineCount);
 	}
 
 	std::string QmMarkdownBlockText(const qm_md::SBlock &Block)
@@ -696,7 +696,7 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 		{
 			CUIRect JumpButtonRect = JumpRow;
 			JumpButtonRect.VSplitRight(JumpButtonW, nullptr, &JumpButtonRect);
-			JumpButtonRect.h = minimum(JumpButtonRect.h, ButtonH);
+			JumpButtonRect.h = std::min(JumpButtonRect.h, ButtonH);
 			if(ui_widget::SecondaryButton(Ctx, &s_aJumpButtons[Index], Localize("Open settings"), JumpButtonRect))
 			{
 				qm_card_registry::SCardNavigationTarget Target;

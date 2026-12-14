@@ -212,7 +212,7 @@ static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const CT
 		if(pGameClient->Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		{
 			const IDemoPlayer::CInfo *pDemoInfo = pGameClient->DemoPlayer()->BaseInfo();
-			const double TickSpeed = static_cast<double>(maximum(1, pGameClient->Client()->GameTickSpeed()));
+			const double TickSpeed = static_cast<double>(std::max(1, pGameClient->Client()->GameTickSpeed()));
 			const double Intra = pDemoInfo->m_Paused ? 0.0 : static_cast<double>(pGameClient->Client()->IntraGameTick(g_Config.m_ClDummy));
 			Seconds = (static_cast<double>(pDemoInfo->m_CurrentTick - pDemoInfo->m_FirstTick) + Intra) / TickSpeed;
 		}
@@ -282,7 +282,7 @@ void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, c
 
 void CPlayers::RenderFrozenKatanaPreview(const vec2 Position, const vec2 Direction, const float TeeSize, const float Alpha)
 {
-	const float Scale = maximum(0.0f, TeeSize) / 64.0f;
+	const float Scale = std::max(0.0f, TeeSize) / 64.0f;
 	if(Scale <= 0.0f)
 		return;
 	CAnimState State = *CAnimState::GetIdle();
@@ -1841,7 +1841,7 @@ void CPlayers::RenderPlayerGhost(
 				if(AttackTicksPassed < g_pData->m_Weapons.m_aId[CurrentWeapon].m_Muzzleduration + 3.0f)
 				{
 					float t = AttackTicksPassed / g_pData->m_Weapons.m_aId[CurrentWeapon].m_Muzzleduration;
-					AlphaMuzzle = mix(2.0f, 0.0f, minimum(1.0f, maximum(0.0f, t)));
+					AlphaMuzzle = mix(2.0f, 0.0f, std::clamp(t, 0.0f, 1.0f));
 				}
 				if(AlphaMuzzle > 0.0f)
 				{
@@ -1974,7 +1974,7 @@ CPlayers::SWeaponAnimationPose CPlayers::ResolveWeaponAnimation(int ClientId, co
 		return {vec2(0.0f, 0.0f), Rotation.m_Angle};
 	}
 
-	const float SwitchDuration = maximum(g_Config.m_QmWeaponSwitchAnimDurationMs, 1) / 1000.0f;
+	const float SwitchDuration = std::max(g_Config.m_QmWeaponSwitchAnimDurationMs, 1) / 1000.0f;
 	const float Progress = State.SwitchProgress(SwitchDuration);
 	if(Progress >= 1.0f)
 		return {};
@@ -2010,9 +2010,9 @@ void CPlayers::OnRender()
 			pPracticeCore == nullptr)
 			return std::nullopt;
 		// 分支 tick 是整数，补上当前预测帧的小数相位，挥锤/忍者动画才不会 50 Hz 跳变。
-		const float TickSpeed = (float)maximum(1, Client()->GameTickSpeed());
-		return maximum(0.0f, (PracticeTick - 1 - pPracticeChar->GetAttackTick()) / TickSpeed +
-					     Client()->PredIntraGameTick(g_Config.m_ClDummy) / TickSpeed);
+		const float TickSpeed = (float)std::max(1, Client()->GameTickSpeed());
+		return std::max(0.0f, (PracticeTick - 1 - pPracticeChar->GetAttackTick()) / TickSpeed +
+					      Client()->PredIntraGameTick(g_Config.m_ClDummy) / TickSpeed);
 	};
 
 	// update render info for ninja

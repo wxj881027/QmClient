@@ -126,7 +126,7 @@ try
 	qm_shadow_gun::Load(GameClient()->Collision(), vGuns);
 	qm_shadow_gun::Reset(vGuns, vPlasmas);
 	CGhost &Ghost = GameClient()->m_Ghost;
-	if(!Ghost.StartRenderManual(m_vLoadedSlots, maximum(0, Info.m_FirstTick)))
+	if(!Ghost.StartRenderManual(m_vLoadedSlots, std::max(0, Info.m_FirstTick)))
 	{
 		log_warn("rank_ghost", "could not prepare ghost view samples or timeline range");
 		return;
@@ -210,7 +210,7 @@ bool CRankGhost::GetViewState(SViewState &Out) const
 	// 总时长必须与播放头同一时间基（EndTick 个 tick @ 当前客户端 tick 频率）。
 	// manifest 里的成绩时间只覆盖 run 本身：回放文件往往还带起点前的等待段，
 	// 甚至可能被最短轨迹截断，用它当总时长会让计时飞转、进度条与虚影位置对不上
-	const float TickSpeed = maximum(1, Client()->GameTickSpeed());
+	const float TickSpeed = std::max(1, Client()->GameTickSpeed());
 	const float TotalSeconds = EndTick / TickSpeed;
 	const int CurTick = std::clamp(GameClient()->m_Ghost.ManualPlaybackTick(), 0, EndTick);
 	Out.m_Active = true;
@@ -339,7 +339,7 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 			// -1 表示这份 demo 没带队伍消息，回放时沿用查看者当前队伍。
 			Record.m_Team = SwitchTeam >= TEAM_FLOCK && SwitchTeam < NUM_DDRACE_TEAMS ? SwitchTeam : -1;
 			mem_zero(Record.m_aStatus, sizeof(Record.m_aStatus));
-			const int MaxSwitch = minimum(Record.m_HighestSwitchNumber, (int)std::size(Record.m_aStatus) * 32 - 1);
+			const int MaxSwitch = std::min(Record.m_HighestSwitchNumber, (int)std::size(Record.m_aStatus) * 32 - 1);
 			for(int j = 0; j <= MaxSwitch; j++)
 			{
 				if(((unsigned)pState->m_aStatus[j / 32] >> (j % 32)) & 1)
@@ -501,7 +501,7 @@ void CRankGhost::UpdateViewTimeline()
 	// 事件派发限流：大幅快进时按帧铺开，避免单帧粒子爆炸。但跨越很久的快进里，
 	// 积压事件的位置早已与当前画面无关，补播只会得到一串错位的特效/音效；
 	// 因此只播最近一个游戏秒内的事件，更老的事件只前进游标、不派发。
-	const int MaxEventLagTicks = maximum(1, Client()->GameTickSpeed());
+	const int MaxEventLagTicks = std::max(1, Client()->GameTickSpeed());
 	int Budget = 96;
 	while(m_ViewEventCursor < m_vViewEvents.size() && Budget-- > 0)
 	{
@@ -685,7 +685,7 @@ void CRankGhost::ApplyViewSwitchState(const SViewSwitchState &State)
 	// 旧 QMGHEVT2 没有录制队伍，沿用查看者当前队伍。
 	const int Team = qmclient::rank_ghost::ResolveViewSwitchTeam(State.m_Team, GameClient()->SwitchStateTeam());
 	m_ViewSwitchTeam = Team;
-	const int Count = minimum(std::clamp(State.m_HighestSwitchNumber, 0, 255) + 1, (int)vSwitchers.size());
+	const int Count = std::min(std::clamp(State.m_HighestSwitchNumber, 0, 255) + 1, (int)vSwitchers.size());
 	for(int j = 0; j < Count; j++)
 	{
 		const bool Status = (State.m_aStatus[j / 32] >> (j % 32)) & 1;
@@ -812,8 +812,8 @@ bool CRankGhost::ViewFocusAllMembers(vec2 *pCenter, vec2 *pSize) const
 			HasAny = true;
 			continue;
 		}
-		Min = vec2(minimum(Min.x, Pos.x), minimum(Min.y, Pos.y));
-		Max = vec2(maximum(Max.x, Pos.x), maximum(Max.y, Pos.y));
+		Min = vec2(std::min(Min.x, Pos.x), std::min(Min.y, Pos.y));
+		Max = vec2(std::max(Max.x, Pos.x), std::max(Max.y, Pos.y));
 	}
 	if(!HasAny)
 		return false;

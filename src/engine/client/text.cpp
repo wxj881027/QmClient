@@ -5428,7 +5428,7 @@ public:
 		const float CursorX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
 		const float CursorY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
 		// 正字号至少占一个物理像素；低分辨率的小字号不能退化为零行高。
-		const int ActualSize = maximum(1, round_truncate(pCursor->m_FontSize * FakeToScreen.y));
+		const int ActualSize = std::max(1, round_truncate(pCursor->m_FontSize * FakeToScreen.y));
 		const bool Nameplate = (TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_QM_NAMEPLATE) != 0;
 		// 浮点字号：字形仍按 ActualSize 光栅化（缓存键不变），只是显示尺寸不跟随取整，
 		// 字号连续变化时靠贴图等比缩放平滑过渡，而不是逐档跳。
@@ -5865,10 +5865,10 @@ public:
 						}
 						else
 						{
-							pCursor->m_VisualLeft = minimum(pCursor->m_VisualLeft, CharLeft);
-							pCursor->m_VisualRight = maximum(pCursor->m_VisualRight, CharRight);
-							pCursor->m_VisualTop = minimum(pCursor->m_VisualTop, CharTop);
-							pCursor->m_VisualBottom = maximum(pCursor->m_VisualBottom, CharBottom);
+							pCursor->m_VisualLeft = std::min(pCursor->m_VisualLeft, CharLeft);
+							pCursor->m_VisualRight = std::max(pCursor->m_VisualRight, CharRight);
+							pCursor->m_VisualTop = std::min(pCursor->m_VisualTop, CharTop);
+							pCursor->m_VisualBottom = std::max(pCursor->m_VisualBottom, CharBottom);
 						}
 					}
 
@@ -6009,7 +6009,7 @@ public:
 					}
 
 					// calculate the full width from the last selection point to the end of this selection draw on screen
-					const float SelWidth = (CharX + maximum(Advance, CharWidth - OutLineRealDiff / 2)) - (LastSelX + LastSelWidth);
+					const float SelWidth = (CharX + std::max(Advance, CharWidth - OutLineRealDiff / 2)) - (LastSelX + LastSelWidth);
 					const float SelX = (LastSelX + LastSelWidth);
 
 					if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE)
@@ -6044,7 +6044,7 @@ public:
 						CheckCursorAtCharacter(SelX, DrawY);
 					}
 
-					pCursor->m_MaxCharacterHeight = maximum(pCursor->m_MaxCharacterHeight, CharHeight + BearingY);
+					pCursor->m_MaxCharacterHeight = std::max(pCursor->m_MaxCharacterHeight, CharHeight + BearingY);
 
 					if(NextCharacter == 0 && (RenderFlags & TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE) != 0 && Character != ' ')
 						DrawX += Nameplate ? (pGlyph->m_LayoutWidth + (ApplyBearingX ? LayoutBearingX : 0.0f)) * Scale * pCursor->m_AlignedFontSize + CharKerning : BearingX + CharKerning + CharWidth;
@@ -6075,7 +6075,7 @@ public:
 					LastCharWidth = CharWidth;
 				}
 
-				pCursor->m_LongestLineWidth = maximum(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
+				pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
 			}
 
 			if(NewLine)

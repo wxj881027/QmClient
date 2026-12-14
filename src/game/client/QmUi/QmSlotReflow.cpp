@@ -52,7 +52,7 @@ namespace
 
 vec2 CQmSlotReflow::SlotDeltaOffset(int PrevSlot, int Slot, int Columns, float StepX, float StepY)
 {
-	const int Cols = maximum(1, Columns);
+	const int Cols = std::max(1, Columns);
 	const int PrevColumn = PrevSlot % Cols;
 	const int PrevRow = PrevSlot / Cols;
 	const int Column = Slot % Cols;
@@ -66,7 +66,7 @@ void CQmSlotReflow::BeginFrame(float DtSec, int Columns, bool Snap)
 	++m_Frame;
 	m_Dt = std::clamp(DtSec, 0.0f, 0.1f);
 	const bool ColumnsChanged = Columns != m_Columns;
-	m_Columns = maximum(1, Columns);
+	m_Columns = std::max(1, Columns);
 	// 对齐帧不在这里清表：Track 会把当前槽位重记为基准并返回零偏移，
 	// 这样下一帧才知道「从哪儿来」。
 	m_Snap = Snap || ColumnsChanged || m_Dt <= 0.0f;
@@ -100,7 +100,7 @@ vec2 CQmSlotReflow::Track(CItem &State, int Slot, float StepX, float StepY) cons
 
 	if(State.m_Slot != Slot)
 	{
-		const int Cols = maximum(1, m_Columns);
+		const int Cols = std::max(1, m_Columns);
 		const int RowDelta = std::abs(State.m_Slot / Cols - Slot / Cols);
 		const int SlotDelta = std::abs(State.m_Slot - Slot);
 		if(RowDelta > MAX_ROW_DELTA || SlotDelta > SLOT_REFLOW_MAX_SLOT_DELTA)

@@ -347,7 +347,7 @@ bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize)
 			return false;
 		}
 		// 保留旧解码器对最后一段的截断行为，计数不会超过目标范围。
-		DestIndex += minimum(static_cast<size_t>(pSrc[SrcIndex].m_Skip) + 1, DestSize - DestIndex);
+		DestIndex += std::min(static_cast<size_t>(pSrc[SrcIndex].m_Skip) + 1, DestSize - DestIndex);
 	}
 	if(DestIndex != DestSize)
 	{

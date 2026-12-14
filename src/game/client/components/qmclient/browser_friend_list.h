@@ -123,9 +123,9 @@ public:
 			const uint64_t BrowserRevision = Browser.FriendListRevision();
 			if(m_pFriends == &Friends && m_pBrowser == &Browser && m_FriendsRevision == FriendsRevision && m_BrowserRevision == BrowserRevision && m_IgnoreClan == IgnoreClan)
 				return true;
-			const int NumCategories = maximum(1, Friends.NumCategories());
+			const int NumCategories = std::max(1, Friends.NumCategories());
 			std::vector<std::vector<CItem>> vvFriends(NumCategories);
-			const int OfflineCategoryIndex = maximum(0, Friends.FindCategory(IFriends::OFFLINE_CATEGORY));
+			const int OfflineCategoryIndex = std::max(0, Friends.FindCategory(IFriends::OFFLINE_CATEGORY));
 			std::vector<SFollowedClanGroup> vFollowedClans;
 			std::unordered_map<std::string_view, size_t> ClanIndices;
 			struct SPlayerFollow
@@ -139,7 +139,7 @@ public:
 			const auto PlayerKey = [IgnoreClan](const char *pName, const char *pClan) -> TPlayerKey {
 				return {pName, IgnoreClan ? "" : pClan};
 			};
-			const int DefaultCategoryIndex = maximum(0, Friends.FindCategory(Friends.DefaultCategory()));
+			const int DefaultCategoryIndex = std::max(0, Friends.FindCategory(Friends.DefaultCategory()));
 			for(int FriendIndex = 0; FriendIndex < Friends.NumFriends(); ++FriendIndex)
 			{
 				const CFriendInfo *pFriendInfo = Friends.GetFriend(FriendIndex);

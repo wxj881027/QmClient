@@ -977,8 +977,8 @@ void CCommandProcessorFragment_OpenGL::TextureCreate(int Slot, int Width, int He
 
 			if(ConvertWidth == 0 || (ConvertWidth % 16) != 0 || ConvertHeight == 0 || (ConvertHeight % 16) != 0)
 			{
-				int NewWidth = maximum<int>(HighestBit(ConvertWidth), 16);
-				int NewHeight = maximum<int>(HighestBit(ConvertHeight), 16);
+				int NewWidth = std::max<int>(HighestBit(ConvertWidth), 16);
+				int NewHeight = std::max<int>(HighestBit(ConvertHeight), 16);
 				CGraphicsUploadData<uint8_t> pNewTexData(ResizeImage(pTexData.get(), ConvertWidth, ConvertHeight, NewWidth, NewHeight, GLFormatToPixelSize(GLFormat)));
 				log_debug("gfx/opengl", "3D/2D array texture was resized. Slot=%d Size=(%d, %d) Resized=(%d, %d)", Slot, ConvertWidth, ConvertHeight, NewWidth, NewHeight);
 
@@ -1574,8 +1574,8 @@ bool CCommandProcessorFragment_OpenGL2::DoAnalyzeStep(size_t CheckCount, size_t 
 		int CheckX = StartX + CurX * WidthTile;
 		int CheckY = StartY + CurY * HeightTile;
 
-		const size_t OffsetPixelData = minimum((size_t)CheckY * (size_t)w * 3 + (size_t)CheckX * 3, MaxPixelOffset);
-		const size_t OffsetFakeTexture = minimum(SingleImageSize * d, MaxFakeTextureOffset);
+		const size_t OffsetPixelData = std::min((size_t)CheckY * (size_t)w * 3 + (size_t)CheckX * 3, MaxPixelOffset);
+		const size_t OffsetFakeTexture = std::min(SingleImageSize * d, MaxFakeTextureOffset);
 		uint8_t *pPixel = pPixelData + OffsetPixelData;
 		uint8_t *pPixelTex = aFakeTexture + OffsetFakeTexture;
 		for(size_t i = 0; i < 3; ++i)

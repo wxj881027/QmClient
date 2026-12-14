@@ -240,7 +240,7 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 				MenuUiPerf.m_ItemsTotal = (int)s_vFilteredFlags.size();
 				MenuUiPerf.m_ItemsVisible = VisibleFlags;
 				MenuUiPerf.m_ItemsProcessed = VisibleFlags;
-				MenuUiPerf.m_ItemsSkipped = maximum(0, (int)s_vFilteredFlags.size() - VisibleFlags);
+				MenuUiPerf.m_ItemsSkipped = std::max(0, (int)s_vFilteredFlags.size() - VisibleFlags);
 				MenuUiPerf.m_UiMs = MenuUiPerfEnabled ? (float)std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MenuUiStartTime).count() : -1.0f;
 				QmLogMenuUiFramePerf(MenuUiPerf, Client());
 			}

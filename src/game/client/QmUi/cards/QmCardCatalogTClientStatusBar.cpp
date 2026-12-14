@@ -104,7 +104,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 		DrawRoundedSurface(Ui(), PreviewRect, ui_token::status_bar::TRACK, ui_token::color::COLOR_TRANSPARENT, ui_token::status_bar::RADIUS);
 		PreviewRect.VSplitLeft(MarginExtraSmall, nullptr, &PreviewRect);
 		const int TotalCount = (int)GameClient()->m_StatusBar.m_StatusBarItems.size();
-		const int PreviewCount = MaxItems > 0 ? minimum(TotalCount, MaxItems) : TotalCount;
+		const int PreviewCount = MaxItems > 0 ? std::min(TotalCount, MaxItems) : TotalCount;
 		if(TotalCount <= 0 || PreviewCount <= 0)
 		{
 			PreviewRect.Margin(ui_token::tclient::statusbar::PREVIEW_MARGIN, &PreviewRect);
@@ -173,7 +173,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 	};
 	const auto MeasureItems = [StatusBarCodeCount](const float ContentWidth) {
 		const int Rows = ResolveSettingsStatusCodeRows(StatusBarCodeCount, ContentWidth);
-		return Rows * LineSize + maximum(0, Rows - 1) * RowSpacing;
+		return Rows * LineSize + std::max(0, Rows - 1) * RowSpacing;
 	};
 
 	const auto RenderSettings = [this, ReadOnly](CUIRect &View) {

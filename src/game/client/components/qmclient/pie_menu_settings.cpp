@@ -48,7 +48,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 			char aStatus[192];
 			str_format(aStatus, sizeof(aStatus), Localize("Following: %s"), GameClient()->m_CrossServerFollow.TargetName());
 			SLabelProperties Props;
-			Props.m_MaxWidth = maximum(0.0f, Row.w - LineSpacing);
+			Props.m_MaxWidth = std::max(0.0f, Row.w - LineSpacing);
 			Props.m_EllipsisAtEnd = true;
 			Ui()->DoLabel(&Row, aStatus, BodySize, TEXTALIGN_ML, Props);
 			static CButtonContainer s_CancelFollowButton;
@@ -183,7 +183,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 	{
 		CUIRect HeadingRow = Row;
 		CUIRect ResetButton;
-		const float ResetSide = minimum(LineHeight, Row.h);
+		const float ResetSide = std::min(LineHeight, Row.h);
 		HeadingRow.VSplitRight(ResetSide, &HeadingRow, &ResetButton);
 		HeadingRow.VSplitRight(ui_token::spacing::SM, &HeadingRow, nullptr);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "pie-preview-heading", &HeadingRow, Localize("Pie menu preview"), BodySize, TEXTALIGN_ML, {}, (int)HeadingRow.w);
@@ -220,16 +220,16 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 			DrawRoundedSurface(Ui(), PreviewFrame, ui_token::color::PREVIEW_BACKDROP, ui_token::color::BORDER_SUBTLE, CornerRadius * 0.8f, 0.0f);
 		}
 		CUIRect PreviewRect = PreviewFrame;
-		PreviewRect.w = minimum(PreviewRect.w, PreviewSide);
-		PreviewRect.h = minimum(PreviewRect.h, PreviewSide);
+		PreviewRect.w = std::min(PreviewRect.w, PreviewSide);
+		PreviewRect.h = std::min(PreviewRect.h, PreviewSide);
 		PreviewRect.x = PreviewFrame.x + (PreviewFrame.w - PreviewRect.w) * 0.5f;
 		PreviewRect.y = PreviewFrame.y + (PreviewFrame.h - PreviewRect.h) * 0.5f;
 		if(!PrewarmOnly)
 		{
 			const vec2 PreviewCenter = PreviewRect.Center();
-			const float BaseOuterRadius = maximum(1.0f, minimum(PreviewRect.w, PreviewRect.h) * 0.5f - LineSpacing);
+			const float BaseOuterRadius = std::max(1.0f, std::min(PreviewRect.w, PreviewRect.h) * 0.5f - LineSpacing);
 			const float InnerRadius = BaseOuterRadius * (108.0f / 288.0f);
-			const float CenterRadius = maximum(1.0f, InnerRadius - maximum(4.0f, BaseOuterRadius * 0.03f));
+			const float CenterRadius = std::max(1.0f, InnerRadius - std::max(4.0f, BaseOuterRadius * 0.03f));
 			constexpr float PreviewStartAngle = -90.0f;
 			const int VisibleCount = EnabledCount;
 			const float PreviewSectorGap = VisibleCount == 1 ? 0.0f : 3.6f;
@@ -269,7 +269,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 				}
 				const int FocusedSector = HoveredSector >= 0 ? HoveredSector : PopupSectorIndex;
 				const char *pCenterTitle = FocusedSector >= 0 ? aOptions[aEnabledOptions[FocusedSector]].m_pName : (VisibleCount > 0 ? Localize("Click a slice to set color") : Localize("Add options below"));
-				const float CenterTitleSize = maximum(BodySize, BaseOuterRadius * 0.095f);
+				const float CenterTitleSize = std::max(BodySize, BaseOuterRadius * 0.095f);
 				QmDrawPieSettingsPreviewTitle(*TextRender(), PreviewCenter, CenterTitleSize, CenterRadius, pCenterTitle);
 			}
 		}

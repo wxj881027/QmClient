@@ -31,10 +31,10 @@
 #include <game/client/QmUi/QmLocalizedLabels.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SecondaryPanel.h>
-#include <game/client/QmUi/SettingsSearchReveal.h>
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsIconOptions.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsSearchReveal.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -173,10 +173,10 @@ namespace
 	CUIRect LanguageListRowRect(const CUIRect &ListRect, const SLanguageListRowLayout &Layout)
 	{
 		CUIRect RowRect = ListRect;
-		const float PaddingX = minimum(Layout.m_ContainerPadding, RowRect.w * 0.5f);
+		const float PaddingX = std::min(Layout.m_ContainerPadding, RowRect.w * 0.5f);
 		RowRect.x += PaddingX;
-		RowRect.w = maximum(0.0f, RowRect.w - 2.0f * PaddingX);
-		RowRect.w = maximum(0.0f, RowRect.w - Layout.m_RowReserveRight);
+		RowRect.w = std::max(0.0f, RowRect.w - 2.0f * PaddingX);
+		RowRect.w = std::max(0.0f, RowRect.w - Layout.m_RowReserveRight);
 		return RowRect;
 	}
 
@@ -185,7 +185,7 @@ namespace
 	{
 		CUIRect Content = RowRect;
 		Content.x += Layout.m_RowInsetX;
-		Content.w = maximum(0.0f, Content.w - 2.0f * Layout.m_RowInsetX);
+		Content.w = std::max(0.0f, Content.w - 2.0f * Layout.m_RowInsetX);
 		return Content;
 	}
 
@@ -193,7 +193,7 @@ namespace
 	{
 		const SLanguageListRowLayout Layout = ResolveLanguageListRowLayout(Metrics);
 		const CUIRect Content = LanguageListRowContentRect(LanguageListRowRect(ListRect, Layout), Layout);
-		return maximum(0.0f, Content.w - Layout.m_FlagWidth);
+		return std::max(0.0f, Content.w - Layout.m_FlagWidth);
 	}
 
 	// 可见行数 = 容器可用高度能完整容纳的行数（首行之前、末行之后都不留行距）。
@@ -223,8 +223,8 @@ namespace
 	{
 		SLanguageListContainer Container;
 		const float RowContentHeight = ui_token::list::RowsHeight(VisibleRows, Layout.m_RowHeight, Layout.m_RowSpacing);
-		Container.m_Height = minimum(ui_token::list::PaddedRowsHeight(VisibleRows, Layout.m_RowHeight, Layout.m_RowSpacing, Layout.m_ContainerPadding), maximum(0.0f, AvailableHeight));
-		Container.m_PaddingY = maximum(0.0f, (Container.m_Height - RowContentHeight) * 0.5f);
+		Container.m_Height = std::min(ui_token::list::PaddedRowsHeight(VisibleRows, Layout.m_RowHeight, Layout.m_RowSpacing, Layout.m_ContainerPadding), std::max(0.0f, AvailableHeight));
+		Container.m_PaddingY = std::max(0.0f, (Container.m_Height - RowContentHeight) * 0.5f);
 		return Container;
 	}
 
@@ -448,7 +448,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 	}
 
 	// 整数行：可见行由可用高度收敛，最后一行完整可见；列表再高也不越出内容区。
-	s_ListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, GridArea.h) / FlagCellStep)));
+	s_ListBox.SetVisibleRowRange(1, std::max(1, (int)std::floor(std::max(0.0f, GridArea.h) / FlagCellStep)));
 	s_ListBox.SetDeferredItemFeedback(true);
 	s_ListBox.DoStart(FlagCellStep, s_vFiltered.size(), Columns, 1, SelectedIndex, &GridArea, false);
 	// 国码文字跟随设置页小字，不再写死 10（窄视口小字会缩到 9，写死就比别处大一号）。
@@ -876,7 +876,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	// 首/末行胶囊按「容器圆角 − 行胶囊圆角 − 容器内边距」横向内缩：胶囊直边与容器圆角
 	// 切点对齐，端头不会从容器圆角外侧探出来。容器内边距已经内缩过的那一档要扣掉，
 	// 否则两边叠加会把行挤窄——与 CListBox 胶囊行的同一条公式。
-	const float CapsuleInsetX = maximum(0.0f, ContainerRadius - ui_token::list::RowRadius(RowLayout.m_RowHeight) - RowLayout.m_ContainerPadding);
+	const float CapsuleInsetX = std::max(0.0f, ContainerRadius - ui_token::list::RowRadius(RowLayout.m_RowHeight) - RowLayout.m_ContainerPadding);
 	if(VisibleRows > 0)
 	{
 		CUIRect ContainerRect = MainView;
@@ -887,7 +887,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	// 行区高度 = 容器高度 − 上下两档内边距，正好是可见行的整数范围。
 	CUIRect RowsView = MainView;
 	RowsView.y += Container.m_PaddingY;
-	RowsView.h = maximum(0.0f, ContainerHeight - 2.0f * Container.m_PaddingY);
+	RowsView.h = std::max(0.0f, ContainerHeight - 2.0f * Container.m_PaddingY);
 	CUIRect ScrollView = RowsView;
 	// 裁剪区左右各让一档内边距（VMargin 收的是左右两条竖边）。
 	ScrollView.VMargin(RowLayout.m_ContainerPadding, &ScrollView);
@@ -906,7 +906,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	ScrollParams.m_ScrollbarMargin = ui_token::list::SCROLLBAR_MARGIN;
 	// 轨道两端按容器圆角内缩：细轨端头不会从容器圆角外侧探出来。行区已经按容器内边距
 	// 内缩过一档，这里扣掉内边距，两者不叠加（与 CListBox 的轨道内缩同一条公式）。
-	ScrollParams.m_ScrollbarTrackInset = maximum(0.0f, ContainerRadius - RowLayout.m_ContainerPadding);
+	ScrollParams.m_ScrollbarTrackInset = std::max(0.0f, ContainerRadius - RowLayout.m_ContainerPadding);
 	SSettingsScrollRegionFrame ScrollFrame = BeginSettingsScrollRegion(LanguageScrollRegion, &ScrollView, ScrollParams, s_PrevLanguageScrollY);
 	ScrollOffset = ScrollFrame.m_BeginOffset;
 
@@ -936,7 +936,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		s_EntryRestartSeq = m_SettingsListEntryRestartSeq;
 	}
 	const int64_t EntryNow = time_get();
-	const int64_t EntryFreq = maximum<int64_t>(1, time_freq());
+	const int64_t EntryFreq = std::max<int64_t>(1, time_freq());
 	const bool EntryEnabled = g_Config.m_QmUiMotionLevel > 0;
 	const float EntryElapsed = s_EntryAnimation.Resolve(EntryNow, EntryFreq, EntryEnabled, g_Config.m_QmUiMotionLevel,
 		Ui()->MeasurementOnly() ? EQmListEntryRenderPass::MEASUREMENT : EQmListEntryRenderPass::INTERACTIVE);
@@ -991,7 +991,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		const ColorRGBA RowFeedback = Ui()->QmControlTheme().m_Selected;
 		CUIRect CapsuleRect = ItemRect;
 		CapsuleRect.x += CapsuleInsetX;
-		CapsuleRect.w = maximum(0.0f, CapsuleRect.w - 2.0f * CapsuleInsetX);
+		CapsuleRect.w = std::max(0.0f, CapsuleRect.w - 2.0f * CapsuleInsetX);
 		const float RowRadius = ui_token::list::RowRadius(RowLayout.m_RowHeight);
 		if(HoverAlpha > 0.001f && !LanguageScrollRegion.Animating())
 			DrawRoundedSurface(Ui(), CapsuleRect, RowFeedback.WithMultipliedAlpha(HoverAlpha), ColorRGBA(), RowRadius);
@@ -1039,7 +1039,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		MenuUiPerf.m_ItemsTotal = (int)g_Localization.Languages().size();
 		MenuUiPerf.m_ItemsVisible = VisibleLanguages;
 		MenuUiPerf.m_ItemsProcessed = VisibleLanguages;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, MenuUiPerf.m_ItemsTotal - VisibleLanguages);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, MenuUiPerf.m_ItemsTotal - VisibleLanguages);
 		MenuUiPerf.m_UiMs = MenuUiPerfEnabled ? (float)std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MenuUiStartTime).count() : -1.0f;
 		MenuUiPerf.m_CacheHits = CacheHits;
 		MenuUiPerf.m_CacheMisses = CacheMisses;

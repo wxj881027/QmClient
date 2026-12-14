@@ -2345,8 +2345,8 @@ static SCursorAndBoundingBox CalcFontSizeCursorHeightAndBoundingBox(ITextRender 
 	TextSizeProps.m_pMaxCharacterHeightInLine = &TextBoundingHeight;
 	TextSizeProps.m_pLineCount = &LineCount;
 
-	const float Minimum = maximum(0.0f, LabelProps.m_MinimumFontSize);
-	Size = maximum(Size, Minimum);
+	const float Minimum = std::max(0.0f, LabelProps.m_MinimumFontSize);
+	Size = std::max(Size, Minimum);
 	const float StartSize = Size;
 
 	// 一次测量：宽度按候选字号算，同时把高度 / 行高 / 行数出参刷新到最新一档。
@@ -3823,7 +3823,7 @@ bool CUi::DoScrollbarOption(const void *pId, int *pOption, const CUIRect *pRect,
 	if(MultiLine)
 		pRect->HSplitMid(&Label, &ScrollBar);
 	else
-		pRect->VSplitMid(&Label, &ScrollBar, minimum(10.0f, pRect->w * 0.05f));
+		pRect->VSplitMid(&Label, &ScrollBar, std::min(10.0f, pRect->w * 0.05f));
 
 	const float FontSize = Label.h * CUi::ms_FontmodHeight * 0.8f;
 	DoLabel(&Label, aBuf, FontSize, TEXTALIGN_ML);
@@ -3856,9 +3856,9 @@ bool CUi::DoScrollbarOption(const void *pId, int *pOption, const CUIRect *pRect,
 void CUi::RenderProgressBar(CUIRect ProgressBar, float Progress)
 {
 	// 进度条是典型的横条，端头直接给半圆：TIGHT 的小圆角在长条上会显得方。
-	const float Rounding = minimum(ui_token::radius::PILL, ProgressBar.h / 2.0f);
+	const float Rounding = std::min(ui_token::radius::PILL, ProgressBar.h / 2.0f);
 	DrawRoundedSurface(this, ProgressBar, ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f), ColorRGBA(), Rounding);
-	ProgressBar.w = maximum(ProgressBar.w * Progress, 2 * Rounding);
+	ProgressBar.w = std::max(ProgressBar.w * Progress, 2 * Rounding);
 	DrawRoundedSurface(this, ProgressBar, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), ColorRGBA(), Rounding);
 }
 

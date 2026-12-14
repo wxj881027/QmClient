@@ -298,7 +298,7 @@ bool CRenderLayer::IsVisibleInClipRegion(const std::optional<CClipRegion> &ClipR
  * Group *
  **************/
 
-CRenderLayerGroup::CRenderLayerGroup(int GroupId, CMapItemGroup *pGroup) :
+CRenderLayerGroup::CRenderLayerGroup(int GroupId, const CMapItemGroup *pGroup) :
 	CRenderLayer(GroupId, 0, 0), m_pGroup(pGroup) {}
 
 CMapLoadTask CRenderLayerGroup::Init()
@@ -308,7 +308,7 @@ CMapLoadTask CRenderLayerGroup::Init()
 
 std::optional<std::array<float, 4>> CRenderLayerGroup::ScreenForGroup(const CRenderLayerParams &Params) const
 {
-	const int ParallaxZoom = std::clamp(maximum(m_pGroup->m_ParallaxX, m_pGroup->m_ParallaxY), 0, 100);
+	const int ParallaxZoom = std::clamp(std::max(m_pGroup->m_ParallaxX, m_pGroup->m_ParallaxY), 0, 100);
 	std::array<float, 4> aPoints;
 	Graphics()->MapScreenToWorld(Params.m_Center.x, Params.m_Center.y, m_pGroup->m_ParallaxX, m_pGroup->m_ParallaxY, static_cast<float>(ParallaxZoom),
 		m_pGroup->m_OffsetX, m_pGroup->m_OffsetY, Graphics()->GameScreenAspect(), Params.m_Zoom, aPoints.data());
@@ -369,7 +369,7 @@ void CRenderLayerGroup::Render(const CRenderLayerParams &Params)
  * Tile Layer *
  **************/
 
-CRenderLayerTile::CRenderLayerTile(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerTile::CRenderLayerTile(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayer(GroupId, LayerId, Flags)
 {
 	m_pLayerTilemap = pLayerTilemap;
@@ -1167,7 +1167,7 @@ void CRenderLayerTile::GetTileData(unsigned char *pIndex, unsigned char *pFlags,
  * Quad Layer *
  **************/
 
-CRenderLayerQuads::CRenderLayerQuads(int GroupId, int LayerId, int Flags, CMapItemLayerQuads *pLayerQuads) :
+CRenderLayerQuads::CRenderLayerQuads(int GroupId, int LayerId, int Flags, const CMapItemLayerQuads *pLayerQuads) :
 	CRenderLayer(GroupId, LayerId, Flags)
 {
 	m_pLayerQuads = pLayerQuads;
@@ -1323,7 +1323,7 @@ CMapLoadTask CRenderLayerQuads::Init()
 	auto *pQuadsTextured = static_cast<CTmpQuadTextured *>(pUploadData.get());
 
 	auto SetQuadRenderInfo = [&](SQuadRenderInfo &QInfo, int QuadId, bool InitInfo) {
-		CQuad *pQuad = &m_pQuads[QuadId];
+		const CQuad *pQuad = &m_pQuads[QuadId];
 
 		// init for envelopeless quad layers
 		if(InitInfo)
@@ -2538,7 +2538,7 @@ static bool FilterBaseSwitchAlphaTile(unsigned char Index, void *pUser)
 }
 
 // BASE
-CRenderLayerEntityBase::CRenderLayerEntityBase(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityBase::CRenderLayerEntityBase(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerTile(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 bool CRenderLayerEntityBase::DoRender(const CRenderLayerParams &Params)
@@ -3709,7 +3709,7 @@ void CRenderLayerEntityBase::RenderSpecialEntityTilemap(const CRenderLayerParams
 }
 
 // GAME
-CRenderLayerEntityGame::CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityGame::CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 void CRenderLayerEntityGame::Render(const CRenderLayerParams &Params)
@@ -3719,7 +3719,7 @@ void CRenderLayerEntityGame::Render(const CRenderLayerParams &Params)
 		RenderSurfaceOutlines(Params);
 }
 
-void CRenderLayerEntityGame::SetProceduralSurfacePeer(CMapItemLayerTilemap *pFront)
+void CRenderLayerEntityGame::SetProceduralSurfacePeer(const CMapItemLayerTilemap *pFront)
 {
 	m_pProceduralSurfacePeer = pFront;
 	m_ProceduralSurfacePeerData = pFront ? pFront->m_Front : -1;
@@ -3935,10 +3935,10 @@ ColorRGBA CRenderLayerEntityGame::GetDeathBorderColor() const
 }
 
 // FRONT
-CRenderLayerEntityFront::CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityFront::CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
-void CRenderLayerEntityFront::SetProceduralSurfacePeer(CMapItemLayerTilemap *pGame)
+void CRenderLayerEntityFront::SetProceduralSurfacePeer(const CMapItemLayerTilemap *pGame)
 {
 	m_pProceduralSurfacePeer = pGame;
 	m_ProceduralSurfacePeerData = pGame ? pGame->m_Data : -1;
@@ -4091,7 +4091,7 @@ void CRenderLayerEntityFront::RenderTileLayerNoTileBuffer(const ColorRGBA &Color
 }
 
 // TELE
-CRenderLayerEntityTele::CRenderLayerEntityTele(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityTele::CRenderLayerEntityTele(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 int CRenderLayerEntityTele::GetDataIndex() const
@@ -4731,7 +4731,7 @@ void CRenderLayerEntityTele::GetTileData(unsigned char *pIndex, unsigned char *p
 }
 
 // SPEEDUP
-CRenderLayerEntitySpeedup::CRenderLayerEntitySpeedup(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntitySpeedup::CRenderLayerEntitySpeedup(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 IGraphics::CTextureHandle CRenderLayerEntitySpeedup::GetTexture() const
@@ -4897,7 +4897,7 @@ void CRenderLayerEntitySpeedup::RenderTileLayerNoTileBuffer(const ColorRGBA &Col
 }
 
 // SWITCH
-CRenderLayerEntitySwitch::CRenderLayerEntitySwitch(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntitySwitch::CRenderLayerEntitySwitch(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 IGraphics::CTextureHandle CRenderLayerEntitySwitch::GetTexture() const
@@ -5136,7 +5136,7 @@ void CRenderLayerEntitySwitch::RenderTileLayerNoTileBuffer(const ColorRGBA &Colo
 }
 
 // TUNE
-CRenderLayerEntityTune::CRenderLayerEntityTune(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityTune::CRenderLayerEntityTune(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 IGraphics::CTextureHandle CRenderLayerEntityTune::GetTexture() const

@@ -336,7 +336,7 @@ void CCamera::UpdateCamera()
 		}
 		else
 		{
-			m_DyncamSmoothingSpeedBias = maximum(5.0f, CameraSpeed); // make sure toggle back is fast
+			m_DyncamSmoothingSpeedBias = std::max(5.0f, CameraSpeed); // make sure toggle back is fast
 		}
 	}
 
@@ -361,11 +361,11 @@ void CCamera::UpdateCamera()
 			}
 		}
 
-		float OffsetAmount = maximum(l - CurrentDeadzone, 0.0f) * (CurrentFollowFactor / 100.0f);
+		float OffsetAmount = std::max(l - CurrentDeadzone, 0.0f) * (CurrentFollowFactor / 100.0f);
 
 		if(CanUseCameraInfo)
 		{
-			OffsetAmount = minimum(OffsetAmount, 350.0f * m_Zoom);
+			OffsetAmount = std::min(OffsetAmount, 350.0f * m_Zoom);
 		}
 
 		m_DyncamTargetCameraOffset = normalize_pre_length(TargetPos, l) * OffsetAmount;
@@ -375,7 +375,7 @@ void CCamera::UpdateCamera()
 	vec2 CurrentCameraOffset = m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy];
 	float SpeedBias = m_CameraSmoothing ? 50.0f : m_DyncamSmoothingSpeedBias;
 	if(Smoothness > 0)
-		CurrentCameraOffset += (m_DyncamTargetCameraOffset - CurrentCameraOffset) * minimum(DeltaTime * SpeedBias, 1.0f);
+		CurrentCameraOffset += (m_DyncamTargetCameraOffset - CurrentCameraOffset) * std::min(DeltaTime * SpeedBias, 1.0f);
 	else
 		CurrentCameraOffset = m_DyncamTargetCameraOffset;
 
@@ -413,8 +413,8 @@ void CCamera::UpdateCamera()
 
 	if(g_Config.m_QmCameraDriftSmoothness > 0)
 	{
-		const float SmoothFactor = maximum(0.1f, (1.0f - (g_Config.m_QmCameraDriftSmoothness / 100.0f)) * 10.0f);
-		m_DriftCurrentOffset += (m_DriftTargetOffset - m_DriftCurrentOffset) * minimum(DeltaTime * SmoothFactor, 1.0f);
+		const float SmoothFactor = std::max(0.1f, (1.0f - (g_Config.m_QmCameraDriftSmoothness / 100.0f)) * 10.0f);
+		m_DriftCurrentOffset += (m_DriftTargetOffset - m_DriftCurrentOffset) * std::min(DeltaTime * SmoothFactor, 1.0f);
 	}
 	else
 	{
@@ -432,15 +432,15 @@ void CCamera::UpdateCamera()
 
 	if(g_Config.m_QmDynamicFovSmoothness > 0)
 	{
-		const float SmoothFactor = maximum(0.1f, (1.0f - (g_Config.m_QmDynamicFovSmoothness / 100.0f)) * 10.0f);
-		m_DynamicFovCurrent += (m_DynamicFovTarget - m_DynamicFovCurrent) * minimum(DeltaTime * SmoothFactor, 1.0f);
+		const float SmoothFactor = std::max(0.1f, (1.0f - (g_Config.m_QmDynamicFovSmoothness / 100.0f)) * 10.0f);
+		m_DynamicFovCurrent += (m_DynamicFovTarget - m_DynamicFovCurrent) * std::min(DeltaTime * SmoothFactor, 1.0f);
 	}
 	else
 	{
 		m_DynamicFovCurrent = m_DynamicFovTarget;
 	}
 
-	m_DynamicFovCurrent = maximum(1.0f, m_DynamicFovCurrent);
+	m_DynamicFovCurrent = std::max(1.0f, m_DynamicFovCurrent);
 	m_Zoom = m_DynamicFovZoom.Apply(m_Zoom, m_DynamicFovCurrent);
 }
 
@@ -605,7 +605,7 @@ void CCamera::OnRender()
 			Graphics()->CalcScreenParams(Graphics()->GameScreenAspect(), 1.0f, &DefaultWorldSize.x, &DefaultWorldSize.y);
 			const float NeedWidth = GhostSize.x + 400.0f;
 			const float NeedHeight = GhostSize.y + 400.0f;
-			const float FitZoom = maximum(NeedWidth / maximum(1.0f, DefaultWorldSize.x), NeedHeight / maximum(1.0f, DefaultWorldSize.y));
+			const float FitZoom = std::max(NeedWidth / std::max(1.0f, DefaultWorldSize.x), NeedHeight / std::max(1.0f, DefaultWorldSize.y));
 			// 自动取景之上叠加用户倍率（zoom+/- 调整）：取景保证框住全部成员，倍率让玩家自己拉近拉远。
 			// 目标通过原生 ChangeZoom 重定向，保留阻尼、重定目标和速度连续性。
 			const float UserZoom = ZoomStepsToValue(GameClient()->m_RankGhost.ViewZoomPersonal());

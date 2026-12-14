@@ -857,7 +857,7 @@ namespace
 				{
 					const int64_t Expected = io_length(File.get());
 					// 额外一字节用于探测增长；保持通用读取原有的1GiB上限。
-					const unsigned Limit = minimum(*MaxBytes, 1024u * 1024 * 1024);
+					const unsigned Limit = std::min(*MaxBytes, 1024u * 1024 * 1024);
 					if(Expected < 0 || Expected > Limit)
 						return EReadFileResult::IO_FAILURE;
 					Data.reset(malloc(static_cast<size_t>(Expected) + 1));
@@ -1167,7 +1167,7 @@ void IStorage::StripPathAndExtension(const char *pFilename, char *pBuffer, int B
 		}
 	}
 
-	int Length = minimum(BufferSize, (int)(pEnd - pExtractedName + 1));
+	int Length = std::min(BufferSize, (int)(pEnd - pExtractedName + 1));
 	str_copy(pBuffer, pExtractedName, Length);
 }
 

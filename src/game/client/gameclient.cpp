@@ -1338,7 +1338,7 @@ void CGameClient::PrewarmSettingsRuntimeCachesDuringLoading(const char *pLoading
 		{
 			if(!StaticGlyphSourceComplete)
 			{
-				const int Request = minimum(256, StartupGlyphLimit - GlyphRequested);
+				const int Request = std::min(256, StartupGlyphLimit - GlyphRequested);
 				const CMenus::SSettingsTextGlyphPrewarmStats StaticStats = m_Menus.PrewarmSettingsTextGlyphs(4, Request);
 				++StaticGlyphCalls;
 				StaticGlyphBatches += StaticStats.m_Batches;
@@ -1352,7 +1352,7 @@ void CGameClient::PrewarmSettingsRuntimeCachesDuringLoading(const char *pLoading
 			if(StaticGlyphSourceComplete && TextRender()->QmGlyphWorkerPendingCount() == 0 &&
 				!TextRender()->QmRecentGlyphPrewarmComplete() && GlyphRequested < StartupGlyphLimit)
 			{
-				const int Request = minimum(256, StartupGlyphLimit - GlyphRequested);
+				const int Request = std::min(256, StartupGlyphLimit - GlyphRequested);
 				const int PendingBefore = TextRender()->QmGlyphWorkerPendingCount();
 				const int Done = TextRender()->QmPrewarmRecentGlyphs(Request);
 				GlyphProcessed += Done;
@@ -1360,7 +1360,7 @@ void CGameClient::PrewarmSettingsRuntimeCachesDuringLoading(const char *pLoading
 				if(Done > 0)
 					++GlyphBatches;
 				const int PendingAfter = TextRender()->QmGlyphWorkerPendingCount();
-				GlyphQueued += maximum(0, PendingAfter - PendingBefore);
+				GlyphQueued += std::max(0, PendingAfter - PendingBefore);
 			}
 		}
 		TextRender()->QmTextFrameEnd();
@@ -1713,20 +1713,20 @@ void CGameClient::OnUpdate()
 		double AccountedMs = 0.0;
 		for(const double PhaseMs : aPhaseMs)
 			AccountedMs += PhaseMs;
-		const double UnaccountedMs = maximum(0.0, TotalMs - AccountedMs);
+		const double UnaccountedMs = std::max(0.0, TotalMs - AccountedMs);
 		SQmUpdatePhaseSummary &Summary = m_QmUpdatePhaseSummary;
 		if(Summary.m_Start == 0)
 			Summary.m_Start = time_get();
 		++Summary.m_Samples;
 		Summary.m_TotalMs += TotalMs;
 		Summary.m_SumUnaccountedMs += UnaccountedMs;
-		Summary.m_MaxTotalMs = maximum(Summary.m_MaxTotalMs, TotalMs);
-		Summary.m_MaxUnaccountedMs = maximum(Summary.m_MaxUnaccountedMs, UnaccountedMs);
+		Summary.m_MaxTotalMs = std::max(Summary.m_MaxTotalMs, TotalMs);
+		Summary.m_MaxUnaccountedMs = std::max(Summary.m_MaxUnaccountedMs, UnaccountedMs);
 		for(size_t Index = 0; Index < std::size(aPhaseMs); ++Index)
 			Summary.m_aSumMs[Index] += aPhaseMs[Index];
 		if(time_get() - Summary.m_Start >= time_freq())
 		{
-			const double Samples = maximum(1, Summary.m_Samples);
+			const double Samples = std::max(1, Summary.m_Samples);
 			char aPayload[1024];
 			str_format(aPayload, sizeof(aPayload),
 				"event=gameclient_update_phase_summary samples=%d avg_total_ms=%.3f max_total_ms=%.3f avg_unaccounted_ms=%.3f max_unaccounted_ms=%.3f avg_local_server_ms=%.3f avg_sync_font_ms=%.3f avg_prewarm_icons_ms=%.3f avg_entities_prewarm_ms=%.3f avg_skins_prepare_ms=%.3f avg_language_ms=%.3f avg_streamer_privacy_ms=%.3f avg_selfkill_ms=%.3f avg_ui_base_ms=%.3f avg_input_ms=%.3f avg_components_ms=%.3f avg_repair_tee_ms=%.3f avg_prediction_ms=%.3f state=%d",
@@ -2768,7 +2768,7 @@ void CGameClient::OnRender()
 
 		if(m_aCheckInfo[0] > 0)
 		{
-			m_aCheckInfo[0] -= minimum(Client()->GameTick(0) - Client()->PrevGameTick(0), m_aCheckInfo[0]);
+			m_aCheckInfo[0] -= std::min(Client()->GameTick(0) - Client()->PrevGameTick(0), m_aCheckInfo[0]);
 		}
 
 		if(m_aLocalIds[1] >= 0)
@@ -2800,7 +2800,7 @@ void CGameClient::OnRender()
 
 			if(m_aCheckInfo[1] > 0)
 			{
-				m_aCheckInfo[1] -= minimum(Client()->GameTick(1) - Client()->PrevGameTick(1), m_aCheckInfo[1]);
+				m_aCheckInfo[1] -= std::min(Client()->GameTick(1) - Client()->PrevGameTick(1), m_aCheckInfo[1]);
 			}
 		}
 	}
@@ -3103,7 +3103,7 @@ namespace
 		if(!pBuf || BufSize <= 0 || Length >= BufSize - 1 || !pText || TextLen <= 0)
 			return;
 
-		const int CopyLen = minimum(TextLen, BufSize - 1 - Length);
+		const int CopyLen = std::min(TextLen, BufSize - 1 - Length);
 		mem_copy(pBuf + Length, pText, CopyLen);
 		Length += CopyLen;
 		pBuf[Length] = '\0';
@@ -4127,7 +4127,7 @@ static CGameInfo GetGameInfo(const CNetObj_GameInfoEx *pInfoEx, int InfoExSize, 
 	}
 	else if(InfoExSize >= 8)
 	{
-		Version = minimum(pInfoEx->m_Version, 4);
+		Version = std::min(pInfoEx->m_Version, 4);
 	}
 	else if(InfoExSize >= 4)
 	{
@@ -4477,7 +4477,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 						}
 					}
 
-					m_Snap.m_HighestClientId = maximum(m_Snap.m_HighestClientId, pInfo->m_ClientId);
+					m_Snap.m_HighestClientId = std::max(m_Snap.m_HighestClientId, pInfo->m_ClientId);
 
 					// calculate team-balance
 					if(pInfo->m_Team != TEAM_SPECTATORS)
@@ -4721,7 +4721,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				int Team = std::clamp(Item.m_Id, (int)TEAM_FLOCK, NUM_DDRACE_TEAMS - 1);
 
 				int HighestSwitchNumber = std::clamp(std::max(pSwitchStateData->m_HighestSwitchNumber, Collision()->m_HighestSwitchNumber), 0, 255);
-				if(HighestSwitchNumber != maximum(0, (int)m_GameWorld.m_Core.m_vSwitchers.size() - 1))
+				if(HighestSwitchNumber != std::max(0, (int)m_GameWorld.m_Core.m_vSwitchers.size() - 1))
 				{
 					m_GameWorld.m_Core.InitSwitchers(HighestSwitchNumber);
 					Collision()->m_HighestSwitchNumber = HighestSwitchNumber;
@@ -5995,7 +5995,7 @@ void CGameClient::OnPredict()
 			if(!m_Snap.m_aCharacters[i].m_Active || i == m_Snap.m_LocalClientId || !m_aLastActive[i])
 				continue;
 			vec2 NewPos = m_aClients[i].m_Predicted.m_Pos;
-			vec2 PredErr = (m_aLastPos[i] - NewPos) / (float)minimum(Client()->GetPredictionTime(), 200);
+			vec2 PredErr = (m_aLastPos[i] - NewPos) / (float)std::min(Client()->GetPredictionTime(), 200);
 			if(in_range(length(PredErr), 0.05f, 5.f))
 			{
 				vec2 PredPos = mix(m_aClients[i].m_PrevPredicted.m_Pos, m_aClients[i].m_Predicted.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
@@ -6021,14 +6021,14 @@ void CGameClient::OnPredict()
 					}
 					int64_t TimePassed = time_get() - m_aClients[i].m_aSmoothStart[j];
 					if(in_range(TimePassed, (int64_t)0, Len - 1))
-						aMixAmount[j] = minimum(aMixAmount[j], (float)(TimePassed / (double)Len));
+						aMixAmount[j] = std::min(aMixAmount[j], (float)(TimePassed / (double)Len));
 				}
 				for(int j = 0; j < 2; j++)
 					if(absolute(RenderDiff[j]) < 0.01f && absolute(PredDiff[j]) < 0.01f && absolute(m_aClients[i].m_PrevPredicted.m_Pos[j] - m_aClients[i].m_Predicted.m_Pos[j]) < 0.01f && aMixAmount[j] > aMixAmount[j ^ 1])
 						aMixAmount[j] = aMixAmount[j ^ 1];
 				for(int j = 0; j < 2; j++)
 				{
-					int64_t Remaining = minimum((1.f - aMixAmount[j]) * Len, minimum(time_freq() * 0.700f, (1.f - aMixAmount[j ^ 1]) * Len + time_freq() * 0.300f)); // don't smooth for longer than 700ms, or more than 300ms longer along one axis than the other axis
+					int64_t Remaining = std::min((1.f - aMixAmount[j]) * Len, std::min(time_freq() * 0.700f, (1.f - aMixAmount[j ^ 1]) * Len + time_freq() * 0.300f)); // don't smooth for longer than 700ms, or more than 300ms longer along one axis than the other axis
 					int64_t Start = time_get() - (Len - Remaining);
 					if(!in_range(Start + Len, m_aClients[i].m_aSmoothStart[j], m_aClients[i].m_aSmoothStart[j] + Len))
 					{
@@ -7954,7 +7954,7 @@ void CGameClient::UpdateSpectatorCursor()
 
 	if(l > 0.0001f) // make sure that this isn't 0
 	{
-		float OffsetAmount = maximum(l - m_Snap.m_SpecInfo.m_Deadzone, 0.0f) * (m_Snap.m_SpecInfo.m_FollowFactor / 100.0f);
+		float OffsetAmount = std::max(l - m_Snap.m_SpecInfo.m_Deadzone, 0.0f) * (m_Snap.m_SpecInfo.m_FollowFactor / 100.0f);
 		TargetCameraOffset = normalize(m_CursorInfo.m_Target) * OffsetAmount;
 	}
 
@@ -8163,7 +8163,7 @@ void CGameClient::DetectStrongHook()
 		int ToPlayer = m_Snap.m_aCharacters[FromPlayer].m_Prev.m_HookedPlayer;
 		if(ToPlayer < 0 || ToPlayer >= MAX_CLIENTS || !m_Snap.m_aCharacters[ToPlayer].m_Active || ToPlayer != m_Snap.m_aCharacters[FromPlayer].m_Cur.m_HookedPlayer)
 			continue;
-		if(absolute(minimum(m_aLastUpdateTick[ToPlayer], m_aLastUpdateTick[FromPlayer]) - Client()->GameTick(g_Config.m_ClDummy)) < Client()->GameTickSpeed() / 4)
+		if(absolute(std::min(m_aLastUpdateTick[ToPlayer], m_aLastUpdateTick[FromPlayer]) - Client()->GameTick(g_Config.m_ClDummy)) < Client()->GameTickSpeed() / 4)
 			continue;
 		if(m_Snap.m_aCharacters[FromPlayer].m_Prev.m_Direction != m_Snap.m_aCharacters[FromPlayer].m_Cur.m_Direction || m_Snap.m_aCharacters[ToPlayer].m_Prev.m_Direction != m_Snap.m_aCharacters[ToPlayer].m_Cur.m_Direction)
 			continue;
@@ -9196,7 +9196,7 @@ void CGameClient::MarkQ1menGSyncClient(int ClientId, int64_t ExpireTick, bool Fo
 		return;
 	if(ExpireTick <= 0)
 		return;
-	m_aQ1menGSyncMarkUntil[ClientId] = maximum(m_aQ1menGSyncMarkUntil[ClientId], ExpireTick);
+	m_aQ1menGSyncMarkUntil[ClientId] = std::max(m_aQ1menGSyncMarkUntil[ClientId], ExpireTick);
 	m_aQ1menGSyncFootParticlesEnabled[ClientId] = FootParticlesEnabled;
 	m_aQ1menGSyncRemoteParticlesEnabled[ClientId] = RemoteParticlesEnabled;
 	m_aQ1menGSyncClientBrands[ClientId] = ClientBrand == EClientBrand::NONE ? EClientBrand::QM : ClientBrand;
@@ -9241,7 +9241,7 @@ void CGameClient::MarkQmVoiceSupportedClient(int ClientId, int64_t ExpireTick)
 		return;
 	if(ExpireTick <= 0)
 		return;
-	m_aQmVoiceSyncMarkUntil[ClientId] = maximum(m_aQmVoiceSyncMarkUntil[ClientId], ExpireTick);
+	m_aQmVoiceSyncMarkUntil[ClientId] = std::max(m_aQmVoiceSyncMarkUntil[ClientId], ExpireTick);
 }
 
 bool CGameClient::IsQmVoiceSupportedClient(int ClientId) const
@@ -9263,7 +9263,7 @@ void CGameClient::MarkQmDeveloperClient(int ClientId, const char *pPlayerName, i
 {
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !pPlayerName || pPlayerName[0] == '\0' || ExpireTick <= 0)
 		return;
-	m_aQmDeveloperMarkUntil[ClientId] = maximum(m_aQmDeveloperMarkUntil[ClientId], ExpireTick);
+	m_aQmDeveloperMarkUntil[ClientId] = std::max(m_aQmDeveloperMarkUntil[ClientId], ExpireTick);
 	m_aQmDeveloperRainbow[ClientId] = Rainbow;
 	str_copy(m_aaQmDeveloperMarkName[ClientId], pPlayerName);
 }

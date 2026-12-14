@@ -1063,7 +1063,7 @@ namespace
 		}
 		else if(const CNetObj_SpectatorCount *pSpectatorCount = GameClient.m_Snap.m_pSpectatorCount)
 		{
-			Count = maximum(pSpectatorCount->m_NumSpectators, 0);
+			Count = std::max(pSpectatorCount->m_NumSpectators, 0);
 		}
 
 		return Count;
@@ -1476,7 +1476,7 @@ void CHud::RenderScoreHud()
 			}
 
 			static float s_TextWidth100 = TextRender()->TextWidth(14.0f, "100", -1, -1.0f);
-			float ScoreWidthMax = maximum(maximum(m_aScoreInfo[0].m_ScoreTextWidth, m_aScoreInfo[1].m_ScoreTextWidth), s_TextWidth100);
+			float ScoreWidthMax = std::max(std::max(m_aScoreInfo[0].m_ScoreTextWidth, m_aScoreInfo[1].m_ScoreTextWidth), s_TextWidth100);
 			float Split = 3.0f;
 			float ImageSize = (GameClient()->m_Snap.m_pGameInfoObj->m_GameFlags & GAMEFLAG_FLAGS) ? 16.0f : Split;
 			m_ScoreHudEditorWidth = QmScoreHudTeamBoxRect(m_Width, 229.0f, ScoreWidthMax, ImageSize, 56.0f).w;
@@ -1657,9 +1657,9 @@ void CHud::RenderScoreHud()
 			}
 
 			static float s_TextWidth10 = TextRender()->TextWidth(14.0f, "10", -1, -1.0f);
-			float ScoreWidthMax = maximum(maximum(m_aScoreInfo[0].m_ScoreTextWidth, m_aScoreInfo[1].m_ScoreTextWidth), s_TextWidth10);
+			float ScoreWidthMax = std::max(std::max(m_aScoreInfo[0].m_ScoreTextWidth, m_aScoreInfo[1].m_ScoreTextWidth), s_TextWidth10);
 			float Split = 3.0f;
-			const auto ScoreLayout = QmScoreHudLayout(m_Width, ScoreWidthMax, maximum(m_aScoreInfo[0].m_RankTextWidth, m_aScoreInfo[1].m_RankTextWidth), ScoreSingleBoxHeight);
+			const auto ScoreLayout = QmScoreHudLayout(m_Width, ScoreWidthMax, std::max(m_aScoreInfo[0].m_RankTextWidth, m_aScoreInfo[1].m_RankTextWidth), ScoreSingleBoxHeight);
 			m_ScoreHudEditorWidth = ScoreLayout.m_BoxWidth;
 
 			for(int t = 0; t < 2; t++)
@@ -1782,7 +1782,7 @@ void CHud::RenderWarmupTimer()
 		str_format(aBuf, sizeof(aBuf), "%d", Seconds);
 	const float LabelWidth = w;
 	w = TextRender()->TextWidth(FontSize, Seconds < 5 ? "0.0" : aBuf, -1, -1.0f);
-	const float MaxWidth = maximum(LabelWidth, w);
+	const float MaxWidth = std::max(LabelWidth, w);
 	const float BaseX = 150.0f * Graphics()->ScreenAspect() - MaxWidth / 2.0f;
 	const float BaseY = 50.0f;
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::WarmupTimer, {BaseX, BaseY, MaxWidth, 45.0f});
@@ -1970,7 +1970,7 @@ bool CHud::GetDummyMiniMapRect(float &X, float &Y, float &W, float &H) const
 	X = m_Width - Margin - W;
 	Y = Margin;
 
-	Y = minimum(m_Height - H - Margin, QmHudTopEffectY(Y, H, X, X + W, m_FrozenHudRect, m_FrozenHudRect.w > 0.0f, 4.0f));
+	Y = std::min(m_Height - H - Margin, QmHudTopEffectY(Y, H, X, X + W, m_FrozenHudRect, m_FrozenHudRect.w > 0.0f, 4.0f));
 	return true;
 }
 
@@ -2055,8 +2055,8 @@ void CHud::RenderDummyMiniMap()
 		const auto Viewport = QmDummyMiniViewLayout::ResolveViewport(
 			{Frame.m_Content.x, Frame.m_Content.y, Frame.m_Content.w, Frame.m_Content.h},
 			{SavedX0, SavedY0, SavedX1 - SavedX0, SavedY1 - SavedY0}, ScreenW, ScreenH);
-		const int ViewW = Viewport.IsVisible() ? maximum(1, (int)std::round(Frame.m_Content.w * ScreenW / (SavedX1 - SavedX0))) : 0;
-		const int ViewH = Viewport.IsVisible() ? maximum(1, (int)std::round(Frame.m_Content.h * ScreenH / (SavedY1 - SavedY0))) : 0;
+		const int ViewW = Viewport.IsVisible() ? std::max(1, (int)std::round(Frame.m_Content.w * ScreenW / (SavedX1 - SavedX0))) : 0;
+		const int ViewH = Viewport.IsVisible() ? std::max(1, (int)std::round(Frame.m_Content.h * ScreenH / (SavedY1 - SavedY0))) : 0;
 		const auto TargetSize = ResolveQmDummyMiniViewTargetSize(ViewW, ViewH,
 			m_DummyMiniViewRenderTargetWidth, m_DummyMiniViewRenderTargetHeight, ScreenW, ScreenH);
 		if(TargetSize.m_W > 0 && TargetSize.m_H > 0)
@@ -2098,7 +2098,7 @@ void CHud::RenderDummyMiniMap()
 					return;
 				}
 
-				const float ZoomScale = maximum(0.1f, g_Config.m_QmDummyMiniViewZoom / 100.0f);
+				const float ZoomScale = std::max(0.1f, g_Config.m_QmDummyMiniViewZoom / 100.0f);
 				const float MiniZoom = GameClient()->m_Camera.m_Zoom * ZoomScale;
 
 				bool RenderedBackground = false;
@@ -2165,7 +2165,7 @@ void CHud::RenderDummyMiniMap()
 		TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
 		TextRender()->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.36f);
 
-		const float PlaceholderIconSize = std::clamp(minimum(Frame.m_Content.w, Frame.m_Content.h) * 0.14f, 7.0f, 11.0f);
+		const float PlaceholderIconSize = std::clamp(std::min(Frame.m_Content.w, Frame.m_Content.h) * 0.14f, 7.0f, 11.0f);
 		const float PlaceholderTitleSize = std::clamp(MiniH * 0.078f, 5.3f, 6.6f);
 		const float PlaceholderBodySize = std::clamp(MiniH * 0.062f, 4.6f, 5.4f);
 		const vec2 PlaceholderCenter(Frame.m_Content.x + Frame.m_Content.w * 0.5f, Frame.m_Content.y + Frame.m_Content.h * 0.52f);
@@ -2182,7 +2182,7 @@ void CHud::RenderDummyMiniMap()
 		TextRender()->Text(PlaceholderCenter.x - TitleWidth * 0.5f, PlaceholderCenter.y - 3.0f, PlaceholderTitleSize, ViewState.m_aPlaceholderTitle, -1.0f);
 
 		TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.64f);
-		const float SubtitleMaxWidth = maximum(0.0f, Frame.m_Content.w - 16.0f);
+		const float SubtitleMaxWidth = std::max(0.0f, Frame.m_Content.w - 16.0f);
 		RenderHudEllipsizedText(TextRender(), PlaceholderCenter.x - SubtitleMaxWidth * 0.5f, PlaceholderCenter.y + 4.2f, PlaceholderBodySize, SubtitleMaxWidth, ViewState.m_aPlaceholderSubtitle);
 
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
@@ -2532,7 +2532,7 @@ bool CHud::BuildSwitchCountdownSummary(char *pBuf, const size_t BufSize) const
 		return A.m_LastTouchTick > B.m_LastTouchTick;
 	});
 
-	const int RenderCount = minimum(EntryCount, SWITCH_COUNTDOWN_MAX_LINES);
+	const int RenderCount = std::min(EntryCount, SWITCH_COUNTDOWN_MAX_LINES);
 	for(int i = 0; i < RenderCount; ++i)
 	{
 		const uint64_t SecondsLeft = QmHudSwitchCountdownSecondsLeft(aEntries[i].m_EndTick, CurTick, TickSpeed);
@@ -2600,7 +2600,7 @@ void CHud::RenderSwitchCountdowns()
 		});
 	}
 
-	const int RenderCount = minimum(EntryCount, SWITCH_COUNTDOWN_MAX_LINES);
+	const int RenderCount = std::min(EntryCount, SWITCH_COUNTDOWN_MAX_LINES);
 
 	const float FontSize = 8.0f;
 	const float BaseX = 5.0f;
@@ -3043,7 +3043,7 @@ void CHud::RenderCursor()
 	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_pLocalCharacter)
 	{
 		// Render local cursor
-		CurWeapon = maximum(0, GameClient()->m_aClients[GameClient()->m_Snap.m_LocalClientId].m_Predicted.m_ActiveWeapon);
+		CurWeapon = std::max(0, GameClient()->m_aClients[GameClient()->m_Snap.m_LocalClientId].m_Predicted.m_ActiveWeapon);
 		TargetPos = GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy];
 	}
 	else
@@ -3060,12 +3060,11 @@ void CHud::RenderCursor()
 		// Calculate factor to keep cursor on screen
 		const vec2 HalfSize = vec2(Center.x - aPoints[0], Center.y - aPoints[1]);
 		const vec2 ScreenPos = (GameClient()->m_CursorInfo.WorldTarget() - Center) / GameClient()->m_Camera.m_Zoom;
-		const float ClampFactor = maximum(
-			1.0f,
+		const float ClampFactor = std::max({1.0f,
 			absolute(ScreenPos.x / HalfSize.x),
-			absolute(ScreenPos.y / HalfSize.y));
+			absolute(ScreenPos.y / HalfSize.y)});
 
-		CurWeapon = maximum(0, GameClient()->m_CursorInfo.Weapon() % NUM_WEAPONS);
+		CurWeapon = std::max(0, GameClient()->m_CursorInfo.Weapon() % NUM_WEAPONS);
 		TargetPos = ScreenPos / ClampFactor + Center;
 		if(ClampFactor != 1.0f)
 			Alpha /= 2.0f;
@@ -3767,7 +3766,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			Input.m_Progress = QmHudMediaIslandCountdownProgress(Input, SwitchNow);
 		}
 		QmHudSortMediaIslandCountdowns(aSwitchInputs.data(), SwitchInputCount);
-		const int VisibleSwitchCount = minimum(SwitchInputCount, SWITCH_COUNTDOWN_MAX_LINES);
+		const int VisibleSwitchCount = std::min(SwitchInputCount, SWITCH_COUNTDOWN_MAX_LINES);
 		const int FirstVisibleSwitch = QmHudMediaIslandVisibleSuffixStart(SwitchInputCount, VisibleSwitchCount);
 		for(int i = FirstVisibleSwitch; i < SwitchInputCount && CountdownInputCount < (int)aCountdownInputs.size(); ++i)
 			aCountdownInputs[CountdownInputCount++] = aSwitchInputs[i];
@@ -5505,7 +5504,7 @@ void CHud::RenderPlayerState(const int ClientId)
 	{
 		constexpr float LegacyMediaBottomGap = 4.0f;
 		const float MediaBottomY = RenderLegacyMediaInfoAt(x + 4.0f, y);
-		y = maximum(y, MediaBottomY - 12.0f + LegacyMediaBottomGap);
+		y = std::max(y, MediaBottomY - 12.0f + LegacyMediaBottomGap);
 	}
 
 	// render capabilities
@@ -5888,8 +5887,8 @@ void CHud::RenderSpectatorCount()
 				StartY -= 29.0f + 4.0f;
 		}
 
-		StartX = std::clamp(StartX, 0.0f, maximum(0.0f, m_Width - BoxWidth));
-		StartY = maximum(0.0f, StartY);
+		StartX = std::clamp(StartX, 0.0f, std::max(0.0f, m_Width - BoxWidth));
+		StartY = std::max(0.0f, StartY);
 		const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::SpectatorCount, {StartX, StartY, BoxWidth, BoxHeight});
 
 		Graphics()->DrawRect(StartX, StartY, BoxWidth, BoxHeight, ui_token::color::SURFACE_GLASS, HudEditorScope.m_Corners, ui_token::radius::BASE);
@@ -6136,22 +6135,22 @@ namespace
 		float MaxWidth = 0.0f;
 		if(Lines.m_ShowKey)
 		{
-			MaxWidth = maximum(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_pKeyStatusText, -1, -1.0f));
+			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_pKeyStatusText, -1, -1.0f));
 			LineCount++;
 		}
 		if(Lines.m_ShowHammer)
 		{
-			MaxWidth = maximum(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aHammerLine, -1, -1.0f));
+			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aHammerLine, -1, -1.0f));
 			LineCount++;
 		}
 		if(Lines.m_ShowControl)
 		{
-			MaxWidth = maximum(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aControlLine, -1, -1.0f));
+			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aControlLine, -1, -1.0f));
 			LineCount++;
 		}
 		if(Lines.m_ShowSync)
 		{
-			MaxWidth = maximum(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aSyncLine, -1, -1.0f));
+			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aSyncLine, -1, -1.0f));
 			LineCount++;
 		}
 
@@ -6164,7 +6163,7 @@ namespace
 
 		Layout.m_W = MaxWidth + Layout.m_PaddingX * 2.0f;
 		Layout.m_H = Layout.m_LineHeight * (float)LineCount + Layout.m_PaddingY * 2.0f;
-		const float MaxX = maximum(HudWidth - Layout.m_W, 0.0f);
+		const float MaxX = std::max(HudWidth - Layout.m_W, 0.0f);
 		Layout.m_X = std::clamp(HudWidth - Layout.m_W - KEY_STATUS_RIGHT_MARGIN, 0.0f, MaxX);
 		return Layout;
 	}
@@ -6409,7 +6408,7 @@ void CHud::RenderMovementInformation()
 		MovementBoxHeight += 1.0f * MOVEMENT_INFORMATION_LINE_HEIGHT;
 
 	float BoxWidth = 62.0f;
-	BoxWidth = maximum(BoxWidth, KeyStatusLayout.m_W);
+	BoxWidth = std::max(BoxWidth, KeyStatusLayout.m_W);
 
 	float BoxHeight = 0.0f;
 	if(ShowKeyStatus)
@@ -6428,7 +6427,7 @@ void CHud::RenderMovementInformation()
 					 Client()->DummyConnected();
 	const float DummyActionsReserveY = ShowDummyActionsHud ? (29.0f + 4.0f) : 0.0f;
 
-	const float MaxStartX = maximum(0.0f, m_Width - BoxWidth);
+	const float MaxStartX = std::max(0.0f, m_Width - BoxWidth);
 	float StartX = std::clamp(m_Width - BoxWidth - KEY_STATUS_RIGHT_MARGIN, 0.0f, MaxStartX);
 	float StartY = 285.0f - BoxHeight - 4.0f;
 	if(g_Config.m_ClShowhudScore)
@@ -6700,10 +6699,10 @@ void CHud::RenderJumpHint()
 	constexpr float LineSpacing = 0.0f;
 	const float FontSize = std::clamp((float)g_Config.m_QmJumpHintSize, 1.0f, 50.0f);
 	const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize, aText, -1, -1.0f, LineSpacing);
-	const float BoxWidth = maximum(24.0f, TextBox.m_W + PaddingX * 2.0f);
-	const float BoxHeight = maximum(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
-	const float MaxX = maximum(0.0f, m_Width - BoxWidth);
-	const float MaxY = maximum(0.0f, m_Height - BoxHeight);
+	const float BoxWidth = std::max(24.0f, TextBox.m_W + PaddingX * 2.0f);
+	const float BoxHeight = std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
+	const float MaxX = std::max(0.0f, m_Width - BoxWidth);
+	const float MaxY = std::max(0.0f, m_Height - BoxHeight);
 	const float StartX = std::clamp(m_Width * std::clamp(g_Config.m_QmJumpHintX, 0, 100) / 100.0f, 0.0f, MaxX);
 	const float StartY = std::clamp(m_Height * std::clamp(g_Config.m_QmJumpHintY, 0, 100) / 100.0f, 0.0f, MaxY);
 
@@ -6778,16 +6777,16 @@ void CHud::RenderMapProgressBar()
 	const float DisplayedProgress = ProgressState.Update(HasProgress, TargetProgress, GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, ProgressClientId);
 	const bool ProgressIncreased = ProgressWasInitialized && DisplayedProgress > PreviousDisplayedProgress + 0.000001f;
 	const ColorRGBA ConfiguredColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmPlayerStatsMapProgressColor, true));
-	const ColorRGBA FillColor = ColorRGBA(ConfiguredColor.r, ConfiguredColor.g, ConfiguredColor.b, std::clamp(maximum(ConfiguredColor.a, 0.65f), 0.0f, 1.0f));
+	const ColorRGBA FillColor = ColorRGBA(ConfiguredColor.r, ConfiguredColor.g, ConfiguredColor.b, std::clamp(std::max(ConfiguredColor.a, 0.65f), 0.0f, 1.0f));
 	const ColorRGBA TextColor = LerpColor(ColorRGBA(0.92f, 0.97f, 1.0f, 1.0f), FillColor.WithAlpha(1.0f), 0.72f);
 
 	const float WidthRatio = std::clamp(g_Config.m_QmPlayerStatsMapProgressWidth / 100.0f, 0.10f, 0.80f);
-	const float BarWidth = std::clamp(m_Width * WidthRatio, 80.0f, maximum(80.0f, m_Width - 12.0f));
+	const float BarWidth = std::clamp(m_Width * WidthRatio, 80.0f, std::max(80.0f, m_Width - 12.0f));
 	const float BarHeight = (float)g_Config.m_QmPlayerStatsMapProgressHeight;
 	const float RawBarX = m_Width * (g_Config.m_QmPlayerStatsMapProgressPosX / 100.0f) - BarWidth * 0.5f;
 	const float RawBarY = m_Height * (g_Config.m_QmPlayerStatsMapProgressPosY / 100.0f);
-	const float BarX = std::round(std::clamp(RawBarX, 6.0f, maximum(6.0f, m_Width - BarWidth - 6.0f)));
-	const float BarY = std::round(std::clamp(RawBarY, 6.0f, maximum(6.0f, m_Height - BarHeight - 6.0f)));
+	const float BarX = std::round(std::clamp(RawBarX, 6.0f, std::max(6.0f, m_Width - BarWidth - 6.0f)));
+	const float BarY = std::round(std::clamp(RawBarY, 6.0f, std::max(6.0f, m_Height - BarHeight - 6.0f)));
 
 	char aProgressText[32];
 	if(HasProgress)
@@ -6799,7 +6798,7 @@ void CHud::RenderMapProgressBar()
 	const float TextWidth = TextRender()->TextWidth(TextSize, aProgressText, -1, -1.0f);
 	const float TextGap = std::clamp(BarHeight * 0.35f, 2.0f, 8.0f);
 	const float TextX = std::round(BarX + BarWidth * 0.5f - TextWidth * 0.5f);
-	const float TextY = std::round(std::clamp(BarY - TextSize - TextGap, 2.0f, maximum(2.0f, m_Height - TextSize - 2.0f)));
+	const float TextY = std::round(std::clamp(BarY - TextSize - TextGap, 2.0f, std::max(2.0f, m_Height - TextSize - 2.0f)));
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::MapProgressBar, {BarX, TextY, BarWidth, BarY + BarHeight - TextY});
 
 	RenderProgressBarWithTee({BarX, BarY, BarWidth, BarHeight}, DisplayedProgress, FillColor, ProgressIncreased, HudEditorScope.m_Corners);
@@ -6842,8 +6841,8 @@ void CHud::RenderSpectatorHud()
 				 g_Config.m_ClSpecAutoSync;
 	if(ShowAutoTag)
 	{
-		BoundsTop = minimum(BoundsTop, m_Height - 12.0f);
-		BoundsBottom = maximum(BoundsBottom, m_Height - 2.0f);
+		BoundsTop = std::min(BoundsTop, m_Height - 12.0f);
+		BoundsBottom = std::max(BoundsBottom, m_Height - 2.0f);
 	}
 	// draw the text
 	char aBuf[128];
@@ -7234,10 +7233,10 @@ void CHud::OnRender()
 			{
 				float HudMainHeight = 0.0f;
 				if(GameClient()->m_GameInfo.m_HudHealthArmor)
-					HudMainHeight = maximum(HudMainHeight, 24.0f);
+					HudMainHeight = std::max(HudMainHeight, 24.0f);
 				if(GameClient()->m_GameInfo.m_HudAmmo)
-					HudMainHeight = maximum(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
-				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, maximum(HudMainHeight, 12.0f)});
+					HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
+				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
 				RenderAmmoHealthAndArmor(GameClient()->m_Snap.m_pLocalCharacter);
 				GameClient()->m_HudEditor.EndTransform(HudMainScope);
 			}
@@ -7268,10 +7267,10 @@ void CHud::OnRender()
 			{
 				float HudMainHeight = 0.0f;
 				if(GameClient()->m_GameInfo.m_HudHealthArmor)
-					HudMainHeight = maximum(HudMainHeight, 24.0f);
+					HudMainHeight = std::max(HudMainHeight, 24.0f);
 				if(GameClient()->m_GameInfo.m_HudAmmo)
-					HudMainHeight = maximum(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
-				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, maximum(HudMainHeight, 12.0f)});
+					HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
+				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
 				RenderAmmoHealthAndArmor(&GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur);
 				GameClient()->m_HudEditor.EndTransform(HudMainScope);
 			}
@@ -7396,7 +7395,7 @@ void CHud::RenderDDRaceEffects()
 	CRankGhost::SViewState ViewState;
 	if(GameClient()->m_RankGhost.GetViewState(ViewState))
 	{
-		const float FinishAge = maximum(0.0f, ViewState.m_CurSeconds - ViewState.m_FinishSeconds);
+		const float FinishAge = std::max(0.0f, ViewState.m_CurSeconds - ViewState.m_FinishSeconds);
 		const bool FinishVisible = ViewState.m_Finished && FinishAge < 6.0f;
 		const bool CpDiffVisible = !FinishVisible && ViewState.m_HasCpDiff &&
 					   ViewState.m_CpDiffAgeSeconds < 6.0f && g_Config.m_ClShowhudTimeCpDiff != 0;
@@ -7582,7 +7581,7 @@ try
 	if(BoardAlpha <= 0.0f && !Preview)
 		return;
 	// 编辑器中即使透明度被调到 0，也保留一个可选中的预览卡片。
-	const float RenderAlpha = Preview ? maximum(BoardAlpha, 0.55f) : BoardAlpha;
+	const float RenderAlpha = Preview ? std::max(BoardAlpha, 0.55f) : BoardAlpha;
 
 	const int LocalId = GameClient()->m_aLocalIds[g_Config.m_ClDummy] >= 0 ? GameClient()->m_aLocalIds[g_Config.m_ClDummy] : GameClient()->m_Snap.m_LocalClientId;
 	const bool HasLocalClient = LocalId >= 0 && LocalId < MAX_CLIENTS && GameClient()->m_aClients[LocalId].m_Active && GameClient()->m_Snap.m_apPlayerInfos[LocalId] != nullptr;
@@ -7618,7 +7617,7 @@ try
 	});
 
 	const int MaxRows = std::clamp(g_Config.m_QmGoresDrownBoardMaxPlayers, 1, 16);
-	const int RowCount = minimum(EntriesCount, MaxRows);
+	const int RowCount = std::min(EntriesCount, MaxRows);
 	const bool HasMoreRows = EntriesCount > RowCount;
 	const bool ShowTee = g_Config.m_QmGoresDrownBoardShowTee != 0;
 	const char *pTitle = Localize("Drown deaths");
@@ -7641,14 +7640,14 @@ try
 		char aCount[16];
 		const char *pName = aEntries[Index].m_ClientId >= 0 ? GameClient()->m_aClients[aEntries[Index].m_ClientId].m_aName : Localize("Teammate");
 		str_format(aCount, sizeof(aCount), "%d", aEntries[Index].m_Count);
-		BoardWidth = maximum(BoardWidth, TeeColumnWidth + TextRender()->TextWidth(RowFontSize, pName) + CountGap + TextRender()->TextWidth(RowFontSize, aCount));
+		BoardWidth = std::max(BoardWidth, TeeColumnWidth + TextRender()->TextWidth(RowFontSize, pName) + CountGap + TextRender()->TextWidth(RowFontSize, aCount));
 	}
 	if(HasMoreRows)
-		BoardWidth = maximum(BoardWidth, TextRender()->TextWidth(MoreFontSize, Localize("More teammates...")));
+		BoardWidth = std::max(BoardWidth, TextRender()->TextWidth(MoreFontSize, Localize("More teammates...")));
 
-	BoardWidth = maximum(BoardWidth + PaddingX * 2.0f, 64.0f) + 2.0f;
+	BoardWidth = std::max(BoardWidth + PaddingX * 2.0f, 64.0f) + 2.0f;
 	const float BoardHeight = PaddingY * 2.0f + TitleHeight + RowCount * RowHeight + (HasMoreRows ? MoreHeight : 0.0f);
-	const float BoardX = std::clamp(8.0f, 0.0f, maximum(0.0f, m_Width - BoardWidth));
+	const float BoardX = std::clamp(8.0f, 0.0f, std::max(0.0f, m_Width - BoardWidth));
 	const float BoardY = QmHudTopEffectY(35.0f, BoardHeight, BoardX, BoardX + BoardWidth, m_MediaIslandLastVisibleRect, m_MediaIslandLastVisibleRectValid);
 	const CUIRect BoardRect{BoardX, BoardY, BoardWidth, BoardHeight};
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::GoresDrownBoard, BoardRect);
@@ -7705,7 +7704,7 @@ try
 				if(g_Config.m_QmTinyTees && (RenderTools()->m_LocalTeeRender || g_Config.m_QmTinyTeesOthers))
 					FeetBottom *= 0.85f * (g_Config.m_QmTinyTeeSize / 100.0f);
 			}
-			FeetBottom += maximum(pIdleState->GetFrontFoot()->m_Y, pIdleState->GetBackFoot()->m_Y) * AnimScale;
+			FeetBottom += std::max(pIdleState->GetFrontFoot()->m_Y, pIdleState->GetBackFoot()->m_Y) * AnimScale;
 			// 用名字的可见底边和脚部贴图边界确定落脚平面。
 			const float TextBottom = NameCursor.m_HasVisualBoundingBox ? NameCursor.m_VisualBottom : Y + RowFontSize;
 			RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(RowLeft + TeeSize / 2.0f, TextBottom - FeetBottom), RenderAlpha);
@@ -7743,7 +7742,7 @@ try
 	const float PanelAlpha = std::clamp(g_Config.m_QmGoresRelativeProgressOpacity / 100.0f, 0.0f, 1.0f);
 	if(PanelAlpha <= 0.0f && !Preview)
 		return;
-	const float RenderAlpha = Preview ? maximum(PanelAlpha, 0.55f) : PanelAlpha;
+	const float RenderAlpha = Preview ? std::max(PanelAlpha, 0.55f) : PanelAlpha;
 
 	const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
 	int RefId = GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex);
@@ -7857,8 +7856,8 @@ try
 	float LabelColWidth = 0.0f;
 	char aAheadOverflow[16] = {};
 	char aBehindOverflow[16] = {};
-	const int AheadShown = minimum(Summary.m_AheadCount, MaxTees);
-	const int BehindShown = minimum(Summary.m_BehindCount, MaxTees);
+	const int AheadShown = std::min(Summary.m_AheadCount, MaxTees);
+	const int BehindShown = std::min(Summary.m_BehindCount, MaxTees);
 	if(Summary.m_AheadCount > AheadShown)
 		str_format(aAheadOverflow, sizeof(aAheadOverflow), "+%d", Summary.m_AheadCount - AheadShown);
 	if(Summary.m_BehindCount > BehindShown)
@@ -7868,7 +7867,7 @@ try
 	{
 		const float AheadW = TextRender()->TextWidth(LabelFontSize, pAheadLabel) + LabelGap + TextRender()->TextWidth(CountFontSize, aAheadCount);
 		const float BehindW = TextRender()->TextWidth(LabelFontSize, pBehindLabel) + LabelGap + TextRender()->TextWidth(CountFontSize, aBehindCount);
-		PanelWidth = maximum(PaddingX * 2.0f + AheadW + DividerGap * 2.0f + DividerWidth + BehindW, 68.0f);
+		PanelWidth = std::max(PaddingX * 2.0f + AheadW + DividerGap * 2.0f + DividerWidth + BehindW, 68.0f);
 		PanelHeight = PaddingY * 2.0f + CountFontSize + 2.0f;
 	}
 	else
@@ -7877,7 +7876,7 @@ try
 		char aBehindHeader[48];
 		str_format(aAheadHeader, sizeof(aAheadHeader), "%s %d", pAheadLabel, Summary.m_AheadCount);
 		str_format(aBehindHeader, sizeof(aBehindHeader), "%s %d", pBehindLabel, Summary.m_BehindCount);
-		LabelColWidth = maximum(TextRender()->TextWidth(LabelFontSize, aAheadHeader), TextRender()->TextWidth(LabelFontSize, aBehindHeader));
+		LabelColWidth = std::max(TextRender()->TextWidth(LabelFontSize, aAheadHeader), TextRender()->TextWidth(LabelFontSize, aBehindHeader));
 
 		auto MeasureTeeStrip = [&](int Shown, const char *pOverflow) {
 			float Width = Shown > 0 ? (TeeSize + (Shown - 1) * TeeStep) : 0.0f;
@@ -7885,12 +7884,12 @@ try
 				Width += 2.5f + TextRender()->TextWidth(LabelFontSize, pOverflow);
 			return Width;
 		};
-		const float MaxStripWidth = maximum(MeasureTeeStrip(AheadShown, aAheadOverflow), MeasureTeeStrip(BehindShown, aBehindOverflow));
-		PanelWidth = maximum(PaddingX * 2.0f + LabelColWidth + (MaxStripWidth > 0.0f ? LabelGap + MaxStripWidth : 0.0f), 72.0f);
+		const float MaxStripWidth = std::max(MeasureTeeStrip(AheadShown, aAheadOverflow), MeasureTeeStrip(BehindShown, aBehindOverflow));
+		PanelWidth = std::max(PaddingX * 2.0f + LabelColWidth + (MaxStripWidth > 0.0f ? LabelGap + MaxStripWidth : 0.0f), 72.0f);
 		PanelHeight = PaddingY * 2.0f + RowHeight * 2.0f + RowGap;
 	}
 
-	const float PanelX = std::clamp(m_Width * 0.5f - PanelWidth * 0.5f, 6.0f, maximum(6.0f, m_Width - PanelWidth - 6.0f));
+	const float PanelX = std::clamp(m_Width * 0.5f - PanelWidth * 0.5f, 6.0f, std::max(6.0f, m_Width - PanelWidth - 6.0f));
 	const float PanelY = QmHudTopEffectY(35.0f, PanelHeight, PanelX, PanelX + PanelWidth, m_MediaIslandLastVisibleRect, m_MediaIslandLastVisibleRectValid);
 	const CUIRect PanelRect{PanelX, PanelY, PanelWidth, PanelHeight};
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::GoresRelativeProgress, PanelRect);

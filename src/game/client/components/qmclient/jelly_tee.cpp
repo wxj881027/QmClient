@@ -150,14 +150,14 @@ SQmJellyDeform CQmJelly::UpdateDeform(CState *pState, vec2 PrevVel, vec2 Vel, ve
 	TargetDeform += ExtraDeformImpulse * Strength;
 
 	const float DeformSpring = 6.0f / Duration;
-	const float DeformDamping = 1.9f / maximum(Duration, 0.35f);
+	const float DeformDamping = 1.9f / std::max(Duration, 0.35f);
 	pState->m_DeformVelocity += (TargetDeform - pState->m_Deform) * DeformSpring * DeltaTime;
 	pState->m_DeformVelocity *= 1.0f / (1.0f + DeformDamping * DeltaTime);
 	pState->m_Deform += pState->m_DeformVelocity * DeltaTime;
 
 	const float TargetCompression = LandingImpact * 1.25f + StopImpulse * 0.55f + TurnImpulse * 0.30f - std::clamp(-Vel.y / 24.0f, 0.0f, 0.25f) + std::clamp(ExtraCompression, -0.8f, 2.2f) * Strength;
 	const float CompressionSpring = 4.2f / Duration;
-	const float CompressionDamping = 1.7f / maximum(Duration, 0.35f);
+	const float CompressionDamping = 1.7f / std::max(Duration, 0.35f);
 	pState->m_CompressionVelocity += (TargetCompression - pState->m_Compression) * CompressionSpring * DeltaTime;
 	pState->m_CompressionVelocity *= 1.0f / (1.0f + CompressionDamping * DeltaTime);
 	pState->m_Compression += pState->m_CompressionVelocity * DeltaTime;

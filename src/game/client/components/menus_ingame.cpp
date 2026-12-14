@@ -286,7 +286,7 @@ void CMenus::RenderGame(CUIRect MainView)
 	const float MenuButtonFontSize = IngameGameButtonMeasureFontSize();
 	const auto CalcMenuButtonWidth = [&](const char *pText, float HorizontalPadding, float MinWidth) {
 		const float TextWidth = pText != nullptr && pText[0] != '\0' ? TextRender()->TextWidth(MenuButtonFontSize, pText, -1, -1.0f) : 0.0f;
-		return maximum(MinWidth, TextWidth + HorizontalPadding);
+		return std::max(MinWidth, TextWidth + HorizontalPadding);
 	};
 
 	bool Paused = false;
@@ -371,7 +371,7 @@ void CMenus::RenderGame(CUIRect MainView)
 		DisconnectButtonWidthNormal + DummyButtonWidthNormal + EditHudButtonWidthNormal + DemoButtonWidthNormal + (ShowSaveReplayButton ? SaveReplayButtonWidthNormal : 0.0f) + DemoMarkerButtonWidthNormal + UtilityButtonSpacingNormal * ((ShowSaveReplayButton ? 5.0f : 4.0f) - (SpectatorOnly ? 1.0f : 0.0f));
 	const float UtilityButtonWidthCompact =
 		DisconnectButtonWidthCompact + DummyButtonWidthCompact + EditHudButtonWidthCompact + DemoButtonWidthCompact + (ShowSaveReplayButton ? SaveReplayButtonWidthCompact : 0.0f) + DemoMarkerButtonWidthCompact + UtilityButtonSpacingCompact * ((ShowSaveReplayButton ? 5.0f : 4.0f) - (SpectatorOnly ? 1.0f : 0.0f));
-	const float PrimaryButtonBarWidth = maximum(0.0f, MainView.w - 20.0f);
+	const float PrimaryButtonBarWidth = std::max(0.0f, MainView.w - 20.0f);
 
 	auto CalcPrimaryButtonsWidth = [&](bool IncludeTeamplayDDRaceButtons) {
 		float Width = 0.0f;
@@ -712,7 +712,7 @@ void CMenus::RenderGame(CUIRect MainView)
 
 			const bool CompactPractice = ButtonBar.w < NormalPracticeButtonWidth + PrimaryButtonSpacing + ReservedWidth;
 			float PracticeButtonWidth = CompactPractice ? CompactPracticeButtonWidth : NormalPracticeButtonWidth;
-			const float MaxPracticeButtonWidth = maximum(0.0f, ButtonBar.w - ReservedWidth);
+			const float MaxPracticeButtonWidth = std::max(0.0f, ButtonBar.w - ReservedWidth);
 			if(MaxPracticeButtonWidth < PracticeButtonMinWidth)
 				PracticeButtonWidth = MaxPracticeButtonWidth;
 			else
@@ -1207,12 +1207,12 @@ void CMenus::PrepareIngameServerInfoTextRuntime(const CUIRect *pMainView)
 	TextBudgetInput.m_FrameMsAverage = QmUiCpuMsAverage();
 	TextBudgetInput.m_FrameMsP95 = QmUiCpuMsP95();
 	TextBudgetInput.m_TargetFrameMs = QmUiTargetFrameMs();
-	TextBudgetInput.m_BackgroundBacklog = maximum(1, (int)m_SnapshotTextPending.size() + 1);
+	TextBudgetInput.m_BackgroundBacklog = std::max(1, (int)m_SnapshotTextPending.size() + 1);
 	TextBudgetInput.m_VisibleWaiting = 1;
 	PrepareSettingsAdaptiveBudgetInput(TextBudgetInput);
 	m_IngameTextFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
 	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, m_IngameTextFrameBudget);
-	m_IngameTextFrameBudget.m_TextContainerTokens = maximum(1, m_IngameTextFrameBudget.m_TextContainerTokens);
+	m_IngameTextFrameBudget.m_TextContainerTokens = std::max(1, m_IngameTextFrameBudget.m_TextContainerTokens);
 
 	const CServerInfo &CurrentServerInfo = Client()->ServerInfo();
 
@@ -1472,7 +1472,7 @@ namespace
 			// 预算用完但本行还没发完：保持行内进度，下一帧接着发。
 			if(Build.m_RowGlyph < Line.m_VisibleGlyphCount)
 				return;
-			Build.m_ContentWidth = maximum(Build.m_ContentWidth, (float)Line.m_VisibleGlyphCount * Line.m_Advance);
+			Build.m_ContentWidth = std::max(Build.m_ContentWidth, (float)Line.m_VisibleGlyphCount * Line.m_Advance);
 			Build.m_Row++;
 			Build.m_RowGlyph = 0;
 			Build.m_RowByteOffset = 0;
@@ -1484,7 +1484,7 @@ namespace
 		if(Build.m_RowByteOffset < Line.m_ByteLength)
 		{
 			const int ChunkStart = Line.m_ByteOffset + Build.m_RowByteOffset;
-			int ChunkLength = minimum(ChunkBytes, Line.m_ByteLength - Build.m_RowByteOffset);
+			int ChunkLength = std::min(ChunkBytes, Line.m_ByteLength - Build.m_RowByteOffset);
 			if(ChunkStart + ChunkLength < Line.m_ByteOffset + Line.m_ByteLength)
 			{
 				while(ChunkLength > 0 && !str_utf8_isstart(pMotd[ChunkStart + ChunkLength]))
@@ -1505,13 +1505,13 @@ namespace
 			if(pTextRender->CreateOrAppendTextContainer(BuildContainer, &Build.m_RowCursor, pMotd + ChunkStart, ChunkLength))
 				Build.m_NeedsUpload = true;
 			Build.m_RowByteOffset += ChunkLength;
-			Build.m_ContentWidth = maximum(Build.m_ContentWidth, Build.m_RowCursor.m_LongestLineWidth);
+			Build.m_ContentWidth = std::max(Build.m_ContentWidth, Build.m_RowCursor.m_LongestLineWidth);
 
 			if(Build.m_RowByteOffset >= Line.m_ByteLength)
 			{
 				// 引擎把光标 m_Y 停在「刚结束那一行的行顶」，不会自动补一行高度；
 				// 行顶推进必须显式加上实测行高 × 该行占用的视觉行数，否则下一行会叠在同一 y。
-				Build.m_RowTop += Build.m_Layout.m_LineHeight * (float)maximum(1, Build.m_RowCursor.m_LineCount);
+				Build.m_RowTop += Build.m_Layout.m_LineHeight * (float)std::max(1, Build.m_RowCursor.m_LineCount);
 				Build.m_Row++;
 				Build.m_RowByteOffset = 0;
 			}
@@ -1720,12 +1720,12 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	TextBudgetInput.m_FrameMsAverage = QmUiCpuMsAverage();
 	TextBudgetInput.m_FrameMsP95 = QmUiCpuMsP95();
 	TextBudgetInput.m_TargetFrameMs = QmUiTargetFrameMs();
-	TextBudgetInput.m_BackgroundBacklog = maximum(1, (int)m_SnapshotTextPending.size() + (m_IngameMotdParagraphCache.m_Pending ? 1 : 0));
+	TextBudgetInput.m_BackgroundBacklog = std::max(1, (int)m_SnapshotTextPending.size() + (m_IngameMotdParagraphCache.m_Pending ? 1 : 0));
 	TextBudgetInput.m_VisibleWaiting = m_IngameMotdParagraphCache.m_Pending ? 2 : 1;
 	PrepareSettingsAdaptiveBudgetInput(TextBudgetInput);
 	m_IngameTextFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
 	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, m_IngameTextFrameBudget);
-	m_IngameTextFrameBudget.m_TextContainerTokens = maximum(1, m_IngameTextFrameBudget.m_TextContainerTokens);
+	m_IngameTextFrameBudget.m_TextContainerTokens = std::max(1, m_IngameTextFrameBudget.m_TextContainerTokens);
 
 	AddMenuHitRegion(MainView);
 	MainView.Draw(ms_ColorTabbarActive, MenuShellCorners(), 10.0f);
@@ -2356,7 +2356,7 @@ void CMenus::RenderInGameNetwork(CUIRect MainView)
 		const uint64_t NodeKey = BuildUiAnimNodeKey(s_FavoriteCommunityAppearScopeHash, static_cast<uint64_t>(str_quickhash(pCommunity->Id())));
 		const SUiPresenceResult Presence = Tree.ResolvePresence(AnimRuntime, NodeKey, true, AppearTransition);
 		const float AppearStrength = std::clamp(Presence.m_Alpha, 0.0f, 1.0f);
-		const float RevealWidth = maximum(2.0f, Slot.w * AppearStrength);
+		const float RevealWidth = std::max(2.0f, Slot.w * AppearStrength);
 		Slot.x += (Slot.w - RevealWidth) * 0.5f;
 		Slot.w = RevealWidth;
 
@@ -2813,7 +2813,7 @@ void CMenus::RenderGhost(CUIRect MainView)
 
 	// 行距只留半档；视口按可用高度收敛到整数行（边界落在行缝里，首/末行不会被裁成
 	// 半个胶囊）。底板由调用方画满，行数固定取这个值即可，不随条目数收高度。
-	const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
+	const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
 	s_ListBox.DoAutoSpacing(ui_token::list::ROW_SPACING);
 	s_ListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 	s_ListBox.DoStart(17.0f, NumGhosts, 1, 3, s_SelectedIndex, &View, false);
@@ -3142,9 +3142,9 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	ColumnMetrics.m_AvailableWidth = Headers.w;
 	ColumnMetrics.m_Gap = ColumnGap;
 	ColumnMetrics.m_ActiveWidth = ui_token::spacing::XL;
-	ColumnMetrics.m_ModeWidth = maximum(TextRender()->TextWidth(ui_token::font::BODY, Localize("Mode")), TextRender()->TextWidth(ui_token::font::BODY, Localize("Team"))) + CellPadX;
-	ColumnMetrics.m_TimeWidth = maximum(TextRender()->TextWidth(ui_token::font::BODY, Localize("Time")), TextRender()->TextWidth(ui_token::font::BODY, "1h02m03s")) + CellPadX;
-	ColumnMetrics.m_DateWidth = maximum(TextRender()->TextWidth(ui_token::font::BODY, Localize("Date")), TextRender()->TextWidth(ui_token::font::BODY, "2000-01-01 00:00")) + CellPadX;
+	ColumnMetrics.m_ModeWidth = std::max(TextRender()->TextWidth(ui_token::font::BODY, Localize("Mode")), TextRender()->TextWidth(ui_token::font::BODY, Localize("Team"))) + CellPadX;
+	ColumnMetrics.m_TimeWidth = std::max(TextRender()->TextWidth(ui_token::font::BODY, Localize("Time")), TextRender()->TextWidth(ui_token::font::BODY, "1h02m03s")) + CellPadX;
+	ColumnMetrics.m_DateWidth = std::max(TextRender()->TextWidth(ui_token::font::BODY, Localize("Date")), TextRender()->TextWidth(ui_token::font::BODY, "2000-01-01 00:00")) + CellPadX;
 	const qmclient::rank_demo::SRankListColumns Columns = qmclient::rank_demo::LayoutRankListColumns(ColumnMetrics);
 
 	static CColumn s_aCols[] = {
@@ -3159,10 +3159,10 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 
 	for(int i = 0; i < NUM_COLS; i++)
 	{
-		const float Width = std::min(Columns.m_aWidths[i], maximum(0.0f, Headers.w));
+		const float Width = std::min(Columns.m_aWidths[i], std::max(0.0f, Headers.w));
 		Headers.VSplitLeft(Width, &s_aCols[i].m_Rect, &Headers);
 		if(i + 1 < NUM_COLS)
-			Headers.VSplitLeft(std::min(ColumnGap, maximum(0.0f, Headers.w)), nullptr, &Headers);
+			Headers.VSplitLeft(std::min(ColumnGap, std::max(0.0f, Headers.w)), nullptr, &Headers);
 	}
 
 	// 表头点击排序：同一列翻转方向，换列从升序开始；状态列依赖缓存与激活状态，不排序。
@@ -3197,7 +3197,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	const std::vector<qmclient::rank_demo::SEntry> &vEntries = Snapshot.m_vEntries;
 	const int NumEntries = (int)vEntries.size();
 	// 行距只留半档；视口按可用高度收敛到整数行（同影子列表），不随条目数收高度。
-	const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
+	const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
 	s_ListBox.DoAutoSpacing(ui_token::list::ROW_SPACING);
 	s_ListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 	s_ListBox.DoStart(17.0f, NumEntries, 1, 3, Snapshot.m_SelectedIndex, &View, false);
@@ -3299,7 +3299,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 					const float BarRadius = TaskBar.h * 0.5f;
 					DrawRoundedSurface(Ui(), TaskBar, ui_token::color::ACCENT_PRIMARY_DIM, ColorRGBA(), BarRadius);
 					CUIRect Fill = TaskBar;
-					Fill.w = minimum(TaskBar.w, maximum(TaskBar.h, TaskBar.w * std::clamp(TaskPercent, 0, 100) / 100.0f));
+					Fill.w = std::min(TaskBar.w, std::max(TaskBar.h, TaskBar.w * std::clamp(TaskPercent, 0, 100) / 100.0f));
 					DrawRoundedSurface(Ui(), Fill, ui_token::color::ACCENT_PRIMARY, ColorRGBA(), BarRadius);
 				}
 				else

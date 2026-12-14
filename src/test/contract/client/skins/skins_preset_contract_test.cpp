@@ -331,11 +331,11 @@ TEST(SkinsContract, SkinQueuePresetCompatibilityKeepsLimitAndMigratesLegacyDummy
 	ASSERT_NE(SavePos, std::string::npos);
 	const std::string SaveBody = Source.substr(SavePos);
 
-	EXPECT_NE(AddQueueBody.find("const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT, maximum(0, SkinQueueLengthVar(Dummy)));"), std::string::npos);
+	EXPECT_NE(AddQueueBody.find("const int Limit = std::min(SKIN_QUEUE_HARD_LIMIT, std::max(0, SkinQueueLengthVar(Dummy)));"), std::string::npos);
 	EXPECT_NE(AddQueueBody.find("if((int)Queue.size() >= Limit)"), std::string::npos);
 	// AddActiveSkinQueue forwards to AddSkinQueue (the limit check lives in the latter).
 	EXPECT_NE(AddActiveBody.find("AddSkinQueue(pName, UseCustomColor, ColorBody, ColorFeet, Dummy)"), std::string::npos);
-	EXPECT_EQ(AddActiveBody.find("const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT"), std::string::npos);
+	EXPECT_EQ(AddActiveBody.find("const int Limit = std::min(SKIN_QUEUE_HARD_LIMIT"), std::string::npos);
 	EXPECT_NE(Source.find("SKIN_QUEUE_PRESET_HARD_LIMIT"), std::string::npos);
 	EXPECT_NE(AddPresetBody.find("Presets.size() >= SKIN_QUEUE_PRESET_HARD_LIMIT"), std::string::npos);
 	// 查重收敛到 SkinQueuePresetNameInUse：只比用户预设，且共享预设不受播放队列长度影响。

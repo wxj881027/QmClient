@@ -1013,7 +1013,7 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			}
 	};
 
-	const float Rounding = std::clamp(Params.m_Rounding, 0.0f, minimum(Params.m_W, Params.m_H) * 0.5f);
+	const float Rounding = std::clamp(Params.m_Rounding, 0.0f, std::min(Params.m_W, Params.m_H) * 0.5f);
 	// 连续曲率：圆角沿边铺开的长度随强度变长，掩码用同一个生长上限、同一套曲线采样，
 	// 否则面板换了形状、底下的模糊掩码还是圆弧，角上会露出没被模糊的硬边。
 	const int CornerCurve = (int)Params.m_CornerCurve;
@@ -1884,12 +1884,12 @@ bool CGraphics_Threaded::CheckImageDivisibility(const char *pContextName, CImage
 		int NewHeight = DivY;
 		if(WidthBroken)
 		{
-			NewWidth = maximum<int>(HighestBit(Image.m_Width), DivX);
+			NewWidth = std::max<int>(HighestBit(Image.m_Width), DivX);
 			NewHeight = (NewWidth / DivX) * DivY;
 		}
 		else
 		{
-			NewHeight = maximum<int>(HighestBit(Image.m_Height), DivY);
+			NewHeight = std::max<int>(HighestBit(Image.m_Height), DivY);
 			NewWidth = (NewHeight / DivY) * DivX;
 		}
 		ResizeImage(Image, NewWidth, NewHeight);
@@ -2331,7 +2331,7 @@ float CGraphics_Threaded::RoundedRectAntialiasSize() const
 	const float MappedHeight = absolute(m_State.m_ScreenBR.y - m_State.m_ScreenTL.y);
 	if(MappedWidth <= 0.0f || MappedHeight <= 0.0f || ScreenWidth() <= 0 || ScreenHeight() <= 0)
 		return 0.0f;
-	return maximum(MappedWidth / (float)ScreenWidth(), MappedHeight / (float)ScreenHeight()) * RECT_ANTIALIAS_PIXEL_SIZE;
+	return std::max(MappedWidth / (float)ScreenWidth(), MappedHeight / (float)ScreenHeight()) * RECT_ANTIALIAS_PIXEL_SIZE;
 }
 
 void CGraphics_Threaded::DrawRectExtAntialias(float x, float y, float w, float h, float r, int Corners, ColorRGBA Color, bool ResolveGeometry)
@@ -2354,7 +2354,7 @@ void CGraphics_Threaded::DrawRectExtAntialias(float x, float y, float w, float h
 	// 看起来是一圈脱离面板的软边；HUD 边框也走这条路径，同样会错位。
 	// 连续曲率的形状只由携带显式参数的路径决定（SDF 片元、离屏掩码顶点）。
 	const float Inset = r;
-	const float AntialiasSize = minimum(RoundedRectAntialiasSize(), Inset);
+	const float AntialiasSize = std::min(RoundedRectAntialiasSize(), Inset);
 	if(AntialiasSize <= 0.0f)
 		return;
 
@@ -2521,7 +2521,7 @@ void CGraphics_Threaded::DrawRectExt4Antialias(float x, float y, float w, float 
 	if(Corners == 0 || r <= 0.0f)
 		return;
 
-	const float AntialiasSize = minimum(RoundedRectAntialiasSize(), r);
+	const float AntialiasSize = std::min(RoundedRectAntialiasSize(), r);
 	if(AntialiasSize <= 0.0f)
 		return;
 
@@ -2728,7 +2728,7 @@ void CGraphics_Threaded::AddRectExtAntialiasToContainer(int ContainerIndex, floa
 	if(Corners == 0 || r <= 0.0f || Color.a <= 0.0f)
 		return;
 
-	const float AntialiasSize = minimum(RoundedRectAntialiasSize(), r);
+	const float AntialiasSize = std::min(RoundedRectAntialiasSize(), r);
 	if(AntialiasSize <= 0.0f)
 		return;
 
@@ -3165,7 +3165,7 @@ void CGraphics_Threaded::RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfPa
 		Cmd.m_State.m_Texture = -1;
 	Cmd.m_Params = Params;
 
-	const float Padding = maximum(0.0f, Params.m_Params.z);
+	const float Padding = std::max(0.0f, Params.m_Params.z);
 	CCommandBuffer::SVertex aVertices[4]{};
 	aVertices[0].m_Pos = vec2(Rect.x - Padding, Rect.y - Padding);
 	aVertices[1].m_Pos = vec2(Rect.x + Rect.z + Padding, Rect.y - Padding);
@@ -3871,7 +3871,7 @@ void *CGraphics_Threaded::AllocCommandBufferData(size_t AllocSize)
 int CGraphics_Threaded::CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer)
 {
 	CGraphicsUploadData<void> OwnedUpload(IsMovedPointer ? pUploadData : nullptr);
-	dbg_assert((CreateFlags & EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) == 0 || (UploadDataSize <= CCommandBuffer::MAX_VERTICES * maximum(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D))),
+	dbg_assert((CreateFlags & EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) == 0 || (UploadDataSize <= CCommandBuffer::MAX_VERTICES * std::max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D))),
 		"If BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT is used, then the buffer size must not exceed max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D)) * CCommandBuffer::MAX_VERTICES");
 
 	return m_BufferObjects.Create([&](auto &Creation) {
@@ -3938,7 +3938,7 @@ void CGraphics_Threaded::RecreateBufferObject(int BufferIndex, size_t UploadData
 	Cmd.m_DeletePointer = IsMovedPointer;
 	Cmd.m_Flags = CreateFlags;
 
-	dbg_assert((CreateFlags & EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) == 0 || (UploadDataSize <= CCommandBuffer::MAX_VERTICES * maximum(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D))),
+	dbg_assert((CreateFlags & EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) == 0 || (UploadDataSize <= CCommandBuffer::MAX_VERTICES * std::max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D))),
 		"If BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT is used, then the buffer size must not exceed max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D)) * CCommandBuffer::MAX_VERTICES");
 
 	if(IsMovedPointer)
@@ -4254,7 +4254,7 @@ void CGraphics_Threaded::SetForcedAspect(bool Force)
 
 void CGraphics_Threaded::SetGameScreenAspectOverride(float Aspect)
 {
-	Aspect = maximum(0.0f, Aspect);
+	Aspect = std::max(0.0f, Aspect);
 	if(absolute(m_GameScreenAspectOverride - Aspect) < 0.0001f)
 		return;
 
@@ -5516,7 +5516,7 @@ int CGraphics_Threaded::GetVideoModes(CVideoMode *pModes, int MaxModes, int Inde
 		m_NumCachedVideoModes = 0;
 		if(DisplayAll)
 		{
-			m_NumCachedVideoModes = minimum<size_t>(std::size(g_aFakeModes), QM_MAX_CACHED_VIDEO_MODES);
+			m_NumCachedVideoModes = std::min<size_t>(std::size(g_aFakeModes), QM_MAX_CACHED_VIDEO_MODES);
 			mem_copy(m_aCachedVideoModes, g_aFakeModes, m_NumCachedVideoModes * sizeof(CVideoMode));
 		}
 		else
@@ -5532,7 +5532,7 @@ int CGraphics_Threaded::GetVideoModes(CVideoMode *pModes, int MaxModes, int Inde
 		m_CachedVideoModeHiDpiScale = m_ScreenHiDPIScale;
 	}
 
-	const int Count = minimum(MaxModes, m_NumCachedVideoModes);
+	const int Count = std::min(MaxModes, m_NumCachedVideoModes);
 	mem_copy(pModes, m_aCachedVideoModes, Count * sizeof(CVideoMode));
 	return Count;
 }

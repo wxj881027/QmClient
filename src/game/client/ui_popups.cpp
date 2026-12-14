@@ -214,9 +214,9 @@ void CUi::DoPopupMenu(const SPopupMenuId *pId, float X, float Y, float Width, fl
 		{
 			constexpr float Margin = SPopupMenu::POPUP_BORDER + SPopupMenu::POPUP_MARGIN;
 			if(X + Width > Screen()->w - Margin)
-				X = maximum<float>(X - Width, Margin);
+				X = std::max<float>(X - Width, Margin);
 			if(Y + Height > Screen()->h - Margin)
-				Y = maximum<float>(Y - Height, Margin);
+				Y = std::max<float>(Y - Height, Margin);
 		}
 
 		auto ExistingPopupMenu = std::find_if(m_vPopupMenus.begin(), m_vPopupMenus.end(), [pId](const SPopupMenu &PopupMenu) { return PopupMenu.m_pId == pId; });
@@ -1152,7 +1152,7 @@ CUi::EPopupMenuFunctionResult CUi::PopupSelection(void *pContext, CUIRect View, 
 		MenuUiPerf.m_ItemsTotal = (int)pSelectionPopup->m_vEntries.size();
 		MenuUiPerf.m_ItemsVisible = VisibleEntries;
 		MenuUiPerf.m_ItemsProcessed = VisibleEntries;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, MenuUiPerf.m_ItemsTotal - VisibleEntries);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, MenuUiPerf.m_ItemsTotal - VisibleEntries);
 		MenuUiPerf.m_UiMs = MenuUiPerfEnabled ? std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MenuUiStartTime).count() : -1.0;
 		QmLogMenuUiFramePerf(MenuUiPerf, pUI->Client());
 		pSelectionPopup->m_MenuUiFirstWheelLogged = true;
@@ -1714,9 +1714,9 @@ namespace
 				// 内外缘抗锯齿。
 				const float AlphaOuter = std::clamp((Outer - Dist) / AaWidth + 0.5f, 0.0f, 1.0f);
 				const float AlphaInner = std::clamp((Dist - Inner) / AaWidth + 0.5f, 0.0f, 1.0f);
-				const float Alpha = minimum(AlphaOuter, AlphaInner);
+				const float Alpha = std::min(AlphaOuter, AlphaInner);
 				// 内外缘 1px 深色描边烘焙。
-				const float EdgeDist = minimum(Outer - Dist, Dist - Inner);
+				const float EdgeDist = std::min(Outer - Dist, Dist - Inner);
 				const float Outline = 1.0f - std::clamp(1.0f - EdgeDist, 0.0f, 1.0f) * OutlineDarkness;
 				Color = ColorRGBA(Color.r * Outline, Color.g * Outline, Color.b * Outline, Color.a * Alpha);
 				uint8_t *pPixel = &Info.m_pData[(y * Size + x) * 4];

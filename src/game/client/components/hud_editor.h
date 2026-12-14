@@ -303,10 +303,10 @@ namespace QmHudEditor
 	inline CUIRect ApplyEdgeMargin(const CUIRect &Rect, const SEdgeMargin &Margin,
 		bool AnchoredLeft, bool AnchoredRight, bool AnchoredTop, bool AnchoredBottom)
 	{
-		const float SafeLeft = maximum(0.0f, Margin.m_Left);
-		const float SafeRight = maximum(0.0f, Margin.m_Right);
-		const float SafeTop = maximum(0.0f, Margin.m_Top);
-		const float SafeBottom = maximum(0.0f, Margin.m_Bottom);
+		const float SafeLeft = std::max(0.0f, Margin.m_Left);
+		const float SafeRight = std::max(0.0f, Margin.m_Right);
+		const float SafeTop = std::max(0.0f, Margin.m_Top);
+		const float SafeBottom = std::max(0.0f, Margin.m_Bottom);
 		return {
 			Rect.x + (AnchoredLeft ? SafeLeft : (AnchoredRight ? -SafeRight : 0.0f)),
 			Rect.y + (AnchoredTop ? SafeTop : (AnchoredBottom ? -SafeBottom : 0.0f)),

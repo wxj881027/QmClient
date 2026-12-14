@@ -848,7 +848,7 @@ public:
 
 	static float AssetsEditorClampColorChannel(float Value)
 	{
-		return minimum(maximum(Value, 0.0f), 1.0f);
+		return std::min(std::max(Value, 0.0f), 1.0f);
 	}
 
 	static float AssetsEditorColorLuma(const ColorRGBA &Color)
@@ -858,7 +858,7 @@ public:
 
 	static float AssetsEditorColorSaturation(const ColorRGBA &Color)
 	{
-		return maximum(Color.r, maximum(Color.g, Color.b)) - minimum(Color.r, minimum(Color.g, Color.b));
+		return std::max(Color.r, std::max(Color.g, Color.b)) - std::min(Color.r, std::min(Color.g, Color.b));
 	}
 
 	static ColorRGBA AssetsEditorSetColorLuma(ColorRGBA Color, float Luma)
@@ -868,8 +868,8 @@ public:
 		Color.r += Delta;
 		Color.g += Delta;
 		Color.b += Delta;
-		const float Min = minimum(Color.r, minimum(Color.g, Color.b));
-		const float Max = maximum(Color.r, maximum(Color.g, Color.b));
+		const float Min = std::min(Color.r, std::min(Color.g, Color.b));
+		const float Max = std::max(Color.r, std::max(Color.g, Color.b));
 		if(Min < 0.0f)
 		{
 			Color.r = Luma + (Color.r - Luma) * Luma / (Luma - Min);
@@ -910,16 +910,16 @@ public:
 		case ASSETS_EDITOR_COLOR_BLEND_NORMAL: return Tint;
 		case ASSETS_EDITOR_COLOR_BLEND_SCREEN: return 1.0f - (1.0f - Base) * (1.0f - Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_OVERLAY: return Base <= 0.5f ? 2.0f * Base * Tint : 1.0f - 2.0f * (1.0f - Base) * (1.0f - Tint);
-		case ASSETS_EDITOR_COLOR_BLEND_DARKEN: return minimum(Base, Tint);
-		case ASSETS_EDITOR_COLOR_BLEND_LIGHTEN: return maximum(Base, Tint);
+		case ASSETS_EDITOR_COLOR_BLEND_DARKEN: return std::min(Base, Tint);
+		case ASSETS_EDITOR_COLOR_BLEND_LIGHTEN: return std::max(Base, Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_COLOR_DODGE:
 			if(Base == 0.0f)
 				return 0.0f;
-			return Tint == 1.0f ? 1.0f : minimum(1.0f, Base / (1.0f - Tint));
+			return Tint == 1.0f ? 1.0f : std::min(1.0f, Base / (1.0f - Tint));
 		case ASSETS_EDITOR_COLOR_BLEND_COLOR_BURN:
 			if(Base == 1.0f)
 				return 1.0f;
-			return Tint == 0.0f ? 0.0f : 1.0f - minimum(1.0f, (1.0f - Base) / Tint);
+			return Tint == 0.0f ? 0.0f : 1.0f - std::min(1.0f, (1.0f - Base) / Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_HARD_LIGHT: return Tint <= 0.5f ? 2.0f * Base * Tint : 1.0f - 2.0f * (1.0f - Base) * (1.0f - Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_SOFT_LIGHT:
 		{
@@ -1037,13 +1037,13 @@ public:
 		CUIRect HeaderAction = Header;
 		CUIRect ManageButton = Header;
 		const float ButtonInset = ui_token::server_browser::FRIENDS_CATEGORY_BUTTON_INSET;
-		HeaderAction.w = maximum(HeaderAction.w - HeaderAction.h, 0.0f);
+		HeaderAction.w = std::max(HeaderAction.w - HeaderAction.h, 0.0f);
 		ManageButton.x = HeaderAction.x + HeaderAction.w;
 		ManageButton.w = Header.w - HeaderAction.w;
 		ManageButton.x += ButtonInset;
 		ManageButton.y += ButtonInset;
-		ManageButton.w = maximum(ManageButton.w - ButtonInset * 2.0f, 0.0f);
-		ManageButton.h = maximum(ManageButton.h - ButtonInset * 2.0f, 0.0f);
+		ManageButton.w = std::max(ManageButton.w - ButtonInset * 2.0f, 0.0f);
+		ManageButton.h = std::max(ManageButton.h - ButtonInset * 2.0f, 0.0f);
 		if(pHeaderAction != nullptr)
 			*pHeaderAction = HeaderAction;
 		if(pManageButton != nullptr)
@@ -1295,7 +1295,7 @@ public:
 
 			if(IsDdnetSandbox && pKogEnd != nullptr)
 			{
-				str_copy(pBuffer, pName, minimum((int)(pKogEnd - pName) + 1, (int)BufferSize));
+				str_copy(pBuffer, pName, std::min((int)(pKogEnd - pName) + 1, (int)BufferSize));
 				return pBuffer;
 			}
 
@@ -1369,7 +1369,7 @@ public:
 						--pStart;
 					if(!IsCjkStart(pStart))
 						return false;
-					str_copy(pOut, pStart, minimum((int)(pEnd - pStart) + 1, OutSize));
+					str_copy(pOut, pStart, std::min((int)(pEnd - pStart) + 1, OutSize));
 					return pOut[0] != '\0';
 				}
 				const char *pAfterBrand = str_find_nocase(pName, "Axiom");
@@ -1377,7 +1377,7 @@ public:
 				if(pCandidate == nullptr || !IsCjkStart(pCandidate))
 					return false;
 				const char *pEnd = str_find(pCandidate, " ");
-				str_copy(pOut, pCandidate, pEnd != nullptr ? minimum((int)(pEnd - pCandidate) + 1, OutSize) : OutSize);
+				str_copy(pOut, pCandidate, pEnd != nullptr ? std::min((int)(pEnd - pCandidate) + 1, OutSize) : OutSize);
 				return pOut[0] != '\0';
 			};
 
@@ -1387,7 +1387,7 @@ public:
 			{
 				char aTail[64];
 				const char *pTailEnd = str_find(pTail, " ");
-				str_copy(aTail, pTail, pTailEnd != nullptr ? minimum((int)(pTailEnd - pTail) + 1, (int)sizeof(aTail)) : (int)sizeof(aTail));
+				str_copy(aTail, pTail, pTailEnd != nullptr ? std::min((int)(pTailEnd - pTail) + 1, (int)sizeof(aTail)) : (int)sizeof(aTail));
 
 				char aLocation[32];
 				const char *pShortDifficulty = IsAxiomAxrace ? AxiomAxraceShortTypeDisplayName(pAxiomDifficulty) : AxiomShortTypeDisplayName(pAxiomDifficulty);
