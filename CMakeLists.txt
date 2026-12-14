@@ -806,21 +806,13 @@ endif()
 find_package(ZLIB)
 # 汽水 Helper 与网易云 Helper 都在 find_package 之前定义,这里补链接 zlib。
 if(TARGET qm-soda-helper)
-  if(ZLIB_DEP)
-    target_sources(qm-soda-helper PRIVATE ${ZLIB_DEP})
-    target_include_directories(qm-soda-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
-  elseif(ZLIB_LIBRARIES)
-    target_link_libraries(qm-soda-helper PRIVATE ${ZLIB_LIBRARIES})
-  endif()
+  target_include_directories(qm-soda-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
+  target_link_libraries(qm-soda-helper PRIVATE ${ZLIB_LIBRARIES})
 endif()
 # 音乐 Helper 同样在 find_package 之前定义（酷狗/QQ 音乐采集），这里补链接 zlib。
 if(TARGET qm-music-helper)
-  if(ZLIB_DEP)
-    target_sources(qm-music-helper PRIVATE ${ZLIB_DEP})
-    target_include_directories(qm-music-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
-  elseif(ZLIB_LIBRARIES)
-    target_link_libraries(qm-music-helper PRIVATE ${ZLIB_LIBRARIES})
-  endif()
+  target_include_directories(qm-music-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
+  target_link_libraries(qm-music-helper PRIVATE ${ZLIB_LIBRARIES})
 endif()
 find_package(Crypto)
 if(NOT TARGET_OS STREQUAL "emscripten")
@@ -1501,6 +1493,10 @@ if(TARGET_OS STREQUAL "ios")
   list(APPEND CARGO_BUILD --target ${CMAKE_RUST_COMPILER_TARGET})
   list(APPEND CARGO_TEST --target ${CMAKE_RUST_COMPILER_TARGET})
   set(CARGO_BUILD_DIR "${CMAKE_RUST_COMPILER_TARGET}/")
+endif()
+if(NOT ZLIB_BUNDLED)
+  list(APPEND CARGO_BUILD --no-default-features)
+  list(APPEND CARGO_TEST --no-default-features)
 endif()
 if(MSVC)
   list(INSERT CARGO_BUILD 0 ${CMAKE_COMMAND} -E env $<$<CONFIG:Debug>:CFLAGS=/MTd> $<$<CONFIG:Debug>:CXXFLAGS=/MTd>)
@@ -3227,15 +3223,18 @@ list(REMOVE_ITEM GAME_SHARED ${ENGINE_UUID_SHARED})
 set(GAME_GENERATED_SHARED
   src/generated/git_revision.cpp
 )
-set(DEPS ${DEP_JSON} ${DEP_MD5} ${ZLIB_DEP})
+set(DEPS ${DEP_JSON} ${DEP_MD5})
 
 # Libraries
+if(NOT ZLIB_BUNDLED)
+  set(SYSTEM_ZLIB_LIBRARIES ${ZLIB_LIBRARIES})
+endif()
 set(LIBS
   ${CRYPTO_LIBRARIES}
   ${CURL_LIBRARIES}
   ${SQLite3_LIBRARIES}
   ${WEBSOCKETS_LIBRARIES}
-  ${ZLIB_LIBRARIES}
+  ${SYSTEM_ZLIB_LIBRARIES}
   # Add Rust part of our code.
   rust_engine_shared
   ${PLATFORM_LIBS}
@@ -7307,12 +7306,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       target_compile_definitions(qm-nmt-tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
       target_link_libraries(qm-nmt-tests bcrypt winhttp ws2_32 shlwapi)
     endif()
-    if(ZLIB_DEP)
-      target_sources(qm-nmt-tests PRIVATE ${ZLIB_DEP})
-      target_include_directories(qm-nmt-tests PRIVATE ${ZLIB_INCLUDE_DIRS})
-    elseif(ZLIB_LIBRARIES)
-      target_link_libraries(qm-nmt-tests ${ZLIB_LIBRARIES})
-    endif()
+    target_include_directories(qm-nmt-tests PRIVATE ${ZLIB_INCLUDE_DIRS})
+    target_link_libraries(qm-nmt-tests ${ZLIB_LIBRARIES})
     list(APPEND TARGETS_OWN qm-nmt-tests)
     enable_testing()
     add_test(NAME qm-nmt-tests COMMAND $<TARGET_FILE:qm-nmt-tests>)
@@ -8944,7 +8939,7 @@ foreach(target ${TARGETS})
 endforeach()
 
 if(ENABLE_IPO AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  foreach(target engine-gfx engine-shared game-shared rust-bridge-shared json md5 zlib)
+  foreach(target engine-gfx engine-shared game-shared rust-bridge-shared json md5)
     if(TARGET ${target})
       target_compile_options(${target} PRIVATE -ffat-lto-objects)
     endif()
