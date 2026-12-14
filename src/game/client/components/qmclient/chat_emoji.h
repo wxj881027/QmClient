@@ -155,7 +155,7 @@ namespace qm_chat_emoji_detail
 	inline bool IsBoundary(int Code)
 	{
 		return Code >= 0 && (str_utf8_isspace(Code) ||
-					     std::u32string_view(U"()[]{}\"'“”‘’（）【】《》「」『』，。！？、；,.!?;").find(static_cast<char32_t>(Code)) != std::u32string_view::npos);
+					    std::u32string_view(U"()[]{}\"'“”‘’（）【】《》「」『』，。！？、；,.!?;").find(static_cast<char32_t>(Code)) != std::u32string_view::npos);
 	}
 
 	inline SQmChatEmojiSegment ReadToken(const char *pText, int ColonLength)
