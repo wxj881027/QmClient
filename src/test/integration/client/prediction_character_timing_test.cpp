@@ -102,7 +102,7 @@ TEST(PredictionCharacterTiming, WideFutureReloadKeepsGunBlocked)
 	S.m_pCharacter->FireWeapon();
 	S.m_pCharacter->HandleWeapons();
 	S.m_pCharacter->FireWeapon();
-	EXPECT_EQ(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	EXPECT_EQ(S.m_pCharacter->GetAttackTick(), std::numeric_limits<int>::max());
 }
 
@@ -117,10 +117,10 @@ TEST(PredictionCharacterTiming, OrdinaryReloadWaitsUntilTheLastRemainingStep)
 	for(int Step = 0; Step < 4; ++Step)
 		S.m_pCharacter->HandleWeapons();
 	S.m_pCharacter->FireWeapon();
-	ASSERT_EQ(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	ASSERT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	S.m_pCharacter->HandleWeapons();
 	S.m_pCharacter->FireWeapon();
-	EXPECT_NE(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	EXPECT_EQ(S.m_pCharacter->GetAttackTick(), 60);
 }
 
@@ -133,7 +133,7 @@ TEST(PredictionCharacterTiming, FreshWeaponHistoryAtUpperTickDoesNotReconstructR
 	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
 	S.ArmGun();
 	S.m_pCharacter->FireWeapon();
-	EXPECT_NE(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 }
 
 TEST(PredictionCharacterTiming, ReloadReconstructionKeepsStrictHistoryThreshold)
@@ -148,7 +148,7 @@ TEST(PredictionCharacterTiming, ReloadReconstructionKeepsStrictHistoryThreshold)
 		S.m_pCharacter->Read(&S.m_Input, nullptr, true);
 		S.ArmGun();
 		S.m_pCharacter->FireWeapon();
-		EXPECT_EQ(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE) != nullptr, CanFire);
+		EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next() != nullptr, CanFire);
 	}
 }
 
@@ -168,7 +168,7 @@ TEST(PredictionCharacterTiming, WorldCopiesKeepWideReloadBlocking)
 		auto *pCharacter = pWorld->GetCharacterById(0);
 		ASSERT_NE(pCharacter, nullptr);
 		pCharacter->FireWeapon();
-		EXPECT_EQ(pWorld->FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+		EXPECT_EQ(CGameWorld::CEntityIterator(pWorld, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 		EXPECT_EQ(pCharacter->GetAttackTick(), std::numeric_limits<int>::max());
 	}
 }

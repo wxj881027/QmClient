@@ -6861,7 +6861,7 @@ void CHud::RenderSpectatorHud()
 			str_format(aBuf, sizeof(aBuf), Localize("Following %s", "Spectating"), aName);
 		}
 	}
-	else if(GameClient()->m_MultiViewActivated)
+	else if(GameClient()->m_MultiView.IsActivated())
 	{
 		str_copy(aBuf, Localize("Multi-View"));
 	}
@@ -7278,7 +7278,7 @@ void CHud::OnRender()
 			if(SpectatorId != SPEC_FREEVIEW &&
 				GameClient()->m_Snap.m_aCharacters[SpectatorId].m_HasExtendedData &&
 				g_Config.m_ClShowhudDDRace &&
-				(!GameClient()->m_MultiViewActivated || GameClient()->m_MultiViewShowHud) &&
+				(!GameClient()->m_MultiView.IsActivated() || GameClient()->m_MultiView.ShowHud()) &&
 				GameClient()->m_GameInfo.m_HudDDRace)
 			{
 				const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});

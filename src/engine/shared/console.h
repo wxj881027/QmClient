@@ -136,6 +136,7 @@ class CConsole : public IConsole
 		int GetVictim(unsigned Slot) const override;
 	};
 
+	bool ExecuteCommand(int Stroke, CCommand *pCommand, CResult *pResult);
 	int ParseStart(CResult *pResult, const char *pString, int Length);
 
 	enum

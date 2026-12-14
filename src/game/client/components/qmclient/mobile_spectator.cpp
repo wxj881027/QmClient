@@ -253,7 +253,7 @@ bool CQmMobileSpectator::FreeViewActive() const
 {
 	if(GameClient()->ReplaySessionStatus().ViewMode())
 		return GameClient()->m_RankGhost.ViewCameraMode() == CRankGhost::EViewCameraMode::FREE;
-	if(GameClient()->m_MultiViewActivated)
+	if(GameClient()->m_MultiView.IsActivated())
 		return false;
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return GameClient()->m_DemoSpecId == SPEC_FREEVIEW;

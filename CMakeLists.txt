@@ -3918,6 +3918,8 @@ if(CLIENT)
     components/motd.cpp
     components/motd.h
     components/motd_message.h
+    components/multiview.cpp
+    components/multiview.h
     components/nameplates.cpp
     components/nameplates.h
     components/particles.cpp
@@ -4516,7 +4518,6 @@ if(CLIENT)
     laser_data.h
     lineinput.cpp
     lineinput.h
-    multiview.cpp
     map_settings.h
     pickup_data.cpp
     pickup_data.h

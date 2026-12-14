@@ -589,7 +589,8 @@ void CItems::OnRender()
 
 	if(UsePredicted)
 	{
-		for(auto *pProj = (CProjectile *)GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->NextEntity())
+		CGameWorld::CEntityIterator ProjectileIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_PROJECTILE);
+		while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 		{
 			if(!IsSuper && pProj->m_Number > 0 && pProj->m_Number < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[pProj->m_Number].m_aStatus[PlayableSwitcherTeam] && (pProj->m_Explosive ? BlinkingProjEx : BlinkingProj))
 				continue;
@@ -597,7 +598,8 @@ void CItems::OnRender()
 			CProjectileData Data = pProj->GetData();
 			RenderProjectile(&Data, pProj->GetId(), ScreenRectProjectile);
 		}
-		for(CEntity *pEnt = GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_LASER); pEnt; pEnt = pEnt->NextEntity())
+		CGameWorld::CEntityIterator LaserIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_LASER);
+		while(CEntity *pEnt = LaserIterator.Next())
 		{
 			auto *const pLaser = dynamic_cast<CLaser *>(pEnt);
 			if(!pLaser || pLaser->GetOwner() < 0 || !GameClient()->m_aClients[pLaser->GetOwner()].m_IsPredictedLocal)
@@ -609,7 +611,8 @@ void CItems::OnRender()
 		}
 		if(!PracticeBranchWorld)
 		{
-			for(auto *pPickup = (CPickup *)GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
+			CGameWorld::CEntityIterator PickupIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_PICKUP);
+			while(CPickup *pPickup = static_cast<CPickup *>(PickupIterator.Next()))
 			{
 				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[pPickup->m_Number].m_aStatus[PlayableSwitcherTeam] && BlinkingPickup)
 					continue;
@@ -639,7 +642,8 @@ void CItems::OnRender()
 							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
 							 PlayableSwitcherTeam;
 			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
-			for(auto *pProj = (CProjectile *)pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->NextEntity())
+			CGameWorld::CEntityIterator ProjectileIterator(pPracticeWorld, CGameWorld::ENTTYPE_PROJECTILE);
+			while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 			{
 				if(!IsSuper && pProj->m_Number > 0 && pProj->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pProj->m_Number].m_aStatus[PracticeTeam] && (pProj->m_Explosive ? BlinkingProjEx : BlinkingProj))
 					continue;
@@ -647,7 +651,8 @@ void CItems::OnRender()
 				CProjectileData Data = pProj->GetData();
 				RenderProjectile(&Data, pProj->GetId(), ScreenRectProjectile);
 			}
-			for(CEntity *pEnt = pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_LASER); pEnt; pEnt = pEnt->NextEntity())
+			CGameWorld::CEntityIterator LaserIterator(pPracticeWorld, CGameWorld::ENTTYPE_LASER);
+			while(CEntity *pEnt = LaserIterator.Next())
 			{
 				auto *pLaser = dynamic_cast<CLaser *>(pEnt);
 				if(pLaser == nullptr)
@@ -669,7 +674,8 @@ void CItems::OnRender()
 							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
 							 PlayableSwitcherTeam;
 			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
-			for(CEntity *pEnt = pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_PICKUP); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator PickupIterator(pPracticeWorld, CGameWorld::ENTTYPE_PICKUP);
+			while(CEntity *pEnt = PickupIterator.Next())
 			{
 				auto *pPickup = (CPickup *)pEnt;
 				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pPickup->m_Number].m_aStatus[PracticeTeam] && BlinkingPickup)
@@ -702,7 +708,8 @@ void CItems::OnRender()
 			vPracticeLightHubs.reserve(64);
 			vPracticeDoorHubs.reserve(64);
 			vPracticeDraggerHubs.reserve(64);
-			for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_LIGHT); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator LightIterator(pWorld, CGameWorld::ENTTYPE_LIGHT);
+			while(CEntity *pEnt = LightIterator.Next())
 			{
 				auto *pLight = dynamic_cast<CPracticeLight *>(pEnt);
 				if(pLight == nullptr)
@@ -716,7 +723,8 @@ void CItems::OnRender()
 					continue;
 				RenderLaser(&*Data, true, Alpha, ViewTick);
 			}
-			for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_DOOR); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator DoorIterator(pWorld, CGameWorld::ENTTYPE_DOOR);
+			while(CEntity *pEnt = DoorIterator.Next())
 			{
 				auto *pDoor = dynamic_cast<CDoor *>(pEnt);
 				if(pDoor == nullptr)
@@ -728,7 +736,8 @@ void CItems::OnRender()
 					continue;
 				RenderLaser(&Data, true, Alpha, ViewTick);
 			}
-			for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_DRAGGER); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator DraggerIterator(pWorld, CGameWorld::ENTTYPE_DRAGGER);
+			while(CEntity *pEnt = DraggerIterator.Next())
 			{
 				auto *pDragger = dynamic_cast<CDragger *>(pEnt);
 				if(pDragger == nullptr)
@@ -748,7 +757,8 @@ void CItems::OnRender()
 			}
 			if(!IsViewWorld)
 			{
-				for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_PLASMA); pEnt; pEnt = pEnt->TypeNext())
+				CGameWorld::CEntityIterator PlasmaIterator(pWorld, CGameWorld::ENTTYPE_PLASMA);
+				while(CEntity *pEnt = PlasmaIterator.Next())
 				{
 					auto *pPlasma = dynamic_cast<CPlasma *>(pEnt);
 					if(pPlasma == nullptr)
