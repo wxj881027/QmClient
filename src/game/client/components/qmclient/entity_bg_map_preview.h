@@ -239,13 +239,15 @@ namespace EntityBgPreview
 	{
 		IGraphics &m_Graphics;
 		std::array<float, 4> m_aScreen;
-		CUiScopedClipSuspend m_Clips;
+		std::optional<CUiScopedClipSuspend> m_Clips;
 		bool m_RenderTargetActive = false;
 
 	public:
-		explicit CScopedDraw(CUi &Ui) :
-			m_Graphics(*Ui.Graphics()), m_Clips(&Ui)
+		CScopedDraw(IGraphics &Graphics, CUi *pUi) :
+			m_Graphics(Graphics)
 		{
+			if(pUi)
+				m_Clips.emplace(pUi);
 			m_Graphics.GetScreen(&m_aScreen[0], &m_aScreen[1], &m_aScreen[2], &m_aScreen[3]);
 		}
 		~CScopedDraw()
@@ -641,7 +643,7 @@ private:
 			if(!m_RenderTarget.IsValid())
 				return ++m_RenderAttempts < 60 ? false : Fail("render_target");
 		}
-		if(m_pUi == nullptr || m_pRenderer == nullptr)
+		if(m_pRenderer == nullptr)
 			return Fail("render_missing_context");
 
 		try
@@ -651,7 +653,7 @@ private:
 			// 与服务器列表地图预览一致：离屏期间禁用共享玻璃模糊，
 			// 避免预览内部触发的 UI 模糊读到错误的后台缓冲。
 			CUiScopedGaussianBlurSuppression BlurSuppression(m_pUi);
-			EntityBgPreview::CScopedDraw DrawScope(*m_pUi);
+			EntityBgPreview::CScopedDraw DrawScope(*m_pGraphics, m_pUi);
 			// 与游戏内 CBackground::RenderBackgroundColor 一致：背景地图没有覆盖到的
 			// 区域不是透明黑，而是实体层背景纯色。否则缩略图会露出卡片底色，看起来
 			// 像背景图没有铺满。
