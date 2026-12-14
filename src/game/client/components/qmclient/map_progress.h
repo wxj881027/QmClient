@@ -277,8 +277,8 @@ namespace QmMapProgress
 		};
 		using TNode = std::pair<SRouteCost, int>;
 		// 只为寻路实际到达的区域分配标签。切换计时段或回传点时，按页复用内存。
-		static constexpr size_t PAGE_SIZE = 512;
-		using TLabels = std::array<SLabel, PAGE_SIZE>;
+		static constexpr size_t LABELS_PER_PAGE = 512;
+		using TLabels = std::array<SLabel, LABELS_PER_PAGE>;
 		struct SPage
 		{
 			std::unique_ptr<TLabels> m_pLabels;
@@ -298,23 +298,23 @@ namespace QmMapProgress
 
 		SLabel &WriteLabel(int Index)
 		{
-			auto &Page = m_vPages[(size_t)Index / PAGE_SIZE];
+			auto &Page = m_vPages[(size_t)Index / LABELS_PER_PAGE];
 			if(!Page.m_pLabels)
 				Page.m_pLabels = std::make_unique<TLabels>();
 			else if(Page.m_Revision != m_Revision)
 				Page.m_pLabels->fill({});
 			Page.m_Revision = m_Revision;
-			return (*Page.m_pLabels)[(size_t)Index % PAGE_SIZE];
+			return (*Page.m_pLabels)[(size_t)Index % LABELS_PER_PAGE];
 		}
 
 		const SLabel *SettledLabel(int Index) const
 		{
 			if(Index < 0 || Index >= m_Size)
 				return nullptr;
-			const auto &Page = m_vPages[(size_t)Index / PAGE_SIZE];
+			const auto &Page = m_vPages[(size_t)Index / LABELS_PER_PAGE];
 			if(!Page.m_pLabels || Page.m_Revision != m_Revision)
 				return nullptr;
-			const auto &Label = (*Page.m_pLabels)[(size_t)Index % PAGE_SIZE];
+			const auto &Label = (*Page.m_pLabels)[(size_t)Index % LABELS_PER_PAGE];
 			return Label.m_Settled ? &Label : nullptr;
 		}
 
@@ -380,7 +380,7 @@ namespace QmMapProgress
 		void Start(const CMap &Map, int TeleCheckpoint, int Stage = -1)
 		{
 			++m_Revision;
-			m_vPages.resize(((size_t)Map.Size() + PAGE_SIZE - 1) / PAGE_SIZE);
+			m_vPages.resize(((size_t)Map.Size() + LABELS_PER_PAGE - 1) / LABELS_PER_PAGE);
 			m_Size = Map.Size();
 			m_Queue = {};
 			m_apPending = {};
