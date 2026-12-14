@@ -272,7 +272,10 @@ void CInputOverlay::OnRender()
 		return;
 	}
 
-	if(g_Config.m_QmInputOverlayBongo && RenderBongo())
+	IGraphics *pGraphics = Graphics();
+	if(pGraphics == nullptr)
+		return;
+	if(g_Config.m_QmInputOverlayBongo && RenderBongo(*pGraphics))
 		return;
 
 	if(!m_ConfigLoaded)
