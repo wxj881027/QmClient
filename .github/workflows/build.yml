@@ -396,13 +396,16 @@ jobs:
           else
             cmake --build build --target build_cxx_test_binaries --parallel
           fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            test -s build/data/shader/metal/qmclient.metallib
+          fi
 
       - name: Upload test binaries for sharded jobs
         if: ${{ !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64' }}
         uses: actions/upload-artifact@v6
         with:
           name: test-binaries-${{ matrix.name }}
-          # 只带可执行文件 + 同目录运行时 DLL（Windows）；运行目录布局由 sharded-test 还原成 build/
+          # 分片从源码复制 data，另带构建生成的 Metal 库、测试程序及运行时动态库。
           path: |
             build/testrunner*
             build/qm-*-tests*
@@ -410,6 +413,7 @@ jobs:
             build/*.so
             build/*.so.*
             build/*.dylib
+            build/data/shader/metal/qmclient.metallib
           if-no-files-found: error
           retention-days: 1
 
