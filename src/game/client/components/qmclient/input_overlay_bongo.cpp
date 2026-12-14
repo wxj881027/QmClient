@@ -150,18 +150,18 @@ namespace
 	};
 }
 
-bool CInputOverlay::RenderBongo()
+bool CInputOverlay::RenderBongo(IGraphics &Device)
 {
 	using namespace QmInputOverlay::Bongo;
 	// 只在启用后建立图集。缺图时沿用原按键显示，避免每帧重新读取。
-	if(m_BongoTexture && CTeeRenderInfo::IsDrawableTexture(m_BongoTexture->Handle()) && !Graphics()->IsTextureHandleAllocated(m_BongoTexture->Handle()))
+	if(m_BongoTexture && CTeeRenderInfo::IsDrawableTexture(m_BongoTexture->Handle()) && !Device.IsTextureHandleAllocated(m_BongoTexture->Handle()))
 		m_BongoTexture.reset();
 	if(!m_BongoTexture)
 	{
-		const auto Texture = Graphics()->LoadTexture("input overlay-Bongo/desk.png", IStorage::TYPE_ALL);
-		m_BongoTexture.emplace().Take(*Graphics(), Texture);
+		const auto Texture = Device.LoadTexture("input overlay-Bongo/desk.png", IStorage::TYPE_ALL);
+		m_BongoTexture.emplace().Take(Device, Texture);
 	}
-	if(!CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), m_BongoTexture->Handle()))
+	if(!CTeeRenderInfo::IsLiveDrawableTexture(&Device, m_BongoTexture->Handle()))
 	{
 		m_Bongo.reset();
 		return false;
@@ -197,18 +197,18 @@ bool CInputOverlay::RenderBongo()
 	}
 
 	const CUIRect Screen = *Ui()->Screen();
-	Graphics()->MapScreen(Screen.x, Screen.y, Screen.x + Screen.w, Screen.y + Screen.h);
+	Device.MapScreen(Screen.x, Screen.y, Screen.x + Screen.w, Screen.y + Screen.h);
 	const CUIRect Rect = Layout(Screen, g_Config.m_QmInputOverlayPosX, g_Config.m_QmInputOverlayPosY, g_Config.m_QmInputOverlayBongoScale);
 	auto &Editor = GameClient()->m_HudEditor;
 	const auto Scope = Editor.BeginTransform(EHudEditorElement::BongoTee, Rect);
-	const SCanvas Canvas{*Graphics(), Rect.TopLeft(), Rect.w / DESIGN_SIZE.x, g_Config.m_QmInputOverlayOpacity / 100.0f};
+	const SCanvas Canvas{Device, Rect.TopLeft(), Rect.w / DESIGN_SIZE.x, g_Config.m_QmInputOverlayOpacity / 100.0f};
 	Canvas.DrawBody(*RenderTools(), Info, Anim, Emote);
 	Canvas.DrawDesk(m_BongoTexture->Handle(), Anim);
 	const bool Typing = Anim.m_KeyboardIndex >= 0;
 	Canvas.DrawHand(Info, Anim.KeyboardHand(), Typing ? 36.0f : 64.0f, 0.2f, false, Typing);
 	Canvas.DrawHand(Info, Anim.MouseHand(), 56.0f, -0.25f + Anim.Gaze().x * 0.12f, true, Anim.m_ButtonIndex >= 0);
-	Graphics()->TextureClear();
-	Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE);
+	Device.TextureClear();
+	Device.SetColor(ui_token::color::NEUTRAL_WHITE);
 
 	if(g_Config.m_QmInputOverlayKeyCounts && Client()->State() == IClient::STATE_ONLINE)
 	{

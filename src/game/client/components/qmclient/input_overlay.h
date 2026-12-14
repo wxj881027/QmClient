@@ -340,7 +340,7 @@ private:
 
 	bool IsActiveInput(const SElement &Element) const;
 	bool HasGameplayFocus() const;
-	bool RenderBongo();
+	bool RenderBongo(IGraphics &Device);
 	void UpdateBongoInput();
 	void RenderKeyCount(int Key, const CUIRect &Rect, float Opacity);
 

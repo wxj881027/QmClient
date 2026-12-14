@@ -50,7 +50,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupToolWheel(void *pContext, CUIRect Vi
 	CUi *pUi = Editor.Ui();
 	IGraphics *pGraphics = Editor.Graphics();
 	auto *pEngineGraphics = dynamic_cast<IEngineGraphics *>(pGraphics);
-	if(!Active || (pEngineGraphics && !pEngineGraphics->WindowActive()) || Editor.m_Dialog != DIALOG_NONE || Editor.m_Mode != MODE_LAYERS || Editor.m_ShowPicker || CLineInput::GetActiveInput())
+	if(!Active || pGraphics == nullptr || (pEngineGraphics && !pEngineGraphics->WindowActive()) || Editor.m_Dialog != DIALOG_NONE || Editor.m_Mode != MODE_LAYERS || Editor.m_ShowPicker || CLineInput::GetActiveInput())
 		return CUi::POPUP_CLOSE_CURRENT;
 
 	const bool Cancel = pUi->ConsumeHotkey(CUi::HOTKEY_ESCAPE) || pUi->MouseButtonClicked(1) || Editor.Input()->ModifierIsPressed() || Editor.Input()->AltIsPressed();
