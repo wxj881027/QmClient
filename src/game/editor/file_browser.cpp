@@ -443,7 +443,7 @@ void CFileBrowser::Render()
 	ButtonBar.VSplitRight(ButtonSpacing, &ButtonBar, nullptr);
 	ButtonBar.VSplitRight(50.0f, &ButtonBar, &Button);
 	if(Editor()->DoButton_Editor(&m_ButtonRefreshId, Localize("Refresh", "Editor"), 0, &Button, BUTTONFLAG_LEFT, Localize("Refresh the list of files.", "Editor")) ||
-		(m_ListBox.Active() && (Input()->KeyIsPressed(KEY_F5) || (Input()->ModifierIsPressed() && Input()->KeyIsPressed(KEY_R)))))
+		(m_ListBox.Active() && (Input()->KeyPress(KEY_F5) || (Input()->ModifierIsPressed() && Input()->KeyPress(KEY_R)))))
 	{
 		FilelistPopulate(m_StorageType, true);
 	}

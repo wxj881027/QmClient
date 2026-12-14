@@ -52,7 +52,7 @@ namespace
 			m_Recorder.Stop(0, 0);
 		}
 
-		void Write(unsigned char Version, const std::vector<SChunk> &vChunks)
+		void Write(unsigned char Version, const std::vector<SChunk> &vChunks, int Ticks = 2)
 		{
 			std::unique_ptr<void, decltype(&io_close)> File(m_pStorage->OpenFile(FILENAME, IOFLAG_WRITE, IStorage::TYPE_SAVE), io_close);
 			ASSERT_NE(File, nullptr);
@@ -62,7 +62,7 @@ namespace
 			Header.m_Version = Version;
 			str_copy(Header.m_aOwner, "test");
 			str_copy(Header.m_aMap, "test-map");
-			uint_to_bytes_be(Header.m_aNumTicks, 2);
+			uint_to_bytes_be(Header.m_aNumTicks, Ticks);
 			uint_to_bytes_be(Header.m_aTime, 1000);
 			const size_t HeaderSize = Version < 6 ? sizeof(Header) - sizeof(SHA256_DIGEST) : sizeof(Header);
 			ASSERT_EQ(io_write(File.get(), &Header, HeaderSize), HeaderSize);
@@ -99,7 +99,13 @@ TEST_F(GhostLoaderIntegration, VersionFourContinuesTheSameDeltaBaseAcrossChunks)
 	EXPECT_FALSE(m_Loader.ReadNextType(&Type));
 }
 
-TEST_F(GhostLoaderIntegration, VersionFourTypeMismatchReturnsFailureWithoutWritingOutput)
+TEST_F(GhostLoaderIntegration, RejectsTickCountLargerThanFile)
+{
+	ASSERT_NO_FATAL_FAILURE(Write(6, {{0, {7}}}, 1000000));
+	EXPECT_FALSE(m_Loader.Load(FILENAME, "test-map", m_MapHash, 0));
+}
+
+TEST_F(GhostLoaderIntegration, VersionFourTypeChangeStartsWithRawValue)
 {
 	ASSERT_NO_FATAL_FAILURE(Write(4, {{0, {7}}, {3, {11}}}));
 	ASSERT_NO_FATAL_FAILURE(Open());
@@ -109,11 +115,8 @@ TEST_F(GhostLoaderIntegration, VersionFourTypeMismatchReturnsFailureWithoutWriti
 	ASSERT_TRUE(m_Loader.ReadData(Type, &Value, sizeof(Value)));
 	ASSERT_TRUE(m_Loader.ReadNextType(&Type));
 	ASSERT_EQ(Type, 3);
-	Value = 123;
-	EXPECT_FALSE(m_Loader.ReadData(Type, &Value, sizeof(Value)));
-	EXPECT_EQ(Value, 123u);
-	EXPECT_FALSE(m_Loader.ReadData(Type, &Value, sizeof(Value)));
-	EXPECT_EQ(Value, 123u);
+	ASSERT_TRUE(m_Loader.ReadData(Type, &Value, sizeof(Value)));
+	EXPECT_EQ(Value, 11u);
 }
 
 TEST_F(GhostLoaderIntegration, VersionFourSizeMismatchCanBeClosedAndReopened)

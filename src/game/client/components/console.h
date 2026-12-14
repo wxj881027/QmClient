@@ -270,8 +270,8 @@ private:
 
 	int m_ConsoleType;
 	int m_ConsoleState;
+	float m_StateChangeStart;
 	float m_StateChangeEnd;
-	float m_StateChangeDuration;
 	// 下拉/收回弹簧轨道的关闭兜底截止时刻（time_get）：轨道异常不收敛时强制收起。
 	int64_t m_ConsoleSlideDeadline = 0;
 

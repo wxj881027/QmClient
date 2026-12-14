@@ -280,7 +280,7 @@ void CQmMobileSpectator::PerformAction(int Action)
 			// Demo 的录制者视角也可直接切换到玩家，复用正常旁观排序。
 			GameClient()->m_Spectator.SpectateNext(Action == PREVIOUS);
 		else
-			Console()->ExecuteLineStroked(1, apCommands[Action], IConsole::CLIENT_ID_UNSPECIFIED);
+			Console()->ExecuteLineStroked(true, apCommands[Action], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	else if(Action == NEAREST_TEE)
 	{

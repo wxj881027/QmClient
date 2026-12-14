@@ -51,7 +51,7 @@ static bool IsExactDebugGraphToggleCommand(const char *pCommand)
 	       str_comp_nocase(aNormalized, "toggle dbg_graphs 0 1") == 0;
 }
 
-static void ExecuteBindCommand(IConsole *pConsole, const char *pBind, const CGameClient *pGameClient, int Stroke, int ClientId)
+static void ExecuteBindCommand(IConsole *pConsole, const char *pBind, const CGameClient *pGameClient, bool Stroke, int ClientId)
 {
 	CBinds::ExecuteCommand(pConsole, pBind, ShouldAppendGoresPrevWeapon(pGameClient), Stroke, ClientId);
 }
@@ -218,7 +218,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 
 				m_ActiveBinds.Update(Id, [&](CActiveBind &Bind) {
 					return Bind.m_ShortcutState.Restrict(Get(Bind), [&](const char *pCommand) {
-						ExecuteBindCommand(Console(), pCommand, GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+						ExecuteBindCommand(Console(), pCommand, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 					});
 				});
 			}
@@ -233,7 +233,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			const auto &&OnKeyPress = [&](int Mask) {
 				m_ActiveBinds.Press(Event.m_Key, Mask, [&]() {
 					const char *pBind = m_Storage.m_aapKeyBindings[Mask][Event.m_Key];
-					ExecuteBindCommand(Console(), pBind, GameClient(), 1, IConsole::CLIENT_ID_UNSPECIFIED);
+					ExecuteBindCommand(Console(), pBind, GameClient(), true, IConsole::CLIENT_ID_UNSPECIFIED);
 				});
 			};
 
@@ -256,7 +256,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			// Have to check for nullptr again because the previous execute can unbind itself
 			m_ActiveBinds.Update(ActiveId, [&](CActiveBind &Bind) {
 				if(m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key])
-					ExecuteBindCommand(Console(), Bind.m_ShortcutState.Command(Get(Bind)), GameClient(), 1, IConsole::CLIENT_ID_UNSPECIFIED);
+					ExecuteBindCommand(Console(), Bind.m_ShortcutState.Command(Get(Bind)), GameClient(), true, IConsole::CLIENT_ID_UNSPECIFIED);
 				return true;
 			});
 			Handled = true;
@@ -269,7 +269,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 		const bool WindowActive = pEngineGraphics == nullptr || pEngineGraphics->WindowActive() != 0;
 		const auto &&OnKeyRelease = [&](CActiveBind &Bind) {
 			if(!WindowActive && Bind.m_ShortcutState.ReleaseWhileUnfocused(Get(Bind), [&](const char *pCommand) {
-				   ExecuteBindCommand(Console(), pCommand, GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+				   ExecuteBindCommand(Console(), pCommand, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 			   }))
 				return true;
 			if(!WindowActive)
@@ -291,7 +291,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			{
 				return false;
 			}
-			ExecuteBindCommand(Console(), pBind, GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+			ExecuteBindCommand(Console(), pBind, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 			return false;
 		};
 
@@ -337,7 +337,7 @@ void CBinds::OnRender()
 		m_ActiveBinds.Update(Id, [&](CActiveBind &Bind) {
 			const std::string Command = Bind.m_ShortcutState.Command(Get(Bind));
 			m_ActiveBinds.Erase(Id);
-			ExecuteBindCommand(Console(), Command.c_str(), GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+			ExecuteBindCommand(Console(), Command.c_str(), GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 			return false;
 		});
 	}

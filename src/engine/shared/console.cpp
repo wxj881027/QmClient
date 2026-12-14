@@ -509,13 +509,13 @@ bool CConsole::LineIsValid(const char *pStr)
 	return true;
 }
 
-void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bool InterpretSemicolons)
+void CConsole::ExecuteLineStroked(bool Stroke, const char *pStr, int ClientId, bool InterpretSemicolons)
 {
 	std::optional<CResult> ResultStorage;
 	ExecuteLineStroked(Stroke, pStr, ClientId, InterpretSemicolons, ResultStorage);
 }
 
-void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bool InterpretSemicolons, std::optional<CResult> &ResultStorage)
+void CConsole::ExecuteLineStroked(bool Stroke, const char *pStr, int ClientId, bool InterpretSemicolons, std::optional<CResult> &ResultStorage)
 {
 	const char *pWithoutPrefix = str_startswith(pStr, "mc;");
 	if(pWithoutPrefix)
@@ -569,7 +569,7 @@ void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bo
 	}
 }
 
-bool CConsole::ExecuteCommand(int Stroke, CCommand *pCommand, CResult *pResult)
+bool CConsole::ExecuteCommand(bool Stroke, CCommand *pCommand, CResult *pResult)
 {
 	if(pResult->m_ClientId == IConsole::CLIENT_ID_GAME && !(pCommand->m_Flags & CFGFLAG_GAME))
 	{
@@ -595,7 +595,7 @@ bool CConsole::ExecuteCommand(int Stroke, CCommand *pCommand, CResult *pResult)
 		if(pResult->m_pCommand[0] == '+')
 		{
 			// insert the stroke direction token
-			pResult->AddArgument(m_apStrokeStr[Stroke]);
+			pResult->AddArgument(m_apStrokeStr[static_cast<int>(Stroke)]);
 			IsStrokeCommand = 1;
 		}
 
@@ -751,8 +751,8 @@ CConsole::CCommand *CConsole::FindCommand(const char *pName, int FlagMask)
 
 void CConsole::ExecuteLine(const char *pStr, int ClientId, bool InterpretSemicolons)
 {
-	CConsole::ExecuteLineStroked(1, pStr, ClientId, InterpretSemicolons); // press it
-	CConsole::ExecuteLineStroked(0, pStr, ClientId, InterpretSemicolons); // then release it
+	ExecuteLineStroked(true, pStr, ClientId, InterpretSemicolons); // press it
+	ExecuteLineStroked(false, pStr, ClientId, InterpretSemicolons); // then release it
 }
 
 void CConsole::ExecuteLineFlag(const char *pStr, int FlagMask, int ClientId, bool InterpretSemicolons)
@@ -807,8 +807,8 @@ try
 			log_info("console", "executing '%s'", pFilename);
 			while(const char *pLine = LineReader.Get())
 			{
-				ExecuteLineStroked(1, pLine, ClientId, true, *pResultStorage);
-				ExecuteLineStroked(0, pLine, ClientId, true, *pResultStorage);
+				ExecuteLineStroked(true, pLine, ClientId, true, *pResultStorage);
+				ExecuteLineStroked(false, pLine, ClientId, true, *pResultStorage);
 			}
 			Success = true;
 		}
