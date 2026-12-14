@@ -168,7 +168,7 @@ class CEditor : public IEditor
 	static constexpr ColorRGBA ms_DefaultPropColor = ColorRGBA(1, 1, 1, 0.5f);
 
 public:
-	~CEditor();
+	~CEditor() override;
 
 	class IInput *Input() const { return m_pInput; }
 	class IClient *Client() const { return m_pClient; }

@@ -669,6 +669,9 @@ jobs:
           name: ${{ matrix.artifact }}
           path: build
 
+      - name: Prepare test data
+        run: python -c "import shutil; shutil.copytree('data', 'build/data', dirs_exist_ok=True)"
+
       - name: Make binaries executable
         if: runner.os != 'Windows'
         shell: bash
@@ -764,10 +767,14 @@ jobs:
           name: test-binaries-Linux
           path: build
 
+      - name: Prepare test data
+        run: python -c "import shutil; shutil.copytree('data', 'build/data', dirs_exist_ok=True)"
+
       - name: Re-run full C++ tests serially
         id: rerun
         shell: bash
         run: |
+          chmod +x build/testrunner build/qm-*-tests
           set +e
           failed=""
           total_code=0

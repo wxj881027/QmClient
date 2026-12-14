@@ -86,10 +86,11 @@ namespace qm_demo_export
 					for(int Number = 1; Number <= MAX_NUMBERED_COPIES; ++Number)
 					{
 						Target.m_Name = Number == 1 ? Base : Base + "_" + std::to_string(Number);
-						Target.m_Path = Directory + "/" + Target.m_Name + "." + Extension;
+						Target.m_Path = Directory;
+						Target.m_Path.append("/").append(Target.m_Name).append(".").append(Extension);
 						if(Target.m_Path.size() + 16 >= IO_MAX_PATH_LENGTH)
 							return {{}, EPlanError::INVALID_NAME};
-						if(Reserved.count(Target.m_Path) != 0)
+						if(Reserved.contains(Target.m_Path))
 							continue;
 
 						const EPathState Existing = Probe(Target.m_Path, Type);

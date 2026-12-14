@@ -8199,13 +8199,13 @@ bool CClient::DemoSlice(const char *pDstPath, const std::vector<SDemoSliceSegmen
 	return false;
 }
 
-std::shared_ptr<CDemoExportJob> CClient::StartDemoExport(std::string Source, std::string Destination, std::vector<SDemoSliceSegment> vSegments,
-	DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> ExportCamera)
+std::shared_ptr<CDemoExportJob> CClient::StartDemoExport(const std::string &Source, const std::string &Destination, const std::vector<SDemoSliceSegment> &vSegments,
+	DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> &&ExportCamera)
 {
 	try
 	{
-		auto pJob = std::make_shared<CDemoExportJob>(m_SnapshotDelta, m_SnapshotDeltaSixup, *Storage(), std::move(Source), std::move(Destination),
-			std::move(vSegments), pFilter, ReplaceExisting, std::move(ExportCamera));
+		auto pJob = std::make_shared<CDemoExportJob>(m_SnapshotDelta, m_SnapshotDeltaSixup, *Storage(), Source, Destination,
+			vSegments, pFilter, ReplaceExisting, std::move(ExportCamera));
 		return Engine()->TryAddJob(pJob) ? pJob : nullptr;
 	}
 	catch(...)

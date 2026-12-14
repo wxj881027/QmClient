@@ -2068,6 +2068,11 @@ set(EXPECTED_DATA
   fonts/NotoSansMath-Regular.ttf
   fonts/NotoSansSymbols-Regular.ttf
   fonts/NotoSansSymbols2-Regular.ttf
+  fonts/Phosphor/LICENSE.txt
+  fonts/Phosphor/Phosphor-Bold.ttf
+  fonts/Phosphor/Phosphor-Fill.ttf
+  fonts/Phosphor/Phosphor-Light.ttf
+  fonts/Phosphor/Phosphor-Regular.ttf
   fonts/SourceHanSans.ttc
   "fonts/霞鹜文楷/LXGWWenKai-Medium.ttf"
   "fonts/霞鹜文楷/OFL.txt"

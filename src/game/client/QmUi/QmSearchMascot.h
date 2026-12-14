@@ -14,7 +14,7 @@
 
 class CUi;
 class CRenderTools;
-class CTeeRenderInfo;
+struct CTeeRenderInfo;
 
 // 搜索页右下角的程序化吉祥物：复用现有 Tee 皮肤渲染，不做 Live2D 运行时，
 // 也不引入新贴图；待机呼吸、看向鼠标和戳一戳弹跳全部由这里的纯函数推进。

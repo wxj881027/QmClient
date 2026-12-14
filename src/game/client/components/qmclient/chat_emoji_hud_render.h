@@ -179,7 +179,7 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	const float KeyHeight = FontSize * Token::KEY_HEIGHT_EM;
 	constexpr const char *pKey = "Tab";
 	char aLabel[32];
-	str_format(aLabel, sizeof(aLabel), "%s ←", pEntry->m_Word.data());
+	str_format(aLabel, sizeof(aLabel), "%.*s ←", static_cast<int>(pEntry->m_Word.size()), pEntry->m_Word.data());
 	const float LabelWidth = Text.TextWidth(WordSize, aLabel);
 	const float EmojiWidth = Text.TextWidth(FontSize, pEntry->m_pEmoji);
 	const float KeyWidth = Text.TextWidth(KeySize, pKey) + 2.0f * Gap;

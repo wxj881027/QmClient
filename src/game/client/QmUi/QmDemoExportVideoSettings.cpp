@@ -395,7 +395,7 @@ void CMenus::RenderDemoPlaybackSettings(CUIRect View)
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
 
 	constexpr float FontSize = ui_token::font::BODY;
-	CUIRect Row, Label;
+	CUIRect Row;
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
 	Ui()->DoLabel(&Row, Localize("Playback options"), ui_token::font::SMALL, TEXTALIGN_ML);
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);

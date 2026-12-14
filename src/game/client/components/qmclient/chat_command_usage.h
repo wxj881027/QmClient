@@ -43,7 +43,7 @@ class CQmChatCommandUsage
 			return {};
 		char aLower[MAX_NAME * 4 + 1];
 		str_utf8_tolower(Text.c_str(), aLower, sizeof(aLower));
-		return str_length(aLower) <= MAX_NAME ? std::string(aLower) : std::string();
+		return static_cast<size_t>(str_length(aLower)) <= MAX_NAME ? std::string(aLower) : std::string();
 	}
 
 public:
@@ -64,7 +64,7 @@ public:
 		const std::string Name = Normalize(Token.substr(0, Token.find_first_of(" \t\r\n")));
 		if(Name.empty())
 			return false;
-		if(m_Entries.size() == CAPACITY && m_Entries.find(Name) == m_Entries.end())
+		if(m_Entries.size() == CAPACITY && !m_Entries.contains(Name))
 		{
 			const auto Victim = std::min_element(m_Entries.begin(), m_Entries.end(), [](const auto &A, const auto &B) {
 				return std::tie(A.second.m_UsageCount, A.second.m_LastUsedSeq) < std::tie(B.second.m_UsageCount, B.second.m_LastUsedSeq);
@@ -99,13 +99,13 @@ public:
 		while(!Data.empty())
 		{
 			const size_t End = Data.find('\n');
-			if(End == Data.npos || Entries.size() == CAPACITY)
+			if(End == std::string_view::npos || Entries.size() == CAPACITY)
 				return false;
 			const auto Row = Data.substr(0, End);
 			Data.remove_prefix(End + 1);
 			const size_t First = Row.find('\t');
 			const size_t Second = Row.find('\t', First + 1);
-			if(First == Row.npos || Second == Row.npos)
+			if(First == std::string_view::npos || Second == std::string_view::npos)
 				return false;
 			const std::string Name = Normalize(Row.substr(0, First));
 			SQmChatCommandUsage Entry;

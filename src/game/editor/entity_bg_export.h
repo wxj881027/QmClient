@@ -33,7 +33,7 @@ public:
 			return true;
 		if(!m_pRender->Advance())
 			return false;
-		if(m_pRender->Failed())
+		if(m_pRender->RenderFailed())
 			m_Failed = true;
 		else
 		{

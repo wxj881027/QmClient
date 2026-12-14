@@ -247,7 +247,7 @@ namespace
 		if(Text.empty() || Query.size() < 2)
 			return 0;
 		int Best = 0;
-		for(size_t Start = Text.find(Query.front()); Start != Text.npos; Start = Text.find(Query.front(), Start + 1))
+		for(size_t Start = Text.find(Query.front()); Start != std::u32string_view::npos; Start = Text.find(Query.front(), Start + 1))
 		{
 			size_t End = Start + 1;
 			size_t Matched = 1;
@@ -290,7 +290,7 @@ namespace
 	{
 		const size_t Initial = Word.m_Initials.find(Query);
 		int Best = 0;
-		if(Initial == 0 || (Initial != Query.npos && Query.size() >= 3))
+		if(Initial == 0 || (Initial != std::string_view::npos && Query.size() >= 3))
 			Best = EQUIVALENT + (Word.m_Initials == Query ? 70 : 30);
 
 		// 全拼只接受完整音节；拼错的片段需有相同首字母，避免短词扫中无关的长句。
@@ -378,7 +378,7 @@ namespace
 		{
 			const auto &Text = Field.m_Text;
 			const size_t Pos = Text.find(m_Text);
-			if(Pos != Text.npos)
+			if(Pos != std::string::npos)
 			{
 				const bool AtBoundary = Pos == 0 || !IsLatin(static_cast<unsigned char>(Text[Pos - 1]));
 				return EXACT + Field.m_Type * 100 + (Text == m_Text ? 80 : Pos == 0 ? 60 :
@@ -390,7 +390,7 @@ namespace
 			{
 				// 英文别名按词匹配，例如 ping 不能匹配 typing。
 				size_t Start = Text.find(Alias);
-				while(Start != Text.npos)
+				while(Start != std::string::npos)
 				{
 					const size_t End = Start + Alias.size();
 					if(!IsLatin(Alias.front()) || ((Start == 0 || !IsLatin(Text[Start - 1])) && (End == Text.size() || !IsLatin(Text[End]))))
@@ -401,7 +401,7 @@ namespace
 					Start = Text.find(Alias, Start + 1);
 				}
 			}
-			if(!m_vWordScores.empty() && (Field.m_Type == CONFIG || m_Text.find('_') == m_Text.npos))
+			if(!m_vWordScores.empty() && (Field.m_Type == CONFIG || m_Text.find('_') == std::string::npos))
 				for(size_t Word : Field.m_vWords)
 				{
 					if(m_Latin && (Field.m_Type == DESCRIPTION || Field.m_Type == KEYWORD) && !Index.m_vWords[Word].m_Cjk.empty())

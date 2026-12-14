@@ -3942,12 +3942,11 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		return Height;
 	};
 	const auto RenderFriendRows = [&](CUIRect GroupArea, const CUIRect &GroupClip, const std::vector<CQmBrowserFriendList::CItem> &vRows, bool CanLocate) {
-		for(size_t FriendIndex = 0; FriendIndex < vRows.size(); ++FriendIndex)
+		for(const auto &Friend : vRows)
 		{
 			GroupArea.HSplitTop(SpacingH, nullptr, &GroupArea);
 
 			CUIRect Rect;
-			const auto &Friend = vRows[FriendIndex];
 			const bool IsPlayerFriend = Friend.FriendState() == IFriends::FRIEND_PLAYER;
 			const char *pNote = Friend.IsIndividuallyFollowed() ? Friends.GetFriendNote(Friend.Name(), Friend.Clan()) : "";
 			const bool HasNote = pNote[0] != '\0';

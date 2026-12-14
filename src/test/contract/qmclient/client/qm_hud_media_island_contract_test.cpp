@@ -36,7 +36,7 @@ TEST(QmHudMediaIslandSource, DynamicIslandUsesCompactSharedSpacing)
 TEST(QmHudMediaIslandSource, MovesClockAndFrozenCountIntoStackAndReplacesClockSlotWithWaveform)
 {
 	const std::string Source = ReadTestSourceFile("src/game/client/components/hud.cpp");
-	const std::string RenderBody = FunctionBody(Source, "void CHud::RenderMediaIsland()");
+	const std::string RenderBody = FunctionBody(Source, "void CHud::RenderMediaIsland(bool HideLyrics)");
 	const std::string VisibleBody = FunctionBody(Source, "void CHud::EnsureMediaIslandFrameCache() const");
 
 	EXPECT_NE(RenderBody.find("constexpr float InfoStackGap = QmHudMediaIslandScaled(0.8f);"), std::string::npos);
@@ -66,7 +66,7 @@ TEST(QmHudMediaIslandSource, LegacyMediaIslandUsesFrameCacheForRenderingAndAvoid
 TEST(QmHudMediaIslandSource, RenderPathKeepsStableNodesAndEditorRect)
 {
 	const std::string Source = ReadTestSourceFile("src/game/client/components/hud.cpp");
-	const size_t RenderBegin = Source.find("void CHud::RenderMediaIsland()");
+	const size_t RenderBegin = Source.find("void CHud::RenderMediaIsland(bool HideLyrics)");
 	ASSERT_NE(RenderBegin, std::string::npos);
 	const size_t RenderEnd = Source.find("float CHud::RenderLegacyMediaInfoAt", RenderBegin);
 	ASSERT_NE(RenderEnd, std::string::npos);
@@ -118,7 +118,7 @@ TEST(QmHudMediaIslandSource, IslandRendersBeforeCheckpointAndFinishEffects)
 	ASSERT_NE(OnRenderEnd, std::string::npos);
 	const std::string OnRenderBody = Source.substr(OnRenderBegin, OnRenderEnd - OnRenderBegin);
 
-	const size_t IslandRender = OnRenderBody.find("RenderMediaIsland();");
+	const size_t IslandRender = OnRenderBody.find("RenderMediaIsland(ShowMessage);");
 	const size_t EffectsRender = OnRenderBody.find("RenderDDRaceEffects();");
 	ASSERT_NE(IslandRender, std::string::npos);
 	ASSERT_NE(EffectsRender, std::string::npos);
@@ -128,7 +128,7 @@ TEST(QmHudMediaIslandSource, IslandRendersBeforeCheckpointAndFinishEffects)
 TEST(QmHudMediaIslandSource, MediaIslandUsesGpuSdfCommandWithoutCpuRasterization)
 {
 	const std::string Source = ReadTestSourceFile("src/game/client/components/hud.cpp");
-	const size_t IslandBegin = Source.find("void CHud::RenderMediaIsland()");
+	const size_t IslandBegin = Source.find("void CHud::RenderMediaIsland(bool HideLyrics)");
 	ASSERT_NE(IslandBegin, std::string::npos);
 	const size_t IslandEnd = Source.find("float CHud::RenderLegacyMediaInfoAt", IslandBegin);
 	ASSERT_NE(IslandEnd, std::string::npos);
@@ -152,7 +152,7 @@ TEST(QmHudMediaIslandSource, BothLayoutPathsShareTheSameMainCapsuleReservation)
 	const std::string Source = ReadTestSourceFile("src/game/client/components/hud.cpp");
 	const std::string Header = ReadTestSourceFile("src/game/client/components/hud.h");
 	const std::string AvoidanceBody = FunctionBody(Source, "float CHud::GetTopIslandAvoidanceRight() const");
-	const std::string IslandBody = FunctionBody(Source, "void CHud::RenderMediaIsland()");
+	const std::string IslandBody = FunctionBody(Source, "void CHud::RenderMediaIsland(bool HideLyrics)");
 
 	EXPECT_NE(Header.find("bool HasVisibleCountdownSatellite() const"), std::string::npos);
 	EXPECT_NE(AvoidanceBody.find("QmHudMediaIslandShouldReserveMainCapsule(HasMediaState, ShowTeam, m_MediaIslandAnimState.HasVisibleCountdownSatellite(), TimerCapsule.m_Visible)"), std::string::npos);
@@ -170,7 +170,7 @@ TEST(QmHudPresentationSource, MediaIslandUsesContinuousPresentationState)
 	EXPECT_NE(Source.find("#include <game/client/QmUi/QmAnimResolve.h>"), std::string::npos);
 	EXPECT_EQ(Source.find("float ResolvePresentationStateValue("), std::string::npos);
 
-	const size_t IslandBegin = Source.find("void CHud::RenderMediaIsland()");
+	const size_t IslandBegin = Source.find("void CHud::RenderMediaIsland(bool HideLyrics)");
 	ASSERT_NE(IslandBegin, std::string::npos);
 	const size_t IslandEnd = Source.find("float CHud::RenderLegacyMediaInfoAt", IslandBegin);
 	ASSERT_NE(IslandEnd, std::string::npos);

@@ -41,7 +41,7 @@ namespace QmConsoleSyntaxUi
 	struct SCompositionEdit
 	{
 		SRange m_Replaced{};
-		std::string_view m_Text = "";
+		std::string_view m_Text;
 
 		bool ChangesText() const { return !m_Text.empty() || m_Replaced.m_RawStart != m_Replaced.m_RawEnd; }
 

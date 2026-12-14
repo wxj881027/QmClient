@@ -49,7 +49,7 @@ namespace SystemMediaControls
 	enum class ESessionActivity
 	{
 		CLOSED = -1,
-		STOPPED = 0,
+		STOPPED,
 		UNKNOWN,
 		PAUSED,
 		PLAYING,

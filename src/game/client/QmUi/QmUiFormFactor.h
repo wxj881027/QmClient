@@ -12,14 +12,14 @@ enum class EQmUiFormFactor
 
 // 逻辑短边阈值，单位与 SDL 窗口逻辑坐标一致。600 以下按手机处理，覆盖常见
 // 手机横屏短边；折叠屏展开、平板和 iPad 则进入按宽度自适应的平板布局。
-inline constexpr int QM_UI_TABLET_MIN_SHORT_SIDE = 600;
+constexpr int QM_UI_TABLET_MIN_SHORT_SIDE = 600;
 
 // 形态切换迟滞：折叠屏半展开或桌面窗口拖拽时短边会在阈值附近抖动，
 // 进入平板要跨过 640，退回手机要跌破 560，避免每帧反复切换布局与字号。
-inline constexpr int QM_UI_TABLET_ENTER_SHORT_SIDE = 640;
-inline constexpr int QM_UI_TABLET_EXIT_SHORT_SIDE = 560;
+constexpr int QM_UI_TABLET_ENTER_SHORT_SIDE = 640;
+constexpr int QM_UI_TABLET_EXIT_SHORT_SIDE = 560;
 
-inline constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int Width, int Height)
+constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int Width, int Height)
 {
 	if(!MobilePlatform)
 		return EQmUiFormFactor::DESKTOP;
@@ -30,7 +30,7 @@ inline constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int 
 	return ShortSide >= QM_UI_TABLET_MIN_SHORT_SIDE ? EQmUiFormFactor::TABLET : EQmUiFormFactor::PHONE;
 }
 
-inline constexpr EQmUiFormFactor QmUiApplyFormFactorHysteresis(int ShortSide, EQmUiFormFactor Current)
+constexpr EQmUiFormFactor QmUiApplyFormFactorHysteresis(int ShortSide, EQmUiFormFactor Current)
 {
 	if(ShortSide <= 0)
 		return Current;
