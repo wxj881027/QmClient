@@ -92,7 +92,6 @@ class CGraphicsBackend_EGL : public CGraphicsBackend_Threaded
 	TGLBackendReadPresentedImageData m_ReadPresentedImageDataFunc;
 
 	SBackendCapabilities m_Capabilities;
-	EBackendType m_BackendType{BACKEND_TYPE_OPENGL};
 
 	char m_aVendorString[256]{};
 	char m_aVersionString[256]{};
@@ -155,7 +154,7 @@ public:
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
 	bool Uses2DTextureArrays() override { return m_Capabilities.m_2DArrayTextures; }
 	bool HasTextureArraysSupport() const override { return m_Capabilities.m_2DArrayTextures || m_Capabilities.m_3DTextures; }
-	EBackendType GetBackendType() const override { return m_BackendType; }
+	EBackendType GetBackendType() const override { return BACKEND_TYPE_OPENGL; }
 
 	const char *GetErrorString() override { return m_aErrorString[0] ? m_aErrorString : nullptr; }
 	const char *GetVendorString() override { return m_aVendorString; }
