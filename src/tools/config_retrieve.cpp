@@ -6,6 +6,7 @@
 #include <engine/shared/map.h>
 #include <engine/storage.h>
 
+#include <game/map_settings.h>
 #include <game/mapitems.h>
 
 static constexpr const char *const TOOL_NAME = "config_retrieve";
@@ -31,9 +32,18 @@ static void Process(IStorage *pStorage, const char *pMapName, const char *pConfi
 
 		if(ItemSize < (int)sizeof(CMapItemInfoSettings))
 			break;
-		if(!(pItem->m_Settings > -1))
+		if(pItem->m_Version != 1 || pItem->m_Settings >= Map.NumData())
+			return;
+		if(pItem->m_Settings < 0)
 			break;
 
+		const auto *pSettings = static_cast<const char *>(Map.GetData(pItem->m_Settings));
+		const int Size = Map.GetDataSize(pItem->m_Settings);
+		if(!ValidMapSettings(pSettings, Size))
+		{
+			log_error(TOOL_NAME, "Invalid map settings");
+			return;
+		}
 		ConfigFound = true;
 		IOHANDLE Config = pStorage->OpenFile(pConfigName, IOFLAG_WRITE, IStorage::TYPE_ABSOLUTE);
 		if(!Config)
@@ -42,15 +52,10 @@ static void Process(IStorage *pStorage, const char *pMapName, const char *pConfi
 			return;
 		}
 
-		int Size = Map.GetDataSize(pItem->m_Settings);
-		char *pSettings = (char *)Map.GetData(pItem->m_Settings);
-		char *pNext = pSettings;
-		while(pNext < pSettings + Size)
+		for(const char *pLine = pSettings; pLine < pSettings + Size; pLine += str_length(pLine) + 1)
 		{
-			int StrSize = str_length(pNext) + 1;
-			io_write(Config, pNext, StrSize - 1);
+			io_write(Config, pLine, str_length(pLine));
 			io_write_newline(Config);
-			pNext += StrSize;
 		}
 		Map.UnloadData(pItem->m_Settings);
 		io_close(Config);

@@ -3182,6 +3182,7 @@ set_src(GAME_SHARED GLOB src/game
   layers.h
   localization.cpp
   localization.h
+  map_settings.h
   mapbugs.cpp
   mapbugs.h
   mapbugs_list.h
@@ -4518,7 +4519,6 @@ if(CLIENT)
     laser_data.h
     lineinput.cpp
     lineinput.h
-    map_settings.h
     pickup_data.cpp
     pickup_data.h
     prediction/entities/character.cpp

@@ -36,6 +36,7 @@
 
 #include <game/collision.h>
 #include <game/gamecore.h>
+#include <game/map_settings.h>
 #include <game/mapitems.h>
 #include <game/version.h>
 
@@ -5146,18 +5147,13 @@ void CGameContext::LoadMapSettings()
 
 		if(ItemSize < (int)sizeof(CMapItemInfoSettings))
 			break;
-		if(!(pItem->m_Settings > -1))
+		if(pItem->m_Version != 1 || pItem->m_Settings < 0 || pItem->m_Settings >= pMap->NumData())
 			break;
 
-		int Size = pMap->GetDataSize(pItem->m_Settings);
-		char *pSettings = (char *)pMap->GetData(pItem->m_Settings);
-		char *pNext = pSettings;
-		while(pNext < pSettings + Size)
-		{
-			int StrSize = str_length(pNext) + 1;
-			Console()->ExecuteLine(pNext, IConsole::CLIENT_ID_GAME);
-			pNext += StrSize;
-		}
+		const auto *pSettings = static_cast<const char *>(pMap->GetData(pItem->m_Settings));
+		ForEachMapSetting(pSettings, pMap->GetDataSize(pItem->m_Settings), [this](const char *pCommand) {
+			Console()->ExecuteLine(pCommand, IConsole::CLIENT_ID_GAME);
+		});
 		pMap->UnloadData(pItem->m_Settings);
 		break;
 	}

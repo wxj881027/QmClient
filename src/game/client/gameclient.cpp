@@ -63,7 +63,6 @@
 #include "components/tclient/fast_practice.h"
 #include "components/voting.h"
 #include "lineinput.h"
-#include "map_settings.h"
 #include "prediction/entities/character.h"
 #include "prediction/entities/projectile.h"
 #include "race.h"
@@ -166,6 +165,7 @@ namespace
 #include <game/client/frame_scheduler.h>
 #include <game/client/projectile_data.h>
 #include <game/localization.h>
+#include <game/map_settings.h>
 #include <game/mapitems.h>
 #include <game/teamscore.h>
 #include <game/version.h>
@@ -8893,7 +8893,7 @@ void CGameClient::LoadMapSettings()
 
 		if(ItemSize < (int)sizeof(CMapItemInfoSettings))
 			break;
-		if(!(pItem->m_Settings > -1))
+		if(pItem->m_Version != 1 || pItem->m_Settings < 0 || pItem->m_Settings >= pMap->NumData())
 			break;
 
 		const int SettingsIndex = pItem->m_Settings;
