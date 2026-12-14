@@ -33,7 +33,7 @@ namespace qm_tclient_menu
 	}
 
 	// 保留旧视觉、HUD 和功能页的会话编号，3、4 留给旧贡献者页和配置页。
-	constexpr int LEGACY_QM_CONFIGS_TAB = 4;
+	inline constexpr int LEGACY_QM_CONFIGS_TAB = 4;
 	constexpr int QmClientTabToSession(int Tab)
 	{
 		constexpr int aSessionTabs[] = {0, 2, 1, 5, 6};
