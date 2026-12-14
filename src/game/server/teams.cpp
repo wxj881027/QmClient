@@ -1193,7 +1193,8 @@ void CGameTeams::ProcessSaveTeam()
 		{
 			if(GameServer()->TeeHistorianActive())
 			{
-				const char *pSaveState = m_apSaveTeamResult[Team]->m_SavedTeam.GetString();
+				char aSaveState[MAX_SAVE_STRING_LENGTH];
+				const char *pSaveState = m_apSaveTeamResult[Team]->m_SavedTeam.GetString(aSaveState, sizeof(aSaveState));
 				if(pSaveState)
 				{
 					GameServer()->TeeHistorian()->RecordTeamSaveSuccess(
@@ -1231,7 +1232,8 @@ void CGameTeams::ProcessSaveTeam()
 		{
 			if(GameServer()->TeeHistorianActive())
 			{
-				const char *pSaveState = m_apSaveTeamResult[Team]->m_SavedTeam.GetString();
+				char aSaveState[MAX_SAVE_STRING_LENGTH];
+				const char *pSaveState = m_apSaveTeamResult[Team]->m_SavedTeam.GetString(aSaveState, sizeof(aSaveState));
 				if(pSaveState)
 				{
 					GameServer()->TeeHistorian()->RecordTeamLoadSuccess(
