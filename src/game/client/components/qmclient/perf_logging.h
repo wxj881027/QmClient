@@ -14,6 +14,9 @@
 #include <cstring>
 #include <mutex>
 
+// 慢帧和对应的快照、预测明细共用同一耗时门槛。
+inline constexpr double QM_PERF_SLOW_FRAME_MS = 3.125;
+
 inline bool QmPerfEnabled()
 {
 	return g_Config.m_QmPerfEnabled;

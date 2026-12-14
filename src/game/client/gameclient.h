@@ -27,6 +27,7 @@
 
 #include <game/client/components/qmclient/auto_team_lock.h>
 #include <game/client/components/qmclient/connection_resource_preparation.h>
+#include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/qmclient/local_world.h>
 #include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/self_kill_protection.h>
@@ -910,8 +911,6 @@ public:
 		CNetObj_Character m_Snapped;
 		CNetObj_Character m_Evolved;
 
-		CNetMsg_Sv_PreInput m_aPreInputs[200];
-
 		// rendered characters
 		CNetObj_Character m_RenderCur;
 		CNetObj_Character m_RenderPrev;
@@ -952,6 +951,7 @@ public:
 	};
 
 	CClientData m_aClients[MAX_CLIENTS];
+	CQmPreInputHistory m_PreInputs;
 
 	class CClientStats
 	{
@@ -1224,9 +1224,8 @@ public:
 	CGameWorld m_PredictedWorld;
 	CGameWorld m_PrevPredictedWorld;
 
-	// TClient
+	// 快速输入回退或改进平滑需要常规末 tick 的独立副本。
 	CGameWorld m_RegularPredictedWorld;
-	CGameWorld m_PrevRegularPredictedWorld;
 
 	// TClient
 	CGameWorld m_ExtraPredictedWorld;

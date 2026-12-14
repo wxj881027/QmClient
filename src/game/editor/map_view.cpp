@@ -62,7 +62,8 @@ static bool IsEditLayerSelected(const std::pair<int, std::shared_ptr<CLayer>> *p
 
 void CMapView::CState::Reset(CEditor *pEditor)
 {
-	m_Zoom = CSmoothValue(200.0f, 10.0f, 2000.0f);
+	m_IsolateLayers = false;
+	m_Zoom = CSmoothValue(200.0f, 10.0f, MAX_MANUAL_ZOOM);
 	m_Zoom.OnInit(pEditor);
 	m_WorldZoom = 1.0f;
 	m_WorldOffset = vec2(0.0f, 0.0f);
@@ -121,6 +122,7 @@ void CMapView::RenderGroupBorder()
 
 void CMapView::RenderEditorMap()
 {
+	m_TileBuffer.BeginFrame(Graphics(), Map());
 	if(Editor()->m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->ShiftIsPressed() && !Input()->ModifierIsPressed() && Input()->KeyPress(KEY_G))
 	{
 		const bool AnyHidden =
@@ -143,20 +145,28 @@ void CMapView::RenderEditorMap()
 			Map()->m_pSwitchLayer->m_Visible = AnyHidden;
 	}
 
-	for(auto &pGroup : Map()->m_vpGroups)
+	const EditorWorkspace::CLayerFilter Filter(Map()->m_MapViewState.m_IsolateLayers, Map()->m_SelectedGroup, Map()->m_vSelectedLayers);
+	bool DrawEntities = false;
+	for(size_t i = 0; i < Map()->m_vpGroups.size(); ++i)
 	{
-		if(pGroup->m_Visible)
-			pGroup->Render(Map());
+		const auto &pGroup = Map()->m_vpGroups[i];
+		if(!pGroup->m_Visible || !Filter.ShowGroup((int)i))
+			continue;
+		pGroup->Render(Map(), &Filter);
+		if(pGroup == Map()->m_pGameGroup)
+			DrawEntities = true;
 	}
 
-	// render the game, tele, speedup, front, tune and switch above everything else
-	if(Map()->m_pGameGroup->m_Visible)
+	// 物理层最后绘制，与普通图层使用相同的独显范围。
+	if(DrawEntities && Editor()->m_EntityOpacity > 0)
 	{
 		Map()->m_pGameGroup->MapScreen();
-		for(auto &pLayer : Map()->m_pGameGroup->m_vpLayers)
+		const auto &vpLayers = Map()->m_pGameGroup->m_vpLayers;
+		for(size_t i = 0; i < vpLayers.size(); ++i)
 		{
-			if(pLayer->m_Visible && pLayer->IsEntitiesLayer())
-				pLayer->Render(Map());
+			const auto &pLayer = vpLayers[i];
+			if(pLayer->m_Visible && pLayer->IsEntitiesLayer() && Filter.ShowLayer((int)i))
+				static_cast<CLayerTiles &>(*pLayer).RenderWithOpacity(Map(), Editor()->m_EntityOpacity / 100.0f);
 		}
 	}
 
@@ -166,6 +176,27 @@ void CMapView::RenderEditorMap()
 		Map()->SelectedGroup()->MapScreen();
 		pSelectedTilesLayer->ShowInfo();
 	}
+}
+
+void CEditor::ConfigureTilePicker(const CLayerTiles &Layer)
+{
+	m_pTilesetPicker->m_Image = Layer.m_Image;
+	if(m_BrushColorEnabled)
+	{
+		m_pTilesetPicker->m_Color = Layer.m_Color;
+		m_pTilesetPicker->m_Color.a = 255;
+	}
+	else
+	{
+		m_pTilesetPicker->m_Color = {255, 255, 255, 255};
+	}
+
+	m_pTilesetPicker->m_HasGame = Layer.m_HasGame;
+	m_pTilesetPicker->m_HasTele = Layer.m_HasTele;
+	m_pTilesetPicker->m_HasSpeedup = Layer.m_HasSpeedup;
+	m_pTilesetPicker->m_HasFront = Layer.m_HasFront;
+	m_pTilesetPicker->m_HasSwitch = Layer.m_HasSwitch;
+	m_pTilesetPicker->m_HasTune = Layer.m_HasTune;
 }
 
 void CEditor::DoMapEditor(CUIRect View)
@@ -182,7 +213,7 @@ void CEditor::DoMapEditor(CUIRect View)
 		View.w = View.h = Max;
 	}
 
-	const bool Inside = Ui()->MouseInside(&View);
+	const bool Inside = Ui()->MouseInside(&View) && !m_Canvas.Contains(Ui()->MousePos());
 
 	// fetch mouse position
 	float wx = MapView()->MouseWorldPos().x;
@@ -208,24 +239,7 @@ void CEditor::DoMapEditor(CUIRect View)
 		if(pTileLayer)
 		{
 			Graphics()->MapScreen(x, y, x + w, y + h);
-			m_pTilesetPicker->m_Image = pTileLayer->m_Image;
-			if(m_BrushColorEnabled)
-			{
-				m_pTilesetPicker->m_Color = pTileLayer->m_Color;
-				m_pTilesetPicker->m_Color.a = 255;
-			}
-			else
-			{
-				m_pTilesetPicker->m_Color = {255, 255, 255, 255};
-			}
-
-			m_pTilesetPicker->m_HasGame = pTileLayer->m_HasGame;
-			m_pTilesetPicker->m_HasTele = pTileLayer->m_HasTele;
-			m_pTilesetPicker->m_HasSpeedup = pTileLayer->m_HasSpeedup;
-			m_pTilesetPicker->m_HasFront = pTileLayer->m_HasFront;
-			m_pTilesetPicker->m_HasSwitch = pTileLayer->m_HasSwitch;
-			m_pTilesetPicker->m_HasTune = pTileLayer->m_HasTune;
-
+			ConfigureTilePicker(*pTileLayer);
 			m_pTilesetPicker->Render(Map());
 
 			if(m_ShowTileInfo != SHOW_TILE_OFF)
@@ -293,7 +307,7 @@ void CEditor::DoMapEditor(CUIRect View)
 		MapView()->MapGrid()->Render();
 	}
 
-	const bool ShouldPan = Ui()->HotItem() == MapView() && ((Input()->ModifierIsPressed() && Ui()->MouseButton(0)) || Ui()->MouseButton(2));
+	const bool ShouldPan = Ui()->HotItem() == MapView() && (((Input()->ModifierIsPressed() || StudioPan()) && Ui()->MouseButton(0)) || Ui()->MouseButton(2));
 	if(m_pContainerPanned == MapView())
 	{
 		// do panning
@@ -400,7 +414,7 @@ void CEditor::DoMapEditor(CUIRect View)
 			else
 			{
 				// Alt behavior handled in CEditor::MouseAxisLock
-				str_copy(m_aTooltip, Localize("Use left mouse button to paint with the brush. Right click to clear the brush. Hold Alt to lock the mouse movement to a single axis.", "Editor"));
+				str_copy(m_aTooltip, Localize("Right drag to grab tiles. Esc clears the brush. Space pans the canvas.", "Editor"));
 			}
 
 			const bool DrawingToolsHandled = (Map()->m_MapViewState.m_ActiveOp == CMapView::EActiveOp::NONE || m_DrawingTools.IsDrawing()) && m_pContainerPanned == nullptr && m_DrawingTools.HandleMapEditorInput(this, apEditLayers, NumEditLayers, Inside);
@@ -541,14 +555,14 @@ void CEditor::DoMapEditor(CUIRect View)
 					}
 				}
 			}
-			else if(!DrawingToolsHandled)
+			else if(!DrawingToolsHandled && !StudioPan() && !m_pContainerPanned && !CLineInput::GetActiveInput() && !Ui()->IsPopupOpen())
 			{
-				if(Ui()->MouseButton(1))
+				if(Ui()->MouseButtonClicked(1))
 				{
 					m_pBrush->Clear();
 				}
 
-				if(!Input()->ModifierIsPressed() && Ui()->MouseButton(0) && Map()->m_MapViewState.m_ActiveOp == CMapView::EActiveOp::NONE && !m_QuadKnife.IsActive())
+				if(!Input()->ModifierIsPressed() && Ui()->MouseButtonClicked(0) && Map()->m_MapViewState.m_ActiveOp == CMapView::EActiveOp::NONE && !m_QuadKnife.IsActive())
 				{
 					Ui()->SetActiveItem(MapView());
 
@@ -602,11 +616,6 @@ void CEditor::DoMapEditor(CUIRect View)
 						BorderRect.DrawOutline(ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
 					}
 				}
-			}
-			else
-			{
-				if(!Ui()->MouseButton(0))
-					Ui()->SetActiveItem(nullptr);
 			}
 		}
 
@@ -802,6 +811,8 @@ void CEditor::DoMapEditor(CUIRect View)
 		m_ActiveEnvelopePreview = EEnvelopePreview::NONE;
 	}
 
+	if(!m_ShowPicker)
+		m_DrawingTools.RenderSelection(this);
 	Ui()->MapScreen();
 }
 
@@ -905,12 +916,23 @@ void CMapView::ZoomMouseTarget(float ZoomFactor)
 	OffsetWorld((vec2(MouseWorldX, MouseWorldY) - GetWorldOffset()) * (1.0f - ZoomFactor));
 }
 
+void CMapView::ChangeZoom(float Amount)
+{
+	// 超宽地图的全图视图可能比常规上限远几倍。按比例放大到常规范围，再沿用原步长。
+	const float Current = Zoom()->GetValue();
+	if(Current > MAX_MANUAL_ZOOM && Amount < 0.0f)
+		Zoom()->SetValue(std::max(MAX_MANUAL_ZOOM, Current * (1.0f + Amount / 200.0f)));
+	else
+		Zoom()->ChangeValue(Amount);
+}
+
 void CMapView::UpdateZoom()
 {
 	float OldLevel = Zoom()->GetValue();
 	bool UpdatedZoom = Zoom()->UpdateValue();
-	Zoom()->SetValueRange(10.0f, g_Config.m_EdLimitMaxZoomLevel ? 2000.0f : std::numeric_limits<float>::max());
-	float NewLevel = Zoom()->GetValue();
+	const float NewLevel = Zoom()->GetValue();
+	// 全图以外不允许继续缩远，放大后同步收回临时范围。
+	Zoom()->SetValueRange(10.0f, g_Config.m_EdLimitMaxZoomLevel ? std::max(MAX_MANUAL_ZOOM, NewLevel) : std::numeric_limits<float>::max());
 	if(UpdatedZoom && g_Config.m_EdZoomTarget)
 		ZoomMouseTarget(NewLevel / OldLevel);
 	Map()->m_MapViewState.m_WorldZoom = NewLevel / 100.0f;

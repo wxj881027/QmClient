@@ -111,6 +111,86 @@ TEST(QmBindStudioLayout, DragKeepsTheGrabPointClampsToCanvasAndSurvivesResize)
 	EXPECT_NEAR(length(Layout.m_Inspector.TopLeft() + Layout.m_Inspector.Size() - Layout.m_Canvas.TopLeft() - Layout.m_Canvas.Size()), 0.0f, 0.001f);
 }
 
+TEST(QmBindStudioLayout, FloatingControlsRemainSeparateFromTheScrollAreaAfterDragging)
+{
+	using namespace qm_bind_studio;
+	const CUIRect aScreens[] = {{0, 0, 480, 360}, {0, 0, 640, 480}, {20, 50, 1066, 600}, {0, 0, 1422, 600}};
+	for(const auto &Screen : aScreens)
+	{
+		const auto Metrics = ResolveBindStudioMetrics(Screen.w);
+		SInspectorPosition Position;
+		auto Workspace = LayoutWorkspace2D(Screen, Metrics.m_UiScale);
+		const vec2 Start = Workspace.Grip(Metrics.m_UiScale).Center();
+		Position.Begin(Workspace, Start);
+		Position.Drag(Workspace, Workspace.m_Canvas.TopLeft());
+		const auto Inspector = LayoutInspector(Workspace, Metrics);
+		const CUIRect aRects[] = {Workspace.Grip(Metrics.m_UiScale), Inspector.m_Icon, Inspector.m_Capture, Inspector.m_Undo,
+			Inspector.m_Modifiers, Inspector.m_Tabs, Inspector.m_Content};
+		for(const auto &Rect : aRects)
+		{
+			EXPECT_TRUE(RectInsideScreen(Rect, Workspace.m_Inspector));
+			for(const auto &Other : aRects)
+			{
+				if(&Rect == &Other)
+					break;
+				EXPECT_FALSE(RectsOverlap(Rect, Other));
+			}
+		}
+		EXPECT_FLOAT_EQ(Inspector.m_Content.x, Inspector.m_Tabs.x);
+		EXPECT_FLOAT_EQ(Inspector.m_Content.w, Inspector.m_Tabs.w);
+		EXPECT_GT(Inspector.m_Content.h, 2.0f * Metrics.m_ListRowHeight + 2.0f * Metrics.m_InputHeight);
+	}
+}
+
+TEST(QmBindStudioLayout, CommandAndAddShareTheRowWhenThereIsRoom)
+{
+	using namespace qm_bind_studio;
+	const auto Metrics = ResolveBindStudioMetrics(1066.0f);
+	const auto Workspace = LayoutWorkspace2D({0, 0, 1066, 600}, Metrics.m_UiScale);
+	CUIRect Row = LayoutInspector(Workspace, Metrics).m_Content;
+	Row.h = Metrics.m_InputHeight;
+	CUIRect Input = Row, Add{};
+	ASSERT_TRUE(SplitCommandRow(Input, Add, 24.0f, Metrics));
+	EXPECT_TRUE(RectInsideScreen(Input, Row));
+	EXPECT_TRUE(RectInsideScreen(Add, Row));
+	EXPECT_GT(Add.x, Input.x + Input.w);
+	EXPECT_GT(Input.w, Add.w);
+	EXPECT_FLOAT_EQ(Input.h, Add.h);
+	EXPECT_FLOAT_EQ(Add.x + Add.w, Row.x + Row.w);
+}
+
+TEST(QmBindStudioLayout, WrappingTheAddButtonKeepsTheFullInputWidth)
+{
+	using namespace qm_bind_studio;
+	const auto Metrics = ResolveBindStudioMetrics(640.0f);
+	CUIRect Narrow{5, 10, 110, Metrics.m_InputHeight};
+	CUIRect Wide{5, 10, 220, Metrics.m_InputHeight};
+	CUIRect Add{};
+	EXPECT_FALSE(SplitCommandRow(Narrow, Add, 24.0f, Metrics));
+	EXPECT_FLOAT_EQ(Narrow.w, 110.0f);
+	EXPECT_FALSE(SplitCommandRow(Wide, Add, 165.0f, Metrics));
+	EXPECT_FLOAT_EQ(Wide.w, 220.0f);
+}
+
+TEST(QmBindStudioLayout, OverviewBadgesDoNotReduceTheCommandWidth)
+{
+	using namespace qm_bind_studio;
+	const auto Metrics = ResolveBindStudioMetrics(640.0f);
+	CUIRect Row{20, 80, 180, Metrics.m_ListRowHeight};
+	const auto Plain = LayoutOverviewRow(Row, Metrics);
+	EXPECT_TRUE(RectInsideScreen(Plain.m_Key, Row));
+	EXPECT_TRUE(RectInsideScreen(Plain.m_Command, Row));
+	EXPECT_FALSE(RectsOverlap(Plain.m_Key, Plain.m_Command));
+	EXPECT_FLOAT_EQ(Plain.m_Badge.h, 0.0f);
+	Row.h += Metrics.m_BadgeHeight + Metrics.m_LineSpacing;
+	const auto Tagged = LayoutOverviewRow(Row, Metrics);
+	EXPECT_TRUE(RectInsideScreen(Tagged.m_Badge, Row));
+	EXPECT_GE(Tagged.m_Badge.y, Tagged.m_Command.y + Tagged.m_Command.h);
+	EXPECT_FLOAT_EQ(Tagged.m_Badge.x, Tagged.m_Command.x);
+	EXPECT_FLOAT_EQ(Plain.m_Command.x, Tagged.m_Command.x);
+	EXPECT_FLOAT_EQ(Plain.m_Command.w, Tagged.m_Command.w);
+}
+
 TEST(QmBindStudioLayout, LeaderAnchorsStayOnTheProjectedKeyAndReachTheNearestPanelEdge)
 {
 	using namespace qm_bind_studio;
@@ -129,7 +209,7 @@ TEST(QmBindStudioLayout, LeaderAnchorsStayOnTheProjectedKeyAndReachTheNearestPan
 			const vec2 Source = Camera.Unproject(Guide.m_Anchor);
 			EXPECT_TRUE(PointInRect(Key, Source.x, Source.y));
 			EXPECT_FLOAT_EQ(Guide.m_Dock.x, Panel.x > Key.x ? Panel.x : Panel.x + Panel.w);
-			EXPECT_FLOAT_EQ(Guide.m_Dock.y, Guide.m_Bend.y);
+			EXPECT_FLOAT_EQ(Guide.m_Dock.y, Guide.m_Anchor.y);
 			EXPECT_TRUE(PointInRect(Panel, Guide.m_Dock.x, Guide.m_Dock.y));
 			EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Layout.m_Canvas));
 			EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
@@ -138,7 +218,7 @@ TEST(QmBindStudioLayout, LeaderAnchorsStayOnTheProjectedKeyAndReachTheNearestPan
 	}
 }
 
-TEST(QmBindStudioLayout, LeaderKeepsLongCommandsInViewAndTurnsDownForTheTopRow)
+TEST(QmBindStudioLayout, LeaderEndpointsStayFixedWhenLongCommandsNeedMoreRoom)
 {
 	using namespace qm_bind_studio;
 	const auto Layout = LayoutWorkspace2D({30, 25, 800, 600}, 1.0f);
@@ -149,11 +229,15 @@ TEST(QmBindStudioLayout, LeaderKeepsLongCommandsInViewAndTurnsDownForTheTopRow)
 		const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
 		const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Key, 4000.0f, 1.0f);
 		ASSERT_TRUE(Guide.Visible());
-		if(Key.y == Top.y)
-			EXPECT_GT(Guide.m_Bend.y, Guide.m_Anchor.y);
+		const auto Short = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Key, 32.0f, 1.0f);
+		ASSERT_TRUE(Short.Visible());
+		EXPECT_EQ(Guide.m_Anchor, Short.m_Anchor);
+		EXPECT_EQ(Guide.m_Dock, Short.m_Dock);
+		EXPECT_GT(Guide.m_Label.w, 0.0f);
 		EXPECT_LE(Guide.m_Label.w, ui_token::bind_studio::GUIDE_MAX_WIDTH);
 		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Layout.m_Canvas));
 		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Layout.m_Inspector));
+		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
 		EXPECT_TRUE(PointInRect(Layout.m_Inspector, Guide.m_Dock.x, Guide.m_Dock.y));
 	}
 }
@@ -170,11 +254,53 @@ TEST(QmBindStudioLayout, LeaderAttachesVerticallyOrHidesWhenThePanelCoversTheKey
 		const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 38.0f, 1.0f);
 		ASSERT_TRUE(Guide.Visible());
 		EXPECT_FLOAT_EQ(Guide.m_Dock.y, Panel.y < Key.y ? Panel.y + Panel.h : Panel.y);
+		EXPECT_FLOAT_EQ(Guide.m_Dock.x, Guide.m_Anchor.x);
 		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Canvas));
 		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
+		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
 	}
 	EXPECT_FALSE(LayoutKeyGuide(Canvas, Canvas, Camera, Key, 38.0f, 1.0f).Visible());
 	EXPECT_FALSE(LayoutKeyGuide(Canvas, {450, 50, 275, 480}, Camera, {}, 38.0f, 1.0f).Visible());
+}
+
+TEST(QmBindStudioLayout, DiagonalLeaderMeetsThePanelOutsideItsRoundedCorners)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Canvas{0, 0, 850, 540};
+	const CUIRect Panel{510, 165, 260, 235};
+	const auto Board = LayoutKeyboard2D(Canvas, vec2(23.0f, 6.35f), 7);
+	for(const CUIRect Key : {CUIRect{80, 25, 40, 40}, CUIRect{90, 460, 40, 40}})
+	{
+		const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
+		const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 300.0f, 1.0f);
+		ASSERT_TRUE(Guide.Visible());
+		EXPECT_FLOAT_EQ(Guide.m_Dock.x, Panel.x);
+		const float Inset = ui_token::bind_studio::RADIUS_CARD;
+		EXPECT_FLOAT_EQ(Guide.m_Dock.y, Key.y < Panel.y ? Panel.y + Inset : Panel.y + Panel.h - Inset);
+		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Canvas));
+		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
+		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
+		for(float T : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f})
+		{
+			const vec2 Point = mix(Guide.m_Anchor, Guide.m_Dock, T);
+			EXPECT_FALSE(PointInRect(Guide.m_Label, Point.x, Point.y));
+		}
+	}
+}
+
+TEST(QmBindStudioLayout, ShortLeaderRemainsVisibleEvenWhenTheLabelCannotFit)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Canvas{0, 0, 600, 350};
+	const CUIRect Panel{22, 0, 578, 350};
+	const CUIRect Key{1, 120, 20, 25};
+	const SKeyboard2DCamera Camera({}, Key.Center(), 0.0f);
+	const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 250.0f, 1.0f);
+	ASSERT_TRUE(Guide.Visible());
+	EXPECT_TRUE(PointInRect(Key, Guide.m_Anchor.x, Guide.m_Anchor.y));
+	EXPECT_FLOAT_EQ(Guide.m_Dock.x, Panel.x);
+	EXPECT_FLOAT_EQ(Guide.m_Dock.y, Guide.m_Anchor.y);
+	EXPECT_FLOAT_EQ(Guide.m_Label.w, 0.0f);
 }
 
 TEST(QmBindStudioLayout, HoverFollowsImmediatelyAndClickProtectsTheRouteToTheInspector)

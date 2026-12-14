@@ -67,6 +67,21 @@ public:
 	std::vector<SSwitchers> &Switchers() { return m_Core.m_vSwitchers; }
 	[[nodiscard]] bool TrySetSwitchState(int Number, int Team, int Type, int Delay);
 	CEntity *GetEntity(int Id, int EntityType);
+
+	// 借用同类型链表，仅在一次快照合并或一次绘制内使用，不能跨 NetObjEnd、清图或世界复制。
+	class CProjectileIndex
+	{
+		friend class CGameWorld;
+		static constexpr size_t NUM_SLOTS = 2048;
+		static size_t Slot(int Id) { return static_cast<unsigned>(Id) % NUM_SLOTS; }
+		const CGameWorld *m_pWorld = nullptr;
+		std::array<CEntity *, NUM_SLOTS> m_apFirst;
+
+	public:
+		CProjectileIndex(CGameWorld &World, size_t NumItems);
+		CProjectileIndex(const CProjectileIndex &) = delete;
+		CProjectileIndex &operator=(const CProjectileIndex &) = delete;
+	};
 	CCharacter *GetCharacterById(int Id) { return (Id >= 0 && Id < MAX_CLIENTS) ? m_apCharacters[Id] : nullptr; }
 
 	// from gamecontext
@@ -105,14 +120,14 @@ public:
 	// ForceAdd 跳过本地团队过滤：练习分支要求本体与分身都在场，而 solo 区里客户端
 	// 世界只收可碰撞角色，参与者因此可能不在快照世界中。
 	void NetCharAdd(int ObjId, CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtended, int GameTeam, bool IsLocal, bool ForceAdd = false);
-	void NetObjAdd(int ObjId, int ObjType, const void *pObjData, const CNetObj_EntityEx *pDataEx);
+	void NetObjAdd(int ObjId, int ObjType, const void *pObjData, const CNetObj_EntityEx *pDataEx, CProjectileIndex *pProjectiles = nullptr);
 	void ResetDoorCollision();
 	// 返回本次快照是否完整重建。失败时已清理实体、索引和门碰撞。
 	bool NetObjEnd();
 	[[nodiscard]] bool CopyWorld(CGameWorld *pFrom) noexcept;
 	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept; // TClient
 	void AdoptCleanWorld(CGameWorld &Candidate) noexcept;
-	CEntity *FindMatch(int ObjId, int ObjType, const void *pObjData);
+	CEntity *FindMatch(int ObjId, int ObjType, const void *pObjData, const CProjectileIndex *pProjectiles = nullptr);
 	void Clear();
 
 	const CTuningParams *TuningList() const { return m_pTuningList; }
@@ -174,6 +189,7 @@ public:
 	void CreateHandledPredictedSound(vec2 Pos, int SoundId, int Id = -1);
 
 private:
+	CEntity *FindProjectile(int Id, const CProjectileIndex *pProjectiles);
 	void RemoveEntities();
 	bool TryCopyWorld(CGameWorld *pFrom, bool LinkCopy) noexcept;
 

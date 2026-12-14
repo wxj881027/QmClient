@@ -51,6 +51,14 @@ namespace
 	/************************
 	 * Render Buffer Helper *
 	 ************************/
+	// 同块的几何连续存放。视口只需读取块首尾的索引，边界块由 GPU 裁剪。
+	constexpr int TILE_BLOCK_SIZE = 16;
+
+	constexpr int TileBlockCount(int Size)
+	{
+		return Size / TILE_BLOCK_SIZE + (Size % TILE_BLOCK_SIZE != 0);
+	}
+
 	class CTexCoords
 	{
 	public:
@@ -236,7 +244,7 @@ bool CRenderLayerTile::CTileLayerVisuals::Init(unsigned int Width, unsigned int 
 		if(Width >= std::numeric_limits<std::ptrdiff_t>::max() || Height >= std::numeric_limits<std::ptrdiff_t>::max())
 			return false;
 
-	m_vTilesOfLayer.reserve((size_t)Height * (size_t)Width);
+	m_vBlockOffsets.reserve((size_t)TileBlockCount(Height) * TileBlockCount(Width) + 1);
 
 	m_vBorderTop.resize(Width);
 	m_vBorderBottom.resize(Width);
@@ -414,11 +422,15 @@ void CRenderLayerTile::RenderTileLayer(const ColorRGBA &Color, const CRenderLaye
 			const int Y1 = std::min(VisibleRectRange->m_Y1, (int)Visuals.m_Height);
 			if(X0 < X1 && Y0 < Y1)
 			{
-				QmBuildTileLayerDrawRanges((int)Visuals.m_Width, X0, X1, Y0, Y1,
-					[&](size_t Index) { return Visuals.m_vTilesOfLayer[Index].IndexBufferByteOffset(); },
-					[&](size_t Index) { return Visuals.m_vTilesOfLayer[Index].DoDraw(); },
-					m_vRenderTileLayerRanges);
-				if(!m_vRenderTileLayerRanges.empty())
+				const auto &vOffsets = Visuals.m_vBlockOffsets;
+				QmBuildTileLayerDrawRanges(TileBlockCount(Visuals.m_Width), X0 / TILE_BLOCK_SIZE, TileBlockCount(X1), Y0 / TILE_BLOCK_SIZE, TileBlockCount(Y1), [&](size_t Index) { return static_cast<offset_ptr>(vOffsets[Index]) * 6 * sizeof(uint32_t); }, [&](size_t Index) { return vOffsets[Index + 1] - vOffsets[Index]; }, m_vRenderTileLayerRanges);
+				if(Visuals.m_HasRepeatedTiles)
+				{
+					// 边框着色器支持重复 UV 和正确的纹理梯度，这里保持世界坐标与缩放不变。
+					for(const auto &Range : m_vRenderTileLayerRanges)
+						Graphics()->RenderBorderTiles(Visuals.m_BufferContainerIndex, Color, (offset_ptr_size)Range.m_Offset, vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), Range.m_Count / 6);
+				}
+				else if(!m_vRenderTileLayerRanges.empty())
 				{
 					m_vpRenderTileLayerIndexOffsets.resize(m_vRenderTileLayerRanges.size());
 					m_vRenderTileLayerDrawCounts.resize(m_vRenderTileLayerRanges.size());
@@ -749,94 +761,120 @@ CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &
 	int DrawBottom = 0;
 
 	unsigned TilesSinceYield = 0;
-	int x = 0;
-	int y = 0;
-	for(y = 0; y < m_pLayerTilemap->m_Height; ++y)
+	const int Width = m_pLayerTilemap->m_Width;
+	const int Height = m_pLayerTilemap->m_Height;
+	const int BlocksX = TileBlockCount(Width);
+	const size_t NumBlocks = (size_t)BlocksX * TileBlockCount(Height);
+	for(size_t Block = 0; Block < NumBlocks; ++Block)
 	{
-		for(x = 0; x < m_pLayerTilemap->m_Width; ++x)
+		const int Left = (int)(Block % BlocksX) * TILE_BLOCK_SIZE;
+		const int Top = (int)(Block / BlocksX) * TILE_BLOCK_SIZE;
+		const int Right = Left + std::min(TILE_BLOCK_SIZE, Width - Left);
+		const int Bottom = Top + std::min(TILE_BLOCK_SIZE, Height - Top);
+		Visuals.m_vBlockOffsets.push_back((offset_ptr32)vTmpTiles.size());
+
+		for(int y = Top; y < Bottom; ++y)
 		{
-			// 纹理层每块 tile 的坐标/顶点计算可达数微秒，4096 块会超过 2ms 预算；
-			// 改为每 256 块检查一次时间预算，超出即让出。
-			if(++TilesSinceYield >= 256)
+			unsigned char PreviousIndex = 0;
+			for(int x = Left; x < Right; ++x)
 			{
-				TilesSinceYield = 0;
-				if(SliceBudget.Expired())
-					co_await std::suspend_always{};
-			}
-			unsigned char Index = 0;
-			unsigned char Flags = 0;
-			int AngleRotate = -1;
-			GetTileData(&Index, &Flags, &AngleRotate, x, y, CurOverlay);
-			if(Filter && !Filter(Index, Flags, AngleRotate, x, y, CurOverlay))
-				Index = 0;
+				// 纹理层每块 tile 的坐标/顶点计算可达数微秒，4096 块会超过 2ms 预算；
+				// 改为每 256 块检查一次时间预算，超出即让出。
+				if(++TilesSinceYield >= 256)
+				{
+					TilesSinceYield = 0;
+					if(SliceBudget.Expired())
+						co_await std::suspend_always{};
+				}
+				unsigned char Index = 0;
+				unsigned char Flags = 0;
+				int AngleRotate = -1;
+				GetTileData(&Index, &Flags, &AngleRotate, x, y, CurOverlay);
+				if(Filter && !Filter(Index, Flags, AngleRotate, x, y, CurOverlay))
+					Index = 0;
 
-			// the amount of tiles handled before this tile
-			int TilesHandledCount = vTmpTiles.size();
-			auto &TileVisual = Visuals.m_vTilesOfLayer.emplace_back();
-			TileVisual.SetIndexBufferByteOffset((offset_ptr32)(TilesHandledCount));
+				// 仅合并同一行连续、方向相同的普通格。变换格和加速格保留各自的 UV。
+				const bool Repeatable = !AddAsSpeedup && (Flags & (TILEFLAG_XFLIP | TILEFLAG_YFLIP | TILEFLAG_ROTATE)) == 0;
+				if(Index != 0)
+				{
+					if(Repeatable && Index == PreviousIndex)
+					{
+						auto &Tile = vTmpTiles.back();
+						Tile.m_TopRight.x += 32.0f;
+						Tile.m_BottomRight.x += 32.0f;
+						if(DoTextureCoords)
+						{
+							auto &Tex = vTmpTileTexCoords.back();
+							++Tex.m_TexCoordTopRight.x;
+							++Tex.m_TexCoordBottomRight.x;
+							Visuals.m_HasRepeatedTiles = true;
+						}
+					}
+					else
+						AddTile(vTmpTiles, vTmpTileTexCoords, Index, Flags, x, y, DoTextureCoords, AddAsSpeedup, AngleRotate);
 
-			if(AddTile(vTmpTiles, vTmpTileTexCoords, Index, Flags, x, y, DoTextureCoords, AddAsSpeedup, AngleRotate))
-			{
-				TileVisual.Draw(true);
+					// calculate clip region boundaries based on draws
+					DrawLeft = std::min(DrawLeft, x);
+					DrawRight = std::max(DrawRight, x);
+					DrawTop = std::min(DrawTop, y);
+					DrawBottom = std::max(DrawBottom, y);
+				}
 
-				// calculate clip region boundaries based on draws
-				DrawLeft = std::min(DrawLeft, x);
-				DrawRight = std::max(DrawRight, x);
-				DrawTop = std::min(DrawTop, y);
-				DrawBottom = std::max(DrawBottom, y);
-			}
+				PreviousIndex = Repeatable ? Index : 0;
 
-			// do the border tiles
-			if(x == 0)
-			{
+				// do the border tiles
+				if(x == 0)
+				{
+					if(y == 0)
+					{
+						Visuals.m_BorderTopLeft.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
+						if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{-32, -32}))
+							Visuals.m_BorderTopLeft.Draw(true);
+					}
+					else if(y == m_pLayerTilemap->m_Height - 1)
+					{
+						Visuals.m_BorderBottomLeft.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
+						if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{-32, 0}))
+							Visuals.m_BorderBottomLeft.Draw(true);
+					}
+					Visuals.m_vBorderLeft[y].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderLeftTiles.size()));
+					if(AddTile(vTmpBorderLeftTiles, vTmpBorderLeftTilesTexCoords, Index, Flags, 0, y, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{-32, 0}))
+						Visuals.m_vBorderLeft[y].Draw(true);
+				}
+				else if(x == m_pLayerTilemap->m_Width - 1)
+				{
+					if(y == 0)
+					{
+						Visuals.m_BorderTopRight.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
+						if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, -32}))
+							Visuals.m_BorderTopRight.Draw(true);
+					}
+					else if(y == m_pLayerTilemap->m_Height - 1)
+					{
+						Visuals.m_BorderBottomRight.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
+						if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, 0}))
+							Visuals.m_BorderBottomRight.Draw(true);
+					}
+					Visuals.m_vBorderRight[y].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderRightTiles.size()));
+					if(AddTile(vTmpBorderRightTiles, vTmpBorderRightTilesTexCoords, Index, Flags, 0, y, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, 0}))
+						Visuals.m_vBorderRight[y].Draw(true);
+				}
 				if(y == 0)
 				{
-					Visuals.m_BorderTopLeft.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
-					if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{-32, -32}))
-						Visuals.m_BorderTopLeft.Draw(true);
+					Visuals.m_vBorderTop[x].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderTopTiles.size()));
+					if(AddTile(vTmpBorderTopTiles, vTmpBorderTopTilesTexCoords, Index, Flags, x, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, -32}))
+						Visuals.m_vBorderTop[x].Draw(true);
 				}
 				else if(y == m_pLayerTilemap->m_Height - 1)
 				{
-					Visuals.m_BorderBottomLeft.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
-					if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{-32, 0}))
-						Visuals.m_BorderBottomLeft.Draw(true);
+					Visuals.m_vBorderBottom[x].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderBottomTiles.size()));
+					if(AddTile(vTmpBorderBottomTiles, vTmpBorderBottomTilesTexCoords, Index, Flags, x, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, 0}))
+						Visuals.m_vBorderBottom[x].Draw(true);
 				}
-				Visuals.m_vBorderLeft[y].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderLeftTiles.size()));
-				if(AddTile(vTmpBorderLeftTiles, vTmpBorderLeftTilesTexCoords, Index, Flags, 0, y, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{-32, 0}))
-					Visuals.m_vBorderLeft[y].Draw(true);
-			}
-			else if(x == m_pLayerTilemap->m_Width - 1)
-			{
-				if(y == 0)
-				{
-					Visuals.m_BorderTopRight.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
-					if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, -32}))
-						Visuals.m_BorderTopRight.Draw(true);
-				}
-				else if(y == m_pLayerTilemap->m_Height - 1)
-				{
-					Visuals.m_BorderBottomRight.SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderCorners.size()));
-					if(AddTile(vTmpBorderCorners, vTmpBorderCornersTexCoords, Index, Flags, 0, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, 0}))
-						Visuals.m_BorderBottomRight.Draw(true);
-				}
-				Visuals.m_vBorderRight[y].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderRightTiles.size()));
-				if(AddTile(vTmpBorderRightTiles, vTmpBorderRightTilesTexCoords, Index, Flags, 0, y, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, 0}))
-					Visuals.m_vBorderRight[y].Draw(true);
-			}
-			if(y == 0)
-			{
-				Visuals.m_vBorderTop[x].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderTopTiles.size()));
-				if(AddTile(vTmpBorderTopTiles, vTmpBorderTopTilesTexCoords, Index, Flags, x, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, -32}))
-					Visuals.m_vBorderTop[x].Draw(true);
-			}
-			else if(y == m_pLayerTilemap->m_Height - 1)
-			{
-				Visuals.m_vBorderBottom[x].SetIndexBufferByteOffset((offset_ptr32)(vTmpBorderBottomTiles.size()));
-				if(AddTile(vTmpBorderBottomTiles, vTmpBorderBottomTilesTexCoords, Index, Flags, x, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, 0}))
-					Visuals.m_vBorderBottom[x].Draw(true);
 			}
 		}
 	}
+	Visuals.m_vBlockOffsets.push_back((offset_ptr32)vTmpTiles.size());
 
 	// shrink clip region
 	// we only apply the clip once for the first overlay type (tile visuals). Physic layers can have multiple layers for text, e.g. speedup force

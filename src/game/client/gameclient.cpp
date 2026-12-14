@@ -105,6 +105,7 @@
 #include <cinttypes>
 #include <cstdlib>
 #include <ctime>
+#include <span>
 #include <thread>
 
 namespace
@@ -172,6 +173,36 @@ namespace
 namespace
 {
 	constexpr int DEMO_INPUT_KEY_STATE_SIZE = KEY_LAST / 8;
+
+	// 借用范围只覆盖本次同步模拟，下一轮重新读取主号和分身的输入环。
+	class CPredictionInputRange
+	{
+		static constexpr int CAPACITY = 2 * SERVER_TICK_SPEED;
+		const IClient *m_pClient;
+		int m_Dummy;
+		int m_FirstTick;
+		int m_Count;
+		const int *m_apInputs[CAPACITY];
+
+	public:
+		CPredictionInputRange(const IClient *pClient, int Dummy, int FirstTick, int LastTick) :
+			m_pClient(pClient),
+			m_Dummy(Dummy),
+			m_FirstTick(FirstTick),
+			m_Count(static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(LastTick) - FirstTick + 1, 0, CAPACITY)))
+		{
+			if(m_Count > 0)
+				pClient->GetInputRange(FirstTick, Dummy, std::span(m_apInputs).first(static_cast<size_t>(m_Count)));
+		}
+
+		const CNetObj_PlayerInput *Get(int Tick) const
+		{
+			const int Offset = Tick - m_FirstTick;
+			// 超过缓冲区的 tick 仍按原规则逐个查询，不裁剪预测。
+			const int *pInput = Offset >= 0 && Offset < m_Count ? m_apInputs[Offset] : m_pClient->GetInput(Tick, m_Dummy);
+			return reinterpret_cast<const CNetObj_PlayerInput *>(pInput);
+		}
+	};
 
 	void LogPerfStage(const CGameClient *pGameClient, const char *pStage, const double DurationMs, const bool Force = false, const char *pExtra = nullptr)
 	{
@@ -2322,6 +2353,7 @@ void CGameClient::OnReset()
 
 	for(auto &Client : m_aClients)
 		Client.Reset();
+	m_PreInputs.Reset();
 
 	for(auto &Stats : m_aStats)
 		Stats.Reset();
@@ -2349,8 +2381,6 @@ void CGameClient::OnReset()
 		DiscardPredictionWorld(m_PrevPredictedWorld);
 	if(!m_RegularPredictedWorld.CopyWorldClean(&m_PredictedWorld))
 		DiscardPredictionWorld(m_RegularPredictedWorld);
-	if(!m_PrevRegularPredictedWorld.CopyWorldClean(&m_PredictedWorld))
-		DiscardPredictionWorld(m_PrevRegularPredictedWorld);
 	DiscardPredictionWorld(m_ExtraPredictedWorld);
 	DiscardPredictionWorld(m_PredSmoothingWorld);
 
@@ -3512,11 +3542,8 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 	else if(MsgId == NETMSGTYPE_SV_PREINPUT)
 	{
 		CNetMsg_Sv_PreInput *pMsg = (CNetMsg_Sv_PreInput *)pRawMsg;
-		if(pMsg->m_Owner >= 0 && pMsg->m_Owner < MAX_CLIENTS && pMsg->m_IntendedTick >= 0)
-		{
-			m_aClients[pMsg->m_Owner].m_aPreInputs[pMsg->m_IntendedTick % 200] = *pMsg;
+		if(m_PreInputs.Store(*pMsg))
 			m_QmWaterHammerIndicator.OnPreInput(*pMsg);
-		}
 	}
 	else if(MsgId == NETMSGTYPE_SV_SAVECODE)
 	{
@@ -4884,6 +4911,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		if(!m_Snap.m_apPlayerInfos[i] && m_aClients[i].m_Active)
 		{
 			m_aClients[i].Reset();
+			m_PreInputs.ResetClient(i);
 			m_aStats[i].Reset();
 		}
 	}
@@ -5618,39 +5646,30 @@ void CGameClient::ApplyPreInputs(int Tick, bool Direct, CGameWorld &GameWorld)
 	if(!g_Config.m_ClAntiPingPreInput)
 		return;
 
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-	{
-		if(CCharacter *pChar = GameWorld.GetCharacterById(ClientId))
-		{
-			if(ClientId == m_aLocalIds[0] || (Client()->DummyConnected() && ClientId == m_aLocalIds[1]))
-				continue;
+	m_PreInputs.ForEach(Tick, [&](const CNetMsg_Sv_PreInput &PreInput) {
+		const int ClientId = PreInput.m_Owner;
+		if(ClientId == m_aLocalIds[0] || (ClientId == m_aLocalIds[1] && Client()->DummyConnected()))
+			return;
+		CCharacter *pChar = GameWorld.GetCharacterById(ClientId);
+		if(!pChar)
+			return;
 
-			const CNetMsg_Sv_PreInput PreInput = m_aClients[ClientId].m_aPreInputs[Tick % 200];
-			if(PreInput.m_IntendedTick != Tick)
-				continue;
+		CNetObj_PlayerInput Input = {};
+		Input.m_Direction = PreInput.m_Direction;
+		Input.m_TargetX = PreInput.m_TargetX;
+		Input.m_TargetY = PreInput.m_TargetY;
+		Input.m_Jump = PreInput.m_Jump;
+		Input.m_Fire = PreInput.m_Fire;
+		Input.m_Hook = PreInput.m_Hook;
+		Input.m_WantedWeapon = PreInput.m_WantedWeapon;
+		Input.m_NextWeapon = PreInput.m_NextWeapon;
+		Input.m_PrevWeapon = PreInput.m_PrevWeapon;
 
-			//convert preinput to input
-			CNetObj_PlayerInput Input = {0};
-			Input.m_Direction = PreInput.m_Direction;
-			Input.m_TargetX = PreInput.m_TargetX;
-			Input.m_TargetY = PreInput.m_TargetY;
-			Input.m_Jump = PreInput.m_Jump;
-			Input.m_Fire = PreInput.m_Fire;
-			Input.m_Hook = PreInput.m_Hook;
-			Input.m_WantedWeapon = PreInput.m_WantedWeapon;
-			Input.m_NextWeapon = PreInput.m_NextWeapon;
-			Input.m_PrevWeapon = PreInput.m_PrevWeapon;
-
-			if(Direct)
-			{
-				pChar->OnDirectInput(&Input);
-			}
-			else
-			{
-				pChar->OnPredictedInput(&Input);
-			}
-		}
-	}
+		if(Direct)
+			pChar->OnDirectInput(&Input);
+		else
+			pChar->OnPredictedInput(&Input);
+	});
 }
 
 void CGameClient::OnPredict()
@@ -5658,11 +5677,18 @@ void CGameClient::OnPredict()
 	if(m_PredictedTick == PREDICTION_SNAPSHOT_UNAVAILABLE && !m_GameWorld.GetCharacterById(m_Snap.m_LocalClientId))
 		return;
 
+	const bool Trace = QmPerfEnabled();
+	CPerfTimer PredictionTimer(Trace);
 	UpdateQmAxiomPrediction();
 	CQmAxiomQuadTimeScope QuadTime(m_Collision, Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
-	// store the previous values so we can detect prediction errors
-	CCharacterCore BeforePrevChar = m_PredictedPrevChar;
-	CCharacterCore BeforeChar = m_PredictedChar;
+	// 调试只比较协议字段，避免每次预测都复制角色核心里的挂钩集合。
+	const bool CheckPrediction = g_Config.m_Debug && g_Config.m_ClPredict;
+	CNetObj_CharacterCore Before{}, BeforePrev{};
+	if(CheckPrediction)
+	{
+		m_PredictedChar.Write(&Before);
+		m_PredictedPrevChar.Write(&BeforePrev);
+	}
 
 	// 快速练习是平行世界：全服暂停不冻结练习，先由练习预测接管渲染。
 	// 服务器侧本地角色死亡/短暂失活时也必须继续推进分支，不能先被快照门挡掉。
@@ -5695,14 +5721,19 @@ void CGameClient::OnPredict()
 		return;
 	}
 
+	const bool SmoothPlayers = g_Config.m_ClAntiPingSmooth;
 	vec2 aBeforeRender[MAX_CLIENTS];
-	for(int i = 0; i < MAX_CLIENTS; i++)
-		aBeforeRender[i] = GetSmoothPos(i);
+	if(SmoothPlayers)
+	{
+		for(int i = 0; i < MAX_CLIENTS; i++)
+			aBeforeRender[i] = GetSmoothPos(i);
+	}
 
 	// init
 	bool Dummy = g_Config.m_ClDummy ^ m_IsDummySwapping;
 
 	// PredictedEvents are only handled in predicted world, so update them here
+	CPerfTimer PhaseTimer(Trace);
 	try
 	{
 		m_GameWorld.m_PredictedEvents = m_PredictedWorld.m_PredictedEvents;
@@ -5713,6 +5744,7 @@ void CGameClient::OnPredict()
 	}
 	if(!m_PredictedWorld.CopyWorld(&m_GameWorld))
 		return;
+	const double BaseCopyMs = PhaseTimer.ElapsedMs();
 
 	// don't predict inactive players, or entities from other teams
 	for(int i = 0; i < MAX_CLIENTS; i++)
@@ -5753,14 +5785,27 @@ void CGameClient::OnPredict()
 	int LocalTee = g_Config.m_ClDummy ^ m_IsDummySwapping;
 	int DummyTee = LocalTee ^ 1;
 
-	for(int Tick = Client()->GameTick(g_Config.m_ClDummy) + 1; Tick <= FinalTickSelf; Tick++)
+	const int FirstTick = Client()->GameTick(g_Config.m_ClDummy) + 1;
+	PhaseTimer.Reset();
+	const CPredictionInputRange Inputs(Client(), m_IsDummySwapping, FirstTick, FinalTickSelf);
+	std::optional<CPredictionInputRange> DummyInputs;
+	if(pDummyChar)
+		DummyInputs.emplace(Client(), m_IsDummySwapping ^ 1, FirstTick, FinalTickSelf);
+	const double InputRangeMs = PhaseTimer.ElapsedMs();
+	double PrevCopyMs = 0.0;
+	double ApplyInputMs = 0.0;
+	double WorldTickMs = 0.0;
+	const bool SaveRegularWorld = FastInputTicks > 0 || g_Config.m_QmAntiPingImproved;
+	for(int Tick = FirstTick; Tick <= FinalTickSelf; Tick++)
 	{
 		m_Collision.SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
 		// fetch the previous characters
 		if(Tick == FinalTickSelf)
 		{
+			PhaseTimer.Reset();
 			if(!m_PrevPredictedWorld.CopyWorld(&m_PredictedWorld))
 				return;
+			PrevCopyMs = PhaseTimer.ElapsedMs();
 			m_PredictedPrevChar = pLocalChar->GetCore();
 			m_aClients[m_Snap.m_LocalClientId].m_PrevPredicted = pLocalChar->GetCore();
 		}
@@ -5780,17 +5825,14 @@ void CGameClient::OnPredict()
 				m_aClients[m_aLocalIds[!g_Config.m_ClDummy]].m_PrevPredicted = pDummyChar->GetCore();
 		}
 
-		if(Tick == FinalTickRegular)
-			if(!m_PrevRegularPredictedWorld.CopyWorldClean(&m_PredictedWorld))
-				return;
-
 		// optionally allow some movement in freeze by not predicting freeze the last one to two ticks
 		if(g_Config.m_ClPredictFreeze == 2 && Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Client()->PredGameTick(g_Config.m_ClDummy) % 2 <= Tick)
 			pLocalChar->m_CanMoveInFreeze = true;
 
 		// apply inputs and tick
-		CNetObj_PlayerInput *pInputData = (CNetObj_PlayerInput *)Client()->GetInput(Tick, m_IsDummySwapping);
-		CNetObj_PlayerInput *pDummyInputData = !pDummyChar ? nullptr : (CNetObj_PlayerInput *)Client()->GetInput(Tick, m_IsDummySwapping ^ 1);
+		PhaseTimer.Reset();
+		const CNetObj_PlayerInput *pInputData = Inputs.Get(Tick);
+		const CNetObj_PlayerInput *pDummyInputData = DummyInputs ? DummyInputs->Get(Tick) : nullptr;
 		CNetObj_PlayerInput DummyFastInput = {};
 		bool DummyFirst = pInputData && pDummyInputData && pDummyChar->GetCid() < pLocalChar->GetCid();
 
@@ -5822,7 +5864,10 @@ void CGameClient::OnPredict()
 
 		ApplyPreInputs(Tick, false, m_PredictedWorld);
 
+		ApplyInputMs += PhaseTimer.ElapsedMs();
+		PhaseTimer.Reset();
 		m_PredictedWorld.Tick();
+		WorldTickMs += PhaseTimer.ElapsedMs();
 		m_PredictedWorld.m_WorldConfig.m_PredictEvents = TempPredEventState;
 		if(Tick <= FinalTickRegular)
 		{
@@ -5927,7 +5972,7 @@ void CGameClient::OnPredict()
 				   if(m_FastPractice.Enabled())
 					   return;
 				   HandlePredictedEvents(EventTick);
-			   }))
+			   }, SaveRegularWorld))
 			return;
 		if(Tick == FinalTickRegular)
 		{
@@ -5987,7 +6032,7 @@ void CGameClient::OnPredict()
 	}
 
 	// detect mispredictions of other players and make corrections smoother when possible
-	if(g_Config.m_ClAntiPingSmooth &&
+	if(SmoothPlayers &&
 		Predict() && AntiPingPlayers() &&
 		m_NewTick && m_PredictedTick >= MIN_TICK &&
 		absolute(m_PredictedTick - Client()->PredGameTick(g_Config.m_ClDummy)) <= 1 &&
@@ -6283,11 +6328,9 @@ void CGameClient::OnPredict()
 		}
 	}
 
-	if(g_Config.m_Debug && g_Config.m_ClPredict && FastInputTicks == 0 && m_PredictedTick == Client()->PredGameTick(g_Config.m_ClDummy))
+	if(CheckPrediction && FastInputTicks == 0 && m_PredictedTick == Client()->PredGameTick(g_Config.m_ClDummy))
 	{
-		CNetObj_CharacterCore Before = {0}, Now = {0}, BeforePrev = {0}, NowPrev = {0};
-		BeforeChar.Write(&Before);
-		BeforePrevChar.Write(&BeforePrev);
+		CNetObj_CharacterCore Now{}, NowPrev{};
 		m_PredictedChar.Write(&Now);
 		m_PredictedPrevChar.Write(&NowPrev);
 
@@ -6308,6 +6351,17 @@ void CGameClient::OnPredict()
 
 	if(m_NewPredictedTick)
 		m_Ghost.OnNewPredictedSnapshot();
+
+	const double TotalMs = PredictionTimer.ElapsedMs();
+	if(Trace && TotalMs >= QM_PERF_SLOW_FRAME_MS)
+	{
+		char aPayload[512];
+		str_format(aPayload, sizeof(aPayload),
+			"event=prediction_detail total_ms=%.3f conn=%d first_tick=%d pred_tick=%d ticks=%d fast_ticks=%d predict_dummy=%d base_copy_ms=%.3f prev_copy_ms=%.3f input_range_ms=%.3f apply_input_ms=%.3f world_tick_ms=%.3f saved_regular=%d",
+			TotalMs, LocalTee, FirstTick, FinalTickRegular, FinalTickSelf - FirstTick + 1, FastInputTicks, DummyInputs.has_value() ? 1 : 0,
+			BaseCopyMs, PrevCopyMs, InputRangeMs, ApplyInputMs, WorldTickMs, SaveRegularWorld ? 1 : 0);
+		QmPerfLogPayload("perf/gameclient", aPayload, Client());
+	}
 }
 
 void CGameClient::OnActivateEditor()
@@ -6963,11 +7017,6 @@ void CGameClient::CClientData::Reset()
 
 	m_Snapped.m_Tick = -1;
 	m_Evolved.m_Tick = -1;
-
-	for(auto &PreInput : m_aPreInputs)
-	{
-		PreInput.m_IntendedTick = -1;
-	}
 
 	m_RenderCur.m_Tick = -1;
 	m_RenderPrev.m_Tick = -1;
@@ -7720,13 +7769,17 @@ void CGameClient::UpdatePrediction()
 	// advance the gameworld to the current gametick
 	if(pLocalChar && absolute(m_GameWorld.GameTick() - Client()->GameTick(g_Config.m_ClDummy)) < Client()->GameTickSpeed())
 	{
-		for(int Tick = m_GameWorld.GameTick() + 1; Tick <= Client()->GameTick(g_Config.m_ClDummy); Tick++)
+		const int FirstTick = m_GameWorld.GameTick() + 1;
+		const int LastTick = Client()->GameTick(g_Config.m_ClDummy);
+		const CPredictionInputRange Inputs(Client(), 0, FirstTick, LastTick);
+		std::optional<CPredictionInputRange> DummyInputs;
+		if(pDummyChar)
+			DummyInputs.emplace(Client(), 1, FirstTick, LastTick);
+		for(int Tick = FirstTick; Tick <= LastTick; Tick++)
 		{
 			m_Collision.SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
-			CNetObj_PlayerInput *pInput = (CNetObj_PlayerInput *)Client()->GetInput(Tick);
-			CNetObj_PlayerInput *pDummyInput = nullptr;
-			if(pDummyChar)
-				pDummyInput = (CNetObj_PlayerInput *)Client()->GetInput(Tick, 1);
+			const CNetObj_PlayerInput *pInput = Inputs.Get(Tick);
+			const CNetObj_PlayerInput *pDummyInput = DummyInputs ? DummyInputs->Get(Tick) : nullptr;
 			if(pInput)
 				pLocalChar->OnDirectInput(pInput);
 			if(pDummyInput)
@@ -7784,8 +7837,11 @@ void CGameClient::UpdatePrediction()
 				GameTeam, IsLocal, false);
 		}
 
-	for(const CSnapEntities &EntData : SnapEntities())
-		m_GameWorld.NetObjAdd(EntData.m_Item.m_Id, EntData.m_Item.m_Type, EntData.m_Item.m_pData, EntData.m_pDataEx);
+	{
+		CGameWorld::CProjectileIndex Projectiles(m_GameWorld, SnapEntities().size());
+		for(const CSnapEntities &EntData : SnapEntities())
+			m_GameWorld.NetObjAdd(EntData.m_Item.m_Id, EntData.m_Item.m_Type, EntData.m_Item.m_pData, EntData.m_pDataEx, &Projectiles);
+	}
 
 	if(m_GameWorld.NetObjEnd())
 		return;
@@ -7799,7 +7855,6 @@ void CGameClient::UpdatePrediction()
 	DiscardPredictionWorld(m_PredictedWorld);
 	DiscardPredictionWorld(m_PrevPredictedWorld);
 	DiscardPredictionWorld(m_RegularPredictedWorld);
-	DiscardPredictionWorld(m_PrevRegularPredictedWorld);
 	DiscardPredictionWorld(m_ExtraPredictedWorld);
 	DiscardPredictionWorld(m_PredSmoothingWorld);
 	m_PredictedChar.Reset();

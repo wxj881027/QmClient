@@ -37,7 +37,8 @@ namespace qm_outline
 		return Count;
 	}
 
-	inline void DrawGradientQuad(IGraphics *pGraphics, const SBrush &Brush, const std::array<vec2, 4> &aPoints, float Alpha, float FarAlpha)
+	template<typename TDraw>
+	inline void VisitGradientQuad(const SBrush &Brush, const std::array<vec2, 4> &aPoints, float Alpha, float FarAlpha, TDraw &&Draw)
 	{
 		const auto EmitQuad = [&](const SOutlineVertex &A, const SOutlineVertex &B, const SOutlineVertex &C, const SOutlineVertex &D) {
 			const IGraphics::CColorVertex aColors[] = {
@@ -47,8 +48,7 @@ namespace qm_outline
 				{3, Brush.At(C.m_Pos.x, C.m_Alpha)},
 			};
 			const IGraphics::CFreeformItem Item(A.m_Pos, B.m_Pos, D.m_Pos, C.m_Pos);
-			pGraphics->SetColorVertex(aColors, std::size(aColors));
-			pGraphics->QuadsDrawFreeform(&Item, 1);
+			Draw(aColors, Item);
 		};
 		const std::array<SOutlineVertex, 4> aInput = {{{aPoints[0], Alpha}, {aPoints[1], Alpha}, {aPoints[2], FarAlpha}, {aPoints[3], FarAlpha}}};
 		const float MinX = std::min({aPoints[0].x, aPoints[1].x, aPoints[2].x, aPoints[3].x});
@@ -57,7 +57,6 @@ namespace qm_outline
 		const float StepWidth = (Brush.m_Right - Brush.m_Left) / Steps;
 		const int First = std::clamp((int)std::floor((MinX - Brush.m_Left) / StepWidth) + 1, 0, Steps + 1);
 		const float FirstX = Brush.m_Left + First * StepWidth;
-		pGraphics->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
 		if(First > Steps || FirstX >= MaxX)
 		{
 			EmitQuad(aInput[0], aInput[1], aInput[2], aInput[3]);
@@ -84,6 +83,15 @@ namespace qm_outline
 			}
 			Left = Right;
 		}
+	}
+
+	inline void DrawGradientQuad(IGraphics *pGraphics, const SBrush &Brush, const std::array<vec2, 4> &aPoints, float Alpha, float FarAlpha)
+	{
+		pGraphics->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+		VisitGradientQuad(Brush, aPoints, Alpha, FarAlpha, [&](const auto &aColors, const auto &Item) {
+			pGraphics->SetColorVertex(aColors, std::size(aColors));
+			pGraphics->QuadsDrawFreeform(&Item, 1);
+		});
 	}
 
 	inline void DrawGradientRect(IGraphics *pGraphics, const SBrush &Brush, const IGraphics::CQuadItem &Rect, float Alpha)
