@@ -11,6 +11,7 @@
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/gameclient.h>
 #include <game/client/ui.h>
 #include <game/localization.h>
 
@@ -407,6 +408,14 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 	const SUiTheme Theme = ResolveInputFallbackTheme();
 	const ColorRGBA Surface = Theme.m_Surface.WithMultipliedAlpha(QmComputeMonitoringPanelOpacity(g_Config.m_QmMonitoringHudOpacity));
 	const float Radius = ui_token::radius::BASE * Scale;
+	if(Surface.a < 1.0f && g_Config.m_QmGaussianBlur)
+	{
+		// 编辑器使用独立的 CUi，图表在这里才拿到完整的编辑器画面。
+		if(!Ui()->BackgroundFrameBegun())
+			Ui()->BeginBackgroundFrame();
+		else if(GameClient()->m_Menus.IsActive())
+			Ui()->RefreshGaussianBlurFromCurrentBackbuffer();
+	}
 	// 半透明底由 Draw 在模糊作用域内自动处理；零底色仍保留毛玻璃。
 	const bool Scoped = Ui()->GaussianBlurScopeActive();
 	if(Surface.a < 1.0f && (!Scoped || Surface.a <= 0.0f))

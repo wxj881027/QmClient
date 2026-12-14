@@ -38,10 +38,7 @@ protected:
 	void RecordingRows(CUIRect Content, float FrameDt, int MotionLevel, TLimit &&DrawLimit)
 	{
 		CSettingsContentLayoutFlow Flow(Content);
-		qm_recording_card::RenderRetentionRows(Flow, m_Metrics, g_Config,
-			[](int *, const char *, const char *, const CUIRect &) {}, std::forward<TLimit>(DrawLimit),
-			[&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, nullptr, Flow, Enabled, FrameDt, MotionLevel, m_Metrics.m_UiScale); },
-			[] {});
+		qm_recording_card::RenderRetentionRows(Flow, m_Metrics, g_Config, [](int *, const char *, const char *, const CUIRect &) {}, std::forward<TLimit>(DrawLimit), [&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, nullptr, Flow, Enabled, FrameDt, MotionLevel, m_Metrics.m_UiScale, UINT64_MAX, -1.0f, m_Metrics.m_LineSpacing); }, [] {});
 		qm_recording_card::RenderPersonalization(nullptr, Flow,
 			[&](float *pReveal) {
 				const bool Expanded = SettingsPersonalizationSectionEx(m_Personalization, Content, "deck:general-recording", m_Metrics, false, false,

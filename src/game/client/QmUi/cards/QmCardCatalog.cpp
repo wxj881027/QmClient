@@ -22,7 +22,7 @@ SettingsDependentRows SettingsDependentRows::Reveal(const char *pId, CMenus *pMe
 {
 	const auto *pRuntime = pMenus->GameClient()->UiRuntimeV2();
 	const SSettingsContentMetrics Metrics = pMenus->CurrentSettingsContentMetrics();
-	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, Metrics.m_UiScale, pRuntime->FrameClock().m_FrameId, ui_token::settings::SubRowIndent(Metrics.m_BodySize));
+	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, Metrics.m_UiScale, pRuntime->FrameClock().m_FrameId, ui_token::settings::SubRowIndent(Metrics.m_BodySize), Metrics.m_LineSpacing);
 }
 
 namespace qm_card_catalog

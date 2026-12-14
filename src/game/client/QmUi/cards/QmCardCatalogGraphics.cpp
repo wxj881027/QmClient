@@ -433,7 +433,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			if(const auto PerfRows = SettingsDependentRows::Reveal("graphics-perf-content", this, Flow, g_Config.m_ClShowPerf != 0))
 			{
 				CUIRect Row;
-				if(Flow.Control("graphics-perf-mode", GraphicsMetrics.m_LineHeight, Row, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				if(Flow.Control("graphics-perf-mode", GraphicsMetrics.m_LineHeight, Row))
 				{
 					static CUi::SDropDownState s_PerfState;
 					static CScrollRegion s_PerfScroll;

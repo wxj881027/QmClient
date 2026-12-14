@@ -221,6 +221,7 @@ public:
 	// 已由声明方自行预留行距的行：后续对该行的间距只按较大者合并，避免重复叠加成双倍空隙。
 	size_t m_MinimumSpacingRow = SIZE_MAX;
 	size_t m_LastGroup = SIZE_MAX;
+	float m_PendingGroupGap = 0.0f;
 	float m_SubRowSpacing = -1.0f;
 	int m_DependentIndentDepth = 0;
 	size_t m_AnonymousGroup = 0;
@@ -325,7 +326,11 @@ public:
 		Height = std::max(0.0f, Height);
 		if(Declaring())
 		{
-			Space(SpacingBefore);
+			if(m_pScope->m_SubRowSpacing >= 0.0f)
+				ReserveSpacing(m_pScope->m_SubRowSpacing);
+			else
+				Space(SpacingBefore);
+			FinishGroupSpacing();
 			m_pScope->m_pDeclarations->push_back({pId, {}, Height});
 			return false;
 		}
@@ -344,6 +349,7 @@ public:
 		float m_PreviousSpacing = -1.0f;
 		float m_Progress = 1.0f;
 		bool m_AddedDependentIndent = false;
+		size_t m_PrecedingRow = SIZE_MAX;
 		std::optional<CUIRect> m_Clip;
 	};
 
@@ -363,6 +369,11 @@ public:
 		if(Declaring())
 		{
 			auto &vRows = *m_pScope->m_pDeclarations;
+			if(SubRowSpacing >= 0.0f && !vRows.empty())
+			{
+				Reveal.m_PrecedingRow = LastSpacingRow();
+			}
+			FinishGroupSpacing();
 			if(SubRowSpacing >= 0.0f && Indent > 0.0f)
 			{
 				Reveal.m_AddedDependentIndent = m_pScope->m_DependentIndentDepth < 2;
@@ -400,7 +411,26 @@ public:
 		if(Declaring())
 		{
 			auto &vRows = *m_pScope->m_pDeclarations;
-			vRows[Reveal.m_Start].m_RevealEnd = vRows.size();
+			auto &Group = vRows[Reveal.m_Start];
+			Group.m_RevealEnd = vRows.size();
+			if(Reveal.m_PrecedingRow != SIZE_MAX && Reveal.m_Start + 1 < vRows.size())
+			{
+				// 父行已留的间距移到组后，组前间距随展开进度变化。卡尾不额外留白。
+				auto &Previous = vRows[Reveal.m_PrecedingRow];
+				const float Gap = m_pScope->m_SubRowSpacing;
+				Group.m_LeadingSpacing = Gap;
+				auto &Tail = vRows[LastSpacingRow()];
+				Group.m_Spacing = std::min(Gap, Tail.m_Spacing);
+				Tail.m_Spacing -= Group.m_Spacing;
+				if(Previous.m_RevealEnd != SIZE_MAX)
+				{
+					const float Reserved = std::min(Gap, Previous.m_Spacing);
+					Group.m_Spacing = std::max(Group.m_Spacing, Reserved);
+					Previous.m_Spacing -= Reserved;
+				}
+				m_pScope->m_PendingGroupGap = Gap;
+				m_pScope->m_MinimumSpacingRow = Reveal.m_Start;
+			}
 			m_pScope->m_LastGroup = Reveal.m_Start;
 			m_pScope->m_SubRowSpacing = Reveal.m_PreviousSpacing;
 			if(Reveal.m_AddedDependentIndent)
@@ -429,6 +459,22 @@ public:
 	void SpaceExact(float Height) { ApplySpacing(Height, false); }
 
 private:
+	size_t LastSpacingRow() const
+	{
+		const auto &vRows = *m_pScope->m_pDeclarations;
+		const size_t Last = m_pScope->m_LastGroup;
+		return Last < vRows.size() && vRows[Last].m_RevealEnd == vRows.size() ? Last : vRows.size() - 1;
+	}
+
+	void FinishGroupSpacing()
+	{
+		if(m_pScope->m_PendingGroupGap > 0.0f)
+		{
+			ReserveSpacing(m_pScope->m_PendingGroupGap);
+			m_pScope->m_PendingGroupGap = 0.0f;
+		}
+	}
+
 	void ApplySpacing(float Height, bool Reserve)
 	{
 		Height = std::max(0.0f, Height);
@@ -437,8 +483,7 @@ private:
 			auto &vRows = *m_pScope->m_pDeclarations;
 			if(vRows.empty())
 				return;
-			const size_t Last = m_pScope->m_LastGroup;
-			const size_t Index = Last < vRows.size() && vRows[Last].m_RevealEnd == vRows.size() ? Last : vRows.size() - 1;
+			const size_t Index = LastSpacingRow();
 			auto &Row = vRows[Index];
 			const bool Leading = Row.m_RevealEnd == SIZE_MAX;
 			float &Gap = Leading ? Row.m_LeadingSpacing : Row.m_Spacing;
@@ -461,6 +506,7 @@ public:
 	{
 		if(Declaring())
 		{
+			FinishGroupSpacing();
 			m_pScope->m_pDeclarations->push_back({pId, pText, MinimumHeight, FontSize, ControlIndent, 0.0f, true, true, TextLineSpacing, TextPadding});
 			return false;
 		}
@@ -475,6 +521,7 @@ public:
 	{
 		if(Declaring())
 		{
+			FinishGroupSpacing();
 			m_pScope->m_pDeclarations->push_back({pId, pText, std::max(FontSize, MinimumHeight), FontSize, Indent, RowSpacing(Spacing), true});
 			return;
 		}
@@ -503,6 +550,7 @@ public:
 		Declaration.m_TextColumns = true;
 		if(Declaring())
 		{
+			FinishGroupSpacing();
 			m_pScope->m_pDeclarations->push_back(std::move(Declaration));
 			return;
 		}
