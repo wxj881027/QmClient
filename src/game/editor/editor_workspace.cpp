@@ -359,6 +359,8 @@ void CEditor::RenderWorkspaceSidebar(CUIRect Tree, CUIRect View)
 			Label(this, Row(Tree), Localize("Moved ingame", "Editor"));
 	}
 
+	if(m_Mode != MODE_LAYERS && m_LayerPanelState.m_Search.IsActive())
+		Ui()->ReleaseActiveTextInput(&m_LayerPanelState.m_Search);
 	if(m_Mode == MODE_LAYERS)
 	{
 		Tree.HSplitBottom(SWATCHES + GAP, &Tree, nullptr);

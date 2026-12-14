@@ -696,10 +696,7 @@ void CEditor::DoMapEditor(CUIRect View)
 								{
 									if(vQuadSelected[QuadIndex] == Selected)
 									{
-										for(int CornerIndex = 0; CornerIndex < 4; CornerIndex++)
-										{
-											DrawQuadPointHandle(&pLayer->m_vQuads[QuadIndex], CornerIndex, Selected);
-										}
+										DrawQuadPointHandles(&pLayer->m_vQuads[QuadIndex], Selected);
 									}
 								}
 							}

@@ -1634,31 +1634,60 @@ void CEditor::DrawQuadPivotHandle(const CQuad *pQuad, bool Selected)
 	Graphics()->QuadsDraw(&QuadItem, 1);
 }
 
-void CEditor::DrawQuadPointHandle(const CQuad *pQuad, int PointIndex, bool Selected)
+void CEditor::DrawQuadPointHandles(const CQuad *pQuad, bool Selected)
 {
-	const void *pId = &pQuad->m_aPoints[PointIndex];
-	const vec2 Center = vec2(fx2f(pQuad->m_aPoints[PointIndex].x), fx2f(pQuad->m_aPoints[PointIndex].y));
-	const bool PointSelected = Selected && Map()->IsQuadCornerSelected(PointIndex);
-
-	// draw selection background
-	if(PointSelected)
+	int ActiveItemCorner = -1;
+	int HotItemCorner = -1;
+	for(int CornerIndex = 0; CornerIndex < 4; CornerIndex++)
 	{
-		Graphics()->SetColor(0, 0, 0, 1);
-		IGraphics::CQuadItem QuadItem(Center.x, Center.y, 7.0f * MapView()->MouseWorldScale(), 7.0f * MapView()->MouseWorldScale());
+		const void *pId = &pQuad->m_aPoints[CornerIndex];
+		if(Ui()->CheckActiveItem(pId))
+			ActiveItemCorner = CornerIndex;
+		else if(Ui()->HotItem() == pId)
+			HotItemCorner = CornerIndex;
+	}
+	const bool IsActive = (Selected && Map()->IsAnyQuadCornerSelected()) || ActiveItemCorner != -1 || HotItemCorner != -1;
+
+	// draw all quad points at once
+	if(!IsActive)
+	{
+		IGraphics::CQuadItem aQuadItems[4];
+		for(int CornerIndex = 0; CornerIndex < 4; CornerIndex++)
+		{
+			const vec2 Center = vec2(fx2f(pQuad->m_aPoints[CornerIndex].x), fx2f(pQuad->m_aPoints[CornerIndex].y));
+			aQuadItems[CornerIndex] = IGraphics::CQuadItem(Center.x, Center.y, 5.0f * MapView()->MouseWorldScale(), 5.0f * MapView()->MouseWorldScale());
+		}
+		Graphics()->SetColor(ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f));
+		Graphics()->QuadsDraw(aQuadItems, 4);
+		return;
+	}
+
+	// quad gets actively modified not just drawn
+	for(int CornerIndex = 0; CornerIndex < 4; CornerIndex++)
+	{
+		const vec2 Center = vec2(fx2f(pQuad->m_aPoints[CornerIndex].x), fx2f(pQuad->m_aPoints[CornerIndex].y));
+		const bool PointSelected = Selected && Map()->IsQuadCornerSelected(CornerIndex);
+
+		// draw selection background
+		if(PointSelected)
+		{
+			Graphics()->SetColor(0, 0, 0, 1);
+			IGraphics::CQuadItem QuadItem(Center.x, Center.y, 7.0f * MapView()->MouseWorldScale(), 7.0f * MapView()->MouseWorldScale());
+			Graphics()->QuadsDraw(&QuadItem, 1);
+		}
+
+		if(ActiveItemCorner == CornerIndex || HotItemCorner == CornerIndex)
+		{
+			Graphics()->SetColor(1, 1, 1, 1);
+		}
+		else
+		{
+			Graphics()->SetColor(PointSelected ? ColorRGBA(0.0f, 1.0f, 1.0f, 1.0f) : ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f));
+		}
+
+		IGraphics::CQuadItem QuadItem(Center.x, Center.y, 5.0f * MapView()->MouseWorldScale(), 5.0f * MapView()->MouseWorldScale());
 		Graphics()->QuadsDraw(&QuadItem, 1);
 	}
-
-	if(Ui()->CheckActiveItem(pId) || Ui()->HotItem() == pId)
-	{
-		Graphics()->SetColor(1, 1, 1, 1);
-	}
-	else
-	{
-		Graphics()->SetColor(PointSelected ? ColorRGBA(0.0f, 1.0f, 1.0f, 1.0f) : ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f));
-	}
-
-	IGraphics::CQuadItem QuadItem(Center.x, Center.y, 5.0f * MapView()->MouseWorldScale(), 5.0f * MapView()->MouseWorldScale());
-	Graphics()->QuadsDraw(&QuadItem, 1);
 }
 
 void CEditor::DoQuadPivotInteraction(int LayerIndex, const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int Index)
@@ -2599,6 +2628,82 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 	char aBuf[64];
 	SLayerPanelState &State = m_LayerPanelState;
 
+	const auto GroupName = [&](int g, char (&aName)[64]) {
+		const auto &Group = *Map()->m_vpGroups[g];
+		if(Group.m_aName[0])
+			str_format(aName, sizeof(aName), "%d   %s", g, Group.m_aName);
+		else
+			str_format(aName, sizeof(aName), Localize("Group %d", "Editor"), g);
+	};
+	const auto LayerName = [&](int g, int i, char (&aName)[64]) {
+		aName[0] = 0;
+		if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_aName[0])
+		{
+			str_copy(aName, Map()->m_vpGroups[g]->m_vpLayers[i]->m_aName);
+		}
+		else
+		{
+			if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_Type == LAYERTYPE_TILES)
+			{
+				std::shared_ptr<CLayerTiles> pTiles = std::static_pointer_cast<CLayerTiles>(Map()->m_vpGroups[g]->m_vpLayers[i]);
+				str_copy(aName, pTiles->m_Image >= 0 && (size_t)pTiles->m_Image < Map()->m_vpImages.size() ? Map()->m_vpImages[pTiles->m_Image]->m_aName : Localize("Tiles", "Editor"));
+			}
+			else if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_Type == LAYERTYPE_QUADS)
+			{
+				std::shared_ptr<CLayerQuads> pQuads = std::static_pointer_cast<CLayerQuads>(Map()->m_vpGroups[g]->m_vpLayers[i]);
+				str_copy(aName, pQuads->m_Image >= 0 && (size_t)pQuads->m_Image < Map()->m_vpImages.size() ? Map()->m_vpImages[pQuads->m_Image]->m_aName : Localize("Quads", "Editor"));
+			}
+			else if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_Type == LAYERTYPE_SOUNDS)
+			{
+				std::shared_ptr<CLayerSounds> pSounds = std::static_pointer_cast<CLayerSounds>(Map()->m_vpGroups[g]->m_vpLayers[i]);
+				str_copy(aName, pSounds->m_Sound >= 0 && (size_t)pSounds->m_Sound < Map()->m_vpSounds.size() ? Map()->m_vpSounds[pSounds->m_Sound]->m_aName : Localize("Sound", "Editor"));
+			}
+		}
+	};
+	if(LayersBox.h >= 3 * RowHeight)
+	{
+		CUIRect Search;
+		LayersBox.HSplitTop(RowHeight, &Search, &LayersBox);
+		LayersBox.HSplitTop(EditorWorkspace::GAP, nullptr, &LayersBox);
+		State.m_Search.SetEmptyText(Localize("Search groups and layers", "Editor"));
+		const bool Changed = DoClearableEditBox(&State.m_Search, &Search, 10.0f);
+		const bool Navigate = State.m_Search.IsActive() && !Ui()->IsPopupOpen() && m_Dialog == DIALOG_NONE;
+		const bool Previous = Navigate && Input()->KeyPress(KEY_UP);
+		const bool Next = Navigate && Input()->KeyPress(KEY_DOWN);
+		if((Changed || Previous || Next) && !State.m_Search.IsEmpty() && State.m_Operation == ELayerOperation::NONE)
+		{
+			const char *pQuery = State.m_Search.GetString();
+			const int Step = Previous ? -1 : 1;
+			const bool First = Changed || Map()->m_vSelectedLayers.empty();
+			int g = First ? 0 : Map()->m_SelectedGroup;
+			const int StartGroup = g;
+			for(; g >= 0 && g < (int)Map()->m_vpGroups.size(); g += Step)
+			{
+				auto &Group = *Map()->m_vpGroups[g];
+				GroupName(g, aBuf);
+				const bool GroupMatches = str_utf8_find_nocase(aBuf, pQuery) != nullptr;
+				int i = Previous ? (int)Group.m_vpLayers.size() - 1 : 0;
+				if(!First && g == StartGroup)
+					i = Map()->m_vSelectedLayers.front() + Step;
+				for(; i >= 0 && i < (int)Group.m_vpLayers.size(); i += Step)
+				{
+					LayerName(g, i, aBuf);
+					if(GroupMatches || str_utf8_find_nocase(aBuf, pQuery))
+					{
+						Group.m_Collapse = false;
+						Map()->SelectLayer(i, g);
+						State.m_ScrollToSelectionNext = true;
+						break;
+					}
+				}
+				if(i >= 0 && i < (int)Group.m_vpLayers.size())
+					break;
+			}
+		}
+	}
+	else if(State.m_Search.IsActive())
+		Ui()->ReleaseActiveTextInput(&State.m_Search);
+
 	CUIRect UnscrolledLayersBox = LayersBox;
 
 	CScrollRegion &ScrollRegion = Map()->m_EditorUiElements.m_LayersScrollRegion;
@@ -2759,11 +2864,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 			}
 
 			const auto &Group = *Map()->m_vpGroups[g];
-			if(Group.m_aName[0])
-				str_format(aBuf, sizeof(aBuf), "%d   %s", g, Group.m_aName);
-			else
-				str_format(aBuf, sizeof(aBuf), Localize("Group %d", "Editor"), g);
-
+			GroupName(g, aBuf);
 			CUIRect Fold;
 			Slot.VSplitLeft(EditorWorkspace::ROW, &Fold, &Slot);
 			if(DoButton_QmIcon(&Group.m_Collapse, Group.m_Collapse ? EQmIcon::CHEVRON_RIGHT : EQmIcon::CHEVRON_DOWN, Group.m_Collapse ? FONT_ICON_CHEVRON_RIGHT : FONT_ICON_CHEVRON_DOWN, 0, &Fold, BUTTONFLAG_LEFT, Localize("Expand or collapse the group.", "Editor"), IGraphics::CORNER_NONE))
@@ -2924,29 +3025,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 				}
 			}
 
-			if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_aName[0])
-			{
-				str_copy(aBuf, Map()->m_vpGroups[g]->m_vpLayers[i]->m_aName);
-			}
-			else
-			{
-				if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_Type == LAYERTYPE_TILES)
-				{
-					std::shared_ptr<CLayerTiles> pTiles = std::static_pointer_cast<CLayerTiles>(Map()->m_vpGroups[g]->m_vpLayers[i]);
-					str_copy(aBuf, pTiles->m_Image >= 0 && (size_t)pTiles->m_Image < Map()->m_vpImages.size() ? Map()->m_vpImages[pTiles->m_Image]->m_aName : Localize("Tiles", "Editor"));
-				}
-				else if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_Type == LAYERTYPE_QUADS)
-				{
-					std::shared_ptr<CLayerQuads> pQuads = std::static_pointer_cast<CLayerQuads>(Map()->m_vpGroups[g]->m_vpLayers[i]);
-					str_copy(aBuf, pQuads->m_Image >= 0 && (size_t)pQuads->m_Image < Map()->m_vpImages.size() ? Map()->m_vpImages[pQuads->m_Image]->m_aName : Localize("Quads", "Editor"));
-				}
-				else if(Map()->m_vpGroups[g]->m_vpLayers[i]->m_Type == LAYERTYPE_SOUNDS)
-				{
-					std::shared_ptr<CLayerSounds> pSounds = std::static_pointer_cast<CLayerSounds>(Map()->m_vpGroups[g]->m_vpLayers[i]);
-					str_copy(aBuf, pSounds->m_Sound >= 0 && (size_t)pSounds->m_Sound < Map()->m_vpSounds.size() ? Map()->m_vpSounds[pSounds->m_Sound]->m_aName : Localize("Sound", "Editor"));
-				}
-			}
-
+			LayerName(g, i, aBuf);
 			const CLayer &Layer = *Map()->m_vpGroups[g]->m_vpLayers[i];
 			char aDetail[128] = "";
 			if(Layer.m_Type == LAYERTYPE_TILES)
@@ -5590,6 +5669,8 @@ void CEditor::Reset(bool CreateDefault)
 	Map()->m_EnvelopeEvaluator.m_AnimateTime = 0;
 	Map()->m_EnvelopeEvaluator.m_Animate = false;
 
+	Ui()->ReleaseActiveTextInput(&m_LayerPanelState.m_Search);
+	m_LayerPanelState.m_Search.Clear();
 	m_LayerPanelState.Reset();
 	m_pColorPickerPopupActiveId = nullptr;
 	m_ColorPickerPopupContext.m_State = EEditState::NONE;
