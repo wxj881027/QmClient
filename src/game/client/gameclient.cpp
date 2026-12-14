@@ -5964,15 +5964,13 @@ void CGameClient::OnPredict()
 				}
 		}
 
-		if(!QmFinishRegularPredictionTick(m_PredictedWorld, m_RegularPredictedWorld, FinalTickRegular,
-			   [this](int EventTick) {
+		if(!QmFinishRegularPredictionTick(m_PredictedWorld, m_RegularPredictedWorld, FinalTickRegular, [this](int EventTick) {
 				   // 练习旁观时 OverridePredict 只推进分支并返回 false，本函数继续按
 				   // 服务器世界跑预测；这些事件属于主世界，Tee 已被隐藏，特效/枪声
 				   // 不能跟着漏出来。分支自己的事件由练习循环单独消费。
 				   if(m_FastPractice.Enabled())
 					   return;
-				   HandlePredictedEvents(EventTick);
-			   }, SaveRegularWorld))
+				   HandlePredictedEvents(EventTick); }, SaveRegularWorld))
 			return;
 		if(Tick == FinalTickRegular)
 		{
