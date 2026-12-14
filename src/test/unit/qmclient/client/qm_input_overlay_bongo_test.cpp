@@ -111,6 +111,57 @@ TEST(QmBongoTee, NewKeyTakesPriorityThenHandReturnsToHeldKey)
 	EXPECT_TRUE(Anim.ButtonVisible(0));
 }
 
+TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
+{
+	const auto A = KeyIndex(KEY_A);
+	ASSERT_LT(A, std::size(s_aKeycaps));
+	CBongoAnimation KeyboardOnly;
+	CBongoAnimation Combined;
+	CBongoAnimation::SInput Held;
+	Held.m_aKeys[A] = true;
+	const auto Aim = ResolveAim(vec2(40, -20), 100);
+	for(size_t Button : {0u, 1u, 0u, 1u})
+	{
+		// 每次轻点都跨过高亮的最短持续时间，按下和松开两端都不能带动身体。
+		for(int Frame = 0; Frame < 14; ++Frame)
+		{
+			auto Input = Held;
+			Input.m_aButtons[Button] = Frame == 0;
+			KeyboardOnly.Advance(Held, Aim, 0.01f, 2);
+			Combined.Advance(Input, Aim, 0.01f, 2);
+			EXPECT_EQ(Combined.BodyOffset(), KeyboardOnly.BodyOffset());
+			EXPECT_EQ(Combined.KeyboardHand(), KeyboardOnly.KeyboardHand());
+			EXPECT_TRUE(Combined.KeyVisible(A));
+			if(Frame == 0)
+			{
+				EXPECT_TRUE(Combined.ButtonVisible(Button));
+				EXPECT_NE(Combined.MouseHand(), KeyboardOnly.MouseHand());
+			}
+		}
+		EXPECT_FALSE(Combined.ButtonVisible(Button));
+	}
+}
+
+TEST(QmBongoTee, MouseClicksStillLeanTheBodyAfterTheLastKeyIsReleased)
+{
+	const auto D = KeyIndex(KEY_D);
+	ASSERT_LT(D, std::size(s_aKeycaps));
+	CBongoAnimation Anim;
+	CBongoAnimation::SInput Held;
+	Held.m_aKeys[D] = true;
+	const auto Aim = ResolveAim(vec2(0, 0), 100);
+	Anim.Advance(Held, Aim, 0.01f, 2);
+	for(int i = 0; i < 20; ++i)
+		Anim.Advance({}, Aim, 0.01f, 2);
+
+	auto Idle = Anim;
+	CBongoAnimation::SInput Click;
+	Click.m_aButtons[0] = true;
+	Idle.Advance({}, Aim, 0.01f, 2);
+	Anim.Advance(Click, Aim, 0.01f, 2);
+	EXPECT_LT(Anim.BodyOffset().x, Idle.BodyOffset().x);
+}
+
 TEST(QmBongoTee, RecordedRightClickLightsTheSameButtonAsTheLiveMouse)
 {
 	CBongoAnimation::SInput Frame;

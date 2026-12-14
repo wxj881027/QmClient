@@ -194,6 +194,15 @@ namespace QmInputOverlay::Bongo
 		bool WheelVisible() const { return m_WheelRemaining > 0.0f; }
 		float Bob() const { return std::sin(m_Time * 2.4f) * 2.9f; }
 
+		vec2 BodyOffset() const
+		{
+			// 键盘手落键期间，鼠标点击只影响鼠标手和按键高亮，避免身体随连点左右跳动。
+			const bool Typing = m_KeyboardIndex >= 0;
+			const bool MouseOnly = !Typing && m_ButtonIndex >= 0;
+			const float Lean = (KeyboardHand().x - HAND_REST.x) * 0.06f + Gaze().x * 5.0f - (MouseOnly ? 9.0f : 0.0f);
+			return vec2(Lean, Bob() + (Typing ? 5.0f : 0.0f));
+		}
+
 		void Advance(const SInput &Input, SAim Aim, float Dt, int Motion)
 		{
 			m_Time += Dt;
