@@ -93,6 +93,7 @@ void CPlayer::Reset()
 	m_LastTargetInit = false;
 	m_TuneZone = 0;
 	m_TuneZoneOld = m_TuneZone;
+	m_CharacterTuneZone = 0;
 	m_Halloween = false;
 	m_FirstPacket = true;
 
@@ -293,6 +294,9 @@ void CPlayer::Tick()
 	{
 		GameServer()->SendTuningParams(m_ClientId, m_TuneZone);
 	}
+
+	if(m_pCharacter && m_pCharacter->IsAlive())
+		m_CharacterTuneZone = GameServer()->Collision()->IsTune(GameServer()->Collision()->GetMapIndex(m_pCharacter->m_Pos));
 
 	if(m_OverrideEmoteReset >= 0 && m_OverrideEmoteReset <= Server()->Tick())
 	{

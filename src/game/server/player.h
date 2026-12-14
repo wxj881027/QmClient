@@ -74,6 +74,7 @@ public:
 	vec2 m_ViewPos;
 	int m_TuneZone;
 	int m_TuneZoneOld;
+	int m_CharacterTuneZone = 0;
 
 	// states if the client is chatting, accessing a menu etc.
 	int m_PlayerFlags;

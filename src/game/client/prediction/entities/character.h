@@ -151,6 +151,7 @@ public:
 	void ResetPrediction();
 	void SetTuneZone(int Zone);
 	int GetOverriddenTuneZone() const;
+	int CurrentTuneZone();
 	int GetPureTuneZone() const;
 
 	bool HammerHitDisabled() const { return m_Core.m_HammerHitDisabled; }

@@ -1760,6 +1760,13 @@ void CCharacter::SetTuneZone(int Zone)
 	m_LastTuneZoneTick = GameWorld()->GameTick();
 }
 
+int CCharacter::CurrentTuneZone()
+{
+	if(m_TuneZoneOverride != TuneZone::OVERRIDE_NONE)
+		return m_TuneZoneOverride;
+	return GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+}
+
 int CCharacter::GetOverriddenTuneZone() const
 {
 	return m_TuneZoneOverride == TuneZone::OVERRIDE_NONE ? m_TuneZone : m_TuneZoneOverride;
