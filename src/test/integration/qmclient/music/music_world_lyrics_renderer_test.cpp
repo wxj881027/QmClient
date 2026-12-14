@@ -61,6 +61,16 @@ namespace
 		}
 
 		CScreenRect m_LegacyDrawScreen{0, 0, 0, 0};
+		bool m_CapturePreview = false;
+		CScreenRect m_PreviewScreen{0, 0, 0, 0};
+
+		void MapScreen(float X0, float Y0, float X1, float Y1) override
+		{
+			CRealUiTestGraphics::MapScreen(X0, Y0, X1, Y1);
+			// 记录预览的投影。文字容器绘制时会临时平移屏幕来定位字形。
+			if(std::exchange(m_CapturePreview, false))
+				m_PreviewScreen = static_cast<const IGraphics &>(*this).GetScreen();
+		}
 
 		void QuadsDrawTL(const CQuadItem *pItems, int Num) override
 		{
@@ -196,11 +206,13 @@ TEST_F(MusicWorldLyricsRenderer, PreviewFollowsTheCardAndRestoresTheMenuProjecti
 	for(const float Top : {240.0f, 410.0f})
 	{
 		Rect.y = Top;
+		Device().m_CapturePreview = true;
 		Device().m_vLegacyDraws.clear();
 		Draw(QmMusicLyrics::EWorldLyricStyle::CLASSIC, false, Pass);
 		ExpectCallerState();
 		ASSERT_FALSE(Device().m_vLegacyDraws.empty());
-		const auto &Screen = Device().m_LegacyDrawScreen;
+		ASSERT_FALSE(Device().m_CapturePreview);
+		const auto &Screen = Device().m_PreviewScreen;
 		const vec2 Origin = vec2(100, 200) - Screen.m_TopLeft / Screen.Size() * vec2(800, 500);
 		EXPECT_NEAR(Origin.x, Rect.Center().x, 0.01f);
 		EXPECT_NEAR(Origin.y, Rect.Center().y, 0.01f);

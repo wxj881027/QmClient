@@ -54,6 +54,8 @@ jobs:
 
     - name: Prepare Linux
       uses: ./.github/actions/linux-deps
+      with:
+        extra: clang llvm
 
     - name: Setup Rust
       uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
@@ -96,10 +98,15 @@ jobs:
           --build-dir coverage-build \
           --profile-dir coverage-build/coverage \
           --output-dir coverage-report 2>&1 | tee coverage-report.log
-        bins=$(find coverage-build -maxdepth 1 -type f \( -name testrunner -o -name 'qm-*-tests' \) | sort)
+        objects=()
+        for bin in coverage-build/qm-*-tests; do
+          if [ -f "$bin" ]; then
+            objects+=(-object "$bin")
+          fi
+        done
         llvm-cov export -format=lcov \
           -instr-profile coverage-report/default.profdata \
-          $bins > coverage-report/coverage.lcov 2>&1 \
+          coverage-build/testrunner "${objects[@]}" > coverage-report/coverage.lcov \
           || echo "::warning::lcov 导出失败，仅保留 summary JSON/Markdown"
 
     - name: Upload coverage report
