@@ -294,6 +294,7 @@ public:
 	std::string m_EntityBgExportTempMap;
 	std::string m_EntityBgExportOutputPath;
 	bool m_EntityBgExportPreparing = false;
+	bool m_ExportFullDesign = false;
 	bool m_CollabSnapshotReady = false;
 	int m_CollabSnapshotRevision = 0;
 	bool IsCollabMapValid() const;

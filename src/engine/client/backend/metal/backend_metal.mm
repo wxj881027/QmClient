@@ -2379,7 +2379,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_MetalView = nullptr;
 			m_pLayer = nullptr;
 		}
-		if(m_pWindow != nullptr)
+		if(m_pWindow == nullptr)
+		{
+			// 离屏工具没有 SDL 尺寸事件，首次编码前就需要有效视口。
+			UpdateViewport(pCommand->m_Width, pCommand->m_Height, 0, 0, pCommand->m_Width, pCommand->m_Height);
+		}
+		else
 		{
 			m_MetalView = SDL_Metal_CreateView(pCommand->m_pWindow);
 			m_pLayer = m_MetalView != nullptr ? SDL_Metal_GetLayer(m_MetalView) : nullptr;
@@ -3723,7 +3728,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		id<MTLBuffer> PresentedReadback = nil;
 		size_t PresentedRowBytes = 0;
-		const bool HasDrawable = HasValidBackbufferContents();
+		const bool HasDrawable = m_pLayer != nullptr && HasValidBackbufferContents();
 		if(HasDrawable)
 		{
 			PresentedReadback = EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, PresentedRowBytes);

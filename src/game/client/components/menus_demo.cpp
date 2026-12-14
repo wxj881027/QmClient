@@ -3342,7 +3342,10 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 #endif
 	const float ExportWidth = NumExportable > 1 ? std::max(ButtonWidth, TextRender()->TextWidth(ui_token::font::SMALL, aBatchLabel) + ui_token::spacing::LG) : ButtonWidth;
 	const bool CanDownloadRankDemo = !BrowsingScreenshots && HasSingleSelection && pSelectedItem->IsDemoFile() && pSelectedItem->m_InfosLoaded && pSelectedItem->m_Valid && pSelectedItem->m_Info.m_aMapName[0] != '\0';
-	int NumRightButtons = 0;
+	const auto CanViewOnline = [this, BrowsingScreenshots](const CDemoItem *pItem) {
+		return Client()->State() == IClient::STATE_ONLINE && !BrowsingScreenshots && pItem && !pItem->m_IsDir && pItem->IsDemoFile();
+	};
+	int NumRightButtons = CanViewOnline(pSelectedItem) ? 1 : 0;
 	if(NumSelectedDeletable > 0)
 		NumRightButtons++;
 	if(m_aCurrentDemoFolder[0] != '\0' && HasSingleSelection && IsDemoItemDeletable(*pSelectedItem))
@@ -3509,6 +3512,25 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 #if defined(CONF_VIDEORECORDER)
 	RenderPose = !BrowsingScreenshots && pSelectedItem && !pSelectedItem->m_IsDir && pSelectedItem->IsPoseFile();
 #endif
+	if(CanViewOnline(pSelectedItem))
+	{
+		CUIRect ViewButton;
+		RightGroup.VSplitRight(ButtonWidth, &RightGroup, &ViewButton);
+		if(RightGroup.w > TightSpacing)
+			RightGroup.VSplitRight(TightSpacing, &RightGroup, nullptr);
+		static CButtonContainer s_ViewButton;
+		auto &Viewer = GameClient()->m_RankGhost;
+		SetIconMode(true);
+		const bool Clicked = DoButton_Menu_QmIcon(&s_ViewButton, EQmIcon::EYE, FONT_ICON_EYE, Viewer.IsBusy() ? -1 : 0, &ViewButton);
+		SetIconMode(false);
+		GameClient()->m_Tooltips.DoToolTip(&s_ViewButton, &ViewButton, Viewer.IsBusy() ? Localize("Rank ghost: another task is already running") : Localize("View replay"));
+		if(Clicked && !Viewer.IsBusy())
+		{
+			const std::string Path = std::string(m_aCurrentDemoFolder) + "/" + pSelectedItem->m_aFilename;
+			Viewer.ImportDemo(Path.c_str(), pSelectedItem->m_StorageType);
+			return;
+		}
+	}
 	const bool CanDownloadRankDemoNow = !BrowsingScreenshots && HasSingleSelection && pSelectedItem != nullptr && pSelectedItem->IsDemoFile() && pSelectedItem->m_InfosLoaded && pSelectedItem->m_Valid && pSelectedItem->m_Info.m_aMapName[0] != '\0';
 	if(CanDownloadRankDemoNow)
 	{

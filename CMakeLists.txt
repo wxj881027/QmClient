@@ -4713,6 +4713,7 @@ if(CLIENT)
     envelope_manager.h
     map_preview_common.cpp
     map_preview_common.h
+    map_preview_camera.h
     map_render_items.h
     map_load_task.h
     map_renderer.cpp

@@ -176,7 +176,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 	static int s_SaveButton = 0;
 	static int s_SaveAsButton = 0;
 	static int s_SaveCopyButton = 0;
-	static int s_ExportEntityBgButton = 0;
+	static int s_aExportButtons[2] = {};
 	static int s_OpenButton = 0;
 	static int s_OpenCurrentMapButton = 0;
 	static int s_AppendButton = 0;
@@ -243,18 +243,24 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 	}
 
 	// 未保存/已修改的地图会先写临时快照再渲染，因此只在已有导出任务时禁用。
-	const bool CanExportEntityBg = !pEditor->EntityBgExportBusy();
-	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
-	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_ExportEntityBgButton, Localize("Export background", "Editor"), CanExportEntityBg ? 0 : -1, &Slot, BUTTONFLAG_LEFT,
-		   CanExportEntityBg ? Localize("Render the background layers of the current map to an image.", "Editor") : Localize("An entity background export is already running.", "Editor"), ui_token::font::BODY))
+	const bool CanExport = !pEditor->EntityBgExportBusy();
+	for(bool FullDesign : {false, true})
 	{
+		View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+		View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+		const char *pLabel = FullDesign ? Localize("Render map", "Editor") : Localize("Export background", "Editor");
+		const char *pTip = FullDesign ? Localize("Render the entire map design to a PNG image.", "Editor") : Localize("Render the background layers of the current map to an image.", "Editor");
+		if(!pEditor->DoButton_MenuItem(&s_aExportButtons[FullDesign], pLabel, CanExport ? 0 : -1, &Slot, BUTTONFLAG_LEFT,
+			   CanExport ? pTip : Localize("An entity background export is already running.", "Editor"), ui_token::font::BODY) ||
+			!CanExport)
+			continue;
 		char aDefaultName[IO_MAX_PATH_LENGTH];
 		fs_split_file_extension(fs_filename(pEditor->Map()->m_aFilename), aDefaultName, sizeof(aDefaultName));
 		if(aDefaultName[0] == '\0')
 			str_copy(aDefaultName, "map");
-		str_append(aDefaultName, "-entity-bg");
-		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_SAVE, CFileBrowser::EFileType::IMAGE, Localize("Export entity background", "Editor"), Localize("Export", "Editor"), "maps", aDefaultName, CallbackExportEntityBg, pEditor);
+		str_append(aDefaultName, FullDesign ? "-map" : "-entity-bg");
+		pEditor->m_ExportFullDesign = FullDesign;
+		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_SAVE, CFileBrowser::EFileType::IMAGE, FullDesign ? pLabel : Localize("Export entity background", "Editor"), Localize("Export", "Editor"), "maps", aDefaultName, CallbackExportEntityBg, pEditor);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 

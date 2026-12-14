@@ -845,6 +845,12 @@ namespace
 	static void ProcessAssetsResourcePreviewJobs(CGameClient *pGameClient, CUi *pUi, IStorage *pStorage, IGraphics *pGraphics,
 		SResourcePreviewTelemetry &ResourcePreviewTelemetry, SResourcePreviewUploadBudget &UploadBudget)
 	{
+		static uint64_t s_Settings = QmEntityBgPreviewSettings();
+		if(s_Settings != QmEntityBgPreviewSettings())
+		{
+			s_Settings = QmEntityBgPreviewSettings();
+			InvalidateAssetsResourcePreviewScope(ASSETS_TAB_ENTITY_BG, pGraphics);
+		}
 		for(auto It = m_vEntityBgPreviewJobs.begin(); It != m_vEntityBgPreviewJobs.end();)
 		{
 			const std::shared_ptr<CSettingsResourcePreviewJob> &pJob = It->second;

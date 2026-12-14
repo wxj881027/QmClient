@@ -227,11 +227,11 @@ struct CRankGhost::SDemoImport
 	int64_t m_Remaining = 0;
 	std::string m_Directory;
 
-	bool Prepare(IStorage &Storage, const char *pFilename)
+	bool Prepare(IStorage &Storage, const char *pFilename, int StorageType)
 	{
 		if(!pFilename || !str_endswith_nocase(pFilename, ".demo") || str_length(pFilename) >= IO_MAX_PATH_LENGTH)
 			return false;
-		m_pSource.reset(Storage.OpenFile(pFilename, IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE));
+		m_pSource.reset(Storage.OpenFile(pFilename, IOFLAG_READ, StorageType));
 		if(!m_pSource)
 			return false;
 		m_Remaining = io_length(m_pSource.get());
@@ -291,7 +291,7 @@ private:
 	IStorage *m_pStorage = nullptr;
 };
 
-void CRankGhost::ImportDemo(const char *pFilename)
+void CRankGhost::ImportDemo(const char *pFilename, int StorageType)
 {
 	if(IsBusy() || m_UnloadPending || m_RetryLoadPending)
 	{
@@ -304,7 +304,7 @@ void CRankGhost::ImportDemo(const char *pFilename)
 		return;
 	}
 	auto pImport = std::make_unique<SDemoImport>();
-	if(!pImport->Prepare(*Storage(), pFilename))
+	if(!pImport->Prepare(*Storage(), pFilename, StorageType))
 	{
 		char aError[IO_MAX_PATH_LENGTH + 128];
 		str_format(aError, sizeof(aError), Localize("Failed to open file '%s'.", "Editor"), pFilename);
@@ -410,7 +410,7 @@ void CRankGhost::Fail(const char *pMessage)
 	// 只有确实有待执行目标时才提示：后台清单预热沿用了上一次请求的模式，不能弹给玩家。
 	const bool UserFacingDownload = m_PendingMode == EPendingMode::DEMO_ONLY &&
 					(!m_PendingMap.empty() || !m_PendingDemo.empty());
-	if(UserFacingDownload && pMessage != nullptr)
+	if((UserFacingDownload || m_pImport) && pMessage != nullptr)
 		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
 	// 任务失败后不应再自动进入查看模式
 	m_PendingView = false;

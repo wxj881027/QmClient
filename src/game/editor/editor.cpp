@@ -4871,7 +4871,7 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 		float m_ContentHeight;
 	};
 	const SMenu aMenus[] = {
-		{Localize("File", "Editor"), nullptr, PopupMenuFile, 60.0f, 200.0f, RowsHeight(11, 5)},
+		{Localize("File", "Editor"), nullptr, PopupMenuFile, 60.0f, 200.0f, RowsHeight(12, 5)},
 		{Localize("Tools", "Editor"), nullptr, PopupMenuTools, 60.0f, 240.0f, RowsHeight(5)},
 		{Localize("Settings", "Editor"), nullptr, PopupMenuSettings, 60.0f, 300.0f, RowsHeight(10)},
 		{Localize("Collaboration", "Editor"), Localize("Create or join an editor collaboration room for up to 4 people.", "Editor"), PopupCollab, 84.0f, 380.0f, COLLAB_HEIGHT},
@@ -6164,7 +6164,7 @@ void CEditor::CreateEntityBgExportJob(const char *pMapPath, const char *pOutputP
 	try
 	{
 		m_pEntityBgExportJob = std::make_unique<CQmEditorEntityBgExportJob>(pMapPath, pOutputPath,
-			Storage(), Engine(), Graphics(), pGameClient, Ui());
+			Storage(), Engine(), Graphics(), pGameClient, Ui(), m_ExportFullDesign ? RENDERTYPE_FULL_DESIGN : RENDERTYPE_BACKGROUND_FORCE);
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -6217,9 +6217,9 @@ void CEditor::UpdateEntityBgExport()
 		str_copy(aOutputPath, aCompletePath);
 
 	if(Failed)
-		ShowFileDialogError(Localize("Failed to export the entity background image to '%s'.", "Editor"), aOutputPath);
+		ShowFileDialogError(Localize("Failed to write PNG export."));
 	else
-		ShowMessage(Localize("Entity background image exported to '%s'.", "Editor"), aOutputPath);
+		ShowMessage(Localize("Exported to %s"), aOutputPath);
 }
 
 bool CEditor::Save(const char *pFilename)

@@ -167,6 +167,7 @@ public:
 	// 快速练习 /pg 保存的影子组：加载组内所有轨 + events.qmevt，进入同一套查看模式。
 	// 没有源 demo（练习是客户端分叉世界），播放效果与 Rank 1 完全一致。
 	bool ViewPracticeGroup(const char *pGroupDir);
+	void ImportDemo(const char *pFilename, int StorageType = IStorage::TYPE_ALL_OR_ABSOLUTE);
 	bool ViewGhostFile(const char *pFilename);
 	bool IsViewModeActive() const;
 	IDemoPlayer *ViewPlayer() { return &m_ViewPlayer; }
@@ -278,7 +279,6 @@ private:
 	struct SDemoImport;
 	std::unique_ptr<SDemoImport> m_pImport;
 	std::unique_ptr<SDemoImport> m_pLoadedImport;
-	void ImportDemo(const char *pFilename);
 	void UpdateImport();
 
 	static constexpr const char *MANIFEST_URL = "https://ddnet.org/watch/watchable.jsonl";

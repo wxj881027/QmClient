@@ -652,11 +652,8 @@ void CRenderLayerTile::Render(const CRenderLayerParams &Params)
 
 bool CRenderLayerTile::DoRender(const CRenderLayerParams &Params)
 {
-	// 实体背景默认不画图块层，避免把墙体当成背景。预览图始终只保留背景
-	// 美术层（四边形等），不跟随玩家的“显示背景地图图块层”开关，否则同一
-	// 张缩略图会混入墙体/前景图块。
-	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE &&
-		(Params.m_PreviewOnly || !g_Config.m_ClBackgroundShowTilesLayers))
+	// 资源缩略图、编辑器背景导出和游戏内应用 .map 共用图层开关。
+	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE && !g_Config.m_ClBackgroundShowTilesLayers)
 		return false;
 
 	// skip rendering anything but entities if we only want to render entities
@@ -664,7 +661,7 @@ bool CRenderLayerTile::DoRender(const CRenderLayerParams &Params)
 		return false;
 
 	// skip rendering if detail layers if not wanted
-	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && !Params.m_PreviewOnly) // detail but no details
+	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && (!Params.m_PreviewOnly || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)) // detail but no details
 		return false;
 	return true;
 }
@@ -1696,13 +1693,13 @@ bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)
 		return false;
 
 	// skip rendering if detail layers if not wanted
-	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && !Params.m_PreviewOnly) // detail but no details
+	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && (!Params.m_PreviewOnly || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)) // detail but no details
 		return false;
 
 	// this option only deactivates quads in the background
 	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)
 	{
-		if(!g_Config.m_ClShowQuads && !Params.m_PreviewOnly)
+		if(!g_Config.m_ClShowQuads && (!Params.m_PreviewOnly || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE))
 			return false;
 	}
 
