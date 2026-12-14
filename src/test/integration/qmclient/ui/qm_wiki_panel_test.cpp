@@ -231,10 +231,8 @@ TEST_F(QmWikiPanel, LongTablesKeepFullScrollHeightAndDrawOnlyVisibleRows)
 		CScrollRegionParams Params;
 		Params.m_ScrollbarOverlay = true;
 		CUIRect View{0.0f, 0.0f, 300.0f, 70.0f};
-		vec2 Offset;
-		Scroll.Begin(&View, &Offset, &Params);
-		CUIRect Body = *Scroll.ClipRect();
-		Body.y += Offset.y;
+		Scroll.Begin(&View, &Params);
+		CUIRect Body = View;
 		qm_wiki_markdown::CTableLayoutCache Cache;
 		const float Height = qm_wiki_markdown::RenderBlocks(MakeContext(), Document.Blocks(), Body, {}, &Scroll, nullptr, -1, &Cache);
 		const size_t DrawnRows = Cache.LastDrawnTableRows();

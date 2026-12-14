@@ -2460,7 +2460,6 @@ void CMenus::DoLaserPreview(const CUIRect *pRect, const ColorHSLA LaserOutlineCo
 			TeeRenderInfo.m_ColorBody = ColorRGBA(1, 1, 1);
 			TeeRenderInfo.m_ColorFeet = ColorRGBA(1, 1, 1);
 			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeRenderInfo, EMOTE_PAIN, vec2(1, 0), From);
-			GameClient()->m_Effects.FreezingFlakes(From, vec2(32, 32), 1.0f);
 			break;
 		}
 		default:
@@ -3398,9 +3397,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	static CScrollRegion s_StatisticsScrollRegion;
 	CScrollRegionParams StatisticsScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::MEDIUM);
 	StatisticsScrollParams.m_HideScrollbar = true;
-	vec2 StatisticsScrollOffset;
-	s_StatisticsScrollRegion.Begin(&Window, &StatisticsScrollOffset, &StatisticsScrollParams);
-	Window.y += StatisticsScrollOffset.y;
+	s_StatisticsScrollRegion.Begin(&Window, &StatisticsScrollParams);
 
 	// 页面标题由顶部导航页签承担，这里不再重复大标题，内容直接从卡片行开始。
 	CUIRect Content = Window;
@@ -6782,7 +6779,9 @@ CMenus::SSettingsScrollRegionFrame CMenus::BeginSettingsScrollRegion(CScrollRegi
 {
 	SSettingsScrollRegionFrame Frame;
 	Frame.m_PreviousOffsetY = PreviousOffsetY;
-	ScrollRegion.Begin(pView, &Frame.m_BeginOffset, &Params);
+	ScrollRegion.Begin(pView, &Params);
+	Frame.m_BeginOffset.y = ScrollRegion.ContentScrollOffsetY();
+	*pView = *ScrollRegion.ClipRect();
 	Frame.m_FinalOffsetY = Frame.m_BeginOffset.y;
 	return Frame;
 }

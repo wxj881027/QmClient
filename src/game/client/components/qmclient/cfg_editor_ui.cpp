@@ -1075,11 +1075,9 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		ScrollParams.m_ScrollbarSlide = ui_token::list::SCROLLBAR_SLIDE;
 		ScrollParams.m_ScrollbarTrackInset = ui_token::radius::BASE;
 		ScrollParams.m_WheelOwnerPriority = EUiWheelOwnerPriority::PAGE;
-		vec2 ScrollOffset;
-		s_TreeScroll.Begin(&RailBody, &ScrollOffset, &ScrollParams);
+		s_TreeScroll.Begin(&RailBody, &ScrollParams);
 
 		CUIRect RailList = RailBody;
-		RailList.y += ScrollOffset.y;
 		RailList.w = std::max(1.0f, RailList.w - ui_token::list::OverlayRailReserve());
 
 		float RowY = RailList.y;
@@ -1643,19 +1641,19 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	}
 
 	CUIRect EditorView = Editor;
-	vec2 EditorScrollOffset;
 	CScrollRegionParams EditorScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::SMALL, Scale);
 	EditorScrollParams.m_ScrollbarOverlay = true;
 	EditorScrollParams.m_ScrollbarRevealSec = ui_token::list::SCROLLBAR_FADE.m_DurationSec;
 	EditorScrollParams.m_ScrollbarSlide = ui_token::list::SCROLLBAR_SLIDE;
 	EditorScrollParams.m_ScrollbarTrackInset = ui_token::radius::BASE;
 	EditorScrollParams.m_WheelOwnerPriority = EUiWheelOwnerPriority::COMPOSITE_CONTROL;
-	State.m_EditorScroll.Begin(&EditorView, &EditorScrollOffset, &EditorScrollParams);
+	State.m_EditorScroll.Begin(&EditorView, &EditorScrollParams);
+	const float EditorScrollOffsetY = State.m_EditorScroll.ContentScrollOffsetY();
 	State.m_EditorScroll.SetContentHeightForNextFrame(State.m_CachedContentHeight);
-	const float ManagedScrollY = -EditorScrollOffset.y;
+	const float ManagedScrollY = -EditorScrollOffsetY;
 	State.m_Editor.SetScrollOffsetY(ManagedScrollY);
 	State.m_Editor.SetScrollOffsetYChange(0.0f);
-	CUIRect DocumentRect{EditRect.x, TextOriginY + EditorScrollOffset.y, EditRect.w, State.m_CachedContentHeight};
+	CUIRect DocumentRect{EditRect.x, TextOriginY + EditorScrollOffsetY, EditRect.w, State.m_CachedContentHeight};
 	State.m_EditorScroll.AddRect(DocumentRect);
 
 	size_t CaretLine = 1;
@@ -1804,11 +1802,10 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		Ui()->DoLabel(&RailHeader, Localize("This cfg runs"), Metrics.m_SmallSize, TEXTALIGN_ML, RailProps);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 
-		vec2 ScrollOffset;
 		CScrollRegionParams ScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::SMALL, Scale);
-		State.m_ExecScroll.Begin(&RailList, &ScrollOffset, &ScrollParams);
+		State.m_ExecScroll.Begin(&RailList, &ScrollParams);
 		std::string OpenPath;
-		float RowY = RailList.y + ScrollOffset.y;
+		float RowY = RailList.y;
 		State.m_vIssueButtons.resize(State.m_vIssues.size());
 		for(size_t Index = 0; Index < State.m_vIssues.size(); ++Index)
 		{

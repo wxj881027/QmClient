@@ -179,9 +179,7 @@ void CEditorDrawingTools::RenderRail(CEditor *pEditor, CUIRect Panel)
 	Params.m_ScrollbarThickness = GAP;
 	Params.m_ScrollbarMargin = 0;
 	Params.m_ScrollUnit = TAB * 2;
-	vec2 Offset;
-	m_RailScroll.Begin(&Panel, &Offset, &Params);
-	Panel.y += Offset.y;
+	m_RailScroll.Begin(&Panel, &Params);
 	static int s_aIds[std::size(aTools) + 1];
 	for(size_t i = 0; i <= std::size(aTools); ++i)
 	{
@@ -313,13 +311,11 @@ float CEditorDrawingTools::OptionsHeight() const
 void CEditorDrawingTools::RenderPanel(CEditor *pEditor, CUIRect Panel)
 {
 	CUIRect Strip{};
-	vec2 Offset(0.0f, 0.0f);
 	CScrollRegionParams Params;
 	Params.m_ScrollbarThickness = GAP;
 	Params.m_ScrollbarMargin = GAP / 2;
 	Params.m_ScrollUnit = 3 * ROW;
-	m_PanelScroll.Begin(&Panel, &Offset, &Params);
-	Panel.y += Offset.y;
+	m_PanelScroll.Begin(&Panel, &Params);
 	const auto Next = [&](float Height = ROW) {
 		const CUIRect Rect = Row(Panel, Height);
 		m_PanelScroll.AddRect(Rect);

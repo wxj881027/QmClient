@@ -109,7 +109,7 @@ namespace qm_card_catalog
 					CheckBox(Flow, "appearance-client-ids-separate-line", Localize("Show client IDs on a separate line"), &g_Config.m_ClNamePlatesIdsSeparateLine);
 					if(const auto ClientIdsSizeRevealScope = SettingsDependentRows::Reveal("client-ids-size", pMenus, Flow, g_Config.m_ClNamePlatesIdsSeparateLine))
 					{
-						NumericField(Flow, "appearance-client-ids-size", Localize("Client IDs size"), &g_Config.m_ClNamePlatesIdsSize, -50, 100);
+						NumericField(Flow, "appearance-client-ids-size", Localize("Client IDs size"), &g_Config.m_ClNamePlatesIdsSize, ConfigLimits::ClNamePlatesIdsSize.m_Min, ConfigLimits::ClNamePlatesIdsSize.m_Max);
 					}
 				}
 			};

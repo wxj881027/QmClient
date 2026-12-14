@@ -346,9 +346,7 @@ namespace
 			Params.m_ScrollbarMargin = ui_token::list::SCROLLBAR_MARGIN;
 			Params.m_ScrollbarRevealSec = ui_token::list::SCROLLBAR_FADE.m_DurationSec;
 			Params.m_ScrollbarSlide = ui_token::list::SCROLLBAR_SLIDE;
-			vec2 Offset;
-			Scroll.Begin(&View, &Offset, &Params);
-			View.y += Offset.y;
+			Scroll.Begin(&View, &Params);
 			View.h = ContentHeight;
 			Scroll.AddRect(View);
 		}

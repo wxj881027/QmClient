@@ -2421,11 +2421,11 @@ void CGameClient::OnReset()
 	m_MultiViewPersonalZoom = 0.0f;
 	m_MultiViewActivated = false;
 	m_MultiViewTeam = 0;
-	m_MultiView.m_Solo = false;
+	m_MultiView.m_OnlyOnePlayer = false;
 	m_MultiView.m_IsInit = false;
 	m_MultiView.m_Teleported = false;
 	m_MultiView.m_OldPos = vec2(0.0f, 0.0f);
-	m_MultiView.m_OldPersonalZoom = 0;
+	m_MultiView.m_OldPersonalZoom = 0.0f;
 	m_MultiView.m_SecondChance = 0.0f;
 	m_MultiView.m_OldCameraDistance = 0.0f;
 	std::fill(std::begin(m_MultiView.m_aLastFreeze), std::end(m_MultiView.m_aLastFreeze), 0.0f);
@@ -3473,9 +3473,10 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 			m_GameWorld.ReleaseHooked(pMsg->m_Victim);
 		}
 
-		// if we are spectating a static id set (team 0) and somebody killed, and its not a guy in solo, we remove them from the list
-		// never remove players from the list if it is a pvp server
-		if(IsMultiViewIdSet() && m_MultiViewTeam == 0 && m_aMultiViewId[pMsg->m_Victim] && !m_aClients[pMsg->m_Victim].m_Spec && !m_MultiView.m_Solo && !m_GameInfo.m_Pvp)
+		// 单人服与对战服的死亡不改变多视图名单。
+		const bool SoloServer = g_Config.m_SvSoloServer || g_Config.m_SvTeam == SV_TEAM_FORCED_SOLO;
+		if(!SoloServer && !m_GameInfo.m_Pvp && IsMultiViewIdSet() && m_MultiViewTeam == 0 &&
+			m_aMultiViewId[pMsg->m_Victim] && !m_aClients[pMsg->m_Victim].m_Spec && !m_MultiView.m_OnlyOnePlayer)
 		{
 			m_aMultiViewId[pMsg->m_Victim] = false;
 

@@ -367,7 +367,6 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	}
 
 	// setup the scrollbar
-	vec2 ScrollOffset = vec2(0.0f, 0.0f);
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = m_ScrollProfile;
 	ScrollRequest.m_RowExtent = m_ListBoxRowHeight + m_AutoSpacing;
@@ -418,8 +417,7 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 		m_RowReserveRight = ReserveRightWhenOverflowing ? StepRowReserveRight(Target) : Target;
 	}
 	m_ScrollRegion.SetContentHeightForNextFrame(ContentHeight);
-	m_ScrollRegion.Begin(&m_ListBoxView, &ScrollOffset, &ScrollParams);
-	m_ListBoxView.y += ScrollOffset.y;
+	m_ScrollRegion.Begin(&m_ListBoxView, &ScrollParams);
 	// 多列胶囊网格：轨道压在内容上，整块列表体右侧让出同一列（不是每格各收，
 	// 否则格子宽窄不一）；只在实际溢出、轨道可见时收，没有滚动条时不多缩一列。
 	if(m_CapsuleRows && m_ListBoxItemsPerRow > 1 && ContentHeight > maximum(0.0f, m_ListBoxView.h) + 0.5f)

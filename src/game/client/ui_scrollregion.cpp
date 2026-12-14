@@ -75,7 +75,7 @@ void CScrollRegion::ClampBackgroundScrollOffset()
 		m_ScrollState.SetOffset(Offset, ScrollMetrics(), ScrollConfig());
 }
 
-void CScrollRegion::Begin(CUIRect *pClipRect, vec2 *pOutOffset, const CScrollRegionParams *pParams)
+void CScrollRegion::Begin(CUIRect *pClipRect, const CScrollRegionParams *pParams)
 {
 	m_WheelConsumedThisFrame = false;
 	// 上一帧没有绘制（切页、关闭面板后重开）才算重新出现；连续渲染不重复滚动，
@@ -129,7 +129,9 @@ void CScrollRegion::Begin(CUIRect *pClipRect, vec2 *pOutOffset, const CScrollReg
 		}
 	}
 	m_ContentSize = 0.0f;
-	*pOutOffset = ContentScrollOffset();
+	const vec2 Offset = ContentScrollOffset();
+	pClipRect->x += Offset.x;
+	pClipRect->y += Offset.y;
 }
 
 void CScrollRegion::End()

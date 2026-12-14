@@ -241,10 +241,8 @@ void CEditor::RenderTileLibrary(CUIRect Area, const std::shared_ptr<CLayerTiles>
 		Params.m_SliderColorHover = Style::SECONDARY;
 		Params.m_ScrollbarMargin = 0;
 		Params.m_ScrollUnit = 4 * ROW;
-		vec2 Offset;
 		const CUIRect Clip = Area;
-		State.m_LibraryScroll.Begin(&Area, &Offset, &Params);
-		Area.y += Offset.y;
+		State.m_LibraryScroll.Begin(&Area, &Params);
 		const char *pSearch = State.m_Search.GetString();
 		if(*pSearch == '#')
 			pSearch++;

@@ -497,13 +497,10 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 	}
 	CScrollRegionParams ScrollParams = QmSettingsScrollRegionParams(1.0f);
 	ScrollParams.m_pSliderThemeColor = &PanelTheme.m_Accent;
-	vec2 ScrollOffset;
 	CUIRect ScrollArea = Inner;
-	s_ScrollRegion.Begin(&ScrollArea, &ScrollOffset, &ScrollParams);
+	s_ScrollRegion.Begin(&ScrollArea, &ScrollParams);
 
 	CUIRect Content = ScrollArea;
-	Content.x += ScrollOffset.x;
-	Content.y += ScrollOffset.y;
 
 	// 中心服广播有内容时优先显示受限 Markdown；没有广播时保留本地静态新功能列表。
 	if(QmClient.HasQmMarkdownBroadcast())
@@ -911,10 +908,7 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	// 滑块显式使用面板主题强调色，避免弹窗表面对比不足时回落成前景白。
 	CScrollRegionParams ScrollParams = QmSettingsScrollRegionParams(1.0f);
 	ScrollParams.m_pSliderThemeColor = &PanelTheme.m_Accent;
-	vec2 ScrollOffset;
-	s_ScrollRegion.Begin(&Content, &ScrollOffset, &ScrollParams);
-	Content.x += ScrollOffset.x;
-	Content.y += ScrollOffset.y;
+	s_ScrollRegion.Begin(&Content, &ScrollParams);
 	const auto Label = [&](const CUIRect &Rect, const char *pText, float FontSize, int Alignment, float LineSpacing = 0.0f) {
 		if(!s_ScrollRegion.AddRect(Rect))
 			return;

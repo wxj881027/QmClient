@@ -207,7 +207,7 @@ protected:
 	virtual bool InitTileData();
 	virtual void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngleRotate, unsigned int x, unsigned int y, int CurOverlay) const;
 	IGraphics::CTextureHandle GetTexture() const override { return m_TextureHandle; }
-	CTile *m_pTiles;
+	CTile *m_pTiles = nullptr;
 
 private:
 	IGraphics::CTextureHandle m_TextureHandle;
@@ -366,7 +366,7 @@ protected:
 	CMapLoadTask CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
 
 	std::vector<CQuadCluster> m_vQuadClusters;
-	CQuad *m_pQuads;
+	CQuad *m_pQuads = nullptr;
 
 private:
 	IGraphics::CTextureHandle m_TextureHandle;
@@ -565,7 +565,7 @@ private:
 	std::vector<CProceduralArrow> m_vProceduralArrows;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualForce;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualMaxSpeed;
-	CSpeedupTile *m_pSpeedupTiles;
+	CSpeedupTile *m_pSpeedupTiles = nullptr;
 };
 
 class CRenderLayerEntitySwitch final : public CRenderLayerEntityBase
@@ -590,7 +590,7 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
-	CSwitchTile *m_pSwitchTiles;
+	CSwitchTile *m_pSwitchTiles = nullptr;
 };
 
 class CRenderLayerEntityTune final : public CRenderLayerEntityBase
@@ -607,7 +607,7 @@ protected:
 	IGraphics::CTextureHandle GetTexture() const override;
 
 private:
-	CTuneTile *m_pTuneTiles;
+	CTuneTile *m_pTuneTiles = nullptr;
 	mutable CTuneColorMapper m_TuneColorMapper;
 };
 #endif

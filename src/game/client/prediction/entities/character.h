@@ -10,6 +10,7 @@
 #include <game/gamecore.h>
 #include <game/race_state.h>
 
+#include <bitset>
 #include <utility>
 
 enum
@@ -179,8 +180,7 @@ private:
 	void BindAntiPingInterferenceCallback();
 
 	// weapon info
-	int m_aHitObjects[MAX_CLIENTS];
-	int m_NumObjectsHit;
+	std::bitset<MAX_CLIENTS> m_NinjaHitClients;
 
 	int m_LastWeapon;
 	int m_QueuedWeapon;

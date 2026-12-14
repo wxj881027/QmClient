@@ -7,6 +7,8 @@
 #include <game/server/entity.h>
 #include <game/server/save.h>
 
+#include <bitset>
+
 class CGameTeams;
 class CGameWorld;
 class IAntibot;
@@ -122,8 +124,7 @@ private:
 	int m_NeededFaketuning;
 
 	// weapon info
-	int m_aHitObjects[MAX_CLIENTS];
-	int m_NumObjectsHit;
+	std::bitset<MAX_CLIENTS> m_NinjaHitClients;
 
 	int m_LastWeapon;
 	int m_QueuedWeapon;

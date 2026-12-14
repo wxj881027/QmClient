@@ -60,8 +60,8 @@ namespace
 			Params.m_pWheelOwnerId = &Id;
 			Params.m_WheelOwnerPreRegistered = true;
 			m_Ui.RegisterWheelOwner(&Id, EUiWheelOwnerPriority::POPUP, View, Active && m_ContentHeight > View.h);
-			Region.Begin(&View, &Offset, &Params);
-			View.y += Offset.y;
+			Region.Begin(&View, &Params);
+			Offset = vec2(View.x - Region.ClipRect()->x, View.y - Region.ClipRect()->y);
 			View.h = m_ContentHeight;
 			Region.AddRect(View);
 			Region.End();
@@ -80,9 +80,8 @@ namespace
 			if(Premeasure)
 				m_ParentScroll.SetContentHeightForNextFrame(ContentExtent);
 			vec2 Offset;
-			m_ParentScroll.Begin(&View, &Offset, &Params);
-			View.x += Offset.x;
-			View.y += Offset.y;
+			m_ParentScroll.Begin(&View, &Params);
+			Offset = vec2(View.x - m_ParentScroll.ClipRect()->x, View.y - m_ParentScroll.ClipRect()->y);
 			if(Params.m_ScrollHorizontal)
 				View.w = ContentExtent;
 			else

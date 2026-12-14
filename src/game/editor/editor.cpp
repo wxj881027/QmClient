@@ -524,9 +524,7 @@ void CEditor::DoMapTabs(CUIRect MapTabs)
 	ScrollParams.m_ScrollbarNoOuterMargin = true;
 	ScrollParams.m_ScrollUnit = 140.0f;
 	ScrollParams.m_ScrollHorizontal = true;
-	vec2 ScrollOffset(0.0f, 0.0f);
-	m_MapTabsScrollRegion.Begin(&MapTabs, &ScrollOffset, &ScrollParams);
-	MapTabs.x += ScrollOffset.x;
+	m_MapTabsScrollRegion.Begin(&MapTabs, &ScrollParams);
 
 	const float TabMax = std::clamp(MapTabs.w / (m_vpMaps.size() == 2 ? 2.0f : 1.0f) - 18.0f, 44.0f, 120.0f);
 	std::optional<size_t> CloseIndex;
@@ -2601,13 +2599,11 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 	CUIRect UnscrolledLayersBox = LayersBox;
 
 	CScrollRegion &ScrollRegion = Map()->m_EditorUiElements.m_LayersScrollRegion;
-	vec2 ScrollOffset(0.0f, 0.0f);
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollbarThickness = 10.0f;
 	ScrollParams.m_ScrollbarMargin = 3.0f;
 	ScrollParams.m_ScrollUnit = RowHeight * 5.0f;
-	ScrollRegion.Begin(&LayersBox, &ScrollOffset, &ScrollParams);
-	LayersBox.y += ScrollOffset.y;
+	ScrollRegion.Begin(&LayersBox, &ScrollParams);
 
 	constexpr float MinDragDistance = 5.0f;
 	int GroupAfterDraggedLayer = -1;
@@ -2650,7 +2646,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 		{
 			MaxDraggableValue += NumButtons * (RowHeight + 2.0f) + 5.0f;
 		}
-		MaxDraggableValue += ScrollOffset.y;
+		MaxDraggableValue += ScrollRegion.ContentScrollOffsetY();
 
 		if(State.m_Operation == ELayerOperation::GROUP_DRAG)
 		{
@@ -3472,13 +3468,11 @@ void CEditor::RenderImagesList(CUIRect ToolBox)
 	const float RowHeight = EditorWorkspace::TAB;
 
 	CScrollRegion &ScrollRegion = Map()->m_EditorUiElements.m_ImagesScrollRegion;
-	vec2 ScrollOffset(0.0f, 0.0f);
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollbarThickness = 10.0f;
 	ScrollParams.m_ScrollbarMargin = 3.0f;
 	ScrollParams.m_ScrollUnit = RowHeight * 5;
-	ScrollRegion.Begin(&ToolBox, &ScrollOffset, &ScrollParams);
-	ToolBox.y += ScrollOffset.y;
+	ScrollRegion.Begin(&ToolBox, &ScrollParams);
 
 	// Precompute image usage once instead of scanning all groups/layers for each visible row.
 	std::vector<bool> vImageUsed(Map()->m_vpImages.size(), false);
@@ -3624,13 +3618,11 @@ void CEditor::RenderSounds(CUIRect ToolBox)
 	const float RowHeight = EditorWorkspace::TAB;
 
 	CScrollRegion &ScrollRegion = Map()->m_EditorUiElements.m_SoundsScrollRegion;
-	vec2 ScrollOffset(0.0f, 0.0f);
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollbarThickness = 10.0f;
 	ScrollParams.m_ScrollbarMargin = 3.0f;
 	ScrollParams.m_ScrollUnit = RowHeight * 5;
-	ScrollRegion.Begin(&ToolBox, &ScrollOffset, &ScrollParams);
-	ToolBox.y += ScrollOffset.y;
+	ScrollRegion.Begin(&ToolBox, &ScrollParams);
 
 	bool ScrollToSelection = false;
 	if(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Map()->m_vpSounds.empty())

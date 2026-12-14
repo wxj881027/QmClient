@@ -1062,7 +1062,6 @@ CUi::EPopupMenuFunctionResult CUi::PopupSelection(void *pContext, CUIRect View, 
 	if(QmDropdownShouldRequestActiveScroll(true, PreviousActiveIndex, pSelectionPopup->m_ActiveIndex))
 		pSelectionPopup->m_ScrollToActiveItem = true;
 
-	vec2 ScrollOffset(0.0f, 0.0f);
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = EQmScrollProfile::POPUP_LIST;
 	ScrollRequest.m_RowExtent = pSelectionPopup->m_EntryHeight + pSelectionPopup->m_EntrySpacing;
@@ -1084,8 +1083,7 @@ CUi::EPopupMenuFunctionResult CUi::PopupSelection(void *pContext, CUIRect View, 
 		ExitPopup->m_vExitLabels.clear();
 		ExitPopup->m_ExitListViewport = View;
 	}
-	pScrollRegion->Begin(&View, &ScrollOffset, &ScrollParams);
-	View.y += ScrollOffset.y;
+	pScrollRegion->Begin(&View, &ScrollParams);
 
 	CUIRect Slot;
 	if(pSelectionPopup->m_aMessage[0] != '\0')
@@ -2851,11 +2849,9 @@ CUi::EPopupMenuFunctionResult CUi::PopupColorPicker(void *pContext, CUIRect View
 		ScrollParams.m_SliderColorHover = s_PaletteSliderAccent;
 		ScrollParams.m_SliderColorGrabbed = s_PaletteSliderAccent;
 
-		vec2 ScrollOffset(0.0f, 0.0f);
 		CUIRect ViewportRect = Viewport;
-		PaletteScroll.Begin(&ViewportRect, &ScrollOffset, &ScrollParams);
+		PaletteScroll.Begin(&ViewportRect, &ScrollParams);
 		CUIRect Content = ViewportRect;
-		Content.y += ScrollOffset.y;
 		// 4 列等分；色块固定高度，名字行贴在下面。
 		const float CellWidth = (Content.w - (PICKER_PALETTE_COLS - 1) * PICKER_PALETTE_GAP) / PICKER_PALETTE_COLS;
 		const auto ColorMatchesCurrent = [&](const ColorRGBA &Color) {

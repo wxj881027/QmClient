@@ -216,6 +216,10 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 					m_LayerTask = pRenderLayer->Prepare();
 					m_pPreparingLayer = std::move(pRenderLayer);
 				}
+				else
+				{
+					log_debug("map_renderer", "Ignoring invalid group %d layer %d", m_LoadGroupId, m_LoadLayerId);
+				}
 			}
 		}
 		if(m_pPreparingLayer)

@@ -777,9 +777,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 	CUIRect BodyContent = BodyArea;
 	if(ScrollActive)
 	{
-		vec2 ScrollOffset;
-		State.m_ScrollRegion.Begin(&BodyContent, &ScrollOffset, &ScrollParams);
-		BodyContent.y += ScrollOffset.y;
+		State.m_ScrollRegion.Begin(&BodyContent, &ScrollParams);
 	}
 
 	// 列数按可用宽度推：卡片再窄也要放得下「模式徽标 + 分段方案 + 应用按钮」，

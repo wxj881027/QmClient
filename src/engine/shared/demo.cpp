@@ -669,7 +669,7 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 
 	if(m_WriteError)
 		return -1;
-	log_info_color(DEMO_PRINT_COLOR, "demo_recorder", "Stopped recording to '%s'", m_aCurrentFilename);
+	log_info_color(DEMO_PRINT_COLOR, "demo_recorder", "Stopped recording to '%s'%s", Rename ? pTargetFilename : m_aCurrentFilename, Remove ? " (deleted)" : "");
 
 	return 0;
 }

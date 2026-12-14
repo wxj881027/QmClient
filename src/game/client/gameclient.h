@@ -1582,12 +1582,12 @@ private:
 
 	struct SMultiView
 	{
-		bool m_Solo;
+		bool m_OnlyOnePlayer;
 		bool m_IsInit;
 		bool m_Teleported;
 		bool m_aVanish[MAX_CLIENTS];
 		vec2 m_OldPos;
-		int m_OldPersonalZoom;
+		float m_OldPersonalZoom;
 		float m_SecondChance;
 		float m_OldCameraDistance;
 		float m_aLastFreeze[MAX_CLIENTS];

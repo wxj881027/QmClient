@@ -410,9 +410,7 @@ void CMenus::RenderDemoTimeline(CUIRect View)
 	const auto &Info = *PlaybackPlayer()->BaseInfo();
 	const auto Accent = Ui()->QmControlTheme().m_Accent;
 
-	vec2 ScrollOffset;
-	Work.m_TimelineScroll.Begin(&View, &ScrollOffset);
-	View.y += ScrollOffset.y;
+	Work.m_TimelineScroll.Begin(&View);
 	// 轨道与选项按内容高度排版，再由滚动区在矮屏上裁剪。
 	View.h = replay::WORKBENCH_HEIGHT + qm_demo_ui::CAMERA_HEIGHT + qm_demo_ui::DISPLAY_HEIGHT;
 	CUIRect Buttons = TakeRow(View);
@@ -734,9 +732,7 @@ void CMenus::RenderDemoClipList(CUIRect View)
 		CanPreview)
 		PreviewDemoClips(true);
 
-	vec2 ScrollOffset;
-	Work.m_ClipScroll.Begin(&View, &ScrollOffset);
-	View.y += ScrollOffset.y;
+	Work.m_ClipScroll.Begin(&View);
 	View.h = (Clips.Clips().size() + 2) * (replay::WORKBENCH_ROW + spacing::XS);
 	if(Clips.Clips().empty())
 	{

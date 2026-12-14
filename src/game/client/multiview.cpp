@@ -115,7 +115,7 @@ void CGameClient::HandleMultiView()
 	}
 
 	// if we only have one tee that's in the list, we activate solo-mode
-	m_MultiView.m_Solo = std::count(std::begin(m_aMultiViewId), std::end(m_aMultiViewId), true) == 1;
+	m_MultiView.m_OnlyOnePlayer = std::count(std::begin(m_aMultiViewId), std::end(m_aMultiViewId), true) == 1;
 
 	vec2 TargetPos = vec2((MinPos.x + MaxPos.x) / 2.0f, (MinPos.y + MaxPos.y) / 2.0f);
 	// dont hide the position hud if its only one player
@@ -173,9 +173,6 @@ bool CGameClient::InitMultiView(int Team)
 			else
 				continue;
 
-			if(PlayerPos.x == 0 || PlayerPos.y == 0)
-				continue;
-
 			// skip players that aren't in view
 			if(PlayerPos.x <= AxisX.x || PlayerPos.x >= AxisX.y || PlayerPos.y <= AxisY.x || PlayerPos.y >= AxisY.y)
 				continue;
@@ -201,7 +198,7 @@ bool CGameClient::InitMultiView(int Team)
 			m_MultiViewTeam = 0;
 
 		// we are spectating only one player
-		m_MultiView.m_Solo = Count == 1;
+		m_MultiView.m_OnlyOnePlayer = Count == 1;
 	}
 
 	if(IsMultiViewIdSet())
@@ -298,7 +295,7 @@ void CGameClient::ResetMultiView()
 	m_Camera.SetZoom(CCamera::ZoomStepsToValue(g_Config.m_ClDefaultZoom - 10), g_Config.m_ClSmoothZoomTime, true);
 	m_MultiViewPersonalZoom = 0.0f;
 	m_MultiViewActivated = false;
-	m_MultiView.m_Solo = false;
+	m_MultiView.m_OnlyOnePlayer = false;
 	m_MultiView.m_IsInit = false;
 	m_MultiView.m_Teleported = false;
 	m_MultiView.m_OldCameraDistance = 0.0f;

@@ -159,7 +159,6 @@ void CMenus::RenderQmConsoleContent(CUIRect &Content, const SSettingsContentMetr
 		if(TakeRow("console-scheme-list", QmConsoleSettingsLayout::SchemeListHeight(Metrics)))
 		{
 			CUIRect List = Row;
-			vec2 Offset(0.0f, 0.0f);
 			static CScrollRegion s_aSchemeScrollRegions[2];
 			CScrollRegion &SchemeScrollRegion = s_aSchemeScrollRegions[RenderContext];
 			// 轨道尺寸与设置页其它卡片内列表一致（SMALL 紧凑轨道）。
@@ -177,9 +176,8 @@ void CMenus::RenderQmConsoleContent(CUIRect &Content, const SSettingsContentMetr
 			ScrollParams.m_SliderColor = s_SliderAccent;
 			ScrollParams.m_SliderColorHover = s_SliderAccent;
 			ScrollParams.m_SliderColorGrabbed = s_SliderAccent;
-			SchemeScrollRegion.Begin(&List, &Offset, &ScrollParams);
+			SchemeScrollRegion.Begin(&List, &ScrollParams);
 			CUIRect Content = List;
-			Content.y += Offset.y;
 			// 选中行滚进可见区域只在选中项变化时做一次；每帧都请求会把玩家人工
 			// 滚动的位置一直拽回去，列表就再也翻不动了。
 			const int SelectedIndex = qm_console_scheme_list::IndexOf(g_Config.m_QmConsoleColorScheme);
@@ -297,7 +295,6 @@ CUi::EPopupMenuFunctionResult CGameConsole::PopupSettings(void *pContext, CUIRec
 	View = Panel.ContentRect();
 	View.h = std::max(0.0f, View.h);
 	const auto Metrics = ResolveSettingsContentMetrics(View.w);
-	vec2 Offset;
 	auto Params = QmScrollRegionParamsForSize(EQmScrollSize::MEDIUM, Metrics.m_UiScale);
 	// 轨道粗细/边距统一取列表 token：弹层滚动面和 CListBox 共用同一条覆盖式滚动条，
 	// 不再按面板档另取一套粗细。
@@ -316,11 +313,10 @@ CUi::EPopupMenuFunctionResult CGameConsole::PopupSettings(void *pContext, CUIRec
 	// 外层在 End() 根据实际占高登记滚轮，先让内层控件处理命中的事件。
 	Params.m_pWheelOwnerId = &pThis->m_SettingsPopupId;
 	pThis->m_SettingsScrollRegion.SetContentHeightForNextFrame(QmConsoleSettingsLayout::ContentHeight(Metrics, QmConsoleAppearance::IsCustomScheme(g_Config.m_QmConsoleColorScheme), g_Config.m_QmConsoleFontSize));
-	pThis->m_SettingsScrollRegion.Begin(&View, &Offset, &Params);
+	pThis->m_SettingsScrollRegion.Begin(&View, &Params);
 	// 覆盖式不占内容宽度，让位必须显式扣一次：厚度 + 外边距 + 缝。
 	// 原来那 8 是非覆盖式自动扣的厚度，现在换成统一的 OverlayRailReserve()。
 	View.w = std::max(0.0f, View.w - ui_token::list::OverlayRailReserve());
-	View.y += Offset.y;
 	const float StartY = View.y;
 	CUIRect Content = View;
 	Content.h = QmConsoleSettingsLayout::ContentHeight(Metrics, QmConsoleAppearance::IsCustomScheme(g_Config.m_QmConsoleColorScheme), g_Config.m_QmConsoleFontSize);

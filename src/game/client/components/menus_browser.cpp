@@ -2081,9 +2081,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 	StatusContent.w = std::max(0.0f, StatusContent.w - ScrollParams.m_ScrollbarThickness);
 	// 提示行已删除：布局按「无提示行」测高，下面也不再画那条文案（不留空行）。
 	s_StatusScrollRegion.SetContentHeightForNextFrame(QmBrowserStatusLayout(StatusContent, false).m_ContentHeight);
-	vec2 ScrollOffset(0.0f, 0.0f);
-	s_StatusScrollRegion.Begin(&StatusBox, &ScrollOffset, &ScrollParams);
-	StatusBox.y += ScrollOffset.y;
+	s_StatusScrollRegion.Begin(&StatusBox, &ScrollParams);
 	const SQmBrowserStatusLayout Layout = QmBrowserStatusLayout(StatusBox, false);
 	s_StatusScrollRegion.AddRect({StatusBox.x, StatusBox.y, StatusBox.w, Layout.m_ContentHeight});
 	CUIRect RefreshBar = Layout.m_RefreshBar;
@@ -2300,9 +2298,7 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 	// 工具箱三个页签共用同一档滚动条：非覆盖式，可见轨宽 8，
 	// 内容与轨道之间由 margin 天然留出 4 的缝，与服务器列表、好友列表同一口径。
 	ApplyBrowserScrollbar(ScrollParams, ui_token::radius::CARD);
-	vec2 ScrollOffset(0.0f, 0.0f);
-	s_FilterScrollRegion.Begin(&View, &ScrollOffset, &ScrollParams);
-	View.y += ScrollOffset.y;
+	s_FilterScrollRegion.Begin(&View, &ScrollParams);
 	const float ContentTop = View.y;
 	// 表单宽度直接取 Begin() 回写的 clip：轨道占位已经切走一档，这里再减就是双扣。
 	RenderServerbrowserFilterForm(View);
@@ -2460,7 +2456,6 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 	Layout.y += Padding;
 	Layout.h = maximum(0.0f, Layout.h - 2.0f * Padding);
 
-	vec2 ScrollOffset(0.0f, 0.0f);
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = EQmScrollProfile::FILTER_GRID;
 	ScrollRequest.m_RowExtent = RowStep;
@@ -2473,8 +2468,7 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 	// 滚轮滚动能力保留；宽度直接取外层面板的内容宽（已扣面板轨道让位），
 	// 所以格子右缘不会伸到面板轨道下面。
 	ScrollParams.m_HideScrollbar = true;
-	ScrollRegion.Begin(&Layout, &ScrollOffset, &ScrollParams);
-	Layout.y += ScrollOffset.y;
+	ScrollRegion.Begin(&Layout, &ScrollParams);
 
 	CUIRect Row;
 	int ColumnIndex = 0;
@@ -3792,7 +3786,6 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 
 	// friends list
 	static CScrollRegion s_ScrollRegion;
-	vec2 ScrollOffset(0.0f, 0.0f);
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = EQmScrollProfile::MENU_LIST;
 	ScrollRequest.m_RowExtent = 24.0f;
@@ -3804,8 +3797,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	// 连续让位而不是整段横跳。展开/折叠动画期间内容高度逐帧变化，占位动画把
 	// 「本帧是否溢出」的跳变吸收掉，所以既不需要恒定让位，也不会瞬移。
 	ApplyFriendsScrollbar(ScrollParams, ui_token::radius::CARD);
-	s_ScrollRegion.Begin(&List, &ScrollOffset, &ScrollParams);
-	List.y += ScrollOffset.y;
+	s_ScrollRegion.Begin(&List, &ScrollParams);
 
 	// 视口宽度直接取滚动区裁剪区：占位（含动画中的占位）已经由 Begin 从裁剪区里扣掉，
 	// 拖动悬停判定与插入提示线都按内容宽算，不会伸到轨道下面去。
@@ -3889,7 +3881,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		ResetCategoryDragState();
 	if(s_CategoryDragState.Update(vec2(Ui()->MouseX(), Ui()->MouseY()), Ui()->MouseButton(0)))
 	{
-		List.y -= ScrollOffset.y;
+		List.y = ListViewport.y;
 		s_ScrollRegion.SetScrollOffsetY(0.0f);
 	}
 	const bool DraggingAnyHeader = s_CategoryDragState.m_DraggingIndex >= 0;
@@ -3902,7 +3894,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		{
 			// 列表行临时隐藏后使用独立 ID 持续拖动，避免松手被识别为加入服务器。
 			Ui()->SetActiveItem(&s_FriendDragState);
-			List.y -= ScrollOffset.y;
+			List.y = ListViewport.y;
 			s_ScrollRegion.SetScrollOffsetY(0.0f);
 		}
 	}

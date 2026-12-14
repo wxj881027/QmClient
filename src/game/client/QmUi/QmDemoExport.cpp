@@ -137,9 +137,8 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 
 	if(Settings || Done)
 	{
-		vec2 Offset;
-		Export.m_Scroll.Begin(&Box, &Offset);
-		CUIRect Content{Box.x, Box.y + Offset.y, Box.w, 0.0f};
+		Export.m_Scroll.Begin(&Box);
+		CUIRect Content{Box.x, Box.y, Box.w, 0.0f};
 		const float ContentTop = Content.y;
 		if(Settings)
 			RenderDemoExportOptions(Content);

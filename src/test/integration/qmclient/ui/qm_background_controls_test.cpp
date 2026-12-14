@@ -1332,9 +1332,8 @@ TEST_F(QmBackgroundControlsIntegration, ScoreboardThemeScrollbarFadesAtBothOverf
 			QmScoreboardScrollAlpha(Params, Alpha);
 			Region.SetContentHeightForNextFrame(ContentHeight);
 			CUIRect View{20, 20, 280, 140};
-			vec2 Offset;
-			Region.Begin(&View, &Offset, &Params);
-			Region.AddRect({View.x, View.y + Offset.y, View.w, ContentHeight});
+			Region.Begin(&View, &Params);
+			Region.AddRect({View.x, View.y, View.w, ContentHeight});
 			Region.End();
 		};
 		Draw(1.0f);
@@ -1647,11 +1646,12 @@ TEST_F(QmBackgroundControlsIntegration, BackgroundScrollKeepsOffsetIgnoresReveal
 	const auto DrawContent = [&](bool RevealLastRow) {
 		CUIRect View = Viewport;
 		vec2 Offset;
-		Region.Begin(&View, &Offset, &Params);
+		Region.Begin(&View, &Params);
+		Offset = vec2(View.x - Region.ClipRect()->x, View.y - Region.ClipRect()->y);
 		EXPECT_TRUE(m_Recording.m_Clipped);
 		EXPECT_GT(m_Recording.m_PixelClip.w, 0.0f);
 		EXPECT_GT(m_Recording.m_PixelClip.h, 0.0f);
-		CUIRect Content{View.x, View.y + Offset.y, View.w, 900.0f};
+		CUIRect Content{View.x, View.y, View.w, 900.0f};
 		Region.AddRect(Content);
 		const CUIRect LastRow{Content.x, Content.y + Content.h - 24.0f, Content.w, 24.0f};
 		Region.AddRect(LastRow, RevealLastRow);
@@ -1751,7 +1751,8 @@ TEST_F(QmBackgroundControlsIntegration, WheelOverscrollAccumulatesAtBothEnds)
 	vec2 Offset;
 	const auto Draw = [&]() {
 		CUIRect View = Viewport;
-		Region.Begin(&View, &Offset, &Params);
+		Region.Begin(&View, &Params);
+		Offset = vec2(View.x - Region.ClipRect()->x, View.y - Region.ClipRect()->y);
 		// 真实调用方传入的是屏幕坐标（随滚动偏移移动），测量才能抵消偏移。
 		Region.AddRect(CUIRect{0.0f, Offset.y, 200.0f, ContentHeight});
 		Region.End();

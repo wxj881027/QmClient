@@ -2344,13 +2344,11 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatTargetMenu(void *pContext, CUIRect
 	}
 
 	CUIRect ListRect = View;
-	vec2 ScrollOffset(0.0f, 0.0f);
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollUnit = 3.0f * (RowHeight + RowSpacing);
 	ScrollParams.m_Interactive = Active;
 	ScrollParams.m_pWheelOwnerId = &pPopupContext->m_ScrollRegion;
-	pPopupContext->m_ScrollRegion.Begin(&ListRect, &ScrollOffset, &ScrollParams);
-	ListRect.y += ScrollOffset.y;
+	pPopupContext->m_ScrollRegion.Begin(&ListRect, &ScrollParams);
 
 	int ClickedIndex = -1;
 	for(int i = 0; i < pPopupContext->m_NumPlayers; i++)

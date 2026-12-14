@@ -159,10 +159,8 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenubar(void *pContext, CUIRect View
 	CScrollRegionParams Params;
 	Params.m_Interactive = Active;
 	Params.m_WheelOwnerPriority = EUiWheelOwnerPriority::POPUP;
-	vec2 Offset(0.0f, 0.0f);
 	auto &Scroll = pEditor->m_MenubarPopupScroll;
-	Scroll.Begin(&View, &Offset, &Params);
-	View.y += Offset.y;
+	Scroll.Begin(&View, &Params);
 	View.h = pEditor->m_MenubarPopupContentHeight;
 	Scroll.AddRect(View);
 	const auto Result = pEditor->m_pfnMenubarPopup(pContext, View, Active);

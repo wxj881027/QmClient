@@ -1474,7 +1474,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		// 在获取本帧偏移前收紧范围，人数减少时不会先绘制一帧空白。
 		m_ScrollRegion.State().Advance(0.0f, {ScrollViewport.h, ContentHeight}, QmNativeWheelScrollConfig(1.0f, g_Config.m_UiSmoothScrollTime / 1000.0f));
 		m_ScrollRegion.SetContentHeightForNextFrame(ContentHeight);
-		m_ScrollRegion.Begin(&ScrollViewport, &ScrollOffset, &ScrollParams);
+		m_ScrollRegion.Begin(&ScrollViewport, &ScrollParams);
+		ScrollOffset.y = m_ScrollRegion.ContentScrollOffsetY();
+		ScrollViewport = *m_ScrollRegion.ClipRect();
 		Scoreboard.w = ScrollViewport.w;
 		Ui()->ClipDisable();
 	}

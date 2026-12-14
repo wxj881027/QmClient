@@ -58,6 +58,28 @@ constexpr CConfig InitialConfigValues()
 
 extern CConfig g_Config;
 
+// 上下限相同表示不限范围，否则上限为零表示仅限制下限。
+namespace ConfigLimits
+{
+	class CIntLimits
+	{
+	public:
+		int m_Min = 0;
+		int m_Max = 0;
+	};
+
+#define MACRO_CONFIG_INT(Name, ScriptName, Def, Min, Max, Flags, Desc) \
+	inline constexpr CIntLimits Name{Min, Max};
+#define MACRO_CONFIG_COL(Name, ScriptName, Def, Flags, Desc)
+#define MACRO_CONFIG_STR(Name, ScriptName, Len, Def, Flags, Desc)
+#define SET_CONFIG_DOMAIN(ConfigDomain)
+#include "config_includes.h"
+#undef SET_CONFIG_DOMAIN
+#undef MACRO_CONFIG_INT
+#undef MACRO_CONFIG_COL
+#undef MACRO_CONFIG_STR
+}
+
 static constexpr int QM_FAST_INPUT_GAMMA_UI_MAX = 600;
 static constexpr int QM_FAST_INPUT_GAMMA_EFFECTIVE_MAX = 600;
 
