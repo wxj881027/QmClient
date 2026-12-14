@@ -19,6 +19,17 @@ namespace
 	}
 }
 
+TEST(QmBongoTee, ClearingFixedSkinRestoresTheLiveTeeAndFallsBackWhenNoPlayerExists)
+{
+	EXPECT_EQ(ResolveSkinName("", true), nullptr);
+	EXPECT_STREQ(ResolveSkinName("", false), "default");
+	EXPECT_STREQ(ResolveSkinName("twinbop", true), "twinbop");
+	EXPECT_STREQ(ResolveSkinName("twinbop", false), "twinbop");
+	// 明确填写 default 与留空跟随当前角色有不同的语义。
+	EXPECT_STREQ(ResolveSkinName("default", true), "default");
+	EXPECT_EQ(ResolveSkinName("   ", true), nullptr);
+}
+
 TEST(QmBongoTee, GazeFacesTheCrosshairAndMouseMovesOnTheOppositeSide)
 {
 	const auto Right = ResolveAim(vec2(25, 0), 100);
@@ -111,7 +122,7 @@ TEST(QmBongoTee, NewKeyTakesPriorityThenHandReturnsToHeldKey)
 	EXPECT_TRUE(Anim.ButtonVisible(0));
 }
 
-TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
+TEST(QmBongoTee, RapidMouseClicksPreserveBodyMotionAndKeyboardHandWhileHoldingAKey)
 {
 	const auto A = KeyIndex(KEY_A);
 	ASSERT_LT(A, std::size(s_aKeycaps));
@@ -120,10 +131,9 @@ TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
 	CBongoAnimation::SInput Held;
 	Held.m_aKeys[A] = true;
 	const auto Aim = ResolveAim(vec2(40, -20), 100);
-	const auto Rest = Combined.BodyPose(136.0f);
 	for(size_t Button : {0u, 1u, 0u, 1u})
 	{
-		// 每次轻点都跨过高亮的最短持续时间，按下和松开两端都不能带动身体。
+		// 每次轻点都跨过高亮的最短持续时间，按下和松开都不能打断身体动画。
 		for(int Frame = 0; Frame < 14; ++Frame)
 		{
 			auto Input = Held;
@@ -131,8 +141,9 @@ TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
 			KeyboardOnly.Advance(Held, Aim, 0.01f, 2);
 			Combined.Advance(Input, Aim, 0.01f, 2);
 			const auto Pose = Combined.BodyPose(136.0f);
-			EXPECT_EQ(Pose.m_Position, Rest.m_Position);
-			EXPECT_EQ(Pose.m_Direction, KeyboardOnly.BodyPose(136.0f).m_Direction);
+			const auto Reference = KeyboardOnly.BodyPose(136.0f);
+			EXPECT_EQ(Pose.m_Position, Reference.m_Position);
+			EXPECT_EQ(Pose.m_Direction, Reference.m_Direction);
 			EXPECT_EQ(Combined.KeyboardHand(), KeyboardOnly.KeyboardHand());
 			EXPECT_TRUE(Combined.KeyVisible(A));
 			if(Frame == 0)
@@ -145,20 +156,25 @@ TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
 	}
 }
 
-TEST(QmBongoTee, SwitchingKeysAndClickingAfterReleaseKeepTheBodyFixedWhileEyesTrackAim)
+TEST(QmBongoTee, SwitchingKeysAndClickingAfterReleaseMatchTheIdleBodyTrajectory)
 {
 	const auto A = KeyIndex(KEY_A);
 	const auto D = KeyIndex(KEY_D);
 	ASSERT_LT(A, std::size(s_aKeycaps));
 	ASSERT_LT(D, std::size(s_aKeycaps));
 	CBongoAnimation Anim;
-	const auto Rest = Anim.BodyPose(149.0f);
+	CBongoAnimation Idle;
 	CBongoAnimation::SInput Input;
 	auto Advance = [&](float AimX) {
+		const auto Aim = ResolveAim(vec2(AimX, 0), 100);
 		for(int i = 0; i < 15; ++i)
 		{
-			Anim.Advance(Input, ResolveAim(vec2(AimX, 0), 100), 0.01f, 2);
-			EXPECT_EQ(Anim.BodyPose(149.0f).m_Position, Rest.m_Position);
+			Idle.Advance({}, Aim, 0.01f, 2);
+			Anim.Advance(Input, Aim, 0.01f, 2);
+			const auto Reference = Idle.BodyPose(149.0f);
+			const auto Pose = Anim.BodyPose(149.0f);
+			EXPECT_EQ(Pose.m_Position, Reference.m_Position);
+			EXPECT_EQ(Pose.m_Direction, Reference.m_Direction);
 		}
 	};
 
@@ -180,6 +196,29 @@ TEST(QmBongoTee, SwitchingKeysAndClickingAfterReleaseKeepTheBodyFixedWhileEyesTr
 	Input.m_aButtons[0] = false;
 	Advance(100);
 	EXPECT_FALSE(Anim.ButtonVisible(0));
+}
+
+TEST(QmBongoTee, BodyBreathesAndFollowsAimWhileBothHandsAreBusyOnlyWithFullMotion)
+{
+	CBongoAnimation Anim;
+	CBongoAnimation::SInput Held;
+	Held.m_aKeys[0] = true;
+	Held.m_aButtons[0] = true;
+	const vec2 Center = Anim.BodyPose(136.0f).m_Position;
+	const auto Right = ResolveAim(vec2(100, 0), 100);
+	Anim.Advance(Held, Right, 0.02f, 2);
+	const auto First = Anim.BodyPose(136.0f);
+	EXPECT_GT(First.m_Position.x, Center.x);
+	Anim.Advance(Held, Right, 0.02f, 2);
+	EXPECT_NE(Anim.BodyPose(136.0f).m_Position.y, First.m_Position.y);
+
+	for(int Motion : {1, 0})
+	{
+		Anim.Advance(Held, Right, 0.02f, Motion);
+		const auto Pose = Anim.BodyPose(136.0f);
+		EXPECT_EQ(Pose.m_Position, Center);
+		EXPECT_GT(Pose.m_Direction.x, 0.0f);
+	}
 }
 
 TEST(QmBongoTee, RecordedRightClickLightsTheSameButtonAsTheLiveMouse)

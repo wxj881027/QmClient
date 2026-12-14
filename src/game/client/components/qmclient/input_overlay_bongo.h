@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_OVERLAY_BONGO_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_OVERLAY_BONGO_H
 
+#include <base/str.h>
 #include <base/vmath.h>
 
 #include <engine/keys.h>
@@ -20,6 +21,15 @@ namespace QmInputOverlay::Bongo
 	inline constexpr vec2 DESIGN_SIZE(640, 392);
 	inline constexpr vec2 MOUSE_HOME(115, 214);
 	inline constexpr vec2 HAND_REST(427, 180);
+
+	inline const char *ResolveSkinName(const char *pFixedSkin, bool HasPlayer)
+	{
+		// 空指针表示沿用角色的完整渲染信息，包括自定义配色和 0.7 皮肤部件。
+		const char *pName = str_utf8_skip_whitespaces(pFixedSkin);
+		if(pName[0] != '\0')
+			return pName;
+		return HasPlayer ? nullptr : "default";
+	}
 
 	struct SKeycap
 	{
@@ -154,6 +164,7 @@ namespace QmInputOverlay::Bongo
 		unsigned m_Order = 0;
 		float m_Time = 0.0f;
 		float m_WheelRemaining = 0.0f;
+		vec2 m_BodyOffset = vec2(0, 0);
 		SPoint m_Gaze{vec2(0, 0)};
 		SPoint m_Mouse{MOUSE_HOME};
 		SPoint m_KeyboardHand{HAND_REST};
@@ -201,32 +212,37 @@ namespace QmInputOverlay::Bongo
 
 		SBodyPose BodyPose(float CenterY) const
 		{
-			// 身体固定在桌沿，视线只控制眼睛，按键反馈由双手和高亮承担。
-			return {vec2(315.0f, CenterY), FaceDirection(Gaze())};
+			return {vec2(315.0f, CenterY) + m_BodyOffset, FaceDirection(Gaze())};
 		}
 
 		void Advance(const SInput &Input, SAim Aim, float Dt, int Motion)
 		{
+			const bool Animate = Motion > 0;
+			const bool Full = Motion == 2;
+			constexpr auto Strike = SUiSpringConfig::FromResponse(ui_token::motion::HOVER_FADE.m_DurationSec, 1.0f);
+			constexpr auto Return = ui_token::motion::NAVIGATION_SPRING;
+
+			// 身体只跟随时间和视线，按键和手部动作不改变呼吸节奏或侧身幅度。
 			m_Time += Dt;
+			m_Gaze.Follow(Aim.m_Gaze, Return, Dt, Animate);
+			m_Mouse.Follow(Aim.m_Mouse, Return, Dt, Animate);
+			const float Bob = Full ? std::sin(m_Time * 2.4f) * 2.9f : 0.0f;
+			m_BodyOffset = vec2(Full ? Gaze().x * 5.0f : 0.0f, Bob);
+
 			m_WheelRemaining = Input.m_Wheel ? ui_token::motion::HOVER_FADE.m_DurationSec : std::max(0.0f, m_WheelRemaining - Dt);
 			m_KeyboardIndex = UpdateContacts(m_aKeys, Input.m_aKeys, Dt);
 			m_ButtonIndex = UpdateContacts(m_aButtons, Input.m_aButtons, Dt);
 			const bool Typing = m_KeyboardIndex >= 0;
 			const bool Clicking = m_ButtonIndex >= 0;
-			const bool Animate = Motion > 0;
-			constexpr auto Strike = SUiSpringConfig::FromResponse(ui_token::motion::HOVER_FADE.m_DurationSec, 1.0f);
-			constexpr auto Return = ui_token::motion::NAVIGATION_SPRING;
-			m_Gaze.Follow(Aim.m_Gaze, Return, Dt, Animate);
-			m_Mouse.Follow(Aim.m_Mouse, Return, Dt, Animate);
 			vec2 Target = HAND_REST;
 			if(Typing)
 			{
 				const float Phase = std::min(1.0f, m_aKeys[m_KeyboardIndex].m_Age / ui_token::motion::HOVER_FADE.m_DurationSec);
-				const float Lift = Motion == 2 ? 11.0f * std::sin(pi * Phase) : 0.0f;
+				const float Lift = Full ? 11.0f * std::sin(pi * Phase) : 0.0f;
 				Target = s_aKeycaps[m_KeyboardIndex].Center() - vec2(4, 21 + Lift);
 			}
-			else if(Motion == 2)
-				Target += vec2(Gaze().x * 4, std::sin(m_Time * 2.4f) * 2.9f);
+			else if(Full)
+				Target += vec2(Gaze().x * 4, Bob);
 			m_KeyboardHand.Follow(Target, Typing ? Strike : Return, Dt, Animate);
 			const vec2 Offset = Clicking ? vec2(14 + s_aMouseButtons[m_ButtonIndex].m_Offset.x * 0.34f, -10) : vec2(14, -18);
 			m_MouseHand.Follow(Offset, Clicking ? Strike : Return, Dt, Animate);

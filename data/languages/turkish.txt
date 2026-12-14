@@ -1979,6 +1979,15 @@ Body
 Bold
 == Kalın
 
+Bongo Tee
+== Bongo Tee’yi göster
+
+Bongo Tee scale (percent)
+== Bongo Tee ölçeği (yüzde)
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Bongo Tee görünüm adı (etkin Tee'nin görünümünü kullanmak için boş bırakın)
+
 Border
 == Kenarlık
 
@@ -15535,6 +15544,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 
 Show your current team
 == Geçerli takımını göster
+
+Show your Tee using the keyboard and mouse
+== Klavye ve fare kullanan Tee karakterini göster
 
 Show zzz emoji next to afk players
 == AFK oyuncuların yanında zzz emojisini göster

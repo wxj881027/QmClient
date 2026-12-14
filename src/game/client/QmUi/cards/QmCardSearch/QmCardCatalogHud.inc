@@ -252,6 +252,7 @@ namespace
 		{Localizable("Show inputs"), nullptr, "显示按键 按键回显 键鼠叠加"},
 		{Localizable("Show key press counts"), nullptr, "显示按键累计次数"},
 		{Localizable("Size"), nullptr, "桌宠大小"},
+		{Localizable("Skin"), "qm_input_overlay_bongo_skin", "Bongo Tee 桌宠皮肤 固定皮肤 跟随 Tee 皮肤名"},
 		{Localizable("Vertical position"), nullptr, "垂直位置"},
 		{nullptr, "qm_input_overlay", nullptr},
 		{nullptr, "qm_input_overlay_bongo", nullptr},

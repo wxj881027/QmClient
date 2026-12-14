@@ -147,6 +147,18 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 		return;
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
+	if(const auto SkinRows = SettingsDependentRows::Reveal("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
+	{
+		CUIRect SkinRow, Label, Field;
+		if(Flow.Control("qmclient-input-overlay-bongo-skin", LineHeight, SkinRow, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(SkinRow, Metrics, &Label, &Field);
+			RenderQmHudLabel("qmclient-input-overlay-bongo-skin", &Label, Localize("Skin"), BodySize);
+			static CLineInput s_BongoSkin(g_Config.m_QmInputOverlayBongoSkin, sizeof(g_Config.m_QmInputOverlayBongoSkin));
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_BongoSkin, &SkinRow, g_Config.m_QmInputOverlayBongoSkin, &Label);
+			ui_widget::InputField(SettingsUiContext("settings_input_overlay_bongo_skin", Metrics.m_UiScale), &s_BongoSkin, Field, Localize("Follow Tee"), BodySize, nullptr, true);
+		}
+	}
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayKeyCounts, "Show key press counts", Localize("Show key press counts"), &g_Config.m_QmInputOverlayKeyCounts);
 	CUIRect ResetRow;
 	if(Flow.Control("hud-input-overlay-reset-counts", LineHeight, ResetRow, ui_token::settings::RowGap(LineSpacing)))

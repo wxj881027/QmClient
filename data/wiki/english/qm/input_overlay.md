@@ -8,7 +8,9 @@ The overlay appears online and in replays. Opening a menu or the scoreboard hide
 
 ## Bongo Tee
 
-Turn on "Show inputs", then enable "Bongo Tee". This option is off by default. Your Tee sits behind a white desk, looks toward the crosshair and operates the keyboard and mouse. Switching to your dummy changes both the skin and the aim direction. Replays use recorded inputs.
+Turn on "Show inputs", then enable "Bongo Tee". This option is off by default. Your Tee sits behind a white desk that fades at the edges and looks toward the crosshair. With full motion enabled, the Tee breathes and leans slightly as you aim. Key presses and clicks move the hands and light up the controls. Replays use recorded inputs.
+
+Leave "Skin" empty to follow the active Tee's skin and colors when switching between your player and dummy. Enter a skin name such as twinbop to keep the same appearance, or clear the field to follow the active Tee again. Expressions and gaze always follow the active Tee.
 
 Use "Size" to scale the whole desk, or drag it and scroll in the HUD editor. The editor saves each layout separately. Turn off Bongo Tee to return to the regular keyboard and mouse. With key press counts enabled, the desk only labels keys you have pressed.
 

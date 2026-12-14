@@ -674,6 +674,9 @@ Blur mode
 Body
 Body view
 Bold
+Bongo Tee
+Bongo Tee scale (percent)
+Bongo Tee skin name (leave empty to follow the current Tee)
 Border
 Border color
 Border range
@@ -5294,6 +5297,7 @@ Show X
 Show Y
 Show your coordinates and aim angle on the HUD, or those of the tee you are watching. Free view shows coordinates only.
 Show your current team
+Show your Tee using the keyboard and mouse
 Show zzz emoji next to afk players
 Showing players from other teams is disabled
 Showing the checkpoint times for '%s' with a race time of %s

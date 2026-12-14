@@ -2030,6 +2030,15 @@ Body view
 Bold
 == 粗体
 
+Bongo Tee
+== Bongo Tee 桌宠
+
+Bongo Tee scale (percent)
+== Bongo Tee 整体缩放比例（百分比）
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Bongo Tee 皮肤名（留空则跟随当前角色的皮肤）
+
 Border
 == 边框
 
@@ -15889,6 +15898,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 
 Show your current team
 == 查看自己所在队伍
+
+Show your Tee using the keyboard and mouse
+== 显示操作键盘和鼠标的 Bongo Tee
 
 Show zzz emoji next to afk players
 == 在挂机玩家旁显示 zzz 表情

@@ -553,6 +553,7 @@ MACRO_CONFIG_INT(QmPausedSpectatorAlpha, qm_paused_spectator_alpha, 40, 0, 100, 
 // Input Overlay / 输入叠加
 MACRO_CONFIG_INT(QmInputOverlay, qm_input_overlay, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show input overlay")
 MACRO_CONFIG_INT(QmInputOverlayBongo, qm_input_overlay_bongo, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show your Tee using the keyboard and mouse")
+MACRO_CONFIG_STR(QmInputOverlayBongoSkin, qm_input_overlay_bongo_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Bongo Tee skin name (leave empty to follow the current Tee)")
 MACRO_CONFIG_INT(QmInputOverlayBongoScale, qm_input_overlay_bongo_scale, 100, 1, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Bongo Tee scale (percent)")
 MACRO_CONFIG_INT(QmInputOverlayKeyCounts, qm_input_overlay_key_counts, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show key press counts")
 MACRO_CONFIG_COL(QmInputOverlayCountColor, qm_input_overlay_count_color, 0xFF0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Key press count color")

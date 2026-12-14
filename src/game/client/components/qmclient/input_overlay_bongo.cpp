@@ -172,7 +172,7 @@ bool CInputOverlay::RenderBongo()
 	UpdateBongoInput();
 	const auto &Anim = *m_Bongo;
 
-	// 每帧借用当前角色已解析的皮肤，切身、换肤、着色都随客户端更新。
+	// 固定皮肤时也需要当前角色的表情和眨眼。
 	int Id = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
@@ -180,18 +180,21 @@ bool CInputOverlay::RenderBongo()
 		if(Id < 0 && GameClient()->m_Snap.m_SpecInfo.m_Active)
 			Id = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
 	}
+	const bool HasPlayer = Id >= 0 && Id < MAX_CLIENTS && GameClient()->m_aClients[Id].m_Active;
 	CTeeRenderInfo Info;
+	if(const char *pSkin = ResolveSkinName(g_Config.m_QmInputOverlayBongoSkin, HasPlayer))
+		Info.Apply(GameClient()->m_Skins.FindUnprefixed(pSkin));
+	else
+		Info = GameClient()->m_aClients[Id].m_RenderInfo;
+
 	int Emote = EMOTE_NORMAL;
-	if(Id >= 0 && Id < MAX_CLIENTS && GameClient()->m_aClients[Id].m_Active)
+	if(HasPlayer)
 	{
 		const auto &Player = GameClient()->m_aClients[Id];
-		Info = Player.m_RenderInfo;
 		// 跟随当前角色的表情和本地眨眼。死亡或观战时不沿用上一帧的表情。
 		if(GameClient()->m_Snap.m_aCharacters[Id].m_Active || GameClient()->m_FastPractice.ResolvePracticeCharacter(Id) != nullptr)
 			Emote = GameClient()->m_Emoticon.ShouldRenderLocalBlink(Id) ? EMOTE_BLINK : Player.m_RenderCur.m_Emote;
 	}
-	else
-		Info.Apply(GameClient()->m_Skins.Find("default"));
 
 	const CUIRect Screen = *Ui()->Screen();
 	Graphics()->MapScreen(Screen.x, Screen.y, Screen.x + Screen.w, Screen.y + Screen.h);
