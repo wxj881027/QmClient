@@ -261,9 +261,7 @@ void CSnapshotDelta::UndiffItem(const int *pPast, const int *pDiff, int *pOut, i
 	}
 }
 
-CSnapshotDelta::CSnapshotDelta() :
-	m_aSnapshotDataRate(CSnapshot::MAX_TYPE + 1),
-	m_aSnapshotDataUpdates(CSnapshot::MAX_TYPE + 1)
+CSnapshotDelta::CSnapshotDelta()
 {
 	std::fill(std::begin(m_aItemSizes), std::end(m_aItemSizes), 0);
 	mem_zero(&m_Empty, sizeof(m_Empty));
@@ -609,6 +607,11 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 		if(ItemSize < 0 || (const char *)pEnd - (const char *)pData < ItemSize)
 			return -205;
 
+		if(m_aSnapshotDataUpdates.empty())
+		{
+			m_aSnapshotDataRate.resize(CSnapshot::MAX_TYPE + 1);
+			m_aSnapshotDataUpdates.resize(CSnapshot::MAX_TYPE + 1);
+		}
 		const int Key = static_cast<int>((static_cast<unsigned>(Type) << 16) | static_cast<unsigned>(Id));
 
 		// create the item if needed
