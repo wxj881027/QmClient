@@ -249,10 +249,10 @@ CServer::CServer()
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		m_aClients[i].m_pPersistentData = nullptr;
-		m_aDemoRecorder[i] = CDemoRecorder(&m_SnapshotDelta, true);
+		m_aDemoRecorder[i].Reset(&m_SnapshotDelta, true);
 	}
-	m_aDemoRecorder[RECORDER_MANUAL] = CDemoRecorder(&m_SnapshotDelta, false);
-	m_aDemoRecorder[RECORDER_AUTO] = CDemoRecorder(&m_SnapshotDelta, false);
+	m_aDemoRecorder[RECORDER_MANUAL].Reset(&m_SnapshotDelta, false);
+	m_aDemoRecorder[RECORDER_AUTO].Reset(&m_SnapshotDelta, false);
 
 	m_pGameServer = nullptr;
 	m_pPersistentData = nullptr;

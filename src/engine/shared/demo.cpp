@@ -137,6 +137,7 @@ try
 	dbg_assert(m_File == 0, "Demo recorder already recording");
 	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_START);
 
+	auto pBuffers = std::make_unique<CRecordingBuffers>();
 	m_pStorage = pStorage;
 	m_WriteError = false;
 
@@ -296,6 +297,7 @@ try
 		MarkWriteError();
 		return -1;
 	}
+	m_pBuffers = std::move(pBuffers);
 	m_File = DemoGuard.release();
 	str_copy(m_aCurrentFilename, pFilename);
 
@@ -449,7 +451,7 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size, bool K
 			return;
 
 		m_LastKeyFrame = Tick;
-		mem_copy(&m_LastSnapshotData, pData, Size);
+		mem_copy(&m_pBuffers->m_LastSnapshotData, pData, Size);
 	}
 	else
 	{
@@ -458,12 +460,12 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size, bool K
 			return;
 
 		// create delta
-		const int DeltaSize = m_pSnapshotDelta->CreateDelta(m_LastSnapshotData.AsSnapshot(), (CSnapshot *)pData, m_DeltaBuffer.Data(), sizeof(m_DeltaBuffer.m_aData));
+		const int DeltaSize = m_pSnapshotDelta->CreateDelta(m_pBuffers->m_LastSnapshotData.AsSnapshot(), (CSnapshot *)pData, m_pBuffers->m_DeltaBuffer.Data(), sizeof(m_pBuffers->m_DeltaBuffer.m_aData));
 		if(DeltaSize > 0)
 		{
 			// record delta
-			if(Write(CHUNKTYPE_DELTA, m_DeltaBuffer.Data(), DeltaSize))
-				mem_copy(&m_LastSnapshotData, pData, Size);
+			if(Write(CHUNKTYPE_DELTA, m_pBuffers->m_DeltaBuffer.Data(), DeltaSize))
+				mem_copy(&m_pBuffers->m_LastSnapshotData, pData, Size);
 		}
 		else if(DeltaSize < 0)
 		{
@@ -633,6 +635,7 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 			Claimed = false;
 		}
 	}
+	m_pBuffers.reset();
 	const IOHANDLE File = std::exchange(m_File, nullptr);
 	if(FileOperations().Flush(File) != 0)
 		MarkWriteError();
