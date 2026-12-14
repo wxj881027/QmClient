@@ -122,6 +122,7 @@ public:
 		bool m_PredictEvents;
 		bool m_OldLaser;
 		bool m_PredictTeleport = false;
+		bool m_PredictDeath = false;
 		bool m_AutoSwitchWeaponOnPickup = false;
 	} m_WorldConfig;
 

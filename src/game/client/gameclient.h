@@ -210,6 +210,7 @@ public:
 	bool m_DDRaceTeam;
 	bool m_PredictEvents;
 	bool m_OldLaser;
+	bool m_PredictTeleport;
 	char m_aGameType[16];
 
 	// 服务器未广播时为零。
@@ -918,6 +919,7 @@ public:
 		CNetObj_Character m_RenderPrev;
 		vec2 m_RenderPos;
 		bool m_IsPredicted;
+		bool m_PredictedDead = false;
 		bool m_IsPredictedLocal;
 		int64_t m_aSmoothStart[2];
 		int64_t m_aSmoothLen[2];

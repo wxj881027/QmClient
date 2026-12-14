@@ -399,6 +399,7 @@ void CQmMonitoring::UpdateSnapshot()
 void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 {
 	using namespace ui_token::hud::debug_graph;
+	const int Mode = g_Config.m_QmMonitoringHudContent;
 	const float Scale = Layout.m_Scale;
 	if(Scale <= 0.0f)
 		return;
@@ -422,7 +423,7 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 	const auto &Perf = m_Snapshot.m_Performance;
 	const auto &Net = m_Snapshot.m_Network;
 	FormatMetricValue(aFps, sizeof(aFps), " FPS", Perf.m_Fps);
-	FormatMetricValue(aFrame, sizeof(aFrame), " ms", Perf.m_FrameTimeMs, 1);
+	FormatMetricValue(aFrame, sizeof(aFrame), " ms", Mode == 3 ? Perf.m_MainThreadTimeMs : Perf.m_FrameTimeMs, 1);
 	FormatMetricValue(aRtt, sizeof(aRtt), " ms", Net.m_Connected ? Net.m_PingMs : -1.0f);
 	FormatMetricValue(aPrediction, sizeof(aPrediction), " ms", Net.m_Connected ? Net.m_PredictionLeadMs : -1.0f);
 
@@ -431,12 +432,21 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 		const CUiScopedTextRenderState TextState(*TextRender());
 		TextRender()->TextColor(Theme.m_TextTitle);
 		CUIRect RateRect, TimeRect;
-		Summary.VSplitLeft(Summary.w / 3.0f, &RateRect, &TimeRect);
+		Summary.VSplitLeft(Mode == 0 ? Summary.w : Summary.w / 3.0f, &RateRect, &TimeRect);
 		Ui()->DoLabelStreamed(*m_HudText.Rect(0), &RateRect, aFps, ui_token::font::TITLE * Scale, TEXTALIGN_ML);
-		str_format(aLine, sizeof(aLine), "%s  %s", Localize("Frame time"), aFrame);
+		if(Mode == 0)
+			return;
+		str_format(aLine, sizeof(aLine), "%s  %s", Mode == 3 ? Localize("Main thread") : Localize("Frame time"), aFrame);
 		Ui()->DoLabelStreamed(*m_HudText.Rect(1), &TimeRect, aLine, ui_token::font::BODY * Scale, TEXTALIGN_MR);
 		TextRender()->TextColor(Theme.m_TextBody.WithMultipliedAlpha(ui_token::color::TEXT_SECONDARY.a));
-		str_format(aLine, sizeof(aLine), "%s  %s     %s  %s", Localize("RTT"), aRtt, Localize("Prediction lead"), aPrediction);
+		if(Mode == 2)
+			str_format(aLine, sizeof(aLine), "%s  %s     %s  %s", Localize("RTT"), aRtt, Localize("Prediction lead"), aPrediction);
+		else
+		{
+			char aP95[32];
+			FormatMetricValue(aP95, sizeof(aP95), " ms", Mode == 3 ? Perf.m_MainThreadTimeP95Ms : Perf.m_FrameTimeP95Ms, 1);
+			str_format(aLine, sizeof(aLine), "P95  %s", aP95);
+		}
 		Ui()->DoLabelStreamed(*m_HudText.Rect(2), &Network, aLine, ui_token::font::BODY * Scale, TEXTALIGN_ML);
 	}
 	catch(const std::bad_alloc &)
@@ -455,7 +465,7 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 	int BarCount = 0;
 	for(int Column = BAR_COUNT - Visible; Column < BAR_COUNT; ++Column)
 	{
-		const float Height = Graph.h * QmMonitoringBarFraction(m_aFrameTimeHistory, m_HistoryHead, m_HistoryCount, Column);
+		const float Height = Graph.h * QmMonitoringBarFraction(Mode == 3 ? m_aMainThreadTimeHistory : m_aFrameTimeHistory, m_HistoryHead, m_HistoryCount, Column);
 		if(Height <= 0.0f)
 			continue;
 		aBars[BarCount++] = {Graph.x + Column * BarWidth, Graph.y + Graph.h - Height, BarWidth, Height};

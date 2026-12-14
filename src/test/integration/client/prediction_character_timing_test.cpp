@@ -59,6 +59,29 @@ namespace
 	};
 }
 
+TEST(PredictionCharacterTiming, DeathRequiresServerSupportAndResetsOnSnapshot)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(2, 2, TILE_DEATH);
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	CScenario S(100, WEAPON_HAMMER, &Collision);
+	S.m_World.m_WorldConfig.m_PredictDDRace = true;
+	S.m_World.m_WorldConfig.m_PredictTiles = true;
+	S.m_Input.m_X = 80;
+	S.m_Input.m_Y = 80;
+	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+	S.m_pCharacter->Tick();
+	EXPECT_FALSE(S.m_pCharacter->m_PredictedDead);
+	S.m_World.m_WorldConfig.m_PredictDeath = true;
+	S.m_pCharacter->Tick();
+	EXPECT_TRUE(S.m_pCharacter->m_PredictedDead);
+	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+	EXPECT_FALSE(S.m_pCharacter->m_PredictedDead);
+}
+
 TEST(PredictionCharacterTiming, RemoteJumpHoldFollowsSnapshotAcrossTicks)
 {
 	CPredictionCollisionMap Map;

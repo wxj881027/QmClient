@@ -113,6 +113,7 @@ GameInfoFlags2 = [
 	"DDRACE_TEAM",
 	"PREDICT_EVENTS",
 	"OLD_LASER",
+	"PREDICT_TELEPORT",
 ]
 ExPlayerFlags = ["AFK", "PAUSED", "SPEC"]
 LegacyProjectileFlags = [f"CLIENTID_BIT{i}" for i in range(8)] + [
@@ -215,7 +216,7 @@ enum
 
 enum
 {
-	GAMEINFO_CURVERSION=12,
+	GAMEINFO_CURVERSION=13,
 };
 """
 

@@ -3282,7 +3282,7 @@ void CNamePlates::OnRender()
 				RenderNamePlateGame(RenderPos, pInfo, 0.4f * SpecCharAlpha, false);
 			}
 			// Only render name plates for active characters
-			if(GameClient()->m_Snap.m_aCharacters[i].m_Active)
+			if(GameClient()->m_Snap.m_aCharacters[i].m_Active && !GameClient()->m_aClients[i].m_PredictedDead)
 			{
 				// TClient
 				if(GameClient()->m_aClients[i].m_IsVolleyBall)

@@ -807,6 +807,7 @@ TEST(QmCatalogSearch, SynonymsResolveToSettingsWithDifferentLabels)
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
 	ExpectSearchRow(Model, "fps", "deck:graphics-display", "Render frame rate limit");
+	ExpectSearchRow(Model, "显示 FPS", "deck:graphics-display", "cl_show_perf");
 	ExpectSearchRow(Model, "假人", "deck:controls-dummy", "Dummy Control");
 	ExpectSearchRow(Model, "勾子", "qm:bind_editor", "Hook");
 }

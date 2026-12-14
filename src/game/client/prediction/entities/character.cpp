@@ -617,6 +617,8 @@ void CCharacter::ResetInput()
 
 void CCharacter::PreTick()
 {
+	if(m_PredictedDead)
+		return;
 	UpdateQmAxiomHook();
 	DDRaceTick();
 
@@ -627,6 +629,8 @@ void CCharacter::PreTick()
 
 void CCharacter::Tick()
 {
+	if(m_PredictedDead)
+		return;
 	if(m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce)
 	{
 		m_Core.TickDeferred();
@@ -661,6 +665,8 @@ void CCharacter::Tick()
 
 void CCharacter::TickDeferred()
 {
+	if(m_PredictedDead)
+		return;
 	m_Core.Move();
 	m_Core.Quantize();
 	m_Pos = m_Core.m_Pos;
@@ -692,6 +698,30 @@ bool CCharacter::SameTeam(int ClientId)
 int CCharacter::Team()
 {
 	return TeamsCore()->Team(GetCid());
+}
+
+void CCharacter::PredictDeath()
+{
+	if(!GameWorld()->m_WorldConfig.m_PredictDeath || !GameWorld()->m_WorldConfig.m_PredictTiles || Team() != TEAM_FLOCK)
+		return;
+	m_PredictedDead = GameLayerClipped(m_Pos);
+	if(m_PredictedDead || m_Core.m_Super || m_Core.m_Invincible)
+		return;
+	const float Offset = GetProximityRadius() / 3.0f;
+	for(float X : {-Offset, Offset})
+	{
+		for(float Y : {-Offset, Offset})
+		{
+			const vec2 Point = m_Pos + vec2(X, Y);
+			if(Collision()->GetCollisionAt(Point.x, Point.y) != TILE_DEATH && Collision()->GetFrontCollisionAt(Point.x, Point.y) != TILE_DEATH)
+				continue;
+			if(m_PracticeMode)
+				Freeze();
+			else
+				m_PredictedDead = true;
+			return;
+		}
+	}
 }
 
 void CCharacter::HandleSkippableTiles(int Index)
@@ -1270,6 +1300,9 @@ void CCharacter::DDRacePostCoreTick()
 	}
 
 	int CurrentIndex = Collision()->GetMapIndex(m_Pos);
+	PredictDeath();
+	if(m_PredictedDead)
+		return;
 	HandleSkippableTiles(CurrentIndex);
 
 	// handle Anti-Skip tiles
@@ -1522,6 +1555,8 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	CQmAxiomQuadTimeScope QuadTime(Collision(), GameWorld()->GameTick(), GameWorld()->GameTickSpeed());
 	// 服务端快照替换钩子位置；世界复制则保留各自的局部锚点。
 	m_QmAxiomHookQuad = -1;
+	m_PredictedDead = false;
+	m_PracticeMode = pExtended && (pExtended->m_Flags & CHARACTERFLAG_PRACTICE_MODE);
 	m_Core.Read((const CNetObj_CharacterCore *)pChar);
 	CCollision *const pCollision = Collision();
 	if(m_Core.m_HookState == HOOK_GRABBED && m_Core.HookedPlayer() == -1 && pCollision != nullptr)
@@ -1533,7 +1568,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 		SetSolo(pExtended->m_Flags & CHARACTERFLAG_SOLO);
 		SetSuper(pExtended->m_Flags & CHARACTERFLAG_SUPER);
 
-		m_TeleCheckpoint = pExtended->m_TeleCheckpoint;
+		m_TeleCheckpoint = std::clamp<int>(pExtended->m_TeleCheckpoint, 0, 255);
 		m_StrongWeakId = pExtended->m_StrongWeakId;
 		m_TuneZoneOverride = pExtended->m_TuneZoneOverride;
 

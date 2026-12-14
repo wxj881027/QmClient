@@ -200,7 +200,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	// 与 Deck 的高度轨道叠加后产生双重缓动和背景闪动。
 	const uint64_t GraphicsModesMeasureRevision = static_cast<uint64_t>(std::max(0, s_NumNodes));
 	const bool BackgroundRefreshCustomVisible = g_Config.m_QmBackgroundRefreshMode == 1;
-	const int GraphicsDisplayRowCount = 8 + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
+	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 1 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
 	uint64_t GraphicsDisplayMeasureRevision = (static_cast<uint64_t>(std::max(0, GraphicsDisplayRowCount)) << 32) ^ static_cast<uint64_t>(std::max(0, OldWindowMode));
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmBackgroundRefreshMode);
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(GpuList.m_CanSelect);
@@ -426,6 +426,23 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				});
 			}
 
+			RowAction("graphics-show-fps", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
+				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_ClShowPerf, "graphics-show-fps", Localize("Show FPS"), g_Config.m_ClShowPerf, &Button))
+					g_Config.m_ClShowPerf ^= 1;
+			});
+			if(const auto PerfRows = SettingsDependentRows::Reveal("graphics-perf-content", this, Flow, g_Config.m_ClShowPerf != 0))
+			{
+				CUIRect Row;
+				if(Flow.Control("graphics-perf-mode", GraphicsMetrics.m_LineHeight, Row, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				{
+					static CUi::SDropDownState s_PerfState;
+					static CScrollRegion s_PerfScroll;
+					const char *apModes[] = {Localize("FPS only"), Localize("Frame time"), Localize("Frame time and network"), Localize("Main thread")};
+					DoGraphicsChoiceRow(Row, Localize("Graph content"), "graphics-perf-mode", apModes, std::size(apModes), g_Config.m_QmMonitoringHudContent, s_PerfState, s_PerfScroll, &g_Config.m_QmMonitoringHudContent, [](int Mode) {
+						g_Config.m_QmMonitoringHudContent = Mode;
+					});
+				}
+			}
 			RowAction("graphics-fsaa", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
 				str_format(aBuf, sizeof(aBuf), "%s (%s)", Localize("FSAA samples"), Localize("may cause delay"));
 				// 配置的有效值域是 0 到 64 的 2 次幂。设置页仅记录目标值，

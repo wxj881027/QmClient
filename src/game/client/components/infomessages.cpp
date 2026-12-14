@@ -498,7 +498,7 @@ float CInfoMessages::StartY() const
 	const float ScreenHeight = Graphics()->ScreenHeight();
 	if(g_Config.m_ClShowPerf && ScreenHeight > 0.0f)
 	{
-		const CUIRect Panel = QmComputeMonitoringHudLayout(Graphics()->ScreenWidth(), ScreenHeight).m_PanelRect;
+		const CUIRect Panel = QmComputeMonitoringHudLayout(Graphics()->ScreenWidth(), ScreenHeight, g_Config.m_QmMonitoringHudContent).m_PanelRect;
 		Y += (Panel.y + Panel.h) * QmInfoMessages::HEIGHT / ScreenHeight;
 	}
 	if(g_Config.m_ClShowPacketLoss && Client()->State() != IClient::STATE_DEMOPLAYBACK)

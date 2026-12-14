@@ -587,6 +587,7 @@ MACRO_CONFIG_INT(QmHudNotificationsAnimMs, qm_hud_notifications_anim_ms, 220, 0,
 MACRO_CONFIG_INT(QmHudNotificationsMaxVisible, qm_hud_notifications_max_visible, 3, 1, 8, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum notification count")
 MACRO_CONFIG_INT(QmHudNotificationsEdgeMargin, qm_hud_notifications_edge_margin, 8, 0, 32, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Margin when notification is docked")
 
+MACRO_CONFIG_INT(QmMonitoringHudContent, qm_monitoring_hud_content, 2, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time")
 MACRO_CONFIG_INT(QmMonitoringHudOpacity, qm_monitoring_hud_opacity, 66, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Debug graph panel opacity (percent)")
 
 // Voice / 语音
