@@ -159,7 +159,8 @@ def main() -> int:
 	args.output_dir.mkdir(parents=True, exist_ok=True)
 	merged = args.output_dir / "default.profdata"
 	_run([profdata_tool, "merge", "-sparse", "-o", str(merged), *[str(path) for path in profraws]])
-	export_text = _run([cov_tool, "export", "-instr-profile", str(merged), *[str(path) for path in binaries]])
+	objects = [arg for path in binaries[1:] for arg in ("-object", str(path))]
+	export_text = _run([cov_tool, "export", "-instr-profile", str(merged), str(binaries[0]), *objects])
 	files = parse_llvm_cov_export(json.loads(export_text), str(args.source_root.resolve()))
 	if not files:
 		raise SystemExit("覆盖率导出里没有本仓库 src/ 实现文件：检查编译插桩与 --source-root 是否一致")
