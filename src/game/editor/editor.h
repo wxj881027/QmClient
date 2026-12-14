@@ -6,6 +6,7 @@
 #include "drawing_tools.h"
 #include "editor_history.h"
 #include "editor_server_settings.h"
+#include "editor_tool_wheel.h"
 #include "editor_trackers.h"
 #include "editor_ui.h"
 #include "editor_workspace.h"
@@ -468,7 +469,12 @@ public:
 	float m_aExtraEditorSplits[NUM_EXTRAEDITORS] = {250.0f, 250.0f, 250.0f};
 	float m_ToolBoxWidth = EditorWorkspace::DEFAULT_TREE;
 	EditorWorkspace::SCanvas m_Canvas;
-	bool m_ShowNavigator = true;
+	EditorWorkspace::CPanels m_Panels;
+	EditorWorkspace::SPalette m_Palette;
+	EditorWorkspace::SWheel m_ToolWheel;
+	SPopupMenuId m_ToolWheelPopup{};
+	CQuickAction *m_pWheelAction = nullptr;
+	bool m_ShowNavigator = false;
 	int m_EntityOpacity = 78;
 	struct SInspector
 	{
@@ -783,7 +789,12 @@ public:
 	void RenderImagesList(CUIRect Toolbox);
 	void RenderSelectedImage(CUIRect View) const;
 	void RenderSounds(CUIRect Toolbox);
-	void RenderModebar(CUIRect View);
+	void SetWorkspacePage(EditorWorkspace::EPanel Page);
+	void HandleWorkspaceKeys();
+	void RenderModebar(CUIRect View, EditorWorkspace::EPanel Page);
+	void RenderViewPanel(CUIRect View, EditorWorkspace::SCommands &Commands);
+	void OpenToolWheel(bool Held, bool Commands);
+	static CUi::EPopupMenuFunctionResult PopupToolWheel(void *pContext, CUIRect View, bool Active);
 	CUIRect RenderWorkspaceHeader(CUIRect &MenuBar);
 	void FitGameLayer();
 	void RenderWorkspaceToolbar(const EditorWorkspace::SLayout &Layout, CUIRect Toolbar);
@@ -807,7 +818,7 @@ public:
 	void HandleStudioShortcuts();
 	void SelectQuadTool();
 	bool StudioPan();
-	void RenderWorkspaceSidebar(CUIRect Tree, CUIRect View);
+	void RenderWorkspaceSidebar(const EditorWorkspace::SLayout &Layout);
 	void RenderPhysicsLayers(CUIRect View);
 	void SaveCurrentMap();
 	void OpenMapDialog();

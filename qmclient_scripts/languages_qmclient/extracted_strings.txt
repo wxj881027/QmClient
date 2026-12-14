@@ -6847,7 +6847,6 @@ Zoom to current mouse target
 [Editor]	%d new mentions
 [Editor]	%d × %d tiles. Click to place. Right click to return to the brush.
 [Editor]	%d × %d · %d tiles
-[Editor]	%d × %d · Click to place · Esc to exit
 [Editor]	%d.%03ds
 [Editor]	%d:%02d.%03dmin
 [Editor]	%d:%02dmin
@@ -6866,7 +6865,7 @@ Zoom to current mouse target
 [Editor]	+ Tiles
 [Editor]	0 · Fit map
 [Editor]	1 new mention
-[Editor]	1. On Game, pick a hookable tile. Drag with F to draw the ground.
+[Editor]	1. Press Shift+N to pick a hookable tile on Game. Drag with F to draw the ground.
 [Editor]	2. Put a spawn above the ground. Place start and finish lines across the route.
 [Editor]	3. Generate grass, save in maps/ and choose Playtest.
 [Editor]	9+ new mentions
@@ -6887,6 +6886,7 @@ Zoom to current mouse target
 [Editor]	[Ctrl+G] Toggle grid.
 [Editor]	[Ctrl+H] Toggle high detail.
 [Editor]	[Ctrl+I] Show tile information.
+[Editor]	[Ctrl+K] Find an editor command.
 [Editor]	[Ctrl+L] Open a map for editing.
 [Editor]	[Ctrl+M] Toggle animation.
 [Editor]	[Ctrl+N] Create a new map.
@@ -6922,6 +6922,7 @@ Zoom to current mouse target
 [Editor]	[N] Show next switcher with this number.
 [Editor]	[N] Show next tele with this number.
 [Editor]	[N] Show next tune tile with this number.
+[Editor]	[N] Show or hide the workspace panel.
 [Editor]	[NumPad*] Reset zoom to default value.
 [Editor]	[Numpad*] Zoom to normal and remove editor offset.
 [Editor]	[NumPad+] Zoom in horizontally, hold shift to zoom vertically.
@@ -6930,11 +6931,13 @@ Zoom to current mouse target
 [Editor]	[Numpad-] Zoom out.
 [Editor]	[R] Rotate the brush clockwise.
 [Editor]	[Shift+I] Show only the selected visible layers. Click again to restore the full view.
+[Editor]	[Shift+N] Tool settings, tile library and layer properties.
 [Editor]	[Shift+R] Rotate the brush counter-clockwise.
 [Editor]	[U] Drag a rectangle, ellipse, triangle or polygon.
 [Editor]	[V] Draw a dithered transition.
 [Editor]	[X] Flip the brush horizontally.
 [Editor]	[Y] Flip the brush vertically.
+[Editor]	[Z] Tool wheel. Right click or hold Shift+Z for commands.
 [Editor]	Add
 [Editor]	Add a new group.
 [Editor]	Add a quad layer to edit quads.
@@ -7038,10 +7041,9 @@ Zoom to current mouse target
 [Editor]	Clear rule
 [Editor]	Clear slot
 [Editor]	Clear the history.
-[Editor]	Click a tile to use it as a brush.
 [Editor]	Click the top left tile to assign all nine slots.
-[Editor]	Click to fill · Shift to replace all
 [Editor]	Click to recall. Ctrl+click to overwrite. Right click to clear this slot.
+[Editor]	Click to select
 [Editor]	Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.
 [Editor]	Clip H
 [Editor]	Clip W
@@ -7183,11 +7185,10 @@ Zoom to current mouse target
 [Editor]	Drag shape / stamp by size
 [Editor]	Drag to adjust. Double click or right click to type a number.
 [Editor]	Drag to draw. Right drag to grab tiles. Space pans the canvas.
-[Editor]	Drag to move the canvas.
+[Editor]	Drag to move the toolbar. Click to fold it, right click to reset.
 [Editor]	Drag to navigate the game layer.
 [Editor]	Drag to pan
 [Editor]	Drag to pick tiles
-[Editor]	Drag to select · Enter to copy
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Medium strength.
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Strong.
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Weak.
@@ -7416,9 +7417,6 @@ Zoom to current mouse target
 [Editor]	GLOBAL OLD SHOTGUN: Shotgun drags others always towards the shooter, even after having bounced. Shooter can't hit themselves. Place only one tile somewhere on the map.
 [Editor]	Go
 [Editor]	Go to a specified coordinate point on the map.
-[Editor]	Go to images management.
-[Editor]	Go to layers management.
-[Editor]	Go to sounds management.
 [Editor]	GOLDEN SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
 [Editor]	Goto position
 [Editor]	GREEN SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
@@ -7427,6 +7425,7 @@ Zoom to current mouse target
 [Editor]	GRENADE SHIELD: Takes grenade away.
 [Editor]	GRENADE: Gives you grenade weapon with 10 charges.
 [Editor]	GRENADE: Gives you grenade weapon with 10 charges. Not really useful in FNG.
+[Editor]	Grid
 [Editor]	Group
 [Editor]	Group %d
 [Editor]	Hand
@@ -7441,6 +7440,7 @@ Zoom to current mouse target
 [Editor]	HIT OTHERS: You can hit others.
 [Editor]	HIT OTHERS: You can't hit others.
 [Editor]	Hold for the full tile picker
+[Editor]	Hold for tools / commands, release to select
 [Editor]	Hold P · Full tile picker
 [Editor]	Hold shift to keep alignment on one axis.
 [Editor]	HOOK OTHERS OFF: You can't hook others.
@@ -7466,6 +7466,7 @@ Zoom to current mouse target
 [Editor]	Increase value.
 [Editor]	Ingame
 [Editor]	Inner corners
+[Editor]	Inspector
 [Editor]	Invalid parameter value: %s (position %d, parameter "%s"); out of range [%d, %d]
 [Editor]	JETPACK OFF: You lose your jetpack gun.
 [Editor]	JETPACK: You have a jetpack gun.
@@ -7493,13 +7494,13 @@ Zoom to current mouse target
 [Editor]	LASER: Gives you laser weapon with 10 charges.
 [Editor]	LASER: Gives you laser weapon with 10 charges. Not really useful in FNG.
 [Editor]	LASER: Unfreezes hit tee. Bounces off the walls. Also known as laser.
-[Editor]	Layer
 [Editor]	Layer axis
 [Editor]	Layer properties
 [Editor]	Layer size · tiles
 [Editor]	Layer type does not match a sound layer
 [Editor]	Layer: add image
 [Editor]	Layers
+[Editor]	Layers panel
 [Editor]	Leave room
 [Editor]	Leave the current collaboration room.
 [Editor]	Leaving collaboration room...
@@ -7548,7 +7549,6 @@ Zoom to current mouse target
 [Editor]	Map details
 [Editor]	Map preview
 [Editor]	Map settings error
-[Editor]	Map studio
 [Editor]	Max images
 [Editor]	Max sounds
 [Editor]	Max Speed
@@ -7619,6 +7619,7 @@ Zoom to current mouse target
 [Editor]	Paint bucket
 [Editor]	Paint bucket · Fill connected tiles. Hold Shift to replace all matching tiles.
 [Editor]	Pan
+[Editor]	Panel / inspector
 [Editor]	Para X
 [Editor]	Para Y
 [Editor]	PENALTY: Adds time to your current race time. Opposite of BONUS.
@@ -7687,6 +7688,7 @@ Zoom to current mouse target
 [Editor]	Refocus
 [Editor]	Refresh
 [Editor]	Refresh the list of files.
+[Editor]	Release to cancel
 [Editor]	Remove
 [Editor]	Remove all unused envelopes from the map.
 [Editor]	Remove game tiles that aren't based on a layer.
@@ -7721,7 +7723,6 @@ Zoom to current mouse target
 [Editor]	Resize the current quad based on the aspect ratio of its image.
 [Editor]	Restart server
 [Editor]	Restarting server
-[Editor]	Right click a layer to edit its properties.
 [Editor]	Right click a value to type.
 [Editor]	Right click or double click to add points on active channels. Use shift to change the zoom axis. Press S to scale selected points.
 [Editor]	Right drag to grab tiles. Esc clears the brush. Space pans the canvas.
@@ -7765,7 +7766,6 @@ Zoom to current mouse target
 [Editor]	Seed
 [Editor]	Select a quad layer to edit vertices and colors.
 [Editor]	Select a slot, then pick a tile. Right click to clear.
-[Editor]	Select a tile layer to use this tool.
 [Editor]	Select a writable tile layer.
 [Editor]	Select group. Shift+left click to select all layers. Double click to collapse.
 [Editor]	Select group. Shift+left click to select all layers. Double click to expand.
@@ -7998,12 +7998,14 @@ Zoom to current mouse target
 [Editor]	Too many parameters
 [Editor]	Tool 'Make borders'
 [Editor]	Tool 'Remove unused envelopes': delete %d envelopes
+[Editor]	Tool wheel
 [Editor]	Tools
 [Editor]	Triangle
 [Editor]	Tune
 [Editor]	TUNE ZONE: Area where defined tunes work.
 [Editor]	Type on your keyboard to insert letters and numbers. Press Escape to end text mode.
 [Editor]	Type your number. Press enter to confirm.
+[Editor]	Unavailable
 [Editor]	UNDEEP: Removes DEEP FREEZE effect.
 [Editor]	Undo
 [Editor]	Undo / redo
@@ -8033,6 +8035,8 @@ Zoom to current mouse target
 [Editor]	version
 [Editor]	Version:
 [Editor]	View
+[Editor]	View and animation
+[Editor]	View, animation, brush transforms and colors.
 [Editor]	Volume of the envelope.
 [Editor]	Wall jump
 [Editor]	WALLJUMP: Placed next to a wall. Enables climbing up the wall.
@@ -8044,6 +8048,7 @@ Zoom to current mouse target
 [Editor]	Yes
 [Editor]	You are trying to set the height or width of a layer to more than 1000 tiles. This is actually possible, but only rarely necessary. It may cause the editor to work slower and will result in a larger file size as well as higher memory usage for client and server.
 [Editor]	You have a local server running, but you are not authorized or connected.\n\nDo you want to restart the server and reconnect?
+[Editor]	Z  Wheel     N  Panel
 [Editor]	Zone
 [Editor]	Zoom
 [Editor]	Zoom in
@@ -8077,6 +8082,7 @@ Zoom to current mouse target
 [Editor layer type]	Tele
 [Editor layer view]	Solo
 [Editor numeric value]	value
+[Editor panel]	View
 [Editor property label]	Name:
 [Editor property offset]	shift
 [Editor property offset step]	shift by

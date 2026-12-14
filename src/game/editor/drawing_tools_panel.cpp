@@ -148,8 +148,9 @@ namespace
 	}
 }
 
-void CEditorDrawingTools::RenderRail(CEditor *pEditor, CUIRect Panel)
+namespace
 {
+	using ETool = CEditorDrawingTools::ETool;
 	struct STool
 	{
 		ETool m_Tool;
@@ -158,82 +159,131 @@ void CEditorDrawingTools::RenderRail(CEditor *pEditor, CUIRect Panel)
 		const char *m_pKey;
 		const char *m_pTip;
 	};
-	const STool aTools[] = {
-		{ETool::NONE, EQmIcon::PENCIL, FONT_ICON_PENCIL, "B", Localize("Brush · Draw with the selected tile or region.", "Editor")},
-		{ETool::ERASE, EQmIcon::TRASH, nullptr, "E", Localize("Eraser · Drag to remove tiles without losing your brush.", "Editor")},
-		{ETool::SELECT, EQmIcon::BORDER_ALL, nullptr, "M", Localize("Select · Drag an area. Enter copies it to the brush. Delete clears it.", "Editor")},
-		{ETool::BUCKET, EQmIcon::BORDER_ALL, nullptr, "G", Localize("Paint bucket · Fill connected tiles. Hold Shift to replace all matching tiles.", "Editor")},
-		{ETool::FILL, EQmIcon::BORDER_ALL, FONT_ICON_BORDER_ALL, "F", Localize("Drawing tool: Drag a rectangle to fill it with the current tile. An empty brush erases to air.", "Editor")},
-		{ETool::LINE, EQmIcon::SLASH, FONT_ICON_SLASH, "L", Localize("Line · Drag to draw. Hold Shift to snap to 45 degrees.", "Editor")},
-		{ETool::SHAPE, EQmIcon::CIRCLE, FONT_ICON_CIRCLE, "U", Localize("Drawing tool: Drag to create a rectangle, ellipse, triangle or N-gon.", "Editor")},
-		{ETool::STAMP, EQmIcon::COPY, FONT_ICON_COPY, "J", Localize("Set the size of a shape, then click to place copies.", "Editor")},
-		{ETool::FADE, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE, "V", Localize("Drawing tool: Probabilistically scatter tiles with a fade inside the dragged rectangle.", "Editor")},
-		{ETool::PICK, EQmIcon::EYE_DROPPER, FONT_ICON_EYE_DROPPER, "I", Localize("Eyedropper · Pick a tile from the active layer.", "Editor")},
-		{ETool::PAN, EQmIcon::ARROWS_OUT, FONT_ICON_ARROWS_LEFT_RIGHT, "H", Localize("Hand · Drag to pan. Hold Space to pan with any tool.", "Editor")},
+	const STool s_aTools[] = {
+		{ETool::NONE, EQmIcon::PENCIL, FONT_ICON_PENCIL, "B", Localizable("Brush · Draw with the selected tile or region.", "Editor")},
+		{ETool::ERASE, EQmIcon::TRASH, nullptr, "E", Localizable("Eraser · Drag to remove tiles without losing your brush.", "Editor")},
+		{ETool::SELECT, EQmIcon::BORDER_ALL, nullptr, "M", Localizable("Select · Drag an area. Enter copies it to the brush. Delete clears it.", "Editor")},
+		{ETool::BUCKET, EQmIcon::BORDER_ALL, nullptr, "G", Localizable("Paint bucket · Fill connected tiles. Hold Shift to replace all matching tiles.", "Editor")},
+		{ETool::FILL, EQmIcon::BORDER_ALL, FONT_ICON_BORDER_ALL, "F", Localizable("Drawing tool: Drag a rectangle to fill it with the current tile. An empty brush erases to air.", "Editor")},
+		{ETool::LINE, EQmIcon::SLASH, FONT_ICON_SLASH, "L", Localizable("Line · Drag to draw. Hold Shift to snap to 45 degrees.", "Editor")},
+		{ETool::SHAPE, EQmIcon::CIRCLE, FONT_ICON_CIRCLE, "U", Localizable("Drawing tool: Drag to create a rectangle, ellipse, triangle or N-gon.", "Editor")},
+		{ETool::STAMP, EQmIcon::COPY, FONT_ICON_COPY, "J", Localizable("Set the size of a shape, then click to place copies.", "Editor")},
+		{ETool::FADE, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE, "V", Localizable("Drawing tool: Probabilistically scatter tiles with a fade inside the dragged rectangle.", "Editor")},
+		{ETool::PICK, EQmIcon::EYE_DROPPER, FONT_ICON_EYE_DROPPER, "I", Localizable("Eyedropper · Pick a tile from the active layer.", "Editor")},
+		{ETool::PAN, EQmIcon::ARROWS_OUT, FONT_ICON_ARROWS_LEFT_RIGHT, "H", Localizable("Hand · Drag to pan. Hold Space to pan with any tool.", "Editor")},
+		{ETool::NONE, EQmIcon::PEN_TO_SQUARE, FONT_ICON_PEN_TO_SQUARE, "Q", Localizable("Select a quad layer to edit vertices and colors.", "Editor")},
 	};
+	static_assert(std::size(s_aTools) == SPalette::NUM_TOOLS);
+
+	void Glyph(CEditor *pEditor, const CUIRect &Button, const STool &Tool, ColorRGBA Text)
+	{
+		if(!Tool.m_pFallback)
+		{
+			DrawToolGlyph(pEditor, Button, Tool.m_Tool, Text);
+			return;
+		}
+		const CQmIconSemanticColorScope KeepColor;
+		const CUIRect Icon{Button.Center().x - 7.5f, Button.Center().y - 7.5f, 15.0f, 15.0f};
+		pEditor->Ui()->DrawQmIcon(Icon, Tool.m_Icon, Tool.m_pFallback, Text);
+	}
+}
+
+void CEditorDrawingTools::DrawGlyph(CEditor *pEditor, const CUIRect &Rect, ETool Tool, ColorRGBA Color)
+{
+	for(const auto &Item : s_aTools)
+		if(Item.m_Tool == Tool)
+		{
+			Glyph(pEditor, Rect, Item, Color);
+			break;
+		}
+}
+
+void CEditorDrawingTools::RenderPalette(CEditor *pEditor, CUIRect View)
+{
+	const auto &Frame = pEditor->m_Canvas.m_Palette;
+	if(Frame.m_Box.w <= 0)
+		return;
 	const bool Tiles = pEditor->Map()->SelectedLayerType(0, LAYERTYPE_TILES) != nullptr;
 	const bool Quads = pEditor->Map()->SelectedLayerType(0, LAYERTYPE_QUADS) != nullptr;
+	const int Count = Tiles ? SPalette::NUM_TOOLS : 2;
+	auto &Palette = pEditor->m_Palette;
 	CUi *pUi = pEditor->Ui();
-	Panel.Margin(GAP, &Panel);
-	CScrollRegionParams Params;
-	Params.m_ScrollbarThickness = GAP;
-	Params.m_ScrollbarMargin = 0;
-	Params.m_ScrollUnit = TAB * 2;
-	vec2 Offset;
-	m_RailScroll.Begin(&Panel, &Offset, &Params);
-	Panel.y += Offset.y;
-	static int s_aIds[std::size(aTools) + 1];
-	for(size_t i = 0; i <= std::size(aTools); ++i)
+	Dock(pEditor, Frame.m_Box);
+	const bool Dragging = pUi->CheckActiveItem(&Palette);
+	const bool GripHot = pUi->MouseHovered(&Frame.m_Grip);
+	if(GripHot || Dragging)
 	{
-		if(i == 3 || i == 9)
+		pUi->SetHotItem(&Palette);
+		str_copy(pEditor->m_aTooltip, Localize("Drag to move the toolbar. Click to fold it, right click to reset.", "Editor"));
+		const vec2 Cursor = pUi->MousePos();
+		if(Dragging)
 		{
-			Panel.HSplitTop(GAP, nullptr, &Panel);
-			Row(Panel, 0.75f, INSET).Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0);
-		}
-		const bool Quad = i == std::size(aTools);
-		const STool Tool = Quad ? STool{ETool::NONE, EQmIcon::PEN_TO_SQUARE, FONT_ICON_PEN_TO_SQUARE, "Q", Localize("Select a quad layer to edit vertices and colors.", "Editor")} : aTools[i];
-		const CUIRect Button = Row(Panel, TAB + GAP);
-		if(!m_RailScroll.AddRect(Button))
-			continue;
-		const bool Enabled = Tiles || Quad || Tool.m_Tool == ETool::PAN || Tool.m_Tool == ETool::NONE;
-		const bool Active = Quad ? Quads && !pEditor->StudioPan() : (pEditor->StudioPan() ? Tool.m_Tool == ETool::PAN : m_Tool == Tool.m_Tool && Tiles);
-		const void *pId = &s_aIds[i];
-		const bool Hot = pUi->HotItem() == pId;
-		const ColorRGBA Text = Active ? OnAccent() : !Enabled ? Style::DISABLED :
-						     Hot              ? Style::PRIMARY :
-									Style::SECONDARY;
-		if(Active || Hot)
-			Button.Draw(Active ? Accent() : Style::HOVER, IGraphics::CORNER_ALL, Style::RADIUS + 1.0f);
-		char aHint[384];
-		str_format(aHint, sizeof(aHint), "[%s] %s", Tool.m_pKey, Enabled ? Tool.m_pTip : Localize("Select a tile layer to use this tool.", "Editor"));
-		if(pEditor->DoButtonLogic(pId, Enabled ? 0 : -1, &Button, BUTTONFLAG_LEFT, aHint) && Enabled)
-		{
-			if(Quad)
-				pEditor->SelectQuadTool();
-			else if(Tool.m_Tool == ETool::STAMP)
-				pEditor->m_QuickActionToolStamp.Call();
+			if(pUi->MouseButton(0))
+			{
+				if(length(Cursor - Palette.m_Press) > GAP)
+					Palette.m_Dragging = true;
+				if(Palette.m_Dragging)
+					Palette.Drag(View, Frame.m_Box, Cursor);
+			}
 			else
-				SetTool(Tool.m_Tool);
+			{
+				if(!Palette.m_Dragging && GripHot)
+					Palette.ToggleFold(View, Count);
+				pUi->SetActiveItem(nullptr);
+			}
 		}
-		CUIRect Icon = Button;
-		Icon.y -= GAP / 2;
-		Icon.x -= 1.0f;
-		if(Tool.m_pFallback)
+		else if(pUi->CheckActiveItem(nullptr))
 		{
-			const CQmIconSemanticColorScope KeepSelectionColor(Active || !Enabled);
-			const CUIRect Target{Icon.Center().x - 7.5f, Icon.Center().y - 7.5f, 15.0f, 15.0f};
-			pUi->DrawQmIcon(Target, Tool.m_Icon, Tool.m_pFallback, Text);
+			if(pUi->MouseButtonClicked(1))
+				Palette = {};
+			else if(pUi->MouseButtonClicked(0))
+			{
+				Palette.m_Press = Cursor;
+				Palette.m_Grab = Cursor - vec2(Frame.m_Box.x, Frame.m_Box.y);
+				Palette.m_Dragging = false;
+				pUi->SetActiveItem(&Palette);
+			}
 		}
-		else
-			DrawToolGlyph(pEditor, Icon, Tool.m_Tool, Text);
-		CUIRect Letter;
-		SLabelProperties Props;
-		Button.Margin(1.5f, &Letter);
-		Props.SetColor(Active ? OnAccent() : Hot ? Style::PRIMARY :
-							   Style::DISABLED);
-		pUi->DoLabel(&Letter, Tool.m_pKey, ui_token::font::TIP - 1.0f, TEXTALIGN_BR, Props);
 	}
-	m_RailScroll.End();
+	for(int i = -1; i <= 1; ++i)
+		for(int j = 0; j < 2; ++j)
+			CUIRect{Frame.m_Grip.Center().x + i * GAP - 1, Frame.m_Grip.Center().y + j * GAP - 2, 2, 2}.Draw(Dragging ? Accent() : GripHot ? Style::PRIMARY :
+																			 Style::DISABLED,
+				IGraphics::CORNER_ALL, 1);
+
+	const bool Panning = pEditor->StudioPan();
+	for(int i = 0; i < Count; ++i)
+	{
+		const CUIRect Button = Frame.Tool(i);
+		if(Button.y + Button.h > Frame.m_Wheel.y)
+			break;
+		const int Index = Tiles ? i : SPalette::NUM_TOOLS - 2 + i;
+		const auto &Tool = s_aTools[Index];
+		const bool Quad = Index == SPalette::NUM_TOOLS - 1;
+		const bool Active = Panning ? Tool.m_Tool == ETool::PAN : Quad ? Quads :
+										 m_Tool == Tool.m_Tool && Tiles;
+		const bool Hot = pUi->HotItem() == &Tool;
+		if(Active || Hot)
+			Button.Draw(Active ? Accent() : Style::HOVER, IGraphics::CORNER_ALL, Style::RADIUS);
+		Glyph(pEditor, Button, Tool, Active ? OnAccent() : Hot ? Style::PRIMARY :
+									 Style::SECONDARY);
+		char aHint[384];
+		str_format(aHint, sizeof(aHint), "[%s] %s", Tool.m_pKey, Localize(Tool.m_pTip, "Editor"));
+		if(!pEditor->DoButtonLogic(&Tool, 0, &Button, BUTTONFLAG_LEFT, aHint))
+			continue;
+		if(Quad)
+			pEditor->SelectQuadTool();
+		else if(Tool.m_Tool == ETool::STAMP)
+			pEditor->m_QuickActionToolStamp.Call();
+		else
+			SetTool(Tool.m_Tool);
+	}
+
+	static int s_Wheel;
+	const int Button = pEditor->DoButton_Editor(&s_Wheel, "Z", pUi->IsPopupOpen(&pEditor->m_ToolWheelPopup), &Frame.m_Wheel, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT,
+		Localize("[Z] Tool wheel. Right click or hold Shift+Z for commands.", "Editor"));
+	if(Button)
+		pEditor->OpenToolWheel(false, Button == 2);
 }
 
 void CEditorDrawingTools::RenderContext(CEditor *pEditor, CUIRect Panel)
@@ -243,18 +293,6 @@ void CEditorDrawingTools::RenderContext(CEditor *pEditor, CUIRect Panel)
 	CUIRect TitleRect;
 	Panel.VSplitLeft(std::min(4 * ROW, Panel.w * 0.28f), &TitleRect, &Panel);
 	TitleRect.VMargin(GAP, &TitleRect);
-	if(pEditor->StudioPan())
-	{
-		Title(pEditor, TitleRect, ToolName(ETool::PAN));
-		Label(pEditor, Panel, Localize("Drag to move the canvas.", "Editor"), false, true);
-		return;
-	}
-	if(!pEditor->Map()->SelectedLayerType(0, LAYERTYPE_TILES))
-	{
-		Title(pEditor, TitleRect, Localize("Layer", "Editor"));
-		Label(pEditor, Panel, Localize("Right click a layer to edit its properties.", "Editor"), false, true);
-		return;
-	}
 	Title(pEditor, TitleRect, ToolName());
 	if(HasSelection(pEditor))
 	{
@@ -267,22 +305,10 @@ void CEditorDrawingTools::RenderContext(CEditor *pEditor, CUIRect Panel)
 			GrabSelection(pEditor, true);
 		return;
 	}
-	if(m_Tool == ETool::STAMP)
-	{
-		m_Stamp.Update(m_StampSettings);
-		char aText[160];
-		str_format(aText, sizeof(aText), Localize("%d × %d · Click to place · Esc to exit", "Editor"), m_Stamp.Width(), m_Stamp.Height());
-		Label(pEditor, Panel, aText);
-		return;
-	}
-	if(m_Tool == ETool::BUCKET || m_Tool == ETool::PICK || m_Tool == ETool::SELECT)
-	{
-		const char *pText = m_Tool == ETool::BUCKET ? Localize("Click to fill · Shift to replace all", "Editor") :
-				    m_Tool == ETool::PICK   ? Localize("Click a tile to use it as a brush.", "Editor") :
-							      Localize("Drag to select · Enter to copy", "Editor");
-		Label(pEditor, Panel, pText, false, true);
-		return;
-	}
+}
+
+void CEditorDrawingTools::RenderSymmetry(CEditor *pEditor, CUIRect Panel)
+{
 	CUIRect Caption;
 	Panel.VSplitLeft(Panel.w * 0.30f, &Caption, &Panel);
 	Panel.VSplitLeft(GAP, nullptr, &Panel);
