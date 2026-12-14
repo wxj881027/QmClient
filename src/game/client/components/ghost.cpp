@@ -1080,6 +1080,26 @@ void CGhost::ManualSetPlaying(bool Playing)
 		m_ManualClock.SetPlaying(Playing, Client()->LocalTime());
 }
 
+int CGhost::ClosestManualTick(int Slot, vec2 Position, float &BestDistance) const
+{
+	if(!m_ManualMode || Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || !m_ManualPlan.m_aSlots[Slot])
+		return -1;
+	const auto &Ghost = m_aActiveGhosts[Slot];
+	int BestTick = -1;
+	for(int i = 0; i < Ghost.m_Path.Size(); ++i)
+	{
+		const auto *pFrame = Ghost.m_Path.Get(i);
+		const vec2 Delta = vec2(pFrame->m_X, pFrame->m_Y) - Position;
+		const float Distance = dot(Delta, Delta);
+		if(Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			BestTick = (int)std::clamp<int64_t>((int64_t)pFrame->m_Tick - Ghost.m_StartTick, 0, ManualEndTick());
+		}
+	}
+	return BestTick;
+}
+
 void CGhost::ManualSeek(int RelativeTick)
 {
 	if(!m_ManualMode)

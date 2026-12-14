@@ -51,6 +51,22 @@ namespace
 	using qmclient::rank_demo::ListCacheFiles;
 }
 
+bool CRankGhost::ViewGhostFile(const char *pFilename)
+{
+	if(!pFilename || !pFilename[0] || IsBusy() || !Storage()->FileExists(pFilename, IStorage::TYPE_SAVE))
+		return false;
+	m_RetryLoadPending = false;
+	str_copy(m_aGhostStoragePath, pFilename);
+	m_aDemoStoragePath[0] = '\0';
+	m_PendingView = true;
+	if(!LoadGhostFile(m_aGhostStoragePath))
+	{
+		m_PendingView = false;
+		return false;
+	}
+	return IsViewModeActive();
+}
+
 bool CRankGhost::ViewPracticeGroup(const char *pGroupDir)
 {
 	if(pGroupDir == nullptr || pGroupDir[0] == '\0' || !Storage()->FolderExists(pGroupDir, IStorage::TYPE_SAVE))
@@ -173,6 +189,35 @@ try
 	m_ViewGunTick = -1;
 	// 只在父集登记会话状态；播放链（CGhost 独立时钟 + CRankGhost 事件派发）
 	// 保持原样，Rank 1 与练习组回放的观感完全一致。
+	if(Client()->State() == IClient::STATE_ONLINE)
+	{
+		const auto &Snap = GameClient()->m_Snap;
+		const int Focus = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
+		const bool Follow = Focus >= 0 && Focus < MAX_CLIENTS && Snap.m_aCharacters[Focus].m_Active;
+		const vec2 Position = Follow ? GameClient()->m_aClients[Focus].m_RenderPos : GameClient()->m_Camera.m_Center;
+		float BestDistance = std::numeric_limits<float>::max();
+		bool FoundName = false;
+		int BestTick = 0;
+		int BestMember = 0;
+		for(int i = 0; i < (int)m_vLoadedSlots.size(); ++i)
+		{
+			char aName[MAX_NAME_LENGTH];
+			const bool SameName = Follow && Ghost.GetGhostPlayer(m_vLoadedSlots[i], aName, sizeof(aName)) && str_comp(aName, GameClient()->m_aClients[Focus].m_aName) == 0;
+			if(FoundName && !SameName)
+				continue;
+			if(SameName && !FoundName)
+				BestDistance = std::numeric_limits<float>::max();
+			const int Tick = Ghost.ClosestManualTick(m_vLoadedSlots[i], Position, BestDistance);
+			if(Tick >= 0)
+			{
+				FoundName = SameName;
+				BestTick = Tick;
+				BestMember = i;
+			}
+		}
+		ViewSelectMember(BestMember);
+		Ghost.ManualSeek(std::max(0, BestTick - Client()->GameTickSpeed()));
+	}
 	GameClient()->m_LocalWorld.BeginViewSession((int)m_vLoadedSlots.size());
 	GameClient()->m_Spectator.OnReset();
 	// 快捷键与回放面板都要求菜单关闭：从“查看回放”按钮进来时菜单还开着，

@@ -2986,6 +2986,16 @@ void CMenus::RenderGhost(CUIRect MainView)
 		}
 	}
 
+	if(!pGhost->m_PracticeGroup && !pGhost->m_RankGhost && !pGhost->Active() && pGhost->HasFile() && !pGhost->m_Failed && GameClient()->m_Ghost.FreeSlots() > ReservedSlots)
+	{
+		static CButtonContainer s_ViewFile;
+		const CUIRect ViewButton = NextIngameActionButton(Status, Localize("View replay"));
+		if(ViewButton.w > 0.0f && DoIngameMenuButton(PAGE_GHOST, "ingame-ghost-view-file", &s_ViewFile, Localize("View replay"), 0, &ViewButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL))
+		{
+			GameClient()->m_RankGhost.ViewGhostFile(pGhost->m_aFilename);
+			return;
+		}
+	}
 	static CButtonContainer s_DeleteButton;
 	const CUIRect DeleteButton = NextIngameActionButton(Status, Localize("Delete"));
 	if(DeleteButton.w > 0.0f && DoIngameMenuButton(PAGE_GHOST, "ingame-ghost-delete", &s_DeleteButton, Localize("Delete"), 0, &DeleteButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL))

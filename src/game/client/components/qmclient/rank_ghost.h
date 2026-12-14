@@ -167,6 +167,7 @@ public:
 	// 快速练习 /pg 保存的影子组：加载组内所有轨 + events.qmevt，进入同一套查看模式。
 	// 没有源 demo（练习是客户端分叉世界），播放效果与 Rank 1 完全一致。
 	bool ViewPracticeGroup(const char *pGroupDir);
+	bool ViewGhostFile(const char *pFilename);
 	bool IsViewModeActive() const;
 	IDemoPlayer *ViewPlayer() { return &m_ViewPlayer; }
 	// 查看模式下的开关状态画布：进入时复制一份服务器世界的开关，回放时间线只改
