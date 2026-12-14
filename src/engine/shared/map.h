@@ -20,6 +20,8 @@ class CMap : public IEngineMap
 {
 	using CPreparationIndices = std::set<int, std::less<int>, CBorrowedAllocator<int>>;
 	CDataFileReader m_DataFile;
+	std::set<int> m_LayerDataIndices;
+	bool m_LayerDataPinned = false;
 	IStorage *m_pStorage;
 
 public:
@@ -33,6 +35,7 @@ public:
 	void *GetDataSwapped(int Index) override;
 	const char *GetDataString(int Index) override;
 	void UnloadData(int Index) override;
+	void PinLayerData() override { m_LayerDataPinned = true; }
 	int NumData() const override;
 
 	int GetItemSize(int Index) override;

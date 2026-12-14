@@ -81,6 +81,8 @@ bool CMap::IsDataFailed(int Index) const
 
 void CMap::UnloadData(int Index)
 {
+	if(m_LayerDataPinned && m_LayerDataIndices.contains(Index))
+		return;
 	m_DataFile.UnloadData(Index);
 }
 
@@ -232,13 +234,15 @@ try
 	}
 
 	// 惰性校验数据并把压缩的 tile 层替换为未压缩版本。
+	std::set<int> LayerDataIndices;
 	CPreparationIndices UsedDataIndices{CBorrowedAllocator<int>{pPreparationMemory}};
 	for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
 	{
 		const CMapItemGroup *pGroup = static_cast<CMapItemGroup *>(NewDataFile.GetItem(GroupsStart + GroupIndex));
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
-			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(NewDataFile.GetItem(LayersStart + pGroup->m_StartLayer + LayerIndex));
+			const int LayerItemIndex = LayersStart + pGroup->m_StartLayer + LayerIndex;
+			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(NewDataFile.GetItem(LayerItemIndex));
 			if(pLayer->m_Type == LAYERTYPE_TILES)
 			{
 				if(!ValidateAndUnpackTilesLayerData(NewDataFile, GroupIndex, LayerIndex, reinterpret_cast<const CMapItemLayerTilemap *>(pLayer), *pGameLayer, UsedDataIndices, MapDataBytes))
@@ -246,6 +250,10 @@ try
 					return false;
 				}
 			}
+			else if(pLayer->m_Type == LAYERTYPE_QUADS && NewDataFile.GetItemSize(LayerItemIndex) >= offsetof(CMapItemLayerQuads, m_Data) + sizeof(CMapItemLayerQuads::m_Data))
+				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerQuads *>(pLayer)->m_Data);
+			else if(pLayer->m_Type == LAYERTYPE_SOUNDS && NewDataFile.GetItemSize(LayerItemIndex) >= offsetof(CMapItemLayerSounds, m_Data) + sizeof(CMapItemLayerSounds::m_Data))
+				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerSounds *>(pLayer)->m_Data);
 		}
 	}
 
@@ -276,6 +284,9 @@ try
 		return false;
 	}
 
+	LayerDataIndices.insert(UsedDataIndices.begin(), UsedDataIndices.end());
+	m_LayerDataIndices = std::move(LayerDataIndices);
+	m_LayerDataPinned = false;
 	// 用新 datafile 替换现有 datafile
 	m_DataFile.Close();
 	m_DataFile = std::move(NewDataFile);
@@ -290,10 +301,15 @@ catch(...)
 void CMap::Adopt(CMap &&Other)
 {
 	m_DataFile = std::move(Other.m_DataFile);
+	m_LayerDataIndices = std::move(Other.m_LayerDataIndices);
+	m_LayerDataPinned = Other.m_LayerDataPinned;
+	Other.m_LayerDataPinned = false;
 }
 
 void CMap::Unload()
 {
+	m_LayerDataIndices.clear();
+	m_LayerDataPinned = false;
 	m_DataFile.Close();
 }
 

@@ -8,6 +8,7 @@
 #include <engine/storage.h>
 
 #include <game/gamecore.h>
+#include <game/layers.h>
 #include <game/mapitems.h>
 
 #include <gtest/gtest.h>
@@ -82,6 +83,31 @@ TEST(MapLoad, LoadsMinimalValidMap)
 	ASSERT_NE(pStorage, nullptr);
 	WriteMap(pStorage.get(), "valid.map", 2, 2, TILESLAYERFLAG_GAME, 1, false);
 	EXPECT_TRUE(LoadMap(pStorage.get(), "valid.map"));
+}
+
+TEST(MapLoad, GameLayersKeepDataUntilReload)
+{
+	CTestInfo Info;
+	std::unique_ptr<IStorage> pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	WriteMap(pStorage.get(), "layers.map", 2, 2, TILESLAYERFLAG_GAME, 1, false);
+	std::unique_ptr<IEngineMap> pMap(CreateEngineMap(pStorage.get()));
+	ASSERT_TRUE(pMap->Load("layers.map", IStorage::TYPE_SAVE));
+	CLayers Layers;
+	Layers.Init(pMap.get(), false);
+	auto *pTiles = static_cast<CTile *>(pMap->GetData(0));
+	ASSERT_NE(pTiles, nullptr);
+	pTiles[0].m_Index = TILE_SOLID;
+	pMap->UnloadData(0);
+	ASSERT_EQ(pMap->GetData(0), pTiles);
+	EXPECT_EQ(pTiles[0].m_Index, TILE_SOLID);
+	Layers.Unload();
+	ASSERT_TRUE(pMap->Load("layers.map", IStorage::TYPE_SAVE));
+	pTiles = static_cast<CTile *>(pMap->GetData(0));
+	ASSERT_NE(pTiles, nullptr);
+	pTiles[0].m_Index = TILE_SOLID;
+	pMap->UnloadData(0);
+	EXPECT_EQ(static_cast<CTile *>(pMap->GetData(0))[0].m_Index, TILE_AIR);
 }
 
 TEST(MapLoad, EditorReaderLoadsWithoutKernelRegistration)
