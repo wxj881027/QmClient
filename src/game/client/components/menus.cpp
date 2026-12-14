@@ -10752,6 +10752,7 @@ void CMenus::ShowQmUpdatePopup()
 void CMenus::ShowQmNewFeaturesPopup()
 {
 	MarkMenuInteraction();
+	m_ShowBrowserGuide = false;
 	m_QmNewFeaturesScrollReset = true;
 	m_Popup = POPUP_QM_NEW_FEATURES;
 }

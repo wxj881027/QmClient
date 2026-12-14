@@ -367,7 +367,7 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 	static ui_widget::SSecondaryPanelLabel s_Title;
 	static CButtonContainer s_HeaderClose;
 	ui_widget::CSecondaryPanel PanelHeader(Ctx, Panel, !Ui()->RenderOnly(), ui_widget::ResolveSecondaryPanelMetrics(std::max(0.0f, Ui()->Screen()->w - 16.0f), ESettingsSecondaryPanelKind::NEWS, UiScale), {});
-	if(PanelHeader.Header(s_Title, s_HeaderClose, Localize("New features")))
+	if(PanelHeader.Header(s_Title, s_HeaderClose, m_ShowBrowserGuide ? Localize("Server browser guide") : Localize("New features")))
 	{
 		m_Popup = POPUP_NONE;
 		return;
@@ -377,18 +377,18 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 	CUIRect SubTitleRow;
 	Inner.HSplitTop(TipSize * 1.6f, &SubTitleRow, &Inner);
 	TextRender()->TextColor(PanelForeground.WithMultipliedAlpha(0.65f));
-	Ui()->DoLabel(&SubTitleRow, Localize("Feature guide and announcements"), TipSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&SubTitleRow, m_ShowBrowserGuide ? Localize("Find a map and join a server") : Localize("Feature guide and announcements"), TipSize, TEXTALIGN_ML);
 	TextRender()->TextColor(PanelForeground);
 	Inner.HSplitTop(Gap, nullptr, &Inner);
 
 	CQmClient &QmClient = GameClient()->m_QmClient;
 	if(m_QmNewFeaturesScrollReset && QmClient.HasDeveloperCredential())
 		QmClient.QmNewsReloadDraft();
-	// 底部：仅保留检查更新入口；关闭交给标题栏 X 与点击面板外。
+	// 指南与公告共用启动页面板和滚动区域。
 	CUIRect ButtonRow;
 	Inner.HSplitBottom(ButtonH, &Inner, &ButtonRow);
 	Inner.HSplitBottom(Gap, &Inner, nullptr);
-	if(QmClient.HasDeveloperCredential())
+	if(!m_ShowBrowserGuide && QmClient.HasDeveloperCredential())
 	{
 		// 开发者发布区：分隔线 + 标题行（标题左，状态胶囊与图标动作右）+ 草稿摘要。
 		// 三个动作收成标题行右上角的图标按钮，不再单独占一整行大字按钮。
@@ -479,12 +479,32 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 		TextRender()->TextColor(PanelForeground);
 	}
 	static ui_widget::SSettingsActionGroupState s_NewsActionWidths;
-	const char *apNewsActions[] = {Localize("Check for updates")};
-	const auto NewsActions = ui_widget::PrepareSettingsActionGroup(*Ui(), s_NewsActionWidths, ButtonRow, apNewsActions, 1, ResolveSettingsContentMetrics(ButtonRow.w));
+	const char *apNewsActions[] = {m_ShowBrowserGuide ? Localize("Back") : Localize("Check for updates"), m_ShowBrowserGuide ? Localize("Open server browser") : Localize("Server browser guide")};
+	const auto NewsActions = ui_widget::PrepareSettingsActionGroup(*Ui(), s_NewsActionWidths, ButtonRow, apNewsActions, 2, ResolveSettingsContentMetrics(ButtonRow.w));
 	static CButtonContainer s_CheckUpdatesButton;
-	if(ui_widget::SecondaryButton(Ctx, &s_CheckUpdatesButton, Localize("Check for updates"), NewsActions.m_aButtons[0]))
+	static CButtonContainer s_GuideButton;
+	if(ui_widget::SecondaryButton(Ctx, &s_GuideButton, apNewsActions[1], NewsActions.m_aButtons[1]))
 	{
-		ShowQmUpdatePopup();
+		if(m_ShowBrowserGuide)
+		{
+			m_Popup = POPUP_NONE;
+			SetShowStart(false);
+			SetMenuPage(PAGE_INTERNET);
+			RefreshBrowserTab(true);
+		}
+		else
+		{
+			m_ShowBrowserGuide = true;
+			m_QmNewFeaturesScrollReset = true;
+		}
+		return;
+	}
+	if(ui_widget::SecondaryButton(Ctx, &s_CheckUpdatesButton, apNewsActions[0], NewsActions.m_aButtons[0]))
+	{
+		if(m_ShowBrowserGuide)
+			ShowQmNewFeaturesPopup();
+		else
+			ShowQmUpdatePopup();
 		return;
 	}
 
@@ -503,7 +523,7 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 	CUIRect Content = ScrollArea;
 
 	// 中心服广播有内容时优先显示受限 Markdown；没有广播时保留本地静态新功能列表。
-	if(QmClient.HasQmMarkdownBroadcast())
+	if(m_ShowBrowserGuide || QmClient.HasQmMarkdownBroadcast())
 	{
 		struct SBroadcastBlock
 		{
@@ -512,10 +532,11 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 		};
 		static std::vector<SBroadcastBlock> s_vBroadcastBlocks;
 		static int s_BroadcastRevision = -1;
-		const int BroadcastRevision = QmClient.QmMarkdownBroadcastRevision();
+		const int BroadcastRevision = m_ShowBrowserGuide ? -2 : QmClient.QmMarkdownBroadcastRevision();
 		if(s_BroadcastRevision != BroadcastRevision)
 		{
-			const bool Prepared = TryPrepareQmPopupMarkdown(QmClient.QmMarkdownBroadcast(), s_vBroadcastBlocks, [](qm_md::SBlock &Block, auto &vPrepared) {
+			const char *pText = m_ShowBrowserGuide ? Localize("## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.") : QmClient.QmMarkdownBroadcast();
+			const bool Prepared = TryPrepareQmPopupMarkdown(pText, s_vBroadcastBlocks, [](qm_md::SBlock &Block, auto &vPrepared) {
 				std::string Text = QmMarkdownBlockText(Block);
 				vPrepared.push_back({std::move(Block), std::move(Text)});
 			});
@@ -552,7 +573,7 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 							SetShowStart(false);
 							SetMenuPage(PAGE_SETTINGS);
 							s_ScrollRegion.End();
-							if(CurrentBroadcastReady)
+							if(CurrentBroadcastReady && !m_ShowBrowserGuide)
 								QmClient.MarkQmNewsRead();
 							return;
 						}
@@ -647,7 +668,7 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 		}
 		s_ScrollRegion.End();
 		// 准备失败时仍可能在画上一版公告，本次广播保留未读状态。
-		if(CurrentBroadcastReady)
+		if(CurrentBroadcastReady && !m_ShowBrowserGuide)
 			QmClient.MarkQmNewsRead();
 		return;
 	}

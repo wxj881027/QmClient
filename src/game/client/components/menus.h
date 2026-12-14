@@ -2956,6 +2956,7 @@ public:
 	// 启动赞助提醒（灵动岛）的两段式状态（掉落/展开进度 + 停留倒计时）。
 	qm_island::SNoticeState m_QmSponsorNudgeNotice;
 	bool m_QmNewFeaturesScrollReset = true;
+	bool m_ShowBrowserGuide = false;
 	bool m_QmUpdateScrollReset = true;
 	int m_QmUpdatePopupState = -1;
 	int m_TClientSettingsTab = 0;
