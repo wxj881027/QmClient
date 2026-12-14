@@ -129,7 +129,7 @@ namespace
 			m_Graphics.QuadsSetRotation(0.0f);
 		}
 
-		void DrawBody(CRenderTools &Tools, CTeeRenderInfo &Info, const CBongoAnimation &Anim) const
+		void DrawBody(CRenderTools &Tools, CTeeRenderInfo &Info, const CBongoAnimation &Anim, int Emote) const
 		{
 			const auto &Body = Info.m_SkinMetrics.m_Body;
 			const bool Sixup = CTeeRenderInfo::IsLiveDrawableTexture(&m_Graphics, Info.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY));
@@ -140,24 +140,16 @@ namespace
 			const float Diameter = std::min({398.0f, 328.0f / Width, 256.0f / Height});
 			const float BaseSize = Diameter / (!Sixup && g_Config.m_ClFatSkins ? 1.3f : 1.0f);
 			const CAnimState *pIdle = CAnimState::GetIdle();
-			const float CenterY = std::max(142.0f, 16.0f + (0.5f - Top) * Diameter) - pIdle->GetBody()->m_Y * BaseSize / 64.0f;
+			const float CenterY = std::max(136.0f, 10.0f + (0.5f - Top) * Diameter) - pIdle->GetBody()->m_Y * BaseSize / 64.0f;
 			const bool Full = g_Config.m_QmUiMotionLevel == 2;
 			const bool Typing = Anim.m_KeyboardIndex >= 0;
 			const bool Clicking = Anim.m_ButtonIndex >= 0;
 			const float Lean = Full ? (Anim.KeyboardHand().x - HAND_REST.x) * 0.06f + Anim.Gaze().x * 5.0f - (Clicking ? 9.0f : 0.0f) : 0.0f;
 			const float Bob = Full ? Anim.Bob() + (Typing ? 5.0f : 0.0f) : 0.0f;
-			const int Recent = Full ? Anim.RecentPresses() : 0;
-			int Emote = EMOTE_NORMAL;
-			if(Full && Anim.Blink())
-				Emote = EMOTE_BLINK;
-			else if(Recent >= 9)
-				Emote = EMOTE_ANGRY;
-			else if(Recent >= 5)
-				Emote = EMOTE_HAPPY;
 			Info.m_Size = BaseSize * m_Scale;
 			Info.m_TeeRenderFlags = (Info.m_TeeRenderFlags & ~TEE_PREVIEW_LAYER_ALL) | TEE_PREVIEW_LAYER_BODY_OUTLINE | TEE_PREVIEW_LAYER_BODY | TEE_PREVIEW_LAYER_EYES;
-			Tools.RenderTee(pIdle, &Info, Emote, Anim.Gaze(), Project(vec2(315 + Lean, CenterY + Bob)), m_Opacity,
-				vec2(1, 1), vec2(1, 1), std::atan(108.0f / 612.0f) + Lean * 0.002f, 0);
+			// 右眼由左眼镜像绘制，套用桌沿的旋转会让两眼反向倾斜。头部只跟随手部平移。
+			Tools.RenderTee(pIdle, &Info, Emote, FaceDirection(Anim.Gaze()), Project(vec2(315 + Lean, CenterY + Bob)), m_Opacity);
 		}
 	};
 }
@@ -193,8 +185,15 @@ bool CInputOverlay::RenderBongo()
 			Id = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
 	}
 	CTeeRenderInfo Info;
+	int Emote = EMOTE_NORMAL;
 	if(Id >= 0 && Id < MAX_CLIENTS && GameClient()->m_aClients[Id].m_Active)
-		Info = GameClient()->m_aClients[Id].m_RenderInfo;
+	{
+		const auto &Player = GameClient()->m_aClients[Id];
+		Info = Player.m_RenderInfo;
+		// 跟随当前角色的表情和本地眨眼。死亡或观战时不沿用上一帧的表情。
+		if(GameClient()->m_Snap.m_aCharacters[Id].m_Active || GameClient()->m_FastPractice.ResolvePracticeCharacter(Id) != nullptr)
+			Emote = GameClient()->m_Emoticon.ShouldRenderLocalBlink(Id) ? EMOTE_BLINK : Player.m_RenderCur.m_Emote;
+	}
 	else
 		Info.Apply(GameClient()->m_Skins.Find("default"));
 
@@ -204,17 +203,17 @@ bool CInputOverlay::RenderBongo()
 	auto &Editor = GameClient()->m_HudEditor;
 	const auto Scope = Editor.BeginTransform(EHudEditorElement::BongoTee, Rect);
 	const SCanvas Canvas{*Graphics(), Rect.TopLeft(), Rect.w / DESIGN_SIZE.x, g_Config.m_QmInputOverlayOpacity / 100.0f};
-	Canvas.DrawBody(*RenderTools(), Info, Anim);
+	Canvas.DrawBody(*RenderTools(), Info, Anim, Emote);
 	Canvas.DrawDesk(m_BongoTexture->Handle(), Anim);
 	const bool Typing = Anim.m_KeyboardIndex >= 0;
-	Canvas.DrawHand(Info, Anim.KeyboardHand(), Typing ? 44.0f : 64.0f, 0.2f, false, Typing);
+	Canvas.DrawHand(Info, Anim.KeyboardHand(), Typing ? 36.0f : 64.0f, 0.2f, false, Typing);
 	Canvas.DrawHand(Info, Anim.MouseHand(), 56.0f, -0.25f + Anim.Gaze().x * 0.12f, true, Anim.m_ButtonIndex >= 0);
 	Graphics()->TextureClear();
 	Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE);
 
 	if(g_Config.m_QmInputOverlayKeyCounts && Client()->State() == IClient::STATE_ONLINE)
 	{
-		// 全键盘只在有计数的键上显示数字，给未使用的键帽留出字形。
+		// 只在有计数的键上显示数字，给未使用的键帽留出字形。
 		auto Count = [&](int Key, vec2 Point, float Width) {
 			if(m_KeyCounts.Count(Key) == 0)
 				return;

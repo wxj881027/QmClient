@@ -32,6 +32,33 @@ TEST(QmBongoTee, GazeFacesTheCrosshairAndMouseMovesOnTheOppositeSide)
 	EXPECT_LT(ResolveAim(vec2(0, -50), 100).m_Gaze.y, 0);
 }
 
+TEST(QmBongoTee, CrossingTheCenterDoesNotFlipTheEyesFromOneExtremeToTheOther)
+{
+	const vec2 Center = FaceDirection(ResolveAim(vec2(0, 0), 100).m_Gaze);
+	const vec2 Left = FaceDirection(ResolveAim(vec2(-1, 0), 100).m_Gaze);
+	const vec2 Right = FaceDirection(ResolveAim(vec2(1, 0), 100).m_Gaze);
+	EXPECT_LT(Left.x, Center.x);
+	EXPECT_GT(Right.x, Center.x);
+	EXPECT_LT(distance(Left, Right), 0.1f);
+}
+
+TEST(QmBongoTee, EyeTravelStaysInsideTheVisibleFaceEvenAfterAnOvershoot)
+{
+	const vec2 Up = FaceDirection(vec2(0, -1));
+	const vec2 Down = FaceDirection(vec2(0, 1));
+	EXPECT_LT(Up.y, 0);
+	EXPECT_GT(Down.y, 0);
+	EXPECT_GT(Up.y, -0.5f);
+	EXPECT_LT(Down.y, 0.6f);
+	EXPECT_EQ(FaceDirection(vec2(0, -1.2f)), Up);
+	EXPECT_EQ(FaceDirection(vec2(0, 1.2f)), Down);
+	const vec2 Left = FaceDirection(vec2(-1, 0));
+	const vec2 Right = FaceDirection(vec2(1, 0));
+	EXPECT_GT(Right.x, 0);
+	EXPECT_LT(Right.x, 0.7f);
+	EXPECT_FLOAT_EQ(Left.x, -Right.x);
+}
+
 TEST(QmBongoTee, DeskFacesThePlayerAndCountsOnlyRepresentedKeys)
 {
 	const auto Space = KeyIndex(KEY_SPACE);
@@ -39,6 +66,10 @@ TEST(QmBongoTee, DeskFacesThePlayerAndCountsOnlyRepresentedKeys)
 	ASSERT_LT(Space, std::size(s_aKeycaps));
 	ASSERT_LT(Number, std::size(s_aKeycaps));
 	EXPECT_LT(s_aKeycaps[Space].Center().y, s_aKeycaps[Number].Center().y);
+	for(int Key : {KEY_W, KEY_A, KEY_S, KEY_D, KEY_TAB, KEY_LSHIFT, KEY_LALT, KEY_5})
+		EXPECT_TRUE(HasKey(Key));
+	EXPECT_FALSE(HasKey(KEY_6));
+	EXPECT_FALSE(HasKey(KEY_BACKSPACE));
 	for(const auto &Cap : s_aKeycaps)
 	{
 		EXPECT_LT(MOUSE_HOME.x, Cap.Center().x);
@@ -76,7 +107,8 @@ TEST(QmBongoTee, NewKeyTakesPriorityThenHandReturnsToHeldKey)
 		Anim.Advance(Frame, Aim, 0.02f, 0);
 	EXPECT_EQ(First, Anim.KeyboardHand());
 	EXPECT_FALSE(Anim.KeyVisible(D));
-	EXPECT_EQ(Anim.RecentPresses(), 3);
+	EXPECT_TRUE(Anim.KeyVisible(A));
+	EXPECT_TRUE(Anim.ButtonVisible(0));
 }
 
 TEST(QmBongoTee, RecordedRightClickLightsTheSameButtonAsTheLiveMouse)
@@ -109,12 +141,12 @@ TEST(QmBongoTee, RapidTapsSettleWithoutStickingAndTurningMotionOffSnapsToAim)
 		Anim.Advance(Frame, Aim, 0.016f, 2);
 	}
 	EXPECT_TRUE(Anim.WheelVisible());
-	EXPECT_EQ(Anim.RecentPresses(), 6);
+	EXPECT_TRUE(Anim.KeyVisible(0));
 	for(int i = 0; i < 120; ++i)
 		Anim.Advance({}, Aim, 0.02f, 1);
 	EXPECT_FALSE(Anim.KeyVisible(0));
 	EXPECT_FALSE(Anim.WheelVisible());
-	EXPECT_EQ(Anim.RecentPresses(), 0);
+	EXPECT_EQ(Anim.m_KeyboardIndex, -1);
 	EXPECT_NEAR(distance(Anim.KeyboardHand(), HAND_REST), 0.0f, 0.01f);
 	Anim.Advance({}, ResolveAim(vec2(-100, 0), 100), 0.01f, 0);
 	EXPECT_EQ(Anim.Gaze(), vec2(-1, 0));
