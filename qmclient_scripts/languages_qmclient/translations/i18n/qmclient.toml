@@ -48083,6 +48083,54 @@ turkish = "Güncelleme arka planda indiriliyor · Ayarlardan kapatılabilir"
 polish = "Pobieranie aktualizacji w tle · wyłącz w ustawieniach"
 
 [[message]]
+key = "Bongo Tee scale (percent)"
+[message.translations]
+simplified_chinese = "Bongo Tee 整体缩放比例（百分比）"
+traditional_chinese = "Bongo Tee 整體縮放比例（百分比）"
+japanese = "Bongo Tee の表示倍率（パーセント）"
+korean = "Bongo Tee 크기 비율(퍼센트)"
+russian = "Масштаб Bongo Tee (в процентах)"
+german = "Größe von Bongo Tee (in Prozent)"
+spanish = "Escala de Bongo Tee (porcentaje)"
+french = "Échelle de Bongo Tee (en pourcentage)"
+brazilian_portuguese = "Escala do Bongo Tee (em porcentagem)"
+portuguese = "Escala do Bongo Tee (em percentagem)"
+turkish = "Bongo Tee ölçeği (yüzde)"
+polish = "Skala Bongo Tee (w procentach)"
+
+[[message]]
+key = "Bongo Tee skin name (leave empty to follow the current Tee)"
+[message.translations]
+simplified_chinese = "Bongo Tee 皮肤名（留空则跟随当前角色的皮肤）"
+traditional_chinese = "Bongo Tee 造型名稱（留空則跟隨目前角色的造型）"
+japanese = "Bongo Tee のスキン名（空欄にすると操作中の Tee のスキンを使用）"
+korean = "Bongo Tee 스킨 이름(비워 두면 현재 조작 중인 Tee의 스킨 사용)"
+russian = "Название скина Bongo Tee (оставьте поле пустым для использования скина активного Tee)"
+german = "Skinname für Bongo Tee (leer lassen, um den Skin des aktiven Tees zu verwenden)"
+spanish = "Nombre de la apariencia de Bongo Tee (déjalo vacío para usar la del Tee activo)"
+french = "Nom du skin de Bongo Tee (laisser vide pour utiliser celui du Tee actif)"
+brazilian_portuguese = "Nome da skin do Bongo Tee (deixe em branco para usar a skin do Tee ativo)"
+portuguese = "Nome da skin do Bongo Tee (deixe em branco para usar a skin do Tee ativo)"
+turkish = "Bongo Tee görünüm adı (etkin Tee'nin görünümünü kullanmak için boş bırakın)"
+polish = "Nazwa skórki Bongo Tee (pozostaw puste, aby użyć skórki aktywnego Tee)"
+
+[[message]]
+key = "Show your Tee using the keyboard and mouse"
+[message.translations]
+simplified_chinese = "显示操作键盘和鼠标的 Bongo Tee"
+traditional_chinese = "顯示操作鍵盤和滑鼠的 Bongo Tee"
+japanese = "キーボードとマウスを操作する Tee を表示"
+korean = "키보드와 마우스를 사용하는 Tee 표시"
+russian = "Показывать Tee за клавиатурой и мышью"
+german = "Zeigt deinen Tee beim Bedienen von Tastatur und Maus"
+spanish = "Mostrar a tu Tee usando el teclado y el ratón"
+french = "Afficher votre Tee en train d’utiliser le clavier et la souris"
+brazilian_portuguese = "Mostrar seu Tee usando o teclado e o mouse"
+portuguese = "Mostrar o teu Tee a usar o teclado e o rato"
+turkish = "Klavye ve fare kullanan Tee karakterini göster"
+polish = "Pokazuj, jak twój Tee używa klawiatury i myszy"
+
+[[message]]
 key = "Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor."
 [message.translations]
 simplified_chinese = "聊天时，根据光标前的中文词提示表情。按 Tab 替换这个词。"

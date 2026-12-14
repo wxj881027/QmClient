@@ -1,0 +1,36 @@
+Bongo Tee input overlay artwork
+
+High-resolution adaptation of the standard keyboard, desk and mouse artwork from
+https://github.com/vladelaina/BongoCat/tree/29ccda67802e6b6727acae0bdf42f50277f9aade/resources/assets/models/standard
+Key legends rendered using Cactus Note Han 0.270. No font files are included.
+
+MIT License
+
+SPDX-License-Identifier: MIT
+
+Copyright (c) 2026 vladelaina
+
+The default built-in model mode (`standard`) and the bundled model assets in
+`resources/assets/models/standard`, `resources/assets/models/keyboard`, and
+`resources/assets/models/gamepad` are provided under the MIT License. This
+license applies to those model assets and their accompanying textures,
+motions, expressions, and input artwork only. It does not relicense the
+BongoCat source code or native runtime, which are covered by AGPL-3.0-only.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of these model assets and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

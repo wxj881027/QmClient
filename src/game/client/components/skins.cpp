@@ -1237,6 +1237,7 @@ bool CSkins::PrepareSkinData(const char *pName, CSkinLoadData &Data)
 	// 主线程 LoadSkinFinish 只做纹理上传与共享指针接管，不再重复提取精灵。
 	Data.m_PreparedVisuals = QmPrepareSkinVisuals(Data.m_Info, Data.m_InfoGrayscale, g_pData->m_aSprites);
 	Data.m_pPreparedTextures = QmPrepareSkinTextures(Data.m_Info, Data.m_InfoGrayscale, g_pData->m_aSprites);
+	Data.m_Metrics.m_Hand = MeasureHand(Data.m_pPreparedTextures->Image(0, 4), Data.m_pPreparedTextures->Image(0, 5));
 	Data.m_SourceWidth = Data.m_Info.m_Width;
 	Data.m_SourceHeight = Data.m_Info.m_Height;
 	// 缺失精灵仍需原图供 LoadSpriteTexture 执行本地空白素材回退。

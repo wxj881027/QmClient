@@ -2079,6 +2079,8 @@ set(EXPECTED_DATA
   gui_icons.png
   gui_logo.png
   hud.png
+  "input overlay-Bongo/LICENSE.txt"
+  "input overlay-Bongo/desk.png"
   "input overlay-Zac/mouse-no-movement.json"
   "input overlay-Zac/mouse.json"
   "input overlay-Zac/mouse.png"
@@ -4005,6 +4007,8 @@ if(CLIENT)
     components/qmclient/hud_notifications/hud_notification_queue.h
     components/qmclient/input_overlay.cpp
     components/qmclient/input_overlay.h
+    components/qmclient/input_overlay_bongo.cpp
+    components/qmclient/input_overlay_bongo.h
     components/qmclient/island_messages/island_messages.cpp
     components/qmclient/island_messages/island_messages.h
     components/qmclient/island_messages/message_state.h
@@ -4554,6 +4558,8 @@ if(CLIENT)
     editor_server_settings.h
     editor_tile_buffer.cpp
     editor_tile_buffer.h
+    editor_tool_wheel.cpp
+    editor_tool_wheel.h
     editor_trackers.cpp
     editor_trackers.h
     editor_ui.cpp
@@ -6125,6 +6131,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_ime_candidate_failure_test.cpp
     src/test/unit/qmclient/client/qm_ime_platform_test.cpp
     src/test/unit/qmclient/client/qm_serverlist_cache_test.cpp
+    src/test/unit/qmclient/client/qm_input_overlay_bongo_test.cpp
     src/test/unit/qmclient/client/qm_input_overlay_count_test.cpp
     src/test/unit/qmclient/client/qm_input_overlay_layout_test.cpp
     src/test/unit/qmclient/ui/qm_ui_scale_test.cpp

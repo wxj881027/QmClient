@@ -17,6 +17,22 @@ REGISTER_QUICK_ACTION(
 	DEFAULT_BTN,
 	Localizable("[?] Open the first map guide and keyboard shortcuts.", "Editor"))
 REGISTER_QUICK_ACTION(
+	LayerPanel,
+	Localizable("Layers panel", "Editor"),
+	[&]() { SetWorkspacePage(m_Panels.Page() == EditorWorkspace::EPanel::LAYERS ? EditorWorkspace::EPanel::CLOSED : EditorWorkspace::EPanel::LAYERS); },
+	ALWAYS_FALSE,
+	[&]() { return m_Panels.Page() == EditorWorkspace::EPanel::LAYERS; },
+	DEFAULT_BTN,
+	Localizable("[N] Show or hide the workspace panel.", "Editor"))
+REGISTER_QUICK_ACTION(
+	InspectorPanel,
+	Localizable("Inspector", "Editor"),
+	[&]() { SetWorkspacePage(m_Panels.Page() == EditorWorkspace::EPanel::INSPECTOR ? EditorWorkspace::EPanel::CLOSED : EditorWorkspace::EPanel::INSPECTOR); },
+	ALWAYS_FALSE,
+	[&]() { return m_Panels.Page() == EditorWorkspace::EPanel::INSPECTOR; },
+	DEFAULT_BTN,
+	Localizable("[Shift+N] Tool settings, tile library and layer properties.", "Editor"))
+REGISTER_QUICK_ACTION(
 	IsolateLayers,
 	Localizable("Solo selected layers", "Editor"),
 	[&]() { Map()->m_MapViewState.m_IsolateLayers = !Map()->m_MapViewState.m_IsolateLayers; },

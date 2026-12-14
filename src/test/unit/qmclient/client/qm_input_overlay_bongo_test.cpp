@@ -1,0 +1,278 @@
+#include <game/client/components/hud_editor.h>
+#include <game/client/components/qmclient/input_overlay.h>
+#include <game/client/components/qmclient/input_overlay_bongo.h>
+
+#include <gtest/gtest.h>
+
+namespace
+{
+	using namespace QmInputOverlay::Bongo;
+
+	size_t KeyIndex(int Key)
+	{
+		for(size_t i = 0; i < std::size(s_aKeycaps); ++i)
+		{
+			if(s_aKeycaps[i].m_Key == Key)
+				return i;
+		}
+		return std::size(s_aKeycaps);
+	}
+}
+
+TEST(QmBongoTee, ClearingFixedSkinRestoresTheLiveTeeAndFallsBackWhenNoPlayerExists)
+{
+	EXPECT_EQ(ResolveSkinName("", true), nullptr);
+	EXPECT_STREQ(ResolveSkinName("", false), "default");
+	EXPECT_STREQ(ResolveSkinName("twinbop", true), "twinbop");
+	EXPECT_STREQ(ResolveSkinName("twinbop", false), "twinbop");
+	// 明确填写 default 与留空跟随当前角色有不同的语义。
+	EXPECT_STREQ(ResolveSkinName("default", true), "default");
+	EXPECT_EQ(ResolveSkinName("   ", true), nullptr);
+}
+
+TEST(QmBongoTee, GazeFacesTheCrosshairAndMouseMovesOnTheOppositeSide)
+{
+	const auto Right = ResolveAim(vec2(25, 0), 100);
+	EXPECT_EQ(Right.m_Gaze, vec2(1, 0));
+	EXPECT_LT(Right.m_Mouse.x, MOUSE_HOME.x);
+	const auto Far = ResolveAim(vec2(100, 0), 100);
+	EXPECT_LT(Far.m_Mouse.x, Right.m_Mouse.x);
+	EXPECT_EQ(ResolveAim(vec2(400, 0), 100).m_Mouse, Far.m_Mouse);
+	EXPECT_EQ(ResolveAim(vec2(0, 0), 0).m_Gaze, vec2(0, 0));
+	EXPECT_EQ(ResolveAim(vec2(0, -50), 0).m_Mouse, MOUSE_HOME);
+	EXPECT_LT(ResolveAim(vec2(0, -50), 100).m_Gaze.y, 0);
+}
+
+TEST(QmBongoTee, CrossingTheCenterDoesNotFlipTheEyesFromOneExtremeToTheOther)
+{
+	const vec2 Center = FaceDirection(ResolveAim(vec2(0, 0), 100).m_Gaze);
+	const vec2 Left = FaceDirection(ResolveAim(vec2(-1, 0), 100).m_Gaze);
+	const vec2 Right = FaceDirection(ResolveAim(vec2(1, 0), 100).m_Gaze);
+	EXPECT_LT(Left.x, Center.x);
+	EXPECT_GT(Right.x, Center.x);
+	EXPECT_LT(distance(Left, Right), 0.1f);
+}
+
+TEST(QmBongoTee, EyeTravelStaysInsideTheVisibleFaceEvenAfterAnOvershoot)
+{
+	const vec2 Up = FaceDirection(vec2(0, -1));
+	const vec2 Down = FaceDirection(vec2(0, 1));
+	EXPECT_LT(Up.y, 0);
+	EXPECT_GT(Down.y, 0);
+	EXPECT_GT(Up.y, -0.5f);
+	EXPECT_LT(Down.y, 0.6f);
+	EXPECT_EQ(FaceDirection(vec2(0, -1.2f)), Up);
+	EXPECT_EQ(FaceDirection(vec2(0, 1.2f)), Down);
+	const vec2 Left = FaceDirection(vec2(-1, 0));
+	const vec2 Right = FaceDirection(vec2(1, 0));
+	EXPECT_GT(Right.x, 0);
+	EXPECT_LT(Right.x, 0.7f);
+	EXPECT_FLOAT_EQ(Left.x, -Right.x);
+}
+
+TEST(QmBongoTee, DeskFacesThePlayerAndCountsOnlyRepresentedKeys)
+{
+	const auto Space = KeyIndex(KEY_SPACE);
+	const auto Number = KeyIndex(KEY_1);
+	ASSERT_LT(Space, std::size(s_aKeycaps));
+	ASSERT_LT(Number, std::size(s_aKeycaps));
+	EXPECT_LT(s_aKeycaps[Space].Center().y, s_aKeycaps[Number].Center().y);
+	for(int Key : {KEY_W, KEY_A, KEY_S, KEY_D, KEY_TAB, KEY_LSHIFT, KEY_LALT, KEY_5})
+		EXPECT_TRUE(HasKey(Key));
+	EXPECT_FALSE(HasKey(KEY_6));
+	EXPECT_FALSE(HasKey(KEY_BACKSPACE));
+	for(const auto &Cap : s_aKeycaps)
+	{
+		EXPECT_LT(MOUSE_HOME.x, Cap.Center().x);
+		EXPECT_TRUE(HasKey(Cap.m_Key));
+	}
+	EXPECT_TRUE(HasKey(KEY_MOUSE_5));
+	EXPECT_FALSE(HasKey(KEY_F12));
+	EXPECT_FALSE(HasKey(KEY_UNKNOWN));
+	EXPECT_FALSE(HasKey(KEY_MOUSE_WHEEL_DOWN));
+}
+
+TEST(QmBongoTee, NewKeyTakesPriorityThenHandReturnsToHeldKey)
+{
+	const auto A = KeyIndex(KEY_A);
+	const auto D = KeyIndex(KEY_D);
+	ASSERT_LT(A, std::size(s_aKeycaps));
+	ASSERT_LT(D, std::size(s_aKeycaps));
+	CBongoAnimation Anim;
+	CBongoAnimation::SInput Frame;
+	const auto Aim = ResolveAim(vec2(0, 0), 100);
+	Frame.m_aKeys[A] = true;
+	Anim.Advance(Frame, Aim, 0.02f, 0);
+	const vec2 First = Anim.KeyboardHand();
+	Frame.m_aKeys[D] = true;
+	Frame.m_aButtons[0] = true;
+	Anim.Advance(Frame, Aim, 0.02f, 0);
+	EXPECT_TRUE(Anim.KeyVisible(A));
+	EXPECT_TRUE(Anim.KeyVisible(D));
+	EXPECT_TRUE(Anim.ButtonVisible(0));
+	EXPECT_NE(First, Anim.KeyboardHand());
+	Frame.m_aKeys[D] = false;
+	Anim.Advance(Frame, Aim, 0.02f, 0);
+	EXPECT_TRUE(Anim.KeyVisible(D));
+	for(int i = 0; i < 10; ++i)
+		Anim.Advance(Frame, Aim, 0.02f, 0);
+	EXPECT_EQ(First, Anim.KeyboardHand());
+	EXPECT_FALSE(Anim.KeyVisible(D));
+	EXPECT_TRUE(Anim.KeyVisible(A));
+	EXPECT_TRUE(Anim.ButtonVisible(0));
+}
+
+TEST(QmBongoTee, RapidMouseClicksPreserveBodyMotionAndKeyboardHandWhileHoldingAKey)
+{
+	const auto A = KeyIndex(KEY_A);
+	ASSERT_LT(A, std::size(s_aKeycaps));
+	CBongoAnimation KeyboardOnly;
+	CBongoAnimation Combined;
+	CBongoAnimation::SInput Held;
+	Held.m_aKeys[A] = true;
+	const auto Aim = ResolveAim(vec2(40, -20), 100);
+	for(size_t Button : {0u, 1u, 0u, 1u})
+	{
+		// 每次轻点都跨过高亮的最短持续时间，按下和松开都不能打断身体动画。
+		for(int Frame = 0; Frame < 14; ++Frame)
+		{
+			auto Input = Held;
+			Input.m_aButtons[Button] = Frame == 0;
+			KeyboardOnly.Advance(Held, Aim, 0.01f, 2);
+			Combined.Advance(Input, Aim, 0.01f, 2);
+			const auto Pose = Combined.BodyPose(136.0f);
+			const auto Reference = KeyboardOnly.BodyPose(136.0f);
+			EXPECT_EQ(Pose.m_Position, Reference.m_Position);
+			EXPECT_EQ(Pose.m_Direction, Reference.m_Direction);
+			EXPECT_EQ(Combined.KeyboardHand(), KeyboardOnly.KeyboardHand());
+			EXPECT_TRUE(Combined.KeyVisible(A));
+			if(Frame == 0)
+			{
+				EXPECT_TRUE(Combined.ButtonVisible(Button));
+				EXPECT_NE(Combined.MouseHand(), KeyboardOnly.MouseHand());
+			}
+		}
+		EXPECT_FALSE(Combined.ButtonVisible(Button));
+	}
+}
+
+TEST(QmBongoTee, SwitchingKeysAndClickingAfterReleaseMatchTheIdleBodyTrajectory)
+{
+	const auto A = KeyIndex(KEY_A);
+	const auto D = KeyIndex(KEY_D);
+	ASSERT_LT(A, std::size(s_aKeycaps));
+	ASSERT_LT(D, std::size(s_aKeycaps));
+	CBongoAnimation Anim;
+	CBongoAnimation Idle;
+	CBongoAnimation::SInput Input;
+	auto Advance = [&](float AimX) {
+		const auto Aim = ResolveAim(vec2(AimX, 0), 100);
+		for(int i = 0; i < 15; ++i)
+		{
+			Idle.Advance({}, Aim, 0.01f, 2);
+			Anim.Advance(Input, Aim, 0.01f, 2);
+			const auto Reference = Idle.BodyPose(149.0f);
+			const auto Pose = Anim.BodyPose(149.0f);
+			EXPECT_EQ(Pose.m_Position, Reference.m_Position);
+			EXPECT_EQ(Pose.m_Direction, Reference.m_Direction);
+		}
+	};
+
+	Input.m_aKeys[A] = true;
+	Advance(-100);
+	const vec2 FirstHand = Anim.KeyboardHand();
+	EXPECT_LT(Anim.BodyPose(149.0f).m_Direction.x, 0.0f);
+	Input.m_aKeys[A] = false;
+	Input.m_aKeys[D] = true;
+	Advance(100);
+	EXPECT_NE(Anim.KeyboardHand(), FirstHand);
+	EXPECT_GT(Anim.BodyPose(149.0f).m_Direction.x, 0.0f);
+	Input.m_aKeys[D] = false;
+	Advance(100);
+	ASSERT_EQ(Anim.m_KeyboardIndex, -1);
+	Input.m_aButtons[0] = true;
+	Advance(100);
+	EXPECT_TRUE(Anim.ButtonVisible(0));
+	Input.m_aButtons[0] = false;
+	Advance(100);
+	EXPECT_FALSE(Anim.ButtonVisible(0));
+}
+
+TEST(QmBongoTee, BodyBreathesAndFollowsAimWhileBothHandsAreBusyOnlyWithFullMotion)
+{
+	CBongoAnimation Anim;
+	CBongoAnimation::SInput Held;
+	Held.m_aKeys[0] = true;
+	Held.m_aButtons[0] = true;
+	const vec2 Center = Anim.BodyPose(136.0f).m_Position;
+	const auto Right = ResolveAim(vec2(100, 0), 100);
+	Anim.Advance(Held, Right, 0.02f, 2);
+	const auto First = Anim.BodyPose(136.0f);
+	EXPECT_GT(First.m_Position.x, Center.x);
+	Anim.Advance(Held, Right, 0.02f, 2);
+	EXPECT_NE(Anim.BodyPose(136.0f).m_Position.y, First.m_Position.y);
+
+	for(int Motion : {1, 0})
+	{
+		Anim.Advance(Held, Right, 0.02f, Motion);
+		const auto Pose = Anim.BodyPose(136.0f);
+		EXPECT_EQ(Pose.m_Position, Center);
+		EXPECT_GT(Pose.m_Direction.x, 0.0f);
+	}
+}
+
+TEST(QmBongoTee, RecordedRightClickLightsTheSameButtonAsTheLiveMouse)
+{
+	CBongoAnimation::SInput Frame;
+	for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
+	{
+		const auto &Button = s_aMouseButtons[i];
+		EXPECT_EQ(QmInputOverlay::NativeMouseButtonKey(Button.m_NativeButton), Button.m_Key);
+		// 录像将原生右键放在第三个鼠标位。
+		Frame.m_aButtons[i] = Button.DemoKey() == KEY_MOUSE_3;
+	}
+	CBongoAnimation Anim;
+	Anim.Advance(Frame, ResolveAim(vec2(0, 0), 0), 0.01f, 0);
+	ASSERT_GE(Anim.m_ButtonIndex, 0);
+	EXPECT_EQ(s_aMouseButtons[Anim.m_ButtonIndex].m_Key, KEY_MOUSE_2);
+	EXPECT_FALSE(Anim.ButtonVisible(0));
+	EXPECT_LT(Anim.MouseHand().x, Anim.Mouse().x + 14.0f);
+}
+
+TEST(QmBongoTee, RapidTapsSettleWithoutStickingAndTurningMotionOffSnapsToAim)
+{
+	CBongoAnimation Anim;
+	CBongoAnimation::SInput Frame;
+	const auto Aim = ResolveAim(vec2(100, 0), 100);
+	for(int i = 0; i < 12; ++i)
+	{
+		Frame.m_aKeys[0] = i % 2 == 0;
+		Frame.m_Wheel = true;
+		Anim.Advance(Frame, Aim, 0.016f, 2);
+	}
+	EXPECT_TRUE(Anim.WheelVisible());
+	EXPECT_TRUE(Anim.KeyVisible(0));
+	for(int i = 0; i < 120; ++i)
+		Anim.Advance({}, Aim, 0.02f, 1);
+	EXPECT_FALSE(Anim.KeyVisible(0));
+	EXPECT_FALSE(Anim.WheelVisible());
+	EXPECT_EQ(Anim.m_KeyboardIndex, -1);
+	EXPECT_NEAR(distance(Anim.KeyboardHand(), HAND_REST), 0.0f, 0.01f);
+	Anim.Advance({}, ResolveAim(vec2(-100, 0), 100), 0.01f, 0);
+	EXPECT_EQ(Anim.Gaze(), vec2(-1, 0));
+}
+
+TEST(QmBongoTee, ScalingPreservesAspectAndHudPositionIsIndependent)
+{
+	const CUIRect Screen{0, 0, 1066, 600};
+	const auto Half = Layout(Screen, 27, 80, 50);
+	const auto Full = Layout(Screen, 27, 80, 100);
+	EXPECT_FLOAT_EQ(Full.w, Half.w * 2);
+	EXPECT_FLOAT_EQ(Full.h, Half.h * 2);
+	const auto Narrow = Layout({0, 0, 140, 130}, 100, 100, 200);
+	EXPECT_NEAR(Narrow.x + Narrow.w, 140.0f, 0.001f);
+	EXPECT_NEAR(Narrow.y + Narrow.h, 130.0f, 0.001f);
+	EXPECT_NEAR(Narrow.w / Narrow.h, Full.w / Full.h, 0.001f);
+	EXPECT_EQ(QmHudEditor::ElementFromToken("input_overlay"), static_cast<int>(EHudEditorElement::InputOverlay));
+	EXPECT_EQ(QmHudEditor::ElementFromToken(QmHudEditor::ElementToken(EHudEditorElement::BongoTee)), static_cast<int>(EHudEditorElement::BongoTee));
+}

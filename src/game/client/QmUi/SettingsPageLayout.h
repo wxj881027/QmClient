@@ -1113,8 +1113,8 @@ inline float ResolveQmHudInputOverlayHeight(const SSettingsContentMetrics &Metri
 {
 	if(!Enabled)
 		return Metrics.m_LineHeight;
-	// 八个基本控件，加字号、颜色、标签和外观恢复；实际页面优先使用内容探针。
-	return 12.0f * Metrics.m_RowStep;
+	// 桌宠显示皮肤和整体大小，普通布局分别显示键盘和鼠标大小。
+	return 13.0f * Metrics.m_RowStep;
 }
 
 inline float ResolveQmHudDummyMiniViewHeight(const SSettingsContentMetrics &Metrics, const bool Expanded)

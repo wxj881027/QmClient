@@ -1979,6 +1979,15 @@ Body
 Bold
 == Жирный
 
+Bongo Tee
+== Показывать Bongo Tee
+
+Bongo Tee scale (percent)
+== Масштаб Bongo Tee (в процентах)
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Название скина Bongo Tee (оставьте поле пустым для использования скина активного Tee)
+
 Border
 == Граница
 
@@ -15538,6 +15547,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 
 Show your current team
 == Показать свою текущую команду
+
+Show your Tee using the keyboard and mouse
+== Показывать Tee за клавиатурой и мышью
 
 Show zzz emoji next to afk players
 == Показывать эмодзи zzz рядом с AFK-игроками

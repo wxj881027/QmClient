@@ -26,6 +26,7 @@
 #include <game/localization.h>
 #include <game/mapitems.h>
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 
@@ -123,15 +124,17 @@ void CEditor::FitGameLayer()
 	if(!Map()->m_pGameLayer)
 		return;
 	const CUIRect Screen = *Ui()->Screen();
-	const bool Tools = m_Mode == MODE_LAYERS;
 	const float Extra = m_ActiveExtraEditor == EXTRAEDITOR_NONE ? 0.0f : m_aExtraEditorSplits[(int)m_ActiveExtraEditor];
-	const CUIRect View = m_GuiActive ? Layout(Screen, m_ToolBoxWidth, Tools, Extra).m_View : Screen;
+	const CUIRect View = m_GuiActive ? Layout(Screen, m_ToolBoxWidth, m_Panels.Page(), Extra).m_View : Screen;
 	const auto &Game = *Map()->m_pGameLayer;
 	float aWorld[4];
 	Graphics()->MapScreenToWorld(0.0f, 0.0f, 100.0f, 100.0f, 100.0f, 0.0f, 0.0f, Graphics()->ScreenAspect(), 1.0f, aWorld);
-	const SFrame Frame = FrameGameLayer(Screen, View, vec2(Game.m_Width, Game.m_Height) * 32.0f, vec2(aWorld[2] - aWorld[0], aWorld[3] - aWorld[1]));
-	MapView()->SetWorldOffset(Frame.m_Center);
-	MapView()->SetEditorOffset(vec2(0.0f, 0.0f));
+	CUIRect Palette{};
+	if(m_GuiActive && m_Mode == MODE_LAYERS)
+		Palette = m_Palette.Place(View, Map()->SelectedLayerType(0, LAYERTYPE_TILES) ? SPalette::NUM_TOOLS : 2).m_Box;
+	const SFrame Frame = FrameGameLayer(Screen, View, vec2(Game.m_Width, Game.m_Height) * 32.0f, vec2(aWorld[2] - aWorld[0], aWorld[3] - aWorld[1]), Palette);
+	MapView()->SetWorldOffset(Frame.m_WorldOffset);
+	MapView()->SetEditorOffset(Frame.m_EditorOffset);
 	// 全图只临时放宽到恰好装下当前地图的比例，不改手动缩放配置。
 	CSmoothValue *pZoom = MapView()->Zoom();
 	const float Level = Frame.m_Zoom * 100.0f;
@@ -156,68 +159,94 @@ void CEditor::SaveCurrentMap()
 CUIRect CEditor::RenderWorkspaceHeader(CUIRect &MenuBar)
 {
 	Panel(this, MenuBar, true);
-	const bool Wrapped = MenuBar.h > HEADER;
-	const bool Brand = MenuBar.w >= 34 * ROW;
-	const bool Inline = MenuBar.w >= INLINE_WIDTH;
+	const float Width = MenuBar.w;
+	const bool Wrapped = Width < WRAP_WIDTH;
+	const bool Wide = Width >= 44 * ROW;
 	MenuBar.VMargin(INSET, &MenuBar);
 	MenuBar.HMargin((HEADER - TAB) / 2, &MenuBar);
+
 	CUIRect Documents;
 	if(Wrapped)
-		MenuBar.HSplitBottom(TAB, &MenuBar, &Documents);
-	else
-		MenuBar.VSplitLeft((Brand ? 4.5f * ROW : 0.0f) + 11 * ROW, &MenuBar, &Documents);
-
-	if(Brand)
 	{
-		CUIRect Logo, Name;
-		MenuBar.VSplitLeft(4.5f * ROW, &Name, &MenuBar);
-		Name.VSplitLeft(TAB, &Logo, &Name);
-		Name.VSplitLeft(GAP, nullptr, &Name);
-		// 三张错层的等距图块，与图层树共用视觉符号。
+		MenuBar.HSplitBottom(TAB, &MenuBar, &Documents);
+		MenuBar.h = TAB;
+	}
+	else
+		MenuBar.VSplitLeft(Wide ? 14 * ROW : 13 * ROW, &MenuBar, &Documents);
+
+	if(Wide)
+	{
+		CUIRect Logo;
+		MenuBar.VSplitLeft(TAB, &Logo, &MenuBar);
+		MenuBar.VSplitLeft(GAP, nullptr, &MenuBar);
 		const vec2 Center = Logo.Center();
 		Graphics()->TextureClear();
 		Graphics()->QuadsBegin();
 		for(int i = 1; i >= -1; --i)
 		{
-			const float Y = Center.y + 4.75f * i;
-			IGraphics::CFreeformItem Tile(Center.x - 10, Y, Center.x, Y - 5, Center.x, Y + 5, Center.x + 10, Y);
+			const float Y = Center.y + 4.0f * i;
+			IGraphics::CFreeformItem Tile(Center.x - 9, Y, Center.x, Y - 4.5f, Center.x, Y + 4.5f, Center.x + 9, Y);
 			Graphics()->SetColor(i < 0 ? Accent() : i == 0 ? ColorRGBA(0xd9673f) :
 									 ColorRGBA(0x8f4433));
 			Graphics()->QuadsDrawFreeform(&Tile, 1);
 		}
 		Graphics()->QuadsEnd();
-		CUIRect Subtitle;
-		Name.HSplitBottom(ui_token::font::TIP, &Name, &Subtitle);
-		Label(this, Name, Localize("Map studio", "Editor"), true);
-		SLabelProperties Props;
-		Props.SetColor(Style::SECONDARY);
-		Ui()->DoLabel(&Subtitle, "QM STUDIO", ui_token::font::TIP, TEXTALIGN_ML, Props);
 	}
 
-	CUIRect NewTab, Open, Save, Play, Command;
-	const float ActionWidth = std::min(3 * ROW, Documents.w * 0.18f);
-	Documents.VSplitRight(ActionWidth, &Documents, &Play);
-	Documents.VSplitRight(GAP, &Documents, nullptr);
-	Documents.VSplitRight(ActionWidth, &Documents, &Save);
-	Documents.VSplitRight(GAP, &Documents, nullptr);
-	Documents.VSplitRight(Documents.w > 10 * ROW ? 2 * ROW : TAB, &Documents, &Command);
-	Documents.VSplitRight(GAP, &Documents, nullptr);
-	CUIRect Toolbar{};
-	if(Inline)
-	{
-		Documents.VSplitRight(COMMAND_WIDTH, &Documents, &Toolbar);
-		Documents.VSplitRight(GAP, &Documents, nullptr);
-	}
+	const auto Take = [](CUIRect &Area, float Size) {
+		CUIRect Item;
+		Area.VSplitRight(Size, &Area, &Item);
+		Area.VSplitRight(GAP, &Area, nullptr);
+		return Item;
+	};
+	const float ActionWidth = Wide ? 3 * ROW : 2.3f * ROW;
+	const CUIRect Play = Take(Documents, ActionWidth);
+	const CUIRect Save = Take(Documents, ActionWidth);
+	const CUIRect Command = Take(Documents, TAB);
+	static int s_Command;
+	if(DoButton_QmIcon(&s_Command, EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, 0, &Command, BUTTONFLAG_LEFT, Localize("[Ctrl+K] Find an editor command.", "Editor"), IGraphics::CORNER_ALL))
+		m_Prompt.SetActive();
+
+	CUIRect &Controls = Wrapped ? MenuBar : Documents;
+	const CUIRect View = Take(Controls, TAB);
+	const CUIRect Inspector = Take(Controls, Wide ? 4 * ROW : TAB);
+	const CUIRect Layers = Take(Controls, Wide ? 5 * ROW : TAB);
+	const CUIRect Toolbar = Take(Wrapped ? Documents : Controls, 2 * TAB);
+
+	const auto Tab = [&](const void *pId, const CUIRect &Rect, EPanel Page, EQmIcon Icon, const char *pGlyph, const char *pText, const char *pHint) {
+		const bool Selected = m_Panels.Page() == Page;
+		const bool Hot = Ui()->HotItem() == pId;
+		if(Selected || Hot || Rect.w > TAB)
+			Rect.Draw(Selected ? Accent().WithAlpha(0.16f) : Hot ? Style::HOVER :
+									       Style::CONTROL,
+				IGraphics::CORNER_ALL, Style::RADIUS);
+		CUIRect LabelRect, Symbol;
+		Rect.VSplitLeft(TAB, &Symbol, &LabelRect);
+		const CQmIconSemanticColorScope KeepColor;
+		Symbol.Margin(5, &Symbol);
+		Ui()->DrawQmIcon(Symbol, Icon, pGlyph, Selected ? Accent() : Style::PRIMARY);
+		if(LabelRect.w > GAP)
+		{
+			LabelRect.VSplitRight(GAP, &LabelRect, nullptr);
+			Label(this, LabelRect, pText);
+		}
+		if(DoButtonLogic(pId, Selected, &Rect, BUTTONFLAG_LEFT, pHint))
+			SetWorkspacePage(Selected ? EPanel::CLOSED : Page);
+	};
+	static int s_Layers, s_Inspector, s_View;
+	const auto pLayer = Map()->SelectedLayer(0);
+	const char *pLayerName = pLayer && pLayer->m_aName[0] ? pLayer->m_aName : Localize("Layers", "Editor");
+	Tab(&s_Layers, Layers, EPanel::LAYERS, EQmIcon::LAYER_GROUP, FONT_ICON_LAYER_GROUP, pLayerName, m_QuickActionLayerPanel.Description());
+	Tab(&s_Inspector, Inspector, EPanel::INSPECTOR, EQmIcon::BORDER_ALL, FONT_ICON_BORDER_ALL, pLayer && pLayer->m_Type == LAYERTYPE_TILES ? m_DrawingTools.ToolName() : Localize("Inspector", "Editor"), m_QuickActionInspectorPanel.Description());
+	Tab(&s_View, View, EPanel::VIEW, EQmIcon::EYE, FONT_ICON_EYE, "", Localize("View, animation, brush transforms and colors.", "Editor"));
+
+	CUIRect NewTab, Open;
 	Documents.VSplitLeft(GAP, nullptr, &Documents);
 	Documents.VSplitLeft(TAB, &NewTab, &Documents);
 	Documents.VSplitLeft(GAP, nullptr, &Documents);
 	Documents.VSplitLeft(TAB, &Open, &Documents);
 	Documents.VSplitLeft(GAP, nullptr, &Documents);
 	DoMapTabs(Documents);
-
-	static int s_Command;
-	if(DoButton_Editor(&s_Command, Command.w >= 2 * ROW ? "Ctrl+K" : "K", 0, &Command, BUTTONFLAG_LEFT, Localize("Find an editor command.", "Editor")))
-		m_Prompt.SetActive();
 
 	static int s_New, s_Open, s_Save, s_Play;
 	if(DoButton_QmIcon(&s_New, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &NewTab, BUTTONFLAG_LEFT, m_QuickActionNewMap.Description(), IGraphics::CORNER_ALL))
@@ -248,100 +277,148 @@ CUIRect CEditor::RenderWorkspaceHeader(CUIRect &MenuBar)
 	return Toolbar;
 }
 
+void CEditor::SetWorkspacePage(EPanel Page)
+{
+	if(m_Panels.Page() != Page)
+	{
+		Ui()->ReleaseActiveTextInput(&m_Inspector.m_Search);
+		if(Ui()->IsActiveItem(&m_Inspector.m_AtlasAnchor))
+			Ui()->SetActiveItem(nullptr);
+		m_Inspector.m_AtlasAnchor = -1;
+	}
+	m_Panels.Show(Page);
+	m_Mode = Page == EPanel::IMAGES ? MODE_IMAGES : Page == EPanel::SOUNDS ? MODE_SOUNDS :
+										 MODE_LAYERS;
+	if(Page != EPanel::CLOSED)
+		m_GuiActive = true;
+}
+
+void CEditor::HandleWorkspaceKeys()
+{
+	if(m_Dialog != DIALOG_NONE || Ui()->IsPopupOpen() || CLineInput::GetActiveInput() || !Ui()->CheckActiveItem(nullptr) ||
+		m_ShowPicker || m_DrawingTools.IsDrawing() || m_pContainerPanned || m_ColorPipetteActive || Input()->ModifierIsPressed() || Input()->AltIsPressed())
+		return;
+
+	if(Input()->KeyPress(KEY_N))
+	{
+		if(Input()->ShiftIsPressed())
+			m_QuickActionInspectorPanel.Call();
+		else
+			SetWorkspacePage(m_GuiActive && m_Panels.Open() ? EPanel::CLOSED : m_Panels.Last());
+	}
+	else if(Input()->KeyPress(KEY_Z) && !Ui()->MouseButton(0) && !Ui()->MouseButton(1) && !Ui()->MouseButton(2))
+		OpenToolWheel(true, Input()->ShiftIsPressed());
+	else if(m_GuiActive && (Input()->KeyPress(KEY_LEFT) || Input()->KeyPress(KEY_RIGHT)))
+	{
+		constexpr EPanel aPages[] = {EPanel::LAYERS, EPanel::IMAGES, EPanel::SOUNDS};
+		const int Delta = Input()->KeyPress(KEY_LEFT) ? NUM_MODES - 1 : 1;
+		SetWorkspacePage(aPages[(m_Mode + Delta) % NUM_MODES]);
+	}
+}
+
 void CEditor::RenderWorkspaceToolbar(const SLayout &Layout, CUIRect Toolbar)
 {
-	if(Layout.m_Toolbar.h > 0.0f)
-	{
-		Panel(this, Layout.m_Toolbar, true);
-		Layout.m_Toolbar.VMargin(INSET, &Toolbar);
-		Toolbar.HMargin(GAP / 2, &Toolbar);
-	}
-	if(m_Mode == MODE_IMAGES)
-	{
-		DoToolbarImages(Toolbar);
+	if(Layout.m_Page == EPanel::IMAGES || Layout.m_Page == EPanel::SOUNDS)
 		return;
-	}
-	if(m_Mode == MODE_SOUNDS)
-	{
-		DoToolbarSounds(Toolbar);
-		return;
-	}
-
 	SCommands Commands;
-	Commands.m_Top = Toolbar;
-	if(m_Canvas.m_Zoom.w > 0.0f)
+	Commands.m_Undo = Toolbar;
+	if(Layout.m_Zoom.w > 0.0f)
+		Commands.m_Zoom = Layout.m_Zoom;
+	if(Layout.m_Page == EPanel::VIEW)
+		RenderViewPanel(Layout.m_Content, Commands);
+	else if(Layout.m_Page == EPanel::INSPECTOR)
 	{
-		Dock(this, m_Canvas.m_Zoom);
-		m_Canvas.m_Zoom.Margin(GAP / 2, &Commands.m_Zoom);
+		Layout.m_Content.VMargin(INSET, &Commands.m_Options);
+		Commands.m_Options.HSplitTop(HEADER, nullptr, &Commands.m_Options);
+		Commands.m_Options.HSplitTop(ROW, &Commands.m_Options, nullptr);
 	}
-	CUIRect Lower;
-	Layout.m_Tree.Margin(INSET, &Lower);
-	Lower.HSplitBottom(SWATCHES, nullptr, &Lower);
-	CUIRect Rule{Lower.x, Lower.y - GAP, Lower.w, 0.6f};
-	Rule.Draw(Style::EDGE, IGraphics::CORNER_NONE, 0);
-	Commands.m_Transform = Row(Lower);
-	Commands.m_Colors = Row(Lower);
-	Layout.m_Tools.VMargin(INSET, &Commands.m_Options);
-	Commands.m_Options.HSplitTop(HEADER, nullptr, &Commands.m_Options);
-	Commands.m_Options.HSplitTop(ROW, &Commands.m_Options, nullptr);
 	DoToolbarLayers(Commands);
-
 	if(m_Canvas.m_Navigator.w > 0.0f)
 		RenderNavigator(Layout.m_View, m_Canvas.m_Navigator);
 	if(m_Canvas.m_Context.w > 0.0f)
 		m_DrawingTools.RenderContext(this, m_Canvas.m_Context);
-	m_DrawingTools.RenderRail(this, Layout.m_Rail);
-	RenderInspector(Layout.m_Tools);
+	m_DrawingTools.RenderPalette(this, Layout.m_View);
+	if(Layout.m_Page == EPanel::INSPECTOR)
+		RenderInspector(Layout.m_Content);
 }
 
-void CEditor::RenderModebar(CUIRect View)
+void CEditor::RenderViewPanel(CUIRect Area, SCommands &Commands)
 {
-	const char *apNames[] = {Localize("Layers", "Editor"), Localize("Images", "Editor"), Localize("Sounds", "Editor")};
-	const char *apTips[] = {Localize("Go to layers management.", "Editor"), Localize("Go to images management.", "Editor"), Localize("Go to sounds management.", "Editor")};
-	const EQmIcon aIcons[] = {EQmIcon::LAYER_GROUP, EQmIcon::IMAGE, EQmIcon::MUSIC};
-	const char *apIcons[] = {FONT_ICON_LAYER_GROUP, FONT_ICON_IMAGE, FONT_ICON_MUSIC};
-	static int s_aIds[NUM_MODES];
-	for(int i = 0; i < NUM_MODES; ++i)
+	Area.Margin(INSET, &Area);
+	Title(this, Row(Area), Localize("View and animation", "Editor"));
+	Commands.m_Top = Row(Area);
+	Commands.m_Display = Row(Area);
+	if(Area.h >= 4 * TAB + INSET)
 	{
-		const CUIRect Button = Column(View, i, NUM_MODES);
-		const bool Active = m_Mode == i;
+		Area.HSplitTop(INSET, nullptr, &Area);
+		Title(this, Row(Area), Localize("Brush", "Editor"));
+		Commands.m_Transform = Row(Area);
+		Commands.m_Colors = Row(Area);
+		m_DrawingTools.RenderSymmetry(this, Row(Area));
+	}
+	if(Area.h >= 3 * TAB + INSET)
+	{
+		Area.HSplitTop(INSET, nullptr, &Area);
+		RenderBrushSlots(Area, true);
+	}
+}
+
+void CEditor::RenderModebar(CUIRect View, EPanel Page)
+{
+	const char *apNames[] = {Localize("Layers", "Editor"), Localize("Inspector", "Editor"), Localize("View", "Editor panel"), Localize("Images", "Editor"), Localize("Sounds", "Editor")};
+	const EPanel aPages[] = {EPanel::LAYERS, EPanel::INSPECTOR, EPanel::VIEW, EPanel::IMAGES, EPanel::SOUNDS};
+	const EQmIcon aIcons[] = {EQmIcon::LAYER_GROUP, EQmIcon::BORDER_ALL, EQmIcon::EYE, EQmIcon::IMAGE, EQmIcon::MUSIC};
+	const char *apIcons[] = {FONT_ICON_LAYER_GROUP, FONT_ICON_BORDER_ALL, FONT_ICON_EYE, FONT_ICON_IMAGE, FONT_ICON_MUSIC};
+	static int s_aIds[std::size(aPages)], s_Close;
+	CUIRect Close;
+	View.Margin(GAP, &View);
+	View.VSplitRight(TAB, &View, &Close);
+	View.VSplitRight(GAP, &View, nullptr);
+	if(DoButton_Ex(&s_Close, "×", 0, &Close, BUTTONFLAG_LEFT, Localize("Close", "Editor"), IGraphics::CORNER_ALL))
+		SetWorkspacePage(EPanel::CLOSED);
+	const float LabelWidth = Column(View, 0, std::size(aPages)).w - GAP;
+	const bool IconsOnly = std::any_of(std::begin(apNames), std::end(apNames), [&](const char *pName) {
+		return TextRender()->TextWidth(ui_token::font::SMALL, pName) > LabelWidth;
+	});
+	for(size_t i = 0; i < std::size(aPages); ++i)
+	{
+		const CUIRect Button = Column(View, (int)i, std::size(aPages));
+		const bool Selected = Page == aPages[i];
 		const bool Hot = Ui()->HotItem() == &s_aIds[i];
 		if(Hot)
 			Button.Draw(Style::CONTROL, IGraphics::CORNER_ALL, Style::RADIUS);
 		SLabelProperties Props;
-		Props.SetColor(Active || Hot ? Style::PRIMARY : Style::SECONDARY);
+		Props.SetColor(Selected ? Accent() : Hot ? Style::PRIMARY :
+							   Style::SECONDARY);
 		Props.m_MaxWidth = Button.w;
 		Props.m_EllipsisAtEnd = true;
-		if(Button.w < 2 * ROW)
+		if(IconsOnly)
 			Ui()->DoLabel_QmIcon(&Button, aIcons[i], apIcons[i], ui_token::font::BODY, TEXTALIGN_MC, Props);
 		else
 			Ui()->DoLabel(&Button, apNames[i], ui_token::font::SMALL, TEXTALIGN_MC, Props);
-		if(Active)
+		if(Selected)
 		{
 			CUIRect Bar{Button.x + GAP, Button.y + Button.h + 1, Button.w - 2 * GAP, 1.5f};
 			Bar.Draw(Accent(), IGraphics::CORNER_ALL, 0.75f);
 		}
-		if(DoButtonLogic(&s_aIds[i], Active, &Button, BUTTONFLAG_LEFT, apTips[i]))
-			m_Mode = i;
-	}
-	if(m_Dialog == DIALOG_NONE && !CLineInput::GetActiveInput())
-	{
-		if(Input()->KeyPress(KEY_LEFT))
-			m_Mode = (m_Mode + NUM_MODES - 1) % NUM_MODES;
-		else if(Input()->KeyPress(KEY_RIGHT))
-			m_Mode = (m_Mode + 1) % NUM_MODES;
+		if(DoButtonLogic(&s_aIds[i], Selected, &Button, BUTTONFLAG_LEFT, apNames[i]))
+			SetWorkspacePage(aPages[i]);
 	}
 }
 
-void CEditor::RenderWorkspaceSidebar(CUIRect Tree, CUIRect View)
+void CEditor::RenderWorkspaceSidebar(const SLayout &Layout)
 {
+	const CUIRect View = Layout.m_View;
+	CUIRect Tree = Layout.m_Content;
 	Tree.Margin(INSET, &Tree);
-	CUIRect ModeBar = Row(Tree, TAB, INSET);
-	if(m_Mode != MODE_LAYERS)
+	if(Layout.m_Page == EPanel::IMAGES)
+		DoToolbarImages(Row(Tree));
+	else if(Layout.m_Page == EPanel::SOUNDS)
+		DoToolbarSounds(Row(Tree));
+	if(Layout.m_Page == EPanel::INSPECTOR || Layout.m_Page == EPanel::VIEW)
 	{
-		CUIRect Type;
-		ModeBar.VSplitLeft(std::min(RAIL, Ui()->Screen()->w * 0.08f), &Type, &ModeBar);
-		Title(this, Type, m_Mode == MODE_IMAGES ? "PNG" : "Opus");
+		RenderModebar(Layout.m_Tabs, Layout.m_Page);
+		return;
 	}
 	if(m_Mentions || m_IngameMoved)
 	{
@@ -361,7 +438,6 @@ void CEditor::RenderWorkspaceSidebar(CUIRect Tree, CUIRect View)
 
 	if(m_Mode == MODE_LAYERS)
 	{
-		Tree.HSplitBottom(SWATCHES + GAP, &Tree, nullptr);
 		if(Tree.h > 5 * ROW)
 		{
 			const CUIRect New = Row(Tree);
@@ -428,7 +504,7 @@ void CEditor::RenderWorkspaceSidebar(CUIRect Tree, CUIRect View)
 			}
 		}
 	}
-	RenderModebar(ModeBar);
+	RenderModebar(Layout.m_Tabs, Layout.m_Page);
 }
 
 void CEditor::RenderPhysicsLayers(CUIRect Area)
@@ -560,7 +636,7 @@ void CEditor::OpenWorkspaceGuide()
 {
 	static SPopupMenuId s_Guide;
 	CUIRect Panel = *Ui()->Screen();
-	const float Width = std::min(32 * ROW, Panel.w - 2 * INSET);
+	const float Width = std::min(37 * ROW, Panel.w - 2 * INSET);
 	const float Height = std::min(21 * ROW, Panel.h - 2 * INSET);
 	auto Props = PopupProperties();
 	Props.m_BlockUnderlyingScroll = true;
@@ -586,10 +662,10 @@ CUi::EPopupMenuFunctionResult CEditor::PopupWorkspaceGuide(void *pContext, CUIRe
 	Label(pEditor, Header, Localize("First map and shortcuts", "Editor"), true);
 
 	const char *apSteps[] = {
-		Localize("1. On Game, pick a hookable tile. Drag with F to draw the ground.", "Editor"),
+		Localize("1. Press Shift+N to pick a hookable tile on Game. Drag with F to draw the ground.", "Editor"),
 		Localize("2. Put a spawn above the ground. Place start and finish lines across the route.", "Editor"),
 		Localize("3. Generate grass, save in maps/ and choose Playtest.", "Editor")};
-	const float LineHeight = std::min(TAB, (View.h - INSET * 2) / 14);
+	const float LineHeight = std::min(TAB, (View.h - INSET * 2) / 15);
 	for(const char *pStep : apSteps)
 		Label(pEditor, Row(View, LineHeight, 0), pStep);
 	View.HSplitTop(INSET, nullptr, &View);
@@ -600,6 +676,8 @@ CUi::EPopupMenuFunctionResult CEditor::PopupWorkspaceGuide(void *pContext, CUIRe
 		const char *m_pLabel;
 	};
 	const SShortcut aShortcuts[] = {
+		{"Z / Shift+Z", Localize("Hold for tools / commands, release to select", "Editor")},
+		{"N / Shift+N", Localize("Panel / inspector", "Editor")},
 		{"B / E", Localize("Brush / eraser", "Editor")},
 		{"M", Localize("Select · Enter copies, Delete clears", "Editor")},
 		{"I", Localize("Pick a tile · right drag grabs a region", "Editor")},
@@ -634,9 +712,10 @@ CUi::EPopupMenuFunctionResult CEditor::PopupWorkspaceGuide(void *pContext, CUIRe
 			CUIRect Item = Column(Line, Col, 2);
 			Item.VMargin(GAP, &Item);
 			CUIRect Key;
-			Item.VSplitLeft(std::min(4 * ROW, Item.w * 0.34f), &Key, &Item);
+			Item.VSplitLeft(std::min(5 * ROW, Item.w * 0.34f), &Key, &Item);
 			SLabelProperties Props;
 			Props.m_MaxWidth = Key.w - GAP;
+			Props.m_EllipsisAtEnd = true;
 			Props.SetColor(Accent());
 			pEditor->Ui()->DoLabel(&Key, Shortcut.m_pKeys, ui_token::font::SMALL, TEXTALIGN_ML, Props);
 			Label(pEditor, Item, Shortcut.m_pLabel);
