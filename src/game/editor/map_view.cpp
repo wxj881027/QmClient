@@ -123,7 +123,8 @@ void CMapView::RenderGroupBorder()
 void CMapView::RenderEditorMap()
 {
 	m_TileBuffer.BeginFrame(Graphics(), Map());
-	if(Editor()->m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->ShiftIsPressed() && !Input()->ModifierIsPressed() && Input()->KeyPress(KEY_G))
+	if(Editor()->m_Mode == MODE_LAYERS && Editor()->m_Dialog == DIALOG_NONE && !Editor()->Ui()->IsPopupOpen() &&
+		CLineInput::GetActiveInput() == nullptr && Input()->ShiftIsPressed() && !Input()->ModifierIsPressed() && Input()->KeyPress(KEY_G))
 	{
 		const bool AnyHidden =
 			!Map()->m_pGameLayer->m_Visible ||
@@ -213,7 +214,7 @@ void CEditor::DoMapEditor(CUIRect View)
 		View.w = View.h = Max;
 	}
 
-	const bool Inside = Ui()->MouseInside(&View) && !m_Canvas.Contains(Ui()->MousePos());
+	const bool Inside = !Ui()->IsActiveItem(&m_Palette) && !Ui()->IsPopupOpen(&m_ToolWheelPopup) && Ui()->MouseInside(&View) && !m_Canvas.Contains(Ui()->MousePos());
 
 	// fetch mouse position
 	float wx = MapView()->MouseWorldPos().x;

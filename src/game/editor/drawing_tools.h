@@ -66,7 +66,9 @@ public:
 	void CancelDrawing();
 	void Reset();
 
-	void RenderRail(CEditor *pEditor, CUIRect Panel);
+	void RenderPalette(CEditor *pEditor, CUIRect View);
+	static void DrawGlyph(CEditor *pEditor, const CUIRect &Rect, ETool Tool, ColorRGBA Color);
+	void RenderSymmetry(CEditor *pEditor, CUIRect Panel);
 	void RenderContext(CEditor *pEditor, CUIRect Panel);
 	float OptionsHeight() const;
 	void RenderPanel(CEditor *pEditor, CUIRect Panel);
@@ -98,7 +100,6 @@ private:
 	SSelection m_Selection;
 	bool m_RightGrab = false;
 	bool m_AltGrab = false;
-	CScrollRegion m_RailScroll;
 
 	struct SDragState
 	{

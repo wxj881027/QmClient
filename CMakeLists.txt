@@ -4554,6 +4554,8 @@ if(CLIENT)
     editor_server_settings.h
     editor_tile_buffer.cpp
     editor_tile_buffer.h
+    editor_tool_wheel.cpp
+    editor_tool_wheel.h
     editor_trackers.cpp
     editor_trackers.h
     editor_ui.cpp
