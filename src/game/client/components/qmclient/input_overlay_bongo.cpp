@@ -141,11 +141,11 @@ namespace
 			const float BaseSize = Diameter / (!Sixup && g_Config.m_ClFatSkins ? 1.3f : 1.0f);
 			const CAnimState *pIdle = CAnimState::GetIdle();
 			const float CenterY = std::max(136.0f, 10.0f + (0.5f - Top) * Diameter) - pIdle->GetBody()->m_Y * BaseSize / 64.0f;
-			const vec2 BodyOffset = g_Config.m_QmUiMotionLevel == 2 ? Anim.BodyOffset() : vec2(0, 0);
+			const auto Pose = Anim.BodyPose(CenterY);
 			Info.m_Size = BaseSize * m_Scale;
 			Info.m_TeeRenderFlags = (Info.m_TeeRenderFlags & ~TEE_PREVIEW_LAYER_ALL) | TEE_PREVIEW_LAYER_BODY_OUTLINE | TEE_PREVIEW_LAYER_BODY | TEE_PREVIEW_LAYER_EYES;
-			// 右眼由左眼镜像绘制，套用桌沿的旋转会让两眼反向倾斜。头部只跟随手部平移。
-			Tools.RenderTee(pIdle, &Info, Emote, FaceDirection(Anim.Gaze()), Project(vec2(315, CenterY) + BodyOffset), m_Opacity);
+			// 右眼由左眼镜像绘制，套用桌沿的旋转会让两眼反向倾斜。
+			Tools.RenderTee(pIdle, &Info, Emote, Pose.m_Direction, Project(Pose.m_Position), m_Opacity);
 		}
 	};
 }

@@ -120,6 +120,7 @@ TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
 	CBongoAnimation::SInput Held;
 	Held.m_aKeys[A] = true;
 	const auto Aim = ResolveAim(vec2(40, -20), 100);
+	const auto Rest = Combined.BodyPose(136.0f);
 	for(size_t Button : {0u, 1u, 0u, 1u})
 	{
 		// 每次轻点都跨过高亮的最短持续时间，按下和松开两端都不能带动身体。
@@ -129,7 +130,9 @@ TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
 			Input.m_aButtons[Button] = Frame == 0;
 			KeyboardOnly.Advance(Held, Aim, 0.01f, 2);
 			Combined.Advance(Input, Aim, 0.01f, 2);
-			EXPECT_EQ(Combined.BodyOffset(), KeyboardOnly.BodyOffset());
+			const auto Pose = Combined.BodyPose(136.0f);
+			EXPECT_EQ(Pose.m_Position, Rest.m_Position);
+			EXPECT_EQ(Pose.m_Direction, KeyboardOnly.BodyPose(136.0f).m_Direction);
 			EXPECT_EQ(Combined.KeyboardHand(), KeyboardOnly.KeyboardHand());
 			EXPECT_TRUE(Combined.KeyVisible(A));
 			if(Frame == 0)
@@ -142,24 +145,41 @@ TEST(QmBongoTee, RapidMouseClicksDoNotMoveTheBodyOrKeyboardHandWhileHoldingAKey)
 	}
 }
 
-TEST(QmBongoTee, MouseClicksStillLeanTheBodyAfterTheLastKeyIsReleased)
+TEST(QmBongoTee, SwitchingKeysAndClickingAfterReleaseKeepTheBodyFixedWhileEyesTrackAim)
 {
+	const auto A = KeyIndex(KEY_A);
 	const auto D = KeyIndex(KEY_D);
+	ASSERT_LT(A, std::size(s_aKeycaps));
 	ASSERT_LT(D, std::size(s_aKeycaps));
 	CBongoAnimation Anim;
-	CBongoAnimation::SInput Held;
-	Held.m_aKeys[D] = true;
-	const auto Aim = ResolveAim(vec2(0, 0), 100);
-	Anim.Advance(Held, Aim, 0.01f, 2);
-	for(int i = 0; i < 20; ++i)
-		Anim.Advance({}, Aim, 0.01f, 2);
+	const auto Rest = Anim.BodyPose(149.0f);
+	CBongoAnimation::SInput Input;
+	auto Advance = [&](float AimX) {
+		for(int i = 0; i < 15; ++i)
+		{
+			Anim.Advance(Input, ResolveAim(vec2(AimX, 0), 100), 0.01f, 2);
+			EXPECT_EQ(Anim.BodyPose(149.0f).m_Position, Rest.m_Position);
+		}
+	};
 
-	auto Idle = Anim;
-	CBongoAnimation::SInput Click;
-	Click.m_aButtons[0] = true;
-	Idle.Advance({}, Aim, 0.01f, 2);
-	Anim.Advance(Click, Aim, 0.01f, 2);
-	EXPECT_LT(Anim.BodyOffset().x, Idle.BodyOffset().x);
+	Input.m_aKeys[A] = true;
+	Advance(-100);
+	const vec2 FirstHand = Anim.KeyboardHand();
+	EXPECT_LT(Anim.BodyPose(149.0f).m_Direction.x, 0.0f);
+	Input.m_aKeys[A] = false;
+	Input.m_aKeys[D] = true;
+	Advance(100);
+	EXPECT_NE(Anim.KeyboardHand(), FirstHand);
+	EXPECT_GT(Anim.BodyPose(149.0f).m_Direction.x, 0.0f);
+	Input.m_aKeys[D] = false;
+	Advance(100);
+	ASSERT_EQ(Anim.m_KeyboardIndex, -1);
+	Input.m_aButtons[0] = true;
+	Advance(100);
+	EXPECT_TRUE(Anim.ButtonVisible(0));
+	Input.m_aButtons[0] = false;
+	Advance(100);
+	EXPECT_FALSE(Anim.ButtonVisible(0));
 }
 
 TEST(QmBongoTee, RecordedRightClickLightsTheSameButtonAsTheLiveMouse)

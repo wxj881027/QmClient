@@ -96,6 +96,12 @@ namespace QmInputOverlay::Bongo
 		vec2 m_Mouse;
 	};
 
+	struct SBodyPose
+	{
+		vec2 m_Position;
+		vec2 m_Direction;
+	};
+
 	inline SAim ResolveAim(vec2 Aim, float MaxDistance)
 	{
 		const float Distance = length(Aim);
@@ -192,15 +198,11 @@ namespace QmInputOverlay::Bongo
 		bool KeyVisible(size_t Index) const { return m_aKeys[Index].Visible(); }
 		bool ButtonVisible(size_t Index) const { return m_aButtons[Index].Visible(); }
 		bool WheelVisible() const { return m_WheelRemaining > 0.0f; }
-		float Bob() const { return std::sin(m_Time * 2.4f) * 2.9f; }
 
-		vec2 BodyOffset() const
+		SBodyPose BodyPose(float CenterY) const
 		{
-			// 键盘手落键期间，鼠标点击只影响鼠标手和按键高亮，避免身体随连点左右跳动。
-			const bool Typing = m_KeyboardIndex >= 0;
-			const bool MouseOnly = !Typing && m_ButtonIndex >= 0;
-			const float Lean = (KeyboardHand().x - HAND_REST.x) * 0.06f + Gaze().x * 5.0f - (MouseOnly ? 9.0f : 0.0f);
-			return vec2(Lean, Bob() + (Typing ? 5.0f : 0.0f));
+			// 身体固定在桌沿，视线只控制眼睛，按键反馈由双手和高亮承担。
+			return {vec2(315.0f, CenterY), FaceDirection(Gaze())};
 		}
 
 		void Advance(const SInput &Input, SAim Aim, float Dt, int Motion)
@@ -224,7 +226,7 @@ namespace QmInputOverlay::Bongo
 				Target = s_aKeycaps[m_KeyboardIndex].Center() - vec2(4, 21 + Lift);
 			}
 			else if(Motion == 2)
-				Target += vec2(Gaze().x * 4, Bob());
+				Target += vec2(Gaze().x * 4, std::sin(m_Time * 2.4f) * 2.9f);
 			m_KeyboardHand.Follow(Target, Typing ? Strike : Return, Dt, Animate);
 			const vec2 Offset = Clicking ? vec2(14 + s_aMouseButtons[m_ButtonIndex].m_Offset.x * 0.34f, -10) : vec2(14, -18);
 			m_MouseHand.Follow(Offset, Clicking ? Strike : Return, Dt, Animate);
