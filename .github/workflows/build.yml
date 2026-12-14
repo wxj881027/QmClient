@@ -690,11 +690,20 @@ jobs:
           mkdir -p build/gtest-durations
           failed=""
           total_code=0
-          for bin in build/testrunner build/testrunner.exe build/qm-*-tests build/qm-*-tests.exe; do
+          # Git Bash 查找无后缀文件时也会匹配 .exe，按平台只枚举一次。
+          suffix=""
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            suffix=".exe"
+          fi
+          if [ ! -f "build/testrunner$suffix" ]; then
+            echo "::error::Missing build/testrunner$suffix"
+            exit 1
+          fi
+          for bin in "build/testrunner$suffix" build/qm-*-tests"$suffix"; do
             [ -f "$bin" ] || continue
             name=$(basename "$bin")
             echo "=== Running $bin (shard ${{ matrix.shard }}/4) ==="
-            (cd build && "./$name" --gtest_output="json:$OLDPWD/build/gtest-durations/${name%.*}.shard${{ matrix.shard }}.json") 2>&1 | tee -a "shard-${{ matrix.shard }}.log"
+            (cd build && "./$name" --gtest_output="json:gtest-durations/${name%.*}.shard${{ matrix.shard }}.json") 2>&1 | tee -a "shard-${{ matrix.shard }}.log"
             code=${PIPESTATUS[0]}
             if [ "$code" != "0" ]; then
               failed="$failed $name($code)"
@@ -727,6 +736,7 @@ jobs:
           retention-days: 7
 
       - name: Fail if sharded tests failed
+        shell: bash
         if: always()
         run: |
           if [ "${{ steps.run-cxx-shard.outputs.exit_code }}" != "0" ]; then
