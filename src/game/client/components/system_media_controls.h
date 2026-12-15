@@ -542,7 +542,7 @@ public:
 		Stopped,
 	};
 
-	struct SState
+	struct SPlayback
 	{
 		bool m_CanPlay = false;
 		bool m_CanPause = false;
@@ -563,6 +563,10 @@ public:
 		int64_t m_PositionUpdatedTick = 0;
 		uint64_t m_TimelineGeneration = 0;
 		double m_PlaybackRate = 1.0;
+	};
+
+	struct SState : SPlayback
+	{
 		uint64_t m_AlbumArtGeneration = 0;
 		IGraphics::CTextureHandle m_AlbumArt;
 		IGraphics::CTextureHandle m_AlbumArtCircular;

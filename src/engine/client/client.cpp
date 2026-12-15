@@ -104,6 +104,7 @@
 #include <game/client/components/qmclient/pose_scene.h>
 #include <game/client/components/qmclient/screenshot_clipboard.h>
 #include <game/client/components/qmclient/screenshot_viewer.h>
+#include <game/client/components/qmclient/smtc_process.h>
 #include <game/client/frame_scheduler.h>
 #include <game/collision.h>
 #include <game/layers.h>
@@ -9412,6 +9413,11 @@ int SDL_main(int argc, char *argv2[])
 int main(int argc, const char **argv)
 #endif
 {
+#if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
+	// 媒体进程在游戏、配置和崩溃监视器初始化前分流。
+	if(argc >= 2 && str_comp(argv[1], "--qm-smtc-worker") == 0)
+		return QmSmtc::RunWorker(argc, argv);
+#endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
 	// 仅接收两个十进制句柄。等待进程不初始化 COM、SDL、配置和游戏，也不会再启动监视器。
 	if(argc >= 2 && str_comp(argv[1], "--qm-crash-monitor") == 0)
