@@ -294,15 +294,6 @@ TEST(SkinsContract, SkinQueuePresetCompatibilityKeepsLimitAndMigratesLegacyDummy
 	Buffer << File.rdbuf();
 	const std::string Source = Buffer.str();
 
-	const size_t AddQueuePos = Source.find("bool CSkins::AddSkinQueue(const char *pName, bool UseCustomColor, int ColorBody, int ColorFeet, int Dummy)");
-	ASSERT_NE(AddQueuePos, std::string::npos);
-	const size_t AddQueueEnd = Source.find("bool CSkins::AddActiveSkinQueue", AddQueuePos);
-	ASSERT_NE(AddQueueEnd, std::string::npos);
-	const std::string AddQueueBody = Source.substr(AddQueuePos, AddQueueEnd - AddQueuePos);
-	const size_t AddActivePos = AddQueueEnd;
-	const size_t AddActiveEnd = Source.find("bool CSkins::RemoveSkinQueue", AddActivePos);
-	ASSERT_NE(AddActiveEnd, std::string::npos);
-	const std::string AddActiveBody = Source.substr(AddActivePos, AddActiveEnd - AddActivePos);
 	const size_t AddPresetItemPos = Source.find("bool CSkins::AddSkinQueuePresetItem(int PresetIndex, const char *pSkinName, bool UseCustomColor, int ColorBody, int ColorFeet, int)");
 	ASSERT_NE(AddPresetItemPos, std::string::npos);
 	const size_t AddPresetItemEnd = Source.find("bool CSkins::AddSkinQueuePresetFromCurrent", AddPresetItemPos);
@@ -331,11 +322,6 @@ TEST(SkinsContract, SkinQueuePresetCompatibilityKeepsLimitAndMigratesLegacyDummy
 	ASSERT_NE(SavePos, std::string::npos);
 	const std::string SaveBody = Source.substr(SavePos);
 
-	EXPECT_NE(AddQueueBody.find("const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT, maximum(0, SkinQueueLengthVar(Dummy)));"), std::string::npos);
-	EXPECT_NE(AddQueueBody.find("if((int)Queue.size() >= Limit)"), std::string::npos);
-	// AddActiveSkinQueue forwards to AddSkinQueue (the limit check lives in the latter).
-	EXPECT_NE(AddActiveBody.find("AddSkinQueue(pName, UseCustomColor, ColorBody, ColorFeet, Dummy)"), std::string::npos);
-	EXPECT_EQ(AddActiveBody.find("const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT"), std::string::npos);
 	EXPECT_NE(Source.find("SKIN_QUEUE_PRESET_HARD_LIMIT"), std::string::npos);
 	EXPECT_NE(AddPresetBody.find("Presets.size() >= SKIN_QUEUE_PRESET_HARD_LIMIT"), std::string::npos);
 	// 查重收敛到 SkinQueuePresetNameInUse：只比用户预设，且共享预设不受播放队列长度影响。

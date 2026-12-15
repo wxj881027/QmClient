@@ -737,7 +737,8 @@ TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
 	ExpectSearchRow(Model, "qm_lyrics_enable", "qm:lyrics", "Enable lyrics");
-	ExpectSearchRow(Model, "qm_lyrics_follow_music_app", "qm:lyrics", "Follow the running music app");
+	ExpectSearchRow(Model, "自动识别 正在播放", "qm:lyrics", "Enable lyrics");
+	ExpectSearchRow(Model, "Enable Netease music Hook", "qm:lyrics", "Enable lyrics");
 	const auto Results = qm_card_registry::SearchCards("歌词", Model);
 	const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
 		return std::string(Result.m_pStableId) == "qm:lyrics";

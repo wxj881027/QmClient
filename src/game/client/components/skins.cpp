@@ -47,7 +47,6 @@
 
 using namespace std::chrono_literals;
 
-static constexpr int SKIN_QUEUE_INTERVAL_UNITS_PER_SECOND = 1000;
 static constexpr const char *OFFICIAL_SKIN_INDEX_URL = "https://ddnet.org/skins/skin/skins.json";
 static constexpr const char *OFFICIAL_SKIN_INDEX_CACHE_PATH = "downloadedskins/official_skins.json";
 static constexpr unsigned SKIN_CATALOG_MAX_BYTES = 16 * 1024 * 1024;
@@ -444,7 +443,6 @@ static int SettingsSkinEffectiveCountFuseLimit(const SSettingsResourceFrameConte
 }
 
 static constexpr int SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS = 24;
-static constexpr int SKIN_QUEUE_HARD_LIMIT = 1024;
 static constexpr int SKIN_QUEUE_PRESET_HARD_LIMIT = 256;
 
 static int &SkinQueueLengthVar(int Dummy)
@@ -1565,6 +1563,9 @@ void CSkins::OnConsoleInit()
 
 void CSkins::OnInit()
 {
+	m_RestoringSkinQueues = false;
+	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+		ClampSkinQueueIndex(Dummy);
 	RefreshEventSkins();
 	m_SkinSources.Load(Storage());
 
@@ -2042,58 +2043,15 @@ void CSkins::ApplySkinQueueCurrent(int Dummy)
 void CSkins::UpdateSkinQueue(std::chrono::nanoseconds Now, int Dummy)
 {
 	SyncSkinQueueFromMapPlayers(Dummy);
-	auto &Queue = m_aSkinQueue[Dummy];
-	const int QueueInterval = SkinQueueIntervalVar(Dummy);
-	const int QueueActiveCount = (int)Queue.size();
-	if(!SkinQueueEnabledVar(Dummy) || Queue.empty() || QueueActiveCount <= 0)
-	{
-		m_aSkinQueueLastUpdate[Dummy].reset();
-		m_aSkinQueueElapsed[Dummy] = 0ns;
-		return;
-	}
-
 	const bool Online = Dummy == 0 ? Client()->State() == IClient::STATE_ONLINE : Client()->DummyConnected();
-	if(!Online)
-	{
-		m_aSkinQueueLastUpdate[Dummy].reset();
+	const bool RandomStart = Dummy ? g_Config.m_QmDummySkinQueueRandomJoin : g_Config.m_QmSkinQueueRandomJoin;
+	const int Count = static_cast<int>(m_aSkinQueue[Dummy].size());
+	int &Index = SkinQueueIndexVar(Dummy);
+	const auto Action = m_aSkinQueueRotation[Dummy].Advance(Now, Online && SkinQueueEnabledVar(Dummy), SkinQueueIntervalVar(Dummy), Count, Index, RandomStart);
+	if(Action == CQmSkinQueueRotation::EAction::NONE)
 		return;
-	}
-
-	if(!m_aSkinQueueLastUpdate[Dummy].has_value())
-	{
-		m_aSkinQueueLastUpdate[Dummy] = Now;
-		// 轮换（重新）启动时按配置从随机位置开始：进图上线、分身单独连接、重新启用队列都会走到这里。
-		const int RandomJoin = Dummy ? g_Config.m_QmDummySkinQueueRandomJoin : g_Config.m_QmSkinQueueRandomJoin;
-		if(RandomJoin)
-		{
-			SkinQueueIndexVar(Dummy) = rand() % QueueActiveCount;
-			m_aSkinQueueElapsed[Dummy] = 0ns;
-		}
-		ApplySkinQueueCurrent(Dummy);
-		return;
-	}
-
-	m_aSkinQueueElapsed[Dummy] += Now - m_aSkinQueueLastUpdate[Dummy].value_or(Now);
-	m_aSkinQueueLastUpdate[Dummy] = Now;
-
-	const auto Interval = std::chrono::milliseconds(QueueInterval);
-	if(Interval <= 0ns)
-	{
-		return;
-	}
-
-	int &QueueIndex = SkinQueueIndexVar(Dummy);
-	if(QueueIndex >= QueueActiveCount)
-	{
-		QueueIndex = 0;
-	}
-	const int64_t StepsElapsed = m_aSkinQueueElapsed[Dummy] / Interval;
-	if(StepsElapsed <= 0)
-	{
-		return;
-	}
-	m_aSkinQueueElapsed[Dummy] -= Interval * StepsElapsed;
-	QueueIndex = (QueueIndex + (int)(StepsElapsed % QueueActiveCount)) % QueueActiveCount;
+	if(Action == CQmSkinQueueRotation::EAction::RANDOM_START)
+		Index = rand() % Count;
 	ApplySkinQueueCurrent(Dummy);
 }
 
@@ -2164,13 +2122,9 @@ void CSkins::SyncSkinQueueFromMapPlayers(int Dummy)
 		CurrentSkin = Queue[SkinQueueIndexVar(Dummy)];
 	}
 
-	const bool QueueChanged = Queue.size() != DesiredCount || !std::equal(Queue.begin(), Queue.end(), aMapSkins.begin());
 	Queue.assign(aMapSkins.begin(), aMapSkins.begin() + DesiredCount);
 	m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue = Queue;
-	if(QueueChanged)
-	{
-		m_SkinList.ForceRefresh();
-	}
+	m_SkinList.ForceRefresh();
 
 	int &QueueIndex = SkinQueueIndexVar(Dummy);
 	if(Queue.empty())
@@ -2181,17 +2135,18 @@ void CSkins::SyncSkinQueueFromMapPlayers(int Dummy)
 	{
 		const auto It = std::find(Queue.begin(), Queue.end(), CurrentSkin.value());
 		QueueIndex = It != Queue.end() ? (int)(It - Queue.begin()) : 0;
+		if(It == Queue.end())
+			m_aSkinQueueRotation[Dummy].RequestApply();
+	}
+	else
+	{
+		// 刚选中空的服务器预设时，首个玩家可能在下一帧才出现。暂停轮换时也要应用首项。
+		QueueIndex = 0;
+		m_aSkinQueueRotation[Dummy].RequestApply();
 	}
 	ClampSkinQueueIndex(Dummy);
 	m_aAppliedSkinQueuePresetIndex[Dummy] = (int)SKIN_QUEUE_SERVER_PRESET;
 	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
-
-	m_aSkinQueueElapsed[Dummy] = 0ns;
-	m_aSkinQueueLastUpdate[Dummy].reset();
-	if(SkinQueueEnabledVar(Dummy))
-	{
-		ApplySkinQueueCurrent(Dummy);
-	}
 }
 
 void CSkins::QueueSkinTexturesUnloaded(const char *pSkinName)
@@ -4437,7 +4392,8 @@ bool CSkins::AddSkinQueue(const char *pName, bool UseCustomColor, int ColorBody,
 	}
 
 	auto &Queue = m_aSkinQueue[Dummy];
-	const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT, maximum(0, SkinQueueLengthVar(Dummy)));
+	// 启动时逐条恢复已应用的完整预设。长度设置只限制后续手动添加。
+	const int Limit = SkinQueueCapacity(SkinQueueLengthVar(Dummy), m_RestoringSkinQueues);
 	if((int)Queue.size() >= Limit)
 	{
 		return false;
@@ -4445,7 +4401,8 @@ bool CSkins::AddSkinQueue(const char *pName, bool UseCustomColor, int ColorBody,
 
 	Queue.push_back(MakeSkinQueueEntry(pName, UseCustomColor, ColorBody, ColorFeet));
 	m_aSkinQueueDirty[Dummy] = true;
-	ClampSkinQueueIndex(Dummy);
+	if(!m_RestoringSkinQueues)
+		ClampSkinQueueIndex(Dummy);
 	m_SkinList.ForceRefresh();
 	return true;
 }
@@ -4484,9 +4441,9 @@ bool CSkins::RemoveSkinQueue(const CSkinQueueEntry &Entry, int Dummy)
 	int &QueueIndex = SkinQueueIndexVar(Dummy);
 	m_aSkinQueueDirty[Dummy] = true;
 	if(RemovedIndex < QueueIndex)
-	{
 		QueueIndex--;
-	}
+	else if(RemovedIndex == QueueIndex)
+		m_aSkinQueueRotation[Dummy].RequestApply();
 	ClampSkinQueueIndex(Dummy);
 	m_SkinList.ForceRefresh();
 	return true;
@@ -4548,6 +4505,7 @@ bool CSkins::ApplySkinQueueIndex(size_t QueueIndex, int Dummy)
 		return false;
 	}
 	SkinQueueIndexVar(Dummy) = (int)QueueIndex;
+	m_aSkinQueueRotation[Dummy].Selected(time_get_nanoseconds(), SkinQueueIntervalVar(Dummy));
 	ApplySkinQueueCurrent(Dummy);
 	return true;
 }
@@ -4798,8 +4756,7 @@ void CSkins::ClearSkinQueue(int Dummy)
 	// map players after being cleared.
 	SkinQueueRotateMapVar(Dummy) = 0;
 	m_aSkinQueueDirty[Dummy] = true;
-	m_aSkinQueueElapsed[Dummy] = 0ns;
-	m_aSkinQueueLastUpdate[Dummy].reset();
+	m_aSkinQueueRotation[Dummy].Reset();
 	m_SkinList.ForceRefresh();
 }
 
@@ -4811,6 +4768,10 @@ bool CSkins::SaveSkinQueueToAppliedPreset(int Dummy)
 		// The UI turns a failed save (Server preset or nothing applied) into "Save As".
 		return false;
 	}
+	// 另一角色仍在播放旧副本。切换预设时保留它，避免静默丢失独立修改。
+	for(int Other = 0; Other < NUM_DUMMIES; ++Other)
+		if(Other != Dummy && AppliedSkinQueuePresetIndex(Other) == PresetIndex)
+			m_aSkinQueueDirty[Other] = m_aSkinQueue[Other] != m_aSkinQueue[Dummy];
 	m_vSkinQueuePresets[PresetIndex].m_Queue = m_aSkinQueue[Dummy];
 	m_aAppliedSkinQueuePresetIndex[Dummy] = PresetIndex;
 	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
@@ -4833,6 +4794,11 @@ bool CSkins::ApplySkinQueuePreset(size_t PresetIndex, int Dummy)
 	if(PresetIndex == SKIN_QUEUE_SERVER_PRESET)
 	{
 		SkinQueueRotateMapVar(Dummy) = 1;
+		if(Dummy == 0 ? Client()->State() != IClient::STATE_ONLINE : !Client()->DummyConnected())
+		{
+			m_aSkinQueue[Dummy].clear();
+			SkinQueueIndexVar(Dummy) = 0;
+		}
 		SyncSkinQueueFromMapPlayers(Dummy);
 	}
 	else
@@ -4844,8 +4810,7 @@ bool CSkins::ApplySkinQueuePreset(size_t PresetIndex, int Dummy)
 	m_aAppliedSkinQueuePresetIndex[Dummy] = (int)PresetIndex;
 	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
 	m_aSkinQueueDirty[Dummy] = false;
-	m_aSkinQueueElapsed[Dummy] = 0ns;
-	m_aSkinQueueLastUpdate[Dummy].reset();
+	m_aSkinQueueRotation[Dummy].Selected(time_get_nanoseconds(), SkinQueueIntervalVar(Dummy));
 	ApplySkinQueueCurrent(Dummy);
 	m_SkinList.ForceRefresh();
 	return true;

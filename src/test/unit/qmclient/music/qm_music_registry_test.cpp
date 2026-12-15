@@ -16,26 +16,19 @@ TEST(QmMusicRegistry, KugouAndQQMusicHaveIndependentSources)
 	EXPECT_EQ(QmMusicHookMaskForProcess(L"KuGou.exe.bak", pEntries, Count), uint64_t(0));
 }
 
-TEST(QmMusicRegistry, NewSourcesUseTheirOwnSavedSettings)
+TEST(QmMusicRegistry, RegisteredPlayersHaveMatchingUniqueSessionAndProcessIdentities)
 {
 	size_t Count = 0;
-	const SQmMusicHookEntry *pEntries = QmMusicHookRegistry(&Count);
-	bool FoundKugou = false;
-	bool FoundQQMusic = false;
+	const auto *pEntries = QmMusicHookRegistry(&Count);
+	ASSERT_GT(Count, 0u);
+	ASSERT_LE(Count, 64u);
 	for(size_t Index = 0; Index < Count; ++Index)
 	{
-		const uint64_t Mask = uint64_t(1) << Index;
-		if(QmMusicHookMaskForProcess(L"KuGou.exe", pEntries, Count) == Mask)
-		{
-			EXPECT_EQ(pEntries[Index].m_pEnableConfig, &g_Config.m_QmKugouHookEnable);
-			FoundKugou = true;
-		}
-		if(QmMusicHookMaskForProcess(L"QQMusic.exe", pEntries, Count) == Mask)
-		{
-			EXPECT_EQ(pEntries[Index].m_pEnableConfig, &g_Config.m_QmQQMusicHookEnable);
-			FoundQQMusic = true;
-		}
+		const auto &Entry = pEntries[Index];
+		EXPECT_NE(Entry.m_Source, EQmMusicSource::NONE);
+		EXPECT_EQ(QmPlayingMusicSource(Entry.m_pAppId), Entry.m_Source);
+		EXPECT_EQ(QmMusicHookMaskForProcess(Entry.m_pProcessName, pEntries, Count), uint64_t(1) << Index);
+		for(size_t Other = 0; Other < Index; ++Other)
+			EXPECT_NE(Entry.m_Source, pEntries[Other].m_Source);
 	}
-	EXPECT_TRUE(FoundKugou);
-	EXPECT_TRUE(FoundQQMusic);
 }

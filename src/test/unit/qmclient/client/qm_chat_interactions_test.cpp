@@ -8,6 +8,7 @@
 #include <game/client/components/qmclient/axiom_auto_login.h>
 #include <game/client/components/qmclient/chat_command_preview.h>
 #include <game/client/components/qmclient/chat_input_layout.h>
+#include <game/client/components/qmclient/chat_line_target.h>
 #include <game/client/components/qmclient/chat_scrollbar.h>
 #include <game/client/components/qmclient/chat_translate_button.h>
 #include <game/client/components/qmclient/chat_whisper_targets.h>
@@ -1153,6 +1154,135 @@ TEST(QmChatWhisperTargets, BuildWhisperCommandKeepsQuotedNameAndMessage)
 	EXPECT_FALSE(CChat::BuildWhisperCommand(aCommand, sizeof(aCommand), "alice", nullptr));
 }
 
+TEST(QmChatLineTarget, UsesThePlayerFromServerPresenceAndRenameMessages)
+{
+	using qm_chat_line_target::ServerPlayer;
+	EXPECT_EQ(ServerPlayer(-1, 0, "*** '溪溪shayo' has left the game"), "溪溪shayo");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'O'Brien' has left the game (Timeout)"), "O'Brien");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'小明' 离开了游戏（连接超时）"), "小明");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'two words' entered and joined the game"), "two words");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'Alice' changed name to 'Anne'"), "Anne");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'Alice' joined the spectators"), "Alice");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'小明' 加入了 game"), "小明");
+	EXPECT_TRUE(ServerPlayer(-1, 0, "'Alice' joined the spectators again").empty());
+	EXPECT_TRUE(ServerPlayer(2, 0, "'Alice' has left the game").empty());
+	EXPECT_TRUE(ServerPlayer(-2, 0, "'Alice' has left the game").empty());
+	EXPECT_TRUE(ServerPlayer(-1, 1, "'Alice' has left the game").empty());
+	EXPECT_TRUE(ServerPlayer(-1, 0, "'Alice' has left the game soon").empty());
+	EXPECT_TRUE(ServerPlayer(-1, 0, "Vote for 'Alice'").empty());
+}
+
+TEST(QmChatLineTarget, JoinNoticeOffersThePresentPlayerBeforeTheirFirstChatAndKeepsTheNameOnLeave)
+{
+	std::array<std::string_view, 3> aPlayers{"scch2", "scch", "sch"};
+	const auto ActiveName = [&](int Id) { return aPlayers.at(Id); };
+	const auto Visible = [](int) { return false; };
+	const auto Name = qm_chat_line_target::ServerMenuName(-1, 0, "  ***  'scch' entered and joined the game  ", 3, ActiveName, Visible);
+	ASSERT_EQ(Name, "scch");
+	EXPECT_EQ(qm_chat_line_target::Resolve(-1, Name, 3, ActiveName), 1);
+	aPlayers[1] = "another";
+	EXPECT_EQ(qm_chat_line_target::Resolve(-1, Name, 3, ActiveName), -1);
+	EXPECT_EQ(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' has left the game", 3, ActiveName, Visible), "scch");
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' earned a point", 3, ActiveName, Visible).empty());
+}
+
+TEST(QmChatLineTarget, PlayerActionsExpireWhileTheJoinMenuIsOpen)
+{
+	std::array<std::string_view, 2> aPlayers{"scch", "scch2"};
+	const auto ActiveName = [&](int Id) { return aPlayers.at(Id); };
+	const auto Visible = [](int) { return false; };
+	const auto Name = qm_chat_line_target::ServerMenuName(-1, 0, "'scch' entered and joined the game", 2, ActiveName, Visible);
+	const auto Actions = [&] {
+		const int Target = qm_chat_line_target::Resolve(-1, Name, 2, ActiveName);
+		return qm_chat_line_target::SMenuActions{Target, false, false, true};
+	};
+	ASSERT_TRUE(Actions().CanReply());
+	ASSERT_TRUE(Actions().CanWhisper());
+	EXPECT_TRUE(Actions().OnlinePeer());
+
+	// 弹层仍在时原玩家离服，原编号也已经给了别人。
+	aPlayers[0] = "other";
+	EXPECT_FALSE(Actions().CanReply());
+	EXPECT_FALSE(Actions().CanWhisper());
+	EXPECT_FALSE(Actions().OnlinePeer());
+	EXPECT_TRUE(Actions().CanRepeat());
+	EXPECT_EQ(Name, "scch");
+	EXPECT_EQ(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' has left the game", 2, ActiveName, Visible), Name);
+
+	aPlayers[1] = "scch";
+	EXPECT_TRUE(Actions().CanReply());
+	EXPECT_TRUE(Actions().CanWhisper());
+}
+
+TEST(QmChatLineTarget, PublicRepliesNeedAnOnlineTargetAndPrivateRepliesAlsoNeedWhisperSupport)
+{
+	const qm_chat_line_target::SMenuActions Public{1, false, false, false};
+	EXPECT_TRUE(Public.CanReply());
+	EXPECT_FALSE(Public.CanWhisper());
+	const qm_chat_line_target::SMenuActions UnsupportedPrivate{1, false, true, false};
+	EXPECT_FALSE(UnsupportedPrivate.CanReply());
+	EXPECT_FALSE(UnsupportedPrivate.CanRepeat());
+	const qm_chat_line_target::SMenuActions OfflinePrivate{-1, false, true, true};
+	EXPECT_FALSE(OfflinePrivate.CanReply());
+	EXPECT_FALSE(OfflinePrivate.CanRepeat());
+	const qm_chat_line_target::SMenuActions OnlinePrivate{1, false, true, true};
+	EXPECT_TRUE(OnlinePrivate.CanReply());
+	EXPECT_TRUE(OnlinePrivate.CanRepeat());
+}
+
+TEST(QmChatLineTarget, GeneralServerMessagesRequireOneWholeOnlineName)
+{
+	std::array<std::string_view, 6> aPlayers{"scch", "溪溪shayo", "two", "two words", "O'Brien", "Brien"};
+	const auto Name = [&](std::string_view Text) {
+		return qm_chat_line_target::ServerMenuName(-1, 0, Text, static_cast<int>(aPlayers.size()), [&](int Id) { return aPlayers.at(Id); }, [](int) { return false; });
+	};
+	EXPECT_EQ(Name("scch finished in 30 seconds!"), "scch");
+	EXPECT_EQ(Name("MVP: 'scch' (scch)"), "scch");
+	EXPECT_EQ(Name("本轮最佳：【溪溪shayo】。"), "溪溪shayo");
+	EXPECT_EQ(Name("Rank 1: two words!"), "two words");
+	EXPECT_EQ(Name("Best time by 'O'Brien'"), "O'Brien");
+	EXPECT_TRUE(Name("scch2, xscch, scch_1 and scch.foo").empty());
+	EXPECT_TRUE(Name("scch invited two words to a team").empty());
+	EXPECT_TRUE(Name("Vote passed").empty());
+	aPlayers[0] = "scch2";
+	EXPECT_TRUE(Name("Player 'scch' connected").empty());
+	aPlayers[3] = "two";
+	EXPECT_TRUE(Name("Record by two").empty());
+}
+
+TEST(QmChatLineTarget, OnlyVisibleServerPlayerNamesCanBecomeActionTargets)
+{
+	const auto ActiveName = [](int) { return std::string_view("scch"); };
+	const auto Hidden = [](int Id) { return Id == 0; };
+	const auto Visible = [](int) { return false; };
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' entered and joined the game", 1, ActiveName, Hidden).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "MVP: scch", 1, ActiveName, Hidden).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "'offline' has left the game", 1, ActiveName, [](int Id) { return Id < 0; }).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(2, 0, "MVP: scch", 1, ActiveName, Visible).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-2, 0, "MVP: scch", 1, ActiveName, Visible).empty());
+}
+
+TEST(QmChatLineTarget, RequiresAnExactActiveNameAndDoesNotReuseAnotherPlayersSlot)
+{
+	std::array<std::string_view, 4> aNames{"Alice", "Alice2", "", ""};
+	const auto Resolve = [&](int Sender, std::string_view Name) {
+		return qm_chat_line_target::Resolve(Sender, Name, (int)aNames.size(), [&](int Id) { return aNames.at(Id); });
+	};
+	EXPECT_EQ(Resolve(-1, "Alice"), 0);
+	EXPECT_EQ(Resolve(0, "Alice"), 0);
+	aNames[0] = "Bob";
+	EXPECT_EQ(Resolve(0, "Alice"), -1);
+	EXPECT_EQ(Resolve(-1, "Alice"), -1);
+	aNames[2] = "Alice";
+	EXPECT_EQ(Resolve(-1, "Alice"), 2);
+	EXPECT_EQ(Resolve(0, "Alice"), -1);
+	aNames[3] = "Alice";
+	EXPECT_EQ(Resolve(-1, "Alice"), -1);
+	EXPECT_EQ(Resolve(-1, ""), -1);
+	EXPECT_EQ(Resolve(-2, "Bob"), -1);
+	EXPECT_EQ(Resolve(4, "Bob"), -1);
+}
+
 TEST(QmChatLineMenuLayout, AllActionsFitInsidePopupWithBottomPadding)
 {
 	const CUIRect Menu = qm_chat_line_menu::PopupRect({50.0f, 80.0f}, {0.0f, 0.0f, 800.0f, 600.0f});
@@ -1160,7 +1290,7 @@ TEST(QmChatLineMenuLayout, AllActionsFitInsidePopupWithBottomPadding)
 	Menu.Margin(qm_chat_line_menu::CONTENT_INSET, &Content);
 	const auto Layout = qm_chat_line_menu::LayoutContent(Content);
 
-	ASSERT_EQ(Layout.m_aButtons.size(), 7u);
+	ASSERT_EQ(Layout.m_aButtons.size(), 8u);
 	EXPECT_FLOAT_EQ(Layout.m_Header.y, Content.y);
 	EXPECT_GE(Layout.m_HeaderDivider.y, Layout.m_Header.y + Layout.m_Header.h);
 	float PreviousBottom = Layout.m_HeaderDivider.y + Layout.m_HeaderDivider.h;

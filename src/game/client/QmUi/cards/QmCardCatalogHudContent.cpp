@@ -120,7 +120,9 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
 	DeclaredCheckbox(Content, LineHeight, ui_token::settings::SectionGap(LineSpacing), &g_Config.m_QmHudIslandSaveMessages, "Save and restore notifications", Localize("Save and restore notifications"), &g_Config.m_QmHudIslandSaveMessages);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandHighlights, "Highlight save notifications", Localize("Highlight save notifications"), &g_Config.m_QmHudIslandHighlights);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmNotifyWhenLast, "Notify me when I'm the last unfrozen player", Localize("Notify me when I'm the last unfrozen player"), &g_Config.m_QmNotifyWhenLast);
+	char aLastLabel[256];
+	str_format(aLastLabel, sizeof(aLastLabel), "%s · %s", Localize("Gores"), Localize("Notify me when I'm the last unfrozen player"));
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmNotifyWhenLast, "Notify me when I'm the last unfrozen player", aLastLabel, &g_Config.m_QmNotifyWhenLast);
 	if(const auto LastRows = SettingsDependentRows::Reveal("island-last", this, Flow, g_Config.m_QmNotifyWhenLast))
 	{
 		CUIRect Row;
@@ -290,26 +292,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 	if(!LyricsRows)
 		return;
 
-	const float SubGap = ui_token::settings::SubRowGap(LineSpacing);
-	DeclaredCheckbox(Content, LineHeight, SubGap, &g_Config.m_QmLyricsFollowMusicApp, "Follow the running music app", Localize("Follow the running music app"), &g_Config.m_QmLyricsFollowMusicApp);
-	size_t HookCount;
-	const auto *pHooks = QmMusicHookRegistry(&HookCount);
-	auto Active = GameClient()->m_MusicAppWatcher.ActiveSource();
-	for(size_t i = 0; i < HookCount; ++i)
-	{
-		const auto &Hook = pHooks[i];
-		// 自动跟随时也用配置地址作为稳定控件标识，只有玩家手选时才改写保存的来源。
-		int Checked = Active == Hook.m_Source;
-		if(DeclaredCheckbox(Content, LineHeight, SubGap, Hook.m_pEnableConfig, Hook.m_pSettingsTextId, Localize(Hook.m_pSettingsText), &Checked) &&
-			Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
-		{
-			g_Config.m_QmLyricsFollowMusicApp = 0;
-			Active = Checked ? Hook.m_Source : EQmMusicSource::NONE;
-			for(size_t j = 0; j < HookCount; ++j)
-				*pHooks[j].m_pEnableConfig = pHooks[j].m_Source == Active;
-		}
-	}
-
+	const auto Active = GameClient()->m_MusicAppWatcher.ActiveSource();
 	CUIRect Preview;
 	if(Flow.Control("qm-world-lyrics-preview", LineHeight * 4.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
 		Flow.Drawing() && !PrewarmOnly && !Ui()->DrawingSuppressed() && g_Config.m_QmLyricsEnable)

@@ -5,6 +5,7 @@
 
 #include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/components/qmclient/netease/netease_lyric_timeline.h>
 #include <game/client/components/qmclient/netease_hook/qm_netease_hook_protocol.h>
 
 #include <algorithm>
@@ -19,6 +20,22 @@ namespace QmMusicLyrics
 {
 	namespace world_lyrics = ui_token::world_lyrics;
 
+	// 播放器有时仅上报时间轴和进度。只补当前时间段内的句子，保留间奏和显式空白行。
+	inline SSourceSnapshot ResolveWorldLyric(SSourceSnapshot Source)
+	{
+		if(!Source.m_Active || Source.m_SongId == 0 || !Source.m_Original.empty() || !Source.m_pData)
+			return Source;
+		const auto Selected = NeteaseLyrics::SelectCurrentLine(Source.m_pData->m_Timeline, Source.m_PositionMs);
+		if(Selected.m_pLine)
+		{
+			Source.m_Original = Selected.m_pLine->m_Text;
+			Source.m_Translation = TranslationAt(*Source.m_pData, Selected.m_Index);
+			Source.m_LineStartMs = Selected.m_pLine->m_StartMs;
+			Source.m_LineEndMs = Selected.m_pLine->m_EndMs;
+		}
+		return Source;
+	}
+
 	// 示例只供预览使用，不参与社区歌词查询、岛上歌词、唱歌或哼歌。
 	struct SWorldLyricPreviewSource
 	{
@@ -26,8 +43,9 @@ namespace QmMusicLyrics
 		bool m_Example;
 	};
 
-	inline SWorldLyricPreviewSource WorldLyricPreviewSource(const SSourceSnapshot &Source, bool Playing, int64_t NowMs, std::string_view Translation)
+	inline SWorldLyricPreviewSource WorldLyricPreviewSource(const SSourceSnapshot &Input, bool Playing, int64_t NowMs, std::string_view Translation)
 	{
+		const auto Source = ResolveWorldLyric(Input);
 		if(Playing && Source.m_Active && Source.m_SongId != 0 && DisplayRows(Source.m_Original, Source.m_Translation, 0).m_Count > 0)
 			return {Source, false};
 
@@ -341,13 +359,15 @@ namespace QmMusicLyrics
 			return world_lyrics::TITLE_ALPHA * Enter * Exit;
 		}
 
-		void Update(bool Available, int SourceId, const SSourceSnapshot &Source, int Language, vec2 Anchor, double Now, const SWorldLyricSettings &Settings = {})
+		void Update(bool Available, int SourceId, const SSourceSnapshot &Input, int Language, vec2 Anchor, double Now, const SWorldLyricSettings &Settings = {})
 		{
-			if(!Available || Source.m_SongId == 0)
+			if(!Available || Input.m_SongId == 0)
 			{
-				Reset();
+				if(m_HasIdentity)
+					Reset();
 				return;
 			}
+			const auto Source = ResolveWorldLyric(Input);
 			const SIdentity Identity{SourceId, Source.m_SongId, Source.m_Generation, Source.m_ProducerPid};
 			const bool ResetIdentity = !m_HasIdentity || !(m_Identity == Identity) || Now < m_LastNow;
 			const bool HasLine = Source.m_Active && !Source.m_Original.empty() && !IsBlankLyric(Source.m_Original) && !IsLyricCredit(Source.m_Original);

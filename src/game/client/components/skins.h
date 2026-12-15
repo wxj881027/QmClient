@@ -22,6 +22,7 @@
 #include <game/client/components/qmclient/skin_name_index.h>
 #include <game/client/components/qmclient/skin_prepared_textures.h>
 #include <game/client/components/qmclient/skin_prepared_visuals.h>
+#include <game/client/components/qmclient/skin_queue_rotation.h>
 #include <game/client/components/qmclient/skin_sort_policy.h>
 #include <game/client/components/qmclient/skin_source.h>
 #include <game/client/components/qmclient/skin_source_job.h>
@@ -809,6 +810,11 @@ public:
 	bool SkinQueueDirty(int Dummy) const;
 	static constexpr size_t SKIN_QUEUE_DEFAULT_PRESET = 0;
 	static constexpr size_t SKIN_QUEUE_SERVER_PRESET = 1;
+	static constexpr int SKIN_QUEUE_HARD_LIMIT = 1024;
+	static constexpr int SkinQueueCapacity(int Configured, bool Restoring)
+	{
+		return Restoring ? SKIN_QUEUE_HARD_LIMIT : std::clamp(Configured, 0, SKIN_QUEUE_HARD_LIMIT);
+	}
 	bool IsBuiltInSkinQueuePreset(size_t PresetIndex) const { return PresetIndex < 2; }
 	// A preset is writable (Save can overwrite it) when it exists and is not the
 	// dynamic Server preset. Pure helper, defined inline so unit tests can call
@@ -1296,8 +1302,8 @@ private:
 	std::array<int, NUM_DUMMIES> m_aAppliedSkinQueuePresetIndex = {};
 	std::array<bool, NUM_DUMMIES> m_aSkinQueuePresetIdentityKnown = {};
 	std::array<bool, NUM_DUMMIES> m_aSkinQueueDirty = {};
-	std::array<std::chrono::nanoseconds, NUM_DUMMIES> m_aSkinQueueElapsed = {};
-	std::array<std::optional<std::chrono::nanoseconds>, NUM_DUMMIES> m_aSkinQueueLastUpdate = {};
+	std::array<CQmSkinQueueRotation, NUM_DUMMIES> m_aSkinQueueRotation;
+	bool m_RestoringSkinQueues = true;
 
 	CSkin m_PlaceholderSkin;
 	char m_aEventSkinPrefix[MAX_SKIN_LENGTH];

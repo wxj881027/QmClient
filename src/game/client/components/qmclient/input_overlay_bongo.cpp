@@ -150,7 +150,7 @@ namespace
 	};
 }
 
-bool CInputOverlay::RenderBongo(IGraphics &Device)
+bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
 {
 	using namespace QmInputOverlay::Bongo;
 	// 只在启用后建立图集。缺图时沿用原按键显示，避免每帧重新读取。
@@ -201,7 +201,7 @@ bool CInputOverlay::RenderBongo(IGraphics &Device)
 	const CUIRect Rect = Layout(Screen, g_Config.m_QmInputOverlayPosX, g_Config.m_QmInputOverlayPosY, g_Config.m_QmInputOverlayBongoScale);
 	auto &Editor = GameClient()->m_HudEditor;
 	const auto Scope = Editor.BeginTransform(EHudEditorElement::BongoTee, Rect);
-	const SCanvas Canvas{Device, Rect.TopLeft(), Rect.w / DESIGN_SIZE.x, g_Config.m_QmInputOverlayOpacity / 100.0f};
+	const SCanvas Canvas{Device, Rect.TopLeft(), Rect.w / DESIGN_SIZE.x, Opacity * (g_Config.m_QmInputOverlayOpacity / 100.0f)};
 	Canvas.DrawBody(*RenderTools(), Info, Anim, Emote);
 	Canvas.DrawDesk(m_BongoTexture->Handle(), Anim);
 	const bool Typing = Anim.m_KeyboardIndex >= 0;

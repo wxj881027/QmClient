@@ -14,6 +14,7 @@
 #include <game/client/QmUi/QmFinishSummaryMotion.h>
 #include <game/client/QmUi/QmFinishSummarySurface.h>
 #include <game/client/QmUi/QmIslandIdleEasterEgg.h>
+#include <game/client/QmUi/QmIslandMessage.h>
 #include <game/client/QmUi/QmIslandSwapSlice.h>
 #include <game/client/QmUi/QmIslandVotePanel.h>
 #include <game/client/QmUi/QmLayout.h>
@@ -36,11 +37,6 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
-
-namespace QmIslandMessages
-{
-	struct SMessage;
-}
 
 constexpr bool QmHudHasClientTarget(int ClientId)
 {
@@ -548,6 +544,8 @@ class CHud : public CComponent
 	void RenderAttachedIslands(const QmIslandMessages::SMessage &Message);
 	void RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth);
 	CQmBadgeGeometry m_QqIcon{EQmBadgeGeometry::QQ};
+	SQmIslandMessageMotion m_MessageMotion;
+	bool m_MessageSurfaceDrawn = false;
 	SQmLyricsIslandVisibility m_LyricsVisibility;
 	CUIRect m_LyricsIslandAnchor{};
 	bool m_LyricsIslandAnchorValid = false;

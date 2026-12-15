@@ -254,7 +254,7 @@ void CInputOverlay::UpdateBongoInput()
 		Frame.m_Wheel = Input()->KeyPress(KEY_MOUSE_WHEEL_UP) || Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
 				Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) || Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
 	}
-	m_Bongo->Advance(Frame, ResolveAim(Aim, GameClient()->m_Controls.GetMaxMouseDistance()), QmUiRenderDeltaSeconds(Client()->RenderFrameTime()), g_Config.m_QmUiMotionLevel);
+	m_Bongo->Advance(Frame, ResolveAim(Aim, GameClient()->m_Controls.GetMaxMouseDistance()), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
 }
 
 void CInputOverlay::OnRender()
@@ -266,7 +266,7 @@ void CInputOverlay::OnRender()
 	}
 	if(!g_Config.m_QmInputOverlay ||
 		(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK) ||
-		GameClient()->m_Menus.IsActive() || GameClient()->m_Scoreboard.IsActive())
+		GameClient()->m_Scoreboard.IsActive())
 	{
 		m_Bongo.reset();
 		return;
@@ -275,7 +275,19 @@ void CInputOverlay::OnRender()
 	IGraphics *pGraphics = Graphics();
 	if(pGraphics == nullptr)
 		return;
-	if(g_Config.m_QmInputOverlayBongo && RenderBongo(*pGraphics))
+	const auto &Menus = GameClient()->m_Menus;
+	if(g_Config.m_QmInputOverlayBongo)
+	{
+		const float Opacity = QmInputOverlay::Bongo::MenuOpacity(GameClient()->UiRuntimeV2()->AnimRuntime(), this, Menus.IsActive(), Menus.IsClosing());
+		if(Opacity <= 0.0f)
+		{
+			m_Bongo.reset();
+			return;
+		}
+		if(RenderBongo(*pGraphics, Opacity))
+			return;
+	}
+	if(Menus.IsActive())
 		return;
 
 	if(!m_ConfigLoaded)

@@ -13,6 +13,7 @@ namespace qm_chat_line_menu
 		COPY,
 		ADD_ONE,
 		REPLY,
+		WHISPER,
 		SPECTATE,
 		MUTE_PLAYER,
 		ADD_BLOCKED_WORD,

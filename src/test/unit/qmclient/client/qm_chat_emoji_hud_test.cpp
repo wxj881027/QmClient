@@ -26,20 +26,38 @@ namespace
 	}
 }
 
-TEST(QmChatInlineEmojiWords, EachOfTheFiftyWordsHasItsOwnEmoji)
+TEST(QmChatInlineEmojiWords, EveryPairIsUniqueAndFitsInPlaceEvenInAFullDraft)
 {
+	std::set<std::pair<std::string_view, std::string_view>> Pairs;
 	std::set<std::string_view> Words;
 	std::set<std::string_view> Emojis;
 	for(const auto &Entry : CQmChatInlineEmoji::ms_aEntries)
 	{
 		SCOPED_TRACE(Entry.m_Word.data());
-		EXPECT_TRUE(Words.insert(Entry.m_Word).second);
-		EXPECT_TRUE(Emojis.insert(Entry.m_pEmoji).second);
-		EXPECT_TRUE(str_utf8_check(Entry.m_pEmoji));
-		EXPECT_EQ(CQmChatInlineEmoji::Match(Entry.m_Word, Entry.m_Word.size()), &Entry);
+		EXPECT_TRUE(Pairs.emplace(Entry.m_Word, Entry.m_pEmoji).second);
+		Words.insert(Entry.m_Word);
+		Emojis.insert(Entry.m_pEmoji);
+		ASSERT_TRUE(str_utf8_check(Entry.m_pEmoji));
+		ASSERT_TRUE(str_utf8_check(Entry.m_Word.data()));
+		EXPECT_LE((size_t)str_length(Entry.m_pEmoji), Entry.m_Word.size());
+		EXPECT_LE(str_utf8_offset_bytes_to_chars(Entry.m_pEmoji, str_length(Entry.m_pEmoji)), str_utf8_offset_bytes_to_chars(Entry.m_Word.data(), Entry.m_Word.size()));
+		const auto *pFirst = CQmChatInlineEmoji::Match(Entry.m_Word, Entry.m_Word.size());
+		ASSERT_NE(pFirst, nullptr);
+		EXPECT_EQ(pFirst->m_Word, Entry.m_Word);
 	}
-	EXPECT_EQ(Words.size(), 50u);
-	EXPECT_EQ(Emojis.size(), 50u);
+	EXPECT_GT(Words.size(), Emojis.size());
+	EXPECT_GT(Pairs.size(), Words.size());
+	EXPECT_GE(Emojis.size(), 50u);
+}
+
+TEST(QmChatInlineEmojiWords, SynonymsOfferTheSameDefaultEmoji)
+{
+	for(const char *pWord : {"笑死", "笑哭", "哈哈哈"})
+	{
+		const auto *pChoice = CQmChatInlineEmoji::Match(pWord, str_length(pWord));
+		ASSERT_NE(pChoice, nullptr);
+		EXPECT_STREQ(pChoice->m_pEmoji, "😂");
+	}
 }
 
 TEST(QmChatInlineEmojiWords, TakesLongestSuffixAtCursorInsteadOfSearchingTheSentence)

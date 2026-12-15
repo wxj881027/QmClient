@@ -98,6 +98,39 @@ void CQmLyricsPresentation::OnWindowResize()
 	OnMapLoad();
 }
 
+void CQmLyricsPresentation::OnRender()
+{
+	// 此时相机已完成本帧更新。两个绘制层共享一次定位，避免换图或切换观战时把首句留在旧视野。
+	const bool Available = g_Config.m_QmLyricsEnable && g_Config.m_QmWorldLyrics &&
+			       Client()->State() == IClient::STATE_ONLINE &&
+			       (g_Config.m_ClDummy == IClient::CONN_MAIN || Client()->DummyConnected());
+	const double Now = time_get() / static_cast<double>(time_freq());
+	if(Available)
+	{
+		int SourceId;
+		const auto Raw = RawSource(SourceId);
+		const auto Source = m_CommunityLyrics.Apply(SourceId, Raw);
+		QmMusicLyrics::SWorldLyricSettings Settings;
+		Settings.m_Follow = g_Config.m_QmWorldLyricsAnchor != 0;
+		Settings.m_Effects = g_Config.m_QmWorldLyricsEffects != 0;
+		Settings.m_Palette = QmMusicLyrics::WorldLyricPalette(g_Config.m_QmWorldLyricsColor);
+		CSystemMediaControls::SState Media;
+		const auto *pSong = Raw.m_pData ? &Raw.m_pData->m_Song : nullptr;
+		if(Settings.m_Effects && (!pSong || pSong->m_Title.empty() || pSong->m_Artist.empty()))
+			GameClient()->m_SystemMediaControls.GetStateSnapshot(Media);
+		Settings.m_Title = pSong && !pSong->m_Title.empty() ? std::string_view(pSong->m_Title) : Media.m_aTitle;
+		Settings.m_Artist = pSong && !pSong->m_Artist.empty() ? std::string_view(pSong->m_Artist) : Media.m_aArtist;
+		const auto &Camera = GameClient()->m_Camera;
+		const vec2 Anchor = Camera.m_Center + vec2(0.0f, -ui_token::world_lyrics::ABOVE_CAMERA * Camera.m_Zoom);
+		m_WorldLyrics.Update(true, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now, Settings);
+	}
+	else
+		m_WorldLyrics.Update(false, 0, {}, 0, vec2(0.0f, 0.0f), Now);
+	if(!m_WorldLyrics.HasLines() && m_WorldLyricsRenderer.HasRows() &&
+		(!g_Config.m_QmWorldLyricsEffects || m_WorldLyrics.TitleAlpha(Now) <= 0.0f))
+		m_WorldLyricsRenderer.Reset(*TextRender());
+}
+
 void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer Layer)
 {
 	using namespace QmMusicLyrics;
@@ -239,28 +272,10 @@ void CQmLyricsPresentation::OnUpdate()
 		CSystemMediaControls::SState Media;
 		const int ActiveConnection = g_Config.m_ClDummy;
 		const bool MainOnline = Client()->State() == IClient::STATE_ONLINE;
-		const bool ActiveOnline = MainOnline && (ActiveConnection == IClient::CONN_MAIN || Client()->DummyConnected());
-		const bool HasMedia = (g_Config.m_QmHumming || g_Config.m_QmWorldLyrics) && MainOnline &&
+		const bool HasMedia = g_Config.m_QmHumming && MainOnline &&
 				      GameClient()->m_SystemMediaControls.GetStateSnapshot(Media);
 		const bool MediaPlaying = HasMedia && Media.m_Playing;
 		const int64_t Now = time_get();
-		const bool WorldAvailable = g_Config.m_QmWorldLyrics && ActiveOnline;
-		if(WorldAvailable || m_WorldLyrics.HasLines())
-		{
-			QmMusicLyrics::SWorldLyricSettings Settings;
-			Settings.m_Follow = g_Config.m_QmWorldLyricsAnchor != 0;
-			Settings.m_Effects = g_Config.m_QmWorldLyricsEffects != 0;
-			const QmMusicLyrics::SSongInfo *pSong = Raw.m_pData ? &Raw.m_pData->m_Song : nullptr;
-			Settings.m_Title = pSong && !pSong->m_Title.empty() ? std::string_view(pSong->m_Title) : Media.m_aTitle;
-			Settings.m_Artist = pSong && !pSong->m_Artist.empty() ? std::string_view(pSong->m_Artist) : Media.m_aArtist;
-			Settings.m_Palette = QmMusicLyrics::WorldLyricPalette(g_Config.m_QmWorldLyricsColor);
-			const auto &Camera = GameClient()->m_Camera;
-			const vec2 Anchor = Camera.m_Center + vec2(0.0f, -ui_token::world_lyrics::ABOVE_CAMERA * Camera.m_Zoom);
-			m_WorldLyrics.Update(WorldAvailable, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now / static_cast<double>(time_freq()), Settings);
-		}
-		if(!m_WorldLyrics.HasLines() && m_WorldLyricsRenderer.HasRows() &&
-			(!g_Config.m_QmWorldLyricsEffects || m_WorldLyrics.TitleAlpha(Now / static_cast<double>(time_freq())) <= 0.0f))
-			m_WorldLyricsRenderer.Reset(*TextRender());
 		Connection = QmMusicLyrics::ResolveHummingSendConnection(ActiveConnection, Client()->DummyConnected());
 		const bool Available = g_Config.m_QmHumming && MainOnline && Source.m_SongId != 0 &&
 				       Source.m_Active && Source.m_pData != nullptr && Source.m_pData->HasLyrics() &&

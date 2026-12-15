@@ -121,6 +121,17 @@ TEST(QmServerInfoLayout, LongMotdScalesEntireParagraphToAvailableHeight)
 	ExpectInside(View, {View.x, View.y, 350 * Scale, 1600 * Scale});
 }
 
+TEST(QmIngameMenuHitRegions, ClosingHidesTheCursorBeforeTheSlideSettles)
+{
+	EXPECT_TRUE(QmMenuCursorVisible(true, false, false));
+	// 滑出动画仍在绘制菜单，鼠标已经交回游戏。
+	EXPECT_FALSE(QmMenuCursorVisible(true, true, false));
+	EXPECT_FALSE(QmMenuCursorVisible(false, false, false));
+	// 回放和合影面板也可独立显示光标。
+	EXPECT_TRUE(QmMenuCursorVisible(true, true, true));
+	EXPECT_TRUE(QmMenuCursorVisible(false, false, true));
+}
+
 TEST(QmIngameMenuHitRegions, ServerInfoPageKeepsClicksInsideItsMeasuredPanel)
 {
 	SQmMenuHitRegions Regions;
