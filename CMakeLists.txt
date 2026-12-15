@@ -4048,6 +4048,8 @@ if(CLIENT)
     components/qmclient/media_volume_logic.h
     components/qmclient/media_command_queue.h
     components/qmclient/media_worker.h
+    components/qmclient/smtc_process.cpp
+    components/qmclient/smtc_process.h
     components/qmclient/media_cover_spin.h
     components/qmclient/player_volume.cpp
     components/qmclient/player_volume.h
@@ -7040,6 +7042,13 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     ${DEPS}
   )
   add_dependencies(${TARGET_TESTRUNNER} generate_protocol)
+  if(TARGET_OS STREQUAL "windows" AND MSVC)
+    target_sources(${TARGET_TESTRUNNER} PRIVATE
+      src/game/client/components/qmclient/smtc_process.cpp
+      src/test/integration/qmclient/music/qm_smtc_process_test.cpp
+    )
+    target_compile_definitions(${TARGET_TESTRUNNER} PRIVATE CONF_TEST_SMTC)
+  endif()
   if(CLIENT AND VULKAN)
     target_compile_definitions(${TARGET_TESTRUNNER} PRIVATE CONF_TEST_VULKAN_LIFECYCLE)
   endif()

@@ -145,6 +145,10 @@ class CTestLogListener : public ::testing::EmptyTestEventListener
 	}
 };
 
+#if defined(CONF_TEST_SMTC)
+int QmSmtcProcessProbe(int argc, const char **argv);
+#endif
+
 int main(int argc, const char **argv)
 {
 	// 测试输出立刻落盘：崩溃或被信号终止时，缓冲区里没刷出的行正是定位崩溃
@@ -152,6 +156,10 @@ int main(int argc, const char **argv)
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	std::setvbuf(stderr, nullptr, _IONBF, 0);
 	CCmdlineFix CmdlineFix(&argc, &argv);
+#if defined(CONF_TEST_SMTC)
+	if(argc >= 2 && str_comp(argv[1], "--qm-smtc-worker") == 0)
+		return QmSmtcProcessProbe(argc, argv);
+#endif
 	if(const auto Result = QmCrashdumpProcessProbe(argc, argv))
 		return *Result;
 	gs_pTestLogLogger = new CTestLogLogger();
