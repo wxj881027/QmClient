@@ -16,6 +16,11 @@
 
 #include <vector>
 
+inline bool QmWeaponTrajectoryRequested(bool IsDDRace, int Mode, bool KeyHeld)
+{
+	return IsDDRace && (Mode == 2 || (Mode == 1 && KeyHeld));
+}
+
 inline ColorRGBA QmWeaponTrajectoryBaseColor(
 	int Weapon,
 	const ColorRGBA &GrenadeColor,

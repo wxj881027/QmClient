@@ -5,6 +5,21 @@
 
 #include <gtest/gtest.h>
 
+TEST(QmWeaponTrajectory, NonDDRaceBlocksBothKeyAndAlwaysModes)
+{
+	EXPECT_FALSE(QmWeaponTrajectoryRequested(false, 1, true));
+	EXPECT_FALSE(QmWeaponTrajectoryRequested(false, 2, false));
+	EXPECT_FALSE(QmWeaponTrajectoryRequested(false, 2, true));
+}
+
+TEST(QmWeaponTrajectory, DDRaceRespectsOffKeyAndAlwaysModes)
+{
+	EXPECT_FALSE(QmWeaponTrajectoryRequested(true, 0, true));
+	EXPECT_FALSE(QmWeaponTrajectoryRequested(true, 1, false));
+	EXPECT_TRUE(QmWeaponTrajectoryRequested(true, 1, true));
+	EXPECT_TRUE(QmWeaponTrajectoryRequested(true, 2, false));
+}
+
 TEST(QmWeaponTrajectory, SelectsWeaponSpecificBaseColors)
 {
 	const ColorRGBA GrenadeColor(0.1f, 0.2f, 0.3f, 0.4f);
