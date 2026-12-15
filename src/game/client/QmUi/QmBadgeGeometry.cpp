@@ -1,6 +1,7 @@
 #include "QmBadgeGeometry.h"
 
 #include "QmBadgeGeometryData.h"
+#include "UiTokens.h"
 
 #include <game/client/ui_rect.h>
 
@@ -10,7 +11,7 @@ SQmBadgeGeometryMesh QmBadgeGeometryMesh(EQmBadgeGeometry Kind)
 {
 	switch(Kind)
 	{
-	case EQmBadgeGeometry::DEVELOPER: return {g_aQmBadgeDeveloper, std::size(g_aQmBadgeDeveloper), {91, 24}};
+	case EQmBadgeGeometry::DEVELOPER: return {g_aQmBadgeDeveloper, std::size(g_aQmBadgeDeveloper), {ui_token::developer_badge::WIDTH, ui_token::developer_badge::HEIGHT}};
 	case EQmBadgeGeometry::LOGO: return {g_aQmBadgeLogo, std::size(g_aQmBadgeLogo), {16, 16}};
 	case EQmBadgeGeometry::MOON_LEFT: return {g_aQmBadgeMoonLeft, std::size(g_aQmBadgeMoonLeft), {40, 24}};
 	case EQmBadgeGeometry::MOON_MIDDLE: return {g_aQmBadgeMoonMiddle, std::size(g_aQmBadgeMoonMiddle), {45, 24}};
@@ -18,7 +19,7 @@ SQmBadgeGeometryMesh QmBadgeGeometryMesh(EQmBadgeGeometry Kind)
 	case EQmBadgeGeometry::SUN_LEFT: return {g_aQmBadgeSunLeft, std::size(g_aQmBadgeSunLeft), {40, 24}};
 	case EQmBadgeGeometry::SUN_MIDDLE: return {g_aQmBadgeSunMiddle, std::size(g_aQmBadgeSunMiddle), {45, 24}};
 	case EQmBadgeGeometry::SUN_RIGHT: return {g_aQmBadgeSunRight, std::size(g_aQmBadgeSunRight), {32, 24}};
-	case EQmBadgeGeometry::DEVELOPER_LETTERING: return {g_aQmBadgeDeveloperLettering, std::size(g_aQmBadgeDeveloperLettering), {91, 24}};
+	case EQmBadgeGeometry::DEVELOPER_LETTERING: return {g_aQmBadgeDeveloperLettering, std::size(g_aQmBadgeDeveloperLettering), {ui_token::developer_badge::WIDTH, ui_token::developer_badge::HEIGHT}};
 	case EQmBadgeGeometry::QQ: return {g_aQmBadgeQq, std::size(g_aQmBadgeQq), {24, 24}};
 	}
 	return {};

@@ -5514,9 +5514,10 @@ void CChat::OpenChatLineMenu(const CLine &Line, vec2 UiMousePos)
 	str_copy(Context.m_aText, Line.m_aText);
 	str_copy(Context.m_aName, Line.m_aName);
 	Context.m_aPlayerName[0] = '\0';
-	if(Line.m_ClientId == SERVER_MSG && !g_Config.m_ClStreamerMode && !g_Config.m_QmStreamerHideNames)
+	if(Line.m_ClientId == SERVER_MSG)
 	{
-		const auto Name = qm_chat_line_target::ServerPlayer(Line.m_ClientId, Line.m_TeamNumber, Line.m_aText);
+		// 隐藏存档密码不等于隐藏玩家身份。直接查询当前名单，不要求对方先发过言。
+		const auto Name = qm_chat_line_target::ServerMenuName(Line.m_ClientId, Line.m_TeamNumber, Line.m_aText, MAX_CLIENTS, [this](int Id) { return ChatLineActiveName(Id); }, [this](int Id) { return Id < 0 ? g_Config.m_QmStreamerHideNames != 0 : GameClient()->ShouldHideStreamerIdentity(Id); });
 		str_copy(Context.m_aPlayerName, Name.c_str());
 	}
 	else if(Line.m_ClientId >= 0 && Line.m_ClientId < MAX_CLIENTS && Line.m_vMergedAuthors.size() <= 1)
@@ -5601,14 +5602,20 @@ void CChat::RepeatChatLine(const CChatLinePopupContext &Context)
 	SendChat(Context.m_TeamNumber == 1 ? 1 : 0, Context.m_aText);
 }
 
+std::string_view CChat::ChatLineActiveName(int ClientId) const
+{
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return {};
+	const auto &ClientData = GameClient()->m_aClients[ClientId];
+	return ClientData.m_Active ? std::string_view(ClientData.m_aName) : std::string_view();
+}
+
 int CChat::ChatLinePlayerId(const CChatLinePopupContext &Context) const
 {
 	if(!Context.m_PlayerLine || Client()->State() != IClient::STATE_ONLINE)
 		return -1;
-	return qm_chat_line_target::Resolve(Context.m_ClientId, Context.m_aPlayerName, MAX_CLIENTS, [this](int Id) -> std::string_view {
-		const auto &ClientData = GameClient()->m_aClients[Id];
-		return ClientData.m_Active ? std::string_view(ClientData.m_aName) : std::string_view();
-	});
+	return qm_chat_line_target::Resolve(Context.m_ClientId, Context.m_aPlayerName, MAX_CLIENTS,
+		[this](int Id) { return ChatLineActiveName(Id); });
 }
 
 void CChat::SpectateChatLine(const CChatLinePopupContext &Context)

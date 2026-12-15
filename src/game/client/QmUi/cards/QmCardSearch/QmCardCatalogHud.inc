@@ -274,7 +274,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_lyrics[] = {
-		{Localizable("Enable lyrics"), "qm_lyrics_enable", "启用歌词 歌词总开关 自动识别 正在播放 网易云音乐 汽水音乐 酷狗音乐 QQ 音乐 Spotify LX Music Netease SodaMusic Kugou QQMusic"},
+		{Localizable("Enable lyrics"), "qm_lyrics_enable", "启用歌词 歌词总开关 自动识别 正在播放 播放器 跟随正在运行的音乐应用 自动切换歌词来源 启用网易云音乐 Hook 启用汽水音乐 Hook 启用酷狗音乐歌词 启用 QQ 音乐歌词 启用 Spotify 歌词 启用 LX Music 歌词 Follow the running music app Enable Netease music Hook Enable SodaMusic Hook Enable Kugou Music lyrics Enable QQ Music lyrics Enable Spotify lyrics Enable LX Music lyrics QQMusic"},
 		{Localizable("World lyrics"), "qm_world_lyrics", "世界歌词 世界歌词预览 地图歌词 发光 漂浮 world lyrics floating glow"},
 		{Localizable("World lyrics style"), "qm_world_lyrics_style", "流光卡拉 OK 唯美渐显 经典漂浮 karaoke shimmer soft reveal classic float"},
 		{Localizable("World lyrics color"), "qm_world_lyrics_color", "经典冰蓝 亮橙渐变 樱粉渐变 薄荷绿渐变 紫罗兰渐变 ice blue bright orange cherry pink mint green violet gradient"},

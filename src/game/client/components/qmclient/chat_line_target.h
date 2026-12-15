@@ -3,6 +3,8 @@
 
 #include "friend_enter_tracker.h"
 
+#include <base/str.h>
+
 #include <string>
 #include <string_view>
 
@@ -12,8 +14,18 @@ namespace qm_chat_line_target
 	{
 		if(Sender != -1 || Team != 0)
 			return {};
-		if(Text.starts_with("*** "))
-			Text.remove_prefix(4);
+		const auto Trim = [&] {
+			while(!Text.empty() && str_isspace(Text.front()))
+				Text.remove_prefix(1);
+			while(!Text.empty() && str_isspace(Text.back()))
+				Text.remove_suffix(1);
+		};
+		Trim();
+		if(Text.starts_with("***"))
+		{
+			Text.remove_prefix(3);
+			Trim();
+		}
 		const auto Message = qm_friend_notify::ParsePresenceMessage(Sender, Team, Text);
 		if(!Message.m_Name.empty())
 			return Message.m_NewName.empty() ? Message.m_Name : Message.m_NewName;
@@ -54,6 +66,74 @@ namespace qm_chat_line_target
 			Target = Id;
 		}
 		return Target;
+	}
+
+	inline bool NameBoundary(std::string_view Text, size_t Pos, bool Before)
+	{
+		if(Before ? Pos == 0 : Pos == Text.size())
+			return true;
+		const char Ch = Text[Before ? Pos - 1 : Pos];
+		if(str_isspace(Ch) || std::string_view("()[]{}<>:;,!?\"|@").find(Ch) != std::string_view::npos)
+			return true;
+		if(Ch == '\'' || Ch == '.')
+		{
+			// 词中的撇号和点不分隔昵称，避免把 O'Brien、a.b 拆成两人。
+			return Before ? Pos == 1 || str_isspace(Text[Pos - 2]) || std::string_view("([:").find(Text[Pos - 2]) != std::string_view::npos :
+					Pos + 1 == Text.size() || str_isspace(Text[Pos + 1]) || std::string_view(".,:;!?)]").find(Text[Pos + 1]) != std::string_view::npos;
+		}
+		if(static_cast<unsigned char>(Ch) < 0x80)
+			return false;
+		for(const auto Separator : {"，", "。", "、", "：", "；", "！", "？", "（", "）", "【", "】", "「", "」", "“", "”", "‘", "’", "　"})
+			if(Before ? Text.substr(0, Pos).ends_with(Separator) : Text.substr(Pos).starts_with(Separator))
+				return true;
+		return false;
+	}
+
+	// 只在打开服务器消息菜单时查找。含空格、标点的长昵称整体匹配，不再把其中的短昵称当成第二人。
+	template<typename TActiveName>
+	int UniqueOnlinePlayer(std::string_view Text, int Count, TActiveName ActiveName)
+	{
+		int Target = -1;
+		for(size_t Pos = 0; Pos < Text.size();)
+		{
+			size_t Length = 0;
+			int Match = -1;
+			if(NameBoundary(Text, Pos, true))
+			{
+				const auto Tail = Text.substr(Pos);
+				for(int Id = 0; Id < Count; ++Id)
+				{
+					const std::string_view Name = ActiveName(Id);
+					if(Name.empty() || Name.size() < Length || !Tail.starts_with(Name) || !NameBoundary(Text, Pos + Name.size(), false))
+						continue;
+					Match = Name.size() == Length ? -1 : Id;
+					Length = Name.size();
+				}
+			}
+			if(Length == 0)
+			{
+				++Pos;
+				continue;
+			}
+			if(Match < 0 || (Target >= 0 && Target != Match))
+				return -1;
+			Target = Match;
+			Pos += Length;
+		}
+		return Target;
+	}
+
+	template<typename TActiveName, typename THideIdentity>
+	std::string ServerMenuName(int Sender, int Team, std::string_view Text, int Count, TActiveName ActiveName, THideIdentity HideIdentity)
+	{
+		if(Sender != -1)
+			return {};
+		// 已知句式直接取主语，离线时也能回复。未知句式必须有唯一在线目标。
+		auto Name = ServerPlayer(Sender, Team, Text);
+		if(!Name.empty())
+			return HideIdentity(Resolve(Sender, Name, Count, ActiveName)) ? std::string() : Name;
+		const int Id = UniqueOnlinePlayer(Text, Count, ActiveName);
+		return Id < 0 || HideIdentity(Id) ? std::string() : std::string(ActiveName(Id));
 	}
 }
 

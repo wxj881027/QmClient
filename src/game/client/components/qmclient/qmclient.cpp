@@ -576,7 +576,7 @@ void CQmClient::OnInit()
 	if(!m_QmStatisticsFileExists)
 		SaveQmClientStatistics();
 	m_TitleBadge.Init(Graphics());
-	m_DeveloperBadge.Init(Graphics(), m_TitleBadge);
+	m_DeveloperBadge.Init(Graphics());
 	InitQmDeveloperAuthentication();
 	InitTitleAuthentication();
 }

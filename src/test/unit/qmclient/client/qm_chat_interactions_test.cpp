@@ -1172,6 +1172,52 @@ TEST(QmChatLineTarget, UsesThePlayerFromServerPresenceAndRenameMessages)
 	EXPECT_TRUE(ServerPlayer(-1, 0, "Vote for 'Alice'").empty());
 }
 
+TEST(QmChatLineTarget, JoinNoticeOffersThePresentPlayerBeforeTheirFirstChatAndKeepsTheNameOnLeave)
+{
+	std::array<std::string_view, 3> aPlayers{"scch2", "scch", "sch"};
+	const auto ActiveName = [&](int Id) { return aPlayers.at(Id); };
+	const auto Visible = [](int) { return false; };
+	const auto Name = qm_chat_line_target::ServerMenuName(-1, 0, "  ***  'scch' entered and joined the game  ", 3, ActiveName, Visible);
+	ASSERT_EQ(Name, "scch");
+	EXPECT_EQ(qm_chat_line_target::Resolve(-1, Name, 3, ActiveName), 1);
+	aPlayers[1] = "another";
+	EXPECT_EQ(qm_chat_line_target::Resolve(-1, Name, 3, ActiveName), -1);
+	EXPECT_EQ(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' has left the game", 3, ActiveName, Visible), "scch");
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' earned a point", 3, ActiveName, Visible).empty());
+}
+
+TEST(QmChatLineTarget, GeneralServerMessagesRequireOneWholeOnlineName)
+{
+	std::array<std::string_view, 6> aPlayers{"scch", "溪溪shayo", "two", "two words", "O'Brien", "Brien"};
+	const auto Name = [&](std::string_view Text) {
+		return qm_chat_line_target::ServerMenuName(-1, 0, Text, static_cast<int>(aPlayers.size()), [&](int Id) { return aPlayers.at(Id); }, [](int) { return false; });
+	};
+	EXPECT_EQ(Name("scch finished in 30 seconds!"), "scch");
+	EXPECT_EQ(Name("MVP: 'scch' (scch)"), "scch");
+	EXPECT_EQ(Name("本轮最佳：【溪溪shayo】。"), "溪溪shayo");
+	EXPECT_EQ(Name("Rank 1: two words!"), "two words");
+	EXPECT_EQ(Name("Best time by 'O'Brien'"), "O'Brien");
+	EXPECT_TRUE(Name("scch2, xscch, scch_1 and scch.foo").empty());
+	EXPECT_TRUE(Name("scch invited two words to a team").empty());
+	EXPECT_TRUE(Name("Vote passed").empty());
+	aPlayers[0] = "scch2";
+	EXPECT_TRUE(Name("Player 'scch' connected").empty());
+	aPlayers[3] = "two";
+	EXPECT_TRUE(Name("Record by two").empty());
+}
+
+TEST(QmChatLineTarget, OnlyVisibleServerPlayerNamesCanBecomeActionTargets)
+{
+	const auto ActiveName = [](int) { return std::string_view("scch"); };
+	const auto Hidden = [](int Id) { return Id == 0; };
+	const auto Visible = [](int) { return false; };
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' entered and joined the game", 1, ActiveName, Hidden).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "MVP: scch", 1, ActiveName, Hidden).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "'offline' has left the game", 1, ActiveName, [](int Id) { return Id < 0; }).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(2, 0, "MVP: scch", 1, ActiveName, Visible).empty());
+	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-2, 0, "MVP: scch", 1, ActiveName, Visible).empty());
+}
+
 TEST(QmChatLineTarget, RequiresAnExactActiveNameAndDoesNotReuseAnotherPlayersSlot)
 {
 	std::array<std::string_view, 4> aNames{"Alice", "Alice2", "", ""};

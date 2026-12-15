@@ -264,16 +264,17 @@ namespace ui_token::finish_summary
 // 对应 developer_badge.svg 的设计坐标和分层配色，距离场和几何字形使用同一组颜色。
 namespace ui_token::developer_badge
 {
-	inline constexpr ColorRGBA BACKGROUND{0x211D39};
-	inline constexpr ColorRGBA BORDER{0x9475A7};
-	inline constexpr ColorRGBA LOGO{0x281937};
-	inline constexpr ColorRGBA WORDMARK{0xFFF6EB};
-	inline constexpr ColorRGBA CODE{0xFFBD82};
-	inline constexpr ColorRGBA GLINT{0xFFF5CD};
+	inline constexpr float WIDTH = 65.0f;
+	inline constexpr float HEIGHT = 24.0f;
+	inline constexpr float NAMEPLATE_SCALE = 0.84f;
+	inline constexpr float CHAT_GAP_EM = 0.22f;
+	inline constexpr ColorRGBA BACKGROUND{0xFFF8EB};
+	inline constexpr ColorRGBA BORDER{0xC8BDB9};
+	inline constexpr ColorRGBA ICON{0x57415A};
+	inline constexpr ColorRGBA WORDMARK{0x392D3F};
 	inline constexpr double PERIOD = 6.0;
-	inline constexpr double SWEEP_SECONDS = 1.65;
-	inline constexpr float GLINT_WIDTH = 1.8f;
-	inline constexpr float GLINT_HEIGHT = 2.6f;
+	inline constexpr double HOP_SECONDS = 0.65;
+	inline constexpr float HOP_HEIGHT = 1.0f;
 }
 
 // 灵动岛内部角色色与尺寸，跟随各自组件使用。

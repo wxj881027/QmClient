@@ -16,7 +16,7 @@ TEST(QmDeveloperBadge, ScalingPreservesDesignAspectRatio)
 {
 	const vec2 Small = QmDeveloperBadgeSize(7.0f);
 	const vec2 Large = QmDeveloperBadgeSize(21.0f);
-	EXPECT_FLOAT_EQ(Small.x, 7.0f * (91.0f / 24.0f));
+	EXPECT_FLOAT_EQ(Small.x, 7.0f * (65.0f / 24.0f));
 	EXPECT_FLOAT_EQ(Small.y, 7.0f);
 	EXPECT_FLOAT_EQ(Large.x, Small.x * 3.0f);
 	EXPECT_FLOAT_EQ(Large.y, Small.y * 3.0f);
@@ -42,21 +42,20 @@ TEST(QmDeveloperBadge, DeveloperTitlePriorityRequiresACredential)
 	EXPECT_TRUE(PreferDeveloper.m_PreferDeveloperBadge);
 }
 
-TEST(QmDeveloperBadge, SharedLogoStaysInsideTheLeftPanelWhenScaling)
+TEST(QmDeveloperBadge, NameplateLeavesRoomBetweenBadgeAndNameWithoutMovingTheTitleRow)
 {
 	for(const float Height : {7.0f, 24.0f, 48.0f})
 	{
 		SCOPED_TRACE(Height);
-		const vec2 Size = QmDeveloperBadgeSize(Height);
-		const CUIRect Badge{10.0f, 20.0f, Size.x, Size.y};
-		const CUIRect Logo = QmDeveloperBadgeLogoRect(Badge);
-		EXPECT_GT(Logo.x, Badge.x);
-		EXPECT_GT(Logo.y, Badge.y);
-		EXPECT_LT(Logo.y + Logo.h, Badge.y + Badge.h);
-		EXPECT_NEAR(Logo.w, Logo.h, 0.0001f);
-		EXPECT_NEAR(Logo.h, Height * (20.0f / 24.0f), 0.0001f);
-		// 斜切底板在下缘最窄。
-		EXPECT_LT(Logo.x + Logo.w, Badge.x + 29.0f * Height / 24.0f);
+		const vec2 Center(10.0f, 20.0f);
+		const CUIRect Badge = QmDeveloperNameplateBadge(Center, Height);
+		EXPECT_NEAR(Badge.Center().x, Center.x, 0.0001f);
+		EXPECT_NEAR(Badge.w / Badge.h, 65.0f / 24.0f, 0.0001f);
+		const float Top = Badge.y - (Center.y - Height / 2.0f);
+		const float Bottom = Center.y + Height / 2.0f - Badge.y - Badge.h;
+		EXPECT_GT(Top, 0.0f);
+		EXPECT_GT(Bottom, Top);
+		EXPECT_LT(Badge.w, QmDeveloperBadgeSize(Height).x);
 	}
 }
 
@@ -89,7 +88,7 @@ TEST(QmDeveloperBadge, InsufficientRemainingWidthMovesWholeBadgeToNextLine)
 	EXPECT_FLOAT_EQ(Cursor.m_Y, 30.0f);
 	EXPECT_FLOAT_EQ(Rect.x, 10.0f);
 	EXPECT_FLOAT_EQ(Rect.y, 30.5f);
-	EXPECT_FLOAT_EQ(Rect.w, 7.0f * (91.0f / 24.0f));
+	EXPECT_FLOAT_EQ(Rect.w, 7.0f * (65.0f / 24.0f));
 	EXPECT_FLOAT_EQ(Cursor.m_LongestLineWidth, 85.0f);
 }
 
@@ -116,7 +115,7 @@ TEST(QmDeveloperBadge, NarrowLineFitsBadgeWithoutChangingAspectRatio)
 	EXPECT_FLOAT_EQ(Cursor.m_X, 20.0f);
 	EXPECT_GT(Rect.h, 0.0f);
 	EXPECT_LT(Rect.h, 14.0f);
-	EXPECT_NEAR(Rect.w / Rect.h, 91.0f / 24.0f, 0.0001f);
+	EXPECT_NEAR(Rect.w / Rect.h, 65.0f / 24.0f, 0.0001f);
 	EXPECT_EQ(Cursor.m_LineCount, 1);
 }
 
@@ -176,47 +175,34 @@ TEST(QmDeveloperBadge, NonpositiveFontSizeDoesNotMoveCursor)
 	}
 }
 
-TEST(QmDeveloperBadgeMotion, FullGlintTravelsAlongTheDividerAndLeavesTheWordmarkClear)
+TEST(QmDeveloperBadgeMotion, RabbitHopsInsideTheCapsuleAndRestsBetweenHops)
 {
 	namespace Token = ui_token::developer_badge;
-	const auto Start = QmSampleDeveloperBadgeMotion(0.1, 2);
-	const auto Mid = QmSampleDeveloperBadgeMotion(Token::SWEEP_SECONDS * 0.5, 2);
-	const auto End = QmSampleDeveloperBadgeMotion(Token::SWEEP_SECONDS - 0.1, 2);
-	EXPECT_GT(Start.m_Center.x, Mid.m_Center.x);
-	EXPECT_GT(Mid.m_Center.x, End.m_Center.x);
-	EXPECT_LT(Start.m_Center.y, Mid.m_Center.y);
-	EXPECT_LT(Mid.m_Center.y, End.m_Center.y);
-	EXPECT_FLOAT_EQ(Mid.m_Alpha, 1.0f);
-	for(int i = 0; i < 100; ++i)
+	EXPECT_FLOAT_EQ(QmDeveloperBadgeIconOffset(0.0, 2), 0.0f);
+	EXPECT_LT(QmDeveloperBadgeIconOffset(Token::HOP_SECONDS / 2.0, 2), 0.0f);
+	for(int i = 0; i <= 100; ++i)
 	{
-		const auto Motion = QmSampleDeveloperBadgeMotion(i * Token::SWEEP_SECONDS / 100.0, 2);
-		EXPECT_GE(Motion.m_Center.y - Token::GLINT_HEIGHT, 1.0f);
-		EXPECT_LE(Motion.m_Center.y + Token::GLINT_HEIGHT, 23.0f);
-		if(Motion.m_Center.y >= 5.5f)
-			EXPECT_LT(Motion.m_Center.x + Token::GLINT_WIDTH, 36.328f);
-		EXPECT_GE(Motion.m_Alpha, 0.0f);
-		EXPECT_LE(Motion.m_Alpha, 1.0f);
+		const float Offset = QmDeveloperBadgeIconOffset(i * Token::HOP_SECONDS / 100.0, 2);
+		EXPECT_LE(Offset, 0.0f);
+		// 兔耳顶部在设计坐标 3.5，外框宽度为 1。
+		EXPECT_GT(3.5f + Offset, 1.0f);
 	}
+	for(double Time : {Token::HOP_SECONDS, 2.0, Token::PERIOD - 0.1})
+		EXPECT_FLOAT_EQ(QmDeveloperBadgeIconOffset(Time, 2), 0.0f);
 }
 
-TEST(QmDeveloperBadgeMotion, ReducedMotionFadesInPlaceAndDisabledIsStatic)
+TEST(QmDeveloperBadgeMotion, ReducedDisabledAndInvalidTimeKeepTheIconStill)
 {
-	const auto Early = QmSampleDeveloperBadgeMotion(0.1, 1);
-	const auto Mid = QmSampleDeveloperBadgeMotion(0.8, 1);
-	EXPECT_EQ(Early.m_Center, Mid.m_Center);
-	EXPECT_GT(Mid.m_Alpha, Early.m_Alpha);
-	EXPECT_LT(Mid.m_Alpha, QmSampleDeveloperBadgeMotion(0.8, 2).m_Alpha);
-	EXPECT_FLOAT_EQ(QmSampleDeveloperBadgeMotion(0.8, 0).m_Alpha, 0.0f);
-	EXPECT_FLOAT_EQ(QmSampleDeveloperBadgeMotion(std::numeric_limits<double>::infinity(), 2).m_Alpha, 0.0f);
+	for(int Level : {0, 1})
+		EXPECT_FLOAT_EQ(QmDeveloperBadgeIconOffset(0.25, Level), 0.0f);
+	EXPECT_FLOAT_EQ(QmDeveloperBadgeIconOffset(std::numeric_limits<double>::infinity(), 2), 0.0f);
+	EXPECT_FLOAT_EQ(QmDeveloperBadgeIconOffset(std::numeric_limits<double>::quiet_NaN(), 2), 0.0f);
 }
 
-TEST(QmDeveloperBadgeMotion, ALongClockRetainsTheLoopAndTheIdlePartStaysDark)
+TEST(QmDeveloperBadgeMotion, LongSessionsKeepTheSamePhase)
 {
 	namespace Token = ui_token::developer_badge;
-	const auto Local = QmSampleDeveloperBadgeMotion(0.5, 2);
-	const auto Later = QmSampleDeveloperBadgeMotion(Token::PERIOD * 600000 + 0.5, 2);
-	EXPECT_EQ(Local.m_Center, Later.m_Center);
-	EXPECT_FLOAT_EQ(Local.m_Alpha, Later.m_Alpha);
-	for(const double Time : {-0.1, 0.0, Token::SWEEP_SECONDS, Token::PERIOD - 0.1, Token::PERIOD})
-		EXPECT_FLOAT_EQ(QmSampleDeveloperBadgeMotion(Time, 2).m_Alpha, 0.0f);
+	const auto Local = QmDeveloperBadgeIconOffset(0.25, 2);
+	EXPECT_FLOAT_EQ(QmDeveloperBadgeIconOffset(Token::PERIOD * 600000 + 0.25, 2), Local);
+	EXPECT_FLOAT_EQ(QmDeveloperBadgeIconOffset(0.25 - Token::PERIOD, 2), Local);
 }

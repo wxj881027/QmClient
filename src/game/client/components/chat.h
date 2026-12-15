@@ -41,6 +41,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 constexpr auto SAVES_FILE = "ddnet-saves.txt";
@@ -765,6 +766,7 @@ public:
 	void CloseChatTargetMenu();
 	static CUi::EPopupMenuFunctionResult PopupChatTargetMenu(void *pContext, CUIRect View, bool Active);
 	void AddTextToBlockWords(const char *pText);
+	std::string_view ChatLineActiveName(int ClientId) const;
 	int ChatLinePlayerId(const CChatLinePopupContext &Context) const;
 	void ReplyToChatLine(const CChatLinePopupContext &Context);
 	void RepeatChatLine(const CChatLinePopupContext &Context);

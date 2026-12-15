@@ -568,9 +568,8 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			const char *pPreviewTitle = Policy.m_PreferDeveloperBadge ? "" : Draft.m_Title.GetString();
 			if(ShowNameplateTitle && QmUseDeveloperBadgeFallback(pPreviewTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
 			{
-				const vec2 Size = QmDeveloperBadgeSize(QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale));
-				Auth.DeveloperBadge().Render(pMenus->Graphics(),
-					{TitlePreviewArea.x + (TitlePreviewArea.w - Size.x) * 0.5f, TitlePreviewArea.y + (TitlePreviewArea.h - Size.y) * 0.5f, Size.x, Size.y}, 1.0f, Auth.TitleAnimationTime());
+				const float Height = QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale);
+				Auth.DeveloperBadge().Render(pMenus->Graphics(), QmDeveloperNameplateBadge(TitlePreviewArea.Center(), Height), 1.0f, Auth.TitleAnimationTime());
 			}
 			else if(ShowNameplateTitle && !Policy.m_PreferDeveloperBadge)
 				RenderQmTitlePreview(pMenus->Graphics(), pMenus->TextRender(), Auth.TitleBadge(), s_TitleFinishedPreview, TitlePreviewArea,

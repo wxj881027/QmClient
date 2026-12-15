@@ -414,15 +414,15 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.16f 聊天行右键菜单（Chat line menu）
 
-- **定义**　服务器入服、离服、改名和切队提示可指向一名玩家。离线时保留回复昵称和复制名字，私信、观战、静音需要在线目标。私信原文的回复和复读也需要可用的私信目标。
+- **定义**　服务器消息里出现唯一在线玩家的完整昵称时，可直接向对方打招呼、私聊或观战，无需等对方先发言。入服、离服、改名和切队提示按句式识别主语，离线时保留回复昵称和复制名字，私信、观战、静音需要在线目标。私信原文的回复和复读也需要可用的私信目标。
 - **唯一实现**　`qm_chat_line_target` 提取完整昵称并解析在线编号，`CChat::PopupChatLineMenu` 每帧校验操作可用性，`qm_chat_line_menu::LayoutContent` 排列菜单。
 - **禁止的反面写法**　按昵称子串猜测目标、把任意引号内容当玩家、用失效编号操作新玩家，或把私信回退到公共频道。
 
 ### 2.16g 开发者徽章（Dev badge）
 
-- **定义**　暖杏色斜切区放兔子标志，深紫底承托浅色 Dev 字样和代码符号。标准动效沿斜线扫过，减少动效时仅在中点淡入淡出，关闭动效时保留静态徽章。
-- **唯一实现**　聊天、名牌和设置预览共用 `CQmDeveloperBadge` 与 `data/qmclient/developer_badge.svg` 生成的几何数据。高光由 `QmSampleDeveloperBadgeMotion` 采样，颜色和时长取 `ui_token::developer_badge`。
-- **禁止的反面写法**　不同入口分别绘制徽章、改变昵称的占位宽度或让高光遮住字形。
+- **定义**　暖白色圆角底板只放深色兔子和 Dev 字标，比例为 65∶24。名牌保留原行高，徽章在行内缩小并向上留出昵称间距。标准动效中兔子偶尔轻跳，减少或关闭动效时保持静止。
+- **唯一实现**　聊天、名牌和设置预览共用 `CQmDeveloperBadge` 与 `data/qmclient/developer_badge.svg` 生成的图标及文字距离场，旧后端使用同源几何。图标位移由 `QmDeveloperBadgeIconOffset` 采样，颜色和时长取 `ui_token::developer_badge`。
+- **禁止的反面写法**　不同入口分别绘制徽章、让动效改变占位宽度或让徽章贴住昵称。
 
 ### 2.18 图标按钮（icon button）
 
