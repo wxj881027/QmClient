@@ -5646,11 +5646,10 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 
 	// 弹层打开后玩家可能离开、重新加入或改名，每帧按完整昵称重新核对。
 	const int Target = pChat->ChatLinePlayerId(*pPopupContext);
-	const bool OnlinePeer = Target >= 0 && !pChat->GameClient()->IsLocalClientId(Target);
-	const bool CanWhisper = OnlinePeer && pChat->ServerSupportsWhisperCommand();
+	const bool Local = Target >= 0 && pChat->GameClient()->IsLocalClientId(Target);
 	const bool PrivateLine = pPopupContext->m_TeamNumber == TEAM_WHISPER_SEND || pPopupContext->m_TeamNumber == TEAM_WHISPER_RECV;
-	// 对私信回复和复读仍会发出私信，目标离线后不能回退到公开频道。
-	const bool CanRespond = !PrivateLine || CanWhisper;
+	const qm_chat_line_target::SMenuActions Actions{Target, Local, PrivateLine,
+		Target >= 0 && !Local && pChat->ServerSupportsWhisperCommand()};
 	const auto Layout = qm_chat_line_menu::LayoutContent(View);
 	CUIRect Header = Layout.m_Header;
 	CUIRect Divider = Layout.m_HeaderDivider;
@@ -5714,22 +5713,22 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		pChat->Input()->SetClipboardText(pPopupContext->m_aText);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::ADD_ONE, &pPopupContext->m_AddOneButton, EQmIcon::ARROWS_ROTATE, FontIcons::FONT_ICON_ARROWS_ROTATE, Localize("Add one"), CanRespond && pPopupContext->m_aText[0] != '\0', ColorRGBA(0.70f, 0.95f, 0.78f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::ADD_ONE, &pPopupContext->m_AddOneButton, EQmIcon::ARROWS_ROTATE, FontIcons::FONT_ICON_ARROWS_ROTATE, Localize("Add one"), Actions.CanRepeat() && pPopupContext->m_aText[0] != '\0', ColorRGBA(0.70f, 0.95f, 0.78f, 1.0f)))
 	{
 		pChat->RepeatChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::REPLY, &pPopupContext->m_ReplyButton, EQmIcon::COMMENT, FontIcons::FONT_ICON_COMMENT, Localize("Reply"), CanRespond && pPopupContext->m_PlayerLine && pPopupContext->m_aName[0] != '\0', ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::REPLY, &pPopupContext->m_ReplyButton, EQmIcon::COMMENT, FontIcons::FONT_ICON_COMMENT, Localize("Reply"), Actions.CanReply() && pPopupContext->m_aName[0] != '\0', ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
 	{
 		pChat->ReplyToChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::WHISPER, &pPopupContext->m_WhisperButton, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, Localize("Whisper"), CanWhisper, ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::WHISPER, &pPopupContext->m_WhisperButton, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, Localize("Whisper"), Actions.CanWhisper(), ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
 	{
 		pChat->SetWhisperTarget(Target, pPopupContext->m_aPlayerName);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::SPECTATE, &pPopupContext->m_SpectateButton, EQmIcon::EYE, FontIcons::FONT_ICON_EYE, Localize("Spectate"), OnlinePeer, ColorRGBA(0.72f, 0.86f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::SPECTATE, &pPopupContext->m_SpectateButton, EQmIcon::EYE, FontIcons::FONT_ICON_EYE, Localize("Spectate"), Actions.OnlinePeer(), ColorRGBA(0.72f, 0.86f, 1.0f, 1.0f)))
 	{
 		pChat->SpectateChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -5739,7 +5738,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 	Divider.HMargin(0.75f, &Divider);
 	Divider.Draw(Theme.m_Border, IGraphics::CORNER_NONE, 1.0f);
 
-	if(DoEntry(qm_chat_line_menu::MUTE_PLAYER, &pPopupContext->m_MutePlayerButton, EQmIcon::BAN, FontIcons::FONT_ICON_BAN, Localize("Mute player"), OnlinePeer, ColorRGBA(1.0f, 0.50f, 0.52f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::MUTE_PLAYER, &pPopupContext->m_MutePlayerButton, EQmIcon::BAN, FontIcons::FONT_ICON_BAN, Localize("Mute player"), Actions.OnlinePeer(), ColorRGBA(1.0f, 0.50f, 0.52f, 1.0f)))
 	{
 		pChat->GameClient()->m_aClients[Target].m_ChatIgnore = true;
 		return CUi::POPUP_CLOSE_CURRENT;

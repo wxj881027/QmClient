@@ -1186,6 +1186,50 @@ TEST(QmChatLineTarget, JoinNoticeOffersThePresentPlayerBeforeTheirFirstChatAndKe
 	EXPECT_TRUE(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' earned a point", 3, ActiveName, Visible).empty());
 }
 
+TEST(QmChatLineTarget, PlayerActionsExpireWhileTheJoinMenuIsOpen)
+{
+	std::array<std::string_view, 2> aPlayers{"scch", "scch2"};
+	const auto ActiveName = [&](int Id) { return aPlayers.at(Id); };
+	const auto Visible = [](int) { return false; };
+	const auto Name = qm_chat_line_target::ServerMenuName(-1, 0, "'scch' entered and joined the game", 2, ActiveName, Visible);
+	const auto Actions = [&] {
+		const int Target = qm_chat_line_target::Resolve(-1, Name, 2, ActiveName);
+		return qm_chat_line_target::SMenuActions{Target, false, false, true};
+	};
+	ASSERT_TRUE(Actions().CanReply());
+	ASSERT_TRUE(Actions().CanWhisper());
+	EXPECT_TRUE(Actions().OnlinePeer());
+
+	// 弹层仍在时原玩家离服，原编号也已经给了别人。
+	aPlayers[0] = "other";
+	EXPECT_FALSE(Actions().CanReply());
+	EXPECT_FALSE(Actions().CanWhisper());
+	EXPECT_FALSE(Actions().OnlinePeer());
+	EXPECT_TRUE(Actions().CanRepeat());
+	EXPECT_EQ(Name, "scch");
+	EXPECT_EQ(qm_chat_line_target::ServerMenuName(-1, 0, "'scch' has left the game", 2, ActiveName, Visible), Name);
+
+	aPlayers[1] = "scch";
+	EXPECT_TRUE(Actions().CanReply());
+	EXPECT_TRUE(Actions().CanWhisper());
+}
+
+TEST(QmChatLineTarget, PublicRepliesNeedAnOnlineTargetAndPrivateRepliesAlsoNeedWhisperSupport)
+{
+	const qm_chat_line_target::SMenuActions Public{1, false, false, false};
+	EXPECT_TRUE(Public.CanReply());
+	EXPECT_FALSE(Public.CanWhisper());
+	const qm_chat_line_target::SMenuActions UnsupportedPrivate{1, false, true, false};
+	EXPECT_FALSE(UnsupportedPrivate.CanReply());
+	EXPECT_FALSE(UnsupportedPrivate.CanRepeat());
+	const qm_chat_line_target::SMenuActions OfflinePrivate{-1, false, true, true};
+	EXPECT_FALSE(OfflinePrivate.CanReply());
+	EXPECT_FALSE(OfflinePrivate.CanRepeat());
+	const qm_chat_line_target::SMenuActions OnlinePrivate{1, false, true, true};
+	EXPECT_TRUE(OnlinePrivate.CanReply());
+	EXPECT_TRUE(OnlinePrivate.CanRepeat());
+}
+
 TEST(QmChatLineTarget, GeneralServerMessagesRequireOneWholeOnlineName)
 {
 	std::array<std::string_view, 6> aPlayers{"scch", "溪溪shayo", "two", "two words", "O'Brien", "Brien"};

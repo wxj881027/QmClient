@@ -10287,21 +10287,8 @@ void CMenus::OnRender()
 		LogPerfStage(Client(), "ingame_text_runtime_drain", StageTimer.ElapsedMs());
 	}
 
-	if(IsActive() || GameClient()->m_Spectator.PlaybackControlsActive() || QmPoseMapPopupOpen() || QmPoseHudActive() ||
-		(GameClient()->ReplaySessionStatus().ViewMode() && OnlineReplayPopupActive()))
-	{
-		CPerfTimer StageTimer;
-		if(IsActive())
-			Ui()->RenderBackButton();
-		if(!QmUiMobilePlatform() && !GameClient()->m_GameConsole.IsActive() && (IsActive() || GameClient()->m_Spectator.PlaybackControlsActive() || QmPoseMapPopupOpen() || QmPoseHudActive()))
-		{
-			if(m_BrowserColumnResizeCursor && !Ui()->IsPopupOpen())
-				RenderTools()->RenderResizeCursor(Ui()->MousePos(), 18.0f);
-			else
-				RenderTools()->RenderCursor(Ui()->MousePos(), 24.0f);
-		}
-		LogPerfStage(Client(), "cursor_render", StageTimer.ElapsedMs());
-	}
+	if(IsActive())
+		Ui()->RenderBackButton();
 
 	// render debug information
 	if(g_Config.m_Debug)
@@ -10339,6 +10326,18 @@ void CMenus::OnRender()
 		}
 		Ui()->FinishCheck();
 		Ui()->ClearHotkeys();
+	}
+
+	// 在 ESC 和外部点击处理后决定本帧光标，收起和中途折返都与输入归属同步。
+	const bool OtherPanelActive = GameClient()->m_Spectator.PlaybackControlsActive() || QmPoseMapPopupOpen() || QmPoseHudActive();
+	if(!QmUiMobilePlatform() && !GameClient()->m_GameConsole.IsActive() && QmMenuCursorVisible(IsActive(), IsClosing(), OtherPanelActive))
+	{
+		CPerfTimer StageTimer;
+		if(m_BrowserColumnResizeCursor && !Ui()->IsPopupOpen())
+			RenderTools()->RenderResizeCursor(Ui()->MousePos(), 18.0f);
+		else
+			RenderTools()->RenderCursor(Ui()->MousePos(), 24.0f);
+		LogPerfStage(Client(), "cursor_render", StageTimer.ElapsedMs());
 	}
 
 	char aExtra[96];

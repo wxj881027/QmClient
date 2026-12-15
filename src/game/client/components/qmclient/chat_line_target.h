@@ -68,6 +68,21 @@ namespace qm_chat_line_target
 		return Target;
 	}
 
+	// 名字可留在历史消息里供复制，面向玩家的操作只看这一帧的在线目标。
+	struct SMenuActions
+	{
+		int m_Target;
+		bool m_Local;
+		bool m_PrivateLine;
+		bool m_SupportsWhisper;
+
+		bool OnlinePeer() const { return m_Target >= 0 && !m_Local; }
+		bool CanWhisper() const { return OnlinePeer() && m_SupportsWhisper; }
+		// 公开消息可以单独复读。私信复读和回复都不能退回到公开频道。
+		bool CanRepeat() const { return !m_PrivateLine || CanWhisper(); }
+		bool CanReply() const { return m_Target >= 0 && CanRepeat(); }
+	};
+
 	inline bool NameBoundary(std::string_view Text, size_t Pos, bool Before)
 	{
 		if(Before ? Pos == 0 : Pos == Text.size())
@@ -128,7 +143,7 @@ namespace qm_chat_line_target
 	{
 		if(Sender != -1)
 			return {};
-		// 已知句式直接取主语，离线时也能回复。未知句式必须有唯一在线目标。
+		// 已知句式保留主语供离线时复制。未知句式必须有唯一在线目标。
 		auto Name = ServerPlayer(Sender, Team, Text);
 		if(!Name.empty())
 			return HideIdentity(Resolve(Sender, Name, Count, ActiveName)) ? std::string() : Name;
