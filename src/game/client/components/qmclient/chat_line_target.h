@@ -98,8 +98,8 @@ namespace qm_chat_line_target
 		}
 		if(static_cast<unsigned char>(Ch) < 0x80)
 			return false;
-		for(const auto Separator : {"，", "。", "、", "：", "；", "！", "？", "（", "）", "【", "】", "「", "」", "“", "”", "‘", "’", "　"})
-			if(Before ? Text.substr(0, Pos).ends_with(Separator) : Text.substr(Pos).starts_with(Separator))
+		for(const char *const pSeparator : {"，", "。", "、", "：", "；", "！", "？", "（", "）", "【", "】", "「", "」", "“", "”", "‘", "’", "　"})
+			if(Before ? Text.substr(0, Pos).ends_with(pSeparator) : Text.substr(Pos).starts_with(pSeparator))
 				return true;
 		return false;
 	}
