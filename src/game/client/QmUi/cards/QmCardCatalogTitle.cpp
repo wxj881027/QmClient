@@ -1,6 +1,4 @@
 // 头衔卡片独立于页面，贡献者页和全局搜索共用同一份控件与预览。
-#include <game/client/QmUi/SettingsRowReveal.h>
-
 #include "QmCardCatalogInternal.h"
 
 #include <base/math.h>
@@ -14,6 +12,7 @@
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
@@ -520,7 +519,9 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			const auto Mode = static_cast<EQmTitleTextColorMode>(g_Config.m_QmTitleTextColorMode);
 			CSettingsExclusiveReveal Fallback;
 			auto &PaletteGroup = QmSettingsExclusiveGroup("title-text-palette", Fallback);
-			PaletteGroup.Update(Mode == EQmTitleTextColorMode::CLASSIC ? 0 : Mode == EQmTitleTextColorMode::CUSTOM ? 1 : -1, 2, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+			PaletteGroup.Update(Mode == EQmTitleTextColorMode::CLASSIC ? 0 : Mode == EQmTitleTextColorMode::CUSTOM ? 1 :
+																 -1,
+				2, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
 			if(const CSettingsExclusiveBranchScope Branch(pMenus->Ui(), Flow, PaletteGroup, 0); Branch.Visible())
 			{
 				RowAction("title-classic-text", [&](CUIRect Row) {
@@ -563,7 +564,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			pMenus->Ui()->ClipEnable(&TitlePreviewArea);
 			const int LocalId = pMenus->GameClient()->m_Snap.m_LocalClientId;
 			const bool ShowNameplateTitle = g_Config.m_QmShowNameplateTitle &&
-						       (LocalId >= 0 ? Auth.ShouldShowPlayerTitle(LocalId) : g_Config.m_QmShowMainTitle != 0);
+							(LocalId >= 0 ? Auth.ShouldShowPlayerTitle(LocalId) : g_Config.m_QmShowMainTitle != 0);
 			const auto Policy = QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, Auth.HasDeveloperCredential());
 			const char *pPreviewTitle = Policy.m_PreferDeveloperBadge ? "" : Draft.m_Title.GetString();
 			if(ShowNameplateTitle && QmUseDeveloperBadgeFallback(pPreviewTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
