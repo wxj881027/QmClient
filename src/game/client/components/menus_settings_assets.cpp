@@ -552,6 +552,9 @@ namespace
 		{
 			SLabelProperties AuthorProps;
 			AuthorProps.m_MaxWidth = static_cast<int>(Shell.m_AuthorRect.w);
+			// 作者行是元数据小字：不按可用宽度缩字号（状态标签宽窄变化会让同一行
+			// 字号逐卡不同、切换时忽大忽小），放不下就省略号截断。
+			AuthorProps.m_MinimumFontSize = AuthorFontSize;
 			AuthorProps.m_StopAtEnd = true;
 			AuthorProps.m_EllipsisAtEnd = true;
 			// 副标题比标题暗一档：标题是资源名（这张卡的主信息），作者只是来源说明。
@@ -4213,8 +4216,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	// 子 tab 切换序号：本地/商店两个卡片网格比对重启入场动画。
 	// 网格静态存活、帧帧连续渲染，间隙启发永不触发，须显式序号制（同浏览器/设置页列表）。
 	static int s_AssetsListEntryRestartSeq = 0;
-	static float s_AssetsTransitionDirection = 0.0f;
-	const uint64_t AssetsTabSwitchNode = UiAnimNodeKey("settings_assets_tab_switch");
 	const bool MenuUiPerfEnabled = QmPerfEnabled();
 	const auto AssetsUiBudgetStartTime = MenuUiPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 	gs_SettingsAssetsCardMetadataCacheHits = 0;
@@ -4224,7 +4225,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		LogAssetsPerfStageForClient(Client(), pStage, DurationMs, Force, pExtra);
 	};
 
-	const float TabWidth = TabBar.w / (float)NUMBER_OF_ASSETS_TABS;
 	static CButtonContainer s_aPageTabs[NUMBER_OF_ASSETS_TABS] = {};
 	static CQmLocalizedLabelCache s_AssetsTabNames;
 	s_AssetsTabNames.Refresh(g_Config.m_ClLanguagefile,
@@ -4241,11 +4241,55 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			Localizable("Other"),
 		});
 
-	// 胶囊 Tabbar：槽位先算完，再画容器与滑块，最后画页签文字 —— 滑块压在文字之下。
+	// 胶囊 Tabbar 按标签实测宽度分配槽位：等宽分配会让最长标签（如「实体层背景图」）
+	// 超出槽位被裁掉半字、滑块也装不下。槽位先算完，再画容器与滑块，最后画页签文字。
 	CUIRect aAssetsTabSlots[NUMBER_OF_ASSETS_TABS];
-	CUIRect AssetsTabsRemainder = TabBar;
-	for(int Tab = ASSETS_TAB_ENTITIES; Tab < NUMBER_OF_ASSETS_TABS; ++Tab)
-		AssetsTabsRemainder.VSplitLeft(TabWidth, &aAssetsTabSlots[Tab], &AssetsTabsRemainder);
+	float aAssetsTabFontSizes[NUMBER_OF_ASSETS_TABS];
+	{
+		// 标签在固定字号档下只有语言/图集变化才会变宽，缓存实测宽度避免逐帧测量。
+		static std::array<std::string, NUMBER_OF_ASSETS_TABS> s_aTabWidthLabels;
+		static std::array<float, NUMBER_OF_ASSETS_TABS> s_aTabTextWidths{};
+		static float s_TabWidthFontSize = -1.0f;
+		static uint64_t s_TabWidthRevision = 0;
+		const float TabFontSize = ui_token::settings::TAB_FONT_SIZE;
+		const uint64_t Revision = TextRender()->GlyphAtlasRevision();
+		if(Revision != s_TabWidthRevision || TabFontSize != s_TabWidthFontSize)
+		{
+			s_TabWidthRevision = Revision;
+			s_TabWidthFontSize = TabFontSize;
+			s_aTabWidthLabels.fill(std::string());
+		}
+		// 槽位容纳：滑块内缩（两侧）+ 标签横边距（两侧 2）+ 呼吸位。
+		constexpr float TabSlotPadding = 2.0f * (ui_widget::CAPSULE_TAB_INDICATOR_INSET + 2.0f) + 8.0f;
+		float aDesiredWidths[NUMBER_OF_ASSETS_TABS];
+		float DesiredTotal = 0.0f;
+		for(int Tab = ASSETS_TAB_ENTITIES; Tab < NUMBER_OF_ASSETS_TABS; ++Tab)
+		{
+			const char *pLabel = s_AssetsTabNames.Get(Tab);
+			const std::string Label = pLabel != nullptr ? pLabel : "";
+			if(s_aTabWidthLabels[Tab] != Label)
+			{
+				s_aTabWidthLabels[Tab] = Label;
+				s_aTabTextWidths[Tab] = TextRender()->TextWidth(TabFontSize, Label.c_str());
+			}
+			aDesiredWidths[Tab] = s_aTabTextWidths[Tab] + TabSlotPadding;
+			DesiredTotal += aDesiredWidths[Tab];
+		}
+		const bool Overflow = DesiredTotal > TabBar.w && DesiredTotal > 0.0f;
+		const float Scale = Overflow ? TabBar.w / DesiredTotal : 1.0f;
+		const float ExtraPerTab = Overflow ? 0.0f : (TabBar.w - DesiredTotal) / (float)NUMBER_OF_ASSETS_TABS;
+		float SlotX = TabBar.x;
+		for(int Tab = ASSETS_TAB_ENTITIES; Tab < NUMBER_OF_ASSETS_TABS; ++Tab)
+		{
+			const float SlotWidth = aDesiredWidths[Tab] * Scale + ExtraPerTab;
+			aAssetsTabSlots[Tab] = {SlotX, TabBar.y, SlotWidth, TabBar.h};
+			SlotX += SlotWidth;
+			// 条宽不足时按比例缩字号兜底（只在物理放不下时发生）；正常宽度保持固定档。
+			aAssetsTabFontSizes[Tab] = Overflow && s_aTabTextWidths[Tab] > 0.0f ?
+							   std::max(5.0f, TabFontSize * std::max(0.0f, SlotWidth - 4.0f) / s_aTabTextWidths[Tab]) :
+							   TabFontSize;
+		}
+	}
 	const int ActiveAssetsTab = std::clamp(s_CurCustomTab, (int)ASSETS_TAB_ENTITIES, (int)NUMBER_OF_ASSETS_TABS - 1);
 	const IUiContext AssetsTabBarCtx = TabBarUiContext();
 	const int SelectedAssetsTab = ui_widget::CapsuleTabBar(AssetsTabBarCtx, MakeUiScopeHash("settings_assets_tabs_capsule"), aAssetsTabSlots, NUMBER_OF_ASSETS_TABS, ActiveAssetsTab, SettingsCapsuleTabBarStyle());
@@ -4254,7 +4298,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 	for(int Tab = ASSETS_TAB_ENTITIES; Tab < NUMBER_OF_ASSETS_TABS; ++Tab)
 	{
-		DoButton_MenuTab(&s_aPageTabs[Tab], s_AssetsTabNames.Get(Tab), s_CurCustomTab == Tab, &aAssetsTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
+		DoButton_MenuTab(&s_aPageTabs[Tab], s_AssetsTabNames.Get(Tab), s_CurCustomTab == Tab, &aAssetsTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, aAssetsTabFontSizes[Tab], true);
 	}
 
 	if(!s_AssetsTransitionInitialized)
@@ -4264,8 +4308,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	}
 	else if(s_CurCustomTab != s_PrevAssetsTab)
 	{
-		s_AssetsTransitionDirection = s_CurCustomTab > s_PrevAssetsTab ? 1.0f : -1.0f;
-		TriggerUiSwitchAnimation(AssetsTabSwitchNode, 0.18f);
+		// 设置页内子页签不做整页横滑（与设置分类切换同规约）：切页由卡片网格
+		// 整体淡入重放承担，方向感留给胶囊页签滑块。
 		s_PrevAssetsTab = s_CurCustomTab;
 		s_AssetsTabSwitchFirstFrame = 1;
 		s_AssetsTabSwitchCooldownFrames = AssetsTabSwitchCooldownFrames;
@@ -4276,7 +4320,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		StartSettingsPerfFixedWindow("settings_assets_tab_switch", SettingsPerfContextName(), CurrentQmUiPerfPage(), aAssetsPerfTab, 30);
 	}
 
-	ReadUiSwitchAnimation(AssetsTabSwitchNode);
 	RecoverSettingsAssetCpuPressure(s_CurCustomTab);
 
 	// ============================================================================
@@ -5426,22 +5469,23 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	auto EnsureAssetsCardPreviewArtifact = [&](const SSettingsAssetsCardPreviewState &PreviewState, const CUIRect &PreviewFrameRect, bool WorkshopCard) {
 		if(!PreviewState.m_Texture.IsValid())
 			return;
-		// 贴图首次真正绘制的时刻起计 0.25s 淡入（加载完成即出场，不再硬生生
-		// 地出现）。时间戳存在持久预览缓存里并通过指针访问：PreviewState 是
-		// 每帧局部变量，直接盖时间戳会每帧清零、alpha 永远停在 0（已实测）。
+		// 贴图首次真正绘制（即纹理就绪）时刻起淡入，不再硬生生地出现。时间戳
+		// 存在持久预览缓存里并通过指针访问：PreviewState 是每帧局部变量，直接
+		// 盖时间戳会每帧清零、alpha 永远停在 0（已实测）。关动效直接就位。
 		float AppearAlpha = 1.0f;
-		if(PreviewState.m_pAppearStart != nullptr)
+		if(PreviewState.m_pAppearStart != nullptr && g_Config.m_QmUiMotionLevel > 0)
 		{
 			int64_t &AppearStart = *PreviewState.m_pAppearStart;
 			const int64_t Now = time_get();
 			if(AppearStart == 0)
 				AppearStart = Now;
 			const float AppearElapsed = static_cast<float>(Now - AppearStart) / static_cast<float>(std::max<int64_t>(1, time_freq()));
-			const float AppearT = std::clamp(AppearElapsed / 0.25f, 0.0f, 1.0f);
+			const float AppearDuration = g_Config.m_QmUiMotionLevel == 1 ? ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED.m_DurationSec : ui_token::motion::ASSETS_CARD_APPEAR_FADE.m_DurationSec;
+			const float AppearT = std::clamp(AppearElapsed / AppearDuration, 0.0f, 1.0f);
 			AppearAlpha = AppearT * AppearT * (3.0f - 2.0f * AppearT);
 		}
 		// 贴图是裸 quad，不经过 CUi 显隐系数；列表入场淡入（子 tab 切换/首进
-		// 重放）靠这里手动并入，否则文本逐行淡入而贴图满 alpha 直跳。
+		// 重放）靠这里手动并入，否则文本淡入而贴图满 alpha 直跳。
 		AppearAlpha *= Ui()->ControlAlphaScale();
 		if(PreviewState.m_DrawEntityTileArtifact)
 		{
@@ -5525,6 +5569,21 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 	};
 
+	// 卡片文字淡入：元数据按预算逐帧水合、fallback（直接绘制）与 streamed（缓存
+	// 容器）两条文本路径在滚动/预热帧交替出现；若迟到文字以满不透明度整块出现，
+	// 入场期看起来就是闪烁。两条路径共用持久缓存里的同一盖章时刻，切换路径时
+	// 透明度连续。关动效直接就位。
+	auto ResolveAssetsCardTextFade = [&](SResourcePreviewState &State) -> float {
+		const int MotionLevel = g_Config.m_QmUiMotionLevel;
+		if(MotionLevel <= 0)
+			return 1.0f;
+		const int64_t Now = time_get();
+		if(State.m_TextAppearStart == 0)
+			State.m_TextAppearStart = Now;
+		const float Elapsed = static_cast<float>(Now - State.m_TextAppearStart) / static_cast<float>(std::max<int64_t>(1, time_freq()));
+		return QmListEntryFade(Elapsed, MotionLevel);
+	};
+
 	auto RenderAssetsCardMetadata = [&](const SSettingsAssetsCardShell &Shell, SSettingsAssetsCardMetadataCacheEntry &Metadata, bool Render) {
 		// 元素创建/容器预热在预热通道也要执行；状态标签与徽章只随可见通道绘制。
 		if(Metadata.m_pTitleElement == nullptr)
@@ -5545,6 +5604,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				Metadata.m_pAuthorElement->Init(Ui(), 1);
 			SLabelProperties AuthorProps;
 			AuthorProps.m_MaxWidth = static_cast<int>(Shell.m_AuthorRect.w);
+			AuthorProps.m_MinimumFontSize = ContentMetrics.m_SmallSize;
 			AuthorProps.m_StopAtEnd = true;
 			AuthorProps.m_EllipsisAtEnd = true;
 			// 副标题与标题分色：streamed 文本容器按绘制时的文字色缓存，这里切换一次
@@ -5993,9 +6053,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	{
 		static CListBox s_ListBox;
 		s_ListBox.SetScrollProfile(EQmScrollProfile::SETTINGS_OUTER);
-		// 大面积卡片网格：入场纯淡入 + 逐行 stagger，整卡不位移（onetake：
-		// 运动留给小元素，大 ground 稳定；整卡上下浮读作"晃"）。
-		s_ListBox.SetEntryAnimationFadeOnly(true);
+		// 大面积卡片网格：入场整列同步淡入，不位移（整卡上下浮读作"晃"）。
 		// 胶囊行：选中/悬浮走主题轨道（选中 = Theme.m_Selected 填充、无描边），
 		// 滚动条回到覆盖式细轨。行距必须保持 0——行高里已经含 Margin 档作为卡片
 		// 间距，组件再叠半档行距会让 SkipItems 的可见范围与滚动步进错位。
@@ -6132,6 +6190,14 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			RenderAssetsCardShell(Shell);
 			const bool CombinedVisible = i >= (size_t)LocalVisibleRange.m_FirstItem && i < (size_t)LocalVisibleRange.m_EndItem;
 			const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(pItem->m_aName, s_CurCustomTab, Graphics()->ScreenHiDPIScale(), CardRect.w, pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
+			const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
+			SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
+			// 文字在「就绪」后淡入：fallback/streamed 两条路径共用同一透明度，避免
+			// 水合逐帧到达时整块跳出、路径切换时闪烁（见 ResolveAssetsCardTextFade）。
+			std::optional<CUiScopedControlAlphaScale> TextFadeScope;
+			const float TextFade = ResolveAssetsCardTextFade(ResourcePreviewState);
+			if(TextFade < 0.999f)
+				TextFadeScope.emplace(Ui(), TextFade);
 			SSettingsAssetsCardMetadataCacheEntry *pMetadata = FindAssetsCardMetadata(CardCacheKey);
 			(void)CombinedVisible;
 			pMetadata = FindAssetsCardMetadata(CardCacheKey);
@@ -6149,9 +6215,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			}
 			else if(AssetsRenderCardMetadataFallback)
 				RenderAssetsCardMetadataFallback(Ui(), Shell, AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, true, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
+			TextFadeScope.reset();
 			SSettingsAssetsCardPreviewState PreviewState;
-			const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
-			SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
 			PreviewState.m_pAppearStart = &ResourcePreviewState.m_AppearStart;
 			PreviewState.m_EntityBgMapPreview = ResourcePreviewState.m_EntityBgMapPreview;
 			PreviewState.m_Texture = pItem->m_RenderTexture;
@@ -7243,8 +7308,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		// 卡片网格的统一外观：本地+商店混合列表与空/加载态共用同一份列宽估算。
 		static CListBox s_WorkshopAssetsListBox;
 		s_WorkshopAssetsListBox.SetScrollProfile(EQmScrollProfile::SETTINGS_OUTER);
-		// 大面积卡片网格：入场纯淡入 + 逐行 stagger，整卡不位移。
-		s_WorkshopAssetsListBox.SetEntryAnimationFadeOnly(true);
+		// 大面积卡片网格：入场整列同步淡入，不位移。
 		// 胶囊行：选中/悬浮走主题轨道（选中 = Theme.m_Selected 填充、无描边），
 		// 滚动条回到覆盖式细轨；行高已含 Margin 卡片间距，行距保持 0，
 		// SkipItems 的可见范围与滚动步进才和行高一致。
@@ -7609,6 +7673,14 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					RenderAssetsCardShell(Shell);
 					const bool CombinedVisible = CombinedVisibleAdmission.IsCombinedVisible((int)ListIndex);
 					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(pItem->m_aName, s_CurCustomTab, Graphics()->ScreenHiDPIScale(), CardRect.w, pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
+					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
+					SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
+					// 文字在「就绪」后淡入：fallback/streamed 两条路径共用同一透明度，避免
+					// 水合逐帧到达时整块跳出、路径切换时闪烁（见 ResolveAssetsCardTextFade）。
+					std::optional<CUiScopedControlAlphaScale> TextFadeScope;
+					const float TextFade = ResolveAssetsCardTextFade(ResourcePreviewState);
+					if(TextFade < 0.999f)
+						TextFadeScope.emplace(Ui(), TextFade);
 					SSettingsAssetsCardMetadataCacheEntry *pMetadata = FindAssetsCardMetadata(CardCacheKey);
 					const bool MetadataCached = pMetadata != nullptr;
 					(void)MetadataCached;
@@ -7627,12 +7699,11 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 					else if(AssetsRenderCardMetadataFallback)
 						RenderAssetsCardMetadataFallback(Ui(), Shell, AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, true, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
+					TextFadeScope.reset();
 					WorkshopCardLayoutTextMs += CardLayoutTextTimer.ElapsedMs();
 
 					CPerfTimer CardPreviewDrawTimer;
 					SSettingsAssetsCardPreviewState PreviewState;
-					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
-					SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
 					PreviewState.m_pAppearStart = &ResourcePreviewState.m_AppearStart;
 					PreviewState.m_EntityBgMapPreview = ResourcePreviewState.m_EntityBgMapPreview;
 					if(IsEntityBgDirectory)
@@ -7790,6 +7861,14 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, true, pWorkshopStatusLabel, false, ShowAuthorRow);
 					RenderAssetsCardShell(Shell);
 					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale(), CardRect.w, pWorkshopStatusLabel, Asset.m_Installed, Asset.m_DownloadFailed, false);
+					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, true, Graphics()->ScreenHiDPIScale(), CardRect.w);
+					SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
+					// 文字在「就绪」后淡入：fallback/streamed 两条路径共用同一透明度，避免
+					// 水合逐帧到达时整块跳出、路径切换时闪烁（见 ResolveAssetsCardTextFade）。
+					std::optional<CUiScopedControlAlphaScale> TextFadeScope;
+					const float TextFade = ResolveAssetsCardTextFade(ResourcePreviewState);
+					if(TextFade < 0.999f)
+						TextFadeScope.emplace(Ui(), TextFade);
 					SSettingsAssetsCardMetadataCacheEntry *pMetadata = FindAssetsCardMetadata(CardCacheKey);
 					const bool MetadataCached = pMetadata != nullptr;
 					(void)MetadataCached;
@@ -7808,12 +7887,11 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 					else if(AssetsRenderCardMetadataFallback)
 						RenderAssetsCardMetadataFallback(Ui(), Shell, Asset.m_Name.c_str(), Asset.m_Author.empty() ? "--" : Asset.m_Author.c_str(), pWorkshopStatusLabel, Asset.m_Installed, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
+					TextFadeScope.reset();
 					WorkshopCardLayoutTextMs += CardLayoutTextTimer.ElapsedMs();
 
 					CPerfTimer CardPreviewDrawTimer;
 					SSettingsAssetsCardPreviewState PreviewState;
-					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, true, Graphics()->ScreenHiDPIScale(), CardRect.w);
-					SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
 					PreviewState.m_pAppearStart = &ResourcePreviewState.m_AppearStart;
 					PreviewState.m_Texture = Asset.m_ThumbTexture;
 					if(!PreviewState.m_Texture.IsValid())
@@ -8158,6 +8236,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	if(SupportsWorkshopSync && DoSettingsButton_Menu(SETTINGS_ASSETS, s_CurCustomTab, s_CurCustomTab, &s_ShowWorkshopAssetsId, "assets-toolbar-show-workshop-assets", Localize("Show Workshop Assets"), m_ShowWorkshopAssets, &ShowWorkshopAssetsButton))
 	{
 		m_ShowWorkshopAssets = !m_ShowWorkshopAssets;
+		// 商店资源开关是集合身份变化：与切 TAB 同款重放网格淡入，
+		// 否则新进场的商店卡片会满不透明度整块跳出（闪烁）。
+		++s_AssetsListEntryRestartSeq;
 		gs_aInitCustomList[s_CurCustomTab] = true;
 		if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG)
 			QueueLocalListRefresh(ASSETS_TAB_ENTITY_BG, 2);

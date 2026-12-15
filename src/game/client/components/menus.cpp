@@ -10554,9 +10554,31 @@ void CMenus::SetMenuPage(int NewPage)
 	const bool SameMapWorkspace = IsMapWorkspacePage(OldPage) && IsMapWorkspacePage(NewPage) && OldPage != NewPage;
 	const bool OldIsBrowser = IsBrowserPage(OldPage);
 	const bool NewIsBrowser = IsBrowserPage(NewPage);
-	// 服务器列表的入场由浏览器内容区统一处理，保持外层菜单的布局坐标。
-	const bool NewHasServerList = NewIsBrowser && NewPage != PAGE_FAVORITE_MAPS;
-	if(OldPage != NewPage && !NewHasServerList && !(OldIsBrowser && NewIsBrowser) && !SameMapWorkspace)
+	// 浏览器内部换页（Internet/LAN/收藏/社区页互切）由浏览器内容区做横滑；
+	// 从外部进入浏览器、或离开浏览器时，外层 menu_page_switch 整页横滑接管。
+	auto BrowserPageVisualOrder = [](int Page) {
+		if(Page == PAGE_INTERNET)
+			return 0;
+		if(Page == PAGE_LAN)
+			return 1;
+		if(Page == PAGE_FAVORITES)
+			return 2;
+		if(Page == PAGE_FAVORITE_MAPS)
+			return 3;
+		if(Page >= PAGE_FAVORITE_COMMUNITY_1 && Page <= PAGE_FAVORITE_COMMUNITY_5)
+			return 4 + Page - PAGE_FAVORITE_COMMUNITY_1;
+		return Page;
+	};
+	if(OldIsBrowser && NewIsBrowser && OldPage != NewPage)
+	{
+		m_BrowserTabTransitionDirection = ResolveUiSwitchDirection(GameClient()->UiRuntimeV2()->AnimRuntime(), UiAnimNodeKey("browser_page_switch"), m_BrowserTabTransitionDirection, BrowserPageVisualOrder(NewPage) > BrowserPageVisualOrder(OldPage) ? 1.0f : -1.0f);
+		TriggerUiSwitchAnimation(UiAnimNodeKey("browser_page_switch"), MENU_SWITCH_DURATION);
+	}
+	else
+	{
+		m_BrowserTabTransitionDirection = 0.0f;
+	}
+	if(OldPage != NewPage && !(OldIsBrowser && NewIsBrowser) && !SameMapWorkspace)
 	{
 		m_MenuPageTransitionDirection = ResolveUiSwitchDirection(GameClient()->UiRuntimeV2()->AnimRuntime(), UiAnimNodeKey("menu_page_switch"), m_MenuPageTransitionDirection, NewPage > OldPage ? 1.0f : -1.0f);
 		TriggerUiSwitchAnimation(UiAnimNodeKey("menu_page_switch"), MENU_SWITCH_DURATION);

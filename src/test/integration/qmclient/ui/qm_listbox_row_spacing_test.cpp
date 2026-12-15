@@ -226,11 +226,10 @@ namespace
 		}
 	}
 
-	TEST_F(QmListBoxRowSpacing, SynchronizedEntryKeepsRowPositionAndAlphaWhenVirtualizedRangeChanges)
+	TEST_F(QmListBoxRowSpacing, EntryFadeKeepsRowPositionAndRestoresAlphaScopeWhenVirtualizedRangeChanges)
 	{
 		g_Config.m_QmUiMotionLevel = 2;
 		constexpr float RowHeight = 20.0f;
-		constexpr float EntryAlpha = 0.8f;
 		const CUIRect View{20.0f, 20.0f, 200.0f, 100.0f};
 		std::array<int, 10> aIds{};
 		CUIElement *pLabels = m_Ui.GetNewUIElement((int)aIds.size());
@@ -241,7 +240,7 @@ namespace
 			SCOPED_TRACE(FirstItem);
 			BeginFrame();
 			List.SetActive(false);
-			List.DoStart(RowHeight, (int)aIds.size(), 1, 3, -1, &View, false, IGraphics::CORNER_ALL, EntryAlpha);
+			List.DoStart(RowHeight, (int)aIds.size(), 1, 3, -1, &View, false);
 			UiGraphics()->m_vTextSubmissions.clear();
 			List.SkipItems(FirstItem);
 			for(int Index = FirstItem; Index <= 3; ++Index)
@@ -249,6 +248,7 @@ namespace
 				SCOPED_TRACE(Index);
 				const CListboxItem Item = List.DoNextItem(&aIds[Index]);
 				EXPECT_TRUE(Item.m_Visible);
+				// 同步淡入不位移：虚拟化范围变化时行矩形仍是最终布局。
 				EXPECT_FLOAT_EQ(Item.m_Rect.y, View.y + Index * RowHeight);
 				EXPECT_FLOAT_EQ(Item.m_ContentRect.y, Item.m_Rect.y);
 				m_Ui.DoLabelStreamed(*pLabels->Rect(Index), &Item.m_ContentRect, "Server", 10.0f, TEXTALIGN_ML);
@@ -257,8 +257,14 @@ namespace
 			List.DoEnd();
 			const auto &vSubmissions = UiGraphics()->m_vTextSubmissions;
 			EXPECT_EQ(vSubmissions.size(), (size_t)(4 - FirstItem));
+			// 入场刚启动：整列共用同一透明度（<1），且 DoEnd 后作用域恢复。
 			for(const auto &Submission : vSubmissions)
-				EXPECT_FLOAT_EQ(Submission.m_TextColor.a, EntryAlpha);
+			{
+				EXPECT_LT(Submission.m_TextColor.a, 1.0f);
+				EXPECT_GE(Submission.m_TextColor.a, 0.0f);
+			}
+			if(vSubmissions.size() > 1)
+				EXPECT_FLOAT_EQ(vSubmissions[0].m_TextColor.a, vSubmissions[1].m_TextColor.a);
 			EXPECT_FLOAT_EQ(m_Ui.ControlAlphaScale(), 1.0f);
 		}
 	}

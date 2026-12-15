@@ -89,6 +89,11 @@ struct SResourcePreviewState
 	// 出场时间戳必须放这里——绘制侧的 PreviewState 是每帧局部变量，在那里
 	// 盖时间戳会每帧清零，alpha 永远停在 0（实测整页预览消失的回归）。
 	int64_t m_AppearStart = 0;
+	// 卡片文字首次真正绘制的时刻（time_get() 刻度，0=未绘制过）：元数据按预算
+	// 逐帧水合、fallback 与 streamed 两条文本路径交替出现，若不以此为起点做
+	// 连续淡入，迟到的文字会在列表入场结束后整块跳出（闪烁）。与贴图出场
+	// 时间戳同理必须放在持久侧。
+	int64_t m_TextAppearStart = 0;
 };
 
 struct SResourcePreviewUploadBudget

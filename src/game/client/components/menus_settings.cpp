@@ -918,8 +918,8 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	int VisibleLanguages = 0;
 	int CacheHits = 0;
 	int CacheMisses = 0;
-	// 依次淡入 + 上浮：与服务器列表/浏览器过滤列表同一套入场语言（onetake
-	// wordRise：opacity 领先位移）。语言卡片离开渲染超过间隙后重放。
+	// 整列同步淡入：与通用列表同一套入场语言，不逐行错开、不位移。
+	// 语言卡片离开渲染超过间隙后重放。
 	static CQmListEntryAnimation s_EntryAnimation;
 	static CQmListRowFeedback s_SelectedFeedback;
 	static CQmListRowFeedback s_HoverFeedback;
@@ -947,7 +947,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	const uint64_t FeedbackKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_language_row_feedback"), 0);
 	s_SelectedFeedback.BeginFrame(Ui()->QmAnimationRuntime(), FeedbackKey, SnapFeedback, UpdateFeedback);
 	s_HoverFeedback.BeginFrame(Ui()->QmAnimationRuntime(), FeedbackKey ^ 0x9E3779B97F4A7C15ULL, SnapFeedback, UpdateFeedback);
-	int EntryVisibleRowIndex = 0;
+	const float EntryFadeValue = QmListEntryFade(EntryElapsed, g_Config.m_QmUiMotionLevel);
 	for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
 	{
 		const auto &Language = g_Localization.Languages()[i];
@@ -963,12 +963,9 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 			continue;
 		++VisibleLanguages;
 
-		const SQmListEntryVisual EntryVisual = QmListEntryVisual(EntryElapsed, EntryVisibleRowIndex, g_Config.m_QmUiMotionLevel);
-		++EntryVisibleRowIndex;
 		std::optional<CUiScopedControlAlphaScale> EntryFade;
-		if(EntryVisual.m_Fade < 0.999f)
-			EntryFade.emplace(Ui(), EntryVisual.m_Fade);
-		ItemRect.y += EntryVisual.m_OffsetY;
+		if(EntryFadeValue < 0.999f)
+			EntryFade.emplace(Ui(), EntryFadeValue);
 
 		void *pRowId = UseCache ? static_cast<void *>(&gs_aLanguageRowIds[i]) : const_cast<char *>(Language.m_Filename.c_str());
 		Ui()->DoConfigTooltip(pRowId, &ItemRect, g_Config.m_ClLanguagefile);

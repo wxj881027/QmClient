@@ -565,7 +565,7 @@ namespace
 			const int MotionLevel = g_Config.m_QmUiMotionLevel;
 			if(!pUi->RenderOnly())
 				pState->m_ColorReveal.Update(CustomColors, Ctx.m_FrameDt, MotionLevel);
-			const float Reveal = pState->m_ColorReveal.Visual(MotionLevel).m_Fade;
+			const float Reveal = pState->m_ColorReveal.Fade(MotionLevel);
 			const float ColorHeight = (Spacing + Metrics.m_ButtonHeight) * Reveal;
 			const CUIRect *pPopupRect = pUi->GetPopupMenuRect(&pState->m_PopupId);
 			const float ActualExtension = pPopupRect ? std::max(0.0f, pPopupRect->h - pState->m_BasePopupHeight) : ColorHeight;

@@ -2500,11 +2500,10 @@ namespace ui_token::motion
 	// 4. 保留 Tooltip 的旧补间预设，跨锚点移动使用 TOOLTIP_MOVE_SPRING。
 	inline constexpr SUiAnimTransition TOOLTIP_MOVE{.m_DurationSec = 0.16f, .m_Easing = EEasing::EASE_OUT_QUART};
 
-	// 5. 列表逐行入场（wordRise 家族）：淡入与上浮同长、行间 cascading 铺满可视列。
-	// 曲线语义：淡入 = smoothstep（EASE_IN_OUT）；上浮 = 临界阻尼闭式解
-	// （QmCriticallyDampedRise），token 只承载时长与距离。求值器保持无状态
-	// 流逝时间模型——虚拟化交错行若用每行引擎轨道会随滚动无限增删键；
-	// 动效分级（Reduced：0.10s / 4px / 无错开）按分级规约在求值器内分支。
+	// 5. 列表同步入场：整列共用一条淡入轨道，不逐行错开、不位移。
+	// 逐行波浪（14ms 行距 + 上浮）会让长列表底部迟到且刷新/筛选后反复重播显得拖沓，
+	// 通用列表统一收敛为同步淡入（见 QmListEntryFade），方向感由页面/TAB 横滑承担。
+	// 求值器保持无状态流逝时间模型——虚拟化行随滚动进出视口不单独计时。
 	// 交互控件驱动的显隐（折叠区展开、开关多出来的参数行）不能沿用列表入场的
 	// smoothstep：那条曲线前后都慢，前两帧几乎不动，读作「点了没反应」。这里用
 	// 更短时长 + ease-out（起步立刻见效、收尾平滑），手感才跟手。
@@ -2513,27 +2512,13 @@ namespace ui_token::motion
 	// 同上，动效等级为「减弱」时用的一档。
 	inline constexpr float INTERACTIVE_REVEAL_SEC_REDUCED = 0.09f;
 
-	// 列表行淡入：smoothstep，前后都慢，适合「整列一起出现」。
-	inline constexpr SUiAnimTransition LIST_ENTRY_FADE{.m_DurationSec = 0.20f, .m_Easing = EEasing::EASE_IN_OUT};
-	// 列表行淡入（减弱动效档）。
-	inline constexpr SUiAnimTransition LIST_ENTRY_FADE_REDUCED{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_IN_OUT};
-	// 列表行上浮时长：与淡入等长，两个量一起做才是「升起」而不是「跳出来」。
-	inline constexpr float LIST_ENTRY_RISE_SEC = 0.20f;
-	// 上浮时长（减弱动效档）。
-	inline constexpr float LIST_ENTRY_RISE_SEC_REDUCED = 0.10f;
-	// 上浮距离：行从下方多少像素归位；越大越像「飞入」，越容易读成慢。
-	inline constexpr float LIST_ENTRY_RISE_DISTANCE = 8.0f;
-	// 上浮距离（减弱动效档）。
-	inline constexpr float LIST_ENTRY_RISE_DISTANCE_REDUCED = 4.0f;
-	// 相邻行的启动错开步长：让整列读起来是「依次」而不是「一起」。
-	inline constexpr float LIST_ENTRY_STAGGER_STEP_SEC = 0.014f;
-	// 错开生效的最大行数：超过之后一起启动，避免长列表末尾等太久。
-	inline constexpr int LIST_ENTRY_STAGGER_MAX_ROWS = 28;
-
-	// 同步淡入只调透明度，起步时内容已经可读。两档时长由调用方直接选择。
-	inline constexpr float LIST_ENTRY_SYNCHRONIZED_INITIAL_ALPHA = 0.76f;
-	inline constexpr SUiAnimTransition LIST_ENTRY_SYNCHRONIZED_FADE{.m_DurationSec = 0.12f, .m_Easing = EEasing::EASE_OUT, .m_RespectMotionLevel = false};
-	inline constexpr SUiAnimTransition LIST_ENTRY_SYNCHRONIZED_FADE_REDUCED{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_OUT, .m_RespectMotionLevel = false};
+	// 列表整列淡入：ease-out 起步立刻见效、收尾平滑，「整列一起出现」。
+	inline constexpr SUiAnimTransition LIST_ENTRY_FADE{.m_DurationSec = 0.20f, .m_Easing = EEasing::EASE_OUT};
+	// 列表整列淡入（减弱动效档）。
+	inline constexpr SUiAnimTransition LIST_ENTRY_FADE_REDUCED{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_OUT};
+	// 资源卡片预览贴图就绪后的淡入（smoothstep）：与文字淡入同为「内容就绪才出场」。
+	inline constexpr SUiAnimTransition ASSETS_CARD_APPEAR_FADE{.m_DurationSec = 0.25f, .m_Easing = EEasing::EASE_IN_OUT};
+	inline constexpr SUiAnimTransition ASSETS_CARD_APPEAR_FADE_REDUCED{.m_DurationSec = 0.15f, .m_Easing = EEasing::EASE_IN_OUT};
 
 	// 输入光标闪烁：所有输入框共用同一条周期与占空比。相位只由绝对时间推导，
 	// 组件不保存跨帧起点，所以并排的两个输入框不会各闪各的。

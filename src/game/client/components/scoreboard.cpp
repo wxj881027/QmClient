@@ -168,7 +168,9 @@ namespace
 			// 减弱动效：整列一起淡入，不铺错峰。
 			return std::clamp(ElapsedSec / ui_token::motion::LIST_ENTRY_FADE_REDUCED.m_DurationSec, 0.0f, 1.0f);
 		}
-		float Step = ui_token::motion::LIST_ENTRY_STAGGER_STEP_SEC;
+		// 计分板文本自己的错峰步长（原列表入场档 14ms）：这里是 HUD 文本依次出场，
+		// 与通用列表的同步淡入无关，故不再引用列表 token。
+		float Step = 0.014f;
 		if(VisibleRows > 1)
 		{
 			const float Window = Style == 2 ? SCOREBOARD_TEXT_ENTRY_WINDOW_SLOW_SEC : SCOREBOARD_TEXT_ENTRY_WINDOW_SEC;

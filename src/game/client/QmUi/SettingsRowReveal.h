@@ -389,7 +389,7 @@ inline float QmSettingsRowProgress(const char *pId, bool Visible, float DeltaTim
 		It = Springs.try_emplace(pId).first;
 	auto &Spring = It->second;
 	Spring.Update(Visible, DeltaTime, MotionLevel, QmSettingsRevealShouldAdvance(), Frame);
-	return Spring.Visual(MotionLevel).m_Fade;
+	return Spring.Fade(MotionLevel);
 }
 
 class CMenus;

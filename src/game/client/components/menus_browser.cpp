@@ -647,7 +647,7 @@ void CMenus::OpenMapPreviewPopup(const CServerInfo *pItem)
 	m_MapPreviewPanel.Open(ui_widget::ControlContext(Ui()), &m_MapPreviewPopupContext, Target);
 }
 
-void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated, float EntryAlpha)
+void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated)
 {
 	static CListBox s_ListBox;
 	static CQmBrowserHeaderGesture s_HeaderGesture;
@@ -656,11 +656,19 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	static float s_ReorderPressX = 0.0f;
 	static int64_t s_LastHeaderTime = 0;
 	static int s_LastHeaderRestartSeq = -1;
+	static int s_LastListRestartSeq = -1;
 	static bool s_WidthsChanged = false;
 	const bool HeaderInteractive = Ui()->Enabled() && !Ui()->RenderOnly() && !Ui()->PointerInputBlocked();
 	bool ResetColumnWidths = false;
 	// 上次保存的服务器地址只用于高亮，启动后保持顶部；用户选择和键盘导航再显式定位。
 	s_ListBox.SuppressInitialSelectionScroll();
+	// 主 TAB 切换时显式重放列表淡入（序号制）：间隙启发在浏览器里不可靠
+	// （相邻页持续渲染），与设置页主题/语言列表同款。
+	if(s_LastListRestartSeq != m_BrowserPageChangeSeq)
+	{
+		s_ListBox.RestartEntryAnimation();
+		s_LastListRestartSeq = m_BrowserPageChangeSeq;
+	}
 
 	// 难度排序依赖客户端注入的目录（引擎侧没有星级/分数数据）。首次渲染列表时
 	// 注入一次，并补偿启动期已持久化的难度排序——注入前的 Sort 只能拿到 -1。
@@ -1472,7 +1480,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	s_ListBox.SetContainerPadding(ui_token::list::ContainerPadding(BrowserRowStep));
 	const int ServerVisibleRows = std::max(1, (int)std::floor(std::max(0.0f, View.h - 2.0f * ui_token::list::ContainerPadding(BrowserRowStep)) / BrowserRowStep));
 	s_ListBox.SetVisibleRowRange(1, ServerVisibleRows);
-	s_ListBox.DoStart(BrowserRowStep, NumServers, 1, 3, SelectedServerIndex, &View, false, IGraphics::CORNER_ALL, EntryAlpha);
+	s_ListBox.DoStart(BrowserRowStep, NumServers, 1, 3, SelectedServerIndex, &View, false, IGraphics::CORNER_ALL);
 
 	const bool RevealSelection = m_ServerBrowserShouldRevealSelection;
 	if(m_ServerBrowserShouldRevealSelection)
@@ -2353,16 +2361,42 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 		if(Pressed >= 0)
 			s_ActiveTab = static_cast<EFilterTab>(Pressed);
 
+		// 筛选子页签（国家/类型）切换横滑：页签条不动，只滑内容区。
+		static EFilterTab s_PrevFilterTab = FILTERTAB_COUNTRIES;
+		static float s_FilterTabDirection = 0.0f;
+		if(s_ActiveTab != s_PrevFilterTab)
+		{
+			s_FilterTabDirection = ResolveUiSwitchDirection(GameClient()->UiRuntimeV2()->AnimRuntime(), UiAnimNodeKey("browser_filter_tab_switch"), s_FilterTabDirection, s_ActiveTab > s_PrevFilterTab ? 1.0f : -1.0f);
+			TriggerUiSwitchAnimation(UiAnimNodeKey("browser_filter_tab_switch"), ui_token::motion::TAB_SWITCH.m_DurationSec);
+			s_PrevFilterTab = s_ActiveTab;
+		}
+		const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_filter_tab_switch"));
+		const bool TransitionActive = TransitionStrength > 0.0f && s_FilterTabDirection != 0.0f;
+		const float TransitionAlpha = UiSwitchAnimationAlpha(TransitionStrength);
+
 		static CButtonContainer s_CountriesButton;
 		DoButton_MenuTab(&s_CountriesButton, Localize("Countries"), s_ActiveTab == FILTERTAB_COUNTRIES, &CountriesTab, IGraphics::CORNER_TL, nullptr, &ColorInactive, &TabSelectedColor, nullptr, ui_token::radius::MENU);
 
 		static CButtonContainer s_TypesButton;
 		DoButton_MenuTab(&s_TypesButton, Localize("Types"), s_ActiveTab == FILTERTAB_TYPES, &TypesTab, IGraphics::CORNER_TR, nullptr, &ColorInactive, &TabSelectedColor, nullptr, ui_token::radius::MENU);
 
+		CUIRect AnimatedTabContents = TabContents;
+		CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), TransitionActive);
+		if(TransitionActive)
+		{
+			ApplyUiSwitchOffset(AnimatedTabContents, TransitionStrength, s_FilterTabDirection, false, 0.08f, 24.0f, 120.0f);
+			Ui()->ClipEnable(&TabContents);
+		}
 		if(s_ActiveTab == FILTERTAB_COUNTRIES)
-			RenderServerbrowserCountriesFilter(TabContents);
+			RenderServerbrowserCountriesFilter(AnimatedTabContents);
 		else
-			RenderServerbrowserTypesFilter(TabContents);
+			RenderServerbrowserTypesFilter(AnimatedTabContents);
+		if(TransitionActive)
+		{
+			Ui()->ClipDisable();
+			if(TransitionAlpha > 0.0f)
+				DrawUiSwitchTransitionOverlay(TabContents, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, TransitionAlpha)));
+		}
 	}
 
 	s_FilterScrollRegion.AddRect({View.x, ContentTop, View.w, std::max(0.0f, View.y - ContentTop)});
@@ -3197,8 +3231,8 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 	s_ListBox.DoAutoSpacing(0.0f);
 	s_ListBox.SetItemSelectionInset(ui_token::list::ROW_SPACING * 0.5f);
 	s_ListBox.SetVisibleRowRange(1, std::max(1, (int)std::floor(std::max(0.0f, View.h) / PlayerRowStep)));
-	// 整个工具箱共用浏览器的过渡，这里的玩家行直接使用最终位置。
-	s_ListBox.DoStart(PlayerRowStep, (int)pSelectedServer->m_vClients.size(), 1, 3, -1, &View, false, IGraphics::CORNER_NONE, 1.0f);
+	// 玩家行走通用列表的整列淡入生命周期，位置直接使用最终布局。
+	s_ListBox.DoStart(PlayerRowStep, (int)pSelectedServer->m_vClients.size(), 1, 3, -1, &View, false, IGraphics::CORNER_NONE);
 
 	for(size_t i = 0; i < pSelectedServer->m_vClients.size(); i++)
 	{
@@ -5961,18 +5995,32 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	const CUIRect ServerListBase = PanelLayout.m_ListContent;
 	const CUIRect StatusBox = PanelLayout.m_StatusViewport;
 	const CUIRect ToolBoxBase = PanelLayout.m_ToolboxContent;
-	CUiRuntimeV2 &UiRuntime = *GameClient()->UiRuntimeV2();
-	const EQmListEntryRenderPass EntryPass = Ui()->MeasurementOnly()  ? EQmListEntryRenderPass::MEASUREMENT :
-						 Ui()->BackgroundRender() ? EQmListEntryRenderPass::BACKGROUND :
-									    EQmListEntryRenderPass::INTERACTIVE;
-	const float EntryAlpha = m_BrowserEntryAnimation.Resolve(UiRuntime.AnimRuntime(), UiAnimNodeKey("browser_page_switch"),
-		UiRuntime.FrameClock().m_FrameId, g_Config.m_UiPage, g_Config.m_QmUiMotionLevel, EntryPass);
+	// 主 TAB（Internet/LAN/收藏/社区页）切换横滑：内容按方向偏移归位，列表自身再叠整列淡入。
+	const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_page_switch"));
+	const bool TransitionActive = TransitionStrength > 0.0f && m_BrowserTabTransitionDirection != 0.0f;
+	const float TransitionAlpha = UiSwitchAnimationAlpha(TransitionStrength);
+	float TransitionOffset = 0.0f;
+	if(TransitionActive)
+		TransitionOffset = TransitionStrength * std::clamp(ServerListBase.w * 0.08f, 24.0f, 120.0f) * m_BrowserTabTransitionDirection;
 
 	bool WasListboxItemActivated = false;
 	if(ServerListBase.w > 0.0f && ServerListBase.h > ms_ListheaderHeight)
 	{
 		CUiScopedSurfaceText SurfaceText(TextRender(), BrowserPanelColor());
-		RenderServerbrowserServerList(ServerListBase, WasListboxItemActivated, EntryAlpha);
+		CUIRect ServerList = ServerListBase;
+		CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), TransitionActive);
+		if(TransitionActive)
+		{
+			ServerList.x += TransitionOffset;
+			Ui()->ClipEnable(&ServerListBase);
+		}
+		RenderServerbrowserServerList(ServerList, WasListboxItemActivated);
+		if(TransitionActive)
+		{
+			Ui()->ClipDisable();
+			if(TransitionAlpha > 0.0f)
+				DrawUiSwitchTransitionOverlay(ServerListBase, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, TransitionAlpha)));
+		}
 	}
 
 	if(ToolBoxBase.w > 0.0f && ToolBoxBase.h > 0.0f)
@@ -5993,12 +6041,32 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 		CUIRect TabBar;
 		ToolBox.HSplitTop(24.0f, &TabBar, &ToolBox);
 		RenderServerbrowserTabBar(TabBar);
-		RenderServerbrowserToolBox(ToolBox);
 
-		if(EntryAlpha < 1.0f)
+		// 右栏页签（筛选/信息/好友）切换横滑：只动内容区，页签条保持稳定。
+		// 检测放在页签条渲染之后：点击与键盘 Tab 都在那一步改页。
+		static int s_PrevToolboxPage = UI_TOOLBOX_PAGE_FILTERS;
+		if(g_Config.m_UiToolboxPage != s_PrevToolboxPage)
 		{
-			// 整个右栏随列表一起恢复，旗帜、皮肤预览和卡片底色也共用这层过渡。
-			DrawUiSwitchTransitionOverlay(ToolBoxBase, BrowserPanelColor().WithAlpha(1.0f - EntryAlpha));
+			m_BrowserToolboxTransitionDirection = ResolveUiSwitchDirection(GameClient()->UiRuntimeV2()->AnimRuntime(), UiAnimNodeKey("browser_toolbox_tab_switch"), m_BrowserToolboxTransitionDirection, g_Config.m_UiToolboxPage > s_PrevToolboxPage ? 1.0f : -1.0f);
+			TriggerUiSwitchAnimation(UiAnimNodeKey("browser_toolbox_tab_switch"), ui_token::motion::TAB_SWITCH.m_DurationSec);
+			s_PrevToolboxPage = g_Config.m_UiToolboxPage;
+		}
+		const float ToolboxTransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_toolbox_tab_switch"));
+		const bool ToolboxTransitionActive = ToolboxTransitionStrength > 0.0f && m_BrowserToolboxTransitionDirection != 0.0f;
+		const float ToolboxTransitionAlpha = UiSwitchAnimationAlpha(ToolboxTransitionStrength);
+		CUIRect AnimatedToolBox = ToolBox;
+		CUiScopedPointerInputSuppression ToolboxInputSuppression(Ui(), ToolboxTransitionActive);
+		if(ToolboxTransitionActive)
+		{
+			ApplyUiSwitchOffset(AnimatedToolBox, ToolboxTransitionStrength, m_BrowserToolboxTransitionDirection, false, 0.08f, 24.0f, 120.0f);
+			Ui()->ClipEnable(&ToolBoxBase);
+		}
+		RenderServerbrowserToolBox(AnimatedToolBox);
+		if(ToolboxTransitionActive)
+		{
+			Ui()->ClipDisable();
+			if(ToolboxTransitionAlpha > 0.0f)
+				DrawUiSwitchTransitionOverlay(ToolBoxBase, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, ToolboxTransitionAlpha)));
 		}
 	}
 

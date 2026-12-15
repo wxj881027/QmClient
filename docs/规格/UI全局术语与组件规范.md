@@ -163,7 +163,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.6 动效运行时（animation runtime）
 
 - 定义：所有过渡走同一套轨道解析器，按属性（值/颜色/透明度）补齐；本地时钟动画只在交互趟推进。
-- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行完整档使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，减弱档使用 `ROW_REVEAL_REDUCED_SPRING`，关闭动效时直接就位，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。
+- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING/ASSETS_CARD_APPEAR_FADE` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行完整档使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，减弱档使用 `ROW_REVEAL_REDUCED_SPRING`，关闭动效时直接就位，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。
 - 禁止的反面写法：手写 `Lerp(Current, Target, 0.2f)`；写死 `0.15f` 时长；在绘制趟推进本地时钟（出图趟跑完动画，交互趟瞬变）；用 `g_Config.m_QmUiMotionLevel` 之外的第二套动效开关。
 
 ### 2.6a 列表换位（slot reflow）
@@ -174,9 +174,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 | 动效 | 触发 | 布局范围 | 唯一实现 |
 | --- | --- | --- | --- |
-| 列表逐行入场 | 打开采用逐行入场的列表 | 滚动范围按最终布局，行按入场偏移绘制 | `CQmListEntryAnimation` |
-| 列表同步淡入 | 打开或切换需要原位过渡的列表 | 绘制、裁剪和命中共用最终布局 | `CQmSynchronizedListEntryAnimation` |
+| 列表同步淡入 | 打开列表、或页面/TAB 切换回到列表 | 最终布局原位淡入，不位移、不逐行错开 | `CQmListEntryAnimation` + `QmListEntryFade` |
 | 列表换位 | 已有条目换槽位 | 最终布局，命中随显示位置移动 | `CQmSlotReflow` |
+| 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按就绪时刻） | `ResolveAssetsCardTextFade` + 预览 `m_AppearStart`（`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 
 ### 2.7 交互趟推进守卫（interactive-pass advance）
@@ -237,7 +237,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.12 页面页签字号（page tab font）
 
 - 定义：页签条文字只有一档字号，设置页页签与工作区页签并排看起来一样大。
-- 唯一实现：`ui_token::settings::TAB_FONT_SIZE`（`UiTokens.h`）+ `ui_token::settings::TAB_HEIGHT`；`DoButton_MenuTab` / `DoMapWorkspaceTabs` 显式传该档值。
+- 唯一实现：`ui_token::settings::TAB_FONT_SIZE`（`UiTokens.h`）+ `ui_token::settings::TAB_HEIGHT`；`DoButton_MenuTab` / `DoMapWorkspaceTabs` 显式传该档值。资源页子页签按标签实测宽度分配槽位（等宽会让最长标签被裁半字），仅当整条物理放不下时按比例缩字号兜底，正常宽度保持固定档。
 - 禁止的反面写法：`DoButton_MenuTab(..., -1.0f, ...)` 让行高反推字号（26 行高推到 15.4，与 13 档并排就露馅）；两个页面各写一个字号。
 
 ### 2.13 面板间距（panel spacing）
@@ -593,14 +593,14 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 禁止的反面写法：用 `CLineInput::Set` 直接瞬切并假装有过渡；按文本哈希而不是内容身份启动动画（逐字输入会整行闪烁）；在测量趟推进轨道导致同一帧两层读到不同进度；只淡入新文本而不淡出旧文本（中间会出现空白帧）；为每个列表行各写一份计时器而不复用组件。
 
 - 定义：行式或网格式可滚动集合，行反馈（选中/悬浮）由主题派生，容器内边距与「悬浮是否带描边」都是显式能力。
-- 唯一实现：`CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetItemSelectionInset`、`SetRowFeedbackBorder`、`SetDeferredItemFeedback` + `DrawItemFeedback`、`SetFillViewportHeight`、`SetWheelStepScale`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`DoAutoSpacing`；入场动画 `CQmListEntryAnimation` + `QmListBoxShouldStartEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）；反馈色 `Ui()->QmControlTheme().m_Selected`；悬浮描边 `ui_token::feedback::HOVER_BORDER`；行档 `ui_token::list::RowRadius/RowInsetX/ContainerPadding/PaddedRowsHeight/ROW_SPACING/GRID_SPACING`。`SetWheelStepScale` 只缩放该列表的滚轮位移，不改键盘 PageUp/Down 翻页行数、不改全局 `qm_ui_scroll_step`——高行网格（皮肤列表）用来把「每格两行」降为「每格一行」。`SetDeferredItemFeedback` 让调用方在 `DoNextItem` 之后用**卡片矩形**调 `DrawItemFeedback`（多列网格的格子矩形里含行距与行内退，按格子画反馈会比卡片大一圈）；`SetFillViewportHeight` 让容器**始终占满调用方给的矩形**：条目不足一屏、或最后一行只剩半行，都不收高度（收高度会让面板底部留一条没画到的空档，截图画廊两种情形都撞上过）。**卡片尺寸只由列宽决定**：`QmResolveGalleryRowHeight(CellWidth, CaptionHeight, PreviewAspect)` 按「预览图固定宽高比 + 说明行固定高」算行高，窗口变宽卡片等比变大；面板高度只决定这一屏放得下几行，**末行可以只露一截**（滚动列表的正常形态），超出的内容交给滚动条。禁止按可用高度反推或均分行高去「铺满面板」——那会把卡片拉伸变形，一屏反而只放得下两行（实机反馈「为啥面板只允许两行」）。多列网格的**格间距取 `GRID_SPACING`（12，一档真正的间距）**，不要沿用行胶囊那半档 `ROW_SPACING`（2.5）——卡片是独立视觉件，半档缝会让整片网格贴成一整块；卡片内的文件夹图标先定**墨迹高**（预览区高度的 34%，夹在 18~64）再按 `QmIconInkFontSize` 反算字号，不能拿字号上限当尺寸（旧实现卡 26，大卡片里图标又小又空）。
+- 唯一实现：`CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetItemSelectionInset`、`SetRowFeedbackBorder`、`SetDeferredItemFeedback` + `DrawItemFeedback`、`SetFillViewportHeight`、`SetWheelStepScale`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`DoAutoSpacing`；入场动画为整列同步淡入 `CQmListEntryAnimation` + `QmListEntryFade` + `QmListBoxShouldStartEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）；反馈色 `Ui()->QmControlTheme().m_Selected`；悬浮描边 `ui_token::feedback::HOVER_BORDER`；行档 `ui_token::list::RowRadius/RowInsetX/ContainerPadding/PaddedRowsHeight/ROW_SPACING/GRID_SPACING`。`SetWheelStepScale` 只缩放该列表的滚轮位移，不改键盘 PageUp/Down 翻页行数、不改全局 `qm_ui_scroll_step`——高行网格（皮肤列表）用来把「每格两行」降为「每格一行」。`SetDeferredItemFeedback` 让调用方在 `DoNextItem` 之后用**卡片矩形**调 `DrawItemFeedback`（多列网格的格子矩形里含行距与行内退，按格子画反馈会比卡片大一圈）；`SetFillViewportHeight` 让容器**始终占满调用方给的矩形**：条目不足一屏、或最后一行只剩半行，都不收高度（收高度会让面板底部留一条没画到的空档，截图画廊两种情形都撞上过）。**卡片尺寸只由列宽决定**：`QmResolveGalleryRowHeight(CellWidth, CaptionHeight, PreviewAspect)` 按「预览图固定宽高比 + 说明行固定高」算行高，窗口变宽卡片等比变大；面板高度只决定这一屏放得下几行，**末行可以只露一截**（滚动列表的正常形态），超出的内容交给滚动条。禁止按可用高度反推或均分行高去「铺满面板」——那会把卡片拉伸变形，一屏反而只放得下两行（实机反馈「为啥面板只允许两行」）。多列网格的**格间距取 `GRID_SPACING`（12，一档真正的间距）**，不要沿用行胶囊那半档 `ROW_SPACING`（2.5）——卡片是独立视觉件，半档缝会让整片网格贴成一整块；卡片内的文件夹图标先定**墨迹高**（预览区高度的 34%，夹在 18~64）再按 `QmIconInkFontSize` 反算字号，不能拿字号上限当尺寸（旧实现卡 26，大卡片里图标又小又空）。
 - 禁止的反面写法：自绘行背景；给选中态再加一圈描边；把行距折进行高后 `DoAutoSpacing(0)`（组件已按行推行距）；容器内边距与 `PaddedRowsHeight` 不成对（组件会把留白兜底缩回 0）；行列表打开 `SetRowFeedbackBorder`（整行大的白框会把列表读成一排按钮，只有卡片形态才开）；行内并排动作图标自己写 `VSplitRight` 固定槽——走 `ui_widget::CIconActionStrip`（`UiIconActionStrip.h`），文字可用宽度取 `ReserveWidth()`（跟着图标缓动，配合细档缩字号才是连续的悬浮收缩；只有排版确实不能逐帧变宽时才用 `ReserveWidthTarget`），图标条按反馈矩形内缘排版（按整格右缘排会溢出悬浮背景）；并排图标同字号却不按墨迹归一（见 §3.12b）；多列卡片网格把选中/悬浮反馈画在**格子**上而不是卡片上（格子里含行距与行内退，底衬比卡片大一圈，实机看着就是"没对齐"）；卡片内部再套一层暗底板 + 第二层内边距（缩略图像被塞进小框里，卡片最多「卡面 + 内容 + 一行说明」三层）；多列网格沿用 `ROW_SPACING` 当格间距（2.5px 的缝让卡片贴成一整块）；卡片内图标写死字号或字号上限（应按墨迹高反算，否则大卡片里图标明显偏小）。
 
 #### 列表同步淡入（Synchronized list entry）
 
-- **定义**　容器按可见内容维护一条透明度轨道，列表行同步在最终位置淡入。服务器浏览器用这条轨道淡入服务器行，右栏整体向界面表面色轻微过渡。右栏页签原位替换内容。
-- **唯一实现**　`CQmSynchronizedListEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）通过 UI 帧时钟识别入场，从 `ui_token::motion::LIST_ENTRY_SYNCHRONIZED_INITIAL_ALPHA` 以缓出曲线恢复到常态。关闭档立即落位，减弱档取 `LIST_ENTRY_SYNCHRONIZED_FADE_REDUCED`（0.10 秒），完整档取 `LIST_ENTRY_SYNCHRONIZED_FADE`（0.12 秒）。列表取 `CListBox::DoStart` 的 `SynchronizedEntryAlpha`，工具箱取同帧进度。快速切页接续正在进行的淡入。F1 遮挡时读取现有透明度并登记显示帧。新轨道由交互趟启动，测量趟只读布局。
-- **禁止的反面写法**　按行号、卡片首次出现或虚拟化的可见起点另启动轨道；把淡入进度用于移动或裁剪内容；切页时叠加列表行入场和工具箱位移。
+- **定义**　整列共用一条透明度轨道，在最终位置同步淡入；不逐行错开、不位移。方向感由页面/TAB 级横滑承担，不在行级重造。服务器浏览器三层 TAB（主导航、右栏工具箱、筛选子页签）切页签时横滑内容区，服务器列表自身按通用淡入重放。
+- **唯一实现**　`CQmListEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）只承载生命周期（离页间隙启发或调用方 `RestartEntryAnimation()` 序号重放），整列透明度由无状态的 `QmListEntryFade` 按 `ui_token::motion::LIST_ENTRY_FADE`（完整档 0.20 秒）/ `LIST_ENTRY_FADE_REDUCED`（减弱档 0.10 秒，均为 ease-out）算出；关闭档立即落位。`CListBox` 在 `DoStart` 统一按此淡入，位置、裁剪、命中保持最终布局。浏览器主 TAB 横滑走 `browser_page_switch`（`PAGE_SLIDE`）、右栏走 `browser_toolbox_tab_switch`、筛选子页签走 `browser_filter_tab_switch`（均为 `TAB_SWITCH`），偏移按目标页/页签视觉顺序取向，过渡期在内容趟内挂起指针输入。设置页分类切换不做整页横滑（半透明卡片会露出壳层底色），卡片入场与内层列表序号重放淡入保持原样。好友列表不参与入场动画。
+- **禁止的反面写法**　按行号逐行错峰淡入或上浮（长列表底部迟到、刷新筛选后反复重播）；给单个列表另起一套入场计时；把淡入进度用于移动内容（横滑只能发生在页面/TAB 内容区一级）；TAB 切换瞬间替换无过渡，也不得在过渡期放行新按下。
 
 ### 3.12a 玩家皮肤预览与共享列表（tee preview and shared catalog）
 

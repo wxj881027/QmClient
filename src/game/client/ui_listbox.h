@@ -34,13 +34,6 @@ constexpr bool QmListBoxShouldScrollToSelectionAfterRenderGap(bool AutoScrollOnR
 	       RenderGap > std::max<int64_t>(1, Frequency) / 4;
 }
 
-inline CUIRect QmListBoxEntryAnimatedRect(const CUIRect &Rect, float OffsetY)
-{
-	CUIRect AnimatedRect = Rect;
-	AnimatedRect.y += OffsetY;
-	return AnimatedRect;
-}
-
 // 列表行的选中/悬停反馈复用一条轨道：旧行淡出、新行淡入，不逐行建节点。
 // 滚动期间直接 snap，避免滚动中的行索引与上一帧反馈错位。
 class CQmListRowFeedback
@@ -249,14 +242,8 @@ private:
 	int64_t m_LastDrawTime = 0;
 	float m_EntryAnimationElapsedSec;
 	CQmListEntryAnimation m_EntryAnimation;
-	std::optional<float> m_SynchronizedEntryAlpha;
 	// 当前行的入场透明度在下一行或 DoEnd 前恢复。
 	std::optional<CUiScopedControlAlphaScale> m_EntryAlphaScope;
-	// 行延迟基准：本帧首个发射行的绝对索引（SkipItems 后），滚动到中段
-	// 重放时错开也从头算起。
-	int m_EntryBaseItemIndex = 0;
-	bool m_EntryBaseIndexCaptured = false;
-	bool m_EntryAnimationFadeOnly = false;
 	float m_ItemSelectionInset = 0.0f;
 	// 滚轮步长倍率：只缩放这一个列表的滚轮位移，不动键盘 PageUp/Down 的翻页行数，
 	// 也不影响别的列表。行高特别大的网格（皮肤列表）用它把「每格两行」降下来。
@@ -327,10 +314,6 @@ public:
 	// 显式重放入场动画：页面切换回列表所在页时由调用方触发，
 	// 不依赖渲染间隙启发（列表被背景趟持续渲染时间隙永远不会出现）。
 	void RestartEntryAnimation() { m_EntryAnimation.Reset(); }
-	// 入场只淡入、不位移（默认关闭）。大面积卡片网格用：整卡位移读作"晃"
-	// （onetake：运动留给小元素，大 ground 保持稳定；opacity 领先位移），
-	// 行级小列表仍保留淡入+上浮的 wordRise。
-	void SetEntryAnimationFadeOnly(bool FadeOnly) { m_EntryAnimationFadeOnly = FadeOnly; }
 	// 选中/悬浮反馈内缩：网格卡片在格子内有半格间隙，反馈矩形须贴合卡片
 	// 而不是铺满格子；行列表保持 0。
 	void SetItemSelectionInset(float Inset) { m_ItemSelectionInset = Inset; }
@@ -411,8 +394,7 @@ public:
 	// 因此窗口高度、条目数变化时都是同一条速度，不会随帧率变快变慢。
 	float StepRowReserveRight(float Target);
 	void DoSpacing(float Spacing = 20.0f);
-	// 传入容器当前帧的透明度时，所有行原位使用同一入场值。
-	void DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect = nullptr, bool Background = true, int BackgroundCorners = IGraphics::CORNER_ALL, std::optional<float> SynchronizedEntryAlpha = std::nullopt);
+	void DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect = nullptr, bool Background = true, int BackgroundCorners = IGraphics::CORNER_ALL);
 	int ItemIndex() const { return m_ListBoxItemIndex; }
 	int ItemsPerRow() const { return m_ListBoxItemsPerRow; }
 	float RowHeight() const { return m_ListBoxRowHeight; }

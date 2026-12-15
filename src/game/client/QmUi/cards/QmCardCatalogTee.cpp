@@ -1207,7 +1207,7 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 	const int MotionLevel = g_Config.m_QmUiMotionLevel;
 	if(RandomReveal.Update(*pUseCustomColor != 0, GameClient()->UiRuntimeV2()->FrameDt(), MotionLevel))
 	{
-		const CUiScopedControlAlphaScale Fade(Ui(), RandomReveal.Visual(MotionLevel).m_Fade);
+		const CUiScopedControlAlphaScale Fade(Ui(), RandomReveal.Fade(MotionLevel));
 		const bool Randomize = ui_widget::DoIconButton(TabBarUiContext(), &s_RandomColors, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE,
 			0, Layout.m_RandomColors, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, *pUseCustomColor != 0);
 		if(Randomize)

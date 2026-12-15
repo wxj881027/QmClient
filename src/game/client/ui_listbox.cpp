@@ -51,9 +51,7 @@ void CListBox::Reset()
 	m_InitialScrollPending = true;
 	m_EntryAnimationElapsedSec = -1.0f;
 	m_EntryAnimation.Reset();
-	m_SynchronizedEntryAlpha.reset();
 	m_EntryAlphaScope.reset();
-	m_EntryBaseIndexCaptured = false;
 	m_BackgroundCorners = IGraphics::CORNER_ALL;
 	// 非胶囊列表的默认选中/悬浮与胶囊行同源：选中 = 主题选中色（与下拉弹层一致），
 	// 悬浮 = 同一份主题选中色（列表反馈只看强调色，不再有白色硬编码的第二档）。
@@ -209,7 +207,7 @@ void CListBox::DoSpacing(float Spacing)
 	m_ListBoxView = View;
 }
 
-void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect, bool Background, int BackgroundCorners, std::optional<float> SynchronizedEntryAlpha)
+void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect, bool Background, int BackgroundCorners)
 {
 	CUIRect View;
 	if(pRect)
@@ -330,15 +328,13 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 		   m_AutoScrollSelectionOnReentry, m_LastDrawTime != 0, Now - m_LastDrawTime, Frequency, SelectedIndex))
 		m_ListBoxUpdateScroll = true;
 	m_LastDrawTime = Now;
-	m_SynchronizedEntryAlpha = SynchronizedEntryAlpha;
-	const bool EntryAnimationEnabled = !m_SynchronizedEntryAlpha.has_value() && g_Config.m_QmUiMotionLevel > 0;
+	const bool EntryAnimationEnabled = g_Config.m_QmUiMotionLevel > 0;
 	// F1 后台仍显示同一列表；只有纯测量不参与可见动画生命周期。
 	const EQmListEntryRenderPass AnimationPass = Ui()->MeasurementOnly()  ? EQmListEntryRenderPass::MEASUREMENT :
 						     Ui()->BackgroundRender() ? EQmListEntryRenderPass::BACKGROUND :
 										EQmListEntryRenderPass::INTERACTIVE;
 	m_EntryAnimationElapsedSec = m_EntryAnimation.Resolve(Now, Frequency, EntryAnimationEnabled, g_Config.m_QmUiMotionLevel, AnimationPass);
 	m_EntryAlphaScope.reset();
-	m_EntryBaseIndexCaptured = false;
 	if(QmListBoxShouldScrollToInitialSelection(m_InitialScrollPending, SelectedIndex))
 	{
 		m_ListBoxUpdateScroll = true;
@@ -511,23 +507,11 @@ void CListBox::QmRestoreEntryScope()
 
 void CListBox::ApplyEntryAnimation(CUIRect &Rect)
 {
-	if(m_SynchronizedEntryAlpha.has_value())
-	{
-		if(*m_SynchronizedEntryAlpha < 1.0f)
-			m_EntryAlphaScope.emplace(Ui(), *m_SynchronizedEntryAlpha);
-		return;
-	}
-
-	if(!m_EntryBaseIndexCaptured)
-	{
-		m_EntryBaseItemIndex = m_ListBoxItemIndex;
-		m_EntryBaseIndexCaptured = true;
-	}
-	const int RowIndex = (m_ListBoxItemIndex - m_EntryBaseItemIndex) / std::max(1, m_ListBoxItemsPerRow);
-	const SQmListEntryVisual EntryVisual = QmListEntryVisual(m_EntryAnimationElapsedSec, RowIndex, g_Config.m_QmUiMotionLevel);
-	if(EntryVisual.m_Fade < 0.999f)
-		m_EntryAlphaScope.emplace(Ui(), EntryVisual.m_Fade);
-	Rect = QmListBoxEntryAnimatedRect(Rect, m_EntryAnimationFadeOnly ? 0.0f : EntryVisual.m_OffsetY);
+	// 整列同步淡入：所有行共用同一透明度，位置保持最终布局（不位移、命中不漂移）。
+	(void)Rect;
+	const float Fade = QmListEntryFade(m_EntryAnimationElapsedSec, g_Config.m_QmUiMotionLevel);
+	if(Fade < 0.999f)
+		m_EntryAlphaScope.emplace(Ui(), Fade);
 }
 
 CListboxItem CListBox::DoNextItem(const void *pId, bool Selected, float CornerRadius, vec2 Offset, float TrailingActionSize)
@@ -600,7 +584,7 @@ void CListBox::DrawItemFeedback(int Index, const CUIRect &Rect, float CornerRadi
 	// token 在不同页面显示成两档——实机反馈「悬浮色不一致、更浅」）。行内容本身也不受
 	// 该作用域影响，所以这里不做任何补偿才是唯一口径。
 	// 但行级入场淡入与弹窗显隐（ControlAlphaScale）必须同步作用到反馈底板，
-	// 避免逐行淡入时选中/悬浮底板先于行文字一步满不透明度闪现。
+	// 避免入场淡入时选中/悬浮底板先于行文字一步满不透明度闪现。
 	const float EntryAlpha = Ui()->ControlAlphaScale();
 	const float SelectionAlpha = m_SelectedFeedback.Alpha(Index) * EntryAlpha;
 	if(SelectionAlpha > 0.001f)
