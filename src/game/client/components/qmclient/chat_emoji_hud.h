@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_EMOJI_HUD_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_EMOJI_HUD_H
 
+#include "chat_command_usage.h"
 #include "chat_emoji.h"
 
 #include <base/str.h>
@@ -16,8 +17,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -499,59 +502,195 @@ public:
 		const char *m_pEmoji;
 	};
 
-	// 每个词和表情只出现一次。直接插入 Unicode 表情，中文两侧无需为短码补空格。
+	// 同义词共用表情，同词多候选按词表先后决定初始顺序。
 	static constexpr SEntry ms_aEntries[] = {
 		{"笑死", "😂"},
+		{"笑死了", "😂"},
+		{"笑死我了", "😂"},
+		{"笑哭", "😂"},
+		{"哈哈哈", "😂"},
+		{"哈哈哈哈", "😂"},
+		{"哈哈", "😂"},
+		{"笑不活了", "😂"},
 		{"爆笑", "🤣"},
+		{"笑死", "🤣"},
+		{"笑死了", "🤣"},
+		{"笑喷了", "🤣"},
+		{"哈哈哈", "🤣"},
+		{"笑疯了", "🤣"},
+		{"笑抽了", "🤣"},
 		{"大哭", "😭"},
+		{"哭了", "😭"},
+		{"呜呜", "😭"},
+		{"呜呜呜", "😭"},
+		{"泪目", "😭"},
 		{"伤心", "😢"},
+		{"难过", "😢"},
+		{"哭了", "😢"},
+		{"委屈", "😢"},
+		{"泪目", "😢"},
 		{"生气", "😡"},
+		{"愤怒", "😡"},
+		{"气死了", "😡"},
+		{"火大", "😡"},
 		{"骂人", "🤬"},
+		{"气炸了", "🤬"},
+		{"暴怒", "🤬"},
 		{"不爽", "😠"},
+		{"不高兴", "😠"},
+		{"烦死了", "😠"},
 		{"尴尬", "😅"},
+		{"汗颜", "😅"},
+		{"苦笑", "😅"},
 		{"呵呵", "🙃"},
+		{"倒脸", "🙃"},
+		{"无语", "🙃"},
 		{"震惊", "😱"},
+		{"吓死了", "😱"},
+		{"尖叫", "😱"},
 		{"害怕", "😨"},
+		{"好怕", "😨"},
+		{"慌了", "😨"},
 		{"害羞", "😳"},
+		{"脸红", "😳"},
+		{"尴尬", "😳"},
 		{"求求", "🥺"},
+		{"拜托", "🥺"},
+		{"委屈", "🥺"},
+		{"可怜", "🥺"},
 		{"帅气", "😎"},
+		{"好帅", "😎"},
+		{"酷炫", "😎"},
+		{"太酷了", "😎"},
 		{"思考", "🤔"},
+		{"想想", "🤔"},
+		{"疑惑", "🤔"},
+		{"琢磨", "🤔"},
 		{"睡觉", "😴"},
+		{"困了", "😴"},
+		{"晚安", "😴"},
+		{"好困", "😴"},
 		{"恶心", "🤮"},
+		{"吐了", "🤮"},
+		{"呕吐", "🤮"},
 		{"炸裂", "🤯"},
+		{"震惊", "🤯"},
+		{"头炸了", "🤯"},
 		{"沉默", "😶"},
+		{"无语", "😶"},
+		{"无话可说", "😶"},
 		{"小丑", "🤡"},
+		{"丑角", "🤡"},
+		{"小丑竟是我", "🤡"},
 		{"演员", "🎭"},
+		{"演戏", "🎭"},
+		{"戏精", "🎭"},
 		{"寄了", "💀"},
+		{"完蛋了", "💀"},
+		{"死了", "💀"},
+		{"没了", "💀"},
 		{"幽灵", "👻"},
+		{"鬼魂", "👻"},
+		{"小鬼", "👻"},
 		{"问号", "❓"},
+		{"疑问", "❓"},
+		{"什么情况", "❓"},
 		{"警告", "❗"},
+		{"感叹号", "❗"},
+		{"注意", "❗"},
 		{"红温", "💢"},
+		{"气炸了", "💢"},
+		{"火大", "💢"},
 		{"流汗", "💦"},
+		{"流汗", "😅"},
+		{"汗水", "💦"},
+		{"水滴", "💦"},
 		{"起飞", "🔥"},
+		{"太燃了", "🔥"},
+		{"着火了", "🔥"},
+		{"火焰", "🔥"},
 		{"粪图", "💩"},
+		{"便便", "💩"},
+		{"狗屎", "💩"},
 		{"龟速", "🐢"},
+		{"乌龟", "🐢"},
+		{"小乌龟", "🐢"},
 		{"猪头", "🐖"},
+		{"小猪", "🐖"},
+		{"猪猪", "🐖"},
 		{"狗头", "🐶"},
+		{"狗狗", "🐶"},
+		{"小狗", "🐶"},
 		{"猫猫", "🐱"},
+		{"小猫", "🐱"},
+		{"猫咪", "🐱"},
 		{"脑子", "🧠"},
+		{"大脑", "🧠"},
+		{"动脑", "🧠"},
 		{"围观", "👀"},
+		{"看看", "👀"},
+		{"偷看", "👀"},
+		{"吃瓜", "👀"},
 		{"快跑", "🏃"},
+		{"跑了", "🏃"},
+		{"溜了", "🏃"},
 		{"炸了", "💣"},
+		{"炸弹", "💣"},
+		{"爆炸", "💣"},
 		{"厉害", "👍"},
+		{"真棒", "👍"},
+		{"点赞", "👍"},
+		{"牛逼", "👍"},
+		{"太强了", "👍"},
+		{"赞了", "👍"},
 		{"差评", "👎"},
+		{"不行", "👎"},
+		{"不太行", "👎"},
 		{"鼓掌", "👏"},
+		{"拍手", "👏"},
+		{"厉害", "👏"},
+		{"真棒", "👏"},
 		{"谢谢", "🙏"},
+		{"多谢", "🙏"},
+		{"感谢", "🙏"},
+		{"拜托", "🙏"},
+		{"求求", "🙏"},
 		{"握手", "🤝"},
+		{"合作", "🤝"},
+		{"合作愉快", "🤝"},
 		{"没问题", "👌"},
+		{"当然可以", "👌"},
+		{"好的", "👌"},
+		{"收到", "👌"},
 		{"再见", "👋"},
+		{"拜拜", "👋"},
+		{"回见", "👋"},
+		{"溜了", "👋"},
 		{"爱心", "❤️"},
+		{"喜欢", "❤️"},
+		{"爱你", "❤️"},
+		{"比心", "❤️"},
 		{"心碎", "💔"},
+		{"伤心", "💔"},
+		{"破防了", "💔"},
 		{"破纪录", "🎉"},
+		{"恭喜", "🎉"},
+		{"庆祝", "🎉"},
+		{"通关了", "🎉"},
 		{"纪录", "🏆"},
+		{"冠军", "🏆"},
+		{"奖杯", "🏆"},
+		{"创纪录", "🏆"},
 		{"吃饭", "🍚"},
+		{"干饭", "🍚"},
+		{"米饭", "🍚"},
+		{"开饭", "🍚"},
 		{"喝茶", "☕"},
+		{"咖啡", "☕"},
+		{"喝咖啡", "☕"},
+		{"下午茶", "☕"},
 	};
+	static_assert(std::size(ms_aEntries) <= CQmChatUsage::CAPACITY);
 
 	static const SEntry *Match(std::string_view Text, size_t Cursor)
 	{
@@ -575,8 +714,37 @@ public:
 	}
 
 private:
-	const SEntry *m_pShown = nullptr;
+	struct SChoice
+	{
+		const SEntry *m_pEntry;
+		SQmChatCommandUsage m_Usage;
+	};
+
+	static constexpr const char *USAGE_FILE = "qmclient/state/chat_inline_emoji_usage.txt";
+	CQmChatUsage m_Usage;
+	bool m_Dirty = false;
+	std::vector<SChoice> m_vChoices;
+	size_t m_Selected = 0;
 	float m_Alpha = 0.0f;
+
+	static std::string UsageKey(const SEntry &Entry)
+	{
+		// 只保存词表中的词和表情，调整词表顺序不影响原有偏好。
+		return std::string(Entry.m_Word) + "=" + Entry.m_pEmoji;
+	}
+
+	void SelectWord(std::string_view Word)
+	{
+		Hide();
+		for(const auto &Entry : ms_aEntries)
+			if(Entry.m_Word == Word)
+				m_vChoices.push_back({&Entry, m_Usage.Lookup(UsageKey(Entry))});
+		std::sort(m_vChoices.begin(), m_vChoices.end(), [](const SChoice &A, const SChoice &B) {
+			const auto Left = std::tie(A.m_Usage.m_UsageCount, A.m_Usage.m_LastUsedSeq);
+			const auto Right = std::tie(B.m_Usage.m_UsageCount, B.m_Usage.m_LastUsedSeq);
+			return Left != Right ? Left > Right : A.m_pEntry < B.m_pEntry;
+		});
+	}
 
 	static const SEntry *Candidate(const CLineInput &Line, const IInput &Input, bool Available)
 	{
@@ -586,8 +754,29 @@ private:
 	}
 
 public:
-	void Hide() { m_pShown = nullptr; }
-	const SEntry *Shown() const { return m_pShown; }
+	void LoadUsage(IStorage &Storage)
+	{
+		Hide();
+		m_Usage.Load(Storage, USAGE_FILE);
+	}
+
+	bool SaveUsage(IStorage &Storage)
+	{
+		if(m_Dirty && !m_Usage.Save(Storage, USAGE_FILE))
+			return false;
+		m_Dirty = false;
+		return true;
+	}
+
+	void Hide()
+	{
+		m_vChoices.clear();
+		m_Selected = 0;
+	}
+
+	const SEntry *Shown() const { return m_vChoices.empty() ? nullptr : m_vChoices[m_Selected].m_pEntry; }
+	size_t ChoiceCount() const { return m_vChoices.size(); }
+	size_t SelectedIndex() const { return m_Selected; }
 	float Alpha() const { return m_Alpha; }
 
 	void Update(const CLineInput &Line, const IInput &Input, bool Available, CUiV2AnimationRuntime &Anim)
@@ -599,9 +788,9 @@ public:
 			return;
 		}
 		const auto Node = BuildUiAnimNodeKey(MakeUiScopeHash("chat_inline_emoji"), reinterpret_cast<uintptr_t>(this));
-		if(pNext != m_pShown)
+		if(!Shown() || Shown()->m_Word != pNext->m_Word)
 		{
-			m_pShown = pNext;
+			SelectWord(pNext->m_Word);
 			Anim.SetValue(Node, EUiAnimProperty::ALPHA, ui_token::chat::inline_emoji::INITIAL_ALPHA);
 		}
 		m_Alpha = Anim.ResolveTargetValue(Node, EUiAnimProperty::ALPHA, 1.0f, ui_token::motion::LIST_ENTRY_FADE);
@@ -609,20 +798,32 @@ public:
 
 	bool TryAccept(const IInput::CEvent &Event, CLineInput &Line, const IInput &Input, bool Available)
 	{
-		if(!m_pShown || Event.m_Key != KEY_TAB || !(Event.m_Flags & IInput::FLAG_PRESS) ||
-			Input.ShiftIsPressed() || Input.ModifierIsPressed() || Input.AltIsPressed())
+		const SEntry *pEntry = Shown();
+		if(!pEntry || Event.m_Key != KEY_TAB || !(Event.m_Flags & IInput::FLAG_PRESS) ||
+			Input.ModifierIsPressed() || Input.AltIsPressed())
 			return false;
 
 		// 同一帧内草稿、光标和输入归属都可能变化，不沿用绘制时的替换范围。
-		const SEntry *pEntry = Candidate(Line, Input, Available);
-		const bool Accept = pEntry && pEntry == m_pShown;
-		Hide();
-		if(!Accept)
+		const SEntry *pCurrent = Candidate(Line, Input, Available);
+		if(!pCurrent || pCurrent->m_Word != pEntry->m_Word)
+		{
+			Hide();
 			return false;
+		}
+		if(Input.ShiftIsPressed())
+		{
+			if(ChoiceCount() < 2)
+				return false;
+			m_Selected = (m_Selected + 1) % ChoiceCount();
+			return true;
+		}
 
 		const size_t Cursor = Line.GetCursorOffset();
 		Line.RecordUndoSnapshot();
 		Line.SetRange(pEntry->m_pEmoji, Cursor - pEntry->m_Word.size(), Cursor);
+		if(m_Usage.RecordKey(UsageKey(*pEntry)))
+			m_Dirty = true;
+		Hide();
 		return true;
 	}
 };

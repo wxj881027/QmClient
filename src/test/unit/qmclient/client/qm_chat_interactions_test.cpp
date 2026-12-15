@@ -8,6 +8,7 @@
 #include <game/client/components/qmclient/axiom_auto_login.h>
 #include <game/client/components/qmclient/chat_command_preview.h>
 #include <game/client/components/qmclient/chat_input_layout.h>
+#include <game/client/components/qmclient/chat_line_target.h>
 #include <game/client/components/qmclient/chat_scrollbar.h>
 #include <game/client/components/qmclient/chat_translate_button.h>
 #include <game/client/components/qmclient/chat_whisper_targets.h>
@@ -1153,6 +1154,45 @@ TEST(QmChatWhisperTargets, BuildWhisperCommandKeepsQuotedNameAndMessage)
 	EXPECT_FALSE(CChat::BuildWhisperCommand(aCommand, sizeof(aCommand), "alice", nullptr));
 }
 
+TEST(QmChatLineTarget, UsesThePlayerFromServerPresenceAndRenameMessages)
+{
+	using qm_chat_line_target::ServerPlayer;
+	EXPECT_EQ(ServerPlayer(-1, 0, "*** '溪溪shayo' has left the game"), "溪溪shayo");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'O'Brien' has left the game (Timeout)"), "O'Brien");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'小明' 离开了游戏（连接超时）"), "小明");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'two words' entered and joined the game"), "two words");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'Alice' changed name to 'Anne'"), "Anne");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'Alice' joined the spectators"), "Alice");
+	EXPECT_EQ(ServerPlayer(-1, 0, "'小明' 加入了 game"), "小明");
+	EXPECT_TRUE(ServerPlayer(-1, 0, "'Alice' joined the spectators again").empty());
+	EXPECT_TRUE(ServerPlayer(2, 0, "'Alice' has left the game").empty());
+	EXPECT_TRUE(ServerPlayer(-2, 0, "'Alice' has left the game").empty());
+	EXPECT_TRUE(ServerPlayer(-1, 1, "'Alice' has left the game").empty());
+	EXPECT_TRUE(ServerPlayer(-1, 0, "'Alice' has left the game soon").empty());
+	EXPECT_TRUE(ServerPlayer(-1, 0, "Vote for 'Alice'").empty());
+}
+
+TEST(QmChatLineTarget, RequiresAnExactActiveNameAndDoesNotReuseAnotherPlayersSlot)
+{
+	std::array<std::string_view, 4> aNames{"Alice", "Alice2", "", ""};
+	const auto Resolve = [&](int Sender, std::string_view Name) {
+		return qm_chat_line_target::Resolve(Sender, Name, (int)aNames.size(), [&](int Id) { return aNames.at(Id); });
+	};
+	EXPECT_EQ(Resolve(-1, "Alice"), 0);
+	EXPECT_EQ(Resolve(0, "Alice"), 0);
+	aNames[0] = "Bob";
+	EXPECT_EQ(Resolve(0, "Alice"), -1);
+	EXPECT_EQ(Resolve(-1, "Alice"), -1);
+	aNames[2] = "Alice";
+	EXPECT_EQ(Resolve(-1, "Alice"), 2);
+	EXPECT_EQ(Resolve(0, "Alice"), -1);
+	aNames[3] = "Alice";
+	EXPECT_EQ(Resolve(-1, "Alice"), -1);
+	EXPECT_EQ(Resolve(-1, ""), -1);
+	EXPECT_EQ(Resolve(-2, "Bob"), -1);
+	EXPECT_EQ(Resolve(4, "Bob"), -1);
+}
+
 TEST(QmChatLineMenuLayout, AllActionsFitInsidePopupWithBottomPadding)
 {
 	const CUIRect Menu = qm_chat_line_menu::PopupRect({50.0f, 80.0f}, {0.0f, 0.0f, 800.0f, 600.0f});
@@ -1160,7 +1200,7 @@ TEST(QmChatLineMenuLayout, AllActionsFitInsidePopupWithBottomPadding)
 	Menu.Margin(qm_chat_line_menu::CONTENT_INSET, &Content);
 	const auto Layout = qm_chat_line_menu::LayoutContent(Content);
 
-	ASSERT_EQ(Layout.m_aButtons.size(), 7u);
+	ASSERT_EQ(Layout.m_aButtons.size(), 8u);
 	EXPECT_FLOAT_EQ(Layout.m_Header.y, Content.y);
 	EXPECT_GE(Layout.m_HeaderDivider.y, Layout.m_Header.y + Layout.m_Header.h);
 	float PreviousBottom = Layout.m_HeaderDivider.y + Layout.m_HeaderDivider.h;

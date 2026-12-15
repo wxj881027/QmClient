@@ -198,6 +198,7 @@ private:
 		bool m_Whisper;
 		int m_NameColor;
 		char m_aName[MAX_CLIENTS * (MAX_NAME_LENGTH + 1)];
+		char m_aWhisperPeer[MAX_NAME_LENGTH] = "";
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
 		bool m_LocalTitleAuthor = false;
@@ -513,11 +514,11 @@ private:
 		char m_aPlayerName[MAX_NAME_LENGTH] = "";
 		char m_aText[MAX_LINE_LENGTH] = "";
 		bool m_PlayerLine = false;
-		bool m_LocalPlayer = false;
 
 		CButtonContainer m_CopyButton;
 		CButtonContainer m_AddOneButton;
 		CButtonContainer m_ReplyButton;
+		CButtonContainer m_WhisperButton;
 		CButtonContainer m_SpectateButton;
 		CButtonContainer m_MutePlayerButton;
 		CButtonContainer m_AddBlockedWordButton;
@@ -764,6 +765,7 @@ public:
 	void CloseChatTargetMenu();
 	static CUi::EPopupMenuFunctionResult PopupChatTargetMenu(void *pContext, CUIRect View, bool Active);
 	void AddTextToBlockWords(const char *pText);
+	int ChatLinePlayerId(const CChatLinePopupContext &Context) const;
 	void ReplyToChatLine(const CChatLinePopupContext &Context);
 	void RepeatChatLine(const CChatLinePopupContext &Context);
 	void SpectateChatLine(const CChatLinePopupContext &Context);

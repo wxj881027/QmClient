@@ -585,6 +585,80 @@ TEST(Skins, SkinDataPreparationUsesOutlineMetricsWhenFillIsEmpty)
 	Image.Free();
 }
 
+TEST(QmSkinQueue, RosterChangesDoNotRestartOrStarveRotation)
+{
+	using namespace std::chrono_literals;
+	using EAction = CQmSkinQueueRotation::EAction;
+	CQmSkinQueueRotation Rotation;
+	int Index = 1;
+	EXPECT_EQ(Rotation.Advance(0ms, true, 600, 3, Index, true), EAction::RANDOM_START);
+	EXPECT_EQ(Rotation.Advance(200ms, true, 600, 4, Index, true), EAction::NONE);
+	Rotation.RequestApply();
+	EXPECT_EQ(Rotation.Advance(400ms, true, 600, 2, Index, true), EAction::APPLY);
+	EXPECT_EQ(Rotation.Advance(599ms, true, 600, 3, Index, true), EAction::NONE);
+	EXPECT_EQ(Rotation.Advance(600ms, true, 600, 4, Index, true), EAction::APPLY);
+	EXPECT_EQ(Index, 2);
+}
+
+TEST(QmSkinQueue, ZeroIntervalDoesNotAccumulateOrAdvanceAfterResuming)
+{
+	using namespace std::chrono_literals;
+	using EAction = CQmSkinQueueRotation::EAction;
+	CQmSkinQueueRotation Rotation;
+	int Index = 0;
+	Rotation.Advance(0ms, true, 600, 5, Index, false);
+	Rotation.Advance(500ms, true, 600, 5, Index, false);
+	EXPECT_EQ(Rotation.Advance(550ms, true, 0, 5, Index, false), EAction::NONE);
+	EXPECT_EQ(Rotation.Advance(30s, true, 0, 5, Index, false), EAction::NONE);
+	EXPECT_EQ(Rotation.Advance(40s, true, 600, 5, Index, false), EAction::NONE);
+	EXPECT_EQ(Rotation.Advance(40599ms, true, 600, 5, Index, false), EAction::NONE);
+	EXPECT_EQ(Index, 0);
+	EXPECT_EQ(Rotation.Advance(40600ms, true, 600, 5, Index, false), EAction::APPLY);
+	EXPECT_EQ(Index, 1);
+}
+
+TEST(QmSkinQueue, ManualSelectionGetsAFullIntervalAndLateFramesApplyOnlyTheFinalStep)
+{
+	using namespace std::chrono_literals;
+	using EAction = CQmSkinQueueRotation::EAction;
+	CQmSkinQueueRotation Rotation;
+	int Index = 1;
+	Rotation.Advance(0ms, true, 600, 4, Index, true);
+	Rotation.Selected(590ms, 600);
+	EXPECT_EQ(Rotation.Advance(1189ms, true, 600, 4, Index, true), EAction::NONE);
+	EXPECT_EQ(Rotation.Advance(3800ms, true, 600, 4, Index, true), EAction::APPLY);
+	EXPECT_EQ(Index, 2);
+	EXPECT_EQ(Rotation.Advance(3800ms, true, 600, 4, Index, true), EAction::NONE);
+	EXPECT_EQ(Rotation.Advance(4190ms, true, 600, 4, Index, true), EAction::APPLY);
+	EXPECT_EQ(Index, 3);
+}
+
+TEST(QmSkinQueue, EachConnectionRestartsOnlyAfterItsOwnStopOrEmptyQueue)
+{
+	using namespace std::chrono_literals;
+	using EAction = CQmSkinQueueRotation::EAction;
+	CQmSkinQueueRotation Player, Dummy;
+	int PlayerIndex = 2, DummyIndex = 0;
+	EXPECT_EQ(Player.Advance(0ms, true, 600, 3, PlayerIndex, false), EAction::APPLY);
+	EXPECT_EQ(Dummy.Advance(0ms, true, 600, 3, DummyIndex, true), EAction::RANDOM_START);
+	Dummy.RequestApply();
+	EXPECT_EQ(Dummy.Advance(400ms, false, 600, 3, DummyIndex, true), EAction::NONE);
+	EXPECT_EQ(Player.Advance(600ms, true, 600, 3, PlayerIndex, false), EAction::APPLY);
+	EXPECT_EQ(PlayerIndex, 0);
+	EXPECT_EQ(Dummy.Advance(600ms, true, 0, 3, DummyIndex, true), EAction::RANDOM_START);
+	EXPECT_EQ(Dummy.Advance(900ms, true, 0, 0, DummyIndex, true), EAction::NONE);
+	EXPECT_EQ(Dummy.Advance(1200ms, true, 0, 2, DummyIndex, true), EAction::RANDOM_START);
+	EXPECT_EQ(DummyIndex, 0);
+}
+
+TEST(QmSkinQueue, RestoringASharedPresetDoesNotTruncateItToTheManualAdditionLimit)
+{
+	EXPECT_EQ(CSkins::SkinQueueCapacity(20, true), 1024);
+	EXPECT_EQ(CSkins::SkinQueueCapacity(20, false), 20);
+	EXPECT_EQ(CSkins::SkinQueueCapacity(0, false), 0);
+	EXPECT_EQ(CSkins::SkinQueueCapacity(2000, false), 1024);
+}
+
 TEST(Skins, SkinQueueEntrySixupDataParticipatesInEquality)
 {
 	CSkins::CSkinQueueEntry Base;

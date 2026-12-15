@@ -319,10 +319,13 @@ namespace
 		return Selected == TargetPreset;
 	}
 
-	void QmShowSkinQueuePresetEditError(CUi *pUi)
+	void QmShowSkinQueuePresetEditError(CUi *pUi, int QueueLimit = -1)
 	{
 		static CUi::SMessagePopupContext s_PresetEditError;
-		str_copy(s_PresetEditError.m_aMessage, Localize("Preset limit reached"));
+		if(QueueLimit >= 0)
+			str_format(s_PresetEditError.m_aMessage, sizeof(s_PresetEditError.m_aMessage), "%s (%d)", Localize("Skin queue max length"), QueueLimit);
+		else
+			str_copy(s_PresetEditError.m_aMessage, Localize("Preset limit reached"));
 		s_PresetEditError.ErrorColor();
 		pUi->ShowPopupMessage(0.0f, 0.0f, &s_PresetEditError);
 	}
@@ -1973,13 +1976,22 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				if(DoButtonSkinQueue(&RowIds.m_Queue, &RowIds.m_ListItem, InSkinQueue, false, &aActionRects[0]))
 				{
 					CommitSettingsTeeSkinEdits();
-					if(QmEnsureSelectedSkinQueuePresetIsEditable(GameClient()->m_Skins, QueueDummy))
+					const int Limit = CSkins::SkinQueueCapacity(QueueDummy ? g_Config.m_QmDummySkinQueueLength : g_Config.m_QmSkinQueueLength, false);
+					const int Selected = gs_TeeSettingsPageState.m_aSelectedQueuePreset[QueueDummy];
+					const auto &Presets = GameClient()->m_Skins.SkinQueuePresets(QueueDummy);
+					const bool Preview = Selected >= 0 && (size_t)Selected < Presets.size() && Selected != GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
+					const auto &Queue = Preview ? Presets[Selected].m_Queue : GameClient()->m_Skins.SkinQueue(QueueDummy);
+					if(!InSkinQueue && (int)Queue.size() >= Limit)
+						QmShowSkinQueuePresetEditError(Ui(), Limit);
+					else if(QmEnsureSelectedSkinQueuePresetIsEditable(GameClient()->m_Skins, QueueDummy))
 					{
 						const bool Changed = InSkinQueue ?
 									     GameClient()->m_Skins.RemoveActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy) :
 									     GameClient()->m_Skins.AddActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
 						if(Changed)
 							gs_TeeSettingsPageState.m_aSelectedQueuePreset[QueueDummy] = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
+						else if(!InSkinQueue && (int)GameClient()->m_Skins.SkinQueue(QueueDummy).size() >= Limit)
+							QmShowSkinQueuePresetEditError(Ui(), Limit);
 					}
 					else
 					{
@@ -3035,13 +3047,17 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	static CButtonContainer s_TeeShuffleSkinQueueButton;
 	const bool CanShuffleQueue = SkinQueue.size() > 1;
 	if(!PreviewPreset && Ui()->DoButton_QmIcon(&s_TeeShuffleSkinQueueButton, EQmIcon::ARROWS_LEFT_RIGHT, FONT_ICON_ARROWS_LEFT_RIGHT, CanShuffleQueue ? 0 : -1, &QueueShuffleRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanShuffleQueue)
+	{
 		GameClient()->m_Skins.ShuffleSkinQueue(QueueDummy);
+		SelectedPresetIndex = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
+	}
 	if(!PreviewPreset)
 		GameClient()->m_Tooltips.DoToolTip(&s_TeeShuffleSkinQueueButton, &QueueShuffleRect, Localize("Shuffle skin queue"));
 	static CButtonContainer s_TeeClearCurrentSkinQueueButton;
 	if(!PreviewPreset && Ui()->DoButton_QmIcon(&s_TeeClearCurrentSkinQueueButton, EQmIcon::TRASH, FONT_ICON_TRASH, 0, &ClearQueueRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
 	{
 		GameClient()->m_Skins.ClearSkinQueue(QueueDummy);
+		SelectedPresetIndex = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
 	}
 	if(!PreviewPreset)
 		GameClient()->m_Tooltips.DoToolTip(&s_TeeClearCurrentSkinQueueButton, &ClearQueueRect, Localize("Clear current queue"));
@@ -3231,6 +3247,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			if(s_QueueDragging && DragTarget >= 0 && DragTarget != s_QueueDragIndex)
 			{
 				GameClient()->m_Skins.MoveActiveSkinQueueItem((size_t)s_QueueDragIndex, (size_t)DragTarget, QueueDummy);
+				SelectedPresetIndex = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
 			}
 			else if(!s_QueueDragging)
 			{
@@ -3243,6 +3260,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		if(RemoveIndex >= 0 && RemoveIndex < (int)SkinQueue.size())
 		{
 			GameClient()->m_Skins.RemoveActiveSkinQueue(SkinQueue[RemoveIndex], QueueDummy);
+			SelectedPresetIndex = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
 			s_QueueDragIndex = -1;
 			s_QueueDragging = false;
 		}

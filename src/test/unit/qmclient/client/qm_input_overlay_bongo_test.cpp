@@ -1,3 +1,5 @@
+#include <engine/shared/config.h>
+
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/qmclient/input_overlay.h>
 #include <game/client/components/qmclient/input_overlay_bongo.h>
@@ -17,6 +19,39 @@ namespace
 		}
 		return std::size(s_aKeycaps);
 	}
+}
+
+TEST(QmBongoTee, MenuFadeReversesFromCurrentOpacityAndStopsWhenMotionIsDisabled)
+{
+	struct SMotionScope
+	{
+		int m_Level = g_Config.m_QmUiMotionLevel;
+		~SMotionScope() { g_Config.m_QmUiMotionLevel = m_Level; }
+	} Restore;
+	g_Config.m_QmUiMotionLevel = 2;
+	CUiV2AnimationRuntime Runtime;
+	const auto Opacity = [&](bool Open, bool Closing = false) { return MenuOpacity(Runtime, &Runtime, Open, Closing); };
+	EXPECT_FLOAT_EQ(Opacity(false), 1.0f);
+	EXPECT_FLOAT_EQ(Opacity(true), 1.0f);
+	Runtime.Advance(0.05f);
+	const float Leaving = Opacity(true);
+	EXPECT_LT(Leaving, 1.0f);
+	EXPECT_GT(Leaving, 0.0f);
+	EXPECT_FLOAT_EQ(Opacity(true, true), Leaving);
+	Runtime.Advance(0.05f);
+	EXPECT_GT(Opacity(false), Leaving);
+	Opacity(true);
+	for(int i = 0; i < 30; ++i)
+		Runtime.Advance(0.02f);
+	EXPECT_FLOAT_EQ(Opacity(true), 0.0f);
+	Opacity(false);
+	Runtime.Advance(0.05f);
+	EXPECT_GT(Opacity(false), 0.0f);
+	EXPECT_LT(Opacity(false), 1.0f);
+	g_Config.m_QmUiMotionLevel = 0;
+	EXPECT_FLOAT_EQ(Opacity(false), 1.0f);
+	EXPECT_FLOAT_EQ(Opacity(true), 0.0f);
+	EXPECT_EQ(Runtime.ActiveTrackCount(), 0);
 }
 
 TEST(QmBongoTee, ClearingFixedSkinRestoresTheLiveTeeAndFallsBackWhenNoPlayerExists)

@@ -31,7 +31,7 @@ QmIslandMessages::SOptions CQmIslandMessages::Options() const
 	return {
 		g_Config.m_QmHudIslandSaveMessages != 0,
 		g_Config.m_QmHudIslandHighlights != 0,
-		g_Config.m_QmNotifyWhenLast != 0,
+		g_Config.m_QmNotifyWhenLast && GameClient()->m_TClient.IsGoresGameMode(),
 		g_Config.m_QmHudIslandQq && g_Config.m_ClShowhud && m_Qq.Access() == QmIslandMessages::CQqNotifications::EAccess::ALLOWED,
 		PrivateMode(),
 	};
@@ -80,7 +80,7 @@ void CQmIslandMessages::OnNewSnapshot()
 	const auto Settings = Options();
 	const auto &Snap = GameClient()->m_Snap;
 	const int Local = Snap.m_LocalClientId;
-	const bool Playing = Settings.m_Last && GameClient()->m_GameInfo.m_EntitiesDDRace &&
+	const bool Playing = Settings.m_Last &&
 			     Local >= 0 && Local < MAX_CLIENTS && Snap.m_pLocalCharacter && Snap.m_pGameInfoObj &&
 			     !(Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER) && !Snap.m_SpecInfo.m_Active &&
 			     Snap.m_apPlayerInfos[Local] && Snap.m_apPlayerInfos[Local]->m_Team != TEAM_SPECTATORS;

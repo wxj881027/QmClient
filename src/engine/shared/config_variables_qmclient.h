@@ -995,8 +995,6 @@ MACRO_CONFIG_INT(QmRankGhostShowDirection, qm_rank_ghost_show_direction, 1, 0, 1
 MACRO_CONFIG_INT(QmGhostViewFeedback, qm_ghost_view_feedback, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play rank ghost replay sounds and hit effects locally")
 MACRO_CONFIG_INT(QmSmtcShowHud, qm_smtc_show_hud, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show system media info on HUD")
 MACRO_CONFIG_INT(QmLyricsEnable, qm_lyrics_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable lyrics")
-MACRO_CONFIG_INT(QmLyricsFollowMusicApp, qm_lyrics_follow_music_app, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow the running music app")
-MACRO_CONFIG_INT(QmNeteaseHookEnable, qm_netease_hook_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Netease Music hook integration")
 MACRO_CONFIG_INT(QmNeteaseHookTimeoutMs, qm_netease_hook_timeout_ms, 1500, 250, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook heartbeat timeout (milliseconds)")
 MACRO_CONFIG_STR(QmNeteaseHookHelperPath, qm_netease_hook_helper_path, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook helper path (empty=beside QmClient)")
 
@@ -1014,33 +1012,23 @@ MACRO_CONFIG_INT(QmLyricsIslandFollowWidth, qm_lyrics_island_follow_width, 1, 0,
 MACRO_CONFIG_INT(QmHumming, qm_humming, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait")
 MACRO_CONFIG_INT(QmSinging, qm_singing, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Double-tap the bound key within 400 ms to send the current lyric to public chat")
 
-// 汽水音乐 Hook 集成(共享同一套歌词展示开关)。
-// 与网易云 Hook 互斥:默认关闭,用户在 Lyrics 设置里切换。
-MACRO_CONFIG_INT(QmSodaHookEnable, qm_soda_hook_enable, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable SodaMusic hook integration")
+// 由播放器的实际播放状态选择歌词来源，保留各来源的采集参数。
 MACRO_CONFIG_INT(QmSodaHookTimeoutMs, qm_soda_hook_timeout_ms, 1500, 250, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "SodaMusic hook heartbeat timeout (milliseconds)")
 MACRO_CONFIG_STR(QmSodaHookHelperPath, qm_soda_hook_helper_path, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "SodaMusic hook helper path (empty=beside QmClient)")
 
-// 酷狗与 QQ 音乐 Hook 的启用开关与采集参数(共用独立采集 helper)。
-// 启用位同时被卡片目录的歌词卡用于计算高度与重测版本
-// (QmCardCatalogHud.cpp:59,86,248,250,均为度量/布局用途,不渲染开关)。
-// 超时与 helper 路径供集成层按当前来源选择(见 SyncHookConfiguration)。
-// 与既有 Hook 同样互斥:默认关闭,用户在 Lyrics 设置里切换。
-MACRO_CONFIG_INT(QmKugouHookEnable, qm_kugou_hook_enable, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Kugou Music hook integration")
+// 酷狗与 QQ 音乐共用独立采集 helper。
 MACRO_CONFIG_INT(QmKugouHookTimeoutMs, qm_kugou_hook_timeout_ms, 1500, 250, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Kugou hook heartbeat timeout (milliseconds)")
 MACRO_CONFIG_STR(QmKugouHookHelperPath, qm_kugou_hook_helper_path, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Kugou hook helper path (empty=beside QmClient)")
-MACRO_CONFIG_INT(QmQQMusicHookEnable, qm_qqmusic_hook_enable, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable QQ Music hook integration")
 MACRO_CONFIG_INT(QmQQMusicHookTimeoutMs, qm_qqmusic_hook_timeout_ms, 1500, 250, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "QQ Music hook heartbeat timeout (milliseconds)")
 MACRO_CONFIG_STR(QmQQMusicHookHelperPath, qm_qqmusic_hook_helper_path, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "QQ Music hook helper path (empty=beside QmClient)")
 
 // Spotify 歌词链路(纯网络:sp_dc → TOTP token → color-lyrics,LRCLIB 兜底)。
 // 共享动态岛歌词展示设置(qm_lyrics_in_media_island)。
-MACRO_CONFIG_INT(QmSpotifyEnable, qm_spotify_enable, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Spotify lyric integration")
 MACRO_CONFIG_STR(QmSpotifySpDc, qm_spotify_sp_dc, 1024, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Spotify sp_dc cookie (from browser DevTools, long-lived)")
 
 // LX Music 歌词链路(纯本机 HTTP:轮询开放 API 的 /status 与 /lyric-all)。
 // 开放 API 默认关闭,需在 LX Music 设置里手动启用;端口默认从 LX 自己的
 // config_v2.json 读取,用户改了端口也能跟上。qm_lxmusic_port 非 0 时强制覆盖。
-MACRO_CONFIG_INT(QmLxMusicEnable, qm_lxmusic_enable, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable LX Music lyric integration")
 MACRO_CONFIG_INT(QmLxMusicPort, qm_lxmusic_port, 0, 0, 65535, CFGFLAG_CLIENT | CFGFLAG_SAVE, "LX Music open API port (0=auto-detect from LX Music config)")
 
 // Translate - 翻译模块

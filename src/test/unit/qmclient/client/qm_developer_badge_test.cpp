@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 TEST(QmDeveloperBadge, CustomTitleTakesPriorityOverDeveloperIdentity)
 {
 	EXPECT_FALSE(QmUseDeveloperBadgeFallback("Custom title", true, true));
@@ -40,7 +42,7 @@ TEST(QmDeveloperBadge, DeveloperTitlePriorityRequiresACredential)
 	EXPECT_TRUE(PreferDeveloper.m_PreferDeveloperBadge);
 }
 
-TEST(QmDeveloperBadge, SharedLogoKeepsItsOriginalSvgPlacementWhenScaling)
+TEST(QmDeveloperBadge, SharedLogoStaysInsideTheLeftPanelWhenScaling)
 {
 	for(const float Height : {7.0f, 24.0f, 48.0f})
 	{
@@ -53,8 +55,8 @@ TEST(QmDeveloperBadge, SharedLogoKeepsItsOriginalSvgPlacementWhenScaling)
 		EXPECT_LT(Logo.y + Logo.h, Badge.y + Badge.h);
 		EXPECT_NEAR(Logo.w, Logo.h, 0.0001f);
 		EXPECT_NEAR(Logo.h, Height * (20.0f / 24.0f), 0.0001f);
-		// 原 SVG 的 Dev 字样从 145.312/4 单位处开始，兔子不能挤入文字区域。
-		EXPECT_LT(Logo.x + Logo.w, Badge.x + 36.328f * Height / 24.0f);
+		// 斜切底板在下缘最窄。
+		EXPECT_LT(Logo.x + Logo.w, Badge.x + 29.0f * Height / 24.0f);
 	}
 }
 
@@ -174,59 +176,47 @@ TEST(QmDeveloperBadge, NonpositiveFontSizeDoesNotMoveCursor)
 	}
 }
 
-TEST(QmDeveloperBadgeMotion, SixSecondLoopPreservesEveryLightPosition)
+TEST(QmDeveloperBadgeMotion, FullGlintTravelsAlongTheDividerAndLeavesTheWordmarkClear)
 {
-	for(const double Time : {0.0, 0.37, 1.5, 3.0, 5.999})
+	namespace Token = ui_token::developer_badge;
+	const auto Start = QmSampleDeveloperBadgeMotion(0.1, 2);
+	const auto Mid = QmSampleDeveloperBadgeMotion(Token::SWEEP_SECONDS * 0.5, 2);
+	const auto End = QmSampleDeveloperBadgeMotion(Token::SWEEP_SECONDS - 0.1, 2);
+	EXPECT_GT(Start.m_Center.x, Mid.m_Center.x);
+	EXPECT_GT(Mid.m_Center.x, End.m_Center.x);
+	EXPECT_LT(Start.m_Center.y, Mid.m_Center.y);
+	EXPECT_LT(Mid.m_Center.y, End.m_Center.y);
+	EXPECT_FLOAT_EQ(Mid.m_Alpha, 1.0f);
+	for(int i = 0; i < 100; ++i)
 	{
-		SCOPED_TRACE(Time);
-		const auto First = QmSampleDeveloperBadgeMotion(Time);
-		const auto Repeated = QmSampleDeveloperBadgeMotion(Time + 6.0);
-		for(size_t i = 0; i < First.m_aOrbit.size(); ++i)
-			EXPECT_NEAR(distance(First.m_aOrbit[i], Repeated.m_aOrbit[i]), 0.0f, 0.0001f);
-		for(size_t i = 0; i < First.m_aCircuit.size(); ++i)
-			EXPECT_NEAR(distance(First.m_aCircuit[i], Repeated.m_aCircuit[i]), 0.0f, 0.0001f);
+		const auto Motion = QmSampleDeveloperBadgeMotion(i * Token::SWEEP_SECONDS / 100.0, 2);
+		EXPECT_GE(Motion.m_Center.y - Token::GLINT_HEIGHT, 1.0f);
+		EXPECT_LE(Motion.m_Center.y + Token::GLINT_HEIGHT, 23.0f);
+		if(Motion.m_Center.y >= 5.5f)
+			EXPECT_LT(Motion.m_Center.x + Token::GLINT_WIDTH, 36.328f);
+		EXPECT_GE(Motion.m_Alpha, 0.0f);
+		EXPECT_LE(Motion.m_Alpha, 1.0f);
 	}
 }
 
-TEST(QmDeveloperBadgeMotion, OrbitTraversesBothEdgesAndRoundedEnds)
+TEST(QmDeveloperBadgeMotion, ReducedMotionFadesInPlaceAndDisabledIsStatic)
 {
-	const auto Start = QmSampleDeveloperBadgeMotion(0.0).m_aOrbit[0];
-	EXPECT_NEAR(Start.x, 30.75f, 0.0001f);
-	EXPECT_NEAR(Start.y, 0.5f, 0.0001f);
-	const auto Bottom = QmSampleDeveloperBadgeMotion(3.0).m_aOrbit[0];
-	EXPECT_NEAR(Bottom.x, 60.25f, 0.0001f);
-	EXPECT_NEAR(Bottom.y, 23.5f, 0.0001f);
-	const auto Right = QmSampleDeveloperBadgeMotion(2.0).m_aOrbit[0];
-	EXPECT_GT(Right.x, 89.0f);
-	EXPECT_GT(Right.y, 10.0f);
-	EXPECT_LT(Right.y, 17.0f);
-	const auto Left = QmSampleDeveloperBadgeMotion(5.0).m_aOrbit[0];
-	EXPECT_LT(Left.x, 2.0f);
-	EXPECT_GT(Left.y, 7.0f);
-	EXPECT_LT(Left.y, 14.0f);
+	const auto Early = QmSampleDeveloperBadgeMotion(0.1, 1);
+	const auto Mid = QmSampleDeveloperBadgeMotion(0.8, 1);
+	EXPECT_EQ(Early.m_Center, Mid.m_Center);
+	EXPECT_GT(Mid.m_Alpha, Early.m_Alpha);
+	EXPECT_LT(Mid.m_Alpha, QmSampleDeveloperBadgeMotion(0.8, 2).m_Alpha);
+	EXPECT_FLOAT_EQ(QmSampleDeveloperBadgeMotion(0.8, 0).m_Alpha, 0.0f);
+	EXPECT_FLOAT_EQ(QmSampleDeveloperBadgeMotion(std::numeric_limits<double>::infinity(), 2).m_Alpha, 0.0f);
 }
 
-TEST(QmDeveloperBadgeMotion, CircuitLightsMoveInOppositeDirections)
+TEST(QmDeveloperBadgeMotion, ALongClockRetainsTheLoopAndTheIdlePartStaysDark)
 {
-	const auto Start = QmSampleDeveloperBadgeMotion(0.0);
-	const auto Moving = QmSampleDeveloperBadgeMotion(1.0);
-	EXPECT_GT(Moving.m_aCircuit[0].x, Start.m_aCircuit[0].x);
-	EXPECT_LT(Moving.m_aCircuit[1].x, Start.m_aCircuit[1].x);
-	EXPECT_FLOAT_EQ(Moving.m_aCircuit[0].y, 5.0f);
-	EXPECT_FLOAT_EQ(Moving.m_aCircuit[1].y, 19.0f);
-	const auto Returning = QmSampleDeveloperBadgeMotion(4.0);
-	EXPECT_LT(Returning.m_aCircuit[0].x, Moving.m_aCircuit[0].x);
-	EXPECT_GT(Returning.m_aCircuit[1].x, Moving.m_aCircuit[1].x);
-}
-
-TEST(QmDeveloperBadgeMotion, LongRunningClockAndLoopBoundaryRemainContinuous)
-{
-	const auto Local = QmSampleDeveloperBadgeMotion(0.5);
-	const auto Later = QmSampleDeveloperBadgeMotion(3600000.5);
-	EXPECT_NEAR(distance(Local.m_aOrbit[0], Later.m_aOrbit[0]), 0.0f, 0.0001f);
-	EXPECT_NEAR(distance(Local.m_aCircuit[0], Later.m_aCircuit[0]), 0.0f, 0.0001f);
-	const auto Before = QmSampleDeveloperBadgeMotion(-0.0001);
-	const auto After = QmSampleDeveloperBadgeMotion(0.0001);
-	for(size_t i = 0; i < Before.m_aOrbit.size(); ++i)
-		EXPECT_LT(distance(Before.m_aOrbit[i], After.m_aOrbit[i]), 0.01f);
+	namespace Token = ui_token::developer_badge;
+	const auto Local = QmSampleDeveloperBadgeMotion(0.5, 2);
+	const auto Later = QmSampleDeveloperBadgeMotion(Token::PERIOD * 600000 + 0.5, 2);
+	EXPECT_EQ(Local.m_Center, Later.m_Center);
+	EXPECT_FLOAT_EQ(Local.m_Alpha, Later.m_Alpha);
+	for(const double Time : {-0.1, 0.0, Token::SWEEP_SECONDS, Token::PERIOD - 0.1, Token::PERIOD})
+		EXPECT_FLOAT_EQ(QmSampleDeveloperBadgeMotion(Time, 2).m_Alpha, 0.0f);
 }

@@ -53,6 +53,79 @@ TEST_F(QmChatInlineEmoji, OnlyReplacesTheWordToTheLeftOfTheCaret)
 	EXPECT_FALSE(Press(KEY_TAB));
 }
 
+TEST_F(QmChatInlineEmoji, ShiftTabCyclesWithoutEditingAndOnlyTabCountsAcrossRestarts)
+{
+	CTestInfo Info;
+	str_append(Info.m_aStoragePath, "/inline-usage");
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_TRUE(pStorage);
+	m_Line.Set("我的草稿笑死后文");
+	m_Line.SetCursorOffset(str_length("我的草稿笑死"));
+	Update();
+	ASSERT_EQ(m_Hint.ChoiceCount(), 2u);
+	EXPECT_STREQ(m_Hint.Shown()->m_pEmoji, "😂");
+	m_Keys.m_Shift = true;
+	ASSERT_TRUE(Press(KEY_TAB));
+	Update();
+	EXPECT_STREQ(m_Line.GetString(), "我的草稿笑死后文");
+	EXPECT_EQ(m_Hint.SelectedIndex(), 1u);
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	EXPECT_STREQ(m_Hint.Shown()->m_pEmoji, "🤣");
+	ASSERT_TRUE(Press(KEY_TAB));
+	EXPECT_EQ(m_Hint.SelectedIndex(), 0u);
+	ASSERT_TRUE(Press(KEY_TAB));
+	m_Keys.m_Shift = false;
+	ASSERT_TRUE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "我的草稿🤣后文");
+	EXPECT_TRUE(m_Hint.SaveUsage(*pStorage));
+
+	CQmChatInlineEmoji Restart;
+	Restart.LoadUsage(*pStorage);
+	m_Line.Set("笑死");
+	Restart.Update(m_Line, m_Keys, true, m_AnimRuntime);
+	ASSERT_NE(Restart.Shown(), nullptr);
+	EXPECT_STREQ(Restart.Shown()->m_pEmoji, "🤣");
+	m_Line.Set("哈哈哈");
+	Restart.Update(m_Line, m_Keys, true, m_AnimRuntime);
+	ASSERT_NE(Restart.Shown(), nullptr);
+	EXPECT_STREQ(Restart.Shown()->m_pEmoji, "😂");
+}
+
+TEST_F(QmChatInlineEmoji, CountsBeatRecentUseAndLongerWordsBeatPopularSuffixes)
+{
+	for(int i = 0; i < 3; ++i)
+	{
+		m_Line.Set("哈哈");
+		Update();
+		ASSERT_TRUE(Press(KEY_TAB));
+		m_Line.Set("笑死");
+		Update();
+		ASSERT_TRUE(Press(KEY_TAB));
+	}
+	m_Line.Set("笑死");
+	Update();
+	m_Keys.m_Shift = true;
+	ASSERT_TRUE(Press(KEY_TAB));
+	m_Keys.m_Shift = false;
+	ASSERT_TRUE(Press(KEY_TAB));
+	EXPECT_STREQ(m_Line.GetString(), "🤣");
+	m_Line.Set("笑死");
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	EXPECT_STREQ(m_Hint.Shown()->m_pEmoji, "😂");
+	m_Line.Set("哈哈哈");
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	EXPECT_EQ(m_Hint.Shown()->m_Word, "哈哈哈");
+	m_Keys.m_Shift = true;
+	ASSERT_TRUE(Press(KEY_TAB));
+	m_Hint.Hide();
+	m_Keys.m_Shift = false;
+	Update();
+	ASSERT_NE(m_Hint.Shown(), nullptr);
+	EXPECT_STREQ(m_Hint.Shown()->m_pEmoji, "😂");
+}
+
 TEST_F(QmChatInlineEmoji, FullBufferKeepsTheVariationSelectorAndSuffix)
 {
 	CLineInputBuffered<sizeof("我爱心你"), 4> Line;

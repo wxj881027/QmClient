@@ -17,9 +17,9 @@
 
 namespace
 {
+#if defined(CONF_FAMILY_WINDOWS)
 	constexpr int CHECK_INTERVAL_SECONDS = 2;
 
-#if defined(CONF_FAMILY_WINDOWS)
 	std::optional<uint64_t> BuildRunningMask(const IJob &Job)
 	{
 		if(Job.State() == IJob::STATE_ABORTED)
@@ -62,15 +62,20 @@ namespace
 #endif
 }
 
-void CQmMusicAppWatcher::StopFollowing()
+void CQmMusicAppWatcher::CancelScan()
 {
 	if(m_pScanJob)
 	{
 		m_pScanJob->Abort();
 		m_pScanJob.reset();
 	}
-	m_Selection.Reset();
 	m_LastCheckTick = 0;
+}
+
+void CQmMusicAppWatcher::StopFollowing()
+{
+	CancelScan();
+	m_Selection.Reset();
 }
 
 void CQmMusicAppWatcher::OnInit()
@@ -85,35 +90,35 @@ void CQmMusicAppWatcher::OnShutdown()
 
 void CQmMusicAppWatcher::OnUpdate()
 {
-	if(!g_Config.m_QmLyricsEnable || !g_Config.m_QmLyricsFollowMusicApp)
+	if(!g_Config.m_QmLyricsEnable)
 	{
 		StopFollowing();
 		return;
 	}
 
-	const int64_t Now = time_get();
-	if(m_pScanJob && !m_pScanJob->Done())
-		return;
-	if(!m_pScanJob && m_LastCheckTick != 0 && Now - m_LastCheckTick < time_freq() * CHECK_INTERVAL_SECONDS)
-		return;
-
-	// 多个应用常驻时，换歌或切换播放应用不一定改变进程列表。
+	// 优先读取已发布的媒体会话。切播放器无需等到下一次进程采样。
 	CSystemMediaControls::SState Media;
-	const char *pPlaying = GameClient()->m_SystemMediaControls.GetStateSnapshot(Media) && Media.m_Playing ? Media.m_aSourceAppId : nullptr;
-	uint64_t RunningMask = 0;
-	const bool ScanFinished = m_pScanJob != nullptr;
-	if(ScanFinished)
+	const bool HasSession = GameClient()->m_SystemMediaControls.GetStateSnapshot(Media);
+	if(m_Selection.UpdateSession(HasSession ? Media.m_aSourceAppId : nullptr, Media.m_Playing))
 	{
-		m_pScanJob->TryGetResult(RunningMask);
+		CancelScan();
+		return;
+	}
+
+#if defined(CONF_FAMILY_WINDOWS)
+	if(m_pScanJob)
+	{
+		if(!m_pScanJob->Done())
+			return;
+		uint64_t RunningMask = 0;
+		if(m_pScanJob->TryGetResult(RunningMask))
+			m_Selection.UpdateRunningApps(RunningMask);
 		m_pScanJob.reset();
 	}
-	const bool Recognized = m_Selection.Update(pPlaying, RunningMask);
-	if(ScanFinished)
+	const int64_t Now = time_get();
+	if(m_LastCheckTick != 0 && Now - m_LastCheckTick < time_freq() * CHECK_INTERVAL_SECONDS)
 		return;
 	m_LastCheckTick = Now;
-	if(Recognized)
-		return;
-#if defined(CONF_FAMILY_WINDOWS)
 	try
 	{
 		auto pScanJob = std::make_shared<CWindowsMusicAppScanJob>();

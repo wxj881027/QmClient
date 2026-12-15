@@ -55,6 +55,20 @@ namespace
 		EXPECT_FALSE(IsLastPlayer(true, false, 3, 3));
 	}
 
+	TEST(QmIslandMessages, LeavingGoresClearsOnlyTheLastPlayerAlertAndRearmsItsEdge)
+	{
+		CSlot Slot;
+		auto OutsideGores = ALL;
+		OutsideGores.m_Last = false;
+		ASSERT_TRUE(Slot.ObserveLast(ALL, true, 0));
+		EXPECT_EQ(Slot.Current(OutsideGores, 1, FREQUENCY).m_Kind, EKind::NONE);
+		EXPECT_FALSE(Slot.ObserveLast(OutsideGores, true, 2));
+		EXPECT_TRUE(Slot.Post(OutsideGores, EKind::SAVED, 3));
+		EXPECT_FALSE(Slot.ObserveLast(OutsideGores, true, 4));
+		EXPECT_EQ(Slot.Current(OutsideGores, 5, FREQUENCY).m_Kind, EKind::SAVED);
+		EXPECT_TRUE(Slot.ObserveLast(ALL, true, 6));
+	}
+
 	TEST(QmIslandMessages, LastIsAnEdgeEvenAfterTimeoutOrReplacement)
 	{
 		CSlot Slot;
@@ -213,5 +227,76 @@ namespace
 		EXPECT_FLOAT_EQ(Panel.w, 0.0f);
 		EXPECT_GE(Panel.y, 0.0f);
 		EXPECT_LE(Panel.y + Panel.h, 4.0f);
+	}
+
+	TEST(QmIslandMessageMotion, EverySourceSeparatesAndReturnsAlongTheSamePathWithinSevenSeconds)
+	{
+		for(const auto Kind : {EKind::SAVED, EKind::RESTORED, EKind::HIGHLIGHT_SAVED, EKind::LAST, EKind::QQ})
+			for(const float Y : {8.0f, 280.0f})
+			{
+				const CUIRect Main{120, Y, 105, 14};
+				const auto Rest = QmIslandMessagePanel(Main, 300);
+				CSlot Slot;
+				Slot.Post(ALL, Kind, 100);
+				SQmIslandMessageMotion Motion;
+				const auto At = [&](int64_t Now) {
+					Motion.Update(Slot.Current(ALL, Now, FREQUENCY), Now, FREQUENCY, 2);
+					return Motion.Layout(Main, 300);
+				};
+				EXPECT_FLOAT_EQ(At(100).m_Rect.w, 0.0f);
+				const auto Enter = At(230);
+				EXPECT_GT(Enter.m_Rect.w, 0.0f);
+				EXPECT_LT(Enter.m_Rect.w, Rest.w);
+				EXPECT_GT(Enter.m_SmoothUnion, 0.0f);
+				EXPECT_LT(std::abs(Enter.m_Rect.Center().y - Main.Center().y), std::abs(Rest.Center().y - Main.Center().y));
+				const auto Open = At(3100);
+				EXPECT_FLOAT_EQ(Open.m_Rect.x, Rest.x);
+				EXPECT_FLOAT_EQ(Open.m_Rect.y, Rest.y);
+				EXPECT_FLOAT_EQ(Open.m_Rect.w, Rest.w);
+				EXPECT_FLOAT_EQ(Open.m_ContentAlpha, 1.0f);
+				const auto Exit = At(7010);
+				EXPECT_LT(Exit.m_Rect.w, Rest.w);
+				EXPECT_GT(Exit.m_SmoothUnion, 0.0f);
+				EXPECT_LT(Exit.m_ContentAlpha, 1.0f);
+				EXPECT_FLOAT_EQ(At(7100).m_Rect.w, 0.0f);
+			}
+	}
+
+	TEST(QmIslandMessageMotion, ReplacementDuringRetractionKeepsItsPositionThenExpands)
+	{
+		const CUIRect Main{120, 5, 105, 14};
+		CSlot Slot;
+		Slot.Post(ALL, EKind::QQ, 0);
+		SQmIslandMessageMotion Motion;
+		const auto At = [&](int64_t Now, int Level) {
+			Motion.Update(Slot.Current(ALL, Now, FREQUENCY), Now, FREQUENCY, Level);
+			return Motion.Layout(Main, 300);
+		};
+		const auto Before = At(6870, 2);
+		Slot.Post(ALL, EKind::RESTORED, 6870);
+		const auto After = At(6870, 2);
+		EXPECT_FLOAT_EQ(Before.m_Rect.w, After.m_Rect.w);
+		EXPECT_FLOAT_EQ(Before.m_Rect.y, After.m_Rect.y);
+		EXPECT_GT(At(7100, 2).m_Rect.w, After.m_Rect.w);
+		EXPECT_FLOAT_EQ(At(7200, 0).m_Rect.w, Main.w);
+		EXPECT_FLOAT_EQ(At(7201, 2).m_Rect.w, Main.w);
+	}
+
+	TEST(QmIslandMessageMotion, ReducedMotionFadesInPlaceAndEditorScaleKeepsEdgesAligned)
+	{
+		const CUIRect Main{60, 30, 120, 20};
+		SQmIslandMessageMotion Motion;
+		const SMessage Message{EKind::SAVED, 0, 0};
+		Motion.Update(Message, 130, FREQUENCY, 1);
+		const auto Fade = Motion.Layout(Main, 300);
+		EXPECT_FLOAT_EQ(Fade.m_Rect.w, Main.w);
+		EXPECT_GT(Fade.m_ContentAlpha, 0.0f);
+		EXPECT_LT(Fade.m_ContentAlpha, 1.0f);
+		Motion.Update(Message, 150, FREQUENCY, 0);
+		const auto Card = Motion.Attachment(Main, 300, {10, 4, 60, 10}, Main);
+		EXPECT_FLOAT_EQ(Card.m_Rect.x, 10.0f);
+		EXPECT_FLOAT_EQ(Card.m_Rect.w, 60.0f);
+		EXPECT_FLOAT_EQ(Card.m_Rect.y, 15.75f);
+		EXPECT_FLOAT_EQ(Card.m_Rect.h, 5.6f);
 	}
 }

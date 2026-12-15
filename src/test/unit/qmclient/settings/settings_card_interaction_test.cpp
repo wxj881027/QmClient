@@ -181,9 +181,6 @@ TEST_F(SettingsCardMeasureRevision, DynamicHudTogglesInvalidatePageAndSearchMeas
 		{EQmModuleId::WeaponAnimation, &g_Config.m_QmWeaponReloadAnim},
 		{EQmModuleId::Timers, &g_Config.m_QmSwitchCountdown},
 		{EQmModuleId::Lyrics, &g_Config.m_QmLyricsEnable},
-		{EQmModuleId::Lyrics, &g_Config.m_QmSpotifyEnable},
-		{EQmModuleId::Lyrics, &g_Config.m_QmKugouHookEnable},
-		{EQmModuleId::Lyrics, &g_Config.m_QmQQMusicHookEnable},
 		{EQmModuleId::GoresDrownBoard, &g_Config.m_QmGoresDrownBoard},
 		{EQmModuleId::Emoticons, &g_Config.m_QmShowOtherSuperEmotes},
 		{EQmModuleId::SkinAppearance, &g_Config.m_ClShowFreezeBars},
@@ -202,6 +199,24 @@ TEST_F(SettingsCardMeasureRevision, DynamicHudTogglesInvalidatePageAndSearchMeas
 		EXPECT_EQ(PageRevision, MeasureModuleCardRevision(Branch.m_Id));
 		EXPECT_EQ(SearchRevision, MeasureModuleCardsRevision());
 	}
+}
+
+TEST_F(SettingsCardMeasureRevision, DetectedLyricsSourceAndSetupChangePageAndSearchHeight)
+{
+	using namespace qm_card_catalog;
+	using qm_module::EQmModuleId;
+	g_Config.m_QmLyricsEnable = 1;
+	SQmFunctionCardLayoutState Layout;
+	const auto NoPlayer = MeasureModuleCardRevision(EQmModuleId::Lyrics, Layout);
+	const auto NoPlayerSearch = MeasureModuleCardsRevision(Layout);
+	Layout.m_LyricsSourceRevision = 12;
+	const auto Playing = MeasureModuleCardRevision(EQmModuleId::Lyrics, Layout);
+	const auto PlayingSearch = MeasureModuleCardsRevision(Layout);
+	EXPECT_NE(NoPlayer, Playing);
+	EXPECT_NE(NoPlayerSearch, PlayingSearch);
+	++Layout.m_LyricsSourceRevision;
+	EXPECT_NE(Playing, MeasureModuleCardRevision(EQmModuleId::Lyrics, Layout));
+	EXPECT_NE(PlayingSearch, MeasureModuleCardsRevision(Layout));
 }
 
 TEST_F(SettingsCardMeasureRevision, UnchangedLayoutAndNonLayoutValuesKeepMeasurementsCached)

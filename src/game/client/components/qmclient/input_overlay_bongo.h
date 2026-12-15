@@ -6,6 +6,8 @@
 
 #include <engine/keys.h>
 
+#include <game/client/QmUi/QmAnimResolve.h>
+#include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiTokens.h>
 
 #include <algorithm>
@@ -21,6 +23,13 @@ namespace QmInputOverlay::Bongo
 	inline constexpr vec2 DESIGN_SIZE(640, 392);
 	inline constexpr vec2 MOUSE_HOME(115, 214);
 	inline constexpr vec2 HAND_REST(427, 180);
+
+	inline float MenuOpacity(CUiV2AnimationRuntime &Runtime, const void *pOwner, bool MenuActive, bool MenuClosing)
+	{
+		// 菜单收起时会释放按键，显隐轨道跟随组件，不能绑到会重建的手部动画上。
+		const auto Node = BuildUiAnimNodeKey(MakeUiScopeHash("input_overlay_bongo"), reinterpret_cast<uintptr_t>(pOwner));
+		return Runtime.ResolveTargetValue(Node, EUiAnimProperty::ALPHA, MenuActive && !MenuClosing ? 0.0f : 1.0f, ui_token::motion::LIST_ENTRY_FADE);
+	}
 
 	inline const char *ResolveSkinName(const char *pFixedSkin, bool HasPlayer)
 	{

@@ -402,15 +402,27 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.16e 聊天行内表情建议（inline emoji suggestion）
 
-- 定义：聊天输入框在光标紧前方命中中文词根时，只在正文区外淡入一条建议。按无修饰的 Tab 替换最长命中词，继续输入或回车不采纳建议。
-- 唯一实现：`ui_token::chat::inline_emoji`（`src/game/client/QmUi/UiTokens.h`）提供尺寸和初始透明度，`CQmChatInlineEmoji`（`src/game/client/components/qmclient/chat_emoji_hud.h`）管理一对一词表、输入校验和淡入，`QmRenderChatInlineEmoji`（`src/game/client/components/qmclient/chat_emoji_hud_render.h`）复用聊天补全配色。独立开关 `qm_chat_inline_emoji` 默认开启。
-- 禁止的反面写法：把预览写入草稿、为提示挪动正文、每帧重播淡入，或在输入法组字选词、存在选区、命令、表情宫格和玩家名循环补全时抢占 Tab。
+- **定义**　光标前的中文词按最长后缀匹配。多个词可以对应同一表情，同词的多个候选按本机实际采纳次数、最近采纳顺序和词表顺序排列。Shift+Tab 切换候选，Tab 替换当前词。继续输入、切换候选和直接发送均不计入次数。
+- **唯一实现**　`CQmChatInlineEmoji` 负责匹配、选词、替换和淡入，复用 `CQmChatUsage` 在本地保存词与表情的对应次数。预览由 `QmRenderChatInlineEmoji` 绘制，尺寸和初始透明度取 `ui_token::chat::inline_emoji`。独立开关 `qm_chat_inline_emoji` 默认开启。
+- **禁止的反面写法**　把预览写入草稿、保存整句聊天、为提示挪动正文、每帧重播淡入，或在输入法组字选词、存在选区、命令、表情宫格和玩家名循环补全时抢占 Tab。
 
 | 补全浮层 | 触发条件 | 布局与导航 | 唯一实现 |
 | --- | --- | --- | --- |
 | 聊天命令补全 | 行首首个 token 以 `/` 开头 | 单列两行（命令 + 参数 / 说明），四周内边距、强调色选中底与底栏快捷键提示，上下选择 | `CQmChatCommandHud` + `QmRenderChatCommandHud` |
 | 聊天表情补全 | 点击表情按钮或当前 token 以 `:` 或 `：` 开头（非命令首个 token） | 自适应大图宫格（贴图 + 短码），上下进入后支持四方向导航，溢出可按行滚动 | `CQmChatEmojiHud` + `QmRenderChatEmojiHud` |
-| 行内表情建议 | 普通聊天中光标前命中中文词根 | 单条 Unicode 表情预览，仅 Tab 采纳 | `CQmChatInlineEmoji` + `QmRenderChatInlineEmoji` |
+| 行内表情建议 | 普通聊天中光标前命中中文词根 | 单条 Unicode 表情预览，多候选时 Shift+Tab 切换，Tab 采纳 | `CQmChatInlineEmoji` + `QmRenderChatInlineEmoji` |
+
+### 2.16f 聊天行右键菜单（Chat line menu）
+
+- **定义**　服务器入服、离服、改名和切队提示可指向一名玩家。离线时保留回复昵称和复制名字，私信、观战、静音需要在线目标。私信原文的回复和复读也需要可用的私信目标。
+- **唯一实现**　`qm_chat_line_target` 提取完整昵称并解析在线编号，`CChat::PopupChatLineMenu` 每帧校验操作可用性，`qm_chat_line_menu::LayoutContent` 排列菜单。
+- **禁止的反面写法**　按昵称子串猜测目标、把任意引号内容当玩家、用失效编号操作新玩家，或把私信回退到公共频道。
+
+### 2.16g 开发者徽章（Dev badge）
+
+- **定义**　暖杏色斜切区放兔子标志，深紫底承托浅色 Dev 字样和代码符号。标准动效沿斜线扫过，减少动效时仅在中点淡入淡出，关闭动效时保留静态徽章。
+- **唯一实现**　聊天、名牌和设置预览共用 `CQmDeveloperBadge` 与 `data/qmclient/developer_badge.svg` 生成的几何数据。高光由 `QmSampleDeveloperBadgeMotion` 采样，颜色和时长取 `ui_token::developer_badge`。
+- **禁止的反面写法**　不同入口分别绘制徽章、改变昵称的占位宽度或让高光遮住字形。
 
 ### 2.18 图标按钮（icon button）
 
@@ -835,6 +847,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：灵动岛在入站换位最后 10 秒以主缓冲纵向切片滚筒展示双方 Tee 与游戏资源钩爪贴图桥接（贴图缺失时回退程序化链环），并在桌面在线对局中接管投票三行展开与投后单行紧凑条。
 - 唯一实现：换位切片时序与合并裁剪段 `qm_island_swap::{SSwapWallClock, BuildMergedSliceSpans, RenderSliceRoll}`（`src/game/client/QmUi/QmIslandSwapSlice.h`、`src/game/client/QmUi/QmIslandSwapSlice.cpp`），角色色 `ui_token::island_swap::*`；融合投票面板 `qm_island_vote::Render`（`src/game/client/QmUi/QmIslandVotePanel.h`、`src/game/client/QmUi/QmIslandVotePanel.cpp`），角色色与尺寸 `ui_token::island_vote::*`；接入与布局策略 `QmHudMediaIslandPlanLeftWing`、`QmHudIslandVoteRows`（`src/game/client/components/hud_media_island_logic.h`）及 `CHud::RenderMediaIsland`（`src/game/client/components/hud.cpp`）。
 - 禁止的反面写法：在 `CHud::RenderMediaIsland` 中开启离屏 `BeginRenderTarget` 二次重采样文字或打断交换链多采样通道；直接用 50Hz 整数 `GameTick` 驱动切片动画造成高刷阶梯卡顿；在 `QmIslandSwapSlice.cpp` 或 `QmIslandVotePanel.cpp` 中书写裸 `ColorRGBA(...)` 字面量。
+
+### 3.24a 灵动岛消息副岛（Island message panel）
+
+- **定义**　存读档、高光、Gores 最后一人和 QQ 通知共用一条消息副岛。从主岛向下分离，底部空间不足时向上分离，到期前沿原路收回。连续通知替换内容并延长显示，减少动效时原位淡入淡出，关闭动效时直接切换。
+- **唯一实现**　`SQmIslandMessageMotion` 复用主岛的液滴弹簧与形变。涉及融合的轮廓交给 `CHud::RenderMediaIsland`，`QmRenderIslandMessage` 负责图标、正文和独立背景回退。
+- **禁止的反面写法**　每个消息源各做一套滑入动画、重复绘制融合轮廓，或让动画状态保存已撤销的消息正文。
 
 ### 3.25 身份工作台（Profiles identity workbench）
 

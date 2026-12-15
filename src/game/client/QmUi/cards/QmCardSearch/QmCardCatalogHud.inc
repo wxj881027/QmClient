@@ -131,7 +131,7 @@ namespace
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_dynamic_island[] = {
 		{Localizable("Save and restore notifications"), "qm_hud_island_save_messages", "消息中心 存档提醒 读档 恢复 /qm yes"},
 		{Localizable("Highlight save notifications"), "qm_hud_island_highlights", "消息中心 高光保存 回放"},
-		{Localizable("Notify me when I'm the last unfrozen player"), "qm_last_notify", "LAST! 最后一人 未冻结 最后存活"},
+		{Localizable("Notify me when I'm the last unfrozen player"), "qm_last_notify", "Gores LAST! 最后一人 未冻结 最后存活"},
 		{Localizable("You're the last unfrozen player!"), "qm_last_notify_text", "最后一人 提示文字"},
 #if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
 		{Localizable("Read QQ messages from Windows notifications"), "qm_hud_island_qq", "消息中心 QQ消息 系统通知 通知权限"},
@@ -274,8 +274,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_lyrics[] = {
-		{Localizable("Enable lyrics"), "qm_lyrics_enable", "启用歌词 歌词总开关"},
-		{Localizable("Follow the running music app"), "qm_lyrics_follow_music_app", "跟随正在运行的音乐应用 自动切换歌词来源 播放器 正在播放"},
+		{Localizable("Enable lyrics"), "qm_lyrics_enable", "启用歌词 歌词总开关 自动识别 正在播放 网易云音乐 汽水音乐 酷狗音乐 QQ 音乐 Spotify LX Music Netease SodaMusic Kugou QQMusic"},
 		{Localizable("World lyrics"), "qm_world_lyrics", "世界歌词 世界歌词预览 地图歌词 发光 漂浮 world lyrics floating glow"},
 		{Localizable("World lyrics style"), "qm_world_lyrics_style", "流光卡拉 OK 唯美渐显 经典漂浮 karaoke shimmer soft reveal classic float"},
 		{Localizable("World lyrics color"), "qm_world_lyrics_color", "经典冰蓝 亮橙渐变 樱粉渐变 薄荷绿渐变 紫罗兰渐变 ice blue bright orange cherry pink mint green violet gradient"},
@@ -288,12 +287,6 @@ namespace
 		{Localizable("Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait"), nullptr, "随机等待 360～1200 秒向公共聊天发送三句歌词，句间 3 秒；唱歌成功后取消剩余哼歌并重新计时"},
 		{nullptr, "qm_singing", nullptr},
 		{nullptr, "qm_humming", nullptr},
-		{Localizable("Enable Kugou Music lyrics"), nullptr, "启用酷狗音乐歌词"},
-		{Localizable("Enable LX Music lyrics"), nullptr, "启用 LX Music 歌词"},
-		{Localizable("Enable Netease music Hook"), nullptr, "启用网易云音乐 Hook"},
-		{Localizable("Enable QQ Music lyrics"), nullptr, "启用 QQ 音乐歌词"},
-		{Localizable("Enable SodaMusic Hook"), nullptr, "启用汽水音乐 Hook"},
-		{Localizable("Enable Spotify lyrics"), nullptr, "启用 Spotify 歌词"},
 		{Localizable("Follow main island width"), nullptr, "歌词岛跟随主岛宽度 灵动岛等宽 排除眼睛附岛"},
 		{Localizable("Lyrics language"), "qm_lyrics_language", "歌词语言 单语 双语"},
 		{Localizable("Original and translation"), nullptr, "原文和译文"},
@@ -303,17 +296,11 @@ namespace
 		{Localizable("Show lyrics in Dynamic Island"), nullptr, "将歌词显示在灵动岛内"},
 		{Localizable("Translation only"), nullptr, "仅译文"},
 		{Localizable("Turn on LX Music open API"), nullptr, "开启 LX Music 开放 API"},
-		{nullptr, "qm_kugou_hook_enable", nullptr},
 		{nullptr, "qm_lyrics", nullptr},
 		{nullptr, "qm_lyrics_in_media_island", nullptr},
 		{nullptr, "qm_lyrics_island_follow_width", nullptr},
 		{nullptr, "qm_lyrics_separate_island", nullptr},
-		{nullptr, "qm_lxmusic_enable", nullptr},
 		{nullptr, "qm_lxmusic_port", nullptr},
-		{nullptr, "qm_netease_hook_enable", nullptr},
-		{nullptr, "qm_qqmusic_hook_enable", nullptr},
-		{nullptr, "qm_soda_hook_enable", nullptr},
-		{nullptr, "qm_spotify_enable", nullptr},
 		{nullptr, "qm_spotify_sp_dc", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:lyrics", qm_lyrics);

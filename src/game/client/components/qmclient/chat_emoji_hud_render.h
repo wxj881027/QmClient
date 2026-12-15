@@ -178,12 +178,16 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	const float Height = FontSize * Token::HEIGHT_EM;
 	const float KeyHeight = FontSize * Token::KEY_HEIGHT_EM;
 	constexpr const char *pKey = "Tab";
+	char aCycle[32] = {};
+	if(Hint.ChoiceCount() > 1)
+		str_format(aCycle, sizeof(aCycle), "Shift+Tab %d/%d", static_cast<int>(Hint.SelectedIndex()) + 1, static_cast<int>(Hint.ChoiceCount()));
 	char aLabel[32];
 	str_format(aLabel, sizeof(aLabel), "%.*s ←", static_cast<int>(pEntry->m_Word.size()), pEntry->m_Word.data());
 	const float LabelWidth = Text.TextWidth(WordSize, aLabel);
 	const float EmojiWidth = Text.TextWidth(FontSize, pEntry->m_pEmoji);
 	const float KeyWidth = Text.TextWidth(KeySize, pKey) + 2.0f * Gap;
-	const float Width = Padding * 2.0f + LabelWidth + EmojiWidth + Gap * 2.0f + KeyWidth;
+	const float CycleWidth = aCycle[0] ? Text.TextWidth(KeySize, aCycle) + 2.0f * Gap : 0.0f;
+	const float Width = Padding * 2.0f + LabelWidth + EmojiWidth + Gap * 2.0f + KeyWidth + (CycleWidth > 0.0f ? CycleWidth + Gap : 0.0f);
 
 	// 多行草稿也避开整个正文区。HUD 移到屏幕上沿时改在正文下方显示。
 	const CScreenRect Screen = Ui.Graphics()->GetScreen();
@@ -200,12 +204,15 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	const CUIRect Label{X + Padding, Y, LabelWidth, Height};
 	const CUIRect Emoji{Label.x + Label.w + Gap, Y, EmojiWidth, Height};
 	const CUIRect Key{Emoji.x + Emoji.w + Gap, Y + (Height - KeyHeight) * 0.5f, KeyWidth, KeyHeight};
+	const CUIRect Cycle{Key.x + Key.w + Gap, Key.y, CycleWidth, KeyHeight};
 	const auto Theme = QmChatCompletionAppearance().m_Theme;
 	const float Alpha = Hint.Alpha();
 	const float Pixel = Screen.Height() / std::max(1, Ui.Graphics()->ScreenHeight());
 	const CUiScopedGaussianBlurSuppression BlurSuppression(&Ui);
 	DrawRoundedSurface(&Ui, Panel, Theme.m_PanelBg.WithMultipliedAlpha(Alpha), Theme.m_PanelBorder.WithMultipliedAlpha(Alpha), Height * 0.5f, Pixel);
 	DrawRoundedSurface(&Ui, Key, Theme.m_SelectedBg.WithMultipliedAlpha(Alpha), Theme.m_TextMuted.WithMultipliedAlpha(Alpha), Gap, Pixel);
+	if(CycleWidth > 0.0f)
+		DrawRoundedSurface(&Ui, Cycle, Theme.m_PanelBg.WithMultipliedAlpha(Alpha), Theme.m_PanelBorder.WithMultipliedAlpha(Alpha), Gap, Pixel);
 
 	SLabelProperties Props;
 	Props.m_EnableWidthCheck = false;
@@ -220,6 +227,8 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 		Ui.DoLabel(&Emoji, pEntry->m_pEmoji, FontSize, TEXTALIGN_MC, Props);
 		Text.TextColor(Theme.m_Text.WithMultipliedAlpha(Alpha));
 		Ui.DoLabel(&Key, pKey, KeySize, TEXTALIGN_MC, Props);
+		if(CycleWidth > 0.0f)
+			Ui.DoLabel(&Cycle, aCycle, KeySize, TEXTALIGN_MC, Props);
 	}
 	catch(const std::bad_alloc &)
 	{

@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <limits>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -22,9 +23,9 @@ struct SQmChatCommandUsage
 	uint64_t m_LastUsedSeq = 0;
 };
 
-class CQmChatCommandUsage
+// 命令和行内表情各有独立的计数文件，复用容量限制、格式校验和原子保存。
+class CQmChatUsage
 {
-	static constexpr const char *FILENAME = "qmclient/state/chat_command_usage.txt";
 	static constexpr size_t MAX_NAME = 128;
 	static constexpr unsigned MAX_BYTES = 48 * 1024;
 	std::map<std::string, SQmChatCommandUsage> m_Entries;
@@ -56,12 +57,9 @@ public:
 		return It == m_Entries.end() ? SQmChatCommandUsage{} : It->second;
 	}
 
-	bool Record(const char *pLine)
+	bool RecordKey(std::string_view Key)
 	{
-		if(!pLine || *pLine != '/')
-			return false;
-		std::string_view Token(pLine + 1);
-		const std::string Name = Normalize(Token.substr(0, Token.find_first_of(" \t\r\n")));
+		const std::string Name = Normalize(Key);
 		if(Name.empty())
 			return false;
 		if(m_Entries.size() == CAPACITY && !m_Entries.contains(Name))
@@ -125,33 +123,50 @@ public:
 		return true;
 	}
 
-	void Load(IStorage &Storage)
+	void Load(IStorage &Storage, const char *pFilename)
 	{
 		void *pData = nullptr;
 		unsigned Size = 0;
-		if(Storage.ReadFileCheckedBounded(FILENAME, IStorage::TYPE_SAVE, &pData, &Size, MAX_BYTES) == IStorage::EReadFileResult::SUCCESS)
+		if(Storage.ReadFileCheckedBounded(pFilename, IStorage::TYPE_SAVE, &pData, &Size, MAX_BYTES) == IStorage::EReadFileResult::SUCCESS)
 		{
 			std::unique_ptr<void, decltype(&std::free)> Data(pData, std::free);
 			Restore(std::string_view(static_cast<const char *>(pData), Size));
 		}
 	}
 
-	bool Save(IStorage &Storage) const
+	bool Save(IStorage &Storage, const char *pFilename) const
 	{
 		const auto Data = Serialize();
 		qm_storage::EnsureFolder(&Storage, qm_storage::STATE_DIR);
 		char aTemp[IO_MAX_PATH_LENGTH];
-		IStorage::FormatTmpPath(aTemp, sizeof(aTemp), FILENAME);
+		IStorage::FormatTmpPath(aTemp, sizeof(aTemp), pFilename);
 		IOHANDLE File = Storage.OpenFile(aTemp, IOFLAG_WRITE, IStorage::TYPE_SAVE);
 		if(!File)
 			return false;
 		const bool Written = io_write(File, Data.data(), static_cast<unsigned>(Data.size())) == Data.size() && io_sync(File) == 0 && io_error(File) == 0;
 		const bool Closed = io_close(File) == 0;
-		if(Written && Closed && Storage.RenameFile(aTemp, FILENAME, IStorage::TYPE_SAVE, false))
+		if(Written && Closed && Storage.RenameFile(aTemp, pFilename, IStorage::TYPE_SAVE, false))
 			return true;
 		Storage.RemoveFile(aTemp, IStorage::TYPE_SAVE);
 		return false;
 	}
+};
+
+class CQmChatCommandUsage : public CQmChatUsage
+{
+	static constexpr const char *FILENAME = "qmclient/state/chat_command_usage.txt";
+
+public:
+	bool Record(const char *pLine)
+	{
+		if(!pLine || *pLine != '/')
+			return false;
+		const std::string_view Token(pLine + 1);
+		return RecordKey(Token.substr(0, Token.find_first_of(" \t\r\n")));
+	}
+
+	void Load(IStorage &Storage) { CQmChatUsage::Load(Storage, FILENAME); }
+	bool Save(IStorage &Storage) const { return CQmChatUsage::Save(Storage, FILENAME); }
 };
 
 #endif

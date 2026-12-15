@@ -3,6 +3,7 @@
 
 #include "qm_music_hook_registry.h"
 
+#include <engine/shared/config.h>
 #include <engine/shared/jobs.h>
 
 #include <game/client/component.h>
@@ -35,7 +36,7 @@ public:
 	}
 };
 
-// 只有歌词总开关和自动跟随都开启时才采样，采样结果不写回保存的开关。
+// 总开关控制所有播放器。自动选择的来源只在本次运行中有效。
 class CQmMusicAppWatcher : public CComponent
 {
 public:
@@ -46,10 +47,11 @@ public:
 
 	EQmMusicSource ActiveSource() const
 	{
-		return m_Selection.Active(g_Config.m_QmLyricsEnable != 0, g_Config.m_QmLyricsFollowMusicApp != 0, QmManualMusicSource());
+		return m_Selection.Active(g_Config.m_QmLyricsEnable != 0);
 	}
 
 private:
+	void CancelScan();
 	void StopFollowing();
 	std::shared_ptr<CQmMusicAppScanJob> m_pScanJob;
 	CQmMusicSourceSelection m_Selection;

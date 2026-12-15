@@ -728,8 +728,9 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_MovingTilesBackground, "moving_tiles_background");
 	AddComponent(&m_MapLayersForeground, "map_layers_foreground");
 	AddComponent(&m_MovingTilesForeground, "moving_tiles_foreground");
-	AddComponent(&m_LyricsPresentation.m_RenderWorldLyricsForeground, "lyrics_world_foreground");
 	AddComponent(&m_Outlines, "outlines");
+	// 前景歌词覆盖实体层的墙体轮廓，景深歌词仍在角色和地图前景后方。
+	AddComponent(&m_LyricsPresentation.m_RenderWorldLyricsForeground, "lyrics_world_foreground");
 	AddComponent(&m_CollisionHitbox, "collision_hitbox");
 	AddComponent(&m_QmCheckpointGuide, "checkpoint_guide");
 	AddComponent(&m_QmSpeedupReverseHint, "speedup_reverse_hint");

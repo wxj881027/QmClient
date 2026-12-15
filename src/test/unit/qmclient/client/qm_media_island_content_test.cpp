@@ -100,9 +100,10 @@ TEST(QmHudMediaIslandLyrics, EachSupportedHookEnablesUnifiedLyrics)
 	const auto *pHooks = QmMusicHookRegistry(&Count);
 	for(size_t i = 0; i < Count; ++i)
 	{
-		const auto Source = pHooks[i].m_Source;
-		const auto Enabled = Selection.Active(true, false, Source);
-		const auto Disabled = Selection.Active(false, false, Source);
+		Selection.UpdateSession(pHooks[i].m_pAppId, true);
+		const auto Enabled = Selection.Active(true);
+		const auto Disabled = Selection.Active(false);
+		EXPECT_EQ(Enabled, pHooks[i].m_Source);
 		EXPECT_TRUE(SystemMediaControls::AnyMediaSourceEnabled(false, Enabled != EQmMusicSource::NONE));
 		EXPECT_FALSE(SystemMediaControls::AnyMediaSourceEnabled(false, Disabled != EQmMusicSource::NONE));
 		EXPECT_TRUE(SystemMediaControls::AnyMediaSourceEnabled(true, Disabled != EQmMusicSource::NONE));

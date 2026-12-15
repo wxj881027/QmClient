@@ -261,6 +261,21 @@ namespace ui_token::finish_summary
 	inline constexpr ColorRGBA SERVER_BEST_BANNER_END{1.0f, 0.68f, 0.15f, 1.0f};
 } // namespace ui_token::finish_summary
 
+// 对应 developer_badge.svg 的设计坐标和分层配色，距离场和几何字形使用同一组颜色。
+namespace ui_token::developer_badge
+{
+	inline constexpr ColorRGBA BACKGROUND{0x211D39};
+	inline constexpr ColorRGBA BORDER{0x9475A7};
+	inline constexpr ColorRGBA LOGO{0x281937};
+	inline constexpr ColorRGBA WORDMARK{0xFFF6EB};
+	inline constexpr ColorRGBA CODE{0xFFBD82};
+	inline constexpr ColorRGBA GLINT{0xFFF5CD};
+	inline constexpr double PERIOD = 6.0;
+	inline constexpr double SWEEP_SECONDS = 1.65;
+	inline constexpr float GLINT_WIDTH = 1.8f;
+	inline constexpr float GLINT_HEIGHT = 2.6f;
+}
+
 // 灵动岛内部角色色与尺寸，跟随各自组件使用。
 namespace ui_token::island_progress
 {
