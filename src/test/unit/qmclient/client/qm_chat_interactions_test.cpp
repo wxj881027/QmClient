@@ -1286,26 +1286,33 @@ TEST(QmChatLineTarget, RequiresAnExactActiveNameAndDoesNotReuseAnotherPlayersSlo
 TEST(QmChatLineMenuLayout, AllActionsFitInsidePopupWithBottomPadding)
 {
 	const CUIRect Menu = qm_chat_line_menu::PopupRect({50.0f, 80.0f}, {0.0f, 0.0f, 800.0f, 600.0f});
+	const auto Props = qm_chat_line_menu::PopupProperties(ui_token::color::SURFACE_GLASS);
 	CUIRect Content;
-	Menu.Margin(qm_chat_line_menu::CONTENT_INSET, &Content);
+	Menu.Margin(Props.m_ContentInset, &Content);
 	const auto Layout = qm_chat_line_menu::LayoutContent(Content);
 
 	ASSERT_EQ(Layout.m_aButtons.size(), 8u);
+	EXPECT_LT(Menu.h, 275.0f);
 	EXPECT_FLOAT_EQ(Layout.m_Header.y, Content.y);
-	EXPECT_GE(Layout.m_HeaderDivider.y, Layout.m_Header.y + Layout.m_Header.h);
+	EXPECT_GT(Layout.m_HeaderDivider.y, Layout.m_Header.y + Layout.m_Header.h);
 	float PreviousBottom = Layout.m_HeaderDivider.y + Layout.m_HeaderDivider.h;
-	for(const CUIRect &Button : Layout.m_aButtons)
+	for(int Entry = 0; Entry < qm_chat_line_menu::NUM_ENTRIES; ++Entry)
 	{
+		if(Entry == qm_chat_line_menu::MUTE_PLAYER)
+		{
+			EXPECT_GT(Layout.m_GroupDivider.y, PreviousBottom);
+			PreviousBottom = Layout.m_GroupDivider.y + Layout.m_GroupDivider.h;
+		}
+		const CUIRect &Button = Layout.m_aButtons[Entry];
 		EXPECT_GT(Button.y, PreviousBottom);
+		EXPECT_LE(Button.y - PreviousBottom, 1.0f);
 		EXPECT_FLOAT_EQ(Button.h, 23.0f);
 		EXPECT_GE(Button.x, Content.x);
 		EXPECT_LE(Button.x + Button.w, Content.x + Content.w);
 		EXPECT_LE(Button.y + Button.h, Content.y + Content.h);
 		PreviousBottom = Button.y + Button.h;
 	}
-	EXPECT_GE(Layout.m_GroupDivider.y, Layout.m_aButtons[qm_chat_line_menu::SPECTATE].y + Layout.m_aButtons[qm_chat_line_menu::SPECTATE].h);
-	EXPECT_LE(Layout.m_GroupDivider.y + Layout.m_GroupDivider.h, Layout.m_aButtons[qm_chat_line_menu::MUTE_PLAYER].y);
-	EXPECT_GE(Menu.y + Menu.h - PreviousBottom, qm_chat_line_menu::CONTENT_INSET);
+	EXPECT_FLOAT_EQ(Menu.y + Menu.h - PreviousBottom, Layout.m_Header.y - Menu.y);
 }
 
 TEST(QmChatLineMenuLayout, InteriorPointerKeepsPopupAtRequestedPosition)

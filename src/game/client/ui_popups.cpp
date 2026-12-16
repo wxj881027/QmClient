@@ -364,7 +364,7 @@ void CUi::RenderPopupMenus()
 				CUIRect ScreenRect = *Screen();
 				ScreenRect.Draw(ui_token::color::SURFACE_OVERLAY.WithAlpha(ui_token::color::SURFACE_OVERLAY.a * Alpha), IGraphics::CORNER_NONE, 0.0f);
 			}
-			const float CornerRadius = PopupMenu.m_Props.m_CenterInViewport ? ui_token::radius::CARD : ui_token::radius::BASE;
+			const float CornerRadius = PopupMenu.CornerRadius();
 			ColorRGBA BgColor = PopupMenu.m_Props.m_BackgroundColor;
 			ColorRGBA BorderColor = PopupMenu.m_Props.m_BorderColor;
 			if(PopupMenu.m_Props.m_CenterInViewport)
@@ -382,7 +382,7 @@ void CUi::RenderPopupMenus()
 				{
 					RenderGaussianBlur(ShrinkRect, Alpha, ListCorners, ui_token::radius::BASE);
 				}
-				DrawRoundedSurface(this, ShrinkRect, BgColor.WithAlpha(BgColor.a * Alpha), BorderColor.WithAlpha(BorderColor.a * Alpha), ui_token::radius::BASE, SPopupMenu::POPUP_BORDER, ListCorners);
+				DrawRoundedSurface(this, ShrinkRect, BgColor.WithAlpha(BgColor.a * Alpha), BorderColor.WithAlpha(BorderColor.a * Alpha), ui_token::radius::BASE, PopupMenu.BorderWidth(), ListCorners);
 			}
 			else
 			{
@@ -393,7 +393,7 @@ void CUi::RenderPopupMenus()
 				DrawRoundedSurface(this, ShrinkRect,
 					BgColor.WithAlpha(BgColor.a * Alpha),
 					BorderColor.WithAlpha(BorderColor.a * Alpha),
-					CornerRadius, SPopupMenu::POPUP_BORDER, PopupMenu.m_Props.m_Corners);
+					CornerRadius, PopupMenu.BorderWidth(), PopupMenu.m_Props.m_Corners);
 			}
 			if(!PopupMenu.m_vExitLabels.empty() && ShrinkRect.h > 0.0f)
 			{
@@ -550,11 +550,11 @@ void CUi::RenderPopupMenus()
 				{
 					RenderGaussianBlur(PopupRect, AnimAlphaMul, ListCorners, ui_token::radius::BASE);
 				}
-				DrawRoundedSurface(this, PopupRect, BgColor.WithAlpha(BgColor.a * AnimAlphaMul), BorderColor.WithAlpha(BorderColor.a * AnimAlphaMul), ui_token::radius::BASE, SPopupMenu::POPUP_BORDER, ListCorners);
+				DrawRoundedSurface(this, PopupRect, BgColor.WithAlpha(BgColor.a * AnimAlphaMul), BorderColor.WithAlpha(BorderColor.a * AnimAlphaMul), ui_token::radius::BASE, PopupMenu.BorderWidth(), ListCorners);
 			}
 			else
 			{
-				const float CornerRadius = PopupProps.m_CenterInViewport ? ui_token::radius::CARD : ui_token::radius::BASE;
+				const float CornerRadius = PopupMenu.CornerRadius();
 				ColorRGBA EffectiveBg = PopupProps.m_BackgroundColor;
 				ColorRGBA EffectiveBorder = PopupProps.m_BorderColor;
 				if(PopupProps.m_CenterInViewport)
@@ -571,7 +571,7 @@ void CUi::RenderPopupMenus()
 				DrawRoundedSurface(this, PopupRect,
 					EffectiveBg.WithAlpha(EffectiveBg.a * AnimAlphaMul),
 					EffectiveBorder.WithAlpha(EffectiveBorder.a * AnimAlphaMul),
-					CornerRadius, SPopupMenu::POPUP_BORDER, PopupProps.m_Corners);
+					CornerRadius, PopupMenu.BorderWidth(), PopupProps.m_Corners);
 			}
 			const float ContentInset = PopupProps.m_ContentInset >= 0.0f ? PopupProps.m_ContentInset : SPopupMenu::POPUP_BORDER + SPopupMenu::POPUP_MARGIN;
 			const CUIRect AnimatedSurface = PopupRect;
