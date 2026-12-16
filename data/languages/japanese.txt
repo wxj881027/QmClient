@@ -599,9 +599,6 @@ Add a queue preset
 Add a rcon key
 == rcon キーを追加
 
-Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-
 Add a server as a favorite
 == サーバーをお気に入りに追加
 
@@ -871,6 +868,9 @@ All groups
 
 All items
 == すべての項目
+
+All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
+== キーワード返信全体のクールダウンは300秒です。名前に「恰」を付けるルールには、さらに共通の600秒のクールダウンがあります。
 
 All maps
 == すべてのマップ
@@ -1298,14 +1298,11 @@ Auto
 auto
 == 自動
 
+Auto /r when both tees are frozen for over 100 ticks
+== 二人が同時に100ティックを超えて凍結したら自動で /r
+
 Auto agree vote
 == 自動同意投票
-
-Auto chat in water
-== 水中での自動チャット
-
-Auto chat when dying in water
-== 水中で死亡時に自動チャット
 
 Auto concurrency: %d (smart default)
 == 自動同時実行数: %d（スマートデフォルト）
@@ -1477,9 +1474,6 @@ Auto-save history count (0=disable)
 
 Auto-screenshot on game end
 == ゲーム終了時に自動スクリーンショット
-
-Auto-send emote and chat message when entering freeze
-== フリーズ進入時にエモートとチャットメッセージを自動送信
 
 Auto-sync player camera
 == プレイヤーカメラの自動同期
@@ -2465,17 +2459,11 @@ Chat log retention days
 Chat mention / vote alert
 == チャットメンション / 投票アラート
 
-Chat message
-== チャットメッセージ
-
 Chat message preview
 == チャットのプレビュー
 
 Chat message style
 == チャットのスタイル
-
-Chat messages to send when entering freeze, comma-separated (empty=none)
-== フリーズ進入時に送信するチャットメッセージ（カンマ区切り、空=なし）
 
 Chat phrase
 == 定型文
@@ -5444,20 +5432,8 @@ Enable keyboard shortcuts in replay player
 Enable keyword reply
 == キーワード返信を有効化
 
-Enable Kugou Music hook integration
-== Kugou Music Hook 統合を有効化
-
-Enable Kugou Music lyrics
-== Kugou Music 歌詞を有効化
-
 Enable LLM thinking mode (may increase response time)
 == LLM 思考モードを有効化（応答時間が増加する可能性あり）
-
-Enable LX Music lyric integration
-== LX Music 歌詞統合を有効化
-
-Enable LX Music lyrics
-== LX Music の歌詞を有効化
 
 Enable lyrics
 == 歌詞を有効化
@@ -5476,12 +5452,6 @@ Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL
 
 Enable nameplate text effects (master switch)
 == ネームプレートのテキスト効果を有効化（マスタースイッチ）
-
-Enable Netease music Hook
-== Netease Music Hook を有効化
-
-Enable Netease Music hook integration
-== Netease Music Hook 統合を有効化
 
 Enable new IME candidate bar
 == 新しい IME 候補バーを有効化
@@ -5506,12 +5476,6 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient スタイルの背景 3D パーティクルを有効化
-
-Enable QQ Music hook integration
-== QQ Music Hook 統合を有効化
-
-Enable QQ Music lyrics
-== QQ Music 歌詞を有効化
 
 Enable rainbow rendering for hook
 == フックのレインボーレンダリングを有効化
@@ -5564,12 +5528,6 @@ Enable skin switch animation
 Enable skin transition animation, then choose the type, scope, duration and easing.
 == スキン切り替えアニメを有効にし、種類・範囲・時間・イージングを選びます。
 
-Enable SodaMusic Hook
-== SodaMusic Hook を有効化
-
-Enable SodaMusic hook integration
-== SodaMusic Hook 統合を有効化
-
 Enable sound
 == サウンドを有効にする
 
@@ -5578,12 +5536,6 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == 観戦カーソルを有効にする（利用可能な場合）
-
-Enable Spotify lyric integration
-== Spotify 歌詞統合を有効化
-
-Enable Spotify lyrics
-== Spotify 歌詞を有効化
 
 Enable squishy Tee deformation
 == 弾む Tee 変形を有効化
@@ -5614,6 +5566,9 @@ Enable Tee trail
 
 Enable tee trails
 == Tee の軌跡を有効化
+
+Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
+== エモートを有効にして ID を選びます。凍結したときやデスタイルに触れたときにそのエモートを送ります。
 
 Enable the finished indicator and wait for player data
 == クリア表示を有効にし、プレイヤーデータの取得をお待ちください
@@ -5764,6 +5719,9 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == フォルダー名を入力してください
+
+Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
+== キーワードと返信内容を入力し、キーワード返信を有効にします。通常は公開チャットの全文と一致した場合に返信します。部分一致には正規表現を使います。
 
 Enter a phrase.
 == フレーズを入力してください。
@@ -6511,9 +6469,6 @@ Follow server
 
 Follow Tee
 == Tee を追従
-
-Follow the running music app
-== 起動中の音楽アプリに追従
 
 Follow their clan [%s]
 == このプレイヤーのクラン [%s] をフォロー
@@ -8861,9 +8816,6 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == リテラル
 
-Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-
 Live director
 == ライブディレクター
 
@@ -10736,6 +10688,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 認証されたクライアントのみ投票を許可
 
+Only an emoticon is sent. No chat message is posted.
+== エモートだけを送り、チャットには投稿しません。
+
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores 前後パネルで未凍結の Tee のみを集計
 
@@ -12152,9 +12107,6 @@ Privately messages someone's current time in this current running race (your tim
 Privately shows you your current time in this current running race in the broadcast message
 == ブロードキャストメッセージで現在のレース中の自分のタイムをプライベート表示
 
-Probability of sending freeze chat message (0-100%)
-== フリーズチャットメッセージを送信する確率 (0-100%)
-
 Problem
 == 問題
 
@@ -13238,9 +13190,6 @@ Replay saved, camera path failed
 Replays directory
 == リプレイフォルダ
 
-Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
-== 返信は公開チャットに送られ、クールダウンは共通なので、よくある単語を使うとサーバーに連投してしまいます。キーワードは具体的にしましょう。
-
 Reply
 == 返信
 
@@ -14138,9 +14087,6 @@ Send emote when entering freeze
 Send emoticon in water
 == 水中で表情を送信
 
-Send probability
-== 送信確率
-
 Send Rate
 == 送信レート
 
@@ -14182,6 +14128,9 @@ Separate Dynamic Island
 
 Separate enter and leave keys
 == 参加と退出に別々のキーを使用
+
+Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
+== キーワードは , ; | で区切ります。大文字と小文字の違いと前後の空白を除き、メッセージ全体と一致する必要があります。正規表現はトリガーにのみ適用されます。
 
 Separate with commas
 == カンマで区切る
@@ -17177,9 +17126,6 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == マップ進行バーは Gores マップでのみ伸びます。残りの 3 行はどのサーバーでも機能します。
 
-The message is sent on every water death, so keep it short; leaving "Chat message" empty disables sending.
-== 水に落ちるたびに送信されるので短くしておきましょう。「チャットメッセージ」を空にすると送信しません。
-
 The name "default" is reserved.
 == 「default」という名前は予約されています。
 
@@ -18017,9 +17963,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンのときは不透明度スライダーで見え方を調整できます。「コントロール」の「高速プラクティス」で練習メニューのコマンドにキーを割り当てられます。
 
-Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
-== 「水中で自動チャット」をオンにして送りたい「チャットメッセージ」を入力し、必要なら「水中で表情を送信」と表情 ID も設定します。
-
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == 受信メッセージの自動翻訳をオンにし、翻訳サービスを選び、受信メッセージの翻訳先を設定してからテスト翻訳を押します。
 
@@ -18562,6 +18505,9 @@ Use /pause first then you can kill
 
 Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 == /qm Yes [番号] でセーブを復元、/qm No で通知を閉じます。
+
+Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
+== ローカルの高速練習か、自分とダミーだけの練習チームで、二人が同時に100ティックを超えて凍結し続けると、それぞれ /r を一回実行します。
 
 Use 12 hour clock
 == 12 時間制を使用
@@ -19471,9 +19417,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == ここに説明を書きます
-
-Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
-== 自分の Tee が水に落ちて死亡したとき、チャットを自動で送ります。表情も一緒に送れます。
 
 Writing item %d failed
 == アイテム %d の書き込みに失敗しました

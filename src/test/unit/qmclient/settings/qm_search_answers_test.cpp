@@ -62,6 +62,8 @@ TEST(QmSearchAnswers, CommonPhrasingsResolveToTheirAnswer)
 		    SCase{"分身钩得到吗？", "dummy-link"},
 		    SCase{"进队怎么自动锁队？", "team-lock"},
 		    SCase{"怎么自动接受组队邀请？", "team-invite"},
+		    SCase{"双人练习", "duo-practice-rescue"},
+		    SCase{"恰分", "keyword-reply"},
 		    SCase{"怎么定时换皮肤？", "skin-queue"},
 		    SCase{"怎么把回放导出成视频？", "demo-video"},
 		    SCase{"冻结卡锤高亮怎么开？", "frozen-input"},

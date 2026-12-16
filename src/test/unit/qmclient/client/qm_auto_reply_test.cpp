@@ -85,14 +85,46 @@ TEST(QmAutoReply, ResetAllowsFirstReplyInNewServerSession)
 	CSendState State;
 	const auto Send = [] { return true; };
 	EXPECT_TRUE(State.TrySend(0, 1, "Alice", EKind::MUTED, "muted", 100, 3, Send));
-	State.Reset();
+	State.ResetSession();
 	EXPECT_TRUE(State.TrySend(0, 1, "Alice", EKind::MUTED, "muted", 0, 3, Send));
 }
 
-TEST(QmAutoReply, KeywordRepliesCanRepeatAfterCooldown)
+TEST(QmAutoReply, AllKeywordRulesShareFiveMinutesEvenWithZeroConfiguredCooldown)
+{
+	CSendState State;
+	int Sends = 0;
+	const auto Send = [&] { ++Sends; return true; };
+	EXPECT_TRUE(State.TrySend(0, 1, "Alice", EKind::KEYWORD, "yes", 0, 0, Send));
+	EXPECT_FALSE(State.TrySend(1, 2, "Bob", EKind::KEYWORD, "ok", 300 * time_freq() - 1, 0, Send));
+	EXPECT_FALSE(State.TrySend(1, 2, "Bob", EKind::KEYWORD_RENAME, "ok", 300 * time_freq() - 1, 0, Send));
+	EXPECT_TRUE(State.TrySend(1, 2, "Bob", EKind::KEYWORD_RENAME, "ok", 300 * time_freq(), 0, Send));
+	EXPECT_EQ(Sends, 2);
+}
+
+TEST(QmAutoReply, RenameRulesShareTenMinutesWithoutExtendingNormalCooldown)
 {
 	CSendState State;
 	const auto Send = [] { return true; };
-	EXPECT_TRUE(State.TrySend(0, 1, "Alice", EKind::KEYWORD, "yes", 0, 3, Send));
-	EXPECT_TRUE(State.TrySend(0, 1, "Alice", EKind::KEYWORD, "yes", 3, 3, Send));
+	EXPECT_TRUE(State.TrySend(1, 1, "Alice", EKind::KEYWORD_RENAME, "first", 0, 0, Send));
+	EXPECT_FALSE(State.TrySend(0, 2, "Bob", EKind::KEYWORD_RENAME, "second", 300 * time_freq(), 0, Send));
+	EXPECT_TRUE(State.TrySend(0, 2, "Bob", EKind::KEYWORD, "normal", 300 * time_freq(), 0, Send));
+	EXPECT_FALSE(State.TrySend(0, 2, "Bob", EKind::KEYWORD_RENAME, "second", 600 * time_freq() - 1, 0, Send));
+	EXPECT_TRUE(State.TrySend(0, 2, "Bob", EKind::KEYWORD_RENAME, "second", 600 * time_freq(), 0, Send));
+}
+
+TEST(QmAutoReply, FailedRenameReplyStartsNeitherCooldown)
+{
+	CSendState State;
+	EXPECT_FALSE(State.TrySend(1, 1, "Alice", EKind::KEYWORD_RENAME, "hi", 0, 0, [] { return false; }));
+	EXPECT_TRUE(State.TrySend(0, 1, "Alice", EKind::KEYWORD_RENAME, "hi", 1, 0, [] { return true; }));
+}
+
+TEST(QmAutoReply, ServerChangeDoesNotRestartKeywordCooldown)
+{
+	CSendState State;
+	const auto Send = [] { return true; };
+	ASSERT_TRUE(State.TrySend(0, 1, "Alice", EKind::KEYWORD_RENAME, "hi", 0, 0, Send));
+	State.ResetSession();
+	EXPECT_FALSE(State.TrySend(0, 2, "Bob", EKind::KEYWORD, "hi", 1, 0, Send));
+	EXPECT_FALSE(State.TrySend(0, 2, "Bob", EKind::KEYWORD_RENAME, "hi", 300 * time_freq(), 0, Send));
 }

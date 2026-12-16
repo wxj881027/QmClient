@@ -83,43 +83,24 @@ void CMenus::RenderQmFunctionKeyBindsContent(CUIRect &Content, float LineHeight,
 			Localize("Right jump"), "+jump; +right", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
 }
 
-void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
+void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float LineSpacing, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_gores_actor_text_inputs", BodySize / ui_token::font::BODY);
-	CUIRect Row, LabelColumn, ControlColumn;
-	if(Flow.Control("RenderQmFunctionGoresActorContent-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	CUIRect Row;
+	// 旧配置中总开关和表情开关可能只有一个开启，不能替只发文字的玩家打开表情。
+	const bool Enabled = g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon;
+	if(Flow.Control("gores-actor-emoticon", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)) &&
+		DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY,
+			&g_Config.m_QmFreezeChatEnabled, "qmclient-gores-actor-emoticon", Localize("Send emoticon in water"),
+			Enabled, &Row, {}, !PrewarmOnly && !Ui()->RenderOnly()))
 	{
-		RenderQmFunctionCheckbox(&g_Config.m_QmFreezeChatEnabled, "qmclient-gores-actor-enable", Localize("Auto chat in water"), &g_Config.m_QmFreezeChatEnabled, &Row, PrewarmOnly);
+		g_Config.m_QmFreezeChatEnabled = !Enabled;
+		g_Config.m_QmFreezeChatEmoticon = 1;
 	}
-	const auto FreezeChatRows = SettingsDependentRows::Reveal("freeze-chat", this, Flow, g_Config.m_QmFreezeChatEnabled);
-	if(!FreezeChatRows)
-		return;
-
-	if(Flow.Control("RenderQmFunctionGoresActorContent-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(const auto EmoticonRows = SettingsDependentRows::Reveal("gores-actor-emoticon", this, Flow, g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon))
 	{
-		RenderQmFunctionCheckbox(&g_Config.m_QmFreezeChatEmoticon, "qmclient-gores-actor-emoticon", Localize("Send emoticon in water"), &g_Config.m_QmFreezeChatEmoticon, &Row, PrewarmOnly);
-	}
-	if(const auto GoresActorEmoticonRevealScope = SettingsDependentRows::Reveal("gores-actor-emoticon", this, Flow, g_Config.m_QmFreezeChatEmoticon))
-	{
-		if(Flow.Control("RenderQmFunctionGoresActorContent-3", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
+		if(Flow.Control("gores-actor-emoticon-id", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, "qmclient-gores-actor-emoticon-id", &g_Config.m_QmFreezeChatEmoticonId, &g_Config.m_QmFreezeChatEmoticonId, &Row, Localize("Emoticon ID"), 0, 15);
-		}
-	}
-
-	if(Flow.Control("RenderQmFunctionGoresActorContent-4", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-gores-actor-chat-message", &LabelColumn, Localize("Chat message"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-		static CLineInput s_FreezeChatMessageQmClient(g_Config.m_QmFreezeChatMessage, sizeof(g_Config.m_QmFreezeChatMessage));
-		s_FreezeChatMessageQmClient.SetEmptyText(Localize("Leave empty to disable"));
-		ui_widget::InputField(TextInputCtx, &s_FreezeChatMessageQmClient, ControlColumn, Localize("Leave empty to disable"), BodySize, nullptr, true);
-	}
-
-	if(Flow.Control("RenderQmFunctionGoresActorContent-5", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		DoSettingsScrollbarOption(SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, "qmclient-gores-actor-send-probability", &g_Config.m_QmFreezeChatChance, &g_Config.m_QmFreezeChatChance, &Row, Localize("Send probability"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
 }
 

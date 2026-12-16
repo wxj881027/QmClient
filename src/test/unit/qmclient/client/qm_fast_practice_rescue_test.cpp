@@ -291,3 +291,95 @@ TEST(QmPracticeRescue, RestoringUsesTheRemainingFreezeDurationForFreezeEnd)
 
 	EXPECT_EQ(Target.m_FreezeEnd, 260);
 }
+
+TEST(QmDuoPracticeRescue, FiresOnlyAfterMoreThanOneHundredSharedFrozenTicks)
+{
+	CQmDuoPracticeRescue Rescue;
+	EXPECT_FALSE(Rescue.Observe(50, false));
+	EXPECT_FALSE(Rescue.Observe(200, true));
+	EXPECT_FALSE(Rescue.Observe(300, true));
+	EXPECT_TRUE(Rescue.Observe(301, true));
+	EXPECT_FALSE(Rescue.Observe(301, true));
+	EXPECT_FALSE(Rescue.Observe(600, true));
+	EXPECT_FALSE(Rescue.Observe(601, false));
+	EXPECT_FALSE(Rescue.Observe(602, true));
+	EXPECT_TRUE(Rescue.Observe(704, true));
+}
+
+TEST(QmDuoPracticeRescue, InterruptionOrNewPracticeSessionDiscardsElapsedTicks)
+{
+	CQmDuoPracticeRescue Rescue;
+	EXPECT_FALSE(Rescue.Observe(1, true));
+	EXPECT_FALSE(Rescue.Observe(100, false));
+	EXPECT_FALSE(Rescue.Observe(102, true));
+	EXPECT_FALSE(Rescue.Observe(200, true));
+	Rescue.Reset();
+	EXPECT_FALSE(Rescue.Observe(204, true));
+	EXPECT_FALSE(Rescue.Observe(304, true));
+	EXPECT_TRUE(Rescue.Observe(305, true));
+}
+
+TEST(QmDuoPracticeRescue, TemporaryIneligibilityBreaksTimingButDoesNotRearm)
+{
+	CQmDuoPracticeRescue Rescue;
+	EXPECT_FALSE(Rescue.Observe(10, true));
+	Rescue.Suspend();
+	EXPECT_FALSE(Rescue.Observe(120, true));
+	EXPECT_TRUE(Rescue.Observe(221, true));
+	Rescue.Suspend();
+	EXPECT_FALSE(Rescue.Observe(400, true));
+	EXPECT_FALSE(Rescue.Observe(501, true));
+	EXPECT_FALSE(Rescue.Observe(502, false));
+	EXPECT_FALSE(Rescue.Observe(503, true));
+	EXPECT_TRUE(Rescue.Observe(604, true));
+}
+
+TEST(QmDuoPracticeRescue, ClockRollbackCannotCarryElapsedTimeOrRepeatRescue)
+{
+	CQmDuoPracticeRescue Rescue;
+	EXPECT_FALSE(Rescue.Observe(100, true));
+	EXPECT_FALSE(Rescue.Observe(160, true));
+	EXPECT_FALSE(Rescue.Observe(140, true));
+	EXPECT_FALSE(Rescue.Observe(201, true));
+	EXPECT_TRUE(Rescue.Observe(241, true));
+	EXPECT_FALSE(Rescue.Observe(210, true));
+	EXPECT_FALSE(Rescue.Observe(400, true));
+}
+
+TEST(QmDuoPracticeRescue, RequiresExactlyTheTwoLocalPlayersInOneTeam)
+{
+	CTeamsCore Teams;
+	CNetObj_PlayerInfo Player{};
+	const CNetObj_PlayerInfo *apPlayers[MAX_CLIENTS]{};
+	apPlayers[1] = apPlayers[2] = &Player;
+	Teams.Team(1, 3);
+	Teams.Team(2, TEAM_FLOCK);
+	EXPECT_FALSE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, -1));
+	EXPECT_FALSE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, 1));
+	EXPECT_FALSE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, 2));
+	Teams.Team(2, 3);
+	EXPECT_TRUE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, 2));
+	apPlayers[4] = &Player;
+	Teams.Team(4, 3);
+	EXPECT_FALSE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, 2));
+	Teams.Team(4, 4);
+	EXPECT_TRUE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, 2));
+	apPlayers[2] = nullptr;
+	EXPECT_FALSE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, 2));
+}
+
+TEST(QmDuoPracticeRescue, ServerNeedsPracticeFlagAndActualFreeze)
+{
+	CNetObj_DDNetCharacter Character{};
+	Character.m_FreezeEnd = 120;
+	EXPECT_FALSE(QmIsFrozenPracticeTee(Character));
+	Character.m_Flags = CHARACTERFLAG_PRACTICE_MODE;
+	EXPECT_TRUE(QmIsFrozenPracticeTee(Character));
+	Character.m_FreezeEnd = -1;
+	EXPECT_TRUE(QmIsFrozenPracticeTee(Character));
+	Character.m_FreezeEnd = 0;
+	Character.m_Flags |= CHARACTERFLAG_IN_FREEZE;
+	EXPECT_FALSE(QmIsFrozenPracticeTee(Character));
+	Character.m_Flags |= CHARACTERFLAG_MOVEMENTS_DISABLED;
+	EXPECT_TRUE(QmIsFrozenPracticeTee(Character));
+}

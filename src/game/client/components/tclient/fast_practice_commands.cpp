@@ -28,6 +28,39 @@ namespace
 	}
 }
 
+void CFastPractice::RescuePracticeCharacter(int ClientId, CCharacter *pChar)
+{
+	auto &State = m_aPracticeCommandState[ClientId];
+	const CCharacterCore *pCore = pChar->Core();
+	// 练习模式例外：冻结/水中不就地设点，否则 /r 只会原地解冻而不是回到
+	// 冻结前的平台；manual 模式同样优先传送回旧救援点。
+	const bool Frozen = QmPracticeIsFrozenForRescue(pChar->m_FreezeTime, pCore->m_DeepFrozen,
+		pCore->m_LiveFrozen, pCore->m_FreezeEnd);
+	const bool CanSetNow = QmPracticeCanRefreshRescuePoint(Frozen, pCore->m_IsInFreeze,
+		pCore->m_DeepFrozen, pChar->IsGrounded(), IsInFreezePickupRange(pChar));
+	const bool HasSavedPoint = State.m_RescueManual ? State.m_HasRescueManual : State.m_HasRescueAuto;
+	const bool TeleportBlocked = pCore->m_Super || pCore->m_Invincible;
+	const SQmPracticeRescueDecision Decision = QmEvaluatePracticeRescue(
+		State.m_RescueManual, CanSetNow, HasSavedPoint, TeleportBlocked);
+
+	if(Decision.m_SavePoint)
+	{
+		State.m_HasRescueManual = true;
+		CapturePracticeRescueTee(pChar, pChar->GameWorld()->GameTick(), State.m_ManualTee);
+		EchoPractice("manual rescue point saved");
+	}
+
+	const SQmPracticeSavedTee &Tee = State.m_RescueManual ? State.m_ManualTee : State.m_AutoTee;
+	if(Decision.m_Teleport && Tee.m_Valid)
+	{
+		// 服务器 Rescue() 不更新 /lasttp 与 /back 的记录，这里同样不碰这两个状态。
+		OnPracticePositionJump();
+		ApplyPracticeRescueTee(pChar, Tee);
+		// 服务器在 Rescue() 成功后立刻 Unfreeze()。
+		pChar->Unfreeze();
+	}
+}
+
 bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharacter *pChar, const std::vector<std::string> &vArgs, bool &WeaponsMutated)
 {
 	(void)Team;
@@ -173,37 +206,7 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 
 	if(Cmd == "r" || Cmd == "rescue")
 	{
-		// 逐条对齐服务器 ConRescue / TrySetRescue / Rescue：
-		// 救援点条件不看 m_FreezeTime；manual 模式下 /r 优先就地设点，设点成功不传送；
-		// super/invincible 只拒绝传送，不影响设点。
-		const CCharacterCore *pCore = pChar->Core();
-		// 练习模式例外：冻结/水中不就地设点，否则 /r 只会原地解冻而不是回到
-		// 冻结前的平台；manual 模式同样优先传送回旧救援点。
-		const bool Frozen = QmPracticeIsFrozenForRescue(pChar->m_FreezeTime, pCore->m_DeepFrozen,
-			pCore->m_LiveFrozen, pCore->m_FreezeEnd);
-		const bool CanSetNow = QmPracticeCanRefreshRescuePoint(Frozen, pCore->m_IsInFreeze,
-			pCore->m_DeepFrozen, pChar->IsGrounded(), IsInFreezePickupRange(pChar));
-		const bool HasSavedPoint = State.m_RescueManual ? State.m_HasRescueManual : State.m_HasRescueAuto;
-		const bool TeleportBlocked = pCore->m_Super || pCore->m_Invincible;
-		const SQmPracticeRescueDecision Decision = QmEvaluatePracticeRescue(
-			State.m_RescueManual, CanSetNow, HasSavedPoint, TeleportBlocked);
-
-		if(Decision.m_SavePoint)
-		{
-			State.m_HasRescueManual = true;
-			CapturePracticeRescueTee(pChar, pChar->GameWorld()->GameTick(), State.m_ManualTee);
-			EchoPractice("manual rescue point saved");
-		}
-
-		const SQmPracticeSavedTee &Tee = State.m_RescueManual ? State.m_ManualTee : State.m_AutoTee;
-		if(Decision.m_Teleport && Tee.m_Valid)
-		{
-			// 服务器 Rescue() 不更新 /lasttp 与 /back 的记录，这里同样不碰这两个状态。
-			OnPracticePositionJump();
-			ApplyPracticeRescueTee(pChar, Tee);
-			// 服务器在 Rescue() 成功后立刻 Unfreeze()。
-			pChar->Unfreeze();
-		}
+		RescuePracticeCharacter(LocalClientId, pChar);
 		return true;
 	}
 

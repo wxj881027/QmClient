@@ -32,6 +32,7 @@
 #include <game/client/components/qmclient/map_history_storage.h>
 #include <game/client/components/qmclient/map_progress.h>
 #include <game/client/components/qmclient/modes.h>
+#include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/components/qmclient/red_packet_auto_claim.h>
 #include <game/client/components/qmclient/route_render_cache.h>
 #include <game/client/components/qmclient/route_start_index.h>
@@ -291,17 +292,17 @@ class CTClient : public CComponent
 	CQmRedPacketAutoClaim m_RedPacketAutoClaim;
 	bool TryHandleRedPacketAutoClaim(const CNetMsg_Sv_Chat *pMsg);
 
+	CQmDuoPracticeRescue m_ServerDuoRescue;
+	void CheckDuoPracticeRescue();
+
 	// Water Fall Detection
 	bool m_aWasInDeath[NUM_DUMMIES] = {false, false};
-	int64_t m_aLastWaterFallTime[NUM_DUMMIES] = {0, 0};
 	int64_t m_aLastWaterHeartTime[NUM_DUMMIES] = {0, 0}; // 添加爱心发送时间记录
-	int64_t m_aLastWaterMessageTime[NUM_DUMMIES] = {0, 0}; // 添加消息发送时间记录
 	void CheckWaterFall();
 
 	// Freeze Detection
 	bool m_aWasInFreeze[NUM_DUMMIES] = {false, false};
 	int64_t m_aLastFreezeEmoteTime[NUM_DUMMIES] = {0, 0};
-	int64_t m_aLastFreezeMessageTime[NUM_DUMMIES] = {0, 0};
 	void CheckFreeze();
 
 	struct SFreezeWakeupPopup

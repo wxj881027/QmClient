@@ -155,17 +155,9 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_gores_actor[] = {
-		{Localizable("Auto chat in water"), nullptr, "水中自动发言"},
-		{Localizable("Chat message"), nullptr, "聊天消息"},
-		{Localizable("Emoticon ID"), nullptr, "表情 ID"},
-		{Localizable("Leave empty to disable"), nullptr, "留空以禁用"},
-		{Localizable("Send emoticon in water"), nullptr, "水中发送表情"},
-		{Localizable("Send probability"), nullptr, "发送概率"},
-		{nullptr, "qm_freeze_chat_chance", nullptr},
+		{Localizable("Emoticon ID"), "qm_freeze_chat_emoticon_id", "表情 ID"},
+		{Localizable("Send emoticon in water"), "qm_freeze_chat_enabled", "水中发送表情 落水自动表情"},
 		{nullptr, "qm_freeze_chat_emoticon", nullptr},
-		{nullptr, "qm_freeze_chat_emoticon_id", nullptr},
-		{nullptr, "qm_freeze_chat_enabled", nullptr},
-		{nullptr, "qm_freeze_chat_message", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:gores_actor", qm_gores_actor);
 }
