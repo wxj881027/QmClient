@@ -145,8 +145,13 @@ namespace ui_widget
 	void DrawCircleCheck(const IUiContext &Ctx, const void *pId, bool Selected, const CUIRect &Rect, bool Enabled = true, bool Animate = true, const CUIRect *pHitRect = nullptr);
 	void DrawMarkedControl(const IUiContext &Ctx, const void *pId, const char *pMark, const CUIRect &Rect, const CUIRect *pHitRect = nullptr);
 
-	// 两端渐隐的细分隔线：面板内分组用，替代背景板。
-	void DrawFadeDivider(CUi *pUi, const CUIRect &Rect);
+	enum class EDividerShape
+	{
+		STRAIGHT,
+		TAPERED,
+	};
+	// 面板内分组用的渐隐分隔线，收尖样式还会从中间向两端变细。
+	void DrawFadeDivider(CUi *pUi, const CUIRect &Rect, EDividerShape Shape = EDividerShape::STRAIGHT);
 	// 单行文本的公共入口：超宽时按省略号收尾，并自动登记完整内容悬浮提示。
 	// pId 必须是稳定地址（控件状态、静态 ID），不要传栈上临时对象；传 nullptr 时只省略不提示。
 	// 调用方仍可通过 Props 控制颜色、最小字号等排版属性，本入口只补「省略 + 提示」语义。

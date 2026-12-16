@@ -2,6 +2,7 @@
 #include <engine/client/optional_backdrop.h>
 #include <engine/keys.h>
 
+#include <game/client/QmUi/QmChatLineMenuLayout.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/UiSurface.h>
 
@@ -593,6 +594,58 @@ namespace
 	{
 		return CUi::POPUP_KEEP_OPEN;
 	}
+}
+
+TEST_F(QmUiBlurGraphics, ChatMenuKeepsItsBorderlessRoundedSurfaceThroughExit)
+{
+	CScopedQmFullMotion FullMotion;
+	g_Config.m_QmGaussianBlur = 0;
+	SPopupMenuId Id;
+	const auto Props = qm_chat_line_menu::PopupProperties(ui_token::color::NEUTRAL_WHITE);
+	const CUIRect Menu = qm_chat_line_menu::PopupRect({20.0f, 30.0f}, *m_Ui.Screen());
+	m_Ui.DoPopupMenu(&Id, Menu.x, Menu.y, Menu.w, Menu.h, nullptr, KeepCenteredPopupOpen, Props);
+	m_Ui.RenderPopupMenus();
+	for(int Frame = 0; Frame < 20; ++Frame)
+		m_Client.AdvanceFrame();
+	m_Graphics.m_vRoundedSubmissions.clear();
+	m_Ui.RenderPopupMenus();
+	ASSERT_FALSE(m_Graphics.m_vRoundedSubmissions.empty());
+	const auto Open = m_Graphics.m_vRoundedSubmissions.back();
+	EXPECT_GT(Open.m_CornerRadii.x, ui_token::radius::BASE);
+	EXPECT_FLOAT_EQ(Open.m_Params.x, 0.0f);
+	EXPECT_LT(Open.m_FillColor.r, 0.25f);
+	EXPECT_LT(Open.m_FillColor.g, 0.25f);
+	EXPECT_LT(Open.m_FillColor.b, 0.25f);
+	EXPECT_GT(Open.m_FillColor.a, 0.8f);
+
+	m_Ui.ClosePopupMenu(&Id);
+	m_Client.AdvanceFrame();
+	m_Graphics.m_vRoundedSubmissions.clear();
+	m_Ui.RenderPopupMenus();
+	ASSERT_FALSE(m_Graphics.m_vRoundedSubmissions.empty());
+	const auto &Closing = m_Graphics.m_vRoundedSubmissions.back();
+	EXPECT_EQ(Closing.m_CornerRadii, Open.m_CornerRadii);
+	EXPECT_FLOAT_EQ(Closing.m_Params.x, 0.0f);
+}
+
+TEST_F(QmUiBlurGraphics, ChatMenuHighlightsOnlyTheHoveredInteractiveRow)
+{
+	// 指针落在第一行的左内边距里，仍应高亮整行。
+	const vec2 Mouse = m_Ui.MousePos();
+	const auto Layout = qm_chat_line_menu::LayoutContent({Mouse.x - 1.0f, Mouse.y - 50.0f, 180.0f, 240.0f});
+	const auto &Copy = Layout.m_aButtons[qm_chat_line_menu::COPY];
+	const auto &Repeat = Layout.m_aButtons[qm_chat_line_menu::ADD_ONE];
+	ASSERT_TRUE(Copy.Inside(Mouse));
+	qm_chat_line_menu::DrawEntryHighlight(m_Ui, Repeat, true);
+	qm_chat_line_menu::DrawEntryHighlight(m_Ui, Copy, false);
+	EXPECT_TRUE(m_Graphics.m_vRoundedSubmissions.empty());
+
+	qm_chat_line_menu::DrawEntryHighlight(m_Ui, Copy, true);
+	ASSERT_EQ(m_Graphics.m_vRoundedSubmissions.size(), 1u);
+	const auto &Surface = m_Graphics.m_vRoundedSubmissions.front();
+	EXPECT_NEAR(Surface.m_Rect.z, Copy.w, m_Ui.PixelSize());
+	EXPECT_GT(Surface.m_FillColor.a, 0.0f);
+	EXPECT_FLOAT_EQ(Surface.m_Params.x, 0.0f);
 }
 
 TEST_F(QmUiBlurGraphics, CenteredExplicitNoAnimationClosesTopImmediatelyWithoutExitDraw)

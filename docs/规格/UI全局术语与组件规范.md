@@ -415,8 +415,19 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.16f 聊天行右键菜单（Chat line menu）
 
 - **定义**　服务器消息里出现唯一在线玩家的完整昵称时，可直接向对方打招呼、私聊或观战，无需等对方先发言。入服、离服、改名和切队提示按句式识别主语，玩家离服后，玩家操作中仅保留复制名字。回复、私信、观战和静音每帧核对在线目标，弹层打开期间也会更新。私信原文的回复和复读也需要可用的私信目标。
-- **唯一实现**　`qm_chat_line_target` 提取完整昵称并解析在线编号，`CChat::PopupChatLineMenu` 每帧校验操作可用性，`qm_chat_line_menu::LayoutContent` 排列菜单。
-- **禁止的反面写法**　按昵称子串猜测目标、把任意引号内容当玩家、用失效编号操作新玩家，或把私信回退到公共频道。
+- **唯一实现**　`qm_chat_line_target` 提取完整昵称并解析在线编号，`CChat::PopupChatLineMenu` 每帧校验操作可用性。`qm_chat_line_menu::PopupProperties` 通过 `SPopupMenuProperties` 指定大圆角和无边框外壳，开合期间沿用同一轮廓。`ui_token::chat::line_menu` 从弹层主题派生深色底板，预览区略亮。`LayoutContent` 排列两组操作，`DrawEntryHighlight` 只在指针悬浮于可用项时绘制整行底色。
+- **禁止的反面写法**　按昵称子串猜测目标、把任意引号内容当玩家、用失效编号操作新玩家，或把私信回退到公共频道。不得为压缩间距缩小点击行高，或给空闲、禁用行常驻底色。
+
+#### 渐隐分隔线（Fading divider）
+
+- **定义**　分隔线从中间向左右淡出，收尖样式同时向两端变细。
+- **唯一实现**　`ui_widget::DrawFadeDivider`（`src/game/client/QmUi/UiForms.h`、`UiForms.cpp`），形状由 `ui_widget::EDividerShape` 指定。
+- **禁止的反面写法**　用弹层边框色画贯穿菜单的实线，或在各个菜单里分别实现渐隐几何。
+
+| 形状 | 线宽 | 使用场景 |
+| --- | --- | --- |
+| `STRAIGHT`（默认） | 等宽 | 搜索结果摘要、面板分组 |
+| `TAPERED` | 中间宽、两端收尖 | 聊天行菜单的消息预览下方和操作组之间 |
 
 ### 2.16g 开发者徽章（Dev badge）
 

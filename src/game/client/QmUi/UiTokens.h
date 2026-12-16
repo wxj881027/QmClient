@@ -1460,6 +1460,19 @@ namespace ui_token::bind_menu
 // 数值本来就不同，不要互相抄数字；需要跨空间换算时由绘制点按聊天像素尺寸折算。
 namespace ui_token::chat
 {
+	// 聊天行菜单的内部角色色。弹层配置为深色底板染色，避免下方聊天记录干扰阅读。
+	namespace line_menu
+	{
+		inline ColorRGBA Panel(ColorRGBA Layer)
+		{
+			const ColorRGBA Base = color::SURFACE_GLASS.WithAlpha(0.94f);
+			return color::UiColorMix(Base, Layer, 0.08f * Layer.a).WithAlpha(Base.a + (1.0f - Base.a) * Layer.a);
+		}
+
+		inline constexpr ColorRGBA HEADER = color::TINT_HUD_CARD;
+		inline constexpr ColorRGBA HOVER = color::TINT_HUD_BAR;
+	}
+
 	inline constexpr ColorRGBA TRANSLATION_BUBBLE_TINT{0.78f, 0.86f, 1.0f, 1.0f};
 	// 滚动条轨道宽度：旧实现写死 3 单位，这里比它略宽一档，窄屏与高缩放下也抓得住。
 	inline constexpr float SCROLLBAR_WIDTH = spacing::XS;

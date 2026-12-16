@@ -22,6 +22,7 @@
 
 #include <game/client/QmUi/QmChatLineMenuLayout.h>
 #include <game/client/QmUi/UiButtonStyle.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
@@ -5538,9 +5539,7 @@ void CChat::OpenChatLineMenu(const CLine &Line, vec2 UiMousePos)
 	}
 
 	const CUIRect Menu = qm_chat_line_menu::PopupRect(UiMousePos, *Ui()->Screen());
-	SPopupMenuProperties Props;
-	Props.m_ContentInset = qm_chat_line_menu::CONTENT_INSET;
-	Props.m_AutoReposition = false;
+	const auto Props = qm_chat_line_menu::PopupProperties(ResolveConfiguredDropdownListTheme().m_Surface);
 	Ui()->DoPopupMenu(&m_ChatLinePopupContext, Menu.x, Menu.y, Menu.w, Menu.h, &m_ChatLinePopupContext, PopupChatLineMenu, Props);
 }
 
@@ -5640,9 +5639,6 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 	CChatLinePopupContext *pPopupContext = static_cast<CChatLinePopupContext *>(pContext);
 	CChat *pChat = pPopupContext->m_pChat;
 	CUi *pUi = pChat->Ui();
-	// 外壳已由 DoPopupMenu 的裸样式统一接入主题；内容区沿用同一主题的
-	// 表面/悬停/边框色，不再叠加第二套硬编码配色。
-	const SUiTheme Theme = ResolveConfiguredDropdownListTheme();
 
 	// 弹层打开后玩家可能离开、重新加入或改名，每帧按完整昵称重新核对。
 	const int Target = pChat->ChatLinePlayerId(*pPopupContext);
@@ -5652,10 +5648,10 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		Target >= 0 && !Local && pChat->ServerSupportsWhisperCommand()};
 	const auto Layout = qm_chat_line_menu::LayoutContent(View);
 	CUIRect Header = Layout.m_Header;
-	CUIRect Divider = Layout.m_HeaderDivider;
 
-	Header.Draw(Theme.m_SurfaceHovered, IGraphics::CORNER_ALL, 5.0f);
-	Header.Margin(6.0f, &Header);
+	DrawRoundedSurface(pUi, Header, pUi->ScaleControlAlpha(ui_token::chat::line_menu::HEADER), ui_token::color::COLOR_TRANSPARENT, ui_token::radius::MENU);
+	Header.VMargin(ui_token::spacing::SM, &Header);
+	Header.HMargin(ui_token::spacing::XS, &Header);
 
 	CUIRect NameRow, PreviewRow;
 	Header.HSplitTop(13.0f, &NameRow, &PreviewRow);
@@ -5676,8 +5672,8 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 	LabelProps.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 0.60f));
 	pUi->DoLabel(&PreviewRow, pPopupContext->m_aText, 9.5f, TEXTALIGN_ML, LabelProps);
 
-	Divider.HMargin(1.5f, &Divider);
-	Divider.Draw(Theme.m_Border, IGraphics::CORNER_NONE, 1.0f);
+	ui_widget::DrawFadeDivider(pUi, Layout.m_HeaderDivider, ui_widget::EDividerShape::TAPERED);
+	ui_widget::DrawFadeDivider(pUi, Layout.m_GroupDivider, ui_widget::EDividerShape::TAPERED);
 
 	constexpr float FontSize = 10.5f;
 	constexpr float IconSize = 10.5f;
@@ -5685,19 +5681,15 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 
 	auto DoEntry = [&](qm_chat_line_menu::EEntry Entry, CButtonContainer *pButton, EQmIcon Icon, const char *pIcon, const char *pText, bool Enabled, ColorRGBA AccentColor) {
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(pUi);
-		CUIRect Button = Layout.m_aButtons[Entry];
+		const CUIRect &Button = Layout.m_aButtons[Entry];
 		CUIRect IconRect, LabelRect;
-		const CUIRect ButtonHitRect = Button;
 
-		const bool Hovered = Active && Enabled && pUi->MouseHovered(&Button);
-		const ColorRGBA BackgroundColor = Enabled ?
-							  (Hovered ? Theme.m_SurfaceFocused : ColorRGBA(1.0f, 1.0f, 1.0f, 0.05f)) :
-							  ColorRGBA(0.0f, 0.0f, 0.0f, 0.14f);
-		Button.Draw(BackgroundColor, IGraphics::CORNER_ALL, ui_token::list::RowRadius(Button.h));
+		const bool Interactive = Active && Enabled;
+		qm_chat_line_menu::DrawEntryHighlight(*pUi, Button, Interactive);
 
-		// 与上面「发送给」弹层同一条内退：图标与文字都不贴行左缘（左右用 VMargin 的横向轴）。
-		Button = ui_token::dropdown::EntryLabelRect(Button, 0.0f, FontSize);
-		Button.VSplitLeft(IconWidth, &IconRect, &LabelRect);
+		// 只内缩图标和文字，悬浮与点击仍共用完整行。
+		const CUIRect Content = ui_token::dropdown::EntryLabelRect(Button, 0.0f, FontSize);
+		Content.VSplitLeft(IconWidth, &IconRect, &LabelRect);
 
 		pChat->TextRender()->TextColor(Enabled ? AccentColor : ColorRGBA(0.62f, 0.67f, 0.70f, 0.45f));
 		pUi->DoLabel_QmIcon(&IconRect, Icon, pIcon, IconSize, TEXTALIGN_MC);
@@ -5705,7 +5697,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		pUi->DoLabel(&LabelRect, pText, FontSize, TEXTALIGN_ML);
 		pChat->TextRender()->TextColor(pChat->TextRender()->DefaultTextColor());
 
-		return Active && Enabled && pUi->DoButtonLogic(pButton, 0, &ButtonHitRect, BUTTONFLAG_LEFT);
+		return Interactive && pUi->DoButtonLogic(pButton, 0, &Button, BUTTONFLAG_LEFT);
 	};
 
 	if(DoEntry(qm_chat_line_menu::COPY, &pPopupContext->m_CopyButton, EQmIcon::COPY, FontIcons::FONT_ICON_COPY, Localize("Copy"), pPopupContext->m_aText[0] != '\0', ColorRGBA(0.74f, 0.88f, 1.0f, 1.0f)))
@@ -5733,10 +5725,6 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		pChat->SpectateChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-
-	Divider = Layout.m_GroupDivider;
-	Divider.HMargin(0.75f, &Divider);
-	Divider.Draw(Theme.m_Border, IGraphics::CORNER_NONE, 1.0f);
 
 	if(DoEntry(qm_chat_line_menu::MUTE_PLAYER, &pPopupContext->m_MutePlayerButton, EQmIcon::BAN, FontIcons::FONT_ICON_BAN, Localize("Mute player"), Actions.OnlinePeer(), ColorRGBA(1.0f, 0.50f, 0.52f, 1.0f)))
 	{
