@@ -10,7 +10,7 @@ std::string QmTitleDisplayText(const char *pTitle, const SQmTitleAppearance &App
 		return {};
 	if(Appearance.m_BackdropEnabled || !Appearance.m_TextBrackets)
 		return pTitle;
-	return "[" + std::string(pTitle) + "]";
+	return "「" + std::string(pTitle) + "」";
 }
 
 void CQmTitleBadge::Init(IGraphics *pGraphics)
