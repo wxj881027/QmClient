@@ -38,8 +38,12 @@ namespace ui_tag
 			return;
 		const float Scale = std::max(UiScale, 0.01f);
 		const SColors Colors = Resolve(Mode, Base, pKey, Alpha);
+		// 标签是列表/卡片内的子件：父层显隐（列表入场淡入、弹层淡出）必须同时
+		// 作用于胶囊底与文字，否则相邻文字在淡入时标签会满不透明度先跳出来。
+		const ColorRGBA Fill = pUi->ScaleControlAlpha(Colors.m_Fill);
+		const ColorRGBA TextColor = pUi->ScaleControlAlpha(Colors.m_Text);
 		// 只画填充：胶囊没有描边（描边会让它读成一张小卡片，抢列表卡片的层级）。
-		DrawRoundedSurface(pUi, Rect, Colors.m_Fill, ColorRGBA(), std::min(RADIUS * Scale, Rect.h * 0.5f));
+		DrawRoundedSurface(pUi, Rect, Fill, ColorRGBA(), std::min(RADIUS * Scale, Rect.h * 0.5f));
 		SLabelProperties Props;
 		Props.m_MaxWidth = (int)std::max(Rect.w - 2.0f * PADDING_X * Scale, 0.0f);
 		Props.m_DisallowNewline = true;
@@ -48,7 +52,7 @@ namespace ui_tag
 		{
 			ITextRender &TextRender = *pUi->TextRender();
 			const CUiScopedTextRenderState TextState(TextRender);
-			TextRender.TextColor(Colors.m_Text);
+			TextRender.TextColor(TextColor);
 			pUi->DoLabel(&Rect, pText, FONT_SIZE * Scale, TEXTALIGN_MC, Props);
 		}
 		catch(const std::bad_alloc &)

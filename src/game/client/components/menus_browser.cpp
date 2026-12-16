@@ -4162,7 +4162,6 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				// 文字等槽位展开到接近满宽再画，避免中途把 "Follow" 压成 "F…"。
 				if(FollowTagCurrentWidth >= FollowTagSlotWidth * 0.9f)
 				{
-					CUiScopedControlAlphaScale FollowFade(Ui(), FollowTagAlpha);
 					const ColorRGBA FollowColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiAccentColor));
 					ui_tag::DrawInRect(Ui(), FollowTag, Localize("Follow"), ui_tag::EColorMode::DERIVED, FollowColor, nullptr, FollowTagAlpha);
 				}

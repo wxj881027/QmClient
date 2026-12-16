@@ -713,7 +713,6 @@ protected:
 		State.m_ArtifactReady = true;
 		State.m_UploadPending = true;
 		State.m_Failed = false;
-		State.m_AppearStart = 0;
 		State.m_EntityBgMapPreview = true;
 		++m_pTelemetry->m_PreviewJobsDone;
 		m_ImagePublished = true;

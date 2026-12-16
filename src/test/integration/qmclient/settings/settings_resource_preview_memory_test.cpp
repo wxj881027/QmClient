@@ -323,7 +323,7 @@ TEST_F(ResourcePreviewMemory, CpuPressureDiscardPreservesTextureMetadataAndOther
 	auto &State = m_Cache.GetOrCreate(Key);
 	State.m_Texture = OldTexture;
 	State.m_TextureReady = State.m_MetadataReady = State.m_PreviewJobPending = State.m_ArtifactReady = State.m_UploadPending = State.m_Failed = true;
-	State.m_AppearStart = 41;
+	State.m_EntityBgMapPreview = true;
 	for(const char *pType : {"skin", "entity"})
 	{
 		CMemoryPreviewImage Input;
@@ -345,7 +345,7 @@ TEST_F(ResourcePreviewMemory, CpuPressureDiscardPreservesTextureMetadataAndOther
 	EXPECT_EQ(State.m_Texture.Id(), OldTexture.Id());
 	EXPECT_EQ(State.m_Texture.Generation(), OldTexture.Generation());
 	EXPECT_TRUE(State.m_MetadataReady);
-	EXPECT_EQ(State.m_AppearStart, 41);
+	EXPECT_TRUE(State.m_EntityBgMapPreview);
 	EXPECT_FALSE(State.m_PreviewJobPending || State.m_ArtifactReady || State.m_UploadPending || State.m_Failed);
 	EXPECT_EQ(m_Graphics.m_Unloads, 0);
 	Jobs.clear();
