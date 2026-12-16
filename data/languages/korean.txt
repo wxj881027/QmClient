@@ -599,9 +599,6 @@ Add a queue preset
 Add a rcon key
 == rcon 키 추가
 
-Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-
 Add a server as a favorite
 == 서버를 즐겨찾기에 추가
 
@@ -871,6 +868,9 @@ All groups
 
 All items
 == 모든 항목
+
+All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
+== 모든 키워드 답장은 300초의 대기 시간을 공유합니다. 이름에 ‘恰’를 붙이는 규칙은 추가로 600초의 대기 시간을 공유합니다.
 
 All maps
 == 모든 맵
@@ -1298,14 +1298,11 @@ Auto
 auto
 == 자동
 
+Auto /r when both tees are frozen for over 100 ticks
+== 두 티가 함께 100틱 넘게 얼면 자동으로 /r 실행
+
 Auto agree vote
 == 투표 자동 동의
-
-Auto chat in water
-== 물 속에서 자동 채팅
-
-Auto chat when dying in water
-== 물 속에서 죽을 때 자동 채팅
 
 Auto concurrency: %d (smart default)
 == 자동 동시 실행 수: %d (스마트 기본값)
@@ -1477,9 +1474,6 @@ Auto-save history count (0=disable)
 
 Auto-screenshot on game end
 == 게임 종료 시 자동 스크린샷
-
-Auto-send emote and chat message when entering freeze
-== 프리즈 진입 시 이모트 및 채팅 메시지 자동 전송
 
 Auto-sync player camera
 == 플레이어 카메라 자동 동기화
@@ -2465,17 +2459,11 @@ Chat log retention days
 Chat mention / vote alert
 == 채팅 멘션 / 투표 알림
 
-Chat message
-== 채팅 메시지
-
 Chat message preview
 == 채팅 메시지 미리보기
 
 Chat message style
 == 채팅 메시지 스타일
-
-Chat messages to send when entering freeze, comma-separated (empty=none)
-== 프리즈 진입 시 전송할 채팅 메시지, 쉼표로 구분 (비우기=없음)
 
 Chat phrase
 == 채팅 문구
@@ -5444,20 +5432,8 @@ Enable keyboard shortcuts in replay player
 Enable keyword reply
 == 키워드 응답 활성화
 
-Enable Kugou Music hook integration
-== Kugou Music Hook 통합 활성화
-
-Enable Kugou Music lyrics
-== Kugou Music 가사 활성화
-
 Enable LLM thinking mode (may increase response time)
 == LLM 사고 모드 활성화 (응답 시간이 늘어날 수 있음)
-
-Enable LX Music lyric integration
-== LX Music 가사 통합 활성화
-
-Enable LX Music lyrics
-== LX Music 가사 활성화
 
 Enable lyrics
 == 가사 활성화
@@ -5476,12 +5452,6 @@ Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL
 
 Enable nameplate text effects (master switch)
 == 네임플레이트 텍스트 효과 사용(마스터 스위치)
-
-Enable Netease music Hook
-== Netease Music Hook 활성화
-
-Enable Netease Music hook integration
-== Netease Music Hook 통합 활성화
 
 Enable new IME candidate bar
 == 새 IME 후보 창 활성화
@@ -5506,12 +5476,6 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient 스타일 배경 3D 파티클 활성화
-
-Enable QQ Music hook integration
-== QQ Music Hook 통합 활성화
-
-Enable QQ Music lyrics
-== QQ Music 가사 활성화
 
 Enable rainbow rendering for hook
 == 갈고리 무지개 렌더링 활성화
@@ -5564,12 +5528,6 @@ Enable skin switch animation
 Enable skin transition animation, then choose the type, scope, duration and easing.
 == 스킨 전환 애니메이션을 켜고 종류, 범위, 시간, 이징을 선택하세요.
 
-Enable SodaMusic Hook
-== SodaMusic Hook 활성화
-
-Enable SodaMusic hook integration
-== SodaMusic Hook 통합 활성화
-
 Enable sound
 == 소리 활성화
 
@@ -5578,12 +5536,6 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == 관전자 커서 활성화 (가능한 경우)
-
-Enable Spotify lyric integration
-== Spotify 가사 통합 활성화
-
-Enable Spotify lyrics
-== Spotify 가사 활성화
 
 Enable squishy Tee deformation
 == Q 탄력 Tee 변형 활성화
@@ -5614,6 +5566,9 @@ Enable Tee trail
 
 Enable tee trails
 == 티 꼬리 활성화
+
+Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
+== 이모티콘을 켜고 ID를 선택하세요. 티가 얼거나 사망 타일에 닿으면 선택한 이모티콘을 보냅니다.
 
 Enable the finished indicator and wait for player data
 == 완료 표시를 켜고 플레이어 정보가 로드될 때까지 기다리세요
@@ -5764,6 +5719,9 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == 폴더 이름을 입력하세요
+
+Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
+== 키워드와 답장을 입력한 후 키워드 답장을 켜세요. 일반 키워드는 전체 채팅 메시지와 완전히 일치해야 합니다. 부분 일치에는 정규식을 사용하세요.
 
 Enter a phrase.
 == 문구를 입력하세요.
@@ -6511,9 +6469,6 @@ Follow server
 
 Follow Tee
 == Tee 따라가기
-
-Follow the running music app
-== 실행 중인 음악 앱에 맞춰 전환
 
 Follow their clan [%s]
 == 이 플레이어의 클랜 [%s] 팔로우
@@ -8861,9 +8816,6 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == 리터럴
 
-Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-
 Live director
 == 라이브 디렉터
 
@@ -10736,6 +10688,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 인증된 클라이언트만 투표 허용
 
+Only an emoticon is sent. No chat message is posted.
+== 이모티콘만 보내며 채팅 메시지는 보내지 않습니다.
+
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores 앞뒤 패널에서 얼지 않은 Tee만 집계
 
@@ -12152,9 +12107,6 @@ Privately messages someone's current time in this current running race (your tim
 Privately shows you your current time in this current running race in the broadcast message
 == 방송 메시지에 현재 진행 중인 레이스의 당신 시간을 귓속말로 표시합니다
 
-Probability of sending freeze chat message (0-100%)
-== 얼음 채팅 메시지 전송 확률 (0-100%)
-
 Problem
 == 문제
 
@@ -13238,9 +13190,6 @@ Replay saved, camera path failed
 Replays directory
 == 리플레이 디렉터리
 
-Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
-== 답장은 공개 채팅으로 가고 대기 시간을 함께 쓰므로, 흔한 단어를 쓰면 서버에 도배됩니다. 키워드는 구체적으로 정하세요.
-
 Reply
 == 답장
 
@@ -14138,9 +14087,6 @@ Send emote when entering freeze
 Send emoticon in water
 == 물 속에서 이모티콘 보내기
 
-Send probability
-== 보낼 확률
-
 Send Rate
 == 전송 속도
 
@@ -14182,6 +14128,9 @@ Separate Dynamic Island
 
 Separate enter and leave keys
 == 입장 키와 퇴장 키 분리
+
+Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
+== 키워드는 , ; | 로 구분합니다. 대소문자와 양쪽 끝 공백을 제외하고 메시지 전체와 일치해야 합니다. 정규식은 트리거에만 적용됩니다.
 
 Separate with commas
 == 쉼표로 구분
@@ -17177,9 +17126,6 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 맵 진행 막대는 Gores 맵에서만 채워지며, 나머지 세 줄은 어느 서버에서나 동작합니다.
 
-The message is sent on every water death, so keep it short; leaving "Chat message" empty disables sending.
-== 물에 빠질 때마다 전송되니 짧게 쓰세요. "채팅 메시지"를 비우면 전송하지 않습니다.
-
 The name "default" is reserved.
 == "default" 이름은 예약되어 있습니다.
 
@@ -18017,9 +17963,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == “메인 월드 고스트 표시”를 끄면 다른 플레이어를 포함해 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 잘 보일지 조절할 수 있습니다. “조작”에서 “빠른 연습”을 열어 연습 메뉴 명령에 키를 지정하세요.
 
-Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
-== "물에 빠지면 자동 채팅"을 켜고 보낼 "채팅 메시지"를 입력한 뒤, 원하면 "물에 빠지면 이모티콘 보내기"와 이모티콘 ID를 설정하세요.
-
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == 받은 메시지 자동 번역을 켜고 번역 서비스를 고른 뒤, 받은 메시지를 번역할 언어를 지정하고 테스트 번역을 누릅니다.
 
@@ -18562,6 +18505,9 @@ Use /pause first then you can kill
 
 Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 == /qm Yes [번호]로 복원하거나 /qm No로 알림을 닫으세요.
+
+Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
+== 로컬 빠른 연습 중이거나 나와 더미만 있는 연습 팀에서 두 티가 함께 100틱 넘게 얼어 있으면 각각 /r을 한 번 실행합니다.
 
 Use 12 hour clock
 == 12시간제 사용
@@ -19471,9 +19417,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == 여기에 설명을 작성하세요
-
-Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
-== 내 Tee가 물에 빠져 죽을 때 채팅을 자동으로 보내며, 원하면 이모티콘도 함께 보냅니다.
 
 Writing item %d failed
 == %d번 항목 쓰기 실패

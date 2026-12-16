@@ -48145,3 +48145,19 @@ brazilian_portuguese = "Sugerir emojis para palavras em chinês no chat. Pressio
 portuguese = "Sugerir emojis para palavras em chinês na conversa. Prima Tab para substituir a palavra antes do cursor."
 turkish = "Sohbette Çince kelimeler için emoji öner. İmlecin önündeki kelimeyi değiştirmek için Tab tuşuna bas."
 polish = "Podpowiadaj emoji dla chińskich słów na czacie. Naciśnij Tab, aby zastąpić słowo przed kursorem."
+
+[[message]]
+key = "Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy."
+[message.translations]
+simplified_chinese = "仅在本地双人快速练习，或服务器练习队只有自己和分身时生效。两人连续同时冻结超过 100 tick 后，各执行一次 /r。"
+traditional_chinese = "僅在本機雙人快速練習，或伺服器練習隊伍只有自己與分身時生效。兩人持續同時凍結超過 100 tick 後，各執行一次 /r。"
+japanese = "ローカルの高速練習か、自分とダミーだけの練習チームで、二人が同時に100ティックを超えて凍結し続けると、それぞれ /r を一回実行します。"
+korean = "로컬 빠른 연습 중이거나 나와 더미만 있는 연습 팀에서 두 티가 함께 100틱 넘게 얼어 있으면 각각 /r을 한 번 실행합니다."
+russian = "В локальной быстрой тренировке или в тренировочной команде только с вашим дамми оба ти выполнят /r по одному разу, если будут заморожены вместе дольше 100 тиков."
+german = "Im lokalen Schnelltraining oder im Übungsteam allein mit deinem Dummy führen beide Tees je einmal /r aus, wenn sie länger als 100 Ticks gleichzeitig eingefroren sind."
+spanish = "En la práctica rápida local o en un equipo de práctica solo con tu dummy, cada tee ejecuta /r una vez si ambos llevan más de 100 ticks congelados a la vez."
+french = "En entraînement rapide local ou en équipe d’entraînement avec ton dummy uniquement, chaque tee exécute /r une fois si les deux restent gelés ensemble plus de 100 ticks."
+brazilian_portuguese = "No treino rápido local ou em uma equipe de treino só com você e seu dummy, cada tee executa /r uma vez se os dois ficarem congelados juntos por mais de 100 ticks."
+portuguese = "No treino rápido local ou numa equipa de treino só contigo e com o teu dummy, cada tee executa /r uma vez se ambos ficarem congelados em simultâneo durante mais de 100 ticks."
+turkish = "Yerel hızlı antrenmanda veya yalnızca senin ve kuklanın olduğu antrenman takımında iki tee de 100 tikten uzun süre birlikte donmuş kalırsa her biri bir kez /r kullanır."
+polish = "W lokalnym szybkim treningu lub w drużynie treningowej tylko z twoim dummy oba tee wykonają po jednym /r, jeśli pozostaną razem zamrożone przez ponad 100 ticków."
