@@ -161,6 +161,29 @@ static ColorRGBA BrowserOpacityColor(ColorRGBA Color, float AlphaScale = 1.0f)
 	return Color;
 }
 
+// 集合内容签名（FNV-1a）：重放列表整列淡入前先确认「内容真的变了」，
+// 不为同一份列表每帧重复触发。
+static uint64_t QmListContentSignatureSeed()
+{
+	return 1469598103934665603ULL;
+}
+
+static void QmListContentSignatureAdd(uint64_t &Hash, uint64_t Value)
+{
+	Hash ^= Value;
+	Hash *= 1099511628211ULL;
+}
+
+static void QmListContentSignatureAddText(uint64_t &Hash, const char *pText)
+{
+	if(pText == nullptr || pText[0] == '\0')
+	{
+		QmListContentSignatureAdd(Hash, 0);
+		return;
+	}
+	QmListContentSignatureAdd(Hash, (uint64_t)str_quickhash(pText));
+}
+
 class CUiBackgroundAlphaScaleScope
 {
 	CUi *m_pUi;
@@ -658,6 +681,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	static int64_t s_LastHeaderTime = 0;
 	static int s_LastHeaderRestartSeq = -1;
 	static int s_LastListRestartSeq = -1;
+	static uint64_t s_LastFilterSignature = 0;
 	static bool s_WidthsChanged = false;
 	// 行换位：按 m_ServerIndex 记账，与排序后的可见位置解耦。
 	static CQmBrowserRowReflow s_RowReflow;
@@ -670,7 +694,31 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	s_ListBox.SuppressInitialSelectionScroll();
 	// 主 TAB 切换时显式重放列表淡入（序号制）：间隙启发在浏览器里不可靠
 	// （相邻页持续渲染），与设置页主题/语言列表同款。
-	const bool ListEntryRestarted = s_LastListRestartSeq != m_BrowserPageChangeSeq;
+	// 筛选条件（文本/复选框）变化同样重放：可见行可能整批换掉；
+	// 排序变化不走这条（行换位弹簧负责，不重复闪一次整列）。
+	uint64_t FilterSignature = QmListContentSignatureSeed();
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterFull);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterEmpty);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterSpectators);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterFriends);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterCountry);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)(int64_t)g_Config.m_BrFilterCountryIndex);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterPw);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterGametypeStrict);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterConnectingPlayers);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterLogin);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_BrFilterUnfinishedMap);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserEmptyOnly);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserFavoriteOnly);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserStarMask);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserCategoryMask);
+	QmListContentSignatureAddText(FilterSignature, g_Config.m_BrFilterString);
+	QmListContentSignatureAddText(FilterSignature, g_Config.m_BrExcludeString);
+	QmListContentSignatureAddText(FilterSignature, g_Config.m_BrFilterGametype);
+	QmListContentSignatureAddText(FilterSignature, g_Config.m_BrFilterServerAddress);
+	const bool FilterChanged = s_LastFilterSignature != FilterSignature;
+	s_LastFilterSignature = FilterSignature;
+	const bool ListEntryRestarted = s_LastListRestartSeq != m_BrowserPageChangeSeq || FilterChanged;
 	if(ListEntryRestarted)
 	{
 		s_ListBox.RestartEntryAnimation();
@@ -5261,23 +5309,62 @@ int CMenus::DoMapWorkspaceTabs(const CUIRect &Segments, float Rounding, int Curr
 	const char *apTabLabels[QmBrowserWorkspace::TAB_COUNT] = {aaTabLabels[0], aaTabLabels[1], aaTabLabels[2], aaTabLabels[3]};
 	// 胶囊滑块配色按浏览器面板表面自适应，两个页面都用同一档面板色。
 	const ui_widget::SCapsuleTabBarStyle TabStyle = CapsuleTabBarStyleFor(BrowserPanelColor(0.68f));
-	const int NewTab = DoNavigationTabs(s_aFavoriteMapsWorkspaceTabButtons, apTabLabels, QmBrowserWorkspace::TAB_COUNT, CurrentTab, Segments, Rounding, &TabStyle, FontSize);
-	if(NewTab != CurrentTab && NewTab >= 0 && NewTab < QmBrowserWorkspace::TAB_COUNT)
+	// 退场期间滑块先落到目标页签（点下去立刻有回应），正文仍是旧页签。
+	const int DisplayTab = m_MapWorkspacePendingTab >= 0 && m_MapWorkspacePendingTab < QmBrowserWorkspace::TAB_COUNT ? m_MapWorkspacePendingTab : CurrentTab;
+	const int NewTab = DoNavigationTabs(s_aFavoriteMapsWorkspaceTabButtons, apTabLabels, QmBrowserWorkspace::TAB_COUNT, DisplayTab, Segments, Rounding, &TabStyle, FontSize);
+	const uint64_t ExitKey = UiAnimNodeKey("map_workspace_tab_exit");
+	if(!Ui()->RenderOnly())
 	{
-		// 页签条本身不动：正文按新页签相对旧页签的方向横滑归位，列表再叠整列淡入。
-		m_MapWorkspaceTabDirection = ResolveUiSwitchDirection(
-			GameClient()->UiRuntimeV2()->AnimRuntime(),
-			UiAnimNodeKey("map_workspace_tab_switch"),
-			m_MapWorkspaceTabDirection,
-			NewTab > CurrentTab ? 1.0f : -1.0f);
-		TriggerUiSwitchAnimation(UiAnimNodeKey("map_workspace_tab_switch"), ui_token::motion::TAB_SWITCH.m_DurationSec);
-		++s_FavoriteMapsWorkspaceEntrySeq;
+		const CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
+		if(m_MapWorkspacePendingTab < 0)
+		{
+			if(NewTab != CurrentTab && NewTab >= 0 && NewTab < QmBrowserWorkspace::TAB_COUNT)
+			{
+				// 页签条不动：旧正文先沿页签方向加速退场，结束后再切换并播入场横滑。
+				m_MapWorkspaceTabDirection = ResolveUiSwitchDirection(AnimRuntime, ExitKey, m_MapWorkspaceTabDirection, NewTab > CurrentTab ? 1.0f : -1.0f);
+				if(g_Config.m_QmUiMotionLevel <= 0)
+					CommitMapWorkspaceTab(NewTab);
+				else
+				{
+					m_MapWorkspacePendingTab = NewTab;
+					TriggerUiMotionOut(ExitKey, ui_token::motion::EXIT);
+				}
+			}
+		}
+		else if(NewTab != DisplayTab && NewTab >= 0 && NewTab < QmBrowserWorkspace::TAB_COUNT)
+		{
+			// 退场途中改选：方向仍以当前正文页签为基准，进度从当前值续接。
+			m_MapWorkspaceTabDirection = ResolveUiSwitchDirection(AnimRuntime, ExitKey, m_MapWorkspaceTabDirection, NewTab > CurrentTab ? 1.0f : -1.0f);
+			m_MapWorkspacePendingTab = NewTab;
+			TriggerUiMotionOut(ExitKey, ui_token::motion::EXIT);
+		}
+		else if(!UiMotionOutActive(ExitKey) && ReadUiMotionOut(ExitKey) <= 0.001f)
+		{
+			CommitMapWorkspaceTab(m_MapWorkspacePendingTab);
+		}
 	}
-	if(NewTab == QmBrowserWorkspace::TAB_STATISTICS)
+	// 统计页属于另一菜单页：旧页签退场完成当帧就切页，调用方据 m_MenuPage 决定是否继续画正文。
+	if(m_MapWorkspacePendingTab >= 0)
+		return CurrentTab;
+	if(CurrentTab == QmBrowserWorkspace::TAB_STATISTICS)
+		return CurrentTab;
+	return s_FavoriteMapsWorkspaceTab;
+}
+
+void CMenus::CommitMapWorkspaceTab(int TargetTab)
+{
+	m_MapWorkspacePendingTab = -1;
+	if(TargetTab == QmBrowserWorkspace::TAB_STATISTICS)
 		SetMenuPage(PAGE_STATS);
-	else if(NewTab != CurrentTab)
-		s_FavoriteMapsWorkspaceTab = NewTab;
-	return NewTab;
+	else
+	{
+		s_FavoriteMapsWorkspaceTab = TargetTab;
+		if(m_MenuPage == PAGE_STATS)
+			SetMenuPage(PAGE_FAVORITE_MAPS);
+	}
+	// 新内容入场：横滑归位，活动列表叠整列淡入。
+	++s_FavoriteMapsWorkspaceEntrySeq;
+	TriggerUiSwitchAnimation(UiAnimNodeKey("map_workspace_tab_switch"), ui_token::motion::TAB_SWITCH.m_DurationSec);
 }
 
 int CMenus::MapWorkspaceTab()
@@ -5308,6 +5395,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		s_FavoriteMapNoteInput.CancelOnEscape(*Ui());
 	}
 	const int WorkspaceTab = DoMapWorkspaceTabs(WorkspaceTabs, Layout.m_TabHeight * 0.20f, s_FavoriteMapsWorkspaceTab, ui_token::settings::TAB_FONT_SIZE);
+	// 旧页签退场完成当帧已切到统计页：本函数不再继续画正文。
+	if(m_MenuPage != PAGE_FAVORITE_MAPS)
+		return;
 	if(WorkspaceTab == 0 && !Ui()->RenderOnly())
 		s_FavoriteMapNotesRendered = true;
 	// 从别的页面（Internet/LAN/社区）切进收藏地图时同样重放活动列表的整列淡入；
@@ -5327,14 +5417,24 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	View.Draw(BrowserPanelColor(0.82f), IGraphics::CORNER_ALL, Layout.m_PanelMargin);
 	CUiScopedSurfaceText SurfaceText(TextRender(), BrowserPanelColor(0.82f));
 	View.Margin(Layout.m_PanelMargin, &View);
-	// 工作区子页签切换：页签条与面板底保持不动，标题和列表按方向横滑归位。
-	// 列表自身由 CListBox 裁剪，不需要外面再包一层 clip。
+	// 工作区子页签切换：页签条与面板底保持不动。
+	// 旧正文按 EXIT（ease-in）淡出并朝新页签反方向滑走，结束后再横滑入场归位。
 	const float WorkspaceTransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("map_workspace_tab_switch"));
+	const bool WorkspaceExitActive = m_MapWorkspacePendingTab >= 0 && !Ui()->AnimationsBlocked() && m_MapWorkspaceTabDirection != 0.0f;
+	const float WorkspaceExitRemain = WorkspaceExitActive ? ReadUiMotionOut(UiAnimNodeKey("map_workspace_tab_exit")) : 0.0f;
 	const bool WorkspaceTransitionActive = WorkspaceTransitionStrength > 0.0f && m_MapWorkspaceTabDirection != 0.0f;
-	CUiScopedPointerInputSuppression WorkspaceInputSuppression(Ui(), WorkspaceTransitionActive);
+	CUiScopedPointerInputSuppression WorkspaceInputSuppression(Ui(), WorkspaceTransitionActive || WorkspaceExitActive);
+	const float WorkspaceSlideDistance = std::clamp(View.w * 0.08f, 24.0f, 120.0f);
 	float WorkspaceOffsetX = 0.0f;
-	if(WorkspaceTransitionActive)
-		WorkspaceOffsetX = WorkspaceTransitionStrength * std::clamp(View.w * 0.08f, 24.0f, 120.0f) * m_MapWorkspaceTabDirection;
+	if(WorkspaceExitActive)
+		WorkspaceOffsetX = -(1.0f - WorkspaceExitRemain) * WorkspaceSlideDistance * m_MapWorkspaceTabDirection;
+	else if(WorkspaceTransitionActive)
+		WorkspaceOffsetX = WorkspaceTransitionStrength * WorkspaceSlideDistance * m_MapWorkspaceTabDirection;
+	// 退场同时把标题与正文文字压淡（卡片底色靠位移和裁剪带走）。
+	std::optional<CUiScopedControlAlphaScale> WorkspaceExitAlpha;
+	if(WorkspaceExitActive && WorkspaceExitRemain < 0.999f)
+		WorkspaceExitAlpha.emplace(Ui(), WorkspaceExitRemain);
+	const bool WorkspaceMotionActive = WorkspaceTransitionActive || WorkspaceExitActive;
 	const char *apWorkspaceTitles[] = {
 		Localize("Favorite map"),
 		Localize("Map play history"),
@@ -5348,7 +5448,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	CUIRect WorkspaceHeader, WorkspaceTitle, WorkspaceSubTitle;
 	View.HSplitTop(Layout.m_HeaderHeight, &WorkspaceHeader, &View);
 	const CUIRect WorkspaceHeaderClip = WorkspaceHeader;
-	if(WorkspaceTransitionActive)
+	if(WorkspaceMotionActive)
 	{
 		WorkspaceHeader.x += WorkspaceOffsetX;
 		Ui()->ClipEnable(&WorkspaceHeaderClip);
@@ -5373,7 +5473,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		Ui()->DoLabel(&TitleTextRect, apWorkspaceTitles[s_FavoriteMapsWorkspaceTab], TitleFontSize, TEXTALIGN_ML, TitleProps);
 	}
 	Ui()->DoLabel(&WorkspaceSubTitle, apWorkspaceSubTitles[s_FavoriteMapsWorkspaceTab], std::clamp(WorkspaceSubTitle.h * 0.78f, 8.0f, 10.0f), TEXTALIGN_ML);
-	if(WorkspaceTransitionActive)
+	if(WorkspaceMotionActive)
 		Ui()->ClipDisable();
 	View.HSplitTop(Layout.m_SectionGap, nullptr, &View);
 
@@ -5539,7 +5639,15 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			NoteContext.m_pTextRender = TextRender();
 			NoteContext.m_ScopeHash = MakeUiScopeHash("favorite_maps_note_edit");
 			static int s_LastFavoriteEntrySeq = -1;
-			if(s_LastFavoriteEntrySeq != s_FavoriteMapsWorkspaceEntrySeq)
+			static uint64_t s_LastFavoriteSignature = 0;
+			// 增删收藏后重放整列淡入：列表成员变了，用户需要看到「这一列刚刷新」。
+			uint64_t FavoriteSignature = QmListContentSignatureSeed();
+			QmListContentSignatureAdd(FavoriteSignature, (uint64_t)FavoriteMaps.size());
+			for(const std::string &MapName : FavoriteMaps)
+				QmListContentSignatureAddText(FavoriteSignature, MapName.c_str());
+			const bool FavoriteSetChanged = s_LastFavoriteSignature != FavoriteSignature;
+			s_LastFavoriteSignature = FavoriteSignature;
+			if(s_LastFavoriteEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || FavoriteSetChanged)
 			{
 				s_FavoriteMapsListBox.RestartEntryAnimation();
 				s_LastFavoriteEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;
@@ -5754,7 +5862,16 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			const int HistoryGridColumns = QmMapHistoryUi::GridColumns(HistoryPanel.w - QmMapHistoryUi::LIST_SCROLLBAR_WIDTH, CardRowHeight);
 			s_MapHistoryListBox.SetScrollbarAlwaysReserved(true);
 			static int s_LastHistoryEntrySeq = -1;
-			if(s_LastHistoryEntrySeq != s_FavoriteMapsWorkspaceEntrySeq)
+			static uint64_t s_LastHistorySignature = 0;
+			// 新增记录、删除或切换筛选后重放整列淡入（在入位前先算签名）。
+			uint64_t HistorySignature = QmListContentSignatureSeed();
+			QmListContentSignatureAdd(HistorySignature, (uint64_t)s_MapHistoryFilter);
+			QmListContentSignatureAdd(HistorySignature, (uint64_t)s_vHistoryRecordIndices.size());
+			for(const size_t RecordIndex : s_vHistoryRecordIndices)
+				QmListContentSignatureAddText(HistorySignature, HistoryEntries[RecordIndex].m_MapId.c_str());
+			const bool HistorySetChanged = s_LastHistorySignature != HistorySignature;
+			s_LastHistorySignature = HistorySignature;
+			if(s_LastHistoryEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || HistorySetChanged)
 			{
 				s_MapHistoryListBox.RestartEntryAnimation();
 				s_LastHistoryEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;
@@ -5872,7 +5989,18 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	static std::vector<int> s_vSaveItemIds;
 	s_vSaveItemIds.resize(NumSaveEntries);
 	static int s_LastSavesEntrySeq = -1;
-	if(s_LastSavesEntrySeq != s_FavoriteMapsWorkspaceEntrySeq)
+	static uint64_t s_LastSavesSignature = 0;
+	// 存档条目重载后重放整列淡入。
+	uint64_t SavesSignature = QmListContentSignatureSeed();
+	QmListContentSignatureAdd(SavesSignature, (uint64_t)vSaveEntries.size());
+	for(const qm_local_saves::SLocalSaveDisplayEntry &Entry : vSaveEntries)
+	{
+		QmListContentSignatureAddText(SavesSignature, Entry.m_Map.c_str());
+		QmListContentSignatureAddText(SavesSignature, Entry.m_Time.c_str());
+	}
+	const bool SavesSetChanged = s_LastSavesSignature != SavesSignature;
+	s_LastSavesSignature = SavesSignature;
+	if(s_LastSavesEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || SavesSetChanged)
 	{
 		s_SavesListBox.RestartEntryAnimation();
 		s_LastSavesEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;

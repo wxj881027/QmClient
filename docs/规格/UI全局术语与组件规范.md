@@ -163,7 +163,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.6 动效运行时（animation runtime）
 
 - 定义：所有过渡走同一套轨道解析器，按属性（值/颜色/透明度）补齐；本地时钟动画只在交互趟推进。
-- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING/ASSETS_CARD_APPEAR_FADE` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行完整档使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，减弱档使用 `ROW_REVEAL_REDUCED_SPRING`，关闭动效时直接就位，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。
+- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/EXIT/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING/ASSETS_CARD_APPEAR_FADE` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行完整档使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，减弱档使用 `ROW_REVEAL_REDUCED_SPRING`，关闭动效时直接就位，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。离场/淡出动效统一走 `BeginUiMotionOut`（`src/game/client/QmUi/UiMotion.h`）：POS_X 值从 1 衰减到 0 即剩余强度，曲线取传入过渡（`ui_token::motion::EXIT` = ease-in 二次，0.14s LOGIC）；`BeginUiSwitchAnimation` 复用同一条衰减模型，中途续接不重跳 1。
 - 禁止的反面写法：手写 `Lerp(Current, Target, 0.2f)`；写死 `0.15f` 时长；在绘制趟推进本地时钟（出图趟跑完动画，交互趟瞬变）；用 `g_Config.m_QmUiMotionLevel` 之外的第二套动效开关。
 
 ### 2.6a 列表换位（slot reflow）
@@ -175,10 +175,10 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 | 动效 | 触发 | 布局范围 | 唯一实现 |
 | --- | --- | --- | --- |
-| 列表同步淡入 | 打开列表、或页面/TAB 切换回到列表 | 最终布局原位淡入，不位移、不逐行错开 | `CQmListEntryAnimation` + `QmListEntryFade` |
+| 列表同步淡入 | 打开列表、页面/TAB 切换回到列表，或筛选条件/集合成员变化（服务器筛选文本与勾选、收藏/历史/存档增删与重载、历史筛选切换） | 最终布局原位淡入，不位移、不逐行错开 | `CQmListEntryAnimation` + `QmListEntryFade`；内容变化按 `QmListContentSignature*` 签名比对后再重放 |
 | 列表换位 | 已有条目换槽位 | 最终布局，命中随显示位置移动 | `CQmSlotReflow` |
 | 服务器列表排序/筛选换位 | 排序键变化、筛选后行号变化 | 最终布局，行级弹簧；超出 4 行从裁剪边缘滑入 | `CQmBrowserRowReflow` + `CQmSlotReflow`（夹取模式） |
-| 收藏地图工作区页签切换 | 收藏/历史/存档/统计互切 | 页签条与面板底不动，标题和列表按方向横滑归位，列表叠整列淡入 | `DoMapWorkspaceTabs` + `ui_token::motion::TAB_SWITCH`（`map_workspace_tab_switch`） |
+| 收藏地图工作区页签切换 | 收藏/历史/存档/统计互切 | 页签条与面板底不动；旧正文按 EXIT 加速淡出并向新页签反方向滑走，结束后新正文按 TAB_SWITCH 横滑归位，列表叠整列淡入 | `DoMapWorkspaceTabs` + `CommitMapWorkspaceTab`（`m_MapWorkspacePendingTab`、`map_workspace_tab_exit`、`map_workspace_tab_switch`）；`ui_token::motion::EXIT` + `TAB_SWITCH` |
 | 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按就绪时刻） | `ResolveAssetsCardTextFade` + 预览 `m_AppearStart`（`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 
@@ -197,7 +197,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.7b 状态动画与视觉动画（state vs visual animation）
 
 - 定义：状态类过渡（页面/页签切换、弹层开合、显隐生命周期）按固定 120 Hz 逻辑步推进；纯视觉插值（淡入淡出、缩放、hover、弹簧、滚动）按截断后的渲染帧推进。两条轨道互不拖累。
-- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `AnimatePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道（`UiOverlays.h` + `CUiV2Tree::ResolvePresence`）。
+- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/EXIT/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `AnimatePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道（`UiOverlays.h` + `CUiV2Tree::ResolvePresence`）。
 - 禁止的反面写法：把 hover/弹簧/滚动改挂 LOGIC；用一条 LOGIC 轨道同时承载显隐与透明度；为分类而在调用点手写 `if(Logic) Dt = ...`。
 
 ### 2.7c 过渡命中稳定性（transition hit stability）

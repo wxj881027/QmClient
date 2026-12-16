@@ -1460,6 +1460,34 @@ float CMenus::ReadUiSwitchAnimation(const uint64_t NodeKey) const
 	return std::clamp(AnimRuntime.GetValue(NodeKey, EUiAnimProperty::POS_X, 0.0f), 0.0f, 1.0f);
 }
 
+void CMenus::TriggerUiMotionOut(const uint64_t NodeKey, const SUiAnimTransition &Transition) const
+{
+	if(Ui()->RenderOnly())
+		return;
+
+	CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
+	BeginUiMotionOut(AnimRuntime, NodeKey, Transition);
+}
+
+float CMenus::ReadUiMotionOut(const uint64_t NodeKey) const
+{
+	// 与入场读数同一条冻结口径：测量趟与纯背景趟不消费离场进度。
+	if(Ui()->AnimationsBlocked())
+		return 0.0f;
+
+	const CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
+	return std::clamp(AnimRuntime.GetValue(NodeKey, EUiAnimProperty::POS_X, 0.0f), 0.0f, 1.0f);
+}
+
+bool CMenus::UiMotionOutActive(const uint64_t NodeKey) const
+{
+	if(Ui()->RenderOnly())
+		return false;
+
+	const CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
+	return AnimRuntime.HasActiveAnimation(NodeKey, EUiAnimProperty::POS_X);
+}
+
 float CMenus::UiSwitchAnimationAlpha(const float Strength) const
 {
 	return Strength * MENU_SWITCH_ALPHA_MAX;
@@ -3384,18 +3412,19 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	CUIRect Window = MainView;
 
 	// 与收藏地图页共用的工作区页签：贴在内容顶端、离顶部导航和其它页面同一条基线，
-	// 且不随统计内容滚动；统计数据是第 4 个页签，点其它页签直接跳回收藏地图。
+	// 且不随统计内容滚动；统计数据是第 4 个页签，切到其它页签先退场再交回收藏地图页。
 	{
 		CUIRect WorkspaceTabs = Window;
 		WorkspaceTabs.h = StatisticsWorkspace.m_TabHeight;
-		const int PickedWorkspaceTab = DoMapWorkspaceTabs(WorkspaceTabs, StatisticsWorkspace.m_TabHeight * 0.20f, QmBrowserWorkspace::TAB_STATISTICS, ui_token::settings::TAB_FONT_SIZE);
-		if(PickedWorkspaceTab >= 0 && PickedWorkspaceTab < QmBrowserWorkspace::TAB_STATISTICS)
-			SetMenuPage(PAGE_FAVORITE_MAPS);
+		DoMapWorkspaceTabs(WorkspaceTabs, StatisticsWorkspace.m_TabHeight * 0.20f, QmBrowserWorkspace::TAB_STATISTICS, ui_token::settings::TAB_FONT_SIZE);
+		// 统计内容退场完成当帧已切回收藏地图：本函数不再继续画任何正文。
+		if(m_MenuPage != PAGE_STATS)
+			return;
 		Window.HSplitTop(StatisticsWorkspace.m_TabHeight + StatisticsWorkspace.m_SectionGap, nullptr, &Window);
 	}
 
-	// 工作区子页签切到统计：正文按方向横滑归位，滚动条留在原位；
-	// 滚动区域自己在 Begin 里裁剪内容，这里不再叠第二层 clip（会被 End 弹错栈）。
+	// 工作区子页签切换：退场按 EXIT 加速淡出并向新页签反方向滑走，入场横滑归位；
+	// 滚动条留在原位，滚动区域自己在 Begin 里裁剪内容，这里不再叠第二层 clip。
 	const CUIRect StatisticsViewport = Window;
 	static CScrollRegion s_StatisticsScrollRegion;
 	CScrollRegionParams StatisticsScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::MEDIUM);
@@ -3405,10 +3434,17 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	// 页面标题由顶部导航页签承担，这里不再重复大标题，内容直接从卡片行开始。
 	CUIRect Content = Window;
 	const float StatisticsTransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("map_workspace_tab_switch"));
+	const bool StatisticsExitActive = m_MapWorkspacePendingTab >= 0 && !Ui()->AnimationsBlocked() && m_MapWorkspaceTabDirection != 0.0f;
+	const float StatisticsExitRemain = StatisticsExitActive ? ReadUiMotionOut(UiAnimNodeKey("map_workspace_tab_exit")) : 0.0f;
 	const bool StatisticsTransitionActive = StatisticsTransitionStrength > 0.0f && m_MapWorkspaceTabDirection != 0.0f;
-	CUiScopedPointerInputSuppression StatisticsInputSuppression(Ui(), StatisticsTransitionActive);
+	CUiScopedPointerInputSuppression StatisticsInputSuppression(Ui(), StatisticsTransitionActive || StatisticsExitActive);
 	if(StatisticsTransitionActive)
 		ApplyUiSwitchOffset(Content, StatisticsTransitionStrength, m_MapWorkspaceTabDirection, false, 0.08f, 24.0f, 120.0f);
+	else if(StatisticsExitActive)
+		Content.x -= (1.0f - StatisticsExitRemain) * std::clamp(Content.w * 0.08f, 24.0f, 120.0f) * m_MapWorkspaceTabDirection;
+	std::optional<CUiScopedControlAlphaScale> StatisticsExitAlpha;
+	if(StatisticsExitActive && StatisticsExitRemain < 0.999f)
+		StatisticsExitAlpha.emplace(Ui(), StatisticsExitRemain);
 	const auto &vLocalModeStats = GameClient()->m_QmClient.QmClientLocalModeStats();
 	std::vector<SQmClientLocalModeStats> vModeStats;
 	std::vector<int64_t> vDominantPlaytimes;

@@ -228,6 +228,8 @@ public:
 	// 收藏地图页与统计数据页共用的工作区页签：收藏地图 / 地图游玩历史 / 本地存档 / 统计数据。
 	// FontSize <= 0 时按行高反推；两个调用点显式传设置页页签字号，两页顶部一致。
 	int DoMapWorkspaceTabs(const CUIRect &Segments, float Rounding, int CurrentTab, float FontSize = -1.0f);
+	// 旧内容退场完成后落到目标页签（或统计页），并触发新内容入场。
+	void CommitMapWorkspaceTab(int TargetTab);
 	int MapWorkspaceTab();
 	ColorRGBA MenuPanelColor(float AlphaScale = 1.0f) const;
 	ColorRGBA MenuPanelElevatedColor(float AlphaScale = 1.0f) const;
@@ -266,6 +268,10 @@ private:
 	uint64_t UiAnimNodeKey(const char *pScope, uint64_t Id = 0) const;
 	void TriggerUiSwitchAnimation(uint64_t NodeKey, float DurationSec = 0.18f) const;
 	float ReadUiSwitchAnimation(uint64_t NodeKey) const;
+	// 离场轨道：与入场共用 POS_X 衰减模型，曲线取传入的过渡（如 ui_token::motion::EXIT）。
+	void TriggerUiMotionOut(uint64_t NodeKey, const SUiAnimTransition &Transition) const;
+	float ReadUiMotionOut(uint64_t NodeKey) const;
+	bool UiMotionOutActive(uint64_t NodeKey) const;
 	float UiSwitchAnimationAlpha(float Strength) const;
 	void DrawUiSwitchTransitionOverlay(const CUIRect &Rect, ColorRGBA Color) const;
 	float ApplyUiSwitchOffset(CUIRect &View, float Strength, float Direction, bool Vertical, float RelativeOffset, float MinOffset, float MaxOffset) const;
@@ -1716,6 +1722,8 @@ protected:
 	float m_BrowserToolboxTransitionDirection = 0.0f;
 	// 收藏地图工作区子页签（收藏/历史/存档/统计）的切换方向。
 	float m_MapWorkspaceTabDirection = 0.0f;
+	// 正在退场的可选工作区页签（-1 = 无）：旧内容先加速淡出，结束后再切换并播入场。
+	int m_MapWorkspacePendingTab = -1;
 	std::chrono::nanoseconds m_LastMenuInteractionTime{0};
 	void MarkMenuInteraction();
 

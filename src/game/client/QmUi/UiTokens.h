@@ -2396,6 +2396,9 @@ namespace ui_token::motion
 	inline constexpr SUiAnimTransition PAGE_SLIDE{.m_DurationSec = 0.22f, .m_Easing = EEasing::EASE_OUT_QUART, .m_Clock = EUiAnimClock::LOGIC};
 	// 页签内容切换：只淡入内容区，不位移整页。
 	inline constexpr SUiAnimTransition TAB_SWITCH{.m_DurationSec = 0.16f, .m_Easing = EEasing::EASE_OUT_QUART, .m_Clock = EUiAnimClock::LOGIC};
+	// 内容离场：加速离开（ease-in 二次曲线），与入场的缓出互补；
+	// 同属逻辑步，和下一次 TAB_SWITCH 入场衔接不跳拍。
+	inline constexpr SUiAnimTransition EXIT{.m_DurationSec = 0.14f, .m_Easing = EEasing::EASE_IN, .m_Clock = EUiAnimClock::LOGIC};
 	// 导航滑块出现／消失：比普通悬停反馈长一档，配合由小到大的缩放才读得出「长出来」，
 	// 0.12 秒的纯淡入在整页切换的同一帧里几乎看不见。
 	inline constexpr SUiAnimTransition NAVIGATION_APPEAR{.m_DurationSec = 0.26f, .m_Easing = EEasing::EASE_OUT_QUART};
