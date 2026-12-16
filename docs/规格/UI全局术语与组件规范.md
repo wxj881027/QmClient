@@ -203,7 +203,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.7c 过渡命中稳定性（transition hit stability）
 
 - 定义：过渡动画中的内容按临时偏移矩形绘制，但命中与按钮状态必须在目标矩形上结算；过渡期间的指针输入直接挂起，已按住的旧点击被释放，不在过渡结束后补发。
-- 唯一实现：`CUiScopedPointerInputSuppression`（`src/game/client/ui.h`）+ `CUi::PointerInputSuppressed()`；`ApplyUiSwitchOffset` 的每个调用点（菜单页切换、服务器浏览器筛选/工具箱、Tee 子页签、触屏菜单）在内容趟内建立该作用域。
+- 唯一实现：`CUiScopedPointerInputSuppression`（`src/game/client/ui.h`）+ `CUi::PointerInputSuppressed()`；`ApplyUiSwitchOffset` 及工作区页签/行偏移的每个调用点（菜单页切换、服务器浏览器筛选/工具箱/主导航、收藏地图工作区页签、Tee 子页签、触屏菜单）在内容趟内建立该作用域。
 - 禁止的反面写法：把动画中的偏移矩形直接交给 `DoButtonLogic`；在过渡期间允许新按下；把导航栏等目标矩形不受影响的控件一起挂起。
 
 ### 2.8 滚动与让位（scroll and reserve）
