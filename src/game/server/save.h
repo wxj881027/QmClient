@@ -198,7 +198,6 @@ public:
 private:
 	CCharacter *MatchCharacter(CGameContext *pGameServer, int ClientId, int SaveId, bool KeepCurrentCharacter) const;
 
-
 	struct SSimpleSwitchers
 	{
 		int m_Status;

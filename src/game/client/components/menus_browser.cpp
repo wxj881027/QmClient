@@ -43,6 +43,7 @@
 #include <game/client/components/qmclient/browser_friend_ui_id.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
 #include <game/client/components/qmclient/browser_map_preview_loader.h>
+#include <game/client/components/qmclient/browser_row_reflow.h>
 #include <game/client/components/qmclient/browser_score.h>
 #include <game/client/components/qmclient/browser_selection.h>
 #include <game/client/components/qmclient/browser_status_layout.h>
@@ -658,13 +659,19 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	static int s_LastHeaderRestartSeq = -1;
 	static int s_LastListRestartSeq = -1;
 	static bool s_WidthsChanged = false;
+	// 行换位：按 m_ServerIndex 记账，与排序后的可见位置解耦。
+	static CQmBrowserRowReflow s_RowReflow;
+	static uint64_t s_RowReflowFrame = UINT64_MAX;
+	static float s_RowReflowLastSec = 0.0f;
+	static float s_RowReflowLastScrollY = -1.0f;
 	const bool HeaderInteractive = Ui()->Enabled() && !Ui()->RenderOnly() && !Ui()->PointerInputBlocked();
 	bool ResetColumnWidths = false;
 	// 上次保存的服务器地址只用于高亮，启动后保持顶部；用户选择和键盘导航再显式定位。
 	s_ListBox.SuppressInitialSelectionScroll();
 	// 主 TAB 切换时显式重放列表淡入（序号制）：间隙启发在浏览器里不可靠
 	// （相邻页持续渲染），与设置页主题/语言列表同款。
-	if(s_LastListRestartSeq != m_BrowserPageChangeSeq)
+	const bool ListEntryRestarted = s_LastListRestartSeq != m_BrowserPageChangeSeq;
+	if(ListEntryRestarted)
 	{
 		s_ListBox.RestartEntryAnimation();
 		s_LastListRestartSeq = m_BrowserPageChangeSeq;
@@ -1482,7 +1489,25 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	s_ListBox.SetVisibleRowRange(1, ServerVisibleRows);
 	s_ListBox.DoStart(BrowserRowStep, NumServers, 1, 3, SelectedServerIndex, &View, false, IGraphics::CORNER_ALL);
 
+	// 行换位的时间基准与滚动变化检测：滚动只动视口、行号没变，必须直接对齐；
+	// 切页已经由整列淡入负责，也不叠弹簧。
 	const bool RevealSelection = m_ServerBrowserShouldRevealSelection;
+	{
+		const uint64_t Frame = Ui()->PopupSourceFrame();
+		if(s_RowReflowFrame != Frame)
+		{
+			const double Now = time_get();
+			const float Dt = s_RowReflowLastSec > 0.0 ? (float)((Now - s_RowReflowLastSec) / time_freq()) : 0.0f;
+			s_RowReflowLastSec = Now;
+			const float ScrollY = s_ListBox.ScrollOffsetY();
+			const bool ScrollChanged = s_RowReflowLastScrollY >= 0.0f && std::abs(ScrollY - s_RowReflowLastScrollY) > 0.5f;
+			s_RowReflowLastScrollY = ScrollY;
+			s_RowReflow.BeginFrame(Frame, Dt, BrowserRowStep, g_Config.m_QmUiMotionLevel > 0,
+				ListEntryRestarted || ScrollChanged || RevealSelection);
+			s_RowReflowFrame = Frame;
+		}
+	}
+
 	if(m_ServerBrowserShouldRevealSelection)
 	{
 		s_ListBox.ScrollToSelected();
@@ -1546,6 +1571,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			aContentWidths[ColumnId] = std::max(aContentWidths[ColumnId], TextRender()->TextWidth(FontSize, pText) + Padding);
 	};
 
+	// 显式显示选中项时列表会全量遍历（可能上千行），这一帧不做行换位，
+	// 避免为不可见行建立状态；滚动定位本身也不该带弹簧。
+	const bool RowReflowInteractive = !Ui()->RenderOnly() && !RevealSelection;
 	int RowsVisible = 0;
 	int RowsRendered = 0;
 	int RowsIterated = 0;
@@ -1554,7 +1582,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		const CServerInfo *pItem = ServerBrowser()->SortedGet(vVisibleServerIndices[i]);
 		RowsIterated += PerfListFrameEnabled ? 1 : 0;
 
-		const CListboxItem ListItem = s_ListBox.DoNextItem(pItem, str_comp(pItem->m_aAddress, g_Config.m_UiServerAddress) == 0);
+		// 换位偏移交给 DoNextItem：内容、行反馈、裁剪与命中矩形走同一条矩形。
+		const vec2 RowReflowOffset = s_RowReflow.Offset(pItem->m_ServerIndex, i, RowReflowInteractive);
+		const CListboxItem ListItem = s_ListBox.DoNextItem(pItem, str_comp(pItem->m_aAddress, g_Config.m_UiServerAddress) == 0, -1.0f, RowReflowOffset);
 		if(ListItem.m_Selected)
 			m_SelectedIndex = i;
 
@@ -5190,6 +5220,8 @@ namespace
 	// 收藏地图页与统计数据页共用同一条工作区页签；选中项放在文件级，
 	// 从统计数据切回收藏地图时仍停在上次看的工作区。
 	int s_FavoriteMapsWorkspaceTab = 0;
+	// 工作区子页签或从其它页面进入收藏地图时递增；三个列表比对序号重放整列淡入。
+	int s_FavoriteMapsWorkspaceEntrySeq = 0;
 	CButtonContainer s_aFavoriteMapsWorkspaceTabButtons[4];
 	CQmFavoriteMapNoteInput s_FavoriteMapNoteInput;
 	bool s_FavoriteMapNotesRendered = false;
@@ -5230,6 +5262,17 @@ int CMenus::DoMapWorkspaceTabs(const CUIRect &Segments, float Rounding, int Curr
 	// 胶囊滑块配色按浏览器面板表面自适应，两个页面都用同一档面板色。
 	const ui_widget::SCapsuleTabBarStyle TabStyle = CapsuleTabBarStyleFor(BrowserPanelColor(0.68f));
 	const int NewTab = DoNavigationTabs(s_aFavoriteMapsWorkspaceTabButtons, apTabLabels, QmBrowserWorkspace::TAB_COUNT, CurrentTab, Segments, Rounding, &TabStyle, FontSize);
+	if(NewTab != CurrentTab && NewTab >= 0 && NewTab < QmBrowserWorkspace::TAB_COUNT)
+	{
+		// 页签条本身不动：正文按新页签相对旧页签的方向横滑归位，列表再叠整列淡入。
+		m_MapWorkspaceTabDirection = ResolveUiSwitchDirection(
+			GameClient()->UiRuntimeV2()->AnimRuntime(),
+			UiAnimNodeKey("map_workspace_tab_switch"),
+			m_MapWorkspaceTabDirection,
+			NewTab > CurrentTab ? 1.0f : -1.0f);
+		TriggerUiSwitchAnimation(UiAnimNodeKey("map_workspace_tab_switch"), ui_token::motion::TAB_SWITCH.m_DurationSec);
+		++s_FavoriteMapsWorkspaceEntrySeq;
+	}
 	if(NewTab == QmBrowserWorkspace::TAB_STATISTICS)
 		SetMenuPage(PAGE_STATS);
 	else if(NewTab != CurrentTab)
@@ -5267,6 +5310,16 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	const int WorkspaceTab = DoMapWorkspaceTabs(WorkspaceTabs, Layout.m_TabHeight * 0.20f, s_FavoriteMapsWorkspaceTab, ui_token::settings::TAB_FONT_SIZE);
 	if(WorkspaceTab == 0 && !Ui()->RenderOnly())
 		s_FavoriteMapNotesRendered = true;
+	// 从别的页面（Internet/LAN/社区）切进收藏地图时同样重放活动列表的整列淡入；
+	// 页签横滑由 browser_page_switch 负责，这里只负责列表自己的存在感。
+	{
+		static int s_LastBrowserEntrySeq = -1;
+		if(s_LastBrowserEntrySeq != m_BrowserPageChangeSeq)
+		{
+			s_LastBrowserEntrySeq = m_BrowserPageChangeSeq;
+			++s_FavoriteMapsWorkspaceEntrySeq;
+		}
+	}
 	const auto &vSaveEntries = m_LocalSaveDisplay.Entries();
 	const bool SaveFileExists = m_LocalSaveDisplay.FileExists();
 	View.HSplitTop(Layout.m_SectionGap, nullptr, &View);
@@ -5274,6 +5327,14 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	View.Draw(BrowserPanelColor(0.82f), IGraphics::CORNER_ALL, Layout.m_PanelMargin);
 	CUiScopedSurfaceText SurfaceText(TextRender(), BrowserPanelColor(0.82f));
 	View.Margin(Layout.m_PanelMargin, &View);
+	// 工作区子页签切换：页签条与面板底保持不动，标题和列表按方向横滑归位。
+	// 列表自身由 CListBox 裁剪，不需要外面再包一层 clip。
+	const float WorkspaceTransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("map_workspace_tab_switch"));
+	const bool WorkspaceTransitionActive = WorkspaceTransitionStrength > 0.0f && m_MapWorkspaceTabDirection != 0.0f;
+	CUiScopedPointerInputSuppression WorkspaceInputSuppression(Ui(), WorkspaceTransitionActive);
+	float WorkspaceOffsetX = 0.0f;
+	if(WorkspaceTransitionActive)
+		WorkspaceOffsetX = WorkspaceTransitionStrength * std::clamp(View.w * 0.08f, 24.0f, 120.0f) * m_MapWorkspaceTabDirection;
 	const char *apWorkspaceTitles[] = {
 		Localize("Favorite map"),
 		Localize("Map play history"),
@@ -5286,6 +5347,12 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	};
 	CUIRect WorkspaceHeader, WorkspaceTitle, WorkspaceSubTitle;
 	View.HSplitTop(Layout.m_HeaderHeight, &WorkspaceHeader, &View);
+	const CUIRect WorkspaceHeaderClip = WorkspaceHeader;
+	if(WorkspaceTransitionActive)
+	{
+		WorkspaceHeader.x += WorkspaceOffsetX;
+		Ui()->ClipEnable(&WorkspaceHeaderClip);
+	}
 	WorkspaceHeader.HSplitTop(Layout.m_HeaderHeight * 0.62f, &WorkspaceTitle, &WorkspaceSubTitle);
 	const float HeaderTextInset = Layout.m_PanelMargin * 0.50f;
 	WorkspaceTitle.VMargin(HeaderTextInset, &WorkspaceTitle);
@@ -5306,6 +5373,8 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		Ui()->DoLabel(&TitleTextRect, apWorkspaceTitles[s_FavoriteMapsWorkspaceTab], TitleFontSize, TEXTALIGN_ML, TitleProps);
 	}
 	Ui()->DoLabel(&WorkspaceSubTitle, apWorkspaceSubTitles[s_FavoriteMapsWorkspaceTab], std::clamp(WorkspaceSubTitle.h * 0.78f, 8.0f, 10.0f), TEXTALIGN_ML);
+	if(WorkspaceTransitionActive)
+		Ui()->ClipDisable();
 	View.HSplitTop(Layout.m_SectionGap, nullptr, &View);
 
 	CUIRect FavoritePanel, HistoryPanel, SavesPanel;
@@ -5315,6 +5384,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		HistoryPanel = View;
 	else
 		SavesPanel = View;
+	// 列表容器与滚动条保持不动，只把行偏移交给 DoNextItem：
+	// CListBox 的裁剪区仍是最终矩形，行不会沿横向溢出面板。
+	const vec2 WorkspaceRowOffset(WorkspaceOffsetX, 0.0f);
 
 	static std::unordered_map<std::string, std::string> s_MapCategories;
 	static int s_MapCategoryScanIndex = 0;
@@ -5439,6 +5511,12 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			CUIRect HeaderRow;
 			FavoritePanel.HSplitTop(20.0f, &HeaderRow, &FavoritePanel);
 			HeaderRow.VSplitRight(24.0f, &HeaderRow, nullptr);
+			const CUIRect HeaderRowClip = HeaderRow;
+			if(WorkspaceOffsetX != 0.0f)
+			{
+				HeaderRow.x += WorkspaceOffsetX;
+				Ui()->ClipEnable(&HeaderRowClip);
+			}
 			CUIRect HeaderMap, HeaderCategory, HeaderDifficulty, HeaderNote, HeaderSaved;
 			SplitFavoriteMapColumns(HeaderRow, &HeaderMap, &HeaderCategory, &HeaderDifficulty, &HeaderNote, &HeaderSaved);
 			TextRender()->TextColor(0.75f, 0.75f, 0.75f, 1.0f);
@@ -5448,6 +5526,8 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			DoFavoriteMapColumnLabel(HeaderNote, Localize("Note"), 10.0f);
 			DoFavoriteMapColumnLabel(HeaderSaved, Localize("Has save"), 10.0f, TEXTALIGN_MR);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
+			if(WorkspaceOffsetX != 0.0f)
+				Ui()->ClipDisable();
 
 			static CListBox s_FavoriteMapsListBox;
 			static std::string s_CopiedMap;
@@ -5458,12 +5538,18 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			NoteContext.m_pTooltips = &GameClient()->m_Tooltips;
 			NoteContext.m_pTextRender = TextRender();
 			NoteContext.m_ScopeHash = MakeUiScopeHash("favorite_maps_note_edit");
+			static int s_LastFavoriteEntrySeq = -1;
+			if(s_LastFavoriteEntrySeq != s_FavoriteMapsWorkspaceEntrySeq)
+			{
+				s_FavoriteMapsListBox.RestartEntryAnimation();
+				s_LastFavoriteEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;
+			}
 			s_FavoriteMapsListBox.DoStart(34.0f, NumFavoriteMaps, 1, 3, -1, &FavoritePanel, false, IGraphics::CORNER_NONE);
 
 			for(const std::string &MapName : FavoriteMaps)
 			{
 				SFavoriteMapRow &RowState = s_MapRows[MapName];
-				const CListboxItem Item = s_FavoriteMapsListBox.DoNextItem(&RowState.m_RowId, false);
+				const CListboxItem Item = s_FavoriteMapsListBox.DoNextItem(&RowState.m_RowId, false, -1.0f, WorkspaceRowOffset);
 				if(Item.m_Visible)
 				{
 					auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -5667,6 +5753,12 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			const float CardRowHeight = QmMapHistoryUi::CardRowHeight(HistoryPanel.h);
 			const int HistoryGridColumns = QmMapHistoryUi::GridColumns(HistoryPanel.w - QmMapHistoryUi::LIST_SCROLLBAR_WIDTH, CardRowHeight);
 			s_MapHistoryListBox.SetScrollbarAlwaysReserved(true);
+			static int s_LastHistoryEntrySeq = -1;
+			if(s_LastHistoryEntrySeq != s_FavoriteMapsWorkspaceEntrySeq)
+			{
+				s_MapHistoryListBox.RestartEntryAnimation();
+				s_LastHistoryEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;
+			}
 			s_MapHistoryListBox.DoStart(CardRowHeight, (int)s_vHistoryRecordIndices.size(), HistoryGridColumns, 1, -1, &HistoryPanel, false, IGraphics::CORNER_NONE);
 
 			auto DoHistoryCardLabel = [this](CUIRect Rect, const char *pText, float FontSize, int Align) {
@@ -5682,7 +5774,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			for(size_t HistoryIndex = 0; HistoryIndex < s_vHistoryRecordIndices.size(); ++HistoryIndex)
 			{
 				const QmMapHistory::SMapHistoryRecord &Record = HistoryEntries[s_vHistoryRecordIndices[HistoryIndex]];
-				const CListboxItem Item = s_MapHistoryListBox.DoNextItem(&s_vMapHistoryItemIds[HistoryIndex], false);
+				const CListboxItem Item = s_MapHistoryListBox.DoNextItem(&s_vMapHistoryItemIds[HistoryIndex], false, -1.0f, WorkspaceRowOffset);
 				if(!Item.m_Visible)
 					continue;
 				auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -5779,12 +5871,18 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	static CListBox s_SavesListBox;
 	static std::vector<int> s_vSaveItemIds;
 	s_vSaveItemIds.resize(NumSaveEntries);
+	static int s_LastSavesEntrySeq = -1;
+	if(s_LastSavesEntrySeq != s_FavoriteMapsWorkspaceEntrySeq)
+	{
+		s_SavesListBox.RestartEntryAnimation();
+		s_LastSavesEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;
+	}
 	s_SavesListBox.DoStart(42.0f, NumSaveEntries, 1, 3, -1, &SavesPanel, false, IGraphics::CORNER_NONE);
 
 	for(size_t SaveIndex = 0; SaveIndex < vSaveEntries.size(); ++SaveIndex)
 	{
 		const qm_local_saves::SLocalSaveDisplayEntry &Entry = vSaveEntries[SaveIndex];
-		const CListboxItem Item = s_SavesListBox.DoNextItem(&s_vSaveItemIds[SaveIndex], false);
+		const CListboxItem Item = s_SavesListBox.DoNextItem(&s_vSaveItemIds[SaveIndex], false, -1.0f, WorkspaceRowOffset);
 		if(!Item.m_Visible)
 			continue;
 		auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -5975,12 +6073,31 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	// clang-format on
 
 	(void)DrawBackground;
+	// 主 TAB（Internet/LAN/收藏/社区页）切换横滑：在分支之前读一次，
+	// 收藏地图页也走同一条过渡，不再提前 return 跳过动画。
+	const float PageTransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_page_switch"));
+	const bool PageTransitionActive = PageTransitionStrength > 0.0f && m_BrowserTabTransitionDirection != 0.0f;
 	if(g_Config.m_UiPage == PAGE_FAVORITE_MAPS)
 	{
 		AddMenuHitRegion(MainView);
 		// 新 UI：面板直接对齐全局安全区边缘（距窗口 8px 统一基准），
 		// 垂直不额外内缩，面板顶边与其他页面的卡片同线。
-		RenderServerbrowserFavoriteMaps(MainView);
+		CUIRect Workspace = MainView;
+		CUIRect WorkspaceClip = MainView;
+		CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), PageTransitionActive);
+		if(PageTransitionActive)
+		{
+			ApplyUiSwitchOffset(Workspace, PageTransitionStrength, m_BrowserTabTransitionDirection, false, 0.08f, 24.0f, 120.0f);
+			Ui()->ClipEnable(&WorkspaceClip);
+		}
+		RenderServerbrowserFavoriteMaps(Workspace);
+		if(PageTransitionActive)
+		{
+			Ui()->ClipDisable();
+			const float PageTransitionAlpha = UiSwitchAnimationAlpha(PageTransitionStrength);
+			if(PageTransitionAlpha > 0.0f)
+				DrawUiSwitchTransitionOverlay(MainView, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, PageTransitionAlpha)));
+		}
 		return;
 	}
 
@@ -5995,9 +6112,9 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	const CUIRect ServerListBase = PanelLayout.m_ListContent;
 	const CUIRect StatusBox = PanelLayout.m_StatusViewport;
 	const CUIRect ToolBoxBase = PanelLayout.m_ToolboxContent;
-	// 主 TAB（Internet/LAN/收藏/社区页）切换横滑：内容按方向偏移归位，列表自身再叠整列淡入。
-	const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_page_switch"));
-	const bool TransitionActive = TransitionStrength > 0.0f && m_BrowserTabTransitionDirection != 0.0f;
+	// 内容按方向偏移归位，列表自身再叠整列淡入。
+	const float TransitionStrength = PageTransitionStrength;
+	const bool TransitionActive = PageTransitionActive;
 	const float TransitionAlpha = UiSwitchAnimationAlpha(TransitionStrength);
 	float TransitionOffset = 0.0f;
 	if(TransitionActive)

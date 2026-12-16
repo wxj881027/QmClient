@@ -25,13 +25,18 @@
 
 #include <game/client/component.h>
 #include <game/client/components/qmclient/shadow_gun_replay.h>
+#include <game/client/laser_data.h>
+#include <game/client/pickup_data.h>
+#include <game/client/projectile_data.h>
 #include <game/gamecore.h>
 
 #include <deque>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 class CSnapshot;
 class CTeeRenderInfo;
@@ -177,13 +182,21 @@ public:
 	// 影子机关世界：只读几何，不接受 tick、不写共享碰撞。
 	CGameWorld *ViewMechanismWorld() const;
 	// 回放当前开关状态所属的录制队伍；无记录时返回 -1。
+	struct SRecordedItem
+	{
+		int m_Id;
+		std::variant<CProjectileData, CLaserData, CPickupData> m_Data;
+	};
+	bool HasRecordedWorld() const { return IsViewModeActive() && m_pLoadedImport != nullptr; }
+	std::span<const SRecordedItem> ViewRecordedItems(int Tick) const;
 	int ViewSwitchTeam() const { return IsViewModeActive() ? m_ViewSwitchTeam : -1; }
 	// 影子里最近的可被机关拖拽命中的 Tee；用于补全只读世界的拖拉光束。
 	bool ViewDraggerTarget(vec2 Pos, vec2 *pTarget, bool IgnoreWalls) const;
 	// 影子机关炮的只读等离子球，仅供渲染。
 	const std::vector<qm_shadow_gun::SPlasma> &ViewPlasmas() const { return m_vViewPlasmas; }
 	uint64_t ViewGeneration() const { return m_ViewGeneration; }
-	bool ExportViewCut(const char *pDestination, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pFilter, void *pUser);
+	std::optional<SDemoSliceSegment> ViewDemoBounds() const { return m_ViewDemoBounds; }
+	std::shared_ptr<const void> ViewDemoSourceOwner() const;
 	bool ViewMemberRenderInfo(int Index, CTeeRenderInfo *pInfo) const;
 	bool ViewMemberPosition(int Index, vec2 *pPosition) const;
 	// 回放成绩 HUD 状态快照（false = 当前无可用播放状态）
@@ -278,7 +291,7 @@ private:
 	struct SParseState;
 	struct SDemoImport;
 	std::unique_ptr<SDemoImport> m_pImport;
-	std::unique_ptr<SDemoImport> m_pLoadedImport;
+	std::shared_ptr<SDemoImport> m_pLoadedImport;
 	void UpdateImport();
 
 	static constexpr const char *MANIFEST_URL = "https://ddnet.org/watch/watchable.jsonl";
@@ -339,6 +352,7 @@ private:
 	// 查看模式
 	COnlineReplayPlayer m_ViewPlayer{*this};
 	IDemoPlayer::CInfo m_ViewPlaybackMetadata{};
+	std::optional<SDemoSliceSegment> m_ViewDemoBounds;
 	uint64_t m_ViewGeneration = 0;
 	char m_aViewPlaybackFilename[IO_MAX_PATH_LENGTH] = "";
 	char m_aLoadedReplayFilename[IO_MAX_PATH_LENGTH] = "";
@@ -392,6 +406,18 @@ private:
 	using EViewMessageType = qmclient::rank_ghost::EViewMessageType;
 	using SViewMessage = qmclient::rank_ghost::SViewMessage;
 	std::vector<SViewMessage> m_vViewMessages;
+	struct SRecordedWorld
+	{
+		struct SFrame
+		{
+			int m_Tick;
+			size_t m_FirstItem;
+		};
+		std::vector<SFrame> m_vFrames;
+		std::vector<SRecordedItem> m_vItems;
+	};
+	SRecordedWorld m_RecordedWorld;
+	void RecordViewItems(const CSnapshot &Snapshot, int Tick);
 	// 消息播放游标：全局音效只播一次，状态类消息只保留最后一条
 	size_t m_ViewMessageCursor = 0;
 

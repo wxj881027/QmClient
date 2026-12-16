@@ -596,6 +596,7 @@ void CRankGhost::OnReset()
 	// 地图切换/断线会清空 CGhost 的全部槽位，这里同步失效本地记录，
 	// 避免之后误卸载别的影子。
 	m_pLoadedImport.reset();
+	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
@@ -1187,6 +1188,7 @@ void CRankGhost::OnGhostsUnloaded()
 {
 	// 引擎侧已清空全部槽位，这里只同步本地记录
 	m_pLoadedImport.reset();
+	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
@@ -1427,22 +1429,9 @@ void CRankGhost::PlaybackSetSpeed(float Speed)
 		GameClient()->m_Ghost.ManualSetSpeed(Speed);
 }
 
-bool CRankGhost::ExportViewCut(const char *pDestination, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pFilter, void *pUser)
+std::shared_ptr<const void> CRankGhost::ViewDemoSourceOwner() const
 {
-	if(!IsViewModeActive() || m_aViewPlaybackFilename[0] == '\0')
-		return false;
-	// CSnapshotDelta 每个约 512 KiB，两个值对象放栈上会超过 Windows 默认 1 MiB 栈。
-	auto pDelta = std::make_unique<CSnapshotDelta>();
-	auto pDeltaSixup = std::make_unique<CSnapshotDelta>();
-	CDemoEditor Editor;
-	Editor.Init(pDelta.get(), pDeltaSixup.get(), Storage());
-	// 临时 demo 读取器会重置全局剪辑标记；保留当前在线会话的编辑状态。
-	const int SliceBegin = g_Config.m_ClDemoSliceBegin;
-	const int SliceEnd = g_Config.m_ClDemoSliceEnd;
-	const bool Result = Editor.Slice(m_aViewPlaybackFilename, pDestination, vSegments, pFilter, pUser);
-	g_Config.m_ClDemoSliceBegin = SliceBegin;
-	g_Config.m_ClDemoSliceEnd = SliceEnd;
-	return Result;
+	return m_pLoadedImport;
 }
 
 bool CRankGhost::ViewMemberRenderInfo(int Index, CTeeRenderInfo *pInfo) const
@@ -1465,6 +1454,7 @@ void CRankGhost::UnloadGhost()
 	for(int Slot : m_vLoadedSlots)
 		GameClient()->m_Ghost.Unload(Slot);
 	m_pLoadedImport.reset();
+	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();

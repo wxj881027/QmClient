@@ -1,5 +1,6 @@
 #include "QmDemoExport.h"
 
+#include "SettingsPageLayout.h"
 #include "UiButtons.h"
 #include "UiForms.h"
 
@@ -78,6 +79,7 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 	RenderDemoCard(Box);
 	AddMenuHitRegion(Box);
 	Box.Margin(std::min({panel::PADDING, Box.w * 0.2f, Box.h * 0.2f}), &Box);
+	const auto Metrics = ResolveSettingsContentMetrics(Box.w);
 	Ui()->ClipEnable(&Box);
 	CUIRect Title;
 	Box.HSplitTop(std::min(replay::WORKBENCH_ROW, Box.h * 0.25f), &Title, &Box);
@@ -86,7 +88,7 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 							 Review               ? Localize("Review existing files") :
 							 Busy                 ? Localize("Export in progress") :
 										Localize("Export replay");
-	ExportLabel(*Ui(), Title, pTitle, font::HEADLINE_LG);
+	ExportLabel(*Ui(), Title, pTitle, Metrics.m_HeadlineSize);
 
 	CUIRect Footer;
 	Box.HSplitBottom(std::min(Box.h * 0.45f, replay::WORKBENCH_ROW), &Box, &Footer);
@@ -107,6 +109,10 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 	const char *pSecondary = Review && HasConflicts ? Localize("Skip") : CancelPrompt ? Localize("Continue export") :
 											    Localize("Cancel");
 
+	const auto FooterButton = [&](CButtonContainer *pId, const char *pLabel, int Checked, const CUIRect &Rect) {
+		return DoButton_Menu(pId, pLabel, Checked, &Rect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
+			radius::BASE, 0.0f, color::NEUTRAL_WHITE.WithAlpha(0.5f), nullptr, Metrics.m_BodySize);
+	};
 	static CButtonContainer s_Primary, s_Secondary;
 	if(Done)
 	{
@@ -122,17 +128,17 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 		};
 		const bool VideoOutput = HasOutput(Export.m_Options.m_VideoDirectory);
 		const bool DemoOutput = HasOutput(Export.m_Options.m_DemoDirectory);
-		if(DoButton_Menu(&s_Videos, Localize("Videos directory"), VideoOutput ? 0 : -1, &Videos) && VideoOutput)
+		if(FooterButton(&s_Videos, Localize("Videos directory"), VideoOutput ? 0 : -1, Videos) && VideoOutput)
 			Client()->ViewFile(Export.m_Options.m_VideoDirectory.c_str());
-		if(DoButton_Menu(&s_Replays, Localize("Demos directory"), DemoOutput ? 0 : -1, &Replays) && DemoOutput)
+		if(FooterButton(&s_Replays, Localize("Demos directory"), DemoOutput ? 0 : -1, Replays) && DemoOutput)
 			Client()->ViewFile(Export.m_Options.m_DemoDirectory.c_str());
 	}
 	else if(!Busy || CancelPrompt)
-		SecondaryPressed = DoButton_Menu(&s_Secondary, pSecondary, 0, &Secondary) != 0;
+		SecondaryPressed = FooterButton(&s_Secondary, pSecondary, 0, Secondary) != 0;
 
 	const bool PrimaryEnabled = Done || CancelPrompt || (Busy && !Export.m_CancelRequested) || Review || CanStart;
 	PrimaryPressed = DoButton_Menu(&s_Primary, pPrimary, PrimaryEnabled ? 0 : -1, &Primary, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
-				 radius::BASE, 0.0f, Ui()->QmControlTheme().m_Accent) &&
+				 radius::BASE, 0.0f, Ui()->QmControlTheme().m_Accent, nullptr, Metrics.m_BodySize) &&
 			 PrimaryEnabled;
 
 	if(Settings || Done)
@@ -152,18 +158,18 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 		const int Remaining = static_cast<int>(std::count_if(It, Export.m_Plan.m_vTargets.end(), [](const STarget &Target) { return Target.m_Ask; }));
 		char aMessage[160];
 		str_format(aMessage, sizeof(aMessage), Localize("%d files still need a decision."), Remaining);
-		ExportLabel(*Ui(), ExportRow(Box), aMessage);
-		ExportLabel(*Ui(), ExportRow(Box), fs_filename(It->m_Path.c_str()));
+		ExportLabel(*Ui(), ExportRow(Box), aMessage, Metrics.m_BodySize);
+		ExportLabel(*Ui(), ExportRow(Box), fs_filename(It->m_Path.c_str()), Metrics.m_BodySize);
 	}
 	else if(CancelPrompt)
-		ExportLabel(*Ui(), ExportRow(Box), Localize("Completed files will stay on disk."));
+		ExportLabel(*Ui(), ExportRow(Box), Localize("Completed files will stay on disk."), Metrics.m_BodySize);
 	else if(Busy)
 	{
 		const auto &Queue = Export.m_Queue;
 		const auto vNext = Queue.Next();
 		char aProgress[128];
 		str_format(aProgress, sizeof(aProgress), Localize("%d of %d outputs processed"), static_cast<int>(Queue.Results().size()), static_cast<int>(Queue.Total()));
-		ExportLabel(*Ui(), ExportRow(Box), aProgress);
+		ExportLabel(*Ui(), ExportRow(Box), aProgress, Metrics.m_BodySize);
 		const char *pPhase = Export.m_CancelRequested ? Localize("Finishing cancellation") : Localize("Writing replay files");
 #if defined(CONF_VIDEORECORDER)
 		if(!Export.m_CancelRequested && !vNext.empty() && vNext.front().m_Type == EType::VIDEO)
@@ -243,6 +249,11 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 {
 	using namespace ui_token;
 	auto &Export = m_DemoExport;
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	const auto OptionsButton = [&](CButtonContainer *pId, const char *pLabel, int Checked, const CUIRect &Rect) {
+		return DoButton_Menu(pId, pLabel, Checked, &Rect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
+			radius::BASE, 0.0f, color::NEUTRAL_WHITE.WithAlpha(0.5f), nullptr, Metrics.m_BodySize);
+	};
 	auto &Options = Export.m_Options;
 	const bool Batch = Export.m_vSources.size() > 1;
 	const auto &vClips = Export.m_vSources.front().m_vClips;
@@ -275,7 +286,7 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 
 	static CButtonContainer s_Details, s_Complete;
 	CUIRect Summary = ExportRow(View);
-	if(DoButton_Menu(&s_Details, aSummary, Export.m_Details, &Summary))
+	if(OptionsButton(&s_Details, aSummary, Export.m_Details, Summary))
 		Export.m_Details = !Export.m_Details;
 	if(Export.m_Details)
 	{
@@ -309,7 +320,7 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 	if(Drafts > 0)
 	{
 		const CUIRect Row = ExportRow(View);
-		if(DoButton_Menu(&s_Complete, Localize("Fill missing points from replay bounds"), 0, &Row) && m_DemoWorkbench.m_Clips.CompleteDrafts())
+		if(OptionsButton(&s_Complete, Localize("Fill missing points from replay bounds"), 0, Row) && m_DemoWorkbench.m_Clips.CompleteDrafts())
 		{
 			Export.m_vSources.front().m_vClips = m_DemoWorkbench.m_Clips.Clips();
 			PlanChanged = true;
@@ -317,24 +328,27 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 	}
 
 #if defined(CONF_VIDEORECORDER)
-	static CButtonContainer s_aTypes[2];
-	const char *apTypes[] = {Localize("Video (MP4 / MOV / MKV)"), Localize("Replay (.demo)")};
-	const auto Type = static_cast<EType>(DoSegmentedChoice(s_aTypes, apTypes, 2, static_cast<int>(Options.m_Type), ExportRow(View)));
-	PlanChanged |= Type != Options.m_Type;
-	Options.m_Type = Type;
+	if(!Export.m_Online)
+	{
+		static CButtonContainer s_aTypes[2];
+		const char *apTypes[] = {Localize("Video (MP4 / MOV / MKV)"), Localize("Replay (.demo)")};
+		const auto Type = static_cast<EType>(DoSegmentedChoice(s_aTypes, apTypes, 2, static_cast<int>(Options.m_Type), ExportRow(View), radius::BASE, nullptr, Metrics.m_BodySize));
+		PlanChanged |= Type != Options.m_Type;
+		Options.m_Type = Type;
+	}
 #endif
 	if(EnabledClips > 1)
 	{
 		static CButtonContainer s_aModes[2];
 		const char *apModes[] = {Localize("Merge into one file"), Localize("Export clips separately")};
-		const bool Separate = DoSegmentedChoice(s_aModes, apModes, 2, Options.m_Separate, ExportRow(View)) != 0;
+		const bool Separate = DoSegmentedChoice(s_aModes, apModes, 2, Options.m_Separate, ExportRow(View), radius::BASE, nullptr, Metrics.m_BodySize) != 0;
 		PlanChanged |= Separate != Options.m_Separate;
 		Options.m_Separate = Separate;
 	}
 	if(Options.m_Separate && HasClips)
 	{
 		const CUIRect Names = ExportRow(View);
-		if(DoButton_CheckBox(&Options.m_UseClipNames, Localize("Use custom clip names"), Options.m_UseClipNames, &Names))
+		if(DoButton_CheckBox(&Options.m_UseClipNames, Localize("Use custom clip names"), Options.m_UseClipNames, &Names, Metrics.m_BodySize))
 		{
 			Options.m_UseClipNames = !Options.m_UseClipNames;
 			PlanChanged = true;
@@ -343,7 +357,7 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 	if(Options.m_Type == EType::VIDEO && HasClips)
 	{
 		const CUIRect Companion = ExportRow(View);
-		if(DoButton_CheckBox(&Options.m_SaveDemo, Localize("Also save the cut replay (.demo)"), Options.m_SaveDemo, &Companion))
+		if(DoButton_CheckBox(&Options.m_SaveDemo, Localize("Also save the cut replay (.demo)"), Options.m_SaveDemo, &Companion, Metrics.m_BodySize))
 		{
 			Options.m_SaveDemo = !Options.m_SaveDemo;
 			PlanChanged = true;
@@ -353,17 +367,20 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 	CUIRect NameLabel, NameField;
 	ExportRow(View).VSplitMid(&NameLabel, &NameField, std::min(spacing::SM, View.w * 0.10f));
 	const char *pNameLabel = Batch || Options.m_Separate ? Localize("File name prefix") : Localize("File name");
-	ExportLabel(*Ui(), NameLabel, pNameLabel);
+	ExportLabel(*Ui(), NameLabel, pNameLabel, Metrics.m_BodySize);
 	ui_widget::SInputFieldOptions NameOptions;
 	NameOptions.m_pPlaceholder = pNameLabel;
+	NameOptions.m_FontSize = Metrics.m_BodySize;
 	PlanChanged |= ui_widget::InputField(ui_widget::ControlContext(Ui()), &Export.m_Name, NameField, NameOptions).m_Changed;
 
 	static CUi::SDropDownState s_Conflict;
 	const char *apConflicts[] = {Localize("Auto-number"), Localize("Overwrite all"), Localize("Skip existing files"), Localize("Ask for each file")};
 	CUIRect ConflictLabel, Conflict;
 	ExportRow(View).VSplitMid(&ConflictLabel, &Conflict, std::min(spacing::SM, View.w * 0.10f));
-	ExportLabel(*Ui(), ConflictLabel, Localize("If the output exists"));
-	const auto Strategy = static_cast<EConflict>(Ui()->DoDropDown(&Conflict, static_cast<int>(Options.m_Conflict), apConflicts, std::size(apConflicts), s_Conflict));
+	ExportLabel(*Ui(), ConflictLabel, Localize("If the output exists"), Metrics.m_BodySize);
+	CUi::SDropDownProperties ConflictProps;
+	ConflictProps.m_FontSize = Metrics.m_BodySize;
+	const auto Strategy = static_cast<EConflict>(Ui()->DoDropDown(&Conflict, static_cast<int>(Options.m_Conflict), apConflicts, std::size(apConflicts), s_Conflict, ConflictProps));
 	PlanChanged |= Strategy != Options.m_Conflict;
 	Options.m_Conflict = Strategy;
 
@@ -387,11 +404,14 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 	if(Options.m_Type == EType::DEMO || (HasClips && Options.m_SaveDemo))
 	{
 		const CUIRect Chat = ExportRow(View);
-		const CUIRect Camera = ExportRow(View);
-		if(DoButton_CheckBox(&Export.m_RemoveChat, Localize("Remove chat"), Export.m_RemoveChat, &Chat))
+		if(DoButton_CheckBox(&Export.m_RemoveChat, Localize("Remove chat"), Export.m_RemoveChat, &Chat, Metrics.m_BodySize))
 			Export.m_RemoveChat = !Export.m_RemoveChat;
-		if(DoButton_CheckBox(&Export.m_ExportCamera, Localize("Export camera path"), Export.m_ExportCamera, &Camera))
-			Export.m_ExportCamera = !Export.m_ExportCamera;
+		if(!Export.m_Online)
+		{
+			const CUIRect Camera = ExportRow(View);
+			if(DoButton_CheckBox(&Export.m_ExportCamera, Localize("Export camera path"), Export.m_ExportCamera, &Camera, Metrics.m_BodySize))
+				Export.m_ExportCamera = !Export.m_ExportCamera;
+		}
 	}
 
 #if defined(CONF_VIDEORECORDER)
@@ -402,13 +422,13 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 		RenderDemoPlaybackSettings(ExportRow(View, qm_demo_ui::PLAYBACK_GROUP_HEIGHT));
 		static CButtonContainer s_Display, s_Advanced;
 		const CUIRect Display = ExportRow(View);
-		if(DoButton_Menu(&s_Display, Localize("Demo display"), Export.m_Display, &Display))
+		if(OptionsButton(&s_Display, Localize("Demo display"), Export.m_Display, Display))
 			Export.m_Display = !Export.m_Display;
 		if(Export.m_Display)
 			RenderDemoDisplaySettings(ExportRow(View, qm_demo_ui::DISPLAY_GROUP_HEIGHT), !Ui()->IsPopupOpen(), false, &Export.m_VideoOptions);
 
 		const CUIRect Advanced = ExportRow(View);
-		if(DoButton_Menu(&s_Advanced, Localize("Advanced encoding and segmentation"), Export.m_Advanced, &Advanced))
+		if(OptionsButton(&s_Advanced, Localize("Advanced encoding and segmentation"), Export.m_Advanced, Advanced))
 			Export.m_Advanced = !Export.m_Advanced;
 		if(Export.m_Advanced)
 		{
@@ -426,6 +446,7 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 void CMenus::RenderDemoExportSummary(CUIRect &View)
 {
 	using namespace ui_token;
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
 	const auto &vResults = m_DemoExport.m_Queue.Results();
 	int Saved = 0;
 	int Failed = 0;
@@ -442,13 +463,13 @@ void CMenus::RenderDemoExportSummary(CUIRect &View)
 
 	char aSummary[128];
 	str_format(aSummary, sizeof(aSummary), Localize("%d saved · %d failed · %d skipped or canceled"), Saved, Failed, NotWritten);
-	ExportLabel(*Ui(), ExportRow(View), aSummary, font::HEADLINE);
+	ExportLabel(*Ui(), ExportRow(View), aSummary, Metrics.m_HeadlineSize);
 	for(const auto &Result : vResults)
 	{
 		CUIRect Row = ExportRow(View);
 		CUIRect State;
 		Row.VSplitRight(Row.w * 0.42f, &Row, &State);
-		ExportLabel(*Ui(), Row, fs_filename(Result.m_Path.c_str()));
+		ExportLabel(*Ui(), Row, fs_filename(Result.m_Path.c_str()), Metrics.m_BodySize);
 		ExportLabel(*Ui(), State, ExportResult(Result.m_Result), font::SMALL);
 		if(!Result.m_Error.empty())
 			ExportLabel(*Ui(), ExportRow(View, font::BODY + spacing::XS), Result.m_Error.c_str(), font::SMALL);

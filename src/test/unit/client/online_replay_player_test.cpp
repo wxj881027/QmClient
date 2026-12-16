@@ -309,6 +309,15 @@ TEST(OnlineReplaySamples, FrameStepUsesSparseSamplesAndClampsEnds)
 	EXPECT_EQ(OnlineReplayAdjacentTick({}, 4, IDemoPlayer::TICK_NEXT), 4);
 }
 
+TEST(OnlineReplayShortcuts, MixedBindExecutesOnlyReplayCommands)
+{
+	std::vector<std::string> vCommands;
+	ForEachReplayBindCommand("kill; +fire; +spectate; vote yes; say \"spectate_next; screenshot\"; screenshot; zoom", [&](const char *pCommand) {
+		vCommands.emplace_back(pCommand);
+	});
+	EXPECT_EQ(vCommands, (std::vector<std::string>{"+spectate", "screenshot", "zoom"}));
+}
+
 TEST(OnlineReplayShortcuts, SpectatorCommandsMatchOnlyTopLevelCommands)
 {
 	EXPECT_TRUE(OnlineReplayHasSpectatorBind("spectate_next"));

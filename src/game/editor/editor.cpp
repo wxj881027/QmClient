@@ -2684,7 +2684,9 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 				const bool GroupMatches = str_utf8_find_nocase(aBuf, pQuery) != nullptr;
 				int i = Previous ? (int)Group.m_vpLayers.size() - 1 : 0;
 				if(!First && g == StartGroup)
-					i = Map()->m_vSelectedLayers.front() + Step;
+					i = (Previous ? *std::min_element(Map()->m_vSelectedLayers.begin(), Map()->m_vSelectedLayers.end()) :
+							*std::max_element(Map()->m_vSelectedLayers.begin(), Map()->m_vSelectedLayers.end())) +
+					    Step;
 				for(; i >= 0 && i < (int)Group.m_vpLayers.size(); i += Step)
 				{
 					LayerName(g, i, aBuf);

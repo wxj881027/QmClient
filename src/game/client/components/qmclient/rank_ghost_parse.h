@@ -78,6 +78,7 @@ struct SParseContext
 struct CRankGhost::SParseState
 {
 	SParseContext m_Context;
+	SRecordedWorld m_RecordedWorld;
 	std::vector<SViewEvent> m_vEvents;
 	std::vector<SViewSwitchState> m_vSwitchStates;
 	std::vector<SViewMessage> m_vMessages;

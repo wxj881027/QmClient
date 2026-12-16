@@ -3394,6 +3394,9 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		Window.HSplitTop(StatisticsWorkspace.m_TabHeight + StatisticsWorkspace.m_SectionGap, nullptr, &Window);
 	}
 
+	// 工作区子页签切到统计：正文按方向横滑归位，滚动条留在原位；
+	// 滚动区域自己在 Begin 里裁剪内容，这里不再叠第二层 clip（会被 End 弹错栈）。
+	const CUIRect StatisticsViewport = Window;
 	static CScrollRegion s_StatisticsScrollRegion;
 	CScrollRegionParams StatisticsScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::MEDIUM);
 	StatisticsScrollParams.m_HideScrollbar = true;
@@ -3401,6 +3404,11 @@ void CMenus::RenderStatistics(CUIRect MainView)
 
 	// 页面标题由顶部导航页签承担，这里不再重复大标题，内容直接从卡片行开始。
 	CUIRect Content = Window;
+	const float StatisticsTransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("map_workspace_tab_switch"));
+	const bool StatisticsTransitionActive = StatisticsTransitionStrength > 0.0f && m_MapWorkspaceTabDirection != 0.0f;
+	CUiScopedPointerInputSuppression StatisticsInputSuppression(Ui(), StatisticsTransitionActive);
+	if(StatisticsTransitionActive)
+		ApplyUiSwitchOffset(Content, StatisticsTransitionStrength, m_MapWorkspaceTabDirection, false, 0.08f, 24.0f, 120.0f);
 	const auto &vLocalModeStats = GameClient()->m_QmClient.QmClientLocalModeStats();
 	std::vector<SQmClientLocalModeStats> vModeStats;
 	std::vector<int64_t> vDominantPlaytimes;
@@ -4471,6 +4479,12 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	StatisticsEndRect.h = 1.0f;
 	s_StatisticsScrollRegion.AddRect(StatisticsEndRect);
 	s_StatisticsScrollRegion.End();
+	if(StatisticsTransitionActive)
+	{
+		const float StatisticsTransitionAlpha = UiSwitchAnimationAlpha(StatisticsTransitionStrength);
+		if(StatisticsTransitionAlpha > 0.0f)
+			DrawUiSwitchTransitionOverlay(StatisticsViewport, ColorRGBA(0.0f, 0.0f, 0.0f, StatisticsTransitionAlpha));
+	}
 
 	// 刷新可能替换成绩缓存条目，本帧绘制用完借用的数据后再提交。
 	if(UseCurrentName)
@@ -10040,7 +10054,7 @@ void CMenus::OnUpdate()
 {
 	UpdateDemoExport();
 	const int64_t Now = time_get();
-	if(m_DemoWorkbench.m_SavedRevision != m_DemoWorkbench.m_Clips.Revision() && Now >= m_DemoWorkbench.m_SaveRetry)
+	if(!m_DemoWorkbench.m_Online && m_DemoWorkbench.m_SavedRevision != m_DemoWorkbench.m_Clips.Revision() && Now >= m_DemoWorkbench.m_SaveRetry)
 		SaveDemoClips();
 	const int UiScale = std::clamp(g_Config.m_QmUiScale, 50, 200);
 	const int HiDpiMilli = Graphics() != nullptr ? round_to_int(Graphics()->ScreenHiDPIScale() * 1000.0f) : 1000;

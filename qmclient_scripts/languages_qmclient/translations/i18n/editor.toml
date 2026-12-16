@@ -7963,3 +7963,9 @@ key = "Update nearby tiles after each stroke on the source layer in this session
 context = "Editor"
 [message.translations]
 simplified_chinese = "本次编辑期间，每在参考层画完一笔，只更新附近的图块。"
+
+[[message]]
+key = "Search groups and layers"
+context = "Editor"
+[message.translations]
+simplified_chinese = "搜索组和图层"

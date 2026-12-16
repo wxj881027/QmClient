@@ -33,6 +33,7 @@
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmWikiDocs.h>
+#include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiDiscreteSlider.h>
 #include <game/client/QmUi/UiForms.h>
@@ -286,11 +287,12 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
 	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-	constexpr float LabelFontSize = ui_token::font::BODY;
-	constexpr float SegmentFontSize = ui_token::font::SMALL;
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	const float LabelFontSize = pExportOptions ? Metrics.m_BodySize : ui_token::font::BODY;
+	const float SegmentFontSize = pExportOptions ? Metrics.m_SmallSize : ui_token::font::SMALL;
 	CUIRect Row;
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Ui()->DoLabel(&Row, Localize("Demo display"), ui_token::font::HEADLINE, TEXTALIGN_ML);
+	Ui()->DoLabel(&Row, Localize("Demo display"), pExportOptions ? Metrics.m_HeadlineSize : ui_token::font::HEADLINE, TEXTALIGN_ML);
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
 
 	// 三组段选使用胶囊滑块：整排是一条深色轨道，选中项由滑动胶囊指示。
@@ -372,7 +374,7 @@ IDemoPlayer *CMenus::PlaybackPlayer() const
 
 bool CMenus::PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting) const
 {
-	return !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
+	return !Client()->PoseSessionActive() && !GameClient()->m_PieMenu.IsActive() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
 	       (IgnoreKeyboardShortcutSetting || g_Config.m_ClDemoKeyboardShortcuts) && CLineInput::GetActiveInput() == nullptr &&
 	       !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) &&
 	       !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
@@ -543,9 +545,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const IDemoPlayer::CInfo *pInfo = PlaybackPlayer()->BaseInfo();
 	// 回放控制卡的强调色跟随 qm_ui_accent_color；不能再用写死的蓝色。
 	const ColorRGBA ReplayAccent = Ui()->QmControlTheme().m_Accent;
-	if(!OnlineReplay)
-		SyncDemoClips();
-	const bool ShowCutControls = !OnlineReplay && !m_DemoWorkbench.m_Source.empty();
+	SyncDemoClips();
+	const bool ShowCutControls = !m_DemoWorkbench.m_Source.empty();
 	const int CurrentTick = pInfo->m_CurrentTick - pInfo->m_FirstTick;
 	const int TotalTicks = std::max(1, pInfo->m_LastTick - pInfo->m_FirstTick);
 
@@ -557,6 +558,28 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const bool VideoRendering = false;
 	bool InitialVideoPause = false;
 #endif
+
+	if(!VideoRendering && m_Popup == POPUP_NONE && (!ControlsActive || !ShowCutControls || !m_DemoWorkbench.m_Expanded))
+	{
+		char aHint[512];
+		if(OnlineReplay)
+			str_format(aHint, sizeof(aHint), "%s  ·  R %s  ·  Esc %s", Localize("Replay"), (ControlsActive ? Localize("Hide HUD") : Localize("Show HUD")), Localize("Ingame Menu", "Predefined touch button behaviors"));
+		else
+			str_format(aHint, sizeof(aHint), "%s  ·  Esc %s", Localize("Replay"), (ControlsActive ? Localize("Hide HUD") : Localize("Show HUD")));
+		if(g_Config.m_ClDemoKeyboardShortcuts)
+		{
+			str_append(aHint, "  ·  Space ");
+			str_append(aHint, Localize("Play/Pause"));
+		}
+		constexpr float Padding = ui_token::spacing::SM;
+		constexpr float FontSize = ui_token::font::SMALL;
+		CUIRect Hint{MainView.x + Padding, MainView.y + Padding,
+			std::clamp(TextRender()->TextWidth(FontSize, aHint) + 2.0f * Padding, 0.0f, std::max(0.0f, MainView.w - 2.0f * Padding)),
+			FontSize + 2.0f * ui_token::spacing::XS};
+		Hint.Draw(ui_token::replay::POPUP_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+		Hint.VMargin(Padding, &Hint);
+		Ui()->DoLabel(&Hint, aHint, FontSize, TEXTALIGN_ML, {.m_MaxWidth = Hint.w, .m_EllipsisAtEnd = true});
+	}
 
 	const auto &&UpdateLastPauseChange = [&]() {
 		// Immediately hide the pause indicator when unpausing the initial pause when rendering a demo.
@@ -624,7 +647,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const auto ShortcutPressed = [&](int Key) {
 		// 键表是唯一登记处：表外的键不参与回放快捷键，绑定层也用同一张表让路，
 		// 两处口径不会漂移。
-		if(!QmPlaybackShortcutKey(Key, ShowCutControls))
+		if(Ui()->RenderOnly() || CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())) || !QmPlaybackShortcutKey(Key, ShowCutControls))
 			return false;
 		return Input()->KeyPress(Key) && (!OnlineReplay || !m_OnlineReplayShortcutClaims.Claimed(Client()->PerfFrame(), Key));
 	};
@@ -668,7 +691,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 
 		// pause/unpause
-		if(ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER) || ShortcutPressed(KEY_K))
+		if(!Control && !Shift && !Input()->AltIsPressed() && (ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER) || ShortcutPressed(KEY_K)))
 		{
 			if(pInfo->m_Paused)
 			{
@@ -732,7 +755,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 	}
 
-	if(ShortcutsActive)
+	if(ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
 	{
 		// seek to 0-90%
 		const int aSeekPercentKeys[] = {KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};
@@ -878,11 +901,19 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(ShowCutControls && m_DemoWorkbench.m_Expanded && !VideoRendering)
 	{
 		HandleDemoSeeking(PositionToSeek, TimeToSeek);
-		if(ShortcutPressed(KEY_C) && ShortcutsActive)
+		if(ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
 		{
-			Client()->Disconnect();
-			SetMenuPage(PAGE_DEMOS);
-			DemolistOnUpdate(false);
+			if(OnlineReplay)
+			{
+				ResetDemoWorkbench();
+				GameClient()->m_RankGhost.ViewStop();
+			}
+			else
+			{
+				Client()->Disconnect();
+				SetMenuPage(PAGE_DEMOS);
+				DemolistOnUpdate(false);
+			}
 		}
 		else
 			RenderDemoWorkbench(MainView);
@@ -1278,7 +1309,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// close button
 	NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);
 	static CButtonContainer s_ExitButton;
-	if(Ui()->DoButton_QmIcon(&s_ExitButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &Button, BUTTONFLAG_LEFT) || (ShortcutPressed(KEY_C) && ShortcutsActive))
+	if(Ui()->DoButton_QmIcon(&s_ExitButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &Button, BUTTONFLAG_LEFT) || (ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE))
 	{
 		if(OnlineReplay)
 		{
@@ -1317,7 +1348,22 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			g_Config.m_ClDemoKeyboardShortcuts ^= 1;
 		}
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_KeyboardShortcutsButton, &Button, Localize("Toggle keyboard shortcuts"));
+	char aShortcutHint[1024];
+	str_format(aShortcutHint, sizeof(aShortcutHint), "%s\n← / → · %s / %s\n↓ / ↑ · %s / %s",
+		Localize("Toggle keyboard shortcuts"), Localize("Go back the specified duration"), Localize("Go forward the specified duration"),
+		Localize("Slow down the demo"), Localize("Speed up the demo"));
+	if(OnlineReplay)
+	{
+		char aOnlineHint[256];
+		str_format(aOnlineHint, sizeof(aOnlineHint), "\nEsc · %s\nR · %s", Localize("Ingame Menu", "Predefined touch button behaviors"), Localize("Hide HUD"));
+		str_append(aShortcutHint, aOnlineHint);
+	}
+	if(KeyboardShortcutsEnabled)
+	{
+		str_append(aShortcutHint, "\nSpace / K · ");
+		str_append(aShortcutHint, Localize("Play/Pause"));
+	}
+	GameClient()->m_Tooltips.DoToolTip(&s_KeyboardShortcutsButton, &Button, aShortcutHint);
 
 	// auto camera button (only available when it is possible to use)
 	if(!OnlineReplay && GameClient()->m_Camera.CanUseAutoSpecCamera())
@@ -3670,8 +3716,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 						     DoButton_Menu(&s_RenderButton, aBatchLabel, 0, &RenderButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
 							     ui_token::radius::BASE, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, ui_token::font::SMALL) != 0 :
 						     DoButton_Menu_QmIcon(&s_RenderButton, EQmIcon::VIDEO, FONT_ICON_VIDEO, 0, &RenderButton) != 0;
-			const bool Shortcut = Input()->KeyPress(KEY_R) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive();
-			if(Clicked || Shortcut)
+			if(Clicked)
 			{
 #if defined(CONF_VIDEORECORDER)
 				if(RenderPose)

@@ -67,26 +67,35 @@ void QmDemoClipTime(int64_t Ticks, int TickSpeed, char *pBuffer, size_t Size)
 
 void CMenus::SyncDemoClips()
 {
-	if(Client()->State() != IClient::STATE_DEMOPLAYBACK || Client()->PoseSessionActive() || !DemoPlayer()->IsPlaying())
+	const bool Online = GameClient()->ReplaySessionStatus().ViewMode();
+	if((!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK) || Client()->PoseSessionActive())
 		return;
-	const auto &Info = *DemoPlayer()->BaseInfo();
-	if(Info.m_LiveDemo || Info.m_LastTick <= Info.m_FirstTick || m_DemoWorkbench.m_Filename == DemoPlayer()->Filename())
+	const IDemoPlayer *pPlayer = PlaybackPlayer();
+	const auto &Info = *pPlayer->BaseInfo();
+	if(!pPlayer->IsPlaying() || Info.m_LiveDemo || !pPlayer->Filename()[0] ||
+		(m_DemoWorkbench.m_Online == Online && m_DemoWorkbench.m_Filename == pPlayer->Filename()))
+		return;
+	const auto Bounds = Online ? GameClient()->m_RankGhost.ViewDemoBounds() :
+				     std::optional<SDemoSliceSegment>{{Info.m_FirstTick, Info.m_LastTick}};
+	if(!Bounds || Bounds->m_EndTick <= Bounds->m_StartTick)
 		return;
 
 	ResetDemoWorkbench();
 	auto &Work = m_DemoWorkbench;
-	Work.m_Filename = DemoPlayer()->Filename();
-	Work.m_Source = qm_demo_clips::ResolveSource(*Storage(), Work.m_Filename.c_str(), Client()->DemoSourceStorageType());
+	Work.m_Online = Online;
+	Work.m_Filename = pPlayer->Filename();
+	Work.m_Source = qm_demo_clips::ResolveSource(*Storage(), Work.m_Filename.c_str(), Online ? IStorage::TYPE_SAVE : Client()->DemoSourceStorageType());
 	std::vector<qm_demo_clips::SClip> vClips;
-	Work.m_LoadFailed = qm_demo_clips::LoadDraft(*Storage(), Work.m_Source, vClips) == qm_demo_clips::EDraftLoad::FAILED;
-	Work.m_Clips.Reset(Info.m_FirstTick, Info.m_LastTick, std::move(vClips));
-	Work.m_Timeline.Reset(Info.m_FirstTick, Info.m_LastTick);
+	if(!Online && !Work.m_Source.empty())
+		Work.m_LoadFailed = qm_demo_clips::LoadDraft(*Storage(), Work.m_Source, vClips) == qm_demo_clips::EDraftLoad::FAILED;
+	Work.m_Clips.Reset(Bounds->m_StartTick, Bounds->m_EndTick, std::move(vClips));
+	Work.m_Timeline.Reset(Bounds->m_StartTick, Bounds->m_EndTick);
 }
 
 void CMenus::SaveDemoClips()
 {
 	auto &Work = m_DemoWorkbench;
-	if(Work.m_SavedRevision == Work.m_Clips.Revision())
+	if(Work.m_Online || Work.m_Source.empty() || Work.m_SavedRevision == Work.m_Clips.Revision())
 		return;
 	Work.m_SaveFailed = !qm_demo_clips::SaveDraft(*Storage(), Work.m_Source, Work.m_Clips.Clips());
 	if(!Work.m_SaveFailed)
@@ -105,6 +114,7 @@ void CMenus::ResetDemoWorkbench()
 	auto &Work = m_DemoWorkbench;
 	Work.m_Filename.clear();
 	Work.m_Source.clear();
+	Work.m_Online = false;
 	Work.m_Clips.Reset(0, 0);
 	Work.m_Preview.Reset();
 	Work.m_SavedRevision = 0;
@@ -132,7 +142,7 @@ void CMenus::SetDemoWorkbenchExpanded(bool Expanded)
 	Work.m_Scrubbing = false;
 	Ui()->ClosePopupMenu(&Work.m_ContextPopup);
 	Ui()->SetActiveItem(nullptr);
-	if(Expanded)
+	if(Expanded && !Work.m_Online)
 		SetActive(true);
 }
 
@@ -173,7 +183,7 @@ void CMenus::PreviewDemoClips(bool All)
 
 void CMenus::AdvanceDemoClipPreview()
 {
-	if(!m_DemoWorkbench.m_Preview.Active() || Client()->State() != IClient::STATE_DEMOPLAYBACK || !PlaybackPlayer()->IsPlaying())
+	if(!m_DemoWorkbench.m_Preview.Active() || (m_DemoWorkbench.m_Online ? !GameClient()->ReplaySessionStatus().ViewMode() : Client()->State() != IClient::STATE_DEMOPLAYBACK) || !PlaybackPlayer()->IsPlaying())
 		return;
 	const int Current = PlaybackPlayer()->BaseInfo()->m_CurrentTick;
 	const auto Step = m_DemoWorkbench.m_Preview.Advance(Current);
@@ -279,7 +289,7 @@ void CMenus::RenderDemoWorkbench(CUIRect Screen)
 
 	if(HeaderButton(Localize("Demo display"), true, m_DemoDisplayExpanded))
 		m_DemoDisplayExpanded = !m_DemoDisplayExpanded;
-	if(HeaderButton(Localize("Camera path"), true, Work.m_Camera))
+	if(HeaderButton(Localize("Camera path"), !Work.m_Online, Work.m_Camera))
 	{
 		Work.m_Camera = !Work.m_Camera;
 		GameClient()->m_DemoCamera.SetPanelOpen(Work.m_Camera);
@@ -300,9 +310,17 @@ void CMenus::RenderDemoWorkbench(CUIRect Screen)
 	if(HeaderButton(Localize("Close"), true))
 	{
 		Ui()->ClipDisable();
-		Client()->Disconnect();
-		SetMenuPage(PAGE_DEMOS);
-		DemolistOnUpdate(false);
+		if(Work.m_Online)
+		{
+			ResetDemoWorkbench();
+			GameClient()->m_RankGhost.ViewStop();
+		}
+		else
+		{
+			Client()->Disconnect();
+			SetMenuPage(PAGE_DEMOS);
+			DemolistOnUpdate(false);
+		}
 		return;
 	}
 
@@ -320,7 +338,8 @@ void CMenus::RenderDemoWorkbench(CUIRect Screen)
 			    Work.m_LoadFailed                               ? Localize("Draft load failed") :
 			    Work.m_SavedRevision != Work.m_Clips.Revision() ? Localize("Saving draft") :
 									      Localize("Draft autosaved");
-	Label(*Ui(), History, pSave, font::CAPTION, TEXTALIGN_MC);
+	if(!Work.m_Online)
+		Label(*Ui(), History, pSave, font::CAPTION, TEXTALIGN_MC);
 
 	CUIRect Time;
 	Tools.VSplitRight(Tools.w * 0.38f, &Tools, &Time);

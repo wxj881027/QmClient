@@ -19,6 +19,7 @@
 #include <engine/shared/compression.h>
 #include <engine/shared/demo_output.h>
 #include <engine/shared/network.h>
+#include <engine/shared/protocolglue.h>
 #include <engine/shared/snapshot.h>
 #include <engine/storage.h>
 
@@ -778,6 +779,7 @@ void CRankGhost::FinishParse()
 		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
 		return;
 	}
+	m_RecordedWorld = std::move(pState->m_RecordedWorld);
 	log_info("rank_ghost", "ghost loaded: %d tracks, %d ms", (int)vpTracks.size(), TimeMs);
 
 	char aName[MAX_NAME_LENGTH];
@@ -789,6 +791,63 @@ void CRankGhost::FinishParse()
 	if(!m_pLoadedImport)
 		NotifyLoaded(aName, aTime);
 }
+void CRankGhost::RecordViewItems(const CSnapshot &Snapshot, int Tick)
+{
+	auto &World = m_pParse->m_RecordedWorld;
+	auto &Parse = m_pParse->m_Context;
+	if(!World.m_vFrames.empty() && World.m_vFrames.back().m_Tick >= Tick)
+		return;
+	World.m_vFrames.push_back({Tick, World.m_vItems.size()});
+	const bool Sixup = Parse.m_pPlayer->IsSixup();
+	for(int Index = 0; Index < Snapshot.NumItems(); ++Index)
+	{
+		const int Type = Snapshot.GetItemType(Index);
+		const auto *pItem = Snapshot.GetItem(Index);
+		const void *pData = pItem->Data();
+		const int Size = Snapshot.GetItemSize(Index);
+		const int Id = pItem->Id();
+		if(Sixup && Type == protocol7::NETOBJTYPE_PICKUP)
+		{
+			if(Size != sizeof(protocol7::CNetObj_Pickup))
+				continue;
+			const auto *pPickup = static_cast<const protocol7::CNetObj_Pickup *>(pData);
+			CNetObj_Pickup Pickup{};
+			Pickup.m_X = pPickup->m_X;
+			Pickup.m_Y = pPickup->m_Y;
+			PickupType_SevenToSix(pPickup->m_Type, Pickup.m_Type, Pickup.m_Subtype);
+			World.m_vItems.push_back({Id, ExtractPickupInfo(NETOBJTYPE_PICKUP, &Pickup, nullptr)});
+			continue;
+		}
+		if(Sixup && Type != protocol7::NETOBJTYPE_PROJECTILE && Type != protocol7::NETOBJTYPE_LASER)
+			continue;
+		const int ExIndex = Sixup ? -1 : FindObjItemIndex(&Snapshot, NETOBJTYPE_ENTITYEX, Id);
+		const auto *pExtra = ExIndex >= 0 && Snapshot.GetItemSize(ExIndex) == sizeof(CNetObj_EntityEx) ?
+					     static_cast<const CNetObj_EntityEx *>(static_cast<const void *>(Snapshot.GetItem(ExIndex)->Data())) :
+					     nullptr;
+		if((Type == NETOBJTYPE_PROJECTILE && Size == sizeof(CNetObj_Projectile)) ||
+			(Type == NETOBJTYPE_DDRACEPROJECTILE && Size == sizeof(CNetObj_DDRaceProjectile)) ||
+			(Type == NETOBJTYPE_DDNETPROJECTILE && Size == sizeof(CNetObj_DDNetProjectile)))
+			World.m_vItems.push_back({Id, ExtractProjectileInfo(Type, pData, nullptr, pExtra)});
+		else if((Type == NETOBJTYPE_LASER && Size == sizeof(CNetObj_Laser)) || (Type == NETOBJTYPE_DDNETLASER && Size == sizeof(CNetObj_DDNetLaser)))
+			World.m_vItems.push_back({Id, ExtractLaserInfo(Type, pData, nullptr, pExtra)});
+		else if((Type == NETOBJTYPE_PICKUP && Size == sizeof(CNetObj_Pickup)) || (Type == NETOBJTYPE_DDNETPICKUP && Size == sizeof(CNetObj_DDNetPickup)))
+			World.m_vItems.push_back({Id, ExtractPickupInfo(Type, pData, pExtra)});
+	}
+	if(World.m_vFrames.size() * sizeof(SRecordedWorld::SFrame) + World.m_vItems.size() * sizeof(SRecordedItem) > qmclient::rank_ghost::MAX_TIMELINE_BYTES)
+		Parse.m_LimitExceeded = true;
+}
+
+std::span<const CRankGhost::SRecordedItem> CRankGhost::ViewRecordedItems(int Tick) const
+{
+	const auto &vFrames = m_RecordedWorld.m_vFrames;
+	const auto Next = std::upper_bound(vFrames.begin(), vFrames.end(), Tick, [](int Target, const SRecordedWorld::SFrame &Frame) { return Target < Frame.m_Tick; });
+	if(Next == vFrames.begin())
+		return {};
+	const size_t Start = std::prev(Next)->m_FirstItem;
+	const size_t End = Next == vFrames.end() ? m_RecordedWorld.m_vItems.size() : Next->m_FirstItem;
+	return std::span(m_RecordedWorld.m_vItems).subspan(Start, End - Start);
+}
+
 void CRankGhost::OnDemoPlayerSnapshot(void *pData, int Size)
 {
 	(void)Size;
@@ -819,6 +878,8 @@ void CRankGhost::OnDemoPlayerSnapshot(void *pData, int Size)
 
 	// run 区间内顺手记录交互事件与开关状态，供查看模式回放
 	RecordViewTimeline(pSnapshot, Tick - Parse.m_RunStart, Parse.m_aTeams[Parse.m_Cid]);
+	if(m_pImport && !Parse.m_LimitExceeded)
+		RecordViewItems(*pSnapshot, Tick);
 
 	if(m_pParse->m_vEvents.size() * sizeof(SViewEvent) + m_pParse->m_vSwitchStates.size() * sizeof(SViewSwitchState) + m_pParse->m_vMessages.size() * sizeof(SViewMessage) > qmclient::rank_ghost::MAX_TIMELINE_BYTES)
 		Parse.m_LimitExceeded = true;

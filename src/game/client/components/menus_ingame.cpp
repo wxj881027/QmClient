@@ -272,7 +272,7 @@ void CMenus::RenderGame(CUIRect MainView)
 			s_TurnOffEditorPending = false;
 	}
 
-	CUIRect Button, ButtonBars, ButtonBar, ButtonBar2;
+	CUIRect Button, ButtonBars, ButtonBar, ButtonBar2, ReplayButtonBar;
 	constexpr float MenuButtonHeight = INGAME_GAME_BUTTON_HEIGHT;
 	constexpr float PrimaryButtonSpacing = 5.0f;
 	constexpr float DynamicButtonMinWidth = 52.0f;
@@ -303,6 +303,9 @@ void CMenus::RenderGame(CUIRect MainView)
 	const bool IsTeamPlay = GameClient()->IsTeamPlay();
 	const int LocalTeam = HasLocalInfo ? GameClient()->m_Snap.m_pLocalInfo->m_Team : TEAM_SPECTATORS;
 	const bool Recording = DemoRecorder(RECORDER_MANUAL)->IsRecording();
+	auto &ReplayViewer = GameClient()->m_RankGhost;
+	const bool ViewingReplay = ReplayViewer.IsViewModeActive();
+	const char *pViewReplayLabel = ViewingReplay ? Localize("Exit replay view") : Localize("View replay");
 	const bool FastPracticeEnabled = GameClient()->m_FastPractice.Enabled();
 
 	const char *pDisconnectButtonLabel = Localize("Disconnect");
@@ -352,6 +355,8 @@ void CMenus::RenderGame(CUIRect MainView)
 	const float DemoButtonWidthCompact = CalcMenuButtonWidth(pDemoButtonLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
 	const float SaveReplayButtonWidthNormal = CalcMenuButtonWidth(aSaveReplayButtonLabel, MenuButtonPaddingNormal, DynamicButtonMinWidth);
 	const float SaveReplayButtonWidthCompact = CalcMenuButtonWidth(aSaveReplayButtonLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
+	const float ViewReplayButtonWidthNormal = CalcMenuButtonWidth(pViewReplayLabel, MenuButtonPaddingNormal, DynamicButtonMinWidth);
+	const float ViewReplayButtonWidthCompact = CalcMenuButtonWidth(pViewReplayLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
 	const float DemoMarkerButtonWidthNormal = CalcMenuButtonWidth(pDemoMarkerButtonLabel, MenuButtonPaddingNormal, DynamicButtonMinWidth);
 	const float DemoMarkerButtonWidthCompact = CalcMenuButtonWidth(pDemoMarkerButtonLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
 
@@ -367,11 +372,12 @@ void CMenus::RenderGame(CUIRect MainView)
 	// 短时回放总开关（cl_replays）关闭时，隐藏 ESC 菜单的"保存回放"按钮
 	const bool ShowSaveReplayButton = g_Config.m_ClReplays != 0;
 
+	const float PrimaryButtonBarWidth = std::max(0.0f, MainView.w - 20.0f);
 	const float UtilityButtonWidthNormal =
 		DisconnectButtonWidthNormal + DummyButtonWidthNormal + EditHudButtonWidthNormal + DemoButtonWidthNormal + (ShowSaveReplayButton ? SaveReplayButtonWidthNormal : 0.0f) + DemoMarkerButtonWidthNormal + UtilityButtonSpacingNormal * ((ShowSaveReplayButton ? 5.0f : 4.0f) - (SpectatorOnly ? 1.0f : 0.0f));
 	const float UtilityButtonWidthCompact =
 		DisconnectButtonWidthCompact + DummyButtonWidthCompact + EditHudButtonWidthCompact + DemoButtonWidthCompact + (ShowSaveReplayButton ? SaveReplayButtonWidthCompact : 0.0f) + DemoMarkerButtonWidthCompact + UtilityButtonSpacingCompact * ((ShowSaveReplayButton ? 5.0f : 4.0f) - (SpectatorOnly ? 1.0f : 0.0f));
-	const float PrimaryButtonBarWidth = std::max(0.0f, MainView.w - 20.0f);
+	const bool UseSeparateReplayButtonBar = PrimaryButtonBarWidth < UtilityButtonWidthCompact + UtilityButtonSpacingCompact + ViewReplayButtonWidthCompact;
 
 	auto CalcPrimaryButtonsWidth = [&](bool IncludeTeamplayDDRaceButtons) {
 		float Width = 0.0f;
@@ -405,26 +411,28 @@ void CMenus::RenderGame(CUIRect MainView)
 	}
 	else
 	{
+		const float RequiredUtilityWidthNormal = UtilityButtonWidthNormal + (UseSeparateReplayButtonBar ? 0.0f : UtilityButtonSpacingNormal + ViewReplayButtonWidthNormal);
+		const float RequiredUtilityWidthCompact = UtilityButtonWidthCompact + (UseSeparateReplayButtonBar ? 0.0f : UtilityButtonSpacingCompact + ViewReplayButtonWidthCompact);
 		auto TryUtilityLayout = [&](float RequiredPrimaryWidth) {
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + UtilityButtonWidthNormal)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + RequiredUtilityWidthNormal)
 			{
 				UseCompactUtilityButtons = false;
 				UseSecondaryUtilityButtonBar = false;
 				return true;
 			}
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + UtilityButtonWidthCompact)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + RequiredUtilityWidthCompact)
 			{
 				UseCompactUtilityButtons = true;
 				UseSecondaryUtilityButtonBar = false;
 				return true;
 			}
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= UtilityButtonWidthNormal)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= RequiredUtilityWidthNormal)
 			{
 				UseCompactUtilityButtons = false;
 				UseSecondaryUtilityButtonBar = true;
 				return true;
 			}
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= UtilityButtonWidthCompact)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= RequiredUtilityWidthCompact)
 			{
 				UseCompactUtilityButtons = true;
 				UseSecondaryUtilityButtonBar = true;
@@ -449,7 +457,8 @@ void CMenus::RenderGame(CUIRect MainView)
 	}
 
 	const bool HasSecondaryButtonBar = g_Config.m_ClTouchControls || UseSecondaryUtilityButtonBar;
-	MainView.HSplitTop(45.0f + (HasSecondaryButtonBar ? 35.0f : 0.0f), &ButtonBars, &MainView);
+	const bool ReplayOnOwnRow = UseSeparateReplayButtonBar || (g_Config.m_ClTouchControls && PrimaryButtonBarWidth < CalcPrimaryButtonsWidth(ShowDDRaceButtons) + UtilityButtonWidthNormal + UtilityButtonSpacingNormal + ViewReplayButtonWidthNormal);
+	MainView.HSplitTop(45.0f + (HasSecondaryButtonBar ? 35.0f : 0.0f) + (ReplayOnOwnRow ? 35.0f : 0.0f), &ButtonBars, &MainView);
 	const int ButtonBarsCorners = IGraphics::CORNER_ALL;
 	AddMenuHitRegion(ButtonBars);
 	ButtonBars.Draw(ms_ColorTabbarActive, ButtonBarsCorners, 10.0f);
@@ -459,6 +468,11 @@ void CMenus::RenderGame(CUIRect MainView)
 	{
 		ButtonBars.HSplitTop(10.0f, nullptr, &ButtonBars);
 		ButtonBars.HSplitTop(MenuButtonHeight, &ButtonBar2, &ButtonBars);
+	}
+	if(ReplayOnOwnRow)
+	{
+		ButtonBars.HSplitTop(10.0f, nullptr, &ButtonBars);
+		ButtonBars.HSplitTop(MenuButtonHeight, &ReplayButtonBar, &ButtonBars);
 	}
 
 	CPerfTimer ButtonColumnTimer;
@@ -591,6 +605,38 @@ void CMenus::RenderGame(CUIRect MainView)
 			Client()->DemoRecorder_Start(Client()->GetCurrentMap(), true, RECORDER_MANUAL);
 		else
 			Client()->DemoRecorder(RECORDER_MANUAL)->Stop(IDemoRecorder::EStopMode::KEEP_FILE);
+	}
+
+	if(!ReplayOnOwnRow)
+		UtilityButtonBar.VSplitRight(UtilityButtonSpacing, &UtilityButtonBar, nullptr);
+	CUIRect &ReplayButtons = ReplayOnOwnRow ? ReplayButtonBar : UtilityButtonBar;
+	const float ViewReplayButtonWidth = UseCompactUtilityButtons ? ViewReplayButtonWidthCompact : ViewReplayButtonWidthNormal;
+	ReplayButtons.VSplitRight(std::clamp(ViewReplayButtonWidth, 0.0f, std::max(0.0f, ReplayButtons.w)), &ReplayButtons, &Button);
+	static CButtonContainer s_ViewReplayButton;
+	if(DoIngameMenuButton(PAGE_GAME, ViewingReplay ? "ingame-game-replay-exit" : "ingame-game-replay-view", &s_ViewReplayButton, pViewReplayLabel, 0, &Button,
+		   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE, ReplayViewer.IsBusy()))
+	{
+		if(ViewingReplay)
+		{
+			ReplayViewer.ViewStop();
+			SetActive(false);
+		}
+		else
+		{
+			// 手动录制优先，其次使用当前地图的自动录制或短时回放缓冲。
+			for(int Recorder : {RECORDER_MANUAL, RECORDER_AUTO, RECORDER_REPLAYS, RECORDER_RACE})
+			{
+				const IDemoRecorder *pRecorder = DemoRecorder(Recorder);
+				if(pRecorder->IsRecording() && pRecorder->Length() >= 1)
+				{
+					ReplayViewer.ImportDemo(pRecorder->CurrentFilename(), IStorage::TYPE_SAVE_OR_ABSOLUTE);
+					return;
+				}
+			}
+			SetDemoBrowserSource(DEMO_BROWSER_SOURCE_DEMOS);
+			SetGamePage(PAGE_DEMOS);
+		}
+		return;
 	}
 
 	if(ShowSaveReplayButton)

@@ -1714,6 +1714,8 @@ protected:
 	float m_GamePageTransitionDirection = 0.0f;
 	float m_BrowserTabTransitionDirection = 0.0f;
 	float m_BrowserToolboxTransitionDirection = 0.0f;
+	// 收藏地图工作区子页签（收藏/历史/存档/统计）的切换方向。
+	float m_MapWorkspaceTabDirection = 0.0f;
 	std::chrono::nanoseconds m_LastMenuInteractionTime{0};
 	void MarkMenuInteraction();
 

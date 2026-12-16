@@ -1485,4 +1485,10 @@ TEST(UiTheme, SelectionFollowsAccentAndControlHighlightsStayWhite)
 	// 关键行为：以前浅色容器会把滑块文字翻成深色，现在不再随容器变。
 	EXPECT_EQ(LabelOnLight, LabelOnDark);
 	EXPECT_EQ(LabelOnDark, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
+
+	g_Config.m_QmUiAccentColor = ColorHSLA(0.0f, 0.0f, 1.0f).Pack();
+	const ColorRGBA DarkSurface(0.1f, 0.1f, 0.1f, 1.0f);
+	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::TEXT_ON_ACCENT);
+	g_Config.m_QmUiTextColorMode = 1;
+	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::NEUTRAL_BLACK);
 }

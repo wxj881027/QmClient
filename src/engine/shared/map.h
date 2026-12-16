@@ -13,6 +13,7 @@
 #include <functional>
 #include <set>
 
+class CLineReader;
 class CMapItemLayerTilemap;
 class CMapItemLayerTilemap_v2;
 
@@ -28,6 +29,14 @@ public:
 	explicit CMap(IStorage *pStorage = nullptr);
 
 	CDataFileReader *GetReader() { return &m_DataFile; }
+
+	enum class ESettingsImport
+	{
+		UNCHANGED,
+		PREPARED,
+		FAILED,
+	};
+	[[nodiscard]] ESettingsImport PrepareSettingsImport(CLineReader &LineReader, CDataFileWriter &Writer);
 
 	int GetDataSize(int Index) const override;
 	void *GetData(int Index) override;

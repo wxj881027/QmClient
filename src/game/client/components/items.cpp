@@ -33,12 +33,12 @@
 
 #include <cmath>
 
-void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const CScreenRect &ScreenRect)
+void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const CScreenRect &ScreenRect, int ViewTick)
 {
 	if(!pCurrent->HasValidStart())
 		return;
 	int CurWeapon = std::clamp(pCurrent->m_Type, 0, NUM_WEAPONS - 1);
-	const bool AllowEffects = !GameClient()->IsRenderingDummyMiniMap();
+	const bool AllowEffects = ViewTick < 0 && !GameClient()->IsRenderingDummyMiniMap();
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
 	// get positions
@@ -70,18 +70,20 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	if(GameClient()->m_Snap.m_pGameInfoObj && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
 		s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
 
-	bool IsOtherTeam = (pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
+	bool IsOtherTeam = (ViewTick < 0 && pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
 
 	int PredictionTick = Client()->GetPredictionTick();
 
 	float Ct;
-	if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
+	if(ViewTick >= 0)
+		Ct = (QmItemTickDelta(ViewTick, pCurrent->m_StartTick) + GameClient()->m_Ghost.ManualRenderIntra()) / (float)Client()->GameTickSpeed();
+	else if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
 		Ct = (QmItemTickDelta(PredictionTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
 	else
 		Ct = QmItemTickDelta(Client()->PrevGameTick(g_Config.m_ClDummy), pCurrent->m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
 	if(Ct < 0)
 	{
-		if(Ct > -s_LastGameTickTime / 2)
+		if(ViewTick < 0 && Ct > -s_LastGameTickTime / 2)
 		{
 			// Fixup the timing which might be screwed during demo playback because
 			// s_LastGameTickTime depends on the system timer, while the other part
@@ -127,7 +129,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 		static float s_LastLocalTime = LocalTime();
 		s_Time += (LocalTime() - s_LastLocalTime) * GameClient()->GetAnimationPlaybackSpeed();
 		s_LastLocalTime = LocalTime();
-		Graphics()->QuadsSetRotation(s_Time * pi * 2 * 2 + ItemId);
+		Graphics()->QuadsSetRotation((ViewTick >= 0 ? Ct : s_Time) * pi * 2 * 2 + ItemId);
 	}
 	else
 	{
@@ -148,12 +150,12 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	}
 }
 
-void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCurrent, bool IsPredicted, int Flags)
+void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCurrent, bool IsPredicted, int Flags, int ViewTick)
 {
 	if(!QmCollision::CanRoundPosition(vec2(pPrev->m_X, pPrev->m_Y)) || !QmCollision::CanRoundPosition(vec2(pCurrent->m_X, pCurrent->m_Y)))
 		return;
 	int CurWeapon = std::clamp(pCurrent->m_Subtype, 0, NUM_WEAPONS - 1);
-	const bool AllowEffects = !GameClient()->IsRenderingDummyMiniMap();
+	const bool AllowEffects = ViewTick < 0 && !GameClient()->IsRenderingDummyMiniMap();
 	int QuadOffset = 2;
 	float IntraTick = IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
 	vec2 Pos = mix(vec2(pPrev->m_X, pPrev->m_Y), vec2(pCurrent->m_X, pCurrent->m_Y), IntraTick);
@@ -238,7 +240,8 @@ void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCu
 	float Offset = Pos.y / 32.0f + Pos.x / 32.0f;
 	s_Time += (LocalTime() - s_LastLocalTime) * GameClient()->GetAnimationPlaybackSpeed();
 	s_LastLocalTime = LocalTime();
-	Pos += direction(s_Time * 2.0f + Offset) * 2.5f;
+	const float Time = ViewTick >= 0 ? (ViewTick + GameClient()->m_Ghost.ManualRenderIntra()) / Client()->GameTickSpeed() : s_Time;
+	Pos += direction(Time * 2.0f + Offset) * 2.5f;
 
 	Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, QuadOffset, Pos.x, Pos.y, Scale.x, Scale.y);
 	Graphics()->QuadsSetRotation(0);
@@ -332,7 +335,7 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 		ColorIn = g_Config.m_ClLaserRifleInnerColor;
 	}
 
-	bool IsOtherTeam = (pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
+	bool IsOtherTeam = (ViewTick < 0 && pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
 
 	float Alpha = 1.0f;
 	if(IsOtherTeam)
@@ -586,6 +589,28 @@ void CItems::OnRender()
 		return !((From.x < ScreenRectLaser.m_TopLeft.x && To.x < ScreenRectLaser.m_TopLeft.x) || (From.x > ScreenRectLaser.m_BottomRight.x && To.x > ScreenRectLaser.m_BottomRight.x) ||
 			 (From.y < ScreenRectLaser.m_TopLeft.y && To.y < ScreenRectLaser.m_TopLeft.y) || (From.y > ScreenRectLaser.m_BottomRight.y && To.y > ScreenRectLaser.m_BottomRight.y));
 	};
+
+	if(!RenderingMini && GameClient()->m_RankGhost.HasRecordedWorld())
+	{
+		const int Tick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
+		for(const auto &Item : GameClient()->m_RankGhost.ViewRecordedItems(Tick))
+		{
+			if(const auto *pProjectile = std::get_if<CProjectileData>(&Item.m_Data))
+				RenderProjectile(pProjectile, Item.m_Id, ScreenRectProjectile, Tick);
+			else if(const auto *pLaser = std::get_if<CLaserData>(&Item.m_Data))
+			{
+				if(IsLaserInside(*pLaser))
+					RenderLaser(pLaser, false, 1.0f, Tick);
+			}
+			else if(const auto *pPickup = std::get_if<CPickupData>(&Item.m_Data))
+			{
+				CNetObj_Pickup Pickup{};
+				if(ScreenRectPickup.Inside(pPickup->m_Pos) && pPickup->TryFillNetObj(Pickup))
+					RenderPickup(&Pickup, &Pickup, false, pPickup->m_Flags, Tick);
+			}
+		}
+		return;
+	}
 
 	if(UsePredicted)
 	{

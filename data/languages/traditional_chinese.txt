@@ -413,6 +413,9 @@
 [Clan] %s
 == [戰隊] %s
 
+\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+
 _ or ' ' = blank spacer
 == _ 或 ' ' = 空白間隔
 
@@ -1972,6 +1975,9 @@ Blue team wins!
 
 Blur mode
 == 模糊模式
+
+Blur ROI diagnostic probe: physical rect + caller stats
+== Blur ROI diagnostic probe: physical rect + caller stats
 
 Body
 == 身體
@@ -4397,6 +4403,9 @@ disable
 Disable after picking up other weapons
 == 拿到其他武器時停用
 
+Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Disable blending for fully opaque untextured quad layers; 0 = always blend
+
 Disable client-initiated self-kill (K key / kill command)
 == 停用用戶端發起的自殺（K 鍵 / kill 指令）
 
@@ -5186,6 +5195,9 @@ Elastic feel of the ESC menu sliding in from the top
 Elevated
 == 提升的
 
+Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+
 Emoji completion
 == 表情補全
 
@@ -5644,6 +5656,9 @@ Enable thinking mode (slower)
 
 Enable tile outlines
 == 啟用圖塊輪廓
+
+Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 拖尾記錄 Tee 最近的位置並按長度、寬度、淡出和透明度繪製；顏色可固定或按隊伍/彩虹，錐形收尾讓軌跡更自然。「顯示他人拖尾」控制是否繪製其他玩家。
@@ -6362,6 +6377,9 @@ Filtered word console color
 Find / Next
 == 尋找 / 下一個
 
+Find a map and join a server
+== Find a map and join a server
+
 Find all ban records for the specified IP address
 == 查詢指定 IP 的全部封禁記錄
 
@@ -6611,6 +6629,12 @@ FPM
 FPS
 == FPS
 
+FPS only
+== 僅影格率
+
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+
 Fraction of players needed to pass a vote
 == 投票通過所需的玩家比例
 
@@ -6622,6 +6646,9 @@ Frame rate
 
 Frame time
 == 幀耗時
+
+Frame time and network
+== 影格時間與網路
 
 Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier.
 == 擷取與編碼之間緩衝的影格數。佇列越深越能吸收編碼較慢的影格，但更耗記憶體；數值越低越早產生背壓。
@@ -6926,9 +6953,6 @@ Ghost tools
 Ghost view mode off. The ghost follows your runs again.
 == 已退出檢視模式。影子恢復跟隨你的跑圖。
 
-Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.
-== 檢視模式：按 ESC 切換控制面板。連按兩次 ESC 開啟遊戲菜單（繼續播放）。按住旁觀鍵顯示成員列表。
-
 Ghost visibility (alpha, 0=invisible, 100=visible)
 == 鬼魂的可見性（alpha 值，0 不可見，100 完全可見）
 
@@ -7111,6 +7135,9 @@ Gradient type
 
 Gradient vertical position
 == 漸層垂直位置
+
+Graph content
+== 圖表內容
 
 Graphics
 == 圖像
@@ -9083,6 +9110,9 @@ Main menu
 Main tee
 == 本體
 
+Main thread
+== 主執行緒
+
 Main-world ghost opacity
 == 主世界影子不透明度
 
@@ -10837,6 +10867,9 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
+
+Open server browser
+== Open server browser
 
 Open settings
 == 開啟設定
@@ -14204,6 +14237,9 @@ Server browser exclude string
 Server browser filter string
 == 伺服器瀏覽器過濾字符串
 
+Server browser guide
+== Server browser guide
+
 Server browser sort column
 == 伺服器瀏覽器中的排序列
 
@@ -14785,6 +14821,9 @@ Show flag on name plate
 
 Show floating lyrics in the map
 == 在地圖中顯示漂浮歌詞
+
+Show FPS
+== 顯示 FPS
 
 Show freeze bar under frozen players indicating thaw time
 == 是否在凍結玩家下方顯示凍結條以指示解凍時間
@@ -17669,8 +17708,8 @@ Toggle ghost
 Toggle ghost key
 == 切換影子鍵
 
-Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)
-== 切換影子檢視模式：以獨立時間軸播放影子（遊戲內 demo 播放器）
+Toggle ghost view mode or import a local demo for the current map
+== 切換影子檢視模式，或匯入目前地圖的本機重播
 
 Toggle keyboard shortcuts
 == 啟用/禁用鍵盤快捷鍵
@@ -17827,6 +17866,9 @@ Total points
 
 Total: %d save(s)
 == 總計：%d 個存檔
+
+Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU measurement: force single-threaded command recording for trace integrity
 
 Trail alpha
 == 拖尾透明度
@@ -20131,6 +20173,14 @@ Hook
 [Direct touch input]
 Relative aim
 == 相對瞄準
+
+[Editor]
+Render map
+== Render map
+
+[Editor]
+Render the entire map design to a PNG image.
+== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

@@ -119,6 +119,7 @@ try
 		return;
 	IDemoPlayer::CInfo Info{};
 	bool HaveMetadata = false;
+	int SourceFirstTick = -1, SourceLastTick = -1;
 	// 练习 /pg 组没有源 demo，跳过元数据扫描；其余情况只读 tick 与标记，
 	// 不播放快照，不改变在线服务器状态。
 	if(m_aLoadedReplayFilename[0] != '\0')
@@ -127,6 +128,8 @@ try
 		if(pMetadata->Load(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, false) != -1)
 		{
 			Info = *pMetadata->BaseInfo();
+			SourceFirstTick = Info.m_FirstTick;
+			SourceLastTick = Info.m_LastTick;
 			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
 				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
 			HaveMetadata = true;
@@ -162,6 +165,11 @@ try
 	Info.m_NumTimelineMarkers = Markers;
 	Info.m_LiveDemo = false;
 	Info.m_LivePlayback = false;
+	m_ViewDemoBounds.reset();
+	const int FirstCutTick = std::max(SourceFirstTick, Range.First());
+	const int LastCutTick = std::min(SourceLastTick, Range.Last());
+	if(HaveMetadata && FirstCutTick < LastCutTick)
+		m_ViewDemoBounds = SDemoSliceSegment{FirstCutTick, LastCutTick};
 	m_ViewPlaybackMetadata = Info;
 	str_copy(m_aViewPlaybackFilename, m_aLoadedReplayFilename);
 	m_ViewMembers = std::move(Members);
@@ -227,15 +235,6 @@ try
 	// 查看模式不跟跑，清掉对齐标记，退出后由下一次跑图重新对齐
 	m_LastAlignedRaceTick = -1;
 	GameClient()->m_Spectator.OpenReplayPanel();
-	char aSpectateKey[64];
-	GameClient()->m_Binds.GetKey("+spectate", aSpectateKey, sizeof(aSpectateKey));
-	char aSpectateHint[192] = "";
-	if(aSpectateKey[0] != '\0')
-		str_format(aSpectateHint, sizeof(aSpectateHint), " | %s: %s", aSpectateKey, Localize("Spectate", "Predefined touch button behaviors"));
-	char aHint[512];
-	str_format(aHint, sizeof(aHint), "R: %s HUD | Esc: %s%s", Localize("Replay"), Localize("Ingame Menu", "Predefined touch button behaviors"), aSpectateHint);
-	Echo(aHint);
-	GameClient()->m_QmHudNotifications.QueueEcho(aHint, g_Config.m_ClMessageClientColor);
 }
 catch(const std::bad_alloc &)
 {
@@ -346,6 +345,11 @@ void CRankGhost::EndViewSessionState()
 void CRankGhost::ViewStop()
 {
 	m_PendingView = false;
+	if(m_pLoadedImport)
+	{
+		UnloadGhost();
+		return;
+	}
 	const bool WasViewing = m_ViewMode || GameClient()->m_Ghost.ManualModeActive();
 	EndViewSessionState();
 	if(!WasViewing)

@@ -413,6 +413,9 @@
 [Clan] %s
 == [クラン] %s
 
+\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+
 _ or ' ' = blank spacer
 == _ または ' ' = 空白スペーサー
 
@@ -1972,6 +1975,9 @@ Blue team wins!
 
 Blur mode
 == ぼかしモード
+
+Blur ROI diagnostic probe: physical rect + caller stats
+== Blur ROI diagnostic probe: physical rect + caller stats
 
 Body
 == ボディ
@@ -4397,6 +4403,9 @@ disable
 Disable after picking up other weapons
 == 他の武器を拾ったら無効化
 
+Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Disable blending for fully opaque untextured quad layers; 0 = always blend
+
 Disable client-initiated self-kill (K key / kill command)
 == クライアント発の自殺を無効化（Kキー / killコマンド）
 
@@ -5186,6 +5195,9 @@ Elastic feel of the ESC menu sliding in from the top
 Elevated
 == 昇格
 
+Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+
 Emoji completion
 == 絵文字補完
 
@@ -5644,6 +5656,9 @@ Enable thinking mode (slower)
 
 Enable tile outlines
 == タイルアウトラインを有効にする
+
+Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 軌跡を有効にして長さとフェードを選び、画面がごちゃつくなら他プレイヤーの軌跡はオフにします。
@@ -6362,6 +6377,9 @@ Filtered word console color
 Find / Next
 == 検索 / 次へ
 
+Find a map and join a server
+== Find a map and join a server
+
 Find all ban records for the specified IP address
 == 指定された IP アドレスのすべての禁止記録を検索
 
@@ -6611,6 +6629,12 @@ FPM
 FPS
 == FPS
 
+FPS only
+== FPS のみ
+
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+
 Fraction of players needed to pass a vote
 == 投票成立に必要なプレイヤーの割合
 
@@ -6622,6 +6646,9 @@ Frame rate
 
 Frame time
 == フレーム時間
+
+Frame time and network
+== フレーム時間とネットワーク
 
 Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier.
 == キャプチャとエンコードの間にバッファするフレーム数。深いほどエンコードが遅いフレームを吸収できますがメモリを使います。小さいほど早くバックプレッシャーがかかります。
@@ -6926,9 +6953,6 @@ Ghost tools
 Ghost view mode off. The ghost follows your runs again.
 == ゴースト視聴モードを解除しました。ゴーストは再びあなたの走行に追従します。
 
-Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.
-== ゴースト視聴モード: ESC でコントロールパネルを切り替え。ESC を二回押すとゲームメニューを開きます（再生は継続）。観戦キーを押している間はメンバー一覧を表示。
-
 Ghost visibility (alpha, 0=invisible, 100=visible)
 == ゴーストの可視性（アルファ、0=不可視、100=可視）
 
@@ -7111,6 +7135,9 @@ Gradient type
 
 Gradient vertical position
 == グラデーションの垂直位置
+
+Graph content
+== グラフの内容
 
 Graphics
 == グラフィック
@@ -9083,6 +9110,9 @@ Main menu
 Main tee
 == 本体
 
+Main thread
+== メインスレッド
+
 Main-world ghost opacity
 == メインワールドゴーストの不透明度
 
@@ -10837,6 +10867,9 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
+
+Open server browser
+== Open server browser
 
 Open settings
 == 設定を開く
@@ -14204,6 +14237,9 @@ Server browser exclude string
 Server browser filter string
 == サーバーブラウザフィルター文字列
 
+Server browser guide
+== Server browser guide
+
 Server browser sort column
 == サーバーブラウザのソート列
 
@@ -14785,6 +14821,9 @@ Show flag on name plate
 
 Show floating lyrics in the map
 == マップ内に浮かぶ歌詞を表示
+
+Show FPS
+== FPS を表示
 
 Show freeze bar under frozen players indicating thaw time
 == 凍結プレイヤーの下に解凍時間を示すフリーズバーを表示
@@ -17669,8 +17708,8 @@ Toggle ghost
 Toggle ghost key
 == ゴーストキーを切り替え
 
-Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)
-== ゴースト視聴モードを切り替え：ゴーストを独立したタイムラインで再生（ゲーム内デモプレーヤー）
+Toggle ghost view mode or import a local demo for the current map
+== ゴースト表示モードを切り替えるか、現在のマップのローカルデモを読み込む
 
 Toggle keyboard shortcuts
 == キーボードショートカットの切り替え
@@ -17827,6 +17866,9 @@ Total points
 
 Total: %d save(s)
 == 合計: %d 個のセーブ
+
+Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU measurement: force single-threaded command recording for trace integrity
 
 Trail alpha
 == トレイルの透明度
@@ -20131,6 +20173,14 @@ Hook
 [Direct touch input]
 Relative aim
 == 相対照準
+
+[Editor]
+Render map
+== Render map
+
+[Editor]
+Render the entire map design to a PNG image.
+== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

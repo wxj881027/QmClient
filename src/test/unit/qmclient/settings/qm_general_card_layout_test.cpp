@@ -39,17 +39,13 @@ protected:
 	{
 		CSettingsContentLayoutFlow Flow(Content);
 		qm_recording_card::RenderRetentionRows(Flow, m_Metrics, g_Config, [](int *, const char *, const char *, const CUIRect &) {}, std::forward<TLimit>(DrawLimit), [&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, nullptr, Flow, Enabled, FrameDt, MotionLevel, m_Metrics.m_UiScale, UINT64_MAX, -1.0f, m_Metrics.m_LineSpacing); }, [] {});
-		qm_recording_card::RenderPersonalization(nullptr, Flow,
-			[&](float *pReveal) {
+		qm_recording_card::RenderPersonalization(nullptr, Flow, [&](float *pReveal) {
 				const bool Expanded = SettingsPersonalizationSectionEx(m_Personalization, Content, "deck:general-recording", m_Metrics, false, false,
 					[](const void *, const CUIRect &, bool, bool) { return false; });
 				*pReveal = Expanded ? 1.0f : 0.0f;
-				return Expanded;
-			},
-			[&] {
+				return Expanded; }, [&] {
 				CUIRect Row;
-				Flow.Control("general-demo-directory", m_Metrics.m_LineHeight, Row, ui_token::settings::RowGap(m_Metrics.m_LineSpacing));
-			});
+				Flow.Control("general-demo-directory", m_Metrics.m_LineHeight, Row, ui_token::settings::RowGap(m_Metrics.m_LineSpacing)); });
 	}
 
 	std::shared_ptr<const CSettingsContentLayout> MeasureRecording(float FrameDt = 0.0f, int MotionLevel = 0)

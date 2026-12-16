@@ -25,6 +25,7 @@
 #include <engine/shared/datafile.h>
 #include <engine/shared/json.h>
 #include <engine/shared/linereader.h>
+#include <engine/shared/map.h>
 #include <engine/shared/memheap.h>
 #include <engine/shared/protocol.h>
 #include <engine/shared/protocolglue.h>
@@ -4974,106 +4975,23 @@ bool CGameContext::OnMapChange(char *pNewMapName, int MapNameSize)
 		return true;
 	}
 
-	std::unique_ptr<IEngineMap> pImportedMap(CreateEngineMap(Storage()));
-	if(!pImportedMap->Load(pNewMapName, IStorage::TYPE_ALL))
+	CMap ImportedMap(Storage());
+	if(!ImportedMap.Load(pNewMapName, IStorage::TYPE_ALL))
 	{
 		log_error("mapchange", "Failed to import settings from '%s': failed to open map '%s' for reading", aConfig, pNewMapName);
 		return false;
 	}
 
-	std::vector<const char *> vpLines;
-	int TotalLength = 0;
-	while(const char *pLine = LineReader.Get())
-	{
-		vpLines.push_back(pLine);
-		TotalLength += str_length(pLine) + 1;
-	}
-
-	char *pSettings = (char *)malloc(std::max(1, TotalLength));
-	int Offset = 0;
-	for(const char *pLine : vpLines)
-	{
-		int Length = str_length(pLine) + 1;
-		mem_copy(pSettings + Offset, pLine, Length);
-		Offset += Length;
-	}
-
 	CDataFileWriter Writer;
-
-	int SettingsIndex = pImportedMap->NumData();
-	bool FoundInfo = false;
-	for(int i = 0; i < pImportedMap->NumItems(); i++)
+	const auto Result = ImportedMap.PrepareSettingsImport(LineReader, Writer);
+	if(Result == CMap::ESettingsImport::UNCHANGED)
+		return true;
+	if(Result == CMap::ESettingsImport::FAILED)
 	{
-		int TypeId;
-		int ItemId;
-		void *pData = pImportedMap->GetItem(i, &TypeId, &ItemId);
-		int Size = pImportedMap->GetItemSize(i);
-		CMapItemInfoSettings MapInfo;
-		if(TypeId == MAPITEMTYPE_INFO && ItemId == 0)
-		{
-			FoundInfo = true;
-			if(Size >= (int)sizeof(CMapItemInfoSettings))
-			{
-				CMapItemInfoSettings *pInfo = (CMapItemInfoSettings *)pData;
-				if(pInfo->m_Settings > -1)
-				{
-					SettingsIndex = pInfo->m_Settings;
-					char *pMapSettings = (char *)pImportedMap->GetData(SettingsIndex);
-					int DataSize = pImportedMap->GetDataSize(SettingsIndex);
-					if(pMapSettings != nullptr && DataSize == TotalLength && mem_comp(pSettings, pMapSettings, DataSize) == 0)
-					{
-						// Configs coincide, no need to update map.
-						free(pSettings);
-						return true;
-					}
-					pImportedMap->UnloadData(pInfo->m_Settings);
-				}
-				else
-				{
-					MapInfo = *pInfo;
-					MapInfo.m_Settings = SettingsIndex;
-					pData = &MapInfo;
-					Size = sizeof(MapInfo);
-				}
-			}
-			else
-			{
-				*(CMapItemInfo *)&MapInfo = *(CMapItemInfo *)pData;
-				MapInfo.m_Settings = SettingsIndex;
-				pData = &MapInfo;
-				Size = sizeof(MapInfo);
-			}
-		}
-		Writer.AddItem(TypeId, ItemId, Size, pData);
+		log_error("mapchange", "Failed to prepare settings import from '%s' into '%s'", aConfig, pNewMapName);
+		return false;
 	}
-
-	if(!FoundInfo)
-	{
-		CMapItemInfoSettings Info;
-		Info.m_Version = 1;
-		Info.m_Author = -1;
-		Info.m_MapVersion = -1;
-		Info.m_Credits = -1;
-		Info.m_License = -1;
-		Info.m_Settings = SettingsIndex;
-		Writer.AddItem(MAPITEMTYPE_INFO, 0, sizeof(Info), &Info);
-	}
-
-	for(int i = 0; i < pImportedMap->NumData() || i == SettingsIndex; i++)
-	{
-		if(i == SettingsIndex)
-		{
-			Writer.AddData(TotalLength, pSettings);
-			continue;
-		}
-		const void *pData = pImportedMap->GetData(i);
-		int Size = pImportedMap->GetDataSize(i);
-		Writer.AddData(Size, pData);
-		pImportedMap->UnloadData(i);
-	}
-
-	free(pSettings);
-	pImportedMap->Unload();
+	ImportedMap.Unload();
 
 	char aTemp[IO_MAX_PATH_LENGTH];
 	if(!Writer.Open(Storage(), IStorage::FormatTmpPath(aTemp, sizeof(aTemp), pNewMapName)))

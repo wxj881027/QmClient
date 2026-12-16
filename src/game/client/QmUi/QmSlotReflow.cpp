@@ -81,6 +81,16 @@ vec2 CQmSlotReflow::Track(const char *pKey, int Slot, float StepX, float StepY)
 	return Track(m_States[pKey], Slot, StepX, StepY);
 }
 
+vec2 CQmSlotReflow::Track(uint64_t Key, int Slot, float StepX, float StepY)
+{
+	return Track(m_KeyedStates[Key], Slot, StepX, StepY);
+}
+
+void CQmSlotReflow::SetMaxOffsetPixels(float MaxPixels)
+{
+	m_MaxOffsetPixels = std::max(0.0f, MaxPixels);
+}
+
 vec2 CQmSlotReflow::Track(CItem &State, int Slot, float StepX, float StepY) const
 {
 	if(State.m_LastFrame == m_Frame && State.m_Slot == Slot)
@@ -103,7 +113,25 @@ vec2 CQmSlotReflow::Track(CItem &State, int Slot, float StepX, float StepY) cons
 		const int Cols = std::max(1, m_Columns);
 		const int RowDelta = std::abs(State.m_Slot / Cols - Slot / Cols);
 		const int SlotDelta = std::abs(State.m_Slot - Slot);
-		if(RowDelta > MAX_ROW_DELTA || SlotDelta > SLOT_REFLOW_MAX_SLOT_DELTA)
+		if(m_MaxOffsetPixels > 0.0f)
+		{
+			// 夹取模式：跨多少行都从旧位置接续，但偏移半径有上限。
+			// 超出上限时把速度清零，避免从裁剪边缘以高速冲进画面。
+			const vec2 Delta = SlotDeltaOffset(State.m_Slot, Slot, m_Columns, StepX, StepY);
+			State.m_OffsetX += Delta.x;
+			State.m_OffsetY += Delta.y;
+			if(std::abs(State.m_OffsetX) > m_MaxOffsetPixels)
+			{
+				State.m_OffsetX = std::copysign(m_MaxOffsetPixels, State.m_OffsetX);
+				State.m_VelocityX = 0.0f;
+			}
+			if(std::abs(State.m_OffsetY) > m_MaxOffsetPixels)
+			{
+				State.m_OffsetY = std::copysign(m_MaxOffsetPixels, State.m_OffsetY);
+				State.m_VelocityY = 0.0f;
+			}
+		}
+		else if(RowDelta > MAX_ROW_DELTA || SlotDelta > SLOT_REFLOW_MAX_SLOT_DELTA)
 		{
 			// 跳得太远：多半是换了筛选或换了一整个列表，直接对齐不做动画。
 			State.m_OffsetX = 0.0f;
@@ -131,6 +159,7 @@ vec2 CQmSlotReflow::Track(CItem &State, int Slot, float StepX, float StepY) cons
 void CQmSlotReflow::Reset()
 {
 	m_States.clear();
+	m_KeyedStates.clear();
 	// 外置条目也必须在下一帧重新登记，不能接续重置前的偏移。
 	++m_Frame;
 	m_Snap = true;
@@ -138,13 +167,17 @@ void CQmSlotReflow::Reset()
 
 void CQmSlotReflow::PruneIfNeeded()
 {
-	if(m_States.size() <= SLOT_REFLOW_MAX_ENTRIES)
-		return;
-	for(auto It = m_States.begin(); It != m_States.end();)
-	{
-		if(It->second.m_LastFrame + SLOT_REFLOW_ENTRY_TTL_FRAMES < m_Frame)
-			It = m_States.erase(It);
-		else
-			++It;
-	}
+	auto PruneMap = [this](auto &Map) {
+		if(Map.size() <= SLOT_REFLOW_MAX_ENTRIES)
+			return;
+		for(auto It = Map.begin(); It != Map.end();)
+		{
+			if(It->second.m_LastFrame + SLOT_REFLOW_ENTRY_TTL_FRAMES < m_Frame)
+				It = Map.erase(It);
+			else
+				++It;
+		}
+	};
+	PruneMap(m_States);
+	PruneMap(m_KeyedStates);
 }

@@ -535,7 +535,7 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 		const int BroadcastRevision = m_ShowBrowserGuide ? -2 : QmClient.QmMarkdownBroadcastRevision();
 		if(s_BroadcastRevision != BroadcastRevision)
 		{
-			const char *pText = m_ShowBrowserGuide ? Localize("## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.") : QmClient.QmMarkdownBroadcast();
+			const char *pText = m_ShowBrowserGuide ? Localize("\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.") : QmClient.QmMarkdownBroadcast();
 			const bool Prepared = TryPrepareQmPopupMarkdown(pText, s_vBroadcastBlocks, [](qm_md::SBlock &Block, auto &vPrepared) {
 				std::string Text = QmMarkdownBlockText(Block);
 				vPrepared.push_back({std::move(Block), std::move(Text)});

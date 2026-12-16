@@ -137,6 +137,7 @@
 [%s] %s (Map: %s, Time: %s)
 [%s] · %d online
 [Clan] %s
+\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
 _ or ' ' = blank spacer
 a = View angle
 A bar too close to the edge is cut on unusual aspect ratios.
@@ -671,6 +672,7 @@ Blue team
 Blue team wins!
 Blueprint
 Blur mode
+Blur ROI diagnostic probe: physical rect + caller stats
 Body
 Body view
 Bold
@@ -1500,6 +1502,7 @@ Directory unchanged
 Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
 disable
 Disable after picking up other weapons
+Disable blending for fully opaque untextured quad layers; 0 = always blend
 Disable client-initiated self-kill (K key / kill command)
 Disable clipping
 Disable fast practice mode
@@ -1768,6 +1771,7 @@ Elastic
 Elastic back
 Elastic feel of the ESC menu sliding in from the top
 Elevated
+Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
 Emoji completion
 Emote
 Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)
@@ -1922,6 +1926,7 @@ Enable the war list to change this setting
 Enable thinking mode
 Enable thinking mode (slower)
 Enable tile outlines
+Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 Enable UI runtime v2 debug logging
 Enable UPnP support (requires -DCONF_UPNP=ON at compile time).
@@ -2167,6 +2172,7 @@ Filter sensitive words
 Filter the list by name, select the values to change back, then confirm before resetting.
 Filtered word console color
 Find / Next
+Find a map and join a server
 Find all ban records for the specified IP address
 Find CP
 Find QmClient communities and project links
@@ -2255,10 +2261,13 @@ Forms
 Four IP addresses are already online
 FPM
 FPS
+FPS only
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
 Fraction of players needed to pass a vote
 Frags
 Frame rate
 Frame time
+Frame time and network
 Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier.
 Frames drawn per second when V-Sync is off; 0 = unlimited
 Free move
@@ -2361,7 +2370,6 @@ Ghost directory
 Ghost ready
 Ghost tools
 Ghost view mode off. The ghost follows your runs again.
-Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.
 Ghost visibility (alpha, 0=invisible, 100=visible)
 Ghosts directory
 Ghosts only affect your own view; bind the toggle key or lower the opacity when the screen gets crowded.
@@ -2423,6 +2431,7 @@ Gradient range
 Gradient settings
 Gradient type
 Gradient vertical position
+Graph content
 Graphics
 Graphics backend does not support dummy mini view
 Graphics card
@@ -3101,6 +3110,7 @@ Main Asset
 Main menu
 Main only
 Main tee
+Main thread
 Main view
 Main-world ghost opacity
 Maintains the list of hostile players and groups plus the rules used to display them.
@@ -3706,6 +3716,7 @@ Open modal
 Open package folder
 Open pie menu
 Open QmClient configuration file locations
+Open server browser
 Open settings
 Open spectator mode selector
 Open the card and enable only the elements you want; each option explains what it draws.
@@ -4848,6 +4859,7 @@ Server best:
 Server browser content column order (comma separated ids: community,name,map,difficulty,gametype,friends,players,qm,ping; empty = default)
 Server browser exclude string
 Server browser filter string
+Server browser guide
 Server browser sort column
 Server could not be started
 Server could not be started. Make sure to grant the notification permission in the app settings so the server can run in the background.
@@ -5043,6 +5055,7 @@ Show finish summary
 Show finish summary in Dynamic Island
 Show flag on name plate
 Show floating lyrics in the map
+Show FPS
 Show freeze bar under frozen players indicating thaw time
 Show freeze bars
 Show freeze tile outlines
@@ -6024,7 +6037,7 @@ Toggle emote launcher
 Toggle fast practice mode
 Toggle ghost
 Toggle ghost key
-Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)
+Toggle ghost view mode or import a local demo for the current map
 Toggle keyboard shortcuts
 Toggle local console
 Toggle main-world ghost
@@ -6078,6 +6091,7 @@ Total play time
 Total playtime from DDStats. The last result stays visible while refreshing.
 Total points
 Total: %d save(s)
+Tracy GPU measurement: force single-threaded command recording for trace integrity
 Trail alpha
 Trail color
 Trail length
@@ -7255,7 +7269,6 @@ Zoom to current mouse target
 [Editor]	Enter · Copy to brush
 [Editor]	ENTITIES OFF SIGN: Informs people playing with entities about important marks, tips, information or text on the map.
 [Editor]	Entities: %s
-[Editor]	Entity background image exported to '%s'.
 [Editor]	Envelope
 [Editor]	Envelope point drag
 [Editor]	Envelope point. Left mouse to drag. Hold ctrl to be more precise. Hold shift to alter time. Shift+right click to delete.
@@ -7326,7 +7339,6 @@ Zoom to current mouse target
 [Editor]	Failed to create the temporary map folder.
 [Editor]	Failed to delete file '%s'. Check the local console for details.
 [Editor]	Failed to delete folder '%s'. Make sure it's empty first. Check the local console for details.
-[Editor]	Failed to export the entity background image to '%s'.
 [Editor]	Failed to export the entity background image.
 [Editor]	Failed to join: connection failed
 [Editor]	Failed to join: the collaboration service returned an error
@@ -7692,7 +7704,9 @@ Zoom to current mouse target
 [Editor]	Remove the image from the map.
 [Editor]	Remove the sound from the map.
 [Editor]	Remove unused envelopes
+[Editor]	Render map
 [Editor]	Render the background layers of the current map to an image.
+[Editor]	Render the entire map design to a PNG image.
 [Editor]	Repeat image
 [Editor]	Repeat the entire image on each matching tile.
 [Editor]	Replace
@@ -7757,6 +7771,7 @@ Zoom to current mouse target
 [Editor]	SCORE: Old tile used for showing red team score using laser text. No longer usable in FNG2.
 [Editor]	Search by name or tile number
 [Editor]	Search commands by name or shortcut
+[Editor]	Search groups and layers
 [Editor]	Search:
 [Editor]	Seed
 [Editor]	Select a quad layer to edit vertices and colors.

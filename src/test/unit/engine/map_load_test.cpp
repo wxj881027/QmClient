@@ -4,6 +4,8 @@
 #include <engine/kernel.h>
 #include <engine/map.h>
 #include <engine/shared/datafile.h>
+#include <engine/shared/linereader.h>
+#include <engine/shared/map.h>
 #include <engine/shared/protocol.h>
 #include <engine/storage.h>
 
@@ -108,6 +110,66 @@ TEST(MapLoad, GameLayersKeepDataUntilReload)
 	pTiles[0].m_Index = TILE_SOLID;
 	pMap->UnloadData(0);
 	EXPECT_EQ(static_cast<CTile *>(pMap->GetData(0))[0].m_Index, TILE_AIR);
+}
+
+TEST(MapLoad, EmptySettingsImportPreservesDataIndicesAndUnknownUuid)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	WriteMap(pStorage.get(), "source.map", 2, 2, TILESLAYERFLAG_GAME, 1, false);
+
+	CMap Source(pStorage.get());
+	ASSERT_TRUE(Source.Load("source.map", IStorage::TYPE_SAVE));
+	CDataFileWriter Input;
+	CUuid Uuid = CalculateUuid("qmclient-test-unknown-map-item");
+	const int Payload = 42;
+	ASSERT_GE(Input.AddItem(UUID_UNKNOWN, 7, sizeof(Payload), &Payload, &Uuid), 0);
+	for(int Index = 0; Index < Source.NumItems(); ++Index)
+	{
+		int Type, Id;
+		const void *pItem = Source.GetItem(Index, &Type, &Id);
+		ASSERT_GE(Input.AddItem(Type, Id, Source.GetItemSize(Index), pItem), 0);
+	}
+	const void *pTiles = Source.GetData(0);
+	ASSERT_EQ(Input.AddData(Source.GetDataSize(0), pTiles), 0);
+	ASSERT_TRUE(Input.Open(pStorage.get(), "with-uuid.map"));
+	ASSERT_TRUE(Input.Finish());
+	ASSERT_TRUE(Source.Load("with-uuid.map", IStorage::TYPE_SAVE));
+
+	IOHANDLE Config = pStorage->OpenFile("empty.cfg", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(Config, nullptr);
+	ASSERT_EQ(io_close(Config), 0);
+	CLineReader Reader;
+	ASSERT_TRUE(Reader.OpenFile(pStorage->OpenFile("empty.cfg", IOFLAG_READ, IStorage::TYPE_SAVE)));
+	CDataFileWriter Output;
+	ASSERT_EQ(Source.PrepareSettingsImport(Reader, Output), CMap::ESettingsImport::PREPARED);
+	ASSERT_TRUE(Output.Open(pStorage.get(), "output.map"));
+	ASSERT_TRUE(Output.Finish());
+
+	CMap Reloaded(pStorage.get());
+	ASSERT_TRUE(Reloaded.Load("output.map", IStorage::TYPE_SAVE));
+	const auto *pInfo = static_cast<const CMapItemInfoSettings *>(Reloaded.FindItem(MAPITEMTYPE_INFO, 0));
+	ASSERT_NE(pInfo, nullptr);
+	EXPECT_EQ(pInfo->m_Settings, 1);
+	EXPECT_EQ(Reloaded.GetDataSize(1), 1);
+	ASSERT_NE(Reloaded.GetData(1), nullptr);
+	EXPECT_EQ(*static_cast<const char *>(Reloaded.GetData(1)), '\0');
+
+	bool Found = false;
+	for(int Index = 0; Index < Reloaded.NumItems(); ++Index)
+	{
+		int Type, Id;
+		CUuid ActualUuid;
+		const auto *pItem = static_cast<const int *>(Reloaded.GetReader()->GetItem(Index, &Type, &Id, &ActualUuid));
+		if(Type == UUID_UNKNOWN && Id == 7)
+		{
+			EXPECT_EQ(ActualUuid, Uuid);
+			EXPECT_EQ(*pItem, Payload);
+			Found = true;
+		}
+	}
+	EXPECT_TRUE(Found);
 }
 
 TEST(MapLoad, EditorReaderLoadsWithoutKernelRegistration)

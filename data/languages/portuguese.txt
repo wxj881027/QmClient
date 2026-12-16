@@ -413,6 +413,9 @@
 [Clan] %s
 == [Clã] %s
 
+\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+
 _ or ' ' = blank spacer
 == _ ou ' ' = espaço em branco
 
@@ -1972,6 +1975,9 @@ Blue team wins!
 
 Blur mode
 == Modo de desfocagem
+
+Blur ROI diagnostic probe: physical rect + caller stats
+== Blur ROI diagnostic probe: physical rect + caller stats
 
 Body
 == Corpo
@@ -4397,6 +4403,9 @@ disable
 Disable after picking up other weapons
 == Desativar ao pegar noutras armas
 
+Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Disable blending for fully opaque untextured quad layers; 0 = always blend
+
 Disable client-initiated self-kill (K key / kill command)
 == Desativa a morte própria iniciada pelo cliente (tecla K / comando kill)
 
@@ -5186,6 +5195,9 @@ Elastic feel of the ESC menu sliding in from the top
 Elevated
 == Elevado
 
+Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+
 Emoji completion
 == Completar emojis
 
@@ -5644,6 +5656,9 @@ Enable thinking mode (slower)
 
 Enable tile outlines
 == Ativar contornos de blocos
+
+Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == Ative os rastros, escolha o comprimento e o desvanecimento e desligue os dos outros jogadores se o ecrã ficar sobrecarregado.
@@ -6362,6 +6377,9 @@ Filtered word console color
 Find / Next
 == Procurar / Seguinte
 
+Find a map and join a server
+== Find a map and join a server
+
 Find all ban records for the specified IP address
 == Encontrar todos os registos de ban para o endereço IP especificado
 
@@ -6611,6 +6629,12 @@ FPM
 FPS
 == FPS
 
+FPS only
+== Apenas FPS
+
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+
 Fraction of players needed to pass a vote
 == Fração de jogadores necessária para aprovar uma votação
 
@@ -6622,6 +6646,9 @@ Frame rate
 
 Frame time
 == Tempo de fotograma
+
+Frame time and network
+== Tempo de fotograma e rede
 
 Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier.
 == Fotogramas em buffer entre captura e codificação. Filas mais profundas absorvem fotogramas lentos à custa de memória; valores menores aplicam contrapressão mais cedo.
@@ -6926,9 +6953,6 @@ Ghost tools
 Ghost view mode off. The ghost follows your runs again.
 == Modo de visualização do fantasma desligado. O fantasma volta a seguir as suas corridas.
 
-Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.
-== Modo de visualização do fantasma: ESC alterna o painel de controlo. Prima ESC duas vezes para abrir o menu do jogo (a reprodução continua). Mantenha premida a tecla de espetador para a lista de membros.
-
 Ghost visibility (alpha, 0=invisible, 100=visible)
 == Visibilidade do fantasma (alfa, 0=invisível, 100=visível)
 
@@ -7111,6 +7135,9 @@ Gradient type
 
 Gradient vertical position
 == Posição vertical do gradiente
+
+Graph content
+== Conteúdo do gráfico
 
 Graphics
 == Gráficos
@@ -9083,6 +9110,9 @@ Main menu
 Main tee
 == Tee principal
 
+Main thread
+== Thread principal
+
 Main-world ghost opacity
 == Opacidade do fantasma do mundo principal
 
@@ -10837,6 +10867,9 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
+
+Open server browser
+== Open server browser
 
 Open settings
 == Abrir definições
@@ -14204,6 +14237,9 @@ Server browser exclude string
 Server browser filter string
 == String de filtro do navegador de servidores
 
+Server browser guide
+== Server browser guide
+
 Server browser sort column
 == Coluna de ordenação do navegador de servidores
 
@@ -14785,6 +14821,9 @@ Show flag on name plate
 
 Show floating lyrics in the map
 == Mostrar letras flutuantes no mapa
+
+Show FPS
+== Mostrar FPS
 
 Show freeze bar under frozen players indicating thaw time
 == Mostrar barra de congelamento sob jogadores congelados indicando tempo de descongelamento
@@ -17669,8 +17708,8 @@ Toggle ghost
 Toggle ghost key
 == Alternar tecla de fantasma
 
-Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)
-== Alternar o modo de visualização do fantasma: reproduz o fantasma numa cronologia independente (leitor de demos no jogo)
+Toggle ghost view mode or import a local demo for the current map
+== Alternar o modo de visualização do fantasma ou importar uma demo local para o mapa atual
 
 Toggle keyboard shortcuts
 == Alternar atalhos de teclado
@@ -17827,6 +17866,9 @@ Total points
 
 Total: %d save(s)
 == Total: %d save(s)
+
+Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU measurement: force single-threaded command recording for trace integrity
 
 Trail alpha
 == Alfa do rasto
@@ -20131,6 +20173,14 @@ Hook
 [Direct touch input]
 Relative aim
 == Mira relativa
+
+[Editor]
+Render map
+== Render map
+
+[Editor]
+Render the entire map design to a PNG image.
+== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

@@ -169,13 +169,16 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.6a 列表换位（slot reflow）
 
 - 定义：条目换到新槽位时，从当前显示位置接续移动；滚动范围保持使用最终布局。
-- 唯一实现：`CQmSlotReflow` / `CQmSlotReflow::CItem`（`src/game/client/QmUi/QmSlotReflow.h`）；资源列表用字符串身份，皮肤列表将状态保存在 `CSettingsTeeSkinListState::SIds`。`CListBox::DoNextItem` 的 `Offset` 同步移动内容、反馈、裁剪和命中矩形。`BeginReflow` 每帧只推进一次，后台绘制读取 `DisplayedOffset`；关闭动效、离页重开、切集合或列数变化时直接对齐。
-- 禁止的反面写法：只移动文字和预览、点击仍留在旧格子；把动画偏移计入滚动高度；同帧多趟重复推进；给每款皮肤另写一套弹簧。
+- 唯一实现：`CQmSlotReflow` / `CQmSlotReflow::CItem`（`src/game/client/QmUi/QmSlotReflow.h`）；资源列表用字符串身份，皮肤列表将状态保存在 `CSettingsTeeSkinListState::SIds`，服务器列表用 `CQmBrowserRowReflow`（`src/game/client/components/qmclient/browser_row_reflow.h`）按稳定的 `m_ServerIndex` 记账。`CListBox::DoNextItem` 的 `Offset` 同步移动内容、反馈、裁剪和命中矩形。`BeginReflow` 每帧只推进一次，后台绘制读取 `DisplayedOffset`；关闭动效、离页重开、切集合、列数变化或滚动位置变化时直接对齐。
+- 单列长列表（服务器列表）用 `SetMaxOffsetPixels` / `CQmBrowserRowReflow` 的夹取模式：排序一次可换几十行，不再按「跳太远就对齐」处理，而是保留方向、把起点夹到离目标最多 4 行；行距变化时按 `RowStep` 换算。
+- 禁止的反面写法：只移动文字和预览、点击仍留在旧格子；把动画偏移计入滚动高度；同帧多趟重复推进；给每款皮肤另写一套弹簧；服务器列表排序后整列瞬切，或为了「看起来动过」让每行从列表顶端飞下来。
 
 | 动效 | 触发 | 布局范围 | 唯一实现 |
 | --- | --- | --- | --- |
 | 列表同步淡入 | 打开列表、或页面/TAB 切换回到列表 | 最终布局原位淡入，不位移、不逐行错开 | `CQmListEntryAnimation` + `QmListEntryFade` |
 | 列表换位 | 已有条目换槽位 | 最终布局，命中随显示位置移动 | `CQmSlotReflow` |
+| 服务器列表排序/筛选换位 | 排序键变化、筛选后行号变化 | 最终布局，行级弹簧；超出 4 行从裁剪边缘滑入 | `CQmBrowserRowReflow` + `CQmSlotReflow`（夹取模式） |
+| 收藏地图工作区页签切换 | 收藏/历史/存档/统计互切 | 页签条与面板底不动，标题和列表按方向横滑归位，列表叠整列淡入 | `DoMapWorkspaceTabs` + `ui_token::motion::TAB_SWITCH`（`map_workspace_tab_switch`） |
 | 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按就绪时刻） | `ResolveAssetsCardTextFade` + 预览 `m_AppearStart`（`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 

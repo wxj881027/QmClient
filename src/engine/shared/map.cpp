@@ -2,6 +2,8 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "map.h"
 
+#include "linereader.h"
+
 #include <base/log.h>
 #include <base/mem.h>
 #include <base/str.h>
@@ -77,6 +79,73 @@ const char *CMap::GetDataString(int Index)
 bool CMap::IsDataFailed(int Index) const
 {
 	return m_DataFile.IsDataFailed(Index);
+}
+
+CMap::ESettingsImport CMap::PrepareSettingsImport(CLineReader &LineReader, CDataFileWriter &Writer)
+{
+	std::vector<char> vSettings;
+	while(const char *pLine = LineReader.Get())
+		vSettings.insert(vSettings.end(), pLine, pLine + str_length(pLine) + 1);
+	// 空配置仍保留数据索引，避免移动其他地图数据。
+	if(vSettings.empty())
+		vSettings.push_back('\0');
+
+	const int InfoIndex = FindItemIndex(MAPITEMTYPE_INFO, 0);
+	CMapItemInfoSettings Info{};
+	Info.m_Version = 1;
+	Info.m_Author = -1;
+	Info.m_MapVersion = -1;
+	Info.m_Credits = -1;
+	Info.m_License = -1;
+	Info.m_Settings = NumData();
+	if(InfoIndex >= 0)
+	{
+		const auto *pInfo = static_cast<const CMapItemInfoSettings *>(GetItem(InfoIndex));
+		const int InfoSize = GetItemSize(InfoIndex);
+		if(InfoSize < (int)sizeof(CMapItemInfo) || pInfo->m_Version != 1)
+			return ESettingsImport::FAILED;
+		static_cast<CMapItemInfo &>(Info) = *pInfo;
+		if(InfoSize >= (int)sizeof(CMapItemInfoSettings) && pInfo->m_Settings >= 0 && pInfo->m_Settings < NumData())
+		{
+			Info.m_Settings = pInfo->m_Settings;
+			const void *pSettings = GetData(Info.m_Settings);
+			const bool Matches = pSettings && static_cast<size_t>(GetDataSize(Info.m_Settings)) == vSettings.size() &&
+					     mem_comp(pSettings, vSettings.data(), vSettings.size()) == 0;
+			UnloadData(Info.m_Settings);
+			if(Matches)
+				return ESettingsImport::UNCHANGED;
+		}
+	}
+
+	for(int Index = 0; Index < NumItems(); ++Index)
+	{
+		if(Index == InfoIndex)
+			continue;
+		int Type, Id;
+		CUuid Uuid;
+		const void *pItem = m_DataFile.GetItem(Index, &Type, &Id, &Uuid);
+		// 写入器根据 UUID 重建扩展类型条目。
+		if(Type != ITEMTYPE_EX && Writer.AddItem(Type, Id, GetItemSize(Index), pItem, &Uuid) < 0)
+			return ESettingsImport::FAILED;
+	}
+	if(Writer.AddItem(MAPITEMTYPE_INFO, 0, sizeof(Info), &Info) < 0)
+		return ESettingsImport::FAILED;
+
+	for(int Index = 0; Index < NumData() || Index == Info.m_Settings; ++Index)
+	{
+		if(Index == Info.m_Settings)
+		{
+			if(Writer.AddData(vSettings.size(), vSettings.data()) != Index)
+				return ESettingsImport::FAILED;
+			continue;
+		}
+		const void *pData = GetData(Index);
+		const int WrittenIndex = Writer.AddData(GetDataSize(Index), pData);
+		UnloadData(Index);
+		if(WrittenIndex != Index)
+			return ESettingsImport::FAILED;
+	}
+	return ESettingsImport::PREPARED;
 }
 
 void CMap::UnloadData(int Index)

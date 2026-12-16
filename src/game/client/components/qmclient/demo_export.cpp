@@ -104,11 +104,15 @@ void CMenus::OpenBrowserDemoExport()
 void CMenus::OpenPlayerDemoExport()
 {
 	auto &Work = m_DemoWorkbench;
-	if(Client()->State() != IClient::STATE_DEMOPLAYBACK || GameClient()->ReplaySessionStatus().ViewMode() || Work.m_Source.empty())
+	const bool Online = GameClient()->ReplaySessionStatus().ViewMode();
+	if((!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK) || Work.m_Online != Online || Work.m_Source.empty())
 		return;
 	char aName[IO_MAX_PATH_LENGTH];
-	DemoPlayer()->GetDemoName(aName, sizeof(aName));
-	OpenDemoExport({{Work.m_Source, aName, Work.m_Clips.Last(), Work.m_Clips.Clips()}}, true);
+	PlaybackPlayer()->GetDemoName(aName, sizeof(aName));
+	SSource Source{Work.m_Source, aName, Work.m_Clips.Last(), Work.m_Clips.Clips()};
+	if(Online)
+		Source.m_DefaultRange = SDemoSliceSegment{Work.m_Clips.First(), Work.m_Clips.Last()};
+	OpenDemoExport({std::move(Source)}, true);
 }
 
 void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
@@ -123,16 +127,24 @@ void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
 	auto &Export = m_DemoExport;
 	Export.m_vSources = std::move(vSources);
 	Export.m_FromPlayer = FromPlayer;
+	Export.m_Online = FromPlayer && GameClient()->ReplaySessionStatus().ViewMode();
+	Export.m_OnlineGeneration = Export.m_Online ? GameClient()->m_RankGhost.ViewGeneration() : 0;
+	Export.m_SourceOwner = Export.m_Online ? GameClient()->m_RankGhost.ViewDemoSourceOwner() : nullptr;
 	Export.m_PlayerWasExpanded = FromPlayer && m_DemoWorkbench.m_Expanded;
-	Export.m_PlayerWasPaused = FromPlayer && DemoPlayer()->BaseInfo()->m_Paused;
-	Export.m_PlayerTick = FromPlayer ? DemoPlayer()->BaseInfo()->m_CurrentTick : -1;
-	Export.m_PlayerSpeed = FromPlayer ? DemoPlayer()->BaseInfo()->m_Speed : 1.0f;
+	Export.m_PlayerWasPaused = FromPlayer && PlaybackPlayer()->BaseInfo()->m_Paused;
+	Export.m_PlayerTick = FromPlayer ? PlaybackPlayer()->BaseInfo()->m_CurrentTick : -1;
+	Export.m_PlayerSpeed = FromPlayer ? PlaybackPlayer()->BaseInfo()->m_Speed : 1.0f;
 	Export.m_Options = {};
 #if defined(CONF_VIDEORECORDER)
 	InitDemoRenderInputs();
 #else
 	Export.m_Options.m_Type = EType::DEMO;
 #endif
+	if(Export.m_Online)
+	{
+		Export.m_Options.m_Type = EType::DEMO;
+		Export.m_ExportCamera = false;
+	}
 	Export.m_Name.Set(Export.m_vSources.size() == 1 ? Export.m_vSources.front().m_Name.c_str() : "replay");
 	if(str_length(Export.m_Name.GetString()) > 180 || !str_valid_filename(Export.m_Name.GetString()))
 		Export.m_Name.Set("replay");
@@ -143,7 +155,7 @@ void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
 	if(FromPlayer)
 	{
 		m_DemoWorkbench.m_Preview.Reset();
-		DemoPlayer()->Pause();
+		PlaybackPlayer()->Pause();
 	}
 	RebuildDemoExportPlan();
 	m_Popup = POPUP_DEMO_EXPORT;
@@ -155,10 +167,17 @@ void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
 void CMenus::CloseDemoExport(bool RestorePlayback)
 {
 	auto &Export = m_DemoExport;
-	if(RestorePlayback && Export.m_FromPlayer && !Export.m_PlayerWasPaused && Client()->State() == IClient::STATE_DEMOPLAYBACK &&
-		!Export.m_vSources.empty() && m_DemoWorkbench.m_Source == Export.m_vSources.front().m_Path)
-		DemoPlayer()->Unpause();
+	const bool SamePlayer = Export.m_Online ?
+					GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_RankGhost.ViewGeneration() == Export.m_OnlineGeneration :
+					Client()->State() == IClient::STATE_DEMOPLAYBACK && !Export.m_vSources.empty() &&
+						m_DemoWorkbench.m_Source == Export.m_vSources.front().m_Path;
+	if(RestorePlayback && Export.m_FromPlayer && SamePlayer && !Export.m_PlayerWasPaused)
+		PlaybackPlayer()->Unpause();
+	if(Export.m_Online && SamePlayer)
+		SetActive(false);
 
+	Export.m_SourceOwner.reset();
+	Export.m_Online = false;
 	Export.m_vSources.clear();
 	Export.m_Plan = {};
 	Export.m_Queue = {};
@@ -345,8 +364,11 @@ void CMenus::UpdateDemoExport()
 
 	auto vSegments = qm_demo_clips::SliceRanges(Target.m_vRanges, Source.m_LastTick);
 	Export.m_pDemoJob = Client()->StartDemoExport(Source.m_Path, Target.m_Path, vSegments, Export.m_RemoveChat ? FilterDemoChat : nullptr, Target.m_Replace,
-		[pStorage = Storage(), SourcePath = Source.m_Path, Destination = Target.m_Path, vSegments, Include = Export.m_ExportCamera] {
-			return CQmDemoCamera::ExportCut(pStorage, SourcePath, Destination, vSegments, Include);
+		[pStorage = Storage(), SourcePath = Source.m_Path, Destination = Target.m_Path, vSegments,
+			Include = Export.m_ExportCamera, Online = Export.m_Online, SourceOwner = Export.m_SourceOwner] {
+			// 后台切片完成前保留在线导入的临时源文件。
+			(void)SourceOwner;
+			return Online || CQmDemoCamera::ExportCut(pStorage, SourcePath, Destination, vSegments, Include);
 		});
 	if(!Export.m_pDemoJob)
 		Export.m_Queue.Complete({{Target.m_Path, EResult::FAILED, Localize("Could not start the replay export job.")}});

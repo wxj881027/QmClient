@@ -7,6 +7,7 @@
 #include <base/math.h>
 #include <base/vmath.h>
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 
@@ -42,16 +43,23 @@ public:
 	void BeginFrame(float DtSec, int Columns, bool Snap);
 	// 返回本帧要叠加到布局矩形上的像素偏移。
 	vec2 Track(const char *pKey, int Slot, float StepX, float StepY);
+	// 整数身份版：服务器列表用稳定的 m_ServerIndex 作键，避免每帧构造地址字符串。
+	vec2 Track(uint64_t Key, int Slot, float StepX, float StepY);
 	vec2 Track(CItem &Item, int Slot, float StepX, float StepY) const;
+	// 单列表（服务器列表等）允许一次换很多行：不再按「跳太远就对齐」处理，
+	// 而是把累计偏移夹到这个像素半径内，超出部分从裁剪边缘滑入。0 = 关闭夹取。
+	void SetMaxOffsetPixels(float MaxPixels);
 	void Reset();
 
 private:
 	void PruneIfNeeded();
 
 	std::unordered_map<std::string, CItem> m_States;
+	std::unordered_map<uint64_t, CItem> m_KeyedStates;
 	int m_Columns = 0;
 	int m_Frame = 0;
 	float m_Dt = 0.0f;
+	float m_MaxOffsetPixels = 0.0f;
 	bool m_Snap = true;
 };
 

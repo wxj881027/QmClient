@@ -64,6 +64,7 @@ struct CGhostCharacter : public CGhostCharacter_NoTick
 class CGhost : public CComponent
 {
 	friend class CMenus;
+
 public:
 	enum
 	{

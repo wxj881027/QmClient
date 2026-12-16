@@ -413,6 +413,9 @@
 [Clan] %s
 == [Klan] %s
 
+\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+
 _ or ' ' = blank spacer
 == _ lub ' ' = pusty odstępnik
 
@@ -1972,6 +1975,9 @@ Blue team wins!
 
 Blur mode
 == Tryb rozmycia
+
+Blur ROI diagnostic probe: physical rect + caller stats
+== Blur ROI diagnostic probe: physical rect + caller stats
 
 Body
 == Ciało
@@ -4397,6 +4403,9 @@ disable
 Disable after picking up other weapons
 == Wyłącz po podniesieniu innej broni
 
+Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Disable blending for fully opaque untextured quad layers; 0 = always blend
+
 Disable client-initiated self-kill (K key / kill command)
 == Wyłącz samobójstwo inicjowane przez klienta (klawisz K / polecenie kill)
 
@@ -5186,6 +5195,9 @@ Elastic feel of the ESC menu sliding in from the top
 Elevated
 == Podwyższone
 
+Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+
 Emoji completion
 == Uzupełnianie emoji
 
@@ -5644,6 +5656,9 @@ Enable thinking mode (slower)
 
 Enable tile outlines
 == Włącz kontury kafelków
+
+Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == Włącz smugi, ustaw długość i zanikanie, a gdy ekran robi się tłoczny, wyłącz smugi innych graczy.
@@ -6362,6 +6377,9 @@ Filtered word console color
 Find / Next
 == Znajdź / Następny
 
+Find a map and join a server
+== Find a map and join a server
+
 Find all ban records for the specified IP address
 == Znajdź wszystkie rekordy banów dla określonego adresu IP
 
@@ -6611,6 +6629,12 @@ FPM
 FPS
 == FPS
 
+FPS only
+== Tylko FPS
+
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+
 Fraction of players needed to pass a vote
 == Ułamek graczy potrzebnych do przegłosowania
 
@@ -6622,6 +6646,9 @@ Frame rate
 
 Frame time
 == Czas klatki
+
+Frame time and network
+== Czas klatki i sieć
 
 Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier.
 == Klatki buforowane między przechwytywaniem a kodowaniem. Głębsza kolejka łagodzi wolne klatki kosztem pamięci; mniejsze wartości wcześniej włączają back-pressure.
@@ -6926,9 +6953,6 @@ Ghost tools
 Ghost view mode off. The ghost follows your runs again.
 == Tryb podglądu ducha wyłączony. Duch ponownie śledzi twoje przejazdy.
 
-Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.
-== Tryb podglądu ducha: ESC przełącza panel sterowania. Dwukrotne naciśnięcie ESC otwiera menu gry (odtwarzanie trwa dalej). Przytrzymaj klawisz obserwatora, aby wyświetlić listę członków.
-
 Ghost visibility (alpha, 0=invisible, 100=visible)
 == Widoczność ducha (alfa, 0=niewidoczny, 100=widoczny)
 
@@ -7111,6 +7135,9 @@ Gradient type
 
 Gradient vertical position
 == Pionowa pozycja gradientu
+
+Graph content
+== Zawartość wykresu
 
 Graphics
 == Grafika
@@ -9083,6 +9110,9 @@ Main menu
 Main tee
 == Główny Tee
 
+Main thread
+== Wątek główny
+
 Main-world ghost opacity
 == Krycie ducha głównego świata
 
@@ -10837,6 +10867,9 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
+
+Open server browser
+== Open server browser
 
 Open settings
 == Otwórz ustawienia
@@ -14204,6 +14237,9 @@ Server browser exclude string
 Server browser filter string
 == Ciąg filtrujący w przeglądarce serwerów
 
+Server browser guide
+== Server browser guide
+
 Server browser sort column
 == Kolumna sortowania w przeglądarce serwerów
 
@@ -14785,6 +14821,9 @@ Show flag on name plate
 
 Show floating lyrics in the map
 == Wyświetlaj unoszący się tekst piosenki na mapie
+
+Show FPS
+== Pokaż FPS
 
 Show freeze bar under frozen players indicating thaw time
 == Pokaż pasek zamrożenia pod zamrożonymi graczami wskazujący czas rozmrożenia
@@ -17669,8 +17708,8 @@ Toggle ghost
 Toggle ghost key
 == Przełącz klawisz ducha
 
-Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)
-== Przełącz tryb podglądu ducha: odtwarza ducha na niezależnej osi czasu (odtwarzacz nagrań w grze)
+Toggle ghost view mode or import a local demo for the current map
+== Przełącz tryb podglądu ducha lub zaimportuj lokalne demo dla bieżącej mapy
 
 Toggle keyboard shortcuts
 == Przełącz skróty klawiszowe
@@ -17827,6 +17866,9 @@ Total points
 
 Total: %d save(s)
 == Razem: %d save'ów
+
+Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU measurement: force single-threaded command recording for trace integrity
 
 Trail alpha
 == Alfa śladu
@@ -20131,6 +20173,14 @@ Hook
 [Direct touch input]
 Relative aim
 == Względne celowanie
+
+[Editor]
+Render map
+== Render map
+
+[Editor]
+Render the entire map design to a PNG image.
+== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.
