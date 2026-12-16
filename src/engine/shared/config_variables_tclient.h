@@ -76,12 +76,10 @@ MACRO_CONFIG_INT(QmFreezeKatana, qm_frozen_katana, 0, 0, 1, CFGFLAG_CLIENT | CFG
 MACRO_CONFIG_INT(QmOldTeamColors, qm_old_team_colors, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use old rainbow team colors (restores old behavior)")
 MACRO_CONFIG_INT(QmRevertHookLine, qm_revert_hook_line, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Restore old single-segment hook collision line behavior")
 
-// Freeze Auto Emoticon and Chat
-MACRO_CONFIG_INT(QmFreezeChatEnabled, qm_freeze_chat_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-send emote and chat message when entering freeze")
+// 落水自动表情
+MACRO_CONFIG_INT(QmFreezeChatEnabled, qm_freeze_chat_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Send emote when entering freeze")
 MACRO_CONFIG_INT(QmFreezeChatEmoticon, qm_freeze_chat_emoticon, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Send emote when entering freeze")
 MACRO_CONFIG_INT(QmFreezeChatEmoticonId, qm_freeze_chat_emoticon_id, 7, 0, 15, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Emote ID to send when entering freeze (0-15)")
-MACRO_CONFIG_STR(QmFreezeChatMessage, qm_freeze_chat_message, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat messages to send when entering freeze, comma-separated (empty=none)")
-MACRO_CONFIG_INT(QmFreezeChatChance, qm_freeze_chat_chance, 30, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Probability of sending freeze chat message (0-100%)")
 
 // Outline Variables
 MACRO_CONFIG_INT(QmOutline, qm_outline, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable tile outlines")

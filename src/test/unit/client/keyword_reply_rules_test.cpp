@@ -275,19 +275,21 @@ TEST(KeywordReplyRules, DisabledRegexTreatsMetacharactersLiterally)
 	char aReply[32];
 	bool Rename = false;
 	EXPECT_FALSE(Rules.Match("a", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
-	EXPECT_TRUE(Rules.Match("look [ABC]", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
+	EXPECT_FALSE(Rules.Match("look [ABC]", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
+	EXPECT_TRUE(Rules.Match("　[ABC] \t", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
 	EXPECT_STREQ(aReply, "literal");
 }
 
-TEST(KeywordReplyRules, LiteralKeywordsDoNotGuessChineseNegation)
+TEST(KeywordReplyRules, LiteralKeywordsRequireTheWholeMessage)
 {
 	QmKeywordReplyRules::CRuleSet Rules;
 	Rules.SetConfig("帮忙=>在的");
 	char aReply[32];
 	bool Rename = false;
-	EXPECT_TRUE(Rules.Match("有没有人帮忙", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
+	EXPECT_TRUE(Rules.Match("帮忙", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
 	EXPECT_STREQ(aReply, "在的");
-	EXPECT_TRUE(Rules.Match("不用帮忙", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
+	EXPECT_FALSE(Rules.Match("有没有人帮忙", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
+	EXPECT_FALSE(Rules.Match("不用帮忙", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
 }
 
 TEST(KeywordReplyRules, LiteralModeKeepsSupportedKeywordSeparators)
@@ -340,4 +342,29 @@ TEST(KeywordReplyRules, EmptyReplyAlternativesDoNotHideOtherMatchingRules)
 		return 0;
 	}));
 	EXPECT_STREQ(aReply, "ok");
+}
+
+TEST(KeywordReplyRules, RegexCanStillMatchPartOfTheMessage)
+{
+	QmKeywordReplyRules::CRuleSet Rules;
+	Rules.SetConfig("[regex] hello=>ok");
+	char aReply[32];
+	bool Rename = false;
+	EXPECT_TRUE(Rules.Match("say HELLO!", aReply, sizeof(aReply), Rename, [](int) { return 0; }));
+	EXPECT_STREQ(aReply, "ok");
+}
+
+TEST(KeywordReplyRules, RenameCooldownKeepsOverlappingOrdinaryRuleAvailable)
+{
+	QmKeywordReplyRules::CRuleSet Rules;
+	Rules.SetConfig("[rename] hi=>first\\nhi=>second");
+	char aReply[32];
+	bool Rename = false;
+	const auto First = [](int) { return 0; };
+	ASSERT_TRUE(Rules.Match("hi", aReply, sizeof(aReply), Rename, First, false));
+	EXPECT_STREQ(aReply, "second");
+	EXPECT_FALSE(Rename);
+	ASSERT_TRUE(Rules.Match("hi", aReply, sizeof(aReply), Rename, First, true));
+	EXPECT_STREQ(aReply, "first");
+	EXPECT_TRUE(Rename);
 }

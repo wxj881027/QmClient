@@ -1147,6 +1147,7 @@ MACRO_CONFIG_INT(QmFastPracticeShowMainWorld, qm_fast_practice_show_main_world, 
 MACRO_CONFIG_INT(QmFastPracticeMainWorldAlpha, qm_fast_practice_main_world_alpha, 28, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Server-side ghost opacity during fast practice (%)")
 // 练习计时：分支世界推进的 tick 累计，/r、传送与重开后归零。
 MACRO_CONFIG_INT(QmFastPracticeTimer, qm_fast_practice_timer, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the practice run timer in the HUD")
+MACRO_CONFIG_INT(QmDuoPracticeAutoRescue, qm_duo_practice_auto_rescue, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.")
 
 // 圆角曲线档位：0 原圆弧（旧外观，不扩展），1 超椭圆，2 五次贝塞尔，3 圆锥贝塞尔。
 // 超椭圆与五次贝塞尔的端点曲率为 0，是真正的连续曲率；圆锥贝塞尔的端点曲率恒为

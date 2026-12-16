@@ -6,6 +6,7 @@
 #include <game/gamecore.h>
 
 #include <cmath>
+#include <cstdint>
 
 // 快速练习 /r 的判定规则，逐条对齐服务器 CCharacter::TrySetRescue 与 Rescue。
 // 救援点只在下面四个条件同时成立时刷新；这里不看 m_FreezeTime——被普通冻结但已经
@@ -21,6 +22,63 @@ inline bool QmPracticeIsFrozenForRescue(int FreezeTime, bool DeepFrozen, bool Li
 {
 	return FreezeTime > 0 || DeepFrozen || LiveFrozen || FreezeEnd != 0;
 }
+
+// 只接受服务器明确标记为练习的角色，单独站在冻结地块上不算冻结。
+inline bool QmIsFrozenPracticeTee(const CNetObj_DDNetCharacter &Character)
+{
+	return (Character.m_Flags & CHARACTERFLAG_PRACTICE_MODE) != 0 &&
+	       (Character.m_FreezeEnd != 0 || (Character.m_Flags & CHARACTERFLAG_MOVEMENTS_DISABLED) != 0);
+}
+
+inline bool QmIsDuoPracticeTeam(const CTeamsCore &Teams, const CNetObj_PlayerInfo *const *ppPlayers, int MainId, int DummyId)
+{
+	if(MainId < 0 || MainId >= MAX_CLIENTS || DummyId < 0 || DummyId >= MAX_CLIENTS || MainId == DummyId ||
+		!ppPlayers[MainId] || !ppPlayers[DummyId] ||
+		ppPlayers[MainId]->m_Team == TEAM_SPECTATORS || ppPlayers[DummyId]->m_Team == TEAM_SPECTATORS)
+		return false;
+	const int Team = Teams.Team(MainId);
+	if(Team <= TEAM_FLOCK || Team >= Teams.TeamSuper() || Teams.Team(DummyId) != Team)
+		return false;
+	// 暂停或死亡的队友可能没有角色快照，仍然算队员。
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+		if(i != MainId && i != DummyId && ppPlayers[i] && Teams.Team(i) == Team)
+			return false;
+	return true;
+}
+
+class CQmDuoPracticeRescue
+{
+	int64_t m_FirstTick = -1;
+	int64_t m_LastTick = -1;
+	bool m_Triggered = false;
+
+public:
+	void Reset() { *this = {}; }
+
+	// 暂停、快照不完整或队伍混入其他玩家时中断计时，但不能当作已经解冻。
+	void Suspend()
+	{
+		m_FirstTick = -1;
+		m_LastTick = -1;
+	}
+
+	// 服务器快照可跳 tick，本地快速练习使用实际模拟的 tick。持续冻结时救援失败也不重试。
+	bool Observe(int64_t Tick, bool BothFrozen)
+	{
+		if(!BothFrozen || Tick < 0)
+		{
+			Reset();
+			return false;
+		}
+		if(m_Triggered)
+			return false;
+		if(m_FirstTick < 0 || Tick < m_LastTick)
+			m_FirstTick = Tick;
+		m_LastTick = Tick;
+		m_Triggered = Tick - m_FirstTick > 100;
+		return m_Triggered;
+	}
+};
 
 // 练习模式的救援点刷新规则。与服务器 TrySetRescue 有意不同：服务器只看
 // “当前是否踩在冻结 tile 上”，被冻住后即使落到普通地面也会继续覆盖救援点；

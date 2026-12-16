@@ -483,9 +483,12 @@ try
 	const bool MutedEnabled = g_Config.m_QmAutoReplyMuted != 0;
 	const bool Away = g_Config.m_QmAutoReplyMinimized && m_pGraphics && !m_pGraphics->WindowActive();
 	m_AutoReplySendState.UpdateStatus(MutedEnabled, Away);
-	if(!MutedEnabled && !Away && !g_Config.m_QmKeywordReplyEnabled)
-		return;
 	const int64_t Now = time_get();
+	const bool CheckKeywords = g_Config.m_QmKeywordReplyEnabled && pMsg->m_Team == 0 &&
+				   pMsg->m_pMessage[0] != '/' && pMsg->m_pMessage[0] != '\0' &&
+				   m_AutoReplySendState.KeywordReady(Now, false);
+	if(!MutedEnabled && !Away && !CheckKeywords)
+		return;
 	const int64_t Cooldown = (int64_t)maximum(0, g_Config.m_QmAutoReplyCooldown) * time_freq();
 	if(!m_AutoReplySendState.Ready(Now, Cooldown))
 		return;
@@ -496,15 +499,16 @@ try
 		});
 	};
 
-	if(g_Config.m_QmKeywordReplyEnabled && pMsg->m_Team == 0 && pMsg->m_pMessage[0] != '/' && pMsg->m_pMessage[0] != '\0')
+	if(CheckKeywords)
 	{
 		m_KeywordReplyRules.SetConfig(g_Config.m_QmKeywordReplyRules);
 		char aReply[256];
 		bool Rename = false;
-		if(m_KeywordReplyRules.Match(pMsg->m_pMessage, aReply, sizeof(aReply), Rename, secure_rand_below))
+		if(m_KeywordReplyRules.Match(pMsg->m_pMessage, aReply, sizeof(aReply), Rename, secure_rand_below, m_AutoReplySendState.KeywordReady(Now, true)))
 		{
 			const bool UseDummy = g_Config.m_QmKeywordReplyUseDummy && Client()->DummyConnected();
-			if(Send(UseDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN, qm_auto_reply::EKind::KEYWORD, aReply))
+			const auto Kind = Rename ? qm_auto_reply::EKind::KEYWORD_RENAME : qm_auto_reply::EKind::KEYWORD;
+			if(Send(UseDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN, Kind, aReply))
 			{
 				if(Rename)
 					TryAppendKeywordReplyRenameSuffix(UseDummy);
@@ -1367,7 +1371,7 @@ void CTClient::CheckFreeze()
 {
 	if(Client()->State() != IClient::STATE_ONLINE)
 		return;
-	if(!g_Config.m_QmFreezeChatEnabled)
+	if(!g_Config.m_QmFreezeChatEnabled || !g_Config.m_QmFreezeChatEmoticon)
 		return;
 
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
@@ -1394,44 +1398,10 @@ void CTClient::CheckFreeze()
 			int64_t FreqMs = time_freq() / 1000;
 
 			// Send emoticon (with 3 second cooldown)
-			if(g_Config.m_QmFreezeChatEmoticon && Now - m_aLastFreezeEmoteTime[Dummy] > 3000 * FreqMs)
+			if(Now - m_aLastFreezeEmoteTime[Dummy] > 3000 * FreqMs)
 			{
 				GameClient()->m_Emoticon.Emote(g_Config.m_QmFreezeChatEmoticonId);
 				m_aLastFreezeEmoteTime[Dummy] = Now;
-			}
-
-			// Send chat message (with 5 second cooldown and probability check)
-			if(g_Config.m_QmFreezeChatMessage[0] != '\0' && Now - m_aLastFreezeMessageTime[Dummy] > 5000 * FreqMs)
-			{
-				// Check probability (0-100%)
-				int Chance = g_Config.m_QmFreezeChatChance;
-				if(Chance > 0 && (Chance >= 100 || (std::rand() % 100) < Chance))
-				{
-					// Parse comma-separated messages and pick one randomly
-					char aMessages[128];
-					str_copy(aMessages, g_Config.m_QmFreezeChatMessage);
-
-					// Count messages and store pointers
-					std::vector<const char *> vMessages;
-					char *pToken = strtok(aMessages, ",");
-					while(pToken != nullptr)
-					{
-						// Skip leading spaces
-						while(*pToken == ' ')
-							pToken++;
-						if(*pToken != '\0')
-							vMessages.push_back(pToken);
-						pToken = strtok(nullptr, ",");
-					}
-
-					// Pick a random message and send
-					if(!vMessages.empty())
-					{
-						const char *pSelectedMessage = vMessages[std::rand() % vMessages.size()];
-						GameClient()->m_Chat.SendChat(0, pSelectedMessage);
-						m_aLastFreezeMessageTime[Dummy] = Now;
-					}
-				}
 			}
 		}
 
@@ -1706,7 +1676,7 @@ void CTClient::CheckWaterFall()
 {
 	if(Client()->State() != IClient::STATE_ONLINE)
 		return;
-	if(!g_Config.m_QmFreezeChatEnabled)
+	if(!g_Config.m_QmFreezeChatEnabled || !g_Config.m_QmFreezeChatEmoticon)
 		return;
 
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
@@ -1736,39 +1706,10 @@ void CTClient::CheckWaterFall()
 			int64_t FreqMs = time_freq() / 1000;
 
 			// Send emoticon (with 3 second cooldown)
-			if(g_Config.m_QmFreezeChatEmoticon && Now - m_aLastWaterHeartTime[Dummy] > 3000 * FreqMs)
+			if(Now - m_aLastWaterHeartTime[Dummy] > 3000 * FreqMs)
 			{
 				GameClient()->m_Emoticon.Emote(g_Config.m_QmFreezeChatEmoticonId);
 				m_aLastWaterHeartTime[Dummy] = Now;
-			}
-
-			// Send chat message (with 5 second cooldown and probability check)
-			if(g_Config.m_QmFreezeChatMessage[0] != '\0' && Now - m_aLastWaterMessageTime[Dummy] > 5000 * FreqMs)
-			{
-				int Chance = g_Config.m_QmFreezeChatChance;
-				if(Chance > 0 && (Chance >= 100 || (std::rand() % 100) < Chance))
-				{
-					char aMessages[128];
-					str_copy(aMessages, g_Config.m_QmFreezeChatMessage);
-
-					std::vector<const char *> vMessages;
-					char *pToken = strtok(aMessages, ",");
-					while(pToken != nullptr)
-					{
-						while(*pToken == ' ')
-							pToken++;
-						if(*pToken != '\0')
-							vMessages.push_back(pToken);
-						pToken = strtok(nullptr, ",");
-					}
-
-					if(!vMessages.empty())
-					{
-						const char *pSelectedMessage = vMessages[std::rand() % vMessages.size()];
-						GameClient()->m_Chat.SendChat(0, pSelectedMessage);
-						m_aLastWaterMessageTime[Dummy] = Now;
-					}
-				}
 			}
 		}
 
@@ -2003,19 +1944,17 @@ void CTClient::OnStateChange(int NewState, int OldState)
 		m_LastRepeatTime = 0;
 		m_LastRepeatKeyPressTime = 0;
 		m_RepeatKeyDown = false;
-		m_AutoReplySendState.Reset();
+		m_AutoReplySendState.ResetSession();
+		m_ServerDuoRescue.Reset();
 		m_PreviousOwnMessage[0] = '\0';
 		m_RedPacketAutoClaim.Reset();
 		m_FinishTextTimeout = 0.0f;
 		for(int i = 0; i < NUM_DUMMIES; ++i)
 		{
 			m_aWasInDeath[i] = false;
-			m_aLastWaterFallTime[i] = 0;
 			m_aLastWaterHeartTime[i] = 0;
-			m_aLastWaterMessageTime[i] = 0;
 			m_aWasInFreeze[i] = false;
 			m_aLastFreezeEmoteTime[i] = 0;
-			m_aLastFreezeMessageTime[i] = 0;
 			m_aWasInFreezeForSwitch[i] = false;
 			m_aWasInFreezeForGoresHammer[i] = false;
 			m_aGoresHammerWakeupFirePendingRelease[i] = false;
@@ -2044,8 +1983,50 @@ void CTClient::OnStateChange(int NewState, int OldState)
 	}
 }
 
+void CTClient::CheckDuoPracticeRescue()
+{
+	if(!g_Config.m_QmDuoPracticeAutoRescue || Client()->State() != IClient::STATE_ONLINE ||
+		GameClient()->m_FastPractice.Enabled() || !Client()->DummyConnected())
+	{
+		m_ServerDuoRescue.Reset();
+		return;
+	}
+
+	const auto &Snap = GameClient()->m_Snap;
+	const int MainId = GameClient()->m_aLocalIds[IClient::CONN_MAIN];
+	const int DummyId = GameClient()->m_aLocalIds[IClient::CONN_DUMMY];
+	const auto CanObserve = [&](int Id) {
+		if(Id < 0 || Id >= MAX_CLIENTS)
+			return false;
+		const auto &Player = GameClient()->m_aClients[Id];
+		const auto &Character = Snap.m_aCharacters[Id];
+		return !Player.m_Paused && !Player.m_Spec && Character.m_Active && Character.m_HasExtendedData;
+	};
+	if(Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj ||
+		(Snap.m_pGameInfoObj->m_GameStateFlags & (GAMESTATEFLAG_PAUSED | GAMESTATEFLAG_GAMEOVER)) ||
+		!CanObserve(MainId) || !CanObserve(DummyId))
+	{
+		m_ServerDuoRescue.Suspend();
+		return;
+	}
+	const bool BothFrozen = QmIsFrozenPracticeTee(Snap.m_aCharacters[MainId].m_ExtendedData) &&
+				QmIsFrozenPracticeTee(Snap.m_aCharacters[DummyId].m_ExtendedData);
+	if(BothFrozen && !QmIsDuoPracticeTeam(GameClient()->m_Teams, Snap.m_apPlayerInfos, MainId, DummyId))
+	{
+		m_ServerDuoRescue.Suspend();
+		return;
+	}
+	if(!m_ServerDuoRescue.Observe(Client()->GameTick(g_Config.m_ClDummy), BothFrozen))
+		return;
+
+	// /r 只救援发起连接。分别发送，不依赖当前操控角色或分身复制设置。
+	for(int Conn : {IClient::CONN_MAIN, IClient::CONN_DUMMY})
+		GameClient()->m_Chat.SendChatOnConn(Conn, 0, "/r");
+}
+
 void CTClient::OnNewSnapshot()
 {
+	CheckDuoPracticeRescue();
 	CheckHammerWakeupActions();
 	// snapshot 处理期间不能同步触发全局 resize，延迟到下一次常规更新处理。
 	QueueAspectApply();

@@ -147,6 +147,7 @@ private:
 	bool m_Enabled = false;
 	bool m_RequireDummy = false;
 	int64_t m_PracticeRunTicks = 0;
+	CQmDuoPracticeRescue m_DuoPracticeRescue;
 	// 启用时本体所在连接：服务器重进换 id 后，用它把参与者重绑回同一条连接。
 	int m_EnableLocalConn = -1;
 	int m_EnableLocalClientId = -1;
@@ -367,6 +368,7 @@ private:
 	bool IsInFreezePickupRange(CCharacter *pChar) const;
 	void CapturePracticeRescueTee(const CCharacter *pChar, int NowTick, SQmPracticeSavedTee &Tee) const;
 	void ApplyPracticeRescueTee(CCharacter *pChar, const SQmPracticeSavedTee &Tee) const;
+	void RescuePracticeCharacter(int ClientId, CCharacter *pChar);
 	void TrackSafeRescuePosition(int ClientId, CCharacter *pChar);
 	void ResetPracticeTimelineState();
 	// 把一份分支世界整体铺到渲染/预测读取面：两个预测世界、角色核心与预测 tick。

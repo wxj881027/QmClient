@@ -548,9 +548,9 @@ namespace
 		},
 		{
 			"qm:gores_actor",
-			Localizable("Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water."),
-			Localizable("Turn on \"Auto chat in water\", type the \"Chat message\" you want, and optionally enable \"Send emoticon in water\" with its ID."),
-			Localizable("The message is sent on every water death, so keep it short; leaving \"Chat message\" empty disables sending."),
+			Localizable("Send emoticon in water"),
+			Localizable("Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile."),
+			Localizable("Only an emoticon is sent. No chat message is posted."),
 		},
 		{
 			"qm:gores_drown_board",
@@ -635,8 +635,8 @@ namespace
 		{
 			"qm:qiafen",
 			Localizable("Define automatic chat reply rules"),
-			Localizable("Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."),
-			Localizable("Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server."),
+			Localizable("Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches."),
+			Localizable("All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown."),
 		},
 		{
 			"qm:self_kill_protection",
