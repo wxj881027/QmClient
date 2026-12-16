@@ -8,6 +8,7 @@
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiTextRenderState.h>
+#include <game/client/components/qmclient/scoreboard_layout.h>
 #include <game/client/components/qmclient/scoreboard_scroll.h>
 #include <game/client/qm_icon.h>
 #include <game/client/ui_scrollregion.h>
@@ -1275,6 +1276,28 @@ TEST_F(QmBackgroundControlsIntegration, PopupHeaderTextAndBorderFadeWithParentAn
 		}
 		EXPECT_FLOAT_EQ(m_Ui.ControlAlphaScale(), 1.0f);
 	}
+}
+
+TEST_F(QmBackgroundControlsIntegration, BorderlessPopupHeaderButtonMatchesPlayerCountPillSurface)
+{
+	const CUIRect Button = QmScoreboardHeaderButtonRect(CUIRect{20.0f, 20.0f, 160.0f, 30.0f});
+	const ColorRGBA Fill(0.25f, 0.55f, 0.8f, 0.6f);
+	m_Recording.m_vSurfaces.clear();
+	Button.Draw(Fill, IGraphics::CORNER_ALL, ui_token::list::RowRadius(Button.h));
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 1u);
+	const auto PlayerCount = m_Recording.m_vSurfaces.front();
+
+	m_Recording.m_vSurfaces.clear();
+	m_Ui.DoButton_PopupMenu(&m_Button, "当前：时间", &Button, QmScoreboardHeaderFontSize, TEXTALIGN_MC, 0.0f, false, false, Fill, QmScoreboardHeaderFontSize, 0.0f, true);
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 1u);
+	const auto HeaderButton = m_Recording.m_vSurfaces.front();
+
+	EXPECT_FLOAT_EQ(Button.h, QmScoreboardHeaderButtonHeight);
+	EXPECT_FLOAT_EQ(HeaderButton.m_Params.x, 0.0f);
+	EXPECT_FLOAT_EQ(HeaderButton.m_Params.x, PlayerCount.m_Params.x);
+	const float HeaderFillHeight = HeaderButton.m_Rect.w - 2.0f * HeaderButton.m_Params.x;
+	const float PlayerCountFillHeight = PlayerCount.m_Rect.w - 2.0f * PlayerCount.m_Params.x;
+	EXPECT_NEAR(HeaderFillHeight, PlayerCountFillHeight, m_Ui.PixelSize());
 }
 
 TEST_F(QmBackgroundControlsIntegration, ScoreboardButtonCentersRenderedGlyphsInItsSurface)

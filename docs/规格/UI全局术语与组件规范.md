@@ -169,8 +169,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.6a 列表换位（slot reflow）
 
 - 定义：条目换到新槽位时，从当前显示位置接续移动；滚动范围保持使用最终布局。
-- 唯一实现：`CQmSlotReflow` / `CQmSlotReflow::CItem`（`src/game/client/QmUi/QmSlotReflow.h`）；资源列表用字符串身份，皮肤列表将状态保存在 `CSettingsTeeSkinListState::SIds`，服务器列表用 `CQmBrowserRowReflow`（`src/game/client/components/qmclient/browser_row_reflow.h`）按稳定的 `m_ServerIndex` 记账。`CListBox::DoNextItem` 的 `Offset` 同步移动内容、反馈、裁剪和命中矩形。`BeginReflow` 每帧只推进一次，后台绘制读取 `DisplayedOffset`；关闭动效、离页重开、切集合、列数变化或滚动位置变化时直接对齐。
-- 单列长列表（服务器列表）用 `SetMaxOffsetPixels` / `CQmBrowserRowReflow` 的夹取模式：排序一次可换几十行，不再按「跳太远就对齐」处理，而是保留方向、把起点夹到离目标最多 4 行；行距变化时按 `RowStep` 换算。
+- 唯一实现：`CQmSlotReflow` / `CQmSlotReflow::CItem`（`src/game/client/QmUi/QmSlotReflow.h`）；资源列表用字符串身份（`BuildLocalAssetCardKey` / `BuildWorkshopAssetCardKey`，同一工坊资产在「网络卡片」与安装后的「本地卡片」共用 `w:<id>` 身份，图文出场与状态标签过渡也沿该身份接续），皮肤列表将状态保存在 `CSettingsTeeSkinListState::SIds`，服务器列表用 `CQmBrowserRowReflow`（`src/game/client/components/qmclient/browser_row_reflow.h`）按稳定的 `m_ServerIndex` 记账。`CListBox::DoNextItem` 的 `Offset` 同步移动内容、反馈、裁剪和命中矩形。`BeginReflow` 每帧只推进一次，后台绘制读取 `DisplayedOffset`；关闭动效、离页重开、切集合、列数变化或滚动位置变化时直接对齐。
+- 单列长列表（服务器列表）及资源合并网格用 `SetMaxOffsetPixels` / `CQmBrowserRowReflow` 的夹取模式：排序/跨分区一次可换几十行，不再按「跳太远就对齐」处理，而是保留方向、把起点夹到离目标最多 4 行（资源网格夹到可视高度）；行距变化时按 `RowStep` 换算。
 - 禁止的反面写法：只移动文字和预览、点击仍留在旧格子；把动画偏移计入滚动高度；同帧多趟重复推进；给每款皮肤另写一套弹簧；服务器列表排序后整列瞬切，或为了「看起来动过」让每行从列表顶端飞下来。
 
 | 动效 | 触发 | 布局范围 | 唯一实现 |
@@ -179,7 +179,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 列表换位 | 已有条目换槽位 | 最终布局，命中随显示位置移动 | `CQmSlotReflow` |
 | 服务器列表排序/筛选换位 | 排序键变化、筛选后行号变化 | 最终布局，行级弹簧；超出 4 行从裁剪边缘滑入 | `CQmBrowserRowReflow` + `CQmSlotReflow`（夹取模式） |
 | 收藏地图工作区页签切换 | 收藏/历史/存档/统计互切 | 页签条与面板底不动；旧正文按 EXIT 加速淡出并向新页签反方向滑走，结束后新正文按 TAB_SWITCH 横滑归位，列表叠整列淡入 | `DoMapWorkspaceTabs` + `CommitMapWorkspaceTab`（`m_MapWorkspacePendingTab`、`map_workspace_tab_exit`、`map_workspace_tab_switch`）；`ui_token::motion::EXIT` + `TAB_SWITCH` |
-| 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按就绪时刻） | `ResolveAssetsCardTextFade` + 预览 `m_AppearStart`（`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
+| 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按稳定卡片身份的时刻，只播一次） | `ResolveAssetsCardTextFadeScale` + `ResolveAssetsCardPreviewFade`（`SAssetsCardVisualState`，`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
+| 资源卡片状态标签切换 | 下载完成（网络→已下载）或删除回迁（已下载→网络） | 胶囊右缘对齐槽位，宽度与底色按进度过渡；旧词上滚出、新词从下方滚入并在胶囊内裁剪 | `qm_text_swap` + `ui_tag::DrawSwapInRect`（`menus_settings_assets.cpp`、`UiTag.h/.cpp`、`ui_token::motion::TEXT_SWAP`） |
+| 资源卡片跨分区让位 | 下载完成（商店→本地）、删除商店资源（本地→商店）、本地列表重扫/商店开关 | 同身份卡片从旧槽位滑到新槽位；其余卡片按槽位弹簧让位；重扫前用 `m_PendingLocalPromotion` / `m_PendingLocalRemoval` 保持同一张卡连续显示 | `CQmSlotReflow`（夹取模式）+ `SAssetsCardVisualState`（`menus_settings_assets.cpp`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 
 ### 2.7 交互趟推进守卫（interactive-pass advance）
@@ -209,7 +211,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.8 滚动与让位（scroll and reserve）
 
 - 定义：滚动容器与列表共用同一套滚动物理；覆盖式滚动条不占内容宽度，需要时按过渡让位。
-- 唯一实现：`CQmScrollController` + `SQmScrollMetrics` / `SQmScrollConfig` / `SQmResolvedScrollPolicy`（`src/game/client/QmUi/QmScroll.h`）；列表侧 `CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`RowReserveWidth()`、`SetReserveRightWhenOverflowing(bool)`；让位宽 `ui_token::list::OverlayRailReserve()` = `SCROLLBAR_WIDTH + SCROLLBAR_MARGIN + SCROLLBAR_ROW_GAP`。
+- 唯一实现：`CQmScrollController` + `SQmScrollMetrics` / `SQmScrollConfig` / `SQmResolvedScrollPolicy`（`src/game/client/QmUi/QmScroll.h`）；列表侧 `CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`RowReserveWidth()`、`SetReserveRightWhenOverflowing(bool)`；让位宽 `ui_token::list::OverlayRailReserve()` = `SCROLLBAR_WIDTH + SCROLLBAR_MARGIN + SCROLLBAR_ROW_GAP`。多列胶囊网格溢出时也走 `StepRowReserveRight` 按 `INTERACTIVE_REVEAL_SEC` 收紧/放回整块行区，不直接横跳卡片宽度。
 - 禁止的反面写法：调用点写 `View.w -= 12`；自己实心滚动条；在「内容刚好装满」时也恒定让位（能用真实内容高度时必须按溢出判断）。
 
 ### 2.9 卡片骨架与测量（card skeleton and measure）
@@ -265,7 +267,11 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.9c 标签（tag）
 
 - 定义：一颗**尺寸固定**的胶囊，承载「本地 / 网络 / 跟随 / 地图标签」这类状态词或分类词。它不是按钮：可点语义（命中、动画、禁用）留在调用点，组件只管外形与配色。
-- 唯一实现：`ui_tag::{HEIGHT, PADDING_X, RADIUS, FONT_SIZE, EColorMode, SColors, Resolve, MeasureWidth, FitRect, Draw, DrawInRect}`（`src/game/client/QmUi/UiTag.h/.cpp`）。高度 16、水平内边距 6、圆角 8、字号 `ui_token::font::SMALL`，全部是常量——同一排标签永远等高、等圆，只有文本长度影响宽度。`UiScale` 只给「整个面板按可用空间缩放」的场景（服务器信息面板）用，同一次绘制传同一个值。
+- 唯一实现：`ui_tag::{HEIGHT, PADDING_X, RADIUS, FONT_SIZE, EColorMode, SColors, Resolve, MeasureWidth, FitRect, Draw, DrawInRect, DrawSwapInRect}`（`src/game/client/QmUi/UiTag.h/.cpp`）。高度 16、水平内边距 6、圆角 8、字号 `ui_token::font::SMALL`，全部是常量——同一排标签永远等高、等圆，只有文本长度影响宽度。`UiScale` 只给「整个面板按可用空间缩放」的场景（服务器信息面板）用，同一次绘制传同一个值。
+- 标签切换（tag swap）
+  - 定义：同一颗胶囊的状态词变化时，旧词上滚退场、新词从下方归位，胶囊宽度与底色随进度一起过渡；不是简单透明度淡入淡出。
+  - 唯一实现：`ui_tag::DrawSwapInRect` + `qm_text_swap`（`ui_token::motion::TEXT_SWAP`）；胶囊右缘钉在槽位右缘、宽度从旧词宽插值到新词宽、底色按进度混合，两者都在胶囊矩形内裁剪，父层透明度仍只乘一次 `ScaleControlAlpha`。资源卡片在下载完成/删除回迁时让「网络 ↔ 已下载」走这条过渡。
+  - 禁止的反面写法：状态词变化时直接 `DrawInRect` 换文字；用整颗胶囊的淡入淡出让旧状态直接消失；把新旧标签叠在槽位外面或不做胶囊裁剪导致越界；给过渡另写一套时长/曲线而不是复用 `qm_text_swap` + `TEXT_SWAP`。
 - **三种颜色来源，调用点不许自己写 fill**：
   1. `RANDOM_FIXED`：由标签文本哈希出**莫奈色板的下标**（`ui_token::tag::MONET_PALETTE`，12 色相 × 4 变体 = 48 色：罂粟红 / 赭橙 / 麦黄 / 橄榄 / 苔绿 / 灰绿 / 雾青 / 湖蓝 / 群青 / 紫罗兰 / 丁香紫 / 玫瑰粉，每个色相有浅灰 / 浅艳 / 深灰 / 深艳四档）。同一个词永远同一色，跨会话、跨机器稳定——「随机」只发生一次，之后由哈希钉死，所以不需要存颜色配置，也不会换会话变色（地图标签、用户自建标签）。**为什么是固定色板而不是 HSL 等距生成**：莫奈的关键在「低饱和 + 相近明度」，按色相均分会跑出高饱和青绿与紫红；48 色里每个色相的明度是**按感知亮度反解**的（两档 0.50 / 0.42），所以黄不会亮到发白、紫不会暗到发黑。**取色要打散**（`ui_tag::MonetPaletteIndex`）：数组按色相分组写，索引换算是「变体在外、色相在内」，相邻种子不会落在同一色相的深浅变体上。**索引不按添加顺序轮转**：顺序是玩家拖动排的，按位置取色会让一次拖动把整排颜色全换一遍。
   2. `FIXED`：调用点给语义色（本地 = 绿、网络 = 蓝灰），整颗胶囊用它。

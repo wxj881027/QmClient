@@ -128,6 +128,7 @@ namespace ui_widget
 		}
 		const CUIRect DrawRect = ResolveButtonDrawRect(Ctx, pId, Rect, Options.m_Enabled, State.m_Pressed, Options.m_SuppressGeometryAnimation);
 		const ColorRGBA Fill = pUi->ScaleControlAlpha(Style.m_Fill);
+		const ColorRGBA Border = pUi->ScaleControlAlpha(Style.m_Border);
 		// 图标按钮在表面这一层统一成正圆：不管调用点传的是方角、圆角还是自算半径，
 		// 形状只由「短边的一半」决定，避免同一个列表里一半圆一半方。
 		float ShapeRadius = Options.m_Radius;
@@ -139,12 +140,12 @@ namespace ui_widget
 		}
 		SRoundedSurfaceParams Surface;
 		Surface.m_Radius = ShapeRadius;
-		Surface.m_BorderWidth = Options.m_BorderWidth;
+		Surface.m_BorderWidth = Style.m_Border.a > 0.0f ? Options.m_BorderWidth : 0.0f;
 		Surface.m_Corners = ShapeCorners;
 		Surface.m_AlignToPixel = Options.m_AlignToPixel;
 		Surface.m_PixelSize = pUi->PixelSize();
 		Surface.m_CornerRadiusScale = Options.m_CornerRadiusScale;
-		DrawRoundedSurface(Ctx, DrawRect, Fill, pUi->ScaleControlAlpha(Style.m_Border), Surface);
+		DrawRoundedSurface(Ctx, DrawRect, Fill, Border, Surface);
 		return Fill;
 	}
 

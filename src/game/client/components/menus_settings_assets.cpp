@@ -36,10 +36,12 @@
 
 #include <generated/client_data.h>
 
+#include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmListCard.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
 #include <game/client/QmUi/QmPopconfirm.h>
 #include <game/client/QmUi/QmSlotReflow.h>
+#include <game/client/QmUi/QmTextSwap.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
@@ -214,28 +216,21 @@ namespace
 		bool m_HasLocalOnlyBadge = false;
 	};
 
+	// 卡片元数据只按稳定身份缓存：不带卡片宽度、状态词、已安装/失败标记。
+	// 滚动条让位改变列宽、下载/删除改变状态词时命中同一份文字元素，避免
+	// 换 key 后先退到 fallback 再重新水合造成文字闪烁。动态字段在命中时原地更新。
 	struct SSettingsAssetsCardCacheKey
 	{
 		std::string m_AssetId;
 		int m_Tab = -1;
 		uint64_t m_LocaleHash = 0;
 		int m_UiScale = 0;
-		int m_CardWidth = 0;
-		unsigned m_StatusHash = 0;
-		bool m_Installed = false;
-		bool m_DownloadFailed = false;
-		bool m_LocalOnly = false;
 
 		bool operator==(const SSettingsAssetsCardCacheKey &Other) const
 		{
 			return m_Tab == Other.m_Tab &&
 			       m_LocaleHash == Other.m_LocaleHash &&
 			       m_UiScale == Other.m_UiScale &&
-			       m_CardWidth == Other.m_CardWidth &&
-			       m_StatusHash == Other.m_StatusHash &&
-			       m_Installed == Other.m_Installed &&
-			       m_DownloadFailed == Other.m_DownloadFailed &&
-			       m_LocalOnly == Other.m_LocalOnly &&
 			       m_AssetId == Other.m_AssetId;
 		}
 	};
@@ -248,11 +243,6 @@ namespace
 			Hash ^= std::hash<int>{}(Key.m_Tab) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
 			Hash ^= std::hash<uint64_t>{}(Key.m_LocaleHash) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
 			Hash ^= std::hash<int>{}(Key.m_UiScale) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
-			Hash ^= std::hash<int>{}(Key.m_CardWidth) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
-			Hash ^= std::hash<unsigned>{}(Key.m_StatusHash) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
-			Hash ^= std::hash<bool>{}(Key.m_Installed) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
-			Hash ^= std::hash<bool>{}(Key.m_DownloadFailed) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
-			Hash ^= std::hash<bool>{}(Key.m_LocalOnly) + 0x9e3779b9 + (Hash << 6) + (Hash >> 2);
 			return Hash;
 		}
 	};
@@ -271,15 +261,26 @@ namespace
 		bool m_Ready = false;
 	};
 
-	// 卡片内容就绪淡入状态按页签、本地/工坊与资产 ID 归属：
-	// 不含卡片宽度、UI 缩放或预览缓存世代，拖宽窗口、滚动条溢出切换或
-	// 预览缓存失效时不会把已经出现过的内容重新从 0 淡入。
-	struct SAssetsCardRevealState
+	// 卡片视觉状态按页签与稳定卡片身份归属（工坊资源跨「网络卡片 → 本地卡片」
+	// 转换时共用同一身份）：不含卡片宽度、UI 缩放、预览缓存世代或本地/商店分区。
+	// 拖宽窗口、滚动条让位、下载完成或删除回迁时，图文不会从 0 重播淡入。
+	struct SAssetsCardVisualState
 	{
 		// 卡片文字首次真正绘制的时刻（time_get() 刻度，0=尚未绘制过）。
 		int64_t m_TextAppearStart = 0;
 		// 预览贴图首次可绘制时刻（time_get() 刻度，0=尚未出场）。
 		int64_t m_PreviewAppearStart = 0;
+		// 状态标签（网络 / 已下载 / 本地）切换轨道：旧词上滚、新词下进。
+		qm_text_swap::SState m_TagSwap;
+		bool m_TagPositive = false;
+		bool m_TagPositiveInitialized = false;
+		// 下载完成到本地重扫落地之间，商店卡片先留在原槽位，避免整卡消失一帧；
+		// 本地扫描合并出条目后释放，再由同身份卡片滑到本地位置。
+		bool m_PendingLocalPromotion = false;
+		// 删除本地条目后立即隐藏旧本地卡片，商店卡片以同身份接替回迁动画；
+		// 直到重扫真正从本地列表摘掉该条目才释放。
+		bool m_PendingLocalRemoval = false;
+		std::string m_PendingLocalName;
 	};
 
 	struct SSettingsAssetsCardMetadataRequest
@@ -357,7 +358,7 @@ namespace
 	};
 
 	static std::unordered_map<SSettingsAssetsCardCacheKey, SSettingsAssetsCardMetadataCacheEntry, SSettingsAssetsCardCacheKeyHash> gs_SettingsAssetsCardMetadataCache;
-	static std::unordered_map<std::string, SAssetsCardRevealState> gs_aSettingsAssetsCardRevealStates[NUMBER_OF_ASSETS_TABS][2];
+	static std::unordered_map<std::string, SAssetsCardVisualState> gs_aSettingsAssetsCardVisualStates[NUMBER_OF_ASSETS_TABS];
 	static int gs_SettingsAssetsCardMetadataCacheHits = 0;
 	static int gs_SettingsAssetsCardMetadataCacheMisses = 0;
 	static int gs_SettingsAssetsCardMetadataCacheEvictions = 0;
@@ -422,25 +423,20 @@ namespace
 		return round_to_int(std::isfinite(CardWidth) && CardWidth > 0.0f ? CardWidth : 1.0f);
 	}
 
-	static SSettingsAssetsCardCacheKey BuildAssetsCardCacheKey(const char *pAssetId, int Tab, float UiScale, float CardWidth, const char *pStatusLabel, bool Installed, bool DownloadFailed, bool LocalOnly)
+	static SSettingsAssetsCardCacheKey BuildAssetsCardCacheKey(const char *pAssetId, int Tab, float UiScale)
 	{
 		SSettingsAssetsCardCacheKey Key;
 		Key.m_AssetId = pAssetId != nullptr ? pAssetId : "";
 		Key.m_Tab = Tab;
 		Key.m_LocaleHash = AssetsCardLocaleHash();
 		Key.m_UiScale = AssetsUiScaleBucket(UiScale);
-		Key.m_CardWidth = AssetsCardWidthBucket(CardWidth);
-		Key.m_StatusHash = str_quickhash(pStatusLabel != nullptr ? pStatusLabel : "");
-		Key.m_Installed = Installed;
-		Key.m_DownloadFailed = DownloadFailed;
-		Key.m_LocalOnly = LocalOnly;
 		return Key;
 	}
 
-	static SAssetsCardRevealState &GetAssetsCardRevealState(const SResourcePreviewKey &PreviewKey, int Tab)
+	static SAssetsCardVisualState &GetAssetsCardVisualState(int Tab, const char *pCardKey)
 	{
 		const int SafeTab = std::clamp(Tab, static_cast<int>(ASSETS_TAB_ENTITIES), static_cast<int>(NUMBER_OF_ASSETS_TABS) - 1);
-		return gs_aSettingsAssetsCardRevealStates[SafeTab][PreviewKey.m_Workshop ? 1 : 0][PreviewKey.m_Id];
+		return gs_aSettingsAssetsCardVisualStates[SafeTab][pCardKey != nullptr ? pCardKey : ""];
 	}
 
 	static void ResetAssetsCardPreviewReveals(int Tab, std::optional<bool> Workshop, const char *pAssetId)
@@ -448,20 +444,22 @@ namespace
 		if(Tab < ASSETS_TAB_ENTITIES || Tab >= NUMBER_OF_ASSETS_TABS)
 			return;
 		const std::string AssetId = pAssetId != nullptr ? pAssetId : "";
-		for(int WorkshopIndex = 0; WorkshopIndex < 2; ++WorkshopIndex)
+		auto &States = gs_aSettingsAssetsCardVisualStates[Tab];
+		for(auto &Entry : States)
 		{
-			if(Workshop.has_value() && (WorkshopIndex == 1) != *Workshop)
-				continue;
-			auto &States = gs_aSettingsAssetsCardRevealStates[Tab][WorkshopIndex];
+			if(Workshop.has_value())
+			{
+				const bool IsWorkshopKey = Entry.first.rfind("w:", 0) == 0;
+				if(IsWorkshopKey != *Workshop)
+					continue;
+			}
 			if(pAssetId != nullptr)
 			{
-				const auto It = States.find(AssetId);
-				if(It != States.end())
-					It->second.m_PreviewAppearStart = 0;
-				continue;
+				const size_t Separator = Entry.first.find(':');
+				if(Separator == std::string::npos || Entry.first.compare(Separator + 1, std::string::npos, AssetId) != 0)
+					continue;
 			}
-			for(auto &Entry : States)
-				Entry.second.m_PreviewAppearStart = 0;
+			Entry.second.m_PreviewAppearStart = 0;
 		}
 	}
 
@@ -475,6 +473,28 @@ namespace
 		}
 		++gs_SettingsAssetsCardMetadataCacheHits;
 		return &It->second;
+	}
+
+	// 命中稳定身份后原地刷新动态字段：状态词/已安装标记不要触发换 key，
+	// 文字元素与容器原样保留，标签切换只走绘制过渡。
+	static SSettingsAssetsCardMetadataCacheEntry *SyncAssetsCardMetadata(const SSettingsAssetsCardCacheKey &Key, const char *pTitle, const char *pAuthor, const char *pStatusLabel, bool Installed, bool DownloadFailed, bool LocalOnly)
+	{
+		SSettingsAssetsCardMetadataCacheEntry *pEntry = FindAssetsCardMetadata(Key);
+		if(pEntry == nullptr)
+			return nullptr;
+		const char *pSafeTitle = pTitle != nullptr ? pTitle : "";
+		const char *pSafeAuthor = pAuthor != nullptr && pAuthor[0] != '\0' ? pAuthor : "--";
+		const char *pSafeStatus = pStatusLabel != nullptr ? pStatusLabel : "";
+		if(pEntry->m_Title != pSafeTitle)
+			pEntry->m_Title = pSafeTitle;
+		if(pEntry->m_Author != pSafeAuthor)
+			pEntry->m_Author = pSafeAuthor;
+		if(pEntry->m_StatusLabel != pSafeStatus)
+			pEntry->m_StatusLabel = pSafeStatus;
+		pEntry->m_Installed = Installed;
+		pEntry->m_DownloadFailed = DownloadFailed;
+		pEntry->m_LocalOnly = LocalOnly;
+		return pEntry;
 	}
 
 	static void TrimAssetsCardMetadataCacheForInsert(const SSettingsAssetsCardCacheKey &Key)
@@ -558,10 +578,10 @@ namespace
 	// Render=false 为预热通道：只创建元素并排队异步文本容器构建，不绘制任何
 	// 内容。滚动/壳帧期主绘制走 Fallback 直绘，预热让切换回 streamed 渲染时
 	// 容器已就绪，消除"加载完成/滚动结束瞬间文本区域空帧闪烁"。
-	static void RenderAssetsCardMetadataCached(const SSettingsAssetsCardShell &Shell, SSettingsAssetsCardMetadataCacheEntry *pMetadata, const std::function<void(const SSettingsAssetsCardShell &, SSettingsAssetsCardMetadataCacheEntry &, bool)> &RenderMetadata, bool Render)
+	static void RenderAssetsCardMetadataCached(const SSettingsAssetsCardShell &Shell, SSettingsAssetsCardMetadataCacheEntry *pMetadata, SAssetsCardVisualState &CardState, const char *pCardKey, const std::function<void(const SSettingsAssetsCardShell &, SSettingsAssetsCardMetadataCacheEntry &, SAssetsCardVisualState &, const char *, bool)> &RenderMetadata, bool Render)
 	{
 		if(pMetadata != nullptr)
-			RenderMetadata(Shell, *pMetadata, Render);
+			RenderMetadata(Shell, *pMetadata, CardState, pCardKey, Render);
 	}
 
 	// 卡片元数据字号不再写死：标题取页面大标题档（比正文大一档）、副标题（作者）
@@ -639,11 +659,14 @@ namespace
 		return ListArea;
 	}
 
-	static void InvalidateAssetsResourcePreviewScope(int Tab, IGraphics *pGraphics, std::optional<bool> Workshop = std::nullopt, const char *pId = nullptr)
+	static void InvalidateAssetsResourcePreviewScope(int Tab, IGraphics *pGraphics, std::optional<bool> Workshop = std::nullopt, const char *pId = nullptr, bool ResetReveal = true)
 	{
 		if(Tab < ASSETS_TAB_ENTITIES || Tab >= NUMBER_OF_ASSETS_TABS)
 			return;
-		ResetAssetsCardPreviewReveals(Tab, Workshop, pId);
+		// 下载/删除引起的本地失效不重置共享图文的出场时间戳：卡片要连续
+		// 从商店/本地身份接续，不能重播一次淡入。
+		if(ResetReveal)
+			ResetAssetsCardPreviewReveals(Tab, Workshop, pId);
 		char aType[64];
 		str_format(aType, sizeof(aType), "assets:%s", AssetsSettingsTabName(Tab));
 		uint64_t *pGenerations = &gs_aAssetsPreviewGenerations[Tab * 2 + (Workshop.value_or(false) ? 1 : 0)];
@@ -984,11 +1007,8 @@ namespace
 void CMenus::ClearSettingsAssetsCardMetadataCache()
 {
 	gs_SettingsAssetsCardMetadataCache.clear();
-	for(auto &aWorkshopStates : gs_aSettingsAssetsCardRevealStates)
-	{
-		for(auto &States : aWorkshopStates)
-			States.clear();
-	}
+	for(auto &States : gs_aSettingsAssetsCardVisualStates)
+		States.clear();
 	gs_SettingsAssetsCardMetadataRequests.clear();
 	gs_SettingsAssetsCardMetadataRequestKeys.clear();
 	gs_SettingsAssetsCardMetadataCacheHits = 0;
@@ -1747,6 +1767,42 @@ namespace
 				return &Asset;
 		}
 		return nullptr;
+	}
+
+	// 稳定卡片身份：同一工坊资产在「网络卡片」与安装后的「本地卡片」阶段共用
+	// 同一个 key，换位动画、图文出场时间戳和标签切换都沿这条身份接续；
+	// 非工坊本地资源单独用 l: 前缀，不与工坊 id 冲突。
+	static std::string BuildWorkshopAssetCardKey(const char *pId, const char *pName)
+	{
+		return std::string("w:") + (pId != nullptr && pId[0] != '\0' ? pId : (pName != nullptr ? pName : ""));
+	}
+
+	static std::string BuildWorkshopAssetCardKey(const SWorkshopHudAsset &Asset)
+	{
+		return BuildWorkshopAssetCardKey(Asset.m_Id.c_str(), Asset.m_Name.c_str());
+	}
+
+	static std::string BuildLocalAssetCardKey(int Tab, const char *pLocalName)
+	{
+		if(pLocalName == nullptr || pLocalName[0] == '\0')
+			return std::string("l:");
+		const int SafeTab = std::clamp(Tab, static_cast<int>(ASSETS_TAB_ENTITIES), static_cast<int>(NUMBER_OF_ASSETS_TABS) - 1);
+		if(const SWorkshopHudState *pWorkshopState = WorkshopStateByTab(SafeTab))
+		{
+			if(const SWorkshopHudAsset *pAsset = FindWorkshopAssetByLocalName(pWorkshopState, pLocalName))
+			{
+				// 已安装条目与正在删除/回迁的条目归属工坊身份；未安装的同名商店条目
+				// 仍是独立的网络资源卡，不与用户手放的本地文件抢同一 key。
+				if(pAsset->m_Installed)
+					return BuildWorkshopAssetCardKey(*pAsset);
+				const std::string WorkshopKey = BuildWorkshopAssetCardKey(*pAsset);
+				const auto StateIt = gs_aSettingsAssetsCardVisualStates[SafeTab].find(WorkshopKey);
+				if(StateIt != gs_aSettingsAssetsCardVisualStates[SafeTab].end() &&
+					(StateIt->second.m_PendingLocalRemoval || StateIt->second.m_PendingLocalPromotion))
+					return WorkshopKey;
+			}
+		}
+		return std::string("l:") + pLocalName;
 	}
 
 	static int PersistedLocalAssetAuthorTabByCategoryId(const char *pCategoryId)
@@ -3842,13 +3898,10 @@ void CMenus::ClearSettingsAssetPreviewResources()
 {
 	// 复用硬失效释放本地及共享资源；此时图形接口仍存活，不做等待。
 	InvalidateSettingsAssetResourcePlan();
-	for(auto &aWorkshopStates : gs_aSettingsAssetsCardRevealStates)
+	for(auto &States : gs_aSettingsAssetsCardVisualStates)
 	{
-		for(auto &States : aWorkshopStates)
-		{
-			for(auto &Entry : States)
-				Entry.second.m_PreviewAppearStart = 0;
-		}
+		for(auto &Entry : States)
+			Entry.second.m_PreviewAppearStart = 0;
 	}
 	for(int Tab = ASSETS_TAB_ENTITIES; Tab < NUMBER_OF_ASSETS_TABS; ++Tab)
 	{
@@ -4258,6 +4311,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	MainView = Page.m_UnreservedScrollViewport;
 
 	const IUiContext AssetsSearchCtx = SettingsUiContext("settings_assets_search", ContentMetrics.m_UiScale);
+	const IUiContext AssetsCardCtx = SettingsUiContext("settings_assets_cards", ContentMetrics.m_UiScale);
 	static bool s_AssetsTransitionInitialized = false;
 	static int s_PrevAssetsTab = ASSETS_TAB_ENTITIES;
 	static int s_AssetsTabSwitchFirstFrame = 0;
@@ -4761,8 +4815,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	// 标记 1 表示整表重载，标记 2 表示实体层层级同步。同帧请求可以同时生效。
 	static std::array<int, NUMBER_OF_ASSETS_TABS> s_aPendingLocalListRefresh{};
 	auto QueueLocalListRefresh = [](int Tab, int Kind) {
-		if(s_aPendingLocalListRefresh[Tab] == 0)
-			++s_AssetsListEntryRestartSeq;
+		// 下载/删除等成员变化走同身份卡片换位与新增卡片的内容入场，
+		// 不再重放整列淡入；整列入场只留给子页签切换。
 		s_aPendingLocalListRefresh[Tab] |= Kind;
 	};
 	auto FlushPendingLocalListRefresh = [&](int Tab) {
@@ -4789,6 +4843,25 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		gs_NextAssetWarmupTab = Tab;
 	};
 	FlushPendingLocalListRefresh(s_CurCustomTab);
+
+	auto LocalAssetListContainsName = [&](int Tab, const char *pName) -> bool {
+		if(pName == nullptr || pName[0] == '\0')
+			return false;
+		bool Found = false;
+		VisitOwnedSettingsAssetList(Tab, [&](auto &Items) {
+			if(Found)
+				return;
+			for(const auto &Item : Items)
+			{
+				if(str_comp(Item.m_aName, pName) == 0)
+				{
+					Found = true;
+					break;
+				}
+			}
+		});
+		return Found;
+	};
 
 	if(gs_aInitCustomList[s_CurCustomTab])
 	{
@@ -5316,11 +5389,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		ui_tag::DrawInRect(Ui(), BadgeRect, pLabel, ui_tag::EColorMode::FIXED, FillColor);
 	};
 
-	auto RenderAssetStatusTag = [&](const CUIRect &TagRect, const char *pLabel, bool Positive) {
-		ui_tag::DrawInRect(Ui(), TagRect, pLabel != nullptr && pLabel[0] != '\0' ? pLabel : "--", ui_tag::EColorMode::FIXED,
-			Positive ? AssetsCardStatusReadyColor : AssetsCardStatusNetworkColor);
-	};
-
 	auto ComputePreviewDrawRect = [&](const CUIRect &TextureRect, float ContentWidth, float ContentHeight) {
 		const float SafeContentWidth = std::max(ContentWidth, 1.0f);
 		const float SafeContentHeight = std::max(ContentHeight, 1.0f);
@@ -5520,12 +5588,12 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	// 预览贴图就绪淡入：返回 0..1 的内容出场系数（不含外层显隐）。
 	// 时间戳挂在稳定身份上而不是按宽度分桶的预览缓存：拖宽窗口、滚动条让位
 	// 或缓存重建时不会把已经出现过的贴图重新从 0 淡入。关动效直接就位。
-	auto ResolveAssetsCardPreviewFade = [&](const SResourcePreviewKey *pPreviewKey) -> float {
-		if(pPreviewKey == nullptr || g_Config.m_QmUiMotionLevel <= 0)
+	auto ResolveAssetsCardPreviewFade = [&](const char *pCardKey) -> float {
+		if(pCardKey == nullptr || pCardKey[0] == '\0' || g_Config.m_QmUiMotionLevel <= 0)
 			return 1.0f;
 		const float AppearDuration = g_Config.m_QmUiMotionLevel == 1 ? ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED.m_DurationSec : ui_token::motion::ASSETS_CARD_APPEAR_FADE.m_DurationSec;
 		const int64_t Now = time_get();
-		int64_t &AppearStart = GetAssetsCardRevealState(*pPreviewKey, s_CurCustomTab).m_PreviewAppearStart;
+		int64_t &AppearStart = GetAssetsCardVisualState(s_CurCustomTab, pCardKey).m_PreviewAppearStart;
 		if(AppearStart == 0)
 			AppearStart = Now;
 		const float AppearElapsed = static_cast<float>(Now - AppearStart) / static_cast<float>(std::max<int64_t>(1, time_freq()));
@@ -5566,7 +5634,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		DrawRoundedSurface(Ui(), LoadingRect, PlaceholderColor, ColorRGBA(), 6.0f);
 	};
 
-	auto RenderAssetsCardPreview = [&](const SSettingsAssetsCardShell &Shell, const SSettingsAssetsCardPreviewState &PreviewState, bool WorkshopCard, bool RenderPreview, const SResourcePreviewKey *pPreviewKey) {
+	auto RenderAssetsCardPreview = [&](const SSettingsAssetsCardShell &Shell, const SSettingsAssetsCardPreviewState &PreviewState, bool WorkshopCard, bool RenderPreview, const char *pCardKey) {
 		CUIRect PreviewFrameRect = DrawPreviewFrame(Shell.m_TextureRect);
 		if(PreviewState.m_DrawFolderIcon)
 		{
@@ -5590,7 +5658,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			const float ParentAlpha = std::clamp(Ui()->ControlAlphaScale(), 0.0f, 1.0f);
 			if(ParentAlpha <= 0.0001f)
 				return;
-			const float ContentFade = ResolveAssetsCardPreviewFade(pPreviewKey);
+			const float ContentFade = ResolveAssetsCardPreviewFade(pCardKey);
 			// 列表入场与内容出场取较小值，避免两条 ease-out 相乘把淡入拖成 ease²；
 			// 占位底按同一差值退场，贴图淡入期间不会先空出一块。
 			const float AppearFade = std::min(ParentAlpha, ContentFade);
@@ -5637,14 +5705,14 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	// 入场期看起来就是闪烁。两条路径共用稳定身份上的同一盖章时刻，切换路径时
 	// 透明度连续。返回叠在当前父层显隐上的附加系数，使最终透明度取父层与文字
 	// 出场的较小值，而不是两层 ease-out 相乘。只在文字真正绘制时盖章；关动效直接就位。
-	auto ResolveAssetsCardTextFadeScale = [&](const SResourcePreviewKey &PreviewKey, bool TextWillRender) -> float {
+	auto ResolveAssetsCardTextFadeScale = [&](const char *pCardKey, bool TextWillRender) -> float {
 		const int MotionLevel = g_Config.m_QmUiMotionLevel;
-		if(MotionLevel <= 0 || !TextWillRender)
+		if(MotionLevel <= 0 || !TextWillRender || pCardKey == nullptr || pCardKey[0] == '\0')
 			return 1.0f;
 		const float ParentAlpha = std::clamp(Ui()->ControlAlphaScale(), 0.0f, 1.0f);
 		if(ParentAlpha <= 0.0001f)
 			return 1.0f;
-		SAssetsCardRevealState &State = GetAssetsCardRevealState(PreviewKey, s_CurCustomTab);
+		SAssetsCardVisualState &State = GetAssetsCardVisualState(s_CurCustomTab, pCardKey);
 		const int64_t Now = time_get();
 		if(State.m_TextAppearStart == 0)
 			State.m_TextAppearStart = Now;
@@ -5653,7 +5721,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		return std::clamp(std::min(ParentAlpha, ContentFade) / ParentAlpha, 0.0f, 1.0f);
 	};
 
-	auto RenderAssetsCardMetadata = [&](const SSettingsAssetsCardShell &Shell, SSettingsAssetsCardMetadataCacheEntry &Metadata, bool Render) {
+	auto RenderAssetsCardMetadata = [&](const SSettingsAssetsCardShell &Shell, SSettingsAssetsCardMetadataCacheEntry &Metadata, SAssetsCardVisualState &CardState, const char *pCardKey, bool Render) {
 		// 元素创建/容器预热在预热通道也要执行；状态标签与徽章只随可见通道绘制。
 		if(Metadata.m_pTitleElement == nullptr)
 			Metadata.m_pTitleElement = std::make_unique<CUIElement>();
@@ -5686,7 +5754,20 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		if(!Render)
 			return;
 		if(Shell.m_HasStatusTag)
-			RenderAssetStatusTag(Shell.m_StatusTagRect, Metadata.m_StatusLabel.c_str(), Metadata.m_Installed || Metadata.m_LocalOnly);
+		{
+			// 状态词切换（网络→已下载/本地）走竖向上滚、新词下进的胶囊过渡，
+			// 宽度与底色随进度一起变化，不再做整块透明度淡入淡出。
+			const bool Positive = Metadata.m_Installed || Metadata.m_LocalOnly;
+			const bool FromPositive = CardState.m_TagPositiveInitialized ? CardState.m_TagPositive : Positive;
+			const uint64_t TagContentId = static_cast<uint64_t>(str_quickhash(Metadata.m_StatusLabel.c_str())) + 1;
+			const uint64_t TagNodeKey = BuildUiAnimNodeKey(AssetsCardCtx.m_ScopeHash ^ 0x54414753ULL, static_cast<uint64_t>(str_quickhash(pCardKey)));
+			const qm_text_swap::SBinding TagBinding = qm_text_swap::Resolve(AssetsCardCtx, CardState.m_TagSwap, TagNodeKey, TagContentId, Metadata.m_StatusLabel.c_str());
+			CardState.m_TagPositive = Positive;
+			CardState.m_TagPositiveInitialized = true;
+			const ColorRGBA FromColor = FromPositive ? AssetsCardStatusReadyColor : AssetsCardStatusNetworkColor;
+			const ColorRGBA ToColor = Positive ? AssetsCardStatusReadyColor : AssetsCardStatusNetworkColor;
+			ui_tag::DrawSwapInRect(Ui(), Shell.m_StatusTagRect, TagBinding, ui_tag::EColorMode::FIXED, FromColor, ToColor);
+		}
 		if(Shell.m_HasLocalOnlyBadge)
 			RenderCardBadge(Shell.m_LocalOnlyBadgeRect, Localize("Local-only"), ColorRGBA(0.46f, 0.41f, 0.20f, 0.88f), 7.5f);
 		if(Metadata.m_DownloadFailed)
@@ -6182,10 +6263,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		CSettingsResourcePreviewScheduler LocalPreviewPipelineScheduler;
 		LocalPreviewPipelineScheduler.BeginFrame(AssetsPreviewArtifactTokensThisFrame, LocalColumns, AssetsScrollPressure ? 0 : AdaptiveBudget.m_BackgroundTokens, AssetsTextureUploadTokensThisFrame);
 		LocalPreviewPipelineScheduler.SetShellOnlyFrame(AssetsShellOnlyFrame);
-		// 以 DoStart 后的实际行区宽度为准，和 DoNextItem 得到的 CardRect.w 同源；
-		// 溢出并出现滚动条时行区已经让位，不能再用 ClipRect().w 估算，否则
-		// 预取和绘制会落到两个不同的预览 key，卡片会永久停在加载态。
-		const float LocalCardWidth = std::max(1.0f, s_ListBox.RowAreaWidth() / (float)LocalColumns - Margin);
+		// 预览 key 的列宽按最终让位宽度算（与滚动条是否出现、让位动画进度无关），
+		// 这样滚动条收放或动画中间帧都不会不停换 key、重复发起预览任务。
+		const float LocalCardWidth = std::max(1.0f, StableCustomList.w / (float)LocalColumns - Margin);
 		auto PrepareAssetsLocalVisibleContentBudgeted = [&]() {
 			const bool ShowLocalOnlyBadge = pCurrentCategory != nullptr && pCurrentCategory->m_LocalOnlyBadge && !pCurrentCategory->m_WorkshopEnabled;
 			for(int VisibleIndex = LocalVisibleRange.m_FirstItem; VisibleIndex < LocalVisibleRange.m_EndItem; ++VisibleIndex)
@@ -6196,7 +6276,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				const char *pLocalStatusLabel = ResolveLocalAssetStatusLabel(pItem, ShowLocalOnlyBadge);
 				// 空白材质没有作者行，把副标题位置用来提示它是「隐藏该类素材」的效果。
 				const char *pAuthorLabel = pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : (IsBlankAssetName(pItem->m_aName) ? Localize("Blank: hides this asset") : "--");
-				const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(pItem->m_aName, s_CurCustomTab, Graphics()->ScreenHiDPIScale(), LocalCardWidth, pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
+				const std::string CardKey = BuildLocalAssetCardKey(s_CurCustomTab, pItem->m_aName);
+				const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
 				if(FindAssetsCardMetadata(CardCacheKey) == nullptr)
 					RequestAssetsCardMetadataHydration(CardCacheKey, AssetCardDisplayName(pItem), pAuthorLabel, pLocalStatusLabel, true, false, ShowLocalOnlyBadge, LocalCardHydrationScheduler, LocalPreviewPipelineScheduler, LocalResourcePreviewTelemetry, true);
 				if(AssetsContentWarmupBlocked)
@@ -6240,8 +6321,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			ItemRect.Margin(Margin / 2, &ItemRect);
 			if(!Item.m_Visible)
 				continue;
+			const std::string CardKey = BuildLocalAssetCardKey(s_CurCustomTab, pItem->m_aName);
 			// 槽位变了就滑过去：删除后后面整列上移，下载完成后新卡插进来其余让位。
-			const vec2 SlotReflowOffset = s_LocalCardReflow.Track(pItem->m_aName, (int)i, StableCustomList.w / (float)LocalColumns, LocalRowHeight);
+			const vec2 SlotReflowOffset = s_LocalCardReflow.Track(CardKey.c_str(), (int)i, StableCustomList.w / (float)LocalColumns, LocalRowHeight);
 			ItemRect.x += SlotReflowOffset.x;
 			ItemRect.y += SlotReflowOffset.y;
 			auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -6257,15 +6339,16 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, HasDeleteButton, pLocalStatusLabel, ShowLocalOnlyBadge, ShowAuthorRow);
 			RenderAssetsCardShell(Shell);
 			const bool CombinedVisible = i >= (size_t)LocalVisibleRange.m_FirstItem && i < (size_t)LocalVisibleRange.m_EndItem;
-			const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(pItem->m_aName, s_CurCustomTab, Graphics()->ScreenHiDPIScale(), CardRect.w, pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
-			const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
+			const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
+			const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), LocalCardWidth);
 			SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
-			SSettingsAssetsCardMetadataCacheEntry *pMetadata = FindAssetsCardMetadata(CardCacheKey);
+			SSettingsAssetsCardMetadataCacheEntry *pMetadata = SyncAssetsCardMetadata(CardCacheKey, AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
 			// 文字在「就绪」后淡入：fallback/streamed 两条路径共用同一透明度，避免
 			// 水合逐帧到达时整块跳出、路径切换时闪烁（见 ResolveAssetsCardTextFadeScale）。
+			SAssetsCardVisualState &CardState = GetAssetsCardVisualState(s_CurCustomTab, CardKey.c_str());
 			std::optional<CUiScopedControlAlphaScale> TextFadeScope;
 			const bool CardTextWillRender = pMetadata != nullptr || AssetsRenderCardMetadataFallback;
-			const float TextFadeScale = ResolveAssetsCardTextFadeScale(PreviewKey, CardTextWillRender);
+			const float TextFadeScale = ResolveAssetsCardTextFadeScale(CardKey.c_str(), CardTextWillRender);
 			if(TextFadeScale < 0.999f)
 				TextFadeScope.emplace(Ui(), TextFadeScale);
 			if(pMetadata != nullptr)
@@ -6274,11 +6357,11 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				// 切回 streamed 渲染时容器已就绪，文本区域不再空帧闪烁。
 				if(AssetsContentWarmupBlocked)
 				{
-					RenderAssetsCardMetadataCached(Shell, pMetadata, RenderAssetsCardMetadata, false);
+					RenderAssetsCardMetadataCached(Shell, pMetadata, CardState, CardKey.c_str(), RenderAssetsCardMetadata, false);
 					RenderAssetsCardMetadataFallback(Ui(), Shell, pMetadata->m_Title.c_str(), pMetadata->m_Author.c_str(), pMetadata->m_StatusLabel.c_str(), pMetadata->m_Installed || pMetadata->m_LocalOnly, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
 				}
 				else
-					RenderAssetsCardMetadataCached(Shell, pMetadata, RenderAssetsCardMetadata, true);
+					RenderAssetsCardMetadataCached(Shell, pMetadata, CardState, CardKey.c_str(), RenderAssetsCardMetadata, true);
 			}
 			else if(AssetsRenderCardMetadataFallback)
 				RenderAssetsCardMetadataFallback(Ui(), Shell, AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, true, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
@@ -6352,7 +6435,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			}
 			else
 			{
-				RenderAssetsCardPreview(Shell, PreviewState, false, LocalCardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady), &PreviewKey);
+				RenderAssetsCardPreview(Shell, PreviewState, false, LocalCardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady), CardKey.c_str());
 				if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady)
 				{
 					if(IsEntityBgVideoAsset(pItem->m_aName))
@@ -6516,8 +6599,15 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			const SWorkshopHudAsset *pWorkshopAsset = FindWorkshopAssetByLocalName(WorkshopStateByTab(s_CurCustomTab), s_aPendingDeleteName);
 			if(DeleteLocalAssetByTab(Storage(), s_CurCustomTab, s_aPendingDeleteName, pWorkshopAsset != nullptr ? pWorkshopAsset->m_InstallPath.c_str() : nullptr))
 			{
-				InvalidateAssetsResourcePreviewScope(s_CurCustomTab, Graphics(), false, s_aPendingDeleteName);
+				InvalidateAssetsResourcePreviewScope(s_CurCustomTab, Graphics(), false, s_aPendingDeleteName, false);
 				CancelLocalAssetPreview(s_CurCustomTab, s_aPendingDeleteName);
+				// 删除后旧本地卡片立即退出，同身份商店卡片若存在就从旧位置滑回商店区；
+				// 重扫落地前不再画旧条目，也不会重复出现两张卡。
+				const std::string DeletedCardKey = BuildLocalAssetCardKey(s_CurCustomTab, s_aPendingDeleteName);
+				SAssetsCardVisualState &DeletedState = GetAssetsCardVisualState(s_CurCustomTab, DeletedCardKey.c_str());
+				DeletedState.m_PendingLocalRemoval = true;
+				DeletedState.m_PendingLocalPromotion = false;
+				DeletedState.m_PendingLocalName = s_aPendingDeleteName;
 				char aToastText[IO_MAX_PATH_LENGTH + 64];
 				str_format(aToastText, sizeof(aToastText), Localize("Deleted \"%s\""), s_aPendingDeleteName);
 				qm_ui::Toast(EQmToastKind::SUCCESS, aToastText);
@@ -6531,7 +6621,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						if(str_comp(Asset.m_LocalName.c_str(), s_aPendingDeleteName) == 0)
 						{
 							Asset.m_Installed = false;
-							ResetAssetsCardPreviewReveals(s_CurCustomTab, true, Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str());
 							break;
 						}
 					}
@@ -7015,6 +7104,12 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				if(DownloadOk)
 				{
 					Asset.m_Installed = true;
+					// 本地重扫异步落地：先让同身份商店卡片留在原处（状态词立刻切到已下载），
+					// 本地卡片合并出来后再按同一身份滑到本地位置，避免整卡消失重闪。
+					SAssetsCardVisualState &CardState = GetAssetsCardVisualState(s_CurCustomTab, BuildWorkshopAssetCardKey(Asset).c_str());
+					CardState.m_PendingLocalPromotion = true;
+					CardState.m_PendingLocalRemoval = false;
+					CardState.m_PendingLocalName = Asset.m_LocalName;
 					PersistLocalAssetAuthorForWorkshopAsset(s_CurCustomTab, Asset, Storage());
 					FlushPersistedLocalAssetAuthorsIfDirty(Storage(), s_CurCustomTab);
 					RefreshLocalList = true;
@@ -7328,13 +7423,39 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 		CUIRect WorkshopListArea = WorkshopHudView;
 		WorkshopListArea.HSplitTop(4.0f, nullptr, &WorkshopListArea);
+		auto &CardVisualStates = gs_aSettingsAssetsCardVisualStates[std::clamp(s_CurCustomTab, (int)ASSETS_TAB_ENTITIES, (int)NUMBER_OF_ASSETS_TABS - 1)];
+		for(auto &Entry : CardVisualStates)
+		{
+			SAssetsCardVisualState &State = Entry.second;
+			if(!State.m_PendingLocalPromotion && !State.m_PendingLocalRemoval)
+				continue;
+			const bool LocalPresent = LocalAssetListContainsName(s_CurCustomTab, State.m_PendingLocalName.c_str());
+			// 本地重扫已经合并出条目：商店侧过渡卡片退出，同身份本地卡片接手位置。
+			if(State.m_PendingLocalPromotion && LocalPresent)
+			{
+				State.m_PendingLocalPromotion = false;
+				State.m_PendingLocalName.clear();
+			}
+			// 重扫已经摘掉已删除条目：移除旧本地卡片的隐藏标记。
+			if(State.m_PendingLocalRemoval && !LocalPresent)
+			{
+				State.m_PendingLocalRemoval = false;
+				State.m_PendingLocalName.clear();
+			}
+		}
 		const size_t LocalAssetTotalCount = SearchListSize;
 		std::vector<size_t> vVisibleLocalAssetIndices;
 		vVisibleLocalAssetIndices.reserve(LocalAssetTotalCount);
 		for(size_t LocalIndex = 0; LocalIndex < LocalAssetTotalCount; ++LocalIndex)
 		{
-			if(GetCustomItem(s_CurCustomTab, LocalIndex) != nullptr)
-				vVisibleLocalAssetIndices.push_back(LocalIndex);
+			const SCustomItem *pItem = GetCustomItem(s_CurCustomTab, LocalIndex);
+			if(pItem == nullptr)
+				continue;
+			const std::string CardKey = BuildLocalAssetCardKey(s_CurCustomTab, pItem->m_aName);
+			const auto StateIt = CardVisualStates.find(CardKey);
+			if(StateIt != CardVisualStates.end() && StateIt->second.m_PendingLocalRemoval)
+				continue;
+			vVisibleLocalAssetIndices.push_back(LocalIndex);
 		}
 		const size_t LocalAssetCount = vVisibleLocalAssetIndices.size();
 
@@ -7357,7 +7478,12 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		for(size_t AssetIndex = 0; AssetIndex < AssetCount; ++AssetIndex)
 		{
 			const SWorkshopHudAsset &Asset = WorkshopState.m_vAssets[AssetIndex];
-			if(Asset.m_Installed)
+			const std::string CardKey = BuildWorkshopAssetCardKey(Asset);
+			const auto StateIt = CardVisualStates.find(CardKey);
+			const bool PendingPromotion = StateIt != CardVisualStates.end() && StateIt->second.m_PendingLocalPromotion;
+			// 已安装但本地重扫尚未落地：商店卡片留到本地卡片可选时再让位，
+			// 避免下载完成的瞬间整张卡消失一帧。
+			if(Asset.m_Installed && !PendingPromotion)
 				continue;
 			if(!m_ShowWorkshopAssets)
 				continue;
@@ -7435,6 +7561,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				const double ReflowNow = time_get();
 				const float ReflowDt = s_CombinedReflowLastSec > 0.0 ? (float)((ReflowNow - s_CombinedReflowLastSec) / time_freq()) : 0.0f;
 				s_CombinedReflowLastSec = ReflowNow;
+				// 下载/删除会让卡片跨「本地/商店」分区换槽（可能跨好几行）：
+				// 用可视高度作夹取半径，保留方向与连续滑动，不直接瞬移或飞成一条长线。
+				s_CombinedCardReflow.SetMaxOffsetPixels(std::max(WorkshopRowHeight, WorkshopHudView.h));
 				s_CombinedCardReflow.BeginFrame(ReflowDt, Columns, g_Config.m_QmUiMotionLevel == 0 || AssetsTabSwitchCooldownActive);
 			}
 
@@ -7571,8 +7700,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			PreviewPipelineScheduler.BeginFrame(AssetsPreviewArtifactTokensThisFrame, Columns, AssetsScrollPressure ? 0 : AdaptiveBudget.m_BackgroundTokens, AssetsTextureUploadTokensThisFrame);
 			PreviewPipelineScheduler.SetShellOnlyFrame(AssetsShellOnlyFrame);
 			SSettingsAssetsCardHydrationScheduler CardHydrationScheduler = BeginAssetsCardHydrationFrame(AssetsShellOnlyFrame, AssetsTabSwitchCooldownActive, WorkshopVisibleRange.m_RenderedItems, AssetsMetadataLayoutTokensThisFrame, AssetsPreviewArtifactTokensThisFrame);
-			// 与 DoNextItem 的实际卡片宽度同源，保证预取/元数据/绘制使用同一 key。
-			const float WorkshopCardWidth = std::max(1.0f, s_WorkshopAssetsListBox.RowAreaWidth() / (float)Columns - Margin);
+			// 列宽取「稳定让位后」的格子宽，不跟随滚动条让位动画的中间帧：
+			// 预取与绘制共用同一预览 key，动画过程不会反复触发解码/上传。
+			const float WorkshopCardWidth = std::max(1.0f, StableWorkshopListArea.w / (float)Columns - Margin);
 			auto PrepareAssetsVisibleContentBudgeted = [&]() {
 				CPerfTimer ThumbSchedulingTimer;
 				VisiblePreflight.m_State = EAssetsVisiblePreflightState::PLANNING;
@@ -7598,7 +7728,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 							{
 								const bool ShowLocalOnlyBadge = pCategory->m_LocalOnlyBadge && !pCategory->m_WorkshopEnabled;
 								const char *pLocalStatusLabel = ResolveLocalAssetStatusLabel(pLocalItem, ShowLocalOnlyBadge);
-								const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(pLocalItem->m_aName, s_CurCustomTab, Graphics()->ScreenHiDPIScale(), WorkshopCardWidth, pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
+								const std::string CardKey = BuildLocalAssetCardKey(s_CurCustomTab, pLocalItem->m_aName);
+								const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
 								if(FindAssetsCardMetadata(CardCacheKey) == nullptr)
 									RequestAssetsCardMetadataHydration(CardCacheKey, AssetCardDisplayName(pLocalItem), pLocalItem->m_aAuthor[0] != '\0' ? pLocalItem->m_aAuthor : "--", pLocalStatusLabel, true, false, ShowLocalOnlyBadge, CardHydrationScheduler, PreviewPipelineScheduler, ResourcePreviewTelemetry, true);
 							}
@@ -7649,7 +7780,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					SWorkshopHudAsset &Asset = WorkshopState.m_vAssets[vVisibleDownloadableAssetIndices[DownloadableIndex]];
 					const bool Visible = CombinedVisibleAdmission.IsCombinedVisible(CombinedIndex);
 					const char *pWorkshopStatusLabel = Localize(Asset.m_Installed ? "Downloaded" : "Network");
-					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale(), WorkshopCardWidth, pWorkshopStatusLabel, Asset.m_Installed, Asset.m_DownloadFailed, false);
+					const std::string CardKey = BuildWorkshopAssetCardKey(Asset);
+					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
 					if(FindAssetsCardMetadata(CardCacheKey) == nullptr)
 						RequestAssetsCardMetadataHydration(CardCacheKey, Asset.m_Name.c_str(), Asset.m_Author.empty() ? "--" : Asset.m_Author.c_str(), pWorkshopStatusLabel, Asset.m_Installed, Asset.m_DownloadFailed, false, CardHydrationScheduler, PreviewPipelineScheduler, ResourcePreviewTelemetry, Visible);
 					if(Visible)
@@ -7719,8 +7851,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					ItemRect.Margin(Margin / 2, &ItemRect);
 					if(!Item.m_Visible)
 						continue;
+					const std::string CardKey = BuildLocalAssetCardKey(s_CurCustomTab, pItem->m_aName);
 					// 槽位变了就滑过去：新下载的卡片插进来、删除后整列让位。
-					const vec2 SlotReflowOffset = s_CombinedCardReflow.Track(pItem->m_aName, (int)ListIndex, StableWorkshopListArea.w / (float)Columns, WorkshopRowHeight);
+					const vec2 SlotReflowOffset = s_CombinedCardReflow.Track(CardKey.c_str(), (int)ListIndex, StableWorkshopListArea.w / (float)Columns, WorkshopRowHeight);
 					ItemRect.x += SlotReflowOffset.x;
 					ItemRect.y += SlotReflowOffset.y;
 					auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -7736,15 +7869,16 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, HasDeleteButton, pLocalStatusLabel, ShowLocalOnlyBadge, ShowAuthorRow);
 					RenderAssetsCardShell(Shell);
 					const bool CombinedVisible = CombinedVisibleAdmission.IsCombinedVisible((int)ListIndex);
-					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(pItem->m_aName, s_CurCustomTab, Graphics()->ScreenHiDPIScale(), CardRect.w, pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
-					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), CardRect.w);
+					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
+					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(pItem->m_aName, s_CurCustomTab, false, Graphics()->ScreenHiDPIScale(), WorkshopCardWidth);
 					SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
-					SSettingsAssetsCardMetadataCacheEntry *pMetadata = FindAssetsCardMetadata(CardCacheKey);
+					SSettingsAssetsCardMetadataCacheEntry *pMetadata = SyncAssetsCardMetadata(CardCacheKey, AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, true, false, ShowLocalOnlyBadge);
 					// 文字在「就绪」后淡入：fallback/streamed 两条路径共用同一透明度，避免
 					// 水合逐帧到达时整块跳出、路径切换时闪烁（见 ResolveAssetsCardTextFadeScale）。
+					SAssetsCardVisualState &CardState = GetAssetsCardVisualState(s_CurCustomTab, CardKey.c_str());
 					std::optional<CUiScopedControlAlphaScale> TextFadeScope;
 					const bool CardTextWillRender = pMetadata != nullptr || AssetsRenderCardMetadataFallback;
-					const float TextFadeScale = ResolveAssetsCardTextFadeScale(PreviewKey, CardTextWillRender);
+					const float TextFadeScale = ResolveAssetsCardTextFadeScale(CardKey.c_str(), CardTextWillRender);
 					if(TextFadeScale < 0.999f)
 						TextFadeScope.emplace(Ui(), TextFadeScale);
 					if(pMetadata != nullptr)
@@ -7753,11 +7887,11 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						// 切回 streamed 渲染时容器已就绪，文本区域不再空帧闪烁。
 						if(AssetsContentWarmupBlocked)
 						{
-							RenderAssetsCardMetadataCached(Shell, pMetadata, RenderAssetsCardMetadata, false);
+							RenderAssetsCardMetadataCached(Shell, pMetadata, CardState, CardKey.c_str(), RenderAssetsCardMetadata, false);
 							RenderAssetsCardMetadataFallback(Ui(), Shell, pMetadata->m_Title.c_str(), pMetadata->m_Author.c_str(), pMetadata->m_StatusLabel.c_str(), pMetadata->m_Installed || pMetadata->m_LocalOnly, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
 						}
 						else
-							RenderAssetsCardMetadataCached(Shell, pMetadata, RenderAssetsCardMetadata, true);
+							RenderAssetsCardMetadataCached(Shell, pMetadata, CardState, CardKey.c_str(), RenderAssetsCardMetadata, true);
 					}
 					else if(AssetsRenderCardMetadataFallback)
 						RenderAssetsCardMetadataFallback(Ui(), Shell, AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, true, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
@@ -7859,7 +7993,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 					else
 					{
-						RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady, PreviewState.m_EntityBgHeavyPreviewDeferred), &PreviewKey);
+						RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady, PreviewState.m_EntityBgHeavyPreviewDeferred), CardKey.c_str());
 						if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !PreviewReady && !PreviewState.m_DrawFolderIcon)
 						{
 							if(IsEntityBgVideoAsset(pItem->m_aName))
@@ -7901,8 +8035,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					ItemRect.Margin(Margin / 2, &ItemRect);
 					if(!Item.m_Visible)
 						continue;
+					const std::string CardKey = BuildWorkshopAssetCardKey(Asset);
 					// 商店卡片同样按槽位让位：本地列表多一张，整排往下滑一格。
-					const vec2 SlotReflowOffset = s_CombinedCardReflow.Track(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), (int)ListIndex, StableWorkshopListArea.w / (float)Columns, WorkshopRowHeight);
+					const vec2 SlotReflowOffset = s_CombinedCardReflow.Track(CardKey.c_str(), (int)ListIndex, StableWorkshopListArea.w / (float)Columns, WorkshopRowHeight);
 					ItemRect.x += SlotReflowOffset.x;
 					ItemRect.y += SlotReflowOffset.y;
 					auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -7920,15 +8055,17 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const char *pWorkshopStatusLabel = Localize(Asset.m_Installed ? "Downloaded" : "Network");
 					const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, true, pWorkshopStatusLabel, false, ShowAuthorRow);
 					RenderAssetsCardShell(Shell);
-					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale(), CardRect.w, pWorkshopStatusLabel, Asset.m_Installed, Asset.m_DownloadFailed, false);
-					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, true, Graphics()->ScreenHiDPIScale(), CardRect.w);
+					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
+					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, true, Graphics()->ScreenHiDPIScale(), WorkshopCardWidth);
 					SResourcePreviewState &ResourcePreviewState = gs_SettingsAssetsResourcePreviewCache.GetOrCreate(PreviewKey);
-					SSettingsAssetsCardMetadataCacheEntry *pMetadata = FindAssetsCardMetadata(CardCacheKey);
+					SSettingsAssetsCardMetadataCacheEntry *pMetadata = SyncAssetsCardMetadata(CardCacheKey, Asset.m_Name.c_str(), Asset.m_Author.empty() ? "--" : Asset.m_Author.c_str(), pWorkshopStatusLabel, Asset.m_Installed, Asset.m_DownloadFailed, false);
 					// 文字在「就绪」后淡入：fallback/streamed 两条路径共用同一透明度，避免
 					// 水合逐帧到达时整块跳出、路径切换时闪烁（见 ResolveAssetsCardTextFadeScale）。
+					SAssetsCardVisualState &CardState = GetAssetsCardVisualState(s_CurCustomTab, CardKey.c_str());
+					const bool PendingPromotion = CardState.m_PendingLocalPromotion;
 					std::optional<CUiScopedControlAlphaScale> TextFadeScope;
 					const bool CardTextWillRender = pMetadata != nullptr || AssetsRenderCardMetadataFallback;
-					const float TextFadeScale = ResolveAssetsCardTextFadeScale(PreviewKey, CardTextWillRender);
+					const float TextFadeScale = ResolveAssetsCardTextFadeScale(CardKey.c_str(), CardTextWillRender);
 					if(TextFadeScale < 0.999f)
 						TextFadeScope.emplace(Ui(), TextFadeScale);
 					if(pMetadata != nullptr)
@@ -7937,11 +8074,11 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						// 切回 streamed 渲染时容器已就绪，文本区域不再空帧闪烁。
 						if(AssetsContentWarmupBlocked)
 						{
-							RenderAssetsCardMetadataCached(Shell, pMetadata, RenderAssetsCardMetadata, false);
+							RenderAssetsCardMetadataCached(Shell, pMetadata, CardState, CardKey.c_str(), RenderAssetsCardMetadata, false);
 							RenderAssetsCardMetadataFallback(Ui(), Shell, pMetadata->m_Title.c_str(), pMetadata->m_Author.c_str(), pMetadata->m_StatusLabel.c_str(), pMetadata->m_Installed || pMetadata->m_LocalOnly, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
 						}
 						else
-							RenderAssetsCardMetadataCached(Shell, pMetadata, RenderAssetsCardMetadata, true);
+							RenderAssetsCardMetadataCached(Shell, pMetadata, CardState, CardKey.c_str(), RenderAssetsCardMetadata, true);
 					}
 					else if(AssetsRenderCardMetadataFallback)
 						RenderAssetsCardMetadataFallback(Ui(), Shell, Asset.m_Name.c_str(), Asset.m_Author.empty() ? "--" : Asset.m_Author.c_str(), pWorkshopStatusLabel, Asset.m_Installed, ShowAuthorRow, ContentMetrics.m_HeadlineSize, ContentMetrics.m_SmallSize, ContentMetrics.m_SmallSize);
@@ -7970,7 +8107,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					{
 						CountResourcePreviewPlaceholder();
 					}
-					RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady), &PreviewKey);
+					RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady), CardKey.c_str());
 					WorkshopCardPreviewDrawMs += CardPreviewDrawTimer.ElapsedMs();
 
 					if(s_PendingDownloadAssetIndex == AssetIndex)
@@ -7982,7 +8119,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const EQmIcon ActionIconEnum = Downloading ? EQmIcon::ARROW_ROTATE_RIGHT : EQmIcon::DOWNLOAD_SIMPLE;
 					const char *pActionIcon = Downloading ? FONT_ICON_ARROW_ROTATE_RIGHT : FONT_ICON_DOWNLOAD_SIMPLE;
 					GameClient()->m_Tooltips.DoToolTip(&vWorkshopActionButtons[AssetIndex], &Shell.m_ActionButtonRect, Downloading ? Localize("Downloading…") : Localize("Download"));
-					if(Ui()->DoButton_QmIcon(&vWorkshopActionButtons[AssetIndex], ActionIconEnum, pActionIcon, 0, &Shell.m_ActionButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !Downloading, std::nullopt, true))
+					if(Ui()->DoButton_QmIcon(&vWorkshopActionButtons[AssetIndex], ActionIconEnum, pActionIcon, 0, &Shell.m_ActionButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !Downloading && !PendingPromotion, std::nullopt, true))
 					{
 						DownloadRequested = true;
 						RequestedDownloadAssetIndex = AssetIndex;
@@ -8097,8 +8234,15 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				const SWorkshopHudAsset *pWorkshopAsset = FindWorkshopAssetByLocalName(&WorkshopState, s_aWorkshopPendingDeleteName);
 				if(DeleteLocalAssetByTab(Storage(), s_CurCustomTab, s_aWorkshopPendingDeleteName, pWorkshopAsset != nullptr ? pWorkshopAsset->m_InstallPath.c_str() : nullptr))
 				{
-					InvalidateAssetsResourcePreviewScope(s_CurCustomTab, Graphics(), false, s_aWorkshopPendingDeleteName);
+					InvalidateAssetsResourcePreviewScope(s_CurCustomTab, Graphics(), false, s_aWorkshopPendingDeleteName, false);
 					CancelLocalAssetPreview(s_CurCustomTab, s_aWorkshopPendingDeleteName);
+					// 删除后旧本地卡片立即退出，同身份商店卡片（m_Installed=false 后由
+					// 商店区接替）从旧槽位滑回去；图文出场时间戳不重置，不再闪字。
+					const std::string DeletedCardKey = BuildLocalAssetCardKey(s_CurCustomTab, s_aWorkshopPendingDeleteName);
+					SAssetsCardVisualState &DeletedState = GetAssetsCardVisualState(s_CurCustomTab, DeletedCardKey.c_str());
+					DeletedState.m_PendingLocalRemoval = true;
+					DeletedState.m_PendingLocalPromotion = false;
+					DeletedState.m_PendingLocalName = s_aWorkshopPendingDeleteName;
 					char aToastText[IO_MAX_PATH_LENGTH + 64];
 					str_format(aToastText, sizeof(aToastText), Localize("Deleted \"%s\""), s_aWorkshopPendingDeleteName);
 					qm_ui::Toast(EQmToastKind::SUCCESS, aToastText);
@@ -8109,7 +8253,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						if(str_comp(Asset.m_LocalName.c_str(), s_aWorkshopPendingDeleteName) == 0)
 						{
 							Asset.m_Installed = false;
-							ResetAssetsCardPreviewReveals(s_CurCustomTab, true, Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str());
 							break;
 						}
 					}
@@ -8292,10 +8435,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	if(SupportsWorkshopSync && DoSettingsButton_Menu(SETTINGS_ASSETS, s_CurCustomTab, s_CurCustomTab, &s_ShowWorkshopAssetsId, "assets-toolbar-show-workshop-assets", Localize("Show Workshop Assets"), m_ShowWorkshopAssets, &ShowWorkshopAssetsButton))
 	{
 		m_ShowWorkshopAssets = !m_ShowWorkshopAssets;
-		// 商店资源开关是集合身份变化：与切 TAB 同款重放网格淡入，
-		// 否则新进场的商店卡片会满不透明度整块跳出（闪烁）。
-		++s_AssetsListEntryRestartSeq;
-		gs_aInitCustomList[s_CurCustomTab] = true;
+		// 只改变商店区条目的显示/隐藏：既有本地卡片保持原位，不重放整列淡入；
+		// 新出现的商店卡片各自走内容出场，滚动条让位由列表宽度过渡承担。
 		if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG)
 			QueueLocalListRefresh(ASSETS_TAB_ENTITY_BG, 2);
 	}
