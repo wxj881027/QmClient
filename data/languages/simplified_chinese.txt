@@ -20608,14 +20608,6 @@ Relative aim
 == %d 条新被提及消息
 
 [Editor]
-%d × %d tiles. Click to place. Right click to return to the brush.
-== %d × %d 格。单击放置，右键回到画笔。
-
-[Editor]
-%d × %d · %d tiles
-== %d × %d · 共 %d 格
-
-[Editor]
 %d.%03ds
 == %d.%03d秒
 
@@ -20664,52 +20656,16 @@ Relative aim
 == %s参数值：%s（位置 %d，参数“%s”）
 
 [Editor]
-+ Group
-== + 分组
-
-[Editor]
-+ Quad
-== + 四边形
-
-[Editor]
-+ Same    × Other or empty    · Any
-== + 同类    × 异类或空    · 不限
-
-[Editor]
-+ Tiles
-== + 图块层
-
-[Editor]
-0 · Fit map
-== 0 · 适配全图
+%s: Hold the left mouse button to draw. Alt+left click temporarily fills. Ctrl+mouse wheel changes thickness.
+== %s：按住鼠标左键拖拽绘制。Alt+左键可临时填充，Ctrl+滚轮调粗细。
 
 [Editor]
 1 new mention
 == 1 条新被提及消息
 
 [Editor]
-1. Press Shift+N to pick a hookable tile on Game. Drag with F to draw the ground.
-== 1. 选中 Game，按 Shift+N 选择可钩墙，再按 F 拖出地面。
-
-[Editor]
-2. Put a spawn above the ground. Place start and finish lines across the route.
-== 2. 在地面上方放置出生点，沿路线依次画出起点和终点。
-
-[Editor]
-3. Generate grass, save in maps/ and choose Playtest.
-== 3. 点击「生成草地」，保存到 maps/，再点「本地试玩」。
-
-[Editor]
 9+ new mentions
 == 9+ 条新被提及消息
-
-[Editor]
-[0] Fit the game layer in the canvas.
-== [0] 调整视图，让游戏层完整显示在画布中。
-
-[Editor]
-[?] Open the first map guide and keyboard shortcuts.
-== [?] 打开新手指南和快捷键列表。
 
 [Editor]
 [Alt+Down] Move the selected command down.
@@ -20724,16 +20680,8 @@ Relative aim
 == [Alt+Up] 将选中的命令上移。
 
 [Editor]
-[B] Return to the brush.
-== [B] 切回画笔。
-
-[Editor]
 [Ctrl+A] Open a map and add everything from that map to the current one.
 == [Ctrl+A] 将所选地图文件的所有内容添加到当前地图中。
-
-[Editor]
-[Ctrl+D] Duplicate selected quads one tile down and right.
-== [Ctrl+D] 将选中的四边形向右下方各偏移一格复制。
 
 [Editor]
 [Ctrl+D] Toggle brush draw mode: preserve or override existing tiles.
@@ -20772,10 +20720,6 @@ Relative aim
 == [Ctrl+I] 显示图块编号。
 
 [Editor]
-[Ctrl+K] Find an editor command.
-== [Ctrl+K] 搜索编辑器命令。
-
-[Editor]
 [Ctrl+L] Open a map for editing.
 == 按下[Ctrl+L] 打开地图进行编辑。
 
@@ -20786,10 +20730,6 @@ Relative aim
 [Editor]
 [Ctrl+N] Create a new map.
 == [Ctrl+N] 创建一张新地图。
-
-[Editor]
-[Ctrl+O / Ctrl+L] Open a map for editing.
-== [Ctrl+O / Ctrl+L] 打开地图进行编辑。
 
 [Editor]
 [Ctrl+Q] Add a new quad.
@@ -20856,10 +20796,6 @@ Relative aim
 == [Delete] 从命令列表中删除选中的命令。
 
 [Editor]
-[E] Erase tiles without changing the brush.
-== [E] 擦除图块，保留当前画笔。
-
-[Editor]
 [Enter] Add a command to the command list.
 == [Enter] 将命令添加到命令列表。
 
@@ -20876,32 +20812,16 @@ Relative aim
 == [F1] 在网页浏览器中打开地图编辑器维基页面。
 
 [Editor]
-[F] Drag to fill a rectangle.
-== [F] 拖动填充矩形区域。
-
-[Editor]
-[G] Fill a connected area. Shift replaces all matching tiles.
-== [G] 填充连通区域，按住 Shift 替换所有匹配图块。
-
-[Editor]
 [Home] Restore map focus.
 == [Home] 恢复地图焦点。
 
 [Editor]
-[I] Pick a tile from the canvas.
-== [I] 从画布拾取图块。
+[M] Flip the brush vertically.
+== [M] 垂直翻转画笔。
 
 [Editor]
-[J] Set a radius or size. Click to stamp a circle or polygon.
-== [J] 输入半径或尺寸，单击放置圆形或多边形。
-
-[Editor]
-[L] Draw a straight line or curve.
-== [L] 绘制直线或曲线。
-
-[Editor]
-[M] Select a region to copy or erase.
-== [M] 框选区域后复制或擦除。
+[N] Flip the brush horizontally.
+== [N] 水平翻转画笔。
 
 [Editor]
 [N] Show next switcher with this number.
@@ -20914,10 +20834,6 @@ Relative aim
 [Editor]
 [N] Show next tune tile with this number.
 == [N] 显示具有此编号的下一个物理图块。
-
-[Editor]
-[N] Show or hide the workspace panel.
-== [N] 显示或隐藏工作面板。
 
 [Editor]
 [NumPad*] Reset zoom to default value.
@@ -20944,40 +20860,12 @@ Relative aim
 == [Numpad-] 缩小。
 
 [Editor]
-[R] Rotate the brush clockwise.
-== [R] 顺时针旋转画笔。
+[R] Rotate the brush counter-clockwise.
+== [R] 逆时针旋转画笔。
 
 [Editor]
-[Shift+I] Show only the selected visible layers. Click again to restore the full view.
-== [Shift+I] 只显示选中且可见的图层。再点一次恢复原视图。
-
-[Editor]
-[Shift+N] Tool settings, tile library and layer properties.
-== [Shift+N] 工具设置、图块库与图层属性。
-
-[Editor]
-[Shift+R] Rotate the brush counter-clockwise.
-== [Shift+R] 逆时针旋转画笔。
-
-[Editor]
-[U] Drag a rectangle, ellipse, triangle or polygon.
-== [U] 拖出矩形、椭圆、三角形或多边形。
-
-[Editor]
-[V] Draw a dithered transition.
-== [V] 绘制疏密渐变。
-
-[Editor]
-[X] Flip the brush horizontally.
-== [X] 水平翻转画笔。
-
-[Editor]
-[Y] Flip the brush vertically.
-== [Y] 垂直翻转画笔。
-
-[Editor]
-[Z] Tool wheel. Right click or hold Shift+Z for commands.
-== [Z] 工具轮盘。右键单击或按住 Shift+Z 打开命令轮盘。
+[T] Rotate the brush clockwise.
+== [T] 顺时针旋转画笔。
 
 [Editor]
 Add
@@ -20986,10 +20874,6 @@ Add
 [Editor]
 Add a new group.
 == 添加一个新组。
-
-[Editor]
-Add a quad layer to edit quads.
-== 先添加四边形图层，再编辑四边形。
 
 [Editor]
 Add command
@@ -21128,10 +21012,6 @@ Append map
 == 添加地图
 
 [Editor]
-Apply both dimensions. Tiles outside the new size will be cropped.
-== 同时应用宽度和高度。超出新尺寸的图块会被裁掉。
-
-[Editor]
 Apply the changes.
 == 应用修改。
 
@@ -21148,10 +21028,6 @@ Aspect ratio
 == 纵横比
 
 [Editor]
-Assign a tile before generating a layer.
-== 先指定图块，再生成装饰层。
-
-[Editor]
 author
 == 作者
 
@@ -21166,10 +21042,6 @@ Auto map reload
 [Editor]
 Auto Rule
 == 自动规则
-
-[Editor]
-Auto tile
-== 自动贴图
 
 [Editor]
 Automap
@@ -21244,36 +21116,12 @@ browser(lan)
 == 浏览器（局域网）
 
 [Editor]
-Brush
-== 画笔
-
-[Editor]
-Brush / eraser
-== 画笔 / 橡皮擦
-
-[Editor]
 Brush coloring
 == 画笔着色
 
 [Editor]
 Brush draw (x%d) on %d layers
 == 画笔绘制（x%d）于 %d 个图层
-
-[Editor]
-Brush slots
-== 画笔槽
-
-[Editor]
-Brush · Draw with the selected tile or region.
-== 画笔 · 用选中的图块或区域绘制。
-
-[Editor]
-Bucket fill
-== 油漆桶
-
-[Editor]
-Bucket · Shift replaces all matches
-== 油漆桶，按住 Shift 全局替换
 
 [Editor]
 BULLET: Bounces off the walls without explosion. Touching the bullet works like FREEZE tile (freezes for 3 seconds by default).
@@ -21286,14 +21134,6 @@ Cancel
 [Editor]
 Cancel fixing this command.
 == 取消修复该命令。
-
-[Editor]
-Cancel tool / clear brush / exit
-== 取消工具 / 清空画笔 / 退出
-
-[Editor]
-Categories
-== 分类
 
 [Editor]
 Center pivot
@@ -21324,10 +21164,6 @@ Change the size of the editor by dragging.
 == 拖动以调整编辑器尺寸。
 
 [Editor]
-Check the source layer, image and grid size.
-== 请检查参考层、图像和切格尺寸。
-
-[Editor]
 Checkpoint
 == 检查点
 
@@ -21344,28 +21180,8 @@ Choose
 == 选择
 
 [Editor]
-Choose a result tile, then click its neighbors to set conditions.
-== 选好要贴的图块，再点击周围八格设置匹配条件。
-
-[Editor]
-Choose a tile before filling.
-== 先选一个图块再填充。
-
-[Editor]
-Choose a tile first. Hold P to open the picker.
-== 请先选择图块。按住 P 打开图块选择器。
-
-[Editor]
 Choose game layer entities image for different gametypes.
 == 为不同游戏类型选择游戏层实体图像。
-
-[Editor]
-Choose image
-== 选择图片
-
-[Editor]
-Choose the mirror axes for drawing.
-== 选择绘制时的对称轴。
 
 [Editor]
 Choose this command.
@@ -21380,28 +21196,8 @@ Clean up game tiles
 == 清理游戏图块
 
 [Editor]
-Clear rule
-== 清空规则
-
-[Editor]
-Clear slot
-== 清空此格
-
-[Editor]
 Clear the history.
 == 清空历史记录。
-
-[Editor]
-Click the top left tile to assign all nine slots.
-== 点击素材区的左上角，一次填好九宫格。
-
-[Editor]
-Click to recall. Ctrl+click to overwrite. Right click to clear this slot.
-== 单击取用，Ctrl+单击覆盖，右键清空这个画笔槽。
-
-[Editor]
-Click to select
-== 点击选择
 
 [Editor]
 Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.
@@ -21424,20 +21220,8 @@ Clip Y
 == 裁剪纵
 
 [Editor]
-Close
-== 关闭
-
-[Editor]
 Close map
 == 关闭地图
-
-[Editor]
-Close the selected map.
-== 关闭选中的地图。
-
-[Editor]
-Close the selected map. This map has unsaved changes.
-== 关闭选中的地图。还有改动未保存。
 
 [Editor]
 Close this dialog.
@@ -21496,16 +21280,8 @@ Color:
 == 颜色：
 
 [Editor]
-Columns
-== 列数
-
-[Editor]
 Command
 == 命令
-
-[Editor]
-Commands
-== 命令面板
 
 [Editor]
 Commit
@@ -21548,14 +21324,6 @@ Copy the current collaboration room code.
 == 复制当前协作房间码。
 
 [Editor]
-Could not add the decoration layer.
-== 无法添加装饰层。
-
-[Editor]
-Could not build the tile atlas. The original image is unchanged.
-== 图集生成失败，原图保持不变。
-
-[Editor]
 Could not generate the quad art image.
 == 无法生成四边形图像。
 
@@ -21564,20 +21332,8 @@ Could not generate the tile art image.
 == 无法生成图块画图像。
 
 [Editor]
-Could not load the grass_main automapper rules.
-== 无法载入 grass_main 自动映射规则。
-
-[Editor]
 Could not replace command
 == 无法执行替换命令
-
-[Editor]
-Could not save rules.
-== 规则保存失败。
-
-[Editor]
-Course
-== 赛道与出生点
 
 [Editor]
 Create
@@ -21586,14 +21342,6 @@ Create
 [Editor]
 Create a collaboration room for up to 4 people.
 == 创建最多 4 人的协作制图房间。
-
-[Editor]
-Create a decoration layer from game tiles or a layer outline using your own image.
-== 用自己的图像，按游戏层地形或普通图层轮廓生成装饰层。
-
-[Editor]
-Create a grass_main layer from hookable tiles. Select it again to edit the result.
-== 根据可钩图块生成草地，再次点击可选中已有的草地图层。
 
 [Editor]
 Create a new color envelope.
@@ -21648,10 +21396,6 @@ Create an identical copy of the selected layer.
 == 创建所选层的相同副本。
 
 [Editor]
-Create decoration layer
-== 生成装饰层
-
-[Editor]
 Create new folder
 == 创建新文件夹
 
@@ -21684,18 +21428,6 @@ CREDITS: Who designed the entities.
 == 制作人员：谁设计了这些实体。
 
 [Editor]
-Ctrl + click to store
-== Ctrl + 单击存入
-
-[Editor]
-Ctrl+Q · Add quad
-== Ctrl+Q · 添加四边形
-
-[Editor]
-Ctrl+Q · Add sound source
-== Ctrl+Q · 添加声源
-
-[Editor]
 Current path: %s
 == 当前路径：%s
 
@@ -21714,10 +21446,6 @@ curve type
 [Editor]
 Custom entities cannot have the same name as default entities.
 == 自定义实体不能与默认实体同名。
-
-[Editor]
-Custom rules
-== 自定义规则
 
 [Editor]
 custom(1)
@@ -21744,10 +21472,6 @@ Custom…
 == 自定义…
 
 [Editor]
-Cycle through same terrain, different or empty, and any.
-== 点击切换同类、异类或空格、不限。
-
-[Editor]
 Death
 == 死亡
 
@@ -21768,10 +21492,6 @@ Deep Freeze
 == 深度冻结
 
 [Editor]
-Deep freeze
-== 深度冻结
-
-[Editor]
 DEEP FREEZE: Permanent freeze. Only UNDEEP tile can cancel this effect.
 == 深度冻结：永久冻结。只有深度解冻图块可以取消此效果。
 
@@ -21780,16 +21500,8 @@ Deep Unfreeze
 == 深度解冻
 
 [Editor]
-Deep unfreeze
-== 解除深冻
-
-[Editor]
 Default
 == 默认
-
-[Editor]
-Del · Erase
-== Del · 清空
 
 [Editor]
 Delay
@@ -21896,10 +21608,6 @@ Discard changes
 == 放弃更改
 
 [Editor]
-Discard the pending dimensions.
-== 放弃尚未应用的尺寸。
-
-[Editor]
 Do not perform quad alignment to other quads/points when moving quads.
 == 移动四边形时不与其他四边形/点对齐。
 
@@ -21944,44 +21652,8 @@ Drag a rectangle inside the quad to create a cropped quad.
 == 在 Quad 内拖出矩形，生成裁剪后的 Quad。
 
 [Editor]
-Drag a shape
-== 拖拽绘制
-
-[Editor]
 Drag inside the quad to slice a rectangle. Hold alt to ignore grid. Right click to cancel.
 == 在 Quad 内拖拽进行矩形裁剪。按住 Alt 忽略网格，右键取消。
-
-[Editor]
-Drag over the atlas to pick a brush. Release outside to cancel.
-== 在图集里拖出画笔，移到图集外松手即可取消。
-
-[Editor]
-Drag shape / stamp by size
-== 拖拽绘图 / 按尺寸盖印
-
-[Editor]
-Drag to adjust. Double click or right click to type a number.
-== 拖动调整数值，双击或右键可直接输入。
-
-[Editor]
-Drag to draw. Right drag to grab tiles. Space pans the canvas.
-== 拖动绘制，右键拖动取样，按住空格平移画布。
-
-[Editor]
-Drag to move the toolbar. Click to fold it, right click to reset.
-== 拖动手柄移动工具条，单击收起或展开，右键恢复默认位置。
-
-[Editor]
-Drag to navigate the game layer.
-== 在缩略图上拖动，移动游戏层视图。
-
-[Editor]
-Drag to pan
-== 拖动平移画布
-
-[Editor]
-Drag to pick tiles
-== 拖选图块
 
 [Editor]
 DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Medium strength.
@@ -22012,14 +21684,6 @@ Draw after lightly smoothing the mouse path.
 == 轻量平滑鼠标路径后绘制。
 
 [Editor]
-Draw hookable tiles on the game layer first.
-== 请先在 Game 层画出可钩图块。
-
-[Editor]
-Draw shape
-== 拖拽绘图
-
-[Editor]
 Drawing tool: Drag a rectangle to fill it with the current tile. An empty brush erases to air.
 == 绘图工具：拖拽矩形区域，用当前图块填充。空画笔会擦除为空气。
 
@@ -22028,12 +21692,16 @@ Drawing tool: Drag to create a rectangle, ellipse, triangle or N-gon.
 == 绘图工具：拖拽生成矩形、椭圆、三角形或 N 边形。
 
 [Editor]
+Drawing tool: Draw a continuous line along the mouse path.
+== 绘图工具：沿鼠标路径绘制连续线条。
+
+[Editor]
 Drawing tool: Ellipse
 == 绘图工具：椭圆
 
 [Editor]
 Drawing tool: Fade
-== 绘图工具：渐变
+== 绘图工具：Fade
 
 [Editor]
 Drawing tool: Fill
@@ -22076,32 +21744,12 @@ Duplicate layer
 == 复制层
 
 [Editor]
-Duplicate quads
-== 复制四边形
-
-[Editor]
-Duplicate quads or toggle tile overwrite
-== 复制四边形或切换图块覆盖
-
-[Editor]
-Edge
-== 边缘
-
-[Editor]
 Edge softness strength.
 == 边缘柔化强度。
 
 [Editor]
-Edges and corners
-== 边缘与转角
-
-[Editor]
 Edit %d layers common property: %s
 == 编辑 %d 个图层的公共属性：%s
-
-[Editor]
-Edit / add quad
-== 编辑 / 添加四边形
 
 [Editor]
 Edit command %d
@@ -22164,10 +21812,6 @@ Edit sounds layer %d in group %d %s property
 == 编辑声音图层 %d（组 %d）的%s属性
 
 [Editor]
-Edit the selected layer.
-== 编辑所选图层。
-
-[Editor]
 Edit tiles layer %d in group %d %s property
 == 编辑图块图层 %d（组 %d）的%s属性
 
@@ -22192,12 +21836,12 @@ Editor history. Click on an action to undo all actions above.
 == 编辑历史：点击某条操作可撤销其上方所有操作。
 
 [Editor]
-Effects
-== 状态效果
-
-[Editor]
 Ellipse
 == 椭圆
+
+[Editor]
+Ellipse shape.
+== 椭圆形状。
 
 [Editor]
 Embed
@@ -22256,10 +21900,6 @@ Enter the room code
 == 请输入房间码
 
 [Editor]
-Enter · Copy to brush
-== 回车 · 复制到画笔
-
-[Editor]
 ENTITIES OFF SIGN: Informs people playing with entities about important marks, tips, information or text on the map.
 == 实体关闭标记：通知使用实体玩游戏的人关于地图上的重要标记、提示、信息或文本。
 
@@ -22278,18 +21918,6 @@ Envelope point drag
 [Editor]
 Envelope point. Left mouse to drag. Hold ctrl to be more precise. Hold shift to alter time. Shift+right click to delete.
 == 动画点：左键拖动，按住 Ctrl 精细调整，按住 Shift 改变时间，Shift+右键删除。
-
-[Editor]
-Erase selection
-== 清空选区
-
-[Editor]
-Eraser
-== 橡皮擦
-
-[Editor]
-Eraser · Drag to remove tiles without losing your brush.
-== 橡皮擦 · 拖动擦除图块，保留原来的画笔。
 
 [Editor]
 Error: could not allocate memory for embedded image "%s".
@@ -22436,14 +22064,6 @@ Error: Unsupported image type of image %d '%s'.
 == 错误：图像 %d“%s”的类型不受支持。
 
 [Editor]
-Evil tele
-== 重置速度传送
-
-[Editor]
-Example
-== 示例地形
-
-[Editor]
 Exit
 == 退出
 
@@ -22458,10 +22078,6 @@ Expand all
 [Editor]
 Expand or collapse all groups.
 == 展开或折叠所有组。
-
-[Editor]
-Expand or collapse the group.
-== 展开或折叠图层组。
 
 [Editor]
 EXPLODING BULLET: Bounces off the walls with explosion. Touching the bullet works like FREEZE tile (freezes for 3 seconds by default).
@@ -22498,14 +22114,6 @@ Exporting is not possible because the sound could not be loaded.
 [Editor]
 External
 == 外部
-
-[Editor]
-Eyedropper
-== 吸管
-
-[Editor]
-Eyedropper · Pick a tile from the active layer.
-== 吸管 · 从当前图层拾取图块。
 
 [Editor]
 F
@@ -22644,48 +22252,8 @@ Fill
 == 填充
 
 [Editor]
-Fill rectangle
-== 矩形填充
-
-[Editor]
-Fill rectangle / line
-== 矩形填充 / 线条
-
-[Editor]
-Fill tile
-== 中心填充
-
-[Editor]
-Find an editor command.
-== 查找编辑器命令。
-
-[Editor]
-Finish
-== 终点
-
-[Editor]
 FINISH: End of race.
 == 终点：跑图结束。
-
-[Editor]
-First map and shortcuts
-== 新手指南与快捷键
-
-[Editor]
-First matching rule wins.
-== 优先使用编号最小的匹配规则。
-
-[Editor]
-Fit
-== 全图
-
-[Editor]
-Fit map
-== 适配全图
-
-[Editor]
-Fit map / hide panels
-== 适配全图 / 隐藏面板
 
 [Editor]
 Fix
@@ -22724,16 +22292,8 @@ FLAG: Place where red team flag is.
 == 旗帜：放置红队旗帜的地方。
 
 [Editor]
-Flip brush horizontally / vertically
-== 水平 / 垂直翻转画笔
-
-[Editor]
 folder
 == 文件夹
-
-[Editor]
-Follow drawing
-== 跟随绘制
 
 [Editor]
 Follow remote placements
@@ -22750,10 +22310,6 @@ Font typer
 [Editor]
 Force
 == 力量
-
-[Editor]
-Free an image slot for the generated tile atlas.
-== 请先为生成的图集腾出一个图像名额。
 
 [Editor]
 Freeze
@@ -22848,10 +22404,6 @@ Game tiles: Unhookable
 == 游戏图块：不可钩
 
 [Editor]
-Generate grass
-== 生成草地
-
-[Editor]
 Generate quadart from image.
 == 从图像生成四边形画。
 
@@ -22888,6 +22440,18 @@ Go to a specified coordinate point on the map.
 == 将视图移动到地图的特定坐标。
 
 [Editor]
+Go to images management.
+== 转到图像管理。
+
+[Editor]
+Go to layers management.
+== 转到图层管理。
+
+[Editor]
+Go to sounds management.
+== 转到声音管理。
+
+[Editor]
 GOLDEN SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
 == 金色尖刺：杀死Tee并给予杀手分数。给予的分数在服务器中设置。
 
@@ -22920,24 +22484,8 @@ GRENADE: Gives you grenade weapon with 10 charges. Not really useful in FNG.
 == 榴弹：给你带有10发子弹的榴弹武器。在FNG中不太有用。
 
 [Editor]
-Grid
-== 网格
-
-[Editor]
 Group
 == 组
-
-[Editor]
-Group %d
-== 图层组 %d
-
-[Editor]
-Hand
-== 抓手
-
-[Editor]
-Hand · Drag to pan. Hold Space to pan with any tool.
-== 抓手 · 拖动画布。使用其他工具时也可以按住空格平移。
 
 [Editor]
 HD
@@ -22974,18 +22522,6 @@ HIT OTHERS: You can hit others.
 [Editor]
 HIT OTHERS: You can't hit others.
 == 攻击其他人：你不能攻击其他人。
-
-[Editor]
-Hold for the full tile picker
-== 按住打开完整图集
-
-[Editor]
-Hold for tools / commands, release to select
-== 按住打开工具或命令轮盘，松开选中
-
-[Editor]
-Hold P · Full tile picker
-== 按住 P · 打开完整图集
 
 [Editor]
 Hold shift to keep alignment on one axis.
@@ -23052,10 +22588,6 @@ Image width/height
 == 图像宽高
 
 [Editor]
-Images
-== 图片
-
-[Editor]
 in
 == 入
 
@@ -23078,14 +22610,6 @@ Increase value.
 [Editor]
 Ingame
 == 游戏内
-
-[Editor]
-Inner corners
-== 内角
-
-[Editor]
-Inspector
-== 属性
 
 [Editor]
 Invalid parameter value: %s (position %d, parameter "%s"); out of range [%d, %d]
@@ -23118,10 +22642,6 @@ Jump to beginning of animation.
 [Editor]
 JUMP: Sets defined amount of jumps (default is 2).
 == 跳跃：设置定义的跳跃次数（默认为2）。
-
-[Editor]
-Keep both layers in the same group with matching dimensions and the original atlas.
-== 参考层和装饰层需要同组、同尺寸，且装饰层须保留原图集。
 
 [Editor]
 Keep the mouse path as a polyline.
@@ -23196,32 +22716,12 @@ LASER: Unfreezes hit tee. Bounces off the walls. Also known as laser.
 == 激光：解冻被击中的Tee，会从墙壁反弹。
 
 [Editor]
-Layer axis
-== 图层对称
-
-[Editor]
-Layer properties
-== 图层属性
-
-[Editor]
-Layer size · tiles
-== 图层尺寸（格）
-
-[Editor]
 Layer type does not match a sound layer
 == 图层类型与声音图层不匹配
 
 [Editor]
 Layer: add image
 == 层：添加图像
-
-[Editor]
-Layers
-== 图层
-
-[Editor]
-Layers panel
-== 图层面板
 
 [Editor]
 Leave room
@@ -23296,10 +22796,6 @@ Line thickness: %d
 == 线条粗细：%d
 
 [Editor]
-Line · Drag to draw. Hold Shift to snap to 45 degrees.
-== 线条 · 拖动绘制直线。按住 Shift 按 45 度吸附。
-
-[Editor]
 Linear
 == 线性
 
@@ -23314,10 +22810,6 @@ LIVE FREEZE: Live frozen tees cannot move or jump, while hook and weapons can st
 [Editor]
 Live Gametiles
 == 实时游戏图块
-
-[Editor]
-Live preview
-== 实时预览
 
 [Editor]
 Live Unfreeze
@@ -23340,14 +22832,6 @@ Load a new sound to use in the map.
 == 加载一个可在地图中使用的新声音。
 
 [Editor]
-Load a PNG to use on a tile or quad layer.
-== 导入 PNG，可用于图块层或四边形层。
-
-[Editor]
-Load an Opus file to use on a sound layer.
-== 导入 Opus 文件，可用于声音层。
-
-[Editor]
 Load current map
 == 加载当前地图
 
@@ -23358,10 +22842,6 @@ Load custom entities
 [Editor]
 Load map
 == 加载地图
-
-[Editor]
-Load rules
-== 读取规则
 
 [Editor]
 Loaded map
@@ -23408,10 +22888,6 @@ Map details
 == 地图详情
 
 [Editor]
-Map preview
-== 地图预览
-
-[Editor]
 Map settings error
 == 地图设置错误
 
@@ -23430,18 +22906,6 @@ Max Speed
 [Editor]
 Menu
 == 菜单
-
-[Editor]
-Minimap
-== 缩略图
-
-[Editor]
-Mirror around the layer center or the first tile of each stroke.
-== 点击切换对称中心，可选图层中心或每次落笔处。
-
-[Editor]
-More tiles
-== 其他图块
 
 [Editor]
 Move command %d down
@@ -23473,7 +22937,11 @@ N
 
 [Editor]
 N-gon
-== 多边形
+== N边
+
+[Editor]
+N-gon shape.
+== N 边形形状。
 
 [Editor]
 New
@@ -23524,36 +22992,8 @@ No
 == 否
 
 [Editor]
-No compatible rules saved for this image.
-== 本机没有适用于这张图的规则。
-
-[Editor]
-No grass tiles were generated. Check the map and the grass_main rules.
-== 未生成草地，请检查地图和 grass_main 规则。
-
-[Editor]
 No image selected.
 == 未选择图像。
-
-[Editor]
-No layer selected
-== 尚未选择图层
-
-[Editor]
-No matches in this part of the map.
-== 这片区域没有匹配的图块。
-
-[Editor]
-No matches. Draw the selected terrain or turn on follow drawing.
-== 没有匹配的图块。先画出对应地形，或开启「跟随绘制」。
-
-[Editor]
-No matching commands
-== 没有匹配的命令
-
-[Editor]
-No matching tiles
-== 没有匹配的图块
 
 [Editor]
 No sound selected.
@@ -23584,10 +23024,6 @@ Not currently in a collaboration room
 == 当前未加入协作房间
 
 [Editor]
-Not enough memory to create the decoration layer.
-== 内存不足，无法生成装饰层。
-
-[Editor]
 Not in a collaboration room
 == 未加入协作房间
 
@@ -23600,10 +23036,6 @@ Number of sides for the N-gon.
 == N 边形边数。
 
 [Editor]
-Off
-== 关
-
-[Editor]
 Official
 == 官方
 
@@ -23612,16 +23044,8 @@ OLD SPEEDUP: Gives tee defined speed. Arrow shows direction and angle. Deprecate
 == 旧加速：给Tee定义的速度。箭头显示方向和角度。已废弃。
 
 [Editor]
-One way
-== 单向穿透
-
-[Editor]
 Open
 == 应用
-
-[Editor]
-Open / save map
-== 打开 / 保存地图
 
 [Editor]
 Open the current directory in the file browser.
@@ -23630,10 +23054,6 @@ Open the current directory in the file browser.
 [Editor]
 Open the directory for automapper rules in the file browser.
 == 在文件浏览器中打开自动映射规则目录。
-
-[Editor]
-Open the mapping wiki in your browser
-== 在浏览器打开作图百科
 
 [Editor]
 Open the selected file.
@@ -23656,48 +23076,20 @@ out
 == 出
 
 [Editor]
-Out of memory. Follow drawing was turned off.
-== 内存不足，已关闭跟随绘制。
-
-[Editor]
-Outer corners
-== 外角
-
-[Editor]
 Outline
-== 描边
+== 轮廓
 
 [Editor]
 Outline thickness.
 == 轮廓粗细。
 
 [Editor]
-Outline · All non-empty tiles connect.
-== 按轮廓铺图，所有非空格相互连接。
-
-[Editor]
 Override with this command.
 == 用该命令覆盖。
 
 [Editor]
-P · Full atlas
-== P · 完整图集
-
-[Editor]
-Paint bucket
-== 油漆桶
-
-[Editor]
-Paint bucket · Fill connected tiles. Hold Shift to replace all matching tiles.
-== 油漆桶 · 填充连通区域。按住 Shift 替换所有同编号图块。
-
-[Editor]
 Pan
 == 声像
-
-[Editor]
-Panel / inspector
-== 开关面板 / 图层属性与图块库
 
 [Editor]
 Para X
@@ -23712,48 +23104,8 @@ PENALTY: Adds time to your current race time. Opposite of BONUS.
 == 惩罚：在你当前的竞赛时间上增加时间。与奖励相反。
 
 [Editor]
-Physics %d%%
-== 物理层 %d%%
-
-[Editor]
-Physics layers · tiles
-== 物理层尺寸（格）
-
-[Editor]
-Physics overlay opacity. Zero shows the artwork only.
-== 调节物理层不透明度，设为零只显示外观。
-
-[Editor]
-Pick 3 × 3
-== 取 3 × 3 九宫格
-
-[Editor]
-Pick a brush, then click an empty slot to keep it for this session.
-== 选好画笔后单击空槽，本次运行期间可随时取用。
-
-[Editor]
-Pick a fill tile to start.
-== 先选一格用作中心填充。
-
-[Editor]
-Pick a tile for the highlighted slot.
-== 从图集中为高亮位置选一个图块。
-
-[Editor]
-Pick a tile · right drag grabs a region
-== 取样，右键拖动抓取区域
-
-[Editor]
 Pick mapres image for currently selected layer.
 == 为当前选中的层选择mapres图像。
-
-[Editor]
-Pick the top left of a complete 3 × 3 block.
-== 请选择能完整取出 3 × 3 图块的左上角。
-
-[Editor]
-Pick tile
-== 拾取图块
 
 [Editor]
 Pipette
@@ -23766,10 +23118,6 @@ Place border
 [Editor]
 Place border tiles
 == 放置边框图块
-
-[Editor]
-Place shape
-== 放置图形
 
 [Editor]
 Place tiles in a 2-tile wide border at the edges of the selected tile layer.
@@ -23794,10 +23142,6 @@ PLASMA TURRET: Shoots plasma bullets that work like UNFREEZE at the closest tee.
 [Editor]
 Play/pause audio preview.
 == 播放/暂停音频预览。
-
-[Editor]
-Playtest
-== 本地试玩
 
 [Editor]
 Please wait for the map images to finish loading before saving.
@@ -23864,10 +23208,6 @@ Proof
 == 验证模式
 
 [Editor]
-Properties
-== 属性
-
-[Editor]
 PURPLE SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
 == 紫色尖刺：杀死Tee并给予杀手分数。给予的分数在服务器中设置。
 
@@ -23882,14 +23222,6 @@ Quad place (x%d)
 [Editor]
 Quads
 == 四边形
-
-[Editor]
-Quads · %d
-== 四边形 · %d
-
-[Editor]
-R · Rotate selected quads
-== R · 旋转选中的四边形
 
 [Editor]
 Race
@@ -23926,6 +23258,10 @@ Received a sync update from room %s (%d/%d people)
 [Editor]
 Rectangle
 == 矩形
+
+[Editor]
+Rectangle shape.
+== 矩形形状。
 
 [Editor]
 Red Check-Tele
@@ -23970,10 +23306,6 @@ Refresh
 [Editor]
 Refresh the list of files.
 == 刷新文件列表。
-
-[Editor]
-Release to cancel
-== 松开取消
 
 [Editor]
 Remove
@@ -24024,14 +23356,6 @@ Render the entire map design to a PNG image.
 == Render the entire map design to a PNG image.
 
 [Editor]
-Repeat image
-== 整张平铺
-
-[Editor]
-Repeat the entire image on each matching tile.
-== 每个匹配的格子都贴一张完整的图。
-
-[Editor]
 Replace
 == 替换
 
@@ -24040,20 +23364,12 @@ Replace image
 == 替换图像
 
 [Editor]
-Replace matching tiles
-== 替换同编号图块
-
-[Editor]
 Replace sound
 == 替换声音
 
 [Editor]
 Replace the image with a new one.
 == 用新图像替换该图像。
-
-[Editor]
-Replace the local preset for this image and source type.
-== 覆盖本机为这张图和当前参考层类型保存的规则。
 
 [Editor]
 Replace the sound with a new one.
@@ -24104,10 +23420,6 @@ Reset zoom
 == 重置缩放
 
 [Editor]
-Resize
-== 应用尺寸
-
-[Editor]
 Resize the current quad based on the aspect ratio of its image.
 == 根据其图像的纵横比调整当前方块的大小。
 
@@ -24120,16 +23432,8 @@ Restarting server
 == 正在重启服务器
 
 [Editor]
-Right click a value to type.
-== 右键单击数值可直接输入。
-
-[Editor]
 Right click or double click to add points on active channels. Use shift to change the zoom axis. Press S to scale selected points.
 == 右键或双击为亮起的轴添加关键帧。按住 Shift 切换缩放轴，按 S 缩放选中的关键帧。
-
-[Editor]
-Right drag to grab tiles. Esc clears the brush. Space pans the canvas.
-== 右键拖动取样，Esc 清空画笔，按住空格平移画布。
 
 [Editor]
 Room %s is in sync (%d/%d people)
@@ -24144,28 +23448,12 @@ Room code copied
 == 房间码已复制
 
 [Editor]
-Rotate brush right / left
-== 顺时针 / 逆时针旋转画笔
-
-[Editor]
 Rotation of the brush in degrees. Use left mouse button to drag and change the value. Hold shift to be more precise.
 == 画笔旋转角度（度）。按住鼠标左键拖动以调整数值，按住 Shift 可更精细调整。
 
 [Editor]
 Rotation of the envelope.
 == 动画的旋转值。
-
-[Editor]
-Rows
-== 行数
-
-[Editor]
-Rules loaded for this image.
-== 已读取这张图的规则。
-
-[Editor]
-Rules saved on this computer.
-== 规则已保存到本机。
 
 [Editor]
 Run 'hot_reload' on the local server while rcon authed on map save.
@@ -24212,16 +23500,8 @@ Save map
 == 保存地图
 
 [Editor]
-Save rules
-== 保存规则
-
-[Editor]
 Save sound
 == 保存声音
-
-[Editor]
-Save the map in maps/ before playtesting.
-== 请先将地图保存到 maps/ 目录，再本地试玩。
 
 [Editor]
 saving '%s' done
@@ -24268,14 +23548,6 @@ SCORE: Old tile used for showing red team score using laser text. No longer usab
 == 分数：用于使用激光文本显示红队分数的旧图块。在FNG2中不再可用。
 
 [Editor]
-Search by name or tile number
-== 搜索图块名称或编号
-
-[Editor]
-Search commands by name or shortcut
-== 按名称或快捷键搜索命令
-
-[Editor]
 Search groups and layers
 == 搜索组和图层
 
@@ -24286,18 +23558,6 @@ Search:
 [Editor]
 Seed
 == 种子
-
-[Editor]
-Select a quad layer to edit vertices and colors.
-== 选择四边形图层，编辑顶点与颜色。
-
-[Editor]
-Select a slot, then pick a tile. Right click to clear.
-== 先选位置，再从图集中选图块。右键点击位置可清空。
-
-[Editor]
-Select a writable tile layer.
-== 请选择可写的图块层。
 
 [Editor]
 Select group. Shift+left click to select all layers. Double click to collapse.
@@ -24336,10 +23596,6 @@ Select the envelope.
 == 选择动画。
 
 [Editor]
-Select the layer used to generate these tiles.
-== 选中生成这层贴图时使用的参考层。
-
-[Editor]
 Select the wanted image:
 == 选择所需的图像：
 
@@ -24348,28 +23604,8 @@ Select the wanted sound:
 == 选择所需的声音：
 
 [Editor]
-Select tiles
-== 框选图块
-
-[Editor]
-Select · Drag an area. Enter copies it to the brush. Delete clears it.
-== 框选 · 拖出选区后，按回车复制到画笔，按 Delete 清空。
-
-[Editor]
-Select · Enter copies, Delete clears
-== 框选，回车复制，Delete 清空
-
-[Editor]
-Selection
-== 框选
-
-[Editor]
 Server settings
 == 服务器设置
-
-[Editor]
-Set the size of a shape, then click to place copies.
-== 设好图形尺寸后，单击画布即可重复放置。
 
 [Editor]
 Settings
@@ -24420,10 +23656,6 @@ Shape
 == 形状
 
 [Editor]
-Shape stamp
-== 预生成图形
-
-[Editor]
 Shape thickness: %d
 == 形状粗细：%d
 
@@ -24438,10 +23670,6 @@ SHIELD: Gives player +1 shield.
 [Editor]
 SHIELD: Takes all weapons (except hammer and pistol) away.
 == 盾牌：拿走所有武器（锤子和手枪除外）。
-
-[Editor]
-Shift constrains the shape or angle. Ctrl+wheel adjusts thickness.
-== 按住 Shift 约束形状或角度，Ctrl 加滚轮调整粗细。
 
 [Editor]
 Shift down.
@@ -24488,10 +23716,6 @@ Show envelope editor history.
 == 显示动画编辑历史。
 
 [Editor]
-Show help
-== 查看帮助
-
-[Editor]
 Show how weapons, shields, snowflakes and flags appear ingame.
 == 显示武器、护盾、雪花和旗帜在游戏中的外观。
 
@@ -24532,14 +23756,6 @@ Show server settings editor history.
 == 显示服务器设置编辑历史。
 
 [Editor]
-Show the minimap. Click or drag it to move the view.
-== 显示缩略图。单击或拖动可移动视图。
-
-[Editor]
-Sides
-== 边数
-
-[Editor]
 Size
 == 大小
 
@@ -24560,10 +23776,6 @@ Slice
 == 切割
 
 [Editor]
-Slice grid
-== 按行列切图
-
-[Editor]
 Slice rectangle
 == 矩形裁剪
 
@@ -24578,22 +23790,6 @@ SNOWFLAKE: Works like a FREEZE tile. Freezes tees for 3 seconds by default.
 [Editor]
 Softness 
 == 柔化
-
-[Editor]
-Solid
-== 实心
-
-[Editor]
-Solo off
-== 退出单人区
-
-[Editor]
-Solo on
-== 进入单人区
-
-[Editor]
-Solo selected layers
-== 独显选中图层
 
 [Editor]
 SOLO: You are now in a solo part.
@@ -24640,22 +23836,6 @@ Sound. TO
 == 声音偏移
 
 [Editor]
-Sounds
-== 声音
-
-[Editor]
-Source layer
-== 参考层
-
-[Editor]
-Space + drag · Pan
-== 空格 + 拖动 · 平移
-
-[Editor]
-Spawn
-== 出生点
-
-[Editor]
 SPAWN: Blue team members spawn here, same as normal spawn in DDRace.
 == 出生点：蓝队成员在这里出生，与DDRace中的普通出生点相同。
 
@@ -24678,10 +23858,6 @@ SPAWN: Red team members spawn here, same as normal spawn in DDRace.
 [Editor]
 SPAWN: Red team members spawn here.
 == 出生点：红队成员在这里出生。
-
-[Editor]
-Special layers
-== 特殊图层
 
 [Editor]
 Speed
@@ -24740,18 +23916,6 @@ Square the current quad.
 == 将当前方块调整为正方形。
 
 [Editor]
-Stamp
-== 预生成
-
-[Editor]
-Stamp shapes
-== 预生成图形
-
-[Editor]
-Start
-== 起点
-
-[Editor]
 start
 == 起始
 
@@ -24784,18 +23948,6 @@ STOPPER: You can hook and shoot through it. You can't go through it.
 == 阻挡器：你可以使用钩子和武器穿过它。但是你不能通过它。
 
 [Editor]
-Store / recall brush 1
-== 存入 / 取用 1 号画笔
-
-[Editor]
-Straight
-== 直线
-
-[Editor]
-Stroke axis
-== 起笔对称
-
-[Editor]
 SUPER JUMP OFF: You don't have unlimited air jumps.
 == 超级跳跃关闭：你没有无限空中跳。
 
@@ -24808,14 +23960,6 @@ Switch curve type (N = step, L = linear, S = slow, F = fast, M = smooth, B = bez
 == 切换曲线类型（阶=阶梯，线=线性，慢=慢入，快=快出，滑=平滑，贝=贝塞尔）。
 
 [Editor]
-Switch off
-== 关闭开关
-
-[Editor]
-Switch on
-== 开启开关
-
-[Editor]
 Switch proof position to
 == 切换验证位置到
 
@@ -24826,6 +23970,26 @@ SWITCH: Activates switch (e.g. closes door) with the same number.
 [Editor]
 SWITCH: Deactivates switch (e.g. opens door) with the same number.
 == 开关：禁用相同编号的开关（例如开门）。
+
+[Editor]
+Symmetry drawing: Off -> X -> Y -> XY. The center is the tile coordinate where the mouse was pressed.
+== 对称绘制：Off -> X -> Y -> XY。中心为本次按下的图块坐标。
+
+[Editor]
+Symmetry: Off
+== 对称：关
+
+[Editor]
+Symmetry: X
+== 对称：X
+
+[Editor]
+Symmetry: XY
+== 对称：XY
+
+[Editor]
+Symmetry: Y
+== 对称：Y
 
 [Editor]
 sync
@@ -24912,22 +24076,6 @@ tangent out
 == 出切线
 
 [Editor]
-Tele
-== 传送
-
-[Editor]
-Tele checkpoint
-== 传送检查点
-
-[Editor]
-Tele in
-== 传送入口
-
-[Editor]
-Tele out
-== 传送出口
-
-[Editor]
 TELEGRENADE OFF: Turn grenade off as telegun weapon.
 == 传送榴弹关闭：将榴弹关闭作为传送枪武器。
 
@@ -24970,10 +24118,6 @@ TELELASER: Turn laser on as telegun weapon.
 [Editor]
 TELEPORT TO: Destination tile for FROMs, WEAPON & HOOK TELEPORTs with the same numbers.
 == 传送目标：相同编号的FROM、武器和钩子传送的目标图块。
-
-[Editor]
-Terrain
-== 基础地形
 
 [Editor]
 Test map locally
@@ -25100,8 +24244,8 @@ This is going to overwrite any existing tiles around the edges of the layer.\n\n
 == 这将覆盖图层边缘周围的所有现有图块。\n\n继续吗？
 
 [Editor]
-This map is being saved.
-== 正在保存这张地图。
+This map has unsaved changes.
+== 此地图有未保存的更改。
 
 [Editor]
 This name cannot be used for files and folders.
@@ -25112,28 +24256,8 @@ This sound is used in the map. Removing it will reset all layers that use this s
 == 此声音在地图中被使用。移除它将把使用此声音的所有图层重置为默认值。\n\n仍要移除吗？
 
 [Editor]
-This tile cannot be used on the selected layer.
-== 所选图层不能使用该图块。
-
-[Editor]
-Through
-== 穿透
-
-[Editor]
-Tile
-== 图块
-
-[Editor]
-Tile 0 is reserved for empty space.
-== 0 号图块保留为空格。
-
-[Editor]
 Tile art
 == 图块艺术
-
-[Editor]
-Tile library
-== 图块库
 
 [Editor]
 Tiles
@@ -25172,14 +24296,6 @@ Timebar. Press left-click to drag. Hold ctrl to be more precise.
 == 时间条：左键拖动，按住 Ctrl 精细调整。
 
 [Editor]
-Timed off
-== 定时关闭
-
-[Editor]
-Timed on
-== 定时开启
-
-[Editor]
 Toggle grid
 == 切换网格
 
@@ -25194,6 +24310,10 @@ Toggle previewing the paths of quads with a position envelope when a quad layer 
 [Editor]
 Toggle proof borders. These borders represent the area that a player can see with default zoom.
 == 切换验证边框。这些边框代表玩家在默认缩放下可以看到的区域。
+
+[Editor]
+Toggle solid/outline drawing.
+== 切换实心/轮廓绘制。
 
 [Editor]
 Toggle the editor history view.
@@ -25224,16 +24344,16 @@ Tool 'Remove unused envelopes': delete %d envelopes
 == 工具“移除未使用动画”：删除 %d 条动画
 
 [Editor]
-Tool wheel
-== 工具轮盘
-
-[Editor]
 Tools
 == 工具
 
 [Editor]
 Triangle
-== 三角形
+== 三角
+
+[Editor]
+Triangle shape.
+== 三角形形状。
 
 [Editor]
 Tune
@@ -25252,20 +24372,12 @@ Type your number. Press enter to confirm.
 == 输入数值后按 Enter 确认。
 
 [Editor]
-Unavailable
-== 不可用
-
-[Editor]
 UNDEEP: Removes DEEP FREEZE effect.
 == 深度解冻：移除深度冻结效果。
 
 [Editor]
 Undo
 == 撤销
-
-[Editor]
-Undo / redo
-== 撤销 / 重做
 
 [Editor]
 Unfreeze
@@ -25296,20 +24408,12 @@ UNLOCK TEAM: Forces team to be unlocked so that team doesn't get killed when one
 == 解锁队伍：强制解除队伍锁定，这样一人死亡时全队不会阵亡。
 
 [Editor]
-Unnamed
-== 未命名
-
-[Editor]
 Unused tiles can't be placed by default because they could get a use later and then destroy your map.\n\nActivate the 'Allow unused' setting to be able to place every tile.
 == 默认不允许放置无效实体层图块，因为它们后续可能被启用并破坏地图。\n\n启用“允许无效实体层”后可放置所有实体层图块。
 
 [Editor]
 Unused tiles disabled
 == 未使用图块已禁用
-
-[Editor]
-Update nearby tiles after each stroke on the source layer in this session.
-== 本次编辑期间，每在参考层画完一笔，只更新附近的图块。
 
 [Editor]
 Use a room code to join a collaboration room.
@@ -25336,16 +24440,16 @@ Use left mouse button to drag and create a brush. Use ctrl+right click to select
 == 按住鼠标左键拖拽创建画笔。Ctrl+右键选择悬停图块所在图层。
 
 [Editor]
+Use left mouse button to paint with the brush. Right click to clear the brush. Hold Alt to lock the mouse movement to a single axis.
+== 使用鼠标左键用画笔绘制。右键清空画笔。按住 Alt 将鼠标移动锁定到单轴。
+
+[Editor]
 Use Shift+Mouse wheel up/down to adjust the angle.
 == 按住 Shift 并向上/向下滚动鼠标滚轮可调整角度。
 
 [Editor]
 Use Shift+Mouse wheel up/down to adjust the tile numbers. Use Ctrl+F to change all tile numbers to the first unused number.
 == 按住 Shift 并向上/向下滚动鼠标滚轮可调整图块编号。按 Ctrl+F 可将所有图块编号改为第一个未使用的编号。
-
-[Editor]
-Use the playback controls above to preview the sound.
-== 使用顶部播放控件试听这段声音。
 
 [Editor]
 Value ×%.3f
@@ -25372,20 +24476,8 @@ View
 == 查看
 
 [Editor]
-View and animation
-== 视图与动画
-
-[Editor]
-View, animation, brush transforms and colors.
-== 视图、动画、画笔变换和调色板。
-
-[Editor]
 Volume of the envelope.
 == 动画的音量值。
-
-[Editor]
-Wall jump
-== 墙跳
 
 [Editor]
 WALLJUMP: Placed next to a wall. Enables climbing up the wall.
@@ -25422,10 +24514,6 @@ You are trying to set the height or width of a layer to more than 1000 tiles. Th
 [Editor]
 You have a local server running, but you are not authorized or connected.\n\nDo you want to restart the server and reconnect?
 == 你有一个正在运行的本地服务器，但你未获得授权或未连接。\n\n你想重启服务器并重新连接吗？
-
-[Editor]
-Z  Wheel     N  Panel
-== Z  轮盘     N  面板
 
 [Editor]
 Zone
@@ -25551,17 +24639,9 @@ Switch
 Tele
 == 传送
 
-[Editor layer view]
-Solo
-== 独显
-
 [Editor numeric value]
 value
 == 数值
-
-[Editor panel]
-View
-== 视图
 
 [Editor property label]
 Name:

@@ -1,12 +1,30 @@
 #include "prompt.h"
 
 #include "editor.h"
-#include "editor_workspace.h"
 
 #include <engine/keys.h>
 
 #include <game/client/ui_listbox.h>
 #include <game/editor/quick_action.h>
+
+static bool FuzzyMatch(const char *pHaystack, const char *pNeedle)
+{
+	if(!pNeedle || !pNeedle[0])
+		return false;
+	char aBuf[2] = {0};
+	const char *pHit = pHaystack;
+	int NeedleLen = str_length(pNeedle);
+	for(int i = 0; i < NeedleLen; i++)
+	{
+		if(!pHit)
+			return false;
+		aBuf[0] = pNeedle[i];
+		pHit = str_find_nocase(pHit, aBuf);
+		if(pHit)
+			pHit++;
+	}
+	return pHit;
+}
 
 bool CPrompt::IsActive()
 {
@@ -35,7 +53,7 @@ void CPrompt::SetInactive()
 
 bool CPrompt::OnInput(const IInput::CEvent &Event)
 {
-	if(Editor()->m_Dialog == DIALOG_NONE && !CLineInput::GetActiveInput() && Input()->ModifierIsPressed() && Input()->KeyPress(KEY_P))
+	if(Editor()->m_Dialog == DIALOG_NONE && Input()->ModifierIsPressed() && Input()->KeyPress(KEY_P))
 	{
 		SetActive();
 	}
@@ -66,20 +84,25 @@ void CPrompt::Render()
 	Ui()->SetHotItem(this);
 
 	static CListBox s_ListBox;
-	using namespace EditorWorkspace;
+	CUIRect Prompt, PromptBox;
+	CUIRect Suggestions;
+
 	Ui()->MapScreen();
 	CUIRect Overlay = *Ui()->Screen();
-	Overlay.Draw(Style::CANVAS.WithAlpha(0.47f), IGraphics::CORNER_NONE, ui_token::radius::NONE);
+
+	Overlay.Draw(ColorRGBA(0, 0, 0, 0.33f), IGraphics::CORNER_NONE, 0.0f);
 	CUIRect Background;
-	Overlay.VMargin(std::max(INSET, (Overlay.w - 30 * ROW) / 2), &Background);
-	Background.HMargin(std::max(INSET, (Overlay.h - 21 * ROW) / 2), &Background);
-	Dock(Editor(), Background);
-	CUIRect Suggestions;
-	Background.Margin(2 * INSET, &Suggestions);
-	CUIRect Heading = Row(Suggestions);
-	Title(Editor(), Heading, Localize("Commands", "Editor"));
-	const CUIRect PromptBox = Row(Suggestions, TAB + GAP, INSET);
-	m_PromptInput.SetEmptyText(Localize("Search commands by name or shortcut", "Editor"));
+	Overlay.VMargin(150.0f, &Background);
+	Background.HMargin(50.0f, &Background);
+	Background.Draw(ColorRGBA(0, 0, 0, 0.80f), IGraphics::CORNER_ALL, 5.0f);
+
+	Background.Margin(10.0f, &Prompt);
+
+	Prompt.VSplitMid(nullptr, &PromptBox);
+
+	Prompt.HSplitTop(16.0f, &PromptBox, &Suggestions);
+	PromptBox.Draw(ColorRGBA(0, 0, 0, 0.75f), IGraphics::CORNER_ALL, 2.0f);
+	Suggestions.y += 6.0f;
 
 	if(Ui()->DoClearableEditBox(&m_PromptInput, &PromptBox, 10.0f) || m_ResetFilterResults)
 	{
@@ -94,7 +117,7 @@ void CPrompt::Render()
 			if(pQuickAction->Disabled())
 				continue;
 
-			if(m_PromptInput.IsEmpty() || pQuickAction->Matches(m_PromptInput.GetString()))
+			if(m_PromptInput.IsEmpty() || FuzzyMatch(pQuickAction->Label(), m_PromptInput.GetString()))
 			{
 				if(!m_ResetFilterResults || pQuickAction != m_pLastAction)
 					m_vpFilteredPromptList.push_back(pQuickAction);
@@ -104,9 +127,9 @@ void CPrompt::Render()
 	}
 
 	s_ListBox.SetActive(!Ui()->IsPopupOpen());
-	s_ListBox.DoStart(TAB, (int)m_vpFilteredPromptList.size(), 1, 5, m_PromptSelectedIndex, &Suggestions, false);
+	s_ListBox.DoStart(15.0f, m_vpFilteredPromptList.size(), 1, 5, m_PromptSelectedIndex, &Suggestions, false);
 
-	const float LabelWidth = Suggestions.w * 0.33f;
+	float LabelWidth = Overlay.w > 855.0f ? 200.0f : 100.0f;
 
 	for(size_t i = 0; i < m_vpFilteredPromptList.size(); i++)
 	{
@@ -115,36 +138,27 @@ void CPrompt::Render()
 			continue;
 
 		CUIRect LabelColumn, DescColumn;
-		if(Item.m_Selected)
-		{
-			CUIRect Marker;
-			Item.m_Rect.VSplitLeft(2.0f, &Marker, nullptr);
-			Marker.HMargin(GAP, &Marker);
-			Marker.Draw(Accent(), IGraphics::CORNER_ALL, 1.0f);
-		}
-		const float Margin = INSET;
+		float Margin = 5.0f;
 		Item.m_Rect.VMargin(Margin, &LabelColumn);
 		LabelColumn.VSplitLeft(LabelWidth, &LabelColumn, &DescColumn);
 		DescColumn.VSplitLeft(Margin, nullptr, &DescColumn);
 
 		SLabelProperties Props;
-		Props.SetColor(Style::PRIMARY);
 		Props.m_MaxWidth = LabelColumn.w;
 		Props.m_EllipsisAtEnd = true;
 		Ui()->DoLabel(&LabelColumn, m_vpFilteredPromptList[i]->Label(), 10.0f, TEXTALIGN_ML, Props);
 
 		Props.m_MaxWidth = DescColumn.w;
-		Props.SetColor(Item.m_Selected ? Style::PRIMARY : Style::SECONDARY);
+		TextRender()->TextColor(TextRender()->DefaultTextColor().WithAlpha(Item.m_Selected ? 1.0f : 0.8f));
 		Ui()->DoLabel(&DescColumn, m_vpFilteredPromptList[i]->Description(), 10.0f, TEXTALIGN_MR, Props);
+		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
 
 	m_PromptSelectedIndex = s_ListBox.DoEnd();
-	if(m_vpFilteredPromptList.empty())
-		Label(Editor(), Row(Suggestions), Localize("No matching commands", "Editor"), false, true);
 
 	if(s_ListBox.WasItemActivated())
 	{
-		if(m_PromptSelectedIndex >= 0 && (size_t)m_PromptSelectedIndex < m_vpFilteredPromptList.size())
+		if(m_PromptSelectedIndex >= 0)
 		{
 			CQuickAction *pBtn = m_vpFilteredPromptList[m_PromptSelectedIndex];
 			SetInactive();

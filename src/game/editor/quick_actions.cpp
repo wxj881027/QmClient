@@ -168,7 +168,7 @@ void CEditor::LayerSelectImage()
 
 	static SLayerPopupContext s_LayerPopupContext = {};
 	s_LayerPopupContext.m_pEditor = this;
-	Ui()->DoPopupMenu(&s_LayerPopupContext, Ui()->MouseX(), Ui()->MouseY(), 150, 300, &s_LayerPopupContext, PopupLayer, EditorWorkspace::PopupProperties());
+	Ui()->DoPopupMenu(&s_LayerPopupContext, Ui()->MouseX(), Ui()->MouseY(), 150, 300, &s_LayerPopupContext, PopupLayer);
 	PopupSelectImageInvoke(pTiles->m_Image, Ui()->MouseX(), Ui()->MouseY());
 }
 
@@ -186,7 +186,7 @@ void CEditor::MapDetails()
 		PopupWidth,
 		PopupHeight,
 		this,
-		PopupMapInfo, EditorWorkspace::PopupProperties());
+		PopupMapInfo);
 	Ui()->SetActiveItem(nullptr);
 }
 
@@ -265,6 +265,6 @@ void CEditor::TestMapLocally()
 void CEditor::GotoPosition()
 {
 	static SPopupMenuId s_PopupGotoId;
-	Ui()->DoPopupMenu(&s_PopupGotoId, Ui()->MouseX(), Ui()->MouseY(), 120.0f, 52.0f, this, PopupGoto, EditorWorkspace::PopupProperties());
+	Ui()->DoPopupMenu(&s_PopupGotoId, Ui()->MouseX(), Ui()->MouseY(), 120.0f, 52.0f, this, PopupGoto);
 	Ui()->SetActiveItem(nullptr);
 }

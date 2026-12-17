@@ -183,7 +183,6 @@ void CLayerSwitch::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerSwitch::RecordStateChange(int x, int y, SSwitchTileStateChange::SData Previous, SSwitchTileStateChange::SData Current)
 {
-	InvalidateTiles(x, y);
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = SSwitchTileStateChange{true, Previous, Current};
 	else
@@ -204,7 +203,6 @@ void CLayerSwitch::BrushFlipY()
 
 void CLayerSwitch::BrushRotate(float Amount)
 {
-	InvalidateTiles(0, 0, m_Width, m_Height);
 	int Rotation = (round_to_int(360.0f * Amount / (pi * 2)) / 90) % 4; // 0=0°, 1=90°, 2=180°, 3=270°
 	if(Rotation < 0)
 		Rotation += 4;

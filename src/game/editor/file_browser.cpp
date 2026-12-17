@@ -3,8 +3,6 @@
 
 #include "file_browser.h"
 
-#include "editor_workspace.h"
-
 #include <engine/keys.h>
 #include <engine/sound.h>
 #include <engine/storage.h>
@@ -96,20 +94,20 @@ void CFileBrowser::Render()
 	// Prevent UI elements below the file browser from being activated.
 	Ui()->SetHotItem(this);
 
-	View.Draw(ui_token::color::SURFACE_SHADOW, IGraphics::CORNER_NONE, ui_token::radius::NONE);
-	View.VMargin(std::clamp((View.w - 640.0f) * 0.5f, EditorWorkspace::INSET, 150.0f), &View);
+	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), IGraphics::CORNER_NONE, 0.0f);
+	View.VMargin(150.0f, &View);
 	View.HMargin(50.0f, &View);
-	EditorWorkspace::Dock(Editor(), View);
-	View.Margin(2 * EditorWorkspace::INSET, &View);
+	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.75f), IGraphics::CORNER_ALL, 5.0f);
+	View.Margin(10.0f, &View);
 
 	CUIRect Title, FileBox, FileBoxLabel, ButtonBar, PathBox;
-	View.HSplitTop(EditorWorkspace::TAB, &Title, &View);
+	View.HSplitTop(20.0f, &Title, &View);
 	View.HSplitTop(5.0f, nullptr, &View);
-	View.HSplitBottom(EditorWorkspace::TAB, &View, &ButtonBar);
+	View.HSplitBottom(20.0f, &View, &ButtonBar);
 	View.HSplitBottom(5.0f, &View, nullptr);
 	View.HSplitBottom(15.0f, &View, &PathBox);
 	View.HSplitBottom(5.0f, &View, nullptr);
-	View.HSplitBottom(EditorWorkspace::TAB, &View, &FileBox);
+	View.HSplitBottom(15.0f, &View, &FileBox);
 	FileBox.VSplitLeft(55.0f, &FileBoxLabel, &FileBox);
 	View.HSplitBottom(5.0f, &View, nullptr);
 	if(CanPreviewFile())
@@ -169,9 +167,9 @@ void CFileBrowser::Render()
 	}
 
 	// Title
-	Title.Draw(EditorWorkspace::Accent().WithAlpha(0.12f), IGraphics::CORNER_ALL, ui_token::radius::SMALL_MENU);
+	Title.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f), IGraphics::CORNER_ALL, 5.0f);
 	Title.VMargin(10.0f, &Title);
-	EditorWorkspace::Label(Editor(), Title, m_aTitle, true);
+	Ui()->DoLabel(&Title, m_aTitle, 12.0f, TEXTALIGN_ML);
 
 	// Current path
 	if(m_SelectedFileIndex >= 0 && m_vpFilteredFileList[m_SelectedFileIndex]->m_StorageType >= IStorage::TYPE_SAVE)
@@ -184,9 +182,6 @@ void CFileBrowser::Render()
 	}
 
 	m_ListBox.SetActive(!Ui()->IsPopupOpen() && (!m_SaveAction || !m_FilenameInput.IsActive()));
-
-	// 输入框在确认时会释放焦点，先保留本帧属于文件名输入框的提交事件。
-	const bool SubmitFilename = m_SaveAction && m_FilenameInput.IsActive() && !Ui()->IsPopupOpen() && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER);
 
 	// Filename/filter input
 	if(m_SaveAction)
@@ -247,7 +242,7 @@ void CFileBrowser::Render()
 	}
 
 	// File list
-	m_ListBox.DoStart(EditorWorkspace::ROW, (int)m_vpFilteredFileList.size(), 1, 5, m_SelectedFileIndex, &View, false, IGraphics::CORNER_ALL);
+	m_ListBox.DoStart(15.0f, m_vpFilteredFileList.size(), 1, 5, m_SelectedFileIndex, &View, false, IGraphics::CORNER_ALL);
 
 	for(size_t i = 0; i < m_vpFilteredFileList.size(); i++)
 	{
@@ -298,14 +293,14 @@ void CFileBrowser::Render()
 	}
 
 	// Buttons
-	const float ButtonSpacing = EditorWorkspace::INSET;
+	const float ButtonSpacing = ButtonBar.w > 600.0f ? 40.0f : 10.0f;
 
 	CUIRect Button;
-	ButtonBar.VSplitRight(70.0f, &ButtonBar, &Button);
+	ButtonBar.VSplitRight(50.0f, &ButtonBar, &Button);
 	const bool IsDir = m_SelectedFileIndex >= 0 && m_vpFilteredFileList[m_SelectedFileIndex]->m_IsDir;
 	const char *pOpenTooltip = IsDir ? Localize("Open the selected folder.", "Editor") : (m_SaveAction ? Localize("Save file with the specified name.", "Editor") : Localize("Open the selected file.", "Editor"));
-	if(Editor()->DoButton_Editor(&m_ButtonOkId, IsDir ? Localize("Open", "Editor") : m_aButtonText, 1, &Button, BUTTONFLAG_LEFT, pOpenTooltip) ||
-		SubmitFilename || m_ListBox.WasItemActivated() ||
+	if(Editor()->DoButton_Editor(&m_ButtonOkId, IsDir ? Localize("Open", "Editor") : m_aButtonText, 0, &Button, BUTTONFLAG_LEFT, pOpenTooltip) ||
+		m_ListBox.WasItemActivated() ||
 		(m_ListBox.Active() && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
 	{
 		if(IsDir)
@@ -420,7 +415,7 @@ void CFileBrowser::Render()
 				constexpr float PopupHeight = 150.0f;
 				Ui()->DoPopupMenu(&m_PopupConfirmOverwrite,
 					OriginalWidth / 2.0f - PopupWidth / 2.0f, OriginalHeight / 2.0f - PopupHeight / 2.0f, PopupWidth, PopupHeight,
-					&m_PopupConfirmOverwrite, CPopupConfirmOverwrite::Render, EditorWorkspace::PopupProperties());
+					&m_PopupConfirmOverwrite, CPopupConfirmOverwrite::Render);
 			}
 			else if(m_pfnOpenCallback)
 			{
@@ -489,7 +484,7 @@ void CFileBrowser::Render()
 			constexpr float PopupHeight = 150.0f;
 			Ui()->DoPopupMenu(&m_PopupConfirmDelete,
 				OriginalWidth / 2.0f - PopupWidth / 2.0f, OriginalHeight / 2.0f - PopupHeight / 2.0f, PopupWidth, PopupHeight,
-				&m_PopupConfirmDelete, CPopupConfirmDelete::Render, EditorWorkspace::PopupProperties());
+				&m_PopupConfirmDelete, CPopupConfirmDelete::Render);
 		}
 	}
 
@@ -504,7 +499,7 @@ void CFileBrowser::Render()
 			constexpr float PopupHeight = 110.0f;
 			Ui()->DoPopupMenu(&m_PopupNewFolder,
 				OriginalWidth / 2.0f - PopupWidth / 2.0f, OriginalHeight / 2.0f - PopupHeight / 2.0f, PopupWidth, PopupHeight,
-				&m_PopupNewFolder, CPopupNewFolder::Render, EditorWorkspace::PopupProperties());
+				&m_PopupNewFolder, CPopupNewFolder::Render);
 			Ui()->SetActiveItem(&m_PopupNewFolder.m_NewFolderNameInput);
 		}
 	}
