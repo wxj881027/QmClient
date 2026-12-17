@@ -2112,6 +2112,11 @@ set(EXPECTED_DATA
   fonts/NotoSansMath-Regular.ttf
   fonts/NotoSansSymbols-Regular.ttf
   fonts/NotoSansSymbols2-Regular.ttf
+  fonts/Phosphor/LICENSE.txt
+  fonts/Phosphor/Phosphor-Bold.ttf
+  fonts/Phosphor/Phosphor-Fill.ttf
+  fonts/Phosphor/Phosphor-Light.ttf
+  fonts/Phosphor/Phosphor-Regular.ttf
   fonts/SourceHanSans.ttc
   "fonts/霞鹜文楷/LXGWWenKai-Medium.ttf"
   "fonts/霞鹜文楷/OFL.txt"
@@ -2123,6 +2128,8 @@ set(EXPECTED_DATA
   gui_icons.png
   gui_logo.png
   hud.png
+  "input overlay-Bongo/LICENSE.txt"
+  "input overlay-Bongo/desk.png"
   "input overlay-Zac/mouse-no-movement.json"
   "input overlay-Zac/mouse.json"
   "input overlay-Zac/mouse.png"
@@ -4068,6 +4075,8 @@ if(CLIENT)
     components/qmclient/hud_notifications/hud_notification_queue.h
     components/qmclient/input_overlay.cpp
     components/qmclient/input_overlay.h
+    components/qmclient/input_overlay_bongo.cpp
+    components/qmclient/input_overlay_bongo.h
     components/qmclient/island_messages/island_messages.cpp
     components/qmclient/island_messages/island_messages.h
     components/qmclient/island_messages/message_state.h
@@ -4103,6 +4112,8 @@ if(CLIENT)
     components/qmclient/media_volume_logic.h
     components/qmclient/media_command_queue.h
     components/qmclient/media_worker.h
+    components/qmclient/smtc_process.cpp
+    components/qmclient/smtc_process.h
     components/qmclient/media_cover_spin.h
     components/qmclient/player_volume.cpp
     components/qmclient/player_volume.h
@@ -4617,6 +4628,8 @@ if(CLIENT)
     editor_server_settings.h
     editor_tile_buffer.cpp
     editor_tile_buffer.h
+    editor_tool_wheel.cpp
+    editor_tool_wheel.h
     editor_trackers.cpp
     editor_trackers.h
     editor_ui.cpp
@@ -6232,6 +6245,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_ime_candidate_failure_test.cpp
     src/test/unit/qmclient/client/qm_ime_platform_test.cpp
     src/test/unit/qmclient/client/qm_serverlist_cache_test.cpp
+    src/test/unit/qmclient/client/qm_input_overlay_bongo_test.cpp
     src/test/unit/qmclient/client/qm_input_overlay_count_test.cpp
     src/test/unit/qmclient/client/qm_input_overlay_layout_test.cpp
     src/test/unit/qmclient/ui/qm_ui_scale_test.cpp
@@ -7135,6 +7149,13 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     ${DEPS}
   )
   add_dependencies(${TARGET_TESTRUNNER} generate_protocol)
+  if(TARGET_OS STREQUAL "windows" AND MSVC)
+    target_sources(${TARGET_TESTRUNNER} PRIVATE
+      src/game/client/components/qmclient/smtc_process.cpp
+      src/test/integration/qmclient/music/qm_smtc_process_test.cpp
+    )
+    target_compile_definitions(${TARGET_TESTRUNNER} PRIVATE CONF_TEST_SMTC)
+  endif()
   if(CLIENT AND VULKAN)
     target_compile_definitions(${TARGET_TESTRUNNER} PRIVATE CONF_TEST_VULKAN_LIFECYCLE)
   endif()

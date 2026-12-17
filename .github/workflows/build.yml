@@ -396,13 +396,16 @@ jobs:
           else
             cmake --build build --target build_cxx_test_binaries --parallel
           fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            test -s build/data/shader/metal/qmclient.metallib
+          fi
 
       - name: Upload test binaries for sharded jobs
         if: ${{ !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64' }}
         uses: actions/upload-artifact@v6
         with:
           name: test-binaries-${{ matrix.name }}
-          # 只带可执行文件 + 同目录运行时 DLL（Windows）；运行目录布局由 sharded-test 还原成 build/
+          # 分片从源码复制 data，另带构建生成的 Metal 库、测试程序及运行时动态库。
           path: |
             build/testrunner*
             build/qm-*-tests*
@@ -410,6 +413,7 @@ jobs:
             build/*.so
             build/*.so.*
             build/*.dylib
+            build/data/shader/metal/qmclient.metallib
           if-no-files-found: error
           retention-days: 1
 
@@ -669,6 +673,9 @@ jobs:
           name: ${{ matrix.artifact }}
           path: build
 
+      - name: Prepare test data
+        run: python -c "import shutil; shutil.copytree('data', 'build/data', dirs_exist_ok=True)"
+
       - name: Make binaries executable
         if: runner.os != 'Windows'
         shell: bash
@@ -687,11 +694,20 @@ jobs:
           mkdir -p build/gtest-durations
           failed=""
           total_code=0
-          for bin in build/testrunner build/testrunner.exe build/qm-*-tests build/qm-*-tests.exe; do
+          # Git Bash 查找无后缀文件时也会匹配 .exe，按平台只枚举一次。
+          suffix=""
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            suffix=".exe"
+          fi
+          if [ ! -f "build/testrunner$suffix" ]; then
+            echo "::error::Missing build/testrunner$suffix"
+            exit 1
+          fi
+          for bin in "build/testrunner$suffix" build/qm-*-tests"$suffix"; do
             [ -f "$bin" ] || continue
             name=$(basename "$bin")
             echo "=== Running $bin (shard ${{ matrix.shard }}/4) ==="
-            (cd build && "./$name" --gtest_output="json:$OLDPWD/build/gtest-durations/${name%.*}.shard${{ matrix.shard }}.json") 2>&1 | tee -a "shard-${{ matrix.shard }}.log"
+            (cd build && "./$name" --gtest_output="json:gtest-durations/${name%.*}.shard${{ matrix.shard }}.json") 2>&1 | tee -a "shard-${{ matrix.shard }}.log"
             code=${PIPESTATUS[0]}
             if [ "$code" != "0" ]; then
               failed="$failed $name($code)"
@@ -724,6 +740,7 @@ jobs:
           retention-days: 7
 
       - name: Fail if sharded tests failed
+        shell: bash
         if: always()
         run: |
           if [ "${{ steps.run-cxx-shard.outputs.exit_code }}" != "0" ]; then
@@ -764,10 +781,14 @@ jobs:
           name: test-binaries-Linux
           path: build
 
+      - name: Prepare test data
+        run: python -c "import shutil; shutil.copytree('data', 'build/data', dirs_exist_ok=True)"
+
       - name: Re-run full C++ tests serially
         id: rerun
         shell: bash
         run: |
+          chmod +x build/testrunner build/qm-*-tests
           set +e
           failed=""
           total_code=0

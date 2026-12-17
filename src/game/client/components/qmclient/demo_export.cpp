@@ -38,7 +38,7 @@ namespace
 
 	EPathState ProbeTarget(const std::vector<SSource> &vSources, const std::string &Path, EType Type)
 	{
-		const auto Target = fs_path_from_utf8(Path.c_str());
+		const auto Target = fs_path_from_utf8(Path);
 		std::error_code Error;
 		const auto Status = std::filesystem::symlink_status(Target, Error);
 		if(Error && Error != std::errc::no_such_file_or_directory)
@@ -61,7 +61,7 @@ namespace
 			return EPathState::BLOCKED;
 		for(const auto &Source : vSources)
 		{
-			if(!Source.m_Path.empty() && std::filesystem::equivalent(Target, fs_path_from_utf8(Source.m_Path.c_str()), Error))
+			if(!Source.m_Path.empty() && std::filesystem::equivalent(Target, fs_path_from_utf8(Source.m_Path), Error))
 				return EPathState::BLOCKED;
 		}
 		return EPathState::FILE;

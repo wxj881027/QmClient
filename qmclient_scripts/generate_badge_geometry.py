@@ -185,8 +185,6 @@ def build_mesh(path, clip, developer=False, lettering=False):
         tag = element.tag.rsplit("}", 1)[-1]
         if tag in {"defs", "mask", "clipPath"}:
             return
-        if developer and element.get("id") == "developer-logo":
-            return
         if developer and element.get("id") == "developer-lettering" and not lettering:
             return
         opacity *= float(element.get("opacity", "1"))
@@ -206,7 +204,7 @@ def build_mesh(path, clip, developer=False, lettering=False):
             visit(child, opacity)
 
     if developer:
-        # 电路线常驻几何；文字独立展开，仅在距离场资源或后端能力不可用时回退。
+        # 图标和字标分别展开，距离场资源或后端能力不可用时可独立定位。
         if lettering:
             content = next((element for element in content.iter() if element.get("id") == "developer-lettering"), None)
             if content is None:
@@ -231,8 +229,8 @@ def mesh(name, path, clip, developer=False, lettering=False):
 def main():
     lines = ["// 由 qmclient_scripts/generate_badge_geometry.py 从既有 SVG 路径生成，不手工修改。",
              "#ifndef GAME_CLIENT_QMUI_QMBADGEGEOMETRYDATA_H", "#define GAME_CLIENT_QMUI_QMBADGEGEOMETRYDATA_H", "", '#include "QmBadgeGeometry.h"', "", "// clang-format off"]
-    lines += mesh("Developer", "data/qmclient/developer_badge.svg", (0, 0, 91, 24), True)
-    lines += mesh("DeveloperLettering", "data/qmclient/developer_badge.svg", (0, 0, 91, 24), True, True)
+    lines += mesh("Developer", "data/qmclient/developer_badge.svg", (0, 0, 65, 24), True)
+    lines += mesh("DeveloperLettering", "data/qmclient/developer_badge.svg", (0, 0, 65, 24), True, True)
     lines += mesh("Logo", "data/qmclient/title_badges/logo.svg", (0, 0, 16, 16))
     for style in ("Moon", "Sun"):
         for part, left, right in (("Left", 0, 40), ("Middle", 40, 85), ("Right", 85, 117)):

@@ -1456,7 +1456,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, pId, &Label, pLabel, Metrics.m_BodySize, TEXTALIGN_ML);
 			const auto &Identity = IdentityEdit.m_Preset.m_aTees[Tee];
 			const auto Match = qm_wheel_presets::MatchProfile(Identity, vProfiles);
-			char aText[BINDWHEEL_MAX_NAME + MAX_NAME_LENGTH + MAX_CLAN_LENGTH + 16];
+			char aText[static_cast<int>(BINDWHEEL_MAX_NAME) + MAX_NAME_LENGTH + MAX_CLAN_LENGTH + 16];
 			if(Match)
 			{
 				const CProfile &Profile = vProfiles[*Match];
@@ -1747,15 +1747,15 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				if(vVisible[Index] == SelectedSource)
 					SelectedVisible = Index;
 			IUiContext OptionCtx = SettingsUiContext("settings_tclient_bindwheel_options", UiScale);
-			OptionListOptions.m_RowRenderer = [&](const IUiContext &Ctx, const CUIRect &OptionRect, const qm_entry_list_editor::SItem &, int Index, bool) {
+			OptionListOptions.m_RowRenderer = [&](const IUiContext &RowCtx, const CUIRect &OptionRect, const qm_entry_list_editor::SItem &, int Index, bool) {
 				const int Source = vVisible[Index];
 				const auto &Bind = vBinds[Source];
 				const auto *pPreset = BindWheel.PresetForBind(Source);
 				const qm_bind_menu_preview::SOption Option{Bind.m_aName, Bind.m_aCommand, pPreset, pPreset == nullptr};
-				qm_bind_menu_preview::RenderOption(Ctx.m_pUi, GameClient(), OptionRect, Menu, Option, UiScale, 1.0f, true);
-				const bool Hovered = Ctx.m_pUi->VisualMouseHovered(&OptionRect) ||
-						     Ctx.m_pUi->VisualHotItem(&s_OptionsList.m_vRowIds[Index]);
-				if(Hovered && Ctx.m_pUi->HotItem() != &s_OptionsList.m_vDeleteButtons[Index])
+				qm_bind_menu_preview::RenderOption(RowCtx.m_pUi, GameClient(), OptionRect, Menu, Option, UiScale, 1.0f, true);
+				const bool Hovered = RowCtx.m_pUi->VisualMouseHovered(&OptionRect) ||
+						     RowCtx.m_pUi->VisualHotItem(&s_OptionsList.m_vRowIds[Index]);
+				if(Hovered && RowCtx.m_pUi->HotItem() != &s_OptionsList.m_vDeleteButtons[Index])
 					GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_OptionsList.m_vRowIds[Index], &OptionRect,
 						qm_bind_menu_preview::BuildHoverText(Menu, Option, pPreset).c_str());
 			};

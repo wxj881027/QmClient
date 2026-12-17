@@ -22,6 +22,7 @@
 
 #include <game/client/QmUi/QmChatLineMenuLayout.h>
 #include <game/client/QmUi/UiButtonStyle.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
@@ -33,6 +34,7 @@
 #include <game/client/components/qmclient/chat_emoji_hud_render.h>
 #include <game/client/components/qmclient/chat_gradient.h>
 #include <game/client/components/qmclient/chat_input_layout.h>
+#include <game/client/components/qmclient/chat_line_target.h>
 #include <game/client/components/qmclient/chat_message_filter.h>
 #include <game/client/components/qmclient/chat_scrollbar.h>
 #include <game/client/components/qmclient/chat_wheel_shortcuts.h>
@@ -408,6 +410,7 @@ void CChat::CLine::Reset(CChat &This)
 	m_Time = 0;
 	m_aText[0] = '\0';
 	m_aName[0] = '\0';
+	m_aWhisperPeer[0] = '\0';
 	m_aQmTitle[0] = '\0';
 	m_DeveloperBadge = false;
 	m_LocalTitleAuthor = false;
@@ -556,6 +559,7 @@ void CChat::HideCompletionHuds(bool KeepEmojiButtonPress)
 {
 	m_CommandHud.Hide();
 	m_EmojiHud.Hide();
+	m_InlineEmoji.Hide();
 	if(!KeepEmojiButtonPress)
 	{
 		m_EmojiButtonInput.Reset();
@@ -572,13 +576,21 @@ void CChat::ToggleEmojiBrowser()
 		Input()->StartTextInput();
 	}
 	m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
+	m_InlineEmoji.Hide();
 }
 
-void CChat::RenderCompletionHuds()
+bool CChat::InlineEmojiAvailable() const
+{
+	return g_Config.m_QmChatInlineEmoji && m_Input.IsActive() && !m_CompletionUsed &&
+	       !m_CommandHud.HasCandidates() && !m_EmojiHud.OwnsEmojiInput();
+}
+
+void CChat::RenderCompletionHuds(float FontSize)
 {
 	const vec2 MousePos = GetChatMousePos();
 	QmRenderChatCommandHud(m_CommandHud, Ui(), TextRender(), MousePos);
 	QmRenderChatEmojiHud(m_EmojiHud, Ui(), TextRender(), MousePos, &GameClient()->m_QmChatEmoji);
+	QmRenderChatInlineEmoji(m_InlineEmoji, *Ui(), m_Input.GetCaretPosition(), m_InputTextRect, FontSize);
 }
 
 void CChat::RefreshPlayerRosterRevision()
@@ -963,6 +975,7 @@ void CChat::RenderCommandHud(float X, float Bottom, float Width, float FontSize,
 	const float AvailableHeight = std::max(0.0f, Bottom - ScreenTop - ScreenMargin);
 	m_CommandHud.SetLayout(X, Bottom, Width, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
 	m_EmojiHud.SetLayout(X, Bottom, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
+	m_InlineEmoji.Update(m_Input, *Input(), InlineEmojiAvailable(), GameClient()->UiRuntimeV2()->AnimRuntime());
 }
 
 void CChat::RebuildChat()
@@ -1273,6 +1286,8 @@ void CChat::OnWindowResize()
 
 void CChat::OnShutdown()
 {
+	if(!m_InlineEmoji.SaveUsage(*Storage()))
+		dbg_msg("chat", "Failed to save inline emoji usage");
 	m_PublicWords.Shutdown();
 	for(auto &Line : m_aLines)
 		Line.DeleteTextContainers(TextRender());
@@ -1575,6 +1590,7 @@ void CChat::OnInit()
 {
 	Reset();
 	m_CommandUsage.Load(*Storage());
+	m_InlineEmoji.LoadUsage(*Storage());
 	m_PublicWords.Initialize(Storage(), g_Config.m_QmPublicBlockWords != 0);
 	ReloadWordFilterFile(false);
 	ReloadWordFilterFile(true);
@@ -1607,8 +1623,8 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	const bool ChatLineMenuOpen = Ui()->IsPopupOpen(&m_ChatLinePopupContext);
 	const bool TargetMenuOpen = Ui()->IsPopupOpen(&m_TargetPopupContext);
 	const bool AnyChatPopupOpen = LanguageMenuOpen || ChatLineMenuOpen || TargetMenuOpen;
-	const bool CommandHudEnabled = g_Config.m_QmChatCommandCompletion || g_Config.m_QmChatEmojiCompletion;
-	const bool CompletionBlocked = AnyChatPopupOpen || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CommandHudEnabled;
+	const bool CompletionEnabled = g_Config.m_QmChatCommandCompletion || g_Config.m_QmChatEmojiCompletion || g_Config.m_QmChatInlineEmoji;
+	const bool CompletionBlocked = AnyChatPopupOpen || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CompletionEnabled;
 	if(CompletionBlocked || Input()->HasComposition())
 		HideCompletionHuds(!CompletionBlocked && g_Config.m_QmChatEmojiCompletion != 0);
 	else
@@ -1635,6 +1651,8 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 			return true;
 	}
 	if(!CompletionBlocked && !Input()->HasComposition() && HandleCommandHudInput(Event))
+		return true;
+	if(!CompletionBlocked && m_InlineEmoji.TryAccept(Event, m_Input, *Input(), InlineEmojiAvailable()))
 		return true;
 	const bool IsWheelEvent = Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN;
 	// 聊天弹层由公共弹层栈绘制，滚轮增量只在 CUi 的滚轮归属帧里从 CUi 热键取；
@@ -2093,6 +2111,9 @@ void CChat::EnableMode(int Team)
 
 void CChat::DisableMode()
 {
+	// 合并同一轮聊天里的多次采纳，切换候选不写盘。
+	if(!m_InlineEmoji.SaveUsage(*Storage()))
+		dbg_msg("chat", "Failed to save inline emoji usage");
 	HideCompletionHuds();
 	CloseLanguageMenu();
 	CloseChatLineMenu();
@@ -3248,6 +3269,8 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 
 		if(Team < TEAM_WHISPER_SEND)
 			AddMergedAuthor(CurrentLine, ClientId);
+		else
+			str_copy(CurrentLine.m_aWhisperPeer, LineAuthor.m_aName);
 	}
 
 	CurrentLine.m_pExportMetadata = CaptureChatExportMetadata(GameClient(), ClientId, Team, CurrentLine.m_aName, CurrentLine.m_aText, SourceConnection);
@@ -4450,7 +4473,7 @@ void CChat::OnRender()
 	// 编辑器预览同样不能被“当前这一局隐藏聊天/录像不录聊天”挡掉，否则选框里没有占位。
 	if(!HudEditorPreview && !ShouldRenderHistory(DisplayChat, InputActive, DemoPlayback, VideoRendering))
 	{
-		RenderCompletionHuds();
+		RenderCompletionHuds(ScaledFontSize);
 		GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 		return;
 	}
@@ -5032,7 +5055,7 @@ void CChat::OnRender()
 	GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::Chat, ChatElementRect);
 
 	// 与输入法候选栏相同，浮层覆盖聊天记录，不参与记录布局。
-	RenderCompletionHuds();
+	RenderCompletionHuds(ScaledFontSize);
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 
 	// 渲染聊天相关弹窗（翻译设置、聊天行菜单、发送对象）。
@@ -5482,28 +5505,39 @@ void CChat::OpenChatLineMenu(const CLine &Line, vec2 UiMousePos)
 {
 	CloseLanguageMenu();
 
-	m_ChatLinePopupContext.m_pChat = this;
-	m_ChatLinePopupContext.m_ClientId = Line.m_ClientId;
-	m_ChatLinePopupContext.m_TeamNumber = Line.m_TeamNumber;
-	m_ChatLinePopupContext.m_LineIndex = GetLineIndex(&Line);
-	str_copy(m_ChatLinePopupContext.m_aText, Line.m_aText);
-	m_ChatLinePopupContext.m_PlayerLine = Line.m_vMergedAuthors.size() <= 1 && Line.m_ClientId >= 0 && Line.m_ClientId < MAX_CLIENTS;
-	m_ChatLinePopupContext.m_LocalPlayer = m_ChatLinePopupContext.m_PlayerLine && GameClient()->IsLocalClientId(Line.m_ClientId);
-	if(m_ChatLinePopupContext.m_PlayerLine)
+	auto &Context = m_ChatLinePopupContext;
+	Context.m_pChat = this;
+	Context.m_ClientId = Line.m_ClientId;
+	Context.m_TeamNumber = Line.m_TeamNumber;
+	Context.m_LineIndex = GetLineIndex(&Line);
+	str_copy(Context.m_aText, Line.m_aText);
+	str_copy(Context.m_aName, Line.m_aName);
+	Context.m_aPlayerName[0] = '\0';
+	if(Line.m_ClientId == SERVER_MSG)
 	{
-		str_copy(m_ChatLinePopupContext.m_aPlayerName, GameClient()->m_aClients[Line.m_ClientId].m_aName);
-		GameClient()->FormatStreamerName(Line.m_ClientId, m_ChatLinePopupContext.m_aName, sizeof(m_ChatLinePopupContext.m_aName));
+		// 隐藏存档密码不等于隐藏玩家身份。直接查询当前名单，不要求对方先发过言。
+		const auto Name = qm_chat_line_target::ServerMenuName(Line.m_ClientId, Line.m_TeamNumber, Line.m_aText, MAX_CLIENTS, [this](int Id) { return ChatLineActiveName(Id); }, [this](int Id) { return Id < 0 ? g_Config.m_QmStreamerHideNames != 0 : GameClient()->ShouldHideStreamerIdentity(Id); });
+		str_copy(Context.m_aPlayerName, Name.c_str());
 	}
-	else
+	else if(Line.m_ClientId >= 0 && Line.m_ClientId < MAX_CLIENTS && Line.m_vMergedAuthors.size() <= 1)
 	{
-		m_ChatLinePopupContext.m_aPlayerName[0] = '\0';
-		str_copy(m_ChatLinePopupContext.m_aName, Line.m_aName);
+		if(Line.m_Whisper)
+			str_copy(Context.m_aPlayerName, Line.m_aWhisperPeer);
+		else if(!Line.m_vMergedAuthors.empty())
+			str_copy(Context.m_aPlayerName, Line.m_vMergedAuthors.front().m_aPlayerName);
+	}
+	Context.m_PlayerLine = Context.m_aPlayerName[0] != '\0';
+	if(Context.m_PlayerLine)
+	{
+		if(Line.m_ClientId >= 0 && GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
+			str_format(Context.m_aName, sizeof(Context.m_aName), "%d", Line.m_ClientId);
+		else
+			str_copy(Context.m_aName, Context.m_aPlayerName);
+		QmStreamerWordFilter::Filter(Context.m_aName, g_Config.m_QmStreamerFilterWords != 0);
 	}
 
 	const CUIRect Menu = qm_chat_line_menu::PopupRect(UiMousePos, *Ui()->Screen());
-	SPopupMenuProperties Props;
-	Props.m_ContentInset = qm_chat_line_menu::CONTENT_INSET;
-	Props.m_AutoReposition = false;
+	const auto Props = qm_chat_line_menu::PopupProperties(ResolveConfiguredDropdownListTheme().m_Surface);
 	Ui()->DoPopupMenu(&m_ChatLinePopupContext, Menu.x, Menu.y, Menu.w, Menu.h, &m_ChatLinePopupContext, PopupChatLineMenu, Props);
 }
 
@@ -5529,7 +5563,7 @@ void CChat::ReplyToChatLine(const CChatLinePopupContext &Context)
 	m_CompletionUsed = false;
 	if(Context.m_TeamNumber == TEAM_WHISPER_SEND || Context.m_TeamNumber == TEAM_WHISPER_RECV)
 	{
-		EnableMode(0);
+		SetChatMode(MODE_ALL);
 		char aReply[MAX_LINE_LENGTH];
 		BuildWhisperCommand(aReply, sizeof(aReply), Context.m_aName, "");
 		m_Input.Set(aReply);
@@ -5538,7 +5572,7 @@ void CChat::ReplyToChatLine(const CChatLinePopupContext &Context)
 		return;
 	}
 
-	EnableMode(Context.m_TeamNumber == 1 ? 1 : 0);
+	SetChatMode(Context.m_TeamNumber == 1 ? MODE_TEAM : MODE_ALL);
 	char aReply[MAX_LINE_LENGTH];
 	str_format(aReply, sizeof(aReply), "%s: ", Context.m_aName);
 	m_Input.Set(aReply);
@@ -5565,14 +5599,31 @@ void CChat::RepeatChatLine(const CChatLinePopupContext &Context)
 	SendChat(Context.m_TeamNumber == 1 ? 1 : 0, Context.m_aText);
 }
 
+std::string_view CChat::ChatLineActiveName(int ClientId) const
+{
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return {};
+	const auto &ClientData = GameClient()->m_aClients[ClientId];
+	return ClientData.m_Active ? std::string_view(ClientData.m_aName) : std::string_view();
+}
+
+int CChat::ChatLinePlayerId(const CChatLinePopupContext &Context) const
+{
+	if(!Context.m_PlayerLine || Client()->State() != IClient::STATE_ONLINE)
+		return -1;
+	return qm_chat_line_target::Resolve(Context.m_ClientId, Context.m_aPlayerName, MAX_CLIENTS,
+		[this](int Id) { return ChatLineActiveName(Id); });
+}
+
 void CChat::SpectateChatLine(const CChatLinePopupContext &Context)
 {
-	if(!Context.m_PlayerLine || Context.m_ClientId < 0 || Context.m_ClientId >= MAX_CLIENTS || Context.m_aPlayerName[0] == '\0')
+	const int Target = ChatLinePlayerId(Context);
+	if(Target < 0 || GameClient()->IsLocalClientId(Target))
 		return;
 
 	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
 	{
-		GameClient()->m_Spectator.Spectate(Context.m_ClientId);
+		GameClient()->m_Spectator.Spectate(Target);
 		return;
 	}
 
@@ -5586,16 +5637,19 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 	CChatLinePopupContext *pPopupContext = static_cast<CChatLinePopupContext *>(pContext);
 	CChat *pChat = pPopupContext->m_pChat;
 	CUi *pUi = pChat->Ui();
-	// 外壳已由 DoPopupMenu 的裸样式统一接入主题；内容区沿用同一主题的
-	// 表面/悬停/边框色，不再叠加第二套硬编码配色。
-	const SUiTheme Theme = ResolveConfiguredDropdownListTheme();
 
+	// 弹层打开后玩家可能离开、重新加入或改名，每帧按完整昵称重新核对。
+	const int Target = pChat->ChatLinePlayerId(*pPopupContext);
+	const bool Local = Target >= 0 && pChat->GameClient()->IsLocalClientId(Target);
+	const bool PrivateLine = pPopupContext->m_TeamNumber == TEAM_WHISPER_SEND || pPopupContext->m_TeamNumber == TEAM_WHISPER_RECV;
+	const qm_chat_line_target::SMenuActions Actions{Target, Local, PrivateLine,
+		Target >= 0 && !Local && pChat->ServerSupportsWhisperCommand()};
 	const auto Layout = qm_chat_line_menu::LayoutContent(View);
 	CUIRect Header = Layout.m_Header;
-	CUIRect Divider = Layout.m_HeaderDivider;
 
-	Header.Draw(Theme.m_SurfaceHovered, IGraphics::CORNER_ALL, 5.0f);
-	Header.Margin(6.0f, &Header);
+	DrawRoundedSurface(pUi, Header, pUi->ScaleControlAlpha(ui_token::chat::line_menu::HEADER), ui_token::color::COLOR_TRANSPARENT, ui_token::radius::MENU);
+	Header.VMargin(ui_token::spacing::SM, &Header);
+	Header.HMargin(ui_token::spacing::XS, &Header);
 
 	CUIRect NameRow, PreviewRow;
 	Header.HSplitTop(13.0f, &NameRow, &PreviewRow);
@@ -5616,8 +5670,8 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 	LabelProps.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 0.60f));
 	pUi->DoLabel(&PreviewRow, pPopupContext->m_aText, 9.5f, TEXTALIGN_ML, LabelProps);
 
-	Divider.HMargin(1.5f, &Divider);
-	Divider.Draw(Theme.m_Border, IGraphics::CORNER_NONE, 1.0f);
+	ui_widget::DrawFadeDivider(pUi, Layout.m_HeaderDivider, ui_widget::EDividerShape::TAPERED);
+	ui_widget::DrawFadeDivider(pUi, Layout.m_GroupDivider, ui_widget::EDividerShape::TAPERED);
 
 	constexpr float FontSize = 10.5f;
 	constexpr float IconSize = 10.5f;
@@ -5625,19 +5679,15 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 
 	auto DoEntry = [&](qm_chat_line_menu::EEntry Entry, CButtonContainer *pButton, EQmIcon Icon, const char *pIcon, const char *pText, bool Enabled, ColorRGBA AccentColor) {
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(pUi);
-		CUIRect Button = Layout.m_aButtons[Entry];
+		const CUIRect &Button = Layout.m_aButtons[Entry];
 		CUIRect IconRect, LabelRect;
-		const CUIRect ButtonHitRect = Button;
 
-		const bool Hovered = Active && Enabled && pUi->MouseHovered(&Button);
-		const ColorRGBA BackgroundColor = Enabled ?
-							  (Hovered ? Theme.m_SurfaceFocused : ColorRGBA(1.0f, 1.0f, 1.0f, 0.05f)) :
-							  ColorRGBA(0.0f, 0.0f, 0.0f, 0.14f);
-		Button.Draw(BackgroundColor, IGraphics::CORNER_ALL, ui_token::list::RowRadius(Button.h));
+		const bool Interactive = Active && Enabled;
+		qm_chat_line_menu::DrawEntryHighlight(*pUi, Button, Interactive);
 
-		// 与上面「发送给」弹层同一条内退：图标与文字都不贴行左缘（左右用 VMargin 的横向轴）。
-		Button = ui_token::dropdown::EntryLabelRect(Button, 0.0f, FontSize);
-		Button.VSplitLeft(IconWidth, &IconRect, &LabelRect);
+		// 只内缩图标和文字，悬浮与点击仍共用完整行。
+		const CUIRect Content = ui_token::dropdown::EntryLabelRect(Button, 0.0f, FontSize);
+		Content.VSplitLeft(IconWidth, &IconRect, &LabelRect);
 
 		pChat->TextRender()->TextColor(Enabled ? AccentColor : ColorRGBA(0.62f, 0.67f, 0.70f, 0.45f));
 		pUi->DoLabel_QmIcon(&IconRect, Icon, pIcon, IconSize, TEXTALIGN_MC);
@@ -5645,7 +5695,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		pUi->DoLabel(&LabelRect, pText, FontSize, TEXTALIGN_ML);
 		pChat->TextRender()->TextColor(pChat->TextRender()->DefaultTextColor());
 
-		return Active && Enabled && pUi->DoButtonLogic(pButton, 0, &ButtonHitRect, BUTTONFLAG_LEFT);
+		return Interactive && pUi->DoButtonLogic(pButton, 0, &Button, BUTTONFLAG_LEFT);
 	};
 
 	if(DoEntry(qm_chat_line_menu::COPY, &pPopupContext->m_CopyButton, EQmIcon::COPY, FontIcons::FONT_ICON_COPY, Localize("Copy"), pPopupContext->m_aText[0] != '\0', ColorRGBA(0.74f, 0.88f, 1.0f, 1.0f)))
@@ -5653,29 +5703,30 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		pChat->Input()->SetClipboardText(pPopupContext->m_aText);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::ADD_ONE, &pPopupContext->m_AddOneButton, EQmIcon::ARROWS_ROTATE, FontIcons::FONT_ICON_ARROWS_ROTATE, Localize("Add one"), pPopupContext->m_aText[0] != '\0', ColorRGBA(0.70f, 0.95f, 0.78f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::ADD_ONE, &pPopupContext->m_AddOneButton, EQmIcon::ARROWS_ROTATE, FontIcons::FONT_ICON_ARROWS_ROTATE, Localize("Add one"), Actions.CanRepeat() && pPopupContext->m_aText[0] != '\0', ColorRGBA(0.70f, 0.95f, 0.78f, 1.0f)))
 	{
 		pChat->RepeatChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::REPLY, &pPopupContext->m_ReplyButton, EQmIcon::COMMENT, FontIcons::FONT_ICON_COMMENT, Localize("Reply"), pPopupContext->m_PlayerLine && pPopupContext->m_aName[0] != '\0', ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::REPLY, &pPopupContext->m_ReplyButton, EQmIcon::COMMENT, FontIcons::FONT_ICON_COMMENT, Localize("Reply"), Actions.CanReply() && pPopupContext->m_aName[0] != '\0', ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
 	{
 		pChat->ReplyToChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::SPECTATE, &pPopupContext->m_SpectateButton, EQmIcon::EYE, FontIcons::FONT_ICON_EYE, Localize("Spectate"), pPopupContext->m_PlayerLine && pPopupContext->m_aPlayerName[0] != '\0', ColorRGBA(0.72f, 0.86f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::WHISPER, &pPopupContext->m_WhisperButton, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, Localize("Whisper"), Actions.CanWhisper(), ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
+	{
+		pChat->SetWhisperTarget(Target, pPopupContext->m_aPlayerName);
+		return CUi::POPUP_CLOSE_CURRENT;
+	}
+	if(DoEntry(qm_chat_line_menu::SPECTATE, &pPopupContext->m_SpectateButton, EQmIcon::EYE, FontIcons::FONT_ICON_EYE, Localize("Spectate"), Actions.OnlinePeer(), ColorRGBA(0.72f, 0.86f, 1.0f, 1.0f)))
 	{
 		pChat->SpectateChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	Divider = Layout.m_GroupDivider;
-	Divider.HMargin(0.75f, &Divider);
-	Divider.Draw(Theme.m_Border, IGraphics::CORNER_NONE, 1.0f);
-
-	if(DoEntry(qm_chat_line_menu::MUTE_PLAYER, &pPopupContext->m_MutePlayerButton, EQmIcon::BAN, FontIcons::FONT_ICON_BAN, Localize("Mute player"), pPopupContext->m_PlayerLine && !pPopupContext->m_LocalPlayer, ColorRGBA(1.0f, 0.50f, 0.52f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::MUTE_PLAYER, &pPopupContext->m_MutePlayerButton, EQmIcon::BAN, FontIcons::FONT_ICON_BAN, Localize("Mute player"), Actions.OnlinePeer(), ColorRGBA(1.0f, 0.50f, 0.52f, 1.0f)))
 	{
-		pChat->GameClient()->m_aClients[pPopupContext->m_ClientId].m_ChatIgnore = true;
+		pChat->GameClient()->m_aClients[Target].m_ChatIgnore = true;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 	if(DoEntry(qm_chat_line_menu::ADD_BLOCKED_WORD, &pPopupContext->m_AddBlockedWordButton, EQmIcon::COMMENT_SLASH, FontIcons::FONT_ICON_COMMENT_SLASH, Localize("Add to blocked words"), pPopupContext->m_aText[0] != '\0', ColorRGBA(1.0f, 0.67f, 0.45f, 1.0f)))

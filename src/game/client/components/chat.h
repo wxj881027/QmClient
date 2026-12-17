@@ -41,6 +41,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 constexpr auto SAVES_FILE = "ddnet-saves.txt";
@@ -198,6 +199,7 @@ private:
 		bool m_Whisper;
 		int m_NameColor;
 		char m_aName[MAX_CLIENTS * (MAX_NAME_LENGTH + 1)];
+		char m_aWhisperPeer[MAX_NAME_LENGTH] = "";
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
 		bool m_LocalTitleAuthor = false;
@@ -410,6 +412,7 @@ private:
 	CQmChatCommandUsage m_CommandUsage;
 	CQmChatCommandHud m_CommandHud;
 	CQmChatEmojiHud m_EmojiHud;
+	CQmChatInlineEmoji m_InlineEmoji;
 
 	using CHistoryEntry = SQmChatHistoryEntry;
 	CHistoryEntry *m_pHistoryEntry = nullptr;
@@ -452,7 +455,8 @@ private:
 	bool BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufSize) const;
 	void HideCompletionHuds(bool KeepEmojiButtonPress = false);
 	void ToggleEmojiBrowser();
-	void RenderCompletionHuds();
+	bool InlineEmojiAvailable() const;
+	void RenderCompletionHuds(float FontSize);
 	void RefreshPlayerRosterRevision();
 	bool ServerSupportsWhisperCommand() const;
 	uint64_t CommandHudSourceRevision(bool *pOutHasPendingWhisper = nullptr) const;
@@ -511,11 +515,11 @@ private:
 		char m_aPlayerName[MAX_NAME_LENGTH] = "";
 		char m_aText[MAX_LINE_LENGTH] = "";
 		bool m_PlayerLine = false;
-		bool m_LocalPlayer = false;
 
 		CButtonContainer m_CopyButton;
 		CButtonContainer m_AddOneButton;
 		CButtonContainer m_ReplyButton;
+		CButtonContainer m_WhisperButton;
 		CButtonContainer m_SpectateButton;
 		CButtonContainer m_MutePlayerButton;
 		CButtonContainer m_AddBlockedWordButton;
@@ -762,6 +766,8 @@ public:
 	void CloseChatTargetMenu();
 	static CUi::EPopupMenuFunctionResult PopupChatTargetMenu(void *pContext, CUIRect View, bool Active);
 	void AddTextToBlockWords(const char *pText);
+	std::string_view ChatLineActiveName(int ClientId) const;
+	int ChatLinePlayerId(const CChatLinePopupContext &Context) const;
 	void ReplyToChatLine(const CChatLinePopupContext &Context);
 	void RepeatChatLine(const CChatLinePopupContext &Context);
 	void SpectateChatLine(const CChatLinePopupContext &Context);

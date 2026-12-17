@@ -32,9 +32,11 @@ TEST(QmTitleBadge, DisplayTextKeepsLiteralBracketsInBothStyles)
 {
 	SQmTitleAppearance Text;
 	Text.m_BackdropEnabled = false;
-	EXPECT_EQ(QmTitleDisplayText("猫", Text), "[猫]");
-	EXPECT_EQ(QmTitleDisplayText("[猫]", Text), "[[猫]]");
+	EXPECT_EQ(QmTitleDisplayText("猫", Text), "「猫」");
+	EXPECT_EQ(QmTitleDisplayText("[猫]", Text), "「[猫]」");
 	EXPECT_EQ(QmTitleDisplayText("[猫]", {}), "[猫]");
+	EXPECT_TRUE(QmTitleDisplayText("", Text).empty());
+	EXPECT_TRUE(QmTitleDisplayText(nullptr, Text).empty());
 	Text.m_TextBrackets = false;
 	EXPECT_EQ(QmTitleDisplayText("猫", Text), "猫");
 	EXPECT_TRUE(QmTitleDisplayText("", Text).empty());
@@ -51,8 +53,8 @@ TEST(QmTitleBadge, TextStylesKeepTheirPaletteWhenLocalWaveChanges)
 		Still.m_FontSize = Wave.m_FontSize = 12.0f;
 		auto Appearance = QmLegacyTitleAppearance({EQmTitleBadgeStyle::MOON, 0xa879e8, 100, Style});
 		Appearance.m_TextShimmer = false;
-		QmPrepareTitleTextCursor(Still, "[猫A]", Appearance, false, 0.0);
-		QmPrepareTitleTextCursor(Wave, "[猫A]", Appearance, true, 0.5);
+		QmPrepareTitleTextCursor(Still, "「猫A」", Appearance, false, 0.0);
+		QmPrepareTitleTextCursor(Wave, "「猫A」", Appearance, true, 0.5);
 		ASSERT_FALSE(Still.m_vColorSplits.empty());
 		EXPECT_EQ(Still.m_vColorSplits.front().m_Color.Pack(false), aFirstColors[Style - 1]);
 		if(Style == 5)
@@ -65,7 +67,7 @@ TEST(QmTitleBadge, TextStylesKeepTheirPaletteWhenLocalWaveChanges)
 		}
 		EXPECT_TRUE(Still.m_vCharOffsets.empty());
 		ASSERT_EQ(Wave.m_vCharOffsets.size(), 4u);
-		EXPECT_EQ(Wave.m_vCharOffsets[2].m_CharIndex, 4);
+		EXPECT_EQ(Wave.m_vCharOffsets[2].m_CharIndex, str_length("「猫"));
 		EXPECT_NE(Wave.m_vCharOffsets[0].m_YOffset, Wave.m_vCharOffsets[1].m_YOffset);
 	}
 }

@@ -368,6 +368,7 @@ enum class EHudEditorElement
 	// 手机端：底部观战灵动岛（自由视角/跟随对象）。
 	MobileIsland,
 	FrozenTees,
+	BongoTee,
 
 	Count,
 };
@@ -488,6 +489,7 @@ namespace QmHudEditor
 		case EHudEditorElement::GoresRelativeProgress: return "gores_relative_progress";
 		case EHudEditorElement::MobileIsland: return "mobile_island";
 		case EHudEditorElement::FrozenTees: return "frozen_tees";
+		case EHudEditorElement::BongoTee: return "bongo_tee";
 		case EHudEditorElement::Count: break;
 		}
 		return "";

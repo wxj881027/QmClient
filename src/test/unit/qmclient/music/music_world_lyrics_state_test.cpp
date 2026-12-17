@@ -139,6 +139,48 @@ TEST(QmWorldLyrics, InstrumentalGapFadesTheLastLineWithoutSpawningEmptyText)
 	EXPECT_FALSE(State.Previous().m_Active);
 }
 
+TEST(QmWorldLyrics, TimelineBridgesMissingLiveTextWithoutRestartingTheSameLine)
+{
+	auto Data = TimedLyrics();
+	Data.m_vTranslations.emplace_back("译文");
+	auto Live = TimedSource(Data, 1500);
+	CWorldLyricsState State;
+	State.Update(true, 1, Live, 2, vec2(10, 20), 1.0);
+	const auto Serial = State.Current().m_Serial;
+	Live.m_Original = Live.m_Translation = {};
+	Live.m_LineStartMs = Live.m_LineEndMs = -1;
+	Live.m_PositionMs = 3500;
+	State.Update(true, 1, Live, 2, vec2(40, 50), 3.0);
+	ASSERT_TRUE(State.Current().m_Active);
+	EXPECT_EQ(State.Current().m_Serial, Serial);
+	EXPECT_EQ(State.Current().m_Anchor, vec2(10, 20));
+	EXPECT_EQ(State.Current().m_aRows[1], "译文");
+	EXPECT_EQ(State.Current().m_aVisibleCharacters[0], 2);
+	EXPECT_FALSE(WorldLyricPreviewSource(Live, true, 3500, "示例").m_Example);
+}
+
+TEST(QmWorldLyrics, TimelineRecoveryRespectsGapsBlankLinesAndInactiveSources)
+{
+	auto Data = TimedLyrics();
+	Data.m_Timeline.m_vLines.push_back({11000, 12000, " "});
+	SSourceSnapshot Source{42, 1, 100, true, &Data};
+	CWorldLyricsState State;
+	for(int Position : {-1, 999, 10000, 10500, 11000, 12000})
+	{
+		Source.m_PositionMs = Position;
+		State.Update(true, 1, Source, 0, vec2(10, 20), 1.0);
+		EXPECT_FALSE(State.HasLines()) << Position;
+	}
+	Source.m_PositionMs = 1500;
+	Source.m_Active = false;
+	State.Update(true, 1, Source, 0, vec2(10, 20), 2.0);
+	EXPECT_FALSE(State.HasLines());
+	Source.m_Active = true;
+	State.Update(true, 1, Source, 0, vec2(40, 50), 3.0);
+	EXPECT_EQ(State.Current().m_Original, "你好世界");
+	EXPECT_EQ(State.Current().m_Anchor, vec2(40, 50));
+}
+
 TEST(QmWorldLyrics, BlankTimedLineFadesThePreviousLineInsteadOfBecomingCurrent)
 {
 	CWorldLyricsState State;

@@ -614,9 +614,6 @@ Add a queue preset
 Add a rcon key
 == 添加 rcon 键
 
-Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-== 在关键词规则列表右上角添加规则，在列表下方编辑关键词和回复内容，然后打开列表上方的「启用关键词回复」并设置「自动回复冷却」。
-
 Add a server as a favorite
 == 将服务器添加为收藏夹
 
@@ -889,6 +886,9 @@ All groups
 
 All items
 == 全部项目
+
+All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
+== 所有关键词回复共用 300 秒冷却。勾选追加「恰」的规则还共用 600 秒冷却。
 
 All maps
 == 全部地图
@@ -1328,14 +1328,11 @@ Auto
 auto
 == 自动
 
+Auto /r when both tees are frozen for over 100 ticks
+== 两人同时冻结超过 100 tick 时自动 /r
+
 Auto agree vote
 == 自动同意投票
-
-Auto chat in water
-== 水中自动发言
-
-Auto chat when dying in water
-== 在水中死亡时自动说话
 
 Auto concurrency: %d (smart default)
 == 自动并发数：%d（智能默认）
@@ -1510,9 +1507,6 @@ Auto-save history count (0=disable)
 
 Auto-screenshot on game end
 == 游戏结束时自动截图
-
-Auto-send emote and chat message when entering freeze
-== 进入冻结时自动发送表情和聊天消息
 
 Auto-sync player camera
 == 自动同步玩家视角
@@ -2036,6 +2030,15 @@ Body view
 Bold
 == 粗体
 
+Bongo Tee
+== Bongo Tee 桌宠
+
+Bongo Tee scale (percent)
+== Bongo Tee 整体缩放比例（百分比）
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Bongo Tee 皮肤名（留空则跟随当前角色的皮肤）
+
 Border
 == 边框
 
@@ -2534,17 +2537,11 @@ Chat log retention days
 Chat mention / vote alert
 == 聊天提及/投票提醒
 
-Chat message
-== 聊天消息
-
 Chat message preview
 == 发言预览
 
 Chat message style
 == 发言样式
-
-Chat messages to send when entering freeze, comma-separated (empty=none)
-== 进入冻结状态时发送的聊天消息，以逗号分隔（空=无消息）
 
 Chat phrase
 == 快捷语录
@@ -5576,20 +5573,8 @@ Enable keyboard shortcuts in replay player
 Enable keyword reply
 == 启用关键词回复
 
-Enable Kugou Music hook integration
-== 启用酷狗音乐 Hook 集成
-
-Enable Kugou Music lyrics
-== 启用 酷狗音乐 歌词
-
 Enable LLM thinking mode (may increase response time)
 == 请求支持推理的模型在翻译前进行思考，译文可能更晚返回。具体效果取决于所用模型和服务端。
-
-Enable LX Music lyric integration
-== 启用 LX Music 歌词集成
-
-Enable LX Music lyrics
-== 启用 LX Music 歌词
 
 Enable lyrics
 == 启用歌词
@@ -5608,12 +5593,6 @@ Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL
 
 Enable nameplate text effects (master switch)
 == 启用名牌文本特效（总开关）
-
-Enable Netease music Hook
-== 启用网易云音乐 Hook
-
-Enable Netease Music hook integration
-== 启用网易云音乐 Hook 集成
 
 Enable new IME candidate bar
 == 启用新版 IME 候选栏
@@ -5638,12 +5617,6 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == 启用 QmClient 风格背景 3D 粒子
-
-Enable QQ Music hook integration
-== 启用 QQ 音乐 Hook 集成
-
-Enable QQ Music lyrics
-== 启用 QQ 音乐 歌词
 
 Enable rainbow rendering for hook
 == 启用钩子彩虹渲染
@@ -5696,12 +5669,6 @@ Enable skin switch animation
 Enable skin transition animation, then choose the type, scope, duration and easing.
 == 打开皮肤切换动画，再选择类型、作用范围、时长与缓动。
 
-Enable SodaMusic Hook
-== 启用汽水音乐 Hook
-
-Enable SodaMusic hook integration
-== 启用汽水音乐 Hook 集成
-
 Enable sound
 == 启用声音
 
@@ -5710,12 +5677,6 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == 启用旁观光标（如果可用）
-
-Enable Spotify lyric integration
-== 启用 Spotify 歌词集成
-
-Enable Spotify lyrics
-== 启用 Spotify 歌词
 
 Enable squishy Tee deformation
 == 启用 Q 弹 Tee 形变
@@ -5746,6 +5707,9 @@ Enable Tee trail
 
 Enable tee trails
 == 启用 Tee 拖尾
+
+Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
+== 开启落水表情并选择表情 ID。进入冻结状态或踩到死亡地块时，角色会发出所选表情。
 
 Enable the finished indicator and wait for player data
 == 启用完成状态指示，并等待玩家数据加载
@@ -5899,6 +5863,9 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == 请输入文件夹名称
+
+Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
+== 填写关键词和回复内容，再启用关键词回复。普通词只匹配公屏整句，需要部分匹配时请用正则。
 
 Enter a phrase.
 == 请输入语录。
@@ -6682,9 +6649,6 @@ Follow server
 
 Follow Tee
 == 跟随 Tee
-
-Follow the running music app
-== 跟随正在运行的音乐应用
 
 Follow their clan [%s]
 == 关注其战队 [%s]
@@ -8195,6 +8159,9 @@ Initializing map layers
 Ink: Paper Bloom
 == 水墨：宣纸漾墨
 
+Inline emoji suggestions
+== 行内表情建议
+
 Input
 == 输入
 
@@ -9085,9 +9052,6 @@ Lists the display modes the graphics backend reports for the selected monitor.
 
 Literal
 == 字面
-
-Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-== 字面量：按 , ; | 分词并做大小写不敏感子串匹配。正则：把关键词编译为正则表达式。正则只作用于关键词，不作用于回复内容。
 
 Live director
 == 直播导播
@@ -11036,6 +11000,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 只允许经过授权的客户端进行投票
 
+Only an emoticon is sent. No chat message is posted.
+== 只发表情，不发聊天消息。
+
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores 前后 Tee 面板仅统计未冻结的 Tee
 
@@ -12479,9 +12446,6 @@ Privately messages someone's current time in this current running race (your tim
 Privately shows you your current time in this current running race in the broadcast message
 == 在广播中私聊显示你当前竞速时间
 
-Probability of sending freeze chat message (0-100%)
-== 发送冻结聊天消息的概率（0-100%）
-
 Problem
 == 问题
 
@@ -13571,9 +13535,6 @@ Replay saved, camera path failed
 Replays directory
 == 回放目录
 
-Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
-== 关键词写具体，避免常见词触发；冷却设在几十秒以上。公共服务器上自动回复容易被当成刷屏，默认关闭。
-
 Reply
 == 回复
 
@@ -14501,9 +14462,6 @@ Send emote when entering freeze
 Send emoticon in water
 == 水中发送表情
 
-Send probability
-== 发送概率
-
 Send Rate
 == 发送速率
 
@@ -14551,6 +14509,9 @@ Separate Dynamic Island
 
 Separate enter and leave keys
 == 双按键切换
+
+Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
+== 用 , ; | 分隔多个关键词。普通词须匹配整句，忽略大小写和首尾空白。正则只用于触发词。
 
 Separate with commas
 == 用 , 分隔
@@ -15929,6 +15890,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 Show your current team
 == 查看自己所在队伍
 
+Show your Tee using the keyboard and mouse
+== 显示操作键盘和鼠标的 Bongo Tee
+
 Show zzz emoji next to afk players
 == 在挂机玩家旁显示 zzz 表情
 
@@ -16925,6 +16889,9 @@ Successfully saved the replay!
 Sudden Death
 == 决胜
 
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== 聊天时，根据光标前的中文词提示表情。按 Tab 替换这个词。
+
 Suicides
 == 自杀数
 
@@ -17596,9 +17563,6 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 进度条放在屏幕上方不挡路线；统计 HUD 只开自己会看的行。非 Gores 地图进度条不会填充，不要误以为失效。
-
-The message is sent on every water death, so keep it short; leaving "Chat message" empty disables sending.
-== 消息保持一句话，避免在连续落水时刷屏；概率设在 50% 以下更自然。表情 ID 先在本地试好再启用。
 
 The name "default" is reserved.
 == “default” 是保留名称。
@@ -18455,9 +18419,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 关闭“显示主世界影子”会隐藏服务器上的所有 Tee，包括其他玩家。开启时，可以用不透明度滑条调整它们的可见程度。在“控制”中打开“快速练习”，即可为练习菜单中的命令绑定按键。
 
-Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
-== 落水死亡事件触发后，按设定概率发送聊天消息；「表情」开关额外发送指定 ID 的表情。消息文本为空时不发送，概率低于 100% 时不是每次死亡都触发。
-
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == 收到消息后按目标语言和检测模式决定是否翻译，译文作为附加行显示；发送前翻译可选始终或仅常见源语言。服务商、源/目标语言、API Key、端点和并发分别配置，LLM 还支持自定义提示词和思考参数。翻译失败时保留原文。
 
@@ -19018,6 +18979,9 @@ Use /pause first then you can kill
 
 Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 == 输入 /qm Yes [序号] 恢复存档，或 /qm No 忽略本次提示。
+
+Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
+== 仅在本地双人快速练习，或服务器练习队只有自己和分身时生效。两人连续同时冻结超过 100 tick 后，各执行一次 /r。
 
 Use 12 hour clock
 == 使用 12 小时制
@@ -19958,9 +19922,6 @@ Write remote console contents to a text file
 Write the guide here
 == 在这里写说明
 
-Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
-== 你的 Tee 掉水死亡时自动发一条聊天消息，也可以顺便发一个表情。
-
 Writing item %d failed
 == 写入第 %d 项失败
 
@@ -20655,10 +20616,6 @@ Relative aim
 == %d × %d · 共 %d 格
 
 [Editor]
-%d × %d · Click to place · Esc to exit
-== %d × %d · 单击放置 · Esc 退出
-
-[Editor]
 %d.%03ds
 == %d.%03d秒
 
@@ -20731,8 +20688,8 @@ Relative aim
 == 1 条新被提及消息
 
 [Editor]
-1. On Game, pick a hookable tile. Drag with F to draw the ground.
-== 1. 选中 Game 层，在图块库选「可钩」，按 F 拖出地面。
+1. Press Shift+N to pick a hookable tile on Game. Drag with F to draw the ground.
+== 1. 选中 Game，按 Shift+N 选择可钩墙，再按 F 拖出地面。
 
 [Editor]
 2. Put a spawn above the ground. Place start and finish lines across the route.
@@ -20813,6 +20770,10 @@ Relative aim
 [Editor]
 [Ctrl+I] Show tile information.
 == [Ctrl+I] 显示图块编号。
+
+[Editor]
+[Ctrl+K] Find an editor command.
+== [Ctrl+K] 搜索编辑器命令。
 
 [Editor]
 [Ctrl+L] Open a map for editing.
@@ -20955,6 +20916,10 @@ Relative aim
 == [N] 显示具有此编号的下一个物理图块。
 
 [Editor]
+[N] Show or hide the workspace panel.
+== [N] 显示或隐藏工作面板。
+
+[Editor]
 [NumPad*] Reset zoom to default value.
 == [NumPad*] 重置缩放到默认值。
 
@@ -20987,6 +20952,10 @@ Relative aim
 == [Shift+I] 只显示选中且可见的图层。再点一次恢复原视图。
 
 [Editor]
+[Shift+N] Tool settings, tile library and layer properties.
+== [Shift+N] 工具设置、图块库与图层属性。
+
+[Editor]
 [Shift+R] Rotate the brush counter-clockwise.
 == [Shift+R] 逆时针旋转画笔。
 
@@ -21005,6 +20974,10 @@ Relative aim
 [Editor]
 [Y] Flip the brush vertically.
 == [Y] 垂直翻转画笔。
+
+[Editor]
+[Z] Tool wheel. Right click or hold Shift+Z for commands.
+== [Z] 工具轮盘。右键单击或按住 Shift+Z 打开命令轮盘。
 
 [Editor]
 Add
@@ -21419,20 +21392,16 @@ Clear the history.
 == 清空历史记录。
 
 [Editor]
-Click a tile to use it as a brush.
-== 单击图块，将它设为画笔。
-
-[Editor]
 Click the top left tile to assign all nine slots.
 == 点击素材区的左上角，一次填好九宫格。
 
 [Editor]
-Click to fill · Shift to replace all
-== 单击填充 · 按住 Shift 全局替换
-
-[Editor]
 Click to recall. Ctrl+click to overwrite. Right click to clear this slot.
 == 单击取用，Ctrl+单击覆盖，右键清空这个画笔槽。
+
+[Editor]
+Click to select
+== 点击选择
 
 [Editor]
 Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.
@@ -21999,8 +21968,8 @@ Drag to draw. Right drag to grab tiles. Space pans the canvas.
 == 拖动绘制，右键拖动取样，按住空格平移画布。
 
 [Editor]
-Drag to move the canvas.
-== 拖动鼠标平移画布。
+Drag to move the toolbar. Click to fold it, right click to reset.
+== 拖动手柄移动工具条，单击收起或展开，右键恢复默认位置。
 
 [Editor]
 Drag to navigate the game layer.
@@ -22013,10 +21982,6 @@ Drag to pan
 [Editor]
 Drag to pick tiles
 == 拖选图块
-
-[Editor]
-Drag to select · Enter to copy
-== 拖动框选 · 按回车复制
 
 [Editor]
 DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Medium strength.
@@ -22923,18 +22888,6 @@ Go to a specified coordinate point on the map.
 == 将视图移动到地图的特定坐标。
 
 [Editor]
-Go to images management.
-== 转到图像管理。
-
-[Editor]
-Go to layers management.
-== 转到图层管理。
-
-[Editor]
-Go to sounds management.
-== 转到声音管理。
-
-[Editor]
 GOLDEN SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
 == 金色尖刺：杀死Tee并给予杀手分数。给予的分数在服务器中设置。
 
@@ -22965,6 +22918,10 @@ GRENADE: Gives you grenade weapon with 10 charges.
 [Editor]
 GRENADE: Gives you grenade weapon with 10 charges. Not really useful in FNG.
 == 榴弹：给你带有10发子弹的榴弹武器。在FNG中不太有用。
+
+[Editor]
+Grid
+== 网格
 
 [Editor]
 Group
@@ -23021,6 +22978,10 @@ HIT OTHERS: You can't hit others.
 [Editor]
 Hold for the full tile picker
 == 按住打开完整图集
+
+[Editor]
+Hold for tools / commands, release to select
+== 按住打开工具或命令轮盘，松开选中
 
 [Editor]
 Hold P · Full tile picker
@@ -23121,6 +23082,10 @@ Ingame
 [Editor]
 Inner corners
 == 内角
+
+[Editor]
+Inspector
+== 属性
 
 [Editor]
 Invalid parameter value: %s (position %d, parameter "%s"); out of range [%d, %d]
@@ -23231,10 +23196,6 @@ LASER: Unfreezes hit tee. Bounces off the walls. Also known as laser.
 == 激光：解冻被击中的Tee，会从墙壁反弹。
 
 [Editor]
-Layer
-== 图层
-
-[Editor]
 Layer axis
 == 图层对称
 
@@ -23257,6 +23218,10 @@ Layer: add image
 [Editor]
 Layers
 == 图层
+
+[Editor]
+Layers panel
+== 图层面板
 
 [Editor]
 Leave room
@@ -23449,10 +23414,6 @@ Map preview
 [Editor]
 Map settings error
 == 地图设置错误
-
-[Editor]
-Map studio
-== 地图工坊
 
 [Editor]
 Max images
@@ -23735,6 +23696,10 @@ Pan
 == 声像
 
 [Editor]
+Panel / inspector
+== 开关面板 / 图层属性与图块库
+
+[Editor]
 Para X
 == 视差横
 
@@ -24007,6 +23972,10 @@ Refresh the list of files.
 == 刷新文件列表。
 
 [Editor]
+Release to cancel
+== 松开取消
+
+[Editor]
 Remove
 == 移除
 
@@ -24149,10 +24118,6 @@ Restart server
 [Editor]
 Restarting server
 == 正在重启服务器
-
-[Editor]
-Right click a layer to edit its properties.
-== 右键单击图层可编辑属性。
 
 [Editor]
 Right click a value to type.
@@ -24329,10 +24294,6 @@ Select a quad layer to edit vertices and colors.
 [Editor]
 Select a slot, then pick a tile. Right click to clear.
 == 先选位置，再从图集中选图块。右键点击位置可清空。
-
-[Editor]
-Select a tile layer to use this tool.
-== 选择图块层后才能使用该工具。
 
 [Editor]
 Select a writable tile layer.
@@ -25263,6 +25224,10 @@ Tool 'Remove unused envelopes': delete %d envelopes
 == 工具“移除未使用动画”：删除 %d 条动画
 
 [Editor]
+Tool wheel
+== 工具轮盘
+
+[Editor]
 Tools
 == 工具
 
@@ -25285,6 +25250,10 @@ Type on your keyboard to insert letters and numbers. Press Escape to end text mo
 [Editor]
 Type your number. Press enter to confirm.
 == 输入数值后按 Enter 确认。
+
+[Editor]
+Unavailable
+== 不可用
 
 [Editor]
 UNDEEP: Removes DEEP FREEZE effect.
@@ -25403,6 +25372,14 @@ View
 == 查看
 
 [Editor]
+View and animation
+== 视图与动画
+
+[Editor]
+View, animation, brush transforms and colors.
+== 视图、动画、画笔变换和调色板。
+
+[Editor]
 Volume of the envelope.
 == 动画的音量值。
 
@@ -25445,6 +25422,10 @@ You are trying to set the height or width of a layer to more than 1000 tiles. Th
 [Editor]
 You have a local server running, but you are not authorized or connected.\n\nDo you want to restart the server and reconnect?
 == 你有一个正在运行的本地服务器，但你未获得授权或未连接。\n\n你想重启服务器并重新连接吗？
+
+[Editor]
+Z  Wheel     N  Panel
+== Z  轮盘     N  面板
 
 [Editor]
 Zone
@@ -25577,6 +25558,10 @@ Solo
 [Editor numeric value]
 value
 == 数值
+
+[Editor panel]
+View
+== 视图
 
 [Editor property label]
 Name:

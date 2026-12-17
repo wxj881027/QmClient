@@ -3,8 +3,6 @@
 
 #include <base/str.h>
 
-#include <engine/shared/config.h>
-
 #include <cstddef>
 #include <cstdint>
 
@@ -20,17 +18,9 @@ enum class EQmMusicSource
 	LX_MUSIC = 6,
 };
 
-// 音乐 Hook 注册表:一个 Hook 一行。未来新增音乐客户端 Hook 时在此追加一行,
-// 设置页的互斥开关与「跟随正在运行的音乐应用」共用这里的来源。
-// 注意:设置页文案需要像现有条目一样在 translations/i18n 源文件中登记
-// (extract_strings 只扫描字面量 Localize 调用)。
+// 媒体会话和进程识别共用同一套来源编号，不依赖设置页或已保存的播放器开关。
 struct SQmMusicHookEntry
 {
-	// 启用开关配置项指针(0=关闭,非 0=启用)。
-	int *m_pEnableConfig;
-	// 设置页按钮 id 与显示文案(显示文案为英文源串,运行时经 Localize 翻译)。
-	const char *m_pSettingsTextId;
-	const char *m_pSettingsText;
 	// Windows 下目标音乐应用主进程名(如 cloudmusic.exe);非 Windows 平台不使用。
 	const wchar_t *m_pProcessName;
 	EQmMusicSource m_Source = EQmMusicSource::NONE;
@@ -65,26 +55,16 @@ inline uint64_t QmMusicHookMaskForProcess(const wchar_t *pProcessName, const SQm
 inline const SQmMusicHookEntry *QmMusicHookRegistry(size_t *pCount)
 {
 	static const SQmMusicHookEntry aEntries[] = {
-		{&g_Config.m_QmNeteaseHookEnable, "Enable Netease music Hook", "Enable Netease music Hook", L"cloudmusic.exe", EQmMusicSource::NETEASE, "cloudmusic"},
-		{&g_Config.m_QmSodaHookEnable, "Enable SodaMusic Hook", "Enable SodaMusic Hook", L"SodaMusic.exe", EQmMusicSource::SODA, "SodaMusic"},
-		{&g_Config.m_QmSpotifyEnable, "Enable Spotify lyrics", "Enable Spotify lyrics", L"Spotify.exe", EQmMusicSource::SPOTIFY, "Spotify"},
-		{&g_Config.m_QmKugouHookEnable, "Enable Kugou Music lyrics", "Enable Kugou Music lyrics", L"KuGou.exe", EQmMusicSource::KUGOU, "KuGou"},
-		{&g_Config.m_QmQQMusicHookEnable, "Enable QQ Music lyrics", "Enable QQ Music lyrics", L"QQMusic.exe", EQmMusicSource::QQMUSIC, "QQMusic"},
-		{&g_Config.m_QmLxMusicEnable, "Enable LX Music lyrics", "Enable LX Music lyrics", L"lx-music-desktop.exe", EQmMusicSource::LX_MUSIC, "lx-music-desktop"},
+		{L"cloudmusic.exe", EQmMusicSource::NETEASE, "cloudmusic"},
+		{L"SodaMusic.exe", EQmMusicSource::SODA, "SodaMusic"},
+		{L"Spotify.exe", EQmMusicSource::SPOTIFY, "Spotify"},
+		{L"KuGou.exe", EQmMusicSource::KUGOU, "KuGou"},
+		{L"QQMusic.exe", EQmMusicSource::QQMUSIC, "QQMusic"},
+		{L"lx-music-desktop.exe", EQmMusicSource::LX_MUSIC, "lx-music-desktop"},
 	};
 	if(pCount != nullptr)
 		*pCount = sizeof(aEntries) / sizeof(aEntries[0]);
 	return aEntries;
-}
-
-inline EQmMusicSource QmManualMusicSource()
-{
-	size_t Count;
-	const auto *pHooks = QmMusicHookRegistry(&Count);
-	for(size_t i = 0; i < Count; ++i)
-		if(*pHooks[i].m_pEnableConfig)
-			return pHooks[i].m_Source;
-	return EQmMusicSource::NONE;
 }
 
 // 桌面应用可报告可执行文件路径、包标识或媒体会话名。只匹配完整字段，避免把辅助进程认作播放器。
@@ -126,37 +106,41 @@ inline EQmMusicSource QmPlayingMusicSource(const char *pAppId)
 
 class CQmMusicSourceSelection
 {
-	// 自动跟随只改变运行时来源，关闭跟随后立即恢复原来的手选项。
-	EQmMusicSource m_Followed = EQmMusicSource::NONE;
+	EQmMusicSource m_Source = EQmMusicSource::NONE;
+	bool m_HasSession = false;
 
 public:
-	void Reset() { m_Followed = EQmMusicSource::NONE; }
+	void Reset() { *this = {}; }
 
-	// 返回是否已识别正在播放的会话，命中时无需再采样进程。
-	bool Update(const char *pPlayingAppId, uint64_t RunningMask)
+	// 空指针表示没有会话。暂停、停止或不支持的会话都不能被后台播放器覆盖。
+	bool UpdateSession(const char *pAppId, bool Playing)
 	{
-		const auto Playing = QmPlayingMusicSource(pPlayingAppId);
-		if(Playing != EQmMusicSource::NONE)
+		if(!pAppId)
 		{
-			m_Followed = Playing;
-			return true;
-		}
-		if(RunningMask == 0 || (RunningMask & (RunningMask - 1)) != 0)
+			if(m_HasSession)
+				Reset();
 			return false;
+		}
+		m_HasSession = true;
+		m_Source = Playing ? QmPlayingMusicSource(pAppId) : EQmMusicSource::NONE;
+		return true;
+	}
+
+	void UpdateRunningApps(uint64_t RunningMask)
+	{
+		if(m_HasSession)
+			return;
+		m_Source = EQmMusicSource::NONE;
+		if(RunningMask == 0 || (RunningMask & (RunningMask - 1)) != 0)
+			return;
 		size_t Count;
 		const auto *pHooks = QmMusicHookRegistry(&Count);
 		for(size_t i = 0; i < Count && i < 64; ++i)
 			if(RunningMask == (uint64_t(1) << i))
-				m_Followed = pHooks[i].m_Source;
-		return false;
+				m_Source = pHooks[i].m_Source;
 	}
 
-	EQmMusicSource Active(bool Enabled, bool Follow, EQmMusicSource Manual) const
-	{
-		if(!Enabled)
-			return EQmMusicSource::NONE;
-		return Follow && m_Followed != EQmMusicSource::NONE ? m_Followed : Manual;
-	}
+	EQmMusicSource Active(bool Enabled) const { return Enabled ? m_Source : EQmMusicSource::NONE; }
 };
 
 #endif

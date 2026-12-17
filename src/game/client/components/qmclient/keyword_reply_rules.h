@@ -332,16 +332,20 @@ namespace QmKeywordReplyRules
 		}
 
 		template<typename F>
-		bool Match(const char *pMessage, char *pReply, size_t ReplySize, bool &AutoRename, F &&RandomBelow)
+		bool Match(const char *pMessage, char *pReply, size_t ReplySize, bool &AutoRename, F &&RandomBelow, bool AllowRename = true)
 		try
 		{
 			AutoRename = false;
 			if(!pMessage || !pReply || ReplySize == 0)
 				return false;
 			pReply[0] = '\0';
+			const std::string Literal = Trim(pMessage);
 			std::vector<const SCompiledRule *> vMatches;
 			for(auto &Compiled : m_vRules)
 			{
+				// 先排除冷却中的改名规则，避免随机选中它后吞掉同样命中的普通回复。
+				if(Compiled.m_Rule.m_AutoRename && !AllowRename)
+					continue;
 				bool Matched = false;
 				if(Compiled.m_Regex)
 				{
@@ -355,7 +359,7 @@ namespace QmKeywordReplyRules
 					}
 				}
 				else
-					Matched = std::any_of(Compiled.m_vTokens.begin(), Compiled.m_vTokens.end(), [&](const std::string &Token) { return str_utf8_find_nocase(pMessage, Token.c_str()) != nullptr; });
+					Matched = std::any_of(Compiled.m_vTokens.begin(), Compiled.m_vTokens.end(), [&](const std::string &Token) { return str_utf8_comp_nocase(Literal.c_str(), Token.c_str()) == 0; });
 				if(Matched && !Compiled.m_vReplies.empty())
 					vMatches.push_back(&Compiled);
 			}

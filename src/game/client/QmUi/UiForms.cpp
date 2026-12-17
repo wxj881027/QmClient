@@ -1030,15 +1030,37 @@ namespace ui_widget
 	}
 
 	// 两端渐隐的细分隔线：分组标题下用它，比整块背景板轻，不会把标题读成按钮。
-	void DrawFadeDivider(CUi *pUi, const CUIRect &Rect)
+	void DrawFadeDivider(CUi *pUi, const CUIRect &Rect, EDividerShape Shape)
 	{
-		if(pUi == nullptr || pUi->MeasurementOnly())
+		if(pUi == nullptr || pUi->DrawingSuppressed() || Rect.w <= 0.0f || Rect.h <= 0.0f)
 			return;
 		const float Inset = std::min(Rect.w * ui_token::server_filter::DIVIDER_INSET_RATIO, ui_token::server_filter::DIVIDER_INSET_MAX);
 		CUIRect Bar{Rect.x + Inset, Rect.y + (Rect.h - ui_token::server_filter::DIVIDER_THICKNESS) * 0.5f, std::max(0.0f, Rect.w - 2.0f * Inset), ui_token::server_filter::DIVIDER_THICKNESS};
 		const ColorRGBA Peak = ui_token::color::TEXT_SECONDARY.WithAlpha(0.18f);
 		const ColorRGBA Edge = Peak.WithAlpha(0.0f);
 		const float Half = Bar.w * 0.5f;
+		if(Shape == EDividerShape::TAPERED)
+		{
+			// 四个三角形共用一个亮点。上下边缘也渐隐，低分辨率下保留至少一像素的半高。
+			const vec2 Center = Bar.Center();
+			const float HalfHeight = std::min(Rect.h * 0.5f, std::max(Bar.h, pUi->PixelSize()));
+			const vec2 Left = Center - vec2(Half, 0.0f);
+			const vec2 Right = Center + vec2(Half, 0.0f);
+			const vec2 Top = Center - vec2(0.0f, HalfHeight);
+			const vec2 Bottom = Center + vec2(0.0f, HalfHeight);
+			const IGraphics::CFreeformItem aFan[] = {
+				{Center, Left, Center, Top}, {Center, Top, Center, Right},
+				{Center, Right, Center, Bottom}, {Center, Bottom, Center, Left}};
+			const ColorRGBA Middle = pUi->ScaleControlAlpha(Peak);
+			const IGraphics::CColorVertex aColors[] = {{0, Middle}, {1, Edge}, {2, Middle}, {3, Edge}};
+			IGraphics *pGraphics = pUi->Graphics();
+			pGraphics->TextureClear();
+			pGraphics->QuadsBegin();
+			pGraphics->SetColorVertex(aColors, std::size(aColors));
+			pGraphics->QuadsDrawFreeform(aFan, std::size(aFan));
+			pGraphics->QuadsEnd();
+			return;
+		}
 		pUi->Graphics()->DrawRect4(Bar.x, Bar.y, Half, Bar.h, Edge, Peak, Edge, Peak, IGraphics::CORNER_NONE, 0.0f);
 		pUi->Graphics()->DrawRect4(Bar.x + Half, Bar.y, Bar.w - Half, Bar.h, Peak, Edge, Peak, Edge, IGraphics::CORNER_NONE, 0.0f);
 	}

@@ -1243,7 +1243,7 @@ bool CLayerTiles::ApplyCommonProperties(SCommonPropState &State, CEditorMap *pEd
 	std::vector<std::shared_ptr<IEditorAction>> vpActions;
 	int j = 0;
 	int GroupIndex = pEditorMap->m_SelectedGroup;
-	for(auto &pLayer : vpLayers)
+	for(const auto &pLayer : vpLayers)
 	{
 		int LayerIndex = vLayerIndices[j++];
 		if(HasModifiedSize)

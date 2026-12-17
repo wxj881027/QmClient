@@ -602,9 +602,6 @@ Add a queue preset
 Add a rcon key
 == Bir rcon anahtarı ekle
 
-Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-
 Add a server as a favorite
 == Bir sunucuyu favorilere ekle
 
@@ -874,6 +871,9 @@ All groups
 
 All items
 == Tüm öğeler
+
+All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
+== Tüm anahtar kelime yanıtları 300 saniyelik ortak bir bekleme süresine tabidir. Ada “恰” ekleyen kurallar ayrıca 600 saniyelik bir bekleme süresini paylaşır.
 
 All maps
 == Tüm haritalar
@@ -1301,14 +1301,11 @@ Auto
 auto
 == otomatik
 
+Auto /r when both tees are frozen for over 100 ticks
+== İki tee de 100 tikten uzun süre donarsa otomatik /r
+
 Auto agree vote
 == Oylamayı otomatik kabul et
-
-Auto chat in water
-== Suda otomatik sohbet
-
-Auto chat when dying in water
-== Suda ölürken otomatik konuşma
 
 Auto concurrency: %d (smart default)
 == Otomatik eşzamanlılık: %d (akıllı varsayılan)
@@ -1480,9 +1477,6 @@ Auto-save history count (0=disable)
 
 Auto-screenshot on game end
 == Oyun sonunda otomatik ekran görüntüsü al
-
-Auto-send emote and chat message when entering freeze
-== Donma durumuna girildiğinde otomatik olarak ifade ve sohbet mesajı gönder
 
 Auto-sync player camera
 == Oyuncu kamerasını otomatik senkronize et
@@ -1985,6 +1979,15 @@ Body
 Bold
 == Kalın
 
+Bongo Tee
+== Bongo Tee’yi göster
+
+Bongo Tee scale (percent)
+== Bongo Tee ölçeği (yüzde)
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Bongo Tee görünüm adı (etkin Tee'nin görünümünü kullanmak için boş bırakın)
+
 Border
 == Kenarlık
 
@@ -2462,17 +2465,11 @@ Chat log retention days
 Chat mention / vote alert
 == Sohbet etiketleme / oylama uyarısı
 
-Chat message
-== Sohbet mesajı
-
 Chat message preview
 == Sohbet mesajı önizlemesi
 
 Chat message style
 == Sohbet mesajı stili
-
-Chat messages to send when entering freeze, comma-separated (empty=none)
-== Donma durumuna girildiğinde gönderilecek sohbet mesajları, virgülle ayrılmış (boş=hiçbiri)
 
 Chat phrase
 == Sohbet ifadesi
@@ -5447,20 +5444,8 @@ Enable keyboard shortcuts in replay player
 Enable keyword reply
 == Anahtar kelime yanıtını etkinleştir
 
-Enable Kugou Music hook integration
-== Kugou Music Hook entegrasyonunu etkinleştir
-
-Enable Kugou Music lyrics
-== Kugou Music şarkı sözlerini etkinleştir
-
 Enable LLM thinking mode (may increase response time)
 == LLM Düşünme Modu’nu etkinleştir (yanıt süresini artırabilir)
-
-Enable LX Music lyric integration
-== LX Music şarkı sözü entegrasyonunu etkinleştir
-
-Enable LX Music lyrics
-== LX Music şarkı sözlerini etkinleştir
 
 Enable lyrics
 == Şarkı sözlerini etkinleştir
@@ -5479,12 +5464,6 @@ Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL
 
 Enable nameplate text effects (master switch)
 == İsim plakası metin efektlerini aç (ana anahtar)
-
-Enable Netease music Hook
-== Netease Music Hook'u etkinleştir
-
-Enable Netease Music hook integration
-== Netease Music Hook entegrasyonunu etkinleştir
 
 Enable new IME candidate bar
 == Yeni IME aday çubuğunu etkinleştir
@@ -5509,12 +5488,6 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient tarzı arka plan 3D parçacıklarını etkinleştir
-
-Enable QQ Music hook integration
-== QQ Music Hook entegrasyonunu etkinleştir
-
-Enable QQ Music lyrics
-== QQ Music şarkı sözlerini etkinleştir
 
 Enable rainbow rendering for hook
 == Kanca için gökkuşağı oluşturmayı etkinleştir
@@ -5567,12 +5540,6 @@ Enable skin switch animation
 Enable skin transition animation, then choose the type, scope, duration and easing.
 == Skin geçiş animasyonunu aç, ardından tür, menzil, süre ve yumuşatmayı seç.
 
-Enable SodaMusic Hook
-== SodaMusic Hook'u etkinleştir
-
-Enable SodaMusic hook integration
-== SodaMusic Hook entegrasyonunu etkinleştir
-
 Enable sound
 == Sesi etkinleştir
 
@@ -5581,12 +5548,6 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == Seyirci imlecini etkinleştir (varsa)
-
-Enable Spotify lyric integration
-== Spotify şarkı sözü entegrasyonunu etkinleştir
-
-Enable Spotify lyrics
-== Spotify şarkı sözlerini etkinleştir
 
 Enable squishy Tee deformation
 == Q Esnek Tee Deformasyonu’nu etkinleştir
@@ -5617,6 +5578,9 @@ Enable Tee trail
 
 Enable tee trails
 == Tee izlerini etkinleştir
+
+Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
+== İfadeyi etkinleştir ve kimliğini seç. Tee donduğunda veya ölüm karesine dokunduğunda bu ifadeyi gönderir.
 
 Enable the finished indicator and wait for player data
 == Tamamlanma göstergesini açıp oyuncu verilerini bekleyin
@@ -5770,6 +5734,9 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == Bir klasör adı girin
+
+Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
+== Anahtar kelimeyi ve yanıtı girip anahtar kelime yanıtlarını aç. Düz metin, genel sohbetteki mesajın tamamıyla eşleşmelidir. Kısmi eşleşme için düzenli ifade kullan.
 
 Enter a phrase.
 == Bir ifade girin.
@@ -6520,9 +6487,6 @@ Follow server
 
 Follow Tee
 == Tee'yi takip et
-
-Follow the running music app
-== Çalışan müzik uygulamasını takip et
 
 Follow their clan [%s]
 == Oyuncunun [%s] klanını takip et
@@ -8009,6 +7973,9 @@ Initializing map layers
 Ink: Paper Bloom
 == Mürekkep: kâğıtta çiçeklenme
 
+Inline emoji suggestions
+== Satır içi emoji önerileri
+
 Input
 == Giriş
 
@@ -8875,9 +8842,6 @@ Lists the display modes the graphics backend reports for the selected monitor.
 
 Literal
 == Gerçek
-
-Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
 
 Live director
 == Canlı yönetmen
@@ -10754,6 +10718,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Yalnızca yetkili istemcilerin oy kullanmasına izin ver
 
+Only an emoticon is sent. No chat message is posted.
+== Yalnızca ifade gönderilir. Sohbete mesaj yazılmaz.
+
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores önde/arkada panelinde yalnızca donmamış Tee'leri say
 
@@ -12173,9 +12140,6 @@ Privately messages someone's current time in this current running race (your tim
 Privately shows you your current time in this current running race in the broadcast message
 == Duyuru mesajında bu devam eden yarıştaki geçerli süreni sana özel olarak gösterir
 
-Probability of sending freeze chat message (0-100%)
-== Donma sohbet mesajı gönderme olasılığı (0-100%)
-
 Problem
 == Sorun
 
@@ -13259,9 +13223,6 @@ Replay saved, camera path failed
 Replays directory
 == Tekrar klasörü
 
-Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
-== Yanıtlar herkese açık sohbete gider ve tek bir bekleme süresini paylaşır; anahtar sözcükleri özel tutun, yoksa yaygın bir sözcük sunucuyu spamler.
-
 Reply
 == Yanıtla
 
@@ -14159,9 +14120,6 @@ Send emote when entering freeze
 Send emoticon in water
 == Suda ifade gönder
 
-Send probability
-== Gönderme olasılığı
-
 Send Rate
 == Gönderme hızı
 
@@ -14203,6 +14161,9 @@ Separate Dynamic Island
 
 Separate enter and leave keys
 == Giriş ve çıkış için ayrı tuşlar
+
+Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
+== Anahtar kelimeleri , ; | ile ayır. Büyük ve küçük harf farkı ile baştaki ve sondaki boşluklar yok sayılır. Kelime tüm mesajla eşleşmelidir. Düzenli ifade yalnızca tetikleyiciye uygulanır.
 
 Separate with commas
 == Virgülle ayır
@@ -15575,6 +15536,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 Show your current team
 == Geçerli takımını göster
 
+Show your Tee using the keyboard and mouse
+== Klavye ve fare kullanan Tee karakterini göster
+
 Show zzz emoji next to afk players
 == AFK oyuncuların yanında zzz emojisini göster
 
@@ -16556,6 +16520,9 @@ Successfully saved the replay!
 Sudden Death
 == Ani Ölüm
 
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== Sohbette Çince kelimeler için emoji öner. İmlecin önündeki kelimeyi değiştirmek için Tab tuşuna bas.
+
 Suicides
 == İntiharlar
 
@@ -17197,9 +17164,6 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == Harita ilerleme çubuğu yalnızca Gores haritalarında dolar; diğer üç satır her sunucuda çalışır.
-
-The message is sent on every water death, so keep it short; leaving "Chat message" empty disables sending.
-== Mesaj her suda ölümde gönderilir, bu yüzden kısa tut; "Sohbet mesajı" boşsa gönderim yapılmaz.
 
 The name "default" is reserved.
 == "default" adı ayrılmıştır.
@@ -18041,9 +18005,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Diğer oyuncularınkiler dâhil sunucudaki tüm Tee’leri gizlemek için “Ana dünya hayaletini göster” seçeneğini kapatın. Seçenek açıkken görünürlüğü opaklık kaydırıcısıyla ayarlayabilirsiniz. Antrenman menüsündeki komutlara tuş atamak için “Kontroller” altında “Hızlı antrenman” bölümünü açın.
 
-Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
-== "Suda otomatik sohbet"i aç, istediğin "Sohbet mesajı"nı yaz ve istersen "Suda ifade gönder"i ID'siyle etkinleştir.
-
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == Gelen mesajları otomatik çevir seçeneğini aç, çeviri hizmetini seç, gelen mesajların çevrileceği dili belirle ve çeviriyi test et düğmesine bas.
 
@@ -18586,6 +18547,9 @@ Use /pause first then you can kill
 
 Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 == Geri yüklemek için /qm Yes [numara], kapatmak için /qm No kullanın.
+
+Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
+== Yerel hızlı antrenmanda veya yalnızca senin ve kuklanın olduğu antrenman takımında iki tee de 100 tikten uzun süre birlikte donmuş kalırsa her biri bir kez /r kullanır.
 
 Use 12 hour clock
 == 12 saatlik saat kullan
@@ -19495,9 +19459,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == Açıklamayı buraya yazın
-
-Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
-== Tee'n suda öldüğünde sohbete otomatik mesaj yazar, istersen bir ifade de gönderir.
 
 Writing item %d failed
 == %d. öğe yazılamadı

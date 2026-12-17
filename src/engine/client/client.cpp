@@ -105,6 +105,7 @@
 #include <game/client/components/qmclient/pose_scene.h>
 #include <game/client/components/qmclient/screenshot_clipboard.h>
 #include <game/client/components/qmclient/screenshot_viewer.h>
+#include <game/client/components/qmclient/smtc_process.h>
 #include <game/client/frame_scheduler.h>
 #include <game/collision.h>
 #include <game/layers.h>
@@ -8204,13 +8205,13 @@ bool CClient::DemoSlice(const char *pDstPath, const std::vector<SDemoSliceSegmen
 	return false;
 }
 
-std::shared_ptr<CDemoExportJob> CClient::StartDemoExport(std::string Source, std::string Destination, std::vector<SDemoSliceSegment> vSegments,
-	DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> ExportCamera)
+std::shared_ptr<CDemoExportJob> CClient::StartDemoExport(const std::string &Source, const std::string &Destination, const std::vector<SDemoSliceSegment> &vSegments,
+	DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> &&ExportCamera)
 {
 	try
 	{
-		auto pJob = std::make_shared<CDemoExportJob>(m_SnapshotDelta, m_SnapshotDeltaSixup, *Storage(), std::move(Source), std::move(Destination),
-			std::move(vSegments), pFilter, ReplaceExisting, std::move(ExportCamera));
+		auto pJob = std::make_shared<CDemoExportJob>(m_SnapshotDelta, m_SnapshotDeltaSixup, *Storage(), Source, Destination,
+			vSegments, pFilter, ReplaceExisting, std::move(ExportCamera));
 		return Engine()->TryAddJob(pJob) ? pJob : nullptr;
 	}
 	catch(...)
@@ -9417,6 +9418,11 @@ int SDL_main(int argc, char *argv2[])
 int main(int argc, const char **argv)
 #endif
 {
+#if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
+	// 媒体进程在游戏、配置和崩溃监视器初始化前分流。
+	if(argc >= 2 && str_comp(argv[1], "--qm-smtc-worker") == 0)
+		return QmSmtc::RunWorker(argc, argv);
+#endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
 	// 仅接收两个十进制句柄。等待进程不初始化 COM、SDL、配置和游戏，也不会再启动监视器。
 	if(argc >= 2 && str_comp(argv[1], "--qm-crash-monitor") == 0)

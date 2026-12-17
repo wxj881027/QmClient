@@ -8225,3 +8225,67 @@ brazilian_portuguese = "Apenas suicídios enviados pelo seu cliente são bloquea
 portuguese = "Apenas suicídios enviados pelo seu cliente são bloqueados; comandos do servidor continuam funcionando. A ativação automática e as teclas valem para os dois modos."
 turkish = "Yalnızca kendi istemcinizin gönderdiği intiharlar engellenir; sunucu komutları çalışmaya devam eder. Otomatik etkinleştirme ve tuş geçişleri iki modda da geçerlidir."
 polish = "Blokowane są tylko samobójstwa wysyłane przez twojego klienta; polecenia serwera nadal działają. Automatyczne włączanie i przełączniki klawiszy dotyczą obu trybów."
+
+[[message]]
+key = "All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown."
+[message.translations]
+simplified_chinese = "所有关键词回复共用 300 秒冷却。勾选追加「恰」的规则还共用 600 秒冷却。"
+traditional_chinese = "所有關鍵詞回覆共用 300 秒冷卻。勾選附加「恰」的規則還共用 600 秒冷卻。"
+japanese = "キーワード返信全体のクールダウンは300秒です。名前に「恰」を付けるルールには、さらに共通の600秒のクールダウンがあります。"
+korean = "모든 키워드 답장은 300초의 대기 시간을 공유합니다. 이름에 ‘恰’를 붙이는 규칙은 추가로 600초의 대기 시간을 공유합니다."
+russian = "Общая пауза между ответами по ключевым словам составляет 300 секунд. Для всех правил, добавляющих «恰» к имени, также действует общая пауза в 600 секунд."
+german = "Alle Schlüsselwortantworten teilen sich eine Wartezeit von 300 Sekunden. Für Regeln, die „恰“ an den Namen anhängen, gilt zusätzlich eine gemeinsame Wartezeit von 600 Sekunden."
+spanish = "Todas las respuestas por palabra clave comparten una espera de 300 segundos. Las reglas que añaden «恰» al nombre también comparten otra de 600 segundos."
+french = "Toutes les réponses par mot-clé partagent un délai de 300 secondes. Les règles qui ajoutent « 恰 » au nom partagent aussi un délai de 600 secondes."
+brazilian_portuguese = "Todas as respostas por palavra-chave compartilham um intervalo de 300 segundos. As regras que adicionam “恰” ao nome também compartilham um intervalo de 600 segundos."
+portuguese = "Todas as respostas por palavra-chave partilham um intervalo de 300 segundos. As regras que acrescentam «恰» ao nome partilham ainda um intervalo de 600 segundos."
+turkish = "Tüm anahtar kelime yanıtları 300 saniyelik ortak bir bekleme süresine tabidir. Ada “恰” ekleyen kurallar ayrıca 600 saniyelik bir bekleme süresini paylaşır."
+polish = "Wszystkie odpowiedzi na słowa kluczowe mają wspólny odstęp 300 sekund. Reguły dopisujące „恰” do nicku mają dodatkowo wspólny odstęp 600 sekund."
+
+[[message]]
+key = "Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile."
+[message.translations]
+simplified_chinese = "开启落水表情并选择表情 ID。进入冻结状态或踩到死亡地块时，角色会发出所选表情。"
+traditional_chinese = "開啟落水表情並選擇表情 ID。進入凍結狀態或踩到死亡地塊時，角色會送出所選表情。"
+japanese = "エモートを有効にして ID を選びます。凍結したときやデスタイルに触れたときにそのエモートを送ります。"
+korean = "이모티콘을 켜고 ID를 선택하세요. 티가 얼거나 사망 타일에 닿으면 선택한 이모티콘을 보냅니다."
+russian = "Включите смайлик и выберите его ID. Ваш ти отправит его при заморозке или попадании на тайл смерти."
+german = "Aktiviere das Emoticon und wähle seine ID. Dein Tee sendet es, wenn er einfriert oder eine tödliche Kachel berührt."
+spanish = "Activa el emoticono y elige su ID. Tu tee lo enviará al congelarse o al tocar una casilla mortal."
+french = "Active l’émoticône et choisis son ID. Ton tee l’envoie quand il gèle ou touche une tuile mortelle."
+brazilian_portuguese = "Ative o emoticon e escolha o ID. Seu tee vai enviá-lo ao congelar ou tocar em um bloco mortal."
+portuguese = "Ativa o emoticon e escolhe o ID. O teu tee envia-o ao congelar ou ao tocar num bloco mortal."
+turkish = "İfadeyi etkinleştir ve kimliğini seç. Tee donduğunda veya ölüm karesine dokunduğunda bu ifadeyi gönderir."
+polish = "Włącz emotikonę i wybierz jej ID. Twój tee wyśle ją, gdy zamarznie lub dotknie pola śmierci."
+
+[[message]]
+key = "Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches."
+[message.translations]
+simplified_chinese = "填写关键词和回复内容，再启用关键词回复。普通词只匹配公屏整句，需要部分匹配时请用正则。"
+traditional_chinese = "填寫關鍵詞和回覆內容，再啟用關鍵詞回覆。一般關鍵詞只比對公開聊天的整句，需要部分比對時請用正規表示式。"
+japanese = "キーワードと返信内容を入力し、キーワード返信を有効にします。通常は公開チャットの全文と一致した場合に返信します。部分一致には正規表現を使います。"
+korean = "키워드와 답장을 입력한 후 키워드 답장을 켜세요. 일반 키워드는 전체 채팅 메시지와 완전히 일치해야 합니다. 부분 일치에는 정규식을 사용하세요."
+russian = "Введите ключевое слово и ответ, затем включите ответы по ключевым словам. Обычно сравнивается всё сообщение общего чата. Для частичного совпадения используйте регулярное выражение."
+german = "Gib Schlüsselwort und Antwort ein und aktiviere die Schlüsselwortantworten. Normale Schlüsselwörter müssen der ganzen öffentlichen Nachricht entsprechen. Für Teiltreffer nutze reguläre Ausdrücke."
+spanish = "Introduce una palabra clave y una respuesta y activa las respuestas por palabra clave. La coincidencia normal exige el mensaje público completo. Usa expresiones regulares para coincidencias parciales."
+french = "Saisis un mot-clé et une réponse, puis active les réponses par mot-clé. Un mot-clé simple doit correspondre à tout le message public. Utilise une expression régulière pour une correspondance partielle."
+brazilian_portuguese = "Digite a palavra-chave e a resposta e ative as respostas por palavra-chave. Palavras-chave simples devem corresponder à mensagem pública inteira. Use expressões regulares para correspondências parciais."
+portuguese = "Introduz a palavra-chave e a resposta e ativa as respostas por palavra-chave. As palavras-chave simples têm de corresponder à mensagem pública inteira. Usa expressões regulares para correspondências parciais."
+turkish = "Anahtar kelimeyi ve yanıtı girip anahtar kelime yanıtlarını aç. Düz metin, genel sohbetteki mesajın tamamıyla eşleşmelidir. Kısmi eşleşme için düzenli ifade kullan."
+polish = "Wpisz słowo kluczowe i odpowiedź, a następnie włącz odpowiedzi na słowa kluczowe. Zwykłe słowo musi pasować do całej wiadomości publicznej. Do częściowych dopasowań użyj wyrażenia regularnego."
+
+[[message]]
+key = "Only an emoticon is sent. No chat message is posted."
+[message.translations]
+simplified_chinese = "只发表情，不发聊天消息。"
+traditional_chinese = "只送出表情，不傳送聊天訊息。"
+japanese = "エモートだけを送り、チャットには投稿しません。"
+korean = "이모티콘만 보내며 채팅 메시지는 보내지 않습니다."
+russian = "Отправляется только смайлик без сообщения в чате."
+german = "Es wird nur ein Emoticon gesendet. Im Chat erscheint keine Nachricht."
+spanish = "Solo se envía un emoticono. No se publica ningún mensaje en el chat."
+french = "Seule l’émoticône est envoyée. Aucun message n’est publié dans le chat."
+brazilian_portuguese = "Apenas o emoticon é enviado. Nenhuma mensagem é publicada no chat."
+portuguese = "Só é enviado o emoticon. Não é publicada nenhuma mensagem no chat."
+turkish = "Yalnızca ifade gönderilir. Sohbete mesaj yazılmaz."
+polish = "Wysyłana jest tylko emotikona. Na czacie nie pojawia się wiadomość."

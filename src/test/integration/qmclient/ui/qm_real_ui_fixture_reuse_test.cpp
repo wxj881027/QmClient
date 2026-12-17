@@ -9,8 +9,6 @@ namespace
 	class QmRealUiFixtureReuse : public qm_ui_test::CRealUiFixture
 	{
 	};
-
-	int s_LoadFontsCalls = 0;
 }
 
 TEST_F(QmRealUiFixtureReuse, SharedTextRenderLoadsFontsOncePerProcess)
@@ -18,10 +16,10 @@ TEST_F(QmRealUiFixtureReuse, SharedTextRenderLoadsFontsOncePerProcess)
 	// Bundle 创建时只允许加载一次字体；后续每个用例复用同一 TextRender 实例。
 	const qm_ui_test::CSharedRealUiText *pBundle = qm_ui_test::SharedRealUiTextForTest();
 	ASSERT_NE(pBundle, nullptr);
-	EXPECT_EQ(s_LoadFontsCalls, 0);
-	const int LoadsAfterFirst = pBundle->m_LoadFontsCalls;
-	EXPECT_EQ(LoadsAfterFirst, 1);
-	s_LoadFontsCalls = LoadsAfterFirst;
+	EXPECT_EQ(pBundle->m_LoadFontsCalls, 1);
+	const auto *pAgain = qm_ui_test::SharedRealUiTextForTest();
+	ASSERT_EQ(pAgain, pBundle);
+	EXPECT_EQ(pAgain->m_LoadFontsCalls, 1);
 }
 
 TEST_F(QmRealUiFixtureReuse, SharedTextRenderStaysUsableAcrossTests)
@@ -29,7 +27,7 @@ TEST_F(QmRealUiFixtureReuse, SharedTextRenderStaysUsableAcrossTests)
 	const qm_ui_test::CSharedRealUiText *pBundle = qm_ui_test::SharedRealUiTextForTest();
 	ASSERT_NE(pBundle, nullptr);
 	EXPECT_EQ(pBundle->m_LoadFontsCalls, 1);
-	EXPECT_EQ(s_LoadFontsCalls, 1);
+	EXPECT_EQ(m_Ui.TextRender(), pBundle->m_pText.get());
 	// 与既有 popup 测试相同的文字入口：确认共享 TextRender 仍能真实测宽。
 	ITextRender *pTextRender = m_Ui.TextRender();
 	ASSERT_NE(pTextRender, nullptr);

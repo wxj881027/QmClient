@@ -23,6 +23,7 @@ namespace qm_friend_notify
 	{
 		EPresenceEvent m_Event = EPresenceEvent::NONE;
 		std::string m_Name;
+		std::string m_NewName;
 	};
 
 	inline CPresenceMessage ParsePresenceMessage(int Sender, int Team, std::string_view Text)
@@ -34,7 +35,7 @@ namespace qm_friend_notify
 			const std::string_view Name = Text.substr(1, End - 1);
 			if(Name.empty() || Name.size() >= MAX_NAME_LENGTH || Name.find_first_of("\r\n") != std::string_view::npos)
 				return {};
-			return {Event, std::string(Name)};
+			return {Event, std::string(Name), {}};
 		};
 		static constexpr std::string_view s_aJoinSuffixes[] = {
 			"' entered and joined the game",
@@ -66,7 +67,13 @@ namespace qm_friend_notify
 		{
 			const size_t End = Text.find(Marker, 1);
 			if(End != std::string_view::npos && Text.ends_with("'") && Text.size() > End + Marker.size() + 1)
-				return ExtractName(End, EPresenceEvent::LEAVE);
+			{
+				auto Message = ExtractName(End, EPresenceEvent::LEAVE);
+				const auto NewName = Text.substr(End + Marker.size(), Text.size() - End - Marker.size() - 1);
+				if(!Message.m_Name.empty() && NewName.size() < MAX_NAME_LENGTH && NewName.find_first_of("\r\n") == std::string_view::npos)
+					Message.m_NewName = NewName;
+				return Message;
+			}
 		}
 		return {};
 	}

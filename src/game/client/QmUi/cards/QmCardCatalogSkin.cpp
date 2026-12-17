@@ -67,7 +67,6 @@ namespace qm_card_catalog
 void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	const SSettingsContentMetrics Metrics = CurrentSettingsContentMetrics();
-	const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect PreviewTitle;
 	if(Flow.Control("tee-drown-preview-title", LineHeight, PreviewTitle, 0.0f))

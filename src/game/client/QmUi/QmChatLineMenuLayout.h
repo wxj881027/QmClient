@@ -1,7 +1,10 @@
 #ifndef GAME_CLIENT_QMUI_QMCHATLINEMENULAYOUT_H
 #define GAME_CLIENT_QMUI_QMCHATLINEMENULAYOUT_H
 
-#include <game/client/ui_rect.h>
+#include "UiSurface.h"
+#include "UiTokens.h"
+
+#include <game/client/ui.h>
 
 #include <algorithm>
 #include <array>
@@ -13,6 +16,7 @@ namespace qm_chat_line_menu
 		COPY,
 		ADD_ONE,
 		REPLY,
+		WHISPER,
 		SPECTATE,
 		MUTE_PLAYER,
 		ADD_BLOCKED_WORD,
@@ -21,18 +25,32 @@ namespace qm_chat_line_menu
 	};
 
 	constexpr float WIDTH = 200.0f;
-	// 显式传给弹层的总内边距，包含原有外壳与内容各 5 个单位的留白。
-	constexpr float CONTENT_INSET = 10.0f;
+	constexpr float CONTENT_INSET = ui_token::spacing::SM;
 	constexpr float SCREEN_MARGIN = 5.0f;
 	constexpr float HEADER_HEIGHT = 34.0f;
-	constexpr float HEADER_DIVIDER_HEIGHT = 4.0f;
-	constexpr float HEADER_SPACING = 4.0f;
 	constexpr float BUTTON_HEIGHT = 23.0f;
-	constexpr float BUTTON_SPACING = 3.0f;
-	constexpr float GROUP_DIVIDER_HEIGHT = 2.0f;
-	constexpr float GROUP_SPACING = 3.0f;
-	constexpr float HEIGHT = 2.0f * CONTENT_INSET + HEADER_HEIGHT + HEADER_DIVIDER_HEIGHT + HEADER_SPACING +
-				 (float)NUM_ENTRIES * (BUTTON_HEIGHT + BUTTON_SPACING) + GROUP_DIVIDER_HEIGHT + GROUP_SPACING;
+	constexpr float BUTTON_SPACING = 1.0f;
+	constexpr float DIVIDER_HEIGHT = ui_token::spacing::XS;
+	constexpr float DIVIDER_SPACING = DIVIDER_HEIGHT + 2.0f * BUTTON_SPACING;
+	constexpr float HEIGHT = 2.0f * CONTENT_INSET + HEADER_HEIGHT + 2.0f * DIVIDER_SPACING +
+				 static_cast<float>(NUM_ENTRIES) * BUTTON_HEIGHT + (NUM_ENTRIES - 2) * BUTTON_SPACING;
+
+	inline SPopupMenuProperties PopupProperties(ColorRGBA Layer)
+	{
+		SPopupMenuProperties Props;
+		Props.m_BackgroundColor = ui_token::chat::line_menu::Panel(Layer);
+		Props.m_CornerRadius = ui_token::radius::CARD;
+		Props.m_Borderless = true;
+		Props.m_ContentInset = CONTENT_INSET;
+		Props.m_AutoReposition = false;
+		return Props;
+	}
+
+	inline void DrawEntryHighlight(CUi &Ui, const CUIRect &Button, bool Interactive)
+	{
+		if(Interactive && Ui.VisualMouseHovered(&Button))
+			DrawRoundedSurface(&Ui, Button, Ui.ScaleControlAlpha(ui_token::chat::line_menu::HOVER), ui_token::color::COLOR_TRANSPARENT, ui_token::list::RowRadius(Button.h));
+	}
 
 	struct SLayout
 	{
@@ -46,17 +64,17 @@ namespace qm_chat_line_menu
 	{
 		SLayout Layout;
 		View.HSplitTop(HEADER_HEIGHT, &Layout.m_Header, &View);
-		View.HSplitTop(HEADER_DIVIDER_HEIGHT, &Layout.m_HeaderDivider, &View);
-		View.HSplitTop(HEADER_SPACING, nullptr, &View);
 		for(int Entry = 0; Entry < NUM_ENTRIES; ++Entry)
 		{
-			if(Entry == MUTE_PLAYER)
+			if(Entry == COPY || Entry == MUTE_PLAYER)
 			{
-				View.HSplitTop(GROUP_DIVIDER_HEIGHT, &Layout.m_GroupDivider, &View);
-				View.HSplitTop(GROUP_SPACING, nullptr, &View);
+				CUIRect &Divider = Entry == COPY ? Layout.m_HeaderDivider : Layout.m_GroupDivider;
+				View.HSplitTop(DIVIDER_SPACING, &Divider, &View);
+				Divider.HMargin(BUTTON_SPACING, &Divider);
 			}
+			else
+				View.HSplitTop(BUTTON_SPACING, nullptr, &View);
 			View.HSplitTop(BUTTON_HEIGHT, &Layout.m_aButtons[Entry], &View);
-			View.HSplitTop(BUTTON_SPACING, nullptr, &View);
 		}
 		return Layout;
 	}

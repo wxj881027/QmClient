@@ -602,9 +602,6 @@ Add a queue preset
 Add a rcon key
 == Ajouter une clé rcon
 
-Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-
 Add a server as a favorite
 == Ajouter un serveur comme favori
 
@@ -874,6 +871,9 @@ All groups
 
 All items
 == Tous les éléments
+
+All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
+== Toutes les réponses par mot-clé partagent un délai de 300 secondes. Les règles qui ajoutent « 恰 » au nom partagent aussi un délai de 600 secondes.
 
 All maps
 == Toutes les cartes
@@ -1301,14 +1301,11 @@ Auto
 auto
 == Automatique
 
+Auto /r when both tees are frozen for over 100 ticks
+== /r automatique si les deux tees sont gelés plus de 100 ticks
+
 Auto agree vote
 == Vote d'accord automatique
-
-Auto chat in water
-== Chat automatique dans l'eau
-
-Auto chat when dying in water
-== Chat automatique en mourant dans l'eau
 
 Auto concurrency: %d (smart default)
 == Concurrence automatique : %d (par défaut intelligent)
@@ -1480,9 +1477,6 @@ Auto-save history count (0=disable)
 
 Auto-screenshot on game end
 == Capture d'écran automatique à la fin de la partie
-
-Auto-send emote and chat message when entering freeze
-== Envoyer automatiquement une émoticône et un message de chat lors de l'entrée en gel
 
 Auto-sync player camera
 == Synchronisation automatique de la caméra du joueur
@@ -1985,6 +1979,15 @@ Body
 Bold
 == Gras
 
+Bongo Tee
+== Afficher Bongo Tee
+
+Bongo Tee scale (percent)
+== Échelle de Bongo Tee (en pourcentage)
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Nom du skin de Bongo Tee (laisser vide pour utiliser celui du Tee actif)
+
 Border
 == Bordure
 
@@ -2462,17 +2465,11 @@ Chat log retention days
 Chat mention / vote alert
 == Mention dans le chat / alerte de vote
 
-Chat message
-== Message de chat
-
 Chat message preview
 == Aperçu du message
 
 Chat message style
 == Style des messages
-
-Chat messages to send when entering freeze, comma-separated (empty=none)
-== Messages de chat à envoyer lors de l'entrée en gel, séparés par des virgules (vide=aucun)
 
 Chat phrase
 == Phrase de discussion
@@ -5447,20 +5444,8 @@ Enable keyboard shortcuts in replay player
 Enable keyword reply
 == Activer la réponse par mot-clé
 
-Enable Kugou Music hook integration
-== Activer l'intégration Hook de Kugou Music
-
-Enable Kugou Music lyrics
-== Activer les paroles de Kugou Music
-
 Enable LLM thinking mode (may increase response time)
 == Activer le mode de réflexion LLM (peut augmenter le temps de réponse)
-
-Enable LX Music lyric integration
-== Activer l'intégration des paroles de LX Music
-
-Enable LX Music lyrics
-== Activer les paroles de LX Music
 
 Enable lyrics
 == Activer les paroles
@@ -5479,12 +5464,6 @@ Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL
 
 Enable nameplate text effects (master switch)
 == Activer les effets de texte du panneau de nom (interrupteur principal)
-
-Enable Netease music Hook
-== Activer le Hook de Netease Music
-
-Enable Netease Music hook integration
-== Activer l'intégration Hook de Netease Music
 
 Enable new IME candidate bar
 == Activer la nouvelle barre de candidature IME
@@ -5509,12 +5488,6 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == Activer les particules 3D d'arrière-plan de style QmClient
-
-Enable QQ Music hook integration
-== Activer l'intégration Hook de QQ Music
-
-Enable QQ Music lyrics
-== Activer les paroles de QQ Music
 
 Enable rainbow rendering for hook
 == Activer le rendu arc-en-ciel pour le crochet
@@ -5567,12 +5540,6 @@ Enable skin switch animation
 Enable skin transition animation, then choose the type, scope, duration and easing.
 == Activez l'animation de transition de skin, puis choisissez type, portée, durée et lissage.
 
-Enable SodaMusic Hook
-== Activer le Hook de SodaMusic
-
-Enable SodaMusic hook integration
-== Activer l'intégration Hook de SodaMusic
-
 Enable sound
 == Activer le son
 
@@ -5581,12 +5548,6 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == Activer le curseur du spectateur (si disponible)
-
-Enable Spotify lyric integration
-== Activer l'intégration des paroles de Spotify
-
-Enable Spotify lyrics
-== Activer les paroles de Spotify
 
 Enable squishy Tee deformation
 == Activer la déformation élastique du Tee
@@ -5617,6 +5578,9 @@ Enable Tee trail
 
 Enable tee trails
 == Activer les traînées de tee
+
+Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
+== Active l’émoticône et choisis son ID. Ton tee l’envoie quand il gèle ou touche une tuile mortelle.
 
 Enable the finished indicator and wait for player data
 == Activez l’indicateur de réussite et attendez les données du joueur
@@ -5770,6 +5734,9 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == Saisissez un nom de dossier
+
+Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
+== Saisis un mot-clé et une réponse, puis active les réponses par mot-clé. Un mot-clé simple doit correspondre à tout le message public. Utilise une expression régulière pour une correspondance partielle.
 
 Enter a phrase.
 == Saisissez une phrase.
@@ -6520,9 +6487,6 @@ Follow server
 
 Follow Tee
 == Suivre le Tee
-
-Follow the running music app
-== Suivre l’application de musique active
 
 Follow their clan [%s]
 == Suivre son clan [%s]
@@ -8009,6 +7973,9 @@ Initializing map layers
 Ink: Paper Bloom
 == Encre : floraison sur papier
 
+Inline emoji suggestions
+== Suggestions d’émojis dans le texte
+
 Input
 == Entrée
 
@@ -8875,9 +8842,6 @@ Lists the display modes the graphics backend reports for the selected monitor.
 
 Literal
 == Littéral
-
-Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
 
 Live director
 == Réalisateur en direct
@@ -10754,6 +10718,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Autoriser uniquement les clients autorisés à voter
 
+Only an emoticon is sent. No chat message is posted.
+== Seule l’émoticône est envoyée. Aucun message n’est publié dans le chat.
+
 Only count unfrozen Tees in Gores ahead/behind panel
 == Ne compter que les Tees non gelés dans le panneau devant/derrière Gores
 
@@ -12173,9 +12140,6 @@ Privately messages someone's current time in this current running race (your tim
 Privately shows you your current time in this current running race in the broadcast message
 == Vous montre en privé votre temps actuel dans cette course en cours dans le message diffusé
 
-Probability of sending freeze chat message (0-100%)
-== Probabilité d'envoyer un message de chat de gel (0-100%)
-
 Problem
 == Problème
 
@@ -13259,9 +13223,6 @@ Replay saved, camera path failed
 Replays directory
 == Dossier des rediffusions
 
-Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
-== Les réponses vont dans le chat public et partagent un même délai : gardez des mots-clés précis, sinon un mot courant spammera le serveur.
-
 Reply
 == Répondre
 
@@ -14159,9 +14120,6 @@ Send emote when entering freeze
 Send emoticon in water
 == Envoyer une émoticône dans l'eau
 
-Send probability
-== Probabilité d'envoi
-
 Send Rate
 == Débit d'envoi
 
@@ -14203,6 +14161,9 @@ Separate Dynamic Island
 
 Separate enter and leave keys
 == Touches distinctes pour entrer et sortir
+
+Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
+== Sépare les mots-clés avec , ; |. Chacun doit correspondre au message entier, sans tenir compte de la casse ni des espaces aux extrémités. L’expression régulière ne s’applique qu’au déclencheur.
 
 Separate with commas
 == Séparez par des virgules
@@ -15575,6 +15536,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 Show your current team
 == Afficher votre équipe actuelle
 
+Show your Tee using the keyboard and mouse
+== Afficher votre Tee en train d’utiliser le clavier et la souris
+
 Show zzz emoji next to afk players
 == Afficher l'emoji zzz à côté des joueurs AFK
 
@@ -16556,6 +16520,9 @@ Successfully saved the replay!
 Sudden Death
 == Mort subite
 
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== Suggérer des émojis pour les mots chinois dans le chat. Appuyez sur Tab pour remplacer le mot avant le curseur.
+
 Suicides
 == Suicides | Référence chinois simplifié : 自杀数
 
@@ -17197,9 +17164,6 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == La barre de progression ne se remplit que sur les maps Gores ; les trois autres lignes marchent sur n'importe quel serveur.
-
-The message is sent on every water death, so keep it short; leaving "Chat message" empty disables sending.
-== Le message part à chaque mort dans l'eau, reste donc concis ; un « Message de chat » vide désactive l'envoi.
 
 The name "default" is reserved.
 == Le nom "default" est réservé.
@@ -18041,9 +18005,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Désactivez « Afficher le fantôme du monde principal » pour masquer tous les Tees du serveur, y compris ceux des autres joueurs. Si cette option est activée, réglez leur visibilité avec le curseur d’opacité. Dans « Contrôles », ouvrez « Entraînement rapide » pour attribuer des touches aux commandes du menu d’entraînement.
 
-Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
-== Active « Chat auto dans l'eau », saisis le « Message de chat » voulu et, en option, active « Envoyer un emoticon dans l'eau » avec son ID.
-
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == Active la traduction automatique des messages reçus, choisis le service de traduction, définis la langue cible, puis clique sur « Tester la traduction ».
 
@@ -18586,6 +18547,9 @@ Use /pause first then you can kill
 
 Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 == Utilisez /qm Yes [numéro] pour restaurer une sauvegarde ou /qm No pour ignorer.
+
+Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
+== En entraînement rapide local ou en équipe d’entraînement avec ton dummy uniquement, chaque tee exécute /r une fois si les deux restent gelés ensemble plus de 100 ticks.
 
 Use 12 hour clock
 == Utiliser le format 12 heures
@@ -19495,9 +19459,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == Écrivez le guide ici
-
-Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
-== Écrit un message dans le chat et, en option, envoie un emoticon lorsque ton tee meurt dans l'eau.
 
 Writing item %d failed
 == Échec de l'écriture de l'élément %d

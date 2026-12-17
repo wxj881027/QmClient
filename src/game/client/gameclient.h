@@ -1017,7 +1017,7 @@ public:
 	void OnConnectionResourceUpdate() override;
 	bool ConnectionResourcePreparationFailed() const override { return m_ConnectionResourcePreparation.Failed(); }
 	void OnMapLoadStart() override;
-	void SetPreparedMapCollision(std::shared_ptr<CCollision> pCollision) override;
+	void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) override;
 	void OnRender() override;
 	void OnUpdate() override;
 	int RenderThrottleRefreshRate() const override;

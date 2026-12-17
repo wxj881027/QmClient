@@ -46,4 +46,10 @@ void CMenusSettingsControls::RenderFastPracticeSettings(CSettingsContentLayoutFl
 		if(DoSettingsControlsCheckBox(&g_Config.m_QmFastPracticeTimer, "fast-practice-timer", Localize("Show practice timer"), g_Config.m_QmFastPracticeTimer, &Row, !ReadOnly))
 			g_Config.m_QmFastPracticeTimer ^= 1;
 	}
+
+	if(Flow.Control("duo-practice-auto-rescue", m_CardMetrics.m_LineHeight, Row, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	{
+		if(DoSettingsControlsCheckBox(&g_Config.m_QmDuoPracticeAutoRescue, "duo-practice-auto-rescue", Localize("Auto /r when both tees are frozen for over 100 ticks"), g_Config.m_QmDuoPracticeAutoRescue, &Row, !ReadOnly))
+			g_Config.m_QmDuoPracticeAutoRescue ^= 1;
+	}
 }

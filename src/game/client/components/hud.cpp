@@ -1185,6 +1185,7 @@ void CHud::OnReset()
 	m_FinishSummarySurface.Reset(*Graphics());
 	m_LyricsIslandAnchorValid = false;
 	m_LyricsIslandAnchor = {};
+	m_MessageMotion = {};
 	m_LyricsVisibility = {};
 	m_TimeCpDiff = 0.0f;
 	m_DDRaceTime = 0;
@@ -4842,6 +4843,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	CurrentSdfState.m_ItemCount = SatelliteRenderItemCount;
 	CurrentSdfState.m_HasRightCapsule = SpectatorSdfCapsule.m_Rect.w > 0.0f && SpectatorSdfCapsule.m_Rect.h > 0.0f;
 	CurrentSdfState.m_RightCapsule = SpectatorSdfCapsule;
+	if(HideLyrics && !RenderFinishActive)
+		CurrentSdfState.m_AttachedCard = m_MessageMotion.Attachment(m_LyricsIslandAnchor, m_Height, EditorTransformRect, HudEditorScope.m_TargetRect);
 	CurrentSdfState.m_RingRadius = SatelliteRingRadius;
 	CurrentSdfState.m_RingThickness = SatelliteRingThickness;
 	// 通关结算原位变形时，若背景不是黑色则平滑渐变到纯黑。
@@ -4872,6 +4875,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 				Graphics()->RenderMediaIslandSdf(GpuSdfParams, Backdrop);
 			else
 				DrawMediaIslandGeometryFallback(Graphics(), CurrentSdfState);
+			m_MessageSurfaceDrawn = CurrentSdfState.m_AttachedCard.m_Rect.w > 0.0f;
 		}
 	}
 
@@ -7308,6 +7312,8 @@ void CHud::OnRender()
 		// 同一帧只读一次消息槽，让内嵌歌词、歌词附岛与通知同时切换。
 		const auto &Message = GameClient()->m_IslandMessages.Current();
 		const bool ShowMessage = Message.m_Kind != QmIslandMessages::EKind::NONE;
+		m_MessageSurfaceDrawn = false;
+		m_MessageMotion.Update(Message, time_get(), time_freq(), g_Config.m_QmUiMotionLevel);
 		if(ShowMediaIsland)
 			RenderMediaIsland(ShowMessage);
 		else
@@ -8120,9 +8126,10 @@ void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)
 	const bool FollowWidth = g_Config.m_QmLyricsIslandFollowWidth != 0;
 	if(ShowMessage)
 	{
-		const CUIRect Panel = QmIslandMessagePanel(Anchor, m_Height);
-		QmRenderIslandMessage(*Graphics(), *TextRender(), *Ui(), Panel, Panel.y < Anchor.y, Message, m_QqIcon);
-		Anchor = QmIslandPracticeAnchor(Anchor, Panel);
+		const auto Capsule = m_MessageMotion.Layout(Anchor, m_Height);
+		QmRenderIslandMessage(*Graphics(), *TextRender(), *Ui(), Capsule, m_MessageSurfaceDrawn, Message, m_QqIcon);
+		if(Capsule.m_Rect.h > 0.0f)
+			Anchor = QmIslandPracticeAnchor(Anchor, {Anchor.x, Capsule.m_Rect.y, Anchor.w, Capsule.m_Rect.h});
 	}
 	else if(g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland &&
 		m_LyricsVisibility.m_Presence > 0.005f)

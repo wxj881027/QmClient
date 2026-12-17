@@ -37,11 +37,6 @@
 			"note": "默认外观配置迁移版本号，代码内部状态"
 		},
 		{
-			"name": "qm_dummy_skin_queue_length",
-			"category": "internal",
-			"note": "分身皮肤预览队列深度，由渲染缓存自适应，不设用户入口"
-		},
-		{
 			"name": "qm_dummy_skin_queue_rotate_map",
 			"category": "internal",
 			"note": "分身皮肤预览队列的换图策略，跟随地图刷新，不设用户入口"
@@ -165,11 +160,6 @@
 			"name": "qm_settings_prewarm_migrated",
 			"category": "internal",
 			"note": "设置页预热迁移标记，代码内部状态"
-		},
-		{
-			"name": "qm_skin_queue_length",
-			"category": "internal",
-			"note": "皮肤预览队列深度，由渲染缓存自适应，不设用户入口"
 		},
 		{
 			"name": "qm_skin_queue_rotate_map",

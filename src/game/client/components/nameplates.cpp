@@ -823,14 +823,15 @@ public:
 	{
 		m_Visible = Data.m_DeveloperBadge && g_Config.m_QmShowNameplateTitle != 0;
 		m_HiddenForPrivacy = Data.m_HideIdentity;
-		m_Size = QmDeveloperBadgeSize(QmNameplateTitleHeight(Data.m_FontSize, g_Config.m_QmNameplateTitleScale));
+		const float Height = QmNameplateTitleHeight(Data.m_FontSize, g_Config.m_QmNameplateTitleScale);
+		m_Size = vec2(QmDeveloperNameplateBadge(vec2(0.0f, 0.0f), Height).w, Height);
 		m_Alpha = Data.m_Color.a;
 	}
 
 	void Render(CGameClient &This, vec2 Pos) const override
 	{
 		This.m_QmClient.DeveloperBadge().Render(This.Graphics(),
-			{Pos.x - m_Size.x * 0.5f, Pos.y - m_Size.y * 0.5f, m_Size.x, m_Size.y}, m_Alpha, This.m_QmClient.TitleAnimationTime());
+			QmDeveloperNameplateBadge(Pos, m_Size.y), m_Alpha, This.m_QmClient.TitleAnimationTime());
 	}
 };
 

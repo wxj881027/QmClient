@@ -1383,7 +1383,7 @@ TEST(QmCardRegistrySearch, FastPracticeBindingSearchShowsTheControlsCard)
 {
 	const auto Model = RegistryModelAfterRoundTrip();
 	EXPECT_EQ(qm_card_registry::FindByStableId("qm:fast_practice"), nullptr);
-	for(const char *pQuery : {"practice_restart", "Stop and save recording", "Toggle main-world ghost", "qm_fast_practice_show_main_world", "Main-world ghost opacity", "Show practice timer"})
+	for(const char *pQuery : {"practice_restart", "Stop and save recording", "Toggle main-world ghost", "qm_fast_practice_show_main_world", "Main-world ghost opacity", "Show practice timer", "qm_duo_practice_auto_rescue", "双冻"})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);

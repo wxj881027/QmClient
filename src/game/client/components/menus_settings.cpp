@@ -612,7 +612,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	const bool RenderOnly = Ui()->RenderOnly();
 	const SSettingsSubTabLayoutFrame SubTabs = ResolveSettingsSubTabLayout(MainView, Metrics.m_UiScale);
 	MainView = SubTabs.m_ContentRect;
-	const float TabWidth = SubTabs.m_TabBarRect.w / NUMBER_OF_TEE_TABS;
+	const float TabWidth = SubTabs.m_TabBarRect.w / static_cast<float>(NUMBER_OF_TEE_TABS);
 	CUIRect aTabs[NUMBER_OF_TEE_TABS];
 	CUIRect Remaining = SubTabs.m_TabBarRect;
 	for(CUIRect &Slot : aTabs)
@@ -1699,7 +1699,7 @@ void CMenus::RenderSettingsAppearance(CUIRect MainView)
 	}
 	// 长译名可使用短页签的余量，字号和描边继续与其它页面一致。
 	const bool FitLabels = LongestLabel > TabWidth && CombinedWidth <= TabBar.w;
-	const float ExtraWidth = (TabBar.w - CombinedWidth) / NUMBER_OF_APPEARANCE_TABS;
+	const float ExtraWidth = (TabBar.w - CombinedWidth) / static_cast<float>(NUMBER_OF_APPEARANCE_TABS);
 	CUIRect AppearanceTabsRemainder = TabBar;
 	for(int Tab = APPEARANCE_TAB_HUD; Tab < NUMBER_OF_APPEARANCE_TABS; ++Tab)
 	{

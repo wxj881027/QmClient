@@ -398,7 +398,7 @@ void CMenus::RenderDemoPlaybackSettings(CUIRect View)
 
 	const auto Metrics = ResolveSettingsContentMetrics(View.w);
 	const float FontSize = Metrics.m_BodySize;
-	CUIRect Row, Label;
+	CUIRect Row;
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
 	Ui()->DoLabel(&Row, Localize("Playback options"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);

@@ -39,7 +39,7 @@ namespace
 			// 读取失败，从而走几何胶囊。其它 PNG 仍然代表回退到旧贴图管线。
 			if(strcmp(pPath, "qmclient/title_badges/logo_sdf.png") == 0 ||
 				strcmp(pPath, "qmclient/title_badges/developer_wordmark_sdf.png") == 0 ||
-				strcmp(pPath, "qmclient/title_badges/developer_code_sdf.png") == 0)
+				strcmp(pPath, "qmclient/title_badges/developer_icon_sdf.png") == 0)
 				return false;
 			ADD_FAILURE() << "徽章几何不应读取 PNG: " << pPath;
 			return false;
@@ -83,26 +83,19 @@ namespace
 	};
 }
 
-TEST(QmBadgeGeometryRender, BothBadgesUseTheSameRabbitGeometryWhenDistanceTexturesAreMissing)
+TEST(QmBadgeGeometryRender, StandaloneDeveloperIconAndWordmarkScaleTogetherWithoutDistanceTextures)
 {
 	CBadgeGraphics Graphics;
 	CQmDeveloperBadge Developer;
-	CQmTitleBadge Sponsor;
-	Sponsor.Init(&Graphics);
-	// 开发者徽章现在把标题 Logo 画在中间，需要先有一枚可用的标题徽章。
-	Developer.Init(&Graphics, Sponsor);
-	Developer.Render(&Graphics, {0, 0, 91, 24}, 1.0f, 0.0);
+	Developer.Init(&Graphics);
+	ASSERT_TRUE(Developer.Available());
+	Developer.Render(&Graphics, {0, 0, 32.5f, 12}, 1.0f, 0.0);
 	ASSERT_EQ(Graphics.m_vCapsules.size(), 2u);
-	EXPECT_FALSE(Graphics.m_vDraws.empty());
-	const auto DeveloperDraws = std::move(Graphics.m_vDraws);
-	Graphics.m_vDraws.clear();
-	Sponsor.RenderSurface(&Graphics, {0, 0, 117, 24}, {}, 1.0f, 0.0);
-	ASSERT_FALSE(Graphics.m_vDraws.empty());
-	const int RabbitContainer = Graphics.m_vDraws.back().m_Container;
-	EXPECT_TRUE(std::any_of(DeveloperDraws.begin(), DeveloperDraws.end(), [&](const auto &Draw) { return Draw.m_Container == RabbitContainer; }));
-	EXPECT_FALSE(Graphics.m_vImmediate.empty());
+	ASSERT_EQ(Graphics.m_vDraws.size(), 2u);
+	EXPECT_NE(Graphics.m_vDraws[0].m_Container, Graphics.m_vDraws[1].m_Container);
+	for(const auto &Draw : Graphics.m_vDraws)
+		EXPECT_EQ(Draw.m_Scale, vec2(0.5f, 0.5f));
 	Developer.Shutdown(&Graphics);
-	Sponsor.Shutdown(&Graphics);
 	EXPECT_TRUE(Graphics.m_Live.empty());
 }
 
@@ -122,13 +115,11 @@ TEST(QmBadgeGeometryRender, DeviceResetRebuildsGeometryWithoutDeletingOldDeviceI
 {
 	CBadgeGraphics Graphics;
 	CQmDeveloperBadge Developer;
-	CQmTitleBadge TitleBadge;
-	TitleBadge.Init(&Graphics);
-	Developer.Init(&Graphics, TitleBadge);
+	Developer.Init(&Graphics);
 	Graphics.m_Live.clear();
 	const int CreatesBeforeReset = Graphics.m_Creates;
 	++Graphics.m_Version;
-	Developer.Render(&Graphics, {0, 0, 91, 24}, 1.0f, 0.5);
+	Developer.Render(&Graphics, {0, 0, 65, 24}, 1.0f, 0.5);
 	// 设备重建：几何重新上传（创建数增加），旧设备句柄一个都不删（删除数为 0）；
 	// 具体创建几个容器由徽章内部结构决定，这里只锁重建与不删旧句柄两条不变量。
 	EXPECT_GT(Graphics.m_Creates, CreatesBeforeReset);
@@ -143,17 +134,15 @@ TEST(QmBadgeGeometryRender, ColourGroupsPreserveDeveloperAccentAndTextOnLegacyBa
 {
 	CBadgeGraphics Graphics;
 	CQmDeveloperBadge Developer;
-	CQmTitleBadge TitleBadge;
-	TitleBadge.Init(&Graphics);
-	Developer.Init(&Graphics, TitleBadge);
-	Developer.Render(&Graphics, {0, 0, 91, 24}, 0.5f, 0.0);
+	Developer.Init(&Graphics);
+	Developer.Render(&Graphics, {0, 0, 65, 24}, 0.5f, 0.0);
 	bool HasAccent = false;
 	bool HasText = false;
 	for(const auto &Draw : Graphics.m_vDraws)
 	{
 		EXPECT_LE(Draw.m_Color.a, 0.5f);
-		HasAccent |= Draw.m_Color.r == ColorRGBA(0x8bdfcf).r;
-		HasText |= Draw.m_Color.r == ColorRGBA(0xd8fff5).r;
+		HasAccent |= Draw.m_Color == ColorRGBA(0x57415A).WithAlpha(0.5f);
+		HasText |= Draw.m_Color == ColorRGBA(0x392D3F).WithAlpha(0.5f);
 	}
 	EXPECT_TRUE(HasAccent);
 	EXPECT_TRUE(HasText);
@@ -194,11 +183,9 @@ TEST(QmBadgeGeometryRender, GeometryAllocationFailureLeavesNoAvailableDeveloperB
 	CBadgeGraphics Graphics;
 	Graphics.m_FailCreate = true;
 	CQmDeveloperBadge Developer;
-	CQmTitleBadge TitleBadge;
-	TitleBadge.Init(&Graphics);
-	Developer.Init(&Graphics, TitleBadge);
+	Developer.Init(&Graphics);
 	EXPECT_FALSE(Developer.Available());
-	Developer.Render(&Graphics, {0, 0, 91, 24}, 1.0f, 0.0);
+	Developer.Render(&Graphics, {0, 0, 65, 24}, 1.0f, 0.0);
 	EXPECT_TRUE(Graphics.m_vDraws.empty());
 	Developer.Shutdown(&Graphics);
 	EXPECT_TRUE(Graphics.m_Live.empty());

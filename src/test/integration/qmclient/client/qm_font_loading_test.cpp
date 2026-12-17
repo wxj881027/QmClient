@@ -9,6 +9,8 @@
 
 class QmFontLoading : public qm_ui_test::CRealUiFixture
 {
+	// 重载必须读取当前测试创建的字体目录，不能沿用共享引擎绑定的存储。
+	bool NeedsFreshTextRender() const override { return true; }
 };
 
 TEST_F(QmFontLoading, InvalidPreviewKeepsInstalledFontsAndExistingTextUsable)

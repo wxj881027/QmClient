@@ -10,7 +10,7 @@
 #include <cmath>
 #include <cstdint>
 
-class CTeeRenderInfo;
+struct CTeeRenderInfo;
 class CRenderTools;
 class ITextRender;
 

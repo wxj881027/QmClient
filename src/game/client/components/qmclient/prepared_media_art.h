@@ -8,12 +8,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <vector>
+#include <span>
 
 // 后台准备可移交的 RGBA 缓冲；未上传、被替换或关闭时只回收 CPU 内存。
 class CQmPreparedMediaArt
 {
-	static void PrepareImage(CImageInfo &Image, const std::vector<uint8_t> &Pixels, int Width, int Height)
+	static void PrepareImage(CImageInfo &Image, std::span<const uint8_t> Pixels, int Width, int Height)
 	{
 		if(Width <= 0 || Height <= 0)
 			return;
@@ -33,7 +33,7 @@ public:
 	CImageInfo m_Original;
 	CImageInfo m_Circular;
 
-	CQmPreparedMediaArt(const std::vector<uint8_t> &Original, const std::vector<uint8_t> &Circular, int Width, int Height)
+	CQmPreparedMediaArt(std::span<const uint8_t> Original, std::span<const uint8_t> Circular, int Width, int Height)
 	{
 		PrepareImage(m_Original, Original, Width, Height);
 		PrepareImage(m_Circular, Circular, Width, Height);

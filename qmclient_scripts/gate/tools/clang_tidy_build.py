@@ -151,6 +151,9 @@ def object_targets_for(sources):
         output = entry.get("output")
         if not source or not output:
             continue
+        # 新版 CMake 可能写入绝对路径，Ninja 按构建目录下的相对目标名查找。
+        if os.path.isabs(output):
+            output = normalize_path(os.path.relpath(output, BUILD_DIR))
         by_source[normalize_path(os.path.relpath(source, REPO_ROOT))] = output
     if not by_source:
         # 老版本 CMake 的 Ninja 生成器不写 output 字段；此时无法定位 .o，必须退回

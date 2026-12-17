@@ -516,7 +516,7 @@ namespace
 	{
 		if(gs_SettingsAssetsCardMetadataCache.size() < QM_ASSET_METADATA_CACHE_CAPACITY)
 			return;
-		if(gs_SettingsAssetsCardMetadataCache.find(Key) != gs_SettingsAssetsCardMetadataCache.end())
+		if(gs_SettingsAssetsCardMetadataCache.contains(Key))
 			return;
 		gs_SettingsAssetsCardMetadataCache.erase(gs_SettingsAssetsCardMetadataCache.begin());
 		++gs_SettingsAssetsCardMetadataCacheEvictions;
@@ -548,7 +548,7 @@ namespace
 	{
 		if(FindAssetsCardMetadata(Key) != nullptr)
 			return;
-		if(gs_SettingsAssetsCardMetadataRequestKeys.find(Key) != gs_SettingsAssetsCardMetadataRequestKeys.end())
+		if(gs_SettingsAssetsCardMetadataRequestKeys.contains(Key))
 			return;
 		SSettingsAssetsCardMetadataRequest Request;
 		Request.m_Key = Key;
@@ -1123,7 +1123,7 @@ namespace
 
 		// 任务在途或已经出图时不再探测时间戳/缓存文件；这两项都是每帧可见卡片
 		// 都会命中的热路径。
-		if(gs_vEntityBgMapPreviewJobs.find(PreviewKey) != gs_vEntityBgMapPreviewJobs.end())
+		if(gs_vEntityBgMapPreviewJobs.contains(PreviewKey))
 			return false;
 		if(const SResourcePreviewState *pPipelineState = gs_SettingsAssetsResourcePreviewCache.Find(PreviewKey))
 		{

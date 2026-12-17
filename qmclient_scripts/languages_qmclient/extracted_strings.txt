@@ -202,7 +202,6 @@ Add a prehashed rcon key
 Add a profile
 Add a queue preset
 Add a rcon key
-Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
 Add a server as a favorite
 Add a skin as a favorite
 Add a skin to a dummy queue preset
@@ -294,6 +293,7 @@ All categories
 All combined
 All groups
 All items
+All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
 All maps
 All my tags are already on the server.
 All players
@@ -411,6 +411,7 @@ Are you sure that you want to reset the touch controls to default?
 Are you sure that you want to restart?
 Are you sure you want to save your skin? If a skin with this name already exists, it will be replaced.
 Arrow assets
+Ascending
 Ask for each file
 Aspect ratio preset
 Aspect ratio preset (0=off, 1=5:4, 2=4:3, 3=3:2, 4=16:9, 5=21:9, 6=custom)
@@ -437,12 +438,12 @@ Authed name color in scoreboard
 Authenticate to rcon
 Authenticate to rcon with a username
 Authentication
+Author
 Authorized player forced vote '%s'
 Auto
 auto
+Auto /r when both tees are frozen for over 100 ticks
 Auto agree vote
-Auto chat in water
-Auto chat when dying in water
 Auto concurrency: %d (smart default)
 Auto enable in Gores mode
 Auto enable/disable IME on text focus
@@ -501,7 +502,6 @@ Auto-reply when game minimized
 Auto-save chat log
 Auto-save history count (0=disable)
 Auto-screenshot on game end
-Auto-send emote and chat message when entering freeze
 Auto-sync player camera
 Auto-sync with spectated player's camera (0=Off, 1=On when resetting zoom)
 Auto-toggle fast input
@@ -676,6 +676,9 @@ Blur ROI diagnostic probe: physical rect + caller stats
 Body
 Body view
 Bold
+Bongo Tee
+Bongo Tee scale (percent)
+Bongo Tee skin name (leave empty to follow the current Tee)
 Border
 Border color
 Border range
@@ -842,10 +845,8 @@ Chat gradient vertical position percentage
 Chat line spacing
 Chat log retention days
 Chat mention / vote alert
-Chat message
 Chat message preview
 Chat message style
-Chat messages to send when entering freeze, comma-separated (empty=none)
 Chat phrase
 Chat score increases per message and decreases by 1 per tick
 Chat scrollbar position (0=left, 1=right)
@@ -954,6 +955,7 @@ Click a row such as "HDF" or "Left jump", press the key you want, and use the tr
 Click a slice in the preview to change that option's color; options only exist within "Detection distance", so keep the wheel short.
 Click a slice to set color
 Click again to find the next location.
+Click outside or press Esc to close
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 Click the key field beside "Chat", "Team chat" or "Chat command" and press the key you want to use.
 Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and press the key you want to use.
@@ -1474,6 +1476,7 @@ Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_mut
 Depth background
 Depth freeze tile overlay alpha (0-100)
 Depth unfreeze tile overlay alpha (0-100)
+Descending
 Deselect
 Desktop fullscreen
 Destroy player's bullets on death
@@ -1856,19 +1859,13 @@ Enable in-game touch controls
 Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 Enable keyword reply
-Enable Kugou Music hook integration
-Enable Kugou Music lyrics
 Enable LLM thinking mode (may increase response time)
-Enable LX Music lyric integration
-Enable LX Music lyrics
 Enable lyrics
 Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)
 Enable mod weapon on %d: %s
 Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 Enable nameplate text effects (master switch)
-Enable Netease music Hook
-Enable Netease Music hook integration
 Enable new IME candidate bar
 Enable Pie Menu
 Enable pie menu
@@ -1877,8 +1874,6 @@ Enable player statistics panel
 Enable practice commands by default. Requires sv_test_cmds 1
 Enable practice mode for teams. Allows /rescue but scores not recorded
 Enable QmClient style background 3D particles
-Enable QQ Music hook integration
-Enable QQ Music lyrics
 Enable rainbow rendering for hook
 Enable rainbow rendering for other players' Tees
 Enable rainbow rendering for Tee
@@ -1896,13 +1891,9 @@ Enable Sixup connection.
 Enable skin queue rotation
 Enable skin switch animation
 Enable skin transition animation, then choose the type, scope, duration and easing.
-Enable SodaMusic Hook
-Enable SodaMusic hook integration
 Enable sound
 Enable sound when rendering video
 Enable spectator cursor (if available)
-Enable Spotify lyric integration
-Enable Spotify lyrics
 Enable squishy Tee deformation
 Enable status bar
 Enable stereo positioning
@@ -1913,6 +1904,7 @@ Enable team chat message sound
 Enable team chat sound
 Enable Tee trail
 Enable tee trails
+Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
 Enable the finished indicator and wait for player data
 Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then set the icon size and the maximum number of rows.
 Enable the guide line, then set its length, style and colors.
@@ -1964,6 +1956,7 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 Enter a folder name
+Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
 Enter a phrase.
 Enter a player or clan name first
 Enter a preset name
@@ -2225,7 +2218,6 @@ Follow player
 Follow remote placements in the collaborative editor
 Follow server
 Follow Tee
-Follow the running music app
 Follow their clan [%s]
 Follow this player across servers
 Follow this player separately
@@ -2729,6 +2721,7 @@ Initializing assets
 Initializing components
 Initializing map layers
 Ink: Paper Bloom
+Inline emoji suggestions
 Input
 Input device
 Input device not found
@@ -3026,7 +3019,6 @@ Lists QmClient community groups and project links.
 Lists TClient developers, contributors and project links.
 Lists the display modes the graphics backend reports for the selected monitor.
 Literal
-Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
 Live director
 Live speedup label colors
 LLM API
@@ -3676,6 +3668,7 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
 Only allow authorized clients to vote
+Only an emoticon is sent. No chat message is posted.
 Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 Only multi-action
@@ -4157,7 +4150,6 @@ Prioritize outgoing game traffic on Windows (best effort)
 Prism
 Privately messages someone's current time in this current running race (your time by default)
 Privately shows you your current time in this current running race in the broadcast message
-Probability of sending freeze chat message (0-100%)
 Problem
 Procedural death border effect: 0=off, 1=glow, 2=pulse
 Procedural death tile color
@@ -4521,7 +4513,6 @@ Replay list: loading ...
 Replay list: not loaded yet
 Replay saved, camera path failed
 Replays directory
-Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
 Reply
 Reply content
 Reply to messages from muted players
@@ -4831,7 +4822,6 @@ Send aim data with sub-tick precision
 Send client input to others before correct input (increases server bandwidth)
 Send emote when entering freeze
 Send emoticon in water
-Send probability
 Send Rate
 Send sampling and token limit parameters
 Send specified command to rcon
@@ -4848,6 +4838,7 @@ Sends a saved .map file from your client to the public test server and reports p
 Sensitivity only
 Separate Dynamic Island
 Separate enter and leave keys
+Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
 Separate with commas
 Serif
 Server
@@ -5307,6 +5298,7 @@ Show X
 Show Y
 Show your coordinates and aim angle on the HUD, or those of the tee you are watching. Free view shows coordinates only.
 Show your current team
+Show your Tee using the keyboard and mouse
 Show zzz emoji next to afk players
 Showing players from other teams is disabled
 Showing the checkpoint times for '%s' with a race time of %s
@@ -5462,6 +5454,7 @@ Some legacy bind wheels could not be migrated.
 Some map images could not be loaded. Check the local console for details.
 Some map sounds could not be loaded. Check the local console for details.
 Something hookable
+Sort
 Sort by command
 Sort by favorites
 Sort by key
@@ -5639,6 +5632,7 @@ Subtle title text shimmer
 Success
 Successfully saved the replay!
 Sudden Death
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
 Suicides
 Sun
 Super
@@ -5863,7 +5857,6 @@ The identity menu is full.
 The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 The map progress bar only fills on Gores maps; the other three lines work on any server.
-The message is sent on every water death, so keep it short; leaving "Chat message" empty disables sending.
 The name "default" is reserved.
 The new directory cannot be inside the old one, or contain it
 The old directory is not safe to migrate automatically
@@ -6149,7 +6142,6 @@ Tune zone (map / override)
 Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
@@ -6337,6 +6329,7 @@ Usage: %s %s
 Usage: /%s %s
 Use /pause first then you can kill
 Use /qm Yes [number] to restore a save, or /qm No to dismiss.
+Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
 Use 12 hour clock
 Use 12-hour clock for local time
 Use a fixed prediction margin while frozen
@@ -6650,7 +6643,6 @@ World speedup label opacity (0: invisible, 100: opaque).
 Write local console contents to a text file
 Write remote console contents to a text file
 Write the guide here
-Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 Writing item %d failed
 Writing replay files
 Written %d items
@@ -6857,7 +6849,6 @@ Zoom to current mouse target
 [Editor]	%d new mentions
 [Editor]	%d × %d tiles. Click to place. Right click to return to the brush.
 [Editor]	%d × %d · %d tiles
-[Editor]	%d × %d · Click to place · Esc to exit
 [Editor]	%d.%03ds
 [Editor]	%d:%02d.%03dmin
 [Editor]	%d:%02dmin
@@ -6876,7 +6867,7 @@ Zoom to current mouse target
 [Editor]	+ Tiles
 [Editor]	0 · Fit map
 [Editor]	1 new mention
-[Editor]	1. On Game, pick a hookable tile. Drag with F to draw the ground.
+[Editor]	1. Press Shift+N to pick a hookable tile on Game. Drag with F to draw the ground.
 [Editor]	2. Put a spawn above the ground. Place start and finish lines across the route.
 [Editor]	3. Generate grass, save in maps/ and choose Playtest.
 [Editor]	9+ new mentions
@@ -6897,6 +6888,7 @@ Zoom to current mouse target
 [Editor]	[Ctrl+G] Toggle grid.
 [Editor]	[Ctrl+H] Toggle high detail.
 [Editor]	[Ctrl+I] Show tile information.
+[Editor]	[Ctrl+K] Find an editor command.
 [Editor]	[Ctrl+L] Open a map for editing.
 [Editor]	[Ctrl+M] Toggle animation.
 [Editor]	[Ctrl+N] Create a new map.
@@ -6932,6 +6924,7 @@ Zoom to current mouse target
 [Editor]	[N] Show next switcher with this number.
 [Editor]	[N] Show next tele with this number.
 [Editor]	[N] Show next tune tile with this number.
+[Editor]	[N] Show or hide the workspace panel.
 [Editor]	[NumPad*] Reset zoom to default value.
 [Editor]	[Numpad*] Zoom to normal and remove editor offset.
 [Editor]	[NumPad+] Zoom in horizontally, hold shift to zoom vertically.
@@ -6940,11 +6933,13 @@ Zoom to current mouse target
 [Editor]	[Numpad-] Zoom out.
 [Editor]	[R] Rotate the brush clockwise.
 [Editor]	[Shift+I] Show only the selected visible layers. Click again to restore the full view.
+[Editor]	[Shift+N] Tool settings, tile library and layer properties.
 [Editor]	[Shift+R] Rotate the brush counter-clockwise.
 [Editor]	[U] Drag a rectangle, ellipse, triangle or polygon.
 [Editor]	[V] Draw a dithered transition.
 [Editor]	[X] Flip the brush horizontally.
 [Editor]	[Y] Flip the brush vertically.
+[Editor]	[Z] Tool wheel. Right click or hold Shift+Z for commands.
 [Editor]	Add
 [Editor]	Add a new group.
 [Editor]	Add a quad layer to edit quads.
@@ -7048,10 +7043,9 @@ Zoom to current mouse target
 [Editor]	Clear rule
 [Editor]	Clear slot
 [Editor]	Clear the history.
-[Editor]	Click a tile to use it as a brush.
 [Editor]	Click the top left tile to assign all nine slots.
-[Editor]	Click to fill · Shift to replace all
 [Editor]	Click to recall. Ctrl+click to overwrite. Right click to clear this slot.
+[Editor]	Click to select
 [Editor]	Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.
 [Editor]	Clip H
 [Editor]	Clip W
@@ -7193,11 +7187,10 @@ Zoom to current mouse target
 [Editor]	Drag shape / stamp by size
 [Editor]	Drag to adjust. Double click or right click to type a number.
 [Editor]	Drag to draw. Right drag to grab tiles. Space pans the canvas.
-[Editor]	Drag to move the canvas.
+[Editor]	Drag to move the toolbar. Click to fold it, right click to reset.
 [Editor]	Drag to navigate the game layer.
 [Editor]	Drag to pan
 [Editor]	Drag to pick tiles
-[Editor]	Drag to select · Enter to copy
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Medium strength.
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Strong.
 [Editor]	DRAGGING LASER: Grabs and attracts the closest tee to it. Can reach tees through walls but not through LASER BLOCKER. Weak.
@@ -7424,9 +7417,6 @@ Zoom to current mouse target
 [Editor]	GLOBAL OLD SHOTGUN: Shotgun drags others always towards the shooter, even after having bounced. Shooter can't hit themselves. Place only one tile somewhere on the map.
 [Editor]	Go
 [Editor]	Go to a specified coordinate point on the map.
-[Editor]	Go to images management.
-[Editor]	Go to layers management.
-[Editor]	Go to sounds management.
 [Editor]	GOLDEN SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
 [Editor]	Goto position
 [Editor]	GREEN SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.
@@ -7435,6 +7425,7 @@ Zoom to current mouse target
 [Editor]	GRENADE SHIELD: Takes grenade away.
 [Editor]	GRENADE: Gives you grenade weapon with 10 charges.
 [Editor]	GRENADE: Gives you grenade weapon with 10 charges. Not really useful in FNG.
+[Editor]	Grid
 [Editor]	Group
 [Editor]	Group %d
 [Editor]	Hand
@@ -7449,6 +7440,7 @@ Zoom to current mouse target
 [Editor]	HIT OTHERS: You can hit others.
 [Editor]	HIT OTHERS: You can't hit others.
 [Editor]	Hold for the full tile picker
+[Editor]	Hold for tools / commands, release to select
 [Editor]	Hold P · Full tile picker
 [Editor]	Hold shift to keep alignment on one axis.
 [Editor]	HOOK OTHERS OFF: You can't hook others.
@@ -7474,6 +7466,7 @@ Zoom to current mouse target
 [Editor]	Increase value.
 [Editor]	Ingame
 [Editor]	Inner corners
+[Editor]	Inspector
 [Editor]	Invalid parameter value: %s (position %d, parameter "%s"); out of range [%d, %d]
 [Editor]	JETPACK OFF: You lose your jetpack gun.
 [Editor]	JETPACK: You have a jetpack gun.
@@ -7501,13 +7494,13 @@ Zoom to current mouse target
 [Editor]	LASER: Gives you laser weapon with 10 charges.
 [Editor]	LASER: Gives you laser weapon with 10 charges. Not really useful in FNG.
 [Editor]	LASER: Unfreezes hit tee. Bounces off the walls. Also known as laser.
-[Editor]	Layer
 [Editor]	Layer axis
 [Editor]	Layer properties
 [Editor]	Layer size · tiles
 [Editor]	Layer type does not match a sound layer
 [Editor]	Layer: add image
 [Editor]	Layers
+[Editor]	Layers panel
 [Editor]	Leave room
 [Editor]	Leave the current collaboration room.
 [Editor]	Leaving collaboration room...
@@ -7556,7 +7549,6 @@ Zoom to current mouse target
 [Editor]	Map details
 [Editor]	Map preview
 [Editor]	Map settings error
-[Editor]	Map studio
 [Editor]	Max images
 [Editor]	Max sounds
 [Editor]	Max Speed
@@ -7627,6 +7619,7 @@ Zoom to current mouse target
 [Editor]	Paint bucket
 [Editor]	Paint bucket · Fill connected tiles. Hold Shift to replace all matching tiles.
 [Editor]	Pan
+[Editor]	Panel / inspector
 [Editor]	Para X
 [Editor]	Para Y
 [Editor]	PENALTY: Adds time to your current race time. Opposite of BONUS.
@@ -7695,6 +7688,7 @@ Zoom to current mouse target
 [Editor]	Refocus
 [Editor]	Refresh
 [Editor]	Refresh the list of files.
+[Editor]	Release to cancel
 [Editor]	Remove
 [Editor]	Remove all unused envelopes from the map.
 [Editor]	Remove game tiles that aren't based on a layer.
@@ -7731,7 +7725,6 @@ Zoom to current mouse target
 [Editor]	Resize the current quad based on the aspect ratio of its image.
 [Editor]	Restart server
 [Editor]	Restarting server
-[Editor]	Right click a layer to edit its properties.
 [Editor]	Right click a value to type.
 [Editor]	Right click or double click to add points on active channels. Use shift to change the zoom axis. Press S to scale selected points.
 [Editor]	Right drag to grab tiles. Esc clears the brush. Space pans the canvas.
@@ -7776,7 +7769,6 @@ Zoom to current mouse target
 [Editor]	Seed
 [Editor]	Select a quad layer to edit vertices and colors.
 [Editor]	Select a slot, then pick a tile. Right click to clear.
-[Editor]	Select a tile layer to use this tool.
 [Editor]	Select a writable tile layer.
 [Editor]	Select group. Shift+left click to select all layers. Double click to collapse.
 [Editor]	Select group. Shift+left click to select all layers. Double click to expand.
@@ -8009,12 +8001,14 @@ Zoom to current mouse target
 [Editor]	Too many parameters
 [Editor]	Tool 'Make borders'
 [Editor]	Tool 'Remove unused envelopes': delete %d envelopes
+[Editor]	Tool wheel
 [Editor]	Tools
 [Editor]	Triangle
 [Editor]	Tune
 [Editor]	TUNE ZONE: Area where defined tunes work.
 [Editor]	Type on your keyboard to insert letters and numbers. Press Escape to end text mode.
 [Editor]	Type your number. Press enter to confirm.
+[Editor]	Unavailable
 [Editor]	UNDEEP: Removes DEEP FREEZE effect.
 [Editor]	Undo
 [Editor]	Undo / redo
@@ -8044,6 +8038,8 @@ Zoom to current mouse target
 [Editor]	version
 [Editor]	Version:
 [Editor]	View
+[Editor]	View and animation
+[Editor]	View, animation, brush transforms and colors.
 [Editor]	Volume of the envelope.
 [Editor]	Wall jump
 [Editor]	WALLJUMP: Placed next to a wall. Enables climbing up the wall.
@@ -8055,6 +8051,7 @@ Zoom to current mouse target
 [Editor]	Yes
 [Editor]	You are trying to set the height or width of a layer to more than 1000 tiles. This is actually possible, but only rarely necessary. It may cause the editor to work slower and will result in a larger file size as well as higher memory usage for client and server.
 [Editor]	You have a local server running, but you are not authorized or connected.\n\nDo you want to restart the server and reconnect?
+[Editor]	Z  Wheel     N  Panel
 [Editor]	Zone
 [Editor]	Zoom
 [Editor]	Zoom in
@@ -8088,6 +8085,7 @@ Zoom to current mouse target
 [Editor layer type]	Tele
 [Editor layer view]	Solo
 [Editor numeric value]	value
+[Editor panel]	View
 [Editor property label]	Name:
 [Editor property offset]	shift
 [Editor property offset step]	shift by

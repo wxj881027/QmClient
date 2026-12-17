@@ -261,6 +261,22 @@ namespace ui_token::finish_summary
 	inline constexpr ColorRGBA SERVER_BEST_BANNER_END{1.0f, 0.68f, 0.15f, 1.0f};
 } // namespace ui_token::finish_summary
 
+// 对应 developer_badge.svg 的设计坐标和分层配色，距离场和几何字形使用同一组颜色。
+namespace ui_token::developer_badge
+{
+	inline constexpr float WIDTH = 65.0f;
+	inline constexpr float HEIGHT = 24.0f;
+	inline constexpr float NAMEPLATE_SCALE = 0.84f;
+	inline constexpr float CHAT_GAP_EM = 0.22f;
+	inline constexpr ColorRGBA BACKGROUND{0xFFF8EB};
+	inline constexpr ColorRGBA BORDER{0xC8BDB9};
+	inline constexpr ColorRGBA ICON{0x57415A};
+	inline constexpr ColorRGBA WORDMARK{0x392D3F};
+	inline constexpr double PERIOD = 6.0;
+	inline constexpr double HOP_SECONDS = 0.65;
+	inline constexpr float HOP_HEIGHT = 1.0f;
+}
+
 // 灵动岛内部角色色与尺寸，跟随各自组件使用。
 namespace ui_token::island_progress
 {
@@ -1477,6 +1493,19 @@ namespace ui_token::bind_menu
 // 数值本来就不同，不要互相抄数字；需要跨空间换算时由绘制点按聊天像素尺寸折算。
 namespace ui_token::chat
 {
+	// 聊天行菜单的内部角色色。弹层配置为深色底板染色，避免下方聊天记录干扰阅读。
+	namespace line_menu
+	{
+		inline ColorRGBA Panel(ColorRGBA Layer)
+		{
+			const ColorRGBA Base = color::SURFACE_GLASS.WithAlpha(0.94f);
+			return color::UiColorMix(Base, Layer, 0.08f * Layer.a).WithAlpha(Base.a + (1.0f - Base.a) * Layer.a);
+		}
+
+		inline constexpr ColorRGBA HEADER = color::TINT_HUD_CARD;
+		inline constexpr ColorRGBA HOVER = color::TINT_HUD_BAR;
+	}
+
 	inline constexpr ColorRGBA TRANSLATION_BUBBLE_TINT{0.78f, 0.86f, 1.0f, 1.0f};
 	// 滚动条轨道宽度：旧实现写死 3 单位，这里比它略宽一档，窄屏与高缩放下也抓得住。
 	inline constexpr float SCROLLBAR_WIDTH = spacing::XS;
@@ -1615,6 +1644,18 @@ namespace ui_token::chat
 		// 选中行文字：旧控制台自定义命令色 0x26DFCF。
 		inline constexpr ColorRGBA TEXT_SELECTED{249.0f / 255.0f, 240.0f / 255.0f, 165.0f / 255.0f, 1.0f};
 	} // namespace completion
+
+	// 光标上方的单条表情建议。尺寸随输入字号变化，颜色复用聊天补全浮层。
+	namespace inline_emoji
+	{
+		inline constexpr float INITIAL_ALPHA = 0.16f;
+		inline constexpr float WORD_SCALE = 0.82f;
+		inline constexpr float KEY_SCALE = 0.70f;
+		inline constexpr float GAP_EM = 0.45f;
+		inline constexpr float PADDING_EM = 0.60f;
+		inline constexpr float HEIGHT_EM = 1.85f;
+		inline constexpr float KEY_HEIGHT_EM = 1.25f;
+	} // namespace inline_emoji
 
 	// 聊天表情补全宫格浮层（聊天逻辑单位，300 虚拟屏高）。
 	// 与单列文字型的命令补全分离：按大图宫格呈现表情贴图与短码，不复用窄行高度。

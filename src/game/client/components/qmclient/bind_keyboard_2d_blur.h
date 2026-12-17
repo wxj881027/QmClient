@@ -16,6 +16,18 @@ namespace qm_bind_studio
 	// 键盘和鼠标先在画布上合成景深。浮窗随后单独采样，避免文字和连线被模糊。
 	class CKeyboard2DBlur
 	{
+		struct SRenderTargetScope
+		{
+			IGraphics &m_Graphics;
+			const CScreenRect &m_Screen;
+
+			~SRenderTargetScope()
+			{
+				m_Graphics.EndRenderTarget();
+				m_Graphics.MapScreen(m_Screen);
+			}
+		};
+
 		IGraphics::CRenderTargetHandle m_Supersampled;
 		IGraphics::CRenderTargetHandle m_Sharp;
 		IGraphics::CRenderTargetHandle m_Blurred;
@@ -50,7 +62,7 @@ namespace qm_bind_studio
 		{
 			if(pGraphics && m_Version == pGraphics->GraphicsResourcesResetVersion())
 			{
-				for(auto *pTarget : {&m_Supersampled, &m_Sharp, &m_Blurred, &m_aScratch[0]})
+				for(auto *pTarget : {&m_Supersampled, &m_Sharp, &m_Blurred, m_aScratch.data()})
 					if(pTarget->IsValid())
 						pGraphics->DestroyRenderTarget(pTarget);
 			}
@@ -78,17 +90,7 @@ namespace qm_bind_studio
 			const auto RenderInto = [&](IGraphics::CRenderTargetHandle Target, auto &&Draw) {
 				if(!Graphics.BeginRenderTarget(Target, ui_token::color::COLOR_TRANSPARENT))
 					return false;
-				struct SRestore
-				{
-					IGraphics &m_Graphics;
-					const CScreenRect &m_Screen;
-
-					~SRestore()
-					{
-						m_Graphics.EndRenderTarget();
-						m_Graphics.MapScreen(m_Screen);
-					}
-				} Restore{Graphics, Screen};
+				SRenderTargetScope Restore{Graphics, Screen};
 				Graphics.MapScreen(Canvas.x, Canvas.y, Canvas.x + Canvas.w, Canvas.y + Canvas.h);
 				Draw();
 				return true;

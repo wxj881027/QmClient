@@ -651,6 +651,9 @@ struct SPopupMenuProperties
 	// 与列表画成一个整体；仅当锚点与弹窗水平对齐时才实际包裹。
 	bool m_HasAnchorSurface = false;
 	CUIRect m_AnchorSurface{};
+	// 独立菜单可以调整外框，贴合锚点的列表与居中面板保留各自的圆角。
+	float m_CornerRadius = ui_token::radius::BASE;
+	bool m_Borderless = false;
 };
 
 enum class EUiWheelOwnerPriority
@@ -1056,6 +1059,9 @@ private:
 		// 续接。m_Closing 表示逻辑已关闭、正在播放出场动画（期间不参与任何
 		// 输入判定），轨道值归零后由渲染循环移除。
 		bool m_Closing = false;
+
+		float CornerRadius() const { return m_Props.m_CenterInViewport ? ui_token::radius::CARD : m_Props.m_CornerRadius; }
+		float BorderWidth() const { return m_Props.m_Borderless ? 0.0f : POPUP_BORDER; }
 	};
 	std::vector<SPopupMenu> m_vPopupMenus;
 	// 打开时为活动弹层和正在通知的批次预留空间，关闭只移动回调句柄。

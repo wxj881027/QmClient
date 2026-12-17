@@ -270,6 +270,7 @@ void CFastPractice::ConFastPracticeToggle(IConsole::IResult *pResult, void *pUse
 
 void CFastPractice::ResetPracticeState()
 {
+	m_DuoPracticeRescue.Reset();
 	m_Enabled = false;
 	m_RequireDummy = false;
 	m_PracticeRunTicks = 0;
@@ -713,6 +714,7 @@ void CFastPractice::HoldPracticeWorldForSuspension()
 
 bool CFastPractice::SuspendPracticeForTransientFailure(const char *pReason)
 {
+	m_DuoPracticeRescue.Suspend();
 	// 服务器重进、分身重连等过渡期里角色与 id 会短暂对不上。直接 Disable 会连同
 	// 输入锁一起丢掉，练习输入立刻打到真身上；先冻结练习世界等恢复，宽限超时才退出。
 	const int GraceTicks = QmPracticeTransientGraceTicks(Client()->GameTickSpeed());
@@ -1024,6 +1026,7 @@ bool CFastPractice::EnsurePracticeParticipants()
 
 bool CFastPractice::InitPracticeWorld()
 {
+	m_DuoPracticeRescue.Reset();
 	// 重新 fork（/r、重进、追赶失败）会让角色回到锚点，轨迹上是一次瞬移，
 	// 必须先切段，否则存出来的幽灵会带一道穿墙的直线。
 	m_Recorder.MarkBoundary(GameClient()->m_LocalWorld);
@@ -1793,6 +1796,7 @@ void CFastPractice::ResetPracticeToAnchor()
 
 void CFastPractice::ResetPracticeTimelineState()
 {
+	m_DuoPracticeRescue.Reset();
 	// 时间线整条换掉：救援点、/lasttp 从零开始。练习计时是整段会话的
 	// 累计时长，不随重开清零。
 	for(auto &State : m_aPracticeCommandState)
@@ -2166,6 +2170,7 @@ bool CFastPractice::OverridePredict()
 	// 旁观优先于“服务器暂停”判断：pause 型旁观在快照里同样带 paused 标记。
 	if(GameClient()->m_Snap.m_SpecInfo.m_Active || (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
 	{
+		m_DuoPracticeRescue.Suspend();
 		// 旁观不结束练习：分支世界继续推进并保持渲染/镜头权威。这里直接推进
 		// m_PracticeBaseWorld，因为旁观期间 m_PredictedWorld 已归服务器预测。
 		m_SpectatingBranch = m_PracticeWorldInitialized;
@@ -2421,6 +2426,14 @@ bool CFastPractice::OverridePredict()
 		TrackPracticeTileFeedback(LocalClientId, pLocalChar, LocalPosBeforeTick);
 		if(pDummyChar)
 			TrackPracticeTileFeedback(DummyClientId, pDummyChar, DummyPosBeforeTick);
+		// 只在分支实际推进时计时。直接对两名参与者执行本地 /r，不经过服务器聊天。
+		const bool BothFrozen = g_Config.m_QmDuoPracticeAutoRescue && pDummyChar &&
+					IsFrozenState(pLocalChar) && IsFrozenState(pDummyChar);
+		if(m_DuoPracticeRescue.Observe(m_PracticeRunTicks, BothFrozen))
+		{
+			RescuePracticeCharacter(LocalClientId, pLocalChar);
+			RescuePracticeCharacter(DummyClientId, pDummyChar);
+		}
 		// 采样分叉时空里本体与分身的这一 tick（多轨），连同本 tick 的交互事件，
 		// 供 /pg 存成 demo 式可回看的幽灵。Rank 1 幽灵是另一个平行时空，只参与渲染。
 		RecordPracticeFrames(GameClient()->m_PredictedWorld, Tick, LocalClientId, DummyClientId);

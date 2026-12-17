@@ -20,7 +20,7 @@ namespace qm_card_catalog
 		switch(Id)
 		{
 		case EQmModuleId::GoresActor:
-			return g_Config.m_QmFreezeChatEnabled ? 1u | (g_Config.m_QmFreezeChatEmoticon ? 2u : 0u) : 0u;
+			return g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon ? 1u : 0u;
 		case EQmModuleId::Gores:
 			return (g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable) ? 1u : 0u;
 		case EQmModuleId::AxiomGores:
@@ -78,7 +78,7 @@ namespace qm_card_catalog
 		case EQmModuleId::Coords: return g_Config.m_QmSpeedupReverseHint ? 1u : 0u;
 		case EQmModuleId::Ime: return (g_Config.m_QmNewIme != 0 ? 1u : 0u) | (g_Config.m_QmImeAutoManage != 0 ? 2u : 0u);
 		case EQmModuleId::PlayerStats: return (g_Config.m_QmPlayerStatsMapProgress ? 1u : 0u) | (static_cast<uint64_t>(g_Config.m_QmPlayerStatsMapProgressStyle) << 1);
-		case EQmModuleId::InputOverlay: return g_Config.m_QmInputOverlay ? 1u : 0u;
+		case EQmModuleId::InputOverlay: return g_Config.m_QmInputOverlay ? (g_Config.m_QmInputOverlayBongo ? 2u : 1u) : 0u;
 		case EQmModuleId::Console: return static_cast<uint64_t>(g_Config.m_QmConsoleFontSize) | (static_cast<uint64_t>(QmConsoleAppearance::IsCustomScheme(g_Config.m_QmConsoleColorScheme)) << 8);
 		case EQmModuleId::HudNotifications:
 		{
@@ -93,9 +93,7 @@ namespace qm_card_catalog
 		case EQmModuleId::Timers: return (g_Config.m_QmHookCountdown ? 1u : 0u) | (g_Config.m_QmSwitchCountdown ? 2u : 0u);
 		case EQmModuleId::Lyrics:
 			// 自动切换也会改变来源附加行及 LX Music 设置按钮的高度。
-			return (Layout.m_LyricsSourceRevision << 5) | (g_Config.m_QmLyricsEnable ? 16u : 0u) |
-			       (g_Config.m_QmSpotifyEnable ? 1u : 0u) | (g_Config.m_QmKugouHookEnable ? 2u : 0u) |
-			       (g_Config.m_QmQQMusicHookEnable ? 4u : 0u) | (g_Config.m_QmLxMusicEnable ? 8u : 0u);
+			return (Layout.m_LyricsSourceRevision << 1) | (g_Config.m_QmLyricsEnable ? 1u : 0u);
 		case EQmModuleId::Background3D: return ResolveQmHudBackground3DRevision(g_Config.m_Qm3DParticles != 0, g_Config.m_Qm3DParticlesColorMode == 1, g_Config.m_Qm3DParticlesGlow != 0, g_Config.m_Qm3DParticlesTrail != 0, g_Config.m_Qm3DParticlesPulse != 0, g_Config.m_Qm3DParticlesTwinkle != 0);
 		case EQmModuleId::GoresDrownBoard:
 			return (g_Config.m_QmGoresDrownBoard != 0 ? 1u : 0u) |

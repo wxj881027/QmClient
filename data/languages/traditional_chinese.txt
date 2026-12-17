@@ -602,9 +602,6 @@ Add a queue preset
 Add a rcon key
 == 添加 rcon 鍵
 
-Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
-== 在關鍵詞規則列表右上角新增規則，在列表下方編輯關鍵詞和回覆內容，然後開啟列表上方的「啟用關鍵詞回覆」並設定「自動回覆冷卻」。
-
 Add a server as a favorite
 == 將伺服器添加為收藏夾
 
@@ -874,6 +871,9 @@ All groups
 
 All items
 == 全部項目
+
+All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
+== 所有關鍵詞回覆共用 300 秒冷卻。勾選附加「恰」的規則還共用 600 秒冷卻。
 
 All maps
 == 全部地圖
@@ -1301,14 +1301,11 @@ Auto
 auto
 == 自動
 
+Auto /r when both tees are frozen for over 100 ticks
+== 主號和分身同時凍結超過 100 tick 時自動 /r
+
 Auto agree vote
 == 自動同意投票
-
-Auto chat in water
-== 水中自動發言
-
-Auto chat when dying in water
-== 在水中死亡時自動說話
 
 Auto concurrency: %d (smart default)
 == 自動併發數：%d（智能默認）
@@ -1480,9 +1477,6 @@ Auto-save history count (0=disable)
 
 Auto-screenshot on game end
 == 遊戲結束時自動截圖
-
-Auto-send emote and chat message when entering freeze
-== 進入凍結時自動發送表情和聊天消息
 
 Auto-sync player camera
 == 自動同步玩家視角
@@ -1985,6 +1979,15 @@ Body
 Bold
 == 粗體
 
+Bongo Tee
+== Bongo Tee 桌寵
+
+Bongo Tee scale (percent)
+== Bongo Tee 整體縮放比例（百分比）
+
+Bongo Tee skin name (leave empty to follow the current Tee)
+== Bongo Tee 造型名稱（留空則跟隨目前角色的造型）
+
 Border
 == 邊框
 
@@ -2462,17 +2465,11 @@ Chat log retention days
 Chat mention / vote alert
 == 聊天提及 / 投票提醒
 
-Chat message
-== 聊天消息
-
 Chat message preview
 == 發言預覽
 
 Chat message style
 == 發言樣式
-
-Chat messages to send when entering freeze, comma-separated (empty=none)
-== 進入凍結狀態時發送的聊天消息，以逗號分隔（空=無消息）
 
 Chat phrase
 == 快捷語錄
@@ -5447,20 +5444,8 @@ Enable keyboard shortcuts in replay player
 Enable keyword reply
 == 啟用關鍵詞回覆
 
-Enable Kugou Music hook integration
-== 啟用酷狗音樂 Hook 整合
-
-Enable Kugou Music lyrics
-== 啟用 酷狗音樂 歌詞
-
 Enable LLM thinking mode (may increase response time)
 == 請求支援推理的模型在翻譯前進行思考，譯文可能更晚返回。具體效果取決於所用模型和伺服器端。
-
-Enable LX Music lyric integration
-== 啟用 LX Music 歌詞整合
-
-Enable LX Music lyrics
-== 啟用 LX Music 歌詞
 
 Enable lyrics
 == 啟用歌詞
@@ -5479,12 +5464,6 @@ Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL
 
 Enable nameplate text effects (master switch)
 == 啟用名牌文字特效（總開關）
-
-Enable Netease music Hook
-== 啟用網易雲音樂 Hook
-
-Enable Netease Music hook integration
-== 啟用網易雲音樂 Hook 整合
 
 Enable new IME candidate bar
 == 啟用新版 IME 候選欄
@@ -5509,12 +5488,6 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == 啟用 QmClient 風格背景 3D 粒子
-
-Enable QQ Music hook integration
-== 啟用QQ 音樂 Hook 整合
-
-Enable QQ Music lyrics
-== 啟用 QQ 音樂 歌詞
 
 Enable rainbow rendering for hook
 == 啟用鉤子彩虹渲染
@@ -5567,12 +5540,6 @@ Enable skin switch animation
 Enable skin transition animation, then choose the type, scope, duration and easing.
 == 開啟皮膚切換動畫，再選擇類型、作用範圍、時長與緩動。
 
-Enable SodaMusic Hook
-== 啟用汽水音樂 Hook
-
-Enable SodaMusic hook integration
-== 啟用汽水音樂 Hook 整合
-
 Enable sound
 == 聲音啟用
 
@@ -5581,12 +5548,6 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == 啟用觀看玩家的光標（如果可用）
-
-Enable Spotify lyric integration
-== 啟用 Spotify 歌詞整合
-
-Enable Spotify lyrics
-== 啟用 Spotify 歌詞
 
 Enable squishy Tee deformation
 == 啟用 Q 彈 Tee 形變
@@ -5617,6 +5578,9 @@ Enable Tee trail
 
 Enable tee trails
 == 啟用 Tee 拖尾
+
+Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
+== 開啟落水表情並選擇表情 ID。進入凍結狀態或踩到死亡地塊時，角色會送出所選表情。
 
 Enable the finished indicator and wait for player data
 == 啟用完成狀態指示，並等待玩家資料載入
@@ -5770,6 +5734,9 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == 請輸入資料夾名稱
+
+Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
+== 填寫關鍵詞和回覆內容，再啟用關鍵詞回覆。一般關鍵詞只比對公開聊天的整句，需要部分比對時請用正規表示式。
 
 Enter a phrase.
 == 請輸入語錄。
@@ -6520,9 +6487,6 @@ Follow server
 
 Follow Tee
 == 跟隨 Tee
-
-Follow the running music app
-== 跟隨正在執行的音樂應用程式
 
 Follow their clan [%s]
 == 關注其戰隊 [%s]
@@ -8009,6 +7973,9 @@ Initializing map layers
 Ink: Paper Bloom
 == 水墨：宣紙漾墨
 
+Inline emoji suggestions
+== 行內表情建議
+
 Input
 == 輸入
 
@@ -8875,9 +8842,6 @@ Lists the display modes the graphics backend reports for the selected monitor.
 
 Literal
 == 字面
-
-Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
-== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
 
 Live director
 == 直播導播
@@ -10754,6 +10718,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 只允許經過授權的客戶端進行投票
 
+Only an emoticon is sent. No chat message is posted.
+== 只送出表情，不傳送聊天訊息。
+
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores 前後 Tee 面板僅統計未凍結的 Tee
 
@@ -12173,9 +12140,6 @@ Privately messages someone's current time in this current running race (your tim
 Privately shows you your current time in this current running race in the broadcast message
 == 在廣播中私聊顯示你當前競速時間
 
-Probability of sending freeze chat message (0-100%)
-== 發送凍結聊天消息的概率（0-100%）
-
 Problem
 == 問題
 
@@ -13259,9 +13223,6 @@ Replay saved, camera path failed
 Replays directory
 == 回放目錄
 
-Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
-== 關鍵詞寫具體，避免常見詞觸發；冷卻設在幾十秒以上。公共伺服器上自動回覆容易被當成刷屏，預設關閉。
-
 Reply
 == 回覆
 
@@ -14159,9 +14120,6 @@ Send emote when entering freeze
 Send emoticon in water
 == 水中發送表情
 
-Send probability
-== 發送概率
-
 Send Rate
 == 發送速率
 
@@ -14203,6 +14161,9 @@ Separate Dynamic Island
 
 Separate enter and leave keys
 == 雙按鍵切換
+
+Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
+== 用 , ; | 分隔多個關鍵詞。一般關鍵詞須符合整句，忽略大小寫和首尾空白。正規表示式只套用於觸發詞。
 
 Separate with commas
 == 用 , 分隔
@@ -15575,6 +15536,9 @@ Show your coordinates and aim angle on the HUD, or those of the tee you are watc
 Show your current team
 == 查看自己所在隊伍
 
+Show your Tee using the keyboard and mouse
+== 顯示操作鍵盤和滑鼠的 Bongo Tee
+
 Show zzz emoji next to afk players
 == 在掛機玩家旁顯示 zzz 表情
 
@@ -16556,6 +16520,9 @@ Successfully saved the replay!
 Sudden Death
 == 決勝
 
+Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.
+== 聊天時，依據游標前的中文詞提示表情。按 Tab 取代這個詞。
+
 Suicides
 == 自殺數
 
@@ -17197,9 +17164,6 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 進度條放在螢幕上方不擋路線；統計 HUD 只開自己會看的行。非 Gores 地圖進度條不會填充，不要誤以為失效。
-
-The message is sent on every water death, so keep it short; leaving "Chat message" empty disables sending.
-== 訊息保持一句話，避免在連續落水時刷屏；機率設在 50% 以下更自然。表情 ID 先在本地試好再啟用。
 
 The name "default" is reserved.
 == “default” 是保留名稱。
@@ -18041,9 +18005,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 關閉「顯示主世界影子」會隱藏伺服器上的所有 Tee，包括其他玩家。開啟時，可以用不透明度滑桿調整它們的可見程度。在「控制」中開啟「快速練習」，即可為練習選單中的指令綁定按鍵。
 
-Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
-== 落水死亡事件觸發後，按設定機率傳送聊天訊息；「表情」開關額外傳送指定 ID 的表情。訊息文字為空時不傳送，機率低於 100% 時不是每次死亡都觸發。
-
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == 收到訊息後按目標語言和檢測模式決定是否翻譯，譯文作為附加行顯示；傳送前翻譯可選始終或僅常見源語言。服務商、源/目標語言、API Key、端點和併發分別配置，LLM 還支援自定義提示詞和思考引數。翻譯失敗時保留原文。
 
@@ -18586,6 +18547,9 @@ Use /pause first then you can kill
 
 Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 == 輸入 /qm Yes [序號] 恢復存檔，或 /qm No 忽略本次提示。
+
+Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
+== 僅在本機雙人快速練習，或伺服器練習隊伍只有自己與分身時生效。兩人持續同時凍結超過 100 tick 後，各執行一次 /r。
 
 Use 12 hour clock
 == 使用 12 小時制
@@ -19495,9 +19459,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == 在這裡寫說明
-
-Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
-== 你的 Tee 掉水死亡時自動發一條聊天訊息，也可以順便發一個表情。
 
 Writing item %d failed
 == 寫入第 %d 項失敗

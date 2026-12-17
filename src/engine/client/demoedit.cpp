@@ -95,7 +95,7 @@ CDemoExportJob::CDemoExportJob(const CSnapshotDelta &Delta, const CSnapshotDelta
 void CDemoExportJob::Run()
 {
 	std::error_code Error;
-	const bool Same = std::filesystem::equivalent(fs_path_from_utf8(m_Source.c_str()), fs_path_from_utf8(m_Destination.c_str()), Error);
+	const bool Same = std::filesystem::equivalent(fs_path_from_utf8(m_Source), fs_path_from_utf8(m_Destination), Error);
 	if(Same || (Error && Error != std::errc::no_such_file_or_directory))
 		return;
 

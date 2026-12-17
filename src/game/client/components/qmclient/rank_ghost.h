@@ -39,7 +39,7 @@
 #include <variant>
 #include <vector>
 class CSnapshot;
-class CTeeRenderInfo;
+struct CTeeRenderInfo;
 class CGameWorld;
 
 namespace qmclient::rank_ghost

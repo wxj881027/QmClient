@@ -22,7 +22,7 @@
 
 #include <game/client/components/qmclient/media_volume_logic.h>
 #include <game/client/components/qmclient/player_volume.h>
-#include <game/client/components/qmclient/prepared_media_art.h>
+#include <game/client/components/qmclient/smtc_process.h>
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
@@ -35,7 +35,6 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <condition_variable>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -67,34 +66,7 @@
 #endif
 
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-// NOLINTNEXTLINE(misc-use-internal-linkage)
-struct SPlainState
-{
-	bool m_CanPlay = false;
-	bool m_CanPause = false;
-	bool m_CanPrev = false;
-	bool m_CanNext = false;
-	bool m_CanSetVolume = false;
-	float m_Volume = 0.0f;
-	uint64_t m_VolumeGeneration = 0;
-	CSystemMediaControls::EPlaybackState m_PlaybackState = CSystemMediaControls::EPlaybackState::Unknown;
-	bool m_Playing = false;
-	char m_aSourceAppId[128] = {};
-#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-	// 比较来源和投递命令时使用完整 ID，公开快照仍沿用固定缓冲。
-	std::shared_ptr<const std::string> m_pSourceAppId;
-	uint64_t m_SessionGeneration = 0;
-#endif
-	char m_aTitle[128] = {};
-	char m_aArtist[128] = {};
-	char m_aAlbum[128] = {};
-	int64_t m_PositionMs = 0;
-	int64_t m_DurationMs = 0;
-	int64_t m_PositionUpdatedTick = 0;
-	uint64_t m_TimelineGeneration = 0;
-	double m_PlaybackRate = 1.0;
-};
-
+using SPlainState = CSystemMediaControls::SPlayback;
 using ECommand = CQmMediaCommandQueue::ECommand;
 using SMediaCommand = CQmMediaCommandQueue::SCommand;
 
@@ -110,7 +82,7 @@ public:
 			if(!m_Schedule.NotifyEvent(MediaPropertiesChanged))
 				return;
 		}
-		m_Condition.notify_one();
+		m_Changed.Notify();
 	}
 
 	void Notify(bool MediaPropertiesChanged = false)
@@ -119,7 +91,7 @@ public:
 			const std::scoped_lock Lock(m_Mutex);
 			m_Schedule.NotifyImmediate(MediaPropertiesChanged);
 		}
-		m_Condition.notify_one();
+		m_Changed.Notify();
 	}
 
 	bool TakeMediaPropertiesChange()
@@ -134,47 +106,38 @@ public:
 		return m_Schedule.HasMediaPropertiesChange();
 	}
 
-	bool WaitUntil(SystemMediaControls::TSmtcTime Deadline)
+	void WaitUntil(QmSmtc::CChannel &Channel, SystemMediaControls::TSmtcTime Deadline)
 	{
-		std::unique_lock Lock(m_Mutex);
-		while(!m_Stopping)
+		while(!Channel.StopRequested().load())
 		{
-			const auto Next = m_Schedule.NextRefresh(Deadline);
-			if(Next <= std::chrono::steady_clock::now())
+			SystemMediaControls::TSmtcTime Next;
+			{
+				const std::scoped_lock Lock(m_Mutex);
+				Next = m_Schedule.NextRefresh(Deadline);
+			}
+			const auto Now = std::chrono::steady_clock::now();
+			if(Next <= Now)
 				break;
-			m_Condition.wait_until(Lock, Next);
+			const auto Remaining = std::chrono::ceil<std::chrono::milliseconds>(Next - Now);
+			if(Channel.WaitForRequest(m_Changed, static_cast<unsigned>(Remaining.count())))
+				break;
 		}
-		return !m_Stopping;
-	}
-
-	void Stop()
-	{
-		{
-			const std::scoped_lock Lock(m_Mutex);
-			m_Stopping = true;
-		}
-		m_Condition.notify_one();
 	}
 
 private:
 	std::mutex m_Mutex;
-	std::condition_variable m_Condition;
+	QmSmtc::CSignal m_Changed;
 	SystemMediaControls::CSmtcRefreshSchedule m_Schedule;
-	bool m_Stopping = false;
 };
 
-struct SDecodedAlbumArt : CQmPreparedMediaArt
-{
-	using CQmPreparedMediaArt::CQmPreparedMediaArt;
-	SystemMediaControls::SAlbumArtFingerprint m_Fingerprint{};
-	SystemMediaControls::SAlbumArtGradient m_Gradient;
-};
-
-// 未设置表示沿用封面，空指针表示清除，非空指针表示替换。
-using TAlbumArtUpdate = std::optional<std::unique_ptr<SDecodedAlbumArt>>;
+using QmSmtc::SDecodedAlbumArt;
+using QmSmtc::TAlbumArtUpdate;
 #endif
 
 struct CSystemMediaControls::SShared
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	: QmSmtc::CReceiver
+#endif
 {
 	std::mutex m_Mutex;
 	SPlainState m_State{};
@@ -182,7 +145,10 @@ struct CSystemMediaControls::SShared
 	CQmMediaCommandQueue m_Commands;
 	QmMediaVolume::CPendingVolume m_PendingVolume;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-	std::shared_ptr<CSmtcWakeup> m_pSmtcWakeup = std::make_shared<CSmtcWakeup>();
+	QmSmtc::SRequests Collect() override;
+	void Receive(const SPlainState &Playback, TAlbumArtUpdate &Art) override;
+	void Reset() override;
+
 	TAlbumArtUpdate m_AlbumArtUpdate;
 	bool m_AlbumArtRetryRequested = false;
 
@@ -196,32 +162,6 @@ struct CSystemMediaControls::SShared
 	}
 #endif
 };
-
-// 把后台线程发布的状态搬到主线程副本；SMTC 与 MPRIS 后端共用这段搬运逻辑。
-static void ApplySharedState(const SPlainState &Source, CSystemMediaControls::SState &Target)
-{
-	Target.m_CanPlay = Source.m_CanPlay;
-	Target.m_CanPause = Source.m_CanPause;
-	Target.m_CanPrev = Source.m_CanPrev;
-	Target.m_CanNext = Source.m_CanNext;
-	Target.m_CanSetVolume = Source.m_CanSetVolume;
-	Target.m_Volume = Source.m_Volume;
-	Target.m_VolumeGeneration = Source.m_VolumeGeneration;
-	Target.m_PlaybackState = Source.m_PlaybackState;
-	Target.m_Playing = Source.m_Playing;
-#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-	Target.m_SessionGeneration = Source.m_SessionGeneration;
-#endif
-	str_copy(Target.m_aSourceAppId, Source.m_aSourceAppId, sizeof(Target.m_aSourceAppId));
-	str_copy(Target.m_aTitle, Source.m_aTitle, sizeof(Target.m_aTitle));
-	str_copy(Target.m_aArtist, Source.m_aArtist, sizeof(Target.m_aArtist));
-	str_copy(Target.m_aAlbum, Source.m_aAlbum, sizeof(Target.m_aAlbum));
-	Target.m_PositionMs = Source.m_PositionMs;
-	Target.m_DurationMs = Source.m_DurationMs;
-	Target.m_PositionUpdatedTick = Source.m_PositionUpdatedTick;
-	Target.m_TimelineGeneration = Source.m_TimelineGeneration;
-	Target.m_PlaybackRate = Source.m_PlaybackRate;
-}
 
 // 两个后端都不持有专辑封面以外的主线程资源，清理逻辑因此可以共用。
 static void ClearAlbumArtLocal(CSystemMediaControls::SState &State, IGraphics *pGraphics)
@@ -265,7 +205,6 @@ static void UnloadAlbumArtTextures(SystemMediaControls::TAlbumArtTextures Textur
 struct CSystemMediaControls::SWinrt
 {
 	CSystemMediaControls::SState m_State{};
-	std::shared_ptr<const std::string> m_pSourceAppId;
 	SystemMediaControls::TAlbumArtTextures m_aOutgoingAlbumArt;
 	std::optional<uint32_t> m_GraphicsResetVersion;
 	bool m_HasMedia = false;
@@ -299,8 +238,6 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 	std::unique_ptr<SShared> m_pShared;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 	std::unique_ptr<SWinrt> m_pWinrt;
-	uint64_t m_NextVolumeGeneration = 1;
-	uint64_t m_NextSmtcSessionGeneration = 1;
 #endif
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
 	std::unique_ptr<SMpris> m_pMpris;
@@ -355,7 +292,6 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 			if(m_pWinrt)
 			{
 				m_pWinrt->m_HasMedia = false;
-				m_pWinrt->m_pSourceAppId.reset();
 				ClearState(m_pWinrt->m_State, m_Owner.Graphics());
 				m_pWinrt->ClearOutgoingAlbumArt(m_Owner.Graphics());
 			}
@@ -442,15 +378,43 @@ static void ApplyAppleMusicMetadataFix(const char *pSourceAppId, std::string &Ar
 	RemoveSuffixNoCase(Album, " - EP");
 }
 
-static void ResetSmtcSharedState(CSystemMediaControls::SShared &Shared)
+QmSmtc::SRequests CSystemMediaControls::SShared::Collect()
+{
+	QmSmtc::SRequests Requests;
+	CQmMediaCommandQueue::TBatch Commands;
+	{
+		const std::scoped_lock Lock(m_Mutex);
+		m_Commands.Take(Commands);
+		Requests.m_SessionGeneration = m_State.m_SessionGeneration;
+		if(const auto Volume = m_PendingVolume.Take(m_State.m_VolumeGeneration))
+			Requests.m_Volume = *Volume;
+		Requests.m_ReloadArt = std::exchange(m_AlbumArtRetryRequested, false);
+	}
+	for(const auto &Command : Commands)
+	{
+		if(Command.m_Generation == Requests.m_SessionGeneration && Requests.m_Count < Requests.m_aCommands.size())
+			Requests.m_aCommands[Requests.m_Count++] = Command.m_Type;
+	}
+	return Requests;
+}
+
+void CSystemMediaControls::SShared::Receive(const SPlainState &Playback, TAlbumArtUpdate &Art)
+{
+	const std::scoped_lock Lock(m_Mutex);
+	m_State = Playback;
+	m_HasMedia = Playback.m_SessionGeneration != 0;
+	PublishAlbumArtUpdate(Art);
+}
+
+void CSystemMediaControls::SShared::Reset()
 {
 	TAlbumArtUpdate ClearAlbumArt(std::in_place);
-	const std::scoped_lock Lock(Shared.m_Mutex);
-	Shared.m_State = {};
-	Shared.m_HasMedia = false;
-	Shared.m_PendingVolume.Reset();
-	Shared.m_Commands.Clear();
-	Shared.PublishAlbumArtUpdate(ClearAlbumArt);
+	const std::scoped_lock Lock(m_Mutex);
+	m_State = {};
+	m_HasMedia = false;
+	m_PendingVolume.Reset();
+	m_Commands.Clear();
+	PublishAlbumArtUpdate(ClearAlbumArt);
 }
 
 static void ApplyRoundedMask(std::vector<uint8_t> &Pixels, int Width, int Height, float Radius);
@@ -657,7 +621,7 @@ static void RequestAlbumArtRetry(CSystemMediaControls::SShared &Shared)
 			return;
 		Shared.m_AlbumArtRetryRequested = true;
 	}
-	Shared.m_pSmtcWakeup->Notify();
+	Shared.m_Changed.Notify();
 }
 
 static void ApplyAlbumArtUpdate(CSystemMediaControls::SShared &Shared, const TAlbumArtUpdate &Update, CSystemMediaControls::SWinrt &Winrt, IGraphics *pGraphics, const IClient *pClient, uint64_t &Generation)
@@ -1007,7 +971,7 @@ namespace
 		}
 	}
 
-	void ApplySmtcPlayback(const SSmtcCandidate &Candidate, SPlainState &State, CTimelineGenerationTracker &TimelineTracker)
+	STimelineProperties ApplySmtcPlayback(const SSmtcCandidate &Candidate, SPlainState &State, CTimelineGenerationTracker &TimelineTracker)
 	{
 		State.m_PlaybackState = Candidate.m_PlaybackState;
 		State.m_Playing = State.m_PlaybackState == CSystemMediaControls::EPlaybackState::Playing;
@@ -1029,32 +993,23 @@ namespace
 		}
 
 		const STimelineProperties Timeline = Candidate.m_PlayingTimeline ? *Candidate.m_PlayingTimeline : ReadSmtcTimeline(Candidate.m_Session);
-		const auto Snapshot = NormalizeTimelineProperties(Timeline, winrt::clock::now().time_since_epoch().count(), time_get_impl(), time_freq());
-		State.m_PositionMs = Snapshot.m_PositionMs;
-		State.m_DurationMs = Snapshot.m_DurationMs;
-		State.m_PositionUpdatedTick = Snapshot.m_PositionUpdatedTick;
 		State.m_TimelineGeneration = TimelineTracker.Update(Timeline);
+		return Timeline;
 	}
 
-	bool DispatchSmtcCommands(CSystemMediaControls::SShared &Shared, const TSmtcSession &Session, const SPlainState &State, const std::atomic_bool &Stop)
+	bool DispatchSmtcCommands(const QmSmtc::SRequests &Requests, const TSmtcSession &Session, const SPlainState &State, const std::atomic_bool &Stop, const std::shared_ptr<CSmtcWakeup> &pWakeup)
 	{
-		CQmMediaCommandQueue::TBatch Commands;
-		{
-			const std::scoped_lock Lock(Shared.m_Mutex);
-			Shared.m_Commands.Take(Commands);
-		}
-		const auto pWakeup = Shared.m_pSmtcWakeup;
+		if(Requests.m_SessionGeneration != State.m_SessionGeneration)
+			return false;
 		bool Issued = false;
-		for(const auto &Command : Commands)
+		for(size_t i = 0; i < Requests.m_Count; ++i)
 		{
 			if(Stop.load(std::memory_order_relaxed))
 				break;
-			if(Command.m_Generation != State.m_SessionGeneration || Command.m_SourceAppId != *State.m_pSourceAppId)
-				continue;
 			try
 			{
 				winrt::Windows::Foundation::IAsyncOperation<bool> Operation{nullptr};
-				switch(Command.m_Type)
+				switch(Requests.m_aCommands[i])
 				{
 				case ECommand::Prev:
 					Operation = Session.TrySkipPreviousAsync();
@@ -1096,7 +1051,17 @@ namespace
 
 void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool &Stop)
 {
+	Runtime.m_pShared->Supervise(m_BackendEnabled, Stop);
+}
+
+int QmSmtc::RunWorker(int argc, const char **ppArgv)
+try
+{
 	using namespace SystemMediaControls;
+	CChannel Channel(argc, ppArgv);
+	const auto &Stop = Channel.StopRequested();
+	uint64_t NextSessionGeneration = Channel.FirstGeneration();
+	std::string SourceAppId;
 	using namespace std::chrono_literals;
 	struct CApartmentScope
 	{
@@ -1104,8 +1069,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 		~CApartmentScope() { winrt::uninit_apartment(); }
 	} Apartment;
 
-	auto &Shared = *Runtime.m_pShared;
-	const auto pWakeup = Shared.m_pSmtcWakeup;
+	const auto pWakeup = std::make_shared<CSmtcWakeup>();
 	std::optional<SSmtcManagerEvents> ManagerEvents;
 	std::optional<SSmtcSessionEvents> SessionEvents;
 	winrt::Windows::Foundation::IUnknown Identity{nullptr};
@@ -1113,12 +1077,13 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 	CSmtcMetadataRecovery MetadataRecovery;
 	CAlbumArtRefresh AlbumArt;
 	CTimelineGenerationTracker TimelineTracker;
-	CQmPlayerVolume PlayerVolume(Runtime.m_NextVolumeGeneration);
+	CQmPlayerVolume PlayerVolume(Channel.FirstGeneration());
 	TSmtcTime NextPropertiesRead{};
 	const auto ClearSelection = [&] {
-		if(!State.m_pSourceAppId)
+		if(!State.m_SessionGeneration)
 			return;
-		ResetSmtcSharedState(Shared);
+		Channel.Publish({}, {}, {});
+		SourceAppId.clear();
 		State = {};
 		Identity = nullptr;
 		MetadataRecovery.Reset();
@@ -1128,14 +1093,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 	};
 
 	const auto Refresh = [&](bool MediaPropertiesChanged) -> TSmtcTime {
-		if(!m_BackendEnabled.load(std::memory_order_relaxed))
-		{
-			SessionEvents.reset();
-			ManagerEvents.reset();
-			ClearSelection();
-			return std::chrono::steady_clock::now() + 500ms;
-		}
-
+		const auto Requests = Channel.TakeRequests();
 		if(!ManagerEvents)
 		{
 			const auto Request = TSmtcManager::RequestAsync();
@@ -1151,17 +1109,13 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 		std::vector<int> vPriorities;
 		const int CurrentIndex = ReadSmtcSessions(ManagerEvents->m_Manager, vCandidates, vPriorities);
 		const auto Now = std::chrono::steady_clock::now();
-		bool ReloadArt;
-		{
-			const std::scoped_lock Lock(Shared.m_Mutex);
-			ReloadArt = std::exchange(Shared.m_AlbumArtRetryRequested, false);
-		}
-		if(MediaPropertiesChanged || ReloadArt)
-			AlbumArt.RequestProbe(Now, ReloadArt);
+		MediaPropertiesChanged |= Requests.m_Count != 0;
+		if(MediaPropertiesChanged || Requests.m_ReloadArt)
+			AlbumArt.RequestProbe(Now, Requests.m_ReloadArt);
 
 		const auto IsSelected = [&](const SSmtcCandidate &Candidate) {
-			return State.m_pSourceAppId &&
-			       SameSmtcSession(winrt::get_abi(Identity), *State.m_pSourceAppId, winrt::get_abi(Candidate.m_Identity), Candidate.m_Source);
+			return State.m_SessionGeneration &&
+			       SameSmtcSession(winrt::get_abi(Identity), SourceAppId, winrt::get_abi(Candidate.m_Identity), Candidate.m_Source);
 		};
 		const int Count = static_cast<int>(vCandidates.size());
 		const int First = PickMediaSession(vPriorities.data(), Count, CurrentIndex);
@@ -1198,7 +1152,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 			vPriorities[Index] = SessionActivityPriority(Candidate.m_Activity, false);
 		}
 
-		if(Stop.load(std::memory_order_relaxed) || !m_BackendEnabled.load(std::memory_order_relaxed))
+		if(Stop.load(std::memory_order_relaxed))
 			return std::chrono::steady_clock::now();
 		const SSmtcCandidate *pWatched = pSelected;
 		if(!pWatched && First >= 0)
@@ -1220,12 +1174,11 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 
 		if(!IsSelected(*pSelected))
 		{
-			auto pSourceAppId = std::make_shared<const std::string>(pSelected->m_Source);
+			SourceAppId = pSelected->m_Source;
 			Identity = pSelected->m_Identity;
 			State = {};
-			State.m_pSourceAppId = std::move(pSourceAppId);
-			State.m_SessionGeneration = Runtime.m_NextSmtcSessionGeneration++;
-			str_copy(State.m_aSourceAppId, State.m_pSourceAppId->c_str());
+			State.m_SessionGeneration = NextSessionGeneration++;
+			str_copy(State.m_aSourceAppId, SourceAppId.c_str());
 			TimelineTracker.Reset();
 			PlayerVolume.Reset();
 		}
@@ -1239,34 +1192,21 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 			if(AlbumArt.BeginTrack({State.m_SessionGeneration, Media->m_Text}, std::chrono::steady_clock::now()))
 				ArtUpdate.emplace();
 		}
-		ApplySmtcPlayback(*pSelected, State, TimelineTracker);
+		const auto Timeline = ApplySmtcPlayback(*pSelected, State, TimelineTracker);
 
-		auto Volume = PlayerVolume.Refresh(*State.m_pSourceAppId);
-		std::optional<QmMediaVolume::SRequest> VolumeRequest;
+		auto Volume = PlayerVolume.Refresh(SourceAppId);
+		if(Requests.m_Volume.m_Generation && Requests.m_Volume.m_Generation == Volume.m_Generation &&
+			Volume.m_Available && !Stop.load(std::memory_order_relaxed))
 		{
-			const std::scoped_lock Lock(Shared.m_Mutex);
-			VolumeRequest = Shared.m_PendingVolume.Take(Volume.m_Generation);
-		}
-		if(VolumeRequest && Volume.m_Available &&
-			!Stop.load(std::memory_order_relaxed) && m_BackendEnabled.load(std::memory_order_relaxed))
-		{
-			PlayerVolume.SetVolume(VolumeRequest->m_Generation, VolumeRequest->m_Level);
-			Volume = PlayerVolume.Refresh(*State.m_pSourceAppId);
+			PlayerVolume.SetVolume(Requests.m_Volume.m_Generation, Requests.m_Volume.m_Level);
+			Volume = PlayerVolume.Refresh(SourceAppId);
 		}
 		State.m_CanSetVolume = Volume.m_Available;
 		State.m_Volume = Volume.m_Level;
 		State.m_VolumeGeneration = Volume.m_Generation;
-		if(Volume.m_Generation != 0)
-			Runtime.m_NextVolumeGeneration = Volume.m_Generation + 1;
+		Channel.Publish(State, Timeline, ArtUpdate);
 
-		{
-			const std::scoped_lock Lock(Shared.m_Mutex);
-			Shared.m_State = State;
-			Shared.m_HasMedia = true;
-			Shared.PublishAlbumArtUpdate(ArtUpdate);
-		}
-
-		if(m_BackendEnabled.load(std::memory_order_relaxed) && DispatchSmtcCommands(Shared, pSelected->m_Session, State, Stop))
+		if(DispatchSmtcCommands(Requests, pSelected->m_Session, State, Stop, pWakeup))
 		{
 			pWakeup->Notify(true);
 			return std::chrono::steady_clock::now();
@@ -1276,7 +1216,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 		if(Media && AlbumArt.ProbeDue(std::chrono::steady_clock::now()))
 		{
 			const auto ArtSuperseded = [&] {
-				return Stop.load(std::memory_order_relaxed) || !m_BackendEnabled.load(std::memory_order_relaxed) || pWakeup->HasMediaPropertiesChange();
+				return Stop.load(std::memory_order_relaxed) || pWakeup->HasMediaPropertiesChange();
 			};
 			auto pPrepared = ReadSmtcAlbumArt(Media->m_Properties, ArtSuperseded);
 			if(ArtSuperseded())
@@ -1289,8 +1229,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 				if(AlbumArt.FinishProbe(std::chrono::steady_clock::now(), Fingerprint) == EAlbumArtProbeResult::PUBLISH)
 				{
 					TAlbumArtUpdate PreparedUpdate(std::in_place, std::move(pPrepared));
-					const std::scoped_lock Lock(Shared.m_Mutex);
-					Shared.PublishAlbumArtUpdate(PreparedUpdate);
+					Channel.Publish(State, Timeline, PreparedUpdate);
 				}
 			}
 		}
@@ -1312,9 +1251,13 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 			ClearSelection();
 			NextRefresh = std::chrono::steady_clock::now() + 500ms;
 		}
-		if(!pWakeup->WaitUntil(NextRefresh))
-			break;
+		pWakeup->WaitUntil(Channel, NextRefresh);
 	}
+	return 0;
+}
+catch(...)
+{
+	return 1;
 }
 #endif
 
@@ -1955,7 +1898,7 @@ void CSystemMediaControls::OnShutdown()
 	m_BackendEnabled.store(false, std::memory_order_relaxed);
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 	if(auto *pRuntime = Runtime())
-		pRuntime->m_pShared->m_pSmtcWakeup->Stop();
+		pRuntime->m_pShared->m_Changed.Notify();
 #endif
 	m_Worker.Stop();
 #endif
@@ -2056,7 +1999,7 @@ void CSystemMediaControls::OnUpdate()
 	auto &Winrt = *pRuntime->m_pWinrt;
 	IGraphics *pGraphics = Graphics();
 	if(BackendChanged)
-		pShared->m_pSmtcWakeup->Notify();
+		pShared->m_Changed.Notify();
 	if(pGraphics)
 	{
 		const uint32_t GraphicsVersion = pGraphics->GraphicsResourcesResetVersion();
@@ -2078,7 +2021,6 @@ void CSystemMediaControls::OnUpdate()
 		if(MainHasMedia())
 		{
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-			Winrt.m_pSourceAppId.reset();
 			Winrt.ClearOutgoingAlbumArt(pGraphics);
 			// 快速关闭再打开时，后台可能还保留当前曲目的封面缓存键。
 			if(!BackendEnabled && (pMainState->m_AlbumArt.IsValid() || pMainState->m_AlbumArtCircular.IsValid()))
@@ -2117,7 +2059,6 @@ void CSystemMediaControls::OnUpdate()
 			ClearState(*pMainState, Graphics());
 		SetMainHasMedia(false);
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-		Winrt.m_pSourceAppId.reset();
 		Winrt.ClearOutgoingAlbumArt(pGraphics);
 #endif
 	}
@@ -2125,9 +2066,8 @@ void CSystemMediaControls::OnUpdate()
 	{
 		const int64_t ApplyStart = time_get_nanoseconds().count();
 		SetMainHasMedia(true);
-		ApplySharedState(SharedState, *pMainState);
+		static_cast<SPlainState &>(*pMainState) = SharedState;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-		Winrt.m_pSourceAppId = SharedState.m_pSourceAppId;
 		pMainState->m_AlbumArtGeneration = m_AlbumArtGeneration;
 		if(pGraphics)
 			ApplyAlbumArtUpdate(*pShared, AlbumArtUpdate, Winrt, pGraphics, Client(), m_AlbumArtGeneration);
@@ -2257,14 +2197,10 @@ void CSystemMediaControls::SubmitCommand(CQmMediaCommandQueue::ECommand Command)
 		if(pMainState == nullptr)
 			return;
 		auto *pRuntime = Runtime();
+		const char *pSourceAppId = pMainState->m_aSourceAppId;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-		const auto &pFullSourceAppId = pRuntime->m_pWinrt->m_pSourceAppId;
-		if(!pFullSourceAppId)
-			return;
-		const char *pSourceAppId = pFullSourceAppId->c_str();
 		const uint64_t Generation = pMainState->m_SessionGeneration;
 #else
-		const char *pSourceAppId = pMainState->m_aSourceAppId;
 		const uint64_t Generation = pMainState->m_VolumeGeneration;
 #endif
 		auto *pShared = pRuntime->m_pShared.get();
@@ -2274,7 +2210,7 @@ void CSystemMediaControls::SubmitCommand(CQmMediaCommandQueue::ECommand Command)
 				return;
 		}
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-		pShared->m_pSmtcWakeup->Notify(true);
+		pShared->m_Changed.Notify();
 #endif
 	}
 	catch(...)
@@ -2315,7 +2251,7 @@ void CSystemMediaControls::SetVolume(uint64_t Generation, float Volume)
 		pShared->m_PendingVolume.Set(Generation, Volume);
 	}
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-	pShared->m_pSmtcWakeup->Notify();
+	pShared->m_Changed.Notify();
 #endif
 #endif
 }

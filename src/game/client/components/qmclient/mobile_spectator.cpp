@@ -382,7 +382,6 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 		m_Touch.Cancel();
 		if(!ScoreboardOnlyControls())
 			return false;
-		const vec2 Screen = ScreenSize();
 		// 面板外轻点抬起后关闭：位移够小、时间够短才算点击，滑动交给滚动/系统手势。
 		if(m_ScoreboardOutsideFinger.has_value())
 		{
@@ -406,7 +405,6 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 		{
 			// 打开计分板的那一根手指不能立刻又把面板关掉。
 			const bool Fresh = It->m_PressTime > m_ScoreboardToggleActivationTime;
-			const vec2 Position = It->m_Position * Screen;
 			// 点在面板外 = 关掉计分板，但必须是一次「轻点」：按下就关会让三指下滑截图、
 			// 从边缘起手的手势全部误触发。这里只记录候选，等它抬起时再判断位移与时长。
 			if(Fresh && !m_ScoreboardOutsideFinger.has_value() && qm_mobile_touch::ShouldArmOutsideTap(static_cast<int>(vFingers.size()), GameClient()->m_Scoreboard.MobilePanelContains(It->m_Position)))

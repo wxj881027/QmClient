@@ -12,8 +12,6 @@
 #include <array>
 #include <cstdint>
 
-class CQmTitleBadge;
-
 struct SQmDeveloperTitlePolicy
 {
 	bool m_ShowDeveloperBadge;
@@ -33,19 +31,20 @@ inline bool QmUseDeveloperBadgeFallback(const char *pTitle, bool HasDeveloperBad
 inline vec2 QmDeveloperBadgeSize(float FontSize)
 {
 	const float Height = std::max(FontSize, 0.0f);
-	return vec2(Height * (QM_DEVELOPER_BADGE_WIDTH / QM_DEVELOPER_BADGE_HEIGHT), Height);
+	return vec2(Height * (ui_token::developer_badge::WIDTH / ui_token::developer_badge::HEIGHT), Height);
 }
 
 inline float QmDeveloperBadgeAdvance(float FontSize)
 {
-	return QmDeveloperBadgeSize(FontSize).x + std::max(FontSize, 0.0f) * 0.15f;
+	return QmDeveloperBadgeSize(FontSize).x + std::max(FontSize, 0.0f) * ui_token::developer_badge::CHAT_GAP_EM;
 }
 
-inline CUIRect QmDeveloperBadgeLogoRect(const CUIRect &Rect)
+// 头衔行高仍与其他头衔对齐。在行内缩小徽章，靠昵称一侧多留一点空间。
+inline CUIRect QmDeveloperNameplateBadge(vec2 Center, float SlotHeight)
 {
-	// 标准 16 单位兔子在开发者 SVG 中放大 5 倍，SVG 到徽章的比例为 1/4。
-	const vec2 Scale(Rect.w / QM_DEVELOPER_BADGE_WIDTH, Rect.h / QM_DEVELOPER_BADGE_HEIGHT);
-	return {Rect.x + 9.62375f * Scale.x, Rect.y + 1.6266f * Scale.y, 20.0f * Scale.x, 20.0f * Scale.y};
+	const vec2 Size = QmDeveloperBadgeSize(SlotHeight * ui_token::developer_badge::NAMEPLATE_SCALE);
+	const float Gap = std::max(0.0f, SlotHeight - Size.y);
+	return {Center.x - Size.x * 0.5f, Center.y - Size.y * 0.5f - Gap * 0.25f, Size.x, Size.y};
 }
 
 // 测量和绘制共用这次游标推进，徽章作为整体换行，不拆成文字占位。
@@ -80,19 +79,16 @@ inline CUIRect QmLayoutDeveloperBadge(CTextCursor &Cursor)
 
 class CQmDeveloperBadge
 {
-	CQmBadgeGeometry m_Surface{EQmBadgeGeometry::DEVELOPER};
+	CQmBadgeGeometry m_Icon{EQmBadgeGeometry::DEVELOPER};
 	CQmBadgeGeometry m_Lettering{EQmBadgeGeometry::DEVELOPER_LETTERING};
-	std::array<IGraphics::CTextureHandle, 2> m_aLetteringDistance;
-	uint32_t m_LetteringGraphicsVersion = 0;
-	const CQmTitleBadge *m_pTitleBadge = nullptr;
-	mutable double m_MotionTime = -1.0;
-	mutable SQmDeveloperBadgeMotion m_Motion{};
-	bool RenderDistanceLettering(IGraphics *pGraphics, const CUIRect &Rect, float Alpha) const;
+	std::array<IGraphics::CTextureHandle, 2> m_aDistanceTextures;
+	uint32_t m_DistanceGraphicsVersion = 0;
+	bool RenderDistanceFields(IGraphics *pGraphics, const CUIRect &Rect, float IconOffset, float Alpha) const;
 
 public:
-	void Init(IGraphics *pGraphics, const CQmTitleBadge &TitleBadge);
+	void Init(IGraphics *pGraphics);
 	void Shutdown(IGraphics *pGraphics);
-	bool Available() const { return m_Surface.Available() && m_pTitleBadge != nullptr; }
+	bool Available() const { return m_Icon.Available() && m_Lettering.Available(); }
 	void Render(IGraphics *pGraphics, const CUIRect &Rect, float Alpha, double TimeSec) const;
 };
 

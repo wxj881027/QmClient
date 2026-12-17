@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_AUTO_REPLY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_AUTO_REPLY_H
 
+#include <base/time.h>
+
 #include <engine/shared/protocol.h>
 
 #include <generated/protocol.h>
@@ -16,6 +18,7 @@ namespace qm_auto_reply
 	enum class EKind
 	{
 		KEYWORD,
+		KEYWORD_RENAME,
 		MUTED,
 		AWAY,
 	};
@@ -49,11 +52,14 @@ namespace qm_auto_reply
 		};
 		std::array<std::array<SReply, MAX_CLIENTS>, 2> m_aReplies;
 		int64_t m_LastSent = -1;
+		int64_t m_LastKeyword = -1;
+		int64_t m_LastRename = -1;
 		bool m_MutedEnabled = false;
 		bool m_Away = false;
 
 	public:
-		void Reset()
+		// 换图或重连只清理会话状态，关键词限频继续使用客户端单调时钟。
+		void ResetSession()
 		{
 			m_aReplies = {};
 			m_LastSent = -1;
@@ -78,16 +84,25 @@ namespace qm_auto_reply
 			return m_LastSent < 0 || (Now >= m_LastSent && Now - m_LastSent >= Cooldown);
 		}
 
+		bool KeywordReady(int64_t Now, bool Rename) const
+		{
+			return (m_LastKeyword < 0 || Now - m_LastKeyword >= 300 * time_freq()) &&
+			       (!Rename || m_LastRename < 0 || Now - m_LastRename >= 600 * time_freq());
+		}
+
 		template<typename F>
 		bool TrySend(int Connection, int Sender, const std::string &Identity, EKind Kind, const std::string &Text, int64_t Now, int64_t Cooldown, F &&Send)
 		{
 			if(Connection < 0 || Connection >= 2 || Sender < 0 || Sender >= MAX_CLIENTS || Text.empty() || !Ready(Now, Cooldown))
 				return false;
+			const bool Keyword = Kind == EKind::KEYWORD || Kind == EKind::KEYWORD_RENAME;
+			if(Keyword && !KeywordReady(Now, Kind == EKind::KEYWORD_RENAME))
+				return false;
 			auto &Previous = m_aReplies[Connection][Sender];
-			if(Kind != EKind::KEYWORD && Previous.m_Kind == Kind && Previous.m_Identity == Identity && Previous.m_Text == Text)
+			if(!Keyword && Previous.m_Kind == Kind && Previous.m_Identity == Identity && Previous.m_Text == Text)
 				return false;
 			SReply Candidate;
-			if(Kind != EKind::KEYWORD)
+			if(!Keyword)
 			{
 				try
 				{
@@ -101,7 +116,13 @@ namespace qm_auto_reply
 			if(!Send())
 				return false;
 			m_LastSent = Now;
-			if(Kind != EKind::KEYWORD)
+			if(Keyword)
+			{
+				m_LastKeyword = Now;
+				if(Kind == EKind::KEYWORD_RENAME)
+					m_LastRename = Now;
+			}
+			else
 				Previous = std::move(Candidate);
 			return true;
 		}

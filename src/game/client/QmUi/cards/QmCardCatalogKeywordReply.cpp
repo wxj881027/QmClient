@@ -379,7 +379,7 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 		const uint64_t ReplySwapKey = BuildUiAnimNodeKey(TextInputCtx.m_ScopeHash ^ 0x54535742u, SwapSalt);
 		if(const auto *pSelected = SelectedKeywordRule())
 		{
-			const uint64_t ContentId = static_cast<uint64_t>(s_KeywordRuleSelected + 1);
+			const uint64_t ContentId = static_cast<uint64_t>(s_KeywordRuleSelected) + 1;
 			TitleSwapBinding = qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleTitleSwap, TitleSwapKey, ContentId,
 				pSelected->m_TriggerInput.GetString());
 			ReplySwapBinding = qm_text_swap::Resolve(TextInputCtx, s_KeywordRuleReplySwap, ReplySwapKey, ContentId,
@@ -423,7 +423,7 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 			}
 			qm_text_swap::DrawInputEcho(*Ui(), FieldLayout, BodySize, TitleSwapBinding, pRule->m_TriggerInput.IsActive());
 			GameClient()->m_Tooltips.DoToolTipForRectDelayed(&s_KeywordRuleRegexButton, &FieldLayout.m_TrailingRect,
-				Localize("Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."));
+				Localize("Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger."));
 		}
 		if(Flow.Control("keyword-rule-reply", Metrics.m_InputHeight, Row, RowGap))
 		{
@@ -457,6 +457,16 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 		static int s_QmAutoReplyCooldownInputId;
 		RenderQmSettingsSliderWithValueInput(&s_QmAutoReplyCooldownInputId, ControlColumn, &g_Config.m_QmAutoReplyCooldown, 0, 30, "s", !CanEdit);
 	}
+	Flow.Space(ui_token::settings::SubRowGap(LineSpacing));
+	Flow.Text("keyword-cooldown-hint", Localize("All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown."), 0.0f, SmallSize, 0.0f,
+		[this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; },
+		[this, SmallSize](const CUIRect &Rect, const char *pText) {
+			SLabelProperties Props;
+			Props.m_MaxWidth = Rect.w;
+			Props.m_EnableWidthCheck = false;
+			Props.SetColor(ui_token::color::TEXT_TIP);
+			Ui()->DoLabel(&Rect, pText, SmallSize, TEXTALIGN_ML, Props);
+		});
 	if(Flow.Control("keyword-dummy", LineHeight, Row, RowGap))
 		RenderQmFunctionCheckbox(&g_Config.m_QmKeywordReplyUseDummy, "keyword-dummy", Localize("Reply with dummy"), &g_Config.m_QmKeywordReplyUseDummy, &Row, !CanEdit);
 

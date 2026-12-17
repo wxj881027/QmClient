@@ -25,6 +25,7 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 	void OnConsoleInit() override;
 	void OnUpdate() override;
+	void OnRender() override;
 	void OnReset() override;
 	void OnShutdown() override;
 	void OnWindowResize() override;

@@ -162,4 +162,79 @@ inline void QmRenderChatEmojiHud(const CQmChatEmojiHud &Hud, CUi *pUi, ITextRend
 	});
 }
 
+inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Caret, const CUIRect &InputRect, float FontSize)
+{
+	namespace Token = ui_token::chat::inline_emoji;
+	const auto *pEntry = Hint.Shown();
+	if(!pEntry)
+		return;
+
+	ITextRender &Text = *Ui.TextRender();
+	const CUiScopedTextRenderState TextState(Text);
+	const float Gap = FontSize * Token::GAP_EM;
+	const float Padding = FontSize * Token::PADDING_EM;
+	const float WordSize = FontSize * Token::WORD_SCALE;
+	const float KeySize = FontSize * Token::KEY_SCALE;
+	const float Height = FontSize * Token::HEIGHT_EM;
+	const float KeyHeight = FontSize * Token::KEY_HEIGHT_EM;
+	constexpr const char *pKey = "Tab";
+	char aCycle[32] = {};
+	if(Hint.ChoiceCount() > 1)
+		str_format(aCycle, sizeof(aCycle), "Shift+Tab %d/%d", static_cast<int>(Hint.SelectedIndex()) + 1, static_cast<int>(Hint.ChoiceCount()));
+	char aLabel[32];
+	str_format(aLabel, sizeof(aLabel), "%.*s ←", static_cast<int>(pEntry->m_Word.size()), pEntry->m_Word.data());
+	const float LabelWidth = Text.TextWidth(WordSize, aLabel);
+	const float EmojiWidth = Text.TextWidth(FontSize, pEntry->m_pEmoji);
+	const float KeyWidth = Text.TextWidth(KeySize, pKey) + 2.0f * Gap;
+	const float CycleWidth = aCycle[0] ? Text.TextWidth(KeySize, aCycle) + 2.0f * Gap : 0.0f;
+	const float Width = Padding * 2.0f + LabelWidth + EmojiWidth + Gap * 2.0f + KeyWidth + (CycleWidth > 0.0f ? CycleWidth + Gap : 0.0f);
+
+	// 多行草稿也避开整个正文区。HUD 移到屏幕上沿时改在正文下方显示。
+	const CScreenRect Screen = Ui.Graphics()->GetScreen();
+	float Y = InputRect.y - Gap - Height;
+	if(Y < Screen.m_TopLeft.y + Gap)
+		Y = InputRect.y + InputRect.h + Gap;
+	if(Width + 2.0f * Gap > Screen.Width() || Y + Height > Screen.m_BottomRight.y - Gap || !Screen.Inside(Caret))
+	{
+		Hint.Hide();
+		return;
+	}
+	const float X = std::clamp(Caret.x - Width * 0.5f, Screen.m_TopLeft.x + Gap, Screen.m_BottomRight.x - Gap - Width);
+	const CUIRect Panel{X, Y, Width, Height};
+	const CUIRect Label{X + Padding, Y, LabelWidth, Height};
+	const CUIRect Emoji{Label.x + Label.w + Gap, Y, EmojiWidth, Height};
+	const CUIRect Key{Emoji.x + Emoji.w + Gap, Y + (Height - KeyHeight) * 0.5f, KeyWidth, KeyHeight};
+	const CUIRect Cycle{Key.x + Key.w + Gap, Key.y, CycleWidth, KeyHeight};
+	const auto Theme = QmChatCompletionAppearance().m_Theme;
+	const float Alpha = Hint.Alpha();
+	const float Pixel = Screen.Height() / std::max(1, Ui.Graphics()->ScreenHeight());
+	const CUiScopedGaussianBlurSuppression BlurSuppression(&Ui);
+	DrawRoundedSurface(&Ui, Panel, Theme.m_PanelBg.WithMultipliedAlpha(Alpha), Theme.m_PanelBorder.WithMultipliedAlpha(Alpha), Height * 0.5f, Pixel);
+	DrawRoundedSurface(&Ui, Key, Theme.m_SelectedBg.WithMultipliedAlpha(Alpha), Theme.m_TextMuted.WithMultipliedAlpha(Alpha), Gap, Pixel);
+	if(CycleWidth > 0.0f)
+		DrawRoundedSurface(&Ui, Cycle, Theme.m_PanelBg.WithMultipliedAlpha(Alpha), Theme.m_PanelBorder.WithMultipliedAlpha(Alpha), Gap, Pixel);
+
+	SLabelProperties Props;
+	Props.m_EnableWidthCheck = false;
+	Props.m_MinimumFontSize = 0.0f;
+	Props.m_DisallowNewline = true;
+	Text.TextOutlineColor(ui_token::color::COLOR_TRANSPARENT);
+	try
+	{
+		Text.TextColor(Theme.m_Text.WithMultipliedAlpha(Alpha));
+		Ui.DoLabel(&Label, aLabel, WordSize, TEXTALIGN_MC, Props);
+		Text.TextColor(Theme.m_TextSelected.WithMultipliedAlpha(Alpha));
+		Ui.DoLabel(&Emoji, pEntry->m_pEmoji, FontSize, TEXTALIGN_MC, Props);
+		Text.TextColor(Theme.m_Text.WithMultipliedAlpha(Alpha));
+		Ui.DoLabel(&Key, pKey, KeySize, TEXTALIGN_MC, Props);
+		if(CycleWidth > 0.0f)
+			Ui.DoLabel(&Cycle, aCycle, KeySize, TEXTALIGN_MC, Props);
+	}
+	catch(const std::bad_alloc &)
+	{
+		// 本帧没能显示完整建议，Tab 不应替换看不见的内容。
+		Hint.Hide();
+	}
+}
+
 #endif

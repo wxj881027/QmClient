@@ -124,6 +124,7 @@ void CSkin::CSkinMetrics::Reset()
 {
 	m_Body.Reset();
 	m_Feet.Reset();
+	m_Hand = {};
 }
 
 bool CSkin::operator<(const CSkin &Other) const

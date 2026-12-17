@@ -123,7 +123,7 @@ inline bool QmWriteEntityBgPreviewImage(IStorage *pStorage, const char *pPath, c
 	IOHANDLE File = pStorage->OpenFile(aTemp, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE);
 	if(File == nullptr)
 		return false;
-	const bool Written = io_write(File, Writer.Data(), Writer.Size()) == (int)Writer.Size();
+	const bool Written = io_write(File, Writer.Data(), Writer.Size()) == Writer.Size();
 	const bool Closed = io_close(File) == 0;
 	if(!Written || !Closed)
 	{
@@ -194,7 +194,7 @@ namespace EntityBgPreview
 			m_vTextures[Index] = Texture;
 			return true;
 		}
-		void Unload()
+		void UnloadPreviewTextures()
 		{
 			if(m_pGraphics != nullptr)
 				for(auto &Texture : m_vTextures)
@@ -251,7 +251,7 @@ namespace EntityBgPreview
 		{
 			if(pUi)
 				m_Clips.emplace(pUi);
-			m_Graphics.GetScreen(&m_aScreen[0], &m_aScreen[1], &m_aScreen[2], &m_aScreen[3]);
+			m_Graphics.GetScreen(m_aScreen.data(), &m_aScreen[1], &m_aScreen[2], &m_aScreen[3]);
 		}
 		~CScopedDraw()
 		{
@@ -315,7 +315,7 @@ public:
 
 	void Cancel() { m_Cancelled = true; }
 	bool Finished() const { return m_State == EState::DONE || m_State == EState::FAILED; }
-	bool Failed() const { return m_State == EState::FAILED; }
+	bool RenderFailed() const { return m_State == EState::FAILED; }
 	CImageInfo &Image() { return m_Image; }
 
 	// 返回 true 表示终态（成功或失败）；false 表示下一帧继续。
@@ -599,7 +599,7 @@ private:
 		}
 		if(m_pImages != nullptr)
 		{
-			m_pImages->Unload();
+			m_pImages->UnloadPreviewTextures();
 			m_pImages.reset();
 		}
 		if(m_RenderTarget.IsValid() && m_pGraphics != nullptr && m_GraphicsResetVersion == m_pGraphics->GraphicsResourcesResetVersion())
@@ -681,7 +681,7 @@ public:
 
 	const SResourcePreviewKey &Key() const { return m_Key; }
 	void CancelPublication() { Cancel(); }
-	bool Failed() const { return CQmEntityBgMapRenderJob::Failed() || m_PublishFailed; }
+	bool Failed() const { return CQmEntityBgMapRenderJob::RenderFailed() || m_PublishFailed; }
 
 	bool Advance(CSettingsResourcePreviewCache &Cache, CSettingsResourcePreviewUploadScheduler &Uploads, SResourcePreviewTelemetry &Telemetry)
 	{

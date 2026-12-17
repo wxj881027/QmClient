@@ -196,7 +196,7 @@ TEST_F(QmTitleBadgeText, PlainTitleFadesAtTheStartOfTheChatPrefix)
 	Title.m_Rect = {17.5f, 23.0f, 62.0f, 12.0f};
 	Title.m_Appearance.m_BackdropEnabled = false;
 	Title.m_Appearance.m_Opacity = 40;
-	Title.m_DisplayText = "[A猫]";
+	Title.m_DisplayText = QmTitleDisplayText("A猫", Title.m_Appearance);
 	Title.UpdateText(*pText, Title.m_DisplayText.c_str(), false, 0.0);
 	Graphics().m_vTextSubmissions.clear();
 	const CUIRect Shifted{Title.m_Rect.x + 1.25f, Title.m_Rect.y + 2.5f, Title.m_Rect.w, Title.m_Rect.h};

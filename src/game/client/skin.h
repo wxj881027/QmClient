@@ -89,11 +89,18 @@ public:
 		void Reset();
 	};
 
+	struct SHandMetrics
+	{
+		vec2 m_CenterOffset = vec2(0, 0);
+		float m_Diameter = 0.0f;
+	};
+
 	class CSkinMetrics
 	{
 	public:
 		CSkinMetricVariable m_Body;
 		CSkinMetricVariable m_Feet;
+		SHandMetrics m_Hand;
 
 		CSkinMetrics();
 		void Reset();
