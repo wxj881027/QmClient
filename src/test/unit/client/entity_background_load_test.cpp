@@ -52,6 +52,13 @@ namespace
 		}
 	};
 
+	TEST(EntityBackgroundLoad, SmallBackgroundImageStaysSync)
+	{
+		EXPECT_FALSE(BackgroundImageShouldLoadAsync(0));
+		EXPECT_FALSE(BackgroundImageShouldLoadAsync(BACKGROUND_IMAGE_ASYNC_MIN_BYTES));
+		EXPECT_TRUE(BackgroundImageShouldLoadAsync(BACKGROUND_IMAGE_ASYNC_MIN_BYTES + 1));
+	}
+
 	TEST(EntityBackgroundLoad, PendingStepKeepsItsSeparateResult)
 	{
 		EXPECT_EQ(EntityBackgroundMap::TryLoadStep([] { return false; }), EntityBackgroundMap::ELoadResult::NOT_READY);
@@ -93,4 +100,5 @@ namespace
 		const std::vector<EResource> vExpected{EResource::RENDERER, EResource::IMAGES, EResource::LAYERS, EResource::MAP};
 		EXPECT_EQ(Background.m_vReleased, vExpected);
 	}
+
 } // namespace

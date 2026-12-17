@@ -349,7 +349,7 @@ void CEditor::DoMapSettingsEditBox(CMapSettingsBackend::CContext *pContext, cons
 	const char *pCompletionTooltip = Localize("Enter a server setting. Press Ctrl+Space or Ctrl+Shift+Space to complete at the cursor. Click All commands to browse every command without changing the text until you select one. If the IME reserves the shortcut, use the button.", "Editor");
 	const char *pCompletionLabel = Localize("All commands", "Editor");
 	CUIRect CompletionButton;
-	const float CompletionWidth = minimum(TextRender()->TextWidth(FontSize, pCompletionLabel) + 12.0f, maximum(0.0f, ToolBar.w * 0.5f));
+	const float CompletionWidth = std::min(TextRender()->TextWidth(FontSize, pCompletionLabel) + 12.0f, std::max(0.0f, ToolBar.w * 0.5f));
 	ToolBar.VSplitRight(CompletionWidth, &ToolBar, &CompletionButton);
 	const bool CompletionClicked = DoButton_Editor(&Context.m_CommandBrowser, pCompletionLabel, 0, &CompletionButton, BUTTONFLAG_LEFT, pCompletionTooltip);
 	if(m_MapSettingsBackend.m_SettingsCompletion.Request(*pLineInput, *Input(), CompletionClicked))
@@ -398,8 +398,8 @@ void CEditor::DoMapSettingsEditBox(CMapSettingsBackend::CContext *pContext, cons
 
 	// Calculate x position of the dropdown and the floating part
 	float x = ToolBar.x + Context.CurrentArgPos() - pLineInput->GetScrollOffset();
-	const float ToolBarWidth = maximum(ToolBar.w, 0.0f);
-	x = std::clamp(x, ToolBar.x + minimum(PartMargin, ToolBarWidth), ToolBar.x + ToolBarWidth);
+	const float ToolBarWidth = std::max(ToolBar.w, 0.0f);
+	x = std::clamp(x, ToolBar.x + std::min(PartMargin, ToolBarWidth), ToolBar.x + ToolBarWidth);
 
 	if(pLineInput->IsActive())
 	{
@@ -474,7 +474,7 @@ int CEditor::DoEditBoxDropdown(SEditBoxDropdownContext *pDropdown, CLineInput *p
 	CUIRect DropdownHitRect = *pEditBoxRect;
 	DropdownHitRect.x = x;
 	DropdownHitRect.y += pEditBoxRect->h + 0.1f;
-	DropdownHitRect.h = minimum(vData.size() * 15.0f + 1.0f, MaxHeight);
+	DropdownHitRect.h = std::min(vData.size() * 15.0f + 1.0f, MaxHeight);
 	if(AutoWidth)
 		DropdownHitRect.w = pDropdown->m_Width + pDropdown->m_ListBox.ScrollbarWidth();
 	if(CQmEditorSettingsCommandBrowser::RestoreInputOnClick(*Ui(), *pLineInput, DropdownHitRect,
@@ -555,7 +555,7 @@ int CEditor::RenderEditBoxDropdown(SEditBoxDropdownContext *pDropdown, CUIRect V
 	if(NumEntries > 0)
 	{
 		// Draw the background
-		CommandsDropdown.h = minimum(NumEntries * 15.0f + 1.0f, MaxHeight);
+		CommandsDropdown.h = std::min(NumEntries * 15.0f + 1.0f, MaxHeight);
 		CommandsDropdown.Draw(ColorRGBA(0.1f, 0.1f, 0.1f, 0.9f), IGraphics::CORNER_ALL, 3.0f);
 
 		if(Ui()->MouseButton(0) && Ui()->MouseInside(&CommandsDropdown))
@@ -582,7 +582,7 @@ int CEditor::RenderEditBoxDropdown(SEditBoxDropdownContext *pDropdown, CUIRect V
 			char aBuf[128];
 			pfnMatchCallback(vData.at(i), aBuf, Props.m_vColorSplits);
 
-			LargestWidth = maximum(LargestWidth, TextRender()->TextWidth(12.0f, aBuf) + 10.0f);
+			LargestWidth = std::max(LargestWidth, TextRender()->TextWidth(12.0f, aBuf) + 10.0f);
 			if(!Item.m_Visible)
 				continue;
 
@@ -673,13 +673,11 @@ void CEditor::RenderMapSettingsErrorDialog()
 		View.Draw(ColorRGBA(1, 1, 1, 0.25f), IGraphics::CORNER_ALL, 3.0f);
 
 		const float RowHeight = 18.0f;
+		const float EndY = List.y + List.h;
 		static CScrollRegion s_ScrollRegion;
-		vec2 ScrollOffset(0.0f, 0.0f);
 		CScrollRegionParams ScrollParams;
 		ScrollParams.m_ScrollUnit = 120.0f;
-		s_ScrollRegion.Begin(&List, &ScrollOffset, &ScrollParams);
-		const float EndY = List.y + List.h;
-		List.y += ScrollOffset.y;
+		s_ScrollRegion.Begin(&List, &ScrollParams);
 
 		List.HSplitTop(20.0f, nullptr, &List);
 
@@ -783,7 +781,7 @@ void CEditor::RenderMapSettingsErrorDialog()
 						// Setup input rect, which will be used to draw the map settings input later
 						Label.HMargin(1.0, &FixInput);
 						DisplayFixInput = true;
-						DropdownHeight = minimum(DropdownHeight, EndY - FixInput.y - 16.0f);
+						DropdownHeight = std::min(DropdownHeight, EndY - FixInput.y - 16.0f);
 					}
 					else
 					{
@@ -955,7 +953,7 @@ void CEditor::RenderMapSettingsErrorDialog()
 						// Setup input rect in case we are fixing the setting
 						Label.HMargin(1.0, &FixInput);
 						DisplayFixInput = true;
-						DropdownHeight = minimum(DropdownHeight, EndY - FixInput.y - 16.0f);
+						DropdownHeight = std::min(DropdownHeight, EndY - FixInput.y - 16.0f);
 					}
 					else
 					{
@@ -981,7 +979,7 @@ void CEditor::RenderMapSettingsErrorDialog()
 		// Display the map settings edit box after having rendered all the lines, so the dropdown shows in
 		// front of everything, but is still being clipped by the scroll region.
 		if(DisplayFixInput)
-			DoMapSettingsEditBox(&s_Context, &FixInput, 10.0f, maximum(DropdownHeight, 30.0f));
+			DoMapSettingsEditBox(&s_Context, &FixInput, 10.0f, std::max(DropdownHeight, 30.0f));
 
 		s_ScrollRegion.End();
 	}
@@ -1269,14 +1267,14 @@ void CMapSettingsBackend::CContext::UpdateFromString(const char *pStr)
 
 	// End command at start of comment, if any
 	char aInputString[256];
-	str_copy(aInputString, pStr, m_CommentOffset != -1 ? minimum(m_CommentOffset + 1, (int)sizeof(aInputString)) : sizeof(aInputString));
+	str_copy(aInputString, pStr, m_CommentOffset != -1 ? std::min(m_CommentOffset + 1, (int)sizeof(aInputString)) : sizeof(aInputString));
 	const char *pIterator = aInputString;
 
 	// Get the command/setting
 	while(*pIterator != ' ' && *pIterator != '\0')
 		pIterator++;
 
-	str_copy(m_aCommand, aInputString, minimum((int)(pIterator - aInputString) + 1, (int)sizeof(m_aCommand)));
+	str_copy(m_aCommand, aInputString, std::min((int)(pIterator - aInputString) + 1, (int)sizeof(m_aCommand)));
 
 	// Get the command if it is a recognized one
 	for(auto &pSetting : m_pBackend->m_vpMapSettings)
@@ -1347,7 +1345,7 @@ void CMapSettingsBackend::CContext::ParseArgs(const char *pLineInputStr, const c
 		m_vCurrentArgs.emplace_back();
 		auto &NewArg = m_vCurrentArgs.back();
 		// Fill argument value, with a maximum length of 256
-		str_copy(NewArg.m_aValue, pArgStart, minimum((int)sizeof(SCurrentSettingArg::m_aValue), Length + 1));
+		str_copy(NewArg.m_aValue, pArgStart, std::min((int)sizeof(SCurrentSettingArg::m_aValue), Length + 1));
 
 		// Validate argument from the parsed argument of the current setting.
 		// If current setting is not valid, then there are no arguments which results in an error.
@@ -1641,7 +1639,7 @@ void CMapSettingsBackend::CContext::UpdatePossibleMatches()
 	{
 		// Use a substring from the start of the input to the cursor offset
 		char aSubString[128];
-		str_copy(aSubString, m_aCommand, minimum(m_LastCursorOffset + 1, sizeof(aSubString)));
+		str_copy(aSubString, m_aCommand, std::min(m_LastCursorOffset + 1, sizeof(aSubString)));
 
 		// Iterate through available map settings and find those which the beginning matches with the command/setting name we are writing
 		for(auto &pSetting : m_pBackend->m_vpMapSettings)
@@ -1696,7 +1694,7 @@ void CMapSettingsBackend::CContext::UpdatePossibleMatches()
 						// with the current argument value
 
 						auto &CurrentArg = m_vCurrentArgs.at(m_CursorArgIndex);
-						int SubstringLength = minimum(m_LastCursorOffset, CurrentArg.m_End) - CurrentArg.m_Start;
+						int SubstringLength = std::min(m_LastCursorOffset, CurrentArg.m_End) - CurrentArg.m_Start;
 
 						// Substring based on the cursor position inside that argument
 						char aSubString[256];

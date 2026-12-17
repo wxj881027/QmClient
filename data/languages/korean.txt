@@ -413,6 +413,9 @@
 [Clan] %s
 == [클랜] %s
 
+\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+
 _ or ' ' = blank spacer
 == _ 또는 ' ' = 빈 공백
 
@@ -1966,6 +1969,9 @@ Blue team wins!
 
 Blur mode
 == 흐림 모드
+
+Blur ROI diagnostic probe: physical rect + caller stats
+== Blur ROI diagnostic probe: physical rect + caller stats
 
 Body
 == 몸통
@@ -4394,6 +4400,9 @@ disable
 Disable after picking up other weapons
 == 다른 무기를 획득한 후 비활성화
 
+Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Disable blending for fully opaque untextured quad layers; 0 = always blend
+
 Disable client-initiated self-kill (K key / kill command)
 == 클라이언트 발 자살 비활성화 (K키 / kill 명령)
 
@@ -5183,6 +5192,9 @@ Elastic feel of the ESC menu sliding in from the top
 Elevated
 == 승격됨
 
+Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+
 Emoji completion
 == 이모지 자동 완성
 
@@ -5608,6 +5620,9 @@ Enable thinking mode (slower)
 
 Enable tile outlines
 == 타일 외곽선 활성화
+
+Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 잔상을 켜고 길이와 사라짐을 정한 뒤, 화면이 복잡하면 다른 플레이어의 잔상을 끄세요.
@@ -6329,6 +6344,9 @@ Filtered word console color
 Find / Next
 == 찾기 / 다음
 
+Find a map and join a server
+== Find a map and join a server
+
 Find all ban records for the specified IP address
 == 지정된 IP 주소의 모든 차단 기록 찾기
 
@@ -6575,6 +6593,12 @@ FPM
 FPS
 == FPS
 
+FPS only
+== FPS만
+
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+
 Fraction of players needed to pass a vote
 == 투표 통과에 필요한 플레이어 비율
 
@@ -6586,6 +6610,9 @@ Frame rate
 
 Frame time
 == 프레임 시간
+
+Frame time and network
+== 프레임 시간 및 네트워크
 
 Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier.
 == 캡처와 인코딩 사이에 버퍼링하는 프레임 수입니다. 깊을수록 느린 인코더 프레임을 흡수하지만 메모리를 더 쓰고, 낮을수록 백프레셔가 빨리 걸립니다.
@@ -6890,9 +6917,6 @@ Ghost tools
 Ghost view mode off. The ghost follows your runs again.
 == 고스트 보기 모드가 해제되었습니다. 고스트가 다시 주행을 따라갑니다.
 
-Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.
-== 고스트 보기 모드: ESC로 제어 패널을 전환합니다. ESC를 두 번 누르면 게임 메뉴가 열립니다(재생은 계속됩니다). 관전 키를 누르면 멤버 목록이 표시됩니다.
-
 Ghost visibility (alpha, 0=invisible, 100=visible)
 == 유령 가시성 (알파, 0=투명, 100=보임)
 
@@ -7075,6 +7099,9 @@ Gradient type
 
 Gradient vertical position
 == 그라데이션 세로 위치
+
+Graph content
+== 그래프 내용
 
 Graphics
 == 그래픽
@@ -9047,6 +9074,9 @@ Main menu
 Main tee
 == 본체
 
+Main thread
+== 메인 스레드
+
 Main-world ghost opacity
 == 메인 월드 고스트 불투명도
 
@@ -10804,6 +10834,9 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
+
+Open server browser
+== Open server browser
 
 Open settings
 == 설정 열기
@@ -14165,6 +14198,9 @@ Server browser exclude string
 Server browser filter string
 == 서버 브라우저 필터 문자열
 
+Server browser guide
+== Server browser guide
+
 Server browser sort column
 == 서버 브라우저 정렬 열
 
@@ -14746,6 +14782,9 @@ Show flag on name plate
 
 Show floating lyrics in the map
 == 맵에 떠다니는 가사 표시
+
+Show FPS
+== FPS 표시
 
 Show freeze bar under frozen players indicating thaw time
 == 얼어붙은 플레이어 아래에 해동 시간을 나타내는 프리즈 바 표시
@@ -17633,8 +17672,8 @@ Toggle ghost
 Toggle ghost key
 == 고스트 키 전환
 
-Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)
-== 고스트 보기 모드 전환: 고스트를 독립 타임라인으로 재생(게임 내 데모 플레이어)
+Toggle ghost view mode or import a local demo for the current map
+== 고스트 보기 모드를 전환하거나 현재 맵의 로컬 데모 가져오기
 
 Toggle keyboard shortcuts
 == 키보드 단축키 전환
@@ -17791,6 +17830,9 @@ Total points
 
 Total: %d save(s)
 == 총계：%d 개 저장됨
+
+Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU measurement: force single-threaded command recording for trace integrity
 
 Trail alpha
 == 트레일 투명도
@@ -20092,6 +20134,14 @@ Hook
 [Direct touch input]
 Relative aim
 == 상대 조준
+
+[Editor]
+Render map
+== Render map
+
+[Editor]
+Render the entire map design to a PNG image.
+== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

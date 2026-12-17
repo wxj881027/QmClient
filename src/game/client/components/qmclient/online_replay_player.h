@@ -15,19 +15,39 @@
 #include <iterator>
 #include <vector>
 
-// 只识别顶层旁观命令，避免把聊天文本、嵌套 bind 或相似命令当成镜头操作。
+inline bool IsReplaySpectatorCommand(const char *pCommand)
+{
+	for(const char *pName : {"spectate", "spectate_next", "spectate_previous", "spectate_closest", "+spectate"})
+	{
+		const int Length = str_length(pName);
+		if(str_comp_nocase_num(pCommand, pName, Length) == 0 && (pCommand[Length] == '\0' || pCommand[Length] == ' '))
+			return true;
+	}
+	return false;
+}
+
+inline bool IsReplayBindCommand(const char *pCommand)
+{
+	return IsReplaySpectatorCommand(pCommand) || str_comp_nocase(pCommand, "toggle_local_console") == 0 ||
+	       str_comp_nocase(pCommand, "screenshot") == 0 || str_comp_nocase(pCommand, "zoom+") == 0 ||
+	       str_comp_nocase(pCommand, "zoom-") == 0 || str_comp_nocase(pCommand, "zoom") == 0 ||
+	       str_comp_nocase(pCommand, "toggle cl_show_perf 0 1") == 0 || str_comp_nocase(pCommand, "toggle dbg_graphs 0 1") == 0;
+}
+
+template<typename F>
+void ForEachReplayBindCommand(const char *pBind, F &&Fn)
+{
+	ForEachTopLevelBindCommand(pBind, [&](const char *pCommand) {
+		if(IsReplayBindCommand(pCommand))
+			Fn(pCommand);
+	});
+}
+
+// 只识别顶层旁观命令，避免把聊天文本或嵌套绑定当成镜头操作。
 inline bool OnlineReplayHasSpectatorBind(const char *pBind)
 {
 	bool Found = false;
-	ForEachTopLevelBindCommand(pBind, [&](const char *pCommand) {
-		const char *apNames[] = {"spectate", "spectate_next", "spectate_previous", "spectate_closest", "+spectate"};
-		for(const char *pName : apNames)
-		{
-			const int Length = str_length(pName);
-			if(str_comp_nocase_num(pCommand, pName, Length) == 0 && (pCommand[Length] == '\0' || pCommand[Length] == ' '))
-				Found = true;
-		}
-	});
+	ForEachTopLevelBindCommand(pBind, [&](const char *pCommand) { Found |= IsReplaySpectatorCommand(pCommand); });
 	return Found;
 }
 
@@ -259,53 +279,22 @@ public:
 	}
 };
 
-// Esc 的控制层状态独立于播放会话；打开菜单不产生停止或镜头重置命令。
+// 控制栏可见性跟随查看会话，菜单、聊天等临时输入占用只暂停交互。
 class COnlineReplayUiState
 {
 	bool m_PanelOpen = false;
-	bool m_EscapeDown = false;
-	bool m_Armed = false;
-	bool m_PanelBeforeEscape = false;
-	float m_LastEscapeTime = 0.0f;
 
 public:
-	enum class EAction
-	{
-		NONE,
-		TOGGLE_PANEL,
-		OPEN_MENU
-	};
 	bool PanelOpen() const { return m_PanelOpen; }
-	void Reset() { *this = {}; }
-	// 隐藏控制卡但不结束回放；点击卡外或按隐藏按钮走这里。
-	void ClosePanel()
+	void OpenPanel() { m_PanelOpen = true; }
+	void ClosePanel() { m_PanelOpen = false; }
+	bool HandlePanelKey(int Key, bool Repeat)
 	{
-		m_PanelOpen = false;
-		m_Armed = false;
-		m_PanelBeforeEscape = false;
-	}
-	void ReleaseEscape() { m_EscapeDown = false; }
-	void CancelEscape()
-	{
-		m_Armed = false;
-		m_EscapeDown = false;
-	}
-	EAction PressEscape(float Now)
-	{
-		if(m_EscapeDown)
-			return EAction::NONE;
-		m_EscapeDown = true;
-		if(m_Armed && Now >= m_LastEscapeTime && Now - m_LastEscapeTime <= 0.4f)
-		{
-			m_Armed = false;
-			m_PanelOpen = m_PanelBeforeEscape;
-			return EAction::OPEN_MENU;
-		}
-		m_PanelBeforeEscape = m_PanelOpen;
-		m_PanelOpen = !m_PanelOpen;
-		m_Armed = true;
-		m_LastEscapeTime = Now;
-		return EAction::TOGGLE_PANEL;
+		if(Key != KEY_R)
+			return false;
+		if(!Repeat)
+			m_PanelOpen = !m_PanelOpen;
+		return true;
 	}
 };
 

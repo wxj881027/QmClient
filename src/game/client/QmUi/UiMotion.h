@@ -16,8 +16,10 @@ inline float ResolveUiSwitchDirection(const CUiV2AnimationRuntime &AnimRuntime, 
 	return CurrentDirection != 0.0f && AnimRuntime.HasActiveAnimation(NodeKey, EUiAnimProperty::POS_X) ? CurrentDirection : RequestedDirection;
 }
 
-// 连续切页只续接当前进度；结束后的下一次切换才重新入场。
-inline void BeginUiSwitchAnimation(CUiV2AnimationRuntime &AnimRuntime, uint64_t NodeKey, float DurationSec)
+// 离场/淡出动效：POS_X 值从 1 衰减到 0，读数即剩下多少可见强度。
+// 已在进行时续接当前进度，不重新从 1 开始；动效关闭时由运行时的
+// ApplyMotionLevel 直接落到 0，调用方按「无活动轨道且读数为 0」提交。
+inline void BeginUiMotionOut(CUiV2AnimationRuntime &AnimRuntime, uint64_t NodeKey, const SUiAnimTransition &Transition)
 {
 	if(!AnimRuntime.HasActiveAnimation(NodeKey, EUiAnimProperty::POS_X))
 		AnimRuntime.SetValue(NodeKey, EUiAnimProperty::POS_X, 1.0f);
@@ -26,11 +28,18 @@ inline void BeginUiSwitchAnimation(CUiV2AnimationRuntime &AnimRuntime, uint64_t 
 	Request.m_NodeKey = NodeKey;
 	Request.m_Property = EUiAnimProperty::POS_X;
 	Request.m_Target = 0.0f;
-	Request.m_Transition = ui_token::motion::PAGE_SLIDE;
-	Request.m_Transition.m_DurationSec = DurationSec;
+	Request.m_Transition = Transition;
 	Request.m_Transition.m_Priority = 1;
 	Request.m_Transition.m_Interrupt = EUiAnimInterruptPolicy::MERGE_TARGET;
 	AnimRuntime.RequestAnimation(Request);
+}
+
+// 连续切页只续接当前进度；结束后的下一次切换才重新入场。
+inline void BeginUiSwitchAnimation(CUiV2AnimationRuntime &AnimRuntime, uint64_t NodeKey, float DurationSec)
+{
+	SUiAnimTransition Transition = ui_token::motion::PAGE_SLIDE;
+	Transition.m_DurationSec = DurationSec;
+	BeginUiMotionOut(AnimRuntime, NodeKey, Transition);
 }
 
 namespace ui_widget

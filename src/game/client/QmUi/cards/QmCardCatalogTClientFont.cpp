@@ -653,7 +653,6 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFontStore(void *pContext, CUIRect Vie
 
 	// 卡片网格：多列方块卡片（类似资源页 workshop 商店），滚动区裁剪。
 	static CScrollRegion s_GridScrollRegion;
-	vec2 ScrollOffset(0.0f, 0.0f);
 	// 滚动条样式与一级设置页同源（SETTINGS_OUTER 策略）：粗细/边距/配色统一。
 	const float UiScale = pSelf->SettingsPageUiScale(pUi->Screen()->w);
 	const SQmResolvedScrollPolicy ScrollPolicy = QmResolveScrollPolicy({EQmScrollProfile::SETTINGS_OUTER}, UiScale, 0.0f);
@@ -662,8 +661,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFontStore(void *pContext, CUIRect Vie
 	const float Gap = RowSpacing;
 	const float CardH = ui_token::tclient::font::CARD_HEIGHT;
 	ScrollParams.m_ScrollUnit = (CardH + Gap) * ui_token::tclient::font::SCROLL_UNIT_CARDS;
-	s_GridScrollRegion.Begin(&List, &ScrollOffset, &ScrollParams);
-	List.y += ScrollOffset.y;
+	s_GridScrollRegion.Begin(&List, &ScrollParams);
 
 	pCtx->m_vCardButtons.resize(vFamilies.size());
 

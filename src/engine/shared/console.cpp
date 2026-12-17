@@ -423,7 +423,7 @@ void CConsole::InitChecksum(CChecksumData *pData) const
 	pData->m_NumCommands = 0;
 	for(CCommand *pCommand = m_pFirstCommand; pCommand; pCommand = pCommand->Next())
 	{
-		if(pData->m_NumCommands < (int)(std::size(pData->m_aCommandsChecksum)))
+		if(pData->m_NumCommands < (int)std::size(pData->m_aCommandsChecksum))
 		{
 			FCommandCallback pfnCallback = pCommand->m_pfnCallback;
 			void *pUserData = pCommand->m_pUserData;
@@ -436,6 +436,56 @@ void CConsole::InitChecksum(CChecksumData *pData) const
 	}
 }
 
+class CParsedCommand
+{
+public:
+	CParsedCommand(const char *pStr, bool InterpretSemicolons);
+
+	const char *m_pStart;
+	const char *m_pEnd;
+	const char *m_pNextPart = nullptr;
+
+	int Length() const { return static_cast<int>(m_pEnd - m_pStart) + 1; }
+};
+
+CParsedCommand::CParsedCommand(const char *pStr, bool InterpretSemicolons) :
+	m_pStart(pStr), m_pEnd(pStr)
+{
+	bool InString = false;
+	bool IsEscaping = false;
+
+	while(*m_pEnd)
+	{
+		if(IsEscaping)
+		{
+			IsEscaping = false;
+		}
+		else if(*m_pEnd == '"')
+		{
+			InString = !InString;
+		}
+		else if(InString && *m_pEnd == '\\') // escape sequences
+		{
+			IsEscaping = true;
+		}
+
+		if(!InString && InterpretSemicolons)
+		{
+			if(*m_pEnd == ';') // command separator
+			{
+				m_pNextPart = m_pEnd + 1;
+				break;
+			}
+			else if(*m_pEnd == '#') // comment, no need to do anything more
+			{
+				break;
+			}
+		}
+
+		m_pEnd++;
+	}
+}
+
 bool CConsole::LineIsValid(const char *pStr)
 {
 	if(!pStr || *pStr == 0)
@@ -444,59 +494,28 @@ bool CConsole::LineIsValid(const char *pStr)
 	do
 	{
 		CResult Result(IConsole::CLIENT_ID_UNSPECIFIED);
-		const char *pEnd = pStr;
-		const char *pNextPart = nullptr;
-		int InString = 0;
+		CParsedCommand ParsedCommand(pStr, true);
 
-		while(*pEnd)
-		{
-			if(*pEnd == '"')
-			{
-				InString ^= 1;
-			}
-			else if(*pEnd == '\\') // escape sequences
-			{
-				// \\ 与 \" 都占两个字符，必须整体跳过；只跳过 \" 会让转义反斜杠的
-				// 后一个 \ 与后续引号误配，引号内出现的 ; 被当成命令分隔符。
-				if(pEnd[1] == '"' || pEnd[1] == '\\')
-					pEnd++;
-			}
-			else if(!InString)
-			{
-				if(*pEnd == ';') // command separator
-				{
-					pNextPart = pEnd + 1;
-					break;
-				}
-				else if(*pEnd == '#') // comment, no need to do anything more
-				{
-					break;
-				}
-			}
-
-			pEnd++;
-		}
-
-		if(ParseStart(&Result, pStr, (pEnd - pStr) + 1) != 0)
+		if(ParseStart(&Result, ParsedCommand.m_pStart, ParsedCommand.Length()) != 0)
 			return false;
 
 		CCommand *pCommand = FindCommand(Result.m_pCommand, m_FlagMask);
 		if(!pCommand || ParseArgs(&Result, pCommand->m_pParams))
 			return false;
 
-		pStr = pNextPart;
+		pStr = ParsedCommand.m_pNextPart;
 	} while(pStr && *pStr);
 
 	return true;
 }
 
-void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bool InterpretSemicolons)
+void CConsole::ExecuteLineStroked(bool Stroke, const char *pStr, int ClientId, bool InterpretSemicolons)
 {
 	std::optional<CResult> ResultStorage;
 	ExecuteLineStroked(Stroke, pStr, ClientId, InterpretSemicolons, ResultStorage);
 }
 
-void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bool InterpretSemicolons, std::optional<CResult> &ResultStorage)
+void CConsole::ExecuteLineStroked(bool Stroke, const char *pStr, int ClientId, bool InterpretSemicolons, std::optional<CResult> &ResultStorage)
 {
 	const char *pWithoutPrefix = str_startswith(pStr, "mc;");
 	if(pWithoutPrefix)
@@ -507,47 +526,16 @@ void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bo
 	while(pStr && *pStr)
 	{
 		CResult &Result = ResultStorage.emplace(ClientId);
-		const char *pEnd = pStr;
-		const char *pNextPart = nullptr;
-		int InString = 0;
+		CParsedCommand ParsedCommand(pStr, InterpretSemicolons);
 
-		while(*pEnd)
-		{
-			if(*pEnd == '"')
-			{
-				InString ^= 1;
-			}
-			else if(*pEnd == '\\') // escape sequences
-			{
-				// \\ 与 \" 都占两个字符，必须整体跳过；只跳过 \" 会让转义反斜杠的
-				// 后一个 \ 与后续引号误配，引号内出现的 ; 被当成命令分隔符。
-				if(pEnd[1] == '"' || pEnd[1] == '\\')
-					pEnd++;
-			}
-			else if(!InString && InterpretSemicolons)
-			{
-				if(*pEnd == ';') // command separator
-				{
-					pNextPart = pEnd + 1;
-					break;
-				}
-				else if(*pEnd == '#') // comment, no need to do anything more
-				{
-					break;
-				}
-			}
-
-			pEnd++;
-		}
-
-		if(ParseStart(&Result, pStr, (pEnd - pStr) + 1) != 0)
+		if(ParseStart(&Result, ParsedCommand.m_pStart, ParsedCommand.Length()) != 0)
 			return;
 
 		if(!*Result.m_pCommand)
 		{
-			if(pNextPart)
+			if(ParsedCommand.m_pNextPart)
 			{
-				pStr = pNextPart;
+				pStr = ParsedCommand.m_pNextPart;
 				continue;
 			}
 			return;
@@ -559,148 +547,11 @@ void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bo
 		else
 			pCommand = FindCommand(Result.m_pCommand, m_FlagMask);
 
-		if(pCommand)
-		{
-			if(ClientId == IConsole::CLIENT_ID_GAME && !(pCommand->m_Flags & CFGFLAG_GAME))
-			{
-				if(Stroke)
-				{
-					char aBuf[CMDLINE_LENGTH + 64];
-					str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a map.", Result.m_pCommand);
-					Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-				}
-			}
-			else if(ClientId == IConsole::CLIENT_ID_NO_GAME && pCommand->m_Flags & CFGFLAG_GAME)
-			{
-				if(Stroke)
-				{
-					char aBuf[CMDLINE_LENGTH + 64];
-					str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a non-map config file.", Result.m_pCommand);
-					Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-					str_format(aBuf, sizeof(aBuf), "Hint: Put the command in '%s.cfg' instead of '%s.map.cfg' ", g_Config.m_SvMap, g_Config.m_SvMap);
-					Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-				}
-			}
-			else if(CanUseCommand(Result.m_ClientId, pCommand))
-			{
-				int IsStrokeCommand = 0;
-				if(Result.m_pCommand[0] == '+')
-				{
-					// insert the stroke direction token
-					Result.AddArgument(m_apStrokeStr[Stroke]);
-					IsStrokeCommand = 1;
-				}
-
-				if(Stroke || IsStrokeCommand)
-				{
-					if(int Error = ParseArgs(&Result, pCommand->m_pParams))
-					{
-						char aBuf[CMDLINE_LENGTH + 64];
-						if(Error == PARSEARGS_INVALID_INTEGER)
-							str_format(aBuf, sizeof(aBuf), "%s is not a valid integer.", Result.GetString(Result.NumArguments() - 1));
-						else if(Error == PARSEARGS_INVALID_COLOR)
-							str_format(aBuf, sizeof(aBuf), "%s is not a valid color.", Result.GetString(Result.NumArguments() - 1));
-						else if(Error == PARSEARGS_INVALID_FLOAT)
-							str_format(aBuf, sizeof(aBuf), "%s is not a valid decimal number.", Result.GetString(Result.NumArguments() - 1));
-						else
-							str_format(aBuf, sizeof(aBuf), "Invalid arguments. Usage: %s %s", pCommand->m_pName, pCommand->m_pParams);
-						Print(OUTPUT_LEVEL_STANDARD, "chatresp", aBuf);
-					}
-					else if((m_FlagMask & CFGFLAG_CLIENT) != 0 && !m_QmConfigWrites.ShouldExecute(Result.m_pCommand, Result.NumArguments() > 0, m_pFirstExec != nullptr))
-					{
-						// 新名称优先，只跳过当前旧键，后面的分号命令照常执行。
-						pStr = pNextPart;
-						continue;
-					}
-					else if(m_StoreCommands && pCommand->m_Flags & CFGFLAG_STORE)
-					{
-						m_vExecutionQueue.emplace_back(pCommand, Result);
-					}
-					else
-					{
-						if(pCommand->m_Flags & CMDFLAG_TEST && !g_Config.m_SvTestingCommands)
-						{
-							Print(OUTPUT_LEVEL_STANDARD, "console", "Test commands aren't allowed, enable them with 'sv_test_cmds 1' in your initial config.");
-							return;
-						}
-
-						if(m_pfnTeeHistorianCommandCallback && !(pCommand->m_Flags & CFGFLAG_NONTEEHISTORIC))
-						{
-							m_pfnTeeHistorianCommandCallback(ClientId, m_FlagMask, pCommand->m_pName, &Result, m_pTeeHistorianCommandUserdata);
-						}
-
-						// 官方 f586be3e0：victim 按槽位解析，只允许一个槽位展开成多个客户端
-						int FanOutSlot = -1;
-						std::vector<int> vFanOutIds;
-						for(unsigned Slot = 0; Slot < Result.m_vVictims.size(); Slot++)
-						{
-							const char *pSpecialVictim = Result.m_vVictims[Slot].m_aSpecialVictim;
-							if(!pSpecialVictim[0])
-								continue;
-							std::optional<std::vector<int>> Victims;
-							if(str_comp(pSpecialVictim, "me") == 0)
-							{
-								// 控制台等伪客户端没有自己的 id，不能解析成 me
-								if(ClientId >= 0)
-									Victims = std::vector<int>{ClientId};
-							}
-							else if(str_comp(pSpecialVictim, "all") == 0)
-							{
-								std::vector<int> vAllIds;
-								vAllIds.reserve(MAX_CLIENTS);
-								for(int i = 0; i < MAX_CLIENTS; i++)
-									vAllIds.push_back(i);
-								Victims = std::move(vAllIds);
-							}
-							if(!Victims.has_value())
-							{
-								log_error("console", "Invalid victim '%s'", pSpecialVictim);
-								return;
-							}
-							if(Victims->size() != 1 && FanOutSlot >= 0)
-							{
-								log_error("console", "Only one parameter may target multiple clients");
-								return;
-							}
-							if(Victims->size() == 1)
-								Result.SetVictim(Slot, Victims->front());
-							else
-							{
-								FanOutSlot = Slot;
-								vFanOutIds = std::move(Victims.value());
-							}
-						}
-
-						if(FanOutSlot < 0)
-						{
-							pCommand->m_pfnCallback(&Result, pCommand->m_pUserData);
-						}
-						else
-						{
-							for(const int VictimId : vFanOutIds)
-							{
-								Result.SetVictim(FanOutSlot, VictimId);
-								pCommand->m_pfnCallback(&Result, pCommand->m_pUserData);
-							}
-						}
-
-						if(pCommand->m_Flags & CMDFLAG_TEST)
-							m_Cheated = true;
-					}
-				}
-			}
-			else if(Stroke)
-			{
-				char aBuf[CMDLINE_LENGTH + 32];
-				str_format(aBuf, sizeof(aBuf), "Access for command %s denied.", Result.m_pCommand);
-				Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-			}
-		}
-		else if(Stroke)
+		if(!pCommand)
 		{
 			// Pass the original string to the unknown command callback instead of the parsed command, as the latter
 			// ends at the first whitespace, which breaks for unknown commands (filenames) containing spaces.
-			if(!m_pfnUnknownCommandCallback(pStr, m_pUnknownCommandUserdata))
+			if(Stroke && !m_pfnUnknownCommandCallback(pStr, m_pUnknownCommandUserdata))
 			{
 				char aBuf[CMDLINE_LENGTH + 32];
 				if(m_FlagMask & CFGFLAG_CHAT)
@@ -709,10 +560,148 @@ void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bo
 					str_format(aBuf, sizeof(aBuf), "No such command: %s.", Result.m_pCommand);
 				Print(OUTPUT_LEVEL_STANDARD, "chatresp", aBuf);
 			}
+			pStr = ParsedCommand.m_pNextPart;
+			continue;
+		}
+		if(!ExecuteCommand(Stroke, pCommand, &Result))
+			return;
+		pStr = ParsedCommand.m_pNextPart;
+	}
+}
+
+bool CConsole::ExecuteCommand(bool Stroke, CCommand *pCommand, CResult *pResult)
+{
+	if(pResult->m_ClientId == IConsole::CLIENT_ID_GAME && !(pCommand->m_Flags & CFGFLAG_GAME))
+	{
+		if(!Stroke)
+			return true;
+		char aBuf[CMDLINE_LENGTH + 64];
+		str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a map.", pResult->m_pCommand);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+	}
+	else if(pResult->m_ClientId == IConsole::CLIENT_ID_NO_GAME && pCommand->m_Flags & CFGFLAG_GAME)
+	{
+		if(!Stroke)
+			return true;
+		char aBuf[CMDLINE_LENGTH + 64];
+		str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a non-map config file.", pResult->m_pCommand);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+		str_format(aBuf, sizeof(aBuf), "Hint: Put the command in '%s.cfg' instead of '%s.map.cfg' ", g_Config.m_SvMap, g_Config.m_SvMap);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+	}
+	else if(CanUseCommand(pResult->m_ClientId, pCommand))
+	{
+		int IsStrokeCommand = 0;
+		if(pResult->m_pCommand[0] == '+')
+		{
+			// insert the stroke direction token
+			pResult->AddArgument(m_apStrokeStr[static_cast<int>(Stroke)]);
+			IsStrokeCommand = 1;
 		}
 
-		pStr = pNextPart;
+		if(!Stroke && !IsStrokeCommand)
+			return true;
+
+		if(int Error = ParseArgs(pResult, pCommand->m_pParams))
+		{
+			char aBuf[CMDLINE_LENGTH + 64];
+			if(Error == PARSEARGS_INVALID_INTEGER)
+				str_format(aBuf, sizeof(aBuf), "%s is not a valid integer.", pResult->GetString(pResult->NumArguments() - 1));
+			else if(Error == PARSEARGS_INVALID_COLOR)
+				str_format(aBuf, sizeof(aBuf), "%s is not a valid color.", pResult->GetString(pResult->NumArguments() - 1));
+			else if(Error == PARSEARGS_INVALID_FLOAT)
+				str_format(aBuf, sizeof(aBuf), "%s is not a valid decimal number.", pResult->GetString(pResult->NumArguments() - 1));
+			else
+				str_format(aBuf, sizeof(aBuf), "Invalid arguments. Usage: %s %s", pCommand->m_pName, pCommand->m_pParams);
+			Print(OUTPUT_LEVEL_STANDARD, "chatresp", aBuf);
+		}
+		else if((m_FlagMask & CFGFLAG_CLIENT) != 0 && !m_QmConfigWrites.ShouldExecute(pResult->m_pCommand, pResult->NumArguments() > 0, m_pFirstExec != nullptr))
+		{
+			// 新键优先，跳过旧键后继续执行本行后续命令。
+			return true;
+		}
+		else if(m_StoreCommands && pCommand->m_Flags & CFGFLAG_STORE)
+		{
+			m_vExecutionQueue.emplace_back(pCommand, *pResult);
+		}
+		else if(pCommand->m_Flags & CMDFLAG_TEST && !g_Config.m_SvTestingCommands)
+		{
+			Print(OUTPUT_LEVEL_STANDARD, "console", "Test commands aren't allowed, enable them with 'sv_test_cmds 1' in your initial config.");
+			return false;
+		}
+		else
+		{
+			if(m_pfnTeeHistorianCommandCallback && !(pCommand->m_Flags & CFGFLAG_NONTEEHISTORIC))
+			{
+				m_pfnTeeHistorianCommandCallback(pResult->m_ClientId, m_FlagMask, pCommand->m_pName, pResult, m_pTeeHistorianCommandUserdata);
+			}
+
+			// 官方 f586be3e0：victim 按槽位解析，只允许一个槽位展开成多个客户端
+			int FanOutSlot = -1;
+			std::vector<int> vFanOutIds;
+			for(unsigned Slot = 0; Slot < pResult->m_vVictims.size(); Slot++)
+			{
+				const char *pSpecialVictim = pResult->m_vVictims[Slot].m_aSpecialVictim;
+				if(!pSpecialVictim[0])
+					continue;
+				std::optional<std::vector<int>> Victims;
+				if(str_comp(pSpecialVictim, "me") == 0)
+				{
+					// 控制台等伪客户端没有自己的 id，不能解析成 me
+					if(pResult->m_ClientId >= 0)
+						Victims = std::vector<int>{pResult->m_ClientId};
+				}
+				else if(str_comp(pSpecialVictim, "all") == 0)
+				{
+					std::vector<int> vAllIds;
+					vAllIds.reserve(MAX_CLIENTS);
+					for(int i = 0; i < MAX_CLIENTS; i++)
+						vAllIds.push_back(i);
+					Victims = std::move(vAllIds);
+				}
+				if(!Victims.has_value())
+				{
+					log_error("console", "Invalid victim '%s'", pSpecialVictim);
+					return false;
+				}
+				if(Victims->size() != 1 && FanOutSlot >= 0)
+				{
+					log_error("console", "Only one parameter may target multiple clients");
+					return false;
+				}
+				if(Victims->size() == 1)
+					pResult->SetVictim(Slot, Victims->front());
+				else
+				{
+					FanOutSlot = Slot;
+					vFanOutIds = std::move(Victims.value());
+				}
+			}
+
+			if(FanOutSlot < 0)
+			{
+				pCommand->m_pfnCallback(pResult, pCommand->m_pUserData);
+			}
+			else
+			{
+				for(const int VictimId : vFanOutIds)
+				{
+					pResult->SetVictim(FanOutSlot, VictimId);
+					pCommand->m_pfnCallback(pResult, pCommand->m_pUserData);
+				}
+			}
+
+			if(pCommand->m_Flags & CMDFLAG_TEST)
+				m_Cheated = true;
+		}
 	}
+	else if(Stroke)
+	{
+		char aBuf[CMDLINE_LENGTH + 32];
+		str_format(aBuf, sizeof(aBuf), "Access for command %s denied.", pResult->m_pCommand);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+	}
+	return true;
 }
 
 bool CConsole::CanUseCommand(int ClientId, const IConsole::ICommandInfo *pCommand) const
@@ -762,8 +751,8 @@ CConsole::CCommand *CConsole::FindCommand(const char *pName, int FlagMask)
 
 void CConsole::ExecuteLine(const char *pStr, int ClientId, bool InterpretSemicolons)
 {
-	CConsole::ExecuteLineStroked(1, pStr, ClientId, InterpretSemicolons); // press it
-	CConsole::ExecuteLineStroked(0, pStr, ClientId, InterpretSemicolons); // then release it
+	ExecuteLineStroked(true, pStr, ClientId, InterpretSemicolons); // press it
+	ExecuteLineStroked(false, pStr, ClientId, InterpretSemicolons); // then release it
 }
 
 void CConsole::ExecuteLineFlag(const char *pStr, int FlagMask, int ClientId, bool InterpretSemicolons)
@@ -818,8 +807,8 @@ try
 			log_info("console", "executing '%s'", pFilename);
 			while(const char *pLine = LineReader.Get())
 			{
-				ExecuteLineStroked(1, pLine, ClientId, true, *pResultStorage);
-				ExecuteLineStroked(0, pLine, ClientId, true, *pResultStorage);
+				ExecuteLineStroked(true, pLine, ClientId, true, *pResultStorage);
+				ExecuteLineStroked(false, pLine, ClientId, true, *pResultStorage);
 			}
 			Success = true;
 		}

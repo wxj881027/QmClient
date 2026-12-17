@@ -36,6 +36,7 @@ public:
 	void OnInit() override;
 	void OnRender() override;
 	void OnMapLoad() override;
+	void OnStateChange(int NewState, int OldState) override;
 	bool AdvanceMapLoad(int MaxLayers = 2, CMapLoadTask::TClock::time_point Deadline = CMapLoadTask::TClock::time_point::max());
 	// 离线地图缓存逐出时，必须在图形接口仍存活期间释放图层 GPU 资源。
 	void UnloadMap();

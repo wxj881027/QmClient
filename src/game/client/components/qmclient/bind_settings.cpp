@@ -1645,10 +1645,8 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	CUIRect Inner = Inspector.m_Content;
 	const auto Policy = QmResolveScrollPolicy({EQmScrollProfile::SETTINGS_INNER, EQmScrollAxis::VERTICAL, Metrics.m_ListRowHeight}, Scale, 0.0f);
 	const auto Params = QmScrollRegionParamsFromPolicy(Policy);
-	vec2 Offset(0.0f, 0.0f);
-	Scroll.Begin(&Inner, &Offset, &Params);
+	Scroll.Begin(&Inner, &Params);
 	CUIRect Content = Inner;
-	Content.y += Offset.y;
 	const float StartY = Content.y;
 	if(Tab == 1)
 		RenderQmBindOverviewContent(Content, ReadOnly, &Metrics);

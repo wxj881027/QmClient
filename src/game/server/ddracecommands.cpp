@@ -645,7 +645,8 @@ void CGameContext::ConDrySave(IConsole::IResult *pResult, void *pUserData)
 	ESaveResult Result = SavedTeam.Save(pSelf, Team, true);
 	if(CSaveTeam::HandleSaveError(Result, pResult->m_ClientId, pSelf))
 		return;
-	const char *pSaveState = SavedTeam.GetString();
+	char aSaveState[MAX_SAVE_STRING_LENGTH];
+	const char *pSaveState = SavedTeam.GetString(aSaveState, sizeof(aSaveState));
 	if(!pSaveState)
 	{
 		pSelf->SendChatTarget(pResult->m_ClientId, "你的队伍太大，无法保存");

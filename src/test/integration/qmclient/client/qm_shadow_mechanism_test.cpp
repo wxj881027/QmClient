@@ -229,7 +229,7 @@ TEST(ShadowMechanism, ReplayWorldBuildsDoorGeometryWithoutWritingMapCollision)
 	F.Init();
 
 	auto pWorld = qm_map_mechanisms::BuildReplayWorld(&F.m_Collision);
-	auto *pDoor = dynamic_cast<CDoor *>(pWorld->FindFirst(CGameWorld::ENTTYPE_DOOR));
+	auto *pDoor = dynamic_cast<CDoor *>(CGameWorld::CEntityIterator(pWorld.get(), CGameWorld::ENTTYPE_DOOR).Next());
 	ASSERT_NE(pDoor, nullptr);
 	ASSERT_TRUE(pDoor->Active());
 	const vec2 Hub(80.0f, 80.0f);
@@ -270,7 +270,8 @@ TEST(ShadowMechanism, DoorSnapshotMatchingRespectsSide)
 
 	bool FoundUp = false;
 	bool FoundRight = false;
-	for(CEntity *pEnt = World.FindFirst(CGameWorld::ENTTYPE_DOOR); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator DoorIterator(&World, CGameWorld::ENTTYPE_DOOR);
+	while(CEntity *pEnt = DoorIterator.Next())
 	{
 		auto *pDoor = dynamic_cast<CDoor *>(pEnt);
 		ASSERT_NE(pDoor, nullptr);

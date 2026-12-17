@@ -87,7 +87,7 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 		return;
 	}
 
-	MaxLayers = maximum(MaxLayers, 1);
+	MaxLayers = std::max(MaxLayers, 1);
 	int LayersStart, LayersCount;
 	m_pLoadLayers->Map()->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersCount);
 	int ProcessedLayers = 0;
@@ -215,6 +215,10 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 						m_pFirstWorldTile = pRenderLayer.get();
 					m_LayerTask = pRenderLayer->Prepare();
 					m_pPreparingLayer = std::move(pRenderLayer);
+				}
+				else
+				{
+					log_debug("map_renderer", "Ignoring invalid group %d layer %d", m_LoadGroupId, m_LoadLayerId);
 				}
 			}
 		}

@@ -217,7 +217,8 @@ namespace
 	void CollectTrackedProjectiles(CGameWorld &World, int LocalClientId, int DummyClientId, std::vector<STrackedProjectile> &vOut)
 	{
 		vOut.clear();
-		for(auto *pProj = (CProjectile *)World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->TypeNext())
+		CGameWorld::CEntityIterator ProjectileIterator(&World, CGameWorld::ENTTYPE_PROJECTILE);
+		while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 		{
 			const CProjectileData Data = pProj->GetData();
 			if(!IsTrackedProjectile(Data, LocalClientId, DummyClientId))
@@ -593,25 +594,28 @@ bool CFastPractice::ForcePredictPractice() const
 
 void CFastPractice::PrunePracticeWorld(CGameWorld &World) const
 {
-	for(CCharacter *pChar = (CCharacter *)World.FindFirst(CGameWorld::ENTTYPE_CHARACTER), *pCharNext = nullptr; pChar; pChar = pCharNext)
+	CGameWorld::CEntityIterator CharacterIterator(&World, CGameWorld::ENTTYPE_CHARACTER);
+	CharacterIterator.AllowEntityRemoval();
+	while(CCharacter *pChar = static_cast<CCharacter *>(CharacterIterator.Next()))
 	{
-		pCharNext = (CCharacter *)pChar->TypeNext();
 		const int ClientId = pChar->GetCid();
 		if(ClientId != m_EnableLocalClientId && ClientId != m_EnableDummyClientId)
 			pChar->Destroy();
 	}
 
-	for(CProjectile *pProj = (CProjectile *)World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), *pProjNext = nullptr; pProj; pProj = pProjNext)
+	CGameWorld::CEntityIterator ProjectileIterator(&World, CGameWorld::ENTTYPE_PROJECTILE);
+	ProjectileIterator.AllowEntityRemoval();
+	while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 	{
-		pProjNext = (CProjectile *)pProj->TypeNext();
 		const int Owner = pProj->GetOwner();
 		if(Owner >= 0 && Owner != m_EnableLocalClientId && Owner != m_EnableDummyClientId)
 			pProj->Destroy();
 	}
 
-	for(CLaser *pLaser = (CLaser *)World.FindFirst(CGameWorld::ENTTYPE_LASER), *pLaserNext = nullptr; pLaser; pLaser = pLaserNext)
+	CGameWorld::CEntityIterator LaserIterator(&World, CGameWorld::ENTTYPE_LASER);
+	LaserIterator.AllowEntityRemoval();
+	while(CLaser *pLaser = static_cast<CLaser *>(LaserIterator.Next()))
 	{
-		pLaserNext = (CLaser *)pLaser->TypeNext();
 		const int Owner = pLaser->GetOwner();
 		if(Owner >= 0 && Owner != m_EnableLocalClientId && Owner != m_EnableDummyClientId)
 			pLaser->Destroy();
@@ -744,6 +748,7 @@ void CFastPractice::SyncPracticeWorldConfig()
 	m_PracticeBaseWorld.m_WorldConfig.m_PredictTiles = true;
 	m_PracticeBaseWorld.m_WorldConfig.m_PredictDDRace = true;
 	m_PracticeBaseWorld.m_WorldConfig.m_PredictTeleport = true;
+	m_PracticeBaseWorld.m_WorldConfig.m_PredictDeath = false;
 	m_PracticeBaseWorld.m_WorldConfig.m_AutoSwitchWeaponOnPickup = g_Config.m_ClAutoswitchWeapons != 0;
 	// 队伍号以服务器为准：/team 是服务器动作，分支若只在 fork 时取一次，
 	// 换队后门、激光和拖拉仍按旧队伍计算。这里只同步参与者本人，保留分支
@@ -769,13 +774,10 @@ void CFastPractice::ResetPracticeMapEntities(CGameWorld &World)
 	const int aTypes[] = {CGameWorld::ENTTYPE_PICKUP, CGameWorld::ENTTYPE_DOOR, CGameWorld::ENTTYPE_DRAGGER, CGameWorld::ENTTYPE_LIGHT, CGameWorld::ENTTYPE_PLASMA};
 	for(const int Type : aTypes)
 	{
-		CEntity *pEnt = World.FindFirst(Type);
-		while(pEnt)
-		{
-			CEntity *pNext = pEnt->TypeNext();
+		CGameWorld::CEntityIterator Iterator(&World, Type);
+		Iterator.AllowEntityRemoval();
+		while(CEntity *pEnt = Iterator.Next())
 			pEnt->Destroy();
-			pEnt = pNext;
-		}
 	}
 }
 
@@ -931,7 +933,8 @@ void CFastPractice::FirePracticeGun(CGameWorld &World, SPracticeGun &Gun, int Ti
 	bool aIsTarget[MAX_CLIENTS] = {};
 	std::fill(std::begin(aTargetIdInTeam), std::end(aTargetIdInTeam), -1);
 
-	for(CCharacter *pTarget = (CCharacter *)World.FindFirst(CGameWorld::ENTTYPE_CHARACTER); pTarget; pTarget = (CCharacter *)pTarget->TypeNext())
+	CGameWorld::CEntityIterator CharacterIterator(&World, CGameWorld::ENTTYPE_CHARACTER);
+	while(CCharacter *pTarget = static_cast<CCharacter *>(CharacterIterator.Next()))
 	{
 		const int TargetClientId = pTarget->GetCid();
 		if(TargetClientId < 0 || TargetClientId >= MAX_CLIENTS)
@@ -1858,7 +1861,8 @@ bool CFastPractice::RestartPracticeFromStart()
 	m_PracticeBaseWorld.AdoptCleanWorld(RestartedWorld);
 	// 重开只重置世界实体；队伍与 solo 是整段练习会话的分支配置，不随入口快照回退。
 	m_PracticeBaseWorld.m_Teams = BranchTeams;
-	for(CCharacter *pChar = (CCharacter *)m_PracticeBaseWorld.FindFirst(CGameWorld::ENTTYPE_CHARACTER); pChar; pChar = (CCharacter *)pChar->TypeNext())
+	CGameWorld::CEntityIterator CharacterIterator(&m_PracticeBaseWorld, CGameWorld::ENTTYPE_CHARACTER);
+	while(CCharacter *pChar = static_cast<CCharacter *>(CharacterIterator.Next()))
 		if(const int ClientId = pChar->GetCid(); ClientId >= 0 && ClientId < MAX_CLIENTS)
 			pChar->SetSolo(BranchTeams.GetSolo(ClientId));
 	// 入口快照可能仍包含已经断开的分身，或缺少刚接入的分身。重开后必须

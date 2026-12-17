@@ -282,7 +282,7 @@ void CInfoMessages::OnTeamKillMessage(const CNetMsg_Sv_KillMsgTeam *pMsg)
 	std::stable_sort(vStrongWeakSorted.begin(), vStrongWeakSorted.end(), [](auto &Left, auto &Right) { return Left.second > Right.second; });
 
 	CInfoMsg Kill = CreateInfoMsg(TYPE_KILL);
-	Kill.m_TeamSize = minimum<int>(vStrongWeakSorted.size(), MAX_KILLMSG_TEAM_MEMBERS);
+	Kill.m_TeamSize = std::min<int>(vStrongWeakSorted.size(), MAX_KILLMSG_TEAM_MEMBERS);
 
 	Kill.m_VictimDDTeam = pMsg->m_Team;
 	for(int i = 0; i < Kill.m_TeamSize; i++)
@@ -371,7 +371,7 @@ float CInfoMessages::MessageWidth(const CInfoMsg &InfoMsg) const
 		return WeaponCenter + KILLER_OFFSET + TEE_OFFSET + TEE_RADIUS + TextWidth(InfoMsg.m_KillerTextContainerIndex);
 	if(InfoMsg.m_Weapon >= 0 && m_SpriteQuadContainerIndex >= 0)
 		return WeaponCenter + WEAPON_HALF_SIZE;
-	return VictimWidth + maximum(0, InfoMsg.m_TeamSize - 1) * TEAM_TEE_STEP + TEE_RADIUS;
+	return VictimWidth + std::max(0, InfoMsg.m_TeamSize - 1) * TEAM_TEE_STEP + TEE_RADIUS;
 }
 
 void CInfoMessages::RenderKillMsg(const CInfoMsg &InfoMsg, float x, float y)
@@ -498,7 +498,7 @@ float CInfoMessages::StartY() const
 	const float ScreenHeight = Graphics()->ScreenHeight();
 	if(g_Config.m_ClShowPerf && ScreenHeight > 0.0f)
 	{
-		const CUIRect Panel = QmComputeMonitoringHudLayout(Graphics()->ScreenWidth(), ScreenHeight).m_PanelRect;
+		const CUIRect Panel = QmComputeMonitoringHudLayout(Graphics()->ScreenWidth(), ScreenHeight, g_Config.m_QmMonitoringHudContent).m_PanelRect;
 		Y += (Panel.y + Panel.h) * QmInfoMessages::HEIGHT / ScreenHeight;
 	}
 	if(g_Config.m_ClShowPacketLoss && Client()->State() != IClient::STATE_DEMOPLAYBACK)
@@ -553,7 +553,7 @@ void CInfoMessages::OnRender()
 			continue;
 		apVisible[NumVisible++] = &InfoMsg;
 		if(FrozenHud.w > 0.0f)
-			FeedWidth = maximum(FeedWidth, MessageWidth(InfoMsg));
+			FeedWidth = std::max(FeedWidth, MessageWidth(InfoMsg));
 	}
 
 	// 整列一起移动，避免长名字或后续消息单独绕开列表，打断原有行距。

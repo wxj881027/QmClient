@@ -217,7 +217,7 @@ vec2 CTouchControls::CTouchButton::ClampTouchPosition(vec2 TouchPosition) const
 	case EButtonShape::CIRCLE:
 	{
 		const vec2 Center = m_ScreenRect.Center();
-		const float MaxLength = minimum(m_ScreenRect.w, m_ScreenRect.h) / 2.0f;
+		const float MaxLength = std::min(m_ScreenRect.w, m_ScreenRect.h) / 2.0f;
 		const vec2 TouchDirection = TouchPosition - Center;
 		const float Length = length(TouchDirection);
 		if(Length > MaxLength)
@@ -239,7 +239,7 @@ bool CTouchControls::CTouchButton::IsInside(vec2 TouchPosition) const
 	case EButtonShape::RECT:
 		return m_ScreenRect.Inside(TouchPosition);
 	case EButtonShape::CIRCLE:
-		return distance(TouchPosition, m_ScreenRect.Center()) <= minimum(m_ScreenRect.w, m_ScreenRect.h) / 2.0f;
+		return distance(TouchPosition, m_ScreenRect.Center()) <= std::min(m_ScreenRect.w, m_ScreenRect.h) / 2.0f;
 	default:
 		dbg_assert_failed("Unhandled shape");
 	}
@@ -295,7 +295,7 @@ void CTouchControls::RenderButtonLabel(const CButtonLabel &Label, const CUIRect 
 	});
 	if(Width > 0.0f)
 	{
-		const float Size = minimum(FontSize, minimum(Rect.h, FontSize * Rect.w / Width));
+		const float Size = std::min(FontSize, std::min(Rect.h, FontSize * Rect.w / Width));
 		Width *= Size / FontSize;
 		float X = Rect.x;
 		if(Align & TEXTALIGN_CENTER)
@@ -353,11 +353,11 @@ void CTouchControls::CTouchButton::Render(std::optional<bool> Selected, std::opt
 	case EButtonShape::CIRCLE:
 	{
 		const vec2 Center = ScreenRect.Center();
-		const float Radius = minimum(ScreenRect.w, ScreenRect.h) / 2.0f;
+		const float Radius = std::min(ScreenRect.w, ScreenRect.h) / 2.0f;
 		m_pTouchControls->Graphics()->TextureClear();
 		m_pTouchControls->Graphics()->QuadsBegin();
 		m_pTouchControls->Graphics()->SetColor(ButtonColor);
-		m_pTouchControls->Graphics()->DrawCircle(Center.x, Center.y, Radius, maximum(round_truncate(Radius / 4.0f) & ~1, 32));
+		m_pTouchControls->Graphics()->DrawCircle(Center.x, Center.y, Radius, std::max(round_truncate(Radius / 4.0f) & ~1, 32));
 		m_pTouchControls->Graphics()->QuadsEnd();
 		break;
 	}
@@ -524,7 +524,7 @@ void CTouchControls::CEmoticonTouchButtonBehavior::OnDeactivate(bool ByFinger)
 {
 	if(!ByFinger)
 		return;
-	m_pTouchControls->Console()->ExecuteLineStroked(1, "+emote", IConsole::CLIENT_ID_UNSPECIFIED);
+	m_pTouchControls->Console()->ExecuteLineStroked(true, "+emote", IConsole::CLIENT_ID_UNSPECIFIED);
 }
 
 // Spectate button: keeps the spectate menu open, next touch in spectate menu will close it again.
@@ -537,7 +537,7 @@ void CTouchControls::CSpectateTouchButtonBehavior::OnDeactivate(bool ByFinger)
 {
 	if(!ByFinger)
 		return;
-	m_pTouchControls->Console()->ExecuteLineStroked(1, "+spectate", IConsole::CLIENT_ID_UNSPECIFIED);
+	m_pTouchControls->Console()->ExecuteLineStroked(true, "+spectate", IConsole::CLIENT_ID_UNSPECIFIED);
 }
 
 // Swap action button:
@@ -561,7 +561,7 @@ void CTouchControls::CSwapActionTouchButtonBehavior::OnActivate()
 	if(m_pTouchControls->m_JoystickPressCount != 0)
 	{
 		m_ActiveAction = m_pTouchControls->NextActiveAction(m_pTouchControls->m_ActionSelected);
-		m_pTouchControls->Console()->ExecuteLineStroked(1, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
+		m_pTouchControls->Console()->ExecuteLineStroked(true, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	else
 	{
@@ -573,7 +573,7 @@ void CTouchControls::CSwapActionTouchButtonBehavior::OnDeactivate(bool ByFinger)
 {
 	if(m_ActiveAction != NUM_ACTIONS)
 	{
-		m_pTouchControls->Console()->ExecuteLineStroked(0, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
+		m_pTouchControls->Console()->ExecuteLineStroked(false, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
 		m_ActiveAction = NUM_ACTIONS;
 	}
 }
@@ -591,12 +591,12 @@ CTouchControls::CButtonLabel CTouchControls::CUseActionTouchButtonBehavior::GetL
 void CTouchControls::CUseActionTouchButtonBehavior::OnActivate()
 {
 	m_ActiveAction = m_pTouchControls->m_ActionSelected;
-	m_pTouchControls->Console()->ExecuteLineStroked(1, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
+	m_pTouchControls->Console()->ExecuteLineStroked(true, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
 }
 
 void CTouchControls::CUseActionTouchButtonBehavior::OnDeactivate(bool ByFinger)
 {
-	m_pTouchControls->Console()->ExecuteLineStroked(0, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
+	m_pTouchControls->Console()->ExecuteLineStroked(false, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
 	m_ActiveAction = NUM_ACTIONS;
 }
 
@@ -616,7 +616,7 @@ void CTouchControls::CJoystickTouchButtonBehavior::OnActivate()
 	OnUpdate();
 	if(m_ActiveAction != ACTION_AIM)
 	{
-		m_pTouchControls->Console()->ExecuteLineStroked(1, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
+		m_pTouchControls->Console()->ExecuteLineStroked(true, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	m_pTouchControls->m_JoystickPressCount++;
 }
@@ -625,7 +625,7 @@ void CTouchControls::CJoystickTouchButtonBehavior::OnDeactivate(bool ByFinger)
 {
 	if(m_ActiveAction != ACTION_AIM)
 	{
-		m_pTouchControls->Console()->ExecuteLineStroked(0, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
+		m_pTouchControls->Console()->ExecuteLineStroked(false, ACTION_COMMANDS[m_ActiveAction], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	m_ActiveAction = NUM_ACTIONS;
 	m_pTouchControls->m_JoystickPressCount--;
@@ -708,13 +708,13 @@ void CTouchControls::CBindTouchButtonBehavior::OnActivate()
 	// 记下聊天按钮打开聊天的时间：同一根手指不能又被“再按一次关闭”的逻辑关掉。
 	if(IsChatToggleCommand(m_Command.c_str()))
 		m_pTouchControls->m_ChatToggleActivationTime = time_get_nanoseconds();
-	m_pTouchControls->Console()->ExecuteLineStroked(1, m_Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
+	m_pTouchControls->Console()->ExecuteLineStroked(true, m_Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
 	m_Repeating = false;
 }
 
 void CTouchControls::CBindTouchButtonBehavior::OnDeactivate(bool ByFinger)
 {
-	m_pTouchControls->Console()->ExecuteLineStroked(0, m_Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
+	m_pTouchControls->Console()->ExecuteLineStroked(false, m_Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
 }
 
 void CTouchControls::CBindTouchButtonBehavior::OnUpdate()
@@ -727,7 +727,7 @@ void CTouchControls::CBindTouchButtonBehavior::OnUpdate()
 		if(m_AccumulatedRepeatingTime >= BIND_REPEAT_RATE)
 		{
 			m_AccumulatedRepeatingTime -= BIND_REPEAT_RATE;
-			m_pTouchControls->Console()->ExecuteLineStroked(1, m_Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
+			m_pTouchControls->Console()->ExecuteLineStroked(true, m_Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
 		}
 	}
 	else if(Now - m_ActivationStartTime >= BIND_REPEAT_INITIAL_DELAY)
@@ -1160,7 +1160,7 @@ void CTouchControls::UpdateButtonsGame(const std::vector<IInput::CTouchFingerSta
 			m_aDirectTouchActionStates[Action].m_Active = false;
 			if(Action != ACTION_AIM)
 			{
-				Console()->ExecuteLineStroked(0, ACTION_COMMANDS[Action], IConsole::CLIENT_ID_UNSPECIFIED);
+				Console()->ExecuteLineStroked(false, ACTION_COMMANDS[Action], IConsole::CLIENT_ID_UNSPECIFIED);
 			}
 		}
 		else
@@ -1301,7 +1301,7 @@ void CTouchControls::UpdateButtonsGame(const std::vector<IInput::CTouchFingerSta
 	// Activate action after the mouse position is set.
 	if(ActivateAction != ACTION_AIM && ActivateAction != NUM_ACTIONS)
 	{
-		Console()->ExecuteLineStroked(1, ACTION_COMMANDS[ActivateAction], IConsole::CLIENT_ID_UNSPECIFIED);
+		Console()->ExecuteLineStroked(true, ACTION_COMMANDS[ActivateAction], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	// 绑定命令可能在处理这一批输入时重置触控，下一帧仍需要释放此后激活的按键。
 	m_GameTouchInputActive = true;
@@ -1320,7 +1320,7 @@ void CTouchControls::ResetButtons()
 	for(int Action = ACTION_AIM; Action < NUM_ACTIONS; ++Action)
 	{
 		if(std::exchange(m_aDirectTouchActionStates[Action].m_Active, false) && Action != ACTION_AIM)
-			Console()->ExecuteLineStroked(0, ACTION_COMMANDS[Action], IConsole::CLIENT_ID_UNSPECIFIED);
+			Console()->ExecuteLineStroked(false, ACTION_COMMANDS[Action], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 }
 
@@ -2268,11 +2268,11 @@ void CTouchControls::BuildPositionXY(std::vector<CUnitRect> vVisibleButtonRects,
 			New(m_vTree[Cur].x, Mid, Cur * 2 + 1);
 			if(Start <= Mid)
 			{
-				Add(Start, minimum<int>(Mid, End), Cur * 2 + 1);
+				Add(Start, std::min<int>(Mid, End), Cur * 2 + 1);
 			}
 			if(End >= Mid + 1)
 			{
-				Add(maximum<int>(Mid + 1, Start), End, Cur * 2 + 2);
+				Add(std::max<int>(Mid + 1, Start), End, Cur * 2 + 2);
 			}
 		}
 		void Delete(int Start, int End, unsigned Cur)
@@ -2286,11 +2286,11 @@ void CTouchControls::BuildPositionXY(std::vector<CUnitRect> vVisibleButtonRects,
 			int Mid = (m_vTree[Cur].x + m_vTree[Cur].y) / 2;
 			if(Start <= Mid)
 			{
-				Delete(Start, minimum<int>(Mid, End), Cur * 2 + 1);
+				Delete(Start, std::min<int>(Mid, End), Cur * 2 + 1);
 			}
 			if(End >= Mid + 1)
 			{
-				Delete(maximum<int>(Mid + 1, Start), End, Cur * 2 + 2);
+				Delete(std::max<int>(Mid + 1, Start), End, Cur * 2 + 2);
 			}
 		}
 		void InnerQuery(unsigned Start)

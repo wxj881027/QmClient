@@ -1,4 +1,4 @@
-#include <game/client/map_settings.h>
+#include <game/map_settings.h>
 
 #include <gtest/gtest.h>
 
@@ -24,7 +24,7 @@ TEST(MapSettings, NoCommandsForMissingOrEmptyData)
 	EXPECT_EQ(Commands, 0);
 }
 
-TEST(MapSettings, IgnoresUnterminatedTailAfterCompleteCommands)
+TEST(MapSettings, RejectsWholeBlockWithUnterminatedTail)
 {
 	const char aSettings[] = "complete\0partial";
 	std::vector<std::string_view> vCommands;
@@ -32,5 +32,11 @@ TEST(MapSettings, IgnoresUnterminatedTailAfterCompleteCommands)
 	ForEachMapSetting(aSettings, sizeof(aSettings) - 1, [&](const char *pCommand) {
 		vCommands.emplace_back(pCommand);
 	});
-	EXPECT_EQ(vCommands, (std::vector<std::string_view>{"complete"}));
+	EXPECT_TRUE(vCommands.empty());
+}
+
+TEST(MapSettings, InvalidUtf8RejectsWholeBlock)
+{
+	const char aSettings[] = "complete\0\xff";
+	ForEachMapSetting(aSettings, sizeof(aSettings), [](const char *) { FAIL(); });
 }

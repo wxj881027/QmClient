@@ -6379,3 +6379,16 @@ key = "Render the background layers of the current map to an image."
 context = "Editor"
 [message.translations]
 simplified_chinese = "将当前地图的背景图层渲染为图像。"
+
+[[message]]
+key = "Search groups and layers"
+context = "Editor"
+[message.translations]
+simplified_chinese = "搜索组和图层"
+
+
+[[message]]
+key = "Group %d"
+context = "Editor"
+[message.translations]
+simplified_chinese = "图层组 %d"

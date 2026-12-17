@@ -320,8 +320,8 @@ void CUiEffects::RenderScreenshotAnimation()
 	// （ImageLeft/ImageW 等）来自看图窗口的缩放/平移状态。
 	SRoundedImageParams Image;
 	Image.m_Texture = m_ScreenshotAnimation.m_Texture;
-	Image.m_UVScale = vec2(1.0f / maximum(ImageW, 0.0001f), 1.0f / maximum(ImageH, 0.0001f));
-	Image.m_UVOffset = vec2(-ImageLeft / maximum(ImageW, 0.0001f), -ImageTop / maximum(ImageH, 0.0001f));
+	Image.m_UVScale = vec2(1.0f / std::max(ImageW, 0.0001f), 1.0f / std::max(ImageH, 0.0001f));
+	Image.m_UVOffset = vec2(-ImageLeft / std::max(ImageW, 0.0001f), -ImageTop / std::max(ImageH, 0.0001f));
 	Image.m_Alpha = CardAlpha;
 	const bool RoundedPhoto = DrawRoundedImage(Ui(), CardRect, Image, BorderTint, CardRadius, 1.0f);
 	if(!RoundedPhoto)

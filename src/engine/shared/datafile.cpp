@@ -16,8 +16,10 @@
 
 #include <zlib.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <limits>
+#include <mutex>
 #include <new>
 #include <unordered_set>
 #include <utility>
@@ -132,6 +134,34 @@ public:
 	size_t m_MaxInputSize = std::numeric_limits<size_t>::max();
 };
 
+// 顺序扫描整文件计算 CRC32 与 SHA-256。成功时输出实际字节数；
+// 读取计数非法或seek失败时返回 false，输出不完整。
+bool ScanDatafileIdentity(CDataFileReader::IOperations &Operations, IOHANDLE File, unsigned &Crc, SHA256_DIGEST &Sha256, int64_t &Size)
+{
+	if(io_seek(File, 0, IOSEEK_START) != 0)
+		return false;
+	SHA256_CTX Sha256Ctxt;
+	sha256_init(&Sha256Ctxt);
+	unsigned ResultCrc = 0;
+	int64_t ResultSize = 0;
+	unsigned char aBuffer[64 * 1024];
+	while(true)
+	{
+		const unsigned Bytes = Operations.Read(File, aBuffer, sizeof(aBuffer));
+		if(Bytes > sizeof(aBuffer) || (int64_t)Bytes > std::numeric_limits<int>::max() - ResultSize)
+			return false;
+		if(Bytes == 0)
+			break;
+		ResultSize += Bytes;
+		ResultCrc = crc32(ResultCrc, aBuffer, Bytes);
+		sha256_update(&Sha256Ctxt, aBuffer, Bytes);
+	}
+	Sha256 = sha256_finish(&Sha256Ctxt);
+	Crc = ResultCrc;
+	Size = ResultSize;
+	return true;
+}
+
 class CDatafile
 {
 public:
@@ -140,6 +170,35 @@ public:
 	unsigned m_FileSize;
 	SHA256_DIGEST m_Sha256;
 	unsigned m_Crc;
+	// 文件身份延迟计算：Open 不扫描整文件，首次 Sha256()/Crc() 时在锁内
+	// 算好两者并缓存；失败保持未计算，下次请求可重试。独立堆分配的互斥量
+	// 随 Close 删除（CDatafile 本身用 malloc 裸分配，成员原地构造不可靠）。
+	std::mutex *m_pIdentityMutex = nullptr;
+	std::atomic<bool> m_IdentityComputed = false;
+
+	void EnsureIdentity()
+	{
+		if(m_IdentityComputed.load(std::memory_order_acquire))
+			return;
+		CDataFileReader::IOperations DefaultOperations;
+		auto &Operations = m_pOperations ? *m_pOperations : DefaultOperations;
+		const std::lock_guard<std::mutex> Lock(*m_pIdentityMutex);
+		if(m_IdentityComputed.load(std::memory_order_acquire))
+			return;
+		unsigned Crc = 0;
+		SHA256_DIGEST Sha256{};
+		int64_t Size = 0;
+		if(ScanDatafileIdentity(Operations, m_File, Crc, Sha256, Size) && Size == m_FileSize)
+		{
+			m_Crc = Crc;
+			m_Sha256 = Sha256;
+			m_IdentityComputed.store(true, std::memory_order_release);
+		}
+		else
+		{
+			log_error("datafile", "failed to calculate file identity");
+		}
+	}
 	CDatafileInfo m_Info;
 	CDatafileHeader m_Header;
 	int m_DataStartOffset;
@@ -432,6 +491,7 @@ public:
 			}
 			else
 			{
+				Check(Offset % sizeof(int) == 0, "item offset not integer aligned. index=%d offset=%d", Index, Offset);
 				Check(Offset > PrevItemOffset, "item offset not greater than previous. index=%d offset=%d previous=%d", Index, Offset, PrevItemOffset);
 			}
 			Check(Offset < m_Header.m_ItemSize, "item offset larger than total item size. index=%d offset=%d total=%d", Index, Offset, m_Header.m_ItemSize);
@@ -557,35 +617,15 @@ try
 		return false;
 	}
 
-	// determine size and hashes of the file and store them
-	int64_t FileSize = 0;
-	unsigned Crc = 0;
-	SHA256_DIGEST Sha256;
-	{
-		SHA256_CTX Sha256Ctxt;
-		sha256_init(&Sha256Ctxt);
-		unsigned char aBuffer[64 * 1024];
-		while(true)
-		{
-			const unsigned Bytes = Operations.Read(File, aBuffer, sizeof(aBuffer));
-			if(Bytes > sizeof(aBuffer) || (int64_t)Bytes > std::numeric_limits<int>::max() - FileSize)
-			{
-				log_error("datafile", "file grew beyond the supported size or read returned an invalid byte count");
-				return false;
-			}
-			if(Bytes == 0)
-				break;
-			FileSize += Bytes;
-			Crc = crc32(Crc, aBuffer, Bytes);
-			sha256_update(&Sha256Ctxt, aBuffer, Bytes);
-		}
-		Sha256 = sha256_finish(&Sha256Ctxt);
-		if(io_seek(File, 0, IOSEEK_START) != 0)
-		{
-			log_error("datafile", "could not seek to start after calculating hashes");
-			return false;
-		}
-	}
+	// 文件身份（CRC32/SHA-256）延迟到首次 Sha256()/Crc() 调用时计算：
+	// 内置标量 SHA-256 对 915 MB 文件的整文件扫描约需数秒，同步放在 Open 中
+	// 会卡住编辑器主线程，而绝大多数打开路径根本不需要立刻知道身份。
+	// 仅当报告长度与头部字段推导的总长不一致（Length 被篡改/文件在打开
+	// 期间变化）时，才扫描实际字节确定真实长度并顺带算好身份。
+	int64_t FileSize = ReportedSize;
+	unsigned IdentityCrc = 0;
+	SHA256_DIGEST IdentitySha256{};
+	bool IdentityReady = false;
 
 	// read header
 	CDatafileHeader Header;
@@ -646,6 +686,25 @@ try
 
 	if((int64_t)sizeof(Header) + Size + (int64_t)Header.m_DataSize != FileSize)
 	{
+		// 报告长度（含被篡改的测试注入长度）与头部推导不一致时，扫描实际字节
+		// 确定真实长度；头部自洽但报告错误的历史文件仍可打开，且身份顺带算好。
+		int64_t ActualSize = 0;
+		if(!ScanDatafileIdentity(Operations, File, IdentityCrc, IdentitySha256, ActualSize))
+		{
+			log_error("datafile", "file grew beyond the supported size or read returned an invalid byte count");
+			return false;
+		}
+		FileSize = ActualSize;
+		IdentityReady = true;
+		if(io_seek(File, (int64_t)sizeof(CDatafileHeader), IOSEEK_START) != 0)
+		{
+			log_error("datafile", "could not seek to metadata after calculating hashes");
+			return false;
+		}
+	}
+
+	if((int64_t)sizeof(Header) + Size + (int64_t)Header.m_DataSize != FileSize)
+	{
 		log_error("datafile", "invalid header data size or truncated file. data_size=%d file_size=%" PRId64, Header.m_DataSize, FileSize);
 		return false;
 	}
@@ -694,6 +753,7 @@ try
 		return false;
 	}
 
+	std::unique_ptr<std::mutex> pIdentityMutexOwner = std::make_unique<std::mutex>();
 	CDatafile *pTmpDataFile = static_cast<CDatafile *>(malloc(AllocSize));
 	std::unique_ptr<CDatafile, decltype(&free)> Candidate(pTmpDataFile, free);
 	if(pTmpDataFile == nullptr)
@@ -711,8 +771,10 @@ try
 	pTmpDataFile->m_pData = (char *)(pTmpDataFile->m_pDataSizes + Header.m_NumRawData);
 	pTmpDataFile->m_File = File;
 	pTmpDataFile->m_FileSize = FileSize;
-	pTmpDataFile->m_Sha256 = Sha256;
-	pTmpDataFile->m_Crc = Crc;
+	pTmpDataFile->m_Sha256 = IdentitySha256;
+	pTmpDataFile->m_Crc = IdentityCrc;
+	pTmpDataFile->m_pIdentityMutex = pIdentityMutexOwner.get();
+	new(&pTmpDataFile->m_IdentityComputed) std::atomic<bool>(IdentityReady);
 
 	// clear the data pointers and sizes
 	mem_zero(pTmpDataFile->m_ppDataPtrs, Header.m_NumRawData * sizeof(void *));
@@ -753,6 +815,7 @@ try
 
 	log_trace("datafile", "loading done. datafile='%s'", pFilename);
 	m_pDataFile = Candidate.release();
+	(void)pIdentityMutexOwner.release();
 	(void)FileOwner.release();
 
 	return true;
@@ -782,6 +845,8 @@ void CDataFileReader::Close()
 	}
 
 	io_close(m_pDataFile->m_File);
+	m_pDataFile->m_IdentityComputed.~atomic();
+	delete m_pDataFile->m_pIdentityMutex;
 	free(m_pDataFile);
 	m_pDataFile = nullptr;
 }
@@ -1061,6 +1126,7 @@ SHA256_DIGEST CDataFileReader::Sha256() const
 {
 	dbg_assert(m_pDataFile != nullptr, "File not open");
 
+	m_pDataFile->EnsureIdentity();
 	return m_pDataFile->m_Sha256;
 }
 
@@ -1068,6 +1134,7 @@ unsigned CDataFileReader::Crc() const
 {
 	dbg_assert(m_pDataFile != nullptr, "File not open");
 
+	m_pDataFile->EnsureIdentity();
 	return m_pDataFile->m_Crc;
 }
 

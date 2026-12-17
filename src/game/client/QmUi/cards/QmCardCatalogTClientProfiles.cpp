@@ -231,7 +231,7 @@ namespace
 		if(pGameClient == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
 			return;
 		CTeeRenderInfo TeeRenderInfo;
-		const float TeeSize = minimum(Rect.w, Rect.h) * TeeRatio;
+		const float TeeSize = std::min(Rect.w, Rect.h) * TeeRatio;
 		FillProfileTeeInfo(pGameClient, Profile, TeeSize, TeeRenderInfo);
 		const vec2 Position = Rect.Center() + vec2(0.0f, TeeSize * ui_token::tclient::profiles::TEE_OFFSET_RATIO);
 		const vec2 Direction = vec2(1.0f, 0.0f);
@@ -243,7 +243,7 @@ namespace
 	{
 		if(pGameClient == nullptr || CountryFlag == -2 || Slot.w <= 0.0f || Slot.h <= 0.0f)
 			return;
-		const float Width = minimum(Slot.w, LineHeight * ui_token::tclient::profiles::FLAG_WIDTH_RATIO);
+		const float Width = std::min(Slot.w, LineHeight * ui_token::tclient::profiles::FLAG_WIDTH_RATIO);
 		const float Height = Width / ui_token::tclient::profiles::FLAG_ASPECT_RATIO;
 		const CUIRect Flag{Slot.Center().x - Width * ui_token::tclient::HALF, Slot.Center().y - Height * ui_token::tclient::HALF, Width, Height};
 		const int CountryCode = g_Config.m_QmStreamerScoreboardDefaultFlags ? -1 : CountryFlag;
@@ -565,7 +565,7 @@ namespace
 			const int MotionLevel = g_Config.m_QmUiMotionLevel;
 			if(!pUi->RenderOnly())
 				pState->m_ColorReveal.Update(CustomColors, Ctx.m_FrameDt, MotionLevel);
-			const float Reveal = pState->m_ColorReveal.Visual(MotionLevel).m_Fade;
+			const float Reveal = pState->m_ColorReveal.Fade(MotionLevel);
 			const float ColorHeight = (Spacing + Metrics.m_ButtonHeight) * Reveal;
 			const CUIRect *pPopupRect = pUi->GetPopupMenuRect(&pState->m_PopupId);
 			const float ActualExtension = pPopupRect ? std::max(0.0f, pPopupRect->h - pState->m_BasePopupHeight) : ColorHeight;
@@ -644,7 +644,7 @@ namespace
 			Footer.HSplitTop(std::min(Footer.h, Metrics.m_ButtonHeight), &ColorsRow, &Footer);
 			const CUIRect ToggleRect = ui_widget::ResolveBooleanControlLayout(ColorsRow, true, BodySize).m_ControlRect;
 			CUIRect ColorsLabel = ColorsRow;
-			ColorsLabel.w = maximum(0.0f, ColorsRow.w - ToggleRect.w - ui_token::control::LabelControlGap(BodySize));
+			ColorsLabel.w = std::max(0.0f, ColorsRow.w - ToggleRect.w - ui_token::control::LabelControlGap(BodySize));
 			RenderPickerRowText(pUi, ColorsLabel, Localize("Use custom colors"), BodySize, ui_token::color::TEXT_SECONDARY);
 			if(ui_widget::Toggle(Ctx, &pState->m_CustomColors, &CustomColors, ToggleRect, Active) && Active)
 			{
@@ -984,7 +984,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		{
 			if(Cute)
 			{
-				const float TeeSize = minimum(Rect.w, Rect.h) * TeeRatio;
+				const float TeeSize = std::min(Rect.w, Rect.h) * TeeRatio;
 				CTeeRenderInfo TeeRenderInfo;
 				FillProfileTeeInfo(GameClient(), Profile, TeeSize, TeeRenderInfo);
 				const int ProfileEmote = Profile.Has(PROFILE_FIELD_EMOTE) ? std::clamp(Profile.m_Emote, 0, NUM_EMOTES - 1) : 0;
@@ -1135,8 +1135,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		str_copy(aTitle, Localize("Personal identities"), sizeof(aTitle));
 		TrimLocalizedTitleAlias(aTitle);
 		const char *pTitle = aTitle;
-		const float TitleMaxWidth = maximum(0.0f, TitleArea.w - (CountWidth + SeparatorWidth + ui_token::tclient::DOUBLE * HeaderGap));
-		const float TitleWidth = minimum(TextRender()->TextWidth(ProfileMetrics.m_HeadlineSize, pTitle), TitleMaxWidth);
+		const float TitleMaxWidth = std::max(0.0f, TitleArea.w - (CountWidth + SeparatorWidth + ui_token::tclient::DOUBLE * HeaderGap));
+		const float TitleWidth = std::min(TextRender()->TextWidth(ProfileMetrics.m_HeadlineSize, pTitle), TitleMaxWidth);
 		CUIRect Title{TitleArea.x, TitleArea.y, TitleWidth, TitleArea.h};
 		CUIRect Separator{Title.x + TitleWidth + HeaderGap, TitleArea.y, SeparatorWidth, TitleArea.h};
 		CUIRect Count{Separator.x + SeparatorWidth + HeaderGap, TitleArea.y, CountWidth, TitleArea.h};
@@ -1188,7 +1188,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 			ui_token::color::LIST_ITEM_SELECTED,
 			ui_token::color::LIST_ITEM_HOVER);
 		const float RowPitch = Layout.m_ProfileRowHeight + ui_token::list::ROW_SPACING;
-		const int VisibleRows = maximum(1, (int)std::lround((std::max(0.0f, Inner.h) + ui_token::list::ROW_SPACING) / RowPitch));
+		const int VisibleRows = std::max(1, (int)std::lround((std::max(0.0f, Inner.h) + ui_token::list::ROW_SPACING) / RowPitch));
 		ProfilesListBox.SetVisibleRowRange(1, VisibleRows);
 		CPerfTimer ListTimer;
 		ProfilesListBox.DoStart(RowPitch, (int)vProfiles.size(), Layout.m_GalleryColumns, 2, SelectedProfile, &Inner, false);

@@ -10,6 +10,7 @@
 #include <game/gamecore.h>
 #include <game/race_state.h>
 
+#include <bitset>
 #include <utility>
 
 enum
@@ -120,6 +121,7 @@ public:
 	void SetNinjaActivationDir(vec2 ActivationDir) { m_Core.m_Ninja.m_ActivationDir = ActivationDir; }
 	void SetNinjaActivationTick(int ActivationTick) { m_Core.m_Ninja.m_ActivationTick = ActivationTick; }
 	void SetNinjaCurrentMoveTime(int CurrentMoveTime) { m_Core.m_Ninja.m_CurrentMoveTime = CurrentMoveTime; }
+	bool m_PredictedDead = false;
 	int GetCid() { return m_Id; }
 	void SetInput(const CNetObj_PlayerInput *pNewInput)
 	{
@@ -150,6 +152,7 @@ public:
 	void ResetPrediction();
 	void SetTuneZone(int Zone);
 	int GetOverriddenTuneZone() const;
+	int CurrentTuneZone();
 	int GetPureTuneZone() const;
 
 	bool HammerHitDisabled() const { return m_Core.m_HammerHitDisabled; }
@@ -179,8 +182,7 @@ private:
 	void BindAntiPingInterferenceCallback();
 
 	// weapon info
-	int m_aHitObjects[MAX_CLIENTS];
-	int m_NumObjectsHit;
+	std::bitset<MAX_CLIENTS> m_NinjaHitClients;
 
 	int m_LastWeapon;
 	int m_QueuedWeapon;
@@ -217,6 +219,8 @@ private:
 
 	static bool IsSwitchActiveCb(unsigned char Number, void *pUser);
 	void HandleTiles(int Index);
+	bool m_PracticeMode = false;
+	void PredictDeath();
 	bool TryPredictTeleport(int MapIndex);
 	bool TryPredictCheckpointTeleport(bool ResetVelocity, bool ReleaseHookedPlayers);
 	void ApplyTeleport(vec2 Pos, bool ResetVelocity, bool ReleaseHookedPlayers, bool LoseWeapons);
@@ -225,7 +229,7 @@ private:
 	void DDRacePostCoreTick();
 	void HandleTuneLayer();
 
-	int m_StrongWeakId;
+	uint8_t m_StrongWeakId;
 
 	int m_LastWeaponSwitchTick;
 	int m_LastTuneZoneTick;

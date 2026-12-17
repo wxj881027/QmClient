@@ -187,7 +187,7 @@ namespace ui_widget
 			// 输入框图标的两档字号：带语义图标沿用 0.58×0.8 倍方框，纯字形图标用 0.65。
 			// 静止态、交叉淡化、形变帧条三条路径必须共用同一个值——字号不一致时，
 			// 同一帧里重复绘制的第二层会变成「大一圈的影子」。
-			const float IconFontSize = minimum(Rect.w, Rect.h) * (HasQmIcon ? INPUT_ICON_FONT_RATIO : 0.65f);
+			const float IconFontSize = std::min(Rect.w, Rect.h) * (HasQmIcon ? INPUT_ICON_FONT_RATIO : 0.65f);
 			const bool IsEyeMorphIcon = QmIcon == static_cast<int>(EQmIcon::EYE) || QmIcon == static_cast<int>(EQmIcon::EYE_OFF);
 			if(IsEyeMorphIcon && pAnimationId != nullptr && Ctx.m_pUi != nullptr && g_Config.m_QmUiMotionLevel > 0)
 			{
@@ -462,7 +462,7 @@ namespace ui_widget
 			{
 				const ColorRGBA Color = IconColor.WithMultipliedAlpha(ClearAlpha);
 				if(Morphing)
-					DrawIconSwap(Ctx, ClearRect, EQmIconSwapPair::CLEAR_UNDO, minimum(ClearRect.w, ClearRect.h) * INPUT_ICON_FONT_RATIO, Progress, Color);
+					DrawIconSwap(Ctx, ClearRect, EQmIconSwapPair::CLEAR_UNDO, std::min(ClearRect.w, ClearRect.h) * INPUT_ICON_FONT_RATIO, Progress, Color);
 				else
 					DrawInputFieldIcon(Ctx, ClearRect, UndoClear ? FontIcons::FONT_ICON_UNDO : FontIcons::FONT_ICON_XMARK, Color, static_cast<int>(UndoClear ? EQmIcon::UNDO : EQmIcon::CLOSE));
 			}
@@ -693,8 +693,9 @@ namespace ui_widget
 		}
 
 		const bool HasSuffix = Options.m_pSuffix != nullptr && Options.m_pSuffix[0] != '\0';
-		const float SuffixWidth = HasSuffix ? std::max(18.0f, Options.m_TrailingWidth) : 0.0f;
-		const float ValueWidth = ResolveSettingsControlWidth(MultiLine ? ValueRect.w : Controls.w, ResolveSettingsContentMetrics(Rect.w), ESettingsControlWidth::NUMBER, SuffixWidth);
+		// 数值列宽由公共 NUMBER 规则决定，不含当前行单位信息：同卡内有单位与无单位的
+		// 数值行共享同一宽度，滑条右端和数值框左缘才能纵向对齐。
+		const float ValueWidth = ResolveSettingsControlWidth(MultiLine ? ValueRect.w : Controls.w, ResolveSettingsContentMetrics(Rect.w), ESettingsControlWidth::NUMBER);
 		const bool HasSlider = MultiLine || Controls.w > ValueWidth + 42.0f;
 		if(!MultiLine && HasSlider)
 			Controls.VSplitRight(ValueWidth, &ScrollBar, &InputField);

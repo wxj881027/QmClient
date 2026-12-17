@@ -869,6 +869,38 @@ namespace ui_token::settings
 	constexpr float ActionGap(const float LineSpacing) { return LineSpacing * 4.0f; }
 } // namespace ui_token::settings
 
+// 资源贴图页：卡片正文悬浮工具按钮、底部分类排序栏与大图预览共用度量。
+// 图标按钮与地图预览工具同档（18 盒 / 10 图形），不占布局、只在悬浮时给轻反馈。
+namespace ui_token::assets_card
+{
+	inline constexpr float ACTION_BUTTON_SIZE = 18.0f;
+	inline constexpr float ACTION_ICON_SIZE = 10.0f;
+	inline constexpr float ACTION_INSET = spacing::SM;
+	inline constexpr float ACTION_GAP = spacing::XS;
+	// 悬浮动作按钮压在贴图上：常态保留深色哑光底保证亮贴图上的图标可读，
+	// 悬浮/按下反馈由公共图标按钮（ui_widget::DoIconButton）统一叠加。
+	inline constexpr ColorRGBA ACTION_SURFACE{0.04f, 0.05f, 0.07f, 0.68f};
+
+	// 底部搜索 / 排序 / 按钮只能单行：搜索框让出空间但不低于最小宽度；
+	// 排序下拉给紧凑宽度，把空间优先留给搜索框。
+	inline constexpr float FOOTER_CONTROL_GAP = spacing::SM;
+	inline constexpr float FOOTER_CONTROL_INSET_Y = 5.0f;
+	inline constexpr float FOOTER_SEARCH_MIN_WIDTH = 140.0f;
+	inline constexpr float FOOTER_SEARCH_MAX_WIDTH = 300.0f;
+	inline constexpr float FOOTER_SORT_FIELD_PADDING = 34.0f;
+	inline constexpr float FOOTER_SORT_FIELD_MIN_WIDTH = 96.0f;
+	inline constexpr float FOOTER_SORT_FIELD_MAX_WIDTH = 148.0f;
+	inline constexpr float FOOTER_SORT_DIRECTION_WIDTH = 25.0f;
+
+	// 大图预览浮层：遮罩、圆角描边、关闭按钮与底部信息条。
+	inline constexpr float PREVIEW_BACKDROP_ALPHA = 0.68f;
+	inline constexpr float PREVIEW_BORDER_ALPHA = 0.18f;
+	inline constexpr float PREVIEW_CLOSE_SIZE = 28.0f;
+	inline constexpr float PREVIEW_INFO_HEIGHT = 50.0f;
+	inline constexpr float PREVIEW_INFO_MIN_WIDTH = 280.0f;
+	inline constexpr float PREVIEW_INFO_RISE = 8.0f;
+} // namespace ui_token::assets_card
+
 namespace ui_token::toast
 {
 	inline constexpr float HEIGHT = 36.0f;
@@ -2437,6 +2469,9 @@ namespace ui_token::motion
 	inline constexpr SUiAnimTransition PAGE_SLIDE{.m_DurationSec = 0.22f, .m_Easing = EEasing::EASE_OUT_QUART, .m_Clock = EUiAnimClock::LOGIC};
 	// 页签内容切换：只淡入内容区，不位移整页。
 	inline constexpr SUiAnimTransition TAB_SWITCH{.m_DurationSec = 0.16f, .m_Easing = EEasing::EASE_OUT_QUART, .m_Clock = EUiAnimClock::LOGIC};
+	// 内容离场：加速离开（ease-in 二次曲线），与入场的缓出互补；
+	// 同属逻辑步，和下一次 TAB_SWITCH 入场衔接不跳拍。
+	inline constexpr SUiAnimTransition EXIT{.m_DurationSec = 0.14f, .m_Easing = EEasing::EASE_IN, .m_Clock = EUiAnimClock::LOGIC};
 	// 导航滑块出现／消失：比普通悬停反馈长一档，配合由小到大的缩放才读得出「长出来」，
 	// 0.12 秒的纯淡入在整页切换的同一帧里几乎看不见。
 	inline constexpr SUiAnimTransition NAVIGATION_APPEAR{.m_DurationSec = 0.26f, .m_Easing = EEasing::EASE_OUT_QUART};
@@ -2541,11 +2576,10 @@ namespace ui_token::motion
 	// 4. 保留 Tooltip 的旧补间预设，跨锚点移动使用 TOOLTIP_MOVE_SPRING。
 	inline constexpr SUiAnimTransition TOOLTIP_MOVE{.m_DurationSec = 0.16f, .m_Easing = EEasing::EASE_OUT_QUART};
 
-	// 5. 列表逐行入场（wordRise 家族）：淡入与上浮同长、行间 cascading 铺满可视列。
-	// 曲线语义：淡入 = smoothstep（EASE_IN_OUT）；上浮 = 临界阻尼闭式解
-	// （QmCriticallyDampedRise），token 只承载时长与距离。求值器保持无状态
-	// 流逝时间模型——虚拟化交错行若用每行引擎轨道会随滚动无限增删键；
-	// 动效分级（Reduced：0.10s / 4px / 无错开）按分级规约在求值器内分支。
+	// 5. 列表同步入场：整列共用一条淡入轨道，不逐行错开、不位移。
+	// 逐行波浪（14ms 行距 + 上浮）会让长列表底部迟到且刷新/筛选后反复重播显得拖沓，
+	// 通用列表统一收敛为同步淡入（见 QmListEntryFade），方向感由页面/TAB 横滑承担。
+	// 求值器保持无状态流逝时间模型——虚拟化行随滚动进出视口不单独计时。
 	// 交互控件驱动的显隐（折叠区展开、开关多出来的参数行）不能沿用列表入场的
 	// smoothstep：那条曲线前后都慢，前两帧几乎不动，读作「点了没反应」。这里用
 	// 更短时长 + ease-out（起步立刻见效、收尾平滑），手感才跟手。
@@ -2554,27 +2588,13 @@ namespace ui_token::motion
 	// 同上，动效等级为「减弱」时用的一档。
 	inline constexpr float INTERACTIVE_REVEAL_SEC_REDUCED = 0.09f;
 
-	// 列表行淡入：smoothstep，前后都慢，适合「整列一起出现」。
-	inline constexpr SUiAnimTransition LIST_ENTRY_FADE{.m_DurationSec = 0.20f, .m_Easing = EEasing::EASE_IN_OUT};
-	// 列表行淡入（减弱动效档）。
-	inline constexpr SUiAnimTransition LIST_ENTRY_FADE_REDUCED{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_IN_OUT};
-	// 列表行上浮时长：与淡入等长，两个量一起做才是「升起」而不是「跳出来」。
-	inline constexpr float LIST_ENTRY_RISE_SEC = 0.20f;
-	// 上浮时长（减弱动效档）。
-	inline constexpr float LIST_ENTRY_RISE_SEC_REDUCED = 0.10f;
-	// 上浮距离：行从下方多少像素归位；越大越像「飞入」，越容易读成慢。
-	inline constexpr float LIST_ENTRY_RISE_DISTANCE = 8.0f;
-	// 上浮距离（减弱动效档）。
-	inline constexpr float LIST_ENTRY_RISE_DISTANCE_REDUCED = 4.0f;
-	// 相邻行的启动错开步长：让整列读起来是「依次」而不是「一起」。
-	inline constexpr float LIST_ENTRY_STAGGER_STEP_SEC = 0.014f;
-	// 错开生效的最大行数：超过之后一起启动，避免长列表末尾等太久。
-	inline constexpr int LIST_ENTRY_STAGGER_MAX_ROWS = 28;
-
-	// 同步淡入只调透明度，起步时内容已经可读。两档时长由调用方直接选择。
-	inline constexpr float LIST_ENTRY_SYNCHRONIZED_INITIAL_ALPHA = 0.76f;
-	inline constexpr SUiAnimTransition LIST_ENTRY_SYNCHRONIZED_FADE{.m_DurationSec = 0.12f, .m_Easing = EEasing::EASE_OUT, .m_RespectMotionLevel = false};
-	inline constexpr SUiAnimTransition LIST_ENTRY_SYNCHRONIZED_FADE_REDUCED{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_OUT, .m_RespectMotionLevel = false};
+	// 列表整列淡入：ease-out 起步立刻见效、收尾平滑，「整列一起出现」。
+	inline constexpr SUiAnimTransition LIST_ENTRY_FADE{.m_DurationSec = 0.20f, .m_Easing = EEasing::EASE_OUT};
+	// 列表整列淡入（减弱动效档）。
+	inline constexpr SUiAnimTransition LIST_ENTRY_FADE_REDUCED{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_OUT};
+	// 资源卡片预览贴图就绪后的淡入（smoothstep）：与文字淡入同为「内容就绪才出场」。
+	inline constexpr SUiAnimTransition ASSETS_CARD_APPEAR_FADE{.m_DurationSec = 0.25f, .m_Easing = EEasing::EASE_IN_OUT};
+	inline constexpr SUiAnimTransition ASSETS_CARD_APPEAR_FADE_REDUCED{.m_DurationSec = 0.15f, .m_Easing = EEasing::EASE_IN_OUT};
 
 	// 输入光标闪烁：所有输入框共用同一条周期与占空比。相位只由绝对时间推导，
 	// 组件不保存跨帧起点，所以并排的两个输入框不会各闪各的。

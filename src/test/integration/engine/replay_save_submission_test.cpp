@@ -37,6 +37,7 @@ namespace
 		bool IsRecording() const override { return m_Recorder.IsRecording(); }
 		bool HasWriteError() const override { return m_Failure == EFailure::WRITE_ERROR || m_Recorder.HasWriteError(); }
 		int Length() const override { return m_Recorder.Length(); }
+		bool FlushForPlayback() override { return m_Recorder.FlushForPlayback(); }
 		const char *CurrentFilename() const override { return m_Recorder.CurrentFilename(); }
 		int Stop(EStopMode Mode, const char *pTarget = "") override
 		{

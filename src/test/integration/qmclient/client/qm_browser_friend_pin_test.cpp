@@ -25,7 +25,7 @@ namespace
 			for(auto &Client : m_Info.m_vClients)
 			{
 				Client.m_FriendState = Friends.GetFriendState(Client.m_aName, Client.m_aClan);
-				m_Info.m_FriendState = maximum(m_Info.m_FriendState, Client.m_FriendState);
+				m_Info.m_FriendState = std::max(m_Info.m_FriendState, Client.m_FriendState);
 			}
 			++m_Revision;
 		}

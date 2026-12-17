@@ -24,12 +24,12 @@ void CTranslateSettingsPopup::Open(CUi *pUi, vec2 BottomRight, CGameClient *pGam
 	m_pUi = pUi;
 	m_pGameClient = pGameClient;
 	const ui_widget::SSecondaryPanelMetrics Metrics = ui_widget::ResolveSecondaryPanelMetrics(pUi->Screen()->w);
-	const float Width = minimum(240.0f, pUi->Screen()->w);
+	const float Width = std::min(240.0f, pUi->Screen()->w);
 	// 保留提示行，切换后端时出现的配置提示不改变弹层尺寸。
-	const float Height = minimum(Metrics.ContentHeight(2, 3, 1) + CUi::PopupMenuContentInset(), pUi->Screen()->h);
+	const float Height = std::min(Metrics.ContentHeight(2, 3, 1) + CUi::PopupMenuContentInset(), pUi->Screen()->h);
 	const SPopupMenuProperties Props = ui_widget::SecondaryPanelProperties();
-	const float X = std::clamp(BottomRight.x - Width, 0.0f, maximum(0.0f, pUi->Screen()->w - Width));
-	const float Y = std::clamp(BottomRight.y - Height, 0.0f, maximum(0.0f, pUi->Screen()->h - Height));
+	const float X = std::clamp(BottomRight.x - Width, 0.0f, std::max(0.0f, pUi->Screen()->w - Width));
+	const float Y = std::clamp(BottomRight.y - Height, 0.0f, std::max(0.0f, pUi->Screen()->h - Height));
 	pUi->DoPopupMenu(this, X, Y, Width, Height, this, Render, Props);
 }
 

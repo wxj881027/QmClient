@@ -17,7 +17,7 @@ namespace
 
 	int FireDelay()
 	{
-		return maximum(1, SERVER_TICK_SPEED / PLASMA_PER_SECOND);
+		return std::max(1, SERVER_TICK_SPEED / PLASMA_PER_SECOND);
 	}
 
 	bool SwitchActive(const std::vector<SSwitchers> &vSwitchers, int Number, int Team)
@@ -127,7 +127,7 @@ namespace qm_shadow_gun
 			++i;
 		}
 
-		const int MoveInterval = maximum(1, (int)((float)SERVER_TICK_SPEED * 0.15f));
+		const int MoveInterval = std::max(1, (int)((float)SERVER_TICK_SPEED * 0.15f));
 		if(Tick % MoveInterval == 0)
 		{
 			for(SGun &Gun : vGuns)

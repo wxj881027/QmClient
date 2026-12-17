@@ -42,6 +42,7 @@ CCharacter::CCharacter(CGameWorld *pWorld, CNetObj_PlayerInput LastInput) :
 
 	m_LatestPrevPrevInput = m_LatestPrevInput = m_LatestInput = m_PrevInput = m_SavedInput = m_Input;
 
+	m_TimeCpBroadcastEndTick = 0;
 	m_LastTimeCp = -1;
 	m_LastTimeCpBroadcasted = -1;
 	for(float &CurrentTimeCp : m_aCurrentTimeCp)
@@ -364,14 +365,8 @@ void CCharacter::HandleNinja()
 				if(Teams()->m_Core.GetSolo(ClientId))
 					continue;
 
-				// make sure we haven't Hit this object before
-				bool AlreadyHit = false;
-				for(int j = 0; j < m_NumObjectsHit; j++)
-				{
-					if(m_aHitObjects[j] == ClientId)
-						AlreadyHit = true;
-				}
-				if(AlreadyHit)
+				// Make sure we haven't hit this object during this ninja activation before.
+				if(m_NinjaHitClients.test(ClientId))
 					continue;
 
 				// check so we are sufficiently close
@@ -381,8 +376,7 @@ void CCharacter::HandleNinja()
 				// Hit a player, give them damage and stuffs...
 				GameServer()->CreateSound(pChr->m_Pos, SOUND_NINJA_HIT, TeamMask());
 				// set their velocity to fast upward (for now)
-				dbg_assert(m_NumObjectsHit < MAX_CLIENTS, "m_aHitObjects overflow");
-				m_aHitObjects[m_NumObjectsHit++] = ClientId;
+				m_NinjaHitClients.set(ClientId);
 
 				pChr->TakeDamage(vec2(0, -10.0f), g_pData->m_Weapons.m_Ninja.m_pBase->m_Damage, m_pPlayer->GetCid(), WEAPON_NINJA);
 			}
@@ -631,8 +625,8 @@ void CCharacter::FireWeapon()
 
 	case WEAPON_NINJA:
 	{
-		// reset Hit objects
-		m_NumObjectsHit = 0;
+		// Reset hit objects for this ninja activation.
+		m_NinjaHitClients.reset();
 
 		m_Core.m_Ninja.m_ActivationDir = Direction;
 		m_Core.m_Ninja.m_CurrentMoveTime = g_pData->m_Weapons.m_Ninja.m_Movetime * Server()->TickSpeed() / 1000;
@@ -1194,7 +1188,7 @@ void CCharacter::SnapCharacter(int SnappingClient, int MapId)
 
 		// m_HookTick can be negative when using the hook_duration tune, which 0.7 clients
 		// will consider invalid. https://github.com/ddnet/ddnet/issues/3915
-		Character.m_HookTick = maximum(0, Character.m_HookTick);
+		Character.m_HookTick = std::max(0, Character.m_HookTick);
 
 		Character.m_Tick = Tick;
 		Character.m_Emote = Emote;
@@ -1586,8 +1580,8 @@ void CCharacter::HandleSkippableTiles(int Index)
 			constexpr float MaxSpeedScale = 5.0f;
 			if(MaxSpeed == 0)
 			{
-				float MaxRampSpeed = GetTuning(m_TuneZone)->m_VelrampRange / (50 * log(maximum((float)GetTuning(m_TuneZone)->m_VelrampCurvature, 1.01f)));
-				MaxSpeed = maximum(MaxRampSpeed, GetTuning(m_TuneZone)->m_VelrampStart / 50) * MaxSpeedScale;
+				float MaxRampSpeed = GetTuning(m_TuneZone)->m_VelrampRange / (50 * log(std::max((float)GetTuning(m_TuneZone)->m_VelrampCurvature, 1.01f)));
+				MaxSpeed = std::max(MaxRampSpeed, GetTuning(m_TuneZone)->m_VelrampStart / 50) * MaxSpeedScale;
 			}
 
 			// (signed) length of projection

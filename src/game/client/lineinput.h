@@ -52,8 +52,8 @@ namespace qm_ime_overlay
 		if(CandidateCount <= 0)
 			return Viewport;
 
-		Viewport.m_Count = minimum(CandidateCount, FIXED_CANDIDATE_VIEWPORT_SIZE);
-		const int MaxStart = maximum(0, CandidateCount - Viewport.m_Count);
+		Viewport.m_Count = std::min(CandidateCount, FIXED_CANDIDATE_VIEWPORT_SIZE);
+		const int MaxStart = std::max(0, CandidateCount - Viewport.m_Count);
 		const int Selected = NormalizeSelectedCandidateIndex(SelectedIndex, CandidateCount);
 		int Start = std::clamp(PreviousStart, 0, MaxStart);
 		if(Selected < Start)

@@ -33,6 +33,7 @@
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmWikiDocs.h>
+#include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiDiscreteSlider.h>
 #include <game/client/QmUi/UiForms.h>
@@ -74,6 +75,8 @@ namespace
 	};
 	EDemoConfirm gs_DemoConfirmAction = EDemoConfirm::NONE;
 	CUi::SConfirmPopupContext gs_DemoConfirm;
+	std::string gs_PendingDemoPath;
+	int gs_PendingDemoStorage = IStorage::TYPE_ALL;
 
 	// 需要读原因的错误统一走居中 Alert（不用 Toast：一行放不下、用户要读）。
 	void ShowDemoError(CUi *pUi, const char *pMessage)
@@ -284,11 +287,12 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
 	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-	constexpr float LabelFontSize = ui_token::font::BODY;
-	constexpr float SegmentFontSize = ui_token::font::SMALL;
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	const float LabelFontSize = pExportOptions ? Metrics.m_BodySize : ui_token::font::BODY;
+	const float SegmentFontSize = pExportOptions ? Metrics.m_SmallSize : ui_token::font::SMALL;
 	CUIRect Row;
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Ui()->DoLabel(&Row, Localize("Demo display"), ui_token::font::HEADLINE, TEXTALIGN_ML);
+	Ui()->DoLabel(&Row, Localize("Demo display"), pExportOptions ? Metrics.m_HeadlineSize : ui_token::font::HEADLINE, TEXTALIGN_ML);
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
 
 	// 三组段选使用胶囊滑块：整排是一条深色轨道，选中项由滑动胶囊指示。
@@ -370,7 +374,7 @@ IDemoPlayer *CMenus::PlaybackPlayer() const
 
 bool CMenus::PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting) const
 {
-	return !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
+	return !Client()->PoseSessionActive() && !GameClient()->m_PieMenu.IsActive() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
 	       (IgnoreKeyboardShortcutSetting || g_Config.m_ClDemoKeyboardShortcuts) && CLineInput::GetActiveInput() == nullptr &&
 	       !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) &&
 	       !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
@@ -541,11 +545,10 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const IDemoPlayer::CInfo *pInfo = PlaybackPlayer()->BaseInfo();
 	// 回放控制卡的强调色跟随 qm_ui_accent_color；不能再用写死的蓝色。
 	const ColorRGBA ReplayAccent = Ui()->QmControlTheme().m_Accent;
-	if(!OnlineReplay)
-		SyncDemoClips();
-	const bool ShowCutControls = !OnlineReplay && !m_DemoWorkbench.m_Source.empty();
+	SyncDemoClips();
+	const bool ShowCutControls = !m_DemoWorkbench.m_Source.empty();
 	const int CurrentTick = pInfo->m_CurrentTick - pInfo->m_FirstTick;
-	const int TotalTicks = maximum(1, pInfo->m_LastTick - pInfo->m_FirstTick);
+	const int TotalTicks = std::max(1, pInfo->m_LastTick - pInfo->m_FirstTick);
 
 	// When rendering a demo and starting paused, render the pause indicator permanently.
 #if defined(CONF_VIDEORECORDER)
@@ -555,6 +558,28 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const bool VideoRendering = false;
 	bool InitialVideoPause = false;
 #endif
+
+	if(!VideoRendering && m_Popup == POPUP_NONE && (!ControlsActive || !ShowCutControls || !m_DemoWorkbench.m_Expanded))
+	{
+		char aHint[512];
+		if(OnlineReplay)
+			str_format(aHint, sizeof(aHint), "%s  ·  R %s  ·  Esc %s", Localize("Replay"), (ControlsActive ? Localize("Hide HUD") : Localize("Show HUD")), Localize("Ingame Menu", "Predefined touch button behaviors"));
+		else
+			str_format(aHint, sizeof(aHint), "%s  ·  Esc %s", Localize("Replay"), (ControlsActive ? Localize("Hide HUD") : Localize("Show HUD")));
+		if(g_Config.m_ClDemoKeyboardShortcuts)
+		{
+			str_append(aHint, "  ·  Space ");
+			str_append(aHint, Localize("Play/Pause"));
+		}
+		constexpr float Padding = ui_token::spacing::SM;
+		constexpr float FontSize = ui_token::font::SMALL;
+		CUIRect Hint{MainView.x + Padding, MainView.y + Padding,
+			std::clamp(TextRender()->TextWidth(FontSize, aHint) + 2.0f * Padding, 0.0f, std::max(0.0f, MainView.w - 2.0f * Padding)),
+			FontSize + 2.0f * ui_token::spacing::XS};
+		Hint.Draw(ui_token::replay::POPUP_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+		Hint.VMargin(Padding, &Hint);
+		Ui()->DoLabel(&Hint, aHint, FontSize, TEXTALIGN_ML, {.m_MaxWidth = Hint.w, .m_EllipsisAtEnd = true});
+	}
 
 	const auto &&UpdateLastPauseChange = [&]() {
 		// Immediately hide the pause indicator when unpausing the initial pause when rendering a demo.
@@ -622,7 +647,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const auto ShortcutPressed = [&](int Key) {
 		// 键表是唯一登记处：表外的键不参与回放快捷键，绑定层也用同一张表让路，
 		// 两处口径不会漂移。
-		if(!QmPlaybackShortcutKey(Key, ShowCutControls))
+		if(Ui()->RenderOnly() || CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())) || !QmPlaybackShortcutKey(Key, ShowCutControls))
 			return false;
 		return Input()->KeyPress(Key) && (!OnlineReplay || !m_OnlineReplayShortcutClaims.Claimed(Client()->PerfFrame(), Key));
 	};
@@ -666,7 +691,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 
 		// pause/unpause
-		if(ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER) || ShortcutPressed(KEY_K))
+		if(!Control && !Shift && !Input()->AltIsPressed() && (ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER) || ShortcutPressed(KEY_K)))
 		{
 			if(pInfo->m_Paused)
 			{
@@ -730,7 +755,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 	}
 
-	if(ShortcutsActive)
+	if(ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
 	{
 		// seek to 0-90%
 		const int aSeekPercentKeys[] = {KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};
@@ -876,11 +901,19 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(ShowCutControls && m_DemoWorkbench.m_Expanded && !VideoRendering)
 	{
 		HandleDemoSeeking(PositionToSeek, TimeToSeek);
-		if(ShortcutPressed(KEY_C) && ShortcutsActive)
+		if(ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
 		{
-			Client()->Disconnect();
-			SetMenuPage(PAGE_DEMOS);
-			DemolistOnUpdate(false);
+			if(OnlineReplay)
+			{
+				ResetDemoWorkbench();
+				GameClient()->m_RankGhost.ViewStop();
+			}
+			else
+			{
+				Client()->Disconnect();
+				SetMenuPage(PAGE_DEMOS);
+				DemolistOnUpdate(false);
+			}
 		}
 		else
 			RenderDemoWorkbench(MainView);
@@ -1008,7 +1041,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		{
 			const float Ratio = (pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) / (float)TotalTicks;
 			const float MarkerX = Rounding + SeekBar.x + (SeekBar.w - 2 * Rounding) * Ratio;
-			const float MarkerWidth = maximum(2.0f, Ui()->PixelSize() * 2.0f);
+			const float MarkerWidth = std::max(2.0f, Ui()->PixelSize() * 2.0f);
 			Graphics()->TextureClear();
 			Graphics()->QuadsBegin();
 			Graphics()->SetColor(ui_token::replay::MARKER_SHADOW);
@@ -1276,7 +1309,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// close button
 	NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);
 	static CButtonContainer s_ExitButton;
-	if(Ui()->DoButton_QmIcon(&s_ExitButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &Button, BUTTONFLAG_LEFT) || (ShortcutPressed(KEY_C) && ShortcutsActive))
+	if(Ui()->DoButton_QmIcon(&s_ExitButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &Button, BUTTONFLAG_LEFT) || (ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE))
 	{
 		if(OnlineReplay)
 		{
@@ -1290,7 +1323,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_ExitButton, &Button, Localize("Close the demo player"));
 
-	// 仅隐藏控制卡、不结束查看模式；Esc 再次呼出。
+	// 仅隐藏控制卡、不结束查看模式；R 再次呼出。
 	if(OnlineReplay)
 	{
 		NameBar.VSplitRight(Margins, &NameBar, nullptr);
@@ -1298,7 +1331,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		static CButtonContainer s_HideHudButton;
 		if(Ui()->DoButton_QmIcon(&s_HideHudButton, EQmIcon::EYE_OFF, FONT_ICON_EYE_SLASH, 0, &Button, BUTTONFLAG_LEFT))
 			GameClient()->m_Spectator.CloseReplayPanel();
-		GameClient()->m_Tooltips.DoToolTip(&s_HideHudButton, &Button, Localize("Hide HUD"));
+		char aHideHint[128];
+		str_format(aHideHint, sizeof(aHideHint), "%s (R)", Localize("Hide HUD"));
+		GameClient()->m_Tooltips.DoToolTip(&s_HideHudButton, &Button, aHideHint);
 	}
 
 	// toggle keyboard shortcuts button
@@ -1313,7 +1348,22 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			g_Config.m_ClDemoKeyboardShortcuts ^= 1;
 		}
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_KeyboardShortcutsButton, &Button, Localize("Toggle keyboard shortcuts"));
+	char aShortcutHint[1024];
+	str_format(aShortcutHint, sizeof(aShortcutHint), "%s\n← / → · %s / %s\n↓ / ↑ · %s / %s",
+		Localize("Toggle keyboard shortcuts"), Localize("Go back the specified duration"), Localize("Go forward the specified duration"),
+		Localize("Slow down the demo"), Localize("Speed up the demo"));
+	if(OnlineReplay)
+	{
+		char aOnlineHint[256];
+		str_format(aOnlineHint, sizeof(aOnlineHint), "\nEsc · %s\nR · %s", Localize("Ingame Menu", "Predefined touch button behaviors"), Localize("Hide HUD"));
+		str_append(aShortcutHint, aOnlineHint);
+	}
+	if(KeyboardShortcutsEnabled)
+	{
+		str_append(aShortcutHint, "\nSpace / K · ");
+		str_append(aShortcutHint, Localize("Play/Pause"));
+	}
+	GameClient()->m_Tooltips.DoToolTip(&s_KeyboardShortcutsButton, &Button, aShortcutHint);
 
 	// auto camera button (only available when it is possible to use)
 	if(!OnlineReplay && GameClient()->m_Camera.CanUseAutoSpecCamera())
@@ -1395,7 +1445,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 
 	HandleDemoSeeking(PositionToSeek, TimeToSeek);
-
 }
 
 bool CMenus::EnsureDemoDate(CDemoItem &Item)
@@ -1450,7 +1499,7 @@ void CMenus::EnsureAllDemoDates()
 	Input.m_BackgroundBacklog = (int)m_vDemos.size();
 	Input.m_WindowActive = true;
 	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::DemoBrowser, "demo_browser", Input);
-	AdvanceDemoBrowserMetadata(0, maximum(1, AdaptiveBudget.m_DemoMetadataTokens), "ensure_dates");
+	AdvanceDemoBrowserMetadata(0, std::max(1, AdaptiveBudget.m_DemoMetadataTokens), "ensure_dates");
 }
 
 void CMenus::ResetDemoBrowserMetadataProgress()
@@ -1471,8 +1520,8 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 			End = -1;
 			return;
 		}
-		First = minimum(maximum(First, 0), (int)m_vpFilteredDemos.size());
-		End = minimum(maximum(End, First), (int)m_vpFilteredDemos.size());
+		First = std::min(std::max(First, 0), (int)m_vpFilteredDemos.size());
+		End = std::min(std::max(End, First), (int)m_vpFilteredDemos.size());
 	};
 	ClampVisibleWindow(VisibleFirst, VisibleEnd);
 	const bool HasVisibleWindow = VisibleFirst >= 0 && VisibleEnd > VisibleFirst;
@@ -1536,7 +1585,7 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 		{
 			char aPayload[384];
 			str_format(aPayload, sizeof(aPayload), "event=demo_browser_header_fetch items_total=%d items_scanned=%d items_done=%d visible_first=%d visible_end=%d visible_scanned=%d visible_done=%d background_scanned=%d background_done=%d remaining=%d budget=%d dur_ms=%.3f trigger=%s source=%s sort=%d fetch_info=%d",
-				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, maximum(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor), HeaderBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
+				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, std::max(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor), HeaderBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
 			QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
 		}
 	}
@@ -1601,7 +1650,7 @@ void CMenus::AdvanceDemoBrowserMetadata(int HeaderBudget, int DateBudget, const 
 		{
 			char aPayload[384];
 			str_format(aPayload, sizeof(aPayload), "event=demo_browser_date_fetch items_total=%d items_scanned=%d items_done=%d visible_first=%d visible_end=%d visible_scanned=%d visible_done=%d background_scanned=%d background_done=%d remaining=%d budget=%d dur_ms=%.3f trigger=%s source=%s sort=%d fetch_info=%d",
-				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, maximum(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor), DateBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
+				(int)m_vDemos.size(), Scanned, Done, VisibleFirst, VisibleEnd, VisibleScanned, VisibleDone, BackgroundScanned, BackgroundDone, std::max(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor), DateBudget, Timer.ElapsedMs(), pTrigger, pSource, g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
 			QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
 		}
 	}
@@ -2005,8 +2054,8 @@ void CMenus::SelectDemoRange(int StartIndex, int EndIndex, bool Additive)
 	if(!Additive)
 		m_vDemoSelection.clear();
 
-	const int RangeStart = minimum(StartIndex, EndIndex);
-	const int RangeEnd = maximum(StartIndex, EndIndex);
+	const int RangeStart = std::min(StartIndex, EndIndex);
+	const int RangeEnd = std::max(StartIndex, EndIndex);
 	for(int DemoIndex = RangeStart; DemoIndex <= RangeEnd; ++DemoIndex)
 	{
 		const SDemoSelectionEntry Entry = DemoSelectionEntryFromItem(*m_vpFilteredDemos[DemoIndex]);
@@ -2639,7 +2688,6 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 		m_DemoBrowserListInitialized = true;
 	}
 
-
 	class CColumn
 	{
 	public:
@@ -2790,7 +2838,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 	// 视口按可用高度收敛到整数行：滚动边界落在行与行的缝隙里，首/末行不会被裁成半个
 	// 胶囊。最小与最大行数都取这个值——列表要填满外层给的 ListBox，而且末尾还跟着
 	// 缓存为空时的提示行，按条目数收高度会把提示行裁掉。
-	const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, ListBox.h) + ui_token::list::ROW_SPACING) / (RowHeight + ui_token::list::ROW_SPACING)));
+	const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, ListBox.h) + ui_token::list::ROW_SPACING) / (RowHeight + ui_token::list::ROW_SPACING)));
 	s_ListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 	s_ListBox.DoStart(RowHeight, m_vpFilteredDemos.size(), 1, 3, m_DemolistSelectedIndex, &ListBox, false, IGraphics::CORNER_ALL);
 
@@ -2968,7 +3016,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 	static int s_DemoLastFirstVisibleIndex = -1;
 	static int s_DemoLastEndVisibleIndex = -1;
 	const bool DemoListScrollActive = s_ListBox.ScrollbarActive() || s_ListBox.ScrollbarAnimating();
-	const int DemoJumpThreshold = maximum(1, VisibleRows * 2);
+	const int DemoJumpThreshold = std::max(1, VisibleRows * 2);
 	const bool DemoListJumpScrollActive =
 		FirstVisibleIndex >= 0 && EndVisibleIndex > FirstVisibleIndex &&
 		s_DemoLastFirstVisibleIndex >= 0 &&
@@ -2985,18 +3033,18 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 	AdaptiveBudgetInput.m_TargetFrameMs = QmUiTargetFrameMs();
 	AdaptiveBudgetInput.m_ScrollActive = DemoListScrollActive;
 	AdaptiveBudgetInput.m_JumpScrollActive = DemoListJumpScrollActive;
-	AdaptiveBudgetInput.m_VisibleWaiting = maximum(0, VisibleRows);
+	AdaptiveBudgetInput.m_VisibleWaiting = std::max(0, VisibleRows);
 	AdaptiveBudgetInput.m_BackgroundBacklog =
-		(m_DemoHeaderFetchComplete ? 0 : maximum(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor)) +
-		(m_DemoDateFetchComplete ? 0 : maximum(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor));
+		(m_DemoHeaderFetchComplete ? 0 : std::max(0, (int)m_vDemos.size() - (int)m_DemoHeaderFetchCursor)) +
+		(m_DemoDateFetchComplete ? 0 : std::max(0, (int)m_vDemos.size() - (int)m_DemoDateFetchCursor));
 	AdaptiveBudgetInput.m_WindowActive = true;
 	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::DemoBrowser, "demo_browser", AdaptiveBudgetInput);
 	const bool MetadataBackgroundAllowed = AdaptiveBudget.m_BackgroundTokens > 0 && !AdaptiveBudgetInput.m_ScrollActive && !AdaptiveBudgetInput.m_JumpScrollActive;
 	const int DemoHeaderBudget = g_Config.m_BrDemoFetchInfo && !BrowsingScreenshots ?
-					     (MetadataBackgroundAllowed ? maximum(1, AdaptiveBudget.m_DemoMetadataTokens / 2) : minimum(AdaptiveBudget.m_DemoMetadataTokens, maximum(0, EndVisibleIndex - FirstVisibleIndex))) :
+					     (MetadataBackgroundAllowed ? std::max(1, AdaptiveBudget.m_DemoMetadataTokens / 2) : std::min(AdaptiveBudget.m_DemoMetadataTokens, std::max(0, EndVisibleIndex - FirstVisibleIndex))) :
 					     0;
 	const int DemoDateBudget = g_Config.m_BrDemoSort == SORT_DATE ?
-					   (MetadataBackgroundAllowed ? maximum(1, AdaptiveBudget.m_DemoMetadataTokens) : minimum(AdaptiveBudget.m_DemoMetadataTokens, maximum(0, EndVisibleIndex - FirstVisibleIndex))) :
+					   (MetadataBackgroundAllowed ? std::max(1, AdaptiveBudget.m_DemoMetadataTokens) : std::min(AdaptiveBudget.m_DemoMetadataTokens, std::max(0, EndVisibleIndex - FirstVisibleIndex))) :
 					   0;
 	m_DemoBrowserMetadataBackgroundAllowed = MetadataBackgroundAllowed;
 	AdvanceDemoBrowserMetadata(
@@ -3025,7 +3073,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 		MenuUiPerf.m_ItemsTotal = (int)m_vpFilteredDemos.size();
 		MenuUiPerf.m_ItemsVisible = VisibleRows;
 		MenuUiPerf.m_ItemsProcessed = VisibleRows;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, (int)m_vpFilteredDemos.size() - VisibleRows);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, (int)m_vpFilteredDemos.size() - VisibleRows);
 		MenuUiPerf.m_UiMs = (float)ListFrameDurationMs;
 		QmLogMenuUiFramePerf(MenuUiPerf, Client());
 	}
@@ -3212,7 +3260,13 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			if(Result == CUi::SConfirmPopupContext::CONFIRMED)
 			{
 				if(Action == EDemoConfirm::PLAY_DEMO)
-					PopupConfirmPlayDemo();
+				{
+					const CDemoItem *pDemo = GetSelectedDemo();
+					if(pDemo && NumSelectedDemos() == 1 && IsDemoItemSelected(*pDemo) && pDemo->IsDemoFile() && pDemo->m_StorageType == gs_PendingDemoStorage &&
+						gs_PendingDemoPath == std::string(m_aCurrentDemoFolder) + "/" + pDemo->m_aFilename)
+						PopupConfirmPlayDemo();
+					return;
+				}
 				else if(Action == EDemoConfirm::DELETE_SELECTED)
 					PopupConfirmDeleteSelectedDemos();
 			}
@@ -3309,7 +3363,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	ButtonsView.HSplitTop(3.0f, nullptr, &ButtonsView);
 	ButtonsView.HSplitBottom(3.0f, &ButtonsView, nullptr);
 
-	const float RowHeight = minimum(22.0f, ButtonsView.h);
+	const float RowHeight = std::min(22.0f, ButtonsView.h);
 	if(ButtonsView.h > RowHeight)
 	{
 		const float VerticalMargin = (ButtonsView.h - RowHeight) / 2.0f;
@@ -3344,7 +3398,10 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 #endif
 	const float ExportWidth = NumExportable > 1 ? std::max(ButtonWidth, TextRender()->TextWidth(ui_token::font::SMALL, aBatchLabel) + ui_token::spacing::LG) : ButtonWidth;
 	const bool CanDownloadRankDemo = !BrowsingScreenshots && HasSingleSelection && pSelectedItem->IsDemoFile() && pSelectedItem->m_InfosLoaded && pSelectedItem->m_Valid && pSelectedItem->m_Info.m_aMapName[0] != '\0';
-	int NumRightButtons = 0;
+	const auto CanViewOnline = [this, BrowsingScreenshots](const CDemoItem *pItem) {
+		return Client()->State() == IClient::STATE_ONLINE && !BrowsingScreenshots && pItem && !pItem->m_IsDir && pItem->IsDemoFile();
+	};
+	int NumRightButtons = CanViewOnline(pSelectedItem) ? 1 : 0;
 	if(NumSelectedDeletable > 0)
 		NumRightButtons++;
 	if(m_aCurrentDemoFolder[0] != '\0' && HasSingleSelection && IsDemoItemDeletable(*pSelectedItem))
@@ -3370,8 +3427,8 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	// quick search
 	{
 		CUIRect DemoSearch;
-		const float SearchWidth = maximum(220.0f, minimum(LeftGroup.w * 0.48f, 360.0f));
-		LeftGroup.VSplitLeft(minimum(SearchWidth, LeftGroup.w), &DemoSearch, &LeftGroup);
+		const float SearchWidth = std::max(220.0f, std::min(LeftGroup.w * 0.48f, 360.0f));
+		LeftGroup.VSplitLeft(std::min(SearchWidth, LeftGroup.w), &DemoSearch, &LeftGroup);
 		if(LeftGroup.w > TightSpacing)
 			LeftGroup.VSplitLeft(TightSpacing, nullptr, &LeftGroup);
 		ui_widget::SInputFieldOptions NewUiSearchOptions;
@@ -3418,8 +3475,8 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	if(HasSingleSelection && pSelectedItem->m_StorageType != IStorage::TYPE_ALL)
 	{
 		CUIRect DemosDirectoryButton;
-		const float DirectoryWidth = minimum(maximum(LeftGroup.w, 120.0f), 188.0f);
-		LeftGroup.VSplitLeft(minimum(DirectoryWidth, LeftGroup.w), &DemosDirectoryButton, &LeftGroup);
+		const float DirectoryWidth = std::min(std::max(LeftGroup.w, 120.0f), 188.0f);
+		LeftGroup.VSplitLeft(std::min(DirectoryWidth, LeftGroup.w), &DemosDirectoryButton, &LeftGroup);
 		static CButtonContainer s_DemosDirectoryButton;
 		if(DoButton_Menu(&s_DemosDirectoryButton, BrowsingScreenshots ? Localize("Screenshots directory") : Localize("Demos directory"), 0, &DemosDirectoryButton))
 		{
@@ -3471,8 +3528,12 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 					QmStartPoseAction(aPosesPath, qm_pose_map::EAction::OPEN, nullptr);
 					return;
 				}
-				else if(GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmDisconnectTime && g_Config.m_ClConfirmDisconnectTime >= 0)
+				else if(Client()->State() == IClient::STATE_ONLINE)
 				{
+					if(gs_DemoConfirmAction != EDemoConfirm::NONE)
+						return;
+					gs_PendingDemoPath = std::string(m_aCurrentDemoFolder) + "/" + pSelectedItem->m_aFilename;
+					gs_PendingDemoStorage = pSelectedItem->m_StorageType;
 					ShowDemoConfirm(Ui(), EDemoConfirm::PLAY_DEMO, Localize("Are you sure that you want to disconnect and play this demo?"));
 				}
 				else
@@ -3511,6 +3572,25 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 #if defined(CONF_VIDEORECORDER)
 	RenderPose = !BrowsingScreenshots && pSelectedItem && !pSelectedItem->m_IsDir && pSelectedItem->IsPoseFile();
 #endif
+	if(CanViewOnline(pSelectedItem))
+	{
+		CUIRect ViewButton;
+		RightGroup.VSplitRight(ButtonWidth, &RightGroup, &ViewButton);
+		if(RightGroup.w > TightSpacing)
+			RightGroup.VSplitRight(TightSpacing, &RightGroup, nullptr);
+		static CButtonContainer s_ViewButton;
+		auto &Viewer = GameClient()->m_RankGhost;
+		SetIconMode(true);
+		const bool Clicked = DoButton_Menu_QmIcon(&s_ViewButton, EQmIcon::EYE, FONT_ICON_EYE, Viewer.IsBusy() ? -1 : 0, &ViewButton);
+		SetIconMode(false);
+		GameClient()->m_Tooltips.DoToolTip(&s_ViewButton, &ViewButton, Viewer.IsBusy() ? Localize("Loading Demo") : Localize("View replay"));
+		if(Clicked && !Viewer.IsBusy())
+		{
+			const std::string Path = std::string(m_aCurrentDemoFolder) + "/" + pSelectedItem->m_aFilename;
+			Viewer.ImportDemo(Path.c_str(), pSelectedItem->m_StorageType);
+			return;
+		}
+	}
 	const bool CanDownloadRankDemoNow = !BrowsingScreenshots && HasSingleSelection && pSelectedItem != nullptr && pSelectedItem->IsDemoFile() && pSelectedItem->m_InfosLoaded && pSelectedItem->m_Valid && pSelectedItem->m_Info.m_aMapName[0] != '\0';
 	if(CanDownloadRankDemoNow)
 	{
@@ -3636,8 +3716,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 						     DoButton_Menu(&s_RenderButton, aBatchLabel, 0, &RenderButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
 							     ui_token::radius::BASE, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, ui_token::font::SMALL) != 0 :
 						     DoButton_Menu_QmIcon(&s_RenderButton, EQmIcon::VIDEO, FONT_ICON_VIDEO, 0, &RenderButton) != 0;
-			const bool Shortcut = Input()->KeyPress(KEY_R) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive();
-			if(Clicked || Shortcut)
+			if(Clicked)
 			{
 #if defined(CONF_VIDEORECORDER)
 				if(RenderPose)
@@ -3670,6 +3749,13 @@ void CMenus::PopupConfirmPlayDemo()
 	}
 	char aBuf[IO_MAX_PATH_LENGTH];
 	str_format(aBuf, sizeof(aBuf), "%s/%s", m_aCurrentDemoFolder, pSelectedDemo->m_aFilename);
+	if(!Storage()->FileExists(aBuf, pSelectedDemo->m_StorageType))
+	{
+		char aError[IO_MAX_PATH_LENGTH + 128];
+		str_format(aError, sizeof(aError), Localize("Failed to open file '%s'.", "Editor"), aBuf);
+		ShowDemoError(Ui(), aError);
+		return;
+	}
 	GameClient()->m_DemoCamera.PrepareSource(aBuf, pSelectedDemo->m_StorageType);
 	const char *pError = Client()->DemoPlayer_Play(aBuf, pSelectedDemo->m_StorageType);
 	m_LastPauseChange = -1.0f;
@@ -4172,7 +4258,7 @@ void CMenus::RenderQmPoseMapPopup(CUIRect View)
 	const float RenderRowHeight = qm_demo_ui::PoseMapRenderRowsHeight(State.m_RenderMode ? qm_demo_ui::POSE_MAP_RENDER_ROWS : 0);
 	const float FixedAbove = qm_demo_ui::POSE_MAP_HINT_HEIGHT + qm_demo_ui::POSE_MAP_GAP + qm_demo_ui::POSE_MAP_ROW_HEIGHT + RenderRowHeight + qm_demo_ui::POSE_MAP_LIST_GAP;
 	const float FixedBelow = qm_demo_ui::POSE_MAP_ERROR_HEIGHT + qm_demo_ui::POSE_MAP_GAP + BUTTONS_GAP + BUTTONS_HEIGHT;
-	const float ListHeight = maximum(View.h - FixedAbove - FixedBelow, qm_demo_ui::POSE_MAP_ROW_HEIGHT);
+	const float ListHeight = std::max(View.h - FixedAbove - FixedBelow, qm_demo_ui::POSE_MAP_ROW_HEIGHT);
 	const float RowTop = View.y + qm_demo_ui::POSE_MAP_HINT_HEIGHT + qm_demo_ui::POSE_MAP_GAP;
 	const float ListTop = RowTop + qm_demo_ui::POSE_MAP_ROW_HEIGHT + RenderRowHeight + qm_demo_ui::POSE_MAP_LIST_GAP;
 	const float ButtonsTop = View.y + View.h - BUTTONS_HEIGHT;
@@ -4362,7 +4448,7 @@ void CMenus::RenderQmPoseMapPopup(CUIRect View)
 	State.m_ListBox.SetActive(true);
 	State.m_ListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::POPUP);
 	State.m_ListBox.SetScrollProfile(EQmScrollProfile::POPUP_LIST);
-	const int VisibleRows = maximum((int)(ListHeight / qm_demo_ui::POSE_MAP_ROW_HEIGHT), 1);
+	const int VisibleRows = std::max((int)(ListHeight / qm_demo_ui::POSE_MAP_ROW_HEIGHT), 1);
 	State.m_ListBox.DoStart(qm_demo_ui::POSE_MAP_ROW_HEIGHT, (int)vRows.size(), 1, VisibleRows, SelectedIndex, &ListArea, true);
 	for(size_t Index = 0; Index < vRows.size(); ++Index)
 	{

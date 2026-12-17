@@ -57,9 +57,12 @@ private:
 	int m_LastKeyFrame = -1;
 	int m_FirstTick = -1;
 
-	CSnapshotBuffer m_LastSnapshotData;
-	// delta 编码的临时缓冲：128KB，不能做成栈变量（记录会在 512KB 栈的线程上跑）。
-	CSnapshotDeltaBuffer m_DeltaBuffer;
+	struct CRecordingBuffers
+	{
+		CSnapshotBuffer m_LastSnapshotData;
+		CSnapshotDeltaBuffer m_DeltaBuffer;
+	};
+	std::unique_ptr<CRecordingBuffers> m_pBuffers;
 	CSnapshotDelta *m_pSnapshotDelta = nullptr;
 
 	int m_NumTimelineMarkers = 0;
@@ -97,6 +100,7 @@ public:
 	void RecordMessage(const void *pData, int Size);
 
 	bool IsRecording() const override { return m_File != nullptr; }
+	bool FlushForPlayback() override;
 	bool HasWriteError() const override { return m_WriteError; }
 	const char *CurrentFilename() const override { return m_aCurrentFilename; }
 
@@ -261,7 +265,7 @@ private:
 
 	// Depending on the chunk header
 	// this is either a full CSnapshot or a CSnapshotDelta.
-	unsigned char m_aChunkData[CSnapshot::MAX_SIZE];
+	alignas(int32_t) unsigned char m_aChunkData[CSnapshot::MAX_SIZE];
 	// Storage for the full snapshot
 	// where the delta gets unpacked into.
 	CSnapshotBuffer m_Snapshot;

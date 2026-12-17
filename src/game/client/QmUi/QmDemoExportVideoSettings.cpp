@@ -8,6 +8,7 @@
 #include <game/client/QmUi/QmCardWikiPanel.h>
 #include <game/client/QmUi/QmDemoEncoderChoices.h>
 #include <game/client/QmUi/QmWikiDocs.h>
+#include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/qmclient/demo_display.h>
@@ -29,7 +30,8 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
 
-	constexpr float FontSize = ui_token::font::BODY;
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	const float FontSize = Metrics.m_BodySize;
 	constexpr float LabelWidth = 140.0f;
 	constexpr float TipWidth = 360.0f;
 
@@ -49,7 +51,7 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 	Row.VSplitRight(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &TitleRow, &InfoButton);
 	const float InfoSize = std::min(InfoButton.w, InfoButton.h);
 	InfoButton = {InfoButton.x + (InfoButton.w - InfoSize) * 0.5f, InfoButton.y + (InfoButton.h - InfoSize) * 0.5f, InfoSize, InfoSize};
-	Ui()->DoLabel(&TitleRow, Advanced ? Localize("Encoding format") : Localize("Video export"), ui_token::font::SMALL, TEXTALIGN_ML);
+	Ui()->DoLabel(&TitleRow, Advanced ? Localize("Encoding format") : Localize("Video export"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
 	static CButtonContainer s_VideoExportGuideButton;
 	if(Ui()->DoButton_QmIcon(&s_VideoExportGuideButton, EQmIcon::INFO, FontIcons::FONT_ICON_INFO, 0, &InfoButton, BUTTONFLAG_LEFT))
 		OpenWikiDocumentPopup(SettingsUiContext("qm_demo_export_wiki"), qm_wiki_docs::VideoExport());
@@ -394,10 +396,11 @@ void CMenus::RenderDemoPlaybackSettings(CUIRect View)
 	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
 
-	constexpr float FontSize = ui_token::font::BODY;
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	const float FontSize = Metrics.m_BodySize;
 	CUIRect Row;
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Ui()->DoLabel(&Row, Localize("Playback options"), ui_token::font::SMALL, TEXTALIGN_ML);
+	Ui()->DoLabel(&Row, Localize("Playback options"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
 
 	IUiContext ToggleCtx;
@@ -485,7 +488,8 @@ void CMenus::RenderDemoEncodeSettings(CUIRect View)
 	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
 
-	constexpr float FontSize = ui_token::font::BODY;
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	const float FontSize = Metrics.m_BodySize;
 	constexpr float LabelWidth = 110.0f;
 	CUIRect Row;
 
@@ -495,9 +499,9 @@ void CMenus::RenderDemoEncodeSettings(CUIRect View)
 	const float ResetWidth = std::clamp(TextRender()->TextWidth(10.0f, pResetLabel) + 12.0f, 60.0f, 160.0f);
 	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
 	Row.VSplitRight(std::min(ResetWidth, Row.w * 0.55f), &Row, &ResetButton);
-	Ui()->DoLabel(&Row, Localize("Video encoding"), ui_token::font::SMALL, TEXTALIGN_ML);
+	Ui()->DoLabel(&Row, Localize("Video encoding"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
 	static CButtonContainer s_ResetEncodeButton;
-	if(DoButton_Menu(&s_ResetEncodeButton, pResetLabel, 0, &ResetButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ResetButton.h * 0.5f, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, 10.0f))
+	if(DoButton_Menu(&s_ResetEncodeButton, pResetLabel, 0, &ResetButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ResetButton.h * 0.5f, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, FontSize))
 	{
 		m_DemoExport.m_VideoOptions.m_ClVideoX264Crf = qm_video_encode::CRF_DEFAULT;
 		m_DemoExport.m_VideoOptions.m_ClVideoX264Preset = qm_video_encode::PRESET_RECOMMENDED;

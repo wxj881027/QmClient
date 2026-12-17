@@ -57,14 +57,14 @@ namespace
 
 		void ExpectMainList(std::initializer_list<CDoor *> Expected)
 		{
-			CEntity *pActual = m_World.FindFirst(CGameWorld::ENTTYPE_DOOR);
+			CEntity *pActual = CGameWorld::CEntityIterator(&m_World, CGameWorld::ENTTYPE_DOOR).Next();
 			CEntity *pPrevious = nullptr;
 			for(CDoor *pExpected : Expected)
 			{
 				ASSERT_EQ(pActual, pExpected);
-				EXPECT_EQ(pActual->TypePrev(), pPrevious);
+				EXPECT_EQ(pActual->PreviousEntity(), pPrevious);
 				pPrevious = pActual;
-				pActual = pActual->TypeNext();
+				pActual = pActual->NextEntity();
 			}
 			EXPECT_EQ(pActual, nullptr);
 		}
@@ -153,8 +153,8 @@ TEST_F(PredictionDoorRebuild, CopyKeepsGeometryDataWithoutCopyingListIdentity)
 		CDoor Copy(*pSource);
 		EXPECT_TRUE(Copy.Match(pSource));
 		EXPECT_EQ(Copy.GetPos(), pSource->GetPos());
-		EXPECT_EQ(Copy.TypeNext(), nullptr);
-		EXPECT_EQ(Copy.TypePrev(), nullptr);
+		EXPECT_EQ(Copy.NextEntity(), nullptr);
+		EXPECT_EQ(Copy.PreviousEntity(), nullptr);
 		EXPECT_EQ(Copy.m_pParent, nullptr);
 		EXPECT_EQ(Copy.m_pChild, nullptr);
 	}
@@ -298,7 +298,7 @@ TEST_F(PredictionDoorRebuild, SnapshotEntityAllocationFailureClearsPublishedColl
 	EXPECT_TRUE(Triggered);
 	EXPECT_EQ(Attempts, 1u);
 	EXPECT_FALSE(Rebuilt);
-	EXPECT_EQ(m_World.FindFirst(CGameWorld::ENTTYPE_DOOR), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&m_World, CGameWorld::ENTTYPE_DOOR).Next(), nullptr);
 	EXPECT_EQ(Tile(1).m_Index, 0);
 
 	m_World.NetObjBegin(CTeamsCore{}, 0);

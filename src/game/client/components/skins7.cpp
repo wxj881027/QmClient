@@ -170,7 +170,7 @@ std::shared_ptr<CSkins7::CSkinPartLoadJob> CSkins7::CreateSkinPartLoadJob(int Pa
 	str_format(aFilename, sizeof(aFilename), SKINS_DIR "/%s/%s", CSkins7::ms_apSkinPartNames[PartType], pName);
 
 	char aPartName[24];
-	str_copy(aPartName, pName, minimum<int>(PartNameSize + 1, sizeof(aPartName)));
+	str_copy(aPartName, pName, std::min<int>(PartNameSize + 1, sizeof(aPartName)));
 
 	int Flags = 0;
 	if(IsSpecialSkin(pName))

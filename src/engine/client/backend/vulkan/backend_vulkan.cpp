@@ -98,6 +98,8 @@ namespace vulkan_memory
 #include <engine/client/backend/vulkan/vulkan_result.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_threaded.h>
+#include <engine/client/qm_tracy.h>
+#include <engine/client/qm_tracy_gpu.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
@@ -1252,6 +1254,14 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	std::chrono::nanoseconds m_FrameProfileStartTime = 0ns;
 	uint64_t m_LastFrameProfileLogFrame = 0;
 	VkQueryPool m_FrameTimestampQueryPool = VK_NULL_HANDLE;
+#if defined(QMCLIENT_TRACY_ENABLED)
+	// Tracy GPU 上下文（per-pass GPU 时间）：仅构建开启且启动时 qm_tracy 开启才创建，
+	// 创建失败保持空，下面的 QM_GPU_ZONE 全部空转。中途开关配置不中途创建/销毁（避免池生命周期竞态）。
+	tracy::VkCtx *m_pTracyVkCtx = nullptr;
+	tracy::VkCtxScope *m_pTracyGpuFrameScope = nullptr;
+	tracy::VkCtxScope *m_pTracyGpuRtScope = nullptr;
+	tracy::VkCtxScope *m_pTracyGpuMemScope = nullptr;
+#endif
 	std::vector<bool> m_vFrameTimestampQueriesPending;
 	struct SMemoryTimestampQuery
 	{
@@ -1322,6 +1332,9 @@ private:
 	VkDevice m_VKDevice = VK_NULL_HANDLE;
 	VkQueue m_VKGraphicsQueue = VK_NULL_HANDLE;
 	VkQueue m_VKPresentQueue = VK_NULL_HANDLE;
+	// 工具没有窗口和呈现队列，用帧槽的 fence 保护自有图像。
+	bool m_Headless = false;
+	std::vector<SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID>> m_vOffscreenMemory;
 	VkSurfaceKHR m_VKPresentSurface = VK_NULL_HANDLE;
 	SSwapImgViewportExtent m_VKSwapImgAndViewportExtent;
 
@@ -2310,12 +2323,12 @@ protected:
 
 	[[nodiscard]] bool GetStagingBuffer(SMemoryBlock<STAGING_BUFFER_CACHE_ID> &ResBlock, const void *pBufferData, VkDeviceSize RequiredSize)
 	{
-		return GetBufferBlockImpl<STAGING_BUFFER_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCache, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, maximum<VkDeviceSize>(m_NonCoherentMemAlignment, 16));
+		return GetBufferBlockImpl<STAGING_BUFFER_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCache, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, std::max<VkDeviceSize>(m_NonCoherentMemAlignment, 16));
 	}
 
 	[[nodiscard]] bool GetStagingBufferImage(SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> &ResBlock, const void *pBufferData, VkDeviceSize RequiredSize)
 	{
-		return GetBufferBlockImpl<STAGING_BUFFER_IMAGE_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCacheImage, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, maximum<VkDeviceSize>(m_OptimalImageCopyMemAlignment, maximum<VkDeviceSize>(m_NonCoherentMemAlignment, 16)));
+		return GetBufferBlockImpl<STAGING_BUFFER_IMAGE_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCacheImage, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, std::max<VkDeviceSize>(m_OptimalImageCopyMemAlignment, std::max<VkDeviceSize>(m_NonCoherentMemAlignment, 16)));
 	}
 
 	template<size_t Id>
@@ -2385,7 +2398,7 @@ protected:
 
 	static size_t ImageMipLevelCount(size_t Width, size_t Height, size_t Depth)
 	{
-		return std::floor(std::log2(maximum(Width, maximum(Height, Depth)))) + 1;
+		return std::floor(std::log2(std::max(Width, std::max(Height, Depth)))) + 1;
 	}
 
 	static size_t ImageMipLevelCount(const VkExtent3D &ImgExtent)
@@ -2794,6 +2807,12 @@ protected:
 		{
 			auto &MemoryCommandBuffer = m_vMemoryCommandBuffers[m_CurImageIndex];
 			EndMemoryTimestampQuery(MemoryCommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+			if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled())
+				m_pTracyVkCtx->Collect(MemoryCommandBuffer);
+			delete m_pTracyGpuMemScope;
+			m_pTracyGpuMemScope = nullptr;
+#endif
 			VkResult EndCommandBufferResult = vkEndCommandBuffer(MemoryCommandBuffer);
 			if(EndCommandBufferResult != VK_SUCCESS)
 			{
@@ -2904,6 +2923,10 @@ protected:
 		if(!FlushSwapRenderPass(false))
 			return false;
 		m_SwapRenderPassActive = false;
+#if defined(QMCLIENT_TRACY_ENABLED)
+		delete m_pTracyGpuFrameScope;
+		m_pTracyGpuFrameScope = nullptr;
+#endif
 		EndFrameTimestampQuery(CommandBuffer);
 
 		bool CaptureSnapshot = m_PresentedSnapshotRequested;
@@ -2920,6 +2943,11 @@ protected:
 		if(CaptureSnapshot && !RecordPresentedSnapshot(CommandBuffer))
 			return false;
 
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// GPU 区结果回收：Collect 会把查询池重置录进缓冲，必须在 End 之前调用。
+		if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled())
+			m_pTracyVkCtx->Collect(CommandBuffer);
+#endif
 		if(!CheckVulkanResult(vkEndCommandBuffer(CommandBuffer), GFX_ERROR_TYPE_RENDER_RECORDING, "vkEndCommandBuffer (frame) failed."))
 			return false;
 
@@ -2965,7 +2993,7 @@ protected:
 		}
 
 		std::array<VkSemaphore, 1> aSignalSemaphores = {m_vQueueSubmitSemaphores[m_CurImageIndex]};
-		SubmitInfo.signalSemaphoreCount = aSignalSemaphores.size();
+		SubmitInfo.signalSemaphoreCount = m_Headless ? 0 : aSignalSemaphores.size();
 		SubmitInfo.pSignalSemaphores = aSignalSemaphores.data();
 
 		VkResult ResetSubmitFenceResult = vkResetFences(m_VKDevice, 1, &m_vQueueSubmitFences[m_CurImageIndex]);
@@ -2996,6 +3024,9 @@ protected:
 		}
 		MarkFrameTimestampQueryPending(m_CurImageIndex);
 
+		if(m_Headless)
+			return QueueSubmitRes == VK_SUCCESS;
+
 		std::swap(m_vBusyAcquireImageSemaphores[m_CurImageIndex], m_AcquireImageSemaphore);
 
 		VkPresentInfoKHR PresentInfo{};
@@ -3020,6 +3051,7 @@ protected:
 				m_SwapRenderPassActive ? 1 : 0, m_RenderTargetActive ? 1 : 0, m_RenderingPaused ? 1 : 0);
 		}
 
+		QM_TRACY_ZONE("VkPresent");
 		auto PresentStart = m_FrameProfilingActive ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 		VkResult QueuePresentRes = m_pfnQueuePresentKHR(m_VKPresentQueue, &PresentInfo);
 		if(m_FrameProfilingActive)
@@ -3048,6 +3080,13 @@ protected:
 	[[nodiscard]] bool PrepareFrame()
 	{
 		m_ForceSingleThreadedRender = false;
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// 诊断测量期间强制单线程录制：命令流标记区依赖录制顺序，线程池复用会跨线程错配区栈。
+		// 只影响录制调度（GPU 执行的工作量不变），且仅在 Tracy GPU 上下文存在时生效。
+		// qm_tracy_force_single_thread=0 时不强制，用于核验多线程拆分本身的开销。
+		if(m_pTracyVkCtx != nullptr && g_Config.m_QmTracyForceSingleThread != 0)
+			m_ForceSingleThreadedRender = true;
+#endif
 		m_FrameProfilingActive = FrameProfilingEnabled();
 		ResetFrameProfileData();
 
@@ -3067,6 +3106,11 @@ protected:
 
 		uint32_t ImageIndex = 0;
 		auto Acquire = [this, &ImageIndex] {
+			if(m_Headless)
+			{
+				ImageIndex = m_CurFrame % m_SwapChainImageCount;
+				return VK_SUCCESS;
+			}
 			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 			const VkResult Result = m_pfnAcquireNextImageKHR(m_VKDevice, m_VKSwapChain, std::numeric_limits<uint64_t>::max(), m_AcquireImageSemaphore, VK_NULL_HANDLE, &ImageIndex);
 			if(m_FrameProfilingActive)
@@ -3106,7 +3150,7 @@ protected:
 		else if(!CheckVulkanResult(AcqResult, GFX_ERROR_TYPE_SWAP_FAILED, "vkAcquireNextImageKHR failed."))
 			return false;
 		m_CurImageIndex = ImageIndex;
-		m_AcquireSemaphoreConsumed = false;
+		m_AcquireSemaphoreConsumed = m_Headless;
 
 		VkResult WaitForImageFenceResult = WaitForFences(1, &m_vQueueSubmitFences[m_CurImageIndex], VK_TRUE, std::numeric_limits<uint64_t>::max());
 		if(WaitForImageFenceResult != VK_SUCCESS)
@@ -3165,6 +3209,14 @@ protected:
 		if(!CheckVulkanResult(vkBeginCommandBuffer(CommandBuffer, &BeginInfo), GFX_ERROR_TYPE_RENDER_RECORDING, "vkBeginCommandBuffer (frame) failed."))
 			return false;
 		BeginFrameTimestampQuery(CommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// 整帧 GPU 区：与 BeginFrameTimestampQuery 同起点，Execute 侧配对结束。
+		if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled() && m_pTracyGpuFrameScope == nullptr)
+		{
+			static constexpr tracy::SourceLocationData s_GpuFrameLoc{"GpuFrame", "", __FILE__, __LINE__, 0};
+			m_pTracyGpuFrameScope = new tracy::VkCtxScope(m_pTracyVkCtx, &s_GpuFrameLoc, CommandBuffer, true);
+		}
+#endif
 
 		BeginSwapRenderPass(m_VKRenderPass);
 		for(size_t RenderThreadIndex = 0; RenderThreadIndex < m_vDrawCommandStates.size(); ++RenderThreadIndex)
@@ -3408,8 +3460,8 @@ protected:
 			if(ConvertWidth == 0 || (ConvertWidth % 16) != 0 || ConvertHeight == 0 || (ConvertHeight % 16) != 0)
 			{
 				dbg_msg("vulkan", "3D/2D array texture was resized");
-				int NewWidth = maximum<int>(HighestBit(ConvertWidth), 16);
-				int NewHeight = maximum<int>(HighestBit(ConvertHeight), 16);
+				int NewWidth = std::max<int>(HighestBit(ConvertWidth), 16);
+				int NewHeight = std::max<int>(HighestBit(ConvertHeight), 16);
 				CGraphicsUploadData<uint8_t> pNewTexData(ResizeImage(pData.get(), ConvertWidth, ConvertHeight, NewWidth, NewHeight, PixelSize));
 
 				ConvertWidth = NewWidth;
@@ -4486,7 +4538,8 @@ public:
 	std::set<std::string> OurDeviceExtensions()
 	{
 		std::set<std::string> OurExt;
-		OurExt.emplace(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+		if(!m_Headless)
+			OurExt.emplace(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 		return OurExt;
 	}
 
@@ -4505,7 +4558,7 @@ public:
 	[[nodiscard]] bool ResolveRequestedVulkanApiVersion()
 	{
 		uint32_t LoaderApiVersion = VK_API_VERSION_1_0;
-		auto pfnGetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+		auto pfnGetInstanceProcAddr = m_Headless ? &vkGetInstanceProcAddr : reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
 		if(pfnGetInstanceProcAddr == nullptr)
 		{
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Could not resolve vkGetInstanceProcAddr from SDL.");
@@ -5135,6 +5188,8 @@ public:
 		}
 #endif
 
+		if(m_Headless)
+			return true;
 		m_pfnCreateSwapchainKHR = reinterpret_cast<PFN_vkCreateSwapchainKHR>(vkGetDeviceProcAddr(m_VKDevice, "vkCreateSwapchainKHR"));
 		m_pfnDestroySwapchainKHR = reinterpret_cast<PFN_vkDestroySwapchainKHR>(vkGetDeviceProcAddr(m_VKDevice, "vkDestroySwapchainKHR"));
 		m_pfnGetSwapchainImagesKHR = reinterpret_cast<PFN_vkGetSwapchainImagesKHR>(vkGetDeviceProcAddr(m_VKDevice, "vkGetSwapchainImagesKHR"));
@@ -5485,7 +5540,7 @@ public:
 			return false;
 		}
 		m_LastVulkanPresentModeConfig = g_Config.m_GfxVulkanPresentMode;
-		dbg_msg("vulkan", "swapchain present: requested_mode=%d vsync=%d present_mode=%d images=%u", g_Config.m_GfxVulkanPresentMode, g_Config.m_GfxVsync, (int)PresentMode, SwapImgCount);
+		dbg_msg("vulkan", "swapchain present: requested_mode=%d vsync=%d present_mode=%d images=%u physical=%ux%u", g_Config.m_GfxVulkanPresentMode, g_Config.m_GfxVsync, (int)PresentMode, SwapImgCount, m_VKSwapImgAndViewportExtent.m_SwapImageViewport.width, m_VKSwapImgAndViewportExtent.m_SwapImageViewport.height);
 
 		return true;
 	}
@@ -6641,6 +6696,13 @@ public:
 
 	void DestroyCommandPool()
 	{
+#if defined(QMCLIENT_TRACY_ENABLED)
+		if(m_pTracyVkCtx != nullptr)
+		{
+			tracy::DestroyVkContext(m_pTracyVkCtx);
+			m_pTracyVkCtx = nullptr;
+		}
+#endif
 		for(auto &CommandPool : m_vCommandPools)
 		{
 			if(CommandPool != VK_NULL_HANDLE)
@@ -6881,6 +6943,15 @@ public:
 		DestroyMultiSamplerImageAttachments(InitializationFailure);
 
 		DestroyImageViews();
+		for(size_t i = 0; i < m_vOffscreenMemory.size(); ++i)
+		{
+			if(m_vSwapChainImages[i] != VK_NULL_HANDLE)
+			{
+				vkDestroyImage(m_VKDevice, m_vSwapChainImages[i], nullptr);
+				FreeImageMemBlock(m_vOffscreenMemory[i]);
+			}
+		}
+		m_vOffscreenMemory.clear();
 		ClearSwapChainImageHandles();
 
 		DestroySwapChain(ForceSwapChainDestruct);
@@ -6896,7 +6967,7 @@ public:
 			// 设备已空闲或丢失。可直接释放独立分配，帧槽和缓存的空闲链无需重建。
 			m_VulkanInitializationComplete = false;
 			m_vNonFlushedStagingBufferRange.clear();
-			if(m_SwapchainCreated || m_VKSwapChain != VK_NULL_HANDLE || m_VKRenderPass != VK_NULL_HANDLE)
+			if(m_SwapchainCreated || !m_vOffscreenMemory.empty() || m_VKSwapChain != VK_NULL_HANDLE || m_VKRenderPass != VK_NULL_HANDLE)
 				CleanupVulkanSwapChain(true);
 
 			// clean all images, buffers, buffer containers
@@ -7038,6 +7109,8 @@ public:
 
 	int RecreateSwapChain()
 	{
+		if(m_Headless)
+			return 0;
 		const int64_t QmRecreateStart = time_get();
 		m_PresentedSnapshotValid = false;
 		VkResult WaitIdleResult = DeviceWaitIdle();
@@ -7116,13 +7189,14 @@ public:
 		std::vector<std::string> vVKExtensions;
 		std::vector<std::string> vVKLayers;
 
+		m_Headless = pWindow == nullptr;
 		m_CanvasWidth = CanvasWidth;
 		m_CanvasHeight = CanvasHeight;
 
 		if(!ResolveRequestedVulkanApiVersion())
 			return -1;
 
-		if(!GetVulkanExtensions(vVKExtensions))
+		if(!m_Headless && !GetVulkanExtensions(vVKExtensions))
 			return -1;
 
 		if(!GetVulkanLayers(vVKLayers))
@@ -7182,7 +7256,7 @@ public:
 
 		GetDeviceQueue();
 
-		if(!CreateSurface(pWindow))
+		if(!m_Headless && !CreateSurface(pWindow))
 			return -1;
 
 		return 0;
@@ -7453,7 +7527,7 @@ public:
 				if(!AllocateDescriptorPool(DescriptorPools, DescriptorPools.m_DefaultAllocSize, pProfileStats))
 					return false;
 
-				AllocatedInThisRun = minimum((size_t)DescriptorPools.m_DefaultAllocSize, CurAllocNum);
+				AllocatedInThisRun = std::min((size_t)DescriptorPools.m_DefaultAllocSize, CurAllocNum);
 
 				auto &Pool = DescriptorPools.m_vPools.back();
 				Pool.m_CurSize += AllocatedInThisRun;
@@ -7660,10 +7734,22 @@ public:
 
 	int InitVulkanSwapChain()
 	{
-		if(!CreateSwapChain())
-			return -1;
-
-		if(!GetSwapChainImageHandles())
+		if(m_Headless)
+		{
+			m_VKSurfFormat = {VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+			VkSurfaceCapabilitiesKHR Canvas{};
+			Canvas.currentExtent = {m_CanvasWidth, m_CanvasHeight};
+			m_VKSwapImgAndViewportExtent = GetSwapImageSize(Canvas);
+			m_SwapChainImageCount = 2;
+			m_vSwapChainImages.resize(m_SwapChainImageCount);
+			m_vOffscreenMemory.resize(m_SwapChainImageCount);
+			for(uint32_t i = 0; i < m_SwapChainImageCount; ++i)
+			{
+				if(!CreateImage(m_CanvasWidth, m_CanvasHeight, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, m_vSwapChainImages[i], m_vOffscreenMemory[i], VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_SAMPLE_COUNT_1_BIT))
+					return -1;
+			}
+		}
+		else if(!CreateSwapChain() || !GetSwapChainImageHandles())
 			return -1;
 
 		if(!CreateImageViews())
@@ -7674,13 +7760,14 @@ public:
 			return -1;
 		}
 
-		if(!CreateRenderPass(m_VKRenderPass, true))
+		const VkImageLayout FinalLayout = m_Headless ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		if(!CreateRenderPass(m_VKRenderPass, true, false, FinalLayout))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderPassLoad, false, true, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR))
+		if(!CreateRenderPass(m_VKRenderPassLoad, false, true, FinalLayout, FinalLayout))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderPassDiscard, true, false, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_UNDEFINED, false, VK_FORMAT_UNDEFINED, false))
+		if(!CreateRenderPass(m_VKRenderPassDiscard, true, false, FinalLayout, VK_IMAGE_LAYOUT_UNDEFINED, false, VK_FORMAT_UNDEFINED, false))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderPassLoadDiscard, false, true, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, false, VK_FORMAT_UNDEFINED, false))
+		if(!CreateRenderPass(m_VKRenderPassLoadDiscard, false, true, FinalLayout, FinalLayout, false, VK_FORMAT_UNDEFINED, false))
 			return -1;
 		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat()))
 			return -1;
@@ -7832,6 +7919,25 @@ public:
 		if(!CreateCommandBuffers())
 			return -1;
 
+#if defined(QMCLIENT_TRACY_ENABLED)
+		// Tracy GPU 上下文：借池 0 的一次性缓冲完成查询池重置提交（构造内自带 submit+wait）。
+		// 失败不阻断启动，仅 GPU 区整体空转（CPU 区不受影响）。
+		if(m_pTracyVkCtx == nullptr && qm_tracy::Enabled())
+		{
+			VkCommandBuffer Scratch = VK_NULL_HANDLE;
+			VkCommandBufferAllocateInfo ScratchInfo{};
+			ScratchInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+			ScratchInfo.commandPool = m_vCommandPools[0];
+			ScratchInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+			ScratchInfo.commandBufferCount = 1;
+			if(vkAllocateCommandBuffers(m_VKDevice, &ScratchInfo, &Scratch) == VK_SUCCESS)
+			{
+				m_pTracyVkCtx = tracy::CreateVkContext(m_VKInstance, m_VKGPU, m_VKDevice, m_VKGraphicsQueue, Scratch, vkGetInstanceProcAddr, vkGetDeviceProcAddr, false);
+				vkFreeCommandBuffers(m_VKDevice, m_vCommandPools[0], 1, &Scratch);
+			}
+		}
+#endif
+
 		if(!CreateSyncObjects())
 			return -1;
 
@@ -7898,6 +8004,13 @@ public:
 			if(!CheckVulkanResult(vkBeginCommandBuffer(MemCommandBuffer, &BeginInfo), GFX_ERROR_TYPE_RENDER_RECORDING, "vkBeginCommandBuffer (memory) failed."))
 				return false;
 			BeginMemoryTimestampQuery(MemCommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+			if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled() && m_pTracyGpuMemScope == nullptr)
+			{
+				static constexpr tracy::SourceLocationData s_GpuMemLoc{"GpuMemoryUpload", "", __FILE__, __LINE__, 0};
+				m_pTracyGpuMemScope = new tracy::VkCtxScope(m_pTracyVkCtx, &s_GpuMemLoc, MemCommandBuffer, true);
+			}
+#endif
 		}
 		pMemCommandBuffer = &MemCommandBuffer;
 		return true;
@@ -8894,6 +9007,7 @@ public:
 	[[nodiscard]] bool Cmd_RenderTarget_Destroy(const CCommandBuffer::SCommand_RenderTarget_Destroy *pCommand);
 
 	[[nodiscard]] bool Cmd_RenderTarget_Begin(const CCommandBuffer::SCommand_RenderTarget_Begin *pCommand);
+	[[nodiscard]] bool Cmd_TracyGpuMarker(const CCommandBuffer::SCommand_TracyGpuMarker *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderTarget_End(const CCommandBuffer::SCommand_RenderTarget_End *pCommand);
 

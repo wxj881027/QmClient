@@ -13,7 +13,7 @@
 #include <SDL3/SDL_video.h>
 #else
 struct SDL_Window;
-typedef void *SDL_GLContext;
+typedef struct SDL_GLContextState *SDL_GLContext;
 typedef uint32_t SDL_DisplayID;
 #endif
 

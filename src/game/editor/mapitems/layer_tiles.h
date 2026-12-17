@@ -46,7 +46,7 @@ protected:
 		switch(Direction)
 		{
 		case EShiftDirection::LEFT:
-			ShiftBy = minimum(ShiftBy, m_Width);
+			ShiftBy = std::min(ShiftBy, m_Width);
 			for(int y = 0; y < m_Height; ++y)
 			{
 				if(ShiftBy < m_Width)
@@ -55,7 +55,7 @@ protected:
 			}
 			break;
 		case EShiftDirection::RIGHT:
-			ShiftBy = minimum(ShiftBy, m_Width);
+			ShiftBy = std::min(ShiftBy, m_Width);
 			for(int y = 0; y < m_Height; ++y)
 			{
 				if(ShiftBy < m_Width)
@@ -64,7 +64,7 @@ protected:
 			}
 			break;
 		case EShiftDirection::UP:
-			ShiftBy = minimum(ShiftBy, m_Height);
+			ShiftBy = std::min(ShiftBy, m_Height);
 			for(int y = ShiftBy; y < m_Height; ++y)
 			{
 				mem_copy(&pTiles[(y - ShiftBy) * m_Width], &pTiles[y * m_Width], m_Width * sizeof(T));
@@ -75,7 +75,7 @@ protected:
 			}
 			break;
 		case EShiftDirection::DOWN:
-			ShiftBy = minimum(ShiftBy, m_Height);
+			ShiftBy = std::min(ShiftBy, m_Height);
 			for(int y = m_Height - ShiftBy - 1; y >= 0; --y)
 			{
 				mem_copy(&pTiles[(y + ShiftBy) * m_Width], &pTiles[y * m_Width], m_Width * sizeof(T));

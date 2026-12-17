@@ -332,7 +332,7 @@ namespace
 			return EQmAxiomParseResult::INVALID_RESPONSE;
 
 		OutGameTypes.clear();
-		OutGameTypes.reserve(minimum(pGameTypes->u.array.length, QM_DDSTATS_MAX_GAME_TYPES));
+		OutGameTypes.reserve(std::min(pGameTypes->u.array.length, QM_DDSTATS_MAX_GAME_TYPES));
 		const auto Less = [](std::string_view Left, std::string_view Right) {
 			return str_comp_nocase(Left.data(), Right.data()) < 0;
 		};
@@ -601,7 +601,7 @@ bool QmAxiomResponseIsCurrent(uint64_t CurrentGeneration, uint64_t ResponseGener
 
 SQmAxiomPopupSize QmAxiomPopupSize(float ScreenWidth, float ScreenHeight)
 {
-	const float MaxWidth = maximum(0.0f, ScreenWidth - AXIOM_POPUP_SCREEN_MARGIN * 2.0f);
-	const float MaxHeight = maximum(0.0f, ScreenHeight - AXIOM_POPUP_SCREEN_MARGIN * 2.0f);
-	return {minimum(AXIOM_POPUP_WIDTH, MaxWidth), minimum(AXIOM_POPUP_HEIGHT, MaxHeight)};
+	const float MaxWidth = std::max(0.0f, ScreenWidth - AXIOM_POPUP_SCREEN_MARGIN * 2.0f);
+	const float MaxHeight = std::max(0.0f, ScreenHeight - AXIOM_POPUP_SCREEN_MARGIN * 2.0f);
+	return {std::min(AXIOM_POPUP_WIDTH, MaxWidth), std::min(AXIOM_POPUP_HEIGHT, MaxHeight)};
 }

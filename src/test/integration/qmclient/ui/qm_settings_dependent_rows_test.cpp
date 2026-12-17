@@ -129,6 +129,30 @@ namespace
 	};
 }
 
+TEST_F(QmSettingsDependentRows, GroupOwnsOneGapOnEachSideWithOrWithoutCallerSpacing)
+{
+	for(const bool CallerSpacing : {false, true})
+	{
+		constexpr float Gap = 6.5f;
+		std::vector<SSettingsContentRowDeclaration> vRows;
+		{
+			CSettingsContentLayoutScope Scope(vRows);
+			CUIRect Area{0, 0, 200, 300}, Row;
+			CSettingsContentLayoutFlow Flow(Area);
+			Flow.Control("parent", 20, Row);
+			if(CallerSpacing)
+				Flow.Space(Gap);
+			if(const auto Children = SettingsDependentRows::Reveal("children", &m_Ui, Flow, true, 0.016f, 0, 1.0f, UINT64_MAX, -1.0f, Gap))
+				Flow.Control("child", 24, Row, CallerSpacing ? Gap : 0.0f);
+			Flow.Control("next", 20, Row);
+		}
+		const auto pLayout = m_Cache.Resolve(vRows, 200, 0, {});
+		ASSERT_NE(pLayout->Find("child"), nullptr);
+		EXPECT_FLOAT_EQ(pLayout->Find("child")->m_Rect.y, 20 + Gap);
+		EXPECT_FLOAT_EQ(pLayout->Find("next")->m_Rect.y, 44 + 2 * Gap);
+	}
+}
+
 TEST_F(QmSettingsDependentRows, InitiallyEnabledStartsFullyOpenInEachView)
 {
 	auto pPage = Declare(m_Cache);
@@ -137,7 +161,7 @@ TEST_F(QmSettingsDependentRows, InitiallyEnabledStartsFullyOpenInEachView)
 	pPage = Declare(m_Cache);
 	CSettingsContentLayoutCache Search;
 	auto pSearch = Declare(Search);
-	EXPECT_FLOAT_EQ(pSearch->Height(), 140.0f);
+	EXPECT_FLOAT_EQ(pSearch->Height(), 140.0f + 2 * ui_token::settings::ROW_GAP);
 	EXPECT_LT(pPage->Height(), pSearch->Height());
 	EXPECT_EQ(Declare(m_Cache), pPage);
 }
@@ -152,24 +176,25 @@ TEST_F(QmSettingsDependentRows, DrawUsesNaturalRowsInsideThePublishedParentClip)
 	const float Progress = pLayout->FindReveal("children")->m_Progress;
 	ASSERT_GT(Progress, 0.0f);
 	ASSERT_LT(Progress, 1.0f);
-	EXPECT_NEAR(pLayout->Find("below")->m_Rect.y, 20.0f + 100.0f * Progress, 0.001f);
+	const float Gap = ui_token::settings::ROW_GAP;
+	EXPECT_NEAR(pLayout->Find("below")->m_Rect.y, 20.0f + (100.0f + Gap) * Progress + Gap, 0.001f);
 	const CUIRect ParentClip{52, 61, 120, 80};
 	m_Ui.ClipEnable(&ParentClip);
 	Replay(*pLayout, ESettingsContentPass::DRAW);
 	EXPECT_FLOAT_EQ(m_Alpha, Progress);
-	EXPECT_FLOAT_EQ(m_Child.y, 60);
+	EXPECT_FLOAT_EQ(m_Child.y, 60 + Gap);
 	EXPECT_FLOAT_EQ(m_Child.h, 24);
 	// 从属行左缩进按正文推导：2 个 CJK / 约 4 个拉丁字母，不是固定 spacing 档。
 	const float ExpectedIndent = ui_token::settings::SubRowIndent(ui_token::control::BodySizeFromScale(1.0f));
 	EXPECT_FLOAT_EQ(m_Child.x, 40.0f + ExpectedIndent);
 	EXPECT_FLOAT_EQ(m_Child.w, 200.0f - ExpectedIndent);
 	EXPECT_FLOAT_EQ(m_Text.x, 40.0f + ExpectedIndent);
-	EXPECT_FLOAT_EQ(m_Text.y, 84);
+	EXPECT_FLOAT_EQ(m_Text.y, 84 + Gap);
 	EXPECT_FLOAT_EQ(m_Text.h, 36);
 	EXPECT_FLOAT_EQ(pLayout->Find("editor")->m_Rect.h, 40);
 	EXPECT_FLOAT_EQ(m_Clip.x, std::max(ParentClip.x, 40.0f + ExpectedIndent));
 	EXPECT_FLOAT_EQ(m_Clip.y, ParentClip.y);
-	EXPECT_NEAR(m_Clip.y + m_Clip.h, 40 + pLayout->Find("below")->m_Rect.y, 0.001f);
+	EXPECT_NEAR(m_Clip.y + m_Clip.h, 40 + pLayout->Find("below")->m_Rect.y - Gap, 0.001f);
 	EXPECT_FLOAT_EQ(m_Ui.ClipArea()->h, ParentClip.h);
 	m_Ui.ClipDisable();
 	EXPECT_FLOAT_EQ(m_Ui.ControlAlphaScale(), 1.0f);
@@ -182,7 +207,7 @@ TEST_F(QmSettingsDependentRows, ClosingChildRejectsPressAndReleaseInsideItsVisib
 	auto pLayout = Declare(m_Cache);
 	const auto Frame = [&](bool Pressed) {
 		m_Input.m_HeldKey = Pressed ? KEY_MOUSE_1 : 0;
-		const vec2 Pixels = vec2(80, 65) * vec2(m_Ui.Graphics()->WindowWidth(), m_Ui.Graphics()->WindowHeight()) / m_Ui.Screen()->Size();
+		const vec2 Pixels = vec2(80, 65 + ui_token::settings::ROW_GAP) * vec2(m_Ui.Graphics()->WindowWidth(), m_Ui.Graphics()->WindowHeight()) / m_Ui.Screen()->Size();
 		const auto Delta = Pixels - m_Ui.UpdatedMousePos();
 		m_Ui.OnCursorMove(Delta.x, Delta.y);
 		m_Client.AdvanceFrame();
@@ -229,6 +254,11 @@ TEST_F(QmSettingsDependentRows, NestedRowsAddAtMostTwoIndentLevels)
 	EXPECT_FLOAT_EQ(pDetail->m_Rect.w, pParam->m_Rect.w);
 	EXPECT_FLOAT_EQ(pModeSibling->m_Rect.x, pMode->m_Rect.x);
 	EXPECT_FLOAT_EQ(pParentSibling->m_Rect.x, 0.0f);
+	const float Step = 24 + ui_token::settings::ROW_GAP;
+	EXPECT_FLOAT_EQ(pParam->m_Rect.y, pMode->m_Rect.y + Step);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.y, pParam->m_Rect.y + Step);
+	EXPECT_FLOAT_EQ(pModeSibling->m_Rect.y, pDetail->m_Rect.y + Step);
+	EXPECT_FLOAT_EQ(pParentSibling->m_Rect.y, pModeSibling->m_Rect.y + Step);
 }
 
 // 设置卡里的模式参数走互斥分支；分支自身缩进为 0，仍与模式行同层。

@@ -4,6 +4,7 @@
 
 #include "rank_demo_cache.h"
 #include "rank_ghost.h"
+#include "rank_ghost_parse.h"
 #include "rank_view_camera.h"
 #include "rank_view_timeline.h"
 
@@ -49,6 +50,22 @@
 namespace
 {
 	using qmclient::rank_demo::ListCacheFiles;
+}
+
+bool CRankGhost::ViewGhostFile(const char *pFilename)
+{
+	if(!pFilename || !pFilename[0] || IsBusy() || !Storage()->FileExists(pFilename, IStorage::TYPE_SAVE))
+		return false;
+	m_RetryLoadPending = false;
+	str_copy(m_aGhostStoragePath, pFilename);
+	m_aDemoStoragePath[0] = '\0';
+	m_PendingView = true;
+	if(!LoadGhostFile(m_aGhostStoragePath))
+	{
+		m_PendingView = false;
+		return false;
+	}
+	return IsViewModeActive();
 }
 
 bool CRankGhost::ViewPracticeGroup(const char *pGroupDir)
@@ -102,6 +119,7 @@ try
 		return;
 	IDemoPlayer::CInfo Info{};
 	bool HaveMetadata = false;
+	int SourceFirstTick = -1, SourceLastTick = -1;
 	// 练习 /pg 组没有源 demo，跳过元数据扫描；其余情况只读 tick 与标记，
 	// 不播放快照，不改变在线服务器状态。
 	if(m_aLoadedReplayFilename[0] != '\0')
@@ -110,7 +128,9 @@ try
 		if(pMetadata->Load(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, false) != -1)
 		{
 			Info = *pMetadata->BaseInfo();
-			if(Info.m_NumTimelineMarkers >= 2)
+			SourceFirstTick = Info.m_FirstTick;
+			SourceLastTick = Info.m_LastTick;
+			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
 				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
 			HaveMetadata = true;
 			pMetadata->Stop();
@@ -126,7 +146,7 @@ try
 	qm_shadow_gun::Load(GameClient()->Collision(), vGuns);
 	qm_shadow_gun::Reset(vGuns, vPlasmas);
 	CGhost &Ghost = GameClient()->m_Ghost;
-	if(!Ghost.StartRenderManual(m_vLoadedSlots, maximum(0, Info.m_FirstTick)))
+	if(!Ghost.StartRenderManual(m_vLoadedSlots, std::max(0, Info.m_FirstTick)))
 	{
 		log_warn("rank_ghost", "could not prepare ghost view samples or timeline range");
 		return;
@@ -145,6 +165,11 @@ try
 	Info.m_NumTimelineMarkers = Markers;
 	Info.m_LiveDemo = false;
 	Info.m_LivePlayback = false;
+	m_ViewDemoBounds.reset();
+	const int FirstCutTick = std::max(SourceFirstTick, Range.First());
+	const int LastCutTick = std::min(SourceLastTick, Range.Last());
+	if(HaveMetadata && FirstCutTick < LastCutTick)
+		m_ViewDemoBounds = SDemoSliceSegment{FirstCutTick, LastCutTick};
 	m_ViewPlaybackMetadata = Info;
 	str_copy(m_aViewPlaybackFilename, m_aLoadedReplayFilename);
 	m_ViewMembers = std::move(Members);
@@ -173,6 +198,35 @@ try
 	m_ViewGunTick = -1;
 	// 只在父集登记会话状态；播放链（CGhost 独立时钟 + CRankGhost 事件派发）
 	// 保持原样，Rank 1 与练习组回放的观感完全一致。
+	if(Client()->State() == IClient::STATE_ONLINE)
+	{
+		const auto &Snap = GameClient()->m_Snap;
+		const int Focus = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
+		const bool Follow = Focus >= 0 && Focus < MAX_CLIENTS && Snap.m_aCharacters[Focus].m_Active;
+		const vec2 Position = Follow ? GameClient()->m_aClients[Focus].m_RenderPos : GameClient()->m_Camera.m_Center;
+		float BestDistance = std::numeric_limits<float>::max();
+		bool FoundName = false;
+		int BestTick = 0;
+		int BestMember = 0;
+		for(int i = 0; i < (int)m_vLoadedSlots.size(); ++i)
+		{
+			char aName[MAX_NAME_LENGTH];
+			const bool SameName = Follow && Ghost.GetGhostPlayer(m_vLoadedSlots[i], aName, sizeof(aName)) && str_comp(aName, GameClient()->m_aClients[Focus].m_aName) == 0;
+			if(FoundName && !SameName)
+				continue;
+			if(SameName && !FoundName)
+				BestDistance = std::numeric_limits<float>::max();
+			const int Tick = Ghost.ClosestManualTick(m_vLoadedSlots[i], Position, BestDistance);
+			if(Tick >= 0)
+			{
+				FoundName = SameName;
+				BestTick = Tick;
+				BestMember = i;
+			}
+		}
+		ViewSelectMember(BestMember);
+		Ghost.ManualSeek(std::max(0, BestTick - Client()->GameTickSpeed()));
+	}
 	GameClient()->m_LocalWorld.BeginViewSession((int)m_vLoadedSlots.size());
 	GameClient()->m_Spectator.OnReset();
 	// 快捷键与回放面板都要求菜单关闭：从“查看回放”按钮进来时菜单还开着，
@@ -180,10 +234,7 @@ try
 	GameClient()->m_Menus.SetActive(false);
 	// 查看模式不跟跑，清掉对齐标记，退出后由下一次跑图重新对齐
 	m_LastAlignedRaceTick = -1;
-	// 首次进入必须给出可退出的指引：控制面板由 ESC 开关，退出回放要走游戏菜单（双击 ESC）
-	const char *pHint = Localize("Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.");
-	Echo(pHint);
-	GameClient()->m_QmHudNotifications.QueueEcho(pHint, g_Config.m_ClMessageClientColor);
+	GameClient()->m_Spectator.OpenReplayPanel();
 }
 catch(const std::bad_alloc &)
 {
@@ -210,7 +261,7 @@ bool CRankGhost::GetViewState(SViewState &Out) const
 	// 总时长必须与播放头同一时间基（EndTick 个 tick @ 当前客户端 tick 频率）。
 	// manifest 里的成绩时间只覆盖 run 本身：回放文件往往还带起点前的等待段，
 	// 甚至可能被最短轨迹截断，用它当总时长会让计时飞转、进度条与虚影位置对不上
-	const float TickSpeed = maximum(1, Client()->GameTickSpeed());
+	const float TickSpeed = std::max(1, Client()->GameTickSpeed());
 	const float TotalSeconds = EndTick / TickSpeed;
 	const int CurTick = std::clamp(GameClient()->m_Ghost.ManualPlaybackTick(), 0, EndTick);
 	Out.m_Active = true;
@@ -294,6 +345,11 @@ void CRankGhost::EndViewSessionState()
 void CRankGhost::ViewStop()
 {
 	m_PendingView = false;
+	if(m_pLoadedImport)
+	{
+		UnloadGhost();
+		return;
+	}
 	const bool WasViewing = m_ViewMode || GameClient()->m_Ghost.ManualModeActive();
 	EndViewSessionState();
 	if(!WasViewing)
@@ -310,7 +366,18 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 	const int NumItems = pSnapshot->NumItems();
 	for(int i = 0; i < NumItems; i++)
 	{
-		const int Type = pSnapshot->GetItemType(i);
+		int Type = pSnapshot->GetItemType(i);
+		if(m_pParse->m_Context.m_pPlayer->IsSixup())
+		{
+			switch(Type)
+			{
+			case protocol7::NETEVENTTYPE_EXPLOSION: Type = NETEVENTTYPE_EXPLOSION; break;
+			case protocol7::NETEVENTTYPE_HAMMERHIT: Type = NETEVENTTYPE_HAMMERHIT; break;
+			case protocol7::NETEVENTTYPE_SPAWN: Type = NETEVENTTYPE_SPAWN; break;
+			case protocol7::NETEVENTTYPE_DEATH: Type = NETEVENTTYPE_DEATH; break;
+			default: continue;
+			}
+		}
 		int NumInts = 0;
 		// 事件对象都使用固定的 int 字段；这里按生成协议的实际布局拷贝，
 		// 让终点、出生、死亡和地图世界音效也进入独立查看时间线。
@@ -339,21 +406,21 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 			// -1 表示这份 demo 没带队伍消息，回放时沿用查看者当前队伍。
 			Record.m_Team = SwitchTeam >= TEAM_FLOCK && SwitchTeam < NUM_DDRACE_TEAMS ? SwitchTeam : -1;
 			mem_zero(Record.m_aStatus, sizeof(Record.m_aStatus));
-			const int MaxSwitch = minimum(Record.m_HighestSwitchNumber, (int)std::size(Record.m_aStatus) * 32 - 1);
+			const int MaxSwitch = std::min(Record.m_HighestSwitchNumber, (int)std::size(Record.m_aStatus) * 32 - 1);
 			for(int j = 0; j <= MaxSwitch; j++)
 			{
 				if(((unsigned)pState->m_aStatus[j / 32] >> (j % 32)) & 1)
 					Record.m_aStatus[j / 32] |= 1u << (j % 32);
 			}
-			if(!m_vViewSwitchStates.empty())
+			if(!m_pParse->m_vSwitchStates.empty())
 			{
-				const SViewSwitchState &Last = m_vViewSwitchStates.back();
+				const SViewSwitchState &Last = m_pParse->m_vSwitchStates.back();
 				if(Last.m_HighestSwitchNumber == Record.m_HighestSwitchNumber &&
 					Last.m_Team == Record.m_Team &&
 					mem_comp(Last.m_aStatus, Record.m_aStatus, sizeof(Record.m_aStatus)) == 0)
 					continue;
 			}
-			m_vViewSwitchStates.push_back(Record);
+			m_pParse->m_vSwitchStates.push_back(Record);
 			continue;
 		}
 
@@ -364,7 +431,7 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 		Event.m_Type = Type;
 		mem_zero(Event.m_aData, sizeof(Event.m_aData));
 		mem_copy(Event.m_aData, pItem->Data(), NumInts * sizeof(int));
-		m_vViewEvents.push_back(Event);
+		m_pParse->m_vEvents.push_back(Event);
 	}
 }
 
@@ -501,7 +568,7 @@ void CRankGhost::UpdateViewTimeline()
 	// 事件派发限流：大幅快进时按帧铺开，避免单帧粒子爆炸。但跨越很久的快进里，
 	// 积压事件的位置早已与当前画面无关，补播只会得到一串错位的特效/音效；
 	// 因此只播最近一个游戏秒内的事件，更老的事件只前进游标、不派发。
-	const int MaxEventLagTicks = maximum(1, Client()->GameTickSpeed());
+	const int MaxEventLagTicks = std::max(1, Client()->GameTickSpeed());
 	int Budget = 96;
 	while(m_ViewEventCursor < m_vViewEvents.size() && Budget-- > 0)
 	{
@@ -685,7 +752,7 @@ void CRankGhost::ApplyViewSwitchState(const SViewSwitchState &State)
 	// 旧 QMGHEVT2 没有录制队伍，沿用查看者当前队伍。
 	const int Team = qmclient::rank_ghost::ResolveViewSwitchTeam(State.m_Team, GameClient()->SwitchStateTeam());
 	m_ViewSwitchTeam = Team;
-	const int Count = minimum(std::clamp(State.m_HighestSwitchNumber, 0, 255) + 1, (int)vSwitchers.size());
+	const int Count = std::min(std::clamp(State.m_HighestSwitchNumber, 0, 255) + 1, (int)vSwitchers.size());
 	for(int j = 0; j < Count; j++)
 	{
 		const bool Status = (State.m_aStatus[j / 32] >> (j % 32)) & 1;
@@ -812,8 +879,8 @@ bool CRankGhost::ViewFocusAllMembers(vec2 *pCenter, vec2 *pSize) const
 			HasAny = true;
 			continue;
 		}
-		Min = vec2(minimum(Min.x, Pos.x), minimum(Min.y, Pos.y));
-		Max = vec2(maximum(Max.x, Pos.x), maximum(Max.y, Pos.y));
+		Min = vec2(std::min(Min.x, Pos.x), std::min(Min.y, Pos.y));
+		Max = vec2(std::max(Max.x, Pos.x), std::max(Max.y, Pos.y));
 	}
 	if(!HasAny)
 		return false;

@@ -805,7 +805,8 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 	// fork 时主世界没建这些实体，还是快照本身就没有。
 	const auto CountEntities = [](CGameWorld &World, int Type) {
 		int Count = 0;
-		for(CEntity *pEnt = World.FindFirst(Type); pEnt; pEnt = pEnt->TypeNext())
+		CGameWorld::CEntityIterator TypeIterator(&World, Type);
+		while(TypeIterator.Next())
 			Count++;
 		return Count;
 	};

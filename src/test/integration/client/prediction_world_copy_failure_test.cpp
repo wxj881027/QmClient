@@ -55,9 +55,9 @@ namespace
 			OldParent.m_PredictedEvents[0].m_Handled = true;
 			if(!SourceOldCopy.CopyWorld(&Source) || !Destination.CopyWorld(&OldParent) || !DestinationChild.CopyWorld(&Destination))
 				return false;
-			m_pSourceOldCopy = SourceOldCopy.FindFirst(CGameWorld::ENTTYPE_PICKUP);
-			m_pDestination = Destination.FindFirst(CGameWorld::ENTTYPE_PICKUP);
-			m_pDestinationChild = DestinationChild.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+			m_pSourceOldCopy = CGameWorld::CEntityIterator(&SourceOldCopy, CGameWorld::ENTTYPE_PICKUP).Next();
+			m_pDestination = CGameWorld::CEntityIterator(&Destination, CGameWorld::ENTTYPE_PICKUP).Next();
+			m_pDestinationChild = CGameWorld::CEntityIterator(&DestinationChild, CGameWorld::ENTTYPE_PICKUP).Next();
 			return m_pSourceOldCopy && m_pDestination && m_pDestinationChild;
 		}
 
@@ -76,7 +76,7 @@ namespace
 			EXPECT_EQ(DestinationChild.m_pParent, &Destination);
 			EXPECT_TRUE(Destination.m_IsValidCopy);
 			EXPECT_TRUE(DestinationChild.m_IsValidCopy);
-			EXPECT_EQ(Destination.FindFirst(CGameWorld::ENTTYPE_PICKUP), m_pDestination);
+			EXPECT_EQ(CGameWorld::CEntityIterator(&Destination, CGameWorld::ENTTYPE_PICKUP).Next(), m_pDestination);
 			EXPECT_EQ(m_pDestination->m_pChild, m_pDestinationChild);
 			EXPECT_EQ(m_pDestinationChild->m_pParent, m_pDestination);
 			EXPECT_EQ(Destination.m_GameTick, 100);
@@ -165,7 +165,7 @@ TEST(PredictionWorldCopyFailure, ASubsequentCopyCanCommitAfterFailedPreparation)
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 0));
 	State.ExpectUnchanged();
 	ASSERT_TRUE(State.Destination.CopyWorld(&State.Source));
-	auto *pNew = State.Destination.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pNew = CGameWorld::CEntityIterator(&State.Destination, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pNew, nullptr);
 	EXPECT_EQ(pNew->GetId(), 1);
 	EXPECT_EQ(pNew->m_pParent, State.m_pSource);
@@ -242,5 +242,5 @@ TEST(PredictionWorldCopyFailure, SelfAndNullCopyNeedNoAllocation)
 	}
 	EXPECT_TRUE(Self && CleanSelf && Null && CleanNull);
 	EXPECT_FALSE(Triggered);
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_PICKUP), pOriginal);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_PICKUP).Next(), pOriginal);
 }

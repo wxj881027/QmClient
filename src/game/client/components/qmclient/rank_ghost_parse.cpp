@@ -15,9 +15,11 @@
 
 #include <engine/client.h>
 #include <engine/client/ghost.h>
+#include <engine/map.h>
 #include <engine/shared/compression.h>
 #include <engine/shared/demo_output.h>
 #include <engine/shared/network.h>
+#include <engine/shared/protocolglue.h>
 #include <engine/shared/snapshot.h>
 #include <engine/storage.h>
 
@@ -248,6 +250,18 @@ namespace
 	{
 		if(Track.m_FoundClientInfo)
 			return;
+		if(Parse.m_pPlayer->IsSixup())
+		{
+			const int Index = FindObjItemIndex(pSnapshot, protocol7::NETOBJTYPE_DE_CLIENTINFO, Cid);
+			if(Index < 0 || Parse.m_NetObjHandler7.ValidateObj(protocol7::NETOBJTYPE_DE_CLIENTINFO, pSnapshot->GetItem(Index)->Data(), pSnapshot->GetItemSize(Index)) != 0)
+				return;
+			protocol7::CNetObj_De_ClientInfo Info;
+			mem_copy(&Info, pSnapshot->GetItem(Index)->Data(), sizeof(Info));
+			if(!IntsToStr(Info.m_aName, std::size(Info.m_aName), Track.m_aOwner, sizeof(Track.m_aOwner)))
+				Track.m_aOwner[0] = '\0';
+			Track.m_FoundClientInfo = true;
+			return;
+		}
 		const int Index = FindObjItemIndex(pSnapshot, NETOBJTYPE_CLIENTINFO, Cid);
 		if(Index < 0)
 			return;
@@ -272,6 +286,27 @@ namespace
 	// SecureUnpackObj 返回的是处理器内部共享的暂存缓冲区，必须先完整拷贝再继续解包。
 	bool UnpackCharacter(SParseContext &Parse, const CSnapshot *pSnapshot, int Cid, CNetObj_Character &OutChar, const CNetObj_DDNetCharacter *&pOutDDNet)
 	{
+		if(Parse.m_pPlayer->IsSixup())
+		{
+			const int Index = FindObjItemIndex(pSnapshot, protocol7::NETOBJTYPE_CHARACTER, Cid);
+			if(Index < 0 || Parse.m_NetObjHandler7.ValidateObj(protocol7::NETOBJTYPE_CHARACTER, pSnapshot->GetItem(Index)->Data(), pSnapshot->GetItemSize(Index)) != 0)
+				return false;
+			protocol7::CNetObj_Character Char;
+			mem_copy(&Char, pSnapshot->GetItem(Index)->Data(), sizeof(Char));
+			OutChar = {};
+			OutChar.m_X = Char.m_X;
+			OutChar.m_Y = Char.m_Y;
+			OutChar.m_VelX = Char.m_VelX;
+			OutChar.m_Angle = Char.m_Angle;
+			OutChar.m_Direction = Char.m_Direction;
+			OutChar.m_Weapon = Char.m_Weapon;
+			OutChar.m_HookState = Char.m_HookState;
+			OutChar.m_HookX = Char.m_HookX;
+			OutChar.m_HookY = Char.m_HookY;
+			OutChar.m_AttackTick = Char.m_AttackTick;
+			pOutDDNet = nullptr;
+			return true;
+		}
 		const int Index = FindObjItemIndex(pSnapshot, NETOBJTYPE_CHARACTER, Cid);
 		if(Index < 0)
 			return false;
@@ -320,9 +355,11 @@ namespace
 		const int NumItems = pSnapshot->NumItems();
 		for(int i = 0; i < NumItems; i++)
 		{
-			if(pSnapshot->GetItemType(i) != NETOBJTYPE_CHARACTER)
+			if(pSnapshot->GetItemType(i) != (Parse.m_pPlayer->IsSixup() ? (int)protocol7::NETOBJTYPE_CHARACTER : (int)NETOBJTYPE_CHARACTER))
 				continue;
 			const int Cid = pSnapshot->GetItem(i)->Id();
+			if(Cid < 0 || Cid >= MAX_CLIENTS)
+				continue;
 			auto TrackIt = Parse.m_Tracks.find(Cid);
 			if(TrackIt == Parse.m_Tracks.end())
 			{
@@ -331,11 +368,11 @@ namespace
 				if((int)Parse.m_Tracks.size() >= SParseContext::MAX_TRACKS)
 					continue;
 				// 观战者不参与跑图，直接排除（避免静止 Tee 混入轨迹）
-				if(IsSpectatorCid(Parse, pSnapshot, Cid))
+				if(!Parse.m_pPlayer->IsSixup() && IsSpectatorCid(Parse, pSnapshot, Cid))
 					continue;
 				TrackIt = Parse.m_Tracks.emplace(Cid, STrackContext{}).first;
 				TrackIt->second.m_Cid = Cid;
-				TrackIt->second.m_vPath.reserve((size_t)std::clamp(Parse.m_RunEnd - Parse.m_RunStart, 0, 60 * 60 * 50));
+				StrToInts(TrackIt->second.m_Skin.m_aSkin, std::size(TrackIt->second.m_Skin.m_aSkin), "default");
 			}
 			STrackContext &Track = TrackIt->second;
 			ExtractClientInfo(Parse, pSnapshot, Cid, Track);
@@ -346,6 +383,13 @@ namespace
 				continue;
 			CGhostCharacter GhostChar;
 			CopyGhostCharacter(GhostChar, Char, pDDNetChar, Tick);
+			if(!Track.m_vPath.empty() && Track.m_vPath.back().m_Tick >= Tick)
+				continue;
+			if(++Parse.m_PathSamples > 256 * 1024 * 1024 / sizeof(GhostChar))
+			{
+				Parse.m_LimitExceeded = true;
+				return;
+			}
 			Track.m_vPath.push_back(GhostChar);
 			Track.m_FoundCharacter = true;
 		}
@@ -371,15 +415,6 @@ void CRankGhost::StartParse()
 {
 	m_Stage = EStage::IDLE;
 
-	// 全新解析：时间线从头收集
-	m_vViewEvents.clear();
-	m_vViewSwitchStates.clear();
-	m_vViewMessages.clear();
-	m_ViewMessageCursor = 0;
-	m_ViewEventCursor = 0;
-	m_ViewAppliedSwitch = -1;
-	m_ViewLastTick = -1;
-
 	m_pParse = std::make_unique<SParseState>();
 	SParseContext &Parse = m_pParse->m_Context;
 	Parse.m_Cid = m_ActiveEntry.m_Cid;
@@ -394,12 +429,17 @@ void CRankGhost::StartParse()
 			m_pParse.reset();
 			if(!m_EventRebuildOnly)
 				Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
-			Fail(Localize("Rank ghost: this replay has no playable tee"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: this replay has no playable tee"));
 			return;
 		}
 		if(std::find(Parse.m_vAllowedGhosts.begin(), Parse.m_vAllowedGhosts.end(), Parse.m_Cid) == Parse.m_vAllowedGhosts.end())
 			Parse.m_Cid = Parse.m_vAllowedGhosts.front();
 		m_ActiveEntry.m_Cid = Parse.m_Cid;
+	}
+	if(Parse.m_Cid < 0 || Parse.m_Cid >= MAX_CLIENTS)
+	{
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: this replay has no playable tee"));
+		return;
 	}
 	STrackContext &Primary = Parse.m_Tracks[Parse.m_Cid];
 	Primary.m_Cid = Parse.m_Cid;
@@ -413,7 +453,10 @@ void CRankGhost::StartParse()
 	if(Parse.m_pPlayer->Load(Storage(), m_aDemoStoragePath, IStorage::TYPE_SAVE, false) == -1)
 	{
 		char aBuf[512];
-		str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: failed to load the replay: %s"), Parse.m_pPlayer->ErrorMessage());
+		if(m_pImport)
+			str_copy(aBuf, Localize("Invalid Demo"));
+		else
+			str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: failed to load the replay: %s"), Parse.m_pPlayer->ErrorMessage());
 		// CDemoPlayer 析构要求文件已关闭，否则 dbg_assert 在 Release 下也会 abort
 		Parse.m_pPlayer->Stop();
 		m_pParse.reset();
@@ -425,7 +468,12 @@ void CRankGhost::StartParse()
 	Parse.m_pPlayer->SetListener(this);
 
 	const IDemoPlayer::CInfo *pInfo = Parse.m_pPlayer->BaseInfo();
-	Parse.m_HasRunMarkers = pInfo->m_NumTimelineMarkers >= 2;
+	if(pInfo->m_FirstTick < 0 || pInfo->m_LastTick <= pInfo->m_FirstTick || pInfo->m_LastTick == std::numeric_limits<int>::max())
+	{
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
+		return;
+	}
+	Parse.m_HasRunMarkers = !m_pImport && pInfo->m_NumTimelineMarkers >= 2;
 	if(Parse.m_HasRunMarkers)
 	{
 		Parse.m_RunStart = pInfo->m_aTimelineMarkers[0];
@@ -436,7 +484,7 @@ void CRankGhost::StartParse()
 			m_pParse.reset();
 			if(!m_EventRebuildOnly)
 				Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
-			Fail(Localize("Rank ghost: the replay has an invalid run range"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 			return;
 		}
 	}
@@ -445,8 +493,8 @@ void CRankGhost::StartParse()
 		// 没有起止标记：整段回放就是这一轮，从回放起点开始、到回放结束为止。
 		// m_RunEnd 用回放自身的末尾 tick 作上界——不能取"无穷大"，否则轨迹预留会按
 		// 上界申请巨额内存；真正的结束 tick 由解析中观察到的最大 tick 决定。
-		Parse.m_RunStart = maximum(0, pInfo->m_FirstTick);
-		Parse.m_RunEnd = maximum(pInfo->m_LastTick, Parse.m_RunStart < std::numeric_limits<int>::max() ? Parse.m_RunStart + 1 : Parse.m_RunStart);
+		Parse.m_RunStart = std::max(0, pInfo->m_FirstTick);
+		Parse.m_RunEnd = std::max(pInfo->m_LastTick, Parse.m_RunStart < std::numeric_limits<int>::max() ? Parse.m_RunStart + 1 : Parse.m_RunStart);
 		log_info("rank_ghost", "demo has no run start/end markers, using the whole replay");
 	}
 
@@ -457,11 +505,28 @@ void CRankGhost::StartParse()
 	else
 		mem_zero(&Parse.m_MapSha256, sizeof(Parse.m_MapSha256));
 
-	Parse.m_pPlayer->Play();
+	if(m_pImport)
+	{
+		const auto *pMap = GameClient()->Map();
+		if(Client()->State() != IClient::STATE_ONLINE || !pMap || str_comp(Client()->GetCurrentMap(), Parse.m_aMapName) != 0 ||
+			(pMapInfo->m_Sha256 ? *pMapInfo->m_Sha256 != pMap->Sha256() : pMapInfo->m_Crc != pMap->Crc()))
+		{
+			char aError[512];
+			str_format(aError, sizeof(aError), "%s: %s (%s: %s)", Localize("Error playing demo"), Parse.m_aMapName, Localize("Map"), Client()->GetCurrentMap());
+			Fail(aError);
+			return;
+		}
+		Parse.m_MapSha256 = pMap->Sha256();
+	}
+	if(!Parse.m_pPlayer->Play())
+	{
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
+		return;
+	}
 
 	m_Stage = EStage::PARSE;
 	log_info("rank_ghost", "parsing demo: run ticks [%d, %d], cid=%d", Parse.m_RunStart, Parse.m_RunEnd, Parse.m_Cid);
-	Echo(Localize("Rank ghost: converting the replay ..."));
+	Echo(m_pImport ? Localize("Loading Demo") : Localize("Rank ghost: converting the replay ..."));
 }
 
 void CRankGhost::UpdateParseStage()
@@ -480,11 +545,8 @@ void CRankGhost::UpdateParseStage()
 		return;
 	}
 
-	// 逐 tick 推进（SeekTick(TICK_NEXT) 走轻量路径），并按帧预算限制耗时。
-	// 注意 SeekTick 在回放末尾可能一直返回 true 而播放头不再前进：SetPos 把目标
-	// tick 钳在 LastTick 后，TICK_NEXT 的慢速路径会因 m_NextTick >= WantedTick
-	// 直接跳过并返回成功。必须按"播放头停滞"识别文件结束，否则解析会永远停在
-	// 99% 空转（文件比 run 终点标记短的回放必现）
+	// SeekTick 会把最后一次跳转钳到尾帧之前。只在最后一个块上顺序读到 EOF，
+	// 避免从关键帧重播、重复收集事件或遗漏间隔多个 tick 的最后一份快照。
 	const auto Deadline = time_get_nanoseconds() + PARSE_TIME_BUDGET;
 	int Processed = 0;
 	bool Failed = false;
@@ -492,6 +554,11 @@ void CRankGhost::UpdateParseStage()
 	int PrevTick = pPlayer->Info()->m_Info.m_CurrentTick;
 	while(pPlayer->IsPlaying() && !pPlayer->BaseInfo()->m_Paused)
 	{
+		if(pPlayer->Info()->m_NextTick == pPlayer->BaseInfo()->m_LastTick)
+		{
+			pPlayer->Update(false);
+			break;
+		}
 		if(!pPlayer->SeekTick(IDemoPlayer::TICK_NEXT))
 		{
 			Failed = true;
@@ -505,10 +572,22 @@ void CRankGhost::UpdateParseStage()
 			break;
 		}
 		PrevTick = CurTick;
-		if(Processed >= PARSE_TICKS_PER_FRAME || time_get_nanoseconds() >= Deadline)
+		if(m_pParse->m_Context.m_LimitExceeded || Processed >= PARSE_TICKS_PER_FRAME || time_get_nanoseconds() >= Deadline)
 			break;
 	}
 
+	if(m_pImport && pPlayer->ErrorMessage()[0] != '\0')
+	{
+		char aError[512];
+		str_format(aError, sizeof(aError), "%s: %s", Localize("Error playing demo"), pPlayer->ErrorMessage());
+		Fail(aError);
+		return;
+	}
+	if(m_pParse->m_Context.m_LimitExceeded || (m_pImport && (Failed || !pPlayer->IsPlaying() || Stalled)))
+	{
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
+		return;
+	}
 	if(!Failed && !Stalled && pPlayer->IsPlaying() && !pPlayer->BaseInfo()->m_Paused)
 		return;
 
@@ -531,7 +610,7 @@ void CRankGhost::FinishParse()
 		Parse.m_pPlayer->Stop();
 
 	// 无起止标记时以解析到的最后 tick 为终点（回放放完即这一轮结束）
-	int RunEnd = Parse.m_HasRunMarkers ? Parse.m_RunEnd : maximum(Parse.m_LastSeenTick, Parse.m_RunStart + 1);
+	int RunEnd = Parse.m_HasRunMarkers ? Parse.m_RunEnd : std::max(Parse.m_LastSeenTick, Parse.m_RunStart + 1);
 	// 有标记但文件比终点标记短：轨迹以实际看到的最后 tick 收尾，否则播放时间线
 	// 长于轨迹，结尾会停在最后一帧。只差结尾 1 秒内视为正常收尾，截断在半路的
 	// 回放仍按失败处理
@@ -551,7 +630,7 @@ void CRankGhost::FinishParse()
 	// 主选手轨迹在前，其余按 cid 排序；过短的轨迹（中途加入/离开）丢弃
 	std::vector<STrackContext *> vpTracks;
 	auto PrimaryIt = Parse.m_Tracks.find(Parse.m_Cid);
-	if(PrimaryIt != Parse.m_Tracks.end() && PrimaryIt->second.m_FoundCharacter)
+	if(PrimaryIt != Parse.m_Tracks.end() && PrimaryIt->second.m_FoundCharacter && (int)PrimaryIt->second.m_vPath.size() >= MIN_PATH_TICKS)
 		vpTracks.push_back(&PrimaryIt->second);
 	for(auto &TrackEntry : Parse.m_Tracks)
 	{
@@ -562,6 +641,15 @@ void CRankGhost::FinishParse()
 		vpTracks.push_back(&TrackEntry.second);
 	}
 
+	const auto PublishTimeline = [&]() {
+		m_vViewEvents = std::move(pState->m_vEvents);
+		m_vViewSwitchStates = std::move(pState->m_vSwitchStates);
+		m_vViewMessages = std::move(pState->m_vMessages);
+		m_ViewLastTick = -1;
+		m_ViewMessageCursor = m_ViewEventCursor = 0;
+		m_ViewAppliedSwitch = -1;
+		WriteViewTimeline();
+	};
 	if(m_EventRebuildOnly)
 	{
 		// 时间线补齐：只写 sidecar 缓存，不重写影子、不重载槽位（查看不受打扰）。
@@ -572,14 +660,14 @@ void CRankGhost::FinishParse()
 			log_error("rank_ghost", "view timeline rebuild failed: invalid run range");
 			return;
 		}
-		WriteViewTimeline();
+		PublishTimeline();
 		return;
 	}
 
 	if(vpTracks.empty() || (int)vpTracks[0]->m_vPath.size() < MIN_PATH_TICKS || !RunComplete || TimeMs <= 0)
 	{
 		Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
-		Fail(Localize("Rank ghost: could not extract the runner's path from the replay"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: could not extract the runner's path from the replay"));
 		return;
 	}
 	// StartTick 必须是轨迹 tick 所在的原始时间轴（demo 绝对 tick）：
@@ -626,7 +714,7 @@ void CRankGhost::FinishParse()
 		}
 		if(!Published)
 		{
-			Fail(Localize("Rank ghost: failed to write the ghost file"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to write the ghost file"));
 			return;
 		}
 		if(!WriteGhostTeamMetadataForTracks(Storage(), m_aGhostStoragePath, false, vpTracks, Parse))
@@ -664,7 +752,7 @@ void CRankGhost::FinishParse()
 				Storage()->RemoveFile(aPath, IStorage::TYPE_SAVE);
 			}
 			log_error("rank_ghost", "failed to write multi-track ghost file '%s'", aFailedPath);
-			Fail(Localize("Rank ghost: failed to write the ghost file"));
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to write the ghost file"));
 			return;
 		}
 		log_info("rank_ghost", "multi-track ghost written: %d tracks", (int)vpTracks.size());
@@ -673,13 +761,13 @@ void CRankGhost::FinishParse()
 	}
 
 	// 查看模式时间线随影子一起缓存到 sidecar 文件
-	WriteViewTimeline();
+	PublishTimeline();
 
 	if(!LoadGhostTarget())
 	{
 		// 生成成功但当前地图还不是目标地图：保留文件，等地图加载后由 OnUpdate 重试
 		const std::string &TargetMap = !m_PendingMap.empty() ? m_PendingMap : m_ActiveEntry.m_Map;
-		if(Client()->GetCurrentMap()[0] == '\0' || str_comp_nocase(Client()->GetCurrentMap(), TargetMap.c_str()) != 0)
+		if(!m_pImport && (Client()->GetCurrentMap()[0] == '\0' || str_comp_nocase(Client()->GetCurrentMap(), TargetMap.c_str()) != 0))
 		{
 			m_RetryLoadPending = true;
 			m_RetryLoadDeadline = time_get() + time_freq() * 30;
@@ -688,9 +776,10 @@ void CRankGhost::FinishParse()
 			return;
 		}
 		log_error("rank_ghost", "ghost written but loading failed (map is loaded)");
-		Fail(Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
 		return;
 	}
+	m_RecordedWorld = std::move(pState->m_RecordedWorld);
 	log_info("rank_ghost", "ghost loaded: %d tracks, %d ms", (int)vpTracks.size(), TimeMs);
 
 	char aName[MAX_NAME_LENGTH];
@@ -699,8 +788,66 @@ void CRankGhost::FinishParse()
 		str_copy(aName, m_ActiveEntry.m_Names.c_str(), sizeof(aName));
 	char aTime[32];
 	str_format(aTime, sizeof(aTime), "%.2f", TimeMs / 1000.0f);
-	NotifyLoaded(aName, aTime);
+	if(!m_pLoadedImport)
+		NotifyLoaded(aName, aTime);
 }
+void CRankGhost::RecordViewItems(const CSnapshot &Snapshot, int Tick)
+{
+	auto &World = m_pParse->m_RecordedWorld;
+	auto &Parse = m_pParse->m_Context;
+	if(!World.m_vFrames.empty() && World.m_vFrames.back().m_Tick >= Tick)
+		return;
+	World.m_vFrames.push_back({Tick, World.m_vItems.size()});
+	const bool Sixup = Parse.m_pPlayer->IsSixup();
+	for(int Index = 0; Index < Snapshot.NumItems(); ++Index)
+	{
+		const int Type = Snapshot.GetItemType(Index);
+		const auto *pItem = Snapshot.GetItem(Index);
+		const void *pData = pItem->Data();
+		const int Size = Snapshot.GetItemSize(Index);
+		const int Id = pItem->Id();
+		if(Sixup && Type == protocol7::NETOBJTYPE_PICKUP)
+		{
+			if(Size != sizeof(protocol7::CNetObj_Pickup))
+				continue;
+			const auto *pPickup = static_cast<const protocol7::CNetObj_Pickup *>(pData);
+			CNetObj_Pickup Pickup{};
+			Pickup.m_X = pPickup->m_X;
+			Pickup.m_Y = pPickup->m_Y;
+			PickupType_SevenToSix(pPickup->m_Type, Pickup.m_Type, Pickup.m_Subtype);
+			World.m_vItems.push_back({Id, ExtractPickupInfo(NETOBJTYPE_PICKUP, &Pickup, nullptr)});
+			continue;
+		}
+		if(Sixup && Type != protocol7::NETOBJTYPE_PROJECTILE && Type != protocol7::NETOBJTYPE_LASER)
+			continue;
+		const int ExIndex = Sixup ? -1 : FindObjItemIndex(&Snapshot, NETOBJTYPE_ENTITYEX, Id);
+		const auto *pExtra = ExIndex >= 0 && Snapshot.GetItemSize(ExIndex) == sizeof(CNetObj_EntityEx) ?
+					     static_cast<const CNetObj_EntityEx *>(static_cast<const void *>(Snapshot.GetItem(ExIndex)->Data())) :
+					     nullptr;
+		if((Type == NETOBJTYPE_PROJECTILE && Size == sizeof(CNetObj_Projectile)) ||
+			(Type == NETOBJTYPE_DDRACEPROJECTILE && Size == sizeof(CNetObj_DDRaceProjectile)) ||
+			(Type == NETOBJTYPE_DDNETPROJECTILE && Size == sizeof(CNetObj_DDNetProjectile)))
+			World.m_vItems.push_back({Id, ExtractProjectileInfo(Type, pData, nullptr, pExtra)});
+		else if((Type == NETOBJTYPE_LASER && Size == sizeof(CNetObj_Laser)) || (Type == NETOBJTYPE_DDNETLASER && Size == sizeof(CNetObj_DDNetLaser)))
+			World.m_vItems.push_back({Id, ExtractLaserInfo(Type, pData, nullptr, pExtra)});
+		else if((Type == NETOBJTYPE_PICKUP && Size == sizeof(CNetObj_Pickup)) || (Type == NETOBJTYPE_DDNETPICKUP && Size == sizeof(CNetObj_DDNetPickup)))
+			World.m_vItems.push_back({Id, ExtractPickupInfo(Type, pData, pExtra)});
+	}
+	if(World.m_vFrames.size() * sizeof(SRecordedWorld::SFrame) + World.m_vItems.size() * sizeof(SRecordedItem) > qmclient::rank_ghost::MAX_TIMELINE_BYTES)
+		Parse.m_LimitExceeded = true;
+}
+
+std::span<const CRankGhost::SRecordedItem> CRankGhost::ViewRecordedItems(int Tick) const
+{
+	const auto &vFrames = m_RecordedWorld.m_vFrames;
+	const auto Next = std::upper_bound(vFrames.begin(), vFrames.end(), Tick, [](int Target, const SRecordedWorld::SFrame &Frame) { return Target < Frame.m_Tick; });
+	if(Next == vFrames.begin())
+		return {};
+	const size_t Start = std::prev(Next)->m_FirstItem;
+	const size_t End = Next == vFrames.end() ? m_RecordedWorld.m_vItems.size() : Next->m_FirstItem;
+	return std::span(m_RecordedWorld.m_vItems).subspan(Start, End - Start);
+}
+
 void CRankGhost::OnDemoPlayerSnapshot(void *pData, int Size)
 {
 	(void)Size;
@@ -731,8 +878,13 @@ void CRankGhost::OnDemoPlayerSnapshot(void *pData, int Size)
 
 	// run 区间内顺手记录交互事件与开关状态，供查看模式回放
 	RecordViewTimeline(pSnapshot, Tick - Parse.m_RunStart, Parse.m_aTeams[Parse.m_Cid]);
+	if(m_pImport && !Parse.m_LimitExceeded)
+		RecordViewItems(*pSnapshot, Tick);
 
-	ExtractCharacter(Parse, pSnapshot, Tick);
+	if(m_pParse->m_vEvents.size() * sizeof(SViewEvent) + m_pParse->m_vSwitchStates.size() * sizeof(SViewSwitchState) + m_pParse->m_vMessages.size() * sizeof(SViewMessage) > qmclient::rank_ghost::MAX_TIMELINE_BYTES)
+		Parse.m_LimitExceeded = true;
+	if(!Parse.m_LimitExceeded)
+		ExtractCharacter(Parse, pSnapshot, Tick);
 }
 
 void CRankGhost::OnDemoPlayerMessage(void *pData, int Size)
@@ -770,7 +922,7 @@ void CRankGhost::OnDemoPlayerMessage(void *pData, int Size)
 	const int Tick = Parse.m_pPlayer->Info()->m_Info.m_CurrentTick;
 	if(Tick < Parse.m_RunStart || static_cast<int64_t>(Tick) > static_cast<int64_t>(Parse.m_RunEnd) + 2)
 		return;
-	const int RelTick = minimum(Tick - Parse.m_RunStart, Parse.m_RunEnd - Parse.m_RunStart);
+	const int RelTick = std::min(Tick - Parse.m_RunStart, Parse.m_RunEnd - Parse.m_RunStart);
 
 	if(Parse.m_pPlayer->IsSixup())
 	{

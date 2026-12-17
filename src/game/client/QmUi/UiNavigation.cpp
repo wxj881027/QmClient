@@ -302,7 +302,7 @@ namespace ui_widget
 			CUIRect TrailingLabel = Trailing;
 			TrailingLabel.VMargin(0.0f, &TrailingLabel);
 			SLabelProperties TrailingProps;
-			TrailingProps.m_MaxWidth = maximum(1.0f, TrailingLabel.w);
+			TrailingProps.m_MaxWidth = std::max(1.0f, TrailingLabel.w);
 			TrailingProps.m_EllipsisAtEnd = true;
 			Ctx.m_pUi->DoLabel(&TrailingLabel, Props.m_pTrailingText, ui_token::font::CAPTION, TEXTALIGN_MR, TrailingProps);
 		}
@@ -312,7 +312,7 @@ namespace ui_widget
 		// 对齐取 ML 而不是 TL：图标用 MC 居中，两者只有在同一套垂直基准上
 		// 才会落在一条线上；内容框已经比字号高，居中不会裁到字形。
 		SLabelProperties TextProps;
-		TextProps.m_MaxWidth = maximum(0.0f, Content.w - 2.0f);
+		TextProps.m_MaxWidth = std::max(0.0f, Content.w - 2.0f);
 		TextProps.m_EllipsisAtEnd = true;
 		Ctx.m_pUi->DoLabel(&Content, pText, ui_token::font::BODY, TEXTALIGN_ML, TextProps);
 

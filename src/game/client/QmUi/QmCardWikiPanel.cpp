@@ -293,14 +293,11 @@ namespace
 			ScrollParams.m_ScrollbarTrackInset = ui_token::radius::CARD;
 			ScrollParams.m_WheelOwnerPriority = EUiWheelOwnerPriority::POPUP;
 			ScrollParams.m_pSliderThemeColor = &Theme.m_Accent;
-			vec2 ScrollOffset;
-			gs_WikiScroll.Begin(&Content, &ScrollOffset, &ScrollParams);
+			gs_WikiScroll.Begin(&Content, &ScrollParams);
 			// 覆盖式不占内容宽度，让位必须显式扣一次：厚度 + 外边距 + 缝。
 			// 原来那 8 是非覆盖式自动扣的厚度，现在换成统一的 OverlayRailReserve()。
 			Content.w = std::max(0.0f, Content.w - ui_token::list::OverlayRailReserve());
 			CUIRect Body = Content;
-			Body.x += ScrollOffset.x;
-			Body.y += ScrollOffset.y;
 
 			// 阅读宽度：超过这个宽度就居中留白，避免一行文字横跨整个面板。
 			const float ReadingWidth = std::min(Body.w, 760.0f * UiScale);

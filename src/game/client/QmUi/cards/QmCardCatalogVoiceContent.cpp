@@ -186,7 +186,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 			else if(str_comp(pState, "socket_error") == 0)
 				str_copy(pBuf, Localize("UDP socket not open"), BufSize);
 			else if(str_comp(pState, "connected") == 0)
-				str_format(pBuf, BufSize, "%s (%d ms)", Localize("Connected"), maximum(Status.m_PingMs, 0));
+				str_format(pBuf, BufSize, "%s (%d ms)", Localize("Connected"), std::max(Status.m_PingMs, 0));
 			else if(str_comp(pState, "connected_no_ping") == 0)
 				str_copy(pBuf, Localize("Connected, waiting for first ping"), BufSize);
 			else

@@ -489,7 +489,7 @@ try
 				   m_AutoReplySendState.KeywordReady(Now, false);
 	if(!MutedEnabled && !Away && !CheckKeywords)
 		return;
-	const int64_t Cooldown = (int64_t)maximum(0, g_Config.m_QmAutoReplyCooldown) * time_freq();
+	const int64_t Cooldown = (int64_t)std::max(0, g_Config.m_QmAutoReplyCooldown) * time_freq();
 	if(!m_AutoReplySendState.Ready(Now, Cooldown))
 		return;
 	const std::string Identity = std::string(Player.m_aName) + "\t" + Player.m_aClan;
@@ -1751,7 +1751,7 @@ void CTClient::CheckFriendOnline()
 		m_FriendAutoRefreshNext = 0.0f;
 	}
 
-	const float RefreshInterval = maximum(5.0f, (float)g_Config.m_QmFriendOnlineRefreshSeconds);
+	const float RefreshInterval = std::max(5.0f, (float)g_Config.m_QmFriendOnlineRefreshSeconds);
 	if(Now >= m_FriendAutoRefreshNext && !pServerBrowser->IsGettingServerlist())
 	{
 		const int CurrentType = pServerBrowser->GetCurrentType();
@@ -2881,7 +2881,7 @@ void CTClient::StepGoresDistanceFieldVisualLayers(int Budget)
 				int ImageStart = 0;
 				int ImageCount = 0;
 				pMap->GetType(MAPITEMTYPE_IMAGE, &ImageStart, &ImageCount);
-				m_vGoresDistanceFieldBuildWaterImages.assign((size_t)maximum(ImageCount, 0), 0);
+				m_vGoresDistanceFieldBuildWaterImages.assign((size_t)std::max(ImageCount, 0), 0);
 				const auto DataIndex = [](const CMapItemLayerTilemap *pLayer, auto pIndex) {
 					return pLayer ? pLayer->*pIndex : -1;
 				};
@@ -2906,7 +2906,7 @@ void CTClient::StepGoresDistanceFieldVisualLayers(int Budget)
 				}
 			}
 
-			int WorkLeft = maximum(0, Budget);
+			int WorkLeft = std::max(0, Budget);
 			for(; m_GoresDistanceFieldBuildGroup < pLayers->NumGroups(); ++m_GoresDistanceFieldBuildGroup)
 			{
 				const CMapItemGroup *pGroup = pLayers->GetGroup(m_GoresDistanceFieldBuildGroup);
@@ -2981,7 +2981,7 @@ void CTClient::StepGoresDistanceFieldQueueInit(int Budget)
 {
 	const QmMapProgress::SRouteCost Zero{0, 0, 0};
 	const int Total = (int)m_vGoresDistanceFieldBuildFinishIndices.size();
-	const int End = std::min(Total, m_GoresDistanceFieldBuildCursor + maximum(0, Budget));
+	const int End = std::min(Total, m_GoresDistanceFieldBuildCursor + std::max(0, Budget));
 	for(int Cursor = m_GoresDistanceFieldBuildCursor; Cursor < End; ++Cursor)
 	{
 		const int FinishIndex = m_vGoresDistanceFieldBuildFinishIndices[(size_t)Cursor];
@@ -3021,7 +3021,7 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 		}
 	};
 
-	int WorkLeft = maximum(0, Budget);
+	int WorkLeft = std::max(0, Budget);
 	while(WorkLeft > 0)
 	{
 		if(m_GoresDistanceFieldBuildPendingTeleNumber > 0)
@@ -3118,7 +3118,7 @@ void CTClient::StepGoresDistanceFieldReachableStartCheck(int Budget)
 	const CTile *pGame = pCollision->GameLayer();
 	const CTile *pFront = pCollision->FrontLayer();
 	static constexpr int DISTANCE_INF = std::numeric_limits<int>::max();
-	const int End = std::min(m_GoresDistanceFieldBuildMapSize, m_GoresDistanceFieldBuildCursor + maximum(0, Budget));
+	const int End = std::min(m_GoresDistanceFieldBuildMapSize, m_GoresDistanceFieldBuildCursor + std::max(0, Budget));
 	for(int Index = m_GoresDistanceFieldBuildCursor; Index < End; ++Index)
 	{
 		const int Tile = pGame[Index].m_Index;
@@ -3769,7 +3769,7 @@ void CTClient::UpdateGoresMapProgress()
 		}
 		m_aGoresWasOnStartLastTick[Dummy] = false;
 
-		const int StartDistanceToFinish = maximum(0, m_aGoresRunStartDistanceToFinish[Dummy]);
+		const int StartDistanceToFinish = std::max(0, m_aGoresRunStartDistanceToFinish[Dummy]);
 		if(StartDistanceToFinish <= 0)
 			m_aGoresMapProgress[Dummy] = 1.0f;
 		else
@@ -4668,7 +4668,7 @@ void CTClient::MaybeShowLocalSaveJoinHint()
 	{
 		std::string PlayersLine = Localize("- Save owners in order:");
 		std::string CodesLine = Localize("- Save codes in order:");
-		const int DisplayCount = minimum((int)vMatchedEntries.size(), LOCAL_SAVE_JOIN_HINT_MAX_ITEMS);
+		const int DisplayCount = std::min((int)vMatchedEntries.size(), LOCAL_SAVE_JOIN_HINT_MAX_ITEMS);
 		for(int EntryIndex = 0; EntryIndex < DisplayCount; ++EntryIndex)
 		{
 			const SLocalSaveEntry *pEntry = vMatchedEntries[EntryIndex];

@@ -146,7 +146,7 @@ namespace ui_widget
 				State.m_Initialized = true;
 			}
 			SLabelProperties Props;
-			Props.m_MaxWidth = maximum(0.0f, Rect.w - 2.0f);
+			Props.m_MaxWidth = std::max(0.0f, Rect.w - 2.0f);
 			Props.m_EllipsisAtEnd = true;
 			m_Ctx.m_pUi->DoLabelStreamed(*State.m_Element.Rect(0), &Rect, pText, m_Metrics.m_FontSize, Align, Props);
 		}

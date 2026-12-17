@@ -137,6 +137,7 @@ try
 	dbg_assert(m_File == 0, "Demo recorder already recording");
 	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_START);
 
+	auto pBuffers = std::make_unique<CRecordingBuffers>();
 	m_pStorage = pStorage;
 	m_WriteError = false;
 
@@ -296,6 +297,7 @@ try
 		MarkWriteError();
 		return -1;
 	}
+	m_pBuffers = std::move(pBuffers);
 	m_File = DemoGuard.release();
 	str_copy(m_aCurrentFilename, pFilename);
 
@@ -334,6 +336,15 @@ enum
 	CHUNKTYPE_MESSAGE = 2,
 	CHUNKTYPE_DELTA = 3,
 };
+
+bool CDemoRecorder::FlushForPlayback()
+{
+	if(!m_File || m_WriteError)
+		return false;
+	if(FileOperations().Flush(m_File) != 0 || FileOperations().Error(m_File) != 0)
+		MarkWriteError();
+	return !m_WriteError;
+}
 
 bool CDemoRecorder::WriteTickMarker(int Tick, bool Keyframe)
 {
@@ -449,7 +460,7 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size, bool K
 			return;
 
 		m_LastKeyFrame = Tick;
-		mem_copy(&m_LastSnapshotData, pData, Size);
+		mem_copy(&m_pBuffers->m_LastSnapshotData, pData, Size);
 	}
 	else
 	{
@@ -458,12 +469,12 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size, bool K
 			return;
 
 		// create delta
-		const int DeltaSize = m_pSnapshotDelta->CreateDelta(m_LastSnapshotData.AsSnapshot(), (CSnapshot *)pData, m_DeltaBuffer.Data(), sizeof(m_DeltaBuffer.m_aData));
+		const int DeltaSize = m_pSnapshotDelta->CreateDelta(m_pBuffers->m_LastSnapshotData.AsSnapshot(), (CSnapshot *)pData, m_pBuffers->m_DeltaBuffer.Data(), sizeof(m_pBuffers->m_DeltaBuffer.m_aData));
 		if(DeltaSize > 0)
 		{
 			// record delta
-			if(Write(CHUNKTYPE_DELTA, m_DeltaBuffer.Data(), DeltaSize))
-				mem_copy(&m_LastSnapshotData, pData, Size);
+			if(Write(CHUNKTYPE_DELTA, m_pBuffers->m_DeltaBuffer.Data(), DeltaSize))
+				mem_copy(&m_pBuffers->m_LastSnapshotData, pData, Size);
 		}
 		else if(DeltaSize < 0)
 		{
@@ -633,6 +644,7 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 			Claimed = false;
 		}
 	}
+	m_pBuffers.reset();
 	const IOHANDLE File = std::exchange(m_File, nullptr);
 	if(FileOperations().Flush(File) != 0)
 		MarkWriteError();
@@ -669,7 +681,7 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 
 	if(m_WriteError)
 		return -1;
-	log_info_color(DEMO_PRINT_COLOR, "demo_recorder", "Stopped recording to '%s'", m_aCurrentFilename);
+	log_info_color(DEMO_PRINT_COLOR, "demo_recorder", "Stopped recording to '%s'%s", Rename ? pTargetFilename : m_aCurrentFilename, Remove ? " (deleted)" : "");
 
 	return 0;
 }

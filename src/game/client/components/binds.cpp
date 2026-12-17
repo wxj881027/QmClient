@@ -15,6 +15,7 @@
 
 #include <game/client/components/chat.h>
 #include <game/client/components/console.h>
+#include <game/client/components/qmclient/online_replay_player.h>
 #include <game/client/components/qmclient/playback_shortcuts.h>
 #include <game/client/gameclient.h>
 
@@ -51,8 +52,17 @@ static bool IsExactDebugGraphToggleCommand(const char *pCommand)
 	       str_comp_nocase(aNormalized, "toggle dbg_graphs 0 1") == 0;
 }
 
-static void ExecuteBindCommand(IConsole *pConsole, const char *pBind, const CGameClient *pGameClient, int Stroke, int ClientId)
+static void ExecuteBindCommand(IConsole *pConsole, const char *pBind, const CGameClient *pGameClient, bool Stroke, int ClientId)
 {
+	if(pGameClient->ReplaySessionStatus().ViewMode() || pGameClient->Client()->State() == IClient::STATE_DEMOPLAYBACK)
+	{
+		// 组合绑定逐条过滤，避免旁观键同时执行聊天、投票或自杀命令。
+		const std::string Command(pBind ? pBind : "");
+		ForEachReplayBindCommand(Command.c_str(), [&](const char *pCommand) {
+			pConsole->ExecuteLineStroked(Stroke, pCommand, ClientId);
+		});
+		return;
+	}
 	CBinds::ExecuteCommand(pConsole, pBind, ShouldAppendGoresPrevWeapon(pGameClient), Stroke, ClientId);
 }
 
@@ -181,16 +191,14 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 	if((Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) == 0)
 		return false;
 
-	// Rank 1 查看模式仍连着服务器，绑定层照常执行。回放快捷键必须在这里让路，
-	// 否则按 K 暂停会顺带触发默认的 kill 绑定、把玩家自己的 tee 杀掉。
-	// 只截按键按下，释放事件继续放行，避免 +jump 这类按住类绑定卡住。
-	// 方向键在回放 HUD 可见时是基础播放控制，离线 demo 也不让绑定层重复消费。
+	// 回放控制优先于绑定，按键松开仍交由活动绑定清理。
 	const bool PlaybackDirectionClaim = QmPlaybackDirectionKey(Event.m_Key) && GameClient()->m_Menus.PlaybackDirectionShortcutsActive();
 	const bool ViewMode = GameClient()->ReplaySessionStatus().ViewMode();
 	const bool DemoPlayback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool PlaybackClaimsKey = ViewMode ? (GameClient()->m_Menus.PlaybackShortcutsActive() || PlaybackDirectionClaim) :
 						  (DemoPlayback && PlaybackDirectionClaim);
-	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && QmPlaybackShortcutKey(Event.m_Key) && PlaybackClaimsKey)
+	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && QmPlaybackShortcutKey(Event.m_Key) && PlaybackClaimsKey &&
+		!(ViewMode && GameClient()->m_Menus.ClaimOnlineReplaySpectatorBind(Event.m_Key)))
 		return false;
 
 	const int KeyModifierMask = GetModifierMaskOfKey(Event.m_Key);
@@ -218,7 +226,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 
 				m_ActiveBinds.Update(Id, [&](CActiveBind &Bind) {
 					return Bind.m_ShortcutState.Restrict(Get(Bind), [&](const char *pCommand) {
-						ExecuteBindCommand(Console(), pCommand, GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+						ExecuteBindCommand(Console(), pCommand, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 					});
 				});
 			}
@@ -233,7 +241,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			const auto &&OnKeyPress = [&](int Mask) {
 				m_ActiveBinds.Press(Event.m_Key, Mask, [&]() {
 					const char *pBind = m_Storage.m_aapKeyBindings[Mask][Event.m_Key];
-					ExecuteBindCommand(Console(), pBind, GameClient(), 1, IConsole::CLIENT_ID_UNSPECIFIED);
+					ExecuteBindCommand(Console(), pBind, GameClient(), true, IConsole::CLIENT_ID_UNSPECIFIED);
 				});
 			};
 
@@ -256,7 +264,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			// Have to check for nullptr again because the previous execute can unbind itself
 			m_ActiveBinds.Update(ActiveId, [&](CActiveBind &Bind) {
 				if(m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key])
-					ExecuteBindCommand(Console(), Bind.m_ShortcutState.Command(Get(Bind)), GameClient(), 1, IConsole::CLIENT_ID_UNSPECIFIED);
+					ExecuteBindCommand(Console(), Bind.m_ShortcutState.Command(Get(Bind)), GameClient(), true, IConsole::CLIENT_ID_UNSPECIFIED);
 				return true;
 			});
 			Handled = true;
@@ -269,7 +277,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 		const bool WindowActive = pEngineGraphics == nullptr || pEngineGraphics->WindowActive() != 0;
 		const auto &&OnKeyRelease = [&](CActiveBind &Bind) {
 			if(!WindowActive && Bind.m_ShortcutState.ReleaseWhileUnfocused(Get(Bind), [&](const char *pCommand) {
-				   ExecuteBindCommand(Console(), pCommand, GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+				   ExecuteBindCommand(Console(), pCommand, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 			   }))
 				return true;
 			if(!WindowActive)
@@ -291,7 +299,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			{
 				return false;
 			}
-			ExecuteBindCommand(Console(), pBind, GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+			ExecuteBindCommand(Console(), pBind, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 			return false;
 		};
 
@@ -337,7 +345,7 @@ void CBinds::OnRender()
 		m_ActiveBinds.Update(Id, [&](CActiveBind &Bind) {
 			const std::string Command = Bind.m_ShortcutState.Command(Get(Bind));
 			m_ActiveBinds.Erase(Id);
-			ExecuteBindCommand(Console(), Command.c_str(), GameClient(), 0, IConsole::CLIENT_ID_UNSPECIFIED);
+			ExecuteBindCommand(Console(), Command.c_str(), GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 			return false;
 		});
 	}
@@ -349,6 +357,14 @@ void CBinds::RefreshActiveBinds()
 		if(Bind.m_ShortcutState.WaitingForFocusReturn())
 			return;
 		const char *pBind = Bind.m_ShortcutState.Command(Get(Bind));
+		if(GameClient()->ReplaySessionStatus().ViewMode() || Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		{
+			ForEachReplayBindCommand(pBind, [&](const char *pCommand) {
+				if(pCommand[0] == '+')
+					RefreshCommand(Console(), pCommand, IConsole::CLIENT_ID_UNSPECIFIED);
+			});
+			return;
+		}
 		RefreshCommand(Console(), pBind, IConsole::CLIENT_ID_UNSPECIFIED);
 	});
 }

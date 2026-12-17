@@ -2155,9 +2155,6 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	void UpdateViewport(int DrawableWidth, int DrawableHeight, int X, int Y, int Width, int Height)
 	{
-		if(m_pWindow == nullptr || m_pLayer == nullptr)
-			return;
-
 		CAMetalLayer *pLayer = (__bridge CAMetalLayer *)m_pLayer;
 		DrawableWidth = std::max(DrawableWidth, 0);
 		DrawableHeight = std::max(DrawableHeight, 0);
@@ -2167,7 +2164,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		Height = std::clamp(Height, 0, DrawableHeight - Y);
 		if(m_ViewportWidth != static_cast<uint32_t>(Width) || m_ViewportHeight != static_cast<uint32_t>(Height))
 			EndActiveEncoders();
-		pLayer.drawableSize = CGSizeMake(DrawableWidth, DrawableHeight);
+		if(pLayer != nil)
+			pLayer.drawableSize = CGSizeMake(DrawableWidth, DrawableHeight);
 		m_DrawableWidth = DrawableWidth;
 		m_DrawableHeight = DrawableHeight;
 		m_ViewportX = X;
@@ -2285,8 +2283,11 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			if(m_pRendererString != nullptr)
 				str_copy(m_pRendererString, m_Device.name.UTF8String, gs_MetalGpuInfoStringSize);
 			CAMetalLayer *pLayer = (__bridge CAMetalLayer *)m_pLayer;
-			pLayer.device = m_Device;
-			ConfigureLayer();
+			if(pLayer != nil)
+			{
+				pLayer.device = m_Device;
+				ConfigureLayer();
+			}
 		}
 
 	#if defined(CONF_PLATFORM_MACOS) && !__has_feature(objc_arc)
@@ -2378,28 +2379,27 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_MetalView = nullptr;
 			m_pLayer = nullptr;
 		}
-		if(pCommand->m_pWindow == nullptr)
+		if(m_pWindow == nullptr)
 		{
-			if(pCommand->m_pInitError != nullptr)
-				*pCommand->m_pInitError = -1;
-			if(pCommand->m_pErrStringPtr != nullptr)
-				*pCommand->m_pErrStringPtr = "Metal pre-init requires an SDL window";
-			return;
+			// 离屏工具没有 SDL 尺寸事件，首次编码前就需要有效视口。
+			UpdateViewport(pCommand->m_Width, pCommand->m_Height, 0, 0, pCommand->m_Width, pCommand->m_Height);
 		}
-
-		m_MetalView = SDL_Metal_CreateView(pCommand->m_pWindow);
-		m_pLayer = m_MetalView != nullptr ? SDL_Metal_GetLayer(m_MetalView) : nullptr;
-		if(m_MetalView == nullptr || m_pLayer == nullptr)
+		else
 		{
-			if(m_MetalView != nullptr)
-				SDL_Metal_DestroyView(m_MetalView);
-			m_MetalView = nullptr;
-			m_pLayer = nullptr;
-			if(pCommand->m_pInitError != nullptr)
-				*pCommand->m_pInitError = -1;
-			if(pCommand->m_pErrStringPtr != nullptr)
-				*pCommand->m_pErrStringPtr = "SDL could not create the Metal view or layer";
-			return;
+			m_MetalView = SDL_Metal_CreateView(pCommand->m_pWindow);
+			m_pLayer = m_MetalView != nullptr ? SDL_Metal_GetLayer(m_MetalView) : nullptr;
+			if(m_MetalView == nullptr || m_pLayer == nullptr)
+			{
+				if(m_MetalView != nullptr)
+					SDL_Metal_DestroyView(m_MetalView);
+				m_MetalView = nullptr;
+				m_pLayer = nullptr;
+				if(pCommand->m_pInitError != nullptr)
+					*pCommand->m_pInitError = -1;
+				if(pCommand->m_pErrStringPtr != nullptr)
+					*pCommand->m_pErrStringPtr = "SDL could not create the Metal view or layer";
+				return;
+			}
 		}
 		SelectDevice(g_Config.m_GfxGpuName);
 		if(m_Device == nil)
@@ -2440,7 +2440,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(pCommand->m_pErrStringPtr != nullptr)
 			*pCommand->m_pErrStringPtr = "native Metal initialization failed";
 
-		if(m_State != EMetalBackendState::PRE_INITIALIZED || m_Device == nil || m_pLayer == nullptr)
+		if(m_State != EMetalBackendState::PRE_INITIALIZED || m_Device == nil || (m_pWindow != nullptr && m_pLayer == nullptr))
 		{
 			if(pCommand->m_pErrStringPtr != nullptr)
 				*pCommand->m_pErrStringPtr = "Metal init requires a pre-initialized device and layer";
@@ -3728,7 +3728,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		id<MTLBuffer> PresentedReadback = nil;
 		size_t PresentedRowBytes = 0;
-		const bool HasDrawable = HasValidBackbufferContents();
+		const bool HasDrawable = m_pLayer != nullptr && HasValidBackbufferContents();
 		if(HasDrawable)
 		{
 			PresentedReadback = EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, PresentedRowBytes);

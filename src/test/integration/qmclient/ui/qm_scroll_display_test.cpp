@@ -50,8 +50,9 @@ namespace
 			Params.m_ScrollHorizontal = Horizontal;
 			CUIRect View{0, 0, 100, 100};
 			vec2 Offset;
-			m_Region.Begin(&View, &Offset, &Params);
-			m_Region.AddRect({View.x + Offset.x, View.y + Offset.y, Horizontal ? ContentHeight : View.w, Horizontal ? View.h : ContentHeight});
+			m_Region.Begin(&View, &Params);
+			Offset = vec2(View.x - m_Region.ClipRect()->x, View.y - m_Region.ClipRect()->y);
+			m_Region.AddRect({View.x, View.y, Horizontal ? ContentHeight : View.w, Horizontal ? View.h : ContentHeight});
 			m_Region.End();
 			return Horizontal ? Offset.x : Offset.y;
 		}

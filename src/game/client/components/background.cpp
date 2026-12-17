@@ -1,5 +1,6 @@
 #include "background.h"
 
+#include "qmclient/background_image_load_job.h"
 #include "qmclient/background_map_load_job.h"
 
 #include <base/log.h>
@@ -83,7 +84,6 @@ namespace
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
 	constexpr size_t MAX_BACKGROUND_VIDEO_QUEUED_FRAMES = 3;
 #endif
-	constexpr int MAX_BACKGROUND_IMAGE_DIMENSION = 4096;
 
 	double EffectiveBackgroundVideoFrameInterval(double VideoFrameInterval)
 	{
@@ -317,11 +317,11 @@ namespace
 		if(Image.m_Width <= MAX_BACKGROUND_IMAGE_DIMENSION && Image.m_Height <= MAX_BACKGROUND_IMAGE_DIMENSION)
 			return false;
 
-		const double Scale = minimum(
+		const double Scale = std::min(
 			(double)MAX_BACKGROUND_IMAGE_DIMENSION / (double)Image.m_Width,
 			(double)MAX_BACKGROUND_IMAGE_DIMENSION / (double)Image.m_Height);
-		const int NewWidth = maximum(1, (int)std::floor((double)Image.m_Width * Scale));
-		const int NewHeight = maximum(1, (int)std::floor((double)Image.m_Height * Scale));
+		const int NewWidth = std::max(1, (int)std::floor((double)Image.m_Width * Scale));
+		const int NewHeight = std::max(1, (int)std::floor((double)Image.m_Height * Scale));
 		ResizeImage(Image, NewWidth, NewHeight);
 		return true;
 	}
@@ -627,6 +627,7 @@ CBackground::CBackground(ERenderType MapType, bool OnlineOnly) :
 
 CBackground::~CBackground()
 {
+	CancelImageBackgroundLoad();
 	CancelMapBackgroundLoad();
 	ClearImageBackground(false);
 	ClearVideoBackground(false);
@@ -647,8 +648,23 @@ void CBackground::ClearImageBackground(bool UnloadTexture)
 	m_ImageBackground = false;
 }
 
+bool CBackground::BackgroundImageShouldLoadAsync(IStorage *pStorage, const char *pPath) const
+{
+	if(pStorage == nullptr || pPath == nullptr)
+		return false;
+	int64_t FileSize = 0;
+	if(IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL))
+	{
+		FileSize = io_length(File);
+		io_close(File);
+	}
+	return ::BackgroundImageShouldLoadAsync(FileSize);
+}
+
 bool CBackground::LoadImageBackground(const char *pPath)
 {
+	if(BackgroundImageShouldLoadAsync(Storage(), pPath))
+		return BeginImageBackgroundLoad(pPath);
 	ClearVideoBackground();
 	ClearImageBackground();
 	CImageInfo Image;
@@ -661,6 +677,68 @@ bool CBackground::LoadImageBackground(const char *pPath)
 	{
 		m_BackgroundTexture.Invalidate();
 		return false;
+	}
+	m_ImageBackground = true;
+	m_Loaded = true;
+	return true;
+}
+
+bool CBackground::BeginImageBackgroundLoad(const char *pPath)
+{
+	// 大图走 worker 解码，主线程不冻结；实际纹理在 AdvanceImageBackgroundLoad 中上传。
+	try
+	{
+		CancelImageBackgroundLoad();
+		ClearVideoBackground();
+		ClearImageBackground();
+		auto pJob = std::make_shared<CBackgroundImageLoadJob>(Storage(), pPath);
+		std::string Path = pPath;
+		if(!Engine()->TryAddJob(pJob))
+			return false;
+		m_pBackgroundImageLoadJob = std::move(pJob);
+		str_copy(m_aMapName, Path.c_str());
+		return true;
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+	catch(const std::length_error &)
+	{
+		return false;
+	}
+}
+
+void CBackground::CancelImageBackgroundLoad()
+{
+	if(m_pBackgroundImageLoadJob)
+	{
+		m_pBackgroundImageLoadJob->Abort();
+		m_pBackgroundImageLoadJob.reset();
+	}
+}
+
+bool CBackground::AdvanceImageBackgroundLoad()
+{
+	if(!m_pBackgroundImageLoadJob)
+		return true;
+	const IJob::EJobState State = m_pBackgroundImageLoadJob->State();
+	if(State == IJob::STATE_QUEUED || State == IJob::STATE_RUNNING)
+		return false;
+	const auto pJob = std::move(m_pBackgroundImageLoadJob);
+	m_pBackgroundImageLoadJob.reset();
+	if(State != IJob::STATE_DONE || !pJob->Succeeded())
+	{
+		log_error("background/image", "Could not load image background '%s'.", m_aMapName);
+		return true;
+	}
+	CImageInfo Image = pJob->TakeImage();
+	m_BackgroundTexture = Graphics()->LoadTextureRawMove(Image, IGraphics::TEXLOAD_NO_MIPMAPS, pJob->Path().c_str());
+	if(m_BackgroundTexture.IsNullTexture())
+	{
+		m_BackgroundTexture.Invalidate();
+		log_error("background/image", "Could not upload image background '%s'.", m_aMapName);
+		return true;
 	}
 	m_ImageBackground = true;
 	m_Loaded = true;
@@ -1565,6 +1643,7 @@ void CBackground::OnInit()
 
 void CBackground::OnShutdown()
 {
+	CancelImageBackgroundLoad();
 	CancelMapBackgroundLoad();
 	if(m_OnlineOnly && m_pBackgroundMap)
 		ResetMapBackground();
@@ -1574,6 +1653,7 @@ void CBackground::OnShutdown()
 
 bool CBackground::ResetMapBackground()
 {
+	CancelImageBackgroundLoad();
 	CancelMapBackgroundLoad();
 	m_Loaded = false;
 	if(!EntityBackgroundMap::ReleaseResources(static_cast<CMapLayers &>(*this), *m_pBackgroundImages, *m_pBackgroundLayers, *m_pBackgroundMap))
@@ -1720,6 +1800,7 @@ void CBackground::OnRender()
 
 	// 实体层纯色背景必须在此阶段显式绘制，不能依赖帧首清屏状态。
 	RenderBackgroundColor();
+	AdvanceImageBackgroundLoad();
 	if(!m_Loaded)
 	{
 		TryAdvanceMapBackground();
@@ -1742,6 +1823,7 @@ bool CBackground::RenderCustom(const vec2 &Center, float Zoom)
 		return false;
 
 	RenderBackgroundColor();
+	AdvanceImageBackgroundLoad();
 	if(!m_Loaded)
 	{
 		TryAdvanceMapBackground();
@@ -1766,6 +1848,7 @@ void CBackground::RenderPreview(const vec2 &Center, float Zoom, CMapLayers &Prev
 	}
 	if(!m_Loaded || IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities))
 	{
+		AdvanceImageBackgroundLoad();
 		if(!IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities))
 			TryAdvanceMapBackground();
 		return;

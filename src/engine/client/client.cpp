@@ -16,6 +16,7 @@
 #include "qm_forced_exit_watchdog.h"
 #include "qm_graphics_diagnostics.h"
 #include "qm_storage_mode.h"
+#include "qm_tracy.h"
 #include "replay_save.h"
 #include "server_info_client.h"
 #include "server_info_update.h"
@@ -2373,7 +2374,7 @@ void CClient::RenderDebug()
 	const auto *pCurrent = m_aapSnapshots[g_Config.m_ClDummy][IClient::SNAP_CURRENT];
 	if(pCurrent)
 	{
-		for(int i = CSnapshot::MAX_TYPE; i > CSnapshot::MAX_TYPE - 64; --i)
+		for(int i = CSnapshot::MAX_EXTENDED_TYPE; i > CSnapshot::MAX_EXTENDED_TYPE - 64; --i)
 		{
 			const uint64_t Bits = SnapshotDelta()->GetDataRate(i);
 			const uint64_t Updates = SnapshotDelta()->GetDataUpdates(i);
@@ -2558,6 +2559,7 @@ void CClient::Render()
 	}
 	else
 	{
+		QM_TRACY_ZONE("GameClientRender");
 		CPerfTimer StageTimer;
 		GameClient()->OnRender();
 		QmPerfLogStage("perf/render", "gameclient_onrender", StageTimer.ElapsedMs(), false, this);
@@ -3343,7 +3345,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 				}
 				MapCRC = m_MapdownloadCrc;
 				Chunk = m_MapdownloadChunk;
-				Size = minimum(m_TranslationContext.m_MapDownloadChunkSize, m_TranslationContext.m_MapdownloadTotalsize - m_MapdownloadAmount);
+				Size = std::min(m_TranslationContext.m_MapDownloadChunkSize, m_TranslationContext.m_MapdownloadTotalsize - m_MapdownloadAmount);
 			}
 			else
 			{
@@ -4429,7 +4431,7 @@ void CClient::PumpNetwork()
 
 			++NetworkChunksProcessed;
 			++aNetworkChunks[Conn];
-			MaxNetworkPacketBytes = maximum(MaxNetworkPacketBytes, Packet.m_DataSize);
+			MaxNetworkPacketBytes = std::max(MaxNetworkPacketBytes, Packet.m_DataSize);
 			if(Packet.m_ClientId == -1)
 			{
 				if(ResponseToken != NET_SECURITY_TOKEN_UNKNOWN && !PreprocessConnlessPacket7(&Packet))
@@ -4495,7 +4497,7 @@ void CClient::PumpNetwork()
 		{
 			const auto &Stats = m_aSnapshotStats[SnapshotConn];
 			const auto Gap = m_QmPerfSnapshotGap.Observe(PumpEnd.count(), Stats.m_SnapshotCount > PreviousSnapshotCount, SnapshotConnDrained);
-			m_QmPerfFrameMaxPollGapNs = maximum(m_QmPerfFrameMaxPollGapNs, Gap.m_PollGapNs);
+			m_QmPerfFrameMaxPollGapNs = std::max(m_QmPerfFrameMaxPollGapNs, Gap.m_PollGapNs);
 			if(Gap.m_Stalled || Gap.m_Recovered)
 			{
 				char aPayload[384];
@@ -4507,7 +4509,7 @@ void CClient::PumpNetwork()
 				QmPerfLogPayloadForce("perf/tick", aPayload, this);
 			}
 		}
-		if(NetworkPumpMs >= maximum(QmPerfThresholdMs(), 8.0))
+		if(NetworkPumpMs >= std::max(QmPerfThresholdMs(), 8.0))
 		{
 			char aPayload[768];
 			str_format(aPayload, sizeof(aPayload),
@@ -5026,6 +5028,7 @@ void CClient::Update()
 	}
 	else
 	{
+		QM_TRACY_ZONE("GameClientUpdate");
 		if(UpdateStagePerf)
 		{
 			CPerfTimer StageTimer;
@@ -5822,6 +5825,7 @@ void CClient::Run()
 		// 主线程实际可支配的 CPU 忙时。Swap 自身的阶段日志仍保留墙钟耗时。
 		double MainThreadSwapMs = 0.0;
 		++m_PerfFrame;
+		QM_TRACY_FRAME_MARK();
 		set_new_tick();
 		UpdateHangHeartbeat();
 
@@ -6002,7 +6006,7 @@ void CClient::Run()
 				const double AccountedMs = m_QmPerfUpdatePumpMs + m_QmPerfUpdatePollMapLoadMs + m_QmPerfUpdateRedundancyMs +
 							   m_QmPerfUpdateResourcePrepareMs + m_QmPerfUpdateGameClientMs + m_QmPerfUpdateEditorMs +
 							   m_QmPerfLastSnapshotPredictMs + m_QmPerfUpdateServerBrowserMs + m_QmPerfUpdateDiscordSteamMs;
-				const double OtherMs = maximum(0.0, ClientUpdateMs - AccountedMs);
+				const double OtherMs = std::max(0.0, ClientUpdateMs - AccountedMs);
 				char aPayload[512];
 				str_format(aPayload, sizeof(aPayload),
 					"event=update_spike_detail total_ms=%.3f pump_ms=%.3f poll_map_load_ms=%.3f redundancy_ms=%.3f resource_prepare_ms=%.3f gameclient_ms=%.3f editor_ms=%.3f snapshot_predict_ms=%.3f serverbrowser_ms=%.3f discord_steam_ms=%.3f other_ms=%.3f state=%d editor=%d",
@@ -6025,7 +6029,7 @@ void CClient::Run()
 			{
 				FrameAccumulatedUpdateMs += ClientUpdateMs;
 				++FrameUpdateCalls;
-				FrameMaxUpdateMs = maximum(FrameMaxUpdateMs, ClientUpdateMs);
+				FrameMaxUpdateMs = std::max(FrameMaxUpdateMs, ClientUpdateMs);
 				FrameAccumulatedSnapshotPredictMs += m_QmPerfLastSnapshotPredictMs;
 			}
 			int64_t Now = time_get();
@@ -6284,6 +6288,7 @@ void CClient::Run()
 						}
 						}
 				}
+				QM_TRACY_ZONE("GraphicsSwap");
 				m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::GRAPHICS_SWAP);
 				if(PerfEnabled)
 				{
@@ -6390,10 +6395,10 @@ void CClient::Run()
 					}
 
 					TickDiagnosticFrameCount++;
-					TickDiagnosticFrameMsMax = maximum(TickDiagnosticFrameMsMax, FrameMs);
+					TickDiagnosticFrameMsMax = std::max(TickDiagnosticFrameMsMax, FrameMs);
 					TickDiagnosticUpdateMs += IntervalUpdateMs;
 					TickDiagnosticUpdateCalls += IntervalUpdateCalls;
-					TickDiagnosticMaxUpdateMs = maximum(TickDiagnosticMaxUpdateMs, IntervalMaxUpdateMs);
+					TickDiagnosticMaxUpdateMs = std::max(TickDiagnosticMaxUpdateMs, IntervalMaxUpdateMs);
 					TickDiagnosticSnapshotPredictMs += IntervalSnapshotPredictMs;
 					TickDiagnosticRenderMs += IntervalRenderMs;
 					TickDiagnosticSwapMs += IntervalSwapMs;
@@ -6483,7 +6488,7 @@ void CClient::Run()
 
 		m_Fifo.Update();
 		const double LoopMs = LoopTimer.ElapsedMs();
-		const double BusyMs = maximum(0.0, LoopMs - MainThreadSwapMs);
+		const double BusyMs = std::max(0.0, LoopMs - MainThreadSwapMs);
 		m_MainThreadFrameTime = (float)(BusyMs / 1000.0);
 		if(m_MainThreadFrameTimeAverage <= 0.0f)
 			m_MainThreadFrameTimeAverage = m_MainThreadFrameTime;
@@ -7171,7 +7176,7 @@ bool CClient::RequestPoseCapture(const char *pFilename, int Scale, bool KeepSess
 		return false;
 	// 锐化跟着请求走：HUD 的滑条改这里，控制台的 poses_render 走它自己的参数，
 	// 两边互不残留。
-	m_PoseSharpenAmount = minimum(maximum(Sharpen, 0), 100);
+	m_PoseSharpenAmount = std::min(std::max(Sharpen, 0), 100);
 	// 实体层同样跟着请求走。以前只靠预览开关改 g_Config 的副作用，
 	// 开关状态与实际出图会不一致（玩家关掉实体层，成片仍然带实体）。
 	// 这里按请求强制设定，拍完由收尾逻辑还原成玩家原来的设置。
@@ -7229,9 +7234,9 @@ void CClient::AdvancePoseVideo()
 	}
 
 	// demo 已暂停，时间轴不会自己走：每帧固定推进 1/fps 秒。
-	const float FrameSeconds = 1.0f / (float)maximum(g_Config.m_ClVideoRecorderFPS, 1);
+	const float FrameSeconds = 1.0f / (float)std::max(g_Config.m_ClVideoRecorderFPS, 1);
 	m_PoseVideoSecondsLeft -= FrameSeconds;
-	const int TotalFrames = qm_pose::VideoFrameCount(m_PoseVideoTotalSeconds, maximum(g_Config.m_ClVideoRecorderFPS, 1));
+	const int TotalFrames = qm_pose::VideoFrameCount(m_PoseVideoTotalSeconds, std::max(g_Config.m_ClVideoRecorderFPS, 1));
 	m_PoseVideoFramesWritten++;
 
 	// 重新应用合成快照：录制的每一帧都必须基于合影数据。tick 递增让客户端看到
@@ -7325,7 +7330,7 @@ void CClient::Con_PosesVideo(IConsole::IResult *pResult, void *pUserData)
 	pSelf->m_PoseVideoWarmupFrames = 2;
 	char aBuf[192];
 	str_format(aBuf, sizeof(aBuf), "recording %d poses for %.1f seconds (%d frames) to '%s'", TeeCount, Seconds,
-		qm_pose::VideoFrameCount(Seconds, maximum(g_Config.m_ClVideoRecorderFPS, 1)), pVideoName);
+		qm_pose::VideoFrameCount(Seconds, std::max(g_Config.m_ClVideoRecorderFPS, 1)), pVideoName);
 	pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "poses", aBuf);
 #else
 	// 未启用视频录制（FFmpeg 不可用或平台关闭）时该命令只做提示，不录制。
@@ -7351,7 +7356,7 @@ void CClient::Con_RenderPoses(IConsole::IResult *pResult, void *pUserData)
 	// 第 5 个参数：实体层。1 = 这次拍摄用实体铺满背景（盖掉地图方块），拍完立即还原。
 	const bool EntityLayer = pResult->NumArguments() > 4 && pResult->GetInteger(4) != 0;
 	// 第 6 个参数：成片锐化强度 0-100，缺省 0（不改动成片）。
-	pSelf->m_PoseSharpenAmount = pResult->NumArguments() > 5 ? minimum(maximum(pResult->GetInteger(5), 0), 100) : 0;
+	pSelf->m_PoseSharpenAmount = pResult->NumArguments() > 5 ? std::min(std::max(pResult->GetInteger(5), 0), 100) : 0;
 
 	int TeeCount = 0;
 	if(!pSelf->EnterPoseSession(pPosesPath, TeeCount, pMapPath))
@@ -8920,8 +8925,8 @@ int CClient::HandleChecksum(int Conn, CUuid Uuid, CUnpacker *pUnpacker)
 		return 2;
 	}
 	int End = Start + Length;
-	int ChecksumBytesEnd = minimum(End, (int)sizeof(m_Checksum.m_aBytes));
-	int FileStart = maximum(Start, (int)sizeof(m_Checksum.m_aBytes));
+	int ChecksumBytesEnd = std::min(End, (int)sizeof(m_Checksum.m_aBytes));
+	int FileStart = std::max(Start, (int)sizeof(m_Checksum.m_aBytes));
 	unsigned char aStartBytes[sizeof(int32_t)];
 	unsigned char aEndBytes[sizeof(int32_t)];
 	uint_to_bytes_be(aStartBytes, Start);

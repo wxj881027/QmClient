@@ -301,9 +301,7 @@ void CQmScreenshotEditor::Render(CMenus *pMenus, CUIRect Rect)
 	Canvas.VSplitRight(8, &Canvas, nullptr);
 	Panel.Draw(pMenus->MenuPanelColor(), IGraphics::CORNER_ALL, 8);
 	Panel.Margin(8, &Panel);
-	vec2 Offset;
-	m_Scroll.Begin(&Panel, &Offset);
-	Panel.y += Offset.y;
+	m_Scroll.Begin(&Panel);
 	CUIRect Content = Panel;
 	Content.h = 435;
 	m_Scroll.AddRect(Content);

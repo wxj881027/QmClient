@@ -36,6 +36,21 @@ TEST(QmDemoExportPlan, MergeUsesTheEnabledClipsInListOrder)
 	EXPECT_EQ(Target.m_vRanges[1].m_StartTick, 110);
 }
 
+TEST(QmDemoExportPlan, OnlineReplayWithoutClipsExportsOnlyTheViewedRange)
+{
+	auto Config = Options();
+	Config.m_Type = EType::DEMO;
+	const SSource Source{"source.demo", "Run", 350, {}, SDemoSliceSegment{120, 350}};
+	const auto Plan = qm_demo_export::Plan({Source}, Config, Missing);
+	ASSERT_EQ(Plan.m_Error, EPlanError::NONE);
+	ASSERT_EQ(Plan.m_vTargets.size(), 1u);
+	const auto &Target = Plan.m_vTargets.front();
+	EXPECT_EQ(Target.m_Type, EType::DEMO);
+	ASSERT_EQ(Target.m_vRanges.size(), 1u);
+	EXPECT_EQ(Target.m_vRanges.front().m_StartTick, 120);
+	EXPECT_EQ(Target.m_vRanges.front().m_EndTick, 350);
+}
+
 TEST(QmDemoExportPlan, SeparateVideoHasOneOutputPerClipAndCanSaveMatchingDemos)
 {
 	auto Config = Options();

@@ -740,8 +740,8 @@ void CLayerTiles::Resize(int NewW, int NewH)
 	mem_zero(pNewData, (size_t)NewW * NewH * sizeof(CTile));
 
 	// copy old data
-	for(int y = 0; y < minimum(NewH, m_Height); y++)
-		mem_copy(&pNewData[y * NewW], &m_pTiles[y * m_Width], minimum(m_Width, NewW) * sizeof(CTile));
+	for(int y = 0; y < std::min(NewH, m_Height); y++)
+		mem_copy(&pNewData[y * NewW], &m_pTiles[y * m_Width], std::min(m_Width, NewW) * sizeof(CTile));
 
 	// replace old
 	delete[] m_pTiles;
@@ -782,10 +782,10 @@ void CLayerTiles::ShowInfo()
 	Graphics()->TextureSet(Editor()->Client()->GetDebugFont());
 	Graphics()->QuadsBegin();
 
-	int StartY = maximum(0, (int)(ScreenY0 / 32.0f) - 1);
-	int StartX = maximum(0, (int)(ScreenX0 / 32.0f) - 1);
-	int EndY = minimum((int)(ScreenY1 / 32.0f) + 1, m_Height);
-	int EndX = minimum((int)(ScreenX1 / 32.0f) + 1, m_Width);
+	int StartY = std::max(0, (int)(ScreenY0 / 32.0f) - 1);
+	int StartX = std::max(0, (int)(ScreenX0 / 32.0f) - 1);
+	int EndY = std::min((int)(ScreenY1 / 32.0f) + 1, m_Height);
+	int EndX = std::min((int)(ScreenX1 / 32.0f) + 1, m_Width);
 
 	for(int y = StartY; y < EndY; y++)
 		for(int x = StartX; x < EndX; x++)
@@ -860,8 +860,8 @@ void CLayerTiles::FillGameTiles(EGameTileOp Fill)
 		pTarget = pTeleLayer;
 
 	// 首次创建传送层时仍可按装饰层的尺寸扩张游戏层。
-	const int MinWidth = NeedsTeleLayer ? maximum(m_Width, pTarget->m_Width) : pTarget->m_Width;
-	const int MinHeight = NeedsTeleLayer ? maximum(m_Height, pTarget->m_Height) : pTarget->m_Height;
+	const int MinWidth = NeedsTeleLayer ? std::max(m_Width, pTarget->m_Width) : pTarget->m_Width;
+	const int MinHeight = NeedsTeleLayer ? std::max(m_Height, pTarget->m_Height) : pTarget->m_Height;
 	const int64_t Width = std::max<int64_t>(MinWidth, (int64_t)m_Width + OffsetX);
 	const int64_t Height = std::max<int64_t>(MinHeight, (int64_t)m_Height + OffsetY);
 	const bool NeedsResize = Width != pTarget->m_Width || Height != pTarget->m_Height;
@@ -919,9 +919,9 @@ void CLayerTiles::FillGameTiles(EGameTileOp Fill)
 	}
 
 	int Changes = 0;
-	for(int y = maximum(0, -OffsetY); y < m_Height; y++)
+	for(int y = std::max(0, -OffsetY); y < m_Height; y++)
 	{
-		for(int x = maximum(0, -OffsetX); x < m_Width; x++)
+		for(int x = std::max(0, -OffsetX); x < m_Width; x++)
 		{
 			if(GetTile(x, y).m_Index == TILE_AIR)
 				continue;
@@ -1046,11 +1046,11 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderProperties(CUIRect *pToolBox)
 	}
 
 	const int MaxCells = MaxTileLayerCells(*Map(), ResizeAffectsGameLayers(*this));
-	const int MaxWidth = std::clamp(MaxCells / maximum(1, m_Height), 1, 100000);
-	const int MaxHeight = std::clamp(MaxCells / maximum(1, m_Width), 1, 100000);
+	const int MaxWidth = std::clamp(MaxCells / std::max(1, m_Height), 1, 100000);
+	const int MaxHeight = std::clamp(MaxCells / std::max(1, m_Width), 1, 100000);
 	CProperty aProps[] = {
-		{Localize("Width", "Editor"), m_Width, PROPTYPE_INT, minimum(2, MaxWidth), MaxWidth},
-		{Localize("Height", "Editor"), m_Height, PROPTYPE_INT, minimum(2, MaxHeight), MaxHeight},
+		{Localize("Width", "Editor"), m_Width, PROPTYPE_INT, std::min(2, MaxWidth), MaxWidth},
+		{Localize("Height", "Editor"), m_Height, PROPTYPE_INT, std::min(2, MaxHeight), MaxHeight},
 		{Localize("shift", "Editor tile shift"), 0, PROPTYPE_SHIFT, 0, 0},
 		{Localize("Shift by", "Editor tile shift amount"), Map()->m_ShiftBy, PROPTYPE_INT, 1, 100000},
 		{Localize("Image", "Editor"), m_Image, PROPTYPE_IMAGE, 0, 0},
@@ -1219,7 +1219,7 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropSta
 				const auto SizeFits = [&](const auto &pLayer) {
 					const int MaxCells = MaxTileLayerCells(*pEditorMap, ResizeAffectsGameLayers(*pLayer));
 					return State.m_Width > 0 && State.m_Height > 0 &&
-					       TileLayerSizeFits(maximum(State.m_Width, pLayer->m_Width), maximum(State.m_Height, pLayer->m_Height), MaxCells);
+					       TileLayerSizeFits(std::max(State.m_Width, pLayer->m_Width), std::max(State.m_Height, pLayer->m_Height), MaxCells);
 				};
 				if(!std::all_of(vpLayers.begin(), vpLayers.end(), SizeFits))
 				{

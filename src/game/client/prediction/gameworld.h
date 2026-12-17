@@ -35,6 +35,25 @@ public:
 		NUM_ENTTYPES
 	};
 
+	class CEntityIterator
+	{
+		friend CGameWorld;
+
+		CGameWorld *m_pWorld;
+		CEntityIterator *m_pOuter = nullptr;
+		CEntity *m_pNext = nullptr;
+		bool m_AllowEntityRemoval = false;
+
+	public:
+		CEntityIterator(CGameWorld *pWorld, CEntity *pFirstEntity);
+		CEntityIterator(CGameWorld *pWorld, int EntityType);
+		CEntityIterator(const CEntityIterator &) = delete;
+		CEntityIterator &operator=(const CEntityIterator &) = delete;
+		~CEntityIterator();
+		void AllowEntityRemoval();
+		CEntity *Next();
+	};
+
 	CWorldCore m_Core;
 	CTeamsCore m_Teams;
 
@@ -42,8 +61,6 @@ public:
 	~CGameWorld();
 	void Init(CCollision *pCollision, CTuningParams *pTuningList, const CMapBugs *pMapBugs);
 
-	CEntity *FindFirst(int Type);
-	CEntity *FindLast(int Type);
 	int FindEntities(vec2 Pos, float Radius, CEntity **ppEnts, int Max, int Type);
 	CCharacter *IntersectCharacter(vec2 Pos0, vec2 Pos1, float Radius, vec2 &NewPos, const CCharacter *pNotThis = nullptr, int CollideWith = -1, const CCharacter *pThisOnly = nullptr);
 	CEntity *IntersectEntity(vec2 Pos0, vec2 Pos1, float Radius, int Type, vec2 &NewPos, const CEntity *pNotThis = nullptr, int CollideWith = -1, const CEntity *pThisOnly = nullptr);
@@ -105,6 +122,7 @@ public:
 		bool m_PredictEvents;
 		bool m_OldLaser;
 		bool m_PredictTeleport = false;
+		bool m_PredictDeath = false;
 		bool m_AutoSwitchWeaponOnPickup = false;
 	} m_WorldConfig;
 
@@ -194,7 +212,7 @@ private:
 	bool TryCopyWorld(CGameWorld *pFrom, bool LinkCopy) noexcept;
 
 	bool m_SnapshotUpdateFailed = false;
-	CEntity *m_pNextTraverseEntity = nullptr;
+	CEntityIterator *m_pActiveIterator = nullptr;
 	CEntity *m_apFirstEntityTypes[NUM_ENTTYPES];
 
 	CCharacter *m_apCharacters[MAX_CLIENTS];

@@ -81,7 +81,7 @@ TEST(QmScoreboardPresentation, BottomPaddingIsReservedOnlyWhenColumnEndsWithATea
 	EXPECT_FLOAT_EQ(QmScoreboardTeamBottomPadding(TEAM_FLOCK), 0.0f);
 	const auto Metrics = QmScoreboardRowMetrics(400.0f - Padding, 32, 3, 1, false);
 	const float Height = ScoreboardRowsHeight(32, 3, 1, Metrics.m_LineHeight, Metrics.m_Spacing,
-		Metrics.m_FontSize / 1.5f, minimum(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize));
+		Metrics.m_FontSize / 1.5f, std::min(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize));
 	EXPECT_LE(Height + Padding, 400.001f);
 }
 

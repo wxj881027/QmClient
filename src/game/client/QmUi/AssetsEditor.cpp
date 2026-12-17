@@ -391,9 +391,7 @@ void CMenus::RenderAssetsEditorScreen(CUIRect MainView)
 		if(Scrollable)
 		{
 			auto Params = QmScrollRegionParamsForSize(EQmScrollSize::MEDIUM, Scale);
-			vec2 Offset;
-			s_Scroll.Begin(&Content, &Offset, &Params);
-			Content.y += Offset.y;
+			s_Scroll.Begin(&Content, &Params);
 			Layout = LayoutFor(Content);
 			Content.h = Layout.m_ContentHeight;
 			s_Scroll.AddRect(Content);

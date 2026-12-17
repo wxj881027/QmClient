@@ -26,10 +26,10 @@ namespace MapPreview
 			m_Valid = true;
 			return;
 		}
-		m_MinX = minimum(m_MinX, X);
-		m_MinY = minimum(m_MinY, Y);
-		m_MaxX = maximum(m_MaxX, X);
-		m_MaxY = maximum(m_MaxY, Y);
+		m_MinX = std::min(m_MinX, X);
+		m_MinY = std::min(m_MinY, Y);
+		m_MaxX = std::max(m_MaxX, X);
+		m_MaxY = std::max(m_MaxY, Y);
 	}
 
 	void RotatePoint(const CPoint *pCenter, CPoint *pPoint, float Rotation)
@@ -248,10 +248,10 @@ namespace MapPreview
 		if(!Bounds.m_Valid)
 			return false;
 
-		Bounds.m_MinX = maximum(Bounds.m_MinX, MinX);
-		Bounds.m_MinY = maximum(Bounds.m_MinY, MinY);
-		Bounds.m_MaxX = minimum(Bounds.m_MaxX, MaxX);
-		Bounds.m_MaxY = minimum(Bounds.m_MaxY, MaxY);
+		Bounds.m_MinX = std::max(Bounds.m_MinX, MinX);
+		Bounds.m_MinY = std::max(Bounds.m_MinY, MinY);
+		Bounds.m_MaxX = std::min(Bounds.m_MaxX, MaxX);
+		Bounds.m_MaxY = std::min(Bounds.m_MaxY, MaxY);
 		Bounds.m_Valid = Bounds.m_MinX <= Bounds.m_MaxX && Bounds.m_MinY <= Bounds.m_MaxY;
 		return Bounds.m_Valid;
 	}
@@ -274,7 +274,7 @@ namespace MapPreview
 			GroupBounds.m_OffsetY = pGroup->m_OffsetY;
 			GroupBounds.m_ParallaxX = pGroup->m_ParallaxX;
 			GroupBounds.m_ParallaxY = pGroup->m_ParallaxY;
-			GroupBounds.m_ParallaxZoom = std::clamp(maximum(pGroup->m_ParallaxX, pGroup->m_ParallaxY), 0, 100);
+			GroupBounds.m_ParallaxZoom = std::clamp(std::max(pGroup->m_ParallaxX, pGroup->m_ParallaxY), 0, 100);
 
 			for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; ++LayerIndex)
 			{
@@ -321,8 +321,8 @@ namespace MapPreview
 		if(AxisMin > AxisMax)
 			std::swap(AxisMin, AxisMax);
 
-		RangeMin = maximum(RangeMin, AxisMin);
-		RangeMax = minimum(RangeMax, AxisMax);
+		RangeMin = std::max(RangeMin, AxisMin);
+		RangeMax = std::min(RangeMax, AxisMax);
 		return RangeMin <= RangeMax;
 	}
 
@@ -377,7 +377,7 @@ namespace MapPreview
 
 		vec2 Center(0.0f, 0.0f);
 		CameraFitsZoom(vGroups, BaseWidth, BaseHeight, High, &Center);
-		return {Center, maximum(High, 0.1f)};
+		return {Center, std::max(High, 0.1f)};
 	}
 
 	bool MapUsesExternalResources(IMap *pMap)
@@ -552,7 +552,7 @@ namespace MapPreview
 		if(!Item || Item->m_Channels <= 0)
 			return;
 
-		Channels = minimum<size_t>(Channels, Item->m_Channels, CEnvPoint::MAX_CHANNELS);
+		Channels = std::min<size_t>({Channels, static_cast<size_t>(Item->m_Channels), CEnvPoint::MAX_CHANNELS});
 		m_pEnvelopePoints->SetPointsRange(Item->m_StartPoint, Item->m_NumPoints);
 		if(m_pEnvelopePoints->NumPoints() == 0)
 			return;

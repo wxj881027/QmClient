@@ -10,6 +10,19 @@
 #include <limits>
 #include <vector>
 
+TEST(Snapshot, FullWidthInternalTypeRoundTrips)
+{
+	CSnapshotBuilder Builder;
+	Builder.Init();
+	const int Value = 42;
+	ASSERT_TRUE(Builder.NewItem(0xffff, 17, &Value, sizeof(Value)));
+	CSnapshotBuffer Buffer;
+	Builder.Finish(&Buffer);
+	const auto *pItem = Buffer.AsSnapshot()->GetItem(0);
+	EXPECT_EQ(pItem->InternalType(), 0xffff);
+	EXPECT_EQ(pItem->Id(), 17);
+}
+
 TEST(Snapshot, CrcOneInt)
 {
 	CSnapshotBuilder Builder;
@@ -225,6 +238,8 @@ TEST(SnapshotDelta, CreateRejectsSizeChangeForExistingKey)
 	const int LargeSize = Builder.Finish(&Large);
 
 	CSnapshotDelta Delta;
+	EXPECT_EQ(Delta.GetDataRate(TYPE), 0u);
+	EXPECT_EQ(Delta.GetDataUpdates(TYPE), 0u);
 	int aDeltaData[16];
 	EXPECT_EQ(Delta.CreateDelta(Small.AsSnapshot(), Large.AsSnapshot(), aDeltaData, sizeof(aDeltaData)), -1);
 	EXPECT_EQ(Delta.CreateDelta(Large.AsSnapshot(), Small.AsSnapshot(), aDeltaData, sizeof(aDeltaData)), -1);
@@ -234,6 +249,9 @@ TEST(SnapshotDelta, CreateRejectsSizeChangeForExistingKey)
 	CSnapshotBuffer Reconstructed;
 	ASSERT_EQ(Delta.UnpackDelta(CSnapshot::EmptySnapshot(), &Reconstructed, aDeltaData, DeltaSize), LargeSize);
 	EXPECT_EQ(mem_comp(Reconstructed.m_aData, Large.m_aData, LargeSize), 0);
+	const CSnapshotDelta Copy(Delta);
+	EXPECT_EQ(Copy.GetDataUpdates(TYPE), 1u);
+	EXPECT_EQ(Copy.GetDataRate(TYPE), sizeof(aLargeData) * 8);
 }
 
 TEST(SnapshotDelta, CreateRejectsTooSmallOutput)

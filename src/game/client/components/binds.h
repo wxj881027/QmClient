@@ -376,7 +376,7 @@ public:
 		return std::nullopt;
 	}
 
-	static void ExecuteCommand(IConsole *pConsole, const char *pBind, bool AppendGoresPrevWeapon, int Stroke, int ClientId)
+	static void ExecuteCommand(IConsole *pConsole, const char *pBind, bool AppendGoresPrevWeapon, bool Stroke, int ClientId)
 	{
 		if(pBind == nullptr)
 			return;
@@ -393,7 +393,7 @@ public:
 		const std::string Command(pBind);
 		ForEachTopLevelBindCommand(Command.c_str(), [&](const char *pCommand) {
 			if(pCommand[0] == '+')
-				pConsole->ExecuteLineStroked(1, pCommand, ClientId);
+				pConsole->ExecuteLineStroked(true, pCommand, ClientId);
 		});
 	}
 

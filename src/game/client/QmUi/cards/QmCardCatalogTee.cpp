@@ -109,11 +109,11 @@ namespace
 			CRenderTools::GetRenderTeeFeetSize(pAnim, &Info, FeetOffset, FeetWidth, FeetHeight);
 			const float FeetMinX = -32.0f * AssumedScale + FootPos.x + FeetOffset.x;
 			const float FeetMinY = -16.0f * AssumedScale + FootPos.y + FeetOffset.y;
-			MinX = minimum(MinX, FeetMinX);
-			MinY = minimum(MinY, FeetMinY);
-			MaxX = maximum(MaxX, FeetMinX + FeetWidth);
-			MaxY = maximum(MaxY, FeetMinY + FeetHeight);
-			FeetMaxY = maximum(FeetMaxY, FeetMinY + FeetHeight);
+			MinX = std::min(MinX, FeetMinX);
+			MinY = std::min(MinY, FeetMinY);
+			MaxX = std::max(MaxX, FeetMinX + FeetWidth);
+			MaxY = std::max(MaxY, FeetMinY + FeetHeight);
+			FeetMaxY = std::max(FeetMaxY, FeetMinY + FeetHeight);
 		}
 		if(pFeetMaxY != nullptr)
 			*pFeetMaxY = FeetMaxY > -999998.0f ? FeetMaxY : MaxY;
@@ -297,7 +297,7 @@ namespace
 	{
 		const bool EditingNewPreset = gs_TeeSettingsPageState.m_QueuePresetEditDummy == Dummy &&
 					      gs_TeeSettingsPageState.m_QueuePresetEditIndex == -1;
-		return maximum(0, PresetCount) + (EditingNewPreset ? 1 : 0);
+		return std::max(0, PresetCount) + (EditingNewPreset ? 1 : 0);
 	}
 
 	bool QmEnsureSelectedSkinQueuePresetIsEditable(CSkins &Skins, int Dummy)
@@ -934,7 +934,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		const float Distance = length(Delta);
 		// 与玩家预览卡一致：靠近 Tee 时避免向上看，触摸范围内显示开心表情。
 		const float InteractionDistance = 20.0f;
-		const vec2 Direction = Distance < InteractionDistance ? normalize(vec2(Delta.x, maximum(Delta.y, 0.5f))) : normalize(Delta);
+		const vec2 Direction = Distance < InteractionDistance ? normalize(vec2(Delta.x, std::max(Delta.y, 0.5f))) : normalize(Delta);
 		const int Emote = Distance < InteractionDistance ? EMOTE_HAPPY : (Frozen ? EMOTE_PAIN : EMOTE_NORMAL);
 		const CUIRect TeeHitBox{TeePos.x + MinX, TeePos.y + MinY, MaxX - MinX, MaxY - MinY};
 		m_aTeeDrownHitBoxes[SampleIndex] = {(TeeHitBox.x - Rect.x) / Rect.w, (TeeHitBox.y - Rect.y) / Rect.h, TeeHitBox.w / Rect.w, TeeHitBox.h / Rect.h};
@@ -1210,7 +1210,7 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 	const int MotionLevel = g_Config.m_QmUiMotionLevel;
 	if(RandomReveal.Update(*pUseCustomColor != 0, GameClient()->UiRuntimeV2()->FrameDt(), MotionLevel))
 	{
-		const CUiScopedControlAlphaScale Fade(Ui(), RandomReveal.Visual(MotionLevel).m_Fade);
+		const CUiScopedControlAlphaScale Fade(Ui(), RandomReveal.Fade(MotionLevel));
 		const bool Randomize = ui_widget::DoIconButton(TabBarUiContext(), &s_RandomColors, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE,
 			0, Layout.m_RandomColors, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, *pUseCustomColor != 0);
 		if(Randomize)
@@ -1319,13 +1319,13 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 
 		CUIRect StatusIcon;
 		const float IconBox = ui_token::control::IconBox(BodySize);
-		Parent.HSplitTop(minimum(Parent.h, IconBox), &StatusIcon, nullptr);
-		StatusIcon.VSplitLeft(minimum(StatusIcon.w, IconBox), &StatusIcon, nullptr);
+		Parent.HSplitTop(std::min(Parent.h, IconBox), &StatusIcon, nullptr);
+		StatusIcon.VSplitLeft(std::min(StatusIcon.w, IconBox), &StatusIcon, nullptr);
 
 		Ui()->RegisterPassiveHotItem(pStatusTooltipId, &StatusIcon);
 		if(Indicator == ESkinStatus::LOADING)
 		{
-			ui_widget::DrawProgressRing(Ui(), StatusIcon.Center(), minimum(StatusIcon.w, StatusIcon.h) * 0.25f);
+			ui_widget::DrawProgressRing(Ui(), StatusIcon.Center(), std::min(StatusIcon.w, StatusIcon.h) * 0.25f);
 			GameClient()->m_Tooltips.DoToolTip(pStatusTooltipId, &StatusIcon, Localize("Skin is loading."));
 		}
 		else
@@ -1335,7 +1335,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
 			// 状态图标字形与同行文字同号：盒子由字号反推，不再写死 12px 盒子。
 			const bool NotFound = Indicator == ESkinStatus::NOT_FOUND;
-			Ui()->DoLabel_QmIcon(&StatusIcon, NotFound ? EQmIcon::QUESTION : EQmIcon::TRIANGLE_EXCLAMATION, NotFound ? FONT_ICON_QUESTION : FONT_ICON_TRIANGLE_EXCLAMATION, minimum(StatusIcon.w, StatusIcon.h), TEXTALIGN_MC);
+			Ui()->DoLabel_QmIcon(&StatusIcon, NotFound ? EQmIcon::QUESTION : EQmIcon::TRIANGLE_EXCLAMATION, NotFound ? FONT_ICON_QUESTION : FONT_ICON_TRIANGLE_EXCLAMATION, std::min(StatusIcon.w, StatusIcon.h), TEXTALIGN_MC);
 			TextRender()->SetRenderFlags(0);
 			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
@@ -1628,7 +1628,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		// 先按实际列数补齐首屏 + 预取，再把当前滚动窗口里的空槽按计划名字物化；
 		// 两个范围都只改对应槽位，不移动已有条目，所以滚动条和列表 ID 不跳。
 		const int FirstPageWarmupEntries = SettingsTeeSkinListFirstPageWarmupEntries(SkinListGeometry.m_Height, TeeSkinListItemsPerRow);
-		GameClient()->m_Skins.MaterializeSkinListRange(0, minimum(SkinList.ItemCount(), FirstPageWarmupEntries), false);
+		GameClient()->m_Skins.MaterializeSkinListRange(0, std::min(SkinList.ItemCount(), FirstPageWarmupEntries), false);
 	}
 	int RowsIterated = 0;
 	int RowsRendered = 0;
@@ -1749,7 +1749,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			RenderDefaultSkinPlaceholder(Button);
 			RenderSkinStatus(Item.m_Rect, ESkinStatus::LOADING, &RowIds.m_ErrorTooltip);
 			SLabelProperties Props;
-			Props.m_MaxWidth = maximum(0.0f, Label.w - 5.0f);
+			Props.m_MaxWidth = std::max(0.0f, Label.w - 5.0f);
 			Props.m_DisallowNewline = true;
 			Props.m_EllipsisAtEnd = true;
 			Props.m_MinimumFontSize = BodySize * 0.8f;
@@ -1834,7 +1834,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		// 字号随之连续下滑——这是悬浮动画的一部分，不是要消掉的抖动。
 		// （公共约定的消费方式见 QmUi/UiIconActionStrip.h）
 		const int64_t ActionNow = time_get();
-		const int64_t ActionFreq = maximum<int64_t>(1, time_freq());
+		const int64_t ActionFreq = std::max<int64_t>(1, time_freq());
 		const float ActionEaseSeconds = ui_token::motion::HOVER_FADE.m_DurationSec;
 		const bool ActionMotion = g_Config.m_QmUiMotionLevel > 0;
 		const bool ActionInteractive = !Ui()->MeasurementOnly() && !Ui()->RenderOnly();
@@ -1850,8 +1850,8 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		CUIRect IconRow = Item.m_Rect;
 		IconRow.x += ActionInset;
 		IconRow.y += ActionInset;
-		IconRow.w = maximum(0.0f, IconRow.w - 2.0f * ActionInset);
-		IconRow.h = maximum(0.0f, IconRow.h - 2.0f * ActionInset);
+		IconRow.w = std::max(0.0f, IconRow.w - 2.0f * ActionInset);
+		IconRow.h = std::max(0.0f, IconRow.h - 2.0f * ActionInset);
 		IconRow.HSplitTop(std::min(IconRow.h, 20.0f), &IconRow, nullptr);
 		CUIRect aActionRects[2];
 		RowIds.m_ActionStrip.Layout(IconRow, ActionIconSize, ActionGap, ActionNow, ActionFreq, ActionEaseSeconds, aActionRects);
@@ -1903,7 +1903,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			// 可用宽度 = 行宽 − 图标条当前占位 − 文本缝；名称既不许换行也不许钻到图标下面。
 			// 允许缩字号（悬浮收缩的一部分），但档位细到 0.5：宽度逐帧变化时字号连续下滑，
 			// 不再在整数档之间一格一格跳。
-			Props.m_MaxWidth = maximum(0.0f, LabelContent.w - ActionReserve - 5.0f);
+			Props.m_MaxWidth = std::max(0.0f, LabelContent.w - ActionReserve - 5.0f);
 			Props.m_DisallowNewline = true;
 			Props.m_EllipsisAtEnd = true;
 			Props.m_MinimumFontSize = BodySize * 0.8f;
@@ -1940,7 +1940,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				SLabelProperties MetadataProps;
 				// 图标条只占第一行（与皮肤名同行），元数据行在它下方，不能跟着减图标占位：
 				// 悬浮时队列按钮出现会让 Reserve 变大，作者名就凭空被截掉，右侧明明还空着。
-				MetadataProps.m_MaxWidth = maximum(0.0f, MetadataLine.w - 5.0f);
+				MetadataProps.m_MaxWidth = std::max(0.0f, MetadataLine.w - 5.0f);
 				MetadataProps.m_DisallowNewline = true;
 				MetadataProps.m_EllipsisAtEnd = true;
 				// 作者较长时逐步缩小字号，仍放不下才显示省略号。
@@ -2147,7 +2147,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	CSkins::SSettingsTeeVisibleSnapshot VisibleSnapshot;
 	VisibleSnapshot.m_VisibleTotal = (int)vVisibleSkinIndices.size();
 	VisibleSnapshot.m_VisibleReady = VisibleVisualReadyCount;
-	VisibleSnapshot.m_VisibleWaiting = maximum(0, (int)vVisibleSkinIndices.size() - VisibleVisualReadyCount);
+	VisibleSnapshot.m_VisibleWaiting = std::max(0, (int)vVisibleSkinIndices.size() - VisibleVisualReadyCount);
 	VisibleSnapshot.m_VisibleBackgroundRequested = VisibleBackgroundRequestedCount;
 	VisibleSnapshot.m_VisibleNonterminalWaiting = VisibleNonTerminalWaitingCount;
 	str_copy(VisibleSnapshot.m_aRequestBudgetBlockReason,
@@ -2276,7 +2276,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		char aPayload[768];
 		str_format(aPayload, sizeof(aPayload),
 			"event=request_window visible=%d visible_ready=%d visible_waiting=%d visible_background_requested=%d visible_nonterminal_waiting=%d background_budget=%d background_issued=%d requested=%d idle=%d scroll=%d recovery=%d pending=%zu loading=%zu loaded=%zu total=%d first_visible_index=%d first_visible_skin=%s count_fuse_limit=%d real_inflight=%d visible_reserve=%d request_budget_default=%d request_budget_actual=%d request_budget_block_reason=%s gpu_upload_limit_units=%d gpu_upload_remaining_units=%d finalize_budget_limit=%d effective_frame_context=%s controller_reason=%s frame_time_avg_ms=%.3f render_frame_time_ms=%.3f admission_underfed=%d underfed_streak=%d",
-			(int)vVisibleSkinIndices.size(), VisibleSourceSettledCount, maximum(0, (int)vVisibleSkinIndices.size() - VisibleSourceSettledCount), VisibleBackgroundRequestedCount, VisibleNonTerminalWaitingCount, DefaultBackgroundRequestBudget, BackgroundRequestsIssued,
+			(int)vVisibleSkinIndices.size(), VisibleSourceSettledCount, std::max(0, (int)vVisibleSkinIndices.size() - VisibleSourceSettledCount), VisibleBackgroundRequestedCount, VisibleNonTerminalWaitingCount, DefaultBackgroundRequestBudget, BackgroundRequestsIssued,
 			(int)SkinStats.m_NumBackgroundRequested,
 			!FrameContext.m_ScrollActive && FrameContext.m_PostScrollRecoveryFrames == 0 ? 1 : 0,
 			FrameContext.m_ScrollActive ? 1 : 0, FrameContext.m_PostScrollRecoveryFrames,
@@ -2325,7 +2325,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				BackgroundDrainActive ? "background_drain" : "visible",
 				VisibleSourceSettledCount,
 				(int)vVisibleSkinIndices.size(),
-				maximum(0, (int)vVisibleSkinIndices.size() - VisibleSourceSettledCount),
+				std::max(0, (int)vVisibleSkinIndices.size() - VisibleSourceSettledCount),
 				VisibleBackgroundRequestedCount,
 				VisibleNonTerminalWaitingCount,
 				(int)SkinStats.m_NumBackgroundRequested,
@@ -2354,13 +2354,13 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				Telemetry.m_AdmissionUnderfed ? 1 : 0,
 				Telemetry.m_UnderfedStreak);
 			QmPerfLogPayload("perf/settings-skin-source", aPayload, Client(), "settings:tee");
-			gs_TeeListDrainPerfSession.m_TotalRequested += (uint64_t)maximum(0, RequestedDelta);
-			gs_TeeListDrainPerfSession.m_TotalAdmitted += (uint64_t)maximum(0, Telemetry.m_AdmittedDelta);
-			gs_TeeListDrainPerfSession.m_TotalStarted += (uint64_t)maximum(0, Telemetry.m_StartedDelta);
-			gs_TeeListDrainPerfSession.m_MaxRequested = maximum(gs_TeeListDrainPerfSession.m_MaxRequested, (int)SkinStats.m_NumBackgroundRequested);
-			gs_TeeListDrainPerfSession.m_MaxPending = maximum(gs_TeeListDrainPerfSession.m_MaxPending, (int)SkinStats.m_NumPending);
-			gs_TeeListDrainPerfSession.m_MaxLoading = maximum(gs_TeeListDrainPerfSession.m_MaxLoading, (int)SkinStats.m_NumLoading);
-			gs_TeeListDrainPerfSession.m_MaxRealInflight = maximum(gs_TeeListDrainPerfSession.m_MaxRealInflight, Telemetry.m_RealInflight);
+			gs_TeeListDrainPerfSession.m_TotalRequested += (uint64_t)std::max(0, RequestedDelta);
+			gs_TeeListDrainPerfSession.m_TotalAdmitted += (uint64_t)std::max(0, Telemetry.m_AdmittedDelta);
+			gs_TeeListDrainPerfSession.m_TotalStarted += (uint64_t)std::max(0, Telemetry.m_StartedDelta);
+			gs_TeeListDrainPerfSession.m_MaxRequested = std::max(gs_TeeListDrainPerfSession.m_MaxRequested, (int)SkinStats.m_NumBackgroundRequested);
+			gs_TeeListDrainPerfSession.m_MaxPending = std::max(gs_TeeListDrainPerfSession.m_MaxPending, (int)SkinStats.m_NumPending);
+			gs_TeeListDrainPerfSession.m_MaxLoading = std::max(gs_TeeListDrainPerfSession.m_MaxLoading, (int)SkinStats.m_NumLoading);
+			gs_TeeListDrainPerfSession.m_MaxRealInflight = std::max(gs_TeeListDrainPerfSession.m_MaxRealInflight, Telemetry.m_RealInflight);
 			gs_TeeListDrainPerfSession.m_CountFuseLimit = CountFuseLimit;
 			if(str_comp(Telemetry.m_aLastWaitReason, "loading_window") == 0)
 				gs_TeeListDrainPerfSession.m_NumLoadingWindowWaits++;
@@ -2397,7 +2397,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	{
 		if(QmPerfShouldLogDuration(ListFrameDurationMs, false))
 		{
-			const int RowsSkipped = maximum(0, VisibleRange.m_TotalRows - RowsRendered);
+			const int RowsSkipped = std::max(0, VisibleRange.m_TotalRows - RowsRendered);
 			char aPayload[256];
 			str_format(aPayload, sizeof(aPayload),
 				"event=list_frame page=settings:tee rows_total=%d rows_visible=%d rows_rendered=%d rows_iterated=%d rows_skipped=%d first_visible_index=%d last_visible_index=%d dur_ms=%.3f source=settings_tee",
@@ -2413,9 +2413,9 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		MenuUiPerf.m_pPage = "settings:tee";
 		MenuUiPerf.m_pOperation = "skins_grid_scroll";
 		MenuUiPerf.m_ItemsTotal = (int)vSkinList.size();
-		MenuUiPerf.m_ItemsVisible = maximum(0, VisibleRange.m_EndItem - VisibleRange.m_FirstItem);
+		MenuUiPerf.m_ItemsVisible = std::max(0, VisibleRange.m_EndItem - VisibleRange.m_FirstItem);
 		MenuUiPerf.m_ItemsProcessed = MenuUiPerf.m_ItemsVisible;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, (int)vSkinList.size() - MenuUiPerf.m_ItemsProcessed);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, (int)vSkinList.size() - MenuUiPerf.m_ItemsProcessed);
 		MenuUiPerf.m_UiMs = (float)ListFrameDurationMs;
 		QmLogMenuUiFramePerf(MenuUiPerf, Client());
 	}
@@ -2477,11 +2477,11 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	{
 		CUIRect FilterLabel, ResetButton;
 		const float EmptyStateHeight = TeeMetrics.m_LineHeight + TeeMetrics.m_LineSpacing + TeeMetrics.m_ButtonHeight;
-		MainView.HMargin(maximum(0.0f, (MainView.h - EmptyStateHeight) / 2.0f), &FilterLabel);
+		MainView.HMargin(std::max(0.0f, (MainView.h - EmptyStateHeight) / 2.0f), &FilterLabel);
 		FilterLabel.HSplitTop(TeeMetrics.m_LineHeight, &FilterLabel, &ResetButton);
 		ResetButton.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &ResetButton);
 		ResetButton.HSplitTop(TeeMetrics.m_ButtonHeight, &ResetButton, nullptr);
-		ResetButton.VMargin(maximum(0.0f, (ResetButton.w - 200.0f * UiScale) / 2.0f), &ResetButton);
+		ResetButton.VMargin(std::max(0.0f, (ResetButton.w - 200.0f * UiScale) / 2.0f), &ResetButton);
 		const char *pEmptyText = gs_TeeSkinCollection.m_Collection == ETeeSkinCollection::RECENT && GameClient()->m_Skins.RecentSkins().Entries().empty() ? Localize("No recently used skins") : Localize("No skins match your filter criteria");
 		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee_no_skins_match_label", &FilterLabel, pEmptyText, BodySize, TEXTALIGN_MC);
 		static CButtonContainer s_ResetButton;
@@ -2586,7 +2586,7 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 	int VisibleWaiting = 0;
 	int VisibleBackgroundRequested = 0;
 	int VisibleNonterminalWaiting = 0;
-	const int VisibleTotal = minimum((int)vSkinList.size(), OffscreenVisibleWindow);
+	const int VisibleTotal = std::min((int)vSkinList.size(), OffscreenVisibleWindow);
 	int VisibleValid = 0;
 	for(int i = VisibleTotal - 1; i >= 0; --i)
 	{
@@ -2669,13 +2669,13 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 		const uint64_t UploadsNow = GameClient()->m_Skins.SettingsSourceUploadsCompleted();
 		const uint64_t LoadsNow = GameClient()->m_Skins.SettingsSourceLoadsCompleted();
 		const int RequestsIssued = InitialBackgroundBudget - BackgroundBudget;
-		gs_TeeListDrainPerfSession.m_TotalRequested += (uint64_t)maximum(0, RequestsIssued);
-		gs_TeeListDrainPerfSession.m_TotalAdmitted += (uint64_t)maximum(0, AdmissionTelemetry.m_AdmittedDelta);
-		gs_TeeListDrainPerfSession.m_TotalStarted += (uint64_t)maximum(0, AdmissionTelemetry.m_StartedDelta);
-		gs_TeeListDrainPerfSession.m_MaxRequested = maximum(gs_TeeListDrainPerfSession.m_MaxRequested, (int)Stats.m_NumBackgroundRequested);
-		gs_TeeListDrainPerfSession.m_MaxPending = maximum(gs_TeeListDrainPerfSession.m_MaxPending, (int)Stats.m_NumPending);
-		gs_TeeListDrainPerfSession.m_MaxLoading = maximum(gs_TeeListDrainPerfSession.m_MaxLoading, (int)Stats.m_NumLoading);
-		gs_TeeListDrainPerfSession.m_MaxRealInflight = maximum(gs_TeeListDrainPerfSession.m_MaxRealInflight, AdmissionTelemetry.m_RealInflight);
+		gs_TeeListDrainPerfSession.m_TotalRequested += (uint64_t)std::max(0, RequestsIssued);
+		gs_TeeListDrainPerfSession.m_TotalAdmitted += (uint64_t)std::max(0, AdmissionTelemetry.m_AdmittedDelta);
+		gs_TeeListDrainPerfSession.m_TotalStarted += (uint64_t)std::max(0, AdmissionTelemetry.m_StartedDelta);
+		gs_TeeListDrainPerfSession.m_MaxRequested = std::max(gs_TeeListDrainPerfSession.m_MaxRequested, (int)Stats.m_NumBackgroundRequested);
+		gs_TeeListDrainPerfSession.m_MaxPending = std::max(gs_TeeListDrainPerfSession.m_MaxPending, (int)Stats.m_NumPending);
+		gs_TeeListDrainPerfSession.m_MaxLoading = std::max(gs_TeeListDrainPerfSession.m_MaxLoading, (int)Stats.m_NumLoading);
+		gs_TeeListDrainPerfSession.m_MaxRealInflight = std::max(gs_TeeListDrainPerfSession.m_MaxRealInflight, AdmissionTelemetry.m_RealInflight);
 		gs_TeeListDrainPerfSession.m_CountFuseLimit = Throughput.m_CountFuseLimit;
 		if(str_comp(AdmissionTelemetry.m_aLastWaitReason, "loading_window") == 0)
 			gs_TeeListDrainPerfSession.m_NumLoadingWindowWaits++;
@@ -2807,7 +2807,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 
 	const char *pQueueIntervalLabel = Localize("Switch interval");
 	const float QueueValueInputWidth = 58.0f * UiScale;
-	const float QueueValueUnitWidth = maximum(18.0f * UiScale, TextRender()->TextWidth(TeeMetrics.m_SmallSize, "ms") + TeeMetrics.m_LineSpacing);
+	const float QueueValueUnitWidth = std::max(18.0f * UiScale, TextRender()->TextWidth(TeeMetrics.m_SmallSize, "ms") + TeeMetrics.m_LineSpacing);
 	const float QueueIntervalControlsWidth = QueueValueInputWidth + QueueValueUnitWidth;
 	const bool StackQueueInterval = QueueGeometry.m_StackInterval;
 	const float QueueIntervalRowHeight = QueueGeometry.m_IntervalHeight;
@@ -2818,7 +2818,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	{
 		IntervalRow.HSplitTop(TeeMetrics.m_LineHeight, &IntervalLabel, &IntervalControls);
 		IntervalControls.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &IntervalControls);
-		IntervalControls.VSplitLeft(minimum(IntervalControls.w, QueueIntervalControlsWidth), &IntervalControls, nullptr);
+		IntervalControls.VSplitLeft(std::min(IntervalControls.w, QueueIntervalControlsWidth), &IntervalControls, nullptr);
 	}
 	else
 	{
@@ -2826,7 +2826,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		IntervalLabel.VSplitRight(TeeMetrics.m_LineSpacing, &IntervalLabel, nullptr);
 	}
 	IntervalInputGroup = IntervalControls;
-	IntervalInputGroup.VMargin(minimum(1.0f * UiScale, IntervalInputGroup.w * 0.5f), &IntervalInputGroup);
+	IntervalInputGroup.VMargin(std::min(1.0f * UiScale, IntervalInputGroup.w * 0.5f), &IntervalInputGroup);
 	SLabelProperties QueueControlLabelProps;
 	QueueControlLabelProps.m_MaxWidth = IntervalLabel.w;
 	QueueControlLabelProps.m_DisallowNewline = true;
@@ -2843,7 +2843,6 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	ui_widget::SNumericFieldOptions QueueIntervalOptions;
 	QueueIntervalOptions.m_FontSize = BodySize;
 	QueueIntervalOptions.m_pSuffix = "ms";
-	QueueIntervalOptions.m_TrailingWidth = QueueValueUnitWidth;
 	QueueIntervalOptions.m_CommitPolicy = ui_widget::EInputCommitPolicy::ON_RELEASE_OR_SUBMIT;
 	ui_widget::NumericField(TeeSkinQueueIntervalCtx, &s_aQueueIntervalStates[QueueDummy], &QueueInterval, &QueueInterval, 0, 120000, IntervalInputGroup, QueueIntervalOptions);
 	GameClient()->m_Tooltips.DoToolTip(&QueueInterval, &IntervalControls, Localize("0 disables timed rotation; skins only switch on random start events"));
@@ -2859,9 +2858,9 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	GameClient()->m_Tooltips.DoToolTip(&QueueRandomJoin, &RandomJoinRow, Localize("Start at a random queue position on every map join"));
 
 	QueueSection.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &QueueSection);
-	QueueSection.HSplitTop(minimum(QueueSection.h, QueueGeometry.m_QueueListSurfaceHeight), &QueueList, &QueueSection);
+	QueueSection.HSplitTop(std::min(QueueSection.h, QueueGeometry.m_QueueListSurfaceHeight), &QueueList, &QueueSection);
 	QueueSection.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &QueueSection);
-	QueueSection.HSplitTop(minimum(QueueSection.h, QueueGeometry.m_QueuePresetHeight), &QueuePresets, &QueueSection);
+	QueueSection.HSplitTop(std::min(QueueSection.h, QueueGeometry.m_QueuePresetHeight), &QueuePresets, &QueueSection);
 	// 只保留上下留白，不再左右内缩：队列标题和预设标题必须与上方的
 	// “启用轮换 / 切换间隔 / 进图随机换肤”共用同一条左基线。
 	QueueList.HMargin(TeeMetrics.m_LineSpacing, &QueueList);
@@ -2871,7 +2870,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	CUIRect QueueListHeader, QueueListBody;
 	QueueList.HSplitTop(TeeMetrics.m_LineHeight, &QueueListHeader, &QueueListBody);
 	QueueListBody.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &QueueListBody);
-	QueueListBody.HSplitTop(minimum(QueueListBody.h, ShowcaseView ? QueueGeometry.m_QueueShowcaseHeight : QueueGeometry.m_QueueListViewportHeight), &QueueListBody, nullptr);
+	QueueListBody.HSplitTop(std::min(QueueListBody.h, ShowcaseView ? QueueGeometry.m_QueueShowcaseHeight : QueueGeometry.m_QueueListViewportHeight), &QueueListBody, nullptr);
 	CUIRect QueueListHeaderLabel, QueueRandomRect, QueueShuffleRect, ClearQueueRect;
 	const auto QueueHeaderActions = ResolveSettingsInputActionsLayout(QueueListHeader, PreviewPreset ? 1 : 4, TeeMetrics);
 	QueueListHeaderLabel = QueueHeaderActions.m_Input;
@@ -2923,7 +2922,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 				s_Offset = s_Velocity = 0.0f;
 			}
 			s_ShowcaseIndex %= Count;
-			const float ButtonSize = minimum(TeeMetrics.m_LineHeight, Showcase.w * 0.2f);
+			const float ButtonSize = std::min(TeeMetrics.m_LineHeight, Showcase.w * 0.2f);
 			CUIRect Previous{Showcase.x, Showcase.Center().y - ButtonSize * 0.5f, ButtonSize, ButtonSize};
 			CUIRect Next = Previous;
 			Next.x = Showcase.x + Showcase.w - ButtonSize;
@@ -2989,7 +2988,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			if(!Ui()->DrawingSuppressed())
 			{
 				const int64_t Now = time_get();
-				const float Dt = minimum(0.05f, (float)(Now - s_LastDraw) / time_freq());
+				const float Dt = std::min(0.05f, (float)(Now - s_LastDraw) / time_freq());
 				s_LastDraw = Now;
 				if(!Ui()->IsActiveItem(&s_CarouselDragId))
 					QmSpringAdvance(s_Offset, s_Velocity, 0.0f, ui_token::motion::SLIDER_KNOB_SPRING, Dt);
@@ -3023,7 +3022,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 						CTeeRenderInfo Info = OwnSkinInfo;
 						Info.Apply(GameClient()->m_Skins.FindUnprefixed(Entry.m_SkinName.c_str()));
 						Info.ApplyColors(Entry.m_UseCustomColor, Entry.m_ColorBody, Entry.m_ColorFeet);
-						Info.m_Size = maximum(0.0f, minimum(Portrait.w, Portrait.h) - TeeMetrics.m_LineSpacing) * Scale;
+						Info.m_Size = std::max(0.0f, std::min(Portrait.w, Portrait.h) - TeeMetrics.m_LineSpacing) * Scale;
 						if(Info.m_Size > 0.0f)
 							RenderTools()->RenderIdleTeeAtCenter(&Info, Portrait.Center(), EMOTE_NORMAL, vec2(1.0f, 0.0f), Scale * Visibility);
 					}
@@ -3143,7 +3142,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			{
 				QueueDropLine = Item.m_Rect;
 				QueueDropLine.x += 4.0f;
-				QueueDropLine.w = maximum(0.0f, QueueDropLine.w - 8.0f);
+				QueueDropLine.w = std::max(0.0f, QueueDropLine.w - 8.0f);
 				QueueDropLine.y += DragTarget > s_QueueDragIndex ? QueueDropLine.h - 1.0f : 0.0f;
 				QueueDropLine.h = 2.0f;
 				HasQueueDropLine = true;
@@ -3155,7 +3154,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			const CUIRect RemoveRect = Item.TrailingAction(RemoveSize);
 			CUIRect DragArea = DragRect;
 
-			const float TeeSize = minimum(16.0f, TeeMetrics.m_ListRowHeight - 4.0f);
+			const float TeeSize = std::min(16.0f, TeeMetrics.m_ListRowHeight - 4.0f);
 			CUIRect TeeRect, LabelRect;
 			DragRect.VSplitLeft(TeeSize + 6.0f, &TeeRect, &LabelRect);
 
@@ -3204,7 +3203,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		{
 			QueueDropLine = LastVisibleRect;
 			QueueDropLine.x = QueueList.x + 6.0f;
-			QueueDropLine.w = maximum(0.0f, QueueList.w - 12.0f);
+			QueueDropLine.w = std::max(0.0f, QueueList.w - 12.0f);
 			QueueDropLine.y = LastVisibleRect.y + LastVisibleRect.h - 1.0f;
 			QueueDropLine.h = 2.0f;
 			HasQueueDropLine = true;

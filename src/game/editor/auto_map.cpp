@@ -114,7 +114,7 @@ try
 				pCurrentIndex = nullptr;
 				pLine++;
 				pCurrentConf = &vConfigs.emplace_back();
-				str_truncate(pCurrentConf->m_aName, sizeof(pCurrentConf->m_aName), pLine, maximum(0, str_length(pLine) - 1));
+				str_truncate(pCurrentConf->m_aName, sizeof(pCurrentConf->m_aName), pLine, std::max(0, str_length(pLine) - 1));
 
 				pCurrentRun = &pCurrentConf->m_vRuns.emplace_back();
 				pCurrentRun->m_AutomapCopy = true;
@@ -243,10 +243,10 @@ try
 					pCurrentIndex->m_vRules.push_back({x, y, Value, std::move(vNewIndexList)});
 					const CPosRule &NewPosRule = pCurrentIndex->m_vRules.back();
 
-					pCurrentConf->m_StartX = minimum(pCurrentConf->m_StartX, NewPosRule.m_X);
-					pCurrentConf->m_StartY = minimum(pCurrentConf->m_StartY, NewPosRule.m_Y);
-					pCurrentConf->m_EndX = maximum(pCurrentConf->m_EndX, NewPosRule.m_X);
-					pCurrentConf->m_EndY = maximum(pCurrentConf->m_EndY, NewPosRule.m_Y);
+					pCurrentConf->m_StartX = std::min(pCurrentConf->m_StartX, NewPosRule.m_X);
+					pCurrentConf->m_StartY = std::min(pCurrentConf->m_StartY, NewPosRule.m_Y);
+					pCurrentConf->m_EndX = std::max(pCurrentConf->m_EndX, NewPosRule.m_X);
+					pCurrentConf->m_EndY = std::max(pCurrentConf->m_EndY, NewPosRule.m_Y);
 
 					if(x == 0 && y == 0)
 					{

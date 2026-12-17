@@ -201,7 +201,7 @@ bool CQmSpeedupReverseHint::Active() const
 
 int CQmSpeedupReverseHint::ViewClientId() const
 {
-	if(GameClient()->m_MultiViewActivated)
+	if(GameClient()->m_MultiView.IsActivated())
 		return SPEC_FREEVIEW;
 	const auto &Snap = GameClient()->m_Snap;
 	return Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
@@ -211,7 +211,7 @@ bool CQmSpeedupReverseHint::IsTrackedCharacter(int ClientId) const
 {
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
 		return false;
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->m_MultiViewActivated)
+	if(GameClient()->m_Snap.m_SpecInfo.m_Active || Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->m_MultiView.IsActivated())
 		return ClientId == ViewClientId();
 	return GameClient()->IsLocalClientId(ClientId);
 }

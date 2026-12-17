@@ -61,7 +61,7 @@ void CEnvelopeState::EvalAtTime(int EnvelopeIndex, ColorRGBA &Result, size_t Cha
 	const auto Item = MapRenderItems::ReadEnvelope(*m_pMap, EnvelopeStart + EnvelopeIndex);
 	if(!Item || Item->m_Channels <= 0)
 		return;
-	Channels = minimum<size_t>(Channels, Item->m_Channels, CEnvPoint::MAX_CHANNELS);
+	Channels = std::min<size_t>({Channels, static_cast<size_t>(Item->m_Channels), CEnvPoint::MAX_CHANNELS});
 
 	m_pEnvelopePoints->SetPointsRange(Item->m_StartPoint, Item->m_NumPoints);
 	if(m_pEnvelopePoints->NumPoints() == 0)
