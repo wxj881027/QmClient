@@ -516,11 +516,8 @@ void CEditor::DoAudioPreview(CUIRect View, const void *pPlayPauseButtonId, const
 void CEditor::DoMapTabs(CUIRect MapTabs)
 {
 	CScrollRegionParams ScrollParams;
-	ScrollParams.m_ScrollbarThickness = 3.0f;
-	ScrollParams.m_ScrollbarMargin = 0.0f;
-	ScrollParams.m_SliderColor = EditorWorkspace::Style::EDGE;
-	ScrollParams.m_SliderColorHover = EditorWorkspace::Style::SECONDARY;
-	ScrollParams.m_RailBgColor = EditorWorkspace::Style::FRAME;
+	ScrollParams.m_ScrollbarThickness = 6.0f;
+	ScrollParams.m_ScrollbarMargin = 2.0f;
 	ScrollParams.m_ScrollbarNoOuterMargin = true;
 	ScrollParams.m_ScrollUnit = 140.0f;
 	ScrollParams.m_ScrollHorizontal = true;
@@ -528,36 +525,33 @@ void CEditor::DoMapTabs(CUIRect MapTabs)
 	m_MapTabsScrollRegion.Begin(&MapTabs, &ScrollOffset, &ScrollParams);
 	MapTabs.x += ScrollOffset.x;
 
-	const float TabMax = std::clamp(MapTabs.w / (m_vpMaps.size() == 2 ? 2.0f : 1.0f) - 18.0f, 44.0f, 120.0f);
 	std::optional<size_t> CloseIndex;
 	for(size_t Index = 0; Index < m_vpMaps.size(); ++Index)
 	{
 		CEditorMap &Map = *m_vpMaps[Index];
-		const float ButtonWidth = std::clamp(TextRender()->TextWidth(10.0f, Map.m_aDisplayName) + 10.0f, std::min(54.0f, TabMax), TabMax);
+		const float ButtonWidth = std::clamp(TextRender()->TextWidth(10.0f, Map.m_aDisplayName) + 10.0f, 60.0f, 120.0f);
 		CUIRect Tab;
-		MapTabs.VSplitLeft(ButtonWidth + 16.0f, &Tab, &MapTabs);
+		MapTabs.VSplitLeft(ButtonWidth + 18.0f, &Tab, &MapTabs);
 		MapTabs.VSplitLeft(2.0f, nullptr, &MapTabs);
 		if(!m_MapTabsScrollRegion.AddRect(Tab, m_MapTabsRevealSelected && m_SelectedMap == Index))
 			continue;
 
 		CUIRect CloseButton;
-		if(m_SelectedMap == Index)
-			Tab.Draw(EditorWorkspace::Style::CONTROL, IGraphics::CORNER_ALL, EditorWorkspace::Style::RADIUS);
-		Tab.VSplitRight(16.0f, &Tab, &CloseButton);
+		Tab.VSplitRight(18.0f, &Tab, &CloseButton);
 		const bool Saving = IsSaving(&Map);
 		char aTooltip[256];
-		str_format(aTooltip, sizeof(aTooltip), Localize("File: %s", "Editor"), Map.m_aFilename[0] == '\0' ? Map.m_aDisplayName : Map.m_aFilename);
-		const int TabResult = DoButton_Ex(&Map.m_TabSelectButtonId, Map.m_aDisplayName, 0, &Tab, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT | (Saving ? 0 : (int)BUTTONFLAG_MIDDLE), aTooltip, IGraphics::CORNER_L);
+		str_format(aTooltip, sizeof(aTooltip), "Select map '%s'.", Map.m_aFilename[0] == '\0' ? "unnamed" : Map.m_aFilename);
+		const int TabResult = DoButton_Ex(&Map.m_TabSelectButtonId, Map.m_aDisplayName, m_SelectedMap == Index ? 1 : 0, &Tab, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT | (Saving ? 0 : (int)BUTTONFLAG_MIDDLE), aTooltip, IGraphics::CORNER_L);
 		int CloseResult;
 		if(Saving)
 		{
-			CloseResult = DoButton_Ex(&Map.m_TabCloseButtonId, "", 0, &CloseButton, BUTTONFLAG_RIGHT, Localize("This map is being saved.", "Editor"), IGraphics::CORNER_R);
+			CloseResult = DoButton_Ex(&Map.m_TabCloseButtonId, "", 0, &CloseButton, BUTTONFLAG_RIGHT, "This map is being saved.", IGraphics::CORNER_R);
 			ui_widget::DrawProgressRing(Ui(), CloseButton.Center(), CloseButton.h * 0.25f);
 		}
 		else
 		{
 			const bool ShowCloseIcon = !Map.m_Modified || Ui()->HotItem() == &Map.m_TabCloseButtonId;
-			CloseResult = DoButton_QmIcon(&Map.m_TabCloseButtonId, ShowCloseIcon ? EQmIcon::CLOSE : EQmIcon::CIRCLE, ShowCloseIcon ? FONT_ICON_XMARK : FONT_ICON_CIRCLE, 0, &CloseButton, BUTTONFLAG_ALL, Map.m_Modified ? Localize("Close the selected map. This map has unsaved changes.", "Editor") : Localize("Close the selected map.", "Editor"), IGraphics::CORNER_R, ShowCloseIcon ? 9.0f : 6.0f);
+			CloseResult = DoButton_QmIcon(&Map.m_TabCloseButtonId, ShowCloseIcon ? EQmIcon::CLOSE : EQmIcon::CIRCLE, ShowCloseIcon ? FONT_ICON_XMARK : FONT_ICON_CIRCLE, 0, &CloseButton, BUTTONFLAG_ALL, Map.m_Modified ? "Close the selected map. This map has unsaved changes." : "Close the selected map.", IGraphics::CORNER_R, ShowCloseIcon ? 9.0f : 6.0f);
 		}
 		if(TabResult == 1)
 		{
@@ -569,7 +563,7 @@ void CEditor::DoMapTabs(CUIRect MapTabs)
 		{
 			m_PopupMapTab.m_pEditor = this;
 			m_PopupMapTab.m_pSelectedMap = &Map;
-			Ui()->DoPopupMenu(&m_PopupMapTab, Ui()->MouseX(), Ui()->MouseY(), 150.0f, CPopupMapTab::PanelHeight(), &m_PopupMapTab, CPopupMapTab::Render, EditorWorkspace::PopupProperties());
+			Ui()->DoPopupMenu(&m_PopupMapTab, Ui()->MouseX(), Ui()->MouseY(), 150.0f, CPopupMapTab::PanelHeight(), &m_PopupMapTab, CPopupMapTab::Render);
 		}
 		else if(TabResult == 3 || CloseResult == 1 || CloseResult == 3)
 		{
@@ -595,7 +589,7 @@ void CEditor::DoMapTabs(CUIRect MapTabs)
 	}
 }
 
-void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
+void CEditor::DoToolbarLayers(CUIRect ToolBar)
 {
 	const bool ModPressed = Input()->ModifierIsPressed();
 	const bool ShiftPressed = Input()->ShiftIsPressed();
@@ -630,19 +624,15 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 		}
 	}
 
-	CUIRect ToolbarTop = Commands.m_Top;
-	CUIRect ToolbarBottom = Commands.m_Options;
+	CUIRect ToolbarTop, ToolbarBottom;
 	CUIRect Button;
-	const auto pSelected = Map()->SelectedLayer(0);
-	const bool Asset = pSelected && pSelected->m_Type == LAYERTYPE_SOUNDS;
-	const bool ExtraOptions = pSelected && (pSelected == Map()->m_pTeleLayer || pSelected == Map()->m_pSwitchLayer || pSelected == Map()->m_pSpeedupLayer || pSelected == Map()->m_pTuneLayer || pSelected->m_Type == LAYERTYPE_QUADS || Asset);
-	const float OptionScale = std::min(1.0f, ToolbarBottom.w / (125.0f + (ExtraOptions ? (Asset ? 105.0f : 65.0f) : 0.0f)));
 
-	const float TopScale = std::min(1.0f, ToolbarTop.w / 234.0f);
+	ToolBar.HSplitMid(&ToolbarTop, &ToolbarBottom, 5.0f);
+
 	// top line buttons
 	{
 		// detail button
-		ToolbarTop.VSplitLeft(40.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(40.0f, &Button, &ToolbarTop);
 		static int s_HqButton = 0;
 		if(DoButton_Editor(&s_HqButton, Localize("HD", "Editor"), Map()->m_ShowDetail, &Button, BUTTONFLAG_LEFT, Localize("[Ctrl+H] Toggle high detail.", "Editor")) ||
 			(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_H) && ModPressed))
@@ -650,10 +640,10 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 			Map()->m_ShowDetail = !Map()->m_ShowDetail;
 		}
 
-		ToolbarTop.VSplitLeft(5.0f * TopScale, nullptr, &ToolbarTop);
+		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
 		// animation buttons
-		ToolbarTop.VSplitLeft(25.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static char s_JumpStartButton = 0;
 		if(DoButton_QmIcon(&s_JumpStartButton, EQmIcon::BACKWARD_STEP, FONT_ICON_BACKWARD_STEP, false, &Button, BUTTONFLAG_LEFT, Localize("Jump to beginning of animation.", "Editor"), IGraphics::CORNER_L))
 		{
@@ -661,7 +651,7 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 			Map()->m_EnvelopeEvaluator.m_Animate = false;
 		}
 
-		ToolbarTop.VSplitLeft(25.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static char s_AnimateButton = 0;
 		if(DoButton_QmIcon(&s_AnimateButton, Map()->m_EnvelopeEvaluator.m_Animate ? EQmIcon::PAUSE : EQmIcon::PLAY, Map()->m_EnvelopeEvaluator.m_Animate ? FONT_ICON_PAUSE : FONT_ICON_PLAY, Map()->m_EnvelopeEvaluator.m_Animate, &Button, BUTTONFLAG_LEFT, Localize("[Ctrl+M] Toggle animation.", "Editor"), IGraphics::CORNER_NONE) ||
 			(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_M) && ModPressed))
@@ -671,46 +661,45 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 		}
 
 		// animation settings button
-		ToolbarTop.VSplitLeft(14.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(14.0f, &Button, &ToolbarTop);
 		static char s_AnimateSettingsButton;
 		if(DoButton_QmIcon(&s_AnimateSettingsButton, EQmIcon::CIRCLE_CHEVRON_DOWN, FONT_ICON_CIRCLE_CHEVRON_DOWN, 0, &Button, BUTTONFLAG_LEFT, Localize("Change the animation settings.", "Editor"), IGraphics::CORNER_R, 8.0f))
 		{
 			Map()->m_EnvelopeEvaluator.m_AnimateUpdatePopup = true;
 			static SPopupMenuId s_PopupAnimateSettingsId;
-			Ui()->DoPopupMenu(&s_PopupAnimateSettingsId, Button.x, Button.y + Button.h, 150.0f, 37.0f, this, PopupAnimateSettings, EditorWorkspace::PopupProperties());
+			Ui()->DoPopupMenu(&s_PopupAnimateSettingsId, Button.x, Button.y + Button.h, 150.0f, 37.0f, this, PopupAnimateSettings);
 		}
 
-		ToolbarTop.VSplitLeft(5.0f * TopScale, nullptr, &ToolbarTop);
+		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
 		// proof button
-		ToolbarTop.VSplitLeft(55.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(40.0f, &Button, &ToolbarTop);
 		if(DoButton_Ex(&m_QuickActionProof, m_QuickActionProof.Label(), m_QuickActionProof.Active(), &Button, BUTTONFLAG_LEFT, m_QuickActionProof.Description(), IGraphics::CORNER_L))
 		{
 			m_QuickActionProof.Call();
 		}
 
-		ToolbarTop.VSplitLeft(14.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(14.0f, &Button, &ToolbarTop);
 		static int s_ProofModeButton = 0;
 		if(DoButton_QmIcon(&s_ProofModeButton, EQmIcon::CIRCLE_CHEVRON_DOWN, FONT_ICON_CIRCLE_CHEVRON_DOWN, 0, &Button, BUTTONFLAG_LEFT, Localize("Select proof mode.", "Editor"), IGraphics::CORNER_R, 8.0f))
 		{
 			static SPopupMenuId s_PopupProofModeId;
-			Ui()->DoPopupMenu(&s_PopupProofModeId, Button.x, Button.y + Button.h, 60.0f, 36.0f, this, PopupProofMode, EditorWorkspace::PopupProperties());
+			Ui()->DoPopupMenu(&s_PopupProofModeId, Button.x, Button.y + Button.h, 60.0f, 36.0f, this, PopupProofMode);
 		}
 
-		ToolbarTop.VSplitLeft(5.0f * TopScale, nullptr, &ToolbarTop);
+		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
 		// zoom button
-		ToolbarTop.VSplitLeft(40.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(40.0f, &Button, &ToolbarTop);
 		static int s_ZoomButton = 0;
 		if(DoButton_Editor(&s_ZoomButton, Localize("Zoom", "Editor"), Map()->m_PreviewZoom, &Button, BUTTONFLAG_LEFT, Localize("Toggle preview of how layers will be zoomed ingame.", "Editor")))
 		{
 			Map()->m_PreviewZoom = !Map()->m_PreviewZoom;
 		}
 
-		ToolbarTop.VSplitLeft(5.0f * TopScale, nullptr, &ToolbarTop);
+		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
-		// 网格和导航单独占一行，撤销与重做留在文档栏。
-		ToolbarTop = Commands.m_Display;
+		// grid button
 		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static int s_GridButton = 0;
 		if(DoButton_QmIcon(&s_GridButton, EQmIcon::BORDER_ALL, FONT_ICON_BORDER_ALL, m_QuickActionToggleGrid.Active(), &Button, BUTTONFLAG_LEFT, m_QuickActionToggleGrid.Description(), IGraphics::CORNER_L) ||
@@ -720,17 +709,15 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 		}
 
 		// grid settings button
-		ToolbarTop.VSplitLeft(14.0f * TopScale, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(14.0f, &Button, &ToolbarTop);
 		static char s_GridSettingsButton;
 		if(DoButton_QmIcon(&s_GridSettingsButton, EQmIcon::CIRCLE_CHEVRON_DOWN, FONT_ICON_CIRCLE_CHEVRON_DOWN, 0, &Button, BUTTONFLAG_LEFT, Localize("Change the grid settings.", "Editor"), IGraphics::CORNER_R, 8.0f))
 		{
 			MapView()->MapGrid()->DoSettingsPopup(vec2(Button.x, Button.y + Button.h));
 		}
 
-		ToolbarTop.VSplitLeft(5.0f * TopScale, nullptr, &ToolbarTop);
+		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
-		const CUIRect Display = ToolbarTop;
-		ToolbarTop = Commands.m_Zoom;
 		// zoom group
 		ToolbarTop.VSplitLeft(20.0f, &Button, &ToolbarTop);
 		static int s_ZoomOutButton = 0;
@@ -739,17 +726,9 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 			m_QuickActionZoomOut.Call();
 		}
 
-		ToolbarTop.VSplitLeft(43.0f, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static int s_ZoomNormalButton = 0;
-		char aZoom[32];
-		const float Percent = 10000.0f / MapView()->Zoom()->GetValue();
-		if(Percent < 0.01f)
-			str_copy(aZoom, "<0.01%");
-		else if(Percent < 5.0f)
-			str_format(aZoom, sizeof(aZoom), "%.2f%%", Percent);
-		else
-			str_format(aZoom, sizeof(aZoom), "%.0f%%", Percent);
-		if(DoButton_Ex(&s_ZoomNormalButton, aZoom, 0, &Button, BUTTONFLAG_LEFT, m_QuickActionResetZoom.Description(), IGraphics::CORNER_NONE))
+		if(DoButton_QmIcon(&s_ZoomNormalButton, EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, 0, &Button, BUTTONFLAG_LEFT, m_QuickActionResetZoom.Description(), IGraphics::CORNER_NONE))
 		{
 			m_QuickActionResetZoom.Call();
 		}
@@ -763,58 +742,47 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 
 		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
-		static int s_FitGameLayer;
-		ToolbarTop.VSplitLeft(2 * EditorWorkspace::ROW, &Button, &ToolbarTop);
-		if(DoButton_Editor(&s_FitGameLayer, Localize("Fit", "Editor"), 0, &Button, BUTTONFLAG_LEFT, m_QuickActionFitMap.Description()))
-			m_QuickActionFitMap.Call();
-		ToolbarTop = Commands.m_Undo;
-
 		// undo/redo group
-		ToolbarTop.VSplitLeft(Commands.m_Undo.w / 2, &Button, &ToolbarTop);
+		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static int s_UndoButton = 0;
 		if(DoButton_QmIcon(&s_UndoButton, EQmIcon::UNDO, FONT_ICON_UNDO, m_QuickActionUndo.Disabled() ? -1 : 0, &Button, BUTTONFLAG_LEFT, m_QuickActionUndo.Description(), IGraphics::CORNER_L))
 		{
 			m_QuickActionUndo.Call();
 		}
 
-		Button = ToolbarTop;
+		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static int s_RedoButton = 0;
 		if(DoButton_QmIcon(&s_RedoButton, EQmIcon::REDO, FONT_ICON_REDO, m_QuickActionRedo.Disabled() ? -1 : 0, &Button, BUTTONFLAG_LEFT, m_QuickActionRedo.Description(), IGraphics::CORNER_R))
 		{
 			m_QuickActionRedo.Call();
 		}
 
-		static int s_Navigator;
-		Button = Display;
-		if(DoButton_Editor(&s_Navigator, Localize("Minimap", "Editor"), m_ShowNavigator, &Button, BUTTONFLAG_LEFT, Localize("Show the minimap. Click or drag it to move the view.", "Editor")))
-			m_ShowNavigator = !m_ShowNavigator;
+		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
-		ToolbarTop = Commands.m_Transform;
-		const float TransformScale = std::min(1.0f, ToolbarTop.w / 135.0f);
 		// brush manipulation
 		{
 			int Enabled = m_pBrush->IsEmpty() ? -1 : 0;
 
 			// flip buttons
-			ToolbarTop.VSplitLeft(25.0f * TransformScale, &Button, &ToolbarTop);
+			ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 			static int s_FlipXButton = 0;
-			if(DoButton_QmIcon(&s_FlipXButton, EQmIcon::ARROWS_LEFT_RIGHT, FONT_ICON_ARROWS_LEFT_RIGHT, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[X] Flip the brush horizontally.", "Editor"), IGraphics::CORNER_L) || (Input()->KeyPress(KEY_X) && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
+			if(DoButton_QmIcon(&s_FlipXButton, EQmIcon::ARROWS_LEFT_RIGHT, FONT_ICON_ARROWS_LEFT_RIGHT, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[N] Flip the brush horizontally.", "Editor"), IGraphics::CORNER_L) || (Input()->KeyPress(KEY_N) && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
 			{
 				for(auto &pLayer : m_pBrush->m_vpLayers)
 					pLayer->BrushFlipX();
 			}
 
-			ToolbarTop.VSplitLeft(25.0f * TransformScale, &Button, &ToolbarTop);
+			ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 			static int s_FlipyButton = 0;
-			if(DoButton_QmIcon(&s_FlipyButton, EQmIcon::ARROWS_UP_DOWN, FONT_ICON_ARROWS_UP_DOWN, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[Y] Flip the brush vertically.", "Editor"), IGraphics::CORNER_R) || (Input()->KeyPress(KEY_Y) && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
+			if(DoButton_QmIcon(&s_FlipyButton, EQmIcon::ARROWS_UP_DOWN, FONT_ICON_ARROWS_UP_DOWN, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[M] Flip the brush vertically.", "Editor"), IGraphics::CORNER_R) || (Input()->KeyPress(KEY_M) && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
 			{
 				for(auto &pLayer : m_pBrush->m_vpLayers)
 					pLayer->BrushFlipY();
 			}
-			ToolbarTop.VSplitLeft(5.0f * TransformScale, nullptr, &ToolbarTop);
+			ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
 			// rotate buttons
-			ToolbarTop.VSplitLeft(25.0f * TransformScale, &Button, &ToolbarTop);
+			ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 			static int s_RotationAmount = 90;
 			bool TileLayer = false;
 			// check for tile layers in brush selection
@@ -827,33 +795,34 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 				}
 
 			static int s_CcwButton = 0;
-			if(DoButton_QmIcon(&s_CcwButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[Shift+R] Rotate the brush counter-clockwise.", "Editor"), IGraphics::CORNER_L) || (Input()->KeyPress(KEY_R) && ShiftPressed && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
+			if(DoButton_QmIcon(&s_CcwButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[R] Rotate the brush counter-clockwise.", "Editor"), IGraphics::CORNER_L) || (Input()->KeyPress(KEY_R) && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
 			{
 				for(auto &pLayer : m_pBrush->m_vpLayers)
 					pLayer->BrushRotate(-s_RotationAmount / 360.0f * pi * 2);
 			}
 
-			ToolbarTop.VSplitLeft(30.0f * TransformScale, &Button, &ToolbarTop);
+			ToolbarTop.VSplitLeft(30.0f, &Button, &ToolbarTop);
 			auto RotationAmountRes = UiDoValueSelector(&s_RotationAmount, &Button, "", s_RotationAmount, TileLayer ? 90 : 1, 359, TileLayer ? 90 : 1, TileLayer ? 10.0f : 2.0f, Localize("Rotation of the brush in degrees. Use left mouse button to drag and change the value. Hold shift to be more precise.", "Editor"), true, false, IGraphics::CORNER_NONE);
 			s_RotationAmount = RotationAmountRes.m_Value;
 
-			ToolbarTop.VSplitLeft(25.0f * TransformScale, &Button, &ToolbarTop);
+			ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 			static int s_CwButton = 0;
-			if(DoButton_QmIcon(&s_CwButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[R] Rotate the brush clockwise.", "Editor"), IGraphics::CORNER_R) || ((Input()->KeyPress(KEY_T) || (Input()->KeyPress(KEY_R) && !ShiftPressed)) && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
+			if(DoButton_QmIcon(&s_CwButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, Enabled, &Button, BUTTONFLAG_LEFT, Localize("[T] Rotate the brush clockwise.", "Editor"), IGraphics::CORNER_R) || (Input()->KeyPress(KEY_T) && !ModPressed && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen()))
 			{
 				for(auto &pLayer : m_pBrush->m_vpLayers)
 					pLayer->BrushRotate(s_RotationAmount / 360.0f * pi * 2);
 			}
 		}
 
-		ToolbarTop = Commands.m_Colors;
 		// Color pipette and palette
 		{
-			const float PipetteButtonWidth = EditorWorkspace::ROW;
-			const float Spacing = 1.0f;
-			const size_t NumColorsShown = std::size(m_aSavedColors);
-			const float ColorPickerButtonWidth = (ToolbarTop.w - PipetteButtonWidth - Spacing) / NumColorsShown - Spacing;
-			CUIRect ColorPalette = ToolbarTop;
+			const float PipetteButtonWidth = 30.0f;
+			const float ColorPickerButtonWidth = 20.0f;
+			const float Spacing = 2.0f;
+			const size_t NumColorsShown = std::clamp<int>(round_to_int((ToolbarTop.w - PipetteButtonWidth - 40.0f) / (ColorPickerButtonWidth + Spacing)), 1, std::size(m_aSavedColors));
+
+			CUIRect ColorPalette;
+			ToolbarTop.VSplitRight(NumColorsShown * (ColorPickerButtonWidth + Spacing) + PipetteButtonWidth, &ToolbarTop, &ColorPalette);
 
 			// Pipette button
 			static char s_PipetteButton;
@@ -873,7 +842,7 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 				const auto &&SetColor = [&](ColorRGBA NewColor) {
 					m_aSavedColors[i] = NewColor;
 				};
-				DoColorPickerButton(&m_aSavedColors[i], &Button, m_aSavedColors[i], SetColor, true);
+				DoColorPickerButton(&m_aSavedColors[i], &Button, m_aSavedColors[i], SetColor);
 			}
 		}
 	}
@@ -882,11 +851,11 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 	{
 		// refocus button
 		{
-			ToolbarBottom.VSplitLeft(50.0f * OptionScale, &Button, &ToolbarBottom);
+			ToolbarBottom.VSplitLeft(50.0f, &Button, &ToolbarBottom);
 			int FocusButtonChecked = MapView()->IsFocused() ? -1 : 1;
 			if(DoButton_Editor(&m_QuickActionRefocus, m_QuickActionRefocus.Label(), FocusButtonChecked, &Button, BUTTONFLAG_LEFT, m_QuickActionRefocus.Description()) || (m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_HOME)))
 				m_QuickActionRefocus.Call();
-			ToolbarBottom.VSplitLeft(5.0f * OptionScale, nullptr, &ToolbarBottom);
+			ToolbarBottom.VSplitLeft(5.0f, nullptr, &ToolbarBottom);
 		}
 
 		// tile manipulation
@@ -931,18 +900,17 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 						static char s_aButtonTooltip[64];
 						str_format(s_aButtonTooltip, sizeof(s_aButtonTooltip), "[Ctrl+T] %s", pButtonName);
 
-						ToolbarBottom.VSplitLeft(60.0f * OptionScale, &Button, &ToolbarBottom);
+						ToolbarBottom.VSplitLeft(60.0f, &Button, &ToolbarBottom);
 						static int s_ModifierButton = 0;
 						if(DoButton_Ex(&s_ModifierButton, pButtonName, 0, &Button, BUTTONFLAG_LEFT, s_aButtonTooltip, IGraphics::CORNER_ALL) || (m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && ModPressed && Input()->KeyPress(KEY_T)))
 						{
 							static SPopupMenuId s_PopupModifierId;
 							if(!Ui()->IsPopupOpen(&s_PopupModifierId))
 							{
-								const vec2 Anchor = Button.x < 0.0f ? Ui()->MousePos() : vec2(Button.x, Button.y + Button.h);
-								Ui()->DoPopupMenu(&s_PopupModifierId, Anchor.x, Anchor.y, 120 + ExtraWidth, 10.0f + Rows * 13.0f, this, pfnPopupFunc, EditorWorkspace::PopupProperties());
+								Ui()->DoPopupMenu(&s_PopupModifierId, Button.x, Button.y + Button.h, 120 + ExtraWidth, 10.0f + Rows * 13.0f, this, pfnPopupFunc);
 							}
 						}
-						ToolbarBottom.VSplitLeft(5.0f * OptionScale, nullptr, &ToolbarBottom);
+						ToolbarBottom.VSplitLeft(5.0f, nullptr, &ToolbarBottom);
 					}
 				}
 			}
@@ -953,7 +921,7 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 		if(pLayer && (pLayer->m_Type == LAYERTYPE_QUADS || pLayer->m_Type == LAYERTYPE_SOUNDS))
 		{
 			// "Add sound source" button needs more space or the font size will be scaled down
-			ToolbarBottom.VSplitLeft((pLayer->m_Type == LAYERTYPE_QUADS ? 60.0f : 100.0f) * OptionScale, &Button, &ToolbarBottom);
+			ToolbarBottom.VSplitLeft((pLayer->m_Type == LAYERTYPE_QUADS) ? 60.0f : 100.0f, &Button, &ToolbarBottom);
 
 			if(pLayer->m_Type == LAYERTYPE_QUADS)
 			{
@@ -972,24 +940,30 @@ void CEditor::DoToolbarLayers(const EditorWorkspace::SCommands &Commands)
 				}
 			}
 
-			ToolbarBottom.VSplitLeft(5.0f * OptionScale, &Button, &ToolbarBottom);
+			ToolbarBottom.VSplitLeft(5.0f, &Button, &ToolbarBottom);
 		}
 
 		// Brush draw mode button
 		{
-			ToolbarBottom.VSplitLeft(65.0f * OptionScale, &Button, &ToolbarBottom);
+			ToolbarBottom.VSplitLeft(65.0f, &Button, &ToolbarBottom);
 			static int s_BrushDrawModeButton = 0;
 			if(DoButton_Editor(&s_BrushDrawModeButton, Localize("Destructive", "Editor"), m_BrushDrawDestructive, &Button, BUTTONFLAG_LEFT, Localize("[Ctrl+D] Toggle brush draw mode: preserve or override existing tiles.", "Editor")) ||
-				(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_D) && ModPressed && !ShiftPressed && !Map()->SelectedLayerType(0, LAYERTYPE_QUADS)))
+				(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_D) && ModPressed && !ShiftPressed))
 				m_BrushDrawDestructive = !m_BrushDrawDestructive;
-			ToolbarBottom.VSplitLeft(5.0f * OptionScale, &Button, &ToolbarBottom);
+			ToolbarBottom.VSplitLeft(5.0f, &Button, &ToolbarBottom);
+		}
+
+		if(Map()->SelectedLayerType(0, LAYERTYPE_TILES) != nullptr)
+		{
+			m_DrawingTools.RenderToolbar(this, &ToolbarBottom);
 		}
 	}
 }
 
 void CEditor::DoToolbarImages(CUIRect ToolBar)
 {
-	CUIRect ToolBarBottom = ToolBar;
+	CUIRect ToolBarTop, ToolBarBottom;
+	ToolBar.HSplitMid(&ToolBarTop, &ToolBarBottom, 5.0f);
 
 	std::shared_ptr<CEditorImage> pSelectedImage = Map()->SelectedImage();
 	if(pSelectedImage != nullptr)
@@ -1002,7 +976,8 @@ void CEditor::DoToolbarImages(CUIRect ToolBar)
 
 void CEditor::DoToolbarSounds(CUIRect ToolBar)
 {
-	CUIRect ToolBarBottom = ToolBar;
+	CUIRect ToolBarTop, ToolBarBottom;
+	ToolBar.HSplitMid(&ToolBarTop, &ToolBarBottom, 5.0f);
 
 	std::shared_ptr<CEditorSound> pSelectedSound = Map()->SelectedSound();
 	if(pSelectedSound != nullptr)
@@ -1066,7 +1041,7 @@ void CEditor::DoSoundSource(int LayerIndex, CSoundSource *pSource, int Index)
 				if(Map()->m_vSelectedLayers.size() == 1)
 				{
 					static SPopupMenuId s_PopupSourceId;
-					Ui()->DoPopupMenu(&s_PopupSourceId, Ui()->MouseX(), Ui()->MouseY(), 120, 200, this, PopupSource, EditorWorkspace::PopupProperties());
+					Ui()->DoPopupMenu(&s_PopupSourceId, Ui()->MouseX(), Ui()->MouseY(), 120, 200, this, PopupSource);
 					Ui()->DisableMouseLock();
 				}
 				s_Operation = ESoundSourceOp::OP_NONE;
@@ -1783,7 +1758,7 @@ void CEditor::DoQuad(int LayerIndex, const std::shared_ptr<CLayerQuads> &pLayer,
 					m_QuadPopupContext.m_SelectedQuadIndex = Map()->FindSelectedQuadIndex(Index);
 					dbg_assert(m_QuadPopupContext.m_SelectedQuadIndex >= 0, "Selected quad index not found for quad popup");
 					m_QuadPopupContext.m_Color = PackColor(AverageColor(Map()->SelectedQuads()));
-					Ui()->DoPopupMenu(&m_QuadPopupContext, Ui()->MouseX(), Ui()->MouseY(), 120, 269, &m_QuadPopupContext, PopupQuad, EditorWorkspace::PopupProperties());
+					Ui()->DoPopupMenu(&m_QuadPopupContext, Ui()->MouseX(), Ui()->MouseY(), 120, 269, &m_QuadPopupContext, PopupQuad);
 					Ui()->DisableMouseLock();
 				}
 				s_Operation = OP_NONE;
@@ -2075,7 +2050,7 @@ void CEditor::DoQuadPoint(int LayerIndex, const std::shared_ptr<CLayerQuads> &pL
 					m_PointPopupContext.m_SelectedQuadPoint = V;
 					m_PointPopupContext.m_SelectedQuadIndex = Map()->FindSelectedQuadIndex(QuadIndex);
 					dbg_assert(m_PointPopupContext.m_SelectedQuadIndex >= 0, "Selected quad index not found for quad point popup");
-					Ui()->DoPopupMenu(&m_PointPopupContext, Ui()->MouseX(), Ui()->MouseY(), 120, 75, &m_PointPopupContext, PopupPoint, EditorWorkspace::PopupProperties());
+					Ui()->DoPopupMenu(&m_PointPopupContext, Ui()->MouseX(), Ui()->MouseY(), 120, 75, &m_PointPopupContext, PopupPoint);
 				}
 				Ui()->SetActiveItem(nullptr);
 			}
@@ -2447,18 +2422,12 @@ void CEditor::UpdateHotQuadPoint(const CLayerQuads *pLayer)
 	}
 }
 
-void CEditor::DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRGBA Color, const std::function<void(ColorRGBA Color)> &SetColor, bool Swatch)
+void CEditor::DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRGBA Color, const std::function<void(ColorRGBA Color)> &SetColor)
 {
-	CUIRect ColorRect = *pRect;
-	if(Swatch)
-	{
-		const float Size = std::max(3.0f, Ui()->HotItem() == pId ? ColorRect.w : ColorRect.w - EditorWorkspace::GAP);
-		ColorRect = {pRect->Center().x - Size / 2, pRect->Center().y - Size / 2, Size, Size};
-	}
-	const float Radius = Swatch ? EditorWorkspace::Style::RADIUS : ui_token::radius::SMALL_MENU;
-	ColorRect.Draw(ui_token::color::TEXT_PRIMARY.WithAlpha((Swatch ? 0.18f : 0.5f) * Ui()->ButtonColorMul(pId)), IGraphics::CORNER_ALL, Radius);
-	ColorRect.Margin(1.0f, &ColorRect);
-	ColorRect.Draw(Color, IGraphics::CORNER_ALL, Radius - 1.0f);
+	CUIRect ColorRect;
+	pRect->Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f * Ui()->ButtonColorMul(pId)), IGraphics::CORNER_ALL, 3.0f);
+	pRect->Margin(1.0f, &ColorRect);
+	ColorRect.Draw(Color, IGraphics::CORNER_ALL, 3.0f);
 
 	const int ButtonResult = DoButtonLogic(pId, 0, pRect, BUTTONFLAG_ALL, Localize("Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.", "Editor"));
 	if(Input()->ShiftIsPressed())
@@ -2562,39 +2531,9 @@ void CEditor::SLayerPanelState::Reset()
 	m_LayerPopupContext = {};
 }
 
-void CEditor::OpenLayerProperties(int Index, vec2 Position)
-{
-	auto &Context = m_LayerPanelState.m_LayerPopupContext;
-	Context.m_pEditor = this;
-	Context.m_vpLayers.clear();
-	Context.m_vLayerIndices.clear();
-	auto &vSelection = Map()->m_vSelectedLayers;
-	if(vSelection.size() > 1)
-	{
-		// 原生多选属性弹窗由第一个图层决定类型。混合类型保留单层菜单。
-		const auto It = std::find(vSelection.begin(), vSelection.end(), Index);
-		if(It == vSelection.end())
-			return;
-		std::iter_swap(vSelection.begin(), It);
-		for(size_t i = 0; i < vSelection.size(); ++i)
-		{
-			const auto pLayer = Map()->SelectedLayerType((int)i, LAYERTYPE_TILES);
-			if(!pLayer)
-			{
-				Context.m_vpLayers.clear();
-				Context.m_vLayerIndices.clear();
-				break;
-			}
-			Context.m_vpLayers.push_back(std::static_pointer_cast<CLayerTiles>(pLayer));
-			Context.m_vLayerIndices.push_back(vSelection[i]);
-		}
-	}
-	Ui()->DoPopupMenu(&Context, Position.x, Position.y, 150, 300, &Context, PopupLayer, EditorWorkspace::PopupProperties());
-}
-
 void CEditor::RenderLayers(CUIRect LayersBox)
 {
-	const float RowHeight = EditorWorkspace::TAB + EditorWorkspace::GAP;
+	const float RowHeight = 12.0f;
 	char aBuf[64];
 	SLayerPanelState &State = m_LayerPanelState;
 
@@ -2720,9 +2659,9 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 		if(ScrollRegion.AddRect(Slot))
 		{
-			Slot.VSplitLeft(EditorWorkspace::ROW, &VisibleToggle, &Slot);
+			Slot.VSplitLeft(15.0f, &VisibleToggle, &Slot);
 
-			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_Visible, Map()->m_vpGroups[g]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, 0, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show this group only.", "Editor"), IGraphics::CORNER_L, 11.0f);
+			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_Visible, Map()->m_vpGroups[g]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, Map()->m_vpGroups[g]->m_Collapse ? 1 : 0, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show this group only.", "Editor"), IGraphics::CORNER_L, 8.0f);
 			if(MouseClick == 1)
 			{
 				Map()->m_vpGroups[g]->m_Visible = !Map()->m_vpGroups[g]->m_Visible;
@@ -2759,19 +2698,11 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 				}
 			}
 
-			const auto &Group = *Map()->m_vpGroups[g];
-			if(Group.m_aName[0])
-				str_format(aBuf, sizeof(aBuf), "%d   %s", g, Group.m_aName);
-			else
-				str_format(aBuf, sizeof(aBuf), Localize("Group %d", "Editor"), g);
+			str_format(aBuf, sizeof(aBuf), "#%d %s", g, Map()->m_vpGroups[g]->m_aName);
 
-			CUIRect Fold;
-			Slot.VSplitLeft(EditorWorkspace::ROW, &Fold, &Slot);
-			if(DoButton_QmIcon(&Group.m_Collapse, Group.m_Collapse ? EQmIcon::CHEVRON_RIGHT : EQmIcon::CHEVRON_DOWN, Group.m_Collapse ? FONT_ICON_CHEVRON_RIGHT : FONT_ICON_CHEVRON_DOWN, 0, &Fold, BUTTONFLAG_LEFT, Localize("Expand or collapse the group.", "Editor"), IGraphics::CORNER_NONE))
-				Map()->m_vpGroups[g]->m_Collapse = !Group.m_Collapse;
 			bool Clicked;
 			bool Abrupted;
-			if(int Result = DoButton_DraggableEx(Map()->m_vpGroups[g].get(), aBuf, 0, &Slot, &Clicked, &Abrupted,
+			if(int Result = DoButton_DraggableEx(Map()->m_vpGroups[g].get(), aBuf, g == Map()->m_SelectedGroup, &Slot, &Clicked, &Abrupted,
 				   BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Map()->m_vpGroups[g]->m_Collapse ? Localize("Select group. Shift+left click to select all layers. Double click to expand.", "Editor") : Localize("Select group. Shift+left click to select all layers. Double click to collapse.", "Editor"), IGraphics::CORNER_R))
 			{
 				if(State.m_Operation == ELayerOperation::NONE)
@@ -2811,7 +2742,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 					if(Result == 2)
 					{
-						Ui()->DoPopupMenu(&State.m_PopupGroupId, Ui()->MouseX(), Ui()->MouseY(), 145, 256, this, PopupGroup, EditorWorkspace::PopupProperties());
+						Ui()->DoPopupMenu(&State.m_PopupGroupId, Ui()->MouseX(), Ui()->MouseY(), 145, 256, this, PopupGroup);
 					}
 
 					if(!Map()->m_vpGroups[g]->m_vpLayers.empty() && Ui()->DoDoubleClickLogic(Map()->m_vpGroups[g].get()))
@@ -2886,9 +2817,9 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 			CUIRect Button;
 			Slot.VSplitLeft(12.0f, nullptr, &Slot);
-			Slot.VSplitLeft(EditorWorkspace::ROW, &VisibleToggle, &Button);
+			Slot.VSplitLeft(15.0f, &VisibleToggle, &Button);
 
-			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, IsLayerSelected, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show only this layer within its group.", "Editor"), IGraphics::CORNER_L, 11.0f);
+			const int MouseClick = DoButton_QmIcon(&Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? EQmIcon::EYE : EQmIcon::EYE_OFF, Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible ? FONT_ICON_EYE : FONT_ICON_EYE_SLASH, 0, &VisibleToggle, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Left click to toggle visibility. Right click to show only this layer within its group.", "Editor"), IGraphics::CORNER_L, 8.0f);
 			if(MouseClick == 1)
 			{
 				Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible = !Map()->m_vpGroups[g]->m_vpLayers[i]->m_Visible;
@@ -2948,22 +2879,8 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 				}
 			}
 
-			const CLayer &Layer = *Map()->m_vpGroups[g]->m_vpLayers[i];
-			char aDetail[128] = "";
-			if(Layer.m_Type == LAYERTYPE_TILES)
-			{
-				const auto &Tiles = static_cast<const CLayerTiles &>(Layer);
-				const bool HasImage = Tiles.m_Image >= 0 && (size_t)Tiles.m_Image < Map()->m_vpImages.size();
-				const char *pImage = HasImage && Layer.m_aName[0] ? Map()->m_vpImages[Tiles.m_Image]->m_aName : "";
-				str_format(aDetail, sizeof(aDetail), "%d × %d  %s", Tiles.m_Width, Tiles.m_Height, pImage);
-			}
-			else if(Layer.m_Type == LAYERTYPE_QUADS)
-				str_format(aDetail, sizeof(aDetail), "%s  ·  %d", Localize("Quads", "Editor"), (int)static_cast<const CLayerQuads &>(Layer).m_vQuads.size());
-			else if(Layer.m_Type == LAYERTYPE_SOUNDS)
-				str_format(aDetail, sizeof(aDetail), "%s  ·  %d", Localize("Sounds", "Editor"), (int)static_cast<const CLayerSounds &>(Layer).m_vSources.size());
-
 			int Checked = IsLayerSelected ? 1 : 0;
-			if(Layer.IsEntitiesLayer())
+			if(Map()->m_vpGroups[g]->m_vpLayers[i]->IsEntitiesLayer())
 			{
 				Checked += 6;
 			}
@@ -2971,7 +2888,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 			bool Clicked;
 			bool Abrupted;
 			if(int Result = DoButton_DraggableEx(Map()->m_vpGroups[g]->m_vpLayers[i].get(), aBuf, Checked, &Button, &Clicked, &Abrupted,
-				   BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Select layer. Hold shift to select multiple.", "Editor"), IGraphics::CORNER_R, ui_token::font::SMALL, aDetail, &Layer))
+				   BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, Localize("Select layer. Hold shift to select multiple.", "Editor"), IGraphics::CORNER_R))
 			{
 				if(State.m_Operation == ELayerOperation::NONE)
 				{
@@ -3008,6 +2925,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 				if(State.m_Operation == ELayerOperation::CLICK && Clicked)
 				{
+					State.m_LayerPopupContext.m_pEditor = this;
 					if(Result == 1)
 					{
 						if(Input()->ShiftIsPressed() && Map()->m_SelectedGroup == g)
@@ -3025,9 +2943,47 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 					}
 					else if(Result == 2)
 					{
+						State.m_LayerPopupContext.m_vpLayers.clear();
+						State.m_LayerPopupContext.m_vLayerIndices.clear();
+
 						if(!IsLayerSelected)
+						{
 							Map()->SelectLayer(i, g);
-						OpenLayerProperties(i, Ui()->MousePos());
+						}
+
+						if(Map()->m_vSelectedLayers.size() > 1)
+						{
+							// move right clicked layer to first index to render correct popup
+							if(Map()->m_vSelectedLayers[0] != i)
+							{
+								auto Position = std::find(Map()->m_vSelectedLayers.begin(), Map()->m_vSelectedLayers.end(), i);
+								std::swap(Map()->m_vSelectedLayers[0], *Position);
+							}
+
+							bool AllTile = true;
+							for(size_t j = 0; AllTile && j < Map()->m_vSelectedLayers.size(); j++)
+							{
+								int LayerIndex = Map()->m_vSelectedLayers[j];
+								if(Map()->m_vpGroups[Map()->m_SelectedGroup]->m_vpLayers[LayerIndex]->m_Type == LAYERTYPE_TILES)
+								{
+									State.m_LayerPopupContext.m_vpLayers.push_back(std::static_pointer_cast<CLayerTiles>(Map()->m_vpGroups[Map()->m_SelectedGroup]->m_vpLayers[Map()->m_vSelectedLayers[j]]));
+									State.m_LayerPopupContext.m_vLayerIndices.push_back(LayerIndex);
+								}
+								else
+								{
+									AllTile = false;
+								}
+							}
+
+							// Don't allow editing if all selected layers are not tile layers
+							if(!AllTile)
+							{
+								State.m_LayerPopupContext.m_vpLayers.clear();
+								State.m_LayerPopupContext.m_vLayerIndices.clear();
+							}
+						}
+
+						Ui()->DoPopupMenu(&State.m_LayerPopupContext, Ui()->MouseX(), Ui()->MouseY(), 150, 300, &State.m_LayerPopupContext, PopupLayer);
 					}
 
 					SetOperation(ELayerOperation::NONE);
@@ -3194,8 +3150,18 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 		State.m_ScrollToSelectionNext = true;
 	}
 
-	CUIRect CollapseAllButton;
-	LayersBox.HSplitTop(EditorWorkspace::GAP, nullptr, &LayersBox);
+	CUIRect AddGroupButton, CollapseAllButton;
+	LayersBox.HSplitTop(RowHeight + 1.0f, &AddGroupButton, &LayersBox);
+	if(ScrollRegion.AddRect(AddGroupButton))
+	{
+		AddGroupButton.HSplitTop(RowHeight, &AddGroupButton, nullptr);
+		if(DoButton_Editor(&m_QuickActionAddGroup, m_QuickActionAddGroup.Label(), 0, &AddGroupButton, BUTTONFLAG_LEFT, m_QuickActionAddGroup.Description()))
+		{
+			m_QuickActionAddGroup.Call();
+		}
+	}
+
+	LayersBox.HSplitTop(5.0f, nullptr, &LayersBox);
 	LayersBox.HSplitTop(RowHeight + 1.0f, &CollapseAllButton, &LayersBox);
 	if(ScrollRegion.AddRect(CollapseAllButton))
 	{
@@ -3212,7 +3178,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 		CollapseAllButton.HSplitTop(RowHeight, &CollapseAllButton, nullptr);
 		static int s_CollapseAllButton = 0;
-		if(DoButton_Ex(&s_CollapseAllButton, pActionText, 0, &CollapseAllButton, BUTTONFLAG_LEFT, Localize("Expand or collapse all groups.", "Editor"), IGraphics::CORNER_ALL, ui_token::font::TIP + 1.0f))
+		if(DoButton_Editor(&s_CollapseAllButton, pActionText, 0, &CollapseAllButton, BUTTONFLAG_LEFT, Localize("Expand or collapse all groups.", "Editor")))
 		{
 			for(const auto &pGroup : Map()->m_vpGroups)
 			{
@@ -3469,7 +3435,7 @@ bool CEditor::ReplaceSoundCallback(const char *pFilename, int StorageType, void 
 
 void CEditor::RenderImagesList(CUIRect ToolBox)
 {
-	const float RowHeight = EditorWorkspace::TAB;
+	const float RowHeight = 12.0f;
 
 	CScrollRegion &ScrollRegion = Map()->m_EditorUiElements.m_ImagesScrollRegion;
 	vec2 ScrollOffset(0.0f, 0.0f);
@@ -3523,7 +3489,7 @@ void CEditor::RenderImagesList(CUIRect ToolBox)
 		CUIRect Slot;
 		ToolBox.HSplitTop(RowHeight + 3.0f, &Slot, &ToolBox);
 		if(ScrollRegion.AddRect(Slot))
-			EditorWorkspace::Title(this, Slot, e == 0 ? Localize("Embed", "Editor") : Localize("External", "Editor"));
+			Ui()->DoLabel(&Slot, e == 0 ? Localize("Embed", "Editor") : Localize("External", "Editor"), 12.0f, TEXTALIGN_MC);
 
 		for(int i = 0; i < (int)Map()->m_vpImages.size(); i++)
 		{
@@ -3561,7 +3527,7 @@ void CEditor::RenderImagesList(CUIRect ToolBox)
 				{
 					const int Height = Map()->SelectedImage()->m_External ? 73 : 107;
 					static SPopupMenuId s_PopupImageId;
-					Ui()->DoPopupMenu(&s_PopupImageId, Ui()->MouseX(), Ui()->MouseY(), 140, Height, this, PopupImage, EditorWorkspace::PopupProperties());
+					Ui()->DoPopupMenu(&s_PopupImageId, Ui()->MouseX(), Ui()->MouseY(), 140, Height, this, PopupImage);
 				}
 			}
 		}
@@ -3586,7 +3552,7 @@ void CEditor::RenderImagesList(CUIRect ToolBox)
 	{
 		AddImageButton.HSplitTop(5.0f, nullptr, &AddImageButton);
 		AddImageButton.HSplitTop(RowHeight, &AddImageButton, nullptr);
-		if(DoButton_Editor(&s_AddImageButton, m_QuickActionAddImage.Label(), 1, &AddImageButton, BUTTONFLAG_LEFT, m_QuickActionAddImage.Description()))
+		if(DoButton_Editor(&s_AddImageButton, m_QuickActionAddImage.Label(), 0, &AddImageButton, BUTTONFLAG_LEFT, m_QuickActionAddImage.Description()))
 			m_QuickActionAddImage.Call();
 	}
 	ScrollRegion.End();
@@ -3598,8 +3564,7 @@ void CEditor::RenderSelectedImage(CUIRect View) const
 	if(!pSelectedImage || !pSelectedImage->m_Texture.IsValid() || pSelectedImage->m_Width == 0 || pSelectedImage->m_Height == 0)
 		return;
 
-	const vec2 Center = View.Center();
-	View.Margin(2 * EditorWorkspace::INSET, &View);
+	View.Margin(10.0f, &View);
 	if(View.h < View.w)
 		View.w = View.h;
 	else
@@ -3607,9 +3572,6 @@ void CEditor::RenderSelectedImage(CUIRect View) const
 	float Max = maximum<float>(pSelectedImage->m_Width, pSelectedImage->m_Height);
 	View.w *= pSelectedImage->m_Width / Max;
 	View.h *= pSelectedImage->m_Height / Max;
-	View.x = Center.x - View.w / 2;
-	View.y = Center.y - View.h / 2;
-	View.DrawOutline(ui_token::color::BORDER_SUBTLE);
 	Graphics()->TextureSet(pSelectedImage->m_Texture);
 	Graphics()->WrapClamp();
 	Graphics()->QuadsBegin();
@@ -3621,7 +3583,7 @@ void CEditor::RenderSelectedImage(CUIRect View) const
 
 void CEditor::RenderSounds(CUIRect ToolBox)
 {
-	const float RowHeight = EditorWorkspace::TAB;
+	const float RowHeight = 12.0f;
 
 	CScrollRegion &ScrollRegion = Map()->m_EditorUiElements.m_SoundsScrollRegion;
 	vec2 ScrollOffset(0.0f, 0.0f);
@@ -3650,7 +3612,7 @@ void CEditor::RenderSounds(CUIRect ToolBox)
 	CUIRect Slot;
 	ToolBox.HSplitTop(RowHeight + 3.0f, &Slot, &ToolBox);
 	if(ScrollRegion.AddRect(Slot))
-		EditorWorkspace::Title(this, Slot, Localize("Embed", "Editor"));
+		Ui()->DoLabel(&Slot, Localize("Embed", "Editor"), 12.0f, TEXTALIGN_MC);
 
 	for(int i = 0; i < (int)Map()->m_vpSounds.size(); i++)
 	{
@@ -3679,7 +3641,7 @@ void CEditor::RenderSounds(CUIRect ToolBox)
 			if(Result == 2)
 			{
 				static SPopupMenuId s_PopupSoundId;
-				Ui()->DoPopupMenu(&s_PopupSoundId, Ui()->MouseX(), Ui()->MouseY(), 140, 90, this, PopupSound, EditorWorkspace::PopupProperties());
+				Ui()->DoPopupMenu(&s_PopupSoundId, Ui()->MouseX(), Ui()->MouseY(), 140, 90, this, PopupSound);
 			}
 		}
 	}
@@ -3703,7 +3665,7 @@ void CEditor::RenderSounds(CUIRect ToolBox)
 	{
 		AddSoundButton.HSplitTop(5.0f, nullptr, &AddSoundButton);
 		AddSoundButton.HSplitTop(RowHeight, &AddSoundButton, nullptr);
-		if(DoButton_Editor(&s_AddSoundButton, Localize("Add sound", "Editor"), 1, &AddSoundButton, BUTTONFLAG_LEFT, Localize("Load a new sound to use in the map.", "Editor")))
+		if(DoButton_Editor(&s_AddSoundButton, Localize("Add sound", "Editor"), 0, &AddSoundButton, BUTTONFLAG_LEFT, Localize("Load a new sound to use in the map.", "Editor")))
 			m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::SOUND, Localize("Add sound", "Editor"), Localize("Add", "Editor"), "mapres", "", AddSound, this);
 	}
 	ScrollRegion.End();
@@ -4537,54 +4499,98 @@ void CEditor::UpdateCollab()
 	}
 }
 
-void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
+void CEditor::RenderModebar(CUIRect View)
 {
-	using namespace EditorWorkspace;
-	View.HMargin(GAP, &View);
-	View.VMargin(INSET, &View);
-	CUIRect Buttons;
-	View.VSplitRight(std::min(14 * ROW, View.w * 0.5f), &View, &Buttons);
-	CQuickAction *apActions[] = {&m_QuickActionHistory, &m_QuickActionServerSettings, &m_QuickActionEnvelopes};
-	for(int i = 0; i < 3; ++i)
+	CUIRect Mentions, IngameMoved, ModeButtons, ModeButton;
+	View.HSplitTop(12.0f, &Mentions, &View);
+	View.HSplitTop(12.0f, &IngameMoved, &View);
+	View.HSplitBottom(22.0f, nullptr, &ModeButtons);
+	const float Width = m_ToolBoxWidth - 5.0f;
+	ModeButtons.VSplitLeft(Width, &ModeButtons, nullptr);
+	const float ButtonWidth = Width / 3;
+
+	// mentions
+	if(m_Mentions)
 	{
-		CQuickAction &Action = *apActions[i];
-		const CUIRect Button = Column(Buttons, i, 3);
-		if(DoButton_Ex(&Action, Action.Label(), Action.Color(), &Button, BUTTONFLAG_LEFT, Action.Description(), IGraphics::CORNER_ALL))
-			Action.Call();
+		char aBuf[64];
+		if(m_Mentions == 1)
+			str_copy(aBuf, Localize("1 new mention", "Editor"));
+		else if(m_Mentions <= 9)
+			str_format(aBuf, sizeof(aBuf), Localize("%d new mentions", "Editor"), m_Mentions);
+		else
+			str_copy(aBuf, Localize("9+ new mentions", "Editor"));
+
+		TextRender()->TextColor(ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f));
+		Ui()->DoLabel(&Mentions, aBuf, 10.0f, TEXTALIGN_MC);
+		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
 
-	if(m_Mode != MODE_LAYERS)
+	// ingame moved warning
+	if(m_IngameMoved)
 	{
-		*pTooltipRect = View;
-		return;
+		TextRender()->TextColor(ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f));
+		Ui()->DoLabel(&IngameMoved, Localize("Moved ingame", "Editor"), 10.0f, TEXTALIGN_MC);
+		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
-	View.VSplitRight(INSET, &View, nullptr);
-	const bool Animation = Map()->m_EnvelopeEvaluator.m_Animate || m_ActiveExtraEditor == EXTRAEDITOR_ENVELOPES;
-	const float InfoWidth = Animation || View.w >= 28 * ROW ? 15 * ROW : 6 * ROW;
-	CUIRect Info;
-	View.VSplitRight(std::min(InfoWidth, View.w * 0.45f), &View, &Info);
-	View.VSplitRight(GAP, pTooltipRect, nullptr);
-	char aBuf[256];
-	char aTimeStr[6];
-	str_timestamp_format(aTimeStr, sizeof(aTimeStr), "%H:%M");
 
-	str_format(aBuf, sizeof(aBuf), Localize("X: %.1f, Y: %.1f, Z: %.1f, T: %.1f, A: %.1f, G: %i  %s", "Editor"), MapView()->MouseWorldPos().x / 32.0f, MapView()->MouseWorldPos().y / 32.0f, MapView()->Zoom()->GetValue(), Map()->m_EnvelopeEvaluator.m_AnimateTime * Map()->m_EnvelopeEvaluator.m_AnimateSpeed, Map()->m_EnvelopeEvaluator.m_AnimateSpeed, MapView()->MapGrid()->Factor(), aTimeStr);
-	if(Ui()->MouseInside(&Info))
-		str_copy(m_aTooltip, aBuf);
-	const vec2 Tile = MapView()->MouseWorldPos() / 32.0f;
-	if(Animation)
-		str_format(aBuf, sizeof(aBuf), "X %.1f   Y %.1f   T %.2f   ×%.1f   G %d", Tile.x, Tile.y, Map()->m_EnvelopeEvaluator.m_AnimateTime * Map()->m_EnvelopeEvaluator.m_AnimateSpeed, Map()->m_EnvelopeEvaluator.m_AnimateSpeed, MapView()->MapGrid()->Factor());
-	else
+	// mode buttons
 	{
-		str_format(aBuf, sizeof(aBuf), "X %.1f   Y %.1f", Tile.x, Tile.y);
-		if(Info.w >= 12 * ROW)
+		ModeButtons.VSplitLeft(ButtonWidth, &ModeButton, &ModeButtons);
+		static int s_LayersButton = 0;
+		if(DoButton_QmIcon(&s_LayersButton, EQmIcon::LAYER_GROUP, FONT_ICON_LAYER_GROUP, m_Mode == MODE_LAYERS, &ModeButton, BUTTONFLAG_LEFT, Localize("Go to layers management.", "Editor"), IGraphics::CORNER_L))
 		{
-			CUIRect Keys;
-			Info.VSplitRight(6 * ROW, &Info, &Keys);
-			Label(this, Keys, Localize("Z  Wheel     N  Panel", "Editor"), false, true);
+			m_Mode = MODE_LAYERS;
+		}
+
+		ModeButtons.VSplitLeft(ButtonWidth, &ModeButton, &ModeButtons);
+		static int s_ImagesButton = 0;
+		if(DoButton_QmIcon(&s_ImagesButton, EQmIcon::IMAGE, FONT_ICON_IMAGE, m_Mode == MODE_IMAGES, &ModeButton, BUTTONFLAG_LEFT, Localize("Go to images management.", "Editor"), IGraphics::CORNER_NONE))
+		{
+			m_Mode = MODE_IMAGES;
+		}
+
+		ModeButtons.VSplitLeft(ButtonWidth, &ModeButton, &ModeButtons);
+		static int s_SoundsButton = 0;
+		if(DoButton_QmIcon(&s_SoundsButton, EQmIcon::MUSIC, FONT_ICON_MUSIC, m_Mode == MODE_SOUNDS, &ModeButton, BUTTONFLAG_LEFT, Localize("Go to sounds management.", "Editor"), IGraphics::CORNER_R))
+		{
+			m_Mode = MODE_SOUNDS;
+		}
+
+		if(Input()->KeyPress(KEY_LEFT) && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
+		{
+			m_Mode = (m_Mode + NUM_MODES - 1) % NUM_MODES;
+		}
+		else if(Input()->KeyPress(KEY_RIGHT) && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
+		{
+			m_Mode = (m_Mode + 1) % NUM_MODES;
 		}
 	}
-	Label(this, Info, aBuf, false, true);
+}
+
+void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
+{
+	CUIRect Button;
+	View.VSplitRight(100.0f, &View, &Button);
+	if(DoButton_Editor(&m_QuickActionEnvelopes, m_QuickActionEnvelopes.Label(), m_QuickActionEnvelopes.Color(), &Button, BUTTONFLAG_LEFT, m_QuickActionEnvelopes.Description()))
+	{
+		m_QuickActionEnvelopes.Call();
+	}
+
+	View.VSplitRight(10.0f, &View, nullptr);
+	View.VSplitRight(100.0f, &View, &Button);
+	if(DoButton_Editor(&m_QuickActionServerSettings, m_QuickActionServerSettings.Label(), m_QuickActionServerSettings.Color(), &Button, BUTTONFLAG_LEFT, m_QuickActionServerSettings.Description()))
+	{
+		m_QuickActionServerSettings.Call();
+	}
+
+	View.VSplitRight(10.0f, &View, nullptr);
+	View.VSplitRight(100.0f, &View, &Button);
+	if(DoButton_Editor(&m_QuickActionHistory, m_QuickActionHistory.Label(), m_QuickActionHistory.Color(), &Button, BUTTONFLAG_LEFT, m_QuickActionHistory.Description()))
+	{
+		m_QuickActionHistory.Call();
+	}
+
+	View.VSplitRight(10.0f, pTooltipRect, nullptr);
 }
 
 void CEditor::RenderTooltip(CUIRect TooltipRect)
@@ -4601,8 +4607,7 @@ void CEditor::RenderTooltip(CUIRect TooltipRect)
 	SLabelProperties Props;
 	Props.m_MaxWidth = TooltipRect.w;
 	Props.m_EllipsisAtEnd = true;
-	Props.m_EnableWidthCheck = false;
-	Ui()->DoLabel(&TooltipRect, aBuf, ui_token::font::SMALL, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&TooltipRect, aBuf, 10.0f, TEXTALIGN_ML, Props);
 }
 
 void CEditor::RenderEditorHistory(CUIRect View)
@@ -4651,7 +4656,7 @@ void CEditor::RenderEditorHistory(CUIRect View)
 	}
 
 	SLabelProperties InfoProps;
-	InfoProps.m_MaxWidth = std::max(0.0f, Label.w - 2 * EditorWorkspace::ROW);
+	InfoProps.m_MaxWidth = ToolBar.w - 60.f;
 	InfoProps.m_EllipsisAtEnd = true;
 	Label.VSplitLeft(8.0f, nullptr, &Label);
 	Ui()->DoLabel(&Label, Localize("Editor history. Click on an action to undo all actions above.", "Editor"), 10.0f, TEXTALIGN_ML, InfoProps);
@@ -4808,28 +4813,25 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 		const char *m_pLabel;
 		const char *m_pTooltip;
 		CUi::FPopupMenuFunction m_pfnPopup;
+		float m_ButtonWidth;
 		float m_ContentWidth;
 		float m_ContentHeight;
-		float m_ButtonWidth = 0.0f;
 	};
-	SMenu aMenus[] = {
-		{Localize("File", "Editor"), nullptr, PopupMenuFile, 200.0f, RowsHeight(11, 5)},
-		{Localize("Tools", "Editor"), nullptr, PopupMenuTools, 240.0f, RowsHeight(5)},
-		{Localize("Settings", "Editor"), nullptr, PopupMenuSettings, 300.0f, RowsHeight(10)},
-		{Localize("Collaboration", "Editor"), Localize("Create or join an editor collaboration room for up to 4 people.", "Editor"), PopupCollab, 380.0f, COLLAB_HEIGHT},
+	const SMenu aMenus[] = {
+		{Localize("File", "Editor"), nullptr, PopupMenuFile, 60.0f, 200.0f, RowsHeight(11, 5)},
+		{Localize("Tools", "Editor"), nullptr, PopupMenuTools, 60.0f, 240.0f, RowsHeight(5)},
+		{Localize("Settings", "Editor"), nullptr, PopupMenuSettings, 60.0f, 300.0f, RowsHeight(10)},
+		{Localize("Collaboration", "Editor"), Localize("Create or join an editor collaboration room for up to 4 people.", "Editor"), PopupCollab, 84.0f, 380.0f, COLLAB_HEIGHT},
 	};
 	static int s_aButtonIds[std::size(aMenus)];
-	constexpr float UtilityButtonWidth = EditorWorkspace::ROW;
+	constexpr float UtilityButtonWidth = 15.0f;
 	constexpr float UtilityGap = ui_token::spacing::XS;
 	float PreferredButtonWidth = UtilityGap * (std::size(aMenus) - 1);
-	for(auto &Menu : aMenus)
-	{
-		Menu.m_ButtonWidth = TextRender()->TextWidth(EditorFontSizes::MENU, Menu.m_pLabel) + 4 * UtilityGap;
+	for(const auto &Menu : aMenus)
 		PreferredButtonWidth += Menu.m_ButtonWidth;
-	}
 	const bool PopupOpen = Ui()->IsPopupOpen(&m_MenubarPopupId);
 	const bool CanSwitch = PopupOpen && !Ui()->MouseButton(0) && !Ui()->LastMouseButton(0) && !Ui()->MouseInsideOpenPopupMenu();
-	const float AvailableButtonWidth = std::max(0.0f, MenuBar.w - 2.0f * UtilityButtonWidth - 2.0f * UtilityGap);
+	const float AvailableButtonWidth = std::max(0.0f, MenuBar.w - 2.0f * UtilityButtonWidth - 4.0f * UtilityGap - MenuBar.h);
 	const float ButtonScale = std::min(1.0f, AvailableButtonWidth / PreferredButtonWidth);
 	for(size_t i = 0; i < std::size(aMenus); ++i)
 	{
@@ -4841,7 +4843,7 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 		const bool Selected = PopupOpen && m_pfnMenubarPopup == Menu.m_pfnPopup;
 		const bool ConnectedCollab = Menu.m_pfnPopup == PopupCollab && m_CollabState == ECollabState::CONNECTED;
 		const bool Clicked = DoButton_Ex(&s_aButtonIds[i], Menu.m_pLabel, Selected || ConnectedCollab, &Button,
-			PopupOpen ? BUTTONFLAG_NONE : BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT, Menu.m_pTooltip, IGraphics::CORNER_ALL, EditorFontSizes::MENU, TEXTALIGN_MC);
+			PopupOpen ? BUTTONFLAG_NONE : BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT, Menu.m_pTooltip, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML);
 		if(m_Dialog != DIALOG_NONE || (!Clicked && !(CanSwitch && !Selected && Ui()->MouseHovered(&Button))))
 			continue;
 
@@ -4857,7 +4859,7 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 		m_MenubarPopupScroll.Reset();
 		m_pfnMenubarPopup = Menu.m_pfnPopup;
 		m_MenubarPopupContentHeight = Menu.m_ContentHeight;
-		auto Props = EditorWorkspace::PopupProperties();
+		SPopupMenuProperties Props;
 		Props.m_Corners = IGraphics::CORNER_R | IGraphics::CORNER_B;
 		Props.m_AutoReposition = false;
 		Props.m_BlockUnderlyingScroll = true;
@@ -4865,15 +4867,49 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 		Ui()->DoPopupMenu(&m_MenubarPopupId, std::min(Button.x, Screen.x + Screen.w - Width), Y, Width, Height, this, PopupMenubar, Props);
 	}
 
-	CUIRect Help, Close;
+	CUIRect ChangedIndicator, Info, Help, Close;
+	MenuBar.VSplitLeft(UtilityGap, nullptr, &MenuBar);
+	MenuBar.VSplitLeft(MenuBar.h, &ChangedIndicator, &MenuBar);
 	MenuBar.VSplitRight(UtilityButtonWidth, &MenuBar, &Close);
 	MenuBar.VSplitRight(UtilityGap, &MenuBar, nullptr);
 	MenuBar.VSplitRight(UtilityButtonWidth, &MenuBar, &Help);
+	MenuBar.VSplitRight(UtilityGap, &MenuBar, nullptr);
+	MenuBar.VSplitLeft(MenuBar.w * 0.35f, &MenuBar, &Info);
+	MenuBar.VSplitRight(std::clamp(MenuBar.w, 0.0f, UtilityGap), &MenuBar, nullptr);
+
+	if(Map()->m_Modified)
+	{
+		TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
+		TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
+		Ui()->DoLabel_QmIcon(&ChangedIndicator, EQmIcon::CIRCLE, FONT_ICON_CIRCLE, 8.0f, TEXTALIGN_MC);
+		TextRender()->SetRenderFlags(0);
+		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+		static int s_ChangedIndicator;
+		DoButtonLogic(&s_ChangedIndicator, 0, &ChangedIndicator, BUTTONFLAG_NONE, Localize("This map has unsaved changes.", "Editor")); // just for the tooltip, result unused
+	}
+
+	char aBuf[IO_MAX_PATH_LENGTH + 32];
+	str_format(aBuf, sizeof(aBuf), Localize("File: %s", "Editor"), Map()->m_aFilename);
+	SLabelProperties Props;
+	Props.m_MaxWidth = MenuBar.w;
+	Props.m_EllipsisAtEnd = true;
+	Ui()->DoLabel(&MenuBar, aBuf, 10.0f, TEXTALIGN_ML, Props);
+
+	char aTimeStr[6];
+	str_timestamp_format(aTimeStr, sizeof(aTimeStr), "%H:%M");
+
+	str_format(aBuf, sizeof(aBuf), Localize("X: %.1f, Y: %.1f, Z: %.1f, T: %.1f, A: %.1f, G: %i  %s", "Editor"), MapView()->MouseWorldPos().x / 32.0f, MapView()->MouseWorldPos().y / 32.0f, MapView()->Zoom()->GetValue(), Map()->m_EnvelopeEvaluator.m_AnimateTime * Map()->m_EnvelopeEvaluator.m_AnimateSpeed, Map()->m_EnvelopeEvaluator.m_AnimateSpeed, MapView()->MapGrid()->Factor(), aTimeStr);
+	if(Info.w > 0.0f)
+	{
+		Props.m_MaxWidth = Info.w;
+		Props.m_EnableWidthCheck = false;
+		Ui()->DoLabel(&Info, aBuf, ui_token::font::SMALL, TEXTALIGN_MR, Props);
+	}
 
 	static int s_HelpButton = 0;
-	if(DoButton_Editor(&s_HelpButton, "?", 0, &Help, BUTTONFLAG_LEFT, m_QuickActionWorkspaceGuide.Description()))
+	if(DoButton_Editor(&s_HelpButton, "?", 0, &Help, BUTTONFLAG_LEFT, Localize("[F1] Open the DDNet Wiki page for the map editor in a web browser.", "Editor")))
 	{
-		m_QuickActionWorkspaceGuide.Call();
+		m_QuickActionShowHelp.Call();
 	}
 
 	static int s_CloseButton = 0;
@@ -4908,50 +4944,41 @@ void CEditor::Render()
 	str_copy(m_aTooltip, "");
 
 	// render checker
-	RenderBackground(View, m_CheckerTexture, 24.0f, 0.35f);
-	View.Draw(EditorWorkspace::Style::CANVAS.WithAlpha(0.88f), IGraphics::CORNER_NONE, 0.0f);
+	RenderBackground(View, m_CheckerTexture, 32.0f, 1.0f);
 
-	using namespace EditorWorkspace;
+	CUIRect MenuBar, ModeBar, ToolBar, StatusBar, ExtraEditor, ToolBox;
 	m_ShowPicker = m_Mode == MODE_LAYERS &&
 		       m_Dialog == DIALOG_NONE &&
 		       CLineInput::GetActiveInput() == nullptr &&
 		       Map()->m_vSelectedLayers.size() == 1 &&
 		       Map()->SelectedLayer(0) != nullptr &&
 		       (Map()->SelectedLayer(0)->m_Type == LAYERTYPE_TILES || Map()->SelectedLayer(0)->m_Type == LAYERTYPE_QUADS) &&
-		       Input()->KeyIsPressed(KEY_P) && !Input()->ModifierIsPressed() && !Ui()->IsPopupOpen();
+		       Input()->KeyIsPressed(KEY_SPACE);
 
-	HandleWorkspaceKeys();
-	if(m_Mode == MODE_LAYERS)
-		HandleStudioShortcuts();
-	const bool ShowTools = m_Mode == MODE_LAYERS && Map()->SelectedLayerType(0, LAYERTYPE_TILES) != nullptr;
-	if(m_Mode == MODE_LAYERS)
-		m_Panels.OnTool(ShowTools && m_DrawingTools.OptionsHeight() > 0.0f ? (int)m_DrawingTools.Tool() : -1);
-
-	const float ExtraHeight = !m_ShowPicker && m_ActiveExtraEditor != EXTRAEDITOR_NONE ? m_aExtraEditorSplits[(int)m_ActiveExtraEditor] : 0.0f;
-	const SLayout Workspace = Layout(View, m_ToolBoxWidth, m_Panels.Page(), ExtraHeight);
-	CUIRect MenuBar = Workspace.m_Menu;
-	CUIRect ExtraEditor = Workspace.m_Extra;
 	if(m_GuiActive)
-		View = Workspace.m_View;
-
-	m_Canvas = m_GuiActive && !m_ShowPicker && m_Mode == MODE_LAYERS ?
-			   Canvas(View, m_Palette, ShowTools ? SPalette::NUM_TOOLS : 2, m_ShowNavigator, m_DrawingTools.HasSelection(this)) :
-			   SCanvas{};
-	const bool Wheel = Ui()->IsPopupOpen(&m_ToolWheelPopup);
-	if(m_Mode == MODE_LAYERS)
-		DoMapEditor(View);
-	else if(!m_GuiActive)
 	{
-		if(m_Mode == MODE_IMAGES && Map()->SelectedImage())
-			RenderSelectedImage(View);
-		else
-		{
-			MapView()->RenderEditorMap();
-			Ui()->MapScreen();
-		}
+		View.HSplitTop(20.0f, &MenuBar, &View);
+		View.HSplitTop(78.0f, &ToolBar, &View);
+		View.VSplitLeft(m_ToolBoxWidth, &ToolBox, &View);
+
+		View.HSplitBottom(16.0f, &View, &StatusBar);
+		if(!m_ShowPicker && m_ActiveExtraEditor != EXTRAEDITOR_NONE)
+			View.HSplitBottom(m_aExtraEditorSplits[(int)m_ActiveExtraEditor], &View, &ExtraEditor);
+	}
+	else
+	{
+		// hack to get keyboard inputs from toolbar even when GUI is not active
+		ToolBar.x = -100;
+		ToolBar.y = -100;
+		ToolBar.w = 50;
+		ToolBar.h = 50;
 	}
 
-	if(!Wheel && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
+	//	a little hack for now
+	if(m_Mode == MODE_LAYERS)
+		DoMapEditor(View);
+
+	if(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
 	{
 		// handle undo/redo hotkeys
 		if(Ui()->CheckActiveItem(nullptr))
@@ -4965,38 +4992,56 @@ void CEditor::Render()
 		// handle brush save/load hotkeys
 		for(int i = KEY_1; i <= KEY_0; i++)
 		{
-			if(Input()->KeyPress(i) && !Ui()->IsPopupOpen() && (i != KEY_0 || Input()->AltIsPressed() || Input()->ModifierIsPressed()) && !(i == KEY_3 && Input()->ShiftIsPressed()))
+			if(Input()->KeyPress(i))
 			{
-				UseBrushSlot(i - KEY_1, Input()->ModifierIsPressed());
+				int Slot = i - KEY_1;
+				if(Input()->ModifierIsPressed() && !m_pBrush->IsEmpty())
+				{
+					dbg_msg("editor", Localize("saving current brush to %d", "Editor"), Slot);
+					m_apSavedBrushes[Slot] = std::make_shared<CLayerGroup>(*m_pBrush);
+				}
+				else if(m_apSavedBrushes[Slot])
+				{
+					dbg_msg("editor", Localize("loading brush from slot %d", "Editor"), Slot);
+					m_pBrush = std::make_shared<CLayerGroup>(*m_apSavedBrushes[Slot]);
+				}
 			}
 		}
 	}
 
+	const float BackgroundBrightness = 0.26f;
+	const float BackgroundScale = 80.0f;
+
 	if(m_GuiActive)
 	{
-		Panel(this, Workspace.m_Status, true);
-		if(Workspace.m_Zoom.w > 0.0f)
-			Panel(this, CUIRect{0, Workspace.m_Status.y, Workspace.m_Status.x, Workspace.m_Status.h}, true);
-		if(Workspace.m_Page != EPanel::CLOSED)
-		{
-			Panel(this, Workspace.m_Tree);
-			Panel(this, Workspace.m_Tabs, true);
-			CUIRect{Workspace.m_Tree.x, Workspace.m_Tree.y, 0.65f, Workspace.m_Tree.h}.Draw(Style::EDGE, IGraphics::CORNER_NONE, 0);
-		}
-		const CUIRect Toolbar = RenderWorkspaceHeader(MenuBar);
-		if(Workspace.m_Page == m_Panels.Page())
-			RenderWorkspaceToolbar(Workspace, Toolbar);
-	}
-	else
-	{
-		// 隐藏界面仍处理地图标签和工具条快捷键，控件全部放在可视区以外。
-		const SCommands Hidden{};
-		DoMapTabs(Hidden.m_Top);
-		if(m_Mode == MODE_LAYERS)
-			DoToolbarLayers(Hidden);
+		RenderBackground(MenuBar, IGraphics::CTextureHandle(), BackgroundScale, 0.0f);
+		MenuBar.Margin(2.0f, &MenuBar);
+
+		RenderBackground(ToolBox, g_pData->m_aImages[IMAGE_BACKGROUND_NOISE].m_Id, BackgroundScale, BackgroundBrightness);
+		ToolBox.Margin(2.0f, &ToolBox);
+
+		RenderBackground(ToolBar, g_pData->m_aImages[IMAGE_BACKGROUND_NOISE].m_Id, BackgroundScale, BackgroundBrightness);
+		ToolBar.Margin(2.0f, &ToolBar);
+		ToolBar.VSplitLeft(m_ToolBoxWidth, &ModeBar, &ToolBar);
+
+		RenderBackground(StatusBar, g_pData->m_aImages[IMAGE_BACKGROUND_NOISE].m_Id, BackgroundScale, BackgroundBrightness);
+		StatusBar.Margin(2.0f, &StatusBar);
 	}
 
-	if(!Wheel && m_Dialog == DIALOG_NONE)
+	CUIRect MapTabs;
+	ToolBar.HSplitTop(20.0f, &MapTabs, &ToolBar);
+	ToolBar.HSplitTop(5.0f, nullptr, &ToolBar);
+	DoMapTabs(MapTabs);
+
+	// do the toolbar
+	if(m_Mode == MODE_LAYERS)
+		DoToolbarLayers(ToolBar);
+	else if(m_Mode == MODE_IMAGES)
+		DoToolbarImages(ToolBar);
+	else if(m_Mode == MODE_SOUNDS)
+		DoToolbarSounds(ToolBar);
+
+	if(m_Dialog == DIALOG_NONE)
 	{
 		const bool ModPressed = Input()->ModifierIsPressed();
 		const bool ShiftPressed = Input()->ShiftIsPressed();
@@ -5029,7 +5074,7 @@ void CEditor::Render()
 			}
 			else
 			{
-				OpenMapDialog();
+				m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::MAP, Localize("Load map", "Editor"), Localize("Load", "Editor"), "maps", "", CallbackOpenMap, this);
 			}
 		}
 
@@ -5048,17 +5093,38 @@ void CEditor::Render()
 		// ctrl+s to save
 		else if(Input()->KeyPress(KEY_S) && ModPressed)
 		{
-			SaveCurrentMap();
+			if(Map()->m_aFilename[0] != '\0' && Map()->m_ValidSaveFilename)
+			{
+				CallbackSaveMap(Map()->m_aFilename, IStorage::TYPE_SAVE, this);
+			}
+			else
+			{
+				m_FileBrowser.ShowFileDialog(IStorage::TYPE_SAVE, CFileBrowser::EFileType::MAP, Localize("Save map", "Editor"), Localize("Save", "Editor"), "maps", "", CallbackSaveMap, this);
+			}
 		}
 	}
 
-	if(m_GuiActive && Workspace.m_Page != EPanel::CLOSED)
+	if(m_GuiActive)
 	{
-		const CUIRect &Tree = Workspace.m_Tree;
-		CUIRect DragBar{Tree.x, Tree.y, GAP, Tree.h};
-		DoEditorDragBar(Tree, &DragBar, EDragSide::SIDE_LEFT, &m_ToolBoxWidth, Workspace.m_MinTree, Workspace.m_MaxTree);
-		if(Workspace.m_Page == m_Panels.Page())
-			RenderWorkspaceSidebar(Workspace);
+		CUIRect DragBar;
+		ToolBox.VSplitRight(1.0f, &ToolBox, &DragBar);
+		DragBar.x -= 2.0f;
+		DragBar.w += 4.0f;
+		DoEditorDragBar(ToolBox, &DragBar, EDragSide::SIDE_RIGHT, &m_ToolBoxWidth);
+
+		if(m_Mode == MODE_LAYERS)
+		{
+			RenderLayers(ToolBox);
+		}
+		else if(m_Mode == MODE_IMAGES)
+		{
+			RenderImagesList(ToolBox);
+			RenderSelectedImage(View);
+		}
+		else if(m_Mode == MODE_SOUNDS)
+		{
+			RenderSounds(ToolBox);
+		}
 	}
 
 	// 编辑器不经过 GameClient 的背景层边界：在地图与工具栏画完后、
@@ -5072,11 +5138,12 @@ void CEditor::Render()
 	if(m_GuiActive)
 	{
 		RenderMenubar(MenuBar);
+		RenderModebar(ModeBar);
 		if(!m_ShowPicker)
 		{
 			if(m_ActiveExtraEditor != EXTRAEDITOR_NONE)
 			{
-				Panel(this, ExtraEditor, true);
+				RenderBackground(ExtraEditor, g_pData->m_aImages[IMAGE_BACKGROUND_NOISE].m_Id, BackgroundScale, BackgroundBrightness);
 				ExtraEditor.HMargin(2.0f, &ExtraEditor);
 				ExtraEditor.VSplitRight(2.0f, &ExtraEditor, nullptr);
 			}
@@ -5096,7 +5163,7 @@ void CEditor::Render()
 			}
 			s_ShowServerSettingsEditorLast = m_ActiveExtraEditor == EXTRAEDITOR_SERVER_SETTINGS;
 		}
-		RenderStatusbar(Workspace.m_Status, &TooltipRect);
+		RenderStatusbar(StatusBar, &TooltipRect);
 	}
 
 	RenderPressedKeys(View);
@@ -5114,27 +5181,31 @@ void CEditor::Render()
 		static SPopupMenuId s_PopupEventId;
 		constexpr float PopupWidth = 400.0f;
 		constexpr float PopupHeight = 150.0f;
-		Ui()->DoPopupMenu(&s_PopupEventId, Width / 2.0f - PopupWidth / 2.0f, Height / 2.0f - PopupHeight / 2.0f, PopupWidth, PopupHeight, this, PopupEvent, EditorWorkspace::PopupProperties());
+		Ui()->DoPopupMenu(&s_PopupEventId, Width / 2.0f - PopupWidth / 2.0f, Height / 2.0f - PopupHeight / 2.0f, PopupWidth, PopupHeight, this, PopupEvent);
 		m_PopupEventActivated = false;
 		m_PopupEventWasActivated = true;
 	}
 
-	if(m_Dialog == DIALOG_NONE && !CLineInput::GetActiveInput() && !Ui()->IsPopupOpen() && !Ui()->IsActiveItem(&m_Palette) && Ui()->MouseInside(&View) && !m_Canvas.Contains(Ui()->MousePos()))
+	if(m_Dialog == DIALOG_NONE && !Ui()->IsPopupHovered() && Ui()->MouseInside(&View))
 	{
-		if(Input()->KeyPress(KEY_KP_MINUS))
-			MapView()->ChangeZoom(50.0f);
-		if(Input()->KeyPress(KEY_KP_PLUS))
-			MapView()->ChangeZoom(-50.0f);
-		if(Input()->KeyPress(KEY_KP_MULTIPLY))
-			MapView()->ResetZoom();
+		// handle zoom hotkeys
+		if(CLineInput::GetActiveInput() == nullptr)
+		{
+			if(Input()->KeyPress(KEY_KP_MINUS))
+				MapView()->Zoom()->ChangeValue(50.0f);
+			if(Input()->KeyPress(KEY_KP_PLUS))
+				MapView()->Zoom()->ChangeValue(-50.0f);
+			if(Input()->KeyPress(KEY_KP_MULTIPLY))
+				MapView()->ResetZoom();
+		}
 
-		const bool DrawingToolsWheelHandled = ShowTools && !m_ShowPicker && m_DrawingTools.HandleWheelInput(this, View);
+		const bool DrawingToolsWheelHandled = m_DrawingTools.HandleWheelInput(this, View);
 		if(!DrawingToolsWheelHandled && (m_pBrush->IsEmpty() || !Input()->ShiftIsPressed()))
 		{
 			if(Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN))
-				MapView()->ChangeZoom(20.0f);
+				MapView()->Zoom()->ChangeValue(20.0f);
 			if(Input()->KeyPress(KEY_MOUSE_WHEEL_UP))
-				MapView()->ChangeZoom(-20.0f);
+				MapView()->Zoom()->ChangeValue(-20.0f);
 		}
 		if(!DrawingToolsWheelHandled && !m_pBrush->IsEmpty())
 		{
@@ -5185,34 +5256,15 @@ void CEditor::Render()
 		m_ColorPipetteActive = false;
 	}
 
-	{
-		// 轮盘只绘制圆形区域，避免透明的弹窗四角也模糊画布。
-		const CUiScopedGaussianBlurSuppression NoWheelBlur(Ui(), Ui()->IsPopupOpen(&m_ToolWheelPopup));
-		Ui()->RenderPopupMenus();
-	}
+	Ui()->RenderPopupMenus();
 	FreeDynamicPopupMenus();
-	// 先让弹窗栈移除轮盘，再执行命令，防止新开的自动贴图窗口随父弹窗一起关闭。
-	if(CQuickAction *pAction = std::exchange(m_pWheelAction, nullptr); pAction && !pAction->Disabled())
-		pAction->Call();
 
 	UpdateColorPipette();
 
 	if(m_Dialog == DIALOG_NONE && !m_PopupEventActivated && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
 	{
-		if(m_Mode == MODE_LAYERS && m_DrawingTools.CancelTool())
-		{
-			if(Ui()->IsActiveItem(&m_DrawingTools))
-				Ui()->SetActiveItem(nullptr);
-		}
-		else if(m_Mode == MODE_LAYERS && !m_pBrush->IsEmpty())
-			m_pBrush->Clear();
-		else if(m_GuiActive && m_Panels.Open())
-			SetWorkspacePage(EPanel::CLOSED);
-		else
-		{
-			OnClose();
-			g_Config.m_ClEditor = 0;
-		}
+		OnClose();
+		g_Config.m_ClEditor = 0;
 	}
 
 	// The tooltip can be set in popup menus so we have to render the tooltip after the popup menus.
@@ -5652,8 +5704,6 @@ void CEditor::AddDefaultMap()
 	pNewMap->CreateDefault();
 	m_vpMaps.push_back(std::move(pNewMap));
 	m_SelectedMap = m_vpMaps.size() - 1;
-	FitGameLayer();
-	Map()->m_MapGridState.m_GridActive = true;
 	m_MapTabsRevealSelected = true;
 	m_EditorWasUsedBefore = true;
 	UpdateMapDisplayNames();
@@ -5978,7 +6028,7 @@ void CEditor::OnRender()
 	Ui()->SetMouseSlow(false);
 
 	// toggle gui
-	if(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Ui()->IsPopupOpen() && Ui()->CheckActiveItem(nullptr) && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && Input()->KeyPress(KEY_TAB))
+	if(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && Input()->KeyPress(KEY_TAB))
 		m_GuiActive = !m_GuiActive;
 
 	if(Input()->KeyPress(KEY_F10))
@@ -6033,14 +6083,11 @@ void CEditor::OnActivate()
 
 void CEditor::OnWindowResize()
 {
-	if(Ui()->IsPopupOpen(&m_ToolWheelPopup))
-		Ui()->ClosePopupMenu(&m_ToolWheelPopup);
 	Ui()->OnWindowResize();
 }
 
 void CEditor::OnClose()
 {
-	MapView()->TileBuffer().Clear();
 	Ui()->OnReset();
 	if(auto *pGameClient = static_cast<CGameClient *>(Kernel()->RequestInterface<IGameClient>()))
 		pGameClient->Ui()->ResetPointerInputForHandoff();
@@ -6067,12 +6114,11 @@ void CEditor::OnDialogClose()
 
 void CEditor::LoadCurrentMap()
 {
-	// 从游戏载入时沿用当前镜头，直接打开文件才取全图。
-	if(LoadMapTab(m_pClient->GetCurrentMapPath(), IStorage::TYPE_SAVE))
+	if(Load(m_pClient->GetCurrentMapPath(), IStorage::TYPE_SAVE))
 	{
 		Map()->m_ValidSaveFilename = !str_startswith(m_pClient->GetCurrentMapPath(), "downloadedmaps/");
 	}
-	else if(LoadMapTab(m_pClient->GetCurrentMapPath(), IStorage::TYPE_ALL))
+	else if(Load(m_pClient->GetCurrentMapPath(), IStorage::TYPE_ALL))
 	{
 		Map()->m_ValidSaveFilename = false;
 	}
@@ -6236,14 +6282,6 @@ bool CEditor::HandleMapDrop(const char *pFilename, int StorageType)
 
 bool CEditor::Load(const char *pFilename, int StorageType)
 {
-	if(!LoadMapTab(pFilename, StorageType))
-		return false;
-	FitGameLayer();
-	return true;
-}
-
-bool CEditor::LoadMapTab(const char *pFilename, int StorageType)
-{
 	std::vector<std::string> vLoadMessages;
 	const auto ErrorHandler = [&](const char *pErrorMessage) {
 		vLoadMessages.emplace_back(pErrorMessage);
@@ -6260,7 +6298,6 @@ bool CEditor::LoadMapTab(const char *pFilename, int StorageType)
 		m_vpMaps.push_back(std::move(pNewMap));
 		m_SelectedMap = m_vpMaps.size() - 1;
 		m_MapTabsRevealSelected = true;
-		m_LayerPanelState.m_ScrollToSelectionNext = true;
 		UpdateMapDisplayNames();
 
 		for(CEditorComponent &Component : m_vComponents)
@@ -6345,7 +6382,7 @@ void CEditor::UpdateMapDisplayNames()
 	{
 		if(pMap->m_aFilename[0] == '\0')
 		{
-			str_copy(pMap->m_aDisplayName, Localize("Unnamed", "Editor"));
+			str_copy(pMap->m_aDisplayName, "Unnamed");
 			str_copy(pMap->m_aAutosaveName, "unnamed");
 		}
 		else

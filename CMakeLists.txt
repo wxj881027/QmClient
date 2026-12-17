@@ -4531,12 +4531,6 @@ if(CLIENT)
   set_src(GAME_EDITOR GLOB_RECURSE src/game/editor
     auto_map.cpp
     auto_map.h
-    auto_tile.cpp
-    auto_tile.h
-    auto_tile_editor.h
-    auto_tile_layer.cpp
-    auto_tile_layer.h
-    auto_tile_preset.cpp
     collab_camera.cpp
     collab_camera.h
     collab_join.h
@@ -4545,34 +4539,22 @@ if(CLIENT)
     component.h
     drawing_tools.cpp
     drawing_tools.h
-    drawing_tools_edit.cpp
-    drawing_tools_panel.cpp
     editor.cpp
     editor.h
     editor_action.h
     editor_actions.cpp
     editor_actions.h
-    editor_auto_tile.cpp
     editor_history.cpp
     editor_history.h
-    editor_inspector.cpp
     editor_object.cpp
     editor_object.h
-    editor_palette.cpp
-    editor_palette.h
     editor_props.cpp
     editor_server_settings.cpp
     editor_server_settings.h
-    editor_tile_buffer.cpp
-    editor_tile_buffer.h
-    editor_tool_wheel.cpp
-    editor_tool_wheel.h
     editor_trackers.cpp
     editor_trackers.h
     editor_ui.cpp
     editor_ui.h
-    editor_workspace.cpp
-    editor_workspace.h
     enums.h
     explanations.cpp
     explanations.h
@@ -4651,9 +4633,6 @@ if(CLIENT)
     references.h
     smooth_value.cpp
     smooth_value.h
-    tile_region.h
-    tile_stamp.cpp
-    tile_stamp.h
     tileart.cpp
   )
   set_src(GAME_MAP GLOB_RECURSE src/game/map
@@ -5751,12 +5730,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/editor_collab_camera_test.cpp
     src/test/unit/client/editor_collab_camera_reload_test.cpp
     src/test/unit/client/editor_collab_join_test.cpp
-    src/test/unit/client/editor_palette_test.cpp
     src/test/unit/client/editor_quad_slice_test.cpp
-    src/test/unit/client/editor_tile_buffer_test.cpp
-    src/test/unit/client/editor_tile_region_test.cpp
-    src/test/unit/client/editor_tile_stamp_test.cpp
-    src/test/unit/client/editor_workspace_test.cpp
     src/test/unit/client/editor_envelope_values_test.cpp
     src/test/unit/client/editor_server_settings_validation_test.cpp
     src/test/unit/client/editor_value_selector_test.cpp
@@ -5780,7 +5754,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/editor_map_group_import_test.cpp
     src/test/unit/client/editor_image_decode_job_test.cpp
     src/test/unit/client/editor_automapper_tile_test.cpp
-    src/test/unit/client/editor_auto_tile_test.cpp
     src/test/unit/client/editor_tile_selection_brush_test.cpp
     src/test/unit/client/editor_brush_dispatch_test.cpp
     src/test/unit/client/editor_envelope_export_order_test.cpp
@@ -6719,15 +6692,12 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/demo_render_queue.cpp
     src/engine/client/demoedit.cpp
     src/engine/client/ghost.cpp
-    src/game/editor/auto_tile.cpp
-    src/game/editor/auto_tile_preset.cpp
     src/game/editor/collab_camera.cpp
     src/game/editor/mapitems/save_job.cpp
     src/game/editor/mapitems/image_decode_job.cpp
     src/game/editor/mapitems/envelope.cpp
     src/game/editor/map_object.cpp
     src/game/editor/mapitems/layer.cpp
-    src/game/editor/tile_stamp.cpp
     src/game/map/envelope_eval.cpp
     src/game/map/envelope_extrema.cpp
     src/game/map/render_map.cpp

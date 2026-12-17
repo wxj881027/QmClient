@@ -51,7 +51,7 @@ void CMapGrid::Render()
 	if(GridFactor > 1)
 	{
 		Graphics()->LinesBatchBegin(&LineItemBatch);
-		Graphics()->SetColor(ui_token::color::TEXT_PRIMARY.WithAlpha(0.10f));
+		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.15f);
 		for(int y = 0; y < NumRows; y++)
 		{
 			if((y + YGridOffset) % GridFactor == 0)
@@ -76,7 +76,7 @@ void CMapGrid::Render()
 	}
 
 	Graphics()->LinesBatchBegin(&LineItemBatch);
-	Graphics()->SetColor(GridFactor == 1 ? ui_token::color::TEXT_PRIMARY.WithAlpha(0.17f) : EditorWorkspace::Accent().WithAlpha(0.5f));
+	Graphics()->SetColor(1.0f, 0.3f, 0.3f, 0.3f);
 	for(int y = 0; y < NumRows; y++)
 	{
 		if((y + YGridOffset) % GridFactor != 0)
@@ -150,7 +150,7 @@ void CMapGrid::SetFactor(int Factor)
 
 void CMapGrid::DoSettingsPopup(vec2 Position)
 {
-	Ui()->DoPopupMenu(&m_PopupGridSettingsId, Position.x, Position.y, 120.0f, 37.0f, this, PopupGridSettings, EditorWorkspace::PopupProperties());
+	Ui()->DoPopupMenu(&m_PopupGridSettingsId, Position.x, Position.y, 120.0f, 37.0f, this, PopupGridSettings);
 }
 
 CUi::EPopupMenuFunctionResult CMapGrid::PopupGridSettings(void *pContext, CUIRect View, bool Active)
