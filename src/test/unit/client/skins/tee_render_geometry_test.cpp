@@ -1,6 +1,7 @@
 #include <engine/shared/config.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/players.h>
 #include <game/client/render.h>
 
 #include <gtest/gtest.h>
@@ -50,6 +51,46 @@ namespace
 	public:
 		CTextureHandle BodyTexture() { return CreateTextureHandle(1, 1); }
 	};
+}
+
+TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
+{
+	CQmTeeRenderOverride Tee;
+	EXPECT_EQ(Tee.Get(), nullptr);
+	const CTeeRenderInfo Original = MakeInfo();
+	Tee.SetSource(&Original);
+	Tee.SetFlags(0);
+	EXPECT_EQ(Tee.Get(), &Original);
+	Tee.SetFlags(TEE_EFFECT_FROZEN | TEE_NO_WEAPON);
+	ASSERT_NE(Tee.Get(), &Original);
+	EXPECT_EQ(Tee.Get()->m_TeeRenderFlags, TEE_EFFECT_FROZEN | TEE_NO_WEAPON);
+	EXPECT_EQ(Original.m_TeeRenderFlags, 0);
+	Tee.SetSource(nullptr);
+	EXPECT_EQ(Tee.Get(), nullptr);
+}
+
+TEST(TeeRenderOverride, SuccessiveEffectsShareOneCopyAndLeaveTheSourceUntouched)
+{
+	CTeeRenderInfo Original = MakeInfo();
+	Original.m_TeeRenderFlags = TEE_EFFECT_SPARKLE;
+	CQmTeeRenderOverride Tee(&Original);
+	Tee.SetFlags(0);
+	const auto *pCopy = Tee.Get();
+	ASSERT_NE(pCopy, &Original);
+	Tee.Edit().m_ColorBody = ColorRGBA(1, 0, 0, 1);
+	Tee.Edit().m_QmSkinOutlineWidth = 2;
+	EXPECT_EQ(Tee.Get(), pCopy);
+	EXPECT_EQ(Tee.Get()->m_ColorBody, ColorRGBA(1, 0, 0, 1));
+	EXPECT_EQ(Tee.Get()->m_QmSkinOutlineWidth, 2);
+	EXPECT_EQ(Tee.Get()->m_TeeRenderFlags, 0);
+	EXPECT_EQ(Original.m_TeeRenderFlags, TEE_EFFECT_SPARKLE);
+	EXPECT_EQ(Original.m_ColorBody, ColorRGBA(1, 1, 1, 1));
+	EXPECT_EQ(Original.m_QmSkinOutlineWidth, 0);
+
+	const CTeeRenderInfo Other;
+	Tee.SetSource(&Other);
+	EXPECT_EQ(Tee.Get(), &Other);
+	EXPECT_EQ(Tee.Get()->m_QmSkinOutlineWidth, 0);
 }
 
 TEST(TeeNinjaAppearance, DisabledColorFreezeUsesTheOriginalNinjaTextureColors)

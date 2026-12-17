@@ -467,7 +467,6 @@ static const float QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID = std::log(1.0f / CCamera:
 class CNamePlatePart : public CQmNameplatePartLayout
 {
 protected:
-	bool m_NewLine = false; // Whether this part is a new line (doesn't do anything else)
 	CNamePlatePart(CGameClient &This) :
 		CQmNameplatePartLayout(vec2(DEFAULT_PADDING, DEFAULT_PADDING)) {}
 
@@ -476,7 +475,6 @@ public:
 	virtual void Reset(CGameClient &This) {}
 	virtual int TextRebuildCost() const { return 0; }
 	virtual void Render(CGameClient &This, vec2 Pos) const {}
-	bool NewLine() const { return m_NewLine; }
 	CNamePlatePart() = delete;
 	virtual ~CNamePlatePart() = default;
 };
@@ -644,16 +642,6 @@ public:
 };
 
 // Part Definitions
-
-class CNamePlatePartNewLine : public CNamePlatePart
-{
-public:
-	CNamePlatePartNewLine(CGameClient &This) :
-		CNamePlatePart(This)
-	{
-		m_NewLine = true;
-	}
-};
 
 enum Direction
 {
@@ -1449,161 +1437,46 @@ public:
 class CNamePlate
 {
 private:
-	struct SCoreRowParts
-	{
-		ENameplateCoreRow m_Row = ENameplateCoreRow::NUM_ROWS;
-		size_t m_Start = 0;
-		size_t m_End = 0;
-	};
-
 	bool m_Inited = false;
 	bool m_InGame = false;
 	CQmNameplateUpdate m_Update;
 	bool m_Dummy = false;
 	CQmNameplateDensity m_Density;
 	PartsVector m_vpParts;
-	std::vector<SCoreRowParts> m_vCoreRows;
-	void RenderLine(CGameClient &This,
-		vec2 Pos, vec2 Size,
-		const PartsVector::iterator &Start, const PartsVector::iterator &End)
+	CQmNameplateLines m_Layout;
+
+	const auto &LayoutSizes(const CNamePlate *pLayoutReference) const
 	{
-		Pos.x -= Size.x / 2.0f;
-		for(auto PartIt = Start; PartIt != End; ++PartIt)
+		return pLayoutReference && pLayoutReference->m_Update.Ready() ? pLayoutReference->m_Layout.Sizes() : m_Layout.Sizes();
+	}
+
+	std::array<vec2, kNameplateCoreRowCount> CoreRowPositions(const CNamePlate *pLayoutReference, bool ApplyOffsets = true) const
+	{
+		std::array<vec2, kNameplateCoreRowCount> aOffsets{};
+		if(ApplyOffsets)
 		{
-			const CNamePlatePart &Part = **PartIt;
+			for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
+				aOffsets[static_cast<size_t>(Row)] = NameplateCoreRowOffset(Row, m_Dummy);
+		}
+		return QmNameplateCoreRowPositions(LayoutSizes(pLayoutReference), aOffsets);
+	}
+
+	void RenderLine(CGameClient &This, vec2 Pos, const CQmNameplateLines::SLine &Line) const
+	{
+		Pos.x -= Line.m_Size.x / 2.0f;
+		Pos.y += Line.m_OffsetY;
+		for(size_t i = Line.m_Start; i < Line.m_End; ++i)
+		{
+			const CNamePlatePart &Part = *m_vpParts[i];
 			if(Part.Visible())
 			{
 				Part.Render(This, vec2(
 							  Pos.x + (Part.Padding().x + Part.Size().x) / 2.0f,
-							  Pos.y - std::max(Size.y, Part.Padding().y + Part.Size().y) / 2.0f));
+							  Pos.y - std::max(Line.m_Size.y, Part.Padding().y + Part.Size().y) / 2.0f));
 			}
 			if(Part.Visible() || Part.ShiftOnInvis())
 				Pos.x += Part.Size().x + Part.Padding().x;
 		}
-	}
-	vec2 RangeSize(size_t StartIndex, size_t EndIndex) const
-	{
-		vec2 LineSize = vec2(0.0f, 0.0f);
-		float WidthMax = 0.0f;
-		float HeightTotal = 0.0f;
-		bool Empty = true;
-		for(size_t PartIndex = StartIndex; PartIndex < EndIndex; ++PartIndex)
-		{
-			const CNamePlatePart &Part = *m_vpParts[PartIndex];
-			if(Part.NewLine())
-			{
-				if(!Empty)
-				{
-					WidthMax = std::max(WidthMax, LineSize.x);
-					HeightTotal += LineSize.y;
-				}
-				LineSize = vec2(0.0f, 0.0f);
-			}
-			else if(Part.HasLayout())
-			{
-				Empty = false;
-				const vec2 PartSize = Part.LayoutSize();
-				LineSize.x += PartSize.x;
-				LineSize.y = std::max(LineSize.y, PartSize.y);
-			}
-		}
-		WidthMax = std::max(WidthMax, LineSize.x);
-		HeightTotal += LineSize.y;
-		return vec2(WidthMax, HeightTotal);
-	}
-	vec2 CoreRowSize(const SCoreRowParts &CoreRow) const
-	{
-		return RangeSize(CoreRow.m_Start, CoreRow.m_End);
-	}
-	std::array<float, kNameplateCoreRowCount> LayoutCoreRowHeights(const CNamePlate *pLayoutReference) const
-	{
-		std::array<float, kNameplateCoreRowCount> aHeights{};
-		for(const SCoreRowParts &CoreRow : m_vCoreRows)
-			aHeights[static_cast<size_t>(CoreRow.m_Row)] = LayoutCoreRowSize(CoreRow, pLayoutReference).y;
-		return aHeights;
-	}
-	vec2 LayoutCoreRowSize(const SCoreRowParts &CoreRow, const CNamePlate *pLayoutReference) const
-	{
-		if(pLayoutReference == nullptr)
-			return CoreRowSize(CoreRow);
-		for(const SCoreRowParts &ReferenceCoreRow : pLayoutReference->m_vCoreRows)
-		{
-			if(ReferenceCoreRow.m_Row == CoreRow.m_Row)
-				return pLayoutReference->CoreRowSize(ReferenceCoreRow);
-		}
-		return CoreRowSize(CoreRow);
-	}
-	std::array<vec2, kNameplateCoreRowCount> CoreRowPositions(const CNamePlate *pLayoutReference, bool ApplyOffsets = true) const
-	{
-		std::array<vec2, kNameplateCoreRowCount> aSizes{};
-		std::array<vec2, kNameplateCoreRowCount> aOffsets{};
-		for(const SCoreRowParts &CoreRow : m_vCoreRows)
-		{
-			const size_t Index = static_cast<size_t>(CoreRow.m_Row);
-			aSizes[Index] = LayoutCoreRowSize(CoreRow, pLayoutReference);
-			if(ApplyOffsets)
-				aOffsets[Index] = NameplateCoreRowOffset(CoreRow.m_Row, m_Dummy);
-		}
-		return QmNameplateCoreRowPositions(aSizes, aOffsets);
-	}
-	float RangeTopY(vec2 PositionBottomMiddle, size_t StartIndex, size_t EndIndex) const
-	{
-		vec2 Position = PositionBottomMiddle;
-		vec2 LineSize = vec2(0.0f, 0.0f);
-		float Top = std::numeric_limits<float>::infinity();
-		size_t LineStart = StartIndex;
-		auto IncludeLine = [&](size_t End) {
-			for(size_t i = LineStart; i < End; ++i)
-				Top = std::min(Top, m_vpParts[i]->BubbleTop(Position.y, LineSize.y));
-		};
-		for(size_t PartIndex = StartIndex; PartIndex < EndIndex; ++PartIndex)
-		{
-			const CNamePlatePart &Part = *m_vpParts[PartIndex];
-			if(Part.NewLine())
-			{
-				IncludeLine(PartIndex);
-				Position.y -= LineSize.y;
-				LineStart = PartIndex + 1;
-				LineSize = vec2(0.0f, 0.0f);
-			}
-			else if(Part.HasLayout())
-			{
-				const vec2 PartSize = Part.LayoutSize();
-				LineSize.x += PartSize.x;
-				LineSize.y = std::max(LineSize.y, PartSize.y);
-			}
-		}
-		IncludeLine(EndIndex);
-		return Top;
-	}
-	void RenderRange(CGameClient &This, vec2 PositionBottomMiddle, size_t StartIndex, size_t EndIndex)
-	{
-		vec2 Position = PositionBottomMiddle;
-		vec2 LineSize = vec2(0.0f, 0.0f);
-		bool Empty = true;
-		auto Start = m_vpParts.begin() + StartIndex;
-		for(auto PartIt = Start; PartIt != m_vpParts.begin() + EndIndex; ++PartIt)
-		{
-			CNamePlatePart &Part = **PartIt;
-			if(Part.NewLine())
-			{
-				if(!Empty)
-				{
-					RenderLine(This, Position, LineSize, Start, std::next(PartIt));
-					Position.y -= LineSize.y;
-				}
-				Start = std::next(PartIt);
-				LineSize = vec2(0.0f, 0.0f);
-			}
-			else if(Part.HasLayout())
-			{
-				Empty = false;
-				const vec2 PartSize = Part.LayoutSize();
-				LineSize.x += PartSize.x;
-				LineSize.y = std::max(LineSize.y, PartSize.y);
-			}
-		}
-		RenderLine(This, Position, LineSize, Start, m_vpParts.begin() + EndIndex);
 	}
 
 public:
@@ -1621,10 +1494,10 @@ public:
 		if(!m_Update.Ready())
 			return;
 		const auto aPositions = CoreRowPositions(pLayoutReference, false);
-		for(const SCoreRowParts &CoreRow : m_vCoreRows)
+		for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
 		{
-			const vec2 Position = PositionBottomMiddle + aPositions[static_cast<size_t>(CoreRow.m_Row)];
-			const vec2 Size = CoreRowSize(CoreRow);
+			const vec2 Position = PositionBottomMiddle + aPositions[static_cast<size_t>(Row)];
+			const vec2 Size = m_Layout.Sizes()[static_cast<size_t>(Row)];
 			if(Size.x > 0.0f && Size.y > 0.0f)
 			{
 				// Baseline rect (no offset).
@@ -1643,7 +1516,7 @@ public:
 					FrameMax.x = std::max(FrameMax.x, RowMax.x);
 					FrameMax.y = std::max(FrameMax.y, RowMax.y);
 				}
-				if(CoreRow.m_Row == TargetRow)
+				if(Row == TargetRow)
 				{
 					TargetRowCenter = vec2(Position.x, Position.y - Size.y / 2.0f);
 					TargetRowSize = Size;
@@ -1664,7 +1537,11 @@ public:
 	{
 		if(!m_Update.Ready())
 			return 0.0f;
-		return QmNameplatePreviewContentSpan(LayoutCoreRowHeights(pLayoutReference));
+		const auto &aSizes = LayoutSizes(pLayoutReference);
+		std::array<float, kNameplateCoreRowCount> aHeights{};
+		for(size_t i = 0; i < aHeights.size(); ++i)
+			aHeights[i] = aSizes[i].y;
+		return QmNameplatePreviewContentSpan(aHeights);
 	}
 
 private:
@@ -1682,28 +1559,25 @@ private:
 		AddPart<CNamePlatePartFriendMark>(This);
 		AddPart<CNamePlatePartClientId>(This, false);
 		AddPart<CNamePlatePartName>(This);
-		AddPart<CNamePlatePartNewLine>(This);
 	}
 
 	void AddTitleRow(CGameClient &This)
 	{
 		AddPart<CNamePlatePartDeveloperBadge>(This);
 		AddPart<CNamePlatePartTitle>(This);
-		AddPart<CNamePlatePartNewLine>(This);
 	}
 
 	void AddClanModule(CGameClient &This)
 	{
 		AddPart<CNamePlatePartClan>(This);
-		AddPart<CNamePlatePartNewLine>(This);
+		m_Layout.AddLine(ENameplateCoreRow::CLAN, m_vpParts.size());
 
 		// Keep legacy optional rows attached to the clan module.
 		AddPart<CNamePlatePartReason>(This); // TClient
-		AddPart<CNamePlatePartNewLine>(This); // TClient
+		m_Layout.AddLine(ENameplateCoreRow::CLAN, m_vpParts.size()); // TClient
 		AddPart<CNamePlatePartSkin>(This); // TClient
-		AddPart<CNamePlatePartNewLine>(This); // TClient
+		m_Layout.AddLine(ENameplateCoreRow::CLAN, m_vpParts.size()); // TClient
 		AddPart<CNamePlatePartClientId>(This, true);
-		AddPart<CNamePlatePartNewLine>(This);
 	}
 
 	void AddHookRow(CGameClient &This)
@@ -1711,7 +1585,6 @@ private:
 		AddPart<CNamePlatePartHookStrongWeakRowReserve>(This);
 		AddPart<CNamePlatePartHookStrongWeak>(This);
 		AddPart<CNamePlatePartHookStrongWeakId>(This);
-		AddPart<CNamePlatePartNewLine>(This);
 	}
 
 	void AddCoordsRow(CGameClient &This)
@@ -1719,14 +1592,12 @@ private:
 		AddPart<CNamePlatePartCoordinates>(This, true); // TClient
 		AddPart<CNamePlatePartCoordinates>(This, false); // TClient
 		AddPart<CNamePlatePartSpeedupReverseGo>(This);
-		AddPart<CNamePlatePartNewLine>(This);
 	}
 
 	// 三个方向各自成行，才能分别拖动偏移而不牵连另外两个方向。
 	void AddKeyRow(CGameClient &This, Direction Dir)
 	{
 		AddPart<CNamePlatePartDirection>(This, Dir);
-		AddPart<CNamePlatePartNewLine>(This);
 	}
 
 	void AddCoreRowModule(CGameClient &This, ENameplateCoreRow Row)
@@ -1760,7 +1631,6 @@ private:
 		case ENameplateCoreRow::WATER_HAMMER:
 		case ENameplateCoreRow::WATER_HOOK:
 			AddPart<CNamePlatePartWaterInput>(This, Row == ENameplateCoreRow::WATER_HAMMER);
-			AddPart<CNamePlatePartNewLine>(This);
 			break;
 		case ENameplateCoreRow::NUM_ROWS:
 			break;
@@ -1773,13 +1643,12 @@ private:
 			Part->Reset(This);
 		m_Density.Reset();
 		m_vpParts.clear();
-		m_vCoreRows.clear();
+		m_Layout = {};
 
 		for(auto It = s_aDefaultNameplateCoreRowsTopToBottom.rbegin(); It != s_aDefaultNameplateCoreRowsTopToBottom.rend(); ++It)
 		{
-			const size_t StartIndex = m_vpParts.size();
 			AddCoreRowModule(This, *It);
-			m_vCoreRows.push_back({*It, StartIndex, m_vpParts.size()});
+			m_Layout.AddLine(*It, m_vpParts.size());
 		}
 	}
 
@@ -1838,8 +1707,11 @@ public:
 				BakeData.m_BakeDensity = m_Density.Ratio();
 				BakeData.m_DensityRevision = m_Density.Revision();
 			}
-			for(auto &Part : m_vpParts)
-				Part->Update(This, BakeData);
+			m_Layout.Update([&](size_t Index) {
+				auto &Part = *m_vpParts[Index];
+				Part.Update(This, BakeData);
+				return Part.LayoutSize();
+			});
 			return true;
 		});
 	}
@@ -1849,11 +1721,10 @@ public:
 			return;
 		dbg_assert(m_Inited, "Tried to render uninited nameplate");
 		const auto aPositions = CoreRowPositions(pLayoutReference);
-		for(const SCoreRowParts &CoreRow : m_vCoreRows)
+		for(const auto &Line : m_Layout.Lines())
 		{
-			const vec2 Size = CoreRowSize(CoreRow);
-			if(Size.x > 0.0f && Size.y > 0.0f)
-				RenderRange(This, PositionBottomMiddle + aPositions[static_cast<size_t>(CoreRow.m_Row)], CoreRow.m_Start, CoreRow.m_End);
+			if(Line.m_Size.x > 0.0f && Line.m_Size.y > 0.0f)
+				RenderLine(This, PositionBottomMiddle + aPositions[static_cast<size_t>(Line.m_Row)], Line);
 		}
 		This.Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 	}
@@ -1869,8 +1740,12 @@ public:
 		float Top = std::numeric_limits<float>::infinity();
 		// 气泡使用与绘制一致的位置，包含独立拖动后的卡锤和卡钩。
 		const auto aPositions = CoreRowPositions(pLayoutReference);
-		for(const SCoreRowParts &CoreRow : m_vCoreRows)
-			Top = std::min(Top, RangeTopY(PositionBottomMiddle + aPositions[static_cast<size_t>(CoreRow.m_Row)], CoreRow.m_Start, CoreRow.m_End));
+		for(const auto &Line : m_Layout.Lines())
+		{
+			const float Bottom = PositionBottomMiddle.y + aPositions[static_cast<size_t>(Line.m_Row)].y + Line.m_OffsetY;
+			for(size_t i = Line.m_Start; i < Line.m_End; ++i)
+				Top = std::min(Top, m_vpParts[i]->BubbleTop(Bottom, Line.m_Size.y));
+		}
 		return std::isfinite(Top) ? Top : PositionBottomMiddle.y;
 	}
 	vec2 Size() const
@@ -1893,14 +1768,14 @@ public:
 			return;
 
 		const auto aPositions = CoreRowPositions(pLayoutReference);
-		for(const SCoreRowParts &CoreRow : m_vCoreRows)
+		for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
 		{
-			const vec2 Size = CoreRowSize(CoreRow);
+			const vec2 Size = m_Layout.Sizes()[static_cast<size_t>(Row)];
 			if(Size.x > 0.0f && Size.y > 0.0f)
 			{
-				SNameplateCoreRowRect &Rect = aRects[static_cast<int>(CoreRow.m_Row)];
-				const vec2 RowPosition = PositionBottomMiddle + aPositions[static_cast<size_t>(CoreRow.m_Row)];
-				Rect.m_Row = CoreRow.m_Row;
+				SNameplateCoreRowRect &Rect = aRects[static_cast<int>(Row)];
+				const vec2 RowPosition = PositionBottomMiddle + aPositions[static_cast<size_t>(Row)];
+				Rect.m_Row = Row;
 				Rect.m_Min = vec2(RowPosition.x - Size.x / 2.0f, RowPosition.y - Size.y);
 				Rect.m_Max = vec2(RowPosition.x + Size.x / 2.0f, RowPosition.y);
 				Rect.m_Visible = true;
