@@ -12,6 +12,7 @@
 
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/components/qmclient/collision_position.h>
+#include <game/client/components/tclient/swap_countdown_message.h>
 #include <game/client/ui_rect.h>
 #include <game/teamscore.h>
 
@@ -20,6 +21,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 // HUD实际持有的本地显示状态；不改变碰撞层或服务器的开关计时。
 struct SHudSwitchCountdownTracker
@@ -569,6 +572,49 @@ inline SHudMediaIslandCountdownInput QmHudMediaIslandSwapCountdownInput(int Id, 
 inline bool QmHudMediaIslandSwapVisibleForConnection(int SwapConnection, int ActiveConnection)
 {
 	return SwapConnection >= 0 && ActiveConnection >= 0 && SwapConnection == ActiveConnection;
+}
+
+inline std::optional<SHudMediaIslandCountdownInput> QmHudMediaIslandVisibleSwap(const SSwapCountdownState &Swap, int Dummy, int Tick, int TickSpeed)
+{
+	const auto Id = QmSwapCountdownDisplayId(Swap.m_InstanceId, Dummy);
+	const auto Lifecycle = QmHudMediaIslandSwapLifecycle(Swap.m_StartTick, Tick, TickSpeed);
+	if(!Id || !Lifecycle.m_Visible)
+		return std::nullopt;
+	return QmHudMediaIslandSwapCountdownInput(*Id, Swap.m_StartTick, Lifecycle, Swap.m_Outgoing);
+}
+
+struct SHudMediaIslandSwapSelection
+{
+	int m_Count = 0;
+	int m_IncomingIndex = -1;
+};
+
+template<size_t N>
+inline SHudMediaIslandSwapSelection QmHudMediaIslandCollectSwaps(const std::vector<SSwapCountdownState> &vSwaps, int Dummy, int Tick, float IntraTick, int TickSpeed, std::array<SHudMediaIslandCountdownInput, N> &aInputs)
+{
+	SHudMediaIslandSwapSelection Result;
+	if(vSwaps.empty() || TickSpeed <= 0)
+		return Result;
+
+	const double ExactTick = static_cast<double>(Tick) + std::clamp(static_cast<double>(IntraTick), 0.0, 1.0);
+	float Remaining = 10.0f;
+	for(size_t i = 0; i < vSwaps.size(); ++i)
+	{
+		const auto Input = QmHudMediaIslandVisibleSwap(vSwaps[i], Dummy, Tick, TickSpeed);
+		if(!Input)
+			continue;
+		if(Result.m_Count < (int)aInputs.size())
+			aInputs[Result.m_Count++] = *Input;
+
+		// 卫星满位后仍要从所有收到的请求中选最早到期的一条，到期时间相同则取后一条。
+		const float Seconds = static_cast<float>((static_cast<double>(Input->m_EndTick) - ExactTick) / static_cast<double>(TickSpeed));
+		if(!Input->m_SwapOutgoing && !Input->m_Completed && Seconds >= 0.0f && Seconds <= Remaining)
+		{
+			Result.m_IncomingIndex = static_cast<int>(i);
+			Remaining = Seconds;
+		}
+	}
+	return Result;
 }
 
 inline bool QmHudMediaIslandShouldShowTeam(bool ShowTeam, bool EntitiesDDRace, int Team)

@@ -6,6 +6,14 @@
 
 #include <algorithm>
 
+struct SHudFrozenTeamInfo
+{
+	bool m_Available = false;
+	int m_NumInTeam = 0;
+	int m_NumFrozen = 0;
+	int m_LocalTeamId = 0;
+};
+
 struct SHudFrozenTeeState
 {
 	bool m_DeathOverride = false;

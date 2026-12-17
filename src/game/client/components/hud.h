@@ -21,6 +21,7 @@
 #include <game/client/QmUi/QmLegacyMediaHud.h>
 #include <game/client/QmUi/QmLyricsHud.h>
 #include <game/client/component.h>
+#include <game/client/components/hud_frozen_tee_state.h>
 #include <game/client/components/hud_media_island_logic.h>
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/hud_island_soft_body.h>
@@ -400,6 +401,7 @@ class CHud : public CComponent
 		int m_LyricsRowCount = 0;
 		ColorRGBA m_LyricsColor = ColorRGBA(0.97f, 0.98f, 1.0f, 0.90f);
 		int m_SpectatorCount = 0;
+		SHudFrozenTeamInfo m_FrozenTeam;
 		bool m_HasVisible = false;
 		bool m_AvoidanceValid = false;
 		float m_AvoidanceRight = 0.0f;
