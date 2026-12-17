@@ -1695,13 +1695,16 @@ public:
 				if(Y1 > Y0 && RefHeight > 0.0f)
 				{
 					int Cost = 0;
-					for(const auto &Part : m_vpParts)
-						Cost += Part->TextRebuildCost();
+					const auto TextRebuildCost = [&] {
+						for(const auto &Part : m_vpParts)
+							Cost += Part->TextRebuildCost();
+						return Cost;
+					};
 					// 小像素姓名只增加有限采样密度，整块名牌继续共用档位、滞回和重建预算。
 					const float SamplingScale = QmNameplateSmallTextSamplingScale(Data.m_FontSize, This.Graphics()->ScreenHeight() / (Y1 - Y0));
 					const bool MultiView = This.m_Snap.m_SpecInfo.m_Active && This.m_MultiView.IsActivated();
-					const bool DensityChanged = m_Density.Update(SamplingScale * RefHeight / (Y1 - Y0), This.Graphics()->ScreenHeight() / RefHeight,
-						QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, This.m_Camera.m_Zooming, Cost,
+					const bool DensityChanged = m_Density.UpdateWithDeferredCost(SamplingScale * RefHeight / (Y1 - Y0), This.Graphics()->ScreenHeight() / RefHeight,
+						QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, This.m_Camera.m_Zooming, TextRebuildCost,
 						NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget, RefHeight / (Y1 - Y0), MultiView);
 					if(DensityChanged && QmPerfEnabled())
 					{
