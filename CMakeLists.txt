@@ -7417,8 +7417,11 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       src/test/integration/qmclient/client/qm_text_measurement_test.cpp
       src/test/integration/qmclient/client/qm_text_layout_bounds_test.cpp
       src/test/integration/qmclient/client/qm_title_badge_text_test.cpp
+      src/game/client/components/qmclient/qm_title_badge.cpp
+      src/game/client/components/qmclient/qm_title_badge_motion.cpp
       src/game/client/components/qmclient/qm_title_render.cpp
       src/game/client/components/qmclient/qm_title_style.cpp
+      src/game/client/QmUi/QmBadgeGeometry.cpp
       src/test/integration/qmclient/client/qm_text_bitmap_test.cpp
       src/test/integration/qmclient/client/qm_text_initialization_test.cpp
       src/test/integration/qmclient/client/qm_text_glyph_worker_test.cpp

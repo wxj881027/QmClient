@@ -48,6 +48,7 @@
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiIconActionStrip.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -5857,27 +5858,20 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		return Layout;
 	};
 
-	// 卡片正文右上角的工具按钮：与地图预览工具按钮同一套轻量规则——
-	// 无底色无描边，只在悬浮时给一层轻反馈；图标盒 18、图形 10，不再画成实心深色圆盘。
+	// 卡片正文右上角的悬浮动作按钮：外观、悬浮/按下反馈与点击逻辑统一复用公共图标按钮
+	// （ui_widget::DoIconButton），这里只负责出场淡入与 tooltip。图标盒 18、图形 10；
+	// 常态保留深色哑光底，保证亮贴图上的图标可读。
 	auto DrawAssetsCardHoverAction = [&](CButtonContainer *pButton, const CUIRect &Rect, float Presence, EQmIcon Icon, const char *pFallbackIcon, const char *pTooltip, bool Enabled) -> bool {
 		if(Presence <= 0.001f || Rect.w <= 0.5f || Rect.h <= 0.5f)
 			return false;
 		const float Alpha = std::clamp(Presence, 0.0f, 1.0f);
-		const bool Interactive = !Ui()->MeasurementOnly() && !Ui()->RenderOnly();
-		const bool CanClick = Enabled && Interactive && !Ui()->PointerInputBlocked();
-		const bool Clicked = CanClick && Ui()->DoButtonLogic(pButton, 0, &Rect, BUTTONFLAG_LEFT) != 0;
-		if(Ui()->PreLayoutInput() || Ui()->DrawingSuppressed())
-			return Clicked;
-		CUiScopedControlAlphaScale Fade(Ui(), Alpha);
-		const bool ButtonHovered = CanClick && Ui()->MouseInside(&Rect);
-		const ColorRGBA Fill = ButtonHovered ? ui_token::assets_card::ACTION_SURFACE_HOVER : ui_token::assets_card::ACTION_SURFACE;
-		DrawRoundedSurface(Ui(), Rect, Ui()->ScaleControlAlpha(Fill), ColorRGBA(), ui_token::radius::TIGHT);
-		if(pTooltip != nullptr)
+		const CUiScopedControlAlphaScale Fade(Ui(), Alpha);
+		const bool Clicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), pButton, Icon, pFallbackIcon,
+					     Enabled ? 0 : -1, Rect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
+					     std::optional<ColorRGBA>(ui_token::assets_card::ACTION_SURFACE), false, nullptr, nullptr, -1.0f,
+					     std::nullopt, ui_token::assets_card::ACTION_ICON_SIZE) != 0;
+		if(pTooltip != nullptr && !Ui()->PreLayoutInput() && !Ui()->DrawingSuppressed())
 			GameClient()->m_Tooltips.DoToolTip(pButton, &Rect, pTooltip);
-		const float IconSide = std::min(ui_token::assets_card::ACTION_ICON_SIZE, std::min(Rect.w, Rect.h));
-		const CUIRect IconRect{Rect.x + (Rect.w - IconSide) * 0.5f, Rect.y + (Rect.h - IconSide) * 0.5f, IconSide, IconSide};
-		const ColorRGBA IconColor = Ui()->ScaleControlAlpha(Enabled ? Ui()->QmControlTheme().m_TextTitle : ui_token::color::TEXT_DISABLED);
-		Ui()->DrawQmIcon(IconRect, Icon, pFallbackIcon, IconColor);
 		return Clicked;
 	};
 
@@ -5929,9 +5923,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 		return std::pair<float, float>(ContentWidth, ContentHeight);
 	};
-	// 全屏预览只服务于实体层材质，并跟随「实体层预览」开关；
-	// 其他页签或关闭场景预览时不显示放大镜，避免预览与卡片语义不一致。
-	const bool CanOpenPreviewOverlay = s_CurCustomTab == ASSETS_TAB_ENTITIES && gs_SettingsAssetsEntityGamePreview;
+	// 全屏预览对所有资源开放；「实体层预览」开关只决定实体层材质的预览内容
+	// （7×7 瓦片场景或原始贴图），不再作为能否打开预览的条件。
 
 	auto RenderAssetsEntityTilePreviewArtifact = [&](const CUIRect &PreviewFrameRect, IGraphics::CTextureHandle Texture, float AppearAlpha) {
 		const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(true);
@@ -6806,7 +6799,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				}
 			}
 
-			const bool HasPreviewButton = CanOpenPreviewOverlay && PreviewReady && PreviewState.m_Texture.IsValid() && !IsEntityBgDirectory && !IsEntityBgDefault;
+			const bool HasPreviewButton = PreviewReady && PreviewState.m_Texture.IsValid() && !IsEntityBgDirectory && !IsEntityBgDefault;
 			const bool CardHovered = AssetsCardHovered(pItem, HasPreviewButton ? &s_vLocalPreviewButtons[i] : nullptr, HasDeleteButton ? &s_vLocalDeleteButtons[i] : nullptr);
 			const SAssetsCardActionLayout ActionLayout = LayoutAssetsCardActions(CardState, Shell.m_TextureRect, CardHovered, HasPreviewButton, HasDeleteButton);
 			if(HasDeleteButton)
@@ -8424,7 +8417,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 					WorkshopCardPreviewDrawMs += CardPreviewDrawTimer.ElapsedMs();
 
-					const bool HasPreviewButton = CanOpenPreviewOverlay && PreviewReady && PreviewState.m_Texture.IsValid() && !IsEntityBgDirectory && !IsEntityBgDefault;
+					const bool HasPreviewButton = PreviewReady && PreviewState.m_Texture.IsValid() && !IsEntityBgDirectory && !IsEntityBgDefault;
 					const bool CardHovered = AssetsCardHovered(pItem, HasPreviewButton ? &s_vWorkshopLocalPreviewButtons[LocalIndex] : nullptr, HasDeleteButton ? &s_vWorkshopLocalDeleteButtons[LocalIndex] : nullptr);
 					const SAssetsCardActionLayout ActionLayout = LayoutAssetsCardActions(CardState, Shell.m_TextureRect, CardHovered, HasPreviewButton, HasDeleteButton);
 					if(HasDeleteButton)
@@ -8534,7 +8527,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady), CardKey.c_str());
 					WorkshopCardPreviewDrawMs += CardPreviewDrawTimer.ElapsedMs();
 
-					const bool HasPreviewButton = CanOpenPreviewOverlay && PreviewReady && PreviewState.m_Texture.IsValid();
+					const bool HasPreviewButton = PreviewReady && PreviewState.m_Texture.IsValid();
 					const bool CardHovered = AssetsCardHovered(&Asset, HasPreviewButton ? &vWorkshopPreviewButtons[AssetIndex] : nullptr, &vWorkshopActionButtons[AssetIndex]);
 					const SAssetsCardActionLayout ActionLayout = LayoutAssetsCardActions(CardState, Shell.m_TextureRect, CardHovered, HasPreviewButton, true);
 					if(HasPreviewButton && DrawAssetsCardHoverAction(&vWorkshopPreviewButtons[AssetIndex], ActionLayout.m_PreviewRect, ActionLayout.m_PreviewPresence, EQmIcon::SEARCH, AssetCardPreviewFallbackIcon, Localize("Preview"), true))

@@ -183,8 +183,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按稳定卡片身份的时刻，只播一次） | `ResolveAssetsCardTextFadeScale` + `ResolveAssetsCardPreviewFade`（`SAssetsCardVisualState`，`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
 | 资源卡片状态标签切换 | 下载完成（网络→已下载）或删除回迁（已下载→网络） | 胶囊右缘对齐槽位，宽度与底色按进度过渡；旧词上滚出、新词从下方滚入并在胶囊内裁剪 | `qm_text_swap` + `ui_tag::DrawSwapInRect`（`menus_settings_assets.cpp`、`UiTag.h/.cpp`、`ui_token::motion::TEXT_SWAP`） |
 | 资源卡片跨分区让位 | 下载完成（商店→本地）、删除商店资源（本地→商店）、本地列表重扫/商店开关 | 同身份卡片从旧槽位滑到新槽位；其余卡片按槽位弹簧让位；重扫前用 `m_PendingLocalPromotion` / `m_PendingLocalRemoval` 保持同一张卡连续显示 | `CQmSlotReflow`（夹取模式）+ `SAssetsCardVisualState`（`menus_settings_assets.cpp`） |
-| 资源卡片悬浮动作 | 卡片或动作按钮悬浮 | 卡片正文右上角出现/退出；图标宽度与透明度同轨过渡，隐藏态不占位、不接收点击；按钮 18 盒 / 图形 10，常态深色哑光底 `ACTION_SURFACE`、悬停提亮一档 `ACTION_SURFACE_HOVER`，保证亮贴图上可读 | `ui_widget::CIconActionStrip<2>` + `SAssetsCardVisualState::m_HoverActions`（`menus_settings_assets.cpp`、`ui_token::assets_card::ACTION_*`） |
-| 资源贴图大图预览 | 点击卡片放大镜图标（仅实体层材质且「实体层预览」开启） | 从图标矩形共享元素展开到屏幕适配大图，外部遮罩渐入，底部信息条延迟上浮；退场原路缩回；SDF 图片 UV 按当前矩形反算；实体层材质在圆角底板上居中绘制 7×7 瓦片场景而非拉伸图集 | `RenderAssetsPreviewOverlayPopup` + `DrawAssetsEntityTileArtifactQuads` + `AssetsPreviewTargetImageRect` / `AssetsPreviewInterpolateRect`（`assets_preview_layout.h`）+ `SPopupMenuProperties::m_TransparentShell`（`ui_token::assets_card::PREVIEW_*`） |
+| 资源卡片悬浮动作 | 卡片或动作按钮悬浮 | 卡片正文右上角出现/退出；图标宽度与透明度同轨过渡，隐藏态不占位、不接收点击；按钮 18 盒 / 图形 10，常态深色哑光底 `ACTION_SURFACE` 保证亮贴图上可读，外观与悬浮/按下反馈复用公共图标按钮 | `ui_widget::CIconActionStrip<2>` + `SAssetsCardVisualState::m_HoverActions` + `ui_widget::DoIconButton`（`menus_settings_assets.cpp`、`ui_token::assets_card::ACTION_*`） |
+| 资源贴图大图预览 | 点击卡片放大镜图标（所有有贴图的资源卡片均可预览） | 从图标矩形共享元素展开到屏幕适配大图，外部遮罩渐入，底部信息条延迟上浮；退场原路缩回；SDF 图片 UV 按当前矩形反算；实体层材质的预览内容跟随「实体层预览」开关：开启在圆角底板上居中绘制 7×7 瓦片场景，关闭显示原始贴图，开关只决定内容形态而非能否预览 | `RenderAssetsPreviewOverlayPopup` + `DrawAssetsEntityTileArtifactQuads` + `AssetsPreviewTargetImageRect` / `AssetsPreviewInterpolateRect`（`assets_preview_layout.h`）+ `SPopupMenuProperties::m_TransparentShell`（`ui_token::assets_card::PREVIEW_*`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 
 ### 2.7 交互趟推进守卫（interactive-pass advance）
@@ -758,7 +758,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
 - 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。
-- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；资源放大预览对非实体层页签开放或无视「实体层预览」开关，或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
+- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；按页签或「实体层预览」开关隐藏资源放大预览入口（开关只决定实体层材质的预览内容），或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
 
 ### 3.16a 气泡确认（Popconfirm）
 

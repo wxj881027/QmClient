@@ -877,10 +877,9 @@ namespace ui_token::assets_card
 	inline constexpr float ACTION_ICON_SIZE = 10.0f;
 	inline constexpr float ACTION_INSET = spacing::SM;
 	inline constexpr float ACTION_GAP = spacing::XS;
-	// 悬浮动作按钮压在贴图上：常态也保留深色哑光底，悬停再提亮一档，
-	// 避免亮贴图上的图标与 3% 白色反馈看不见。
+	// 悬浮动作按钮压在贴图上：常态保留深色哑光底保证亮贴图上的图标可读，
+	// 悬浮/按下反馈由公共图标按钮（ui_widget::DoIconButton）统一叠加。
 	inline constexpr ColorRGBA ACTION_SURFACE{0.04f, 0.05f, 0.07f, 0.68f};
-	inline constexpr ColorRGBA ACTION_SURFACE_HOVER{0.10f, 0.11f, 0.14f, 0.88f};
 
 	// 底部搜索 / 排序 / 按钮只能单行：搜索框让出空间但不低于最小宽度；
 	// 排序下拉给紧凑宽度，把空间优先留给搜索框。
