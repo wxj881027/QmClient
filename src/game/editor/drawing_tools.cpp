@@ -2,7 +2,6 @@
 
 #include "editor.h"
 #include "editor_actions.h"
-#include "editor_workspace.h"
 
 #include <base/math.h>
 #include <base/system.h>
@@ -30,8 +29,15 @@ namespace
 {
 	constexpr size_t MAX_PREVIEW_CELLS = 4096;
 	constexpr int64_t MAX_PREVIEW_WORK = 32 * 1024;
+	constexpr int64_t MAX_DRAW_WORK = 1024 * 1024;
 	// 给镜像、线段误差和平滑取整留出整数和浮点精度余量。
 	constexpr float MAX_DRAW_WORLD_COORDINATE = (1 << 20) * 32.0f;
+
+	struct SButtonId
+	{
+		const void *m_pOwner;
+		int m_Value;
+	};
 
 	float StableUnitRandom(int x, int y, int Salt)
 	{
@@ -128,9 +134,8 @@ void CEditorDrawingTools::Reset()
 {
 	m_Tool = ETool::NONE;
 	m_Shape = EShape::RECT;
-	m_LineMode = ELineMode::STRAIGHT;
+	m_LineMode = ELineMode::SHARP;
 	m_Symmetry = ESymmetry::OFF;
-	m_MirrorAtStart = false;
 
 	m_ShapeOutline = false;
 	m_ShapeThickness = 1;
@@ -142,9 +147,6 @@ void CEditorDrawingTools::Reset()
 	m_FadeSoftness = 0;
 	m_FadeRandomness = 0;
 	m_FadeAir = false;
-	m_Selection = {};
-	m_StampSettings = {};
-	m_PanelScroll.Reset();
 
 	CancelDrawing();
 }
@@ -152,8 +154,6 @@ void CEditorDrawingTools::Reset()
 void CEditorDrawingTools::CancelDrawing()
 {
 	m_Drawing = false;
-	m_RightGrab = false;
-	m_AltGrab = false;
 	m_Drag.m_vPath.clear();
 	if(m_Drag.m_vPath.capacity() > static_cast<size_t>(MAX_PREVIEW_WORK))
 		m_Drag.m_vPath = std::vector<ivec2>();
@@ -164,9 +164,7 @@ void CEditorDrawingTools::CancelDrawing()
 void CEditorDrawingTools::SetTool(ETool Tool)
 {
 	CancelDrawing();
-	m_Selection = {};
-	m_Tool = Tool;
-	m_PanelScroll.Reset();
+	m_Tool = m_Tool == Tool ? ETool::NONE : Tool;
 }
 
 const char *CEditorDrawingTools::ToolName() const
@@ -178,18 +176,11 @@ const char *CEditorDrawingTools::ToolName(ETool Tool) const
 {
 	switch(Tool)
 	{
-	case ETool::STAMP: return Localize("Stamp", "Editor");
 	case ETool::FILL: return Localize("Fill", "Editor");
 	case ETool::SHAPE: return Localize("Shape", "Editor");
 	case ETool::LINE: return Localize("Line", "Editor");
 	case ETool::FADE: return Localize("Fade", "Editor");
-	case ETool::PAN: return Localize("Hand", "Editor");
-	case ETool::PICK: return Localize("Eyedropper", "Editor");
-	case ETool::ERASE: return Localize("Eraser", "Editor");
-	case ETool::SELECT: return Localize("Selection", "Editor");
-	case ETool::BUCKET: return Localize("Paint bucket", "Editor");
-	case ETool::MIRROR_BRUSH:
-	case ETool::NONE: return Localize("Brush", "Editor");
+	case ETool::NONE: break;
 	}
 	return Localize("Drawing tools", "Editor");
 }
@@ -199,7 +190,6 @@ const char *CEditorDrawingTools::ActionName() const
 	const ETool Tool = m_Drawing ? m_Drag.m_Tool : m_Tool;
 	switch(Tool)
 	{
-	case ETool::STAMP: return Localize("Place shape", "Editor");
 	case ETool::FILL: return Localize("Drawing tool: Fill", "Editor");
 	case ETool::SHAPE:
 		switch(m_Shape)
@@ -212,13 +202,7 @@ const char *CEditorDrawingTools::ActionName() const
 		break;
 	case ETool::LINE: return Localize("Drawing tool: Line", "Editor");
 	case ETool::FADE: return Localize("Drawing tool: Fade", "Editor");
-	case ETool::PAN:
-	case ETool::PICK:
-	case ETool::ERASE:
-	case ETool::SELECT:
-	case ETool::BUCKET:
-	case ETool::MIRROR_BRUSH:
-	case ETool::NONE: return ToolName(Tool);
+	case ETool::NONE: break;
 	}
 	return Localize("Drawing tools", "Editor");
 }
@@ -236,14 +220,6 @@ bool CEditorDrawingTools::HandleWheelInput(CEditor *pEditor, CUIRect View)
 	if(Delta == 0)
 		return false;
 
-	if(m_Tool == ETool::STAMP)
-	{
-		if(m_StampSettings.m_Shape == CEditorTileStamp::EShape::CIRCLE)
-			m_StampSettings.m_Radius = std::clamp(m_StampSettings.m_Radius + Delta, 1, CEditorTileStamp::MAX_RADIUS);
-		else
-			m_StampSettings.m_Thickness = std::clamp(m_StampSettings.m_Thickness + Delta, 1, CEditorTileStamp::MAX_THICKNESS);
-		return true;
-	}
 	if(m_Tool == ETool::SHAPE)
 	{
 		m_ShapeThickness = std::clamp(m_ShapeThickness + Delta, 1, 16);
@@ -260,6 +236,95 @@ bool CEditorDrawingTools::HandleWheelInput(CEditor *pEditor, CUIRect View)
 	}
 
 	return false;
+}
+
+void CEditorDrawingTools::DoToolButton(CEditor *pEditor, CUIRect *pToolbar, ETool Tool, const char *pLabel, const char *pTooltip)
+{
+	CUIRect Button;
+	static SButtonId s_aToolIds[5];
+	const int ToolIndex = static_cast<int>(Tool);
+	s_aToolIds[ToolIndex] = {this, ToolIndex};
+	pToolbar->VSplitLeft(40.0f, &Button, pToolbar);
+	if(pEditor->DoButton_Editor(&s_aToolIds[ToolIndex], pLabel, m_Tool == Tool, &Button, BUTTONFLAG_LEFT, pTooltip))
+		SetTool(Tool);
+	pToolbar->VSplitLeft(3.0f, nullptr, pToolbar);
+}
+
+void CEditorDrawingTools::DoSmallButton(CEditor *pEditor, CUIRect *pToolbar, const void *pId, const char *pLabel, bool Active, const char *pTooltip, const std::function<void()> &OnClick)
+{
+	CUIRect Button;
+	const float Width = std::clamp(18.0f + str_length(pLabel) * 5.0f, 26.0f, 58.0f);
+	pToolbar->VSplitLeft(Width, &Button, pToolbar);
+	if(pEditor->DoButton_Editor(pId, pLabel, Active, &Button, BUTTONFLAG_LEFT, pTooltip))
+	{
+		CancelDrawing();
+		OnClick();
+	}
+	pToolbar->VSplitLeft(2.0f, nullptr, pToolbar);
+}
+
+int CEditorDrawingTools::DoValue(CEditor *pEditor, CUIRect *pToolbar, const void *pId, const char *pLabel, int Value, int Min, int Max, int Step, float Scale, const char *pTooltip, bool IsDegree)
+{
+	CUIRect Button;
+	pToolbar->VSplitLeft(46.0f, &Button, pToolbar);
+	auto Result = pEditor->UiDoValueSelector(const_cast<void *>(pId), &Button, pLabel, Value, Min, Max, Step, Scale, pTooltip, IsDegree, false, IGraphics::CORNER_ALL);
+	pToolbar->VSplitLeft(2.0f, nullptr, pToolbar);
+	if(Result.m_State != EEditState::NONE)
+		CancelDrawing();
+	return Result.m_Value;
+}
+
+void CEditorDrawingTools::RenderToolbar(CEditor *pEditor, CUIRect *pToolbar)
+{
+	static int s_ShapeRectButton;
+	static int s_ShapeEllipseButton;
+	static int s_ShapeTriangleButton;
+	static int s_ShapeNgonButton;
+	static int s_LineSmoothButton;
+	static int s_LineSharpButton;
+
+	DoToolButton(pEditor, pToolbar, ETool::FILL, Localize("Fill", "Editor"), Localize("Drawing tool: Drag a rectangle to fill it with the current tile. An empty brush erases to air.", "Editor"));
+	DoToolButton(pEditor, pToolbar, ETool::SHAPE, Localize("Shape", "Editor"), Localize("Drawing tool: Drag to create a rectangle, ellipse, triangle or N-gon.", "Editor"));
+	DoToolButton(pEditor, pToolbar, ETool::LINE, Localize("Line", "Editor"), Localize("Drawing tool: Draw a continuous line along the mouse path.", "Editor"));
+	DoToolButton(pEditor, pToolbar, ETool::FADE, Localize("Fade", "Editor"), Localize("Drawing tool: Probabilistically scatter tiles with a fade inside the dragged rectangle.", "Editor"));
+
+	const char *pSym = Localize("Symmetry: Off", "Editor");
+	if(m_Symmetry == ESymmetry::X)
+		pSym = Localize("Symmetry: X", "Editor");
+	else if(m_Symmetry == ESymmetry::Y)
+		pSym = Localize("Symmetry: Y", "Editor");
+	else if(m_Symmetry == ESymmetry::XY)
+		pSym = Localize("Symmetry: XY", "Editor");
+	DoSmallButton(pEditor, pToolbar, &m_Symmetry, pSym, m_Symmetry != ESymmetry::OFF, Localize("Symmetry drawing: Off -> X -> Y -> XY. The center is the tile coordinate where the mouse was pressed.", "Editor"), [&]() {
+		m_Symmetry = static_cast<ESymmetry>((static_cast<int>(m_Symmetry) + 1) % 4);
+	});
+
+	if(m_Tool == ETool::SHAPE)
+	{
+		DoSmallButton(pEditor, pToolbar, &s_ShapeRectButton, Localize("Rectangle", "Editor"), m_Shape == EShape::RECT, Localize("Rectangle shape.", "Editor"), [&]() { m_Shape = EShape::RECT; });
+		DoSmallButton(pEditor, pToolbar, &s_ShapeEllipseButton, Localize("Ellipse", "Editor"), m_Shape == EShape::ELLIPSE, Localize("Ellipse shape.", "Editor"), [&]() { m_Shape = EShape::ELLIPSE; });
+		DoSmallButton(pEditor, pToolbar, &s_ShapeTriangleButton, Localize("Triangle", "Editor"), m_Shape == EShape::TRIANGLE, Localize("Triangle shape.", "Editor"), [&]() { m_Shape = EShape::TRIANGLE; });
+		DoSmallButton(pEditor, pToolbar, &s_ShapeNgonButton, Localize("N-gon", "Editor"), m_Shape == EShape::NGON, Localize("N-gon shape.", "Editor"), [&]() { m_Shape = EShape::NGON; });
+		DoSmallButton(pEditor, pToolbar, &m_ShapeOutline, Localize("Outline", "Editor"), m_ShapeOutline, Localize("Toggle solid/outline drawing.", "Editor"), [&]() { m_ShapeOutline = !m_ShapeOutline; });
+		m_ShapeThickness = DoValue(pEditor, pToolbar, &m_ShapeThickness, Localize("Thickness ", "Editor"), m_ShapeThickness, 1, 16, 1, 2.0f, Localize("Outline thickness.", "Editor"));
+		if(m_Shape == EShape::NGON)
+			m_ShapeNgonSides = DoValue(pEditor, pToolbar, &m_ShapeNgonSides, "N ", m_ShapeNgonSides, 3, 16, 1, 2.0f, Localize("Number of sides for the N-gon.", "Editor"));
+	}
+	else if(m_Tool == ETool::LINE)
+	{
+		m_LineThickness = DoValue(pEditor, pToolbar, &m_LineThickness, Localize("Thickness ", "Editor"), m_LineThickness, 1, 16, 1, 2.0f, Localize("Line thickness.", "Editor"));
+		DoSmallButton(pEditor, pToolbar, &s_LineSmoothButton, Localize("Smooth", "Editor"), m_LineMode == ELineMode::SMOOTH, Localize("Draw after lightly smoothing the mouse path.", "Editor"), [&]() { m_LineMode = ELineMode::SMOOTH; });
+		DoSmallButton(pEditor, pToolbar, &s_LineSharpButton, Localize("Polyline", "Editor"), m_LineMode == ELineMode::SHARP, Localize("Keep the mouse path as a polyline.", "Editor"), [&]() { m_LineMode = ELineMode::SHARP; });
+	}
+	else if(m_Tool == ETool::FADE)
+	{
+		m_FadeAngle = DoValue(pEditor, pToolbar, &m_FadeAngle, Localize("Angle ", "Editor"), m_FadeAngle, 0, 359, 1, 2.0f, Localize("Fade angle.", "Editor"), true);
+		m_FadeStart = DoValue(pEditor, pToolbar, &m_FadeStart, Localize("Start% ", "Editor"), m_FadeStart, 0, 100, 1, 2.0f, Localize("Start probability strength.", "Editor"));
+		m_FadeEnd = DoValue(pEditor, pToolbar, &m_FadeEnd, Localize("End% ", "Editor"), m_FadeEnd, 0, 100, 1, 2.0f, Localize("End probability strength.", "Editor"));
+		m_FadeSoftness = DoValue(pEditor, pToolbar, &m_FadeSoftness, Localize("Softness ", "Editor"), m_FadeSoftness, 0, 100, 1, 2.0f, Localize("Edge softness strength.", "Editor"));
+		m_FadeRandomness = DoValue(pEditor, pToolbar, &m_FadeRandomness, Localize("Randomness ", "Editor"), m_FadeRandomness, 0, 100, 1, 2.0f, Localize("Random perturbation strength.", "Editor"));
+		DoSmallButton(pEditor, pToolbar, &m_FadeAir, Localize("Air", "Editor"), m_FadeAir, Localize("Allow the fade tool to randomly erase to air.", "Editor"), [&]() { m_FadeAir = !m_FadeAir; });
+	}
 }
 
 bool CEditorDrawingTools::IsTileToolTarget(const CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers) const
@@ -287,9 +352,6 @@ void CEditorDrawingTools::BeginDrag(CEditor *pEditor, int TileX, int TileY, EToo
 	m_Drag.m_Start = ivec2(TileX, TileY);
 	m_Drag.m_Current = m_Drag.m_Start;
 	m_Drag.m_Tool = Tool;
-	m_AltGrab = Tool == ETool::FILL && pEditor->Input()->AltIsPressed();
-	const auto pLayer = std::static_pointer_cast<CLayerTiles>(pEditor->Map()->SelectedLayerType(0, LAYERTYPE_TILES));
-	m_Drag.m_Size = pLayer ? ivec2(pLayer->m_Width, pLayer->m_Height) : ivec2(0, 0);
 	m_Drag.m_vPath.clear();
 	m_Drag.m_vPath.push_back(m_Drag.m_Start);
 	RebuildPreview(pEditor, false);
@@ -300,15 +362,11 @@ void CEditorDrawingTools::UpdateDrag(CEditor *pEditor, int TileX, int TileY)
 	if(!m_Drawing)
 		return;
 
-	ivec2 Current(TileX, TileY);
-	const bool Straight = m_Drag.m_Tool == ETool::LINE && m_LineMode == ELineMode::STRAIGHT;
-	if(pEditor->Input()->ShiftIsPressed() && (Straight || m_Drag.m_Tool == ETool::SHAPE))
-		Current = EditorTileRegion::Snap(m_Drag.m_Start, Current, !Straight);
+	const ivec2 Current(TileX, TileY);
 	if(Current == m_Drag.m_Current)
 		return;
-	if(Straight)
-		m_Drag.m_vPath.resize(1);
-	if((m_Drag.m_Tool == ETool::LINE || m_Drag.m_Tool == ETool::ERASE || m_Drag.m_Tool == ETool::MIRROR_BRUSH) && m_Drag.m_vPath.size() <= static_cast<size_t>(MAX_CELLS))
+	// 保留一个超限位置，让松手时拒绝整笔。
+	if(m_Drag.m_Tool == ETool::LINE && m_Drag.m_vPath.size() <= static_cast<size_t>(MAX_DRAW_WORK))
 		m_Drag.m_vPath.push_back(Current);
 
 	m_Drag.m_Current = Current;
@@ -320,145 +378,32 @@ void CEditorDrawingTools::FinishDrag(CEditor *pEditor, const std::pair<int, std:
 	if(!m_Drawing)
 		return;
 
-	if(m_AltGrab && m_Drag.m_Current == m_Drag.m_Start && NumEditLayers > 0)
-	{
-		const auto pLayer = std::static_pointer_cast<CLayerTiles>(pEditLayers[0].second);
-		m_Selection = {pLayer, m_Drag.m_Start, m_Drag.m_Start};
-		CancelDrawing();
-		GrabSelection(pEditor, false);
-		return;
-	}
 	RebuildPreview(pEditor, true);
 	const bool Submitted = SubmitCells(pEditor, pEditLayers, NumEditLayers, m_Drag.m_vPreviewCells);
 	const char *pActionName = ActionName();
 	CancelDrawing();
 
 	if(Submitted)
-		RecordDrawing(pEditor, pActionName);
-}
-
-void CEditorDrawingTools::RecordDrawing(CEditor *pEditor, const char *pActionName)
-{
-	auto pAction = std::make_shared<CEditorBrushDrawAction>(pEditor->Map(), pEditor->Map()->m_SelectedGroup);
-	if(!pAction->IsEmpty())
-		pEditor->Map()->m_EditorHistory.RecordAction(pAction, pActionName);
-}
-
-bool CEditorDrawingTools::CancelTool()
-{
-	if(m_Tool == ETool::NONE && !m_Drawing)
-		return false;
-	SetTool(ETool::NONE);
-	return true;
-}
-
-void CEditorDrawingTools::HandleStamp(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers, ivec2 Center, const float (&aPoints)[4])
-{
-	CUi *pUi = pEditor->Ui();
-	if(!pUi->CheckActiveItem(nullptr) || pEditor->QuadKnife()->IsActive() || pEditor->m_ColorPipetteActive)
-		return;
-	if(pUi->MouseButtonClicked(1))
 	{
-		CancelTool();
-		return;
+		std::shared_ptr<IEditorAction> pAction = std::make_shared<CEditorBrushDrawAction>(pEditor->Map(), pEditor->Map()->m_SelectedGroup);
+		if(!pAction->IsEmpty())
+			pEditor->Map()->m_EditorHistory.RecordAction(pAction, pActionName);
 	}
-
-	m_Stamp.Update(m_StampSettings);
-	const bool HaveBrush = pEditor->m_pBrush && std::any_of(pEditor->m_pBrush->m_vpLayers.begin(), pEditor->m_pBrush->m_vpLayers.end(), [](const auto &pLayer) {
-		const auto *pTiles = UsableTileBrush(pLayer);
-		return pTiles && (pTiles->m_Width != 1 || pTiles->m_Height != 1 || pTiles->m_pTiles[0].m_Index != TILE_AIR);
-	});
-	if(!HaveBrush)
-	{
-		str_copy(pEditor->m_aTooltip, Localize("Choose a tile first. Hold P to open the picker.", "Editor"));
-		return;
-	}
-
-	// 图层可能大小不同。每行取可写范围的并集，提交时仍由各层单独裁剪。
-	int Width = 0;
-	int Height = 0;
-	for(size_t i = 0; i < NumEditLayers; ++i)
-	{
-		const auto &Layer = static_cast<const CLayerTiles &>(*pEditLayers[i].second);
-		if(!Layer.m_Readonly)
-		{
-			Width = std::max(Width, Layer.m_Width);
-			Height = std::max(Height, Layer.m_Height);
-		}
-	}
-	if(Width <= 0 || Height <= 0)
-	{
-		str_copy(pEditor->m_aTooltip, Localize("Select a writable tile layer.", "Editor"));
-		return;
-	}
-
-	// 只接受画布内新按下的左键。持续按住或从面板拖入都不能补盖第二笔。
-	const bool Place = pUi->MouseButtonClicked(0);
-	if(Place)
-	{
-		m_Drag.m_Start = Center;
-		m_Drag.m_Tool = ETool::STAMP;
-		m_Drag.m_vPreviewCells.clear();
-		m_Drag.m_vPreviewCells.reserve(m_Stamp.NumTiles());
-	}
-
-	IGraphics *pGraphics = pEditor->Graphics();
-	pGraphics->MapScreen(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
-	pGraphics->TextureClear();
-	pGraphics->QuadsBegin();
-	pGraphics->SetColor(EditorWorkspace::Accent().WithAlpha(0.78f));
-	m_Stamp.ForEachSpan(Center.x, Center.y, Width, Height, [&](int Y, int First, int Last) {
-		if(NumEditLayers > 1)
-		{
-			int RowWidth = 0;
-			for(size_t i = 0; i < NumEditLayers; ++i)
-			{
-				const auto &Layer = static_cast<const CLayerTiles &>(*pEditLayers[i].second);
-				if(!Layer.m_Readonly && Y < Layer.m_Height)
-					RowWidth = std::max(RowWidth, Layer.m_Width);
-			}
-			Last = std::min(Last, RowWidth - 1);
-			if(Last < First)
-				return;
-		}
-		IGraphics::CQuadItem Quad(First * 32.0f, Y * 32.0f, (Last - First + 1) * 32.0f, 32.0f);
-		pGraphics->QuadsDrawTL(&Quad, 1);
-		if(Place)
-			for(int X = First; X <= Last; ++X)
-				AddCell(m_Drag.m_vPreviewCells, X, Y);
-	});
-	pGraphics->QuadsEnd();
-	pUi->MapScreen();
-	str_format(pEditor->m_aTooltip, sizeof(pEditor->m_aTooltip), Localize("%d × %d tiles. Click to place. Right click to return to the brush.", "Editor"), m_Stamp.Width(), m_Stamp.Height());
-	if(Place && SubmitCells(pEditor, pEditLayers, NumEditLayers, m_Drag.m_vPreviewCells))
-		RecordDrawing(pEditor, ActionName());
 }
 
 bool CEditorDrawingTools::HandleMapEditorInput(CEditor *pEditor, const std::pair<int, std::shared_ptr<CLayer>> *pEditLayers, size_t NumEditLayers, bool Inside)
 {
 	CUi *pUi = pEditor->Ui();
-	const bool TileTarget = IsTileToolTarget(pEditor, pEditLayers, NumEditLayers);
-	const bool RightGrab = !m_Drawing && Inside && pUi->MouseButtonClicked(1) && !pEditor->Input()->ModifierIsPressed() && m_Tool != ETool::STAMP;
-	ETool ActiveTool = m_Drawing ? m_Drag.m_Tool : m_Tool;
-	if(RightGrab)
-		ActiveTool = ETool::SELECT;
-	else if(WantsQuickFill(pEditor, pEditLayers, NumEditLayers))
-		ActiveTool = ETool::FILL;
-	else if(ActiveTool == ETool::NONE && m_Symmetry != ESymmetry::OFF && !pEditor->m_pBrush->IsEmpty())
-		ActiveTool = ETool::MIRROR_BRUSH;
-
-	const bool Blocked = pEditor->m_Dialog != DIALOG_NONE || CLineInput::GetActiveInput() || pUi->IsPopupOpen() || pEditor->m_ColorPipetteActive;
-	if(!TileTarget || Blocked || pEditor->StudioPan() || pEditor->Input()->ModifierIsPressed() || (m_Drawing && !pUi->CheckActiveItem(this)))
+	const ETool ActiveTool = m_Drawing ? m_Drag.m_Tool : (WantsQuickFill(pEditor, pEditLayers, NumEditLayers) ? ETool::FILL : m_Tool);
+	const bool CanUseTool = ActiveTool != ETool::NONE && IsTileToolTarget(pEditor, pEditLayers, NumEditLayers) && pEditor->m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && !pUi->IsPopupOpen() && (!pEditor->Input()->ModifierIsPressed() || ActiveTool == ETool::FILL);
+	if(!CanUseTool || (m_Drawing && !pUi->CheckActiveItem(this)))
 	{
 		const bool CancelledDrag = m_Drawing;
-		if(CancelledDrag)
-			CancelDrawing();
+		CancelDrawing();
 		if(pUi->IsActiveItem(this))
 			pUi->SetActiveItem(nullptr);
-		return CancelledDrag || (TileTarget && Inside && (Blocked || pEditor->StudioPan()));
+		return CancelledDrag;
 	}
-	if(ActiveTool == ETool::NONE || ActiveTool == ETool::PAN)
-		return false;
 
 	if(!Inside && !m_Drawing)
 		return false;
@@ -478,30 +423,6 @@ bool CEditorDrawingTools::HandleMapEditorInput(CEditor *pEditor, const std::pair
 
 	const auto &Layer = static_cast<const CLayerTiles &>(*pEditLayers[0].second);
 	const ivec2 Tile(Layer.ConvertX(World->x), Layer.ConvertY(World->y));
-	if(ActiveTool == ETool::SELECT)
-	{
-		HandleSelection(pEditor, std::static_pointer_cast<CLayerTiles>(pEditLayers[0].second), Tile, RightGrab);
-		return true;
-	}
-	if(ActiveTool == ETool::PICK)
-	{
-		if(pUi->CheckActiveItem(nullptr) && pUi->MouseButtonClicked(0))
-		{
-			m_Selection = {std::static_pointer_cast<CLayerTiles>(pEditLayers[0].second), Tile, Tile};
-			GrabSelection(pEditor, false);
-		}
-		return true;
-	}
-	if(ActiveTool == ETool::BUCKET)
-	{
-		HandleBucket(pEditor, pEditLayers, NumEditLayers, Tile);
-		return true;
-	}
-	if(ActiveTool == ETool::STAMP)
-	{
-		HandleStamp(pEditor, pEditLayers, NumEditLayers, Tile, aPoints);
-		return true;
-	}
 	if(m_Drawing)
 	{
 		UpdateDrag(pEditor, Tile.x, Tile.y);
@@ -516,16 +437,11 @@ bool CEditorDrawingTools::HandleMapEditorInput(CEditor *pEditor, const std::pair
 	if(Inside)
 	{
 		char aTooltip[128];
-		if(ActiveTool == ETool::LINE || ActiveTool == ETool::SHAPE)
-			str_copy(aTooltip, Localize("Shift constrains the shape or angle. Ctrl+wheel adjusts thickness.", "Editor"));
-		else if(ActiveTool == ETool::ERASE)
-			str_copy(aTooltip, Localize("Eraser · Drag to remove tiles without losing your brush.", "Editor"));
-		else
-			str_copy(aTooltip, Localize("Drag to draw. Right drag to grab tiles. Space pans the canvas.", "Editor"));
+		str_format(aTooltip, sizeof(aTooltip), Localize("%s: Hold the left mouse button to draw. Alt+left click temporarily fills. Ctrl+mouse wheel changes thickness.", "Editor"), ToolName(ActiveTool));
 		str_copy(pEditor->m_aTooltip, aTooltip);
 	}
 
-	if(Inside && pUi->CheckActiveItem(nullptr) && pUi->MouseButtonClicked(0) && !pEditor->QuadKnife()->IsActive())
+	if(Inside && pUi->CheckActiveItem(nullptr) && pUi->MouseButton(0) && !pEditor->QuadKnife()->IsActive())
 	{
 		pUi->SetActiveItem(this);
 		BeginDrag(pEditor, Tile.x, Tile.y, ActiveTool);
@@ -727,16 +643,15 @@ void CEditorDrawingTools::BuildLineCells(std::vector<SCell> &vCells) const
 	if(m_Drag.m_vPath.empty())
 		return;
 
-	const bool Smooth = m_Drag.m_Tool == ETool::LINE && m_LineMode == ELineMode::SMOOTH;
-	const int Thickness = m_Drag.m_Tool == ETool::LINE ? m_LineThickness : 1;
+	const bool Smooth = m_LineMode == ELineMode::SMOOTH;
 	ivec2 From = m_Drag.m_vPath.front();
 	if(m_Drag.m_vPath.size() == 1)
-		AddThickCell(vCells, From.x, From.y, Thickness);
+		AddThickCell(vCells, From.x, From.y, m_LineThickness);
 
 	for(size_t i = 1; i < m_Drag.m_vPath.size(); ++i)
 	{
 		const ivec2 To = LinePoint(m_Drag.m_vPath, i, Smooth);
-		AddLine(vCells, From, To, Thickness);
+		AddLine(vCells, From, To, m_LineThickness);
 		From = To;
 	}
 }
@@ -787,18 +702,16 @@ void CEditorDrawingTools::ApplySymmetry(std::vector<SCell> &vCells) const
 	if(m_Symmetry == ESymmetry::OFF)
 		return;
 
-	// 图层中心可能位于两格之间，直接使用两倍的对称轴坐标。
-	const ivec2 Pivot = m_MirrorAtStart ? m_Drag.m_Start * 2 : m_Drag.m_Size - ivec2(1, 1);
 	const size_t NumOriginal = vCells.size();
 	for(size_t i = 0; i < NumOriginal; ++i)
 	{
 		const SCell Cell = vCells[i];
 		if(m_Symmetry == ESymmetry::X || m_Symmetry == ESymmetry::XY)
-			AddCell(vCells, Pivot.x - Cell.m_X, Cell.m_Y);
+			AddCell(vCells, m_Drag.m_Start.x - (Cell.m_X - m_Drag.m_Start.x), Cell.m_Y);
 		if(m_Symmetry == ESymmetry::Y || m_Symmetry == ESymmetry::XY)
-			AddCell(vCells, Cell.m_X, Pivot.y - Cell.m_Y);
+			AddCell(vCells, Cell.m_X, m_Drag.m_Start.y - (Cell.m_Y - m_Drag.m_Start.y));
 		if(m_Symmetry == ESymmetry::XY)
-			AddCell(vCells, Pivot.x - Cell.m_X, Pivot.y - Cell.m_Y);
+			AddCell(vCells, m_Drag.m_Start.x - (Cell.m_X - m_Drag.m_Start.x), m_Drag.m_Start.y - (Cell.m_Y - m_Drag.m_Start.y));
 	}
 }
 
@@ -828,7 +741,7 @@ void CEditorDrawingTools::RebuildPreview(CEditor *pEditor, bool Commit)
 
 	// 按最坏迭代次数检查，连同跳过的点、线宽和还没去重的镜像一起计入。
 	const int Copies = m_Symmetry == ESymmetry::XY ? 4 : (m_Symmetry == ESymmetry::OFF ? 1 : 2);
-	const int64_t Budget = (Commit ? MAX_CELLS : MAX_PREVIEW_WORK) / Copies;
+	const int64_t Budget = (Commit ? MAX_DRAW_WORK : MAX_PREVIEW_WORK) / Copies;
 	int64_t Work = Area;
 	void (CEditorDrawingTools::*pBuild)(std::vector<SCell> &) const = nullptr;
 	switch(BuildTool)
@@ -851,11 +764,6 @@ void CEditorDrawingTools::RebuildPreview(CEditor *pEditor, bool Commit)
 			Work = m_ShapeOutline ? EdgeWork : Area + EdgeWork;
 		}
 		break;
-	case ETool::ERASE:
-	case ETool::MIRROR_BRUSH:
-		pBuild = &CEditorDrawingTools::BuildLineCells;
-		Work = LineRasterWork(m_Drag.m_vPath, false, 1, Budget);
-		break;
 	case ETool::LINE:
 		pBuild = &CEditorDrawingTools::BuildLineCells;
 		Work = LineRasterWork(m_Drag.m_vPath, m_LineMode == ELineMode::SMOOTH, m_LineThickness, Budget);
@@ -869,11 +777,6 @@ void CEditorDrawingTools::RebuildPreview(CEditor *pEditor, bool Commit)
 			return;
 		}
 		break;
-	case ETool::BUCKET:
-	case ETool::SELECT:
-	case ETool::PAN:
-	case ETool::PICK:
-	case ETool::STAMP:
 	case ETool::NONE:
 		break;
 	}
@@ -1059,7 +962,7 @@ bool CEditorDrawingTools::SubmitCells(CEditor *pEditor, const std::pair<int, std
 	if(vCells.empty())
 		return false;
 
-	const bool EmptyBrush = m_Drag.m_Tool == ETool::ERASE || !pEditor->m_pBrush || pEditor->m_pBrush->IsEmpty();
+	const bool EmptyBrush = !pEditor->m_pBrush || pEditor->m_pBrush->IsEmpty();
 	if(!EmptyBrush && std::none_of(pEditor->m_pBrush->m_vpLayers.begin(), pEditor->m_pBrush->m_vpLayers.end(), [](const auto &pLayer) { return UsableTileBrush(pLayer) != nullptr; }))
 		return false;
 
@@ -1080,7 +983,7 @@ bool CEditorDrawingTools::SubmitCells(CEditor *pEditor, const std::pair<int, std
 	}
 	if(NumWritableLayers == 0)
 		return false;
-	if(vCells.size() > static_cast<size_t>(MAX_CELLS) / NumWritableLayers)
+	if(vCells.size() > static_cast<size_t>(MAX_DRAW_WORK) / NumWritableLayers)
 	{
 		pEditor->ShowFileDialogError("%s", Localize("The drawing is too large. Split it into smaller strokes.", "Editor"));
 		return false;
@@ -1094,17 +997,6 @@ bool CEditorDrawingTools::SubmitCells(CEditor *pEditor, const std::pair<int, std
 		if(!pLayer || pLayer->m_Readonly)
 			continue;
 
-		// 单图块画笔和橡皮擦每层只构造一次，避免大面积填充逐格分配。
-		const auto *pSource = !EmptyBrush && pEditor->m_pBrush->m_vpLayers.size() == 1 ? UsableTileBrush(pEditor->m_pBrush->m_vpLayers.front()) : nullptr;
-		const bool Single = EmptyBrush || (pSource && pSource->m_Width == 1 && pSource->m_Height == 1 && !(SubmitTool == ETool::FADE && m_FadeAir));
-		std::shared_ptr<CLayerTiles> pSingle;
-		if(Single)
-		{
-			bool SourceAir;
-			pSingle = MakeTileBrush(pEditor, pLayer, 0, 0, EmptyBrush, &SourceAir);
-			if(!pSingle || (SourceAir && !EmptyBrush && !pEditor->m_BrushDrawDestructive) || (!SourceAir && !IsValidTileForLayer(pEditor, pLayer, pSingle->m_pTiles[0].m_Index)))
-				continue;
-		}
 		for(const SCell &Cell : vCells)
 		{
 			if(Cell.m_X < 0 || Cell.m_X >= pLayer->m_Width || Cell.m_Y < 0 || Cell.m_Y >= pLayer->m_Height)
@@ -1113,10 +1005,7 @@ bool CEditorDrawingTools::SubmitCells(CEditor *pEditor, const std::pair<int, std
 			bool Empty = EmptyBrush;
 			if(SubmitTool == ETool::FADE && m_FadeAir && !EmptyBrush)
 				Empty = StableUnitRandom(Cell.m_X, Cell.m_Y, m_FadeAngle + 17) < 0.5f;
-			if(pSingle)
-				pLayer->BrushDraw(pSingle.get(), vec2(Cell.m_X * 32.0f, Cell.m_Y * 32.0f));
-			else
-				StampCell(pEditor, pLayer, Cell.m_X, Cell.m_Y, Empty);
+			StampCell(pEditor, pLayer, Cell.m_X, Cell.m_Y, Empty);
 			Submitted = true;
 		}
 	}
@@ -1145,7 +1034,7 @@ void CEditorDrawingTools::RenderPreview(CEditor *pEditor)
 	pEditor->Graphics()->MapScreen(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
 	pEditor->Graphics()->TextureClear();
 	pEditor->Graphics()->QuadsBegin();
-	pEditor->Graphics()->SetColor((PreviewTool == ETool::ERASE ? ui_token::color::DANGER : EditorWorkspace::Accent()).WithAlpha(0.58f));
+	pEditor->Graphics()->SetColor(ColorRGBA(0.2f, 0.75f, 1.0f, 0.35f));
 	if(DrawBounds)
 	{
 		const int MinX = minimum(m_Drag.m_Start.x, m_Drag.m_Current.x);
