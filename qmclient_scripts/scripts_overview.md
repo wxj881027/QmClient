@@ -30,6 +30,7 @@
 | `checks/strict_build` | 严格构建与静态分析（`check_gate.py` 调度模块） |
 | `qmclient_scripts/gate/check_settings_ui_migration.py` | P5 标准设置页统一 UI 迁移结构清单（按页面或全量） |
 | `qmclient_scripts/gate/baseline_debt_allowlist.json` | 基线白名单数据 |
+| `checks/rust_deps.py` | Rust 依赖审计：运行 `cargo deny check`（缺失时回退 `cargo audit`），未安装工具时 WARN 跳过；在 `quick/default/full` 执行 |
 
 适用：
 

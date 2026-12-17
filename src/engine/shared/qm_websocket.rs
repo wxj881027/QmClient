@@ -11,11 +11,11 @@ use tungstenite::client::IntoClientRequest;
 use tungstenite::http::header::{HeaderName, HeaderValue, SEC_WEBSOCKET_PROTOCOL};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::stream::MaybeTlsStream;
-use tungstenite::{client_tls_with_config, Error, Message, WebSocket};
+use tungstenite::{client_tls_with_config, Bytes, Error, Message, WebSocket};
 
 struct Connection {
     socket: WebSocket<MaybeTlsStream<HandshakeStream>>,
-    received: Vec<u8>,
+    received: Bytes,
 }
 
 const CONNECT_POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -244,12 +244,10 @@ fn connect(
         deadline: Some(deadline),
         cancellation,
     };
-    let config = WebSocketConfig {
-        max_message_size: Some(limit),
-        max_frame_size: Some(limit),
-        max_write_buffer_size: limit * 2 + 1024,
-        ..Default::default()
-    };
+    let mut config = WebSocketConfig::default();
+    config.max_message_size = Some(limit);
+    config.max_frame_size = Some(limit);
+    config.max_write_buffer_size = limit * 2 + 1024;
     // rustls 校验证书链、有效期和域名，所有平台使用同一套 Mozilla 信任根。
     let (mut socket, _) =
         client_tls_with_config(request, stream, Some(config), None).map_err(|e| e.to_string())?;
@@ -281,7 +279,7 @@ fn connect(
         .map_err(|error| error.to_string())?;
     Ok(Connection {
         socket,
-        received: Vec::new(),
+        received: Bytes::new(),
     })
 }
 
@@ -338,14 +336,14 @@ pub unsafe extern "C" fn qm_ws_send(
     };
     let message = match kind {
         0 => match std::str::from_utf8(bytes) {
-            Ok(value) => Message::Text(value.to_owned()),
+            Ok(value) => Message::Text(value.to_owned().into()),
             Err(reason) => {
                 write_error(error, error_size, reason);
                 return false;
             }
         },
-        1 => Message::Binary(bytes.to_vec()),
-        2 => Message::Ping(bytes.to_vec()),
+        1 => Message::Binary(bytes.to_vec().into()),
+        2 => Message::Ping(bytes.to_vec().into()),
         _ => return false,
     };
     match connection.socket.send(message) {

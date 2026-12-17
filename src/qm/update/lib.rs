@@ -499,18 +499,18 @@ fn unique_child(root: &Path, prefix: &str) -> Result<PathBuf, String> {
     Err("failed creating a unique update working directory".into())
 }
 
-fn format_sevenzip_error(context: &str, error: sevenz_rust::Error) -> String {
+fn format_sevenzip_error(context: &str, error: sevenz_rust2::Error) -> String {
     match error {
         // 解包库会给 Other 的 Display 结果加前缀，需保留回调自己的权限错误标记。
-        sevenz_rust::Error::Other(message) => message.into_owned(),
-        sevenz_rust::Error::Io(error, _) => format_io_error(context, &error),
+        sevenz_rust2::Error::Other(message) => message.into_owned(),
+        sevenz_rust2::Error::Io(error, _) => format_io_error(context, &error),
         error => format!("{context}: {error}"),
     }
 }
 
 // 7z 的启动器提取和完整解包共用同一条签名路径与属性规则。
 fn validate_sevenzip_entry<'a>(
-    entry: &sevenz_rust::SevenZArchiveEntry,
+    entry: &sevenz_rust2::ArchiveEntry,
     expected: &HashMap<String, &'a ManifestFile>,
     seen: &mut HashSet<String>,
 ) -> Result<Option<(&'a ManifestFile, PathBuf)>, String> {
@@ -537,12 +537,8 @@ fn validate_sevenzip_entry<'a>(
 
 // 不使用库的默认落盘回调，所有落盘内容必须在签名清单中。
 fn extract_sevenzip(package: File, staging: &Path, manifest: &Manifest) -> Result<(), String> {
-    let mut archive = sevenz_rust::SevenZReader::new(
-        package,
-        manifest.package.size,
-        sevenz_rust::Password::empty(),
-    )
-    .map_err(|error| format_sevenzip_error("invalid 7z update package", error))?;
+    let mut archive = sevenz_rust2::ArchiveReader::new(package, sevenz_rust2::Password::empty())
+        .map_err(|error| format_sevenzip_error("invalid 7z update package", error))?;
     let expected: HashMap<_, _> = manifest
         .files
         .iter()
@@ -576,7 +572,9 @@ fn extract_sevenzip(package: File, staging: &Path, manifest: &Manifest) -> Resul
                 }
                 Ok(())
             })();
-            action.map(|_| true).map_err(sevenz_rust::Error::other)
+            action
+                .map(|_| true)
+                .map_err(|message| sevenz_rust2::Error::Other(message.into()))
         })
         .map_err(|error| format_sevenzip_error("failed extracting 7z update package", error))?;
     if extracted.len() != expected.len() {
@@ -604,27 +602,29 @@ fn extract_package(package: File, staging: &Path, manifest: &Manifest) -> Result
         if entry.is_dir() {
             continue;
         }
+        let name = entry
+            .name()
+            .map_err(|error| format!("failed reading ZIP entry name: {error}"))?
+            .into_owned();
         if entry
             .unix_mode()
             .map_or(false, |mode| mode & 0o170000 == 0o120000)
         {
-            return Err(format!("symbolic links are not allowed: {}", entry.name()));
+            return Err(format!("symbolic links are not allowed: {name}"));
         }
-        let relative = validate_relative_path(entry.name())?;
-        let key = entry.name().to_lowercase();
+        let relative = validate_relative_path(&name)?;
+        let key = name.to_lowercase();
         let signed = expected
             .get(&key)
-            .ok_or_else(|| format!("ZIP contains an unsigned file: {}", entry.name()))?;
-        if signed.path != entry.name() || !extracted.insert(key) {
+            .ok_or_else(|| format!("ZIP contains an unsigned file: {name}"))?;
+        if signed.path != name || !extracted.insert(key) {
             return Err(format!(
-                "duplicate or case-mismatched ZIP path: {}",
-                entry.name()
+                "duplicate or case-mismatched ZIP path: {name}"
             ));
         }
         if entry.size() != signed.size {
             return Err(format!(
-                "ZIP size does not match manifest: {}",
-                entry.name()
+                "ZIP size does not match manifest: {name}"
             ));
         }
         let output_path = staging.join(relative);
@@ -686,7 +686,8 @@ fn extract_sevenzip_bootstrap(
     manifest: &Manifest,
     signed: &ManifestFile,
 ) -> Result<(), String> {
-    let archive = sevenz_rust::Archive::read(&mut source, manifest.package.size, &[])
+    let password = sevenz_rust2::Password::empty();
+    let archive = sevenz_rust2::Archive::read(&mut source, &password)
         .map_err(|error| format_sevenzip_error("invalid 7z update package", error))?;
     let expected: HashMap<_, _> = manifest
         .files
@@ -706,21 +707,22 @@ fn extract_sevenzip_bootstrap(
         return Err("7z does not contain every file in the signed manifest".into());
     }
     let index = updater_index.ok_or("7z is missing QmClient-Updater.exe")?;
-    let folder = archive
+    let block_index = archive
         .stream_map
-        .file_folder_index
+        .file_block_index
         .get(index)
         .and_then(|entry| *entry)
         .ok_or("updater has no executable content")?;
-    let decoder = sevenz_rust::BlockDecoder::new(folder, &archive, &[], &mut source);
+    let decoder = sevenz_rust2::BlockDecoder::new(0, block_index, &archive, &password, &mut source);
     let exhausted = decoder
         .for_each_entries(&mut |entry, reader| {
             if entry.name != signed.path {
-                io::copy(reader, &mut io::sink()).map_err(sevenz_rust::Error::io)?;
+                io::copy(reader, &mut io::sink())
+                    .map_err(|error| sevenz_rust2::Error::Io(error, "".into()))?;
                 return Ok(true);
             }
             write_bootstrap_updater(reader, destination, signed)
-                .map_err(sevenz_rust::Error::other)?;
+                .map_err(|message| sevenz_rust2::Error::Other(message.into()))?;
             Ok(false)
         })
         .map_err(|error| format_sevenzip_error("failed extracting bootstrap updater", error))?;
@@ -752,8 +754,12 @@ fn extract_bootstrap_updater(
         let entry = archive
             .by_index(index)
             .map_err(|error| format!("failed reading ZIP entry: {error}"))?;
-        if entry.name().eq_ignore_ascii_case(UPDATER_NAME) {
-            if entry.name() != UPDATER_NAME || updater_index.replace(index).is_some() {
+        let name = entry
+            .name()
+            .map_err(|error| format!("failed reading ZIP entry name: {error}"))?
+            .into_owned();
+        if name.eq_ignore_ascii_case(UPDATER_NAME) {
+            if name != UPDATER_NAME || updater_index.replace(index).is_some() {
                 return Err("duplicate or case-mismatched updater in ZIP".into());
             }
         }
@@ -1302,9 +1308,20 @@ mod tests {
     use ed25519_dalek::{Signer, SigningKey};
     use std::io::Cursor;
     use tempfile::tempdir;
-    use zip::write::FileOptions;
+    use zip::write::SimpleFileOptions;
 
     const TEST_SEED: [u8; 32] = [7; 32];
+
+    fn deflated_zip_options() -> SimpleFileOptions {
+        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)
+    }
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
 
     fn test_manifest(files: &[(&str, &[u8])]) -> Vec<u8> {
         let entries: Vec<_> = files
@@ -1313,7 +1330,7 @@ mod tests {
                 serde_json::json!({
                     "path": path,
                     "size": content.len(),
-                    "sha256": format!("{:x}", Sha256::digest(content)),
+                    "sha256": sha256_hex(content),
                 })
             })
             .collect();
@@ -1456,7 +1473,7 @@ mod tests {
         assert_eq!(
             format_sevenzip_error(
                 "failed extracting 7z package",
-                sevenz_rust::Error::other(message.clone())
+                sevenz_rust2::Error::Other(message.clone().into())
             ),
             message
         );
@@ -1590,11 +1607,11 @@ mod tests {
         {
             let mut writer = zip::ZipWriter::new(&mut zip_bytes);
             writer
-                .start_file("DDNet.exe", FileOptions::default())
+                .start_file("DDNet.exe", deflated_zip_options())
                 .unwrap();
             writer.write_all(b"client").unwrap();
             writer
-                .start_file("evil.txt", FileOptions::default())
+                .start_file("evil.txt", deflated_zip_options())
                 .unwrap();
             writer.write_all(b"evil").unwrap();
             writer.finish().unwrap();
@@ -1617,7 +1634,9 @@ mod tests {
         {
             let mut writer = zip::ZipWriter::new(&mut zip_bytes);
             for (path, content) in required {
-                writer.start_file(path, FileOptions::default()).unwrap();
+                writer
+                    .start_file(path, deflated_zip_options())
+                    .unwrap();
                 writer.write_all(content).unwrap();
             }
             writer.finish().unwrap();
@@ -1633,10 +1652,9 @@ mod tests {
 
     fn sevenzip_fixture(root: &Path, files: &[(&str, &[u8])]) -> (PathBuf, Manifest) {
         let package = root.join("package.7z");
-        let mut writer = sevenz_rust::SevenZWriter::create(&package).unwrap();
+        let mut writer = sevenz_rust2::ArchiveWriter::create(&package).unwrap();
         for (name, bytes) in files {
-            let mut entry = sevenz_rust::SevenZArchiveEntry::new();
-            entry.name = (*name).into();
+            let entry = sevenz_rust2::ArchiveEntry::new_file(name);
             writer
                 .push_archive_entry(entry, Some(Cursor::new(*bytes)))
                 .unwrap();
@@ -1676,7 +1694,7 @@ mod tests {
             value["version"] = serde_json::json!("3.4");
             value["package"] = serde_json::json!({
                 "name": if portable { "QmClient-windows-portable.7z" } else { "QmClient-windows.7z" },
-                "size": bytes.len(), "sha256": format!("{:x}", Sha256::digest(&bytes)),
+                "size": bytes.len(), "sha256": sha256_hex(&bytes),
             });
             let key = SigningKey::from_bytes(&TEST_SEED);
             let manifest = root.path().join("manifest.json");
@@ -2205,7 +2223,9 @@ mod tests {
         {
             let mut writer = zip::ZipWriter::new(&mut zip_bytes);
             for (path, content) in required {
-                writer.start_file(path, FileOptions::default()).unwrap();
+                writer
+                    .start_file(path, deflated_zip_options())
+                    .unwrap();
                 writer.write_all(content).unwrap();
             }
             writer.finish().unwrap();

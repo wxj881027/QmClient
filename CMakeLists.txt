@@ -1590,6 +1590,12 @@ set(RUST_TARGETS engine_shared)
 if(TARGET_OS STREQUAL "windows")
   list(APPEND RUST_TARGETS qm_update)
 endif()
+# CMake 只链接引擎包（以及 Windows 安装器的 qm-update）；显式限定包，避免非 Windows
+# 构建顺带编译未被链接的 workspace 成员（qm-update 的 7z 依赖树、测试桥接）。
+list(APPEND CARGO_BUILD -p ddnet-engine-shared)
+if(TARGET_OS STREQUAL "windows")
+  list(APPEND CARGO_BUILD -p qm-update)
+endif()
 if(NOT CMAKE_OSX_ARCHITECTURES OR TARGET_OS STREQUAL "ios")
   set(RUST_OUTPUTS)
   foreach(rust_target ${RUST_TARGETS})
