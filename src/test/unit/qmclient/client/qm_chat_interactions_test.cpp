@@ -118,8 +118,8 @@ TEST(QmChatInteractions, ClickDragThreshold)
 TEST(QmChatBlockWords, IgnoresServerAndClientLinesEvenWhenTheNameLooksLikeSpam)
 {
 	for(const char *pText : {"'Tee' entered and joined the game", "'Tee' has left the game", "'卖挂' has left the game"})
-		EXPECT_TRUE(QmWordFilterList::ChatAppendChunk(CChat::SERVER_MSG, pText, "", 64, {}, false).empty());
-	EXPECT_TRUE(QmWordFilterList::ChatAppendChunk(CChat::CLIENT_MSG, "低价代练", "", 64, {}, false).empty());
+		EXPECT_TRUE(QmWordFilterList::ChatAppendChunk(CChat::SERVER_MSG, pText, "", 64, {}, QmWordFilterList::EWordFilterMode::BOTH).empty());
+	EXPECT_TRUE(QmWordFilterList::ChatAppendChunk(CChat::CLIENT_MSG, "低价代练", "", 64, {}, QmWordFilterList::EWordFilterMode::BOTH).empty());
 }
 
 TEST(QmChatBlockWords, HideActionOnlySuppressesMatchedRemotePlayerMessages)

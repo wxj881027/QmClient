@@ -60,14 +60,9 @@
 #include <string>
 #include <unordered_set>
 
-char CChat::ms_aDisplayText[MAX_LINE_LENGTH] = "";
+using QmWordFilterList::EWordFilterMode;
 
-enum
-{
-	BLOCK_WORDS_MODE_REGEX = 0,
-	BLOCK_WORDS_MODE_FULL,
-	BLOCK_WORDS_MODE_BOTH
-};
+char CChat::ms_aDisplayText[MAX_LINE_LENGTH] = "";
 
 struct SQmChatEmojiCursorLayout
 {
@@ -137,7 +132,7 @@ namespace
 	struct CBlockWordsCache
 	{
 		std::string m_List;
-		int m_Mode = -1;
+		EWordFilterMode m_Mode = EWordFilterMode::BOTH;
 		uint64_t m_FileRevision = 0;
 		std::vector<std::string> m_Words;
 		std::vector<Regex> m_Regexes;
@@ -202,11 +197,12 @@ namespace
 
 static void UpdateBlockWordsCache(CBlockWordsCache &Cache, const QmWordFilterList::CFileList &File)
 {
-	if(Cache.m_List == g_Config.m_QmBlockWordsList && Cache.m_Mode == g_Config.m_QmBlockWordsMode && Cache.m_FileRevision == File.Revision())
+	const auto Mode = static_cast<EWordFilterMode>(g_Config.m_QmBlockWordsMode);
+	if(Cache.m_List == g_Config.m_QmBlockWordsList && Cache.m_Mode == Mode && Cache.m_FileRevision == File.Revision())
 		return;
 
 	Cache.m_List = g_Config.m_QmBlockWordsList;
-	Cache.m_Mode = g_Config.m_QmBlockWordsMode;
+	Cache.m_Mode = Mode;
 	Cache.m_FileRevision = File.Revision();
 
 	QmWordFilterList::ParseInline(Cache.m_List.c_str(), Cache.m_Words);
@@ -216,7 +212,7 @@ static void UpdateBlockWordsCache(CBlockWordsCache &Cache, const QmWordFilterLis
 			Cache.m_Words.push_back(Word);
 	Cache.m_Regexes.clear();
 
-	if(Cache.m_Mode == BLOCK_WORDS_MODE_REGEX || Cache.m_Mode == BLOCK_WORDS_MODE_BOTH)
+	if(Mode == EWordFilterMode::REGEX || Mode == EWordFilterMode::BOTH)
 	{
 		Cache.m_Regexes.reserve(Cache.m_Words.size());
 		for(const auto &Pattern : Cache.m_Words)
@@ -310,12 +306,12 @@ static bool ApplyBlockWords(std::string &Text, std::vector<std::string> *pMatche
 
 	const char Replacement = g_Config.m_QmBlockWordsReplacementChar[0] != '\0' ? g_Config.m_QmBlockWordsReplacementChar[0] : '*';
 	const bool MultiReplace = g_Config.m_QmBlockWordsMultiReplace != 0;
-	const int Mode = g_Config.m_QmBlockWordsMode;
+	const auto Mode = s_Cache.m_Mode;
 
 	bool Replaced = false;
-	if(Mode == BLOCK_WORDS_MODE_REGEX || Mode == BLOCK_WORDS_MODE_BOTH)
+	if(Mode == EWordFilterMode::REGEX || Mode == EWordFilterMode::BOTH)
 		Replaced |= ReplaceRegexWords(Text, s_Cache.m_Regexes, Replacement, MultiReplace, pMatched);
-	if(Mode == BLOCK_WORDS_MODE_FULL || Mode == BLOCK_WORDS_MODE_BOTH)
+	if(Mode == EWordFilterMode::LITERAL || Mode == EWordFilterMode::BOTH)
 		Replaced |= ReplaceLiteralWords(Text, s_Cache.m_Words, Replacement, MultiReplace, pMatched);
 
 	return Replaced;
@@ -5501,7 +5497,7 @@ void CChat::CloseChatLineMenu()
 std::string CChat::ChatBlockWordChunk(const CChatLinePopupContext &Context) const
 {
 	return QmWordFilterList::ChatAppendChunk(Context.m_ClientId, Context.m_aText, g_Config.m_QmBlockWordsList,
-		sizeof(g_Config.m_QmBlockWordsList), m_BlockWordsFile.Words(), g_Config.m_QmBlockWordsMode == BLOCK_WORDS_MODE_REGEX);
+		sizeof(g_Config.m_QmBlockWordsList), m_BlockWordsFile.Words(), static_cast<EWordFilterMode>(g_Config.m_QmBlockWordsMode));
 }
 
 void CChat::ReplyToChatLine(const CChatLinePopupContext &Context)

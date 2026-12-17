@@ -17,7 +17,8 @@ Server messages, client notices, your own messages and your own whispers are nev
 
 ## Watch out
 
-- Right-click a player message and choose "Add to blocked words" to add insults and advertising phrases recognized by local rules. For example, "Selling cheats, contact me" adds only "Selling cheats". Adding words turns on the filter list.
+- Right-click a player message and choose "Add to blocked words" to add insults, advertising keywords and known handles recognized by local rules. For example, "Selling cheats, contact me" adds only "Selling cheats". Adding words turns on the filter list.
+- In "Regular expression" and "Both" modes, one rule covers variations such as `t.me/` and `T. Me/`. In "Literal" mode, the list keeps the prefix as written. No mode saves the full link.
 - The option is disabled for system messages, when there are no new matches or when the list has too little space. Repeated words are added once. Words already in your list or loaded file are skipped. You can add other words manually in settings.
 - Literal matching is a case-insensitive substring match; the longer the list, the more false positives — prune it regularly.
 - "Hide player messages" only catches real players: server messages are never replaced or hidden, even when they contain a matched word.

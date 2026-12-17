@@ -18,7 +18,7 @@
 namespace
 {
 
-	// 只取明确的辱骂和招揽短语。单独的「加群」「代练」、网址和联系方式都不足以判断广告。
+	// 只取明确的辱骂和招揽短语。单独的「加群」「代练」和普通联系方式不足以判断广告。
 	// 词条同时用于字面和正则模式，不能包含分隔符或正则元字符。
 	constexpr std::string_view s_aChatPhrases[] = {
 		"傻逼", "傻比", "傻屌", "傻狗", "菜狗", "蠢货", "脑残", "白痴", "废物", "狗东西", "狗日的",
@@ -31,25 +31,65 @@ namespace
 		"賣掛", "出售外掛", "低價代練", "代練接單", "出售帳號",
 		"SELLING CHEATS", "BUY CHEATS", "FREE CHEATS", "CHEAP BOOSTING", "BOOSTING SERVICES"};
 
-	size_t ChatPhraseLength(std::string_view Text, size_t Offset)
-	{
-		const auto IsIdentifier = [](char C) { return (C >= 'A' && C <= 'Z') || str_isnum(C) || C == '_'; };
-		if(!str_utf8_isstart(Text[Offset]) || (Offset > 0 && Text[Offset - 1] == '@'))
-			return 0;
+	// 拉丁字母和西里尔字母混写是实际广告里的拼法，分别保留，避免把普通昵称也归为同一个词。
+	constexpr std::string_view s_aAdKeywords[] = {
+		"@bratvachiti", "Neverdox", "caxardx", "deanon", "деанон", "caxaphaя", "сахарная", "@ddnetforyou"};
+	constexpr const char *TELEGRAM_PATTERN = R"([Tt]\.\s*[Mm][Ee]/)";
 
-		size_t Longest = 0;
+	struct SChatMatch
+	{
+		size_t m_Length = 0;
+		bool m_Telegram = false;
+	};
+
+	bool IsIdentifierAt(std::string_view Text, size_t Offset)
+	{
+		if(Offset >= Text.size())
+			return false;
+		const char *pCursor = Text.data() + Offset;
+		const int Code = str_utf8_decode(&pCursor);
+		return (Code >= 'A' && Code <= 'Z') || (Code >= '0' && Code <= '9') || Code == '_' || (Code >= 0x0400 && Code <= 0x04ff);
+	}
+
+	SChatMatch MatchChatPhrase(std::string_view Text, size_t Offset, QmWordFilterList::EWordFilterMode Mode)
+	{
+		if(!str_utf8_isstart(Text[Offset]))
+			return {};
+
 		const auto Remaining = Text.substr(Offset);
+		const bool WordStart = Offset == 0 || !IsIdentifierAt(Text, str_utf8_rewind(Text.data(), static_cast<int>(Offset)));
+		if(WordStart)
+		{
+			// 字面模式只保存实际前缀，换行等控制字符不能进入内联词表。
+			if(Remaining.starts_with("T."))
+			{
+				const char *pSpaces = Mode == QmWordFilterList::EWordFilterMode::LITERAL ? " " : " \t\r\n\f\v";
+				const size_t MeOffset = Remaining.find_first_not_of(pSpaces, 2);
+				if(MeOffset != std::string_view::npos && Remaining.substr(MeOffset).starts_with("ME/"))
+					return {MeOffset + 3, true};
+			}
+			for(const auto Keyword : s_aAdKeywords)
+			{
+				if(Remaining.size() >= Keyword.size() &&
+					str_utf8_comp_nocase_num(Remaining.data(), Keyword.data(), static_cast<int>(Keyword.size())) == 0 &&
+					!IsIdentifierAt(Text, Offset + Keyword.size()))
+					return {Keyword.size()};
+			}
+		}
+
+		if(Offset > 0 && Text[Offset - 1] == '@')
+			return {};
+		size_t Longest = 0;
 		for(const auto Phrase : s_aChatPhrases)
 		{
 			if(Phrase.size() <= Longest || !Remaining.starts_with(Phrase))
 				continue;
 			// 英文和缩写只认完整单词，避免从较长的标识符中截取。
-			const size_t End = Offset + Phrase.size();
-			if(IsIdentifier(Phrase.front()) && ((Offset > 0 && IsIdentifier(Text[Offset - 1])) || (End < Text.size() && IsIdentifier(Text[End]))))
+			if(IsIdentifierAt(Phrase, 0) && (!WordStart || IsIdentifierAt(Text, Offset + Phrase.size())))
 				continue;
 			Longest = Phrase.size();
 		}
-		return Longest;
+		return {Longest};
 	}
 
 	std::string_view Trim(std::string_view Text)
@@ -200,7 +240,7 @@ void QmWordFilterList::ParseInline(const char *pList, std::vector<std::string> &
 	}
 }
 
-std::string QmWordFilterList::ChatAppendChunk(int ClientId, const char *pText, const char *pList, size_t Capacity, const std::vector<std::string> &vFileWords, bool RegexOnly) noexcept
+std::string QmWordFilterList::ChatAppendChunk(int ClientId, const char *pText, const char *pList, size_t Capacity, const std::vector<std::string> &vFileWords, EWordFilterMode Mode) noexcept
 {
 	// 系统提示即使解析出了玩家名也不参与识别。只读聊天记录里可见的正文。
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !pText || !pList || !str_utf8_check(pText))
@@ -215,8 +255,8 @@ std::string QmWordFilterList::ChatAppendChunk(int ClientId, const char *pText, c
 		bool Parsed = false;
 		for(size_t Offset = 0; Offset < Text.size();)
 		{
-			const size_t Size = ChatPhraseLength(Text, Offset);
-			if(Size == 0)
+			const auto Match = MatchChatPhrase(Text, Offset, Mode);
+			if(Match.m_Length == 0)
 			{
 				++Offset;
 				continue;
@@ -227,11 +267,12 @@ std::string QmWordFilterList::ChatAppendChunk(int ClientId, const char *pText, c
 				ParseInline(pList, vWords);
 				Parsed = true;
 			}
-			// 只折叠识别用的 ASCII 大小写。正则模式区分大小写，保存原拼写。
-			std::string Word(pText + Offset, Size);
-			Offset += Size;
+			// 仅写入预定义正则，链接后面的路径和聊天里的正则元字符都不拼进表达式。
+			const bool UsePattern = Match.m_Telegram && Mode != EWordFilterMode::LITERAL;
+			std::string Word = UsePattern ? std::string(TELEGRAM_PATTERN) : std::string(pText + Offset, Match.m_Length);
+			Offset += Match.m_Length;
 			const auto SameWord = [&](const std::string &Other) {
-				return RegexOnly ? Word == Other : str_utf8_comp_nocase(Word.c_str(), Other.c_str()) == 0;
+				return (UsePattern || Mode == EWordFilterMode::REGEX) ? Word == Other : str_utf8_comp_nocase(Word.c_str(), Other.c_str()) == 0;
 			};
 			if(std::any_of(vWords.begin(), vWords.end(), SameWord))
 				continue;

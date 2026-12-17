@@ -84,12 +84,12 @@ TEST(QmWordFilterAllocation, ChatPreparationFailureOffersNoPartialWordsAndCanRet
 	std::string Chunk;
 	{
 		CPredictionAllocationFailure Failure;
-		Chunk = QmWordFilterList::ChatAppendChunk(1, pMessage, "原有词", 128, vFileWords, false);
+		Chunk = QmWordFilterList::ChatAppendChunk(1, pMessage, "原有词", 128, vFileWords, QmWordFilterList::EWordFilterMode::BOTH);
 		Triggered = Failure.Triggered();
 	}
 	EXPECT_TRUE(Triggered);
 	EXPECT_TRUE(Chunk.empty());
-	EXPECT_EQ(QmWordFilterList::ChatAppendChunk(1, pMessage, "原有词", 128, vFileWords, false), ";Selling cheats;低价代练");
+	EXPECT_EQ(QmWordFilterList::ChatAppendChunk(1, pMessage, "原有词", 128, vFileWords, QmWordFilterList::EWordFilterMode::BOTH), ";Selling cheats;低价代练");
 }
 
 TEST(QmWordFilterAllocation, HexPreparationFailureKeepsTheOriginalInlineList)
