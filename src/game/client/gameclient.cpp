@@ -76,6 +76,7 @@
 
 #include <engine/client/checksum.h>
 #include <engine/client/enums.h>
+#include <engine/client/qm_tracy.h>
 #include <engine/demo.h>
 #include <engine/discord.h>
 #include <engine/editor.h>
@@ -2639,25 +2640,28 @@ void CGameClient::OnRender()
 		const bool AllowUnusedBackdrop = !m_Menus.IsActive() && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK);
 		Ui()->BeginBackgroundFrame(AllowUnusedBackdrop);
 	};
+	// 标记会先刷新顶点批次。没有启用 Tracy 时，保留相邻组件合批的机会。
+	const bool TraceGpuZones = qm_tracy::Enabled() && g_Config.m_QmTracyGpuZones != 0;
 	const auto RenderComponent = [&](CComponent *pComponent) {
-		// Tracy GPU 子区（诊断）：按组件身份把命令流切成互斥区段，关闭时后端整体空转。
 		const char *pGpuZone = nullptr;
-		if(pComponent == &m_Background)
-			pGpuZone = "GpuZoneBackground";
-		else if(pComponent == &m_MapLayersBackground || pComponent == &m_MapLayersForeground)
-			pGpuZone = "GpuZoneTileLayers";
-		else if(pComponent == &m_Players || pComponent == &m_Particles || pComponent == &m_Effects || pComponent == &m_Items)
-			pGpuZone = "GpuZoneEntities";
-		else if(pComponent == &m_Chat || pComponent == &m_Controls)
-			pGpuZone = "GpuZoneTextUi";
-		else if(pComponent == &m_Hud)
-			pGpuZone = "GpuZoneHud";
-		else if(pComponent == &m_Menus)
-			pGpuZone = "GpuZoneQmUiOther";
-		else
-			pGpuZone = "GpuZoneOther";
-		if(pGpuZone != nullptr)
+		if(TraceGpuZones)
+		{
+			if(pComponent == &m_Background)
+				pGpuZone = "GpuZoneBackground";
+			else if(pComponent == &m_MapLayersBackground || pComponent == &m_MapLayersForeground)
+				pGpuZone = "GpuZoneTileLayers";
+			else if(pComponent == &m_Players || pComponent == &m_Particles || pComponent == &m_Effects || pComponent == &m_Items)
+				pGpuZone = "GpuZoneEntities";
+			else if(pComponent == &m_Chat || pComponent == &m_Controls)
+				pGpuZone = "GpuZoneTextUi";
+			else if(pComponent == &m_Hud)
+				pGpuZone = "GpuZoneHud";
+			else if(pComponent == &m_Menus)
+				pGpuZone = "GpuZoneQmUiOther";
+			else
+				pGpuZone = "GpuZoneOther";
 			Graphics()->TracyGpuMarker(pGpuZone, true);
+		}
 		if(pComponent == &m_Hud)
 			ReachBackgroundBoundary();
 		if(pComponent == &m_Menus)
