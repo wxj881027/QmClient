@@ -1,8 +1,11 @@
 #include <game/client/QmUi/QmIslandMessage.h>
 #include <game/client/components/qmclient/island_messages/message_state.h>
+#include <game/client/components/qmclient/island_messages/qq_notifications.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 
+#include <memory>
 #include <string>
 
 namespace
@@ -192,6 +195,96 @@ namespace
 		Main.Start(30);
 		EXPECT_FALSE(Main.Consider(Worker.m_Created, Worker.m_Id));
 		EXPECT_TRUE(Main.Consider(31, 8));
+	}
+
+	TEST(QmIslandQq, AccessPollQueuesOnceAndOnlyPublishesCompletedChecks)
+	{
+		using EAccess = CQqNotifications::EAccess;
+		CQqAccessPoll Poll;
+		std::shared_ptr<IJob> pQueued;
+		int Attempts = 0;
+		const auto Submit = [&](const std::shared_ptr<IJob> &pJob) {
+			++Attempts;
+			pQueued = pJob;
+			return true;
+		};
+		const auto Allowed = [] { return EAccess::ALLOWED; };
+		const auto Denied = [] { return EAccess::DENIED; };
+		EXPECT_FALSE(Poll.Update(100, FREQUENCY, Allowed, Submit));
+		ASSERT_NE(pQueued, nullptr);
+		EXPECT_FALSE(Poll.Update(101, FREQUENCY, Denied, Submit));
+		EXPECT_EQ(Attempts, 1);
+
+		CJobPool Pool;
+		ASSERT_TRUE(Pool.TryInit(1));
+		ASSERT_TRUE(Pool.TryAdd(pQueued));
+		ASSERT_TRUE(WaitForJobFinished(*pQueued));
+		EXPECT_EQ(Poll.Update(110, FREQUENCY, Denied, Submit), EAccess::ALLOWED);
+		EXPECT_FALSE(Poll.Update(3099, FREQUENCY, Denied, Submit));
+		EXPECT_EQ(Attempts, 1);
+		EXPECT_FALSE(Poll.Update(3100, FREQUENCY, Denied, Submit));
+		ASSERT_EQ(Attempts, 2);
+		ASSERT_TRUE(Pool.TryAdd(pQueued));
+		ASSERT_TRUE(WaitForJobFinished(*pQueued));
+		EXPECT_EQ(Poll.Update(3110, FREQUENCY, Denied, Submit), EAccess::DENIED);
+	}
+
+	TEST(QmIslandQq, ManualAccessChangeDiscardsOldPermissionAndRestartsImmediately)
+	{
+		using EAccess = CQqNotifications::EAccess;
+		CQqAccessPoll Poll;
+		std::shared_ptr<IJob> pOld;
+		EXPECT_FALSE(Poll.Update(10, FREQUENCY, [] { return EAccess::ALLOWED; }, [&](const auto &pJob) {
+			pOld = pJob;
+			return true;
+		}));
+		ASSERT_NE(pOld, nullptr);
+		Poll.Reset();
+		EXPECT_EQ(pOld->State(), IJob::STATE_ABORTED);
+		EXPECT_EQ(Poll.Update(11, FREQUENCY, [] { return EAccess::ALLOWED; }, [](const auto &) { return false; }), EAccess::UNAVAILABLE);
+	}
+
+	TEST(QmIslandQq, OverdueAccessCheckCannotRestorePermissionOrAccumulateMoreJobs)
+	{
+		using EAccess = CQqNotifications::EAccess;
+		CQqAccessPoll Poll;
+		std::shared_ptr<IJob> pQueued;
+		int Attempts = 0;
+		const auto Submit = [&](const std::shared_ptr<IJob> &pJob) {
+			++Attempts;
+			pQueued = pJob;
+			return true;
+		};
+		const auto Allowed = [] { return EAccess::ALLOWED; };
+		EXPECT_FALSE(Poll.Update(0, FREQUENCY, Allowed, Submit));
+		ASSERT_NE(pQueued, nullptr);
+		EXPECT_EQ(Poll.Update(3000, FREQUENCY, Allowed, Submit), EAccess::UNAVAILABLE);
+		EXPECT_EQ(Attempts, 1);
+
+		CJobPool Pool;
+		ASSERT_TRUE(Pool.TryInit(1));
+		ASSERT_TRUE(Pool.TryAdd(pQueued));
+		ASSERT_TRUE(WaitForJobFinished(*pQueued));
+		EXPECT_EQ(Poll.Update(3001, FREQUENCY, Allowed, Submit), EAccess::UNAVAILABLE);
+		EXPECT_FALSE(Poll.Update(3002, FREQUENCY, Allowed, Submit));
+		EXPECT_EQ(Attempts, 2);
+	}
+
+	TEST(QmIslandQq, RefusedAccessJobFailsClosedAndRetriesWithoutSpinning)
+	{
+		using EAccess = CQqNotifications::EAccess;
+		CQqAccessPoll Poll;
+		int Attempts = 0;
+		const auto Refuse = [&](const auto &) {
+			++Attempts;
+			return false;
+		};
+		const auto Allowed = [] { return EAccess::ALLOWED; };
+		EXPECT_EQ(Poll.Update(0, FREQUENCY, Allowed, Refuse), EAccess::UNAVAILABLE);
+		EXPECT_FALSE(Poll.Update(1, FREQUENCY, Allowed, Refuse));
+		EXPECT_EQ(Attempts, 1);
+		EXPECT_EQ(Poll.Update(3000, FREQUENCY, Allowed, Refuse), EAccess::UNAVAILABLE);
+		EXPECT_EQ(Attempts, 2);
 	}
 
 	TEST(QmIslandMessageLayout, FollowsBothMainEdgesAtEveryWidth)
