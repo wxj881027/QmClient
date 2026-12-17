@@ -18,6 +18,9 @@ namespace QmWordFilterList
 
 	// 文件按行读取，兼容纯文本和 "词语", 格式；解析失败不发布残缺词表。
 	bool ParseFile(std::string_view Content, std::vector<std::string> &vWords, std::string &Error) noexcept;
+	void ParseInline(const char *pList, std::vector<std::string> &vWords);
+	// 返回可直接追加的完整片段（含必要的分隔符）。无新词或容量不足时返回空串。
+	std::string ChatAppendChunk(int ClientId, const char *pText, const char *pList, size_t Capacity, const std::vector<std::string> &vFileWords, bool RegexOnly) noexcept;
 	bool AppendInlineChunk(char *pList, size_t Capacity, const char *pChunk);
 	bool AppendInlineHexChunk(char *pList, size_t Capacity, const char *pChunk) noexcept;
 	// 使用现有 cfg 命令格式分段保存，避免超过控制台单行解析容量。

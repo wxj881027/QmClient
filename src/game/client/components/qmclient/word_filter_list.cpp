@@ -6,15 +6,51 @@
 #include <base/system.h>
 
 #include <engine/shared/localization.h>
+#include <engine/shared/protocol.h>
 #include <engine/storage.h>
 
 #include <algorithm>
 #include <memory>
+#include <new>
 #include <unordered_set>
 #include <utility>
 
 namespace
 {
+
+	// 只取明确的辱骂和招揽短语。单独的「加群」「代练」、网址和联系方式都不足以判断广告。
+	// 词条同时用于字面和正则模式，不能包含分隔符或正则元字符。
+	constexpr std::string_view s_aChatPhrases[] = {
+		"傻逼", "傻比", "傻屌", "傻狗", "菜狗", "蠢货", "脑残", "白痴", "废物", "狗东西", "狗日的",
+		"操你妈", "草你妈", "去你妈", "你妈死了", "死全家", "滚你妈", "狗杂种",
+		"蠢貨", "腦殘", "廢物", "操你媽", "去你媽", "你媽死了",
+		"NMSL", "CNM", "FUCK", "FUCKER", "FUCKING", "MOTHERFUCKER", "ASSHOLE", "BITCH", "DICKHEAD", "IDIOT",
+		"卖挂", "出售外挂", "外挂出售", "低价外挂", "免费外挂", "外挂下载", "出售脚本",
+		"接代练", "代练接单", "低价代练", "有偿代练", "低价刷分", "低价卖号", "出售账号", "刷单返利",
+		"低价出售", "充值返利", "加群领取", "免费领取皮肤", "兼职刷单",
+		"賣掛", "出售外掛", "低價代練", "代練接單", "出售帳號",
+		"SELLING CHEATS", "BUY CHEATS", "FREE CHEATS", "CHEAP BOOSTING", "BOOSTING SERVICES"};
+
+	size_t ChatPhraseLength(std::string_view Text, size_t Offset)
+	{
+		const auto IsIdentifier = [](char C) { return (C >= 'A' && C <= 'Z') || str_isnum(C) || C == '_'; };
+		if(!str_utf8_isstart(Text[Offset]) || (Offset > 0 && Text[Offset - 1] == '@'))
+			return 0;
+
+		size_t Longest = 0;
+		const auto Remaining = Text.substr(Offset);
+		for(const auto Phrase : s_aChatPhrases)
+		{
+			if(Phrase.size() <= Longest || !Remaining.starts_with(Phrase))
+				continue;
+			// 英文和缩写只认完整单词，避免从较长的标识符中截取。
+			const size_t End = Offset + Phrase.size();
+			if(IsIdentifier(Phrase.front()) && ((Offset > 0 && IsIdentifier(Text[Offset - 1])) || (End < Text.size() && IsIdentifier(Text[End]))))
+				continue;
+			Longest = Phrase.size();
+		}
+		return Longest;
+	}
 
 	std::string_view Trim(std::string_view Text)
 	{
@@ -133,6 +169,88 @@ bool QmWordFilterList::ParseFile(std::string_view Content, std::vector<std::stri
 {
 	bool PreparationFailed;
 	return ParseFileChecked(Content, vWords, Error, PreparationFailed);
+}
+
+void QmWordFilterList::ParseInline(const char *pList, std::vector<std::string> &vWords)
+{
+	vWords.clear();
+	if(!pList)
+		return;
+	const char *pCursor = pList;
+	const char *pStart = nullptr;
+	const char *pEnd = nullptr;
+	while(true)
+	{
+		const char *pChar = pCursor;
+		const int Code = str_utf8_decode(&pCursor);
+		if(Code == 0 || Code == ',' || Code == ';' || Code == '|' || Code == '\n' || Code == '\r' || Code == 0xff0c || Code == 0xff1b)
+		{
+			if(pStart)
+				vWords.emplace_back(pStart, pEnd);
+			if(Code == 0)
+				break;
+			pStart = nullptr;
+		}
+		else if(!str_utf8_isspace(Code))
+		{
+			if(!pStart)
+				pStart = pChar;
+			pEnd = pCursor;
+		}
+	}
+}
+
+std::string QmWordFilterList::ChatAppendChunk(int ClientId, const char *pText, const char *pList, size_t Capacity, const std::vector<std::string> &vFileWords, bool RegexOnly) noexcept
+{
+	// 系统提示即使解析出了玩家名也不参与识别。只读聊天记录里可见的正文。
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !pText || !pList || !str_utf8_check(pText))
+		return {};
+	try
+	{
+		std::string Text(pText);
+		std::transform(Text.begin(), Text.end(), Text.begin(), str_uppercase);
+		std::vector<std::string> vWords;
+		std::string Chunk;
+		const size_t Length = str_length(pList);
+		bool Parsed = false;
+		for(size_t Offset = 0; Offset < Text.size();)
+		{
+			const size_t Size = ChatPhraseLength(Text, Offset);
+			if(Size == 0)
+			{
+				++Offset;
+				continue;
+			}
+
+			if(!Parsed)
+			{
+				ParseInline(pList, vWords);
+				Parsed = true;
+			}
+			// 只折叠识别用的 ASCII 大小写。正则模式区分大小写，保存原拼写。
+			std::string Word(pText + Offset, Size);
+			Offset += Size;
+			const auto SameWord = [&](const std::string &Other) {
+				return RegexOnly ? Word == Other : str_utf8_comp_nocase(Word.c_str(), Other.c_str()) == 0;
+			};
+			if(std::any_of(vWords.begin(), vWords.end(), SameWord))
+				continue;
+			const bool InFile = std::any_of(vFileWords.begin(), vFileWords.end(), SameWord);
+			vWords.push_back(std::move(Word));
+			if(InFile)
+				continue;
+			if(Length || !Chunk.empty())
+				Chunk += ';';
+			Chunk += vWords.back();
+			if(Length + Chunk.size() >= Capacity)
+				return {};
+		}
+		return Chunk;
+	}
+	catch(const std::bad_alloc &)
+	{
+		return {};
+	}
 }
 
 bool QmWordFilterList::AppendInlineChunk(char *pList, size_t Capacity, const char *pChunk)

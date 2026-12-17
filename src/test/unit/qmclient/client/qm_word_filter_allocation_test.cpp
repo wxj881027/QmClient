@@ -76,6 +76,22 @@ TEST(QmWordFilterAllocation, FileListPreparationFailurePreservesPublishedWordsAn
 	EXPECT_TRUE(ReachedSuccess);
 }
 
+TEST(QmWordFilterAllocation, ChatPreparationFailureOffersNoPartialWordsAndCanRetry)
+{
+	const char *pMessage = "Selling cheats, 低价代练";
+	const std::vector<std::string> vFileWords;
+	bool Triggered;
+	std::string Chunk;
+	{
+		CPredictionAllocationFailure Failure;
+		Chunk = QmWordFilterList::ChatAppendChunk(1, pMessage, "原有词", 128, vFileWords, false);
+		Triggered = Failure.Triggered();
+	}
+	EXPECT_TRUE(Triggered);
+	EXPECT_TRUE(Chunk.empty());
+	EXPECT_EQ(QmWordFilterList::ChatAppendChunk(1, pMessage, "原有词", 128, vFileWords, false), ";Selling cheats;低价代练");
+}
+
 TEST(QmWordFilterAllocation, HexPreparationFailureKeepsTheOriginalInlineList)
 {
 	std::array<char, 1024> aList{};

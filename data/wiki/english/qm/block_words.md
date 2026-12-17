@@ -17,10 +17,11 @@ Server messages, client notices, your own messages and your own whispers are nev
 
 ## Watch out
 
-- "Add to blocked words" in the chat line menu adds the full original text of that message, so it only suits blocking whole-line spam.
+- Right-click a player message and choose "Add to blocked words" to add insults and advertising phrases recognized by local rules. For example, "Selling cheats, contact me" adds only "Selling cheats". Adding words turns on the filter list.
+- The option is disabled for system messages, when there are no new matches or when the list has too little space. Repeated words are added once. Words already in your list or loaded file are skipped. You can add other words manually in settings.
 - Literal matching is a case-insensitive substring match; the longer the list, the more false positives — prune it regularly.
 - "Hide player messages" only catches real players: server messages are never replaced or hidden, even when they contain a matched word.
-- The word list cache is rebuilt only when the list, mode or file changes; it is not re-parsed otherwise.
+- The chat filter rebuilds its cache only when the list, mode or file changes.
 
 ## Related
 

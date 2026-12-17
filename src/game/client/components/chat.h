@@ -515,6 +515,7 @@ private:
 		char m_aPlayerName[MAX_NAME_LENGTH] = "";
 		char m_aText[MAX_LINE_LENGTH] = "";
 		bool m_PlayerLine = false;
+		bool m_CanAddBlockedWords = false;
 
 		CButtonContainer m_CopyButton;
 		CButtonContainer m_AddOneButton;
@@ -585,24 +586,6 @@ public:
 	static bool IsCopyClickDrag(vec2 Press, vec2 Release)
 	{
 		return length(Release - Press) <= 5.0f;
-	}
-	static bool AppendBlockWordToList(char *pList, size_t ListSize, const char *pWord)
-	{
-		if(pList == nullptr || pWord == nullptr || pWord[0] == '\0' || ListSize == 0)
-			return false;
-
-		const size_t ListLength = str_length(pList);
-		const size_t SeparatorLength = ListLength > 0 ? 1 : 0;
-		const size_t WordLength = str_length(pWord);
-		if(ListLength + SeparatorLength + WordLength >= ListSize)
-			return false;
-
-		if(SeparatorLength > 0)
-			str_append(pList, ";", ListSize);
-
-		const size_t WordStart = str_length(pList);
-		str_append(pList, pWord, ListSize);
-		return (size_t)str_length(pList) > WordStart;
 	}
 	static bool BuildWhisperCommand(char *pBuf, size_t BufSize, const char *pName, const char *pMessage)
 	{
@@ -765,7 +748,7 @@ public:
 	void OpenChatTargetMenu();
 	void CloseChatTargetMenu();
 	static CUi::EPopupMenuFunctionResult PopupChatTargetMenu(void *pContext, CUIRect View, bool Active);
-	void AddTextToBlockWords(const char *pText);
+	std::string ChatBlockWordChunk(const CChatLinePopupContext &Context) const;
 	std::string_view ChatLineActiveName(int ClientId) const;
 	int ChatLinePlayerId(const CChatLinePopupContext &Context) const;
 	void ReplyToChatLine(const CChatLinePopupContext &Context);
