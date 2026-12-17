@@ -632,6 +632,9 @@ struct SPopupMenuProperties
 	bool m_ClipToViewport = false;
 	bool m_BlockUnderlyingScroll = false;
 	bool m_BlockUnderlyingPointerInput = false;
+	// 透明壳：仍保留弹层生命周期、焦点挂起与底层输入/滚动阻断，但不绘制背板、
+	// 边框、高斯模糊和居中遮罩，供调用方在回调内自绘整屏过渡浮层（如大图预览）。
+	bool m_TransparentShell = false;
 	bool m_RequireSourceRefresh = false;
 	// 二级面板关闭后仅在来源控件重新参与渲染时恢复焦点。
 	bool m_ReturnFocus = false;

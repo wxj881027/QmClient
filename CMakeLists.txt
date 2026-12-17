@@ -5504,6 +5504,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
   set(TESTS
     src/test/unit/qmclient/settings/qm_card_wiki_test.cpp
     src/test/unit/qmclient/settings/qm_wiki_markdown_test.cpp
+    src/test/unit/qmclient/settings/qm_assets_library_sort_test.cpp
+    src/test/unit/qmclient/settings/qm_assets_preview_layout_test.cpp
     src/test/unit/qmclient/settings/qm_anti_ping_players_settings_test.cpp
     src/test/integration/qmclient/settings/qm_wiki_editor_test.cpp
     src/test/unit/qmclient/ui/settings_card_info_test.cpp
@@ -5584,6 +5586,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_browser_friend_actions_test.cpp
     src/test/unit/qmclient/ui/qm_gallery_layout_test.cpp
     src/test/unit/qmclient/ui/qm_ui_tag_test.cpp
+    src/test/unit/qmclient/ui/qm_icon_action_strip_test.cpp
     src/test/unit/qmclient/ui/qm_local_map_tags_test.cpp
     src/test/integration/qmclient/client/qm_local_map_tags_storage_test.cpp
     src/test/unit/qmclient/ui/qm_media_cover_spin_test.cpp
@@ -7457,6 +7460,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_multiline_edit_scroll_test.cpp
       src/test/integration/qmclient/ui/qm_wiki_panel_test.cpp
       src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp
+      src/test/integration/qmclient/ui/qm_popup_transparent_shell_test.cpp
       src/test/integration/qmclient/ui/qm_entry_list_delete_lifetime_test.cpp
       src/test/integration/qmclient/ui/qm_popup_tooltip_source_test.cpp
       src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp

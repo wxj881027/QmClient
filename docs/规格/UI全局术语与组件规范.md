@@ -39,7 +39,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 1.4 弹层来源与所有权（popup source and ownership）
 
 - 定义：弹层的打开者、持有者与关闭条件必须有唯一来源；外部点击、Esc、父容器销毁都走同一条收尾路径。
-- 唯一实现：`CUi::DoPopupMenu` + `SPopupMenuProperties` + `SPopupMenuId`（`src/game/client/ui.h`、`src/game/client/ui_popups.cpp`）；来源刷新用 `QmRefreshPopupSource` + `CQmUiInteractionSource`（`src/game/client/QmUi/QmPopupSource.h`）；指针遮挡用 `src/game/client/QmUi/QmPopupPointer.h`。
+- 唯一实现：`CUi::DoPopupMenu` + `SPopupMenuProperties` + `SPopupMenuId`（`src/game/client/ui.h`、`src/game/client/ui_popups.cpp`）；来源刷新用 `QmRefreshPopupSource` + `CQmUiInteractionSource`（`src/game/client/QmUi/QmPopupSource.h`）；指针遮挡用 `src/game/client/QmUi/QmPopupPointer.h`。需要自绘整屏过渡浮层时用 `SPopupMenuProperties::m_TransparentShell` 保留弹层生命周期、焦点挂起与底层输入/滚动阻断，但不画背板、描边、模糊和居中遮罩（资源大图预览走这条）。
 - 禁止的反面写法：自己用 `if(Hovered && Clicked)` 实现「点外面关闭」；一个弹层两个来源；关闭时不复位 `SPopupMenuId`，导致下次打开复用旧状态。
 
 ### 1.5 模块渲染边界（module render boundary）
@@ -79,7 +79,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：某块 UI 自己的身份色（不应随界面主题变化的部分）放在该组件自己的 `ui_token::` 命名空间；调用点只引用语义名，不写数字，也不把组件色塞进全局色表。
 - 灵动岛组件在 `UiTokens.h` 定义各组件的角色色与度量。地图进度（island progress）由 `QmHudMapProgress::ResolveProgressColor` 插值 `ui_token::island_progress` 的五个色阶。歌词小窗（lyrics island）由 `SQmLyricsIslandVisibility` 和 `QmRenderLyricsIsland` 使用 `ui_token::lyrics_island` 的暂停收起时长、显隐缩放与滑动度量。挂机彩蛋（island idle）由 `CQmIslandIdleEasterEgg` 使用 `ui_token::island_idle` 的挂机阈值、气泡配色和液滴度量。绘制处禁止另设角色色或覆盖独立地图进度条配色。
-- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
+- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::assets_card::*`（资源卡片正文悬浮动作、底部单行排序栏与大图预览浮层度量）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
 - 禁止的反面写法：在绘制代码里写 `ColorRGBA(...)` 数字字面量；把组件身份色放进 `ui_token::color` 变成全局色；同一组件两处各写一份近似色；用近似值复制已有 token。
 
 #### 加速逆向提示角色色（speedup reverse hint roles）
@@ -171,7 +171,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：条目换到新槽位时，从当前显示位置接续移动；滚动范围保持使用最终布局。
 - 唯一实现：`CQmSlotReflow` / `CQmSlotReflow::CItem`（`src/game/client/QmUi/QmSlotReflow.h`）；资源列表用字符串身份（`BuildLocalAssetCardKey` / `BuildWorkshopAssetCardKey`，同一工坊资产在「网络卡片」与安装后的「本地卡片」共用 `w:<id>` 身份，图文出场与状态标签过渡也沿该身份接续），皮肤列表将状态保存在 `CSettingsTeeSkinListState::SIds`，服务器列表用 `CQmBrowserRowReflow`（`src/game/client/components/qmclient/browser_row_reflow.h`）按稳定的 `m_ServerIndex` 记账。`CListBox::DoNextItem` 的 `Offset` 同步移动内容、反馈、裁剪和命中矩形。`BeginReflow` 每帧只推进一次，后台绘制读取 `DisplayedOffset`；关闭动效、离页重开、切集合、列数变化或滚动位置变化时直接对齐。
 - 单列长列表（服务器列表）及资源合并网格用 `SetMaxOffsetPixels` / `CQmBrowserRowReflow` 的夹取模式：排序/跨分区一次可换几十行，不再按「跳太远就对齐」处理，而是保留方向、把起点夹到离目标最多 4 行（资源网格夹到可视高度）；行距变化时按 `RowStep` 换算。
-- 禁止的反面写法：只移动文字和预览、点击仍留在旧格子；把动画偏移计入滚动高度；同帧多趟重复推进；给每款皮肤另写一套弹簧；服务器列表排序后整列瞬切，或为了「看起来动过」让每行从列表顶端飞下来。
+- 禁止的反面写法：只移动文字和预览、点击仍留在旧格子；把动画偏移计入滚动高度；同帧多趟重复推进；给每款皮肤另写一套弹簧；服务器列表排序后整列瞬切，或为了「看起来动过」让每行从列表顶端飞下来；工坊缓存重载后不回填 `m_LocalName`，导致下载/删除后卡片身份、状态标签和挂起回迁永久对不上。
+- 资源列表排序：本地永远在商店区前面，两区各自按字段独立排序；名称/作者排序与升/降序方向共用 `AssetsLibrarySortBefore`（`src/game/client/components/qmclient/assets_library_sort.h`），主字段相等时固定按名称升序兜底，排序变化后重建本地搜索视图并复位滚动。底部搜索、排序下拉与方向按钮、工具按钮永远单行排列：搜索框优先让出宽度，夹在 `ui_token::assets_card::FOOTER_SEARCH_MIN_WIDTH` / `FOOTER_SEARCH_MAX_WIDTH` 内；排序下拉用紧凑字段宽度（`FOOTER_SORT_FIELD_*`），把富余横向空间留给搜索框，禁止把搜索拉满整行或把按钮挤到第二行。下载量排序依赖服务端统计数据，当前接口未提供非零字段，不展示无数据选项。
 
 | 动效 | 触发 | 布局范围 | 唯一实现 |
 | --- | --- | --- | --- |
@@ -182,6 +183,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按稳定卡片身份的时刻，只播一次） | `ResolveAssetsCardTextFadeScale` + `ResolveAssetsCardPreviewFade`（`SAssetsCardVisualState`，`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
 | 资源卡片状态标签切换 | 下载完成（网络→已下载）或删除回迁（已下载→网络） | 胶囊右缘对齐槽位，宽度与底色按进度过渡；旧词上滚出、新词从下方滚入并在胶囊内裁剪 | `qm_text_swap` + `ui_tag::DrawSwapInRect`（`menus_settings_assets.cpp`、`UiTag.h/.cpp`、`ui_token::motion::TEXT_SWAP`） |
 | 资源卡片跨分区让位 | 下载完成（商店→本地）、删除商店资源（本地→商店）、本地列表重扫/商店开关 | 同身份卡片从旧槽位滑到新槽位；其余卡片按槽位弹簧让位；重扫前用 `m_PendingLocalPromotion` / `m_PendingLocalRemoval` 保持同一张卡连续显示 | `CQmSlotReflow`（夹取模式）+ `SAssetsCardVisualState`（`menus_settings_assets.cpp`） |
+| 资源卡片悬浮动作 | 卡片或动作按钮悬浮 | 卡片正文右上角出现/退出；图标宽度与透明度同轨过渡，隐藏态不占位、不接收点击；按钮 18 盒 / 图形 10，常态深色哑光底 `ACTION_SURFACE`、悬停提亮一档 `ACTION_SURFACE_HOVER`，保证亮贴图上可读 | `ui_widget::CIconActionStrip<2>` + `SAssetsCardVisualState::m_HoverActions`（`menus_settings_assets.cpp`、`ui_token::assets_card::ACTION_*`） |
+| 资源贴图大图预览 | 点击卡片放大镜图标（仅实体层材质且「实体层预览」开启） | 从图标矩形共享元素展开到屏幕适配大图，外部遮罩渐入，底部信息条延迟上浮；退场原路缩回；SDF 图片 UV 按当前矩形反算；实体层材质在圆角底板上居中绘制 7×7 瓦片场景而非拉伸图集 | `RenderAssetsPreviewOverlayPopup` + `DrawAssetsEntityTileArtifactQuads` + `AssetsPreviewTargetImageRect` / `AssetsPreviewInterpolateRect`（`assets_preview_layout.h`）+ `SPopupMenuProperties::m_TransparentShell`（`ui_token::assets_card::PREVIEW_*`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 
 ### 2.7 交互趟推进守卫（interactive-pass advance）
@@ -724,8 +727,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.16 模态与轻提示（Modal / Toast）
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
-- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。
-- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死。
+- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。
+- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；资源放大预览对非实体层页签开放或无视「实体层预览」开关，或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
 
 ### 3.16a 气泡确认（Popconfirm）
 

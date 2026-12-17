@@ -3,6 +3,9 @@
 #include "assets_resource_registry.h"
 #include "background.h"
 #include "menus.h"
+#include "qmclient/assets_footer_layout.h"
+#include "qmclient/assets_library_sort.h"
+#include "qmclient/assets_preview_layout.h"
 #include "qmclient/bounded_file_reader.h"
 #include "qmclient/entity_bg_map_preview.h"
 #include "qmclient/perf_logging.h"
@@ -46,6 +49,7 @@
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiIconActionStrip.h>
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiProgressRing.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -207,13 +211,21 @@ namespace
 		CUIRect m_TextureRect;
 		CUIRect m_TitleRect;
 		CUIRect m_AuthorRect;
-		CUIRect m_ActionButtonRect;
 		CUIRect m_StatusTagRect;
 		CUIRect m_LocalOnlyBadgeRect;
-		bool m_HasActionButton = false;
 		bool m_HasStatusTag = false;
 		bool m_HasAuthorRow = false;
 		bool m_HasLocalOnlyBadge = false;
+	};
+
+	struct SAssetsCardActionLayout
+	{
+		CUIRect m_PreviewRect;
+		CUIRect m_PrimaryRect;
+		CUIRect m_PreviewAnchorRect;
+		CUIRect m_PrimaryAnchorRect;
+		float m_PreviewPresence = 0.0f;
+		float m_PrimaryPresence = 0.0f;
 	};
 
 	// 卡片元数据只按稳定身份缓存：不带卡片宽度、状态词、已安装/失败标记。
@@ -281,6 +293,9 @@ namespace
 		// 直到重扫真正从本地列表摘掉该条目才释放。
 		bool m_PendingLocalRemoval = false;
 		std::string m_PendingLocalName;
+		// 卡片右上角悬浮动作（预览 / 删除或下载）：出现与退场共用同一条
+		// 宽度 + 透明度缓动，非悬浮态不占位、不接收点击。
+		ui_widget::CIconActionStrip<2> m_HoverActions;
 	};
 
 	struct SSettingsAssetsCardMetadataRequest
@@ -592,6 +607,276 @@ namespace
 	// 状态徽章已统一走 ui_tag（固定内边距 6、固定高 16），这两个常量只当宽度下限用。
 	constexpr ColorRGBA AssetsCardStatusReadyColor = ColorRGBA(0.18f, 0.62f, 0.32f, 0.88f);
 	constexpr ColorRGBA AssetsCardStatusNetworkColor = ColorRGBA(0.35f, 0.45f, 0.56f, 0.86f);
+	constexpr ColorRGBA AssetsPreviewBackdropColor = ColorRGBA(0.0f, 0.0f, 0.0f, ui_token::assets_card::PREVIEW_BACKDROP_ALPHA);
+
+	// 资源贴图大图预览：整屏透明弹层只负责阻断底层输入/滚动与绘制，
+	// 图像与遮罩、底部信息条全部在此回调内按同一进度自绘。
+	struct SAssetsPreviewOverlayState
+	{
+		bool m_Open = false;
+		bool m_Closing = false;
+		bool m_PopupSubmitted = false;
+		uint64_t m_OpenedFrame = 0;
+		CUIRect m_OriginRect{};
+		IGraphics::CTextureHandle m_Texture;
+		float m_ContentWidth = 1.0f;
+		float m_ContentHeight = 1.0f;
+		bool m_DrawEntityTileArtifact = false;
+		std::string m_Title;
+		std::string m_Author;
+		std::string m_Status;
+		CButtonContainer m_CloseButton;
+		CUi *m_pUi = nullptr;
+
+		void Reset()
+		{
+			m_Open = false;
+			m_Closing = false;
+			m_PopupSubmitted = false;
+			m_OpenedFrame = 0;
+			m_OriginRect = CUIRect{};
+			m_Texture.Invalidate();
+			m_ContentWidth = 1.0f;
+			m_ContentHeight = 1.0f;
+			m_DrawEntityTileArtifact = false;
+			m_Title.clear();
+			m_Author.clear();
+			m_Status.clear();
+			m_pUi = nullptr;
+		}
+	};
+
+	// 实体层卡片的程序化瓦片场景：卡片与全屏预览共用同一份 7×7 布局，
+	// 按目标矩形等比居中绘制，不再把瓦片图集当整张贴图拉伸。
+	static void DrawAssetsEntityTileArtifactQuads(IGraphics *pGraphics, const CUIRect &ArtifactRect, const IGraphics::CTextureHandle &Texture, float Alpha)
+	{
+		static constexpr int COLS = 7;
+		static constexpr int ROWS = 7;
+		static constexpr unsigned char aTilePreviewLayout[ROWS][COLS] = {
+			{TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID},
+			{TILE_SOLID, 0, 0, 0, 0, 0, TILE_NOHOOK},
+			{TILE_SOLID, TILE_FREEZE, 0, 0, 0, 0, TILE_NOHOOK},
+			{TILE_SOLID, 0, TILE_DEATH, 0, TILE_UNFREEZE, 0, TILE_NOHOOK},
+			{TILE_SOLID, 0, 0, 0, 0, TILE_DFREEZE, TILE_NOHOOK},
+			{TILE_SOLID, 0, 0, 0, 0, 0, TILE_NOHOOK},
+			{TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK},
+		};
+		if(pGraphics == nullptr || !Texture.IsValid() || ArtifactRect.w <= 0.0f || ArtifactRect.h <= 0.0f || Alpha <= 0.0f)
+			return;
+
+		const float TileSize = ComputeEntityPreviewTileSize(ArtifactRect.w, ArtifactRect.h, COLS, ROWS);
+		const float OffX = ArtifactRect.x + (ArtifactRect.w - COLS * TileSize) * 0.5f;
+		const float OffY = ArtifactRect.y + (ArtifactRect.h - ROWS * TileSize) * 0.5f;
+		constexpr float TileInset = 1.5f / 1024.0f;
+		constexpr float TileScale = 1.0f / 16.0f;
+
+		pGraphics->WrapClamp();
+		pGraphics->TextureSet(Texture);
+		pGraphics->QuadsBegin();
+		pGraphics->SetColor(1.0f, 1.0f, 1.0f, std::clamp(Alpha, 0.0f, 1.0f));
+		for(int Row = 0; Row < ROWS; Row++)
+		{
+			for(int Column = 0; Column < COLS; Column++)
+			{
+				const unsigned char Tile = aTilePreviewLayout[Row][Column];
+				if(Tile == 0)
+					continue;
+				const int Tx = Tile % 16;
+				const int Ty = Tile / 16;
+				const float U0 = Tx * TileScale + TileInset;
+				const float V0 = Ty * TileScale + TileInset;
+				const float U1 = U0 + TileScale - TileInset * 2;
+				const float V1 = V0 + TileScale - TileInset * 2;
+				pGraphics->QuadsSetSubset(U0, V0, U1, V1);
+				IGraphics::CQuadItem QuadItem(OffX + Column * TileSize, OffY + Row * TileSize, TileSize, TileSize);
+				pGraphics->QuadsDrawTL(&QuadItem, 1);
+			}
+		}
+		pGraphics->QuadsEnd();
+		pGraphics->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+		pGraphics->TextureClear();
+		pGraphics->WrapNormal();
+	}
+
+	static SAssetsPreviewOverlayState s_AssetsPreviewOverlay;
+	static SPopupMenuId s_AssetsPreviewOverlayPopupId;
+
+	static uint64_t AssetsPreviewOverlayAnimKey()
+	{
+		static const uint64_t Key = BuildUiAnimNodeKey(0x4153534554505256ULL, 1);
+		return Key;
+	}
+
+	static CUi::EPopupMenuFunctionResult RenderAssetsPreviewOverlayPopup(void *pContext, CUIRect View, bool Active)
+	{
+		(void)View;
+		SAssetsPreviewOverlayState *pState = static_cast<SAssetsPreviewOverlayState *>(pContext);
+		if(pState == nullptr || !pState->m_Open || pState->m_pUi == nullptr)
+			return CUi::POPUP_CLOSE_CURRENT;
+		CUi *pUi = pState->m_pUi;
+		if(!pState->m_Texture.IsValid())
+		{
+			pState->Reset();
+			return CUi::POPUP_CLOSE_CURRENT;
+		}
+
+		float Progress = pState->m_Closing ? 0.0f : 1.0f;
+		bool AnimationSettled = true;
+		if(CUiV2AnimationRuntime *pAnim = pUi->QmAnimationRuntime())
+		{
+			Progress = ResolveUiAnimValue(*pAnim, AssetsPreviewOverlayAnimKey(), EUiAnimProperty::ALPHA, pState->m_Closing ? 0.0f : 1.0f,
+				ui_token::motion::MODAL_IN.m_DurationSec, ui_token::motion::MODAL_IN.m_Easing);
+			AnimationSettled = !pAnim->HasActiveAnimation(AssetsPreviewOverlayAnimKey(), EUiAnimProperty::ALPHA);
+		}
+		Progress = std::clamp(Progress, 0.0f, 1.0f);
+		if(pState->m_Closing && (Progress <= 0.002f || (AnimationSettled && Progress <= 0.02f)))
+		{
+			pState->Reset();
+			return CUi::POPUP_CLOSE_CURRENT;
+		}
+
+		const bool Interactive = Active && !pUi->RenderOnly();
+		const CUIRect ScreenRect = *pUi->Screen();
+		const CUIRect TargetRect = AssetsPreviewTargetImageRect(ScreenRect, pState->m_ContentWidth, pState->m_ContentHeight);
+		const CUIRect CurrentRect = AssetsPreviewInterpolateRect(pState->m_OriginRect, TargetRect, Progress);
+		const float CurrentRadius = AssetsPreviewInterpolateRadius(pState->m_OriginRect, TargetRect, Progress, ui_token::radius::CARD);
+
+		// 外部遮罩：只压暗，不改变底层布局；底层命中与滚动由透明弹层阻断。
+		ScreenRect.Draw(AssetsPreviewBackdropColor.WithAlpha(AssetsPreviewBackdropColor.a * Progress), IGraphics::CORNER_NONE, 0.0f);
+
+		if(CurrentRect.w > 0.5f && CurrentRect.h > 0.5f)
+		{
+			const float ImageAlpha = std::clamp(Progress * 3.0f, 0.0f, 1.0f);
+			const ColorRGBA Border = ColorRGBA(1.0f, 1.0f, 1.0f, ui_token::assets_card::PREVIEW_BORDER_ALPHA * Progress);
+			if(pState->m_DrawEntityTileArtifact)
+			{
+				// 实体层材质预览的是瓦片拼出的游戏场景，不是原始图集：
+				// 铺深色圆角底板，再在内缩区域按 7×7 居中画场景，四角不露方边。
+				DrawRoundedSurface(pUi, CurrentRect, ui_token::color::SURFACE_ELEVATED.WithMultipliedAlpha(Progress), Border, CurrentRadius, 1.0f);
+				CUIRect ArtifactRect = CurrentRect;
+				const float CornerGuard = std::min(CurrentRadius * 0.35f, std::min(CurrentRect.w, CurrentRect.h) * 0.18f);
+				ArtifactRect.x += CornerGuard;
+				ArtifactRect.y += CornerGuard;
+				ArtifactRect.w = std::max(0.0f, ArtifactRect.w - 2.0f * CornerGuard);
+				ArtifactRect.h = std::max(0.0f, ArtifactRect.h - 2.0f * CornerGuard);
+				DrawAssetsEntityTileArtifactQuads(pUi->Graphics(), ArtifactRect, pState->m_Texture, ImageAlpha);
+			}
+			else
+			{
+				SRoundedImageParams Image;
+				Image.m_Texture = pState->m_Texture;
+				// SDF 圆角图片的 UV = 卡片局部像素 × Scale + Offset；整图铺满必须按当前矩形反算。
+				Image.m_UVScale = AssetsPreviewImageUVScale(CurrentRect);
+				Image.m_Alpha = ImageAlpha;
+				pUi->Graphics()->WrapClamp();
+				const bool RoundedImage = DrawRoundedImage(pUi, CurrentRect, Image, Border, CurrentRadius, 1.0f);
+				pUi->Graphics()->WrapNormal();
+				if(!RoundedImage)
+				{
+					// 旧后端能力回退：方角图片 + 单独描边。
+					pUi->Graphics()->BlendNormal();
+					pUi->Graphics()->TextureSet(pState->m_Texture);
+					pUi->Graphics()->QuadsBegin();
+					pUi->Graphics()->SetColor(1.0f, 1.0f, 1.0f, Image.m_Alpha);
+					pUi->Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+					IGraphics::CQuadItem Quad(CurrentRect.x, CurrentRect.y, CurrentRect.w, CurrentRect.h);
+					pUi->Graphics()->QuadsDrawTL(&Quad, 1);
+					pUi->Graphics()->QuadsEnd();
+					pUi->Graphics()->TextureClear();
+					if(Border.a > 0.0f)
+						DrawRoundedSurface(pUi, CurrentRect, ColorRGBA(), Border, CurrentRadius, 1.0f);
+				}
+			}
+		}
+
+		const float Reveal = AssetsPreviewInfoReveal(Progress);
+		if(Reveal > 0.001f)
+		{
+			CUiScopedControlAlphaScale ContentAlpha(pUi, Reveal);
+			const float CloseSize = ui_token::assets_card::PREVIEW_CLOSE_SIZE;
+			const CUIRect CloseRect{ScreenRect.x + ScreenRect.w - ui_token::spacing::LG - CloseSize, ScreenRect.y + ui_token::spacing::LG, CloseSize, CloseSize};
+			const int CloseClicked = pUi->DoButton_QmIcon(&pState->m_CloseButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &CloseRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true,
+				std::optional<ColorRGBA>(ui_token::color::SURFACE_ELEVATED));
+			if(Interactive && CloseClicked && !pState->m_Closing)
+				pState->m_Closing = true;
+
+			const char *pTitle = pState->m_Title.empty() ? "--" : pState->m_Title.c_str();
+			char aSubtitle[512];
+			const char *pAuthor = pState->m_Author.empty() ? "--" : pState->m_Author.c_str();
+			if(!pState->m_Status.empty())
+				str_format(aSubtitle, sizeof(aSubtitle), "%s · %s", pAuthor, pState->m_Status.c_str());
+			else
+				str_copy(aSubtitle, pAuthor, sizeof(aSubtitle));
+			const char *pHint = Localize("Click outside or press Esc to close");
+			ITextRender *pTextRender = pUi->TextRender();
+			const float TitleWidth = pTextRender->TextWidth(ui_token::font::HEADLINE, pTitle);
+			const float SubtitleWidth = pTextRender->TextWidth(ui_token::font::SMALL, aSubtitle);
+			const float HintWidth = pTextRender->TextWidth(ui_token::font::TIP, pHint);
+			const float MaxInfoWidth = std::max(260.0f, ScreenRect.w - 2.0f * ui_token::spacing::LG);
+			const float LeftWidth = std::max(TitleWidth, SubtitleWidth);
+			const float DesiredWidth = LeftWidth + HintWidth + ui_token::spacing::LG * 2.0f + ui_token::spacing::MD + ui_token::spacing::MD * 2.0f;
+			const float InfoWidth = std::min(MaxInfoWidth, std::max(ui_token::assets_card::PREVIEW_INFO_MIN_WIDTH, DesiredWidth));
+			const float InfoHeight = ui_token::assets_card::PREVIEW_INFO_HEIGHT;
+			const float BottomMargin = std::max(ui_token::spacing::MD, ScreenRect.h * 0.035f);
+			CUIRect InfoRect{
+				ScreenRect.x + (ScreenRect.w - InfoWidth) * 0.5f,
+				ScreenRect.y + ScreenRect.h - BottomMargin - InfoHeight + (1.0f - Reveal) * ui_token::assets_card::PREVIEW_INFO_RISE,
+				InfoWidth,
+				InfoHeight};
+			const ColorRGBA InfoFill = pUi->ScaleControlAlpha(ui_token::color::SURFACE_ELEVATED);
+			const ColorRGBA InfoBorder = pUi->ScaleControlAlpha(ui_token::color::BORDER_SUBTLE);
+			DrawRoundedSurface(pUi, InfoRect, InfoFill, InfoBorder, ui_token::radius::CARD);
+			CUIRect Content = InfoRect;
+			Content.x += ui_token::spacing::MD;
+			Content.y += ui_token::spacing::SM;
+			Content.w = std::max(0.0f, Content.w - 2.0f * ui_token::spacing::MD);
+			Content.h = std::max(0.0f, Content.h - 2.0f * ui_token::spacing::SM);
+			CUIRect HintRect = Content;
+			const float ReservedHint = std::min(HintWidth, std::max(0.0f, Content.w * 0.48f));
+			HintRect.x += HintRect.w - ReservedHint;
+			HintRect.w = ReservedHint;
+			CUIRect LeftRect = Content;
+			LeftRect.w = std::max(0.0f, Content.w - ReservedHint - ui_token::spacing::MD);
+			CUIRect TitleRect = LeftRect;
+			TitleRect.HSplitTop(std::min(LeftRect.h, 20.0f), &TitleRect, &LeftRect);
+			const ColorRGBA PreviousTextColor = pTextRender->GetTextColor();
+			SLabelProperties TitleProps;
+			TitleProps.m_MaxWidth = static_cast<int>(TitleRect.w);
+			TitleProps.m_DisallowNewline = true;
+			TitleProps.m_EllipsisAtEnd = true;
+			pTextRender->TextColor(ui_token::color::TEXT_PRIMARY);
+			pUi->DoLabel(&TitleRect, pTitle, ui_token::font::HEADLINE, TEXTALIGN_ML, TitleProps);
+			SLabelProperties SubtitleProps;
+			SubtitleProps.m_MaxWidth = static_cast<int>(LeftRect.w);
+			SubtitleProps.m_DisallowNewline = true;
+			SubtitleProps.m_EllipsisAtEnd = true;
+			pTextRender->TextColor(ui_token::color::TEXT_SUBTITLE);
+			pUi->DoLabel(&LeftRect, aSubtitle, ui_token::font::SMALL, TEXTALIGN_ML, SubtitleProps);
+			SLabelProperties HintProps;
+			HintProps.m_MaxWidth = static_cast<int>(HintRect.w);
+			HintProps.m_DisallowNewline = true;
+			HintProps.m_EllipsisAtEnd = true;
+			pTextRender->TextColor(ui_token::color::TEXT_TIP);
+			pUi->DoLabel(&HintRect, pHint, ui_token::font::TIP, TEXTALIGN_MR, HintProps);
+			pTextRender->TextColor(PreviousTextColor);
+		}
+
+		if(Interactive)
+		{
+			if(pUi->ConsumeHotkey(CUi::HOTKEY_ESCAPE) && !pState->m_Closing)
+				pState->m_Closing = true;
+			// 点外部遮罩关闭；打开当帧忽略同一次鼠标按下的残留事件。
+			const bool OpeningFrame = pUi->PopupSourceFrame() == pState->m_OpenedFrame;
+			if(!OpeningFrame && !pState->m_Closing && pUi->MouseButtonClicked(0))
+			{
+				const vec2 Mouse = pUi->MousePos();
+				if(!CurrentRect.Inside(Mouse))
+					pState->m_Closing = true;
+			}
+		}
+
+		return CUi::POPUP_KEEP_OPEN;
+	}
 
 	static void RenderAssetsCardMetadataFallback(CUi *pUi, const SSettingsAssetsCardShell &Shell, const char *pTitle, const char *pAuthor, const char *pStatusLabel, bool StatusReady, bool ShowAuthorRow, float TitleFontSize, float AuthorFontSize, float StatusTagFontSize)
 	{
@@ -1743,6 +2028,17 @@ namespace
 
 	static void NormalizeNamedSingleFileWorkshopAsset(SWorkshopHudAsset &Asset, IStorage *pStorage, const SAssetResourceCategory &Category);
 
+	static bool WorkshopAssetMatchesLocalName(const SWorkshopHudAsset &Asset, const char *pLocalName)
+	{
+		if(pLocalName == nullptr || pLocalName[0] == '\0')
+			return false;
+		if(str_comp(Asset.m_LocalName.c_str(), pLocalName) == 0)
+			return true;
+		if(Asset.m_InstallPath.empty())
+			return false;
+		return WorkshopLocalNameFromInstallPath(std::string_view(Asset.m_InstallPath)) == std::string_view(pLocalName);
+	}
+
 	static const SWorkshopHudAsset *FindWorkshopAssetByLocalName(const SWorkshopHudState *pState, const char *pLocalName)
 	{
 		if(pState == nullptr || pLocalName == nullptr || pLocalName[0] == '\0')
@@ -1750,7 +2046,7 @@ namespace
 
 		for(const SWorkshopHudAsset &Asset : pState->m_vAssets)
 		{
-			if(str_comp(Asset.m_LocalName.c_str(), pLocalName) == 0)
+			if(WorkshopAssetMatchesLocalName(Asset, pLocalName))
 				return &Asset;
 		}
 		return nullptr;
@@ -1763,7 +2059,7 @@ namespace
 
 		for(SWorkshopHudAsset &Asset : pState->m_vAssets)
 		{
-			if(str_comp(Asset.m_LocalName.c_str(), pLocalName) == 0)
+			if(WorkshopAssetMatchesLocalName(Asset, pLocalName))
 				return &Asset;
 		}
 		return nullptr;
@@ -3244,6 +3540,8 @@ namespace
 				continue;
 			}
 			RepairWorkshopAssetInstallState(*pCategory, Asset, pStorage);
+			if(Asset.m_LocalName.empty() && !Asset.m_InstallPath.empty())
+				Asset.m_LocalName = WorkshopLocalNameFromInstallPath(Asset.m_InstallPath.c_str());
 			vLoadedAssets.push_back(std::move(Asset));
 		}
 
@@ -4289,6 +4587,17 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 {
 	const SSettingsContentMetrics ContentMetrics = ResolveSettingsContentMetrics(MainView.w);
 	s_CurCustomTab = std::clamp(s_CurCustomTab, (int)ASSETS_TAB_ENTITIES, NUMBER_OF_ASSETS_TABS - 1);
+	if(s_AssetsPreviewOverlay.m_Open && s_AssetsPreviewOverlay.m_PopupSubmitted && !Ui()->IsPopupOpen(&s_AssetsPreviewOverlayPopupId))
+		s_AssetsPreviewOverlay.Reset();
+	static SAssetsLibrarySortState s_AssetsSortState;
+	auto SortLocalAssetView = [&](auto &vpList) {
+		std::sort(vpList.begin(), vpList.end(), [&](const auto *pLeft, const auto *pRight) {
+			return AssetsLibrarySortBefore(
+				{AssetCardDisplayName(pLeft), pLeft->m_aName, pLeft->m_aAuthor},
+				{AssetCardDisplayName(pRight), pRight->m_aName, pRight->m_aAuthor},
+				s_AssetsSortState);
+		});
+	};
 
 	// 卡片换位追随：下载完成/删除后整列让位时滑过去，而不是瞬移。
 	// 按槽位序号算差值（不是屏幕矩形），切页换列直接对齐。
@@ -4303,7 +4612,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		RenderAssetsEditorScreen(MainView);
 		return;
 	}
-	CUIRect TabBar, CustomList, QuickSearch, ReloadButton, WorkshopHudView;
+	CUIRect TabBar, CustomList, ReloadButton, WorkshopHudView;
 	const SSettingsSubTabLayoutFrame AssetsSubTabs = ResolveSettingsSubTabLayout(MainView, ContentMetrics.m_UiScale);
 	TabBar = AssetsSubTabs.m_TabBarRect;
 	MainView = AssetsSubTabs.m_ContentRect;
@@ -4727,7 +5036,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	const float ShowWorkshopAssetsButtonWidth = ComputeToolbarButtonWidth("Show Workshop Assets");
 	const float WorkshopSyncButtonWidth = ComputeToolbarButtonWidth("Sync Workshop Assets");
 	constexpr float ToolbarGap = 10.0f;
-	constexpr float ToolbarRowGap = 5.0f;
 	auto ForEachToolbarButtonWidth = [&](auto &&Callback) {
 		if(ShowEntityPreviewToggle)
 			Callback(EntityPreviewButtonWidth);
@@ -4751,25 +5059,28 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		return Width;
 	};
 	const float ToolbarWidth = ComputeToolbarWidth();
-	auto ComputeToolbarRowCount = [&](float AvailableWidth) {
-		int RowCount = 1;
-		float UsedWidth = 0.0f;
-		ForEachToolbarButtonWidth([&](float ButtonWidth) {
-			const float RequiredWidth = (UsedWidth > 0.0f ? ToolbarGap : 0.0f) + ButtonWidth;
-			if(UsedWidth > 0.0f && UsedWidth + RequiredWidth > AvailableWidth)
-			{
-				++RowCount;
-				UsedWidth = ButtonWidth;
-			}
-			else
-				UsedWidth += RequiredWidth;
-		});
-		return RowCount;
-	};
-	constexpr float AssetsSearchWidth = 220.0f;
-	const bool ToolbarUsesOwnRows = MainView.w < AssetsSearchWidth + ToolbarGap + ToolbarWidth;
-	const int ToolbarRowCount = ToolbarUsesOwnRows ? ComputeToolbarRowCount(MainView.w) : 1;
-	const float FooterHeight = ToolbarUsesOwnRows ? ms_ButtonHeight * (1.0f + ToolbarRowCount) + ToolbarRowGap * ToolbarRowCount : ms_ButtonHeight;
+	constexpr float AssetsSortGap = ui_token::assets_card::FOOTER_CONTROL_GAP;
+	constexpr float FooterControlInsetY = ui_token::assets_card::FOOTER_CONTROL_INSET_Y;
+	const char *apSortFieldNames[2] = {Localize("Name"), Localize("Author")};
+	char aaSortFieldLabels[2][128];
+	const char *apSortFieldLabels[2];
+	float MaxSortLabelWidth = 0.0f;
+	for(int SortIndex = 0; SortIndex < 2; ++SortIndex)
+	{
+		str_format(aaSortFieldLabels[SortIndex], sizeof(aaSortFieldLabels[SortIndex]), "%s: %s", Localize("Sort"), apSortFieldNames[SortIndex]);
+		apSortFieldLabels[SortIndex] = aaSortFieldLabels[SortIndex];
+		MaxSortLabelWidth = std::max(MaxSortLabelWidth, TextRender()->TextWidth(ContentMetrics.m_BodySize, apSortFieldLabels[SortIndex]));
+	}
+	const float AssetsSortFieldWidth = std::clamp(MaxSortLabelWidth + ui_token::assets_card::FOOTER_SORT_FIELD_PADDING,
+		ui_token::assets_card::FOOTER_SORT_FIELD_MIN_WIDTH, ui_token::assets_card::FOOTER_SORT_FIELD_MAX_WIDTH);
+	const float FooterControlHeight = std::max(0.0f, ms_ButtonHeight - FooterControlInsetY);
+	const float AssetsSortDirectionWidth = std::max(ui_token::assets_card::FOOTER_SORT_DIRECTION_WIDTH, FooterControlHeight);
+	const float SortControlsWidth = AssetsSortFieldWidth + AssetsSortGap + AssetsSortDirectionWidth;
+	// 底部工具栏永远保持单行：搜索框优先让出宽度（夹在最小/最大档内），
+	// 不再把搜索拉满整行、把按钮挤到第二行。
+	const float ResolvedSearchWidth = AssetsFooterSearchWidth(MainView.w, ToolbarWidth, ToolbarGap, SortControlsWidth, AssetsSortGap);
+	const float LeftFooterClusterWidth = ResolvedSearchWidth + AssetsSortGap + SortControlsWidth;
+	const float FooterHeight = ms_ButtonHeight;
 
 	// skin selector
 	MainView.HSplitTop(MainView.h - 10.0f - FooterHeight, &CustomList, &MainView);
@@ -4923,6 +5234,20 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 		if(Rebuilt)
 		{
+			switch(s_CurCustomTab)
+			{
+			case ASSETS_TAB_ENTITIES: SortLocalAssetView(gs_vpSearchEntitiesList); break;
+			case ASSETS_TAB_GAME: SortLocalAssetView(gs_vpSearchGamesList); break;
+			case ASSETS_TAB_EMOTICONS: SortLocalAssetView(gs_vpSearchEmoticonsList); break;
+			case ASSETS_TAB_PARTICLES: SortLocalAssetView(gs_vpSearchParticlesList); break;
+			case ASSETS_TAB_HUD: SortLocalAssetView(gs_vpSearchHudList); break;
+			case ASSETS_TAB_GUI_CURSOR: SortLocalAssetView(gs_vpSearchGuiCursorList); break;
+			case ASSETS_TAB_ARROW: SortLocalAssetView(gs_vpSearchArrowList); break;
+			case ASSETS_TAB_STRONG_WEAK: SortLocalAssetView(gs_vpSearchStrongWeakList); break;
+			case ASSETS_TAB_ENTITY_BG: SortLocalAssetView(gs_vpSearchEntityBgList); break;
+			case ASSETS_TAB_EXTRAS: SortLocalAssetView(gs_vpSearchExtrasList); break;
+			default: break;
+			}
 			gs_aInitCustomList[s_CurCustomTab] = false;
 			gs_aCustomListSize[s_CurCustomTab] = ListSize;
 			char aExtra[160];
@@ -5428,11 +5753,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	constexpr float AssetCardHeaderHeightSingleLine = 30.0f;
 	constexpr float AssetCardHeaderHeightWithAuthor = 40.0f;
 	constexpr float AssetCardHeaderMargin = 6.0f;
-	constexpr float AssetCardHeaderControlMargin = 1.0f;
-	constexpr float AssetCardHeaderControlHeight = 18.0f;
 	constexpr float AssetCardTextReserveSingleLine = 26.0f;
 	constexpr float AssetCardTextReserveWithAuthor = 40.0f;
-	auto LayoutAssetsCardShell = [&](const CUIRect &CardRect, bool HasActionButton, const char *pStatusLabel, bool ShowLocalOnlyBadge, bool ShowAuthorRow) {
+	auto LayoutAssetsCardShell = [&](const CUIRect &CardRect, const char *pStatusLabel, bool ShowLocalOnlyBadge, bool ShowAuthorRow) {
 		SSettingsAssetsCardShell Shell;
 		Shell.m_CardRect = CardRect;
 		CUIRect HeaderRect;
@@ -5444,24 +5767,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		CUIRect TitleRect = HeaderRect;
 		// 文字到卡片四边统一留 6：标题、作者、右侧徽标一起内缩，左右与上下对称。
 		TitleRect.Margin(AssetCardHeaderMargin, &TitleRect);
-		if(HasActionButton)
-		{
-			Shell.m_HasActionButton = true;
-			TitleRect.VSplitRight(16.0f, &TitleRect, &Shell.m_ActionButtonRect);
-			TitleRect.VSplitRight(std::min(3.0f, TitleRect.w), &TitleRect, nullptr);
-			Shell.m_ActionButtonRect.Margin(AssetCardHeaderControlMargin, &Shell.m_ActionButtonRect);
-			const float ControlHeight = std::min(AssetCardHeaderControlHeight, Shell.m_ActionButtonRect.h);
-			if(Shell.m_ActionButtonRect.h > ControlHeight)
-			{
-				const float VerticalInset = (Shell.m_ActionButtonRect.h - ControlHeight) / 2.0f;
-				Shell.m_ActionButtonRect.y += VerticalInset;
-				Shell.m_ActionButtonRect.h = ControlHeight;
-			}
-		}
 
 		const float BadgeGap = 2.0f;
 		const float TitleMinWidth = 12.0f;
-		const float HeaderControlHeight = std::min(AssetCardHeaderControlHeight, TitleRect.h);
 		auto ComputeBadgeWidth = [&](const char *pLabel) {
 			if(pLabel == nullptr || pLabel[0] == '\0')
 				return AssetsCardStatusTagMinWidth;
@@ -5512,6 +5820,93 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		return Shell;
 	};
 
+	constexpr float AssetCardHoverActionSize = ui_token::assets_card::ACTION_BUTTON_SIZE;
+	constexpr float AssetCardHoverActionInset = ui_token::assets_card::ACTION_INSET;
+	constexpr float AssetCardHoverActionGap = ui_token::assets_card::ACTION_GAP;
+	constexpr const char *AssetCardPreviewFallbackIcon = FONT_ICON_MAGNIFYING_GLASS;
+
+	auto LayoutAssetsCardActions = [&](SAssetsCardVisualState &CardState, const CUIRect &TextureRect, bool Hovered, bool ShowPreview, bool ShowPrimary) -> SAssetsCardActionLayout {
+		SAssetsCardActionLayout Layout;
+		const int64_t Now = time_get();
+		const int64_t Freq = std::max<int64_t>(1, time_freq());
+		const bool Motion = g_Config.m_QmUiMotionLevel > 0;
+		const bool Interactive = !Ui()->MeasurementOnly() && !Ui()->RenderOnly();
+		const uint32_t Present = Hovered ? ((ShowPreview ? 1u : 0u) | (ShowPrimary ? 1u << 1 : 0u)) : 0u;
+		const float EaseSeconds = ui_token::motion::HOVER_FADE.m_DurationSec;
+		CardState.m_HoverActions.Update(Now, Freq, Motion, Present, EaseSeconds, Interactive);
+		CUIRect Row = TextureRect;
+		Row.x += AssetCardHoverActionInset;
+		Row.y += AssetCardHoverActionInset;
+		Row.w = std::max(0.0f, Row.w - 2.0f * AssetCardHoverActionInset);
+		Row.h = std::min(Row.h, AssetCardHoverActionSize);
+		CUIRect aRects[2];
+		CardState.m_HoverActions.Layout(Row, AssetCardHoverActionSize, AssetCardHoverActionGap, Now, Freq, EaseSeconds, aRects);
+		Layout.m_PreviewRect = aRects[0];
+		Layout.m_PrimaryRect = aRects[1];
+		Layout.m_PreviewPresence = CardState.m_HoverActions.Presence(0, Now, Freq, EaseSeconds);
+		Layout.m_PrimaryPresence = CardState.m_HoverActions.Presence(1, Now, Freq, EaseSeconds);
+		const float Right = Row.x + Row.w;
+		const float ActionY = Row.y + (Row.h - AssetCardHoverActionSize) * 0.5f;
+		auto SlotRect = [&](int SlotFromRight) {
+			return CUIRect{Right - AssetCardHoverActionSize * (SlotFromRight + 1) - AssetCardHoverActionGap * SlotFromRight, ActionY, AssetCardHoverActionSize, AssetCardHoverActionSize};
+		};
+		if(ShowPrimary)
+			Layout.m_PrimaryAnchorRect = SlotRect(0);
+		if(ShowPreview)
+			Layout.m_PreviewAnchorRect = SlotRect(ShowPrimary ? 1 : 0);
+		return Layout;
+	};
+
+	// 卡片正文右上角的工具按钮：与地图预览工具按钮同一套轻量规则——
+	// 无底色无描边，只在悬浮时给一层轻反馈；图标盒 18、图形 10，不再画成实心深色圆盘。
+	auto DrawAssetsCardHoverAction = [&](CButtonContainer *pButton, const CUIRect &Rect, float Presence, EQmIcon Icon, const char *pFallbackIcon, const char *pTooltip, bool Enabled) -> bool {
+		if(Presence <= 0.001f || Rect.w <= 0.5f || Rect.h <= 0.5f)
+			return false;
+		const float Alpha = std::clamp(Presence, 0.0f, 1.0f);
+		const bool Interactive = !Ui()->MeasurementOnly() && !Ui()->RenderOnly();
+		const bool CanClick = Enabled && Interactive && !Ui()->PointerInputBlocked();
+		const bool Clicked = CanClick && Ui()->DoButtonLogic(pButton, 0, &Rect, BUTTONFLAG_LEFT) != 0;
+		if(Ui()->PreLayoutInput() || Ui()->DrawingSuppressed())
+			return Clicked;
+		CUiScopedControlAlphaScale Fade(Ui(), Alpha);
+		const bool ButtonHovered = CanClick && Ui()->MouseInside(&Rect);
+		const ColorRGBA Fill = ButtonHovered ? ui_token::assets_card::ACTION_SURFACE_HOVER : ui_token::assets_card::ACTION_SURFACE;
+		DrawRoundedSurface(Ui(), Rect, Ui()->ScaleControlAlpha(Fill), ColorRGBA(), ui_token::radius::TIGHT);
+		if(pTooltip != nullptr)
+			GameClient()->m_Tooltips.DoToolTip(pButton, &Rect, pTooltip);
+		const float IconSide = std::min(ui_token::assets_card::ACTION_ICON_SIZE, std::min(Rect.w, Rect.h));
+		const CUIRect IconRect{Rect.x + (Rect.w - IconSide) * 0.5f, Rect.y + (Rect.h - IconSide) * 0.5f, IconSide, IconSide};
+		const ColorRGBA IconColor = Ui()->ScaleControlAlpha(Enabled ? Ui()->QmControlTheme().m_TextTitle : ui_token::color::TEXT_DISABLED);
+		Ui()->DrawQmIcon(IconRect, Icon, pFallbackIcon, IconColor);
+		return Clicked;
+	};
+
+	auto OpenAssetsPreviewOverlay = [&](const CUIRect &OriginRect, const IGraphics::CTextureHandle &Texture, float ContentWidth, float ContentHeight, const char *pTitle, const char *pAuthor, const char *pStatus, bool DrawEntityTileArtifact) {
+		if(!Texture.IsValid())
+			return;
+		s_AssetsPreviewOverlay.Reset();
+		s_AssetsPreviewOverlay.m_Open = true;
+		s_AssetsPreviewOverlay.m_OriginRect = OriginRect;
+		s_AssetsPreviewOverlay.m_Texture = Texture;
+		s_AssetsPreviewOverlay.m_ContentWidth = std::max(ContentWidth, 1.0f);
+		s_AssetsPreviewOverlay.m_ContentHeight = std::max(ContentHeight, 1.0f);
+		s_AssetsPreviewOverlay.m_DrawEntityTileArtifact = DrawEntityTileArtifact;
+		s_AssetsPreviewOverlay.m_Title = pTitle != nullptr && pTitle[0] != '\0' ? pTitle : "--";
+		s_AssetsPreviewOverlay.m_Author = pAuthor != nullptr && pAuthor[0] != '\0' ? pAuthor : "--";
+		s_AssetsPreviewOverlay.m_Status = pStatus != nullptr ? pStatus : "";
+		s_AssetsPreviewOverlay.m_OpenedFrame = Ui()->PopupSourceFrame();
+		s_AssetsPreviewOverlay.m_pUi = Ui();
+		if(CUiV2AnimationRuntime *pAnim = Ui()->QmAnimationRuntime())
+			pAnim->SetValue(AssetsPreviewOverlayAnimKey(), EUiAnimProperty::ALPHA, 0.0f);
+	};
+
+	auto AssetsCardHovered = [&](const void *pCardId, const void *pPreviewButton, const void *pPrimaryButton) {
+		if(Ui()->PointerInputBlocked())
+			return false;
+		const void *pHot = Ui()->HotItem();
+		return pHot == pCardId || (pPreviewButton != nullptr && pHot == pPreviewButton) || (pPrimaryButton != nullptr && pHot == pPrimaryButton);
+	};
+
 	auto ComputeAssetPreviewContentSize = [&](bool WorkshopCard, bool MapPreview = false) {
 		float ContentWidth = TextureWidth;
 		float ContentHeight = TextureHeight;
@@ -5534,55 +5929,14 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 		return std::pair<float, float>(ContentWidth, ContentHeight);
 	};
+	// 全屏预览只服务于实体层材质，并跟随「实体层预览」开关；
+	// 其他页签或关闭场景预览时不显示放大镜，避免预览与卡片语义不一致。
+	const bool CanOpenPreviewOverlay = s_CurCustomTab == ASSETS_TAB_ENTITIES && gs_SettingsAssetsEntityGamePreview;
 
 	auto RenderAssetsEntityTilePreviewArtifact = [&](const CUIRect &PreviewFrameRect, IGraphics::CTextureHandle Texture, float AppearAlpha) {
-		static constexpr int ASSETS_ENTITY_TILE_PREVIEW_COLS = 7;
-		static constexpr int ASSETS_ENTITY_TILE_PREVIEW_ROWS = 7;
-		static constexpr int COLS = ASSETS_ENTITY_TILE_PREVIEW_COLS;
-		static constexpr int ROWS = ASSETS_ENTITY_TILE_PREVIEW_ROWS;
-		static constexpr unsigned char aTilePreviewLayout[ROWS][COLS] = {
-			{TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID, TILE_SOLID},
-			{TILE_SOLID, 0, 0, 0, 0, 0, TILE_NOHOOK},
-			{TILE_SOLID, TILE_FREEZE, 0, 0, 0, 0, TILE_NOHOOK},
-			{TILE_SOLID, 0, TILE_DEATH, 0, TILE_UNFREEZE, 0, TILE_NOHOOK},
-			{TILE_SOLID, 0, 0, 0, 0, TILE_DFREEZE, TILE_NOHOOK},
-			{TILE_SOLID, 0, 0, 0, 0, 0, TILE_NOHOOK},
-			{TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK, TILE_NOHOOK},
-		};
-
 		const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(true);
 		const CUIRect PreviewRect = ComputePreviewDrawRect(PreviewFrameRect, PreviewContentWidth, PreviewContentHeight);
-		const float TileSize = ComputeEntityPreviewTileSize(PreviewRect.w, PreviewRect.h, COLS, ROWS);
-		const float OffX = PreviewRect.x;
-		const float OffY = PreviewRect.y + (PreviewRect.h - ROWS * TileSize) / 2.0f;
-
-		constexpr float TileInset = 1.5f / 1024.0f;
-		constexpr float TileScale = 1.0f / 16.0f;
-
-		Graphics()->WrapClamp();
-		Graphics()->TextureSet(Texture);
-		Graphics()->QuadsBegin();
-		Graphics()->SetColor(1, 1, 1, AppearAlpha);
-		for(int Row = 0; Row < ROWS; Row++)
-		{
-			for(int Column = 0; Column < COLS; Column++)
-			{
-				unsigned char Tile = aTilePreviewLayout[Row][Column];
-				if(Tile == 0)
-					continue;
-				const int Tx = Tile % 16;
-				const int Ty = Tile / 16;
-				const float U0 = Tx * TileScale + TileInset;
-				const float V0 = Ty * TileScale + TileInset;
-				const float U1 = U0 + TileScale - TileInset * 2;
-				const float V1 = V0 + TileScale - TileInset * 2;
-				Graphics()->QuadsSetSubset(U0, V0, U1, V1);
-				IGraphics::CQuadItem QuadItem(OffX + Column * TileSize, OffY + Row * TileSize, TileSize, TileSize);
-				Graphics()->QuadsDrawTL(&QuadItem, 1);
-			}
-		}
-		Graphics()->QuadsEnd();
-		Graphics()->WrapNormal();
+		DrawAssetsEntityTileArtifactQuads(Graphics(), PreviewRect, Texture, AppearAlpha);
 	};
 
 	// 预览贴图就绪淡入：返回 0..1 的内容出场系数（不含外层显隐）。
@@ -5691,7 +6045,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				CUIRect ItemRect;
 				RowRect.VSplitLeft(RowRect.w / (Columns - Column), &ItemRect, &RowRect);
 				ItemRect.Margin(Margin / 2.0f, &ItemRect);
-				const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(ItemRect, WorkshopCard, WorkshopCard ? Localize("Not downloaded") : nullptr, false, ShowAuthorRow);
+				const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(ItemRect, WorkshopCard ? Localize("Not downloaded") : nullptr, false, ShowAuthorRow);
 				RenderAssetsCardShell(Shell);
 				SSettingsAssetsCardPreviewState PreviewState;
 				PreviewState.m_Loading = true;
@@ -6237,6 +6591,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		s_ListBox.DoStart(LocalRowHeight, SearchListSize, LocalColumns, 1, OldSelected, &CustomList, false);
 		static std::vector<CButtonContainer> s_vLocalDeleteButtons;
 		s_vLocalDeleteButtons.resize(SearchListSize);
+		static std::vector<CButtonContainer> s_vLocalPreviewButtons;
+		s_vLocalPreviewButtons.resize(SearchListSize);
 		static char s_aPendingDeleteName[IO_MAX_PATH_LENGTH] = "";
 		static SQmPopconfirmContext s_DeleteConfirmPopup;
 		static CUIRect s_DeleteConfirmAnchor;
@@ -6336,7 +6692,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			const bool ShowLocalOnlyBadge = pCurrentCategory != nullptr && pCurrentCategory->m_LocalOnlyBadge && !pCurrentCategory->m_WorkshopEnabled;
 			const bool ShowAuthorRow = AssetsCardShellShowsAuthorRow(s_CurCustomTab, false, false);
 			const char *pLocalStatusLabel = ResolveLocalAssetStatusLabel(pItem, ShowLocalOnlyBadge);
-			const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, HasDeleteButton, pLocalStatusLabel, ShowLocalOnlyBadge, ShowAuthorRow);
+			SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, pLocalStatusLabel, ShowLocalOnlyBadge, ShowAuthorRow);
 			RenderAssetsCardShell(Shell);
 			const bool CombinedVisible = i >= (size_t)LocalVisibleRange.m_FirstItem && i < (size_t)LocalVisibleRange.m_EndItem;
 			const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
@@ -6450,21 +6806,29 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				}
 			}
 
+			const bool HasPreviewButton = CanOpenPreviewOverlay && PreviewReady && PreviewState.m_Texture.IsValid() && !IsEntityBgDirectory && !IsEntityBgDefault;
+			const bool CardHovered = AssetsCardHovered(pItem, HasPreviewButton ? &s_vLocalPreviewButtons[i] : nullptr, HasDeleteButton ? &s_vLocalDeleteButtons[i] : nullptr);
+			const SAssetsCardActionLayout ActionLayout = LayoutAssetsCardActions(CardState, Shell.m_TextureRect, CardHovered, HasPreviewButton, HasDeleteButton);
 			if(HasDeleteButton)
 			{
 				if(s_aPendingDeleteName[0] != '\0' && str_comp(pItem->m_aName, s_aPendingDeleteName) == 0)
 				{
-					s_DeleteConfirmAnchor = Shell.m_ActionButtonRect;
+					s_DeleteConfirmAnchor = ActionLayout.m_PrimaryAnchorRect;
 					s_DeleteConfirmAnchorVisible = true;
 				}
-				GameClient()->m_Tooltips.DoToolTip(&s_vLocalDeleteButtons[i], &Shell.m_ActionButtonRect, Localize("Delete"));
-				if(Ui()->DoButton_QmIcon(&s_vLocalDeleteButtons[i], EQmIcon::TRASH, FONT_ICON_TRASH, 0, &Shell.m_ActionButtonRect, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, true))
+				if(DrawAssetsCardHoverAction(&s_vLocalDeleteButtons[i], ActionLayout.m_PrimaryRect, ActionLayout.m_PrimaryPresence, EQmIcon::TRASH, FONT_ICON_TRASH, Localize("Delete"), true))
 				{
 					DeleteLocalRequested = true;
 					str_copy(aDeleteLocalName, pItem->m_aName, sizeof(aDeleteLocalName));
 					// 记下按钮矩形：删除确认要贴在这一行上，而不是跳到屏幕中央。
-					s_DeleteConfirmAnchor = Shell.m_ActionButtonRect;
+					s_DeleteConfirmAnchor = ActionLayout.m_PrimaryAnchorRect;
 				}
+			}
+			if(HasPreviewButton && DrawAssetsCardHoverAction(&s_vLocalPreviewButtons[i], ActionLayout.m_PreviewRect, ActionLayout.m_PreviewPresence, EQmIcon::SEARCH, AssetCardPreviewFallbackIcon, Localize("Preview"), true))
+			{
+				const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(false, PreviewState.m_EntityBgMapPreview);
+				OpenAssetsPreviewOverlay(ActionLayout.m_PreviewAnchorRect, PreviewState.m_Texture, PreviewContentWidth, PreviewContentHeight,
+					AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, PreviewState.m_DrawEntityTileArtifact);
 			}
 		}
 		s_ListBox.SkipItems((int)SearchListSize - LocalVisibleRange.m_EndItem);
@@ -6596,31 +6960,45 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 		if(s_DeleteConfirmPopup.m_Confirmed)
 		{
-			const SWorkshopHudAsset *pWorkshopAsset = FindWorkshopAssetByLocalName(WorkshopStateByTab(s_CurCustomTab), s_aPendingDeleteName);
+			SWorkshopHudState *pWorkshopState = WorkshopStateByTab(s_CurCustomTab);
+			SWorkshopHudAsset *pWorkshopAsset = pWorkshopState != nullptr ? FindWorkshopAssetByLocalName(pWorkshopState, s_aPendingDeleteName) : nullptr;
 			if(DeleteLocalAssetByTab(Storage(), s_CurCustomTab, s_aPendingDeleteName, pWorkshopAsset != nullptr ? pWorkshopAsset->m_InstallPath.c_str() : nullptr))
 			{
 				InvalidateAssetsResourcePreviewScope(s_CurCustomTab, Graphics(), false, s_aPendingDeleteName, false);
 				CancelLocalAssetPreview(s_CurCustomTab, s_aPendingDeleteName);
 				// 删除后旧本地卡片立即退出，同身份商店卡片若存在就从旧位置滑回商店区；
-				// 重扫落地前不再画旧条目，也不会重复出现两张卡。
-				const std::string DeletedCardKey = BuildLocalAssetCardKey(s_CurCustomTab, s_aPendingDeleteName);
-				SAssetsCardVisualState &DeletedState = GetAssetsCardVisualState(s_CurCustomTab, DeletedCardKey.c_str());
-				DeletedState.m_PendingLocalRemoval = true;
-				DeletedState.m_PendingLocalPromotion = false;
-				DeletedState.m_PendingLocalName = s_aPendingDeleteName;
+				// 重扫落地前不再画旧条目，也不会重复出现两张卡。删除前记录两种身份，
+				// 避免本地名与工坊条目不完全一致时漏清挂起态。
+				auto MarkDeletedCardState = [&](const std::string &CardKey) {
+					SAssetsCardVisualState &DeletedState = GetAssetsCardVisualState(s_CurCustomTab, CardKey.c_str());
+					DeletedState.m_PendingLocalRemoval = true;
+					DeletedState.m_PendingLocalPromotion = false;
+					DeletedState.m_PendingLocalName = s_aPendingDeleteName;
+				};
+				MarkDeletedCardState(BuildLocalAssetCardKey(s_CurCustomTab, s_aPendingDeleteName));
+				MarkDeletedCardState(std::string("l:") + s_aPendingDeleteName);
+				if(pWorkshopAsset != nullptr)
+				{
+					MarkDeletedCardState(BuildWorkshopAssetCardKey(*pWorkshopAsset));
+					pWorkshopAsset->m_Installed = false;
+					pWorkshopAsset->m_DownloadFailed = false;
+					pWorkshopAsset->m_pDownloadTask.reset();
+				}
 				char aToastText[IO_MAX_PATH_LENGTH + 64];
 				str_format(aToastText, sizeof(aToastText), Localize("Deleted \"%s\""), s_aPendingDeleteName);
 				qm_ui::Toast(EQmToastKind::SUCCESS, aToastText);
 				ResetSelectedAssetToDefault(s_aPendingDeleteName);
 				// 本地 PNG 删除后，商店条目必须回到可下载区；缩略图 webp
 				// 属于商店缓存，保留在 qmclient/cache/workshop/thumbs 下供回迁后的卡片继续预览。
-				if(SWorkshopHudState *pWorkshopState = WorkshopStateByTab(s_CurCustomTab))
+				if(pWorkshopState != nullptr)
 				{
 					for(SWorkshopHudAsset &Asset : pWorkshopState->m_vAssets)
 					{
 						if(str_comp(Asset.m_LocalName.c_str(), s_aPendingDeleteName) == 0)
 						{
 							Asset.m_Installed = false;
+							Asset.m_DownloadFailed = false;
+							Asset.m_pDownloadTask.reset();
 							break;
 						}
 					}
@@ -7429,9 +7807,33 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			SAssetsCardVisualState &State = Entry.second;
 			if(!State.m_PendingLocalPromotion && !State.m_PendingLocalRemoval)
 				continue;
-			const bool LocalPresent = LocalAssetListContainsName(s_CurCustomTab, State.m_PendingLocalName.c_str());
+			// 以卡片身份判断本地条目是否在场：同名条目与商店卡不共用身份时也不会误清。
+			bool LocalPresent = false;
+			VisitOwnedSettingsAssetList(s_CurCustomTab, [&](auto &Items) {
+				if(LocalPresent)
+					return;
+				for(const auto &Item : Items)
+				{
+					if(BuildLocalAssetCardKey(s_CurCustomTab, Item.m_aName) == Entry.first)
+					{
+						LocalPresent = true;
+						break;
+					}
+				}
+			});
+			if(!LocalPresent)
+				LocalPresent = LocalAssetListContainsName(s_CurCustomTab, State.m_PendingLocalName.c_str());
+			bool WorkshopInstalled = false;
+			for(const SWorkshopHudAsset &Asset : WorkshopState.m_vAssets)
+			{
+				if(BuildWorkshopAssetCardKey(Asset) == Entry.first)
+				{
+					WorkshopInstalled = Asset.m_Installed;
+					break;
+				}
+			}
 			// 本地重扫已经合并出条目：商店侧过渡卡片退出，同身份本地卡片接手位置。
-			if(State.m_PendingLocalPromotion && LocalPresent)
+			if(State.m_PendingLocalPromotion && (LocalPresent || !WorkshopInstalled))
 			{
 				State.m_PendingLocalPromotion = false;
 				State.m_PendingLocalName.clear();
@@ -7463,6 +7865,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		static std::array<std::vector<CButtonContainer>, NUMBER_OF_ASSETS_TABS> s_avWorkshopActionButtons;
 		auto &vWorkshopActionButtons = s_avWorkshopActionButtons[s_CurCustomTab];
 		vWorkshopActionButtons.resize(AssetCount);
+		static std::array<std::vector<CButtonContainer>, NUMBER_OF_ASSETS_TABS> s_avWorkshopPreviewButtons;
+		auto &vWorkshopPreviewButtons = s_avWorkshopPreviewButtons[s_CurCustomTab];
+		vWorkshopPreviewButtons.resize(AssetCount);
 
 		std::vector<size_t> vVisibleDownloadableAssetIndices;
 		vVisibleDownloadableAssetIndices.reserve(AssetCount);
@@ -7480,7 +7885,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			const SWorkshopHudAsset &Asset = WorkshopState.m_vAssets[AssetIndex];
 			const std::string CardKey = BuildWorkshopAssetCardKey(Asset);
 			const auto StateIt = CardVisualStates.find(CardKey);
-			const bool PendingPromotion = StateIt != CardVisualStates.end() && StateIt->second.m_PendingLocalPromotion;
+			const bool PendingPromotion = StateIt != CardVisualStates.end() && StateIt->second.m_PendingLocalPromotion && Asset.m_Installed;
 			// 已安装但本地重扫尚未落地：商店卡片留到本地卡片可选时再让位，
 			// 避免下载完成的瞬间整张卡消失一帧。
 			if(Asset.m_Installed && !PendingPromotion)
@@ -7493,6 +7898,15 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				continue;
 			vVisibleDownloadableAssetIndices.push_back(AssetIndex);
 		}
+		// 本地始终排在网络前面；网络区内部按当前排序字段独立排序。
+		std::sort(vVisibleDownloadableAssetIndices.begin(), vVisibleDownloadableAssetIndices.end(), [&](size_t LeftIndex, size_t RightIndex) {
+			const SWorkshopHudAsset &Left = WorkshopState.m_vAssets[LeftIndex];
+			const SWorkshopHudAsset &Right = WorkshopState.m_vAssets[RightIndex];
+			return AssetsLibrarySortBefore(
+				{Left.m_Name.c_str(), Left.m_Name.c_str(), Left.m_Author.c_str()},
+				{Right.m_Name.c_str(), Right.m_Name.c_str(), Right.m_Author.c_str()},
+				s_AssetsSortState);
+		});
 
 		const size_t CombinedCount = LocalAssetCount + vVisibleDownloadableAssetIndices.size();
 		// 卡片网格的统一外观：本地+商店混合列表与空/加载态共用同一份列宽估算。
@@ -7569,6 +7983,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 			static std::vector<CButtonContainer> s_vWorkshopLocalDeleteButtons;
 			s_vWorkshopLocalDeleteButtons.resize(LocalAssetTotalCount);
+			static std::vector<CButtonContainer> s_vWorkshopLocalPreviewButtons;
+			s_vWorkshopLocalPreviewButtons.resize(LocalAssetTotalCount);
 
 			static char s_aWorkshopPendingDeleteName[IO_MAX_PATH_LENGTH] = "";
 			static SQmPopconfirmContext s_WorkshopDeleteConfirmPopup;
@@ -7866,7 +8282,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const bool ShowLocalOnlyBadge = pCategory->m_LocalOnlyBadge && !pCategory->m_WorkshopEnabled;
 					const bool ShowAuthorRow = AssetsCardShellShowsAuthorRow(s_CurCustomTab, true, IsEntityBgDirectory);
 					const char *pLocalStatusLabel = ResolveLocalAssetStatusLabel(pItem, ShowLocalOnlyBadge);
-					const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, HasDeleteButton, pLocalStatusLabel, ShowLocalOnlyBadge, ShowAuthorRow);
+					SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, pLocalStatusLabel, ShowLocalOnlyBadge, ShowAuthorRow);
 					RenderAssetsCardShell(Shell);
 					const bool CombinedVisible = CombinedVisibleAdmission.IsCombinedVisible((int)ListIndex);
 					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
@@ -8008,20 +8424,28 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 					WorkshopCardPreviewDrawMs += CardPreviewDrawTimer.ElapsedMs();
 
+					const bool HasPreviewButton = CanOpenPreviewOverlay && PreviewReady && PreviewState.m_Texture.IsValid() && !IsEntityBgDirectory && !IsEntityBgDefault;
+					const bool CardHovered = AssetsCardHovered(pItem, HasPreviewButton ? &s_vWorkshopLocalPreviewButtons[LocalIndex] : nullptr, HasDeleteButton ? &s_vWorkshopLocalDeleteButtons[LocalIndex] : nullptr);
+					const SAssetsCardActionLayout ActionLayout = LayoutAssetsCardActions(CardState, Shell.m_TextureRect, CardHovered, HasPreviewButton, HasDeleteButton);
 					if(HasDeleteButton)
 					{
 						if(s_aWorkshopPendingDeleteName[0] != '\0' && str_comp(pItem->m_aName, s_aWorkshopPendingDeleteName) == 0)
 						{
-							s_WorkshopDeleteConfirmAnchor = Shell.m_ActionButtonRect;
+							s_WorkshopDeleteConfirmAnchor = ActionLayout.m_PrimaryAnchorRect;
 							s_WorkshopDeleteAnchorVisible = true;
 						}
-						GameClient()->m_Tooltips.DoToolTip(&s_vWorkshopLocalDeleteButtons[LocalIndex], &Shell.m_ActionButtonRect, Localize("Delete"));
-						if(Ui()->DoButton_QmIcon(&s_vWorkshopLocalDeleteButtons[LocalIndex], EQmIcon::TRASH, FONT_ICON_TRASH, 0, &Shell.m_ActionButtonRect, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, true))
+						if(DrawAssetsCardHoverAction(&s_vWorkshopLocalDeleteButtons[LocalIndex], ActionLayout.m_PrimaryRect, ActionLayout.m_PrimaryPresence, EQmIcon::TRASH, FONT_ICON_TRASH, Localize("Delete"), true))
 						{
 							DeleteLocalRequested = true;
 							str_copy(aDeleteLocalName, pItem->m_aName, sizeof(aDeleteLocalName));
-							s_WorkshopDeleteConfirmAnchor = Shell.m_ActionButtonRect;
+							s_WorkshopDeleteConfirmAnchor = ActionLayout.m_PrimaryAnchorRect;
 						}
+					}
+					if(HasPreviewButton && DrawAssetsCardHoverAction(&s_vWorkshopLocalPreviewButtons[LocalIndex], ActionLayout.m_PreviewRect, ActionLayout.m_PreviewPresence, EQmIcon::SEARCH, AssetCardPreviewFallbackIcon, Localize("Preview"), true))
+					{
+						const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(true, PreviewState.m_EntityBgMapPreview);
+						OpenAssetsPreviewOverlay(ActionLayout.m_PreviewAnchorRect, PreviewState.m_Texture, PreviewContentWidth, PreviewContentHeight,
+							AssetCardDisplayName(pItem), pItem->m_aAuthor[0] != '\0' ? pItem->m_aAuthor : "--", pLocalStatusLabel, PreviewState.m_DrawEntityTileArtifact);
 					}
 				}
 				else
@@ -8053,7 +8477,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const bool Downloading = Asset.m_pDownloadTask && !Asset.m_pDownloadTask->Done();
 					const bool ShowAuthorRow = AssetsCardShellShowsAuthorRow(s_CurCustomTab, true, false);
 					const char *pWorkshopStatusLabel = Localize(Asset.m_Installed ? "Downloaded" : "Network");
-					const SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, true, pWorkshopStatusLabel, false, ShowAuthorRow);
+					SSettingsAssetsCardShell Shell = LayoutAssetsCardShell(CardRect, pWorkshopStatusLabel, false, ShowAuthorRow);
 					RenderAssetsCardShell(Shell);
 					const SSettingsAssetsCardCacheKey CardCacheKey = BuildAssetsCardCacheKey(CardKey.c_str(), s_CurCustomTab, Graphics()->ScreenHiDPIScale());
 					const SResourcePreviewKey PreviewKey = BuildAssetsResourcePreviewKey(Asset.m_Id.empty() ? Asset.m_Name.c_str() : Asset.m_Id.c_str(), s_CurCustomTab, true, Graphics()->ScreenHiDPIScale(), WorkshopCardWidth);
@@ -8062,7 +8486,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					// 文字在「就绪」后淡入：fallback/streamed 两条路径共用同一透明度，避免
 					// 水合逐帧到达时整块跳出、路径切换时闪烁（见 ResolveAssetsCardTextFadeScale）。
 					SAssetsCardVisualState &CardState = GetAssetsCardVisualState(s_CurCustomTab, CardKey.c_str());
-					const bool PendingPromotion = CardState.m_PendingLocalPromotion;
+					const bool PendingPromotion = CardState.m_PendingLocalPromotion && Asset.m_Installed;
 					std::optional<CUiScopedControlAlphaScale> TextFadeScope;
 					const bool CardTextWillRender = pMetadata != nullptr || AssetsRenderCardMetadataFallback;
 					const float TextFadeScale = ResolveAssetsCardTextFadeScale(CardKey.c_str(), CardTextWillRender);
@@ -8094,7 +8518,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						if(pPipelineState != nullptr && pPipelineState->m_Texture.IsValid())
 							PreviewState.m_Texture = pPipelineState->m_Texture;
 					}
-					PreviewState.m_DrawEntityTileArtifact = s_CurCustomTab == ASSETS_TAB_ENTITIES && gs_SettingsAssetsEntityGamePreview && Asset.m_ThumbTexture.IsValid();
 					PreviewState.m_Loading = !Asset.m_ThumbTexture.IsValid();
 					const ESettingsResourcePreviewDrawResult PipelineDrawResult = SettingsResourcePreviewDrawResult(ResourcePreviewState);
 					const bool PreviewReady = PipelineDrawResult == ESettingsResourcePreviewDrawResult::READY_TEXTURE || PreviewState.m_Texture.IsValid();
@@ -8107,24 +8530,34 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					{
 						CountResourcePreviewPlaceholder();
 					}
+					PreviewState.m_DrawEntityTileArtifact = s_CurCustomTab == ASSETS_TAB_ENTITIES && gs_SettingsAssetsEntityGamePreview && PreviewState.m_Texture.IsValid();
 					RenderAssetsCardPreview(Shell, PreviewState, true, CardHydrationScheduler.CanRenderPreview(CombinedVisible, PreviewReady), CardKey.c_str());
 					WorkshopCardPreviewDrawMs += CardPreviewDrawTimer.ElapsedMs();
 
+					const bool HasPreviewButton = CanOpenPreviewOverlay && PreviewReady && PreviewState.m_Texture.IsValid();
+					const bool CardHovered = AssetsCardHovered(&Asset, HasPreviewButton ? &vWorkshopPreviewButtons[AssetIndex] : nullptr, &vWorkshopActionButtons[AssetIndex]);
+					const SAssetsCardActionLayout ActionLayout = LayoutAssetsCardActions(CardState, Shell.m_TextureRect, CardHovered, HasPreviewButton, true);
+					if(HasPreviewButton && DrawAssetsCardHoverAction(&vWorkshopPreviewButtons[AssetIndex], ActionLayout.m_PreviewRect, ActionLayout.m_PreviewPresence, EQmIcon::SEARCH, AssetCardPreviewFallbackIcon, Localize("Preview"), true))
+					{
+						const auto [PreviewContentWidth, PreviewContentHeight] = ComputeAssetPreviewContentSize(true, PreviewState.m_EntityBgMapPreview);
+						OpenAssetsPreviewOverlay(ActionLayout.m_PreviewAnchorRect, PreviewState.m_Texture, PreviewContentWidth, PreviewContentHeight,
+							Asset.m_Name.c_str(), Asset.m_Author.empty() ? "--" : Asset.m_Author.c_str(), pWorkshopStatusLabel, PreviewState.m_DrawEntityTileArtifact);
+					}
 					if(s_PendingDownloadAssetIndex == AssetIndex)
 					{
-						s_WorkshopDownloadConfirmAnchor = Shell.m_ActionButtonRect;
+						s_WorkshopDownloadConfirmAnchor = ActionLayout.m_PrimaryAnchorRect;
 						s_WorkshopDownloadAnchorVisible = true;
 					}
 
 					const EQmIcon ActionIconEnum = Downloading ? EQmIcon::ARROW_ROTATE_RIGHT : EQmIcon::DOWNLOAD_SIMPLE;
 					const char *pActionIcon = Downloading ? FONT_ICON_ARROW_ROTATE_RIGHT : FONT_ICON_DOWNLOAD_SIMPLE;
-					GameClient()->m_Tooltips.DoToolTip(&vWorkshopActionButtons[AssetIndex], &Shell.m_ActionButtonRect, Downloading ? Localize("Downloading…") : Localize("Download"));
-					if(Ui()->DoButton_QmIcon(&vWorkshopActionButtons[AssetIndex], ActionIconEnum, pActionIcon, 0, &Shell.m_ActionButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !Downloading && !PendingPromotion, std::nullopt, true))
+					if(DrawAssetsCardHoverAction(&vWorkshopActionButtons[AssetIndex], ActionLayout.m_PrimaryRect, ActionLayout.m_PrimaryPresence, ActionIconEnum, pActionIcon,
+						   Downloading ? Localize("Downloading…") : Localize("Download"), !Downloading && !Asset.m_Installed && !PendingPromotion))
 					{
 						DownloadRequested = true;
 						RequestedDownloadAssetIndex = AssetIndex;
 						// 确认气泡贴在下载按钮下方，归属感来自锚点而不是屏幕中央。
-						s_WorkshopDownloadConfirmAnchor = Shell.m_ActionButtonRect;
+						s_WorkshopDownloadConfirmAnchor = ActionLayout.m_PrimaryAnchorRect;
 						WorkshopActionTriggered = true;
 					}
 				}
@@ -8231,18 +8664,29 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 			if(s_WorkshopDeleteConfirmPopup.m_Confirmed)
 			{
-				const SWorkshopHudAsset *pWorkshopAsset = FindWorkshopAssetByLocalName(&WorkshopState, s_aWorkshopPendingDeleteName);
+				SWorkshopHudAsset *pWorkshopAsset = FindWorkshopAssetByLocalName(&WorkshopState, s_aWorkshopPendingDeleteName);
 				if(DeleteLocalAssetByTab(Storage(), s_CurCustomTab, s_aWorkshopPendingDeleteName, pWorkshopAsset != nullptr ? pWorkshopAsset->m_InstallPath.c_str() : nullptr))
 				{
 					InvalidateAssetsResourcePreviewScope(s_CurCustomTab, Graphics(), false, s_aWorkshopPendingDeleteName, false);
 					CancelLocalAssetPreview(s_CurCustomTab, s_aWorkshopPendingDeleteName);
 					// 删除后旧本地卡片立即退出，同身份商店卡片（m_Installed=false 后由
 					// 商店区接替）从旧槽位滑回去；图文出场时间戳不重置，不再闪字。
-					const std::string DeletedCardKey = BuildLocalAssetCardKey(s_CurCustomTab, s_aWorkshopPendingDeleteName);
-					SAssetsCardVisualState &DeletedState = GetAssetsCardVisualState(s_CurCustomTab, DeletedCardKey.c_str());
-					DeletedState.m_PendingLocalRemoval = true;
-					DeletedState.m_PendingLocalPromotion = false;
-					DeletedState.m_PendingLocalName = s_aWorkshopPendingDeleteName;
+					// 两种身份都清掉挂起晋升，否则商店卡片会卡在「已下载」且下载按钮禁用。
+					auto MarkDeletedCardState = [&](const std::string &CardKey) {
+						SAssetsCardVisualState &DeletedState = GetAssetsCardVisualState(s_CurCustomTab, CardKey.c_str());
+						DeletedState.m_PendingLocalRemoval = true;
+						DeletedState.m_PendingLocalPromotion = false;
+						DeletedState.m_PendingLocalName = s_aWorkshopPendingDeleteName;
+					};
+					MarkDeletedCardState(BuildLocalAssetCardKey(s_CurCustomTab, s_aWorkshopPendingDeleteName));
+					MarkDeletedCardState(std::string("l:") + s_aWorkshopPendingDeleteName);
+					if(pWorkshopAsset != nullptr)
+					{
+						MarkDeletedCardState(BuildWorkshopAssetCardKey(*pWorkshopAsset));
+						pWorkshopAsset->m_Installed = false;
+						pWorkshopAsset->m_DownloadFailed = false;
+						pWorkshopAsset->m_pDownloadTask.reset();
+					}
 					char aToastText[IO_MAX_PATH_LENGTH + 64];
 					str_format(aToastText, sizeof(aToastText), Localize("Deleted \"%s\""), s_aWorkshopPendingDeleteName);
 					qm_ui::Toast(EQmToastKind::SUCCESS, aToastText);
@@ -8253,6 +8697,8 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						if(str_comp(Asset.m_LocalName.c_str(), s_aWorkshopPendingDeleteName) == 0)
 						{
 							Asset.m_Installed = false;
+							Asset.m_DownloadFailed = false;
+							Asset.m_pDownloadTask.reset();
 							break;
 						}
 					}
@@ -8341,41 +8787,74 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 	}
 
-	// Quick search - 底部按钮栏布局
+	// Quick search + 排序控件 - 底部按钮栏布局
 	CUIRect Footer;
 	MainView.HSplitBottom(FooterHeight, &MainView, &Footer);
 	CUIRect AssetsEditorButton, AssetsDirButton, EntityPreviewButton, ShowWorkshopAssetsButton, WorkshopSyncButton;
 	CUIRect ToolbarArea;
-	if(ToolbarUsesOwnRows)
+	CUIRect SearchFieldRect, SortFieldRect, SortDirectionRect;
 	{
-		Footer.HSplitTop(ms_ButtonHeight, &QuickSearch, &Footer);
-		Footer.HSplitTop(ToolbarRowGap, nullptr, &ToolbarArea);
+		CUIRect LeftCluster;
+		Footer.VSplitLeft(LeftFooterClusterWidth, &LeftCluster, &ToolbarArea);
+		LeftCluster.VSplitLeft(ResolvedSearchWidth, &SearchFieldRect, &LeftCluster);
+		LeftCluster.VSplitLeft(AssetsSortGap, nullptr, &LeftCluster);
+		LeftCluster.VSplitLeft(AssetsSortFieldWidth, &SortFieldRect, &LeftCluster);
+		LeftCluster.VSplitLeft(AssetsSortGap, nullptr, &LeftCluster);
+		LeftCluster.VSplitLeft(AssetsSortDirectionWidth, &SortDirectionRect, &LeftCluster);
 	}
-	else
-	{
-		QuickSearch = Footer;
-		QuickSearch.VSplitLeft(AssetsSearchWidth, &QuickSearch, &ToolbarArea);
-	}
-	QuickSearch.HSplitTop(5.0f, nullptr, &QuickSearch);
+	auto InsetFooterControl = [&](CUIRect &Rect) {
+		if(Rect.h > FooterControlInsetY)
+		{
+			Rect.y += FooterControlInsetY;
+			Rect.h -= FooterControlInsetY;
+		}
+	};
+	InsetFooterControl(SearchFieldRect);
+	InsetFooterControl(SortFieldRect);
+	InsetFooterControl(SortDirectionRect);
 	ui_widget::SInputFieldOptions AssetsSearchOptions;
 	AssetsSearchOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
 	AssetsSearchOptions.m_Clearable = true;
 	AssetsSearchOptions.m_SearchHotkeyEnabled = !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
 	AssetsSearchOptions.m_FontSize = ContentMetrics.m_BodySize;
-	if(ui_widget::InputField(AssetsSearchCtx, &s_aFilterInputs[s_CurCustomTab], QuickSearch, AssetsSearchOptions).m_Changed)
+	if(ui_widget::InputField(AssetsSearchCtx, &s_aFilterInputs[s_CurCustomTab], SearchFieldRect, AssetsSearchOptions).m_Changed)
 	{
 		gs_aInitCustomList[s_CurCustomTab] = true;
 	}
 
-	float ToolbarX = ToolbarUsesOwnRows ? ToolbarArea.x : ToolbarArea.x + std::max(0.0f, ToolbarArea.w - ToolbarWidth);
+	static CUi::SDropDownState s_AssetsSortDropDownState;
+	CUi::SDropDownProperties SortProps;
+	SortProps.m_FontSize = ContentMetrics.m_BodySize;
+	const int NewSortField = DoSettingsDropDown(&SortFieldRect, (int)s_AssetsSortState.m_Field, apSortFieldLabels, 2, s_AssetsSortDropDownState, SortProps);
+	bool SortChanged = false;
+	if(NewSortField != (int)s_AssetsSortState.m_Field)
+	{
+		s_AssetsSortState.m_Field = (EAssetsLibrarySortField)NewSortField;
+		SortChanged = true;
+	}
+	GameClient()->m_Tooltips.DoToolTip(&s_AssetsSortDropDownState.m_ButtonContainer, &SortFieldRect, Localize("Sort"));
+	static CButtonContainer s_AssetsSortDirectionId;
+	const bool SortAscending = s_AssetsSortState.m_Ascending;
+	const EQmIcon SortIcon = SortAscending ? EQmIcon::SORT_UP : EQmIcon::SORT_DOWN;
+	const char *pSortFallbackIcon = SortAscending ? FONT_ICON_SORT_UP : FONT_ICON_SORT_DOWN;
+	if(DoButton_Menu_QmIcon(&s_AssetsSortDirectionId, SortIcon, pSortFallbackIcon, 0, &SortDirectionRect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::BASE))
+	{
+		s_AssetsSortState.m_Ascending = !s_AssetsSortState.m_Ascending;
+		SortChanged = true;
+	}
+	GameClient()->m_Tooltips.DoToolTip(&s_AssetsSortDirectionId, &SortDirectionRect, SortAscending ? Localize("Ascending") : Localize("Descending"));
+	if(SortChanged)
+	{
+		gs_aInitCustomList[s_CurCustomTab] = true;
+		s_AssetsResetListScrollOnTabSwitch = true;
+		s_LocalCardReflow.Reset();
+		s_CombinedCardReflow.Reset();
+	}
+
+	float ToolbarX = ToolbarArea.x + std::max(0.0f, ToolbarArea.w - ToolbarWidth);
 	float ToolbarY = ToolbarArea.y;
 	const float ToolbarRowStartX = ToolbarX;
 	auto PlaceToolbarButton = [&](CUIRect &ButtonRect, float ButtonWidth) {
-		if(ToolbarUsesOwnRows && ToolbarX > ToolbarRowStartX && ToolbarX + ToolbarGap + ButtonWidth > ToolbarArea.x + ToolbarArea.w)
-		{
-			ToolbarX = ToolbarRowStartX;
-			ToolbarY += ms_ButtonHeight + ToolbarRowGap;
-		}
 		if(ToolbarX > ToolbarRowStartX)
 			ToolbarX += ToolbarGap;
 		ButtonRect = {ToolbarX, ToolbarY + 5.0f, ButtonWidth, std::max(0.0f, ms_ButtonHeight - 5.0f)};
@@ -8474,7 +8953,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
 	static CButtonContainer s_AssetsReloadBtnId;
-	if(DoButton_Menu_QmIcon(&s_AssetsReloadBtnId, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &ReloadButton) || Input()->KeyPress(KEY_F5) || (Input()->KeyPress(KEY_R) && Input()->ModifierIsPressed()))
+	if(DoButton_Menu_QmIcon(&s_AssetsReloadBtnId, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &ReloadButton) || (!s_AssetsPreviewOverlay.m_Open && (Input()->KeyPress(KEY_F5) || (Input()->KeyPress(KEY_R) && Input()->ModifierIsPressed()))))
 	{
 		FlushPersistedLocalAssetAuthorsIfDirty(Storage(), s_CurCustomTab);
 		// 刷新只重新扫描和同步，保留当前卡片、预览贴图和滚动几何；
@@ -8491,6 +8970,22 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	}
 	TextRender()->SetRenderFlags(0);
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+
+	if(s_AssetsPreviewOverlay.m_Open)
+	{
+		SPopupMenuProperties Props;
+		Props.m_CenterInViewport = true;
+		Props.m_BlockUnderlyingPointerInput = true;
+		Props.m_BlockUnderlyingScroll = true;
+		Props.m_AutoReposition = false;
+		Props.m_Animate = false;
+		Props.m_ContentInset = 0.0f;
+		Props.m_TransparentShell = true;
+		s_AssetsPreviewOverlay.m_pUi = Ui();
+		const CUIRect ScreenRect = *Ui()->Screen();
+		Ui()->DoPopupMenu(&s_AssetsPreviewOverlayPopupId, ScreenRect.x, ScreenRect.y, ScreenRect.w, ScreenRect.h, &s_AssetsPreviewOverlay, RenderAssetsPreviewOverlayPopup, Props);
+		s_AssetsPreviewOverlay.m_PopupSubmitted = true;
+	}
 
 	if(s_AssetsTabSwitchFirstFrame > 0)
 		--s_AssetsTabSwitchFirstFrame;
