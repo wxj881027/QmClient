@@ -67,6 +67,60 @@ inline int QmEntityWallCategory(int Type)
 	return Type == QM_ENTITY_GRID_WALL_NOHOOK ? 1 : 0;
 }
 
+struct SQmGoresEntityPaint
+{
+	unsigned m_Fill;
+	unsigned m_Outline;
+	float m_Opacity = 1.0f;
+
+	ColorRGBA Fill(float Alpha) const { return ColorRGBA(m_Fill).WithAlpha(Alpha * m_Opacity); }
+};
+
+// 只改变连续区域。起终点、传送和其他标记继续使用各自的绘制规则。
+struct SQmGoresEntityPalette
+{
+	SQmGoresEntityPaint m_aBlocks[CQmEntityOverlayBuildPlan::DEEP_UNFREEZE + 1];
+	SQmGoresEntityPaint m_aWalls[2];
+	bool m_SoftEdges;
+};
+
+inline const SQmGoresEntityPalette *QmGoresEntityPalette(int Style)
+{
+	// 冻结区最暗，禁钩墙次之，可钩墙最亮。两套在低饱和度下也保持这个顺序。
+	static constexpr SQmGoresEntityPalette s_Solid = {
+		{
+			{0xA64348, 0xFF9491, 0.86f}, // 死亡
+			{0x101419, 0x83949F, 0.97f}, // 冻结
+			{0xD48945, 0xFFCA89, 0.72f}, // 解冻
+			{0x322E51, 0xAB9CD9, 0.94f}, // 深冻
+			{0xDFB851, 0xFFE6A1, 0.78f}, // 深解冻
+		},
+		{{0x9AA4AC, 0xD7E0E5}, {0x865747, 0xE6A580}},
+		false};
+	static constexpr SQmGoresEntityPalette s_Enamel = {
+		{
+			{0xAC5554, 0xFFABA2, 0.86f},
+			{0x191D26, 0x798CA0, 0.94f},
+			{0xCC9271, 0xFFD2AD, 0.72f},
+			{0x3D3655, 0xB9A5D9, 0.92f},
+			{0xD3AC54, 0xFFE7A8, 0.78f},
+		},
+		{{0xC4AD89, 0xF5DFB5}, {0x536A82, 0xA1BED3}},
+		true};
+	switch(Style)
+	{
+	case QM_ENTITY_STYLE_SOLID: return &s_Solid;
+	case QM_ENTITY_STYLE_ENAMEL: return &s_Enamel;
+	default: return nullptr;
+	}
+}
+
+// 缩小时细线尽量留出一个像素，最多向内占用 2.5 个世界单位，不挤占通道。
+inline float QmGoresEntityEdgeWidth(float Width, float PixelScale)
+{
+	return std::max(Width, 1.0f / std::max(PixelScale, 0.4f));
+}
+
 inline bool QmEntityIsWallTile(int Index)
 {
 	return Index == TILE_SOLID || Index == TILE_NOHOOK;

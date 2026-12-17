@@ -49,8 +49,8 @@ namespace
 		{Localizable("Entity render style"), nullptr, "实体渲染样式"},
 		{Localizable("Follow entity skin"), nullptr, "跟随实体皮肤"},
 		{Localizable("Procedural fill"), nullptr, "程序化填充"},
-		{"A - Solid", nullptr, "现行纯色"},
-		{"B - Enamel", nullptr, "Enamel 重绘"},
+		{"A - Solid", nullptr, "现行纯色 Gores 实体层 Gores Solid 直角 灰墙"},
+		{"B - Enamel", nullptr, "Enamel 重绘 Gores Enamel 沙色墙 禁钩墙"},
 		{Localizable("Entity motion"), nullptr, "实体动效"},
 		{Localizable("Off"), nullptr, "关闭"},
 		{Localizable("Standard"), nullptr, "标准"},
@@ -98,7 +98,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_entity_preview[] = {
-		{Localizable("Entity layer preview"), nullptr, "实体层预览 墙体 冻结 水 解冻 死亡 传送"},
+		{Localizable("Entity layer preview"), nullptr, "实体层预览 墙体 冻结 水 解冻 死亡 传送 Gores 预览"},
 		{Localizable("Background color"), "qm_entity_preview_background_color", "预览背景颜色"},
 		{nullptr, "qm_entity_preview_background_color", nullptr},
 	};

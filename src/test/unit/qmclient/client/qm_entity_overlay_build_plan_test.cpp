@@ -163,6 +163,49 @@ TEST(QmEntityOverlayBuildPlan, StartAndFinishUseTheirOwnProceduralCategories)
 	EXPECT_NEAR(Start.a, 0.20f, 0.0001f);
 }
 
+TEST(QmGoresEntities, OnlyExistingProceduralStylesHaveAPalette)
+{
+	EXPECT_EQ(QmGoresEntityPalette(QM_ENTITY_STYLE_SKIN), nullptr);
+	EXPECT_EQ(QmGoresEntityPalette(-1), nullptr);
+	EXPECT_EQ(QmGoresEntityPalette(3), nullptr);
+	const auto *pSolid = QmGoresEntityPalette(QM_ENTITY_STYLE_SOLID);
+	const auto *pEnamel = QmGoresEntityPalette(QM_ENTITY_STYLE_ENAMEL);
+	ASSERT_NE(pSolid, nullptr);
+	ASSERT_NE(pEnamel, nullptr);
+	EXPECT_FALSE(pSolid->m_SoftEdges);
+	EXPECT_TRUE(pEnamel->m_SoftEdges);
+	EXPECT_LT(pSolid->m_aWalls[0].Fill(1.0f).r, pSolid->m_aWalls[0].Fill(1.0f).b);
+	EXPECT_GT(pEnamel->m_aWalls[0].Fill(1.0f).r, pEnamel->m_aWalls[0].Fill(1.0f).b);
+}
+
+TEST(QmGoresEntities, WallAndFreezeBrightnessStayDistinctOnLightAndDarkBackgrounds)
+{
+	for(int Style : {QM_ENTITY_STYLE_SOLID, QM_ENTITY_STYLE_ENAMEL})
+	{
+		const auto *pPalette = QmGoresEntityPalette(Style);
+		ASSERT_NE(pPalette, nullptr);
+		for(float Background : {0.0f, 0.5f, 1.0f})
+		{
+			const auto Luma = [Background](ColorRGBA Color) {
+				return (0.2126f * Color.r + 0.7152f * Color.g + 0.0722f * Color.b) * Color.a + Background * (1.0f - Color.a);
+			};
+			const float Water = Luma(pPalette->m_aBlocks[CPlan::FREEZE].Fill(1.0f));
+			const float NoHook = Luma(pPalette->m_aWalls[1].Fill(1.0f));
+			const float Hook = Luma(pPalette->m_aWalls[0].Fill(1.0f));
+			EXPECT_GT(NoHook - Water, 0.2f);
+			EXPECT_GT(Hook - NoHook, 0.2f);
+		}
+	}
+}
+
+TEST(QmGoresEntities, ZoomCompensationOnlyWidensSubpixelEdgesAndIsBounded)
+{
+	EXPECT_FLOAT_EQ(QmGoresEntityEdgeWidth(1.0f, 1.5f), 1.0f);
+	EXPECT_FLOAT_EQ(QmGoresEntityEdgeWidth(1.0f, 0.5f), 2.0f);
+	EXPECT_FLOAT_EQ(QmGoresEntityEdgeWidth(1.0f, 0.05f), 2.5f);
+	EXPECT_FLOAT_EQ(QmGoresEntityEdgeWidth(4.0f, 0.05f), 4.0f);
+}
+
 TEST(QmEntityProcedural, SolidStartAndFinishMosaicsUseTwoByTwoReferenceContrast)
 {
 	const ColorRGBA Base(0.4f, 0.6f, 0.8f, 0.5f);

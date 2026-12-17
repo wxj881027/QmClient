@@ -54,6 +54,21 @@ CCamera *CMapLayers::GetCurCamera()
 	return &GameClient()->m_Camera;
 }
 
+bool CMapLayers::IsGoresEntityServer() const
+{
+	// 只认当前对局的服务器类型，手动开启 Gores 工具不改变其他地图的显示。
+	return m_OnlineOnly && !m_PreviewOnly && (m_Type == RENDERTYPE_BACKGROUND || m_Type == RENDERTYPE_FOREGROUND) &&
+	       InterfacesInitialized() && Client() && Client()->State() == IClient::STATE_ONLINE && GameClient()->TClientComponent().IsGoresGameMode();
+}
+
+void CMapLayers::UpdateEntityOverlay(int Overlay)
+{
+	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : Overlay;
+	const auto *pPalette = QmGoresEntityPalette(g_Config.m_QmEntityRenderStyle);
+	m_Params.m_pGoresPalette = pPalette && m_Params.m_EntityOverlayVal > 0 && IsGoresEntityServer() ? pPalette : nullptr;
+	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
+}
+
 void CMapLayers::OnMapLoad()
 {
 	m_LoadLayerCpuMs = 0.0;
@@ -100,8 +115,7 @@ void CMapLayers::OnRender()
 		return;
 
 	// dynamic parameters for ingame rendering
-	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
-	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
+	UpdateEntityOverlay(m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
 	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : GetCurCamera()->m_Center;
 	m_Params.m_Center = GetCurCamera()->m_Center;
 	m_Params.m_Zoom = GetCurCamera()->m_Zoom;
@@ -198,8 +212,7 @@ void CMapLayers::RenderWithCamera(const vec2 &Center, float Zoom, std::optional<
 	const int PreviousType = m_Params.m_RenderType;
 	m_Params.m_RenderType = RenderType.value_or(m_Type);
 	const int OverlayVal = m_EntityOverlayValOverride >= 0 ? m_EntityOverlayValOverride : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
-	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : OverlayVal;
-	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
+	UpdateEntityOverlay(OverlayVal);
 	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : Center;
 	m_Params.m_Center = Center;
 	m_Params.m_Zoom = Zoom;
