@@ -1,5 +1,7 @@
 #include <engine/client/texture_slot_pool.h>
 
+#include <game/client/render.h>
+
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
 
@@ -10,6 +12,64 @@ namespace
 	public:
 		using IGraphics::CreateTextureHandle;
 	};
+
+	class CTrackedGraphics : public CHandleFactory
+	{
+	public:
+		CTextureSlotPool<> m_Pool;
+		uint64_t TextureInvalidationRevision() const override { return m_Pool.InvalidationRevision(); }
+		bool IsTextureHandleAllocated(CTextureHandle Handle) const override
+		{
+			return m_Pool.IsAllocated(Handle.Id(), Handle.Generation());
+		}
+	};
+}
+
+TEST(TextureHandleLifetime, TeeValidationRechecksReleasedAndReusedHandlesAndDeviceReset)
+{
+	CTrackedGraphics Graphics;
+	CTeeTextureValidation Validation;
+	ASSERT_TRUE(Graphics.m_Pool.Reset(2));
+	ASSERT_EQ(Graphics.m_Pool.Allocate(), 0);
+	const int Id = Graphics.m_Pool.Allocate();
+	ASSERT_EQ(Id, 1);
+	const auto Body = Graphics.CreateTextureHandle(Id, Graphics.m_Pool.Generation(Id));
+	ASSERT_TRUE(Validation.BeginCheck(&Graphics));
+	ASSERT_TRUE(Graphics.IsTextureHandleAllocated(Body));
+	EXPECT_FALSE(Validation.BeginCheck(&Graphics));
+
+	Graphics.m_Pool.Release(Id, Body.Generation());
+	ASSERT_EQ(Graphics.m_Pool.Allocate(), Id);
+	EXPECT_TRUE(Validation.BeginCheck(&Graphics));
+	EXPECT_FALSE(Graphics.IsTextureHandleAllocated(Body));
+	EXPECT_FALSE(Validation.BeginCheck(&Graphics));
+	ASSERT_TRUE(Graphics.m_Pool.Reset(0));
+	EXPECT_TRUE(Validation.BeginCheck(&Graphics));
+}
+
+TEST(TextureHandleLifetime, TeeReplacementDuringRepairSchedulesAnotherCheckWithoutARelease)
+{
+	CTrackedGraphics Graphics;
+	CTeeTextureValidation Validation;
+	ASSERT_TRUE(Validation.BeginCheck(&Graphics));
+	Validation.Invalidate();
+	Validation.Invalidate();
+	EXPECT_TRUE(Validation.BeginCheck(&Graphics));
+	EXPECT_FALSE(Validation.BeginCheck(&Graphics));
+}
+
+TEST(TextureHandleLifetime, TeeValidationDoesNotShareResultsAcrossDevicesOrUntrackedBackends)
+{
+	CTrackedGraphics First, Second;
+	CHandleFactory Untracked;
+	CTeeTextureValidation Validation;
+	ASSERT_TRUE(Validation.BeginCheck(&First));
+	EXPECT_TRUE(Validation.BeginCheck(&Second));
+	EXPECT_FALSE(Validation.BeginCheck(&Second));
+	EXPECT_TRUE(Validation.BeginCheck(&Untracked));
+	EXPECT_TRUE(Validation.BeginCheck(&Untracked));
+	EXPECT_TRUE(Validation.BeginCheck(nullptr));
+	EXPECT_TRUE(Validation.BeginCheck(&Second));
 }
 
 TEST(TextureHandleLifetime, ActualHandleKeepsFullGenerationAcrossTheOldReuseCycle)

@@ -575,6 +575,26 @@ inline SSkinChangeTransitionBlend ComputeSkinChangeTransitionBlend(float Progres
 	return ComputeSkinChangeTransitionBlend(Progress, SKIN_CHANGE_TRANSITION_GHOST_POP);
 }
 
+class CTeeTextureValidation
+{
+	const IGraphics *m_pGraphics = nullptr;
+	uint64_t m_Revision = 0;
+
+public:
+	void Invalidate() { m_Revision = 0; }
+
+	bool BeginCheck(const IGraphics *pGraphics)
+	{
+		const uint64_t Revision = pGraphics ? pGraphics->TextureInvalidationRevision() : 0;
+		if(Revision != 0 && m_pGraphics == pGraphics && m_Revision == Revision)
+			return false;
+		// 扫描前记下版本，修复期间替换的渲染信息仍需在下次更新时复查。
+		m_pGraphics = pGraphics;
+		m_Revision = Revision;
+		return true;
+	}
+};
+
 class CManagedTeeRenderInfo
 {
 	friend class CGameClient;

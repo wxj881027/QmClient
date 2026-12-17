@@ -1505,6 +1505,7 @@ private:
 	int m_aEnableSpectatorCount[NUM_DUMMIES]; // current setting as sent to the server, -1 if not yet sent
 
 	std::vector<std::shared_ptr<CManagedTeeRenderInfo>> m_vpManagedTeeRenderInfos;
+	CTeeTextureValidation m_TeeTextureValidation;
 	void UpdateManagedTeeRenderInfos();
 	// 皮肤贴图被卸载 / 皮肤容器重建 / 图形设备重建这些路径只要漏掉一次通知，
 	// 引用旧句柄的渲染信息就会一直把 Tee 画成没有贴图的实心块且不会自行恢复。

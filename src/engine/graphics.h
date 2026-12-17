@@ -743,6 +743,8 @@ public:
 	 * 绘制前可用它判断资源是否还活着。
 	 */
 	virtual bool IsTextureHandleAllocated(CTextureHandle Handle) const = 0;
+	// 释放纹理或重建设备后改变。返回 0 表示不提供记录，调用方必须重新校验。
+	virtual uint64_t TextureInvalidationRevision() const { return 0; }
 	virtual void TextureSet(CTextureHandle Texture) = 0;
 	void TextureClear() { TextureSet(CTextureHandle()); }
 

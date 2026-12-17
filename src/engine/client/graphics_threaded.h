@@ -1568,6 +1568,7 @@ public:
 
 	bool BumpTextureHandleEpochAndResetSlots();
 	bool IsTextureHandleAllocated(IGraphics::CTextureHandle TextureId) const override;
+	uint64_t TextureInvalidationRevision() const override { return m_TextureSlots.InvalidationRevision(); }
 	void FreeTextureIndex(CTextureHandle *pIndex);
 	// 检查范围与当前领取状态；整数编号复用后不区分旧别名。
 	bool IsQuadContainerIndexValid(int ContainerIndex) const;

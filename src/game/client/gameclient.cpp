@@ -6614,8 +6614,8 @@ void CGameClient::CClientData::UpdateRenderInfo()
 	const bool MayReusePreviousRenderInfo = TargetUsesSevenSkin || !PreviousRenderInfoUsesSevenSkin;
 	// 句柄「看起来有效」不等于纹理还在：设备重建、槽位释放、皮肤贴图被卸载之后，
 	// 继续复用旧渲染信息就会把 Tee 画成没有贴图的实心白块。失效时改走下面的 default 皮肤回退。
-	const bool PreviousRenderInfoAlive = !m_RenderInfo.HasStaleTexture(m_pGameClient != nullptr ? m_pGameClient->Graphics() : nullptr);
-	if(!DescriptorRenderInfoReady && MayReusePreviousRenderInfo && PreviousRenderInfoAlive && m_RenderInfo.Valid())
+	const bool HasLiveFallback = !DescriptorRenderInfoReady && m_RenderInfo.Valid() && !m_RenderInfo.HasStaleTexture(m_pGameClient->Graphics());
+	if(MayReusePreviousRenderInfo && HasLiveFallback)
 	{
 		if(!m_RenderInfoFallbackResidencyRequested && m_RenderInfoSkinDescriptor.m_aSkinName[0] != '\0')
 		{
@@ -6638,7 +6638,7 @@ void CGameClient::CClientData::UpdateRenderInfo()
 			// 默认皮肤也不可绘制（贴图被卸载或异步任务尚未提交）。此时不能保留一份
 			// 无有效贴图的渲染信息，否则渲染层会把无效句柄当作纹理绘制成白色方块。
 			// 优先沿用上一帧可绘制且句柄仍存活的渲染信息；否则彻底清空，让渲染层跳过绘制。
-			if(PreviousRenderInfo.Valid() && PreviousRenderInfoAlive)
+			if(HasLiveFallback)
 			{
 				const CTeeRenderInfo SkinProperties = NewRenderInfo;
 				NewRenderInfo = PreviousRenderInfo;
@@ -6768,6 +6768,7 @@ void CGameClient::CClientData::UpdateRenderInfo()
 		++m_RenderInfoSkinGeneration;
 	UpdateSkinChangeTransition(NewRenderInfo, RenderSkinDescriptor);
 	m_RenderInfo = NewRenderInfo;
+	m_pGameClient->m_TeeTextureValidation.Invalidate();
 	m_RenderInfoSkinDescriptor = DescriptorRenderInfoReady ? SkinDescriptor : m_RenderInfoSkinDescriptor;
 	if(DescriptorRenderInfoReady)
 	{
@@ -8610,6 +8611,7 @@ void CGameClient::OnGraphicsResourcesReset()
 
 void CGameClient::RefreshSkin(const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo)
 {
+	m_TeeTextureValidation.Invalidate();
 	CTeeRenderInfo &TeeInfo = pManagedTeeRenderInfo->TeeRenderInfo();
 	const CSkinDescriptor &SkinDescriptor = pManagedTeeRenderInfo->SkinDescriptor();
 	pManagedTeeRenderInfo->SetDescriptorRenderInfoReady(false);
@@ -8783,9 +8785,11 @@ void CGameClient::RepairStaleTeeRenderInfos()
 {
 	// 皮肤贴图被卸载、皮肤容器重建、图形设备重建这些路径只要漏掉一次通知，
 	// 引用旧句柄的渲染信息就会一直把 Tee 画成没有贴图的实心块（表现就是纯白块，且一直不恢复）。
-	// 这里每帧校验句柄是否还活着，失效就按当前皮肤重新解析；解析不到会走既有的 default 皮肤回退。
-	// 绘制期还有一层兜底（CRenderTools 只画存活句柄），因此白块最多存在一帧。
+	// 纹理被释放、设备重建或渲染信息被替换后，重新检查托管信息和客户端副本。
+	// 绘制期仍由 CRenderTools 逐个确认句柄存活。
 	IGraphics *pGraphics = Graphics();
+	if(!m_TeeTextureValidation.BeginCheck(pGraphics))
+		return;
 	const auto RepairManagedInfo = [this, pGraphics](const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo) {
 		if(!pManagedTeeRenderInfo->TeeRenderInfo().HasStaleTexture(pGraphics))
 			return;
