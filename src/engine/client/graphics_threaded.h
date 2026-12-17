@@ -1366,6 +1366,26 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	CQmQuadRotationCache m_QuadRotationCache;
 	// QmClient：圆角每段方向按档位预计算并复用，避免每个圆角逐段重算 cos/sin。
 	CQmRoundedRectDirections m_RoundedRectDirections;
+	// 仅复用四角齐全、无投影和渐变的面板几何，不保留纹理句柄或命令缓冲地址。
+	struct SMaskKey
+	{
+		vec2 m_Position, m_Size, m_TexTL, m_TexBR;
+		float m_Inset, m_CornerAmount;
+		int m_CornerCurve;
+		uint8_t m_Alpha;
+
+		bool operator==(const SMaskKey &) const = default;
+	};
+	struct SMaskEntry
+	{
+		// 四个角各占一半采样段数的四边形，另有中心和四条边。
+		static constexpr size_t NUM_VERTICES = (CQmRoundedRectDirections::MAX_SEGMENTS * 2 + 5) * 4;
+		using TVertices = std::array<CCommandBuffer::SVertex, NUM_VERTICES>;
+		SMaskKey m_Key{};
+		std::unique_ptr<TVertices> m_pVertices;
+	};
+	std::array<SMaskEntry, 16> m_aRenderTargetMasks;
+	size_t m_NextRenderTargetMask = 0;
 	EDrawing m_Drawing;
 	bool m_DoScreenshot;
 	// 等待窗口获得输入焦点的帧数。超时后放弃并报错，避免请求永远挂着。

@@ -977,12 +977,48 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	constexpr size_t MaxVertices = std::max(RECT_CORNER_SEGMENTS / 2 * 4 + 9 * ProjectionColumns * ProjectionRows,
 					       (FeatherRows + 2) * (ProjectionColumns + 2)) *
 				       4;
+	const uint8_t Alpha = (uint8_t)(Cmd.m_Alpha * 255.0f + 0.5f);
+	const bool Projected = Params.m_TopPinch > 0.0f || std::abs(Params.m_TiltX) > 0.0001f || std::abs(Params.m_TiltY) > 0.0001f;
+	const auto Submit = [&](const CCommandBuffer::SVertex *pVertices, size_t Count) {
+		Cmd.m_PrimCount = Count / 4;
+		if(Cmd.m_PrimCount == 0)
+			return;
+		const size_t VerticesSize = Count * sizeof(CCommandBuffer::SVertex);
+		Cmd.m_pVertices = (CCommandBuffer::SVertex *)AllocCommandBufferData(VerticesSize);
+		mem_copy(Cmd.m_pVertices, pVertices, VerticesSize);
+		AddCmd(Cmd, [&] {
+			Cmd.m_pVertices = (CCommandBuffer::SVertex *)m_pCommandBuffer->AllocData(VerticesSize);
+			if(Cmd.m_pVertices == nullptr)
+				return false;
+			mem_copy(Cmd.m_pVertices, pVertices, VerticesSize);
+			return true;
+		});
+	};
+
+	const float Rounding = std::clamp(Params.m_Rounding, 0.0f, std::min(Params.m_W, Params.m_H) * 0.5f);
+	// 面板与模糊掩码共用曲线形状，按实际生成顶点的参数匹配。
+	const int CornerCurve = (int)Params.m_CornerCurve;
+	const SRoundedCornerShape CornerShape = ResolveRoundedCornerShape(Rounding, Params.m_W, Params.m_H, Params.m_CornerSmoothing, CornerCurve, Params.m_CornerSeam);
+	const float CornerAmount = CornerShape.m_Amount;
+	const float Inset = CornerShape.m_Radius;
+	const bool CacheMask = !Projected && Params.m_TopShade == 0.0f && Params.m_EdgeFeather == 0.0f && Params.m_Corners == CORNER_ALL && Rounding > 0.0f;
+	const SMaskKey Key{{Params.m_X, Params.m_Y}, {Params.m_W, Params.m_H}, {Params.m_U0, Params.m_V0}, {Params.m_U1, Params.m_V1}, Inset, CornerAmount, CornerCurve, Alpha};
+	if(CacheMask)
+	{
+		for(const auto &Entry : m_aRenderTargetMasks)
+		{
+			if(Entry.m_pVertices && Entry.m_Key == Key)
+			{
+				Submit(Entry.m_pVertices->data(), Entry.m_pVertices->size());
+				return;
+			}
+		}
+	}
+
 	CCommandBuffer::SVertex aVertices[MaxVertices];
 	size_t NumVertices = 0;
 	const float InvW = 1.0f / Params.m_W;
 	const float InvH = 1.0f / Params.m_H;
-	const uint8_t Alpha = (uint8_t)(Cmd.m_Alpha * 255.0f + 0.5f);
-	const bool Projected = Params.m_TopPinch > 0.0f || std::abs(Params.m_TiltX) > 0.0001f || std::abs(Params.m_TiltY) > 0.0001f;
 	auto AddVertices = [&](vec2 Point0, vec2 Point1, vec2 Point2, vec2 Point3, unsigned TransparentMask = 0u) {
 		dbg_assert(NumVertices + 4 <= MaxVertices, "render target vertex capacity exceeded");
 		const vec2 aPositions[] = {Point0, Point1, Point2, Point3};
@@ -1019,13 +1055,6 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			}
 	};
 
-	const float Rounding = std::clamp(Params.m_Rounding, 0.0f, std::min(Params.m_W, Params.m_H) * 0.5f);
-	// 连续曲率：圆角沿边铺开的长度随强度变长，掩码用同一个生长上限、同一套曲线采样，
-	// 否则面板换了形状、底下的模糊掩码还是圆弧，角上会露出没被模糊的硬边。
-	const int CornerCurve = (int)Params.m_CornerCurve;
-	const SRoundedCornerShape CornerShape = ResolveRoundedCornerShape(Rounding, Params.m_W, Params.m_H, Params.m_CornerSmoothing, CornerCurve, Params.m_CornerSeam);
-	const float CornerAmount = CornerShape.m_Amount;
-	const float Inset = CornerShape.m_Radius;
 	if(Params.m_EdgeFeather > 0.0f && Params.m_Corners == CORNER_ALL && Inset > 0.0f)
 	{
 		// 横向切片共用端点，边缘和内部纹理一起变形。外圈顶点插值覆盖率。
@@ -1082,8 +1111,8 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	{
 		// 角区采样点的归一化坐标（0..1），语义和原来的方向表一致：
 		// 第 0 项落在竖直边上，最后一项落在水平边上。
-		vec2 aCorner[RECT_CORNER_SEGMENTS + 3];
-		for(int i = 0; i < RECT_CORNER_SEGMENTS + 3; i++)
+		vec2 aCorner[RECT_CORNER_SEGMENTS + 1];
+		for(int i = 0; i <= RECT_CORNER_SEGMENTS; i++)
 		{
 			float DirectionX, DirectionY;
 			RoundedCornerCurveDirection(CornerCurve, CornerAmount, i, RECT_CORNER_SEGMENTS, DirectionX, DirectionY);
@@ -1164,19 +1193,19 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			AddQuad(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H));
 	}
 
-	Cmd.m_PrimCount = NumVertices / 4;
-	if(Cmd.m_PrimCount == 0)
-		return;
-	const size_t VerticesSize = NumVertices * sizeof(CCommandBuffer::SVertex);
-	Cmd.m_pVertices = (CCommandBuffer::SVertex *)AllocCommandBufferData(VerticesSize);
-	mem_copy(Cmd.m_pVertices, aVertices, VerticesSize);
-	AddCmd(Cmd, [&] {
-		Cmd.m_pVertices = (CCommandBuffer::SVertex *)m_pCommandBuffer->AllocData(VerticesSize);
-		if(Cmd.m_pVertices == nullptr)
-			return false;
-		mem_copy(Cmd.m_pVertices, aVertices, VerticesSize);
-		return true;
-	});
+	if(CacheMask && NumVertices == SMaskEntry::NUM_VERTICES)
+	{
+		auto &Entry = m_aRenderTargetMasks[m_NextRenderTargetMask];
+		if(!Entry.m_pVertices)
+			Entry.m_pVertices.reset(new(std::nothrow) SMaskEntry::TVertices);
+		if(Entry.m_pVertices)
+		{
+			Entry.m_Key = Key;
+			mem_copy(Entry.m_pVertices->data(), aVertices, NumVertices * sizeof(CCommandBuffer::SVertex));
+			m_NextRenderTargetMask = (m_NextRenderTargetMask + 1) % m_aRenderTargetMasks.size();
+		}
+	}
+	Submit(aVertices, NumVertices);
 }
 
 bool CGraphics_Threaded::CaptureBackbufferToRenderTarget(CRenderTargetHandle Target)
