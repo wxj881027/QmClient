@@ -2391,7 +2391,8 @@ void CHud::UpdateSwitchCountdownTracker()
 {
 	if(!g_Config.m_QmSwitchCountdown)
 	{
-		m_SwitchCountdownTracker.Reset();
+		if(!m_SwitchCountdownTracker.Empty())
+			m_SwitchCountdownTracker.Reset();
 		ResetSwitchCountdownRings();
 		return;
 	}
@@ -2402,12 +2403,6 @@ void CHud::UpdateSwitchCountdownTracker()
 	if(TickSpeed <= 0 || Collision() == nullptr)
 		return;
 
-	const auto ClearTrackedSwitch = [&](int Team, int SwitchNumber) {
-		m_SwitchCountdownTracker.m_aaEndTick[Team][SwitchNumber] = 0;
-		m_SwitchCountdownTracker.m_aaTouchTick[Team][SwitchNumber] = 0;
-		m_SwitchCountdownTracker.m_aaClientId[Team][SwitchNumber] = -1;
-		m_SwitchCountdownTracker.m_aaConnection[Team][SwitchNumber] = -1;
-	};
 	const auto UpdateSwitchCountdownFromClient = [&](int ClientId, int Connection, bool UsePredictedPos) {
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || Connection < 0 || Connection >= NUM_DUMMIES)
 			return;
@@ -2443,19 +2438,10 @@ void CHud::UpdateSwitchCountdownTracker()
 	if(Client()->DummyConnected())
 		UpdateSwitchCountdownFromClient(GameClient()->m_aLocalIds[1], 1, GameClient()->PredictDummy());
 
-	for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
-	{
-		for(int SwitchNumber = 1; SwitchNumber < 256; ++SwitchNumber)
-		{
-			if(m_SwitchCountdownTracker.m_aaEndTick[Team][SwitchNumber] <= 0)
-				continue;
-			const int Connection = m_SwitchCountdownTracker.m_aaConnection[Team][SwitchNumber];
-			const int ClientId = m_SwitchCountdownTracker.m_aaClientId[Team][SwitchNumber];
-			const bool ConnectionActive = Connection == 0 || (Connection == 1 && Client()->DummyConnected());
-			if(!ConnectionActive || ClientId < 0 || ClientId != GameClient()->m_aLocalIds[Connection] || m_SwitchCountdownTracker.m_aaEndTick[Team][SwitchNumber] <= Client()->GameTick(Connection))
-				ClearTrackedSwitch(Team, SwitchNumber);
-		}
-	}
+	m_SwitchCountdownTracker.RemoveExpired([&](int Connection, int ClientId, int64_t EndTick) {
+		const bool ConnectionActive = Connection == 0 || (Connection == 1 && Client()->DummyConnected());
+		return !ConnectionActive || ClientId < 0 || ClientId != GameClient()->m_aLocalIds[Connection] || EndTick <= Client()->GameTick(Connection);
+	});
 }
 
 bool CHud::HasActiveSwitchCountdown() const
@@ -2467,7 +2453,7 @@ bool CHud::HasActiveSwitchCountdown() const
 		return false;
 
 	const int Team = GameClient()->SwitchStateTeam();
-	if(Team < 0 || Team >= NUM_DDRACE_TEAMS)
+	if(!m_SwitchCountdownTracker.TracksTeam(Team))
 		return false;
 
 	const int CurTick = Client()->GameTick(g_Config.m_ClDummy);
@@ -2489,7 +2475,7 @@ bool CHud::BuildSwitchCountdownSummary(char *pBuf, const size_t BufSize) const
 		return false;
 
 	const int Team = GameClient()->SwitchStateTeam();
-	if(Team < 0 || Team >= NUM_DDRACE_TEAMS)
+	if(!m_SwitchCountdownTracker.TracksTeam(Team))
 		return false;
 
 	struct SSwitchCountdownEntry
@@ -2776,7 +2762,7 @@ void CHud::RenderFollowSwitchCountdowns()
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
 			continue;
 		const int Team = GameClient()->m_Teams.Team(ClientId);
-		if(Team < 0 || Team >= NUM_DDRACE_TEAMS)
+		if(!m_SwitchCountdownTracker.TracksTeam(Team))
 			continue;
 		const int CurTick = Client()->GameTick(Connection);
 		for(int Number = 1; Number < 256; ++Number)
@@ -3734,7 +3720,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const int SwitchNow = Client()->GameTick(g_Config.m_ClDummy);
 	if(g_Config.m_QmSwitchCountdown &&
 		QmHudSwitchCountdownShowsMediaIsland(g_Config.m_QmSwitchCountdownMode) &&
-		TickSpeed > 0 && Team >= 0 && Team < NUM_DDRACE_TEAMS)
+		TickSpeed > 0 && m_SwitchCountdownTracker.TracksTeam(Team))
 	{
 		std::array<SHudMediaIslandCountdownInput, 255> aSwitchInputs{};
 		int SwitchInputCount = 0;
@@ -4997,6 +4983,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 
 	if(EntranceContentAlpha > 0.002f)
 	{
+		// 稳定显示时复用计时、队伍与状态文字，进出场和终点卡片不占用绘制缓存。
+		const ITextRender::CScopedDrawCache IslandTextCache(*TextRender(), EntranceContentAlpha >= 0.999f && !RenderFinishActive && !GameClient()->m_HudEditor.IsActive());
 		const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
 		const bool Preview = GameClient()->m_HudEditor.IsActive();
 		const bool HasProgress = ShowMapProgress && (Preview || GameClient()->m_TClient.HasGoresMapProgress(DummyIndex));
@@ -6438,6 +6426,8 @@ void CHud::RenderMovementInformation()
 	Ui()->RenderGaussianBlur({StartX, StartY, BoxWidth, BoxHeight}, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
 	Graphics()->DrawRect(StartX, StartY, BoxWidth, BoxHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), HudEditorScope.m_Corners, ui_token::radius::BASE);
 
+	// 标签和按键状态通常会连续多帧保持不变。拖动与彩虹变色时不缓存逐帧不同的文字。
+	const ITextRender::CScopedDrawCache MovementTextCache(*TextRender(), !GameClient()->m_HudEditor.IsActive() && !(g_Config.m_ClHudRainbowColors && (ShowStats || ShowKeyStatus)));
 	const bool HasMovementContent = ShowMovementInfo && MovementBoxHeight > 0.0f;
 	if(HasMovementContent)
 	{

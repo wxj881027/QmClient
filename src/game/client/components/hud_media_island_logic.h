@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -31,6 +32,12 @@ struct SHudSwitchCountdownTracker
 	int m_aaTouchTick[NUM_DDRACE_TEAMS][256] = {};
 	int m_aaClientId[NUM_DDRACE_TEAMS][256] = {};
 	int m_aaConnection[NUM_DDRACE_TEAMS][256] = {};
+	// 只有主副角色能触发本地计时。换队后保留旧队的倒计时，直到过期或失去对应连接。
+	std::bitset<NUM_DDRACE_TEAMS> m_TrackedTeams;
+
+	bool Empty() const { return m_TrackedTeams.none(); }
+	bool TracksTeam(int Team) const { return Team >= 0 && Team < NUM_DDRACE_TEAMS && m_TrackedTeams[Team]; }
+
 	bool Track(int Team, int Number, int CurrentTick, int Delay, int TickSpeed, int ClientId, int Connection)
 	{
 		if(Team < 0 || Team >= NUM_DDRACE_TEAMS || Number <= 0 || Number >= 256 || ClientId < 0 || ClientId >= MAX_CLIENTS ||
@@ -40,11 +47,42 @@ struct SHudSwitchCountdownTracker
 		m_aaTouchTick[Team][Number] = CurrentTick;
 		m_aaClientId[Team][Number] = ClientId;
 		m_aaConnection[Team][Number] = Connection;
+		m_TrackedTeams[Team] = true;
 		return true;
+	}
+
+	template<typename TExpired>
+	void RemoveExpired(TExpired &&Expired)
+	{
+		if(Empty())
+			return;
+		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
+		{
+			if(!m_TrackedTeams[Team])
+				continue;
+			bool HasRemaining = false;
+			for(int Number = 1; Number < 256; ++Number)
+			{
+				const int64_t EndTick = m_aaEndTick[Team][Number];
+				if(EndTick <= 0)
+					continue;
+				if(!Expired(m_aaConnection[Team][Number], m_aaClientId[Team][Number], EndTick))
+				{
+					HasRemaining = true;
+					continue;
+				}
+				m_aaEndTick[Team][Number] = 0;
+				m_aaTouchTick[Team][Number] = 0;
+				m_aaClientId[Team][Number] = -1;
+				m_aaConnection[Team][Number] = -1;
+			}
+			m_TrackedTeams[Team] = HasRemaining;
+		}
 	}
 
 	void Reset()
 	{
+		m_TrackedTeams.reset();
 		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
 		{
 			for(int Number = 0; Number < 256; ++Number)
