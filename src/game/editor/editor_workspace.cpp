@@ -282,6 +282,7 @@ void CEditor::SetWorkspacePage(EPanel Page)
 	if(m_Panels.Page() != Page)
 	{
 		Ui()->ReleaseActiveTextInput(&m_Inspector.m_Search);
+		Ui()->ReleaseActiveTextInput(&m_LayerPanelState.m_Search);
 		if(Ui()->IsActiveItem(&m_Inspector.m_AtlasAnchor))
 			Ui()->SetActiveItem(nullptr);
 		m_Inspector.m_AtlasAnchor = -1;
@@ -436,8 +437,6 @@ void CEditor::RenderWorkspaceSidebar(const SLayout &Layout)
 			Label(this, Row(Tree), Localize("Moved ingame", "Editor"));
 	}
 
-	if(m_Mode != MODE_LAYERS && m_LayerPanelState.m_Search.IsActive())
-		Ui()->ReleaseActiveTextInput(&m_LayerPanelState.m_Search);
 	if(m_Mode == MODE_LAYERS)
 	{
 		if(Tree.h > 5 * ROW)
