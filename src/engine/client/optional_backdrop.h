@@ -1,6 +1,56 @@
 #ifndef ENGINE_CLIENT_OPTIONAL_BACKDROP_H
 #define ENGINE_CLIENT_OPTIONAL_BACKDROP_H
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+// 使用回贴时的纹理坐标，避免屏幕原点、奇数分辨率和降采样取整带来的偏移。
+struct SBackdropRegion
+{
+	float m_U0, m_V0, m_U1, m_V1;
+
+	struct SScissor
+	{
+		int m_X0, m_Y0, m_X1, m_Y1;
+	};
+
+	SScissor Scissor(int Width, int Height) const
+	{
+		// 最终纹理的双线性取样还会读到相邻纹素。
+		return {std::max(0, (int)std::floor(m_U0 * Width) - 1), std::max(0, (int)std::floor(m_V0 * Height) - 1),
+			std::min(Width, (int)std::ceil(m_U1 * Width) + 1), std::min(Height, (int)std::ceil(m_V1 * Height) + 1)};
+	}
+};
+
+struct SBackdropRegions
+{
+	std::array<SBackdropRegion, 3> m_aRects{};
+	int m_Count = 0;
+
+	bool Add(SBackdropRegion Rect)
+	{
+		if(!(Rect.m_U0 >= 0 && Rect.m_V0 >= 0 && Rect.m_U1 <= 1 && Rect.m_V1 <= 1 && Rect.m_U0 < Rect.m_U1 && Rect.m_V0 < Rect.m_V1))
+			return false;
+		for(int i = 0; i < m_Count;)
+		{
+			const auto &Other = m_aRects[i];
+			if(Rect.m_U1 < Other.m_U0 || Rect.m_U0 > Other.m_U1 || Rect.m_V1 < Other.m_V0 || Rect.m_V0 > Other.m_V1)
+			{
+				++i;
+				continue;
+			}
+			Rect = {std::min(Rect.m_U0, Other.m_U0), std::min(Rect.m_V0, Other.m_V0), std::max(Rect.m_U1, Other.m_U1), std::max(Rect.m_V1, Other.m_V1)};
+			m_aRects[i] = m_aRects[--m_Count];
+			i = 0;
+		}
+		if(m_Count == (int)m_aRects.size())
+			return false;
+		m_aRects[m_Count++] = Rect;
+		return true;
+	}
+};
+
 // 在世界与 HUD 交界处记录背板命令，直到提交才确定本帧是否实际取样。
 class IOptionalBackdrop
 {
@@ -9,6 +59,7 @@ public:
 	virtual void BeginBackdropCommands() = 0;
 	virtual void EndBackdropCommands() = 0;
 	virtual void UseBackdropCommands() = 0;
+	virtual void UseBackdropRegion(SBackdropRegion) { UseBackdropCommands(); }
 };
 
 #endif

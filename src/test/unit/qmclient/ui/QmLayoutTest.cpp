@@ -613,7 +613,7 @@ TEST(QmScoreboardLayout, TeamLabelsAndModeIconsFitTheCapacityBudget)
 	{
 		SCOPED_TRACE(Capacity);
 		const auto Metrics = QmScoreboardRowMetrics(388.0f, Capacity, Capacity, Capacity, false);
-		const float IconSize = minimum(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize);
+		const float IconSize = std::min(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize);
 		EXPECT_LE(ScoreboardRowsHeight(Capacity, Capacity, Capacity, Metrics.m_LineHeight, Metrics.m_Spacing, Metrics.m_FontSize / 1.5f, IconSize), 388.001f);
 		EXPECT_GT(Metrics.m_LineHeight, 0.0f);
 		EXPECT_GT(Metrics.m_FontSize, 0.0f);

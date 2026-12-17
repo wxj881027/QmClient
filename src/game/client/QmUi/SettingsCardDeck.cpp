@@ -408,7 +408,11 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 	const float PreviousMaxScroll = pScrollRegion != nullptr ? pScrollRegion->MaxScroll() : 0.0f;
 	const float PreviousScrollableHeight = PreviousMaxScroll > 0.0f ? pScrollRegion->ContentAreaSize() + PreviousMaxScroll : 0.0f;
 	if(pScrollRegion != nullptr)
-		pScrollRegion->Begin(&ScrollViewport, &ScrollOffset, Input.m_pScrollParams);
+	{
+		pScrollRegion->Begin(&ScrollViewport, Input.m_pScrollParams);
+		ScrollOffset.y = pScrollRegion->ContentScrollOffsetY();
+		ScrollViewport = *pScrollRegion->ClipRect();
+	}
 	else
 		ScrollOffset.y = ResolveSettingsCardDeckPassiveScrollOffset(Ctx.m_pUi != nullptr && Ctx.m_pUi->BackgroundRender(), m_HasScrollOffset, m_LastScrollOffsetY);
 	SScrollRegionScope ScrollRegionScope{pScrollRegion, PreviousScrollableHeight};

@@ -80,7 +80,7 @@
 - `qmclient_scripts/integration/`：QmClient 自有客户端/服务端进程级集成与冒烟测试；不得把 QmClient 特化场景加入根目录上游 `scripts/`
 - `qmclient_scripts/coverage/`：使用独立 clang/Ninja 构建采集 C++ LLVM line/function/region/branch coverage
 - `qmclient_scripts/benchmark/`：Google Benchmark 构建/运行编排、结果校验与重复统计；见 [README](benchmark/README.md)
-- `qmclient_scripts/runtime_diagnostics/`：运行时诊断一轮执行（`qm_perf` 帧日志回收 + 可选 RenderDoc 抓帧），选路口径见 `.agents/skills/qmclient-runtime-diagnostics/SKILL.md`
+- `qmclient_scripts/runtime_diagnostics/`：运行时诊断一轮执行（`qm_perf` 帧日志回收 + 可选 RenderDoc 抓帧）与 zoom 曲线聚合（`zoom_curve.py`），选路口径见 `.agents/skills/qmclient-runtime-diagnostics/SKILL.md`
 
 - `qmclient_scripts/languages_qmclient/`
 - `qmclient_scripts/qmclient_center_server/`

@@ -51,9 +51,7 @@ void CListBox::Reset()
 	m_InitialScrollPending = true;
 	m_EntryAnimationElapsedSec = -1.0f;
 	m_EntryAnimation.Reset();
-	m_SynchronizedEntryAlpha.reset();
 	m_EntryAlphaScope.reset();
-	m_EntryBaseIndexCaptured = false;
 	m_BackgroundCorners = IGraphics::CORNER_ALL;
 	// 非胶囊列表的默认选中/悬浮与胶囊行同源：选中 = 主题选中色（与下拉弹层一致），
 	// 悬浮 = 同一份主题选中色（列表反馈只看强调色，不再有白色硬编码的第二档）。
@@ -122,8 +120,8 @@ void CListBox::SetCapsuleRows(float FontSize)
 
 void CListBox::SetVisibleRowRange(int MinRows, int MaxRows)
 {
-	m_MinVisibleRows = maximum(0, MinRows);
-	m_MaxVisibleRows = maximum(m_MinVisibleRows, MaxRows);
+	m_MinVisibleRows = std::max(0, MinRows);
+	m_MaxVisibleRows = std::max(m_MinVisibleRows, MaxRows);
 }
 
 float CListBox::RowReserveWidth() const
@@ -146,7 +144,7 @@ float CListBox::StepRowReserveRight(const float Target)
 {
 	const float FullReserve = RowReserveWidth();
 	const int64_t Now = time_get();
-	const int64_t Freq = maximum<int64_t>(1, time_freq());
+	const int64_t Freq = std::max<int64_t>(1, time_freq());
 	const float Elapsed = m_ReserveRightStepTime > 0 ? std::clamp((float)((double)(Now - m_ReserveRightStepTime) / (double)Freq), 0.0f, 0.10f) : 0.0f;
 	m_ReserveRightStepTime = Now;
 	// 测量趟与关闭动效时直接落到目标：布局要一份确定的宽度，动画只属于绘制节奏。
@@ -157,12 +155,12 @@ float CListBox::StepRowReserveRight(const float Target)
 	}
 	// 匀速走完整段让位用时 INTERACTIVE_REVEAL_SEC：与折叠区展开同一档节奏，
 	// 滚动条淡入的同一段时间里行胶囊横向让开，两者不会一个快一个慢。
-	const float Speed = FullReserve / maximum(0.001f, ui_token::motion::INTERACTIVE_REVEAL_SEC);
+	const float Speed = FullReserve / std::max(0.001f, ui_token::motion::INTERACTIVE_REVEAL_SEC);
 	const float MaxStep = Speed * Elapsed;
 	if(m_ReserveRightCurrent < Target)
-		m_ReserveRightCurrent = minimum(Target, m_ReserveRightCurrent + MaxStep);
+		m_ReserveRightCurrent = std::min(Target, m_ReserveRightCurrent + MaxStep);
 	else if(m_ReserveRightCurrent > Target)
-		m_ReserveRightCurrent = maximum(Target, m_ReserveRightCurrent - MaxStep);
+		m_ReserveRightCurrent = std::max(Target, m_ReserveRightCurrent - MaxStep);
 	return m_ReserveRightCurrent;
 }
 
@@ -209,7 +207,7 @@ void CListBox::DoSpacing(float Spacing)
 	m_ListBoxView = View;
 }
 
-void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect, bool Background, int BackgroundCorners, std::optional<float> SynchronizedEntryAlpha)
+void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect, bool Background, int BackgroundCorners)
 {
 	CUIRect View;
 	if(pRect)
@@ -227,7 +225,7 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	m_ListBoxRowHeight = RowHeight > 0.0f ? RowHeight : ui_token::list::ROW_HEIGHT;
 	m_ListBoxNumItems = NumItems;
 	// 列数至少为 1：行首步进与格宽切分都按它取模/相除，0 是无效调用而不是「不分列」。
-	m_ListBoxItemsPerRow = maximum(1, ItemsPerRow);
+	m_ListBoxItemsPerRow = std::max(1, ItemsPerRow);
 	m_ListBoxItemActivated = false;
 	m_ListBoxItemSelected = false;
 	// 选中/悬浮默认色每帧按当前主题刷新：成员列表构造期 CUi 还没就绪，主题也可以
@@ -280,11 +278,11 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 		const int VisibleRows = ui_token::list::VisibleRows(m_ListBoxNumItems, m_ListBoxItemsPerRow, m_MinVisibleRows, m_MaxVisibleRows);
 		if(!FillViewportHeight)
 		{
-			View.h = minimum(View.h, ui_token::list::PaddedRowsHeight(VisibleRows, m_ListBoxRowHeight, m_AutoSpacing, m_ContainerPaddingY));
+			View.h = std::min(View.h, ui_token::list::PaddedRowsHeight(VisibleRows, m_ListBoxRowHeight, m_AutoSpacing, m_ContainerPaddingY));
 			// 兜底：调用方高度不足以容纳「行内容 + 两档内边距」时，留白只在多出来的
 			// 那段里取——宁可没有留白，也不挤掉一行。
-			const float Slack = maximum(0.0f, View.h - ui_token::list::RowsHeight(VisibleRows, m_ListBoxRowHeight, m_AutoSpacing));
-			m_ContainerPaddingY = minimum(m_ContainerPaddingY, Slack * 0.5f);
+			const float Slack = std::max(0.0f, View.h - ui_token::list::RowsHeight(VisibleRows, m_ListBoxRowHeight, m_AutoSpacing));
+			m_ContainerPaddingY = std::min(m_ContainerPaddingY, Slack * 0.5f);
 		}
 	}
 	if(FillViewportHeight)
@@ -292,12 +290,12 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 		// 铺满视口：调用方给的矩形就是面板本身，行数不够（或最后一行只剩半行）时也不能
 		// 把视图收窄，否则面板底部会留一条没画到的空档。内容块比视口矮时把富余高度
 		// 对半分给上下内边距，整体垂直居中，而不是只贴顶部、底部空一大块。
-		const int PerRow = maximum(1, m_ListBoxItemsPerRow);
-		const int ContentRows = maximum(1, (m_ListBoxNumItems + PerRow - 1) / PerRow);
+		const int PerRow = std::max(1, m_ListBoxItemsPerRow);
+		const int ContentRows = std::max(1, (m_ListBoxNumItems + PerRow - 1) / PerRow);
 		const float Block = ui_token::list::RowsHeight(ContentRows, m_ListBoxRowHeight, m_AutoSpacing);
-		const float Slack = maximum(0.0f, View.h - Block);
+		const float Slack = std::max(0.0f, View.h - Block);
 		// 内容比视口高时 Slack 为 0，内边距退回调用方声明的那一档。
-		m_ContainerPaddingY = maximum(m_ContainerPaddingY, Slack * 0.5f);
+		m_ContainerPaddingY = std::max(m_ContainerPaddingY, Slack * 0.5f);
 	}
 	// 容器圆角按容器长宽推导；带标题的列表沿用 DoHeader 用整容器算出的那一档。
 	if(!m_HeaderThisFrame)
@@ -317,12 +315,12 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 		const float PaddingX = std::min(m_ContainerPaddingX, m_ListBoxView.w * 0.25f);
 		const float PaddingY = std::min(m_ContainerPaddingY, m_ListBoxView.h * 0.5f);
 		m_ListBoxView.x += PaddingX;
-		m_ListBoxView.w = maximum(0.0f, m_ListBoxView.w - 2.0f * PaddingX);
+		m_ListBoxView.w = std::max(0.0f, m_ListBoxView.w - 2.0f * PaddingX);
 		m_ListBoxView.y += PaddingY;
-		m_ListBoxView.h = maximum(0.0f, m_ListBoxView.h - 2.0f * PaddingY);
+		m_ListBoxView.h = std::max(0.0f, m_ListBoxView.h - 2.0f * PaddingY);
 	}
 	const int64_t Now = time_get();
-	const int64_t Frequency = maximum<int64_t>(1, time_freq());
+	const int64_t Frequency = std::max<int64_t>(1, time_freq());
 	// 只有在「上一帧没画过」（切页、关闭后重开）时才算重新出现：连续渲染不重复滚动，
 	// 避免用户刚滚走就被拉回去。此前只在首次渲染滚一次，重开面板常停在错误位置。
 	// 250ms 阈值：单帧卡顿也会超过 50ms，50ms 会把连续渲染误判成重新出现。
@@ -330,15 +328,13 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 		   m_AutoScrollSelectionOnReentry, m_LastDrawTime != 0, Now - m_LastDrawTime, Frequency, SelectedIndex))
 		m_ListBoxUpdateScroll = true;
 	m_LastDrawTime = Now;
-	m_SynchronizedEntryAlpha = SynchronizedEntryAlpha;
-	const bool EntryAnimationEnabled = !m_SynchronizedEntryAlpha.has_value() && g_Config.m_QmUiMotionLevel > 0;
+	const bool EntryAnimationEnabled = g_Config.m_QmUiMotionLevel > 0;
 	// F1 后台仍显示同一列表；只有纯测量不参与可见动画生命周期。
 	const EQmListEntryRenderPass AnimationPass = Ui()->MeasurementOnly()  ? EQmListEntryRenderPass::MEASUREMENT :
 						     Ui()->BackgroundRender() ? EQmListEntryRenderPass::BACKGROUND :
 										EQmListEntryRenderPass::INTERACTIVE;
 	m_EntryAnimationElapsedSec = m_EntryAnimation.Resolve(Now, Frequency, EntryAnimationEnabled, g_Config.m_QmUiMotionLevel, AnimationPass);
 	m_EntryAlphaScope.reset();
-	m_EntryBaseIndexCaptured = false;
 	if(QmListBoxShouldScrollToInitialSelection(m_InitialScrollPending, SelectedIndex))
 	{
 		m_ListBoxUpdateScroll = true;
@@ -367,7 +363,6 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	}
 
 	// setup the scrollbar
-	vec2 ScrollOffset = vec2(0.0f, 0.0f);
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = m_ScrollProfile;
 	ScrollRequest.m_RowExtent = m_ListBoxRowHeight + m_AutoSpacing;
@@ -400,7 +395,7 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	// 轨道沿长度方向按容器圆角内缩：滑块端头不会贴到（甚至探出）容器圆角。
 	// 行区已经按容器纵向内边距内缩过一档，所以这里扣掉纵向内边距，两者不叠加。
 	ScrollParams.m_ScrollbarTrackInset = std::max(0.0f, m_ContainerRadius - m_ContainerPaddingY);
-	const int NumRows = (m_ListBoxNumItems + maximum(1, m_ListBoxItemsPerRow) - 1) / maximum(1, m_ListBoxItemsPerRow);
+	const int NumRows = (m_ListBoxNumItems + std::max(1, m_ListBoxItemsPerRow) - 1) / std::max(1, m_ListBoxItemsPerRow);
 	const float ContentHeight = ui_token::list::RowsHeight(NumRows, m_ListBoxRowHeight, m_AutoSpacing);
 	// 胶囊行：覆盖式滚动条不占行宽，行右侧要让出滚动条那一列，行胶囊右缘不贴轨道。
 	// 菜单/服务器列表默认恒定让位——服务器列表用 SkipItems 做可见范围裁剪，本帧拿不到
@@ -413,17 +408,24 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 							 m_CapsuleRows);
 	if(m_CapsuleRows && m_ListBoxItemsPerRow <= 1)
 	{
-		const bool Overflows = ContentHeight > maximum(0.0f, m_ListBoxView.h) + 0.5f;
+		const bool Overflows = ContentHeight > std::max(0.0f, m_ListBoxView.h) + 0.5f;
 		const float Target = ReserveRightWhenOverflowing && !Overflows ? 0.0f : RowReserveWidth();
 		m_RowReserveRight = ReserveRightWhenOverflowing ? StepRowReserveRight(Target) : Target;
 	}
 	m_ScrollRegion.SetContentHeightForNextFrame(ContentHeight);
-	m_ScrollRegion.Begin(&m_ListBoxView, &ScrollOffset, &ScrollParams);
-	m_ListBoxView.y += ScrollOffset.y;
+	m_ScrollRegion.Begin(&m_ListBoxView, &ScrollParams);
 	// 多列胶囊网格：轨道压在内容上，整块列表体右侧让出同一列（不是每格各收，
-	// 否则格子宽窄不一）；只在实际溢出、轨道可见时收，没有滚动条时不多缩一列。
-	if(m_CapsuleRows && m_ListBoxItemsPerRow > 1 && ContentHeight > maximum(0.0f, m_ListBoxView.h) + 0.5f)
-		m_ListBoxView.w = maximum(0.0f, m_ListBoxView.w - RowReserveWidth());
+	// 否则格子宽窄不一）；只在实际溢出、轨道可见时让位。
+	// 让位宽度与滚动条淡入同节奏过渡，滚动条出现/消失时卡片平滑收放，不横跳。
+	if(m_CapsuleRows && m_ListBoxItemsPerRow > 1)
+	{
+		m_RowReserveRight = 0.0f;
+		const bool Overflows = ContentHeight > std::max(0.0f, m_ListBoxView.h) + 0.5f;
+		const float Target = Overflows ? RowReserveWidth() : 0.0f;
+		const float ReserveRight = StepRowReserveRight(Target);
+		if(ReserveRight > 0.0f)
+			m_ListBoxView.w = std::max(0.0f, m_ListBoxView.w - ReserveRight);
+	}
 
 	// 选中/悬停反馈与滚动同帧：滚动时直接 snap，停止后再多 snap 一帧，
 	// 避免上一帧的行索引在滚动位移中错位成另一行。
@@ -446,7 +448,7 @@ bool CListBox::BeginRowIfNeeded()
 	// 条目都 DoSpacing 一次，多列网格的实际行距变成 行高 + 列数 × 行距；SkipItems 又
 	// 完全不推进，虚拟化列表随滚动累积上漂。两件事都是同一处语义缺失：行距属于行，
 	// 不属于格。现在行首统一步进，调用点不必再自己把行距折进行高。
-	const int ItemsPerRow = maximum(1, m_ListBoxItemsPerRow);
+	const int ItemsPerRow = std::max(1, m_ListBoxItemsPerRow);
 	if(m_ListBoxItemIndex % ItemsPerRow != 0)
 		return false;
 	if(m_AutoSpacing > 0.0f && m_ListBoxItemIndex > 0)
@@ -475,13 +477,13 @@ CListboxItem CListBox::DoNextRow(vec2 Offset)
 	// 容器内边距已经内缩过的那一档要扣掉，否则两边叠加会把行挤窄。
 	if(m_CapsuleRows && m_ListBoxItemsPerRow <= 1 && m_BackgroundDrawn)
 	{
-		const float TrackInset = maximum(0.0f, m_ContainerRadius - ui_token::list::RowRadius(m_ListBoxRowHeight) - m_ContainerPaddingX);
+		const float TrackInset = std::max(0.0f, m_ContainerRadius - ui_token::list::RowRadius(m_ListBoxRowHeight) - m_ContainerPaddingX);
 		Item.m_Rect.x += TrackInset;
-		Item.m_Rect.w = maximum(0.0f, Item.m_Rect.w - 2.0f * TrackInset);
+		Item.m_Rect.w = std::max(0.0f, Item.m_Rect.w - 2.0f * TrackInset);
 	}
 	// 覆盖式滚动条压在内容上：行胶囊与行文字都要给滚动条那一列让位，否则选中/悬浮的
 	// 胶囊会被滚动条压住一角（用户实机反馈的现象）。
-	Item.m_Rect.w = maximum(0.0f, Item.m_Rect.w - m_RowReserveRight);
+	Item.m_Rect.w = std::max(0.0f, Item.m_Rect.w - m_RowReserveRight);
 
 	Item.m_Selected = m_ListBoxSelectedIndex == m_ListBoxItemIndex;
 	ApplyEntryAnimation(Item.m_Rect);
@@ -495,7 +497,7 @@ CListboxItem CListBox::DoNextRow(vec2 Offset)
 	if(m_RowInsetX > 0.0f)
 	{
 		Item.m_ContentRect.x += m_RowInsetX;
-		Item.m_ContentRect.w = maximum(0.0f, Item.m_ContentRect.w - 2.0f * m_RowInsetX);
+		Item.m_ContentRect.w = std::max(0.0f, Item.m_ContentRect.w - 2.0f * m_RowInsetX);
 	}
 	Item.m_Visible = !m_ScrollRegion.RectClipped(Item.m_Rect);
 
@@ -513,23 +515,11 @@ void CListBox::QmRestoreEntryScope()
 
 void CListBox::ApplyEntryAnimation(CUIRect &Rect)
 {
-	if(m_SynchronizedEntryAlpha.has_value())
-	{
-		if(*m_SynchronizedEntryAlpha < 1.0f)
-			m_EntryAlphaScope.emplace(Ui(), *m_SynchronizedEntryAlpha);
-		return;
-	}
-
-	if(!m_EntryBaseIndexCaptured)
-	{
-		m_EntryBaseItemIndex = m_ListBoxItemIndex;
-		m_EntryBaseIndexCaptured = true;
-	}
-	const int RowIndex = (m_ListBoxItemIndex - m_EntryBaseItemIndex) / maximum(1, m_ListBoxItemsPerRow);
-	const SQmListEntryVisual EntryVisual = QmListEntryVisual(m_EntryAnimationElapsedSec, RowIndex, g_Config.m_QmUiMotionLevel);
-	if(EntryVisual.m_Fade < 0.999f)
-		m_EntryAlphaScope.emplace(Ui(), EntryVisual.m_Fade);
-	Rect = QmListBoxEntryAnimatedRect(Rect, m_EntryAnimationFadeOnly ? 0.0f : EntryVisual.m_OffsetY);
+	// 整列同步淡入：所有行共用同一透明度，位置保持最终布局（不位移、命中不漂移）。
+	(void)Rect;
+	const float Fade = QmListEntryFade(m_EntryAnimationElapsedSec, g_Config.m_QmUiMotionLevel);
+	if(Fade < 0.999f)
+		m_EntryAlphaScope.emplace(Ui(), Fade);
 }
 
 CListboxItem CListBox::DoNextItem(const void *pId, bool Selected, float CornerRadius, vec2 Offset, float TrailingActionSize)
@@ -602,7 +592,7 @@ void CListBox::DrawItemFeedback(int Index, const CUIRect &Rect, float CornerRadi
 	// token 在不同页面显示成两档——实机反馈「悬浮色不一致、更浅」）。行内容本身也不受
 	// 该作用域影响，所以这里不做任何补偿才是唯一口径。
 	// 但行级入场淡入与弹窗显隐（ControlAlphaScale）必须同步作用到反馈底板，
-	// 避免逐行淡入时选中/悬浮底板先于行文字一步满不透明度闪现。
+	// 避免入场淡入时选中/悬浮底板先于行文字一步满不透明度闪现。
 	const float EntryAlpha = Ui()->ControlAlphaScale();
 	const float SelectionAlpha = m_SelectedFeedback.Alpha(Index) * EntryAlpha;
 	if(SelectionAlpha > 0.001f)
@@ -696,7 +686,7 @@ CListboxItem CListBox::DoCustomRow(float Height, bool ScrollHere)
 	if(m_CapsuleRows && m_RowInsetX > 0.0f)
 	{
 		Item.m_ContentRect.x += m_RowInsetX;
-		Item.m_ContentRect.w = maximum(0.0f, Item.m_ContentRect.w - 2.0f * m_RowInsetX);
+		Item.m_ContentRect.w = std::max(0.0f, Item.m_ContentRect.w - 2.0f * m_RowInsetX);
 	}
 	Item.m_Visible = !m_ScrollRegion.RectClipped(Item.m_Rect);
 	return Item;

@@ -260,8 +260,8 @@ int SettingsTeeSkinListFirstPageWarmupEntries(float ListHeight)
 
 int SettingsLoadingPrewarmMaxAttempts(int BaseWarmupSteps, int TeeFirstPageEntries)
 {
-	const int BaseAttempts = maximum(BaseWarmupSteps * 4, 1);
-	const int TeeSourceSettleAttempts = maximum(maximum(TeeFirstPageEntries, 0) * 2, 32);
+	const int BaseAttempts = std::max(BaseWarmupSteps * 4, 1);
+	const int TeeSourceSettleAttempts = std::max(std::max(TeeFirstPageEntries, 0) * 2, 32);
 	return BaseAttempts + TeeSourceSettleAttempts;
 }
 
@@ -320,7 +320,7 @@ int SettingsTextPrewarmTokenBudget(bool BlockingLoading, int RequestedTokens, in
 {
 	// loading 已经有显式墙钟预算，不能用运行时“每帧 1 token”的保守窗口；
 	// 请求值为 0 时保持 0，避免把调用方的“本步不做事”解释成强制 1 条。
-	return maximum(0, BlockingLoading ? RequestedTokens : AdaptiveTokens);
+	return std::max(0, BlockingLoading ? RequestedTokens : AdaptiveTokens);
 }
 
 int SettingsSkinListPrefetchCount(int FirstVisibleIndex, int LastVisibleIndex, int ItemsPerRow, int PrefetchRows, int TotalEntries)
@@ -434,10 +434,10 @@ int SettingsSkinGpuUploadUnits(bool TeeSettingsActive)
 
 static int SettingsRecoveryBudget(const SSettingsResourceFrameContext &Context, int ScrollBudget, int IdleBudget)
 {
-	const int RemainingFrames = maximum(Context.m_PostScrollRecoveryFrames, 0);
+	const int RemainingFrames = std::max(Context.m_PostScrollRecoveryFrames, 0);
 	if(RemainingFrames <= 0)
 		return IdleBudget;
-	const int RecoveryFrames = maximum(2, RemainingFrames);
+	const int RecoveryFrames = std::max(2, RemainingFrames);
 	const int CompletedFrames = std::clamp(RecoveryFrames - RemainingFrames + 1, 1, RecoveryFrames);
 	return ScrollBudget + (IdleBudget - ScrollBudget) * CompletedFrames / (RecoveryFrames + 1);
 }
@@ -506,7 +506,7 @@ int SettingsSkinUploadTimeBudgetMs(const SSettingsResourceFrameContext &Context,
 	const float HeadroomMs = TargetFrameMs - RenderFrameTimeMs - 0.5f;
 	if(HeadroomMs < 1.0f)
 		return 1;
-	return minimum(BudgetMs, (int)HeadroomMs);
+	return std::min(BudgetMs, (int)HeadroomMs);
 }
 
 int SettingsSkinBackgroundRequestFrameBudget(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive)
@@ -523,30 +523,30 @@ int SettingsSkinBackgroundRequestFrameBudget(const SSettingsResourceFrameContext
 SSettingsSkinBackgroundRequestBudgetOutput SettingsSkinBackgroundRequestBudgetDecision(const SSettingsSkinBackgroundRequestBudgetInput &Input)
 {
 	SSettingsSkinBackgroundRequestBudgetOutput Output;
-	Output.m_RealInflight = maximum(0, Input.m_Pending) + maximum(0, Input.m_Loading);
+	Output.m_RealInflight = std::max(0, Input.m_Pending) + std::max(0, Input.m_Loading);
 	if(!Input.m_DrainActive || Input.m_DefaultBudget <= 0)
 	{
 		Output.m_BlockReason = ESettingsSkinBackgroundRequestBlockReason::DRAIN_INACTIVE;
 		return Output;
 	}
 
-	const int CountFuseLimit = maximum(0, Input.m_CountFuseLimit);
-	const int VisibleReserve = maximum(0, Input.m_VisibleReserve);
-	const int Available = maximum(0, CountFuseLimit - Output.m_RealInflight);
+	const int CountFuseLimit = std::max(0, Input.m_CountFuseLimit);
+	const int VisibleReserve = std::max(0, Input.m_VisibleReserve);
+	const int Available = std::max(0, CountFuseLimit - Output.m_RealInflight);
 	if(Available <= VisibleReserve)
 	{
 		Output.m_BlockReason = ESettingsSkinBackgroundRequestBlockReason::VISIBLE_RESERVE;
 		return Output;
 	}
 
-	const int HardBacklogLimit = maximum(CountFuseLimit, maximum(Input.m_DefaultBudget, 1) * 8);
+	const int HardBacklogLimit = std::max(CountFuseLimit, std::max(Input.m_DefaultBudget, 1) * 8);
 	if(Input.m_BackgroundRequested >= HardBacklogLimit)
 	{
 		Output.m_BlockReason = ESettingsSkinBackgroundRequestBlockReason::STALL_BACKPRESSURE;
 		return Output;
 	}
 
-	const int BacklogHighWatermark = maximum(VisibleReserve * 8, CountFuseLimit * 2);
+	const int BacklogHighWatermark = std::max(VisibleReserve * 8, CountFuseLimit * 2);
 	if(Input.m_BackgroundRequested >= BacklogHighWatermark &&
 		Input.m_RecentLoadedDelta <= 0 &&
 		Input.m_RecentAdmittedDelta <= 0)
@@ -555,7 +555,7 @@ SSettingsSkinBackgroundRequestBudgetOutput SettingsSkinBackgroundRequestBudgetDe
 		return Output;
 	}
 
-	Output.m_RequestBudget = minimum(Input.m_DefaultBudget, maximum(0, Available - VisibleReserve));
+	Output.m_RequestBudget = std::min(Input.m_DefaultBudget, std::max(0, Available - VisibleReserve));
 	return Output;
 }
 
@@ -586,18 +586,18 @@ SSettingsSkinSourceAdmissionOutput SettingsSkinSourceAdmissionDecision(const SSe
 	}
 
 	const bool HighPriority = Input.m_Priority == ESettingsResourcePriority::VISIBLE;
-	const int Loading = maximum(0, Input.m_Loading);
-	const int VisibleWindow = maximum(0, Input.m_VisibleLoadingWindow);
+	const int Loading = std::max(0, Input.m_Loading);
+	const int VisibleWindow = std::max(0, Input.m_VisibleLoadingWindow);
 	int HighPriorityLimit = VisibleWindow;
 	if(Input.m_CountFuseLimit > 0)
 	{
 		// 当前视窗等待 N 项时允许临时占用到 loading+N，但绝不超过硬上限。
 		// 这样后台预热已占满加载窗时，可见项仍能先完成；平时仍按可见窗限流。
-		HighPriorityLimit = minimum(Input.m_CountFuseLimit, maximum(VisibleWindow, Loading + maximum(0, Input.m_VisibleWaiting)));
+		HighPriorityLimit = std::min(Input.m_CountFuseLimit, std::max(VisibleWindow, Loading + std::max(0, Input.m_VisibleWaiting)));
 	}
 	const bool CanUseWindow = HighPriority ?
 					  Loading < HighPriorityLimit :
-					  Loading < maximum(0, Input.m_NormalLoadingWindow);
+					  Loading < std::max(0, Input.m_NormalLoadingWindow);
 	if(!CanUseWindow)
 	{
 		Output.m_PromoteAllowed = false;
@@ -612,14 +612,14 @@ SSettingsSkinSourceAdmissionOutput SettingsSkinSourceAdmissionDecision(const SSe
 static int SettingsSkinSourceLoadWindowClamp(int BaseWindow, int LoadedMax)
 {
 	if(LoadedMax > 0)
-		return minimum(BaseWindow, LoadedMax);
+		return std::min(BaseWindow, LoadedMax);
 	return BaseWindow;
 }
 
 int SettingsSkinSourceLoadNormalWindow(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive, int LoadedMax)
 {
 	if(!TeeSettingsActive)
-		return SettingsSkinSourceLoadWindowClamp(maximum(LoadedMax, 0), LoadedMax);
+		return SettingsSkinSourceLoadWindowClamp(std::max(LoadedMax, 0), LoadedMax);
 	if(Context.m_ScrollActive)
 		return SettingsSkinSourceLoadWindowClamp(48, LoadedMax);
 	if(Context.m_PostScrollRecoveryFrames > 0)
@@ -632,7 +632,7 @@ int SettingsSkinSourceLoadNormalWindow(const SSettingsResourceFrameContext &Cont
 int SettingsSkinSourceLoadVisibleWindow(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive, int LoadedMax)
 {
 	if(!TeeSettingsActive)
-		return SettingsSkinSourceLoadWindowClamp(maximum(LoadedMax, 0), LoadedMax);
+		return SettingsSkinSourceLoadWindowClamp(std::max(LoadedMax, 0), LoadedMax);
 	if(Context.m_ScrollActive)
 		return SettingsSkinSourceLoadWindowClamp(128, LoadedMax);
 	if(Context.m_PostScrollRecoveryFrames > 0)
@@ -644,9 +644,9 @@ int SettingsSkinSourceLoadVisibleWindow(const SSettingsResourceFrameContext &Con
 
 int SettingsSkinSourceCountFuseLimit(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive, int LoadedMax)
 {
-	const int EffectiveLoadedMax = maximum(LoadedMax, 0);
+	const int EffectiveLoadedMax = std::max(LoadedMax, 0);
 	if(SettingsSkinBackgroundDrainActive(Context, TeeSettingsActive))
-		return maximum(EffectiveLoadedMax, 128);
+		return std::max(EffectiveLoadedMax, 128);
 	return EffectiveLoadedMax;
 }
 
@@ -674,7 +674,7 @@ namespace
 	static int ClampSettingsSkinLoadWindow(int BaseWindow, int LoadedMax)
 	{
 		if(LoadedMax > 0)
-			return minimum(BaseWindow, LoadedMax);
+			return std::min(BaseWindow, LoadedMax);
 		return BaseWindow;
 	}
 
@@ -746,20 +746,20 @@ namespace
 	static int StepTowardLimit(int Value, int Target, int Step)
 	{
 		if(Value < Target)
-			return minimum(Target, Value + maximum(1, Step));
+			return std::min(Target, Value + std::max(1, Step));
 		if(Value > Target)
-			return maximum(Target, Value - maximum(1, Step));
+			return std::max(Target, Value - std::max(1, Step));
 		return Value;
 	}
 
 	static int StepUpClamped(int Value, int Step, int MaxValue)
 	{
-		return minimum(MaxValue, Value + maximum(1, Step));
+		return std::min(MaxValue, Value + std::max(1, Step));
 	}
 
 	static int StepDownClamped(int Value, int Step, int MinValue)
 	{
-		return maximum(MinValue, Value - maximum(1, Step));
+		return std::max(MinValue, Value - std::max(1, Step));
 	}
 }
 
@@ -784,14 +784,14 @@ SSettingsSkinThroughputControllerOutput SettingsSkinThroughputControllerStep(con
 		Input.m_Context.m_PostScrollRecoveryFrames > 0 ? ESettingsSkinThroughputControllerMode::POST_SCROLL_RECOVERY :
 		IdleDrainAllowed                               ? ESettingsSkinThroughputControllerMode::IDLE_DRAIN :
 								 ESettingsSkinThroughputControllerMode::IDLE_VISIBLE;
-	const SSettingsSkinThroughputProfile Profile = SettingsSkinThroughputProfileForMode(Mode, maximum(0, Input.m_LoadedMax));
+	const SSettingsSkinThroughputProfile Profile = SettingsSkinThroughputProfileForMode(Mode, std::max(0, Input.m_LoadedMax));
 
 	if(!State.m_Initialized)
 	{
 		State.m_Initialized = true;
 		State.m_Mode = Mode;
 		State.m_GpuUploadLimitUnits = Profile.m_GpuUploadLimitMin;
-		State.m_GpuUploadFrameBudget = maximum(1, State.m_GpuUploadLimitUnits / 24);
+		State.m_GpuUploadFrameBudget = std::max(1, State.m_GpuUploadLimitUnits / 24);
 		State.m_FinalizeBudgetLimit = Profile.m_FinalizeBudgetMin;
 		State.m_NormalLoadingWindow = Profile.m_NormalWindowMin;
 		State.m_VisibleLoadingWindow = Profile.m_VisibleWindowMin;
@@ -804,8 +804,8 @@ SSettingsSkinThroughputControllerOutput SettingsSkinThroughputControllerStep(con
 		State.m_Mode = Mode;
 		State.m_GpuUploadLimitUnits = std::clamp(State.m_GpuUploadLimitUnits, Profile.m_GpuUploadLimitMin, Profile.m_GpuUploadLimitMax);
 		State.m_FinalizeBudgetLimit = std::clamp(State.m_FinalizeBudgetLimit, Profile.m_FinalizeBudgetMin, Profile.m_FinalizeBudgetMax);
-		State.m_NormalLoadingWindow = std::clamp(State.m_NormalLoadingWindow, Profile.m_NormalWindowMin, maximum(Profile.m_NormalWindowMin, Profile.m_NormalWindowMax));
-		State.m_VisibleLoadingWindow = std::clamp(State.m_VisibleLoadingWindow, Profile.m_VisibleWindowMin, maximum(Profile.m_VisibleWindowMin, Profile.m_VisibleWindowMax));
+		State.m_NormalLoadingWindow = std::clamp(State.m_NormalLoadingWindow, Profile.m_NormalWindowMin, std::max(Profile.m_NormalWindowMin, Profile.m_NormalWindowMax));
+		State.m_VisibleLoadingWindow = std::clamp(State.m_VisibleLoadingWindow, Profile.m_VisibleWindowMin, std::max(Profile.m_VisibleWindowMin, Profile.m_VisibleWindowMax));
 		State.m_VisibleReserve = Profile.m_VisibleReserveMax;
 		State.m_UnderfedStreak = 0;
 	}
@@ -885,12 +885,12 @@ SSettingsSkinThroughputControllerOutput SettingsSkinThroughputControllerStep(con
 	{
 		State.m_GpuUploadLimitUnits = std::clamp(State.m_GpuUploadLimitUnits, Profile.m_GpuUploadLimitMin, Profile.m_GpuUploadLimitMax);
 		State.m_FinalizeBudgetLimit = std::clamp(State.m_FinalizeBudgetLimit, Profile.m_FinalizeBudgetMin, Profile.m_FinalizeBudgetMax);
-		State.m_NormalLoadingWindow = std::clamp(State.m_NormalLoadingWindow, Profile.m_NormalWindowMin, maximum(Profile.m_NormalWindowMin, Profile.m_NormalWindowMax));
-		State.m_VisibleLoadingWindow = std::clamp(State.m_VisibleLoadingWindow, Profile.m_VisibleWindowMin, maximum(Profile.m_VisibleWindowMin, Profile.m_VisibleWindowMax));
+		State.m_NormalLoadingWindow = std::clamp(State.m_NormalLoadingWindow, Profile.m_NormalWindowMin, std::max(Profile.m_NormalWindowMin, Profile.m_NormalWindowMax));
+		State.m_VisibleLoadingWindow = std::clamp(State.m_VisibleLoadingWindow, Profile.m_VisibleWindowMin, std::max(Profile.m_VisibleWindowMin, Profile.m_VisibleWindowMax));
 		State.m_VisibleReserve = std::clamp(State.m_VisibleReserve, Profile.m_VisibleReserveMin, Profile.m_VisibleReserveMax);
 	}
 
-	State.m_GpuUploadFrameBudget = maximum(1, State.m_GpuUploadLimitUnits / 24);
+	State.m_GpuUploadFrameBudget = std::max(1, State.m_GpuUploadLimitUnits / 24);
 	Output.m_GpuUploadLimitUnits = State.m_GpuUploadLimitUnits;
 	Output.m_GpuUploadFrameBudget = State.m_GpuUploadFrameBudget;
 	Output.m_FinalizeBudgetLimit = State.m_FinalizeBudgetLimit;
@@ -899,7 +899,7 @@ SSettingsSkinThroughputControllerOutput SettingsSkinThroughputControllerStep(con
 	Output.m_VisibleReserve = State.m_VisibleReserve;
 	Output.m_BackgroundRequestBudget = Profile.m_BackgroundRequestBudget;
 	Output.m_BackgroundDrainActive = Mode == ESettingsSkinThroughputControllerMode::IDLE_DRAIN;
-	Output.m_CountFuseLimit = Output.m_BackgroundDrainActive ? maximum(maximum(0, Input.m_LoadedMax), 128) : maximum(0, Input.m_LoadedMax);
+	Output.m_CountFuseLimit = Output.m_BackgroundDrainActive ? std::max(std::max(0, Input.m_LoadedMax), 128) : std::max(0, Input.m_LoadedMax);
 	Output.m_AdmissionUnderfed = AdmissionUnderfed;
 	Output.m_UnderfedStreak = State.m_UnderfedStreak;
 	Output.m_Mode = Mode;
@@ -997,7 +997,7 @@ SSettingsAdaptiveBudgetOutput SettingsAdaptiveBudgetStep(const SSettingsAdaptive
 			State.m_PrefetchWindow = std::min(8, State.m_PrefetchWindow + 1);
 			State.m_VisibleWindow = std::min(16, State.m_VisibleWindow + 1);
 			State.m_GpuUploadWindow = std::min(8, State.m_GpuUploadWindow + 1);
-			State.m_TextPrebuildWindow = std::min(maximum(1, Input.m_TextIdleHardCap), State.m_TextPrebuildWindow + 1);
+			State.m_TextPrebuildWindow = std::min(std::max(1, Input.m_TextIdleHardCap), State.m_TextPrebuildWindow + 1);
 			State.m_DemoMetadataWindow = std::min(12, State.m_DemoMetadataWindow + 1);
 			State.m_HealthyFrames = 0;
 			Output.m_Reason = ESettingsAdaptiveBudgetReason::PROGRESS;
@@ -1024,17 +1024,17 @@ SSettingsAdaptiveBudgetOutput SettingsAdaptiveBudgetStep(const SSettingsAdaptive
 		Output.m_Mode == ESettingsAdaptiveBudgetMode::SCROLL_ACTIVE  ? Input.m_GlyphScrollHardCap :
 		Output.m_Mode == ESettingsAdaptiveBudgetMode::FRAME_PRESSURE ? Input.m_GlyphPressureHardCap :
 									       Input.m_GlyphIdleHardCap;
-	const int TextMax = maximum(0, TextHardCap);
-	const int GlyphMax = maximum(0, GlyphHardCap);
+	const int TextMax = std::max(0, TextHardCap);
+	const int GlyphMax = std::max(0, GlyphHardCap);
 	const int TextMin = Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || TextMax == 0 ? 0 : 1;
 	const int GlyphMin = Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || GlyphMax == 0 ? 0 : 1;
 	Output.m_TextPrebuildTokens = std::clamp(State.m_TextPrebuildWindow, TextMin, TextMax);
 	Output.m_TextContainerTokens = Output.m_TextPrebuildTokens;
-	Output.m_GlyphRasterizeTokens = std::clamp(minimum(Output.m_TextPrebuildTokens, 2), GlyphMin, GlyphMax);
-	Output.m_GlyphUploadTokens = std::clamp(minimum(Output.m_TextPrebuildTokens, 2), GlyphMin, GlyphMax);
-	Output.m_ParagraphLayoutTokens = (Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || Output.m_Mode == ESettingsAdaptiveBudgetMode::FRAME_PRESSURE) ? 0 : std::max(1, minimum(Output.m_TextPrebuildTokens, 2));
-	Output.m_MetadataLayoutTokens = (Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || Input.m_TabSwitchFirstFrame || Input.m_JumpScrollActive) ? 0 : std::max(1, minimum(Output.m_TextPrebuildTokens, 2));
-	Output.m_PreviewArtifactTokens = (Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || Input.m_TabSwitchFirstFrame || Input.m_JumpScrollActive) ? 0 : (Output.m_Mode == ESettingsAdaptiveBudgetMode::FRAME_PRESSURE ? minimum(Output.m_VisibleTokens, 1) : std::max(1, minimum(Output.m_VisibleTokens, 2)));
+	Output.m_GlyphRasterizeTokens = std::clamp(std::min(Output.m_TextPrebuildTokens, 2), GlyphMin, GlyphMax);
+	Output.m_GlyphUploadTokens = std::clamp(std::min(Output.m_TextPrebuildTokens, 2), GlyphMin, GlyphMax);
+	Output.m_ParagraphLayoutTokens = (Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || Output.m_Mode == ESettingsAdaptiveBudgetMode::FRAME_PRESSURE) ? 0 : std::max(1, std::min(Output.m_TextPrebuildTokens, 2));
+	Output.m_MetadataLayoutTokens = (Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || Input.m_TabSwitchFirstFrame || Input.m_JumpScrollActive) ? 0 : std::max(1, std::min(Output.m_TextPrebuildTokens, 2));
+	Output.m_PreviewArtifactTokens = (Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || Input.m_TabSwitchFirstFrame || Input.m_JumpScrollActive) ? 0 : (Output.m_Mode == ESettingsAdaptiveBudgetMode::FRAME_PRESSURE ? std::min(Output.m_VisibleTokens, 1) : std::max(1, std::min(Output.m_VisibleTokens, 2)));
 	Output.m_TextureUploadTokens = (Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE || Input.m_TabSwitchFirstFrame || Input.m_JumpScrollActive) ? 0 : Output.m_ResourceUploadTokens;
 	Output.m_CardDrawTokens = Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE ? 0 : std::max(1, Output.m_VisibleTokens);
 	Output.m_DemoMetadataTokens = std::max(Output.m_Mode == ESettingsAdaptiveBudgetMode::WINDOW_INACTIVE ? 0 : 1, State.m_DemoMetadataWindow);
@@ -1044,8 +1044,8 @@ SSettingsAdaptiveBudgetOutput SettingsAdaptiveBudgetStep(const SSettingsAdaptive
 SSettingsSkinBackgroundWindowOutput SettingsSkinBackgroundWindowUpdate(const SSettingsSkinBackgroundWindowInput &Input)
 {
 	SSettingsSkinBackgroundWindowOutput Output;
-	Output.m_NextLimit = std::clamp(Input.m_CurrentLimit, Input.m_MinLimit, maximum(Input.m_MinLimit, Input.m_MaxLimit));
-	Output.m_NextHealthyFrames = maximum(0, Input.m_HealthyFrames);
+	Output.m_NextLimit = std::clamp(Input.m_CurrentLimit, Input.m_MinLimit, std::max(Input.m_MinLimit, Input.m_MaxLimit));
+	Output.m_NextHealthyFrames = std::max(0, Input.m_HealthyFrames);
 	if(!Input.m_DrainActive)
 		return Output;
 
@@ -1057,7 +1057,7 @@ SSettingsSkinBackgroundWindowOutput SettingsSkinBackgroundWindowUpdate(const SSe
 				    !Input.m_FrameStable;
 	if(ShouldDecrease)
 	{
-		Output.m_NextLimit = maximum(Input.m_MinLimit, maximum(Input.m_CurrentLimit, Input.m_MinLimit) / 2);
+		Output.m_NextLimit = std::max(Input.m_MinLimit, std::max(Input.m_CurrentLimit, Input.m_MinLimit) / 2);
 		Output.m_NextHealthyFrames = 0;
 		Output.m_Decision = ESettingsSkinBackgroundWindowDecision::DECREASE;
 		return Output;
@@ -1076,10 +1076,10 @@ SSettingsSkinBackgroundWindowOutput SettingsSkinBackgroundWindowUpdate(const SSe
 	}
 
 	Output.m_NextHealthyFrames++;
-	if(Output.m_NextHealthyFrames >= maximum(1, Input.m_HealthyFramesToGrow) &&
+	if(Output.m_NextHealthyFrames >= std::max(1, Input.m_HealthyFramesToGrow) &&
 		Output.m_NextLimit < Input.m_MaxLimit)
 	{
-		Output.m_NextLimit = minimum(Input.m_MaxLimit, Output.m_NextLimit + 1);
+		Output.m_NextLimit = std::min(Input.m_MaxLimit, Output.m_NextLimit + 1);
 		Output.m_NextHealthyFrames = 0;
 		Output.m_Decision = ESettingsSkinBackgroundWindowDecision::INCREASE;
 	}

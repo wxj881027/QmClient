@@ -378,8 +378,8 @@ namespace
 
 	static bool AssetsEditorGetSlotRectInFitted(const CUIRect &FittedRect, int Type, const CMenus::SAssetsEditorPartSlot &Slot, CUIRect &OutRect)
 	{
-		const int GridX = maximum(1, AssetsEditorGridX(Type));
-		const int GridY = maximum(1, AssetsEditorGridY(Type));
+		const int GridX = std::max(1, AssetsEditorGridX(Type));
+		const int GridY = std::max(1, AssetsEditorGridY(Type));
 		if(Slot.m_DstW <= 0 || Slot.m_DstH <= 0)
 			return false;
 
@@ -423,8 +423,8 @@ namespace
 		if(!Texture.IsValid() || Slot.m_DstW <= 0 || Slot.m_DstH <= 0)
 			return;
 
-		const int GridX = maximum(1, AssetsEditorGridX(Type));
-		const int GridY = maximum(1, AssetsEditorGridY(Type));
+		const int GridX = std::max(1, AssetsEditorGridX(Type));
+		const int GridY = std::max(1, AssetsEditorGridY(Type));
 		const float U0 = (float)Slot.m_DstX / GridX;
 		const float V0 = (float)Slot.m_DstY / GridY;
 		const float U1 = (float)(Slot.m_DstX + Slot.m_DstW) / GridX;
@@ -1178,8 +1178,8 @@ std::optional<int> CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 		return &Prepared.m_Image;
 	};
 
-	const int GridX = maximum(1, AssetsEditorGridX(m_AssetsEditorState.m_Type));
-	const int GridY = maximum(1, AssetsEditorGridY(m_AssetsEditorState.m_Type));
+	const int GridX = std::max(1, AssetsEditorGridX(m_AssetsEditorState.m_Type));
+	const int GridY = std::max(1, AssetsEditorGridY(m_AssetsEditorState.m_Type));
 	const int DestGridW = OutputImage.m_Width / GridX;
 	const int DestGridH = OutputImage.m_Height / GridY;
 	int SkippedSlots = 0;

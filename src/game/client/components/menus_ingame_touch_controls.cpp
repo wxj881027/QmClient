@@ -560,11 +560,9 @@ bool CMenusIngameTouchControls::RenderBehaviorSettingBlock(CUIRect Block)
 		static CScrollRegion s_BindToggleScrollRegion;
 		CScrollRegionParams ScrollParam;
 		ScrollParam.m_ScrollUnit = QmNativeWheelScrollConfig(1.0f, 0.0f).m_WheelScale * QmPanelWheelStepMultiplier();
-		vec2 ScrollOffset(0.0f, 0.0f);
 		// Begin 已把轨道占位（thickness）从 clip 扣掉并回写，行内不要再手扣
 		// ScrollParam.m_ScrollbarThickness / 2：那是双扣，内容会被压窄 10px。
-		s_BindToggleScrollRegion.Begin(&Block, &ScrollOffset, &ScrollParam);
-		Block.y += ScrollOffset.y;
+		s_BindToggleScrollRegion.Begin(&Block, &ScrollParam);
 		for(unsigned CommandIndex = 0; CommandIndex < m_vBehaviorElements.size(); CommandIndex++)
 		{
 			Block.HSplitTop(ROWSIZE, &EditBox, &Block);
@@ -700,10 +698,8 @@ bool CMenusIngameTouchControls::RenderVisibilitySettingBlock(CUIRect Block)
 	static CScrollRegion s_VisibilityScrollRegion;
 	CScrollRegionParams ScrollParam;
 	ScrollParam.m_ScrollUnit = QmNativeWheelScrollConfig(1.0f, 0.0f).m_WheelScale * QmPanelWheelStepMultiplier();
-	vec2 ScrollOffset(0.0f, 0.0f);
 	// Begin 已占掉轨道那一列，行内不要再手扣 m_ScrollbarThickness / 2（双扣）。
-	s_VisibilityScrollRegion.Begin(&Block, &ScrollOffset, &ScrollParam);
-	Block.y += ScrollOffset.y;
+	s_VisibilityScrollRegion.Begin(&Block, &ScrollParam);
 
 	static CButtonContainer s_aHelpButtons[(int)CTouchControls::EButtonVisibility::NUM_VISIBILITIES];
 	static std::vector<CButtonContainer> s_avVisibilitySelector[(int)CTouchControls::EButtonVisibility::NUM_VISIBILITIES];
@@ -949,7 +945,7 @@ void CMenusIngameTouchControls::RenderTouchButtonBrowser(CUIRect MainView)
 		s_PreviewListBox.SetActive(true);
 		// 行距只留半档；视口按可用高度收敛到整数行（边界落在行缝里，首/末行不会被裁成
 		// 半个胶囊）。列表体高度固定取这个值，仍吃满外层给的 MainView。
-		const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, MainView.h) + ui_token::list::ROW_SPACING) / (ROWSIZE + ui_token::list::ROW_SPACING)));
+		const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, MainView.h) + ui_token::list::ROW_SPACING) / (ROWSIZE + ui_token::list::ROW_SPACING)));
 		s_PreviewListBox.DoAutoSpacing(ui_token::list::ROW_SPACING);
 		s_PreviewListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 		s_PreviewListBox.DoStart(ROWSIZE, m_vpMutableButtons.size(), 1, 4, m_SelectedPreviewButtonIndex, &MainView, true, IGraphics::CORNER_B);
@@ -1142,10 +1138,8 @@ void CMenusIngameTouchControls::RenderPreviewSettings(CUIRect MainView)
 	static CScrollRegion s_VirtualVisibilityScrollRegion;
 	CScrollRegionParams ScrollParam;
 	ScrollParam.m_ScrollUnit = QmNativeWheelScrollConfig(1.0f, 0.0f).m_WheelScale * QmPanelWheelStepMultiplier();
-	vec2 ScrollOffset(0.0f, 0.0f);
 	// Begin 已占掉轨道那一列，行内不要再手扣 m_ScrollbarThickness / 2（双扣）。
-	s_VirtualVisibilityScrollRegion.Begin(&MainView, &ScrollOffset, &ScrollParam);
-	MainView.y += ScrollOffset.y;
+	s_VirtualVisibilityScrollRegion.Begin(&MainView, &ScrollParam);
 	std::array<bool, (size_t)CTouchControls::EButtonVisibility::NUM_VISIBILITIES> aVirtualVisibilities = GameClient()->m_TouchControls.VirtualVisibilities();
 	const char **ppVisibilities = VisibilityNames();
 	for(unsigned Current = 0; Current < (unsigned)CTouchControls::EButtonVisibility::NUM_VISIBILITIES; ++Current)
@@ -1476,9 +1470,9 @@ void CMenusIngameTouchControls::CacheAllSettingsFromTarget(CTouchControls::CTouc
 			auto *pTargetBehavior = static_cast<CTouchControls::CBindToggleTouchButtonBehavior *>(pTargetButton->m_pBehavior.get());
 			auto TargetCommands = pTargetBehavior->GetCommand();
 			// Can't use resize here :(
-			while(m_vBehaviorElements.size() > maximum<size_t>(TargetCommands.size(), 2))
+			while(m_vBehaviorElements.size() > std::max<size_t>(TargetCommands.size(), 2))
 				m_vBehaviorElements.pop_back();
-			while(m_vBehaviorElements.size() < maximum<size_t>(TargetCommands.size(), 2))
+			while(m_vBehaviorElements.size() < std::max<size_t>(TargetCommands.size(), 2))
 				m_vBehaviorElements.emplace_back(std::make_unique<CBehaviorElements>());
 			for(unsigned CommandIndex = 0; CommandIndex < TargetCommands.size(); CommandIndex++)
 			{

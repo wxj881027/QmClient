@@ -43,7 +43,7 @@ vec2 QmNinjaMuzzleMotion(const CNetObj_Character &RenderPrev, const CNetObj_Char
 	return vec2(pCur->m_X, pCur->m_Y) - vec2(pPrev->m_X, pPrev->m_Y);
 }
 
-// 仅在当前绘制调用内借用皮肤。冻结、换色和描边首次需要修改时再复制，
+// 每帧重新绑定借用的皮肤。冻结、换色和描边首次需要修改时再复制，
 // 同一角色叠加多种效果时沿用这份副本，不回写玩家或换肤前的皮肤。
 class CQmTeeRenderOverride
 {
@@ -79,6 +79,8 @@ public:
 class CPlayers : public CComponent
 {
 	friend class CGhost;
+
+	CQmTeeRenderOverride m_aRenderInfo[MAX_CLIENTS];
 
 	void RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
 	void RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);

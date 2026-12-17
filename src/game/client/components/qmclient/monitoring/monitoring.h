@@ -434,12 +434,12 @@ inline EQmDiagnosticCause QmDeterminePrimaryCause(const SQmNetworkMetrics &Net, 
 	return EQmDiagnosticCause::NONE;
 }
 
-inline SQmMonitoringHudLayout QmComputeMonitoringHudLayout(float ScreenWidth, float ScreenHeight)
+inline SQmMonitoringHudLayout QmComputeMonitoringHudLayout(float ScreenWidth, float ScreenHeight, int Content = 2)
 {
 	using namespace ui_token::hud::debug_graph;
 	const float Scale = std::max(0.0f, std::min({QmComputeMonitoringUiScale(ScreenWidth, ScreenHeight), ScreenWidth / WIDTH, ScreenHeight / HEIGHT}));
-	const float Width = WIDTH * Scale;
-	const float Height = HEIGHT * Scale;
+	const float Width = (Content == 0 ? WIDTH * 0.45f : WIDTH) * Scale;
+	const float Height = (Content == 0 ? SUMMARY_HEIGHT + 2.0f * PADDING : HEIGHT) * Scale;
 	const float GraphSpacing = std::round(ScreenWidth / 100.0f);
 	const float GraphX = ScreenWidth - GraphSpacing;
 	const float Left = std::clamp(GraphX - GraphSpacing - Width, 0.0f, std::max(0.0f, ScreenWidth - Width));

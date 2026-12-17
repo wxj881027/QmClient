@@ -18,6 +18,7 @@ void CLayers::Init(IMap *pMap, bool GameOnly, bool InitializeTilemapSkip, bool D
 	Unload();
 
 	m_pMap = pMap;
+	m_pMap->PinLayerData();
 	m_pMap->GetType(MAPITEMTYPE_GROUP, &m_GroupsStart, &m_GroupsNum);
 	m_pMap->GetType(MAPITEMTYPE_LAYER, &m_LayersStart, &m_LayersNum);
 

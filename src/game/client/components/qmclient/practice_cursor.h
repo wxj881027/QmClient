@@ -29,7 +29,7 @@ inline vec2 QmPracticeCursorWorldPosition(const vec2 &CursorTarget, const vec2 &
 
 	// HUD 准心使用缩放 1 绘制，地图使用相机缩放；以同一基准点还原准心下的世界坐标。
 	const vec2 Base = Space == EQmPracticeCursorSpace::FOLLOW ? SpecPosition : CameraCenter;
-	return Base + (CursorTarget - Base) * maximum(CameraZoom, 0.01f);
+	return Base + (CursorTarget - Base) * std::max(CameraZoom, 0.01f);
 }
 
 // 兼容旧调用：只区分自由旁观与其余模式。

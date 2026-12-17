@@ -59,7 +59,7 @@ TEST(QmMonitoringTextPlanContract, SettingsStableTextPlanKeysMatchVisibleWrapper
 	EXPECT_NE(SplitScrollbarBody.find("const float ValueWidth = std::clamp(Rect.w * 0.12f, 42.0f, 68.0f);"), std::string::npos);
 	EXPECT_NE(SplitScrollbarBody.find("const float LabelWidth = std::clamp(Rect.w * 0.25f, 108.0f, 180.0f);"), std::string::npos);
 	EXPECT_NE(SplitScrollbarBody.find("Controls.VSplitRight(ValueWidth, &ScrollBar, &ValueText);"), std::string::npos);
-	EXPECT_NE(SplitScrollbarBody.find("ScrollBar.VMargin(minimum(10.0f, Rect.w * 0.025f), &ScrollBar);"), std::string::npos);
+	EXPECT_NE(SplitScrollbarBody.find("ScrollBar.VMargin(std::min(10.0f, Rect.w * 0.025f), &ScrollBar);"), std::string::npos);
 
 	EXPECT_EQ(Header.find("BuildSettingsScrollbarTextStyle("), std::string::npos);
 }

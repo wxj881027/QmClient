@@ -46,6 +46,9 @@ class IJob;
 // Special value to use background of current map
 #define CURRENT_MAP "%current%"
 
+// 界面图片背景纹理的最大边长：解码后在 worker 同步路径统一缩放至此上限。
+inline constexpr int MAX_BACKGROUND_IMAGE_DIMENSION = 4096;
+
 #if defined(CONF_VIDEORECORDER)
 inline constexpr std::array<const char *, 10> BACKGROUND_IMAGE_EXTENSIONS = {
 	".png",
@@ -229,6 +232,14 @@ inline bool BuildBackgroundEntitiesCommitValueFromInput(const char *pInputValue,
 	return str_comp(aCurrentNormalized, pOut) != 0;
 }
 
+// 图片背景超过阈值时改走 worker 解码（同步路径见 LoadImageBackground），
+// 避免数百 MB 压缩数据与全尺寸像素在主线程整段解码冻结界面。
+inline constexpr int64_t BACKGROUND_IMAGE_ASYNC_MIN_BYTES = 32LL * 1024 * 1024;
+inline bool BackgroundImageShouldLoadAsync(int64_t FileSize)
+{
+	return FileSize > BACKGROUND_IMAGE_ASYNC_MIN_BYTES;
+}
+
 inline bool ShouldCommitBackgroundEntitiesInputOnBlur(bool WasActiveBeforeEditBox, bool IsActiveAfterEditBox, const char *pInputValue, const char *pCurrentConfigValue)
 {
 	if(!WasActiveBeforeEditBox || IsActiveAfterEditBox)
@@ -239,6 +250,7 @@ inline bool ShouldCommitBackgroundEntitiesInputOnBlur(bool WasActiveBeforeEditBo
 }
 
 class IStorage;
+class CBackgroundImageLoadJob;
 
 bool LoadBackgroundImageData(const void *pData, unsigned DataSize, const char *pContextName, CImageInfo &Image);
 bool LoadBackgroundImageFile(IStorage *pStorage, const char *pPath, CImageInfo &Image);
@@ -348,10 +360,16 @@ protected:
 	CMapImages *m_pBackgroundImages;
 	std::shared_ptr<IJob> m_pBackgroundMapLoadJob;
 	bool m_BackgroundImagesLoading = false;
+	std::shared_ptr<CBackgroundImageLoadJob> m_pBackgroundImageLoadJob;
 
 	virtual CBackgroundEngineMap *CreateBGMap();
 	void ClearImageBackground(bool UnloadTexture = true);
 	bool LoadImageBackground(const char *pPath);
+	bool BackgroundImageShouldLoadAsync(IStorage *pStorage, const char *pPath) const;
+	bool BeginImageBackgroundLoad(const char *pPath);
+	void CancelImageBackgroundLoad();
+	bool AdvanceImageBackgroundLoad();
+	bool HasPendingImageBackgroundLoad() const { return m_pBackgroundImageLoadJob != nullptr; }
 	void ClearVideoBackground(bool UnloadTexture = true);
 	bool LoadVideoBackground(const char *pPath);
 	bool UpdateVideoBackground();

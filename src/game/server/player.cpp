@@ -93,6 +93,7 @@ void CPlayer::Reset()
 	m_LastTargetInit = false;
 	m_TuneZone = 0;
 	m_TuneZoneOld = m_TuneZone;
+	m_CharacterTuneZone = 0;
 	m_Halloween = false;
 	m_FirstPacket = true;
 
@@ -227,8 +228,8 @@ void CPlayer::Tick()
 		if(Server()->GetClientInfo(m_ClientId, &Info))
 		{
 			m_Latency.m_Accum += Info.m_Latency;
-			m_Latency.m_AccumMax = maximum(m_Latency.m_AccumMax, Info.m_Latency);
-			m_Latency.m_AccumMin = minimum(m_Latency.m_AccumMin, Info.m_Latency);
+			m_Latency.m_AccumMax = std::max(m_Latency.m_AccumMax, Info.m_Latency);
+			m_Latency.m_AccumMin = std::min(m_Latency.m_AccumMin, Info.m_Latency);
 		}
 		// each second
 		if(Server()->Tick() % Server()->TickSpeed() == 0)
@@ -255,7 +256,7 @@ void CPlayer::Tick()
 	if(!GameServer()->m_pController->IsGamePaused())
 	{
 		int EarliestRespawnTick = m_PreviousDieTick + Server()->TickSpeed() * 3;
-		int RespawnTick = maximum(m_DieTick, EarliestRespawnTick) + 2;
+		int RespawnTick = std::max(m_DieTick, EarliestRespawnTick) + 2;
 		if(!m_pCharacter && RespawnTick <= Server()->Tick())
 			m_Spawning = true;
 
@@ -293,6 +294,9 @@ void CPlayer::Tick()
 	{
 		GameServer()->SendTuningParams(m_ClientId, m_TuneZone);
 	}
+
+	if(m_pCharacter && m_pCharacter->IsAlive())
+		m_CharacterTuneZone = GameServer()->Collision()->IsTune(GameServer()->Collision()->GetMapIndex(m_pCharacter->m_Pos));
 
 	if(m_OverrideEmoteReset >= 0 && m_OverrideEmoteReset <= Server()->Tick())
 	{
@@ -1069,7 +1073,14 @@ void CPlayer::ProcessScoreResult(CScorePlayerResult &Result)
 				GameServer()->SendBroadcast(Result.m_Data.m_aBroadcast, -1);
 			break;
 		case CScorePlayerResult::MAP_VOTE:
+			if(GameServer()->m_VoteCloseTime)
+			{
+				GameServer()->SendChatTarget(m_ClientId, "Wait for current vote to end before calling a new one.");
+				return;
+			}
+
 			GameServer()->m_VoteType = CGameContext::VOTE_TYPE_OPTION;
+			GameServer()->m_VoteVictim = -1;
 			GameServer()->m_LastMapVote = time_get();
 
 			char aCmd[256];
@@ -1134,7 +1145,7 @@ vec2 CPlayer::CCameraInfo::ConvertTargetToWorld(vec2 Position, vec2 Target) cons
 
 	if(l > 0.0001f) // make sure that this isn't 0
 	{
-		float OffsetAmount = maximum(l - m_Deadzone, 0.0f) * (m_FollowFactor / 100.0f);
+		float OffsetAmount = std::max(l - m_Deadzone, 0.0f) * (m_FollowFactor / 100.0f);
 		TargetCameraOffset = normalize_pre_length(Target, l) * OffsetAmount;
 	}
 

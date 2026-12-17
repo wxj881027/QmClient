@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 // CSnapshot
 
@@ -19,7 +20,7 @@ public:
 	int m_TypeAndId;
 
 	const int *Data() const { return (int *)(this + 1); }
-	int InternalType() const { return m_TypeAndId >> 16; }
+	int InternalType() const { return static_cast<unsigned>(m_TypeAndId) >> 16; }
 	int Id() const { return m_TypeAndId & 0xffff; }
 	int Key() const { return m_TypeAndId; }
 	void Invalidate() { m_TypeAndId = -1; }
@@ -43,7 +44,8 @@ public:
 	enum
 	{
 		OFFSET_UUID_TYPE = 0x4000,
-		MAX_TYPE = 0x7fff,
+		MAX_EXTENDED_TYPE = 0x7fff,
+		MAX_TYPE = 0xffff,
 		MAX_ID = 0xffff,
 		MAX_ITEMS = 1024,
 		MAX_PARTS = 64,
@@ -73,7 +75,7 @@ public:
 class alignas(int32_t) CSnapshotBuffer
 {
 public:
-	unsigned char m_aData[CSnapshot::MAX_SIZE];
+	alignas(int32_t) unsigned char m_aData[CSnapshot::MAX_SIZE];
 
 	CSnapshot *AsSnapshot() { return (CSnapshot *)m_aData; }
 	const CSnapshot *AsSnapshot() const { return (const CSnapshot *)m_aData; }
@@ -111,8 +113,8 @@ private:
 		MAX_NETOBJSIZES = 64
 	};
 	short m_aItemSizes[MAX_NETOBJSIZES];
-	uint64_t m_aSnapshotDataRate[CSnapshot::MAX_TYPE + 1];
-	uint64_t m_aSnapshotDataUpdates[CSnapshot::MAX_TYPE + 1];
+	std::vector<uint64_t> m_aSnapshotDataRate;
+	std::vector<uint64_t> m_aSnapshotDataUpdates;
 	CData m_Empty;
 
 	static void UndiffItem(const int *pPast, const int *pDiff, int *pOut, int Size, uint64_t *pDataRate);
@@ -121,8 +123,8 @@ public:
 	static int DiffItem(const int *pPast, const int *pCurrent, int *pOut, int Size);
 	CSnapshotDelta();
 	CSnapshotDelta(const CSnapshotDelta &Old);
-	uint64_t GetDataRate(int Index) const { return m_aSnapshotDataRate[Index]; }
-	uint64_t GetDataUpdates(int Index) const { return m_aSnapshotDataUpdates[Index]; }
+	uint64_t GetDataRate(int Index) const { return m_aSnapshotDataRate.empty() ? 0 : m_aSnapshotDataRate[Index]; }
+	uint64_t GetDataUpdates(int Index) const { return m_aSnapshotDataUpdates.empty() ? 0 : m_aSnapshotDataUpdates[Index]; }
 	void SetStaticsize(int ItemType, size_t Size);
 	const CData *EmptyDelta() const;
 	int CreateDelta(const CSnapshot *pFrom, const CSnapshot *pTo, void *pDstData, int DstSize = 2 * CSnapshot::MAX_SIZE);
@@ -170,7 +172,7 @@ class CSnapshotBuilder
 		MAX_EXTENDED_ITEM_TYPES = 64,
 	};
 
-	char m_aData[CSnapshot::MAX_SIZE];
+	alignas(int32_t) char m_aData[CSnapshot::MAX_SIZE];
 	int m_DataSize;
 
 	int m_aOffsets[CSnapshot::MAX_ITEMS];

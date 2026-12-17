@@ -71,7 +71,7 @@ TEST(QmMonitoringHelpers, RenderLoopKeepsConfiguredAsyncPolicyAndDisablesPerfHot
 	const size_t GfxRefreshRate = RunBody.find("int GfxRefreshRate = g_Config.m_GfxRefreshRate;", AsyncRenderPolicy);
 	const size_t PerfPolicy = RunBody.find("const bool PerfEnabled = QmPerfEnabled();");
 	const size_t LoopTimer = RunBody.find("CPerfTimer LoopTimer;");
-	const size_t BusyTime = RunBody.find("const double BusyMs = maximum(0.0, LoopMs - MainThreadSwapMs);", LoopTimer);
+	const size_t BusyTime = RunBody.find("const double BusyMs = std::max(0.0, LoopMs - MainThreadSwapMs);", LoopTimer);
 	const size_t MainThreadFrameTime = RunBody.find("m_MainThreadFrameTime = (float)(BusyMs / 1000.0);", BusyTime);
 	ASSERT_NE(AsyncRenderPolicy, std::string::npos);
 	ASSERT_NE(GfxRefreshRate, std::string::npos);

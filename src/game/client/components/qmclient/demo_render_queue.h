@@ -4,6 +4,7 @@
 #include "demo_clips.h"
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -37,6 +38,7 @@ namespace qm_demo_export
 		std::string m_Name;
 		int m_LastTick = -1;
 		std::vector<qm_demo_clips::SClip> m_vClips;
+		std::optional<SDemoSliceSegment> m_DefaultRange = std::nullopt;
 	};
 
 	struct SOptions

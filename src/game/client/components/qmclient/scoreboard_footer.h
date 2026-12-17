@@ -6,13 +6,13 @@
 // 默认主面板向下增加 30，保留底栏 100、面板间隙 5 和屏幕底边 5。
 inline float QmScoreboardPanelHeight(float ScreenHeight, float PanelTop)
 {
-	return minimum(415.0f, maximum(0.0f, ScreenHeight - PanelTop - 110.0f));
+	return std::min(415.0f, std::max(0.0f, ScreenHeight - PanelTop - 110.0f));
 }
 
 // 手机滚动模式：面板高度吃满可视区，滚动列表不再挤在默认高度里。
 inline float QmScoreboardScrollPanelHeight(float ScreenHeight, float PanelTop)
 {
-	return minimum(520.0f, maximum(0.0f, ScreenHeight - PanelTop - 30.0f));
+	return std::min(520.0f, std::max(0.0f, ScreenHeight - PanelTop - 30.0f));
 }
 
 // 计分板底栏：区块从上往下堆叠，宽度按实测内容收缩并水平居中，不再整宽占位。
@@ -23,7 +23,7 @@ inline CUIRect QmScoreboardFooterBlock(CUIRect Area, float &CursorY, float Conte
 	CUIRect Block{};
 	if(ContentWidth <= 0.0f || Height <= 0.0f || Area.w <= 0.0f)
 		return Block;
-	Block.w = minimum(ContentWidth, Area.w);
+	Block.w = std::min(ContentWidth, Area.w);
 	Block.h = Height;
 	Block.x = Area.x + (Area.w - Block.w) * 0.5f;
 	Block.y = CursorY;
@@ -34,7 +34,7 @@ inline CUIRect QmScoreboardFooterBlock(CUIRect Area, float &CursorY, float Conte
 // 从 CursorY 起还剩多少高度：旁观者面板按它收缩，任何区块都不越出底栏。
 inline float QmScoreboardFooterRemainingHeight(CUIRect Area, float CursorY)
 {
-	return maximum(0.0f, Area.y + Area.h - CursorY);
+	return std::max(0.0f, Area.y + Area.h - CursorY);
 }
 
 // 提示条固定占底栏最后一段：先把它从可分配高度里扣掉，旁观者再吃剩余空间，
@@ -42,7 +42,7 @@ inline float QmScoreboardFooterRemainingHeight(CUIRect Area, float CursorY)
 inline CUIRect QmScoreboardFooterAreaWithHintReserved(CUIRect Area, bool HasHint, float HintHeight, float Gap)
 {
 	if(HasHint)
-		Area.h = maximum(0.0f, Area.h - maximum(0.0f, HintHeight) - maximum(0.0f, Gap));
+		Area.h = std::max(0.0f, Area.h - std::max(0.0f, HintHeight) - std::max(0.0f, Gap));
 	return Area;
 }
 
@@ -50,8 +50,8 @@ inline CUIRect QmScoreboardFooterAreaWithHintReserved(CUIRect Area, bool HasHint
 // 行数超过上限时按上限截断，不越出可用高度。
 inline float QmScoreboardSpectatorPanelHeight(float AvailableHeight, int LineCount, int MaxLines, float FontSize, float VerticalPadding)
 {
-	const int VisibleLines = minimum(LineCount, MaxLines);
-	return minimum(AvailableHeight, maximum(0, VisibleLines) * FontSize + VerticalPadding);
+	const int VisibleLines = std::min(LineCount, MaxLines);
+	return std::min(AvailableHeight, std::max(0, VisibleLines) * FontSize + VerticalPadding);
 }
 
 #endif

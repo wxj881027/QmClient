@@ -272,7 +272,7 @@ void CMenus::RenderGame(CUIRect MainView)
 			s_TurnOffEditorPending = false;
 	}
 
-	CUIRect Button, ButtonBars, ButtonBar, ButtonBar2;
+	CUIRect Button, ButtonBars, ButtonBar, ButtonBar2, ReplayButtonBar;
 	constexpr float MenuButtonHeight = INGAME_GAME_BUTTON_HEIGHT;
 	constexpr float PrimaryButtonSpacing = 5.0f;
 	constexpr float DynamicButtonMinWidth = 52.0f;
@@ -286,7 +286,7 @@ void CMenus::RenderGame(CUIRect MainView)
 	const float MenuButtonFontSize = IngameGameButtonMeasureFontSize();
 	const auto CalcMenuButtonWidth = [&](const char *pText, float HorizontalPadding, float MinWidth) {
 		const float TextWidth = pText != nullptr && pText[0] != '\0' ? TextRender()->TextWidth(MenuButtonFontSize, pText, -1, -1.0f) : 0.0f;
-		return maximum(MinWidth, TextWidth + HorizontalPadding);
+		return std::max(MinWidth, TextWidth + HorizontalPadding);
 	};
 
 	bool Paused = false;
@@ -303,6 +303,9 @@ void CMenus::RenderGame(CUIRect MainView)
 	const bool IsTeamPlay = GameClient()->IsTeamPlay();
 	const int LocalTeam = HasLocalInfo ? GameClient()->m_Snap.m_pLocalInfo->m_Team : TEAM_SPECTATORS;
 	const bool Recording = DemoRecorder(RECORDER_MANUAL)->IsRecording();
+	auto &ReplayViewer = GameClient()->m_RankGhost;
+	const bool ViewingReplay = ReplayViewer.IsViewModeActive();
+	const char *pViewReplayLabel = ViewingReplay ? Localize("Exit replay view") : Localize("View replay");
 	const bool FastPracticeEnabled = GameClient()->m_FastPractice.Enabled();
 
 	const char *pDisconnectButtonLabel = Localize("Disconnect");
@@ -352,6 +355,8 @@ void CMenus::RenderGame(CUIRect MainView)
 	const float DemoButtonWidthCompact = CalcMenuButtonWidth(pDemoButtonLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
 	const float SaveReplayButtonWidthNormal = CalcMenuButtonWidth(aSaveReplayButtonLabel, MenuButtonPaddingNormal, DynamicButtonMinWidth);
 	const float SaveReplayButtonWidthCompact = CalcMenuButtonWidth(aSaveReplayButtonLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
+	const float ViewReplayButtonWidthNormal = CalcMenuButtonWidth(pViewReplayLabel, MenuButtonPaddingNormal, DynamicButtonMinWidth);
+	const float ViewReplayButtonWidthCompact = CalcMenuButtonWidth(pViewReplayLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
 	const float DemoMarkerButtonWidthNormal = CalcMenuButtonWidth(pDemoMarkerButtonLabel, MenuButtonPaddingNormal, DynamicButtonMinWidth);
 	const float DemoMarkerButtonWidthCompact = CalcMenuButtonWidth(pDemoMarkerButtonLabel, MenuButtonPaddingCompact, DynamicButtonMinWidth);
 
@@ -367,11 +372,12 @@ void CMenus::RenderGame(CUIRect MainView)
 	// 短时回放总开关（cl_replays）关闭时，隐藏 ESC 菜单的"保存回放"按钮
 	const bool ShowSaveReplayButton = g_Config.m_ClReplays != 0;
 
+	const float PrimaryButtonBarWidth = std::max(0.0f, MainView.w - 20.0f);
 	const float UtilityButtonWidthNormal =
 		DisconnectButtonWidthNormal + DummyButtonWidthNormal + EditHudButtonWidthNormal + DemoButtonWidthNormal + (ShowSaveReplayButton ? SaveReplayButtonWidthNormal : 0.0f) + DemoMarkerButtonWidthNormal + UtilityButtonSpacingNormal * ((ShowSaveReplayButton ? 5.0f : 4.0f) - (SpectatorOnly ? 1.0f : 0.0f));
 	const float UtilityButtonWidthCompact =
 		DisconnectButtonWidthCompact + DummyButtonWidthCompact + EditHudButtonWidthCompact + DemoButtonWidthCompact + (ShowSaveReplayButton ? SaveReplayButtonWidthCompact : 0.0f) + DemoMarkerButtonWidthCompact + UtilityButtonSpacingCompact * ((ShowSaveReplayButton ? 5.0f : 4.0f) - (SpectatorOnly ? 1.0f : 0.0f));
-	const float PrimaryButtonBarWidth = maximum(0.0f, MainView.w - 20.0f);
+	const bool UseSeparateReplayButtonBar = PrimaryButtonBarWidth < UtilityButtonWidthCompact + UtilityButtonSpacingCompact + ViewReplayButtonWidthCompact;
 
 	auto CalcPrimaryButtonsWidth = [&](bool IncludeTeamplayDDRaceButtons) {
 		float Width = 0.0f;
@@ -405,26 +411,28 @@ void CMenus::RenderGame(CUIRect MainView)
 	}
 	else
 	{
+		const float RequiredUtilityWidthNormal = UtilityButtonWidthNormal + (UseSeparateReplayButtonBar ? 0.0f : UtilityButtonSpacingNormal + ViewReplayButtonWidthNormal);
+		const float RequiredUtilityWidthCompact = UtilityButtonWidthCompact + (UseSeparateReplayButtonBar ? 0.0f : UtilityButtonSpacingCompact + ViewReplayButtonWidthCompact);
 		auto TryUtilityLayout = [&](float RequiredPrimaryWidth) {
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + UtilityButtonWidthNormal)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + RequiredUtilityWidthNormal)
 			{
 				UseCompactUtilityButtons = false;
 				UseSecondaryUtilityButtonBar = false;
 				return true;
 			}
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + UtilityButtonWidthCompact)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth + RequiredUtilityWidthCompact)
 			{
 				UseCompactUtilityButtons = true;
 				UseSecondaryUtilityButtonBar = false;
 				return true;
 			}
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= UtilityButtonWidthNormal)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= RequiredUtilityWidthNormal)
 			{
 				UseCompactUtilityButtons = false;
 				UseSecondaryUtilityButtonBar = true;
 				return true;
 			}
-			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= UtilityButtonWidthCompact)
+			if(PrimaryButtonBarWidth >= RequiredPrimaryWidth && PrimaryButtonBarWidth >= RequiredUtilityWidthCompact)
 			{
 				UseCompactUtilityButtons = true;
 				UseSecondaryUtilityButtonBar = true;
@@ -449,7 +457,8 @@ void CMenus::RenderGame(CUIRect MainView)
 	}
 
 	const bool HasSecondaryButtonBar = g_Config.m_ClTouchControls || UseSecondaryUtilityButtonBar;
-	MainView.HSplitTop(45.0f + (HasSecondaryButtonBar ? 35.0f : 0.0f), &ButtonBars, &MainView);
+	const bool ReplayOnOwnRow = UseSeparateReplayButtonBar || (g_Config.m_ClTouchControls && PrimaryButtonBarWidth < CalcPrimaryButtonsWidth(ShowDDRaceButtons) + UtilityButtonWidthNormal + UtilityButtonSpacingNormal + ViewReplayButtonWidthNormal);
+	MainView.HSplitTop(45.0f + (HasSecondaryButtonBar ? 35.0f : 0.0f) + (ReplayOnOwnRow ? 35.0f : 0.0f), &ButtonBars, &MainView);
 	const int ButtonBarsCorners = IGraphics::CORNER_ALL;
 	AddMenuHitRegion(ButtonBars);
 	ButtonBars.Draw(ms_ColorTabbarActive, ButtonBarsCorners, 10.0f);
@@ -459,6 +468,11 @@ void CMenus::RenderGame(CUIRect MainView)
 	{
 		ButtonBars.HSplitTop(10.0f, nullptr, &ButtonBars);
 		ButtonBars.HSplitTop(MenuButtonHeight, &ButtonBar2, &ButtonBars);
+	}
+	if(ReplayOnOwnRow)
+	{
+		ButtonBars.HSplitTop(10.0f, nullptr, &ButtonBars);
+		ButtonBars.HSplitTop(MenuButtonHeight, &ReplayButtonBar, &ButtonBars);
 	}
 
 	CPerfTimer ButtonColumnTimer;
@@ -593,6 +607,38 @@ void CMenus::RenderGame(CUIRect MainView)
 			Client()->DemoRecorder(RECORDER_MANUAL)->Stop(IDemoRecorder::EStopMode::KEEP_FILE);
 	}
 
+	if(!ReplayOnOwnRow)
+		UtilityButtonBar.VSplitRight(UtilityButtonSpacing, &UtilityButtonBar, nullptr);
+	CUIRect &ReplayButtons = ReplayOnOwnRow ? ReplayButtonBar : UtilityButtonBar;
+	const float ViewReplayButtonWidth = UseCompactUtilityButtons ? ViewReplayButtonWidthCompact : ViewReplayButtonWidthNormal;
+	ReplayButtons.VSplitRight(std::clamp(ViewReplayButtonWidth, 0.0f, std::max(0.0f, ReplayButtons.w)), &ReplayButtons, &Button);
+	static CButtonContainer s_ViewReplayButton;
+	if(DoIngameMenuButton(PAGE_GAME, ViewingReplay ? "ingame-game-replay-exit" : "ingame-game-replay-view", &s_ViewReplayButton, pViewReplayLabel, 0, &Button,
+		   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE, ReplayViewer.IsBusy()))
+	{
+		if(ViewingReplay)
+		{
+			ReplayViewer.ViewStop();
+			SetActive(false);
+		}
+		else
+		{
+			// 手动录制优先，其次使用当前地图的自动录制或短时回放缓冲。
+			for(int Recorder : {RECORDER_MANUAL, RECORDER_AUTO, RECORDER_REPLAYS, RECORDER_RACE})
+			{
+				const IDemoRecorder *pRecorder = DemoRecorder(Recorder);
+				if(pRecorder->IsRecording() && pRecorder->Length() >= 1)
+				{
+					ReplayViewer.ImportDemo(pRecorder->CurrentFilename(), IStorage::TYPE_SAVE_OR_ABSOLUTE);
+					return;
+				}
+			}
+			SetDemoBrowserSource(DEMO_BROWSER_SOURCE_DEMOS);
+			SetGamePage(PAGE_DEMOS);
+		}
+		return;
+	}
+
 	if(ShowSaveReplayButton)
 	{
 		UtilityButtonBar.VSplitRight(UtilityButtonSpacing, &UtilityButtonBar, nullptr);
@@ -712,7 +758,7 @@ void CMenus::RenderGame(CUIRect MainView)
 
 			const bool CompactPractice = ButtonBar.w < NormalPracticeButtonWidth + PrimaryButtonSpacing + ReservedWidth;
 			float PracticeButtonWidth = CompactPractice ? CompactPracticeButtonWidth : NormalPracticeButtonWidth;
-			const float MaxPracticeButtonWidth = maximum(0.0f, ButtonBar.w - ReservedWidth);
+			const float MaxPracticeButtonWidth = std::max(0.0f, ButtonBar.w - ReservedWidth);
 			if(MaxPracticeButtonWidth < PracticeButtonMinWidth)
 				PracticeButtonWidth = MaxPracticeButtonWidth;
 			else
@@ -1207,12 +1253,12 @@ void CMenus::PrepareIngameServerInfoTextRuntime(const CUIRect *pMainView)
 	TextBudgetInput.m_FrameMsAverage = QmUiCpuMsAverage();
 	TextBudgetInput.m_FrameMsP95 = QmUiCpuMsP95();
 	TextBudgetInput.m_TargetFrameMs = QmUiTargetFrameMs();
-	TextBudgetInput.m_BackgroundBacklog = maximum(1, (int)m_SnapshotTextPending.size() + 1);
+	TextBudgetInput.m_BackgroundBacklog = std::max(1, (int)m_SnapshotTextPending.size() + 1);
 	TextBudgetInput.m_VisibleWaiting = 1;
 	PrepareSettingsAdaptiveBudgetInput(TextBudgetInput);
 	m_IngameTextFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
 	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, m_IngameTextFrameBudget);
-	m_IngameTextFrameBudget.m_TextContainerTokens = maximum(1, m_IngameTextFrameBudget.m_TextContainerTokens);
+	m_IngameTextFrameBudget.m_TextContainerTokens = std::max(1, m_IngameTextFrameBudget.m_TextContainerTokens);
 
 	const CServerInfo &CurrentServerInfo = Client()->ServerInfo();
 
@@ -1472,7 +1518,7 @@ namespace
 			// 预算用完但本行还没发完：保持行内进度，下一帧接着发。
 			if(Build.m_RowGlyph < Line.m_VisibleGlyphCount)
 				return;
-			Build.m_ContentWidth = maximum(Build.m_ContentWidth, (float)Line.m_VisibleGlyphCount * Line.m_Advance);
+			Build.m_ContentWidth = std::max(Build.m_ContentWidth, (float)Line.m_VisibleGlyphCount * Line.m_Advance);
 			Build.m_Row++;
 			Build.m_RowGlyph = 0;
 			Build.m_RowByteOffset = 0;
@@ -1484,7 +1530,7 @@ namespace
 		if(Build.m_RowByteOffset < Line.m_ByteLength)
 		{
 			const int ChunkStart = Line.m_ByteOffset + Build.m_RowByteOffset;
-			int ChunkLength = minimum(ChunkBytes, Line.m_ByteLength - Build.m_RowByteOffset);
+			int ChunkLength = std::min(ChunkBytes, Line.m_ByteLength - Build.m_RowByteOffset);
 			if(ChunkStart + ChunkLength < Line.m_ByteOffset + Line.m_ByteLength)
 			{
 				while(ChunkLength > 0 && !str_utf8_isstart(pMotd[ChunkStart + ChunkLength]))
@@ -1505,13 +1551,13 @@ namespace
 			if(pTextRender->CreateOrAppendTextContainer(BuildContainer, &Build.m_RowCursor, pMotd + ChunkStart, ChunkLength))
 				Build.m_NeedsUpload = true;
 			Build.m_RowByteOffset += ChunkLength;
-			Build.m_ContentWidth = maximum(Build.m_ContentWidth, Build.m_RowCursor.m_LongestLineWidth);
+			Build.m_ContentWidth = std::max(Build.m_ContentWidth, Build.m_RowCursor.m_LongestLineWidth);
 
 			if(Build.m_RowByteOffset >= Line.m_ByteLength)
 			{
 				// 引擎把光标 m_Y 停在「刚结束那一行的行顶」，不会自动补一行高度；
 				// 行顶推进必须显式加上实测行高 × 该行占用的视觉行数，否则下一行会叠在同一 y。
-				Build.m_RowTop += Build.m_Layout.m_LineHeight * (float)maximum(1, Build.m_RowCursor.m_LineCount);
+				Build.m_RowTop += Build.m_Layout.m_LineHeight * (float)std::max(1, Build.m_RowCursor.m_LineCount);
 				Build.m_Row++;
 				Build.m_RowByteOffset = 0;
 			}
@@ -1720,12 +1766,12 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	TextBudgetInput.m_FrameMsAverage = QmUiCpuMsAverage();
 	TextBudgetInput.m_FrameMsP95 = QmUiCpuMsP95();
 	TextBudgetInput.m_TargetFrameMs = QmUiTargetFrameMs();
-	TextBudgetInput.m_BackgroundBacklog = maximum(1, (int)m_SnapshotTextPending.size() + (m_IngameMotdParagraphCache.m_Pending ? 1 : 0));
+	TextBudgetInput.m_BackgroundBacklog = std::max(1, (int)m_SnapshotTextPending.size() + (m_IngameMotdParagraphCache.m_Pending ? 1 : 0));
 	TextBudgetInput.m_VisibleWaiting = m_IngameMotdParagraphCache.m_Pending ? 2 : 1;
 	PrepareSettingsAdaptiveBudgetInput(TextBudgetInput);
 	m_IngameTextFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
 	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, m_IngameTextFrameBudget);
-	m_IngameTextFrameBudget.m_TextContainerTokens = maximum(1, m_IngameTextFrameBudget.m_TextContainerTokens);
+	m_IngameTextFrameBudget.m_TextContainerTokens = std::max(1, m_IngameTextFrameBudget.m_TextContainerTokens);
 
 	AddMenuHitRegion(MainView);
 	MainView.Draw(ms_ColorTabbarActive, MenuShellCorners(), 10.0f);
@@ -2356,7 +2402,7 @@ void CMenus::RenderInGameNetwork(CUIRect MainView)
 		const uint64_t NodeKey = BuildUiAnimNodeKey(s_FavoriteCommunityAppearScopeHash, static_cast<uint64_t>(str_quickhash(pCommunity->Id())));
 		const SUiPresenceResult Presence = Tree.ResolvePresence(AnimRuntime, NodeKey, true, AppearTransition);
 		const float AppearStrength = std::clamp(Presence.m_Alpha, 0.0f, 1.0f);
-		const float RevealWidth = maximum(2.0f, Slot.w * AppearStrength);
+		const float RevealWidth = std::max(2.0f, Slot.w * AppearStrength);
 		Slot.x += (Slot.w - RevealWidth) * 0.5f;
 		Slot.w = RevealWidth;
 
@@ -2813,7 +2859,7 @@ void CMenus::RenderGhost(CUIRect MainView)
 
 	// 行距只留半档；视口按可用高度收敛到整数行（边界落在行缝里，首/末行不会被裁成
 	// 半个胶囊）。底板由调用方画满，行数固定取这个值即可，不随条目数收高度。
-	const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
+	const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
 	s_ListBox.DoAutoSpacing(ui_token::list::ROW_SPACING);
 	s_ListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 	s_ListBox.DoStart(17.0f, NumGhosts, 1, 3, s_SelectedIndex, &View, false);
@@ -2986,6 +3032,16 @@ void CMenus::RenderGhost(CUIRect MainView)
 		}
 	}
 
+	if(!pGhost->m_PracticeGroup && !pGhost->m_RankGhost && !pGhost->Active() && pGhost->HasFile() && !pGhost->m_Failed && GameClient()->m_Ghost.FreeSlots() > ReservedSlots)
+	{
+		static CButtonContainer s_ViewFile;
+		const CUIRect ViewButton = NextIngameActionButton(Status, Localize("View replay"));
+		if(ViewButton.w > 0.0f && DoIngameMenuButton(PAGE_GHOST, "ingame-ghost-view-file", &s_ViewFile, Localize("View replay"), 0, &ViewButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL))
+		{
+			GameClient()->m_RankGhost.ViewGhostFile(pGhost->m_aFilename);
+			return;
+		}
+	}
 	static CButtonContainer s_DeleteButton;
 	const CUIRect DeleteButton = NextIngameActionButton(Status, Localize("Delete"));
 	if(DeleteButton.w > 0.0f && DoIngameMenuButton(PAGE_GHOST, "ingame-ghost-delete", &s_DeleteButton, Localize("Delete"), 0, &DeleteButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL))
@@ -3142,9 +3198,9 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	ColumnMetrics.m_AvailableWidth = Headers.w;
 	ColumnMetrics.m_Gap = ColumnGap;
 	ColumnMetrics.m_ActiveWidth = ui_token::spacing::XL;
-	ColumnMetrics.m_ModeWidth = maximum(TextRender()->TextWidth(ui_token::font::BODY, Localize("Mode")), TextRender()->TextWidth(ui_token::font::BODY, Localize("Team"))) + CellPadX;
-	ColumnMetrics.m_TimeWidth = maximum(TextRender()->TextWidth(ui_token::font::BODY, Localize("Time")), TextRender()->TextWidth(ui_token::font::BODY, "1h02m03s")) + CellPadX;
-	ColumnMetrics.m_DateWidth = maximum(TextRender()->TextWidth(ui_token::font::BODY, Localize("Date")), TextRender()->TextWidth(ui_token::font::BODY, "2000-01-01 00:00")) + CellPadX;
+	ColumnMetrics.m_ModeWidth = std::max(TextRender()->TextWidth(ui_token::font::BODY, Localize("Mode")), TextRender()->TextWidth(ui_token::font::BODY, Localize("Team"))) + CellPadX;
+	ColumnMetrics.m_TimeWidth = std::max(TextRender()->TextWidth(ui_token::font::BODY, Localize("Time")), TextRender()->TextWidth(ui_token::font::BODY, "1h02m03s")) + CellPadX;
+	ColumnMetrics.m_DateWidth = std::max(TextRender()->TextWidth(ui_token::font::BODY, Localize("Date")), TextRender()->TextWidth(ui_token::font::BODY, "2000-01-01 00:00")) + CellPadX;
 	const qmclient::rank_demo::SRankListColumns Columns = qmclient::rank_demo::LayoutRankListColumns(ColumnMetrics);
 
 	static CColumn s_aCols[] = {
@@ -3159,10 +3215,10 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 
 	for(int i = 0; i < NUM_COLS; i++)
 	{
-		const float Width = std::min(Columns.m_aWidths[i], maximum(0.0f, Headers.w));
+		const float Width = std::min(Columns.m_aWidths[i], std::max(0.0f, Headers.w));
 		Headers.VSplitLeft(Width, &s_aCols[i].m_Rect, &Headers);
 		if(i + 1 < NUM_COLS)
-			Headers.VSplitLeft(std::min(ColumnGap, maximum(0.0f, Headers.w)), nullptr, &Headers);
+			Headers.VSplitLeft(std::min(ColumnGap, std::max(0.0f, Headers.w)), nullptr, &Headers);
 	}
 
 	// 表头点击排序：同一列翻转方向，换列从升序开始；状态列依赖缓存与激活状态，不排序。
@@ -3197,7 +3253,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	const std::vector<qmclient::rank_demo::SEntry> &vEntries = Snapshot.m_vEntries;
 	const int NumEntries = (int)vEntries.size();
 	// 行距只留半档；视口按可用高度收敛到整数行（同影子列表），不随条目数收高度。
-	const int ListVisibleRows = maximum(1, (int)((maximum(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
+	const int ListVisibleRows = std::max(1, (int)((std::max(0.0f, View.h) + ui_token::list::ROW_SPACING) / (17.0f + ui_token::list::ROW_SPACING)));
 	s_ListBox.DoAutoSpacing(ui_token::list::ROW_SPACING);
 	s_ListBox.SetVisibleRowRange(ListVisibleRows, ListVisibleRows);
 	s_ListBox.DoStart(17.0f, NumEntries, 1, 3, Snapshot.m_SelectedIndex, &View, false);
@@ -3299,7 +3355,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 					const float BarRadius = TaskBar.h * 0.5f;
 					DrawRoundedSurface(Ui(), TaskBar, ui_token::color::ACCENT_PRIMARY_DIM, ColorRGBA(), BarRadius);
 					CUIRect Fill = TaskBar;
-					Fill.w = minimum(TaskBar.w, maximum(TaskBar.h, TaskBar.w * std::clamp(TaskPercent, 0, 100) / 100.0f));
+					Fill.w = std::min(TaskBar.w, std::max(TaskBar.h, TaskBar.w * std::clamp(TaskPercent, 0, 100) / 100.0f));
 					DrawRoundedSurface(Ui(), Fill, ui_token::color::ACCENT_PRIMARY, ColorRGBA(), BarRadius);
 				}
 				else
@@ -3433,21 +3489,13 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || !DemoCached))
 			{
 				str_copy(m_aPendingRankDemoPlayPath, aDemoPath, sizeof(m_aPendingRankDemoPlayPath));
-				// 播放回放必然断开服务器：除显式禁用确认（负值）外一律弹窗，防止误触退服
-				if(g_Config.m_ClConfirmDisconnectTime >= 0)
-				{
-					// 播放回放必然断开服务器：Cancel/OK + 危险色。
-					s_RankDemoPlayConfirm.Reset();
-					s_RankDemoPlayConfirm.DefaultButtons();
-					s_RankDemoPlayConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-					str_copy(s_RankDemoPlayConfirm.m_aMessage, Localize("Are you sure that you want to disconnect and play this demo?"), sizeof(s_RankDemoPlayConfirm.m_aMessage));
-					Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_RankDemoPlayConfirm);
-					s_RankDemoPlayPending = true;
-				}
-				else
-				{
-					PopupConfirmRankDemoPlay();
-				}
+				// 播放回放必然断开服务器：Cancel/OK + 危险色。
+				s_RankDemoPlayConfirm.Reset();
+				s_RankDemoPlayConfirm.DefaultButtons();
+				s_RankDemoPlayConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
+				str_copy(s_RankDemoPlayConfirm.m_aMessage, Localize("Are you sure that you want to disconnect and play this demo?"), sizeof(s_RankDemoPlayConfirm.m_aMessage));
+				Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_RankDemoPlayConfirm);
+				s_RankDemoPlayPending = true;
 			}
 		}
 

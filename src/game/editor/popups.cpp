@@ -159,10 +159,8 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenubar(void *pContext, CUIRect View
 	CScrollRegionParams Params;
 	Params.m_Interactive = Active;
 	Params.m_WheelOwnerPriority = EUiWheelOwnerPriority::POPUP;
-	vec2 Offset(0.0f, 0.0f);
 	auto &Scroll = pEditor->m_MenubarPopupScroll;
-	Scroll.Begin(&View, &Offset, &Params);
-	View.y += Offset.y;
+	Scroll.Begin(&View, &Params);
 	View.h = pEditor->m_MenubarPopupContentHeight;
 	Scroll.AddRect(View);
 	const auto Result = pEditor->m_pfnMenubarPopup(pContext, View, Active);
@@ -178,7 +176,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 	static int s_SaveButton = 0;
 	static int s_SaveAsButton = 0;
 	static int s_SaveCopyButton = 0;
-	static int s_ExportEntityBgButton = 0;
+	static int s_aExportButtons[2] = {};
 	static int s_OpenButton = 0;
 	static int s_OpenCurrentMapButton = 0;
 	static int s_AppendButton = 0;
@@ -252,18 +250,24 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 	}
 
 	// 未保存/已修改的地图会先写临时快照再渲染，因此只在已有导出任务时禁用。
-	const bool CanExportEntityBg = !pEditor->EntityBgExportBusy();
-	View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
-	View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&s_ExportEntityBgButton, Localize("Export background", "Editor"), CanExportEntityBg ? 0 : -1, &Slot, BUTTONFLAG_LEFT,
-		   CanExportEntityBg ? Localize("Render the background layers of the current map to an image.", "Editor") : Localize("An entity background export is already running.", "Editor"), ui_token::font::BODY))
+	const bool CanExport = !pEditor->EntityBgExportBusy();
+	for(bool FullDesign : {false, true})
 	{
+		View.HSplitTop(EditorMenubarPopup::ROW_GAP, nullptr, &View);
+		View.HSplitTop(EditorMenubarPopup::ROW_HEIGHT, &Slot, &View);
+		const char *pLabel = FullDesign ? Localize("Render map", "Editor") : Localize("Export background", "Editor");
+		const char *pTip = FullDesign ? Localize("Render the entire map design to a PNG image.", "Editor") : Localize("Render the background layers of the current map to an image.", "Editor");
+		if(!pEditor->DoButton_MenuItem(&s_aExportButtons[FullDesign], pLabel, CanExport ? 0 : -1, &Slot, BUTTONFLAG_LEFT,
+			   CanExport ? pTip : Localize("An entity background export is already running.", "Editor"), ui_token::font::BODY) ||
+			!CanExport)
+			continue;
 		char aDefaultName[IO_MAX_PATH_LENGTH];
 		fs_split_file_extension(fs_filename(pEditor->Map()->m_aFilename), aDefaultName, sizeof(aDefaultName));
 		if(aDefaultName[0] == '\0')
 			str_copy(aDefaultName, "map");
-		str_append(aDefaultName, "-entity-bg");
-		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_SAVE, CFileBrowser::EFileType::IMAGE, Localize("Export entity background", "Editor"), Localize("Export", "Editor"), "maps", aDefaultName, CallbackExportEntityBg, pEditor);
+		str_append(aDefaultName, FullDesign ? "-map" : "-entity-bg");
+		pEditor->m_ExportFullDesign = FullDesign;
+		pEditor->m_FileBrowser.ShowFileDialog(IStorage::TYPE_SAVE, CFileBrowser::EFileType::IMAGE, FullDesign ? pLabel : Localize("Export entity background", "Editor"), Localize("Export", "Editor"), "maps", aDefaultName, CallbackExportEntityBg, pEditor);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
@@ -781,7 +785,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupGroup(void *pContext, CUIRect View, 
 		{
 			pEditor->Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionGroup>(pEditor->Map(), pEditor->Map()->m_SelectedGroup, true));
 			pEditor->Map()->DeleteGroup(pEditor->Map()->m_SelectedGroup);
-			pEditor->Map()->m_SelectedGroup = maximum(0, pEditor->Map()->m_SelectedGroup - 1);
+			pEditor->Map()->m_SelectedGroup = std::max(0, pEditor->Map()->m_SelectedGroup - 1);
 			return CUi::POPUP_CLOSE_CURRENT;
 		}
 	}
@@ -1942,8 +1946,8 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEnvPointCurveType(void *pContext, CU
 			{
 				if(SelectedChannel == c)
 				{
-					FirstSelectedIndex = minimum(FirstSelectedIndex, SelectedIndex);
-					LastSelectedIndex = maximum(LastSelectedIndex, SelectedIndex);
+					FirstSelectedIndex = std::min(FirstSelectedIndex, SelectedIndex);
+					LastSelectedIndex = std::max(LastSelectedIndex, SelectedIndex);
 				}
 			}
 
@@ -2624,7 +2628,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupSelectImage(void *pContext, CUIRect 
 			ImageView.w = ImageView.h;
 		else
 			ImageView.h = ImageView.w;
-		float Max = (float)(maximum(pEditor->Map()->m_vpImages[ShowImage]->m_Width, pEditor->Map()->m_vpImages[ShowImage]->m_Height));
+		float Max = (float)(std::max(pEditor->Map()->m_vpImages[ShowImage]->m_Width, pEditor->Map()->m_vpImages[ShowImage]->m_Height));
 		ImageView.w *= pEditor->Map()->m_vpImages[ShowImage]->m_Width / Max;
 		ImageView.h *= pEditor->Map()->m_vpImages[ShowImage]->m_Height / Max;
 		pEditor->Graphics()->TextureSet(pEditor->Map()->m_vpImages[ShowImage]->m_Texture);
@@ -2831,7 +2835,7 @@ void CEditor::PopupSelectAutomapperConfigInvoke(int Current, float x, float y)
 	s_AutomapperConfigSelected = -100;
 	s_AutomapperConfigCurrent = Current;
 	std::shared_ptr<CLayerTiles> pLayer = std::static_pointer_cast<CLayerTiles>(Map()->SelectedLayer(0));
-	const int ItemCount = minimum(Map()->m_vpImages[pLayer->m_Image]->m_Automapper.ConfigNamesNum() + 1, 10); // +1 for None-entry
+	const int ItemCount = std::min(Map()->m_vpImages[pLayer->m_Image]->m_Automapper.ConfigNamesNum() + 1, 10); // +1 for None-entry
 	// Width for buttons is 120, 15 is the scrollbar width, 2 is the margin between both.
 	Ui()->DoPopupMenu(&s_PopupSelectAutomapperConfigId, x, y, 120.0f + 15.0f + 2.0f, 10.0f + 12.0f * ItemCount + 2.0f * (ItemCount - 1) + 5.0f + 12.0f, this, PopupSelectAutomapperConfig);
 }
@@ -3408,7 +3412,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupAnimateSettings(void *pContext, CUIR
 	if(pEditor->DoButton_QmIcon(&s_DecreaseButton, EQmIcon::MINUS, FONT_ICON_MINUS, 0, &ButtonDecrease, BUTTONFLAG_LEFT, Localize("Decrease animation speed.", "Editor"), IGraphics::CORNER_L, 7.0f))
 	{
 		EnvelopeEvaluator.m_AnimateSpeed -= EnvelopeEvaluator.m_AnimateSpeed <= 1.0f ? 0.1f : 0.5f;
-		EnvelopeEvaluator.m_AnimateSpeed = maximum(EnvelopeEvaluator.m_AnimateSpeed, MIN_ANIM_SPEED);
+		EnvelopeEvaluator.m_AnimateSpeed = std::max(EnvelopeEvaluator.m_AnimateSpeed, MIN_ANIM_SPEED);
 		EnvelopeEvaluator.m_AnimateUpdatePopup = true;
 	}
 
@@ -3419,7 +3423,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupAnimateSettings(void *pContext, CUIR
 			EnvelopeEvaluator.m_AnimateSpeed = 0.1f;
 		else
 			EnvelopeEvaluator.m_AnimateSpeed += EnvelopeEvaluator.m_AnimateSpeed < 1.0f ? 0.1f : 0.5f;
-		EnvelopeEvaluator.m_AnimateSpeed = minimum(EnvelopeEvaluator.m_AnimateSpeed, MAX_ANIM_SPEED);
+		EnvelopeEvaluator.m_AnimateSpeed = std::min(EnvelopeEvaluator.m_AnimateSpeed, MAX_ANIM_SPEED);
 		EnvelopeEvaluator.m_AnimateUpdatePopup = true;
 	}
 

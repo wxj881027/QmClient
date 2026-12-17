@@ -39,7 +39,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 1.4 弹层来源与所有权（popup source and ownership）
 
 - 定义：弹层的打开者、持有者与关闭条件必须有唯一来源；外部点击、Esc、父容器销毁都走同一条收尾路径。
-- 唯一实现：`CUi::DoPopupMenu` + `SPopupMenuProperties` + `SPopupMenuId`（`src/game/client/ui.h`、`src/game/client/ui_popups.cpp`）；来源刷新用 `QmRefreshPopupSource` + `CQmUiInteractionSource`（`src/game/client/QmUi/QmPopupSource.h`）；指针遮挡用 `src/game/client/QmUi/QmPopupPointer.h`。
+- 唯一实现：`CUi::DoPopupMenu` + `SPopupMenuProperties` + `SPopupMenuId`（`src/game/client/ui.h`、`src/game/client/ui_popups.cpp`）；来源刷新用 `QmRefreshPopupSource` + `CQmUiInteractionSource`（`src/game/client/QmUi/QmPopupSource.h`）；指针遮挡用 `src/game/client/QmUi/QmPopupPointer.h`。需要自绘整屏过渡浮层时用 `SPopupMenuProperties::m_TransparentShell` 保留弹层生命周期、焦点挂起与底层输入/滚动阻断，但不画背板、描边、模糊和居中遮罩（资源大图预览走这条）。
 - 禁止的反面写法：自己用 `if(Hovered && Clicked)` 实现「点外面关闭」；一个弹层两个来源；关闭时不复位 `SPopupMenuId`，导致下次打开复用旧状态。
 
 ### 1.5 模块渲染边界（module render boundary）
@@ -79,7 +79,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：某块 UI 自己的身份色（不应随界面主题变化的部分）放在该组件自己的 `ui_token::` 命名空间；调用点只引用语义名，不写数字，也不把组件色塞进全局色表。
 - 灵动岛组件在 `UiTokens.h` 定义各组件的角色色与度量。地图进度（island progress）由 `QmHudMapProgress::ResolveProgressColor` 插值 `ui_token::island_progress` 的五个色阶。歌词小窗（lyrics island）由 `SQmLyricsIslandVisibility` 和 `QmRenderLyricsIsland` 使用 `ui_token::lyrics_island` 的暂停收起时长、显隐缩放与滑动度量。挂机彩蛋（island idle）由 `CQmIslandIdleEasterEgg` 使用 `ui_token::island_idle` 的挂机阈值、气泡配色和液滴度量。绘制处禁止另设角色色或覆盖独立地图进度条配色。
-- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
+- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::assets_card::*`（资源卡片正文悬浮动作、底部单行排序栏与大图预览浮层度量）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
 - 禁止的反面写法：在绘制代码里写 `ColorRGBA(...)` 数字字面量；把组件身份色放进 `ui_token::color` 变成全局色；同一组件两处各写一份近似色；用近似值复制已有 token。
 
 #### 加速逆向提示角色色（speedup reverse hint roles）
@@ -163,20 +163,28 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.6 动效运行时（animation runtime）
 
 - 定义：所有过渡走同一套轨道解析器，按属性（值/颜色/透明度）补齐；本地时钟动画只在交互趟推进。
-- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行完整档使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，减弱档使用 `ROW_REVEAL_REDUCED_SPRING`，关闭动效时直接就位，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。
+- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/EXIT/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING/ASSETS_CARD_APPEAR_FADE` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行完整档使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，减弱档使用 `ROW_REVEAL_REDUCED_SPRING`，关闭动效时直接就位，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。离场/淡出动效统一走 `BeginUiMotionOut`（`src/game/client/QmUi/UiMotion.h`）：POS_X 值从 1 衰减到 0 即剩余强度，曲线取传入过渡（`ui_token::motion::EXIT` = ease-in 二次，0.14s LOGIC）；`BeginUiSwitchAnimation` 复用同一条衰减模型，中途续接不重跳 1。
 - 禁止的反面写法：手写 `Lerp(Current, Target, 0.2f)`；写死 `0.15f` 时长；在绘制趟推进本地时钟（出图趟跑完动画，交互趟瞬变）；用 `g_Config.m_QmUiMotionLevel` 之外的第二套动效开关。
 
 ### 2.6a 列表换位（slot reflow）
 
 - 定义：条目换到新槽位时，从当前显示位置接续移动；滚动范围保持使用最终布局。
-- 唯一实现：`CQmSlotReflow` / `CQmSlotReflow::CItem`（`src/game/client/QmUi/QmSlotReflow.h`）；资源列表用字符串身份，皮肤列表将状态保存在 `CSettingsTeeSkinListState::SIds`。`CListBox::DoNextItem` 的 `Offset` 同步移动内容、反馈、裁剪和命中矩形。`BeginReflow` 每帧只推进一次，后台绘制读取 `DisplayedOffset`；关闭动效、离页重开、切集合或列数变化时直接对齐。
-- 禁止的反面写法：只移动文字和预览、点击仍留在旧格子；把动画偏移计入滚动高度；同帧多趟重复推进；给每款皮肤另写一套弹簧。
+- 唯一实现：`CQmSlotReflow` / `CQmSlotReflow::CItem`（`src/game/client/QmUi/QmSlotReflow.h`）；资源列表用字符串身份（`BuildLocalAssetCardKey` / `BuildWorkshopAssetCardKey`，同一工坊资产在「网络卡片」与安装后的「本地卡片」共用 `w:<id>` 身份，图文出场与状态标签过渡也沿该身份接续），皮肤列表将状态保存在 `CSettingsTeeSkinListState::SIds`，服务器列表用 `CQmBrowserRowReflow`（`src/game/client/components/qmclient/browser_row_reflow.h`）按稳定的 `m_ServerIndex` 记账。`CListBox::DoNextItem` 的 `Offset` 同步移动内容、反馈、裁剪和命中矩形。`BeginReflow` 每帧只推进一次，后台绘制读取 `DisplayedOffset`；关闭动效、离页重开、切集合、列数变化或滚动位置变化时直接对齐。
+- 单列长列表（服务器列表）及资源合并网格用 `SetMaxOffsetPixels` / `CQmBrowserRowReflow` 的夹取模式：排序/跨分区一次可换几十行，不再按「跳太远就对齐」处理，而是保留方向、把起点夹到离目标最多 4 行（资源网格夹到可视高度）；行距变化时按 `RowStep` 换算。
+- 禁止的反面写法：只移动文字和预览、点击仍留在旧格子；把动画偏移计入滚动高度；同帧多趟重复推进；给每款皮肤另写一套弹簧；服务器列表排序后整列瞬切，或为了「看起来动过」让每行从列表顶端飞下来；工坊缓存重载后不回填 `m_LocalName`，导致下载/删除后卡片身份、状态标签和挂起回迁永久对不上。
+- 资源列表排序：本地永远在商店区前面，两区各自按字段独立排序；名称/作者排序与升/降序方向共用 `AssetsLibrarySortBefore`（`src/game/client/components/qmclient/assets_library_sort.h`），主字段相等时固定按名称升序兜底，排序变化后重建本地搜索视图并复位滚动。底部搜索、排序下拉与方向按钮、工具按钮永远单行排列：搜索框优先让出宽度，夹在 `ui_token::assets_card::FOOTER_SEARCH_MIN_WIDTH` / `FOOTER_SEARCH_MAX_WIDTH` 内；排序下拉用紧凑字段宽度（`FOOTER_SORT_FIELD_*`），把富余横向空间留给搜索框，禁止把搜索拉满整行或把按钮挤到第二行。下载量排序依赖服务端统计数据，当前接口未提供非零字段，不展示无数据选项。
 
 | 动效 | 触发 | 布局范围 | 唯一实现 |
 | --- | --- | --- | --- |
-| 列表逐行入场 | 打开采用逐行入场的列表 | 滚动范围按最终布局，行按入场偏移绘制 | `CQmListEntryAnimation` |
-| 列表同步淡入 | 打开或切换需要原位过渡的列表 | 绘制、裁剪和命中共用最终布局 | `CQmSynchronizedListEntryAnimation` |
+| 列表同步淡入 | 打开列表、页面/TAB 切换回到列表，或筛选条件/集合成员变化（服务器筛选文本与勾选、收藏/历史/存档增删与重载、历史筛选切换） | 最终布局原位淡入，不位移、不逐行错开 | `CQmListEntryAnimation` + `QmListEntryFade`；内容变化按 `QmListContentSignature*` 签名比对后再重放 |
 | 列表换位 | 已有条目换槽位 | 最终布局，命中随显示位置移动 | `CQmSlotReflow` |
+| 服务器列表排序/筛选换位 | 排序键变化、筛选后行号变化 | 最终布局，行级弹簧；超出 4 行从裁剪边缘滑入 | `CQmBrowserRowReflow` + `CQmSlotReflow`（夹取模式） |
+| 收藏地图工作区页签切换 | 收藏/历史/存档/统计互切 | 页签条与面板底不动；旧正文按 EXIT 加速淡出并向新页签反方向滑走，结束后新正文按 TAB_SWITCH 横滑归位，列表叠整列淡入 | `DoMapWorkspaceTabs` + `CommitMapWorkspaceTab`（`m_MapWorkspacePendingTab`、`map_workspace_tab_exit`、`map_workspace_tab_switch`）；`ui_token::motion::EXIT` + `TAB_SWITCH` |
+| 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按稳定卡片身份的时刻，只播一次） | `ResolveAssetsCardTextFadeScale` + `ResolveAssetsCardPreviewFade`（`SAssetsCardVisualState`，`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
+| 资源卡片状态标签切换 | 下载完成（网络→已下载）或删除回迁（已下载→网络） | 胶囊右缘对齐槽位，宽度与底色按进度过渡；旧词上滚出、新词从下方滚入并在胶囊内裁剪 | `qm_text_swap` + `ui_tag::DrawSwapInRect`（`menus_settings_assets.cpp`、`UiTag.h/.cpp`、`ui_token::motion::TEXT_SWAP`） |
+| 资源卡片跨分区让位 | 下载完成（商店→本地）、删除商店资源（本地→商店）、本地列表重扫/商店开关 | 同身份卡片从旧槽位滑到新槽位；其余卡片按槽位弹簧让位；重扫前用 `m_PendingLocalPromotion` / `m_PendingLocalRemoval` 保持同一张卡连续显示 | `CQmSlotReflow`（夹取模式）+ `SAssetsCardVisualState`（`menus_settings_assets.cpp`） |
+| 资源卡片悬浮动作 | 卡片或动作按钮悬浮 | 卡片正文右上角出现/退出；图标宽度与透明度同轨过渡，隐藏态不占位、不接收点击；按钮 18 盒 / 图形 10，常态深色哑光底 `ACTION_SURFACE` 保证亮贴图上可读，外观与悬浮/按下反馈复用公共图标按钮 | `ui_widget::CIconActionStrip<2>` + `SAssetsCardVisualState::m_HoverActions` + `ui_widget::DoIconButton`（`menus_settings_assets.cpp`、`ui_token::assets_card::ACTION_*`） |
+| 资源贴图大图预览 | 点击卡片放大镜图标（所有有贴图的资源卡片均可预览） | 从图标矩形共享元素展开到屏幕适配大图，外部遮罩渐入，底部信息条延迟上浮；退场原路缩回；SDF 图片 UV 按当前矩形反算；实体层材质的预览内容跟随「实体层预览」开关：开启在圆角底板上居中绘制 7×7 瓦片场景，关闭显示原始贴图，开关只决定内容形态而非能否预览 | `RenderAssetsPreviewOverlayPopup` + `DrawAssetsEntityTileArtifactQuads` + `AssetsPreviewTargetImageRect` / `AssetsPreviewInterpolateRect`（`assets_preview_layout.h`）+ `SPopupMenuProperties::m_TransparentShell`（`ui_token::assets_card::PREVIEW_*`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 
 ### 2.7 交互趟推进守卫（interactive-pass advance）
@@ -194,19 +202,19 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.7b 状态动画与视觉动画（state vs visual animation）
 
 - 定义：状态类过渡（页面/页签切换、弹层开合、显隐生命周期）按固定 120 Hz 逻辑步推进；纯视觉插值（淡入淡出、缩放、hover、弹簧、滚动）按截断后的渲染帧推进。两条轨道互不拖累。
-- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `AnimatePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道（`UiOverlays.h` + `CUiV2Tree::ResolvePresence`）。
+- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/EXIT/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `AnimatePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道（`UiOverlays.h` + `CUiV2Tree::ResolvePresence`）。
 - 禁止的反面写法：把 hover/弹簧/滚动改挂 LOGIC；用一条 LOGIC 轨道同时承载显隐与透明度；为分类而在调用点手写 `if(Logic) Dt = ...`。
 
 ### 2.7c 过渡命中稳定性（transition hit stability）
 
 - 定义：过渡动画中的内容按临时偏移矩形绘制，但命中与按钮状态必须在目标矩形上结算；过渡期间的指针输入直接挂起，已按住的旧点击被释放，不在过渡结束后补发。
-- 唯一实现：`CUiScopedPointerInputSuppression`（`src/game/client/ui.h`）+ `CUi::PointerInputSuppressed()`；`ApplyUiSwitchOffset` 的每个调用点（菜单页切换、服务器浏览器筛选/工具箱、Tee 子页签、触屏菜单）在内容趟内建立该作用域。
+- 唯一实现：`CUiScopedPointerInputSuppression`（`src/game/client/ui.h`）+ `CUi::PointerInputSuppressed()`；`ApplyUiSwitchOffset` 及工作区页签/行偏移的每个调用点（菜单页切换、服务器浏览器筛选/工具箱/主导航、收藏地图工作区页签、Tee 子页签、触屏菜单）在内容趟内建立该作用域。
 - 禁止的反面写法：把动画中的偏移矩形直接交给 `DoButtonLogic`；在过渡期间允许新按下；把导航栏等目标矩形不受影响的控件一起挂起。
 
 ### 2.8 滚动与让位（scroll and reserve）
 
 - 定义：滚动容器与列表共用同一套滚动物理；覆盖式滚动条不占内容宽度，需要时按过渡让位。
-- 唯一实现：`CQmScrollController` + `SQmScrollMetrics` / `SQmScrollConfig` / `SQmResolvedScrollPolicy`（`src/game/client/QmUi/QmScroll.h`）；列表侧 `CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`RowReserveWidth()`、`SetReserveRightWhenOverflowing(bool)`；让位宽 `ui_token::list::OverlayRailReserve()` = `SCROLLBAR_WIDTH + SCROLLBAR_MARGIN + SCROLLBAR_ROW_GAP`。
+- 唯一实现：`CQmScrollController` + `SQmScrollMetrics` / `SQmScrollConfig` / `SQmResolvedScrollPolicy`（`src/game/client/QmUi/QmScroll.h`）；列表侧 `CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`RowReserveWidth()`、`SetReserveRightWhenOverflowing(bool)`；让位宽 `ui_token::list::OverlayRailReserve()` = `SCROLLBAR_WIDTH + SCROLLBAR_MARGIN + SCROLLBAR_ROW_GAP`。多列胶囊网格溢出时也走 `StepRowReserveRight` 按 `INTERACTIVE_REVEAL_SEC` 收紧/放回整块行区，不直接横跳卡片宽度。
 - 禁止的反面写法：调用点写 `View.w -= 12`；自己实心滚动条；在「内容刚好装满」时也恒定让位（能用真实内容高度时必须按溢出判断）。
 
 ### 2.9 卡片骨架与测量（card skeleton and measure）
@@ -237,7 +245,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.12 页面页签字号（page tab font）
 
 - 定义：页签条文字只有一档字号，设置页页签与工作区页签并排看起来一样大。
-- 唯一实现：`ui_token::settings::TAB_FONT_SIZE`（`UiTokens.h`）+ `ui_token::settings::TAB_HEIGHT`；`DoButton_MenuTab` / `DoMapWorkspaceTabs` 显式传该档值。
+- 唯一实现：`ui_token::settings::TAB_FONT_SIZE`（`UiTokens.h`）+ `ui_token::settings::TAB_HEIGHT`；`DoButton_MenuTab` / `DoMapWorkspaceTabs` 显式传该档值。资源页子页签按标签实测宽度分配槽位（等宽会让最长标签被裁半字），仅当整条物理放不下时按比例缩字号兜底，正常宽度保持固定档。
 - 禁止的反面写法：`DoButton_MenuTab(..., -1.0f, ...)` 让行高反推字号（26 行高推到 15.4，与 13 档并排就露馅）；两个页面各写一个字号。
 
 ### 2.13 面板间距（panel spacing）
@@ -262,7 +270,11 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.9c 标签（tag）
 
 - 定义：一颗**尺寸固定**的胶囊，承载「本地 / 网络 / 跟随 / 地图标签」这类状态词或分类词。它不是按钮：可点语义（命中、动画、禁用）留在调用点，组件只管外形与配色。
-- 唯一实现：`ui_tag::{HEIGHT, PADDING_X, RADIUS, FONT_SIZE, EColorMode, SColors, Resolve, MeasureWidth, FitRect, Draw, DrawInRect}`（`src/game/client/QmUi/UiTag.h/.cpp`）。高度 16、水平内边距 6、圆角 8、字号 `ui_token::font::SMALL`，全部是常量——同一排标签永远等高、等圆，只有文本长度影响宽度。`UiScale` 只给「整个面板按可用空间缩放」的场景（服务器信息面板）用，同一次绘制传同一个值。
+- 唯一实现：`ui_tag::{HEIGHT, PADDING_X, RADIUS, FONT_SIZE, EColorMode, SColors, Resolve, MeasureWidth, FitRect, Draw, DrawInRect, DrawSwapInRect}`（`src/game/client/QmUi/UiTag.h/.cpp`）。高度 16、水平内边距 6、圆角 8、字号 `ui_token::font::SMALL`，全部是常量——同一排标签永远等高、等圆，只有文本长度影响宽度。`UiScale` 只给「整个面板按可用空间缩放」的场景（服务器信息面板）用，同一次绘制传同一个值。
+- 标签切换（tag swap）
+  - 定义：同一颗胶囊的状态词变化时，旧词上滚退场、新词从下方归位，胶囊宽度与底色随进度一起过渡；不是简单透明度淡入淡出。
+  - 唯一实现：`ui_tag::DrawSwapInRect` + `qm_text_swap`（`ui_token::motion::TEXT_SWAP`）；胶囊右缘钉在槽位右缘、宽度从旧词宽插值到新词宽、底色按进度混合，两者都在胶囊矩形内裁剪，父层透明度仍只乘一次 `ScaleControlAlpha`。资源卡片在下载完成/删除回迁时让「网络 ↔ 已下载」走这条过渡。
+  - 禁止的反面写法：状态词变化时直接 `DrawInRect` 换文字；用整颗胶囊的淡入淡出让旧状态直接消失；把新旧标签叠在槽位外面或不做胶囊裁剪导致越界；给过渡另写一套时长/曲线而不是复用 `qm_text_swap` + `TEXT_SWAP`。
 - **三种颜色来源，调用点不许自己写 fill**：
   1. `RANDOM_FIXED`：由标签文本哈希出**莫奈色板的下标**（`ui_token::tag::MONET_PALETTE`，12 色相 × 4 变体 = 48 色：罂粟红 / 赭橙 / 麦黄 / 橄榄 / 苔绿 / 灰绿 / 雾青 / 湖蓝 / 群青 / 紫罗兰 / 丁香紫 / 玫瑰粉，每个色相有浅灰 / 浅艳 / 深灰 / 深艳四档）。同一个词永远同一色，跨会话、跨机器稳定——「随机」只发生一次，之后由哈希钉死，所以不需要存颜色配置，也不会换会话变色（地图标签、用户自建标签）。**为什么是固定色板而不是 HSL 等距生成**：莫奈的关键在「低饱和 + 相近明度」，按色相均分会跑出高饱和青绿与紫红；48 色里每个色相的明度是**按感知亮度反解**的（两档 0.50 / 0.42），所以黄不会亮到发白、紫不会暗到发黑。**取色要打散**（`ui_tag::MonetPaletteIndex`）：数组按色相分组写，索引换算是「变体在外、色相在内」，相邻种子不会落在同一色相的深浅变体上。**索引不按添加顺序轮转**：顺序是玩家拖动排的，按位置取色会让一次拖动把整排颜色全换一遍。
   2. `FIXED`：调用点给语义色（本地 = 绿、网络 = 蓝灰），整颗胶囊用它。
@@ -468,7 +480,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：从属行表示「这一行不存在」；禁用行表示「这一行存在，但当前不能改」。两者语义互斥，判定只看一条：把父项关掉，看这一行还剩什么。
 - 唯一实现：`SettingsDependentRows::Reveal(区块 ID, 菜单, Flow, 条件)`（`SettingsRowReveal.h`）。区块 ID 在卡片内稳定，普通页面和搜索页的布局缓存各自持有弹簧。首次显示读取当前配置。之后仅在输入趟推进，反向切换保留当前速度。
-- 占高与绘制：以墙体轮廓的类型参数为基准。`CSettingsContentLayoutFlow` 先按从属缩进和可用宽度测量完整子行，再以进度计算整个区块的占高。开关、文本、双列说明和多行输入保留自然高度。输入与绘制复用已发布的区块矩形，过渡期间与父层裁切取交集，透明度随进度变化。子行间距取 `ui_token::settings::row::SUB.m_Spacing`；整组左缩进取 `ui_token::settings::SubRowIndent(Metrics.m_BodySize)`（2 个 CJK / 约 4 个拉丁字母，随字号与 UI 缩放）。
+- 占高与绘制：以墙体轮廓的类型参数为基准。`CSettingsContentLayoutFlow` 先按从属缩进和可用宽度测量完整子行，再以进度计算整个区块的占高。开关、文本、双列说明和多行输入保留自然高度。输入与绘制复用已发布的区块矩形，过渡期间与父层裁切取交集，透明度随进度变化。从属组与上下相邻行、组内相邻控件各留一份 `ui_token::settings::SubRowGap(Metrics.m_LineSpacing)`，由布局流合并已有行距，组前间距随展开进度变化，卡尾无需补空白；整组左缩进取 `ui_token::settings::SubRowIndent(Metrics.m_BodySize)`（2 个 CJK / 约 4 个拉丁字母，随字号与 UI 缩放）。
 - 从属行由 `SettingsDependentRows::Reveal` 统一计算行首缩进。第一、第二层各增加一档 `SubRowIndent`，第三层起沿用第二层的左边缘。`CSettingsExclusiveBranchScope` 的分支自身缩进为 0，也不占用从属缩进层级。调用方直接嵌套从属组，由组件处理缩进上限。
 - 交互：主控值关闭时立即挂起子控件的指针输入。弹簧到达收起终点后，区块退出布局。禁用行继续占高，只限制编辑。
 - 禁止的反面写法：用配置条件直接跳过行声明，在卡片内静态保存从属行进度，按进度缩短滑杆或文字矩形，给单行手工恢复高度，或用固定留白代替退场。互斥内容按 §3.3 切换，手动折叠区沿用 §3.4 的折叠行。
@@ -623,14 +635,14 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 禁止的反面写法：用 `CLineInput::Set` 直接瞬切并假装有过渡；按文本哈希而不是内容身份启动动画（逐字输入会整行闪烁）；在测量趟推进轨道导致同一帧两层读到不同进度；只淡入新文本而不淡出旧文本（中间会出现空白帧）；为每个列表行各写一份计时器而不复用组件。
 
 - 定义：行式或网格式可滚动集合，行反馈（选中/悬浮）由主题派生，容器内边距与「悬浮是否带描边」都是显式能力。
-- 唯一实现：`CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetItemSelectionInset`、`SetRowFeedbackBorder`、`SetDeferredItemFeedback` + `DrawItemFeedback`、`SetFillViewportHeight`、`SetWheelStepScale`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`DoAutoSpacing`；入场动画 `CQmListEntryAnimation` + `QmListBoxShouldStartEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）；反馈色 `Ui()->QmControlTheme().m_Selected`；悬浮描边 `ui_token::feedback::HOVER_BORDER`；行档 `ui_token::list::RowRadius/RowInsetX/ContainerPadding/PaddedRowsHeight/ROW_SPACING/GRID_SPACING`。`SetWheelStepScale` 只缩放该列表的滚轮位移，不改键盘 PageUp/Down 翻页行数、不改全局 `qm_ui_scroll_step`——高行网格（皮肤列表）用来把「每格两行」降为「每格一行」。`SetDeferredItemFeedback` 让调用方在 `DoNextItem` 之后用**卡片矩形**调 `DrawItemFeedback`（多列网格的格子矩形里含行距与行内退，按格子画反馈会比卡片大一圈）；`SetFillViewportHeight` 让容器**始终占满调用方给的矩形**：条目不足一屏、或最后一行只剩半行，都不收高度（收高度会让面板底部留一条没画到的空档，截图画廊两种情形都撞上过）。**卡片尺寸只由列宽决定**：`QmResolveGalleryRowHeight(CellWidth, CaptionHeight, PreviewAspect)` 按「预览图固定宽高比 + 说明行固定高」算行高，窗口变宽卡片等比变大；面板高度只决定这一屏放得下几行，**末行可以只露一截**（滚动列表的正常形态），超出的内容交给滚动条。禁止按可用高度反推或均分行高去「铺满面板」——那会把卡片拉伸变形，一屏反而只放得下两行（实机反馈「为啥面板只允许两行」）。多列网格的**格间距取 `GRID_SPACING`（12，一档真正的间距）**，不要沿用行胶囊那半档 `ROW_SPACING`（2.5）——卡片是独立视觉件，半档缝会让整片网格贴成一整块；卡片内的文件夹图标先定**墨迹高**（预览区高度的 34%，夹在 18~64）再按 `QmIconInkFontSize` 反算字号，不能拿字号上限当尺寸（旧实现卡 26，大卡片里图标又小又空）。
+- 唯一实现：`CListBox`（`src/game/client/ui_listbox.h`）：`SetCapsuleRows`、`SetContainerPadding`、`SetItemSelectionInset`、`SetRowFeedbackBorder`、`SetDeferredItemFeedback` + `DrawItemFeedback`、`SetFillViewportHeight`、`SetWheelStepScale`、`SetVisibleRowRange`、`SetScrollbarOverlay`、`DoAutoSpacing`；入场动画为整列同步淡入 `CQmListEntryAnimation` + `QmListEntryFade` + `QmListBoxShouldStartEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）；反馈色 `Ui()->QmControlTheme().m_Selected`；悬浮描边 `ui_token::feedback::HOVER_BORDER`；行档 `ui_token::list::RowRadius/RowInsetX/ContainerPadding/PaddedRowsHeight/ROW_SPACING/GRID_SPACING`。`SetWheelStepScale` 只缩放该列表的滚轮位移，不改键盘 PageUp/Down 翻页行数、不改全局 `qm_ui_scroll_step`——高行网格（皮肤列表）用来把「每格两行」降为「每格一行」。`SetDeferredItemFeedback` 让调用方在 `DoNextItem` 之后用**卡片矩形**调 `DrawItemFeedback`（多列网格的格子矩形里含行距与行内退，按格子画反馈会比卡片大一圈）；`SetFillViewportHeight` 让容器**始终占满调用方给的矩形**：条目不足一屏、或最后一行只剩半行，都不收高度（收高度会让面板底部留一条没画到的空档，截图画廊两种情形都撞上过）。**卡片尺寸只由列宽决定**：`QmResolveGalleryRowHeight(CellWidth, CaptionHeight, PreviewAspect)` 按「预览图固定宽高比 + 说明行固定高」算行高，窗口变宽卡片等比变大；面板高度只决定这一屏放得下几行，**末行可以只露一截**（滚动列表的正常形态），超出的内容交给滚动条。禁止按可用高度反推或均分行高去「铺满面板」——那会把卡片拉伸变形，一屏反而只放得下两行（实机反馈「为啥面板只允许两行」）。多列网格的**格间距取 `GRID_SPACING`（12，一档真正的间距）**，不要沿用行胶囊那半档 `ROW_SPACING`（2.5）——卡片是独立视觉件，半档缝会让整片网格贴成一整块；卡片内的文件夹图标先定**墨迹高**（预览区高度的 34%，夹在 18~64）再按 `QmIconInkFontSize` 反算字号，不能拿字号上限当尺寸（旧实现卡 26，大卡片里图标又小又空）。
 - 禁止的反面写法：自绘行背景；给选中态再加一圈描边；把行距折进行高后 `DoAutoSpacing(0)`（组件已按行推行距）；容器内边距与 `PaddedRowsHeight` 不成对（组件会把留白兜底缩回 0）；行列表打开 `SetRowFeedbackBorder`（整行大的白框会把列表读成一排按钮，只有卡片形态才开）；行内并排动作图标自己写 `VSplitRight` 固定槽——走 `ui_widget::CIconActionStrip`（`UiIconActionStrip.h`），文字可用宽度取 `ReserveWidth()`（跟着图标缓动，配合细档缩字号才是连续的悬浮收缩；只有排版确实不能逐帧变宽时才用 `ReserveWidthTarget`），图标条按反馈矩形内缘排版（按整格右缘排会溢出悬浮背景）；并排图标同字号却不按墨迹归一（见 §3.12b）；多列卡片网格把选中/悬浮反馈画在**格子**上而不是卡片上（格子里含行距与行内退，底衬比卡片大一圈，实机看着就是"没对齐"）；卡片内部再套一层暗底板 + 第二层内边距（缩略图像被塞进小框里，卡片最多「卡面 + 内容 + 一行说明」三层）；多列网格沿用 `ROW_SPACING` 当格间距（2.5px 的缝让卡片贴成一整块）；卡片内图标写死字号或字号上限（应按墨迹高反算，否则大卡片里图标明显偏小）。
 
 #### 列表同步淡入（Synchronized list entry）
 
-- **定义**　容器按可见内容维护一条透明度轨道，列表行同步在最终位置淡入。服务器浏览器用这条轨道淡入服务器行，右栏整体向界面表面色轻微过渡。右栏页签原位替换内容。
-- **唯一实现**　`CQmSynchronizedListEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）通过 UI 帧时钟识别入场，从 `ui_token::motion::LIST_ENTRY_SYNCHRONIZED_INITIAL_ALPHA` 以缓出曲线恢复到常态。关闭档立即落位，减弱档取 `LIST_ENTRY_SYNCHRONIZED_FADE_REDUCED`（0.10 秒），完整档取 `LIST_ENTRY_SYNCHRONIZED_FADE`（0.12 秒）。列表取 `CListBox::DoStart` 的 `SynchronizedEntryAlpha`，工具箱取同帧进度。快速切页接续正在进行的淡入。F1 遮挡时读取现有透明度并登记显示帧。新轨道由交互趟启动，测量趟只读布局。
-- **禁止的反面写法**　按行号、卡片首次出现或虚拟化的可见起点另启动轨道；把淡入进度用于移动或裁剪内容；切页时叠加列表行入场和工具箱位移。
+- **定义**　整列共用一条透明度轨道，在最终位置同步淡入；不逐行错开、不位移。方向感由页面/TAB 级横滑承担，不在行级重造。服务器浏览器三层 TAB（主导航、右栏工具箱、筛选子页签）切页签时横滑内容区，服务器列表自身按通用淡入重放。
+- **唯一实现**　`CQmListEntryAnimation`（`src/game/client/QmUi/QmListEntryAnimation.h`）只承载生命周期（离页间隙启发或调用方 `RestartEntryAnimation()` 序号重放），整列透明度由无状态的 `QmListEntryFade` 按 `ui_token::motion::LIST_ENTRY_FADE`（完整档 0.20 秒）/ `LIST_ENTRY_FADE_REDUCED`（减弱档 0.10 秒，均为 ease-out）算出；关闭档立即落位。`CListBox` 在 `DoStart` 统一按此淡入，位置、裁剪、命中保持最终布局。浏览器主 TAB 横滑走 `browser_page_switch`（`PAGE_SLIDE`）、右栏走 `browser_toolbox_tab_switch`、筛选子页签走 `browser_filter_tab_switch`（均为 `TAB_SWITCH`），偏移按目标页/页签视觉顺序取向，过渡期在内容趟内挂起指针输入。设置页分类切换不做整页横滑（半透明卡片会露出壳层底色），卡片入场与内层列表序号重放淡入保持原样。好友列表不参与入场动画。
+- **禁止的反面写法**　按行号逐行错峰淡入或上浮（长列表底部迟到、刷新筛选后反复重播）；给单个列表另起一套入场计时；把淡入进度用于移动内容（横滑只能发生在页面/TAB 内容区一级）；TAB 切换瞬间替换无过渡，也不得在过渡期放行新按下。
 
 ### 3.12a 玩家皮肤预览与共享列表（tee preview and shared catalog）
 
@@ -745,8 +757,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.16 模态与轻提示（Modal / Toast）
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
-- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。
-- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死。
+- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。
+- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；按页签或「实体层预览」开关隐藏资源放大预览入口（开关只决定实体层材质的预览内容），或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
 
 ### 3.16a 气泡确认（Popconfirm）
 

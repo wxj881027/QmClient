@@ -340,13 +340,15 @@ namespace qm_map_mechanisms
 
 	void AdvanceMechanisms(CGameWorld &World, int Tick, int RenderTick)
 	{
-		for(CEntity *pEnt = World.FindFirst(CGameWorld::ENTTYPE_LIGHT); pEnt; pEnt = pEnt->TypeNext())
+		CGameWorld::CEntityIterator LightIterator(&World, CGameWorld::ENTTYPE_LIGHT);
+		while(CEntity *pEnt = LightIterator.Next())
 		{
 			auto *pLight = dynamic_cast<CPracticeLight *>(pEnt);
 			if(pLight != nullptr)
 				pLight->SetPhaseTick(Tick, RenderTick);
 		}
-		for(CEntity *pEnt = World.FindFirst(CGameWorld::ENTTYPE_DRAGGER); pEnt; pEnt = pEnt->TypeNext())
+		CGameWorld::CEntityIterator DraggerIterator(&World, CGameWorld::ENTTYPE_DRAGGER);
+		while(CEntity *pEnt = DraggerIterator.Next())
 		{
 			auto *pDragger = dynamic_cast<CDragger *>(pEnt);
 			if(pDragger != nullptr)

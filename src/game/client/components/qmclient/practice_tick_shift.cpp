@@ -24,19 +24,24 @@ bool QmPractice::ShiftWorldTicks(CGameWorld &World, int64_t Delta, std::span<int
 	for(int &Tick : LastAttackTicks)
 		if(!QmTickShift::TryShiftFields(Delta, Mode, {Tick >= 0 ? &Tick : nullptr}))
 			return false;
-	for(auto *pChar = static_cast<CCharacter *>(World.FindFirst(CGameWorld::ENTTYPE_CHARACTER)); pChar; pChar = static_cast<CCharacter *>(pChar->TypeNext()))
+	CGameWorld::CEntityIterator CharacterIterator(&World, CGameWorld::ENTTYPE_CHARACTER);
+	while(CCharacter *pChar = static_cast<CCharacter *>(CharacterIterator.Next()))
 		if(!pChar->ShiftTickBase(Delta, Mode))
 			return false;
-	for(auto *pProj = static_cast<CProjectile *>(World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE)); pProj; pProj = static_cast<CProjectile *>(pProj->TypeNext()))
+	CGameWorld::CEntityIterator ProjectileIterator(&World, CGameWorld::ENTTYPE_PROJECTILE);
+	while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 		if(!pProj->ShiftStartTick(Delta, Mode))
 			return false;
-	for(auto *pLaser = static_cast<CLaser *>(World.FindFirst(CGameWorld::ENTTYPE_LASER)); pLaser; pLaser = static_cast<CLaser *>(pLaser->TypeNext()))
+	CGameWorld::CEntityIterator LaserIterator(&World, CGameWorld::ENTTYPE_LASER);
+	while(CLaser *pLaser = static_cast<CLaser *>(LaserIterator.Next()))
 		if(pLaser->GetEvalTick() != -1 && !pLaser->ShiftEvalTick(Delta, Mode))
 			return false;
-	for(auto *pPlasma = static_cast<CPlasma *>(World.FindFirst(CGameWorld::ENTTYPE_PLASMA)); pPlasma; pPlasma = static_cast<CPlasma *>(pPlasma->TypeNext()))
+	CGameWorld::CEntityIterator PlasmaIterator(&World, CGameWorld::ENTTYPE_PLASMA);
+	while(CPlasma *pPlasma = static_cast<CPlasma *>(PlasmaIterator.Next()))
 		if(!pPlasma->ShiftEvalTick(Delta, Mode))
 			return false;
-	for(auto *pEnt = World.FindFirst(CGameWorld::ENTTYPE_LIGHT); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator LightIterator(&World, CGameWorld::ENTTYPE_LIGHT);
+	while(CEntity *pEnt = LightIterator.Next())
 		if(auto *pLight = dynamic_cast<CPracticeLight *>(pEnt); pLight && !pLight->ShiftEvalTick(Delta, Mode))
 			return false;
 	return true;

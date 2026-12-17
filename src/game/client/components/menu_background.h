@@ -101,6 +101,7 @@ private:
 	std::shared_ptr<CBackgroundMapLoadJob> m_pMapLoadJob;
 	bool m_MapLoadPending = false;
 	bool m_MapImagesLoading = false;
+	bool m_ImageLoadPending = false;
 	std::unique_ptr<CMenuMap> m_pOwnedBackgroundMap;
 	std::unique_ptr<SPreviousBackground> m_pPreviousBackground;
 	CMenuBackgroundMapPreparation m_MapPreparation;

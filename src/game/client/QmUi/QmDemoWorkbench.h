@@ -17,6 +17,7 @@ struct SQmDemoWorkbench
 	std::string m_Source;
 	uint64_t m_SavedRevision = 0;
 	int64_t m_SaveRetry = 0;
+	bool m_Online = false;
 	bool m_LoadFailed = false;
 	bool m_SaveFailed = false;
 	bool m_Expanded = false;

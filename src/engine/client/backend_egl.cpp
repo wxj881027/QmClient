@@ -3,7 +3,14 @@
 #include "backend_egl.h"
 
 #include "backend/graphics_command_execution.h"
+#ifdef CONF_HEADLESS_EGL
 #include "backend/opengl/backend_opengl3.h"
+#endif
+#ifdef CONF_BACKEND_VULKAN
+#include "backend/vulkan/backend_vulkan.h"
+#elif defined(CONF_BACKEND_METAL)
+#include "backend/metal/backend_metal.h"
+#endif
 #include "graphics_threaded.h"
 
 #include <base/dbg.h>
@@ -14,6 +21,7 @@
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
 
+#ifdef CONF_HEADLESS_EGL
 #include <GL/glew.h>
 
 // ------------ CCommandProcessorFragment_EGL
@@ -76,10 +84,25 @@ bool CCommandProcessorFragment_EGL::RunCommand(const CCommandBuffer::SCommand *p
 	return true;
 }
 
+#endif
 // ------------ CCommandProcessor_EGL_GL
 
 CCommandProcessor_EGL_GL::CCommandProcessor_EGL_GL(EBackendType BackendType, int GLMajor, int GLMinor, int GLPatch)
 {
+#ifdef CONF_BACKEND_VULKAN
+	if(BackendType == BACKEND_TYPE_VULKAN)
+	{
+		m_pGLBackend = CreateVulkanCommandProcessorFragment();
+		return;
+	}
+#elif defined(CONF_BACKEND_METAL)
+	if(BackendType == BACKEND_TYPE_METAL)
+	{
+		m_pGLBackend = CreateMetalCommandProcessorFragment();
+		return;
+	}
+#endif
+#ifdef CONF_HEADLESS_EGL
 	if(BackendType == BACKEND_TYPE_OPENGL)
 	{
 		if(GLMajor < 2)
@@ -92,11 +115,10 @@ CCommandProcessor_EGL_GL::CCommandProcessor_EGL_GL(EBackendType BackendType, int
 			m_pGLBackend = new CCommandProcessorFragment_OpenGL3_3();
 		else
 			m_pGLBackend = new CCommandProcessorFragment_OpenGL3_3();
+		return;
 	}
-	else
-	{
-		dbg_assert_failed("Unsupported backend type for EGL: %d", (int)BackendType);
-	}
+#endif
+	dbg_assert_failed("Unsupported headless backend: %d", (int)BackendType);
 }
 
 CCommandProcessor_EGL_GL::~CCommandProcessor_EGL_GL()
@@ -107,7 +129,12 @@ CCommandProcessor_EGL_GL::~CCommandProcessor_EGL_GL()
 void CCommandProcessor_EGL_GL::RunBuffer(CCommandBuffer *pBuffer) noexcept
 {
 	const auto Result = RunGraphicsCommandBuffer(*m_pGLBackend, *pBuffer, [this](const CCommandBuffer::SCommand *pCommand) {
-		return m_EGL.RunCommand(pCommand) || m_General.RunCommand(pCommand);
+
+#ifdef CONF_HEADLESS_EGL
+		if(m_EGL.RunCommand(pCommand))
+			return true;
+#endif
+		return m_General.RunCommand(pCommand);
 	});
 	if(Result == RUN_COMMAND_COMMAND_ERROR)
 		HandleError();
@@ -147,6 +174,7 @@ CGraphicsBackend_EGL::CGraphicsBackend_EGL(TTranslateFunc &&TranslateFunc) :
 {
 }
 
+#ifdef CONF_HEADLESS_EGL
 static bool BackendInitGlew(int &GlewMajor, int &GlewMinor, int &GlewPatch)
 {
 	glewExperimental = GL_TRUE;
@@ -365,6 +393,10 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 		DestroyEglResources();
 		return -1;
 	}
+	// 原生后端使用自动版本（0.0），切回 EGL 时明确要求支持离屏目标的 GL 3.3。
+	g_Config.m_GfxGLMajor = 3;
+	g_Config.m_GfxGLMinor = 3;
+	g_Config.m_GfxGLPatch = 0;
 	const EGLint aContextAttribs[] = {
 		EGL_CONTEXT_MAJOR_VERSION, g_Config.m_GfxGLMajor,
 		EGL_CONTEXT_MINOR_VERSION, g_Config.m_GfxGLMinor,
@@ -410,8 +442,13 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 		return -1;
 	}
 
-	// Create command processor
-	m_pProcessor = PrepareProcessor([&] { return new CCommandProcessor_EGL_GL(BACKEND_TYPE_OPENGL, GlewMajor, GlewMinor, GlewPatch); });
+	return InitProcessor(Width, Height, pStorage, GlewMajor, GlewMinor, GlewPatch);
+}
+
+#endif
+int CGraphicsBackend_EGL::InitProcessor(int Width, int Height, IStorage *pStorage, int GlewMajor, int GlewMinor, int GlewPatch)
+{
+	m_pProcessor = PrepareProcessor([&] { return new CCommandProcessor_EGL_GL(m_BackendType, GlewMajor, GlewMinor, GlewPatch); });
 	if(m_pProcessor == nullptr)
 	{
 		DestroyEglResources();
@@ -430,7 +467,9 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 
 	// EGL Init (makes context current in render thread)
 	CCommandBuffer &CmdBuffer = *LifecycleCommands();
-	bool ContextBound = false;
+	bool ContextBound = m_BackendType != BACKEND_TYPE_OPENGL;
+#ifdef CONF_HEADLESS_EGL
+	if(!ContextBound)
 	{
 		CCommandProcessorFragment_EGL::SCommand_Init CmdEGL;
 		CmdEGL.m_Display = m_Display;
@@ -443,6 +482,7 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 		CmdBuffer.Reset();
 	}
 
+#endif
 	const char *pErrorStr = ContextBound ? nullptr : "Unable to bind the EGL context on the render thread.";
 	int InitError = (!ContextBound || HasFatalError()) ? -1 : 0;
 	// Pre-Init
@@ -473,6 +513,10 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 		CmdGL.m_pBufferMemoryUsage = &m_BufferMemoryUsage;
 		CmdGL.m_pStreamMemoryUsage = &m_StreamMemoryUsage;
 		CmdGL.m_pStagingMemoryUsage = &m_StagingMemoryUsage;
+		CmdGL.m_pDeviceMemoryBudgetBytes = &m_DeviceMemoryBudgetBytes;
+		CmdGL.m_pDeviceMemoryUsageBytes = &m_DeviceMemoryUsageBytes;
+		CmdGL.m_pDeviceMemoryBudgetSequence = &m_DeviceMemoryBudgetSequence;
+		CmdGL.m_pDeviceMemoryBudgetAvailable = &m_DeviceMemoryBudgetAvailable;
 		CmdGL.m_pGpuList = &m_GpuList;
 		CmdGL.m_pReadPresentedImageDataFunc = &m_ReadPresentedImageDataFunc;
 		CmdGL.m_pStorage = pStorage;
@@ -488,7 +532,7 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 		CmdGL.m_pVendorString = m_aVendorString;
 		CmdGL.m_pVersionString = m_aVersionString;
 		CmdGL.m_pRendererString = m_aRendererString;
-		CmdGL.m_RequestedBackend = BACKEND_TYPE_OPENGL;
+		CmdGL.m_RequestedBackend = m_BackendType;
 
 		CmdBuffer.AddCommandUnsafe(CmdGL);
 		RunBuffer(&CmdBuffer);
@@ -507,7 +551,8 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 			WaitForIdle();
 			CmdBuffer.Reset();
 		}
-		if(ContextBound)
+#ifdef CONF_HEADLESS_EGL
+		if(ContextBound && m_BackendType == BACKEND_TYPE_OPENGL)
 		{
 			CCommandProcessorFragment_EGL::SCommand_Shutdown CmdEGL;
 			CmdBuffer.AddCommandUnsafe(CmdEGL);
@@ -515,6 +560,11 @@ int CGraphicsBackend_EGL::InitOpenGL(int Width, int Height, int Flags, IStorage 
 			WaitForIdle();
 			CmdBuffer.Reset();
 		}
+#endif
+		CCommandProcessorFragment_GLBase::SCommand_PostShutdown CmdPost;
+		CmdBuffer.AddCommandUnsafe(CmdPost);
+		RunBufferSingleThreadedUnsafe(&CmdBuffer);
+		CmdBuffer.Reset();
 		if(pErrorStr != nullptr)
 			str_copy(m_aErrorString, pErrorStr);
 		m_ReadPresentedImageDataFunc = nullptr;
@@ -568,7 +618,26 @@ int CGraphicsBackend_EGL::Init(const char *pName, int *pScreen, int *pWidth, int
 	*pCurrentWidth = *pWidth;
 	*pCurrentHeight = *pHeight;
 
+#if defined(CONF_BACKEND_VULKAN) || defined(CONF_BACKEND_METAL)
+#ifdef CONF_BACKEND_VULKAN
+	m_BackendType = BACKEND_TYPE_VULKAN;
+#else
+	m_BackendType = BACKEND_TYPE_METAL;
+#endif
+	const int Result = InitProcessor(*pWidth, *pHeight, pStorage);
+#ifndef CONF_HEADLESS_EGL
+	return Result;
+#else
+	if(Result == 0)
+		return 0;
+	log_warn("gfx", "Native offscreen initialization failed, trying EGL");
+	m_aErrorString[0] = 0;
+#endif
+#endif
+#ifdef CONF_HEADLESS_EGL
+	m_BackendType = BACKEND_TYPE_OPENGL;
 	return InitOpenGL(*pWidth, *pHeight, Flags, pStorage);
+#endif
 }
 
 int CGraphicsBackend_EGL::Shutdown()
@@ -583,12 +652,16 @@ int CGraphicsBackend_EGL::Shutdown()
 		WaitForIdle();
 		CmdBuffer.Reset();
 
-		CCommandProcessorFragment_EGL::SCommand_Shutdown CmdEGL;
-		CmdBuffer.AddCommandUnsafe(CmdEGL);
-		RunBuffer(&CmdBuffer);
-		WaitForIdle();
-		CmdBuffer.Reset();
-
+#ifdef CONF_HEADLESS_EGL
+		if(m_BackendType == BACKEND_TYPE_OPENGL)
+		{
+			CCommandProcessorFragment_EGL::SCommand_Shutdown CmdEGL;
+			CmdBuffer.AddCommandUnsafe(CmdEGL);
+			RunBuffer(&CmdBuffer);
+			WaitForIdle();
+			CmdBuffer.Reset();
+		}
+#endif
 		CCommandProcessorFragment_GLBase::SCommand_PostShutdown CmdPost;
 		CmdBuffer.AddCommandUnsafe(CmdPost);
 		RunBufferSingleThreadedUnsafe(&CmdBuffer);
@@ -606,6 +679,7 @@ int CGraphicsBackend_EGL::Shutdown()
 
 void CGraphicsBackend_EGL::DestroyEglResources()
 {
+#ifdef CONF_HEADLESS_EGL
 	if(m_Context != EGL_NO_CONTEXT)
 	{
 		eglDestroyContext(m_Display, m_Context);
@@ -621,6 +695,7 @@ void CGraphicsBackend_EGL::DestroyEglResources()
 		eglTerminate(m_Display);
 		m_Display = EGL_NO_DISPLAY;
 	}
+#endif
 }
 
 uint64_t CGraphicsBackend_EGL::TextureMemoryUsage() const

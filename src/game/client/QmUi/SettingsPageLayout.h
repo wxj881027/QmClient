@@ -350,8 +350,12 @@ inline float ResolveSettingsControlWidth(float AvailableWidth, const SSettingsCo
 	const float Available = std::max(0.0f, AvailableWidth);
 	const float Scale = Metrics.m_UiScale > 0.0f ? Metrics.m_UiScale : 1.0f;
 	if(Role == ESettingsControlWidth::NUMBER)
-		// 数值框沿用既有 26%、74–128 范围；单位宽度计入下限。
-		return std::min(Available, std::clamp(Available * 0.26f, std::min(128.0f, 74.0f + std::max(0.0f, MeasuredWidth)), 128.0f));
+	{
+		// 数值框沿用 26%、上限 128 的口径；行内单位统一预留一档计入下限，
+		// 且不随当前行是否带单位变化，同一卡片里混合有无单位的数值行才能共用同一数值列宽。
+		constexpr float UNIT_RESERVE_WIDTH = 34.0f;
+		return std::min(Available, std::clamp(Available * 0.26f, std::min(128.0f, 74.0f + UNIT_RESERVE_WIDTH), 128.0f));
+	}
 	if(Role == ESettingsControlWidth::SHORT_CHOICE)
 		return std::min(Available, std::max(160.0f * Scale, MeasuredWidth));
 	if(Role == ESettingsControlWidth::ACTION)

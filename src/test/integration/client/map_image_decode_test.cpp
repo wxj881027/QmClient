@@ -95,6 +95,48 @@ TEST(MapImageDecode, ProcessedMapBlocksUseTheMapReader)
 	EXPECT_EQ(*pPixel, 2);
 }
 
+TEST(MapImageDecode, QuadOnlyTextureDimensionIsCappedAt4096)
+{
+	// 未配置时巨型 quad 背景也必须有上限；调用方配置只能收紧不能放宽。
+	EXPECT_EQ(MapImageQuadMaxDimension(0), 4096);
+	EXPECT_EQ(MapImageQuadMaxDimension(-1), 4096);
+	EXPECT_EQ(MapImageQuadMaxDimension(2048), 2048);
+	EXPECT_EQ(MapImageQuadMaxDimension(8192), 4096);
+}
+
+TEST(MapImageDecode, EmbeddedBlockWithProcessorFallsBackToProcessedPixels)
+{
+	// 数据块存在处理器时，原始压缩字节不能直接解压（那会绕过处理器语义），
+	// 解码任务必须回退到 GetData 路径并使用处理器变换后的像素。
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	const std::array<unsigned char, 4> aPixels = {10, 20, 30, 255};
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(pStorage.get(), "processed-image.map"));
+	const int Index = Writer.AddData(aPixels.size(), aPixels.data());
+	Writer.Finish();
+
+	auto pReader = std::make_shared<CDataFileReader>();
+	ASSERT_TRUE(pReader->Open(pStorage.get(), "processed-image.map", IStorage::TYPE_SAVE));
+	pReader->AddDataProcessor(Index, [](void *pData, size_t) {
+		*static_cast<unsigned char *>(pData) = 2;
+		return std::make_pair(pData, size_t{4});
+	});
+	std::vector<unsigned char> vCompressed;
+	EXPECT_FALSE(pReader->ReadCompressedData(Index, vCompressed));
+
+	CMapImageDecodeJob Job(pStorage.get(), "map image", false);
+	Job.m_pEmbeddedMap = pReader;
+	Job.m_MapDataIndex = Index;
+	Job.m_Image.m_Width = 1;
+	Job.m_Image.m_Height = 1;
+	Job.m_Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Job.Run();
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(Job.m_Image.m_pData[0], 2);
+}
+
 TEST(MapImageDecode, TruncatedEmbeddedPixelsProduceNoUploadableImage)
 {
 	CTestInfo Info;

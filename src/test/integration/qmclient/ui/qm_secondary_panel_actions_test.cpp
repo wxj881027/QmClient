@@ -52,10 +52,11 @@ namespace
 			Region.SetContentHeightForNextFrame(500.0f);
 			CUIRect View{0, 0, 300, 200};
 			vec2 Offset;
-			Region.Begin(&View, &Offset);
+			Region.Begin(&View);
+			Offset = vec2(View.x - Region.ClipRect()->x, View.y - Region.ClipRect()->y);
 			const CUIRect Edit{40, 40 + Offset.y, 240, 24};
 			m_Ui.DoEditBox(&Input, &Edit, 12);
-			Region.AddRect({View.x, View.y + Offset.y, View.w, 500});
+			Region.AddRect({View.x, View.y, View.w, 500});
 			Region.End();
 		}
 
@@ -511,9 +512,8 @@ TEST_F(QmSecondaryPanelActions, PreviouslyHotRealScrollRegionLeavesWheelForForeg
 	CScrollRegion Page;
 	const auto DrawPage = [&]() {
 		CUIRect Clip{40, 40, 240, 140};
-		vec2 Offset;
-		Page.Begin(&Clip, &Offset);
-		Page.AddRect({Clip.x, Clip.y + Offset.y, Clip.w, 600});
+		Page.Begin(&Clip);
+		Page.AddRect({Clip.x, Clip.y, Clip.w, 600});
 		Page.End();
 	};
 	Frame({80, 80}, false);

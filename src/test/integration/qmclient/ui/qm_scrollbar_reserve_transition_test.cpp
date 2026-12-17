@@ -40,8 +40,7 @@ namespace
 			Params.m_ScrollbarThickness = 10.0f;
 			Params.m_AnimateScrollbarReserve = true;
 			CUIRect View{0.0f, 0.0f, 200.0f, 100.0f};
-			vec2 Offset;
-			m_Region.Begin(&View, &Offset, &Params);
+			m_Region.Begin(&View, &Params);
 			m_Ui.ClipDisable();
 			return View.w;
 		}

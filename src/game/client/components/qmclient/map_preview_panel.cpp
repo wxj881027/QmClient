@@ -147,10 +147,10 @@ namespace
 		if(pUi == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
 			return;
 		const int Percent = std::clamp(Progress, 0, 100);
-		const float BlockWidth = std::min(maximum(0.0f, Rect.w - 2.0f * ui_token::spacing::LG),
+		const float BlockWidth = std::min(std::max(0.0f, Rect.w - 2.0f * ui_token::spacing::LG),
 			std::clamp(Rect.w * 0.55f, 160.0f, 420.0f));
 		const float LabelHeight = ui_token::font::BODY * 1.35f;
-		const float TrackHeight = maximum(3.0f, ui_token::font::BODY * 0.35f);
+		const float TrackHeight = std::max(3.0f, ui_token::font::BODY * 0.35f);
 		const float BlockHeight = LabelHeight + ui_token::spacing::SM + TrackHeight;
 		if(BlockWidth <= 2.0f || Rect.h < BlockHeight)
 			return;
@@ -204,7 +204,7 @@ namespace
 		const char *pHint = Localize("Drag to pan, scroll to zoom");
 		const auto Metrics = ui_widget::ResolveSecondaryPanelMetrics(pUi->Screen()->w);
 		const float HintHeight = std::min(Metrics.m_RowHeight, Preview.h * 0.5f);
-		const float HintMaxWidth = maximum(0.0f, Preview.w - 2.0f * Metrics.m_Spacing);
+		const float HintMaxWidth = std::max(0.0f, Preview.w - 2.0f * Metrics.m_Spacing);
 		const float HintTextWidth = pUi->TextRender()->TextWidth(Metrics.m_FontSize, pHint, -1, -1.0f);
 		const float HintWidth = std::min(HintMaxWidth, HintTextWidth + 2.0f * Metrics.m_Spacing);
 		if(HintHeight <= 2.0f || HintWidth <= 2.0f * Metrics.m_Spacing || Preview.h < HintHeight + 2.0f * Metrics.m_Spacing)
@@ -317,7 +317,7 @@ namespace
 
 		DrawRoundedSurface(pUi, Hint, ui_token::color::SURFACE_ELEVATED.WithAlpha(ui_token::map_preview::HINT_SURFACE_ALPHA), ColorRGBA(), Hint.h * 0.5f);
 		SLabelProperties HintProps;
-		HintProps.m_MaxWidth = maximum(0.0f, Hint.w - 2.0f * Metrics.m_Spacing);
+		HintProps.m_MaxWidth = std::max(0.0f, Hint.w - 2.0f * Metrics.m_Spacing);
 		HintProps.m_EllipsisAtEnd = true;
 		CUIRect HintLabel = Hint;
 		HintLabel.VMargin(Metrics.m_Spacing, &HintLabel);
@@ -639,7 +639,7 @@ namespace
 
 		// 使用画布对应的物理像素，避免高分屏把固定纹理再次放大。
 		const int TargetWidth = std::clamp((int)std::ceil(Preview.w * pGameClient->Graphics()->ScreenWidth() / pUi->Screen()->w), 128, 4096);
-		const int TargetHeight = maximum(32, (int)std::round(TargetWidth / Aspect));
+		const int TargetHeight = std::max(32, (int)std::round(TargetWidth / Aspect));
 		const uint32_t ResetVersion = pGameClient->Graphics()->GraphicsResourcesResetVersion();
 		if(pEntry->m_GraphicsResetVersion != ResetVersion)
 			pEntry->m_RenderTarget.Invalidate();

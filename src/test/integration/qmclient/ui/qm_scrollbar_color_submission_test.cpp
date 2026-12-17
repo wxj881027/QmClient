@@ -148,8 +148,7 @@ TEST_F(QmScrollbarColorSubmission, ScrollRegionRailUsesBackgroundAlphaAndRestore
 		CScrollRegionParams Params;
 		Params.m_RailBgColor = ColorRGBA(0.8f, 0.7f, 0.6f, 0.25f);
 		CUIRect View{0, 0, 200, 100};
-		vec2 Offset;
-		Region.Begin(&View, &Offset, &Params);
+		Region.Begin(&View, &Params);
 		ASSERT_EQ(m_Graphics.m_vSurfaces.size(), 1u);
 		EXPECT_EQ(m_Graphics.m_vSurfaces.front().m_FillColor, vec4(0.8f, 0.7f, 0.6f, 0.25f * Alpha));
 		// 此测试验证 Begin 的背景绘制，不调用需要客户端帧时钟的 End。

@@ -570,7 +570,7 @@ constexpr size_t SettingsSkinInactiveResidencyLimit(size_t ConfiguredLimit)
 {
 	// 离开 Tee 设置页后仍保留足够覆盖一局常见人数的已加载皮肤，
 	// 但不允许目录滚动留下的几百张预览继续驻留。
-	return minimum(ConfiguredLimit, (size_t)128);
+	return std::min(ConfiguredLimit, (size_t)128);
 }
 constexpr bool SettingsSkinShouldReleaseViewportRequest(bool StillVisible, bool ActiveUse, bool AlwaysLoaded,
 	ESettingsResourcePriority Priority, bool PendingOrLoading)

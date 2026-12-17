@@ -23,6 +23,9 @@ struct SQmDemoExport
 	std::shared_ptr<CDemoExportJob> m_pDemoJob;
 	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_Name;
 	CScrollRegion m_Scroll;
+	std::shared_ptr<const void> m_SourceOwner;
+	uint64_t m_OnlineGeneration = 0;
+	bool m_Online = false;
 	bool m_FromPlayer = false;
 	bool m_PlayerWasPaused = false;
 	bool m_PlayerWasExpanded = false;

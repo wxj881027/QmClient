@@ -574,7 +574,7 @@ void CGhost::OnRender()
 			continue;
 
 		int CurPos = Ghost.m_PlaybackPos;
-		int PrevPos = maximum(0, CurPos - 1);
+		int PrevPos = std::max(0, CurPos - 1);
 		if(Ghost.m_Path.Get(PrevPos)->m_Tick > GhostTick)
 			continue;
 
@@ -599,7 +599,7 @@ void CGhost::OnRender()
 			// 查看模式：挥锤/开枪相位只跟回放播放头走。实时游戏 tick 在暂停时仍在推进，
 			// 沿用它会让暂停画面里的锤子一直上下摆动。
 			const double PlaybackPhase = static_cast<double>(GhostTick - Draw.m_Prev.m_AttackTick) + ManualRenderIntra();
-			Draw.m_AttackTimeOverride = static_cast<float>(maximum(0.0, (PlaybackPhase - 1.0) / maximum(1, Client()->GameTickSpeed())));
+			Draw.m_AttackTimeOverride = static_cast<float>(std::max(0.0, (PlaybackPhase - 1.0) / std::max(1, Client()->GameTickSpeed())));
 			Draw.m_Player.m_AttackTick = Client()->PrevGameTick(g_Config.m_ClDummy);
 		}
 		else
@@ -1065,7 +1065,7 @@ bool CGhost::GetManualRenderPosAtTick(int Slot, int Tick, vec2 *pOut) const
 			Hi = Mid;
 	}
 	const CGhostCharacter *pCur = Ghost.m_Path.Get(Lo);
-	const CGhostCharacter *pPrev = Ghost.m_Path.Get(maximum(0, Lo - 1));
+	const CGhostCharacter *pPrev = Ghost.m_Path.Get(std::max(0, Lo - 1));
 	if(Lo == 0 || pCur->m_Tick <= pPrev->m_Tick)
 	{
 		*pOut = vec2(pCur->m_X, pCur->m_Y);
@@ -1080,6 +1080,26 @@ void CGhost::ManualSetPlaying(bool Playing)
 {
 	if(m_ManualMode)
 		m_ManualClock.SetPlaying(Playing, Client()->LocalTime());
+}
+
+int CGhost::ClosestManualTick(int Slot, vec2 Position, float &BestDistance) const
+{
+	if(!m_ManualMode || Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || !m_ManualPlan.m_aSlots[Slot])
+		return -1;
+	const auto &Ghost = m_aActiveGhosts[Slot];
+	int BestTick = -1;
+	for(int i = 0; i < Ghost.m_Path.Size(); ++i)
+	{
+		const auto *pFrame = Ghost.m_Path.Get(i);
+		const vec2 Delta = vec2(pFrame->m_X, pFrame->m_Y) - Position;
+		const float Distance = dot(Delta, Delta);
+		if(Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			BestTick = (int)std::clamp<int64_t>((int64_t)pFrame->m_Tick - Ghost.m_StartTick, 0, ManualEndTick());
+		}
+	}
+	return BestTick;
 }
 
 void CGhost::ManualSeek(int RelativeTick)

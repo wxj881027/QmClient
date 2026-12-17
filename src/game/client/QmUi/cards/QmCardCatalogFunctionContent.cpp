@@ -189,7 +189,7 @@ void CMenus::RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeigh
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-axiom-gores-website", &LabelColumn, Localize("Axiom website"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
 		static CButtonContainer s_AxiomWebsiteButton;
-		const float ButtonSize = minimum(ControlColumn.w, ControlColumn.h);
+		const float ButtonSize = std::min(ControlColumn.w, ControlColumn.h);
 		CUIRect ButtonRect = {ControlColumn.x + ControlColumn.w - ButtonSize, ControlColumn.y, ButtonSize, ControlColumn.h};
 		if(Ui()->DoButton_QmIcon(&s_AxiomWebsiteButton, EQmIcon::ARROW_UP_RIGHT_FROM_SQUARE, FONT_ICON_ARROW_UP_RIGHT_FROM_SQUARE, 0, &ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
 			Client()->ViewLink("https://axiom.teeworlds.cn/");

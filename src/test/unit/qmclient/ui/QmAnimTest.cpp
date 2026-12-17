@@ -1436,6 +1436,49 @@ TEST(UiV2InputField, DeclaresEditingCapabilitiesPerPublicFieldType)
 	EXPECT_TRUE(HasCapability(SearchCaps, ui_widget::EInputFieldCapability::SEARCH_HOTKEY));
 	EXPECT_EQ((SearchCaps & ClearableCaps), ClearableCaps);
 }
+TEST(UiV2AnimMotionOut, ExitTokenAcceleratesAwayAndSettlesAtZero)
+{
+	CScopedQmFullMotion Motion;
+	CUiV2AnimationRuntime Runtime;
+	constexpr uint64_t Key = 0x5157;
+	BeginUiMotionOut(Runtime, Key, ui_token::motion::EXIT);
+	EXPECT_TRUE(Runtime.HasActiveAnimation(Key, EUiAnimProperty::POS_X));
+	EXPECT_FLOAT_EQ(Runtime.GetValue(Key, EUiAnimProperty::POS_X, 0.0f), 1.0f);
+	// 退场用 ease-in（二次）：过半时剩余强度仍高于线性 0.5，先慢后快离开。
+	Runtime.Advance(ui_token::motion::EXIT.m_DurationSec * 0.5f);
+	EXPECT_NEAR(Runtime.GetValue(Key, EUiAnimProperty::POS_X, 0.0f), 0.75f, 0.01f);
+	Runtime.Advance(ui_token::motion::EXIT.m_DurationSec);
+	EXPECT_FALSE(Runtime.HasActiveAnimation(Key, EUiAnimProperty::POS_X));
+	EXPECT_NEAR(Runtime.GetValue(Key, EUiAnimProperty::POS_X, 1.0f), 0.0f, 0.001f);
+}
+
+TEST(UiV2AnimMotionOut, RetriggerContinuesFromCurrentProgress)
+{
+	CScopedQmFullMotion Motion;
+	CUiV2AnimationRuntime Runtime;
+	constexpr uint64_t Key = 0x5158;
+	BeginUiMotionOut(Runtime, Key, ui_token::motion::EXIT);
+	Runtime.Advance(ui_token::motion::EXIT.m_DurationSec * 0.5f);
+	const float Progress = Runtime.GetValue(Key, EUiAnimProperty::POS_X, 0.0f);
+	EXPECT_LT(Progress, 0.999f);
+	EXPECT_GT(Progress, 0.001f);
+	// 中途续接不能重新从 1 跳回。
+	BeginUiMotionOut(Runtime, Key, ui_token::motion::EXIT);
+	EXPECT_NEAR(Runtime.GetValue(Key, EUiAnimProperty::POS_X, 0.0f), Progress, 0.001f);
+}
+
+TEST(UiV2AnimMotionOut, MotionOffSettlesImmediately)
+{
+	const int SavedMotionLevel = g_Config.m_QmUiMotionLevel;
+	g_Config.m_QmUiMotionLevel = 0;
+	CUiV2AnimationRuntime Runtime;
+	constexpr uint64_t Key = 0x5159;
+	BeginUiMotionOut(Runtime, Key, ui_token::motion::EXIT);
+	EXPECT_FALSE(Runtime.HasActiveAnimation(Key, EUiAnimProperty::POS_X));
+	EXPECT_NEAR(Runtime.GetValue(Key, EUiAnimProperty::POS_X, 1.0f), 0.0f, 0.001f);
+	g_Config.m_QmUiMotionLevel = SavedMotionLevel;
+}
+
 TEST(UiTheme, SelectionFollowsAccentAndControlHighlightsStayWhite)
 {
 	// 选中项不再单独配置：选中就是强调色；边框高亮固定白色，不参与强调色语义。
@@ -1485,4 +1528,10 @@ TEST(UiTheme, SelectionFollowsAccentAndControlHighlightsStayWhite)
 	// 关键行为：以前浅色容器会把滑块文字翻成深色，现在不再随容器变。
 	EXPECT_EQ(LabelOnLight, LabelOnDark);
 	EXPECT_EQ(LabelOnDark, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
+
+	g_Config.m_QmUiAccentColor = ColorHSLA(0.0f, 0.0f, 1.0f).Pack();
+	const ColorRGBA DarkSurface(0.1f, 0.1f, 0.1f, 1.0f);
+	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::TEXT_ON_ACCENT);
+	g_Config.m_QmUiTextColorMode = 1;
+	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::NEUTRAL_BLACK);
 }

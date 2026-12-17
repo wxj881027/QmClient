@@ -35,14 +35,14 @@ TEST(PredictionWorldCopy, NativeCopyKeepsEntityOrderDataAndReciprocalLinks)
 	AddPickup(Source, 2, vec2(-30, 50));
 	Source.m_GameTick = 123;
 	ASSERT_TRUE(Copy.CopyWorld(&Source));
-	auto *pCopy = static_cast<CPickup *>(Copy.FindFirst(CGameWorld::ENTTYPE_PICKUP));
+	auto *pCopy = static_cast<CPickup *>(CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next());
 	ASSERT_NE(pCopy, nullptr);
 	EXPECT_NE(pCopy, pFirst);
 	EXPECT_EQ(pCopy->GetId(), 1);
 	EXPECT_EQ(pCopy->m_Pos, vec2(100, 200));
 	EXPECT_EQ(pCopy->Flags(), PICKUPFLAG_NO_PREDICT);
-	ASSERT_NE(pCopy->TypeNext(), nullptr);
-	EXPECT_EQ(pCopy->TypeNext()->GetId(), 2);
+	ASSERT_NE(pCopy->NextEntity(), nullptr);
+	EXPECT_EQ(pCopy->NextEntity()->GetId(), 2);
 	EXPECT_EQ(pCopy->m_pParent, pFirst);
 	EXPECT_EQ(pFirst->m_pChild, pCopy);
 	EXPECT_EQ(pCopy->m_pChild, nullptr);
@@ -58,10 +58,10 @@ TEST(PredictionWorldCopy, ReplacingNativeChildThenDestroyingOldCopyKeepsCurrentL
 	auto Old = std::make_unique<CPredictionTestWorld>();
 	auto *pSource = AddPickup(Source, 1);
 	ASSERT_TRUE(Old->CopyWorld(&Source));
-	auto *pOld = Old->FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pOld = CGameWorld::CEntityIterator(Old.get(), CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pOld, nullptr);
 	ASSERT_TRUE(Current.CopyWorld(&Source));
-	auto *pCurrent = Current.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pCurrent = CGameWorld::CEntityIterator(&Current, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pCurrent, nullptr);
 	EXPECT_EQ(Old->m_pParent, nullptr);
 	EXPECT_FALSE(Old->m_IsValidCopy);
@@ -83,7 +83,7 @@ TEST(PredictionWorldCopy, ReparentedNativeWorldSurvivesOldParentDestruction)
 	ASSERT_TRUE(Copy.CopyWorld(&NewParent));
 	EXPECT_EQ(OldParent->m_pChild, nullptr);
 	OldParent.reset();
-	auto *pCopy = Copy.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pCopy = CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pCopy, nullptr);
 	EXPECT_EQ(Copy.m_pParent, &NewParent);
 	EXPECT_EQ(NewParent.m_pChild, &Copy);
@@ -99,10 +99,10 @@ TEST(PredictionWorldCopy, CleanCopyDetachesFormerParentsAndChildren)
 	AddPickup(Independent, 2);
 	ASSERT_TRUE(Destination.CopyWorld(&Source));
 	ASSERT_TRUE(Child.CopyWorld(&Destination));
-	auto *pChild = Child.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pChild = CGameWorld::CEntityIterator(&Child, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pChild, nullptr);
 	ASSERT_TRUE(Destination.CopyWorldClean(&Independent));
-	auto *pDestination = Destination.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pDestination = CGameWorld::CEntityIterator(&Destination, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pDestination, nullptr);
 	EXPECT_EQ(Destination.m_pParent, nullptr);
 	EXPECT_EQ(Destination.m_pChild, nullptr);
@@ -124,12 +124,12 @@ TEST(PredictionWorldCopy, ReplacingSourceCopyDoesNotInheritOrBreakOldCopiesChild
 	AddPickup(Source, 1);
 	ASSERT_TRUE(OldCopy.CopyWorld(&Source));
 	ASSERT_TRUE(GrandChild.CopyWorld(&OldCopy));
-	auto *pOld = OldCopy.FindFirst(CGameWorld::ENTTYPE_PICKUP);
-	auto *pGrandChild = GrandChild.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pOld = CGameWorld::CEntityIterator(&OldCopy, CGameWorld::ENTTYPE_PICKUP).Next();
+	auto *pGrandChild = CGameWorld::CEntityIterator(&GrandChild, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pOld, nullptr);
 	ASSERT_NE(pGrandChild, nullptr);
 	ASSERT_TRUE(Replacement.CopyWorld(&Source));
-	auto *pReplacement = Replacement.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pReplacement = CGameWorld::CEntityIterator(&Replacement, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pReplacement, nullptr);
 	EXPECT_EQ(pReplacement->m_pChild, nullptr);
 	EXPECT_EQ(pOld->m_pParent, nullptr);
@@ -144,14 +144,14 @@ TEST(PredictionWorldCopy, DestroyingNativeParentClearsEntityAndWorldBorrowedRefe
 	auto Source = std::make_unique<CPredictionTestWorld>();
 	AddPickup(*Source, 1);
 	ASSERT_TRUE(Copy.CopyWorld(Source.get()));
-	auto *pCopy = Copy.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pCopy = CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pCopy, nullptr);
 	Source.reset();
 	EXPECT_EQ(Copy.m_pParent, nullptr);
 	EXPECT_FALSE(Copy.m_IsValidCopy);
 	EXPECT_EQ(pCopy->m_pParent, nullptr);
 	Copy.Clear();
-	EXPECT_EQ(Copy.FindFirst(CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next(), nullptr);
 }
 
 TEST(PredictionWorldCopy, RemovingCurrentCopyEntityKeepsOriginalDestroyTickPropagation)
@@ -159,13 +159,13 @@ TEST(PredictionWorldCopy, RemovingCurrentCopyEntityKeepsOriginalDestroyTickPropa
 	CPredictionTestWorld Source, Copy;
 	auto *pSource = AddPickup(Source, 1);
 	ASSERT_TRUE(Copy.CopyWorld(&Source));
-	auto *pCopy = Copy.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pCopy = CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pCopy, nullptr);
 	Copy.m_GameTick = 150;
 	delete pCopy;
 	EXPECT_EQ(pSource->m_DestroyTick, 150);
 	EXPECT_EQ(pSource->m_pChild, nullptr);
-	EXPECT_EQ(Copy.FindFirst(CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next(), nullptr);
 }
 
 TEST(PredictionWorldCopy, CleanCopyRemovalDoesNotPropagateDestroyTick)
@@ -173,7 +173,7 @@ TEST(PredictionWorldCopy, CleanCopyRemovalDoesNotPropagateDestroyTick)
 	CPredictionTestWorld Source, Copy;
 	auto *pSource = AddPickup(Source, 1);
 	ASSERT_TRUE(Copy.CopyWorldClean(&Source));
-	auto *pCopy = Copy.FindFirst(CGameWorld::ENTTYPE_PICKUP);
+	auto *pCopy = CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next();
 	ASSERT_NE(pCopy, nullptr);
 	Copy.m_GameTick = 150;
 	delete pCopy;
@@ -189,7 +189,7 @@ TEST(PredictionWorldCopy, NullAndSelfCopyRemainNoOps)
 	ASSERT_TRUE(World.CopyWorldClean(&World));
 	ASSERT_TRUE(World.CopyWorld(nullptr));
 	ASSERT_TRUE(World.CopyWorldClean(nullptr));
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_PICKUP), pEntity);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_PICKUP).Next(), pEntity);
 	EXPECT_EQ(pEntity->GetId(), 1);
 	EXPECT_EQ(World.m_GameTick, 100);
 	EXPECT_EQ(World.m_pParent, nullptr);
@@ -206,16 +206,14 @@ TEST(PredictionWorldCopy, RegularPredictionProcessesEventsWithoutAllocatingAnUnu
 	bool Allocated;
 	{
 		CPredictionAllocationFailure Failure;
-		Success = QmFinishRegularPredictionTick(Predicted, Regular, Predicted.GameTick(), [&](int Tick) {
-			HandledTick = Tick;
-		}, false);
+		Success = QmFinishRegularPredictionTick(Predicted, Regular, Predicted.GameTick(), [&](int Tick) { HandledTick = Tick; }, false);
 		Allocated = Failure.Triggered();
 	}
 	EXPECT_TRUE(Success);
 	EXPECT_FALSE(Allocated);
 	EXPECT_EQ(HandledTick, Predicted.GameTick());
 	EXPECT_EQ(Regular.GameTick(), 80);
-	EXPECT_EQ(Regular.FindFirst(CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&Regular, CGameWorld::ENTTYPE_PICKUP).Next(), nullptr);
 }
 
 TEST(PredictionWorldCopy, FastInputRepredictionPlaysEachHammerSwingAndHitOnce)
@@ -301,12 +299,12 @@ TEST(PredictionWorldCharacters, UnregisteredCharacterCopyDestructionKeepsCanonic
 	World.InsertEntity(pSource);
 	{
 		CCharacter Copy(*pSource);
-		EXPECT_EQ(Copy.TypeNext(), nullptr);
-		EXPECT_EQ(Copy.TypePrev(), nullptr);
+		EXPECT_EQ(Copy.NextEntity(), nullptr);
+		EXPECT_EQ(Copy.PreviousEntity(), nullptr);
 	}
 	EXPECT_EQ(World.GetCharacterById(0), pSource);
 	EXPECT_EQ(World.m_Core.m_apCharacters[0], pSource->Core());
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_CHARACTER), pSource);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_CHARACTER).Next(), pSource);
 }
 
 TEST(PredictionWorldCharacters, MatchingTemporaryDoesNotUnregisterExistingCharacter)
@@ -331,7 +329,7 @@ TEST(PredictionWorldCharacters, RemovingOldSameIdCharacterKeepsReplacementRegist
 	delete pOld;
 	EXPECT_EQ(World.GetCharacterById(0), pCurrent);
 	EXPECT_EQ(World.m_Core.m_apCharacters[0], pCurrent->Core());
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_CHARACTER), pCurrent);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_CHARACTER).Next(), pCurrent);
 }
 
 TEST(PredictionWorldCharacters, HookBacklinkAllocationFailureRetractsAndAllowsAnotherLaunch)
@@ -393,7 +391,7 @@ TEST(PredictionWorldCharacters, RemovingCurrentCharacterClearsBothIndexes)
 	delete pCurrent;
 	EXPECT_EQ(World.GetCharacterById(0), nullptr);
 	EXPECT_EQ(World.m_Core.m_apCharacters[0], nullptr);
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_CHARACTER), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_CHARACTER).Next(), nullptr);
 }
 
 TEST(PredictionWorldCharacters, CoreSnapshotAppliesHookChangeOnlyOnWriteBack)

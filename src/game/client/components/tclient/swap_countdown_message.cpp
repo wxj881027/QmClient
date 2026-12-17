@@ -25,7 +25,7 @@ namespace
 		if(pMarkerPos == nullptr || pMarkerPos == pText)
 			return false;
 
-		const int NameLength = minimum<int>(pMarkerPos - pText, OutSize - 1);
+		const int NameLength = std::min<int>(pMarkerPos - pText, OutSize - 1);
 		str_truncate(pOut, OutSize, pText, NameLength);
 		return pOut[0] != '\0';
 	}
@@ -43,7 +43,7 @@ namespace
 		if(pNameStart == nullptr || pNameEnd == nullptr || pNameEnd == pNameStart)
 			return false;
 
-		const int NameLength = minimum<int>(pNameEnd - pNameStart, OutSize - 1);
+		const int NameLength = std::min<int>(pNameEnd - pNameStart, OutSize - 1);
 		str_truncate(pOut, OutSize, pNameStart, NameLength);
 		return pOut[0] != '\0';
 	}
@@ -63,8 +63,8 @@ namespace
 		if(pSecondEnd == nullptr || pSecondEnd == pSecondStart)
 			return false;
 
-		str_truncate(pFirst, FirstSize, pText, minimum<int>(pMiddlePos - pText, FirstSize - 1));
-		str_truncate(pSecond, SecondSize, pSecondStart, minimum<int>(pSecondEnd - pSecondStart, SecondSize - 1));
+		str_truncate(pFirst, FirstSize, pText, std::min<int>(pMiddlePos - pText, FirstSize - 1));
+		str_truncate(pSecond, SecondSize, pSecondStart, std::min<int>(pSecondEnd - pSecondStart, SecondSize - 1));
 		return pFirst[0] != '\0' && pSecond[0] != '\0';
 	}
 }

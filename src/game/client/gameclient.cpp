@@ -63,7 +63,6 @@
 #include "components/tclient/fast_practice.h"
 #include "components/voting.h"
 #include "lineinput.h"
-#include "map_settings.h"
 #include "prediction/entities/character.h"
 #include "prediction/entities/projectile.h"
 #include "race.h"
@@ -166,6 +165,7 @@ namespace
 #include <game/client/frame_scheduler.h>
 #include <game/client/projectile_data.h>
 #include <game/localization.h>
+#include <game/map_settings.h>
 #include <game/mapitems.h>
 #include <game/teamscore.h>
 #include <game/version.h>
@@ -336,7 +336,8 @@ namespace
 
 	void QmAddExplosionWorldCandidates(CGameClient *pGameClient, CGameWorld &World, int &Owner, bool &Ambiguous, vec2 Pos)
 	{
-		for(CProjectile *pProj = static_cast<CProjectile *>(World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE)); pProj; pProj = static_cast<CProjectile *>(pProj->TypeNext()))
+		CGameWorld::CEntityIterator ProjectileIterator(&World, CGameWorld::ENTTYPE_PROJECTILE);
+		while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 		{
 			const CProjectileData Projectile = pProj->GetData();
 			QmAddExplosionProjectileCandidate(pGameClient, Owner, Ambiguous, Projectile, Pos);
@@ -684,6 +685,7 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_Binds.m_SpecialBinds, "special_binds");
 	AddComponent(&m_Controls, "controls");
 	AddComponent(&m_Camera, "camera");
+	AddComponent(&m_MultiView, "multiview");
 	AddComponent(&m_Sounds, "sounds");
 	AddComponent(&m_Voting, "voting");
 	AddComponent(&m_Particles, "particles");
@@ -1337,7 +1339,7 @@ void CGameClient::PrewarmSettingsRuntimeCachesDuringLoading(const char *pLoading
 		{
 			if(!StaticGlyphSourceComplete)
 			{
-				const int Request = minimum(256, StartupGlyphLimit - GlyphRequested);
+				const int Request = std::min(256, StartupGlyphLimit - GlyphRequested);
 				const CMenus::SSettingsTextGlyphPrewarmStats StaticStats = m_Menus.PrewarmSettingsTextGlyphs(4, Request);
 				++StaticGlyphCalls;
 				StaticGlyphBatches += StaticStats.m_Batches;
@@ -1351,7 +1353,7 @@ void CGameClient::PrewarmSettingsRuntimeCachesDuringLoading(const char *pLoading
 			if(StaticGlyphSourceComplete && TextRender()->QmGlyphWorkerPendingCount() == 0 &&
 				!TextRender()->QmRecentGlyphPrewarmComplete() && GlyphRequested < StartupGlyphLimit)
 			{
-				const int Request = minimum(256, StartupGlyphLimit - GlyphRequested);
+				const int Request = std::min(256, StartupGlyphLimit - GlyphRequested);
 				const int PendingBefore = TextRender()->QmGlyphWorkerPendingCount();
 				const int Done = TextRender()->QmPrewarmRecentGlyphs(Request);
 				GlyphProcessed += Done;
@@ -1359,7 +1361,7 @@ void CGameClient::PrewarmSettingsRuntimeCachesDuringLoading(const char *pLoading
 				if(Done > 0)
 					++GlyphBatches;
 				const int PendingAfter = TextRender()->QmGlyphWorkerPendingCount();
-				GlyphQueued += maximum(0, PendingAfter - PendingBefore);
+				GlyphQueued += std::max(0, PendingAfter - PendingBefore);
 			}
 		}
 		TextRender()->QmTextFrameEnd();
@@ -1712,20 +1714,20 @@ void CGameClient::OnUpdate()
 		double AccountedMs = 0.0;
 		for(const double PhaseMs : aPhaseMs)
 			AccountedMs += PhaseMs;
-		const double UnaccountedMs = maximum(0.0, TotalMs - AccountedMs);
+		const double UnaccountedMs = std::max(0.0, TotalMs - AccountedMs);
 		SQmUpdatePhaseSummary &Summary = m_QmUpdatePhaseSummary;
 		if(Summary.m_Start == 0)
 			Summary.m_Start = time_get();
 		++Summary.m_Samples;
 		Summary.m_TotalMs += TotalMs;
 		Summary.m_SumUnaccountedMs += UnaccountedMs;
-		Summary.m_MaxTotalMs = maximum(Summary.m_MaxTotalMs, TotalMs);
-		Summary.m_MaxUnaccountedMs = maximum(Summary.m_MaxUnaccountedMs, UnaccountedMs);
+		Summary.m_MaxTotalMs = std::max(Summary.m_MaxTotalMs, TotalMs);
+		Summary.m_MaxUnaccountedMs = std::max(Summary.m_MaxUnaccountedMs, UnaccountedMs);
 		for(size_t Index = 0; Index < std::size(aPhaseMs); ++Index)
 			Summary.m_aSumMs[Index] += aPhaseMs[Index];
 		if(time_get() - Summary.m_Start >= time_freq())
 		{
-			const double Samples = maximum(1, Summary.m_Samples);
+			const double Samples = std::max(1, Summary.m_Samples);
 			char aPayload[1024];
 			str_format(aPayload, sizeof(aPayload),
 				"event=gameclient_update_phase_summary samples=%d avg_total_ms=%.3f max_total_ms=%.3f avg_unaccounted_ms=%.3f max_unaccounted_ms=%.3f avg_local_server_ms=%.3f avg_sync_font_ms=%.3f avg_prewarm_icons_ms=%.3f avg_entities_prewarm_ms=%.3f avg_skins_prepare_ms=%.3f avg_language_ms=%.3f avg_streamer_privacy_ms=%.3f avg_selfkill_ms=%.3f avg_ui_base_ms=%.3f avg_input_ms=%.3f avg_components_ms=%.3f avg_repair_tee_ms=%.3f avg_prediction_ms=%.3f state=%d",
@@ -2089,7 +2091,16 @@ int CGameClient::OnSnapInput(int *pData, bool Dummy, bool Force)
 	if(!g_Config.m_ClDummyRestoreWeapon)
 		m_DummyInput.m_WantedWeapon = WEAPON_HAMMER + 1;
 
-	const vec2 Dir = m_LocalCharacterPos - m_aClients[m_aLocalIds[!g_Config.m_ClDummy]].m_Predicted.m_Pos;
+	const int DummyId = m_aLocalIds[!g_Config.m_ClDummy];
+	vec2 Dir = m_LocalCharacterPos - m_aClients[DummyId].m_Predicted.m_Pos;
+	// 新快照到下一次渲染之间，使用同一预测帧的两个位置。
+	if(m_NewTick && m_Snap.m_LocalClientId >= 0 && Predict() && PredictDummy() && m_PredictedWorld.GameTick() > Client()->GameTick(g_Config.m_ClDummy))
+	{
+		const CCharacter *pLocalChar = m_PredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
+		const CCharacter *pDummyChar = m_PredictedWorld.GetCharacterById(DummyId);
+		if(pLocalChar && pDummyChar)
+			Dir = pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos;
+	}
 	m_HammerInput.m_TargetX = (int)Dir.x;
 	m_HammerInput.m_TargetY = (int)Dir.y;
 
@@ -2268,6 +2279,7 @@ static void DiscardPredictionWorld(CGameWorld &World)
 
 static void ResetPredictionSamples(CGameClient::CClientData &Client, vec2 SnapshotPos)
 {
+	Client.m_PredictedDead = false;
 	Client.m_IsPredicted = false;
 	Client.m_IsPredictedLocal = false;
 	Client.m_ValidAntipingSmooth = false;
@@ -2419,19 +2431,6 @@ void CGameClient::OnReset()
 	m_LastFollowFactor = 0;
 	m_LastDummyConnected = false;
 
-	m_MultiViewPersonalZoom = 0.0f;
-	m_MultiViewActivated = false;
-	m_MultiViewTeam = 0;
-	m_MultiView.m_Solo = false;
-	m_MultiView.m_IsInit = false;
-	m_MultiView.m_Teleported = false;
-	m_MultiView.m_OldPos = vec2(0.0f, 0.0f);
-	m_MultiView.m_OldPersonalZoom = 0;
-	m_MultiView.m_SecondChance = 0.0f;
-	m_MultiView.m_OldCameraDistance = 0.0f;
-	std::fill(std::begin(m_MultiView.m_aLastFreeze), std::end(m_MultiView.m_aLastFreeze), 0.0f);
-	std::fill(std::begin(m_MultiView.m_aVanish), std::end(m_MultiView.m_aVanish), false);
-
 	m_CursorInfo.m_CursorOwnerId = -1;
 	m_CursorInfo.m_NumSamples = 0;
 
@@ -2491,9 +2490,9 @@ void CGameClient::UpdatePositions()
 	// spectator position
 	if(m_Snap.m_SpecInfo.m_Active)
 	{
-		if(m_MultiViewActivated)
+		if(m_MultiView.IsActivated())
 		{
-			HandleMultiView();
+			m_MultiView.UpdateView();
 		}
 		else if(Client()->State() == IClient::STATE_DEMOPLAYBACK && m_DemoSpecId != SPEC_FOLLOW && m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
 		{
@@ -2514,8 +2513,7 @@ void CGameClient::UpdatePositions()
 		}
 	}
 
-	if(!m_MultiViewActivated && m_MultiView.m_IsInit)
-		ResetMultiView();
+	m_MultiView.CheckReset();
 
 	UpdateRenderedCharacters();
 }
@@ -2584,20 +2582,7 @@ void CGameClient::OnRender()
 		Graphics()->Clear(ClearColor.r, ClearColor.g, ClearColor.b);
 
 	// check if multi view got activated
-	if(!m_MultiView.m_IsInit && m_MultiViewActivated)
-	{
-		int TeamId = 0;
-		if(m_Snap.m_SpecInfo.m_SpectatorId >= 0)
-			TeamId = m_Teams.Team(m_Snap.m_SpecInfo.m_SpectatorId);
-
-		if(TeamId > MAX_CLIENTS || TeamId < 0)
-			TeamId = 0;
-
-		if(!InitMultiView(TeamId))
-		{
-			ResetMultiView();
-		}
-	}
+	m_MultiView.UpdateActivation();
 
 	// update the local character and spectate position
 	{
@@ -2655,6 +2640,24 @@ void CGameClient::OnRender()
 		Ui()->BeginBackgroundFrame(AllowUnusedBackdrop);
 	};
 	const auto RenderComponent = [&](CComponent *pComponent) {
+		// Tracy GPU 子区（诊断）：按组件身份把命令流切成互斥区段，关闭时后端整体空转。
+		const char *pGpuZone = nullptr;
+		if(pComponent == &m_Background)
+			pGpuZone = "GpuZoneBackground";
+		else if(pComponent == &m_MapLayersBackground || pComponent == &m_MapLayersForeground)
+			pGpuZone = "GpuZoneTileLayers";
+		else if(pComponent == &m_Players || pComponent == &m_Particles || pComponent == &m_Effects || pComponent == &m_Items)
+			pGpuZone = "GpuZoneEntities";
+		else if(pComponent == &m_Chat || pComponent == &m_Controls)
+			pGpuZone = "GpuZoneTextUi";
+		else if(pComponent == &m_Hud)
+			pGpuZone = "GpuZoneHud";
+		else if(pComponent == &m_Menus)
+			pGpuZone = "GpuZoneQmUiOther";
+		else
+			pGpuZone = "GpuZoneOther";
+		if(pGpuZone != nullptr)
+			Graphics()->TracyGpuMarker(pGpuZone, true);
 		if(pComponent == &m_Hud)
 			ReachBackgroundBoundary();
 		if(pComponent == &m_Menus)
@@ -2667,6 +2670,8 @@ void CGameClient::OnRender()
 		{
 			pComponent->OnRender();
 		}
+		if(pGpuZone != nullptr)
+			Graphics()->TracyGpuMarker(pGpuZone, false);
 	};
 	if(g_Config.m_QmPerfEnabled)
 	{
@@ -2774,7 +2779,7 @@ void CGameClient::OnRender()
 
 		if(m_aCheckInfo[0] > 0)
 		{
-			m_aCheckInfo[0] -= minimum(Client()->GameTick(0) - Client()->PrevGameTick(0), m_aCheckInfo[0]);
+			m_aCheckInfo[0] -= std::min(Client()->GameTick(0) - Client()->PrevGameTick(0), m_aCheckInfo[0]);
 		}
 
 		if(m_aLocalIds[1] >= 0)
@@ -2806,7 +2811,7 @@ void CGameClient::OnRender()
 
 			if(m_aCheckInfo[1] > 0)
 			{
-				m_aCheckInfo[1] -= minimum(Client()->GameTick(1) - Client()->PrevGameTick(1), m_aCheckInfo[1]);
+				m_aCheckInfo[1] -= std::min(Client()->GameTick(1) - Client()->PrevGameTick(1), m_aCheckInfo[1]);
 			}
 		}
 	}
@@ -3075,7 +3080,7 @@ void CGameClient::RenderQmMonitoringHud()
 	m_QmMonitoring.OnRender();
 	const SQmMonitoringHudLayout Layout = QmComputeMonitoringHudLayout(
 		Graphics()->ScreenWidth(),
-		Graphics()->ScreenHeight());
+		Graphics()->ScreenHeight(), g_Config.m_QmMonitoringHudContent);
 	m_QmMonitoring.RenderHud(Layout);
 }
 
@@ -3109,7 +3114,7 @@ namespace
 		if(!pBuf || BufSize <= 0 || Length >= BufSize - 1 || !pText || TextLen <= 0)
 			return;
 
-		const int CopyLen = minimum(TextLen, BufSize - 1 - Length);
+		const int CopyLen = std::min(TextLen, BufSize - 1 - Length);
 		mem_copy(pBuf + Length, pText, CopyLen);
 		Length += CopyLen;
 		pBuf[Length] = '\0';
@@ -3452,33 +3457,6 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 			if(CCharacter *pChar = m_GameWorld.GetCharacterById(pMsg->m_Victim))
 				pChar->ResetPrediction();
 			m_GameWorld.ReleaseHooked(pMsg->m_Victim);
-		}
-
-		// if we are spectating a static id set (team 0) and somebody killed, and its not a guy in solo, we remove them from the list
-		// never remove players from the list if it is a pvp server
-		if(IsMultiViewIdSet() && m_MultiViewTeam == 0 && m_aMultiViewId[pMsg->m_Victim] && !m_aClients[pMsg->m_Victim].m_Spec && !m_MultiView.m_Solo && !m_GameInfo.m_Pvp)
-		{
-			m_aMultiViewId[pMsg->m_Victim] = false;
-
-			// if everyone of a team killed, we have no ids to spectate anymore, so we disable multi view
-			if(!IsMultiViewIdSet())
-			{
-				ResetMultiView();
-			}
-			else
-			{
-				// the "main" tee killed, search a new one
-				if(m_Snap.m_SpecInfo.m_SpectatorId == pMsg->m_Victim)
-				{
-					int NewClientId = FindFirstMultiViewId();
-					if(NewClientId < MAX_CLIENTS && NewClientId >= 0)
-					{
-						CleanMultiViewId(NewClientId);
-						m_aMultiViewId[NewClientId] = true;
-						m_Spectator.Spectate(NewClientId);
-					}
-				}
-			}
 		}
 	}
 	else if(MsgId == NETMSGTYPE_SV_KILLMSGTEAM)
@@ -4160,7 +4138,7 @@ static CGameInfo GetGameInfo(const CNetObj_GameInfoEx *pInfoEx, int InfoExSize, 
 	}
 	else if(InfoExSize >= 8)
 	{
-		Version = minimum(pInfoEx->m_Version, 4);
+		Version = std::min(pInfoEx->m_Version, 4);
 	}
 	else if(InfoExSize >= 4)
 	{
@@ -4259,6 +4237,7 @@ static CGameInfo GetGameInfo(const CNetObj_GameInfoEx *pInfoEx, int InfoExSize, 
 	Info.m_DDRaceTeam = false;
 	Info.m_PredictEvents = Vanilla;
 	Info.m_OldLaser = false;
+	Info.m_PredictTeleport = false;
 	Info.m_MinTeamSize = 0;
 	Info.m_MaxTeamSize = 0;
 	Info.m_NumDDRaceTeams = LEGACY_MAX_CLIENTS + 1;
@@ -4332,6 +4311,7 @@ static CGameInfo GetGameInfo(const CNetObj_GameInfoEx *pInfoEx, int InfoExSize, 
 	// 官方 79184e826：OLD_LASER 追加在 Flags2 末尾，服务器不升版本号也会置位，
 	// 所以不按版本门控；老服务器不发送该位时保持客户端配置回退值 false。
 	Info.m_OldLaser = Flags2 & GAMEINFOFLAG2_OLD_LASER;
+	Info.m_PredictTeleport = Version >= 13 && (Flags2 & GAMEINFOFLAG2_PREDICT_TELEPORT);
 	if(Version >= 12)
 	{
 		// SecureUnpackObj 通常会用默认值填充旧对象；这里仍按实际收到的大小读取，
@@ -4510,7 +4490,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 						}
 					}
 
-					m_Snap.m_HighestClientId = maximum(m_Snap.m_HighestClientId, pInfo->m_ClientId);
+					m_Snap.m_HighestClientId = std::max(m_Snap.m_HighestClientId, pInfo->m_ClientId);
 
 					// calculate team-balance
 					if(pInfo->m_Team != TEAM_SPECTATORS)
@@ -4754,7 +4734,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				int Team = std::clamp(Item.m_Id, (int)TEAM_FLOCK, NUM_DDRACE_TEAMS - 1);
 
 				int HighestSwitchNumber = std::clamp(std::max(pSwitchStateData->m_HighestSwitchNumber, Collision()->m_HighestSwitchNumber), 0, 255);
-				if(HighestSwitchNumber != maximum(0, (int)m_GameWorld.m_Core.m_vSwitchers.size() - 1))
+				if(HighestSwitchNumber != std::max(0, (int)m_GameWorld.m_Core.m_vSwitchers.size() - 1))
 				{
 					m_GameWorld.m_Core.InitSwitchers(HighestSwitchNumber);
 					Collision()->m_HighestSwitchNumber = HighestSwitchNumber;
@@ -5036,7 +5016,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			m_aDDRaceMsgSent[i] = true;
 		}
 
-		if(m_Snap.m_SpecInfo.m_Active && m_MultiViewActivated)
+		if(m_Snap.m_SpecInfo.m_Active && m_MultiView.IsActivated())
 		{
 			// dont show other teams while spectating in multi view
 			CNetMsg_Cl_ShowOthers Msg;
@@ -5733,13 +5713,15 @@ void CGameClient::OnPredict()
 			if((!m_Snap.m_aCharacters[i].m_Active && pChar->m_SnapTicks > 10) || IsOtherTeam(i))
 				pChar->Destroy();
 
-	CProjectile *pProjNext = nullptr;
-	for(CProjectile *pProj = (CProjectile *)m_PredictedWorld.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = pProjNext)
 	{
-		pProjNext = (CProjectile *)pProj->TypeNext();
-		if(IsOtherTeam(pProj->GetOwner()))
+		CGameWorld::CEntityIterator Iterator(&m_PredictedWorld, CGameWorld::ENTTYPE_PROJECTILE);
+		Iterator.AllowEntityRemoval();
+		while(CProjectile *pProj = static_cast<CProjectile *>(Iterator.Next()))
 		{
-			pProj->Destroy();
+			if(IsOtherTeam(pProj->GetOwner()))
+			{
+				pProj->Destroy();
+			}
 		}
 	}
 
@@ -6026,7 +6008,7 @@ void CGameClient::OnPredict()
 			if(!m_Snap.m_aCharacters[i].m_Active || i == m_Snap.m_LocalClientId || !m_aLastActive[i])
 				continue;
 			vec2 NewPos = m_aClients[i].m_Predicted.m_Pos;
-			vec2 PredErr = (m_aLastPos[i] - NewPos) / (float)minimum(Client()->GetPredictionTime(), 200);
+			vec2 PredErr = (m_aLastPos[i] - NewPos) / (float)std::min(Client()->GetPredictionTime(), 200);
 			if(in_range(length(PredErr), 0.05f, 5.f))
 			{
 				vec2 PredPos = mix(m_aClients[i].m_PrevPredicted.m_Pos, m_aClients[i].m_Predicted.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
@@ -6052,14 +6034,14 @@ void CGameClient::OnPredict()
 					}
 					int64_t TimePassed = time_get() - m_aClients[i].m_aSmoothStart[j];
 					if(in_range(TimePassed, (int64_t)0, Len - 1))
-						aMixAmount[j] = minimum(aMixAmount[j], (float)(TimePassed / (double)Len));
+						aMixAmount[j] = std::min(aMixAmount[j], (float)(TimePassed / (double)Len));
 				}
 				for(int j = 0; j < 2; j++)
 					if(absolute(RenderDiff[j]) < 0.01f && absolute(PredDiff[j]) < 0.01f && absolute(m_aClients[i].m_PrevPredicted.m_Pos[j] - m_aClients[i].m_Predicted.m_Pos[j]) < 0.01f && aMixAmount[j] > aMixAmount[j ^ 1])
 						aMixAmount[j] = aMixAmount[j ^ 1];
 				for(int j = 0; j < 2; j++)
 				{
-					int64_t Remaining = minimum((1.f - aMixAmount[j]) * Len, minimum(time_freq() * 0.700f, (1.f - aMixAmount[j ^ 1]) * Len + time_freq() * 0.300f)); // don't smooth for longer than 700ms, or more than 300ms longer along one axis than the other axis
+					int64_t Remaining = std::min((1.f - aMixAmount[j]) * Len, std::min(time_freq() * 0.700f, (1.f - aMixAmount[j ^ 1]) * Len + time_freq() * 0.300f)); // don't smooth for longer than 700ms, or more than 300ms longer along one axis than the other axis
 					int64_t Start = time_get() - (Len - Remaining);
 					if(!in_range(Start + Len, m_aClients[i].m_aSmoothStart[j], m_aClients[i].m_aSmoothStart[j] + Len))
 					{
@@ -7695,7 +7677,8 @@ void CGameClient::UpdatePrediction()
 	m_GameWorld.m_WorldConfig.m_PredictWeapons = AntiPingWeapons();
 	m_GameWorld.m_WorldConfig.m_PredictEvents = g_Config.m_ClPredictEvents && m_GameInfo.m_PredictEvents;
 	m_GameWorld.m_WorldConfig.m_OldLaser = m_GameInfo.m_OldLaser;
-	m_GameWorld.m_WorldConfig.m_PredictTeleport = false;
+	m_GameWorld.m_WorldConfig.m_PredictTeleport = m_GameInfo.m_PredictTeleport;
+	m_GameWorld.m_WorldConfig.m_PredictDeath = m_GameInfo.m_PredictTeleport;
 	m_GameWorld.m_WorldConfig.m_BugDDRaceInput = m_GameInfo.m_BugDDRaceInput;
 	m_GameWorld.m_WorldConfig.m_NoWeakHookAndBounce = m_GameInfo.m_NoWeakHookAndBounce;
 
@@ -7862,7 +7845,7 @@ void CGameClient::UpdateSpectatorCursor()
 		m_CursorInfo.m_CursorOwnerId = CursorOwnerId;
 	}
 
-	if(m_MultiViewActivated || CursorOwnerId < 0 || CursorOwnerId >= MAX_CLIENTS)
+	if(m_MultiView.IsActivated() || CursorOwnerId < 0 || CursorOwnerId >= MAX_CLIENTS)
 	{
 		// do not show spec cursor in multi-view
 		m_CursorInfo.m_Available = false;
@@ -7985,7 +7968,7 @@ void CGameClient::UpdateSpectatorCursor()
 
 	if(l > 0.0001f) // make sure that this isn't 0
 	{
-		float OffsetAmount = maximum(l - m_Snap.m_SpecInfo.m_Deadzone, 0.0f) * (m_Snap.m_SpecInfo.m_FollowFactor / 100.0f);
+		float OffsetAmount = std::max(l - m_Snap.m_SpecInfo.m_Deadzone, 0.0f) * (m_Snap.m_SpecInfo.m_FollowFactor / 100.0f);
 		TargetCameraOffset = normalize(m_CursorInfo.m_Target) * OffsetAmount;
 	}
 
@@ -8008,6 +7991,7 @@ void CGameClient::UpdateRenderedCharacters()
 			m_aClients[i].m_RenderCur = m_Snap.m_aCharacters[i].m_Cur;
 			m_aClients[i].m_RenderPrev = m_Snap.m_aCharacters[i].m_Prev;
 		}
+		m_aClients[i].m_PredictedDead = false;
 		m_aClients[i].m_IsPredicted = false;
 		m_aClients[i].m_IsPredictedLocal = false;
 		vec2 UnpredPos = mix(
@@ -8026,6 +8010,7 @@ void CGameClient::UpdateRenderedCharacters()
 		bool AntiPingPlayer = AntiPingPlayers() == 1 || (AntiPingPlayers() >= 2 && (IsDummy || (pChar && pChar->IsInterfering())));
 		if(Predict() && (i == m_Snap.m_LocalClientId || IsPracticeParticipant || (AntiPingPlayer && !IsOtherTeam(i))) && pChar)
 		{
+			m_aClients[i].m_PredictedDead = !IsPracticeParticipant && pChar->m_PredictedDead && m_PredictedTick == Client()->PredGameTick(g_Config.m_ClDummy);
 			m_aClients[i].m_Predicted.Write(&m_aClients[i].m_RenderCur);
 			m_aClients[i].m_PrevPredicted.Write(&m_aClients[i].m_RenderPrev);
 
@@ -8194,7 +8179,7 @@ void CGameClient::DetectStrongHook()
 		int ToPlayer = m_Snap.m_aCharacters[FromPlayer].m_Prev.m_HookedPlayer;
 		if(ToPlayer < 0 || ToPlayer >= MAX_CLIENTS || !m_Snap.m_aCharacters[ToPlayer].m_Active || ToPlayer != m_Snap.m_aCharacters[FromPlayer].m_Cur.m_HookedPlayer)
 			continue;
-		if(absolute(minimum(m_aLastUpdateTick[ToPlayer], m_aLastUpdateTick[FromPlayer]) - Client()->GameTick(g_Config.m_ClDummy)) < Client()->GameTickSpeed() / 4)
+		if(absolute(std::min(m_aLastUpdateTick[ToPlayer], m_aLastUpdateTick[FromPlayer]) - Client()->GameTick(g_Config.m_ClDummy)) < Client()->GameTickSpeed() / 4)
 			continue;
 		if(m_Snap.m_aCharacters[FromPlayer].m_Prev.m_Direction != m_Snap.m_aCharacters[FromPlayer].m_Cur.m_Direction || m_Snap.m_aCharacters[ToPlayer].m_Prev.m_Direction != m_Snap.m_aCharacters[ToPlayer].m_Cur.m_Direction)
 			continue;
@@ -8915,7 +8900,7 @@ void CGameClient::LoadMapSettings()
 
 		if(ItemSize < (int)sizeof(CMapItemInfoSettings))
 			break;
-		if(!(pItem->m_Settings > -1))
+		if(pItem->m_Version != 1 || pItem->m_Settings < 0 || pItem->m_Settings >= pMap->NumData())
 			break;
 
 		const int SettingsIndex = pItem->m_Settings;
@@ -9227,7 +9212,7 @@ void CGameClient::MarkQ1menGSyncClient(int ClientId, int64_t ExpireTick, bool Fo
 		return;
 	if(ExpireTick <= 0)
 		return;
-	m_aQ1menGSyncMarkUntil[ClientId] = maximum(m_aQ1menGSyncMarkUntil[ClientId], ExpireTick);
+	m_aQ1menGSyncMarkUntil[ClientId] = std::max(m_aQ1menGSyncMarkUntil[ClientId], ExpireTick);
 	m_aQ1menGSyncFootParticlesEnabled[ClientId] = FootParticlesEnabled;
 	m_aQ1menGSyncRemoteParticlesEnabled[ClientId] = RemoteParticlesEnabled;
 	m_aQ1menGSyncClientBrands[ClientId] = ClientBrand == EClientBrand::NONE ? EClientBrand::QM : ClientBrand;
@@ -9272,7 +9257,7 @@ void CGameClient::MarkQmVoiceSupportedClient(int ClientId, int64_t ExpireTick)
 		return;
 	if(ExpireTick <= 0)
 		return;
-	m_aQmVoiceSyncMarkUntil[ClientId] = maximum(m_aQmVoiceSyncMarkUntil[ClientId], ExpireTick);
+	m_aQmVoiceSyncMarkUntil[ClientId] = std::max(m_aQmVoiceSyncMarkUntil[ClientId], ExpireTick);
 }
 
 bool CGameClient::IsQmVoiceSupportedClient(int ClientId) const
@@ -9294,7 +9279,7 @@ void CGameClient::MarkQmDeveloperClient(int ClientId, const char *pPlayerName, i
 {
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !pPlayerName || pPlayerName[0] == '\0' || ExpireTick <= 0)
 		return;
-	m_aQmDeveloperMarkUntil[ClientId] = maximum(m_aQmDeveloperMarkUntil[ClientId], ExpireTick);
+	m_aQmDeveloperMarkUntil[ClientId] = std::max(m_aQmDeveloperMarkUntil[ClientId], ExpireTick);
 	m_aQmDeveloperRainbow[ClientId] = Rainbow;
 	str_copy(m_aaQmDeveloperMarkName[ClientId], pPlayerName);
 }

@@ -82,6 +82,8 @@ namespace qm_demo_export
 						Target.m_vRanges.push_back(vRanges[j]);
 					else
 						Target.m_vRanges = vRanges;
+					if(Target.m_vRanges.empty() && Source.m_DefaultRange)
+						Target.m_vRanges.push_back(*Source.m_DefaultRange);
 					bool Resolved = false;
 					for(int Number = 1; Number <= MAX_NUMBERED_COPIES; ++Number)
 					{

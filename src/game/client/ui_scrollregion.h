@@ -199,10 +199,8 @@ Usage example:
 
 	// -- Initialization --
 	static CScrollRegion s_ScrollRegion;
-	vec2 ScrollOffset;
-	s_ScrollRegion.Begin(&Content, &ScrollOffset);
-	Content.y += ScrollOffset.y;
-	// 横向滚动把 ScrollOffset.x 加到 Content.x。自定义参数通过 Begin 的第三个参数传入。
+	s_ScrollRegion.Begin(&Content);
+	// Begin 已沿滚动轴移动内容，固定视口通过 ClipRect() 读取。
 
 	// -- "Register" your content rects --
 	CUIRect Rect;
@@ -280,7 +278,7 @@ public:
 	CScrollRegion();
 	void Reset();
 
-	void Begin(CUIRect *pClipRect, vec2 *pOutOffset, const CScrollRegionParams *pParams = nullptr);
+	void Begin(CUIRect *pClipRect, const CScrollRegionParams *pParams = nullptr);
 	void End();
 	bool AddRect(const CUIRect &Rect, bool ShouldScrollHere = false, bool IsSelection = false); // returns true if the added rect is visible (not clipped)
 	void ScrollHere(EScrollOption Option = SCROLLHERE_KEEP_IN_VIEW);

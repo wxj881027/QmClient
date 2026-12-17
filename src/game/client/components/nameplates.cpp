@@ -1691,7 +1691,7 @@ public:
 						Cost += Part->TextRebuildCost();
 					// 小像素姓名只增加有限采样密度，整块名牌继续共用档位、滞回和重建预算。
 					const float SamplingScale = QmNameplateSmallTextSamplingScale(Data.m_FontSize, This.Graphics()->ScreenHeight() / (Y1 - Y0));
-					const bool MultiView = This.m_Snap.m_SpecInfo.m_Active && This.m_MultiViewActivated;
+					const bool MultiView = This.m_Snap.m_SpecInfo.m_Active && This.m_MultiView.IsActivated();
 					const bool DensityChanged = m_Density.Update(SamplingScale * RefHeight / (Y1 - Y0), This.Graphics()->ScreenHeight() / RefHeight,
 						QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, This.m_Camera.m_Zooming, Cost,
 						NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget, RefHeight / (Y1 - Y0), MultiView);
@@ -2128,7 +2128,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_ShowHookStrongWeakId = false;
 	Data.m_HookStrongWeakId = 0;
 
-	const bool Following = (GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_MultiViewActivated && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW);
+	const bool Following = (GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_MultiView.IsActivated() && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW);
 	if(GameClient()->m_Snap.m_LocalClientId != -1 || Following)
 	{
 		const int SelectedId = Following ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
@@ -2388,7 +2388,7 @@ void CNamePlates::RenderNamePlatePreview(const CUIRect &PreviewArea, int Dummy)
 	const vec2 DeltaPosition = Ui()->MousePos() - TeeRenderPosition;
 	const float Distance = length(DeltaPosition);
 	const float InteractionDistance = 20.0f;
-	const vec2 TeeDirection = Distance < InteractionDistance ? normalize(vec2(DeltaPosition.x, maximum(DeltaPosition.y, 0.5f))) : normalize(DeltaPosition);
+	const vec2 TeeDirection = Distance < InteractionDistance ? normalize(vec2(DeltaPosition.x, std::max(DeltaPosition.y, 0.5f))) : normalize(DeltaPosition);
 	const int TeeEmote = Distance < InteractionDistance ? EMOTE_HAPPY : (Dummy ? g_Config.m_ClDummyDefaultEyes : g_Config.m_ClPlayerDefaultEyes);
 	RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeRenderInfo, TeeEmote, TeeDirection, TeeRenderPosition);
 	if(NameplateFreeMoveEnabled())
@@ -3141,7 +3141,7 @@ void CNamePlates::OnRender()
 			// Each player can also have a spectator char whose name plate is displayed independently
 			const bool FollowedCharacterWillRender =
 				GameClient()->m_Snap.m_SpecInfo.m_Active &&
-				!GameClient()->m_MultiViewActivated &&
+				!GameClient()->m_MultiView.IsActivated() &&
 				GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == i &&
 				GameClient()->m_Snap.m_aCharacters[i].m_Active;
 			if(GameClient()->m_aClients[i].m_SpecCharPresent && RenderRegularNameplates && !FollowedCharacterWillRender)
@@ -3158,7 +3158,7 @@ void CNamePlates::OnRender()
 				RenderNamePlateGame(RenderPos, pInfo, 0.4f * SpecCharAlpha, false);
 			}
 			// Only render name plates for active characters
-			if(GameClient()->m_Snap.m_aCharacters[i].m_Active)
+			if(GameClient()->m_Snap.m_aCharacters[i].m_Active && !GameClient()->m_aClients[i].m_PredictedDead)
 			{
 				// TClient
 				if(GameClient()->m_aClients[i].m_IsVolleyBall)

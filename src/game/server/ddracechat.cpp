@@ -691,6 +691,7 @@ void CGameContext::ConUnPractice(IConsole::IResult *pResult, void *pUserData)
 		return;
 	}
 
+	int RespawnTick = pSelf->Server()->Tick() - pSelf->Server()->TickSpeed() * 3 - 2;
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		if(Teams.m_Core.Team(i) == Team)
@@ -703,6 +704,9 @@ void CGameContext::ConUnPractice(IConsole::IResult *pResult, void *pUserData)
 
 				if(!g_Config.m_SvPauseable && pPlayer2->IsPaused() == -1 * CPlayer::PAUSE_SPEC)
 					pPlayer2->Pause(CPlayer::PAUSE_PAUSED, true);
+
+				pPlayer2->m_DieTick = RespawnTick;
+				pPlayer2->m_PreviousDieTick = RespawnTick;
 			}
 		}
 	}
@@ -714,6 +718,7 @@ void CGameContext::ConUnPractice(IConsole::IResult *pResult, void *pUserData)
 
 	Teams.KillCharacterOrTeam(pResult->m_ClientId, Team);
 	Teams.SetPractice(Team, false);
+	Teams.ResetSwitchers(Team);
 	pPlayer->Respawn(); // set spawn as strong hook
 }
 
@@ -1215,7 +1220,7 @@ void CGameContext::ConTeam0Mode(IConsole::IResult *pResult, void *pUserData)
 		return;
 	}
 
-	if(pController->Teams().GetTeamState(Team) != ETeamState::OPEN)
+	if(pController->Teams().GetTeamState(Team) != ETeamState::OPEN || pController->Teams().GetSaving(Team))
 	{
 		pSelf->SendChatTarget(pResult->m_ClientId, "比赛进行中不能切换队伍模式");
 		return;

@@ -75,9 +75,9 @@ void CRenderTools::ExpandRenderTeeFeetBounds(const CAnimState *pAnim, const CTee
 	for(const vec2 &FootPos : FeetPos)
 	{
 		const float FootMinX = -32.0f * AssumedScale + FootPos.x + FeetOffset.x;
-		MinX = minimum(MinX, FootMinX);
-		MaxX = maximum(MaxX, FootMinX + FeetWidth);
-		MaxY = maximum(MaxY, -16.0f * AssumedScale + FootPos.y + FeetOffset.y + FeetHeight);
+		MinX = std::min(MinX, FootMinX);
+		MaxX = std::max(MaxX, FootMinX + FeetWidth);
+		MaxY = std::max(MaxY, -16.0f * AssumedScale + FootPos.y + FeetOffset.y + FeetHeight);
 	}
 }
 void CRenderTools::GetRenderTeeOffsetToRenderedTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, vec2 &TeeOffsetToMid)

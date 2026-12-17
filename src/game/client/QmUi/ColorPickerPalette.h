@@ -139,12 +139,12 @@ namespace qm_picker_palette
 				const char *pSep = (const char *)memchr(pEntry, '|', EntryLen);
 				if(pSep != nullptr)
 				{
-					const int NameLen = minimum((int)(pSep - pEntry), MAX_NAME_BYTES - 1);
+					const int NameLen = std::min((int)(pSep - pEntry), MAX_NAME_BYTES - 1);
 					SSwatch Swatch;
 					// 手工拷贝名称片段并消毒分隔符。
 					for(int i = 0; i < NameLen && i < MAX_NAME_BYTES - 1; ++i)
 						Swatch.m_aName[i] = IsNameSeparator(pEntry[i]) ? ' ' : pEntry[i];
-					Swatch.m_aName[minimum(NameLen, MAX_NAME_BYTES - 1)] = '\0';
+					Swatch.m_aName[std::min(NameLen, MAX_NAME_BYTES - 1)] = '\0';
 					// 截断可能切在多字节字符中间：修到合法边界，否则 UI 画出替换符，
 					// 下次 Serialize 用 str_copy 又会再缩短，配置往返不收敛。
 					str_utf8_fix_truncation(Swatch.m_aName);
@@ -152,7 +152,7 @@ namespace qm_picker_palette
 					// 读到后续条目，导致第一条目被误判为非法颜色。
 					const int ColorLen = EntryLen - (int)(pSep + 1 - pEntry);
 					char aColor[16];
-					const int CopyLen = minimum(ColorLen, 15);
+					const int CopyLen = std::min(ColorLen, 15);
 					for(int i = 0; i < CopyLen; ++i)
 						aColor[i] = pSep[1 + i];
 					aColor[CopyLen] = '\0';

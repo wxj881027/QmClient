@@ -22,7 +22,7 @@ namespace qm_axiom
 	{
 		// 快照给的是 int。地图只能存储一字节的传送编号，向下查找时从最大合法编号起步。
 		constexpr int MAX_NUMBER = std::numeric_limits<decltype(CTeleTile::m_Number)>::max();
-		for(int Number = minimum(Checkpoint, MAX_NUMBER); Number > 0; --Number)
+		for(int Number = std::min(Checkpoint, MAX_NUMBER); Number > 0; --Number)
 		{
 			const auto &vOuts = GetOuts(Number - 1);
 			if(!vOuts.empty())

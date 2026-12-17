@@ -16,6 +16,11 @@
 class CUi;
 class ITextRender;
 
+namespace qm_text_swap
+{
+	struct SBinding;
+}
+
 // 标签（tag）：一颗**固定尺寸**的胶囊，承载「本地 / 网络 / 跟随 / 地图标签」这类
 // 状态词或分类词。它不是按钮——可点的语义（命中、动画、禁用）留在调用点，这里只管
 // 外形与颜色公式；需要药丸样式的动作按钮仍走 ui_widget::DrawButtonSurface。
@@ -155,6 +160,12 @@ namespace ui_tag
 	CUIRect Draw(CUi *pUi, const CUIRect &Slot, const char *pText, EColorMode Mode, const ColorRGBA &Base = ColorRGBA(), const char *pKey = nullptr, float Alpha = 1.0f, float UiScale = 1.0f);
 	// 调用点已经算好精确矩形时用它：不再测量、不再居中，只负责配色与文字。
 	void DrawInRect(CUi *pUi, const CUIRect &Rect, const char *pText, EColorMode Mode, const ColorRGBA &Base = ColorRGBA(), const char *pKey = nullptr, float Alpha = 1.0f, float UiScale = 1.0f);
+	// 标签切换（tag swap）：同一颗胶囊换状态词时，旧词向上滚出、新词从下方滚入，
+	// 胶囊宽度与底色随进度一起过渡；不是简单的透明度淡入淡出。
+	// Rect 为当前标签的槽位，胶囊以右缘对齐并向左生长/收缩；文字在胶囊矩形内裁剪。
+	// 过渡进度来自 qm_text_swap，父层透明度只通过 ScaleControlAlpha 乘一次。
+	void DrawSwapInRect(CUi *pUi, const CUIRect &Rect, const qm_text_swap::SBinding &Binding, EColorMode Mode,
+		const ColorRGBA &FromBase, const ColorRGBA &ToBase, const char *pKey = nullptr, float Alpha = 1.0f, float UiScale = 1.0f);
 } // namespace ui_tag
 
 #endif

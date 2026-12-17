@@ -28,6 +28,8 @@ public:
 	virtual void *GetDataSwapped(int Index) = 0;
 	virtual const char *GetDataString(int Index) = 0;
 	virtual void UnloadData(int Index) = 0;
+	// 游戏层持有数据指针，按需卸载数据的地图实现需保留这些块。
+	virtual void PinLayerData() {}
 	virtual int NumData() const = 0;
 
 	virtual int GetItemSize(int Index) = 0;

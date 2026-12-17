@@ -64,6 +64,7 @@ struct CGhostCharacter : public CGhostCharacter_NoTick
 class CGhost : public CComponent
 {
 	friend class CMenus;
+
 public:
 	enum
 	{
@@ -250,6 +251,7 @@ public:
 	// 任意回放 tick 的轨迹位置（线性插值）。影子机关按射击时刻查询目标，
 	// 不能只拿当前帧位置反推过去。
 	bool GetManualRenderPosAtTick(int Slot, int Tick, vec2 *pOut) const;
+	int ClosestManualTick(int Slot, vec2 Position, float &BestDistance) const;
 	// 槽位虚影的所有者名字（ghost 文件头）
 	bool GetGhostPlayer(int Slot, char *pBuf, size_t BufSize) const
 	{

@@ -833,7 +833,7 @@ void CEditorActionGroup::Undo()
 	{
 		// Undo: delete the group
 		Map()->DeleteGroup(m_GroupIndex);
-		Map()->m_SelectedGroup = maximum(0, m_GroupIndex - 1);
+		Map()->m_SelectedGroup = std::max(0, m_GroupIndex - 1);
 	}
 
 	Map()->OnModify();
@@ -851,7 +851,7 @@ void CEditorActionGroup::Redo()
 	{
 		// Redo: delete the group
 		Map()->DeleteGroup(m_GroupIndex);
-		Map()->m_SelectedGroup = maximum(0, m_GroupIndex - 1);
+		Map()->m_SelectedGroup = std::max(0, m_GroupIndex - 1);
 	}
 
 	Map()->OnModify();
@@ -1201,8 +1201,8 @@ void CEditorActionEditLayerTilesProp::RestoreLayer(int Layer, const std::shared_
 	{
 		const auto pSavedLayerTiles = std::static_pointer_cast<CLayerTiles>(SavedLayer->second);
 		auto CopyLayer = [](void *pDst, const void *pSrc, int DstW, int DstH, int SrcW, int SrcH, size_t TileSize) {
-			const int CopyW = minimum(DstW, SrcW);
-			const int CopyH = minimum(DstH, SrcH);
+			const int CopyW = std::min(DstW, SrcW);
+			const int CopyH = std::min(DstH, SrcH);
 			for(int y = 0; y < CopyH; y++)
 			{
 				mem_copy(static_cast<unsigned char *>(pDst) + (size_t)y * DstW * TileSize,
@@ -1489,7 +1489,7 @@ void CEditorActionQuadArt::Undo()
 	const int GroupIndex = It - vGroups.begin();
 	vGroups.erase(It);
 	if(Map()->m_SelectedGroup == GroupIndex)
-		Map()->SelectLayer(0, maximum(0, GroupIndex - 1));
+		Map()->SelectLayer(0, std::max(0, GroupIndex - 1));
 	else if(Map()->m_SelectedGroup > GroupIndex)
 		--Map()->m_SelectedGroup;
 	Map()->OnModify();

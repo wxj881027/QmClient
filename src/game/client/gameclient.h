@@ -73,6 +73,7 @@
 #include "components/menu_background.h"
 #include "components/menus.h"
 #include "components/motd.h"
+#include "components/multiview.h"
 #include "components/nameplates.h"
 #include "components/particles.h"
 #include "components/pie_menu.h"
@@ -209,6 +210,7 @@ public:
 	bool m_DDRaceTeam;
 	bool m_PredictEvents;
 	bool m_OldLaser;
+	bool m_PredictTeleport;
 	char m_aGameType[16];
 
 	// 服务器未广播时为零。
@@ -303,6 +305,7 @@ public:
 	CTouchControls m_TouchControls;
 	CVoting m_Voting;
 	CSpectator m_Spectator;
+	CMultiView m_MultiView;
 
 	CPlayers m_Players;
 	CNamePlates m_NamePlates;
@@ -916,6 +919,7 @@ public:
 		CNetObj_Character m_RenderPrev;
 		vec2 m_RenderPos;
 		bool m_IsPredicted;
+		bool m_PredictedDead = false;
 		bool m_IsPredictedLocal;
 		int64_t m_aSmoothStart[2];
 		int64_t m_aSmoothLen[2];
@@ -1463,15 +1467,6 @@ public:
 	vec2 GetSmoothPos(int ClientId);
 	vec2 GetFreezePos(int ClientId);
 	vec2 GetFastInputPos(int ClientId);
-	int m_MultiViewTeam;
-	float m_MultiViewPersonalZoom;
-	bool m_MultiViewShowHud;
-	bool m_MultiViewActivated;
-	bool m_aMultiViewId[MAX_CLIENTS];
-
-	void ResetMultiView();
-	int FindFirstMultiViewId();
-	void CleanMultiViewId(int ClientId);
 	int m_MapBestTimeSeconds;
 	int m_MapBestTimeMillis;
 	char m_aMapDescription[512];
@@ -1571,29 +1566,6 @@ private:
 	int m_LastDeadzone;
 	int m_LastFollowFactor;
 	bool m_LastDummyConnected;
-
-	void HandleMultiView();
-	bool IsMultiViewIdSet();
-	void CleanMultiViewIds();
-	bool InitMultiView(int Team);
-	float CalculateMultiViewMultiplier(vec2 TargetPos);
-	float CalculateMultiViewZoom(vec2 MinPos, vec2 MaxPos, float Vel);
-	float MapValue(float MaxValue, float MinValue, float MaxRange, float MinRange, float Value);
-
-	struct SMultiView
-	{
-		bool m_Solo;
-		bool m_IsInit;
-		bool m_Teleported;
-		bool m_aVanish[MAX_CLIENTS];
-		vec2 m_OldPos;
-		int m_OldPersonalZoom;
-		float m_SecondChance;
-		float m_OldCameraDistance;
-		float m_aLastFreeze[MAX_CLIENTS];
-	};
-
-	SMultiView m_MultiView;
 
 	void OnSaveCodeNetMessage(const CNetMsg_Sv_SaveCode *pMsg);
 	void StoreSave(const char *pTeamMembers, const char *pGeneratedCode) const;

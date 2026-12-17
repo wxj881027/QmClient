@@ -196,7 +196,7 @@ TEST(PredictionEntityNumeric, ProjectileComputedOutOfRangePointIsRemovedBeforeMa
 	pProjectile->Tick();
 	EXPECT_EQ(pProjectile->GetLifeSpan(), LifeSpan);
 	World.Tick();
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 }
 
 TEST(PredictionEntityNumeric, LayerClipRejectsInvalidNumericPositions)
@@ -240,7 +240,7 @@ TEST(PredictionEntityNumeric, NonVanillaLaserDelayHandlesOppositeTickExtremes)
 	World.m_GameTick = std::numeric_limits<int>::max();
 	AddSpentLaser(World, std::numeric_limits<int>::min());
 	World.Tick();
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_LASER), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }
 
 TEST(PredictionEntityNumeric, NonVanillaLaserDelayKeepsStrictFractionalThreshold)
@@ -250,10 +250,10 @@ TEST(PredictionEntityNumeric, NonVanillaLaserDelayKeepsStrictFractionalThreshold
 	World.m_GameTick = std::numeric_limits<int>::max() - 1;
 	AddSpentLaser(World, std::numeric_limits<int>::max() - 8);
 	World.Tick();
-	ASSERT_NE(World.FindFirst(CGameWorld::ENTTYPE_LASER), nullptr);
+	ASSERT_NE(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 	World.m_GameTick = std::numeric_limits<int>::max();
 	World.Tick();
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_LASER), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }
 
 TEST(PredictionEntityNumeric, VanillaLaserKeepsExistingUpperTickFloatRounding)
@@ -264,7 +264,7 @@ TEST(PredictionEntityNumeric, VanillaLaserKeepsExistingUpperTickFloatRounding)
 	World.m_GameTick = std::numeric_limits<int>::max();
 	AddSpentLaser(World, std::numeric_limits<int>::max() - 1);
 	World.Tick();
-	EXPECT_NE(World.FindFirst(CGameWorld::ENTTYPE_LASER), nullptr);
+	EXPECT_NE(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }
 
 TEST(PredictionEntityNumeric, LocalLaserComputedOutOfRangeEndpointIsRemovedBeforeMapQuery)
@@ -276,7 +276,7 @@ TEST(PredictionEntityNumeric, LocalLaserComputedOutOfRangeEndpointIsRemovedBefor
 	auto *pLaser = new CLaser(&World, Start, vec2(1, 0), 128.0f, -1, WEAPON_LASER);
 	EXPECT_EQ(pLaser->GetPos(), Start);
 	World.Tick();
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_LASER), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }
 
 TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithoutRetry)
@@ -316,7 +316,7 @@ TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithout
 			Triggered = Failure.Triggered();
 		}
 		ASSERT_TRUE(Triggered);
-		const CEntity *pLaser = World.FindFirst(CGameWorld::ENTTYPE_LASER);
+		const CEntity *pLaser = CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next();
 		ASSERT_NE(pLaser, nullptr);
 		EXPECT_EQ(pLaser->GetPos(), Start);
 
@@ -328,7 +328,7 @@ TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithout
 			Retried = Failure.Triggered();
 		}
 		EXPECT_FALSE(Retried);
-		ASSERT_EQ(World.FindFirst(CGameWorld::ENTTYPE_LASER), nullptr);
+		ASSERT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 	}
 
 	const auto *pNextLaser = new CLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);

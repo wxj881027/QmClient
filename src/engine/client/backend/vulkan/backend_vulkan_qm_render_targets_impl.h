@@ -251,6 +251,7 @@ inline bool CCommandProcessorFragment_Vulkan::FlushSwapRenderPass(bool PreserveM
 		Info.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
 		Info.clearValueCount = Load ? 0 : 1;
 		Info.pClearValues = &m_SwapPassClearColor;
+		QM_TRACY_GPU_ZONE(_qm_gpu_swap_pass, m_pTracyVkCtx, CommandBuffer, "GpuSwapPass");
 		vkCmdBeginRenderPass(CommandBuffer, &Info, VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS);
 		if(!ExecutePendingRenderThreadCommandBuffers(CommandBuffer))
 			return false;
@@ -494,6 +495,42 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Destroy(const CCo
 	return DestroyQmVulkanRenderTargetAfterUse(m_RenderingPaused, Target.m_Image, [this] { return CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the device before destroying a paused render target failed."); }, [this] { return SubmitCurrentCommandsAndRestartSwapPass(); }, [this, &Target] { DestroyRenderTarget(Target); });
 }
 
+inline bool CCommandProcessorFragment_Vulkan::Cmd_TracyGpuMarker(const CCommandBuffer::SCommand_TracyGpuMarker *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
+{
+#if defined(QMCLIENT_TRACY_ENABLED)
+	(void)ExecBuffer;
+	if(m_pTracyVkCtx == nullptr || !qm_tracy::Enabled() || pCommand->m_pName == nullptr)
+		return true;
+	// 命令在多个渲染线程的二级缓冲里执行：区栈必须按线程隔离，标记录进当前执行缓冲。
+	static thread_local std::vector<tracy::VkCtxScope *> s_vScopes;
+	if(pCommand->m_Begin)
+	{
+		// 每名称一个静态源位置（Tracy 按指针去重），按字面量指针缓存；
+		// 名称指针本身即调用点静态字面量，生命周期与进程一致。
+		static thread_local std::unordered_map<const char *, const tracy::SourceLocationData *> s_aLocs;
+		auto It = s_aLocs.find(pCommand->m_pName);
+		if(It == s_aLocs.end())
+		{
+			const tracy::SourceLocationData *pLoc = new tracy::SourceLocationData{pCommand->m_pName, "", __FILE__, __LINE__, 0};
+			It = s_aLocs.emplace(pCommand->m_pName, pLoc).first;
+		}
+		VkCommandBuffer *pDrawCommandBuffer = nullptr;
+		if(!GetGraphicCommandBuffer(pDrawCommandBuffer, ExecBuffer.m_ThreadIndex) || pDrawCommandBuffer == nullptr)
+			return true;
+		s_vScopes.push_back(new tracy::VkCtxScope(m_pTracyVkCtx, It->second, *pDrawCommandBuffer, true));
+	}
+	else if(!s_vScopes.empty())
+	{
+		delete s_vScopes.back();
+		s_vScopes.pop_back();
+	}
+#else
+	(void)pCommand;
+	(void)ExecBuffer;
+#endif
+	return true;
+}
+
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CCommandBuffer::SCommand_RenderTarget_Begin *pCommand)
 {
 	if(m_RenderingPaused)
@@ -538,6 +575,14 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	RenderPassInfo.clearValueCount = Target.m_HasDepth ? (Multisampled ? 3u : 2u) : 1u;
 	RenderPassInfo.pClearValues = aClearValues.data();
 	vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+#if defined(QMCLIENT_TRACY_ENABLED)
+	// 离屏 RT 区跨 Begin/End 两函数，用成员指针持有（Begin 处创建、End 处析构）。
+	if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled() && m_pTracyGpuRtScope == nullptr)
+	{
+		static constexpr tracy::SourceLocationData s_GpuRtLoc{"GpuRenderTarget", "", __FILE__, __LINE__, 0};
+		m_pTracyGpuRtScope = new tracy::VkCtxScope(m_pTracyVkCtx, &s_GpuRtLoc, CommandBuffer, true);
+	}
+#endif
 
 	m_SavedHasDynamicViewport = m_HasDynamicViewport;
 	m_SavedDynamicViewportOffset = m_DynamicViewportOffset;
@@ -563,6 +608,10 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CComman
 		return true;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
 	vkCmdEndRenderPass(CommandBuffer);
+#if defined(QMCLIENT_TRACY_ENABLED)
+	delete m_pTracyGpuRtScope;
+	m_pTracyGpuRtScope = nullptr;
+#endif
 	m_In3DPass = false;
 	SRenderTarget &Target = m_vRenderTargets[m_ActiveRenderTargetId];
 	// 多采样 render pass 在结束子通道时已完成 resolve，resolve 图从此可被采样；
@@ -801,6 +850,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 		return false;
 	// 结束通道完成 MSAA resolve；恢复 LOAD 通道时保留多采样附件，不能丢失捕获前的画面。
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
+	QM_TRACY_GPU_ZONE(_qm_gpu_capture, m_pTracyVkCtx, CommandBuffer, "GpuCaptureBackbuffer");
 	VkImage &SwapImage = m_vSwapChainImages[m_CurImageIndex];
 	// 捕获的是刚在本命令缓冲写入/resolve 的颜色附件，不是已经由呈现引擎读取的图像。
 	// 必须等待 COLOR_ATTACHMENT_OUTPUT 写入；通用 PRESENT barrier 的 MEMORY_READ 不覆盖 resolve 写入。
@@ -859,6 +909,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	if(m_HasError)
 		return false;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
+	QM_TRACY_GPU_ZONE(_qm_gpu_blur, m_pTracyVkCtx, CommandBuffer, "GpuGaussianBlur");
 	if(!ExecutePendingRenderThreadCommandBuffers(CommandBuffer))
 		return false;
 	CCommandBuffer::SState State{};
@@ -905,7 +956,17 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	PushConstants.m_aWeights = pCommand->m_aWeights;
 	PushConstants.m_Pass = pCommand->m_Pass;
 	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), &PushConstants);
-	vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+	// 保留全屏视口、纹理和采样网格，仅限制最终输出的片元范围。
+	const auto &Regions = pCommand->m_Regions;
+	if(Regions.m_Count == 0)
+		vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+	for(int i = 0; i < Regions.m_Count; ++i)
+	{
+		const auto Rect = Regions.m_aRects[i].Scissor(Destination.m_Width, Destination.m_Height);
+		const VkRect2D Scissor{{Rect.m_X0, Rect.m_Y0}, {(uint32_t)(Rect.m_X1 - Rect.m_X0), (uint32_t)(Rect.m_Y1 - Rect.m_Y0)}};
+		vkCmdSetScissor(CommandBuffer, 0, 1, &Scissor);
+		vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+	}
 	ResetDrawCommandState(0);
 	return true;
 }
@@ -923,6 +984,7 @@ inline void CCommandProcessorFragment_Vulkan::RegisterQmRenderTargetCommands()
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_DESTROY)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_Destroy(static_cast<const CCommandBuffer::SCommand_RenderTarget_Destroy *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_BEGIN)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_Begin(static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_END)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_End(static_cast<const CCommandBuffer::SCommand_RenderTarget_End *>(pBaseCommand)); }};
+	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TRACY_GPU_MARKER)] = {true, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_TracyGpuMarker(static_cast<const CCommandBuffer::SCommand_TracyGpuMarker *>(pBaseCommand), ExecBuffer); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_DRAW)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_Draw(static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_CAPTURE_BACKBUFFER)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_CaptureBackbuffer(static_cast<const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTarget_GaussianBlurPass(static_cast<const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *>(pBaseCommand)); }};

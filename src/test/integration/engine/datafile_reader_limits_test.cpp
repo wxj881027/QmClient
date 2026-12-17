@@ -108,6 +108,40 @@ TEST_F(DatafileReaderLimits, ShortHeaderReadFailsAndCanReopen)
 	EXPECT_TRUE(Open());
 }
 
+TEST_F(DatafileReaderLimits, OpenDoesNotScanFileIdentityUntilRequested)
+{
+	CDataFileReader Native;
+	ASSERT_TRUE(Native.Open(m_pStorage.get(), "small.map", IStorage::TYPE_SAVE));
+	ASSERT_TRUE(Open());
+	const int ReadsAfterOpen = m_Operations.m_Reads;
+	EXPECT_EQ(m_Reader.Size(), Native.Size());
+	// Open 只读头部与元数据，不扫描整文件：取字符串载荷只增加一次数据读取，
+	// 不得因为计算身份而把全部字节重新读一遍（巨型映射同步扫描曾卡住编辑器主线程数秒）。
+	EXPECT_STREQ(m_Reader.GetDataString(1), "safe");
+	EXPECT_EQ(m_Operations.m_Reads, ReadsAfterOpen + 1);
+	const unsigned Crc = m_Reader.Crc();
+	EXPECT_GT(m_Operations.m_Reads, ReadsAfterOpen + 1);
+	// 身份在第一次请求时同时算出 SHA-256 与 CRC，之后重复请求不再读盘。
+	const int ReadsAfterIdentity = m_Operations.m_Reads;
+	EXPECT_EQ(m_Reader.Crc(), Crc);
+	EXPECT_EQ(sha256_comp(m_Reader.Sha256(), Native.Sha256()), 0);
+	EXPECT_EQ(Crc, Native.Crc());
+	EXPECT_EQ(m_Operations.m_Reads, ReadsAfterIdentity);
+}
+
+TEST_F(DatafileReaderLimits, IdentityScanFailureIsNotCachedAndCanRetry)
+{
+	CDataFileReader Native;
+	ASSERT_TRUE(Native.Open(m_pStorage.get(), "small.map", IStorage::TYPE_SAVE));
+	ASSERT_TRUE(Open());
+	m_Operations.m_InvalidReadCount = true;
+	EXPECT_EQ(m_Reader.Crc(), 0u);
+	EXPECT_EQ(sha256_comp(m_Reader.Sha256(), SHA256_DIGEST{}), 0);
+	m_Operations.m_InvalidReadCount = false;
+	EXPECT_EQ(m_Reader.Crc(), Native.Crc());
+	EXPECT_EQ(sha256_comp(m_Reader.Sha256(), Native.Sha256()), 0);
+}
+
 TEST_F(DatafileReaderLimits, MoveRetainsExternalOperationsForLazyData)
 {
 	CDataFileReader Destination;

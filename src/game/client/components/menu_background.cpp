@@ -130,6 +130,8 @@ void CMenuBackground::BeginLoadedMapAsync(const std::string &MapPath)
 
 void CMenuBackground::CancelMapLoad()
 {
+	CancelImageBackgroundLoad();
+	m_ImageLoadPending = false;
 	if(m_pMapLoadJob)
 	{
 		m_pMapLoadJob->Abort();
@@ -236,6 +238,20 @@ void CMenuBackground::OnShutdown()
 
 void CMenuBackground::AdvanceLoading()
 {
+	if(m_ImageLoadPending)
+	{
+		if(!AdvanceImageBackgroundLoad())
+			return;
+		m_ImageLoadPending = false;
+		if(!m_Loaded)
+		{
+			m_Loading = false;
+			return;
+		}
+		m_Loading = false;
+		CMapLayers::OnMapLoad();
+		return;
+	}
 	if(!m_Loading)
 		return;
 	if(m_MapLoadPending)
@@ -628,10 +644,14 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				CandidatePath = BuildThemeCandidatePath(pBasePath, pExtension);
 				if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_SAVE) && LoadImageBackground(CandidatePath.c_str()))
 				{
+					m_ImageLoadPending = HasPendingImageBackgroundLoad();
+					m_Loading = m_ImageLoadPending;
 					return true;
 				}
 				if(FindThemeFile(pBasePath, pExtension, aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
 				{
+					m_ImageLoadPending = HasPendingImageBackgroundLoad();
+					m_Loading = m_ImageLoadPending;
 					return true;
 				}
 			}
@@ -668,17 +688,21 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				bool UserImageFound = Storage()->FileExists(aBuf, IStorage::TYPE_SAVE);
 				if(UserImageFound && LoadImageBackground(aBuf))
 				{
-					// LoadImageBackground updates m_Loaded/m_ImageBackground.
+					// LoadImageBackground updates m_Loaded/m_ImageBackground（大图异步时先等待完成）。
 					ImageLoaded = true;
+					m_ImageLoadPending = HasPendingImageBackgroundLoad();
+					m_Loading = m_ImageLoadPending;
 				}
 				else if(!UserImageFound)
 				{
 					char aFound[IO_MAX_PATH_LENGTH];
 					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
 					{
-						// LoadImageBackground updates m_Loaded/m_ImageBackground.
+						// LoadImageBackground updates m_Loaded/m_ImageBackground（大图异步时先等待完成）。
 						ImageLoaded = true;
 						UserImageFound = true;
+						m_ImageLoadPending = HasPendingImageBackgroundLoad();
+						m_Loading = m_ImageLoadPending;
 					}
 				}
 				if(!ImageLoaded && !UserImageFound)

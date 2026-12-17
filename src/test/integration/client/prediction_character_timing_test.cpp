@@ -2,8 +2,11 @@
 
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/collision.h>
+#include <game/layers.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
 #include <limits>
@@ -17,8 +20,10 @@ namespace
 		CNetObj_Character m_Input{};
 		CCharacter *m_pCharacter;
 
-		explicit CScenario(int Tick = 100, int Weapon = WEAPON_HAMMER)
+		explicit CScenario(int Tick = 100, int Weapon = WEAPON_HAMMER, CCollision *pCollision = nullptr)
 		{
+			if(pCollision)
+				m_World.Init(pCollision, m_World.TuningList(), nullptr);
 			m_World.m_GameTick = Tick;
 			m_World.m_WorldConfig.m_PredictWeapons = true;
 			m_World.m_WorldConfig.m_InfiniteAmmo = true;
@@ -52,6 +57,47 @@ namespace
 			m_pCharacter->Read(&m_Input, &Extended, false);
 		}
 	};
+}
+
+TEST(PredictionCharacterTiming, DeathRequiresServerSupportAndResetsOnSnapshot)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(2, 2, TILE_DEATH);
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	CScenario S(100, WEAPON_HAMMER, &Collision);
+	S.m_World.m_WorldConfig.m_PredictDDRace = true;
+	S.m_World.m_WorldConfig.m_PredictTiles = true;
+	S.m_Input.m_X = 80;
+	S.m_Input.m_Y = 80;
+	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+	S.m_pCharacter->Tick();
+	EXPECT_FALSE(S.m_pCharacter->m_PredictedDead);
+	S.m_World.m_WorldConfig.m_PredictDeath = true;
+	S.m_pCharacter->Tick();
+	EXPECT_TRUE(S.m_pCharacter->m_PredictedDead);
+	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+	EXPECT_FALSE(S.m_pCharacter->m_PredictedDead);
+}
+
+TEST(PredictionCharacterTiming, RemoteJumpHoldFollowsSnapshotAcrossTicks)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	CScenario S(100, WEAPON_HAMMER, &Collision);
+	for(int Jumped : {1, 3, 2, 0})
+	{
+		S.m_Input.m_Jumped = Jumped;
+		S.m_pCharacter->Read(&S.m_Input, nullptr, false);
+		S.m_pCharacter->PreTick();
+		EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Jump, Jumped & 1);
+		S.m_World.m_GameTick++;
+	}
 }
 
 TEST(PredictionCharacterTiming, OldNinjaActivationAtOppositeTickExtremeExpires)
@@ -102,7 +148,7 @@ TEST(PredictionCharacterTiming, WideFutureReloadKeepsGunBlocked)
 	S.m_pCharacter->FireWeapon();
 	S.m_pCharacter->HandleWeapons();
 	S.m_pCharacter->FireWeapon();
-	EXPECT_EQ(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	EXPECT_EQ(S.m_pCharacter->GetAttackTick(), std::numeric_limits<int>::max());
 }
 
@@ -117,10 +163,10 @@ TEST(PredictionCharacterTiming, OrdinaryReloadWaitsUntilTheLastRemainingStep)
 	for(int Step = 0; Step < 4; ++Step)
 		S.m_pCharacter->HandleWeapons();
 	S.m_pCharacter->FireWeapon();
-	ASSERT_EQ(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	ASSERT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	S.m_pCharacter->HandleWeapons();
 	S.m_pCharacter->FireWeapon();
-	EXPECT_NE(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	EXPECT_EQ(S.m_pCharacter->GetAttackTick(), 60);
 }
 
@@ -133,7 +179,7 @@ TEST(PredictionCharacterTiming, FreshWeaponHistoryAtUpperTickDoesNotReconstructR
 	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
 	S.ArmGun();
 	S.m_pCharacter->FireWeapon();
-	EXPECT_NE(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 }
 
 TEST(PredictionCharacterTiming, ReloadReconstructionKeepsStrictHistoryThreshold)
@@ -148,7 +194,7 @@ TEST(PredictionCharacterTiming, ReloadReconstructionKeepsStrictHistoryThreshold)
 		S.m_pCharacter->Read(&S.m_Input, nullptr, true);
 		S.ArmGun();
 		S.m_pCharacter->FireWeapon();
-		EXPECT_EQ(S.m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE) != nullptr, CanFire);
+		EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next() != nullptr, CanFire);
 	}
 }
 
@@ -168,7 +214,7 @@ TEST(PredictionCharacterTiming, WorldCopiesKeepWideReloadBlocking)
 		auto *pCharacter = pWorld->GetCharacterById(0);
 		ASSERT_NE(pCharacter, nullptr);
 		pCharacter->FireWeapon();
-		EXPECT_EQ(pWorld->FindFirst(CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+		EXPECT_EQ(CGameWorld::CEntityIterator(pWorld, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 		EXPECT_EQ(pCharacter->GetAttackTick(), std::numeric_limits<int>::max());
 	}
 }

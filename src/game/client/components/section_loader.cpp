@@ -86,7 +86,7 @@ void CSectionLoader::SetDeferredFarMeasurementEnabled(bool Enabled)
 
 void CSectionLoader::SetMaxSectionsPerFrame(int MaxSectionsPerFrame)
 {
-	m_MaxSectionsPerFrame = maximum(1, MaxSectionsPerFrame);
+	m_MaxSectionsPerFrame = std::max(1, MaxSectionsPerFrame);
 }
 
 void CSectionLoader::Begin(CUIRect MainView, float TimeBudgetMs)
@@ -130,7 +130,7 @@ bool CSectionLoader::Process(bool RenderSections)
 	int UnlockedThisFrame = 0;
 	const int MaxUnlockPerFrame = m_MaxSectionsPerFrame;
 	const auto RecordSectionVisibility = [this](float SectionStartY, const SSettingsSection &Section, SSectionLoaderFrameStats &Stats) {
-		const float ActualHeight = maximum(Section.m_CachedHeight, m_RunningColumn.y - SectionStartY);
+		const float ActualHeight = std::max(Section.m_CachedHeight, m_RunningColumn.y - SectionStartY);
 		const CUIRect ActualSectionRect{m_MainView.x, SectionStartY, m_MainView.w, ActualHeight};
 		if(ComputeViewportPriority(ActualSectionRect) <= 1)
 			++Stats.m_SectionsVisible;

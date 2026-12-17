@@ -7,9 +7,9 @@
 
 #include <engine/map.h>
 
+#include <game/map_settings.h>
 #include <game/mapitems.h>
 
-#include <cstring>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -40,6 +40,8 @@ namespace EditorMapLoad
 			return std::nullopt;
 		}
 		const auto *pItem = static_cast<const CMapItemInfo *>(Map.GetItem(ItemIndex));
+		if(!pItem)
+			return std::nullopt;
 		Info.m_Info = *pItem;
 		// 旧版只有基础头；其他版本与负索引沿用不加载设置的行为。
 		if(pItem->m_Version != 1 || ItemSize < static_cast<int>(sizeof(CMapItemInfoSettings)))
@@ -68,21 +70,10 @@ namespace EditorMapLoad
 			log_error("editor/load", "Map settings data %d could not be read.", SettingsIndex);
 			return std::nullopt;
 		}
-		const char *pNext = pData;
-		size_t Remaining = static_cast<size_t>(DataSize);
-		while(Remaining > 0)
-		{
-			const auto *pEnd = static_cast<const char *>(std::memchr(pNext, '\0', Remaining));
-			if(pEnd == nullptr)
-			{
-				log_error("editor/load", "Map settings data %d contain an unterminated command.", SettingsIndex);
-				return std::nullopt;
-			}
-			Info.m_vSettings.emplace_back(pNext);
-			const size_t Consumed = static_cast<size_t>(pEnd - pNext) + 1;
-			pNext += Consumed;
-			Remaining -= Consumed;
-		}
+		if(!ValidMapSettings(pData, DataSize))
+			return std::nullopt;
+		for(const char *pLine = pData; pLine < pData + DataSize; pLine += str_length(pLine) + 1)
+			Info.m_vSettings.emplace_back(pLine);
 		return Info;
 	}
 	catch(const std::bad_alloc &)

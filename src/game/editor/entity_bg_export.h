@@ -18,13 +18,13 @@ class CQmEditorEntityBgExportJob
 {
 public:
 	CQmEditorEntityBgExportJob(std::string SourcePath, std::string OutputPath,
-		IStorage *pStorage, IEngine *pEngine, IGraphics *pGraphics, CGameClient *pGameClient, CUi *pUi) :
+		IStorage *pStorage, IEngine *pEngine, IGraphics *pGraphics, CGameClient *pGameClient, CUi *pUi, ERenderType RenderType) :
 		m_OutputPath(std::move(OutputPath)),
 		m_pStorage(pStorage)
 	{
 		const std::string MapName = SourcePath;
 		m_pRender = std::make_unique<CQmEntityBgMapRenderJob>(std::move(SourcePath), MapName, pStorage, pEngine, pGraphics, pGameClient, pUi,
-			QM_ENTITY_BG_EXPORT_WIDTH, QM_ENTITY_BG_EXPORT_HEIGHT);
+			QM_ENTITY_BG_EXPORT_WIDTH, QM_ENTITY_BG_EXPORT_HEIGHT, RenderType);
 	}
 
 	bool Advance()

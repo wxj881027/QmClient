@@ -205,9 +205,9 @@ inline SQmScoreboardRowMetrics QmScoreboardPreferredRowMetrics(int NumRows, bool
 inline SQmScoreboardRowMetrics QmScoreboardRowMetrics(float AvailableHeight, int NumRows, int NumTeamLabels, int NumTeamModeLabels, bool Scroll)
 {
 	SQmScoreboardRowMetrics Metrics = QmScoreboardPreferredRowMetrics(NumRows, Scroll);
-	const float RequiredHeight = ScoreboardRowsHeight(NumRows, NumTeamLabels, NumTeamModeLabels, Metrics.m_LineHeight, Metrics.m_Spacing, Metrics.m_FontSize / 1.5f, minimum(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize));
-	const float FitScale = RequiredHeight > 0.0f ? maximum(0.0f, AvailableHeight) / RequiredHeight : 1.0f;
-	const float Scale = Scroll ? 1.0f : minimum(NumRows > 16 ? 1.25f : 1.0f, FitScale);
+	const float RequiredHeight = ScoreboardRowsHeight(NumRows, NumTeamLabels, NumTeamModeLabels, Metrics.m_LineHeight, Metrics.m_Spacing, Metrics.m_FontSize / 1.5f, std::min(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize));
+	const float FitScale = RequiredHeight > 0.0f ? std::max(0.0f, AvailableHeight) / RequiredHeight : 1.0f;
+	const float Scale = Scroll ? 1.0f : std::min(NumRows > 16 ? 1.25f : 1.0f, FitScale);
 	Metrics.m_LineHeight *= Scale;
 	Metrics.m_FontSize *= Scale;
 	Metrics.m_TeeSizeMod *= Scale;
@@ -216,8 +216,8 @@ inline SQmScoreboardRowMetrics QmScoreboardRowMetrics(float AvailableHeight, int
 	// 多人列利用新增纵向空间；字号适度放大后将剩余高度均匀分配给玩家行。
 	if(!Scroll && NumRows > 16)
 	{
-		const float UsedHeight = ScoreboardRowsHeight(NumRows, NumTeamLabels, NumTeamModeLabels, Metrics.m_LineHeight, Metrics.m_Spacing, Metrics.m_FontSize / 1.5f, minimum(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize));
-		Metrics.m_LineHeight += maximum(0.0f, AvailableHeight - UsedHeight) / NumRows;
+		const float UsedHeight = ScoreboardRowsHeight(NumRows, NumTeamLabels, NumTeamModeLabels, Metrics.m_LineHeight, Metrics.m_Spacing, Metrics.m_FontSize / 1.5f, std::min(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize));
+		Metrics.m_LineHeight += std::max(0.0f, AvailableHeight - UsedHeight) / NumRows;
 	}
 	return Metrics;
 }

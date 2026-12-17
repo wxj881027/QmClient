@@ -159,11 +159,11 @@ TEST(QmWheelPresetsConsole, PlusBindMenuKeepsStrokeFirstAndMenuSecond)
 	SStrokeCapture Capture;
 	pConsole->Register("+bindmenu", "s[menu]", CFGFLAG_CLIENT, SStrokeCapture::OnCommand, &Capture, "");
 
-	pConsole->ExecuteLineStroked(1, "+bindmenu identity", IConsole::CLIENT_ID_UNSPECIFIED);
+	pConsole->ExecuteLineStroked(true, "+bindmenu identity", IConsole::CLIENT_ID_UNSPECIFIED);
 	EXPECT_EQ(Capture.m_Menu, "identity");
 	EXPECT_EQ(Capture.m_Stroke, 1);
 
-	pConsole->ExecuteLineStroked(0, "+bindmenu identity", IConsole::CLIENT_ID_UNSPECIFIED);
+	pConsole->ExecuteLineStroked(false, "+bindmenu identity", IConsole::CLIENT_ID_UNSPECIFIED);
 	EXPECT_EQ(Capture.m_Menu, "identity");
 	EXPECT_EQ(Capture.m_Stroke, 0);
 }

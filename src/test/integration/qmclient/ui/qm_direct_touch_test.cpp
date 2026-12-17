@@ -73,9 +73,8 @@ namespace
 			CScrollRegionParams Params;
 			Params.m_ScrollHorizontal = Horizontal;
 			Region.SetContentHeightForNextFrame(500.0f);
-			vec2 Offset;
-			Region.Begin(&View, &Offset, &Params);
-			Region.AddRect({View.x + Offset.x, View.y + Offset.y, Horizontal ? 500.0f : View.w, Horizontal ? View.h : 500.0f});
+			Region.Begin(&View, &Params);
+			Region.AddRect({View.x, View.y, Horizontal ? 500.0f : View.w, Horizontal ? View.h : 500.0f});
 			const int Click = Button ? m_Ui.DoButtonLogic(&m_ButtonId, 0, &m_Button, BUTTONFLAG_LEFT) : 0;
 			Region.End();
 			return Click;

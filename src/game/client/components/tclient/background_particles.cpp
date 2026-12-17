@@ -187,10 +187,10 @@ void CBackgroundParticles::CurrentWorldView(float &Left, float &Top, float &Righ
 	const float Zoom = GameClient()->m_Camera.m_Zoom;
 	float aPoints[4];
 	Graphics()->MapScreenToWorld(Center.x, Center.y, 100, 100, 100, 0, 0, Graphics()->GameScreenAspect(), Zoom, aPoints);
-	Left = minimum(aPoints[0], aPoints[2]);
-	Top = minimum(aPoints[1], aPoints[3]);
-	Right = maximum(aPoints[0], aPoints[2]);
-	Bottom = maximum(aPoints[1], aPoints[3]);
+	Left = std::min(aPoints[0], aPoints[2]);
+	Top = std::min(aPoints[1], aPoints[3]);
+	Right = std::max(aPoints[0], aPoints[2]);
+	Bottom = std::max(aPoints[1], aPoints[3]);
 
 	if(Right - Left < MIN_VIEW_SIZE)
 		Right = Left + MIN_VIEW_SIZE;
@@ -320,10 +320,10 @@ void CBackgroundParticles::UpdateParticleTrail(SParticle &Particle, float Delta)
 		return;
 
 	Particle.m_TrailSample = 0.0f;
-	for(int TrailIndex = minimum(TrailLength - 1, Particle.m_TrailCount); TrailIndex > 0; --TrailIndex)
+	for(int TrailIndex = std::min(TrailLength - 1, Particle.m_TrailCount); TrailIndex > 0; --TrailIndex)
 		Particle.m_aTrailPos[TrailIndex] = Particle.m_aTrailPos[TrailIndex - 1];
 	Particle.m_aTrailPos[0] = Particle.m_Pos;
-	Particle.m_TrailCount = minimum(Particle.m_TrailCount + 1, TrailLength);
+	Particle.m_TrailCount = std::min(Particle.m_TrailCount + 1, TrailLength);
 }
 
 void CBackgroundParticles::ApplyPlayerPush(SParticle &Particle, float Delta) const
@@ -405,7 +405,7 @@ float CBackgroundParticles::ParticleAlpha(const SParticle &Particle) const
 	const float FadeOut = std::max(0.001f, g_Config.m_Qm3DParticlesFadeOutMs / 1000.0f);
 	const float In = std::clamp(Particle.m_Age / FadeIn, 0.0f, 1.0f);
 	const float Out = std::clamp((Particle.m_Life - Particle.m_Age) / FadeOut, 0.0f, 1.0f);
-	return ConfigAlpha() * minimum(In, Out);
+	return ConfigAlpha() * std::min(In, Out);
 }
 
 void CBackgroundParticles::RenderMesh(const SBackgroundParticleMesh &Mesh, vec2 WorldPos, float Depth, float Size, const vec3 &Rotation, ColorRGBA Color, const SBackgroundParticleProjection &Projection, vec2 ScreenOffset) const
@@ -496,7 +496,7 @@ void CBackgroundParticles::RenderParticleTrail(const SParticle &Particle, float 
 		return;
 
 	const int TrailLength = std::clamp(g_Config.m_Qm3DParticlesTrailLength, 2, MAX_TRAIL_POINTS);
-	const int TrailCount = minimum(Particle.m_TrailCount, TrailLength);
+	const int TrailCount = std::min(Particle.m_TrailCount, TrailLength);
 	const float TrailAlpha = std::clamp(g_Config.m_Qm3DParticlesTrailAlpha, 1, 100) / 100.0f;
 
 	for(int TrailIndex = TrailCount - 1; TrailIndex >= 1; --TrailIndex)
@@ -511,12 +511,12 @@ void CBackgroundParticles::RenderParticle(const SParticle &Particle, const SBack
 {
 	const float DepthRange = (float)std::clamp(g_Config.m_Qm3DParticlesDepth, 10, 1000);
 	const float DepthFactor = std::clamp(Particle.m_Depth / DepthRange, 0.0f, 1.0f);
-	float Size = minimum(Particle.m_Size, MAX_EFFECTIVE_SIZE);
+	float Size = std::min(Particle.m_Size, MAX_EFFECTIVE_SIZE);
 	if(g_Config.m_Qm3DParticlesPulse)
 	{
 		const float PulseStrength = std::clamp(g_Config.m_Qm3DParticlesPulseStrength, 0, 50) / 100.0f;
 		const float PulseSpeed = std::clamp(g_Config.m_Qm3DParticlesPulseSpeed, 10, 300) / 100.0f;
-		Size *= maximum(0.2f, 1.0f + std::sin(Particle.m_Age * PulseSpeed * 2.0f * pi + Particle.m_PulsePhase) * PulseStrength);
+		Size *= std::max(0.2f, 1.0f + std::sin(Particle.m_Age * PulseSpeed * 2.0f * pi + Particle.m_PulsePhase) * PulseStrength);
 	}
 
 	float Alpha = ParticleAlpha(Particle) * (1.0f - DepthFactor * 0.35f);

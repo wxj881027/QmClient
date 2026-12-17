@@ -36,7 +36,7 @@ namespace
 	{
 		if(distance(PrevPos, CurPos) <= ProximityRadius * CONTINUOUS_MOVE_RADIUS_MULTIPLIER)
 			return DistancePointSegment(Point, PrevPos, CurPos);
-		return minimum(distance(Point, PrevPos), distance(Point, CurPos));
+		return std::min(distance(Point, PrevPos), distance(Point, CurPos));
 	}
 
 	bool IsAttackCandidate(const SQmHammerAttackSample &Sample, vec2 EventPos, int EventTick)

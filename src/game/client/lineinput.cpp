@@ -937,7 +937,7 @@ void CLineInput::RenderCaret(const CTextCursor &Cursor, bool ForceVisible, Color
 						  m_MouseSelection.m_Selecting || (!Input()->HasComposition() && HasSelection()) || m_ScrollOffsetChange != 0.0f) :
 					  Cursor.m_CursorRenderedPosition;
 
-	const float CaretHeight = maximum(0.0f, Cursor.m_AlignedFontSize);
+	const float CaretHeight = std::max(0.0f, Cursor.m_AlignedFontSize);
 	if(CaretHeight <= 0.0f)
 		return;
 
@@ -945,7 +945,7 @@ void CLineInput::RenderCaret(const CTextCursor &Cursor, bool ForceVisible, Color
 	// 换分辨率或换 UI 缩放时不改变观感，调用点也不出现像素常量。
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	const float WorldPerPixel = (ScreenX1 - ScreenX0) / (float)maximum(Graphics()->ScreenWidth(), 1);
+	const float WorldPerPixel = (ScreenX1 - ScreenX0) / (float)std::max(Graphics()->ScreenWidth(), 1);
 
 	qm_text_caret::SCaretParams Params;
 	Params.m_Style = qm_text_caret::StyleFromConfig(g_Config.m_QmTextCaretStyle);
@@ -995,14 +995,14 @@ bool CLineInput::RenderLegacyCandidates()
 	const float Margin = 4.0f;
 	const float Height = 300.0f;
 	const float Width = Height * Graphics()->ScreenAspect();
-	const int ScreenWidth = maximum(Graphics()->ScreenWidth(), 1);
-	const int ScreenHeight = maximum(Graphics()->ScreenHeight(), 1);
+	const int ScreenWidth = std::max(Graphics()->ScreenWidth(), 1);
+	const int ScreenHeight = std::max(Graphics()->ScreenHeight(), 1);
 
 	Graphics()->MapScreen(0.0f, 0.0f, Width, Height);
 
 	float LongestCandidateWidth = 0.0f;
 	for(int i = 0; i < CandidateCount; ++i)
-		LongestCandidateWidth = maximum(LongestCandidateWidth, TextRender()->TextWidth(FontSize, Input()->GetCandidate(i)));
+		LongestCandidateWidth = std::max(LongestCandidateWidth, TextRender()->TextWidth(FontSize, Input()->GetCandidate(i)));
 
 	const float NumOffset = 8.0f;
 	const float RectWidth = LongestCandidateWidth + Margin + NumOffset + 2.0f * Padding;
@@ -1056,8 +1056,8 @@ bool CLineInput::RenderLegacyCandidates()
 void CLineInput::SetCompositionWindowPosition(vec2 Anchor, float LineHeight)
 {
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	const int ScreenWidth = maximum(Graphics()->ScreenWidth(), 1);
-	const int ScreenHeight = maximum(Graphics()->ScreenHeight(), 1);
+	const int ScreenWidth = std::max(Graphics()->ScreenWidth(), 1);
+	const int ScreenHeight = std::max(Graphics()->ScreenHeight(), 1);
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 
 	const vec2 ScreenScale = vec2(ScreenWidth / std::max(1.0f, ScreenX1 - ScreenX0),

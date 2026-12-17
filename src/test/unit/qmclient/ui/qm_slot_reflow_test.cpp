@@ -2,6 +2,7 @@
 // 这些行为不依赖渲染上下文，只用纯函数与状态断言，避免源码字符串合同。
 #include <game/client/QmUi/QmSlotReflow.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeSkinListState.h>
+#include <game/client/components/qmclient/browser_row_reflow.h>
 
 #include <gtest/gtest.h>
 
@@ -154,4 +155,85 @@ TEST(SettingsTeeSkinListState, ReturningToTheListOrChangingCollectionDoesNotRepl
 	EXPECT_EQ(State.RowOffset(Row, 0, 100, 50, true), vec2(0, 0));
 	State.BeginReflow(4, 1.0f / 60.0f, 3, EQmTeeSkinCollection::FAVORITES, true);
 	EXPECT_EQ(State.RowOffset(Row, 2, 100, 50, true), vec2(0, 0));
+}
+
+TEST(QmSlotReflow, KeyedItemsKeepReflowAcrossFrames)
+{
+	CQmSlotReflow Reflow;
+	const float Dt = 1.0f / 60.0f;
+	Reflow.BeginFrame(Dt, 1, false);
+	EXPECT_EQ(Reflow.Track(42u, 5, 0.0f, 40.0f), vec2(0.0f, 0.0f));
+	// 同一整数身份从第 5 行换到第 3 行：首帧停在旧位置（+2 行）。
+	Reflow.BeginFrame(Dt, 1, false);
+	const vec2 Moved = Reflow.Track(42u, 3, 0.0f, 40.0f);
+	EXPECT_FLOAT_EQ(Moved.y, 80.0f);
+	// 身份不同则各自记账，不会串到别的行。
+	EXPECT_EQ(Reflow.Track(43u, 3, 0.0f, 40.0f), vec2(0.0f, 0.0f));
+}
+
+TEST(QmSlotReflow, ClampModeKeepsFarJumpsInDirectionInsteadOfSnapping)
+{
+	CQmSlotReflow Reflow;
+	Reflow.SetMaxOffsetPixels(160.0f);
+	const float Dt = 1.0f / 60.0f;
+	Reflow.BeginFrame(Dt, 1, false);
+	Reflow.Track(7u, 0, 0.0f, 40.0f);
+	// 0 -> 100 行：默认模式会直接对齐，夹取模式保留方向并夹到 -4 行。
+	Reflow.BeginFrame(Dt, 1, false);
+	const vec2 Moved = Reflow.Track(7u, 100, 0.0f, 40.0f);
+	EXPECT_FLOAT_EQ(Moved.y, -160.0f);
+	vec2 Offset = Moved;
+	for(int Frame = 0; Frame < 90; ++Frame)
+	{
+		Reflow.BeginFrame(Dt, 1, false);
+		Offset = Reflow.Track(7u, 100, 0.0f, 40.0f);
+	}
+	EXPECT_LT(std::abs(Offset.y), 1.0f);
+}
+
+TEST(QmSlotReflow, ClampModeCanBeDisabledAgain)
+{
+	CQmSlotReflow Reflow;
+	Reflow.SetMaxOffsetPixels(160.0f);
+	Reflow.SetMaxOffsetPixels(0.0f);
+	const float Dt = 1.0f / 60.0f;
+	Reflow.BeginFrame(Dt, 1, false);
+	Reflow.Track(9u, 0, 0.0f, 40.0f);
+	Reflow.BeginFrame(Dt, 1, false);
+	EXPECT_EQ(Reflow.Track(9u, 100, 0.0f, 40.0f), vec2(0.0f, 0.0f));
+}
+
+TEST(QmBrowserRowReflow, DisablingMotionSnapsToTheFinalLayout)
+{
+	CQmBrowserRowReflow Reflow;
+	const float Dt = 1.0f / 60.0f;
+	Reflow.BeginFrame(1, Dt, 40.0f, true, false);
+	EXPECT_EQ(Reflow.Offset(3, 0, true), vec2(0.0f, 0.0f));
+	Reflow.BeginFrame(2, Dt, 40.0f, true, false);
+	EXPECT_GT(std::abs(Reflow.Offset(3, 1, true).y), 0.5f);
+	Reflow.BeginFrame(3, Dt, 40.0f, false, false);
+	EXPECT_EQ(Reflow.Offset(3, 2, true), vec2(0.0f, 0.0f));
+}
+
+TEST(QmBrowserRowReflow, FarSortIsClampedToFourRows)
+{
+	CQmBrowserRowReflow Reflow;
+	const float Dt = 1.0f / 60.0f;
+	Reflow.BeginFrame(1, Dt, 40.0f, true, false);
+	Reflow.Offset(9, 0, true);
+	Reflow.BeginFrame(2, Dt, 40.0f, true, false);
+	EXPECT_NEAR(Reflow.Offset(9, 100, true).y, -4.0f * 40.0f, 0.01f);
+}
+
+TEST(QmBrowserRowReflow, NonInteractiveReadsDoNotAdvanceOrMove)
+{
+	CQmBrowserRowReflow Reflow;
+	const float Dt = 1.0f / 60.0f;
+	Reflow.BeginFrame(1, Dt, 40.0f, true, false);
+	Reflow.Offset(5, 0, true);
+	Reflow.BeginFrame(2, Dt, 40.0f, true, false);
+	// 背景/测量趟按最终布局绘制，不消费本帧的换位位移。
+	EXPECT_EQ(Reflow.Offset(5, 1, false), vec2(0.0f, 0.0f));
+	// 同一帧的交互趟仍然从旧槽位开始，说明上一行没有推进状态。
+	EXPECT_FLOAT_EQ(Reflow.Offset(5, 1, true).y, -40.0f);
 }
