@@ -182,6 +182,29 @@ TEST(OnlineReplayUi, ToggleIgnoresRepeatAndPlaybackKeys)
 	EXPECT_TRUE(Ui.PanelOpen());
 }
 
+TEST(OnlineReplayUi, RankOneEscapeOpensGameMenuWithOrWithoutControls)
+{
+	using EAction = COnlineReplayUiState::EEscapeAction;
+	COnlineReplayUiState Ui;
+	Ui.OpenPanel();
+	for(bool Visible : {true, false})
+	{
+		ASSERT_EQ(Ui.PanelOpen(), Visible);
+		EXPECT_EQ(Ui.RankOneEscape(false, false, false), EAction::OPEN_GAME_MENU);
+		EXPECT_EQ(Ui.RankOneEscape(true, false, true), EAction::IGNORE_REPEAT);
+		EXPECT_EQ(Ui.RankOneEscape(true, false, false), EAction::PASS_TO_UI);
+		EXPECT_EQ(Ui.PanelOpen(), Visible);
+		Ui.HandlePanelKey(KEY_R, false);
+	}
+}
+
+TEST(OnlineReplayUi, RankOneEscapeLeavesPopupsInControl)
+{
+	using EAction = COnlineReplayUiState::EEscapeAction;
+	EXPECT_EQ(COnlineReplayUiState::RankOneEscape(false, true, false), EAction::PASS_TO_UI);
+	EXPECT_EQ(COnlineReplayUiState::RankOneEscape(false, false, true), EAction::IGNORE_REPEAT);
+}
+
 TEST(OnlineReplayUi, ReopenAfterHideOrNewSession)
 {
 	COnlineReplayUiState Ui;

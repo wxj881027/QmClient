@@ -614,7 +614,7 @@ void CMenus::RenderGame(CUIRect MainView)
 	ReplayButtons.VSplitRight(std::clamp(ViewReplayButtonWidth, 0.0f, std::max(0.0f, ReplayButtons.w)), &ReplayButtons, &Button);
 	static CButtonContainer s_ViewReplayButton;
 	if(DoIngameMenuButton(PAGE_GAME, ViewingReplay ? "ingame-game-replay-exit" : "ingame-game-replay-view", &s_ViewReplayButton, pViewReplayLabel, 0, &Button,
-		   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE, ReplayViewer.IsBusy()))
+		   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE, !ViewingReplay && ReplayViewer.IsBusy()))
 	{
 		if(ViewingReplay)
 		{

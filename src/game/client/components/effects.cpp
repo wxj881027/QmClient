@@ -207,13 +207,14 @@ bool CEffects::BulletTrail(vec2 Pos, float Alpha, float TimePassed)
 	return GameClient()->m_Particles.Add(CParticles::GROUP_PROJECTILE_TRAIL, &p, TimePassed);
 }
 
-int CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume)
+int CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume, bool ShowEffect)
 {
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 	const bool PlaySound = Focus.m_PlayDeathOrSpawnSound;
-	if(Focus.m_HideKillEffects)
+	if(!ShowEffect || Focus.m_HideKillEffects)
 	{
-		++GameClient()->m_SpawnEffectsFiltered;
+		if(ShowEffect)
+			++GameClient()->m_SpawnEffectsFiltered;
 		if(PlaySound)
 			GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_PLAYER_SPAWN, Volume, Pos);
 		return 0;
@@ -430,13 +431,13 @@ void CEffects::Explosion(vec2 Pos, float Alpha)
 	}
 }
 
-void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume)
+void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume, bool ShowEffect)
 {
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 	const bool HideEffect = Focus.m_HideHammerEffects;
 	const bool MuteSound = Focus.m_MuteHammerSounds;
 
-	if(!HideEffect)
+	if(ShowEffect && !HideEffect)
 	{
 		CParticle p;
 		p.SetDefault();

@@ -26,11 +26,16 @@ inline bool QmShouldPlayWorldSound(int SoundId, bool SndGame, bool PlayJumpSound
 	return true;
 }
 
-// 影子回放是另一条时间线，只有玩家显式打开反馈且游戏音效未被静音时才播放。
-// 事件特效与全局音效共用这个入口，避免同一个开关只静音一半。
-inline bool QmShouldPlayGhostViewFeedback(bool GhostViewFeedback, bool SndGame)
+struct SQmGhostViewFeedback
 {
-	return GhostViewFeedback && SndGame;
+	bool m_Sound;
+	bool m_Effects;
+};
+
+// Rank 1 的世界音效和全局音效跟随游戏音效。特效及其他影子仍需开启影子反馈。
+inline SQmGhostViewFeedback QmResolveGhostViewFeedback(bool RankOne, bool GhostViewFeedback, bool SndGame)
+{
+	return {SndGame && (RankOne || GhostViewFeedback), SndGame && GhostViewFeedback};
 }
 
 #endif

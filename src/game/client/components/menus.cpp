@@ -6699,6 +6699,20 @@ void CMenus::SetActive(bool Active)
 	}
 }
 
+void CMenus::OpenMenuFromEscape()
+{
+	if(Client()->State() == IClient::STATE_ONLINE)
+	{
+		// 游戏页的退出按钮不依赖 Rank 1 列表的搜索结果、选中项或下载状态。
+		if(GameClient()->m_RankGhost.IsViewingRankOne())
+			SetGamePage(PAGE_GAME);
+		StartSettingsPerfFixedWindow("ingame_esc_open", "online", GamePageName(m_GamePage), "none", 30);
+		m_IngameEscOpenFrame = Client()->PerfFrame();
+		m_IngameServerInfoBackgroundPrepareRequested = true;
+	}
+	SetActive(true);
+}
+
 void CMenus::BeginMenuClose()
 {
 	if(!m_MenuActive || m_MenuClosing)
@@ -9827,6 +9841,21 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 	if(!IsActive() && GameClient()->m_HudEditor.IsActive())
 		return false;
 
+	if(Event.m_Key == KEY_ESCAPE && (Event.m_Flags & IInput::FLAG_PRESS) && GameClient()->m_RankGhost.IsViewingRankOne())
+	{
+		const bool PopupActive = m_Popup != POPUP_NONE || Ui()->IsPopupOpen();
+		switch(COnlineReplayUiState::RankOneEscape(IsActive(), PopupActive, Event.m_Flags & IInput::FLAG_REPEAT))
+		{
+		case COnlineReplayUiState::EEscapeAction::IGNORE_REPEAT:
+			return true;
+		case COnlineReplayUiState::EEscapeAction::OPEN_GAME_MENU:
+			OpenMenuFromEscape();
+			return true;
+		case COnlineReplayUiState::EEscapeAction::PASS_TO_UI:
+			break;
+		}
+	}
+
 	// 滑出收尾期间让出输入：按键与鼠标都交回游戏，菜单只剩绘制。
 	// 只有 ESC 例外——它必须能立刻折返重开，否则狂按时按下去没反应，手感就断了。
 	if(m_MenuClosing)
@@ -10224,15 +10253,10 @@ void CMenus::OnRender()
 	if(!IsActive())
 	{
 		m_SettingsCardDeckDisplayState.LeaveSettings();
-		if(!GameClient()->m_GameConsole.IsActive() && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+		const bool ReplayPopup = GameClient()->m_RankGhost.IsViewingRankOne() && (m_Popup != POPUP_NONE || Ui()->IsPopupOpen());
+		if(!GameClient()->m_GameConsole.IsActive() && !ReplayPopup && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
 		{
-			if(Client()->State() == IClient::STATE_ONLINE)
-			{
-				StartSettingsPerfFixedWindow("ingame_esc_open", "online", GamePageName(m_GamePage), "none", 30);
-				m_IngameEscOpenFrame = Client()->PerfFrame();
-				m_IngameServerInfoBackgroundPrepareRequested = true;
-			}
-			SetActive(true);
+			OpenMenuFromEscape();
 		}
 		else if(Client()->State() != IClient::STATE_DEMOPLAYBACK && !GameClient()->ReplaySessionStatus().ViewMode())
 		{

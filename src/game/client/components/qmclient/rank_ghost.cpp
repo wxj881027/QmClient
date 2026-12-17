@@ -598,6 +598,7 @@ void CRankGhost::OnReset()
 	m_pLoadedImport.reset();
 	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
+	m_LoadedRankOne = false;
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
 	m_vLoadedGhostTeams.clear();
@@ -1190,6 +1191,7 @@ void CRankGhost::OnGhostsUnloaded()
 	m_pLoadedImport.reset();
 	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
+	m_LoadedRankOne = false;
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
 	m_vLoadedGhostTeams.clear();
@@ -1263,7 +1265,19 @@ bool CRankGhost::LoadGhostTarget(bool *pHaveTimeline)
 	// 查看模式时间线（事件/开关状态）与影子一起加载
 	const bool HaveTimeline = LoadViewTimeline();
 	if(pHaveTimeline)
+	{
 		*pHaveTimeline = HaveTimeline;
+		// 旧版 0.7 缓存漏记世界音效。保留现有时间线供播放，后台只补建事件缓存。
+		if(HaveTimeline && m_LoadedRankOne && !qmclient::rank_ghost::HasViewWorldSound(m_vViewEvents))
+		{
+			CDemoHeader Header;
+			CTimelineMarkers Markers;
+			CMapInfo MapInfo;
+			if(DemoPlayer()->GetDemoInfo(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, &Header, &Markers, &MapInfo) &&
+				str_startswith(Header.m_aNetversion, "0.7"))
+				*pHaveTimeline = false;
+		}
+	}
 	return true;
 }
 
@@ -1379,6 +1393,8 @@ void CRankGhost::AfterGhostLoaded()
 {
 	m_pLoadedImport = std::move(m_pImport);
 	str_copy(m_aLoadedReplayFilename, m_aDemoStoragePath);
+	// 之后排队下载别的条目会覆盖 m_ActiveEntry，查看行为只跟随已加载的轨迹。
+	m_LoadedRankOne = m_aLoadedReplayFilename[0] != '\0' && !m_pLoadedImport && m_ActiveEntry.m_Rank == 1;
 	if(m_PendingView)
 	{
 		m_PendingView = false;
@@ -1456,6 +1472,7 @@ void CRankGhost::UnloadGhost()
 	m_pLoadedImport.reset();
 	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
+	m_LoadedRankOne = false;
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
 	m_vLoadedGhostTeams.clear();
