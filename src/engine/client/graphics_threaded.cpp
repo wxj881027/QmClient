@@ -3673,7 +3673,7 @@ void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadOffset,
 		CCommandBuffer::SCommand_RenderQuadContainer Cmd;
 		Cmd.m_State = m_State;
 		Cmd.m_DrawNum = (unsigned int)QuadDrawNum * 6;
-		Cmd.m_pOffset = reinterpret_cast<void *>(static_cast<size_t>(QuadOffset) * 6 * sizeof(unsigned int));
+		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
 		AddCmd(Cmd);
@@ -3726,7 +3726,7 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 		MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 
 		Cmd.m_DrawNum = static_cast<unsigned int>(QuadDrawNum) * 6;
-		Cmd.m_pOffset = reinterpret_cast<void *>(static_cast<size_t>(QuadOffset) * 6 * sizeof(unsigned int));
+		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
 		Cmd.m_VertexColor.r = (float)m_aColor[0].r / 255.f;
@@ -3813,7 +3813,7 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 
 		Cmd.m_DrawNum = 1 * 6;
 		Cmd.m_DrawCount = DrawCount;
-		Cmd.m_pOffset = reinterpret_cast<void *>(static_cast<size_t>(QuadOffset) * 6 * sizeof(unsigned int));
+		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
 		Cmd.m_VertexColor.r = (float)m_aColor[0].r / 255.f;

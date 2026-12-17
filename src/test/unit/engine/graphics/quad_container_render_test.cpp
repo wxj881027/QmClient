@@ -93,6 +93,18 @@ TEST(QuadContainerRange, BufferedDrawsRequestIndicesPastTheInitialCapacity)
 	EXPECT_EQ(GraphicsQuadIndicesToNotify(GRAPHICS_MAX_CONTAINER_QUADS + 1, 8192), 0u);
 }
 
+TEST(QuadContainerRange, ByteOffsetsAndFirstIndicesSelectTheSameQuads)
+{
+	EXPECT_EQ(GraphicsQuadFirstIndex(nullptr), 0u);
+	EXPECT_EQ(GraphicsQuadFirstIndex(GraphicsQuadIndexOffset(1)), 6u);
+	EXPECT_EQ(GraphicsQuadFirstIndex(GraphicsQuadIndexOffset(8192)), 49152u);
+	EXPECT_EQ(reinterpret_cast<uintptr_t>(GraphicsQuadIndexOffset(3)), 18 * sizeof(unsigned int));
+
+	const size_t Last = GRAPHICS_MAX_CONTAINER_QUADS - 1;
+	const auto FirstIndex = GraphicsQuadFirstIndex(GraphicsQuadIndexOffset(Last));
+	EXPECT_EQ(FirstIndex + 6u, GraphicsQuadIndicesToNotify(GRAPHICS_MAX_CONTAINER_QUADS, 0));
+}
+
 TEST(QuadContainerStream, QuadBatchesPreserveEveryVertexAndTheirOrder)
 {
 	int aVertices[8]{};
