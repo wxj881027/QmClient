@@ -556,7 +556,7 @@ void CPlayers::RenderHookCollLine(
 					   // you can't hook a player, if the hook is behind solids, however you miss the solids as well
 					   if(!QmCollision::CanQueryHookLine(SegmentStartPos, RetractingHookEndPos))
 						   return false;
-					   int Hit = Collision()->IntersectLineTeleHook(SegmentStartPos, RetractingHookEndPos, &HitPos, nullptr, &Tele);
+					   int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, RetractingHookEndPos, &HitPos, nullptr, &Tele);
 
 					   if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, RetractingHookEndPos, ClientId, &IntersectedPlayerPosition) != -1)
 					   {
@@ -588,7 +588,7 @@ void CPlayers::RenderHookCollLine(
 			   // check for map collisions
 			   if(!QmCollision::CanQueryHookLine(SegmentStartPos, SegmentEndPos))
 				   return false;
-			   int Hit = Collision()->IntersectLineTeleHook(SegmentStartPos, SegmentEndPos, &HitPos, nullptr, &Tele);
+			   int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, SegmentEndPos, &HitPos, nullptr, &Tele);
 
 			   // check if we intersect a player
 			   if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, SegmentEndPos, ClientId, &IntersectedPlayerPosition) != -1)
