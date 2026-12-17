@@ -2058,17 +2058,17 @@ void CUi::RenderBatchableRect(const CUIRect *pRect, ColorRGBA Color, int Corners
 
 int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const unsigned Flags)
 {
-	if(RenderOnly())
+	if(RenderOnly() || pId == nullptr)
+		return 0;
+	// 手动拖动等操作也会设置活动项。按钮不能接管同一 ID 的拖动或替它续期。
+	if(m_pActiveItem == pId && m_ActiveButtonLogicButton < 0)
 		return 0;
 	// 过渡趟内命中不在动画中的临时矩形上结算：本控件若还留着按下状态，
 	// 直接释放，不能等过渡结束后在目标位置补发一次点击。
 	if(PointerInputSuppressed())
 	{
 		if(m_pActiveItem == pId)
-		{
 			SetActiveItem(nullptr);
-			m_ActiveButtonLogicButton = -1;
-		}
 		return 0;
 	}
 	// 同一帧内只允许一个按钮激活。触摸按下后页面立刻切换时（例如游戏内点「设置」
@@ -2115,7 +2115,6 @@ int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const
 				m_ButtonActivatedThisFrame = true;
 			}
 			SetActiveItem(nullptr);
-			m_ActiveButtonLogicButton = -1;
 		}
 	}
 
