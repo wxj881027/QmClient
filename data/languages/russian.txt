@@ -6597,7 +6597,7 @@ FPS only
 == Только FPS
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== Содержимое панели FPS: 0 только FPS, 1 время кадра, 2 сеть и время кадра, 3 время главного потока
 
 Fraction of players needed to pass a vote
 == Доля игроков, необходимая для принятия голосования

@@ -6597,7 +6597,7 @@ FPS only
 == FPS のみ
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS パネルの内容：0 FPS のみ、1 フレーム時間、2 ネットワークとフレーム時間、3 メインスレッド時間
 
 Fraction of players needed to pass a vote
 == 投票成立に必要なプレイヤーの割合

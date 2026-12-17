@@ -6597,7 +6597,7 @@ FPS only
 == 僅影格率
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS 面板內容：0 僅影格率，1 幀耗時，2 網路和幀時間，3 主執行緒時間
 
 Fraction of players needed to pass a vote
 == 投票通過所需的玩家比例

@@ -6759,7 +6759,7 @@ FPS only
 == 仅帧率
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS 面板内容：0 仅帧率，1 帧耗时，2 网络和帧时间，3 主线程时间
 
 Fraction of players needed to pass a vote
 == 投票通过所需的玩家比例

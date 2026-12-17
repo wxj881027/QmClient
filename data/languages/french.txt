@@ -6597,7 +6597,7 @@ FPS only
 == FPS uniquement
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== Contenu du panneau FPS : 0 FPS uniquement, 1 temps de frame, 2 réseau et temps de frame, 3 temps du thread principal
 
 Fraction of players needed to pass a vote
 == Fraction de joueurs nécessaire pour adopter un vote

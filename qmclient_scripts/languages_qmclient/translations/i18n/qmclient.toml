@@ -12725,6 +12725,22 @@ turkish = "Zaten 4 IP adresi çevrimiçi"
 polish = "Już 4 adresy IP są online"
 
 [[message]]
+key = "FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time"
+[message.translations]
+simplified_chinese = "FPS 面板内容：0 仅帧率，1 帧耗时，2 网络和帧时间，3 主线程时间"
+traditional_chinese = "FPS 面板內容：0 僅影格率，1 幀耗時，2 網路和幀時間，3 主執行緒時間"
+japanese = "FPS パネルの内容：0 FPS のみ、1 フレーム時間、2 ネットワークとフレーム時間、3 メインスレッド時間"
+korean = "FPS 패널 내용: 0 FPS만, 1 프레임 시간, 2 네트워크 및 프레임 시간, 3 메인 스레드 시간"
+russian = "Содержимое панели FPS: 0 только FPS, 1 время кадра, 2 сеть и время кадра, 3 время главного потока"
+german = "FPS-Panel-Inhalt: 0 nur FPS, 1 Framezeit, 2 Netzwerk und Framezeit, 3 Hauptthread-Zeit"
+spanish = "Contenido del panel de FPS: 0 solo FPS, 1 tiempo de fotograma, 2 red y tiempo de fotograma, 3 tiempo del hilo principal"
+french = "Contenu du panneau FPS : 0 FPS uniquement, 1 temps de frame, 2 réseau et temps de frame, 3 temps du thread principal"
+brazilian_portuguese = "Conteúdo do painel de FPS: 0 apenas FPS, 1 tempo de quadro, 2 rede e tempo de quadro, 3 tempo da thread principal"
+portuguese = "Conteúdo do painel de FPS: 0 apenas FPS, 1 tempo de fotograma, 2 rede e tempo de fotograma, 3 tempo da thread principal"
+turkish = "FPS paneli içeriği: 0 yalnızca FPS, 1 kare süresi, 2 ağ ve kare süresi, 3 ana iş parçacığı süresi"
+polish = "Zawartość panelu FPS: 0 tylko FPS, 1 czas klatki, 2 sieć i czas klatki, 3 czas wątku głównego"
+
+[[message]]
 key = "Frame quality"
 [message.translations]
 simplified_chinese = "帧质量"

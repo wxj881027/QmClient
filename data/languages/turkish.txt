@@ -6597,7 +6597,7 @@ FPS only
 == Yalnızca FPS
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS paneli içeriği: 0 yalnızca FPS, 1 kare süresi, 2 ağ ve kare süresi, 3 ana iş parçacığı süresi
 
 Fraction of players needed to pass a vote
 == Bir oylamanın geçmesi için gereken oyuncu oranı

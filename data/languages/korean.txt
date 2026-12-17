@@ -6597,7 +6597,7 @@ FPS only
 == FPS만
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS 패널 내용: 0 FPS만, 1 프레임 시간, 2 네트워크 및 프레임 시간, 3 메인 스레드 시간
 
 Fraction of players needed to pass a vote
 == 투표 통과에 필요한 플레이어 비율
