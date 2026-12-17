@@ -1861,7 +1861,7 @@ void CGameClient::RefreshPredictionAfterConfigChange()
 
 	m_RequestPredictionRefreshAfterConfigChange = false;
 
-	if(Client()->State() != IClient::STATE_ONLINE)
+	if(m_FastPractice.Enabled() || Client()->State() != IClient::STATE_ONLINE)
 		return;
 
 	if(m_Snap.m_LocalClientId < 0 || !m_Snap.m_pLocalCharacter)
@@ -2043,6 +2043,13 @@ void CGameClient::OnDummySwap()
 }
 
 int CGameClient::OnSnapInput(int *pData, bool Dummy, bool Force)
+{
+	if(m_FastPractice.Enabled())
+		return m_FastPractice.SnapServerInput(pData, Dummy, Force);
+	return SnapPlayerInput(pData, Dummy, Force);
+}
+
+int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 {
 	if(!Dummy)
 	{
@@ -2256,6 +2263,14 @@ void CGameClient::FinishConnectionResourcePreparation()
 // 快照预测源准备失败后，等下一次完整预测发布再使用预测坐标。
 static constexpr int PREDICTION_SNAPSHOT_UNAVAILABLE = -2;
 
+void CGameClient::ResumeServerPrediction()
+{
+	// 退出时可能仍处于丢包状态。先回到主世界快照，等联网预测可用再接回插值。
+	m_PredictedTick = PREDICTION_SNAPSHOT_UNAVAILABLE;
+	m_NewPredictedTick = false;
+	RequestPredictionRefresh();
+}
+
 static void DiscardPredictionWorld(CGameWorld &World)
 {
 	World.m_IsValidCopy = false;
@@ -2456,8 +2471,12 @@ void CGameClient::OnReset()
 
 void CGameClient::UpdatePositions()
 {
-	// local character position
-	if(m_PredictedTick != PREDICTION_SNAPSHOT_UNAVAILABLE && g_Config.m_ClPredict && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+	// 练习镜头沿用角色的本地插值，快速输入的额外位移在 UpdateRenderedCharacters 同步。
+	if(m_FastPractice.PracticeWorldClockActive() && m_FastPractice.ForcePredictPractice())
+	{
+		m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, m_FastPractice.PracticeIntraTick());
+	}
+	else if(m_PredictedTick != PREDICTION_SNAPSHOT_UNAVAILABLE && g_Config.m_ClPredict && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
 		if(!AntiPingPlayers())
 		{
@@ -5671,16 +5690,9 @@ void CGameClient::OnPredict()
 		m_PredictedPrevChar.Write(&BeforePrev);
 	}
 
-	// 快速练习是平行世界：全服暂停不冻结练习，先由练习预测接管渲染。
-	// 服务器侧本地角色死亡/短暂失活时也必须继续推进分支，不能先被快照门挡掉。
+	// 练习中仅旁观、暂停或分支尚未就绪时走联网预测，恢复主世界的门碰撞。
 	if(m_FastPractice.Enabled())
-	{
-		if(m_FastPractice.OverridePredict())
-			return;
-		// 旁观/服务器暂停时练习分支让出主预测循环。两个世界共用碰撞图，
-		// 先恢复主世界的激光门状态，避免远端玩家预测读到练习分支的开关状态。
 		m_GameWorld.ResetDoorCollision();
-	}
 
 	// we can't predict without our own id or own character
 	if(m_Snap.m_LocalClientId == -1 || !m_Snap.m_aCharacters[m_Snap.m_LocalClientId].m_Active)
@@ -7994,6 +8006,13 @@ void CGameClient::UpdateSpectatorCursor()
 	m_CursorInfo.m_WorldTarget = m_CursorInfo.m_Position + (m_CursorInfo.m_Target - TargetCameraOffset) * Zoom + TargetCameraOffset;
 }
 
+float CGameClient::CharacterIntraTick(int ClientId) const
+{
+	if(!IsRenderingDummyMiniMap() && m_FastPractice.IsPracticeParticipant(ClientId))
+		return m_FastPractice.PracticeIntraTick();
+	return m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+}
+
 void CGameClient::UpdateRenderedCharacters()
 {
 	for(int i = 0; i < MAX_CLIENTS; i++)
@@ -8047,12 +8066,12 @@ void CGameClient::UpdateRenderedCharacters()
 			Pos = mix(
 				vec2(m_aClients[i].m_RenderPrev.m_X, m_aClients[i].m_RenderPrev.m_Y),
 				vec2(m_aClients[i].m_RenderCur.m_X, m_aClients[i].m_RenderCur.m_Y),
-				m_aClients[i].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy));
+				CharacterIntraTick(i));
 
 			if(IsPracticeParticipant)
 			{
 				if(m_TClient.IsFastInputActive() && (i == m_Snap.m_LocalClientId || EffectiveFastInputOthers(this)))
-					Pos = GetFastInputPos(i);
+					Pos = m_FastPractice.FastInputPosition(i, Pos);
 			}
 			else if(g_Config.m_QmRemoveAnti)
 			{
@@ -8115,7 +8134,7 @@ void CGameClient::UpdateRenderedCharacters()
 					pPracticeCore->Write(&m_aClients[i].m_RenderPrev);
 				m_aClients[i].m_IsPredicted = true;
 				m_aClients[i].m_IsPredictedLocal = true;
-				Pos = pPrevPracticeCore ? QmPracticeInterpolatedPosition(*pPrevPracticeCore, *pPracticeCore, Client()->PredIntraGameTick(g_Config.m_ClDummy)) : pPracticeCore->m_Pos;
+				Pos = pPrevPracticeCore ? QmPracticeInterpolatedPosition(*pPrevPracticeCore, *pPracticeCore, m_FastPractice.PracticeIntraTick()) : pPracticeCore->m_Pos;
 				// 武器与挥锤相位不在核心字段里：旁观时反向预测（AntiPingGunfire）
 				// 不再接管，RenderCur 会保留服务器快照里的武器，分身会从锤子跳成手枪。
 				if(pPracticeChar)
@@ -8144,7 +8163,7 @@ void CGameClient::UpdateRenderedCharacters()
 			}
 		}
 		m_aClients[i].m_RenderPos = Pos;
-		if(Predict() && i == m_Snap.m_LocalClientId)
+		if(i == m_Snap.m_LocalClientId && (Predict() || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice())))
 			m_LocalCharacterPos = Pos;
 	}
 }
@@ -8271,6 +8290,9 @@ void CGameClient::DetectStrongHook()
 
 vec2 CGameClient::GetSmoothPos(int ClientId)
 {
+	if(m_FastPractice.IsPracticeParticipant(ClientId))
+		return m_aClients[ClientId].m_RenderPos;
+
 	SQmFastInputSettings Settings;
 	Settings.m_Enabled = m_TClient.IsFastInputActive();
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;

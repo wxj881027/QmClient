@@ -567,6 +567,8 @@ public:
 	virtual void OnHighlightSaved(bool) {}
 	virtual bool OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker) = 0;
 	virtual void ResetDemoPlaybackState() = 0;
+	// 本地模拟按客户端帧更新，返回 true 时本帧的预测世界已由本地模拟接管。
+	virtual bool UpdateLocalPrediction() { return false; }
 	virtual void OnPredict() = 0;
 	virtual void OnActivateEditor() = 0;
 	virtual void OnWindowResize() = 0;

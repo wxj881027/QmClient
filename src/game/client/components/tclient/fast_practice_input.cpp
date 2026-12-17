@@ -204,16 +204,40 @@ void CFastPractice::CaptureServerLockedInputs()
 				WantedWeapon = Predicted.m_ActiveWeapon + 1;
 		}
 		m_InputLock.Capture(Slot, Input, WantedWeapon);
+		m_InputLock.RequestSend(Slot);
 	}
+}
+
+void CFastPractice::SamplePracticeInputs()
+{
+	// 复用控制层的准星、菜单、分身同步和自动锤处理。即使这次无需发包，
+	// 当前输入也已更新，分支可以直接读取。网络只保留各连接的待发送标志。
+	int aData[MAX_INPUT_SIZE];
+	if(GameClient()->SnapPlayerInput(aData, false, false))
+		m_InputLock.RequestSend(g_Config.m_ClDummy);
+	if(Client()->DummyConnected() && GameClient()->SnapPlayerInput(aData, true, false))
+		m_InputLock.RequestSend(!g_Config.m_ClDummy);
+}
+
+int CFastPractice::SnapServerInput(int *pData, bool Dummy, bool Force)
+{
+	const int Slot = g_Config.m_ClDummy ^ (int)Dummy;
+	if(Dummy && GameClient()->m_aLocalIds[Slot] < 0)
+		return 0;
+	CNetObj_PlayerInput Input;
+	if(!m_InputLock.TakeServerInput(Slot, Force && !g_Config.m_ClDummyHammer, Input))
+		return 0;
+	mem_copy(pData, &Input, sizeof(Input));
+	return sizeof(Input);
 }
 
 void CFastPractice::PrepareInputForSend(int *pData, int Size, bool Dummy)
 {
-	if(!pData || Size < (int)sizeof(CNetObj_PlayerInput))
+	// 练习期间 SnapServerInput 已把锁定值同时写入输入环和待发送数据。
+	// 退出后仍需在发包副本上压制缓冲动作，不改动正常预测读取的输入。
+	if(m_Enabled || !pData || Size < (int)sizeof(CNetObj_PlayerInput))
 		return;
 	auto *pInput = reinterpret_cast<CNetObj_PlayerInput *>(pData);
 	const int Slot = g_Config.m_ClDummy ^ (int)Dummy;
-	// Keep the real server stream locked to the exact input state that was
-	// active when fast practice was opened. Practice inputs must not move it.
-	m_InputLock.PrepareForSend(*pInput, Slot, m_Enabled);
+	m_InputLock.PrepareForSend(*pInput, Slot, false);
 }

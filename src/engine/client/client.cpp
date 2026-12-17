@@ -5202,6 +5202,8 @@ void CClient::Update()
 				Repredict = true;
 			}
 
+			// 本地模拟需要最新的分身映射和控制输入，但不等待新快照或联网预测窗口。
+			const bool LocalPrediction = GameClient()->UpdateLocalPrediction();
 			if(m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV])
 			{
 				int64_t CurTickStart = m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT]->m_Tick * time_freq() / GameTickSpeed();
@@ -5232,14 +5234,14 @@ void CClient::Update()
 					SendInput();
 				}
 
-				if(GameClient()->IsFastInputActive() && GameClient()->CheckNewInput())
+				if(!LocalPrediction && GameClient()->IsFastInputActive() && GameClient()->CheckNewInput())
 				{
 					Repredict = true;
 				}
 			}
 
 			// only do sane predictions
-			if(Repredict)
+			if(Repredict && !LocalPrediction)
 			{
 				if(m_aPredTick[g_Config.m_ClDummy] > m_aCurGameTick[g_Config.m_ClDummy] && m_aPredTick[g_Config.m_ClDummy] < m_aCurGameTick[g_Config.m_ClDummy] + MaxLatencyTicks())
 				{

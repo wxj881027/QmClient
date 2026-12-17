@@ -72,11 +72,12 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 
 	bool IsOtherTeam = (pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
 
-	int PredictionTick = Client()->GetPredictionTick();
-
+	const auto &Practice = GameClient()->m_FastPractice;
 	float Ct;
-	if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
-		Ct = (QmItemTickDelta(PredictionTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
+	if(!GameClient()->IsRenderingDummyMiniMap() && Practice.PracticeWorldClockActive())
+		Ct = (QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick, -1) + Practice.PracticeIntraTick()) / (float)Client()->GameTickSpeed();
+	else if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
+		Ct = (QmItemTickDelta(Client()->GetPredictionTick(), pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
 	else
 		Ct = QmItemTickDelta(Client()->PrevGameTick(g_Config.m_ClDummy), pCurrent->m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
 	if(Ct < 0)
@@ -350,6 +351,12 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 		const float Intra = GameClient()->m_Ghost.ManualRenderIntra();
 		Ticks = Type == LASERTYPE_DOOR ? 1.0f : QmItemTickDelta(ViewTick, pCurrent->m_StartTick) + Intra;
 		TicksHead = (float)ViewTick + Intra;
+	}
+	else if(IsPredicted && !GameClient()->IsRenderingDummyMiniMap() && GameClient()->m_FastPractice.PracticeWorldClockActive())
+	{
+		const auto &Practice = GameClient()->m_FastPractice;
+		Ticks = Type == LASERTYPE_DOOR ? 1.0f : QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick) + Practice.PracticeIntraTick();
+		TicksHead = (float)Practice.PracticeTick() + Practice.PracticeIntraTick();
 	}
 	else if(Type == LASERTYPE_DOOR)
 	{

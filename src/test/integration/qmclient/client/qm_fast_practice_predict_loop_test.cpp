@@ -33,8 +33,11 @@ namespace
 
 TEST(QmFastPracticePredictLoopRecovery, CatchUpPublishesOnlyAtTheFinalTick)
 {
-	// 服务器预测 tick 跳到 4804，分支世界停在 4800：循环补齐 4801..4804。
-	const SPracticePredictTickPlan Plan = QmBuildPracticePredictTickPlan(4800, 4804, 0, true);
+	// 本地经过四个 tick，分支世界停在 4800：循环补齐 4801..4804。
+	CPracticeClock Clock;
+	Clock.Start(4800, 0);
+	ASSERT_TRUE(Clock.Advance(4 * time_freq() / 50, 50));
+	const SPracticePredictTickPlan Plan = QmBuildPracticePredictTickPlan(4800, Clock.Tick(), 0, true);
 	ASSERT_EQ(Plan.m_FirstTick, 4801);
 	ASSERT_EQ(Plan.StepCount(), 4);
 

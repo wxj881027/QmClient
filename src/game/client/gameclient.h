@@ -382,6 +382,8 @@ public:
 
 private:
 	void UpdateQmAxiomPrediction();
+	int SnapPlayerInput(int *pData, bool Dummy, bool Force);
+	void ResumeServerPrediction();
 
 	void ProcessQmStutterFrame();
 	CQmStutterCapture::SFrame QmStutterFrameContext();
@@ -1047,6 +1049,7 @@ public:
 	bool IsCrossServerFollowing() const override { return m_CrossServerFollow.IsActive(); }
 	bool IsBindEditorActive() const override { return m_Menus.BindEditorWorkspaceActive(); }
 	void EvolveSnapshotCharacter(CNetObj_Character *pCharacter, int Tick);
+	bool UpdateLocalPrediction() override { return m_FastPractice.UpdateLocalPrediction(); }
 	void OnPredict() override;
 	void OnActivateEditor() override;
 	void OnDummySwap() override;
@@ -1460,6 +1463,7 @@ public:
 
 	const std::vector<CSnapEntities> &SnapEntities() { return m_vSnapEntities; }
 
+	float CharacterIntraTick(int ClientId) const;
 	vec2 GetSmoothPos(int ClientId);
 	vec2 GetFreezePos(int ClientId);
 	vec2 GetFastInputPos(int ClientId);
