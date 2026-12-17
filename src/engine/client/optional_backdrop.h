@@ -15,6 +15,21 @@ struct SBackdropRegion
 		int m_X0, m_Y0, m_X1, m_Y1;
 	};
 
+	bool CanMerge(const SBackdropRegion &Other) const
+	{
+		const float GapX = std::max(m_U0, Other.m_U0) - std::min(m_U1, Other.m_U1);
+		const float GapY = std::max(m_V0, Other.m_V0) - std::min(m_V1, Other.m_V1);
+		if(GapX <= 0 && GapY <= 0)
+			return true;
+
+		// 共用一侧边线的 HUD 面板可以合批，间距最多占合并后该方向长度的四分之一。
+		if(m_U0 == Other.m_U0 || m_U1 == Other.m_U1)
+			return 3 * GapY <= (m_V1 - m_V0) + (Other.m_V1 - Other.m_V0);
+		if(m_V0 == Other.m_V0 || m_V1 == Other.m_V1)
+			return 3 * GapX <= (m_U1 - m_U0) + (Other.m_U1 - Other.m_U0);
+		return false;
+	}
+
 	SScissor Scissor(int Width, int Height) const
 	{
 		// 最终纹理的双线性取样还会读到相邻纹素。
@@ -35,7 +50,7 @@ struct SBackdropRegions
 		for(int i = 0; i < m_Count;)
 		{
 			const auto &Other = m_aRects[i];
-			if(Rect.m_U1 < Other.m_U0 || Rect.m_U0 > Other.m_U1 || Rect.m_V1 < Other.m_V0 || Rect.m_V0 > Other.m_V1)
+			if(!Rect.CanMerge(Other))
 			{
 				++i;
 				continue;

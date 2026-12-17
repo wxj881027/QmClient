@@ -201,6 +201,44 @@ TEST_F(CGraphicsFrontendTest, ReinitializationPreservesFirstSubmittedFrame)
 	EXPECT_TRUE(HasSwap);
 }
 
+TEST_F(CGraphicsFrontendTest, ZeroRadiusRectanglesSubmitOnlyTheirVisibleQuads)
+{
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const ColorRGBA Color(1.0f, 0.5f, 0.0f, 0.75f);
+	Graphics.DrawRect(10.0f, 20.0f, 80.0f, 40.0f, Color, IGraphics::CORNER_NONE, 0.0f);
+	Graphics.DrawRect(100.0f, 20.0f, 80.0f, 40.0f, Color, IGraphics::CORNER_ALL, 0.0f);
+	m_pGraphics->Swap();
+
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	unsigned Quads = 0;
+	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand; pCommand = pCommand->m_pNext)
+	{
+		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER)
+			continue;
+		const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCommand);
+		ASSERT_EQ(pRender->m_PrimType, EPrimitiveType::QUADS);
+		ASSERT_NE(pRender->m_pVertices, nullptr);
+		for(unsigned i = 0; i < pRender->m_PrimCount; ++i)
+		{
+			ASSERT_LT(Quads, 2u);
+			const auto *pQuad = pRender->m_pVertices + i * 4;
+			const float Left = Quads == 0 ? 10.0f : 100.0f;
+			EXPECT_EQ(pQuad[0].m_Pos, vec2(Left, 20.0f));
+			EXPECT_EQ(pQuad[1].m_Pos, vec2(Left + 80.0f, 20.0f));
+			EXPECT_EQ(pQuad[2].m_Pos, vec2(Left + 80.0f, 60.0f));
+			EXPECT_EQ(pQuad[3].m_Pos, vec2(Left, 60.0f));
+			for(int Vertex = 0; Vertex < 4; ++Vertex)
+				EXPECT_EQ(pQuad[Vertex].m_Color, CCommandBuffer::SColor(255, 128, 0, 191));
+			++Quads;
+		}
+	}
+	EXPECT_EQ(Quads, 2u);
+}
+
 TEST_F(CGraphicsFrontendTest, DisabledTracyKeepsMapAndHudVerticesInOneBatch)
 {
 	g_Config.m_QmTracy = 0;

@@ -172,6 +172,42 @@ TEST_F(CGraphicsCommandBatchTest, OnlyFinalBlurPassUsesCurrentFrameSamples)
 	EXPECT_GT(Bottom.m_Y1, 54);
 }
 
+TEST_F(CGraphicsCommandBatchTest, StackedHudPanelsLeaveRoomForChatAndAnotherCorner)
+{
+	using TPass = CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass;
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(TPass{}));
+	m_Buffer.EndBackdropCommands();
+
+	// 右下角三块面板有小间距，聊天和右上角需要各自独立的裁剪区域。
+	const SBackdropRegion aPanels[] = {
+		{0.88f, 0.31f, 1.0f, 0.57f},
+		{0.89f, 0.16f, 1.0f, 0.21f},
+		{0.89f, 0.09f, 1.0f, 0.14f},
+		{0.02f, 0.10f, 0.16f, 0.14f},
+		{0.02f, 0.14f, 0.42f, 0.21f},
+		{0.84f, 0.88f, 0.98f, 0.96f},
+	};
+	for(const auto &Panel : aPanels)
+		m_Buffer.UseBackdropRegion(Panel);
+	m_Buffer.DiscardUnusedBackdrop();
+
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	const auto &Regions = static_cast<const TPass *>(m_Buffer.Head())->m_Regions;
+	ASSERT_EQ(Regions.m_Count, 3);
+	for(const auto &Panel : aPanels)
+	{
+		const auto Required = Panel.Scissor(961, 541);
+		bool Covered = false;
+		for(int i = 0; i < Regions.m_Count; ++i)
+		{
+			const auto Clip = Regions.m_aRects[i].Scissor(961, 541);
+			Covered |= Clip.m_X0 <= Required.m_X0 && Clip.m_X1 >= Required.m_X1 && Clip.m_Y0 <= Required.m_Y0 && Clip.m_Y1 >= Required.m_Y1;
+		}
+		EXPECT_TRUE(Covered);
+	}
+}
+
 TEST_F(CGraphicsCommandBatchTest, RegionOverflowKeepsFullBlurUntilNextFrame)
 {
 	using TPass = CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass;

@@ -2439,6 +2439,13 @@ void CGraphics_Threaded::DrawRectExtAntialias(float x, float y, float w, float h
 
 void CGraphics_Threaded::DrawRectExt(float x, float y, float w, float h, float r, int Corners)
 {
+	// 半径为零时，中心四边形已经覆盖整个矩形，四条边和四个角都没有面积。
+	if(r == 0.0f)
+	{
+		const CQuadItem Quad(x, y, w, h);
+		QuadsDrawTL(&Quad, 1);
+		return;
+	}
 	if(Corners != 0 && r > 0.0f)
 	{
 		const SRoundedRectGeometry Geometry = ResolveRoundedRectGeometry(x, y, w, h, r, RoundedRectAntialiasSize() / RECT_ANTIALIAS_PIXEL_SIZE);
