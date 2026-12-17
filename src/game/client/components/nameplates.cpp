@@ -119,6 +119,14 @@ static uint64_t ChatBubbleAnimNodeKey(int ClientId)
 	return (s_BaseKey << 32) | static_cast<uint64_t>(ClientId & 0xffff);
 }
 
+static void ResetChatBubbleTracks(CUiV2AnimationRuntime &AnimRuntime, uint64_t NodeKey)
+{
+	SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::ALPHA, 0.0f);
+	SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::SCALE, 1.0f);
+	SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::POS_Y, 0.0f);
+	SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::WIDTH, 0.0f);
+}
+
 static float ResolveChatBubbleAnimValue(
 	CUiV2AnimationRuntime &AnimRuntime,
 	uint64_t NodeKey,
@@ -2735,17 +2743,9 @@ void CNamePlates::ResetChatBubbleAnimState(int ClientId, bool IsDestructing)
 	}
 	CQmChatBubbleFrame Frame;
 	Frame.Run([&] {
-		CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
-		const uint64_t NodeKey = ChatBubbleAnimNodeKey(ClientId);
-		const bool RuntimeInitialized = AnimRuntime.GetValue(NodeKey, EUiAnimProperty::ALPHA, -1.0f) >= -0.5f;
-		if(!AnimState.m_Initialized && AnimState.m_aCachedText[0] == '\0' && !RuntimeInitialized && !AnimState.HasTextResources())
-			return;
-
-		AnimState.Reset(*TextRender());
-		SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::ALPHA, 0.0f);
-		SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::SCALE, 1.0f);
-		SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::POS_Y, 0.0f);
-		SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::WIDTH, 0.0f);
+		AnimState.ResetForReuse(*TextRender(), [&] {
+			ResetChatBubbleTracks(GameClient()->UiRuntimeV2()->AnimRuntime(), ChatBubbleAnimNodeKey(ClientId));
+		});
 	});
 }
 
@@ -2769,20 +2769,7 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 	CQmChatBubbleFrame Frame;
 	Frame.Run([&] {
 		auto &ClientData = GameClient()->m_aClients[ClientId];
-		CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
 		SChatBubbleAnimState &AnimState = m_pData->m_aChatBubbleAnim[ClientId];
-		AnimState.Cleanup(*TextRender());
-		const uint64_t NodeKey = ChatBubbleAnimNodeKey(ClientId);
-		const bool RuntimeNeedsInit = AnimRuntime.GetValue(NodeKey, EUiAnimProperty::ALPHA, -1.0f) < -0.5f;
-		if(!AnimState.m_Initialized || RuntimeNeedsInit)
-		{
-			AnimState.Initialize(*TextRender(), [&] {
-				SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::ALPHA, 0.0f);
-				SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::SCALE, 1.0f);
-				SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::POS_Y, 0.0f);
-				SetUiPresentationStateValue(AnimRuntime, NodeKey, EUiAnimProperty::WIDTH, 0.0f);
-			});
-		}
 
 		// Determine what text to show
 		const char *pBubbleText = nullptr;
@@ -2809,17 +2796,15 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		}
 
 		const bool HasSourceText = pBubbleText && pBubbleText[0] != '\0';
+		CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
+		const uint64_t NodeKey = ChatBubbleAnimNodeKey(ClientId);
+		const auto AnimationReady = [&] { return AnimRuntime.GetValue(NodeKey, EUiAnimProperty::ALPHA, -1.0f) >= -0.5f; };
+		if(!AnimState.PrepareAnimation(*TextRender(), HasSourceText, AnimationReady, [&] { ResetChatBubbleTracks(AnimRuntime, NodeKey); }))
+			return;
 		if(HasSourceText)
 		{
 			str_copy(AnimState.m_aCachedText, pBubbleText);
 			AnimState.m_CachedEmojiMessage = IsTyping ? QmDescribeChatEmojis(pBubbleText) : ClientData.m_ChatBubbleEmojiMessage;
-		}
-
-		if(!HasSourceText && AnimState.m_aCachedText[0] == '\0')
-		{
-			AnimState.m_LastVisible = false;
-			AnimState.m_LastTyping = false;
-			return;
 		}
 
 		const auto BubbleStyle = qm_chat_bubble::StyleFromConfig(g_Config.m_QmChatBubbleStyle);

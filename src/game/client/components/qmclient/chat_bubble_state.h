@@ -38,6 +38,8 @@ class CQmChatBubbleState : public SQmChatBubbleMetadata
 {
 	CQmNameplateTextBuild m_Build;
 	CQmNameplateTextCache m_Cache;
+	// 动画后端独立于文本资源。部分初始化失败时也要在槽位复用前清理。
+	bool m_AnimationNeedsReset = false;
 
 public:
 	STextContainerIndex m_TextContainerIndex;
@@ -68,8 +70,39 @@ public:
 	void Initialize(TText &Text, TSeed &&Seed)
 	{
 		Reset(Text);
+		m_AnimationNeedsReset = true;
 		std::forward<TSeed>(Seed)();
 		m_Initialized = true;
+	}
+
+	template<typename TText, typename TClear>
+	void ResetForReuse(TText &Text, TClear &&Clear)
+	{
+		if(!m_AnimationNeedsReset && !HasTextResources())
+			return;
+		Reset(Text);
+		if(m_AnimationNeedsReset)
+		{
+			std::forward<TClear>(Clear)();
+			m_AnimationNeedsReset = false;
+		}
+	}
+
+	template<typename TText, typename TReady, typename TSeed>
+	bool PrepareAnimation(TText &Text, bool HasSourceText, TReady &&Ready, TSeed &&Seed)
+	{
+		Cleanup(Text);
+		// 没有新消息也没有正在淡出的文字时，不创建或续期动画轨道。
+		if(!HasSourceText && m_aCachedText[0] == '\0')
+		{
+			m_LastVisible = false;
+			m_LastTyping = false;
+			return false;
+		}
+		if(!m_Initialized || !std::forward<TReady>(Ready)())
+			Initialize(Text, std::forward<TSeed>(Seed));
+		// 动画后端重置会一并清掉旧消息，不再绘制之前的淡出。
+		return HasSourceText || m_aCachedText[0] != '\0';
 	}
 
 	template<typename TText>
