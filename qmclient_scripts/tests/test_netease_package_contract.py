@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""保证网易云/汽水注入运行时随标准便携包发布。"""
+"""检查音乐组件的打包清单和网易云 Hook DLL 对宿主运行库的依赖。"""
 
 from pathlib import Path
+import subprocess
 import unittest
 
 
@@ -24,6 +25,22 @@ class NeteasePackageContractTest(unittest.TestCase):
         ):
             with self.subTest(target=target):
                 self.assertIn(target, package_targets)
+
+    def test_hook_does_not_import_host_mutex_operations(self) -> None:
+        # 在 MSVC 开发者命令行中从构建产物目录运行。直接检查导入表，避免加载 DLL 或启动播放器。
+        hook = Path.cwd() / "qm-nmt-hook64.dll"
+        if not hook.is_file():
+            self.skipTest("请从包含 qm-nmt-hook64.dll 的构建目录运行")
+
+        result = subprocess.run(
+            ["dumpbin.exe", "/nologo", "/imports", str(hook)],
+            check=True, capture_output=True, timeout=30,
+        )
+        imports = set(result.stdout.split())
+        self.assertIn(b"AcquireSRWLockExclusive", imports)
+        self.assertIn(b"ReleaseSRWLockExclusive", imports)
+        forbidden = {b"_Mtx_lock", b"_Mtx_trylock", b"_Mtx_timedlock", b"_Mtx_unlock"}
+        self.assertSetEqual(imports & forbidden, set())
 
 
 if __name__ == "__main__":
