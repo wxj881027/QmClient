@@ -2843,7 +2843,6 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	ui_widget::SNumericFieldOptions QueueIntervalOptions;
 	QueueIntervalOptions.m_FontSize = BodySize;
 	QueueIntervalOptions.m_pSuffix = "ms";
-	QueueIntervalOptions.m_TrailingWidth = QueueValueUnitWidth;
 	QueueIntervalOptions.m_CommitPolicy = ui_widget::EInputCommitPolicy::ON_RELEASE_OR_SUBMIT;
 	ui_widget::NumericField(TeeSkinQueueIntervalCtx, &s_aQueueIntervalStates[QueueDummy], &QueueInterval, &QueueInterval, 0, 120000, IntervalInputGroup, QueueIntervalOptions);
 	GameClient()->m_Tooltips.DoToolTip(&QueueInterval, &IntervalControls, Localize("0 disables timed rotation; skins only switch on random start events"));

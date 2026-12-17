@@ -693,8 +693,9 @@ namespace ui_widget
 		}
 
 		const bool HasSuffix = Options.m_pSuffix != nullptr && Options.m_pSuffix[0] != '\0';
-		const float SuffixWidth = HasSuffix ? std::max(18.0f, Options.m_TrailingWidth) : 0.0f;
-		const float ValueWidth = ResolveSettingsControlWidth(MultiLine ? ValueRect.w : Controls.w, ResolveSettingsContentMetrics(Rect.w), ESettingsControlWidth::NUMBER, SuffixWidth);
+		// 数值列宽由公共 NUMBER 规则决定，不含当前行单位信息：同卡内有单位与无单位的
+		// 数值行共享同一宽度，滑条右端和数值框左缘才能纵向对齐。
+		const float ValueWidth = ResolveSettingsControlWidth(MultiLine ? ValueRect.w : Controls.w, ResolveSettingsContentMetrics(Rect.w), ESettingsControlWidth::NUMBER);
 		const bool HasSlider = MultiLine || Controls.w > ValueWidth + 42.0f;
 		if(!MultiLine && HasSlider)
 			Controls.VSplitRight(ValueWidth, &ScrollBar, &InputField);
