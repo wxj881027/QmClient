@@ -3752,8 +3752,8 @@ namespace qm_card_catalog
 				return ResolveSettingsTeeToolbarLayout({0.0f, 0.0f, Width, 0.0f}, Metrics).m_Height + ResolveSettingsTeeSkinListGeometry(Metrics).m_Height;
 			};
 			Out.m_RenderWhenClipped = true;
-			Out.m_Render = [pMenus, Metrics, Viewport = Ctx.m_Page.m_ScrollViewport](CUIRect Content) {
-				if(pMenus->Ui()->RenderOnly() || Content.Intersection(Viewport).h > 0.0f)
+			Out.m_Render = [pMenus, Metrics](CUIRect Content) {
+				if(SettingsTeeSkinListShouldRender(*pMenus->Ui(), Content))
 					pMenus->RenderSettingsTeeSkinList(Content, Metrics);
 				else if(g_Config.m_QmSettingsPrewarm != 0)
 					pMenus->AdvanceSettingsTeeSkinListOffscreen();

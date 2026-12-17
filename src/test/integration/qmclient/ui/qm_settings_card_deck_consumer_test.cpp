@@ -6,6 +6,8 @@
 #include <game/client/QmUi/SettingsMenuPrewarmScope.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiContext.h>
+#include <game/client/QmUi/cards/QmCardCatalogTeeSkinListState.h>
+#include <game/client/ui_listbox.h>
 #include <game/client/ui_scrollregion.h>
 
 #include <test/support/prediction_allocation_failure.h>
@@ -176,6 +178,70 @@ namespace
 			}
 		}
 	};
+}
+
+TEST_F(QmSettingsCardDeckConsumer, CachedSkinListAcceptsClicksAfterMenuSlidesBackIntoView)
+{
+	CUIElementBase::Init(&m_Ui);
+	CSettingsCardDeck Deck;
+	CScrollRegion ScrollRegion;
+	const auto pCard = std::make_shared<SCardOwner>(CARD_A, 80);
+	CSettingsTeeSkinListState Skins;
+	CListBox List;
+	const char *apNames[] = {"default", "bluekitty", "cammo"};
+	CUIRect aRows[3]{};
+	int Selected = 0;
+	int Builds = 0;
+	uint64_t Revision = 1;
+	const auto Build = [&](std::vector<SSettingsCardDefinition> &vCards) {
+		++Builds;
+		AddCard(vCards, pCard);
+		vCards.back().m_RenderWhenClipped = true;
+		vCards.back().m_Render = [&](CUIRect Content) {
+			if(!SettingsTeeSkinListShouldRender(m_Ui, Content))
+				return;
+			List.SetActive(true);
+			List.DoStart(48, 3, 3, 2, 0, &Content, false);
+			for(int Slot = 0; Slot < 3; ++Slot)
+			{
+				const int Index = SettingsTeeSkinSwapFirst(Slot, Selected);
+				auto &Ids = Skins.Resolve(apNames[Index], std::nullopt);
+				aRows[Index] = List.DoNextItem(&Ids.m_ListItem, Slot == 0).m_Rect;
+			}
+			Selected = SettingsTeeSkinSwapFirst(List.DoEnd(), Selected);
+		};
+	};
+	const auto DrawFrame = [&](vec2 Pointer, bool Pressed) {
+		Frame(Pointer, Pressed);
+		const CUIRect Screen = *m_Ui.Screen();
+		m_Ui.ClipEnable(&Screen);
+		Draw(Deck, Revision, Build, &ScrollRegion);
+		m_Ui.ClipDisable();
+	};
+	const auto ClickSkin = [&](int Index) {
+		const vec2 Pointer = aRows[Index].Center();
+		DrawFrame(Pointer, false);
+		DrawFrame(Pointer, true);
+		DrawFrame(Pointer, false);
+	};
+
+	DrawFrame({0, 0}, false);
+	ClickSkin(1);
+	ASSERT_EQ(Selected, 1);
+
+	// 重开菜单时首次构造卡片的位置在屏幕上方，滑入后宽高和定义版本都不变。
+	const auto OpenLayout = m_Layout;
+	Deck.BeginDisplayCycle(++Revision, true);
+	aRows[2] = {};
+	m_Layout = ResolveSettingsPageLayout({20, -600, 800, 560}, false, 1.0f);
+	DrawFrame({0, 0}, false);
+	EXPECT_EQ(aRows[2].h, 0.0f);
+	m_Layout = OpenLayout;
+	DrawFrame({0, 0}, false);
+	ASSERT_GT(aRows[2].h, 0.0f);
+	ClickSkin(2);
+	EXPECT_EQ(Selected, 2);
+	EXPECT_EQ(Builds, 2);
 }
 
 TEST_F(QmSettingsCardDeckConsumer, EveryConsumerAllocationRejectionKeepsTheOldOwnerAndRetriesTheSameKey)
