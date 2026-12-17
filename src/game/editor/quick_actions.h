@@ -9,13 +9,164 @@
 #define DEFAULT_BTN []() -> int { return -1; }
 
 REGISTER_QUICK_ACTION(
+	WorkspaceGuide,
+	Localizable("First map and shortcuts", "Editor"),
+	[&]() { OpenWorkspaceGuide(); },
+	ALWAYS_FALSE,
+	ALWAYS_FALSE,
+	DEFAULT_BTN,
+	Localizable("[?] Open the first map guide and keyboard shortcuts.", "Editor"))
+REGISTER_QUICK_ACTION(
+	LayerPanel,
+	Localizable("Layers panel", "Editor"),
+	[&]() { SetWorkspacePage(m_Panels.Page() == EditorWorkspace::EPanel::LAYERS ? EditorWorkspace::EPanel::CLOSED : EditorWorkspace::EPanel::LAYERS); },
+	ALWAYS_FALSE,
+	[&]() { return m_Panels.Page() == EditorWorkspace::EPanel::LAYERS; },
+	DEFAULT_BTN,
+	Localizable("[N] Show or hide the workspace panel.", "Editor"))
+REGISTER_QUICK_ACTION(
+	InspectorPanel,
+	Localizable("Inspector", "Editor"),
+	[&]() { SetWorkspacePage(m_Panels.Page() == EditorWorkspace::EPanel::INSPECTOR ? EditorWorkspace::EPanel::CLOSED : EditorWorkspace::EPanel::INSPECTOR); },
+	ALWAYS_FALSE,
+	[&]() { return m_Panels.Page() == EditorWorkspace::EPanel::INSPECTOR; },
+	DEFAULT_BTN,
+	Localizable("[Shift+N] Tool settings, tile library and layer properties.", "Editor"))
+REGISTER_QUICK_ACTION(
+	IsolateLayers,
+	Localizable("Solo selected layers", "Editor"),
+	[&]() { Map()->m_MapViewState.m_IsolateLayers = !Map()->m_MapViewState.m_IsolateLayers; },
+	[&]() { return m_Mode != MODE_LAYERS; },
+	[&]() { return Map()->m_MapViewState.m_IsolateLayers; },
+	DEFAULT_BTN,
+	Localizable("[Shift+I] Show only the selected visible layers. Click again to restore the full view.", "Editor"))
+REGISTER_QUICK_ACTION(
+	FitMap,
+	Localizable("Fit map", "Editor"),
+	[&]() { FitGameLayer(); },
+	[&]() { return m_Mode != MODE_LAYERS; },
+	ALWAYS_FALSE,
+	DEFAULT_BTN,
+	Localizable("[0] Fit the game layer in the canvas.", "Editor"))
+REGISTER_QUICK_ACTION(
+	AutoTile,
+	Localizable("Auto tile", "Editor"),
+	[&]() { OpenAutoTile(); },
+	[&]() {
+		const auto pLayer = Map()->SelectedLayerType(0, LAYERTYPE_TILES);
+		return m_Mode != MODE_LAYERS || Map()->m_vSelectedLayers.size() != 1 || !pLayer || (pLayer != Map()->m_pGameLayer && pLayer->IsEntitiesLayer());
+	},
+	ALWAYS_FALSE,
+	DEFAULT_BTN,
+	Localizable("Create a decoration layer from game tiles or a layer outline using your own image.", "Editor"))
+REGISTER_QUICK_ACTION(
+	GenerateGrass,
+	Localizable("Generate grass", "Editor"),
+	[&]() { CreateGrassLayer(); },
+	[&]() { return m_Mode != MODE_LAYERS || Map()->m_vSelectedLayers.size() != 1 || Map()->SelectedLayer(0) != Map()->m_pGameLayer; },
+	ALWAYS_FALSE,
+	DEFAULT_BTN,
+	Localizable("Create a grass_main layer from hookable tiles. Select it again to edit the result.", "Editor"))
+REGISTER_QUICK_ACTION(
+	DuplicateQuads,
+	Localizable("Duplicate quads", "Editor"),
+	[&]() { DuplicateSelectedQuads(); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_QUADS) || Map()->m_vSelectedQuads.empty(); },
+	ALWAYS_FALSE,
+	DEFAULT_BTN,
+	Localizable("[Ctrl+D] Duplicate selected quads one tile down and right.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolStamp,
+	Localizable("Stamp shapes", "Editor"),
+	[&]() {
+		if(m_pBrush->IsEmpty() && Map()->m_vSelectedLayers.size() == 1 && Map()->m_pGameLayer && Map()->SelectedLayer(0) == Map()->m_pGameLayer)
+			ChooseTile(*Map()->m_pGameLayer, TILE_SOLID);
+		m_DrawingTools.SetTool(CEditorDrawingTools::ETool::STAMP);
+	},
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::STAMP; },
+	DEFAULT_BTN,
+	Localizable("[J] Set a radius or size. Click to stamp a circle or polygon.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolShape,
+	Localizable("Draw shape", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::SHAPE); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::SHAPE; },
+	DEFAULT_BTN,
+	Localizable("[U] Drag a rectangle, ellipse, triangle or polygon.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolSelect,
+	Localizable("Select tiles", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::SELECT); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::SELECT; },
+	DEFAULT_BTN,
+	Localizable("[M] Select a region to copy or erase.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolBucket,
+	Localizable("Bucket fill", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::BUCKET); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::BUCKET; },
+	DEFAULT_BTN,
+	Localizable("[G] Fill a connected area. Shift replaces all matching tiles.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolBrush,
+	Localizable("Brush", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::NONE); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::NONE; },
+	DEFAULT_BTN,
+	Localizable("[B] Return to the brush.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolErase,
+	Localizable("Eraser", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::ERASE); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::ERASE; },
+	DEFAULT_BTN,
+	Localizable("[E] Erase tiles without changing the brush.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolFill,
+	Localizable("Fill rectangle", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::FILL); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::FILL; },
+	DEFAULT_BTN,
+	Localizable("[F] Drag to fill a rectangle.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolLine,
+	Localizable("Line", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::LINE); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::LINE; },
+	DEFAULT_BTN,
+	Localizable("[L] Draw a straight line or curve.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolFade,
+	Localizable("Fade", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::FADE); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::FADE; },
+	DEFAULT_BTN,
+	Localizable("[V] Draw a dithered transition.", "Editor"))
+REGISTER_QUICK_ACTION(
+	ToolPick,
+	Localizable("Pick tile", "Editor"),
+	[&]() { m_DrawingTools.SetTool(CEditorDrawingTools::ETool::PICK); },
+	[&]() { return m_Mode != MODE_LAYERS || !Map()->SelectedLayerType(0, LAYERTYPE_TILES); },
+	[&]() { return m_DrawingTools.Tool() == CEditorDrawingTools::ETool::PICK; },
+	DEFAULT_BTN,
+	Localizable("[I] Pick a tile from the canvas.", "Editor"))
+REGISTER_QUICK_ACTION(
 	ShowHelp,
-	"Show help",
+	Localizable("Show help", "Editor"),
 	[&]() { ShowHelp(); },
 	ALWAYS_FALSE,
 	ALWAYS_FALSE,
 	DEFAULT_BTN,
-	"[F1] Open the DDNet Wiki page for the map editor in a web browser.")
+	Localizable("[F1] Open the DDNet Wiki page for the map editor in a web browser.", "Editor"))
 REGISTER_QUICK_ACTION(
 	GotoPosition,
 	Localizable("Goto position", "Editor"),
@@ -155,7 +306,7 @@ REGISTER_QUICK_ACTION(
 REGISTER_QUICK_ACTION(
 	ZoomOut,
 	Localizable("Zoom out", "Editor"),
-	[&]() { MapView()->Zoom()->ChangeValue(50.0f); },
+	[&]() { MapView()->ChangeZoom(50.0f); },
 	ALWAYS_FALSE,
 	ALWAYS_FALSE,
 	DEFAULT_BTN,
@@ -163,7 +314,7 @@ REGISTER_QUICK_ACTION(
 REGISTER_QUICK_ACTION(
 	ZoomIn,
 	Localizable("Zoom in", "Editor"),
-	[&]() { MapView()->Zoom()->ChangeValue(-50.0f); },
+	[&]() { MapView()->ChangeZoom(-50.0f); },
 	ALWAYS_FALSE,
 	ALWAYS_FALSE,
 	DEFAULT_BTN,
