@@ -55,6 +55,7 @@ namespace
 		int m_JobSubmitCalls = 0;
 		int m_StoreCalls = 0;
 		int m_StorePlaytimeCalls = 0;
+		mutable int m_ClockReads = 0;
 		using CPlayerPoints::InitializeCache;
 		int64_t m_Now = time_freq();
 		bool StartJobs() { return m_Pool.TryInit(1); }
@@ -85,7 +86,11 @@ namespace
 			m_vJobs.push_back(pJob);
 			return m_Pool.TryAdd(pJob);
 		}
-		int64_t Now() const noexcept override { return m_Now; }
+		int64_t Now() const noexcept override
+		{
+			++m_ClockReads;
+			return m_Now;
+		}
 		void StoreToDb(const char *pName, int Points) override
 		{
 			++m_StoreCalls;
@@ -210,6 +215,27 @@ TEST_F(PlayerPointsController, PointsAndPlaytimeShareTheConcurrencyLimitWithoutS
 	EXPECT_TRUE(pPlaytime->IsAbortRequested());
 	EXPECT_EQ(m_Points.GetPoints("player").m_Status, EPointsStatus::NOT_REQUESTED);
 	EXPECT_EQ(m_Points.GetPlaytime("player").m_Status, EPointsStatus::NOT_REQUESTED);
+}
+
+TEST_F(PlayerPointsController, FullQueueSkipsExpiryChecksAndCanRefillAfterReset)
+{
+	auto pPoints = Query();
+	auto pPlaytime = QueryPlaytime();
+	ASSERT_EQ(m_Points.m_SubmitCalls, 2);
+	const int Reads = m_Points.m_ClockReads;
+	m_Points.EnsureQueried("next");
+	m_Points.EnsurePlaytimeQueried("another");
+	EXPECT_EQ(m_Points.m_ClockReads, Reads);
+	EXPECT_EQ(m_Points.GetPoints("next").m_Status, EPointsStatus::NOT_REQUESTED);
+	EXPECT_EQ(m_Points.GetPlaytime("another").m_Status, EPointsStatus::NOT_REQUESTED);
+
+	m_Points.OnReset();
+	EXPECT_TRUE(pPoints->IsAbortRequested());
+	EXPECT_TRUE(pPlaytime->IsAbortRequested());
+	m_Points.m_pNext = std::make_shared<CResponse>();
+	m_Points.EnsureQueried("next");
+	EXPECT_EQ(m_Points.m_SubmitCalls, 3);
+	EXPECT_EQ(m_Points.GetPoints("next").m_Status, EPointsStatus::FETCHING);
 }
 
 TEST_F(PlayerPointsController, SubmissionExceptionCancelsCandidateAndClearsPendingToken)
