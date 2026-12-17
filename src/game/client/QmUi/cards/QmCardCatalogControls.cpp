@@ -15,6 +15,7 @@
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsCardDeck.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsControlsHistory.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
@@ -26,6 +27,7 @@
 #include <game/client/components/menus_settings_controls.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/gameclient.h>
+#include <game/client/qm_icon.h>
 #include <game/client/ui.h>
 #include <game/client/ui_scrollregion.h>
 #include <game/localization.h>
@@ -33,6 +35,7 @@
 #include <algorithm>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace FontIcons;
@@ -52,20 +55,12 @@ void CMenusSettingsControls::SyncBindGroupExpanded(bool *pExpanded)
 	}
 }
 
-const char *CMenusSettingsControls::BindGroupCardStableId(const EBindOptionGroup Group)
+const char *CMenusSettingsControls::BindGroupCardStableId(EBindOptionGroup Group)
 {
-	static constexpr const char *s_apStableIds[(int)EBindOptionGroup::NUM] = {
-		"deck:controls-movement",
-		"deck:controls-weapon",
-		"deck:controls-miscellaneous",
-		"deck:controls-chat",
-		"deck:controls-dummy",
-		"deck:controls-miscellaneous",
-		"deck:controls-fast-practice",
-		"deck:controls-custom",
-	};
+	if(Group == EBindOptionGroup::VOTING)
+		Group = EBindOptionGroup::MISCELLANEOUS;
 	const int Index = std::clamp((int)Group, 0, (int)EBindOptionGroup::NUM - 1);
-	return s_apStableIds[Index];
+	return s_apBindGroupCardStableIds[Index];
 }
 
 void CMenusSettingsControls::DoSettingsControlsLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps) const
@@ -108,6 +103,10 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		RenderFastPracticeSettings(Flow, ReadOnly);
 		Flow.Space(ui_token::settings::SectionGap(m_CardMetrics.m_LineSpacing));
 	}
+	const bool Interactive = Flow.Input() && !ReadOnly && !Ui()->RenderOnly();
+	auto &KeyBinder = GameClient()->m_KeyBinder;
+	auto &Binds = GameClient()->m_Binds;
+	auto &Tooltips = GameClient()->m_Tooltips;
 	for(CBindOption &BindOption : m_vBindOptions)
 	{
 		if(BindOption.m_Group != Group && !(Group == EBindOptionGroup::MISCELLANEOUS && BindOption.m_Group == EBindOptionGroup::VOTING))
@@ -116,8 +115,11 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		}
 
 		CUIRect KeyReaders;
-		const size_t Count = BindOption.m_vCurrentBinds.size();
-		const float Height = m_CardMetrics.m_LineHeight * Count + m_CardMetrics.m_LineSpacing * (Count > 0 ? Count - 1 : 0) + 4.0f;
+		const size_t Bound = BindOption.m_vCurrentBinds.size();
+		const bool Adding = KeyBinder.PendingFor(&BindOption.m_pEmptyBind->m_KeyReaderButton);
+		const size_t Count = Bound + (Bound == 0 || Adding ? 1 : 0);
+		const float Padding = 0.5f * ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing);
+		const float Height = m_CardMetrics.m_LineHeight * Count + ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing) * (Count - 1) + 2.0f * Padding;
 		char aRowId[64];
 		str_format(aRowId, sizeof(aRowId), "controls-bind-%d", (int)(&BindOption - m_vBindOptions.data()));
 		if(!Flow.Control(aRowId, Height, KeyReaders, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
@@ -127,26 +129,23 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 			continue;
 		}
 		DrawRoundedSurface(Ui(), KeyReaders, ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f), ColorRGBA(), 5.0f);
-		KeyReaders.Margin(2.0f, &KeyReaders);
+		KeyReaders.Margin(Padding, &KeyReaders);
 
 		CUIRect Label, AddButton;
-		KeyReaders.VSplitLeft(KeyReaders.w / 3.0f, &Label, &KeyReaders);
-		KeyReaders.VSplitLeft(5.0f, nullptr, &KeyReaders);
+		SplitSettingsControlRow(KeyReaders, m_CardMetrics, &Label, &KeyReaders);
 		KeyReaders.VSplitLeft(m_CardMetrics.m_LineHeight, &AddButton, &KeyReaders);
 		AddButton.HSplitTop(m_CardMetrics.m_LineHeight, &AddButton, nullptr);
-		KeyReaders.VSplitLeft(2.0f, nullptr, &KeyReaders);
+		KeyReaders.VSplitLeft(Padding, nullptr, &KeyReaders);
 		Label.HSplitTop(m_CardMetrics.m_LineHeight, &Label, nullptr);
 
 		const auto SearchMatch = std::find(m_vSearchMatches.begin(), m_vSearchMatches.end(), &BindOption - m_vBindOptions.data());
 		const bool SearchMatchSelected = SearchMatch != m_vSearchMatches.end() && m_CurrentSearchMatch == (int)(SearchMatch - m_vSearchMatches.begin());
-		if(!ReadOnly && m_pCardScrollRegion != nullptr && SearchMatchSelected && m_SearchMatchReveal)
+		if(Interactive && m_pCardScrollRegion != nullptr && SearchMatchSelected && m_SearchMatchReveal)
 		{
 			m_SearchMatchReveal = false;
-			// Scroll to reveal search match
 			CUIRect ScrollTarget;
 			Label.HMargin(-BIND_REVEAL_MARGIN, &ScrollTarget);
-			if(m_pCardScrollRegion != nullptr)
-				m_pCardScrollRegion->AddRect(ScrollTarget, true);
+			m_pCardScrollRegion->AddRect(ScrollTarget, true);
 		}
 		SLabelProperties LabelProps = {.m_MaxWidth = Label.w, .m_EllipsisAtEnd = BindOption.m_Group == EBindOptionGroup::CUSTOM, .m_MinimumFontSize = 9.0f};
 		if(SearchMatchSelected)
@@ -160,55 +159,49 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		const char *pBindLabel = BindOption.m_Group == EBindOptionGroup::CUSTOM ? BindOption.m_Command.c_str() : Localize(BindOption.m_pLabel);
 		const char *pBindTextId = BindOption.m_Group == EBindOptionGroup::CUSTOM ? BindOption.m_Command.c_str() : BindOption.m_pLabel;
 		DoSettingsControlsLabel(pBindTextId, &Label, pBindLabel, m_CardMetrics.m_BodySize, TEXTALIGN_ML, LabelProps);
-		Ui()->DoButtonLogic(&BindOption.m_TooltipButtonId, 0, &Label, BUTTONFLAG_NONE);
-		// 有说明的动作把"用途"和"命令串"一起放进悬浮 Tips：既说清什么时候能用，
-		// 也能照着命令复制到自定义绑定。static 缓冲保证 tooltip 内部持有的指针有效。
 		if(BindOption.m_pDescription)
 		{
-			static char s_aTip[768];
-			str_format(s_aTip, sizeof(s_aTip), "%s\n%s", Localize(BindOption.m_pDescription), BindOption.m_Command.c_str());
-			GameClient()->m_Tooltips.DoToolTip(&BindOption.m_TooltipButtonId, &Label, s_aTip);
+			char aTip[768];
+			str_format(aTip, sizeof(aTip), "%s\n%s", Localize(BindOption.m_pDescription), BindOption.m_Command.c_str());
+			Tooltips.DoToolTipForRect(&BindOption.m_TooltipButtonId, &Label, aTip);
 		}
 		else
-			GameClient()->m_Tooltips.DoToolTip(&BindOption.m_TooltipButtonId, &Label, BindOption.m_Command.c_str());
+			Tooltips.DoToolTipForRect(&BindOption.m_TooltipButtonId, &Label, BindOption.m_Command.c_str());
 
-		for(CBindSlotUiElement &CurrentBind : BindOption.m_vCurrentBinds)
+		if(Ui()->DoButton_QmIcon(&BindOption.m_AddBindButtonContainer, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &AddButton, BUTTONFLAG_LEFT) &&
+			Interactive && !KeyBinder.HasPendingKeyReader())
 		{
+			KeyBinder.StartKeyReader(&BindOption.m_pEmptyBind->m_KeyReaderButton);
+			if(m_pCardScrollRegion != nullptr)
+			{
+				CUIRect ScrollTarget = KeyReaders;
+				ScrollTarget.y += Bound * (m_CardMetrics.m_LineHeight + m_CardMetrics.m_LineSpacing);
+				ScrollTarget.h = m_CardMetrics.m_LineHeight;
+				ScrollTarget.HMargin(-BIND_REVEAL_MARGIN, &ScrollTarget);
+				m_pCardScrollRegion->AddRect(ScrollTarget, true);
+			}
+		}
+		Tooltips.DoToolTipForRect(&BindOption.m_AddBindButtonContainer, &AddButton, Localize("Add"));
+
+		for(size_t Index = 0; Index < Count; ++Index)
+		{
+			CBindSlotUiElement &CurrentBind = Index < Bound ? BindOption.m_vCurrentBinds[Index] : *BindOption.m_pEmptyBind;
 			CUIRect KeyReader;
 			KeyReaders.HSplitTop(m_CardMetrics.m_LineHeight, &KeyReader, &KeyReaders);
 			KeyReaders.HSplitTop(m_CardMetrics.m_LineSpacing, nullptr, &KeyReaders);
-			const bool ActivateKeyReader = BindOption.m_AddNewBindActivate && CurrentBind.m_Bind == EMPTY_BIND_SLOT;
-			const CKeyBinder::CKeyReaderResult KeyReaderResult = GameClient()->m_KeyBinder.DoKeyReader(
-				&CurrentBind.m_KeyReaderButton, &CurrentBind.m_KeyResetButton,
-				&KeyReader, CurrentBind.m_Bind, !ReadOnly && ActivateKeyReader);
-			if(ReadOnly)
+			const CBindSlot Old = CurrentBind.m_Bind;
+			const char *pCommand = Old == EMPTY_BIND_SLOT ? BindOption.m_Command.c_str() : Binds.Get(Old);
+			Tooltips.DoToolTipForRect(&CurrentBind.m_KeyReaderButton, &KeyReader, pCommand);
+			const auto Result = KeyBinder.DoKeyReader(&CurrentBind.m_KeyReaderButton, &CurrentBind.m_KeyResetButton,
+				&KeyReader, Old, false, m_CardMetrics.m_BodySize);
+			if(!Interactive || Result.m_Aborted || Result.m_Bind == Old)
 				continue;
-			if(ActivateKeyReader)
-			{
-				BindOption.m_AddNewBindActivate = false;
-				// Scroll to reveal activated key reader
-				CUIRect ScrollTarget;
-				KeyReader.HMargin(-BIND_REVEAL_MARGIN, &ScrollTarget);
-				if(m_pCardScrollRegion != nullptr)
-					m_pCardScrollRegion->AddRect(ScrollTarget, true);
-			}
-			if(KeyReaderResult.m_Aborted)
-			{
-				BindOption.m_AddNewBind = false;
-				if(CurrentBind.m_Bind == EMPTY_BIND_SLOT && (&CurrentBind - BindOption.m_vCurrentBinds.data()) > 0)
-				{
-					CurrentBind.m_ToBeDeleted = true;
-					m_BindOptionsDirty = true;
-				}
-			}
-			else if(KeyReaderResult.m_Bind != CurrentBind.m_Bind)
-			{
-				if(GameClient()->m_Binds.Rebind(CurrentBind.m_Bind, KeyReaderResult.m_Bind, BindOption.m_Command.c_str()))
-				{
-					BindOption.m_AddNewBind = false;
-					m_BindOptionsDirty = true;
-				}
-			}
+			// 同一动作已占用的键可能附带另一套表情或提示，重复录入不能改写它。
+			if(BindOption.GetBindSlotElement(Result.m_Bind) != BindOption.m_vCurrentBinds.end())
+				continue;
+			auto Edit = qm_controls_history::CEdit::RecordRebind(Binds.Storage(), Old, Result.m_Bind, BindOption.m_Command.c_str(),
+				[&](const char *pNewCommand) { return Binds.Rebind(Old, Result.m_Bind, pNewCommand); });
+			std::move(Edit).Push(pBindLabel, Binds, g_Config);
 		}
 	}
 }
@@ -471,7 +464,7 @@ void CMenusSettingsControls::PrepareSettingsCards(const SSettingsContentMetrics 
 		DropDown.m_DropDownState.Reset();
 		DropDown.m_SelectionPopupContext.Reset();
 	}
-	if(!ReadOnly && (m_BindOptionsDirty || GameClient()->m_KeyBinder.IsActive() || m_BindOptionsRevision != GameClient()->m_Binds.Revision()))
+	if(!ReadOnly && (m_BindOptionsDirty || m_BindOptionsRevision != GameClient()->m_Binds.Revision()))
 	{
 		UpdateBindOptions();
 		m_BindOptionsDirty = false;

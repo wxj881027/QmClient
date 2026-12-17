@@ -2,6 +2,34 @@
 
 #include <gtest/gtest.h>
 
+TEST(KeyReaderState, AddButtonCanStartCaptureBeforeTheNewRowIsLaidOut)
+{
+	CButtonContainer Added;
+	CKeyReaderState State;
+	State.Start(&Added);
+	State.FinishRenderFrame();
+	ASSERT_TRUE(State.IsCapturing());
+	State.Capture({KEY_A, 1 << KeyModifier::CTRL});
+	const auto Result = State.TakeResult(&Added);
+	ASSERT_TRUE(Result);
+	EXPECT_EQ(*Result, CBindSlot(KEY_A, 1 << KeyModifier::CTRL));
+	EXPECT_FALSE(State.HasPendingInput());
+}
+
+TEST(KeyReaderState, CancellingAnAddedRowAllowsImmediateRetry)
+{
+	CButtonContainer Added;
+	CKeyReaderState State;
+	State.Start(&Added);
+	State.FinishRenderFrame();
+	State.Capture({KEY_ESCAPE, KeyModifier::NONE});
+	EXPECT_FALSE(State.HasPendingInput());
+	State.Start(&Added);
+	EXPECT_FALSE(State.TakeResult(&Added));
+	State.Capture({KEY_W, KeyModifier::NONE});
+	ASSERT_EQ(State.TakeResult(&Added), CBindSlot(KEY_W, KeyModifier::NONE));
+}
+
 TEST(KeyReaderState, CancellingAHiddenReaderStopsInterceptingInput)
 {
 	CButtonContainer Reader;

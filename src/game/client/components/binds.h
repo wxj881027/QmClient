@@ -153,6 +153,41 @@ public:
 		}
 		return true;
 	}
+
+	struct SChange
+	{
+		CBindSlot m_Slot;
+		std::string m_Before;
+		std::string m_After;
+	};
+
+	// 撤销换键或整页重置时，先检查外部修改并准备全部命令，避免只恢复一部分。
+	bool ApplyChanges(const std::vector<SChange> &vChanges, bool Undo, void *(*pAllocate)(size_t) = std::malloc)
+	{
+		std::vector<CCommand> vPrepared;
+		try
+		{
+			vPrepared.resize(vChanges.size());
+		}
+		catch(const std::bad_alloc &)
+		{
+			return false;
+		}
+		for(size_t i = 0; i < vChanges.size(); ++i)
+		{
+			const auto &[Slot, Before, After] = vChanges[i];
+			if((Undo ? After : Before) != Get(Slot.m_Key, Slot.m_ModifierMask) ||
+				!PrepareCommand((Undo ? Before : After).c_str(), vPrepared[i], pAllocate))
+				return false;
+		}
+		for(size_t i = 0; i < vChanges.size(); ++i)
+		{
+			const CBindSlot &Slot = vChanges[i].m_Slot;
+			Commit(Slot.m_Key, Slot.m_ModifierMask, std::move(vPrepared[i]));
+		}
+		return true;
+	}
+
 	void UnbindAll()
 	{
 		for(auto &apBindings : m_aapKeyBindings)
@@ -312,6 +347,7 @@ public:
 
 	void Bind(int KeyId, const char *pStr, bool FreeOnly = false, int ModifierCombination = KeyModifier::NONE);
 	bool Rebind(const CBindSlot &Old, const CBindSlot &Target, const char *pCommand);
+	bool ApplyChanges(const std::vector<CBindStorage::SChange> &vChanges, bool Undo);
 	void SetDefaults();
 	void UnbindAll();
 	uint64_t Revision() const { return m_Storage.Revision(); }

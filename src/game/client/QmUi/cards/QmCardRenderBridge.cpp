@@ -105,11 +105,6 @@ void qm_card_catalog::QmCardRenderHook::RenderQmFunctionSoloSplitContent(CMenus 
 	pMenus->RenderQmFunctionSoloSplitContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
 }
 
-void qm_card_catalog::QmCardRenderHook::RenderQmFunctionKeyBindsContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth)
-{
-	pMenus->RenderQmFunctionKeyBindsContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth);
-}
-
 void qm_card_catalog::QmCardRenderHook::RenderQmFunctionEmoticonsContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth)
 {
 	pMenus->RenderQmFunctionEmoticonsContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth);

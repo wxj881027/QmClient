@@ -120,3 +120,22 @@ TEST(BindRebindAllocation, ClearingSucceedsWithCppAllocationDisabled)
 	EXPECT_STREQ(pBinds->Get(OLD.m_Key, OLD.m_ModifierMask), "");
 	EXPECT_STREQ(pBinds->Get(TARGET.m_Key, TARGET.m_ModifierMask), "+hook");
 }
+
+TEST(BindRebindAllocation, FailurePreparingHistoryLeavesEverySlotUnchanged)
+{
+	auto pBinds = std::make_unique<CBindStorage>();
+	ASSERT_TRUE(Prepare(*pBinds));
+	const uint64_t Revision = pBinds->Revision();
+	const std::vector<CBindStorage::SChange> vChanges{
+		{OLD, "", COMMAND},
+		{TARGET, "+jump", "+hook"},
+	};
+	const auto Fail = [](size_t) -> void * { return nullptr; };
+	EXPECT_FALSE(pBinds->ApplyChanges(vChanges, true, Fail));
+	EXPECT_EQ(pBinds->Revision(), Revision);
+	EXPECT_STREQ(pBinds->Get(OLD.m_Key, OLD.m_ModifierMask), COMMAND);
+	EXPECT_STREQ(pBinds->Get(TARGET.m_Key, TARGET.m_ModifierMask), "+hook");
+	ASSERT_TRUE(pBinds->ApplyChanges(vChanges, true));
+	EXPECT_STREQ(pBinds->Get(OLD.m_Key, OLD.m_ModifierMask), "");
+	EXPECT_STREQ(pBinds->Get(TARGET.m_Key, TARGET.m_ModifierMask), "+jump");
+}

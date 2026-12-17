@@ -17,7 +17,8 @@ public:
 	{
 		m_pReader = pReader;
 		m_Result.reset();
-		m_ReaderSeenThisFrame = false;
+		// 点击「+」当帧就开始收键，新增行到下一次布局时才可见。
+		m_ReaderSeenThisFrame = true;
 	}
 
 	bool Owns(const CButtonContainer *pReader) const { return m_pReader == pReader; }
@@ -76,6 +77,8 @@ public:
 		bool m_Aborted;
 	};
 	CKeyReaderResult DoKeyReader(CButtonContainer *pReaderButton, CButtonContainer *pClearButton, const CUIRect *pRect, const CBindSlot &CurrentBind, bool Activate, float FontSize = -1.0f);
+	void StartKeyReader(const CButtonContainer *pReader) { m_Reader.Start(pReader); }
+	bool PendingFor(const CButtonContainer *pReader) const { return m_Reader.Owns(pReader) && m_Reader.HasPendingInput(); }
 	bool IsActive() const;
 	bool HasPendingKeyReader() const { return m_Reader.HasPendingInput(); }
 	bool AbortPendingKey();

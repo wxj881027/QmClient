@@ -827,6 +827,17 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：颜色 `ui_token::replay::{CARD_*, TRANSPORT_BAR, CONTROL_FILL, CONTROL_FILL_SUBTLE, DISPLAY_BASE, SEEK_TRACK, PLAYHEAD, MARKER_SHADOW, LIVE_*, POPUP_BACKDROP}`（`src/game/client/QmUi/UiTokens.h`）与强调色 `Ui()->QmControlTheme().m_Accent`；尺寸 `qm_demo_ui::{CARD_*, PLAYER_PANEL_HEIGHT, PLAYER_MARGIN, NAME_BAR_HEIGHT, NAME_LABEL_FONT_SIZE, SEEK_BAR_HEIGHT, SEEK_ROUNDING, PLAYHEAD_RADIUS, TIME_BAR_HEIGHT, BUTTON_BAR_HEIGHT, CONTROL_RADIUS, CONTROL_FONT_SIZE, LIVE_ICON_SIZE, CUT_BAR_GAP, CUT_BAR_HEIGHT, CUT_SECTION_HEIGHT, CONTROL_MARGIN, POPUP_RADIUS}`（`src/game/client/components/qmclient/demo_ui.h`）；绘制入口 `CMenus::RenderDemoCard` / `CMenus::RenderDemoPlayer`（`src/game/client/components/menus_demo.cpp`）；Esc/隐藏状态 `COnlineReplayUiState`（`src/game/client/components/qmclient/online_replay_player.h`）。
 - 禁止的反面写法：在 `menus_demo.cpp` 写 `ColorRGBA(...)` 字面量或第二份回放强调色（`DEMO_ACCENT`）；把控制卡高度、按钮上限、进度条圆角各写一份；查看模式仍显示切片/导出等 demo 专属入口；Esc 面板与点击外部关闭各维护一套状态。
 
+### 3.21a 控制页多键绑定行（Controls multi-key binding row）
+
+- 定义　每个动作使用一块暗色行背景和一个加号，逐行列出可单独更换、删除的按键。悬浮动作名显示预设命令，悬浮键位显示该键的完整命令。
+- 唯一实现　控制页与全局搜索共用 `CMenusSettingsControls::RenderSettingsBinds`。`qm_bind_overview::FindKnownAction` 负责归类。底栏由 `ResolveControlsFooterLayout` 排布，`qm_controls_history::CEdit` 将换键、增删和整次重置交给 `qm_ui_undo`。
+- 禁止的反面写法　为常用组合单独维护一套单键控件，换键时用预设覆盖附加表情或提示，或把一次覆盖拆成两个撤销步骤。
+
+| 入口 | 操作对象 | 加号的作用 |
+| --- | --- | --- |
+| 控制页多键绑定行 | 一个动作对应的多个按键 | 给同一动作另绑一个键 |
+| 按键绑定编辑器 | 一个键上的命令列表 | 为选中的键追加命令 |
+
 ### 3.22 按键绑定编辑器（Bind Studio）
 
 - 在同一张画布上查看键盘和鼠标绑定。锁定键位后，用一条蓝白直线从键帽连到绑定浮窗最近的直边。命令标签避开键帽和连线，标签宽度不改变连线端点。空间不足时只隐藏标签。

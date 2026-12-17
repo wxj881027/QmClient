@@ -9,6 +9,31 @@
 #include <cmath>
 #include <utility>
 
+TEST(SettingsContentMetrics, ControlsFooterCapsSearchWidthAndKeepsButtonsSeparate)
+{
+	const auto Metrics = ResolveSettingsContentMetrics(1000.0f);
+	const auto Wide = ResolveControlsFooterLayout({0, 0, 1000, Metrics.m_LineHeight}, Metrics);
+	const auto Wider = ResolveControlsFooterLayout({0, 0, 2000, Metrics.m_LineHeight}, Metrics);
+	EXPECT_FLOAT_EQ(Wide.m_Search.w, Wider.m_Search.w);
+	for(const float Width : {80.0f, 240.0f, 640.0f, 1200.0f})
+	{
+		const CUIRect Row{23.0f, 37.0f, Width, Metrics.m_LineHeight};
+		const auto Layout = ResolveControlsFooterLayout(Row, Metrics);
+		float Right = Row.x;
+		for(const CUIRect &Rect : {Layout.m_Search, Layout.m_Matches, Layout.m_Undo, Layout.m_Redo, Layout.m_Reset})
+		{
+			EXPECT_GE(Rect.x, Right);
+			EXPECT_GT(Rect.w, 0.0f);
+			EXPECT_GE(Rect.y, Row.y);
+			EXPECT_LE(Rect.y + Rect.h, Row.y + Row.h);
+			Right = Rect.x + Rect.w;
+		}
+		EXPECT_FLOAT_EQ(Right, Row.x + Width);
+		EXPECT_FLOAT_EQ(Layout.m_Undo.w, Layout.m_Redo.w);
+		EXPECT_FLOAT_EQ(Layout.m_Redo.w, Layout.m_Reset.w);
+	}
+}
+
 TEST(SettingsContentMetrics, ContentMetricsReserveControlWidthWithoutPageMagicNumbers)
 {
 	const SSettingsContentMetrics Narrow = ResolveSettingsContentMetrics(420.0f);
