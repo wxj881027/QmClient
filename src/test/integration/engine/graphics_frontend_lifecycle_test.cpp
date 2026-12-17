@@ -201,6 +201,46 @@ TEST_F(CGraphicsFrontendTest, ReinitializationPreservesFirstSubmittedFrame)
 	EXPECT_TRUE(HasSwap);
 }
 
+TEST_F(CGraphicsFrontendTest, DisabledTracyKeepsMapAndHudVerticesInOneBatch)
+{
+	g_Config.m_QmTracy = 0;
+	g_Config.m_QmTracyGpuZones = 1;
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const IGraphics::CQuadItem Left(10.0f, 20.0f, 5.0f, 5.0f);
+	const IGraphics::CQuadItem Right(30.0f, 20.0f, 5.0f, 5.0f);
+	Graphics.TextureClear();
+	Graphics.QuadsBegin();
+	Graphics.TracyGpuMarker("GpuZoneFgQuad", true);
+	Graphics.QuadsDrawTL(&Left, 1);
+	Graphics.TracyGpuMarker("GpuZoneFgQuad", false);
+	Graphics.TracyGpuMarker("GpuZoneHud", true);
+	Graphics.QuadsDrawTL(&Right, 1);
+	Graphics.TracyGpuMarker("GpuZoneHud", false);
+	Graphics.QuadsEnd();
+	m_pGraphics->Swap();
+
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	int RenderCommands = 0;
+	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand; pCommand = pCommand->m_pNext)
+	{
+		EXPECT_NE(pCommand->m_Cmd, CCommandBuffer::CMD_TRACY_GPU_MARKER);
+		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER)
+			continue;
+		++RenderCommands;
+		const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCommand);
+		ASSERT_EQ(pRender->m_PrimType, EPrimitiveType::QUADS);
+		ASSERT_EQ(pRender->m_PrimCount, 2u);
+		ASSERT_NE(pRender->m_pVertices, nullptr);
+		EXPECT_FLOAT_EQ(pRender->m_pVertices[0].m_Pos.x, 10.0f);
+		EXPECT_FLOAT_EQ(pRender->m_pVertices[4].m_Pos.x, 30.0f);
+	}
+	EXPECT_EQ(RenderCommands, 1);
+}
+
 TEST_F(CGraphicsFrontendTest, RenderTargetAllocationFailureLeavesNoCreateCommand)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);

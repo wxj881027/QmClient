@@ -10,6 +10,7 @@
 #include <engine/client/backend/vulkan/backend_vulkan.h>
 #include <engine/client/graphics_buffer_pair.h>
 #include <engine/client/plausible_sizes.h>
+#include <engine/client/qm_tracy.h>
 #include <engine/client/quad_container_render.h>
 #include <engine/client/rounded_rect_geometry.h>
 #include <engine/client/screenshot_path.h>
@@ -908,14 +909,19 @@ bool CGraphics_Threaded::BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA
 
 void CGraphics_Threaded::TracyGpuMarker(const char *pName, bool Begin)
 {
-	// 诊断区标记：先刷批保证标记落在前序绘制之后；pName 须为静态字面量。
-	if(g_Config.m_QmTracyGpuZones == 0)
+#if defined(QMCLIENT_TRACY_ENABLED)
+	// 只有采集时才需要在标记前刷批。图层等调用方也会直接走到这里。
+	if(!qm_tracy::Enabled() || g_Config.m_QmTracyGpuZones == 0)
 		return;
 	FlushVertices();
 	CCommandBuffer::SCommand_TracyGpuMarker Cmd;
 	Cmd.m_Begin = Begin;
 	Cmd.m_pName = pName;
 	AddCmd(Cmd);
+#else
+	(void)pName;
+	(void)Begin;
+#endif
 }
 
 void CGraphics_Threaded::EndRenderTarget()
