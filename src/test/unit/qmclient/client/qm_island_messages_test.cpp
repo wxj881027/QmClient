@@ -234,10 +234,11 @@ namespace
 		using EAccess = CQqNotifications::EAccess;
 		CQqAccessPoll Poll;
 		std::shared_ptr<IJob> pOld;
-		EXPECT_FALSE(Poll.Update(10, FREQUENCY, [] { return EAccess::ALLOWED; }, [&](const auto &pJob) {
+		const auto Submit = [&](const std::shared_ptr<IJob> &pJob) {
 			pOld = pJob;
 			return true;
-		}));
+		};
+		EXPECT_FALSE(Poll.Update(10, FREQUENCY, [] { return EAccess::ALLOWED; }, Submit));
 		ASSERT_NE(pOld, nullptr);
 		Poll.Reset();
 		EXPECT_EQ(pOld->State(), IJob::STATE_ABORTED);

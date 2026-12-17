@@ -69,6 +69,21 @@ TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
 	EXPECT_EQ(Tee.Get(), nullptr);
 }
 
+TEST(TeeRenderOverride, SameSlotDropsLastFramesEffectsWhenTheSkinSourceIsReused)
+{
+	CTeeRenderInfo Original = MakeInfo();
+	CQmTeeRenderOverride Tee(&Original);
+	Tee.SetFlags(TEE_EFFECT_FROZEN | TEE_NO_WEAPON);
+	Tee.Edit().m_QmSkinOutlineWidth = 2;
+
+	Original.m_ColorBody = ColorRGBA(0, 0, 1, 1);
+	Tee.SetSource(&Original);
+	EXPECT_EQ(Tee.Get(), &Original);
+	EXPECT_EQ(Tee.Get()->m_TeeRenderFlags, 0);
+	EXPECT_EQ(Tee.Get()->m_QmSkinOutlineWidth, 0);
+	EXPECT_EQ(Tee.Get()->m_ColorBody, ColorRGBA(0, 0, 1, 1));
+}
+
 TEST(TeeRenderOverride, SuccessiveEffectsShareOneCopyAndLeaveTheSourceUntouched)
 {
 	CTeeRenderInfo Original = MakeInfo();
