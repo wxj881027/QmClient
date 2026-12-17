@@ -1,6 +1,8 @@
 #ifndef GAME_EDITOR_QUICK_ACTION_H
 #define GAME_EDITOR_QUICK_ACTION_H
 
+#include <base/str.h>
+
 #include <game/localization.h>
 
 #include <functional>
@@ -54,6 +56,32 @@ public:
 	// color "enum" that represents the state of the quick actions button
 	// used as Checked argument for DoButton_Editor()
 	int Color() { return m_pfnColorCallback(); }
+
+	// 按码点依次匹配，避免把不同汉字的 UTF-8 字节拼成一个命中。
+	static bool MatchesLabel(const char *pText, const char *pQuery)
+	{
+		while(*pQuery)
+		{
+			const int Next = str_utf8_decode(&pQuery);
+			if(Next < 0)
+				return false;
+			const int Wanted = str_utf8_tolower_codepoint(Next);
+			for(;;)
+			{
+				if(!*pText)
+					return false;
+				const int Letter = str_utf8_decode(&pText);
+				if(Letter >= 0 && str_utf8_tolower_codepoint(Letter) == Wanted)
+					break;
+			}
+		}
+		return true;
+	}
+
+	bool Matches(const char *pQuery) const
+	{
+		return MatchesLabel(Label(), pQuery) || MatchesLabel(m_pLabel, pQuery) || str_utf8_find_nocase(Description(), pQuery);
+	}
 
 	const char *Label() const { return Localize(m_pLabel, "Editor"); }
 
