@@ -53,6 +53,9 @@ namespace
 	{
 		CCommandBuffer *m_pSubmitted = nullptr;
 		bool m_FailFrameAllocation = false;
+		bool m_SplitFrame = false;
+		bool m_FailFrameEndAllocation = false;
+		uint64_t m_FrameEndAttempts = 0;
 		std::optional<CPredictionAllocationFailure> m_AllocationFailure;
 		int m_Shutdowns = 0;
 		int m_RenderTargetCreates = 0;
@@ -93,6 +96,24 @@ namespace
 		bool HasRenderTargetDepth() override { return m_Probe.m_HasRenderTargetDepth; }
 		bool HasRender3D() override { return m_Probe.m_HasRender3D; }
 		int WindowActive() override { return 1; }
+
+		bool SupportsSplitFrame() const override
+		{
+			if(m_Probe.m_FailFrameEndAllocation)
+				m_Probe.m_AllocationFailure.emplace();
+			return m_Probe.m_SplitFrame;
+		}
+
+		bool IsIdle() const override { return m_Probe.m_pSubmitted == nullptr; }
+
+		bool TryQueueFrameEnd(CCommandBuffer *pWorld, CCommandBuffer *pEnd) override
+		{
+			// 模拟提交时前半帧恰好完成，改由普通 RunBuffer 消费剩余命令。
+			EXPECT_EQ(pWorld, m_Probe.m_pSubmitted);
+			EXPECT_NE(pWorld, pEnd);
+			++m_Probe.m_FrameEndAttempts;
+			return false;
+		}
 
 		void RunBuffer(CCommandBuffer *pBuffer) override
 		{
@@ -184,6 +205,117 @@ TEST_F(CGraphicsFrontendTest, ShutsDownAfterFrameBufferAllocationFailure)
 
 	m_Probe.m_FailFrameAllocation = false;
 	EXPECT_EQ(m_pGraphics->Init(), 0);
+}
+
+TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyOnce)
+{
+	m_Probe.m_SplitFrame = true;
+	g_Config.m_GfxAsyncRenderOld = 1;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	m_pGraphics->WaitForIdle();
+	m_pGraphics->SubmitWorldCommands();
+	EXPECT_EQ(m_Probe.m_pSubmitted, nullptr);
+
+	const IGraphics::CQuadItem World(80, 90, 17, 12), Hud(20, 40, 30, 10);
+	for(uint64_t Frame = 1; Frame <= 3; ++Frame)
+	{
+		m_pGraphics->QuadsBegin();
+		m_pGraphics->QuadsDrawTL(&World, 1);
+		m_pGraphics->SubmitWorldCommands();
+		EXPECT_EQ(m_Probe.m_pSubmitted, nullptr);
+		m_pGraphics->QuadsEnd();
+		g_Config.m_GfxAsyncRenderOld = 0;
+		m_pGraphics->SubmitWorldCommands();
+		EXPECT_EQ(m_Probe.m_pSubmitted, nullptr);
+		g_Config.m_GfxAsyncRenderOld = 1;
+		m_pGraphics->SubmitWorldCommands();
+		const auto *pWorld = m_Probe.m_pSubmitted;
+		ASSERT_NE(pWorld, nullptr);
+		m_pGraphics->QuadsBegin();
+		m_pGraphics->QuadsDrawTL(&Hud, 1);
+		m_pGraphics->QuadsEnd();
+		m_pGraphics->SubmitWorldCommands();
+		ASSERT_EQ(m_Probe.m_pSubmitted, pWorld);
+		ASSERT_NE(pWorld->Head(), nullptr);
+		ASSERT_EQ(pWorld->Head()->m_Cmd, CCommandBuffer::CMD_RENDER);
+		EXPECT_EQ(pWorld->Head()->m_pNext, nullptr);
+		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Render *>(pWorld->Head())->m_pVertices[0].m_Pos, vec2(80, 90));
+		m_pGraphics->Swap(Frame);
+		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+		ASSERT_NE(m_Probe.m_pSubmitted, pWorld);
+		const auto *pFirst = m_Probe.m_pSubmitted->Head();
+		ASSERT_NE(pFirst, nullptr);
+		ASSERT_EQ(pFirst->m_Cmd, CCommandBuffer::CMD_RENDER);
+		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Render *>(pFirst)->m_pVertices[0].m_Pos, vec2(20, 40));
+		const auto *pLast = pFirst->m_pNext;
+		ASSERT_NE(pLast, nullptr);
+		ASSERT_EQ(pLast->m_Cmd, CCommandBuffer::CMD_SWAP);
+		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Swap *>(pLast)->m_ClientFrame, Frame);
+		EXPECT_EQ(pLast->m_pNext, nullptr);
+		EXPECT_EQ(m_Probe.m_FrameEndAttempts, Frame);
+		m_pGraphics->WaitForIdle();
+	}
+}
+
+TEST_F(CGraphicsFrontendTest, SplitFrameWindowScreenshotWaitsForDrawingAndPresentsOnce)
+{
+	m_Probe.m_SplitFrame = true;
+	g_Config.m_GfxAsyncRenderOld = 1;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	m_pGraphics->WaitForIdle();
+	const IGraphics::CQuadItem Item(10, 20, 16, 18);
+	m_pGraphics->QuadsBegin();
+	m_pGraphics->QuadsDrawTL(&Item, 1);
+	m_pGraphics->QuadsEnd();
+	m_pGraphics->SubmitWorldCommands();
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	m_pGraphics->QuadsBegin();
+	m_pGraphics->QuadsDrawTL(&Item, 1);
+	m_pGraphics->QuadsEnd();
+	int Captures = 0;
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.TakeScreenshot("split", [&](CImageInfo &&Image, const char *pPath) {
+		EXPECT_NE(Image.m_pData, nullptr);
+		++Captures;
+	});
+	m_pGraphics->Swap(12);
+	EXPECT_EQ(Captures, 1);
+	EXPECT_EQ(m_Probe.m_FrameEndAttempts, 0u);
+	// 同步截图已交换窗口，最后提交不能再带一条交换命令。
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		EXPECT_NE(pCmd->m_Cmd, CCommandBuffer::CMD_SWAP);
+}
+
+TEST_F(CGraphicsFrontendTest, OptionalFrameEndAllocationFailurePreservesNormalSwap)
+{
+	m_Probe.m_SplitFrame = true;
+	m_Probe.m_FailFrameEndAllocation = true;
+	g_Config.m_GfxAsyncRenderOld = 1;
+	const int Result = m_pGraphics->Init();
+	ASSERT_TRUE(m_Probe.m_AllocationFailure);
+	const bool Triggered = m_Probe.m_AllocationFailure->Triggered();
+	m_Probe.m_AllocationFailure.reset();
+	ASSERT_TRUE(Triggered);
+	ASSERT_EQ(Result, 0);
+	m_pGraphics->Swap();
+	m_pGraphics->WaitForIdle();
+	const IGraphics::CQuadItem Item(20, 30, 10, 10);
+	m_pGraphics->QuadsBegin();
+	m_pGraphics->QuadsDrawTL(&Item, 1);
+	m_pGraphics->QuadsEnd();
+	m_pGraphics->SubmitWorldCommands();
+	EXPECT_EQ(m_Probe.m_pSubmitted, nullptr);
+	m_pGraphics->Swap();
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	const auto *pFirst = m_Probe.m_pSubmitted->Head();
+	ASSERT_NE(pFirst, nullptr);
+	EXPECT_EQ(pFirst->m_Cmd, CCommandBuffer::CMD_RENDER);
+	ASSERT_NE(pFirst->m_pNext, nullptr);
+	EXPECT_EQ(pFirst->m_pNext->m_Cmd, CCommandBuffer::CMD_SWAP);
+	EXPECT_EQ(m_Probe.m_FrameEndAttempts, 0u);
 }
 
 TEST_F(CGraphicsFrontendTest, ReinitializationPreservesFirstSubmittedFrame)

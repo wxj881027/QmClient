@@ -1946,9 +1946,28 @@ bool CGraphics_Threaded::IsImageFormatRgba(const char *pContextName, const CImag
 	return true;
 }
 
-void CGraphics_Threaded::KickCommandBuffer()
+void CGraphics_Threaded::SubmitWorldCommands()
 {
+	if(!m_pFrameEndBuffer || m_pCommandBuffer == m_pFrameEndBuffer.get() || !g_Config.m_GfxAsyncRenderOld ||
+		m_Drawing != EDrawing::NONE || m_NumVertices != 0 || m_In3DPass || m_VideoFrameActive || m_RenderTargetActive ||
+		m_OffscreenFrameTarget.IsValid() || m_pCommandBuffer->m_RenderCallCount == 0 || !m_pBackend->IsIdle())
+		return;
+#if defined(CONF_VIDEORECORDER)
+	if(IVideo::Current())
+		return;
+#endif
+
+	m_pFrameEndBuffer->Reset();
 	m_pBackend->RunBuffer(m_pCommandBuffer);
+	m_pCommandBuffer = m_pFrameEndBuffer.get();
+}
+
+void CGraphics_Threaded::KickCommandBuffer(bool FrameEnd)
+{
+	// 中途刷满、截图及同步读取仍由 RunBuffer 等候上一批。只有最后一次交换可以接续提交。
+	if(!FrameEnd || m_pCommandBuffer != m_pFrameEndBuffer.get() ||
+		!m_pBackend->TryQueueFrameEnd(m_apCommandBuffers[m_CurrentCommandBuffer], m_pCommandBuffer))
+		m_pBackend->RunBuffer(m_pCommandBuffer);
 
 	// 提交后立即切走在途缓冲，诊断字符串分配失败不能让后续命令继续改写它。
 	m_CurrentCommandBuffer ^= 1;
@@ -4682,6 +4701,18 @@ int CGraphics_Threaded::Init()
 		Shutdown();
 		return -1;
 	}
+	if(m_pBackend->SupportsSplitFrame())
+	{
+		try
+		{
+			m_pFrameEndBuffer = std::make_unique<CCommandBuffer>(CMD_BUFFER_CMD_BUFFER_SIZE, CMD_BUFFER_DATA_BUFFER_SIZE);
+		}
+		catch(const std::bad_alloc &)
+		{
+			// 分段只影响提交效率，内存不足时保留原有两块缓冲。
+			log_warn("graphics", "Could not allocate optional frame command buffer.");
+		}
+	}
 	m_CurrentCommandBuffer = 0;
 	m_pCommandBuffer = m_apCommandBuffers[m_CurrentCommandBuffer];
 
@@ -4731,6 +4762,7 @@ void CGraphics_Threaded::Shutdown()
 	// shutdown the backend
 	m_pBackend->Shutdown();
 	// 后端已结束所有借用；命令里的未接管信号必须先于请求存储完成清理。
+	m_pFrameEndBuffer.reset();
 	for(auto *pCommandBuffer : m_apCommandBuffers)
 		if(pCommandBuffer != nullptr)
 			pCommandBuffer->CompleteReadbacks();
@@ -5323,7 +5355,7 @@ void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 		AddCmd(Cmd);
 	}
 
-	KickCommandBuffer();
+	KickCommandBuffer(!Swapped);
 #if defined(CONF_PLATFORM_MACOS)
 	if(MacosDiagnostics)
 		SubmitMs = std::chrono::duration<double, std::milli>(time_get_nanoseconds() - SubmitStart).count();

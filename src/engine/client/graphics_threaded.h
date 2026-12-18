@@ -1287,6 +1287,8 @@ public:
 	virtual void WindowCreateNtf(uint32_t WindowId) = 0;
 
 	virtual void RunBuffer(CCommandBuffer *pBuffer) = 0;
+	virtual bool SupportsSplitFrame() const { return false; }
+	virtual bool TryQueueFrameEnd(CCommandBuffer *pWorld, CCommandBuffer *pEnd) { return false; }
 	virtual void RunBufferSingleThreadedUnsafe(CCommandBuffer *pBuffer) = 0;
 	virtual bool IsIdle() const = 0;
 	virtual void WaitForIdle() = 0;
@@ -1386,6 +1388,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_RenderTargetActive;
 
 	CCommandBuffer *m_apCommandBuffers[2];
+	// 分段时普通缓冲保留世界命令，独立缓冲在同一帧内接续名牌和 HUD。
+	std::unique_ptr<CCommandBuffer> m_pFrameEndBuffer;
 	CCommandBuffer *m_pCommandBuffer;
 	unsigned m_CurrentCommandBuffer;
 
@@ -1582,7 +1586,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		dbg_assert(m_pCommandBuffer->AddCommandUnsafe(Cmd), "graphics: failed to add command '%s' to command buffer", typeid(TName).name());
 	}
 
-	void KickCommandBuffer();
+	void KickCommandBuffer(bool FrameEnd = false);
 	void FlushPendingBufferObjectDeletes();
 	void FlushPendingMesh3DDeletes();
 
@@ -2053,6 +2057,7 @@ public:
 	bool GetCurrentVideoMode(CVideoMode &CurMode, int Index) override;
 
 	// synchronization
+	void SubmitWorldCommands() override;
 	void InsertSignal(CSemaphore *pSemaphore) override;
 	bool IsIdle() const override;
 	void WaitForIdle() override;

@@ -8946,6 +8946,8 @@ public:
 		m_CurRenderIndexPrimitiveCount = CCommandBuffer::MAX_VERTICES / 4;
 
 		m_CanAssert = true;
+		// 多线程录制时辅助命令缓冲要在同一批内统一排序，保留整帧提交。
+		pCommand->m_pCapabilities->m_SplitFrame = m_ThreadCount == 1;
 		*pCommand->m_pInitError = 0;
 
 		return true;

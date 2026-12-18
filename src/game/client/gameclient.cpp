@@ -2662,6 +2662,8 @@ void CGameClient::OnRender()
 				pGpuZone = "GpuZoneOther";
 			Graphics()->TracyGpuMarker(pGpuZone, true);
 		}
+		if(pComponent == &m_NamePlates && !TraceGpuZones && !m_Menus.IsActive() && Client()->State() == IClient::STATE_ONLINE)
+			Graphics()->SubmitWorldCommands();
 		if(pComponent == &m_Hud)
 			ReachBackgroundBoundary();
 		if(pComponent == &m_Menus)

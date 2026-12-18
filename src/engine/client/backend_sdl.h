@@ -85,6 +85,7 @@ public:
 	CGraphicsBackend_Threaded(TTranslateFunc &&TranslateFunc);
 
 	void RunBuffer(CCommandBuffer *pBuffer) override;
+	bool TryQueueFrameEnd(CCommandBuffer *pWorld, CCommandBuffer *pEnd) override;
 	void RunBufferSingleThreadedUnsafe(CCommandBuffer *pBuffer) override;
 	bool IsIdle() const override;
 	void WaitForIdle() override;
@@ -140,6 +141,7 @@ private:
 	std::mutex m_BufferSwapMutex;
 	std::condition_variable m_BufferSwapCond;
 	CCommandBuffer *m_pBuffer;
+	CCommandBuffer *m_pFrameEnd = nullptr;
 	bool m_Started = false;
 	std::atomic_bool m_BufferInProcess;
 	void *m_pThread = nullptr;
@@ -200,6 +202,7 @@ struct SBackendCapabilities
 	// 只能整体空闲定序）。视频离屏导出据此选择阻塞结算或逐帧等待。
 	bool m_ReadbackCompletionSignal = false;
 	bool m_RenderTargetExternalPassRequiresSingleSample = false;
+	bool m_SplitFrame = false;
 	const char *m_pRenderTargetSupportReason = "not_initialized";
 
 	// use quads as much as possible, even if the user config says otherwise
@@ -241,6 +244,7 @@ struct SBackendCapabilities
 		m_RenderTargetMaxSamples = 1;
 		m_ReadbackCompletionSignal = false;
 		m_RenderTargetExternalPassRequiresSingleSample = false;
+		m_SplitFrame = false;
 		m_pRenderTargetSupportReason = "not_initialized";
 		m_TrianglesAsQuads = false;
 		m_ContextMajor = 0;
@@ -425,6 +429,7 @@ public:
 	bool HasRender3D() override { return m_Capabilities.m_Render3D.load(std::memory_order_acquire); }
 	bool HasRenderTargetDepth() override { return m_Capabilities.m_RenderTargetDepth; }
 	bool UseTrianglesAsQuad() override { return m_Capabilities.m_TrianglesAsQuads; }
+	bool SupportsSplitFrame() const override { return m_Capabilities.m_SplitFrame; }
 	bool HasTileBuffering() override { return m_Capabilities.m_TileBuffering; }
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
