@@ -8,6 +8,7 @@
 #include <vulkan/vulkan_core.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -190,6 +191,52 @@ bool CompleteQmVulkanRenderTargetReadback(CImageInfo &Image, const uint8_t *pSou
 			return true; }, std::forward<TAllocate>(Allocate), screenshot_image::EAlphaMode::PRESERVE);
 	// GPU 已完成。CPU 像素分配失败时留空，由读回队列报告本次请求失败。
 	return true;
+}
+
+struct SQmVulkanCaptureBlits
+{
+	std::array<VkImageBlit, SBackdropRegions::MAX_REGIONS> m_aBlits{};
+	uint32_t m_Count = 1;
+};
+
+inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D Target, const SBackdropRegions &Regions)
+{
+	const int32_t Width = (int32_t)Target.width;
+	const int32_t Height = (int32_t)Target.height;
+	VkImageBlit Full{};
+	Full.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+	Full.dstSubresource = Full.srcSubresource;
+	Full.srcOffsets[1] = {(int32_t)Source.width, (int32_t)Source.height, 1};
+	Full.dstOffsets[0] = {0, Height, 0};
+	Full.dstOffsets[1] = {Width, 0, 1};
+
+	SQmVulkanCaptureBlits Result;
+	Result.m_aBlits[0] = Full;
+	// 只在整倍数缩小时切分，保持与整图完全相同的采样中心和纵向翻转。
+	if(Regions.m_Count == 0 || Source.width != 2 * Target.width || Source.height != 2 * Target.height)
+		return Result;
+	for(int i = 0; i < Regions.m_Count; ++i)
+	{
+		const auto Rect = Regions.m_aRects[i].Scissor(Width, Height);
+		for(int j = 0; j < i; ++j)
+		{
+			// 双线性边缘可能让原本分离的区域相交，不能向重叠的目标区域写入。
+			const auto Other = Regions.m_aRects[j].Scissor(Width, Height);
+			if(Rect.m_X0 < Other.m_X1 && Rect.m_X1 > Other.m_X0 && Rect.m_Y0 < Other.m_Y1 && Rect.m_Y1 > Other.m_Y0)
+			{
+				Result.m_aBlits[0] = Full;
+				return Result;
+			}
+		}
+		auto &Blit = Result.m_aBlits[i];
+		Blit = Full;
+		Blit.srcOffsets[0] = {2 * Rect.m_X0, 2 * (Height - Rect.m_Y1), 0};
+		Blit.srcOffsets[1] = {2 * Rect.m_X1, 2 * (Height - Rect.m_Y0), 1};
+		Blit.dstOffsets[0] = {Rect.m_X0, Rect.m_Y1, 0};
+		Blit.dstOffsets[1] = {Rect.m_X1, Rect.m_Y0, 1};
+	}
+	Result.m_Count = (uint32_t)Regions.m_Count;
+	return Result;
 }
 
 inline VkImageMemoryBarrier QmVulkanResolvedSwapCaptureBarrier(VkImage SwapImage)

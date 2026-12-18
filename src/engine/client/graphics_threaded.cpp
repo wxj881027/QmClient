@@ -1261,6 +1261,9 @@ bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, co
 		Command.m_Mode = Params.m_Mode;
 		Command.m_Pass = Pass;
 		Command.m_Upsample = Upsample;
+		// 提交前句柄可能已被回收复用，裁剪必须使用录制时的尺寸。
+		Command.m_SourceSize = m_RenderTargets.Size(PassSource.Id());
+		Command.m_DestinationSize = m_RenderTargets.Size(PassDestination.Id());
 		Command.m_aWeights = aWeights;
 		AddCmd(Command);
 		EndRenderTarget();
@@ -5281,7 +5284,7 @@ void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
 
 void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 {
-	m_pCommandBuffer->DiscardUnusedBackdrop();
+	m_pCommandBuffer->DiscardUnusedBackdrop(m_pBackend->GetBackendType() == BACKEND_TYPE_VULKAN);
 	if(m_In3DPass)
 		End3D();
 	// 回放菜单可以在渲染中停录。交换窗口前结束被放弃的离屏帧。

@@ -146,6 +146,103 @@ TEST_F(CGraphicsCommandBatchTest, MergeNeedsNoAdditionalCommandStorage)
 	EXPECT_EQ(m_Buffer.m_CommandCount, 1u);
 }
 
+namespace
+{
+	class CBackdropPyramidTest : public CGraphicsCommandBatchTest
+	{
+	protected:
+		const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *m_pCapture = nullptr;
+		std::array<CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *, 6> m_apPasses{};
+
+		void SetUp() override
+		{
+			m_Buffer.BeginBackdropCommands();
+			CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer Capture;
+			Capture.m_TargetId = 0;
+			ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Capture));
+			m_pCapture = static_cast<const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *>(m_Buffer.Head());
+			const ivec2 aSizes[] = {{961, 541}, {481, 271}, {241, 136}, {121, 68}, {1921, 1081}};
+			const int aPath[] = {0, 1, 2, 3, 2, 1, 4};
+			auto *pPrevious = m_Buffer.Head();
+			for(int i = 0; i < 6; ++i)
+			{
+				CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+				Begin.m_TargetId = aPath[i + 1];
+				CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass Pass;
+				Pass.m_Mode = IGraphics::EBlurMode::NOISE;
+				Pass.m_Pass = i < 3 ? 0 : (i == 5 ? 2 : 1);
+				Pass.m_Upsample = i >= 3;
+				Pass.m_SourceTargetId = aPath[i];
+				Pass.m_SourceSize = aSizes[aPath[i]];
+				Pass.m_DestinationSize = aSizes[aPath[i + 1]];
+				ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Begin));
+				ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Pass));
+				ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_End{}));
+				m_apPasses[i] = static_cast<CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *>(pPrevious->m_pNext->m_pNext);
+				pPrevious = m_apPasses[i]->m_pNext;
+			}
+			m_Buffer.EndBackdropCommands();
+			m_Buffer.UseBackdropRegion({0.0f, 0.0f, 0.1f, 0.1f});
+			m_Buffer.UseBackdropRegion({0.9f, 0.9f, 1.0f, 1.0f});
+		}
+	};
+}
+
+TEST_F(CBackdropPyramidTest, KeepsBothCornersAndExpandsSamplesBackToCaptureAtOddSizes)
+{
+	m_Buffer.DiscardUnusedBackdrop(true);
+	ASSERT_EQ(m_Buffer.m_CommandCount, 19u);
+	ASSERT_EQ(m_pCapture->m_Regions.m_Count, 2);
+	const auto Near = m_pCapture->m_Regions.m_aRects[0].Scissor(961, 541);
+	EXPECT_EQ(Near.m_X0, 0);
+	EXPECT_EQ(Near.m_Y0, 0);
+	EXPECT_GT(Near.m_X1, 100);
+	EXPECT_LT(Near.m_X1, 480);
+	for(const auto *pPass : m_apPasses)
+	{
+		ASSERT_EQ(pPass->m_Regions.m_Count, 2);
+		const auto &Far = pPass->m_Regions.m_aRects[1];
+		EXPECT_LE(Far.m_U0, 0.9f);
+		EXPECT_GT(Far.m_U0, 0.5f);
+		EXPECT_EQ(Far.m_U1, 1.0f);
+		EXPECT_EQ(Far.m_V1, 1.0f);
+	}
+	EXPECT_EQ(m_apPasses.back()->m_Regions.m_aRects[0].m_U1, 0.1f);
+}
+
+TEST_F(CBackdropPyramidTest, DisconnectedSourceLeavesAllInputsUnclipped)
+{
+	m_apPasses[3]->m_SourceTargetId = 8;
+	m_Buffer.DiscardUnusedBackdrop(true);
+	EXPECT_EQ(m_pCapture->m_Regions.m_Count, 0);
+	for(int i = 0; i < 5; ++i)
+		EXPECT_EQ(m_apPasses[i]->m_Regions.m_Count, 0);
+	EXPECT_EQ(m_apPasses.back()->m_Regions.m_Count, 2);
+}
+
+TEST_F(CBackdropPyramidTest, WholeTextureConsumerOverridesEveryPanel)
+{
+	m_Buffer.UseBackdropCommands();
+	m_Buffer.DiscardUnusedBackdrop(true);
+	EXPECT_EQ(m_pCapture->m_Regions.m_Count, 0);
+	for(const auto *pPass : m_apPasses)
+		EXPECT_EQ(pPass->m_Regions.m_Count, 0);
+}
+
+TEST(BackdropRegions, UpsampleCoversNoiseAndBothBilinearNeighbors)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.25f, 0.25f, 0.5f, 0.5f}));
+	const auto Source = Regions.DualKawaseSource({128, 64}, {256, 128}, true);
+	ASSERT_EQ(Source.m_Count, 1);
+	const auto Rect = Source.m_aRects[0].Scissor(128, 64);
+	EXPECT_LE(Rect.m_X0, 29);
+	EXPECT_LE(Rect.m_Y0, 13);
+	EXPECT_GE(Rect.m_X1, 67);
+	EXPECT_GE(Rect.m_Y1, 35);
+	EXPECT_EQ(Regions.DualKawaseSource({0, 64}, {256, 128}, true).m_Count, 0);
+}
+
 TEST_F(CGraphicsCommandBatchTest, OnlyFinalBlurPassUsesCurrentFrameSamples)
 {
 	m_Buffer.BeginBackdropCommands();

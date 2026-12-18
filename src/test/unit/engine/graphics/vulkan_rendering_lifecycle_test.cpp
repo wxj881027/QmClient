@@ -36,6 +36,53 @@ TEST(VulkanRenderingPipelines, SwapPassDependencyCoversLoadAfterAttachmentAndTra
 	EXPECT_NE(Dependency.dstAccessMask & VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0u);
 }
 
+TEST(VulkanRenderingPipelines, PartialCaptureMirrorsYWithoutMovingTheSampleGrid)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.0f, 0.0f, 0.25f, 0.25f}));
+	ASSERT_TRUE(Regions.Add({0.5f, 0.75f, 1.0f, 1.0f}));
+	const auto Copy = QmVulkanCaptureBlits({1920, 1080}, {960, 540}, Regions);
+	ASSERT_EQ(Copy.m_Count, 2u);
+	const auto &First = Copy.m_aBlits[0];
+	EXPECT_EQ(First.srcOffsets[0].x, 0);
+	EXPECT_EQ(First.srcOffsets[0].y, 808);
+	EXPECT_EQ(First.srcOffsets[1].x, 482);
+	EXPECT_EQ(First.srcOffsets[1].y, 1080);
+	EXPECT_EQ(First.dstOffsets[0].y, 136);
+	EXPECT_EQ(First.dstOffsets[1].y, 0);
+	const auto &Second = Copy.m_aBlits[1];
+	EXPECT_EQ(Second.srcOffsets[0].x, 958);
+	EXPECT_EQ(Second.srcOffsets[0].y, 0);
+	EXPECT_EQ(Second.srcOffsets[1].y, 272);
+	EXPECT_EQ(Second.dstOffsets[0].x, 479);
+	EXPECT_EQ(Second.dstOffsets[0].y, 540);
+	EXPECT_EQ(Second.dstOffsets[1].x, 960);
+	EXPECT_EQ(Second.dstOffsets[1].y, 404);
+	EXPECT_EQ(Second.srcSubresource.layerCount, 1u);
+	EXPECT_EQ(Second.dstSubresource.aspectMask, (VkImageAspectFlags)VK_IMAGE_ASPECT_COLOR_BIT);
+}
+
+TEST(VulkanRenderingPipelines, PaddedOverlapAndFractionalScaleKeepSingleFullCapture)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.1f, 0.1f, 0.2f, 0.2f}));
+	ASSERT_TRUE(Regions.Add({0.2005f, 0.15f, 0.3f, 0.25f}));
+	ASSERT_EQ(Regions.m_Count, 2);
+	const auto Overlap = QmVulkanCaptureBlits({1920, 1080}, {960, 540}, Regions);
+	ASSERT_EQ(Overlap.m_Count, 1u);
+	EXPECT_EQ(Overlap.m_aBlits[0].srcOffsets[0].x, 0);
+	EXPECT_EQ(Overlap.m_aBlits[0].dstOffsets[0].y, 540);
+	EXPECT_EQ(Overlap.m_aBlits[0].dstOffsets[1].x, 960);
+	SBackdropRegions Panel;
+	ASSERT_TRUE(Panel.Add({0.2f, 0.3f, 0.4f, 0.5f}));
+	const auto Odd = QmVulkanCaptureBlits({1921, 1081}, {961, 541}, Panel);
+	ASSERT_EQ(Odd.m_Count, 1u);
+	EXPECT_EQ(Odd.m_aBlits[0].srcOffsets[1].x, 1921);
+	EXPECT_EQ(Odd.m_aBlits[0].srcOffsets[1].y, 1081);
+	EXPECT_EQ(Odd.m_aBlits[0].dstOffsets[0].y, 541);
+	EXPECT_EQ(Odd.m_aBlits[0].dstOffsets[1].x, 961);
+}
+
 TEST(VulkanRenderingPipelines, CaptureWaitsForResolvedColorWritesBeforeTransferRead)
 {
 	const VkImage Image = Handle<VkImage>(9);

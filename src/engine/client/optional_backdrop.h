@@ -1,6 +1,8 @@
 #ifndef ENGINE_CLIENT_OPTIONAL_BACKDROP_H
 #define ENGINE_CLIENT_OPTIONAL_BACKDROP_H
 
+#include <base/vmath.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -40,7 +42,8 @@ struct SBackdropRegion
 
 struct SBackdropRegions
 {
-	std::array<SBackdropRegion, 3> m_aRects{};
+	static constexpr int MAX_REGIONS = 3;
+	std::array<SBackdropRegion, MAX_REGIONS> m_aRects{};
 	int m_Count = 0;
 
 	bool Add(SBackdropRegion Rect)
@@ -63,6 +66,26 @@ struct SBackdropRegions
 			return false;
 		m_aRects[m_Count++] = Rect;
 		return true;
+	}
+
+	SBackdropRegions DualKawaseSource(ivec2 Source, ivec2 Destination, bool Upsample) const
+	{
+		if(Source.x <= 0 || Source.y <= 0 || Destination.x <= 0 || Destination.y <= 0)
+			return {};
+		// 从实际绘制的像素反推上一层的取样范围。下采样偏移半个纹素，上采样
+		// 最远一个纹素，噪点模式再抖动至多 0.35。各层 Scissor 另留双线性边缘。
+		const float Radius = Upsample ? 1.5f : 0.5f;
+		const float PadX = Radius / Source.x;
+		const float PadY = Radius / Source.y;
+		SBackdropRegions Required;
+		for(int i = 0; i < m_Count; ++i)
+		{
+			const auto Rect = m_aRects[i].Scissor(Destination.x, Destination.y);
+			if(!Required.Add({std::max(0.0f, (float)Rect.m_X0 / Destination.x - PadX), std::max(0.0f, (float)Rect.m_Y0 / Destination.y - PadY),
+				   std::min(1.0f, (float)Rect.m_X1 / Destination.x + PadX), std::min(1.0f, (float)Rect.m_Y1 / Destination.y + PadY)}))
+				return {};
+		}
+		return Required;
 	}
 };
 
