@@ -170,7 +170,7 @@ inline std::vector<SSettingsMenuTextPlanCollectionUnit> QmSettingsTextPlanUnits(
 	return Units;
 }
 
-inline uint64_t QmSettingsTextPlanLayoutSignature(int ScreenWidth, int ScreenHeight, int UiScale, int HiDpiScaleMilli)
+inline uint64_t QmSettingsTextPlanLayoutSignature(int ScreenWidth, int ScreenHeight, int UiScale, int HiDpiScaleMilli, int TextHiDpiBucket)
 {
 	uint64_t Signature = 1469598103934665603ULL;
 	const auto Mix = [&Signature](uint64_t Value) {
@@ -181,6 +181,8 @@ inline uint64_t QmSettingsTextPlanLayoutSignature(int ScreenWidth, int ScreenHei
 	Mix(static_cast<uint32_t>(ScreenHeight));
 	Mix(static_cast<uint32_t>(UiScale));
 	Mix(static_cast<uint32_t>(HiDpiScaleMilli));
+	// 毫分位相同的两个缩放值仍可能落到不同的文本缓存桶。
+	Mix(static_cast<uint32_t>(TextHiDpiBucket));
 	return Signature;
 }
 

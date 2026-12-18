@@ -8851,6 +8851,17 @@ int CMenus::CountMissingSettingsMenuTextPoolItems()
 {
 	if(m_SettingsMenuTextPlanCollectionDirty || !m_SettingsMenuTextPlanCollectionComplete)
 		return -1;
+	const auto Ready = [&](std::string_view Key) {
+		const auto It = m_MenuTextPool.find(Key);
+		return It != m_MenuTextPool.end() && It->second.m_Generation == m_MenuTextPoolGeneration &&
+		       It->second.m_Element.Rect(0)->m_UITextContainer.Valid();
+	};
+	// 收集时已生成完整的去重键。全部有效就不必每秒格式化整份计划。
+	// 存在缺口时仍按原始条目计数，保留重复键的缺失次数。
+	if(!m_SettingsMenuTextPlanMetadataDirty && m_SettingsMenuTextPlanCollectionGeneration == m_MenuTextPoolGeneration &&
+		m_SettingsMenuTextPlanLayoutSignature != 0 && m_SettingsMenuTextPlanLayoutSignature == SettingsMenuTextPlanLayoutSignature() &&
+		std::all_of(m_SettingsMenuTextPlannedKeys.begin(), m_SettingsMenuTextPlannedKeys.end(), Ready))
+		return 0;
 	int Missing = 0;
 	for(const SMenuTextPlanItem &Item : m_vSettingsMenuTextPrebuildPlan)
 	{
@@ -8859,9 +8870,7 @@ int CMenus::CountMissingSettingsMenuTextPoolItems()
 		const SMenuTextStyleKey StyleKey = SettingsMenuTextPlanStyleKey(Item);
 		char aKey[MENU_TEXT_CACHE_KEY_SIZE];
 		FormatMenuTextCacheKey(aKey, sizeof(aKey), Item.m_Scope, Item.m_Page, Item.m_Tab, Item.m_Subtab, Item.m_TextId.c_str(), StyleKey);
-		const auto It = m_MenuTextPool.find(std::string_view(aKey));
-		if(It == m_MenuTextPool.end() || It->second.m_Generation != m_MenuTextPoolGeneration ||
-			!It->second.m_Element.Rect(0)->m_UITextContainer.Valid())
+		if(!Ready(aKey))
 			++Missing;
 	}
 	return Missing;
@@ -8954,12 +8963,13 @@ uint64_t CMenus::SettingsMenuTextPlanLayoutSignature() const
 {
 	if(Ui()->Screen() == nullptr)
 		return 0;
-	const int HiDpiScaleMilli = Graphics() != nullptr ? round_to_int(Graphics()->ScreenHiDPIScale() * 1000.0f) : 1000;
+	const float HiDpiScale = Graphics() != nullptr ? Graphics()->ScreenHiDPIScale() : 1.0f;
 	return QmSettingsTextPlanLayoutSignature(
 		round_to_int(Ui()->Screen()->w),
 		round_to_int(Ui()->Screen()->h),
 		g_Config.m_QmUiScale,
-		HiDpiScaleMilli);
+		round_to_int(HiDpiScale * 1000.0f),
+		UiTextHiDpiBucket(HiDpiScale));
 }
 
 bool CMenus::SettingsMenuTextPrebuildReady(const char *pOperationOverride)

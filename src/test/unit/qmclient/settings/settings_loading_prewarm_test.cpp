@@ -255,12 +255,13 @@ TEST(SettingsLoadingPrewarm, VisibleTeeCombinationIsNotCollectedTwice)
 
 TEST(SettingsLoadingPrewarm, LayoutSignatureChangesWithScreenScaleAndDpi)
 {
-	const uint64_t Baseline = QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1000);
-	EXPECT_EQ(QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1000), Baseline);
-	EXPECT_NE(QmSettingsTextPlanLayoutSignature(1920, 2160, 100, 1000), Baseline);
-	EXPECT_NE(QmSettingsTextPlanLayoutSignature(3840, 1080, 100, 1000), Baseline);
-	EXPECT_NE(QmSettingsTextPlanLayoutSignature(3840, 2160, 125, 1000), Baseline);
-	EXPECT_NE(QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1500), Baseline);
+	const uint64_t Baseline = QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1000, 100);
+	EXPECT_EQ(QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1000, 100), Baseline);
+	EXPECT_NE(QmSettingsTextPlanLayoutSignature(1920, 2160, 100, 1000, 100), Baseline);
+	EXPECT_NE(QmSettingsTextPlanLayoutSignature(3840, 1080, 100, 1000, 100), Baseline);
+	EXPECT_NE(QmSettingsTextPlanLayoutSignature(3840, 2160, 125, 1000, 100), Baseline);
+	EXPECT_NE(QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1500, 150), Baseline);
+	EXPECT_NE(QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1005, 100), QmSettingsTextPlanLayoutSignature(3840, 2160, 100, 1005, 101));
 }
 
 TEST(SettingsLoadingPrewarm, AppendedIngameEscUnitDoesNotOverrideSettingsVisibleContext)
