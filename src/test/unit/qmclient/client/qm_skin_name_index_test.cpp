@@ -81,6 +81,43 @@ TEST(QmSkinNameIndex, KeysMatchUtf8FoldingAcrossAsciiAndBufferBoundaries)
 	EXPECT_FALSE(Equal("a", "b"));
 }
 
+TEST(QmSkinNameIndex, ManagedNameRechecksPrefixAndCallerStorage)
+{
+	CManagedSkinNames Names;
+	char aName[MAX_SKIN_LENGTH] = "ÄSkin";
+	const auto &First = Names.Prepare(aName, "kitty");
+	EXPECT_EQ(First.m_PrefixedName, "kitty_ÄSkin");
+	EXPECT_EQ(First.m_Key, CSkinNameIndex::Key("äskin"));
+	str_copy(aName, "default");
+	EXPECT_EQ(Names.Prepare(aName, "kitty").m_PrefixedName, "kitty_default");
+	EXPECT_EQ(Names.Prepare(aName, "santa").m_PrefixedName, "santa_default");
+	EXPECT_TRUE(Names.Prepare(aName, "").m_PrefixedName.empty());
+}
+
+TEST(QmSkinNameIndex, ManagedKeysFollowCatalogReplacementsAndHashCollisions)
+{
+	CManagedSkinNames Names;
+	CSkinNameIndex Catalog;
+	ASSERT_TRUE(Catalog.Add("Skin"));
+	const auto &Entry = Names.Prepare("skin", "test");
+	EXPECT_STREQ(Catalog.FindByKey(Entry.m_Key), "Skin");
+	Catalog.Clear();
+	EXPECT_EQ(Catalog.FindByKey(Entry.m_Key), nullptr);
+	ASSERT_TRUE(Catalog.Add("SKIN"));
+	EXPECT_STREQ(Catalog.FindByKey(Entry.m_Key), "SKIN");
+
+	for(int Pass = 0; Pass < 2; ++Pass)
+	{
+		for(int i = 0; i < 600; ++i)
+		{
+			const std::string Name = "PlayerSkin_" + std::to_string(i);
+			const auto &Current = Names.Prepare(Name.c_str(), "event");
+			EXPECT_EQ(Current.m_PrefixedName, "event_" + Name);
+			EXPECT_EQ(Current.m_Key, CSkinNameIndex::Key(Name.c_str()));
+		}
+	}
+}
+
 TEST(QmSkinNameIndex, ReusedNameBufferStillChecksFilenameAndLength)
 {
 	char aName[MAX_SKIN_LENGTH + 1];

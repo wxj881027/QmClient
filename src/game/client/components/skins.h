@@ -1177,7 +1177,9 @@ private:
 	void FinishSkinPreviewUpload(CSkinContainer *pSkinContainer);
 	void DiscardSkinPreviewUpload(CSkinContainer *pSkinContainer);
 	void LoadSkinDirect(const char *pName);
+	const CSkinContainer *FindPrefixedContainer(const std::string &Name, bool RequestLoad);
 	const CSkinContainer *FindContainerImpl(const char *pName, bool RequestLoad = true);
+	const CSkinContainer *FindValidatedContainer(const char *pName, const std::string &Key, bool RequestLoad);
 	static int SkinScan(const char *pName, int IsDir, int StorageType, void *pUser);
 
 	void UpdateUnloadSkins(CSkinLoadingStats &Stats);
@@ -1268,6 +1270,7 @@ private:
 
 	std::unordered_map<std::string, std::unique_ptr<CSkinContainer>, SSkinNameHash, SSkinNameEqual> m_Skins;
 	CSkinNameIndex m_SkinNameIndex;
+	CManagedSkinNames m_ManagedSkinNames;
 	CSkinSourceRegistry m_SkinSources;
 	std::unordered_map<std::string, std::pair<std::string, time_t>, SSkinNameHash, SSkinNameEqual> m_VerifiedSkinCacheUrls;
 	std::unordered_set<std::string> m_SkinNotFoundKeys;

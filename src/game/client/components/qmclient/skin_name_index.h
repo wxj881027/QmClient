@@ -3,9 +3,11 @@
 
 #include <base/str.h>
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 inline bool SkinNameHasUpperCase(const char *pName)
 {
@@ -84,7 +86,12 @@ public:
 	{
 		if(pName == nullptr)
 			return nullptr;
-		const auto Entry = m_Entries.find(Key(pName));
+		return FindByKey(Key(pName));
+	}
+
+	const char *FindByKey(const std::string &NameKey) const
+	{
+		const auto Entry = m_Entries.find(NameKey);
 		return Entry == m_Entries.end() ? nullptr : Entry->second.m_Name.c_str();
 	}
 
@@ -101,6 +108,35 @@ private:
 	};
 
 	std::unordered_map<std::string, SEntry> m_Entries;
+};
+
+// 受管理的外观会周期性请求相同皮肤。只缓存名称派生结果，不持有目录或容器指针。
+class CManagedSkinNames
+{
+public:
+	struct SEntry
+	{
+		std::string m_Name;
+		std::string m_Prefix;
+		std::string m_PrefixedName;
+		std::string m_Key;
+	};
+
+	const SEntry &Prepare(const char *pName, const char *pPrefix)
+	{
+		auto &Entry = m_aEntries[str_quickhash(pName) % m_aEntries.size()];
+		if(Entry.m_Name != pName || Entry.m_Prefix != pPrefix)
+		{
+			SEntry Next{pName, pPrefix, {}, CSkinNameIndex::Key(pName)};
+			if(pPrefix[0] != '\0')
+				Next.m_PrefixedName = Next.m_Prefix + "_" + Next.m_Name;
+			Entry = std::move(Next);
+		}
+		return Entry;
+	}
+
+private:
+	std::array<SEntry, 256> m_aEntries;
 };
 
 struct SSkinNameHash
