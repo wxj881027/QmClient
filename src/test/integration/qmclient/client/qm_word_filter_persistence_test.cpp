@@ -1,6 +1,7 @@
 #include <base/str.h>
 
 #include <engine/console.h>
+#include <engine/external/regex.h>
 #include <engine/shared/config.h>
 
 #include <game/client/components/qmclient/word_filter_list.h>
@@ -63,4 +64,17 @@ TEST(QmWordFilterPersistence, PreservesQuotesBackslashesAndNewlines)
 	RoundTrip("a\\d+,a\"b,;quit\n下一行\r\n最后一行");
 	RoundTrip("small\\list,\"quoted\",;quit");
 	RoundTrip("");
+}
+
+TEST(QmWordFilterPersistence, TelegramRuleSurvivesConfigEscapingAndMatchesOnlyThePrefix)
+{
+	const auto Rule = QmWordFilterList::ChatAppendChunk(2, "t.me/channel", "", 128, {}, QmWordFilterList::EWordFilterMode::BOTH);
+	ASSERT_FALSE(Rule.empty());
+	RoundTrip(Rule);
+	Regex Pattern(Rule);
+	ASSERT_TRUE(Pattern.error().empty());
+	EXPECT_TRUE(Pattern.test("t.me/channel"));
+	EXPECT_EQ(Pattern.replace("T.   mE/another", true, [](const std::string &, int, int) { return "*"; }), "*another");
+	EXPECT_FALSE(Pattern.test("txme/channel"));
+	EXPECT_FALSE(Pattern.test("t.meet/channel"));
 }

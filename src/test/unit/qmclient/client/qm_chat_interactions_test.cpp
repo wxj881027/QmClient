@@ -115,26 +115,11 @@ TEST(QmChatInteractions, ClickDragThreshold)
 	EXPECT_FALSE(CChat::IsCopyClickDrag(vec2(10.0f, 10.0f), vec2(30.0f, 10.0f)));
 }
 
-TEST(QmChatInteractions, AppendsBlockWordsWithSeparator)
+TEST(QmChatBlockWords, IgnoresServerAndClientLinesEvenWhenTheNameLooksLikeSpam)
 {
-	char aList[32] = "";
-
-	EXPECT_TRUE(CChat::AppendBlockWordToList(aList, sizeof(aList), "spam"));
-	EXPECT_STREQ(aList, "spam");
-
-	EXPECT_TRUE(CChat::AppendBlockWordToList(aList, sizeof(aList), "eggs"));
-	EXPECT_STREQ(aList, "spam;eggs");
-}
-
-TEST(QmChatInteractions, DoesNotAppendEmptyOrFullBlockWords)
-{
-	char aList[8] = "filled";
-
-	EXPECT_FALSE(CChat::AppendBlockWordToList(aList, sizeof(aList), ""));
-	EXPECT_STREQ(aList, "filled");
-
-	EXPECT_FALSE(CChat::AppendBlockWordToList(aList, sizeof(aList), "x"));
-	EXPECT_STREQ(aList, "filled");
+	for(const char *pText : {"'Tee' entered and joined the game", "'Tee' has left the game", "'卖挂' has left the game"})
+		EXPECT_TRUE(QmWordFilterList::ChatAppendChunk(CChat::SERVER_MSG, pText, "", 64, {}, QmWordFilterList::EWordFilterMode::BOTH).empty());
+	EXPECT_TRUE(QmWordFilterList::ChatAppendChunk(CChat::CLIENT_MSG, "低价代练", "", 64, {}, QmWordFilterList::EWordFilterMode::BOTH).empty());
 }
 
 TEST(QmChatBlockWords, HideActionOnlySuppressesMatchedRemotePlayerMessages)
