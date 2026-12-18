@@ -117,9 +117,7 @@ void CMenus::RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item
 {
 	const float Gap = 6.0f;
 	static CScrollRegion s_DetailsScroll;
-	vec2 ScrollOffset;
-	s_DetailsScroll.Begin(&Contents, &ScrollOffset);
-	Contents.y += ScrollOffset.y;
+	s_DetailsScroll.Begin(&Contents);
 	const float PreviewHeight = std::clamp(Contents.w * 0.72f, 92.0f, 170.0f);
 	const float WatermarkHeight = 74.0f;
 	Contents.h = PreviewHeight + 72.0f + 2.0f * Gap + WatermarkHeight;

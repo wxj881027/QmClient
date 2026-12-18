@@ -590,6 +590,7 @@ MACRO_CONFIG_INT(QmHudNotificationsAnimMs, qm_hud_notifications_anim_ms, 220, 0,
 MACRO_CONFIG_INT(QmHudNotificationsMaxVisible, qm_hud_notifications_max_visible, 3, 1, 8, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum notification count")
 MACRO_CONFIG_INT(QmHudNotificationsEdgeMargin, qm_hud_notifications_edge_margin, 8, 0, 32, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Margin when notification is docked")
 
+MACRO_CONFIG_INT(QmMonitoringHudContent, qm_monitoring_hud_content, 2, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time")
 MACRO_CONFIG_INT(QmMonitoringHudOpacity, qm_monitoring_hud_opacity, 66, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Debug graph panel opacity (percent)")
 
 // Voice / 语音
@@ -959,6 +960,11 @@ MACRO_CONFIG_INT(QmChatScrollbarRight, qm_chat_scrollbar_right, 0, 0, 1, CFGFLAG
 MACRO_CONFIG_INT(QmChatRelatedOnly, qm_chat_related_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players")
 MACRO_CONFIG_INT(QmChatSaveDraft, qm_chat_save_draft, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Keep unsent message on chat close")
 MACRO_CONFIG_INT(QmPerfAutoRecord, qm_perf_auto_record, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically record performance diagnostics on startup")
+MACRO_CONFIG_INT(QmTracy, qm_tracy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)")
+MACRO_CONFIG_INT(QmTracyForceSingleThread, qm_tracy_force_single_thread, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tracy GPU measurement: force single-threaded command recording for trace integrity")
+MACRO_CONFIG_INT(QmTracyGpuZones, qm_tracy_gpu_zones, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)")
+MACRO_CONFIG_INT(QmBlurRoiProbe, qm_blur_roi_probe, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Blur ROI diagnostic probe: physical rect + caller stats")
+MACRO_CONFIG_INT(QmQuadBlendOff, qm_quad_blend_off, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Disable blending for fully opaque untextured quad layers; 0 = always blend")
 MACRO_CONFIG_INT(QmChatCommandCompletion, qm_chat_command_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show command completion in chat")
 MACRO_CONFIG_INT(QmChatEmojiCompletion, qm_chat_emoji_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show emoji completion in chat")
 MACRO_CONFIG_INT(QmChatInlineEmoji, qm_chat_inline_emoji, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.")

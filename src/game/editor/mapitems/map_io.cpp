@@ -517,7 +517,7 @@ std::shared_ptr<CDataFileWriterFinishJob> CEditorMap::PrepareSave(const char *pF
 		ErrorHandler(Localize("Error: Saving is not possible because the envelope point data is too large.", "Editor"));
 		return nullptr;
 	}
-	CEnvPoint *pPoints = (CEnvPoint *)calloc(maximum(PointCount, 1), sizeof(CEnvPoint));
+	CEnvPoint *pPoints = (CEnvPoint *)calloc(std::max(PointCount, 1), sizeof(CEnvPoint));
 	if(pPoints == nullptr)
 	{
 		ErrorHandler(Localize("Error: Failed to allocate memory for envelope points.", "Editor"));
@@ -533,7 +533,7 @@ std::shared_ptr<CDataFileWriterFinishJob> CEditorMap::PrepareSave(const char *pF
 			ErrorHandler(Localize("Error: Saving is not possible because the bezier envelope point data is too large.", "Editor"));
 			return nullptr;
 		}
-		pPointsBezier = (CEnvPointBezier *)calloc(maximum(PointCount, 1), sizeof(CEnvPointBezier));
+		pPointsBezier = (CEnvPointBezier *)calloc(std::max(PointCount, 1), sizeof(CEnvPointBezier));
 		if(pPointsBezier == nullptr)
 		{
 			free(pPoints);

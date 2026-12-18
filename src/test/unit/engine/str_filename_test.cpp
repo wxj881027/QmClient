@@ -99,6 +99,8 @@ TEST(StrFilename, ValidFilename)
 	// reserved names
 	EXPECT_FALSE(str_valid_filename("con"));
 	EXPECT_FALSE(str_valid_filename("CON"));
+	EXPECT_FALSE(str_valid_filename("CONIN$"));
+	EXPECT_FALSE(str_valid_filename("CONOUT$"));
 	EXPECT_FALSE(str_valid_filename("cOn"));
 	EXPECT_FALSE(str_valid_filename("con.txt"));
 	EXPECT_FALSE(str_valid_filename("con.tar.gz"));

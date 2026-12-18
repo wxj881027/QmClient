@@ -7,6 +7,8 @@
 #include <game/server/entity.h>
 #include <game/server/save.h>
 
+#include <bitset>
+
 class CGameTeams;
 class CGameWorld;
 class IAntibot;
@@ -122,8 +124,7 @@ private:
 	int m_NeededFaketuning;
 
 	// weapon info
-	int m_aHitObjects[MAX_CLIENTS];
-	int m_NumObjectsHit;
+	std::bitset<MAX_CLIENTS> m_NinjaHitClients;
 
 	int m_LastWeapon;
 	int m_QueuedWeapon;
@@ -242,7 +243,7 @@ public:
 	vec2 m_TeleGunPos;
 	bool m_TeleGunTeleport;
 	bool m_IsBlueTeleGunTeleport;
-	int m_StrongWeakId;
+	uint8_t m_StrongWeakId;
 
 	int m_SpawnTick;
 	int m_WeaponChangeTick;

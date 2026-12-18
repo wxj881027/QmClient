@@ -195,8 +195,8 @@ void CHudEditor::UpdateVisibleRect(EHudEditorElement Element, const CUIRect &Ren
 	float ScreenX1 = 0.0f;
 	float ScreenY1 = 0.0f;
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	const float ScreenW = maximum(EPSILON, ScreenX1 - ScreenX0);
-	const float ScreenH = maximum(EPSILON, ScreenY1 - ScreenY0);
+	const float ScreenW = std::max(EPSILON, ScreenX1 - ScreenX0);
+	const float ScreenH = std::max(EPSILON, ScreenY1 - ScreenY0);
 
 	const CUIRect *pUiScreen = Ui()->Screen();
 	if(pUiScreen == nullptr || pUiScreen->w <= 0.0f || pUiScreen->h <= 0.0f)
@@ -474,19 +474,19 @@ bool CHudEditor::ComputeTransformPlacement(EHudEditorElement Element, const CUIR
 	float ScreenX1 = 0.0f;
 	float ScreenY1 = 0.0f;
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	const float ScreenW = maximum(EPSILON, ScreenX1 - ScreenX0);
-	const float ScreenH = maximum(EPSILON, ScreenY1 - ScreenY0);
+	const float ScreenW = std::max(EPSILON, ScreenX1 - ScreenX0);
+	const float ScreenH = std::max(EPSILON, ScreenY1 - ScreenY0);
 
 	const CUIRect *pUiScreen = Ui()->Screen();
 	if(pUiScreen == nullptr || pUiScreen->w <= 0.0f || pUiScreen->h <= 0.0f)
 		return false;
 
-	const float SafeLeft = maximum(0.0f, EdgeMargin.m_Left);
-	const float SafeRight = maximum(0.0f, EdgeMargin.m_Right);
-	const float SafeTop = maximum(0.0f, EdgeMargin.m_Top);
-	const float SafeBottom = maximum(0.0f, EdgeMargin.m_Bottom);
+	const float SafeLeft = std::max(0.0f, EdgeMargin.m_Left);
+	const float SafeRight = std::max(0.0f, EdgeMargin.m_Right);
+	const float SafeTop = std::max(0.0f, EdgeMargin.m_Top);
+	const float SafeBottom = std::max(0.0f, EdgeMargin.m_Bottom);
 	const float EffScreenY0 = ScreenY0 + SafeTop;
-	const float EffScreenH = maximum(EPSILON, ScreenH - SafeTop - SafeBottom);
+	const float EffScreenH = std::max(EPSILON, ScreenH - SafeTop - SafeBottom);
 
 	const float DefaultNormY = Clamp01((TransformRect.y - ScreenY0) / ScreenH);
 	const float BaseUiHeight = EffectiveVisibleRect.h * pUiScreen->h / ScreenH;
@@ -607,8 +607,8 @@ CHudEditor::STransformScope CHudEditor::BeginTransform(EHudEditorElement Element
 		return Scope;
 
 	Scope.m_Applied = true;
-	const float ScreenW = maximum(EPSILON, Scope.m_ScreenX1 - Scope.m_ScreenX0);
-	const float ScreenH = maximum(EPSILON, Scope.m_ScreenY1 - Scope.m_ScreenY0);
+	const float ScreenW = std::max(EPSILON, Scope.m_ScreenX1 - Scope.m_ScreenX0);
+	const float ScreenH = std::max(EPSILON, Scope.m_ScreenY1 - Scope.m_ScreenY0);
 
 	const float NewScreenX0 = TransformRect.x - (Scope.m_TargetRect.x - Scope.m_ScreenX0) / Scale;
 	const float NewScreenY0 = TransformRect.y - (Scope.m_TargetRect.y - Scope.m_ScreenY0) / Scale;
@@ -994,7 +994,7 @@ void CHudEditor::OnRender()
 			const SVisibleElement &Selected = m_VisibleFrame.Elements()[MobileSelectedIndex];
 			SElementState &State = EnsureState(Selected.m_Element);
 			const vec2 Center = {Selected.m_Rect.x + Selected.m_Rect.w * 0.5f, Selected.m_Rect.y + Selected.m_Rect.h * 0.5f};
-			const float Distance = maximum(1.0f, length(vec2(Ui()->MouseX(), Ui()->MouseY()) - Center));
+			const float Distance = std::max(1.0f, length(vec2(Ui()->MouseX(), Ui()->MouseY()) - Center));
 			State.BeginCustomPosition(Selected, *pUiScreen);
 			State.m_ScalePercent = qm_mobile_touch::ScaledPercentByDistance(round_to_int(m_MobileScaleStartPercent), m_MobileScaleStartDistance, Distance, MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
 			ClampStateToScreen(State, Selected.m_BaseWidth, Selected.m_BaseHeight, Selected.m_StateOffsetX, Selected.m_StateOffsetY);
@@ -1015,7 +1015,7 @@ void CHudEditor::OnRender()
 			m_MobileScaling = true;
 			BeginUndoCapture();
 			m_MobileScaleStartPercent = static_cast<float>(State.m_HasCustom ? State.m_ScalePercent : 100);
-			m_MobileScaleStartDistance = maximum(1.0f, length(vec2(Ui()->MouseX(), Ui()->MouseY()) - Center));
+			m_MobileScaleStartDistance = std::max(1.0f, length(vec2(Ui()->MouseX(), Ui()->MouseY()) - Center));
 			m_DraggingElement = -1;
 		}
 		else if(HoveredIndex >= 0 && Ui()->MouseButtonClicked(0) && Ui()->ActiveItem() == nullptr)
@@ -1145,7 +1145,7 @@ void CHudEditor::OnRender()
 	};
 	float HelpWidth = 0.0f;
 	for(const char *pLine : apHelpLines)
-		HelpWidth = maximum(HelpWidth, TextRender()->TextWidth(HelpFontSize, pLine, -1, -1.0f));
+		HelpWidth = std::max(HelpWidth, TextRender()->TextWidth(HelpFontSize, pLine, -1, -1.0f));
 	const float HelpHeight = HelpPaddingY * 2.0f + HelpLineHeight * (float)std::size(apHelpLines);
 	const float HelpX = pUiScreen->x + (pUiScreen->w - (HelpWidth + HelpPaddingX * 2.0f)) * 0.5f;
 	const float HelpY = pUiScreen->y + pUiScreen->h - HelpHeight - 10.0f;

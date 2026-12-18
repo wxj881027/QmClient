@@ -224,6 +224,18 @@ TEST(SettingsContentMetrics, ControlRolesShareLabelColumnAndStayInsideTinyRows)
 	EXPECT_LT(Short.m_ControlRect.w, Long.m_ControlRect.w);
 }
 
+TEST(SettingsContentMetrics, NumericColumnWidthIgnoresPerRowUnit)
+{
+	const auto Metrics = ResolveSettingsContentMetrics(280);
+	const float Plain = ResolveSettingsControlWidth(200.0f, Metrics, ESettingsControlWidth::NUMBER, 0.0f);
+	const float WithUnit = ResolveSettingsControlWidth(200.0f, Metrics, ESettingsControlWidth::NUMBER, 34.0f);
+	// 同一卡片里的数值行不论本行有没有单位，数值列宽一致，滑条末端才能对齐。
+	EXPECT_FLOAT_EQ(Plain, WithUnit);
+	// 窄行保住单位预留，宽行按 26% 并在 128 封顶。
+	EXPECT_FLOAT_EQ(Plain, 108.0f);
+	EXPECT_FLOAT_EQ(ResolveSettingsControlWidth(600.0f, Metrics, ESettingsControlWidth::NUMBER, 0.0f), 128.0f);
+}
+
 TEST(SettingsContentMetrics, ControlColumnSplitSupportsInPlaceRemainder)
 {
 	const auto Metrics = ResolveSettingsContentMetrics(600);

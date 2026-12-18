@@ -196,10 +196,10 @@ void CQmMobileSpectator::RenderMobileVoteBar(const SQmMobileVoteBarLayout &Layou
 	DrawButtonSurface(Layout.m_Panel, ui_token::color::NEUTRAL_BLACK.WithMultipliedAlpha(0.45f), 10.0f);
 
 	char aBuf[256];
-	str_format(aBuf, sizeof(aBuf), Localize("%ds left"), maximum(0, Voting.SecondsLeft()));
+	str_format(aBuf, sizeof(aBuf), Localize("%ds left"), std::max(0, Voting.SecondsLeft()));
 	CUIRect Description = Layout.m_Description;
 	CUIRect Time;
-	const float TimeWidth = minimum(80.0f, TextRender()->TextWidth(Layout.m_FontSize, aBuf));
+	const float TimeWidth = std::min(80.0f, TextRender()->TextWidth(Layout.m_FontSize, aBuf));
 	Description.VSplitRight(TimeWidth, &Description, &Time);
 	SLabelProperties Props;
 	Props.m_EllipsisAtEnd = true;
@@ -253,7 +253,7 @@ bool CQmMobileSpectator::FreeViewActive() const
 {
 	if(GameClient()->ReplaySessionStatus().ViewMode())
 		return GameClient()->m_RankGhost.ViewCameraMode() == CRankGhost::EViewCameraMode::FREE;
-	if(GameClient()->m_MultiViewActivated)
+	if(GameClient()->m_MultiView.IsActivated())
 		return false;
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return GameClient()->m_DemoSpecId == SPEC_FREEVIEW;
@@ -280,7 +280,7 @@ void CQmMobileSpectator::PerformAction(int Action)
 			// Demo 的录制者视角也可直接切换到玩家，复用正常旁观排序。
 			GameClient()->m_Spectator.SpectateNext(Action == PREVIOUS);
 		else
-			Console()->ExecuteLineStroked(1, apCommands[Action], IConsole::CLIENT_ID_UNSPECIFIED);
+			Console()->ExecuteLineStroked(true, apCommands[Action], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	else if(Action == NEAREST_TEE)
 	{
@@ -392,7 +392,7 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 				const std::chrono::nanoseconds Held = time_get_nanoseconds() - m_ScoreboardOutsidePressTime;
 				float MaxMove = 0.0f;
 				for(const auto &State : vFingers)
-					MaxMove = maximum(MaxMove, distance(State.m_Position, m_ScoreboardOutsideStart));
+					MaxMove = std::max(MaxMove, distance(State.m_Position, m_ScoreboardOutsideStart));
 				m_ScoreboardOutsideFinger.reset();
 				if(qm_mobile_touch::OutsideTapClosesPanel(MaxMove, std::chrono::duration_cast<std::chrono::milliseconds>(Held).count()))
 					GameClient()->m_Scoreboard.SetActive(false);

@@ -164,13 +164,7 @@ void CCharacter::HandleNinja()
 					continue;
 
 				// make sure we haven't Hit this object before
-				bool AlreadyHit = false;
-				for(int j = 0; j < m_NumObjectsHit; j++)
-				{
-					if(m_aHitObjects[j] == ClientId)
-						AlreadyHit = true;
-				}
-				if(AlreadyHit)
+				if(m_NinjaHitClients.test(ClientId))
 					continue;
 
 				// check so we are sufficiently close
@@ -180,8 +174,7 @@ void CCharacter::HandleNinja()
 				// Hit a player, give them damage and stuffs...
 				GameWorld()->CreatePredictedSound(pChr->m_Pos, SOUND_NINJA_HIT, GetCid());
 				// set their velocity to fast upward (for now)
-				dbg_assert(m_NumObjectsHit < MAX_CLIENTS, "m_aHitObjects overflow");
-				m_aHitObjects[m_NumObjectsHit++] = ClientId;
+				m_NinjaHitClients.set(ClientId);
 
 				pChr->TakeDamage(vec2(0, -10.0f), g_pData->m_Weapons.m_Ninja.m_pBase->m_Damage, GetCid(), WEAPON_NINJA);
 			}
@@ -478,7 +471,7 @@ void CCharacter::FireWeapon()
 	case WEAPON_NINJA:
 	{
 		// reset Hit objects
-		m_NumObjectsHit = 0;
+		m_NinjaHitClients.reset();
 
 		m_Core.m_Ninja.m_ActivationDir = Direction;
 		m_Core.m_Ninja.m_CurrentMoveTime = g_pData->m_Weapons.m_Ninja.m_Movetime * GameWorld()->GameTickSpeed() / 1000;
@@ -624,6 +617,8 @@ void CCharacter::ResetInput()
 
 void CCharacter::PreTick()
 {
+	if(m_PredictedDead)
+		return;
 	UpdateQmAxiomHook();
 	DDRaceTick();
 
@@ -634,6 +629,8 @@ void CCharacter::PreTick()
 
 void CCharacter::Tick()
 {
+	if(m_PredictedDead)
+		return;
 	if(m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce)
 	{
 		m_Core.TickDeferred();
@@ -668,6 +665,8 @@ void CCharacter::Tick()
 
 void CCharacter::TickDeferred()
 {
+	if(m_PredictedDead)
+		return;
 	m_Core.Move();
 	m_Core.Quantize();
 	m_Pos = m_Core.m_Pos;
@@ -699,6 +698,30 @@ bool CCharacter::SameTeam(int ClientId)
 int CCharacter::Team()
 {
 	return TeamsCore()->Team(GetCid());
+}
+
+void CCharacter::PredictDeath()
+{
+	if(!GameWorld()->m_WorldConfig.m_PredictDeath || !GameWorld()->m_WorldConfig.m_PredictTiles || Team() != TEAM_FLOCK)
+		return;
+	m_PredictedDead = GameLayerClipped(m_Pos);
+	if(m_PredictedDead || m_Core.m_Super || m_Core.m_Invincible)
+		return;
+	const float Offset = GetProximityRadius() / 3.0f;
+	for(float X : {-Offset, Offset})
+	{
+		for(float Y : {-Offset, Offset})
+		{
+			const vec2 Point = m_Pos + vec2(X, Y);
+			if(Collision()->GetCollisionAt(Point.x, Point.y) != TILE_DEATH && Collision()->GetFrontCollisionAt(Point.x, Point.y) != TILE_DEATH)
+				continue;
+			if(m_PracticeMode)
+				Freeze();
+			else
+				m_PredictedDead = true;
+			return;
+		}
+	}
 }
 
 void CCharacter::HandleSkippableTiles(int Index)
@@ -774,8 +797,8 @@ void CCharacter::HandleSkippableTiles(int Index)
 			constexpr float MaxSpeedScale = 5.0f;
 			if(MaxSpeed == 0)
 			{
-				float MaxRampSpeed = GetTuning(GetOverriddenTuneZone())->m_VelrampRange / (50 * log(maximum((float)GetTuning(GetOverriddenTuneZone())->m_VelrampCurvature, 1.01f)));
-				MaxSpeed = maximum(MaxRampSpeed, GetTuning(GetOverriddenTuneZone())->m_VelrampStart / 50) * MaxSpeedScale;
+				float MaxRampSpeed = GetTuning(GetOverriddenTuneZone())->m_VelrampRange / (50 * log(std::max((float)GetTuning(GetOverriddenTuneZone())->m_VelrampCurvature, 1.01f)));
+				MaxSpeed = std::max(MaxRampSpeed, GetTuning(GetOverriddenTuneZone())->m_VelrampStart / 50) * MaxSpeedScale;
 			}
 
 			// (signed) length of projection
@@ -1277,6 +1300,9 @@ void CCharacter::DDRacePostCoreTick()
 	}
 
 	int CurrentIndex = Collision()->GetMapIndex(m_Pos);
+	PredictDeath();
+	if(m_PredictedDead)
+		return;
 	HandleSkippableTiles(CurrentIndex);
 
 	// handle Anti-Skip tiles
@@ -1432,7 +1458,7 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 	m_LastDamageTick = -1;
 	m_LastDamageFrom = -1;
 	m_LastDamageWeapon = -1;
-	m_NumObjectsHit = 0;
+	m_NinjaHitClients.reset();
 	m_LastRefillJumps = false;
 	m_CanMoveInFreeze = false;
 	m_TeleCheckpoint = 0;
@@ -1529,6 +1555,8 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	CQmAxiomQuadTimeScope QuadTime(Collision(), GameWorld()->GameTick(), GameWorld()->GameTickSpeed());
 	// 服务端快照替换钩子位置；世界复制则保留各自的局部锚点。
 	m_QmAxiomHookQuad = -1;
+	m_PredictedDead = false;
+	m_PracticeMode = pExtended && (pExtended->m_Flags & CHARACTERFLAG_PRACTICE_MODE);
 	m_Core.Read((const CNetObj_CharacterCore *)pChar);
 	CCollision *const pCollision = Collision();
 	if(m_Core.m_HookState == HOOK_GRABBED && m_Core.HookedPlayer() == -1 && pCollision != nullptr)
@@ -1540,7 +1568,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 		SetSolo(pExtended->m_Flags & CHARACTERFLAG_SOLO);
 		SetSuper(pExtended->m_Flags & CHARACTERFLAG_SUPER);
 
-		m_TeleCheckpoint = pExtended->m_TeleCheckpoint;
+		m_TeleCheckpoint = std::clamp<int>(pExtended->m_TeleCheckpoint, 0, 255);
 		m_StrongWeakId = pExtended->m_StrongWeakId;
 		m_TuneZoneOverride = pExtended->m_TuneZoneOverride;
 
@@ -1556,7 +1584,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 			{
 				if(m_FreezeTime == 0)
 					Freeze();
-				m_FreezeTime = maximum<int64_t>(1, static_cast<int64_t>(pExtended->m_FreezeEnd) - GameWorld()->GameTick());
+				m_FreezeTime = std::max<int64_t>(1, static_cast<int64_t>(pExtended->m_FreezeEnd) - GameWorld()->GameTick());
 			}
 			else if(pExtended->m_FreezeEnd == -1)
 			{
@@ -1694,13 +1722,14 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 		SetActiveWeapon(pChar->m_Weapon);
 	}
 
-	// reset all input except direction and hook for non-local players (as in vanilla prediction)
+	// 非本地玩家保留方向、钩子和跳跃按住状态，避免下一帧误触发额外跳跃。
 	if(!IsLocal)
 	{
 		mem_zero(&m_Input, sizeof(m_Input));
 		mem_zero(&m_SavedInput, sizeof(m_SavedInput));
 		m_Input.m_Direction = m_SavedInput.m_Direction = m_Core.m_Direction;
 		m_Input.m_Hook = m_SavedInput.m_Hook = (m_Core.m_HookState != HOOK_IDLE);
+		m_Input.m_Jump = m_SavedInput.m_Jump = (m_Core.m_Jumped & 1) != 0;
 
 		if(pExtended && pExtended->m_TargetX != 0 && pExtended->m_TargetY != 0)
 		{
@@ -1718,10 +1747,10 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	// (this is only needed for autofire weapons to prevent the predicted reload timer from desyncing)
 	if(IsLocal && m_Core.m_ActiveWeapon != -1 && m_Core.m_ActiveWeapon != WEAPON_HAMMER && !m_Core.m_aWeapons[WEAPON_NINJA].m_Got)
 	{
-		if(static_cast<int64_t>(maximum(m_LastTuneZoneTick, m_LastWeaponSwitchTick)) + GameWorld()->GameTickSpeed() < GameWorld()->GameTick())
+		if(static_cast<int64_t>(std::max(m_LastTuneZoneTick, m_LastWeaponSwitchTick)) + GameWorld()->GameTickSpeed() < GameWorld()->GameTick())
 		{
 			const int FireDelayTicks = GetTuning(GetOverriddenTuneZone())->GetWeaponFireDelay(m_Core.m_ActiveWeapon) * GameWorld()->GameTickSpeed();
-			m_ReloadTimer = maximum<int64_t>(0, static_cast<int64_t>(m_AttackTick) + FireDelayTicks - GameWorld()->GameTick());
+			m_ReloadTimer = std::max<int64_t>(0, static_cast<int64_t>(m_AttackTick) + FireDelayTicks - GameWorld()->GameTick());
 		}
 	}
 }
@@ -1764,6 +1793,13 @@ void CCharacter::SetTuneZone(int Zone)
 		return;
 	m_TuneZone = Zone;
 	m_LastTuneZoneTick = GameWorld()->GameTick();
+}
+
+int CCharacter::CurrentTuneZone()
+{
+	if(m_TuneZoneOverride != TuneZone::OVERRIDE_NONE)
+		return m_TuneZoneOverride;
+	return GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
 }
 
 int CCharacter::GetOverriddenTuneZone() const

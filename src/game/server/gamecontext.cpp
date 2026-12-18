@@ -25,6 +25,7 @@
 #include <engine/shared/datafile.h>
 #include <engine/shared/json.h>
 #include <engine/shared/linereader.h>
+#include <engine/shared/map.h>
 #include <engine/shared/memheap.h>
 #include <engine/shared/protocol.h>
 #include <engine/shared/protocolglue.h>
@@ -36,6 +37,7 @@
 
 #include <game/collision.h>
 #include <game/gamecore.h>
+#include <game/map_settings.h>
 #include <game/mapitems.h>
 #include <game/version.h>
 
@@ -326,6 +328,7 @@ CGameContext::CGameContext(bool Resetting) :
 	m_aVoteReason[0] = '\0';
 	m_NumVoteOptions = 0;
 	m_VoteEnforce = VOTE_ENFORCE_UNKNOWN;
+	m_VoteVictim = -1;
 
 	m_LatestLog = 0;
 	mem_zero(&m_aLogs, sizeof(m_aLogs));
@@ -567,34 +570,37 @@ void CGameContext::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamag
 	CClientMask TeamMask = CClientMask().set();
 	for(int i = 0; i < Num; i++)
 	{
-		auto *pChr = static_cast<CCharacter *>(apEnts[i]);
-		vec2 Diff = pChr->m_Pos - Pos;
+		auto *pChar = static_cast<CCharacter *>(apEnts[i]);
+		vec2 Diff = pChar->m_Pos - Pos;
 		vec2 ForceDir(0, 1);
+
 		float l = length(Diff);
 		if(l)
 			ForceDir = normalize(Diff);
 		l = 1 - std::clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
+
 		float Strength;
-		if(Owner == -1 || !m_apPlayers[Owner] || !m_apPlayers[Owner]->m_TuneZone)
+		if(Owner == -1 || !m_apPlayers[Owner] || !m_apPlayers[Owner]->m_CharacterTuneZone)
 			Strength = GlobalTuning()->m_ExplosionStrength;
 		else
-			Strength = TuningList()[m_apPlayers[Owner]->m_TuneZone].m_ExplosionStrength;
+			Strength = TuningList()[m_apPlayers[Owner]->m_CharacterTuneZone].m_ExplosionStrength;
 
 		float Dmg = Strength * l;
 		if(!(int)Dmg)
 			continue;
 
-		if((GetPlayerChar(Owner) ? !GetPlayerChar(Owner)->GrenadeHitDisabled() : g_Config.m_SvHit) || NoDamage || Owner == pChr->GetPlayer()->GetCid())
+		CCharacter *pOwnerChar = GetPlayerChar(Owner);
+		if((pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit) || NoDamage || Owner == pChar->GetPlayer()->GetCid())
 		{
-			if(Owner != -1 && pChr->IsAlive() && !pChr->CanCollide(Owner))
+			if(Owner != -1 && pChar->IsAlive() && !pChar->CanCollide(Owner))
 				continue;
-			if(Owner == -1 && ActivatedTeam != -1 && pChr->IsAlive() && pChr->Team() != ActivatedTeam)
+			if(Owner == -1 && ActivatedTeam != -1 && pChar->IsAlive() && pChar->Team() != ActivatedTeam)
 				continue;
 
 			// Explode at most once per team
-			int PlayerTeam = pChr->Team();
-			if((GetPlayerChar(Owner) ? GetPlayerChar(Owner)->GrenadeHitDisabled() : !g_Config.m_SvHit) || NoDamage)
+			if((pOwnerChar ? pOwnerChar->GrenadeHitDisabled() : !g_Config.m_SvHit) || NoDamage)
 			{
+				int PlayerTeam = pChar->Team();
 				if(PlayerTeam == TEAM_SUPER)
 					continue;
 				if(!TeamMask.test(PlayerTeam))
@@ -602,7 +608,7 @@ void CGameContext::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamag
 				TeamMask.reset(PlayerTeam);
 			}
 
-			pChr->TakeDamage(ForceDir * Dmg * 2, (int)Dmg, Owner, Weapon);
+			pChar->TakeDamage(ForceDir * Dmg * 2, (int)Dmg, Owner, Weapon);
 		}
 	}
 }
@@ -726,7 +732,7 @@ void CGameContext::SnapSwitchers(int SnappingClient)
 	std::fill(std::begin(SwitchState.m_aEndTicks), std::end(SwitchState.m_aEndTicks), 0);
 
 	std::sort(vEndTicks.begin(), vEndTicks.end());
-	const int NumTimedSwitchers = minimum((int)vEndTicks.size(), (int)std::size(SwitchState.m_aEndTicks));
+	const int NumTimedSwitchers = std::min((int)vEndTicks.size(), (int)std::size(SwitchState.m_aEndTicks));
 
 	for(int i = 0; i < NumTimedSwitchers; i++)
 	{
@@ -1306,9 +1312,12 @@ void CGameContext::SendVoteStatus(int ClientId, int Total, int Yes, int No)
 
 void CGameContext::AbortVoteKickOnDisconnect(int ClientId)
 {
-	if(m_VoteCloseTime && ((str_startswith(m_aVoteCommand, "kick ") && str_toint(&m_aVoteCommand[5]) == ClientId) ||
-				      (str_startswith(m_aVoteCommand, "set_team ") && str_toint(&m_aVoteCommand[9]) == ClientId)))
+	if(m_VoteCloseTime &&
+		(IsKickVote() || IsSpecVote()) &&
+		m_VoteVictim == ClientId)
+	{
 		m_VoteEnforce = VOTE_ENFORCE_ABORT;
+	}
 }
 
 void CGameContext::SendTuningParams(int ClientId, int Zone)
@@ -1866,7 +1875,7 @@ void CGameContext::ProgressVoteOptions(int ClientId)
 		return; // shouldn't happen / fail silently
 
 	int VotesLeft = m_NumVoteOptions - pPl->m_SendVoteIndex;
-	int NumVotesToSend = minimum(g_Config.m_SvSendVotesPerTick, VotesLeft);
+	int NumVotesToSend = std::min(g_Config.m_SvSendVotesPerTick, VotesLeft);
 
 	if(!VotesLeft)
 	{
@@ -2576,7 +2585,7 @@ void CGameContext::QmTrackChatMessage(int ClientId, const char *pMessage)
 			continue;
 		if(Now - Entry.m_Tick > Window)
 			continue;
-		if(maximum(Length, Entry.m_Length) - minimum(Length, Entry.m_Length) > 32)
+		if(std::max(Length, Entry.m_Length) - std::min(Length, Entry.m_Length) > 32)
 			continue;
 		CPlayer *pOther = m_apPlayers[Entry.m_ClientId];
 		const bool OtherSameSession = pOther != nullptr && pOther->GetUniqueCid() == Entry.m_UniqueClientId;
@@ -2695,7 +2704,7 @@ void CGameContext::QmCheckHighPingJoinMute()
 
 		pPlayer->m_QmHighPingMuteApplied = true;
 		const int MuteTicks = QM_HIGH_PING_JOIN_MUTE_SECONDS * Server()->TickSpeed();
-		pPlayer->m_QmHighPingMuteUntil = maximum(pPlayer->m_QmHighPingMuteUntil, Now + MuteTicks);
+		pPlayer->m_QmHighPingMuteUntil = std::max(pPlayer->m_QmHighPingMuteUntil, Now + MuteTicks);
 
 		char aBuf[128];
 		str_format(aBuf, sizeof(aBuf), "检测到高延迟（%d ms），已限制本客户端发言 %d 秒。", Info.m_Latency, QM_HIGH_PING_JOIN_MUTE_SECONDS);
@@ -2943,6 +2952,7 @@ void CGameContext::OnCallVoteNetMessage(const CNetMsg_Cl_CallVote *pMsg, int Cli
 		}
 
 		m_VoteType = VOTE_TYPE_OPTION;
+		m_VoteVictim = -1;
 	}
 	else if(str_comp_nocase(pMsg->m_pType, "kick") == 0)
 	{
@@ -3035,7 +3045,7 @@ void CGameContext::OnCallVoteNetMessage(const CNetMsg_Cl_CallVote *pMsg, int Cli
 
 		if(GetDDRaceTeam(ClientId) != GetDDRaceTeam(KickId))
 		{
-			if(!g_Config.m_SvVoteKickMuteTime)
+			if(g_Config.m_SvVoteKickMuteTime != 0)
 			{
 				str_format(aChatmsg, sizeof(aChatmsg), "'%s' 发起了禁言 '%s' 的投票（%s）", Server()->ClientName(ClientId), Server()->ClientName(KickId), aReason);
 				str_format(aSixupDesc, sizeof(aSixupDesc), "%2d: %s", KickId, Server()->ClientName(KickId));
@@ -3153,11 +3163,19 @@ void CGameContext::OnVoteNetMessage(const CNetMsg_Cl_Vote *pMsg, int ClientId)
 	if(!pMsg->m_Vote)
 		return;
 
-	// Allow the vote creator to cancel the vote
-	if(pPlayer->GetCid() == m_VoteCreator && pMsg->m_Vote == -1)
+	// Allow the vote creator and actively moderating player to cancel the vote
+	if(pMsg->m_Vote == -1)
 	{
-		m_VoteEnforce = VOTE_ENFORCE_CANCEL;
-		return;
+		if(pPlayer->GetCid() == m_VoteCreator)
+		{
+			m_VoteEnforce = VOTE_ENFORCE_CANCEL;
+			return;
+		}
+		if(pPlayer->m_Moderating)
+		{
+			m_VoteEnforce = VOTE_ENFORCE_NO_ADMIN;
+			return;
+		}
 	}
 
 	pPlayer->m_Vote = pMsg->m_Vote;
@@ -4183,8 +4201,7 @@ void CGameContext::ConAddMapVotes(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
 
-	std::vector<CMapNameItem> vMapList;
-	const char *pDirectory = pResult->GetString(0);
+	const char *pDirectory = pResult->NumArguments() > 0 ? pResult->GetString(0) : "";
 
 	// Don't allow moving to parent directories
 	if(str_find_nocase(pDirectory, ".."))
@@ -4192,10 +4209,12 @@ void CGameContext::ConAddMapVotes(IConsole::IResult *pResult, void *pUserData)
 
 	char aPath[IO_MAX_PATH_LENGTH] = "maps/";
 	str_append(aPath, pDirectory);
+
+	std::vector<CMapNameItem> vMapList;
 	pSelf->Storage()->ListDirectory(IStorage::TYPE_ALL, aPath, MapScan, &vMapList);
 	std::sort(vMapList.begin(), vMapList.end(), CMapNameItem::CompareFilenameAscending);
 
-	for(auto &Item : vMapList)
+	for(const auto &Item : vMapList)
 	{
 		if(!str_comp(Item.m_aName, "..") && (!str_comp(aPath, "maps/")))
 			continue;
@@ -4203,30 +4222,42 @@ void CGameContext::ConAddMapVotes(IConsole::IResult *pResult, void *pUserData)
 		char aDescription[VOTE_DESC_LENGTH];
 		str_format(aDescription, sizeof(aDescription), "%s: %s%s", Item.m_IsDirectory ? "Directory" : "Map", Item.m_aName, Item.m_IsDirectory ? "/" : "");
 
-		char aCommand[VOTE_CMD_LENGTH];
 		char aOptionEscaped[IO_MAX_PATH_LENGTH * 2];
-		char *pDst = aOptionEscaped;
-		str_escape(&pDst, Item.m_aName, aOptionEscaped + sizeof(aOptionEscaped));
+		{
+			char *pDst = aOptionEscaped;
+			str_escape(&pDst, Item.m_aName, aOptionEscaped + sizeof(aOptionEscaped));
+		}
 
-		char aDirectory[IO_MAX_PATH_LENGTH] = "";
-		if(pResult->NumArguments())
-			str_copy(aDirectory, pDirectory);
+		char aDirectory[IO_MAX_PATH_LENGTH];
+		str_copy(aDirectory, pDirectory);
 
 		if(!str_comp(Item.m_aName, ".."))
 		{
 			if(fs_parent_dir(aDirectory) != 0)
+			{
 				aDirectory[0] = '\0';
-			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s\"", aDirectory);
+			}
+		}
+
+		char aDirectoryEscaped[IO_MAX_PATH_LENGTH * 2];
+		{
+			char *pDst = aDirectoryEscaped;
+			str_escape(&pDst, aDirectory, aDirectoryEscaped + sizeof(aDirectoryEscaped));
+		}
+
+		char aCommand[VOTE_CMD_LENGTH];
+		if(!str_comp(Item.m_aName, ".."))
+		{
+			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s\"", aDirectoryEscaped);
 		}
 		else if(Item.m_IsDirectory)
 		{
-			str_append(aDirectory, "/");
-			str_append(aDirectory, aOptionEscaped);
-
-			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s\"", aDirectory);
+			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s/%s\"", aDirectoryEscaped, aOptionEscaped);
 		}
 		else
-			str_format(aCommand, sizeof(aCommand), "change_map \"%s%s%s\"", pDirectory, pDirectory[0] == '\0' ? "" : "/", aOptionEscaped);
+		{
+			str_format(aCommand, sizeof(aCommand), "change_map \"%s%s%s\"", aDirectoryEscaped, aDirectoryEscaped[0] == '\0' ? "" : "/", aOptionEscaped);
+		}
 
 		pSelf->AddVote(aDescription, aCommand);
 	}
@@ -4944,106 +4975,23 @@ bool CGameContext::OnMapChange(char *pNewMapName, int MapNameSize)
 		return true;
 	}
 
-	std::unique_ptr<IEngineMap> pImportedMap(CreateEngineMap(Storage()));
-	if(!pImportedMap->Load(pNewMapName, IStorage::TYPE_ALL))
+	CMap ImportedMap(Storage());
+	if(!ImportedMap.Load(pNewMapName, IStorage::TYPE_ALL))
 	{
 		log_error("mapchange", "Failed to import settings from '%s': failed to open map '%s' for reading", aConfig, pNewMapName);
 		return false;
 	}
 
-	std::vector<const char *> vpLines;
-	int TotalLength = 0;
-	while(const char *pLine = LineReader.Get())
-	{
-		vpLines.push_back(pLine);
-		TotalLength += str_length(pLine) + 1;
-	}
-
-	char *pSettings = (char *)malloc(maximum(1, TotalLength));
-	int Offset = 0;
-	for(const char *pLine : vpLines)
-	{
-		int Length = str_length(pLine) + 1;
-		mem_copy(pSettings + Offset, pLine, Length);
-		Offset += Length;
-	}
-
 	CDataFileWriter Writer;
-
-	int SettingsIndex = pImportedMap->NumData();
-	bool FoundInfo = false;
-	for(int i = 0; i < pImportedMap->NumItems(); i++)
+	const auto Result = ImportedMap.PrepareSettingsImport(LineReader, Writer);
+	if(Result == CMap::ESettingsImport::UNCHANGED)
+		return true;
+	if(Result == CMap::ESettingsImport::FAILED)
 	{
-		int TypeId;
-		int ItemId;
-		void *pData = pImportedMap->GetItem(i, &TypeId, &ItemId);
-		int Size = pImportedMap->GetItemSize(i);
-		CMapItemInfoSettings MapInfo;
-		if(TypeId == MAPITEMTYPE_INFO && ItemId == 0)
-		{
-			FoundInfo = true;
-			if(Size >= (int)sizeof(CMapItemInfoSettings))
-			{
-				CMapItemInfoSettings *pInfo = (CMapItemInfoSettings *)pData;
-				if(pInfo->m_Settings > -1)
-				{
-					SettingsIndex = pInfo->m_Settings;
-					char *pMapSettings = (char *)pImportedMap->GetData(SettingsIndex);
-					int DataSize = pImportedMap->GetDataSize(SettingsIndex);
-					if(pMapSettings != nullptr && DataSize == TotalLength && mem_comp(pSettings, pMapSettings, DataSize) == 0)
-					{
-						// Configs coincide, no need to update map.
-						free(pSettings);
-						return true;
-					}
-					pImportedMap->UnloadData(pInfo->m_Settings);
-				}
-				else
-				{
-					MapInfo = *pInfo;
-					MapInfo.m_Settings = SettingsIndex;
-					pData = &MapInfo;
-					Size = sizeof(MapInfo);
-				}
-			}
-			else
-			{
-				*(CMapItemInfo *)&MapInfo = *(CMapItemInfo *)pData;
-				MapInfo.m_Settings = SettingsIndex;
-				pData = &MapInfo;
-				Size = sizeof(MapInfo);
-			}
-		}
-		Writer.AddItem(TypeId, ItemId, Size, pData);
+		log_error("mapchange", "Failed to prepare settings import from '%s' into '%s'", aConfig, pNewMapName);
+		return false;
 	}
-
-	if(!FoundInfo)
-	{
-		CMapItemInfoSettings Info;
-		Info.m_Version = 1;
-		Info.m_Author = -1;
-		Info.m_MapVersion = -1;
-		Info.m_Credits = -1;
-		Info.m_License = -1;
-		Info.m_Settings = SettingsIndex;
-		Writer.AddItem(MAPITEMTYPE_INFO, 0, sizeof(Info), &Info);
-	}
-
-	for(int i = 0; i < pImportedMap->NumData() || i == SettingsIndex; i++)
-	{
-		if(i == SettingsIndex)
-		{
-			Writer.AddData(TotalLength, pSettings);
-			continue;
-		}
-		const void *pData = pImportedMap->GetData(i);
-		int Size = pImportedMap->GetDataSize(i);
-		Writer.AddData(Size, pData);
-		pImportedMap->UnloadData(i);
-	}
-
-	free(pSettings);
-	pImportedMap->Unload();
+	ImportedMap.Unload();
 
 	char aTemp[IO_MAX_PATH_LENGTH];
 	if(!Writer.Open(Storage(), IStorage::FormatTmpPath(aTemp, sizeof(aTemp), pNewMapName)))
@@ -5117,18 +5065,13 @@ void CGameContext::LoadMapSettings()
 
 		if(ItemSize < (int)sizeof(CMapItemInfoSettings))
 			break;
-		if(!(pItem->m_Settings > -1))
+		if(pItem->m_Version != 1 || pItem->m_Settings < 0 || pItem->m_Settings >= pMap->NumData())
 			break;
 
-		int Size = pMap->GetDataSize(pItem->m_Settings);
-		char *pSettings = (char *)pMap->GetData(pItem->m_Settings);
-		char *pNext = pSettings;
-		while(pNext < pSettings + Size)
-		{
-			int StrSize = str_length(pNext) + 1;
-			Console()->ExecuteLine(pNext, IConsole::CLIENT_ID_GAME);
-			pNext += StrSize;
-		}
+		const auto *pSettings = static_cast<const char *>(pMap->GetData(pItem->m_Settings));
+		ForEachMapSetting(pSettings, pMap->GetDataSize(pItem->m_Settings), [this](const char *pCommand) {
+			Console()->ExecuteLine(pCommand, IConsole::CLIENT_ID_GAME);
+		});
 		pMap->UnloadData(pItem->m_Settings);
 		break;
 	}

@@ -23,6 +23,7 @@
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/mapimages.h>
 #include <game/client/components/maplayers.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
@@ -49,12 +50,14 @@
 // 到 qmclient/cache/maps/previews/entity_bg，后续直接走图片预览缓存。
 // 渲染管线与游戏内实体背景一致，使用 BACKGROUND_FORCE，只包含游戏层之前的
 // 背景设计层，不画墙体、前景和实体层。
-// 预览取景优先选择背景主贴图层：按该层包围盒和所在视差组反算相机中心，
-// 并用覆盖缩放保证缩略图铺满。找不到可用背景贴图时，才回退到出生点/
-// 原点与游戏内 Zoom=1 取景。
+// 可玩地图按出生点附近的游戏视野取景，纯背景场景保留设计框取景。
 inline constexpr int QM_ENTITY_BG_PREVIEW_WIDTH = 480;
 inline constexpr int QM_ENTITY_BG_PREVIEW_HEIGHT = 270;
-inline constexpr int QM_ENTITY_BG_PREVIEW_CACHE_VERSION = 6;
+inline constexpr int QM_ENTITY_BG_PREVIEW_CACHE_VERSION = 7;
+inline uint64_t QmEntityBgPreviewSettings()
+{
+	return (uint64_t)g_Config.m_ClBackgroundEntitiesColor << 3 | (g_Config.m_ClBackgroundShowTilesLayers << 2) | (g_Config.m_ClShowQuads << 1) | g_Config.m_GfxHighDetail;
+}
 // 预览只需背景层，不应为一张巨型地图读取/哈希整个文件。
 // 与地图上传上限保持一致，超过这个体积的 .map 直接视为不可预览。
 inline constexpr int64_t QM_ENTITY_BG_PREVIEW_MAX_MAP_BYTES = 64LL * 1024 * 1024;
@@ -91,8 +94,8 @@ inline bool QmBuildEntityBgPreviewCachePath(IStorage *pStorage, const char *pMap
 	}
 
 	char aIdentity[IO_MAX_PATH_LENGTH + 64];
-	str_format(aIdentity, sizeof(aIdentity), "%s|%lld|%d|%u", pMapPath, (long long)Modified,
-		QM_ENTITY_BG_PREVIEW_CACHE_VERSION, g_Config.m_ClBackgroundEntitiesColor);
+	str_format(aIdentity, sizeof(aIdentity), "%s|%lld|%d|%llu", pMapPath, (long long)Modified,
+		QM_ENTITY_BG_PREVIEW_CACHE_VERSION, static_cast<unsigned long long>(QmEntityBgPreviewSettings()));
 	const SHA256_DIGEST Digest = sha256(aIdentity, str_length(aIdentity));
 	char aHash[SHA256_MAXSTRSIZE];
 	sha256_str(Digest, aHash, sizeof(aHash));
@@ -203,8 +206,8 @@ namespace EntityBgPreview
 	class CPreviewLayers final : public CMapLayers
 	{
 	public:
-		CPreviewLayers() :
-			CMapLayers(ERenderType::RENDERTYPE_BACKGROUND_FORCE, false) {}
+		explicit CPreviewLayers(ERenderType Type) :
+			CMapLayers(Type, false) {}
 		void SetSources(CLayers *pLayers, CMapImages *pImages)
 		{
 			m_pLayers = pLayers;
@@ -239,13 +242,15 @@ namespace EntityBgPreview
 	{
 		IGraphics &m_Graphics;
 		std::array<float, 4> m_aScreen;
-		CUiScopedClipSuspend m_Clips;
+		std::optional<CUiScopedClipSuspend> m_Clips;
 		bool m_RenderTargetActive = false;
 
 	public:
-		explicit CScopedDraw(CUi &Ui) :
-			m_Graphics(*Ui.Graphics()), m_Clips(&Ui)
+		CScopedDraw(IGraphics &Graphics, CUi *pUi) :
+			m_Graphics(Graphics)
 		{
+			if(pUi)
+				m_Clips.emplace(pUi);
 			m_Graphics.GetScreen(m_aScreen.data(), &m_aScreen[1], &m_aScreen[2], &m_aScreen[3]);
 		}
 		~CScopedDraw()
@@ -270,121 +275,6 @@ namespace EntityBgPreview
 			}
 		}
 	};
-
-	inline bool GameLayerHasTiles(IMap *pMap, const CLayers &Layers)
-	{
-		if(pMap == nullptr)
-			return false;
-		const auto *pGame = Layers.GameLayer();
-		if(pGame == nullptr || pGame->m_Width <= 0 || pGame->m_Height <= 0 || pGame->m_Data < 0)
-			return false;
-		const auto *pTiles = static_cast<const CTile *>(pMap->GetData(pGame->m_Data));
-		const int Size = pMap->GetDataSize(pGame->m_Data);
-		if(pTiles == nullptr || Size <= 0)
-			return false;
-		const int64_t Count = (int64_t)pGame->m_Width * pGame->m_Height;
-		if(Count <= 0 || Count > Size / (int)sizeof(CTile))
-			return false;
-		for(int64_t Index = 0; Index < Count; ++Index)
-			if(pTiles[Index].m_Index != 0)
-				return true;
-		return false;
-	}
-
-	// 背景场景图（assets/entity_bg/*.map）只放一个空游戏层作边界标记，内容
-	// 以原点为中心编排；普通可玩地图则取游戏层中心，避免把场景整体推离画面。
-	// 有出生点的地图由加载任务提供 Start，优先使用 Start。
-	inline vec2 ResolveCameraCenter(IMap *pMap, const CLayers &Layers)
-	{
-		if(!GameLayerHasTiles(pMap, Layers))
-			return vec2(0.0f, 0.0f);
-		const auto *pGame = Layers.GameLayer();
-		return vec2(pGame->m_Width * 16.0f, pGame->m_Height * 16.0f);
-	}
-
-	struct SCoverCamera
-	{
-		vec2 m_Center;
-		float m_Zoom;
-	};
-
-	// 上游 map_render.cpp 的取景范围是游戏层包围盒。这里优先用游戏层之前的
-	// 设计组裁剪框：它既是地图作者实际设计的背景范围，也保证镜头落在裁剪框
-	// 内部，不会因为实体背景组的裁剪把画面切掉一截。没有裁剪框时退回游戏层。
-	inline bool ResolveDesignBounds(const CLayers &Layers, vec2 &Min, vec2 &Max)
-	{
-		vec2 ClipMin(1.0e30f, 1.0e30f);
-		vec2 ClipMax(-1.0e30f, -1.0e30f);
-		bool HaveClip = false;
-		bool PassedGameLayer = false;
-		for(int GroupId = 0; GroupId < Layers.NumGroups() && !PassedGameLayer; ++GroupId)
-		{
-			const CMapItemGroup *pGroup = Layers.GetGroup(GroupId);
-			if(pGroup == nullptr)
-				continue;
-			for(int LayerId = 0; LayerId < pGroup->m_NumLayers; ++LayerId)
-			{
-				const CMapItemLayer *pLayer = Layers.GetLayer(pGroup->m_StartLayer + LayerId);
-				if(pLayer == nullptr || pLayer->m_Type != LAYERTYPE_TILES)
-					continue;
-				const auto *pTileLayer = reinterpret_cast<const CMapItemLayerTilemap *>(pLayer);
-				if(pTileLayer->m_Flags & TILESLAYERFLAG_GAME)
-				{
-					PassedGameLayer = true;
-					break;
-				}
-			}
-			if(PassedGameLayer)
-				break;
-			if(pGroup->m_Version >= 2 && pGroup->m_UseClipping && pGroup->m_ClipW > 0 && pGroup->m_ClipH > 0)
-			{
-				ClipMin.x = minimum(ClipMin.x, (float)pGroup->m_ClipX);
-				ClipMin.y = minimum(ClipMin.y, (float)pGroup->m_ClipY);
-				ClipMax.x = maximum(ClipMax.x, (float)pGroup->m_ClipX + (float)pGroup->m_ClipW);
-				ClipMax.y = maximum(ClipMax.y, (float)pGroup->m_ClipY + (float)pGroup->m_ClipH);
-				HaveClip = true;
-			}
-		}
-		if(HaveClip)
-		{
-			Min = ClipMin;
-			Max = ClipMax;
-			return Max.x > Min.x && Max.y > Min.y;
-		}
-
-		const auto *pGame = Layers.GameLayer();
-		if(pGame != nullptr && pGame->m_Width > 0 && pGame->m_Height > 0)
-		{
-			Min = vec2(0.0f, 0.0f);
-			Max = vec2(pGame->m_Width * 32.0f, pGame->m_Height * 32.0f);
-			return true;
-		}
-		return false;
-	}
-
-	// 背景预览不是整图缩略图：用 cover 取景铺满卡片，裁掉比例不一致的一边，
-	// 而不是像上游工具那样 contain 留白。镜头中心取设计范围中心，缩放仍按
-	// MapScreenToWorld 的视差语义参与后续渲染，背景会随镜头正常跟随。
-	inline std::optional<SCoverCamera> ResolveCoverCamera(IMap *pMap, const CLayers &Layers, IGraphics *pGraphics, float Aspect)
-	{
-		(void)pMap;
-		if(pGraphics == nullptr)
-			return std::nullopt;
-
-		vec2 Min, Max;
-		if(!ResolveDesignBounds(Layers, Min, Max))
-			return std::nullopt;
-
-		float BaseWidth, BaseHeight;
-		pGraphics->CalcScreenParams(Aspect, 1.0f, &BaseWidth, &BaseHeight);
-		if(BaseWidth <= 0.0f || BaseHeight <= 0.0f)
-			return std::nullopt;
-
-		const vec2 BoundsSize = Max - Min;
-		// 取较小比例是 cover：视口至少覆盖设计框的一边，另一边按比例裁切。
-		const float Zoom = std::clamp(minimum(BoundsSize.x / BaseWidth, BoundsSize.y / BaseHeight) * 0.999f, 0.05f, 32.0f);
-		return SCoverCamera{(Min + Max) * 0.5f, Zoom};
-	}
 }
 
 // 与设置页缓存解耦的渲染核心：后台加载地图，主线程分帧上传、离屏渲染、
@@ -394,7 +284,7 @@ class CQmEntityBgMapRenderJob
 public:
 	CQmEntityBgMapRenderJob(std::string SourcePath, std::string MapName,
 		IStorage *pStorage, IEngine *pEngine, IGraphics *pGraphics, CGameClient *pGameClient, CUi *pUi,
-		int TargetWidth = QM_ENTITY_BG_PREVIEW_WIDTH, int TargetHeight = QM_ENTITY_BG_PREVIEW_HEIGHT) :
+		int TargetWidth = QM_ENTITY_BG_PREVIEW_WIDTH, int TargetHeight = QM_ENTITY_BG_PREVIEW_HEIGHT, ERenderType RenderType = RENDERTYPE_BACKGROUND_FORCE) :
 		m_SourcePath(std::move(SourcePath)),
 		m_MapName(std::move(MapName)),
 		m_pStorage(pStorage),
@@ -402,8 +292,9 @@ public:
 		m_pGraphics(pGraphics),
 		m_pGameClient(pGameClient),
 		m_pUi(pUi),
-		m_TargetWidth(maximum(1, TargetWidth)),
-		m_TargetHeight(maximum(1, TargetHeight)),
+		m_RenderType(RenderType),
+		m_TargetWidth(std::max(1, TargetWidth)),
+		m_TargetHeight(std::max(1, TargetHeight)),
 		m_GraphicsResetVersion(pGraphics != nullptr ? pGraphics->GraphicsResourcesResetVersion() : 0)
 	{
 	}
@@ -508,7 +399,7 @@ private:
 		{
 			try
 			{
-				m_pLoadJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage, m_MapName.c_str(), m_SourcePath.c_str(), false, true);
+				m_pLoadJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage, m_MapName.c_str(), m_SourcePath.c_str(), false, m_RenderType == RENDERTYPE_BACKGROUND_FORCE);
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -540,20 +431,12 @@ private:
 		m_vUsage = std::move(m_pLoadJob->m_vUsage);
 		const std::optional<vec2> Start = m_pLoadJob->m_Start;
 		m_pLoadJob.reset();
-		const std::optional<EntityBgPreview::SCoverCamera> CoverCamera = EntityBgPreview::ResolveCoverCamera(
-			m_pMap.get(), *m_pLayers, m_pGraphics, (float)m_TargetWidth / (float)m_TargetHeight);
-		if(CoverCamera)
-		{
-			m_CameraCenter = CoverCamera->m_Center;
-			m_CameraZoom = CoverCamera->m_Zoom;
-		}
-		else
-		{
-			m_CameraCenter = Start ? *Start : EntityBgPreview::ResolveCameraCenter(m_pMap.get(), *m_pLayers);
-		}
+		const auto Camera = EntityBgPreview::ResolveCamera(*m_pMap, *m_pLayers, *m_pGraphics, (float)m_TargetWidth / m_TargetHeight, Start, m_RenderType);
+		m_CameraCenter = Camera.m_Center;
+		m_CameraZoom = Camera.m_Zoom;
 		if(g_Config.m_QmGraphicsTrace >= 1)
-			log_info("qm/entity-bg-preview", "camera=(%.0f,%.0f) zoom=%.3f cover=%d start=%d target=%dx%d map='%s'", m_CameraCenter.x, m_CameraCenter.y,
-				m_CameraZoom, CoverCamera ? 1 : 0, Start ? 1 : 0, m_TargetWidth, m_TargetHeight, m_SourcePath.c_str());
+			log_info("qm/entity-bg-preview", "camera=(%.0f,%.0f) zoom=%.3f mode=%d target=%dx%d map='%s'", m_CameraCenter.x, m_CameraCenter.y,
+				m_CameraZoom, (int)m_RenderType, m_TargetWidth, m_TargetHeight, m_SourcePath.c_str());
 		m_State = EState::UPLOAD_IMAGES;
 		return false;
 	}
@@ -590,7 +473,7 @@ private:
 		{
 			try
 			{
-				m_pRenderer = std::make_unique<EntityBgPreview::CPreviewLayers>();
+				m_pRenderer = std::make_unique<EntityBgPreview::CPreviewLayers>(m_RenderType);
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -641,7 +524,7 @@ private:
 			if(!m_RenderTarget.IsValid())
 				return ++m_RenderAttempts < 60 ? false : Fail("render_target");
 		}
-		if(m_pUi == nullptr || m_pRenderer == nullptr)
+		if(m_pRenderer == nullptr)
 			return Fail("render_missing_context");
 
 		try
@@ -651,15 +534,15 @@ private:
 			// 与服务器列表地图预览一致：离屏期间禁用共享玻璃模糊，
 			// 避免预览内部触发的 UI 模糊读到错误的后台缓冲。
 			CUiScopedGaussianBlurSuppression BlurSuppression(m_pUi);
-			EntityBgPreview::CScopedDraw DrawScope(*m_pUi);
+			EntityBgPreview::CScopedDraw DrawScope(*m_pGraphics, m_pUi);
 			// 与游戏内 CBackground::RenderBackgroundColor 一致：背景地图没有覆盖到的
 			// 区域不是透明黑，而是实体层背景纯色。否则缩略图会露出卡片底色，看起来
 			// 像背景图没有铺满。
-			const ColorRGBA BackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClBackgroundEntitiesColor));
+			const ColorRGBA BackgroundColor = m_RenderType == RENDERTYPE_FULL_DESIGN ? ui_token::color::NEUTRAL_BLACK : color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClBackgroundEntitiesColor));
 			if(!DrawScope.BeginRenderTarget(m_RenderTarget, BackgroundColor))
 				return ++m_RenderAttempts < 60 ? false : Fail("begin_target");
 
-			m_pRenderer->RenderCustomWithCamera(m_CameraCenter, m_CameraZoom, ERenderType::RENDERTYPE_BACKGROUND_FORCE);
+			m_pRenderer->RenderCustomWithCamera(m_CameraCenter, m_CameraZoom);
 			DrawScope.EndRenderTarget();
 		}
 		catch(const std::bad_alloc &)
@@ -759,6 +642,7 @@ private:
 	IGraphics *m_pGraphics = nullptr;
 	CGameClient *m_pGameClient = nullptr;
 	CUi *m_pUi = nullptr;
+	const ERenderType m_RenderType;
 	int m_TargetWidth = QM_ENTITY_BG_PREVIEW_WIDTH;
 	int m_TargetHeight = QM_ENTITY_BG_PREVIEW_HEIGHT;
 	uint32_t m_GraphicsResetVersion = 0;
@@ -829,7 +713,6 @@ protected:
 		State.m_ArtifactReady = true;
 		State.m_UploadPending = true;
 		State.m_Failed = false;
-		State.m_AppearStart = 0;
 		State.m_EntityBgMapPreview = true;
 		++m_pTelemetry->m_PreviewJobsDone;
 		m_ImagePublished = true;

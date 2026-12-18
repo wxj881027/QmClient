@@ -11,6 +11,7 @@
 #include <engine/storage.h>
 
 #include <game/layers.h>
+#include <game/map/map_preview_camera.h>
 #include <game/map/map_render_items.h>
 #include <game/mapitems.h>
 
@@ -24,26 +25,6 @@
 #include <span>
 #include <string_view>
 #include <vector>
-
-// 优先普通出生点，其次队伍出生点和计时起点；不取全图平均，避免落在远处空白。
-inline std::optional<vec2> QmBrowserMapPreviewFindStart(std::span<const CTile> Tiles, int Width, int Height)
-{
-	if(Width <= 0 || Height <= 0 || static_cast<size_t>(Width) * Height > Tiles.size())
-		return std::nullopt;
-	std::optional<vec2> TeamSpawn, Start;
-	for(size_t Index = 0; Index < static_cast<size_t>(Width) * Height; ++Index)
-	{
-		const int Tile = Tiles[Index].m_Index;
-		const vec2 Position((Index % Width) * 32.0f + 16.0f, (Index / Width) * 32.0f + 16.0f);
-		if(Tile == ENTITY_OFFSET + ENTITY_SPAWN)
-			return Position;
-		if(!TeamSpawn && (Tile == ENTITY_OFFSET + ENTITY_SPAWN_RED || Tile == ENTITY_OFFSET + ENTITY_SPAWN_BLUE))
-			TeamSpawn = Position;
-		if(!Start && Tile == TILE_START)
-			Start = Position;
-	}
-	return TeamSpawn ? TeamSpawn : Start;
-}
 
 // 地图下载失败时（例如 HTTP 404 页面被写进 maps/）文件仍然存在，但
 // CMap::Load 一定失败。预览调度先用文件头快速排除这些伪地图，避免每轮

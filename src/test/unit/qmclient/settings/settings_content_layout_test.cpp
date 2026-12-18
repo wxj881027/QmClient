@@ -476,9 +476,9 @@ TEST(SettingsContentLayout, DisabledMotionSnapsBothDirections)
 {
 	CSettingsRowReveal Spring;
 	EXPECT_TRUE(Spring.Update(true, 0, 0));
-	EXPECT_FLOAT_EQ(Spring.Visual(0).m_Fade, 1);
+	EXPECT_FLOAT_EQ(Spring.Fade(0), 1);
 	EXPECT_FALSE(Spring.Update(false, 0, 0));
-	EXPECT_FLOAT_EQ(Spring.Visual(0).m_Fade, 0);
+	EXPECT_FLOAT_EQ(Spring.Fade(0), 0);
 }
 
 TEST(SettingsContentLayout, ReducedAndFullSpringsReverseWithTheirCurrentVelocity)
@@ -489,18 +489,18 @@ TEST(SettingsContentLayout, ReducedAndFullSpringsReverseWithTheirCurrentVelocity
 		CSettingsRowReveal Spring;
 		EXPECT_FALSE(Spring.Update(false, 0, Level));
 		Spring.Update(true, 0.016f, Level);
-		const float Opening = Spring.Visual(Level).m_Fade;
+		const float Opening = Spring.Fade(Level);
 		ASSERT_GT(Opening, 0);
 		ASSERT_LT(Opening, 1);
 		Spring.Update(false, 0.001f, Level);
-		EXPECT_GT(Spring.Visual(Level).m_Fade, Opening);
+		EXPECT_GT(Spring.Fade(Level), Opening);
 		Spring.Update(false, 0.032f, Level);
-		const float Closing = Spring.Visual(Level).m_Fade;
+		const float Closing = Spring.Fade(Level);
 		Spring.Update(true, 0.001f, Level);
-		EXPECT_LT(Spring.Visual(Level).m_Fade, Closing);
+		EXPECT_LT(Spring.Fade(Level), Closing);
 		for(int i = 0; i < 100; ++i)
 			Spring.Update(true, 0.016f, Level);
-		EXPECT_FLOAT_EQ(Spring.Visual(Level).m_Fade, 1);
+		EXPECT_FLOAT_EQ(Spring.Fade(Level), 1);
 		for(int i = 0; i < 100; ++i)
 			Spring.Update(false, 0.016f, Level);
 		EXPECT_FALSE(Spring.Update(false, 0, Level));
@@ -512,12 +512,12 @@ TEST(SettingsContentLayout, ReplayingInputInTheSameFrameAdvancesTheSpringOnlyOnc
 	CSettingsRowReveal Spring;
 	Spring.Update(false, 0, 2, true, 1);
 	Spring.Update(true, 0.016f, 2, true, 2);
-	const float Progress = Spring.Visual(2).m_Fade;
+	const float Progress = Spring.Fade(2);
 	ASSERT_GT(Progress, 0);
 	Spring.Update(true, 0.016f, 2, true, 2);
-	EXPECT_FLOAT_EQ(Spring.Visual(2).m_Fade, Progress);
+	EXPECT_FLOAT_EQ(Spring.Fade(2), Progress);
 	Spring.Update(true, 0.016f, 2, true, 3);
-	EXPECT_GT(Spring.Visual(2).m_Fade, Progress);
+	EXPECT_GT(Spring.Fade(2), Progress);
 }
 
 TEST(SettingsContentLayout, ReducedMotionOpensFasterThanFullMotion)
@@ -527,6 +527,6 @@ TEST(SettingsContentLayout, ReducedMotionOpensFasterThanFullMotion)
 	Full.Update(false, 0, 2);
 	Reduced.Update(true, 0.016f, 1);
 	Full.Update(true, 0.016f, 2);
-	EXPECT_GT(Reduced.Visual(1).m_Fade, Full.Visual(2).m_Fade);
-	EXPECT_LT(Reduced.Visual(1).m_Fade, 1.0f);
+	EXPECT_GT(Reduced.Fade(1), Full.Fade(2));
+	EXPECT_LT(Reduced.Fade(1), 1.0f);
 }

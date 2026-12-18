@@ -62,7 +62,7 @@ CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, bool Pr
 	const float PaddingY = QmHudNotifications::PaddingY(FontSize);
 	const float MinBoxWidth = QmHudNotifications::MinBoxWidth(FontSize);
 	const float Gap = 4.0f * QmHudNotifications::SmallTextScale(FontSize);
-	const float TextMaxWidth = maximum(1.0f, BaseRect.w - PaddingX * 2.0f);
+	const float TextMaxWidth = std::max(1.0f, BaseRect.w - PaddingX * 2.0f);
 	(void)StableEditorGeometry;
 
 	SNotification PreviewNotification;
@@ -76,9 +76,9 @@ CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, bool Pr
 	for(int i = 0; i < NumVisible; ++i)
 	{
 		const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize, apVisible[i]->m_aText, -1, TextMaxWidth);
-		const float BoxW = minimum(BaseRect.w, maximum(MinBoxWidth, TextBox.m_W + PaddingX * 2.0f));
-		const float BoxH = maximum(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
-		MaxWidth = maximum(MaxWidth, BoxW);
+		const float BoxW = std::min(BaseRect.w, std::max(MinBoxWidth, TextBox.m_W + PaddingX * 2.0f));
+		const float BoxH = std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
+		MaxWidth = std::max(MaxWidth, BoxW);
 		UsedHeight += BoxH + (i + 1 < NumVisible ? Gap : 0.0f);
 	}
 
@@ -92,7 +92,7 @@ CQmHudNotifications::SEditorPreviewMetrics CQmHudNotifications::MeasureEditorPre
 	const float PaddingY = QmHudNotifications::PaddingY(FontSize);
 	const float MinBoxWidth = QmHudNotifications::MinBoxWidth(FontSize);
 	const float Gap = 4.0f * QmHudNotifications::SmallTextScale(FontSize);
-	const float TextMaxWidth = maximum(1.0f, BaseRect.w - PaddingX * 2.0f);
+	const float TextMaxWidth = std::max(1.0f, BaseRect.w - PaddingX * 2.0f);
 	const int PreviewCount = QmHudNotifications::ClampVisibleCount(g_Config.m_QmHudNotificationsMaxVisible);
 
 	SNotification PreviewNotification;
@@ -102,8 +102,8 @@ CQmHudNotifications::SEditorPreviewMetrics CQmHudNotifications::MeasureEditorPre
 		return {};
 
 	const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize, apVisible[0]->m_aText, -1, TextMaxWidth);
-	const float BoxW = minimum(BaseRect.w, maximum(MinBoxWidth, TextBox.m_W + PaddingX * 2.0f));
-	const float BoxH = maximum(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
+	const float BoxW = std::min(BaseRect.w, std::max(MinBoxWidth, TextBox.m_W + PaddingX * 2.0f));
+	const float BoxH = std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
 	return {BoxW, BoxH, Gap, PreviewCount, true};
 }
 
@@ -290,7 +290,7 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 	const float PaddingY = QmHudNotifications::PaddingY(FontSize);
 	const float MinBoxWidth = QmHudNotifications::MinBoxWidth(FontSize);
 	const float Gap = 4.0f * QmHudNotifications::SmallTextScale(FontSize);
-	const float TextMaxWidth = maximum(1.0f, BaseRect.w - PaddingX * 2.0f);
+	const float TextMaxWidth = std::max(1.0f, BaseRect.w - PaddingX * 2.0f);
 	const int64_t Now = time_get();
 
 	SNotification PreviewNotification;
@@ -323,9 +323,9 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 		const bool HasRepeatText = Notification.m_aRepeatText[0] != '\0';
 		const STextBoundingBox RepeatTextBox = HasRepeatText ? TextRender()->TextBoundingBox(FontSize, Notification.m_aRepeatText, -1, TextMaxWidth) : STextBoundingBox{};
 		const float RepeatGap = HasRepeatText ? 4.0f * QmHudNotifications::SmallTextScale(FontSize) : 0.0f;
-		const float NaturalBoxW = maximum(MinBoxWidth, TextBox.m_W + RepeatGap + RepeatTextBox.m_W + PaddingX * 2.0f);
+		const float NaturalBoxW = std::max(MinBoxWidth, TextBox.m_W + RepeatGap + RepeatTextBox.m_W + PaddingX * 2.0f);
 		const float BoxW = QmHudNotifications::NotificationBoxWidth(BaseRect, NaturalBoxW);
-		const float BoxH = maximum(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
+		const float BoxH = std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
 
 		// onetake Reflow 顺滑续接：位置变动时平滑吸附到目标 Y，消除列表项消除时的硬跳（帧率无关阻尼）
 		float RenderY = Y;
@@ -346,7 +346,7 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 		}
 
 		CUIRect Box = {QmHudNotifications::NotificationBoxX(BaseRect, BoxW, Flow, OffsetX), RenderY, BoxW, BoxH};
-		const float CornerRadius = minimum(6.0f, BoxH / 2.0f);
+		const float CornerRadius = std::min(6.0f, BoxH / 2.0f);
 		Box.Draw(ApplyAlpha(BgColor, Alpha), IGraphics::CORNER_ALL, CornerRadius);
 
 		const QmHudNotifications::ETextSource TextSource = Notification.m_Kind == EKind::Echo ? QmHudNotifications::ETextSource::Echo : QmHudNotifications::ETextSource::System;

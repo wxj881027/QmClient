@@ -298,7 +298,7 @@ bool CRenderLayer::IsVisibleInClipRegion(const std::optional<CClipRegion> &ClipR
  * Group *
  **************/
 
-CRenderLayerGroup::CRenderLayerGroup(int GroupId, CMapItemGroup *pGroup) :
+CRenderLayerGroup::CRenderLayerGroup(int GroupId, const CMapItemGroup *pGroup) :
 	CRenderLayer(GroupId, 0, 0), m_pGroup(pGroup) {}
 
 CMapLoadTask CRenderLayerGroup::Init()
@@ -308,7 +308,7 @@ CMapLoadTask CRenderLayerGroup::Init()
 
 std::optional<std::array<float, 4>> CRenderLayerGroup::ScreenForGroup(const CRenderLayerParams &Params) const
 {
-	const int ParallaxZoom = std::clamp(maximum(m_pGroup->m_ParallaxX, m_pGroup->m_ParallaxY), 0, 100);
+	const int ParallaxZoom = std::clamp(std::max(m_pGroup->m_ParallaxX, m_pGroup->m_ParallaxY), 0, 100);
 	std::array<float, 4> aPoints;
 	Graphics()->MapScreenToWorld(Params.m_Center.x, Params.m_Center.y, m_pGroup->m_ParallaxX, m_pGroup->m_ParallaxY, static_cast<float>(ParallaxZoom),
 		m_pGroup->m_OffsetX, m_pGroup->m_OffsetY, Graphics()->GameScreenAspect(), Params.m_Zoom, aPoints.data());
@@ -369,12 +369,11 @@ void CRenderLayerGroup::Render(const CRenderLayerParams &Params)
  * Tile Layer *
  **************/
 
-CRenderLayerTile::CRenderLayerTile(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerTile::CRenderLayerTile(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayer(GroupId, LayerId, Flags)
 {
 	m_pLayerTilemap = pLayerTilemap;
 	m_Color = ColorRGBA(m_pLayerTilemap->m_Color.r / 255.0f, m_pLayerTilemap->m_Color.g / 255.0f, m_pLayerTilemap->m_Color.b / 255.0f, pLayerTilemap->m_Color.a / 255.0f);
-	m_pTiles = nullptr;
 }
 
 void CRenderLayerTile::RenderTileLayer(const ColorRGBA &Color, const CRenderLayerParams &Params, CTileLayerVisuals *pTileLayerVisuals)
@@ -629,6 +628,8 @@ ColorRGBA CRenderLayerTile::GetRenderColor(const CRenderLayerParams &Params) con
 
 void CRenderLayerTile::Render(const CRenderLayerParams &Params)
 {
+	// Tracy GPU 诊断子区：按渲染通道区分背景/前景瓦片层；关闭时接口空转。
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgTile" : "GpuZoneBgTile", true);
 	if(!RenderTileLayerProcedural(Params))
 	{
 		UseTexture(GetTexture());
@@ -646,15 +647,13 @@ void CRenderLayerTile::Render(const CRenderLayerParams &Params)
 		str_format(aDebugText, sizeof(aDebugText), "Group %d LayerId %d", m_GroupId, m_LayerId);
 		RenderMap()->RenderDebugClip(Clip.m_X, Clip.m_Y, Clip.m_Width, Clip.m_Height, ColorRGBA(1.0f, 0.5f, 0.0f, 1.0f), Params.m_Zoom, aDebugText);
 	}
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgTile" : "GpuZoneBgTile", false);
 }
 
 bool CRenderLayerTile::DoRender(const CRenderLayerParams &Params)
 {
-	// 实体背景默认不画图块层，避免把墙体当成背景。预览图始终只保留背景
-	// 美术层（四边形等），不跟随玩家的“显示背景地图图块层”开关，否则同一
-	// 张缩略图会混入墙体/前景图块。
-	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE &&
-		(Params.m_PreviewOnly || !g_Config.m_ClBackgroundShowTilesLayers))
+	// 资源缩略图、编辑器背景导出和游戏内应用 .map 共用图层开关。
+	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE && !g_Config.m_ClBackgroundShowTilesLayers)
 		return false;
 
 	// skip rendering anything but entities if we only want to render entities
@@ -662,7 +661,7 @@ bool CRenderLayerTile::DoRender(const CRenderLayerParams &Params)
 		return false;
 
 	// skip rendering if detail layers if not wanted
-	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && !Params.m_PreviewOnly) // detail but no details
+	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && (!Params.m_PreviewOnly || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)) // detail but no details
 		return false;
 	return true;
 }
@@ -1090,6 +1089,9 @@ void CRenderLayerTile::OnInit(IGraphics *pGraphics, ITextRender *pTextRender, CR
 
 CMapLoadTask CRenderLayerTile::Prepare()
 {
+	if(!m_TileDataLoaded || !IsValid())
+		co_return;
+
 	// set clip region
 	if(!Graphics()->IsTileBufferingEnabled() || !m_TileAndQuadBuffering)
 	{
@@ -1162,11 +1164,10 @@ void CRenderLayerTile::GetTileData(unsigned char *pIndex, unsigned char *pFlags,
  * Quad Layer *
  **************/
 
-CRenderLayerQuads::CRenderLayerQuads(int GroupId, int LayerId, int Flags, CMapItemLayerQuads *pLayerQuads) :
+CRenderLayerQuads::CRenderLayerQuads(int GroupId, int LayerId, int Flags, const CMapItemLayerQuads *pLayerQuads) :
 	CRenderLayer(GroupId, LayerId, Flags)
 {
 	m_pLayerQuads = pLayerQuads;
-	m_pQuads = nullptr;
 }
 
 void CRenderLayerQuads::RenderQuadLayer(float Alpha, const CRenderLayerParams &Params)
@@ -1319,7 +1320,7 @@ CMapLoadTask CRenderLayerQuads::Init()
 	auto *pQuadsTextured = static_cast<CTmpQuadTextured *>(pUploadData.get());
 
 	auto SetQuadRenderInfo = [&](SQuadRenderInfo &QInfo, int QuadId, bool InitInfo) {
-		CQuad *pQuad = &m_pQuads[QuadId];
+		const CQuad *pQuad = &m_pQuads[QuadId];
 
 		// init for envelopeless quad layers
 		if(InitInfo)
@@ -1618,10 +1619,17 @@ CMapLoadTask CRenderLayerQuads::CalculateClipping(CQuadCluster &QuadCluster)
 
 void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 {
+	// Tracy GPU 诊断子区：按渲染通道区分背景/前景 Quad 层；关闭时接口空转。
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgQuad" : "GpuZoneBgQuad", true);
 	UseTexture(GetTexture());
 
 	bool Force = Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE || Params.m_RenderType == ERenderType::RENDERTYPE_FULL_DESIGN;
 	float Alpha = Force ? 1.f : (100 - Params.m_EntityOverlayVal) / 100.0f;
+	// 第二刀阶段 B：无纹理且顶点全不透明、无颜色包络的 Quad 层在 Alpha==1 时可关混合
+	//（混合结果恒等替换，画质零损）；仅限常规背景/前景通道，预览与强制通道保持原样。
+	const bool DisableBlend = g_Config.m_QmQuadBlendOff != 0 && Alpha == 1.0f && !Force && !Params.m_PreviewOnly && AllQuadsOpaqueNoTexture();
+	if(DisableBlend)
+		Graphics()->BlendNone();
 	if(!Graphics()->IsQuadBufferingEnabled() || !m_TileAndQuadBuffering)
 	{
 		const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
@@ -1632,6 +1640,8 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 	{
 		RenderQuadLayer(Alpha, Params);
 	}
+	if(DisableBlend)
+		Graphics()->BlendNormal();
 
 	if(Params.m_DebugRenderQuadClips && m_LayerClip.has_value())
 	{
@@ -1640,6 +1650,40 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 		const auto &LayerClip = QmCheckedOptional(m_LayerClip);
 		RenderMap()->RenderDebugClip(LayerClip.m_X, LayerClip.m_Y, LayerClip.m_Width, LayerClip.m_Height, ColorRGBA(1.0f, 0.0f, 0.5f, 1.0f), Params.m_Zoom, aDebugText);
 	}
+	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgQuad" : "GpuZoneBgQuad", false);
+}
+
+bool CRenderLayerQuads::AllQuadsOpaqueNoTexture()
+{
+	if(m_OpaqueChecked)
+		return m_AllQuadsOpaque;
+	m_OpaqueChecked = true;
+	m_AllQuadsOpaque = false;
+	// 有纹理的层不参与：纹理 Alpha 未经逐像素核验，关混合可能改变透明纹素结果。
+	if(m_pLayerQuads->m_Image >= 0)
+		return false;
+	if(m_VisualQuad.has_value() && QmCheckedOptional(m_VisualQuad).m_IsTextured)
+		return false;
+	for(const auto &QuadCluster : m_vQuadClusters)
+	{
+		if(QuadCluster.m_Grouped && QuadCluster.m_ColorEnv >= 0)
+			return false;
+	}
+	const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
+	if(Quads.empty())
+		return false;
+	for(const CQuad &Quad : Quads)
+	{
+		if(Quad.m_ColorEnv >= 0)
+			return false;
+		for(int V = 0; V < 4; ++V)
+		{
+			if(Quad.m_aColors[V].a != 255)
+				return false;
+		}
+	}
+	m_AllQuadsOpaque = true;
+	return true;
 }
 
 bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)
@@ -1649,13 +1693,13 @@ bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)
 		return false;
 
 	// skip rendering if detail layers if not wanted
-	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && !Params.m_PreviewOnly) // detail but no details
+	if(m_Flags & LAYERFLAG_DETAIL && !g_Config.m_GfxHighDetail && Params.m_RenderType != ERenderType::RENDERTYPE_FULL_DESIGN && (!Params.m_PreviewOnly || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)) // detail but no details
 		return false;
 
 	// this option only deactivates quads in the background
 	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)
 	{
-		if(!g_Config.m_ClShowQuads && !Params.m_PreviewOnly)
+		if(!g_Config.m_ClShowQuads && (!Params.m_PreviewOnly || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE))
 			return false;
 	}
 
@@ -2491,7 +2535,7 @@ static bool FilterBaseSwitchAlphaTile(unsigned char Index, void *pUser)
 }
 
 // BASE
-CRenderLayerEntityBase::CRenderLayerEntityBase(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityBase::CRenderLayerEntityBase(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerTile(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 bool CRenderLayerEntityBase::DoRender(const CRenderLayerParams &Params)
@@ -3662,7 +3706,7 @@ void CRenderLayerEntityBase::RenderSpecialEntityTilemap(const CRenderLayerParams
 }
 
 // GAME
-CRenderLayerEntityGame::CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityGame::CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 void CRenderLayerEntityGame::Render(const CRenderLayerParams &Params)
@@ -3672,7 +3716,7 @@ void CRenderLayerEntityGame::Render(const CRenderLayerParams &Params)
 		RenderSurfaceOutlines(Params);
 }
 
-void CRenderLayerEntityGame::SetProceduralSurfacePeer(CMapItemLayerTilemap *pFront)
+void CRenderLayerEntityGame::SetProceduralSurfacePeer(const CMapItemLayerTilemap *pFront)
 {
 	m_pProceduralSurfacePeer = pFront;
 	m_ProceduralSurfacePeerData = pFront ? pFront->m_Front : -1;
@@ -3888,10 +3932,10 @@ ColorRGBA CRenderLayerEntityGame::GetDeathBorderColor() const
 }
 
 // FRONT
-CRenderLayerEntityFront::CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityFront::CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
-void CRenderLayerEntityFront::SetProceduralSurfacePeer(CMapItemLayerTilemap *pGame)
+void CRenderLayerEntityFront::SetProceduralSurfacePeer(const CMapItemLayerTilemap *pGame)
 {
 	m_pProceduralSurfacePeer = pGame;
 	m_ProceduralSurfacePeerData = pGame ? pGame->m_Data : -1;
@@ -4044,7 +4088,7 @@ void CRenderLayerEntityFront::RenderTileLayerNoTileBuffer(const ColorRGBA &Color
 }
 
 // TELE
-CRenderLayerEntityTele::CRenderLayerEntityTele(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityTele::CRenderLayerEntityTele(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 int CRenderLayerEntityTele::GetDataIndex() const
@@ -4684,7 +4728,7 @@ void CRenderLayerEntityTele::GetTileData(unsigned char *pIndex, unsigned char *p
 }
 
 // SPEEDUP
-CRenderLayerEntitySpeedup::CRenderLayerEntitySpeedup(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntitySpeedup::CRenderLayerEntitySpeedup(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 IGraphics::CTextureHandle CRenderLayerEntitySpeedup::GetTexture() const
@@ -4850,7 +4894,7 @@ void CRenderLayerEntitySpeedup::RenderTileLayerNoTileBuffer(const ColorRGBA &Col
 }
 
 // SWITCH
-CRenderLayerEntitySwitch::CRenderLayerEntitySwitch(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntitySwitch::CRenderLayerEntitySwitch(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 IGraphics::CTextureHandle CRenderLayerEntitySwitch::GetTexture() const
@@ -5089,7 +5133,7 @@ void CRenderLayerEntitySwitch::RenderTileLayerNoTileBuffer(const ColorRGBA &Colo
 }
 
 // TUNE
-CRenderLayerEntityTune::CRenderLayerEntityTune(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap) :
+CRenderLayerEntityTune::CRenderLayerEntityTune(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap) :
 	CRenderLayerEntityBase(GroupId, LayerId, Flags, pLayerTilemap) {}
 
 IGraphics::CTextureHandle CRenderLayerEntityTune::GetTexture() const

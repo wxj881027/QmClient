@@ -13,6 +13,7 @@
 #include <functional>
 #include <set>
 
+class CLineReader;
 class CMapItemLayerTilemap;
 class CMapItemLayerTilemap_v2;
 
@@ -20,6 +21,8 @@ class CMap : public IEngineMap
 {
 	using CPreparationIndices = std::set<int, std::less<int>, CBorrowedAllocator<int>>;
 	CDataFileReader m_DataFile;
+	std::set<int> m_LayerDataIndices;
+	bool m_LayerDataPinned = false;
 	IStorage *m_pStorage;
 
 public:
@@ -27,12 +30,21 @@ public:
 
 	CDataFileReader *GetReader() { return &m_DataFile; }
 
+	enum class ESettingsImport
+	{
+		UNCHANGED,
+		PREPARED,
+		FAILED,
+	};
+	[[nodiscard]] ESettingsImport PrepareSettingsImport(CLineReader &LineReader, CDataFileWriter &Writer);
+
 	int GetDataSize(int Index) const override;
 	void *GetData(int Index) override;
 	bool ReadCompressedData(int Index, std::vector<unsigned char> &vData) override { return m_DataFile.ReadCompressedData(Index, vData); }
 	void *GetDataSwapped(int Index) override;
 	const char *GetDataString(int Index) override;
 	void UnloadData(int Index) override;
+	void PinLayerData() override { m_LayerDataPinned = true; }
 	int NumData() const override;
 
 	int GetItemSize(int Index) override;

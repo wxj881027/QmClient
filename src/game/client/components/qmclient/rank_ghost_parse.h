@@ -51,6 +51,8 @@ struct SParseContext
 	char m_aMapName[64] = "";
 	SHA256_DIGEST m_MapSha256{};
 
+	size_t m_PathSamples = 0;
+	bool m_LimitExceeded = false;
 	int m_RunStart = 0;
 	int m_RunEnd = 0;
 	// 官方 watch 回放不一定带 race 起止标记：缺标记时按"整段回放就是这一轮"处理
@@ -76,6 +78,10 @@ struct SParseContext
 struct CRankGhost::SParseState
 {
 	SParseContext m_Context;
+	SRecordedWorld m_RecordedWorld;
+	std::vector<SViewEvent> m_vEvents;
+	std::vector<SViewSwitchState> m_vSwitchStates;
+	std::vector<SViewMessage> m_vMessages;
 };
 
 #endif

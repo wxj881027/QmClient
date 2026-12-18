@@ -1,0 +1,35 @@
+name: Update README download links
+
+# 从最新 Release 的附件重建 README 下载区并回写（脚本见 qmclient_scripts/update_readme_downloads.py）。
+# 现有发版流程用 GITHUB_TOKEN 发布，其事件不会触发其他工作流，故同时保留每日定时兜底。
+
+on:
+  release:
+    types: [published, prereleased]
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Regenerate download section from latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 qmclient_scripts/update_readme_downloads.py
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- README.md README_en.md; then
+            echo "README download links are up to date."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add README.md README_en.md
+            git commit -m "docs: auto-update README download links [skip ci]"
+            git push
+          fi

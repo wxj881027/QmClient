@@ -23,9 +23,9 @@ namespace
 			return;
 		if(TargetSize > 0 && (Image.m_Width > (size_t)TargetSize || Image.m_Height > (size_t)TargetSize))
 		{
-			const float Scale = minimum((float)TargetSize / (float)Image.m_Width, (float)TargetSize / (float)Image.m_Height);
-			const int NewWidth = maximum(1, round_to_int((float)Image.m_Width * Scale));
-			const int NewHeight = maximum(1, round_to_int((float)Image.m_Height * Scale));
+			const float Scale = std::min((float)TargetSize / (float)Image.m_Width, (float)TargetSize / (float)Image.m_Height);
+			const int NewWidth = std::max(1, round_to_int((float)Image.m_Width * Scale));
+			const int NewHeight = std::max(1, round_to_int((float)Image.m_Height * Scale));
 			ResizeImage(Image, NewWidth, NewHeight);
 			if(Image.m_Width != (size_t)NewWidth || Image.m_Height != (size_t)NewHeight)
 				return;
@@ -182,10 +182,10 @@ void CSettingsResourcePreviewCache::DiscardInputs(const SResourcePreviewInvalida
 
 void CSettingsResourcePreviewScheduler::BeginFrame(int VisibleBudget, int NearVisibleBudget, int BackgroundBudget, int UploadBudget)
 {
-	m_VisibleBudget = maximum(0, VisibleBudget);
-	m_NearVisibleBudget = maximum(0, NearVisibleBudget);
-	m_BackgroundBudget = maximum(0, BackgroundBudget);
-	m_UploadBudget = maximum(0, UploadBudget);
+	m_VisibleBudget = std::max(0, VisibleBudget);
+	m_NearVisibleBudget = std::max(0, NearVisibleBudget);
+	m_BackgroundBudget = std::max(0, BackgroundBudget);
+	m_UploadBudget = std::max(0, UploadBudget);
 	m_ShellOnlyFrame = false;
 }
 

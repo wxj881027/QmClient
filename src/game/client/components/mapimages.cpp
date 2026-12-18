@@ -2,8 +2,6 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "mapimages.h"
 
-#include <engine/shared/datafile.h>
-
 #include <base/dbg.h>
 #include <base/log.h>
 #include <base/math.h>
@@ -17,6 +15,7 @@
 #include <engine/input.h>
 #include <engine/keys.h>
 #include <engine/map.h>
+#include <engine/shared/datafile.h>
 #include <engine/shared/jobs.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
@@ -378,7 +377,8 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 
 		const int LoadFlag = (((aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0) ? TextureLoadFlag : 0) | (((aTextureUsedByTileOrQuadLayerFlag[i] & 2) != 0) ? 0 : (Graphics()->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0));
 		// 只有 quad 背景可以做等比缩放；tile 图集的 UV 依赖原始像素尺寸。
-		const int MaxTextureDimension = (aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0 ? 0 : m_MaxTextureDimension;
+		// quad-only 图无调用方配置时也有 4096 上限，避免巨型背景图全尺寸加载。
+		const int MaxTextureDimension = (aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0 ? 0 : MapImageQuadMaxDimension(m_MaxTextureDimension);
 		const auto ImageItem = MapRenderItems::ReadImage(*pMap, Start + i);
 		if(!ImageItem)
 		{
@@ -491,7 +491,30 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 				if(ImageInfo.m_pData && LoadedSize >= 0 && ImageInfo.DataSize(ImageDataSize) && (size_t)LoadedSize >= ImageDataSize)
 				{
 					Timer.Reset();
-					m_aTextures[i] = Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName);
+					if(MaxTextureDimension > 0 && ((int)ImageInfo.m_Width > MaxTextureDimension || (int)ImageInfo.m_Height > MaxTextureDimension))
+					{
+						// 同步路径（菜单背景）同样不能全尺寸上传：先在自有副本上缩放，
+						// 缩放失败则退回全尺寸上传，与旧行为一致。
+						CImageInfo OwnedImage;
+						OwnedImage.m_Width = ImageInfo.m_Width;
+						OwnedImage.m_Height = ImageInfo.m_Height;
+						OwnedImage.m_Format = ImageInfo.m_Format;
+						OwnedImage.m_pData = static_cast<uint8_t *>(malloc(ImageDataSize));
+						if(OwnedImage.m_pData)
+						{
+							mem_copy(OwnedImage.m_pData, ImageInfo.m_pData, ImageDataSize);
+							const double Scale = std::min((double)MaxTextureDimension / (double)OwnedImage.m_Width, (double)MaxTextureDimension / (double)OwnedImage.m_Height);
+							const int NewWidth = std::max(1, (int)(OwnedImage.m_Width * Scale));
+							const int NewHeight = std::max(1, (int)(OwnedImage.m_Height * Scale));
+							ResizeImage(OwnedImage, NewWidth, NewHeight);
+							m_aTextures[i] = Graphics()->LoadTextureRaw(OwnedImage, LoadFlag, aTexName);
+							OwnedImage.Free();
+						}
+						else
+							m_aTextures[i] = Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName);
+					}
+					else
+						m_aTextures[i] = Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName);
 					SubmitMs = Timer.ElapsedMs();
 				}
 				else

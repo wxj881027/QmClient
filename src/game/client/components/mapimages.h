@@ -13,6 +13,7 @@
 #include <game/map/render_interfaces.h>
 #include <game/mapitems.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -27,6 +28,16 @@ class IJob;
 class CLayers;
 class IMap;
 class CGameInfo;
+
+// 仅 quad 图的渲染纹理尺寸上限：巨型背景 quad（可达 24000x16000、1.5 GB
+// 原始像素）全尺寸上传既超过常见显存与后端纹理上限，又让加载多等数秒；
+// 它只铺满屏幕，4096 已覆盖 4K 显示，与编辑器延后纹理和菜单背景既有先例一致。
+// tile 图集 UV 依赖原始尺寸，不走此上限。调用方配置可进一步收紧，但不能放宽。
+inline int MapImageQuadMaxDimension(int ConfiguredMaxDimension)
+{
+	constexpr int MaxQuadTextureDimension = 4096;
+	return ConfiguredMaxDimension > 0 ? std::min(ConfiguredMaxDimension, MaxQuadTextureDimension) : MaxQuadTextureDimension;
+}
 
 struct SMapImageDecodeStart
 {

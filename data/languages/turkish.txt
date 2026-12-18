@@ -413,6 +413,9 @@
 [Clan] %s
 == [Klan] %s
 
+\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+
 _ or ' ' = blank spacer
 == _ veya ' ' = boşluk
 
@@ -1966,6 +1969,9 @@ Blue team wins!
 
 Blur mode
 == Bulanıklık modu
+
+Blur ROI diagnostic probe: physical rect + caller stats
+== Blur ROI diagnostic probe: physical rect + caller stats
 
 Body
 == Vücut
@@ -4394,6 +4400,9 @@ disable
 Disable after picking up other weapons
 == Diğer silahları aldıktan sonra devre dışı bırak
 
+Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Disable blending for fully opaque untextured quad layers; 0 = always blend
+
 Disable client-initiated self-kill (K key / kill command)
 == İstemci kaynaklı intiharı devre dışı bırak (K tuşu / kill komutu)
 
@@ -5183,6 +5192,9 @@ Elastic feel of the ESC menu sliding in from the top
 Elevated
 == Yüksek
 
+Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+
 Emoji completion
 == Emoji tamamlama
 
@@ -5608,6 +5620,9 @@ Enable thinking mode (slower)
 
 Enable tile outlines
 == Döşeme ana hatlarını etkinleştir
+
+Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == İzleri açın, uzunluk ve solma seçin, ekran kalabalıklaşırsa diğer oyuncuların izlerini kapatın.
@@ -6329,6 +6344,9 @@ Filtered word console color
 Find / Next
 == Bul / Sonraki
 
+Find a map and join a server
+== Find a map and join a server
+
 Find all ban records for the specified IP address
 == Belirtilen IP adresi için tüm yasak kayıtlarını bul
 
@@ -6575,6 +6593,12 @@ FPM
 FPS
 == FPS
 
+FPS only
+== Yalnızca FPS
+
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+
 Fraction of players needed to pass a vote
 == Bir oylamanın geçmesi için gereken oyuncu oranı
 
@@ -6586,6 +6610,9 @@ Frame rate
 
 Frame time
 == Kare süresi
+
+Frame time and network
+== Kare süresi ve ağ
 
 Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier.
 == Yakalama ile kodlama arasında tamponlanan kare sayısı. Daha derin kuyruk yavaş kareleri yutar ama bellek harcar; küçük değerler geri baskıyı erken uygular.
@@ -6890,9 +6917,6 @@ Ghost tools
 Ghost view mode off. The ghost follows your runs again.
 == Hayalet görüntüleme modu kapatıldı. Hayalet yine koşularınızı takip eder.
 
-Ghost view mode: ESC toggles the control panel. Double-tap ESC to open the game menu (playback continues). Hold the spectate key for the member list.
-== Hayalet görüntüleme modu: ESC kontrol panelini değiştirir. Oyun menüsünü açmak için ESC'ye iki kez basın (oynatma devam eder). Üye listesi için izleme tuşunu basılı tutun.
-
 Ghost visibility (alpha, 0=invisible, 100=visible)
 == Hayalet görünürlüğü (alfa, 0=görünmez, 100=görünür)
 
@@ -7075,6 +7099,9 @@ Gradient type
 
 Gradient vertical position
 == Gradyan dikey konumu
+
+Graph content
+== Grafik içeriği
 
 Graphics
 == Grafikler
@@ -9047,6 +9074,9 @@ Main menu
 Main tee
 == Ana Tee
 
+Main thread
+== Ana iş parçacığı
+
 Main-world ghost opacity
 == Ana dünya hayaleti opaklığı
 
@@ -10804,6 +10834,9 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
+
+Open server browser
+== Open server browser
 
 Open settings
 == Ayarları aç
@@ -14165,6 +14198,9 @@ Server browser exclude string
 Server browser filter string
 == Sunucu tarayıcı filtre dizesi
 
+Server browser guide
+== Server browser guide
+
 Server browser sort column
 == Sunucu tarayıcı sıralama sütunu
 
@@ -14746,6 +14782,9 @@ Show flag on name plate
 
 Show floating lyrics in the map
 == Haritada süzülen şarkı sözlerini göster
+
+Show FPS
+== FPS'yi göster
 
 Show freeze bar under frozen players indicating thaw time
 == Donmuş oyuncuların altında çözülme süresini belirten donma çubuğunu göster
@@ -17633,8 +17672,8 @@ Toggle ghost
 Toggle ghost key
 == Hayalet tuşunu değiştir
 
-Toggle ghost view mode: play the ghost on an independent timeline (in-game demo player)
-== Hayalet görüntüleme modunu aç/kapat: hayaleti bağımsız zaman çizelgesinde oynatır (oyun içi demo oynatıcı)
+Toggle ghost view mode or import a local demo for the current map
+== Hayalet görüntüleme modunu değiştir veya mevcut harita için yerel bir demo içe aktar
 
 Toggle keyboard shortcuts
 == Klavye kısayollarını aç/kapat
@@ -17791,6 +17830,9 @@ Total points
 
 Total: %d save(s)
 == Toplam: %d save
+
+Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU measurement: force single-threaded command recording for trace integrity
 
 Trail alpha
 == İz opaklığı
@@ -20092,6 +20134,14 @@ Hook
 [Direct touch input]
 Relative aim
 == Göreli nişan
+
+[Editor]
+Render map
+== Render map
+
+[Editor]
+Render the entire map design to a PNG image.
+== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

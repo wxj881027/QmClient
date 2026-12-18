@@ -226,11 +226,10 @@ namespace
 		}
 	}
 
-	TEST_F(QmListBoxRowSpacing, SynchronizedEntryKeepsRowPositionAndAlphaWhenVirtualizedRangeChanges)
+	TEST_F(QmListBoxRowSpacing, EntryFadeKeepsRowPositionAndRestoresAlphaScopeWhenVirtualizedRangeChanges)
 	{
 		g_Config.m_QmUiMotionLevel = 2;
 		constexpr float RowHeight = 20.0f;
-		constexpr float EntryAlpha = 0.8f;
 		const CUIRect View{20.0f, 20.0f, 200.0f, 100.0f};
 		std::array<int, 10> aIds{};
 		CUIElement *pLabels = m_Ui.GetNewUIElement((int)aIds.size());
@@ -241,7 +240,7 @@ namespace
 			SCOPED_TRACE(FirstItem);
 			BeginFrame();
 			List.SetActive(false);
-			List.DoStart(RowHeight, (int)aIds.size(), 1, 3, -1, &View, false, IGraphics::CORNER_ALL, EntryAlpha);
+			List.DoStart(RowHeight, (int)aIds.size(), 1, 3, -1, &View, false);
 			UiGraphics()->m_vTextSubmissions.clear();
 			List.SkipItems(FirstItem);
 			for(int Index = FirstItem; Index <= 3; ++Index)
@@ -249,6 +248,7 @@ namespace
 				SCOPED_TRACE(Index);
 				const CListboxItem Item = List.DoNextItem(&aIds[Index]);
 				EXPECT_TRUE(Item.m_Visible);
+				// 同步淡入不位移：虚拟化范围变化时行矩形仍是最终布局。
 				EXPECT_FLOAT_EQ(Item.m_Rect.y, View.y + Index * RowHeight);
 				EXPECT_FLOAT_EQ(Item.m_ContentRect.y, Item.m_Rect.y);
 				m_Ui.DoLabelStreamed(*pLabels->Rect(Index), &Item.m_ContentRect, "Server", 10.0f, TEXTALIGN_ML);
@@ -257,8 +257,14 @@ namespace
 			List.DoEnd();
 			const auto &vSubmissions = UiGraphics()->m_vTextSubmissions;
 			EXPECT_EQ(vSubmissions.size(), (size_t)(4 - FirstItem));
+			// 入场刚启动：整列共用同一透明度（<1），且 DoEnd 后作用域恢复。
 			for(const auto &Submission : vSubmissions)
-				EXPECT_FLOAT_EQ(Submission.m_TextColor.a, EntryAlpha);
+			{
+				EXPECT_LT(Submission.m_TextColor.a, 1.0f);
+				EXPECT_GE(Submission.m_TextColor.a, 0.0f);
+			}
+			if(vSubmissions.size() > 1)
+				EXPECT_FLOAT_EQ(vSubmissions[0].m_TextColor.a, vSubmissions[1].m_TextColor.a);
 			EXPECT_FLOAT_EQ(m_Ui.ControlAlphaScale(), 1.0f);
 		}
 	}
@@ -553,5 +559,45 @@ namespace
 		const float FadedPage = MeasureSelectionFillAlpha(0.25f);
 		EXPECT_NEAR(FullStrength, Selected.a, 0.01f);
 		EXPECT_NEAR(FadedPage, FullStrength, 0.01f);
+	}
+
+	// 多列胶囊网格出现覆盖式滚动条时，整块行区右侧让位与滚动条淡入同节奏过渡，
+	// 卡片宽度平滑收窄，不在溢出首帧直接横跳；关动效/量测才直接落到最终宽度。
+	TEST_F(QmListBoxRowSpacing, GridScrollbarReserveAnimatesInsteadOfSnapping)
+	{
+		g_Config.m_QmUiMotionLevel = 2;
+		constexpr float RowHeight = 40.0f;
+		constexpr int ItemsPerRow = 3;
+		const CUIRect View{20.0f, 20.0f, 300.0f, 100.0f};
+		std::array<int, 9> aIds{};
+		CListBox List;
+		List.SetScrollProfile(EQmScrollProfile::SETTINGS_OUTER);
+		List.SetCapsuleRows(10.0f);
+		List.DoAutoSpacing(0.0f);
+		List.SetFillViewportHeight(true);
+		const float FullReserve = List.RowReserveWidth();
+		ASSERT_GT(FullReserve, 0.0f);
+
+		auto MeasureFirstItemWidth = [&](int NumItems) -> float {
+			BeginFrame();
+			List.SetActive(false);
+			List.DoStart(RowHeight, NumItems, ItemsPerRow, 1, -1, &View, false);
+			const CListboxItem Item = List.DoNextItem(&aIds[0]);
+			List.DoEnd();
+			return Item.m_Rect.w;
+		};
+
+		const float FitWidth = MeasureFirstItemWidth(3);
+		EXPECT_NEAR(FitWidth, View.w / ItemsPerRow, 0.01f);
+
+		// 9 项 = 3 行（120 > 100）溢出：首帧仍在过渡中，宽度大于最终让位后的宽度。
+		const float OverflowAnimatedWidth = MeasureFirstItemWidth(9);
+		const float OverflowTargetWidth = (View.w - FullReserve) / ItemsPerRow;
+		EXPECT_GT(OverflowAnimatedWidth, OverflowTargetWidth + 0.01f);
+		EXPECT_LE(OverflowAnimatedWidth, FitWidth + 0.001f);
+
+		// 关闭动效后目标宽度直接落位，与旧版立即让位一致。
+		g_Config.m_QmUiMotionLevel = 0;
+		EXPECT_NEAR(MeasureFirstItemWidth(9), OverflowTargetWidth, 0.01f);
 	}
 } // namespace

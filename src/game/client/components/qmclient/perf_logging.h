@@ -304,7 +304,7 @@ inline void QmPerfAppendPayloadJsonFields(char *pBuf, int BufSize, bool &First, 
 		}
 
 		char aKey[128];
-		const int KeyCopyLength = minimum((int)KeyLength, (int)sizeof(aKey) - 1);
+		const int KeyCopyLength = std::min((int)KeyLength, (int)sizeof(aKey) - 1);
 		mem_copy(aKey, pCursor, KeyCopyLength);
 		aKey[KeyCopyLength] = '\0';
 
@@ -335,7 +335,7 @@ inline void QmPerfAppendPayloadJsonFields(char *pBuf, int BufSize, bool &First, 
 		}
 
 		const ptrdiff_t ValueLength = pValueEnd - pValueStart;
-		const int ValueCopyLength = maximum(0, minimum((int)ValueLength, (int)sizeof(aValue) - 1));
+		const int ValueCopyLength = std::max(0, std::min((int)ValueLength, (int)sizeof(aValue) - 1));
 		mem_copy(aValue, pValueStart, ValueCopyLength);
 		aValue[ValueCopyLength] = '\0';
 		QmPerfAppendJsonField(pTail, Remaining, First, aKey, aValue);

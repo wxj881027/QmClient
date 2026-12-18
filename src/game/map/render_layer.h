@@ -161,7 +161,7 @@ protected:
 class CRenderLayerGroup : public CRenderLayer
 {
 public:
-	CRenderLayerGroup(int GroupId, CMapItemGroup *pGroup);
+	CRenderLayerGroup(int GroupId, const CMapItemGroup *pGroup);
 	~CRenderLayerGroup() override = default;
 	CMapLoadTask Init() override;
 	void Render(const CRenderLayerParams &Params) override;
@@ -174,13 +174,13 @@ protected:
 	IGraphics::CTextureHandle GetTexture() const override { return IGraphics::CTextureHandle(); }
 
 	std::optional<std::array<float, 4>> ScreenForGroup(const CRenderLayerParams &Params) const;
-	CMapItemGroup *m_pGroup;
+	const CMapItemGroup *m_pGroup;
 };
 
 class CRenderLayerTile : public CRenderLayer
 {
 public:
-	CRenderLayerTile(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerTile(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	~CRenderLayerTile() override = default;
 	void Render(const CRenderLayerParams &Params) override;
 	bool DoRender(const CRenderLayerParams &Params) override;
@@ -207,7 +207,7 @@ protected:
 	virtual bool InitTileData();
 	virtual void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngleRotate, unsigned int x, unsigned int y, int CurOverlay) const;
 	IGraphics::CTextureHandle GetTexture() const override { return m_TextureHandle; }
-	CTile *m_pTiles;
+	const CTile *m_pTiles = nullptr;
 
 private:
 	IGraphics::CTextureHandle m_TextureHandle;
@@ -307,14 +307,14 @@ protected:
 	std::vector<STileLayerDrawRange> m_vRenderTileLayerRanges;
 
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTiles;
-	CMapItemLayerTilemap *m_pLayerTilemap;
+	const CMapItemLayerTilemap *m_pLayerTilemap;
 	ColorRGBA m_Color;
 };
 
 class CRenderLayerQuads : public CRenderLayer
 {
 public:
-	CRenderLayerQuads(int GroupId, int LayerId, int Flags, CMapItemLayerQuads *pLayerQuads);
+	CRenderLayerQuads(int GroupId, int LayerId, int Flags, const CMapItemLayerQuads *pLayerQuads);
 	void OnInit(IGraphics *pGraphics, ITextRender *pTextRender, CRenderMap *pRenderMap, std::shared_ptr<CEnvelopeManager> &pEnvelopeManager, IMap *pMap, IMapImages *pMapImages, bool TileAndQuadBuffering) override;
 	CMapLoadTask Init() override;
 	bool IsValid() const override { return m_pLayerQuads->m_NumQuads > 0 && m_pQuads; }
@@ -339,9 +339,13 @@ protected:
 		bool m_IsTextured;
 	};
 	void RenderQuadLayer(float Alpha, const CRenderLayerParams &Params);
+	bool AllQuadsOpaqueNoTexture();
 
 	std::optional<CRenderLayerQuads::CQuadLayerVisuals> m_VisualQuad;
-	CMapItemLayerQuads *m_pLayerQuads;
+	const CMapItemLayerQuads *m_pLayerQuads;
+	// 第二刀阶段 B：全 Quad 不透明且无纹理判定缓存（渲染时懒计算一次）。
+	bool m_OpaqueChecked = false;
+	bool m_AllQuadsOpaque = false;
 
 	class CQuadCluster
 	{
@@ -362,7 +366,7 @@ protected:
 	CMapLoadTask CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
 
 	std::vector<CQuadCluster> m_vQuadClusters;
-	CQuad *m_pQuads;
+	const CQuad *m_pQuads = nullptr;
 
 private:
 	IGraphics::CTextureHandle m_TextureHandle;
@@ -377,7 +381,7 @@ public:
 		unsigned m_Visibility = ~0u;
 	};
 
-	CRenderLayerEntityBase(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerEntityBase(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	~CRenderLayerEntityBase() override = default;
 	bool DoRender(const CRenderLayerParams &Params) override;
 	void SetSharedSurfaceTopology(const std::shared_ptr<SSharedSurfaceTopology> &pTopology) { m_pSharedSurfaceTopology = pTopology; }
@@ -434,7 +438,7 @@ protected:
 	std::array<std::optional<CTileLayerVisuals>, CQmEntityOverlayBuildPlan::NUM_CATEGORIES + 2> m_aDistantSurfaces;
 	bool m_DistantSurfacesReady = false;
 	std::vector<ivec2> m_vProceduralMarkers;
-	CMapItemLayerTilemap *m_pProceduralSurfacePeer = nullptr;
+	const CMapItemLayerTilemap *m_pProceduralSurfacePeer = nullptr;
 	int m_ProceduralSurfacePeerData = -1;
 	int m_ProceduralSurfaceTeleData = -1;
 	bool m_ProceduralSurfacePeerIsFront = false;
@@ -451,9 +455,9 @@ protected:
 class CRenderLayerEntityGame final : public CRenderLayerEntityBase
 {
 public:
-	CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	void Render(const CRenderLayerParams &Params) override;
-	void SetProceduralSurfacePeer(CMapItemLayerTilemap *pFront);
+	void SetProceduralSurfacePeer(const CMapItemLayerTilemap *pFront);
 	CMapLoadTask Init() override;
 	void Unload() override;
 
@@ -476,9 +480,9 @@ private:
 class CRenderLayerEntityFront final : public CRenderLayerEntityBase
 {
 public:
-	CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	void Render(const CRenderLayerParams &Params) override;
-	void SetProceduralSurfacePeer(CMapItemLayerTilemap *pGame);
+	void SetProceduralSurfacePeer(const CMapItemLayerTilemap *pGame);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;
 	void Unload() override;
@@ -500,7 +504,7 @@ private:
 class CRenderLayerEntityTele final : public CRenderLayerEntityBase
 {
 public:
-	CRenderLayerEntityTele(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerEntityTele(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	void SetProceduralSurfacePeers(const CMapItemLayerTilemap *pGame, const CMapItemLayerTilemap *pFront);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;
@@ -528,7 +532,7 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTeleNumbers;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualCheckpointNumbers;
 	bool m_HasCheckpointTiles = false;
-	CTeleTile *m_pTeleTiles = nullptr;
+	const CTeleTile *m_pTeleTiles = nullptr;
 	std::array<int, 2> m_aProceduralSurfacePeerData{-1, -1};
 	CQmEntitySurfaceEdges m_ProceduralTeleCells;
 	std::vector<uint16_t> m_vProceduralTeleTopology;
@@ -538,7 +542,7 @@ private:
 class CRenderLayerEntitySpeedup final : public CRenderLayerEntityBase
 {
 public:
-	CRenderLayerEntitySpeedup(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerEntitySpeedup(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;
 	void Unload() override;
@@ -561,13 +565,13 @@ private:
 	std::vector<CProceduralArrow> m_vProceduralArrows;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualForce;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualMaxSpeed;
-	CSpeedupTile *m_pSpeedupTiles;
+	const CSpeedupTile *m_pSpeedupTiles = nullptr;
 };
 
 class CRenderLayerEntitySwitch final : public CRenderLayerEntityBase
 {
 public:
-	CRenderLayerEntitySwitch(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerEntitySwitch(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;
 	void Unload() override;
@@ -586,13 +590,13 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
-	CSwitchTile *m_pSwitchTiles;
+	const CSwitchTile *m_pSwitchTiles = nullptr;
 };
 
 class CRenderLayerEntityTune final : public CRenderLayerEntityBase
 {
 public:
-	CRenderLayerEntityTune(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	CRenderLayerEntityTune(int GroupId, int LayerId, int Flags, const CMapItemLayerTilemap *pLayerTilemap);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;
 
@@ -603,7 +607,7 @@ protected:
 	IGraphics::CTextureHandle GetTexture() const override;
 
 private:
-	CTuneTile *m_pTuneTiles;
+	const CTuneTile *m_pTuneTiles = nullptr;
 	mutable CTuneColorMapper m_TuneColorMapper;
 };
 #endif

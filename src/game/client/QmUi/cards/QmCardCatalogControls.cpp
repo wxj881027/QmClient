@@ -252,7 +252,7 @@ void CMenusSettingsControls::RenderSettingsMouse(CUIRect View)
 	if(Flow.Control("controls-ui-mouse-sens-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 		DoSettingsControlsNumericField("controls-ui-mouse-sens-label", &g_Config.m_UiMousesens, &g_Config.m_UiMousesens, Button, Localize("UI mouse sens."), 1, 500, &CUi::ms_LogarithmicScrollbarScale);
 
-	if(Flow.Control("tclient-cursor-scale", m_CardMetrics.m_LineHeight, Button, ui_token::settings::SectionGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("tclient-cursor-scale", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 		DoSettingsControlsNumericField("tclient-cursor-scale", &g_Config.m_QmCursorScale, &g_Config.m_QmCursorScale, Button, Localize("Ingame cursor scale"), 0, 500, &CUi::ms_LinearScrollbarScale, 0, "%");
 	if(Flow.Control("tclient-cursor-rotation", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 		DoSettingsControlsNumericField("tclient-cursor-rotation", &g_Config.m_QmCursorRotation, &g_Config.m_QmCursorRotation, Button, Localize("Ingame cursor rotation"), -720, 720, &CUi::ms_LinearScrollbarScale, 0, "deg/s");
@@ -489,14 +489,14 @@ uint64_t CMenusSettingsControls::SettingsCardsRevision(bool ReadOnly) const
 	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)(g_Config.m_InpControllerEnable != 0);
 	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)(g_Config.m_InpControllerAbsolute != 0);
 	const int NumJoysticks = Input()->NumJoysticks();
-	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)maximum(0, NumJoysticks);
+	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)std::max(0, NumJoysticks);
 	if(NumJoysticks > 0)
 	{
 		const IInput::IJoystick *pActiveJoystick = Input()->GetActiveJoystick();
 		if(pActiveJoystick != nullptr)
 		{
-			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)maximum(0, pActiveJoystick->GetIndex());
-			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)maximum(0, pActiveJoystick->GetNumAxes());
+			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)std::max(0, pActiveJoystick->GetIndex());
+			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (uint64_t)std::max(0, pActiveJoystick->GetNumAxes());
 		}
 	}
 	const bool HasControllerJoystick = NumJoysticks > 0 && Input()->GetActiveJoystick() != nullptr;

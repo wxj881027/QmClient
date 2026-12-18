@@ -357,7 +357,7 @@ size_t CHttpRequest::OnData(char *pData, size_t DataSize)
 		{
 			return 0;
 		}
-		size_t NewBufferSize = maximum((size_t)1024, m_BufferSize);
+		size_t NewBufferSize = std::max((size_t)1024, m_BufferSize);
 		while((size_t)NewResponseLength > NewBufferSize)
 		{
 			if(NewBufferSize > std::numeric_limits<size_t>::max() / 2)

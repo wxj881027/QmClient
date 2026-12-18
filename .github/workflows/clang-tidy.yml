@@ -33,6 +33,7 @@ jobs:
     env:
       CARGO_HTTP_MULTIPLEXING: false
       CLANG_VERSION: 22
+      CXXFLAGS: -Werror
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       # PR / merge queue 只扫本次改动涉及的 TU（约 8 分钟），全量扫描（约 75 分钟）
       # 留给 master 推送与定时任务。改动里只要出现头文件或构建脚本，脚本会自动

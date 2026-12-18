@@ -32,6 +32,46 @@
 //////////////////////////////////////////////////
 // game world
 //////////////////////////////////////////////////
+
+CGameWorld::CEntityIterator::CEntityIterator(CGameWorld *pWorld, CEntity *pFirstEntity) :
+	m_pWorld(pWorld),
+	m_pNext(pFirstEntity)
+{
+	m_pOuter = m_pWorld->m_pActiveIterator;
+	m_pWorld->m_pActiveIterator = this;
+}
+
+CGameWorld::CEntityIterator::CEntityIterator(CGameWorld *pWorld, int EntityType) :
+	m_pWorld(pWorld)
+{
+	dbg_assert(EntityType >= 0 && EntityType < NUM_ENTTYPES, "Invalid EntityType: %d", EntityType);
+	if(EntityType >= 0 && EntityType < NUM_ENTTYPES)
+		m_pNext = m_pWorld->m_apFirstEntityTypes[EntityType];
+	m_pOuter = m_pWorld->m_pActiveIterator;
+	m_pWorld->m_pActiveIterator = this;
+}
+
+CGameWorld::CEntityIterator::~CEntityIterator()
+{
+	dbg_assert(m_pWorld->m_pActiveIterator == this, "Inconsistent entity iterator removal");
+	m_pWorld->m_pActiveIterator = m_pOuter;
+}
+
+void CGameWorld::CEntityIterator::AllowEntityRemoval()
+{
+	m_AllowEntityRemoval = true;
+}
+
+CEntity *CGameWorld::CEntityIterator::Next()
+{
+	CEntity *pResult = m_pNext;
+	if(m_pNext != nullptr)
+	{
+		m_pNext = m_pNext->m_pNextTypeEntity;
+	}
+	return pResult;
+}
+
 CGameWorld::CGameWorld()
 {
 	for(auto &pFirstEntityType : m_apFirstEntityTypes)
@@ -59,27 +99,11 @@ void CGameWorld::Init(CCollision *pCollision, CTuningParams *pTuningList, const 
 	m_pMapBugs = pMapBugs;
 }
 
-CEntity *CGameWorld::FindFirst(int Type)
-{
-	return Type < 0 || Type >= NUM_ENTTYPES ? nullptr : m_apFirstEntityTypes[Type];
-}
-
-CEntity *CGameWorld::FindLast(int Type)
-{
-	CEntity *pLast = FindFirst(Type);
-	if(pLast)
-		while(pLast->TypeNext())
-			pLast = pLast->TypeNext();
-	return pLast;
-}
-
 int CGameWorld::FindEntities(vec2 Pos, float Radius, CEntity **ppEnts, int Max, int Type)
 {
-	if(Type < 0 || Type >= NUM_ENTTYPES)
-		return 0;
-
 	int Num = 0;
-	for(CEntity *pEnt = m_apFirstEntityTypes[Type]; pEnt; pEnt = pEnt->m_pNextTypeEntity)
+	CEntityIterator Iterator(this, Type);
+	while(CEntity *pEnt = Iterator.Next())
 	{
 		if(distance(pEnt->m_Pos, Pos) < Radius + pEnt->m_ProximityRadius)
 		{
@@ -146,6 +170,11 @@ void CGameWorld::RemoveEntity(CEntity *pEnt)
 	if(!pEnt->m_pNextTypeEntity && !pEnt->m_pPrevTypeEntity && m_apFirstEntityTypes[pEnt->m_ObjType] != pEnt)
 		return;
 
+	for(CEntityIterator *pEntityIterator = m_pActiveIterator; pEntityIterator; pEntityIterator = pEntityIterator->m_pOuter)
+	{
+		dbg_assert(pEntityIterator->m_AllowEntityRemoval, "Removing entities not allowed with current iterator");
+	}
+
 	// remove
 	if(pEnt->m_pPrevTypeEntity)
 		pEnt->m_pPrevTypeEntity->m_pNextTypeEntity = pEnt->m_pNextTypeEntity;
@@ -155,8 +184,13 @@ void CGameWorld::RemoveEntity(CEntity *pEnt)
 		pEnt->m_pNextTypeEntity->m_pPrevTypeEntity = pEnt->m_pPrevTypeEntity;
 
 	// keep list traversing valid
-	if(m_pNextTraverseEntity == pEnt)
-		m_pNextTraverseEntity = pEnt->m_pNextTypeEntity;
+	for(CEntityIterator *pEntityIterator = m_pActiveIterator; pEntityIterator; pEntityIterator = pEntityIterator->m_pOuter)
+	{
+		if(pEntityIterator->m_pNext == pEnt)
+		{
+			pEntityIterator->m_pNext = pEnt->m_pNextTypeEntity;
+		}
+	}
 
 	pEnt->m_pNextTypeEntity = nullptr;
 	pEnt->m_pPrevTypeEntity = nullptr;
@@ -182,16 +216,18 @@ void CGameWorld::RemoveCharacter(CCharacter *pChar)
 void CGameWorld::RemoveEntities()
 {
 	// destroy objects marked for destruction
-	for(auto *pEnt : m_apFirstEntityTypes)
-		for(; pEnt;)
+	for(CEntity *pFirstEntity : m_apFirstEntityTypes)
+	{
+		CEntityIterator Iterator(this, pFirstEntity);
+		Iterator.AllowEntityRemoval();
+		while(CEntity *pEnt = Iterator.Next())
 		{
-			m_pNextTraverseEntity = pEnt->m_pNextTypeEntity;
 			if(pEnt->m_MarkedForDestroy)
 			{
 				pEnt->Destroy();
 			}
-			pEnt = m_pNextTraverseEntity;
 		}
+	}
 }
 
 bool CGameWorld::TrySetSwitchState(int Number, int Team, int Type, int Delay)
@@ -230,32 +266,32 @@ void CGameWorld::Tick()
 		// If we call PreTick() before, and Tick() after other entities have been processed, it causes physics changes such as a stronger shotgun or grenade.
 		if(m_WorldConfig.m_NoWeakHookAndBounce && i == ENTTYPE_CHARACTER)
 		{
-			auto *pEnt = m_apFirstEntityTypes[i];
-			for(; pEnt;)
+			CEntityIterator Iterator(this, m_apFirstEntityTypes[ENTTYPE_CHARACTER]);
+			Iterator.AllowEntityRemoval();
+			while(CCharacter *pCharacter = static_cast<CCharacter *>(Iterator.Next()))
 			{
-				m_pNextTraverseEntity = pEnt->m_pNextTypeEntity;
-				((CCharacter *)pEnt)->PreTick();
-				pEnt = m_pNextTraverseEntity;
+				pCharacter->PreTick();
 			}
 		}
 
-		auto *pEnt = m_apFirstEntityTypes[i];
-		for(; pEnt;)
+		CEntityIterator Iterator(this, m_apFirstEntityTypes[i]);
+		Iterator.AllowEntityRemoval();
+		while(CEntity *pEnt = Iterator.Next())
 		{
-			m_pNextTraverseEntity = pEnt->m_pNextTypeEntity;
 			pEnt->Tick();
-			pEnt = m_pNextTraverseEntity;
 		}
 	}
 
-	for(auto *pEnt : m_apFirstEntityTypes)
-		for(; pEnt;)
+	for(CEntity *pFirstEntity : m_apFirstEntityTypes)
+	{
+		CEntityIterator Iterator(this, pFirstEntity);
+		Iterator.AllowEntityRemoval();
+		while(CEntity *pEnt = Iterator.Next())
 		{
-			m_pNextTraverseEntity = pEnt->m_pNextTypeEntity;
 			pEnt->TickDeferred();
 			pEnt->m_SnapTicks++;
-			pEnt = m_pNextTraverseEntity;
 		}
+	}
 
 	RemoveEntities();
 
@@ -292,8 +328,8 @@ CEntity *CGameWorld::IntersectEntity(vec2 Pos0, vec2 Pos1, float Radius, int Typ
 	float ClosestLen = distance(Pos0, Pos1) * 100.0f;
 	CEntity *pClosest = nullptr;
 
-	CEntity *pEntity = FindFirst(Type);
-	for(; pEntity; pEntity = pEntity->TypeNext())
+	CEntityIterator Iterator(this, Type);
+	while(CEntity *pEntity = Iterator.Next())
 	{
 		if(pEntity == pNotThis)
 			continue;
@@ -327,8 +363,8 @@ CEntity *CGameWorld::IntersectEntity(vec2 Pos0, vec2 Pos1, float Radius, int Typ
 std::vector<CCharacter *> CGameWorld::IntersectedCharacters(vec2 Pos0, vec2 Pos1, float Radius, const CEntity *pNotThis)
 {
 	std::vector<CCharacter *> vpCharacters;
-	CCharacter *pChr = (CCharacter *)FindFirst(CGameWorld::ENTTYPE_CHARACTER);
-	for(; pChr; pChr = (CCharacter *)pChr->TypeNext())
+	CEntityIterator Iterator(this, m_apFirstEntityTypes[ENTTYPE_CHARACTER]);
+	while(CCharacter *pChr = static_cast<CCharacter *>(Iterator.Next()))
 	{
 		if(pChr == pNotThis)
 			continue;
@@ -348,8 +384,8 @@ std::vector<CCharacter *> CGameWorld::IntersectedCharacters(vec2 Pos0, vec2 Pos1
 
 void CGameWorld::ReleaseHooked(int ClientId)
 {
-	CCharacter *pChr = (CCharacter *)CGameWorld::FindFirst(CGameWorld::ENTTYPE_CHARACTER);
-	for(; pChr; pChr = (CCharacter *)pChr->TypeNext())
+	CEntityIterator Iterator(this, m_apFirstEntityTypes[ENTTYPE_CHARACTER]);
+	while(CCharacter *pChr = static_cast<CCharacter *>(Iterator.Next()))
 	{
 		if(pChr->Core()->HookedPlayer() == ClientId && !pChr->IsSuper())
 		{
@@ -360,7 +396,8 @@ void CGameWorld::ReleaseHooked(int ClientId)
 
 CEntity *CGameWorld::GetEntity(int Id, int EntityType)
 {
-	for(CEntity *pEnt = m_apFirstEntityTypes[EntityType]; pEnt; pEnt = pEnt->m_pNextTypeEntity)
+	CEntityIterator Iterator(this, EntityType);
+	while(CEntity *pEnt = Iterator.Next())
 		if(pEnt->m_Id == Id)
 			return pEnt;
 	return nullptr;
@@ -373,7 +410,8 @@ CGameWorld::CProjectileIndex::CProjectileIndex(CGameWorld &World, size_t NumItem
 		return;
 	m_pWorld = &World;
 	m_apFirst.fill(nullptr);
-	for(CEntity *pEnt = World.FindFirst(ENTTYPE_PROJECTILE); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator ProjectileIterator(&World, ENTTYPE_PROJECTILE);
+	while(CEntity *pEnt = ProjectileIterator.Next())
 	{
 		auto &pFirst = m_apFirst[Slot(pEnt->GetId())];
 		if(!pFirst)
@@ -386,7 +424,8 @@ CEntity *CGameWorld::FindProjectile(int Id, const CProjectileIndex *pProjectiles
 	if(!pProjectiles || pProjectiles->m_pWorld != this)
 		return GetEntity(Id, ENTTYPE_PROJECTILE);
 	// 槽位只缩短搜索前缀。同槽的其他 ID 继续沿原链查找，重复 ID 仍取第一个。
-	for(auto *pEnt = pProjectiles->m_apFirst[CProjectileIndex::Slot(Id)]; pEnt; pEnt = pEnt->TypeNext())
+	CEntityIterator Iterator(this, pProjectiles->m_apFirst[CProjectileIndex::Slot(Id)]);
+	while(CEntity *pEnt = Iterator.Next())
 		if(pEnt->GetId() == Id)
 			return pEnt;
 	return nullptr;
@@ -413,33 +452,38 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 		auto *pChar = static_cast<CCharacter *>(apEnts[i]);
 		vec2 Diff = pChar->m_Pos - Pos;
 		vec2 ForceDir(0, 1);
+
 		float l = length(Diff);
 		if(l)
 			ForceDir = normalize(Diff);
 		l = 1 - std::clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
-		float Strength;
+
 		CCharacter *pOwnerChar = GetCharacterById(Owner);
+		float Strength;
 		if(Owner == -1 || !pOwnerChar)
 			Strength = GlobalTuning()->m_ExplosionStrength;
 		else
-			Strength = pOwnerChar->GetTuning(pOwnerChar->GetOverriddenTuneZone())->m_ExplosionStrength;
+			Strength = pOwnerChar->GetTuning(pOwnerChar->CurrentTuneZone())->m_ExplosionStrength;
 
 		float Dmg = Strength * l;
-		if((int)Dmg)
-			if((pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit || NoDamage) || Owner == pChar->GetCid())
+		if(!(int)Dmg)
+			continue;
+
+		if((pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit) || NoDamage || Owner == pChar->GetCid())
+		{
+			if(Owner != -1 && !pChar->CanCollide(Owner))
+				continue;
+			if(Owner == -1 && ActivatedTeam != -1 && pChar->Team() != ActivatedTeam)
+				continue;
+
+			pChar->TakeDamage(ForceDir * Dmg * 2, (int)Dmg, Owner, Weapon);
+			if(pOwnerChar)
 			{
-				if(Owner != -1 && !pChar->CanCollide(Owner))
-					continue;
-				if(Owner == -1 && ActivatedTeam != -1 && pChar->Team() != ActivatedTeam)
-					continue;
-				pChar->TakeDamage(ForceDir * Dmg * 2, (int)Dmg, Owner, Weapon);
-				if(pOwnerChar)
-				{
-					pOwnerChar->AntiPingInterference(pChar->GetCid());
-				}
-				if(pOwnerChar ? pOwnerChar->GrenadeHitDisabled() : !g_Config.m_SvHit || NoDamage)
-					break;
+				pOwnerChar->AntiPingInterference(pChar->GetCid());
 			}
+			if((pOwnerChar ? pOwnerChar->GrenadeHitDisabled() : !g_Config.m_SvHit) || NoDamage)
+				break;
+		}
 	}
 }
 
@@ -455,12 +499,15 @@ void CGameWorld::NetObjBegin(CTeamsCore Teams, int LocalClientId)
 	m_LocalClientId = LocalClientId;
 
 	for(int i = 0; i < NUM_ENTTYPES; i++)
-		for(CEntity *pEnt = FindFirst(i); pEnt; pEnt = pEnt->TypeNext())
+	{
+		CEntityIterator Iterator(this, m_apFirstEntityTypes[i]);
+		while(CEntity *pEnt = Iterator.Next())
 		{
 			pEnt->m_MarkedForDestroy = true;
 			if(i == ENTTYPE_CHARACTER)
 				((CCharacter *)pEnt)->m_KeepHooked = false;
 		}
+	}
 	OnModified();
 }
 
@@ -519,14 +566,15 @@ try
 		if(!Data.m_ExtraInfo)
 		{
 			// try to match the newly received (unrecognized) projectile with a locally fired one
-			for(CProjectile *pProj = (CProjectile *)FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->TypeNext())
+			CGameWorld::CEntityIterator ProjectileIterator(this, CGameWorld::ENTTYPE_PROJECTILE);
+			while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 			{
 				if(pProj->m_Id == -1 && NetProj.Match(pProj))
 				{
 					pProj->m_Id = ObjId;
 					// 原地认领的实体可能位于同槽其他实体前后，重置该槽的查找起点。
 					if(pProjectiles && pProjectiles->m_pWorld == this)
-						pProjectiles->m_apFirst[CProjectileIndex::Slot(ObjId)] = FindFirst(ENTTYPE_PROJECTILE);
+						pProjectiles->m_apFirst[CProjectileIndex::Slot(ObjId)] = m_apFirstEntityTypes[ENTTYPE_PROJECTILE];
 					pProj->Keep();
 					return;
 				}
@@ -538,7 +586,8 @@ try
 				const bool Prev = (static_cast<int64_t>(GameTick()) - NetProj.m_StartTick) > 1;
 				float First = 200.0f, Second = 200.0f;
 				CCharacter *pClosest = nullptr;
-				for(CCharacter *pChar = (CCharacter *)FindFirst(ENTTYPE_CHARACTER); pChar; pChar = (CCharacter *)pChar->TypeNext())
+				CEntityIterator Iterator(this, m_apFirstEntityTypes[ENTTYPE_CHARACTER]);
+				while(CCharacter *pChar = static_cast<CCharacter *>(Iterator.Next()))
 				{
 					float Dist = distance(Prev ? pChar->m_PrevPrevPos : pChar->m_PrevPos, NetPos);
 					if(Dist < First)
@@ -552,7 +601,7 @@ try
 						Second = Dist;
 					}
 				}
-				if(pClosest && maximum(First, 2.f) * 1.2f < Second)
+				if(pClosest && std::max(First, 2.f) * 1.2f < Second)
 					NetProj.m_Owner = pClosest->m_Id;
 			}
 		}
@@ -593,15 +642,15 @@ try
 		{
 			CLaser NetLaser = CLaser(this, ObjId, &Data);
 			CLaser *pMatching = nullptr;
-			if(CLaser *pLaser = dynamic_cast<CLaser *>(GetEntity(ObjId, ENTTYPE_LASER)))
+			if(CLaser *pLaser = static_cast<CLaser *>(GetEntity(ObjId, ENTTYPE_LASER)))
 				if(NetLaser.Match(pLaser))
 					pMatching = pLaser;
 			if(!pMatching)
 			{
-				for(CEntity *pEnt = FindFirst(CGameWorld::ENTTYPE_LASER); pEnt; pEnt = pEnt->TypeNext())
+				CEntityIterator Iterator(this, m_apFirstEntityTypes[ENTTYPE_LASER]);
+				while(CLaser *pLaser = static_cast<CLaser *>(Iterator.Next()))
 				{
-					auto *const pLaser = dynamic_cast<CLaser *>(pEnt);
-					if(pLaser && pLaser->m_Id == -1 && NetLaser.Match(pLaser))
+					if(pLaser->m_Id == -1 && NetLaser.Match(pLaser))
 					{
 						pMatching = pLaser;
 						pMatching->m_Id = ObjId;
@@ -625,7 +674,7 @@ try
 			CDragger NetDragger = CDragger(this, ObjId, &Data);
 			if(NetDragger.GetStrength() > 0)
 			{
-				auto *pDragger = dynamic_cast<CDragger *>(GetEntity(ObjId, ENTTYPE_DRAGGER));
+				auto *pDragger = static_cast<CDragger *>(GetEntity(ObjId, ENTTYPE_DRAGGER));
 				if(pDragger && NetDragger.Match(pDragger))
 				{
 					pDragger->Keep();
@@ -639,7 +688,7 @@ try
 		else if(Data.m_Type == LASERTYPE_DOOR)
 		{
 			CDoor NetDoor = CDoor(this, ObjId, &Data);
-			auto *pDoor = dynamic_cast<CDoor *>(GetEntity(ObjId, ENTTYPE_DOOR));
+			auto *pDoor = static_cast<CDoor *>(GetEntity(ObjId, ENTTYPE_DOOR));
 			if(pDoor && NetDoor.Match(pDoor))
 			{
 				pDoor->Keep();
@@ -652,7 +701,7 @@ try
 		else if(Data.m_Type == LASERTYPE_PLASMA)
 		{
 			CPlasma NetPlasma = CPlasma(this, ObjId, &Data);
-			auto *pPlasma = dynamic_cast<CPlasma *>(GetEntity(ObjId, ENTTYPE_PLASMA));
+			auto *pPlasma = static_cast<CPlasma *>(GetEntity(ObjId, ENTTYPE_PLASMA));
 			if(pPlasma && NetPlasma.Match(pPlasma))
 			{
 				pPlasma->Keep();
@@ -674,7 +723,8 @@ void CGameWorld::ResetDoorCollision()
 	// 只使用门的临时借用链，保留实体主链与原并列顺序，不在快照收尾分配内存。
 	CDoor *pHead = nullptr;
 	CDoor **ppTail = &pHead;
-	for(CEntity *pEnt = FindFirst(ENTTYPE_DOOR); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator DoorIterator(this, ENTTYPE_DOOR);
+	while(CEntity *pEnt = DoorIterator.Next())
 	{
 		auto *pDoor = static_cast<CDoor *>(pEnt);
 		*ppTail = pDoor;
@@ -730,7 +780,7 @@ bool CGameWorld::NetObjEnd()
 	if(m_SnapshotUpdateFailed)
 	{
 		// 角色和实体可能已经部分更新，先撤销门写入，再清空本次预测结果。
-		while(CEntity *pDoor = FindFirst(ENTTYPE_DOOR))
+		while(CEntity *pDoor = m_apFirstEntityTypes[ENTTYPE_DOOR])
 			pDoor->Destroy();
 		Clear();
 		return false;
@@ -759,7 +809,8 @@ bool CGameWorld::NetObjEnd()
 		m_apCharacters[i] = nullptr;
 		m_Core.m_apCharacters[i] = nullptr;
 	}
-	for(CCharacter *pChar = (CCharacter *)FindFirst(ENTTYPE_CHARACTER); pChar; pChar = (CCharacter *)pChar->TypeNext())
+	CEntityIterator Iterator(this, m_apFirstEntityTypes[ENTTYPE_CHARACTER]);
+	while(CCharacter *pChar = static_cast<CCharacter *>(Iterator.Next()))
 	{
 		int Id = pChar->GetCid();
 		if(Id >= 0 && Id < MAX_CLIENTS)
@@ -798,7 +849,10 @@ bool CGameWorld::TryCopyWorld(CGameWorld *pFrom, bool LinkCopy) noexcept
 		Candidate.m_PredictedEvents = pFrom->m_PredictedEvents;
 		for(int Type = 0; Type < NUM_ENTTYPES; Type++)
 		{
-			for(CEntity *pEnt = pFrom->FindLast(Type); pEnt; pEnt = pEnt->TypePrev())
+			CEntity *pLast = pFrom->m_apFirstEntityTypes[Type];
+			while(pLast && pLast->m_pNextTypeEntity)
+				pLast = pLast->m_pNextTypeEntity;
+			for(CEntity *pEnt = pLast; pEnt; pEnt = pEnt->m_pPrevTypeEntity)
 			{
 				std::unique_ptr<CEntity> pCopy;
 				if(Type == ENTTYPE_PROJECTILE)
@@ -837,7 +891,7 @@ bool CGameWorld::TryCopyWorld(CGameWorld *pFrom, bool LinkCopy) noexcept
 		}
 		if(LinkCopy)
 			for(int Type = 0; Type < NUM_ENTTYPES; Type++)
-				for(CEntity *pEnt = FindFirst(Type); pEnt; pEnt = pEnt->TypeNext())
+				for(CEntity *pEnt = m_apFirstEntityTypes[Type]; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 					if(pEnt->m_pParent)
 						QmCopyLinks::Attach(*pEnt->m_pParent, *pEnt);
 		m_IsValidCopy = LinkCopy;
@@ -873,7 +927,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 		m_Core.m_apCharacters[Id] = std::exchange(Candidate.m_Core.m_apCharacters[Id], nullptr);
 	}
 	for(int Type = 0; Type < NUM_ENTTYPES; Type++)
-		for(CEntity *pEnt = FindFirst(Type); pEnt; pEnt = pEnt->TypeNext())
+		for(CEntity *pEnt = m_apFirstEntityTypes[Type]; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 		{
 			pEnt->m_pGameWorld = this;
 			if(Type == ENTTYPE_CHARACTER)

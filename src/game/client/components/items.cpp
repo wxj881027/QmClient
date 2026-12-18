@@ -33,12 +33,12 @@
 
 #include <cmath>
 
-void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const CScreenRect &ScreenRect)
+void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const CScreenRect &ScreenRect, int ViewTick)
 {
 	if(!pCurrent->HasValidStart())
 		return;
 	int CurWeapon = std::clamp(pCurrent->m_Type, 0, NUM_WEAPONS - 1);
-	const bool AllowEffects = !GameClient()->IsRenderingDummyMiniMap();
+	const bool AllowEffects = ViewTick < 0 && !GameClient()->IsRenderingDummyMiniMap();
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
 	// get positions
@@ -70,11 +70,13 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	if(GameClient()->m_Snap.m_pGameInfoObj && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
 		s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
 
-	bool IsOtherTeam = (pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
+	bool IsOtherTeam = (ViewTick < 0 && pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
 
 	const auto &Practice = GameClient()->m_FastPractice;
 	float Ct;
-	if(!GameClient()->IsRenderingDummyMiniMap() && Practice.PracticeWorldClockActive())
+	if(ViewTick >= 0)
+		Ct = (QmItemTickDelta(ViewTick, pCurrent->m_StartTick) + GameClient()->m_Ghost.ManualRenderIntra()) / (float)Client()->GameTickSpeed();
+	else if(!GameClient()->IsRenderingDummyMiniMap() && Practice.PracticeWorldClockActive())
 		Ct = (QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick, -1) + Practice.PracticeIntraTick()) / (float)Client()->GameTickSpeed();
 	else if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
 		Ct = (QmItemTickDelta(Client()->GetPredictionTick(), pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
@@ -82,7 +84,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 		Ct = QmItemTickDelta(Client()->PrevGameTick(g_Config.m_ClDummy), pCurrent->m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
 	if(Ct < 0)
 	{
-		if(Ct > -s_LastGameTickTime / 2)
+		if(ViewTick < 0 && Ct > -s_LastGameTickTime / 2)
 		{
 			// Fixup the timing which might be screwed during demo playback because
 			// s_LastGameTickTime depends on the system timer, while the other part
@@ -128,7 +130,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 		static float s_LastLocalTime = LocalTime();
 		s_Time += (LocalTime() - s_LastLocalTime) * GameClient()->GetAnimationPlaybackSpeed();
 		s_LastLocalTime = LocalTime();
-		Graphics()->QuadsSetRotation(s_Time * pi * 2 * 2 + ItemId);
+		Graphics()->QuadsSetRotation((ViewTick >= 0 ? Ct : s_Time) * pi * 2 * 2 + ItemId);
 	}
 	else
 	{
@@ -149,12 +151,12 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	}
 }
 
-void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCurrent, bool IsPredicted, int Flags)
+void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCurrent, bool IsPredicted, int Flags, int ViewTick)
 {
 	if(!QmCollision::CanRoundPosition(vec2(pPrev->m_X, pPrev->m_Y)) || !QmCollision::CanRoundPosition(vec2(pCurrent->m_X, pCurrent->m_Y)))
 		return;
 	int CurWeapon = std::clamp(pCurrent->m_Subtype, 0, NUM_WEAPONS - 1);
-	const bool AllowEffects = !GameClient()->IsRenderingDummyMiniMap();
+	const bool AllowEffects = ViewTick < 0 && !GameClient()->IsRenderingDummyMiniMap();
 	int QuadOffset = 2;
 	float IntraTick = IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
 	vec2 Pos = mix(vec2(pPrev->m_X, pPrev->m_Y), vec2(pCurrent->m_X, pCurrent->m_Y), IntraTick);
@@ -239,7 +241,8 @@ void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCu
 	float Offset = Pos.y / 32.0f + Pos.x / 32.0f;
 	s_Time += (LocalTime() - s_LastLocalTime) * GameClient()->GetAnimationPlaybackSpeed();
 	s_LastLocalTime = LocalTime();
-	Pos += direction(s_Time * 2.0f + Offset) * 2.5f;
+	const float Time = ViewTick >= 0 ? (ViewTick + GameClient()->m_Ghost.ManualRenderIntra()) / Client()->GameTickSpeed() : s_Time;
+	Pos += direction(Time * 2.0f + Offset) * 2.5f;
 
 	Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, QuadOffset, Pos.x, Pos.y, Scale.x, Scale.y);
 	Graphics()->QuadsSetRotation(0);
@@ -333,7 +336,7 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 		ColorIn = g_Config.m_ClLaserRifleInnerColor;
 	}
 
-	bool IsOtherTeam = (pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
+	bool IsOtherTeam = (ViewTick < 0 && pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
 
 	float Alpha = 1.0f;
 	if(IsOtherTeam)
@@ -391,7 +394,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	const bool Weapon = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN;
 	const int TuneZone = Weapon && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(From)) : 0;
 	const float Delay = Weapon ? GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay : CTuningParams::DEFAULT.m_LaserBounceDelay;
-	const int TickSpeed = maximum(1, Client()->GameTickSpeed());
+	const int TickSpeed = std::max(1, Client()->GameTickSpeed());
 	const float Ia = 1.0f - QmLaserFadeProgress(TicksBody, TickSpeed, Delay);
 	const ColorRGBA CoreColor(1.0f, 1.0f, 1.0f, InnerColor.a);
 	const bool UseEnhancedLaser = g_Config.m_QmLaserEnhanced && GlowIntensity >= 0.0f;
@@ -563,7 +566,7 @@ void CItems::OnRender()
 	bool BlinkingProjEx = (Ticks % 6) < 2;
 	bool BlinkingLight = (Ticks % 6) < 2;
 	int PlayableSwitcherTeam = GameClient()->SwitchStateTeam();
-	int DraggerStartTick = maximum((Client()->GameTick(g_Config.m_ClDummy) / 7) * 7, Client()->GameTick(g_Config.m_ClDummy) - 4);
+	int DraggerStartTick = std::max((Client()->GameTick(g_Config.m_ClDummy) / 7) * 7, Client()->GameTick(g_Config.m_ClDummy) - 4);
 	int GunStartTick = (Client()->GameTick(g_Config.m_ClDummy) / 7) * 7;
 
 	bool UsePredicted = !RenderingMini && GameClient()->Predict() && GameClient()->AntiPingGunfire();
@@ -594,9 +597,32 @@ void CItems::OnRender()
 			 (From.y < ScreenRectLaser.m_TopLeft.y && To.y < ScreenRectLaser.m_TopLeft.y) || (From.y > ScreenRectLaser.m_BottomRight.y && To.y > ScreenRectLaser.m_BottomRight.y));
 	};
 
+	if(!RenderingMini && GameClient()->m_RankGhost.HasRecordedWorld())
+	{
+		const int Tick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
+		for(const auto &Item : GameClient()->m_RankGhost.ViewRecordedItems(Tick))
+		{
+			if(const auto *pProjectile = std::get_if<CProjectileData>(&Item.m_Data))
+				RenderProjectile(pProjectile, Item.m_Id, ScreenRectProjectile, Tick);
+			else if(const auto *pLaser = std::get_if<CLaserData>(&Item.m_Data))
+			{
+				if(IsLaserInside(*pLaser))
+					RenderLaser(pLaser, false, 1.0f, Tick);
+			}
+			else if(const auto *pPickup = std::get_if<CPickupData>(&Item.m_Data))
+			{
+				CNetObj_Pickup Pickup{};
+				if(ScreenRectPickup.Inside(pPickup->m_Pos) && pPickup->TryFillNetObj(Pickup))
+					RenderPickup(&Pickup, &Pickup, false, pPickup->m_Flags, Tick);
+			}
+		}
+		return;
+	}
+
 	if(UsePredicted)
 	{
-		for(auto *pProj = (CProjectile *)GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->NextEntity())
+		CGameWorld::CEntityIterator ProjectileIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_PROJECTILE);
+		while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 		{
 			if(!IsSuper && pProj->m_Number > 0 && pProj->m_Number < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[pProj->m_Number].m_aStatus[PlayableSwitcherTeam] && (pProj->m_Explosive ? BlinkingProjEx : BlinkingProj))
 				continue;
@@ -604,7 +630,8 @@ void CItems::OnRender()
 			CProjectileData Data = pProj->GetData();
 			RenderProjectile(&Data, pProj->GetId(), ScreenRectProjectile);
 		}
-		for(CEntity *pEnt = GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_LASER); pEnt; pEnt = pEnt->NextEntity())
+		CGameWorld::CEntityIterator LaserIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_LASER);
+		while(CEntity *pEnt = LaserIterator.Next())
 		{
 			auto *const pLaser = dynamic_cast<CLaser *>(pEnt);
 			if(!pLaser || pLaser->GetOwner() < 0 || !GameClient()->m_aClients[pLaser->GetOwner()].m_IsPredictedLocal)
@@ -616,7 +643,8 @@ void CItems::OnRender()
 		}
 		if(!PracticeBranchWorld)
 		{
-			for(auto *pPickup = (CPickup *)GameClient()->m_PrevPredictedWorld.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
+			CGameWorld::CEntityIterator PickupIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_PICKUP);
+			while(CPickup *pPickup = static_cast<CPickup *>(PickupIterator.Next()))
 			{
 				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[pPickup->m_Number].m_aStatus[PlayableSwitcherTeam] && BlinkingPickup)
 					continue;
@@ -646,7 +674,8 @@ void CItems::OnRender()
 							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
 							 PlayableSwitcherTeam;
 			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
-			for(auto *pProj = (CProjectile *)pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->NextEntity())
+			CGameWorld::CEntityIterator ProjectileIterator(pPracticeWorld, CGameWorld::ENTTYPE_PROJECTILE);
+			while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 			{
 				if(!IsSuper && pProj->m_Number > 0 && pProj->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pProj->m_Number].m_aStatus[PracticeTeam] && (pProj->m_Explosive ? BlinkingProjEx : BlinkingProj))
 					continue;
@@ -654,7 +683,8 @@ void CItems::OnRender()
 				CProjectileData Data = pProj->GetData();
 				RenderProjectile(&Data, pProj->GetId(), ScreenRectProjectile);
 			}
-			for(CEntity *pEnt = pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_LASER); pEnt; pEnt = pEnt->NextEntity())
+			CGameWorld::CEntityIterator LaserIterator(pPracticeWorld, CGameWorld::ENTTYPE_LASER);
+			while(CEntity *pEnt = LaserIterator.Next())
 			{
 				auto *pLaser = dynamic_cast<CLaser *>(pEnt);
 				if(pLaser == nullptr)
@@ -676,7 +706,8 @@ void CItems::OnRender()
 							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
 							 PlayableSwitcherTeam;
 			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
-			for(CEntity *pEnt = pPracticeWorld->FindFirst(CGameWorld::ENTTYPE_PICKUP); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator PickupIterator(pPracticeWorld, CGameWorld::ENTTYPE_PICKUP);
+			while(CEntity *pEnt = PickupIterator.Next())
 			{
 				auto *pPickup = (CPickup *)pEnt;
 				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pPickup->m_Number].m_aStatus[PracticeTeam] && BlinkingPickup)
@@ -709,7 +740,8 @@ void CItems::OnRender()
 			vPracticeLightHubs.reserve(64);
 			vPracticeDoorHubs.reserve(64);
 			vPracticeDraggerHubs.reserve(64);
-			for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_LIGHT); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator LightIterator(pWorld, CGameWorld::ENTTYPE_LIGHT);
+			while(CEntity *pEnt = LightIterator.Next())
 			{
 				auto *pLight = dynamic_cast<CPracticeLight *>(pEnt);
 				if(pLight == nullptr)
@@ -723,7 +755,8 @@ void CItems::OnRender()
 					continue;
 				RenderLaser(&*Data, true, Alpha, ViewTick);
 			}
-			for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_DOOR); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator DoorIterator(pWorld, CGameWorld::ENTTYPE_DOOR);
+			while(CEntity *pEnt = DoorIterator.Next())
 			{
 				auto *pDoor = dynamic_cast<CDoor *>(pEnt);
 				if(pDoor == nullptr)
@@ -735,7 +768,8 @@ void CItems::OnRender()
 					continue;
 				RenderLaser(&Data, true, Alpha, ViewTick);
 			}
-			for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_DRAGGER); pEnt; pEnt = pEnt->TypeNext())
+			CGameWorld::CEntityIterator DraggerIterator(pWorld, CGameWorld::ENTTYPE_DRAGGER);
+			while(CEntity *pEnt = DraggerIterator.Next())
 			{
 				auto *pDragger = dynamic_cast<CDragger *>(pEnt);
 				if(pDragger == nullptr)
@@ -755,7 +789,8 @@ void CItems::OnRender()
 			}
 			if(!IsViewWorld)
 			{
-				for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_PLASMA); pEnt; pEnt = pEnt->TypeNext())
+				CGameWorld::CEntityIterator PlasmaIterator(pWorld, CGameWorld::ENTTYPE_PLASMA);
+				while(CEntity *pEnt = PlasmaIterator.Next())
 				{
 					auto *pPlasma = dynamic_cast<CPlasma *>(pEnt);
 					if(pPlasma == nullptr)
@@ -1097,10 +1132,10 @@ void CItems::ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyT
 
 	float T = Pt;
 	if(DestroyTick >= 0)
-		T = minimum(Pt, (QmItemTickDelta(DestroyTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed());
+		T = std::min(Pt, (QmItemTickDelta(DestroyTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed());
 
 	float MinTrailSpan = 0.4f * ((pCurrent->m_Type == WEAPON_GRENADE) ? 0.5f : 0.25f);
-	float Step = maximum(Client()->FrameTimeAverage(), (pCurrent->m_Type == WEAPON_GRENADE) ? 0.02f : 0.01f);
+	float Step = std::max(Client()->FrameTimeAverage(), (pCurrent->m_Type == WEAPON_GRENADE) ? 0.02f : 0.01f);
 	QmForEachItemTrailSample(QmItemTrailRange(Gt, T, Step), [&](int64_t Index) {
 		float t = Step * static_cast<float>(Index) + 0.4f * Step * random_float(-0.5f, 0.5f);
 		vec2 Pos = CalcPos(pCurrent->m_StartPos, pCurrent->m_StartVel, Curvature, Speed, t);
@@ -1108,7 +1143,7 @@ void CItems::ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyT
 		vec2 Vel = Pos - PrevPos;
 		float TimePassed = Pt - t;
 		if(Pt - MinTrailSpan > 0.01f)
-			TimePassed = minimum(TimePassed, (TimePassed - MinTrailSpan) / (Pt - MinTrailSpan) * (MinTrailSpan * 0.5f) + MinTrailSpan);
+			TimePassed = std::min(TimePassed, (TimePassed - MinTrailSpan) / (Pt - MinTrailSpan) * (MinTrailSpan * 0.5f) + MinTrailSpan);
 		// add particle for this projectile
 		if(pCurrent->m_Type == WEAPON_GRENADE && !Focus.m_HideExplosionEffects)
 			return GameClient()->m_Effects.SmokeTrail(Pos, Vel * -1, Alpha, TimePassed);

@@ -27,7 +27,7 @@ namespace QmMapVotes
 		if(pNumber == pSlash)
 			return -1;
 		char aNumber[8];
-		const int Length = minimum((int)(pSlash - pNumber), (int)sizeof(aNumber) - 1);
+		const int Length = std::min((int)(pSlash - pNumber), (int)sizeof(aNumber) - 1);
 		str_copy(aNumber, pNumber, Length + 1);
 		const int Result = str_toint(aNumber);
 		return Result >= 0 && Result <= 5 ? Result : -1;

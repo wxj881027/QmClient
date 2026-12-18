@@ -159,61 +159,36 @@ TEST(OnlineReplayPlayer, MetadataAndPauseReadTheSourceWithoutChangingSelection)
 	EXPECT_STREQ(aName, "team-run");
 }
 
-TEST(OnlineReplayUi, DoubleEscapeOpensMenuAndRestoresPreviousPanel)
+TEST(OnlineReplayUi, EscapeAlwaysPassesToMenu)
 {
 	COnlineReplayUiState Ui;
-	EXPECT_EQ(Ui.PressEscape(1.0f), COnlineReplayUiState::EAction::TOGGLE_PANEL);
-	EXPECT_TRUE(Ui.PanelOpen());
-	Ui.ReleaseEscape();
-	EXPECT_EQ(Ui.PressEscape(1.2f), COnlineReplayUiState::EAction::OPEN_MENU);
+	EXPECT_FALSE(Ui.HandlePanelKey(KEY_ESCAPE, false));
 	EXPECT_FALSE(Ui.PanelOpen());
-}
-
-TEST(OnlineReplayUi, DoubleEscapeFromOpenPanelKeepsItOpenAfterMenu)
-{
-	COnlineReplayUiState Ui;
-	Ui.PressEscape(1.0f);
-	Ui.ReleaseEscape();
-	Ui.PressEscape(2.0f);
-	EXPECT_FALSE(Ui.PanelOpen());
-	Ui.ReleaseEscape();
-	EXPECT_EQ(Ui.PressEscape(2.2f), COnlineReplayUiState::EAction::OPEN_MENU);
+	Ui.OpenPanel();
+	EXPECT_FALSE(Ui.HandlePanelKey(KEY_ESCAPE, false));
+	EXPECT_FALSE(Ui.HandlePanelKey(KEY_ESCAPE, true));
 	EXPECT_TRUE(Ui.PanelOpen());
 }
 
-TEST(OnlineReplayUi, HeldEscapeDoesNotTriggerDoubleTap)
+TEST(OnlineReplayUi, ToggleIgnoresRepeatAndPlaybackKeys)
 {
 	COnlineReplayUiState Ui;
-	Ui.PressEscape(1.0f);
-	EXPECT_EQ(Ui.PressEscape(1.1f), COnlineReplayUiState::EAction::NONE);
+	Ui.OpenPanel();
+	EXPECT_TRUE(Ui.HandlePanelKey(KEY_R, false));
+	EXPECT_TRUE(Ui.HandlePanelKey(KEY_R, true));
+	EXPECT_FALSE(Ui.HandlePanelKey(KEY_SPACE, false));
+	EXPECT_FALSE(Ui.PanelOpen());
+	EXPECT_TRUE(Ui.HandlePanelKey(KEY_R, false));
 	EXPECT_TRUE(Ui.PanelOpen());
-	Ui.ReleaseEscape();
-	EXPECT_EQ(Ui.PressEscape(2.0f), COnlineReplayUiState::EAction::TOGGLE_PANEL);
-	EXPECT_FALSE(Ui.PanelOpen());
 }
 
-TEST(OnlineReplayUi, InputOwnerChangeAndSessionResetCancelDoubleTap)
+TEST(OnlineReplayUi, ReopenAfterHideOrNewSession)
 {
 	COnlineReplayUiState Ui;
-	Ui.PressEscape(1.0f);
-	Ui.ReleaseEscape();
-	Ui.CancelEscape();
-	EXPECT_EQ(Ui.PressEscape(1.1f), COnlineReplayUiState::EAction::TOGGLE_PANEL);
-	Ui.Reset();
-	EXPECT_FALSE(Ui.PanelOpen());
-	EXPECT_EQ(Ui.PressEscape(1.2f), COnlineReplayUiState::EAction::TOGGLE_PANEL);
-}
-
-TEST(OnlineReplayUi, ClosePanelHidesWithoutEndingSessionAndDisarmsDoubleTap)
-{
-	COnlineReplayUiState Ui;
-	Ui.PressEscape(1.0f);
-	Ui.ReleaseEscape();
-	ASSERT_TRUE(Ui.PanelOpen());
+	Ui.OpenPanel();
 	Ui.ClosePanel();
 	EXPECT_FALSE(Ui.PanelOpen());
-	// 关闭面板不应留下“刚按过 Esc”的连击状态：下一次按 Esc 只重新打开面板。
-	EXPECT_EQ(Ui.PressEscape(1.1f), COnlineReplayUiState::EAction::TOGGLE_PANEL);
+	Ui.OpenPanel();
 	EXPECT_TRUE(Ui.PanelOpen());
 }
 
@@ -310,14 +285,6 @@ TEST(OnlineReplayMembers, RemovingSelectedMemberRestoresUsableSelection)
 	EXPECT_TRUE(Members.Selected(255));
 }
 
-TEST(OnlineReplayUi, InputOwnerChangeAfterPressDoesNotLatchEscape)
-{
-	COnlineReplayUiState Ui;
-	Ui.PressEscape(1.0f);
-	Ui.CancelEscape();
-	EXPECT_EQ(Ui.PressEscape(2.0f), COnlineReplayUiState::EAction::TOGGLE_PANEL);
-}
-
 TEST(OnlineReplayClock, ReenterStartsNewTimelineWithoutOldPauseOrSpeed)
 {
 	COnlineReplayClock Clock;
@@ -340,6 +307,15 @@ TEST(OnlineReplaySamples, FrameStepUsesSparseSamplesAndClampsEnds)
 	EXPECT_EQ(OnlineReplayAdjacentTick(Ticks, 0, IDemoPlayer::TICK_PREVIOUS), 0);
 	EXPECT_EQ(OnlineReplayAdjacentTick(Ticks, 4, IDemoPlayer::TICK_CURRENT), 4);
 	EXPECT_EQ(OnlineReplayAdjacentTick({}, 4, IDemoPlayer::TICK_NEXT), 4);
+}
+
+TEST(OnlineReplayShortcuts, MixedBindExecutesOnlyReplayCommands)
+{
+	std::vector<std::string> vCommands;
+	ForEachReplayBindCommand("kill; +fire; +spectate; vote yes; say \"spectate_next; screenshot\"; screenshot; zoom", [&](const char *pCommand) {
+		vCommands.emplace_back(pCommand);
+	});
+	EXPECT_EQ(vCommands, (std::vector<std::string>{"+spectate", "screenshot", "zoom"}));
 }
 
 TEST(OnlineReplayShortcuts, SpectatorCommandsMatchOnlyTopLevelCommands)

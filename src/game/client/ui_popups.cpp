@@ -214,9 +214,9 @@ void CUi::DoPopupMenu(const SPopupMenuId *pId, float X, float Y, float Width, fl
 		{
 			constexpr float Margin = SPopupMenu::POPUP_BORDER + SPopupMenu::POPUP_MARGIN;
 			if(X + Width > Screen()->w - Margin)
-				X = maximum<float>(X - Width, Margin);
+				X = std::max<float>(X - Width, Margin);
 			if(Y + Height > Screen()->h - Margin)
-				Y = maximum<float>(Y - Height, Margin);
+				Y = std::max<float>(Y - Height, Margin);
 		}
 
 		auto ExistingPopupMenu = std::find_if(m_vPopupMenus.begin(), m_vPopupMenus.end(), [pId](const SPopupMenu &PopupMenu) { return PopupMenu.m_pId == pId; });
@@ -357,43 +357,46 @@ void CUi::RenderPopupMenus()
 			const bool ClipToViewport = PopupMenu.m_Props.m_ClipToViewport;
 			if(ClipToViewport)
 				ClipEnable(&PopupMenu.m_Props.m_Viewport);
-			if(PopupMenu.m_Props.m_CenterInViewport && PopupMenu.m_Props.m_BlockUnderlyingPointerInput)
+			ColorRGBA BgColor = PopupMenu.m_Props.m_TransparentShell ? ui_token::color::SURFACE_ELEVATED : PopupMenu.m_Props.m_BackgroundColor;
+			if(!PopupMenu.m_Props.m_TransparentShell)
 			{
-				// 遮罩只叠色，避免模糊重画页面之前缓存的菜单背景。
-				CUiScopedGaussianBlurSuppression OverlayBlurSuppression(this);
-				CUIRect ScreenRect = *Screen();
-				ScreenRect.Draw(ui_token::color::SURFACE_OVERLAY.WithAlpha(ui_token::color::SURFACE_OVERLAY.a * Alpha), IGraphics::CORNER_NONE, 0.0f);
-			}
-			const float CornerRadius = PopupMenu.CornerRadius();
-			ColorRGBA BgColor = PopupMenu.m_Props.m_BackgroundColor;
-			ColorRGBA BorderColor = PopupMenu.m_Props.m_BorderColor;
-			if(PopupMenu.m_Props.m_CenterInViewport)
-			{
-				const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
-				BgColor = Theme.m_Surface;
-				BorderColor = Theme.m_Border;
-			}
-			if(HasAlignedAnchorClosing)
-			{
-				const CUIRect &Anchor = PopupMenu.m_Props.m_AnchorSurface;
-				const bool Below = ShrinkRect.y > Anchor.y;
-				const int ListCorners = Below ? IGraphics::CORNER_B : IGraphics::CORNER_T;
-				if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
+				if(PopupMenu.m_Props.m_CenterInViewport && PopupMenu.m_Props.m_BlockUnderlyingPointerInput)
 				{
-					RenderGaussianBlur(ShrinkRect, Alpha, ListCorners, ui_token::radius::BASE);
+					// 遮罩只叠色，避免模糊重画页面之前缓存的菜单背景。
+					CUiScopedGaussianBlurSuppression OverlayBlurSuppression(this);
+					CUIRect ScreenRect = *Screen();
+					ScreenRect.Draw(ui_token::color::SURFACE_OVERLAY.WithAlpha(ui_token::color::SURFACE_OVERLAY.a * Alpha), IGraphics::CORNER_NONE, 0.0f);
 				}
-				DrawRoundedSurface(this, ShrinkRect, BgColor.WithAlpha(BgColor.a * Alpha), BorderColor.WithAlpha(BorderColor.a * Alpha), ui_token::radius::BASE, PopupMenu.BorderWidth(), ListCorners);
-			}
-			else
-			{
-				if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
+				const float CornerRadius = PopupMenu.CornerRadius();
+				ColorRGBA BorderColor = PopupMenu.m_Props.m_BorderColor;
+				if(PopupMenu.m_Props.m_CenterInViewport)
 				{
-					RenderGaussianBlur(ShrinkRect, Alpha, PopupMenu.m_Props.m_Corners, CornerRadius);
+					const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
+					BgColor = Theme.m_Surface;
+					BorderColor = Theme.m_Border;
 				}
-				DrawRoundedSurface(this, ShrinkRect,
-					BgColor.WithAlpha(BgColor.a * Alpha),
-					BorderColor.WithAlpha(BorderColor.a * Alpha),
-					CornerRadius, PopupMenu.BorderWidth(), PopupMenu.m_Props.m_Corners);
+				if(HasAlignedAnchorClosing)
+				{
+					const CUIRect &Anchor = PopupMenu.m_Props.m_AnchorSurface;
+					const bool Below = ShrinkRect.y > Anchor.y;
+					const int ListCorners = Below ? IGraphics::CORNER_B : IGraphics::CORNER_T;
+					if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
+					{
+						RenderGaussianBlur(ShrinkRect, Alpha, ListCorners, ui_token::radius::BASE);
+					}
+					DrawRoundedSurface(this, ShrinkRect, BgColor.WithAlpha(BgColor.a * Alpha), BorderColor.WithAlpha(BorderColor.a * Alpha), ui_token::radius::BASE, PopupMenu.BorderWidth(), ListCorners);
+				}
+				else
+				{
+					if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
+					{
+						RenderGaussianBlur(ShrinkRect, Alpha, PopupMenu.m_Props.m_Corners, CornerRadius);
+					}
+					DrawRoundedSurface(this, ShrinkRect,
+						BgColor.WithAlpha(BgColor.a * Alpha),
+						BorderColor.WithAlpha(BorderColor.a * Alpha),
+						CornerRadius, PopupMenu.BorderWidth(), PopupMenu.m_Props.m_Corners);
+				}
 			}
 			if(!PopupMenu.m_vExitLabels.empty() && ShrinkRect.h > 0.0f)
 			{
@@ -528,52 +531,59 @@ void CUi::RenderPopupMenus()
 				}
 				AnimAlphaMul = OpenAlpha;
 			}
-			if(PopupProps.m_CenterInViewport && PopupProps.m_BlockUnderlyingPointerInput)
-			{
-				// 遮罩只叠色，避免模糊重画页面之前缓存的菜单背景。
-				CUiScopedGaussianBlurSuppression OverlayBlurSuppression(this);
-				CUIRect ScreenRect = *Screen();
-				ScreenRect.Draw(ui_token::color::SURFACE_OVERLAY.WithAlpha(ui_token::color::SURFACE_OVERLAY.a * AnimAlphaMul), IGraphics::CORNER_NONE, 0.0f);
-			}
 			ColorRGBA ForegroundSurface = PopupProps.m_BackgroundColor;
-			if(HasAlignedAnchor)
+			if(!PopupProps.m_TransparentShell)
 			{
-				const CUIRect &Anchor = PopupProps.m_AnchorSurface;
-				const bool Below = PopupRect.y > Anchor.y;
-				ColorRGBA BorderColor = PopupProps.m_BorderColor;
-				ColorRGBA BgColor = PopupProps.m_BackgroundColor;
-				if(BorderColor.a <= 0.0f)
-					BorderColor = ui_token::color::BORDER_SUBTLE;
-				ForegroundSurface = BgColor;
-				const int ListCorners = Below ? IGraphics::CORNER_B : IGraphics::CORNER_T;
-				if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
+				if(PopupProps.m_CenterInViewport && PopupProps.m_BlockUnderlyingPointerInput)
 				{
-					RenderGaussianBlur(PopupRect, AnimAlphaMul, ListCorners, ui_token::radius::BASE);
+					// 遮罩只叠色，避免模糊重画页面之前缓存的菜单背景。
+					CUiScopedGaussianBlurSuppression OverlayBlurSuppression(this);
+					CUIRect ScreenRect = *Screen();
+					ScreenRect.Draw(ui_token::color::SURFACE_OVERLAY.WithAlpha(ui_token::color::SURFACE_OVERLAY.a * AnimAlphaMul), IGraphics::CORNER_NONE, 0.0f);
 				}
-				DrawRoundedSurface(this, PopupRect, BgColor.WithAlpha(BgColor.a * AnimAlphaMul), BorderColor.WithAlpha(BorderColor.a * AnimAlphaMul), ui_token::radius::BASE, PopupMenu.BorderWidth(), ListCorners);
+				if(HasAlignedAnchor)
+				{
+					const CUIRect &Anchor = PopupProps.m_AnchorSurface;
+					const bool Below = PopupRect.y > Anchor.y;
+					ColorRGBA BorderColor = PopupProps.m_BorderColor;
+					ColorRGBA BgColor = PopupProps.m_BackgroundColor;
+					if(BorderColor.a <= 0.0f)
+						BorderColor = ui_token::color::BORDER_SUBTLE;
+					ForegroundSurface = BgColor;
+					const int ListCorners = Below ? IGraphics::CORNER_B : IGraphics::CORNER_T;
+					if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
+					{
+						RenderGaussianBlur(PopupRect, AnimAlphaMul, ListCorners, ui_token::radius::BASE);
+					}
+					DrawRoundedSurface(this, PopupRect, BgColor.WithAlpha(BgColor.a * AnimAlphaMul), BorderColor.WithAlpha(BorderColor.a * AnimAlphaMul), ui_token::radius::BASE, PopupMenu.BorderWidth(), ListCorners);
+				}
+				else
+				{
+					const float CornerRadius = PopupMenu.CornerRadius();
+					ColorRGBA EffectiveBg = PopupProps.m_BackgroundColor;
+					ColorRGBA EffectiveBorder = PopupProps.m_BorderColor;
+					if(PopupProps.m_CenterInViewport)
+					{
+						const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
+						EffectiveBg = Theme.m_Surface;
+						EffectiveBorder = Theme.m_Border;
+					}
+					if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
+					{
+						RenderGaussianBlur(PopupRect, AnimAlphaMul, PopupProps.m_Corners, CornerRadius);
+					}
+					ForegroundSurface = EffectiveBg;
+					DrawRoundedSurface(this, PopupRect,
+						EffectiveBg.WithAlpha(EffectiveBg.a * AnimAlphaMul),
+						EffectiveBorder.WithAlpha(EffectiveBorder.a * AnimAlphaMul),
+						CornerRadius, PopupMenu.BorderWidth(), PopupProps.m_Corners);
+				}
 			}
 			else
 			{
-				const float CornerRadius = PopupMenu.CornerRadius();
-				ColorRGBA EffectiveBg = PopupProps.m_BackgroundColor;
-				ColorRGBA EffectiveBorder = PopupProps.m_BorderColor;
-				if(PopupProps.m_CenterInViewport)
-				{
-					const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
-					EffectiveBg = Theme.m_Surface;
-					EffectiveBorder = Theme.m_Border;
-				}
-				if(g_Config.m_QmGaussianBlur != 0 && GaussianBlurScopeActive())
-				{
-					RenderGaussianBlur(PopupRect, AnimAlphaMul, PopupProps.m_Corners, CornerRadius);
-				}
-				ForegroundSurface = EffectiveBg;
-				DrawRoundedSurface(this, PopupRect,
-					EffectiveBg.WithAlpha(EffectiveBg.a * AnimAlphaMul),
-					EffectiveBorder.WithAlpha(EffectiveBorder.a * AnimAlphaMul),
-					CornerRadius, PopupMenu.BorderWidth(), PopupProps.m_Corners);
+				ForegroundSurface = ui_token::color::SURFACE_ELEVATED;
 			}
-			const float ContentInset = PopupProps.m_ContentInset >= 0.0f ? PopupProps.m_ContentInset : SPopupMenu::POPUP_BORDER + SPopupMenu::POPUP_MARGIN;
+			const float ContentInset = PopupProps.m_TransparentShell ? 0.0f : (PopupProps.m_ContentInset >= 0.0f ? PopupProps.m_ContentInset : SPopupMenu::POPUP_BORDER + SPopupMenu::POPUP_MARGIN);
 			const CUIRect AnimatedSurface = PopupRect;
 			PopupRect.Margin(ContentInset, &PopupRect);
 
@@ -1062,7 +1072,6 @@ CUi::EPopupMenuFunctionResult CUi::PopupSelection(void *pContext, CUIRect View, 
 	if(QmDropdownShouldRequestActiveScroll(true, PreviousActiveIndex, pSelectionPopup->m_ActiveIndex))
 		pSelectionPopup->m_ScrollToActiveItem = true;
 
-	vec2 ScrollOffset(0.0f, 0.0f);
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = EQmScrollProfile::POPUP_LIST;
 	ScrollRequest.m_RowExtent = pSelectionPopup->m_EntryHeight + pSelectionPopup->m_EntrySpacing;
@@ -1084,8 +1093,7 @@ CUi::EPopupMenuFunctionResult CUi::PopupSelection(void *pContext, CUIRect View, 
 		ExitPopup->m_vExitLabels.clear();
 		ExitPopup->m_ExitListViewport = View;
 	}
-	pScrollRegion->Begin(&View, &ScrollOffset, &ScrollParams);
-	View.y += ScrollOffset.y;
+	pScrollRegion->Begin(&View, &ScrollParams);
 
 	CUIRect Slot;
 	if(pSelectionPopup->m_aMessage[0] != '\0')
@@ -1154,7 +1162,7 @@ CUi::EPopupMenuFunctionResult CUi::PopupSelection(void *pContext, CUIRect View, 
 		MenuUiPerf.m_ItemsTotal = (int)pSelectionPopup->m_vEntries.size();
 		MenuUiPerf.m_ItemsVisible = VisibleEntries;
 		MenuUiPerf.m_ItemsProcessed = VisibleEntries;
-		MenuUiPerf.m_ItemsSkipped = maximum(0, MenuUiPerf.m_ItemsTotal - VisibleEntries);
+		MenuUiPerf.m_ItemsSkipped = std::max(0, MenuUiPerf.m_ItemsTotal - VisibleEntries);
 		MenuUiPerf.m_UiMs = MenuUiPerfEnabled ? std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MenuUiStartTime).count() : -1.0;
 		QmLogMenuUiFramePerf(MenuUiPerf, pUI->Client());
 		pSelectionPopup->m_MenuUiFirstWheelLogged = true;
@@ -1716,9 +1724,9 @@ namespace
 				// 内外缘抗锯齿。
 				const float AlphaOuter = std::clamp((Outer - Dist) / AaWidth + 0.5f, 0.0f, 1.0f);
 				const float AlphaInner = std::clamp((Dist - Inner) / AaWidth + 0.5f, 0.0f, 1.0f);
-				const float Alpha = minimum(AlphaOuter, AlphaInner);
+				const float Alpha = std::min(AlphaOuter, AlphaInner);
 				// 内外缘 1px 深色描边烘焙。
-				const float EdgeDist = minimum(Outer - Dist, Dist - Inner);
+				const float EdgeDist = std::min(Outer - Dist, Dist - Inner);
 				const float Outline = 1.0f - std::clamp(1.0f - EdgeDist, 0.0f, 1.0f) * OutlineDarkness;
 				Color = ColorRGBA(Color.r * Outline, Color.g * Outline, Color.b * Outline, Color.a * Alpha);
 				uint8_t *pPixel = &Info.m_pData[(y * Size + x) * 4];
@@ -2851,11 +2859,9 @@ CUi::EPopupMenuFunctionResult CUi::PopupColorPicker(void *pContext, CUIRect View
 		ScrollParams.m_SliderColorHover = s_PaletteSliderAccent;
 		ScrollParams.m_SliderColorGrabbed = s_PaletteSliderAccent;
 
-		vec2 ScrollOffset(0.0f, 0.0f);
 		CUIRect ViewportRect = Viewport;
-		PaletteScroll.Begin(&ViewportRect, &ScrollOffset, &ScrollParams);
+		PaletteScroll.Begin(&ViewportRect, &ScrollParams);
 		CUIRect Content = ViewportRect;
-		Content.y += ScrollOffset.y;
 		// 4 列等分；色块固定高度，名字行贴在下面。
 		const float CellWidth = (Content.w - (PICKER_PALETTE_COLS - 1) * PICKER_PALETTE_GAP) / PICKER_PALETTE_COLS;
 		const auto ColorMatchesCurrent = [&](const ColorRGBA &Color) {

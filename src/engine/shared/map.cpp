@@ -2,6 +2,8 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "map.h"
 
+#include "linereader.h"
+
 #include <base/log.h>
 #include <base/mem.h>
 #include <base/str.h>
@@ -79,8 +81,77 @@ bool CMap::IsDataFailed(int Index) const
 	return m_DataFile.IsDataFailed(Index);
 }
 
+CMap::ESettingsImport CMap::PrepareSettingsImport(CLineReader &LineReader, CDataFileWriter &Writer)
+{
+	std::vector<char> vSettings;
+	while(const char *pLine = LineReader.Get())
+		vSettings.insert(vSettings.end(), pLine, pLine + str_length(pLine) + 1);
+	// 空配置仍保留数据索引，避免移动其他地图数据。
+	if(vSettings.empty())
+		vSettings.push_back('\0');
+
+	const int InfoIndex = FindItemIndex(MAPITEMTYPE_INFO, 0);
+	CMapItemInfoSettings Info{};
+	Info.m_Version = 1;
+	Info.m_Author = -1;
+	Info.m_MapVersion = -1;
+	Info.m_Credits = -1;
+	Info.m_License = -1;
+	Info.m_Settings = NumData();
+	if(InfoIndex >= 0)
+	{
+		const auto *pInfo = static_cast<const CMapItemInfoSettings *>(GetItem(InfoIndex));
+		const int InfoSize = GetItemSize(InfoIndex);
+		if(InfoSize < (int)sizeof(CMapItemInfo) || pInfo->m_Version != 1)
+			return ESettingsImport::FAILED;
+		static_cast<CMapItemInfo &>(Info) = *pInfo;
+		if(InfoSize >= (int)sizeof(CMapItemInfoSettings) && pInfo->m_Settings >= 0 && pInfo->m_Settings < NumData())
+		{
+			Info.m_Settings = pInfo->m_Settings;
+			const void *pSettings = GetData(Info.m_Settings);
+			const bool Matches = pSettings && static_cast<size_t>(GetDataSize(Info.m_Settings)) == vSettings.size() &&
+					     mem_comp(pSettings, vSettings.data(), vSettings.size()) == 0;
+			UnloadData(Info.m_Settings);
+			if(Matches)
+				return ESettingsImport::UNCHANGED;
+		}
+	}
+
+	for(int Index = 0; Index < NumItems(); ++Index)
+	{
+		if(Index == InfoIndex)
+			continue;
+		int Type, Id;
+		CUuid Uuid;
+		const void *pItem = m_DataFile.GetItem(Index, &Type, &Id, &Uuid);
+		// 写入器根据 UUID 重建扩展类型条目。
+		if(Type != ITEMTYPE_EX && Writer.AddItem(Type, Id, GetItemSize(Index), pItem, &Uuid) < 0)
+			return ESettingsImport::FAILED;
+	}
+	if(Writer.AddItem(MAPITEMTYPE_INFO, 0, sizeof(Info), &Info) < 0)
+		return ESettingsImport::FAILED;
+
+	for(int Index = 0; Index < NumData() || Index == Info.m_Settings; ++Index)
+	{
+		if(Index == Info.m_Settings)
+		{
+			if(Writer.AddData(vSettings.size(), vSettings.data()) != Index)
+				return ESettingsImport::FAILED;
+			continue;
+		}
+		const void *pData = GetData(Index);
+		const int WrittenIndex = Writer.AddData(GetDataSize(Index), pData);
+		UnloadData(Index);
+		if(WrittenIndex != Index)
+			return ESettingsImport::FAILED;
+	}
+	return ESettingsImport::PREPARED;
+}
+
 void CMap::UnloadData(int Index)
 {
+	if(m_LayerDataPinned && m_LayerDataIndices.contains(Index))
+		return;
 	m_DataFile.UnloadData(Index);
 }
 
@@ -232,13 +303,15 @@ try
 	}
 
 	// 惰性校验数据并把压缩的 tile 层替换为未压缩版本。
+	std::set<int> LayerDataIndices;
 	CPreparationIndices UsedDataIndices{CBorrowedAllocator<int>{pPreparationMemory}};
 	for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
 	{
 		const CMapItemGroup *pGroup = static_cast<CMapItemGroup *>(NewDataFile.GetItem(GroupsStart + GroupIndex));
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
-			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(NewDataFile.GetItem(LayersStart + pGroup->m_StartLayer + LayerIndex));
+			const int LayerItemIndex = LayersStart + pGroup->m_StartLayer + LayerIndex;
+			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(NewDataFile.GetItem(LayerItemIndex));
 			if(pLayer->m_Type == LAYERTYPE_TILES)
 			{
 				if(!ValidateAndUnpackTilesLayerData(NewDataFile, GroupIndex, LayerIndex, reinterpret_cast<const CMapItemLayerTilemap *>(pLayer), *pGameLayer, UsedDataIndices, MapDataBytes))
@@ -246,6 +319,10 @@ try
 					return false;
 				}
 			}
+			else if(pLayer->m_Type == LAYERTYPE_QUADS && NewDataFile.GetItemSize(LayerItemIndex) >= offsetof(CMapItemLayerQuads, m_Data) + sizeof(CMapItemLayerQuads::m_Data))
+				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerQuads *>(pLayer)->m_Data);
+			else if(pLayer->m_Type == LAYERTYPE_SOUNDS && NewDataFile.GetItemSize(LayerItemIndex) >= offsetof(CMapItemLayerSounds, m_Data) + sizeof(CMapItemLayerSounds::m_Data))
+				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerSounds *>(pLayer)->m_Data);
 		}
 	}
 
@@ -276,6 +353,9 @@ try
 		return false;
 	}
 
+	LayerDataIndices.insert(UsedDataIndices.begin(), UsedDataIndices.end());
+	m_LayerDataIndices = std::move(LayerDataIndices);
+	m_LayerDataPinned = false;
 	// 用新 datafile 替换现有 datafile
 	m_DataFile.Close();
 	m_DataFile = std::move(NewDataFile);
@@ -290,10 +370,15 @@ catch(...)
 void CMap::Adopt(CMap &&Other)
 {
 	m_DataFile = std::move(Other.m_DataFile);
+	m_LayerDataIndices = std::move(Other.m_LayerDataIndices);
+	m_LayerDataPinned = Other.m_LayerDataPinned;
+	Other.m_LayerDataPinned = false;
 }
 
 void CMap::Unload()
 {
+	m_LayerDataIndices.clear();
+	m_LayerDataPinned = false;
 	m_DataFile.Close();
 }
 
@@ -347,7 +432,7 @@ bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize)
 			return false;
 		}
 		// 保留旧解码器对最后一段的截断行为，计数不会超过目标范围。
-		DestIndex += minimum(static_cast<size_t>(pSrc[SrcIndex].m_Skip) + 1, DestSize - DestIndex);
+		DestIndex += std::min(static_cast<size_t>(pSrc[SrcIndex].m_Skip) + 1, DestSize - DestIndex);
 	}
 	if(DestIndex != DestSize)
 	{

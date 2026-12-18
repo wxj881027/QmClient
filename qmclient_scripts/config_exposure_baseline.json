@@ -190,6 +190,35 @@
 			"name": "qm_ui_corner_smoothing_squircle",
 			"category": "internal",
 			"note": "UI 圆角平滑参数（Squircle 曲线），随主题固定"
+		},
+		{
+			"name": "qm_tracy",
+			"category": "console-only",
+			"note": "Tracy 标记运行时开关（构建期 QMCLIENT_ENABLE_TRACY 决定链接），按设计无设置页入口，只通过控制台修改"
+		},
+		{
+			"name": "qm_tracy_force_single_thread",
+			"category": "console-only",
+			"note": "Tracy GPU 测量：标记命令依赖录制顺序，测多线程开销时显式关为 0 作 A/B；默认 1 保证 trace 完整"
+		},
+		{
+			"name": "qm_tracy_gpu_zones",
+			"category": "console-only",
+			"note": "GPU 子区标记开关（测多线程纯开销时显式关为 0），默认 1"
+		},
+		{
+			"name": "qm_blur_roi_probe",
+			"category": "console-only",
+			"note": "模糊 ROI 诊断采样开关（物理像素矩形与调用者统计），默认 0"
+		},
+		{
+			"category": "console-only",
+			"note": "单 ROI 局部模糊开关（Vulkan 子集捕获），默认 1；关时走原全屏模糊链"
+		},
+		{
+			"name": "qm_quad_blend_off",
+			"category": "console-only",
+			"note": "第二刀：无纹理全不透明 Quad 层关混合开关，默认 1；关时恢复恒混合"
 		}
 	]
 }

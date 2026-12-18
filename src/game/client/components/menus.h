@@ -228,6 +228,8 @@ public:
 	// 收藏地图页与统计数据页共用的工作区页签：收藏地图 / 地图游玩历史 / 本地存档 / 统计数据。
 	// FontSize <= 0 时按行高反推；两个调用点显式传设置页页签字号，两页顶部一致。
 	int DoMapWorkspaceTabs(const CUIRect &Segments, float Rounding, int CurrentTab, float FontSize = -1.0f);
+	// 旧内容退场完成后落到目标页签（或统计页），并触发新内容入场。
+	void CommitMapWorkspaceTab(int TargetTab);
 	int MapWorkspaceTab();
 	ColorRGBA MenuPanelColor(float AlphaScale = 1.0f) const;
 	ColorRGBA MenuPanelElevatedColor(float AlphaScale = 1.0f) const;
@@ -266,6 +268,10 @@ private:
 	uint64_t UiAnimNodeKey(const char *pScope, uint64_t Id = 0) const;
 	void TriggerUiSwitchAnimation(uint64_t NodeKey, float DurationSec = 0.18f) const;
 	float ReadUiSwitchAnimation(uint64_t NodeKey) const;
+	// 离场轨道：与入场共用 POS_X 衰减模型，曲线取传入的过渡（如 ui_token::motion::EXIT）。
+	void TriggerUiMotionOut(uint64_t NodeKey, const SUiAnimTransition &Transition) const;
+	float ReadUiMotionOut(uint64_t NodeKey) const;
+	bool UiMotionOutActive(uint64_t NodeKey) const;
 	float UiSwitchAnimationAlpha(float Strength) const;
 	void DrawUiSwitchTransitionOverlay(const CUIRect &Rect, ColorRGBA Color) const;
 	float ApplyUiSwitchOffset(CUIRect &View, float Strength, float Direction, bool Vertical, float RelativeOffset, float MinOffset, float MaxOffset) const;
@@ -848,7 +854,7 @@ public:
 
 	static float AssetsEditorClampColorChannel(float Value)
 	{
-		return minimum(maximum(Value, 0.0f), 1.0f);
+		return std::min(std::max(Value, 0.0f), 1.0f);
 	}
 
 	static float AssetsEditorColorLuma(const ColorRGBA &Color)
@@ -858,7 +864,7 @@ public:
 
 	static float AssetsEditorColorSaturation(const ColorRGBA &Color)
 	{
-		return maximum(Color.r, maximum(Color.g, Color.b)) - minimum(Color.r, minimum(Color.g, Color.b));
+		return std::max(Color.r, std::max(Color.g, Color.b)) - std::min(Color.r, std::min(Color.g, Color.b));
 	}
 
 	static ColorRGBA AssetsEditorSetColorLuma(ColorRGBA Color, float Luma)
@@ -868,8 +874,8 @@ public:
 		Color.r += Delta;
 		Color.g += Delta;
 		Color.b += Delta;
-		const float Min = minimum(Color.r, minimum(Color.g, Color.b));
-		const float Max = maximum(Color.r, maximum(Color.g, Color.b));
+		const float Min = std::min(Color.r, std::min(Color.g, Color.b));
+		const float Max = std::max(Color.r, std::max(Color.g, Color.b));
 		if(Min < 0.0f)
 		{
 			Color.r = Luma + (Color.r - Luma) * Luma / (Luma - Min);
@@ -910,16 +916,16 @@ public:
 		case ASSETS_EDITOR_COLOR_BLEND_NORMAL: return Tint;
 		case ASSETS_EDITOR_COLOR_BLEND_SCREEN: return 1.0f - (1.0f - Base) * (1.0f - Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_OVERLAY: return Base <= 0.5f ? 2.0f * Base * Tint : 1.0f - 2.0f * (1.0f - Base) * (1.0f - Tint);
-		case ASSETS_EDITOR_COLOR_BLEND_DARKEN: return minimum(Base, Tint);
-		case ASSETS_EDITOR_COLOR_BLEND_LIGHTEN: return maximum(Base, Tint);
+		case ASSETS_EDITOR_COLOR_BLEND_DARKEN: return std::min(Base, Tint);
+		case ASSETS_EDITOR_COLOR_BLEND_LIGHTEN: return std::max(Base, Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_COLOR_DODGE:
 			if(Base == 0.0f)
 				return 0.0f;
-			return Tint == 1.0f ? 1.0f : minimum(1.0f, Base / (1.0f - Tint));
+			return Tint == 1.0f ? 1.0f : std::min(1.0f, Base / (1.0f - Tint));
 		case ASSETS_EDITOR_COLOR_BLEND_COLOR_BURN:
 			if(Base == 1.0f)
 				return 1.0f;
-			return Tint == 0.0f ? 0.0f : 1.0f - minimum(1.0f, (1.0f - Base) / Tint);
+			return Tint == 0.0f ? 0.0f : 1.0f - std::min(1.0f, (1.0f - Base) / Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_HARD_LIGHT: return Tint <= 0.5f ? 2.0f * Base * Tint : 1.0f - 2.0f * (1.0f - Base) * (1.0f - Tint);
 		case ASSETS_EDITOR_COLOR_BLEND_SOFT_LIGHT:
 		{
@@ -1037,13 +1043,13 @@ public:
 		CUIRect HeaderAction = Header;
 		CUIRect ManageButton = Header;
 		const float ButtonInset = ui_token::server_browser::FRIENDS_CATEGORY_BUTTON_INSET;
-		HeaderAction.w = maximum(HeaderAction.w - HeaderAction.h, 0.0f);
+		HeaderAction.w = std::max(HeaderAction.w - HeaderAction.h, 0.0f);
 		ManageButton.x = HeaderAction.x + HeaderAction.w;
 		ManageButton.w = Header.w - HeaderAction.w;
 		ManageButton.x += ButtonInset;
 		ManageButton.y += ButtonInset;
-		ManageButton.w = maximum(ManageButton.w - ButtonInset * 2.0f, 0.0f);
-		ManageButton.h = maximum(ManageButton.h - ButtonInset * 2.0f, 0.0f);
+		ManageButton.w = std::max(ManageButton.w - ButtonInset * 2.0f, 0.0f);
+		ManageButton.h = std::max(ManageButton.h - ButtonInset * 2.0f, 0.0f);
 		if(pHeaderAction != nullptr)
 			*pHeaderAction = HeaderAction;
 		if(pManageButton != nullptr)
@@ -1295,7 +1301,7 @@ public:
 
 			if(IsDdnetSandbox && pKogEnd != nullptr)
 			{
-				str_copy(pBuffer, pName, minimum((int)(pKogEnd - pName) + 1, (int)BufferSize));
+				str_copy(pBuffer, pName, std::min((int)(pKogEnd - pName) + 1, (int)BufferSize));
 				return pBuffer;
 			}
 
@@ -1369,7 +1375,7 @@ public:
 						--pStart;
 					if(!IsCjkStart(pStart))
 						return false;
-					str_copy(pOut, pStart, minimum((int)(pEnd - pStart) + 1, OutSize));
+					str_copy(pOut, pStart, std::min((int)(pEnd - pStart) + 1, OutSize));
 					return pOut[0] != '\0';
 				}
 				const char *pAfterBrand = str_find_nocase(pName, "Axiom");
@@ -1377,7 +1383,7 @@ public:
 				if(pCandidate == nullptr || !IsCjkStart(pCandidate))
 					return false;
 				const char *pEnd = str_find(pCandidate, " ");
-				str_copy(pOut, pCandidate, pEnd != nullptr ? minimum((int)(pEnd - pCandidate) + 1, OutSize) : OutSize);
+				str_copy(pOut, pCandidate, pEnd != nullptr ? std::min((int)(pEnd - pCandidate) + 1, OutSize) : OutSize);
 				return pOut[0] != '\0';
 			};
 
@@ -1387,7 +1393,7 @@ public:
 			{
 				char aTail[64];
 				const char *pTailEnd = str_find(pTail, " ");
-				str_copy(aTail, pTail, pTailEnd != nullptr ? minimum((int)(pTailEnd - pTail) + 1, (int)sizeof(aTail)) : (int)sizeof(aTail));
+				str_copy(aTail, pTail, pTailEnd != nullptr ? std::min((int)(pTailEnd - pTail) + 1, (int)sizeof(aTail)) : (int)sizeof(aTail));
 
 				char aLocation[32];
 				const char *pShortDifficulty = IsAxiomAxrace ? AxiomAxraceShortTypeDisplayName(pAxiomDifficulty) : AxiomShortTypeDisplayName(pAxiomDifficulty);
@@ -1674,7 +1680,6 @@ protected:
 	bool m_BrowserRefreshPendingForce = false;
 	// 浏览器换页时结束旧表头的拖拽或列宽调整。
 	int m_BrowserPageChangeSeq = 0;
-	CQmSynchronizedListEntryAnimation m_BrowserEntryAnimation;
 	// 社区过滤卡只折叠列表内容，不丢筛选状态；标题与折叠按钮始终可见。
 	bool m_CommunitiesFilterCollapsed = false;
 	bool m_BrowserColumnResizeCursor = false;
@@ -1713,6 +1718,12 @@ protected:
 	bool m_ForceRefreshLanPage = false;
 	float m_MenuPageTransitionDirection = 0.0f;
 	float m_GamePageTransitionDirection = 0.0f;
+	float m_BrowserTabTransitionDirection = 0.0f;
+	float m_BrowserToolboxTransitionDirection = 0.0f;
+	// 收藏地图工作区子页签（收藏/历史/存档/统计）的切换方向。
+	float m_MapWorkspaceTabDirection = 0.0f;
+	// 正在退场的可选工作区页签（-1 = 无）：旧内容先加速淡出，结束后再切换并播入场。
+	int m_MapWorkspacePendingTab = -1;
 	std::chrono::nanoseconds m_LastMenuInteractionTime{0};
 	void MarkMenuInteraction();
 
@@ -2580,7 +2591,7 @@ private:
 	int m_SelectedServerIndex = -1;
 	bool m_ServerBrowserShouldRevealSelection;
 	std::vector<CUIElement *> m_avpServerBrowserUiElements[IServerBrowser::NUM_TYPES];
-	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated, float EntryAlpha);
+	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated);
 	void RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated, bool TextInputWasActive);
 	// 地图预览弹窗：行内触发（悬停 200ms / 右键）与弹层内容。
 	void OpenMapPreviewPopup(const CServerInfo *pItem);
@@ -2956,6 +2967,7 @@ public:
 	// 启动赞助提醒（灵动岛）的两段式状态（掉落/展开进度 + 停留倒计时）。
 	qm_island::SNoticeState m_QmSponsorNudgeNotice;
 	bool m_QmNewFeaturesScrollReset = true;
+	bool m_ShowBrowserGuide = false;
 	bool m_QmUpdateScrollReset = true;
 	int m_QmUpdatePopupState = -1;
 	int m_TClientSettingsTab = 0;

@@ -54,8 +54,8 @@ namespace
 uint64_t CMenus::BuildTee7SettingsCards(const qm_card_catalog::SQmCardBuildContext &Ctx, std::vector<SSettingsCardDefinition> *pCards)
 {
 	const auto *pDefault = qm_card_registry::FindByStableId("deck:tee7-editor");
-	const float ContentHeight = maximum(520.0f * Ctx.m_Metrics.m_UiScale, Ctx.m_Page.m_ScrollViewport.h - 2.0f * ui_token::settings::CARD_PADDING * Ctx.m_Metrics.m_UiScale);
-	const uint64_t Revision = static_cast<uint64_t>(maximum(0, (int)(ContentHeight * 100.0f + 0.5f)));
+	const float ContentHeight = std::max(520.0f * Ctx.m_Metrics.m_UiScale, Ctx.m_Page.m_ScrollViewport.h - 2.0f * ui_token::settings::CARD_PADDING * Ctx.m_Metrics.m_UiScale);
+	const uint64_t Revision = static_cast<uint64_t>(std::max(0, (int)(ContentHeight * 100.0f + 0.5f)));
 	if(pCards != nullptr && pDefault != nullptr)
 	{
 		SSettingsCardDefinition Card;
@@ -88,7 +88,7 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 		ActionRow.HSplitTop(LineSpacing, nullptr, &ActionRow);
 		SearchRow.VSplitRight(25.0f, &SearchRow, &RefreshButton);
 		SearchRow.VSplitRight(LineSpacing * 2.0f, &SearchRow, nullptr);
-		SearchRow.VSplitRight(minimum(140.0f, SearchRow.w * 0.36f), &QuickSearch, &DirectoryButton);
+		SearchRow.VSplitRight(std::min(140.0f, SearchRow.w * 0.36f), &QuickSearch, &DirectoryButton);
 		ActionRow.VSplitMid(&SaveDeleteButton, &EditTextureButton, LineSpacing * 2.0f);
 	}
 	else
@@ -111,9 +111,9 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 	HeaderRemainder.HSplitTop(Metrics.m_InputHeight, &InfoRow, &HeaderRemainder);
 	HeaderRemainder.HSplitTop(LineSpacing, nullptr, &HeaderRemainder);
 	const float HeaderBottom = HeaderRemainder.y;
-	SkinPreview.h = maximum(0.0f, HeaderBottom - SkinPreview.y);
+	SkinPreview.h = std::max(0.0f, HeaderBottom - SkinPreview.y);
 	MainView.y = HeaderBottom;
-	MainView.h = maximum(0.0f, HeaderSource.y + HeaderSource.h - HeaderBottom);
+	MainView.h = std::max(0.0f, HeaderSource.y + HeaderSource.h - HeaderBottom);
 
 	SkinPreview.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	SkinPreview.VMargin(10.0f, &SkinPreview);
@@ -265,7 +265,7 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 		const vec2 DeltaPosition = Ui()->MousePos() - TeePosition;
 		const float Distance = length(DeltaPosition);
 		const float InteractionDistance = 20.0f;
-		const vec2 TeeDirection = Distance < InteractionDistance ? normalize(vec2(DeltaPosition.x, maximum(DeltaPosition.y, 0.5f))) : normalize(DeltaPosition);
+		const vec2 TeeDirection = Distance < InteractionDistance ? normalize(vec2(DeltaPosition.x, std::max(DeltaPosition.y, 0.5f))) : normalize(DeltaPosition);
 		const int TeeEmote = Distance < InteractionDistance ? EMOTE_HAPPY : EMOTE_NORMAL;
 		if(!Ui()->DrawingSuppressed())
 			RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, TeeEmote, TeeDirection, TeePosition);

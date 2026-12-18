@@ -2,8 +2,9 @@
 #define GAME_CLIENT_QMUI_SETTINGSROWSPRING_H
 
 #include "QmAnimationBackend.h"
-#include "QmListEntryAnimation.h"
 #include "UiTokens.h"
+
+#include <algorithm>
 
 class CSettingsRowReveal
 {
@@ -52,10 +53,10 @@ public:
 		return m_Visible;
 	}
 
-	SQmListEntryVisual Visual(int) const
+	// 块显隐只调透明度：高度本身在长/缩，不再叠加位移。
+	float Fade(int) const
 	{
-		// 块显隐不叠上浮位移：高度本身在长/缩，再位移会看着发跳。
-		return {std::clamp(m_Progress, 0.0f, 1.0f), 0.0f};
+		return std::clamp(m_Progress, 0.0f, 1.0f);
 	}
 
 private:

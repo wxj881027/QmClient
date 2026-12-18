@@ -14,6 +14,9 @@
 #[cfg(test)]
 extern crate ddnet_test;
 
+#[cfg(feature = "zlib-rs")]
+use libz_rs_sys as _;
+
 mod config;
 #[cfg(windows)]
 mod qm_update;

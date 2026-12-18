@@ -40,6 +40,29 @@ namespace
 	};
 }
 
+TEST(PredictionEntityTraversal, NestedRemovalAdvancesBothIterators)
+{
+	CPredictionTestWorld World;
+	CProbeEntity First(&World, 1), Middle(&World, 2), Last(&World, 3);
+	World.InsertEntity(&Last);
+	World.InsertEntity(&Middle);
+	World.InsertEntity(&First);
+	CGameWorld::CEntityIterator Outer(&World, CGameWorld::ENTTYPE_FLAG);
+	Outer.AllowEntityRemoval();
+	ASSERT_EQ(Outer.Next(), &First);
+	{
+		CGameWorld::CEntityIterator Inner(&World, CGameWorld::ENTTYPE_FLAG);
+		Inner.AllowEntityRemoval();
+		ASSERT_EQ(Inner.Next(), &First);
+		World.RemoveEntity(&Middle);
+		EXPECT_EQ(Inner.Next(), &Last);
+		EXPECT_EQ(Inner.Next(), nullptr);
+	}
+	World.RemoveEntity(&First);
+	EXPECT_EQ(Outer.Next(), &Last);
+	EXPECT_EQ(Outer.Next(), nullptr);
+}
+
 TEST(PredictionEntityCopy, CopiesDataWithoutCopyingListOrFamilyIdentity)
 {
 	CPredictionTestWorld World;
@@ -64,8 +87,8 @@ TEST(PredictionEntityCopy, CopiesDataWithoutCopyingListOrFamilyIdentity)
 	EXPECT_EQ(Copy.m_DestroyTick, 50);
 	EXPECT_EQ(Copy.m_LastRenderTick, 60);
 	EXPECT_TRUE(Copy.IsMarkedForDestroy());
-	EXPECT_EQ(Copy.TypeNext(), nullptr);
-	EXPECT_EQ(Copy.TypePrev(), nullptr);
+	EXPECT_EQ(Copy.NextEntity(), nullptr);
+	EXPECT_EQ(Copy.PreviousEntity(), nullptr);
 	EXPECT_EQ(Copy.m_pParent, nullptr);
 	EXPECT_EQ(Copy.m_pChild, nullptr);
 }
@@ -78,11 +101,11 @@ TEST(PredictionEntityCopy, DestroyingUnregisteredHeadCopyKeepsSourceAndNeighborL
 	World.InsertEntity(&Neighbor, true);
 	{
 		CProbeEntity Copy(Source);
-		EXPECT_EQ(Copy.TypeNext(), nullptr);
+		EXPECT_EQ(Copy.NextEntity(), nullptr);
 	}
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_FLAG), &Source);
-	EXPECT_EQ(Source.TypeNext(), &Neighbor);
-	EXPECT_EQ(Neighbor.TypePrev(), &Source);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_FLAG).Next(), &Source);
+	EXPECT_EQ(Source.NextEntity(), &Neighbor);
+	EXPECT_EQ(Neighbor.PreviousEntity(), &Source);
 }
 
 TEST(PredictionEntityCopy, DestroyingUnregisteredMiddleCopyKeepsBothSourceNeighbors)
@@ -95,10 +118,10 @@ TEST(PredictionEntityCopy, DestroyingUnregisteredMiddleCopyKeepsBothSourceNeighb
 	{
 		CProbeEntity Copy(Source);
 	}
-	EXPECT_EQ(Before.TypeNext(), &Source);
-	EXPECT_EQ(Source.TypePrev(), &Before);
-	EXPECT_EQ(Source.TypeNext(), &After);
-	EXPECT_EQ(After.TypePrev(), &Source);
+	EXPECT_EQ(Before.NextEntity(), &Source);
+	EXPECT_EQ(Source.PreviousEntity(), &Before);
+	EXPECT_EQ(Source.NextEntity(), &After);
+	EXPECT_EQ(After.PreviousEntity(), &Source);
 }
 
 TEST(PredictionEntityCopy, DerivedMemberCopyFailureDoesNotUnlinkSource)
@@ -109,9 +132,9 @@ TEST(PredictionEntityCopy, DerivedMemberCopyFailureDoesNotUnlinkSource)
 	World.InsertEntity(&Source);
 	World.InsertEntity(&Neighbor, true);
 	EXPECT_THROW({ CFailingEntity Copy(Source); }, std::bad_alloc);
-	EXPECT_EQ(World.FindFirst(CGameWorld::ENTTYPE_FLAG), &Source);
-	EXPECT_EQ(Source.TypeNext(), &Neighbor);
-	EXPECT_EQ(Neighbor.TypePrev(), &Source);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_FLAG).Next(), &Source);
+	EXPECT_EQ(Source.NextEntity(), &Neighbor);
+	EXPECT_EQ(Neighbor.PreviousEntity(), &Source);
 	EXPECT_EQ(Source.GetId(), 1);
 }
 
@@ -145,10 +168,10 @@ TEST(PredictionEntityCopy, CopyCanBeRegisteredInAnotherWorldWithoutChangingSourc
 		CProbeEntity Copy(Source);
 		CopyWorld.InsertEntity(&Copy);
 		EXPECT_EQ(Copy.GameWorld(), &CopyWorld);
-		EXPECT_EQ(CopyWorld.FindFirst(CGameWorld::ENTTYPE_FLAG), &Copy);
-		EXPECT_EQ(Source.TypeNext(), &Neighbor);
+		EXPECT_EQ(CGameWorld::CEntityIterator(&CopyWorld, CGameWorld::ENTTYPE_FLAG).Next(), &Copy);
+		EXPECT_EQ(Source.NextEntity(), &Neighbor);
 	}
-	EXPECT_EQ(CopyWorld.FindFirst(CGameWorld::ENTTYPE_FLAG), nullptr);
-	EXPECT_EQ(SourceWorld.FindFirst(CGameWorld::ENTTYPE_FLAG), &Source);
-	EXPECT_EQ(Neighbor.TypePrev(), &Source);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&CopyWorld, CGameWorld::ENTTYPE_FLAG).Next(), nullptr);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&SourceWorld, CGameWorld::ENTTYPE_FLAG).Next(), &Source);
+	EXPECT_EQ(Neighbor.PreviousEntity(), &Source);
 }

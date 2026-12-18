@@ -71,5 +71,5 @@ QmSponsorAuthors::STeePresentation QmSponsorAuthors::TeePresentation(const SAuth
 
 float QmSponsorAuthors::RowsHeight(float TeeSize, float LineSpacing, float LabelHeight)
 {
-	return maximum(0.0f, TeeSize) + maximum(0.0f, LineSpacing) + maximum(0.0f, LabelHeight);
+	return std::max(0.0f, TeeSize) + std::max(0.0f, LineSpacing) + std::max(0.0f, LabelHeight);
 }

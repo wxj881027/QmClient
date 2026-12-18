@@ -92,6 +92,14 @@ void CMapLayers::OnMapLoad()
 	}
 }
 
+void CMapLayers::OnStateChange(int NewState, int OldState)
+{
+	if(NewState < IClient::STATE_ONLINE && m_pLayers == Layers())
+	{
+		UnloadMap();
+	}
+}
+
 void CMapLayers::OnRender()
 {
 	if(m_OnlineOnly && Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)

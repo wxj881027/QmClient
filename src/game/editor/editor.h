@@ -287,6 +287,7 @@ public:
 	std::string m_EntityBgExportTempMap;
 	std::string m_EntityBgExportOutputPath;
 	bool m_EntityBgExportPreparing = false;
+	bool m_ExportFullDesign = false;
 	bool m_CollabSnapshotReady = false;
 	int m_CollabSnapshotRevision = 0;
 	bool IsCollabMapValid() const;
@@ -654,8 +655,9 @@ public:
 
 	void DoQuadEnvelopes(const CLayerQuads *pLayerQuads);
 	void DoQuadEnvPoint(const CQuad *pQuad, CEnvelope *pEnvelope, int QuadIndex, int PointIndex);
-	void DoQuadPoint(int LayerIndex, const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int QuadIndex, int v);
-	void UpdateHotQuadPoint(const CLayerQuads *pLayer);
+	void DrawQuadPointHandles(const CQuad *pQuad, bool Selected);
+	void DoQuadPointInteraction(int LayerIndex, const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int QuadIndex, int PointIndex);
+	void UpdateHotQuadPoint(const CLayerQuads *pLayer, const std::vector<bool> &vQuadSelected);
 
 	void DoSoundSource(int LayerIndex, CSoundSource *pSource, int Index);
 	void UpdateHotSoundSource(const CLayerSounds *pLayer);
@@ -683,7 +685,8 @@ public:
 	void DoToolbarLayers(CUIRect Toolbar);
 	void DoToolbarImages(CUIRect Toolbar);
 	void DoToolbarSounds(CUIRect Toolbar);
-	void DoQuad(int LayerIndex, const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int Index);
+	void DrawQuadPivotHandle(const CQuad *pQuad, bool Selected);
+	void DoQuadPivotInteraction(int LayerIndex, const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int Index);
 	void PreparePointDrag(const CQuad *pQuad, int QuadIndex, int PointIndex);
 	void DoPointDrag(CQuad *pQuad, int QuadIndex, int PointIndex, ivec2 Offset);
 	EAxis GetDragAxis(ivec2 Offset) const;
@@ -746,6 +749,7 @@ public:
 	};
 	struct SLayerPanelState
 	{
+		CLineInputBuffered<96> m_Search;
 		ELayerOperation m_Operation = ELayerOperation::NONE;
 		ELayerOperation m_PreviousOperation = ELayerOperation::NONE;
 		const void *m_pDraggedButton = nullptr;

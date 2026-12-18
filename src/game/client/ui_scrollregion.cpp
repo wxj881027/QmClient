@@ -75,13 +75,13 @@ void CScrollRegion::ClampBackgroundScrollOffset()
 		m_ScrollState.SetOffset(Offset, ScrollMetrics(), ScrollConfig());
 }
 
-void CScrollRegion::Begin(CUIRect *pClipRect, vec2 *pOutOffset, const CScrollRegionParams *pParams)
+void CScrollRegion::Begin(CUIRect *pClipRect, const CScrollRegionParams *pParams)
 {
 	m_WheelConsumedThisFrame = false;
 	// 上一帧没有绘制（切页、关闭面板后重开）才算重新出现；连续渲染不重复滚动，
 	// 否则用户刚滚走就会被拉回选中项。
 	const int64_t Now = time_get();
-	const int64_t Frequency = maximum<int64_t>(1, time_freq());
+	const int64_t Frequency = std::max<int64_t>(1, time_freq());
 	// 阈值按 250ms 而不是 50ms：单帧卡顿（换图、编译着色器）也常超过 50ms，
 	// 会被误判成「重新出现」而把用户滚走的视口拉回选中项。
 	m_ReScrollSelection = m_LastDrawTime != 0 && Now - m_LastDrawTime > Frequency / 4;
@@ -129,7 +129,9 @@ void CScrollRegion::Begin(CUIRect *pClipRect, vec2 *pOutOffset, const CScrollReg
 		}
 	}
 	m_ContentSize = 0.0f;
-	*pOutOffset = ContentScrollOffset();
+	const vec2 Offset = ContentScrollOffset();
+	pClipRect->x += Offset.x;
+	pClipRect->y += Offset.y;
 }
 
 void CScrollRegion::End()
@@ -184,9 +186,9 @@ bool CScrollRegion::AddRect(const CUIRect &Rect, bool ShouldScrollHere, bool IsS
 	// 会让越界量算进内容高度，使 MaxOffset 追着偏移膨胀。
 	const vec2 ContentOffset = ContentScrollOffset();
 	if(m_Params.m_ScrollHorizontal)
-		m_ContentSize = maximum(std::ceil(Rect.x + Rect.w - (m_ClipRect.x + ContentOffset.x)), m_ContentSize);
+		m_ContentSize = std::max(std::ceil(Rect.x + Rect.w - (m_ClipRect.x + ContentOffset.x)), m_ContentSize);
 	else
-		m_ContentSize = maximum(Rect.y + Rect.h - (m_ClipRect.y + ContentOffset.y), m_ContentSize);
+		m_ContentSize = std::max(Rect.y + Rect.h - (m_ClipRect.y + ContentOffset.y), m_ContentSize);
 	if(ScrollToThisRect && !Ui()->RenderOnly())
 		ScrollHere();
 	return !RectClipped(Rect);
@@ -200,7 +202,7 @@ void CScrollRegion::ScrollHere(EScrollOption Option)
 	const float LastAddedSize = m_Params.m_ScrollHorizontal ? m_LastAddedRect.w : m_LastAddedRect.h;
 	const vec2 ContentOffset = ContentScrollOffset();
 	const float ContentScrollOffset = m_Params.m_ScrollHorizontal ? ContentOffset.x : ContentOffset.y;
-	const float MinHeight = minimum(ClipSize, LastAddedSize);
+	const float MinHeight = std::min(ClipSize, LastAddedSize);
 	const float TopScroll = LastAddedPos - (ClipPos + ContentScrollOffset);
 
 	switch(Option)
@@ -243,12 +245,12 @@ void CScrollRegion::ScrollRelativeDirect(float ScrollAmount)
 
 void CScrollRegion::SetScrollOffsetY(float OffsetY)
 {
-	m_ScrollState.SetOffset(maximum(0.0f, -OffsetY), ScrollMetrics(), ScrollConfig());
+	m_ScrollState.SetOffset(std::max(0.0f, -OffsetY), ScrollMetrics(), ScrollConfig());
 }
 
 void CScrollRegion::SetContentHeightForNextFrame(float ContentHeight)
 {
-	m_ContentSize = maximum(0.0f, ContentHeight);
+	m_ContentSize = std::max(0.0f, ContentHeight);
 }
 
 void CScrollRegion::DoEdgeScrolling()
@@ -265,9 +267,9 @@ void CScrollRegion::DoEdgeScrolling()
 	const float BottomScrollPosition = ClipPos + ClipSize - ScrollBorderSize;
 	const float MousePos = m_Params.m_ScrollHorizontal ? Ui()->MouseX() : Ui()->MouseY();
 	if(MousePos < TopScrollPosition)
-		ScrollRelative(SCROLLRELATIVE_UP, minimum(MaxScrollMultiplier, (TopScrollPosition - MousePos) * ScrollSpeedFactor));
+		ScrollRelative(SCROLLRELATIVE_UP, std::min(MaxScrollMultiplier, (TopScrollPosition - MousePos) * ScrollSpeedFactor));
 	else if(MousePos > BottomScrollPosition)
-		ScrollRelative(SCROLLRELATIVE_DOWN, minimum(MaxScrollMultiplier, (MousePos - BottomScrollPosition) * ScrollSpeedFactor));
+		ScrollRelative(SCROLLRELATIVE_DOWN, std::min(MaxScrollMultiplier, (MousePos - BottomScrollPosition) * ScrollSpeedFactor));
 }
 
 bool CScrollRegion::RectClipped(const CUIRect &Rect) const
@@ -302,7 +304,7 @@ float CScrollRegion::ContentAreaSize() const
 
 float CScrollRegion::MaxScroll() const
 {
-	return maximum(0.0f, m_ContentSize - ContentAreaSize());
+	return std::max(0.0f, m_ContentSize - ContentAreaSize());
 }
 
 bool CScrollRegion::Active() const
@@ -683,8 +685,8 @@ void CScrollRegion::DoSlider()
 	const float ClipSize = m_Params.m_ScrollHorizontal ? m_ClipRect.w : m_ClipRect.h;
 	const float RailSize = m_Params.m_ScrollHorizontal ? m_RailRect.w : m_RailRect.h;
 	const bool CanScroll = ContentOverflows() && ScrollMax > 0.0f && RailSize > 0.0f;
-	const float SliderMaxSize = maximum(0.0f, RailSize);
-	const float SliderMinSize = minimum(m_Params.m_SliderMinSize, SliderMaxSize);
+	const float SliderMaxSize = std::max(0.0f, RailSize);
+	const float SliderMinSize = std::min(m_Params.m_SliderMinSize, SliderMaxSize);
 	const float SliderSize = CanScroll ? QmResolveScrollThumbSize(ClipSize, m_ContentSize, RailSize, SliderMinSize, m_Params.m_SliderSizeExponent) : SliderMaxSize;
 
 	CUIRect Slider = m_RailRect;

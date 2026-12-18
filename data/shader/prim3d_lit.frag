@@ -178,7 +178,7 @@ void main()
 	// 颗粒只调制粗糙度与极轻的明度，不改底色、不产生任何方向性。
 	if(GrainAmt > 0.0)
 	{
-		const float Grain = SurfaceGrain(vWorldPos);
+		float Grain = SurfaceGrain(vWorldPos);
 		Roughness = clamp(Roughness + (Grain - 0.5) * GrainAmt, 0.12, 0.95);
 		Albedo *= 1.0 + (Grain - 0.5) * GrainAmt * 0.18;
 	}

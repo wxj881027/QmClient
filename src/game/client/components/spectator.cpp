@@ -241,9 +241,9 @@ void CSpectator::ConMultiView(IConsole::IResult *pResult, void *pUserData)
 	}
 
 	if(Input == -1)
-		std::fill(std::begin(pSelf->GameClient()->m_aMultiViewId), std::end(pSelf->GameClient()->m_aMultiViewId), false); // remove everyone from multiview
+		pSelf->GameClient()->m_MultiView.ClearViews(); // remove everyone from multiview
 	else if(Input < MAX_CLIENTS && Input >= 0)
-		pSelf->GameClient()->m_aMultiViewId[Input] = !pSelf->GameClient()->m_aMultiViewId[Input]; // activate or deactivate one player from multiview
+		pSelf->GameClient()->m_MultiView.ToggleView(Input); // activate or deactivate one player from multiview
 }
 
 CSpectator::CSpectator()
@@ -379,17 +379,6 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 		return true;
 	}
 
-	// 控制层与菜单分别处理 Esc，播放会话保持不变。
-	if(Event.m_Key == KEY_ESCAPE && (Event.m_Flags & IInput::FLAG_RELEASE))
-		m_ReplayUi.ReleaseEscape();
-	if(GameClient()->ReplaySessionStatus().ViewMode() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Chat.IsActive() && !GameClient()->m_Menus.IsActive() && !Ui()->IsPopupOpen() && !GameClient()->m_Menus.OnlineReplayPopupActive())
-	{
-		if((Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key == KEY_ESCAPE)
-			return m_ReplayUi.PressEscape(Client()->LocalTime()) != COnlineReplayUiState::EAction::OPEN_MENU;
-	}
-	else
-		m_ReplayUi.CancelEscape();
-
 	// 控制卡显示时，点击卡外只负责收起卡；下一次点击才恢复成员点选，
 	// 避免“想关面板”顺手切走了镜头。
 	if(PlaybackControlsActive() && (Event.m_Flags & IInput::FLAG_PRESS) &&
@@ -403,7 +392,7 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 
 	if(!GameClient()->ReplaySessionStatus().ViewMode() && g_Config.m_ClSpectatorMouseclicks)
 	{
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active && !IsActive() && !GameClient()->m_MultiViewActivated &&
+		if(GameClient()->m_Snap.m_SpecInfo.m_Active && !IsActive() && !GameClient()->m_MultiView.IsActivated() &&
 			!Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Menus.IsActive())
 		{
 			if(Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_MOUSE_1)
@@ -429,6 +418,12 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 	// 自由视角的旁观绑定优先；共用播放 HUD 同帧跳过此键，避免同时跳转时间轴。
 	if((Event.m_Flags & IInput::FLAG_PRESS) && GameClient()->m_Menus.ClaimOnlineReplaySpectatorBind(Event.m_Key))
 		return false;
+
+	if(GameClient()->ReplaySessionStatus().ViewMode() && (Event.m_Flags & IInput::FLAG_PRESS) &&
+		!GameClient()->m_PieMenu.IsActive() && !GameClient()->m_Menus.OnlineReplayPopupActive() &&
+		CBinds::GetModifierMask(Input()) == KeyModifier::NONE && GameClient()->m_Menus.PlaybackShortcutsActive(true) &&
+		m_ReplayUi.HandlePanelKey(Event.m_Key, Event.m_Flags & IInput::FLAG_REPEAT))
+		return true;
 
 	// QmClient：查看模式下鼠标归 UI 光标时吞掉鼠标键，点击控制条不再误触发射击/钩爪。
 	// 鼠标事件交给共用播放 HUD，滚轮保持普通 demo 的倍速语义。
@@ -478,11 +473,6 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 	return false;
 }
 
-void CSpectator::OnRelease()
-{
-	OnReset();
-}
-
 void CSpectator::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
@@ -509,13 +499,13 @@ void CSpectator::OnRender()
 		}
 		return Client()->State() == IClient::STATE_DEMOPLAYBACK ? GameClient()->m_DemoSpecId : GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
 	};
-	const auto MultiViewActive = [&]() { return ViewModeActive ? SelectedId() == MULTI_VIEW : GameClient()->m_MultiViewActivated; };
+	const auto MultiViewActive = [&]() { return ViewModeActive ? SelectedId() == MULTI_VIEW : GameClient()->m_MultiView.IsActivated(); };
 
 	// QmClient：等自由视角状态真正生效后再设置位置，避免被跟随镜头覆盖查找目标。
 	if(!ViewModeActive && m_TeleSearchPending)
 	{
 		const auto &SpecInfo = GameClient()->m_Snap.m_SpecInfo;
-		if(!SpecInfo.m_Active || GameClient()->m_MultiViewActivated)
+		if(!SpecInfo.m_Active || GameClient()->m_MultiView.IsActivated())
 			m_TeleSearchPending = false;
 		else if(SpecInfo.m_SpectatorId == SPEC_FREEVIEW && !SpecInfo.m_UsePosition)
 		{
@@ -524,12 +514,12 @@ void CSpectator::OnRender()
 		}
 	}
 
-	if(!ViewModeActive && !GameClient()->m_MultiViewActivated && m_MultiViewActivateDelay != 0.0f)
+	if(!ViewModeActive && !GameClient()->m_MultiView.IsActivated() && m_MultiViewActivateDelay != 0.0f)
 	{
 		if(m_MultiViewActivateDelay <= Client()->LocalTime())
 		{
 			m_MultiViewActivateDelay = 0.0f;
-			GameClient()->m_MultiViewActivated = true;
+			GameClient()->m_MultiView.SetActivated(true);
 		}
 	}
 
@@ -549,16 +539,16 @@ void CSpectator::OnRender()
 			else if(m_SelectedSpectatorId != NO_SELECTION)
 			{
 				if(m_SelectedSpectatorId == MULTI_VIEW)
-					GameClient()->m_MultiViewActivated = true;
+					GameClient()->m_MultiView.SetActivated(true);
 				else if(m_SelectedSpectatorId == SPEC_FREEVIEW || m_SelectedSpectatorId == SPEC_FOLLOW)
-					GameClient()->m_MultiViewActivated = false;
+					GameClient()->m_MultiView.SetActivated(false);
 
-				if(!GameClient()->m_MultiViewActivated)
+				if(!GameClient()->m_MultiView.IsActivated())
 					Spectate(m_SelectedSpectatorId);
 
-				if(GameClient()->m_MultiViewActivated && m_SelectedSpectatorId != MULTI_VIEW && GameClient()->m_Teams.Team(m_SelectedSpectatorId) != GameClient()->m_MultiViewTeam)
+				if(GameClient()->m_MultiView.IsActivated() && m_SelectedSpectatorId != MULTI_VIEW && GameClient()->m_Teams.Team(m_SelectedSpectatorId) != GameClient()->m_MultiView.Team())
 				{
-					GameClient()->ResetMultiView();
+					GameClient()->m_MultiView.Reset();
 					Spectate(m_SelectedSpectatorId);
 					m_MultiViewActivateDelay = Client()->LocalTime() + 0.3f;
 				}
@@ -637,7 +627,7 @@ void CSpectator::OnRender()
 		aIsFriend[DisplayCount] = aDisplayPlayers[DisplayCount].m_Friend;
 		++DisplayCount;
 	}
-	const int GhostCount = minimum(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - DisplayCount);
+	const int GhostCount = std::min(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - DisplayCount);
 	for(int i = 0; i < GhostCount; ++i)
 	{
 		int Team = TEAM_FLOCK;
@@ -695,8 +685,8 @@ void CSpectator::OnRender()
 	const float TitleBlockHeight = qm_spectator_layout::GroupTitle(vec2(0.0f, 0.0f), RowWidth - BoxOffset, TitleHeight, LayoutScale).m_Height;
 	const int NormalPlayerCount = GhostStartOrder;
 	const float NormalColumnHeight = qm_spectator_friends::MaxColumnHeight(NormalPlayerCount, FriendCount, PerLine, LineHeight, TitleBlockHeight);
-	const float GhostColumnHeight = GhostCount > 0 ? TitleBlockHeight + minimum(GhostCount, PerLine) * LineHeight : 0.0f;
-	const float PlayersBottom = StartY + BoxMove + maximum(NormalColumnHeight, GhostColumnHeight);
+	const float GhostColumnHeight = GhostCount > 0 ? TitleBlockHeight + std::min(GhostCount, PerLine) * LineHeight : 0.0f;
+	const float PlayersBottom = StartY + BoxMove + std::max(NormalColumnHeight, GhostColumnHeight);
 	const auto SelectorLayout = qm_spectator_layout::Build(ScreenCenter, ObjWidth, !ViewModeActive, PlayersBottom, 300.0f * LayoutScale);
 	const CUIRect &SpectatorRect = SelectorLayout.m_Panel;
 	const CUIRect &SpectatorMouseRect = SelectorLayout.m_Mouse;
@@ -788,7 +778,7 @@ void CSpectator::OnRender()
 		if(MousePressed)
 		{
 			if(!ViewModeActive)
-				GameClient()->m_MultiViewActivated = false;
+				GameClient()->m_MultiView.SetActivated(false);
 			Spectate(m_SelectedSpectatorId);
 			CloseTouchSelection = TouchTap;
 		}
@@ -805,7 +795,7 @@ void CSpectator::OnRender()
 			if(ViewModeActive)
 				Spectate(MULTI_VIEW);
 			else
-				GameClient()->m_MultiViewActivated = true;
+				GameClient()->m_MultiView.SetActivated(true);
 		}
 	}
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, (MultiViewSelected ? 1.0f : 0.5f) * ContentAlpha);
@@ -821,7 +811,7 @@ void CSpectator::OnRender()
 			if(MousePressed)
 			{
 				if(!ViewModeActive)
-					GameClient()->m_MultiViewActivated = false;
+					GameClient()->m_MultiView.SetActivated(false);
 				Spectate(m_SelectedSpectatorId);
 				CloseTouchSelection = TouchTap;
 			}
@@ -844,7 +834,7 @@ void CSpectator::OnRender()
 
 	int TeamBandEnd = 0;
 	CUIRect TeamBand{};
-	const float BandRadius = minimum(RoundRadius, LineHeight * 0.5f);
+	const float BandRadius = std::min(RoundRadius, LineHeight * 0.5f);
 	const auto TeamAt = [&](int Row) { return aDisplayPlayers[aDisplayOrder[Row]].m_DDTeam; };
 	int ColumnRow = 0;
 	for(int i = 0; i < DisplayCount; ++i)
@@ -878,11 +868,11 @@ void CSpectator::OnRender()
 		const bool StartsTeamBand = DDTeam != TEAM_FLOCK && i >= TeamBandEnd;
 		if(StartsTeamBand)
 		{
-			int GroupEnd = minimum(DisplayCount, i + PerLine - ColumnRow);
+			int GroupEnd = std::min(DisplayCount, i + PerLine - ColumnRow);
 			if(i < FriendCount)
-				GroupEnd = minimum(GroupEnd, FriendCount);
+				GroupEnd = std::min(GroupEnd, FriendCount);
 			if(i < GhostStartOrder)
-				GroupEnd = minimum(GroupEnd, GhostStartOrder);
+				GroupEnd = std::min(GroupEnd, GhostStartOrder);
 			TeamBandEnd = qm_spectator_layout::TeamBandEnd(i, GroupEnd, TeamAt);
 
 			// 整段共用一个表面，队内行之间不再叠加两道抗锯齿边缘。
@@ -930,25 +920,25 @@ void CSpectator::OnRender()
 						CloseTouchSelection = TouchTap;
 					}
 				}
-				else if(GameClient()->m_MultiViewActivated)
+				else if(GameClient()->m_MultiView.IsActivated())
 				{
-					if(GameClient()->m_MultiViewTeam == DDTeam)
+					if(GameClient()->m_MultiView.Team() == DDTeam)
 					{
-						GameClient()->m_aMultiViewId[m_SelectedSpectatorId] = !GameClient()->m_aMultiViewId[m_SelectedSpectatorId];
-						if(QmSpectatorSelection::NeedsRetarget(GameClient()->m_aMultiViewId, GameClient()->m_Snap.m_SpecInfo.m_SpectatorId))
+						GameClient()->m_MultiView.ToggleView(m_SelectedSpectatorId);
+						if(!GameClient()->m_MultiView.IsViewed(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId))
 						{
-							int NewClientId = GameClient()->FindFirstMultiViewId();
+							int NewClientId = GameClient()->m_MultiView.FindFirstViewed();
 							if(NewClientId < MAX_CLIENTS && NewClientId >= 0)
 							{
-								GameClient()->CleanMultiViewId(NewClientId);
-								GameClient()->m_aMultiViewId[NewClientId] = true;
+								GameClient()->m_MultiView.ClearView(NewClientId);
+								GameClient()->m_MultiView.ViewPlayer(NewClientId);
 								Spectate(NewClientId);
 							}
 						}
 					}
 					else
 					{
-						GameClient()->ResetMultiView();
+						GameClient()->m_MultiView.Reset();
 						Spectate(m_SelectedSpectatorId);
 						m_MultiViewActivateDelay = Client()->LocalTime() + 0.3f;
 					}
@@ -1051,7 +1041,7 @@ void CSpectator::OnRender()
 		{
 			char aTeamBuf[32];
 			str_format(aTeamBuf, sizeof(aTeamBuf), Localize("Team %d"), DDTeam);
-			const float TeamFontSize = maximum(7.0f, FontSize * 0.55f);
+			const float TeamFontSize = std::max(7.0f, FontSize * 0.55f);
 			ColorRGBA TeamColor = DDTeam == TEAM_FLOCK ? ColorRGBA(0.85f, 0.85f, 0.85f, 1.0f) : GameClient()->GetDDTeamColor(DDTeam, 0.8f);
 			TeamColor.a *= NameAlpha;
 			// 压缩布局里两行会互相压住；这种尺寸只保留队伍底色，不硬塞小字。
@@ -1076,12 +1066,12 @@ void CSpectator::OnRender()
 		}
 		else if(!IsGhost && !ViewModeActive && MultiViewActive())
 		{
-			if(GameClient()->m_aMultiViewId[pInfo->m_Id])
+			if(GameClient()->m_MultiView.IsViewed(pInfo->m_Id))
 			{
 				TextRender()->TextColor(0.1f, 1.0f, 0.1f, (PlayerSelected ? 1.0f : 0.5f) * ContentAlpha);
 				TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "⬤", 220.0f);
 			}
-			else if(GameClient()->m_MultiViewTeam == DDTeam)
+			else if(GameClient()->m_MultiView.Team() == DDTeam)
 			{
 				TextRender()->TextColor(1.0f, 0.1f, 0.1f, (PlayerSelected ? 1.0f : 0.5f) * ContentAlpha);
 				TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "◯", 220.0f);
@@ -1174,7 +1164,7 @@ void CSpectator::FindTele()
 		return;
 	}
 
-	GameClient()->m_MultiViewActivated = false;
+	GameClient()->m_MultiView.SetActivated(false);
 	m_MultiViewActivateDelay = 0.0f;
 	Spectate(SPEC_FREEVIEW);
 	m_SelectedSpectatorId = NO_SELECTION;
@@ -1261,13 +1251,19 @@ void CSpectator::RenderTeleSearch(vec2 Center, const CUIRect &RowRect, const CUI
 
 void CSpectator::OnReset()
 {
+	OnRelease();
+	m_ReplayUi.ClosePanel();
+}
+
+// 关闭菜单会释放输入，保留玩家选择的回放控制栏状态。
+void CSpectator::OnRelease()
+{
 	m_WasActive = false;
 	m_Active = false;
 	m_PresentationInitialized = false;
 	m_SelectedSpectatorId = NO_SELECTION;
 	m_MultiViewActivateDelay = 0.0f;
 	m_TouchState = {};
-	m_ReplayUi.Reset();
 	m_TeleNumberInput.Deactivate();
 	m_TeleNumberInput.Set("1");
 	m_IgnoreTeleNumberTextEvent = false;

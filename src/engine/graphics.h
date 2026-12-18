@@ -923,6 +923,8 @@ public:
 	virtual void RenderProceduralRing(const SProceduralRingParams &Params) = 0;
 	// 批量提交实体层程序化填充；四个顶点描述一格，m_Tex.z 携带打包位。
 	virtual void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) = 0;
+	// 诊断专用：命令流内 GPU 区标记（仅 Vulkan+Tracy 构建有后端实现，其余后端空转）。
+	virtual void TracyGpuMarker(const char *pName, bool Begin) {}
 
 	// 实时 3D 几何渲染通道（阶段 0–7 逐步打通 GL3 / Metal / Vulkan）
 	struct S3DView

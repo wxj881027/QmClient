@@ -174,7 +174,7 @@ void CTranslate::Translate(const char *pName, bool ShowProgress)
 			return 0;
 		int Score = -1;
 		for(const CChat::SMergedAuthor &Author : Line.m_vMergedAuthors)
-			Score = maximum(Score, TranslateNameMatchScore(pName, Author.m_aName, Author.m_aPlayerName));
+			Score = std::max(Score, TranslateNameMatchScore(pName, Author.m_aName, Author.m_aPlayerName));
 		if(Line.m_vMergedAuthors.empty())
 			Score = TranslateNameMatchScore(pName, Line.m_aName, nullptr);
 		return Score;

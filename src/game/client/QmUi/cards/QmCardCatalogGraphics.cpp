@@ -200,7 +200,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	// 与 Deck 的高度轨道叠加后产生双重缓动和背景闪动。
 	const uint64_t GraphicsModesMeasureRevision = static_cast<uint64_t>(std::max(0, s_NumNodes));
 	const bool BackgroundRefreshCustomVisible = g_Config.m_QmBackgroundRefreshMode == 1;
-	const int GraphicsDisplayRowCount = 8 + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
+	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 1 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
 	uint64_t GraphicsDisplayMeasureRevision = (static_cast<uint64_t>(std::max(0, GraphicsDisplayRowCount)) << 32) ^ static_cast<uint64_t>(std::max(0, OldWindowMode));
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmBackgroundRefreshMode);
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(GpuList.m_CanSelect);
@@ -426,6 +426,23 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				});
 			}
 
+			RowAction("graphics-show-fps", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
+				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_ClShowPerf, "graphics-show-fps", Localize("Show FPS"), g_Config.m_ClShowPerf, &Button))
+					g_Config.m_ClShowPerf ^= 1;
+			});
+			if(const auto PerfRows = SettingsDependentRows::Reveal("graphics-perf-content", this, Flow, g_Config.m_ClShowPerf != 0))
+			{
+				CUIRect Row;
+				if(Flow.Control("graphics-perf-mode", GraphicsMetrics.m_LineHeight, Row))
+				{
+					static CUi::SDropDownState s_PerfState;
+					static CScrollRegion s_PerfScroll;
+					const char *apModes[] = {Localize("FPS only"), Localize("Frame time"), Localize("Frame time and network"), Localize("Main thread")};
+					DoGraphicsChoiceRow(Row, Localize("Graph content"), "graphics-perf-mode", apModes, std::size(apModes), g_Config.m_QmMonitoringHudContent, s_PerfState, s_PerfScroll, &g_Config.m_QmMonitoringHudContent, [](int Mode) {
+						g_Config.m_QmMonitoringHudContent = Mode;
+					});
+				}
+			}
 			RowAction("graphics-fsaa", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
 				str_format(aBuf, sizeof(aBuf), "%s (%s)", Localize("FSAA samples"), Localize("may cause delay"));
 				// 配置的有效值域是 0 到 64 的 2 次幂。设置页仅记录目标值，
@@ -734,8 +751,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				RowAction("graphics-corner-curvature", GraphicsMetrics.m_LineHeight, [&](CUIRect CornerCurvatureRow) {
 					// 强度按档位分开记忆：每档一个配置，切档时各自回到自己的值。
 					int *pSmoothing = QmCornerSmoothingForCurve(g_Config.m_QmUiCornerCurve);
-					DoGraphicsNumericField("graphics-corner-curvature", pSmoothing, pSmoothing, CornerCurvatureRow, Localize("Corner curvature"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE);
-				}, true);
+					DoGraphicsNumericField("graphics-corner-curvature", pSmoothing, pSmoothing, CornerCurvatureRow, Localize("Corner curvature"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE); }, true);
 
 				// 胶囊端头两档：普通胶囊 = 正圆弧端头；丝滑 = 只把直边靠端帽的一段往外鼓一点点，
 				// 端帽本身仍是精确正圆，所以不会出现端头被拉平、胶囊变方。
@@ -755,17 +771,14 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					const int CurrentStyle = g_Config.m_QmUiCapsuleStyle;
 					const int PickedStyle = DoSegmentedChoice(s_aCapsuleStyleButtons, apCapsuleStyleLabels, 3, CurrentStyle, CapsuleStyleSegments);
 					if(PickedStyle != CurrentStyle)
-						g_Config.m_QmUiCapsuleStyle = PickedStyle;
-				}, true);
+						g_Config.m_QmUiCapsuleStyle = PickedStyle; }, true);
 
 				// 苹果胶囊端部强度：只在这一档出现，独立于上方的「圆角曲率」。
 				// 胶囊的端头是半圆，和卡片圆角不是同一类形状，共用一个滑杆两边都调不准。
 				// 显隐走设置页统一的布局过渡，和「个性调整」里那些子项同一套动画。
 				if(const auto CapsuleStrengthRows = SettingsDependentRows::Reveal("capsule-strength", this, Flow, g_Config.m_QmUiCapsuleStyle == 2))
 				{
-					RowAction("graphics-capsule-strength", GraphicsMetrics.m_LineHeight, [&](CUIRect CapsuleStrengthRow) {
-						DoGraphicsNumericField("graphics-capsule-strength", &g_Config.m_QmUiCapsuleAppleStrength, &g_Config.m_QmUiCapsuleAppleStrength, CapsuleStrengthRow, Localize("Capsule end strength"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE);
-					}, true);
+					RowAction("graphics-capsule-strength", GraphicsMetrics.m_LineHeight, [&](CUIRect CapsuleStrengthRow) { DoGraphicsNumericField("graphics-capsule-strength", &g_Config.m_QmUiCapsuleAppleStrength, &g_Config.m_QmUiCapsuleAppleStrength, CapsuleStrengthRow, Localize("Capsule end strength"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE); }, true);
 				}
 			}
 
@@ -1137,18 +1150,15 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			{
 				RowAction("graphics-ScrollSpringResponse", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringResponseRow) {
 					DoGraphicsNumericField("graphics-scroll-spring-response", &g_Config.m_QmUiScrollSpringResponse, &g_Config.m_QmUiScrollSpringResponse, SpringResponseRow, Localize("Spring response"), 80, 600, &CUi::ms_LinearScrollbarScale, "ms");
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringResponse, &SpringResponseRow, Localize("Spring settle time; lower is snappier, higher feels heavier"));
-				}, true);
+					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringResponse, &SpringResponseRow, Localize("Spring settle time; lower is snappier, higher feels heavier")); }, true);
 
 				RowAction("graphics-ScrollSpringDamping", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringDampingRow) {
 					DoGraphicsNumericField("graphics-scroll-spring-damping", &g_Config.m_QmUiScrollSpringDamping, &g_Config.m_QmUiScrollSpringDamping, SpringDampingRow, Localize("Spring damping"), 50, 100, &CUi::ms_LinearScrollbarScale, "%");
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringDamping, &SpringDampingRow, Localize("Spring firmness; 100 stops without overshoot, lower bounces past"));
-				}, true);
+					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringDamping, &SpringDampingRow, Localize("Spring firmness; 100 stops without overshoot, lower bounces past")); }, true);
 
 				RowAction("graphics-ScrollBounce", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollBounceRow) {
 					DoGraphicsNumericField("graphics-scroll-bounce", &g_Config.m_QmUiScrollBounce, &g_Config.m_QmUiScrollBounce, ScrollBounceRow, Localize("End bounce"), 0, 64);
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollBounce, &ScrollBounceRow, Localize("How far a wheel or drag can push past an end, in UI pixels; 0 disables"));
-				}, true);
+					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollBounce, &ScrollBounceRow, Localize("How far a wheel or drag can push past an end, in UI pixels; 0 disables")); }, true);
 			}
 
 			RowAction("graphics-ScrollStep", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollStepRow) {

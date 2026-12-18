@@ -954,12 +954,12 @@ private:
 		int NewHeight = DivY;
 		if(WidthBroken)
 		{
-			NewWidth = maximum<int>(HighestBit(Image.m_Width), DivX);
+			NewWidth = std::max<int>(HighestBit(Image.m_Width), DivX);
 			NewHeight = (NewWidth / DivX) * DivY;
 		}
 		else
 		{
-			NewHeight = maximum<int>(HighestBit(Image.m_Height), DivY);
+			NewHeight = std::max<int>(HighestBit(Image.m_Height), DivY);
 			NewWidth = (NewHeight / DivY) * DivX;
 		}
 		pfnResize(Image, NewWidth, NewHeight);
@@ -988,10 +988,10 @@ private:
 				const size_t OffsetAlpha = (y + ImgY) * Pitch + (x + ImgX) * Image.PixelSize() + 3;
 				if(Image.m_pData[OffsetAlpha] > AlphaThreshold)
 				{
-					MaxY = maximum(MaxY, y);
-					MinY = minimum(MinY, y);
-					MaxX = maximum(MaxX, x);
-					MinX = minimum(MinX, x);
+					MaxY = std::max(MaxY, y);
+					MinY = std::min(MinY, y);
+					MaxX = std::max(MaxX, x);
+					MinX = std::min(MinX, x);
 				}
 			}
 		}
@@ -1016,17 +1016,17 @@ private:
 
 	static void MergeSkinMetricPlans(SSkinMetricPlan &Plan, const SSkinMetricPlan &Other)
 	{
-		const int MinX = minimum(Plan.m_OffsetX, Other.m_OffsetX);
-		const int MinY = minimum(Plan.m_OffsetY, Other.m_OffsetY);
-		const int MaxX = maximum(Plan.m_OffsetX + Plan.m_Width, Other.m_OffsetX + Other.m_Width);
-		const int MaxY = maximum(Plan.m_OffsetY + Plan.m_Height, Other.m_OffsetY + Other.m_Height);
+		const int MinX = std::min(Plan.m_OffsetX, Other.m_OffsetX);
+		const int MinY = std::min(Plan.m_OffsetY, Other.m_OffsetY);
+		const int MaxX = std::max(Plan.m_OffsetX + Plan.m_Width, Other.m_OffsetX + Other.m_Width);
+		const int MaxY = std::max(Plan.m_OffsetY + Plan.m_Height, Other.m_OffsetY + Other.m_Height);
 
 		Plan.m_OffsetX = MinX;
 		Plan.m_OffsetY = MinY;
 		Plan.m_Width = MaxX - MinX;
 		Plan.m_Height = MaxY - MinY;
-		Plan.m_MaxWidth = maximum(Plan.m_MaxWidth, Other.m_MaxWidth);
-		Plan.m_MaxHeight = maximum(Plan.m_MaxHeight, Other.m_MaxHeight);
+		Plan.m_MaxWidth = std::max(Plan.m_MaxWidth, Other.m_MaxWidth);
+		Plan.m_MaxHeight = std::max(Plan.m_MaxHeight, Other.m_MaxHeight);
 	}
 
 	/**

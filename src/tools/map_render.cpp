@@ -19,6 +19,7 @@
 #include <game/layers.h>
 #include <game/localization.h>
 #include <game/map/envelope_manager.h>
+#include <game/map/map_preview_camera.h>
 #include <game/map/map_renderer.h>
 #include <game/map/render_interfaces.h>
 #include <game/map/render_layer.h>
@@ -305,7 +306,8 @@ int CGraphics_Threaded::QuadContainerAddSprite(int QuadContainerIndex, float X, 
 
 static void PrintUsage(const char *pProgramName)
 {
-	log_error(TOOL_NAME, "Usage: %s [-o <output>] [-w <width>] [-h <height>] [-z <zoom>] [-x <x-position>] [-y <y-position>] [-t <time>] <input.map>", pProgramName);
+	log_error(TOOL_NAME, "Usage: %s [--background] [-o <output>] [-w <width>] [-h <height>] [-z <zoom>] [-x <x-position>] [-y <y-position>] [-t <time>] <input.map>", pProgramName);
+	log_error(TOOL_NAME, "  --background     Export the entity background at the spawn camera (default: full design)");
 	log_error(TOOL_NAME, "  -o <output>      Output PNG file (default: output.png)");
 	log_error(TOOL_NAME, "  -w <width>       Output image width (default: 1920)");
 	log_error(TOOL_NAME, "  -h <height>      Output image height (default: 1080)");
@@ -332,10 +334,15 @@ int main(int argc, const char **argv)
 	int TimeOffsetMillis = 0;
 
 	bool InvalidUsage = false;
+	ERenderType Type = RENDERTYPE_FULL_DESIGN;
 
 	for(int i = 1; i < argc; i++)
 	{
-		if(str_comp(argv[i], "-o") == 0 && i + 1 < argc)
+		if(str_comp(argv[i], "--background") == 0)
+		{
+			Type = RENDERTYPE_BACKGROUND_FORCE;
+		}
+		else if(str_comp(argv[i], "-o") == 0 && i + 1 < argc)
 		{
 			OutputFile = argv[++i];
 		}
@@ -412,10 +419,13 @@ int main(int argc, const char **argv)
 	g_Config.m_GfxBorderless = 1;
 	g_Config.m_GfxVsync = 0;
 	g_Config.m_GfxFsaaSamples = 0;
-	g_Config.m_GfxGLMajor = 3;
-	g_Config.m_GfxGLMinor = 3;
-	g_Config.m_GfxGLPatch = 0;
-	g_Config.m_GfxNoclip = 1;
+	g_Config.m_QmVulkanApiVersion = 14;
+	str_copy(g_Config.m_GfxGpuName, "auto");
+	g_Config.m_GfxNoclip = 0;
+	g_Config.m_ClShowQuads = 1;
+	g_Config.m_GfxHighDetail = 1;
+	g_Config.m_ClBackgroundEntitiesColor = 128;
+	g_Config.m_ClBackgroundShowTilesLayers = 0;
 
 	std::unique_ptr<IKernel> pKernel(IKernel::Create());
 	if(!pKernel)
@@ -425,18 +435,9 @@ int main(int argc, const char **argv)
 	}
 
 	CMinimalEngine *pEngine = new CMinimalEngine();
-	pEngine->m_JobPool.Init(2);
 	pKernel->RegisterInterface(pEngine);
 
 	pKernel->RegisterInterface(pStorage.get(), false);
-
-	CGraphics_Threaded Graphics;
-	pKernel->RegisterInterface(&Graphics, false);
-	if(Graphics.Init() != 0)
-	{
-		log_error_color(ErrorLogColor, TOOL_NAME, "Failed to initialize graphics");
-		return 1;
-	}
 
 	std::unique_ptr<IEngineMap> pMap(CreateEngineMap());
 	if(!pMap)
@@ -453,8 +454,19 @@ int main(int argc, const char **argv)
 		return 1;
 	}
 
+	pEngine->m_JobPool.Init(2);
+	auto pGraphics = std::make_unique<CGraphics_Threaded>();
+	auto &Graphics = *pGraphics;
+	pKernel->RegisterInterface(&Graphics, false);
+	if(Graphics.Init() != 0)
+	{
+		pEngine->ShutdownJobs();
+		log_error_color(ErrorLogColor, TOOL_NAME, "Failed to initialize graphics");
+		return 1;
+	}
+
 	CLayers Layers;
-	Layers.Init(pMap.get(), false);
+	Layers.Init(pMap.get(), Type == RENDERTYPE_BACKGROUND_FORCE, Type == RENDERTYPE_FULL_DESIGN);
 
 	CToolMapImages MapImages(&Graphics, pMap.get());
 
@@ -465,34 +477,27 @@ int main(int argc, const char **argv)
 	MapRenderer.OnInit(&Graphics, nullptr, &RenderMap);
 
 	CMapRenderEnvelopeEval EnvelopeEval(pMap.get(), TimeOffsetMillis);
-	MapRenderer.Load(RENDERTYPE_FULL_DESIGN, &Layers, &MapImages, &EnvelopeEval, std::nullopt, false);
+	MapRenderer.Load(Type, &Layers, &MapImages, &EnvelopeEval, std::nullopt, false);
 
 	// Override the forced viewport from AdjustViewport (which clamps aspect ratio)
 	Graphics.SetScreenSize(OutputWidth, OutputHeight);
 
-	// Calculate center and zoom to fit the map
-	float MapWorldWidth = 0.0f, MapWorldHeight = 0.0f;
-	if(Layers.GameLayer())
+	std::optional<vec2> Start;
+	if(const auto *pGame = Layers.GameLayer(); Type == RENDERTYPE_BACKGROUND_FORCE && pGame)
 	{
-		MapWorldWidth = Layers.GameLayer()->m_Width * 32.0f;
-		MapWorldHeight = Layers.GameLayer()->m_Height * 32.0f;
+		const auto *pTiles = static_cast<const CTile *>(pMap->GetData(pGame->m_Data));
+		const int Size = pMap->GetDataSize(pGame->m_Data);
+		if(pTiles && Size > 0)
+			Start = QmBrowserMapPreviewFindStart({pTiles, (size_t)Size / sizeof(CTile)}, pGame->m_Width, pGame->m_Height);
 	}
-	else
-	{
-		MapWorldWidth = Graphics.ScreenWidth();
-		MapWorldHeight = Graphics.ScreenHeight();
-	}
-
-	float Vw, Vh;
-	Graphics.CalcScreenParams(Graphics.ScreenAspect(), 1.0f, &Vw, &Vh);
-	if(AutoZoom)
-		Zoom = std::max(MapWorldWidth / Vw, MapWorldHeight / Vh);
-
-	CRenderLayerParams RenderParams;
-	RenderParams.m_RenderType = RENDERTYPE_FULL_DESIGN;
+	const auto Camera = EntityBgPreview::ResolveCamera(*pMap, Layers, Graphics, Graphics.ScreenAspect(), Start, Type);
+	CRenderLayerParams RenderParams{};
+	RenderParams.m_RenderType = Type;
+	RenderParams.m_PreviewOnly = true;
 	RenderParams.m_EntityOverlayVal = 0;
-	RenderParams.m_Center = AutoPosition ? vec2(MapWorldWidth / 2.0f, MapWorldHeight / 2.0f) : Position * 32.0f;
-	RenderParams.m_Zoom = Zoom;
+	RenderParams.m_Center = AutoPosition ? Camera.m_Center : Position * 32.0f;
+	RenderParams.m_Zoom = AutoZoom ? Camera.m_Zoom : Zoom;
+	log_info(TOOL_NAME, "mode=%s camera=(%.2f,%.2f) zoom=%.3f", Type == RENDERTYPE_BACKGROUND_FORCE ? "background" : "map", RenderParams.m_Center.x / 32, RenderParams.m_Center.y / 32, RenderParams.m_Zoom);
 	RenderParams.m_RenderText = false;
 	RenderParams.m_RenderInvalidTiles = false;
 	RenderParams.m_RenderTileBorder = true;
@@ -501,18 +506,18 @@ int main(int argc, const char **argv)
 	RenderParams.m_DebugRenderClusterClips = false;
 	RenderParams.m_DebugRenderTileClips = false;
 
-	// Set up initial screen mapping
-	Graphics.MapScreen(0, 0, OutputWidth, OutputHeight);
-	Graphics.Clear(0, 0, 0);
-
-	MapRenderer.Render(RenderParams);
-
-	// Read framebuffer pixels and save directly
 	CImageInfo Image;
-	Graphics.ReadFramebuffer(Image);
-
-	// Flush remaining commands
-	Graphics.Swap();
+	auto Target = Graphics.CreateRenderTarget(OutputWidth, OutputHeight);
+	const ColorRGBA ClearColor = Type == RENDERTYPE_BACKGROUND_FORCE ? color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClBackgroundEntitiesColor)) : ColorRGBA(0, 0, 0, 1);
+	if(Graphics.BeginRenderTarget(Target, ClearColor))
+	{
+		Graphics.MapScreen(0, 0, OutputWidth, OutputHeight);
+		MapRenderer.Render(RenderParams);
+		Graphics.EndRenderTarget();
+		Graphics.Swap();
+		Graphics.ReadRenderTarget(Target, Image);
+	}
+	Graphics.DestroyRenderTarget(&Target);
 
 	int ReturnCode = 1;
 	if(Image.m_pData)

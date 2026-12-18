@@ -105,3 +105,13 @@ TEST_F(WorkshopTextureCatalog, CacheRoundTripKeepsExactPreviewTagsAndHash)
 	EXPECT_TRUE(Entry.MatchesDownloadHash(sha256("abc", 3)));
 	EXPECT_FALSE(Entry.MatchesDownloadHash(sha256("xyz", 3)));
 }
+
+TEST_F(WorkshopTextureCatalog, LocalNameDerivesFromCachedInstallPath)
+{
+	EXPECT_EQ(WorkshopLocalNameFromInstallPath("assets/entities/13.png"), "13");
+	EXPECT_EQ(WorkshopLocalNameFromInstallPath("assets/entities/foo.bar.png"), "foo.bar");
+	EXPECT_EQ(WorkshopLocalNameFromInstallPath("assets/entities/noext"), "noext");
+	EXPECT_EQ(WorkshopLocalNameFromInstallPath("assets\\entities\\nested\\name.png"), "name");
+	EXPECT_EQ(WorkshopLocalNameFromInstallPath(""), "");
+	EXPECT_EQ(WorkshopLocalNameFromInstallPath(static_cast<const char *>(nullptr)), "");
+}

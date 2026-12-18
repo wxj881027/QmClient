@@ -109,10 +109,10 @@ namespace
 		TextSizeProps.m_pVisualTop = &VisualTop;
 		TextSizeProps.m_pVisualBottom = &VisualBottom;
 		const float AdvanceWidth = pTextRender->TextWidth(FontSize, pText, -1, -1.0f, TEXTFLAG_DISALLOW_NEWLINE, TextSizeProps);
-		Metrics.m_Width = maximum(0.0f, AdvanceWidth) + 2.0f * Ime.m_TextSafePaddingX;
-		Metrics.m_Height = maximum(0.0f, TextHeight);
+		Metrics.m_Width = std::max(0.0f, AdvanceWidth) + 2.0f * Ime.m_TextSafePaddingX;
+		Metrics.m_Height = std::max(0.0f, TextHeight);
 		Metrics.m_VisualTop = VisualTop;
-		Metrics.m_VisualHeight = maximum(0.0f, VisualBottom - VisualTop);
+		Metrics.m_VisualHeight = std::max(0.0f, VisualBottom - VisualTop);
 		Metrics.m_DrawOffsetX = Ime.m_TextSafePaddingX;
 		return Metrics;
 	}
@@ -131,7 +131,7 @@ namespace
 		Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_DISALLOW_NEWLINE;
 		if(MaxWidth >= 0.0f && MaxWidth + 0.01f < Metrics.m_Width)
 		{
-			Cursor.m_LineWidth = maximum(0.01f, MaxWidth - 2.0f * Metrics.m_DrawOffsetX) * Scale;
+			Cursor.m_LineWidth = std::max(0.01f, MaxWidth - 2.0f * Metrics.m_DrawOffsetX) * Scale;
 			Cursor.m_MaxLines = 1;
 			Cursor.m_Flags |= TEXTFLAG_ELLIPSIS_AT_END | TEXTFLAG_STOP_AT_END;
 		}
@@ -174,10 +174,10 @@ namespace
 		if(Row.m_aPageText[0] != '\0')
 		{
 			Row.m_PageTextMetrics = MeasureImeText(pTextRender, Ime.m_FontComposition, Row.m_aPageText, Ime);
-			Row.m_TrailingWidth = maximum(Ime.m_TrailingWidth, Row.m_PageTextMetrics.m_Width + Ime.m_CompositionTextPaddingX * 2.0f);
+			Row.m_TrailingWidth = std::max(Ime.m_TrailingWidth, Row.m_PageTextMetrics.m_Width + Ime.m_CompositionTextPaddingX * 2.0f);
 		}
 
-		const float CandidatePaddingX = maximum(Ime.m_SelectedPaddingX, Ime.m_CandidatePaddingX);
+		const float CandidatePaddingX = std::max(Ime.m_SelectedPaddingX, Ime.m_CandidatePaddingX);
 		float TextHeight = MeasureImeText(pTextRender, Ime.m_FontCandidate, "国g", Ime).m_VisualHeight;
 		for(int Offset = 0; Offset < Row.m_Viewport.m_Count; ++Offset)
 		{
@@ -187,7 +187,7 @@ namespace
 			str_format(aNum, sizeof(aNum), "%d", (CandidateIndex + 1) % 10);
 			Metrics.m_Num = MeasureImeText(pTextRender, Ime.m_FontCandidate, aNum, Ime);
 			Metrics.m_Text = MeasureImeText(pTextRender, Ime.m_FontCandidate, State.m_vCandidates[CandidateIndex].c_str(), Ime);
-			TextHeight = maximum(TextHeight, maximum(Metrics.m_Num.m_VisualHeight, Metrics.m_Text.m_VisualHeight));
+			TextHeight = std::max(TextHeight, std::max(Metrics.m_Num.m_VisualHeight, Metrics.m_Text.m_VisualHeight));
 			Row.m_aMeasures[Offset].m_FixedWidth = 2.0f * CandidatePaddingX + Metrics.m_Num.m_Width + Ime.m_CandidateNumPaddingX;
 			Row.m_aMeasures[Offset].m_TextWidth = Metrics.m_Text.m_Width;
 		}
@@ -198,7 +198,7 @@ namespace
 		Row.m_LayoutConfig.m_MaxPanelWidth = MaxPanelWidth;
 		Row.m_LayoutConfig.m_MinTextWidth = MeasureImeText(pTextRender, Ime.m_FontCandidate, "国…", Ime).m_Width;
 		Row.m_TargetLayout = qm_ime_overlay::BuildCandidateRowLayout(Row.m_aMeasures, Row.m_Viewport.m_Count, Row.m_LayoutConfig);
-		Row.m_Height = maximum(Ime.m_RowHeight, TextHeight + 2.0f * Ime.m_TextSafePaddingY);
+		Row.m_Height = std::max(Ime.m_RowHeight, TextHeight + 2.0f * Ime.m_TextSafePaddingY);
 		return Row;
 	}
 
@@ -211,7 +211,7 @@ namespace
 		const auto Layout = qm_ime_overlay::BuildCandidateRowLayoutForPanel(Row.m_aMeasures, Row.m_Viewport.m_Count, Row.m_LayoutConfig, Panel);
 		const auto Presentation = qm_ime_overlay::BuildCandidateRowPresentation(Layout, Panel, Row.m_Height, Ime.m_PaddingX, Ime.m_PaddingY, Scale);
 		const float ContentScale = Presentation.m_Scale;
-		const float CandidatePaddingX = maximum(Ime.m_SelectedPaddingX, Ime.m_CandidatePaddingX);
+		const float CandidatePaddingX = std::max(Ime.m_SelectedPaddingX, Ime.m_CandidatePaddingX);
 		for(int CellIndex = 0; CellIndex < Layout.m_Count; ++CellIndex)
 		{
 			const int CandidateIndex = Row.m_Viewport.m_Start + CellIndex;
@@ -235,7 +235,7 @@ namespace
 			Divider.x += 0.4f;
 			Divider.y += 2.0f;
 			Divider.w = 0.35f;
-			Divider.h = maximum(0.0f, Divider.h - 4.0f);
+			Divider.h = std::max(0.0f, Divider.h - 4.0f);
 			Divider = Presentation.Transform(Divider);
 			Divider.Draw(WithAlpha(Ime.m_PanelBorder, Alpha * 1.25f), IGraphics::CORNER_ALL, 0.25f);
 			DrawImeText(pTextRender, More.x + (More.w - Row.m_PageTextMetrics.m_Width * ContentScale) * 0.5f,
@@ -303,11 +303,11 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 
 	const float Height = Ime.m_ScreenHeight;
 	const float Width = Height * pGraphics->ScreenAspect();
-	const int ScreenWidth = maximum(pGraphics->ScreenWidth(), 1);
-	const int ScreenHeight = maximum(pGraphics->ScreenHeight(), 1);
+	const int ScreenWidth = std::max(pGraphics->ScreenWidth(), 1);
+	const int ScreenHeight = std::max(pGraphics->ScreenHeight(), 1);
 	const float PixelSize = Height / (float)ScreenHeight;
 	const float Margin = Ime.m_ScreenMargin;
-	const float ScreenMaxPanelWidth = maximum(1.0f, Width - 2.0f * Margin);
+	const float ScreenMaxPanelWidth = std::max(1.0f, Width - 2.0f * Margin);
 
 	pGraphics->MapScreen(0.0f, 0.0f, Width, Height);
 
@@ -325,8 +325,8 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 		Position.y = AboveY;
 
 	// 跟随光标的位置与尺寸分开动画，靠近右边缘时再按当前宽度约束。
-	Position.x = std::clamp(Position.x, Margin, maximum(Margin, Width - Margin));
-	Position.y = std::clamp(Position.y, Margin, maximum(Margin, Height - PanelHeight - Margin));
+	Position.x = std::clamp(Position.x, Margin, std::max(Margin, Width - Margin));
+	Position.y = std::clamp(Position.y, Margin, std::max(Margin, Height - PanelHeight - Margin));
 
 	const auto PixelAlign = [](float Value, float UiToPixel) {
 		return UiToPixel > 0.0f ? std::round(Value * UiToPixel) / UiToPixel : Value;
@@ -415,7 +415,7 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 	m_WasVisible = TargetVisible || Presence.m_Render;
 	const float PresentationAlpha = Presentation.m_Alpha;
 	const float CandidateAlpha = Presentation.m_CandidateAlpha;
-	const float Alpha = minimum(Presence.m_Alpha, PresentationAlpha);
+	const float Alpha = std::min(Presence.m_Alpha, PresentationAlpha);
 	const float CandidateDrawAlpha = Alpha * CandidateAlpha;
 
 	const CUIRect Panel = qm_ime_overlay::FitCandidatePanel(Presentation.m_Rect,
@@ -466,7 +466,7 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 			DrawRect.w = std::clamp(DrawRect.w, 0.0f, CandidateRight - DrawRect.x);
 			DrawRect = RowPresentation.Transform(DrawRect);
 			SRoundedSurfaceParams CandidateSurfaceParams;
-			CandidateSurfaceParams.m_Radius = maximum(1.0f, DrawRect.h * 0.5f);
+			CandidateSurfaceParams.m_Radius = std::max(1.0f, DrawRect.h * 0.5f);
 			CandidateSurfaceParams.m_PixelSize = PixelSize;
 			DrawRoundedGradientSurface(pGraphics, DrawRect, Appearance.m_Selection, CandidateDrawAlpha, ColorRGBA(), CandidateSurfaceParams);
 			break;

@@ -171,6 +171,7 @@ option(SERVER "Compile server" ON)
 option(TOOLS "Compile tools" ON)
 option(DOWNLOAD_GTEST "Download and compile GTest" ${AUTO_DEPENDENCIES_DEFAULT})
 option(DOWNLOAD_BENCHMARK "Download and compile Google Benchmark (enables the qm-benchmarks target)" OFF)
+option(QMCLIENT_ENABLE_TRACY "Link Tracy profiler client for runtime diagnostics (runtime markers gated by qm_tracy)" OFF)
 option(STEAM "Build the Steam release version" ON)
 option(QM_BUNDLE_MSVC_RUNTIME "Bundle the MSVC runtime DLLs next to the Windows client" ON)
 option(DISCORD "Enable Discord rich presence support" OFF)
@@ -583,7 +584,7 @@ if(NOT MSVC AND NOT HAIKU)
 
   # Don't insert timestamps into PEs to keep the build reproducible.
   if(TARGET_OS STREQUAL "windows")
-    add_cxx_compiler_flag_if_supported(OUR_FLAGS_LINK -Wl,--no-insert-timestamp)
+    add_linker_flag_if_supported(OUR_FLAGS_LINK -Wl,--no-insert-timestamp)
   endif()
 
   if(NOT CMAKE_BUILD_TYPE STREQUAL Debug AND NOT DEV)
@@ -805,21 +806,13 @@ endif()
 find_package(ZLIB)
 # 汽水 Helper 与网易云 Helper 都在 find_package 之前定义,这里补链接 zlib。
 if(TARGET qm-soda-helper)
-  if(ZLIB_DEP)
-    target_sources(qm-soda-helper PRIVATE ${ZLIB_DEP})
-    target_include_directories(qm-soda-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
-  elseif(ZLIB_LIBRARIES)
-    target_link_libraries(qm-soda-helper PRIVATE ${ZLIB_LIBRARIES})
-  endif()
+  target_include_directories(qm-soda-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
+  target_link_libraries(qm-soda-helper PRIVATE ${ZLIB_LIBRARIES})
 endif()
 # 音乐 Helper 同样在 find_package 之前定义（酷狗/QQ 音乐采集），这里补链接 zlib。
 if(TARGET qm-music-helper)
-  if(ZLIB_DEP)
-    target_sources(qm-music-helper PRIVATE ${ZLIB_DEP})
-    target_include_directories(qm-music-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
-  elseif(ZLIB_LIBRARIES)
-    target_link_libraries(qm-music-helper PRIVATE ${ZLIB_LIBRARIES})
-  endif()
+  target_include_directories(qm-music-helper PRIVATE ${ZLIB_INCLUDE_DIRS})
+  target_link_libraries(qm-music-helper PRIVATE ${ZLIB_LIBRARIES})
 endif()
 find_package(Crypto)
 if(NOT TARGET_OS STREQUAL "emscripten")
@@ -1233,12 +1226,19 @@ if(NOT(GTEST_FOUND) AND DOWNLOAD_GTEST)
       # Prevent overriding the parent project's compiler/linker settings on Windows
       set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 
+      if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+        cmake_diagnostic(PUSH)
+        cmake_diagnostic(SET CMD_NON_TARGET_DIRECTIVE IGNORE)
+      endif()
       # Add googletest directly to our build. This defines the gtest target.
       add_subdirectory(
         ${PROJECT_BINARY_DIR}/googletest-src
         ${PROJECT_BINARY_DIR}/googletest-build
         EXCLUDE_FROM_ALL
       )
+      if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+        cmake_diagnostic(POP)
+      endif()
 
       if(MSVC)
         foreach(target gtest gmock gtest_main gmock_main)
@@ -1313,6 +1313,46 @@ if(NOT(TARGET benchmark::benchmark) AND DOWNLOAD_BENCHMARK)
         endif()
       endif()
     endif()
+  endif()
+endif()
+
+########################################################################
+# TRACY（可选，构建期开关；默认关闭时零依赖、零开销）
+########################################################################
+
+if(QMCLIENT_ENABLE_TRACY)
+  set(QM_TRACY_VERSION v0.15.0)
+  configure_file(cmake/Download_Tracy_CMakeLists.txt.in tracy-download/CMakeLists.txt)
+  set(TRACY_CMAKE_ARGS -G "${CMAKE_GENERATOR}")
+  if(CMAKE_MAKE_PROGRAM)
+    list(APPEND TRACY_CMAKE_ARGS "-DCMAKE_MAKE_PROGRAM:FILEPATH=${CMAKE_MAKE_PROGRAM}")
+  endif()
+  execute_process(COMMAND ${CMAKE_COMMAND} ${TRACY_CMAKE_ARGS} .
+    RESULT_VARIABLE result
+    WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/tracy-download
+  )
+  if(result)
+    message(FATAL_ERROR "Tracy 下载配置失败（网络不可达时请预置 tracy-src 或关闭 QMCLIENT_ENABLE_TRACY）")
+  endif()
+  execute_process(COMMAND ${CMAKE_COMMAND} --build .
+    RESULT_VARIABLE result
+    WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/tracy-download
+  )
+  if(result)
+    message(FATAL_ERROR "Tracy 下载失败")
+  endif()
+  set(TRACY_STATIC ON CACHE BOOL "" FORCE)
+  set(TRACY_ENABLE ON CACHE BOOL "" FORCE)
+  add_subdirectory(
+    ${PROJECT_BINARY_DIR}/tracy-src
+    ${PROJECT_BINARY_DIR}/tracy-build
+    EXCLUDE_FROM_ALL
+  )
+  if(NOT TARGET TracyClient)
+    message(FATAL_ERROR "Tracy 子项目未提供 TracyClient 目标")
+  endif()
+  if(MSVC)
+    set_property(TARGET TracyClient PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded$<${DBG}:Debug>)
   endif()
 endif()
 
@@ -1453,6 +1493,10 @@ if(TARGET_OS STREQUAL "ios")
   list(APPEND CARGO_BUILD --target ${CMAKE_RUST_COMPILER_TARGET})
   list(APPEND CARGO_TEST --target ${CMAKE_RUST_COMPILER_TARGET})
   set(CARGO_BUILD_DIR "${CMAKE_RUST_COMPILER_TARGET}/")
+endif()
+if(NOT ZLIB_BUNDLED)
+  list(APPEND CARGO_BUILD --no-default-features)
+  list(APPEND CARGO_TEST --no-default-features)
 endif()
 if(MSVC)
   list(INSERT CARGO_BUILD 0 ${CMAKE_COMMAND} -E env $<$<CONFIG:Debug>:CFLAGS=/MTd> $<$<CONFIG:Debug>:CXXFLAGS=/MTd>)
@@ -2378,6 +2422,8 @@ set(EXPECTED_DATA
   shader/media_island_sdf.vert
   shader/rounded_rect_sdf.frag
   shader/rounded_rect_sdf.vert
+  shader/procedural_entities.frag
+  shader/procedural_entities.vert
   shader/procedural_ring.frag
   shader/procedural_ring.vert
   shader/pipeline.frag
@@ -2404,6 +2450,8 @@ set(EXPECTED_DATA
   shader/vulkan/media_island_sdf.vert
   shader/vulkan/rounded_rect_sdf.frag
   shader/vulkan/rounded_rect_sdf.vert
+  shader/vulkan/procedural_entities.frag
+  shader/vulkan/procedural_entities.vert
   shader/vulkan/procedural_ring.frag
   shader/vulkan/procedural_ring.vert
   shader/vulkan/prim.frag
@@ -3141,6 +3189,7 @@ set_src(GAME_SHARED GLOB src/game
   layers.h
   localization.cpp
   localization.h
+  map_settings.h
   mapbugs.cpp
   mapbugs.h
   mapbugs_list.h
@@ -3185,15 +3234,18 @@ list(REMOVE_ITEM GAME_SHARED ${ENGINE_UUID_SHARED})
 set(GAME_GENERATED_SHARED
   src/generated/git_revision.cpp
 )
-set(DEPS ${DEP_JSON} ${DEP_MD5} ${ZLIB_DEP})
+set(DEPS ${DEP_JSON} ${DEP_MD5})
 
 # Libraries
+if(NOT ZLIB_BUNDLED)
+  set(SYSTEM_ZLIB_LIBRARIES ${ZLIB_LIBRARIES})
+endif()
 set(LIBS
   ${CRYPTO_LIBRARIES}
   ${CURL_LIBRARIES}
   ${SQLite3_LIBRARIES}
   ${WEBSOCKETS_LIBRARIES}
-  ${ZLIB_LIBRARIES}
+  ${SYSTEM_ZLIB_LIBRARIES}
   # Add Rust part of our code.
   rust_engine_shared
   ${PLATFORM_LIBS}
@@ -3204,6 +3256,12 @@ set(LIBS
 
 # Targets
 add_library(engine-gfx EXCLUDE_FROM_ALL OBJECT ${ENGINE_GFX})
+if(QMCLIENT_ENABLE_TRACY)
+  # 埋点落点目标之一：engine-gfx（Vulkan 后端呈现区）。game-client 目标在后文创建，
+  # 其布线在 game-client 创建处补齐（见 QMCLIENT_ENABLE_TRACY 块）。
+  target_compile_definitions(engine-gfx PRIVATE QMCLIENT_TRACY_ENABLED)
+  target_link_libraries(engine-gfx PRIVATE TracyClient)
+endif()
 target_include_directories(engine-gfx PRIVATE ${PNG_INCLUDE_DIRS})
 if(WebP_FOUND)
   target_compile_definitions(engine-gfx PRIVATE CONF_WEBP)
@@ -3330,6 +3388,9 @@ if(CLIENT)
     map_download_resolver.h
     qm_hang_diagnostics.cpp
     qm_hang_diagnostics.h
+    qm_tracy.cpp
+    qm_tracy.h
+    qm_tracy_gpu.h
     qm_graphics_diagnostics.h
     qm_storage_mode.h
     demoedit.cpp
@@ -3868,6 +3929,8 @@ if(CLIENT)
     components/motd.cpp
     components/motd.h
     components/motd_message.h
+    components/multiview.cpp
+    components/multiview.h
     components/nameplates.cpp
     components/nameplates.h
     components/particles.cpp
@@ -4035,6 +4098,7 @@ if(CLIENT)
     components/qmclient/map_preview_panel.cpp
     components/qmclient/map_preview_panel.h
     components/qmclient/map_image_decode_job.cpp
+    components/qmclient/background_image_load_job.cpp
     components/qmclient/map_image_decode_job.h
     components/qmclient/vote_map_library.cpp
     components/qmclient/vote_map_library.h
@@ -4235,6 +4299,7 @@ if(CLIENT)
     components/qmclient/screenshot_image_job.cpp
     components/qmclient/screenshot_image_job.h
     components/qmclient/screenshot_preview_timing.h
+    components/qmclient/background_image_load_job.h
     components/qmclient/theme_icon_load_job.h
     components/qmclient/theme_list_load_request.h
     components/qmclient/theme_catalog.h
@@ -4468,8 +4533,6 @@ if(CLIENT)
     laser_data.h
     lineinput.cpp
     lineinput.h
-    multiview.cpp
-    map_settings.h
     pickup_data.cpp
     pickup_data.h
     prediction/entities/character.cpp
@@ -4642,6 +4705,7 @@ if(CLIENT)
     envelope_manager.h
     map_preview_common.cpp
     map_preview_common.h
+    map_preview_camera.h
     map_render_items.h
     map_load_task.h
     map_renderer.cpp
@@ -4829,6 +4893,11 @@ if(CLIENT)
     )
   endif()
   add_dependencies(game-client generate_content_types)
+  if(QMCLIENT_ENABLE_TRACY)
+    # 主循环帧标记与 Swap 区（qm_tracy.cpp 实现亦在 CLIENT_SRC 内）
+    target_compile_definitions(game-client PRIVATE QMCLIENT_TRACY_ENABLED)
+    target_link_libraries(game-client TracyClient)
+  endif()
   if(TARGET qm-nmt-hook64)
     add_dependencies(game-client qm-nmt-hook64 qm-nmt-helper qm-nmt-bootstrap)
     add_custom_command(TARGET game-client POST_BUILD
@@ -5270,11 +5339,17 @@ if(TOOLS)
     unicode_confusables.cpp
     uuid.cpp
   )
+  set(MAP_RENDER_NATIVE OFF)
+  if(CLIENT AND TARGET_OS STREQUAL "mac" AND METAL)
+    set(MAP_RENDER_NATIVE METAL)
+  elseif(CLIENT AND VULKAN AND TARGET_OS MATCHES "^(windows|linux)$")
+    set(MAP_RENDER_NATIVE VULKAN)
+  endif()
   foreach(ABS_T ${TOOLS_SRC})
     file(RELATIVE_PATH T "${PROJECT_SOURCE_DIR}/src/tools/" ${ABS_T})
     if(T MATCHES "\\.cpp$")
       string(REGEX REPLACE "\\.cpp$" "" TOOL "${T}")
-      if(TOOL MATCHES "^map_render$" AND NOT EGL_FOUND)
+      if(TOOL MATCHES "^map_render$" AND NOT EGL_FOUND AND NOT MAP_RENDER_NATIVE)
         continue()
       endif()
       set(TOOL_DEPS ${DEPS})
@@ -5296,8 +5371,16 @@ if(TOOLS)
       endif()
       if(TOOL MATCHES "^map_render$")
         list(APPEND TOOL_INCLUDE_DIRS ${PNG_INCLUDE_DIRS} ${FREETYPE_INCLUDE_DIRS} ${GLEW_INCLUDE_DIRS})
-        list(APPEND TOOL_DEPS $<TARGET_OBJECTS:engine-gfx> ${GLEW_DEP})
-        list(APPEND TOOL_LIBS ${PNG_LIBRARIES} ${FREETYPE_LIBRARIES} ${WebP_LIBRARIES} ${GLEW_LIBRARIES} ${CMAKE_DL_LIBS} ${EGL_LIBRARY} ${OPENGL_gl_LIBRARY})
+        list(APPEND TOOL_DEPS $<TARGET_OBJECTS:engine-gfx>)
+        list(APPEND TOOL_LIBS ${PNG_LIBRARIES} ${FREETYPE_LIBRARIES} ${WebP_LIBRARIES} ${CMAKE_DL_LIBS})
+        if(EGL_FOUND)
+          list(APPEND TOOL_DEPS ${GLEW_DEP})
+          list(APPEND TOOL_LIBS ${GLEW_LIBRARIES} EGL::EGL ${OPENGL_gl_LIBRARY})
+        endif()
+        if(MAP_RENDER_NATIVE)
+          list(APPEND TOOL_INCLUDE_DIRS ${SDL3_INCLUDE_DIRS})
+          list(APPEND TOOL_LIBS ${SDL3_LIBRARIES})
+        endif()
       endif()
       set(EXCLUDE_FROM_ALL)
       if(DEV)
@@ -5317,13 +5400,6 @@ if(TOOLS)
         target_sources(map_render PRIVATE
           src/engine/client/graphics_threaded.cpp
           src/engine/client/backend_egl.cpp
-          src/engine/client/backend/opengl/backend_opengl.cpp
-          src/engine/client/backend/opengl/backend_opengl3.cpp
-          src/engine/client/backend/opengl/backend_opengl3_qm_pipelines.cpp
-          src/engine/client/backend/opengl/backend_opengl_qm_render_targets.cpp
-          src/engine/client/backend/opengl/opengl_sl.cpp
-          src/engine/client/backend/opengl/opengl_sl_program.cpp
-          src/engine/client/backend/glsl_shader_compiler.cpp
           src/engine/client/backend/backend_base.cpp
           src/engine/client/backend_threaded.cpp
           src/engine/client/blocklist_driver.cpp
@@ -5338,6 +5414,34 @@ if(TOOLS)
         )
         target_include_directories(map_render PRIVATE ${PROJECT_BINARY_DIR})
         target_compile_definitions(map_render PRIVATE BACKEND_NO_SDL)
+        if(EGL_FOUND)
+          target_compile_definitions(map_render PRIVATE CONF_HEADLESS_EGL)
+          target_sources(map_render PRIVATE
+          src/engine/client/backend/opengl/backend_opengl.cpp
+          src/engine/client/backend/opengl/backend_opengl3.cpp
+          src/engine/client/backend/opengl/backend_opengl3_qm_pipelines.cpp
+          src/engine/client/backend/opengl/backend_opengl_qm_render_targets.cpp
+          src/engine/client/backend/opengl/opengl_sl.cpp
+          src/engine/client/backend/opengl/opengl_sl_program.cpp
+          src/engine/client/backend/glsl_shader_compiler.cpp
+          )
+        endif()
+        if(MAP_RENDER_NATIVE STREQUAL "VULKAN")
+          target_sources(map_render PRIVATE src/engine/client/backend/vulkan/backend_vulkan.cpp src/engine/client/backend/vulkan/backend_vulkan_qm_ext.cpp)
+          target_compile_definitions(map_render PRIVATE CONF_BACKEND_VULKAN)
+          target_include_directories(map_render SYSTEM PRIVATE ${VULKAN_INCLUDE_DIRS})
+          target_link_libraries(map_render ${VULKAN_LIBRARIES})
+          if(TARGET build_vulkan_shaders)
+            add_dependencies(map_render build_vulkan_shaders)
+          endif()
+        elseif(MAP_RENDER_NATIVE STREQUAL "METAL")
+          target_sources(map_render PRIVATE src/engine/client/backend/metal/backend_metal.mm)
+          target_compile_definitions(map_render PRIVATE CONF_BACKEND_METAL CONF_BACKEND_METAL_READY)
+          target_link_libraries(map_render "-framework Metal" "-framework QuartzCore" "-framework Foundation")
+          if(TARGET build_metal_shaders)
+            add_dependencies(map_render build_metal_shaders)
+          endif()
+        endif()
         if(GLEW_BUNDLED)
           target_compile_definitions(map_render PRIVATE CONF_GLEW_HAS_CONTEXT_INIT)
         endif()
@@ -5392,6 +5496,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
   set(TESTS
     src/test/unit/qmclient/settings/qm_card_wiki_test.cpp
     src/test/unit/qmclient/settings/qm_wiki_markdown_test.cpp
+    src/test/unit/qmclient/settings/qm_assets_library_sort_test.cpp
+    src/test/unit/qmclient/settings/qm_assets_preview_layout_test.cpp
     src/test/unit/qmclient/settings/qm_anti_ping_players_settings_test.cpp
     src/test/integration/qmclient/settings/qm_wiki_editor_test.cpp
     src/test/unit/qmclient/ui/settings_card_info_test.cpp
@@ -5472,6 +5578,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_browser_friend_actions_test.cpp
     src/test/unit/qmclient/ui/qm_gallery_layout_test.cpp
     src/test/unit/qmclient/ui/qm_ui_tag_test.cpp
+    src/test/unit/qmclient/ui/qm_icon_action_strip_test.cpp
     src/test/unit/qmclient/ui/qm_local_map_tags_test.cpp
     src/test/integration/qmclient/client/qm_local_map_tags_storage_test.cpp
     src/test/unit/qmclient/ui/qm_media_cover_spin_test.cpp
@@ -7233,12 +7340,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       target_compile_definitions(qm-nmt-tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
       target_link_libraries(qm-nmt-tests bcrypt winhttp ws2_32 shlwapi)
     endif()
-    if(ZLIB_DEP)
-      target_sources(qm-nmt-tests PRIVATE ${ZLIB_DEP})
-      target_include_directories(qm-nmt-tests PRIVATE ${ZLIB_INCLUDE_DIRS})
-    elseif(ZLIB_LIBRARIES)
-      target_link_libraries(qm-nmt-tests ${ZLIB_LIBRARIES})
-    endif()
+    target_include_directories(qm-nmt-tests PRIVATE ${ZLIB_INCLUDE_DIRS})
+    target_link_libraries(qm-nmt-tests ${ZLIB_LIBRARIES})
     list(APPEND TARGETS_OWN qm-nmt-tests)
     enable_testing()
     add_test(NAME qm-nmt-tests COMMAND $<TARGET_FILE:qm-nmt-tests>)
@@ -7284,8 +7387,11 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       src/test/integration/qmclient/client/qm_text_measurement_test.cpp
       src/test/integration/qmclient/client/qm_text_layout_bounds_test.cpp
       src/test/integration/qmclient/client/qm_title_badge_text_test.cpp
+      src/game/client/components/qmclient/qm_title_badge.cpp
+      src/game/client/components/qmclient/qm_title_badge_motion.cpp
       src/game/client/components/qmclient/qm_title_render.cpp
       src/game/client/components/qmclient/qm_title_style.cpp
+      src/game/client/QmUi/QmBadgeGeometry.cpp
       src/test/integration/qmclient/client/qm_text_bitmap_test.cpp
       src/test/integration/qmclient/client/qm_text_initialization_test.cpp
       src/test/integration/qmclient/client/qm_text_glyph_worker_test.cpp
@@ -7348,6 +7454,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_multiline_edit_scroll_test.cpp
       src/test/integration/qmclient/ui/qm_wiki_panel_test.cpp
       src/test/integration/qmclient/ui/qm_confirm_popup_result_test.cpp
+      src/test/integration/qmclient/ui/qm_popup_transparent_shell_test.cpp
       src/test/integration/qmclient/ui/qm_entry_list_delete_lifetime_test.cpp
       src/test/integration/qmclient/ui/qm_popup_tooltip_source_test.cpp
       src/test/integration/qmclient/ui/qm_tooltip_text_layout_test.cpp
@@ -7942,6 +8049,7 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/game/client/components/qmclient/tee_trail_style_stardust.cpp
     src/game/client/components/qmclient/tee_trail_style_blackflash.cpp
     src/test/benchmark/qm_steam_benchmark.cpp
+    src/test/benchmark/qm_datafile_benchmark.cpp
     # Steam 客户端探测链（SteamFindClient 基准；依赖 steam_api 的链接桩）
     src/engine/client/steam.cpp
     src/engine/client/steam_probe.cpp
@@ -8209,7 +8317,7 @@ if(TOOLS)
     endif()
   else()
     set(TARGET_TOOLS config_retrieve config_store demo_extract_chat dilate map_convert_07 map_diff map_extract)
-    if(EGL_FOUND)
+    if(TARGET map_render)
       list(APPEND TARGET_TOOLS map_render)
     endif()
   endif()
@@ -8869,7 +8977,7 @@ foreach(target ${TARGETS})
 endforeach()
 
 if(ENABLE_IPO AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  foreach(target engine-gfx engine-shared game-shared rust-bridge-shared json md5 zlib)
+  foreach(target engine-gfx engine-shared game-shared rust-bridge-shared json md5)
     if(TARGET ${target})
       target_compile_options(${target} PRIVATE -ffat-lto-objects)
     endif()

@@ -48,7 +48,7 @@ public:
 		Reset();
 		m_Active = true;
 		m_ScrollWindow = false;
-		m_MaxFrames = maximum(1, MaxFrames);
+		m_MaxFrames = std::max(1, MaxFrames);
 		m_Summary.m_WindowStartFrame = WindowStartFrame;
 		m_Summary.m_WindowEndFrame = WindowStartFrame;
 		m_Summary.m_CapLimited = CapLimited;
@@ -65,7 +65,7 @@ public:
 		Reset();
 		m_Active = true;
 		m_ScrollWindow = true;
-		m_IdleTimeoutSeconds = maximum(0.0f, IdleTimeoutSeconds);
+		m_IdleTimeoutSeconds = std::max(0.0f, IdleTimeoutSeconds);
 		m_Summary.m_WindowStartFrame = WindowStartFrame;
 		m_Summary.m_WindowEndFrame = WindowStartFrame;
 		m_Summary.m_CapLimited = CapLimited;
@@ -106,10 +106,10 @@ public:
 			if(m_Summary.m_WindowStartFrame == 0)
 				m_Summary.m_WindowStartFrame = FrameId;
 			m_Summary.m_WindowEndFrame = FrameId != 0 ? FrameId : m_Summary.m_WindowEndFrame;
-			m_Summary.m_FrameMsMax = maximum(m_Summary.m_FrameMsMax, FrameMs);
-			m_Summary.m_MenuMsMax = maximum(m_Summary.m_MenuMsMax, (float)MenuDurationMs);
-			m_Summary.m_FpsMin = m_Summary.m_FpsMin <= 0.0f ? Fps : minimum(m_Summary.m_FpsMin, Fps);
-			m_Summary.m_FpsMax = maximum(m_Summary.m_FpsMax, Fps);
+			m_Summary.m_FrameMsMax = std::max(m_Summary.m_FrameMsMax, FrameMs);
+			m_Summary.m_MenuMsMax = std::max(m_Summary.m_MenuMsMax, (float)MenuDurationMs);
+			m_Summary.m_FpsMin = m_Summary.m_FpsMin <= 0.0f ? Fps : std::min(m_Summary.m_FpsMin, Fps);
+			m_Summary.m_FpsMax = std::max(m_Summary.m_FpsMax, Fps);
 		}
 
 		if(m_ScrollWindow)
@@ -172,13 +172,13 @@ private:
 
 	float PercentileOfSortedFrames(int Percent) const
 	{
-		const int Index = minimum((int)m_vFrameMs.size() - 1, maximum(0, (int)std::ceil((Percent / 100.0f) * m_vFrameMs.size()) - 1));
+		const int Index = std::min((int)m_vFrameMs.size() - 1, std::max(0, (int)std::ceil((Percent / 100.0f) * m_vFrameMs.size()) - 1));
 		return m_vFrameMs[Index];
 	}
 
 	float OnePercentLowFpsOfSortedFrames() const
 	{
-		const int SlowFrameCount = minimum((int)m_vFrameMs.size(), maximum(1, (int)std::ceil((float)m_vFrameMs.size() * 0.01f)));
+		const int SlowFrameCount = std::min((int)m_vFrameMs.size(), std::max(1, (int)std::ceil((float)m_vFrameMs.size() * 0.01f)));
 		float SlowFrameMsTotal = 0.0f;
 		for(int i = 0; i < SlowFrameCount; ++i)
 			SlowFrameMsTotal += m_vFrameMs[m_vFrameMs.size() - 1 - i];

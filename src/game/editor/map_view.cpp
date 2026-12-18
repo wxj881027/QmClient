@@ -178,7 +178,7 @@ void CEditor::DoMapEditor(CUIRect View)
 	else
 	{
 		// fix aspect ratio of the image in the picker
-		float Max = minimum(View.w, View.h);
+		float Max = std::min(View.w, View.h);
 		View.w = View.h = Max;
 	}
 
@@ -637,17 +637,61 @@ void CEditor::DoMapEditor(CUIRect View)
 						}
 						else
 						{
-							UpdateHotQuadPoint(pLayer.get());
+							const auto &vSelectedQuads = Map()->m_vSelectedQuads;
+							if(std::any_of(vSelectedQuads.begin(), vSelectedQuads.end(), [pLayer](int Index) {
+								   return Index < 0 || (size_t)Index >= pLayer->m_vQuads.size();
+							   }))
+							{
+								Map()->DeselectQuads();
+								Map()->DeselectQuadPoints();
+							}
+
+							for(size_t QuadIndex = 0; QuadIndex < pLayer->m_vQuads.size(); QuadIndex++)
+							{
+								DoQuadPivotInteraction(LayerIndex, pLayer, &pLayer->m_vQuads[QuadIndex], QuadIndex);
+							}
+
+							for(size_t QuadIndex = 0; QuadIndex < pLayer->m_vQuads.size(); QuadIndex++)
+							{
+								for(int CornerIndex = 0; CornerIndex < 4; CornerIndex++)
+								{
+									DoQuadPointInteraction(LayerIndex, pLayer, &pLayer->m_vQuads[QuadIndex], QuadIndex, CornerIndex);
+								}
+							}
+
+							const size_t NumQuads = pLayer->m_vQuads.size();
+							std::vector<bool> vQuadSelected(NumQuads, false);
+							for(int Selected : Map()->m_vSelectedQuads)
+							{
+								if(Selected >= 0 && Selected < (int)NumQuads)
+								{
+									vQuadSelected[Selected] = true;
+								}
+							}
+
+							UpdateHotQuadPoint(pLayer.get(), vQuadSelected);
 
 							Graphics()->TextureClear();
 							Graphics()->QuadsBegin();
-							for(size_t i = 0; i < pLayer->m_vQuads.size(); i++)
+							for(bool Selected : {false, true})
 							{
-								for(int v = 0; v < 4; v++)
-									DoQuadPoint(LayerIndex, pLayer, &pLayer->m_vQuads[i], i, v);
+								for(size_t QuadIndex = 0; QuadIndex < NumQuads; QuadIndex++)
+								{
+									if(vQuadSelected[QuadIndex] == Selected)
+									{
+										DrawQuadPivotHandle(&pLayer->m_vQuads[QuadIndex], Selected);
+									}
+								}
 
-								DoQuad(LayerIndex, pLayer, &pLayer->m_vQuads[i], i);
+								for(size_t QuadIndex = 0; QuadIndex < NumQuads; QuadIndex++)
+								{
+									if(vQuadSelected[QuadIndex] == Selected)
+									{
+										DrawQuadPointHandles(&pLayer->m_vQuads[QuadIndex], Selected);
+									}
+								}
 							}
+
 							Graphics()->QuadsEnd();
 						}
 					}
