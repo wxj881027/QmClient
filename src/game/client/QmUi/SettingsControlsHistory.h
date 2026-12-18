@@ -130,9 +130,7 @@ namespace qm_controls_history
 			if(Empty())
 				return;
 			const auto pEdit = std::make_shared<CEdit>(std::move(*this));
-			qm_ui_undo::Push(pLabel,
-				[pEdit, &Binds, &Config] { return pEdit->Apply(Binds, Config, true); },
-				[pEdit, &Binds, &Config] { return pEdit->Apply(Binds, Config, false); });
+			qm_ui_undo::Push(pLabel, [pEdit, &Binds, &Config] { return pEdit->Apply(Binds, Config, true); }, [pEdit, &Binds, &Config] { return pEdit->Apply(Binds, Config, false); });
 		}
 	};
 }

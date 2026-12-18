@@ -318,10 +318,10 @@ void CMenusSettingsControls::UpdateBindOptions()
 
 			const auto *pAction = qm_bind_overview::FindKnownAction(pBind);
 			auto ExistingOption = pAction ?
-				m_vBindOptions.begin() + (pAction - s_aKnownBindActions.data()) :
-				std::find_if(m_vBindOptions.begin() + m_NumPredefinedBindOptions, m_vBindOptions.end(), [pBind](const CBindOption &Option) {
-					return str_comp(pBind, Option.m_Command.c_str()) == 0;
-				});
+						      m_vBindOptions.begin() + (pAction - s_aKnownBindActions.data()) :
+						      std::find_if(m_vBindOptions.begin() + m_NumPredefinedBindOptions, m_vBindOptions.end(), [pBind](const CBindOption &Option) {
+							      return str_comp(pBind, Option.m_Command.c_str()) == 0;
+						      });
 			if(ExistingOption == m_vBindOptions.end())
 			{
 				// Bind option not found for command, add custom bind option.
