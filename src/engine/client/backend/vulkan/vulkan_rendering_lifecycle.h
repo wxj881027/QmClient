@@ -3,6 +3,7 @@
 
 #include <engine/client/backend/readback_image.h>
 #include <engine/client/backend/screenshot_image.h>
+#include <engine/client/graphics_threaded.h>
 
 #include <vulkan/vulkan_core.h>
 
@@ -24,6 +25,32 @@ public:
 	{
 		m_Pending = true;
 		m_Load = Load;
+	}
+
+	// 只替换尚未开始的 CLEAR 段的底色。恢复 LOAD 段时必须保留捕获前的内容。
+	[[nodiscard]] bool TryFoldBackgroundQuad(const CCommandBuffer::SCommand_Render &Draw, VkFormat Format, VkClearValue &Clear) const
+	{
+		if(!m_Pending || m_Load || (Format != VK_FORMAT_B8G8R8A8_UNORM && Format != VK_FORMAT_R8G8B8A8_UNORM))
+			return false;
+		const auto &State = Draw.m_State;
+		if(Draw.m_PrimType != EPrimitiveType::QUADS || Draw.m_PrimCount != 1 || !Draw.m_pVertices ||
+			State.m_Texture != -1 || State.m_ClipEnable || (State.m_BlendMode != EBlendMode::NONE && State.m_BlendMode != EBlendMode::ALPHA))
+			return false;
+
+		// 要求和 GetStateMatrix 一样的投影能把两条远边送到裁剪边界。
+		const auto FullExtent = [](float Size) { return Size >= 1.f && (2.f / Size) * Size == 2.f; };
+		const vec2 Size = State.m_ScreenBR;
+		const auto *pVertices = Draw.m_pVertices;
+		if(State.m_ScreenTL != vec2(0.f, 0.f) || !FullExtent(Size.x) || !FullExtent(Size.y) ||
+			pVertices[0].m_Pos != State.m_ScreenTL || pVertices[1].m_Pos != vec2(Size.x, 0.f) ||
+			pVertices[2].m_Pos != Size || pVertices[3].m_Pos != vec2(0.f, Size.y))
+			return false;
+
+		const auto Color = pVertices[0].m_Color;
+		if(Color.a != 255 || pVertices[1].m_Color != Color || pVertices[2].m_Color != Color || pVertices[3].m_Color != Color)
+			return false;
+		Clear = {{{Color.r / 255.f, Color.g / 255.f, Color.b / 255.f, 1.f}}};
+		return true;
 	}
 
 	template<typename TRecord>

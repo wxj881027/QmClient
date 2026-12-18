@@ -451,3 +451,95 @@ TEST(VulkanSwapPassPlan, FailedRecordingPropagatesWithoutConsumingPendingPass)
 	Plan.Begin(false);
 	EXPECT_TRUE(Plan.Flush(true, false, [](bool Load, bool Store) { EXPECT_FALSE(Load); EXPECT_FALSE(Store); return true; }));
 }
+
+namespace
+{
+	class CVulkanBackgroundQuad : public testing::Test
+	{
+	protected:
+		CQmVulkanSwapPassPlan m_Plan;
+		CCommandBuffer::SCommand_Render m_Draw;
+		std::array<GL_SVertex, 4> m_aVertices{};
+		VkClearValue m_Clear{{{0.5f, 0.25f, 0.f, 0.f}}};
+
+		void SetUp() override
+		{
+			m_Plan.Begin(false);
+			m_Draw.m_State.m_ScreenBR = vec2(1920.f, 1080.f);
+			m_Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+			m_Draw.m_PrimType = EPrimitiveType::QUADS;
+			m_Draw.m_PrimCount = 1;
+			m_Draw.m_pVertices = m_aVertices.data();
+			m_aVertices[0].m_Pos = vec2(0.f, 0.f);
+			m_aVertices[1].m_Pos = vec2(1920.f, 0.f);
+			m_aVertices[2].m_Pos = vec2(1920.f, 1080.f);
+			m_aVertices[3].m_Pos = vec2(0.f, 1080.f);
+			for(auto &Vertex : m_aVertices)
+				Vertex.m_Color = GL_SColor(17, 83, 209, 255);
+		}
+
+		bool Fold(VkFormat Format = VK_FORMAT_B8G8R8A8_UNORM)
+		{
+			return m_Plan.TryFoldBackgroundQuad(m_Draw, Format, m_Clear);
+		}
+	};
+}
+
+TEST_F(CVulkanBackgroundQuad, OpaqueColorKeepsLogicalRgbaAndStillRecordsEmptyClear)
+{
+	ASSERT_TRUE(Fold());
+	EXPECT_FLOAT_EQ(m_Clear.color.float32[0], 17.f / 255.f);
+	EXPECT_FLOAT_EQ(m_Clear.color.float32[1], 83.f / 255.f);
+	EXPECT_FLOAT_EQ(m_Clear.color.float32[2], 209.f / 255.f);
+	EXPECT_FLOAT_EQ(m_Clear.color.float32[3], 1.f);
+	m_Draw.m_State.m_BlendMode = EBlendMode::NONE;
+	ASSERT_TRUE(Fold(VK_FORMAT_R8G8B8A8_UNORM));
+	bool Recorded = false;
+	EXPECT_TRUE(m_Plan.Flush(false, false, [&](bool Load, bool) { Recorded = !Load; return true; }));
+	EXPECT_TRUE(Recorded);
+	EXPECT_FALSE(Fold());
+	m_Plan.Begin(true);
+	EXPECT_FALSE(Fold());
+}
+
+TEST_F(CVulkanBackgroundQuad, KeepsDrawsThatMayNeedPreviousPixelsOrDifferentColors)
+{
+	EXPECT_FALSE(Fold(VK_FORMAT_B8G8R8A8_SRGB));
+	m_Draw.m_State.m_Texture = 0;
+	EXPECT_FALSE(Fold());
+	m_Draw.m_State.m_Texture = -1;
+	m_Draw.m_State.m_ClipEnable = true;
+	EXPECT_FALSE(Fold());
+	m_Draw.m_State.m_ClipEnable = false;
+	m_Draw.m_State.m_BlendMode = EBlendMode::ADDITIVE;
+	EXPECT_FALSE(Fold());
+	m_Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	m_aVertices[3].m_Color.g = 84;
+	EXPECT_FALSE(Fold());
+	for(auto &Vertex : m_aVertices)
+		Vertex.m_Color = GL_SColor(17, 83, 209, 254);
+	EXPECT_FALSE(Fold());
+	EXPECT_EQ(m_Clear.color.float32[0], 0.5f);
+	EXPECT_EQ(m_Clear.color.float32[3], 0.f);
+}
+
+TEST_F(CVulkanBackgroundQuad, RequiresOneFullScreenQuadInScreenOrder)
+{
+	m_Draw.m_PrimType = EPrimitiveType::TRIANGLES;
+	EXPECT_FALSE(Fold());
+	m_Draw.m_PrimType = EPrimitiveType::QUADS;
+	m_Draw.m_PrimCount = 2;
+	EXPECT_FALSE(Fold());
+	m_Draw.m_PrimCount = 1;
+	m_Draw.m_State.m_ScreenTL.x = -1.f;
+	EXPECT_FALSE(Fold());
+	m_Draw.m_State.m_ScreenTL.x = 0.f;
+	std::swap(m_aVertices[2], m_aVertices[3]);
+	EXPECT_FALSE(Fold());
+	std::swap(m_aVertices[2], m_aVertices[3]);
+	m_aVertices[1].m_Pos.x -= 1.f;
+	EXPECT_FALSE(Fold());
+	m_Draw.m_pVertices = nullptr;
+	EXPECT_FALSE(Fold());
+	EXPECT_EQ(m_Clear.color.float32[0], 0.5f);
+}

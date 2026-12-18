@@ -9118,6 +9118,11 @@ public:
 
 	[[nodiscard]] bool Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
+		// 单线程下，尚未取出次级命令缓冲才能确定前面没有绘制。只改本段，不改下一帧的默认清屏色。
+		if(m_ThreadCount == 1 && m_SwapDrawCommandBuffer == VK_NULL_HANDLE && m_SwapRenderPassActive &&
+			!m_RenderTargetActive && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&
+			m_SwapPassPlan.TryFoldBackgroundQuad(*pCommand, m_VKSurfFormat.format, m_SwapPassClearColor))
+			return true;
 		return RenderStandard<CCommandBuffer::SVertex, false>(ExecBuffer, pCommand->m_State, pCommand->m_PrimType, pCommand->m_pVertices, pCommand->m_PrimCount);
 	}
 
