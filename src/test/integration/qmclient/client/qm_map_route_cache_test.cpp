@@ -34,6 +34,63 @@ namespace
 	}
 }
 
+TEST(QmMapRouteCache, SegmentAndGlobalRoutesUseSameDryDetourAndRealLengths)
+{
+	QmMapProgress::CMap Map(9, 3);
+	Map.SetTile(9, QmMapProgress::MakeTile(TILE_START));
+	Map.SetTile(16, QmMapProgress::MakeTile(TILE_TIME_CHECKPOINT_FIRST));
+	Map.SetTile(17, QmMapProgress::MakeTile(TILE_FINISH));
+	for(int X = 1; X <= 7; ++X)
+		Map.SetTile(X, QmMapProgress::MakeTile(TILE_FREEZE));
+	Map.Finalize();
+	QmMapProgress::CPlayer Main, Spectator;
+	Main.Observe(Map.Tile(9), 9);
+	Main.Update(Map, 9, 0, 256);
+	Spectator.Update(Map, 9, 0, 256, false);
+	ASSERT_TRUE(Main.UsesSegmentRoute());
+	ASSERT_FALSE(Spectator.UsesSegmentRoute());
+	CQmRouteRenderCache Cache;
+	int Builds = 0;
+	for(const auto *pPlayer : {&Main, &Spectator})
+	{
+		ASSERT_TRUE(PublishRoute(Cache, *pPlayer, Builds));
+		EXPECT_EQ(Cache.Point(1), vec2(18.0f, 0.0f));
+	}
+	Main.Update(Map, 18, 0, 256);
+	Spectator.Update(Map, 18, 0, 256, false);
+	EXPECT_NEAR(Main.Estimate().m_Progress, 1.0f / 18.0f, 0.00001f);
+	EXPECT_NEAR(Spectator.Estimate().m_Progress, 0.1f, 0.00001f);
+}
+
+TEST(QmMapRouteCache, ReloadWithSameDimensionsAndKeyReplacesTerrainAndRoute)
+{
+	QmMapProgress::CMap Map;
+	QmMapProgress::CPlayer Player;
+	CQmRouteRenderCache Cache;
+	int Builds = 0;
+	for(const bool Water : {true, false})
+	{
+		Player.Reset();
+		Cache.Invalidate();
+		Map = QmMapProgress::CMap(9, 3);
+		Map.SetTile(9, QmMapProgress::MakeTile(TILE_START));
+		Map.SetTile(17, QmMapProgress::MakeTile(TILE_FINISH));
+		if(Water)
+			Map.SetTile(4, QmMapProgress::MakeTile(TILE_FREEZE));
+		Map.FinalizeStep(Map.Size());
+		ASSERT_FALSE(Map.Ready());
+		Player.Update(Map, 9, 0, 128);
+		EXPECT_FALSE(Player.Estimate().m_Valid);
+		Map.Finalize();
+		ASSERT_TRUE(Map.Ready());
+		EXPECT_EQ(Map.Tile(13).m_Penalty, Water ? 100000 : 0);
+		Player.Update(Map, 9, 0, 128);
+		ASSERT_TRUE(PublishRoute(Cache, Player, Builds));
+		EXPECT_EQ(Cache.Point(1), vec2(Water ? 18.0f : 10.0f, 0.0f));
+	}
+	EXPECT_EQ(Builds, 2);
+}
+
 TEST(QmMapRouteCache, CompletedFieldAndUnchangedPlayerReuseThePublishedRoute)
 {
 	auto Map = MakeRouteMap();

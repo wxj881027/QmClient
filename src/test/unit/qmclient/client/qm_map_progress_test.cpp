@@ -408,6 +408,187 @@ TEST(QmMapProgress, OneWayRestrictionsAreRespectedAndEmptyMapsStayUnknown)
 	EXPECT_FALSE(MoveProgressPlayer(Player, Empty, 0).m_Valid);
 }
 
+TEST(QmMapTerrain, CubicFalloffUsesExactEuclideanDistanceAndInclusiveRadius)
+{
+	QmMapProgress::CMap Map(25, 6);
+	Map.SetTile(0, QmMapProgress::MakeTile(TILE_AIR, TILE_FREEZE));
+	Map.Finalize();
+	EXPECT_EQ(Map.Tile(0).m_Penalty, 500000);
+	EXPECT_EQ(Map.Tile(1).m_Penalty, 100000);
+	EXPECT_EQ(Map.Tile(26).m_Penalty, 88081);
+	EXPECT_EQ(Map.Tile(27).m_Penalty, 67313);
+	EXPECT_EQ(Map.Tile(4 * 25 + 3).m_Penalty, 21600);
+	EXPECT_EQ(Map.Tile(10).m_Penalty, 100);
+	EXPECT_EQ(Map.Tile(25 + 10).m_Penalty, 0);
+}
+
+TEST(QmMapTerrain, StrongestHazardWinsWithoutStackingOrDoubleCountingRisk)
+{
+	QmMapProgress::CMap Map(24, 3);
+	Map.SetTile(0, QmMapProgress::MakeTile(TILE_DEATH));
+	Map.SetTile(1, QmMapProgress::MakeTile(TILE_LFREEZE));
+	Map.SetTile(24, QmMapProgress::MakeTile(TILE_DFREEZE));
+	Map.SetTile(26, QmMapProgress::MakeTile(TILE_NOHOOK));
+	Map.Finalize();
+	EXPECT_EQ(Map.Tile(1).m_Penalty, 1000000);
+	EXPECT_EQ(Map.Tile(24).m_Penalty, 1000000);
+	EXPECT_EQ(Map.Tile(20).m_Penalty, 125);
+	EXPECT_EQ(Map.Tile(21).m_Penalty, 0);
+
+	auto Line = MakeProgressLine(5);
+	Line.SetTile(1, QmMapProgress::MakeTile(TILE_FREEZE));
+	Line.SetTile(3, QmMapProgress::MakeTile(TILE_AIR, TILE_DFREEZE));
+	Line.Finalize();
+	EXPECT_EQ(Line.Tile(2).m_Penalty, 100000);
+}
+
+TEST(QmMapTerrain, FloorsDoNotRepelAndCeilingsAndSideWallsDo)
+{
+	QmMapProgress::CMap Map(10, 3);
+	Map.SetTile(10, QmMapProgress::MakeTile(TILE_START));
+	Map.SetTile(19, QmMapProgress::MakeTile(TILE_FINISH));
+	for(int X = 0; X < 10; ++X)
+		Map.SetTile(20 + X, QmMapProgress::MakeTile(X % 2 ? TILE_SOLID : TILE_NOHOOK));
+	Map.Finalize();
+	QmMapProgress::CField Field;
+	Field.Start(Map, 0);
+	Field.Step(Map, 100);
+	EXPECT_EQ(Field.Cost(10).m_Effort, 9000);
+	EXPECT_EQ(Field.Cost(10).m_Unsupported, 0);
+	EXPECT_EQ(Field.Length(10), 9);
+
+	QmMapProgress::CMap Wall(10, 3);
+	Wall.SetTile(10, QmMapProgress::MakeTile(TILE_AIR, TILE_NOHOOK));
+	Wall.Finalize();
+	EXPECT_EQ(Wall.Tile(0).m_Penalty, 0);
+	EXPECT_EQ(Wall.Tile(1).m_Penalty, 0);
+	EXPECT_EQ(Wall.Tile(11).m_Penalty, 10000);
+	EXPECT_EQ(Wall.Tile(20).m_Penalty, 10000);
+	EXPECT_EQ(Wall.Tile(15).m_Penalty, 80);
+	EXPECT_EQ(Wall.Tile(16).m_Penalty, 0);
+}
+
+TEST(QmMapTerrain, UnfreezeTilesAndStopperDoNotAddTerrainCost)
+{
+	auto Map = MakeProgressLine(5);
+	Map.SetTile(1, QmMapProgress::MakeTile(TILE_UNFREEZE, TILE_DUNFREEZE));
+	Map.SetTile(2, QmMapProgress::MakeTile(TILE_LUNFREEZE, TILE_AIR, 0, 0, CANTMOVE_DOWN));
+	Map.Finalize();
+	QmMapProgress::CField Field;
+	Field.Start(Map, 0);
+	Field.Step(Map, 10);
+	EXPECT_EQ(Field.Cost(0).m_Effort, 4000);
+	EXPECT_EQ(Field.Cost(0).m_Unsupported, 3);
+}
+
+TEST(QmMapTerrain, SlightlyLongerDryRouteAvoidsTheWaterEdge)
+{
+	QmMapProgress::CMap Map(9, 3);
+	Map.SetTile(9, QmMapProgress::MakeTile(TILE_START));
+	Map.SetTile(17, QmMapProgress::MakeTile(TILE_FINISH));
+	for(int X = 1; X < 8; ++X)
+		Map.SetTile(X, QmMapProgress::MakeTile(TILE_FREEZE));
+	Map.Finalize();
+	QmMapProgress::CField Field;
+	Field.Start(Map, 0);
+	Field.Step(Map, 128);
+	EXPECT_EQ(Field.Length(9), 10);
+	EXPECT_EQ(Field.Next(9), 18);
+	EXPECT_EQ(Field.Cost(9).m_Risk, 0);
+	EXPECT_EQ(Field.Cost(9).m_Water, 0);
+}
+
+TEST(QmMapTerrain, WideCorridorMovesAwayFromBothBanksAcrossBudgetsAndBlockEdges)
+{
+	constexpr int Width = 530;
+	const auto MakeCorridor = [] {
+		QmMapProgress::CMap Map(Width, 13);
+		for(int X = 0; X < Width; ++X)
+		{
+			Map.SetTile(X, QmMapProgress::MakeTile(TILE_FREEZE));
+			Map.SetTile(12 * Width + X, QmMapProgress::MakeTile(TILE_LFREEZE));
+		}
+		Map.SetTile(Width, QmMapProgress::MakeTile(TILE_START));
+		Map.SetTile(2 * Width - 1, QmMapProgress::MakeTile(TILE_FINISH));
+		return Map;
+	};
+	auto Map = MakeCorridor();
+	auto Sliced = MakeCorridor();
+	Map.Finalize();
+	for(int I = 0; I < Sliced.Size() * 4 && !Sliced.Finalized(); ++I)
+		Sliced.FinalizeStep(1);
+	ASSERT_TRUE(Sliced.Ready());
+	QmMapProgress::CField Full, Partial;
+	Full.Start(Map, 0);
+	Partial.Start(Sliced, 0);
+	Full.Step(Map, Map.Size() * 5);
+	for(int I = 0; I < Sliced.Size() * 5 && !Partial.Complete(); ++I)
+		Partial.Step(Sliced, 1);
+	std::vector<int> vFull, vPartial;
+	ASSERT_TRUE(Full.BuildRoute(Width, vFull));
+	ASSERT_TRUE(Partial.BuildRoute(Width, vPartial));
+	EXPECT_EQ(vFull, vPartial);
+	EXPECT_EQ(Full.Cost(Width), Partial.Cost(Width));
+	EXPECT_NE(std::find(vFull.begin(), vFull.end(), 6 * Width + 256), vFull.end());
+	EXPECT_EQ(Full.Length(Width), Width - 1 + 10);
+}
+
+TEST(QmMapTerrain, OneWayPassageThroughFreezeCountsOnlyEnteredTiles)
+{
+	auto Map = MakeProgressLine(5);
+	Map.SetTile(1, QmMapProgress::MakeTile(TILE_AIR, TILE_AIR, 0, 0, CANTMOVE_LEFT));
+	Map.SetTile(2, QmMapProgress::MakeTile(TILE_DFREEZE));
+	Map.Finalize();
+	QmMapProgress::CField Field;
+	Field.Start(Map, 0);
+	Field.Step(Map, 32);
+	EXPECT_EQ(Field.Length(0), 4);
+	EXPECT_EQ(Field.Cost(0).m_Water, 1);
+	EXPECT_EQ(Field.Cost(1).m_Effort - Field.Cost(2).m_Effort, 501000);
+	EXPECT_EQ(Field.Cost(2).m_Effort - Field.Cost(3).m_Effort, 101000);
+	EXPECT_EQ(Field.Cost(2).m_Risk, 0);
+	EXPECT_EQ(Field.Cost(4), QmMapProgress::SRouteCost::Zero());
+}
+
+TEST(QmMapTerrain, MultiExitTeleportPaysOnlyLandingPenaltyAndCannotWalkPastInput)
+{
+	auto Map = MakeProgressLine(15);
+	Map.SetTile(1, QmMapProgress::MakeTile(TILE_AIR, TILE_AIR, TILE_TELEIN, 3));
+	Map.SetTile(2, QmMapProgress::MakeTile(TILE_FINISH));
+	Map.SetTile(3, QmMapProgress::MakeTile(TILE_SOLID));
+	Map.SetTile(4, QmMapProgress::MakeTile(TILE_AIR, TILE_AIR, TILE_TELEOUT, 3));
+	Map.SetTile(8, QmMapProgress::MakeTile(TILE_FREEZE, TILE_AIR, TILE_TELEOUT, 3));
+	Map.Finalize();
+	QmMapProgress::CField Field;
+	Field.Start(Map, 0);
+	for(int I = 0; I < 64 && !Field.Complete(); ++I)
+		Field.Step(Map, 1);
+	ASSERT_EQ(Field.Next(1), 8);
+	EXPECT_EQ(Field.Cost(1).m_Effort - Field.Cost(8).m_Effort, 500000);
+	EXPECT_EQ(Field.Length(1), Field.Length(8));
+	EXPECT_EQ(Field.Length(0), 7);
+}
+
+TEST(QmMapTerrain, EffortAndLengthSaturateBeforeOverflow)
+{
+	using QmMapProgress::SRouteCost;
+	const SRouteCost Infinite;
+	EXPECT_EQ(Infinite.AddTile(false, false, 0, true), Infinite);
+	auto Cost = SRouteCost::Zero();
+	Cost.m_Effort = QmMapProgress::EFFORT_INF - 1000;
+	EXPECT_EQ(Cost.AddTile(false, false, 0, false), Infinite);
+	EXPECT_EQ(Cost.AddTile(false, false, 0, false, true), Cost);
+	Cost = SRouteCost::Zero();
+	Cost.m_Length = QmMapProgress::INF - 1;
+	EXPECT_EQ(Cost.AddTile(false, false, 0, true), Infinite);
+	Cost = SRouteCost::Zero();
+	for(int I = 0; I < 5000; ++I)
+		Cost = Cost.AddTile(true, true, 1000000, false);
+	EXPECT_EQ(Cost.m_Effort, 5005000000LL);
+	EXPECT_EQ(Cost.m_Risk, 5000);
+	EXPECT_EQ(Cost.m_Water, 5000);
+}
+
 TEST(QmGoresRelativeProgress, VisibilityRespectsGoresModeAndTeamOnly)
 {
 	EXPECT_FALSE(QmGoresRelativeProgress::IsPanelVisible(false, true, 1, false));

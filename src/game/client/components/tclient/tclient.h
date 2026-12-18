@@ -373,7 +373,7 @@ class CTClient : public CComponent
 	int GoresMapProgressClientId(int Slot) const;
 	std::optional<vec2> GoresMapProgressPosition(int ClientId) const;
 	bool IsDDraceMapProgressMap() const;
-	void ResetDDraceMapProgress();
+	void ResetDDraceMapProgress(bool KeepMap = false);
 	void UpdateDDraceMapProgress();
 
 	enum class EGoresDistanceFieldBuildStage
@@ -381,6 +381,7 @@ class CTClient : public CComponent
 		IDLE,
 		SCAN_TILES,
 		SCAN_VISUAL_LAYERS,
+		BUILD_TERRAIN,
 		INIT_QUEUE,
 		DIJKSTRA,
 		CHECK_REACHABLE_START,
@@ -393,7 +394,9 @@ class CTClient : public CComponent
 	int m_GoresDistanceFieldHeight = 0;
 	int m_GoresStartDistanceToFinish = -1;
 	std::vector<unsigned char> m_vGoresCMap;
-	std::vector<QmMapProgress::SRouteCost> m_vGoresDistanceToFinish;
+	std::vector<int> m_vGoresDistanceToFinish;
+	QmMapProgress::CTerrainBuilder m_GoresTerrainBuilder;
+	std::vector<int> m_vGoresTerrainPenalty;
 	std::vector<int> m_vGoresRouteNext;
 	CQmRouteStartIndex m_GoresRouteStartIndex;
 	CQmRouteVisited m_GoresDebugRouteVisited;
@@ -422,6 +425,7 @@ class CTClient : public CComponent
 	std::vector<int> m_vGoresDistanceFieldBuildFinishIndices;
 	std::vector<std::vector<int>> m_vvGoresDistanceFieldBuildDirectTeleInputs;
 	using TGoresDistanceNode = std::pair<QmMapProgress::SRouteCost, int>;
+	std::vector<TGoresDistanceNode> m_vGoresFrontier;
 	std::priority_queue<TGoresDistanceNode, std::vector<TGoresDistanceNode>, std::greater<TGoresDistanceNode>> m_GoresDistanceFieldBuildQueue;
 	bool m_aGoresWasOnStartLastTick[NUM_DUMMIES] = {false, false};
 	bool m_aGoresRunStarted[NUM_DUMMIES] = {false, false};
@@ -447,6 +451,8 @@ class CTClient : public CComponent
 	void CompleteGoresDistanceFieldBuild();
 	void StepGoresDistanceFieldTileScan(int Budget);
 	void StepGoresDistanceFieldVisualLayers(int Budget);
+	void StepGoresDistanceFieldTerrain(int Budget);
+	void RelaxGoresDistance(int Index, int Next, const QmMapProgress::SRouteCost &Cost);
 	void StepGoresDistanceFieldQueueInit(int Budget);
 	void StepGoresDistanceFieldDijkstra(int Budget);
 	void StepGoresDistanceFieldReachableStartCheck(int Budget);
@@ -554,6 +560,7 @@ public:
 	CTClient();
 	int Sizeof() const override { return sizeof(*this); }
 	void OnInit() override;
+	void OnMapLoad() override { InvalidateGoresDistanceField(); }
 	void OnReset() override
 	{
 		CancelSoloSplit();
