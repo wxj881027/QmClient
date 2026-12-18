@@ -656,6 +656,27 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "connects to live qmclient.icu endpoints"]
+    fn live_qmclient_websocket_endpoints_connect() {
+        for (url, protocol) in [
+            ("wss://qmclient.icu/ws", "qmclient-json"),
+            ("wss://qmclient.icu/ws/voice", ""),
+            ("wss://qmclient.icu/ws/editor", "qmclient-json"),
+        ] {
+            let connection = connect(
+                url,
+                protocol,
+                "",
+                15_000,
+                4 * 1024 * 1024,
+                no_cancellation(),
+            )
+            .unwrap_or_else(|error| panic!("{url} live WebSocket handshake failed: {error}"));
+            drop(connection);
+        }
+    }
+
+    #[test]
     fn successful_connection_releases_handshake_cancellation_callback() {
         let peer = LocalPeer::start(PeerBehavior::Accept);
         let mut connection = connect(
