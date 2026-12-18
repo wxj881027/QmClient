@@ -6,6 +6,7 @@
 
 #include <new>
 #include <optional>
+#include <unordered_map>
 
 namespace
 {
@@ -43,6 +44,69 @@ namespace
 		vItems.push_back(Item("new-a"));
 		vItems.push_back(Item("new-b"));
 	}
+}
+
+TEST(SettingsTextPlanEntries, ReusesNodesButRechecksValidityAfterRehash)
+{
+	std::unordered_map<std::string, bool> Pool{{"a", true}, {"b", true}};
+	std::vector<bool *> vpEntries;
+	std::vector<std::string> vKeys{"a", "b"};
+	int Lookups = 0;
+	const auto Lookup = [&](const std::string &Key) {
+		++Lookups;
+		const auto It = Pool.find(Key);
+		return It == Pool.end() ? nullptr : &It->second;
+	};
+	const auto Ready = [](const bool *pValue) { return pValue && *pValue; };
+	const auto Check = [&]() { return SettingsTextPlanEntriesReady(vpEntries, vKeys, Lookup, Ready); };
+	ASSERT_TRUE(Check());
+	EXPECT_EQ(Lookups, 2);
+	Pool.rehash(257);
+	Pool.at("a") = false;
+	EXPECT_FALSE(Check());
+	Pool.at("a") = true;
+	EXPECT_TRUE(Check());
+	EXPECT_EQ(Lookups, 2);
+
+	vKeys.emplace_back("c");
+	EXPECT_FALSE(Check());
+	EXPECT_TRUE(vpEntries.empty());
+	Pool.emplace("c", true);
+	ASSERT_TRUE(Check());
+	vpEntries.clear();
+	Pool.erase("b");
+	EXPECT_FALSE(Check());
+	Pool.emplace("b", true);
+	EXPECT_TRUE(Check());
+	vpEntries.clear();
+	vKeys = {"b", "c", "d"};
+	EXPECT_FALSE(Check());
+}
+
+TEST(SettingsTextPlanEntries, AllocationFailureChecksAllKeysAndKeepsTheCacheRetryable)
+{
+	std::vector<bool *> vpEntries;
+	std::array<bool, 2> aReady{true, true};
+	const std::array<int, 2> aKeys{0, 1};
+	const auto Check = [&]() {
+		return SettingsTextPlanEntriesReady(vpEntries, aKeys, [&](int Id) { return &aReady[Id]; }, [](const bool *pValue) { return pValue && *pValue; });
+	};
+	for(const bool Second : {true, false})
+	{
+		aReady[1] = Second;
+		bool Result, Triggered;
+		{
+			CPredictionAllocationFailure Failure;
+			Result = Check();
+			Triggered = Failure.Triggered();
+		}
+		EXPECT_TRUE(Triggered);
+		EXPECT_EQ(Result, Second);
+		EXPECT_TRUE(vpEntries.empty());
+	}
+	aReady[1] = true;
+	EXPECT_TRUE(Check());
+	EXPECT_EQ(vpEntries.size(), aKeys.size());
 }
 
 TEST(SettingsTextPlanCommit, SuccessPublishesAllItemsAndBothIndices)
