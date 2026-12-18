@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -30,7 +31,11 @@ def run(results: ResultCollector, included: list[str], dry_run: bool = False) ->
 	deny = _resolve_tool("cargo-deny")
 	audit = None if deny else _resolve_tool("cargo-audit")
 	if not deny and not audit:
-		results.add("WARN", TITLE, "PATH 中未找到 cargo-deny / cargo-audit，已跳过")
+		detail = "PATH 中未找到 cargo-deny / cargo-audit"
+		if os.environ.get("GITHUB_ACTIONS") == "true":
+			results.add("FAIL", TITLE, f"{detail}，CI 必须安装依赖审计工具")
+		else:
+			results.add("WARN", TITLE, f"{detail}，已跳过")
 		return
 	if dry_run:
 		results.add("INFO", TITLE, "DryRun，仅展示命令")
