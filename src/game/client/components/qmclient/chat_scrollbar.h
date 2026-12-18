@@ -344,6 +344,9 @@ inline void QmDrawChatScrollbar(CUi *pUi, const CUIRect &Rail, const CUIRect &Th
 {
 	if(pUi == nullptr || pUi->MeasurementOnly() || Rail.w <= 0.0f || Rail.h <= 0.0f)
 		return;
+	// 聊天已自行处理拖动和松手，绘制时只登记悬浮，避免同一 ID 再参与按钮点击。
+	if(Interactive && Hovered)
+		pUi->RegisterPassiveHotItem(QmChatScrollbarId(), &Rail);
 	// 默认参数只在首次调用时构造一次：它要读 g_Config，不该每帧重算。
 	static const CScrollRegionParams s_DefaultListParams;
 	DrawRoundedSurface(pUi, Rail, pUi->ScaleBackgroundAlpha(s_DefaultListParams.m_RailBgColor), ui_token::color::COLOR_TRANSPARENT, ui_token::chat::SCROLLBAR_RADIUS);
