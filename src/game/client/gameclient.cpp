@@ -6628,8 +6628,8 @@ void CGameClient::CClientData::UpdateRenderInfo()
 	const bool MayReusePreviousRenderInfo = TargetUsesSevenSkin || !PreviousRenderInfoUsesSevenSkin;
 	// 句柄「看起来有效」不等于纹理还在：设备重建、槽位释放、皮肤贴图被卸载之后，
 	// 继续复用旧渲染信息就会把 Tee 画成没有贴图的实心白块。失效时改走下面的 default 皮肤回退。
-	const bool HasLiveFallback = !DescriptorRenderInfoReady && m_RenderInfo.Valid() && !m_RenderInfo.HasStaleTexture(m_pGameClient->Graphics());
-	if(MayReusePreviousRenderInfo && HasLiveFallback)
+	const bool PreviousRenderInfoAlive = !DescriptorRenderInfoReady && !m_RenderInfo.HasStaleTexture(m_pGameClient != nullptr ? m_pGameClient->Graphics() : nullptr);
+	if(!DescriptorRenderInfoReady && MayReusePreviousRenderInfo && PreviousRenderInfoAlive && m_RenderInfo.Valid())
 	{
 		if(!m_RenderInfoFallbackResidencyRequested && m_RenderInfoSkinDescriptor.m_aSkinName[0] != '\0')
 		{
@@ -6652,7 +6652,7 @@ void CGameClient::CClientData::UpdateRenderInfo()
 			// 默认皮肤也不可绘制（贴图被卸载或异步任务尚未提交）。此时不能保留一份
 			// 无有效贴图的渲染信息，否则渲染层会把无效句柄当作纹理绘制成白色方块。
 			// 优先沿用上一帧可绘制且句柄仍存活的渲染信息；否则彻底清空，让渲染层跳过绘制。
-			if(HasLiveFallback)
+			if(PreviousRenderInfo.Valid() && PreviousRenderInfoAlive)
 			{
 				const CTeeRenderInfo SkinProperties = NewRenderInfo;
 				NewRenderInfo = PreviousRenderInfo;
