@@ -26,6 +26,19 @@ namespace
 		return {std::cos(Angle), std::sin(Angle)};
 	}
 
+	template<int Segments>
+	std::span<const vec2> CircleDirections()
+	{
+		// 保留最后一个点的原始角度，避免用零度替代整圈时产生微小坐标差。
+		static const auto s_aDirections = [] {
+			std::array<vec2, Segments> aDirections;
+			for(int Index = 0; Index < Segments; ++Index)
+				aDirections[Index] = Direction(TAU * (Index + 1) / Segments);
+			return aDirections;
+		}();
+		return s_aDirections;
+	}
+
 	ColorRGBA Blend(ColorRGBA A, ColorRGBA B, float T)
 	{
 		return {mix(A.r, B.r, T), mix(A.g, B.g, T), mix(A.b, B.b, T), mix(A.a, B.a, T)};
@@ -44,12 +57,13 @@ namespace
 		vec2 m_Radii;
 		float m_Tilt = 0.0f;
 
-		vec2 Point(float Angle, float Inset = 0.0f) const
+		vec2 Point(vec2 Unit, float Inset = 0.0f) const
 		{
-			const vec2 Unit = Direction(Angle);
 			const vec2 P(Unit.x * (m_Radii.x - Inset), Unit.y * (m_Radii.y - Inset));
 			return m_Center + rotate(P, m_Tilt);
 		}
+
+		vec2 Point(float Angle) const { return Point(Direction(Angle)); }
 	};
 
 	class CGeometry
@@ -58,6 +72,30 @@ namespace
 		vec2 m_Origin;
 		float m_Scale;
 		bool m_Pill;
+
+		// 每批暂存一圈光晕的 24 对图元，按生成顺序提交，避免跨层重排半透明顶点。
+		std::array<IGraphics::TQuadVertices, 48> m_aQuads;
+		size_t m_NumQuads = 0;
+
+		void Flush()
+		{
+			if(m_NumQuads == 0)
+				return;
+			m_Graphics.QuadsDrawVertices({m_aQuads.data(), m_NumQuads});
+			m_NumQuads = 0;
+		}
+
+		void WriteQuad(vec2 A, vec2 B, vec2 C, vec2 D, GL_SColor Ca, GL_SColor Cb, GL_SColor Cc, GL_SColor Cd)
+		{
+			// 原自由四边形按 A、B、D、C 传入，再由前端交换末两角。这里直接按轮廓写入。
+			auto &Quad = m_aQuads[m_NumQuads++];
+			Quad[0] = {m_Origin + A * m_Scale, {0.0f, 0.0f}, Ca};
+			Quad[1] = {m_Origin + B * m_Scale, {1.0f, 0.0f}, Cb};
+			Quad[2] = {m_Origin + C * m_Scale, {0.0f, 1.0f}, Cc};
+			Quad[3] = {m_Origin + D * m_Scale, {1.0f, 1.0f}, Cd};
+			if(m_NumQuads == m_aQuads.size())
+				Flush();
+		}
 
 	public:
 		const float m_Width;
@@ -77,71 +115,78 @@ namespace
 
 		~CGeometry()
 		{
+			Flush();
 			m_Graphics.QuadsEnd();
 			m_Graphics.SetColor(WHITE);
 		}
 
-		void Quad(vec2 A, vec2 B, vec2 C, vec2 D, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc, ColorRGBA Cd) const
+		void Quad(vec2 A, vec2 B, vec2 C, vec2 D, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc, ColorRGBA Cd)
 		{
-			const IGraphics::CColorVertex aColors[] = {{0, Ca}, {1, Cb}, {2, Cd}, {3, Cc}};
-			const IGraphics::CFreeformItem Item(m_Origin + A * m_Scale, m_Origin + B * m_Scale, m_Origin + D * m_Scale, m_Origin + C * m_Scale);
-			m_Graphics.SetColorVertex(aColors, std::size(aColors));
-			m_Graphics.QuadsDrawFreeform(&Item, 1);
+			WriteQuad(A, B, C, D, IGraphics::NormalizeColor(Ca), IGraphics::NormalizeColor(Cb), IGraphics::NormalizeColor(Cc), IGraphics::NormalizeColor(Cd));
 		}
 
-		void Triangle(vec2 A, vec2 B, vec2 C, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc) const
+		void Triangle(vec2 A, vec2 B, vec2 C, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc)
 		{
-			Quad(A, B, C, C, Ca, Cb, Cc, Cc);
+			const auto Last = IGraphics::NormalizeColor(Cc);
+			WriteQuad(A, B, C, C, IGraphics::NormalizeColor(Ca), IGraphics::NormalizeColor(Cb), Last, Last);
 		}
 
-		void RingSegment(vec2 InnerA, vec2 OuterA, vec2 InnerB, vec2 OuterB, ColorRGBA A, ColorRGBA B) const
+		void RingSegment(vec2 InnerA, vec2 OuterA, vec2 InnerB, vec2 OuterB, ColorRGBA A, ColorRGBA B)
 		{
-			Quad(InnerA, OuterA, OuterB, InnerB, A, A, B, B);
+			const auto First = IGraphics::NormalizeColor(A);
+			const auto Last = IGraphics::NormalizeColor(B);
+			WriteQuad(InnerA, OuterA, OuterB, InnerB, First, First, Last, Last);
 		}
 
-		void FeatherSegment(vec2 InnerA, vec2 OuterA, vec2 InnerB, vec2 OuterB, ColorRGBA A, ColorRGBA B) const
+		void FeatherSegment(vec2 InnerA, vec2 OuterA, vec2 InnerB, vec2 OuterB, ColorRGBA A, ColorRGBA B)
 		{
-			Quad(InnerA, OuterA, OuterB, InnerB, A, A.WithAlpha(0.0f), B.WithAlpha(0.0f), B);
+			const auto First = IGraphics::NormalizeColor(A);
+			const auto Last = IGraphics::NormalizeColor(B);
+			WriteQuad(InnerA, OuterA, OuterB, InnerB, First, {First.r, First.g, First.b, 0}, {Last.r, Last.g, Last.b, 0}, Last);
 		}
 
-		void Arc(const SEllipse &Ellipse, float Start, float End, float Thickness, ColorRGBA Color) const
+		void Arc(const SEllipse &Ellipse, float Start, float End, float Thickness, ColorRGBA Color)
 		{
 			if(End <= Start || Color.a <= 0.0f)
 				return;
 			const int Segments = std::max(2, static_cast<int>(std::ceil((End - Start) * 6.0f)));
-			vec2 Outer = Ellipse.Point(Start, -Thickness * 0.5f);
-			vec2 Inner = Ellipse.Point(Start, Thickness * 0.5f);
+			const auto Packed = IGraphics::NormalizeColor(Color);
+			const vec2 StartDir = Direction(Start);
+			vec2 Outer = Ellipse.Point(StartDir, -Thickness * 0.5f);
+			vec2 Inner = Ellipse.Point(StartDir, Thickness * 0.5f);
 			for(int Index = 1; Index <= Segments; ++Index)
 			{
-				const float Angle = mix(Start, End, static_cast<float>(Index) / Segments);
-				const vec2 NextOuter = Ellipse.Point(Angle, -Thickness * 0.5f);
-				const vec2 NextInner = Ellipse.Point(Angle, Thickness * 0.5f);
-				RingSegment(Inner, Outer, NextInner, NextOuter, Color, Color);
+				const vec2 Dir = Direction(mix(Start, End, static_cast<float>(Index) / Segments));
+				const vec2 NextOuter = Ellipse.Point(Dir, -Thickness * 0.5f);
+				const vec2 NextInner = Ellipse.Point(Dir, Thickness * 0.5f);
+				WriteQuad(Inner, Outer, NextOuter, NextInner, Packed, Packed, Packed, Packed);
 				Outer = NextOuter;
 				Inner = NextInner;
 			}
 		}
 
-		void Disc(vec2 Center, float Radius, ColorRGBA Core, ColorRGBA Rim, vec2 LightOffset = {}) const
+		void Disc(vec2 Center, float Radius, ColorRGBA Core, ColorRGBA Rim, vec2 LightOffset = {})
 		{
-			const int Segments = Radius < 2.0f ? 8 : 24;
+			const auto Directions = Radius < 2.0f ? CircleDirections<8>() : CircleDirections<24>();
 			const float Feather = std::min(m_Feather, Radius);
+			const auto CoreColor = IGraphics::NormalizeColor(Core);
+			const auto RimColor = IGraphics::NormalizeColor(Rim);
+			const GL_SColor Clear(RimColor.r, RimColor.g, RimColor.b, 0);
 			vec2 Prev{1.0f, 0.0f};
-			for(int Index = 1; Index <= Segments; ++Index)
+			for(const vec2 Next : Directions)
 			{
-				const vec2 Next = Direction(TAU * Index / Segments);
 				const vec2 InnerA = Center + Prev * (Radius - Feather);
 				const vec2 InnerB = Center + Next * (Radius - Feather);
 				if(Radius > Feather)
-					Triangle(Center + LightOffset, InnerA, InnerB, Core, Rim, Rim);
-				FeatherSegment(InnerA, Center + Prev * (Radius + Feather), InnerB, Center + Next * (Radius + Feather), Rim, Rim);
+					WriteQuad(Center + LightOffset, InnerA, InnerB, InnerB, CoreColor, RimColor, RimColor, RimColor);
+				WriteQuad(InnerA, Center + Prev * (Radius + Feather), Center + Next * (Radius + Feather), InnerB, RimColor, Clear, Clear, RimColor);
 				Prev = Next;
 			}
 		}
 
-		void Disc(vec2 Center, float Radius, ColorRGBA Color) const { Disc(Center, Radius, Color, Color); }
+		void Disc(vec2 Center, float Radius, ColorRGBA Color) { Disc(Center, Radius, Color, Color); }
 
-		void Glow(vec2 Center, float Radius, ColorRGBA Color, bool StageOnly = false) const
+		void Glow(vec2 Center, float Radius, ColorRGBA Color, bool StageOnly = false)
 		{
 			const auto Edge = [&](vec2 Dir) {
 				float Limit = Radius;
@@ -167,57 +212,58 @@ namespace
 				}
 				return Dir * std::max(0.0f, Limit);
 			};
-			const ColorRGBA Middle = Color.WithMultipliedAlpha(0.32f);
-			const ColorRGBA Transparent = Color.WithAlpha(0.0f);
-			constexpr int SEGMENTS = 24;
+			const auto Core = IGraphics::NormalizeColor(Color);
+			const auto Middle = IGraphics::NormalizeColor(Color.WithMultipliedAlpha(0.32f));
+			const GL_SColor Transparent(Core.r, Core.g, Core.b, 0);
 			vec2 Prev = Edge({1.0f, 0.0f});
-			for(int Index = 1; Index <= SEGMENTS; ++Index)
+			for(const vec2 Dir : CircleDirections<24>())
 			{
-				const vec2 Next = Edge(Direction(TAU * Index / SEGMENTS));
+				const vec2 Next = Edge(Dir);
 				const vec2 A = Center + Prev * 0.48f;
 				const vec2 B = Center + Next * 0.48f;
-				Triangle(Center, A, B, Color, Middle, Middle);
-				Quad(A, Center + Prev, Center + Next, B, Middle, Transparent, Transparent, Middle);
+				WriteQuad(Center, A, B, B, Core, Middle, Middle, Middle);
+				WriteQuad(A, Center + Prev, Center + Next, B, Middle, Transparent, Transparent, Middle);
 				Prev = Next;
 			}
 		}
 
 		// 椭圆的每一圈共享同一组点，全向羽化至透明。
-		void Nebula(const SEllipse &Ellipse, ColorRGBA Peak) const
+		void Nebula(const SEllipse &Ellipse, ColorRGBA Peak)
 		{
 			constexpr float aRadii[] = {0.32f, 0.62f, 0.84f, 1.0f};
 			constexpr float aAlpha[] = {0.72f, 0.28f, 0.06f, 0.0f};
-			constexpr int SEGMENTS = 24;
+			const auto Core = IGraphics::NormalizeColor(Peak);
+			GL_SColor aColors[std::size(aAlpha)];
+			for(size_t Ring = 0; Ring < std::size(aAlpha); ++Ring)
+				aColors[Ring] = IGraphics::NormalizeColor(Peak.WithMultipliedAlpha(aAlpha[Ring]));
 			vec2 Prev = Ellipse.Point(0.0f) - Ellipse.m_Center;
-			for(int Index = 1; Index <= SEGMENTS; ++Index)
+			for(const vec2 Dir : CircleDirections<24>())
 			{
-				const vec2 Next = Ellipse.Point(TAU * Index / SEGMENTS) - Ellipse.m_Center;
+				const vec2 Next = Ellipse.Point(Dir) - Ellipse.m_Center;
 				vec2 A = Ellipse.m_Center + Prev * aRadii[0];
 				vec2 B = Ellipse.m_Center + Next * aRadii[0];
-				ColorRGBA Inner = Peak.WithMultipliedAlpha(aAlpha[0]);
-				Triangle(Ellipse.m_Center, A, B, Peak, Inner, Inner);
+				WriteQuad(Ellipse.m_Center, A, B, B, Core, aColors[0], aColors[0], aColors[0]);
 				for(size_t Ring = 1; Ring < std::size(aRadii); ++Ring)
 				{
 					const vec2 OuterA = Ellipse.m_Center + Prev * aRadii[Ring];
 					const vec2 OuterB = Ellipse.m_Center + Next * aRadii[Ring];
-					const ColorRGBA Outer = Peak.WithMultipliedAlpha(aAlpha[Ring]);
-					Quad(A, OuterA, OuterB, B, Inner, Outer, Outer, Inner);
+					WriteQuad(A, OuterA, OuterB, B, aColors[Ring - 1], aColors[Ring], aColors[Ring], aColors[Ring - 1]);
 					A = OuterA;
 					B = OuterB;
-					Inner = Outer;
 				}
 				Prev = Next;
 			}
 		}
 
-		void Sparkle(vec2 Center, float Radius, float Angle, ColorRGBA Color, float Slimness) const
+		void Sparkle(vec2 Center, float Radius, float Angle, ColorRGBA Color, float Slimness)
 		{
+			const auto Packed = IGraphics::NormalizeColor(Color);
 			vec2 Prev = Center + Direction(Angle) * Radius;
 			for(int Index = 1; Index <= 8; ++Index)
 			{
 				const float Length = Index % 2 == 0 ? Radius : Radius * Slimness;
 				const vec2 Next = Center + Direction(Angle + Index * PI * 0.25f) * Length;
-				Triangle(Center, Prev, Next, Color, Color, Color);
+				WriteQuad(Center, Prev, Next, Next, Packed, Packed, Packed, Packed);
 				Prev = Next;
 			}
 		}
@@ -264,7 +310,7 @@ namespace
 		}
 
 		template<typename F>
-		void Draw(const CGeometry &G, F &&Color) const
+		void Draw(CGeometry &G, F &&Color) const
 		{
 			if(m_Size < 3)
 				return;
@@ -288,7 +334,7 @@ namespace
 		ColorRGBA m_Color;
 	};
 
-	void DrawGradient(const CGeometry &G, const SPolygon &Outline, vec2 Normal, std::span<const SStop> Stops)
+	void DrawGradient(CGeometry &G, const SPolygon &Outline, vec2 Normal, std::span<const SStop> Stops)
 	{
 		for(size_t Index = 1; Index < Stops.size(); ++Index)
 		{
@@ -305,7 +351,7 @@ namespace
 	}
 
 	template<typename F>
-	void FeatherCapsule(const CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const F &Color)
+	void FeatherCapsule(CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const F &Color)
 	{
 		for(size_t Index = 0; Index < Inside.size(); ++Index)
 		{
@@ -314,7 +360,7 @@ namespace
 		}
 	}
 
-	void DrawPillShadow(const CGeometry &G, CCapsule Inside, CCapsule Outside, float Alpha)
+	void DrawPillShadow(CGeometry &G, CCapsule Inside, CCapsule Outside, float Alpha)
 	{
 		constexpr vec2 Offset{0.0f, 1.1f};
 		const ColorRGBA Color = PILL_SHADOW.WithAlpha(Alpha);
@@ -327,7 +373,7 @@ namespace
 		FeatherCapsule(G, Inside, Outside, [&](vec2) { return Color; });
 	}
 
-	void DrawPillBackdrop(const CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const SQmTitleBadgePalette &Palette)
+	void DrawPillBackdrop(CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const SQmTitleBadgePalette &Palette)
 	{
 		const float W = G.m_Width;
 		const SPolygon Surface = Polygon(Inside);
@@ -344,7 +390,7 @@ namespace
 		});
 	}
 
-	void DrawRim(const CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const SQmTitleBadgePalette &Palette)
+	void DrawRim(CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const SQmTitleBadgePalette &Palette)
 	{
 		const auto Inner = Capsule(G.m_Width, BORDER);
 		const auto Color = [&](vec2 P) {
@@ -364,7 +410,7 @@ namespace
 		return static_cast<float>(std::fmod(TimeSec, Period) / Period) * TAU;
 	}
 
-	void DrawAura(const CGeometry &G, const SQmTitleBadgePalette &P, double Time, bool ShowLogo)
+	void DrawAura(CGeometry &G, const SQmTitleBadgePalette &P, double Time, bool ShowLogo)
 	{
 		const float W = G.m_Width;
 		const float Drift = std::sin(Harmonic(Time, 8.0)) * 1.8f;
@@ -417,7 +463,7 @@ namespace
 		return {{4.5f, 20.2f}, {W * 0.5f, 23.1f}, {W - 3.5f, 19.6f}};
 	}
 
-	void DrawTrack(const CGeometry &G, const SStarTrack &Track, float Width, std::span<const SStop> Stops)
+	void DrawTrack(CGeometry &G, const SStarTrack &Track, float Width, std::span<const SStop> Stops)
 	{
 		for(size_t Index = 1; Index < Stops.size(); ++Index)
 		{
@@ -444,7 +490,7 @@ namespace
 		}
 	}
 
-	void DrawHorizonMist(const CGeometry &G, const SQmTitleBadgePalette &P)
+	void DrawHorizonMist(CGeometry &G, const SQmTitleBadgePalette &P)
 	{
 		const float W = G.m_Width;
 		G.Nebula({{W * 0.48f, 14.0f}, {W * 0.48f, 11.8f}}, P.m_NebulaDeep.WithMultipliedAlpha(0.74f));
@@ -452,7 +498,7 @@ namespace
 		G.Nebula({{W - 14.5f, 19.4f}, {24.0f, 5.2f}}, P.m_Accent.WithMultipliedAlpha(0.34f));
 	}
 
-	void DrawHorizonTracks(const CGeometry &G, const SQmTitleBadgePalette &P)
+	void DrawHorizonTracks(CGeometry &G, const SQmTitleBadgePalette &P)
 	{
 		const float W = G.m_Width;
 		const SStarTrack Main = HorizonTrack(W);
@@ -468,7 +514,7 @@ namespace
 		G.Sparkle(Main.Point(0.11f), 2.2f, 0.0f, P.m_CoreBright.WithMultipliedAlpha(0.92f), 0.28f);
 	}
 
-	void DrawSatellite(const CGeometry &G, const SEllipse &Orbit, const SQmTitleBadgePalette &P, float Theta, bool Moon, float Depth)
+	void DrawSatellite(CGeometry &G, const SEllipse &Orbit, const SQmTitleBadgePalette &P, float Theta, bool Moon, float Depth)
 	{
 		const int Points = Moon ? 6 : 5;
 		const float Light = std::clamp((Depth + 0.24f) / 0.48f, 0.0f, 1.0f);
@@ -485,7 +531,7 @@ namespace
 		G.Disc(Center, Moon ? 1.25f : 1.15f, P.m_CoreBright.WithMultipliedAlpha(mix(0.43f, 0.96f, Light)));
 	}
 
-	void DrawMoon(const CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle, float Pulse)
+	void DrawMoon(CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle, float Pulse)
 	{
 		G.Glow(Center, 14.5f, P.m_Accent.WithMultipliedAlpha(0.28f + 0.08f * Pulse), true);
 		const SEllipse Orbit{Center, {9.5f, 3.1f}, -0.36f};
@@ -525,7 +571,7 @@ namespace
 			DrawSatellite(G, Orbit, P, Theta, true, Depth);
 	}
 
-	void DrawSun(const CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle, float Pulse)
+	void DrawSun(CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle, float Pulse)
 	{
 		G.Glow(Center, 16.5f, P.m_Accent.WithMultipliedAlpha(0.34f + 0.10f * Pulse), true);
 		for(int Index = 0; Index < 8; ++Index)
@@ -550,7 +596,7 @@ namespace
 			G.Glow(Outer.Point(Angle * 2.0f), 3.2f, P.m_CoreBright.WithMultipliedAlpha(0.65f * Flare));
 	}
 
-	void DrawEarth(const CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle)
+	void DrawEarth(CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle)
 	{
 		constexpr float R = 6.2f;
 		constexpr float TILT = -0.36f;
@@ -587,7 +633,7 @@ namespace
 			DrawSatellite(G, Orbit, P, Angle, false, Depth);
 	}
 
-	void DrawMorningStar(const CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle, float Pulse)
+	void DrawMorningStar(CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Angle, float Pulse)
 	{
 		G.Glow(Center, 15.0f, P.m_Accent.WithMultipliedAlpha(0.28f + 0.12f * Pulse), true);
 		const float R = 5.2f + 0.4f * Pulse;
@@ -606,7 +652,7 @@ namespace
 		G.Sparkle(Center + vec2(6.8f, 5.6f), 1.1f + 1.4f * B, 0.2f, P.m_Accent.WithMultipliedAlpha(0.25f + 0.65f * B), 0.2f);
 	}
 
-	void DrawAccretionHighlights(const CGeometry &G, const SEllipse &Orbit, ColorRGBA Color, float Phase, bool Front)
+	void DrawAccretionHighlights(CGeometry &G, const SEllipse &Orbit, ColorRGBA Color, float Phase, bool Front)
 	{
 		const float Min = Front ? 0.0f : PI;
 		const float Max = Front ? PI : TAU;
@@ -625,7 +671,7 @@ namespace
 		}
 	}
 
-	void DrawBlackHole(const CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Phase, float Pulse)
+	void DrawBlackHole(CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, float Phase, float Pulse)
 	{
 		constexpr float R = 4.35f;
 		constexpr float TILT = -0.28f;
@@ -651,7 +697,7 @@ namespace
 		DrawAccretionHighlights(G, {Center, {9.6f, 2.2f}, TILT}, P.m_CoreBright, Phase, true);
 	}
 
-	void DrawCelestialBody(const CGeometry &G, EQmTitleBadgeStyle Style, const SQmTitleBadgePalette &P, double TimeSec, float Lift)
+	void DrawCelestialBody(CGeometry &G, EQmTitleBadgeStyle Style, const SQmTitleBadgePalette &P, double TimeSec, float Lift)
 	{
 		const double Period = QmTitleBadgeTheme(Style).m_Period;
 		const float Phase = Wrap(static_cast<float>(std::fmod(TimeSec, Period) / Period));
@@ -740,7 +786,7 @@ void QmDrawTitleBadgeSurface(IGraphics *pGraphics, const CUIRect &Rect, const SQ
 {
 	const auto Palette = QmTitleBadgePalette(Appearance, Alpha);
 	const bool Pill = Appearance.m_BackdropShape == EQmTitleBackdropShape::PILL;
-	const CGeometry G(*pGraphics, Rect, Pill);
+	CGeometry G(*pGraphics, Rect, Pill);
 	switch(Appearance.m_BackdropShape)
 	{
 	case EQmTitleBackdropShape::PILL:
@@ -775,7 +821,7 @@ void QmDrawTitleBadgeSweep(IGraphics *pGraphics, const CUIRect &Rect, const SQmT
 	const float Envelope = std::clamp(std::min(P, 1.0f - P) * 6.0f, 0.0f, 1.0f);
 	const float Ease = P < 0.5f ? 2.0f * P * P : 1.0f - 2.0f * Square(1.0f - P);
 	const bool Pill = Appearance.m_BackdropShape == EQmTitleBackdropShape::PILL;
-	const CGeometry G(*pGraphics, Rect, Pill);
+	CGeometry G(*pGraphics, Rect, Pill);
 	const auto Palette = QmTitleBadgePalette(Appearance, Alpha * Envelope);
 	const ColorRGBA White = WHITE.WithAlpha(Palette.m_CoreBright.a);
 	const ColorRGBA Core = Palette.m_CoreBright;

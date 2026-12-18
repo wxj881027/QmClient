@@ -55,12 +55,36 @@ namespace QmIslandMessages
 			CApartment &operator=(const CApartment &) = delete;
 		};
 
+		CQqNotifications::EAccess ReadAccess()
+		{
+			using EAccess = CQqNotifications::EAccess;
+			try
+			{
+				const CApartment Apartment(winrt::apartment_type::multi_threaded);
+				const auto Listener = UserNotificationListener::Current();
+				if(!Listener)
+					return EAccess::UNAVAILABLE;
+				return Listener.GetAccessStatus() == UserNotificationListenerAccessStatus::Allowed ? EAccess::ALLOWED : EAccess::DENIED;
+			}
+			catch(const winrt::hresult_error &)
+			{
+				return EAccess::UNAVAILABLE;
+			}
+		}
+
 		// 只在工作线程枚举通知。先按应用标识筛选，最后只读取最新一条 QQ 的可见文本。
 		class CReadJob final : public IJob
 		{
 			const bool m_Streamer;
 
 			void Run() override
+			{
+				const int64_t Start = time_get();
+				ReadNotifications();
+				m_Duration = time_get() - Start;
+			}
+
+			void ReadNotifications()
 			{
 				try
 				{
@@ -89,13 +113,15 @@ namespace QmIslandMessages
 							continue;
 						try
 						{
-							const auto App = Item.AppInfo();
-							if(!App)
-								continue;
-							const auto Id = App.AppUserModelId();
-							if(!IsQqApp(std::wstring_view(Id.c_str(), Id.size())))
-								continue;
-							if(m_Cursor.Consider(Item.CreationTime().time_since_epoch().count(), Item.Id()))
+							const auto Created = Item.CreationTime().time_since_epoch().count();
+							const auto IsQq = [&] {
+								const auto App = Item.AppInfo();
+								if(!App)
+									return false;
+								const auto Id = App.AppUserModelId();
+								return IsQqApp(std::wstring_view(Id.c_str(), Id.size()));
+							};
+							if(ConsiderQqToast(m_Cursor, Created, Item.Id(), IsQq))
 								Latest = Item;
 						}
 						catch(const winrt::hresult_error &)
@@ -147,6 +173,7 @@ namespace QmIslandMessages
 		public:
 			SToastCursor m_Cursor;
 			SQqPreview m_Preview;
+			int64_t m_Duration = 0;
 			bool m_NewMessage = false;
 			explicit CReadJob(SToastCursor Cursor, bool Streamer) :
 				m_Streamer(Streamer), m_Cursor(Cursor)
@@ -162,15 +189,14 @@ namespace QmIslandMessages
 		UserNotificationListener m_Listener{UserNotificationListener::Current()};
 		IAsyncOperation<UserNotificationListenerAccessStatus> m_Request{nullptr};
 		EAccess m_Access = EAccess::OFF;
-		int64_t m_NextAccessCheck = 0;
+		CQqAccessPoll m_AccessPoll;
 
 		std::shared_ptr<std::atomic_bool> m_pDirty;
 		std::shared_ptr<CReadJob> m_pJob;
 		winrt::event_token m_Token{};
 		SToastCursor m_Cursor;
 		bool m_Streamer = false;
-		int64_t m_NextRead = 0;
-		int64_t m_MinReadTime = 0;
+		CQqReadSchedule m_ReadSchedule;
 
 		SImpl()
 		{
@@ -214,7 +240,7 @@ namespace QmIslandMessages
 			m_Streamer = Streamer;
 			m_Cursor.Start(winrt::clock::now().time_since_epoch().count());
 			m_pDirty = std::make_shared<std::atomic_bool>(true);
-			m_NextRead = m_MinReadTime = 0;
+			m_ReadSchedule = {};
 			try
 			{
 				// 系统回调不能持有客户端，取消订阅后到达的旧回调也不能唤醒新会话。
@@ -229,7 +255,7 @@ namespace QmIslandMessages
 			}
 		}
 
-		void CheckAccess(int64_t Now)
+		void CheckAccess(IEngine &Engine, int64_t Now)
 		{
 			if(m_Request)
 			{
@@ -237,15 +263,15 @@ namespace QmIslandMessages
 					return;
 				m_Request = nullptr;
 			}
-			else if(Now < m_NextAccessCheck)
-				return;
-			m_NextAccessCheck = Now + 3 * time_freq();
-			m_Access = m_Listener.GetAccessStatus() == UserNotificationListenerAccessStatus::Allowed ? EAccess::ALLOWED : EAccess::DENIED;
+			if(m_Access == EAccess::OFF)
+				m_Access = EAccess::PENDING;
+			if(const auto Result = m_AccessPoll.Update(Now, time_freq(), ReadAccess, [&](const auto &pJob) { return Engine.TryAddJob(pJob); }))
+				m_Access = *Result;
 		}
 
 		bool Update(IEngine &Engine, bool InGame, bool Streamer, int64_t Now, SQqPreview &Out)
 		{
-			CheckAccess(Now);
+			CheckAccess(Engine, Now);
 			if(!InGame || m_Access != EAccess::ALLOWED)
 			{
 				if(m_pDirty)
@@ -260,12 +286,15 @@ namespace QmIslandMessages
 			{
 				if(!m_pJob->Finished())
 					return false;
+				m_ReadSchedule.Complete(m_pJob->m_Duration, time_freq());
 				const auto &Cursor = m_pJob->m_Cursor;
 				if(m_pJob->State() == IJob::STATE_DONE && m_pJob->m_NewMessage && m_Cursor.Consider(Cursor.m_Created, Cursor.m_Id))
 				{
 					// 结果返回前权限可能已被撤销，不能只依赖上一次定时检查。
 					if(m_Listener.GetAccessStatus() != UserNotificationListenerAccessStatus::Allowed)
 					{
+						// 丢弃更早发起的权限查询，防止它在撤权后恢复读取。
+						m_AccessPoll.Reset();
 						m_Access = EAccess::DENIED;
 						StopReading();
 						return false;
@@ -275,10 +304,8 @@ namespace QmIslandMessages
 				}
 				m_pJob.reset();
 			}
-			if(Now >= m_MinReadTime && (m_pDirty->exchange(false) || Now >= m_NextRead))
+			if(m_ReadSchedule.TryBegin(Now, time_freq(), m_Token.value != 0, *m_pDirty))
 			{
-				m_MinReadTime = Now + time_freq() / 4;
-				m_NextRead = Now + (m_Token.value != 0 ? 10 : 2) * time_freq();
 				auto pJob = std::make_shared<CReadJob>(m_Cursor, Streamer);
 				if(Engine.TryAddJob(pJob))
 					m_pJob = std::move(pJob);
@@ -337,12 +364,12 @@ namespace QmIslandMessages
 		{
 			if(!m_pImpl)
 				m_pImpl = std::make_unique<SImpl>();
+			m_pImpl->m_AccessPoll.Reset();
 			if(!m_pImpl->m_Request && m_pImpl->m_Listener.GetAccessStatus() != UserNotificationListenerAccessStatus::Allowed)
 			{
 				m_pImpl->m_Request = m_pImpl->m_Listener.RequestAccessAsync();
 				m_pImpl->m_Access = EAccess::PENDING;
 			}
-			m_pImpl->m_NextAccessCheck = 0;
 		}
 		catch(const winrt::hresult_error &)
 		{

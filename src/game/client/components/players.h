@@ -2,6 +2,8 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #ifndef GAME_CLIENT_COMPONENTS_PLAYERS_H
 #define GAME_CLIENT_COMPONENTS_PLAYERS_H
+#include <base/dbg.h>
+
 #include <engine/graphics.h>
 
 #include <generated/protocol.h>
@@ -41,11 +43,44 @@ vec2 QmNinjaMuzzleMotion(const CNetObj_Character &RenderPrev, const CNetObj_Char
 	return vec2(pCur->m_X, pCur->m_Y) - vec2(pPrev->m_X, pPrev->m_Y);
 }
 
+// 每帧重新绑定借用的皮肤。冻结、换色和描边首次需要修改时再复制，
+// 同一角色叠加多种效果时沿用这份副本，不回写玩家或换肤前的皮肤。
+class CQmTeeRenderOverride
+{
+	const CTeeRenderInfo *m_pSource;
+	std::optional<CTeeRenderInfo> m_Override;
+
+public:
+	explicit CQmTeeRenderOverride(const CTeeRenderInfo *pSource = nullptr) :
+		m_pSource(pSource) {}
+
+	void SetSource(const CTeeRenderInfo *pSource)
+	{
+		m_Override.reset();
+		m_pSource = pSource;
+	}
+
+	const CTeeRenderInfo *Get() const { return m_Override ? &*m_Override : m_pSource; }
+
+	CTeeRenderInfo &Edit()
+	{
+		dbg_assert(m_pSource != nullptr, "Missing tee render info");
+		return m_Override ? *m_Override : m_Override.emplace(*m_pSource);
+	}
+
+	void SetFlags(int Flags)
+	{
+		dbg_assert(m_pSource != nullptr, "Missing tee render info");
+		if(Get()->m_TeeRenderFlags != Flags)
+			Edit().m_TeeRenderFlags = Flags;
+	}
+};
+
 class CPlayers : public CComponent
 {
 	friend class CGhost;
 
-	CTeeRenderInfo m_aRenderInfo[MAX_CLIENTS];
+	CQmTeeRenderOverride m_aRenderInfo[MAX_CLIENTS];
 
 	void RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
 	void RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
@@ -59,7 +94,7 @@ class CPlayers : public CComponent
 		const CScreenRect &ScreenRect,
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,
-		const CTeeRenderInfo *pRenderInfo,
+		CQmTeeRenderOverride &Tee,
 		int ClientId,
 		float Intra = 0.f,
 		std::optional<float> AttackTimeOverride = std::nullopt,

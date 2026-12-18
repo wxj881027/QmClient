@@ -3543,6 +3543,7 @@ private:
 	std::vector<SSettingsMenuTextPlanCollectionUnit> m_vSettingsMenuTextPlanCollectionUnits;
 	std::unordered_set<std::string> m_SettingsMenuTextPlannedDescriptors;
 	std::unordered_set<std::string, SMenuTextKeyHash, SMenuTextKeyEqual> m_SettingsMenuTextPlannedKeys;
+	std::vector<SMenuTextPoolEntry *> m_vpSettingsMenuTextEntries;
 	size_t m_SettingsMenuTextPlanCursor = 0;
 	size_t m_SettingsMenuTextPlanCollectionCursor = 0;
 	size_t m_SettingsMenuTextVisiblePlanItemCount = 0;

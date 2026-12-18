@@ -76,6 +76,7 @@
 
 #include <engine/client/checksum.h>
 #include <engine/client/enums.h>
+#include <engine/client/qm_tracy.h>
 #include <engine/demo.h>
 #include <engine/discord.h>
 #include <engine/editor.h>
@@ -2658,25 +2659,30 @@ void CGameClient::OnRender()
 		const bool AllowUnusedBackdrop = !m_Menus.IsActive() && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK);
 		Ui()->BeginBackgroundFrame(AllowUnusedBackdrop);
 	};
+	// 标记会先刷新顶点批次。没有启用 Tracy 时，保留相邻组件合批的机会。
+	const bool TraceGpuZones = qm_tracy::Enabled() && g_Config.m_QmTracyGpuZones != 0;
 	const auto RenderComponent = [&](CComponent *pComponent) {
-		// Tracy GPU 子区（诊断）：按组件身份把命令流切成互斥区段，关闭时后端整体空转。
 		const char *pGpuZone = nullptr;
-		if(pComponent == &m_Background)
-			pGpuZone = "GpuZoneBackground";
-		else if(pComponent == &m_MapLayersBackground || pComponent == &m_MapLayersForeground)
-			pGpuZone = "GpuZoneTileLayers";
-		else if(pComponent == &m_Players || pComponent == &m_Particles || pComponent == &m_Effects || pComponent == &m_Items)
-			pGpuZone = "GpuZoneEntities";
-		else if(pComponent == &m_Chat || pComponent == &m_Controls)
-			pGpuZone = "GpuZoneTextUi";
-		else if(pComponent == &m_Hud)
-			pGpuZone = "GpuZoneHud";
-		else if(pComponent == &m_Menus)
-			pGpuZone = "GpuZoneQmUiOther";
-		else
-			pGpuZone = "GpuZoneOther";
-		if(pGpuZone != nullptr)
+		if(TraceGpuZones)
+		{
+			if(pComponent == &m_Background)
+				pGpuZone = "GpuZoneBackground";
+			else if(pComponent == &m_MapLayersBackground || pComponent == &m_MapLayersForeground)
+				pGpuZone = "GpuZoneTileLayers";
+			else if(pComponent == &m_Players || pComponent == &m_Particles || pComponent == &m_Effects || pComponent == &m_Items)
+				pGpuZone = "GpuZoneEntities";
+			else if(pComponent == &m_Chat || pComponent == &m_Controls)
+				pGpuZone = "GpuZoneTextUi";
+			else if(pComponent == &m_Hud)
+				pGpuZone = "GpuZoneHud";
+			else if(pComponent == &m_Menus)
+				pGpuZone = "GpuZoneQmUiOther";
+			else
+				pGpuZone = "GpuZoneOther";
 			Graphics()->TracyGpuMarker(pGpuZone, true);
+		}
+		if(pComponent == &m_NamePlates && !TraceGpuZones && !m_Menus.IsActive() && Client()->State() == IClient::STATE_ONLINE)
+			Graphics()->SubmitWorldCommands();
 		if(pComponent == &m_Hud)
 			ReachBackgroundBoundary();
 		if(pComponent == &m_Menus)
@@ -6454,11 +6460,23 @@ void CGameClient::CClientData::UpdateSkinInfo()
 	const CSkinDescriptor SkinDescriptor = ToSkinDescriptor();
 	if(SkinDescriptor.m_Flags == 0)
 	{
+		m_AppliedRemoteSixSkin = false;
 		return;
 	}
 
+	// 只复用已完整应用的远端 0.6 外观。本地配置、队伍色、隐私替换和过渡仍逐次处理。
+	const int LocalDummy = LocalSkinConfigIndex();
+	const bool DirectRemoteSkin = SkinDescriptor.m_Flags == CSkinDescriptor::FLAG_SIX && LocalDummy < 0 &&
+				      m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE && !m_pGameClient->IsTeamPlay() &&
+				      !m_pGameClient->ShouldHideStreamerSkin(m_ClientId);
+	const auto &Key = m_LastSkinTransitionKey;
+	if(DirectRemoteSkin && m_AppliedRemoteSixSkin && m_pSkinInfo && m_pSkinInfo->DescriptorRenderInfoReady() &&
+		m_pSkinInfo->SkinDescriptor() == SkinDescriptor && m_HasSkinTransitionKey && !m_SkinTransitionStart &&
+		Key.m_SkinDescriptor == SkinDescriptor && Key.m_SkinGeneration == m_RenderInfoSkinGeneration &&
+		Key.m_UseCustomColor == m_UseCustomColor && Key.m_ColorBody == m_ColorBody && Key.m_ColorFeet == m_ColorFeet)
+		return;
+
 	const auto &&ApplySkinProperties = [&]() {
-		const int LocalDummy = LocalSkinConfigIndex();
 		const bool UseServerControlledSkin = LocalDummy >= 0 && m_pGameClient->ShouldUseServerControlledLocalSkin();
 		if(SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX)
 		{
@@ -6511,21 +6529,15 @@ void CGameClient::CClientData::UpdateSkinInfo()
 		CTeeRenderInfo TeeRenderInfo;
 		m_pSkinInfo = m_pGameClient->CreateManagedTeeRenderInfo(TeeRenderInfo, SkinDescriptor);
 		m_pSkinInfo->SetRefreshCallback([&]() { UpdateRenderInfo(); });
-		ApplySkinProperties();
-		m_pSkinInfo->m_RefreshCallback();
 	}
 	else if(m_pSkinInfo->SkinDescriptor() != SkinDescriptor)
 	{
 		m_pSkinInfo->m_SkinDescriptor = SkinDescriptor;
 		m_pGameClient->RefreshSkin(m_pSkinInfo);
-		ApplySkinProperties();
-		m_pSkinInfo->m_RefreshCallback();
 	}
-	else
-	{
-		ApplySkinProperties();
-		m_pSkinInfo->m_RefreshCallback();
-	}
+	ApplySkinProperties();
+	m_pSkinInfo->m_RefreshCallback();
+	m_AppliedRemoteSixSkin = DirectRemoteSkin && m_pSkinInfo->DescriptorRenderInfoReady();
 }
 
 namespace
@@ -6615,6 +6627,8 @@ namespace
 
 void CGameClient::CClientData::UpdateRenderInfo()
 {
+	// 异步贴图提交、隐私切换或失效修复都会单独调用此处，下次更新需重新应用配色。
+	m_AppliedRemoteSixSkin = false;
 	const CSkinDescriptor SkinDescriptor = ToSkinDescriptor();
 	CSkinDescriptor RenderSkinDescriptor = SkinDescriptor;
 	CTeeRenderInfo NewRenderInfo = m_pSkinInfo->TeeRenderInfo();
@@ -6626,7 +6640,7 @@ void CGameClient::CClientData::UpdateRenderInfo()
 	const bool MayReusePreviousRenderInfo = TargetUsesSevenSkin || !PreviousRenderInfoUsesSevenSkin;
 	// 句柄「看起来有效」不等于纹理还在：设备重建、槽位释放、皮肤贴图被卸载之后，
 	// 继续复用旧渲染信息就会把 Tee 画成没有贴图的实心白块。失效时改走下面的 default 皮肤回退。
-	const bool PreviousRenderInfoAlive = !m_RenderInfo.HasStaleTexture(m_pGameClient != nullptr ? m_pGameClient->Graphics() : nullptr);
+	const bool PreviousRenderInfoAlive = !DescriptorRenderInfoReady && !m_RenderInfo.HasStaleTexture(m_pGameClient != nullptr ? m_pGameClient->Graphics() : nullptr);
 	if(!DescriptorRenderInfoReady && MayReusePreviousRenderInfo && PreviousRenderInfoAlive && m_RenderInfo.Valid())
 	{
 		if(!m_RenderInfoFallbackResidencyRequested && m_RenderInfoSkinDescriptor.m_aSkinName[0] != '\0')
@@ -6768,8 +6782,12 @@ void CGameClient::CClientData::UpdateRenderInfo()
 	};
 	bool ResourceChanged = !SameSkinTextures(m_RenderInfo.m_OriginalRenderSkin, NewRenderInfo.m_OriginalRenderSkin) ||
 			       !SameSkinTextures(m_RenderInfo.m_ColorableRenderSkin, NewRenderInfo.m_ColorableRenderSkin);
+	bool DecorationChanged = false;
 	for(int Dummy = 0; Dummy < NUM_DUMMIES && !ResourceChanged; ++Dummy)
 	{
+		// 装饰贴图参与失效检查，沿用原有的换肤动画判定。
+		DecorationChanged |= !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_HatTexture, NewRenderInfo.m_aSixup[Dummy].m_HatTexture) ||
+				     !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_BotTexture, NewRenderInfo.m_aSixup[Dummy].m_BotTexture);
 		for(int Part = 0; Part < protocol7::NUM_SKINPARTS && !ResourceChanged; ++Part)
 		{
 			ResourceChanged = !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_aOriginalTextures[Part], NewRenderInfo.m_aSixup[Dummy].m_aOriginalTextures[Part]) ||
@@ -6780,6 +6798,8 @@ void CGameClient::CClientData::UpdateRenderInfo()
 		++m_RenderInfoSkinGeneration;
 	UpdateSkinChangeTransition(NewRenderInfo, RenderSkinDescriptor);
 	m_RenderInfo = NewRenderInfo;
+	if(ResourceChanged || DecorationChanged || !DescriptorRenderInfoReady)
+		m_pGameClient->m_TeeTextureValidation.Invalidate();
 	m_RenderInfoSkinDescriptor = DescriptorRenderInfoReady ? SkinDescriptor : m_RenderInfoSkinDescriptor;
 	if(DescriptorRenderInfoReady)
 	{
@@ -6973,6 +6993,7 @@ void CGameClient::CClientData::Reset()
 	m_SkinTransitionPreviousRenderInfo.Reset();
 	m_SkinTransitionStart.reset();
 	m_HasSkinTransitionKey = false;
+	m_AppliedRemoteSixSkin = false;
 
 	m_Angle = 0.0f;
 	m_Active = false;
@@ -8632,6 +8653,7 @@ void CGameClient::OnGraphicsResourcesReset()
 
 void CGameClient::RefreshSkin(const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo)
 {
+	m_TeeTextureValidation.Invalidate();
 	CTeeRenderInfo &TeeInfo = pManagedTeeRenderInfo->TeeRenderInfo();
 	const CSkinDescriptor &SkinDescriptor = pManagedTeeRenderInfo->SkinDescriptor();
 	pManagedTeeRenderInfo->SetDescriptorRenderInfoReady(false);
@@ -8805,9 +8827,11 @@ void CGameClient::RepairStaleTeeRenderInfos()
 {
 	// 皮肤贴图被卸载、皮肤容器重建、图形设备重建这些路径只要漏掉一次通知，
 	// 引用旧句柄的渲染信息就会一直把 Tee 画成没有贴图的实心块（表现就是纯白块，且一直不恢复）。
-	// 这里每帧校验句柄是否还活着，失效就按当前皮肤重新解析；解析不到会走既有的 default 皮肤回退。
-	// 绘制期还有一层兜底（CRenderTools 只画存活句柄），因此白块最多存在一帧。
+	// 纹理被释放、设备重建或渲染信息被替换后，重新检查托管信息和客户端副本。
+	// 绘制期仍由 CRenderTools 逐个确认句柄存活。
 	IGraphics *pGraphics = Graphics();
+	if(!m_TeeTextureValidation.BeginCheck(pGraphics))
+		return;
 	const auto RepairManagedInfo = [this, pGraphics](const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo) {
 		if(!pManagedTeeRenderInfo->TeeRenderInfo().HasStaleTexture(pGraphics))
 			return;

@@ -52,8 +52,8 @@ namespace
 			std::array<ColorRGBA, 4> m_aColors;
 			bool operator==(const SQuad &Other) const = default;
 		};
-		std::array<ColorRGBA, 4> m_aColors;
 		std::vector<SQuad> m_vQuads;
+		int m_VertexBatches = 0;
 		int m_LegacyRects = 0;
 		float m_Zoom = 1.0f;
 		uint32_t m_ResetVersion = 0;
@@ -127,23 +127,19 @@ namespace
 		void DrawRect(float, float, float, float, ColorRGBA, int, float) override { ++m_LegacyRects; }
 		void QuadsBegin() override {}
 		void QuadsEnd() override {}
-		void SetColor(ColorRGBA Color) override { m_aColors.fill(Color); }
-		void SetColorVertex(const CColorVertex *pColors, size_t Num) override
+		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
 		{
-			for(size_t Index = 0; Index < Num; ++Index)
+			EXPECT_FALSE(Quads.empty());
+			++m_VertexBatches;
+			for(const auto &Vertices : Quads)
 			{
-				const auto &Color = pColors[Index];
-				m_aColors[Color.m_Index] = ColorRGBA(Color.m_R, Color.m_G, Color.m_B, Color.m_A);
-			}
-		}
-		void QuadsDrawFreeform(const CFreeformItem *pItems, int Num) override
-		{
-			for(int Index = 0; Index < Num; ++Index)
-			{
-				const auto &Item = pItems[Index];
-				m_vQuads.push_back({{vec2(Item.m_X0, Item.m_Y0), vec2(Item.m_X1, Item.m_Y1),
-							    vec2(Item.m_X2, Item.m_Y2), vec2(Item.m_X3, Item.m_Y3)},
-					m_aColors});
+				auto &Quad = m_vQuads.emplace_back();
+				for(size_t i = 0; i < Vertices.size(); ++i)
+				{
+					Quad.m_aPoints[i] = Vertices[i].m_Pos;
+					const auto &Color = Vertices[i].m_Color;
+					Quad.m_aColors[i] = ColorRGBA(Color.r / 255.0f, Color.g / 255.0f, Color.b / 255.0f, Color.a / 255.0f);
+				}
 			}
 		}
 		void RenderQuadContainerEx(int Id, int, int, float X, float Y, float ScaleX, float ScaleY) override
@@ -304,6 +300,34 @@ TEST_F(CQmTitleBadgeRender, SmallPillFadesAcrossTheSamePhysicalPixelAtDifferentZ
 				FadedExtent = std::max(FadedExtent, Top);
 		}
 		EXPECT_NEAR(FadedExtent, 0.5f, 0.0001f);
+	}
+}
+
+TEST_F(CQmTitleBadgeRender, MovingBadgeKeepsItsColorLayersAcrossBatchBoundaries)
+{
+	SQmTitleAppearance Appearance;
+	Appearance.m_ShowLogo = false;
+	Appearance.m_BackdropShape = EQmTitleBackdropShape::HORIZON;
+	m_Badge.RenderSurface(&m_Graphics, m_Rect, Appearance, 0.7f, 3.4);
+	const auto First = m_Graphics.m_vQuads;
+	ASSERT_GT(m_Graphics.m_VertexBatches, 1);
+	EXPECT_LT(static_cast<size_t>(m_Graphics.m_VertexBatches), First.size());
+
+	const vec2 Offset(30.5f, -17.0f);
+	const CUIRect Moved{m_Rect.x + Offset.x, m_Rect.y + Offset.y, m_Rect.w, m_Rect.h};
+	m_Graphics.m_vQuads.clear();
+	m_Badge.RenderSurface(&m_Graphics, Moved, Appearance, 0.7f, 3.4);
+	ASSERT_EQ(m_Graphics.m_vQuads.size(), First.size());
+	for(size_t i = 0; i < First.size(); ++i)
+	{
+		const auto &Quad = m_Graphics.m_vQuads[i];
+		ASSERT_EQ(Quad.m_aColors, First[i].m_aColors);
+		for(size_t j = 0; j < Quad.m_aPoints.size(); ++j)
+		{
+			const vec2 Expected = First[i].m_aPoints[j] + Offset;
+			EXPECT_NEAR(Quad.m_aPoints[j].x, Expected.x, 0.00002f);
+			EXPECT_NEAR(Quad.m_aPoints[j].y, Expected.y, 0.00002f);
+		}
 	}
 }
 

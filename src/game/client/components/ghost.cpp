@@ -695,8 +695,9 @@ void CGhost::OnRender()
 		for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 		{
 			const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-			GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, ResolveRenderInfo(Draw), -2, Draw.m_IntraTick);
-			GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, ResolveRenderInfo(Draw), -2, Draw.m_IntraTick);
+			CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
+			GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee.Get(), -2, Draw.m_IntraTick);
+			GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick);
 		}
 		return;
 	}
@@ -710,7 +711,8 @@ void CGhost::OnRender()
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 	{
 		const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-		GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, ResolveRenderInfo(Draw), -2, Draw.m_IntraTick, Draw.m_AttackTimeOverride);
+		CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
+		GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick, Draw.m_AttackTimeOverride);
 	}
 	int PrimaryStrongWeakId = -1;
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)

@@ -39,6 +39,12 @@ void CRaceDemo::GetPath(char *pBuf, int Size) const
 
 bool CRaceDemo::StartRecord() noexcept
 {
+	// 起点判定照常进行。只有真正要开始录制时，才需要确认上次预录已释放同名路径。
+	if(m_Finalizer.RemovingExpiredPreparation())
+		FinishPending(EAttempt::BEFORE_CAPTURE);
+	if(!m_Finalizer.CanStartCapture())
+		return false;
+
 	try
 	{
 		char aFilename[IO_MAX_PATH_LENGTH];
@@ -78,7 +84,7 @@ void CRaceDemo::OnStateChange(int NewState, int OldState)
 
 void CRaceDemo::OnNewSnapshot()
 {
-	if(!m_Finalizer.CanStartCapture())
+	if(!m_Finalizer.CanStartCapture() && !m_Finalizer.RemovingExpiredPreparation())
 		return;
 	if(!GameClient()->m_GameInfo.m_Race || !g_Config.m_ClAutoRaceRecord || Client()->State() != IClient::STATE_ONLINE)
 		return;
@@ -136,7 +142,7 @@ void CRaceDemo::OnNewSnapshot()
 	// stop recording if the player did not pass the start line after 20 seconds
 	if(m_RaceState == RACE_PREPARE && qm_race_timing::PreparationExpired(Client()->GameTick(g_Config.m_ClDummy), m_RaceStartTick, Client()->GameTickSpeed()))
 	{
-		StopRecord();
+		StopRecord(-1, EAttempt::EXPIRED_PREPARATION);
 		m_RaceState = RACE_IDLE;
 	}
 
@@ -154,7 +160,7 @@ void CRaceDemo::OnReset()
 
 void CRaceDemo::OnShutdown()
 {
-	StopRecord(-1, true);
+	StopRecord(-1, EAttempt::SHUTDOWN);
 }
 
 void CRaceDemo::OnUpdate()
@@ -234,7 +240,7 @@ void CRaceDemo::ReportSaveFailure(bool AfterCommit) noexcept
 	}
 }
 
-void CRaceDemo::FinishPending(bool Force) noexcept
+void CRaceDemo::FinishPending(EAttempt Attempt) noexcept
 {
 	if(!m_Finalizer.Pending())
 		return;
@@ -252,12 +258,12 @@ void CRaceDemo::FinishPending(bool Force) noexcept
 			GameClient()->m_Menus.RenderLoading(Localize("Loading race demo files"), "", 0);
 	};
 	const auto Notify = [this](bool AfterCommit) { ReportSaveFailure(AfterCommit); };
-	m_Finalizer.Try(StartedAt, Operations, Stop, Progress, Notify, Force);
+	m_Finalizer.Try(StartedAt, Operations, Stop, Progress, Notify, Attempt, Attempt == EAttempt::EXPIRED_PREPARATION ? Engine() : nullptr);
 	if(!m_Finalizer.Pending())
 		m_pRecorder = nullptr;
 }
 
-void CRaceDemo::StopRecord(int Time, bool Force) noexcept
+void CRaceDemo::StopRecord(int Time, EAttempt Attempt) noexcept
 {
 	try
 	{
@@ -280,7 +286,7 @@ void CRaceDemo::StopRecord(int Time, bool Force) noexcept
 		}
 		ResetRaceState();
 		if(m_Finalizer.Pending())
-			FinishPending(Force);
+			FinishPending(Attempt);
 		else
 			GameClient()->StopRaceRecordIfRecording();
 	}

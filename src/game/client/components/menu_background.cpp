@@ -798,6 +798,15 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 	}
 }
 
+void CMenuBackground::OnStateChange(int NewState, int OldState)
+{
+	CMapLayers::OnStateChange(NewState, OldState);
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
+	// 在线时菜单沿用游戏画面，不消费主题视频。保留纹理和读取位置供返回菜单时续播。
+	m_MfVideoPlayback.SetPaused(NewState == IClient::STATE_ONLINE);
+#endif
+}
+
 void CMenuBackground::OnMapLoad()
 {
 }

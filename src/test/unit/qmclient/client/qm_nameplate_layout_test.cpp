@@ -106,6 +106,59 @@ TEST(QmNameplatePartLayout, HookPlaceholderReservesOnlyVerticalSpace)
 	EXPECT_EQ(Part.LayoutSize(), vec2(0.0f, 33.0f));
 }
 
+TEST(QmNameplateLines, MultilineClanUsesTheWidestLineAndStacksOnlyOccupiedHeights)
+{
+	CQmNameplateLines Layout;
+	Layout.AddLine(ENameplateCoreRow::CLAN, 2);
+	Layout.AddLine(ENameplateCoreRow::CLAN, 3);
+	Layout.AddLine(ENameplateCoreRow::CLAN, 4);
+	Layout.AddLine(ENameplateCoreRow::HOOK, 5);
+	std::array<CPartLayout, 5> aParts;
+	aParts[0].SetSize(vec2(14, 10));
+	aParts[1].SetSize(vec2(19, 18));
+	aParts[1].SetPrivacyHidden(true);
+	aParts[2].SetEnabled(false);
+	aParts[3].SetSize(vec2(60, 9));
+	aParts[4].SetEnabled(false);
+	aParts[4].SetReserveLineHeight(true);
+	std::array<int, 5> aVisits{};
+	Layout.Update([&](size_t Index) {
+		++aVisits[Index];
+		return aParts[Index].LayoutSize();
+	});
+
+	ASSERT_EQ(Layout.Lines().size(), 4u);
+	EXPECT_EQ(Layout.Lines()[0].m_Size, vec2(43, 23));
+	EXPECT_EQ(Layout.Lines()[1].m_Size, vec2(0, 0));
+	EXPECT_FLOAT_EQ(Layout.Lines()[2].m_OffsetY, -23.0f);
+	EXPECT_EQ(Layout.Sizes()[static_cast<size_t>(ENameplateCoreRow::CLAN)], vec2(65, 37));
+	EXPECT_EQ(Layout.Sizes()[static_cast<size_t>(ENameplateCoreRow::HOOK)], vec2(0, 33));
+	EXPECT_FLOAT_EQ(Layout.Lines()[3].m_OffsetY, 0.0f);
+	for(int Count : aVisits)
+		EXPECT_EQ(Count, 1);
+}
+
+TEST(QmNameplateLines, HiddenOrResizedPartsDoNotLeaveOldOffsetsOnTheNextUpdate)
+{
+	CQmNameplateLines Layout;
+	Layout.AddLine(ENameplateCoreRow::CLAN, 1);
+	Layout.AddLine(ENameplateCoreRow::CLAN, 2);
+	std::array<CPartLayout, 2> aParts;
+	const auto Measure = [&](size_t Index) { return aParts[Index].LayoutSize(); };
+	Layout.Update(Measure);
+	const size_t Clan = static_cast<size_t>(ENameplateCoreRow::CLAN);
+	EXPECT_EQ(Layout.Sizes()[Clan], vec2(85, 66));
+	aParts[0].SetEnabled(false);
+	aParts[1].SetSize(vec2(10, 15));
+	Layout.Update(Measure);
+	EXPECT_EQ(Layout.Sizes()[Clan], vec2(15, 20));
+	EXPECT_FLOAT_EQ(Layout.Lines()[1].m_OffsetY, 0.0f);
+	aParts[0].SetEnabled(true);
+	Layout.Update(Measure);
+	EXPECT_EQ(Layout.Sizes()[Clan], vec2(85, 53));
+	EXPECT_FLOAT_EQ(Layout.Lines()[1].m_OffsetY, -33.0f);
+}
+
 TEST(QmNameplateCoreLayout, DirectionBaselineDoesNotFollowHookHeightChanges)
 {
 	std::array<float, kNameplateCoreRowCount> Heights{24, 16, 43, 12, 57, 57, 57};

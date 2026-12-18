@@ -137,6 +137,71 @@ TEST(QmChatBubbleState, InitializationIsPublishedOnlyAfterAllSeedsSucceed)
 	EXPECT_TRUE(State.m_Initialized);
 }
 
+TEST(QmChatBubbleState, IdlePlayersDoNotCreateOrRefreshAnimationTracks)
+{
+	SText Text;
+	CQmChatBubbleState State;
+	int Reads = 0;
+	int Seeds = 0;
+	const auto Ready = [&] {
+		++Reads;
+		return true;
+	};
+	const auto Seed = [&] { ++Seeds; };
+	EXPECT_FALSE(State.PrepareAnimation(Text, false, Ready, Seed));
+	EXPECT_EQ(Seeds, 0);
+	EXPECT_TRUE(State.PrepareAnimation(Text, true, Ready, Seed));
+	EXPECT_EQ(Seeds, 1);
+	str_copy(State.m_aCachedText, "fading");
+	EXPECT_TRUE(State.PrepareAnimation(Text, false, Ready, Seed));
+	EXPECT_EQ(Reads, 1);
+	State.m_aCachedText[0] = '\0';
+	EXPECT_FALSE(State.PrepareAnimation(Text, false, Ready, Seed));
+	EXPECT_EQ(Reads, 1);
+	EXPECT_EQ(Seeds, 1);
+}
+
+TEST(QmChatBubbleState, MissingAnimationTrackDropsExpiredTextAndRestartsForNewMessages)
+{
+	SText Text;
+	CQmChatBubbleState State;
+	State.Initialize(Text, [] {});
+	str_copy(State.m_aCachedText, "old");
+	int Seeds = 0;
+	const auto Missing = [] { return false; };
+	const auto Seed = [&] { ++Seeds; };
+	EXPECT_FALSE(State.PrepareAnimation(Text, false, Missing, Seed));
+	EXPECT_STREQ(State.m_aCachedText, "");
+	EXPECT_TRUE(State.PrepareAnimation(Text, true, Missing, Seed));
+	EXPECT_EQ(Seeds, 2);
+}
+
+TEST(QmChatBubbleState, ClientSlotResetsTracksOnceAndRetriesPartialFailures)
+{
+	SText Text;
+	CQmChatBubbleState State;
+	int Resets = 0;
+	const auto Clear = [&] { ++Resets; };
+	State.ResetForReuse(Text, Clear);
+	EXPECT_EQ(Resets, 0);
+	EXPECT_THROW(State.Initialize(Text, [] { throw std::bad_alloc(); }), std::bad_alloc);
+	EXPECT_THROW(State.ResetForReuse(Text, [] { throw std::bad_alloc(); }), std::bad_alloc);
+	State.ResetForReuse(Text, Clear);
+	State.ResetForReuse(Text, Clear);
+	EXPECT_EQ(Resets, 1);
+	State.Initialize(Text, [] {});
+	str_copy(State.m_aCachedText, "old");
+	State.m_TextContainerIndex.m_Index = 7;
+	Text.m_FailDelete = true;
+	EXPECT_THROW(State.ResetForReuse(Text, Clear), std::bad_alloc);
+	EXPECT_EQ(Resets, 1);
+	Text.m_FailDelete = false;
+	State.ResetForReuse(Text, Clear);
+	EXPECT_EQ(Resets, 2);
+	EXPECT_FALSE(State.HasTextResources());
+	EXPECT_STREQ(State.m_aCachedText, "");
+}
+
 TEST(QmChatBubbleFrame, PreparationAllocationFailureReturnsFalse)
 {
 	CQmChatBubbleFrame Frame;

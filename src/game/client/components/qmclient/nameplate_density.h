@@ -29,9 +29,14 @@ public:
 	void Reset() { *this = CQmNameplateDensity(); }
 	bool Update(float RequestedRatio, float ReferencePixels, float Grid, bool Zooming, int Cost, int FrameBudget, int &Budget, float MinimumRatio = 0.0f, bool MultiView = false)
 	{
+		return UpdateWithDeferredCost(RequestedRatio, ReferencePixels, Grid, Zooming, [Cost] { return Cost; }, FrameBudget, Budget, MinimumRatio, MultiView);
+	}
+
+	bool UpdateWithDeferredCost(float RequestedRatio, float ReferencePixels, float Grid, bool Zooming, const auto &GetCost, int FrameBudget, int &Budget, float MinimumRatio = 0.0f, bool MultiView = false)
+	{
 		if(!std::isfinite(RequestedRatio) || RequestedRatio <= 0.0f ||
 			!std::isfinite(ReferencePixels) || ReferencePixels <= 0.0f ||
-			!std::isfinite(Grid) || Grid <= 0.0f || Grid > 1.0f || Cost < 0)
+			!std::isfinite(Grid) || Grid <= 0.0f || Grid > 1.0f)
 			return false;
 		const float Minimum = MinimumRatio == 0.0f ? RequestedRatio : MinimumRatio;
 		if(!std::isfinite(Minimum) || Minimum <= 0.0f || Minimum > RequestedRatio)
@@ -43,15 +48,19 @@ public:
 		const float PhysicalDensity = RequestedRatio * ReferencePixels;
 		if(!std::isfinite(PhysicalDensity) || PhysicalDensity <= 0.0f)
 			return false;
+		// 仅多烘焙一个相机档位；缩放使用滞回，窗口尺寸和 DPI 独立检测。
+		const float Drift = m_Ratio > 0.0f ? std::log(PhysicalDensity / (m_Ratio * m_ReferencePixels)) + Grid : 0.0f;
+		const bool ReferenceChanged = m_ReferencePixels > 0.0f && ReferencePixels != m_ReferencePixels && std::abs(std::log(ReferencePixels / m_ReferencePixels)) > 0.0001f;
+		// 动画和滞回不能将旧低密度容器永久放大；原版当前视野密度是下限。
+		if(m_Ratio > 0.0f && !BelowMinimum && !ReferenceChanged && std::abs(Drift) <= Grid * 0.65f)
+			return false;
 		// 物理密度固定在对数档位上，分辨率和非整数停点共用同一组栅格字号。
 		const float Target = std::exp((std::round(std::log(PhysicalDensity) / Grid) + 1.0f) * Grid) / ReferencePixels;
 		if(!std::isfinite(Target) || Target <= 0.0f)
 			return false;
-		// 仅多烘焙一个相机档位；缩放使用滞回，窗口尺寸和 DPI 独立检测。
-		const float Drift = m_Ratio > 0.0f ? std::log(PhysicalDensity / (m_Ratio * m_ReferencePixels)) + Grid : 0.0f;
-		const bool ReferenceChanged = m_ReferencePixels > 0.0f && std::abs(std::log(ReferencePixels / m_ReferencePixels)) > 0.0001f;
-		// 动画和滞回不能将旧低密度容器永久放大；原版当前视野密度是下限。
-		if(m_Ratio > 0.0f && !BelowMinimum && !ReferenceChanged && std::abs(Drift) <= Grid * 0.65f)
+		// 只有需要换档时才遍历文字，预算不足重试时仍按当帧可见内容计费。
+		const int Cost = GetCost();
+		if(Cost < 0)
 			return false;
 		// 初次内容必须立即出现。超预算名牌在完整预算帧独占一次，避免永久饥饿。
 		const int Charge = std::min(Cost, std::max(0, FrameBudget));

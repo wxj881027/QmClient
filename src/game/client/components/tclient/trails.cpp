@@ -8,6 +8,7 @@
 #include <generated/client_data.h>
 
 #include <game/client/components/effects.h>
+#include <game/client/components/qmclient/tee_trail_render.h>
 #include <game/client/gameclient.h>
 
 #include <algorithm>
@@ -152,37 +153,15 @@ void CTrails::RenderTeeTrails()
 				}
 				Part.m_Col.a = Alpha;
 			}
-			qm_tee_trail::BuildEffect(m_vTrail, Style, g_Config.m_QmTeeTrailStyleColors != 0, Time, g_Config.m_QmTeeTrailWidth, ClientId * 131 + 17, m_vQuads, PixelSize, g_Config.m_QmTeeTrailTaper != 0, g_Config.m_QmTeeTrailFade != 0, &m_PixelNoiseCache);
-			vFrame.insert(vFrame.end(), m_vQuads.begin(), m_vQuads.end());
+			// 第一条可见拖尾直接生成到帧缓存，其他角色仍各自排列主体和发光层。
+			const bool First = vFrame.empty();
+			qm_tee_trail::BuildEffect(m_vTrail, Style, g_Config.m_QmTeeTrailStyleColors != 0, Time, g_Config.m_QmTeeTrailWidth, ClientId * 131 + 17, First ? vFrame : m_vQuads, PixelSize, g_Config.m_QmTeeTrailTaper != 0, g_Config.m_QmTeeTrailFade != 0, &m_PixelNoiseCache);
+			if(!First)
+				vFrame.insert(vFrame.end(), m_vQuads.begin(), m_vQuads.end());
 		}
 	};
 	const auto Draw = [&](const std::vector<qm_tee_trail::SQuad> &vFrame) {
-		Graphics()->TextureClear();
-		Graphics()->BlendNormal();
-		Graphics()->QuadsBegin();
-		bool Additive = false;
-		for(const auto &Quad : vFrame)
-		{
-			if(Quad.m_Additive != Additive)
-			{
-				Graphics()->QuadsEnd();
-				Additive = Quad.m_Additive;
-				if(Additive)
-					Graphics()->BlendAdditive();
-				else
-					Graphics()->BlendNormal();
-				Graphics()->QuadsBegin();
-			}
-			// SetColor4 的后两个参数对应左下 / 右下，与自由四边形的底边顺序一致。
-			Graphics()->SetColor4(Quad.m_aColor[0], Quad.m_aColor[1], Quad.m_aColor[3], Quad.m_aColor[2]);
-			const IGraphics::CFreeformItem Item(Quad.m_aPos[0], Quad.m_aPos[1], Quad.m_aPos[3], Quad.m_aPos[2]);
-			Graphics()->QuadsDrawFreeform(&Item, 1);
-		}
-		Graphics()->SetColor(1, 1, 1, 1);
-		Graphics()->QuadsSetRotation(0);
-		Graphics()->QuadsSetSubset(0, 0, 1, 1);
-		Graphics()->QuadsEnd();
-		Graphics()->BlendNormal();
+		qm_tee_trail::DrawFrame(*Graphics(), vFrame);
 	};
 	qm_tee_trail::RenderFrame(m_vFrameQuads, Prepare, Draw);
 }

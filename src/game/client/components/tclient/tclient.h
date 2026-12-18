@@ -493,7 +493,6 @@ class CTClient : public CComponent
 	void LoadMapHistory();
 	void SaveMapHistory();
 	void MarkMapHistoryDirty();
-	void StartMapHistorySession();
 	void EndMapHistorySession(bool SaveNow);
 	void UpdateMapHistorySession();
 	void TouchMapHistoryPlayTime();

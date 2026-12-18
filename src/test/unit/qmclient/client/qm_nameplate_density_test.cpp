@@ -58,6 +58,34 @@ TEST_F(CNameplateDensityTest, InsufficientBudgetDefersWholeNameplate)
 	EXPECT_EQ(m_Density.Revision(), 2u);
 }
 
+TEST_F(CNameplateDensityTest, StableDensitySkipsPartsAndRetryRecountsVisibleText)
+{
+	int Queries = 0;
+	int VisibleText = 6;
+	const auto Cost = [&] {
+		++Queries;
+		return VisibleText;
+	};
+	ASSERT_TRUE(m_Density.UpdateWithDeferredCost(1.0f, 1.0f, GRID, false, Cost, 16, m_Budget));
+	EXPECT_EQ(Queries, 1);
+	EXPECT_EQ(m_Budget, 10);
+	EXPECT_FALSE(m_Density.UpdateWithDeferredCost(1.0f, 1.0f, GRID, false, Cost, 16, m_Budget));
+	EXPECT_FALSE(m_Density.UpdateWithDeferredCost(1.07f, 1.0f, GRID, false, Cost, 16, m_Budget));
+	EXPECT_FALSE(m_Density.UpdateWithDeferredCost(1.3f, 1.0f, GRID, true, Cost, 16, m_Budget));
+	EXPECT_EQ(Queries, 1);
+	EXPECT_EQ(m_Budget, 10);
+
+	m_Budget = 4;
+	EXPECT_FALSE(m_Density.UpdateWithDeferredCost(1.3f, 1.0f, GRID, false, Cost, 16, m_Budget));
+	EXPECT_EQ(Queries, 2);
+	EXPECT_EQ(m_Budget, 4);
+	VisibleText = 3;
+	EXPECT_TRUE(m_Density.UpdateWithDeferredCost(1.3f, 1.0f, GRID, false, Cost, 16, m_Budget));
+	EXPECT_EQ(Queries, 3);
+	EXPECT_EQ(m_Budget, 1);
+	EXPECT_EQ(m_Density.Revision(), 2u);
+}
+
 TEST_F(CNameplateDensityTest, LargeNameplateWaitsForWholeFrameWithoutStarvation)
 {
 	ASSERT_TRUE(Update(1.0f));

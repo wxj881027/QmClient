@@ -281,13 +281,13 @@ void CPlayerPoints::EnsurePlaytimeQueried(const char *pPlayerName)
 
 void CPlayerPoints::EnsureRequest(const char *pPlayerName, bool Playtime)
 {
-	if(!pPlayerName || pPlayerName[0] == '\0')
+	// 计分板会为每位玩家尝试预取。两个请求槽都在使用时，无需逐个查缓存和读取时钟。
+	if(m_ActiveRequests.size() + m_PlaytimeRequests.size() >= MAX_CONCURRENT_REQUESTS || !pPlayerName || pPlayerName[0] == '\0')
 		return;
 	const std::string_view Name(pPlayerName);
 	const auto &Cache = Playtime ? m_PlaytimeCache : m_Cache;
 	const auto &Requests = Playtime ? m_PlaytimeRequests : m_ActiveRequests;
-	if(!Cache.ShouldQuery(Name, Now(), time_freq()) ||
-		m_ActiveRequests.size() + m_PlaytimeRequests.size() >= MAX_CONCURRENT_REQUESTS || Requests.contains(Name))
+	if(!Cache.ShouldQuery(Name, Now(), time_freq()) || Requests.contains(Name))
 		return;
 	StartRequest(pPlayerName, Playtime);
 }

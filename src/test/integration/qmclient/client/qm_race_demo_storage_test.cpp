@@ -6,6 +6,7 @@
 #include <game/client/components/qmclient/race_demo_storage.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 #include <test/test.h>
 
 #include <chrono>
@@ -23,6 +24,41 @@ using qm_race_demo::CFinalizer;
 
 namespace
 {
+	using EAttempt = CFinalizer::EAttempt;
+
+	class CExpiryEngine final : public IEngine
+	{
+	public:
+		std::shared_ptr<IJob> m_pJob;
+		bool m_Reject = false;
+		bool m_ThrowAfterEnqueue = false;
+
+		void Init() override {}
+		void AddJob(std::shared_ptr<IJob> pJob) override { m_pJob = std::move(pJob); }
+		bool TryAddJob(std::shared_ptr<IJob> pJob) override
+		{
+			if(m_Reject)
+				return false;
+			AddJob(std::move(pJob));
+			if(m_ThrowAfterEnqueue)
+				throw std::bad_alloc();
+			return true;
+		}
+		void ShutdownJobs() override { m_pJob.reset(); }
+		void SetAdditionalLogger(std::shared_ptr<ILogger> &&pLogger) override {}
+
+		void RunQueued()
+		{
+			ASSERT_NE(m_pJob, nullptr);
+			CJobPool Pool;
+			ASSERT_TRUE(Pool.TryInit(1));
+			ASSERT_TRUE(Pool.TryAdd(m_pJob));
+			EXPECT_TRUE(WaitForJobFinished(*m_pJob));
+			Pool.Shutdown();
+			EXPECT_EQ(m_pJob->State(), IJob::STATE_DONE);
+		}
+	};
+
 	class CObservedStorage : public qm_race_demo::CStorageOperations
 	{
 	public:
@@ -113,6 +149,7 @@ namespace
 		std::unique_ptr<IStorage> m_pStorage = m_Info.CreateTestStorage();
 		CDemoRecorder m_Recorder{nullptr, true};
 		CFinalizer m_Finalizer;
+		CExpiryEngine m_Engine;
 		std::optional<CObservedStorage> m_Operations;
 		int m_StopCalls = 0;
 		int m_ProgressCalls = 0;
@@ -173,7 +210,7 @@ namespace
 			return std::string(reinterpret_cast<const char *>(Path.data()), Path.size());
 		}
 
-		CFinalizer::EOutcome Attempt(std::chrono::nanoseconds Now = 0ns, bool Force = false)
+		CFinalizer::EOutcome Attempt(std::chrono::nanoseconds Now = 0ns, EAttempt Reason = EAttempt::NORMAL)
 		{
 			return m_Finalizer.Try(Now, *m_Operations, [this]() -> CFinalizer::CStopResult {
 					++m_StopCalls;
@@ -191,16 +228,16 @@ namespace
 					if(m_NotifyThrows)
 						throw 7;
 					if(m_OnNotify)
-						m_OnNotify(AfterCommit); }, Force);
+						m_OnNotify(AfterCommit); }, Reason, &m_Engine);
 		}
 
-		void BeginRealRecording()
+		void BeginRealRecording(int Time = 10000)
 		{
 			ASSERT_TRUE(qmclient::media_paths::PrepareWrite(m_pStorage.get(), SOURCE));
 			unsigned char MapData = 0;
 			ASSERT_EQ(m_Recorder.Start(m_pStorage.get(), SOURCE, "test", "map", SHA256_DIGEST{}, 0, "client", 0, &MapData, nullptr, nullptr, nullptr), 0);
 			ASSERT_TRUE(m_Recorder.IsRecording());
-			ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "map", "", false, 10000));
+			ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "map", "", false, Time));
 		}
 	};
 }
@@ -246,7 +283,7 @@ TEST_F(QmRaceDemoStorageIntegration, LaterHealthyStopCannotClearThisCapturesFail
 	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::RETRY);
 	m_RecordingValid = true;
 	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::RETRY);
-	EXPECT_EQ(Attempt(2s, true), CFinalizer::EOutcome::RETRY);
+	EXPECT_EQ(Attempt(2s, EAttempt::SHUTDOWN), CFinalizer::EOutcome::RETRY);
 	EXPECT_EQ(Read(SOURCE), "new10");
 	EXPECT_EQ(Read(OLD), "old20");
 	EXPECT_EQ(m_Operations->m_Scans, 0);
@@ -313,6 +350,120 @@ TEST_F(QmRaceDemoStorageIntegration, UnfinishedCaptureIsRemovedWithoutEnumeratin
 	EXPECT_EQ(m_Operations->m_Scans, 0);
 	EXPECT_FALSE(Exists(SOURCE));
 	EXPECT_EQ(Read(OLD), "keep");
+}
+
+TEST_F(QmRaceDemoStorageIntegration, ExpiryNeverQueuesRemovalUntilRecorderStops)
+{
+	Write(SOURCE, "open");
+	ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "", "", false, -1));
+	m_StopCompletes = false;
+	EXPECT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::RETRY);
+	EXPECT_EQ(m_Engine.m_pJob, nullptr);
+	EXPECT_FALSE(m_Finalizer.RemovingExpiredPreparation());
+	EXPECT_EQ(Read(SOURCE), "open");
+	m_StopCompletes = true;
+	EXPECT_EQ(Attempt(999ms), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_EQ(m_Notifications, std::vector<bool>{false});
+}
+
+TEST_F(QmRaceDemoStorageIntegration, ExpiryCannotDiscardATimedCapture)
+{
+	Prepare();
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::SAVED);
+	EXPECT_EQ(m_Engine.m_pJob, nullptr);
+	EXPECT_EQ(Read(DESTINATION), "new10");
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_FALSE(Exists(OLD));
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+}
+
+TEST_F(QmRaceDemoStorageIntegration, ExpiryStopsRecordingBeforeWorkerDeletesOnlyTheTemporaryFile)
+{
+	Write(OLD, "best");
+	BeginRealRecording(-1);
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_FALSE(m_Recorder.IsRecording());
+	EXPECT_TRUE(Exists(SOURCE));
+	EXPECT_TRUE(m_Finalizer.RemovingExpiredPreparation());
+	EXPECT_FALSE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_EQ(m_StopCalls, 1);
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(Read(OLD), "best");
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoStorageIntegration, ReenteringSameMapBeforeWorkerStartsPreservesNewRecording)
+{
+	Write(SOURCE, "old");
+	const std::string Path = Absolute(SOURCE);
+	ASSERT_TRUE(m_Finalizer.Queue(Path.c_str(), "", "", false, -1));
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_FALSE(m_Finalizer.Queue(SOURCE, "", "", false, 0));
+	ASSERT_EQ(Attempt(1ms, EAttempt::BEFORE_CAPTURE), CFinalizer::EOutcome::DISCARDED);
+	ASSERT_TRUE(m_Finalizer.CanStartCapture());
+	ASSERT_FALSE(Exists(SOURCE));
+	Write(SOURCE, "new");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Read(SOURCE), "new");
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::IDLE);
+}
+
+TEST_F(QmRaceDemoStorageIntegration, ShutdownCompletesAnUnscheduledExpiry)
+{
+	Write(SOURCE, "old");
+	ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "", "", false, -1));
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_EQ(Attempt(1ms, EAttempt::SHUTDOWN), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_FALSE(m_Finalizer.Pending());
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoStorageIntegration, FailedExpiredRemovalKeepsOriginalRetryDeadline)
+{
+	Write(OLD, "keep");
+	ASSERT_TRUE(m_pStorage->CreateFolder(SOURCE, IStorage::TYPE_SAVE));
+	ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "", "", false, -1));
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Attempt(20ms), CFinalizer::EOutcome::RETRY);
+	EXPECT_FALSE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(Attempt(999ms), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::RETRY);
+	EXPECT_EQ(m_Notifications, std::vector<bool>{false});
+	ASSERT_TRUE(m_pStorage->RemoveFolder(SOURCE, IStorage::TYPE_SAVE));
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(Read(OLD), "keep");
+}
+
+TEST_F(QmRaceDemoStorageIntegration, ExpiryFallsBackWhenPoolRejectsTheJob)
+{
+	Write(SOURCE, "old");
+	ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "", "", false, -1));
+	m_Engine.m_Reject = true;
+	EXPECT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(m_Engine.m_pJob, nullptr);
+}
+
+TEST_F(QmRaceDemoStorageIntegration, QueueExceptionCannotCauseASecondRemoval)
+{
+	Write(SOURCE, "old");
+	ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "", "", false, -1));
+	m_Engine.m_ThrowAfterEnqueue = true;
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::DISCARDED);
+	ASSERT_FALSE(Exists(SOURCE));
+	Write(SOURCE, "another capture");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Read(SOURCE), "another capture");
 }
 
 TEST_F(QmRaceDemoStorageIntegration, EmptyRecordSetAcceptsNewCapture)
@@ -561,7 +712,7 @@ TEST_F(QmRaceDemoStorageIntegration, ShutdownCanForceOneAttemptBeforeRetryDeadli
 	m_Operations->m_Failure = CObservedStorage::EFailure::RENAME_FALSE;
 	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::RETRY);
 	m_Operations->m_Failure = CObservedStorage::EFailure::NONE;
-	EXPECT_EQ(Attempt(1ns, true), CFinalizer::EOutcome::SAVED);
+	EXPECT_EQ(Attempt(1ns, EAttempt::SHUTDOWN), CFinalizer::EOutcome::SAVED);
 	EXPECT_EQ(m_StopCalls, 2);
 	EXPECT_TRUE(m_Finalizer.CanStartCapture());
 }
@@ -631,7 +782,7 @@ TEST_F(QmRaceDemoStorageIntegration, ProgressReentryCannotPublishOrReplaceTheAct
 	m_OnProgress = [&] {
 		EXPECT_FALSE(m_Finalizer.CanStartCapture());
 		EXPECT_FALSE(m_Finalizer.Queue("other/tmp.demo", "other", "", false, 5000));
-		EXPECT_EQ(Attempt(1s, true), CFinalizer::EOutcome::DEFERRED);
+		EXPECT_EQ(Attempt(1s, EAttempt::SHUTDOWN), CFinalizer::EOutcome::DEFERRED);
 	};
 	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::SAVED);
 	EXPECT_EQ(Read(DESTINATION), "new10");

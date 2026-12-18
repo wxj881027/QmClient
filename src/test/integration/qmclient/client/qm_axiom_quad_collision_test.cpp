@@ -302,6 +302,10 @@ TEST(QmAxiomQuadCollision, ThinNoHookQuadStopsHookAndWeaponRays)
 	EXPECT_EQ(F.m_Collision.IntersectLineTeleHook(vec2(0, 48), vec2(96, 48), &Hit, &Before, &TeleNr), TILE_NOHOOK);
 	EXPECT_NEAR(Hit.x, 32, 0.001f);
 	EXPECT_LT(Before.x, Hit.x);
+	vec2 GuideHit, GuideBefore;
+	EXPECT_EQ(F.m_Collision.IntersectLineTeleHookForGuide(vec2(0, 48), vec2(96, 48), &GuideHit, &GuideBefore, &TeleNr), TILE_NOHOOK);
+	EXPECT_EQ(GuideHit, Hit);
+	EXPECT_EQ(GuideBefore, Before);
 	EXPECT_EQ(F.m_Collision.IntersectLineTeleWeapon(vec2(0, 48), vec2(96, 48), &Hit, &Before, &TeleNr), TILE_NOHOOK);
 	EXPECT_EQ(F.m_Collision.IntersectNoLaser(vec2(0, 48), vec2(96, 48), &Hit, &Before), TILE_NOHOOK);
 }

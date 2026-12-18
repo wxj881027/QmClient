@@ -156,6 +156,39 @@ TEST_F(QmTextGlyphWorker, TextWidthMeasurementDoesNotQueueGlyphRendering)
 	m_Engine.DropHeldJobs();
 }
 
+TEST_F(QmTextGlyphWorker, RepeatedMeasurementsStillUploadBitmapOnFirstDraw)
+{
+	const auto Uploads = m_Graphics.m_Uploads;
+	const float Width = m_pText->TextWidth(37.0f, "Q");
+	ASSERT_GT(Width, 0.0f);
+	EXPECT_EQ(m_pText->TextWidth(37.0f, "Q"), Width);
+	EXPECT_EQ(m_Graphics.m_Uploads, Uploads);
+	EXPECT_EQ(m_pText->QmGlyphWorkerPendingCount(), 0);
+
+	m_pText->Text(8.0f, 8.0f, 37.0f, "Q");
+	const auto FirstDrawUploads = m_Graphics.m_Uploads;
+	EXPECT_GT(FirstDrawUploads, Uploads);
+	EXPECT_EQ(m_pText->TextWidth(37.0f, "Q"), Width);
+	m_pText->Text(8.0f, 8.0f, 37.0f, "Q");
+	EXPECT_EQ(m_Graphics.m_Uploads, FirstDrawUploads);
+}
+
+TEST_F(QmTextGlyphWorker, MeasuringAfterPrewarmPreservesThePendingJob)
+{
+	m_Engine.SetHoldJobs(true);
+	const float Width = m_pText->TextWidth(35.0f, "W");
+	ASSERT_GT(Width, 0.0f);
+	ASSERT_FALSE(m_pText->QmQueueTextGlyphsForPrewarm("W", 35, 64));
+	const auto Pending = m_pText->QmGlyphWorkerPendingCount();
+	ASSERT_GT(Pending, 0);
+	EXPECT_EQ(m_pText->TextWidth(35.0f, "W"), Width);
+	EXPECT_FALSE(m_pText->QmQueueTextGlyphsForPrewarm("W", 35, 64));
+	EXPECT_EQ(m_pText->QmGlyphWorkerPendingCount(), Pending);
+	const auto Uploads = m_Graphics.m_Uploads;
+	m_pText->Text(8.0f, 8.0f, 35.0f, "W");
+	EXPECT_GT(m_Graphics.m_Uploads, Uploads);
+}
+
 TEST_F(QmTextGlyphWorker, RepeatedPrewarmRequestsDoNotDuplicatePendingGlyphs)
 {
 	m_Engine.SetHoldJobs(true);

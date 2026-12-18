@@ -11,14 +11,36 @@
 
 namespace QmMapHistory
 {
+	// 只借用本次查询的名称或路径。连续更新同一张地图时可以直接与已保存的 ID 比较。
+	struct SSessionMapIdView
+	{
+		std::string_view m_Prefix;
+		std::string_view m_Value;
+
+		bool Matches(std::string_view Id) const noexcept
+		{
+			return Id.starts_with(m_Prefix) && Id.substr(m_Prefix.size()) == m_Value;
+		}
+	};
+
+	inline SSessionMapIdView SessionMapIdView(const char *pMapName, const char *pMapPath) noexcept
+	{
+		if(!pMapName || !pMapName[0])
+			return {};
+		if(pMapPath && pMapPath[0])
+			return {"path:", pMapPath};
+		return {"name:", pMapName};
+	}
+
 	// 空地图仍成功输出空ID；资源不足保留调用方原输出，避免与离线状态混淆。
 	inline bool TrySessionMapId(const char *pMapName, const char *pMapPath, std::string &Output) noexcept
 	{
 		try
 		{
+			const auto Id = SessionMapIdView(pMapName, pMapPath);
 			std::string Candidate;
-			if(pMapName && pMapName[0])
-				Candidate = pMapPath && pMapPath[0] ? std::string("path:") + pMapPath : std::string("name:") + pMapName;
+			if(!Id.m_Value.empty())
+				Candidate.append(Id.m_Prefix).append(Id.m_Value);
 			Output.swap(Candidate);
 			return true;
 		}

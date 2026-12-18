@@ -34,8 +34,9 @@ class CRaceDemo : public CComponent
 
 	void GetPath(char *pBuf, int Size) const;
 	bool StartRecord() noexcept;
-	void StopRecord(int Time = -1, bool Force = false) noexcept;
-	void FinishPending(bool Force = false) noexcept;
+	using EAttempt = qm_race_demo::CFinalizer::EAttempt;
+	void StopRecord(int Time = -1, EAttempt Attempt = EAttempt::NORMAL) noexcept;
+	void FinishPending(EAttempt Attempt = EAttempt::NORMAL) noexcept;
 	void ResetRaceState() noexcept;
 	void ReportSaveFailure(bool AfterCommit) noexcept;
 

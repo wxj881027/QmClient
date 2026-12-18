@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <type_traits>
 #include <vector>
@@ -56,6 +57,17 @@ inline bool GraphicsResolveQuadRange(size_t Available, int Offset, int &Count)
 inline unsigned int GraphicsQuadIndicesToNotify(size_t EndQuad, size_t InitialQuadCapacity)
 {
 	return EndQuad > InitialQuadCapacity && EndQuad <= GRAPHICS_MAX_CONTAINER_QUADS ? static_cast<unsigned int>(EndQuad * 6) : 0;
+}
+
+// 容器范围已经过 GraphicsResolveQuadRange 检查。命令保留字节偏移，Vulkan 从索引缓冲起点绘制。
+inline void *GraphicsQuadIndexOffset(size_t QuadOffset)
+{
+	return reinterpret_cast<void *>(QuadOffset * 6 * sizeof(unsigned int));
+}
+
+inline unsigned int GraphicsQuadFirstIndex(const void *pOffset)
+{
+	return static_cast<unsigned int>(reinterpret_cast<uintptr_t>(pOffset) / sizeof(unsigned int));
 }
 
 // 回调同步消费暂存区，不能修改源容器；提交失败继续传播，不重放已提交前缀。
