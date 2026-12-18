@@ -3,12 +3,18 @@
 
 #include "media_paths.h"
 
+#include <base/fs.h>
 #include <base/fs_path.h>
+
+#include <engine/engine.h>
+#include <engine/shared/jobs.h>
 
 #include <game/client/race.h>
 
 #include <chrono>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -16,6 +22,37 @@
 
 namespace qm_race_demo
 {
+	// 任务只持有已关闭的临时文件路径，不借用客户端、存储对象或录像器。
+	class CExpiredRemovalJob final : public IJob
+	{
+		const std::string m_Path;
+		std::once_flag m_Once;
+		bool m_Removed = false;
+
+		void Run() override { Finish(); }
+
+	public:
+		explicit CExpiredRemovalJob(std::string Path) :
+			m_Path(std::move(Path)) {}
+
+		bool Finish()
+		{
+			// 重进同图和退出可以接手还没调度的任务。队列稍后执行时不能再删除同名新录像。
+			std::call_once(m_Once, [this] {
+				try
+				{
+					m_Removed = fs_remove(m_Path.c_str()) == 0;
+				}
+				catch(...)
+				{
+					// 由主线程沿用原来的失败提示和重试间隔。
+					m_Removed = false;
+				}
+			});
+			return m_Removed;
+		}
+	};
+
 	class CStorageOperations
 	{
 		IStorage &m_Storage;
@@ -86,6 +123,19 @@ namespace qm_race_demo
 			return m_Storage.RenameFile(pSource, pDestination, Type, false);
 		}
 
+		std::shared_ptr<CExpiredRemovalJob> PrepareExpiredRemoval(const char *pPath, int Type)
+		{
+			// 与存储层的解析结果逐字节核对。相对路径、超长或不一致时保留同步删除。
+			std::string Path = PhysicalPath(pPath, Type);
+			if(Path.empty() || fs_is_relative_path(Path.c_str()))
+				return nullptr;
+			char aFullPath[IO_MAX_PATH_LENGTH];
+			m_Storage.GetCompletePath(Type, pPath, aFullPath, sizeof(aFullPath));
+			if(Path != aFullPath)
+				return nullptr;
+			return std::make_shared<CExpiredRemovalJob>(std::move(Path));
+		}
+
 		bool Remove(const char *pPath, int Type)
 		{
 			if(PhysicalPath(pPath, Type).empty())
@@ -109,6 +159,7 @@ namespace qm_race_demo
 		};
 
 		CRequest m_Request;
+		std::shared_ptr<CExpiredRemovalJob> m_pExpiredRemoval;
 		bool m_Pending = false;
 		bool m_Busy = false;
 		bool m_ReportedFailure = false;
@@ -137,6 +188,14 @@ namespace qm_race_demo
 			bool m_ValidRecording;
 		};
 
+		enum class EAttempt
+		{
+			NORMAL,
+			EXPIRED_PREPARATION,
+			BEFORE_CAPTURE,
+			SHUTDOWN,
+		};
+
 		enum class EOutcome
 		{
 			IDLE,
@@ -149,6 +208,7 @@ namespace qm_race_demo
 		};
 
 		bool Pending() const { return m_Pending; }
+		bool RemovingExpiredPreparation() const { return m_pExpiredRemoval && !m_Busy; }
 		bool CanStartCapture() const { return !m_Pending && !m_Busy; }
 
 		// 首次停止时固定文件与命名上下文；复位或后续失败不能改写待处理录像。
@@ -171,11 +231,14 @@ namespace qm_race_demo
 		}
 
 		template<typename TOperations, typename TStop, typename TProgress, typename TNotify>
-		EOutcome Try(std::chrono::nanoseconds Now, TOperations &Operations, const TStop &Stop, const TProgress &Progress, const TNotify &Notify, bool Force = false) noexcept
+		EOutcome Try(std::chrono::nanoseconds Now, TOperations &Operations, const TStop &Stop, const TProgress &Progress, const TNotify &Notify, EAttempt Attempt = EAttempt::NORMAL, IEngine *pEngine = nullptr) noexcept
 		{
 			if(!m_Pending)
 				return EOutcome::IDLE;
-			if(m_Busy || (!Force && Now < m_NextAttempt))
+			const bool Force = Attempt == EAttempt::SHUTDOWN;
+			if(m_Busy || (!Force && !m_pExpiredRemoval && Now < m_NextAttempt))
+				return EOutcome::DEFERRED;
+			if(m_pExpiredRemoval && !Force && Attempt != EAttempt::BEFORE_CAPTURE && !m_pExpiredRemoval->Finished())
 				return EOutcome::DEFERRED;
 			m_Busy = true;
 			struct CBusyGuard
@@ -183,11 +246,29 @@ namespace qm_race_demo
 				bool &m_Busy;
 				~CBusyGuard() { m_Busy = false; }
 			} BusyGuard{m_Busy};
-			const auto Interval = std::chrono::seconds(1);
-			m_NextAttempt = Now > std::chrono::nanoseconds::max() - Interval ? std::chrono::nanoseconds::max() : Now + Interval;
 			const CRequest Request = m_Request;
 			try
 			{
+				const int Type = qmclient::media_paths::StorageType(Request.m_aSource);
+				const auto FinishRemoval = [&] {
+					const bool Removed = m_pExpiredRemoval->Finish();
+					m_pExpiredRemoval.reset();
+					if(Removed || Operations.DestinationAvailable(Request.m_aSource, Type))
+					{
+						m_Pending = false;
+						return EOutcome::DISCARDED;
+					}
+					ReportOnce(Notify, false);
+					return EOutcome::RETRY;
+				};
+				if(m_pExpiredRemoval)
+				{
+					const EOutcome Result = FinishRemoval();
+					if(Result == EOutcome::DISCARDED || (!Force && Now < m_NextAttempt))
+						return Result;
+				}
+				const auto Interval = std::chrono::seconds(1);
+				m_NextAttempt = Now > std::chrono::nanoseconds::max() - Interval ? std::chrono::nanoseconds::max() : Now + Interval;
 				const CStopResult StopResult = Stop();
 				m_InvalidRecording |= !StopResult.m_ValidRecording;
 				if(!StopResult.m_Stopped)
@@ -195,9 +276,23 @@ namespace qm_race_demo
 					ReportOnce(Notify, false);
 					return EOutcome::RETRY;
 				}
-				const int Type = qmclient::media_paths::StorageType(Request.m_aSource);
 				if(Request.m_Time <= 0)
 				{
+					if(Attempt == EAttempt::EXPIRED_PREPARATION && pEngine)
+					{
+						try
+						{
+							m_pExpiredRemoval = Operations.PrepareExpiredRemoval(Request.m_aSource, Type);
+							if(m_pExpiredRemoval && pEngine->TryAddJob(m_pExpiredRemoval))
+								return EOutcome::DEFERRED;
+						}
+						catch(...)
+						{
+							// 可能已入队，接手同一任务，不能另开一次删除。
+						}
+						if(m_pExpiredRemoval)
+							return FinishRemoval();
+					}
 					if(!Operations.Remove(Request.m_aSource, Type))
 					{
 						ReportOnce(Notify, false);
