@@ -4135,40 +4135,6 @@ void CTClient::TouchMapHistoryPlayTime()
 	m_MapHistory.UpdatePlayTime(m_MapHistorySession.MapId(), CurrentMapHistoryPlayTimeMs());
 }
 
-void CTClient::StartMapHistorySession()
-{
-	if(g_Config.m_QmAutoSaveHistoryCount <= 0 || Client()->State() != IClient::STATE_ONLINE)
-		return;
-
-	const char *pMapName = Client()->GetCurrentMap();
-	if(pMapName == nullptr || pMapName[0] == '\0')
-		return;
-
-	std::string MapId;
-	if(!TryCurrentMapHistoryId(MapId))
-	{
-		EndMapHistorySession(true);
-		return;
-	}
-	if(MapId.empty())
-		return;
-	if(m_MapHistorySuppressedMapId == MapId)
-		return;
-
-	if(m_MapHistorySession.Active() && m_MapHistorySession.MapId() == MapId)
-	{
-		TouchMapHistoryPlayTime();
-		return;
-	}
-
-	EndMapHistorySession(true);
-
-	char aDate[32];
-	str_timestamp_format(aDate, sizeof(aDate), "%Y-%m-%d");
-	if(m_MapHistorySession.TryStart(m_MapHistory, pMapName, std::move(MapId), time_timestamp(), aDate, []() noexcept { return time_get(); }))
-		MarkMapHistoryDirty();
-}
-
 void CTClient::EndMapHistorySession(bool SaveNow)
 {
 	if(!m_MapHistorySession.Active())
@@ -4188,25 +4154,37 @@ void CTClient::UpdateMapHistorySession()
 		return;
 	}
 
-	std::string MapId;
-	if(!TryCurrentMapHistoryId(MapId))
+	const char *pMapName = Client()->GetCurrentMap();
+	if(!pMapName || !pMapName[0])
 	{
 		EndMapHistorySession(true);
 		return;
 	}
-	if(MapId.empty())
+	const char *pMapPath = Client()->GetCurrentMapPath();
+	const auto Current = QmMapHistory::SessionMapIdView(pMapName, pMapPath);
+	if(!m_MapHistorySuppressedMapId.empty() && Current.Matches(m_MapHistorySuppressedMapId))
+		return;
+	if(m_MapHistorySession.Active() && Current.Matches(m_MapHistorySession.MapId()))
 	{
-		EndMapHistorySession(true);
+		if(!m_MapHistorySuppressedMapId.empty())
+			m_MapHistorySuppressedMapId.clear();
+		TouchMapHistoryPlayTime();
 		return;
 	}
-	if(!m_MapHistorySuppressedMapId.empty() && m_MapHistorySuppressedMapId != MapId)
-		m_MapHistorySuppressedMapId.clear();
-	if(m_MapHistorySuppressedMapId == MapId)
-		return;
 
-	if(m_MapHistorySession.Active() && m_MapHistorySession.MapId() != MapId)
+	std::string MapId;
+	if(!QmMapHistory::TrySessionMapId(pMapName, pMapPath, MapId))
+	{
 		EndMapHistorySession(true);
-	StartMapHistorySession();
+		return;
+	}
+	m_MapHistorySuppressedMapId.clear();
+	EndMapHistorySession(true);
+
+	char aDate[32];
+	str_timestamp_format(aDate, sizeof(aDate), "%Y-%m-%d");
+	if(m_MapHistorySession.TryStart(m_MapHistory, pMapName, std::move(MapId), time_timestamp(), aDate, []() noexcept { return time_get(); }))
+		MarkMapHistoryDirty();
 }
 
 void CTClient::HandleMapHistoryDeath(int ClientId)

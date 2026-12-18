@@ -4,6 +4,34 @@
 
 #include <array>
 
+TEST(MapHistoryId, CurrentMapMatchesOnlyTheCompleteStoredIdentity)
+{
+	const auto Path = QmMapHistory::SessionMapIdView("另一名称", "maps/地图.map");
+	EXPECT_TRUE(Path.Matches("path:maps/地图.map"));
+	EXPECT_FALSE(Path.Matches("name:maps/地图.map"));
+	EXPECT_FALSE(Path.Matches("path:maps/地图.map.bak"));
+	EXPECT_FALSE(Path.Matches("path:maps/地图"));
+	EXPECT_FALSE(Path.Matches("path"));
+	EXPECT_FALSE(Path.Matches(""));
+}
+
+TEST(MapHistoryId, CurrentNameIsUsedOnlyWhenNoPathIsAvailable)
+{
+	for(const char *pPath : std::array<const char *, 2>{nullptr, ""})
+	{
+		const auto Name = QmMapHistory::SessionMapIdView("Map", pPath);
+		EXPECT_TRUE(Name.Matches("name:Map"));
+		EXPECT_FALSE(Name.Matches("name:map"));
+		EXPECT_FALSE(Name.Matches("path:Map"));
+	}
+	for(const char *pName : std::array<const char *, 2>{nullptr, ""})
+	{
+		const auto Missing = QmMapHistory::SessionMapIdView(pName, "maps/Map.map");
+		EXPECT_TRUE(Missing.Matches(""));
+		EXPECT_FALSE(Missing.Matches("path:maps/Map.map"));
+	}
+}
+
 TEST(MapHistoryId, NonemptyPathKeepsTheExistingPathIdentity)
 {
 	std::string Output = "old";

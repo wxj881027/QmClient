@@ -45,6 +45,22 @@ namespace
 	}
 }
 
+TEST(MapHistoryIdAllocation, MatchingAnUnchangedLongPathNeedsNoAllocation)
+{
+	const char *pPath = "maps/long-map-path-that-needs-an-allocation.map";
+	std::string Id;
+	ASSERT_TRUE(QmMapHistory::TrySessionMapId("Map", pPath, Id));
+	bool Matches;
+	size_t Attempts;
+	{
+		CPredictionAllocationFailure Count(std::numeric_limits<size_t>::max());
+		Matches = QmMapHistory::SessionMapIdView("Map", pPath).Matches(Id);
+		Attempts = Count.Attempts();
+	}
+	EXPECT_TRUE(Matches);
+	EXPECT_EQ(Attempts, 0u);
+}
+
 TEST(MapHistoryIdAllocation, PathAllocationFailureRetainsTheOldIdentityAndAllowsRetry)
 {
 	ExpectEveryAllocationFailurePreservesOutput("Map", "maps/long-map-path-that-needs-an-allocation.map");
