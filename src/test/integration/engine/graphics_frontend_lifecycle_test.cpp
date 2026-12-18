@@ -14,6 +14,7 @@
 #include <test/support/threaded_graphics_backend.h>
 #include <test/test.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <memory>
@@ -690,6 +691,24 @@ TEST_F(CGraphicsFrontendTest, PackedQuadsMatchFreeformCornersAndLeaveFollowingDr
 			EXPECT_EQ(pVertices[2 * Count].m_Tex, vec2(0.1f, 0.2f));
 		}
 		EXPECT_EQ(Renders, 1);
+	}
+}
+
+TEST(QmTeeTrailColors, MatchesGraphicsAtEveryByteRoundingBoundary)
+{
+	qm_tee_trail::SQuad Quad{};
+	for(int i = 0; i < 255; ++i)
+	{
+		const float Mid = (static_cast<float>(i) + 0.5f) / 255.0f;
+		const float Below = std::nextafter(Mid, 0.0f);
+		const float Above = std::nextafter(Mid, 1.0f);
+		Quad.m_aColor[0] = ColorRGBA(Below, Mid, Above, 1.0f);
+		Quad.m_aColor[1] = ColorRGBA(Mid, Above, -1.0f, Below);
+		Quad.m_aColor[2] = ColorRGBA(Above, 0.0f, Below, Mid);
+		Quad.m_aColor[3] = ColorRGBA(2.0f, Below, Mid, Above);
+		const auto aColors = qm_tee_trail::NormalizeQuadColors(Quad);
+		for(size_t j = 0; j < aColors.size(); ++j)
+			EXPECT_EQ(aColors[j], IGraphics::NormalizeColor(Quad.m_aColor[j])) << i << " / " << j;
 	}
 }
 
