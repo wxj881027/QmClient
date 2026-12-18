@@ -6448,11 +6448,23 @@ void CGameClient::CClientData::UpdateSkinInfo()
 	const CSkinDescriptor SkinDescriptor = ToSkinDescriptor();
 	if(SkinDescriptor.m_Flags == 0)
 	{
+		m_AppliedRemoteSixSkin = false;
 		return;
 	}
 
+	// 只复用已完整应用的远端 0.6 外观。本地配置、队伍色、隐私替换和过渡仍逐次处理。
+	const int LocalDummy = LocalSkinConfigIndex();
+	const bool DirectRemoteSkin = SkinDescriptor.m_Flags == CSkinDescriptor::FLAG_SIX && LocalDummy < 0 &&
+				      m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE && !m_pGameClient->IsTeamPlay() &&
+				      !m_pGameClient->ShouldHideStreamerSkin(m_ClientId);
+	const auto &Key = m_LastSkinTransitionKey;
+	if(DirectRemoteSkin && m_AppliedRemoteSixSkin && m_pSkinInfo && m_pSkinInfo->DescriptorRenderInfoReady() &&
+		m_pSkinInfo->SkinDescriptor() == SkinDescriptor && m_HasSkinTransitionKey && !m_SkinTransitionStart &&
+		Key.m_SkinDescriptor == SkinDescriptor && Key.m_SkinGeneration == m_RenderInfoSkinGeneration &&
+		Key.m_UseCustomColor == m_UseCustomColor && Key.m_ColorBody == m_ColorBody && Key.m_ColorFeet == m_ColorFeet)
+		return;
+
 	const auto &&ApplySkinProperties = [&]() {
-		const int LocalDummy = LocalSkinConfigIndex();
 		const bool UseServerControlledSkin = LocalDummy >= 0 && m_pGameClient->ShouldUseServerControlledLocalSkin();
 		if(SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX)
 		{
@@ -6505,21 +6517,15 @@ void CGameClient::CClientData::UpdateSkinInfo()
 		CTeeRenderInfo TeeRenderInfo;
 		m_pSkinInfo = m_pGameClient->CreateManagedTeeRenderInfo(TeeRenderInfo, SkinDescriptor);
 		m_pSkinInfo->SetRefreshCallback([&]() { UpdateRenderInfo(); });
-		ApplySkinProperties();
-		m_pSkinInfo->m_RefreshCallback();
 	}
 	else if(m_pSkinInfo->SkinDescriptor() != SkinDescriptor)
 	{
 		m_pSkinInfo->m_SkinDescriptor = SkinDescriptor;
 		m_pGameClient->RefreshSkin(m_pSkinInfo);
-		ApplySkinProperties();
-		m_pSkinInfo->m_RefreshCallback();
 	}
-	else
-	{
-		ApplySkinProperties();
-		m_pSkinInfo->m_RefreshCallback();
-	}
+	ApplySkinProperties();
+	m_pSkinInfo->m_RefreshCallback();
+	m_AppliedRemoteSixSkin = DirectRemoteSkin && m_pSkinInfo->DescriptorRenderInfoReady();
 }
 
 namespace
@@ -6609,6 +6615,8 @@ namespace
 
 void CGameClient::CClientData::UpdateRenderInfo()
 {
+	// 异步贴图提交、隐私切换或失效修复都会单独调用此处，下次更新需重新应用配色。
+	m_AppliedRemoteSixSkin = false;
 	const CSkinDescriptor SkinDescriptor = ToSkinDescriptor();
 	CSkinDescriptor RenderSkinDescriptor = SkinDescriptor;
 	CTeeRenderInfo NewRenderInfo = m_pSkinInfo->TeeRenderInfo();
@@ -6762,8 +6770,12 @@ void CGameClient::CClientData::UpdateRenderInfo()
 	};
 	bool ResourceChanged = !SameSkinTextures(m_RenderInfo.m_OriginalRenderSkin, NewRenderInfo.m_OriginalRenderSkin) ||
 			       !SameSkinTextures(m_RenderInfo.m_ColorableRenderSkin, NewRenderInfo.m_ColorableRenderSkin);
+	bool DecorationChanged = false;
 	for(int Dummy = 0; Dummy < NUM_DUMMIES && !ResourceChanged; ++Dummy)
 	{
+		// 装饰贴图参与失效检查，沿用原有的换肤动画判定。
+		DecorationChanged |= !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_HatTexture, NewRenderInfo.m_aSixup[Dummy].m_HatTexture) ||
+				     !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_BotTexture, NewRenderInfo.m_aSixup[Dummy].m_BotTexture);
 		for(int Part = 0; Part < protocol7::NUM_SKINPARTS && !ResourceChanged; ++Part)
 		{
 			ResourceChanged = !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_aOriginalTextures[Part], NewRenderInfo.m_aSixup[Dummy].m_aOriginalTextures[Part]) ||
@@ -6774,7 +6786,8 @@ void CGameClient::CClientData::UpdateRenderInfo()
 		++m_RenderInfoSkinGeneration;
 	UpdateSkinChangeTransition(NewRenderInfo, RenderSkinDescriptor);
 	m_RenderInfo = NewRenderInfo;
-	m_pGameClient->m_TeeTextureValidation.Invalidate();
+	if(ResourceChanged || DecorationChanged || !DescriptorRenderInfoReady)
+		m_pGameClient->m_TeeTextureValidation.Invalidate();
 	m_RenderInfoSkinDescriptor = DescriptorRenderInfoReady ? SkinDescriptor : m_RenderInfoSkinDescriptor;
 	if(DescriptorRenderInfoReady)
 	{
@@ -6968,6 +6981,7 @@ void CGameClient::CClientData::Reset()
 	m_SkinTransitionPreviousRenderInfo.Reset();
 	m_SkinTransitionStart.reset();
 	m_HasSkinTransitionKey = false;
+	m_AppliedRemoteSixSkin = false;
 
 	m_Angle = 0.0f;
 	m_Active = false;

@@ -892,6 +892,7 @@ public:
 			}
 		} m_LastSkinTransitionKey;
 		bool m_HasSkinTransitionKey = false;
+		bool m_AppliedRemoteSixSkin = false;
 		std::optional<std::chrono::nanoseconds> m_SkinTransitionStart;
 
 		float m_Angle;
