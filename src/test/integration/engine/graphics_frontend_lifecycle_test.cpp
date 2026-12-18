@@ -7,6 +7,8 @@
 
 #include <generated/data_types.h>
 
+#include <game/client/components/qmclient/tee_trail_render.h>
+
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
 #include <test/support/threaded_graphics_backend.h>
@@ -556,6 +558,69 @@ TEST_F(CGraphicsFrontendTest, PackedQuadsMatchFreeformCornersAndLeaveFollowingDr
 			EXPECT_EQ(pVertices[2 * Count].m_Tex, vec2(0.1f, 0.2f));
 		}
 		EXPECT_EQ(Renders, 1);
+	}
+}
+
+TEST_F(CGraphicsFrontendTest, TeeTrailsPreserveCornersAndBlendOrderAcrossPackedBatches)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	std::vector<qm_tee_trail::SQuad> vFrame(103);
+	for(size_t i = 0; i < vFrame.size(); ++i)
+	{
+		const float X = static_cast<float>(i) * 10;
+		vFrame[i] = {
+			{{X, 1}, {X + 7, 2}, {X + 8, 6}, {X + 1, 5}},
+			{{1, 0, 0, 1}, {0, 1, 0, 0.5f}, {0, 0, 1, 0.25f}, {1, 1, 0, 0.75f}},
+			(i >= 49 && i < 101) || i == 102};
+	}
+	const GL_SColor aColors[] = {{255, 0, 0, 255}, {0, 255, 0, 128}, {255, 255, 0, 191}, {0, 0, 255, 64}};
+	const vec2 aTex[] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
+	const int aTriangles[] = {0, 1, 2, 0, 2, 3};
+	for(const int Triangles : {0, 1})
+	{
+		g_Config.m_GfxQuadAsTriangle = Triangles;
+		qm_tee_trail::DrawFrame(*m_pGraphics, vFrame);
+		// 最后一层使用加法混合，后续普通绘制必须恢复默认状态。
+		m_pGraphics->QuadsBegin();
+		const IGraphics::CQuadItem Next(0, 0, 2, 2);
+		m_pGraphics->QuadsDrawTL(&Next, 1);
+		m_pGraphics->QuadsEnd();
+		m_pGraphics->Swap();
+
+		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+		size_t QuadIndex = 0;
+		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		{
+			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
+				continue;
+			const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+			ASSERT_EQ(pRender->m_PrimType, Triangles ? EPrimitiveType::TRIANGLES : EPrimitiveType::QUADS);
+			ASSERT_NE(pRender->m_pVertices, nullptr);
+			const auto *pVertex = pRender->m_pVertices;
+			const unsigned PrimPerQuad = Triangles ? 2 : 1;
+			ASSERT_EQ(pRender->m_PrimCount % PrimPerQuad, 0u);
+			for(unsigned i = 0; i < pRender->m_PrimCount; i += PrimPerQuad, ++QuadIndex)
+			{
+				ASSERT_LE(QuadIndex, vFrame.size());
+				if(QuadIndex == vFrame.size())
+				{
+					EXPECT_EQ(pRender->m_State.m_BlendMode, EBlendMode::ALPHA);
+					EXPECT_EQ(pVertex->m_Color, GL_SColor(255, 255, 255, 255));
+					continue;
+				}
+				const auto &Quad = vFrame[QuadIndex];
+				EXPECT_EQ(pRender->m_State.m_BlendMode, Quad.m_Additive ? EBlendMode::ADDITIVE : EBlendMode::ALPHA);
+				for(int j = 0; j < (Triangles ? 6 : 4); ++j, ++pVertex)
+				{
+					const int Corner = Triangles ? aTriangles[j] : j;
+					EXPECT_EQ(pVertex->m_Pos, Quad.m_aPos[Corner]);
+					EXPECT_EQ(pVertex->m_Tex, aTex[Corner]);
+					EXPECT_EQ(pVertex->m_Color, aColors[Corner]);
+				}
+			}
+		}
+		EXPECT_EQ(QuadIndex, vFrame.size() + 1);
 	}
 }
 
