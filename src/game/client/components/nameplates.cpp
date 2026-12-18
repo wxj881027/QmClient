@@ -223,14 +223,22 @@ static SQmTextEffectRenderStyle BuildQmNameplateTextStyle(CGameClient &This, Col
 	Style.m_TextColor = TextColor;
 	// RenderTextContainerWithEffects applies the nameplate alpha once to every pass.
 	Style.m_OutlineColor = s_OutlineColor;
-	Style.m_BorderColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateTextBorderColor, true));
-	Style.m_BorderRange = (float)std::clamp(g_Config.m_QmNameplateTextBorderRange, 1, 4);
-	Style.m_GradientColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateTextGradientColor, true));
-	Style.m_GlowColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateTextGlowColor, true));
-	Style.m_GlowRange = (float)std::clamp(g_Config.m_QmNameplateTextGlowRange, 1, 12);
-	Style.m_Time = This.Client()->GlobalTime();
-	if(Style.m_Effects != 0)
-		Style.m_MaxEffectDraws = s_QmNameplateEffectLodDraws;
+	if(Style.m_Effects == 0)
+		return Style;
+
+	if(Style.m_Effects & QM_TEXT_EFFECT_BORDER)
+	{
+		Style.m_BorderColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateTextBorderColor, true));
+		Style.m_BorderRange = (float)std::clamp(g_Config.m_QmNameplateTextBorderRange, 1, 4);
+	}
+	if(Style.m_Effects & QM_TEXT_EFFECT_GLOW)
+	{
+		Style.m_GlowColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateTextGlowColor, true));
+		Style.m_GlowRange = (float)std::clamp(g_Config.m_QmNameplateTextGlowRange, 1, 12);
+	}
+	if(Style.m_Effects & QM_TEXT_EFFECT_RAINBOW)
+		Style.m_Time = This.Client()->GlobalTime();
+	Style.m_MaxEffectDraws = s_QmNameplateEffectLodDraws;
 	return Style;
 }
 

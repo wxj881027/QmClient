@@ -503,6 +503,106 @@ TEST_F(CGraphicsFrontendTest, UnloadingOneMissingSpriteKeepsTheOtherSpriteOnTheB
 	EXPECT_EQ(pRender->m_State.m_Texture, Second.Id());
 }
 
+TEST_F(CGraphicsFrontendTest, PackedQuadsMatchFreeformCornersAndLeaveFollowingDrawStateIntact)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	const IGraphics::CFreeformItem Item({1, 2}, {12, 3}, {4, 13}, {15, 16});
+	const IGraphics::CColorVertex aColors[] = {
+		{0, 1.2f, -0.5f, 0.5f, 1.0f},
+		{1, 1.0f, 0.0f, 1.0f, 0.0f},
+		{2, 0.0f, 0.5f, 1.0f, 0.75f},
+		{3, 0.5f, 1.0f, 0.0f, 0.25f}};
+	const IGraphics::TQuadVertices Quad = {{
+		{{1, 2}, {0, 0}, {255, 0, 128, 255}},
+		{{12, 3}, {1, 0}, {255, 0, 255, 0}},
+		{{15, 16}, {0, 1}, {128, 255, 0, 64}},
+		{{4, 13}, {1, 1}, {0, 128, 255, 191}},
+	}};
+	for(const int Triangles : {0, 1})
+	{
+		g_Config.m_GfxQuadAsTriangle = Triangles;
+		m_pGraphics->QuadsBegin();
+		m_pGraphics->SetColorVertex(aColors, std::size(aColors));
+		m_pGraphics->QuadsDrawFreeform(&Item, 1);
+		m_pGraphics->SetColor(ColorRGBA(0.0f, 1.0f, 0.0f, 0.5f));
+		m_pGraphics->QuadsSetSubset(0.1f, 0.2f, 0.3f, 0.4f);
+		m_pGraphics->QuadsDrawVertices({});
+		m_pGraphics->QuadsDrawVertices({&Quad, 1});
+		m_pGraphics->QuadsDrawFreeform(&Item, 1);
+		m_pGraphics->QuadsEnd();
+		m_pGraphics->Swap();
+
+		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+		int Renders = 0;
+		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		{
+			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
+				continue;
+			++Renders;
+			const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+			ASSERT_EQ(pRender->m_PrimType, Triangles ? EPrimitiveType::TRIANGLES : EPrimitiveType::QUADS);
+			ASSERT_EQ(pRender->m_PrimCount, Triangles ? 6u : 3u);
+			const int Count = Triangles ? 6 : 4;
+			const auto *pVertices = pRender->m_pVertices;
+			ASSERT_NE(pVertices, nullptr);
+			for(int i = 0; i < Count; ++i)
+			{
+				EXPECT_EQ(pVertices[i].m_Pos, pVertices[Count + i].m_Pos);
+				EXPECT_EQ(pVertices[i].m_Tex, pVertices[Count + i].m_Tex);
+				EXPECT_EQ(pVertices[i].m_Color, pVertices[Count + i].m_Color);
+				EXPECT_EQ(pVertices[2 * Count + i].m_Color, GL_SColor(0, 255, 0, 128));
+			}
+			EXPECT_EQ(pVertices[2 * Count].m_Tex, vec2(0.1f, 0.2f));
+		}
+		EXPECT_EQ(Renders, 1);
+	}
+}
+
+TEST_F(CGraphicsFrontendTest, PackedQuadsSurviveVertexBufferRolloverAfterAnImmediateDraw)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	for(const int Triangles : {0, 1})
+	{
+		g_Config.m_GfxQuadAsTriangle = Triangles;
+		const size_t VerticesPerQuad = Triangles ? 6 : 4;
+		std::vector<IGraphics::TQuadVertices> vQuads(CCommandBuffer::MAX_VERTICES / VerticesPerQuad + 11);
+		for(size_t i = 0; i < vQuads.size(); ++i)
+		{
+			for(auto &Vertex : vQuads[i])
+				Vertex.m_Pos.x = static_cast<float>(i);
+		}
+		const IGraphics::CQuadItem Prefix(-1, 2, 4, 3);
+		m_pGraphics->QuadsBegin();
+		m_pGraphics->QuadsDrawTL(&Prefix, 1);
+		m_pGraphics->QuadsDrawVertices(vQuads);
+		m_pGraphics->QuadsEnd();
+		m_pGraphics->Swap();
+
+		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+		size_t Seen = 0;
+		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		{
+			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
+				continue;
+			const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+			ASSERT_EQ(pRender->m_PrimType, Triangles ? EPrimitiveType::TRIANGLES : EPrimitiveType::QUADS);
+			ASSERT_NE(pRender->m_pVertices, nullptr);
+			const size_t Count = pRender->m_PrimCount * (Triangles ? 3 : 4);
+			ASSERT_EQ(Count % VerticesPerQuad, 0u);
+			for(size_t i = 0; i < Count; ++i, ++Seen)
+			{
+				if(Seen == 0)
+					EXPECT_EQ(pRender->m_pVertices[i].m_Pos, vec2(-1, 2));
+				if(Seen >= VerticesPerQuad)
+					ASSERT_FLOAT_EQ(pRender->m_pVertices[i].m_Pos.x, static_cast<float>(Seen / VerticesPerQuad - 1));
+			}
+		}
+		EXPECT_EQ(Seen, (vQuads.size() + 1) * VerticesPerQuad);
+	}
+}
+
 TEST_F(CGraphicsFrontendTest, OversizedProceduralEntityBatchPreservesQuadOrderAcrossCommands)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);

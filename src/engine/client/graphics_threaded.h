@@ -1802,6 +1802,7 @@ public:
 	void QuadsTex3DDrawTL(const CQuadItem *pArray, int Num) override;
 
 	void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) override;
+	void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override;
 	void QuadsText(float x, float y, float Size, const char *pText) override;
 
 	void DrawRectExt(float x, float y, float w, float h, float r, int Corners) override;

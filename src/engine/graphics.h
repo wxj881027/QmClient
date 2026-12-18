@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -1151,6 +1152,9 @@ public:
 	virtual void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) = 0;
 
 	virtual void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) = 0;
+	// 每组沿轮廓依次给出四个完整顶点。颜色和纹理坐标随顶点提交，保留当前绘制状态。
+	using TQuadVertices = std::array<GL_SVertex, 4>;
+	virtual void QuadsDrawVertices(std::span<const TQuadVertices> Quads) = 0;
 	virtual void QuadsText(float x, float y, float Size, const char *pText) = 0;
 
 	// sprites
@@ -1210,6 +1214,15 @@ public:
 		CColorVertex(int i, ColorRGBA Color) :
 			m_Index(i), m_R(Color.r), m_G(Color.g), m_B(Color.b), m_A(Color.a) {}
 	};
+
+	// 即时绘制和预先生成的顶点使用相同的取整规则。
+	static constexpr GL_SColor NormalizeColor(ColorRGBA Color)
+	{
+		const auto Channel = [](float Value) {
+			return static_cast<unsigned char>(std::clamp(Value, 0.0f, 1.0f) * 255.0f + 0.5f);
+		};
+		return {Channel(Color.r), Channel(Color.g), Channel(Color.b), Channel(Color.a)};
+	}
 
 	// QmClient：按 CColorVertex 的 m_Index 逐槽提交角点颜色，
 	// 供需要在一次绘制里指定任意角点颜色的调用点使用；未指定的槽位保持原值。

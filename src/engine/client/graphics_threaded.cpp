@@ -90,16 +90,6 @@ static ColorRGBA CommandColorToColorRGBA(const CCommandBuffer::SColor &Color)
 	return ColorRGBA(Color.r / 255.0f, Color.g / 255.0f, Color.b / 255.0f, Color.a / 255.0f);
 }
 
-static CCommandBuffer::SColor ColorRGBAToCommandColor(ColorRGBA Color)
-{
-	CCommandBuffer::SColor Result;
-	Result.r = (unsigned char)(std::clamp(Color.r, 0.0f, 1.0f) * 255.0f + 0.5f);
-	Result.g = (unsigned char)(std::clamp(Color.g, 0.0f, 1.0f) * 255.0f + 0.5f);
-	Result.b = (unsigned char)(std::clamp(Color.b, 0.0f, 1.0f) * 255.0f + 0.5f);
-	Result.a = (unsigned char)(std::clamp(Color.a, 0.0f, 1.0f) * 255.0f + 0.5f);
-	return Result;
-}
-
 static ColorRGBA ColorWithAlpha(ColorRGBA Color, float Alpha)
 {
 	Color.a = Alpha;
@@ -2129,21 +2119,6 @@ void CGraphics_Threaded::QuadsSetRotation(float Angle)
 	m_Rotation = Angle;
 }
 
-constexpr static unsigned char NormalizeColorComponent(float ColorComponent)
-{
-	return (unsigned char)(std::clamp(ColorComponent, 0.0f, 1.0f) * 255.0f + 0.5f); // +0.5f to round to nearest
-}
-
-constexpr static CCommandBuffer::SColor NormalizeColor(ColorRGBA Color)
-{
-	CCommandBuffer::SColor NormalizedColor;
-	NormalizedColor.r = NormalizeColorComponent(Color.r);
-	NormalizedColor.g = NormalizeColorComponent(Color.g);
-	NormalizedColor.b = NormalizeColorComponent(Color.b);
-	NormalizedColor.a = NormalizeColorComponent(Color.a);
-	return NormalizedColor;
-}
-
 void CGraphics_Threaded::SetColorVertex(const CColorVertex *pArray, size_t Num)
 {
 	dbg_assert(m_Drawing != EDrawing::NONE, "called Graphics()->SetColorVertex without begin");
@@ -2175,20 +2150,17 @@ void CGraphics_Threaded::SetColor2(ColorRGBA First, ColorRGBA Second)
 
 void CGraphics_Threaded::SetColor4Raw(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight)
 {
-	m_aColor[0] = ColorRGBAToCommandColor(TopLeft);
-	m_aColor[1] = ColorRGBAToCommandColor(TopRight);
-	m_aColor[2] = ColorRGBAToCommandColor(BottomRight);
-	m_aColor[3] = ColorRGBAToCommandColor(BottomLeft);
+	m_aColor[0] = NormalizeColor(TopLeft);
+	m_aColor[1] = NormalizeColor(TopRight);
+	m_aColor[2] = NormalizeColor(BottomRight);
+	m_aColor[3] = NormalizeColor(BottomLeft);
 }
 
 void CGraphics_Threaded::SetColor4(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight)
 {
 	dbg_assert(m_Drawing == EDrawing::QUADS || m_Drawing == EDrawing::TRIANGLES, "Called Graphics()->SetColor4 while not drawing quads or triangles");
 
-	m_aColor[0] = NormalizeColor(TopLeft);
-	m_aColor[1] = NormalizeColor(TopRight);
-	m_aColor[2] = NormalizeColor(BottomRight);
-	m_aColor[3] = NormalizeColor(BottomLeft);
+	SetColor4Raw(TopLeft, TopRight, BottomLeft, BottomRight);
 }
 
 void CGraphics_Threaded::ChangeColorOfQuadVertices(size_t QuadOffset, unsigned char r, unsigned char g, unsigned char b, unsigned char a)
@@ -2329,6 +2301,37 @@ void CGraphics_Threaded::QuadsDrawFreeform(const CFreeformItem *pArray, int Num)
 		}
 	};
 	WriteGraphicsVertexBatches(static_cast<size_t>(Num), VerticesPerItem, m_NumVertices, Write, [&] { FlushVertices(); });
+}
+
+void CGraphics_Threaded::QuadsDrawVertices(std::span<const TQuadVertices> Quads)
+{
+	dbg_assert(m_Drawing == EDrawing::QUADS, "called Graphics()->QuadsDrawVertices without QuadsBegin");
+	const bool Triangles = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad;
+	const int VerticesPerQuad = Triangles ? 6 : 4;
+	const auto Write = [&](size_t Offset, int Batch) {
+		auto *pDst = m_aVertices + m_NumVertices;
+		const auto *pSrc = Quads.data() + Offset;
+		if(Triangles)
+		{
+			for(int i = 0; i < Batch; ++i, pDst += 6)
+			{
+				const auto &Quad = pSrc[i];
+				pDst[0] = Quad[0];
+				pDst[1] = Quad[1];
+				pDst[2] = Quad[2];
+				pDst[3] = Quad[0];
+				pDst[4] = Quad[2];
+				pDst[5] = Quad[3];
+			}
+		}
+		else
+		{
+			static_assert(sizeof(TQuadVertices) == 4 * sizeof(GL_SVertex));
+			mem_copy(pDst, pSrc, Batch * sizeof(TQuadVertices));
+		}
+		AddVertices(Batch * VerticesPerQuad);
+	};
+	WriteGraphicsVertexBatches(Quads.size(), VerticesPerQuad, m_NumVertices, Write, [&] { FlushVertices(); });
 }
 
 void CGraphics_Threaded::QuadsText(float x, float y, float Size, const char *pText)
@@ -3283,7 +3286,7 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 	aVertices[1].m_Tex = vec2(UvRect.z, UvRect.y);
 	aVertices[2].m_Tex = vec2(UvRect.z, UvRect.w);
 	aVertices[3].m_Tex = vec2(UvRect.x, UvRect.w);
-	const CCommandBuffer::SColor Color = ColorRGBAToCommandColor(Params.m_Color);
+	const CCommandBuffer::SColor Color = NormalizeColor(Params.m_Color);
 	for(auto &Vertex : aVertices)
 		Vertex.m_Color = Color;
 
