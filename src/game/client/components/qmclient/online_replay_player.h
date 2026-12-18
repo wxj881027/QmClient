@@ -288,21 +288,6 @@ public:
 	bool PanelOpen() const { return m_PanelOpen; }
 	void OpenPanel() { m_PanelOpen = true; }
 	void ClosePanel() { m_PanelOpen = false; }
-
-	enum class EEscapeAction
-	{
-		PASS_TO_UI,
-		OPEN_GAME_MENU,
-		IGNORE_REPEAT,
-	};
-	// Esc 由菜单处理，控制栏的显隐不影响退出入口。长按不能把刚打开的菜单再次关掉。
-	static EEscapeAction RankOneEscape(bool MenuActive, bool PopupActive, bool Repeat)
-	{
-		if(Repeat)
-			return EEscapeAction::IGNORE_REPEAT;
-		return MenuActive || PopupActive ? EEscapeAction::PASS_TO_UI : EEscapeAction::OPEN_GAME_MENU;
-	}
-
 	bool HandlePanelKey(int Key, bool Repeat)
 	{
 		if(Key != KEY_R)

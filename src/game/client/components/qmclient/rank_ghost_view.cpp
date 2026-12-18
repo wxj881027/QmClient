@@ -22,6 +22,7 @@
 #include <engine/storage.h>
 
 #include <generated/protocol.h>
+#include <generated/protocol7.h>
 
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/components/effects.h>
@@ -368,9 +369,14 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 		int Type = pSnapshot->GetItemType(i);
 		if(m_pParse->m_Context.m_pPlayer->IsSixup())
 		{
-			Type = qmclient::rank_ghost::SixupViewEventType(Type);
-			if(Type < 0)
-				continue;
+			switch(Type)
+			{
+			case protocol7::NETEVENTTYPE_EXPLOSION: Type = NETEVENTTYPE_EXPLOSION; break;
+			case protocol7::NETEVENTTYPE_HAMMERHIT: Type = NETEVENTTYPE_HAMMERHIT; break;
+			case protocol7::NETEVENTTYPE_SPAWN: Type = NETEVENTTYPE_SPAWN; break;
+			case protocol7::NETEVENTTYPE_DEATH: Type = NETEVENTTYPE_DEATH; break;
+			default: continue;
+			}
 		}
 		int NumInts = 0;
 		// 事件对象都使用固定的 int 字段；这里按生成协议的实际布局拷贝，
@@ -529,7 +535,7 @@ void CRankGhost::KickViewTimelineRebuild()
 		return;
 	if(!Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
 		return;
-	log_info("rank_ghost", "view timeline missing or incomplete, rebuilding from the cached replay");
+	log_info("rank_ghost", "view timeline missing, rebuilding from the cached replay");
 	m_EventRebuildOnly = true;
 	StartParse();
 }
@@ -660,36 +666,32 @@ void CRankGhost::UpdateViewTimeline()
 
 void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 {
-	const auto Feedback = QmResolveGhostViewFeedback(IsViewingRankOne(), g_Config.m_QmGhostViewFeedback, Config()->m_SndGame);
-	if(!Feedback.m_Sound)
+	// 默认不把影子的命中/爆炸/终点特效叠到玩家正在操作的主世界。
+	if(!QmShouldPlayGhostViewFeedback(g_Config.m_QmGhostViewFeedback, Config()->m_SndGame))
 		return;
 	CGameClient *pGameClient = GameClient();
 	const vec2 Pos(Event.m_aData[0], Event.m_aData[1]);
 	switch(Event.m_Type)
 	{
 	case NETEVENTTYPE_HAMMERHIT:
-		pGameClient->m_Effects.HammerHit(Pos, 1.0f, 1.0f, Feedback.m_Effects);
+		pGameClient->m_Effects.HammerHit(Pos, 1.0f, 1.0f);
 		break;
 	case NETEVENTTYPE_EXPLOSION:
-		if(Feedback.m_Effects)
-			pGameClient->m_Effects.Explosion(Pos, 1.0f);
+		pGameClient->m_Effects.Explosion(Pos, 1.0f);
 		break;
 	case NETEVENTTYPE_BIRTHDAY:
 	case NETEVENTTYPE_FINISH:
 		// 与 CGameClient 的快照事件渲染保持一致：终点特效就是 confetti。
-		if(Feedback.m_Effects)
-			pGameClient->m_Effects.Confetti(Pos, 1.0f);
+		pGameClient->m_Effects.Confetti(Pos, 1.0f);
 		break;
 	case NETEVENTTYPE_SPAWN:
-		pGameClient->m_Effects.PlayerSpawn(Pos, 1.0f, 1.0f, Feedback.m_Effects);
+		pGameClient->m_Effects.PlayerSpawn(Pos, 1.0f, 1.0f);
 		break;
 	case NETEVENTTYPE_DEATH:
-		if(Feedback.m_Effects)
-			pGameClient->m_Effects.PlayerDeath(Pos, Event.m_aData[2], 1.0f);
+		pGameClient->m_Effects.PlayerDeath(Pos, Event.m_aData[2], 1.0f);
 		break;
 	case NETEVENTTYPE_DAMAGEIND:
-		if(Feedback.m_Effects)
-			pGameClient->m_Effects.DamageIndicator(Pos, direction(Event.m_aData[2] / 256.0f), 1.0f);
+		pGameClient->m_Effects.DamageIndicator(Pos, direction(Event.m_aData[2] / 256.0f), 1.0f);
 		break;
 	case NETEVENTTYPE_SOUNDWORLD:
 	{
@@ -708,7 +710,8 @@ void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 		break;
 	}
 	case NETEVENTTYPE_MAPSOUNDWORLD:
-		pGameClient->m_MapSounds.PlayAt(CSounds::CHN_WORLD, Event.m_aData[2], Pos);
+		if(Config()->m_SndGame)
+			pGameClient->m_MapSounds.PlayAt(CSounds::CHN_WORLD, Event.m_aData[2], Pos);
 		break;
 	default:
 		break;
@@ -720,7 +723,7 @@ void CRankGhost::DispatchViewMessage(const SViewMessage &Message)
 	// 只有全局音效需要在这里派发：成绩类消息由 GetViewState 按播放头查询。
 	// 门控与 CGameClient::OnMessage 的同名消息保持一致（关闭游戏音效即静音）。
 	CGameClient *pGameClient = GameClient();
-	if(!QmResolveGhostViewFeedback(IsViewingRankOne(), g_Config.m_QmGhostViewFeedback, Config()->m_SndGame).m_Sound)
+	if(!QmShouldPlayGhostViewFeedback(g_Config.m_QmGhostViewFeedback, Config()->m_SndGame))
 		return;
 	if(Message.m_Type == EViewMessageType::SOUND_GLOBAL)
 	{

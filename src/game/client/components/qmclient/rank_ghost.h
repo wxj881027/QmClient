@@ -175,7 +175,6 @@ public:
 	void ImportDemo(const char *pFilename, int StorageType = IStorage::TYPE_ALL_OR_ABSOLUTE);
 	bool ViewGhostFile(const char *pFilename);
 	bool IsViewModeActive() const;
-	bool IsViewingRankOne() const { return IsViewModeActive() && m_LoadedRankOne; }
 	IDemoPlayer *ViewPlayer() { return &m_ViewPlayer; }
 	// 查看模式下的开关状态画布：进入时复制一份服务器世界的开关，回放时间线只改
 	// 这一份。非查看模式返回 nullptr，调用方回落到可玩时间线的权威开关。
@@ -357,7 +356,6 @@ private:
 	uint64_t m_ViewGeneration = 0;
 	char m_aViewPlaybackFilename[IO_MAX_PATH_LENGTH] = "";
 	char m_aLoadedReplayFilename[IO_MAX_PATH_LENGTH] = "";
-	bool m_LoadedRankOne = false;
 	IDemoPlayer::CInfo PlaybackInfo() const override;
 	bool PlaybackActive() const override { return IsViewModeActive(); }
 	int PlaybackTickSpeed() const override;

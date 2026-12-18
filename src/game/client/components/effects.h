@@ -38,10 +38,10 @@ public:
 	bool SmokeTrail(vec2 Pos, vec2 Vel, float Alpha, float TimePassed);
 	void SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float Volume);
 	void Explosion(vec2 Pos, float Alpha);
-	void HammerHit(vec2 Pos, float Alpha, float Volume, bool ShowEffect = true);
+	void HammerHit(vec2 Pos, float Alpha, float Volume);
 	void AirJump(vec2 Pos, float Alpha, float Volume);
 	void DamageIndicator(vec2 Pos, vec2 Dir, float Alpha);
-	int PlayerSpawn(vec2 Pos, float Alpha, float Volume, bool ShowEffect = true);
+	int PlayerSpawn(vec2 Pos, float Alpha, float Volume);
 	void PlayerDeath(vec2 Pos, int ClientId, float Alpha);
 	void PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale = 1.0f, bool Preview = false);
 	void FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale = 1.0f, bool Preview = false);

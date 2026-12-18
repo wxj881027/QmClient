@@ -6,7 +6,6 @@
 #include <engine/shared/protocol.h>
 
 #include <generated/protocol.h>
-#include <generated/protocol7.h>
 
 #include <game/teamscore.h>
 
@@ -59,24 +58,6 @@ namespace qmclient::rank_ghost
 		std::vector<SViewSwitchState> m_vSwitchStates;
 		std::vector<SViewMessage> m_vMessages;
 	};
-
-	inline int SixupViewEventType(int Type)
-	{
-		switch(Type)
-		{
-		case protocol7::NETEVENTTYPE_EXPLOSION: return NETEVENTTYPE_EXPLOSION;
-		case protocol7::NETEVENTTYPE_HAMMERHIT: return NETEVENTTYPE_HAMMERHIT;
-		case protocol7::NETEVENTTYPE_SPAWN: return NETEVENTTYPE_SPAWN;
-		case protocol7::NETEVENTTYPE_DEATH: return NETEVENTTYPE_DEATH;
-		case protocol7::NETEVENTTYPE_SOUNDWORLD: return NETEVENTTYPE_SOUNDWORLD;
-		default: return -1;
-		}
-	}
-
-	inline bool HasViewWorldSound(const std::vector<SViewEvent> &vEvents)
-	{
-		return std::any_of(vEvents.begin(), vEvents.end(), [](const SViewEvent &Event) { return Event.m_Type == NETEVENTTYPE_SOUNDWORLD; });
-	}
 
 	// 快进后的事件积压只有落在播放头附近才值得派发：更老的事件位置与当前画面
 	// 早已无关，补播只会得到错位的特效与音效。MaxLagTicks 由调用方按 tick 频率给。

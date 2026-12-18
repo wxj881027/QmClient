@@ -72,25 +72,6 @@ namespace
 	}
 }
 
-TEST(RankViewTimeline, SixupWorldSoundSurvivesTimelineCacheRoundTrip)
-{
-	SViewTimeline Source;
-	Source.m_vEvents.push_back({12, SixupViewEventType(protocol7::NETEVENTTYPE_SOUNDWORLD), {200, 300, SOUND_HAMMER_FIRE}});
-	SViewTimeline Read;
-	ASSERT_TRUE(WriteThenRead(Source, Read));
-	ASSERT_EQ(Read.m_vEvents.size(), 1u);
-	EXPECT_EQ(Read.m_vEvents.front().m_Type, NETEVENTTYPE_SOUNDWORLD);
-	EXPECT_EQ(Read.m_vEvents.front().m_aData[2], SOUND_HAMMER_FIRE);
-	EXPECT_TRUE(HasViewWorldSound(Read.m_vEvents));
-}
-
-TEST(RankViewTimeline, VisualEventsAloneDoNotCountAsRecordedWorldSounds)
-{
-	SViewTimeline Timeline;
-	ASSERT_TRUE(ReadData(TimelineData({{1, NETEVENTTYPE_EXPLOSION, 200, 300, 0}}), Timeline));
-	EXPECT_FALSE(HasViewWorldSound(Timeline.m_vEvents));
-}
-
 TEST(RankViewTimeline, ReadsValidEventSwitchAndMessageSections)
 {
 	SViewTimeline Timeline;

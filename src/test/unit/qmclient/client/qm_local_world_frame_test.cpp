@@ -312,35 +312,11 @@ TEST(QmWorldEventGate, PredictionPlaybackAndRecordingUseTheSameSoundGate)
 	EXPECT_TRUE(Allowed(SOUND_HAMMER_FIRE, true, true, true, true, false)); // 锤击音不受枪声开关影响
 }
 
-TEST(QmWorldEventGate, RankOneSoundsDoNotEnableGhostEffects)
+TEST(QmWorldEventGate, GhostViewFeedbackRequiresExplicitOptInAndGameSound)
 {
-	const auto Default = QmResolveGhostViewFeedback(true, false, true);
-	EXPECT_TRUE(Default.m_Sound);
-	EXPECT_FALSE(Default.m_Effects);
-	const auto Enabled = QmResolveGhostViewFeedback(true, true, true);
-	EXPECT_TRUE(Enabled.m_Sound);
-	EXPECT_TRUE(Enabled.m_Effects);
-}
-
-TEST(QmWorldEventGate, OtherReplaysStillRequireExplicitFeedback)
-{
-	const auto Default = QmResolveGhostViewFeedback(false, false, true);
-	EXPECT_FALSE(Default.m_Sound);
-	EXPECT_FALSE(Default.m_Effects);
-	const auto Enabled = QmResolveGhostViewFeedback(false, true, true);
-	EXPECT_TRUE(Enabled.m_Sound);
-	EXPECT_TRUE(Enabled.m_Effects);
-}
-
-TEST(QmWorldEventGate, MutingGameSoundStillSuppressesAllReplayFeedback)
-{
-	for(bool RankOne : {false, true})
-		for(bool Feedback : {false, true})
-		{
-			const auto Muted = QmResolveGhostViewFeedback(RankOne, Feedback, false);
-			EXPECT_FALSE(Muted.m_Sound);
-			EXPECT_FALSE(Muted.m_Effects);
-		}
+	EXPECT_FALSE(QmShouldPlayGhostViewFeedback(false, true));
+	EXPECT_FALSE(QmShouldPlayGhostViewFeedback(true, false));
+	EXPECT_TRUE(QmShouldPlayGhostViewFeedback(true, true));
 }
 
 TEST(QmLocalWorldViewSession, RegistrationIsPureStateAndNeverTouchesTheTrack)

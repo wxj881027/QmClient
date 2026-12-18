@@ -1652,8 +1652,6 @@ private:
 	void AssetsEditorBuildFamilyKey(int Type, const CDataSprite *pSprite, char *pOut, int OutSize);
 	bool AssetsEditorCopyRectScaledNearest(CImageInfo &Dst, const CImageInfo &Src, int DstX, int DstY, int DstW, int DstH, int SrcX, int SrcY, int SrcW, int SrcH);
 
-	void OpenMenuFromEscape();
-
 protected:
 	int m_MenuPage;
 	int m_GamePage;

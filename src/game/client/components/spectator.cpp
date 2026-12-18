@@ -343,10 +343,6 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 		return true;
 	}
 
-	// 旁观选择器关闭后，Esc 交给菜单处理，避免控制栏先把它作为普通 UI 热键消费。
-	if(Event.m_Key == KEY_ESCAPE && GameClient()->m_RankGhost.IsViewingRankOne())
-		return false;
-
 	// 截图等组合键继续交给绑定系统，不被 CP 输入框吞掉；普通 Ctrl+C 仍可复制输入内容。
 	if((Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) && CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())))
 		return false;
