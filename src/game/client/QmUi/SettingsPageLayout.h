@@ -747,7 +747,7 @@ inline SSettingsListCardGeometry ResolveSettingsGeneralThemeListGeometry(const i
 	// 否则列表体比背景短/长一截（滚动条滑块也会压在容器圆角外）。DoHeader 实际消费
 	// LineHeight + 2 × LineSpacing，和 CListBox 的自适应高度上限（PaddedRowsHeight）拼起来
 	// 才是整容器。两档内边距同时让标题之后、列表体的四边各留出留白，末行高亮不再贴容器下缘。
-	Geometry.m_ContentHeight = ui_token::list::PaddedRowsHeight(Geometry.m_VisibleRows, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight)) + Metrics.m_LineHeight + 2.0f * Metrics.m_LineSpacing;
+	Geometry.m_ContentHeight = ui_token::list::PaddedRowsHeight(Geometry.m_VisibleRows, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight)) + ui_token::list::HEADER_TOP_PADDING + Metrics.m_LineHeight + 2.0f * Metrics.m_LineSpacing;
 	return Geometry;
 }
 

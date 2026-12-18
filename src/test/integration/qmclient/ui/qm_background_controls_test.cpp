@@ -336,7 +336,7 @@ namespace
 			m_Ui.EndBackgroundRender();
 		}
 
-		void ExpectVisibleDropdown()
+		void ExpectVisibleDropdown(bool ExpectBorder)
 		{
 			ASSERT_EQ(m_Recording.m_vSurfaces.size(), m_Recording.m_vSurfaceVisibility.size());
 			bool VisibleFill = false;
@@ -350,7 +350,7 @@ namespace
 				VisibleBorder = VisibleBorder || (Surface.m_BorderColor.a > 0.0f && Surface.m_Params.x > 0.0f);
 			}
 			EXPECT_TRUE(VisibleFill);
-			EXPECT_TRUE(VisibleBorder);
+			EXPECT_EQ(VisibleBorder, ExpectBorder);
 			EXPECT_TRUE(std::any_of(m_Recording.m_vQuads.begin(), m_Recording.m_vQuads.end(), [&](const auto &Quad) {
 				return Quad.m_Visible && Quad.m_Rect.x > m_Rect.x + m_Rect.w / 2.0f;
 			}));
@@ -1582,6 +1582,8 @@ TEST_F(QmBackgroundControlsIntegration, BackgroundDropdownKeepsVisibleFillBorder
 {
 	UseRecordingTextEngine();
 	ASSERT_FALSE(HasFatalFailure());
+	// 边框模式显式打开：下拉触发器静止外框仍应完整提交。
+	g_Config.m_QmUiBorderMode = 1;
 	CUi::SDropDownState State;
 	// 空标签让真实字形提交只来自下拉箭头，避免普通文字掩盖箭头缺失。
 	const char *apEntries[] = {"", "Other", "Last"};
@@ -1600,7 +1602,7 @@ TEST_F(QmBackgroundControlsIntegration, BackgroundDropdownKeepsVisibleFillBorder
 	EXPECT_FALSE(m_Ui.IsPopupOpen());
 	EXPECT_FALSE(State.m_DropDownState.IsOpen());
 	EXPECT_EQ(State.m_SelectionPopupContext.m_SelectionIndex, -1);
-	ExpectVisibleDropdown();
+	ExpectVisibleDropdown(true);
 	m_Ui.EndBackgroundRender();
 	m_Ui.ClipDisable();
 }
@@ -1635,9 +1637,34 @@ TEST_F(QmBackgroundControlsIntegration, BackgroundDropdownPreservesOpenPopupAndP
 	EXPECT_FLOAT_EQ(pPopupRect->y, OriginalPopup.y);
 	EXPECT_FLOAT_EQ(pPopupRect->w, OriginalPopup.w);
 	EXPECT_FLOAT_EQ(pPopupRect->h, OriginalPopup.h);
-	ExpectVisibleDropdown();
+	// 弹层打开时触发器处于选中共态，语义描边保留。
+	ExpectVisibleDropdown(true);
 	m_Ui.EndBackgroundRender();
 	m_Ui.ClosePopupMenus();
+}
+
+TEST_F(QmBackgroundControlsIntegration, BorderlessDropdownKeepsFillAndArrowWithoutStaticBorder)
+{
+	UseRecordingTextEngine();
+	ASSERT_FALSE(HasFatalFailure());
+	CUi::SDropDownState State;
+	const char *apEntries[] = {"", "Other", "Last"};
+	m_Ui.ClipEnable(&m_Rect);
+	const vec2 Pixels = m_Rect.Center() * vec2(m_Recording.WindowWidth(), m_Recording.WindowHeight()) / m_Ui.Screen()->Size();
+	m_Ui.OnCursorMove(Pixels.x, Pixels.y);
+	m_Ui.BeginBackgroundRender();
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	m_Client.AdvanceFrame();
+	m_Ui.Update();
+	EXPECT_EQ(m_Ui.DoDropDown(&m_Rect, 0, apEntries, 3, State), 0);
+	m_Input.m_HeldKey = 0;
+	m_Client.AdvanceFrame();
+	m_Ui.Update();
+	EXPECT_EQ(m_Ui.DoDropDown(&m_Rect, 0, apEntries, 3, State), 0);
+	EXPECT_FALSE(m_Ui.IsPopupOpen());
+	ExpectVisibleDropdown(false);
+	m_Ui.EndBackgroundRender();
+	m_Ui.ClipDisable();
 }
 
 TEST_F(QmBackgroundControlsIntegration, BackgroundControlSubmissionOutsideNonEmptyPixelClipIsInvisible)

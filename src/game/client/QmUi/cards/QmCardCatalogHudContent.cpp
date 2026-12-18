@@ -428,24 +428,13 @@ void CMenus::RenderQmHudNotificationsBasicContent(CUIRect &Content, const SSetti
 		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
 	};
 	const float LineHeight = Metrics.m_LineHeight;
-	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsSystem, "Show important server prompts as notifications", Localize("Show important server prompts as notifications"), &g_Config.m_QmHudNotificationsSystem);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEcho, "Route Echo messages to notifications", Localize("Route Echo messages to notifications"), &g_Config.m_QmHudNotificationsEcho);
-	CUIRect Row, LabelColumn, ControlColumn;
-	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
-		if(Flow.Control(pTextId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			RenderQmHudLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
-			RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
-		}
-	};
-	static int s_QmHudNotificationHoldInputId;
-	static int s_QmHudNotificationTextSizeInputId;
-	RenderValue("qmclient-notifications-hold-time", "Notification hold time", &s_QmHudNotificationHoldInputId, &g_Config.m_QmHudNotificationsHoldMs, 500, 10000, "ms");
-	RenderValue("qmclient-notifications-text-size", "Notification text size", &s_QmHudNotificationTextSizeInputId, &g_Config.m_QmHudNotificationsTextSize, 1, 24);
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEnabled, "Enable HUD notification bar", Localize("Enable HUD notification bar"), &g_Config.m_QmHudNotificationsEnabled);
+	if(const auto NotificationTypeRows = SettingsDependentRows::Reveal("hud-notifications-enabled", this, Flow, g_Config.m_QmHudNotificationsEnabled != 0))
+	{
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsSystem, "Show important server prompts as notifications", Localize("Show important server prompts as notifications"), &g_Config.m_QmHudNotificationsSystem);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEcho, "Route Echo messages to notifications", Localize("Route Echo messages to notifications"), &g_Config.m_QmHudNotificationsEcho);
+	}
 	// 「个性调整」折叠行：高级内容在 AdvancedContent 里按同一配置位做显隐，
 	// 这里只负责入口本身；行 id（"Advanced options"）与文案保持不变，搜索与持久化不破。
 	static CButtonContainer s_NotificationsAdvancedFoldRowButton;
@@ -509,23 +498,6 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 			DoLine_ColorPicker(&s_QmHudNotificationBgColorId, Metrics, &ColorRow, Localize("Notification background"), &g_Config.m_QmHudNotificationsBgColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsBgColor, true)), false, nullptr, true);
 		}
 	}
-	static CButtonContainer s_QmHudNotificationTextColorId;
-	{
-		CUIRect ColorRow;
-		if(Flow.Control("hud-QmHudNotificationsTextColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
-		{
-			DoLine_ColorPicker(&s_QmHudNotificationTextColorId, Metrics, &ColorRow, Localize("System prompt text color"), &g_Config.m_QmHudNotificationsTextColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsTextColor, true)), false, nullptr, true);
-		}
-	}
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEchoInheritColor, "Echo follows the original chat color", Localize("Echo follows the original chat color"), &g_Config.m_QmHudNotificationsEchoInheritColor);
-	static CButtonContainer s_QmHudNotificationEchoTextColorId;
-	{
-		CUIRect ColorRow;
-		if(Flow.Control("hud-QmHudNotificationsEchoTextColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
-		{
-			DoLine_ColorPicker(&s_QmHudNotificationEchoTextColorId, Metrics, &ColorRow, Localize("Echo text color when not inheriting chat color"), &g_Config.m_QmHudNotificationsEchoTextColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsEchoTextColor, true)), false, nullptr, true);
-		}
-	}
 
 	if(Flow.Control("qmclient-notifications-popup-animation", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
 	{
@@ -549,9 +521,13 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 			RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
 		}
 	};
+	static int s_QmHudNotificationHoldInputId;
+	static int s_QmHudNotificationTextSizeInputId;
 	static int s_QmHudNotificationAnimInputId;
 	static int s_QmHudNotificationMaxVisibleInputId;
 	static int s_QmHudNotificationEdgeMarginInputId;
+	RenderValue("qmclient-notifications-hold-time", "Notification hold time", &s_QmHudNotificationHoldInputId, &g_Config.m_QmHudNotificationsHoldMs, 500, 10000, "ms");
+	RenderValue("qmclient-notifications-text-size", "Notification text size", &s_QmHudNotificationTextSizeInputId, &g_Config.m_QmHudNotificationsTextSize, 1, 24);
 	RenderValue("qmclient-notifications-animation-duration", "Animation duration", &s_QmHudNotificationAnimInputId, &g_Config.m_QmHudNotificationsAnimMs, 0, 2000, "ms");
 	RenderValue("qmclient-notifications-max-visible", "Max visible notifications", &s_QmHudNotificationMaxVisibleInputId, &g_Config.m_QmHudNotificationsMaxVisible, 1, 8);
 	RenderValue("qmclient-notifications-edge-margin", "Edge margin", &s_QmHudNotificationEdgeMarginInputId, &g_Config.m_QmHudNotificationsEdgeMargin, 0, 32);

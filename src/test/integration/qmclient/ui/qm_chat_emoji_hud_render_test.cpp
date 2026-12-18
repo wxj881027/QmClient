@@ -366,10 +366,12 @@ TEST_F(QmChatEmojiHudRender, OpenGridUsesCompletionTokensAndAccentSelection)
 				return Surface.m_FillColor == vec4(Color.r, Color.g, Color.b, Color.a);
 			});
 		};
-		EXPECT_TRUE(HasFill(ui_token::chat::completion::PANEL_BG));
+		EXPECT_TRUE(HasFill(ResolveConfiguredHudIslandBackground()));
 		// 选中底与命令补全共享全局强调色，不再跟随控制台命令语法色。
 		EXPECT_TRUE(HasFill(ResolveConfiguredAccentColor().WithAlpha(0.22f)));
 	};
+	g_Config.m_QmHudIslandBgColor = 0x000040;
+	g_Config.m_QmHudIslandBgOpacity = 80;
 	g_Config.m_QmConsoleColorScheme = QmConsoleAppearance::k_BuiltinSchemeBase;
 	g_Config.m_QmConsoleOpacity = 85;
 	CheckColors();

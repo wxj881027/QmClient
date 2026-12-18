@@ -206,8 +206,8 @@ namespace
 		},
 		{
 			"deck:ddnet-gameplay",
-			Localizable("General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom."),
-			Localizable("Tick \"Show others\" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use \"Show background quads\" and \"Default zoom\" for the view."),
+			Localizable("General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom."),
+			Localizable("Tick \"Show others\" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use \"Default zoom\" for the view; \"Show background quads\" moved to the Background card."),
 			Localizable("Prediction and latency compensation moved to the \"Network compensation\" sub-tab of the DDNet page."),
 		},
 		{
@@ -567,8 +567,8 @@ namespace
 		{
 			"qm:hud_notifications",
 			Localizable("Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box."),
-			Localizable("Turn on \"Show important server prompts as notifications\" or \"Route Echo messages to notifications\", then set \"Notification hold time\" and \"Notification text size\"."),
-			Localizable("\"Advanced options\" adds category filters and colors; join, version, rules and help texts still stay in chat."),
+			Localizable("Turn on \"Enable HUD notification bar\", then choose \"Show important server prompts as notifications\" or \"Route Echo messages to notifications\"; \"Personal adjustments\" holds display duration, text size, animation and colors."),
+			Localizable("System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under \"Personal adjustments\"."),
 		},
 		{
 			"qm:ime",

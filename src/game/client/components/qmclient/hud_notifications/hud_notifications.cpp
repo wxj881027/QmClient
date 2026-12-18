@@ -10,6 +10,7 @@
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/qmclient/demo_display.h>
 #include <game/client/gameclient.h>
+#include <game/client/ui.h>
 #include <game/localization.h>
 
 #include <algorithm>
@@ -168,6 +169,11 @@ void CQmHudNotifications::OnNewSnapshot()
 void CQmHudNotifications::OnRender()
 {
 	const bool HudEditorPreview = GameClient()->m_HudEditor.IsActive();
+	if(!g_Config.m_QmHudNotificationsEnabled && !HudEditorPreview)
+	{
+		m_vNotifications.clear();
+		return;
+	}
 	const bool PreviewContent = HudEditorPreview && m_vNotifications.empty();
 	if(!HudEditorPreview && m_vNotifications.empty())
 		return;
@@ -252,7 +258,7 @@ void CQmHudNotifications::OnRender()
 
 bool CQmHudNotifications::QueueEcho(const char *pMessage, unsigned EchoColor)
 {
-	if(!g_Config.m_QmHudNotificationsEcho)
+	if(!g_Config.m_QmHudNotificationsEnabled || !g_Config.m_QmHudNotificationsEcho)
 		return false;
 	if(pMessage == nullptr || pMessage[0] == '\0')
 		return false;
@@ -347,11 +353,16 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 
 		CUIRect Box = {QmHudNotifications::NotificationBoxX(BaseRect, BoxW, Flow, OffsetX), RenderY, BoxW, BoxH};
 		const float CornerRadius = std::min(6.0f, BoxH / 2.0f);
-		Box.Draw(ApplyAlpha(BgColor, Alpha), IGraphics::CORNER_ALL, CornerRadius);
+		{
+			// 通知条和灵动岛/聊天 HUD 一样带背景模糊；作用域只包住本次底板，
+			// CUIRect::Draw 在颜色半透明时自动提交模糊层。
+			const CUiScopedGaussianBlur Blur(Ui());
+			Box.Draw(ApplyAlpha(BgColor, Alpha), IGraphics::CORNER_ALL, CornerRadius);
+		}
 
 		const QmHudNotifications::ETextSource TextSource = Notification.m_Kind == EKind::Echo ? QmHudNotifications::ETextSource::Echo : QmHudNotifications::ETextSource::System;
 		const unsigned EchoColor = Notification.m_HasEchoColor ? Notification.m_EchoColor : g_Config.m_ClMessageClientColor;
-		const QmHudNotifications::STextColorConfig TextColorConfig = QmHudNotifications::TextColorConfig(TextSource, g_Config.m_QmHudNotificationsEchoInheritColor, g_Config.m_QmHudNotificationsTextColor, g_Config.m_QmHudNotificationsEchoTextColor, EchoColor);
+		const QmHudNotifications::STextColorConfig TextColorConfig = QmHudNotifications::TextColorConfig(TextSource, g_Config.m_ClMessageSystemColor, EchoColor);
 		const ColorRGBA TextColor = color_cast<ColorRGBA>(ColorHSLA(TextColorConfig.m_Color, TextColorConfig.m_HasAlpha));
 		TextRender()->TextColor(ApplyAlpha(TextColor, Alpha));
 		TextRender()->Text(Box.x + PaddingX, Box.y + PaddingY, FontSize, Notification.m_aText, TextMaxWidth);

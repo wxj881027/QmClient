@@ -219,11 +219,6 @@ namespace
 	int g_WorkspaceInspectorTab = 0;
 	bool g_BindCfgEditor = false;
 
-	ColorRGBA StudioHudSurface(float AlphaScale)
-	{
-		return ResolveConfiguredInterfaceSurface(std::clamp(AlphaScale, 0.0f, 1.0f), ui_token::panel::SURFACE_COLOR_SCALE);
-	}
-
 	ColorRGBA StudioControlSurface(CUi *pUi, bool Selected, bool Hovered)
 	{
 		const auto &Control = pUi->QmControlTheme();
@@ -253,7 +248,7 @@ namespace
 			Ui.RenderGaussianBlur(Rect, Ui.GaussianBlurScopeAlpha(), IGraphics::CORNER_ALL, RADIUS_CARD);
 		else
 			Surface.a = PANEL_FALLBACK_ALPHA;
-		DrawRoundedSurface(&Ui, Rect, Surface, BORDER_GLASS_HOVER, RADIUS_CARD, BORDER_WIDTH);
+		DrawRoundedSurface(&Ui, Rect, Surface, ResolveUiStaticBorder(BORDER_GLASS_HOVER), RADIUS_CARD, ResolveUiStaticBorderWidth(BORDER_WIDTH));
 	}
 
 	void MoveStudioInspector(CUi &Ui, qm_bind_studio::SWorkspaceLayout2D &Layout, float Scale, bool Blocked)
@@ -365,8 +360,8 @@ namespace
 		const ColorRGBA BaseFill = StudioControlSurface(pUi, Selected, Hovered);
 		const ColorRGBA Border = Selected ? BindEditorAccent(pUi) :
 					 Hovered  ? ui_token::bind_studio::BORDER_GLASS_HOVER :
-						    ui_token::bind_studio::BORDER_GLASS;
-		DrawRoundedSurface(pUi, Rect, BaseFill, Border, Radius, ui_token::bind_studio::BORDER_WIDTH);
+						    ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE);
+		DrawRoundedSurface(pUi, Rect, BaseFill, Border, Radius, Border.a > 0.0f ? ui_token::bind_studio::BORDER_WIDTH : 0.0f);
 		CUiScopedSurfaceText SurfaceText(pTextRender, BaseFill);
 		SLabelProperties Props;
 		Props.m_MaxWidth = std::max(1.0f, Rect.w - 6.0f * Scale);
@@ -470,7 +465,7 @@ namespace
 			CUIRect Divider;
 			Row.VMargin(Padding, &Divider);
 			Divider.h = ui_token::bind_studio::BORDER_WIDTH;
-			DrawRoundedSurface(pUi, Divider, ui_token::bind_studio::BORDER_GLASS, ui_token::color::COLOR_TRANSPARENT, 0.0f);
+			DrawRoundedSurface(pUi, Divider, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), ui_token::color::COLOR_TRANSPARENT, 0.0f);
 		}
 	}
 
@@ -854,8 +849,8 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 			// 飘在空中；自绘底板之后键帽本体和槽位同宽同高，长键也是完整的一整条。
 			const float PlateInset = std::max(1.0f, std::floor(UiScale * 0.5f));
 			const CUIRect Plate{Rect.x + PlateInset, Rect.y + PlateInset, std::max(1.0f, Rect.w - 2.0f * PlateInset), std::max(1.0f, Rect.h - 2.0f * PlateInset)};
-			const ColorRGBA PlateFill = Selected ? ui_token::color::TINT_CONTROL_SELECTED : Hovered ? ui_token::color::TINT_CONTROL_HOVER :
-														  ui_token::color::SURFACE_ELEVATED;
+			const ColorRGBA PlateFill = Selected ? ResolveConfiguredAccentColor().WithAlpha(0.22f) : Hovered ? ui_token::color::SURFACE_HIGHLIGHT :
+															   CompositeUiSurface(ResolveConfiguredControlSurface(), ui_token::color::SURFACE_BACKDROP);
 			DrawRoundedSurface(Ui(), Plate, PlateFill, ui_token::color::SURFACE_SHADOW.WithAlpha(0.45f), ui_token::radius::BASE, ui_token::feedback::ICON_BORDER_WIDTH * 0.5f);
 			// 键名/图标居中：文字按可用宽度自动缩字号，方向键用箭头字符，避免 Left/Rig 被截断。
 			// 命中判定仍然用整个格子 Rect，边缘也点得中。
@@ -940,8 +935,10 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 			// 和真实鼠标顶视图一个读法；垫一层下移的阴影让它从卡片上浮起来。
 			const float ShadowOffset = std::max(1.0f, BodySize * 0.14f);
 			const CUIRect BodyShadow{Diagram.m_Body.x, Diagram.m_Body.y + ShadowOffset, Diagram.m_Body.w, Diagram.m_Body.h};
+			const ColorRGBA MouseBodyFill = CompositeUiSurface(ResolveConfiguredInterfaceSurface(1.0f, ui_token::panel::SURFACE_COLOR_SCALE), ui_token::color::SURFACE_BACKDROP);
+			const ColorRGBA MousePlateFill = ResolveConfiguredControlSurface();
 			DrawRoundedSurface(Ui(), BodyShadow, ui_token::color::SURFACE_OVERLAY.WithMultipliedAlpha(0.5f), ui_token::color::COLOR_TRANSPARENT, Diagram.m_BodyRadius);
-			DrawRoundedSurface(Ui(), Diagram.m_Body, ui_token::color::SURFACE_GLASS, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.14f), Diagram.m_BodyRadius, ui_token::feedback::ICON_BORDER_WIDTH);
+			DrawRoundedSurface(Ui(), Diagram.m_Body, MouseBodyFill, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), Diagram.m_BodyRadius, ResolveUiStaticBorderWidth(ui_token::feedback::ICON_BORDER_WIDTH));
 			const CUIRect &ButtonZone = Diagram.m_aZones[qm_bind_mouse::ZONE_MOUSE1].m_Rect;
 			const float SeamWidth = std::max(2.0f, Diagram.m_Body.w * 0.022f);
 			const float ButtonBottom = ButtonZone.y + ButtonZone.h;
@@ -952,8 +949,8 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 			DrawRoundedSurface(Ui(), HorizontalSeam, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.08f), ui_token::color::COLOR_TRANSPARENT, HorizontalSeam.h * 0.5f);
 			// 滚轮整根画成一枚竖胶囊：上滚 / 中键 / 下滚是它里面的三段。三段各画一枚小药丸
 			// 会叠成十字，看起来像方向键；整根胶囊才有「滚轮」的样子。
-			const auto DrawWheelBackdrop = [this, &Diagram]() {
-				DrawRoundedSurface(Ui(), Diagram.m_Wheel, ui_token::color::SURFACE_ELEVATED, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.10f), Diagram.m_WheelRadius, ui_token::feedback::ICON_BORDER_WIDTH * 0.5f);
+			const auto DrawWheelBackdrop = [this, &Diagram, MousePlateFill]() {
+				DrawRoundedSurface(Ui(), Diagram.m_Wheel, MousePlateFill, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), Diagram.m_WheelRadius, ResolveUiStaticBorderWidth(ui_token::feedback::ICON_BORDER_WIDTH * 0.5f));
 				DrawRoundedSurface(Ui(), Diagram.m_Wheel, ui_token::color::TINT_PART, ui_token::color::COLOR_TRANSPARENT, Diagram.m_WheelRadius);
 				// 段间用浅色细纹分隔：整根胶囊因此像有纹路的滚轮，而不是三块拼起来的按钮。
 				const float DividerWidth = Diagram.m_Wheel.w * 0.62f;
@@ -987,9 +984,9 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 				// 左右键直接落在本体剪影上（只靠两道缝区分）；侧键在本体外侧，需要自己一块板；
 				// 滚轮段落在整根胶囊上；倾斜键平时不铺底，悬停/选中才浮出一小块底。
 				if(SideButton)
-					DrawRoundedSurface(Ui(), Plate, ui_token::color::SURFACE_ELEVATED, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.10f), Zone.m_Radius, ui_token::feedback::ICON_BORDER_WIDTH * 0.5f, Zone.m_Corners);
+					DrawRoundedSurface(Ui(), Plate, MousePlateFill, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), Zone.m_Radius, ResolveUiStaticBorderWidth(ui_token::feedback::ICON_BORDER_WIDTH * 0.5f), Zone.m_Corners);
 				else if(TiltPad && (Hovered || Selected))
-					DrawRoundedSurface(Ui(), Plate, ui_token::color::TINT_PART_ACTIVE, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.10f), Zone.m_Radius, ui_token::feedback::ICON_BORDER_WIDTH * 0.5f);
+					DrawRoundedSurface(Ui(), Plate, ui_token::color::TINT_PART_ACTIVE, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), Zone.m_Radius, ResolveUiStaticBorderWidth(ui_token::feedback::ICON_BORDER_WIDTH * 0.5f), Zone.m_Corners);
 				if(WheelSegment && (Hovered || Selected))
 					DrawRoundedSurface(Ui(), Plate, ui_token::color::SURFACE_HIGHLIGHT, ui_token::color::COLOR_TRANSPARENT, Zone.m_Radius, 0.0f, Zone.m_Corners);
 				else if(!WheelSegment && !TiltPad && (Selected || Hovered))
@@ -1455,7 +1452,7 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			}
 			else
 			{
-				TextRender()->TextColor(ui_token::bind_studio::STATUS_ERROR);
+				TextRender()->TextColor(ui_token::color::DANGER);
 				Ui()->DoLabel(&ErrorRow, State.m_Error.c_str(), BodySize * 0.86f, TEXTALIGN_ML);
 			}
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
@@ -1536,9 +1533,9 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	if(Layout.m_Inspector.w <= 0.0f || Layout.m_Inspector.h <= 0.0f)
 		return;
 
-	Screen.Draw(BACKDROP_2D, IGraphics::CORNER_NONE, 0.0f);
+	Screen.Draw(ResolveConfiguredInterfaceSurface(1.0f, ui_token::panel::SURFACE_COLOR_SCALE), IGraphics::CORNER_NONE, 0.0f);
 	IUiContext Ctx = SettingsUiContext("qm_bind_workspace_2d", Scale);
-	const ColorRGBA Surface = CompositeUiSurface(StudioHudSurface(0.08f), PANEL_2D.WithAlpha(1.0f)).WithAlpha(PANEL_2D.a);
+	const ColorRGBA Surface = ResolveConfiguredInterfaceSurface(1.0f, ui_token::panel::SURFACE_COLOR_SCALE);
 	{
 		CUiScopedGaussianBlurSuppression SuppressBlur(Ui());
 		static CButtonContainer s_BackButton, s_CfgButton;
@@ -1606,23 +1603,24 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	const auto Inspector = qm_bind_studio::LayoutInspector(Layout, Metrics);
 	if(Inspector.m_Content.h <= 0.0f)
 		return;
-	const ColorRGBA Panel = Surface.WithAlpha(INSPECTOR_ALPHA);
+	const ColorRGBA Panel = Surface;
 	DrawStudioGlassPanel(*Ui(), Layout.m_Inspector, Panel, Scale);
 	CUiScopedGaussianBlurSuppression SuppressBlur(Ui());
 	const CUIRect Grip = Layout.Grip(Scale);
 	const bool GripActive = Ui()->IsActiveItem(&g_BindInspectorGrip) || Ui()->MouseInside(&Grip);
 	const float GripWidth = std::min(GRIP_WIDTH * Scale, Grip.w * 0.5f);
 	const CUIRect Handle{Grip.Center().x - GripWidth * 0.5f, Grip.Center().y - Scale, GripWidth, Scale * 2.0f};
-	DrawRoundedSurface(Ui(), Handle, GripActive ? GUIDE_CORE : BORDER_GLASS_HOVER, ui_token::color::COLOR_TRANSPARENT, RADIUS_PILL);
+	DrawRoundedSurface(Ui(), Handle, GripActive ? ui_token::color::TEXT_PRIMARY : ui_token::bind_studio::BORDER_GLASS_HOVER, ui_token::color::COLOR_TRANSPARENT, RADIUS_PILL);
 
-	// 锁定时让状态图标与键帽指示线使用同一组蓝白色。
+	// 锁定时让状态图标与键帽指示线共用当前界面强调色，不再写死蓝白。
 	CUIRect Icon = Inspector.m_Icon;
 	const ColorRGBA Accent = ResolveUiSurfaceIconColor(Panel, Ui()->QmControlTheme().m_Accent.WithAlpha(1.0f));
-	DrawRoundedSurface(Ui(), Icon, Pointer.Locked() ? GUIDE_GLOW.WithAlpha(0.24f) : Accent.WithAlpha(0.14f),
-		Pointer.Locked() ? GUIDE_GLOW : ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE, BORDER_WIDTH);
+	const ColorRGBA GuideCore = ResolveUiSurfaceForeground(Accent);
+	DrawRoundedSurface(Ui(), Icon, Pointer.Locked() ? Accent.WithAlpha(0.24f) : Accent.WithAlpha(0.14f),
+		Pointer.Locked() ? Accent : ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE, BORDER_WIDTH);
 	Icon.Margin(Icon.h * 0.22f, &Icon);
 	Ui()->DrawQmIcon(Icon, Pointer.Locked() ? EQmIcon::LOCK : EQmIcon::KEYBOARD,
-		Pointer.Locked() ? FontIcons::FONT_ICON_LOCK : FontIcons::FONT_ICON_KEYBOARD, Pointer.Locked() ? GUIDE_CORE : Accent);
+		Pointer.Locked() ? FontIcons::FONT_ICON_LOCK : FontIcons::FONT_ICON_KEYBOARD, Pointer.Locked() ? GuideCore : Accent);
 	RenderBindKeyCapture(GameClient(), State, Inspector.m_Capture, Metrics.m_HeadlineSize, ReadOnly);
 	RenderBindUndoButton(Ui(), GameClient(), State, Inspector.m_Undo, true);
 	RenderStudioModifiers(Ui(), State, Inspector.m_Modifiers, Metrics.m_BodySize, Scale, CHIP_GAP * Scale);

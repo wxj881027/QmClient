@@ -59,13 +59,10 @@ namespace
 	CUi *g_pUi = nullptr;
 	ITextRender *g_pTextRender = nullptr;
 
-	// ---- 本文件专属色：工坊的浮层底板与描边 ----
-	// 工坊的确认弹层有自己的视觉语言（压在卡片列表之上），这些颜色不随 UI 主题走，
-	// 所以不塞进全局 token；但也不在绘制点写数字字面量，统一在这里具名。
+	// 工坊弹层底板与边框统一取全局弹层主题/边框模式，不再自带一套深色。
 	namespace workshop_color
 	{
-		// 浮动面板/弹层底板：比 SURFACE_ELEVATED 更沉、接近不透明，压在卡片上才不糊。
-		inline constexpr ColorRGBA PANEL_SURFACE{0.07f, 0.08f, 0.10f, 0.98f};
+		inline ColorRGBA PanelSurface() { return ResolveConfiguredSecondaryPanelTheme().m_Surface; }
 	}
 
 	constexpr int MAX_PRESETS = 64;
@@ -194,7 +191,8 @@ namespace
 
 	void DrawPanel(const CUIRect &Rect, const ColorRGBA &Fill, float Radius, const ColorRGBA &Border = ui_token::color::CONTAINER_BORDER)
 	{
-		DrawRoundedSurface(g_pUi, Rect, Fill, Border, Radius, Border.a > 0.0f ? g_pUi->PixelSize() * 2.0f : 0.0f);
+		const ColorRGBA EffectiveBorder = ResolveUiStaticBorder(Border);
+		DrawRoundedSurface(g_pUi, Rect, Fill, EffectiveBorder, Radius, EffectiveBorder.a > 0.0f ? g_pUi->PixelSize() * 2.0f : 0.0f);
 	}
 
 	void DrawLabel(const CUIRect &Rect, const char *pText, float Size, int Align, const ColorRGBA &Color, float Alpha = 1.0f)
@@ -1218,7 +1216,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 		const float DialogHeight = std::min(MainView.h - ui_token::spacing::MD * 2.0f * Scale,
 			HeadlineSize + ui_token::spacing::XS * Scale + ui_token::spacing::MD * Scale + DiffHeight + ui_token::spacing::MD * Scale + 28.0f * Scale + ui_token::spacing::LG * 2.0f * Scale);
 		CUIRect Dialog = {MainView.x + (MainView.w - DialogWidth) * 0.5f, MainView.y + (MainView.h - DialogHeight) * 0.5f, DialogWidth, DialogHeight};
-		DrawPanel(Dialog, workshop_color::PANEL_SURFACE, ui_token::radius::CARD * Scale);
+		DrawPanel(Dialog, workshop_color::PanelSurface(), ui_token::radius::CARD * Scale);
 
 		CUIRect Inner = Dialog;
 		Inner.VMargin(ui_token::spacing::LG * Scale, &Inner);

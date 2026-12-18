@@ -22,12 +22,20 @@ struct SAssetsLibrarySortItem
 	const char *m_pDisplayName = nullptr;
 	const char *m_pName = nullptr;
 	const char *m_pAuthor = nullptr;
+	// 固定置顶序号（-1 不置顶）：内置 default / blank 等条目不参与当前排序与方向。
+	int m_PinOrder = -1;
 };
 
 // 资源页排序比较：作者为空按 "--" 处理，主字段相等时始终用名称升序兜底，
 // 保证同字段条目顺序稳定；方向只作用于主字段，不把并列条目也倒过来。
 inline bool AssetsLibrarySortBefore(const SAssetsLibrarySortItem &Left, const SAssetsLibrarySortItem &Right, const SAssetsLibrarySortState &Sort)
 {
+	const int LeftPin = Left.m_PinOrder >= 0 ? Left.m_PinOrder : 2;
+	const int RightPin = Right.m_PinOrder >= 0 ? Right.m_PinOrder : 2;
+	if(LeftPin != RightPin)
+		return LeftPin < RightPin;
+	if(Left.m_PinOrder >= 0)
+		return false;
 	const auto DisplayName = [](const SAssetsLibrarySortItem &Item) {
 		return Item.m_pDisplayName != nullptr && Item.m_pDisplayName[0] != '\0' ? Item.m_pDisplayName : (Item.m_pName != nullptr ? Item.m_pName : "");
 	};

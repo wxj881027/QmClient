@@ -68,18 +68,14 @@ TEST(QmHudNotifications, RepeatCounterScaleOvershootsAndSettles)
 TEST(QmHudNotifications, SelectsTextColorByNotificationKind)
 {
 	constexpr unsigned SystemColor = 0x111111;
-	constexpr unsigned EchoOverrideColor = 0xFF222222;
 	constexpr unsigned ChatEchoColor = 0x333333;
 
-	const QmHudNotifications::STextColorConfig System = QmHudNotifications::TextColorConfig(QmHudNotifications::ETextSource::System, 1, SystemColor, EchoOverrideColor, ChatEchoColor);
+	// 系统提示跟随聊天框系统消息颜色；Echo 跟随聊天里当时的实际颜色。
+	const QmHudNotifications::STextColorConfig System = QmHudNotifications::TextColorConfig(QmHudNotifications::ETextSource::System, SystemColor, ChatEchoColor);
 	EXPECT_EQ(System.m_Color, SystemColor);
-	EXPECT_TRUE(System.m_HasAlpha);
+	EXPECT_FALSE(System.m_HasAlpha);
 
-	const QmHudNotifications::STextColorConfig EchoInherited = QmHudNotifications::TextColorConfig(QmHudNotifications::ETextSource::Echo, 1, SystemColor, EchoOverrideColor, ChatEchoColor);
-	EXPECT_EQ(EchoInherited.m_Color, ChatEchoColor);
-	EXPECT_FALSE(EchoInherited.m_HasAlpha);
-
-	const QmHudNotifications::STextColorConfig EchoOverride = QmHudNotifications::TextColorConfig(QmHudNotifications::ETextSource::Echo, 0, SystemColor, EchoOverrideColor, ChatEchoColor);
-	EXPECT_EQ(EchoOverride.m_Color, EchoOverrideColor);
-	EXPECT_TRUE(EchoOverride.m_HasAlpha);
+	const QmHudNotifications::STextColorConfig Echo = QmHudNotifications::TextColorConfig(QmHudNotifications::ETextSource::Echo, SystemColor, ChatEchoColor);
+	EXPECT_EQ(Echo.m_Color, ChatEchoColor);
+	EXPECT_FALSE(Echo.m_HasAlpha);
 }

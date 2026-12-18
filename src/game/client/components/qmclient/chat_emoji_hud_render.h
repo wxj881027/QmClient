@@ -9,6 +9,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmChatCompletionAppearance.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
@@ -50,8 +51,9 @@ inline void QmRenderChatEmojiHudWithDrawer(const CQmChatEmojiHud &Hud, CUi *pUi,
 	if(Appearance.m_BackgroundOpacity < 0.999f && g_Config.m_QmGaussianBlur != 0)
 		pUi->RenderGaussianBlur(Panel, Appearance.m_BackgroundOpacity, IGraphics::CORNER_ALL, Rounding);
 	CUiScopedGaussianBlurSuppression BlurSuppression(pUi);
-	SurfaceParams.m_BorderWidth = Ime.m_BorderInset * ChromeScale;
-	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background, Ime.m_PanelBorder, SurfaceParams);
+	const ColorRGBA PanelBorder = ResolveUiStaticBorder(Ime.m_PanelBorder);
+	SurfaceParams.m_BorderWidth = PanelBorder.a > 0.0f ? Ime.m_BorderInset * ChromeScale : 0.0f;
+	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background, PanelBorder, SurfaceParams);
 
 	const CUiScopedTextRenderState TextState(*pTextRender);
 	pTextRender->TextOutlineColor(ResolveUiSurfaceForeground(Ime.m_Text).WithAlpha(pTextRender->GetTextOutlineColor().a));
@@ -90,8 +92,8 @@ inline void QmRenderChatEmojiHudWithDrawer(const CQmChatEmojiHud &Hud, CUi *pUi,
 		str_format(aCount, sizeof(aCount), "%d-%d / %d", FirstVisible + 1, LastVisible, Hud.Count());
 	DrawLabel(CountRect, aCount, Layout.m_HeaderFontSize * Token::COUNT_FONT_RATIO, TEXTALIGN_MR, Ime.m_TextMuted);
 
-	const CUIRect Divider{Panel.x + Token::PANEL_PADDING_X, Panel.y + Layout.m_HeaderHeight - Token::DIVIDER_HEIGHT, std::max(0.0f, Panel.w - Token::PANEL_PADDING_X * 2.0f), Token::DIVIDER_HEIGHT};
-	Divider.Draw(Ime.m_PanelBorder, IGraphics::CORNER_NONE, 0.0f);
+	const CUIRect Divider{Panel.x + Token::PANEL_PADDING_X, Panel.y + Layout.m_HeaderHeight - ui_token::spacing::XS * 0.5f, std::max(0.0f, Panel.w - Token::PANEL_PADDING_X * 2.0f), ui_token::spacing::XS};
+	ui_widget::DrawFadeDivider(pUi, Divider, ui_widget::EDividerShape::TAPERED);
 
 	const int HoveredIndex = Hud.HoveredIndex(MousePos.x, MousePos.y);
 	for(int Index = FirstVisible; Index < LastVisible; ++Index)

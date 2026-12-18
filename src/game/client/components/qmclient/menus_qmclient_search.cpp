@@ -643,6 +643,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		ui_widget::SInputFieldOptions InputOptions;
 		InputOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
 		InputOptions.m_FullPill = true;
+		InputOptions.m_FocusGlow = false;
 		InputOptions.m_Clearable = HasSearchQuery;
 		InputOptions.m_SearchHotkeyEnabled = SearchInputAvailable;
 		InputOptions.m_FontSize = SearchInputFontSize;

@@ -511,7 +511,7 @@ void CMenus::RenderAudioPackEditorScreen(CUIRect MainView)
 	Ui()->RefreshInteractionSource(&State, AUDIO_PACK_EDITOR_INTERACTION_ID);
 	const auto Metrics = ResolveSettingsContentMetrics(MainView.w);
 	const auto Ctx = SettingsUiContext("audio_pack_editor", Metrics.m_UiScale);
-	DrawRoundedSurface(Ui(), MainView, ResolveConfiguredSecondaryPanelTheme().m_Surface, ui_token::color::BORDER_SUBTLE, ui_token::radius::CARD, 1.0f);
+	DrawRoundedSurface(Ui(), MainView, ResolveConfiguredSecondaryPanelTheme().m_Surface, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), ui_token::radius::CARD, ResolveUiStaticBorderWidth(1.0f));
 	static CScrollRegion s_EditorScroll;
 	if(Initialize)
 		s_EditorScroll.Reset();
@@ -559,7 +559,7 @@ void CMenus::RenderAudioPackEditorContent(CUIRect MainView, const IUiContext &Ct
 			State.m_ListFocus.Click(EEditorList::CANDIDATES, Blocked);
 	}
 	for(const auto &Panel : {Layout.m_Catalog, Layout.m_Workspace})
-		DrawRoundedSurface(Ui(), Panel, ui_token::color::PREVIEW_BACKDROP, ui_token::color::BORDER_SUBTLE, ui_token::radius::CARD, 1.0f);
+		DrawRoundedSurface(Ctx, Panel, ui_token::color::PREVIEW_BACKDROP, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), ui_token::radius::CARD, ResolveUiStaticBorderWidth(1.0f));
 	const float Padding = ui_token::settings::CARD_PADDING * Metrics.m_UiScale;
 	const int PreviousSlot = State.m_SelectedSlotIndex;
 	const int GroupIndex = RenderAudioPackCatalog(Inset(Layout.m_Catalog, Padding), Ctx, Metrics, Initialize);

@@ -547,15 +547,16 @@ namespace ui_widget
 			const auto BorderStyle = ResolveUiButtonStyle(EUiButtonRole::SECONDARY, ResolveConfiguredControlSurface(), CUiScopedSurfaceText::CurrentSurface(), Theme, BorderState);
 			const float Radius = ResolveUiSurfaceRadius(SurfaceRect, Geometry);
 			// 静止时保留整条共用外框：双操作按钮和旁边的普通二级按钮必须同一条轮廓，
-			// 外框只在悬停时换色、不能整条消失。悬停后按半裁剪叠加激活色，外侧端头仍
-			// 沿用整条按钮的胶囊曲线，中缝一侧是直边，所以只有被悬停的半圈发亮。
+			// 外框只在悬停时换色、不能整条消失。无边框模式关闭静止外框，悬停后仍按半裁剪
+			// 叠加激活色，外侧端头沿用整条按钮的胶囊曲线，中缝一侧是直边。
 			SUiButtonState RestState;
 			RestState.m_Enabled = BorderState.m_Enabled;
 			// 样式本身已按 BorderState 解析过边框色，静止外框必须用同一套解析重新取一次，
 			// 否则会把悬停色当成静止色画在整条轮廓上。
 			const auto RestStyle = ResolveUiButtonStyle(EUiButtonRole::SECONDARY, ResolveConfiguredControlSurface(), CUiScopedSurfaceText::CurrentSurface(), Theme, RestState);
 			const ColorRGBA RestBorder = ResolveActiveButtonBorder(EUiButtonRole::SECONDARY, RestStyle, RestState);
-			DrawRoundedSurface(Ctx, SurfaceRect, ColorRGBA(), Ctx.m_pUi->ScaleControlAlpha(RestBorder), Radius, ui_token::feedback::ICON_BORDER_WIDTH);
+			if(RestBorder.a > 0.0f)
+				DrawRoundedSurface(Ctx, SurfaceRect, ColorRGBA(), Ctx.m_pUi->ScaleControlAlpha(RestBorder), Radius, ui_token::feedback::ICON_BORDER_WIDTH);
 			if(LeftHovered || RightHovered)
 			{
 				const CUIRect &HoverHalf = RightHovered ? SurfaceRight : SurfaceLeft;

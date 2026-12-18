@@ -3743,8 +3743,13 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	char aFinishSourceText[32];
 	str_copy(aFinishSourceText, Localize("Official"), sizeof(aFinishSourceText));
 
-	auto RenderStatCard = [this](const CUIRect &Rect, const char *pTitle, const char *pValue, const char *pHint) {
-		Rect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f), IGraphics::CORNER_ALL, ui_token::radius::BASE);
+	// 统计卡片与面板底统一取「控件背景颜色 / 不透明度」，不再叠加写死的黑色底色；
+	// 行内中性提亮复用公共表面高亮 token，跟随界面明暗主题。
+	const ColorRGBA StatisticsPanelFill = ResolveConfiguredControlSurface();
+	const ColorRGBA StatisticsRowFill = ui_token::color::SURFACE_HIGHLIGHT;
+
+	auto RenderStatCard = [&](const CUIRect &Rect, const char *pTitle, const char *pValue, const char *pHint) {
+		Rect.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 		CUIRect Inner = Rect;
 		Inner.Margin(10.0f, &Inner);
 
@@ -3809,11 +3814,14 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	// 下限按表头 + 5 行 + 内边距的实际需要给，页签行占用的高度从这里让出来，避免底部卡片被推出可视区。
 	const float ModePanelHeight = std::clamp(StatsTableHeight + StatsPanelPadding * 2.0f + StatsPanelHeaderHeight + 16.0f, 246.0f, 470.0f);
 	Content.HSplitTop(ModePanelHeight, &ModePanel, &ModeRest);
-	// 先铺 1px 描边再画内层填充：深色页面里纯半透明卡片会和背景糊成一片，加一圈细边才分得开。
-	ModePanel.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	// 先画面板底：无边框模式只铺填充，边框模式再铺 1px 描边并内缩一层填充。
+	const bool DrawPanelBorder = UiStaticBordersEnabled();
+	if(DrawPanelBorder)
+		ModePanel.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	CUIRect ModePanelFill = ModePanel;
-	ModePanelFill.Margin(1.0f, &ModePanelFill);
-	ModePanelFill.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.23f), IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	if(DrawPanelBorder)
+		ModePanelFill.Margin(1.0f, &ModePanelFill);
+	ModePanelFill.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	ModePanel.Margin(StatsPanelPadding, &ModePanel);
 	CUIRect ModeTitle, ModeBody;
 	ModePanel.HSplitTop(StatsPanelHeaderHeight, &ModeTitle, &ModeBody);
@@ -4281,7 +4289,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	HeaderLine.y += HeaderRow.h - 1.0f;
 	HeaderLine.h = 1.0f;
 	HeaderLine.w = std::max(0.0f, TableContentRight - HeaderLine.x);
-	HeaderLine.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0.0f);
+	HeaderLine.Draw(ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), IGraphics::CORNER_NONE, 0.0f);
 	Legend.HSplitTop(StatsTableHeaderHeight, nullptr, &Legend);
 	for(size_t Index = 0; Index < vDisplayModeStats.size(); ++Index)
 	{
@@ -4330,7 +4338,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 			RowLine.y += Row.h - 1.0f;
 			RowLine.h = 1.0f;
 			RowLine.w = std::max(0.0f, TableContentRight - RowLine.x);
-			RowLine.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0.0f);
+			RowLine.Draw(ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), IGraphics::CORNER_NONE, 0.0f);
 		}
 		if(RowHovered && Index < std::size(s_aModeTooltipText))
 		{
@@ -4356,13 +4364,13 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		BottomSection.HSplitTop(156.0f, &BottomLeft, &BottomRight);
 		BottomRight.HSplitTop(8.0f, nullptr, &BottomRight);
 	}
-	BottomLeft.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.23f), IGraphics::CORNER_ALL, ui_token::radius::CARD);
-	BottomRight.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.23f), IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	BottomLeft.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	BottomRight.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 
-	auto RenderInfoRow = [this](CUIRect &View, const char *pLabel, const char *pValue) {
+	auto RenderInfoRow = [this, StatisticsRowFill](CUIRect &View, const char *pLabel, const char *pValue) {
 		CUIRect Row;
 		View.HSplitTop(24.0f, &Row, &View);
-		Row.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.04f), IGraphics::CORNER_ALL, ui_token::radius::PILL);
+		Row.Draw(StatisticsRowFill, IGraphics::CORNER_ALL, ui_token::radius::PILL);
 		Row.VMargin(8.0f, &Row);
 
 		CUIRect Label, Value;
@@ -6519,12 +6527,15 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 
 	const float HeaderHeight = Metrics.m_LineHeight;
 	const float HeaderSpacing = Metrics.m_LineSpacing;
+	const float HeaderTopPadding = ui_token::list::HEADER_TOP_PADDING;
 	CUIRect HeaderView = MainView;
 	CUIRect Header, HeaderRow;
-	HeaderView.HSplitTop(HeaderHeight + HeaderSpacing * 2.0f, &Header, nullptr);
+	HeaderView.HSplitTop(HeaderTopPadding + HeaderHeight + HeaderSpacing * 2.0f, &Header, nullptr);
+	Header.y += HeaderTopPadding;
+	Header.h = std::max(0.0f, Header.h - HeaderTopPadding);
 	Header.HSplitTop(HeaderHeight, &HeaderRow, nullptr);
 
-	s_ListBox.DoHeader(&MainView, Localize("Theme"), HeaderHeight, HeaderSpacing * 2.0f);
+	s_ListBox.DoHeader(&MainView, Localize("Theme"), HeaderHeight, HeaderSpacing * 2.0f, IGraphics::CORNER_ALL, HeaderTopPadding);
 
 	static CButtonContainer s_RefreshButton;
 	static CButtonContainer s_ThemesDirectoryButton;

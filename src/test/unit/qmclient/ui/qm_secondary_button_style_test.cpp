@@ -53,8 +53,26 @@ TEST(QmSecondaryButtonStyle, ReleaseAndLeavingRecoverConfiguredSurfaceAcrossRepe
 		EXPECT_EQ(Released.m_Fill, Hover.m_Fill);
 		const auto Left = ResolveUiSecondaryButtonStyle(Surface, Backdrop, true, false, false);
 		EXPECT_EQ(Left.m_Fill, Surface);
-		EXPECT_EQ(Left.m_Border, ui_token::color::BORDER_SUBTLE);
+		EXPECT_EQ(Left.m_Border, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE));
 	}
+}
+
+TEST(QmSecondaryButtonStyle, StaticBorderModeRestoresIdleBorderAndKeepsStateBorders)
+{
+	struct SRestoreConfig
+	{
+		CConfig m_Previous = g_Config;
+		~SRestoreConfig() { g_Config = m_Previous; }
+	} Restore;
+	const ColorRGBA Surface(0.1f, 0.2f, 0.3f, 0.4f), Backdrop(0, 0, 0, 1);
+	g_Config.m_QmUiBorderMode = 0;
+	const auto BorderlessIdle = ResolveUiSecondaryButtonStyle(Surface, Backdrop, true, false, false);
+	const auto BorderlessHover = ResolveUiSecondaryButtonStyle(Surface, Backdrop, true, true, false);
+	EXPECT_FLOAT_EQ(BorderlessIdle.m_Border.a, 0.0f);
+	EXPECT_GT(BorderlessHover.m_Border.a, 0.0f);
+	g_Config.m_QmUiBorderMode = 1;
+	const auto BorderedIdle = ResolveUiSecondaryButtonStyle(Surface, Backdrop, true, false, false);
+	EXPECT_EQ(BorderedIdle.m_Border, ui_token::color::BORDER_SUBTLE);
 }
 
 TEST(QmButtonStyle, OrdinaryAndIconButtonsShareFeedbackAcrossLightDarkAndTransparentSurfaces)
@@ -80,6 +98,12 @@ TEST(QmButtonStyle, OrdinaryAndIconButtonsShareFeedbackAcrossLightDarkAndTranspa
 
 TEST(QmButtonStyle, SelectionRemainsVisibleAfterPointerLeaves)
 {
+	struct SRestoreBorderMode
+	{
+		CConfig m_Previous = g_Config;
+		~SRestoreBorderMode() { g_Config = m_Previous; }
+	} Restore;
+	g_Config.m_QmUiBorderMode = 0;
 	SUiTheme Theme{};
 	Theme.m_Selected = ColorRGBA(0.2f, 0.7f, 0.5f, 0.22f);
 	const ColorRGBA Surface(0, 0, 0, 0), Backdrop(0, 0, 0, 1);
@@ -90,6 +114,8 @@ TEST(QmButtonStyle, SelectionRemainsVisibleAfterPointerLeaves)
 	EXPECT_GT(Selected.m_Fill.a, 0.0f);
 	EXPECT_EQ(DraggedOutside.m_Fill, Selected.m_Fill);
 	EXPECT_EQ(DraggedOutside.m_Border, Selected.m_Border);
+	// 无边框模式：选中态靠填充，不再常驻描边；边框模式才恢复常驻选中描边。
+	EXPECT_FLOAT_EQ(Selected.m_Border.a, 0.0f);
 }
 
 TEST(QmButtonStyle, DisabledSelectionIgnoresPointerFeedback)
@@ -108,6 +134,12 @@ TEST(QmButtonStyle, DisabledSelectionIgnoresPointerFeedback)
 
 TEST(QmButtonStyle, SelectedBorderInvertsHoverAndRestoresWhenPointerLeaves)
 {
+	struct SRestoreBorderMode
+	{
+		CConfig m_Previous = g_Config;
+		~SRestoreBorderMode() { g_Config = m_Previous; }
+	} Restore;
+	g_Config.m_QmUiBorderMode = 1;
 	SUiTheme Theme{};
 	Theme.m_Selected = ColorRGBA(0.2f, 0.7f, 0.5f, 0.22f);
 	for(const ColorRGBA Backdrop : {ColorRGBA(0, 0, 0, 1), ColorRGBA(1, 1, 1, 1)})
@@ -120,7 +152,7 @@ TEST(QmButtonStyle, SelectedBorderInvertsHoverAndRestoresWhenPointerLeaves)
 			const auto Pressed = ResolveUiButtonStyle(Role, Surface, Backdrop, Theme, {true, true, true, true});
 			const auto Left = ResolveUiButtonStyle(Role, Surface, Backdrop, Theme, {true, false, true, true});
 			EXPECT_GT(Selected.m_Border.a, Hovered.m_Border.a);
-			EXPECT_EQ(Hovered.m_Border, ui_token::color::BORDER_SUBTLE);
+			EXPECT_EQ(Hovered.m_Border, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE));
 			EXPECT_EQ(Pressed.m_Border, Hovered.m_Border);
 			EXPECT_EQ(Left.m_Border, Selected.m_Border);
 			const auto Cleared = ResolveUiButtonStyle(Role, Surface, Backdrop, Theme, {true, false, false, false});

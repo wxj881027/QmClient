@@ -62,7 +62,7 @@ inline ColorRGBA BlendUiButtonSurface(ColorRGBA Surface, ColorRGBA Overlay)
 // 次级按钮保留配置底色，用公共明暗反馈保证透明或浅色主题也有可见反馈。
 inline SUiSecondaryButtonStyle ResolveUiSecondaryButtonStyle(ColorRGBA Surface, ColorRGBA Backdrop, bool Enabled, bool Hovered, bool Pressed)
 {
-	SUiSecondaryButtonStyle Style{Surface, ui_token::color::BORDER_SUBTLE};
+	SUiSecondaryButtonStyle Style{Surface, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE)};
 	// 拖出按钮时收起按压反馈，点击提交仍由 CUi 的捕获/释放逻辑负责。
 	if(!Enabled || !Hovered)
 		return Style;
@@ -100,8 +100,8 @@ inline SUiSecondaryButtonStyle ResolveUiButtonStyle(EUiButtonRole Role, ColorRGB
 	if(Role == EUiButtonRole::PRIMARY && State.m_Enabled && State.m_Hovered)
 		Surface = Theme.m_Accent;
 	auto Style = ResolveUiSecondaryButtonStyle(Surface, Backdrop, State.m_Enabled, State.m_Hovered, State.m_Pressed);
-	// 选中态常驻悬浮边框，悬浮选中项则收起边框，提示再次点击可取消。
-	if(State.m_Selected && State.m_Enabled && Role != EUiButtonRole::LIST_ENTRY)
+	// 选中态常驻边框只在「显示静态边框」模式下绘制；无边框模式由选中填充承担持续可见性。
+	if(State.m_Selected && State.m_Enabled && Role != EUiButtonRole::LIST_ENTRY && UiStaticBordersEnabled())
 		Style.m_Border = ResolveUiSecondaryButtonStyle(Surface, Backdrop, true, !State.m_Hovered, false).m_Border;
 	// 弹层条目与列表胶囊行是同一个视觉件：选中/悬停只由填充深浅表达，默认不描边。
 	// 描边来自反馈遮罩（0.70 白），会在选中项上勾出一圈白边，与「选中 = 填充」的口径相反；

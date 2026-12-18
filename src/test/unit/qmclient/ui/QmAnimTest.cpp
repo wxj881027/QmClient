@@ -354,7 +354,7 @@ TEST(SettingsPageLayout, PageListCardsUseExactProductionViewports)
 	EXPECT_FLOAT_EQ(Theme.m_ListViewportHeight, ThemeViewport);
 	// DoHeader 消费 LineHeight + 2 × LineSpacing，列表体再带上下两档容器内边距，
 	// 两段相加正好是整容器高度。
-	EXPECT_FLOAT_EQ(Theme.m_ContentHeight, ui_token::list::PaddedRowsHeight(ui_token::list::MAX_VISIBLE_ROWS, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight)) + Metrics.m_LineHeight + 2.0f * Metrics.m_LineSpacing);
+	EXPECT_FLOAT_EQ(Theme.m_ContentHeight, ui_token::list::PaddedRowsHeight(ui_token::list::MAX_VISIBLE_ROWS, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight)) + ui_token::list::HEADER_TOP_PADDING + Metrics.m_LineHeight + 2.0f * Metrics.m_LineSpacing);
 	// 少于最少可见行数时按最少行数测高，卡片不会缩成一行半。
 	const SSettingsListCardGeometry TwoThemes = ResolveSettingsGeneralThemeListGeometry(2, Metrics);
 	EXPECT_EQ(TwoThemes.m_VisibleRows, ui_token::list::THEME_MIN_VISIBLE_ROWS);

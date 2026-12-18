@@ -827,6 +827,11 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					g_Config.m_QmUiFocusGlow ^= 1;
 			});
 
+			RowAction("graphics-static-borders", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
+				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiBorderMode, "show-static-borders", Localize("Show static borders"), g_Config.m_QmUiBorderMode, &Button))
+					g_Config.m_QmUiBorderMode ^= 1;
+			});
+
 			RowAction("graphics-surface", GraphicsMetrics.m_ButtonHeight, [&](CUIRect UiColorRow) {
 				static CButtonContainer s_UiColorResetId;
 

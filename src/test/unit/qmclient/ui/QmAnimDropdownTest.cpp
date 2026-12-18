@@ -44,10 +44,12 @@ namespace
 		unsigned m_BorderColor = g_Config.m_QmUiCardBorderColor;
 		unsigned m_AccentColor = g_Config.m_QmUiAccentColor;
 		int m_AccentOpacity = g_Config.m_QmUiAccentOpacity;
+		int m_BorderMode = g_Config.m_QmUiBorderMode;
 
 	protected:
 		void SetUp() override
 		{
+			g_Config.m_QmUiBorderMode = 0;
 			g_Config.m_QmUiControlColor = ColorHSLA(0.15f, 0.6f, 0.4f).Pack(false);
 			g_Config.m_QmUiControlOpacity = 35;
 			g_Config.m_QmUiLayerColor = ColorHSLA(0.7f, 0.4f, 0.3f).Pack(false);
@@ -67,6 +69,7 @@ namespace
 			g_Config.m_QmUiCardBorderColor = m_BorderColor;
 			g_Config.m_QmUiAccentColor = m_AccentColor;
 			g_Config.m_QmUiAccentOpacity = m_AccentOpacity;
+			g_Config.m_QmUiBorderMode = m_BorderMode;
 		}
 	};
 }
@@ -126,10 +129,14 @@ TEST_F(CQmDropdownVisualStyleTest, SettingsTriggerUsesButtonSurfaceAndKeepsIndep
 	EXPECT_FLOAT_EQ(Style.m_PopupBackgroundColor.b, PopupTheme.m_Surface.b);
 	EXPECT_FLOAT_EQ(Style.m_PopupBackgroundColor.a, PopupTheme.m_Surface.a);
 	EXPECT_TRUE(Style.m_TransparentEntries);
-	EXPECT_FLOAT_EQ(Style.m_PopupBorderColor.r, CardBorder.r);
-	EXPECT_FLOAT_EQ(Style.m_PopupBorderColor.g, CardBorder.g);
-	EXPECT_FLOAT_EQ(Style.m_PopupBorderColor.b, CardBorder.b);
-	EXPECT_FLOAT_EQ(Style.m_PopupBorderColor.a, CardBorder.a);
+	// 默认无边框模式不画弹层静态描边；打开边框模式后恢复调用点传入的卡片边框色。
+	EXPECT_FLOAT_EQ(Style.m_PopupBorderColor.a, 0.0f);
+	g_Config.m_QmUiBorderMode = 1;
+	const SQmDropdownVisualStyle BorderedStyle = QmSettingsDropdownVisualStyle(Theme, CardBorder, PopupTheme);
+	EXPECT_FLOAT_EQ(BorderedStyle.m_PopupBorderColor.r, CardBorder.r);
+	EXPECT_FLOAT_EQ(BorderedStyle.m_PopupBorderColor.g, CardBorder.g);
+	EXPECT_FLOAT_EQ(BorderedStyle.m_PopupBorderColor.b, CardBorder.b);
+	EXPECT_FLOAT_EQ(BorderedStyle.m_PopupBorderColor.a, CardBorder.a);
 	EXPECT_FLOAT_EQ(Style.m_ActiveEntryColor.r, Theme.m_Selected.r);
 	EXPECT_FLOAT_EQ(Style.m_ActiveEntryColor.g, Theme.m_Selected.g);
 	EXPECT_FLOAT_EQ(Style.m_ActiveEntryColor.b, Theme.m_Selected.b);

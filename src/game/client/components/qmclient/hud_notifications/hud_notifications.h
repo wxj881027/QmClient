@@ -166,13 +166,11 @@ namespace QmHudNotifications
 		return QmHudEditor::ApplyEdgeMargin(Rect, QmHudEditor::SEdgeMargin::Uniform(Margin), AnchoredLeft, AnchoredRight, AnchoredTop, AnchoredBottom);
 	}
 
-	inline STextColorConfig TextColorConfig(ETextSource Source, int EchoInheritChatColor, unsigned SystemColor, unsigned EchoOverrideColor, unsigned ChatEchoColor)
+	// Echo 默认跟随聊天里当时的实际颜色，系统提示跟随聊天框的系统消息颜色；
+	// 两项都不再提供独立配置，避免同一屏出现两套文字配色。
+	inline STextColorConfig TextColorConfig(ETextSource Source, unsigned SystemColor, unsigned EchoColor)
 	{
-		if(Source == ETextSource::Echo && EchoInheritChatColor)
-			return {ChatEchoColor, false};
-		if(Source == ETextSource::Echo)
-			return {EchoOverrideColor, true};
-		return {SystemColor, true};
+		return {Source == ETextSource::Echo ? EchoColor : SystemColor, false};
 	}
 } // namespace QmHudNotifications
 
@@ -293,7 +291,7 @@ private:
 	static QmHudNotifications::SServerMessageRouteConfig CurrentRouteConfig()
 	{
 		QmHudNotifications::SServerMessageRouteConfig Config;
-		Config.m_RouteSystemMessages = g_Config.m_QmHudNotificationsSystem != 0;
+		Config.m_RouteSystemMessages = g_Config.m_QmHudNotificationsEnabled != 0 && g_Config.m_QmHudNotificationsSystem != 0;
 		Config.m_UseCategoryFilters = g_Config.m_QmHudNotificationsUseCategoryFilters != 0;
 		Config.m_ShowBasicInfo = g_Config.m_QmHudNotificationsShowBasicInfo != 0;
 		Config.m_ShowHelpInfo = g_Config.m_QmHudNotificationsShowHelpInfo != 0;

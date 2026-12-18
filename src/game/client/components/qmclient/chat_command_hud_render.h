@@ -8,6 +8,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmChatCompletionAppearance.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
@@ -50,8 +51,9 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 	if(Appearance.m_BackgroundOpacity < 0.999f && g_Config.m_QmGaussianBlur != 0)
 		pUi->RenderGaussianBlur(Panel, Appearance.m_BackgroundOpacity, IGraphics::CORNER_ALL, Rounding);
 	CUiScopedGaussianBlurSuppression BlurSuppression(pUi);
-	SurfaceParams.m_BorderWidth = Ime.m_BorderInset * Scale;
-	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background, Ime.m_PanelBorder, SurfaceParams);
+	const ColorRGBA PanelBorder = ResolveUiStaticBorder(Ime.m_PanelBorder);
+	SurfaceParams.m_BorderWidth = PanelBorder.a > 0.0f ? Ime.m_BorderInset * Scale : 0.0f;
+	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background, PanelBorder, SurfaceParams);
 	const CUiScopedTextRenderState TextState(*pTextRender);
 	pTextRender->TextOutlineColor(ResolveUiSurfaceForeground(Ime.m_Text).WithAlpha(pTextRender->GetTextOutlineColor().a));
 	// 标题、行文字与底栏提示共用同一条左基线：胶囊比文字多缩一档，
@@ -82,8 +84,9 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 	char aCount[48];
 	str_format(aCount, sizeof(aCount), "%d-%d / %d", Hud.Offset() + 1, Hud.Offset() + Layout.m_VisibleRows, Hud.Count());
 	DrawLabel(CountRect, aCount, FontSize * 0.7f, TEXTALIGN_MR, Ime.m_TextMuted);
-	const CUIRect Divider{Panel.x + PanelPaddingX, Panel.y + Layout.m_HeaderHeight - Scale * 0.5f, Panel.w - 2.0f * PanelPaddingX, 0.5f * Scale};
-	Divider.Draw(Ime.m_PanelBorder, IGraphics::CORNER_NONE, 0.0f);
+	// 分隔线与聊天行菜单共用渐隐细线，不再用整条高对比实线割开标题和行。
+	const CUIRect Divider{Panel.x + PanelPaddingX, Panel.y + Layout.m_HeaderHeight - ui_token::spacing::XS * 0.5f, std::max(0.0f, Panel.w - 2.0f * PanelPaddingX), ui_token::spacing::XS};
+	ui_widget::DrawFadeDivider(pUi, Divider, ui_widget::EDividerShape::TAPERED);
 
 	const int HoveredRow = Hud.HoveredRow(MousePos.x, MousePos.y);
 	for(int Row = 0; Row < Layout.m_VisibleRows; ++Row)
@@ -141,8 +144,8 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 	}
 
 	const float FooterTop = Panel.y + Panel.h - Layout.m_FooterHeight;
-	const CUIRect FooterDivider{Panel.x + PanelPaddingX, FooterTop, Panel.w - 2.0f * PanelPaddingX, 0.5f * Scale};
-	FooterDivider.Draw(Ime.m_PanelBorder, IGraphics::CORNER_NONE, 0.0f);
+	const CUIRect FooterDivider{Panel.x + PanelPaddingX, FooterTop - ui_token::spacing::XS * 0.5f, std::max(0.0f, Panel.w - 2.0f * PanelPaddingX), ui_token::spacing::XS};
+	ui_widget::DrawFadeDivider(pUi, FooterDivider, ui_widget::EDividerShape::TAPERED);
 	const CUIRect Footer{Panel.x + PanelPaddingX + RowTextInsetX, FooterTop + ui_token::chat::command_hud::FOOTER_GAP * LayoutScale, std::max(0.0f, Panel.w - 2.0f * (PanelPaddingX + RowTextInsetX)), FooterFontSize + Scale};
 	char aFooter[256];
 	str_format(aFooter, sizeof(aFooter), "%s · → %s", Localize("Tab / Enter: apply · Up/Down: select"), Localize("Parameter completion"));

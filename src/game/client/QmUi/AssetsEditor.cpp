@@ -371,7 +371,7 @@ void CMenus::RenderAssetsEditorScreen(CUIRect MainView)
 		if(!Ui()->IsPopupOpen(&m_ColorPickerPopupContext))
 			State.m_ColorPickerSlotIndex = -1;
 	}
-	DrawRoundedSurface(Ui(), MainView, ResolveConfiguredSecondaryPanelTheme().m_Surface, ui_token::color::BORDER_SUBTLE, ui_token::radius::CARD * Scale, ui_token::assets_editor::BORDER_WIDTH);
+	DrawRoundedSurface(Ui(), MainView, ResolveConfiguredSecondaryPanelTheme().m_Surface, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), ui_token::radius::CARD * Scale, ResolveUiStaticBorderWidth(ui_token::assets_editor::BORDER_WIDTH));
 	auto RenderWorkbench = [&] {
 		auto Ctx = SettingsUiContext("assets_editor", Scale);
 		if(Ui()->RenderOnly())
@@ -410,7 +410,7 @@ void CMenus::RenderAssetsEditorScreen(CUIRect MainView)
 		}
 		AssetsEditorRenderToolbar(Layout.m_Tools, Layout.m_Export, Ctx, Metrics);
 		for(const auto &Panel : {Layout.m_Donor.m_Panel, Layout.m_Target.m_Panel, Layout.m_Inspector})
-			DrawRoundedSurface(Ctx, Panel, ui_token::color::PREVIEW_BACKDROP, ui_token::color::BORDER_SUBTLE, ui_token::radius::MENU * Scale, ui_token::assets_editor::BORDER_WIDTH);
+			DrawRoundedSurface(Ctx, Panel, ui_token::color::PREVIEW_BACKDROP, ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), ui_token::radius::MENU * Scale, ResolveUiStaticBorderWidth(ui_token::assets_editor::BORDER_WIDTH));
 		Label(Ui(), Layout.m_Donor.m_Title, Localize("Donor Asset"), Metrics.m_BodySize, ResolveConfiguredTextColor());
 		Ctx.m_pTooltips->DoToolTipForRect(&State.m_aDonorAssetIndex, &Layout.m_Donor.m_Title, Localize("Donor (drag parts from left)"));
 		const auto Title = ResolveSettingsInputActionsLayout(Layout.m_Target.m_Title, 1, Metrics, Metrics.m_LineHeight);

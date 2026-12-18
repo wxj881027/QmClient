@@ -881,7 +881,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	{
 		CUIRect ContainerRect = MainView;
 		ContainerRect.h = ContainerHeight;
-		DrawRoundedSurface(Ui(), ContainerRect, Ui()->ScaleBackgroundAlpha(ColorRGBA(0.0f, 0.0f, 0.0f, 0.15f)), ColorRGBA(), ContainerRadius);
+		DrawRoundedSurface(Ui(), ContainerRect, Ui()->ScaleBackgroundAlpha(ui_token::list::CONTAINER_BACKGROUND), ColorRGBA(), ContainerRadius);
 	}
 	// 行区（滚动裁剪区）落在容器内边距内侧：滚出视口的行不会画进容器上下的留白里。
 	// 行区高度 = 容器高度 − 上下两档内边距，正好是可见行的整数范围。

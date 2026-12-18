@@ -2869,8 +2869,7 @@ void CHud::RenderFollowSwitchCountdowns()
 		(ScreenX1 - ScreenX0) / std::max(1, Graphics()->ScreenWidth()),
 		(ScreenY1 - ScreenY0) / std::max(1, Graphics()->ScreenHeight()));
 	const ColorRGBA RingColor = MediaIslandCountdownColor(EHudMediaIslandCountdownType::SWITCH);
-	ColorRGBA BackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-	BackgroundColor.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);
+	ColorRGBA BackgroundColor = ResolveConfiguredHudIslandBackground();
 	for(auto &Ring : m_aSwitchCountdownRings)
 	{
 		if(Ring.m_Seen && (Ring.m_ClientId < 0 || Ring.m_ClientId >= MAX_CLIENTS || !GameClient()->m_Snap.m_aCharacters[Ring.m_ClientId].m_Active))
@@ -4742,8 +4741,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const float TimerRaceTextY = TimerRows.m_RaceY + (TimerRows.m_RaceH - TimerRaceFontSize) * 0.5f;
 	const float CheckpointFontSize = std::min(TimerCapsule.m_FontSize * 0.40f, TimerRows.m_CheckpointH);
 	const float CheckpointTextY = TimerRows.m_CheckpointY + (TimerRows.m_CheckpointH - CheckpointFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
-	ColorRGBA IslandBackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-	IslandBackgroundColor.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);
+	ColorRGBA IslandBackgroundColor = ResolveConfiguredHudIslandBackground();
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::MediaIsland, EditorTransformRect, EditorVisibleRect, QmHudEditor::EHorizontalPlacement::TransformOrigin);
 	m_MediaIslandLastVisibleRect = HudEditorScope.m_VisibleRect;
 	m_MediaIslandLastVisibleRectValid = true;
@@ -8165,8 +8163,7 @@ void CHud::RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRec
 	const float PanelX = std::clamp(Anchor.x + (Anchor.w - PanelWidth) * 0.5f, 4.0f, std::max(4.0f, m_Width - 4.0f - PanelWidth));
 	const float PanelY = QmIslandAttachmentY(Anchor, PanelHeight, m_Height);
 
-	ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-	Background.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);
+	ColorRGBA Background = ResolveConfiguredHudIslandBackground();
 	DrawSmoothRoundedRect(Graphics(), PanelX, PanelY, PanelWidth, PanelHeight,
 		std::min(PanelHeight * 0.5f, 4.9f), Background);
 

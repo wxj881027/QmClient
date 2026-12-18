@@ -877,9 +877,8 @@ namespace ui_token::assets_card
 	inline constexpr float ACTION_ICON_SIZE = 10.0f;
 	inline constexpr float ACTION_INSET = spacing::SM;
 	inline constexpr float ACTION_GAP = spacing::XS;
-	// 悬浮动作按钮压在贴图上：常态保留深色哑光底保证亮贴图上的图标可读，
-	// 悬浮/按下反馈由公共图标按钮（ui_widget::DoIconButton）统一叠加。
-	inline constexpr ColorRGBA ACTION_SURFACE{0.04f, 0.05f, 0.07f, 0.68f};
+	// 悬浮动作按钮与其他图标按钮共用 ResolveConfiguredControlSurface()，
+	// 不再给资源卡片另造一套深色哑光底。
 
 	// 底部搜索 / 排序 / 按钮只能单行：搜索框让出空间但不低于最小宽度；
 	// 排序下拉给紧凑宽度，把空间优先留给搜索框。
@@ -1030,6 +1029,11 @@ namespace ui_token::list
 	// 行内左右内边距与弹层条目同一条公式（max(8, 字号 × 0.75)）：文字不再贴着
 	// 胶囊左缘，窄窗口里也不会跟着一起挤没。
 	inline float RowInsetX(const float FontSize) { return dropdown::EntryInsetX(FontSize); }
+
+	// 列表容器底色：语言、主题、资源等列表共用同一份暗底，避免资源页另起一套。
+	inline constexpr ColorRGBA CONTAINER_BACKGROUND{0.0f, 0.0f, 0.0f, 0.15f};
+	// 带标题的列表（主题列表）在标题内容上方留出的内边距，避免右侧圆形操作按钮贴顶。
+	inline constexpr float HEADER_TOP_PADDING = spacing::SM;
 
 	// 容器内边距：行胶囊不能贴着容器圆角，选中/悬浮填充才不会从圆角外侧探出去
 	// （实机反馈：网格里第一行的高亮压在容器圆角上，看起来「超出列表」）。
@@ -1492,17 +1496,17 @@ namespace ui_token::bind_menu
 // 数值本来就不同，不要互相抄数字；需要跨空间换算时由绘制点按聊天像素尺寸折算。
 namespace ui_token::chat
 {
-	// 聊天行菜单的内部角色色。弹层配置为深色底板染色，避免下方聊天记录干扰阅读。
+	// 聊天行菜单沿用 HUD 配色：面板底取 `ResolveConfiguredHudIslandBackground()` 的动态岛颜色与
+	// 不透明度，正文/弱化/选中文字复用 `ui_token::chat::completion`，这里只保留菜单角色派生。
 	namespace line_menu
 	{
-		inline ColorRGBA Panel(ColorRGBA Layer)
-		{
-			const ColorRGBA Base = color::SURFACE_GLASS.WithAlpha(0.94f);
-			return color::UiColorMix(Base, Layer, 0.08f * Layer.a).WithAlpha(Base.a + (1.0f - Base.a) * Layer.a);
-		}
-
+		// 标题栏中性提亮，叠在灵动岛底板上，不另起一套深色底板。
 		inline constexpr ColorRGBA HEADER = color::TINT_HUD_CARD;
-		inline constexpr ColorRGBA HOVER = color::TINT_HUD_BAR;
+		// 悬停底沿用 / 命令补全 HUD 的强调色选中底（22% 强调色，悬停档再弱到 65%）。
+		inline ColorRGBA Hover(ColorRGBA Accent)
+		{
+			return Accent.WithAlpha(0.22f).WithMultipliedAlpha(0.65f);
+		}
 	}
 
 	inline constexpr ColorRGBA TRANSLATION_BUBBLE_TINT{0.78f, 0.86f, 1.0f, 1.0f};
@@ -1607,9 +1611,9 @@ namespace ui_token::chat
 		// 标题与首行、末行与底栏之间的缝。
 		inline constexpr float HEADER_GAP = spacing::XS;
 		inline constexpr float FOOTER_GAP = spacing::XS;
-		// 选中行背景相对行格的内缩：左右一整档，胶囊不再贴着面板内缘；
-		// 纵向只留半档，保证文字仍完整落在胶囊里。
-		inline constexpr float ROW_MARGIN_X = spacing::SM;
+		// 行背景铺满内容区（与聊天行菜单同宽），文字只靠 ROW_TEXT_INSET_X 内缩；
+		// 不再在面板内边距之外再叠一层行边距，否则内容整体比右键菜单多缩进一档。
+		inline constexpr float ROW_MARGIN_X = 0.0f;
 		inline constexpr float ROW_MARGIN_Y = spacing::XS * 0.5f;
 		// 行内文字相对行背景边缘的额外内退：与左侧背景内缩叠加，文字不贴胶囊。
 		inline constexpr float ROW_TEXT_INSET_X = spacing::SM;
@@ -1624,14 +1628,13 @@ namespace ui_token::chat
 		inline constexpr float USAGE_GAP_EM = 0.5f;
 	} // namespace command_hud
 
-	// 聊天补全浮层的配色令牌。设置卡片与五项独立配色配置都已移除，颜色不再读取
+	// 聊天补全浮层的文字色令牌。设置卡片与五项独立配色配置都已移除，颜色不再读取
 	// qm_console_* 运行期方案；这里冻结旧控制台默认方案（自定义 0x00002C / 0x0000CC /
-	// 0x26DFCF + 80% 不透明度）的实际输出值，作为补全浮层唯一的配色支点。
+	// 0x26DFCF）的实际输出值，作为补全浮层唯一的文字配色支点。
+	// 面板底统一取动态岛背景色/不透明度，与聊天行菜单保持一致；
 	// 选中底仍在 QmChatCompletionAppearance 里取全局强调色，不在本组里重复定义。
 	namespace completion
 	{
-		// 面板底：旧控制台自定义默认色 0x00002C，80% 不透明度。
-		inline constexpr ColorRGBA PANEL_BG{44.0f / 255.0f, 44.0f / 255.0f, 44.0f / 255.0f, 0.80f};
 		// 面板描边：背景向正文色混合 18%。
 		inline constexpr ColorRGBA PANEL_BORDER{73.0f / 255.0f, 73.0f / 255.0f, 73.0f / 255.0f, 0.80f};
 		// 面板投影：面板底色的 40% 透明度。
@@ -2654,14 +2657,9 @@ namespace ui_token::bind_studio
 	inline constexpr float INSPECTOR_HEIGHT_2D = 288.0f;
 	inline constexpr float GRIP_HEIGHT = 15.0f;
 	inline constexpr float GRIP_WIDTH = 32.0f;
-	inline constexpr ColorRGBA BACKDROP_2D{0.045f, 0.056f, 0.082f, 0.88f};
-	inline constexpr ColorRGBA PANEL_2D{0.075f, 0.091f, 0.128f, 0.72f};
-	inline constexpr float INSPECTOR_ALPHA = 0.89f;
 	inline constexpr float PANEL_FALLBACK_ALPHA = 0.96f;
-	inline constexpr ColorRGBA PLATE_2D{0.12f, 0.136f, 0.17f, 0.85f};
-	inline constexpr ColorRGBA KEYCAP_BOUND{0.90f, 0.92f, 0.95f, 1.0f};
-	inline constexpr ColorRGBA KEYCAP_IDLE{0.22f, 0.245f, 0.29f, 1.0f};
-	inline constexpr ColorRGBA KEYCAP_IDLE_INK{0.78f, 0.81f, 0.87f, 1.0f};
+	// 键面/底板颜色由 ResolveConfiguredTextColor / ResolveConfiguredControlSurface 派生，
+	// 不再在 bind_studio 里保留一套硬编码深蓝配色。
 	inline constexpr float KEYCAP_IDLE_STROKE_PX = 1.2f;
 
 	// 以键距为景深单位，换配列或缩放窗口后仍看得清当前键和相邻的一圈。
@@ -2675,10 +2673,7 @@ namespace ui_token::bind_studio
 	inline constexpr SUiSpringConfig CAMERA_PAN_2D = SUiSpringConfig::FromResponse(0.12f, 1.0f);
 	inline constexpr SUiSpringConfig FOCUS_MOVE_2D = SUiSpringConfig::FromResponse(0.10f, 1.0f);
 
-	// 指示线与浮窗在景深合成后绘制。
-	inline constexpr ColorRGBA GUIDE_GLOW{0.16f, 0.54f, 1.0f, 1.0f};
-	inline constexpr ColorRGBA GUIDE_CORE{0.83f, 0.96f, 1.0f, 1.0f};
-	inline constexpr ColorRGBA GUIDE_LABEL{0.029f, 0.075f, 0.15f, 0.96f};
+	// 指示线与浮窗在景深合成后绘制；颜色跟随全局强调色，尺寸留在 token 里。
 	inline constexpr float GUIDE_TEXT_HEIGHT = 10.0f;
 	inline constexpr float GUIDE_LABEL_HEIGHT = 19.0f;
 	inline constexpr float GUIDE_LABEL_PADDING = 7.0f;
@@ -2696,9 +2691,8 @@ namespace ui_token::bind_studio
 	inline constexpr float RADIUS_PILL = radius::PILL;
 	inline constexpr float RADIUS_CARD = radius::CARD;
 	inline constexpr float BORDER_WIDTH = 1.0f;
-	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.12f};
+	// 悬停反馈边框；静止态描边统一取 ui_token::color::BORDER_SUBTLE 并跟随边框模式。
 	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.24f};
-	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
 	inline constexpr float TOOLTIP_DELAY_SECONDS = 0.24f;
 } // namespace ui_token::bind_studio
 

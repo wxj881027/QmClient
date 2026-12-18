@@ -2,6 +2,7 @@
 
 #include "QmBadgeGeometry.h"
 #include "UiTextRenderState.h"
+#include "UiTheme.h"
 #include "UiTokens.h"
 
 #include <engine/graphics.h>
@@ -109,8 +110,7 @@ void QmRenderIslandMessage(IGraphics &Graphics, ITextRender &TextRender, CUi &Ui
 	const float Alpha = Capsule.m_ContentAlpha;
 	if(!SurfaceDrawn)
 	{
-		ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-		Background.a = g_Config.m_QmHudIslandBgOpacity / 100.0f * Alpha;
+		ColorRGBA Background = ResolveConfiguredHudIslandBackground(Alpha);
 		Graphics.DrawRect(Panel.x, Panel.y, Panel.w, Panel.h, Background, IGraphics::CORNER_ALL, Capsule.m_Radius);
 	}
 	if(Alpha <= 0.0f)

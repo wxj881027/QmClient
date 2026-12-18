@@ -98,7 +98,7 @@ namespace qm_card_catalog
 			Add(Id, "qm:input_overlay", "Input overlay", "Input overlay display", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudInputOverlayContent(pMenus, Content, Metrics, LabelWidth, ReadOnly); });
 			return true;
 		case EQmModuleId::HudNotifications:
-			Add(Id, "qm:hud_notifications", "Notifications", "Show important server prompts and Echo messages as popups", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) {
+			Add(Id, "qm:hud_notifications", "HUD notification bar", "Show important server prompts and Echo messages as popups", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) {
 				qm_card_catalog::QmCardRenderHook::RenderQmHudNotificationsBasicContent(pMenus, Content, Metrics, LabelWidth, ReadOnly);
 				// 高级内容自己按 m_QmHudNotificationsShowAdvanced 做显隐与过渡：这里无条件调用，
 				// 收起动画才能播完，否则配置一变内容就凭空消失、高度直接塌掉。

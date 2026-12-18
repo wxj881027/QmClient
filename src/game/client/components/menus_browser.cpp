@@ -5305,8 +5305,9 @@ int CMenus::DoMapWorkspaceTabs(const CUIRect &Segments, float Rounding, int Curr
 	str_format(aaTabLabels[QmBrowserWorkspace::TAB_SAVES], sizeof(aaTabLabels[0]), "%s (%d)", Localize("Local saves"), (int)m_LocalSaveDisplay.Entries().size());
 	str_format(aaTabLabels[QmBrowserWorkspace::TAB_STATISTICS], sizeof(aaTabLabels[0]), "%s", Localize("Statistics"));
 	const char *apTabLabels[QmBrowserWorkspace::TAB_COUNT] = {aaTabLabels[0], aaTabLabels[1], aaTabLabels[2], aaTabLabels[3]};
-	// 胶囊滑块配色按浏览器面板表面自适应，两个页面都用同一档面板色。
-	const ui_widget::SCapsuleTabBarStyle TabStyle = CapsuleTabBarStyleFor(BrowserPanelColor(0.68f));
+	// 胶囊滑块配色与设置页/主导航同源，统一使用完整界面表面透明度，
+	// 不再用 0.68 档压暗，避免同屏工作区页签与其他胶囊控件出现色差。
+	const ui_widget::SCapsuleTabBarStyle TabStyle = CapsuleTabBarStyleFor(BrowserPanelColor(1.0f));
 	// 退场期间滑块先落到目标页签（点下去立刻有回应），正文仍是旧页签。
 	const int DisplayTab = m_MapWorkspacePendingTab >= 0 && m_MapWorkspacePendingTab < QmBrowserWorkspace::TAB_COUNT ? m_MapWorkspacePendingTab : CurrentTab;
 	const int NewTab = DoNavigationTabs(s_aFavoriteMapsWorkspaceTabButtons, apTabLabels, QmBrowserWorkspace::TAB_COUNT, DisplayTab, Segments, Rounding, &TabStyle, FontSize);
@@ -5381,7 +5382,6 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	CTClient &TClient = GameClient()->m_TClient;
 	const std::set<std::string> &FavoriteMaps = TClient.GetFavoriteMaps();
 	const std::vector<QmMapHistory::SMapHistoryRecord> &HistoryEntries = GameClient()->m_TClient.GetMapHistory().Entries();
-	const ColorRGBA TabInactiveColor = BrowserPanelColor(0.68f);
 
 	// 页签字体与设置页胶囊页签同档：DoNavigationTabs 不传字号时按行高反推，
 	// 反推值比设置页大一档，两页并排看得出差别。
@@ -5794,7 +5794,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		str_format(aaFilterLabels[2], sizeof(aaFilterLabels[2]), "%s (%d)", Localize("Recent"), (int)HistoryEntries.size());
 		// 胶囊滑块配色按浏览器面板表面自适应。
 		const char *apFilterLabels[3] = {aaFilterLabels[0], aaFilterLabels[1], aaFilterLabels[2]};
-		const ui_widget::SCapsuleTabBarStyle FilterStyle = CapsuleTabBarStyleFor(TabInactiveColor);
+		const ui_widget::SCapsuleTabBarStyle FilterStyle = CapsuleTabBarStyleFor(BrowserPanelColor(1.0f));
 		const int NewMapHistoryFilter = DoSegmentedChoice(s_aMapHistoryFilterButtons, apFilterLabels, 3, s_MapHistoryFilter, FilterArea, 5.0f, &FilterStyle);
 		if(NewMapHistoryFilter != s_MapHistoryFilter)
 			s_MapHistoryFilter = NewMapHistoryFilter;
