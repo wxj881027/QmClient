@@ -3639,6 +3639,7 @@ void CSkins::ProcessSkinDirectoryScanJob()
 void CSkins::BuildSkinCatalogSources()
 {
 	m_vSkinCatalogs.clear();
+	++m_CatalogRevision;
 	const auto AddCatalog = [&](const char *pUrl, const char *pCachePath, qm_skin_catalog::EFormat Format, ESkinSourceMask DisplaySources, ESkinSourceMask RequestSources) {
 		const std::string UrlIdentity = SkinUrlIdentity(pUrl);
 		if(UrlIdentity.empty())
@@ -3863,6 +3864,7 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapsh
 		}
 	}
 	Catalog.m_Snapshot = std::move(Snapshot);
+	++m_CatalogRevision;
 	m_vPendingSkinCatalogEntries.reserve(m_vPendingSkinCatalogEntries.size() + Catalog.m_Snapshot.m_Entries.size());
 	RefreshSkinCatalogSourceMasks();
 
@@ -4000,11 +4002,13 @@ ESkinSourceMask CSkins::CatalogSourcesForName(const char *pName, bool RequestSou
 
 void CSkins::ApplyCatalogSources(CSkinContainer *pSkinContainer) const
 {
-	if(pSkinContainer == nullptr)
+	// 每个容器的名称固定。目录重建或发布新快照时才需要重查两套来源。
+	if(pSkinContainer == nullptr || pSkinContainer->m_CatalogRevision == m_CatalogRevision)
 		return;
 	pSkinContainer->SetCatalogSources(
 		CatalogSourcesForName(pSkinContainer->Name(), false),
 		CatalogSourcesForName(pSkinContainer->Name(), true));
+	pSkinContainer->m_CatalogRevision = m_CatalogRevision;
 }
 
 void CSkins::RefreshSkinCatalogSourceMasks()
@@ -4265,7 +4269,7 @@ const CSkins::CSkinContainer *CSkins::FindContainerOrNullptr(const char *pName, 
 			CSkinContainer *pContainer = PrefixedContainer->second.get();
 			const bool AvailableLocally = pContainer->Skin() != nullptr || pContainer->LastModified() != 0;
 			if(RequestLoad && CSkinContainer::CanLoadForPrefix(pContainer->Type(), AvailableLocally, pContainer->m_CatalogRequestSources) &&
-				!m_SkinNotFoundKeys.contains(CSkinNameIndex::Key(aNameWithPrefix)))
+				(m_SkinNotFoundKeys.empty() || !m_SkinNotFoundKeys.contains(CSkinNameIndex::Key(aNameWithPrefix))))
 				pContainer->RequestLoad(true);
 			if(pContainer->Skin() != nullptr)
 				return pContainer;
@@ -4296,7 +4300,7 @@ const CSkins::CSkinContainer *CSkins::FindContainerImpl(const char *pName, bool 
 	{
 		ApplyCatalogSources(ExistingSkin->second.get());
 	}
-	if(RequestLoad && !m_SkinNotFoundKeys.contains(CSkinNameIndex::Key(pName)))
+	if(RequestLoad && (m_SkinNotFoundKeys.empty() || !m_SkinNotFoundKeys.contains(CSkinNameIndex::Key(pName))))
 		ExistingSkin->second->RequestLoad(true);
 	return ExistingSkin->second.get();
 }

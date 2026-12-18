@@ -5,6 +5,7 @@
 
 #include <game/client/components/qmclient/qm_skin_outline.h>
 
+#include <iterator>
 #include <limits>
 
 void CSkin::CSkinTextures::Reset()
@@ -145,12 +146,18 @@ CSkin::CSkin(const char *pName)
 // has to be kept in sync with m_aSkinNameRestrictions
 bool CSkin::IsValidName(const char *pName)
 {
-	if(str_length(pName) >= (int)sizeof(CSkin("").m_aName))
-	{
+	if(!pName[0] || str_length(pName) >= MAX_SKIN_LENGTH)
 		return false;
-	}
 
-	return str_valid_filename(pName);
+	// 同一名称会被角色维护和容器查找反复验证。只复用完整字节相同的成功结果。
+	static thread_local char s_aaValidNames[256][MAX_SKIN_LENGTH] = {};
+	auto &aName = s_aaValidNames[str_quickhash(pName) % std::size(s_aaValidNames)];
+	if(str_comp(aName, pName) == 0)
+		return true;
+	if(!str_valid_filename(pName))
+		return false;
+	str_copy(aName, pName);
+	return true;
 }
 
 const char CSkin::m_aSkinNameRestrictions[] = "Skin names must be valid filenames shorter than 24 characters.";

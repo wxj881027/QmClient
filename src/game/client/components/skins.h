@@ -333,6 +333,7 @@ public:
 		bool m_Vanilla;
 		bool m_Special;
 		bool m_AlwaysLoaded;
+		uint64_t m_CatalogRevision = 0;
 
 		EState m_State = EState::UNLOADED;
 		bool m_StateCounted = false;
@@ -1289,6 +1290,7 @@ private:
 	std::shared_ptr<CSkinDirectoryScanJob> m_pSkinDirectoryScanJob;
 	std::shared_ptr<CSkinListPlanJob> m_pSkinListPlanJob;
 	std::vector<SSkinCatalogRuntime> m_vSkinCatalogs;
+	uint64_t m_CatalogRevision = 1;
 	std::vector<qm_skin_catalog::SEntry> m_vPendingSkinCatalogEntries;
 	size_t m_SkinCatalogMergeCursor = 0;
 	std::vector<CSkinListEntry> m_vPendingSkinListEntries;

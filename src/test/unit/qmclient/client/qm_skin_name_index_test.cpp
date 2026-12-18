@@ -1,4 +1,5 @@
 #include <game/client/components/qmclient/skin_name_index.h>
+#include <game/client/skin.h>
 
 #include <gtest/gtest.h>
 
@@ -60,6 +61,52 @@ TEST(QmSkinNameIndex, UnicodeNamesUseTheSameCaseFoldedIdentity)
 	ASSERT_TRUE(Index.Add("ÄSkin"));
 
 	EXPECT_STREQ(Index.Find("äskin"), "ÄSkin");
+}
+
+TEST(QmSkinNameIndex, KeysMatchUtf8FoldingAcrossAsciiAndBufferBoundaries)
+{
+	EXPECT_TRUE(CSkinNameIndex::Key(nullptr).empty());
+	for(const std::string &Name : {std::string(), std::string("Qa_12-!Z"), std::string("ABCÄK夢"),
+		    std::string(254, 'A') + "Ä", std::string(255, 'X'), std::string(256, 'Q')})
+	{
+		char aExpected[256];
+		str_utf8_tolower(Name.c_str(), aExpected, sizeof(aExpected));
+		EXPECT_EQ(CSkinNameIndex::Key(Name.c_str()), aExpected);
+	}
+	const SSkinNameHash Hash;
+	const SSkinNameEqual Equal;
+	EXPECT_TRUE(Equal("KitTy", "kitty"));
+	EXPECT_EQ(Hash("KitTy"), Hash("kitty"));
+	EXPECT_TRUE(Equal("原样", "原样"));
+	EXPECT_FALSE(Equal("a", "b"));
+}
+
+TEST(QmSkinNameIndex, ReusedNameBufferStillChecksFilenameAndLength)
+{
+	char aName[MAX_SKIN_LENGTH + 1];
+	for(int Pass = 0; Pass < 2; ++Pass)
+	{
+		for(const char *pName : {"normal", "猫猫", "", "cOn.png", "aux", "LPT²", "a/b", "a..", " a", "a  b", "a ", "normal"})
+		{
+			str_copy(aName, pName);
+			EXPECT_EQ(CSkin::IsValidName(aName), str_valid_filename(pName)) << pName;
+		}
+		str_copy(aName, std::string(MAX_SKIN_LENGTH - 1, 'Z').c_str());
+		EXPECT_TRUE(CSkin::IsValidName(aName));
+		aName[MAX_SKIN_LENGTH - 1] = 'Z';
+		aName[MAX_SKIN_LENGTH] = '\0';
+		EXPECT_FALSE(CSkin::IsValidName(aName));
+	}
+}
+
+TEST(QmSkinNameIndex, ManyValidNamesNeverAdmitInvalidOnes)
+{
+	for(int i = 0; i < 1024; ++i)
+	{
+		const std::string Name = "skin" + std::to_string(i);
+		EXPECT_TRUE(CSkin::IsValidName(Name.c_str()));
+		EXPECT_FALSE(CSkin::IsValidName((Name + "/").c_str()));
+	}
 }
 
 TEST(QmSkinNameIndex, RemoveUsesCaseFoldedIdentity)

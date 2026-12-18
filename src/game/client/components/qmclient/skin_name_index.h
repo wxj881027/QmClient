@@ -31,6 +31,16 @@ public:
 		if(pName == nullptr)
 			return {};
 		char aLower[256];
+		// 常见的 ASCII 名称直接折叠。多字节和超长名称仍走原有 UTF-8 截断规则。
+		for(size_t i = 0; i < sizeof(aLower); ++i)
+		{
+			const unsigned char Chr = static_cast<unsigned char>(pName[i]);
+			if(Chr >= 0x80)
+				break;
+			if(Chr == 0)
+				return std::string(aLower, i);
+			aLower[i] = static_cast<char>(Chr >= 'A' && Chr <= 'Z' ? Chr + ('a' - 'A') : Chr);
+		}
 		str_utf8_tolower(pName, aLower, sizeof(aLower));
 		return aLower;
 	}
@@ -105,7 +115,7 @@ struct SSkinNameEqual
 {
 	bool operator()(const std::string &Left, const std::string &Right) const
 	{
-		return str_utf8_comp_nocase(Left.c_str(), Right.c_str()) == 0;
+		return Left == Right || str_utf8_comp_nocase(Left.c_str(), Right.c_str()) == 0;
 	}
 };
 
