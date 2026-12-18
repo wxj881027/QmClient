@@ -1,11 +1,100 @@
 // 真实取色器弹窗、文本输入与颜色回写协作；只替换输入设备、时钟和 GPU。
 #include <engine/keys.h>
 
+#include <game/editor/editor_ui.h>
+
 #include <test/support/qm_color_picker_ui_fixture.h>
 
 class QmColorPickerTextInput : public qm_ui_test::CColorPickerUiFixture
 {
 };
+
+class QmEditorPointColor : public qm_ui_test::CColorPickerUiFixture
+{
+protected:
+	SPopupMenuId m_PointPopup;
+	CEditorColorPickerBinding m_Binding;
+	int m_ColorButton = 0;
+	unsigned m_CurrentColor = 0;
+	SEditResult<unsigned> m_Result{};
+
+	void OpenPointPicker()
+	{
+		m_Ui.DoPopupMenu(&m_PointPopup, 40, 40, 120, 75, nullptr, [](void *, CUIRect, bool) {
+			return CUi::POPUP_KEEP_OPEN;
+		});
+		Open();
+		m_CurrentColor = m_Picker.m_RgbaColor.PackAlphaLast();
+		m_Binding.Begin(&m_ColorButton);
+		m_Ui.SetPopupMenuClosedCallback([this]() {
+			m_Result = m_Binding.Finish(m_Picker, &m_ColorButton, m_CurrentColor);
+		});
+	}
+
+	void TearDown() override
+	{
+		m_Ui.SetPopupMenuClosedCallback({});
+		CColorPickerUiFixture::TearDown();
+	}
+};
+
+TEST_F(QmEditorPointColor, OutsideClickCommitsPendingRgbaOnlyToOriginalCorner)
+{
+	OpenPointPicker();
+	ASSERT_FALSE(HasFatalFailure());
+	Focus(m_Picker.m_HexInput);
+	ASSERT_FALSE(HasFatalFailure());
+	const vec2 Outside(5.0f, 5.0f);
+	FrameAt(Outside, false);
+	m_Picker.m_HexInput.SelectAll();
+	TypeText("#12345678");
+	// 同一帧点画布，同时收起取色器和角点属性，最后的输入仍属于原角点。
+	FrameAt(Outside, true);
+	FrameAt(Outside, false);
+	ASSERT_FALSE(m_Ui.IsPopupOpen(&m_PointPopup));
+	ASSERT_FALSE(m_Ui.IsPopupOpen(&m_Picker));
+	EXPECT_EQ(m_Result.m_State, EEditState::ONE_GO);
+	EXPECT_EQ(m_Result.m_Value, 0x12345678u);
+
+	// 下一角共用同一个颜色按钮，打开属性不应产生新的改色操作。
+	const auto Next = m_Binding.Finish(m_Picker, &m_ColorButton, 0xaabbccffu);
+	EXPECT_EQ(Next.m_State, EEditState::NONE);
+	EXPECT_EQ(Next.m_Value, 0xaabbccffu);
+}
+
+TEST_F(QmEditorPointColor, EscapeRestoresOnlyTheEditedCorner)
+{
+	OpenPointPicker();
+	ASSERT_FALSE(HasFatalFailure());
+	Focus(m_Picker.m_aChannelInputs[3]);
+	ASSERT_FALSE(HasFatalFailure());
+	Paste(m_Picker.m_aChannelInputs[3], "32");
+	const unsigned Initial = m_CurrentColor;
+	m_CurrentColor = m_Picker.m_RgbaColor.PackAlphaLast();
+	ASSERT_NE(m_CurrentColor, Initial);
+	PressKey(KEY_ESCAPE);
+	ASSERT_TRUE(m_Ui.IsPopupOpen(&m_PointPopup));
+	ASSERT_FALSE(m_Ui.IsPopupOpen(&m_Picker));
+	EXPECT_EQ(m_Result.m_State, EEditState::ONE_GO);
+	EXPECT_EQ(m_Result.m_Value, Initial);
+	EXPECT_EQ(m_Binding.Finish(m_Picker, &m_ColorButton, 0xffffffffu).m_State, EEditState::NONE);
+}
+
+TEST_F(QmEditorPointColor, AcceptAfterLivePreviewDoesNotRepeatTheEdit)
+{
+	OpenPointPicker();
+	ASSERT_FALSE(HasFatalFailure());
+	Focus(m_Picker.m_aChannelInputs[3]);
+	ASSERT_FALSE(HasFatalFailure());
+	Paste(m_Picker.m_aChannelInputs[3], "96");
+	m_CurrentColor = m_Picker.m_RgbaColor.PackAlphaLast();
+	ASSERT_EQ(m_CurrentColor, 0x37ff0160u);
+	Click(AcceptButtonCenter());
+	ASSERT_FALSE(m_Ui.IsPopupOpen(&m_Picker));
+	EXPECT_EQ(m_Result.m_State, EEditState::NONE);
+	EXPECT_EQ(m_Result.m_Value, m_CurrentColor);
+	EXPECT_FALSE(m_Binding.IsActive(&m_ColorButton));
+}
 
 TEST_F(QmColorPickerTextInput, SixDigitHexPasteUpdatesColorAndSurvivesFocusLoss)
 {
