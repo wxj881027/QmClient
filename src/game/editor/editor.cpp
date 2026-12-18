@@ -2093,8 +2093,10 @@ void CEditor::DoQuadPointInteraction(int LayerIndex, const std::shared_ptr<CLaye
 
 					m_PointPopupContext.m_pEditor = this;
 					m_PointPopupContext.m_SelectedQuadPoint = PointIndex;
-					m_PointPopupContext.m_SelectedQuadIndex = Map()->FindSelectedQuadIndex(QuadIndex);
-					dbg_assert(m_PointPopupContext.m_SelectedQuadIndex >= 0, "Selected quad index not found for quad point popup");
+					m_PointPopupContext.m_QuadIndex = QuadIndex;
+					m_PointPopupContext.m_pLayer = pLayer;
+					m_PointPopupContext.m_vSelectedQuads = Map()->m_vSelectedQuads;
+					m_PointPopupContext.m_SelectedQuadPoints = Map()->m_SelectedQuadPoints;
 					Ui()->DoPopupMenu(&m_PointPopupContext, Ui()->MouseX(), Ui()->MouseY(), 120, 75, &m_PointPopupContext, PopupPoint);
 				}
 				Ui()->SetActiveItem(nullptr);
@@ -2493,11 +2495,11 @@ void CEditor::DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRG
 		m_ColorPickerPopupContext.m_HsvaColor = color_cast<ColorHSVA>(m_ColorPickerPopupContext.m_HslaColor);
 		m_ColorPickerPopupContext.m_Alpha = true;
 		m_ColorPickerPopupContext.m_State = EEditState::NONE;
-		m_pColorPickerPopupActiveId = pId;
+		m_ColorPickerBinding.Begin(pId);
 		Ui()->ShowPopupColorPicker(Ui()->MouseX(), Ui()->MouseY(), &m_ColorPickerPopupContext);
 	}
 
-	if(m_pColorPickerPopupActiveId != pId)
+	if(!m_ColorPickerBinding.IsActive(pId))
 		return;
 
 	const ColorRGBA PickerColor = m_ColorPickerPopupContext.m_RgbaColor;
@@ -2507,13 +2509,8 @@ void CEditor::DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRG
 		return;
 	}
 
-	m_pColorPickerPopupActiveId = nullptr;
 	EEditState &State = m_ColorPickerPopupContext.m_State;
-	if(State == EEditState::EDITING)
-		State = EEditState::END;
-	else if(State == EEditState::START || (State == EEditState::NONE && PickerColor.PackAlphaLast() != Color.PackAlphaLast()))
-		State = EEditState::ONE_GO;
-
+	State = m_ColorPickerBinding.Finish(m_ColorPickerPopupContext, pId, Color.PackAlphaLast()).m_State;
 	if(State != EEditState::NONE)
 		SetColor(PickerColor);
 	State = EEditState::NONE;
@@ -5779,8 +5776,7 @@ void CEditor::Reset(bool CreateDefault)
 	Ui()->ReleaseActiveTextInput(&m_LayerPanelState.m_Search);
 	m_LayerPanelState.m_Search.Clear();
 	m_LayerPanelState.Reset();
-	m_pColorPickerPopupActiveId = nullptr;
-	m_ColorPickerPopupContext.m_State = EEditState::NONE;
+	m_ColorPickerBinding.Reset(m_ColorPickerPopupContext);
 }
 
 void CEditor::AddDefaultMap()
@@ -5859,6 +5855,8 @@ void CEditor::Init()
 	str_copy(m_aCollabStatus, Localize("Not in a collaboration room", "Editor"));
 	m_UI.SetPopupMenuClosedCallback([this]() {
 		m_PopupEventWasActivated = false;
+		// 取色器的关闭回调已经提交最后一帧文本。即使角点属性也关闭了，仍要在原选区收尾。
+		FinishPointColorEdit();
 	});
 	m_UI.SetDispatchInputCallback([this](const IInput::CEvent &Event) {
 		OnInput(Event);

@@ -369,7 +369,7 @@ public:
 	int DoProperties(CUIRect *pToolbox, CProperty *pProps, int *pIds, int *pNewVal, const std::vector<ColorRGBA> &vColors = {});
 
 	CUi::SColorPickerPopupContext m_ColorPickerPopupContext;
-	const void *m_pColorPickerPopupActiveId = nullptr;
+	CEditorColorPickerBinding m_ColorPickerBinding;
 	void DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRGBA Color, const std::function<void(ColorRGBA Color)> &SetColor);
 
 	int m_Mode;
@@ -599,9 +599,17 @@ public:
 	public:
 		CEditor *m_pEditor;
 		int m_SelectedQuadPoint;
-		int m_SelectedQuadIndex;
+		int m_QuadIndex;
+		std::weak_ptr<CLayerQuads> m_pLayer;
+		std::vector<int> m_vSelectedQuads;
+		int m_SelectedQuadPoints;
+		int m_aIds[(int)EQuadPointProp::NUM_PROPS] = {};
+
+		bool MatchesSelection(const std::shared_ptr<CLayerQuads> &pLayer) const;
+		void ApplyProperty(const std::shared_ptr<CLayerQuads> &pLayer, EQuadPointProp Prop, EEditState State, int OldVal, int NewVal);
 	};
 	CPointPopupContext m_PointPopupContext;
+	void FinishPointColorEdit();
 	static CUi::EPopupMenuFunctionResult PopupPoint(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupEnvPoint(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupEnvPointMulti(void *pContext, CUIRect View, bool Active);

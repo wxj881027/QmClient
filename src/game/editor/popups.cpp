@@ -1645,15 +1645,44 @@ CUi::EPopupMenuFunctionResult CEditor::PopupSource(void *pContext, CUIRect View,
 	return CUi::POPUP_KEEP_OPEN;
 }
 
+bool CEditor::CPointPopupContext::MatchesSelection(const std::shared_ptr<CLayerQuads> &pLayer) const
+{
+	const CEditorMap *pMap = m_pEditor->Map();
+	return pLayer && pLayer == m_pLayer.lock() && pMap->m_vSelectedQuads == m_vSelectedQuads &&
+	       pMap->m_SelectedQuadPoints == m_SelectedQuadPoints && pMap->IsQuadPointSelected(m_QuadIndex, m_SelectedQuadPoint) &&
+	       std::all_of(m_vSelectedQuads.begin(), m_vSelectedQuads.end(), [&](int Index) {
+		       return Index >= 0 && (size_t)Index < pLayer->m_vQuads.size();
+	       });
+}
+
+void CEditor::FinishPointColorEdit()
+{
+	const void *pId = &m_PointPopupContext.m_aIds[(int)EQuadPointProp::PROP_COLOR];
+	if(!m_ColorPickerBinding.IsActive(pId) || Ui()->IsPopupOpen(&m_ColorPickerPopupContext))
+		return;
+
+	const auto pLayer = std::static_pointer_cast<CLayerQuads>(Map()->SelectedLayerType(0, LAYERTYPE_QUADS));
+	if(!m_PointPopupContext.MatchesSelection(pLayer))
+	{
+		m_ColorPickerBinding.Reset(m_ColorPickerPopupContext);
+		return;
+	}
+
+	const CQuad &Quad = pLayer->m_vQuads[m_PointPopupContext.m_QuadIndex];
+	const int Color = PackColor(Quad.m_aColors[m_PointPopupContext.m_SelectedQuadPoint]);
+	const auto Result = m_ColorPickerBinding.Finish(m_ColorPickerPopupContext, pId, Color);
+	if(Result.m_State != EEditState::NONE)
+		m_PointPopupContext.ApplyProperty(pLayer, EQuadPointProp::PROP_COLOR, Result.m_State, Color, Result.m_Value);
+}
+
 CUi::EPopupMenuFunctionResult CEditor::PopupPoint(void *pContext, CUIRect View, bool Active)
 {
 	CPointPopupContext *pPointPopupContext = static_cast<CPointPopupContext *>(pContext);
 	CEditor *pEditor = pPointPopupContext->m_pEditor;
-	std::vector<CQuad *> vpQuads = pEditor->Map()->SelectedQuads();
-	if(!in_range<int>(pPointPopupContext->m_SelectedQuadIndex, 0, vpQuads.size() - 1))
-		return CUi::POPUP_CLOSE_CURRENT;
-	CQuad *pCurrentQuad = vpQuads[pPointPopupContext->m_SelectedQuadIndex];
 	std::shared_ptr<CLayerQuads> pLayer = std::static_pointer_cast<CLayerQuads>(pEditor->Map()->SelectedLayerType(0, LAYERTYPE_QUADS));
+	if(!pPointPopupContext->MatchesSelection(pLayer))
+		return CUi::POPUP_CLOSE_CURRENT;
+	const CQuad *pCurrentQuad = &pLayer->m_vQuads[pPointPopupContext->m_QuadIndex];
 
 	const int X = fx2i(pCurrentQuad->m_aPoints[pPointPopupContext->m_SelectedQuadPoint].x);
 	const int Y = fx2i(pCurrentQuad->m_aPoints[pPointPopupContext->m_SelectedQuadPoint].y);
@@ -1669,60 +1698,47 @@ CUi::EPopupMenuFunctionResult CEditor::PopupPoint(void *pContext, CUIRect View, 
 		{nullptr},
 	};
 
-	static int s_aIds[(int)EQuadPointProp::NUM_PROPS] = {0};
 	int NewVal = 0;
-	auto [State, Prop] = pEditor->DoPropertiesWithState<EQuadPointProp>(&View, aProps, s_aIds, &NewVal);
-	if(Prop != EQuadPointProp::PROP_NONE && (State == EEditState::START || State == EEditState::ONE_GO))
-	{
-		pEditor->Map()->m_QuadTracker.BeginQuadPointPropTrack(pLayer, pEditor->Map()->m_vSelectedQuads, pEditor->Map()->m_SelectedQuadPoints);
-		pEditor->Map()->m_QuadTracker.AddQuadPointPropTrack(Prop);
-	}
-
-	for(CQuad *pQuad : vpQuads)
-	{
-		if(Prop == EQuadPointProp::PROP_POS_X)
-		{
-			for(int v = 0; v < 4; v++)
-				if(pEditor->Map()->IsQuadCornerSelected(v))
-					pQuad->m_aPoints[v].x = i2fx(fx2i(pQuad->m_aPoints[v].x) + NewVal - X);
-		}
-		else if(Prop == EQuadPointProp::PROP_POS_Y)
-		{
-			for(int v = 0; v < 4; v++)
-				if(pEditor->Map()->IsQuadCornerSelected(v))
-					pQuad->m_aPoints[v].y = i2fx(fx2i(pQuad->m_aPoints[v].y) + NewVal - Y);
-		}
-		else if(Prop == EQuadPointProp::PROP_COLOR)
-		{
-			for(int v = 0; v < 4; v++)
-			{
-				if(pEditor->Map()->IsQuadCornerSelected(v))
-				{
-					pQuad->m_aColors[v] = UnpackColor(NewVal);
-				}
-			}
-		}
-		else if(Prop == EQuadPointProp::PROP_TEX_U)
-		{
-			for(int v = 0; v < 4; v++)
-				if(pEditor->Map()->IsQuadCornerSelected(v))
-					pQuad->m_aTexcoords[v].x = f2fx(fx2f(pQuad->m_aTexcoords[v].x) + (NewVal - TextureU) / 1024.0f);
-		}
-		else if(Prop == EQuadPointProp::PROP_TEX_V)
-		{
-			for(int v = 0; v < 4; v++)
-				if(pEditor->Map()->IsQuadCornerSelected(v))
-					pQuad->m_aTexcoords[v].y = f2fx(fx2f(pQuad->m_aTexcoords[v].y) + (NewVal - TextureV) / 1024.0f);
-		}
-	}
-
-	if(Prop != EQuadPointProp::PROP_NONE && (State == EEditState::END || State == EEditState::ONE_GO))
-	{
-		pEditor->Map()->m_QuadTracker.EndQuadPointPropTrack(Prop);
-		pEditor->Map()->OnModify();
-	}
-
+	auto [State, Prop] = pEditor->DoPropertiesWithState<EQuadPointProp>(&View, aProps, pPointPopupContext->m_aIds, &NewVal);
+	if(Prop != EQuadPointProp::PROP_NONE)
+		pPointPopupContext->ApplyProperty(pLayer, Prop, State, aProps[(int)Prop].m_Value, NewVal);
 	return CUi::POPUP_KEEP_OPEN;
+}
+
+void CEditor::CPointPopupContext::ApplyProperty(const std::shared_ptr<CLayerQuads> &pLayer, EQuadPointProp Prop, EEditState State, int OldVal, int NewVal)
+{
+	CEditorMap *pMap = m_pEditor->Map();
+	if(State == EEditState::START || State == EEditState::ONE_GO)
+	{
+		pMap->m_QuadTracker.BeginQuadPointPropTrack(pLayer, m_vSelectedQuads, m_SelectedQuadPoints);
+		pMap->m_QuadTracker.AddQuadPointPropTrack(Prop);
+	}
+
+	for(int Index : m_vSelectedQuads)
+	{
+		CQuad &Quad = pLayer->m_vQuads[Index];
+		for(int v = 0; v < 4; v++)
+		{
+			if(!(m_SelectedQuadPoints & (1 << v)))
+				continue;
+			if(Prop == EQuadPointProp::PROP_POS_X)
+				Quad.m_aPoints[v].x = i2fx(fx2i(Quad.m_aPoints[v].x) + NewVal - OldVal);
+			else if(Prop == EQuadPointProp::PROP_POS_Y)
+				Quad.m_aPoints[v].y = i2fx(fx2i(Quad.m_aPoints[v].y) + NewVal - OldVal);
+			else if(Prop == EQuadPointProp::PROP_COLOR)
+				Quad.m_aColors[v] = UnpackColor(NewVal);
+			else if(Prop == EQuadPointProp::PROP_TEX_U)
+				Quad.m_aTexcoords[v].x = f2fx(fx2f(Quad.m_aTexcoords[v].x) + (NewVal - OldVal) / 1024.0f);
+			else if(Prop == EQuadPointProp::PROP_TEX_V)
+				Quad.m_aTexcoords[v].y = f2fx(fx2f(Quad.m_aTexcoords[v].y) + (NewVal - OldVal) / 1024.0f);
+		}
+	}
+
+	if(State == EEditState::END || State == EEditState::ONE_GO)
+	{
+		pMap->m_QuadTracker.EndQuadPointPropTrack(Prop);
+		pMap->OnModify();
+	}
 }
 
 CUi::EPopupMenuFunctionResult CEditor::PopupEnvPoint(void *pContext, CUIRect View, bool Active)
