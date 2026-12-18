@@ -5754,6 +5754,19 @@ void CClient::Run()
 	int64_t NextUpdateTime = time_get();
 	int64_t NextHiddenLoadingStep = 0;
 	int64_t NextRenderTime = time_get();
+#if defined(CONF_FAMILY_WINDOWS)
+	// 最低目标版本的 SDK 宏未公开 CREATE_WAITABLE_TIMER_HIGH_RESOLUTION。
+	constexpr DWORD HighResolution = 0x00000002;
+	const std::unique_ptr<void, decltype(&CloseHandle)> IdleTimer(
+		CreateWaitableTimerExW(nullptr, nullptr, HighResolution, TIMER_MODIFY_STATE | SYNCHRONIZE), &CloseHandle);
+	const auto TryWaitForIdle = [&IdleTimer](int64_t DueTime, uint32_t TimeoutMs) {
+		LARGE_INTEGER RelativeTime;
+		RelativeTime.QuadPart = DueTime;
+		if(!IdleTimer || !SetWaitableTimer(IdleTimer.get(), &RelativeTime, 0, nullptr, nullptr, FALSE))
+			return false;
+		return WaitForSingleObject(IdleTimer.get(), TimeoutMs) != WAIT_FAILED;
+	};
+#endif
 	int LastIdleRenderThrottleRate = -1;
 	int LastRequestedRenderThrottleRate = -1;
 	bool LastPerfLoggerActive = false;
@@ -6534,8 +6547,13 @@ void CClient::Run()
 			const NETSOCKET Socket = m_aNetClient[CONN_MAIN].m_Socket;
 			if(Inactive || !Socket)
 			{
+#if defined(CONF_FAMILY_WINDOWS)
+				// 避免 SDL 精确延时在截止时间过后仍循环等待，阻塞下一次主循环心跳。
+				QmWaitForWindowsIdle(WaitTime, TryWaitForIdle, ::Sleep);
+#else
 				if(WaitTime > 0ns)
 					SDL_DelayPrecise(WaitTime.count());
+#endif
 			}
 			else
 			{
