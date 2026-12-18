@@ -469,7 +469,7 @@ void CPlayers::RenderHookCollLine(
 	if(Alpha <= 0.0f)
 		return;
 
-	float Intra = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+	float Intra = GameClient()->CharacterIntraTick(ClientId);
 	float Angle = GetPlayerTargetAngle(&Prev, &Player, ClientId, Intra);
 
 	vec2 Direction = direction(Angle);
@@ -744,7 +744,7 @@ void CPlayers::RenderWeaponTrajectory(
 std::optional<vec2> CPlayers::GetHookRenderPosition(const CNetObj_Character &Prev, const CNetObj_Character &Cur, int ClientId, float Intra) const
 {
 	if(Cur.m_HookState > 0 && Cur.m_HookedPlayer == -1 && in_range(ClientId, MAX_CLIENTS - 1))
-		Intra = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+		Intra = GameClient()->CharacterIntraTick(ClientId);
 
 	return QmRenderedHookPosition(Prev, Cur, Intra, [&](int HookedPlayer) -> std::optional<vec2> {
 		if(!in_range(HookedPlayer, MAX_CLIENTS - 1))
@@ -910,7 +910,7 @@ void CPlayers::RenderPlayer(
 	RenderInfo.m_Size = 64.0f;
 
 	if(ClientId >= 0)
-		Intra = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+		Intra = GameClient()->CharacterIntraTick(ClientId);
 
 	static float s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
 	static float s_LastPredIntraTick = Client()->PredIntraGameTick(g_Config.m_ClDummy);
@@ -1517,7 +1517,7 @@ void CPlayers::RenderPlayerGhost(
 
 	float IntraTick = Intra;
 	if(ClientId >= 0)
-		IntraTick = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+		IntraTick = GameClient()->CharacterIntraTick(ClientId);
 
 	static float s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
 	static float s_LastPredIntraTick = Client()->PredIntraGameTick(g_Config.m_ClDummy);
@@ -2010,10 +2010,10 @@ void CPlayers::OnRender()
 			!GameClient()->m_FastPractice.ResolvePracticeCharacterCore(ClientId, &pPracticeCore, PracticeTick) ||
 			pPracticeCore == nullptr)
 			return std::nullopt;
-		// 分支 tick 是整数，补上当前预测帧的小数相位，挥锤/忍者动画才不会 50 Hz 跳变。
+		// 分支 tick 是整数，补上练习时钟的小数相位，挥锤/忍者动画才不会 50 Hz 跳变。
 		const float TickSpeed = (float)std::max(1, Client()->GameTickSpeed());
 		return std::max(0.0f, (PracticeTick - 1 - pPracticeChar->GetAttackTick()) / TickSpeed +
-					      Client()->PredIntraGameTick(g_Config.m_ClDummy) / TickSpeed);
+					      GameClient()->m_FastPractice.PracticeIntraTick() / TickSpeed);
 	};
 
 	// update render info for ninja

@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-// 预测循环的 tick 范围与发布节拍。主循环负责追赶服务器预测 tick，
+// 预测循环的 tick 范围与发布节拍。主循环按本地时钟推进，
 // 视觉循环负责快速输入外推；两条循环共用这里的判定。
 TEST(QmPracticePredictPlan, MainLoopCatchesUpEveryMissingTick)
 {
@@ -23,7 +23,7 @@ TEST(QmPracticePredictPlan, MainLoopWithNoMissingTicksRunsNothing)
 	EXPECT_TRUE(SameTick.Empty());
 	EXPECT_EQ(SameTick.StepCount(), 0);
 
-	// 服务器 tick 落后于分支世界时同样不跑：重复推进会把世界推到未来。
+	// 目标 tick 落后于分支世界时同样不跑：重复推进会把世界推到未来。
 	const SPracticePredictTickPlan Behind = QmBuildPracticePredictTickPlan(104, 100, 0, true);
 	EXPECT_TRUE(Behind.Empty());
 	EXPECT_EQ(Behind.StepCount(), 0);
@@ -130,6 +130,47 @@ TEST(QmPracticePredictPlan, NewPredictedTickStartsAtZeroAndRejectsRegression)
 
 // 分支时钟只允许前进。切换 cl_dummy 后分身连接的预测 tick 仍是 0，
 // 若直接对齐，下一帧会从 0 一路补算到当前时间。
+TEST(QmPracticeClock, AdvancesWithoutNetworkTicksAndKeepsFraction)
+{
+	CPracticeClock Clock;
+	const int64_t Start = 10 * time_freq();
+	Clock.Start(4800, Start);
+	EXPECT_FALSE(Clock.Advance(Start + time_freq() / 100, 50));
+	EXPECT_EQ(Clock.Tick(), 4800);
+	EXPECT_FLOAT_EQ(Clock.IntraTick(), 0.5f);
+
+	EXPECT_TRUE(Clock.Advance(Start + time_freq() / 4, 50));
+	EXPECT_EQ(Clock.Tick(), 4812);
+	EXPECT_FLOAT_EQ(Clock.IntraTick(), 0.5f);
+	EXPECT_FALSE(Clock.Advance(Start + time_freq() / 4, 50));
+	EXPECT_TRUE(Clock.Advance(Start + time_freq(), 50));
+	EXPECT_EQ(Clock.Tick(), 4850);
+	EXPECT_FLOAT_EQ(Clock.IntraTick(), 0.0f);
+}
+
+TEST(QmPracticeClock, ReentryDropsPreviousTimeAndIgnoresOlderSamples)
+{
+	CPracticeClock Clock;
+	Clock.Start(10000, 0);
+	ASSERT_TRUE(Clock.Advance(time_freq() / 4, 50));
+	Clock.Start(230, 5 * time_freq());
+	EXPECT_FALSE(Clock.Advance(4 * time_freq(), 50));
+	EXPECT_EQ(Clock.Tick(), 230);
+	EXPECT_FLOAT_EQ(Clock.IntraTick(), 0.0f);
+	EXPECT_TRUE(Clock.Advance(5 * time_freq() + time_freq() / 50, 50));
+	EXPECT_EQ(Clock.Tick(), 231);
+}
+
+TEST(QmPracticeClock, LongLocalSuspensionDoesNotCreateSimulationBacklog)
+{
+	CPracticeClock Clock;
+	Clock.Start(800, 0);
+	EXPECT_FALSE(Clock.Advance(60 * time_freq(), 50));
+	EXPECT_EQ(Clock.Tick(), 800);
+	EXPECT_TRUE(Clock.Advance(60 * time_freq() + time_freq() / 50, 50));
+	EXPECT_EQ(Clock.Tick(), 801);
+}
+
 TEST(QmPracticePredictPlan, ClockTargetKeepsBranchTickWhenPredTickUninitialized)
 {
 	EXPECT_EQ(QmPracticeClockTarget(0, 60000), 60000);

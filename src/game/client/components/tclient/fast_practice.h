@@ -50,7 +50,11 @@ public:
 	void StopPracticeRecording();
 
 	void PrepareInputForSend(int *pData, int Size, bool Dummy);
-	bool OverridePredict();
+	int SnapServerInput(int *pData, bool Dummy, bool Force);
+	bool UpdateLocalPrediction();
+	int PracticeTick() const { return m_PracticeBaseWorld.GameTick(); }
+	float PracticeIntraTick() const { return m_Clock.IntraTick(); }
+	vec2 FastInputPosition(int ClientId, vec2 Fallback) const;
 	// 预测接管期间武器、手雷、枪火与其他玩家都走预测：四个调用点实际是同一条
 	// 「练习开启且不在旁观」判定，统一成一个入口，避免口径在四处漂移。
 	bool ForcePredictPractice() const;
@@ -145,6 +149,9 @@ private:
 	};
 
 	bool m_Enabled = false;
+	CPracticeClock m_Clock;
+	std::array<CPracticePositionHistory, NUM_DUMMIES> m_aPositionHistory{};
+	std::array<int, NUM_DUMMIES> m_aLastFeedbackTick{};
 	bool m_RequireDummy = false;
 	int64_t m_PracticeRunTicks = 0;
 	CQmDuoPracticeRescue m_DuoPracticeRescue;
@@ -261,8 +268,6 @@ private:
 	void TickPracticeWorldDuringSpectate();
 	// 分支每推进一 tick 前把当前核心记成“上一 tick”，供旁观插值。
 	void CapturePracticePrevCores();
-	// 分支时钟的对齐目标：取预测 tick 与当前分支 tick 的较大值，绝不倒退。
-	int PracticeClockTarget() const;
 	void FreezePracticeWorldForServerPause();
 	void UpdateGhostData();
 	void UpdateGhostForClientId(int ClientId, SGhostData &Ghost);
@@ -316,9 +321,7 @@ public:
 	// 渲染层用它兜住“服务器快照失活、分支还在模拟”的参与者：武器与挥锤相位
 	// 不在核心字段里，必须从角色实体取；服务器侧死亡/暂停也不能让人直接消失。
 	CCharacter *ResolvePracticeCharacter(int ClientId);
-	// 分支世界是当前客户端侧权威世界的时钟。幽灵播放头必须问这里，而不是
-	// 直接用 PredGameTick：服务器暂停时练习世界冻结、PredGameTick 继续走，
-	// 两者会分叉，幽灵就会相对练习世界超前。返回 false 表示由调用方用默认值。
+	// 幽灵跟随练习分支的本地时钟。返回 false 时沿用默认播放头。
 	bool ResolvePracticePlaybackTick(int &PlaybackTick) const;
 	bool PracticeWorldClockActive() const { return m_Enabled && m_PracticeWorldInitialized; }
 	// 分支世界的开关状态是这条时间线的权威。渲染、HUD、命中盒和录制都读这一份；
@@ -363,6 +366,7 @@ private:
 	void TeleportCharacter(CCharacter *pChar, const vec2 &Pos) const;
 	// 把传送落地后的整份 tee 存成 /lasttp 记录，对齐服务器 m_LastTeleTee 的保存时机。
 	void RecordPracticeCommandTeleport(int ClientId, CCharacter *pChar);
+	void SamplePracticeInputs();
 	void CaptureServerLockedInputs();
 	bool TryAttachDummyFromSnapshot();
 	bool IsInFreezePickupRange(CCharacter *pChar) const;

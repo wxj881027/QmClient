@@ -49,6 +49,29 @@ TEST(QmPracticeInputLock, UnlockedSlotSendsNeutralInput)
 	EXPECT_EQ(Sent.m_TargetY, 0);
 }
 
+TEST(QmPracticeInputLock, PendingSendsCoalescePerConnectionAndOnlyExposeLockedInput)
+{
+	CPracticeInputLock Lock;
+	ASSERT_TRUE(Lock.Capture(0, MakeInput()));
+	Lock.RequestSend(0);
+	Lock.RequestSend(0);
+
+	CNetObj_PlayerInput Packet = {};
+	EXPECT_FALSE(Lock.TakeServerInput(1, false, Packet));
+	ASSERT_TRUE(Lock.TakeServerInput(0, false, Packet));
+	EXPECT_EQ(Packet.m_Direction, 0);
+	EXPECT_EQ(Packet.m_Jump, 0);
+	EXPECT_EQ(Packet.m_TargetX, 10);
+	EXPECT_EQ(Packet.m_Hook, 1);
+	EXPECT_FALSE(Lock.TakeServerInput(0, false, Packet));
+	ASSERT_TRUE(Lock.TakeServerInput(1, true, Packet));
+	EXPECT_EQ(Packet.m_Hook, 0);
+
+	Lock.RequestSend(0);
+	Lock.ClearLocks();
+	EXPECT_FALSE(Lock.TakeServerInput(0, false, Packet));
+}
+
 TEST(QmPracticeInputLock, CapturedWeaponRequestKeepsVisibleWeaponOnServer)
 {
 	CPracticeInputLock Lock;

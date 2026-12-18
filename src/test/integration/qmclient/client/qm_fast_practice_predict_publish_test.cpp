@@ -24,8 +24,6 @@ namespace
 		CCharacterCore m_PredictedPrevChar;
 		CCharacterCore m_aPredicted[MAX_CLIENTS];
 		CCharacterCore m_aPrevPredicted[MAX_CLIENTS];
-		vec2 m_aPredPos[MAX_CLIENTS][200] = {};
-		int m_aPredTick[MAX_CLIENTS][200] = {};
 		int m_PredictedTick = 0;
 
 		CGameWorld &PredictedWorld() { return m_PredictedWorld; }
@@ -34,8 +32,6 @@ namespace
 		CCharacterCore &PredictedPrevChar() { return m_PredictedPrevChar; }
 		CCharacterCore &ClientPredicted(int ClientId) { return m_aPredicted[ClientId]; }
 		CCharacterCore &ClientPrevPredicted(int ClientId) { return m_aPrevPredicted[ClientId]; }
-		vec2 &ClientPredPos(int ClientId, int Slot) { return m_aPredPos[ClientId][Slot]; }
-		int &ClientPredTick(int ClientId, int Slot) { return m_aPredTick[ClientId][Slot]; }
 	};
 
 	// 只提供空碰撞与默认 tuning，足以构造快照角色；本测试不推进世界物理。
@@ -300,23 +296,39 @@ TEST_F(CPracticePredictPublishRuntime, IntermediateStepDoesNotPublishCurrentCore
 
 TEST_F(CPracticePredictPublishRuntime, PositionsRingUsesTheTickModuloSlot)
 {
-	CTestPracticePredictSink Sink;
+	CPracticePositionHistory Local;
+	QmPublishPracticePredictedPosition(Local, m_Source, 4, 0);
+	QmPublishPracticePredictedPosition(Local, m_Source, 4, 199);
+	ASSERT_NE(Local.Find(0), nullptr);
+	ASSERT_NE(Local.Find(199), nullptr);
+	EXPECT_FLOAT_EQ(Local.Find(0)->x, 320.0f);
+	EXPECT_FLOAT_EQ(Local.Find(199)->x, 320.0f);
 
-	// 槽位 0 与末槽位 199 都按 tick % 200 写入。
-	QmPublishPracticePredictedPositions(Sink, m_Source, 0);
-	EXPECT_FLOAT_EQ(Sink.m_aPredPos[4][0].x, 320.0f);
-	EXPECT_EQ(Sink.m_aPredTick[4][0], 0);
+	// 305 与 105 共用同一个环槽。新样本覆盖后不能再按旧 tick 读出来。
+	QmPublishPracticePredictedPosition(Local, m_Source, 4, 105);
+	ASSERT_NE(Local.Find(105), nullptr);
+	QmPublishPracticePredictedPosition(Local, m_Source, 4, 305);
+	EXPECT_EQ(Local.Find(105), nullptr);
+	ASSERT_NE(Local.Find(305), nullptr);
+	EXPECT_FLOAT_EQ(Local.Find(305)->x, 320.0f);
+	EXPECT_EQ(Local.Find(1), nullptr);
+}
 
-	QmPublishPracticePredictedPositions(Sink, m_Source, 199);
-	EXPECT_FLOAT_EQ(Sink.m_aPredPos[4][199].x, 320.0f);
-	EXPECT_EQ(Sink.m_aPredTick[4][199], 199);
+TEST_F(CPracticePredictPublishRuntime, PracticeInterpolationUsesLocalClockAndSeparateTeePositions)
+{
+	CPracticeClock Clock;
+	Clock.Start(304, 0);
+	ASSERT_TRUE(Clock.Advance(3 * time_freq() / 100, 50));
+	CPracticePositionHistory Local;
+	CPracticePositionHistory Dummy;
+	QmPublishPracticePredictedPosition(Local, m_Source, 4, 304);
+	QmPublishPracticePredictedPosition(Dummy, m_Source, 7, 304);
+	MoveCharacter(m_pLocalChar, vec2(340.0f, 0.0f));
+	QmPublishPracticePredictedPosition(Local, m_Source, 4, 305);
+	QmPublishPracticePredictedPosition(Dummy, m_Source, 7, 305);
 
-	// 305 与 105 共用同一个环槽；记录必须被新 tick 覆盖。
-	QmPublishPracticePredictedPositions(Sink, m_Source, 305);
-	EXPECT_FLOAT_EQ(Sink.m_aPredPos[4][105].x, 320.0f);
-	EXPECT_EQ(Sink.m_aPredTick[4][105], 305);
-	EXPECT_FLOAT_EQ(Sink.m_aPredPos[7][105].x, 640.0f);
-	EXPECT_EQ(Sink.m_aPredTick[7][105], 305);
-	// 其他槽位不被写。
-	EXPECT_EQ(Sink.m_aPredTick[4][1], 0);
+	const vec2 Fallback(-1.0f, -1.0f);
+	EXPECT_FLOAT_EQ(Local.Interpolate(Clock.Tick(), Clock.IntraTick(), Fallback).x, 330.0f);
+	EXPECT_FLOAT_EQ(Dummy.Interpolate(Clock.Tick(), Clock.IntraTick(), Fallback).x, 640.0f);
+	EXPECT_FLOAT_EQ(Local.Interpolate(306, Clock.IntraTick(), Fallback).x, -1.0f);
 }

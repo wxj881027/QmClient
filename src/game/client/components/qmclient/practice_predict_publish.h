@@ -23,8 +23,6 @@
 //   CCharacterCore &PredictedPrevChar();
 //   CCharacterCore &ClientPredicted(int ClientId);
 //   CCharacterCore &ClientPrevPredicted(int ClientId);
-//   vec2 &ClientPredPos(int ClientId, int Slot);
-//   int &ClientPredTick(int ClientId, int Slot);
 // 预测 tick 由参数单独传入：CGameClient 的这个字段是私有的，只有友元
 // CFastPractice 能写，避免模板反过来要求扩大客户端公开面。
 
@@ -109,17 +107,12 @@ void QmPublishPracticePredictionAfterStep(TSink &Sink, CGameWorld &World, const 
 	}
 }
 
-template<typename TSink>
-void QmPublishPracticePredictedPositions(TSink &Sink, CGameWorld &World, int Tick)
+inline void QmPublishPracticePredictedPosition(CPracticePositionHistory &History, CGameWorld &World, int ClientId, int Tick)
 {
-	// 200 tick 环形缓冲供延迟补偿与实体位置回查读取，两条循环必须写同一索引。
-	const int Slot = Tick % 200;
-	for(int i = 0; i < MAX_CLIENTS; i++)
-		if(CCharacter *pChar = World.GetCharacterById(i))
-		{
-			Sink.ClientPredPos(i, Slot) = pChar->Core()->m_Pos;
-			Sink.ClientPredTick(i, Slot) = Tick;
-		}
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+		return;
+	if(CCharacter *pChar = World.GetCharacterById(ClientId))
+		History.Record(Tick, pChar->Core()->m_Pos);
 }
 
 #endif
