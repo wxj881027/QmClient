@@ -79,6 +79,13 @@ namespace QmIslandMessages
 
 			void Run() override
 			{
+				const int64_t Start = time_get();
+				ReadNotifications();
+				m_Duration = time_get() - Start;
+			}
+
+			void ReadNotifications()
+			{
 				try
 				{
 					const CApartment Apartment(winrt::apartment_type::multi_threaded);
@@ -106,13 +113,15 @@ namespace QmIslandMessages
 							continue;
 						try
 						{
-							const auto App = Item.AppInfo();
-							if(!App)
-								continue;
-							const auto Id = App.AppUserModelId();
-							if(!IsQqApp(std::wstring_view(Id.c_str(), Id.size())))
-								continue;
-							if(m_Cursor.Consider(Item.CreationTime().time_since_epoch().count(), Item.Id()))
+							const auto Created = Item.CreationTime().time_since_epoch().count();
+							const auto IsQq = [&] {
+								const auto App = Item.AppInfo();
+								if(!App)
+									return false;
+								const auto Id = App.AppUserModelId();
+								return IsQqApp(std::wstring_view(Id.c_str(), Id.size()));
+							};
+							if(ConsiderQqToast(m_Cursor, Created, Item.Id(), IsQq))
 								Latest = Item;
 						}
 						catch(const winrt::hresult_error &)
@@ -164,6 +173,7 @@ namespace QmIslandMessages
 		public:
 			SToastCursor m_Cursor;
 			SQqPreview m_Preview;
+			int64_t m_Duration = 0;
 			bool m_NewMessage = false;
 			explicit CReadJob(SToastCursor Cursor, bool Streamer) :
 				m_Streamer(Streamer), m_Cursor(Cursor)
@@ -186,8 +196,7 @@ namespace QmIslandMessages
 		winrt::event_token m_Token{};
 		SToastCursor m_Cursor;
 		bool m_Streamer = false;
-		int64_t m_NextRead = 0;
-		int64_t m_MinReadTime = 0;
+		CQqReadSchedule m_ReadSchedule;
 
 		SImpl()
 		{
@@ -231,7 +240,7 @@ namespace QmIslandMessages
 			m_Streamer = Streamer;
 			m_Cursor.Start(winrt::clock::now().time_since_epoch().count());
 			m_pDirty = std::make_shared<std::atomic_bool>(true);
-			m_NextRead = m_MinReadTime = 0;
+			m_ReadSchedule = {};
 			try
 			{
 				// 系统回调不能持有客户端，取消订阅后到达的旧回调也不能唤醒新会话。
@@ -277,6 +286,7 @@ namespace QmIslandMessages
 			{
 				if(!m_pJob->Finished())
 					return false;
+				m_ReadSchedule.Complete(m_pJob->m_Duration, time_freq());
 				const auto &Cursor = m_pJob->m_Cursor;
 				if(m_pJob->State() == IJob::STATE_DONE && m_pJob->m_NewMessage && m_Cursor.Consider(Cursor.m_Created, Cursor.m_Id))
 				{
@@ -294,10 +304,8 @@ namespace QmIslandMessages
 				}
 				m_pJob.reset();
 			}
-			if(Now >= m_MinReadTime && (m_pDirty->exchange(false) || Now >= m_NextRead))
+			if(m_ReadSchedule.TryBegin(Now, time_freq(), m_Token.value != 0, *m_pDirty))
 			{
-				m_MinReadTime = Now + time_freq() / 4;
-				m_NextRead = Now + (m_Token.value != 0 ? 10 : 2) * time_freq();
 				auto pJob = std::make_shared<CReadJob>(m_Cursor, Streamer);
 				if(Engine.TryAddJob(pJob))
 					m_pJob = std::move(pJob);

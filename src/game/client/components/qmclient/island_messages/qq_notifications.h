@@ -5,6 +5,8 @@
 
 #include <engine/shared/jobs.h>
 
+#include <algorithm>
+#include <atomic>
 #include <memory>
 #include <new>
 #include <optional>
@@ -39,6 +41,43 @@ namespace QmIslandMessages
 		EAccess Access() const;
 		void Stop();
 		bool Update(IEngine &Engine, bool InGame, bool Streamer, int64_t Now, SQqPreview &Out);
+	};
+
+	// 先淘汰已读记录，再跨进程查询应用。非 QQ 通知或已撤回的项目不能推进游标。
+	template<typename TIsQq>
+	bool ConsiderQqToast(SToastCursor &Cursor, int64_t Created, uint32_t Id, TIsQq &&IsQq)
+	{
+		auto Candidate = Cursor;
+		if(!Candidate.Consider(Created, Id) || !IsQq())
+			return false;
+		Cursor = Candidate;
+		return true;
+	}
+
+	class CQqReadSchedule
+	{
+		int64_t m_LastStart = 0;
+		int64_t m_NextRead = 0;
+		int64_t m_MinReadTime = 0;
+
+	public:
+		bool TryBegin(int64_t Now, int64_t Frequency, bool HasEvents, std::atomic_bool &Dirty)
+		{
+			if(Now < m_MinReadTime || (!Dirty.exchange(false) && Now < m_NextRead))
+				return false;
+			m_LastStart = Now;
+			m_MinReadTime = Now + Frequency / 4;
+			m_NextRead = Now + (HasEvents ? 10 : 2) * Frequency;
+			return true;
+		}
+
+		void Complete(int64_t Duration, int64_t Frequency)
+		{
+			// 慢轮询尽量只占一个周期的六分之一。从派发时算起，最多 10 秒。
+			// 支持事件时原本就每 10 秒兜底，事件仍可提前触发。下次快查询会恢复 2 秒间隔。
+			const int64_t Interval = std::min(10 * Frequency, 6 * std::clamp<int64_t>(Duration, 0, 2 * Frequency));
+			m_NextRead = std::max(m_NextRead, m_LastStart + Interval);
+		}
 	};
 
 	// 定时查询只带入无状态的系统入口，不持有主线程的监听器和通知正文。

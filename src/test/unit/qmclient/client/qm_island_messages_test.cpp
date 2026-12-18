@@ -5,7 +5,9 @@
 #include <gtest/gtest.h>
 #include <test/support/job_wait.h>
 
+#include <atomic>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 namespace
@@ -195,6 +197,64 @@ namespace
 		Main.Start(30);
 		EXPECT_FALSE(Main.Consider(Worker.m_Created, Worker.m_Id));
 		EXPECT_TRUE(Main.Consider(31, 8));
+	}
+
+	TEST(QmIslandQq, UnreadableAndUnrelatedToastsDoNotAdvanceTheQqCursor)
+	{
+		SToastCursor Cursor;
+		Cursor.Start(100);
+		int Lookups = 0;
+		const auto IsQq = [&] { ++Lookups; return true; };
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 99, 7, IsQq));
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 100, 8, IsQq));
+		EXPECT_EQ(Lookups, 0);
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 105, 1, [] { return false; }));
+		EXPECT_THROW(ConsiderQqToast(Cursor, 106, 1, []() -> bool { throw std::runtime_error("unavailable"); }), std::runtime_error);
+		EXPECT_TRUE(ConsiderQqToast(Cursor, 104, 2, IsQq));
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 104, 2, IsQq));
+		EXPECT_TRUE(ConsiderQqToast(Cursor, 104, 3, IsQq));
+		EXPECT_EQ(Lookups, 2);
+		EXPECT_EQ(Cursor.m_Created, 104);
+		EXPECT_EQ(Cursor.m_Id, 3u);
+	}
+
+	TEST(QmIslandQq, SlowPollingIsBoundedFromDispatchAndFastReadsRecover)
+	{
+		CQqReadSchedule Schedule;
+		std::atomic_bool Dirty{true};
+		const auto Poll = [&](int64_t Now) { return Schedule.TryBegin(Now, FREQUENCY, false, Dirty); };
+		ASSERT_TRUE(Poll(1000));
+		Schedule.Complete(50, FREQUENCY);
+		EXPECT_FALSE(Poll(2999));
+		ASSERT_TRUE(Poll(3000));
+		Schedule.Complete(1000, FREQUENCY);
+		EXPECT_FALSE(Poll(8999));
+		ASSERT_TRUE(Poll(9000));
+		Schedule.Complete(2500, FREQUENCY);
+		EXPECT_FALSE(Poll(18999));
+		ASSERT_TRUE(Poll(19000));
+		Schedule.Complete(10, FREQUENCY);
+		EXPECT_FALSE(Poll(20999));
+		EXPECT_TRUE(Poll(21000));
+	}
+
+	TEST(QmIslandQq, EventAndFailedQueueRetryKeepTheQuarterSecondCooldown)
+	{
+		CQqReadSchedule Schedule;
+		std::atomic_bool Dirty{true};
+		const auto Check = [&](int64_t Now) { return Schedule.TryBegin(Now, FREQUENCY, true, Dirty); };
+		ASSERT_TRUE(Check(1000));
+		Schedule.Complete(20, FREQUENCY);
+		EXPECT_FALSE(Check(10999));
+		ASSERT_TRUE(Check(11000));
+		Schedule.Complete(1800, FREQUENCY);
+		Dirty.store(true);
+		ASSERT_TRUE(Check(12801));
+		Dirty.store(true);
+		EXPECT_FALSE(Check(13050));
+		EXPECT_TRUE(Dirty.load());
+		EXPECT_TRUE(Check(13051));
+		EXPECT_FALSE(Dirty.load());
 	}
 
 	TEST(QmIslandQq, AccessPollQueuesOnceAndOnlyPublishesCompletedChecks)
