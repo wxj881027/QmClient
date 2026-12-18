@@ -228,10 +228,26 @@ inline const char *CCommandProcessorFragment_Vulkan::RenderTargetReadbackSupport
 	return "supported";
 }
 
+inline VkRenderPassBeginInfo CCommandProcessorFragment_Vulkan::SwapPassBeginInfo(bool Load, bool Store) const
+{
+	VkRenderPassBeginInfo Info{};
+	Info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	Info.renderPass = Store ? (Load ? m_VKRenderPassLoad : m_VKRenderPass) : (Load ? m_VKRenderPassLoadDiscard : m_VKRenderPassDiscard);
+	Info.framebuffer = m_vFramebufferList[m_CurImageIndex];
+	Info.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+	Info.clearValueCount = Load ? 0 : 1;
+	Info.pClearValues = &m_SwapPassClearColor;
+	return Info;
+}
+
 inline void CCommandProcessorFragment_Vulkan::BeginSwapRenderPass(VkRenderPass RenderPass)
 {
-	// 延迟实际 begin，直到知道这段之后是捕获/离屏中断还是帧结束。
-	m_SwapPassPlan.Begin(RenderPass == m_VKRenderPassLoad);
+	// 单线程且无多重采样时，可直接在主缓冲绘制。其余情况等到捕获或帧尾再决定附件的存储规则。
+	bool Inline = m_ThreadCount == 1 && !HasMultiSampling() && !m_Headless;
+#if defined(QMCLIENT_TRACY_ENABLED)
+	Inline = Inline && m_pTracyVkCtx == nullptr;
+#endif
+	m_SwapPassPlan.Begin(RenderPass == m_VKRenderPassLoad, Inline);
 	m_SwapPassClearColor = {{{m_aClearColor[0], m_aClearColor[1], m_aClearColor[2], m_aClearColor[3]}}};
 	m_SwapRenderPassActive = true;
 	ResetDrawCommandState(0);
@@ -239,18 +255,17 @@ inline void CCommandProcessorFragment_Vulkan::BeginSwapRenderPass(VkRenderPass R
 
 inline bool CCommandProcessorFragment_Vulkan::FlushSwapRenderPass(bool PreserveMultisampling)
 {
+	if(m_SwapPassPlan.EndInline())
+	{
+		vkCmdEndRenderPass(GetMainGraphicCommandBuffer());
+		return true;
+	}
 	bool HasDraws = m_SwapDrawCommandBuffer != VK_NULL_HANDLE;
 	for(size_t ThreadIndex = 1; ThreadIndex < m_vvUsedThreadDrawCommandBuffer.size(); ++ThreadIndex)
 		HasDraws |= m_vvUsedThreadDrawCommandBuffer[ThreadIndex][m_CurImageIndex];
 	return m_SwapPassPlan.Flush(HasDraws, PreserveMultisampling, [&](bool Load, bool Store) {
 		auto &CommandBuffer = GetMainGraphicCommandBuffer();
-		VkRenderPassBeginInfo Info{};
-		Info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-		Info.renderPass = Store ? (Load ? m_VKRenderPassLoad : m_VKRenderPass) : (Load ? m_VKRenderPassLoadDiscard : m_VKRenderPassDiscard);
-		Info.framebuffer = m_vFramebufferList[m_CurImageIndex];
-		Info.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
-		Info.clearValueCount = Load ? 0 : 1;
-		Info.pClearValues = &m_SwapPassClearColor;
+		const auto Info = SwapPassBeginInfo(Load, Store);
 		QM_TRACY_GPU_ZONE(_qm_gpu_swap_pass, m_pTracyVkCtx, CommandBuffer, "GpuSwapPass");
 		vkCmdBeginRenderPass(CommandBuffer, &Info, VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS);
 		if(!ExecutePendingRenderThreadCommandBuffers(CommandBuffer))

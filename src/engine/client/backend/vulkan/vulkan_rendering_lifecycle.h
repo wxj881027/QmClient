@@ -18,20 +18,48 @@
 
 class CQmVulkanSwapPassPlan
 {
-	bool m_Pending = false;
+	enum class EState
+	{
+		IDLE,
+		DEFERRED,
+		INLINE_PENDING,
+		INLINE_ACTIVE,
+	};
+
+	EState m_State = EState::IDLE;
 	bool m_Load = false;
 
 public:
-	void Begin(bool Load)
+	void Begin(bool Load, bool Inline = false)
 	{
-		m_Pending = true;
+		m_State = Inline ? EState::INLINE_PENDING : EState::DEFERRED;
 		m_Load = Load;
+	}
+
+	// 首次实际绘制才开启通道，保留合并帧首底色和跳过空 LOAD 段的机会。
+	template<typename TBegin>
+	bool TryBeginInline(TBegin &&Open)
+	{
+		if(m_State == EState::INLINE_PENDING)
+		{
+			Open(m_Load);
+			m_State = EState::INLINE_ACTIVE;
+		}
+		return m_State == EState::INLINE_ACTIVE;
+	}
+
+	[[nodiscard]] bool EndInline()
+	{
+		if(m_State != EState::INLINE_ACTIVE)
+			return false;
+		m_State = EState::IDLE;
+		return true;
 	}
 
 	// 只替换尚未开始的 CLEAR 段的底色。恢复 LOAD 段时必须保留捕获前的内容。
 	[[nodiscard]] bool TryFoldBackgroundQuad(const CCommandBuffer::SCommand_Render &Draw, VkFormat Format, VkClearValue &Clear) const
 	{
-		if(!m_Pending || m_Load || (Format != VK_FORMAT_B8G8R8A8_UNORM && Format != VK_FORMAT_R8G8B8A8_UNORM))
+		if(m_State == EState::IDLE || m_State == EState::INLINE_ACTIVE || m_Load || (Format != VK_FORMAT_B8G8R8A8_UNORM && Format != VK_FORMAT_R8G8B8A8_UNORM))
 			return false;
 		const auto &State = Draw.m_State;
 		if(Draw.m_PrimType != EPrimitiveType::QUADS || Draw.m_PrimCount != 1 || !Draw.m_pVertices ||
@@ -57,12 +85,14 @@ public:
 	template<typename TRecord>
 	bool Flush(bool HasDraws, bool PreserveMultisampling, TRecord &&Record)
 	{
-		if(!m_Pending)
+		if(m_State == EState::IDLE)
 			return true;
+		if(m_State == EState::INLINE_ACTIVE)
+			return false;
 		// 首段即使没有绘制也必须 CLEAR；后续空 LOAD 段不触碰交换链。
 		if((!m_Load || HasDraws) && !Record(m_Load, PreserveMultisampling))
 			return false;
-		m_Pending = false;
+		m_State = EState::IDLE;
 		return true;
 	}
 };

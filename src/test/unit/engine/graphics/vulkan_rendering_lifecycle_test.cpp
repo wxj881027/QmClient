@@ -532,6 +532,70 @@ namespace
 	};
 }
 
+TEST_F(CVulkanBackgroundQuad, InlinePassFoldsOnlyBeforeDrawingAndOpensOnce)
+{
+	m_Plan.Begin(false, true);
+	ASSERT_TRUE(Fold());
+	int Opened = 0;
+	const auto Start = [&](bool Load) {
+		++Opened;
+		EXPECT_FALSE(Load);
+	};
+	EXPECT_TRUE(m_Plan.TryBeginInline(Start));
+	EXPECT_FALSE(Fold());
+	EXPECT_TRUE(m_Plan.TryBeginInline(Start));
+	EXPECT_EQ(Opened, 1);
+	EXPECT_TRUE(m_Plan.EndInline());
+	EXPECT_FALSE(m_Plan.EndInline());
+	EXPECT_FALSE(m_Plan.TryBeginInline(Start));
+	EXPECT_FALSE(Fold());
+	EXPECT_EQ(Opened, 1);
+}
+
+TEST(VulkanSwapPassPlan, InlineResumeLoadsOnlyWhenThereAreDraws)
+{
+	CQmVulkanSwapPassPlan Plan;
+	int Clears = 0;
+	const auto Record = [&](bool Load, bool) {
+		EXPECT_FALSE(Load);
+		++Clears;
+		return true;
+	};
+	Plan.Begin(false, true);
+	EXPECT_FALSE(Plan.EndInline());
+	ASSERT_TRUE(Plan.Flush(false, true, Record));
+	EXPECT_EQ(Clears, 1);
+	Plan.Begin(true, true);
+	EXPECT_FALSE(Plan.EndInline());
+	ASSERT_TRUE(Plan.Flush(false, true, Record));
+	EXPECT_EQ(Clears, 1);
+	Plan.Begin(true, true);
+	int Loads = 0;
+	ASSERT_TRUE(Plan.TryBeginInline([&](bool Load) { Loads += Load; }));
+	EXPECT_EQ(Loads, 1);
+	EXPECT_FALSE(Plan.Flush(true, false, Record));
+	EXPECT_TRUE(Plan.EndInline());
+	EXPECT_TRUE(Plan.Flush(true, false, Record));
+	EXPECT_EQ(Clears, 1);
+}
+
+TEST(VulkanSwapPassPlan, DeferredRecordingDoesNotOpenAnInlinePass)
+{
+	CQmVulkanSwapPassPlan Plan;
+	int Opened = 0;
+	Plan.Begin(false);
+	EXPECT_FALSE(Plan.TryBeginInline([&](bool) { ++Opened; }));
+	EXPECT_FALSE(Plan.EndInline());
+	EXPECT_EQ(Opened, 0);
+	EXPECT_TRUE(Plan.Flush(true, true, [&](bool Load, bool Store) {
+		EXPECT_FALSE(Load);
+		EXPECT_TRUE(Store);
+		++Opened;
+		return true;
+	}));
+	EXPECT_EQ(Opened, 1);
+}
+
 TEST_F(CVulkanBackgroundQuad, OpaqueColorKeepsLogicalRgbaAndStillRecordsEmptyClear)
 {
 	ASSERT_TRUE(Fold());

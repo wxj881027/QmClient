@@ -2894,6 +2894,7 @@ protected:
 		return true;
 	}
 
+	[[nodiscard]] VkRenderPassBeginInfo SwapPassBeginInfo(bool Load, bool Store) const;
 	void BeginSwapRenderPass(VkRenderPass RenderPass);
 	[[nodiscard]] bool FlushSwapRenderPass(bool PreserveMultisampling);
 
@@ -8026,6 +8027,14 @@ public:
 		}
 		if(RenderThreadIndex == 0)
 		{
+			if(m_SwapRenderPassActive && m_SwapPassPlan.TryBeginInline([&](bool Load) {
+				   const auto Info = SwapPassBeginInfo(Load, true);
+				   vkCmdBeginRenderPass(GetMainGraphicCommandBuffer(), &Info, VK_SUBPASS_CONTENTS_INLINE);
+			   }))
+			{
+				pDrawCommandBuffer = &GetMainGraphicCommandBuffer();
+				return true;
+			}
 			if(m_SwapDrawCommandBuffer == VK_NULL_HANDLE)
 			{
 				auto &vBuffers = m_vvSwapDrawCommandBuffers[m_CurImageIndex];
@@ -9120,7 +9129,7 @@ public:
 
 	[[nodiscard]] bool Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		// 单线程下，尚未取出次级命令缓冲才能确定前面没有绘制。只改本段，不改下一帧的默认清屏色。
+		// 次级缓冲尚未取出，且主缓冲还没开始绘制时，才能折叠本段的底色。
 		if(m_ThreadCount == 1 && m_SwapDrawCommandBuffer == VK_NULL_HANDLE && m_SwapRenderPassActive &&
 			!m_RenderTargetActive && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&
 			m_SwapPassPlan.TryFoldBackgroundQuad(*pCommand, m_VKSurfFormat.format, m_SwapPassClearColor))
