@@ -76,9 +76,6 @@
 %d / %d maps
 == %d / %d cartes
 
-%d enabled clips · %s
-== %d extraits actifs · %s
-
 %d entries
 == %d entrées
 
@@ -153,9 +150,6 @@
 
 %s (/%s %s)
 == %s (/%s %s)
-
-%s (draft)
-== %s (brouillon)
 
 %s and %s have swapped
 == %s et %s ont échangé leurs places
@@ -351,9 +345,6 @@
 
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == De 0 à 51 : plus le chiffre est bas, plus c'est net et lourd. Vide, le CRF d'encodage vidéo des réglages est utilisé.
-
-0-51, empty = default
-== 0-51, vide = par défaut
 
 100%
 == 100%
@@ -1034,14 +1025,14 @@ Anti Latency Tools
 Anti latency tools
 == Outils anti-latence
 
+Anti-aliasing
+== Anti-aliasing
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == Anticrénelage uniquement pour la vidéo exportée, indépendant du réglage graphique. Avec un niveau explicite, chaque image est rendue dans une cible hors écran multiéchantillonnée, le jeu peut donc rester sur un réglage plus bas pour la performance. Le suréchantillonnage (sortie plus petite que la fenêtre) réduit déjà les escaliers, mieux vaut donc choisir l'un ou l'autre.
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == anticrénelage pour l'export vidéo : -1 = suivre gfx_fsaa_samples, 0 = désactivé, 2/4/8 = rendu hors écran multiséchantillonné
-
-Anti-aliasing:
-== Anticrénelage :
 
 Anti-spoof specific rate limit (0 = unlimited).
 == Limite de débit spécifique anti-spoof (0 = illimité).
@@ -1214,6 +1205,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == Ressources de flèches
 
+Ascending
+== Ascending
+
 Ask for each file
 == Demander pour chaque fichier
 
@@ -1291,6 +1285,9 @@ Authenticate to rcon with a username
 
 Authentication
 == Authentification
+
+Author
+== Author
 
 Authorized player forced vote '%s'
 == Joueur autorisé a imposé le vote '%s'
@@ -1798,9 +1795,6 @@ Base prediction margin
 
 Basic
 == Basique
-
-Batch export of %d replays
-== Export par lot de %d replays
 
 Batch render (%d)
 == Rendu par lot (%d)
@@ -2792,6 +2786,9 @@ Click a slice to set color
 Click again to find the next location.
 == Cliquez à nouveau pour trouver l'emplacement suivant.
 
+Click outside or press Esc to close
+== Click outside or press Esc to close
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Clique sur l'aperçu joueur ou Dummy, saisis un nom dans ton skin, puis active Couleurs personnalisées pour choisir corps et pieds.
 
@@ -2951,8 +2948,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == Nuanciers enregistrés (format : nom|#hex, entrées séparées par des points-virgules)
 
-Color sampling:
-== Échantillonnage des couleurs :
+Color sampling
+== Color sampling
 
 Color tee outlines by team for spectating
 == Colorer le contour du tee par équipe pour les spectateurs
@@ -3412,9 +3409,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == Format de conteneur : MP4 est le plus compatible, MOV convient au montage, MKV aux archives sans perte.
-
-Container:
-== Conteneur :
 
 Contents
 == Sommaire
@@ -4283,9 +4277,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == ticks de démo joués sans enregistrement avant chaque segment pour restaurer les effets et l'état du chat (50 ticks = 1 seconde)
 
-Demofile: %s
-== Fichier démo : %s
-
 Demos
 == Démonstrations
 
@@ -4315,6 +4306,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == Alpha de la superposition de tuiles de dégel profond (0-100)
+
+Descending
+== Descending
 
 Deselect
 == Désélectionner
@@ -5429,6 +5423,9 @@ Enable hook countdown
 Enable HUD animations
 == Activer les animations du HUD
 
+Enable HUD notification bar
+== Enable HUD notification bar
+
 Enable HUD rainbow colors
 == Activer les couleurs arc-en-ciel du HUD
 
@@ -5672,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Activer/désactiver les commandes de test (alias cheats) (le paramètre n'est effectif que dans la configuration initiale).
 
+Enabled
+== Activé
+
 Enables audio output and selects the playback device.
 == Active la sortie audio et sélectionne le périphérique de lecture.
 
@@ -5683,9 +5683,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == Encodeur utilisé pour l’exportation. Les encodeurs matériels n’apparaissent que s’ils sont disponibles.
-
-Encoder:
-== Encodeur :
 
 Encoding format
 == Format d’encodage
@@ -6016,9 +6013,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 
 Export preset
 == Préréglage d'export
-
-Export preset:
-== Préréglage d’exportation :
 
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == préréglage d'export : 0=personnalisé, 1=quotidien(libx264/mp4), 2=partage efficace(hevc/mp4), 3=montage(all-intra H.264/mp4), 4=échange(ProRes/mov), 5=meilleure qualité(all-intra H.264 4:4:4/mp4), 6=le plus rapide(hardware h264/mp4)
@@ -6782,9 +6776,6 @@ Full map listen in same room
 Full quality nameplate count
 == Nombre de pseudos en qualité complète
 
-Full replay: %s
-== Replay complet : %s
-
 Full width
 == Pleine largeur
 
@@ -7258,6 +7249,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == Salut !
+
+Help
+== Help
 
 Help: %s
 == Aide : %s
@@ -8401,9 +8395,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == intervalle d'images clés (GOP) en images pour l'export de démo (0 = valeur par défaut de l'encodeur, 1 = all-intra, 60 = recommandé)
-
-Keyframe interval (GOP):
-== Intervalle d’images clés (GOP) :
 
 Keypad
 == Pavé de jeu
@@ -10574,9 +10565,6 @@ Notification background
 Notification bar background color
 == Couleur de fond de la barre de notifications
 
-Notification bar echo inherits chat echo color
-== L'echo de la barre de notifications hérite de la couleur d'echo du chat
-
 Notification bar overrides echo messages
 == La barre de notifications prend en charge les messages echo
 
@@ -10595,14 +10583,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == La barre de notifications affiche les messages inconnus du serveur
 
-Notification bar system message text color
-== Couleur du texte des messages système dans la barre de notifications
-
 Notification display duration (ms)
 == Durée d'affichage de la barre de notifications (ms)
-
-Notification echo overlay text color
-== Couleur de texte de remplacement pour l'echo de la barre de notifications
 
 Notification hold time
 == Temps d'affichage de la notification
@@ -11420,6 +11402,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == Lire la rediffusion
 
+Play shadow replay sounds and hit effects locally
+== Play shadow replay sounds and hit effects locally
+
 Play slide-in rotation animation when switching weapon
 == Jouer l'animation de rotation lors du changement d'arme
 
@@ -11440,6 +11425,9 @@ Play/pause the current demo
 
 Playback options
 == Options de lecture
+
+Playback speed
+== Vitesse de lecture
 
 Playback volume
 == Volume de lecture
@@ -12431,20 +12419,20 @@ Quads are used for background decoration
 Quality
 == Qualité
 
-Quality (CQ):
-== Qualité (CQ) :
+Quality (CQ)
+== Quality (CQ)
 
-Quality (CRF):
-== Qualité (CRF) :
+Quality (CRF)
+== Quality (CRF)
 
-Quality (fixed):
-== Qualité (fixe) :
+Quality (fixed)
+== Quality (fixed)
 
-Quality (ICQ):
-== Qualité (ICQ) :
+Quality (ICQ)
+== Quality (ICQ)
 
-Quality (QP):
-== Qualité (QP) :
+Quality (QP)
+== Quality (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == Qualité de 0 à 51 ; plus bas est plus net et plus volumineux. Laissez vide pour utiliser le CRF de l’encodage vidéo.
@@ -12454,9 +12442,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == Selon la qualité du réseau
-
-Quality:
-== Qualité :
 
 Query current map info
 == Consulter les informations de la carte actuelle
@@ -13471,6 +13456,9 @@ Review existing files
 
 Reviews configuration values that differ from their defaults and resets them.
 == Vérifie les réglages qui diffèrent de leurs valeurs par défaut et les réinitialise.
+
+Rewind / Fast forward
+== Retour arrière / Avance rapide
 
 Rewind practice world
 == Rembobiner le monde d'entraînement
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == Quelque chose d'accrochable
 
+Sort
+== Sort
+
 Sort by command
 == Trier par commande
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == Tableau des stats
+
+Static UI borders: 0=borderless (default), 1=show borders
+== Static UI borders: 0=borderless (default), 1=show borders
 
 Statistics
 == Statistiques

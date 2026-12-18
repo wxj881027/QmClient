@@ -5,12 +5,15 @@
 #include <engine/client/video_encoder.h>
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardWikiPanel.h>
 #include <game/client/QmUi/QmDemoEncoderChoices.h>
 #include <game/client/QmUi/QmWikiDocs.h>
+#include <game/client/QmUi/SettingsCardInfo.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/demo_ui.h>
 #include <game/client/components/qmclient/video_preset_labels.h>
@@ -18,8 +21,82 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 using namespace FontIcons;
+
+namespace
+{
+	// 编码器探测要对十多个候选执行 avcodec_open2，第一次点击「高级编码与分段设置」
+	// 时如果同步跑在主线程会明显卡顿。这里在普通视频分组绘制时就丢到后台线程预热，
+	// 高级分组只读取已发布的快照；未完成时先显示当前编码器的降级列表，完成后再自动刷新。
+	struct SEncoderProbeState
+	{
+		std::atomic<bool> m_Ready{false};
+		const std::vector<video_encoder::SProbeResult> *m_pResults = nullptr;
+	};
+
+	SEncoderProbeState &EncoderProbeState()
+	{
+		// 故意进程级存活：后台线程可能在退出阶段仍在探测，避免静态对象析构顺序竞争。
+		static SEncoderProbeState *s_pState = new SEncoderProbeState();
+		return *s_pState;
+	}
+
+	void StartEncoderProbe()
+	{
+		static std::once_flag s_Started;
+		std::call_once(s_Started, [] {
+			SEncoderProbeState *pState = &EncoderProbeState();
+			std::thread([pState] {
+				const auto &vResults = video_encoder::ProbeEncoders();
+				pState->m_pResults = &vResults;
+				pState->m_Ready.store(true, std::memory_order_release);
+			}).detach();
+		});
+	}
+
+	const std::vector<video_encoder::SProbeResult> *ReadyProbedEncoders()
+	{
+		StartEncoderProbe();
+		auto &State = EncoderProbeState();
+		return State.m_Ready.load(std::memory_order_acquire) ? State.m_pResults : nullptr;
+	}
+
+	struct SDemoExportCard
+	{
+		CUIRect m_Header;
+		CUIRect m_Title;
+		CUIRect m_Info;
+		CUIRect m_Content;
+	};
+
+	SDemoExportCard BeginDemoExportCard(CUi &Ui, CUIRect &Slot, const SSettingsContentMetrics &Metrics, const int Rows, const char *pTitle, const char *pStableId)
+	{
+		const float Scale = std::max(0.01f, Metrics.m_UiScale);
+		const SSettingsCardFrame Frame = qm_demo_ui::BuildSettingsGroupFrame(Slot, Metrics, Rows, pTitle, pStableId);
+		Slot.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::settings::CARD_RADIUS * Scale);
+		Ui.DoLabel(&Frame.m_TitleRect, pTitle, ui_token::font::TITLE * Scale, TEXTALIGN_ML, {.m_MaxWidth = Frame.m_TitleRect.w, .m_EllipsisAtEnd = true});
+		return {Frame.m_HeaderRect, Frame.m_TitleRect, Frame.m_HandleRect, Frame.m_ContentRect};
+	}
+
+	void DrawDemoExportCardInfo(IUiContext &Ctx, const SDemoExportCard &Card, const char *pStableId, const char *pTip, const IUiContext &WikiCtx, const SWikiDocument &Document)
+	{
+		if(Ctx.m_pUi == nullptr || Card.m_Info.w <= 0.0f || Card.m_Info.h <= 0.0f)
+			return;
+		const uint64_t Key = BuildUiAnimNodeKey(Ctx.m_ScopeHash, str_quickhash(pStableId));
+		const void *pId = reinterpret_cast<const void *>(static_cast<uintptr_t>(Key));
+		RenderSettingsCardHeaderIcon(Ctx, Card.m_Info, EQmIcon::INFO, FontIcons::FONT_ICON_INFO, 1.0f, pId);
+		if(Ctx.m_pUi->DoButtonLogic(pId, 0, &Card.m_Info, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT) != 0)
+			OpenWikiDocumentPopup(WikiCtx, Document);
+		if(Ctx.m_pTooltips != nullptr)
+			Ctx.m_pTooltips->DoInfoToolTipForRect(pId, &Card.m_Info, pTip,
+				ResolveSettingsCardInfoWidth(Ctx.m_pUi->Screen()->w, Ctx.m_UiScale),
+				ui_token::font::BODY * std::max(0.1f, Ctx.m_UiScale));
+	}
+}
 
 // 渲染回放弹窗中的视频导出分组：分辨率/编码器/容器/画质/导出预设/GOP/名称/范围。
 // 所有行共用 20 高控件与 4 间距；分辨率在普通状态只显示下拉框，选“自定义”后
@@ -27,36 +104,25 @@ using namespace FontIcons;
 void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 {
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-
 	const auto Metrics = ResolveSettingsContentMetrics(View.w);
 	const float FontSize = Metrics.m_BodySize;
-	constexpr float LabelWidth = 140.0f;
 	constexpr float TipWidth = 360.0f;
+	// 普通视频分组一出现就在后台预热编码器探测；高级分组不再在主线程同步探测。
+	StartEncoderProbe();
 
-	IUiContext InputCtx;
-	InputCtx.m_pUi = Ui();
-	InputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	InputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	InputCtx.m_ScopeHash = MakeUiScopeHash("demo_export_input");
-	InputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+	const char *pCardTitle = Advanced ? Localize("Encoding format") : Localize("Video export");
+	const char *pCardId = Advanced ? "demo-export-encoding-format" : "demo-export-video";
+	const SDemoExportCard Card = BeginDemoExportCard(*Ui(), View, Metrics, Advanced ? 6 : 2, pCardTitle, pCardId);
+	View = Card.m_Content;
+	IUiContext CardCtx = SettingsUiContext("demo_export_card", Metrics.m_UiScale);
+	CardCtx.m_pTooltips = &GameClient()->m_Tooltips;
+	const IUiContext WikiCtx = SettingsUiContext("qm_demo_export_wiki", Metrics.m_UiScale);
+	DrawDemoExportCardInfo(CardCtx, Card, pCardId, Localize("Open the guide"), WikiCtx, qm_wiki_docs::VideoExport());
+
+	IUiContext InputCtx = SettingsUiContext("demo_export_input", Metrics.m_UiScale);
 
 	static char s_aRowTipIds[10];
 	CUIRect Row, Label, Control;
-
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	// 标题右侧的 ⓘ 打开完整导出说明；和设置卡一致，面板只是解释，不承载操作。
-	CUIRect TitleRow = Row, InfoButton;
-	Row.VSplitRight(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &TitleRow, &InfoButton);
-	const float InfoSize = std::min(InfoButton.w, InfoButton.h);
-	InfoButton = {InfoButton.x + (InfoButton.w - InfoSize) * 0.5f, InfoButton.y + (InfoButton.h - InfoSize) * 0.5f, InfoSize, InfoSize};
-	Ui()->DoLabel(&TitleRow, Advanced ? Localize("Encoding format") : Localize("Video export"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
-	static CButtonContainer s_VideoExportGuideButton;
-	if(Ui()->DoButton_QmIcon(&s_VideoExportGuideButton, EQmIcon::INFO, FontIcons::FONT_ICON_INFO, 0, &InfoButton, BUTTONFLAG_LEFT))
-		OpenWikiDocumentPopup(SettingsUiContext("qm_demo_export_wiki"), qm_wiki_docs::VideoExport());
-	GameClient()->m_Tooltips.DoToolTip(&s_VideoExportGuideButton, &InfoButton, Localize("Open the guide"));
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
 
 	if(!Advanced)
 	{
@@ -74,10 +140,10 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		if(m_DemoRenderContainer.IsEmpty())
 			m_DemoRenderContainer.Set(m_DemoExport.m_VideoOptions.m_QmVideoContainer[0] != '\0' ? m_DemoExport.m_VideoOptions.m_QmVideoContainer : "mp4");
 		const int CurrentExportPreset = m_DemoRenderPresetSel >= 0 ? m_DemoRenderPresetSel : m_DemoExport.m_VideoOptions.m_QmVideoPreset;
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+		View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 		const CUIRect ExportPresetRow = Row;
-		Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-		Ui()->DoLabel(&Label, Localize("Export preset:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
+		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+		Ui()->DoLabel(&Label, Localize("Export preset"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 		CUi::SDropDownProperties ExportPresetDropDownProps;
 		ExportPresetDropDownProps.m_FontSize = FontSize;
 		const int NewExportPreset = Ui()->DoDropDown(&Control, CurrentExportPreset, apExportPresets, (int)std::size(apExportPresets), s_ExportPresetDropDownState, ExportPresetDropDownProps);
@@ -141,12 +207,12 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 			}
 		}
 		GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[4], &ExportPresetRow, Localize("An export preset applies an encoder, container and quality combination. Choose Custom to edit each setting."), TipWidth);
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+		View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
 		// 分辨率：固定档位下拉；自定义时左侧两个等宽输入框，中间乘号，右侧下拉框。
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+		View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 		const CUIRect ResolutionRow = Row;
-		Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
+		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 		Ui()->DoLabel(&Label, Localize("Output resolution"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 		if(m_DemoRenderResolutionPreset < 0 || m_DemoRenderResolutionPreset >= qm_demo_ui::RESOLUTION_PRESET_COUNT)
 			m_DemoRenderResolutionPreset = qm_demo_ui::MatchResolutionPreset(str_toint(m_DemoRenderOutputWidth.GetString()), str_toint(m_DemoRenderOutputHeight.GetString()));
@@ -217,28 +283,31 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 			ui_widget::InputField(InputCtx, &m_DemoRenderOutputHeight, ResolutionLayout.m_HeightInput, HeightOptions);
 		}
 		GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[0], &ResolutionRow, Localize("Choose a preset, or Custom to enter width and height. Follow window uses the current render size."), TipWidth);
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+		View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 		return;
 	}
 
 	// 编码器探测和选项准备失败不发布半列表，后续帧沿原入口重试。
-	const std::vector<video_encoder::SProbeResult> &vProbed = video_encoder::ProbeEncoders();
+	// 后台探测未完成时不阻塞：先用空列表渲染当前编码器的降级项，完成后自动刷新。
+	static const std::vector<video_encoder::SProbeResult> s_vEmptyProbe;
+	const std::vector<video_encoder::SProbeResult> *pReadyProbe = ReadyProbedEncoders();
+	const std::vector<video_encoder::SProbeResult> &vProbed = pReadyProbe != nullptr ? *pReadyProbe : s_vEmptyProbe;
 	static CUi::SDropDownState s_EncoderDropDownState;
 	static CQmDemoEncoderChoices s_EncoderChoices;
 	const char *pDefaultEncoderLabel = Localize("Default (software)");
-	const bool EncoderChoicesReady = s_EncoderChoices.TryBuild(vProbed, pDefaultEncoderLabel);
+	const bool EncoderChoicesReady = pReadyProbe != nullptr && s_EncoderChoices.TryBuild(vProbed, pDefaultEncoderLabel);
 	// 下拉显示的是具体编码器；配置里可能是家族别名（h264/hevc/av1），先解析再匹配，
 	// 否则选了「高效高画质」预设后下拉会错误地停在「Default (software)」上。
 	char aResolvedEncoder[48];
 	const char *pEncoderForMatch = m_DemoRenderEncoder.GetString();
-	if(!vProbed.empty() && video_encoder::ResolveEncoderAlias(pEncoderForMatch, aResolvedEncoder, sizeof(aResolvedEncoder)))
+	if(pReadyProbe != nullptr && !vProbed.empty() && video_encoder::ResolveEncoderAlias(pEncoderForMatch, aResolvedEncoder, sizeof(aResolvedEncoder)))
 		pEncoderForMatch = aResolvedEncoder;
 	const int CurrentEncoder = s_EncoderChoices.FindSelection(pEncoderForMatch);
 
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 	const CUIRect EncoderRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Encoder:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
+	SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+	Ui()->DoLabel(&Label, Localize("Encoder"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	CUi::SDropDownProperties EncoderDropDownProps;
 	EncoderDropDownProps.m_FontSize = FontSize;
 	EncoderDropDownProps.m_Enabled = EncoderChoicesReady;
@@ -254,44 +323,52 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		m_DemoRenderPresetSel = 0;
 	}
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[1], &EncoderRow, Localize("Encoder used for export. Hardware encoders appear only when available."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
 	// 画质：0-51，留空沿用下方视频编码 CRF；ProRes 的质量由 profile 固定。
-	const video_encoder::SProbeResult *pSelected = vProbed.empty() ? nullptr : video_encoder::FindProbed(pEncoderForMatch);
+	const video_encoder::SProbeResult *pSelected = pReadyProbe == nullptr || vProbed.empty() ? nullptr : video_encoder::FindProbed(pEncoderForMatch);
 	const bool FixedQuality = pSelected && pSelected->m_Available && pSelected->m_QualityKind == video_encoder::EQualityKind::NONE;
-	const char *pQualityLabel = Localize("Quality (CRF):");
+	const char *pQualityLabel = Localize("Quality (CRF)");
 	if(pSelected && pSelected->m_Available)
 	{
 		switch(pSelected->m_QualityKind)
 		{
-		case video_encoder::EQualityKind::CQ_NVENC: pQualityLabel = Localize("Quality (CQ):"); break;
-		case video_encoder::EQualityKind::CQP_AMF: pQualityLabel = Localize("Quality (QP):"); break;
-		case video_encoder::EQualityKind::ICQ_QSV: pQualityLabel = Localize("Quality (ICQ):"); break;
-		case video_encoder::EQualityKind::Q_VT: pQualityLabel = Localize("Quality:"); break;
-		case video_encoder::EQualityKind::NONE: pQualityLabel = Localize("Quality (fixed):"); break;
+		case video_encoder::EQualityKind::CQ_NVENC: pQualityLabel = Localize("Quality (CQ)"); break;
+		case video_encoder::EQualityKind::CQP_AMF: pQualityLabel = Localize("Quality (QP)"); break;
+		case video_encoder::EQualityKind::ICQ_QSV: pQualityLabel = Localize("Quality (ICQ)"); break;
+		case video_encoder::EQualityKind::Q_VT: pQualityLabel = Localize("Quality"); break;
+		case video_encoder::EQualityKind::NONE: pQualityLabel = Localize("Quality (fixed)"); break;
 		default: break;
 		}
 	}
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 	const CUIRect QualityRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, pQualityLabel, FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	if(FixedQuality)
 	{
+		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+		Ui()->DoLabel(&Label, pQualityLabel, FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 		CUIRect FixedControl = Control;
-		FixedControl.Draw(ui_token::replay::CONTROL_FILL_SUBTLE, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+		FixedControl.Draw(ResolveConfiguredControlSurface(), IGraphics::CORNER_ALL, ui_token::radius::BASE);
 		FixedControl.VMargin(std::min(ui_token::spacing::SM, FixedControl.w * 0.2f), &FixedControl);
 		Ui()->DoLabel(&FixedControl, "—", FontSize, TEXTALIGN_MC);
 	}
 	else
 	{
-		ui_widget::SInputFieldOptions QualityOptions;
-		QualityOptions.m_pPlaceholder = Localize("0-51, empty = default");
+		int Quality = m_DemoRenderQuality.IsEmpty() ? std::clamp(m_DemoExport.m_VideoOptions.m_ClVideoX264Crf, 0, 51) :
+							      std::clamp(str_toint(m_DemoRenderQuality.GetString()), 0, 51);
+		static ui_widget::SNumericFieldState s_QualityState;
+		ui_widget::SNumericFieldOptions QualityOptions;
+		QualityOptions.m_pLabel = pQualityLabel;
 		QualityOptions.m_FontSize = FontSize;
-		ui_widget::InputField(InputCtx, &m_DemoRenderQuality, Control, QualityOptions);
+		if(ui_widget::NumericField(InputCtx, &s_QualityState, &m_DemoRenderQuality, &Quality, 0, 51, Row, QualityOptions))
+		{
+			char aValue[8];
+			str_format(aValue, sizeof(aValue), "%d", Quality);
+			m_DemoRenderQuality.Set(aValue);
+		}
 	}
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[2], &QualityRow, FixedQuality ? Localize("Quality is fixed by the selected format.") : Localize("Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
 	// 色彩采样：4:2:0 最兼容；4:4:4 保留完整色度，细线、彩色小字与描边最清楚。
 	static CUi::SDropDownState s_PixelFormatDropDownState;
@@ -302,10 +379,10 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		Localize("4:4:4 (best details)"),
 	};
 	const int CurrentPixelFormat = std::clamp(m_DemoRenderPixelFormat >= 0 ? m_DemoRenderPixelFormat : m_DemoExport.m_VideoOptions.m_QmVideoPixelFormat, 0, 3);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 	const CUIRect PixelFormatRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Color sampling:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
+	SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+	Ui()->DoLabel(&Label, Localize("Color sampling"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	CUi::SDropDownProperties PixelFormatDropDownProps;
 	PixelFormatDropDownProps.m_FontSize = FontSize;
 	const int NewPixelFormat = Ui()->DoDropDown(&Control, CurrentPixelFormat, apPixelFormatLabels, (int)std::size(apPixelFormatLabels), s_PixelFormatDropDownState, PixelFormatDropDownProps);
@@ -316,7 +393,7 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		m_DemoRenderPresetSel = 0;
 	}
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[8], &PixelFormatRow, Localize("Chroma sampling. 4:2:0 is smallest and most compatible; 4:4:4 keeps full color detail for thin lines and small colored text. Rendering is 8-bit, so 10-bit formats do not add detail by themselves."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
 	// 导出抗锯齿：与全局 FSAA 分家的独立档位。跟随全局沿用窗口帧缓冲（窗口开 AA 导出就带）；
 	// 显式档位（含「关」）整段录制画进离屏多采样目标，游玩可以关 AA 保帧率、导出单独开。
@@ -335,10 +412,10 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		if(qm_demo_ui::VIDEO_FSAA_CHOICES[i] == EffectiveVideoFsaa)
 			CurrentVideoFsaa = i;
 	}
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 	const CUIRect VideoFsaaRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Anti-aliasing:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
+	SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+	Ui()->DoLabel(&Label, Localize("Anti-aliasing"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	CUi::SDropDownProperties VideoFsaaDropDownProps;
 	VideoFsaaDropDownProps.m_FontSize = FontSize;
 	const int NewVideoFsaa = Ui()->DoDropDown(&Control, CurrentVideoFsaa, apVideoFsaaLabels, (int)std::size(apVideoFsaaLabels), s_VideoFsaaDropDownState, VideoFsaaDropDownProps);
@@ -348,7 +425,7 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		// 抗锯齿只影响导出画面不影响编码参数，不把预设切回自定义（与分辨率行同策略）。
 	}
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[9], &VideoFsaaRow, Localize("Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
 	// 容器：自定义预设下可换 mp4/mov/mkv；导出文件后缀跟随此选择。
 	static CUi::SDropDownState s_ContainerDropDownState;
@@ -360,10 +437,10 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		if(str_comp(s_apContainerValues[i], m_DemoRenderContainer.GetString()) == 0)
 			ContainerSelection = i;
 	}
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 	const CUIRect ContainerRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Container:"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
+	SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+	Ui()->DoLabel(&Label, Localize("Container"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	CUi::SDropDownProperties ContainerDropDownProps;
 	ContainerDropDownProps.m_FontSize = FontSize;
 	const int NewContainer = Ui()->DoDropDown(&Control, ContainerSelection, s_apContainers, (int)std::size(s_apContainers), s_ContainerDropDownState, ContainerDropDownProps);
@@ -374,88 +451,80 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 		m_DemoRenderPresetSel = 0;
 	}
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[3], &ContainerRow, Localize("Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
-	// 关键帧间隔：剪辑切点只能落在关键帧上；0 = 编码器默认。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+	// 关键帧间隔：剪辑切点只能落在关键帧上；0 = 编码器默认。与其它数值项共用滑块+输入框组件。
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 	const CUIRect GopRow = Row;
-	Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, &Control);
-	Ui()->DoLabel(&Label, Localize("Keyframe interval (GOP):"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
-	ui_widget::SInputFieldOptions GopOptions;
-	GopOptions.m_pPlaceholder = Localize("0 = auto");
+	int Gop = m_DemoRenderGop.IsEmpty() ? 0 : std::clamp(str_toint(m_DemoRenderGop.GetString()), 0, 600);
+	static ui_widget::SNumericFieldState s_GopState;
+	ui_widget::SNumericFieldOptions GopOptions;
+	GopOptions.m_pLabel = Localize("Keyframe interval (GOP)");
 	GopOptions.m_FontSize = FontSize;
-	ui_widget::InputField(InputCtx, &m_DemoRenderGop, Control, GopOptions);
+	if(ui_widget::NumericField(InputCtx, &s_GopState, &m_DemoRenderGop, &Gop, 0, 600, Row, GopOptions))
+	{
+		char aValue[8];
+		str_format(aValue, sizeof(aValue), "%d", Gop);
+		m_DemoRenderGop.Set(aValue);
+	}
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aRowTipIds[5], &GopRow, Localize("Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default."), TipWidth);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 }
 
 // 渲染回放弹窗中的播放选项：纯净渲染开关、三个录制开关、速度与暂停控制。
 void CMenus::RenderDemoPlaybackSettings(CUIRect View)
 {
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-
 	const auto Metrics = ResolveSettingsContentMetrics(View.w);
 	const float FontSize = Metrics.m_BodySize;
 	CUIRect Row;
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Ui()->DoLabel(&Row, Localize("Playback options"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
+	const SDemoExportCard Card = BeginDemoExportCard(*Ui(), View, Metrics, 3, Localize("Playback options"), "demo-export-playback");
+	View = Card.m_Content;
 
-	IUiContext ToggleCtx;
-	ToggleCtx.m_pUi = Ui();
-	ToggleCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	ToggleCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	ToggleCtx.m_ScopeHash = MakeUiScopeHash("demo_playback");
-	ToggleCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+	IUiContext ToggleCtx = SettingsUiContext("demo_playback", Metrics.m_UiScale);
 
 	static char s_aPlaybackTipIds[6];
 	const auto Bindings = qm_demo_display::ConfigBindings(m_DemoExport.m_VideoOptions);
 	const auto Toggle = [&](CUIRect Cell, const char *pText, int *pValue, bool InputEnabled = true, bool ForceOff = false) {
-		CUIRect Switch;
-		Cell.VSplitRight(std::min(38.0f, Cell.w * 0.5f), &Cell, &Switch);
-		Switch.HMargin(1.0f, &Switch);
+		const auto Layout = ui_widget::ResolveBooleanControlLayout(Cell, true, FontSize);
 		SLabelProperties LabelProps;
-		LabelProps.m_MaxWidth = std::max(0.0f, Cell.w - ui_token::spacing::XS);
+		LabelProps.m_MaxWidth = std::max(0.0f, Layout.m_LabelRect.w - ui_token::spacing::XS);
+		LabelProps.m_EllipsisAtEnd = true;
 		if(ForceOff)
 			LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		Ui()->DoLabel(&Cell, pText, FontSize, TEXTALIGN_ML, LabelProps);
+		Ui()->DoLabel(&Layout.m_LabelRect, pText, FontSize, TEXTALIGN_ML, LabelProps);
 		bool Value = ForceOff ? false : *pValue != 0;
-		if(ui_widget::Toggle(ToggleCtx, pValue, &Value, Switch, InputEnabled && !ForceOff))
-			*pValue = Value;
+		const bool Enabled = InputEnabled && !ForceOff;
+		if(ui_widget::ToggleInput(ToggleCtx, pValue, &Value, Layout.m_ControlRect, Cell, Enabled).m_Changed)
+			*pValue = Value ? 1 : 0;
+		ui_widget::DrawToggle(ToggleCtx, pValue, Value, Layout.m_ControlRect, Enabled, true, &Cell);
 	};
 
-	// 仅渲染 demo：导出开始后不再把 HUD、聊天、旁观信息和操作提示录进视频。
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const CUIRect RenderDemoOnlyRow = Row;
-	CUIRect RenderDemoOnlyLabel = Row;
-	CUIRect RenderDemoOnlySwitch;
-	RenderDemoOnlyLabel.VSplitRight(std::min(38.0f, RenderDemoOnlyLabel.w * 0.5f), &RenderDemoOnlyLabel, &RenderDemoOnlySwitch);
-	RenderDemoOnlySwitch.HMargin(1.0f, &RenderDemoOnlySwitch);
-	Ui()->DoLabel(&RenderDemoOnlyLabel, Localize("Render demo only"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, RenderDemoOnlyLabel.w - ui_token::spacing::XS)});
-	bool RenderDemoOnly = m_DemoExport.m_VideoOptions.m_QmVideoRenderDemoOnly != 0;
-	if(ui_widget::Toggle(ToggleCtx, &m_DemoExport.m_VideoOptions.m_QmVideoRenderDemoOnly, &RenderDemoOnly, RenderDemoOnlySwitch, true))
-		m_DemoExport.m_VideoOptions.m_QmVideoRenderDemoOnly = RenderDemoOnly ? 1 : 0;
-	RenderDemoOnly = m_DemoExport.m_VideoOptions.m_QmVideoRenderDemoOnly != 0;
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[0], &RenderDemoOnlyRow, Localize("Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works."), 320.0f);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	// 播放开关统一双列两行：左/右列各自半宽，开关与标签共用设置页的布尔控件布局。
+	const float ToggleGap = std::min(ui_token::spacing::LG, View.w * 0.06f);
+	const auto ToggleCell = [&](CUIRect &CellRow, CUIRect *pLeft, CUIRect *pRight) {
+		CellRow.VSplitMid(pLeft, pRight, ToggleGap);
+	};
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
+	CUIRect RenderOnlyCell, SoundCell;
+	ToggleCell(Row, &RenderOnlyCell, &SoundCell);
+	Toggle(RenderOnlyCell, Localize("Render demo only"), &m_DemoExport.m_VideoOptions.m_QmVideoRenderDemoOnly);
+	const bool RenderDemoOnly = m_DemoExport.m_VideoOptions.m_QmVideoRenderDemoOnly != 0;
+	Toggle(SoundCell, Localize("Use sounds"), &m_DemoExport.m_VideoOptions.m_ClVideoSndEnable);
+	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[0], &RenderOnlyCell, Localize("Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works."), 320.0f);
+	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[3], &SoundCell, Localize("Include game audio in the recording."), 220.0f);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	const float ToggleGap = std::min(ui_token::spacing::MD, Row.w / 6.0f);
-	const float ToggleWidth = (Row.w - 2.0f * ToggleGap) / 3.0f;
-	CUIRect HudCell{Row.x, Row.y, ToggleWidth, Row.h};
-	CUIRect ChatCell{Row.x + ToggleWidth + ToggleGap, Row.y, ToggleWidth, Row.h};
-	CUIRect SoundCell{Row.x + 2.0f * (ToggleWidth + ToggleGap), Row.y, ToggleWidth, Row.h};
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
+	CUIRect HudCell, ChatCell;
+	ToggleCell(Row, &HudCell, &ChatCell);
 	Toggle(HudCell, Localize("Show ingame HUD"), Bindings.m_pHud, !RenderDemoOnly, RenderDemoOnly);
 	Toggle(ChatCell, Localize("Show chat"), Bindings.m_pChat, !RenderDemoOnly, RenderDemoOnly);
-	Toggle(SoundCell, Localize("Use sounds"), &m_DemoExport.m_VideoOptions.m_ClVideoSndEnable);
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[1], &HudCell, Localize("Include the in-game HUD in the recording."), 220.0f);
 	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[2], &ChatCell, Localize("Include chat in the recording."), 220.0f);
-	GameClient()->m_Tooltips.DoToolTipForRect(&s_aPlaybackTipIds[3], &SoundCell, Localize("Include game audio in the recording."), 220.0f);
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
 	CUIRect Speed, Fps;
 	Row.VSplitMid(&Speed, &Fps, std::min(ui_token::spacing::SM, Row.w * 0.1f));
 	CUIRect SpeedLabel, FpsLabel;
@@ -480,28 +549,23 @@ void CMenus::RenderDemoPlaybackSettings(CUIRect View)
 }
 
 // 高级编码和采集选项在确认前只更新本次导出参数。
-// 每行两栏：左标签、右控件；数值行用 DoScrollbarH + 数值输入框（ui_widget::IntegerField，
-// 与"视频名称"输入框同族），Preset 用 DoDropDown；三行控件列相互对齐。
+// 所有数值行统一复用设置页的 NumericField（标签 + 横向滑条 + 数值框），下拉框占满
+// 控件列；不再保留单独的说明列，避免长标签和控件宽度各写一套。
 void CMenus::RenderDemoEncodeSettings(CUIRect View)
 {
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
-
 	const auto Metrics = ResolveSettingsContentMetrics(View.w);
 	const float FontSize = Metrics.m_BodySize;
-	constexpr float LabelWidth = 110.0f;
 	CUIRect Row;
+	const SDemoExportCard Card = BeginDemoExportCard(*Ui(), View, Metrics, 7, Localize("Video encoding"), "demo-export-encode");
+	View = Card.m_Content;
 
 	// 分组标题 + 行尾"恢复推荐"小按钮（CRF / Preset / FPS 一起恢复默认值）。
-	CUIRect ResetButton;
 	const char *pResetLabel = Localize("Restore recommended");
-	const float ResetWidth = std::clamp(TextRender()->TextWidth(10.0f, pResetLabel) + 12.0f, 60.0f, 160.0f);
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Row.VSplitRight(std::min(ResetWidth, Row.w * 0.55f), &Row, &ResetButton);
-	Ui()->DoLabel(&Row, Localize("Video encoding"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
+	const float ResetWidth = std::clamp(TextRender()->TextWidth(Metrics.m_SmallSize, pResetLabel) + 12.0f * Metrics.m_UiScale, 60.0f * Metrics.m_UiScale, 160.0f * Metrics.m_UiScale);
+	const CUIRect ResetButton{Card.m_Header.x + Card.m_Header.w - ResetWidth, Card.m_Header.y, ResetWidth, Card.m_Header.h};
 	static CButtonContainer s_ResetEncodeButton;
-	if(DoButton_Menu(&s_ResetEncodeButton, pResetLabel, 0, &ResetButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ResetButton.h * 0.5f, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, FontSize))
+	if(DoButton_Menu(&s_ResetEncodeButton, pResetLabel, 0, &ResetButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ResetButton.h * 0.5f, 0.0f, ui_token::color::NEUTRAL_WHITE, nullptr, Metrics.m_SmallSize))
 	{
 		m_DemoExport.m_VideoOptions.m_ClVideoX264Crf = qm_video_encode::CRF_DEFAULT;
 		m_DemoExport.m_VideoOptions.m_ClVideoX264Preset = qm_video_encode::PRESET_RECOMMENDED;
@@ -509,54 +573,35 @@ void CMenus::RenderDemoEncodeSettings(CUIRect View)
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_ResetEncodeButton, &ResetButton, Localize("Restore recommended"));
 
-	// 两栏行：先切行间隔，再切左标签列，右侧整块交给控件。
-	const auto TwoColumn = [&](float Height, const char *pLabel, CUIRect *pControl) {
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
-		View.HSplitTop(Height, &Row, &View);
-		CUIRect Label;
-		Row.VSplitLeft(std::min(LabelWidth, Row.w * 0.3f), &Label, pControl);
-		Ui()->DoLabel(&Label, pLabel, FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
+	IUiContext EncodeInputCtx = SettingsUiContext("demo_encode_input", Metrics.m_UiScale);
+	const auto NumericRow = [&](const char *pLabel, ui_widget::SNumericFieldState *pState, const void *pId, int *pValue, int Min, int Max) {
+		View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
+		const CUIRect OutRow = Row;
+		ui_widget::SNumericFieldOptions Options;
+		Options.m_pLabel = pLabel;
+		Options.m_FontSize = FontSize;
+		ui_widget::NumericField(EncodeInputCtx, pState, pId, pValue, Min, Max, Row, Options);
+		View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
+		return OutRow;
 	};
 
-	// 数值输入框与"视频名称"同族（ui_widget 输入框组件）：失焦或回车写回配置，
-	// 非法/越界输入回落钳制值。
-	IUiContext EncodeInputCtx;
-	EncodeInputCtx.m_pUi = Ui();
-	EncodeInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	EncodeInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	EncodeInputCtx.m_ScopeHash = MakeUiScopeHash("demo_encode_input");
-	EncodeInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+	// CRF 行：滑条 0-51 + 数值输入框，行尾档位说明改到 tooltip，控件占满设置页控件列。
+	static ui_widget::SNumericFieldState s_CrfState;
+	const CUIRect CrfRow = NumericRow(Localize("Video quality CRF"), &s_CrfState, &m_DemoExport.m_VideoOptions.m_ClVideoX264Crf,
+		&m_DemoExport.m_VideoOptions.m_ClVideoX264Crf, 0, 51);
+	{
+		char aTip[256];
+		str_format(aTip, sizeof(aTip), "%s (%s)", Localize("Lower means better quality and larger files; 18 is recommended"),
+			qm_video_encode::QmVideoCrfTierLabel(m_DemoExport.m_VideoOptions.m_ClVideoX264Crf));
+		GameClient()->m_Tooltips.DoToolTip(&m_DemoExport.m_VideoOptions.m_ClVideoX264Crf, &CrfRow, aTip);
+	}
 
-	// 行尾说明列 + 数值输入框列的固定宽度：三行控件列起点一致——CRF/FPS 滑条同宽、
-	// Preset 下拉与滑条左缘平齐且行尾说明右缘对齐、数值输入框右缘对齐。
-	constexpr float TierWidth = 96.0f;
-	constexpr float ValueWidth = 48.0f;
-
-	// CRF 行：滑条 0-51 + 数值输入框，行尾显示当前档位人话；越低越清晰、文件越大。
-	CUIRect Control, FieldArea, Value, TierLabel;
-	TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, Localize("Video quality CRF"), &Control);
-	Control.VSplitRight(std::min(TierWidth, Control.w * 0.35f), &FieldArea, &TierLabel);
-	TierLabel.VSplitLeft(std::min(ui_token::spacing::XS, TierLabel.w), nullptr, &TierLabel);
-	FieldArea.VSplitRight(std::min(ValueWidth, FieldArea.w * 0.45f), &Control, &Value);
-	Value.VSplitLeft(std::min(ui_token::spacing::XS, Value.w), nullptr, &Value);
-	static CLineInputNumber s_CrfInput;
-	ui_widget::STextFieldOptions CrfFieldOptions;
-	CrfFieldOptions.m_FontSize = FontSize;
-	CrfFieldOptions.m_TextAlign = TEXTALIGN_MC;
-	ui_widget::IntegerField(EncodeInputCtx, &s_CrfInput, &m_DemoExport.m_VideoOptions.m_ClVideoX264Crf, 0, 51, Value, CrfFieldOptions);
-	const int SliderCrf = std::clamp(m_DemoExport.m_VideoOptions.m_ClVideoX264Crf, 0, 51);
-	const int NewCrf = CUi::ms_LinearScrollbarScale.ToAbsolute(Ui()->DoScrollbarH(&m_DemoExport.m_VideoOptions.m_ClVideoX264Crf, &Control, CUi::ms_LinearScrollbarScale.ToRelative(SliderCrf, 0, 51)), 0, 51);
-	if(NewCrf != SliderCrf)
-		m_DemoExport.m_VideoOptions.m_ClVideoX264Crf = NewCrf;
-	GameClient()->m_Tooltips.DoToolTip(&m_DemoExport.m_VideoOptions.m_ClVideoX264Crf, &Row, Localize("Lower means better quality and larger files; 18 is recommended"));
-	Ui()->DoLabel(&TierLabel, qm_video_encode::QmVideoCrfTierLabel(m_DemoExport.m_VideoOptions.m_ClVideoX264Crf), FontSize, TEXTALIGN_MR, {.m_MaxWidth = TierLabel.w - 2.0f});
-
-	// Preset 行：独立下拉（选项自带名称+说明），行尾跟随显示当前选中的说明；
-	// placebo（最慢，官方不推荐）说明红色警示。
-	CUIRect HintLabel;
-	TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, Localize("Render preset"), &Control);
-	Control.VSplitRight(std::min(TierWidth + ValueWidth, Control.w * 0.55f), &Control, &HintLabel);
-	HintLabel.VSplitLeft(std::min(ui_token::spacing::XS, HintLabel.w), nullptr, &HintLabel);
+	// Preset 行：下拉框占满控件列，选项自带名称+说明。
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
+	const CUIRect PresetRow = Row;
+	CUIRect Label, Control;
+	SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+	Ui()->DoLabel(&Label, Localize("Render preset"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	static std::vector<std::string> s_vPresetLabels;
 	static std::vector<const char *> s_vpPresetLabels;
 	s_vPresetLabels.resize(qm_video_encode::PRESET_COUNT);
@@ -574,42 +619,27 @@ void CMenus::RenderDemoEncodeSettings(CUIRect View)
 	CUi::SDropDownProperties PresetProps;
 	PresetProps.m_FontSize = FontSize;
 	m_DemoExport.m_VideoOptions.m_ClVideoX264Preset = Ui()->DoDropDown(&Control, m_DemoExport.m_VideoOptions.m_ClVideoX264Preset, s_vpPresetLabels.data(), qm_video_encode::PRESET_COUNT, s_PresetDropDownState, PresetProps);
-	GameClient()->m_Tooltips.DoToolTip(&m_DemoExport.m_VideoOptions.m_ClVideoX264Preset, &Row, Localize("Faster presets encode quicker but produce larger files"));
-	const bool PlaceboPreset = m_DemoExport.m_VideoOptions.m_ClVideoX264Preset == qm_video_encode::PRESET_COUNT - 1;
-	const ColorRGBA PreviousColor = TextRender()->GetTextColor();
-	if(PlaceboPreset)
-		TextRender()->TextColor(ui_token::color::DANGER);
-	Ui()->DoLabel(&HintLabel, qm_video_encode::QmVideoPresetHint(m_DemoExport.m_VideoOptions.m_ClVideoX264Preset), FontSize, TEXTALIGN_MR, {.m_MaxWidth = HintLabel.w - 2.0f});
-	TextRender()->TextColor(PreviousColor);
+	GameClient()->m_Tooltips.DoToolTip(&m_DemoExport.m_VideoOptions.m_ClVideoX264Preset, &PresetRow, Localize("Faster presets encode quicker but produce larger files"));
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 
-	// 导出管线参数：缓冲线程、采集队列、分段，以及 ProRes 档位。
-	// 这些只在启动导出时读取，因此即时写回配置即可，不需要额外的「应用」按钮。
-	const auto DoPipelineIntRow = [&](const char *pLabel, CLineInputNumber &Input, int *pValue, int Min, int Max, const char *pHint, const char *pTip) {
-		CUIRect PipelineControl, PipelineField, PipelineValue, PipelineHint;
-		TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, pLabel, &PipelineControl);
-		PipelineControl.VSplitRight(std::min(TierWidth, PipelineControl.w * 0.35f), &PipelineField, &PipelineHint);
-		PipelineHint.VSplitLeft(std::min(ui_token::spacing::XS, PipelineHint.w), nullptr, &PipelineHint);
-		PipelineField.VSplitRight(std::min(ValueWidth, PipelineField.w), &PipelineField, &PipelineValue);
-		PipelineValue.VSplitLeft(std::min(ui_token::spacing::XS, PipelineValue.w), nullptr, &PipelineValue);
-		ui_widget::STextFieldOptions PipelineOptions;
-		PipelineOptions.m_FontSize = FontSize;
-		PipelineOptions.m_TextAlign = TEXTALIGN_MC;
-		ui_widget::IntegerField(EncodeInputCtx, &Input, pValue, Min, Max, PipelineValue, PipelineOptions);
-		GameClient()->m_Tooltips.DoToolTip(pValue, &Row, pTip);
-		Ui()->DoLabel(&PipelineHint, pHint, FontSize, TEXTALIGN_MR, {.m_MaxWidth = PipelineHint.w - 2.0f});
-	};
-	static CLineInputNumber s_ConvertThreadsInput;
-	DoPipelineIntRow(Localize("Convert threads"), s_ConvertThreadsInput, &m_DemoExport.m_VideoOptions.m_QmVideoConvertThreads, 1, 8, "1-8",
-		Localize("Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast."));
-	static CLineInputNumber s_QueueFramesInput;
-	DoPipelineIntRow(Localize("Capture queue"), s_QueueFramesInput, &m_DemoExport.m_VideoOptions.m_QmVideoQueueFrames, 2, 32, "2-32",
-		Localize("Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier."));
-	static CLineInputNumber s_SegmentSecondsInput;
-	DoPipelineIntRow(Localize("Segment length (s)"), s_SegmentSecondsInput, &m_DemoExport.m_VideoOptions.m_QmVideoSegmentSeconds, 0, 3600, "0-3600",
-		Localize("Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors."));
-	static CLineInputNumber s_SegmentWarmupInput;
-	DoPipelineIntRow(Localize("Segment warmup (ticks)"), s_SegmentWarmupInput, &m_DemoExport.m_VideoOptions.m_QmVideoSegmentWarmup, 0, 500, "0-500",
-		Localize("Ticks played without recording before each segment so effects and chat state match the segment start. 50 ticks equal one second."));
+	// 导出管线参数：缓冲线程、采集队列、分段。
+	static char s_aEncodeTipIds[4];
+	static ui_widget::SNumericFieldState s_ConvertThreadsState;
+	const CUIRect ConvertRow = NumericRow(Localize("Convert threads"), &s_ConvertThreadsState, &m_DemoExport.m_VideoOptions.m_QmVideoConvertThreads, &m_DemoExport.m_VideoOptions.m_QmVideoConvertThreads, 1, 8);
+	GameClient()->m_Tooltips.DoToolTipForRect(&s_aEncodeTipIds[0], &ConvertRow,
+		Localize("Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast."), 320.0f);
+	static ui_widget::SNumericFieldState s_QueueFramesState;
+	const CUIRect QueueRow = NumericRow(Localize("Capture queue"), &s_QueueFramesState, &m_DemoExport.m_VideoOptions.m_QmVideoQueueFrames, &m_DemoExport.m_VideoOptions.m_QmVideoQueueFrames, 2, 32);
+	GameClient()->m_Tooltips.DoToolTipForRect(&s_aEncodeTipIds[1], &QueueRow,
+		Localize("Frames buffered between capture and encoding. Deeper queues absorb slow encoder frames at the cost of memory; lower values apply back-pressure earlier."), 320.0f);
+	static ui_widget::SNumericFieldState s_SegmentSecondsState;
+	const CUIRect SegmentRow = NumericRow(Localize("Segment length (s)"), &s_SegmentSecondsState, &m_DemoExport.m_VideoOptions.m_QmVideoSegmentSeconds, &m_DemoExport.m_VideoOptions.m_QmVideoSegmentSeconds, 0, 3600);
+	GameClient()->m_Tooltips.DoToolTipForRect(&s_aEncodeTipIds[2], &SegmentRow,
+		Localize("Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors."), 320.0f);
+	static ui_widget::SNumericFieldState s_SegmentWarmupState;
+	const CUIRect WarmupRow = NumericRow(Localize("Segment warmup (ticks)"), &s_SegmentWarmupState, &m_DemoExport.m_VideoOptions.m_QmVideoSegmentWarmup, &m_DemoExport.m_VideoOptions.m_QmVideoSegmentWarmup, 0, 500);
+	GameClient()->m_Tooltips.DoToolTipForRect(&s_aEncodeTipIds[3], &WarmupRow,
+		Localize("Ticks played without recording before each segment so effects and chat state match the segment start. 50 ticks equal one second."), 320.0f);
 
 	// ProRes 档位：-1 = 自动（4:4:4 输入用 4444，其余用 HQ）。
 	static const int s_aProresValues[] = {-1, 0, 1, 2, 3, 4, 5};
@@ -631,20 +661,19 @@ void CMenus::RenderDemoEncodeSettings(CUIRect View)
 			break;
 		}
 	}
-	CUIRect ProresControl, ProresHint;
-	TwoColumn(qm_demo_ui::RENDER_ROW_HEIGHT, Localize("ProRes profile"), &ProresControl);
-	ProresControl.VSplitRight(std::min(TierWidth, ProresControl.w * 0.35f), &ProresControl, &ProresHint);
-	ProresHint.VSplitLeft(std::min(ui_token::spacing::XS, ProresHint.w), nullptr, &ProresHint);
+	View.HSplitTop(Metrics.m_LineHeight, &Row, &View);
+	const CUIRect ProresRow = Row;
+	SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+	Ui()->DoLabel(&Label, Localize("ProRes profile"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	static CUi::SDropDownState s_ProresDropDownState;
 	CUi::SDropDownProperties ProresDropDownProps;
 	ProresDropDownProps.m_FontSize = FontSize;
-	const int NewProres = Ui()->DoDropDown(&ProresControl, ProresIndex, apProresLabels, (int)std::size(apProresLabels), s_ProresDropDownState, ProresDropDownProps);
+	const int NewProres = Ui()->DoDropDown(&Control, ProresIndex, apProresLabels, (int)std::size(apProresLabels), s_ProresDropDownState, ProresDropDownProps);
 	if(NewProres != ProresIndex)
 		m_DemoExport.m_VideoOptions.m_QmVideoProresProfile = s_aProresValues[NewProres];
-	GameClient()->m_Tooltips.DoToolTip(&m_DemoExport.m_VideoOptions.m_QmVideoProresProfile, &Row,
+	GameClient()->m_Tooltips.DoToolTip(&m_DemoExport.m_VideoOptions.m_QmVideoProresProfile, &ProresRow,
 		Localize("ProRes profile for 4:4:4 input; other encoders ignore it."));
-	Ui()->DoLabel(&ProresHint, m_DemoExport.m_VideoOptions.m_QmVideoProresProfile < 0 ? Localize("Auto") : apProresLabels[ProresIndex], FontSize, TEXTALIGN_MR, {.m_MaxWidth = ProresHint.w - 2.0f});
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineSpacing, nullptr, &View);
 }
 
 void CMenus::InitDemoRenderInputs()

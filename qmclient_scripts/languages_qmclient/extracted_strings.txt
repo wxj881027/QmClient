@@ -24,7 +24,6 @@
 %.2f MiB
 %c Team %d
 %d / %d maps
-%d enabled clips · %s
 %d entries
 %d files still need a decision.
 %d items selected
@@ -50,7 +49,6 @@
 %i seconds left
 %lld pts
 %s (/%s %s)
-%s (draft)
 %s and %s have swapped
 %s canceled the swap with %s
 %s canceled the swap with you
@@ -117,7 +115,6 @@
 0 disables timed rotation; skins only switch on random start events
 0 pts (not listed)
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
-0-51, empty = default
 100%
 128 player id <-> 64 player id map update rate
 2D Bind Studio keyboard layout preset
@@ -349,9 +346,9 @@ Announce and join team 101 with one press.
 Announcements sequential or random.
 Anti Latency Tools
 Anti latency tools
+Anti-aliasing
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
-Anti-aliasing:
 Anti-spoof specific rate limit (0 = unlimited).
 AntiPing
 AntiPing (latency compensation)
@@ -611,7 +608,6 @@ Bar: a thin vertical line between characters
 Base path for HTTPS map download URLs to clients
 Base prediction margin
 Basic
-Batch export of %d replays
 Batch render (%d)
 Be nice.
 Bearer API key
@@ -1011,7 +1007,7 @@ Color of hook line hitting tee
 Color of hook line not hitting anything
 Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
-Color sampling:
+Color sampling
 Color tee outlines by team for spectating
 Colorize ping on scoreboard
 Colors
@@ -1168,7 +1164,6 @@ Console text color
 Contacting title server
 Container
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
-Container:
 Contents
 Continue anyway?
 Continue export
@@ -1465,7 +1460,6 @@ Demo marker added
 Demo player is currently active.
 Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
-Demofile: %s
 Demos
 Demos directory
 Demos store raw network data, so long sessions produce large files.
@@ -1854,6 +1848,7 @@ Enable gun sound
 Enable highlighted chat sound
 Enable hook countdown
 Enable HUD animations
+Enable HUD notification bar
 Enable HUD rainbow colors
 Enable in-game touch controls
 Enable Jelly Tee
@@ -1935,11 +1930,11 @@ Enable/disable infinite hook.
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
+Enabled
 Enables audio output and selects the playback device.
 Enables/disables active moderator mode for the player
 Encoder
 Encoder used for export. Hardware encoders appear only when available.
-Encoder:
 Encoding format
 End bounce
 End marker of replay slice
@@ -2053,7 +2048,6 @@ Export name contains invalid characters.
 Export output height in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 Export output width in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 Export preset
-Export preset:
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 Export range
 Export replay
@@ -2316,7 +2310,6 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 Full
 Full map listen in same room
 Full quality nameplate count
-Full replay: %s
 Full site set
 Full width
 Full-length clip
@@ -2476,6 +2469,7 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 Hello from ui_widget::Modal
 Hello there
+Help
 Help: %s
 Hey fools, I'm spamming here!
 Hey, how are you %s?
@@ -2869,7 +2863,6 @@ Keyboard size
 Keyframe %d/%d: %s
 Keyframe interval (GOP)
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
-Keyframe interval (GOP):
 Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
@@ -3619,16 +3612,13 @@ Notification animation duration (ms)
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 Notification background
 Notification bar background color
-Notification bar echo inherits chat echo color
 Notification bar overrides echo messages
 Notification bar overrides server system messages (except version info)
 Notification bar shows basic server info
 Notification bar shows important server hints
 Notification bar shows server help
 Notification bar shows unknown server messages
-Notification bar system message text color
 Notification display duration (ms)
-Notification echo overlay text color
 Notification hold time
 Notification text size
 Notify me when I'm the last unfrozen player
@@ -3908,6 +3898,7 @@ Play back a demo
 Play background music
 Play rank ghost replay sounds and hit effects locally
 Play replay
+Play shadow replay sounds and hit effects locally
 Play slide-in rotation animation when switching weapon
 Play the current demo
 Play the selected demo
@@ -3915,6 +3906,7 @@ Play time
 Play/Pause
 Play/pause the current demo
 Playback options
+Playback speed
 Playback volume
 Played for chat highlights and vote alerts when their notification sound is enabled.
 Played for incoming player chat messages when their notification sound is enabled.
@@ -4247,15 +4239,14 @@ QQ Music hook helper path (empty=beside QmClient)
 QQ received a new message
 Quads are used for background decoration
 Quality
-Quality (CQ):
-Quality (CRF):
-Quality (fixed):
-Quality (ICQ):
-Quality (QP):
+Quality (CQ)
+Quality (CRF)
+Quality (fixed)
+Quality (ICQ)
+Quality (QP)
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 Quality is fixed by the selected format.
 Quality tier
-Quality:
 Query current map info
 Query isolated serverlist consumer state
 Query map info for %s
@@ -4601,6 +4592,7 @@ Review and edit custom key bindings
 Review and reset changed configuration values
 Review existing files
 Reviews configuration values that differ from their defaults and resets them.
+Rewind / Fast forward
 Rewind practice world
 Rifle
 Rifle Laser Inner Color
@@ -5561,6 +5553,7 @@ Start skin queue from a random position when entering a map
 Statboard
 State - Toggle
 State - Toggle restore
+Static UI borders: 0=borderless (default), 1=show borders
 Statistics
 Stats
 Stats notes

@@ -76,9 +76,6 @@
 %d / %d maps
 == %d / %d개 맵
 
-%d enabled clips · %s
-== 활성 클립 %d개 · %s
-
 %d entries
 == %d개 항목
 
@@ -153,9 +150,6 @@
 
 %s (/%s %s)
 == %s (/%s %s)
-
-%s (draft)
-== %s (임시 저장)
 
 %s and %s have swapped
 == %s와 %s가 교환했습니다
@@ -351,9 +345,6 @@
 
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0~51이며 작을수록 선명하고 파일이 커집니다. 비워 두면 설정 페이지의 비디오 인코딩 CRF를 사용합니다.
-
-0-51, empty = default
-== 0-51, 비우면 기본값
 
 100%
 == 100%
@@ -1034,14 +1025,14 @@ Anti Latency Tools
 Anti latency tools
 == 지연 방지 도구
 
+Anti-aliasing
+== Anti-aliasing
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == 내보낸 영상에만 적용되는 안티앨리어싱이며 그래픽 설정과 독립적입니다. 명시적 단계를 선택하면 매 프레임을 멀티샘플 오프스크린 대상에 렌더링하므로, 게임 자체는 성능을 위해 낮은 설정을 유지할 수 있습니다. 슈퍼샘플링(출력이 창보다 작은 경우)만으로도 계단 현상이 줄어들므로 둘 중 하나만 사용하세요.
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == 영상 내보내기 안티에일리어싱: -1 = gfx_fsaa_samples 따름, 0 = 끔, 2/4/8 = 멀티샘플 오프스크린 렌더링
-
-Anti-aliasing:
-== 안티앨리어싱:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == 안티스푸프 특정 속도 제한 (0 = 무제한).
@@ -1214,6 +1205,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 화살표 에셋
 
+Ascending
+== Ascending
+
 Ask for each file
 == 파일마다 확인
 
@@ -1291,6 +1285,9 @@ Authenticate to rcon with a username
 
 Authentication
 == 인증 방식
+
+Author
+== Author
 
 Authorized player forced vote '%s'
 == 권한 있는 플레이어가 강제로 투표 '%s'를 설정했습니다
@@ -1798,9 +1795,6 @@ Base prediction margin
 
 Basic
 == 기본
-
-Batch export of %d replays
-== 리플레이 %d개 일괄 내보내기
 
 Batch render (%d)
 == 일괄 렌더링 (%d개)
@@ -2792,6 +2786,9 @@ Click a slice to set color
 Click again to find the next location.
 == 다음 위치를 찾으려면 다시 클릭하세요.
 
+Click outside or press Esc to close
+== Click outside or press Esc to close
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 플레이어 또는 Dummy 미리보기를 클릭하고 스킨 항목에 이름을 입력한 뒤 사용자 지정 색상을 켜서 몸과 발 색을 고릅니다.
 
@@ -2951,8 +2948,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == 저장된 색상 견본 (형식: 이름|#16진수, 항목은 세미콜론으로 구분)
 
-Color sampling:
-== 색상 샘플링:
+Color sampling
+== Color sampling
 
 Color tee outlines by team for spectating
 == 관전 구분을 위해 팀별로 티 외곽선 색상 지정
@@ -3412,9 +3409,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == 컨테이너 형식: MP4는 호환성이 가장 좋고, MOV는 편집에, MKV는 무손실 보관에 적합합니다.
-
-Container:
-== 컨테이너:
 
 Contents
 == 목차
@@ -4283,9 +4277,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == 각 세그먼트 전에 녹화 없이 재생하는 데모 틱 수. 이펙트와 채팅 상태를 복원합니다 (50틱 = 1초)
 
-Demofile: %s
-== 데모 파일: %s
-
 Demos
 == 데모
 
@@ -4315,6 +4306,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == 심층 빙결 해제 타일 오버레이 알파 (0-100)
+
+Descending
+== Descending
 
 Deselect
 == 선택 해제
@@ -5429,6 +5423,9 @@ Enable hook countdown
 Enable HUD animations
 == HUD 애니메이션 활성화
 
+Enable HUD notification bar
+== Enable HUD notification bar
+
 Enable HUD rainbow colors
 == HUD 무지개 색상 활성화
 
@@ -5672,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 테스트 명령 (일명 치트) 활성화/비활성화 (초기 설정에서만 적용)
 
+Enabled
+== 활성화됨
+
 Enables audio output and selects the playback device.
 == 오디오 출력을 활성화하고 재생 장치를 선택합니다.
 
@@ -5683,9 +5683,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == 내보내기에 사용할 인코더입니다. 하드웨어 인코더는 사용 가능할 때만 표시됩니다.
-
-Encoder:
-== 인코더:
 
 Encoding format
 == 인코딩 형식
@@ -6016,9 +6013,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 
 Export preset
 == 내보내기 프리셋
-
-Export preset:
-== 내보내기 프리셋:
 
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == 내보내기 프리셋: 0=사용자 지정, 1=일상(libx264/mp4), 2=효율적 공유(hevc/mp4), 3=편집(all-intra H.264/mp4), 4=교환(ProRes/mov), 5=최고 품질(all-intra H.264 4:4:4/mp4), 6=최속(하드웨어 h264/mp4)
@@ -6782,9 +6776,6 @@ Full map listen in same room
 Full quality nameplate count
 == 전체 품질을 유지할 네임플레이트 수
 
-Full replay: %s
-== 전체 리플레이: %s
-
 Full width
 == 전체 너비
 
@@ -7258,6 +7249,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == 안녕!
+
+Help
+== Help
 
 Help: %s
 == 도움말: %s
@@ -8401,9 +8395,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == 데모 내보내기 키프레임 간격(GOP, 프레임) (0 = 인코더 기본값, 1 = 올인트라, 60 = 권장)
-
-Keyframe interval (GOP):
-== 키프레임 간격 (GOP):
 
 Keypad
 == 한손 키패드
@@ -10574,9 +10565,6 @@ Notification background
 Notification bar background color
 == 알림바 배경 색상
 
-Notification bar echo inherits chat echo color
-== 알림바 echo가 채팅 echo 색상 상속
-
 Notification bar overrides echo messages
 == 알림바가 echo 메시지 가로채기
 
@@ -10595,14 +10583,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == 알림바에 알 수 없는 서버 메시지 표시
 
-Notification bar system message text color
-== 알림바 시스템 메시지 텍스트 색상
-
 Notification display duration (ms)
 == 알림바 표시 시간 (밀리초)
-
-Notification echo overlay text color
-== 알림바 echo 텍스트 색상 오버라이드
 
 Notification hold time
 == 알림 표시 시간
@@ -11420,6 +11402,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == 리플레이 재생
 
+Play shadow replay sounds and hit effects locally
+== Play shadow replay sounds and hit effects locally
+
 Play slide-in rotation animation when switching weapon
 == 무기 전환 시 슬라이드인 회전 애니메이션 재생
 
@@ -11440,6 +11425,9 @@ Play/pause the current demo
 
 Playback options
 == 재생 옵션
+
+Playback speed
+== 배속
 
 Playback volume
 == 재생 볼륨
@@ -12431,20 +12419,20 @@ Quads are used for background decoration
 Quality
 == 품질
 
-Quality (CQ):
-== 품질 (CQ):
+Quality (CQ)
+== Quality (CQ)
 
-Quality (CRF):
-== 품질 (CRF):
+Quality (CRF)
+== Quality (CRF)
 
-Quality (fixed):
-== 품질 (형식 고정):
+Quality (fixed)
+== Quality (fixed)
 
-Quality (ICQ):
-== 품질 (ICQ):
+Quality (ICQ)
+== Quality (ICQ)
 
-Quality (QP):
-== 품질 (QP):
+Quality (QP)
+== Quality (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == 품질 범위는 0-51이며 낮을수록 선명하고 파일이 커집니다. 비워 두면 아래 동영상 인코딩 CRF를 사용합니다.
@@ -12454,9 +12442,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == 네트워크 품질 따르기
-
-Quality:
-== 품질:
 
 Query current map info
 == 현재 맵 정보 조회
@@ -13471,6 +13456,9 @@ Review existing files
 
 Reviews configuration values that differ from their defaults and resets them.
 == 기본값과 다른 설정 값을 검토하고 초기화합니다.
+
+Rewind / Fast forward
+== 되감기 / 빨리 감기
 
 Rewind practice world
 == 연습 세계 되돌리기
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == 갈고리 가능한 블록
 
+Sort
+== Sort
+
 Sort by command
 == 명령 기준 정렬
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 통계판
+
+Static UI borders: 0=borderless (default), 1=show borders
+== Static UI borders: 0=borderless (default), 1=show borders
 
 Statistics
 == 통계 데이터

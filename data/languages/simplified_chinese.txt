@@ -76,9 +76,6 @@
 %d / %d maps
 == %d / %d 张地图
 
-%d enabled clips · %s
-== 已启用 %d 段 · %s
-
 %d entries
 == %d 项
 
@@ -153,9 +150,6 @@
 
 %s (/%s %s)
 == %s（/%s %s）
-
-%s (draft)
-== %s（草稿）
 
 %s and %s have swapped
 == %s 与 %s 已完成交换
@@ -354,9 +348,6 @@
 
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0 到 51，数字越小越清晰、文件越大。留空则沿用设置页里的视频编码 CRF。
-
-0-51, empty = default
-== 0-51，留空 = 默认
 
 100%
 == 100%
@@ -1055,14 +1046,14 @@ Anti Latency Tools
 Anti latency tools
 == 延迟补偿工具
 
+Anti-aliasing
+== Anti-aliasing
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == 只影响导出成片的抗锯齿，与全局图形设置相互独立。选显式档位时每一帧会画进多采样离屏目标，游戏本体可以保持低档位省性能。超采样（输出小于窗口）本身已经能减轻锯齿，两者二选一即可。
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == 视频导出抗锯齿：-1 = 跟随 gfx_fsaa_samples，0 = 关闭，2/4/8 = 多重采样离屏渲染
-
-Anti-aliasing:
-== 抗锯齿：
 
 Anti-spoof specific rate limit (0 = unlimited).
 == 反欺骗特定速率限制（0 表示无限制）
@@ -1241,6 +1232,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 箭头资源
 
+Ascending
+== Ascending
+
 Ask for each file
 == 逐一询问
 
@@ -1318,6 +1312,9 @@ Authenticate to rcon with a username
 
 Authentication
 == 认证方式
+
+Author
+== Author
 
 Authorized player forced vote '%s'
 == 授权玩家强制将当前投票设为 '%s'
@@ -1834,9 +1831,6 @@ Base prediction margin
 
 Basic
 == 基本
-
-Batch export of %d replays
-== 批量导出 %d 个回放
 
 Batch render (%d)
 == 批量渲染（%d）
@@ -2867,6 +2861,9 @@ Click a slice to set color
 Click again to find the next location.
 == 再次点击可查找下一个位置
 
+Click outside or press Esc to close
+== Click outside or press Esc to close
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 「玩家」「分身」两个预览分别编辑各自的一套数据：皮肤、身体色、脚色、默认眼睛、名称和国家。「自定义颜色」打开后才使用身体与脚色；默认眼睛只在新加入服务器时应用。当前选中的预览决定改哪一套。
 
@@ -3032,8 +3029,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == 取色器已保存色样（格式：名称|#十六进制颜色，各条目以分号分隔）
 
-Color sampling:
-== 色彩采样：
+Color sampling
+== Color sampling
 
 Color tee outlines by team for spectating
 == 按队伍为 Tee 描边着色，便于旁观区分
@@ -3502,9 +3499,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == 封装格式：MP4 兼容性最好，MOV 适合剪辑，MKV 适合无损归档。
-
-Container:
-== 封装格式：
 
 Contents
 == 目录
@@ -4394,9 +4388,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == 每段开始前不录制预放的 demo tick 数，用于恢复特效与聊天状态（50 tick = 1 秒）
 
-Demofile: %s
-== 回放文件：%s
-
 Demos
 == 回放
 
@@ -4426,6 +4417,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == 深度解冻图块覆盖层的实体不透明度（0-100）
+
+Descending
+== Descending
 
 Deselect
 == 取消选择
@@ -5558,6 +5552,9 @@ Enable hook countdown
 Enable HUD animations
 == 启用 HUD 动画
 
+Enable HUD notification bar
+== Enable HUD notification bar
+
 Enable HUD rainbow colors
 == 启用 HUD 彩虹色
 
@@ -5801,6 +5798,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 打开/关闭测试命令（又名作弊）（设置仅在初始配置中有效）
 
+Enabled
+== 启用
+
 Enables audio output and selects the playback device.
 == 启用音频输出并选择播放设备。
 
@@ -5812,9 +5812,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == 导出使用的编码器；硬件编码器仅在可用时显示。
-
-Encoder:
-== 编码器：
 
 Encoding format
 == 编码格式
@@ -6154,9 +6151,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 
 Export preset
 == 导出预设
-
-Export preset:
-== 导出预设：
 
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == 导出预设：0=自定义，1=日常（libx264/mp4），2=高效分享（hevc/mp4），3=剪辑（all-intra H.264/mp4），4=交换（ProRes/mov），5=最佳质量（all-intra H.264 4:4:4/mp4），6=最快（硬件 h264/mp4）
@@ -6944,9 +6938,6 @@ Full map listen in same room
 Full quality nameplate count
 == 保持完整质量的名牌数量上限
 
-Full replay: %s
-== 完整回放 %s
-
 Full site set
 == 站点完整设置
 
@@ -7423,6 +7414,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == 你好呀
+
+Help
+== Help
 
 Help: %s
 == 帮助：%s
@@ -8602,9 +8596,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == demo 导出关键帧间隔（GOP，帧）（0 = 编码器默认，1 = 全帧内，60 = 推荐）
-
-Keyframe interval (GOP):
-== 关键帧间隔 (GOP):
 
 Keypad
 == 单手键盘
@@ -10853,9 +10844,6 @@ Notification background
 Notification bar background color
 == 通知栏背景颜色
 
-Notification bar echo inherits chat echo color
-== 通知栏 echo 继承聊天 echo 颜色
-
 Notification bar overrides echo messages
 == 通知栏接管 echo 消息
 
@@ -10874,14 +10862,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == 通知栏显示未知服务器消息
 
-Notification bar system message text color
-== 通知栏系统提示文字颜色
-
 Notification display duration (ms)
 == 通知栏停留时间（毫秒）
-
-Notification echo overlay text color
-== 通知栏 echo 覆盖文字颜色
 
 Notification hold time
 == 每条显示多久
@@ -11720,6 +11702,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == 播放回放
 
+Play shadow replay sounds and hit effects locally
+== Play shadow replay sounds and hit effects locally
+
 Play slide-in rotation animation when switching weapon
 == 切换武器时播放滑入旋转动画
 
@@ -11740,6 +11725,9 @@ Play/pause the current demo
 
 Playback options
 == 播放选项
+
+Playback speed
+== 倍速
 
 Playback volume
 == 播放音量
@@ -12737,20 +12725,20 @@ Quads are used for background decoration
 Quality
 == 质量
 
-Quality (CQ):
-== 画质 (CQ):
+Quality (CQ)
+== Quality (CQ)
 
-Quality (CRF):
-== 画质 (CRF):
+Quality (CRF)
+== Quality (CRF)
 
-Quality (fixed):
-== 画质（格式固定）:
+Quality (fixed)
+== Quality (fixed)
 
-Quality (ICQ):
-== 画质 (ICQ):
+Quality (ICQ)
+== Quality (ICQ)
 
-Quality (QP):
-== 画质 (QP):
+Quality (QP)
+== Quality (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == 画质范围 0-51，数值越低越清晰、文件越大；留空使用下方视频编码的 CRF。
@@ -12760,9 +12748,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == 跟随网络质量
-
-Quality:
-== 画质：
 
 Query current map info
 == 查询当前地图信息
@@ -13798,6 +13783,9 @@ Review existing files
 
 Reviews configuration values that differ from their defaults and resets them.
 == 检查与默认值不同的配置项，并把它们重置。
+
+Rewind / Fast forward
+== 快退/快进
 
 Rewind practice world
 == 回溯练习世界
@@ -16358,6 +16346,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == 可钩物体
 
+Sort
+== Sort
+
 Sort by command
 == 按命令排序
 
@@ -16675,6 +16666,9 @@ State - Toggle
 
 State - Toggle restore
 == 状态 · 切换复原
+
+Static UI borders: 0=borderless (default), 1=show borders
+== Static UI borders: 0=borderless (default), 1=show borders
 
 Statistics
 == 统计数据
@@ -22486,6 +22480,10 @@ GRENADE: Gives you grenade weapon with 10 charges. Not really useful in FNG.
 [Editor]
 Group
 == 组
+
+[Editor]
+Group %d
+== 图层组 %d
 
 [Editor]
 HD

@@ -72,7 +72,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 #### 回放工作台与导出中心（Replay workbench and export center）
 
 - 定义：时间标尺、标记轨、片段轨和镜头轨共享源回放的 tick 坐标。底部工作台的侧栏展示导出顺序，窄屏可切换到独立清单。播放器与回放浏览器共用导出中心。
-- 唯一实现：\`QmUi/QmDemoWorkbench.cpp\`、\`QmUi/QmDemoExport.cpp\`、\`qm_demo_clips::CTimeline\` 和 \`qm_demo_clips::DockLayout\`。控件使用 \`DoButton_Menu\`、\`DoSegmentedChoice\`、\`ui_widget::InputField\` 与 \`CScrollRegion\`。布局与轨道角色取 \`ui_token::panel\`、\`ui_token::replay\`，选中态跟随主题强调色。
+- 唯一实现：\`QmUi/QmDemoWorkbench.cpp\`、\`QmUi/QmDemoExport.cpp\`、\`qm_demo_clips::CTimeline\` 和 \`qm_demo_clips::DockLayout\`。控件使用 \`DoButton_Menu\`、\`DoSegmentedChoice\`、\`ui_widget::InputField\` 与 \`CScrollRegion\`。播放控制卡与导出弹窗共用 \`ResolveConfiguredSecondaryPanelTheme\` 的浮层表面/描边（不另铺投影），按钮/槽位取 \`ResolveConfiguredControlSurface\` 与 \`ui_token::color\`，单行控件高度/间距/内边距取 \`ui_token::settings\`，选中态跟随主题强调色；\`ui_token::replay\` 只保留时间线、轨道与导出弹窗尺寸等回放专用度量。
 - 禁止的反面写法：每条轨道单独计算 tick 与屏幕坐标，导出弹窗维护第二套片段列表，或在视频抓帧时渲染导出进度。
 
 ### 2.1a 组件角色色（component role colors）

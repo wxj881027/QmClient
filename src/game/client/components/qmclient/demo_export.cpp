@@ -181,7 +181,6 @@ void CMenus::CloseDemoExport(bool RestorePlayback)
 	Export.m_vSources.clear();
 	Export.m_Plan = {};
 	Export.m_Queue = {};
-	Export.m_Details = false;
 	Export.m_Advanced = false;
 	Export.m_Display = false;
 	Export.m_ConfirmOverwrite = false;

@@ -48241,3 +48241,35 @@ brazilian_portuguese = "No treino rápido local ou em uma equipe de treino só c
 portuguese = "No treino rápido local ou numa equipa de treino só contigo e com o teu dummy, cada tee executa /r uma vez se ambos ficarem congelados em simultâneo durante mais de 100 ticks."
 turkish = "Yerel hızlı antrenmanda veya yalnızca senin ve kuklanın olduğu antrenman takımında iki tee de 100 tikten uzun süre birlikte donmuş kalırsa her biri bir kez /r kullanır."
 polish = "W lokalnym szybkim treningu lub w drużynie treningowej tylko z twoim dummy oba tee wykonają po jednym /r, jeśli pozostaną razem zamrożone przez ponad 100 ticków."
+
+[[message]]
+key = "Playback speed"
+[message.translations]
+simplified_chinese = "倍速"
+traditional_chinese = "倍速"
+japanese = "倍速"
+korean = "배속"
+russian = "Скорость воспроизведения"
+german = "Wiedergabegeschwindigkeit"
+spanish = "Velocidad de reproducción"
+french = "Vitesse de lecture"
+brazilian_portuguese = "Velocidade de reprodução"
+portuguese = "Velocidade de reprodução"
+turkish = "Oynatma hızı"
+polish = "Prędkość odtwarzania"
+
+[[message]]
+key = "Rewind / Fast forward"
+[message.translations]
+simplified_chinese = "快退 / 快进"
+traditional_chinese = "倒轉 / 快轉"
+japanese = "巻き戻し / 早送り"
+korean = "되감기 / 빨리 감기"
+russian = "Назад / Вперёд"
+german = "Zurückspulen / Vorspulen"
+spanish = "Rebobinar / Avanzar"
+french = "Retour arrière / Avance rapide"
+brazilian_portuguese = "Retroceder / Avançar"
+portuguese = "Retroceder / Avançar"
+turkish = "Geri sar / İleri sar"
+polish = "Przewiń wstecz / do przodu"

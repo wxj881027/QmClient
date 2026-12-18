@@ -2368,13 +2368,13 @@ protected:
 	// 查看模式控制卡最近一帧的实际矩形（含拖动偏移），供“点外部关闭”判定。
 	CUIRect m_OnlineReplayPanelRect = {};
 	void HandleDemoSeeking(float PositionToSeek, float TimeToSeek, int TickToSeek = -1, bool PreserveClipPreview = false);
-	void RenderDemoCard(const CUIRect &Rect);
+	void RenderDemoCard(const CUIRect &Rect, bool Popup = false);
 	void RenderDemoPlayer(CUIRect MainView);
 	void SyncDemoClips();
 	void SaveDemoClips();
 	void ResetDemoWorkbench();
 	void SetDemoWorkbenchExpanded(bool Expanded);
-	void RenderDemoWorkbench(CUIRect Screen);
+	void RenderDemoWorkbench(CUIRect Screen, float ExpandProgress = 1.0f);
 	void RenderDemoTimeline(CUIRect View);
 	void RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, const CUIRect &ClipRow);
 	void RenderDemoClipList(CUIRect View);

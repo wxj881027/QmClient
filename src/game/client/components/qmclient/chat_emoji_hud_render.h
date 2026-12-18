@@ -10,6 +10,7 @@
 
 #include <game/client/QmUi/QmChatCompletionAppearance.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiKeyHints.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
@@ -212,9 +213,19 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	const float Pixel = Screen.Height() / std::max(1, Ui.Graphics()->ScreenHeight());
 	const CUiScopedGaussianBlurSuppression BlurSuppression(&Ui);
 	DrawRoundedSurface(&Ui, Panel, Theme.m_PanelBg.WithMultipliedAlpha(Alpha), Theme.m_PanelBorder.WithMultipliedAlpha(Alpha), Height * 0.5f, Pixel);
-	DrawRoundedSurface(&Ui, Key, Theme.m_SelectedBg.WithMultipliedAlpha(Alpha), Theme.m_TextMuted.WithMultipliedAlpha(Alpha), Gap, Pixel);
-	if(CycleWidth > 0.0f)
-		DrawRoundedSurface(&Ui, Cycle, Theme.m_PanelBg.WithMultipliedAlpha(Alpha), Theme.m_PanelBorder.WithMultipliedAlpha(Alpha), Gap, Pixel);
+	// 补全提示里的 Tab / Shift+Tab 也使用公共键帽组件，只覆盖主题色与圆角。
+	IUiContext KeyCtx;
+	KeyCtx.m_pUi = &Ui;
+	KeyCtx.m_pTextRender = &Text;
+	ui_widget::SKeyCapStyle KeyStyle;
+	KeyStyle.m_UseConfiguredSurface = false;
+	KeyStyle.m_Fill = Theme.m_SelectedBg.WithMultipliedAlpha(Alpha);
+	KeyStyle.m_Border = Theme.m_TextMuted.WithMultipliedAlpha(Alpha);
+	KeyStyle.m_Text = Theme.m_Text.WithMultipliedAlpha(Alpha);
+	KeyStyle.m_Radius = Gap;
+	ui_widget::SKeyCapStyle CycleStyle = KeyStyle;
+	CycleStyle.m_Fill = Theme.m_PanelBg.WithMultipliedAlpha(Alpha);
+	CycleStyle.m_Border = Theme.m_PanelBorder.WithMultipliedAlpha(Alpha);
 
 	SLabelProperties Props;
 	Props.m_EnableWidthCheck = false;
@@ -227,10 +238,9 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 		Ui.DoLabel(&Label, aLabel, WordSize, TEXTALIGN_MC, Props);
 		Text.TextColor(Theme.m_TextSelected.WithMultipliedAlpha(Alpha));
 		Ui.DoLabel(&Emoji, pEntry->m_pEmoji, FontSize, TEXTALIGN_MC, Props);
-		Text.TextColor(Theme.m_Text.WithMultipliedAlpha(Alpha));
-		Ui.DoLabel(&Key, pKey, KeySize, TEXTALIGN_MC, Props);
+		ui_widget::DrawKeyCap(KeyCtx, Key, pKey, KeySize, EQmIcon::COUNT, nullptr, &KeyStyle);
 		if(CycleWidth > 0.0f)
-			Ui.DoLabel(&Cycle, aCycle, KeySize, TEXTALIGN_MC, Props);
+			ui_widget::DrawKeyCap(KeyCtx, Cycle, aCycle, KeySize, EQmIcon::COUNT, nullptr, &CycleStyle);
 	}
 	catch(const std::bad_alloc &)
 	{

@@ -76,9 +76,6 @@
 %d / %d maps
 == %d / %d 張地圖
 
-%d enabled clips · %s
-== 已啟用 %d 段 · %s
-
 %d entries
 == %d 項
 
@@ -153,9 +150,6 @@
 
 %s (/%s %s)
 == %s（/%s %s）
-
-%s (draft)
-== %s（草稿）
 
 %s and %s have swapped
 == %s 與 %s 已完成交換
@@ -351,9 +345,6 @@
 
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0 到 51，數字越小越清晰、檔案越大。留空則沿用設定頁裡的影片編碼 CRF。
-
-0-51, empty = default
-== 0-51，留空 = 預設
 
 100%
 == 100%
@@ -1034,14 +1025,14 @@ Anti Latency Tools
 Anti latency tools
 == 反延遲工具
 
+Anti-aliasing
+== Anti-aliasing
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == 只影響匯出成片的抗鋸齒，與全域圖形設定相互獨立。選明確檔位時每一幀會繪製進多取樣離屏目標，遊戲本體可以保持低檔位省效能。超取樣（輸出小於視窗）本身已經能減輕鋸齒，兩者二選一即可。
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == 影片匯出抗鋸齒：-1 = 跟隨 gfx_fsaa_samples，0 = 關閉，2/4/8 = 多重取樣離屏渲染
-
-Anti-aliasing:
-== 抗鋸齒:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == 反欺騙特定速率限制（0 表示無限制）
@@ -1214,6 +1205,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 箭頭資源
 
+Ascending
+== Ascending
+
 Ask for each file
 == 逐一詢問
 
@@ -1291,6 +1285,9 @@ Authenticate to rcon with a username
 
 Authentication
 == 驗證方式
+
+Author
+== Author
 
 Authorized player forced vote '%s'
 == 授權玩家強制將投票設為 '%s'
@@ -1798,9 +1795,6 @@ Base prediction margin
 
 Basic
 == 基本
-
-Batch export of %d replays
-== 批次匯出 %d 個重播
 
 Batch render (%d)
 == 批次算繪（%d）
@@ -2792,6 +2786,9 @@ Click a slice to set color
 Click again to find the next location.
 == 再次點擊可尋找下一個位置
 
+Click outside or press Esc to close
+== Click outside or press Esc to close
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 「玩家」「分身」兩個預覽分別編輯各自的一套資料：皮膚、身體色、腳色、預設眼睛、名稱和國家。「自定義顏色」開啟後才使用身體與腳色；預設眼睛只在新加入伺服器時應用。當前選中的預覽決定改哪一套。
 
@@ -2951,8 +2948,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == 取色器已儲存色樣（格式：名稱|#十六進位顏色，各項目以分號分隔）
 
-Color sampling:
-== 色彩取樣:
+Color sampling
+== Color sampling
 
 Color tee outlines by team for spectating
 == 按隊伍為 Tee 描邊著色，便於旁觀區分
@@ -3412,9 +3409,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == 封裝格式：MP4 相容性最好，MOV 適合剪輯，MKV 適合無損封存。
-
-Container:
-== 封裝格式:
 
 Contents
 == 目錄
@@ -4283,9 +4277,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == 每段開始前不錄製預放的 demo tick 數，用於恢復特效與聊天狀態（50 tick = 1 秒）
 
-Demofile: %s
-== 回放文件：%s
-
 Demos
 == 回放
 
@@ -4315,6 +4306,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == 深度解凍圖塊疊加 Alpha (0-100)
+
+Descending
+== Descending
 
 Deselect
 == 取消選擇
@@ -5429,6 +5423,9 @@ Enable hook countdown
 Enable HUD animations
 == 啟用 HUD 動畫
 
+Enable HUD notification bar
+== Enable HUD notification bar
+
 Enable HUD rainbow colors
 == 啟用 HUD 彩虹色
 
@@ -5672,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 打開/關閉測試命令（又名作弊）（設置僅在初始配置中有效）
 
+Enabled
+== 啟用
+
 Enables audio output and selects the playback device.
 == 啟用音訊輸出並選擇播放裝置。
 
@@ -5683,9 +5683,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == 匯出使用的編碼器；硬體編碼器僅在可用時顯示。
-
-Encoder:
-== 編碼器:
 
 Encoding format
 == 編碼格式
@@ -6016,9 +6013,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 
 Export preset
 == 匯出預設
-
-Export preset:
-== 匯出預設:
 
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == 匯出預設：0=自訂，1=日常(libx264/mp4)，2=高效分享(hevc/mp4)，3=剪輯(all-intra H.264/mp4)，4=交換(ProRes/mov)，5=最佳品質(all-intra H.264 4:4:4/mp4)，6=最快(硬體 h264/mp4)
@@ -6782,9 +6776,6 @@ Full map listen in same room
 Full quality nameplate count
 == 保持完整質量的名牌數量上限
 
-Full replay: %s
-== 完整重播 %s
-
 Full width
 == 全寬
 
@@ -7258,6 +7249,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == 你好呀
+
+Help
+== Help
 
 Help: %s
 == 幫助：%s
@@ -8401,9 +8395,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == demo 匯出關鍵影格間隔（GOP，影格）（0 = 編碼器預設，1 = 全影格內，60 = 建議）
-
-Keyframe interval (GOP):
-== 關鍵影格間隔 (GOP):
 
 Keypad
 == 單手鍵盤
@@ -10574,9 +10565,6 @@ Notification background
 Notification bar background color
 == 通知欄背景顏色
 
-Notification bar echo inherits chat echo color
-== 通知欄 echo 繼承聊天 echo 顏色
-
 Notification bar overrides echo messages
 == 通知欄接管 echo 消息
 
@@ -10595,14 +10583,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == 通知欄顯示未知伺服器消息
 
-Notification bar system message text color
-== 通知欄系統提示文字顏色
-
 Notification display duration (ms)
 == 通知欄停留時間（毫秒）
-
-Notification echo overlay text color
-== 通知欄 echo 覆蓋文字顏色
 
 Notification hold time
 == 每條顯示多久
@@ -11420,6 +11402,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == 播放回放
 
+Play shadow replay sounds and hit effects locally
+== Play shadow replay sounds and hit effects locally
+
 Play slide-in rotation animation when switching weapon
 == 切換武器時播放滑入旋轉動畫
 
@@ -11440,6 +11425,9 @@ Play/pause the current demo
 
 Playback options
 == 播放選項
+
+Playback speed
+== 倍速
 
 Playback volume
 == 播放音量
@@ -12431,20 +12419,20 @@ Quads are used for background decoration
 Quality
 == 品質
 
-Quality (CQ):
-== 畫質 (CQ):
+Quality (CQ)
+== Quality (CQ)
 
-Quality (CRF):
-== 畫質 (CRF):
+Quality (CRF)
+== Quality (CRF)
 
-Quality (fixed):
-== 畫質（格式固定）:
+Quality (fixed)
+== Quality (fixed)
 
-Quality (ICQ):
-== 畫質 (ICQ):
+Quality (ICQ)
+== Quality (ICQ)
 
-Quality (QP):
-== 畫質 (QP):
+Quality (QP)
+== Quality (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == 畫質範圍 0-51，數值越低越清晰、檔案越大；留空使用下方影片編碼的 CRF。
@@ -12454,9 +12442,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == 跟隨網路品質
-
-Quality:
-== 畫質:
 
 Query current map info
 == 查詢當前地圖信息
@@ -13471,6 +13456,9 @@ Review existing files
 
 Reviews configuration values that differ from their defaults and resets them.
 == 檢查與預設值不同的設定項，並可將其重設。
+
+Rewind / Fast forward
+== 倒轉 / 快轉
 
 Rewind practice world
 == 回溯練習世界
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == 可鉤物體
 
+Sort
+== Sort
+
 Sort by command
 == 按命令排序
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 統計板
+
+Static UI borders: 0=borderless (default), 1=show borders
+== Static UI borders: 0=borderless (default), 1=show borders
 
 Statistics
 == 統計數據

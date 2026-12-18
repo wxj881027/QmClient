@@ -76,9 +76,6 @@
 %d / %d maps
 == %d / %d harita
 
-%d enabled clips · %s
-== %d etkin klip · %s
-
 %d entries
 == %d kayıt
 
@@ -153,9 +150,6 @@
 
 %s (/%s %s)
 == %s (/%s %s)
-
-%s (draft)
-== %s (taslak)
 
 %s and %s have swapped
 == %s ve %s yer değiştirdi
@@ -351,9 +345,6 @@
 
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0-51 arası; düşük değer daha net ve daha büyük dosya demektir. Boş bırakırsan ayarlardaki video kodlama CRF değeri kullanılır.
-
-0-51, empty = default
-== 0-51, boş = varsayılan
 
 100%
 == 100%
@@ -1034,14 +1025,14 @@ Anti Latency Tools
 Anti latency tools
 == Gecikme önleyici araçlar
 
+Anti-aliasing
+== Anti-aliasing
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == Yalnızca dışa aktarılan video için kenar yumuşatma; grafik ayarından bağımsızdır. Açık bir düzey seçildiğinde her kare çok örneklemeli ekran dışı hedefe çizilir, böylece oyun performans için daha düşük ayarda kalabilir. Süper örnekleme (çıktının pencereden küçük olması) zaten testere dişlerini azaltır; ikisinden birini tercih edin.
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == Video dışa aktarma için kenar yumuşatma: -1 = gfx_fsaa_samples izle, 0 = kapalı, 2/4/8 = çok örneklemeli ekran dışı işleme
-
-Anti-aliasing:
-== Kenar yumuşatma:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == Sahteciliği önleme özel hız sınırı (0 = sınırsız).
@@ -1214,6 +1205,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == Ok varlıkları
 
+Ascending
+== Ascending
+
 Ask for each file
 == Her dosya için sor
 
@@ -1291,6 +1285,9 @@ Authenticate to rcon with a username
 
 Authentication
 == Kimlik doğrulama
+
+Author
+== Author
 
 Authorized player forced vote '%s'
 == Yetkili oyuncu '%s' oylamasını zorla başlattı
@@ -1798,9 +1795,6 @@ Base prediction margin
 
 Basic
 == Temel
-
-Batch export of %d replays
-== %d tekrar toplu dışa aktarılacak
 
 Batch render (%d)
 == Toplu işleme (%d)
@@ -2792,6 +2786,9 @@ Click a slice to set color
 Click again to find the next location.
 == Sonraki konumu bulmak için tekrar tıklayın.
 
+Click outside or press Esc to close
+== Click outside or press Esc to close
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Oyuncu veya Dummy önizlemesine tıkla, skin alanına bir ad yaz, sonra Özel renkler seçeneğini açıp gövde ve ayak renklerini seç.
 
@@ -2951,8 +2948,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == Kaydedilen renk örnekleri (biçim: ad|#hex, girdiler noktalı virgülle ayrılır)
 
-Color sampling:
-== Renk örnekleme:
+Color sampling
+== Color sampling
 
 Color tee outlines by team for spectating
 == İzleyiciler için tee konturlarını takıma göre renklendir
@@ -3412,9 +3409,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == Kapsayıcı biçimi: MP4 en uyumlusudur, MOV düzenlemeye, MKV kayıpsız arşive uygundur.
-
-Container:
-== Kapsayıcı:
 
 Contents
 == İçindekiler
@@ -4283,9 +4277,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == Her segmentden önce efektleri ve sohbet durumunu geri yüklemek için kayıt yapılmadan oynanan demo tick sayısı (50 tick = 1 saniye)
 
-Demofile: %s
-== Demo dosyası: %s
-
 Demos
 == Demolar
 
@@ -4315,6 +4306,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == Derin çözülme karo kaplama alfa (0-100).
+
+Descending
+== Descending
 
 Deselect
 == Seçimi kaldır
@@ -5429,6 +5423,9 @@ Enable hook countdown
 Enable HUD animations
 == HUD animasyonlarını etkinleştir
 
+Enable HUD notification bar
+== Enable HUD notification bar
+
 Enable HUD rainbow colors
 == HUD gökkuşağı renklerini etkinleştir
 
@@ -5672,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Test komutlarını (diğer adıyla hileler) etkinleştir/devre dışı bırak (ayar yalnızca ilk yapılandırmada etkilidir).
 
+Enabled
+== Etkin
+
 Enables audio output and selects the playback device.
 == Ses çıkışını etkinleştirir ve oynatma cihazını seçer.
 
@@ -5683,9 +5683,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == Dışa aktarmada kullanılan kodlayıcı. Donanım kodlayıcıları yalnızca kullanılabilir olduğunda görünür.
-
-Encoder:
-== Kodlayıcı:
 
 Encoding format
 == Kodlama biçimi
@@ -6016,9 +6013,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 
 Export preset
 == Dışa aktarma ön ayarı
-
-Export preset:
-== Dışa aktarma ön ayarı:
 
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == Dışa aktarma ön ayarı: 0=özel, 1=günlük(libx264/mp4), 2=verimli paylaşım(hevc/mp4), 3=kurgu(all-intra H.264/mp4), 4=takas(ProRes/mov), 5=en iyi kalite(all-intra H.264 4:4:4/mp4), 6=en hızlı(donanım h264/mp4)
@@ -6782,9 +6776,6 @@ Full map listen in same room
 Full quality nameplate count
 == Tam kalitede tutulacak isim levhası sayısı
 
-Full replay: %s
-== Tam tekrar: %s
-
 Full width
 == Tam genişlik
 
@@ -7258,6 +7249,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == Merhaba!
+
+Help
+== Help
 
 Help: %s
 == Yardım: %s
@@ -8401,9 +8395,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == Demo dışa aktarma için anahtar kare aralığı (GOP, kare) (0 = kodlayıcı varsayılanı, 1 = all-intra, 60 = önerilen)
-
-Keyframe interval (GOP):
-== Anahtar kare aralığı (GOP):
 
 Keypad
 == Tuş Takımı
@@ -10574,9 +10565,6 @@ Notification background
 Notification bar background color
 == Bildirim çubuğu arka plan rengi
 
-Notification bar echo inherits chat echo color
-== Bildirim çubuğu echo'su sohbet echo rengini miras alsın
-
 Notification bar overrides echo messages
 == Bildirim çubuğu echo mesajlarını devralsın
 
@@ -10595,14 +10583,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == Bildirim çubuğu bilinmeyen sunucu mesajlarını göstersin
 
-Notification bar system message text color
-== Bildirim çubuğu sistem uyarı metin rengi
-
 Notification display duration (ms)
 == Bildirim çubuğu kalma süresi (ms)
-
-Notification echo overlay text color
-== Bildirim çubuğu echo metin rengini geçersiz kıl
 
 Notification hold time
 == Bildirim tutma süresi
@@ -11420,6 +11402,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == Tekrarı oynat
 
+Play shadow replay sounds and hit effects locally
+== Play shadow replay sounds and hit effects locally
+
 Play slide-in rotation animation when switching weapon
 == Silah değiştirirken kayarak dönme animasyonu oynat
 
@@ -11440,6 +11425,9 @@ Play/pause the current demo
 
 Playback options
 == Oynatma seçenekleri
+
+Playback speed
+== Oynatma hızı
 
 Playback volume
 == Oynatma sesi
@@ -12431,20 +12419,20 @@ Quads are used for background decoration
 Quality
 == Kalite
 
-Quality (CQ):
-== Kalite (CQ):
+Quality (CQ)
+== Quality (CQ)
 
-Quality (CRF):
-== Kalite (CRF):
+Quality (CRF)
+== Quality (CRF)
 
-Quality (fixed):
-== Kalite (sabit):
+Quality (fixed)
+== Quality (fixed)
 
-Quality (ICQ):
-== Kalite (ICQ):
+Quality (ICQ)
+== Quality (ICQ)
 
-Quality (QP):
-== Kalite (QP):
+Quality (QP)
+== Quality (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == Kalite 0-51 arasındadır; düşük değer daha net ve daha büyük dosya demektir. Vide bırakırsanız aşağıdaki video kodlama CRF değeri kullanılır.
@@ -12454,9 +12442,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == Ağ kalitesine göre
-
-Quality:
-== Kalite:
 
 Query current map info
 == Geçerli harita bilgisini sorgula
@@ -13471,6 +13456,9 @@ Review existing files
 
 Reviews configuration values that differ from their defaults and resets them.
 == Varsayılanlarından farklı yapılandırma değerlerini gözden geçirir ve sıfırlar.
+
+Rewind / Fast forward
+== Geri sar / İleri sar
 
 Rewind practice world
 == Pratik dünyasını geri sar
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == Kancalanabilir bir şey
 
+Sort
+== Sort
+
 Sort by command
 == Komuta göre sırala
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == İstatistik Tablosu
+
+Static UI borders: 0=borderless (default), 1=show borders
+== Static UI borders: 0=borderless (default), 1=show borders
 
 Statistics
 == İstatistikler
