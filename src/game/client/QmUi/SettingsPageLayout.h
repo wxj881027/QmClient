@@ -386,6 +386,35 @@ inline void SplitSettingsControlRow(const CUIRect &Row, const SSettingsContentMe
 		*pControl = Layout.m_ControlRect;
 }
 
+struct SControlsFooterLayout
+{
+	CUIRect m_Search;
+	CUIRect m_Matches;
+	CUIRect m_Undo;
+	CUIRect m_Redo;
+	CUIRect m_Reset;
+};
+
+inline SControlsFooterLayout ResolveControlsFooterLayout(CUIRect Row, const SSettingsContentMetrics &Metrics)
+{
+	SControlsFooterLayout Layout;
+	const float Size = std::min(Row.h, Row.w / 6.0f);
+	const float Gap = std::min(Metrics.m_LineSpacing, Size * 0.5f);
+	const auto TakeButton = [&](CUIRect &Button) {
+		Row.VSplitRight(Size, &Row, &Button);
+		Button.HMargin((Row.h - Size) * 0.5f, &Button);
+		Row.VSplitRight(Gap, &Row, nullptr);
+	};
+	TakeButton(Layout.m_Reset);
+	TakeButton(Layout.m_Redo);
+	TakeButton(Layout.m_Undo);
+	const float SearchWidth = std::min(Metrics.m_BodySize * 22.0f, Row.w * 0.65f);
+	Row.VSplitLeft(SearchWidth, &Layout.m_Search, &Row);
+	Row.VSplitLeft(std::min(Row.w, Gap), nullptr, &Row);
+	Row.VSplitLeft(std::min(Row.w, Metrics.m_BodySize * 12.0f), &Layout.m_Matches, nullptr);
+	return Layout;
+}
+
 struct SSettingsChoiceLayout
 {
 	static constexpr int MAX_SEGMENTS = 16;

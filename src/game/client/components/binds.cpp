@@ -129,6 +129,14 @@ bool CBinds::Rebind(const CBindSlot &Old, const CBindSlot &Target, const char *p
 	});
 }
 
+bool CBinds::ApplyChanges(const std::vector<CBindStorage::SChange> &vChanges, bool Undo)
+{
+	if(!m_Storage.ApplyChanges(vChanges, Undo))
+		return false;
+	g_Config.m_QmDeepflyMode = DetectDeepflyModeFromAllBinds();
+	return true;
+}
+
 void CBinds::OnBindChanged(int KeyId, int ModifierCombination) const noexcept
 {
 	char aBindName[128];

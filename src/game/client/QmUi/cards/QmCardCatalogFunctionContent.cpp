@@ -49,40 +49,6 @@
 
 using namespace FontIcons;
 
-void CMenus::RenderQmFunctionKeyBindsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth)
-
-{
-	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row;
-	static CButtonContainer s_ReaderButtonDummyPseudo, s_ClearButtonDummyPseudo,
-		s_ReaderButtonDeepfly, s_ClearButtonDeepfly,
-		s_ReaderButton45Degrees, s_ClearButton45Degrees,
-		s_ReaderButtonSmallSens, s_ClearButtonSmallSens,
-		s_ReaderButtonLeftJump, s_ClearButtonLeftJump,
-		s_ReaderButtonRightJump, s_ClearButtonRightJump;
-	[[maybe_unused]] static CButtonContainer s_ReaderButtonDeepflyToggle, s_ClearButtonDeepflyToggle;
-
-	// 行距由每行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
-	if(Flow.Control("key-hdf", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonDummyPseudo, s_ClearButtonDummyPseudo,
-			Localize("HDF"), "+toggle cl_dummy_hammer 1 0", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
-	if(Flow.Control("key-deepfly", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonDeepfly, s_ClearButtonDeepfly,
-			Localize("DF"), "+fire; +toggle cl_dummy_hammer 1 0", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
-	if(Flow.Control("key-45-degree", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButton45Degrees, s_ClearButton45Degrees,
-			Localize("45° Aim"), "echo You are using 45-degree aim;+toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
-	if(Flow.Control("key-small-sensitivity", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonSmallSens, s_ClearButtonSmallSens,
-			Localize("Gap aim rescue"), "+toggle_restore inp_mousesens 1", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
-	if(Flow.Control("key-left-jump", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonLeftJump, s_ClearButtonLeftJump,
-			Localize("Left jump"), "+jump; +left", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
-	if(Flow.Control("key-right-jump", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonRightJump, s_ClearButtonRightJump,
-			Localize("Right jump"), "+jump; +right", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
-}
-
 void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float LineSpacing, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);

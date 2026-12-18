@@ -55,6 +55,40 @@ TEST(QmBindOverview, CommandMatchIsExactNotPrefixOrCaseInsensitive)
 	EXPECT_EQ(GroupForCommand("Kill"), EBindOptionGroup::CUSTOM);
 }
 
+TEST(QmBindOverview, CommonActionsRecognizeEquivalentCustomBindings)
+{
+	const struct
+	{
+		const char *m_pCommand;
+		const char *m_pCanonical;
+	} aCases[] = {
+		{" +jump;   +left ", "+left; +jump"},
+		{"+right;+jump; emote 2", "+right; +jump"},
+		{"+jump;echo \"right; +fire\"; +RIGHT", "+right; +jump"},
+		{"echo hello; +toggle  cl_dummy_hammer 1 0; emote_cycle 1 2", "+toggle cl_dummy_hammer 1 0"},
+		{"+toggle cl_dummy_hammer 1 0; +emote; +fire", "+fire; +toggle cl_dummy_hammer 1 0"},
+		{"echo rescue; +toggle_restore inp_mousesens 1", "+toggle_restore inp_mousesens 1"},
+		{"+toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1", "echo You are using 45-degree aim;+toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1"},
+	};
+	for(const auto &Example : aCases)
+	{
+		SCOPED_TRACE(Example.m_pCommand);
+		const auto *pAction = FindKnownAction(Example.m_pCommand);
+		ASSERT_NE(pAction, nullptr);
+		EXPECT_EQ(pAction->m_Group, EBindOptionGroup::COMMON);
+		EXPECT_STREQ(pAction->m_pCommand, Example.m_pCanonical);
+	}
+}
+
+TEST(QmBindOverview, ExtraGameplayCommandsAndQuotedScriptsRemainCustom)
+{
+	for(const char *pCommand : {"+left; +jump; +fire", "+left; +jump; +jump", "+left; +jump; emote_fake",
+		    "+toggle cl_dummy_hammer 1 0; +hook", "+toggle_restore inp_mousesens 12",
+		    "echo \"+left; +jump\"", "bind x \"+jump; +right\"", "+jump; +left; echo \"unterminated",
+		    "+jump; +right; exec other.cfg", "emote 1; echo example"})
+		EXPECT_EQ(GroupForCommand(pCommand), EBindOptionGroup::CUSTOM) << pCommand;
+}
+
 TEST(QmBindOverview, EveryKnownActionResolvesToItsDeclaredGroup)
 {
 	for(const SKnownBindAction &Action : s_aKnownBindActions)

@@ -510,6 +510,7 @@ namespace
 		case EBindOptionGroup::DUMMY: return Localize("Dummy");
 		case EBindOptionGroup::MISCELLANEOUS: return Localize("Miscellaneous");
 		case EBindOptionGroup::FAST_PRACTICE: return Localize("Fast practice");
+		case EBindOptionGroup::COMMON: return Localize("Key binds");
 		default: return Localize("Other");
 		}
 	}
