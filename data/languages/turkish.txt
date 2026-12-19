@@ -402,7 +402,7 @@
 == [Klan] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Sunucu bulma\n\nBaşlangıç sayfasında 'Oyna'yı ve ardından 'İnternet'i seçin. Harita veya sunucu adına göre arayın.\n\n## Listeyi daraltma\n\nHarita zorluğu ve kategori filtrelerini kullanın. Liste boşsa 'Filtreyi sıfırla'yı seçin.\n\n## Katılma\n\nBir sunucu seçin ve oyuncu sayısı ile ping'i kontrol edin. Arama kutusundan çıktıktan sonra Enter'a basın veya sunucu satırına çift tıklayın.
 
 _ or ' ' = blank spacer
 == _ veya ' ' = boşluk
@@ -1023,7 +1023,7 @@ Anti latency tools
 == Gecikme önleyici araçlar
 
 Anti-aliasing
-== Anti-aliasing
+== Kenar yumuşatma
 
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == Yalnızca dışa aktarılan video için kenar yumuşatma; grafik ayarından bağımsızdır. Açık bir düzey seçildiğinde her kare çok örneklemeli ekran dışı hedefe çizilir, böylece oyun performans için daha düşük ayarda kalabilir. Süper örnekleme (çıktının pencereden küçük olması) zaten testere dişlerini azaltır; ikisinden birini tercih edin.
@@ -1203,7 +1203,7 @@ Arrow assets
 == Ok varlıkları
 
 Ascending
-== Ascending
+== Artan
 
 Ask for each file
 == Her dosya için sor
@@ -1284,7 +1284,7 @@ Authentication
 == Kimlik doğrulama
 
 Author
-== Author
+== Yazar
 
 Authorized player forced vote '%s'
 == Yetkili oyuncu '%s' oylamasını zorla başlattı
@@ -1962,7 +1962,7 @@ Blur mode
 == Bulanıklık modu
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== Bulanıklık ROI tanı sondası: fiziksel dikdörtgen + çağıran istatistikleri
 
 Body
 == Vücut
@@ -2784,7 +2784,7 @@ Click again to find the next location.
 == Sonraki konumu bulmak için tekrar tıklayın.
 
 Click outside or press Esc to close
-== Click outside or press Esc to close
+== Dışarı tıkla veya kapatmak için Esc’ye bas
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Oyuncu veya Dummy önizlemesine tıkla, skin alanına bir ad yaz, sonra Özel renkler seçeneğini açıp gövde ve ayak renklerini seç.
@@ -2946,7 +2946,7 @@ Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == Kaydedilen renk örnekleri (biçim: ad|#hex, girdiler noktalı virgülle ayrılır)
 
 Color sampling
-== Color sampling
+== Renk örnekleme
 
 Color tee outlines by team for spectating
 == İzleyiciler için tee konturlarını takıma göre renklendir
@@ -4299,7 +4299,7 @@ Depth unfreeze tile overlay alpha (0-100)
 == Derin çözülme karo kaplama alfa (0-100).
 
 Descending
-== Descending
+== Azalan
 
 Deselect
 == Seçimi kaldır
@@ -4386,7 +4386,7 @@ Disable after picking up other weapons
 == Diğer silahları aldıktan sonra devre dışı bırak
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Tamamen opak dokusuz Quad katmanları için harmanlamayı devre dışı bırak; 0 = her zaman harmanla
 
 Disable client-initiated self-kill (K key / kill command)
 == İstemci kaynaklı intiharı devre dışı bırak (K tuşu / kill komutu)
@@ -4527,7 +4527,7 @@ Dissolve
 == Çözün
 
 Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
-== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Koyu degradelerdeki bantlanmayı önlemek için 8 bit dither (0=kapalı, 1=açık)
 
 Do not auto-show server info on entering map
 == Girerken sunucu bilgisini otomatik gösterme
@@ -5175,7 +5175,7 @@ Elevated
 == Yüksek
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== GPU alt bölge işaretleyicileri yay (çok iş parçacıklı kayıt yükünü A/B karşılaştırmak için devre dışı bırak)
 
 Emoji completion
 == Emoji tamamlama
@@ -5346,10 +5346,10 @@ Enable dynamic FOV, wider view at higher speed
 == Dinamik görüş alanını etkinleştir, ne kadar hızlı hareket edersen görüş alanın o kadar geniş olur
 
 Enable Dynamic Island
-== Enable Dynamic Island
+== Dinamik adayı etkinleştir
 
 Enable Dynamic Island HUD style
-== Enable Dynamic Island HUD style
+== Dinamik ada HUD stilini etkinleştir
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == Her öğeyi etkinleştirin, ardından konumunu ve boyutunu ayarlayın; HUD oyun dünyasının üstüne çizilir.
@@ -5418,7 +5418,7 @@ Enable HUD animations
 == HUD animasyonlarını etkinleştir
 
 Enable HUD notification bar
-== Enable HUD notification bar
+== HUD bildirim çubuğunu etkinleştir
 
 Enable HUD rainbow colors
 == HUD gökkuşağı renklerini etkinleştir
@@ -5613,7 +5613,7 @@ Enable tile outlines
 == Döşeme ana hatlarını etkinleştir
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Tracy profilleyici işaretleyicilerini etkinleştir (QMCLIENT_ENABLE_TRACY derlemesi gerektirir)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == İzleri açın, uzunluk ve solma seçin, ekran kalabalıklaşırsa diğer oyuncuların izlerini kapatın.
@@ -6333,7 +6333,7 @@ Find / Next
 == Bul / Sonraki
 
 Find a map and join a server
-== Find a map and join a server
+== Harita bul ve bir sunucuya katıl
 
 Find all ban records for the specified IP address
 == Belirtilen IP adresi için tüm yasak kayıtlarını bul
@@ -6858,7 +6858,7 @@ General
 == Genel
 
 General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
-== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== Genel DDNet görünümü: diğer oyuncuları ve gölge opaklıklarını, ayrıca varsayılan yakınlaştırmayı gösterir.
 
 Generated skin outline color
 == Oluşturulan dış çizgi rengi
@@ -7245,7 +7245,7 @@ Hello there
 == Merhaba!
 
 Help
-== Help
+== Yardım
 
 Help: %s
 == Yardım: %s
@@ -7668,7 +7668,7 @@ HUD editor preview
 == HUD düzenleyici önizlemesi
 
 HUD notification bar
-== HUD notification bar
+== HUD bildirim çubuğu
 
 HUD rainbow colors
 == HUD gökkuşağı renkleri
@@ -10809,7 +10809,7 @@ Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
 Open server browser
-== Open server browser
+== Sunucu tarayıcısını aç
 
 Open settings
 == Ayarları aç
@@ -11394,7 +11394,7 @@ Play replay
 == Tekrarı oynat
 
 Play shadow replay sounds and hit effects locally
-== Play shadow replay sounds and hit effects locally
+== Hayalet tekrarının seslerini ve vuruş efektlerini yerel olarak oynat
 
 Play slide-in rotation animation when switching weapon
 == Silah değiştirirken kayarak dönme animasyonu oynat
@@ -12411,19 +12411,19 @@ Quality
 == Kalite
 
 Quality (CQ)
-== Quality (CQ)
+== Kalite (CQ)
 
 Quality (CRF)
-== Quality (CRF)
+== Kalite (CRF)
 
 Quality (fixed)
-== Quality (fixed)
+== Kalite (sabit)
 
 Quality (ICQ)
-== Quality (ICQ)
+== Kalite (ICQ)
 
 Quality (QP)
-== Quality (QP)
+== Kalite (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == Kalite 0-51 arasındadır; düşük değer daha net ve daha büyük dosya demektir. Vide bırakırsanız aşağıdaki video kodlama CRF değeri kullanılır.
@@ -13719,7 +13719,7 @@ Saved
 == Kaydedildi
 
 Saved custom UI theme values (internal)
-== Saved custom UI theme values (internal)
+== Kaydedilen özel UI teması değerleri (dahili)
 
 Saved with your title and shared with other QmClient players.
 == Unvanınla birlikte kaydedilir ve diğer QmClient oyuncularıyla paylaşılır.
@@ -14181,7 +14181,7 @@ Server browser filter string
 == Sunucu tarayıcı filtre dizesi
 
 Server browser guide
-== Server browser guide
+== Sunucu tarayıcısı kılavuzu
 
 Server browser sort column
 == Sunucu tarayıcı sıralama sütunu
@@ -15090,7 +15090,7 @@ Show only modified config variables
 == Yalnızca değiştirilmiş yapılandırma değişkenlerini göster
 
 Show only players on your own team; other teams are hidden.
-== Show only players on your own team; other teams are hidden.
+== Yalnızca kendi takımındaki oyuncuları göster; diğer takımlar gizlenir.
 
 Show only servers with unfinished maps
 == Yalnızca tamamlanmamış haritalara sahip sunucuları göster
@@ -15330,7 +15330,7 @@ Show start menu image
 == Başlangıç menüsü resmini göster
 
 Show static borders
-== Show static borders
+== Statik kenarlıkları göster
 
 Show stats
 == İstatistikleri göster
@@ -15990,7 +15990,7 @@ Something hookable
 == Kancalanabilir bir şey
 
 Sort
-== Sort
+== Sırala
 
 Sort by command
 == Komuta göre sırala
@@ -16302,7 +16302,7 @@ Statboard
 == İstatistik Tablosu
 
 Static UI borders: 0=borderless (default), 1=show borders
-== Static UI borders: 0=borderless (default), 1=show borders
+== Statik UI kenarlıkları: 0=kenarlıksız (varsayılan), 1=kenarlıkları göster
 
 Statistics
 == İstatistikler
@@ -16665,7 +16665,7 @@ System message text gradient color
 == Sistem mesajı metni gradyan rengi
 
 System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== Sistem istemleri sohbet sistem mesajı rengini, Echo ise özgün sohbet rengini izler; kategori filtreleri ve bildirim arka planı 'Kişisel ayarlar' altındadır.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: uygula · Yukarı/Aşağı: seç
@@ -17424,10 +17424,10 @@ Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "
 == Gores boğulma panosunu göster seçeneğini işaretle; gösterilecek oyuncular ve kart saydamlığını ayarla, avatarlar için oyuncu Tee'sini göster seçeneğini ekle.
 
 Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
-== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== 'Girişleri göster'i işaretle, ardından 'Klavye boyutu', 'Fare boyutu' ve 'Opaklık' ile boyutunu ayarla; konumunu ayarlamak için HUD düzenleyicisinde sürükle veya kaydır.
 
 Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
-== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Diğer takımları yarı saydam çizmek için 'Diğerlerini göster'i işaretleyin, gölge opaklıklarını altındaki bağımlı satırda ayarlayın ve görünüm için 'Varsayılan yakınlaştırma'yı kullanın; 'Arka plan dörtgenlerini göster' 'Arka plan' kartına taşındı.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == Tuş takılı durumunu göster, çekiç durumunu göster, dummy kontrol durumunu göster veya dummy kopya durumunu göster seçeneklerinden istediklerini işaretle.
@@ -17826,7 +17826,7 @@ Total: %d save(s)
 == Toplam: %d save
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU ölçümü: trace bütünlüğü için komut kaydını tek iş parçacığına zorla
 
 Trail alpha
 == İz opaklığı
@@ -18024,7 +18024,7 @@ Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick optio
 == Gores modunu etkinleştir seçeneğini açın ya da Gores modunda otomatik etkinleştir seçeneğine bırakın; otomatik silah değiştirme gibi seçenekleri seçip Gores modu tuşunu atayın.
 
 Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== 'HUD bildirim çubuğunu etkinleştir'i açın, ardından 'Önemli sunucu uyarılarını bildirim olarak göster' veya 'Echo mesajlarını bildirimlere yönlendir'i seçin; 'Kişisel ayarlar' görüntüleme süresi, metin boyutu, animasyon ve renkleri içerir.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == „Pasta menüsünü etkinleştir“ ayarını açın, „Bağla“ sayfasında „Pasta menüsü“ komutunu atayın, sonra bir oyuncunun yanında o tuşu basılı tutup bir seçeneğin üzerinde bırakın. Seçenekleri iki liste arasında sürükleyerek gösterip gizleyin.
@@ -18186,7 +18186,7 @@ UI size percentage
 == UI boyut yüzdesi
 
 UI theme preset: 0=default, 1=custom
-== UI theme preset: 0=default, 1=custom
+== UI teması ön ayarı: 0=varsayılan, 1=özel
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == %d seçili öğe silinemiyor. İlk başarısız öğe '%s'.
@@ -20117,14 +20117,6 @@ Hook
 [Direct touch input]
 Relative aim
 == Göreli nişan
-
-[Editor]
-Render map
-== Render map
-
-[Editor]
-Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

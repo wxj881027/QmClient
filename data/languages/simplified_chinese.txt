@@ -408,7 +408,7 @@
 == [战队] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## 查找服务器\n\n 从开始页选择「开始游戏」，然后选择「互联网」。按地图名或服务器名搜索。\n\n## 缩小列表\n\n 使用地图难度和类别筛选。如果列表为空，请选择「重置筛选」。\n\n## 加入\n\n 选择服务器并检查玩家数量和延迟。离开搜索框后按 Enter，或双击服务器行。
 
 _ or ' ' = blank spacer
 == _ 或 ' ' = 空白间隔
@@ -1044,7 +1044,7 @@ Anti latency tools
 == 延迟补偿工具
 
 Anti-aliasing
-== Anti-aliasing
+== 抗锯齿
 
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == 只影响导出成片的抗锯齿，与全局图形设置相互独立。选显式档位时每一帧会画进多采样离屏目标，游戏本体可以保持低档位省性能。超采样（输出小于窗口）本身已经能减轻锯齿，两者二选一即可。
@@ -1230,7 +1230,7 @@ Arrow assets
 == 箭头资源
 
 Ascending
-== Ascending
+== 升序
 
 Ask for each file
 == 逐一询问
@@ -1311,7 +1311,7 @@ Authentication
 == 认证方式
 
 Author
-== Author
+== 作者
 
 Authorized player forced vote '%s'
 == 授权玩家强制将当前投票设为 '%s'
@@ -2010,7 +2010,7 @@ Blur mode
 == 模糊模式
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== 模糊 ROI 诊断探针：物理矩形 + 调用者统计
 
 Body
 == 身体
@@ -2859,7 +2859,7 @@ Click again to find the next location.
 == 再次点击可查找下一个位置
 
 Click outside or press Esc to close
-== Click outside or press Esc to close
+== 点击外部或按 Esc 关闭
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 「玩家」「分身」两个预览分别编辑各自的一套数据：皮肤、身体色、脚色、默认眼睛、名称和国家。「自定义颜色」打开后才使用身体与脚色；默认眼睛只在新加入服务器时应用。当前选中的预览决定改哪一套。
@@ -3027,7 +3027,7 @@ Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == 取色器已保存色样（格式：名称|#十六进制颜色，各条目以分号分隔）
 
 Color sampling
-== Color sampling
+== 色彩采样
 
 Color tee outlines by team for spectating
 == 按队伍为 Tee 描边着色，便于旁观区分
@@ -4410,7 +4410,7 @@ Depth unfreeze tile overlay alpha (0-100)
 == 深度解冻图块覆盖层的实体不透明度（0-100）
 
 Descending
-== Descending
+== 降序
 
 Deselect
 == 取消选择
@@ -4497,7 +4497,7 @@ Disable after picking up other weapons
 == 拿到其他武器时停用
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== 对完全不透明的无贴图 Quad 图层禁用混合；0 = 始终混合
 
 Disable client-initiated self-kill (K key / kill command)
 == 禁用客户端发起的自杀（K 键 / kill 命令）
@@ -4638,7 +4638,7 @@ Dissolve
 == 消散
 
 Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
-== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== 对暗部渐变进行 8 位抖动以抑制色带（0=关闭，1=开启）
 
 Do not auto-show server info on entering map
 == 进图时不自动显示服务器信息
@@ -5301,7 +5301,7 @@ Elevated
 == 提升的
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== 输出 GPU 子区标记（测多线程录制开销时可关闭做 A/B）
 
 Emoji completion
 == 表情补全
@@ -5475,10 +5475,10 @@ Enable dynamic FOV, wider view at higher speed
 == 启用动态视野，移动越快视野越宽
 
 Enable Dynamic Island
-== Enable Dynamic Island
+== 启用灵动岛
 
 Enable Dynamic Island HUD style
-== Enable Dynamic Island HUD style
+== 启用灵动岛 HUD 风格
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == 「显示 HUD」是总开关；「生命与弹药」「分数」分别控制两块基础信息。「本地时间」「秒数」读取系统时钟并按固定间隔刷新；「投票结束后保留投票窗」让结果停留而不是立即消失；「旁观光标」在可用时绘制鼠标指针。所有元素都在游戏世界之后绘制，位置由各自布局决定。
@@ -5547,7 +5547,7 @@ Enable HUD animations
 == 启用 HUD 动画
 
 Enable HUD notification bar
-== Enable HUD notification bar
+== 启用 HUD 通知栏
 
 Enable HUD rainbow colors
 == 启用 HUD 彩虹色
@@ -5742,7 +5742,7 @@ Enable tile outlines
 == 启用图块轮廓
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== 启用 Tracy 性能分析标记（需要 QMCLIENT_ENABLE_TRACY 构建）
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 拖尾记录 Tee 最近的位置并按长度、宽度、淡出和透明度绘制；颜色可固定或按队伍/彩虹，锥形收尾让轨迹更自然。「显示他人拖尾」控制是否绘制其他玩家。
@@ -6480,7 +6480,7 @@ Find / Next
 == 查找/下一个
 
 Find a map and join a server
-== Find a map and join a server
+== 查找地图并加入服务器
 
 Find all ban records for the specified IP address
 == 查询指定 IP 的全部封禁记录
@@ -7023,7 +7023,7 @@ General
 == 常规
 
 General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
-== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== DDNet 通用玩法显示：显示其他玩家及其影子不透明度，以及默认缩放。
 
 Generated skin outline color
 == 生成描边颜色
@@ -7410,7 +7410,7 @@ Hello there
 == 你好呀
 
 Help
-== Help
+== 帮助
 
 Help: %s
 == 帮助：%s
@@ -7851,7 +7851,7 @@ HUD editor preview
 == HUD 编辑器预览
 
 HUD notification bar
-== HUD notification bar
+== HUD 通知栏
 
 HUD rainbow colors
 == HUD 彩虹色
@@ -11097,7 +11097,7 @@ Open QmClient configuration file locations
 == 打开 QmClient 配置文件位置
 
 Open server browser
-== Open server browser
+== 打开服务器浏览器
 
 Open settings
 == 打开设置
@@ -11694,7 +11694,7 @@ Play replay
 == 播放回放
 
 Play shadow replay sounds and hit effects locally
-== Play shadow replay sounds and hit effects locally
+== 在本地播放影子回放的音效和命中特效
 
 Play slide-in rotation animation when switching weapon
 == 切换武器时播放滑入旋转动画
@@ -12717,19 +12717,19 @@ Quality
 == 质量
 
 Quality (CQ)
-== Quality (CQ)
+== 画质 (CQ)
 
 Quality (CRF)
-== Quality (CRF)
+== 画质 (CRF)
 
 Quality (fixed)
-== Quality (fixed)
+== 画质（格式固定）
 
 Quality (ICQ)
-== Quality (ICQ)
+== 画质 (ICQ)
 
 Quality (QP)
-== Quality (QP)
+== 画质 (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == 画质范围 0-51，数值越低越清晰、文件越大；留空使用下方视频编码的 CRF。
@@ -14052,7 +14052,7 @@ Saved
 == 已保存
 
 Saved custom UI theme values (internal)
-== Saved custom UI theme values (internal)
+== 已保存的自定义界面主题数值（内部）
 
 Saved with your title and shared with other QmClient players.
 == 随头衔一起保存，并同步给其他 QmClient 玩家。
@@ -14529,7 +14529,7 @@ Server browser filter string
 == 服务器浏览器筛选字符串
 
 Server browser guide
-== Server browser guide
+== 服务器浏览器指南
 
 Server browser sort column
 == 服务器浏览器中的排序列
@@ -15444,7 +15444,7 @@ Show only modified config variables
 == 只显示修改的配置变量
 
 Show only players on your own team; other teams are hidden.
-== Show only players on your own team; other teams are hidden.
+== 只显示自己队伍的玩家；其他队伍会被隐藏。
 
 Show only servers with unfinished maps
 == 仅显示未完成地图的服务器
@@ -15684,7 +15684,7 @@ Show start menu image
 == 显示开始菜单图片
 
 Show static borders
-== Show static borders
+== 显示静态边框
 
 Show stats
 == 显示统计数据
@@ -16347,7 +16347,7 @@ Something hookable
 == 可钩物体
 
 Sort
-== Sort
+== 排序
 
 Sort by command
 == 按命令排序
@@ -16668,7 +16668,7 @@ State - Toggle restore
 == 状态 · 切换复原
 
 Static UI borders: 0=borderless (default), 1=show borders
-== Static UI borders: 0=borderless (default), 1=show borders
+== 静态界面边框：0=无边框（默认），1=显示边框
 
 Statistics
 == 统计数据
@@ -17046,7 +17046,7 @@ System message text gradient color
 == 系统消息文字渐变颜色
 
 System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== 系统提示跟随聊天系统消息颜色，Echo 跟随其原始聊天颜色；分类过滤和通知背景位于「个性调整」中。
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：应用 · 上下键：选择
@@ -17829,10 +17829,10 @@ Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "
 == 面板统计本队玩家的落水次数并按次数排序，最多显示设定人数；「显示 Tee」给每行加头像，「不透明度」控制底板。只有 Gores 模式且本队有数据时出现。
 
 Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
-== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== 勾选「显示按键」，然后用「键盘大小」「鼠标大小」和「不透明度」调整大小；在 HUD 编辑器中拖动或滚动它来设置位置。
 
 Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
-== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== 勾选「显示其他玩家」可将其他队伍半透明绘制，在其下方的从属行中设置影子不透明度，并使用「默认缩放」调整视图；「显示背景贴图」已移至「背景」卡片。
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == 四条 HUD 分别读取不同状态：「卡键」显示被系统或输入层卡住的键，「锤子」显示当前锤子状态，「分身控制」显示当前受控 Tee，「分身复制」显示复制开关。每行独立排版，不改变输入。
@@ -18240,7 +18240,7 @@ Total: %d save(s)
 == 总计：%d 个存档
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU 测量：强制单线程录制命令以保证 trace 完整性
 
 Trail alpha
 == 拖尾透明度
@@ -18438,7 +18438,7 @@ Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick optio
 == Gores 模式把锤子和手枪的切换规则改成 KOG 习惯：开启自动换枪后，切到锤子会在开火后回到手枪；「有额外武器时」按住开火短暂切锤再恢复。「禁用分身锤」阻止分身误锤，「快速输入」改变输入发送时机，「隐藏辅助线」和「跳过切换动画」只改本地表现。Axiom 登录和移动方块预测是独立实验项。
 
 Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== 打开「启用 HUD 通知栏」，然后选择「重要服务器提示改走通知栏」或「Echo 消息改走通知栏」；「个性调整」中可设置显示时长、文字大小、动画和颜色。
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 按住轮盘键时在「检测距离」内寻找最近玩家并展开扇区，松开执行高亮项；每个动作有独立开关和颜色，菜单缩放、透明度、开关动画可调。动作包括悄悄话、观战、加好友、组队、复制名字/皮肤和改名队列。
@@ -18600,7 +18600,7 @@ UI size percentage
 == UI 大小百分比
 
 UI theme preset: 0=default, 1=custom
-== UI theme preset: 0=default, 1=custom
+== 界面主题预设：0=默认，1=自定义
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == 无法删除 %d 个选中项。第一个失败项是“%s”。
@@ -23316,7 +23316,7 @@ Remove unused envelopes
 
 [Editor]
 Render map
-== Render map
+== 渲染地图
 
 [Editor]
 Render the background layers of the current map to an image.
@@ -23324,7 +23324,7 @@ Render the background layers of the current map to an image.
 
 [Editor]
 Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
+== 将整个地图设计渲染为 PNG 图像。
 
 [Editor]
 Replace

@@ -402,7 +402,7 @@
 == [Клан] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Поиск сервера\n\nНа стартовой странице выберите «Играть», затем «Интернет». Ищите по названию карты или сервера.\n\n## Сужение списка\n\nИспользуйте фильтры сложности карт и категории. Если список пуст, выберите «Сбросить фильтр».\n\n## Присоединение\n\nВыберите сервер и проверьте число игроков и пинг. Нажмите Enter после выхода из поля поиска или дважды щёлкните строку сервера.
 
 _ or ' ' = blank spacer
 == _ или ' ' = пустой разделитель
@@ -1023,7 +1023,7 @@ Anti latency tools
 == Инструменты против задержки
 
 Anti-aliasing
-== Anti-aliasing
+== Сглаживание
 
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == Сглаживание только для экспортируемого видео, независимо от настроек графики. При явном уровне каждый кадр рисуется в многоэкранную (мультисэмпловую) внеэкранную цель, поэтому сама игра может остаться на низких настройках ради производительности. Суперсэмплинг (вывод меньше окна) уже снижает ступенчатость, так что выбирайте что-то одно.
@@ -1203,7 +1203,7 @@ Arrow assets
 == Ресурсы стрелок
 
 Ascending
-== Ascending
+== По возрастанию
 
 Ask for each file
 == Спрашивать для каждого файла
@@ -1284,7 +1284,7 @@ Authentication
 == Способ авторизации
 
 Author
-== Author
+== Автор
 
 Authorized player forced vote '%s'
 == Уполномоченный игрок принудительно выставил голосование '%s'
@@ -1962,7 +1962,7 @@ Blur mode
 == Режим размытия
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== Диагностический зонд ROI размытия: физический прямоугольник + статистика вызовов
 
 Body
 == Тело
@@ -2784,7 +2784,7 @@ Click again to find the next location.
 == Нажмите ещё раз, чтобы найти следующее место.
 
 Click outside or press Esc to close
-== Click outside or press Esc to close
+== Нажмите вне окна или Esc, чтобы закрыть
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Нажмите предпросмотр игрока или Dummy, введите имя в поле скина, затем включите Пользовательские цвета и выберите цвета тела и ног.
@@ -2946,7 +2946,7 @@ Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == Сохранённые образцы цвета (формат: имя|#hex, записи разделены точкой с запятой)
 
 Color sampling
-== Color sampling
+== Цветовая дискретизация
 
 Color tee outlines by team for spectating
 == Раскрашивать контур ти по командам для зрителей
@@ -4299,7 +4299,7 @@ Depth unfreeze tile overlay alpha (0-100)
 == Прозрачность наложения для плитки глубокой разморозки (0-100)
 
 Descending
-== Descending
+== По убыванию
 
 Deselect
 == Отменить выбор
@@ -4386,7 +4386,7 @@ Disable after picking up other weapons
 == Отключить после подбора другого оружия
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Отключить смешивание для полностью непрозрачных слоёв Quad без текстур; 0 = всегда смешивать
 
 Disable client-initiated self-kill (K key / kill command)
 == Отключить самоубийство со стороны клиента (клавиша K / команда kill)
@@ -4527,7 +4527,7 @@ Dissolve
 == Растворение
 
 Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
-== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== 8-битный дизеринг тёмных градиентов для подавления полос (0=выкл, 1=вкл)
 
 Do not auto-show server info on entering map
 == Не показывать информацию сервера автоматически при входе
@@ -5175,7 +5175,7 @@ Elevated
 == Повышено
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Выводить маркеры подобластей GPU (отключите для A/B-сравнения накладных расходов многопоточной записи)
 
 Emoji completion
 == Автодополнение эмодзи
@@ -5346,10 +5346,10 @@ Enable dynamic FOV, wider view at higher speed
 == Включить динамический обзор: чем быстрее движение, тем шире поле зрения
 
 Enable Dynamic Island
-== Enable Dynamic Island
+== Включить динамический остров
 
 Enable Dynamic Island HUD style
-== Enable Dynamic Island HUD style
+== Включить стиль HUD «динамический остров»
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == Включите каждый нужный элемент, затем задайте его положение и размер; HUD рисуется поверх игрового мира.
@@ -5418,7 +5418,7 @@ Enable HUD animations
 == Включить анимации HUD
 
 Enable HUD notification bar
-== Enable HUD notification bar
+== Включить панель уведомлений HUD
 
 Enable HUD rainbow colors
 == Включить радужные цвета HUD
@@ -5613,7 +5613,7 @@ Enable tile outlines
 == Включить контуры тайлов
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Включить маркеры профилировщика Tracy (требуется сборка с QMCLIENT_ENABLE_TRACY)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == Включите шлейфы, выберите длину и затухание, а если экран перегружен — отключите шлейфы других игроков.
@@ -6333,7 +6333,7 @@ Find / Next
 == Найти / Далее
 
 Find a map and join a server
-== Find a map and join a server
+== Найдите карту и подключитесь к серверу
 
 Find all ban records for the specified IP address
 == Найти все записи банов для указанного IP-адреса
@@ -6858,7 +6858,7 @@ General
 == Общие
 
 General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
-== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== Общие параметры отображения DDNet: показ других игроков и прозрачность их теней, а также масштаб по умолчанию.
 
 Generated skin outline color
 == Цвет сгенерированной обводки
@@ -7245,7 +7245,7 @@ Hello there
 == Привет!
 
 Help
-== Help
+== Помощь
 
 Help: %s
 == Помощь: %s
@@ -7668,7 +7668,7 @@ HUD editor preview
 == Предпросмотр редактора HUD
 
 HUD notification bar
-== HUD notification bar
+== Панель уведомлений HUD
 
 HUD rainbow colors
 == Радужные цвета HUD
@@ -10809,7 +10809,7 @@ Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
 Open server browser
-== Open server browser
+== Открыть браузер серверов
 
 Open settings
 == Открыть настройки
@@ -11394,7 +11394,7 @@ Play replay
 == Воспроизвести реплей
 
 Play shadow replay sounds and hit effects locally
-== Play shadow replay sounds and hit effects locally
+== Локально воспроизводить звуки и эффекты попаданий в повторе призрака
 
 Play slide-in rotation animation when switching weapon
 == Воспроизводить анимацию вращения при переключении оружия
@@ -12411,19 +12411,19 @@ Quality
 == Качество
 
 Quality (CQ)
-== Quality (CQ)
+== Качество (CQ)
 
 Quality (CRF)
-== Quality (CRF)
+== Качество (CRF)
 
 Quality (fixed)
-== Quality (fixed)
+== Качество (фиксированное)
 
 Quality (ICQ)
-== Quality (ICQ)
+== Качество (ICQ)
 
 Quality (QP)
-== Quality (QP)
+== Качество (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == Качество от 0 до 51: меньше — четче и больше файл. Оставьте пустым, чтобы использовать CRF из раздела кодирования видео.
@@ -13719,7 +13719,7 @@ Saved
 == Сохранено
 
 Saved custom UI theme values (internal)
-== Saved custom UI theme values (internal)
+== Сохранённые значения пользовательской темы интерфейса (внутреннее)
 
 Saved with your title and shared with other QmClient players.
 == Сохраняется вместе с титулом и передаётся другим игрокам QmClient.
@@ -14181,7 +14181,7 @@ Server browser filter string
 == Строка фильтра в браузере серверов
 
 Server browser guide
-== Server browser guide
+== Руководство по браузеру серверов
 
 Server browser sort column
 == Столбец сортировки в браузере серверов
@@ -15090,7 +15090,7 @@ Show only modified config variables
 == Показывать только изменённые переменные конфигурации
 
 Show only players on your own team; other teams are hidden.
-== Show only players on your own team; other teams are hidden.
+== Показывать только игроков своей команды; другие команды скрываются.
 
 Show only servers with unfinished maps
 == Показывать только серверы с незавершёнными картами
@@ -15330,7 +15330,7 @@ Show start menu image
 == Показывать изображение стартового меню
 
 Show static borders
-== Show static borders
+== Показывать статические рамки
 
 Show stats
 == Показать статистику
@@ -15990,7 +15990,7 @@ Something hookable
 == Что-то зацепляемое
 
 Sort
-== Sort
+== Сортировка
 
 Sort by command
 == Сортировать по команде
@@ -16302,7 +16302,7 @@ Statboard
 == Статистика
 
 Static UI borders: 0=borderless (default), 1=show borders
-== Static UI borders: 0=borderless (default), 1=show borders
+== Статические рамки интерфейса: 0=без рамок (по умолчанию), 1=показывать рамки
 
 Statistics
 == Статистика
@@ -16665,7 +16665,7 @@ System message text gradient color
 == Цвет градиента текста системных сообщений
 
 System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== Системные подсказки наследуют цвет системных сообщений чата, а Echo — исходный цвет чата; фильтры категорий и фон уведомлений находятся в разделе «Индивидуальные настройки».
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: применить · вверх/вниз: выбор
@@ -17424,10 +17424,10 @@ Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "
 == Отметьте показ панели утоплений Gores; задайте число отображаемых игроков и непрозрачность карточки, а для аватаров включите показ Tee игрока.
 
 Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
-== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== Отметьте «Показывать вводы», затем задайте размер через «Размер клавиатуры», «Размер мыши» и «Прозрачность»; перетащите или прокрутите его в редакторе HUD, чтобы задать положение.
 
 Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
-== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Отметьте «Показать других», чтобы другие команды рисовались полупрозрачно; задайте прозрачность их теней в зависимой строке ниже и используйте «Масштаб по умолчанию» для вида; «Показать фоновые квады» перенесено в карточку «Фон».
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == Отметьте нужные: показ зажатых клавиш, состояние молота, состояние управления dummy или состояние копии dummy.
@@ -17826,7 +17826,7 @@ Total: %d save(s)
 == Всего: %d сохранений
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Измерение GPU Tracy: принудительно однопоточная запись команд для целостности trace
 
 Trail alpha
 == Прозрачность следа
@@ -18024,7 +18024,7 @@ Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick optio
 == Включите режим Gores вручную или доверьте это автовключению в режиме Gores, выберите параметры вроде авто-смены оружия и назначьте клавишу режима Gores.
 
 Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== Включите «Включить панель уведомлений HUD», затем выберите «Показывать важные подсказки сервера как уведомления» или «Направлять сообщения Echo в уведомления»; в «Индивидуальные настройки» задаются время показа, размер текста, анимация и цвета.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Включите «Включить круговое меню», назначьте команду «Круговое меню» на странице «Привязка», затем удерживайте эту клавишу рядом с игроком и отпустите на нужном пункте. Перетаскивайте пункты между двумя списками, чтобы показать или скрыть их.
@@ -18186,7 +18186,7 @@ UI size percentage
 == Размер UI (%)
 
 UI theme preset: 0=default, 1=custom
-== UI theme preset: 0=default, 1=custom
+== Пресет темы интерфейса: 0=по умолчанию, 1=пользовательская
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == Не удалось удалить %d выбранных элементов. Первый неудачный элемент: «%s».
@@ -20117,14 +20117,6 @@ Hook
 [Direct touch input]
 Relative aim
 == Относительное прицеливание
-
-[Editor]
-Render map
-== Render map
-
-[Editor]
-Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

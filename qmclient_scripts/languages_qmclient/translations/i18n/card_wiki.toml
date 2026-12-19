@@ -8289,3 +8289,83 @@ brazilian_portuguese = "Apenas o emoticon é enviado. Nenhuma mensagem é public
 portuguese = "Só é enviado o emoticon. Não é publicada nenhuma mensagem no chat."
 turkish = "Yalnızca ifade gönderilir. Sohbete mesaj yazılmaz."
 polish = "Wysyłana jest tylko emotikona. Na czacie nie pojawia się wiadomość."
+
+[[message]]
+key = "General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom."
+[message.translations]
+simplified_chinese = "DDNet 通用玩法显示：显示其他玩家及其影子不透明度，以及默认缩放。"
+traditional_chinese = "DDNet 通用玩法顯示：顯示其他玩家及其影子不透明度，以及預設縮放。"
+japanese = "DDNet の一般的な表示設定：他のプレイヤーとその影の不透明度、およびデフォルトのズーム。"
+korean = "DDNet 일반 게임플레이 표시: 다른 플레이어와 그림자 불투명도, 그리고 기본 줌."
+russian = "Общие параметры отображения DDNet: показ других игроков и прозрачность их теней, а также масштаб по умолчанию."
+german = "Allgemeine DDNet-Anzeige: andere Spieler und deren Schatten-Deckkraft sowie Standard-Zoom."
+spanish = "Visualización general de DDNet: mostrar otros jugadores y la opacidad de sus sombras, además del zoom predeterminado."
+french = "Affichage général de DDNet : autres joueurs et opacité de leur ombre, ainsi que le zoom par défaut."
+brazilian_portuguese = "Exibição geral do DDNet: mostrar outros jogadores e a opacidade das sombras, além do zoom padrão."
+portuguese = "Visualização geral do DDNet: mostrar outros jogadores e a opacidade das sombras, além do zoom predefinido."
+turkish = "Genel DDNet görünümü: diğer oyuncuları ve gölge opaklıklarını, ayrıca varsayılan yakınlaştırmayı gösterir."
+polish = "Ogólne wyświetlanie DDNet: pokazywanie innych graczy i krycia ich cieni oraz domyślnego powiększenia."
+
+[[message]]
+key = "System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under \"Personal adjustments\"."
+[message.translations]
+simplified_chinese = "系统提示跟随聊天系统消息颜色，Echo 跟随其原始聊天颜色；分类过滤和通知背景位于「个性调整」中。"
+traditional_chinese = "系統提示跟隨聊天系統訊息顏色，Echo 跟隨其原始聊天顏色；分類過濾與通知背景位於「個性調整」中。"
+japanese = "システムプロンプトはチャットのシステムメッセージの色に従い、Echo は元のチャット色に従います。カテゴリフィルターと通知背景は「カスタマイズ」にあります。"
+korean = "시스템 프롬프트는 채팅 시스템 메시지 색상을 따르고 Echo는 원래 채팅 색상을 따릅니다. 카테고리 필터와 알림 배경은 '개인 설정'에 있습니다."
+russian = "Системные подсказки наследуют цвет системных сообщений чата, а Echo — исходный цвет чата; фильтры категорий и фон уведомлений находятся в разделе «Индивидуальные настройки»."
+german = "Systemhinweise folgen der Farbe von Systemnachrichten im Chat und Echo folgt seiner ursprünglichen Chatfarbe; Kategoriefilter und Benachrichtigungshintergrund befinden sich unter „Individuelle Anpassungen“."
+spanish = "Los avisos del sistema siguen el color de los mensajes de sistema del chat y Echo sigue su color original del chat; los filtros de categoría y el fondo de notificaciones están en «Ajustes personalizados»."
+french = "Les invites système suivent la couleur des messages système du chat et Echo suit sa couleur d’origine dans le chat ; les filtres de catégorie et l’arrière-plan des notifications se trouvent sous « Réglages personnalisés »."
+brazilian_portuguese = "Avisos do sistema seguem a cor das mensagens de sistema do chat e o Echo segue sua cor original no chat; os filtros de categoria e o fundo das notificações ficam em 'Ajustes personalizados'."
+portuguese = "Os avisos de sistema seguem a cor das mensagens de sistema do chat e o Echo segue a sua cor original no chat; os filtros de categoria e o fundo das notificações estão em «Ajustes personalizados»."
+turkish = "Sistem istemleri sohbet sistem mesajı rengini, Echo ise özgün sohbet rengini izler; kategori filtreleri ve bildirim arka planı 'Kişisel ayarlar' altındadır."
+polish = "Komunikaty systemowe dziedziczą kolor wiadomości systemowych czatu, a Echo swój pierwotny kolor czatu; filtry kategorii i tło powiadomień znajdują się w „Ustawienia osobiste”."
+
+[[message]]
+key = "Tick \"Show inputs\", then size it with \"Keyboard size\", \"Mouse size\" and \"Opacity\"; drag or scroll it in the HUD editor to set its position."
+[message.translations]
+simplified_chinese = "勾选「显示按键」，然后用「键盘大小」「鼠标大小」和「不透明度」调整大小；在 HUD 编辑器中拖动或滚动它来设置位置。"
+traditional_chinese = "勾選「顯示按鍵」，然後用「鍵盤大小」「滑鼠大小」和「不透明度」調整大小；在 HUD 編輯器中拖曳或捲動它來設定位置。"
+japanese = "「入力を表示」をオンにし、「キーボードサイズ」「マウスサイズ」「不透明度」でサイズを調整します。位置は HUD エディターでドラッグまたはスクロールして設定します。"
+korean = "'입력 표시'를 체크한 다음 '키보드 크기', '마우스 크기', '불투명도'로 크기를 조정하세요. 위치는 HUD 편집기에서 드래그하거나 스크롤하여 설정합니다."
+russian = "Отметьте «Показывать вводы», затем задайте размер через «Размер клавиатуры», «Размер мыши» и «Прозрачность»; перетащите или прокрутите его в редакторе HUD, чтобы задать положение."
+german = "Aktiviere „Eingaben anzeigen“ und stelle die Größe mit „Tastaturgröße“, „Mausgröße“ und „Deckkraft“ ein; ziehe oder scrolle es im HUD-Editor, um die Position festzulegen."
+spanish = "Marca «Mostrar entradas» y ajusta el tamaño con «Tamaño del teclado», «Tamaño del ratón» y «Opacidad»; arrástralo o desplázalo en el editor del HUD para fijar su posición."
+french = "Cochez « Afficher les entrées », puis réglez la taille avec « Taille du clavier », « Taille de la souris » et « Opacité » ; faites-le glisser ou défiler dans l’éditeur HUD pour définir sa position."
+brazilian_portuguese = "Marque 'Mostrar inputs' e ajuste o tamanho com 'Tamanho do teclado', 'Tamanho do mouse' e 'Opacidade'; arraste ou role no editor do HUD para definir a posição."
+portuguese = "Marque 'Mostrar inputs' e ajuste o tamanho com 'Tamanho do teclado', 'Tamanho do rato' e 'Opacidade'; arraste ou desloque no editor do HUD para definir a posição."
+turkish = "'Girişleri göster'i işaretle, ardından 'Klavye boyutu', 'Fare boyutu' ve 'Opaklık' ile boyutunu ayarla; konumunu ayarlamak için HUD düzenleyicisinde sürükle veya kaydır."
+polish = "Zaznacz „Pokaż wejścia”, a następnie ustaw rozmiar za pomocą „Rozmiar klawiatury”, „Rozmiar myszy” i „Nieprzezroczystość”; przeciągnij lub przewiń go w edytorze HUD, aby ustawić położenie."
+
+[[message]]
+key = "Tick \"Show others\" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use \"Default zoom\" for the view; \"Show background quads\" moved to the Background card."
+[message.translations]
+simplified_chinese = "勾选「显示其他玩家」可将其他队伍半透明绘制，在其下方的从属行中设置影子不透明度，并使用「默认缩放」调整视图；「显示背景贴图」已移至「背景」卡片。"
+traditional_chinese = "勾選「顯示其他玩家」可將其他隊伍半透明繪製，在其下方的從屬列中設定影子不透明度，並使用「默認縮放」調整檢視；「顯示背景貼圖」已移至「背景」卡片。"
+japanese = "「他のプレイヤーを表示」をオンにすると他のチームが半透明で描画されます。その下の依存行で影の不透明度を設定し、表示には「デフォルトのズーム」を使用します。「背景クアッドを表示」は「背景」カードに移動しました。"
+korean = "'다른 플레이어 표시'를 체크하면 다른 팀이 반투명하게 그려집니다. 그 아래 종속 행에서 그림자 불투명도를 설정하고 보기에는 '기본 줌'을 사용하세요. '배경 쿼드 표시'는 '배경' 카드로 이동했습니다."
+russian = "Отметьте «Показать других», чтобы другие команды рисовались полупрозрачно; задайте прозрачность их теней в зависимой строке ниже и используйте «Масштаб по умолчанию» для вида; «Показать фоновые квады» перенесено в карточку «Фон»."
+german = "Aktiviere „Andere anzeigen“, um andere Teams durchscheinend zu zeichnen, stelle ihre Schatten-Deckkraft in der abhängigen Zeile darunter ein und nutze „Standard-Zoom“ für die Ansicht; „Hintergrund-Quads anzeigen“ wurde in die Karte „Hintergrund“ verschoben."
+spanish = "Marca «Mostrar otros» para dibujar a otros equipos de forma translúcida, ajusta la opacidad de sus sombras en la fila dependiente de debajo y usa «Zoom predeterminado» para la vista; «Mostrar quads de fondo» se movió a la tarjeta «Fondo»."
+french = "Cochez « Afficher les autres » pour dessiner les autres équipes en transparence, réglez l’opacité de leur ombre dans la ligne dépendante en dessous et utilisez « Zoom par défaut » pour la vue ; « Afficher les quads de fond » a été déplacé dans la carte « Arrière-plan »."
+brazilian_portuguese = "Marque 'Mostrar outros' para desenhar outras equipes translúcidas, defina a opacidade das sombras na linha dependente abaixo e use 'Zoom padrão' para a visualização; 'Mostrar quads de fundo' foi movido para o cartão 'Fundo'."
+portuguese = "Marque 'Mostrar outros' para desenhar outras equipas de forma translúcida, defina a opacidade das sombras na linha dependente abaixo e use 'Zoom predefinido' para a vista; 'Mostrar quads de fundo' passou para o cartão 'Fundo'."
+turkish = "Diğer takımları yarı saydam çizmek için 'Diğerlerini göster'i işaretleyin, gölge opaklıklarını altındaki bağımlı satırda ayarlayın ve görünüm için 'Varsayılan yakınlaştırma'yı kullanın; 'Arka plan dörtgenlerini göster' 'Arka plan' kartına taşındı."
+polish = "Zaznacz „Pokaż innych”, aby rysować inne drużyny półprzezroczyście, ustaw krycie ich cieni w zależnej linii poniżej i użyj „Domyślne powiększenie” do widoku; „Pokaż quady tła” zostało przeniesione do karty „Tło”."
+
+[[message]]
+key = "Turn on \"Enable HUD notification bar\", then choose \"Show important server prompts as notifications\" or \"Route Echo messages to notifications\"; \"Personal adjustments\" holds display duration, text size, animation and colors."
+[message.translations]
+simplified_chinese = "打开「启用 HUD 通知栏」，然后选择「重要服务器提示改走通知栏」或「Echo 消息改走通知栏」；「个性调整」中可设置显示时长、文字大小、动画和颜色。"
+traditional_chinese = "開啟「啟用 HUD 通知欄」，然後選擇「重要伺服器提示改走通知欄」或「Echo 消息改走通知欄」；「個性調整」中可設定顯示時長、文字大小、動畫和顏色。"
+japanese = "「HUD 通知バーを有効にする」をオンにし、「重要なサーバープロンプトを通知として表示」または「Echo メッセージを通知にルーティング」を選びます。「カスタマイズ」で表示時間、文字サイズ、アニメーション、色を設定できます。"
+korean = "'HUD 알림바 활성화'를 켠 다음 '중요한 서버 프롬프트를 알림으로 표시' 또는 'Echo 메시지를 알림으로 전달'을 선택하세요. '개인 설정'에서 표시 시간, 텍스트 크기, 애니메이션 및 색상을 설정합니다."
+russian = "Включите «Включить панель уведомлений HUD», затем выберите «Показывать важные подсказки сервера как уведомления» или «Направлять сообщения Echo в уведомления»; в «Индивидуальные настройки» задаются время показа, размер текста, анимация и цвета."
+german = "Aktiviere „HUD-Benachrichtigungsleiste aktivieren“ und wähle dann „Wichtige Server-Hinweise als Benachrichtigungen anzeigen“ oder „Echo-Nachrichten als Benachrichtigungen umleiten“; unter „Individuelle Anpassungen“ findest du Anzeigedauer, Textgröße, Animation und Farben."
+spanish = "Activa «Activar barra de notificaciones del HUD», luego elige «Mostrar avisos importantes del servidor como notificaciones» o «Enrutar mensajes de Echo a notificaciones»; «Ajustes personalizados» contiene la duración, el tamaño del texto, la animación y los colores."
+french = "Activez « Activer la barre de notifications HUD », puis choisissez « Afficher les messages serveur importants comme notifications » ou « Acheminer les messages Echo vers les notifications » ; « Réglages personnalisés » contient la durée, la taille du texte, l’animation et les couleurs."
+brazilian_portuguese = "Ative 'Ativar barra de notificações do HUD', depois escolha 'Mostrar avisos importantes do servidor como notificações' ou 'Rotear mensagens Echo para notificações'; 'Ajustes personalizados' contém a duração, o tamanho do texto, a animação e as cores."
+portuguese = "Ative 'Ativar barra de notificações HUD', depois escolha 'Mostrar avisos importantes do servidor como notificações' ou 'Encaminhar mensagens Echo para notificações'; 'Ajustes personalizados' contém a duração, o tamanho do texto, a animação e as cores."
+turkish = "'HUD bildirim çubuğunu etkinleştir'i açın, ardından 'Önemli sunucu uyarılarını bildirim olarak göster' veya 'Echo mesajlarını bildirimlere yönlendir'i seçin; 'Kişisel ayarlar' görüntüleme süresi, metin boyutu, animasyon ve renkleri içerir."
+polish = "Włącz „Włącz pasek powiadomień HUD”, a następnie wybierz „Pokazuj ważne komunikaty serwera jako powiadomienia” lub „Przekierowuj wiadomości Echo do powiadomień”; „Ustawienia osobiste” zawierają czas wyświetlania, rozmiar tekstu, animację i kolory."
