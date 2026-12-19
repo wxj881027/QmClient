@@ -211,7 +211,8 @@ void CGhost::CheckStartLocal(bool Predicted)
 		{
 			if(m_Rendering && !m_RenderingStartedByServer) // race restarted: stop rendering
 				StopRender();
-			RenderTick = Client()->PredGameTick(g_Config.m_ClDummy);
+			const auto &Practice = GameClient()->m_FastPractice;
+			RenderTick = Practice.PracticeWorldClockActive() ? Practice.PracticeTick() : Client()->PredGameTick(g_Config.m_ClDummy);
 		}
 
 		TryRenderStart(RenderTick, false);
@@ -590,7 +591,12 @@ void CGhost::OnRender()
 		{
 			// QmClient：查看模式使用手动时间线的插值相位；本地预测相位会持续波动，
 			// 暂停/播完时直接沿用会让虚影在末段两点间抖动
-			const float IntraPhase = m_ManualMode ? ManualRenderIntra() : Client()->PredIntraGameTick(g_Config.m_ClDummy);
+			const auto &Practice = GameClient()->m_FastPractice;
+			float IntraPhase = Client()->PredIntraGameTick(g_Config.m_ClDummy);
+			if(m_ManualMode)
+				IntraPhase = ManualRenderIntra();
+			else if(Practice.PracticeWorldClockActive())
+				IntraPhase = Practice.PracticeIntraTick();
 			Draw.m_IntraTick = (GhostTick - Draw.m_Prev.m_Tick - 1 + IntraPhase) / TickDiff;
 		}
 
@@ -689,8 +695,9 @@ void CGhost::OnRender()
 		for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 		{
 			const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-			GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, ResolveRenderInfo(Draw), -2, Draw.m_IntraTick);
-			GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, ResolveRenderInfo(Draw), -2, Draw.m_IntraTick);
+			CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
+			GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee.Get(), -2, Draw.m_IntraTick);
+			GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick);
 		}
 		return;
 	}
@@ -704,7 +711,8 @@ void CGhost::OnRender()
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 	{
 		const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-		GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, ResolveRenderInfo(Draw), -2, Draw.m_IntraTick, Draw.m_AttackTimeOverride);
+		CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
+		GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick, Draw.m_AttackTimeOverride);
 	}
 	int PrimaryStrongWeakId = -1;
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
@@ -1356,7 +1364,8 @@ void CGhost::SaveGhost(CMenus::CGhostItem *pItem)
 void CGhost::ConGPlay(IConsole::IResult *pResult, void *pUserData)
 {
 	CGhost *pGhost = (CGhost *)pUserData;
-	pGhost->StartRender(pGhost->Client()->PredGameTick(g_Config.m_ClDummy));
+	const auto &Practice = pGhost->GameClient()->m_FastPractice;
+	pGhost->StartRender(Practice.PracticeWorldClockActive() ? Practice.PracticeTick() : pGhost->Client()->PredGameTick(g_Config.m_ClDummy));
 }
 
 void CGhost::OnConsoleInit()

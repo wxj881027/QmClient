@@ -195,7 +195,6 @@ static int64_t SaturatingAddInt64(int64_t Base, int64_t Add)
 static constexpr const char *s_pFriendEnterBroadcastDefaultText = "%s joined this server";
 
 static const json_value *JsonObjectField(const json_value *pObject, const char *pName);
-static bool JsonReadNonNegativeInt64(const json_value *pValue, int64_t &OutValue);
 
 namespace
 {
@@ -537,11 +536,6 @@ static bool IsValidQmClientMachineHash(const char *pHash)
 static const json_value *JsonObjectField(const json_value *pObject, const char *pName)
 {
 	return qm_json::Field(pObject, pName);
-}
-
-static bool JsonReadNonNegativeInt64(const json_value *pValue, int64_t &OutValue)
-{
-	return qm_json::NonNegativeInt64(pValue, OutValue);
 }
 
 static bool IsValidQmClientPlaytimeId(const char *pClientId)
@@ -1109,13 +1103,13 @@ void CQmClient::UpdateQmClientLocalModePlaytime()
 	const int64_t Now = time_get();
 	const bool Online = Client()->State() == IClient::STATE_ONLINE;
 	const char *pMode = Online ? Client()->ServerInfo().m_aGameType : "";
-	const std::string CommunityId = Online ? Client()->ServerInfo().m_aCommunityId : "";
+	const char *pCommunityId = Online ? Client()->ServerInfo().m_aCommunityId : "";
 	const bool IsAxiom = Online && GameClient() != nullptr && GameClient()->m_QmAxiomAutoLogin.IsAxiomCommunity();
-	if(m_QmClientActiveLocalMode != pMode || m_QmClientActiveLocalCommunityId != CommunityId || m_QmClientActiveLocalIsAxiom != IsAxiom)
+	if(m_QmClientActiveLocalMode != pMode || m_QmClientActiveLocalCommunityId != pCommunityId || m_QmClientActiveLocalIsAxiom != IsAxiom)
 	{
 		AccumulateQmClientLocalModePlaytime(Now);
 		m_QmClientActiveLocalMode = pMode;
-		m_QmClientActiveLocalCommunityId = CommunityId;
+		m_QmClientActiveLocalCommunityId = pCommunityId;
 		m_QmClientActiveLocalIsAxiom = IsAxiom;
 		m_QmClientLocalModeLastTick = pMode[0] != '\0' ? Now : 0;
 		m_QmClientLocalModeTickRemainder = 0;
@@ -1832,23 +1826,24 @@ void CQmClient::UpdateQmRealtime()
 	if(!m_pQmRealtimeTransport->Available())
 		return;
 
-	SQmWebSocketConnectConfig ConnectConfig;
-	const std::string ParseError = ParseQmWebSocketUrl(m_aQmRealtimeUrl, ConnectConfig);
-	if(!ParseError.empty())
-	{
-		if(!m_QmRealtimeFailureLogged)
-		{
-			m_QmRealtimeFailureLogged = true;
-			log_warn("qmclient", "realtime WebSocket URL is invalid: %s", ParseError.c_str());
-		}
-		return;
-	}
-
-	ConnectConfig.m_Protocol = g_Config.m_QmWebSocketProtocol;
-	ConnectConfig.m_MaxMessageSize = QMCLIENT_REALTIME_MAX_BYTES;
-	ConnectConfig.m_AllowInsecureTls = g_Config.m_QmWebSocketAllowInsecureTls != 0;
+	// 地址变更已在上方断开旧连接，只有发起连接时才需要解析地址并构造参数。
 	if(!m_pQmRealtimeTransport->Desired())
 	{
+		SQmWebSocketConnectConfig ConnectConfig;
+		const std::string ParseError = ParseQmWebSocketUrl(m_aQmRealtimeUrl, ConnectConfig);
+		if(!ParseError.empty())
+		{
+			if(!m_QmRealtimeFailureLogged)
+			{
+				m_QmRealtimeFailureLogged = true;
+				log_warn("qmclient", "realtime WebSocket URL is invalid: %s", ParseError.c_str());
+			}
+			return;
+		}
+
+		ConnectConfig.m_Protocol = g_Config.m_QmWebSocketProtocol;
+		ConnectConfig.m_MaxMessageSize = QMCLIENT_REALTIME_MAX_BYTES;
+		ConnectConfig.m_AllowInsecureTls = g_Config.m_QmWebSocketAllowInsecureTls != 0;
 		std::string Error;
 		if(!m_pQmRealtimeTransport->Connect(ConnectConfig, Error))
 		{

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdlib>
+#include <limits>
 #include <new>
 
 namespace
@@ -22,10 +23,10 @@ namespace
 		bool m_ThrowStart = false;
 		bool m_ThrowEnd = false;
 		bool m_ErrorAtEnd = false;
-		int m_ThrowCommand = -1;
-		int m_PlatformCommand = -1;
-		int m_ErrorCommand = -1;
-		int m_WarningCommand = -1;
+		unsigned m_ThrowCommand = std::numeric_limits<unsigned>::max();
+		unsigned m_PlatformCommand = std::numeric_limits<unsigned>::max();
+		unsigned m_ErrorCommand = std::numeric_limits<unsigned>::max();
+		unsigned m_WarningCommand = std::numeric_limits<unsigned>::max();
 		int m_Commands = 0;
 		int m_Starts = 0;
 		int m_Ends = 0;

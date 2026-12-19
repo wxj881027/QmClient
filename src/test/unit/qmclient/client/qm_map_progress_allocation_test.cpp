@@ -38,6 +38,54 @@ TEST(QmMapProgressAllocation, InterruptedTileIndexingCanFinishWithoutPublishingP
 	EXPECT_EQ(Map.Targets(-1), (std::vector<int>{0, 2}));
 }
 
+TEST(QmMapProgressAllocation, TerrainAllocationFailureLeavesMapUnpublishedAndRetryable)
+{
+	QmMapProgress::CMap Map(5, 1);
+	Map.SetTile(0, QmMapProgress::MakeTile(TILE_START));
+	Map.SetTile(2, QmMapProgress::MakeTile(TILE_FREEZE));
+	Map.SetTile(4, QmMapProgress::MakeTile(TILE_FINISH));
+	Map.FinalizeStep(Map.Size());
+	ASSERT_FALSE(Map.Finalized());
+	{
+		CPredictionAllocationFailure Fault;
+		EXPECT_THROW(Map.FinalizeStep(8), std::bad_alloc);
+	}
+	EXPECT_FALSE(Map.Ready());
+	Map.Finalize();
+	ASSERT_TRUE(Map.Ready());
+	EXPECT_EQ(Map.Tile(1).m_Penalty, 100000);
+	EXPECT_EQ(Map.Sources(0), std::vector<int>{0});
+}
+
+TEST(QmMapProgressAllocation, CompletedTerrainSurvivesDynamicFieldRestartsWithoutReallocation)
+{
+	QmMapProgress::CMap Map(5, 1);
+	Map.SetTile(0, QmMapProgress::MakeTile(TILE_START));
+	Map.SetTile(1, QmMapProgress::MakeTile(TILE_TIME_CHECKPOINT_FIRST));
+	Map.SetTile(2, QmMapProgress::MakeTile(TILE_FREEZE));
+	Map.SetTile(4, QmMapProgress::MakeTile(TILE_FINISH));
+	Map.Finalize();
+	QmMapProgress::CField Global, Segment;
+	for(int Checkpoint : {0, 2, 1})
+	{
+		Global.Start(Map, Checkpoint);
+		Segment.Start(Map, Checkpoint, 1);
+		bool Triggered;
+		{
+			CPredictionAllocationFailure Fault;
+			Map.FinalizeStep(64);
+			Global.Step(Map, 16);
+			Segment.Step(Map, 16);
+			Triggered = Fault.Triggered();
+		}
+		EXPECT_FALSE(Triggered);
+		ASSERT_TRUE(Global.Settled(1));
+		ASSERT_TRUE(Segment.Settled(1));
+		EXPECT_EQ(Global.Cost(1), Segment.Cost(1));
+		EXPECT_GT(Global.Cost(1).m_Effort, 500000);
+	}
+}
+
 TEST(QmMapProgressAllocation, FailedFieldRestartHidesOldEstimateAndRecovers)
 {
 	const auto Map = MakeProgressLine(5);

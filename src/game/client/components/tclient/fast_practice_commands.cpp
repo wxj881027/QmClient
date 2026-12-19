@@ -846,7 +846,7 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 	if(pLocal)
 	{
 		const CCharacterCore *pCore = pLocal->Core();
-		str_format(aBuf, sizeof(aBuf), "local_tee: present=1 deep=%d freeze_end=%d freeze_time=%d grounded=%d pos=%d,%d vel=%d,%d jumped=%d jumps=%d hook_state=%d",
+		str_format(aBuf, sizeof(aBuf), "local_tee: present=1 deep=%d freeze_end=%d freeze_time=%" PRId64 " grounded=%d pos=%d,%d vel=%d,%d jumped=%d jumps=%d hook_state=%d",
 			pCore->m_DeepFrozen ? 1 : 0, pCore->m_FreezeEnd, pLocal->m_FreezeTime, pLocal->IsGrounded() ? 1 : 0,
 			round_to_int(pCore->m_Pos.x), round_to_int(pCore->m_Pos.y),
 			round_to_int(pCore->m_Vel.x), round_to_int(pCore->m_Vel.y),
@@ -890,8 +890,7 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 			round_to_int(CameraCenter.x), round_to_int(CameraCenter.y));
 		Print(aBuf);
 	}
-	// 时钟对照：分支世界 tick、服务器游戏 tick 与预测 tick。分支世界如果落后预测 tick，
-	// 它消费的输入就是旧的，表现为按键延迟好几帧才生效。
+	// 联网时钟与本地练习时钟独立推进，输入环只记录发给服务器的锁定输入。
 	{
 		const int GameTick = pSelf->Client()->GameTick(g_Config.m_ClDummy);
 		const int PredTick = pSelf->Client()->PredGameTick(g_Config.m_ClDummy);

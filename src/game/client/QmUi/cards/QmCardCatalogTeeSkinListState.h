@@ -13,6 +13,12 @@
 #include <tuple>
 #include <utility>
 
+// 卡片定义跨帧复用，Esc 菜单滑入时只移动视口。绘制和点击都以本帧的裁剪区为准。
+inline bool SettingsTeeSkinListShouldRender(const CUi &Ui, const CUIRect &Content)
+{
+	return Ui.RenderOnly() || CSettingsSkinLoadViewport::RowVisible(false, Content, Ui.IsClipped() ? Ui.ClipArea() : nullptr);
+}
+
 // 首格只与当前皮肤交换；同一换算既可从显示位置取源索引，也可从源索引还原显示位置。
 inline int SettingsTeeSkinSwapFirst(int Index, int PinnedIndex)
 {

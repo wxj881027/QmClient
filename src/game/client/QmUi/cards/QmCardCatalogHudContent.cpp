@@ -486,9 +486,9 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 
 	CUIRect Row, LabelColumn, ControlColumn;
 	Flow.Text("qmclient-notifications-basic-info-note", Localize("Join, version, rules, and help messages stay in chat instead of popups"), 0.0f, Metrics.m_SmallSize, 0.0f, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [this, &Metrics](const CUIRect &Rect, const char *pText) {
-			CUIRect Row = Rect;
+			CUIRect NoteRect = Rect;
 			TextRender()->TextColor(ColorRGBA(0.9f, 0.9f, 0.9f, 0.8f));
-			RenderQmHudLabel("qmclient-notifications-basic-info-note", &Row, pText, Metrics.m_SmallSize);
+			RenderQmHudLabel("qmclient-notifications-basic-info-note", &NoteRect, pText, Metrics.m_SmallSize);
 			TextRender()->TextColor(TextRender()->DefaultTextColor()); });
 	static CButtonContainer s_QmHudNotificationBgColorId;
 	{

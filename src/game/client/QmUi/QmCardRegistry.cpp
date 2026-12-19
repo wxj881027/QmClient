@@ -520,7 +520,7 @@ namespace qm_card_registry
 
 		constexpr size_t SEARCH_MAX_MATCH_KEYS = 8;
 		// 长帮助句不是可绘制行：仍参与卡片打分，但不塞进命中列表/定位键。
-		constexpr size_t SEARCH_MAX_MATCH_TEXT = 80;
+		constexpr int SEARCH_MAX_MATCH_TEXT = 80;
 
 		int SearchMatchScore(const char *pText, const std::string &Token, int Weight, const SFuzzySearchToken *pFuzzyToken)
 		{

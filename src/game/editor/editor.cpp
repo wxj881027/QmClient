@@ -140,22 +140,6 @@ CEditor::~CEditor()
 	m_QuadArtImageInfo.Free();
 }
 
-static const char *const CURVE_TYPE_NAMES_SHORT[] = {
-	Localizable("N", "Editor"),
-	Localizable("L", "Editor"),
-	Localizable("S", "Editor"),
-	Localizable("F", "Editor"),
-	Localizable("M", "Editor"),
-	Localizable("B", "Editor bezier curve abbreviation")};
-static_assert(std::size(CURVE_TYPE_NAMES_SHORT) == NUM_CURVETYPES);
-
-static const char *CurveTypeNameShort(int CurveType)
-{
-	if(0 <= CurveType && CurveType < (int)std::size(CURVE_TYPE_NAMES_SHORT))
-		return Localize(CURVE_TYPE_NAMES_SHORT[CurveType], CurveType == CURVETYPE_BEZIER ? "Editor bezier curve abbreviation" : "Editor");
-	return "!?";
-}
-
 static const json_value *EditorCollabJsonField(const json_value *pObject, const char *pName)
 {
 	if(!pObject || pObject->type != json_object)
@@ -1196,13 +1180,12 @@ void CEditor::ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer,
 			// We can have multiple alignments having the same difference/distance
 			if(Diff.x == SmallestDiff.x)
 			{
-				vAlignmentsX.push_back(SAlignmentInfo{
+				vAlignmentsX.emplace_back(
 					*pQuadPoint, // Aligned point
-					{OrigPoint.y}, // Value that can change (which is not snapped), original position
+					OrigPoint.y, // Value that can change (which is not snapped), original position
 					EAxis::AXIS_Y, // The alignment axis
 					PointIndex, // The index of the point
-					DirectedDiff.x,
-				});
+					DirectedDiff.x);
 			}
 		}
 
@@ -1217,13 +1200,12 @@ void CEditor::ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer,
 
 			if(Diff.y == SmallestDiff.y)
 			{
-				vAlignmentsY.push_back(SAlignmentInfo{
+				vAlignmentsY.emplace_back(
 					*pQuadPoint,
-					{OrigPoint.x},
+					OrigPoint.x,
 					EAxis::AXIS_X,
 					PointIndex,
-					DirectedDiff.y,
-				});
+					DirectedDiff.y);
 			}
 		}
 	};
@@ -1372,13 +1354,12 @@ void CEditor::ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, 
 
 			if(Diff.x == SmallestDiff.x)
 			{
-				vAlignmentsX.push_back(SAlignmentInfo{
+				vAlignmentsX.emplace_back(
 					Aligned,
-					{AABB.m_aPoints[Point].y},
+					AABB.m_aPoints[Point].y,
 					EAxis::AXIS_Y,
 					Point,
-					DirectedDiff.x,
-				});
+					DirectedDiff.x);
 			}
 		}
 
@@ -1392,13 +1373,12 @@ void CEditor::ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, 
 
 			if(Diff.y == SmallestDiff.y)
 			{
-				vAlignmentsY.push_back(SAlignmentInfo{
+				vAlignmentsY.emplace_back(
 					Aligned,
-					{AABB.m_aPoints[Point].x},
+					AABB.m_aPoints[Point].x,
 					EAxis::AXIS_X,
 					Point,
-					DirectedDiff.y,
-				});
+					DirectedDiff.y);
 			}
 		}
 	};
@@ -2093,8 +2073,10 @@ void CEditor::DoQuadPointInteraction(int LayerIndex, const std::shared_ptr<CLaye
 
 					m_PointPopupContext.m_pEditor = this;
 					m_PointPopupContext.m_SelectedQuadPoint = PointIndex;
-					m_PointPopupContext.m_SelectedQuadIndex = Map()->FindSelectedQuadIndex(QuadIndex);
-					dbg_assert(m_PointPopupContext.m_SelectedQuadIndex >= 0, "Selected quad index not found for quad point popup");
+					m_PointPopupContext.m_QuadIndex = QuadIndex;
+					m_PointPopupContext.m_pLayer = pLayer;
+					m_PointPopupContext.m_vSelectedQuads = Map()->m_vSelectedQuads;
+					m_PointPopupContext.m_SelectedQuadPoints = Map()->m_SelectedQuadPoints;
 					Ui()->DoPopupMenu(&m_PointPopupContext, Ui()->MouseX(), Ui()->MouseY(), 120, 75, &m_PointPopupContext, PopupPoint);
 				}
 				Ui()->SetActiveItem(nullptr);
@@ -2493,11 +2475,11 @@ void CEditor::DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRG
 		m_ColorPickerPopupContext.m_HsvaColor = color_cast<ColorHSVA>(m_ColorPickerPopupContext.m_HslaColor);
 		m_ColorPickerPopupContext.m_Alpha = true;
 		m_ColorPickerPopupContext.m_State = EEditState::NONE;
-		m_pColorPickerPopupActiveId = pId;
+		m_ColorPickerBinding.Begin(pId);
 		Ui()->ShowPopupColorPicker(Ui()->MouseX(), Ui()->MouseY(), &m_ColorPickerPopupContext);
 	}
 
-	if(m_pColorPickerPopupActiveId != pId)
+	if(!m_ColorPickerBinding.IsActive(pId))
 		return;
 
 	const ColorRGBA PickerColor = m_ColorPickerPopupContext.m_RgbaColor;
@@ -2507,13 +2489,8 @@ void CEditor::DoColorPickerButton(const void *pId, const CUIRect *pRect, ColorRG
 		return;
 	}
 
-	m_pColorPickerPopupActiveId = nullptr;
 	EEditState &State = m_ColorPickerPopupContext.m_State;
-	if(State == EEditState::EDITING)
-		State = EEditState::END;
-	else if(State == EEditState::START || (State == EEditState::NONE && PickerColor.PackAlphaLast() != Color.PackAlphaLast()))
-		State = EEditState::ONE_GO;
-
+	State = m_ColorPickerBinding.Finish(m_ColorPickerPopupContext, pId, Color.PackAlphaLast()).m_State;
 	if(State != EEditState::NONE)
 		SetColor(PickerColor);
 	State = EEditState::NONE;
@@ -3484,11 +3461,11 @@ bool CEditor::ReplaceSound(const char *pFilename, int StorageType, bool CheckDup
 	IStorage::StripPathAndExtension(pFilename, aBuf, sizeof(aBuf));
 	if(CheckDuplicate)
 	{
-		for(const auto &pSound : Map()->m_vpSounds)
+		for(const auto &pExistingSound : Map()->m_vpSounds)
 		{
-			if(!str_comp(pSound->m_aName, aBuf))
+			if(!str_comp(pExistingSound->m_aName, aBuf))
 			{
-				ShowFileDialogError(Localize("Sound named '%s' was already added.", "Editor"), pSound->m_aName);
+				ShowFileDialogError(Localize("Sound named '%s' was already added.", "Editor"), pExistingSound->m_aName);
 				return false;
 			}
 		}
@@ -5779,8 +5756,7 @@ void CEditor::Reset(bool CreateDefault)
 	Ui()->ReleaseActiveTextInput(&m_LayerPanelState.m_Search);
 	m_LayerPanelState.m_Search.Clear();
 	m_LayerPanelState.Reset();
-	m_pColorPickerPopupActiveId = nullptr;
-	m_ColorPickerPopupContext.m_State = EEditState::NONE;
+	m_ColorPickerBinding.Reset(m_ColorPickerPopupContext);
 }
 
 void CEditor::AddDefaultMap()
@@ -5859,6 +5835,8 @@ void CEditor::Init()
 	str_copy(m_aCollabStatus, Localize("Not in a collaboration room", "Editor"));
 	m_UI.SetPopupMenuClosedCallback([this]() {
 		m_PopupEventWasActivated = false;
+		// 取色器的关闭回调已经提交最后一帧文本。即使角点属性也关闭了，仍要在原选区收尾。
+		FinishPointColorEdit();
 	});
 	m_UI.SetDispatchInputCallback([this](const IInput::CEvent &Event) {
 		OnInput(Event);

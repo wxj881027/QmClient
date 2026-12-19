@@ -74,9 +74,12 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 
 	int PredictionTick = Client()->GetPredictionTick();
 
+	const auto &Practice = GameClient()->m_FastPractice;
 	float Ct;
 	if(ViewTick >= 0)
 		Ct = (QmItemTickDelta(ViewTick, pCurrent->m_StartTick) + GameClient()->m_Ghost.ManualRenderIntra()) / (float)Client()->GameTickSpeed();
+	else if(!GameClient()->IsRenderingDummyMiniMap() && Practice.PracticeWorldClockActive())
+		Ct = (QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick, -1) + Practice.PracticeIntraTick()) / (float)Client()->GameTickSpeed();
 	else if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
 		Ct = (QmItemTickDelta(PredictionTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
 	else
@@ -293,7 +296,6 @@ void CItems::RenderFlag(const CNetObj_Flag *pPrev, const CNetObj_Flag *pCurrent,
 void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float AlphaScale, int ViewTick)
 {
 	int Type = std::clamp(pCurrent->m_Type, -1, NUM_LASERTYPES - 1);
-	const bool PlayerLaserType = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN || Type == LASERTYPE_GUN || Type == LASERTYPE_PLASMA;
 	int ColorIn, ColorOut;
 	switch(Type)
 	{
@@ -353,6 +355,12 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 		const float Intra = GameClient()->m_Ghost.ManualRenderIntra();
 		Ticks = Type == LASERTYPE_DOOR ? 1.0f : QmItemTickDelta(ViewTick, pCurrent->m_StartTick) + Intra;
 		TicksHead = (float)ViewTick + Intra;
+	}
+	else if(IsPredicted && !GameClient()->IsRenderingDummyMiniMap() && GameClient()->m_FastPractice.PracticeWorldClockActive())
+	{
+		const auto &Practice = GameClient()->m_FastPractice;
+		Ticks = Type == LASERTYPE_DOOR ? 1.0f : QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick) + Practice.PracticeIntraTick();
+		TicksHead = (float)Practice.PracticeTick() + Practice.PracticeIntraTick();
 	}
 	else if(Type == LASERTYPE_DOOR)
 	{

@@ -105,7 +105,7 @@ TEST_F(CQmStorageLayout, MigratesKnownFilesAndTreesOnce)
 	Write("qm_local_map_tags.txt", "tags");
 
 	ASSERT_TRUE(qm_storage::MigrateStorageLayout(m_pStorage.get()));
-	EXPECT_TRUE(m_pStorage->FileExists(qm_storage::LAYOUT_MIGRATION_MARKER_FILE, IStorage::TYPE_SAVE));
+	EXPECT_EQ(Read(qm_storage::LAYOUT_MIGRATION_MARKER_FILE), "2\n");
 	EXPECT_EQ(Read(qm_storage::PROFILES_FILE), "profiles");
 	EXPECT_EQ(Read(qm_storage::STATISTICS_FILE), "statistics");
 	EXPECT_EQ(Read("qmclient/content/rank1/demos/run.demo"), "demo");

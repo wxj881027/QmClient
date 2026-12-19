@@ -903,7 +903,9 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		static float s_MinX = 0, s_MinY = 0, s_MaxX = 0, s_MaxY = 0;
 		static bool s_HasRect = false;
 		static std::map<const char *, uint64_t> s_ByCaller;
+#if defined(CONF_PLATFORM_WIN64)
 		static std::map<uintptr_t, uint64_t> s_ByAddr;
+#endif
 		const uint64_t Frame = Client() ? Client()->PerfFrame() : 0;
 		if(Frame != s_LastFrame)
 		{
@@ -918,8 +920,10 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 					dbg_msg("qm_blur_roi", "frames=%llu calls=%llu avg_phys_frac=%.4f avg_bbox_frac=%.4f", (unsigned long long)s_Frames, (unsigned long long)s_Calls, s_SumPhysFrac / s_Frames, s_SumBBoxFrac / s_Frames);
 					for(const auto &Pair : s_ByCaller)
 						dbg_msg("qm_blur_roi_caller", "%s calls=%llu", Pair.first, (unsigned long long)Pair.second);
+#if defined(CONF_PLATFORM_WIN64)
 					for(const auto &Pair : s_ByAddr)
 						dbg_msg("qm_blur_roi_addr", "caller_rva=0x%llx calls=%llu", (unsigned long long)(Pair.first - (uintptr_t)GetModuleHandleA(nullptr)), (unsigned long long)Pair.second);
+#endif
 				}
 			}
 			s_LastFrame = Frame;
@@ -2063,17 +2067,17 @@ void CUi::RenderBatchableRect(const CUIRect *pRect, ColorRGBA Color, int Corners
 
 int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const unsigned Flags)
 {
-	if(RenderOnly())
+	if(RenderOnly() || pId == nullptr)
+		return 0;
+	// 手动拖动等操作也会设置活动项。按钮不能接管同一 ID 的拖动或替它续期。
+	if(m_pActiveItem == pId && m_ActiveButtonLogicButton < 0)
 		return 0;
 	// 过渡趟内命中不在动画中的临时矩形上结算：本控件若还留着按下状态，
 	// 直接释放，不能等过渡结束后在目标位置补发一次点击。
 	if(PointerInputSuppressed())
 	{
 		if(m_pActiveItem == pId)
-		{
 			SetActiveItem(nullptr);
-			m_ActiveButtonLogicButton = -1;
-		}
 		return 0;
 	}
 	// 同一帧内只允许一个按钮激活。触摸按下后页面立刻切换时（例如游戏内点「设置」
@@ -2120,7 +2124,6 @@ int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const
 				m_ButtonActivatedThisFrame = true;
 			}
 			SetActiveItem(nullptr);
-			m_ActiveButtonLogicButton = -1;
 		}
 	}
 

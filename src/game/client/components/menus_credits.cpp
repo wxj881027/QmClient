@@ -258,15 +258,15 @@ void CMenus::RenderSettingsContributors(CUIRect MainView, bool PrewarmOnly)
 	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (PrewarmOnly ? 1u : 0u);
 	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (HasSponsorDeveloper ? 1u : 0u);
 	const uint64_t DefinitionsRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, CardLayoutRevision);
-	const auto BuildDefinitions = [this, Metrics, ReadOnly = PrewarmOnly, ActiveTab, SponsorsRevision, HasSponsorDeveloper](std::vector<SSettingsCardDefinition> &vCards) {
+	const auto BuildDefinitions = [this, Metrics, PrewarmOnly, ActiveTab, SponsorsRevision, HasSponsorDeveloper](std::vector<SSettingsCardDefinition> &vCards) {
 		if(ActiveTab == CREDITS_SETTINGS_TAB_QMCLIENT)
-			AppendQmClientContributorCards(vCards, Metrics, ReadOnly, SponsorsRevision, HasSponsorDeveloper);
+			AppendQmClientContributorCards(vCards, Metrics, PrewarmOnly, SponsorsRevision, HasSponsorDeveloper);
 		else
 		{
 			// 「其他」子页签已并入友链：友链 + DDNet/TClient 署名三张卡同页。
-			AppendFriendLinkCards(vCards, Metrics, ReadOnly);
-			AppendDdnetContributorCard(vCards, Metrics, ReadOnly);
-			AppendTClientDeveloperCard(vCards, Metrics, ReadOnly);
+			AppendFriendLinkCards(vCards, Metrics, PrewarmOnly);
+			AppendDdnetContributorCard(vCards, Metrics, PrewarmOnly);
+			AppendTClientDeveloperCard(vCards, Metrics, PrewarmOnly);
 		}
 	};
 
@@ -375,7 +375,7 @@ void CMenus::AppendTClientDeveloperCard(std::vector<SSettingsCardDefinition> &vC
 
 	SSettingsCardDefinition Developers;
 	Developers.m_Spec = {"deck:tclient-info-developers", Localize("TClient Developers"), qm_card_registry::ResolveLocalizedDescription("deck:tclient-info-developers")};
-	Developers.m_RenderMeasured = [this, Metrics, LineHeight, LineSpacing, BodySize, ReadOnly](CUIRect &Content) {
+	Developers.m_RenderMeasured = [this, LineHeight, LineSpacing, BodySize, ReadOnly](CUIRect &Content) {
 		static CButtonContainer s_DiscordButton, s_WebsiteButton, s_GithubButton, s_SupportButton;
 		CSettingsContentLayoutFlow Flow(Content);
 		CUIRect Row, LeftButton, RightButton;
@@ -472,7 +472,7 @@ void CMenus::AppendFriendLinkCards(std::vector<SSettingsCardDefinition> &vCards,
 
 	SSettingsCardDefinition FriendLinks;
 	FriendLinks.m_Spec = {"deck:credits-friend-links", Localize("Friend links"), qm_card_registry::ResolveLocalizedDescription("deck:credits-friend-links")};
-	FriendLinks.m_RenderMeasured = [this, Metrics, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) {
+	FriendLinks.m_RenderMeasured = [this, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) {
 		static CButtonContainer s_DdnetWorkshopButton, s_DdnetWebsiteButton, s_QmClientWebsiteButton;
 		static CButtonContainer s_ShengyanButton, s_TeeDataButton, s_DdStatsButton, s_AxiomButton, s_DdnetArchiveShareButton;
 		static CButtonContainer s_DdnetSandboxButton;

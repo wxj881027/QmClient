@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == 능동적 연결 끊기는 클라이언트를 닫지 않고 서버에서만 나가니, 일부러 쓸 때만 누르도록 두세요.
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== 고급 옵션에서 분류 필터와 색을 추가할 수 있습니다. 접속, 버전, 규칙, 도움말 문구는 그대로 채팅에 남습니다.
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == 모두 복사는 걸러진 행만 복사하니, 전체 목록이 필요하면 먼저 검색을 지우세요.
 
@@ -4034,9 +4031,6 @@ Death tile outline width
 Deaths
 == 사망 횟수
 
-Debug graph
-== 디버그 그래프
-
 Debug graph panel opacity (percent)
 == 디버그 그래프 패널 불투명도 (백분율)
 
@@ -4051,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == 디버그 모드
-
-Debug performance graph panel
-== 디버그 성능 그래프 패널
 
 Debug quad layer clipping.
 == 쿼드 레이어 클리핑 디버그
@@ -4534,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == 용해
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
 
 Do not auto-show server info on entering map
 == 입장 시 서버 정보를 자동으로 표시하지 않음
@@ -5102,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Echo 명령을 실행했습니다
 
-Echo follows the original chat color
-== Echo는 원래 채팅 색상을 따릅니다
-
-Echo text color when not inheriting chat color
-== 채팅 색상을 상속하지 않을 때의 Echo 텍스트 색상
-
 Echo the config value in chat window
 == 설정값을 채팅창에 표시
 
@@ -5356,6 +5344,12 @@ Enable dynamic FOV
 
 Enable dynamic FOV, wider view at higher speed
 == 동적 시야 활성화, 이동이 빠를수록 시야가 넓어짐
+
+Enable Dynamic Island
+== Enable Dynamic Island
+
+Enable Dynamic Island HUD style
+== Enable Dynamic Island HUD style
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == 각 요소를 켠 다음 위치와 크기를 정하세요. HUD는 게임 화면 위에 그려집니다.
@@ -6863,8 +6857,8 @@ Gaussian
 General
 == 일반
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== DDNet 일반 게임플레이 표시: 다른 플레이어와 그림자 불투명도, 배경 쿼드, 기본 줌.
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
 
 Generated skin outline color
 == 생성된 외곽선 색상
@@ -7673,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD 편집기 미리보기
 
-HUD notifications
-== HUD 알림
+HUD notification bar
+== HUD notification bar
 
 HUD rainbow colors
 == HUD 무지개 색상
@@ -8173,9 +8167,6 @@ Invite to team
 
 Invites are disabled
 == 초대가 비활성화되었습니다
-
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== 이것은 진단용 오버레이일 뿐 게임플레이 데이터가 아니므로 지도를 가리면 불투명도를 낮추세요.
 
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Gores 모드에서만 나타납니다. 팀이 없는 플레이어도 세려면 팀 0 포함을 켜세요.
@@ -13727,6 +13718,9 @@ Save-function is disabled on this server
 Saved
 == 저장했습니다
 
+Saved custom UI theme values (internal)
+== Saved custom UI theme values (internal)
+
 Saved with your title and shared with other QmClient players.
 == 칭호와 함께 저장되며 다른 QmClient 플레이어에게 공유됩니다.
 
@@ -15095,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == 수정된 설정 변수만 표시
 
+Show only players on your own team; other teams are hidden.
+== Show only players on your own team; other teams are hidden.
+
 Show only servers with unfinished maps
 == 미완료 맵이 있는 서버만 표시
 
@@ -15331,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == 시작 메뉴 이미지 표시
+
+Show static borders
+== Show static borders
 
 Show stats
 == 통계 표시
@@ -16664,8 +16664,8 @@ System message color
 System message text gradient color
 == 시스템 메시지 텍스트 그라데이션 색상
 
-System prompt text color
-== 시스템 프롬프트 텍스트 색상
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: 적용 · 위/아래: 선택
@@ -17423,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Gores 익사 보드 표시를 선택하고 표시할 플레이어 수와 카드 불투명도를 설정하며, 아바타에는 플레이어 Tee 표시를 추가하세요.
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== 입력 표시를 선택한 다음 키보드 크기, 마우스 크기, 불투명도, 위치 슬라이더로 크기와 위치를 조정하세요.
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== '다른 플레이어 표시'를 체크하면 다른 팀이 반투명하게 그려집니다. 그 아래 종속 행에서 그림자 불투명도를 설정하고, '배경 쿼드 표시'와 '기본 줌'으로 화면을 조정하세요.
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == 키 걸림 상태 표시, 해머 상태 표시, dummy 조작 상태 표시, dummy 복사 상태 표시 중 필요한 것을 선택하세요.
@@ -18023,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 모드 사용을 켜거나 Gores 모드에서 자동 사용에 맡기고, 자동 무기 전환 같은 항목을 고른 뒤 Gores 모드 키를 할당합니다.
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == "파이 메뉴 활성화"를 켜고 "바인드" 페이지에서 "파이 메뉴" 명령을 지정하세요. 플레이어 근처에서 그 키를 누른 채 옵션 위에서 놓으면 됩니다. 옵션을 두 목록 사이로 끌어 표시 여부를 바꿀 수 있습니다.
 
@@ -18049,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == 갈고리 강도 아이콘 표시를 켜고, 필요하면 갈고리 강도 숫자 표시를 켠 뒤 갈고리 강도 범위를 고릅니다.
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== 중요 서버 안내를 알림으로 표시 또는 Echo 메시지를 알림으로 보내기를 켜고, 알림 표시 시간과 글자 크기를 설정하세요.
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 내 좌표 표시 또는 다른 플레이어 좌표 표시를 켜고, X 표시와 Y 표시를 선택하세요.
@@ -18184,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI 크기 백분율
+
+UI theme preset: 0=default, 1=custom
+== UI theme preset: 0=default, 1=custom
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == %d개의 선택된 항목을 삭제할 수 없습니다. 첫 번째 실패 항목은 '%s'입니다.
@@ -18661,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == 윤곽선 색상 통일
-
-Use original style
-== 원본 스타일 사용
-
-Use original style for Dynamic Island
-== 다이나믹 아일랜드 오리지널 스타일 사용
 
 Use pre-input to predict other players for more accurate input prediction
 == 사전 입력을 사용하여 다른 플레이어를 예측해 더 정확한 입력 예측
@@ -20018,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == 인터페이스 동작량(전환, 카드 등장, 재배열 애니메이션, 스크롤 감각)과 모든 입력 필드의 커서 모양을 설정합니다.
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== FPS, 프레임 시간, RTT, 예측 리드를 표시합니다. 기준선을 넘는 막대는 60 FPS 프레임 예산을 초과한 것입니다.
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == 표시 대상은 Tee 색상과 아이콘에 모두 적용됩니다. 각 아이콘은 방향키 표시와 별개로 켜거나 끌 수 있습니다.
 
@@ -20036,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == "네임플레이트 텍스트 효과"를 켜고 "개별 조정"을 연 뒤 "테두리", "그라데이션", "무지개", "발광"을 켜고 해당 범위와 색상을 설정하세요.
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== cl_show_perf 1을 입력하면 패널이 표시됩니다.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.

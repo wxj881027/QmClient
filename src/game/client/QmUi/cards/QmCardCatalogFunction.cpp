@@ -155,10 +155,6 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row, LabelColumn, ControlColumn;
 	// 行距由行自己声明，行后不再补 Space：卡底和下一行的间距都由下一行自己给出。
-	const auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const char *pText, int *pValue) {
-		if(Flow.Control(pText, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(pValue, pText, Localize(pText), pValue, &Row, PrewarmOnly);
-	};
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
 		{
 			{&g_Config.m_QmAutoUnspecOnUnfreeze, Localizable("Auto unspec on unfreeze"), Localize("Auto unspec on unfreeze")},
@@ -268,9 +264,6 @@ namespace qm_card_catalog
 			return true;
 		case EQmModuleId::AxiomGores:
 			Add(Id, "qm:axiom_gores", "Axiom Server (Gores)", "Axiom server moving tiles and login", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionAxiomGoresContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
-			return true;
-		case EQmModuleId::KeyBinds:
-			Add(Id, "qm:key_binds", "Key Bindings", "Common key bindings", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionKeyBindsContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth); });
 			return true;
 		case EQmModuleId::Emoticons:
 			Add(Id, "qm:emoticons", "Emoticons", "Large emoticons and launch mode", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionEmoticonsContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth); });

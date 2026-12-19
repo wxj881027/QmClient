@@ -102,7 +102,7 @@ TEST_F(AsyncLogger, DestructorDrainsQueuedMessage)
 	auto pLogger = std::make_unique<CLoggerAsync>(TakeFile(), false, true);
 	const auto Msg = Message("queued");
 	pLogger->Log(&Msg);
-	ASSERT_TRUE(WaitForAsyncIo([pLogger = std::move(pLogger)]() mutable { pLogger.reset(); }));
+	ASSERT_TRUE(WaitForAsyncIo([pOwnedLogger = std::move(pLogger)]() mutable { pOwnedLogger.reset(); }));
 	Expect(std::string("queued") + s_pNewline);
 }
 
@@ -112,11 +112,11 @@ TEST_F(AsyncLogger, RepeatedFinishDrainsOnceAndIgnoresLaterMessages)
 	const auto Accepted = Message("accepted");
 	const auto Late = Message("late");
 	pLogger->Log(&Accepted);
-	ASSERT_TRUE(WaitForAsyncIo([pLogger = std::move(pLogger), Late]() mutable {
-		pLogger->GlobalFinish();
-		pLogger->Log(&Late);
-		pLogger->GlobalFinish();
-		pLogger.reset();
+	ASSERT_TRUE(WaitForAsyncIo([pOwnedLogger = std::move(pLogger), Late]() mutable {
+		pOwnedLogger->GlobalFinish();
+		pOwnedLogger->Log(&Late);
+		pOwnedLogger->GlobalFinish();
+		pOwnedLogger.reset();
 	}));
 	Expect(std::string("accepted") + s_pNewline);
 }
@@ -128,9 +128,9 @@ TEST_F(AsyncLogger, SharedRouterCanFinishTheSameBackendTwice)
 	pLogger.reset();
 	const auto Msg = Message("routed");
 	pRouter->Log(&Msg);
-	ASSERT_TRUE(WaitForAsyncIo([pRouter = std::move(pRouter)]() mutable {
-		pRouter->GlobalFinish();
-		pRouter.reset();
+	ASSERT_TRUE(WaitForAsyncIo([pOwnedRouter = std::move(pRouter)]() mutable {
+		pOwnedRouter->GlobalFinish();
+		pOwnedRouter.reset();
 	}));
 	Expect(std::string("routed") + s_pNewline);
 }
@@ -140,9 +140,9 @@ TEST_F(AsyncLogger, ConcurrentFinishCallsShareTheDrain)
 	auto pLogger = std::make_shared<CLoggerAsync>(TakeFile(), false, true);
 	const auto Msg = Message("concurrent");
 	pLogger->Log(&Msg);
-	ASSERT_TRUE(WaitForAsyncIo([pLogger = std::move(pLogger)] {
-		std::thread First([pLogger] { pLogger->GlobalFinish(); });
-		std::thread Second([pLogger] { pLogger->GlobalFinish(); });
+	ASSERT_TRUE(WaitForAsyncIo([pSharedLogger = std::move(pLogger)] {
+		std::thread First([pSharedLogger] { pSharedLogger->GlobalFinish(); });
+		std::thread Second([pSharedLogger] { pSharedLogger->GlobalFinish(); });
 		First.join();
 		Second.join();
 	}));
@@ -156,9 +156,9 @@ TEST_F(AsyncLogger, BorrowedFileRemainsWritableAfterDrain)
 	const auto Msg = Message("logger");
 	pLogger->Log(&Msg);
 	auto pWritten = std::make_shared<unsigned>(0);
-	ASSERT_TRUE(WaitForAsyncIo([pLogger = std::move(pLogger), File, pWritten]() mutable {
-		pLogger->GlobalFinish();
-		pLogger.reset();
+	ASSERT_TRUE(WaitForAsyncIo([pOwnedLogger = std::move(pLogger), File, pWritten]() mutable {
+		pOwnedLogger->GlobalFinish();
+		pOwnedLogger.reset();
 		*pWritten = io_write(File, "owner", 5);
 		io_close(File);
 	}));
@@ -177,7 +177,7 @@ TEST_F(AsyncLogger, FilterDropsExcludedMessages)
 	Msg = Message("kept");
 	Msg.m_Level = LEVEL_ERROR;
 	pLogger->Log(&Msg);
-	ASSERT_TRUE(WaitForAsyncIo([pLogger = std::move(pLogger)]() mutable { pLogger.reset(); }));
+	ASSERT_TRUE(WaitForAsyncIo([pOwnedLogger = std::move(pLogger)]() mutable { pOwnedLogger.reset(); }));
 	Expect(std::string("kept") + s_pNewline);
 }
 
@@ -188,7 +188,7 @@ TEST_F(AsyncLogger, ColorOutputKeepsEscapesAndNewline)
 	Msg.m_HaveColor = true;
 	Msg.m_Color = {1, 2, 3};
 	pLogger->Log(&Msg);
-	ASSERT_TRUE(WaitForAsyncIo([pLogger = std::move(pLogger)]() mutable { pLogger.reset(); }));
+	ASSERT_TRUE(WaitForAsyncIo([pOwnedLogger = std::move(pLogger)]() mutable { pOwnedLogger.reset(); }));
 	Expect(std::string("\x1b[38;2;1;2;3mcolor\x1b[0m") + s_pNewline);
 }
 
@@ -200,7 +200,7 @@ TEST_F(AsyncLogger, FutureBindingTransfersStartupAndLiveMessages)
 	pFuture->Set(std::make_shared<CLoggerAsync>(TakeFile(), false, true));
 	const auto Live = Message("live");
 	pFuture->Log(&Live);
-	ASSERT_TRUE(WaitForAsyncIo([pFuture = std::move(pFuture)]() mutable { pFuture.reset(); }));
+	ASSERT_TRUE(WaitForAsyncIo([pOwnedFuture = std::move(pFuture)]() mutable { pOwnedFuture.reset(); }));
 	Expect(std::string("startup") + s_pNewline + "live" + s_pNewline);
 }
 

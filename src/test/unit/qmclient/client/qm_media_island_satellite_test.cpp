@@ -12,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -174,6 +175,41 @@ TEST(QmHudMediaIslandSatellite, AdvanceIsIdempotentWithinTheSameTick)
 	const SHudMediaIslandBlobPose Second = QmHudMediaIslandBlobPose(Spring);
 	EXPECT_FLOAT_EQ(First.m_Travel, Second.m_Travel);
 	EXPECT_EQ(LastTick, 100);
+}
+
+TEST(QmHudMediaIslandSatellite, FullSatelliteStripStillSelectsNearestIncomingSwapAndBreaksTiesByOrder)
+{
+	const std::vector<SSwapCountdownState> vSwaps{
+		{"outgoing", 510, 1, true},
+		{"later", 900, 2, false},
+		{"first", 600, 3, false},
+		{"second", 600, 4, false},
+		{"ready", 500, 5, false}};
+	std::array<SHudMediaIslandCountdownInput, 2> aInputs{};
+	const auto Selection = QmHudMediaIslandCollectSwaps(vSwaps, 1, 2000, 0.5f, 50, aInputs);
+
+	ASSERT_EQ(Selection.m_Count, 2);
+	EXPECT_EQ(aInputs[0].m_Id, *QmSwapCountdownDisplayId(1, 1));
+	EXPECT_TRUE(aInputs[0].m_SwapOutgoing);
+	EXPECT_EQ(aInputs[1].m_Id, *QmSwapCountdownDisplayId(2, 1));
+	EXPECT_EQ(Selection.m_IncomingIndex, 3);
+}
+
+TEST(QmHudMediaIslandSatellite, SwapStripSkipsInvalidAndExpiredRequestsAndShowsIncomingAtTenSeconds)
+{
+	std::array<SHudMediaIslandCountdownInput, 4> aInputs{};
+	const std::vector<SSwapCountdownState> vSwaps{
+		{"expired", 1000, 1, false},
+		{"invalid", 2700, 0, false},
+		{"future", 4100, 2, false},
+		{"incoming", 3001, 3, false}};
+	const auto Before = QmHudMediaIslandCollectSwaps(vSwaps, 0, 4000, 0.5f, 50, aInputs);
+	EXPECT_EQ(Before.m_Count, 1);
+	EXPECT_EQ(Before.m_IncomingIndex, -1);
+	const auto AtBoundary = QmHudMediaIslandCollectSwaps(vSwaps, 0, 4000, 1.0f, 50, aInputs);
+	EXPECT_EQ(AtBoundary.m_IncomingIndex, 3);
+	EXPECT_EQ(QmHudMediaIslandCollectSwaps(vSwaps, 0, 4000, 0.0f, 0, aInputs).m_Count, 0);
+	EXPECT_EQ(QmHudMediaIslandCollectSwaps({}, 0, 4000, 0.0f, 50, aInputs).m_IncomingIndex, -1);
 }
 
 TEST(QmHudMediaIslandSatellite, SwapCompletionKeepsIdentityAndDoesNotRestartProgressRing)

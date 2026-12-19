@@ -1587,9 +1587,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		const uint64_t Frame = Ui()->PopupSourceFrame();
 		if(s_RowReflowFrame != Frame)
 		{
-			const double Now = time_get();
-			const float Dt = s_RowReflowLastSec > 0.0 ? (float)((Now - s_RowReflowLastSec) / time_freq()) : 0.0f;
-			s_RowReflowLastSec = Now;
+			const double ReflowNow = time_get();
+			const float Dt = s_RowReflowLastSec > 0.0 ? (float)((ReflowNow - s_RowReflowLastSec) / time_freq()) : 0.0f;
+			s_RowReflowLastSec = ReflowNow;
 			const float ScrollY = s_ListBox.ScrollOffsetY();
 			const bool ScrollChanged = s_RowReflowLastScrollY >= 0.0f && std::abs(ScrollY - s_RowReflowLastScrollY) > 0.5f;
 			s_RowReflowLastScrollY = ScrollY;

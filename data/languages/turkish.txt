@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == Aktif bağlantı kesme, istemciyi kapatmadan sunucudan çıkar; yalnızca bilerek kullanacağın bir tuşa ata.
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== Gelişmiş seçeneklerde kategori filtreleri ve renkler var; giriş, sürüm, kural ve yardım metinleri sohbette kalır.
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == Tümünü kopyala yalnızca süzülen satırları alır; tüm listeyi istiyorsan önce aramayı temizle.
 
@@ -4034,9 +4031,6 @@ Death tile outline width
 Deaths
 == Ölümler
 
-Debug graph
-== Hata ayıklama grafiği
-
 Debug graph panel opacity (percent)
 == Hata Ayıklama Grafiği Paneli Opaklığı (Yüzde)
 
@@ -4051,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == Hata ayıklama modu.
-
-Debug performance graph panel
-== Hata ayıklama performans grafiği paneli
 
 Debug quad layer clipping.
 == Dörtgen katman kırpma hata ayıklama.
@@ -4534,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == Çözün
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
 
 Do not auto-show server info on entering map
 == Girerken sunucu bilgisini otomatik gösterme
@@ -5102,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Echo komutu çalıştırıldı
 
-Echo follows the original chat color
-== Echo, orijinal sohbet rengini takip eder
-
-Echo text color when not inheriting chat color
-== Sohbet rengini devralmadığında Echo metin rengi
-
 Echo the config value in chat window
 == Ayar değerini sohbette göster
 
@@ -5356,6 +5344,12 @@ Enable dynamic FOV
 
 Enable dynamic FOV, wider view at higher speed
 == Dinamik görüş alanını etkinleştir, ne kadar hızlı hareket edersen görüş alanın o kadar geniş olur
+
+Enable Dynamic Island
+== Enable Dynamic Island
+
+Enable Dynamic Island HUD style
+== Enable Dynamic Island HUD style
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == Her öğeyi etkinleştirin, ardından konumunu ve boyutunu ayarlayın; HUD oyun dünyasının üstüne çizilir.
@@ -6863,8 +6857,8 @@ Gaussian
 General
 == Genel
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== Genel DDNet görünümü: diğer oyuncuları ve gölge opaklıklarını, arka plan dörtlülerini ve varsayılan yakınlaştırmayı gösterir.
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
 
 Generated skin outline color
 == Oluşturulan dış çizgi rengi
@@ -7673,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD düzenleyici önizlemesi
 
-HUD notifications
-== HUD bildirimleri
+HUD notification bar
+== HUD notification bar
 
 HUD rainbow colors
 == HUD gökkuşağı renkleri
@@ -8173,9 +8167,6 @@ Invite to team
 
 Invites are disabled
 == Davetiyeler devre dışı
-
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== Bu bir tanılama katmanıdır, oyun verisi değildir; haritayı kapladığında saydamlığı azalt.
 
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Yalnızca Gores modunda görünür; takımı olmayan oyuncuları da saymak için takım 0'ı dahil et seçeneğini etkinleştir.
@@ -13727,6 +13718,9 @@ Save-function is disabled on this server
 Saved
 == Kaydedildi
 
+Saved custom UI theme values (internal)
+== Saved custom UI theme values (internal)
+
 Saved with your title and shared with other QmClient players.
 == Unvanınla birlikte kaydedilir ve diğer QmClient oyuncularıyla paylaşılır.
 
@@ -15095,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == Yalnızca değiştirilmiş yapılandırma değişkenlerini göster
 
+Show only players on your own team; other teams are hidden.
+== Show only players on your own team; other teams are hidden.
+
 Show only servers with unfinished maps
 == Yalnızca tamamlanmamış haritalara sahip sunucuları göster
 
@@ -15331,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == Başlangıç menüsü resmini göster
+
+Show static borders
+== Show static borders
 
 Show stats
 == İstatistikleri göster
@@ -16664,8 +16664,8 @@ System message color
 System message text gradient color
 == Sistem mesajı metni gradyan rengi
 
-System prompt text color
-== Sistem istemi metin rengi
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: uygula · Yukarı/Aşağı: seç
@@ -17423,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Gores boğulma panosunu göster seçeneğini işaretle; gösterilecek oyuncular ve kart saydamlığını ayarla, avatarlar için oyuncu Tee'sini göster seçeneğini ekle.
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== Girdileri göster seçeneğini işaretle, sonra klavye boyutu, fare boyutu, saydamlık ve konum kaydırıcılarıyla boyutunu ve yerini ayarla.
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== Diğer takımları yarı saydam çizmek için „Diğerlerini göster“i işaretleyin, gölge opaklıklarını altındaki bağımlı satırda ayarlayın ve görünüm için „Arka plan dörtlülerini göster“ ile „Varsayılan yakınlaştırma“yı kullanın.
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == Tuş takılı durumunu göster, çekiç durumunu göster, dummy kontrol durumunu göster veya dummy kopya durumunu göster seçeneklerinden istediklerini işaretle.
@@ -18023,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores modunu etkinleştir seçeneğini açın ya da Gores modunda otomatik etkinleştir seçeneğine bırakın; otomatik silah değiştirme gibi seçenekleri seçip Gores modu tuşunu atayın.
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == „Pasta menüsünü etkinleştir“ ayarını açın, „Bağla“ sayfasında „Pasta menüsü“ komutunu atayın, sonra bir oyuncunun yanında o tuşu basılı tutup bir seçeneğin üzerinde bırakın. Seçenekleri iki liste arasında sürükleyerek gösterip gizleyin.
 
@@ -18049,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == Kanca gücü simge göstergesini göster seçeneğini aç, istersen kanca gücü sayı göstergesini de ekle, sonra kanca gücü kapsamını seç.
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== Önemli sunucu uyarılarını bildirim olarak göster veya Echo mesajlarını bildirimlere yönlendir seçeneğini aç, sonra bildirim süresi ve yazı boyutunu ayarla.
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == Kendi koordinatlarımı göster veya diğer oyuncuların koordinatlarını göster seçeneğini aç, sonra X göster ve Y göster seçeneklerini seç.
@@ -18184,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI boyut yüzdesi
+
+UI theme preset: 0=default, 1=custom
+== UI theme preset: 0=default, 1=custom
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == %d seçili öğe silinemiyor. İlk başarısız öğe '%s'.
@@ -18661,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == Tek tip dış çizgi rengi
-
-Use original style
-== Orijinal stili kullan
-
-Use original style for Dynamic Island
-== Dinamik Ada orijinal stili kullan
 
 Use pre-input to predict other players for more accurate input prediction
 == Daha doğru girdi tahmini için diğer oyuncuları tahmin etmek üzere ön girdi kullan
@@ -20018,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == Arayüzün ne kadar hareket göstereceğini (geçişler, kart girişi, yeniden sıralama, kaydırma hissi) ve tüm giriş alanlarındaki imleç biçimini ayarlar.
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== FPS, kare süresi, RTT ve tahmin öncülüğünü gösterir. Kılavuzun üstündeki çubuklar 60 FPS kare bütçesini aşar.
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == Gösterim kapsamı Tee renkleri ve simgeler için geçerlidir. Her simge yön tuşu göstergesinden bağımsız olarak açılıp kapatılabilir.
 
@@ -20036,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == "İsim plakası metin efektleri"ni açın, "Kişisel ayarlar"ı açıp "Kenarlık", "Gradyan", "Gökkuşağı" veya "Parlama"yı etkinleştirin ve ilgili aralıkları ve renkleri ayarlayın.
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== Paneli göstermek için cl_show_perf 1 yazın.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.

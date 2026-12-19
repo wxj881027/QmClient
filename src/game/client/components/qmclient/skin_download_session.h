@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_DOWNLOAD_SESSION_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_DOWNLOAD_SESSION_H
 
+#include <base/lock.h>
 #include <base/log.h>
 
 #include <engine/http.h>
@@ -17,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-// CPU 作业只读取或解码图片；网络等待由主线程轮询，不占通用作业线程。
+// 网络等待由主线程轮询，工作线程负责读取、解码和提交已验证的图片。
 class IQmSkinDataJob : public IJob
 {
 public:
@@ -87,6 +88,7 @@ public:
 	const std::string &DownloadedUrl() const { return m_DownloadedUrl; }
 	void Cancel()
 	{
+		CancelCommit();
 		if(m_pJob)
 			m_pJob->Abort();
 		if(m_pReadyJob)
@@ -105,12 +107,73 @@ public:
 	}
 
 private:
+	// 文件替换可能被系统阻塞数毫秒。作业只持有这次请求，不访问会话或皮肤容器。
+	class CCacheCommitJob final : public IJob
+	{
+		CLock m_Lock;
+		std::shared_ptr<IHttpRequest> m_pRequest GUARDED_BY(m_Lock);
+		bool m_Succeeded = false;
+
+		void Run() override REQUIRES(!m_Lock)
+		{
+			const CLockScope Lock(m_Lock);
+			if(!m_pRequest || State() == STATE_ABORTED)
+				return;
+			m_pRequest->OnValidation(true);
+			m_Succeeded = m_pRequest->State() == EHttpState::DONE;
+			m_pRequest.reset();
+		}
+
+	public:
+		explicit CCacheCommitJob(std::shared_ptr<IHttpRequest> pRequest) :
+			m_pRequest(std::move(pRequest))
+		{
+			Abortable(true);
+		}
+
+		bool Succeeded() const { return State() == STATE_DONE && m_Succeeded; }
+
+		void Cancel() REQUIRES(!m_Lock)
+		{
+			Abort();
+			// 仅取消时与已经开始的替换同步，避免旧会话晚于新会话写回同一路径。
+			const CLockScope Lock(m_Lock);
+			if(m_pRequest)
+			{
+				m_pRequest->OnValidation(false);
+				m_pRequest.reset();
+			}
+		}
+	};
+
+	void CancelCommit()
+	{
+		if(m_pCommit)
+		{
+			m_pCommit->Cancel();
+			m_pCommit.reset();
+		}
+	}
+
 	EResult Advance()
 	{
 		if(m_pReadyJob)
 			return EResult::READY;
 		if(m_Result != EResult::WAITING)
 			return m_Result;
+		if(m_pCommit)
+		{
+			if(!m_pCommit->Done())
+				return EResult::WAITING;
+			if(!m_pCommit->Succeeded())
+				return Finish(EResult::ERROR);
+			m_pCommit.reset();
+			m_DownloadedSource = m_vSources[m_SourceIndex].m_Source;
+			m_DownloadedUrl = std::move(m_vSources[m_SourceIndex].m_Url);
+			m_pReadyJob = std::move(m_pJob);
+			m_Result = EResult::DONE;
+			return EResult::READY;
+		}
 		if(m_pJob)
 		{
 			if(!m_pJob->Done())
@@ -132,18 +195,13 @@ private:
 				StartRequest(m_CacheUrl != m_vSources.front().m_Url);
 				return Valid ? EResult::READY : EResult::WAITING;
 			}
-			// 只有当前会话的有效解码结果才可以替换磁盘缓存。
-			ValidateRequest(Valid);
-			if(Valid && m_pRequest->State() == EHttpState::DONE)
-			{
-				m_DownloadedSource = m_vSources[m_SourceIndex].m_Source;
-				m_DownloadedUrl = std::move(m_vSources[m_SourceIndex].m_Url);
-				m_pReadyJob = std::move(m_pJob);
-				m_Result = EResult::DONE;
-				m_pRequest.reset();
-				return EResult::READY;
-			}
-			return Finish(EResult::ERROR);
+			if(!Valid)
+				return Finish(EResult::ERROR);
+			// 确认解码结果仍属于当前会话后，才将请求的唯一验证责任交给作业。
+			m_pCommit = std::make_shared<CCacheCommitJob>(std::move(m_pRequest));
+			m_NeedsValidation = false;
+			m_Submit(m_pCommit);
+			return EResult::WAITING;
 		}
 		if(m_vSources.empty())
 			return Finish(m_HasCache ? EResult::DONE : EResult::NOT_FOUND);
@@ -220,6 +278,7 @@ private:
 	}
 	EResult Finish(EResult Result)
 	{
+		CancelCommit();
 		ValidateRequest(false);
 		m_pRequest.reset();
 		m_pJob.reset();
@@ -231,6 +290,7 @@ private:
 	std::vector<SSource> m_vSources;
 	std::shared_ptr<IQmSkinDataJob> m_pJob;
 	std::shared_ptr<IQmSkinDataJob> m_pReadyJob;
+	std::shared_ptr<CCacheCommitJob> m_pCommit;
 	std::shared_ptr<IHttpRequest> m_pRequest;
 	FRequest m_Request;
 	FDecode m_Decode;

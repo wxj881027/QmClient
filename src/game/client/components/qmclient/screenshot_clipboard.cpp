@@ -115,10 +115,10 @@ namespace qm_screenshot_clipboard
 
 	IGraphics::FScreenshotCallback CaptureCallback(bool CopyToClipboard, IGraphics::FScreenshotCallback pfnOnTaken, FCopyImage pfnCopy)
 	{
-		return [CopyToClipboard, pfnOnTaken = std::move(pfnOnTaken), pfnCopy = std::move(pfnCopy)](CImageInfo &&Image, const char *pPath) {
-			if(CopyToClipboard && !pfnCopy(Image))
+		return [CopyToClipboard, OnTaken = std::move(pfnOnTaken), Copy = std::move(pfnCopy)](CImageInfo &&Image, const char *pPath) {
+			if(CopyToClipboard && !Copy(Image))
 				log_warn("screenshot", "Failed to copy screenshot to the clipboard");
-			pfnOnTaken(std::move(Image), pPath);
+			OnTaken(std::move(Image), pPath);
 		};
 	}
 }

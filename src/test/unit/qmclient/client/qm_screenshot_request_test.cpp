@@ -56,8 +56,7 @@ namespace
 		{
 			return [this]() -> IGraphics::FScreenshotProcessor {
 				++m_FactoryCalls;
-				std::string Map = m_Map;
-				return [this, Map = std::move(Map), Payload = std::array<unsigned char, 128>{}](CImageInfo &, std::string &Comment) {
+				return [this, Map = m_Map, Payload = std::array<unsigned char, 128>{}](CImageInfo &, std::string &Comment) {
 					m_ProcessorCalls += 1 + Payload[0];
 					Comment = Map;
 					return true;

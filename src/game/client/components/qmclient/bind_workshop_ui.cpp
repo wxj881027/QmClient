@@ -642,7 +642,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 	const SWorkshopLayoutFrame Layout = ResolveWorkshopLayout(MainView, Scale);
 	const CUIRect &Toolbar = Layout.m_Toolbar;
 	const CUIRect &BodyArea = Layout.m_Body;
-	const CUIRect &Footer = Layout.m_Footer;
+	const CUIRect &FooterRect = Layout.m_Footer;
 
 	// ---- 工具条：分类胶囊（左） + 搜索（右，定宽） ----
 	// 分类胶囊统一走设置页的多选一胶囊组件（与顶部「控制 / 指令工坊 / CFG」
@@ -804,7 +804,6 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 			return CardMetrics;
 		}
 		const size_t VariantIndex = std::min(State.m_aVariant[PresetIndex], Preset.m_vVariants.size() - 1);
-		const SVariant &Variant = Preset.m_vVariants[VariantIndex];
 		const SWrappedText Desc = WrapText(Localize(Preset.m_pDescription), InnerWidth, SmallSize, 3);
 		CardMetrics.m_DescLines = std::max(1, Desc.m_LineCount);
 		CardMetrics.m_DescHeight = static_cast<float>(CardMetrics.m_DescLines) * SmallLine;
@@ -1199,10 +1198,10 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 	{
 		char aCount[128];
 		str_format(aCount, sizeof(aCount), "%zu  %s", vFiltered.size(), Localize("Scroll to browse"));
-		DrawLabel(Footer, aCount, TipSize, TEXTALIGN_MR, ui_token::color::TEXT_TIP);
+		DrawLabel(FooterRect, aCount, TipSize, TEXTALIGN_MR, ui_token::color::TEXT_TIP);
 	}
 	if(!State.m_Status.empty() && Client()->LocalTime() - State.m_StatusTime < 3.0)
-		DrawLabel(Footer, State.m_Status.c_str(), TipSize, TEXTALIGN_ML, ui_token::color::SUCCESS);
+		DrawLabel(FooterRect, State.m_Status.c_str(), TipSize, TEXTALIGN_ML, ui_token::color::SUCCESS);
 
 	// ---- 应用确认：落笔前必须看到 Diff，并明确可撤销 ----
 	if(State.m_ConfirmOpen && !ReadOnly)

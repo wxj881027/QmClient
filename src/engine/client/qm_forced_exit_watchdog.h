@@ -122,7 +122,11 @@ namespace QmForcedExit
 		struct SControl
 		{
 			std::atomic<uint64_t> m_Epoch{0};
+#if defined(__cpp_lib_atomic_shared_ptr)
+			std::atomic<std::shared_ptr<SState>> m_pActive;
+#else
 			std::shared_ptr<SState> m_pActive;
+#endif
 		};
 		struct SRun
 		{
@@ -149,7 +153,11 @@ namespace QmForcedExit
 				pRun->m_pState->m_Armed.store(false, std::memory_order_release);
 			}
 		};
+#if defined(__cpp_lib_atomic_shared_ptr)
+		std::atomic<std::shared_ptr<SControl>> m_pControl;
+#else
 		std::shared_ptr<SControl> m_pControl;
+#endif
 
 	public:
 		CWatchdog() noexcept = default;

@@ -538,9 +538,9 @@ TEST_F(CConfigPersistence, ConcurrentWriterIsRejectedAndLockIsReleasedAfterSave)
 		bool m_Result = true;
 	} Context{Other.Config()};
 	First.Config()->RegisterCallback([](IConfigManager *, void *pUser) {
-		auto &Context = *static_cast<SContext *>(pUser);
-		Context.m_Attempted = true;
-		Context.m_Result = Context.m_pOther->Save();
+		auto &SaveContext = *static_cast<SContext *>(pUser);
+		SaveContext.m_Attempted = true;
+		SaveContext.m_Result = SaveContext.m_pOther->Save();
 	},
 		&Context);
 	ASSERT_TRUE(First.Config()->Save());

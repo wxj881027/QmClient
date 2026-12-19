@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -50,6 +51,39 @@ struct SSettingsTextPlanProgressView
 		return m_VisiblePlanReady && m_VisibleContext == Context;
 	}
 };
+
+// 键只在收集时追加。重建计划或移除池节点前由持有方清空借用列表。
+// unordered_map 扩容不移动节点。容器可能单独失效，所以每轮仍逐项检查。
+template<typename TEntry, typename TKeys, typename TLookup, typename TReady>
+bool SettingsTextPlanEntriesReady(std::vector<TEntry *> &vpEntries, const TKeys &Keys, TLookup Lookup, TReady Ready)
+{
+	if(vpEntries.size() == Keys.size())
+		return std::all_of(vpEntries.begin(), vpEntries.end(), Ready);
+
+	vpEntries.clear();
+	if(Keys.size() > vpEntries.max_size())
+		return false;
+	try
+	{
+		vpEntries.reserve(Keys.size());
+	}
+	catch(const std::bad_alloc &)
+	{
+		// 缓存分配失败仍可按键核对，不影响计划本身。
+		return std::all_of(Keys.begin(), Keys.end(), [&](const auto &Key) { return Ready(Lookup(Key)); });
+	}
+	for(const auto &Key : Keys)
+	{
+		auto *pEntry = Lookup(Key);
+		if(!Ready(pEntry))
+		{
+			vpEntries.clear();
+			return false;
+		}
+		vpEntries.push_back(pEntry);
+	}
+	return true;
+}
 
 inline int SettingsTextPlanPendingUnitCount(size_t UnitCount, size_t Cursor, bool Dirty) noexcept
 {

@@ -73,23 +73,13 @@
 using namespace FontIcons;
 using namespace std::chrono_literals;
 
-namespace
-{
-	void LogPerfStage(IClient *pClient, const char *pStage, double DurationMs, bool Force = false, const char *pExtra = nullptr)
-	{
-		QmPerfLogStage("perf/menu", pStage, DurationMs, Force, pClient, nullptr, nullptr, pExtra);
-	}
-}
-
 uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildContext &Ctx, std::vector<SSettingsCardDefinition> *pCards)
 {
-	const CUIRect MainView = Ctx.m_Page.m_ContentViewport;
 	CPerfTimer RenderTimer;
 
 	const SSettingsContentMetrics PlayerMetrics = Ctx.m_Metrics;
 	const float UiScale = PlayerMetrics.m_UiScale;
 	const float BodySize = PlayerMetrics.m_BodySize;
-	const IUiContext PlayerCardCtx = Ctx.m_UiContext;
 	const qm_card_registry::SCardDefault *pIdentityDefault = qm_card_registry::FindByStableId("deck:player-identity");
 	const qm_card_registry::SCardDefault *pCountryDefault = qm_card_registry::FindByStableId("deck:player-country");
 	dbg_assert(pIdentityDefault != nullptr && pCountryDefault != nullptr, "player settings cards must be registered");
@@ -131,7 +121,7 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 			qm_card_catalog::UseDeclaredModuleContent(Ctx, Definition);
 			vCards.push_back(Definition);
 		};
-		AddCard(IdentitySpec, [this, DrawAnimatedContent, PlayerIdentityTextInputCtx, UiScale, BodySize, PlayerMetrics](CUIRect Content) {
+		AddCard(IdentitySpec, [this, DrawAnimatedContent, PlayerIdentityTextInputCtx, BodySize, PlayerMetrics](CUIRect Content) {
 			CSettingsContentLayoutFlow Flow(Content);
 			CUIRect Label, NameRow, ClanRow;
 			char aBuf[128];

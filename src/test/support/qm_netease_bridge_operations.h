@@ -156,13 +156,13 @@ namespace NeteaseBridgeTest
 				throw std::bad_alloc();
 			return m_Now;
 		}
-		std::thread CreateTickThread(std::function<void()> Run) override
+		std::thread CreateTickThread(std::function<void()> Callback) override
 		{
 			++m_ThreadCalls;
 			Fail(EFailure::THREAD);
 			if(!m_RealThread)
 				return {};
-			return std::thread([this, Run = std::move(Run)] {
+			return std::thread([this, Run = std::move(Callback)] {
 				m_TickLive = true;
 				Run();
 				m_TickLive = false;

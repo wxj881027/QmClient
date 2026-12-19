@@ -13,9 +13,9 @@
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
-void CMenus::RenderQmConsoleContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
+void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
 {
-	CSettingsContentLayoutFlow Flow(Content);
+	CSettingsContentLayoutFlow Flow(View);
 	// 后台帧保留真实控件绘制，只有纯测量帧才进入 RenderOnly。
 	const bool MeasureOnly = PrewarmOnly && !Ui()->BackgroundRender();
 	if(MeasureOnly)

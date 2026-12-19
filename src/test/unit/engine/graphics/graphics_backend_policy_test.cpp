@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string_view>
+
 TEST(GraphicsBackendContract, NamesAreStable)
 {
 	EXPECT_STREQ(graphics_backend::BackendName(BACKEND_TYPE_OPENGL), "OpenGL");
@@ -152,7 +154,11 @@ TEST(GraphicsBackendContract, MetalFactoryRejectsUnimplementedCommandsWithoutSti
 	PreInit.m_pErrStringPtr = nullptr;
 	EXPECT_EQ(pMetal->RunCommand(&PreInit), RUN_COMMAND_COMMAND_HANDLED);
 
+	CCommandBuffer::SVertex aVertices[4]{};
 	CCommandBuffer::SCommand_Render Render;
+	Render.m_PrimType = EPrimitiveType::QUADS;
+	Render.m_PrimCount = 1;
+	Render.m_pVertices = aVertices;
 	EXPECT_EQ(pMetal->RunCommand(&Render), RUN_COMMAND_COMMAND_ERROR);
 	const SGfxErrorContainer &RenderError = pMetal->GetError();
 	ASSERT_EQ(RenderError.m_ErrorType, GFX_ERROR_TYPE_RENDER_CMD_FAILED);
@@ -162,6 +168,22 @@ TEST(GraphicsBackendContract, MetalFactoryRejectsUnimplementedCommandsWithoutSti
 
 	CCommandProcessorFragment_SDL::SCommand_Init SdlInit;
 	EXPECT_EQ(pMetal->RunCommand(&SdlInit), RUN_COMMAND_COMMAND_UNHANDLED);
+
+	// 离屏预初始化必须在选择设备前拒绝空视口，错误只通过输出参数返回。
+	for(const bool EmptyWidth : {true, false})
+	{
+		int PreInitError = 0;
+		const char *pPreInitError = nullptr;
+		PreInit.m_Width = EmptyWidth ? 0u : 32u;
+		PreInit.m_Height = EmptyWidth ? 32u : 0u;
+		PreInit.m_pInitError = &PreInitError;
+		PreInit.m_pErrStringPtr = &pPreInitError;
+		EXPECT_EQ(pMetal->RunCommand(&PreInit), RUN_COMMAND_COMMAND_HANDLED);
+		EXPECT_EQ(PreInitError, -1);
+		ASSERT_NE(pPreInitError, nullptr);
+		EXPECT_NE(std::string_view(pPreInitError).find("viewport"), std::string_view::npos);
+		EXPECT_EQ(pMetal->GetError().m_ErrorType, GFX_ERROR_TYPE_NONE);
+	}
 
 	delete pMetal;
 	pMetal = CreateMetalCommandProcessorFragment();

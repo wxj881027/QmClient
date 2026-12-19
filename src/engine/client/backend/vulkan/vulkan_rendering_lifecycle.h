@@ -3,10 +3,12 @@
 
 #include <engine/client/backend/readback_image.h>
 #include <engine/client/backend/screenshot_image.h>
+#include <engine/client/graphics_threaded.h>
 
 #include <vulkan/vulkan_core.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -16,25 +18,81 @@
 
 class CQmVulkanSwapPassPlan
 {
-	bool m_Pending = false;
+	enum class EState
+	{
+		IDLE,
+		DEFERRED,
+		INLINE_PENDING,
+		INLINE_ACTIVE,
+	};
+
+	EState m_State = EState::IDLE;
 	bool m_Load = false;
 
 public:
-	void Begin(bool Load)
+	void Begin(bool Load, bool Inline = false)
 	{
-		m_Pending = true;
+		m_State = Inline ? EState::INLINE_PENDING : EState::DEFERRED;
 		m_Load = Load;
+	}
+
+	// 首次实际绘制才开启通道，保留合并帧首底色和跳过空 LOAD 段的机会。
+	template<typename TBegin>
+	bool TryBeginInline(TBegin &&Open)
+	{
+		if(m_State == EState::INLINE_PENDING)
+		{
+			Open(m_Load);
+			m_State = EState::INLINE_ACTIVE;
+		}
+		return m_State == EState::INLINE_ACTIVE;
+	}
+
+	[[nodiscard]] bool EndInline()
+	{
+		if(m_State != EState::INLINE_ACTIVE)
+			return false;
+		m_State = EState::IDLE;
+		return true;
+	}
+
+	// 只替换尚未开始的 CLEAR 段的底色。恢复 LOAD 段时必须保留捕获前的内容。
+	[[nodiscard]] bool TryFoldBackgroundQuad(const CCommandBuffer::SCommand_Render &Draw, VkFormat Format, VkClearValue &Clear) const
+	{
+		if(m_State == EState::IDLE || m_State == EState::INLINE_ACTIVE || m_Load || (Format != VK_FORMAT_B8G8R8A8_UNORM && Format != VK_FORMAT_R8G8B8A8_UNORM))
+			return false;
+		const auto &State = Draw.m_State;
+		if(Draw.m_PrimType != EPrimitiveType::QUADS || Draw.m_PrimCount != 1 || !Draw.m_pVertices ||
+			State.m_Texture != -1 || State.m_ClipEnable || (State.m_BlendMode != EBlendMode::NONE && State.m_BlendMode != EBlendMode::ALPHA))
+			return false;
+
+		// 要求和 GetStateMatrix 一样的投影能把两条远边送到裁剪边界。
+		const auto FullExtent = [](float Size) { return Size >= 1.f && (2.f / Size) * Size == 2.f; };
+		const vec2 Size = State.m_ScreenBR;
+		const auto *pVertices = Draw.m_pVertices;
+		if(State.m_ScreenTL != vec2(0.f, 0.f) || !FullExtent(Size.x) || !FullExtent(Size.y) ||
+			pVertices[0].m_Pos != State.m_ScreenTL || pVertices[1].m_Pos != vec2(Size.x, 0.f) ||
+			pVertices[2].m_Pos != Size || pVertices[3].m_Pos != vec2(0.f, Size.y))
+			return false;
+
+		const auto Color = pVertices[0].m_Color;
+		if(Color.a != 255 || pVertices[1].m_Color != Color || pVertices[2].m_Color != Color || pVertices[3].m_Color != Color)
+			return false;
+		Clear = {{{Color.r / 255.f, Color.g / 255.f, Color.b / 255.f, 1.f}}};
+		return true;
 	}
 
 	template<typename TRecord>
 	bool Flush(bool HasDraws, bool PreserveMultisampling, TRecord &&Record)
 	{
-		if(!m_Pending)
+		if(m_State == EState::IDLE)
 			return true;
+		if(m_State == EState::INLINE_ACTIVE)
+			return false;
 		// 首段即使没有绘制也必须 CLEAR；后续空 LOAD 段不触碰交换链。
 		if((!m_Load || HasDraws) && !Record(m_Load, PreserveMultisampling))
 			return false;
-		m_Pending = false;
+		m_State = EState::IDLE;
 		return true;
 	}
 };
@@ -163,6 +221,52 @@ bool CompleteQmVulkanRenderTargetReadback(CImageInfo &Image, const uint8_t *pSou
 			return true; }, std::forward<TAllocate>(Allocate), screenshot_image::EAlphaMode::PRESERVE);
 	// GPU 已完成。CPU 像素分配失败时留空，由读回队列报告本次请求失败。
 	return true;
+}
+
+struct SQmVulkanCaptureBlits
+{
+	std::array<VkImageBlit, SBackdropRegions::MAX_REGIONS> m_aBlits{};
+	uint32_t m_Count = 1;
+};
+
+inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D Target, const SBackdropRegions &Regions)
+{
+	const int32_t Width = (int32_t)Target.width;
+	const int32_t Height = (int32_t)Target.height;
+	VkImageBlit Full{};
+	Full.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+	Full.dstSubresource = Full.srcSubresource;
+	Full.srcOffsets[1] = {(int32_t)Source.width, (int32_t)Source.height, 1};
+	Full.dstOffsets[0] = {0, Height, 0};
+	Full.dstOffsets[1] = {Width, 0, 1};
+
+	SQmVulkanCaptureBlits Result;
+	Result.m_aBlits[0] = Full;
+	// 只在整倍数缩小时切分，保持与整图完全相同的采样中心和纵向翻转。
+	if(Regions.m_Count == 0 || Source.width != 2 * Target.width || Source.height != 2 * Target.height)
+		return Result;
+	for(int i = 0; i < Regions.m_Count; ++i)
+	{
+		const auto Rect = Regions.m_aRects[i].Scissor(Width, Height);
+		for(int j = 0; j < i; ++j)
+		{
+			// 双线性边缘可能让原本分离的区域相交，不能向重叠的目标区域写入。
+			const auto Other = Regions.m_aRects[j].Scissor(Width, Height);
+			if(Rect.m_X0 < Other.m_X1 && Rect.m_X1 > Other.m_X0 && Rect.m_Y0 < Other.m_Y1 && Rect.m_Y1 > Other.m_Y0)
+			{
+				Result.m_aBlits[0] = Full;
+				return Result;
+			}
+		}
+		auto &Blit = Result.m_aBlits[i];
+		Blit = Full;
+		Blit.srcOffsets[0] = {2 * Rect.m_X0, 2 * (Height - Rect.m_Y1), 0};
+		Blit.srcOffsets[1] = {2 * Rect.m_X1, 2 * (Height - Rect.m_Y0), 1};
+		Blit.dstOffsets[0] = {Rect.m_X0, Rect.m_Y1, 0};
+		Blit.dstOffsets[1] = {Rect.m_X1, Rect.m_Y0, 1};
+	}
+	Result.m_Count = (uint32_t)Regions.m_Count;
+	return Result;
 }
 
 inline VkImageMemoryBarrier QmVulkanResolvedSwapCaptureBarrier(VkImage SwapImage)

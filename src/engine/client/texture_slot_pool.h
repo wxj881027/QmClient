@@ -36,6 +36,7 @@ class CTextureSlotPool
 	std::vector<STextureSlot, TAllocator> m_vSlots;
 	size_t m_FirstFree = 0;
 	uint64_t m_NextGeneration = 1;
+	uint64_t m_InvalidationRevision = 1;
 
 	size_t MaxSize() const { return std::min<size_t>(std::numeric_limits<int>::max(), m_vSlots.max_size()); }
 
@@ -87,6 +88,9 @@ public:
 	// Id 必须来自成功的 Allocate；完整代数在本池生命周期内不重用。
 	uint32_t Generation(int Id) const { return m_vSlots[Id].m_Generation; }
 
+	// 只有归还槽位或重建设备会使已分配的句柄失效，扩容不影响旧句柄。
+	uint64_t InvalidationRevision() const { return m_InvalidationRevision; }
+
 	bool IsAllocated(int Id, uint32_t ExpectedGeneration) const
 	{
 		return Id >= 0 && static_cast<size_t>(Id) < m_vSlots.size() &&
@@ -99,11 +103,13 @@ public:
 			return;
 		m_vSlots[Id].m_NextFree = static_cast<int>(m_FirstFree);
 		m_FirstFree = Id;
+		++m_InvalidationRevision;
 	}
 
 	// 调用前旧设备已销毁；即使新容量分配失败，也必须使全部旧句柄失效。
 	bool Reset(size_t InitialSize)
 	{
+		++m_InvalidationRevision;
 		const bool Resized = Resize(InitialSize);
 		for(size_t Index = 0; Index < m_vSlots.size(); ++Index)
 		{

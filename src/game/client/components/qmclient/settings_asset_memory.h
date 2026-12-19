@@ -172,7 +172,11 @@ class CSettingsAssetMemoryBudget
 {
 	using SState = SettingsAssetMemoryDetail::SState;
 	const uint64_t m_Limit;
+#if defined(__cpp_lib_atomic_shared_ptr)
+	std::atomic<std::shared_ptr<SState>> m_pState;
+#else
 	std::shared_ptr<SState> m_pState;
+#endif
 	std::atomic<uint64_t> m_PrepareDeferredSequence{0};
 
 public:

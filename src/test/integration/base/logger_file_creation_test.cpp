@@ -108,9 +108,9 @@ namespace
 #endif
 		}
 		template<typename P>
-		void Finish(P pLogger)
+		void Finish(P pOwnedLogger)
 		{
-			ASSERT_TRUE(WaitForAsyncIo([pState = m_pState, pLogger = std::move(pLogger)]() mutable {
+			ASSERT_TRUE(WaitForAsyncIo([pState = m_pState, pLogger = std::move(pOwnedLogger)]() mutable {
 				pLogger->GlobalFinish();
 				pLogger.reset();
 			}));

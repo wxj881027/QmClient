@@ -71,25 +71,6 @@ namespace
 	constexpr float MEDIA_ISLAND_OUTER_SHADOW_PIXELS = 5.0f;
 	constexpr float MEDIA_ISLAND_OUTER_SHADOW_OPACITY = 0.35f;
 
-	bool IsVulkanBackend(IGraphics *pGraphics)
-	{
-		if(pGraphics != nullptr)
-		{
-			int Major = 0;
-			int Minor = 0;
-			int Patch = 0;
-			const char *pBackendName = "";
-			if(pGraphics->GetDetectedContextVersion(Major, Minor, Patch, pBackendName))
-				return str_comp_nocase(pBackendName, "Vulkan") == 0;
-		}
-		return str_comp_nocase(g_Config.m_GfxBackend, "Vulkan") == 0;
-	}
-
-	bool IsOpenGlBackend()
-	{
-		return str_comp_nocase(g_Config.m_GfxBackend, "OpenGL") == 0;
-	}
-
 	ColorRGBA GetPredictionNetworkColor(float PacketLoss, bool ConnectionProblems)
 	{
 		if(ConnectionProblems || PacketLoss >= 5.0f)
@@ -206,14 +187,6 @@ namespace
 		CHudEditor &m_Editor;
 		const CHudEditor::STransformScope &m_Scope;
 		~SRestoreHudTransform() { m_Editor.EndTransform(m_Scope); }
-	};
-
-	struct SHudFrozenTeamInfo
-	{
-		bool m_Available = false;
-		int m_NumInTeam = 0;
-		int m_NumFrozen = 0;
-		int m_LocalTeamId = 0;
 	};
 
 	struct SHudGameTimerInfo
@@ -588,13 +561,6 @@ namespace
 				Transparent, DummyMiniViewRimColor(), Frame.m_RimWidth, ScreenPixelSize));
 	}
 
-	vec2 RotatePoint(vec2 Point, float Angle)
-	{
-		const float Sin = std::sin(Angle);
-		const float Cos = std::cos(Angle);
-		return vec2(Point.x * Cos - Point.y * Sin, Point.x * Sin + Point.y * Cos);
-	}
-
 	void DrawSmoothCircle(IGraphics *pGraphics, vec2 Center, float Radius, ColorRGBA Color)
 	{
 		if(pGraphics == nullptr || Radius <= 0.0f)
@@ -842,28 +808,6 @@ namespace
 			const CUIRect &Rect = State.m_RightCapsule.m_Rect;
 			DrawSmoothRoundedRect(pGraphics, Rect.x, Rect.y, Rect.w, Rect.h, State.m_RightCapsule.m_Radius, State.m_BackgroundColor, IGraphics::CORNER_ALL);
 		}
-	}
-
-	// 两处录制状态共用同一个 SDF 圆点；不支持 SDF 时保留几何圆。
-	void DrawHudRecordingStatusDot(IGraphics *pGraphics, vec2 Center, float DotSize, float Alpha, float ScreenPixelSize)
-	{
-		if(pGraphics == nullptr || DotSize <= 0.0f || Alpha <= 0.0f)
-			return;
-
-		if(!pGraphics->HasMediaIslandSdf())
-		{
-			DrawSmoothCircle(pGraphics, Center, DotSize * 0.5f, ColorRGBA(1.0f, 0.15f, 0.15f, Alpha));
-			return;
-		}
-
-		const SHudMediaIslandSdfRenderState State = QmHudRecordingDotSdfState(Center, DotSize, Alpha, ScreenPixelSize);
-		IGraphics::SMediaIslandSdfParams GpuSdfParams;
-		if(QmHudMediaIslandBuildGpuSdfParams(State, GpuSdfParams))
-		{
-			pGraphics->RenderMediaIslandSdf(GpuSdfParams);
-			return;
-		}
-		DrawSmoothCircle(pGraphics, Center, DotSize * 0.5f, ColorRGBA(1.0f, 0.15f, 0.15f, Alpha));
 	}
 
 	void DrawMediaIslandCountdownSatellite(
@@ -1310,11 +1254,6 @@ void CHud::RenderGameTimer()
 	const SHudTopTimerCapsuleInfo TimerCapsule = BuildHudTopTimerCapsuleInfo(TimerInfo);
 	if(!TimerCapsule.m_Visible)
 		return;
-
-	float RecordingScreenX0, RecordingScreenY0, RecordingScreenX1, RecordingScreenY1;
-	Graphics()->GetScreen(&RecordingScreenX0, &RecordingScreenY0, &RecordingScreenX1, &RecordingScreenY1);
-	const float RecordingDotScreenPixelSize = QmHudMediaIslandScreenPixelSize(
-		RecordingScreenX0, RecordingScreenY0, RecordingScreenX1, RecordingScreenY1, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
 
 	constexpr float TimerRadius = QmHudMediaIslandScaled(8.0f);
 	constexpr float StatusSectionGap = QmHudMediaIslandScaled(3.0f);
@@ -2300,9 +2239,10 @@ void CHud::RenderFrozenHud()
 	if((!g_Config.m_QmShowFrozenText && !g_Config.m_QmShowFrozenHud) || !GameClient()->m_GameInfo.m_EntitiesDDRace)
 		return;
 
-	const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
+	const bool IslandVisible = HasVisibleMediaIsland();
+	const auto FrozenInfo = !g_Config.m_QmHudIslandEnabled ? BuildHudFrozenTeamInfo(*GameClient()) : m_MediaIslandFrameCache.m_FrozenTeam;
 	char aBuf[64];
-	if(BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf)) && !HasVisibleMediaIsland())
+	if(!IslandVisible && BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf)))
 		TextRender()->Text(m_Width / 2.0f - TextRender()->TextWidth(10.0f, aBuf) / 2.0f, 12.0f, 10.0f, aBuf);
 
 	if(!g_Config.m_QmShowFrozenHud || FrozenInfo.m_NumInTeam <= 0 || GameClient()->m_Scoreboard.IsActive() || (FrozenInfo.m_LocalTeamId == 0 && g_Config.m_QmFrozenHudTeamOnly))
@@ -2398,7 +2338,8 @@ void CHud::UpdateSwitchCountdownTracker()
 {
 	if(!g_Config.m_QmSwitchCountdown)
 	{
-		m_SwitchCountdownTracker.Reset();
+		if(!m_SwitchCountdownTracker.Empty())
+			m_SwitchCountdownTracker.Reset();
 		ResetSwitchCountdownRings();
 		return;
 	}
@@ -2409,12 +2350,6 @@ void CHud::UpdateSwitchCountdownTracker()
 	if(TickSpeed <= 0 || Collision() == nullptr)
 		return;
 
-	const auto ClearTrackedSwitch = [&](int Team, int SwitchNumber) {
-		m_SwitchCountdownTracker.m_aaEndTick[Team][SwitchNumber] = 0;
-		m_SwitchCountdownTracker.m_aaTouchTick[Team][SwitchNumber] = 0;
-		m_SwitchCountdownTracker.m_aaClientId[Team][SwitchNumber] = -1;
-		m_SwitchCountdownTracker.m_aaConnection[Team][SwitchNumber] = -1;
-	};
 	const auto UpdateSwitchCountdownFromClient = [&](int ClientId, int Connection, bool UsePredictedPos) {
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || Connection < 0 || Connection >= NUM_DUMMIES)
 			return;
@@ -2450,19 +2385,10 @@ void CHud::UpdateSwitchCountdownTracker()
 	if(Client()->DummyConnected())
 		UpdateSwitchCountdownFromClient(GameClient()->m_aLocalIds[1], 1, GameClient()->PredictDummy());
 
-	for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
-	{
-		for(int SwitchNumber = 1; SwitchNumber < 256; ++SwitchNumber)
-		{
-			if(m_SwitchCountdownTracker.m_aaEndTick[Team][SwitchNumber] <= 0)
-				continue;
-			const int Connection = m_SwitchCountdownTracker.m_aaConnection[Team][SwitchNumber];
-			const int ClientId = m_SwitchCountdownTracker.m_aaClientId[Team][SwitchNumber];
-			const bool ConnectionActive = Connection == 0 || (Connection == 1 && Client()->DummyConnected());
-			if(!ConnectionActive || ClientId < 0 || ClientId != GameClient()->m_aLocalIds[Connection] || m_SwitchCountdownTracker.m_aaEndTick[Team][SwitchNumber] <= Client()->GameTick(Connection))
-				ClearTrackedSwitch(Team, SwitchNumber);
-		}
-	}
+	m_SwitchCountdownTracker.RemoveExpired([&](int Connection, int ClientId, int64_t EndTick) {
+		const bool ConnectionActive = Connection == 0 || (Connection == 1 && Client()->DummyConnected());
+		return !ConnectionActive || ClientId < 0 || ClientId != GameClient()->m_aLocalIds[Connection] || EndTick <= Client()->GameTick(Connection);
+	});
 }
 
 bool CHud::HasActiveSwitchCountdown() const
@@ -2474,7 +2400,7 @@ bool CHud::HasActiveSwitchCountdown() const
 		return false;
 
 	const int Team = GameClient()->SwitchStateTeam();
-	if(Team < 0 || Team >= NUM_DDRACE_TEAMS)
+	if(!m_SwitchCountdownTracker.TracksTeam(Team))
 		return false;
 
 	const int CurTick = Client()->GameTick(g_Config.m_ClDummy);
@@ -2496,7 +2422,7 @@ bool CHud::BuildSwitchCountdownSummary(char *pBuf, const size_t BufSize) const
 		return false;
 
 	const int Team = GameClient()->SwitchStateTeam();
-	if(Team < 0 || Team >= NUM_DDRACE_TEAMS)
+	if(!m_SwitchCountdownTracker.TracksTeam(Team))
 		return false;
 
 	struct SSwitchCountdownEntry
@@ -2783,7 +2709,7 @@ void CHud::RenderFollowSwitchCountdowns()
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
 			continue;
 		const int Team = GameClient()->m_Teams.Team(ClientId);
-		if(Team < 0 || Team >= NUM_DDRACE_TEAMS)
+		if(!m_SwitchCountdownTracker.TracksTeam(Team))
 			continue;
 		const int CurTick = Client()->GameTick(Connection);
 		for(int Number = 1; Number < 256; ++Number)
@@ -3302,6 +3228,8 @@ void CHud::EnsureMediaIslandFrameCache() const
 	str_copy(Cache.m_aLyricsTranslation, Lyrics.m_aaRows[1], sizeof(Cache.m_aLyricsTranslation));
 	if(!g_Config.m_QmHudIslandEnabled)
 		return;
+	if(g_Config.m_QmShowFrozenText || g_Config.m_QmShowFrozenHud)
+		Cache.m_FrozenTeam = BuildHudFrozenTeamInfo(*GameClient());
 	Cache.m_SpectatorCount = GetMediaIslandSpectatorCount(*GameClient(), *Client());
 	if(GameClient()->m_FinishSummary.Visible() || m_MediaIslandAnimState.m_FinishSummaryProgress > 0.001f || m_MediaIslandAnimState.m_FinishSummaryMorph.Active())
 	{
@@ -3330,8 +3258,11 @@ void CHud::EnsureMediaIslandFrameCache() const
 		return;
 	}
 
-	SSwapCountdownList SwapList;
-	if(BuildSwapCountdownList(*GameClient(), *Client(), SwapList))
+	const int Dummy = g_Config.m_ClDummy;
+	const auto &vSwaps = GameClient()->m_TClient.GetSwapCountdowns(Dummy);
+	if(std::any_of(vSwaps.begin(), vSwaps.end(), [&](const SSwapCountdownState &Swap) {
+		   return QmHudMediaIslandVisibleSwap(Swap, Dummy, Client()->GameTick(Dummy), Client()->GameTickSpeed()).has_value();
+	   }))
 	{
 		Cache.m_HasVisible = true;
 		return;
@@ -3348,9 +3279,8 @@ void CHud::EnsureMediaIslandFrameCache() const
 		Cache.m_HasVisible = true;
 		return;
 	}
-	const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
 	char aFrozenSummaryBuf[64];
-	if(BuildHudFrozenSummaryText(FrozenInfo, aFrozenSummaryBuf, sizeof(aFrozenSummaryBuf)))
+	if(BuildHudFrozenSummaryText(Cache.m_FrozenTeam, aFrozenSummaryBuf, sizeof(aFrozenSummaryBuf)))
 	{
 		Cache.m_HasVisible = true;
 		return;
@@ -3450,7 +3380,7 @@ float CHud::GetTopIslandAvoidanceRight() const
 	const bool ShowLocalTime = ShouldRenderHudLocalTime(*GameClient());
 	const SHudGameTimerInfo TimerInfo = g_Config.m_ClShowhudTimer ? BuildHudGameTimerInfo(*GameClient(), *Client(), TextRender(), m_Width) : SHudGameTimerInfo{};
 	const SHudTopTimerCapsuleInfo TimerCapsule = BuildHudTopTimerCapsuleInfo(TimerInfo);
-	const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
+	const auto &FrozenInfo = m_MediaIslandFrameCache.m_FrozenTeam;
 	char aFrozenSummaryBuf[64];
 	const bool ShowFrozenSummary = BuildHudFrozenSummaryText(FrozenInfo, aFrozenSummaryBuf, sizeof(aFrozenSummaryBuf));
 
@@ -3692,40 +3622,34 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	// time_get() 是大整数，先折成 double 再转 float 秒，避免低 20 位被浮点吃掉。
 	const float CoverSpinAngle = AnimState.m_CoverSpin.Advance(HasMediaState && MediaState.m_Playing, g_Config.m_QmUiMotionLevel > 0,
 		static_cast<float>(static_cast<double>(Now) / static_cast<double>(time_freq())));
-	SSwapCountdownList SwapList;
-	BuildSwapCountdownList(*GameClient(), *Client(), SwapList);
-	auto &Slice = AnimState.m_SwapSlice;
-	const SSwapCountdownInfo *pIncoming = nullptr;
 	const int TickSpeed = Client()->GameTickSpeed();
-	float Remaining = 10.0f;
-	for(int i = 0; i < SwapList.m_Count && TickSpeed > 0; ++i)
-	{
-		const auto &Info = SwapList.m_aInfos[i];
-		const double ExactTick = static_cast<double>(Client()->GameTick(Info.m_Dummy)) + std::clamp(static_cast<double>(Client()->IntraGameTick(Info.m_Dummy)), 0.0, 1.0);
-		const float Seconds = static_cast<float>((static_cast<double>(Info.m_Lifecycle.m_EndTick) - ExactTick) / static_cast<double>(TickSpeed));
-		if(!Info.m_Outgoing && !Info.m_Lifecycle.m_Completed && Seconds >= 0.0f && Seconds <= Remaining)
-		{
-			pIncoming = &Info;
-			Remaining = Seconds;
-		}
-	}
+	const int SwapDummy = g_Config.m_ClDummy;
+	const auto &vSwaps = GameClient()->m_TClient.GetSwapCountdowns(SwapDummy);
+	std::array<SHudMediaIslandCountdownInput, SHudMediaIslandAnimState::SATELLITE_LIVE_MAX_ITEMS> aCountdownInputs{};
+	SHudMediaIslandSwapSelection Swaps;
+	if(!vSwaps.empty())
+		Swaps = QmHudMediaIslandCollectSwaps(vSwaps, SwapDummy, Client()->GameTick(SwapDummy), Client()->IntraGameTick(SwapDummy), TickSpeed, aCountdownInputs);
+	int CountdownInputCount = Swaps.m_Count;
+
+	auto &Slice = AnimState.m_SwapSlice;
 	float CloseProgress = 0.0f;
-	if(pIncoming)
+	SSwapCountdownInfo Incoming;
+	if(Swaps.m_IncomingIndex >= 0 && BuildSwapCountdownInfo(*GameClient(), *Client(), SwapDummy, vSwaps[Swaps.m_IncomingIndex], Incoming))
 	{
 		Slice.m_Active = true;
 		Slice.m_CloseStart = 0;
 		Slice.m_Elapsed = Slice.m_WallClock.Advance(
-			pIncoming->m_InstanceId,
-			pIncoming->m_Lifecycle.m_EndTick,
-			Client()->GameTick(pIncoming->m_Dummy),
-			Client()->IntraGameTick(pIncoming->m_Dummy),
+			Incoming.m_InstanceId,
+			Incoming.m_Lifecycle.m_EndTick,
+			Client()->GameTick(Incoming.m_Dummy),
+			Client()->IntraGameTick(Incoming.m_Dummy),
 			TickSpeed,
 			Now,
 			time_freq());
-		str_copy(Slice.m_aFromName, pIncoming->m_aFromName);
-		str_copy(Slice.m_aToName, pIncoming->m_aToName);
-		Slice.m_FromClientId = pIncoming->m_FromClientId;
-		Slice.m_ToClientId = pIncoming->m_ToClientId;
+		str_copy(Slice.m_aFromName, Incoming.m_aFromName);
+		str_copy(Slice.m_aToName, Incoming.m_aToName);
+		Slice.m_FromClientId = Incoming.m_FromClientId;
+		Slice.m_ToClientId = Incoming.m_ToClientId;
 	}
 	else if(Slice.m_Active)
 	{
@@ -3738,19 +3662,11 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const bool SwapSliceActive = Slice.m_Active && !RenderFinish;
 	const bool SwapNeedsPanelWidth = SwapSliceActive && (!Slice.m_CloseStart || CloseProgress < 0.65f);
 
-	std::array<SHudMediaIslandCountdownInput, SHudMediaIslandAnimState::SATELLITE_LIVE_MAX_ITEMS> aCountdownInputs{};
-	int CountdownInputCount = 0;
-	for(int i = 0; i < SwapList.m_Count && CountdownInputCount < (int)aCountdownInputs.size(); ++i)
-	{
-		const SSwapCountdownInfo &Info = SwapList.m_aInfos[i];
-		aCountdownInputs[CountdownInputCount++] = QmHudMediaIslandSwapCountdownInput(Info.m_InstanceId, Info.m_StartTick, Info.m_Lifecycle, Info.m_Outgoing);
-	}
-
 	const int Team = GameClient()->SwitchStateTeam();
 	const int SwitchNow = Client()->GameTick(g_Config.m_ClDummy);
 	if(g_Config.m_QmSwitchCountdown &&
 		QmHudSwitchCountdownShowsMediaIsland(g_Config.m_QmSwitchCountdownMode) &&
-		TickSpeed > 0 && Team >= 0 && Team < NUM_DDRACE_TEAMS)
+		TickSpeed > 0 && m_SwitchCountdownTracker.TracksTeam(Team))
 	{
 		std::array<SHudMediaIslandCountdownInput, 255> aSwitchInputs{};
 		int SwitchInputCount = 0;
@@ -3849,7 +3765,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		}
 	}
 	const bool HadSatellitePresentation = AnimState.HasVisibleSatellite();
-	const SHudFrozenTeamInfo FrozenInfo = BuildHudFrozenTeamInfo(*GameClient());
+	const auto &FrozenInfo = m_MediaIslandFrameCache.m_FrozenTeam;
 	char aFrozenSummaryBuf[64];
 	const bool ShowFrozenSummary = BuildHudFrozenSummaryText(FrozenInfo, aFrozenSummaryBuf, sizeof(aFrozenSummaryBuf));
 
@@ -4027,7 +3943,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	}
 
 	// 暂停灵动岛待机动作。恢复时一并取消上方两处 MediaChanged 的注释。
-	// UpdateIslandIdle(SwapList.m_Count == 0 && !SwapSliceActive && !GameClient()->m_Voting.IsVoting() &&
+	// UpdateIslandIdle(Swaps.m_Count == 0 && !SwapSliceActive && !GameClient()->m_Voting.IsVoting() &&
 	// 			 !AnimState.m_VoteActive && !RenderFinish,
 	// 	MediaChanged);
 
@@ -4631,21 +4547,21 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		if(Active)
 		{
 			const float TargetCenterX = aActiveSatelliteTargetCenters[ActiveIndex];
-			const float TargetWidth = aActiveSatelliteTargetWidths[ActiveIndex];
+			const float SatelliteWidth = aActiveSatelliteTargetWidths[ActiveIndex];
 			const uint64_t ItemNode = HudMediaIslandSatelliteNodeKey(Item.m_Type, Item.m_Id);
 			if(!Item.m_NodeInitialized)
 			{
 				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::POS_X, TargetCenterX);
-				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, TargetWidth);
+				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, SatelliteWidth);
 				Item.m_NodeInitialized = true;
 			}
 			if(MotionLevel <= 0)
 			{
 				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::POS_X, TargetCenterX);
-				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, TargetWidth);
+				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, SatelliteWidth);
 			}
 			FinalCenterX = ResolveUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::POS_X, TargetCenterX, SatelliteSpring, 3, 0.004f);
-			FinalWidth = ResolveUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, TargetWidth, SatelliteSpring, 3, 0.01f);
+			FinalWidth = ResolveUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, SatelliteWidth, SatelliteSpring, 3, 0.01f);
 			Item.m_LiquidOriginCenterX = FinalCenterX;
 			Item.m_LiquidOriginWidth = FinalWidth;
 		}
@@ -5012,6 +4928,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 
 	if(EntranceContentAlpha > 0.002f)
 	{
+		// 稳定显示时复用计时、队伍与状态文字，进出场和终点卡片不占用绘制缓存。
+		const ITextRender::CScopedDrawCache IslandTextCache(*TextRender(), EntranceContentAlpha >= 0.999f && !RenderFinishActive && !GameClient()->m_HudEditor.IsActive());
 		const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
 		const bool Preview = GameClient()->m_HudEditor.IsActive();
 		const bool HasProgress = ShowMapProgress && (Preview || GameClient()->m_TClient.HasGoresMapProgress(DummyIndex));
@@ -5321,11 +5239,11 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			{
 				const char *apRows[] = {pLyricsIslandBuf, m_MediaIslandFrameCache.m_aLyricsTranslation};
 				const int Count = m_MediaIslandFrameCache.m_LyricsRowCount;
-				const float Progress = GameClient()->m_LyricsPresentation.Frame().m_Progress;
+				const float LyricsProgress = GameClient()->m_LyricsPresentation.Frame().m_Progress;
 				const CUIRect LyricsRect{ContentX, BottomTextY + BottomRowLineHeight * SwapRows.m_LyricsLineIndex,
 					ContentWidth, BottomRowLineHeight * std::max(1, Count)};
 				QmRenderLyricsRows(*Graphics(), *TextRender(), LyricsRect, apRows, Count, LyricsFontSize,
-					LyricsIslandColor.WithMultipliedAlpha(VisibleBottomAlpha), Progress);
+					LyricsIslandColor.WithMultipliedAlpha(VisibleBottomAlpha), LyricsProgress);
 			}
 		}
 	}
@@ -6453,6 +6371,8 @@ void CHud::RenderMovementInformation()
 	Ui()->RenderGaussianBlur({StartX, StartY, BoxWidth, BoxHeight}, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
 	Graphics()->DrawRect(StartX, StartY, BoxWidth, BoxHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), HudEditorScope.m_Corners, ui_token::radius::BASE);
 
+	// 标签和按键状态通常会连续多帧保持不变。拖动与彩虹变色时不缓存逐帧不同的文字。
+	const ITextRender::CScopedDrawCache MovementTextCache(*TextRender(), !GameClient()->m_HudEditor.IsActive() && !(g_Config.m_ClHudRainbowColors && (ShowStats || ShowKeyStatus)));
 	const bool HasMovementContent = ShowMovementInfo && MovementBoxHeight > 0.0f;
 	if(HasMovementContent)
 	{

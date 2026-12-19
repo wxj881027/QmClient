@@ -74,6 +74,7 @@ static constexpr const char *QMCLIENT_FREEZE_WAKEUP_TEXT = "快醒醒!";
 static constexpr int LOCAL_SAVE_JOIN_HINT_MAX_ITEMS = 12;
 static constexpr int GORES_DISTANCE_FIELD_TILE_SCAN_BUDGET = 4096;
 static constexpr int GORES_DISTANCE_FIELD_VISUAL_TILE_BUDGET = 4096;
+static constexpr int TERRAIN_SCAN_BUDGET = 16384;
 static constexpr int GORES_DISTANCE_FIELD_QUEUE_INIT_BUDGET = 4096;
 static constexpr int GORES_DISTANCE_FIELD_DIJKSTRA_BUDGET = 2048;
 static constexpr int GORES_DISTANCE_FIELD_REACHABLE_SCAN_BUDGET = 4096;
@@ -235,6 +236,9 @@ enum EGoresRouteTileFlags
 	GORES_ROUTE_WATER = 1 << 1,
 	GORES_ROUTE_NEAR_DEATH = 1 << 2,
 	GORES_ROUTE_SUPPORTED = 1 << 3,
+	GORES_ROUTE_DEATH = 1 << 4,
+	GORES_ROUTE_WALL = 1 << 5,
+	GORES_ROUTE_SETTLED = 1 << 6,
 };
 
 static bool IsPlayerTeleportInputTileForGoresDistanceField(int TeleType)
@@ -362,6 +366,7 @@ void CTClient::OnInit()
 
 void CTClient::OnShutdown()
 {
+	InvalidateGoresDistanceField();
 	ShutdownUpdateLifecycle();
 	ResetGoresConfigOverrides();
 	EndMapHistorySession(true);
@@ -2488,7 +2493,7 @@ bool CTClient::IsGoresRelativeProgressEnabled() const
 bool CTClient::HasGoresDistanceField() const
 {
 	const CCollision *pCollision = Collision();
-	if(!pCollision || !m_GoresDistanceFieldValid || IsDDraceMapProgressMap())
+	if(!pCollision || !m_GoresDistanceFieldValid || IsDDraceMapProgressMap() || !IsGoresDistanceFieldBuildContextCurrent())
 		return false;
 	const int Width = pCollision->GetWidth();
 	const int Height = pCollision->GetHeight();
@@ -2508,7 +2513,7 @@ int CTClient::QueryGoresDistanceToFinish(vec2 Pos) const
 	const int Index = pCollision->GetPureMapIndex(Pos);
 	if(Index < 0 || Index >= (int)m_vGoresDistanceToFinish.size())
 		return -1;
-	const int Length = m_vGoresDistanceToFinish[(size_t)Index].m_Length;
+	const int Length = m_vGoresDistanceToFinish[(size_t)Index];
 	return Length == QmMapProgress::INF ? -1 : Length;
 }
 
@@ -2568,13 +2573,6 @@ void CTClient::InvalidateGoresDistanceField()
 	m_GoresDistanceFieldValid = false;
 	m_GoresDistanceFieldAttempted = false;
 	m_GoresDistanceFieldNextBuildTryTick = 0;
-	m_GoresDistanceFieldWidth = 0;
-	m_GoresDistanceFieldHeight = 0;
-	m_GoresStartDistanceToFinish = -1;
-	m_vGoresCMap.clear();
-	m_vGoresDistanceToFinish.clear();
-	m_vGoresRouteNext.clear();
-	m_GoresRouteStartIndex.Reset();
 	ResetGoresDistanceFieldBuild();
 	for(int i = 0; i < NUM_DUMMIES; ++i)
 	{
@@ -2595,7 +2593,8 @@ void CTClient::EnsureGoresDistanceField()
 
 	const char *pCurrentMap = Client()->GetCurrentMap();
 	const char *pMap = pCurrentMap ? pCurrentMap : "";
-	if(str_comp(m_aGoresDistanceFieldMap, pMap) != 0)
+	if(str_comp(m_aGoresDistanceFieldMap, pMap) != 0 || m_QmDDraceProgressMap.Size() > 0 ||
+		(m_GoresDistanceFieldValid && !IsGoresDistanceFieldBuildContextCurrent()))
 	{
 		InvalidateGoresDistanceField();
 		str_copy(m_aGoresDistanceFieldMap, pMap, sizeof(m_aGoresDistanceFieldMap));
@@ -2641,16 +2640,29 @@ void CTClient::ResetGoresDistanceFieldBuild()
 	m_GoresDistanceFieldBuildLayer = 0;
 	m_GoresDistanceFieldBuildLoadedVisualLayerData = -1;
 	m_GoresDistanceFieldBuildHadStart = false;
-	m_pGoresDistanceFieldBuildMap = nullptr;
-	m_pGoresDistanceFieldBuildGameLayer = nullptr;
-	m_pGoresDistanceFieldBuildFrontLayer = nullptr;
-	m_pGoresDistanceFieldBuildTeleLayer = nullptr;
+	if(!m_GoresDistanceFieldValid)
+	{
+		m_GoresDistanceFieldWidth = 0;
+		m_GoresDistanceFieldHeight = 0;
+		m_GoresStartDistanceToFinish = -1;
+		std::vector<unsigned char>().swap(m_vGoresCMap);
+		std::vector<int>().swap(m_vGoresDistanceToFinish);
+		std::vector<int>().swap(m_vGoresRouteNext);
+		m_GoresRouteStartIndex.Reset();
+		m_pGoresDistanceFieldBuildMap = nullptr;
+		m_pGoresDistanceFieldBuildGameLayer = nullptr;
+		m_pGoresDistanceFieldBuildFrontLayer = nullptr;
+		m_pGoresDistanceFieldBuildTeleLayer = nullptr;
+	}
+	m_GoresTerrainBuilder = {};
+	std::vector<int>().swap(m_vGoresTerrainPenalty);
+	std::vector<TGoresDistanceNode>().swap(m_vGoresFrontier);
 	m_GoresDistanceFieldBuildPendingTeleNumber = 0;
 	m_GoresDistanceFieldBuildPendingTeleCursor = 0;
 	m_GoresDistanceFieldBuildPendingTeleOut = -1;
 	m_GoresDistanceFieldBuildPendingTeleCost = {};
 	m_aGoresDistanceFieldBuildHasTeleOut.fill(false);
-	m_vGoresDistanceFieldBuildRestrictions.clear();
+	std::vector<unsigned char>().swap(m_vGoresDistanceFieldBuildRestrictions);
 	m_GoresDebugRouteVisited.Reset();
 	m_vGoresDistanceFieldBuildWaterImages.clear();
 	m_vGoresDistanceFieldBuildFinishIndices.clear();
@@ -2675,14 +2687,8 @@ void CTClient::ReleaseGoresDistanceFieldVisualLayerData()
 
 void CTClient::StartGoresDistanceFieldBuild()
 {
-	ResetGoresDistanceFieldBuild();
 	m_GoresDistanceFieldValid = false;
-	m_GoresDistanceFieldWidth = 0;
-	m_GoresDistanceFieldHeight = 0;
-	m_vGoresCMap.clear();
-	m_vGoresDistanceToFinish.clear();
-	m_vGoresRouteNext.clear();
-	m_GoresRouteStartIndex.Reset();
+	ResetGoresDistanceFieldBuild();
 
 	const CCollision *pCollision = Collision();
 	if(!pCollision)
@@ -2708,8 +2714,8 @@ void CTClient::StartGoresDistanceFieldBuild()
 	m_pGoresDistanceFieldBuildGameLayer = pGame;
 	m_pGoresDistanceFieldBuildFrontLayer = pFront;
 	m_pGoresDistanceFieldBuildTeleLayer = pTele;
-	m_vGoresCMap.assign((size_t)MapSize, 0);
-	m_vGoresDistanceFieldBuildRestrictions.assign((size_t)MapSize, 0);
+	m_vGoresCMap.reserve((size_t)MapSize);
+	m_vGoresDistanceFieldBuildRestrictions.reserve((size_t)MapSize);
 	m_vGoresDistanceFieldBuildFinishIndices.reserve(16);
 	m_GoresDistanceFieldBuildMapSize = MapSize;
 	m_GoresDistanceFieldWidth = Width;
@@ -2735,6 +2741,9 @@ void CTClient::ContinueGoresDistanceFieldBuild()
 	case EGoresDistanceFieldBuildStage::SCAN_VISUAL_LAYERS:
 		StepGoresDistanceFieldVisualLayers(GORES_DISTANCE_FIELD_VISUAL_TILE_BUDGET);
 		break;
+	case EGoresDistanceFieldBuildStage::BUILD_TERRAIN:
+		StepGoresDistanceFieldTerrain(TERRAIN_SCAN_BUDGET);
+		break;
 	case EGoresDistanceFieldBuildStage::INIT_QUEUE:
 		StepGoresDistanceFieldQueueInit(GORES_DISTANCE_FIELD_QUEUE_INIT_BUDGET);
 		break;
@@ -2749,7 +2758,7 @@ void CTClient::ContinueGoresDistanceFieldBuild()
 
 bool CTClient::IsGoresDistanceFieldBuildContextCurrent() const
 {
-	if(m_GoresDistanceFieldBuildStage == EGoresDistanceFieldBuildStage::IDLE)
+	if(!m_GoresDistanceFieldValid && m_GoresDistanceFieldBuildStage == EGoresDistanceFieldBuildStage::IDLE)
 		return true;
 	const CCollision *pCollision = Collision();
 	if(!pCollision)
@@ -2768,13 +2777,6 @@ bool CTClient::IsGoresDistanceFieldBuildContextCurrent() const
 void CTClient::FailGoresDistanceFieldBuild()
 {
 	m_GoresDistanceFieldValid = false;
-	m_GoresDistanceFieldWidth = 0;
-	m_GoresDistanceFieldHeight = 0;
-	m_GoresStartDistanceToFinish = -1;
-	m_vGoresCMap.clear();
-	m_vGoresDistanceToFinish.clear();
-	m_vGoresRouteNext.clear();
-	m_GoresRouteStartIndex.Reset();
 	ResetGoresDistanceFieldBuild();
 }
 
@@ -2807,7 +2809,9 @@ void CTClient::StepGoresDistanceFieldTileScan(int Budget)
 	const auto FrontAt = [&](int Index) { return pFront ? pFront[Index].m_Index : (unsigned char)TILE_AIR; };
 	const auto IsDeath = [&](int Index) { return pGame[Index].m_Index == TILE_DEATH || FrontAt(Index) == TILE_DEATH; };
 	const int Start = m_GoresDistanceFieldBuildCursor;
-	ConsumeQmBudgetedWork(m_GoresDistanceFieldBuildCursor, MapSize, Budget);
+	ConsumeQmBudgetedWork(m_GoresDistanceFieldBuildCursor, MapSize, std::min(Budget, MapSize - Start));
+	m_vGoresCMap.resize((size_t)m_GoresDistanceFieldBuildCursor);
+	m_vGoresDistanceFieldBuildRestrictions.resize((size_t)m_GoresDistanceFieldBuildCursor);
 	for(int Index = Start; Index < m_GoresDistanceFieldBuildCursor; ++Index)
 	{
 		const int Tile = pGame[Index].m_Index;
@@ -2816,12 +2820,16 @@ void CTClient::StepGoresDistanceFieldTileScan(int Budget)
 		const bool IsStart = m_GoresRouteStartIndex.AddTile(Index, Tile, FrontTile);
 		const bool IsFinish = Tile == TILE_FINISH || FrontTile == TILE_FINISH;
 		unsigned char &Flags = m_vGoresCMap[(size_t)Index];
-		if(IsDeath(Index) || !HasGoresTeeClearance(pCollision, pGame, pFront, Index))
+		if(IsDeath(Index))
+			Flags |= GORES_ROUTE_DEATH;
+		if(QmMapProgress::IsSolidGround(Tile, FrontTile))
+			Flags |= GORES_ROUTE_WALL;
+		if(QmMapProgress::IsWaterTile(Tile) || QmMapProgress::IsWaterTile(FrontTile))
+			Flags |= GORES_ROUTE_WATER;
+		if((Flags & (GORES_ROUTE_DEATH | GORES_ROUTE_WALL)) || !HasGoresTeeClearance(pCollision, pGame, pFront, Index))
 			Flags |= GORES_ROUTE_BLOCKED;
 		else
 		{
-			if(QmMapProgress::IsWaterTile(Tile) || QmMapProgress::IsWaterTile(FrontTile))
-				Flags |= GORES_ROUTE_WATER;
 			if(QmMapProgress::NearDeathTile(Index, Width, MapSize, IsDeath))
 				Flags |= GORES_ROUTE_NEAR_DEATH;
 			const int Restrictions = pCollision->GetMoveRestrictions(nullptr, nullptr, pCollision->GetPos(Index), 18.0f, Index);
@@ -2931,7 +2939,7 @@ void CTClient::StepGoresDistanceFieldVisualLayers(int Budget)
 					if(!m_vGoresDistanceFieldBuildWaterImages[(size_t)pTilemap->m_Image])
 						continue;
 
-					if(pMap->GetDataSize(pTilemap->m_Data) < m_GoresDistanceFieldBuildMapSize * (int)sizeof(CTile))
+					if(pMap->GetDataSize(pTilemap->m_Data) / (int)sizeof(CTile) < m_GoresDistanceFieldBuildMapSize)
 						continue;
 
 					if(m_GoresDistanceFieldBuildLoadedVisualLayerData != pTilemap->m_Data)
@@ -2946,7 +2954,7 @@ void CTClient::StepGoresDistanceFieldVisualLayers(int Budget)
 						continue;
 					}
 
-					const int End = std::min(m_GoresDistanceFieldBuildMapSize, m_GoresDistanceFieldBuildCursor + WorkLeft);
+					const int End = m_GoresDistanceFieldBuildCursor + std::min(m_GoresDistanceFieldBuildMapSize - m_GoresDistanceFieldBuildCursor, WorkLeft);
 					for(int Index = m_GoresDistanceFieldBuildCursor; Index < End; ++Index)
 					{
 						if(pLayerTiles[Index].m_Index == TILE_AIR)
@@ -2972,22 +2980,61 @@ void CTClient::StepGoresDistanceFieldVisualLayers(int Budget)
 		}
 	}
 
-	m_vGoresDistanceToFinish.assign((size_t)m_GoresDistanceFieldBuildMapSize, {});
-	m_vGoresRouteNext.assign((size_t)m_GoresDistanceFieldBuildMapSize, -1);
+	m_vGoresTerrainPenalty.reserve((size_t)m_GoresDistanceFieldBuildMapSize);
+	m_vGoresDistanceToFinish.reserve((size_t)m_GoresDistanceFieldBuildMapSize);
+	m_vGoresRouteNext.reserve((size_t)m_GoresDistanceFieldBuildMapSize);
+	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::BUILD_TERRAIN;
+}
+
+void CTClient::StepGoresDistanceFieldTerrain(int Budget)
+{
+	const auto Read = [&](int Index) {
+		const unsigned char Flags = m_vGoresCMap[(size_t)Index];
+		return QmMapProgress::STerrainSource{(Flags & GORES_ROUTE_DEATH) != 0, (Flags & GORES_ROUTE_WATER) != 0, (Flags & GORES_ROUTE_WALL) != 0};
+	};
+	const auto Write = [&](int, int Penalty) {
+		m_vGoresTerrainPenalty.push_back(Penalty);
+		m_vGoresDistanceToFinish.push_back(QmMapProgress::INF);
+		m_vGoresRouteNext.push_back(-1);
+	};
+	if(!m_GoresTerrainBuilder.Step(m_GoresDistanceFieldWidth, m_GoresDistanceFieldBuildMapSize, Budget, Read, Write))
+		return;
 	m_GoresDistanceFieldBuildCursor = 0;
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::INIT_QUEUE;
 }
 
+void CTClient::RelaxGoresDistance(int Index, int Next, const QmMapProgress::SRouteCost &Cost)
+{
+	if((m_vGoresCMap[(size_t)Index] & (GORES_ROUTE_BLOCKED | GORES_ROUTE_SETTLED)) || Cost.m_Length == QmMapProgress::INF)
+		return;
+
+	// 只为已入队但尚未结算的格子保存完整代价。结算前长度槽暂存其在候选表中的位置。
+	int &Slot = m_vGoresDistanceToFinish[(size_t)Index];
+	if(Slot == QmMapProgress::INF)
+	{
+		Slot = (int)m_vGoresFrontier.size();
+		m_vGoresFrontier.emplace_back(Cost, Index);
+	}
+	else
+	{
+		auto &Best = m_vGoresFrontier[(size_t)Slot].first;
+		if(!(Cost < Best))
+			return;
+		Best = Cost;
+	}
+	m_vGoresRouteNext[(size_t)Index] = Next;
+	m_GoresDistanceFieldBuildQueue.emplace(Cost, Index);
+}
+
 void CTClient::StepGoresDistanceFieldQueueInit(int Budget)
 {
-	const QmMapProgress::SRouteCost Zero{0, 0, 0};
+	constexpr auto Zero = QmMapProgress::SRouteCost::Zero();
 	const int Total = (int)m_vGoresDistanceFieldBuildFinishIndices.size();
-	const int End = std::min(Total, m_GoresDistanceFieldBuildCursor + std::max(0, Budget));
+	const int End = m_GoresDistanceFieldBuildCursor + std::clamp(Budget, 0, Total - m_GoresDistanceFieldBuildCursor);
 	for(int Cursor = m_GoresDistanceFieldBuildCursor; Cursor < End; ++Cursor)
 	{
 		const int FinishIndex = m_vGoresDistanceFieldBuildFinishIndices[(size_t)Cursor];
-		m_vGoresDistanceToFinish[(size_t)FinishIndex] = Zero;
-		m_GoresDistanceFieldBuildQueue.emplace(Zero, FinishIndex);
+		RelaxGoresDistance(FinishIndex, -1, Zero);
 	}
 	m_GoresDistanceFieldBuildCursor = End;
 	if(m_GoresDistanceFieldBuildCursor < Total)
@@ -3013,15 +3060,6 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 	const int Width = m_GoresDistanceFieldWidth;
 	const int Height = m_GoresDistanceFieldHeight;
 
-	const auto TryRelax = [&](int Index, int NextIndex, const QmMapProgress::SRouteCost &Cost) {
-		if(!(m_vGoresCMap[(size_t)Index] & GORES_ROUTE_BLOCKED) && Cost < m_vGoresDistanceToFinish[(size_t)Index])
-		{
-			m_vGoresDistanceToFinish[(size_t)Index] = Cost;
-			m_vGoresRouteNext[(size_t)Index] = NextIndex;
-			m_GoresDistanceFieldBuildQueue.emplace(Cost, Index);
-		}
-	};
-
 	int WorkLeft = std::max(0, Budget);
 	while(WorkLeft > 0)
 	{
@@ -3038,7 +3076,7 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 			while(WorkLeft > 0 && m_GoresDistanceFieldBuildPendingTeleCursor < (int)vInputs.size())
 			{
 				--WorkLeft;
-				TryRelax(vInputs[(size_t)m_GoresDistanceFieldBuildPendingTeleCursor], m_GoresDistanceFieldBuildPendingTeleOut, m_GoresDistanceFieldBuildPendingTeleCost);
+				RelaxGoresDistance(vInputs[(size_t)m_GoresDistanceFieldBuildPendingTeleCursor], m_GoresDistanceFieldBuildPendingTeleOut, m_GoresDistanceFieldBuildPendingTeleCost);
 				++m_GoresDistanceFieldBuildPendingTeleCursor;
 			}
 			if(m_GoresDistanceFieldBuildPendingTeleCursor < (int)vInputs.size())
@@ -3056,8 +3094,16 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 			const auto CurDistance = m_GoresDistanceFieldBuildQueue.top().first;
 			const int Cur = m_GoresDistanceFieldBuildQueue.top().second;
 			m_GoresDistanceFieldBuildQueue.pop();
-			if(CurDistance != m_vGoresDistanceToFinish[(size_t)Cur])
+			// 所有边的各项增量都非负，首次出队即为最优。旧队列项由结算位过滤。
+			if(m_vGoresCMap[(size_t)Cur] & GORES_ROUTE_SETTLED)
 				continue;
+			m_vGoresCMap[(size_t)Cur] |= GORES_ROUTE_SETTLED;
+			const int Slot = m_vGoresDistanceToFinish[(size_t)Cur];
+			const auto &Last = m_vGoresFrontier.back();
+			m_vGoresFrontier[(size_t)Slot] = Last;
+			m_vGoresDistanceToFinish[(size_t)Last.second] = Slot;
+			m_vGoresFrontier.pop_back();
+			m_vGoresDistanceToFinish[(size_t)Cur] = CurDistance.m_Length;
 
 			const int X = Cur % Width;
 			const int Y = Cur / Width;
@@ -3065,7 +3111,8 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 			const bool Water = (Flags & GORES_ROUTE_WATER) != 0;
 			const bool NearDeath = (Flags & GORES_ROUTE_NEAR_DEATH) != 0;
 			const bool Standable = !Water && (Flags & GORES_ROUTE_SUPPORTED) != 0;
-			const auto WalkCost = CurDistance.AddTile(Water, NearDeath, 1, Standable);
+			const int Penalty = m_vGoresTerrainPenalty[(size_t)Cur];
+			const auto WalkCost = CurDistance.AddTile(Water, NearDeath, Penalty, Standable);
 			const int aDx[4] = {1, -1, 0, 0};
 			const int aDy[4] = {0, 0, 1, -1};
 			const int aBlockedDirection[4] = {CANTMOVE_LEFT, CANTMOVE_RIGHT, CANTMOVE_UP, CANTMOVE_DOWN};
@@ -3085,7 +3132,7 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 				if(PredTeleType == TILE_TELECHECKIN || PredTeleType == TILE_TELECHECKINEVIL ||
 					(IsDirectTeleportInputTileForGoresDistanceField(PredTeleType) && m_aGoresDistanceFieldBuildHasTeleOut[pTele[PredIndex].m_Number]))
 					continue;
-				TryRelax(PredIndex, Cur, WalkCost);
+				RelaxGoresDistance(PredIndex, Cur, WalkCost);
 			}
 
 			if(pTele && pTele[Cur].m_Type == TILE_TELEOUT)
@@ -3096,7 +3143,7 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 					m_GoresDistanceFieldBuildPendingTeleNumber = TeleNumber;
 					m_GoresDistanceFieldBuildPendingTeleCursor = 0;
 					m_GoresDistanceFieldBuildPendingTeleOut = Cur;
-					m_GoresDistanceFieldBuildPendingTeleCost = CurDistance.AddTile(Water, NearDeath, 0, Standable);
+					m_GoresDistanceFieldBuildPendingTeleCost = CurDistance.AddTile(Water, NearDeath, Penalty, Standable, true);
 				}
 			}
 		}
@@ -3119,15 +3166,15 @@ void CTClient::StepGoresDistanceFieldReachableStartCheck(int Budget)
 	const CTile *pGame = pCollision->GameLayer();
 	const CTile *pFront = pCollision->FrontLayer();
 	static constexpr int DISTANCE_INF = std::numeric_limits<int>::max();
-	const int End = std::min(m_GoresDistanceFieldBuildMapSize, m_GoresDistanceFieldBuildCursor + std::max(0, Budget));
+	const int End = m_GoresDistanceFieldBuildCursor + std::clamp(Budget, 0, m_GoresDistanceFieldBuildMapSize - m_GoresDistanceFieldBuildCursor);
 	for(int Index = m_GoresDistanceFieldBuildCursor; Index < End; ++Index)
 	{
 		const int Tile = pGame[Index].m_Index;
 		const int FrontTile = pFront ? pFront[Index].m_Index : (unsigned char)TILE_AIR;
 		const bool IsStart = Tile == TILE_START || FrontTile == TILE_START;
-		if(IsStart && m_vGoresDistanceToFinish[(size_t)Index].m_Length != DISTANCE_INF)
+		if(IsStart && m_vGoresDistanceToFinish[(size_t)Index] != DISTANCE_INF)
 		{
-			m_GoresStartDistanceToFinish = m_vGoresDistanceToFinish[(size_t)Index].m_Length;
+			m_GoresStartDistanceToFinish = m_vGoresDistanceToFinish[(size_t)Index];
 			CompleteGoresDistanceFieldBuild();
 			return;
 		}
@@ -3344,7 +3391,7 @@ int CTClient::FindGoresDebugRouteStart(int Dummy) const
 	const vec2 RefPos = *Position;
 	const auto IsReachableIndex = [&](int Index) {
 		return Index >= 0 && Index < MapCellCount &&
-		       m_vGoresDistanceToFinish[(size_t)Index].m_Length != DISTANCE_INF;
+		       m_vGoresDistanceToFinish[(size_t)Index] != DISTANCE_INF;
 	};
 
 	int StartIndex = pCollision->GetPureMapIndex(RefPos);
@@ -3392,7 +3439,7 @@ bool CTClient::BuildGoresDebugRoute(std::vector<vec2> &vRoutePoints, int Dummy, 
 	const int MapCellCount = (int)MapCellCount64;
 	if(m_GoresDistanceFieldWidth != Width || m_GoresDistanceFieldHeight != Height ||
 		m_vGoresRouteNext.size() != (size_t)MapCellCount || m_vGoresDistanceToFinish.size() != (size_t)MapCellCount ||
-		StartIndex < 0 || StartIndex >= MapCellCount || m_vGoresDistanceToFinish[(size_t)StartIndex].m_Length == QmMapProgress::INF)
+		StartIndex < 0 || StartIndex >= MapCellCount || m_vGoresDistanceToFinish[(size_t)StartIndex] == QmMapProgress::INF)
 		return false;
 
 	// 按距离场保存的后继还原路线，传送入口只连向选中的出口。
@@ -3503,7 +3550,7 @@ void CTClient::RenderGoresDebugRoute()
 	Graphics()->QuadsEnd();
 }
 
-void CTClient::ResetDDraceMapProgress()
+void CTClient::ResetDDraceMapProgress(bool KeepMap)
 {
 	m_GoresDebugRouteCache.Invalidate();
 	m_vDDraceDebugRouteIndices.clear();
@@ -3515,6 +3562,8 @@ void CTClient::ResetDDraceMapProgress()
 		m_aQmDDraceTeleCheckpoint[Dummy] = 0;
 		m_aQmDDraceProgressHasPreviousPos[Dummy] = false;
 	}
+	if(KeepMap)
+		return;
 	m_QmDDraceProgressMap = {};
 	m_pQmDDraceProgressGame = nullptr;
 	m_pQmDDraceProgressFront = nullptr;
@@ -3529,7 +3578,11 @@ void CTClient::UpdateDDraceMapProgress()
 		Valid = false;
 	const CCollision *pCollision = Collision();
 	if(!pCollision || !pCollision->GameLayer())
+	{
+		if(m_QmDDraceProgressMap.Size() > 0)
+			ResetDDraceMapProgress();
 		return;
+	}
 	const int Width = pCollision->GetWidth();
 	const int Height = pCollision->GetHeight();
 	const int64_t Size = (int64_t)Width * Height;
@@ -3580,12 +3633,24 @@ void CTClient::UpdateDDraceMapProgress()
 		{
 			const int Index = m_QmDDraceProgressScanCursor;
 			auto Tile = ReadTile(Index);
-			Tile.m_Restrictions = pCollision->GetMoveRestrictions(nullptr, nullptr, pCollision->GetPos(Index), 18.0f, Index);
+			Tile.m_Restrictions = (uint8_t)pCollision->GetMoveRestrictions(nullptr, nullptr, pCollision->GetPos(Index), 18.0f, Index);
 			m_QmDDraceProgressMap.SetTile(Index, Tile);
 		}
 	}
 	else if(!m_QmDDraceProgressMap.Finalized())
-		m_QmDDraceProgressMap.FinalizeStep(GORES_DISTANCE_FIELD_TILE_SCAN_BUDGET);
+	{
+		try
+		{
+			const bool Indexing = m_QmDDraceProgressMap.TileIndexing();
+			m_QmDDraceProgressMap.FinalizeStep(Indexing ? GORES_DISTANCE_FIELD_TILE_SCAN_BUDGET : TERRAIN_SCAN_BUDGET);
+		}
+		catch(const std::bad_alloc &)
+		{
+			ResetDDraceMapProgress();
+			m_GoresDistanceFieldNextBuildTryTick = time_get() + time_freq();
+			return;
+		}
+	}
 
 	for(int Dummy = 0; Dummy <= NUM_DUMMIES; ++Dummy)
 	{
@@ -3673,9 +3738,10 @@ void CTClient::UpdateGoresMapProgress()
 	}
 	if(!IsGoresMapProgressEnabled())
 	{
+		// 关闭时只丢弃各槽位的动态状态，保留已扫描的静态地形供再次开启。
+		if(m_QmDDraceProgressMap.Size() > 0 && std::any_of(std::begin(m_aMapProgressClientId), std::end(m_aMapProgressClientId), [](int Id) { return Id >= 0; }))
+			ResetDDraceMapProgress(true);
 		ResetAllProgressState();
-		if(m_QmDDraceProgressMap.Size() > 0)
-			ResetDDraceMapProgress();
 		// 前后玩家统计面板复用 Gores 全图距离场，未开进度条时也需继续构建。
 		if(IsGoresRelativeProgressEnabled())
 			EnsureGoresDistanceField();
@@ -3695,7 +3761,7 @@ void CTClient::UpdateGoresMapProgress()
 	}
 
 	EnsureGoresDistanceField();
-	const int MapCellCount = pCollision->GetWidth() * pCollision->GetHeight();
+	const int64_t MapCellCount = (int64_t)pCollision->GetWidth() * pCollision->GetHeight();
 	static constexpr int DISTANCE_INF = std::numeric_limits<int>::max();
 	if(!m_GoresDistanceFieldValid || MapCellCount <= 0 ||
 		m_GoresDistanceFieldWidth != pCollision->GetWidth() ||
@@ -3716,7 +3782,7 @@ void CTClient::UpdateGoresMapProgress()
 		const int Index = pCollision->GetPureMapIndex(*Position);
 		if(Index >= 0 && Index < MapCellCount)
 		{
-			const auto Estimate = QmMapProgress::EstimateDistance(m_vGoresDistanceToFinish[(size_t)Index].m_Length, m_GoresStartDistanceToFinish);
+			const auto Estimate = QmMapProgress::EstimateDistance(m_vGoresDistanceToFinish[(size_t)Index], m_GoresStartDistanceToFinish);
 			m_aGoresMapProgressValid[NUM_DUMMIES] = Estimate.m_Valid;
 			m_aGoresMapProgress[NUM_DUMMIES] = Estimate.m_Progress;
 		}
@@ -3743,7 +3809,7 @@ void CTClient::UpdateGoresMapProgress()
 		if(PosIndex < 0 || PosIndex >= MapCellCount)
 			continue;
 
-		const int CurrentDistanceToFinish = m_vGoresDistanceToFinish[(size_t)PosIndex].m_Length;
+		const int CurrentDistanceToFinish = m_vGoresDistanceToFinish[(size_t)PosIndex];
 		if(CurrentDistanceToFinish == DISTANCE_INF)
 			continue;
 		const int Tile = pCollision->GetTileIndex(PosIndex);
@@ -4136,40 +4202,6 @@ void CTClient::TouchMapHistoryPlayTime()
 	m_MapHistory.UpdatePlayTime(m_MapHistorySession.MapId(), CurrentMapHistoryPlayTimeMs());
 }
 
-void CTClient::StartMapHistorySession()
-{
-	if(g_Config.m_QmAutoSaveHistoryCount <= 0 || Client()->State() != IClient::STATE_ONLINE)
-		return;
-
-	const char *pMapName = Client()->GetCurrentMap();
-	if(pMapName == nullptr || pMapName[0] == '\0')
-		return;
-
-	std::string MapId;
-	if(!TryCurrentMapHistoryId(MapId))
-	{
-		EndMapHistorySession(true);
-		return;
-	}
-	if(MapId.empty())
-		return;
-	if(m_MapHistorySuppressedMapId == MapId)
-		return;
-
-	if(m_MapHistorySession.Active() && m_MapHistorySession.MapId() == MapId)
-	{
-		TouchMapHistoryPlayTime();
-		return;
-	}
-
-	EndMapHistorySession(true);
-
-	char aDate[32];
-	str_timestamp_format(aDate, sizeof(aDate), "%Y-%m-%d");
-	if(m_MapHistorySession.TryStart(m_MapHistory, pMapName, std::move(MapId), time_timestamp(), aDate, []() noexcept { return time_get(); }))
-		MarkMapHistoryDirty();
-}
-
 void CTClient::EndMapHistorySession(bool SaveNow)
 {
 	if(!m_MapHistorySession.Active())
@@ -4189,25 +4221,37 @@ void CTClient::UpdateMapHistorySession()
 		return;
 	}
 
-	std::string MapId;
-	if(!TryCurrentMapHistoryId(MapId))
+	const char *pMapName = Client()->GetCurrentMap();
+	if(!pMapName || !pMapName[0])
 	{
 		EndMapHistorySession(true);
 		return;
 	}
-	if(MapId.empty())
+	const char *pMapPath = Client()->GetCurrentMapPath();
+	const auto Current = QmMapHistory::SessionMapIdView(pMapName, pMapPath);
+	if(!m_MapHistorySuppressedMapId.empty() && Current.Matches(m_MapHistorySuppressedMapId))
+		return;
+	if(m_MapHistorySession.Active() && Current.Matches(m_MapHistorySession.MapId()))
 	{
-		EndMapHistorySession(true);
+		if(!m_MapHistorySuppressedMapId.empty())
+			m_MapHistorySuppressedMapId.clear();
+		TouchMapHistoryPlayTime();
 		return;
 	}
-	if(!m_MapHistorySuppressedMapId.empty() && m_MapHistorySuppressedMapId != MapId)
-		m_MapHistorySuppressedMapId.clear();
-	if(m_MapHistorySuppressedMapId == MapId)
-		return;
 
-	if(m_MapHistorySession.Active() && m_MapHistorySession.MapId() != MapId)
+	std::string MapId;
+	if(!QmMapHistory::TrySessionMapId(pMapName, pMapPath, MapId))
+	{
 		EndMapHistorySession(true);
-	StartMapHistorySession();
+		return;
+	}
+	m_MapHistorySuppressedMapId.clear();
+	EndMapHistorySession(true);
+
+	char aDate[32];
+	str_timestamp_format(aDate, sizeof(aDate), "%Y-%m-%d");
+	if(m_MapHistorySession.TryStart(m_MapHistory, pMapName, std::move(MapId), time_timestamp(), aDate, []() noexcept { return time_get(); }))
+		MarkMapHistoryDirty();
 }
 
 void CTClient::HandleMapHistoryDeath(int ClientId)

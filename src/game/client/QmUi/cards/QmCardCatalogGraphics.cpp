@@ -96,11 +96,6 @@ namespace
 		// 配置值不在按钮序列里（例如仍是 Thin）：高亮 Light。
 		return 0;
 	}
-
-	void LogPerfStage(IClient *pClient, const char *pStage, double DurationMs, bool Force = false, const char *pExtra = nullptr)
-	{
-		QmPerfLogStage("perf/menu", pStage, DurationMs, Force, pClient, nullptr, nullptr, pExtra);
-	}
 }
 
 uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildContext &Ctx, std::vector<SSettingsCardDefinition> *pCards)
@@ -141,7 +136,6 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	if(pCards == nullptr)
 		dbg_msg("perf/page", "graphics_prepare static_init=%.1fms", QmGfxNowMs() - QmGfxEntryMs);
 	const SSettingsContentMetrics GraphicsMetrics = Ctx.m_Metrics;
-	const float UiScale = GraphicsMetrics.m_UiScale;
 	const float BodySize = GraphicsMetrics.m_BodySize;
 
 	const IUiContext GraphicsCardCtx = Ctx.m_UiContext;
@@ -173,14 +167,14 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	}
 	const bool ShowGraphicsMode = s_ShowGraphicsMode;
 	const bool VulkanPresentModeVisible = str_comp_nocase(g_Config.m_GfxBackend, "Vulkan") == 0;
-	const auto &GpuList = Graphics()->GetGpus();
+	const auto &AvailableGpus = Graphics()->GetGpus();
 	const int OldWindowMode = g_Config.m_GfxFullscreen ? (g_Config.m_GfxFullscreen == 1 ? 4 : (g_Config.m_GfxFullscreen == 2 ? 3 : 2)) : (g_Config.m_GfxBorderless ? 1 : 0);
 #if defined(CONF_FAMILY_WINDOWS)
 	constexpr bool HasSystemGpuSettings = true;
 #else
 	constexpr bool HasSystemGpuSettings = false;
 #endif
-	const auto GpuControl = ResolveSettingsGpuControl(GpuList.m_vGpus.size(), GpuList.m_CanSelect, HasSystemGpuSettings);
+	const auto GpuControl = ResolveSettingsGpuControl(AvailableGpus.m_vGpus.size(), AvailableGpus.m_CanSelect, HasSystemGpuSettings);
 	const int GpuRowCount = GpuControl.RowCount();
 	const int GraphicsBackendRowCount = (ShowGraphicsMode ? 1 : 0) + GpuRowCount + 3;
 	const qm_card_registry::SCardDefault *pDisplayDefault = qm_card_registry::FindByStableId("deck:graphics-display");
@@ -204,10 +198,10 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 2 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
 	uint64_t GraphicsDisplayMeasureRevision = (static_cast<uint64_t>(std::max(0, GraphicsDisplayRowCount)) << 32) ^ static_cast<uint64_t>(std::max(0, OldWindowMode));
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmBackgroundRefreshMode);
-	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(GpuList.m_CanSelect);
+	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(AvailableGpus.m_CanSelect);
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ str_quickhash(Graphics()->GetRendererString());
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ str_quickhash(Graphics()->GetVersionString());
-	for(const auto &Gpu : GpuList.m_vGpus)
+	for(const auto &Gpu : AvailableGpus.m_vGpus)
 		GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ str_quickhash(Gpu.m_aName);
 	const bool GraphicsVisualTextCustomVisible = g_Config.m_QmUiTextColorMode == 3;
 	const uint64_t GraphicsVisualMeasureRevision = static_cast<uint64_t>(GraphicsVisualTextCustomVisible);
@@ -223,7 +217,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_GraphicsSignalIconColorResetId;
 
 	const bool RenderOnly = Ui()->RenderOnly();
-	const auto BuildDefinitions = [this, Ctx, pModesDefault, pDisplayDefault, pCardEffectsDefault, pThemeDefault, pIconsDefault, pInteractionDefault, GraphicsModesTargetContentHeight, GraphicsVisualMeasureRevision, GraphicsModesMeasureRevision, GraphicsDisplayMeasureRevision, GraphicsDisplayRowCount, GraphicsBackendRowCount, ShowGraphicsMode, VulkanPresentModeVisible, OldWindowMode, GraphicsMetrics, BodySize, DoGraphicsNumericField](std::vector<SSettingsCardDefinition> &vCards) {
+	const auto BuildDefinitions = [this, pModesDefault, pDisplayDefault, pCardEffectsDefault, pThemeDefault, pIconsDefault, pInteractionDefault, GraphicsModesTargetContentHeight, ShowGraphicsMode, VulkanPresentModeVisible, OldWindowMode, GraphicsMetrics, BodySize, DoGraphicsNumericField](std::vector<SSettingsCardDefinition> &vCards) {
 		vCards.reserve(6);
 		const SSettingsCardSpec ModesSpec{pModesDefault->m_pStableId, Localize(pModesDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pModesDefault)};
 		// 副标题以注册表描述为唯一来源，与其他卡片一致；不再对本卡单独关闭副标题。
@@ -232,7 +226,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		const SSettingsCardSpec ThemeSpec{pThemeDefault->m_pStableId, Localize(pThemeDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pThemeDefault)};
 		const SSettingsCardSpec IconsSpec{pIconsDefault->m_pStableId, Localize(pIconsDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pIconsDefault)};
 		const SSettingsCardSpec InteractionSpec{pInteractionDefault->m_pStableId, Localize(pInteractionDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pInteractionDefault)};
-		const auto AddCard = [&vCards, &Ctx](const SSettingsCardSpec &Spec, const FSettingsCardRender &Render) {
+		const auto AddCard = [&vCards](const SSettingsCardSpec &Spec, const FSettingsCardRender &Render) {
 			SSettingsCardDefinition Definition;
 			Definition.m_Spec = Spec;
 			Definition.m_Render = Render;
@@ -342,7 +336,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				Graphics()->ResizeToScreen();
 			}
 		} });
-		const FSettingsCardRenderMeasured RenderDisplay = [this, GraphicsMetrics, ShowGraphicsMode, VulkanPresentModeVisible, BodySize, DoGraphicsNumericField, OldWindowMode](CUIRect &ContentRect) {
+		const FSettingsCardRenderMeasured RenderDisplay = [this, GraphicsMetrics, ShowGraphicsMode, VulkanPresentModeVisible, BodySize, DoGraphicsNumericField](CUIRect &ContentRect) {
 			char aBuf[128];
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const auto RowAction = [&](const char *pId, float Height, auto &&Action) {
@@ -639,7 +633,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					for(size_t i = 1; i < s_vGpuNames.size(); ++i)
 						if(str_comp(g_Config.m_GfxGpuName, GpuList.m_vGpus[i - 1].m_aName) == 0)
 							Selected = (int)i;
-					DoGraphicsChoiceRow(Row, Localize("Graphics card"), "graphics-card-title", s_vpGpuNames.data(), s_vpGpuNames.size(), Selected, s_GpuDropDownState, s_GpuDropDownScrollRegion, g_Config.m_GfxGpuName, [this, &GpuList](int NewValue) {
+					DoGraphicsChoiceRow(Row, Localize("Graphics card"), "graphics-card-title", s_vpGpuNames.data(), s_vpGpuNames.size(), Selected, s_GpuDropDownState, s_GpuDropDownScrollRegion, g_Config.m_GfxGpuName, [&GpuList](int NewValue) {
 						if(NewValue == 0)
 							str_copy(g_Config.m_GfxGpuName, "auto");
 						else
@@ -671,7 +665,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		vCards.back().m_RenderMeasured = RenderDisplay;
 		// 「卡片效果」：只留卡片自身的背景、边框与标题效果；圆角曲线 / 曲率 / 胶囊端头
 		// 属于整块界面共通的形状，已并入「界面主题」，同一类形状不再分散在两卡里。
-		AddCard(CardEffectsSpec, [this, GraphicsMetrics, BodySize](CUIRect ContentRect) {
+		AddCard(CardEffectsSpec, [this, GraphicsMetrics](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const auto RowAction = [&](const char *pId, float Height, auto &&Action) {
 				CUIRect Row;

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -308,6 +309,59 @@ namespace EntityBackgroundMap
 	}
 } // namespace EntityBackgroundMap
 
+// 菜单是否可见与解码线程的生存期独立。在游戏内更换主题时，新线程也应等待菜单再次显示。
+class CBackgroundVideoPlayback
+{
+	std::mutex m_Mutex;
+	std::condition_variable m_Wakeup;
+	bool m_Paused = false;
+	bool m_Stopped = true;
+	double m_FrameInterval = 0.0;
+
+public:
+	// 只在上一个线程已退出、下一个线程还未启动时调用。
+	void Start(double FrameInterval)
+	{
+		m_FrameInterval = FrameInterval;
+		m_Stopped = false;
+	}
+
+	void SetPaused(bool Paused)
+	{
+		{
+			const std::lock_guard<std::mutex> Lock(m_Mutex);
+			m_Paused = Paused;
+		}
+		if(!Paused)
+			m_Wakeup.notify_one();
+	}
+
+	void SetFrameInterval(double FrameInterval)
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		m_FrameInterval = FrameInterval;
+	}
+
+	void Stop()
+	{
+		{
+			const std::lock_guard<std::mutex> Lock(m_Mutex);
+			m_Stopped = true;
+		}
+		m_Wakeup.notify_one();
+	}
+
+	bool WaitForDecode(double &FrameInterval)
+	{
+		std::unique_lock<std::mutex> Lock(m_Mutex);
+		m_Wakeup.wait(Lock, [this] { return m_Stopped || !m_Paused; });
+		if(m_Stopped)
+			return false;
+		FrameInterval = m_FrameInterval;
+		return true;
+	}
+};
+
 class CBackground : public CMapLayers
 {
 	bool ResetMapBackground();
@@ -353,7 +407,7 @@ protected:
 	std::deque<SMfVideoFrame> m_vMfVideoQueuedFrames;
 	std::vector<std::vector<uint8_t>> m_vMfVideoFreeFrameBuffers;
 	std::atomic<bool> m_MfVideoThreadRunning{false};
-	std::atomic<bool> m_MfVideoThreadStop{false};
+	CBackgroundVideoPlayback m_MfVideoPlayback;
 	int64_t m_MfVideoLastUploadTime = 0;
 	bool m_MfVideoBackground = false;
 	bool m_MfStarted = false;

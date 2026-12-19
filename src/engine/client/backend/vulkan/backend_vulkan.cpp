@@ -100,6 +100,7 @@ namespace vulkan_memory
 #include <engine/client/graphics_threaded.h>
 #include <engine/client/qm_tracy.h>
 #include <engine/client/qm_tracy_gpu.h>
+#include <engine/client/quad_container_render.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
@@ -2907,6 +2908,7 @@ protected:
 		return true;
 	}
 
+	[[nodiscard]] VkRenderPassBeginInfo SwapPassBeginInfo(bool Load, bool Store) const;
 	void BeginSwapRenderPass(VkRenderPass RenderPass);
 	[[nodiscard]] bool FlushSwapRenderPass(bool PreserveMultisampling);
 
@@ -8039,6 +8041,14 @@ public:
 		}
 		if(RenderThreadIndex == 0)
 		{
+			if(m_SwapRenderPassActive && m_SwapPassPlan.TryBeginInline([&](bool Load) {
+				   const auto Info = SwapPassBeginInfo(Load, true);
+				   vkCmdBeginRenderPass(GetMainGraphicCommandBuffer(), &Info, VK_SUBPASS_CONTENTS_INLINE);
+			   }))
+			{
+				pDrawCommandBuffer = &GetMainGraphicCommandBuffer();
+				return true;
+			}
 			if(m_SwapDrawCommandBuffer == VK_NULL_HANDLE)
 			{
 				auto &vBuffers = m_vvSwapDrawCommandBuffers[m_CurImageIndex];
@@ -8783,7 +8793,7 @@ public:
 					if(!m_HasError)
 					{
 						char aError[128];
-						str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread %zu).", (int)pBaseCommand->m_Cmd, Buffer.m_ThreadIndex);
+						str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread %u).", (int)pBaseCommand->m_Cmd, Buffer.m_ThreadIndex);
 						SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
 					}
 					if(m_FrameProfilingActive)
@@ -8959,6 +8969,8 @@ public:
 		m_CurRenderIndexPrimitiveCount = CCommandBuffer::MAX_VERTICES / 4;
 
 		m_CanAssert = true;
+		// 多线程录制时辅助命令缓冲要在同一批内统一排序，保留整帧提交。
+		pCommand->m_pCapabilities->m_SplitFrame = m_ThreadCount == 1;
 		*pCommand->m_pInitError = 0;
 
 		return true;
@@ -9131,6 +9143,11 @@ public:
 
 	[[nodiscard]] bool Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
+		// 次级缓冲尚未取出，且主缓冲还没开始绘制时，才能折叠本段的底色。
+		if(m_ThreadCount == 1 && m_SwapDrawCommandBuffer == VK_NULL_HANDLE && m_SwapRenderPassActive &&
+			!m_RenderTargetActive && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&
+			m_SwapPassPlan.TryFoldBackgroundQuad(*pCommand, m_VKSurfFormat.format, m_SwapPassClearColor))
+			return true;
 		return RenderStandard<CCommandBuffer::SVertex, false>(ExecBuffer, pCommand->m_State, pCommand->m_PrimType, pCommand->m_pVertices, pCommand->m_PrimCount);
 	}
 
@@ -9749,9 +9766,7 @@ public:
 
 		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
 
-		VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)pCommand->m_pOffset);
-
-		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, IndexOffset, VK_INDEX_TYPE_UINT32);
+		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
 		if(IsTextured)
 		{
@@ -9760,7 +9775,7 @@ public:
 
 		PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
+		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
 
 		return true;
 	}
@@ -9793,9 +9808,7 @@ public:
 
 		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
 
-		VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)pCommand->m_pOffset);
-
-		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, IndexOffset, VK_INDEX_TYPE_UINT32);
+		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
 		if(IsTextured)
 		{
@@ -9822,7 +9835,7 @@ public:
 		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &PushConstantVertex);
 		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign), sizeof(PushConstantColor), &PushConstantColor);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
+		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
 
 		return true;
 	}
@@ -9856,8 +9869,7 @@ public:
 
 		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
 
-		VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)pCommand->m_pOffset);
-		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, IndexOffset, VK_INDEX_TYPE_UINT32);
+		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
 		BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
 
@@ -9909,7 +9921,7 @@ public:
 				BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 1, UniDescrSet);
 			}
 
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), UniformCount, 0, 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), UniformCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
 
 			RenderOffset += RSPCount;
 			DrawCount -= RSPCount;

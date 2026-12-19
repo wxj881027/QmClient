@@ -5,6 +5,7 @@
 
 #include <engine/shared/localization.h>
 
+#include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/practice_menu.h>
 
 #include <algorithm>
@@ -24,6 +25,7 @@ enum class EBindOptionGroup
 	DUMMY,
 	MISCELLANEOUS,
 	FAST_PRACTICE,
+	COMMON,
 	// 已知动作表未命中的命令：控制页显示为自定义绑定，Bind 一览卡显示为“其他”分组。
 	CUSTOM,
 	NUM,
@@ -38,6 +40,7 @@ inline constexpr const char *s_apBindGroupCardStableIds[(int)EBindOptionGroup::N
 	"deck:controls-dummy",
 	"deck:controls-miscellaneous",
 	"deck:controls-fast-practice",
+	"qm:key_binds",
 	"deck:controls-custom",
 };
 
@@ -113,6 +116,15 @@ inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Show HUD"), "toggle cl_showhud 0 1"},
 };
 
+inline constexpr SKnownBindAction s_aCommonBindActions[] = {
+	{EBindOptionGroup::COMMON, Localizable("HDF"), "+toggle cl_dummy_hammer 1 0"},
+	{EBindOptionGroup::COMMON, Localizable("DF"), "+fire; +toggle cl_dummy_hammer 1 0"},
+	{EBindOptionGroup::COMMON, Localizable("45° Aim"), "echo You are using 45-degree aim;+toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1"},
+	{EBindOptionGroup::COMMON, Localizable("Gap aim rescue"), "+toggle_restore inp_mousesens 1"},
+	{EBindOptionGroup::COMMON, Localizable("Left jump"), "+left; +jump"},
+	{EBindOptionGroup::COMMON, Localizable("Right jump"), "+right; +jump"},
+};
+
 inline constexpr auto s_aFastPracticeBindActions = [] {
 	std::array<SKnownBindAction, 1 + std::size(qm_practice_menu::s_aFastPracticeEntries)> aActions{};
 	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Toggle main-world ghost"), "toggle qm_fast_practice_show_main_world 0 1"};
@@ -123,26 +135,81 @@ inline constexpr auto s_aFastPracticeBindActions = [] {
 }();
 
 inline constexpr auto s_aKnownBindActions = [] {
-	std::array<SKnownBindAction, std::size(s_aStandardBindActions) + s_aFastPracticeBindActions.size()> aActions{};
+	std::array<SKnownBindAction, std::size(s_aStandardBindActions) + s_aFastPracticeBindActions.size() + std::size(s_aCommonBindActions)> aActions{};
 	// MSVC 的 std::array 迭代器不是裸指针，不能写成 auto *const。
 	// NOLINTNEXTLINE(readability-qualified-auto)
 	const auto PracticeStart = std::copy(std::begin(s_aStandardBindActions), std::end(s_aStandardBindActions), aActions.begin());
-	std::copy(s_aFastPracticeBindActions.begin(), s_aFastPracticeBindActions.end(), PracticeStart);
+	// NOLINTNEXTLINE(readability-qualified-auto)
+	const auto CommonStart = std::copy(s_aFastPracticeBindActions.begin(), s_aFastPracticeBindActions.end(), PracticeStart);
+	std::copy(std::begin(s_aCommonBindActions), std::end(s_aCommonBindActions), CommonStart);
 	return aActions;
 }();
 
 namespace qm_bind_overview
 {
-	// 命令到分组的精确匹配（与控制页绑定列表的整串比较一致，
-	// 大小写敏感、不做前缀匹配）；未命中返回 CUSTOM（“其他”）。
+	// 只对常用组合做等价匹配。控制台的引号、转义、注释由绑定编辑器解析，
+	// 不拆嵌套脚本，也不把含有额外操作的组合拆到多个动作下。
+	inline std::vector<std::string> CommonBindCommands(const char *pCommand)
+	{
+		const auto Parsed = qm_bind_editor::SplitCommands(pCommand);
+		if(!Parsed.m_Complete)
+			return {};
+		std::vector<std::string> vCommands;
+		for(const std::string &Part : Parsed.m_vCommands)
+		{
+			const auto IsCommand = [&](const char *pName) {
+				const char *pRest = str_startswith_nocase(Part.c_str(), pName);
+				return pRest && (!*pRest || str_isspace(*pRest));
+			};
+			if(IsCommand("echo") || IsCommand("emote") || IsCommand("emote_cycle") || IsCommand("+emote"))
+				continue;
+			if(vCommands.size() == 2)
+				return {};
+
+			std::string &Command = vCommands.emplace_back();
+			bool Space = false;
+			for(char Ch : Part)
+			{
+				if(str_isspace(Ch))
+				{
+					Space = !Command.empty();
+					continue;
+				}
+				if(Space)
+					Command += ' ';
+				Space = false;
+				Command += str_uppercase(Ch);
+			}
+		}
+		std::sort(vCommands.begin(), vCommands.end());
+		return vCommands;
+	}
+
+	inline const SKnownBindAction *FindKnownAction(const char *pCommand)
+	{
+		for(const auto &Action : s_aKnownBindActions)
+			if(str_comp(pCommand, Action.m_pCommand) == 0)
+				return &Action;
+
+		static const auto s_aCommands = [] {
+			std::array<std::vector<std::string>, std::size(s_aCommonBindActions)> aCommands;
+			for(size_t i = 0; i < aCommands.size(); ++i)
+				aCommands[i] = CommonBindCommands(s_aCommonBindActions[i].m_pCommand);
+			return aCommands;
+		}();
+		const auto vCommands = CommonBindCommands(pCommand);
+		if(vCommands.empty())
+			return nullptr;
+		for(size_t i = 0; i < s_aCommands.size(); ++i)
+			if(s_aCommands[i] == vCommands)
+				return &s_aKnownBindActions[s_aKnownBindActions.size() - s_aCommands.size() + i];
+		return nullptr;
+	}
+
 	inline EBindOptionGroup GroupForCommand(const char *pCommand)
 	{
-		for(const SKnownBindAction &Action : s_aKnownBindActions)
-		{
-			if(str_comp(pCommand, Action.m_pCommand) == 0)
-				return Action.m_Group;
-		}
-		return EBindOptionGroup::CUSTOM;
+		const auto *pAction = FindKnownAction(pCommand);
+		return pAction ? pAction->m_Group : EBindOptionGroup::CUSTOM;
 	}
 
 	struct SBindOverviewEntry

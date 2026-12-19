@@ -206,8 +206,8 @@ TEST_F(ResourcePreviewUpload, CapturedStringAllocationFailureIsCaughtInsidePrepa
 	bool Called = false;
 	EXPECT_FALSE(m_Uploads.EnqueueUploadToTarget(UploadKey(), std::move(Input.m_Image), [&] {
 		using TString = std::basic_string<char, std::char_traits<char>, CBorrowedAllocator<char>>;
-		TString Name(256, 'n', &CaptureMemory);
-		return [Name = std::move(Name), &Called](bool, IGraphics::CTextureHandle) { Called = !Name.empty(); }; }, nullptr));
+		TString TextureName(256, 'n', &CaptureMemory);
+		return [Name = std::move(TextureName), &Called](bool, IGraphics::CTextureHandle) { Called = !Name.empty(); }; }, nullptr));
 	EXPECT_FALSE(Called);
 	EXPECT_EQ(Input.m_Image.m_pData, pPixels);
 	EXPECT_EQ(m_Uploads.QueueDepth(), 0u);

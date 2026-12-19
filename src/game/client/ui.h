@@ -1394,6 +1394,8 @@ public:
 			return;
 		m_ActiveItemValid = true;
 		m_pActiveItem = pId;
+		// 每次接管都结束上一次按钮按下。只有 DoButtonLogic 会为新按下登记键号。
+		m_ActiveButtonLogicButton = -1;
 		if(pId)
 			m_pLastActiveItem = pId;
 	}

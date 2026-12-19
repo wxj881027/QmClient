@@ -29,17 +29,17 @@ namespace
 	// 只替换请求边界；重试判定、请求owner和格式切换均由生产后端执行。
 	class CRequest : public CTranslateTestRequest
 	{
-		SRequestState &m_State;
+		SRequestState &m_RequestState;
 
 	public:
 		CRequest(const char *pUrl, SRequestState &State) :
-			CTranslateTestRequest(pUrl), m_State(State) { ++m_State.m_Created; }
-		~CRequest() override { ++m_State.m_Destroyed; }
+			CTranslateTestRequest(pUrl), m_RequestState(State) { ++m_RequestState.m_Created; }
+		~CRequest() override { ++m_RequestState.m_Destroyed; }
 		void Header(const char *pHeader) override
 		{
-			if(m_State.m_FailPreparation)
+			if(m_RequestState.m_FailPreparation)
 			{
-				m_State.m_FailPreparation = false;
+				m_RequestState.m_FailPreparation = false;
 				throw std::bad_alloc();
 			}
 			CTranslateTestRequest::Header(pHeader);

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -24,25 +25,187 @@ namespace QmMapProgress
 	constexpr int NUM_TIME_CHECKPOINTS = TILE_TIME_CHECKPOINT_LAST - TILE_TIME_CHECKPOINT_FIRST + 1;
 	constexpr int INF = std::numeric_limits<int>::max();
 
+	constexpr int EFFORT_SCALE = 1000;
+	constexpr int64_t EFFORT_INF = std::numeric_limits<int64_t>::max();
+
 	struct SRouteCost
 	{
 		int m_Risk = INF;
 		int m_Water = INF;
+		int64_t m_Effort = EFFORT_INF;
 		int m_Length = INF;
-		int m_Unsupported = 0;
+		int m_Unsupported = INF;
 
-		auto Key() const { return std::tie(m_Risk, m_Water, m_Length, m_Unsupported); }
+		static constexpr SRouteCost Zero() { return {0, 0, 0, 0, 0}; }
+
+		auto Key() const { return std::tie(m_Risk, m_Water, m_Effort, m_Length, m_Unsupported); }
 		bool operator<(const SRouteCost &Other) const { return Key() < Other.Key(); }
 		bool operator==(const SRouteCost &Other) const { return Key() == Other.Key(); }
 		bool operator!=(const SRouteCost &Other) const { return !(*this == Other); }
 
-		SRouteCost AddTile(bool Water, bool NearDeath, int Length = 1, bool Grounded = false) const
+		// 反向松弛时计入正向落点。传送只免去基础步长，落点仍有风险和地形代价。
+		SRouteCost AddTile(bool Water, bool NearDeath, int Penalty, bool Grounded, bool Teleport = false) const
 		{
 			const int Risk = Water || NearDeath;
+			const int Length = Teleport ? 0 : 1;
 			const int Unsupported = Grounded ? 0 : Length;
-			if(m_Risk >= INF - Risk || m_Water >= INF - Water || m_Length >= INF - Length || m_Unsupported >= INF - Unsupported)
+			const int64_t Effort = (int64_t)Penalty + Length * EFFORT_SCALE;
+			if(Penalty < 0 || m_Risk >= INF - Risk || m_Water >= INF - Water || m_Effort >= EFFORT_INF - Effort ||
+				m_Length >= INF - Length || m_Unsupported >= INF - Unsupported)
 				return {};
-			return {m_Risk + Risk, m_Water + Water, m_Length + Length, m_Unsupported + Unsupported};
+			return {m_Risk + Risk, m_Water + Water, m_Effort + Effort, m_Length + Length, m_Unsupported + Unsupported};
+		}
+	};
+
+	struct STerrainSource
+	{
+		bool m_Death;
+		bool m_Water;
+		bool m_Wall;
+	};
+
+	// 先沿列求最近的垂直距离，再沿行求抛物线下包络。仅保留影响半径内的精确欧氏距离。
+	class CTerrainBuilder
+	{
+		static constexpr int DEATH_RADIUS = 20;
+		static constexpr int WATER_RADIUS = 10;
+		static constexpr int WALL_RADIUS = 5;
+		static constexpr int DEATH_PEAK = 1000;
+		static constexpr int WATER_PEAK = 100;
+		static constexpr int WALL_PEAK = 10;
+		static constexpr int WATER_CENTER = 500;
+		static constexpr int MAX_RADIUS = std::max({DEATH_RADIUS, WATER_RADIUS, WALL_RADIUS});
+		static constexpr int BLOCK_SIZE = 256;
+		static_assert(MAX_RADIUS < std::numeric_limits<uint8_t>::max());
+
+		struct SVertical
+		{
+			uint8_t m_Death;
+			uint8_t m_Water;
+			uint8_t m_Wall;
+		};
+		std::vector<SVertical> m_vVertical;
+		int m_ReverseCount = 0;
+		int m_Written = 0;
+
+		template<int Radius, int Peak, int Center = 0>
+		static const auto &PenaltyTable()
+		{
+			static const auto s_aPenalties = [] {
+				std::array<int, Radius * Radius + 1> aResult{};
+				aResult[0] = Center * EFFORT_SCALE;
+				for(int D2 = 1; D2 <= Radius * Radius; ++D2)
+				{
+					const double Slope = 1.0 - (std::sqrt((double)D2) - 1.0) / Radius;
+					aResult[D2] = (int)std::lround(Peak * EFFORT_SCALE * Slope * Slope * Slope);
+				}
+				return aResult;
+			}();
+			return s_aPenalties;
+		}
+
+		template<int Radius, uint8_t SVertical::*pDistance, size_t N>
+		void ApplyRow(int Index, int Width, int Count, const std::array<int, N> &aTable, int *pPenalties) const
+		{
+			// 分块两端各读一个半径，既不漏掉跨块的源，也让平方和交点运算与地图尺寸无关。
+			struct SSite
+			{
+				int m_X;
+				int m_Y2;
+				int m_Begin;
+			};
+			SSite aSites[BLOCK_SIZE + 2 * Radius];
+			int Sites = 0;
+			const int X = Index % Width;
+			const int Left = -std::min(X, Radius);
+			const int Right = std::min(Width - X, Count + Radius);
+			const SVertical *pCenter = m_vVertical.data() + Index;
+			for(int I = Left; I < Right; ++I)
+			{
+				const int Dy = pCenter[I].*pDistance;
+				if(Dy > Radius)
+					continue;
+				const int Y2 = Dy * Dy;
+				int Begin = 0;
+				while(Sites > 0)
+				{
+					const SSite &Last = aSites[Sites - 1];
+					// 新抛物线首次不高于上一条的整数横坐标，向上取整并裁到当前块。
+					const int Delta = I * I + Y2 - Last.m_X * Last.m_X - Last.m_Y2;
+					const int Denominator = 2 * (I - Last.m_X);
+					Begin = Delta > 0 ? (Delta - 1) / Denominator + 1 : 0;
+					if(Begin > Last.m_Begin)
+						break;
+					--Sites;
+				}
+				if(Begin < Count)
+					aSites[Sites++] = {I, Y2, Begin};
+			}
+			for(int I = 0; I < Sites; ++I)
+			{
+				const auto &Site = aSites[I];
+				const int End = I + 1 < Sites ? aSites[I + 1].m_Begin : Count;
+				for(int J = Site.m_Begin; J < End; ++J)
+				{
+					const int Dx = J - Site.m_X;
+					const int D2 = Site.m_Y2 + Dx * Dx;
+					if(D2 <= Radius * Radius)
+						pPenalties[J] = std::max(pPenalties[J], aTable[(size_t)D2]);
+				}
+			}
+		}
+
+	public:
+		template<typename FRead, typename FWrite>
+		bool Step(int Width, int Size, int Budget, FRead Read, FWrite Write)
+		{
+			if(Size < 0 || (Size > 0 && (Width <= 0 || Size % Width != 0)))
+				return false;
+			if(m_Written == Size)
+				return true;
+			if(Budget <= 0)
+				return false;
+			if(m_vVertical.empty())
+				m_vVertical.reserve((size_t)Size);
+			constexpr uint8_t Far = MAX_RADIUS + 1;
+			while(Budget > 0 && (int)m_vVertical.size() < Size)
+			{
+				const int Index = (int)m_vVertical.size();
+				const auto Source = Read(Index);
+				const auto Above = Index >= Width ? m_vVertical[(size_t)(Index - Width)] : SVertical{Far, Far, Far};
+				const auto Distance = [](bool Here, int Previous) -> uint8_t {
+					return Here ? 0 : (uint8_t)std::min(Previous + 1, MAX_RADIUS + 1);
+				};
+				m_vVertical.push_back({Distance(Source.m_Death, Above.m_Death), Distance(Source.m_Water, Above.m_Water), Distance(Source.m_Wall, Above.m_Wall)});
+				--Budget;
+			}
+			// 墙只接受来自同一行和上方的贡献，反向扫描不传播下方地面。
+			while(Budget > 0 && m_ReverseCount < Size - Width)
+			{
+				const int Index = Size - Width - 1 - m_ReverseCount++;
+				auto &Here = m_vVertical[(size_t)Index];
+				const auto &Below = m_vVertical[static_cast<size_t>(Index) + static_cast<size_t>(Width)];
+				Here.m_Death = (uint8_t)std::min<int>(Here.m_Death, Below.m_Death + 1);
+				Here.m_Water = (uint8_t)std::min<int>(Here.m_Water, Below.m_Water + 1);
+				--Budget;
+			}
+			while(Budget > 0 && m_Written < Size)
+			{
+				const int Count = std::min({BLOCK_SIZE, Width - m_Written % Width, Budget});
+				int aPenalties[BLOCK_SIZE];
+				std::fill_n(aPenalties, Count, 0);
+				ApplyRow<DEATH_RADIUS, &SVertical::m_Death>(m_Written, Width, Count, PenaltyTable<DEATH_RADIUS, DEATH_PEAK>(), aPenalties);
+				ApplyRow<WATER_RADIUS, &SVertical::m_Water>(m_Written, Width, Count, PenaltyTable<WATER_RADIUS, WATER_PEAK, WATER_CENTER>(), aPenalties);
+				ApplyRow<WALL_RADIUS, &SVertical::m_Wall>(m_Written, Width, Count, PenaltyTable<WALL_RADIUS, WALL_PEAK>(), aPenalties);
+				for(int I = 0; I < Count; ++I)
+					Write(m_Written + I, aPenalties[I]);
+				m_Written += Count;
+				Budget -= Count;
+			}
+			if(m_Written != Size)
+				return false;
+			std::vector<SVertical>().swap(m_vVertical);
+			return true;
 		}
 	};
 
@@ -82,18 +245,21 @@ namespace QmMapProgress
 
 	struct STile
 	{
-		int m_Restrictions = 0;
-		int m_TimeCheckpoint = -1;
 		int m_TeleType = 0;
 		int m_TeleNumber = 0;
-		bool m_Solid = false;
-		bool m_Death = false;
-		bool m_Water = false;
-		bool m_NearDeath = false;
-		bool m_Grounded = false;
-		bool m_Start = false;
-		bool m_Finish = false;
-		bool m_Spawn = false;
+		int m_Penalty = 0;
+		// 移动限制只有四个方向，计时 CP 还需表示未设置的 -1。压紧静态格子，抵消标签的增长。
+		static_assert(NUM_TIME_CHECKPOINTS <= std::numeric_limits<int8_t>::max());
+		uint8_t m_Restrictions = 0;
+		int8_t m_TimeCheckpoint = -1;
+		bool m_Solid : 1 = false;
+		bool m_Death : 1 = false;
+		bool m_Water : 1 = false;
+		bool m_NearDeath : 1 = false;
+		bool m_Grounded : 1 = false;
+		bool m_Start : 1 = false;
+		bool m_Finish : 1 = false;
+		bool m_Spawn : 1 = false;
 
 		bool Blocked() const { return m_Solid || m_Death; }
 	};
@@ -101,7 +267,7 @@ namespace QmMapProgress
 	inline STile MakeTile(int Game, int Front = TILE_AIR, int TeleType = 0, int TeleNumber = 0, int Restrictions = 0)
 	{
 		STile Tile;
-		Tile.m_Restrictions = Restrictions;
+		Tile.m_Restrictions = (uint8_t)Restrictions;
 		Tile.m_TeleType = TeleType;
 		Tile.m_TeleNumber = TeleNumber;
 		Tile.m_Start = Game == TILE_START || Front == TILE_START;
@@ -114,7 +280,7 @@ namespace QmMapProgress
 			if(IsWaterTile(Type))
 				Tile.m_Water = true;
 			if(Type >= TILE_TIME_CHECKPOINT_FIRST && Type <= TILE_TIME_CHECKPOINT_LAST)
-				Tile.m_TimeCheckpoint = Type - TILE_TIME_CHECKPOINT_FIRST;
+				Tile.m_TimeCheckpoint = (int8_t)(Type - TILE_TIME_CHECKPOINT_FIRST);
 		}
 		return Tile;
 	}
@@ -133,6 +299,7 @@ namespace QmMapProgress
 		std::array<std::vector<int>, 256> m_avCheckOutputs;
 		std::vector<int> m_vCheckInputs;
 		int m_Width = 0;
+		CTerrainBuilder m_TerrainBuilder;
 		int m_ScanCursor = 0;
 		int m_CheckpointCount = 0;
 		bool m_Finalized = false;
@@ -159,6 +326,8 @@ namespace QmMapProgress
 		}
 		void SetTile(int Index, const STile &Tile)
 		{
+			if(Index < 0 || Index >= Size() || m_ScanCursor != 0 || m_Finalized)
+				return;
 			if((size_t)Index == m_vTiles.size())
 				m_vTiles.push_back(Tile);
 			else
@@ -168,6 +337,7 @@ namespace QmMapProgress
 				m_vTiles[(size_t)Index] = Tile;
 			}
 		}
+		bool TileIndexing() const { return m_ScanCursor < Size(); }
 		bool Finalized() const { return m_Finalized; }
 		bool Ready() const { return m_Finalized && !m_vStarts.empty() && !m_vFinishes.empty(); }
 		int CheckpointCount() const { return m_CheckpointCount; }
@@ -204,7 +374,7 @@ namespace QmMapProgress
 					Cell.m_Start ? &m_vStarts : nullptr,
 					Cell.m_Finish ? &m_vFinishes : nullptr,
 					Cell.m_Spawn ? &m_vSpawns : nullptr,
-					Cell.m_TimeCheckpoint >= 0 ? &m_avTimeCheckpoints[(size_t)Cell.m_TimeCheckpoint] : nullptr,
+					Cell.m_TimeCheckpoint >= 0 && Cell.m_TimeCheckpoint < NUM_TIME_CHECKPOINTS ? &m_avTimeCheckpoints[static_cast<uint8_t>(Cell.m_TimeCheckpoint)] : nullptr,
 					pTeleportIndices};
 				size_t Appended = 0;
 				try
@@ -229,6 +399,15 @@ namespace QmMapProgress
 			}
 			if(m_ScanCursor != Size())
 				return;
+			const auto Read = [&](int Index) {
+				const auto &Cell = m_vTiles[(size_t)Index];
+				return STerrainSource{Cell.m_Death, Cell.m_Water, Cell.m_Solid};
+			};
+			const auto Write = [&](int Index, int Penalty) {
+				m_vTiles[(size_t)Index].m_Penalty = Penalty;
+			};
+			if(!m_TerrainBuilder.Step(m_Width, Size(), Budget, Read, Write))
+				return;
 			m_Finalized = true;
 			bool Gap = false;
 			for(const auto &vCheckpoint : m_avTimeCheckpoints)
@@ -251,7 +430,7 @@ namespace QmMapProgress
 			{
 				const int PreviousCursor = m_ScanCursor;
 				FinalizeStep(4096);
-				if(m_ScanCursor == PreviousCursor)
+				if(m_ScanCursor == PreviousCursor && m_ScanCursor < Size())
 					return;
 			}
 		}
@@ -398,7 +577,7 @@ namespace QmMapProgress
 				if(!Allowed(Map, Index))
 					continue;
 				auto &Label = WriteLabel(Index);
-				Label.m_Cost = {0, 0, 0};
+				Label.m_Cost = SRouteCost::Zero();
 				m_Queue.emplace(Label.m_Cost, Index);
 			}
 		}
@@ -411,7 +590,7 @@ namespace QmMapProgress
 				{
 					const auto &vInputs = *m_apPending[(size_t)m_PendingSlot];
 					const auto &Exit = Map.Tile(m_PendingTarget);
-					const auto ExitCost = Cost(m_PendingTarget).AddTile(Exit.m_Water, Exit.m_NearDeath, 0);
+					const auto ExitCost = Cost(m_PendingTarget).AddTile(Exit.m_Water, Exit.m_NearDeath, Exit.m_Penalty, Exit.m_Grounded, true);
 					while(Budget > 0 && m_PendingCursor < (int)vInputs.size())
 					{
 						--Budget;
@@ -440,9 +619,9 @@ namespace QmMapProgress
 					continue;
 				Label.m_Settled = true;
 				const STile &Cell = Map.Tile(Index);
-				const SRouteCost EnterCost = Cost.AddTile(Cell.m_Water, Cell.m_NearDeath, 1, Cell.m_Grounded);
+				const SRouteCost EnterCost = Cost.AddTile(Cell.m_Water, Cell.m_NearDeath, Cell.m_Penalty, Cell.m_Grounded);
 				const int X = Index % Map.m_Width;
-				const int aPred[4] = {X > 0 ? Index - 1 : -1, X + 1 < Map.m_Width ? Index + 1 : -1, Index - Map.m_Width, Index + Map.m_Width};
+				const int aPred[4] = {X > 0 ? Index - 1 : -1, X + 1 < Map.m_Width ? Index + 1 : -1, Index - Map.m_Width, Index < Map.Size() - Map.m_Width ? Index + Map.m_Width : -1};
 				const int aDirection[4] = {CANTMOVE_RIGHT, CANTMOVE_LEFT, CANTMOVE_DOWN, CANTMOVE_UP};
 				for(int Direction = 0; Direction < 4; ++Direction)
 				{
@@ -527,7 +706,7 @@ namespace QmMapProgress
 		int m_StartIndex = -1;
 		int m_SourceIndex = -1;
 		int m_CurrentIndex = -1;
-		int m_PreviousTimeCheckpoint = -1;
+		int8_t m_PreviousTimeCheckpoint = -1;
 		int m_TeleCheckpoint = -1;
 		bool m_OnStart = false;
 		bool m_OnFinish = false;

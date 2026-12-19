@@ -228,10 +228,26 @@ inline const char *CCommandProcessorFragment_Vulkan::RenderTargetReadbackSupport
 	return "supported";
 }
 
+inline VkRenderPassBeginInfo CCommandProcessorFragment_Vulkan::SwapPassBeginInfo(bool Load, bool Store) const
+{
+	VkRenderPassBeginInfo Info{};
+	Info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	Info.renderPass = Store ? (Load ? m_VKRenderPassLoad : m_VKRenderPass) : (Load ? m_VKRenderPassLoadDiscard : m_VKRenderPassDiscard);
+	Info.framebuffer = m_vFramebufferList[m_CurImageIndex];
+	Info.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+	Info.clearValueCount = Load ? 0 : 1;
+	Info.pClearValues = &m_SwapPassClearColor;
+	return Info;
+}
+
 inline void CCommandProcessorFragment_Vulkan::BeginSwapRenderPass(VkRenderPass RenderPass)
 {
-	// 延迟实际 begin，直到知道这段之后是捕获/离屏中断还是帧结束。
-	m_SwapPassPlan.Begin(RenderPass == m_VKRenderPassLoad);
+	// 单线程且无多重采样时，可直接在主缓冲绘制。其余情况等到捕获或帧尾再决定附件的存储规则。
+	bool Inline = m_ThreadCount == 1 && !HasMultiSampling() && !m_Headless;
+#if defined(QMCLIENT_TRACY_ENABLED)
+	Inline = Inline && m_pTracyVkCtx == nullptr;
+#endif
+	m_SwapPassPlan.Begin(RenderPass == m_VKRenderPassLoad, Inline);
 	m_SwapPassClearColor = {{{m_aClearColor[0], m_aClearColor[1], m_aClearColor[2], m_aClearColor[3]}}};
 	m_SwapRenderPassActive = true;
 	ResetDrawCommandState(0);
@@ -239,18 +255,17 @@ inline void CCommandProcessorFragment_Vulkan::BeginSwapRenderPass(VkRenderPass R
 
 inline bool CCommandProcessorFragment_Vulkan::FlushSwapRenderPass(bool PreserveMultisampling)
 {
+	if(m_SwapPassPlan.EndInline())
+	{
+		vkCmdEndRenderPass(GetMainGraphicCommandBuffer());
+		return true;
+	}
 	bool HasDraws = m_SwapDrawCommandBuffer != VK_NULL_HANDLE;
 	for(size_t ThreadIndex = 1; ThreadIndex < m_vvUsedThreadDrawCommandBuffer.size(); ++ThreadIndex)
 		HasDraws |= m_vvUsedThreadDrawCommandBuffer[ThreadIndex][m_CurImageIndex];
 	return m_SwapPassPlan.Flush(HasDraws, PreserveMultisampling, [&](bool Load, bool Store) {
 		auto &CommandBuffer = GetMainGraphicCommandBuffer();
-		VkRenderPassBeginInfo Info{};
-		Info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-		Info.renderPass = Store ? (Load ? m_VKRenderPassLoad : m_VKRenderPass) : (Load ? m_VKRenderPassLoadDiscard : m_VKRenderPassDiscard);
-		Info.framebuffer = m_vFramebufferList[m_CurImageIndex];
-		Info.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
-		Info.clearValueCount = Load ? 0 : 1;
-		Info.pClearValues = &m_SwapPassClearColor;
+		const auto Info = SwapPassBeginInfo(Load, Store);
 		QM_TRACY_GPU_ZONE(_qm_gpu_swap_pass, m_pTracyVkCtx, CommandBuffer, "GpuSwapPass");
 		vkCmdBeginRenderPass(CommandBuffer, &Info, VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS);
 		if(!ExecutePendingRenderThreadCommandBuffers(CommandBuffer))
@@ -862,20 +877,10 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 		return false;
 	Target.m_Layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 
-	VkImageBlit BlitRegion{};
-	BlitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	BlitRegion.srcSubresource.layerCount = 1;
 	const VkExtent2D SourceViewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
-	BlitRegion.srcOffsets[1] = {
-		(int32_t)SourceViewport.width,
-		(int32_t)SourceViewport.height,
-		1};
-	BlitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	BlitRegion.dstSubresource.layerCount = 1;
-	BlitRegion.dstOffsets[0] = {0, (int32_t)Target.m_Height, 0};
-	BlitRegion.dstOffsets[1] = {(int32_t)Target.m_Width, 0, 1};
+	const auto Blits = QmVulkanCaptureBlits(SourceViewport, {Target.m_Width, Target.m_Height}, pCommand->m_Regions);
 	vkCmdBlitImage(CommandBuffer, SwapImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		Target.m_Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &BlitRegion,
+		Target.m_Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, Blits.m_Count, Blits.m_aBlits.data(),
 		m_OptimalSwapChainImageLinearBlitting ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
 
 	if(!ImageBarrier(CommandBuffer, Target.m_Image, 0, 1, 0, 1, RenderTargetReadbackFormat(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))

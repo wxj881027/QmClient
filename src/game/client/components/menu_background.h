@@ -139,6 +139,7 @@ public:
 	void OnInterfacesInit(CGameClient *pClient) override;
 	void OnInit() override;
 	void OnShutdown() override;
+	void OnStateChange(int NewState, int OldState) override;
 	void OnMapLoad() override;
 	void OnRender() override;
 

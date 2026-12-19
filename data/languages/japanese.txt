@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == アクティブ切断はクライアントを閉じずにサーバーから抜けるだけなので、意図して使うときだけ押せる位置に置きましょう。
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== 詳細オプションでカテゴリ絞り込みと色を追加できます。参加・バージョン・ルール・ヘルプの文言はチャットに残ります。
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == すべてコピーは絞り込んだ行だけをコピーするので、全体が欲しいときは先に検索を消してください。
 
@@ -4034,9 +4031,6 @@ Death tile outline width
 Deaths
 == デス数
 
-Debug graph
-== デバッググラフ
-
 Debug graph panel opacity (percent)
 == デバッググラフパネルの不透明度（パーセント）
 
@@ -4051,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == デバッグモード
-
-Debug performance graph panel
-== デバッグパフォーマンスグラフパネル
 
 Debug quad layer clipping.
 == クワッドレイヤークリッピングのデバッグ
@@ -4534,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == ディゾルブ
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
 
 Do not auto-show server info on entering map
 == 参加時にサーバー情報を自動表示しない
@@ -5102,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Echo コマンドを実行しました
 
-Echo follows the original chat color
-== Echo は元のチャット色に従う
-
-Echo text color when not inheriting chat color
-== チャット色を継承しない場合の Echo テキスト色
-
 Echo the config value in chat window
 == 設定値をチャットに表示
 
@@ -5356,6 +5344,12 @@ Enable dynamic FOV
 
 Enable dynamic FOV, wider view at higher speed
 == 動的視野を有効化（移動速度が速いほど視野が広くなる）
+
+Enable Dynamic Island
+== Enable Dynamic Island
+
+Enable Dynamic Island HUD style
+== Enable Dynamic Island HUD style
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == 各要素を有効にしてから位置と大きさを設定します。HUD はゲームの世界の上に描画されます。
@@ -6863,8 +6857,8 @@ Gaussian
 General
 == 一般
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== DDNet の一般的な表示設定：他のプレイヤーとその影の不透明度、背景クアッド、デフォルトのズーム。
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
 
 Generated skin outline color
 == 生成アウトラインの色
@@ -7673,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD エディタープレビュー
 
-HUD notifications
-== HUD 通知
+HUD notification bar
+== HUD notification bar
 
 HUD rainbow colors
 == HUD レインボーカラー
@@ -8173,9 +8167,6 @@ Invite to team
 
 Invites are disabled
 == 招待は無効です
-
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== これは診断用のオーバーレイで、ゲームプレイのデータではありません。マップを覆うときは不透明度を下げてください。
 
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Gores モードでのみ表示されます。チームなしのプレイヤーも数えるにはチーム 0 を含めるを有効にします。
@@ -13727,6 +13718,9 @@ Save-function is disabled on this server
 Saved
 == 保存しました
 
+Saved custom UI theme values (internal)
+== Saved custom UI theme values (internal)
+
 Saved with your title and shared with other QmClient players.
 == 称号と一緒に保存され、他のQmClientプレイヤーに共有されます。
 
@@ -15095,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == 変更された設定変数のみを表示
 
+Show only players on your own team; other teams are hidden.
+== Show only players on your own team; other teams are hidden.
+
 Show only servers with unfinished maps
 == 未完了マップのあるサーバーのみ表示
 
@@ -15331,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == スタートメニュー画像を表示
+
+Show static borders
+== Show static borders
 
 Show stats
 == 統計を表示
@@ -16664,8 +16664,8 @@ System message color
 System message text gradient color
 == システムメッセージ文字のグラデーション色
 
-System prompt text color
-== システムプロンプトテキスト色
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：適用 · 上下キー：選択
@@ -17423,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Gores 溺死ボードを表示をオンにし、表示プレイヤー数とカードの不透明度を設定、アバターにはプレイヤー Tee を表示を追加します。
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== 入力を表示をオンにし、キーボードの大きさ、マウスの大きさ、不透明度、位置スライダーでサイズと位置を整えます。
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== 「他のプレイヤーを表示」を有効にすると他のチームが半透明で描画されます。その下の依存行で影の不透明度を設定し、「背景クアッドを表示」と「デフォルトのズーム」で表示を調整できます。
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == キーの引っかかり表示、ハンマー状態を表示、dummy 操作状態を表示、dummy コピー状態を表示のうち、必要なものをオンにします。
@@ -18023,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores モードを有効にするの項目をオンにするか、Gores モードで自動有効化に任せ、自動武器切り替えなどの項目を選び、Gores モードキーを割り当てます。
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 「パイメニューを有効化」をオンにし、「バインド」ページで「パイメニュー」コマンドを割り当ててください。プレイヤーの近くでそのキーを押したまま、項目の上で離します。項目を 2 つのリスト間でドラッグすると表示/非表示を切り替えられます。
 
@@ -18049,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == フック強度アイコンインジケーター表示をオンにし、必要ならフック強度数値インジケーターもオンにして、フック強度の範囲を選びます。
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== 重要なサーバー案内を通知で表示、または Echo メッセージを通知に回すをオンにし、表示時間と通知の文字サイズを設定します。
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 自分の座標を表示または他のプレイヤーの座標を表示をオンにし、次に X を表示と Y を表示を選びます。
@@ -18184,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI スケールのパーセンテージ
+
+UI theme preset: 0=default, 1=custom
+== UI theme preset: 0=default, 1=custom
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == 選択した %d 個のアイテムを削除できませんでした。最初に失敗したアイテムは「%s」です。
@@ -18661,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == 輪郭色を統一
-
-Use original style
-== オリジナルスタイルを使用
-
-Use original style for Dynamic Island
-== ダイナミックアイランドでオリジナルスタイルを使用
 
 Use pre-input to predict other players for more accurate input prediction
 == プリ入力を使用して他のプレイヤーを予測し、より正確な入力予測を実現
@@ -20018,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == インターフェースの動きの量（遷移・カードの登場・並べ替え・スクロール感）と、各入力欄のカーソル形状を設定します。
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== FPS、フレーム時間、RTT、予測リードを表示します。ガイド線を超えるバーは 60 FPS のフレーム予算を超えています。
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == 表示対象は Tee の色とアイコンの両方に適用されます。各アイコンは方向キー表示と独立して切り替えられます。
 
@@ -20036,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == 「ネームプレートのテキスト効果」をオンにし、「個別調整」を開いてから「枠線」「グラデーション」「レインボー」「発光」を有効にし、対応する範囲と色を設定してください。
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== cl_show_perf 1 を入力するとパネルが表示されます。
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.

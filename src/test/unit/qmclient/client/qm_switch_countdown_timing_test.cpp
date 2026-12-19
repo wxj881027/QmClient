@@ -32,6 +32,62 @@ TEST(QmSwitchCountdownTiming, NormalTriggerRetainsTheExtraTickAndOwner)
 	EXPECT_EQ(Tracker.m_aaConnection[1][2], 1);
 }
 
+TEST(QmSwitchCountdownTiming, IdleTrackerDoesNotVisitEmptyEntriesAndCanRearm)
+{
+	SHudSwitchCountdownTracker Tracker;
+	int Checks = 0;
+	const auto Expire = [&](int, int, int64_t) {
+		++Checks;
+		return true;
+	};
+	EXPECT_TRUE(Tracker.Empty());
+	EXPECT_FALSE(Tracker.TracksTeam(-1));
+	EXPECT_FALSE(Tracker.TracksTeam(NUM_DDRACE_TEAMS));
+	EXPECT_FALSE(Tracker.Track(1, 0, 100, 3, 50, 7, 0));
+	Tracker.RemoveExpired(Expire);
+	EXPECT_EQ(Checks, 0);
+	ASSERT_TRUE(Tracker.Track(0, 255, 100, 3, 50, 7, 0));
+	EXPECT_TRUE(Tracker.TracksTeam(0));
+	Tracker.RemoveExpired(Expire);
+	Tracker.RemoveExpired(Expire);
+	EXPECT_EQ(Checks, 1);
+	EXPECT_TRUE(Tracker.Empty());
+	EXPECT_EQ(Tracker.m_aaEndTick[0][255], 0);
+	EXPECT_EQ(Tracker.m_aaTouchTick[0][255], 0);
+	EXPECT_EQ(Tracker.m_aaClientId[0][255], -1);
+	EXPECT_EQ(Tracker.m_aaConnection[0][255], -1);
+	ASSERT_TRUE(Tracker.Track(0, 255, 250, 1, 50, 8, 1));
+	EXPECT_TRUE(Tracker.TracksTeam(0));
+	Tracker.Reset();
+	EXPECT_TRUE(Tracker.Empty());
+}
+
+TEST(QmSwitchCountdownTiming, RetouchAndTeamChangeKeepOnlyLiveOwnersAndUnexpiredDeadlines)
+{
+	SHudSwitchCountdownTracker Tracker;
+	constexpr int Last = NUM_DDRACE_TEAMS - 1;
+	ASSERT_TRUE(Tracker.Track(0, 1, 100, 2, 50, 7, 0));
+	ASSERT_TRUE(Tracker.Track(0, 2, 100, 4, 50, 8, 1));
+	ASSERT_TRUE(Tracker.Track(0, 2, 100, 4, 50, 7, 0));
+	ASSERT_TRUE(Tracker.Track(Last, 255, 100, 4, 50, 8, 1));
+	ASSERT_TRUE(Tracker.Track(Last, 1, Max, 255, 50, 7, 0));
+	int Checks = 0;
+	Tracker.RemoveExpired([&](int Conn, int ClientId, int64_t EndTick) {
+		++Checks;
+		return Conn != 0 || ClientId != 7 || EndTick <= 201;
+	});
+	EXPECT_EQ(Checks, 4);
+	EXPECT_TRUE(Tracker.TracksTeam(0));
+	EXPECT_TRUE(Tracker.TracksTeam(Last));
+	EXPECT_EQ(Tracker.m_aaEndTick[0][1], 0);
+	EXPECT_EQ(Tracker.m_aaEndTick[0][2], 301);
+	EXPECT_EQ(Tracker.m_aaEndTick[Last][255], 0);
+	EXPECT_EQ(Tracker.m_aaEndTick[Last][1], INT64_C(2147496398));
+	Tracker.RemoveExpired([](int, int, int64_t EndTick) { return EndTick <= 301; });
+	EXPECT_FALSE(Tracker.TracksTeam(0));
+	EXPECT_TRUE(Tracker.TracksTeam(Last));
+}
+
 TEST(QmSwitchCountdownTiming, ZeroDelayStillExpiresOneTickAfterTheTouch)
 {
 	SHudSwitchCountdownTracker Tracker;

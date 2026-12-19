@@ -111,6 +111,66 @@ TEST_F(WeaponTrajectoryPreparation, ReverseTileLineChecksItsFinalSample)
 	EXPECT_EQ(Before, vec2(32, 16));
 }
 
+TEST_F(WeaponTrajectoryPreparation, HookGuideKeepsTheFirstHitAndPreviousSampleInBothDirections)
+{
+	m_Map.SetGameTile(1, 0, TILE_NOHOOK);
+	m_Map.SetGameTile(3, 2, TILE_SOLID);
+	m_Map.SetGameTile(8, 4, TILE_THROUGH_ALL);
+	m_Map.SetGameTile(9, 5, TILE_THROUGH_DIR);
+	m_Map.SetGameTile(2, 5, TILE_THROUGH);
+	m_Map.SetGameTile(3, 5, TILE_SOLID);
+	m_Map.SetTeleTile(3, 2, TILE_TELEINHOOK);
+	m_Map.SetTeleTile(3, 3, TILE_TELEIN);
+	Initialize();
+
+	// 覆盖地图外、恰好落在取整边界、斜穿多个格子、反向和零长度的线段。
+	const vec2 aPoints[] = {
+		{-64, 16}, {31.25f, 16}, {31.5f, 16}, {34.25f, 16}, {127.5f, 16},
+		{16, 80}, {144, 80}, {16, 112}, {144, 112}, {16, 176}, {176, 176},
+		{256, 127.5f}, {375, 162}, {310, 95}, {310, 211}, {550, 530}, {-1, 515}};
+	const int SavedOldTeleportHook = g_Config.m_SvOldTeleportHook;
+	for(int OldTele : {0, 1})
+	{
+		g_Config.m_SvOldTeleportHook = OldTele;
+		for(vec2 Start : aPoints)
+		{
+			for(vec2 End : aPoints)
+			{
+				SCOPED_TRACE(::testing::Message() << OldTele << " (" << Start.x << ", " << Start.y << ") -> (" << End.x << ", " << End.y << ")");
+				vec2 Hit, Before, GuideHit, GuideBefore;
+				int Tele = -1, GuideTele = -2;
+				const int Tile = m_Collision.IntersectLineTeleHook(Start, End, &Hit, &Before, &Tele);
+				EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(Start, End, &GuideHit, &GuideBefore, &GuideTele), Tile);
+				EXPECT_EQ(GuideHit, Hit);
+				EXPECT_EQ(GuideBefore, Before);
+				EXPECT_EQ(GuideTele, Tele);
+			}
+		}
+	}
+	g_Config.m_SvOldTeleportHook = SavedOldTeleportHook;
+}
+
+TEST_F(WeaponTrajectoryPreparation, HookGuideKeepsTeleporterPriorityAndPassesThroughSolid)
+{
+	m_Map.SetGameTile(1, 0, TILE_SOLID);
+	m_Map.SetTeleTile(1, 0, g_Config.m_SvOldTeleportHook ? TILE_TELEIN : TILE_TELEINHOOK);
+	m_Map.SetGameTile(1, 1, TILE_THROUGH);
+	m_Map.SetGameTile(2, 1, TILE_SOLID);
+	m_Map.SetGameTile(3, 1, TILE_NOHOOK);
+	Initialize();
+
+	vec2 Hit, Before;
+	int Tele = 0;
+	EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(vec2(-32, 16), vec2(95, 16), &Hit, &Before, &Tele), TILE_TELEINHOOK);
+	EXPECT_EQ(Tele, 1);
+	EXPECT_EQ(Hit, vec2(31.5f, 16));
+	EXPECT_EQ(Before, vec2(30.5078125f, 16));
+	EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(vec2(-32, 16), vec2(95, 16), &Hit, nullptr), TILE_SOLID);
+	EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(vec2(0, 48), vec2(127, 48), &Hit, nullptr, &Tele), TILE_NOHOOK);
+	EXPECT_EQ(Tele, 0);
+	EXPECT_EQ(Hit, vec2(96.2421875f, 48));
+}
+
 TEST_F(WeaponTrajectoryPreparation, WeaponLineChecksTeleporterBeforeWallInSameTile)
 {
 	m_Map.SetGameTile(1, 0, TILE_SOLID);

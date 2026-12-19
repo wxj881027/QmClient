@@ -52,10 +52,10 @@ public:
 		m_Stop.store(false);
 		try
 		{
-			m_Thread = Launch([this, Run = std::move(Run)] {
+			m_Thread = Launch([this, Worker = std::move(Run)] {
 				try
 				{
-					Run();
+					Worker();
 				}
 				catch(const std::exception &Error)
 				{

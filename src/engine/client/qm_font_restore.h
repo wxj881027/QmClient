@@ -47,7 +47,7 @@ public:
 			m_aAttemptedNames.swap(aAttemptedNames);
 			return nullptr;
 		}
-		m_pJob = std::make_shared<CQmFontScanJob>([FindFiles = std::move(FindFiles), vNames = std::move(vNames)](const auto &Cancelled) { return FindFiles(vNames, Cancelled); }, std::move(Read));
+		m_pJob = std::make_shared<CQmFontScanJob>([Scan = std::move(FindFiles), vRequestedNames = std::move(vNames)](const auto &Cancelled) { return Scan(vRequestedNames, Cancelled); }, std::move(Read));
 		m_aAttemptedNames.swap(aAttemptedNames);
 		return m_pJob;
 	}

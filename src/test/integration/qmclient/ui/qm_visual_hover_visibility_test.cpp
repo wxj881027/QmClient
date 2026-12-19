@@ -5,6 +5,7 @@
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiNavigation.h>
+#include <game/client/components/qmclient/chat_scrollbar.h>
 
 #include <test/support/qm_real_ui_fixture.h>
 #include <test/support/qm_ui_test_client.h>
@@ -129,8 +130,8 @@ TEST_F(QmVisualHoverVisibility, CenteredModalPanelSuppressesUnderlyingSurfaceHov
 	Props.m_Animate = false;
 	Props.m_AutoReposition = false;
 	const auto KeepOpen = [](void *pContext, CUIRect View, bool) {
-		auto &Probe = *static_cast<SProbe *>(pContext);
-		Probe.m_PopupContentHovered = Probe.m_pUi->VisualSurfaceHovered(&View);
+		auto &PopupProbe = *static_cast<SProbe *>(pContext);
+		PopupProbe.m_PopupContentHovered = PopupProbe.m_pUi->VisualSurfaceHovered(&View);
 		return CUi::POPUP_KEEP_OPEN;
 	};
 	m_Ui.DoPopupMenu(&PopupId, 20, 20, 400, 300, &Probe, KeepOpen, Props);
@@ -318,6 +319,76 @@ TEST_F(QmVisualHoverVisibility, PressInsideSuppressedContentDoesNotActivate)
 	EXPECT_EQ(Click(), 0);
 	FrameWithButton(false);
 	EXPECT_EQ(Click(), 1);
+}
+
+TEST_F(QmVisualHoverVisibility, ChatScrollbarHoverDoesNotStartAButtonPress)
+{
+	const CUIRect Rail{40, 40, 8, 120};
+	const CUIRect Thumb{40, 40, 8, 30};
+	Frame(Thumb.Center());
+	QmDrawChatScrollbar(&m_Ui, Rail, Thumb, false, true);
+	EXPECT_EQ(m_Ui.NextHotItem(), nullptr);
+	QmDrawChatScrollbar(&m_Ui, Rail, Thumb, true, true);
+	EXPECT_EQ(m_Ui.NextHotItem(), QmChatScrollbarId());
+
+	// 聊天尚未开始拖动时，单独绘制悬浮反馈不能接管按键。
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	Frame(Thumb.Center());
+	QmDrawChatScrollbar(&m_Ui, Rail, Thumb, true, true);
+	EXPECT_EQ(m_Ui.ActiveItem(), nullptr);
+	m_Ui.SetActiveItem(QmChatScrollbarId());
+	QmDrawChatScrollbar(&m_Ui, Rail, Thumb, true, true, true);
+	EXPECT_TRUE(m_Ui.IsActiveItem(QmChatScrollbarId()));
+}
+
+TEST_F(QmVisualHoverVisibility, ButtonCannotClaimOrExtendAManualDragWithTheSameId)
+{
+	const CUIRect Rail{40, 40, 8, 120};
+	const void *pId = QmChatScrollbarId();
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	Frame(Rail.Center());
+	m_Ui.SetActiveItem(pId);
+	EXPECT_EQ(m_Ui.DoButtonLogic(pId, 0, &Rail, BUTTONFLAG_LEFT), 0);
+	EXPECT_TRUE(m_Ui.IsActiveItem(pId));
+
+	// 拖动来源消失后，普通按钮不能替它续期，也不能在松手时补发点击。
+	m_Input.m_HeldKey = 0;
+	m_Ui.StartCheck();
+	Frame(Rail.Center());
+	EXPECT_EQ(m_Ui.DoButtonLogic(pId, 0, &Rail, BUTTONFLAG_LEFT), 0);
+	m_Ui.FinishCheck();
+	EXPECT_EQ(m_Ui.ActiveItem(), nullptr);
+}
+
+TEST_F(QmVisualHoverVisibility, ManualCaptureCancelsPreviousButtonReleaseAndAllowsFreshClicks)
+{
+	CButtonContainer Button;
+	const CUIRect Row{40, 40, 240, 24};
+	const auto Click = [&]() { return m_Ui.DoButtonLogic(&Button, 0, &Row, BUTTONFLAG_RIGHT); };
+	Frame(Row.Center());
+	Click();
+	m_Input.m_HeldKey = KEY_MOUSE_2;
+	Frame(Row.Center());
+	ASSERT_EQ(Click(), 0);
+	ASSERT_TRUE(m_Ui.IsActiveItem(&Button));
+
+	// 同一个控件切到手动拖动后，旧的右键按下不再属于普通按钮。
+	m_Ui.SetActiveItem(&Button);
+	m_Input.m_HeldKey = 0;
+	Frame(Row.Center());
+	EXPECT_EQ(Click(), 0);
+	EXPECT_TRUE(m_Ui.IsActiveItem(&Button));
+	m_Ui.SetActiveItem(nullptr);
+
+	Frame(Row.Center());
+	Click();
+	m_Input.m_HeldKey = KEY_MOUSE_2;
+	Frame(Row.Center());
+	EXPECT_EQ(Click(), 0);
+	m_Input.m_HeldKey = 0;
+	Frame(Row.Center());
+	EXPECT_EQ(Click(), 2);
+	EXPECT_EQ(Click(), 0);
 }
 
 TEST_F(QmVisualHoverVisibility, ReleasingHiddenFilterDoesNotKeepPreviousPageButtonActive)

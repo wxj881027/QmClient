@@ -594,7 +594,6 @@ private:
 	};
 	std::optional<SQmGlyphBenchmark> m_QmGlyphBenchmark;
 	double m_QmPerfGpuPrepareMs = 0.0;
-	double m_QmPerfGpuReadbackMs = 0.0;
 	double m_QmPerfGpuApplyMs = 0.0;
 
 	FT_Face GetFaceByName(const char *pFamilyName)
@@ -1055,7 +1054,7 @@ private:
 			y += (OutlineThickness + 1);
 		}
 
-		if(RealWidth > MAXIMUM_ATLAS_DIMENSION - x * 2 || RealHeight > MAXIMUM_ATLAS_DIMENSION - y * 2)
+		if(static_cast<int64_t>(RealWidth) > MAXIMUM_ATLAS_DIMENSION - x * 2 || static_cast<int64_t>(RealHeight) > MAXIMUM_ATLAS_DIMENSION - y * 2)
 			return EQmGlyphRenderResult::UNSUPPORTED;
 		const unsigned Width = RealWidth + x * 2;
 		const unsigned Height = RealHeight + y * 2;
@@ -2817,9 +2816,8 @@ public:
 		const FT_Face LookupFace = m_SelectedFace != nullptr ? m_SelectedFace : m_PreviewFace;
 		if(const SGlyph *pCached = m_GlyphLookupCache.Find(LookupFace, Chr, FontSize, Nameplate))
 		{
-			// 快速缓存只保存已渲染字形；测量结果不能进入这里，否则后续绘制
-			// 会拿到没有 UV/位图的对象。
-			if(pCached->m_State == SGlyph::EState::RENDERED || !Render)
+			// 预热可能改变已测量字形的状态。绘制时只复用已有位图的字形。
+			if(pCached->m_State == SGlyph::EState::RENDERED || (!Render && pCached->m_State == SGlyph::EState::MEASURED))
 				return pCached;
 		}
 		const auto RememberGlyph = [&](const SGlyph *pGlyph) {
@@ -2854,10 +2852,10 @@ public:
 				if(Glyph.m_State == SGlyph::EState::ERROR)
 					return Replacement();
 				if(Glyph.m_State == SGlyph::EState::MEASURED)
-					return &Glyph;
+					return RememberGlyph(&Glyph);
 				const EQmGlyphRenderResult Result = LoadGlyphMetrics(Glyph);
 				if(Result == EQmGlyphRenderResult::SUCCESS)
-					return &Glyph;
+					return Glyph.m_State == SGlyph::EState::MEASURED ? RememberGlyph(&Glyph) : &Glyph;
 				if(Result == EQmGlyphRenderResult::UNSUPPORTED)
 					Glyph.m_State = SGlyph::EState::ERROR;
 				return Replacement();

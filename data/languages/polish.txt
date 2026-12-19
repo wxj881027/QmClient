@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == Aktywne rozłączenie opuszcza serwer bez zamykania klienta, więc przypisz je tylko do świadomego użycia.
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== W opcjach zaawansowanych są filtry kategorii i kolory; teksty wejścia, wersji, zasad i pomocy zostają na czacie.
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == Kopiuj wszystko kopiuje tylko przefiltrowane wiersze, więc najpierw wyczyść wyszukiwanie, jeśli chcesz całą listę.
 
@@ -4034,9 +4031,6 @@ Death tile outline width
 Deaths
 == Zgony
 
-Debug graph
-== Wykres debugowania
-
 Debug graph panel opacity (percent)
 == Nieprzezroczystość panelu wykresów debugowania (procent)
 
@@ -4051,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == Tryb debugowania.
-
-Debug performance graph panel
-== Panel wykresu wydajności debugowania
 
 Debug quad layer clipping.
 == Debugowanie przycinania warstw czworokątów.
@@ -4534,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == Rozpuść
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
 
 Do not auto-show server info on entering map
 == Nie pokazuj automatycznie informacji o serwerze po wejściu
@@ -5102,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Wykonano polecenie Echo
 
-Echo follows the original chat color
-== Echo podąża za oryginalnym kolorem czatu
-
-Echo text color when not inheriting chat color
-== Kolor tekstu Echo, gdy nie dziedziczy koloru czatu
-
 Echo the config value in chat window
 == Pokazuj wartość ustawienia na czacie
 
@@ -5356,6 +5344,12 @@ Enable dynamic FOV
 
 Enable dynamic FOV, wider view at higher speed
 == Włącz dynamiczne pole widzenia – im szybciej się poruszasz, tym szersze pole widzenia
+
+Enable Dynamic Island
+== Enable Dynamic Island
+
+Enable Dynamic Island HUD style
+== Enable Dynamic Island HUD style
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == Włącz każdy element, a potem ustaw jego pozycję i rozmiar; HUD jest rysowany nad światem gry.
@@ -6863,8 +6857,8 @@ Gaussian
 General
 == Ogólne
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== Ogólne wyświetlanie DDNet: pokazywanie innych graczy i krycia ich cieni, czworokątów tła i domyślnego powiększenia.
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
 
 Generated skin outline color
 == Kolor generowanego obrysu
@@ -7673,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == Podgląd edytora HUD
 
-HUD notifications
-== Powiadomienia HUD
+HUD notification bar
+== HUD notification bar
 
 HUD rainbow colors
 == Tęczowe kolory HUD
@@ -8173,9 +8167,6 @@ Invite to team
 
 Invites are disabled
 == Zaproszenia są wyłączone
-
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== To nakładka diagnostyczna, nie dane rozgrywki; zmniejsz krycie, gdy zasłania mapę.
 
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Pojawia się tylko w trybie Gores; włącz uwzględnij drużynę 0, aby liczyć graczy bez drużyny.
@@ -13727,6 +13718,9 @@ Save-function is disabled on this server
 Saved
 == Zapisano
 
+Saved custom UI theme values (internal)
+== Saved custom UI theme values (internal)
+
 Saved with your title and shared with other QmClient players.
 == Zapisywany wraz z tytułem i udostępniany innym graczom QmClient.
 
@@ -15095,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == Pokaż tylko zmodyfikowane zmienne konfiguracyjne
 
+Show only players on your own team; other teams are hidden.
+== Show only players on your own team; other teams are hidden.
+
 Show only servers with unfinished maps
 == Pokaż tylko serwery z niedokończonymi mapami
 
@@ -15331,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == Pokaż obrazek menu startowego
+
+Show static borders
+== Show static borders
 
 Show stats
 == Pokaż statystyki
@@ -16664,8 +16664,8 @@ System message color
 System message text gradient color
 == Kolor gradientu tekstu wiadomości systemowych
 
-System prompt text color
-== Kolor tekstu komunikatu systemowego
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: zastosuj · Góra/Dół: wybierz
@@ -17423,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Zaznacz pokazuj tablicę utonięć Gores; ustaw liczbę pokazywanych graczy i krycie karty, a dla awatarów dodaj pokazuj Tee gracza.
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== Zaznacz pokazuj wejścia, potem ustaw rozmiar i położenie rozmiarem klawiatury, rozmiarem myszy, kryciem i suwakami pozycji.
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== Zaznacz „Pokaż innych”, aby rysować inne drużyny półprzezroczyście, ustaw krycie ich cieni w zależnej linii poniżej i użyj „Pokaż czworokąty tła” oraz „Domyślne powiększenie” do widoku.
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == Zaznacz dowolne z: pokazuj stan zablokowanych klawiszy, pokazuj stan młotka, pokazuj stan sterowania dummy lub pokazuj stan kopii dummy.
@@ -18023,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Włącz opcję włącz tryb Gores lub pozwól, by zrobiło to automatyczne włączanie w trybie Gores, wybierz opcje typu automatyczna zmiana broni i przypisz klawisz trybu Gores.
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Włącz „Włącz menu kołowe“, przypisz polecenie „Menu kołowe“ na stronie „Wiązanie“, a następnie przytrzymaj ten klawisz blisko gracza i puść na wybranej opcji. Przeciągaj opcje między dwiema listami, aby je pokazać lub ukryć.
 
@@ -18049,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == Włącz Pokaż wskaźnik ikony siły haka, opcjonalnie wskaźnik liczbowy, i wybierz zakres siły haka.
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== Włącz pokazywanie ważnych komunikatów jako powiadomień lub kierowanie wiadomości Echo do powiadomień, a potem ustaw czas wyświetlania i rozmiar tekstu.
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == Włącz pokazuj własne współrzędne lub pokazuj współrzędne innych graczy, a potem wybierz pokazuj X i pokazuj Y.
@@ -18184,6 +18184,9 @@ UI server address
 
 UI size percentage
 == Skala rozmiaru UI (procent)
+
+UI theme preset: 0=default, 1=custom
+== UI theme preset: 0=default, 1=custom
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == Nie można usunąć %d wybranych elementów. Pierwszym nieudanym elementem był „%s”.
@@ -18661,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == Jeden kolor obrysu
-
-Use original style
-== Użyj oryginalnego stylu
-
-Use original style for Dynamic Island
-== Dynamic Island używa oryginalnego stylu
 
 Use pre-input to predict other players for more accurate input prediction
 == Użyj pre-input do przewidywania innych graczy dla dokładniejszego przewidywania wejścia
@@ -20018,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == Określa ilość animacji interfejsu (przejścia, wejście kart, animacje przestawiania, odczucie przewijania) oraz kształt kursora we wszystkich polach wprowadzania.
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== Pokazuje FPS, czas klatki, RTT i wyprzedzenie predykcji. Słupki powyżej linii przekraczają budżet klatki 60 FPS.
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == Zakres dotyczy kolorów Tee i ikon. Każdą ikonę można włączać niezależnie od wyświetlania klawiszy kierunku.
 
@@ -20036,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == Włącz „Efekty tekstowe tabliczki z nazwą”, otwórz „Ustawienia osobiste”, a następnie włącz „Obramowanie”, „Gradient”, „Tęcza” lub „Poświata” i ustaw odpowiednie zakresy i kolory.
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== Wpisz cl_show_perf 1, aby wyświetlić panel.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.

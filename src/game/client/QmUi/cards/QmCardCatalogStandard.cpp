@@ -118,8 +118,8 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 	Ctx.m_Padding = CardStyle.m_Padding;
 	Ctx.m_CornerRadius = CardStyle.m_CornerRadius;
 	auto FunctionLayout = str_comp(pTab, "qm-social") == 0 ?
-		qm_settings_menu::ResolveFunctionCardLayoutState(GameClient()->m_CrossServerFollow.IsActive()) :
-		qm_card_catalog::SQmFunctionCardLayoutState{};
+				      qm_settings_menu::ResolveFunctionCardLayoutState(GameClient()->m_CrossServerFollow.IsActive()) :
+				      qm_card_catalog::SQmFunctionCardLayoutState{};
 	qm_card_catalog::FillLyricsLayoutState(FunctionLayout, *GameClient());
 	uint64_t ContentRevision = qm_card_catalog::QmCardRenderHook::PrepareStandardCards(Ctx, vIds);
 	ContentRevision = ContentRevision * 1099511628211ULL ^ qm_card_catalog::QmCardRenderHook::PrepareTClientCards(Ctx, vIds);
@@ -130,7 +130,6 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 			ContentRevision = ContentRevision * 1099511628211ULL ^ qm_card_catalog::MeasureModuleCardRevision(ModuleId, FunctionLayout);
 	}
 	const double QmPrepareMs = QmPageMs() - QmPrepareStartMs;
-	const double DefinitionsStart = QmPageMs();
 	const uint64_t Revision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, ContentRevision);
 	const auto BuildDefinitions = [Ctx, &vIds](std::vector<SSettingsCardDefinition> &vCards) {
 		qm_card_catalog::BuildCards(Ctx, vIds, vCards);

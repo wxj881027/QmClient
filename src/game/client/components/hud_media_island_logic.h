@@ -12,14 +12,18 @@
 
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/components/qmclient/collision_position.h>
+#include <game/client/components/tclient/swap_countdown_message.h>
 #include <game/client/ui_rect.h>
 #include <game/teamscore.h>
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 // HUD实际持有的本地显示状态；不改变碰撞层或服务器的开关计时。
 struct SHudSwitchCountdownTracker
@@ -28,6 +32,12 @@ struct SHudSwitchCountdownTracker
 	int m_aaTouchTick[NUM_DDRACE_TEAMS][256] = {};
 	int m_aaClientId[NUM_DDRACE_TEAMS][256] = {};
 	int m_aaConnection[NUM_DDRACE_TEAMS][256] = {};
+	// 只有主副角色能触发本地计时。换队后保留旧队的倒计时，直到过期或失去对应连接。
+	std::bitset<NUM_DDRACE_TEAMS> m_TrackedTeams;
+
+	bool Empty() const { return m_TrackedTeams.none(); }
+	bool TracksTeam(int Team) const { return Team >= 0 && Team < NUM_DDRACE_TEAMS && m_TrackedTeams[Team]; }
+
 	bool Track(int Team, int Number, int CurrentTick, int Delay, int TickSpeed, int ClientId, int Connection)
 	{
 		if(Team < 0 || Team >= NUM_DDRACE_TEAMS || Number <= 0 || Number >= 256 || ClientId < 0 || ClientId >= MAX_CLIENTS ||
@@ -37,11 +47,42 @@ struct SHudSwitchCountdownTracker
 		m_aaTouchTick[Team][Number] = CurrentTick;
 		m_aaClientId[Team][Number] = ClientId;
 		m_aaConnection[Team][Number] = Connection;
+		m_TrackedTeams[Team] = true;
 		return true;
+	}
+
+	template<typename TExpired>
+	void RemoveExpired(TExpired &&Expired)
+	{
+		if(Empty())
+			return;
+		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
+		{
+			if(!m_TrackedTeams[Team])
+				continue;
+			bool HasRemaining = false;
+			for(int Number = 1; Number < 256; ++Number)
+			{
+				const int64_t EndTick = m_aaEndTick[Team][Number];
+				if(EndTick <= 0)
+					continue;
+				if(!Expired(m_aaConnection[Team][Number], m_aaClientId[Team][Number], EndTick))
+				{
+					HasRemaining = true;
+					continue;
+				}
+				m_aaEndTick[Team][Number] = 0;
+				m_aaTouchTick[Team][Number] = 0;
+				m_aaClientId[Team][Number] = -1;
+				m_aaConnection[Team][Number] = -1;
+			}
+			m_TrackedTeams[Team] = HasRemaining;
+		}
 	}
 
 	void Reset()
 	{
+		m_TrackedTeams.reset();
 		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
 		{
 			for(int Number = 0; Number < 256; ++Number)
@@ -569,6 +610,49 @@ inline SHudMediaIslandCountdownInput QmHudMediaIslandSwapCountdownInput(int Id, 
 inline bool QmHudMediaIslandSwapVisibleForConnection(int SwapConnection, int ActiveConnection)
 {
 	return SwapConnection >= 0 && ActiveConnection >= 0 && SwapConnection == ActiveConnection;
+}
+
+inline std::optional<SHudMediaIslandCountdownInput> QmHudMediaIslandVisibleSwap(const SSwapCountdownState &Swap, int Dummy, int Tick, int TickSpeed)
+{
+	const auto Id = QmSwapCountdownDisplayId(Swap.m_InstanceId, Dummy);
+	const auto Lifecycle = QmHudMediaIslandSwapLifecycle(Swap.m_StartTick, Tick, TickSpeed);
+	if(!Id || !Lifecycle.m_Visible)
+		return std::nullopt;
+	return QmHudMediaIslandSwapCountdownInput(*Id, Swap.m_StartTick, Lifecycle, Swap.m_Outgoing);
+}
+
+struct SHudMediaIslandSwapSelection
+{
+	int m_Count = 0;
+	int m_IncomingIndex = -1;
+};
+
+template<size_t N>
+inline SHudMediaIslandSwapSelection QmHudMediaIslandCollectSwaps(const std::vector<SSwapCountdownState> &vSwaps, int Dummy, int Tick, float IntraTick, int TickSpeed, std::array<SHudMediaIslandCountdownInput, N> &aInputs)
+{
+	SHudMediaIslandSwapSelection Result;
+	if(vSwaps.empty() || TickSpeed <= 0)
+		return Result;
+
+	const double ExactTick = static_cast<double>(Tick) + std::clamp(static_cast<double>(IntraTick), 0.0, 1.0);
+	float Remaining = 10.0f;
+	for(size_t i = 0; i < vSwaps.size(); ++i)
+	{
+		const auto Input = QmHudMediaIslandVisibleSwap(vSwaps[i], Dummy, Tick, TickSpeed);
+		if(!Input)
+			continue;
+		if(Result.m_Count < (int)aInputs.size())
+			aInputs[Result.m_Count++] = *Input;
+
+		// 卫星满位后仍要从所有收到的请求中选最早到期的一条，到期时间相同则取后一条。
+		const float Seconds = static_cast<float>((static_cast<double>(Input->m_EndTick) - ExactTick) / static_cast<double>(TickSpeed));
+		if(!Input->m_SwapOutgoing && !Input->m_Completed && Seconds >= 0.0f && Seconds <= Remaining)
+		{
+			Result.m_IncomingIndex = static_cast<int>(i);
+			Remaining = Seconds;
+		}
+	}
+	return Result;
 }
 
 inline bool QmHudMediaIslandShouldShowTeam(bool ShowTeam, bool EntitiesDDRace, int Team)

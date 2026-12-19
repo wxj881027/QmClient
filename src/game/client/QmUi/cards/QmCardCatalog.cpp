@@ -88,9 +88,9 @@ namespace qm_card_catalog
 		const bool WasExpanded = *pSection;
 		const bool Expanded = SettingsPersonalizationSectionEx(s_Personalization, Content, pStableId, Metrics,
 			ReadOnly || pMenus->Ui()->RenderOnly() || pMenus->m_MenuTextPlanCollecting, DrawDivider,
-			[pMenus, pStableId, pLabel, &Metrics, &Style](const void *, const CUIRect &Row, bool Expanded, bool) {
+			[pMenus, pStableId, pLabel, &Metrics, &Style](const void *, const CUIRect &Row, bool IsExpanded, bool) {
 				// 调用点使用静态 ID，重载配置时按钮身份跟随卡片。
-				return SettingsFoldRow(pMenus->Ui(), pStableId, Row, pLabel != nullptr ? pLabel : Localize("Personal adjustments"), Metrics.m_SmallSize, Expanded, Style);
+				return SettingsFoldRow(pMenus->Ui(), pStableId, Row, pLabel != nullptr ? pLabel : Localize("Personal adjustments"), Metrics.m_SmallSize, IsExpanded, Style);
 			});
 		// 只在真切换时写回，避免每帧重排整串配置。
 		if(Expanded != WasExpanded && !TrySavePersonalization())
@@ -194,8 +194,6 @@ namespace qm_card_catalog
 
 	bool BuildCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out)
 	{
-		if(str_comp(pStableId, "qm:key_binds") == 0)
-			return BuildFunctionCard(Ctx, qm_module::EQmModuleId::KeyBinds, Out);
 		if(IsTClientCard(pStableId))
 			return QmCardRenderHook::BuildTClientCard(Ctx, pStableId, Out);
 		if(ContainsStableId(ControlsCardStableIds(), pStableId))

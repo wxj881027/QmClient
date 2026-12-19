@@ -279,9 +279,9 @@ void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t C
 			const vec2 Root = S.m_Pos + Normal * (Side * Body * (0.70f + 0.25f * Random(H + 1u)));
 			const vec2 Tip = Root + Normal * (Side * Body * (0.45f + 1.05f * Random(H + 2u))) +
 					 Along * (Body * (Random(H + 3u) - 0.5f) * 1.1f);
-			const float Width = std::max(PixelSize * 0.32f, Body * 0.022f);
+			const float StrokeWidth = std::max(PixelSize * 0.32f, Body * 0.022f);
 			const float Alpha = std::clamp(S.m_Alpha, 0.0f, 1.0f) * Lift * (0.30f + 0.30f * Random(H + 4u));
-			Stroke(vOut, Root, Tip, Width, Width * 0.35f, Ink.WithAlpha(Alpha), PixelSize, false);
+			Stroke(vOut, Root, Tip, StrokeWidth, StrokeWidth * 0.35f, Ink.WithAlpha(Alpha), PixelSize, false);
 		}
 	});
 

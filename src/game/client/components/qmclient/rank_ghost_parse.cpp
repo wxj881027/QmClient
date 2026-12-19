@@ -99,7 +99,7 @@ namespace
 			aChunkHeader[1] = m_BufferNumItems & 0xff;
 			aChunkHeader[2] = (CompressedSize >> 8) & 0xff;
 			aChunkHeader[3] = CompressedSize & 0xff;
-			if(io_write(m_File, aChunkHeader, sizeof(aChunkHeader)) != sizeof(aChunkHeader) || io_write(m_File, m_aBuffer, CompressedSize) != CompressedSize)
+			if(io_write(m_File, aChunkHeader, sizeof(aChunkHeader)) != sizeof(aChunkHeader) || io_write(m_File, m_aBuffer, CompressedSize) != static_cast<unsigned>(CompressedSize))
 			{
 				m_Failed = true;
 				ResetBuffer();
@@ -682,7 +682,7 @@ void CRankGhost::FinishParse()
 			if(i == 0)
 				str_copy(pTrack->m_aOwner, m_ActiveEntry.m_Names.c_str(), sizeof(pTrack->m_aOwner));
 			else
-				str_format(pTrack->m_aOwner, sizeof(pTrack->m_aOwner), "Tee %d", i);
+				str_format(pTrack->m_aOwner, sizeof(pTrack->m_aOwner), "Tee %" PRIzu, i);
 		}
 	}
 

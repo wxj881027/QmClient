@@ -3741,31 +3741,6 @@ static const CMenus::SCustomItem *GetCustomItem(int CurTab, size_t Index)
 	dbg_assert_failed("Invalid CurTab: %d", CurTab);
 }
 
-static size_t GetCustomItemCount(int CurTab)
-{
-	if(CurTab == ASSETS_TAB_ENTITIES)
-		return gs_vpSearchEntitiesList.size();
-	if(CurTab == ASSETS_TAB_GAME)
-		return gs_vpSearchGamesList.size();
-	if(CurTab == ASSETS_TAB_EMOTICONS)
-		return gs_vpSearchEmoticonsList.size();
-	if(CurTab == ASSETS_TAB_PARTICLES)
-		return gs_vpSearchParticlesList.size();
-	if(CurTab == ASSETS_TAB_HUD)
-		return gs_vpSearchHudList.size();
-	if(CurTab == ASSETS_TAB_GUI_CURSOR)
-		return gs_vpSearchGuiCursorList.size();
-	if(CurTab == ASSETS_TAB_ARROW)
-		return gs_vpSearchArrowList.size();
-	if(CurTab == ASSETS_TAB_STRONG_WEAK)
-		return gs_vpSearchStrongWeakList.size();
-	if(CurTab == ASSETS_TAB_ENTITY_BG)
-		return gs_vpSearchEntityBgList.size();
-	if(CurTab == ASSETS_TAB_EXTRAS)
-		return gs_vpSearchExtrasList.size();
-	dbg_assert_failed("Invalid CurTab: %d", CurTab);
-}
-
 static CMenus::SCustomItem *GetCustomItemMutable(int CurTab, size_t Index)
 {
 	return const_cast<CMenus::SCustomItem *>(GetCustomItem(CurTab, Index));

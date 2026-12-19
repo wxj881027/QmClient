@@ -26,6 +26,24 @@ public:
 	{
 		m_aLockedInputs = {};
 		m_aHasLockedInputs.fill(false);
+		m_aPendingSend.fill(false);
+	}
+
+	// 控制层按本地 tick 采样，网络恢复时只需发送一次锁定状态，不能补发练习动作。
+	void RequestSend(int Slot)
+	{
+		if(Slot >= 0 && Slot < NUM_DUMMIES)
+			m_aPendingSend[Slot] = true;
+	}
+
+	bool TakeServerInput(int Slot, bool Force, CNetObj_PlayerInput &Input)
+	{
+		if(Slot < 0 || Slot >= NUM_DUMMIES || (!Force && !m_aPendingSend[Slot]))
+			return false;
+		m_aPendingSend[Slot] = false;
+		Input = {};
+		PrepareForSend(Input, Slot, true);
+		return true;
 	}
 
 	// 记录服务器输入锁；已经锁过的槽位由调用方判断是否跳过。
@@ -63,7 +81,7 @@ public:
 		m_aPostPracticeWaitFireRelease.fill(true);
 	}
 
-	// 发送路径唯一入口：
+	// 发包前的输入处理：
 	//   练习中  —— 有锁定输入就用锁定输入，否则发中性输入；
 	//   已退出  —— 在压制窗口内改写动作请求并递减倒计时。
 	void PrepareForSend(CNetObj_PlayerInput &Input, int Slot, bool Enabled)
@@ -102,6 +120,7 @@ public:
 private:
 	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aLockedInputs{};
 	std::array<bool, NUM_DUMMIES> m_aHasLockedInputs{};
+	std::array<bool, NUM_DUMMIES> m_aPendingSend{};
 	std::array<int, NUM_DUMMIES> m_aReleasedFireStates{};
 	std::array<int, NUM_DUMMIES> m_aPostPracticeSuppressTicks{};
 	std::array<bool, NUM_DUMMIES> m_aPostPracticeWaitFireRelease{};

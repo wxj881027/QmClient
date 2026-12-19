@@ -27,14 +27,6 @@ namespace
 		Selection.m_Index = Index;
 		return Selection;
 	}
-
-	std::vector<std::string> DemoOrder(const std::vector<qmclient::rank_demo::SEntry> &Entries)
-	{
-		std::vector<std::string> Demos;
-		for(const auto &Entry : Entries)
-			Demos.push_back(Entry.m_Demo);
-		return Demos;
-	}
 } // namespace
 
 TEST(QmRankListController, SelectionFollowsDemoWhenSortFlipsDirection)

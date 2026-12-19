@@ -7,7 +7,6 @@
 "%s" is not compatible with pnglite and cannot be loaded by old DDNet versions:
 "Absolute" aims at a fixed point and hides the speed setting, so pick "Relative" if you want to tune it.
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 "Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
@@ -1375,13 +1374,11 @@ Death opacity
 Death tile outline color
 Death tile outline width
 Deaths
-Debug graph
 Debug graph panel opacity (percent)
 Debug group clipping.
 Debug HTTP
 Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 Debug mode.
-Debug performance graph panel
 Debug quad layer clipping.
 Debug quad layer cluster clipping.
 Debug SQL.
@@ -1546,6 +1543,7 @@ Displays your frames per second
 Displays your local time
 Displays your ping to the current server
 Dissolve
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
 Do not auto-show server info on entering map
 Do not predict other players when frozen
 Do not set this variable, instead create a ddnet-serverlist-urls.cfg next to settings_ddnet.cfg to specify all possible serverlist URLs
@@ -1739,8 +1737,6 @@ Earth
 Ease in out quad
 Ease out cubic
 Echo command executed
-Echo follows the original chat color
-Echo text color when not inheriting chat color
 Echo the config value in chat window
 Echo the text
 Echo the text in chat window
@@ -1826,6 +1822,8 @@ Enable dummy window
 Enable dynamic camera
 Enable dynamic FOV
 Enable dynamic FOV, wider view at higher speed
+Enable Dynamic Island
+Enable Dynamic Island HUD style
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 Enable enhanced laser effect (glow + pulse animation)
@@ -2340,7 +2338,7 @@ Gap between tee and nametag
 Gather and disperse
 Gaussian
 General
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
 Generated skin outline color
 Generated skin outline opacity
 Generated skin outline width
@@ -2616,7 +2614,7 @@ HUD animation speed (percent)
 HUD assets
 HUD editor layout
 HUD editor preview
-HUD notifications
+HUD notification bar
 HUD rainbow colors
 Hue
 Hue speed
@@ -2787,7 +2785,6 @@ Invite a person to a locked team
 Invite team option color
 Invite to team
 Invites are disabled
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 It only appears with a connected dummy and renders an extra scene each frame, so lower "Dummy window size" if FPS drops.
 It only changes what you see: your own name, chat and skin are still sent to the server and stay visible to others.
@@ -4684,6 +4681,7 @@ Save the team as %s
 Save unsent chat draft
 Save-function is disabled on this server
 Saved
+Saved custom UI theme values (internal)
 Saved with your title and shared with other QmClient players.
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
@@ -5147,6 +5145,7 @@ Show only freeze Players
 Show only friend chat messages
 Show only frozen Tees in indicators
 Show only modified config variables
+Show only players on your own team; other teams are hidden.
 Show only servers with unfinished maps
 Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
@@ -5226,6 +5225,7 @@ Show sponsor badges in chat
 Show sponsor chat effects locally
 Show sponsor QR code
 Show start menu image
+Show static borders
 Show stats
 Show status bar
 Show strength/weakness in nametag (0=off, 1=icon, 2=icon+number)
@@ -5679,7 +5679,7 @@ System graphics settings
 System message
 System message color
 System message text gradient color
-System prompt text color
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
 Tab / Enter: apply · Up/Down: select
 Tag examples:
 Tag submitted for review.
@@ -5940,8 +5940,8 @@ Tick "Enable voice", then open "Advanced options" to pick "Input device" and "Ou
 Tick "Position jump hint", then move it with "Horizontal position" and "Vertical position" in percent and pick a readable "Font size".
 Tick "Replace non-friend names with ID", "Replace non-friend skins with default" or "Use default flags on scoreboard"; words come from a "Word list file".
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 Tick delay before executing qm_execute_on_join
 Tick the actions you want, such as "Auto unspec on unfreeze" or "Auto team lock"; "Lock delay" and "Spectator opacity" appear below.
@@ -6143,6 +6143,7 @@ Turn on "Enable collision hitboxes", choose what to draw, then pick which player
 Turn on "Enable controller", choose the device, pick "Relative" or "Absolute" under "Ingame controller mode", then tick the axes you want under "Aim bind".
 Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zoom"; "Only show when the other Tee is not on screen" hides it otherwise.
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 Turn on "Enable rotation", set "Switch interval" in milliseconds, then add skins with the plus icon in the skin list; "Random skin on map join" picks the start.
 Turn on "Enable word filter list", type the words into "Word Filter" separated by commas, then choose "Replace mode" or "Hide player messages" under "Behavior".
@@ -6152,7 +6153,6 @@ Turn on "New IME" for the new bar and "Auto manage IME while typing" to switch i
 Turn on "Notify when friends come online" and "Auto refresh server list", then tune "Refresh interval"; "Auto greet friends entering map" is optional.
 Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opacity" and "Font size", or pick your own colors.
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
@@ -6197,6 +6197,7 @@ UI mouse sens.
 UI scale
 UI server address
 UI size percentage
+UI theme preset: 0=default, 1=custom
 Unable to delete %d selected items. The first failing item was '%s'.
 Unable to delete skin
 Unable to delete the demo '%s'
@@ -6362,8 +6363,6 @@ Use old chat style
 Use old rainbow team colors (restores old behavior)
 Use one custom outline color for all procedural entity types
 Use one outline color
-Use original style
-Use original style for Dynamic Island
 Use pre-input to predict other players for more accurate input prediction
 Use procedural ring pipeline
 Use public word filter
@@ -6811,12 +6810,10 @@ Zoom to current mouse target
 [card-wiki]	Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 [card-wiki]	Prediction trades accuracy for responsiveness; upstream redundancy may triple upload traffic. "Prioritize game traffic" only tags packets on Windows and needs a QoS-aware router to have any effect.
 [card-wiki]	Sets how much motion the interface plays (transitions, card entrance, reorder animations, scroll feel) and the shape of the text caret in every input field.
-[card-wiki]	Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
 [card-wiki]	The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 [card-wiki]	Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
 [card-wiki]	Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
 [card-wiki]	Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
-[card-wiki]	Use cl_show_perf 1 to show the panel.
 [card-wiki]	Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
 [Collision hitbox]	All players
 [Config help]	%s (default: "%s", max length: %d)
@@ -7217,7 +7214,6 @@ Zoom to current mouse target
 [Editor]	Exporting is not possible because the image could not be loaded.
 [Editor]	Exporting is not possible because the sound could not be loaded.
 [Editor]	External
-[Editor]	F
 [Editor]	Fade
 [Editor]	Fade angle.
 [Editor]	Failed to convert image from file "%s".
@@ -7352,7 +7348,6 @@ Zoom to current mouse target
 [Editor]	JUMP: Sets defined amount of jumps (default is 2).
 [Editor]	Keep the mouse path as a polyline.
 [Editor]	KILL: Kills the tee.
-[Editor]	L
 [Editor]	Large layer
 [Editor]	LASER BLOCKER: Doesn't let DRAGGING & SPINNING LASER and PLASMA TURRET reach tees through it.
 [Editor]	LASER LENGTH CHANGE: Put next to LASER LENGTH, causes it to length and shorten constantly. Works only on (NON-)SPINNING LASER, not on DOOR. Lengthen, fast.
@@ -7406,7 +7401,6 @@ Zoom to current mouse target
 [Editor]	loading brush from slot %d
 [Editor]	Local server is restarting. Please wait…
 [Editor]	Loop
-[Editor]	M
 [Editor]	Make external
 [Editor]	map already contains image %s but contents of appended image is different. Renaming to %s
 [Editor]	map already contains image %s with the same data, removing duplicate
@@ -7422,7 +7416,6 @@ Zoom to current mouse target
 [Editor]	Move this envelope to the left.
 [Editor]	Move this envelope to the right.
 [Editor]	Moved ingame
-[Editor]	N
 [Editor]	N-gon
 [Editor]	N-gon shape.
 [Editor]	New
@@ -7556,7 +7549,6 @@ Zoom to current mouse target
 [Editor]	Run 'hot_reload' on the local server while rcon authed on map save.
 [Editor]	Run a local server with the current map and connect you to it.
 [Editor]	Run the automapper.
-[Editor]	S
 [Editor]	Save
 [Editor]	Save as
 [Editor]	Save changes?
@@ -7823,7 +7815,6 @@ Zoom to current mouse target
 [Editor]	Zoom in
 [Editor]	Zoom out
 [Editor automapper]	A
-[Editor bezier curve abbreviation]	B
 [Editor command value error]	Incomplete
 [Editor command value error]	Invalid
 [Editor coordinate label]	X

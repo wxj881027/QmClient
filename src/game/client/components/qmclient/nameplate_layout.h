@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <vector>
 
 // 隐私屏蔽只停止绘制，布局继续使用当前内容的尺寸。
 class CQmNameplatePartLayout
@@ -73,6 +74,54 @@ enum class ENameplateCoreRow
 // NAME..COORDS 逐行堆叠；方向键三向共用一条基线并排，卡锤、卡钩贴在整组两侧。
 static constexpr size_t kNameplateStackedRowCount = static_cast<size_t>(ENameplateCoreRow::COORDS) + 1;
 static constexpr size_t kNameplateCoreRowCount = static_cast<size_t>(ENameplateCoreRow::NUM_ROWS);
+
+// 部件分行在名牌初始化时确定。只保存索引，每次更新重新测量一次，
+// 绘制、编辑框与聊天气泡共享这次更新的结果。
+class CQmNameplateLines
+{
+public:
+	struct SLine
+	{
+		ENameplateCoreRow m_Row;
+		size_t m_Start;
+		size_t m_End;
+		vec2 m_Size{};
+		float m_OffsetY = 0.0f;
+	};
+
+	void AddLine(ENameplateCoreRow Row, size_t End)
+	{
+		const size_t Start = m_vLines.empty() ? 0 : m_vLines.back().m_End;
+		m_vLines.push_back({Row, Start, End});
+	}
+
+	template<typename TUpdatePart>
+	void Update(TUpdatePart &&UpdatePart)
+	{
+		m_aSizes.fill(vec2(0.0f, 0.0f));
+		for(auto &Line : m_vLines)
+		{
+			Line.m_Size = vec2(0.0f, 0.0f);
+			for(size_t i = Line.m_Start; i < Line.m_End; ++i)
+			{
+				const vec2 PartSize = UpdatePart(i);
+				Line.m_Size.x += PartSize.x;
+				Line.m_Size.y = std::max(Line.m_Size.y, PartSize.y);
+			}
+			auto &Size = m_aSizes[static_cast<size_t>(Line.m_Row)];
+			Line.m_OffsetY = -Size.y;
+			Size.x = std::max(Size.x, Line.m_Size.x);
+			Size.y += Line.m_Size.y;
+		}
+	}
+
+	const std::vector<SLine> &Lines() const { return m_vLines; }
+	const std::array<vec2, kNameplateCoreRowCount> &Sizes() const { return m_aSizes; }
+
+private:
+	std::vector<SLine> m_vLines;
+	std::array<vec2, kNameplateCoreRowCount> m_aSizes{};
+};
 
 // 方向键三向各自成行、共用基线并排；卡锤、卡钩贴在整组两侧，不占用新的垂直行。
 inline std::array<vec2, kNameplateCoreRowCount> QmNameplateCoreRowPositions(

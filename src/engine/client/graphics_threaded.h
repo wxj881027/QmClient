@@ -463,6 +463,7 @@ public:
 		SCommand_RenderTarget_CaptureBackbuffer() :
 			SCommand(CMD_RENDER_TARGET_CAPTURE_BACKBUFFER) {}
 		int m_TargetId = -1;
+		SBackdropRegions m_Regions;
 	};
 
 	struct SCommand_RenderTarget_GaussianBlurPass : public SCommand
@@ -475,6 +476,8 @@ public:
 		IGraphics::EBlurMode m_Mode = IGraphics::EBlurMode::GAUSSIAN;
 		int m_Pass = 0;
 		bool m_Upsample = false;
+		ivec2 m_SourceSize = ivec2(0, 0);
+		ivec2 m_DestinationSize = ivec2(0, 0);
 		SBackdropRegions m_Regions;
 		std::array<float, IGraphics::GAUSSIAN_BLUR_MAX_RADIUS + 1> m_aWeights{};
 	};
@@ -971,11 +974,15 @@ public:
 			m_pFinalBackdropPass = nullptr;
 	}
 
-	void DiscardUnusedBackdrop()
+	void DiscardUnusedBackdrop(bool ClipPyramid = false)
 	{
-		// 仅在提交前收齐本帧消费者后裁剪末级。中途提前提交的命令始终保留全图。
+		// 提交前才能收齐本帧的采样范围。中途提前提交的命令始终保留全图。
 		if(m_pFinalBackdropPass && m_BackdropRegions.m_Count > 0)
+		{
 			m_pFinalBackdropPass->m_Regions = m_BackdropRegions;
+			if(ClipPyramid)
+				ClipBackdropPyramid();
+		}
 		m_pFinalBackdropPass = nullptr;
 		if(!m_pBackdropLast)
 			return;
@@ -1137,6 +1144,54 @@ public:
 	}
 
 private:
+	void ClipBackdropPyramid()
+	{
+		// 只处理一次捕获和紧随其后的完整 Dual Kawase 链。先验证所有连接，
+		// 避免对其他模式、交错绘制或中途失败的链裁剪输入。
+		constexpr int Levels = IGraphics::DUAL_KAWASE_PYRAMID_LEVELS;
+		constexpr int NumPasses = 2 * Levels;
+		if(m_BackdropCommands != 1 + 3 * NumPasses || !IGraphics::UsesDualKawasePyramid(m_pFinalBackdropPass->m_Mode))
+			return;
+		SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head();
+		if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_CAPTURE_BACKBUFFER)
+			return;
+		auto *pCapture = static_cast<SCommand_RenderTarget_CaptureBackbuffer *>(pCmd);
+		int Source = pCapture->m_TargetId;
+		std::array<SCommand_RenderTarget_GaussianBlurPass *, NumPasses> apPasses;
+		for(int i = 0; i < NumPasses; ++i)
+		{
+			pCmd = pCmd->m_pNext;
+			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_BEGIN)
+				return;
+			const int Destination = static_cast<SCommand_RenderTarget_Begin *>(pCmd)->m_TargetId;
+			pCmd = pCmd->m_pNext;
+			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
+				return;
+			auto *pPass = static_cast<SCommand_RenderTarget_GaussianBlurPass *>(pCmd);
+			const bool FinalNoise = i == NumPasses - 1 && pPass->m_Mode == IGraphics::EBlurMode::NOISE;
+			if(Source < 0 || Destination < 0 || Source == Destination || pPass->m_SourceTargetId != Source ||
+				pPass->m_Mode != m_pFinalBackdropPass->m_Mode || pPass->m_Upsample != (i >= Levels) ||
+				pPass->m_Pass != (i < Levels ? 0 : (FinalNoise ? 2 : 1)) ||
+				pPass->m_SourceSize.x <= 0 || pPass->m_SourceSize.y <= 0 ||
+				pPass->m_DestinationSize.x <= 0 || pPass->m_DestinationSize.y <= 0 ||
+				(i > 0 && apPasses[i - 1]->m_DestinationSize != pPass->m_SourceSize))
+				return;
+			apPasses[i] = pPass;
+			Source = Destination;
+			pCmd = pCmd->m_pNext;
+			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_END)
+				return;
+		}
+		for(int i = NumPasses - 1; i >= 0; --i)
+		{
+			const auto *pPass = apPasses[i];
+			auto &Input = i == 0 ? pCapture->m_Regions : apPasses[i - 1]->m_Regions;
+			Input = pPass->m_Regions.DualKawaseSource(pPass->m_SourceSize, pPass->m_DestinationSize, pPass->m_Upsample);
+			if(Input.m_Count == 0)
+				return;
+		}
+	}
+
 	SCommand *m_pCmdBufferHead;
 	SCommand *m_pCmdBufferTail;
 	SCommand *m_pBackdropBefore = nullptr;
@@ -1236,6 +1291,8 @@ public:
 	virtual void WindowCreateNtf(uint32_t WindowId) = 0;
 
 	virtual void RunBuffer(CCommandBuffer *pBuffer) = 0;
+	virtual bool SupportsSplitFrame() const { return false; }
+	virtual bool TryQueueFrameEnd(CCommandBuffer *pWorld, CCommandBuffer *pEnd) { return false; }
 	virtual void RunBufferSingleThreadedUnsafe(CCommandBuffer *pBuffer) = 0;
 	virtual bool IsIdle() const = 0;
 	virtual void WaitForIdle() = 0;
@@ -1335,6 +1392,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_RenderTargetActive;
 
 	CCommandBuffer *m_apCommandBuffers[2];
+	// 分段时普通缓冲保留世界命令，独立缓冲在同一帧内接续名牌和 HUD。
+	std::unique_ptr<CCommandBuffer> m_pFrameEndBuffer;
 	CCommandBuffer *m_pCommandBuffer;
 	unsigned m_CurrentCommandBuffer;
 
@@ -1370,6 +1429,26 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	CQmQuadRotationCache m_QuadRotationCache;
 	// QmClient：圆角每段方向按档位预计算并复用，避免每个圆角逐段重算 cos/sin。
 	CQmRoundedRectDirections m_RoundedRectDirections;
+	// 仅复用四角齐全、无投影和渐变的面板几何，不保留纹理句柄或命令缓冲地址。
+	struct SMaskKey
+	{
+		vec2 m_Position, m_Size, m_TexTL, m_TexBR;
+		float m_Inset, m_CornerAmount;
+		int m_CornerCurve;
+		uint8_t m_Alpha;
+
+		bool operator==(const SMaskKey &) const = default;
+	};
+	struct SMaskEntry
+	{
+		// 四个角各占一半采样段数的四边形，另有中心和四条边。
+		static constexpr size_t NUM_VERTICES = (CQmRoundedRectDirections::MAX_SEGMENTS * 2 + 5) * 4;
+		using TVertices = std::array<CCommandBuffer::SVertex, NUM_VERTICES>;
+		SMaskKey m_Key{};
+		std::unique_ptr<TVertices> m_pVertices;
+	};
+	std::array<SMaskEntry, 16> m_aRenderTargetMasks;
+	size_t m_NextRenderTargetMask = 0;
 	EDrawing m_Drawing;
 	bool m_DoScreenshot;
 	// 等待窗口获得输入焦点的帧数。超时后放弃并报错，避免请求永远挂着。
@@ -1497,9 +1576,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		}
 	}
 
-	template<typename TName>
-	void AddCmd(
-		TName &Cmd, const std::function<bool()> &FailFunc = [] { return true; })
+	template<typename TName, typename TFailFunc = bool (*)()>
+	void AddCmd(TName &Cmd, TFailFunc FailFunc = [] { return true; })
 	{
 		if(m_pCommandBuffer->AddCommandUnsafe(Cmd))
 			return;
@@ -1511,7 +1589,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		dbg_assert(m_pCommandBuffer->AddCommandUnsafe(Cmd), "graphics: failed to add command '%s' to command buffer", typeid(TName).name());
 	}
 
-	void KickCommandBuffer();
+	void KickCommandBuffer(bool FrameEnd = false);
 	void FlushPendingBufferObjectDeletes();
 	void FlushPendingMesh3DDeletes();
 
@@ -1572,6 +1650,7 @@ public:
 
 	bool BumpTextureHandleEpochAndResetSlots();
 	bool IsTextureHandleAllocated(IGraphics::CTextureHandle TextureId) const override;
+	uint64_t TextureInvalidationRevision() const override { return m_TextureSlots.InvalidationRevision(); }
 	void FreeTextureIndex(CTextureHandle *pIndex);
 	// 检查范围与当前领取状态；整数编号复用后不区分旧别名。
 	bool IsQuadContainerIndexValid(int ContainerIndex) const;
@@ -1785,6 +1864,7 @@ public:
 	void QuadsTex3DDrawTL(const CQuadItem *pArray, int Num) override;
 
 	void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) override;
+	void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override;
 	void QuadsText(float x, float y, float Size, const char *pText) override;
 
 	void DrawRectExt(float x, float y, float w, float h, float r, int Corners) override;
@@ -1980,6 +2060,7 @@ public:
 	bool GetCurrentVideoMode(CVideoMode &CurMode, int Index) override;
 
 	// synchronization
+	void SubmitWorldCommands() override;
 	void InsertSignal(CSemaphore *pSemaphore) override;
 	bool IsIdle() const override;
 	void WaitForIdle() override;

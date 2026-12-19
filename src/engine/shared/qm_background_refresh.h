@@ -3,6 +3,9 @@
 #define ENGINE_SHARED_QM_BACKGROUND_REFRESH_H
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <ratio>
 
 // 后台（窗口失焦）主循环节拍。跟随显示器与自定义值分开存：
 // 自定义模式沿用 DDNet 的 cl_refresh_rate_inactive（0 = 不限）；
@@ -49,6 +52,23 @@ inline int QmResolveBackgroundRefreshRate(EQmBackgroundRefreshMode Mode, int Cus
 	if(Rate > 0 && ActiveRate > 0)
 		Rate = std::min(Rate, ActiveRate);
 	return Rate;
+}
+
+// Windows 主循环每次只等待一次。计时器到期或等待超时都返回主循环，只有调用失败才回退。
+template<typename FTryWait, typename FSleep>
+void QmWaitForWindowsIdle(std::chrono::nanoseconds Delay, FTryWait TryWait, FSleep SleepFor)
+{
+	if(Delay <= std::chrono::nanoseconds::zero())
+		return;
+
+	// 最低非零刷新率为 1 Hz。先限制异常的远期截止时间，再转换到 Windows 的相对时间单位。
+	using TTimerTick = std::chrono::duration<int64_t, std::ratio<1, 10000000>>;
+	constexpr std::chrono::nanoseconds MaxDelay = std::chrono::seconds(1);
+	Delay = std::min(Delay, MaxDelay);
+	const int64_t DueTime = -std::chrono::ceil<TTimerTick>(Delay).count();
+	const auto TimeoutMs = static_cast<uint32_t>(std::chrono::ceil<std::chrono::milliseconds>(Delay).count());
+	if(!TryWait(DueTime, TimeoutMs))
+		SleepFor(TimeoutMs);
 }
 
 #endif // ENGINE_SHARED_QM_BACKGROUND_REFRESH_H

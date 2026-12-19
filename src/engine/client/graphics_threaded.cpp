@@ -10,6 +10,7 @@
 #include <engine/client/backend/vulkan/backend_vulkan.h>
 #include <engine/client/graphics_buffer_pair.h>
 #include <engine/client/plausible_sizes.h>
+#include <engine/client/qm_tracy.h>
 #include <engine/client/quad_container_render.h>
 #include <engine/client/rounded_rect_geometry.h>
 #include <engine/client/screenshot_path.h>
@@ -88,16 +89,6 @@ static os_log_t MacosGraphicsSignpostLog()
 static ColorRGBA CommandColorToColorRGBA(const CCommandBuffer::SColor &Color)
 {
 	return ColorRGBA(Color.r / 255.0f, Color.g / 255.0f, Color.b / 255.0f, Color.a / 255.0f);
-}
-
-static CCommandBuffer::SColor ColorRGBAToCommandColor(ColorRGBA Color)
-{
-	CCommandBuffer::SColor Result;
-	Result.r = (unsigned char)(std::clamp(Color.r, 0.0f, 1.0f) * 255.0f + 0.5f);
-	Result.g = (unsigned char)(std::clamp(Color.g, 0.0f, 1.0f) * 255.0f + 0.5f);
-	Result.b = (unsigned char)(std::clamp(Color.b, 0.0f, 1.0f) * 255.0f + 0.5f);
-	Result.a = (unsigned char)(std::clamp(Color.a, 0.0f, 1.0f) * 255.0f + 0.5f);
-	return Result;
 }
 
 static ColorRGBA ColorWithAlpha(ColorRGBA Color, float Alpha)
@@ -512,10 +503,10 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadSpriteTexture(const CImageInfo
 			// 越界的 sprite 按「未提供」处理，不再让整包被拒而静默回退官方默认图。
 			if(FallbackImageInfo.has_value() && g_Config.m_QmBlankAssetFallback != 0)
 			{
-				log_warn("graphics/texture", "Sprite '%s' exceeds the %dx%d atlas, falling back to the default asset.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
+				log_warn("graphics/texture", "Sprite '%s' exceeds the %" PRIzu "x%" PRIzu " atlas, falling back to the default asset.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
 				return LoadSpriteTexture(FallbackImageInfo.value(), std::nullopt, pSprite);
 			}
-			log_warn("graphics/texture", "Sprite '%s' exceeds the %dx%d atlas, keeping it invisible.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
+			log_warn("graphics/texture", "Sprite '%s' exceeds the %" PRIzu "x%" PRIzu " atlas, keeping it invisible.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
 			return m_BlankTexture;
 		}
 		log_error("graphics/texture", "Ignoring invalid sprite texture '%s'.", pSpriteName);
@@ -909,14 +900,19 @@ bool CGraphics_Threaded::BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA
 
 void CGraphics_Threaded::TracyGpuMarker(const char *pName, bool Begin)
 {
-	// 诊断区标记：先刷批保证标记落在前序绘制之后；pName 须为静态字面量。
-	if(g_Config.m_QmTracyGpuZones == 0)
+#if defined(QMCLIENT_TRACY_ENABLED)
+	// 只有采集时才需要在标记前刷批。图层等调用方也会直接走到这里。
+	if(!qm_tracy::Enabled() || g_Config.m_QmTracyGpuZones == 0)
 		return;
 	FlushVertices();
 	CCommandBuffer::SCommand_TracyGpuMarker Cmd;
 	Cmd.m_Begin = Begin;
 	Cmd.m_pName = pName;
 	AddCmd(Cmd);
+#else
+	(void)pName;
+	(void)Begin;
+#endif
 }
 
 void CGraphics_Threaded::EndRenderTarget()
@@ -973,12 +969,48 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	constexpr size_t MaxVertices = std::max(RECT_CORNER_SEGMENTS / 2 * 4 + 9 * ProjectionColumns * ProjectionRows,
 					       (FeatherRows + 2) * (ProjectionColumns + 2)) *
 				       4;
+	const uint8_t Alpha = (uint8_t)(Cmd.m_Alpha * 255.0f + 0.5f);
+	const bool Projected = Params.m_TopPinch > 0.0f || std::abs(Params.m_TiltX) > 0.0001f || std::abs(Params.m_TiltY) > 0.0001f;
+	const auto Submit = [&](const CCommandBuffer::SVertex *pVertices, size_t Count) {
+		Cmd.m_PrimCount = Count / 4;
+		if(Cmd.m_PrimCount == 0)
+			return;
+		const size_t VerticesSize = Count * sizeof(CCommandBuffer::SVertex);
+		Cmd.m_pVertices = (CCommandBuffer::SVertex *)AllocCommandBufferData(VerticesSize);
+		mem_copy(Cmd.m_pVertices, pVertices, VerticesSize);
+		AddCmd(Cmd, [&] {
+			Cmd.m_pVertices = (CCommandBuffer::SVertex *)m_pCommandBuffer->AllocData(VerticesSize);
+			if(Cmd.m_pVertices == nullptr)
+				return false;
+			mem_copy(Cmd.m_pVertices, pVertices, VerticesSize);
+			return true;
+		});
+	};
+
+	const float Rounding = std::clamp(Params.m_Rounding, 0.0f, std::min(Params.m_W, Params.m_H) * 0.5f);
+	// 面板与模糊掩码共用曲线形状，按实际生成顶点的参数匹配。
+	const int CornerCurve = (int)Params.m_CornerCurve;
+	const SRoundedCornerShape CornerShape = ResolveRoundedCornerShape(Rounding, Params.m_W, Params.m_H, Params.m_CornerSmoothing, CornerCurve, Params.m_CornerSeam);
+	const float CornerAmount = CornerShape.m_Amount;
+	const float Inset = CornerShape.m_Radius;
+	const bool CacheMask = !Projected && Params.m_TopShade == 0.0f && Params.m_EdgeFeather == 0.0f && Params.m_Corners == CORNER_ALL && Rounding > 0.0f;
+	const SMaskKey Key{{Params.m_X, Params.m_Y}, {Params.m_W, Params.m_H}, {Params.m_U0, Params.m_V0}, {Params.m_U1, Params.m_V1}, Inset, CornerAmount, CornerCurve, Alpha};
+	if(CacheMask)
+	{
+		for(const auto &Entry : m_aRenderTargetMasks)
+		{
+			if(Entry.m_pVertices && Entry.m_Key == Key)
+			{
+				Submit(Entry.m_pVertices->data(), Entry.m_pVertices->size());
+				return;
+			}
+		}
+	}
+
 	CCommandBuffer::SVertex aVertices[MaxVertices];
 	size_t NumVertices = 0;
 	const float InvW = 1.0f / Params.m_W;
 	const float InvH = 1.0f / Params.m_H;
-	const uint8_t Alpha = (uint8_t)(Cmd.m_Alpha * 255.0f + 0.5f);
-	const bool Projected = Params.m_TopPinch > 0.0f || std::abs(Params.m_TiltX) > 0.0001f || std::abs(Params.m_TiltY) > 0.0001f;
 	auto AddVertices = [&](vec2 Point0, vec2 Point1, vec2 Point2, vec2 Point3, unsigned TransparentMask = 0u) {
 		dbg_assert(NumVertices + 4 <= MaxVertices, "render target vertex capacity exceeded");
 		const vec2 aPositions[] = {Point0, Point1, Point2, Point3};
@@ -1015,13 +1047,6 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			}
 	};
 
-	const float Rounding = std::clamp(Params.m_Rounding, 0.0f, std::min(Params.m_W, Params.m_H) * 0.5f);
-	// 连续曲率：圆角沿边铺开的长度随强度变长，掩码用同一个生长上限、同一套曲线采样，
-	// 否则面板换了形状、底下的模糊掩码还是圆弧，角上会露出没被模糊的硬边。
-	const int CornerCurve = (int)Params.m_CornerCurve;
-	const SRoundedCornerShape CornerShape = ResolveRoundedCornerShape(Rounding, Params.m_W, Params.m_H, Params.m_CornerSmoothing, CornerCurve, Params.m_CornerSeam);
-	const float CornerAmount = CornerShape.m_Amount;
-	const float Inset = CornerShape.m_Radius;
 	if(Params.m_EdgeFeather > 0.0f && Params.m_Corners == CORNER_ALL && Inset > 0.0f)
 	{
 		// 横向切片共用端点，边缘和内部纹理一起变形。外圈顶点插值覆盖率。
@@ -1078,8 +1103,8 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	{
 		// 角区采样点的归一化坐标（0..1），语义和原来的方向表一致：
 		// 第 0 项落在竖直边上，最后一项落在水平边上。
-		vec2 aCorner[RECT_CORNER_SEGMENTS + 3];
-		for(int i = 0; i < RECT_CORNER_SEGMENTS + 3; i++)
+		vec2 aCorner[RECT_CORNER_SEGMENTS + 1];
+		for(int i = 0; i <= RECT_CORNER_SEGMENTS; i++)
 		{
 			float DirectionX, DirectionY;
 			RoundedCornerCurveDirection(CornerCurve, CornerAmount, i, RECT_CORNER_SEGMENTS, DirectionX, DirectionY);
@@ -1160,19 +1185,19 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			AddQuad(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H));
 	}
 
-	Cmd.m_PrimCount = NumVertices / 4;
-	if(Cmd.m_PrimCount == 0)
-		return;
-	const size_t VerticesSize = NumVertices * sizeof(CCommandBuffer::SVertex);
-	Cmd.m_pVertices = (CCommandBuffer::SVertex *)AllocCommandBufferData(VerticesSize);
-	mem_copy(Cmd.m_pVertices, aVertices, VerticesSize);
-	AddCmd(Cmd, [&] {
-		Cmd.m_pVertices = (CCommandBuffer::SVertex *)m_pCommandBuffer->AllocData(VerticesSize);
-		if(Cmd.m_pVertices == nullptr)
-			return false;
-		mem_copy(Cmd.m_pVertices, aVertices, VerticesSize);
-		return true;
-	});
+	if(CacheMask && NumVertices == SMaskEntry::NUM_VERTICES)
+	{
+		auto &Entry = m_aRenderTargetMasks[m_NextRenderTargetMask];
+		if(!Entry.m_pVertices)
+			Entry.m_pVertices.reset(new(std::nothrow) SMaskEntry::TVertices);
+		if(Entry.m_pVertices)
+		{
+			Entry.m_Key = Key;
+			mem_copy(Entry.m_pVertices->data(), aVertices, NumVertices * sizeof(CCommandBuffer::SVertex));
+			m_NextRenderTargetMask = (m_NextRenderTargetMask + 1) % m_aRenderTargetMasks.size();
+		}
+	}
+	Submit(aVertices, NumVertices);
 }
 
 bool CGraphics_Threaded::CaptureBackbufferToRenderTarget(CRenderTargetHandle Target)
@@ -1238,6 +1263,9 @@ bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, co
 		Command.m_Mode = Params.m_Mode;
 		Command.m_Pass = Pass;
 		Command.m_Upsample = Upsample;
+		// 提交前句柄可能已被回收复用，裁剪必须使用录制时的尺寸。
+		Command.m_SourceSize = m_RenderTargets.Size(PassSource.Id());
+		Command.m_DestinationSize = m_RenderTargets.Size(PassDestination.Id());
 		Command.m_aWeights = aWeights;
 		AddCmd(Command);
 		EndRenderTarget();
@@ -1920,9 +1948,28 @@ bool CGraphics_Threaded::IsImageFormatRgba(const char *pContextName, const CImag
 	return true;
 }
 
-void CGraphics_Threaded::KickCommandBuffer()
+void CGraphics_Threaded::SubmitWorldCommands()
 {
+	if(!m_pFrameEndBuffer || m_pCommandBuffer == m_pFrameEndBuffer.get() || !g_Config.m_GfxAsyncRenderOld ||
+		m_Drawing != EDrawing::NONE || m_NumVertices != 0 || m_In3DPass || m_VideoFrameActive || m_RenderTargetActive ||
+		m_OffscreenFrameTarget.IsValid() || m_pCommandBuffer->m_RenderCallCount == 0 || !m_pBackend->IsIdle())
+		return;
+#if defined(CONF_VIDEORECORDER)
+	if(IVideo::Current())
+		return;
+#endif
+
+	m_pFrameEndBuffer->Reset();
 	m_pBackend->RunBuffer(m_pCommandBuffer);
+	m_pCommandBuffer = m_pFrameEndBuffer.get();
+}
+
+void CGraphics_Threaded::KickCommandBuffer(bool FrameEnd)
+{
+	// 中途刷满、截图及同步读取仍由 RunBuffer 等候上一批。只有最后一次交换可以接续提交。
+	if(!FrameEnd || m_pCommandBuffer != m_pFrameEndBuffer.get() ||
+		!m_pBackend->TryQueueFrameEnd(m_apCommandBuffers[m_CurrentCommandBuffer], m_pCommandBuffer))
+		m_pBackend->RunBuffer(m_pCommandBuffer);
 
 	// 提交后立即切走在途缓冲，诊断字符串分配失败不能让后续命令继续改写它。
 	m_CurrentCommandBuffer ^= 1;
@@ -2096,21 +2143,6 @@ void CGraphics_Threaded::QuadsSetRotation(float Angle)
 	m_Rotation = Angle;
 }
 
-constexpr static unsigned char NormalizeColorComponent(float ColorComponent)
-{
-	return (unsigned char)(std::clamp(ColorComponent, 0.0f, 1.0f) * 255.0f + 0.5f); // +0.5f to round to nearest
-}
-
-constexpr static CCommandBuffer::SColor NormalizeColor(ColorRGBA Color)
-{
-	CCommandBuffer::SColor NormalizedColor;
-	NormalizedColor.r = NormalizeColorComponent(Color.r);
-	NormalizedColor.g = NormalizeColorComponent(Color.g);
-	NormalizedColor.b = NormalizeColorComponent(Color.b);
-	NormalizedColor.a = NormalizeColorComponent(Color.a);
-	return NormalizedColor;
-}
-
 void CGraphics_Threaded::SetColorVertex(const CColorVertex *pArray, size_t Num)
 {
 	dbg_assert(m_Drawing != EDrawing::NONE, "called Graphics()->SetColorVertex without begin");
@@ -2142,20 +2174,17 @@ void CGraphics_Threaded::SetColor2(ColorRGBA First, ColorRGBA Second)
 
 void CGraphics_Threaded::SetColor4Raw(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight)
 {
-	m_aColor[0] = ColorRGBAToCommandColor(TopLeft);
-	m_aColor[1] = ColorRGBAToCommandColor(TopRight);
-	m_aColor[2] = ColorRGBAToCommandColor(BottomRight);
-	m_aColor[3] = ColorRGBAToCommandColor(BottomLeft);
+	m_aColor[0] = NormalizeColor(TopLeft);
+	m_aColor[1] = NormalizeColor(TopRight);
+	m_aColor[2] = NormalizeColor(BottomRight);
+	m_aColor[3] = NormalizeColor(BottomLeft);
 }
 
 void CGraphics_Threaded::SetColor4(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight)
 {
 	dbg_assert(m_Drawing == EDrawing::QUADS || m_Drawing == EDrawing::TRIANGLES, "Called Graphics()->SetColor4 while not drawing quads or triangles");
 
-	m_aColor[0] = NormalizeColor(TopLeft);
-	m_aColor[1] = NormalizeColor(TopRight);
-	m_aColor[2] = NormalizeColor(BottomRight);
-	m_aColor[3] = NormalizeColor(BottomLeft);
+	SetColor4Raw(TopLeft, TopRight, BottomLeft, BottomRight);
 }
 
 void CGraphics_Threaded::ChangeColorOfQuadVertices(size_t QuadOffset, unsigned char r, unsigned char g, unsigned char b, unsigned char a)
@@ -2298,6 +2327,37 @@ void CGraphics_Threaded::QuadsDrawFreeform(const CFreeformItem *pArray, int Num)
 	WriteGraphicsVertexBatches(static_cast<size_t>(Num), VerticesPerItem, m_NumVertices, Write, [&] { FlushVertices(); });
 }
 
+void CGraphics_Threaded::QuadsDrawVertices(std::span<const TQuadVertices> Quads)
+{
+	dbg_assert(m_Drawing == EDrawing::QUADS, "called Graphics()->QuadsDrawVertices without QuadsBegin");
+	const bool Triangles = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad;
+	const int VerticesPerQuad = Triangles ? 6 : 4;
+	const auto Write = [&](size_t Offset, int Batch) {
+		auto *pDst = m_aVertices + m_NumVertices;
+		const auto *pSrc = Quads.data() + Offset;
+		if(Triangles)
+		{
+			for(int i = 0; i < Batch; ++i, pDst += 6)
+			{
+				const auto &Quad = pSrc[i];
+				pDst[0] = Quad[0];
+				pDst[1] = Quad[1];
+				pDst[2] = Quad[2];
+				pDst[3] = Quad[0];
+				pDst[4] = Quad[2];
+				pDst[5] = Quad[3];
+			}
+		}
+		else
+		{
+			static_assert(sizeof(TQuadVertices) == 4 * sizeof(GL_SVertex));
+			mem_copy(pDst, pSrc, Batch * sizeof(TQuadVertices));
+		}
+		AddVertices(Batch * VerticesPerQuad);
+	};
+	WriteGraphicsVertexBatches(Quads.size(), VerticesPerQuad, m_NumVertices, Write, [&] { FlushVertices(); });
+}
+
 void CGraphics_Threaded::QuadsText(float x, float y, float Size, const char *pText)
 {
 	float StartX = x;
@@ -2435,6 +2495,13 @@ void CGraphics_Threaded::DrawRectExtAntialias(float x, float y, float w, float h
 
 void CGraphics_Threaded::DrawRectExt(float x, float y, float w, float h, float r, int Corners)
 {
+	// 半径为零时，中心四边形已经覆盖整个矩形，四条边和四个角都没有面积。
+	if(r == 0.0f)
+	{
+		const CQuadItem Quad(x, y, w, h);
+		QuadsDrawTL(&Quad, 1);
+		return;
+	}
 	if(Corners != 0 && r > 0.0f)
 	{
 		const SRoundedRectGeometry Geometry = ResolveRoundedRectGeometry(x, y, w, h, r, RoundedRectAntialiasSize() / RECT_ANTIALIAS_PIXEL_SIZE);
@@ -3244,7 +3311,7 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 	aVertices[1].m_Tex = vec2(UvRect.z, UvRect.y);
 	aVertices[2].m_Tex = vec2(UvRect.z, UvRect.w);
 	aVertices[3].m_Tex = vec2(UvRect.x, UvRect.w);
-	const CCommandBuffer::SColor Color = ColorRGBAToCommandColor(Params.m_Color);
+	const CCommandBuffer::SColor Color = NormalizeColor(Params.m_Color);
 	for(auto &Vertex : aVertices)
 		Vertex.m_Color = Color;
 
@@ -3670,7 +3737,7 @@ void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadOffset,
 		CCommandBuffer::SCommand_RenderQuadContainer Cmd;
 		Cmd.m_State = m_State;
 		Cmd.m_DrawNum = (unsigned int)QuadDrawNum * 6;
-		Cmd.m_pOffset = reinterpret_cast<void *>(static_cast<size_t>(QuadOffset) * 6 * sizeof(unsigned int));
+		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
 		AddCmd(Cmd);
@@ -3723,7 +3790,7 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 		MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 
 		Cmd.m_DrawNum = static_cast<unsigned int>(QuadDrawNum) * 6;
-		Cmd.m_pOffset = reinterpret_cast<void *>(static_cast<size_t>(QuadOffset) * 6 * sizeof(unsigned int));
+		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
 		Cmd.m_VertexColor.r = (float)m_aColor[0].r / 255.f;
@@ -3810,7 +3877,7 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 
 		Cmd.m_DrawNum = 1 * 6;
 		Cmd.m_DrawCount = DrawCount;
-		Cmd.m_pOffset = reinterpret_cast<void *>(static_cast<size_t>(QuadOffset) * 6 * sizeof(unsigned int));
+		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
 		Cmd.m_VertexColor.r = (float)m_aColor[0].r / 255.f;
@@ -4347,7 +4414,7 @@ int CGraphics_Threaded::InitWindow()
 #endif
 	const bool VulkanRequested = VulkanForcedByEnvironment || VulkanConfigured;
 	const SOpenGLVersion ForcedVulkanConfigVersion{g_Config.m_GfxGLMajor, g_Config.m_GfxGLMinor, g_Config.m_GfxGLPatch};
-	const auto SetAutomaticVulkanVersion = [VulkanRequested]() {
+	const auto SetAutomaticVulkanVersion = [=]() {
 		if(VulkanRequested)
 		{
 			g_Config.m_GfxGLMajor = 0;
@@ -4355,7 +4422,7 @@ int CGraphics_Threaded::InitWindow()
 			g_Config.m_GfxGLPatch = 0;
 		}
 	};
-	const auto RestoreAutomaticVulkanConfig = [VulkanConfigured]() {
+	const auto RestoreAutomaticVulkanConfig = [=]() {
 		if(VulkanConfigured && str_comp_nocase(g_Config.m_GfxBackend, "Vulkan") == 0)
 		{
 			g_Config.m_GfxGLMajor = 0;
@@ -4363,7 +4430,7 @@ int CGraphics_Threaded::InitWindow()
 			g_Config.m_GfxGLPatch = 0;
 		}
 	};
-	const auto RestoreForcedVulkanConfig = [VulkanForcedByEnvironment, ForcedVulkanConfigVersion]() {
+	const auto RestoreForcedVulkanConfig = [=]() {
 		if(VulkanForcedByEnvironment)
 		{
 			g_Config.m_GfxGLMajor = ForcedVulkanConfigVersion.m_Major;
@@ -4381,7 +4448,7 @@ int CGraphics_Threaded::InitWindow()
 			g_Config.m_GfxGLPatch = 0;
 		}
 	};
-	const auto FinishSuccessfulInit = [VulkanConfigured, &RestoreAutomaticOpenGLConfig, &RestoreAutomaticOpenGLConfigFn, &RestoreAutomaticVulkanConfig, &RestoreForcedVulkanConfig]() {
+	const auto FinishSuccessfulInit = [&]() {
 		if(VulkanConfigured && (str_comp_nocase(g_Config.m_GfxBackend, "OpenGL") == 0 || str_comp_nocase(g_Config.m_GfxBackend, "GLES") == 0))
 			RestoreAutomaticOpenGLConfig = true;
 		RestoreAutomaticOpenGLConfigFn();
@@ -4637,6 +4704,18 @@ int CGraphics_Threaded::Init()
 		Shutdown();
 		return -1;
 	}
+	if(m_pBackend->SupportsSplitFrame())
+	{
+		try
+		{
+			m_pFrameEndBuffer = std::make_unique<CCommandBuffer>(CMD_BUFFER_CMD_BUFFER_SIZE, CMD_BUFFER_DATA_BUFFER_SIZE);
+		}
+		catch(const std::bad_alloc &)
+		{
+			// 分段只影响提交效率，内存不足时保留原有两块缓冲。
+			log_warn("graphics", "Could not allocate optional frame command buffer.");
+		}
+	}
 	m_CurrentCommandBuffer = 0;
 	m_pCommandBuffer = m_apCommandBuffers[m_CurrentCommandBuffer];
 
@@ -4686,6 +4765,7 @@ void CGraphics_Threaded::Shutdown()
 	// shutdown the backend
 	m_pBackend->Shutdown();
 	// 后端已结束所有借用；命令里的未接管信号必须先于请求存储完成清理。
+	m_pFrameEndBuffer.reset();
 	for(auto *pCommandBuffer : m_apCommandBuffers)
 		if(pCommandBuffer != nullptr)
 			pCommandBuffer->CompleteReadbacks();
@@ -5185,9 +5265,9 @@ bool CGraphics_Threaded::QueueScreenshotSave(CImageInfo &&Image, const char *pSc
 			if(!m_pScreenshotCompletions)
 				m_pScreenshotCompletions = std::make_shared<screenshot_save::CCompletionQueue>();
 			std::weak_ptr<screenshot_save::CCompletionQueue> Queue = m_pScreenshotCompletions;
-			Completion = [Queue, Callback = std::move(Callback)](CImageInfo &&Result, const char *pPath) mutable {
+			Completion = [Queue, OnSaved = std::move(Callback)](CImageInfo &&Result, const char *pPath) mutable {
 				if(auto pQueue = Queue.lock())
-					pQueue->Enqueue(std::move(Result), pPath, std::move(Callback));
+					pQueue->Enqueue(std::move(Result), pPath, std::move(OnSaved));
 			};
 		}
 		SWarning Warning;
@@ -5239,7 +5319,7 @@ void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
 
 void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 {
-	m_pCommandBuffer->DiscardUnusedBackdrop();
+	m_pCommandBuffer->DiscardUnusedBackdrop(m_pBackend->GetBackendType() == BACKEND_TYPE_VULKAN);
 	if(m_In3DPass)
 		End3D();
 	// 回放菜单可以在渲染中停录。交换窗口前结束被放弃的离屏帧。
@@ -5278,7 +5358,7 @@ void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 		AddCmd(Cmd);
 	}
 
-	KickCommandBuffer();
+	KickCommandBuffer(!Swapped);
 #if defined(CONF_PLATFORM_MACOS)
 	if(MacosDiagnostics)
 		SubmitMs = std::chrono::duration<double, std::milli>(time_get_nanoseconds() - SubmitStart).count();

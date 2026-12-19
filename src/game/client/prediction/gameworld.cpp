@@ -890,8 +890,8 @@ bool CGameWorld::TryCopyWorld(CGameWorld *pFrom, bool LinkCopy) noexcept
 			QmCopyLinks::Attach(*pFrom, *this);
 		}
 		if(LinkCopy)
-			for(int Type = 0; Type < NUM_ENTTYPES; Type++)
-				for(CEntity *pEnt = m_apFirstEntityTypes[Type]; pEnt; pEnt = pEnt->m_pNextTypeEntity)
+			for(CEntity *pFirst : m_apFirstEntityTypes)
+				for(CEntity *pEnt = pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 					if(pEnt->m_pParent)
 						QmCopyLinks::Attach(*pEnt->m_pParent, *pEnt);
 		m_IsValidCopy = LinkCopy;

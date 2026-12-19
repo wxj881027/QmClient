@@ -80,13 +80,13 @@ namespace qm_settings_content
 	}
 
 	// 预览、网格与二维编辑器发布专用布局的真实块高度，保留其内部坐标与原尺寸。
-	// MeasureBlock 必须只计算几何，不能通过执行控件回调探测高度。
-	inline void UseDeclaredBlockContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText, FSettingsCardMeasure MeasureBlock)
+	// Measure 必须只计算几何，不能通过执行控件回调探测高度。
+	inline void UseDeclaredBlockContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText, FSettingsCardMeasure Measure)
 	{
 		const auto Render = Out.m_Render;
 		const auto Input = Out.m_PreLayoutInput;
 		const std::string Id = Out.m_Spec.m_pStableId;
-		Out.m_RenderMeasured = [Render, Input, MeasureBlock = std::move(MeasureBlock), Id](CUIRect &Content) {
+		Out.m_RenderMeasured = [Render, Input, MeasureBlock = std::move(Measure), Id](CUIRect &Content) {
 			CSettingsContentLayoutFlow Flow(Content);
 			CUIRect Block;
 			if(!Flow.Control(Id.c_str(), MeasureBlock(Content.w), Block))

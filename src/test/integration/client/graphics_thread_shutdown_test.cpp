@@ -1,9 +1,13 @@
+#include <base/sphore.h>
+
 #include <gtest/gtest.h>
 #include <test/support/async_io_wait.h>
 #include <test/support/thread_creation_probe.h>
 #include <test/support/threaded_graphics_backend.h>
 
+#include <chrono>
 #include <cstdlib>
+#include <future>
 #include <memory>
 #include <new>
 #include <string>
@@ -48,6 +52,35 @@ namespace
 		}
 	};
 
+	class CFrameProcessor final : public CWarningProcessor
+	{
+	public:
+		std::promise<void> m_WorldStarted, m_ReleaseWorld, m_EndStarted, m_ReleaseEnd;
+		CCommandBuffer *m_pWorld = nullptr;
+		CCommandBuffer *m_pEnd = nullptr;
+		bool m_FailWorld = false;
+		bool m_TimedOut = false;
+
+		void RunBuffer(CCommandBuffer *pBuffer) override
+		{
+			++m_RunCount;
+			if(m_RunCount == 1)
+			{
+				m_pWorld = pBuffer;
+				m_WorldStarted.set_value();
+				m_TimedOut = m_ReleaseWorld.get_future().wait_for(std::chrono::seconds(2)) != std::future_status::ready;
+				if(m_FailWorld)
+					m_Error.m_ErrorType = GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED;
+			}
+			else if(m_RunCount == 2)
+			{
+				m_pEnd = pBuffer;
+				m_EndStarted.set_value();
+				m_TimedOut |= m_ReleaseEnd.get_future().wait_for(std::chrono::seconds(2)) != std::future_status::ready;
+			}
+		}
+	};
+
 	// 关闭异常立即结束隔离测试进程，避免再次调用半关闭状态的析构路径。
 	void StopBackend(CTestGraphicsBackend &Backend)
 	{
@@ -63,9 +96,9 @@ namespace
 
 	// 关闭回归可能留下等待线程；只在隔离测试进程内执行，并限制等待时间。
 	template<typename F>
-	void RunShutdownScenario(F &&Scenario)
+	void RunShutdownScenario(F &&Shutdown)
 	{
-		const bool Completed = WaitForAsyncIo([Scenario = std::forward<F>(Scenario)]() mutable {
+		const bool Completed = WaitForAsyncIo([Scenario = std::forward<F>(Shutdown)]() mutable {
 			try
 			{
 				Scenario();
@@ -200,6 +233,89 @@ TEST_F(GraphicsThreadShutdownDeathTest, RestartAfterWarningFailureExecutesComman
 		std::vector<std::string> vWarnings;
 		ASSERT_TRUE(Backend.GetWarning(vWarnings));
 		EXPECT_EQ(vWarnings, (std::vector<std::string>{"new backend warning"}));
+	}),
+		::testing::ExitedWithCode(0), "");
+}
+
+TEST_F(GraphicsThreadShutdownDeathTest, FrameEndFollowsOnlyItsOwnWorldAndKeepsTheBackendBusy)
+{
+	ASSERT_EXIT(RunShutdownScenario([] {
+		CCommandBuffer World(128, 128), End(128, 128), Other(128, 128);
+		CFrameProcessor Processor;
+		CTestGraphicsBackend Backend(Processor);
+		EXPECT_FALSE(Backend.TryQueueFrameEnd(&World, &End));
+		Backend.RunBuffer(&World);
+		ASSERT_EQ(Processor.m_WorldStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		EXPECT_FALSE(Backend.TryQueueFrameEnd(&Other, &End));
+		EXPECT_FALSE(Backend.TryQueueFrameEnd(&World, &World));
+		EXPECT_TRUE(Backend.TryQueueFrameEnd(&World, &End));
+		EXPECT_FALSE(Backend.TryQueueFrameEnd(&World, &Other));
+		EXPECT_FALSE(Backend.IsIdle());
+		Processor.m_ReleaseWorld.set_value();
+		ASSERT_EQ(Processor.m_EndStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		EXPECT_FALSE(Backend.IsIdle());
+		EXPECT_FALSE(Backend.TryQueueFrameEnd(&World, &Other));
+		Processor.m_ReleaseEnd.set_value();
+		Backend.WaitForIdle();
+		EXPECT_TRUE(Backend.IsIdle());
+		StopBackend(Backend);
+		EXPECT_FALSE(Processor.m_TimedOut);
+		EXPECT_EQ(Processor.m_RunCount, 2);
+		EXPECT_EQ(Processor.m_pWorld, &World);
+		EXPECT_EQ(Processor.m_pEnd, &End);
+	}),
+		::testing::ExitedWithCode(0), "");
+}
+
+TEST_F(GraphicsThreadShutdownDeathTest, ShutdownDrainsAcceptedFrameEndBeforeRestart)
+{
+	ASSERT_EXIT(RunShutdownScenario([] {
+		CCommandBuffer World(128, 128), End(128, 128), Next(128, 128);
+		CFrameProcessor First;
+		CWarningProcessor Second;
+		CTestGraphicsBackend Backend(First);
+		Backend.RunBuffer(&World);
+		ASSERT_EQ(First.m_WorldStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		ASSERT_TRUE(Backend.TryQueueFrameEnd(&World, &End));
+		First.m_ReleaseEnd.set_value();
+		First.m_ReleaseWorld.set_value();
+		StopBackend(Backend);
+		EXPECT_FALSE(First.m_TimedOut);
+		EXPECT_EQ(First.m_RunCount, 2);
+		EXPECT_EQ(First.m_pEnd, &End);
+		EXPECT_FALSE(Backend.TryQueueFrameEnd(&World, &End));
+		ASSERT_TRUE(Backend.Start(Second));
+		Backend.RunBuffer(&Next);
+		StopBackend(Backend);
+		EXPECT_EQ(Second.m_RunCount, 1);
+	}),
+		::testing::ExitedWithCode(0), "");
+}
+
+TEST_F(GraphicsThreadShutdownDeathTest, WorldFailureCompletesUnexecutedFrameEndReadbacksExactlyOnce)
+{
+	ASSERT_EXIT(RunShutdownScenario([] {
+		CSemaphore Completion;
+		CCommandBuffer World(128, 128), End(256, 128);
+		CCommandBuffer::SCommand_RenderTarget_Readback Readback;
+		Readback.m_pCompletion = &Completion;
+		ASSERT_TRUE(End.AddCommandUnsafe(Readback));
+		CFrameProcessor Processor;
+		Processor.m_FailWorld = true;
+		CTestGraphicsBackend Backend(Processor);
+		Backend.RunBuffer(&World);
+		ASSERT_EQ(Processor.m_WorldStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		ASSERT_TRUE(Backend.TryQueueFrameEnd(&World, &End));
+		EXPECT_FALSE(Completion.TryWait());
+		Processor.m_ReleaseWorld.set_value();
+		Backend.WaitForIdle();
+		EXPECT_TRUE(Backend.HasFatalError());
+		EXPECT_TRUE(Completion.TryWait());
+		End.Reset();
+		EXPECT_FALSE(Completion.TryWait());
+		StopBackend(Backend);
+		EXPECT_FALSE(Processor.m_TimedOut);
+		EXPECT_EQ(Processor.m_RunCount, 1);
 	}),
 		::testing::ExitedWithCode(0), "");
 }

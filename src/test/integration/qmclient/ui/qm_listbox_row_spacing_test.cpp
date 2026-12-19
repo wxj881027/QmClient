@@ -397,7 +397,6 @@ namespace
 		constexpr float ViewY = 20.0f;
 		constexpr float RowHeight = 44.0f;
 		constexpr int ItemsPerRow = 3;
-		const float Spacing = ui_token::list::ROW_SPACING;
 		const float Padding = ui_token::list::ContainerPadding(RowHeight);
 		std::array<int, 6> aIds{};
 		CListBox List;

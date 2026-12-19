@@ -31,7 +31,7 @@ namespace
 		std::vector<SDraw> m_vDraws;
 		std::vector<ColorRGBA> m_vCapsules;
 		ColorRGBA m_Color;
-		std::vector<CFreeformItem> m_vImmediate;
+		std::vector<TQuadVertices> m_vImmediate;
 		using CIconBenchmarkGraphics::LoadPng;
 		bool LoadPng(CImageInfo &Image, const char *pPath, int StorageType) override
 		{
@@ -78,8 +78,10 @@ namespace
 		}
 		void DrawRect(float X, float Y, float W, float H, ColorRGBA Color, int Corners, float Radius) override { m_vCapsules.push_back(Color); }
 		void DrawCircle(float X, float Y, float Radius, int Segments) override { EXPECT_GT(Radius, 0.0f); }
-		void SetColorVertex(const CColorVertex *, size_t) override {}
-		void QuadsDrawFreeform(const CFreeformItem *pItems, int Count) override { m_vImmediate.insert(m_vImmediate.end(), pItems, pItems + Count); }
+		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
+		{
+			m_vImmediate.insert(m_vImmediate.end(), Quads.begin(), Quads.end());
+		}
 	};
 }
 

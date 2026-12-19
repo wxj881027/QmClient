@@ -47,6 +47,13 @@ namespace
 	class CTestSkinRequest : public IHttpRequest
 	{
 	public:
+		std::thread::id m_CommitThread;
+		int RenameResponseFile(bool AllowDestinationRemoval) override
+		{
+			m_CommitThread = std::this_thread::get_id();
+			return IHttpRequest::RenameResponseFile(AllowDestinationRemoval);
+		}
+
 		CTestSkinRequest(const char *pUrl, IStorage *pStorage, bool Unconditional) :
 			IHttpRequest(pUrl)
 		{
@@ -104,6 +111,7 @@ namespace
 		bool m_DecodeThrows = false;
 		int m_RequestCalls = 0, m_RequestThrowAt = 0;
 		int m_SubmitCalls = 0, m_SubmitThrowAt = 0;
+		bool m_HoldSubmission = false;
 		std::shared_ptr<IJob> m_pLastSubmitted;
 		bool m_PoolStopped = false;
 		void SetUp() override
@@ -149,6 +157,8 @@ namespace
 					m_pLastSubmitted = pJob;
 					if(++m_SubmitCalls == m_SubmitThrowAt)
 						throw std::bad_alloc();
+					if(m_HoldSubmission)
+						return;
 					m_vJobs.push_back(pJob);
 					m_Pool.Add(std::move(pJob)); }, std::move(CacheUrl));
 		}
@@ -173,6 +183,14 @@ namespace
 			WaitJobs();
 			ASSERT_EQ(Session.Poll(), EResult::WAITING);
 			ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
+		}
+		void CommitDecodedImage(CQmSkinDownloadSession &Session)
+		{
+			ASSERT_EQ(Session.Poll(), EResult::WAITING);
+			EXPECT_FALSE(Session.DownloadedSource().has_value());
+			EXPECT_TRUE(Session.DownloadedUrl().empty());
+			EXPECT_EQ(Session.TakeReadyJob(), nullptr);
+			WaitJobs();
 		}
 	};
 }
@@ -215,6 +233,7 @@ TEST_F(QmSkinDownloadSession, OfficialNotFoundFallsBackToEnabledCommunity)
 	m_Http.m_vRequests[1]->Finish(200);
 	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
 	WaitJobs();
+	CommitDecodedImage(*pSession);
 	EXPECT_EQ(pSession->Poll(), EResult::READY);
 	ASSERT_TRUE(pSession->DownloadedSource().has_value());
 	EXPECT_EQ(pSession->DownloadedSource().value(), ESkinSource::COMMUNITY);
@@ -238,6 +257,7 @@ TEST_F(QmSkinDownloadSession, FallsBackToDdStatsAfterApprovedSources)
 	m_Http.m_vRequests[2]->Finish(200);
 	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
 	WaitJobs();
+	CommitDecodedImage(*pSession);
 	ASSERT_EQ(pSession->Poll(), EResult::READY);
 	ASSERT_TRUE(pSession->DownloadedSource().has_value());
 	EXPECT_EQ(pSession->DownloadedSource().value(), ESkinSource::DDSTATS);
@@ -403,7 +423,10 @@ TEST_F(QmSkinDownloadSession, ValidUpdateIsDeliveredAfterValidation)
 	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
 	EXPECT_EQ(ReadCache(), "old-valid-image");
 	WaitJobs();
+	CommitDecodedImage(*pSession);
 	EXPECT_EQ(pSession->Poll(), EResult::READY);
+	EXPECT_NE(m_Http.m_vRequests[0]->m_CommitThread, std::thread::id{});
+	EXPECT_NE(m_Http.m_vRequests[0]->m_CommitThread, std::this_thread::get_id());
 	EXPECT_EQ(ReadCache(), "new-valid-image");
 	EXPECT_NE(pSession->TakeReadyJob(), nullptr);
 	EXPECT_EQ(pSession->Poll(), EResult::DONE);
@@ -420,6 +443,7 @@ TEST_F(QmSkinDownloadSession, FailedCacheCommitDoesNotPublishCandidateOrSource)
 	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
 	WaitJobs();
 	ASSERT_EQ(fs_remove(m_Http.m_vRequests[0]->TemporaryPath()), 0);
+	CommitDecodedImage(*pSession);
 	EXPECT_EQ(pSession->Poll(), EResult::DONE);
 	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
 	EXPECT_FALSE(pSession->DownloadedSource().has_value());
@@ -434,11 +458,83 @@ TEST_F(QmSkinDownloadSession, RepeatedPollDoesNotResubmitDecode)
 	m_Http.m_vRequests[0]->Finish(200);
 	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
 	WaitJobs();
+	CommitDecodedImage(*pSession);
 	EXPECT_EQ(pSession->Poll(), EResult::READY);
 	EXPECT_EQ(pSession->Poll(), EResult::READY);
-	EXPECT_EQ(m_vJobs.size(), 2u);
+	EXPECT_EQ(m_vJobs.size(), 3u);
 	pSession->TakeReadyJob();
 	EXPECT_EQ(pSession->Poll(), EResult::DONE);
+}
+
+TEST_F(QmSkinDownloadSession, CancelQueuedCommitPreventsOldSessionReplacingNewImage)
+{
+	WriteCache("previous-image");
+	auto pOld = Create(false);
+	BeginWithoutCache(*pOld);
+	m_Http.m_vRequests[0]->Finish(200, "obsolete-image");
+	ASSERT_EQ(pOld->Poll(), EResult::WAITING);
+	WaitJobs();
+	m_HoldSubmission = true;
+	ASSERT_EQ(pOld->Poll(), EResult::WAITING);
+	auto pQueued = m_pLastSubmitted;
+	ASSERT_NE(pQueued, nullptr);
+	EXPECT_EQ(pOld->Poll(), EResult::WAITING);
+	EXPECT_EQ(m_SubmitCalls, 3);
+	EXPECT_EQ(ReadCache(), "previous-image");
+	pOld->Cancel();
+	pOld->Cancel();
+	EXPECT_EQ(pOld->Poll(), EResult::DONE);
+	EXPECT_FALSE(fs_is_file(m_Http.m_vRequests[0]->TemporaryPath()));
+	EXPECT_EQ(ReadCache(), "previous-image");
+	m_HoldSubmission = false;
+	auto pNew = Create(false);
+	WaitJobs();
+	ASSERT_EQ(pNew->Poll(), EResult::WAITING);
+	ASSERT_EQ(m_Http.m_vRequests.size(), 2u);
+	m_Http.m_vRequests[1]->Finish(200, "newer-image");
+	ASSERT_EQ(pNew->Poll(), EResult::WAITING);
+	WaitJobs();
+	CommitDecodedImage(*pNew);
+	ASSERT_EQ(pNew->Poll(), EResult::READY);
+	m_Pool.Add(pQueued);
+	StopPool();
+	EXPECT_EQ(ReadCache(), "newer-image");
+	EXPECT_EQ(pOld->TakeReadyJob(), nullptr);
+}
+
+TEST_F(QmSkinDownloadSession, RejectedCommitKeepsPublishedCache)
+{
+	WriteCache("old-valid-image");
+	auto pSession = Create(true);
+	WaitJobs();
+	ASSERT_EQ(pSession->Poll(), EResult::READY);
+	ASSERT_NE(pSession->TakeReadyJob(), nullptr);
+	m_Http.m_vRequests[0]->Finish(200);
+	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
+	WaitJobs();
+	StopPool();
+	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
+	EXPECT_EQ(pSession->Poll(), EResult::DONE);
+	EXPECT_FALSE(pSession->DownloadedSource().has_value());
+	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
+	EXPECT_FALSE(fs_is_file(m_Http.m_vRequests[0]->TemporaryPath()));
+	EXPECT_EQ(ReadCache(), "old-valid-image");
+}
+
+TEST_F(QmSkinDownloadSession, CommitSubmissionAllocationFailureCleansUpCandidate)
+{
+	auto pSession = Create(false);
+	BeginWithoutCache(*pSession);
+	m_Http.m_vRequests[0]->Finish(200);
+	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
+	WaitJobs();
+	m_SubmitThrowAt = 3;
+	EXPECT_EQ(pSession->Poll(), EResult::ERROR);
+	EXPECT_EQ(pSession->Poll(), EResult::ERROR);
+	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
+	EXPECT_FALSE(pSession->DownloadedSource().has_value());
+	EXPECT_FALSE(fs_is_file(m_Http.m_vRequests[0]->TemporaryPath()));
+	EXPECT_TRUE(ReadCache().empty());
 }
 
 TEST_F(QmSkinDownloadSession, CancelDuringDecodePreventsLateCacheReplacement)
@@ -517,6 +613,7 @@ TEST_F(QmSkinDownloadSession, NewSessionAfterCancellationCanDeliverReplacement)
 	m_Http.m_vRequests[1]->Finish(200, "current-image");
 	ASSERT_EQ(pNew->Poll(), EResult::WAITING);
 	WaitJobs();
+	CommitDecodedImage(*pNew);
 	EXPECT_EQ(pNew->Poll(), EResult::READY);
 	EXPECT_EQ(ReadCache(), "current-image");
 	EXPECT_EQ(pOld->Poll(), EResult::DONE);
@@ -648,6 +745,7 @@ TEST_F(QmSkinDownloadSession, NewSessionCanRecoverAfterAllocationFailureAndOldCa
 	m_Http.m_vRequests[0]->Finish(200, "recovered-image");
 	ASSERT_EQ(pNew->Poll(), EResult::WAITING);
 	WaitJobs();
+	CommitDecodedImage(*pNew);
 	EXPECT_EQ(pNew->Poll(), EResult::READY);
 	EXPECT_EQ(ReadCache(), "recovered-image");
 	pNew->TakeReadyJob();

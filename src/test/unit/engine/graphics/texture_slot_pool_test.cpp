@@ -46,6 +46,8 @@ TEST(TextureSlotPool, GrowthKeepsExistingHandlesAllocated)
 {
 	CTextureSlotPool<> Pool;
 	ASSERT_TRUE(Pool.Reset(1));
+	const uint64_t Revision = Pool.InvalidationRevision();
+	ASSERT_NE(Revision, 0u);
 	std::array<int, 8> aIds;
 	std::array<uint32_t, 8> aGenerations;
 	for(size_t Index = 0; Index < aIds.size(); ++Index)
@@ -58,6 +60,7 @@ TEST(TextureSlotPool, GrowthKeepsExistingHandlesAllocated)
 	}
 	for(size_t Index = 0; Index < aIds.size(); ++Index)
 		EXPECT_TRUE(Pool.IsAllocated(aIds[Index], aGenerations[Index]));
+	EXPECT_EQ(Pool.InvalidationRevision(), Revision);
 }
 
 TEST(TextureSlotPool, FailedGrowthPreservesLiveHandlesAndCanRetry)
@@ -85,7 +88,10 @@ TEST(TextureSlotPool, StaleReleaseCannotFreeAReusedSlot)
 	const int First = Pool.Allocate();
 	ASSERT_GE(First, 0);
 	const uint32_t OldGeneration = Pool.Generation(First);
+	const uint64_t BeforeRelease = Pool.InvalidationRevision();
 	Pool.Release(First, OldGeneration);
+	const uint64_t AfterRelease = Pool.InvalidationRevision();
+	ASSERT_NE(AfterRelease, BeforeRelease);
 	const int Reused = Pool.Allocate();
 	ASSERT_EQ(Reused, First);
 	const uint32_t NewGeneration = Pool.Generation(Reused);
@@ -93,6 +99,7 @@ TEST(TextureSlotPool, StaleReleaseCannotFreeAReusedSlot)
 	Pool.Release(First, OldGeneration);
 	Pool.Release(-1, 0);
 	Pool.Release(std::numeric_limits<int>::max(), 0);
+	EXPECT_EQ(Pool.InvalidationRevision(), AfterRelease);
 	EXPECT_TRUE(Pool.IsAllocated(Reused, NewGeneration));
 	EXPECT_NE(Pool.Allocate(), Reused);
 }
@@ -105,8 +112,10 @@ TEST(TextureSlotPool, FailedDeviceResetStillInvalidatesOldHandles)
 	const int Old = Pool.Allocate();
 	ASSERT_GE(Old, 0);
 	const uint32_t Generation = Pool.Generation(Old);
+	const uint64_t BeforeReset = Pool.InvalidationRevision();
 	State.m_Fail = true;
 	EXPECT_FALSE(Pool.Reset(32));
+	EXPECT_NE(Pool.InvalidationRevision(), BeforeReset);
 	EXPECT_FALSE(Pool.IsAllocated(Old, Generation));
 	State.m_Fail = false;
 	ASSERT_TRUE(Pool.Reset(32));
@@ -122,11 +131,13 @@ TEST(TextureSlotPool, FailedSecondReservationReturnsTheFirstSlot)
 	CTestPool Pool{CFailingAllocator<STextureSlot>(&State)};
 	ASSERT_TRUE(Pool.Reset(1));
 	State.m_Fail = true;
+	const uint64_t BeforeReservation = Pool.InvalidationRevision();
 	{
 		auto Slots = Pool.Reserve<2>();
 		EXPECT_FALSE(Slots.IsValid());
 	}
 	// 仍禁止扩容；成功说明刚才申请的第一个槽位已归还。
+	EXPECT_NE(Pool.InvalidationRevision(), BeforeReservation);
 	EXPECT_EQ(Pool.Allocate(), 0);
 }
 

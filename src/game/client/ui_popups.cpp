@@ -172,7 +172,6 @@ void CUi::DoPopupMenu(const SPopupMenuId *pId, float X, float Y, float Width, fl
 		m_PendingPopupFocus = {};
 		m_pLastActiveItem = nullptr;
 		SetActiveItem(nullptr);
-		m_ActiveButtonLogicButton = -1;
 	};
 	FPopupMenuClosedCallback PreviousCallback;
 	bool SuspendPopupFocus = false;

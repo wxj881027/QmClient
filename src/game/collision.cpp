@@ -620,6 +620,17 @@ int CCollision::IntersectLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *p
 
 int CCollision::IntersectLineTeleHook(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
 {
+	return IntersectLineTeleHookImpl<false>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr);
+}
+
+int CCollision::IntersectLineTeleHookForGuide(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
+{
+	return IntersectLineTeleHookImpl<true>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr);
+}
+
+template<bool ForGuide>
+int CCollision::IntersectLineTeleHookImpl(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
+{
 	if(pTeleNr)
 		*pTeleNr = 0;
 	const int End = round_truncate(distance(Pos0, Pos1) + 1.0f);
@@ -628,6 +639,13 @@ int CCollision::IntersectLineTeleHook(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision,
 
 	float QuadFraction = 2;
 	const int QuadHit = m_pQmAxiomQuads ? m_pQmAxiomQuads->IntersectLine(Pos0, Pos1, &QuadFraction) : 0;
+	const auto PosAtSample = [&](int Sample) { return mix(Pos0, Pos1, Sample / (float)End); };
+	int EndCell = -1;
+	if constexpr(ForGuide)
+	{
+		if(!m_pQmAxiomQuads && End > 1 && CanSkipLineCells(PosAtSample(0), PosAtSample(End)))
+			EndCell = GetPureMapIndex(PosAtSample(End));
+	}
 	vec2 Last = Pos0;
 	int dx = 0, dy = 0; // Offset for checking the "through" tile
 	ThroughOffset(Pos0, Pos1, &dx, &dy);
@@ -659,7 +677,8 @@ int CCollision::IntersectLineTeleHook(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision,
 		}
 
 		int Hit = 0;
-		if(IsSolid(ix, iy))
+		const bool Solid = IsSolid(ix, iy);
+		if(Solid)
 		{
 			if(!IsThrough(ix, iy, dx, dy, Pos0, Pos1))
 				Hit = GetCollisionAt(ix, iy);
@@ -677,6 +696,21 @@ int CCollision::IntersectLineTeleHook(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision,
 			return Hit;
 		}
 
+		if constexpr(ForGuide)
+		{
+			// 只有辅助线可跳过同一空格中的重复取样。实体格的穿透判断还要检查偏移位置。
+			if(!Solid && EndCell >= 0)
+			{
+				const auto CellAtSample = [&](int Sample) { return GetPureMapIndex(PosAtSample(Sample)); };
+				i = LastLineSampleInCell(i, End, Index, EndCell, CellAtSample);
+				if(i == End)
+					break;
+				// 下一格的首次命中仍需返回原来逐点采样的前一个位置。
+				if(pOutBeforeCollision)
+					Last = PosAtSample(i);
+				continue;
+			}
+		}
 		Last = Pos;
 	}
 	if(QuadHit)

@@ -1,12 +1,91 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_PRACTICE_PREDICT_PLAN_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_PRACTICE_PREDICT_PLAN_H
 
+#include <base/time.h>
+#include <base/vmath.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+// 进入练习时只借用一次联机 tick 作为起点。整数余量保留不足一个 tick 的时间，
+// 让多次短帧与一次长帧产生相同的步数和插值相位。
+class CPracticeClock
+{
+public:
+	void Start(int Tick, int64_t Now)
+	{
+		m_Tick = Tick;
+		m_LastTime = Now;
+		m_Remainder = 0;
+	}
+
+	bool Advance(int64_t Now, int TickSpeed)
+	{
+		if(Now <= m_LastTime || TickSpeed <= 0)
+			return false;
+
+		const int64_t Elapsed = Now - m_LastTime;
+		m_LastTime = Now;
+		// 客户端本身挂起超过两秒时保留原相位，恢复后不一次性补算整段。
+		if(Elapsed > 2 * time_freq())
+			return false;
+
+		m_Remainder += Elapsed * TickSpeed;
+		const int Steps = static_cast<int>(m_Remainder / time_freq());
+		m_Remainder %= time_freq();
+		m_Tick += Steps;
+		return Steps > 0;
+	}
+
+	int Tick() const { return m_Tick; }
+	float IntraTick() const { return static_cast<float>(m_Remainder) / static_cast<float>(time_freq()); }
+
+private:
+	int m_Tick = 0;
+	int64_t m_LastTime = 0;
+	int64_t m_Remainder = 0;
+};
+
+// 练习本体、分身各有一份位置记录。联机快照可能与分支同 tick 却处于不同位置。
+class CPracticePositionHistory
+{
+	struct SSample
+	{
+		int m_Tick = -1;
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+	};
+	std::array<SSample, 200> m_aSamples{};
+
+public:
+	void Record(int Tick, vec2 Pos)
+	{
+		if(Tick >= 0)
+			m_aSamples[static_cast<std::size_t>(Tick) % m_aSamples.size()] = {Tick, Pos};
+	}
+
+	const vec2 *Find(int Tick) const
+	{
+		if(Tick < 0)
+			return nullptr;
+		const SSample &Sample = m_aSamples[static_cast<std::size_t>(Tick) % m_aSamples.size()];
+		return Sample.m_Tick == Tick ? &Sample.m_Pos : nullptr;
+	}
+
+	vec2 Interpolate(int Tick, float Intra, vec2 Fallback) const
+	{
+		const vec2 *pPrev = Tick > 0 ? Find(Tick - 1) : nullptr;
+		const vec2 *pCur = Find(Tick);
+		return pPrev && pCur ? mix(*pPrev, *pCur, Intra) : Fallback;
+	}
+};
+
 // 快速练习两条预测循环共用的 tick 计划与发布节拍。
 //
-// 主循环把分支世界从 BaseTick 追赶到 PredTick；视觉循环再从 PredTick 外推
+// 主循环把分支世界从 BaseTick 推进到本地时钟，视觉循环从本地末帧外推
 // FastInputTicks 帧，给快速输入提供预览。两条循环维护同一组预测状态
 // （m_PrevPredictedWorld、m_PredictedChar、m_aClients[].m_Predicted、
-// m_aPredPos），过去各自写一份 tick 判断，出过「末帧核心写错 tick」
+// 分支位置记录），过去各自写一份 tick 判断，出过「末帧核心写错 tick」
 // 和「新预测 tick 反馈重复播放」的问题。这里只放不依赖 CGameClient 的
 // 纯判定，循环本身按判定结果发布，行为测试直接覆盖这些判定。
 
@@ -27,7 +106,7 @@ struct SPracticePredictTickPlan
 };
 
 // FastInputTicks = 0 生成主循环计划：BaseTick 是分支世界当前 tick，
-// FinalTickRegular 是服务器请求的预测 tick，循环补齐中间缺失的 tick。
+// FinalTickRegular 是本地时钟的目标 tick，循环补齐中间缺失的 tick。
 // FastInputTicks > 0 生成视觉外推计划：BaseTick 传入 FinalTickRegular，
 // 调用方在此之前已保证 FastInputTicks 为正。
 // PredictOthers 只影响其他玩家的最终发布时机，主循环固定覆盖所有人。
@@ -50,16 +129,14 @@ inline bool QmPracticeConsumeNewPredictedTick(int Tick, int &LastConsumedTick)
 	return true;
 }
 
-// 分支时钟的对齐目标。cl_dummy 刚切到分身连接时，这条连接的预测 tick 还停在 0，
+// 进入练习时的起始 tick。cl_dummy 刚切到分身连接时，这条连接的预测 tick 还停在 0，
 // 直接对齐会让分支世界倒退回零点；取较大值保证时钟只前进、不倒退。
 inline int QmPracticeClockTarget(int PredTick, int BranchTick)
 {
 	return PredTick > BranchTick ? PredTick : BranchTick;
 }
 
-// 主循环逐 tick 补算的步数上限（两秒）。更大的缺口只能来自时钟断层
-// （切换分身连接、预测时钟重置），逐 tick 仿真会把主线程卡死；
-// 调用方应改为平移时钟，与暂停恢复的语义一致。
+// 分支状态恢复后积压超过两秒，平移时间相关实体，避免集中补算阻塞主线程。
 inline bool QmPracticeCatchUpNeedsShift(int StepCount, int GameTickSpeed)
 {
 	return StepCount > GameTickSpeed * 2;

@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == 只給常用動作分配按鍵，截圖和控制檯可以留在預設位置。主動斷開放在需要刻意按到的組合鍵上，避免跑圖時誤退伺服器。
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== 只把重要提示和 Echo 路由到通知欄，加入、版本和規則留在聊天；持續時間不要太長，最多兩三條，避免遮住 HUD。
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == 匯出前先清空搜尋，確認複製的是完整列表；發現同一鍵有多條命令時到編輯器裡逐條清理，不要直接清空整個鍵。
 
@@ -4034,9 +4031,6 @@ Death tile outline width
 Deaths
 == 死亡數
 
-Debug graph
-== 調試圖表
-
 Debug graph panel opacity (percent)
 == 調試圖表面板不透明度（百分比）
 
@@ -4051,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == 調試模式
-
-Debug performance graph panel
-== 調試性能圖表面板
 
 Debug quad layer clipping.
 == 調試四層裁剪
@@ -4534,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == 消散
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
 
 Do not auto-show server info on entering map
 == 進圖時不自動顯示伺服器資訊
@@ -5102,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == 已執行 Echo 指令
 
-Echo follows the original chat color
-== Echo 跟隨聊天裡當時的實際顏色
-
-Echo text color when not inheriting chat color
-== Echo 不跟隨聊天顏色時的文字顏色
-
 Echo the config value in chat window
 == 在聊天視窗回顯該設定值
 
@@ -5356,6 +5344,12 @@ Enable dynamic FOV
 
 Enable dynamic FOV, wider view at higher speed
 == 啟用動態視野，移動越快視野越寬
+
+Enable Dynamic Island
+== Enable Dynamic Island
+
+Enable Dynamic Island HUD style
+== Enable Dynamic Island HUD style
 
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == 「顯示 HUD」是總開關；「生命與彈藥」「分數」分別控制兩塊基礎資訊。「本地時間」「秒數」讀取系統時鐘並按固定間隔重新整理；「投票結束後保留投票窗」讓結果停留而不是立即消失；「旁觀游標」在可用時繪製滑鼠指標。所有元素都在遊戲世界之後繪製，位置由各自佈局決定。
@@ -6863,8 +6857,8 @@ Gaussian
 General
 == 常規
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== DDNet 通用玩法顯示：顯示其他玩家及其影子不透明度、背景貼圖和預設縮放。
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
 
 Generated skin outline color
 == 生成描邊顏色
@@ -7673,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD 編輯器預覽
 
-HUD notifications
-== HUD 通知
+HUD notification bar
+== HUD notification bar
 
 HUD rainbow colors
 == HUD 彩虹色
@@ -8173,9 +8167,6 @@ Invite to team
 
 Invites are disabled
 == 本伺服器已禁用隊伍邀請
-
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== 只在排查卡頓時開啟，並保持較低不透明度；看幀時間而不是單看 FPS，持續高於參考線才說明渲染超預算。
 
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == 只在 Gores 模式出現；人數控制在隊伍規模內，避免面板過高。不透明度保持能看清文字即可，正式比賽可以關掉減少干擾。
@@ -13727,6 +13718,9 @@ Save-function is disabled on this server
 Saved
 == 已儲存
 
+Saved custom UI theme values (internal)
+== Saved custom UI theme values (internal)
+
 Saved with your title and shared with other QmClient players.
 == 隨頭銜一起儲存，並同步給其他 QmClient 玩家。
 
@@ -15095,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == 只顯示修改的配置變量
 
+Show only players on your own team; other teams are hidden.
+== Show only players on your own team; other teams are hidden.
+
 Show only servers with unfinished maps
 == 僅顯示未完成地圖的伺服器
 
@@ -15331,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == 顯示開始菜單圖片
+
+Show static borders
+== Show static borders
 
 Show stats
 == 顯示統計數據
@@ -16664,8 +16664,8 @@ System message color
 System message text gradient color
 == 系統消息文字漸變顏色
 
-System prompt text color
-== 系統提示文字顏色
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：套用 · 上下鍵：選擇
@@ -17423,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == 面板統計本隊玩家的落水次數並按次數排序，最多顯示設定人數；「顯示 Tee」給每行加頭像，「不透明度」控制底板。只有 Gores 模式且本隊有資料時出現。
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== 浮層按當前按鍵狀態點亮鍵盤和滑鼠，位置與縮放以螢幕百分比儲存；「按鍵次數」在鍵帽上累加計數，可設定標籤、顏色和字號。它只讀取本地輸入，不傳送資料。
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== 「顯示其他隊伍」把隊友以外的 Tee 畫成半透明，值為 2 時只顯示本隊；「透明度」控制這層半透明的強度。「顯示背景四邊形」繪製地圖背景 quad，主要用於製圖排查或低端機降負載；「預設縮放」決定進入地圖時的鏡頭距離，「平滑縮放時長」控制滾輪縮放的過渡時間，0 為立即切換。
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == 四條 HUD 分別讀取不同狀態：「卡鍵」顯示被系統或輸入層卡住的鍵，「錘子」顯示當前錘子狀態，「分身控制」顯示當前受控 Tee，「分身複製」顯示覆制開關。每行獨立排版，不改變輸入。
@@ -18023,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 模式把錘子和手槍的切換規則改成 KOG 習慣：開啟自動換槍後，切到錘子會在開火後回到手槍；「有額外武器時」按住開火短暫切錘再恢復。「禁用分身錘」阻止分身誤錘，「快速輸入」改變輸入傳送時機，「隱藏輔助線」和「跳過切換動畫」只改本地表現。Axiom 登入和移動方塊預測是獨立實驗項。
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 按住輪盤鍵時在「檢測距離」內尋找最近玩家並展開扇區，鬆開執行高亮項；每個動作有獨立開關和顏色，選單縮放、透明度、開關動畫可調。動作包括悄悄話、觀戰、加好友、組隊、複製名字/皮膚和改名佇列。
 
@@ -18049,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == 「鉤子強度」0 關閉、1 只畫圖示、2 圖示加數值；圖示和數值共用「大小」。「範圍」決定標記哪些玩家：自己、他人、僅強鉤、僅弱鉤或全部。強鉤與弱鉤顏色分別取兩個色值，標記按伺服器同步的鉤子強度狀態實時更新。
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== 通知欄在聊天框之外單獨繪製伺服器提示、Echo 和系統訊息；分類過濾決定哪些類別進入通知欄，持續時間、最大條數、動畫、背景色、文字色和字號控制排版。未進入通知欄的訊息仍留在聊天裡。
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 座標取玩家當前位置的 tile 小數，顯示在自己的或其他玩家名字牌上，X/Y 可分別開關。「X 對齊提示」在另一名玩家與你或分身的 X 差值持續落在視窗內時給 X 上色；嚴格模式要求整段時間都精確到百分之一 tile，普通模式允許 0.03 tile 誤差。
@@ -18184,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI 大小百分比
+
+UI theme preset: 0=default, 1=custom
+== UI theme preset: 0=default, 1=custom
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == 無法刪除 %d 個選中項。第一個失敗項是“%s”。
@@ -18661,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == 統一邊框顏色
-
-Use original style
-== 使用原始樣式
-
-Use original style for Dynamic Island
-== 靈動島使用原版樣式
 
 Use pre-input to predict other players for more accurate input prediction
 == 使用預輸入預測其他玩家以獲得更精確的輸入預測
@@ -20018,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == 介面動畫強度（過渡、卡片入場、重排、滾動手感）和所有輸入框的文字游標形狀。
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== 顯示 FPS、幀時間、RTT 和預測提前量；幀時間條超過參考線即超出 60 FPS 預算。
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == 凍結狀態下讀取本地按住的錘子/鉤子輸入，在 Tee 旁用顏色和圖示提示；顯示範圍同時控制顏色和圖示物件，每個圖示有獨立開關，與方向鍵無關。自己的範圍包含主角色和分身；其他玩家需要同隊且伺服器支援預輸入。
 
@@ -20036,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == 「文字效果」是總開關，位掩碼分別啟用邊框、漸變、彩虹和發光；邊框與發光範圍控制外擴距離，漸變色和發光色獨立。「遊戲範圍」「觀戰範圍」分別決定對局和觀戰或回放中作用於誰；「演示模式」可只對指定玩家或範圍預覽效果。「擁擠時自動降級」按螢幕名字牌數量削減外層效果。效果在本地逐字繪製，人數越多開銷越大。
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== 面板直接讀取使用者端效能計數器：FPS 和幀時間是實際繪製間隔，RTT 來自網路層，預測提前量顯示本地模擬領先伺服器的時間；幀時間條以 60 FPS 的 16.7 ms 為參考線。它不修改任何遊戲狀態，只做診斷。
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.

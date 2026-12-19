@@ -68,9 +68,11 @@ namespace
 
 	std::atomic_bool g_Stop{false};
 	std::atomic<uint64_t> g_LastTextTick{0};
-	std::mutex g_TextMutex;
+	// 网易云可能已加载旧版 msvcp140.dll，无法识别新版 std::mutex 的初始状态。
+	// 进程内互斥使用 Windows SRW 锁，保留 scoped_lock 的独占语义。
+	winrt::slim_mutex g_TextMutex;
 	std::string g_LastRenderedText;
-	std::mutex g_CoverMutex;
+	winrt::slim_mutex g_CoverMutex;
 	std::string g_CoverKey;
 	std::string g_CoverPath;
 	std::string g_CoverUrl;
@@ -104,7 +106,7 @@ namespace
 	std::atomic<uint64_t> g_V5Generation{0};
 	std::atomic<uint64_t> g_V5SongId{0};
 	std::string g_V5MediaKey;
-	std::mutex g_V5Mutex;
+	winrt::slim_mutex g_V5Mutex;
 	std::atomic_bool g_HooksInstalled{false};
 	bool g_GdipAddPathStringHookCreated = false;
 	bool g_GdipDrawStringHookCreated = false;
@@ -147,7 +149,7 @@ namespace
 		bool m_Playing = false;
 	};
 
-	std::mutex g_WaveOutMutex;
+	winrt::slim_mutex g_WaveOutMutex;
 	SWaveOutState g_WaveOut;
 
 	void SetSharedView(QmNeteaseHook::SSharedBlock *pShared)
@@ -1480,7 +1482,7 @@ namespace
 						  Windows::Storage::Streams::IOutputStream, Windows::Foundation::IClosable>
 	{
 		Windows::Storage::Streams::IOutputStream m_Output;
-		std::mutex m_Mutex;
+		winrt::slim_mutex m_Mutex;
 		uint64_t m_BytesAccepted = 0;
 
 	public:

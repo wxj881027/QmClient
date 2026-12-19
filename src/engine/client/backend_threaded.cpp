@@ -47,6 +47,20 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 			pSelf->m_pProcessor->RunBuffer(pSelf->m_pBuffer);
 			Lock.lock();
 
+			// 两段属于同一帧。执行完第二段才发布空闲，主线程在此之前不会复用它们。
+			if(auto *pEnd = pSelf->m_pFrameEnd)
+			{
+				if(pSelf->m_pProcessor->GetError().m_ErrorType == GFX_ERROR_TYPE_NONE)
+				{
+					Lock.unlock();
+					pSelf->m_pProcessor->RunBuffer(pEnd);
+					Lock.lock();
+				}
+				else
+					pEnd->CompleteReadbacks();
+				pSelf->m_pFrameEnd = nullptr;
+			}
+
 			pSelf->m_pBuffer = nullptr;
 			// 发布本批命令及错误状态，主线程确认空闲后才可读取处理器。
 			pSelf->m_BufferInProcess.store(false, std::memory_order_release);
@@ -184,6 +198,23 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 		// 失败时未提交新缓冲，处理器诊断在主线程消费期间保持稳定。
 		ProcessError(*pError);
 	}
+}
+
+bool CGraphicsBackend_Threaded::TryQueueFrameEnd(CCommandBuffer *pWorld, CCommandBuffer *pEnd)
+{
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
+	// 只接受正在处理的那段世界命令的后续部分。若已空闲，由 RunBuffer 正常提交和检查错误。
+	if(!pWorld || !pEnd || pWorld == pEnd || m_Shutdown || m_SubmissionStopped ||
+		m_pBuffer != pWorld || m_pFrameEnd != nullptr)
+		return false;
+	m_pFrameEnd = pEnd;
+	return true;
+#else
+	(void)pWorld;
+	(void)pEnd;
+	return false;
+#endif
 }
 
 void CGraphicsBackend_Threaded::RunBufferSingleThreadedUnsafe(CCommandBuffer *pBuffer)

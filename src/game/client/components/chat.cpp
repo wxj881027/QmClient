@@ -60,14 +60,9 @@
 #include <string>
 #include <unordered_set>
 
-char CChat::ms_aDisplayText[MAX_LINE_LENGTH] = "";
+using QmWordFilterList::EWordFilterMode;
 
-enum
-{
-	BLOCK_WORDS_MODE_REGEX = 0,
-	BLOCK_WORDS_MODE_FULL,
-	BLOCK_WORDS_MODE_BOTH
-};
+char CChat::ms_aDisplayText[MAX_LINE_LENGTH] = "";
 
 struct SQmChatEmojiCursorLayout
 {
@@ -126,59 +121,6 @@ static SQmChatEmojiCursorLayout LayoutQmChatEmoji(CTextCursor &Cursor, float Siz
 	return {Rect, std::max(Cursor.Height(), Rect.y - Cursor.m_StartY + EmojiSize)};
 }
 
-static int BlockWordsSeparatorLength(const char *pStr)
-{
-	const unsigned char C0 = (unsigned char)pStr[0];
-	if(C0 == ',' || C0 == ';' || C0 == '|' || C0 == '\n' || C0 == '\r')
-		return 1;
-	if(C0 == 0xEF && (unsigned char)pStr[1] == 0xBC)
-	{
-		const unsigned char C2 = (unsigned char)pStr[2];
-		if(C2 == 0x8C || C2 == 0x9B)
-			return 3;
-	}
-	return 0;
-}
-
-static void ParseBlockWordsList(const char *pList, std::vector<std::string> &OutWords)
-{
-	OutWords.clear();
-	if(!pList || pList[0] == '\0')
-		return;
-
-	std::string Buffer(pList);
-	char *pCursor = Buffer.data();
-
-	while(*pCursor)
-	{
-		int SepLen = BlockWordsSeparatorLength(pCursor);
-		while(*pCursor && SepLen > 0)
-		{
-			pCursor += SepLen;
-			SepLen = BlockWordsSeparatorLength(pCursor);
-		}
-
-		char *pStart = pCursor;
-		while(*pCursor && BlockWordsSeparatorLength(pCursor) == 0)
-			pCursor++;
-
-		if(pStart == pCursor)
-			break;
-
-		if(*pCursor)
-		{
-			const int CutLen = BlockWordsSeparatorLength(pCursor);
-			*pCursor = '\0';
-			pCursor += CutLen;
-		}
-
-		char *pToken = (char *)str_utf8_skip_whitespaces(pStart);
-		str_utf8_trim_right(pToken);
-		if(pToken[0] != '\0')
-			OutWords.emplace_back(pToken);
-	}
-}
-
 static void PushUniqueWord(std::vector<std::string> &OutWords, const std::string &Word)
 {
 	if(std::find(OutWords.begin(), OutWords.end(), Word) == OutWords.end())
@@ -190,7 +132,7 @@ namespace
 	struct CBlockWordsCache
 	{
 		std::string m_List;
-		int m_Mode = -1;
+		EWordFilterMode m_Mode = EWordFilterMode::BOTH;
 		uint64_t m_FileRevision = 0;
 		std::vector<std::string> m_Words;
 		std::vector<Regex> m_Regexes;
@@ -255,21 +197,22 @@ namespace
 
 static void UpdateBlockWordsCache(CBlockWordsCache &Cache, const QmWordFilterList::CFileList &File)
 {
-	if(Cache.m_List == g_Config.m_QmBlockWordsList && Cache.m_Mode == g_Config.m_QmBlockWordsMode && Cache.m_FileRevision == File.Revision())
+	const auto Mode = static_cast<EWordFilterMode>(g_Config.m_QmBlockWordsMode);
+	if(Cache.m_List == g_Config.m_QmBlockWordsList && Cache.m_Mode == Mode && Cache.m_FileRevision == File.Revision())
 		return;
 
 	Cache.m_List = g_Config.m_QmBlockWordsList;
-	Cache.m_Mode = g_Config.m_QmBlockWordsMode;
+	Cache.m_Mode = Mode;
 	Cache.m_FileRevision = File.Revision();
 
-	ParseBlockWordsList(Cache.m_List.c_str(), Cache.m_Words);
+	QmWordFilterList::ParseInline(Cache.m_List.c_str(), Cache.m_Words);
 	std::unordered_set<std::string> Seen(Cache.m_Words.begin(), Cache.m_Words.end());
 	for(const std::string &Word : File.Words())
 		if(Seen.insert(Word).second)
 			Cache.m_Words.push_back(Word);
 	Cache.m_Regexes.clear();
 
-	if(Cache.m_Mode == BLOCK_WORDS_MODE_REGEX || Cache.m_Mode == BLOCK_WORDS_MODE_BOTH)
+	if(Mode == EWordFilterMode::REGEX || Mode == EWordFilterMode::BOTH)
 	{
 		Cache.m_Regexes.reserve(Cache.m_Words.size());
 		for(const auto &Pattern : Cache.m_Words)
@@ -363,12 +306,12 @@ static bool ApplyBlockWords(std::string &Text, std::vector<std::string> *pMatche
 
 	const char Replacement = g_Config.m_QmBlockWordsReplacementChar[0] != '\0' ? g_Config.m_QmBlockWordsReplacementChar[0] : '*';
 	const bool MultiReplace = g_Config.m_QmBlockWordsMultiReplace != 0;
-	const int Mode = g_Config.m_QmBlockWordsMode;
+	const auto Mode = s_Cache.m_Mode;
 
 	bool Replaced = false;
-	if(Mode == BLOCK_WORDS_MODE_REGEX || Mode == BLOCK_WORDS_MODE_BOTH)
+	if(Mode == EWordFilterMode::REGEX || Mode == EWordFilterMode::BOTH)
 		Replaced |= ReplaceRegexWords(Text, s_Cache.m_Regexes, Replacement, MultiReplace, pMatched);
-	if(Mode == BLOCK_WORDS_MODE_FULL || Mode == BLOCK_WORDS_MODE_BOTH)
+	if(Mode == EWordFilterMode::LITERAL || Mode == EWordFilterMode::BOTH)
 		Replaced |= ReplaceLiteralWords(Text, s_Cache.m_Words, Replacement, MultiReplace, pMatched);
 
 	return Replaced;
@@ -3662,12 +3605,12 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			TextRender()->TextEx(&MeasureCursor, aClientId);
 			if(MergedPlayerMessages)
 			{
-				for(size_t i = 0; i < Line.m_vMergedAuthors.size(); ++i)
+				for(size_t AuthorIndex = 0; AuthorIndex < Line.m_vMergedAuthors.size(); ++AuthorIndex)
 				{
-					if(i > 0)
+					if(AuthorIndex > 0)
 						TextRender()->TextEx(&MeasureCursor, ",");
-					LayoutTitle(MeasureCursor, Line.m_vMergedAuthors[i], false);
-					TextRender()->TextEx(&MeasureCursor, Line.m_vMergedAuthors[i].m_aName);
+					LayoutTitle(MeasureCursor, Line.m_vMergedAuthors[AuthorIndex], false);
+					TextRender()->TextEx(&MeasureCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
 				}
 			}
 			else
@@ -3791,13 +3734,13 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		{
 			TextRender()->TextColor(Line.m_vMergedAuthors.front().m_NameColor);
 			TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aClientId);
-			for(size_t i = 0; i < Line.m_vMergedAuthors.size(); ++i)
+			for(size_t AuthorIndex = 0; AuthorIndex < Line.m_vMergedAuthors.size(); ++AuthorIndex)
 			{
-				TextRender()->TextColor(Line.m_vMergedAuthors[i].m_NameColor);
-				if(i > 0)
+				TextRender()->TextColor(Line.m_vMergedAuthors[AuthorIndex].m_NameColor);
+				if(AuthorIndex > 0)
 					TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, ",");
-				LayoutTitle(LineCursor, Line.m_vMergedAuthors[i], true);
-				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_vMergedAuthors[i].m_aName);
+				LayoutTitle(LineCursor, Line.m_vMergedAuthors[AuthorIndex], true);
+				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
 			}
 			NameColor = Line.m_vMergedAuthors.back().m_NameColor;
 		}
@@ -4941,9 +4884,6 @@ void CChat::OnRender()
 
 	if(ShowChatScrollbar)
 	{
-		// 热项登记走公共按钮逻辑：滑块据此拿到悬浮/按下的几何反馈（变大），
-		// 与控制台、设置页滚动条用同一套，不在聊天里另写放大。
-		Ui()->DoButtonLogic(QmChatScrollbarId(), 0, &ScrollbarFrame.m_Rail, BUTTONFLAG_LEFT);
 		QmDrawChatScrollbar(Ui(), ScrollbarFrame.m_Rail, ScrollbarFrame.m_Thumb, true, ScrollbarHovered, m_ScrollbarDragging);
 		ExtendBounds(ScrollbarFrame.m_Rail.x, ScrollbarFrame.m_Rail.y, ScrollbarFrame.m_Rail.w, ScrollbarFrame.m_Rail.h);
 	}
@@ -5511,6 +5451,7 @@ void CChat::OpenChatLineMenu(const CLine &Line, vec2 UiMousePos)
 	Context.m_TeamNumber = Line.m_TeamNumber;
 	Context.m_LineIndex = GetLineIndex(&Line);
 	str_copy(Context.m_aText, Line.m_aText);
+	Context.m_CanAddBlockedWords = !ChatBlockWordChunk(Context).empty();
 	str_copy(Context.m_aName, Line.m_aName);
 	Context.m_aPlayerName[0] = '\0';
 	if(Line.m_ClientId == SERVER_MSG)
@@ -5548,10 +5489,10 @@ void CChat::CloseChatLineMenu()
 	m_ChatLinePopupContext.m_LineIndex = -1;
 }
 
-void CChat::AddTextToBlockWords(const char *pText)
+std::string CChat::ChatBlockWordChunk(const CChatLinePopupContext &Context) const
 {
-	if(AppendBlockWordToList(g_Config.m_QmBlockWordsList, sizeof(g_Config.m_QmBlockWordsList), pText))
-		g_Config.m_QmBlockWordsEnabled = 1;
+	return QmWordFilterList::ChatAppendChunk(Context.m_ClientId, Context.m_aText, g_Config.m_QmBlockWordsList,
+		sizeof(g_Config.m_QmBlockWordsList), m_BlockWordsFile.Words(), static_cast<EWordFilterMode>(g_Config.m_QmBlockWordsMode));
 }
 
 void CChat::ReplyToChatLine(const CChatLinePopupContext &Context)
@@ -5732,9 +5673,12 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		pChat->GameClient()->m_aClients[Target].m_ChatIgnore = true;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::ADD_BLOCKED_WORD, &pPopupContext->m_AddBlockedWordButton, EQmIcon::COMMENT_SLASH, FontIcons::FONT_ICON_COMMENT_SLASH, Localize("Add to blocked words"), pPopupContext->m_aText[0] != '\0', ui_token::color::WARNING))
+	if(DoEntry(qm_chat_line_menu::ADD_BLOCKED_WORD, &pPopupContext->m_AddBlockedWordButton, EQmIcon::COMMENT_SLASH, FontIcons::FONT_ICON_COMMENT_SLASH, Localize("Add to blocked words"), pPopupContext->m_CanAddBlockedWords, ui_token::color::WARNING))
 	{
-		pChat->AddTextToBlockWords(pPopupContext->m_aText);
+		// 打开时只缓存可用性，点击时按最新词表重新查重并一次写入。
+		const auto Chunk = pChat->ChatBlockWordChunk(*pPopupContext);
+		if(!Chunk.empty() && QmWordFilterList::AppendInlineChunk(g_Config.m_QmBlockWordsList, sizeof(g_Config.m_QmBlockWordsList), Chunk.c_str()))
+			g_Config.m_QmBlockWordsEnabled = 1;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 	if(DoEntry(qm_chat_line_menu::COPY_NAME, &pPopupContext->m_CopyNameButton, EQmIcon::USER, FontIcons::FONT_ICON_USER, Localize("Copy name"), pPopupContext->m_PlayerLine && pPopupContext->m_aName[0] != '\0', ui_token::chat::completion::TEXT))

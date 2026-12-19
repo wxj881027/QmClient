@@ -12,6 +12,7 @@
 #include <game/client/ui_scrollregion.h>
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 struct SSettingsCardDefinition;
@@ -48,9 +49,8 @@ public:
 	std::vector<CBindSlotUiElement> m_vCurrentBinds;
 	CButtonContainer m_AddBindButtonContainer;
 	char m_TooltipButtonId;
-	bool m_AddNewBind = false;
-	bool m_AddNewBindActivate = false;
-	bool m_ToBeDeleted = false;
+	// 新增键由独立的空槽录入，列表排序、扩容时录入控件的地址也保持稳定。
+	std::unique_ptr<CBindSlotUiElement> m_pEmptyBind = std::make_unique<CBindSlotUiElement>(EMPTY_BIND_SLOT);
 
 	std::vector<CBindSlotUiElement>::iterator GetBindSlotElement(const CBindSlot &BindSlot);
 	bool MatchesSearch(const char *pSearch) const;
@@ -72,7 +72,7 @@ public:
 
 	void OnInterfacesInit(CGameClient *pClient) override;
 	void Render(CUIRect MainView);
-	void SetTab(ETab Tab) { m_Tab = Tab; }
+	void SetTab(ETab Tab);
 
 private:
 	friend class CMenus;
@@ -95,12 +95,14 @@ private:
 	void UpdateBindOptions();
 
 	CScrollRegion m_SettingsScrollRegion;
+	CButtonContainer m_UndoButton;
+	CButtonContainer m_RedoButton;
 	CButtonContainer m_ResetToDefaultButton;
 	CLineInputBuffered<128> m_FilterInput;
 	int m_CurrentSearchMatch = 0;
 	std::vector<int> m_vSearchMatches;
 	bool m_SearchMatchReveal = false;
-	void UpdateSearchMatches();
+	void UpdateSearchMatches(bool ExpandMatches = true);
 
 	void RenderSettingsBinds(EBindOptionGroup Group, CUIRect View, bool ReadOnly);
 	void RenderFastPracticeSettings(CSettingsContentLayoutFlow &Flow, bool ReadOnly);

@@ -282,6 +282,7 @@ public:
 	void RenderQuadContainerAsSprite(int ContainerIndex, int QuadOffset, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override { throw std::logic_error("unexpected graphics boundary: RenderQuadContainerAsSprite"); }
 	void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) override { throw std::logic_error("unexpected graphics boundary: RenderQuadContainerAsSpriteMultiple"); }
 	void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) override { throw std::logic_error("unexpected graphics boundary: QuadsDrawFreeform"); }
+	void QuadsDrawVertices(std::span<const TQuadVertices>) override { throw std::logic_error("unexpected graphics boundary: QuadsDrawVertices"); }
 	void QuadsText(float x, float y, float Size, const char *pText) override { throw std::logic_error("unexpected graphics boundary: QuadsText"); }
 	void SelectSprite(int Id, int Flags = 0) override { throw std::logic_error("unexpected graphics boundary: SelectSprite"); }
 	void SelectSprite7(int Id, int Flags = 0) override { throw std::logic_error("unexpected graphics boundary: SelectSprite7"); }

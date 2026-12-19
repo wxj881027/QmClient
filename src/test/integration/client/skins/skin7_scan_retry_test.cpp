@@ -46,9 +46,9 @@ namespace
 				const char *m_pPath;
 				FS_LISTDIR_CALLBACK m_Callback;
 				void *m_pUser;
-			} Context{*this, pPath, Callback, pUser};
-			const auto Wrapped = [](const char *pName, int IsDir, int StorageType, void *pUser) {
-				auto &Context = *static_cast<SContext *>(pUser);
+			} ScanContext{*this, pPath, Callback, pUser};
+			const auto Wrapped = [](const char *pName, int IsDir, int StorageType, void *pContext) {
+				auto &Context = *static_cast<SContext *>(pContext);
 				const int Result = Context.m_Callback(pName, IsDir, StorageType, Context.m_pUser);
 				auto &Self = Context.m_Storage;
 				if(Self.m_pFailDirectory && Self.m_pFailName && str_comp(Context.m_pPath, Self.m_pFailDirectory) == 0 && str_comp(pName, Self.m_pFailName) == 0)
@@ -68,10 +68,10 @@ namespace
 			};
 			if(!Checked)
 			{
-				m_Storage.ListDirectory(Type, pPath, Wrapped, &Context);
+				m_Storage.ListDirectory(Type, pPath, Wrapped, &ScanContext);
 				return EFsListDirectoryResult::SUCCESS;
 			}
-			const auto Result = m_Storage.ListDirectoryChecked(Type, pPath, Wrapped, &Context);
+			const auto Result = m_Storage.ListDirectoryChecked(Type, pPath, Wrapped, &ScanContext);
 			if(m_ForcedDirectoryResult && Result == EFsListDirectoryResult::SUCCESS)
 			{
 				m_Triggered = true;

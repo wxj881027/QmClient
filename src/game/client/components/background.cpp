@@ -28,6 +28,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <string>
@@ -747,6 +748,10 @@ bool CBackground::AdvanceImageBackgroundLoad()
 
 void CBackground::ClearVideoBackground(bool UnloadTexture)
 {
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
+	// 解码和循环播放仍会访问尺寸与时间字段，先唤醒并回收线程再重置。
+	StopMediaFoundationVideoThread();
+#endif
 #if defined(CONF_VIDEORECORDER)
 	if(m_pVideoPacket != nullptr)
 		av_packet_free(&m_pVideoPacket);
@@ -777,7 +782,6 @@ void CBackground::ClearVideoBackground(bool UnloadTexture)
 	m_vVideoFrameBuffer.clear();
 #endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-	StopMediaFoundationVideoThread();
 	if(m_pMfSourceReader != nullptr)
 		m_pMfSourceReader->Release();
 	m_pMfSourceReader = nullptr;
@@ -930,9 +934,18 @@ bool CBackground::LoadMediaFoundationVideoBackground(const char *pPath)
 		m_vMfVideoFreeFrameBuffers.clear();
 		m_MfVideoLastUploadTime = time_get();
 	}
-	m_MfVideoThreadStop = false;
+	m_MfVideoPlayback.Start(EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval));
 	m_MfVideoThreadRunning = true;
-	m_MfVideoThread = std::thread(&CBackground::MediaFoundationVideoThreadFunc, this);
+	try
+	{
+		m_MfVideoThread = std::thread(&CBackground::MediaFoundationVideoThreadFunc, this);
+	}
+	catch(const std::exception &Error)
+	{
+		m_MfVideoThreadRunning = false;
+		log_warn("background/video-mf", "Could not start video background decoder: %s", Error.what());
+		return false;
+	}
 
 	m_MfVideoBackground = true;
 	m_VideoBackground = true;
@@ -1323,11 +1336,10 @@ bool CBackground::RestartMediaFoundationVideoBackground()
 
 void CBackground::StopMediaFoundationVideoThread()
 {
-	m_MfVideoThreadStop = true;
+	m_MfVideoPlayback.Stop();
 	if(m_MfVideoThread.joinable())
 		m_MfVideoThread.join();
 	m_MfVideoThreadRunning = false;
-	m_MfVideoThreadStop = false;
 }
 
 void CBackground::MediaFoundationVideoThreadFunc()
@@ -1335,9 +1347,9 @@ void CBackground::MediaFoundationVideoThreadFunc()
 	const size_t FrameBufferSize = (size_t)m_VideoWidth * (size_t)m_VideoHeight * 4;
 	double TargetFrameTime = 0.0;
 	int64_t LastProducedTime = 0;
-	while(!m_MfVideoThreadStop)
+	double FrameInterval;
+	while(m_MfVideoPlayback.WaitForDecode(FrameInterval))
 	{
-		const double FrameInterval = EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval);
 		if(LastProducedTime != 0)
 		{
 			const double TimeSinceProduced = (double)(time_get() - LastProducedTime) / (double)time_freq();
@@ -1543,6 +1555,8 @@ bool CBackground::UpdateVideoBackground()
 				return true;
 		}
 
+		// 配置只由主线程读取，后台解码使用同步后的播放间隔。
+		m_MfVideoPlayback.SetFrameInterval(FrameInterval);
 		bool HasFrame = false;
 		{
 			const std::lock_guard<std::mutex> Lock(m_MfVideoFrameMutex);

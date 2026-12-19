@@ -17,9 +17,9 @@ inline bool QmConfigValueWasExplicitlySet(IConfigManager &Manager, const char *p
 		bool m_Explicit = false;
 	} Query{pName};
 	Manager.PossibleConfigVariables(pName, CFGFLAG_CLIENT, [](const SConfigVariable *pVariable, void *pUser) {
-		auto &Query = *static_cast<SQuery *>(pUser);
-		if(str_comp(pVariable->m_pScriptName, Query.m_pName) == 0)
-			Query.m_Explicit = pVariable->m_HasExplicitValue; }, &Query);
+		auto &Request = *static_cast<SQuery *>(pUser);
+		if(str_comp(pVariable->m_pScriptName, Request.m_pName) == 0)
+			Request.m_Explicit = pVariable->m_HasExplicitValue; }, &Query);
 	return Query.m_Explicit;
 }
 
