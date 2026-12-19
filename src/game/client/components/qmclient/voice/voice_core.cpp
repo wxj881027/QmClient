@@ -440,10 +440,14 @@ bool SDLCALL CRClientVoice::AudioDeviceEvent(void *pUser, SDL_Event *pEvent)
 
 void CRClientVoice::CloseCaptureStream()
 {
+	if(m_CaptureReady.load())
+		log_info("audio/device", "Voice capture closed");
 	m_CaptureLogicalDevice.store(0);
 	SDL_DestroyAudioStream(m_pCaptureStream);
 	m_pCaptureStream = nullptr;
 	m_CaptureReady.store(false);
+	const CLockScope DeviceRouteGuard(m_DeviceRouteMutex);
+	m_aResolvedInputDeviceName[0] = '\0';
 }
 
 void CRClientVoice::CloseOutputStream()
@@ -534,9 +538,12 @@ bool CRClientVoice::EnsureAudio()
 		}
 	}
 
-	const bool HadCapture = m_pCaptureStream != 0;
-	const bool HadOutput = m_pOutputStream != 0;
-	const bool HadEncoder = m_pEncoder != nullptr;
+	if(!RequestedAudioConfig.m_CaptureRequested)
+	{
+		if(m_pCaptureStream)
+			CloseCaptureStream();
+		m_CaptureUnavailable = false;
+	}
 
 	if(str_comp(m_aInputDeviceName, RequestedAudioConfig.m_aInputDevice) != 0)
 	{
@@ -586,12 +593,14 @@ bool CRClientVoice::EnsureAudio()
 		m_OutputUnavailable = false;
 	}
 
-	if(HadCapture && HadOutput && HadEncoder && m_pCaptureStream && m_pOutputStream && m_pEncoder)
+	if((!RequestedAudioConfig.m_CaptureRequested || m_pCaptureStream) && m_pOutputStream && m_pEncoder)
 	{
+		if(!m_OutputUnavailable.load())
+			ClearDiagnosticLogMessage(m_aAudioErrorLog);
 		return true;
 	}
 
-	const auto vInputs = SdlAudioDevices(true);
+	const auto vInputs = RequestedAudioConfig.m_CaptureRequested ? SdlAudioDevices(true) : std::vector<SSdlAudioDevice>{};
 	const auto vOutputs = SdlAudioDevices(false);
 	const auto ResolveDevice = [](const auto &vDevices, const char *pName) -> const SSdlAudioDevice * {
 		if(pName[0] == '\0')
@@ -708,7 +717,7 @@ bool CRClientVoice::EnsureAudio()
 		m_OutputUnavailable = false;
 	}
 
-	if(!m_pCaptureStream)
+	if(RequestedAudioConfig.m_CaptureRequested && !m_pCaptureStream)
 	{
 #if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
 		if(!m_MobileRecordPermissionGranted.load())
@@ -765,6 +774,7 @@ bool CRClientVoice::EnsureAudio()
 				}
 				else
 				{
+					log_info("audio/device", "Voice capture opened: default_input=%d", pInput == nullptr);
 					log_info("voice", "capture device opened '%s' %dch@%d",
 						pInputName ? pInputName : "<default>",
 						m_CaptureSpec.channels,
@@ -782,7 +792,7 @@ bool CRClientVoice::EnsureAudio()
 			}
 		}
 	}
-	else
+	else if(m_pCaptureStream)
 	{
 		m_CaptureReady.store(true);
 		m_CaptureUnavailable = false;
@@ -2380,10 +2390,7 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 		if(!m_AudioPausedForInactive)
 		{
 			if(m_pCaptureStream)
-			{
-				SDL_ClearAudioStream(m_pCaptureStream);
-				SDL_PauseAudioStreamDevice(m_pCaptureStream);
-			}
+				CloseCaptureStream();
 			if(m_pOutputStream)
 				SDL_PauseAudioStreamDevice(m_pOutputStream);
 			m_AudioPausedForInactive = true;
@@ -2393,8 +2400,6 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 	}
 	if(m_AudioPausedForInactive)
 	{
-		if(m_pCaptureStream)
-			SDL_ResumeAudioStreamDevice(m_pCaptureStream);
 		if(m_pOutputStream)
 			SDL_ResumeAudioStreamDevice(m_pOutputStream);
 		m_AudioPausedForInactive = false;
@@ -2444,17 +2449,23 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 
 	VoiceUtils::SVoiceAudioDeviceConfig RequestedAudioConfig;
 	BuildRequestedAudioDeviceConfig(RequestedAudioConfig);
+	RequestedAudioConfig.m_CaptureRequested = VoiceUtils::VoiceNeedsCapture(OnlineForReset, RuntimeConfig.m_QmVoiceMicMute != 0, RuntimeConfig.m_QmVoiceTestMode);
 	VoiceUtils::SVoiceAudioDeviceConfig AppliedRequestedAudioConfig;
 	GetRequestedAudioDeviceConfig(AppliedRequestedAudioConfig);
 	const int DesiredChannels = VoiceUtils::VoiceDesiredOutputChannels(RequestedAudioConfig);
 	VoiceUtils::SVoiceAudioRefreshState RefreshState;
 	RefreshState.m_WorkerRunning = m_Worker.HasThread();
-	RefreshState.m_BackendChanged = str_comp(AppliedRequestedAudioConfig.m_aBackend, RequestedAudioConfig.m_aBackend) != 0;
-	RefreshState.m_InputDeviceChanged = str_comp(AppliedRequestedAudioConfig.m_aInputDevice, RequestedAudioConfig.m_aInputDevice) != 0;
-	RefreshState.m_OutputDeviceChanged = str_comp(AppliedRequestedAudioConfig.m_aOutputDevice, RequestedAudioConfig.m_aOutputDevice) != 0;
-	RefreshState.m_StereoChanged = AppliedRequestedAudioConfig.m_OutputStereo != RequestedAudioConfig.m_OutputStereo;
-	if(RefreshState.m_BackendChanged || RefreshState.m_InputDeviceChanged || RefreshState.m_OutputDeviceChanged || RefreshState.m_StereoChanged)
+	if(!VoiceUtils::VoiceAudioDeviceConfigEquals(AppliedRequestedAudioConfig, RequestedAudioConfig))
+	{
+		RefreshState.m_BackendChanged = str_comp(AppliedRequestedAudioConfig.m_aBackend, RequestedAudioConfig.m_aBackend) != 0;
+		RefreshState.m_InputDeviceChanged = str_comp(AppliedRequestedAudioConfig.m_aInputDevice, RequestedAudioConfig.m_aInputDevice) != 0;
+		RefreshState.m_OutputDeviceChanged = str_comp(AppliedRequestedAudioConfig.m_aOutputDevice, RequestedAudioConfig.m_aOutputDevice) != 0;
+		RefreshState.m_StereoChanged = AppliedRequestedAudioConfig.m_OutputStereo != RequestedAudioConfig.m_OutputStereo;
 		SetRequestedAudioDeviceConfig(RequestedAudioConfig);
+		// 仅录音需求变化时由工作线程切换输入，语音播放和网络连接继续运行。
+		if(AppliedRequestedAudioConfig.m_CaptureRequested != RequestedAudioConfig.m_CaptureRequested)
+			m_AudioRefreshRequested.store(true);
+	}
 	RefreshState.m_EncoderReady = m_EncoderReady.load();
 	RefreshState.m_OutputReady = m_OutputReady.load();
 	RefreshState.m_CaptureReady = m_CaptureReady.load();
