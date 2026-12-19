@@ -4,6 +4,7 @@
 #ifndef GAME_CLIENT_QM_IME_MANAGER_H
 #define GAME_CLIENT_QM_IME_MANAGER_H
 
+#include "QmUi/QmTree.h"
 #include "lineinput.h"
 #include "qm_ime_candidate_popup.h"
 
@@ -141,6 +142,43 @@ inline std::optional<SQmImePopupState> QmImeBuildPopupState(const IInput *pInput
 {
 	return QmImeBuildPopupState(pInput, Enabled, AnchorScreen, LineHeightScreen, [](const char *pText) { return std::string(pText); });
 }
+
+struct SQmEditorImeFrame
+{
+	EQmImeCandidateRenderAction m_Action = EQmImeCandidateRenderAction::VALIDATE_ONLY;
+	const CLineInput *m_pOwner = nullptr;
+	std::optional<SQmImePopupState> m_State;
+};
+
+// 编辑器的输入框自行启停输入法，帧末只验证一次焦点并读取候选，不重启输入会话。
+inline SQmEditorImeFrame QmImePrepareEditorFrame(const IInput &Input, bool SupportsCustomCandidateUi, int NewImeMode)
+{
+	SQmEditorImeFrame Frame;
+	if(!CLineInput::ValidateActiveInputRenderedThisFrame())
+		return Frame;
+
+	Frame.m_Action = QmImeComputeCandidateRenderAction(SupportsCustomCandidateUi, NewImeMode);
+	if(Frame.m_Action == EQmImeCandidateRenderAction::POPUP)
+	{
+		Frame.m_pOwner = CLineInput::GetActiveInput();
+		Frame.m_State = QmImeBuildPopupState(&Input, true, CLineInput::GetCompositionWindowPosition(), CLineInput::GetCompositionLineHeight());
+	}
+	return Frame;
+}
+
+class CQmEditorIme
+{
+public:
+	void OnFrame(CUi &Ui);
+	void Reset();
+
+private:
+	// 仅比较输入框身份，切换时丢弃旧候选和淡出动画。
+	const CLineInput *m_pOwner = nullptr;
+	CQmImeCandidatePopup m_Popup;
+	CUiV2AnimationRuntime m_AnimRuntime;
+	CUiV2Tree m_Tree;
+};
 
 class CQmImeManager
 {

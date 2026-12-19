@@ -24,6 +24,7 @@
 #include <engine/shared/localization.h>
 #include <engine/shared/websocket_client.h>
 
+#include <game/client/qm_ime_manager.h>
 #include <game/client/ui.h>
 #include <game/client/ui_listbox.h>
 #include <game/editor/enums.h>
@@ -129,6 +130,7 @@ class CEditor : public IEditor
 	class IStorage *m_pStorage = nullptr;
 	CRenderMap m_RenderMap;
 	CUi m_UI;
+	CQmEditorIme m_Ime;
 
 	std::vector<std::reference_wrapper<CEditorComponent>> m_vComponents;
 	CMapView m_MapView;

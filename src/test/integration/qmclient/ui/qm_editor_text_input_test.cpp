@@ -2,6 +2,7 @@
 #include <engine/keys.h>
 
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/qm_ime_manager.h>
 #include <game/editor/editor_server_settings_completion.h>
 
 #include <test/support/qm_real_ui_fixture.h>
@@ -16,7 +17,14 @@ namespace
 	class QmEditorTextInput : public qm_ui_test::CRealUiFixture
 	{
 	protected:
-		qm_ui_test::CTestInput m_Input;
+		class CEditorInput : public qm_ui_test::CTestInput
+		{
+		public:
+			const char *GetCandidate(int Index) const override { return Index == 0 ? "地" : "第"; }
+			int GetCandidateSelectedIndex() const override { return 1; }
+		};
+
+		CEditorInput m_Input;
 		qm_ui_test::CTestUiClient m_Client;
 		CLineInputNumber m_Number;
 		CLineInputBuffered<256> m_First;
@@ -168,6 +176,100 @@ namespace
 		EXPECT_FALSE(m_First.IsActive());
 		EXPECT_TRUE(m_Ui.ConsumeHotkey(CUi::HOTKEY_ENTER));
 		EXPECT_FALSE(m_Ui.ConsumeHotkey(CUi::HOTKEY_ENTER));
+	}
+
+	TEST_F(QmEditorTextInput, SaveFilenamePublishesCandidatesAtTheCaretBeforeCommit)
+	{
+		m_Rect = {80.0f, m_Ui.Screen()->h - 120.0f, 300.0f, 15.0f};
+		m_Ui.MapScreen();
+		Focus(m_First);
+		ASSERT_TRUE(Text("map"));
+		m_Input.m_Composing = true;
+		m_Input.m_CompositionText = "di";
+		m_Input.m_CompositionCursor = 2;
+		m_Input.m_CandidateCount = 2;
+		m_Ui.DoEditBox(&m_First, &m_Rect, 10.0f);
+		const int Starts = m_Input.m_TextInputStarts;
+		const auto Frame = QmImePrepareEditorFrame(m_Input, true, 1);
+		ASSERT_EQ(Frame.m_Action, EQmImeCandidateRenderAction::POPUP);
+		ASSERT_EQ(Frame.m_pOwner, &m_First);
+		ASSERT_TRUE(Frame.m_State.has_value());
+		EXPECT_TRUE(QmImeHasPopupContent(*Frame.m_State));
+		EXPECT_EQ(Frame.m_State->m_vCandidates, (std::vector<std::string>{"地", "第"}));
+		EXPECT_EQ(Frame.m_State->m_SelectedIndex, 1);
+		EXPECT_EQ(Frame.m_State->m_Composition, "di");
+		EXPECT_GT(Frame.m_State->m_AnchorScreen.x, 0.0f);
+		EXPECT_GT(Frame.m_State->m_AnchorScreen.y, m_Ui.Graphics()->ScreenHeight() * 0.5f);
+		EXPECT_GT(Frame.m_State->m_LineHeightScreen, 0.0f);
+		EXPECT_STREQ(m_First.GetString(), "map");
+		EXPECT_EQ(m_Input.m_TextInputStarts, Starts);
+		EXPECT_TRUE(m_First.IsActive());
+
+		m_Input.m_Composing = false;
+		m_Input.m_CandidateCount = 0;
+		ASSERT_TRUE(Text("第"));
+		Draw(m_First);
+		const auto Committed = QmImePrepareEditorFrame(m_Input, true, 1);
+		ASSERT_TRUE(Committed.m_State.has_value());
+		EXPECT_FALSE(QmImeHasPopupContent(*Committed.m_State));
+		EXPECT_STREQ(m_First.GetString(), "map第");
+	}
+
+	TEST_F(QmEditorTextInput, SwitchingFieldsAndClosingTheDialogRetiresEditorCandidates)
+	{
+		Focus(m_First);
+		m_Input.m_CandidateCount = 2;
+		Draw(m_First);
+		const auto First = QmImePrepareEditorFrame(m_Input, true, 1);
+		ASSERT_TRUE(First.m_State.has_value());
+		ASSERT_TRUE(QmImeHasPopupContent(*First.m_State));
+		Focus(m_Second);
+		const auto Second = QmImePrepareEditorFrame(m_Input, true, 1);
+		EXPECT_EQ(Second.m_pOwner, &m_Second);
+		ASSERT_TRUE(Second.m_State.has_value());
+		EXPECT_FALSE(QmImeHasPopupContent(*Second.m_State));
+
+		// 关闭后下一帧不再绘制输入框，即使设备仍有候选也不能继续显示。
+		m_Input.m_CandidateCount = 2;
+		const auto Closed = QmImePrepareEditorFrame(m_Input, true, 1);
+		EXPECT_EQ(Closed.m_pOwner, nullptr);
+		EXPECT_EQ(Closed.m_Action, EQmImeCandidateRenderAction::VALIDATE_ONLY);
+		EXPECT_FALSE(Closed.m_State.has_value());
+		EXPECT_FALSE(m_Second.IsActive());
+	}
+
+	TEST_F(QmEditorTextInput, ClosingAfterTheFilenameWasDrawnDiscardsItsCandidatesImmediately)
+	{
+		Focus(m_First);
+		m_Input.m_Composing = true;
+		m_Input.m_CandidateCount = 2;
+		Draw(m_First);
+		m_Ui.ReleaseActiveTextInput(&m_First);
+		const auto Closed = QmImePrepareEditorFrame(m_Input, true, 1);
+		EXPECT_EQ(Closed.m_Action, EQmImeCandidateRenderAction::VALIDATE_ONLY);
+		EXPECT_FALSE(Closed.m_State.has_value());
+		EXPECT_FALSE(m_Input.HasComposition());
+
+		Focus(m_First);
+		const auto Reopened = QmImePrepareEditorFrame(m_Input, true, 1);
+		ASSERT_TRUE(Reopened.m_State.has_value());
+		EXPECT_FALSE(QmImeHasPopupContent(*Reopened.m_State));
+	}
+
+	TEST_F(QmEditorTextInput, EditorRespectsLegacyAndNativeCandidateModes)
+	{
+		Focus(m_First);
+		m_Input.m_CandidateCount = 2;
+		Draw(m_First);
+		const auto Legacy = QmImePrepareEditorFrame(m_Input, true, 0);
+		EXPECT_EQ(Legacy.m_Action, EQmImeCandidateRenderAction::LEGACY);
+		EXPECT_FALSE(Legacy.m_State.has_value());
+		Draw(m_First);
+		const auto Native = QmImePrepareEditorFrame(m_Input, false, 1);
+		EXPECT_EQ(Native.m_Action, EQmImeCandidateRenderAction::VALIDATE_ONLY);
+		EXPECT_FALSE(Native.m_State.has_value());
+		EXPECT_TRUE(m_First.IsActive());
+		EXPECT_EQ(m_Input.m_CandidateCount, 2);
 	}
 
 	TEST_F(QmEditorTextInput, ImeConsumedEnterDoesNotReleaseDespiteRawKeyPress)
