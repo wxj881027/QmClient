@@ -100,6 +100,7 @@
 #include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/media_paths.h>
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/qmclient/perf_mouse.h>
 #include <game/client/components/qmclient/pose_capture.h>
 #include <game/client/components/qmclient/pose_file.h>
 #include <game/client/components/qmclient/pose_scene.h>
@@ -5883,6 +5884,10 @@ void CClient::Run()
 			bool QuitRequested = std::exchange(m_QuitRequestedWhileLoading, false);
 			if(PerfEnabled)
 			{
+				if(State() == IClient::STATE_ONLINE && !m_EditorActive && Graphics()->WindowActive())
+					QmPerfMouse().Poll(time_get_nanoseconds().count());
+				else
+					QmPerfMouse().Interrupt();
 				CPerfTimer StageTimer;
 				QuitRequested |= Input()->Update() != 0;
 				const double InputMs = StageTimer.ElapsedMs();
@@ -6287,6 +6292,7 @@ void CClient::Run()
 					CPerfTimer StageTimer;
 					m_pGraphics->Swap(PerfFrame());
 					MainThreadSwapMs = StageTimer.ElapsedMs();
+					QmPerfMouse().Swap(g_Config.m_ClDummy, time_get_nanoseconds().count());
 					char aExtra[96];
 					str_format(aExtra, sizeof(aExtra), "state=%d render_rate=%d throttle=%d", State(), GfxRefreshRate, RequestedRenderThrottleRate);
 					QmPerfLogStage("perf/main_thread", "graphics_swap", MainThreadSwapMs, false, this, nullptr, nullptr, aExtra);
@@ -10767,6 +10773,7 @@ void CClient::UpdateQmPerfFileLogger()
 		QmPerfBeginSession();
 		m_QmPerfLastFrameEnd = 0;
 		m_QmPerfFrameBatch = CQmPerfFrameBatch();
+		QmPerfMouse() = {};
 		try
 		{
 			QmPerfLogFields("perf/session", "\"event\":\"session_start\",\"schema\":2,\"sampling\":\"automatic\",\"frame_samples\":\"all\",\"target_fps\":300,\"version\":" + QmPerfJsonString(CLIENT_RELEASE_VERSION) + ",\"revision\":" + QmPerfJsonString(GIT_SHORTREV_HASH != nullptr ? GIT_SHORTREV_HASH : "unknown"), this);
@@ -10793,6 +10800,20 @@ void CClient::FinishQmPerfSession(bool Shutdown)
 	try
 	{
 		m_QmPerfFrameBatch.Flush(this);
+		const auto &Mouse = QmPerfMouse();
+		auto LogMouse = [this, &Mouse](const char *pStage, const CQmPerfMouse::CDistribution &Samples) {
+			if(Samples.Count() == 0)
+				return;
+			char aPayload[320];
+			str_format(aPayload, sizeof(aPayload),
+				"event=mouse_latency stage=%s samples=%" PRIu64 " coalesced=%" PRIu64 " p50_ms=%.2f p95_ms=%.2f p99_ms=%.2f max_ms=%.3f",
+				pStage, Samples.Count(), Mouse.m_Coalesced, Samples.PercentileMs(50), Samples.PercentileMs(95), Samples.PercentileMs(99), Samples.MaxMs());
+			QmPerfLogPayloadUnchecked("perf/mouse", aPayload, this);
+		};
+		LogMouse("poll_gap", Mouse.m_PollGap);
+		LogMouse("poll_to_read", Mouse.m_PollToRead);
+		LogMouse("read_to_cursor", Mouse.m_ReadToCursor);
+		LogMouse("read_to_swap", Mouse.m_ReadToSwap);
 		m_QmPerfConfigSnapshot.Update(this);
 		QmPerfFlushDropped(this);
 		QmPerfLogFields("perf/session", std::string("\"event\":\"session_end\",\"reason\":") + QmPerfJsonString(Shutdown ? "shutdown" : "disabled"), this);

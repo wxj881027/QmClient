@@ -3430,6 +3430,7 @@ if(CLIENT)
     keyboard.cpp
     keyboard.h
     input_ime.h
+    input_mouse_motion.h
     input_sdl3.h
     input_tsf.cpp
     input_tsf.h
@@ -4350,6 +4351,7 @@ if(CLIENT)
     components/qmclient/stutter_capture.cpp
     components/qmclient/stutter_capture.h
     components/qmclient/stutter_diagnostics.h
+    components/qmclient/perf_mouse.h
     components/qmclient/tee_hue_cycle.cpp
     components/qmclient/tee_hue_cycle.h
     components/qmclient/tee_trail_styles.cpp
@@ -5619,6 +5621,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/monitoring/qm_perf_diagnostics_test.cpp
     src/test/unit/qmclient/monitoring/qm_perf_config_snapshot_test.cpp
     src/test/unit/qmclient/monitoring/qm_perf_frame_batch_failure_test.cpp
+    src/test/unit/qmclient/monitoring/qm_perf_mouse_test.cpp
     src/test/unit/qmclient/monitoring/qm_perf_json_test.cpp
     src/test/unit/qmclient/monitoring/qm_device_sampler_lifecycle_test.cpp
     src/test/unit/qmclient/monitoring/qm_device_sampler_failure_test.cpp
@@ -7087,6 +7090,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       src/test/unit/engine/input_event_admission_test.cpp
       src/test/unit/engine/input_joystick_lifetime_test.cpp
       src/test/unit/engine/input_sdl3_boundaries_test.cpp
+      src/test/integration/engine/input_mouse_motion_test.cpp
       src/test/integration/engine/audio_sdl3_test.cpp
       src/test/unit/engine/sound_voice_handle_test.cpp
     )

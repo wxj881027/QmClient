@@ -3,6 +3,7 @@
 #ifndef ENGINE_CLIENT_INPUT_H
 #define ENGINE_CLIENT_INPUT_H
 
+#include "input_mouse_motion.h"
 #include "input_tsf.h"
 
 #include <engine/console.h>
@@ -85,6 +86,7 @@ private:
 	float GetJoystickDeadzone();
 
 	bool m_InputGrabbed;
+	CSdlMouseMotionQueue m_MouseMotionQueue;
 	bool m_JoystickInitialized = false;
 	SDL_Window *Window() const;
 

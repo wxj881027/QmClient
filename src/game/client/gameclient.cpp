@@ -41,6 +41,7 @@
 #include "components/qmclient/jelly_tee.h"
 #include "components/qmclient/modes.h"
 #include "components/qmclient/perf_logging.h"
+#include "components/qmclient/perf_mouse.h"
 #include "components/qmclient/player_display_privacy.h"
 #include "components/qmclient/predicted_event_queue.h"
 #include "components/qmclient/qm_hook_coll_tuning.h"
@@ -1558,12 +1559,25 @@ void CGameClient::OnUpdate()
 	// handle mouse movement
 	float x = 0.0f, y = 0.0f;
 	IInput::ECursorType CursorType = Input()->CursorRelative(&x, &y);
+	const bool TrackMouse = QmPerfEnabled() && CursorType == IInput::CURSOR_MOUSE;
+	const int64_t ReadNs = TrackMouse ? time_get_nanoseconds().count() : 0;
+	if(QmPerfEnabled() && (m_Menus.IsActive() || !m_Snap.m_pLocalCharacter || m_Snap.m_SpecInfo.m_Active || CursorType == IInput::CURSOR_JOYSTICK))
+		QmPerfMouse().Interrupt();
 	if(CursorType != IInput::CURSOR_NONE)
 	{
 		for(auto &pComponent : m_vpInput)
 		{
 			if(pComponent->OnCursorMove(x, y, CursorType))
+			{
+				if(TrackMouse)
+				{
+					if(pComponent == &m_Controls)
+						QmPerfMouse().Motion(g_Config.m_ClDummy, ReadNs);
+					else
+						QmPerfMouse().Interrupt();
+				}
 				break;
+			}
 		}
 	}
 
