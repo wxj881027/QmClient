@@ -2216,6 +2216,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 無法準備詞表，繼續使用上次成功載入的詞條。
 
+Cannot read cfg file
+== 無法讀取 CFG 檔案
+
 Cannot read complete word list file. Previous words remain active.
 == 無法完整讀取詞表檔案，繼續使用上次成功載入的詞條。
 
@@ -2306,8 +2309,11 @@ Center line width (requires qm_show_center)
 CFG
 == CFG
 
-Cfg changed on disk. Revert before saving.
-== 磁碟上的 CFG 已變更，請先重新讀取再儲存。
+Cfg changed on disk
+== 磁碟上的 CFG 已變更
+
+Cfg file exceeds 64 KiB
+== CFG 檔案超過 64 KiB
 
 cfg has no bindwheel entries
 == cfg 中沒有綁定輪盤條目
@@ -5126,6 +5132,9 @@ Edit color
 Edit Entry
 == 編輯條目
 
+Edit exceeds the 64 KiB limit by %zu bytes.
+== 本次編輯超出 64 KiB 上限 %zu 位元組。
+
 Edit HUD
 == 編輯 HUD
 
@@ -5964,7 +5973,7 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 == 實驗性：伺服器支援 PingEx 時，依主連線的探測回覆統計，為後續送出的 UDP 封包增加副本。上傳流量可能增至三倍；下行掉包和遲到的重複封包仍可能造成問題。
 
 EXPLORER
-== EXPLORER
+== 檔案總管
 
 Export
 == 導出
@@ -8140,6 +8149,9 @@ Invalid title appearance
 
 Invalid translation backend
 == 無效的翻譯後端
+
+Invalid UTF-8 or embedded NUL in cfg file
+== CFG 檔案含無效 UTF-8 或空字元
 
 Invalid X coordinate.
 == 無效的 X 座標
@@ -10334,6 +10346,9 @@ No maps found on this server!
 No maps match these filters
 == 沒有符合篩選條件的地圖
 
+No matches
+== 沒有相符結果
+
 No matching assets.
 == 沒有匹配的材質。
 
@@ -11158,9 +11173,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == 貼上瀏覽器中的 sp_dc cookie
-
-Path must stay inside qm_bind/
-== 路徑必須位於 qm_bind/ 之內
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == 用於驗證 MySQL/MariaDB 伺服器憑證的 CA 憑證路徑
@@ -13613,6 +13625,9 @@ Save
 Save (Ctrl+S)
 == 儲存（Ctrl+S）
 
+Save a copy
+== 儲存副本
+
 Save a replay of the last defined amount of seconds
 == 保存最近設定秒數的回放
 
@@ -13625,6 +13640,9 @@ Save all changes before turning off the editor?
 Save and bind
 == 儲存並綁定
 
+Save and rename
+== 儲存並重新命名
+
 Save and restore notifications
 == 存檔和讀檔提醒
 
@@ -13633,9 +13651,6 @@ Save asset before closing?
 
 Save banlist in a file
 == 將禁止列表保存在文件中
-
-Save before renaming
-== 重新命名前請先儲存
 
 Save changes
 == 保存更改

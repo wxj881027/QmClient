@@ -2216,6 +2216,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Kelime listesi hazırlanamadı. Önceki kelimeler etkin kalıyor.
 
+Cannot read cfg file
+== CFG dosyası okunamadı
+
 Cannot read complete word list file. Previous words remain active.
 == Kelime listesi dosyası tamamen okunamıyor. Önceki kelimeler etkin kalır.
 
@@ -2306,8 +2309,11 @@ Center line width (requires qm_show_center)
 CFG
 == CFG
 
-Cfg changed on disk. Revert before saving.
-== Diskteki CFG değişti. Kaydetmeden önce yeniden yükleyin.
+Cfg changed on disk
+== Diskteki CFG değişti
+
+Cfg file exceeds 64 KiB
+== CFG dosyası 64 KiB sınırını aşıyor
 
 cfg has no bindwheel entries
 == cfg içinde bind tekerleği girdisi yok
@@ -5126,6 +5132,9 @@ Edit color
 Edit Entry
 == Girişi Düzenle
 
+Edit exceeds the 64 KiB limit by %zu bytes.
+== Düzenleme 64 KiB sınırını %zu bayt aşıyor.
+
 Edit HUD
 == HUD'u düzenle
 
@@ -5964,7 +5973,7 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 == Deneysel: PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir.
 
 EXPLORER
-== EXPLORER
+== Gezgin
 
 Export
 == Dışa aktar
@@ -8140,6 +8149,9 @@ Invalid title appearance
 
 Invalid translation backend
 == Geçersiz çeviri arka ucu
+
+Invalid UTF-8 or embedded NUL in cfg file
+== CFG dosyasında geçersiz UTF-8 veya NUL karakteri var
 
 Invalid X coordinate.
 == Geçersiz X koordinatı.
@@ -10334,6 +10346,9 @@ No maps found on this server!
 No maps match these filters
 == Bu filtrelere uyan harita yok
 
+No matches
+== Eşleşme yok
+
 No matching assets.
 == Eşleşen varlık yok.
 
@@ -11158,9 +11173,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Tarayıcıdan sp_dc çerezini yapıştırın
-
-Path must stay inside qm_bind/
-== Yol qm_bind/ içinde kalmalı
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == MySQL/MariaDB sunucu sertifikasını doğrulamak için CA sertifikasının yolu
@@ -13613,6 +13625,9 @@ Save
 Save (Ctrl+S)
 == Kaydet (Ctrl+S)
 
+Save a copy
+== Kopyasını kaydet
+
 Save a replay of the last defined amount of seconds
 == Son tanımlanan saniye sayısının tekrar oynatmasını kaydet
 
@@ -13625,6 +13640,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Kaydet ve bağla
 
+Save and rename
+== Kaydet ve yeniden adlandır
+
 Save and restore notifications
 == Kaydetme ve yükleme bildirimleri
 
@@ -13633,9 +13651,6 @@ Save asset before closing?
 
 Save banlist in a file
 == Yasak listesini bir dosyaya kaydet
-
-Save before renaming
-== Yeniden adlandırmadan önce kaydedin
 
 Save changes
 == Değişiklikleri kaydet
