@@ -8,8 +8,10 @@
 #include <base/system.h>
 
 #include <engine/console.h>
+#include <engine/engine.h>
 #include <engine/http.h>
 #include <engine/serverbrowser.h>
+#include <engine/shared/jobs.h>
 #include <engine/shared/json.h>
 #include <engine/shared/jsonwriter.h>
 #include <engine/shared/localization.h>
@@ -147,6 +149,35 @@ namespace
 	{
 		return !Value.empty() && Value.size() <= MaxLength && str_utf8_check(Value.c_str()) &&
 		       std::none_of(Value.begin(), Value.end(), [](unsigned char Ch) { return Ch < 0x20 || Ch == 0x7f; });
+	}
+
+	// DDNet 排行页公布的积分规则：分数 = 星数 × 倍率 + 基础分。未知玩法或不能整除时不猜星级。
+	int DdnetStars(std::string_view Type, int Points)
+	{
+		struct SRule
+		{
+			std::string_view m_Type;
+			int m_Multiplier;
+			int m_Offset;
+		};
+		static constexpr SRule s_aRules[] = {
+			{"Novice", 1, 0}, {"Moderate", 2, 5}, {"Brutal", 3, 15}, {"Insane", 4, 30},
+			{"Dummy", 5, 5}, {"DDmaX", 4, 0}, {"Event", 4, 0}, {"Oldschool", 6, 0},
+			{"Solo", 4, 0}, {"Race", 2, 0}};
+		if(Type == "Fun" && Points == 0)
+			return 0;
+		if(Type.starts_with("DDmaX."))
+			Type = "DDmaX";
+		for(const auto &Rule : s_aRules)
+		{
+			if(Type != Rule.m_Type)
+				continue;
+			const int Value = Points - Rule.m_Offset;
+			if(Value < 0 || Value % Rule.m_Multiplier != 0 || Value / Rule.m_Multiplier > 5)
+				return -1;
+			return Value / Rule.m_Multiplier;
+		}
+		return -1;
 	}
 
 	bool IsDdnetServer(const CServerInfo &Server)
@@ -482,6 +513,134 @@ bool CQmMapDifficultyCatalog::SDdnetKeyLess::operator()(std::string_view A, std:
 	return A.size() < B.size();
 }
 
+class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
+{
+	std::shared_ptr<IHttpRequest> m_pRequest;
+
+	void Run() override
+	{
+		try
+		{
+			std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(m_pRequest->ResultJson(), json_value_free);
+			m_pRequest.reset();
+			if(!pRoot || pRoot->type != json_object)
+				return;
+			const json_value *pTypes = json_object_get(pRoot.get(), "types");
+			if(pTypes->type != json_object || pTypes->u.object.length > 64)
+				return;
+			size_t Count = 0;
+			for(unsigned i = 0; i < pTypes->u.object.length; ++i)
+			{
+				const auto &Type = pTypes->u.object.values[i];
+				const json_value *pMaps = json_object_get(Type.value, "maps");
+				if(pMaps->type != json_object || pMaps->u.object.length > MAX_DDNET_ENTRIES - Count)
+					return;
+				Count += pMaps->u.object.length;
+			}
+			m_vEntries.reserve(Count);
+			for(unsigned i = 0; i < pTypes->u.object.length; ++i)
+			{
+				const auto &Type = pTypes->u.object.values[i];
+				const std::string Category(Type.name, Type.name_length);
+				if(!ValidField(Category, 64))
+					return;
+				const json_value *pMaps = json_object_get(Type.value, "maps");
+				for(unsigned j = 0; j < pMaps->u.object.length; ++j)
+				{
+					const auto &Map = pMaps->u.object.values[j];
+					const json_value *pPoints = json_object_get(Map.value, "points");
+					// 同一批里混有残缺记录时，不能用剩下的几张图覆盖之前的完整评分。
+					if(pPoints->type != json_integer || pPoints->u.integer < 0 || pPoints->u.integer > 10000)
+						return;
+					const int Points = static_cast<int>(pPoints->u.integer);
+					const int Stars = DdnetStars(Category, Points);
+					if(Stars < 0 || Map.name_length >= MAX_MAP_LENGTH)
+						continue;
+					SEntry Entry{std::string(Map.name, Map.name_length), Category, Stars, 5, Points};
+					if(ValidField(Entry.m_MapName, MAX_MAP_LENGTH - 1))
+						m_vEntries.push_back(std::move(Entry));
+				}
+			}
+			std::sort(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &A, const SEntry &B) { return A.m_MapName < B.m_MapName; });
+			// 同名出现在多个分类时整批保留上次结果，避免发布互相矛盾的评级。
+			m_Success = !m_vEntries.empty() && std::adjacent_find(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &A, const SEntry &B) {
+				return A.m_MapName == B.m_MapName;
+			}) == m_vEntries.end();
+		}
+		catch(...)
+		{
+			m_Success = false;
+		}
+	}
+
+public:
+	explicit CRatingsJob(std::shared_ptr<IHttpRequest> pRequest) :
+		m_pRequest(std::move(pRequest)) {}
+	std::vector<SEntry> m_vEntries;
+	bool m_Success = false;
+};
+
+void CQmMapDifficultyCatalog::RequestDdnetRatings(IHttp &Http, int64_t Now, bool Refresh)
+{
+	if(Now < (Refresh ? m_NextRatingsRefresh : m_NextRatingsRequest) || m_pRatingsRequest || m_pRatingsJob)
+		return;
+	m_NextRatingsRefresh = Now + 3 * time_freq();
+	m_NextRatingsRequest = Now + 60 * time_freq();
+	try
+	{
+		// 公开的默认玩家页包含全服地图积分。固定使用公共地址，只读取 types，既不上传本地昵称也不逐图请求。
+		m_pRatingsRequest = m_CreateRequest("https://ddnet.org/players/?json2=nameless%20tee");
+		if(!m_pRatingsRequest)
+			return;
+		m_pRatingsRequest->Timeout({5000, 15000, 1024, 10});
+		m_pRatingsRequest->MaxResponseSize(MAX_DDNET_CACHE_BYTES);
+		m_pRatingsRequest->LogProgress(HTTPLOG::NONE);
+		Http.Run(m_pRatingsRequest);
+	}
+	catch(...)
+	{
+		m_pRatingsRequest.reset();
+	}
+}
+
+bool CQmMapDifficultyCatalog::PollDdnetRatings(IEngine &Engine)
+{
+	if(m_pRatingsRequest && m_pRatingsRequest->Done())
+	{
+		if(m_pRatingsRequest->State() == EHttpState::DONE && m_pRatingsRequest->CompletedStatusCode() == 200)
+		{
+			try
+			{
+				auto pJob = std::make_shared<CRatingsJob>(m_pRatingsRequest);
+				if(Engine.TryAddJob(pJob))
+					m_pRatingsJob = std::move(pJob);
+			}
+			catch(...)
+			{
+				// 内存或任务队列不可用时保留上次快照，等下一个刷新窗口。
+			}
+		}
+		m_pRatingsRequest.reset();
+	}
+	if(!m_pRatingsJob || !m_pRatingsJob->Finished())
+		return false;
+	auto pJob = std::move(m_pRatingsJob);
+	if(pJob->State() != IJob::STATE_DONE || !pJob->m_Success || pJob->m_vEntries == m_vRatings)
+		return false;
+	m_vRatings.swap(pJob->m_vEntries);
+	++m_RatingsRevision;
+	++m_Revision;
+	return true;
+}
+
+const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::CurrentDdnetRating(std::string_view Map) const
+{
+	const auto It = std::lower_bound(m_vRatings.begin(), m_vRatings.end(), Map, [](const SEntry &Entry, std::string_view Name) {
+		return Entry.m_MapName < Name;
+	});
+	return It != m_vRatings.end() && It->m_MapName == Map ? &*It : nullptr;
+}
+
 void CQmMapDifficultyCatalog::RequestDdnetDifficulty(const CServerInfo &Server, IHttp &Http, int64_t Now)
 {
 	if(Now < m_NextDdnetRequestTime || m_DdnetRequests.size() >= 2 || m_DdnetEntries.size() >= MAX_DDNET_ENTRIES ||
@@ -593,6 +752,11 @@ bool CQmMapDifficultyCatalog::PollDdnetRequests(int64_t Now)
 
 void CQmMapDifficultyCatalog::CancelDdnetRequests()
 {
+	if(m_pRatingsRequest)
+		m_pRatingsRequest->Abort();
+	m_pRatingsRequest.reset();
+	m_pRatingsJob.reset();
+	m_NextRatingsRequest = m_NextRatingsRefresh = 0;
 	for(const auto &[Key, Request] : m_DdnetRequests)
 		Request.m_pRequest->Abort();
 	m_DdnetRequests.clear();
@@ -1246,6 +1410,11 @@ const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::Find(const char 
 {
 	if(pMapName == nullptr || pMapName[0] == '\0')
 		return nullptr;
+	if(!m_vRatings.empty())
+	{
+		if(const auto *pRating = CurrentDdnetRating(pMapName))
+			return pRating;
+	}
 	const auto Cached = m_DdnetEntries.find(pMapName);
 	if(Cached != m_DdnetEntries.end())
 		return &Cached->second;

@@ -44,6 +44,8 @@ namespace QmVoteMaps
 		int m_Finishers = -1;
 		double m_AverageSeconds = -1.0;
 		double m_MedianSeconds = -1.0;
+		int m_Stars = -1;
+		int m_Points = -1;
 	};
 
 	enum class ECompletion

@@ -101,12 +101,38 @@ TEST(VoteMapLibrary, MalformedRefreshPreservesLastValidCatalog)
 
 TEST(VoteMapLibrary, InvalidEntriesDoNotHideValidOrNewCategories)
 {
-	const char *pJson = R"([null,{"name":"Broken","type":"Race","difficulty":"2"},{"name":"Future","type":"New category","difficulty":1},{"name":"future","type":"Race","difficulty":4}])";
+	const char *pJson = R"([null,{"name":"Broken","type":"Race","difficulty":"2"},{"name":"Future","type":"New category","difficulty":1},{"name":"future","type":"Race","difficulty":4},{"name":"Future","type":"Race","difficulty":5}])";
 	std::vector<SMap> vMaps;
 	ASSERT_TRUE(ParseCatalog(pJson, str_length(pJson), vMaps));
-	ASSERT_EQ(vMaps.size(), 1u);
+	ASSERT_EQ(vMaps.size(), 2u);
 	EXPECT_EQ(vMaps[0].m_Name, "Future");
 	EXPECT_EQ(vMaps[0].m_Category, "New category");
+	EXPECT_EQ(vMaps[1].m_Name, "future");
+	EXPECT_EQ(vMaps[1].m_Category, "Race");
+}
+
+TEST(VoteMapLibrary, KeepsDistinctOfficialMapsAndChoosesTheMatchingVoteWhenOnlyCaseDiffers)
+{
+	const char *pJson = R"([{"name":"Skyfly","type":"DDmaX.Pro","difficulty":4},{"name":"SkyFly","type":"Dummy","difficulty":1}])";
+	std::vector<SMap> vMaps;
+	ASSERT_TRUE(ParseCatalog(pJson, str_length(pJson), vMaps));
+	ASSERT_EQ(vMaps.size(), 2u);
+	CVoteOptionClient aOptions[3]{};
+	str_copy(aOptions[0].m_aDescription, "Map: Skyfly");
+	str_copy(aOptions[1].m_aDescription, "Map: SkyFly");
+	str_copy(aOptions[2].m_aDescription, "Map: SKYFLY");
+	aOptions[0].m_pNext = &aOptions[1];
+	aOptions[1].m_pNext = &aOptions[2];
+	const auto vMerged = MergeCatalog(vMaps, aOptions);
+	ASSERT_EQ(vMerged.size(), 3u);
+	SFilter Filter;
+	Filter.m_Search = "skyfly";
+	for(const auto &Map : vMerged)
+		EXPECT_TRUE(Matches(Map, Filter, false, ECompletion::UNKNOWN));
+	EXPECT_EQ(FindOption(aOptions, "Skyfly"), 0);
+	EXPECT_EQ(FindOption(aOptions, "SkyFly"), 1);
+	EXPECT_EQ(FindOption(aOptions, "SKYFLY"), 2);
+	EXPECT_EQ(FindOption(aOptions, "skyfly"), -1);
 }
 
 TEST(VoteMapLibrary, CatalogDoesNotTruncateLongMapNamesToVoteDescriptionSize)

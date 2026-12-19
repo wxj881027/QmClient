@@ -13,7 +13,6 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <set>
 #include <string_view>
 #include <utility>
 
@@ -48,7 +47,19 @@ namespace
 
 	bool NameLess(const QmVoteMaps::SMap &A, const QmVoteMaps::SMap &B)
 	{
-		return str_comp_nocase(A.m_Name.c_str(), B.m_Name.c_str()) < 0;
+		const int Order = str_comp_nocase(A.m_Name.c_str(), B.m_Name.c_str());
+		return Order != 0 ? Order < 0 : A.m_Name < B.m_Name;
+	}
+
+	void SortCatalog(std::vector<QmVoteMaps::SMap> &vMaps)
+	{
+		// 官网有仅大小写不同、作者和分区都不同的地图。只合并原名完全相同的条目，保留排在前面的官网元数据。
+		if(!std::is_sorted(vMaps.begin(), vMaps.end(), NameLess))
+			std::stable_sort(vMaps.begin(), vMaps.end(), NameLess);
+		vMaps.erase(std::unique(vMaps.begin(), vMaps.end(), [](const auto &A, const auto &B) {
+			return A.m_Name == B.m_Name;
+		}),
+			vMaps.end());
 	}
 
 	struct SCategoryAlias
@@ -211,11 +222,7 @@ bool QmVoteMaps::ParseCatalog(const char *pJson, size_t Length, std::vector<SMap
 	}
 	if(vParsed.empty())
 		return false;
-	std::stable_sort(vParsed.begin(), vParsed.end(), NameLess);
-	vParsed.erase(std::unique(vParsed.begin(), vParsed.end(), [](const SMap &A, const SMap &B) {
-		return str_comp_nocase(A.m_Name.c_str(), B.m_Name.c_str()) == 0;
-	}),
-		vParsed.end());
+	SortCatalog(vParsed);
 	vMaps.swap(vParsed);
 	return true;
 }
@@ -231,6 +238,8 @@ bool QmVoteMaps::ParseDetails(const char *pJson, size_t Length, const SMap &Map,
 		return false;
 	SDetails Parsed;
 	Parsed.m_Finishers = IntField(pRoot.get(), "finishers", std::numeric_limits<int>::max());
+	Parsed.m_Stars = IntField(pRoot.get(), "difficulty", 5);
+	Parsed.m_Points = IntField(pRoot.get(), "points", 10000);
 	const json_value *pAverage = json_object_get(pRoot.get(), "average_time");
 	if(pAverage->type == json_integer || pAverage->type == json_double)
 	{
@@ -439,14 +448,18 @@ int QmVoteMaps::FindOption(const CVoteOptionClient *pFirst, const char *pMapName
 	if(pMapName == nullptr || pMapName[0] == '\0')
 		return -1;
 	int Index = 0;
+	int Fallback = -1;
 	for(const CVoteOptionClient *pOption = pFirst; pOption; pOption = pOption->m_pNext, ++Index)
 	{
 		SMap Map;
-		if((ParseVoteMap(pOption->m_aDescription, Map) && str_comp_nocase(Map.m_Name.c_str(), pMapName) == 0) ||
-			str_comp_nocase(pOption->m_aDescription, pMapName) == 0)
+		const char *pName = ParseVoteMap(pOption->m_aDescription, Map) ? Map.m_Name.c_str() : pOption->m_aDescription;
+		if(str_comp(pName, pMapName) == 0 || str_comp(pOption->m_aDescription, pMapName) == 0)
 			return Index;
+		if(str_comp_nocase(pName, pMapName) == 0 || str_comp_nocase(pOption->m_aDescription, pMapName) == 0)
+			Fallback = Fallback == -1 ? Index : -2;
 	}
-	return -1;
+	// 保留旧服务器的大小写兼容；多个候选时不猜投票目标。
+	return Fallback >= 0 ? Fallback : -1;
 }
 
 QmVoteMaps::EVoteResult QmVoteMaps::ServerVoteResult(int ClientId, int Team, const char *pMessage)
@@ -471,26 +484,13 @@ QmVoteMaps::EVoteResult QmVoteMaps::ServerVoteResult(int ClientId, int Team, con
 std::vector<QmVoteMaps::SMap> QmVoteMaps::MergeCatalog(const std::vector<SMap> &vCatalog, const CVoteOptionClient *pFirst)
 {
 	std::vector<SMap> vResult = vCatalog;
-	std::set<std::string> Names;
-	for(const auto &Map : vCatalog)
-	{
-		std::string Lower = Map.m_Name;
-		for(char &Character : Lower)
-			Character = str_uppercase(Character);
-		Names.insert(Lower);
-	}
 	for(const CVoteOptionClient *pOption = pFirst; pOption; pOption = pOption->m_pNext)
 	{
 		SMap Map;
-		if(!ParseVoteMap(pOption->m_aDescription, Map))
-			continue;
-		std::string Lower = Map.m_Name;
-		for(char &Character : Lower)
-			Character = str_uppercase(Character);
-		if(Names.insert(Lower).second)
+		if(ParseVoteMap(pOption->m_aDescription, Map))
 			vResult.push_back(std::move(Map));
 	}
-	std::stable_sort(vResult.begin(), vResult.end(), NameLess);
+	SortCatalog(vResult);
 	return vResult;
 }
 

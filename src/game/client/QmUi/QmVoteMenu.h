@@ -8,6 +8,7 @@ class CGameClient;
 
 #include <generated/protocol.h>
 
+#include <game/client/components/qmclient/map_difficulty_catalog.h>
 #include <game/client/components/qmclient/map_preview_panel.h>
 #include <game/client/components/qmclient/server_vote_list.h>
 #include <game/client/components/qmclient/vote_map_loader.h>
@@ -49,6 +50,7 @@ struct SQmVoteMenuState
 	std::string m_SelectedName;
 	uint64_t m_OptionsRevision = std::numeric_limits<uint64_t>::max();
 	uint64_t m_CatalogRevision = std::numeric_limits<uint64_t>::max();
+	uint64_t m_RatingsRevision = 0;
 	EQmVoteMenuPage m_Page = EQmVoteMenuPage::OPTIONS;
 	CQmVoteMenuMode m_Mode;
 	CQmServerVoteList m_ServerList;
@@ -65,11 +67,24 @@ struct SQmVoteMenuState
 	std::set<std::string> m_Favorites;
 };
 
-inline bool QmTryPrepareDdnetVoteMaps(const std::vector<QmVoteMaps::SMap> &vCatalog, const CVoteOptionClient *pFirst, std::vector<QmVoteMaps::SMap> &vCandidate)
+inline bool QmTryPrepareDdnetVoteMaps(const std::vector<QmVoteMaps::SMap> &vCatalog, const CVoteOptionClient *pFirst, std::vector<QmVoteMaps::SMap> &vCandidate, const CQmMapDifficultyCatalog *pRatings = nullptr)
 {
 	try
 	{
-		vCandidate = QmVoteMaps::MergeCatalog(vCatalog, pFirst);
+		auto vMerged = QmVoteMaps::MergeCatalog(vCatalog, pFirst);
+		if(pRatings && pRatings->RatingsRevision())
+		{
+			for(auto &Map : vMerged)
+			{
+				if(const auto *pRating = pRatings->CurrentDdnetRating(Map.m_Name))
+				{
+					Map.m_Category = pRating->m_Category;
+					Map.m_Stars = pRating->m_Stars;
+					Map.m_Points = pRating->m_Points;
+				}
+			}
+		}
+		vCandidate.swap(vMerged);
 		return true;
 	}
 	catch(const std::bad_alloc &)

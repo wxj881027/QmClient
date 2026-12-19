@@ -1397,6 +1397,14 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 
 	const int64_t Now = time_get();
 	const bool NeedDifficultyForList = g_Config.m_QmMapBrowserStarMask || g_Config.m_QmMapBrowserCategoryMask || ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY;
+	bool CheckedRatings = Ui()->RenderOnly();
+	auto CheckRatings = [&](const CServerInfo &Server) {
+		if(!CheckedRatings && str_comp(Server.m_aCommunityId, IServerBrowser::COMMUNITY_DDNET) == 0)
+		{
+			m_MapDifficultyCatalog.RequestDdnetRatings(*Http(), Now);
+			CheckedRatings = true;
+		}
+	};
 	auto RequestDifficulty = [&](const CServerInfo &Server) {
 		if(!Ui()->RenderOnly())
 		{
@@ -1446,6 +1454,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			const CServerInfo *pServer = ServerBrowser()->SortedGet(SortedIndex);
 			if(pServer == nullptr)
 				continue;
+			// 已知旧星级也会被筛掉，必须在过滤前检查官方评分，不能只对未知地图补查。
+			if(NeedDifficultyForList)
+				CheckRatings(*pServer);
 			const CQmMapDifficultyCatalog::SEntry *pDifficulty = m_MapDifficultyCatalog.FindForServer(*pServer, MapCategoryHintFromServer(pServer));
 			const int Stars = pDifficulty != nullptr ? pDifficulty->m_Stars : -1;
 			// 收藏只参与“只看收藏”分支；关闭时跳过集合查找，避免逐服务器构造字符串。
@@ -1694,7 +1705,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		// 同一行重复调用由 RequestServerPing 的队列/失败/同 IP 窗口判断去重。
 		ServerBrowser()->RequestServerPing(pItem->m_aAddresses[0]);
 		if(!NeedDifficultyForList)
+		{
+			CheckRatings(*pItem);
 			RequestDifficulty(*pItem);
+		}
 
 		// Resolve row-only data after visibility is known. The list can contain
 		// hundreds of servers while only a few rows are on screen; doing these

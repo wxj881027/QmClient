@@ -225,16 +225,19 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	const char *pType = pEntry && pEntry->m_Info.m_aCommunityType[0] ? pEntry->m_Info.m_aCommunityType : Server.m_aCommunityType;
 	State.m_Loader.SetAxiomMode(Axiom ? QmResolveAxiomModeFromServerContext({pType, Server.m_aName}) : EQmAxiomMode::NONE);
 	const CCommunity *pCommunity = Axiom ? nullptr : ServerBrowser()->Community(IServerBrowser::COMMUNITY_DDNET);
+	if(!Axiom && !Ui()->RenderOnly())
+		m_MapDifficultyCatalog.RequestDdnetRatings(*Http(), time_get());
 	State.m_Loader.Update(Http(), Engine(), Client()->LocalTime(), &GameClient()->m_QmAxiomScores.OpenApiBudget(), g_Config.m_QmAxiomApiKey);
-	if(!Axiom && ((State.m_OptionsRevision != Voting.OptionsRevision() && !Voting.IsReceivingOptions()) || State.m_CatalogRevision != State.m_Loader.Revision()))
+	if(!Axiom && ((State.m_OptionsRevision != Voting.OptionsRevision() && !Voting.IsReceivingOptions()) || State.m_CatalogRevision != State.m_Loader.Revision() || State.m_RatingsRevision != m_MapDifficultyCatalog.RatingsRevision()))
 	{
 		std::vector<QmVoteMaps::SMap> vCandidate;
-		if(!QmTryPrepareDdnetVoteMaps(State.m_Loader.Maps(), Voting.FirstOption(), vCandidate))
+		if(!QmTryPrepareDdnetVoteMaps(State.m_Loader.Maps(), Voting.FirstOption(), vCandidate, &m_MapDifficultyCatalog))
 			return;
 		ClearVoteMapItems(Ui(), State.m_vMaps);
 		State.m_vMaps.swap(vCandidate);
 		State.m_OptionsRevision = Voting.OptionsRevision();
 		State.m_CatalogRevision = State.m_Loader.Revision();
+		State.m_RatingsRevision = m_MapDifficultyCatalog.RatingsRevision();
 		State.m_Dirty = true;
 	}
 	const auto &vMaps = Axiom ? State.m_AxiomMenu.m_vMaps : State.m_vMaps;
@@ -322,7 +325,11 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	Header.VSplitRight(8.0f, &Header, nullptr);
 	static CButtonContainer s_Refresh;
 	if(ui_widget::IconButton(ui_widget::ControlContext(Ui()), &s_Refresh, EQmIcon::ARROW_ROTATE_RIGHT, FontIcons::FONT_ICON_ARROW_ROTATE_RIGHT, Refresh, State.m_Loader.Loading()))
+	{
 		State.m_Loader.Refresh(Http());
+		if(!Axiom)
+			m_MapDifficultyCatalog.RequestDdnetRatings(*Http(), time_get(), true);
+	}
 	GameClient()->m_Tooltips.DoToolTip(&s_Refresh, &Refresh, State.m_Loader.Loading() ? Localize("Loading…") : Localize("Refresh"));
 	Header.VSplitRight(Header.w * 0.34f, &Search, &Exclude);
 	Search.VSplitRight(8.0f, &Search, nullptr);
