@@ -399,6 +399,9 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBu
 
 	UseProgram(m_pPrimitiveProgramTextured);
 	SetState(pCommand->m_State, m_pPrimitiveProgramTextured);
+	// UI 模糊最终全分辨率合成输出到 8-bit 帧缓冲前叠加静态 IGN 抖动；其余离屏合成传 0。
+	if(m_pPrimitiveProgramTextured->m_LocDither >= 0)
+		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, pCommand->m_DitherBand ? 1.0f : 0.0f);
 	BindRenderTargetTexture(Target.m_Texture);
 
 	UploadStreamBufferData(EPrimitiveType::QUADS, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);

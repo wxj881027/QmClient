@@ -792,6 +792,8 @@ public:
 		bool m_NativeTextureCoordinates = false;
 		// 已合成背景的实时画面直接复制颜色，避免纹理 Alpha 再混合一次。
 		bool m_Opaque = false;
+		// 全分辨率离屏纹理写入 8-bit 帧缓冲前加静态 IGN 抖动，抑制暗部渐变色带。
+		bool m_DitherBand = false;
 		int m_Corners = 0;
 		float m_Rounding = 0.0f;
 		// 圆角曲线：和 RenderRoundedRectSdf 用同一套形状参数，离屏掩码才不会和面板差一个角。

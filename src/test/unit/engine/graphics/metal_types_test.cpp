@@ -10,9 +10,10 @@ TEST(MetalTypes, UniformsMatchTheMSLBufferLayout)
 	EXPECT_EQ(alignof(SMetalUniforms), 16U);
 	EXPECT_EQ(sizeof(SMetalFloat4x4), 64U);
 	EXPECT_EQ(sizeof(SMetalFloat4), 16U);
-	EXPECT_EQ(sizeof(SMetalUniforms), 80U);
+	EXPECT_EQ(sizeof(SMetalUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalUniforms, m_MVP), 0U);
 	EXPECT_EQ(offsetof(SMetalUniforms, m_Color), 64U);
+	EXPECT_EQ(offsetof(SMetalUniforms, m_Params), 80U);
 	EXPECT_EQ(alignof(SMetalTextUniforms), 16U);
 	EXPECT_EQ(sizeof(SMetalTextUniforms), 112U);
 	EXPECT_EQ(offsetof(SMetalTextUniforms, m_OutlineColor), 80U);
@@ -20,6 +21,7 @@ TEST(MetalTypes, UniformsMatchTheMSLBufferLayout)
 	EXPECT_EQ(sizeof(SMetalTileUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalTileUniforms, m_Transform), 80U);
 	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_QuadOffset), 64U + METAL_MAX_QUADS * 32U);
+	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_Dither), 64U + METAL_MAX_QUADS * 32U + 4U);
 	EXPECT_EQ(sizeof(SMetalQuadContainerUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_CenterRotation), 64U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_VertexColor), 80U);

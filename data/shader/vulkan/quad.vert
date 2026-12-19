@@ -34,8 +34,10 @@ layout(push_constant) uniform SPosBO {
 	layout(offset = 0) uniform mat4x2 gPos;
 #ifdef TW_QUAD_GROUPED
 	layout(offset = 32) uniform SQuadUniformEl gUniEls[1];
+	layout(offset = 64) uniform float gDitherBand;
 #else
 	layout(offset = 32) uniform int gQuadOffset;
+	layout(offset = 36) uniform float gDitherBand;
 #endif
 } gPosBO;
 

@@ -24,6 +24,7 @@
 
 #include <generated/data_types.h>
 
+#include <game/client/QmUi/QmDitherBanding.h>
 #include <game/client/components/qmclient/media_paths.h>
 #include <game/localization.h>
 
@@ -956,6 +957,7 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	Cmd.m_W = Params.m_W;
 	Cmd.m_H = Params.m_H;
 	Cmd.m_Alpha = std::clamp(Params.m_Alpha, 0.0f, 1.0f);
+	Cmd.m_DitherBand = Params.m_DitherBand ? 1 : 0;
 	Cmd.m_State = m_State;
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 	if(Params.m_Opaque)
@@ -3016,6 +3018,7 @@ void CGraphics_Threaded::RenderQuadLayer(int BufferContainerIndex, SQuadRenderIn
 	Cmd.m_QuadNum = QuadNum;
 	Cmd.m_QuadOffset = QuadOffset;
 	Cmd.m_BufferContainerIndex = BufferContainerIndex;
+	Cmd.m_DitherBand = g_Config.m_QmDitherBanding != 0 ? 1 : 0;
 	if(!Grouped)
 	{
 		Cmd.m_pQuadInfo = (SQuadRenderInfo *)AllocCommandBufferData(Cmd.m_QuadNum * sizeof(SQuadRenderInfo));

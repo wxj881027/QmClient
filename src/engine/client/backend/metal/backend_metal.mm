@@ -2837,7 +2837,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(VertexOffset > gs_StreamBufferSize || Bytes > gs_StreamBufferSize - VertexOffset)
 			return false;
 		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + VertexOffset, pVertices, Bytes);
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		Uniforms.m_MVP = {};
 		const float Width = State.m_ScreenBR.x - State.m_ScreenTL.x;
 		const float Height = State.m_ScreenTL.y - State.m_ScreenBR.y;
@@ -2862,6 +2862,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
 		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:VertexOffset atIndex:0];
 		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
+		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
 		if(Textured)
 		{
 			[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[State.m_Texture].m_Texture atIndex:0];
@@ -2905,7 +2906,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		id<MTLRenderPipelineState> Pipeline = Pipelines[static_cast<size_t>(BlendMode)];
 		if(Pipeline == nil)
 			return false;
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		if(!BuildMvp(State, Uniforms.m_MVP))
 			return false;
 		Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
@@ -2975,7 +2976,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(VertexOffset > gs_StreamBufferSize || VertexBytes > gs_StreamBufferSize - VertexOffset || UniformOffset > gs_StreamBufferSize || sizeof(SMetalUniforms) > gs_StreamBufferSize - UniformOffset || ParamsOffset > gs_StreamBufferSize || sizeof(Command.m_RingParams) > gs_StreamBufferSize - ParamsOffset)
 			return false;
 
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
 			return false;
 		Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
@@ -3031,7 +3032,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(VertexOffset > gs_StreamBufferSize || VertexBytes > gs_StreamBufferSize - VertexOffset || UniformOffset > gs_StreamBufferSize || sizeof(SMetalUniforms) > gs_StreamBufferSize - UniformOffset || ParamsOffset > gs_StreamBufferSize || sizeof(Command.m_Params) > gs_StreamBufferSize - ParamsOffset)
 			return false;
 
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
 			return false;
 		Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
@@ -3087,7 +3088,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(VertexOffset > gs_StreamBufferSize || Bytes > gs_StreamBufferSize - VertexOffset)
 			return false;
 		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + VertexOffset, Command.m_pVertices, Bytes);
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
 			return false;
 		Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
@@ -3359,9 +3360,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				Uniforms.m_aOffsetsRotations[Index] = {{Info.m_Offsets.x, Info.m_Offsets.y, Info.m_Rotation, 0.0f}};
 			}
 			Uniforms.m_QuadOffset = static_cast<int>(QuadOffset + RenderOffset);
+			// 仅无贴图纯顶点色 Quad 的 fragment 读取该开关；带贴图变体不使用它。
+			Uniforms.m_Dither = Textured ? 0.0f : (Command.m_DitherBand ? 1.0f : 0.0f);
 			size_t UniformOffset = 0;
 			if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, QuadPipelineIndex(Textured, Grouped, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
 				return false;
+			[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
 			if(Textured)
 			{
 				[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_Texture atIndex:0];
@@ -3403,7 +3407,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
 			return false;
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
 			return false;
 		Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
@@ -3627,10 +3631,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(VertexOffset > gs_StreamBufferSize || VertexBytes > gs_StreamBufferSize - VertexOffset)
 			return false;
 		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + VertexOffset, pCommand->m_pVertices, VertexBytes);
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		if(!BuildMvp(pCommand->m_State, Uniforms.m_MVP))
 			return false;
 		Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
+		// UI 模糊最终全分辨率合成输出到 8-bit 帧缓冲前叠加静态 IGN 抖动；其余离屏合成保持 0。
+		Uniforms.m_Params = {{pCommand->m_DitherBand ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}};
 		const size_t UniformOffset = (VertexOffset + VertexBytes + 255) & ~size_t(255);
 		const EMetalBlendMode BlendMode = static_cast<EMetalBlendMode>(pCommand->m_State.m_BlendMode);
 		if(UniformOffset > gs_StreamBufferSize || sizeof(Uniforms) > gs_StreamBufferSize - UniformOffset || static_cast<size_t>(BlendMode) > static_cast<size_t>(EMetalBlendMode::ADDITIVE))
@@ -3642,6 +3648,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
 		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:VertexOffset atIndex:0];
 		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
+		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:Target.m_Texture atIndex:0];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
 		SetScissor(pCommand->m_State);
@@ -3806,7 +3813,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(VertexOffset > gs_StreamBufferSize || VertexBytes > gs_StreamBufferSize - VertexOffset || UniformOffset > gs_StreamBufferSize || sizeof(SMetalUniforms) > gs_StreamBufferSize - UniformOffset)
 			return false;
 		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + VertexOffset, aVertices.data(), VertexBytes);
-		SMetalUniforms Uniforms;
+		SMetalUniforms Uniforms{};
 		CCommandBuffer::SState State{};
 		State.m_ScreenTL = vec2(0.0f, 0.0f);
 		State.m_ScreenBR = vec2(static_cast<float>(Target.m_Width), static_cast<float>(Target.m_Height));
@@ -3825,6 +3832,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
 		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:VertexOffset atIndex:0];
 		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
+		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:CurrentBackbufferTexture() atIndex:0];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
 		[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{0, 0, Target.m_Width, Target.m_Height}];

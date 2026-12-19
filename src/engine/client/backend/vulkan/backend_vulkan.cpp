@@ -833,7 +833,18 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	struct SUniformGPos
 	{
 		float m_aPos[4 * 2];
+		// 8-bit 输出前静态 IGN 抖动开关：只有 UI 模糊最终全分辨率合成传 1，其余标准管线绘制传 0。
+		float m_Dither;
 	};
+
+	// 统一补零并推送 gPos + 抖动开关，避免各个调用点漏写新增成员或越界读取旧数组。
+	static void PushGPosConstants(VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, VkShaderStageFlags Stages, const float *pPos, float Dither)
+	{
+		SUniformGPos Push{};
+		mem_copy(Push.m_aPos, pPos, sizeof(Push.m_aPos));
+		Push.m_Dither = Dither;
+		vkCmdPushConstants(CommandBuffer, PipeLayout, Stages, 0, sizeof(Push), &Push);
+	}
 
 	struct SUniformGaussianBlur
 	{
@@ -945,12 +956,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	{
 		float m_aPos[4 * 2];
 		SUniformQuadPushGBufferObject m_BOPush;
+		// 无贴图纯顶点色 Quad（主题天空渐变等）写入 8-bit 帧缓冲前的静态 IGN 抖动开关。
+		float m_Dither;
 	};
 
 	struct SUniformQuadGPos
 	{
 		float m_aPos[4 * 2];
 		int32_t m_QuadOffset;
+		float m_Dither;
 	};
 
 	enum ESupportedSamplerTypes
@@ -4455,7 +4469,7 @@ protected:
 			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
 		}
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), m.data());
+		PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
 
 		if(IsIndexed)
 			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(PrimitiveCount * 6), 1, 0, 0, 0);
@@ -6212,7 +6226,7 @@ public:
 		std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_StandardTexturedDescriptorSetLayout};
 
 		std::array<VkPushConstantRange, 1> aPushConstants{};
-		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformGPos)};
 
 		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode, IsLinePrim);
 	}
@@ -6245,7 +6259,7 @@ public:
 		std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_Standard3DTexturedDescriptorSetLayout};
 
 		std::array<VkPushConstantRange, 1> aPushConstants{};
-		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformGPos)};
 
 		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * 2 + sizeof(uint8_t) * 4 + sizeof(float) * 3, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
@@ -6604,7 +6618,7 @@ public:
 		uint32_t PushConstantSize = sizeof(SUniformQuadGPos);
 
 		std::array<VkPushConstantRange, 1> aPushConstants{};
-		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, PushConstantSize};
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, PushConstantSize};
 
 		return CreateGraphicsPipeline<true>(pVertName, pFragName, PipeContainer, sizeof(float) * 4 + sizeof(uint8_t) * 4 + (IsTextured ? (sizeof(float) * 2) : 0), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
@@ -9527,6 +9541,7 @@ public:
 			mem_copy(&PushConstantVertex.m_BOPush, &pCommand->m_pQuadInfo[0], sizeof(PushConstantVertex.m_BOPush));
 
 			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
+			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
 			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformQuadGroupedGPos), &PushConstantVertex);
 
 			VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)(pCommand->m_QuadOffset) * 6);
@@ -9534,11 +9549,12 @@ public:
 		}
 		else
 		{
-			SUniformQuadGPos PushConstantVertex;
+			SUniformQuadGPos PushConstantVertex{};
 			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
 			PushConstantVertex.m_QuadOffset = pCommand->m_QuadOffset;
+			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
 
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
+			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
 
 			size_t RenderOffset = 0;
 			while(DrawCount > 0)
@@ -9555,7 +9571,7 @@ public:
 				if(RenderOffset > 0)
 				{
 					int32_t QuadOffset = pCommand->m_QuadOffset + RenderOffset;
-					vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, sizeof(SUniformQuadGPos) - sizeof(int32_t), sizeof(int32_t), &QuadOffset);
+					vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, offsetof(SUniformQuadGPos, m_QuadOffset), sizeof(int32_t), &QuadOffset);
 				}
 
 				DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(RealDrawCount * 6), 1, IndexOffset, 0, 0);
@@ -9742,7 +9758,7 @@ public:
 			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
 		}
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), m.data());
+		PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
 
 		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
 

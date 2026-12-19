@@ -178,6 +178,7 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 		m_pPrimitiveProgramTextured->m_LocPos = m_pPrimitiveProgramTextured->GetUniformLoc("gPos");
 		m_pPrimitiveProgramTextured->m_LocTextureSampler = m_pPrimitiveProgramTextured->GetUniformLoc("gTextureSampler");
+		m_pPrimitiveProgramTextured->m_LocDither = m_pPrimitiveProgramTextured->GetUniformLoc("gDitherBand");
 	}
 
 	{
@@ -244,6 +245,7 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		m_pQuadProgram->m_LocRotations = m_pQuadProgram->GetUniformLoc("gRotations");
 		m_pQuadProgram->m_LocOffsets = m_pQuadProgram->GetUniformLoc("gOffsets");
 		m_pQuadProgram->m_LocQuadOffset = m_pQuadProgram->GetUniformLoc("gQuadOffset");
+		m_pQuadProgram->m_LocDither = m_pQuadProgram->GetUniformLoc("gDitherBand");
 	}
 	{
 		CGLSL VertexShader;
@@ -283,6 +285,7 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		m_pQuadProgramGrouped->m_LocColors = m_pQuadProgramGrouped->GetUniformLoc("gVertColors");
 		m_pQuadProgramGrouped->m_LocRotations = m_pQuadProgramGrouped->GetUniformLoc("gRotations");
 		m_pQuadProgramGrouped->m_LocOffsets = m_pQuadProgramGrouped->GetUniformLoc("gOffsets");
+		m_pQuadProgramGrouped->m_LocDither = m_pQuadProgramGrouped->GetUniformLoc("gDitherBand");
 	}
 	{
 		CGLSL VertexShader;
@@ -764,6 +767,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 		pProgram = m_pPrimitiveProgramTextured;
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
+	if(pProgram == m_pPrimitiveProgramTextured && m_pPrimitiveProgramTextured->m_LocDither >= 0)
+		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, 0.0f);
 
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
 
@@ -1161,6 +1166,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuff
 
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
+	if(pProgram->m_LocDither >= 0)
+		pProgram->SetUniform(pProgram->m_LocDither, pCommand->m_DitherBand ? 1.0f : 0.0f);
 
 	glBindVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
@@ -1315,6 +1322,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainer(const CCommand
 		pProgram = m_pPrimitiveProgramTextured;
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
+	if(pProgram == m_pPrimitiveProgramTextured && m_pPrimitiveProgramTextured->m_LocDither >= 0)
+		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, 0.0f);
 
 	glDrawElements(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, pCommand->m_pOffset);
 }

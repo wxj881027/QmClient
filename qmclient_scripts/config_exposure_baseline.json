@@ -37,6 +37,11 @@
 			"note": "默认外观配置迁移版本号，代码内部状态"
 		},
 		{
+			"name": "qm_dither_banding",
+			"category": "console-only",
+			"note": "8-bit 暗部渐变色带抖动开关，按设计只作控制台实时 A/B 对比，不进设置页"
+		},
+		{
 			"name": "qm_dummy_skin_queue_rotate_map",
 			"category": "internal",
 			"note": "分身皮肤预览队列的换图策略，跟随地图刷新，不设用户入口"
