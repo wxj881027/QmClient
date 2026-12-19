@@ -90,20 +90,112 @@ TEST(QmHangWatchdogState, ClaimedSnapshotSurvivesTwoLaterHeartbeatUpdates)
 	EXPECT_STREQ(Snapshot->m_aServerAddr, "old-server");
 }
 
-TEST(QmHangWatchdogState, ReportsOnlyOnceUntilNextStart)
+TEST(QmHangWatchdogState, ReportsOnlyOnceUntilProgressAndRearmsWithoutRestart)
 {
 	QmHangDiagnostics::CSnapshotStore State;
 	State.StartWatchdog();
 	PublishHeartbeat(State, 10, IClient::STATE_OFFLINE, "", "unknown");
 	ASSERT_TRUE(State.TryClaimReport(20, 10).has_value());
 	EXPECT_FALSE(State.TryClaimReport(30, 10).has_value());
+	PublishHeartbeat(State, 10, IClient::STATE_OFFLINE, "", "unknown");
+	PublishHeartbeat(State, 9, IClient::STATE_OFFLINE, "", "unknown");
+	EXPECT_TRUE(State.StillUnresponsive());
+	EXPECT_FALSE(State.TryClaimReport(31, 10).has_value());
 	PublishHeartbeat(State, 31, IClient::STATE_ONLINE, "race", "server");
-	EXPECT_FALSE(State.TryClaimReport(41, 10).has_value());
+	ASSERT_FALSE(State.StillUnresponsive());
+	EXPECT_EQ(State.WaitForResolution(), 31);
+	EXPECT_FALSE(State.TryClaimReport(40, 10).has_value());
+	const auto Next = State.TryClaimReport(41, 10);
+	ASSERT_TRUE(Next.has_value());
+	EXPECT_STREQ(Next->m_aCurrentMap, "race");
+	EXPECT_FALSE(State.TryClaimReport(51, 10).has_value());
 	State.StopWatchdog();
+	EXPECT_FALSE(State.WaitForResolution().has_value());
 	State.StartWatchdog();
 	EXPECT_FALSE(State.TryClaimReport(100, 10).has_value());
 	PublishHeartbeat(State, 101, IClient::STATE_OFFLINE, "", "unknown");
 	EXPECT_TRUE(State.TryClaimReport(111, 10).has_value());
+}
+
+TEST(QmHangWatchdogState, SlowStartupAdvancesAcrossStagesAndWithinGameAssets)
+{
+	using EStage = IClient::EStartupStage;
+	using namespace QmHangDiagnostics;
+	CSnapshotStore Store;
+	Store.StartWatchdog();
+	SSnapshot Progress;
+	for(const auto Stage : {EStage::GRAPHICS, EStage::AUDIO, EStage::FONTS, EStage::COMPONENTS, EStage::GAME_ASSETS, EStage::GAME_ASSETS})
+	{
+		Progress.m_StartupStage = Stage;
+		Store.Publish(Progress);
+		EXPECT_FALSE(Store.TryClaimReport(Progress.m_LastHeartbeat + 10'800'000'000));
+		EXPECT_FALSE(Store.TryClaimReport(Progress.m_LastHeartbeat + 29'999'999'999));
+		Progress.m_LastHeartbeat += 29'999'999'999;
+	}
+}
+
+TEST(QmHangWatchdogState, SingleStartupStageTimesOutAtThirtySecondsAndCapturesOnlyOnce)
+{
+	using namespace QmHangDiagnostics;
+	CSnapshotStore Store;
+	Store.StartWatchdog();
+	SSnapshot Progress;
+	Progress.m_StartupStage = IClient::EStartupStage::GRAPHICS;
+	Store.Publish(Progress);
+	EXPECT_FALSE(Store.TryClaimReport(29'999'999'999));
+	const auto Capture = Store.TryClaimReport(30'000'000'000);
+	ASSERT_TRUE(Capture);
+	EXPECT_TRUE(Capture->Starting());
+	EXPECT_STREQ(StartupStageName(Capture->m_StartupStage), "graphics");
+	EXPECT_FALSE(Store.TryClaimReport(90'000'000'000));
+	EXPECT_TRUE(Store.StillUnresponsive());
+	Progress.m_StartupStage = IClient::EStartupStage::AUDIO;
+	Progress.m_LastHeartbeat = 91'250'000'000;
+	Store.Publish(Progress);
+	Progress.m_LastHeartbeat += 100;
+	Store.Publish(Progress);
+	ASSERT_FALSE(Store.StillUnresponsive());
+	EXPECT_EQ(Store.WaitForResolution(), 91'250'000'000);
+	const auto Next = Store.TryClaimReport(Progress.m_LastHeartbeat + 30'000'000'000);
+	ASSERT_TRUE(Next);
+	EXPECT_STREQ(StartupStageName(Next->m_StartupStage), "audio");
+}
+
+TEST(QmHangWatchdogState, OfflineMainLoopStartsANewTenSecondDeadline)
+{
+	using namespace QmHangDiagnostics;
+	CSnapshotStore Store;
+	Store.StartWatchdog();
+	SSnapshot Progress;
+	Progress.m_StartupStage = IClient::EStartupStage::FINALIZE;
+	Store.Publish(Progress);
+	EXPECT_FALSE(Store.TryClaimReport(20'000'000'000));
+	PublishHeartbeat(Store, 20'000'000'000, IClient::STATE_OFFLINE, "", "unknown");
+	Store.MarkStage(EMainStage::IDLE_WAIT);
+	EXPECT_FALSE(Store.TryClaimReport(29'999'999'999));
+	const auto Capture = Store.TryClaimReport(30'000'000'000);
+	ASSERT_TRUE(Capture);
+	EXPECT_FALSE(Capture->Starting());
+	EXPECT_EQ(Capture->m_Stage, EMainStage::IDLE_WAIT);
+	EXPECT_EQ(Capture->m_State, IClient::STATE_OFFLINE);
+}
+
+TEST(QmHangWatchdogState, ShutdownRemainsMonitoredUntilStopWithoutInventingRecovery)
+{
+	using namespace QmHangDiagnostics;
+	CSnapshotStore Store;
+	Store.StartWatchdog();
+	SSnapshot Progress;
+	Progress.m_Stage = EMainStage::SHUTDOWN;
+	Store.Publish(Progress);
+	const auto Capture = Store.TryClaimReport(10'000'000'000);
+	ASSERT_TRUE(Capture);
+	EXPECT_EQ(Capture->m_Stage, EMainStage::SHUTDOWN);
+	Store.StopWatchdog();
+	PublishHeartbeat(Store, 11'000'000'000, IClient::STATE_OFFLINE, "", "unknown");
+	EXPECT_FALSE(Store.StillUnresponsive());
+	EXPECT_FALSE(Store.WaitForResolution());
+	EXPECT_FALSE(Store.TryClaimReport(60'000'000'000));
 }
 
 TEST(QmHangWatchdogState, StopPreventsLateReportEvenAfterHeartbeatUpdate)

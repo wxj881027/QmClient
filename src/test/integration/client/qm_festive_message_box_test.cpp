@@ -8,6 +8,7 @@
 #include <windows.h>
 
 #include <gtest/gtest.h>
+#include <test/support/async_io_wait.h>
 
 #include <atomic>
 #include <chrono>
@@ -22,7 +23,7 @@ namespace QmFestiveMessageBox
 {
 	// 只替换可选音乐，窗口消息和退出仍走正式实现。
 	std::optional<int> ShowWithPlayback(const IGraphics::CMessageBox &MessageBox,
-		std::function<void(const std::atomic_bool &)> Playback, bool HiddenForTest);
+		std::function<void(const std::atomic_bool &)> Playback, bool HiddenForTest, const std::function<bool()> &ShouldClose = {});
 }
 
 namespace
@@ -98,6 +99,21 @@ TEST(QmFestiveMessageBox, ClosingReturnsWhilePlaybackIsBlocked)
 	EXPECT_EQ(DialogResult.get(), std::optional<int>{0});
 	ASSERT_EQ(SawCancellation.wait_for(5s), std::future_status::ready);
 	EXPECT_TRUE(SawCancellation.get());
+}
+
+TEST(QmFestiveMessageBox, RecoveryDismissesTheOpenHangDialogWithoutUserInput)
+{
+	ASSERT_TRUE(WaitForAsyncIo([] {
+		const IGraphics::CMessageBox Dialog{
+			.m_pTitle = "QmClient Hang Report",
+			.m_pMessage = "Report type: hang\nHang phase: main_loop\nHang status at capture: unresponsive\n",
+			.m_vButtons = {{.m_pLabel = "Show hang reports"}, {.m_pLabel = "Close report", .m_Cancel = true}},
+		};
+		auto pRecovered = std::make_shared<std::atomic_bool>(false);
+		const auto Recover = [pRecovered](const std::atomic_bool &) { pRecovered->store(true); };
+		const auto Result = QmFestiveMessageBox::ShowWithPlayback(Dialog, Recover, true, [pRecovered] { return pRecovered->load(); });
+		EXPECT_EQ(Result, std::optional<int>{1});
+	}));
 }
 
 #endif

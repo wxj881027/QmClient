@@ -107,6 +107,29 @@ public:
 		DEMO,
 	};
 	typedef std::function<void(ELoadingCallbackDetail Detail)> TLoadingCallback;
+
+	// 只描述进入主循环前的主线程工作，与联网状态和地图加载进度无关。
+	enum class EStartupStage
+	{
+		NONE,
+		NETWORK,
+		HTTP,
+		GRAPHICS,
+		FIRST_FRAME,
+		LANGUAGE,
+		AUDIO,
+		VIDEO,
+		TEXT_RENDER,
+		INPUT,
+		EDITOR,
+		SERVER_BROWSER,
+		DEBUG_FONT,
+		GAME_CLIENT,
+		FONTS,
+		COMPONENTS,
+		GAME_ASSETS,
+		FINALIZE,
+	};
 	CTranslationContext m_TranslationContext;
 
 protected:
@@ -288,6 +311,7 @@ public:
 	// 动画就不会被那一下打断。
 	virtual void QueueVSyncChange(bool State) = 0;
 
+	virtual void OnStartupProgress(EStartupStage) {}
 	virtual void UpdateAndSwap() = 0;
 
 	// networking

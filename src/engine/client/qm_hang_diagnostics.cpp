@@ -1,5 +1,7 @@
 #include "qm_hang_diagnostics.h"
 
+#include "qm_crash_report_file.h"
+
 #include <base/crash_output.h>
 #include <base/crash_output_windows.h>
 #include <base/system.h>
@@ -7,6 +9,7 @@
 
 #include <memory>
 #include <new>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -20,11 +23,37 @@
 #include <charconv>
 #include <cwchar>
 #include <iterator>
-#include <string_view>
 #endif
 
 namespace QmHangDiagnostics
 {
+	const char *StartupStageName(IClient::EStartupStage Stage)
+	{
+		using EStage = IClient::EStartupStage;
+		switch(Stage)
+		{
+		case EStage::NONE: return "none";
+		case EStage::NETWORK: return "network";
+		case EStage::HTTP: return "http";
+		case EStage::GRAPHICS: return "graphics";
+		case EStage::FIRST_FRAME: return "first_frame";
+		case EStage::LANGUAGE: return "language";
+		case EStage::AUDIO: return "audio";
+		case EStage::VIDEO: return "video";
+		case EStage::TEXT_RENDER: return "text_render";
+		case EStage::INPUT: return "input";
+		case EStage::EDITOR: return "editor";
+		case EStage::SERVER_BROWSER: return "server_browser";
+		case EStage::DEBUG_FONT: return "debug_font";
+		case EStage::GAME_CLIENT: return "game_client";
+		case EStage::FONTS: return "fonts";
+		case EStage::COMPONENTS: return "components";
+		case EStage::GAME_ASSETS: return "game_assets";
+		case EStage::FINALIZE: return "finalize";
+		}
+		return "unknown";
+	}
+
 	const char *MainStageName(EMainStage Stage)
 	{
 		switch(Stage)
@@ -45,6 +74,15 @@ namespace QmHangDiagnostics
 	void CSnapshotStore::Publish(const SSnapshot &Snapshot)
 	{
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		if(m_WatchdogActive && m_ReportClaimed)
+		{
+			// 相同时间戳的重复发布不能把一次持续停顿拆成两次。
+			if(Snapshot.m_LastHeartbeat <= m_Snapshot.m_LastHeartbeat)
+				return;
+			m_RecoveredAt = Snapshot.m_LastHeartbeat;
+			m_ReportClaimed = false;
+			m_Resolution.notify_one();
+		}
 		m_Snapshot = Snapshot;
 		MarkStage(Snapshot.m_Stage);
 		m_HaveHeartbeat = true;
@@ -70,6 +108,7 @@ namespace QmHangDiagnostics
 		m_WatchdogActive = true;
 		m_HaveHeartbeat = false;
 		m_ReportClaimed = false;
+		m_RecoveredAt.reset();
 		m_Snapshot = {};
 		MarkStage(EMainStage::HEARTBEAT);
 		m_LastHeartbeat.store(0, std::memory_order_release);
@@ -79,9 +118,10 @@ namespace QmHangDiagnostics
 	{
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
 		m_WatchdogActive = false;
+		m_Resolution.notify_one();
 	}
 
-	std::optional<SSnapshot> CSnapshotStore::TryClaimReport(int64_t Now, int64_t TimeoutNanoseconds)
+	std::optional<SSnapshot> CSnapshotStore::TryClaimReport(int64_t Now, int64_t MainLoopTimeoutNs)
 	{
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
 		const int64_t LastHeartbeat = m_Snapshot.m_LastHeartbeat;
@@ -89,11 +129,25 @@ namespace QmHangDiagnostics
 			return std::nullopt;
 		// 已确认 Now 不早于心跳，无符号差值可表示两个有符号时间戳的完整间隔。
 		const uint64_t ElapsedNanoseconds = static_cast<uint64_t>(Now) - static_cast<uint64_t>(LastHeartbeat);
-		if(std::cmp_less(ElapsedNanoseconds, TimeoutNanoseconds))
+		if(std::cmp_less(ElapsedNanoseconds, m_Snapshot.TimeoutNs(MainLoopTimeoutNs)))
 			return std::nullopt;
 		m_ReportClaimed = true;
+		m_RecoveredAt.reset();
 		m_Snapshot.m_Stage = m_Stage.load(std::memory_order_relaxed);
 		return m_Snapshot;
+	}
+
+	bool CSnapshotStore::StillUnresponsive() const
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		return m_WatchdogActive && m_ReportClaimed;
+	}
+
+	std::optional<int64_t> CSnapshotStore::WaitForResolution()
+	{
+		std::unique_lock<std::mutex> Lock(m_Mutex);
+		m_Resolution.wait(Lock, [this] { return !m_WatchdogActive || !m_ReportClaimed; });
+		return m_RecoveredAt;
 	}
 
 	CWatchdog::~CWatchdog()
@@ -185,12 +239,20 @@ namespace QmHangDiagnostics
 		return "unknown";
 	}
 
-	bool AppendDumpResult(const char *pReportPath, const char *pDumpPath, const SDumpResult &Result)
+	static bool AppendReportText(const char *pReportPath, const char *pText)
 	{
 		IOHANDLE File = io_open(pReportPath, IOFLAG_APPEND);
 		if(!File)
 			return false;
+		const unsigned Length = str_length(pText);
+		const bool Written = io_write(File, pText, Length) == Length;
+		const bool Synced = io_sync(File) == 0;
+		const bool Closed = io_close(File) == 0;
+		return Written && Synced && Closed;
+	}
 
+	bool AppendDumpResult(const char *pReportPath, const char *pDumpPath, const SDumpResult &Result)
+	{
 		char aBuf[IO_MAX_PATH_LENGTH + 256];
 		str_format(aBuf, sizeof(aBuf),
 			"Minidump status: %s\n"
@@ -198,11 +260,53 @@ namespace QmHangDiagnostics
 			"Minidump stage: %s\n"
 			"Minidump error: %lu\n",
 			Result.Written() ? "written" : "failed", pDumpPath, DumpStageName(Result.m_Stage), Result.m_Error);
-		const unsigned Length = str_length(aBuf);
-		const bool Written = io_write(File, aBuf, Length) == Length;
-		const bool Synced = io_sync(File) == 0;
-		const bool Closed = io_close(File) == 0;
-		return Written && Synced && Closed;
+		return AppendReportText(pReportPath, aBuf);
+	}
+
+	bool AppendResolution(const char *pReportPath, int64_t LastHeartbeat, std::optional<int64_t> RecoveredAt)
+	{
+		if(!RecoveredAt)
+			return AppendReportText(pReportPath, "Hang outcome: monitoring stopped\n");
+		const auto DurationNs = static_cast<uint64_t>(*RecoveredAt) - static_cast<uint64_t>(LastHeartbeat);
+		char aBuf[160];
+		str_format(aBuf, sizeof(aBuf), "Hang outcome: recovered\nTotal stall duration: %.3f seconds\n", DurationNs / 1e9);
+		return AppendReportText(pReportPath, aBuf);
+	}
+
+	EReportPrompt ReportPrompt(const char *pReportPath, std::string_view Text)
+	{
+		char aShown[IO_MAX_PATH_LENGTH + 16];
+		if(!pReportPath || !crash_output::AppendPathSuffix(pReportPath, ".shown", aShown, sizeof(aShown)) || fs_is_file(aShown))
+			return EReportPrompt::SKIP;
+		if(str_endswith_nocase(pReportPath, "_fatal_report.txt"))
+			return EReportPrompt::SHOW;
+
+		// 启动扫描、独立报告进程和正在显示的窗口使用同一份落盘结果。
+		// 旧报告没有阶段和恢复字段，继续按原来的 .shown 规则展示。
+		std::optional<QmCrashReportFile::CText> Report;
+		if(Text.empty())
+		{
+			Report = QmCrashReportFile::ReadFile(pReportPath);
+			if(!Report)
+				return EReportPrompt::SKIP;
+			Text = std::string_view(Report->data(), Report->size());
+		}
+		auto Prompt = EReportPrompt::SHOW;
+		while(!Text.empty())
+		{
+			const auto End = Text.find('\n');
+			auto Line = Text.substr(0, End);
+			if(Line.ends_with('\r'))
+				Line.remove_suffix(1);
+			if(Line == "Hang phase: startup" || Line == "Hang outcome: recovered" || Line == "Hang outcome: monitoring stopped")
+				return EReportPrompt::SKIP;
+			if(Line == "Hang phase: main_loop" || Line == "Hang phase: shutdown")
+				Prompt = EReportPrompt::WATCH_FOR_RECOVERY;
+			if(End == Text.npos)
+				break;
+			Text.remove_prefix(End + 1);
+		}
+		return Prompt;
 	}
 
 #if defined(CONF_FAMILY_WINDOWS)

@@ -1073,11 +1073,13 @@ void CGameClient::OnInit()
 	for(int i = 0; i < OLD_NUM_NETOBJTYPES; i++)
 		pClient->SnapSetStaticsize7(i, m_NetObjHandler7.GetObjSize(i));
 
+	pClient->OnStartupProgress(IClient::EStartupStage::FONTS);
 	if(!TextRender()->LoadFonts())
 	{
 		pClient->AddWarning(SWarning(Localize("Some fonts could not be loaded. Check the local console for details.")));
 	}
 	TextRender()->SetFontLanguageVariant(g_Config.m_ClLanguagefile);
+	pClient->OnStartupProgress(IClient::EStartupStage::COMPONENTS);
 
 	// 不在主题背景初始化前呈现中间帧。字体加载后的这次 Swap 会把清屏色
 	// 直接显示出来，随后主题地图加载完成又切回主题，启动时就会看到灰屏。
@@ -1098,6 +1100,7 @@ void CGameClient::OnInit()
 	//（本地小地图，耗时很小），让第一个加载帧就能使用主题背景。
 	// OnInit 已做幂等保护，组件循环里的再次调用不会重复初始化。
 	m_MenuBackground.OnInit();
+	pClient->OnStartupProgress(IClient::EStartupStage::COMPONENTS);
 	// 主题背景已经就绪，后续组件加载帧可以安全呈现。
 	// 显示模式枚举必须在这里完成：SDL 首次枚举会同步初始化显示后端，放到设置页
 	// 或后台预算里会直接冻结动态加载背景和鼠标响应。此时第一个加载帧尚未呈现，
@@ -1115,6 +1118,7 @@ void CGameClient::OnInit()
 	const int NumComponents = ComponentCount();
 	for(int i = NumComponents - 1; i >= 0; --i)
 	{
+		pClient->OnStartupProgress(IClient::EStartupStage::COMPONENTS);
 		m_vpAll[i]->OnInit();
 		// try to render a frame after each component, also flushes GPU uploads
 		if(m_Menus.IsInit())
@@ -1140,18 +1144,20 @@ void CGameClient::OnInit()
 	m_HudSkin.m_Loaded = false;
 
 	// setup load amount, load textures
+	pClient->OnStartupProgress(IClient::EStartupStage::GAME_ASSETS);
 	const char *pLoadingMessageAssets = Localize("Initializing assets");
 	// 测试专用：IME 渐变圆角 SDF 的像素回归探针。玩家不可触发，避免屏幕上出现测试色块。
 	m_QmImeGradientProbeEnabled = std::getenv("QMCLIENT_TEST_IME_GRADIENT_PROBE") != nullptr;
 	// 测试专用：逐项延迟可复现总加载超过看门狗阈值，以及单项真正停滞的两条路径。
 	const char *pTestAssetDelay = std::getenv("QMCLIENT_TEST_ASSET_LOAD_DELAY_MS");
-	const int TestAssetDelayMs = pTestAssetDelay != nullptr ? std::clamp(str_toint(pTestAssetDelay), 0, 20000) : 0;
+	const int TestAssetDelayMs = pTestAssetDelay != nullptr ? std::clamp(str_toint(pTestAssetDelay), 0, 45000) : 0;
 	const auto AssetLoadStart = time_get_nanoseconds();
 	if(TestAssetDelayMs > 0)
 		log_info("test/loading", "assets_begin delay_ms=%d", TestAssetDelayMs);
 	LoadInitialGraphicsAssets([&]() {
 		if(TestAssetDelayMs > 0)
 			std::this_thread::sleep_for(std::chrono::milliseconds(TestAssetDelayMs));
+		pClient->OnStartupProgress(IClient::EStartupStage::GAME_ASSETS);
 		m_Menus.RenderLoading(pLoadingDDNetCaption, pLoadingMessageAssets, 1);
 	});
 	if(TestAssetDelayMs > 0)
