@@ -16,7 +16,7 @@ namespace qm_card_catalog
 	{
 		using qm_module::EQmModuleId;
 		const bool DummyMiniViewExpanded = g_Config.m_QmDummyMiniView != 0;
-		const bool DynamicIslandOriginalStyle = g_Config.m_QmHudIslandUseOriginalStyle != 0;
+		const bool DynamicIslandEnabled = g_Config.m_QmHudIslandEnabled != 0;
 		switch(Id)
 		{
 		case EQmModuleId::GoresActor:
@@ -89,7 +89,16 @@ namespace qm_card_catalog
 		}
 		case EQmModuleId::Voice: return ResolveQmHudVoiceRevision(g_Config.m_QmVoiceEnable != 0, g_Config.m_QmVoiceShowAdvanced != 0, g_Config.m_QmVoiceShowConnectionStatus != 0, g_Config.m_QmVoiceNoiseSuppressEnable, g_Config.m_QmVoiceVadEnable != 0, g_Config.m_QmVoiceStereo != 0);
 		case EQmModuleId::DynamicIsland:
-			return DynamicIslandOriginalStyle ? 1u : (g_Config.m_QmNotifyWhenLast ? 2u : 0u) | (g_Config.m_QmHudIslandQq ? 4u : 0u);
+		{
+			uint64_t Revision = DynamicIslandEnabled ? 1u : 0u;
+			if(DynamicIslandEnabled)
+				Revision |= (g_Config.m_QmNotifyWhenLast ? 2u : 0u) | (g_Config.m_QmHudIslandQq ? 4u : 0u);
+			if(g_Config.m_QmSmtcEnable)
+				Revision |= 8u;
+			if(DynamicIslandEnabled && g_Config.m_QmSmtcEnable && g_Config.m_QmSmtcShowHud)
+				Revision |= 16u;
+			return Revision;
+		}
 		case EQmModuleId::Timers: return (g_Config.m_QmHookCountdown ? 1u : 0u) | (g_Config.m_QmSwitchCountdown ? 2u : 0u);
 		case EQmModuleId::Lyrics:
 			// 自动切换也会改变来源附加行及 LX Music 设置按钮的高度。

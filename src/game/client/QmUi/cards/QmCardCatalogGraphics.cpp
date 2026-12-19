@@ -200,7 +200,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	// 与 Deck 的高度轨道叠加后产生双重缓动和背景闪动。
 	const uint64_t GraphicsModesMeasureRevision = static_cast<uint64_t>(std::max(0, s_NumNodes));
 	const bool BackgroundRefreshCustomVisible = g_Config.m_QmBackgroundRefreshMode == 1;
-	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 1 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
+	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 2 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
 	uint64_t GraphicsDisplayMeasureRevision = (static_cast<uint64_t>(std::max(0, GraphicsDisplayRowCount)) << 32) ^ static_cast<uint64_t>(std::max(0, OldWindowMode));
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmBackgroundRefreshMode);
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(GpuList.m_CanSelect);
@@ -441,6 +441,16 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					DoGraphicsChoiceRow(Row, Localize("Graph content"), "graphics-perf-mode", apModes, std::size(apModes), g_Config.m_QmMonitoringHudContent, s_PerfState, s_PerfScroll, &g_Config.m_QmMonitoringHudContent, [](int Mode) {
 						g_Config.m_QmMonitoringHudContent = Mode;
 					});
+				}
+				CUIRect OpacityRow;
+				if(Flow.Control("graphics-perf-panel-opacity", GraphicsMetrics.m_LineHeight, OpacityRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				{
+					CUIRect Label, Control;
+					SplitSettingsControlRow(OpacityRow, GraphicsMetrics, &Label, &Control);
+					DoSettingsMenuLabel(SETTINGS_GRAPHICS, -1, -1, "graphics-perf-panel-opacity-label", &Label, Localize("Panel opacity"), GraphicsMetrics.m_BodySize, TEXTALIGN_ML);
+					static int s_QmMonitoringHudOpacityInputId;
+					GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmMonitoringHudOpacityInputId, &OpacityRow, &g_Config.m_QmMonitoringHudOpacity, &Label);
+					RenderQmSettingsSliderWithValueInput(&s_QmMonitoringHudOpacityInputId, Control, &g_Config.m_QmMonitoringHudOpacity, 0, 100, "%", Ui()->RenderOnly());
 				}
 			}
 			RowAction("graphics-fsaa", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {

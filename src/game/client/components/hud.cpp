@@ -1289,7 +1289,7 @@ void CHud::RenderGameTimer()
 		TimerInfo.m_IsCritical = false;
 	}
 
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		m_RecordingStatusAnimState.Reset();
 		const float TimerWidth = TextRender()->TextWidth(TimerInfo.m_FontSize, TimerInfo.m_aText, -1, -1.0f);
@@ -3275,7 +3275,7 @@ QmHudMapProgress::ESurface CHud::MapProgressSurface() const
 	const bool Enabled = GameClient()->m_HudEditor.IsActive() ||
 			     (GameClient()->m_TClient.IsGoresMapProgressEnabled() && !GetQmFocusModeDecisions().m_HideMapProgress);
 	return QmHudMapProgress::ResolveSurface(Enabled, g_Config.m_QmPlayerStatsMapProgressStyle,
-		g_Config.m_QmPlayerStatsHud != 0, g_Config.m_QmHudIslandUseOriginalStyle == 0);
+		g_Config.m_QmPlayerStatsHud != 0, g_Config.m_QmHudIslandEnabled);
 }
 
 void CHud::EnsureMediaIslandFrameCache() const
@@ -3300,7 +3300,7 @@ void CHud::EnsureMediaIslandFrameCache() const
 	Cache.m_LyricsRowCount = Lyrics.m_RowCount;
 	str_copy(Cache.m_aLyrics, Lyrics.m_aaRows[0], sizeof(Cache.m_aLyrics));
 	str_copy(Cache.m_aLyricsTranslation, Lyrics.m_aaRows[1], sizeof(Cache.m_aLyricsTranslation));
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 		return;
 	Cache.m_SpectatorCount = GetMediaIslandSpectatorCount(*GameClient(), *Client());
 	if(GameClient()->m_FinishSummary.Visible() || m_MediaIslandAnimState.m_FinishSummaryProgress > 0.001f || m_MediaIslandAnimState.m_FinishSummaryMorph.Active())
@@ -3378,7 +3378,7 @@ void CHud::EnsureMediaIslandFrameCache() const
 
 bool CHud::HasVisibleMediaIsland() const
 {
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 		return false;
 	EnsureMediaIslandFrameCache();
 	const auto &Voting = GameClient()->m_Voting;
@@ -3434,7 +3434,7 @@ namespace
 
 float CHud::GetTopIslandAvoidanceRight() const
 {
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 		return 0.0f;
 	EnsureMediaIslandFrameCache();
 	if(m_MediaIslandFrameCache.m_AvoidanceValid)
@@ -5502,7 +5502,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		}
 	}
 
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		constexpr float LegacyMediaBottomGap = 4.0f;
 		const float MediaBottomY = RenderLegacyMediaInfoAt(x + 4.0f, y);
@@ -5863,7 +5863,7 @@ void CHud::RenderSpectatorCount()
 
 	float StartX = 0.0f;
 	float StartY = 0.0f;
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		const float Fontsize = 6.0f;
 		const float BoxHeight = 14.0f;
@@ -6935,7 +6935,7 @@ void CHud::RenderLocalTime(float x)
 		return;
 	}
 
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		m_LocalTimeV2AnimState.Reset();
 
@@ -7037,7 +7037,7 @@ float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)
 	const bool Preview = GameClient()->m_HudEditor.IsActive();
 	if(m_LegacyMediaInfoRendered)
 		return CenterY;
-	if(!g_Config.m_QmHudIslandUseOriginalStyle || !g_Config.m_QmSmtcShowHud)
+	if(g_Config.m_QmHudIslandEnabled || !g_Config.m_QmSmtcShowHud)
 	{
 		return CenterY;
 	}
@@ -7249,7 +7249,7 @@ void CHud::OnRender()
 				PlayerStateRendered = true;
 				GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
 			}
-			if(!ShowMediaIsland && g_Config.m_QmHudIslandUseOriginalStyle)
+			if(!ShowMediaIsland && !g_Config.m_QmHudIslandEnabled)
 			{
 				RenderMovementInformation();
 				RenderSpectatorCount();
@@ -7493,7 +7493,7 @@ void CHud::RenderDDRaceEffects()
 		const float Alpha = QmHudRaceEffectAlpha(CurrentTick, ReceivedTick, Client()->GameTickSpeed());
 		if(m_ShowFinishTime && Alpha > 0.0f)
 		{
-			if(!g_Config.m_QmHudIslandUseOriginalStyle && (GameClient()->m_FinishSummary.Visible() || m_MediaIslandAnimState.m_FinishSummaryProgress > 0.001f))
+			if(g_Config.m_QmHudIslandEnabled && (GameClient()->m_FinishSummary.Visible() || m_MediaIslandAnimState.m_FinishSummaryProgress > 0.001f))
 				return;
 			str_time(m_DDRaceTime, TIME_HOURS_CENTISECS, aTime, sizeof(aTime));
 			str_format(aBuf, sizeof(aBuf), "Finish time: %s", aTime);

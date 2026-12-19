@@ -499,12 +499,6 @@ namespace
 			Localizable("\"X alignment hint with me\" colors another player's X after it matches yours for the set \"Detection time\"."),
 		},
 		{
-			"qm:debug_graph",
-			Localizable("Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.", "card-wiki"),
-			Localizable("Use cl_show_perf 1 to show the panel.", "card-wiki"),
-			Localizable("It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map."),
-		},
-		{
 			"qm:dummy_miniview",
 			Localizable("Draws a small second view of your other tee in the HUD, so you can watch both tees at the same time."),
 			Localizable("Turn on \"Enable dummy window\", then set \"Dummy window size\" and \"Dummy window zoom\"; \"Only show when the other Tee is not on screen\" hides it otherwise."),
@@ -579,7 +573,7 @@ namespace
 		{
 			"qm:input_overlay",
 			Localizable("Draws a keyboard and mouse on screen that light up with your presses, so viewers can follow your inputs."),
-			Localizable("Tick \"Show inputs\", then size and place it with \"Keyboard size\", \"Mouse size\", \"Opacity\" and the position sliders."),
+			Localizable("Tick \"Show inputs\", then size it with \"Keyboard size\", \"Mouse size\" and \"Opacity\"; drag or scroll it in the HUD editor to set its position."),
 			Localizable("Keep it small and in a corner; a large overlay covers the map and hides what matters."),
 		},
 		{

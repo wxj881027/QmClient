@@ -91,9 +91,6 @@ namespace qm_card_catalog
 		case EQmModuleId::PlayerStats:
 			Add(Id, "qm:player_stats", "Player data", "Player stats and info display", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudPlayerStatsContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
 			return true;
-		case EQmModuleId::DebugGraph:
-			Add(Id, "qm:debug_graph", "Debug graph", "Debug performance graph panel", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudDebugGraphContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
-			return true;
 		case EQmModuleId::InputOverlay:
 			Add(Id, "qm:input_overlay", "Input overlay", "Input overlay display", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudInputOverlayContent(pMenus, Content, Metrics, LabelWidth, ReadOnly); });
 			return true;
@@ -146,6 +143,17 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	if(!InputOverlayRows)
 		return;
 
+	// 与歌词卡片一致的预览区：暗色圆角底板 + 裁剪，实时复用当前布局/配色/透明度。
+	CUIRect Preview;
+	if(Flow.Control("qm-client-input-overlay-preview", LineHeight * 6.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
+		Flow.Drawing() && !PrewarmOnly && !Ui()->DrawingSuppressed() && g_Config.m_QmInputOverlay)
+	{
+		Preview.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+		Ui()->ClipEnable(&Preview);
+		GameClient()->m_InputOverlay.RenderPreview(Preview);
+		Ui()->ClipDisable();
+	}
+
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
 	if(const auto SkinRows = SettingsDependentRows::Reveal("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
 	{
@@ -185,8 +193,6 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	static int s_QmInputOverlayScaleInputId;
 	static int s_QmInputOverlayMouseScaleInputId;
 	static int s_QmInputOverlayOpacityInputId;
-	static int s_QmInputOverlayPosXInputId;
-	static int s_QmInputOverlayPosYInputId;
 	if(const auto BongoRows = SettingsDependentRows::Reveal("input-overlay-bongo", this, Flow, g_Config.m_QmInputOverlayBongo))
 	{
 		static int s_BongoScaleInputId;
@@ -198,8 +204,7 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 		RenderValue("qmclient-input-overlay-mouse-size", Localizable("Mouse size"), &s_QmInputOverlayMouseScaleInputId, &g_Config.m_QmInputOverlayMouseScale, 1, 200);
 	}
 	RenderValue("qmclient-input-overlay-opacity", Localizable("Opacity"), &s_QmInputOverlayOpacityInputId, &g_Config.m_QmInputOverlayOpacity, 0, 100);
-	RenderValue("qmclient-input-overlay-horizontal-position", Localizable("Horizontal position"), &s_QmInputOverlayPosXInputId, &g_Config.m_QmInputOverlayPosX, 0, 100);
-	RenderValue("qmclient-input-overlay-vertical-position", Localizable("Vertical position"), &s_QmInputOverlayPosYInputId, &g_Config.m_QmInputOverlayPosY, 0, 100);
+	// 位置统一由 HUD 编辑器拖动/缩放，设置页不再重复暴露位置滑杆。
 	static int s_CountSize;
 	RenderValue("qmclient-input-overlay-count-size", Localizable("Key press count font size"), &s_CountSize, &g_Config.m_QmInputOverlayCountSize, 50, 200);
 	static CButtonContainer s_CountColor;

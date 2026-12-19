@@ -1,6 +1,6 @@
 ## What this controls
 
-Appearance and content switches for the Dynamic Island at the top of the screen: the original style, team display, system media info, the background color, plus two independent countdowns in the same card — the hook countdown and the switch countdown. Where the island sits on screen is managed by the HUD editor; this card only decides how it is drawn and what it shows.
+Appearance and content switches for the Dynamic Island at the top of the screen: the Enable Dynamic Island master switch, team display, system media info, the background color, plus two independent countdowns in the same card — the hook countdown and the switch countdown. Where the island sits on screen is managed by the HUD editor; this card only decides how it is drawn and what it shows.
 
 ## In game
 
@@ -12,14 +12,14 @@ Appearance and content switches for the Dynamic Island at the top of the screen:
 
 ## How to tune it
 
-1. To customize the look, first untick "Use original style", then pick a clearly contrasting base in "Background color"; the A in the color picker is the transparency of the whole plate — at 0 even the outer shadow disappears.
+1. To customize the look, first turn on "Enable Dynamic Island", then pick a clearly contrasting base in "Background color"; the A in the color picker is the transparency of the whole plate — at 0 even the outer shadow disappears.
 2. To see the remaining switch time before committing, enable "Enable switch countdown" and then choose the position to your habit.
 3. When neither countdown position is ticked, the master switch is turned off automatically; you then see no countdown — it was not a save failure.
 4. Even when you only use NetEase / Spotify / LX Music, tick "Enable system media control" to read the source first, then "Show system media info on HUD"; with the source switch off, no source is read.
 
 ## Watch out
 
-- "Use original style" only collapses the color and countdown items below; their values remain. "Show team" works under both styles.
+- Turning off "Enable Dynamic Island" collapses its island-only rows and keeps their values. "Show team" only affects the Dynamic Island.
 - A base color too close to the map, or transparency pushed too low, turns the countdown digits and song title into an unreadable blur.
 - The countdowns are hints only; they do not change the actual duration of hooks or switches.
 

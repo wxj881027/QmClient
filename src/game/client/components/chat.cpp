@@ -4077,7 +4077,7 @@ void CChat::OnRender()
 	}
 
 	const bool InputActive = m_Mode != MODE_NONE;
-	const bool ShowLargeArea = ShouldShowLargeArea(m_Show, InputActive, g_Config.m_ClShowChat);
+	const bool ShowLargeArea = ShouldShowLargeArea(m_Show, InputActive, g_Config.m_ClShowChat, HudEditorPreview);
 	const bool ExtraAnimations = g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled();
 	const int64_t Now = time();
 	// 动画与滚动物理必须共用渲染帧的真实步长。time() 只有毫秒精度，

@@ -43,6 +43,7 @@ namespace
 		{nullptr, "gfx_screen", nullptr},
 		{nullptr, "gfx_vulkan_present_mode", nullptr},
 		{nullptr, "gfx_vsync", nullptr},
+		{Localizable("Panel opacity"), "qm_monitoring_hud_opacity", "面板不透明度 调试图表 性能曲线"},
 		{Localizable("Show FPS"), "cl_show_perf", "显示 FPS 性能曲线"},
 		{nullptr, "qm_monitoring_hud_content", "图表显示内容 帧时间"},
 		{nullptr, "qm_background_refresh_mode", nullptr},

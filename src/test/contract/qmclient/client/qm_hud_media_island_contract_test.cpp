@@ -58,8 +58,8 @@ TEST(QmHudMediaIslandSource, LegacyMediaIslandUsesFrameCacheForRenderingAndAvoid
 	const std::string VisibleBody = FunctionBody(HudSource, "bool CHud::HasVisibleMediaIsland() const");
 	const std::string AvoidanceBody = FunctionBody(HudSource, "float CHud::GetTopIslandAvoidanceRight() const");
 
-	EXPECT_NE(VisibleBody.find("if(g_Config.m_QmHudIslandUseOriginalStyle)"), std::string::npos);
-	EXPECT_NE(AvoidanceBody.find("if(g_Config.m_QmHudIslandUseOriginalStyle)"), std::string::npos);
+	EXPECT_NE(VisibleBody.find("if(!g_Config.m_QmHudIslandEnabled)"), std::string::npos);
+	EXPECT_NE(AvoidanceBody.find("if(!g_Config.m_QmHudIslandEnabled)"), std::string::npos);
 	EXPECT_NE(FunctionBody(HudSource, "float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)").find("EnsureMediaIslandFrameCache();"), std::string::npos);
 }
 

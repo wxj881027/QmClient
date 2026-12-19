@@ -100,6 +100,8 @@ TEST(QmCardSearchConfigKeys, MovedConfigKeysLocateTheirVisibleControlLabels)
 		{"qm_cycle_tee_hue", "tclient:rainbow", "tee-effects", "Cycle custom Tee hue"},
 		{"qm_emoticon_shadow", "qm:emoticons", "qm-social", "Emoticon shadow"},
 		{"qm_steam_auto_launch", "deck:general-client", "general", "Launch Steam automatically when starting externally"},
+		{"qm_monitoring_hud_opacity", "deck:graphics-display", "graphics", "Panel opacity"},
+		{"qm_hud_island_enabled", "qm:dynamic_island", "hud", "Enable Dynamic Island"},
 	};
 	for(const auto &Case : aCases)
 	{

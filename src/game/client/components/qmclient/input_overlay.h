@@ -29,6 +29,7 @@
 
 typedef struct _json_value json_value;
 class CUIRect;
+struct CTeeRenderInfo;
 
 namespace QmInputOverlay
 {
@@ -161,6 +162,28 @@ namespace QmInputOverlay
 			std::max(A.m_MaxX, B.m_MaxX),
 			std::max(A.m_MaxY, B.m_MaxY)};
 	}
+
+	struct SPreviewPlacement
+	{
+		float m_X;
+		float m_Y;
+		float m_FitScale;
+	};
+
+	// 预览区只能看到当前布局的缩略图：超宽/超高时等比缩小到框内，
+	// 并把位置百分比映射到剩余空间（0=左/上，100=右/下），拖动位置滑杆即可看到预览移动。
+	inline SPreviewPlacement ResolvePreviewPlacement(float ContentWidth, float ContentHeight, float PosXPercent, float PosYPercent, float ViewX, float ViewY, float ViewWidth, float ViewHeight)
+	{
+		if(!(ContentWidth > 0.0f) || !(ContentHeight > 0.0f) || !(ViewWidth > 0.0f) || !(ViewHeight > 0.0f))
+			return {ViewX, ViewY, 1.0f};
+		const float FitScale = std::min({1.0f, ViewWidth / ContentWidth, ViewHeight / ContentHeight});
+		const float FreeX = std::max(0.0f, ViewWidth - ContentWidth * FitScale);
+		const float FreeY = std::max(0.0f, ViewHeight - ContentHeight * FitScale);
+		return {
+			ViewX + FreeX * std::clamp(PosXPercent, 0.0f, 100.0f) * 0.01f,
+			ViewY + FreeY * std::clamp(PosYPercent, 0.0f, 100.0f) * 0.01f,
+			FitScale};
+	}
 }
 
 // 检查任务只持有文件路径快照，完成状态发布后主线程才读取结果。
@@ -199,6 +222,8 @@ public:
 	bool HasCountingFocus() const;
 	void ObservePhysicalInput(const IInput::CEvent &Event, bool HadCountingFocus);
 	void ResetKeyCounts() { m_KeyCounts.ResetCounts(); }
+	// 设置卡片内的实时预览：复用当前布局/配色/透明度，只输出到指定矩形，不注册 HUD 编辑器命中区。
+	void RenderPreview(const CUIRect &Rect);
 
 private:
 	enum class EConfigMode
@@ -341,6 +366,11 @@ private:
 	bool IsActiveInput(const SElement &Element) const;
 	bool HasGameplayFocus() const;
 	bool RenderBongo(IGraphics &Device, float Opacity);
+	bool EnsureBongoTexture(IGraphics &Device);
+	bool RenderBongoPreview(IGraphics &Device, const CUIRect &Rect, float Opacity);
+	void ResolveBongoPresentation(CTeeRenderInfo &Info, int &Emote, const CTeeRenderInfo **ppPreviousInfo = nullptr, float *pTransitionProgress = nullptr) const;
+	void RenderObsElements(IGraphics &Device, float BaseX, float BaseY, float FitScale, float KeyboardScale, float MouseScale, float Opacity, vec2 AimPos, float MouseMoveAngle);
+	void RenderVectorElements(IGraphics &Device, float OriginX, float OriginY, float Scale, float Opacity, float TimeValue);
 	void UpdateBongoInput();
 	void RenderKeyCount(int Key, const CUIRect &Rect, float Opacity);
 
