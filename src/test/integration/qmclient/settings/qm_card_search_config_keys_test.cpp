@@ -77,7 +77,8 @@ TEST(QmCardSearchConfigKeys, RetiredPlayerCardsResolveTheEditorForTheActiveProto
 		const auto vResults = qm_card_registry::SearchCards(pQuery, Model, true);
 		EXPECT_EQ(std::count_if(vResults.begin(), vResults.end(), [](const auto &Result) {
 			return str_comp(Result.m_pStableId, "deck:tee7-editor") == 0 && str_comp(Result.m_Target.m_pTab, "tee7") == 0;
-		}), 1);
+		}),
+			1);
 	}
 }
 
