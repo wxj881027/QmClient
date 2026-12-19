@@ -2310,6 +2310,7 @@ static void ResetPredictionSamples(CGameClient::CClientData &Client, vec2 Snapsh
 
 void CGameClient::OnReset()
 {
+	m_SpectatorInterpolation.Reset();
 	m_pPreparedMapCollision.reset();
 	// 离开对局：自杀保护回到配置默认值，本局自动开启的拦截不会漏到下一局。
 	ResetQmSelfKillProtectionRound(false);
@@ -2469,6 +2470,13 @@ void CGameClient::OnReset()
 	Layers()->Unload();
 }
 
+bool CGameClient::CanInterpolateSpectator() const
+{
+	return m_Snap.m_SpecInfo.m_Active && m_Snap.m_pSpectatorInfo &&
+	       m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW && Client()->State() == IClient::STATE_ONLINE &&
+	       !m_MultiView.IsActivated() && !m_FastPractice.Enabled() && !m_RankGhost.IsViewModeActive();
+}
+
 void CGameClient::UpdatePositions()
 {
 	// 练习镜头沿用角色的本地插值，快速输入的额外位移在 UpdateRenderedCharacters 同步。
@@ -2508,6 +2516,9 @@ void CGameClient::UpdatePositions()
 	}
 
 	// spectator position
+	// 多人同框等模式可能在两份快照间切换，立即停止使用旧视角的历史。
+	if(m_SpectatorInterpolation.Active() && !CanInterpolateSpectator())
+		m_SpectatorInterpolation.Reset();
 	if(m_Snap.m_SpecInfo.m_Active)
 	{
 		if(m_MultiView.IsActivated())
@@ -2524,7 +2535,13 @@ void CGameClient::UpdatePositions()
 		}
 		else if(m_Snap.m_pSpectatorInfo && ((Client()->State() == IClient::STATE_DEMOPLAYBACK && m_DemoSpecId == SPEC_FOLLOW) || (Client()->State() != IClient::STATE_DEMOPLAYBACK && m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)))
 		{
-			if(m_Snap.m_pPrevSpectatorInfo && m_Snap.m_pPrevSpectatorInfo->m_SpectatorId == m_Snap.m_pSpectatorInfo->m_SpectatorId)
+			if(m_SpectatorInterpolation.Active())
+			{
+				const int Conn = g_Config.m_ClDummy;
+				const double GameTick = static_cast<double>(Client()->PrevGameTick(Conn)) + Client()->IntraGameTickSincePrev(Conn);
+				m_Snap.m_SpecInfo.m_Position = m_SpectatorInterpolation.Advance(GameTick);
+			}
+			else if(m_Snap.m_pPrevSpectatorInfo && m_Snap.m_pPrevSpectatorInfo->m_SpectatorId == m_Snap.m_pSpectatorInfo->m_SpectatorId)
 				m_Snap.m_SpecInfo.m_Position = mix(vec2(m_Snap.m_pPrevSpectatorInfo->m_X, m_Snap.m_pPrevSpectatorInfo->m_Y),
 					vec2(m_Snap.m_pSpectatorInfo->m_X, m_Snap.m_pSpectatorInfo->m_Y), Client()->IntraGameTick(g_Config.m_ClDummy));
 			else
@@ -5160,6 +5177,16 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	}
 
 	FinalizeHammerHitEvents();
+
+	// 一帧可能发布多份快照，逐份记录已经演算到对应 tick 的角色。
+	const bool InterpolateSpectator = CanInterpolateSpectator();
+	if(DummySwapped || !InterpolateSpectator)
+		m_SpectatorInterpolation.Reset();
+	if(InterpolateSpectator)
+	{
+		const auto *pSpec = m_Snap.m_pSpectatorInfo;
+		m_SpectatorInterpolation.Push(Client()->GameTick(g_Config.m_ClDummy), pSpec->m_SpectatorId, vec2(pSpec->m_X, pSpec->m_Y), m_Snap.m_aCharacters);
+	}
 
 	LogSnapshotStage("snapshot_metadata");
 	for(size_t ComponentIndex = 0; ComponentIndex < m_vpAll.size(); ++ComponentIndex)
@@ -8012,6 +8039,8 @@ void CGameClient::UpdateSpectatorCursor()
 
 float CGameClient::CharacterIntraTick(int ClientId) const
 {
+	if(m_SpectatorInterpolation.Active())
+		return m_SpectatorInterpolation.Intra();
 	if(!IsRenderingDummyMiniMap() && m_FastPractice.IsPracticeParticipant(ClientId))
 		return m_FastPractice.PracticeIntraTick();
 	return m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
@@ -8026,18 +8055,24 @@ void CGameClient::UpdateRenderedCharacters()
 		CCharacter *pPracticeChar = m_FastPractice.ResolvePracticeCharacter(i);
 		if(!m_Snap.m_aCharacters[i].m_Active && pPracticeChar == nullptr)
 			continue;
-		if(m_Snap.m_aCharacters[i].m_Active)
+		vec2 UnpredPos;
+		if(m_SpectatorInterpolation.Active())
+			UnpredPos = m_SpectatorInterpolation.Character(i, m_aClients[i].m_RenderPrev, m_aClients[i].m_RenderCur);
+		else
 		{
-			m_aClients[i].m_RenderCur = m_Snap.m_aCharacters[i].m_Cur;
-			m_aClients[i].m_RenderPrev = m_Snap.m_aCharacters[i].m_Prev;
+			if(m_Snap.m_aCharacters[i].m_Active)
+			{
+				m_aClients[i].m_RenderCur = m_Snap.m_aCharacters[i].m_Cur;
+				m_aClients[i].m_RenderPrev = m_Snap.m_aCharacters[i].m_Prev;
+			}
+			UnpredPos = mix(
+				vec2(m_Snap.m_aCharacters[i].m_Prev.m_X, m_Snap.m_aCharacters[i].m_Prev.m_Y),
+				vec2(m_Snap.m_aCharacters[i].m_Cur.m_X, m_Snap.m_aCharacters[i].m_Cur.m_Y),
+				Client()->IntraGameTick(g_Config.m_ClDummy));
 		}
 		m_aClients[i].m_PredictedDead = false;
 		m_aClients[i].m_IsPredicted = false;
 		m_aClients[i].m_IsPredictedLocal = false;
-		vec2 UnpredPos = mix(
-			vec2(m_Snap.m_aCharacters[i].m_Prev.m_X, m_Snap.m_aCharacters[i].m_Prev.m_Y),
-			vec2(m_Snap.m_aCharacters[i].m_Cur.m_X, m_Snap.m_aCharacters[i].m_Cur.m_Y),
-			Client()->IntraGameTick(g_Config.m_ClDummy));
 		vec2 Pos = UnpredPos;
 		CCharacter *pChar = m_PredictedWorld.GetCharacterById(i);
 
