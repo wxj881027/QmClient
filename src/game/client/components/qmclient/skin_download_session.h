@@ -114,7 +114,7 @@ private:
 		std::shared_ptr<IHttpRequest> m_pRequest GUARDED_BY(m_Lock);
 		bool m_Succeeded = false;
 
-		void Run() override
+		void Run() override REQUIRES(!m_Lock)
 		{
 			const CLockScope Lock(m_Lock);
 			if(!m_pRequest || State() == STATE_ABORTED)
@@ -133,7 +133,7 @@ private:
 
 		bool Succeeded() const { return State() == STATE_DONE && m_Succeeded; }
 
-		void Cancel()
+		void Cancel() REQUIRES(!m_Lock)
 		{
 			Abort();
 			// 仅取消时与已经开始的替换同步，避免旧会话晚于新会话写回同一路径。

@@ -594,7 +594,6 @@ private:
 	};
 	std::optional<SQmGlyphBenchmark> m_QmGlyphBenchmark;
 	double m_QmPerfGpuPrepareMs = 0.0;
-	double m_QmPerfGpuReadbackMs = 0.0;
 	double m_QmPerfGpuApplyMs = 0.0;
 
 	FT_Face GetFaceByName(const char *pFamilyName)
@@ -1055,7 +1054,7 @@ private:
 			y += (OutlineThickness + 1);
 		}
 
-		if(RealWidth > MAXIMUM_ATLAS_DIMENSION - x * 2 || RealHeight > MAXIMUM_ATLAS_DIMENSION - y * 2)
+		if(static_cast<int64_t>(RealWidth) > MAXIMUM_ATLAS_DIMENSION - x * 2 || static_cast<int64_t>(RealHeight) > MAXIMUM_ATLAS_DIMENSION - y * 2)
 			return EQmGlyphRenderResult::UNSUPPORTED;
 		const unsigned Width = RealWidth + x * 2;
 		const unsigned Height = RealHeight + y * 2;

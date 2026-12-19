@@ -145,7 +145,7 @@ public:
 			X += (OutlineThickness + 1);
 			Y += (OutlineThickness + 1);
 		}
-		if(RealWidth > QM_MAX_GLYPH_ATLAS_DIMENSION - X * 2 || RealHeight > QM_MAX_GLYPH_ATLAS_DIMENSION - Y * 2)
+		if(static_cast<int64_t>(RealWidth) > QM_MAX_GLYPH_ATLAS_DIMENSION - X * 2 || static_cast<int64_t>(RealHeight) > QM_MAX_GLYPH_ATLAS_DIMENSION - Y * 2)
 			return EQmGlyphRenderResult::UNSUPPORTED;
 
 		const unsigned Width = RealWidth + X * 2;

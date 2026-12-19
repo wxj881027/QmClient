@@ -355,9 +355,14 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Readback(const CCommandB
 	const int w = Target.m_Width;
 	const int h = Target.m_Height;
 
-	// PBO 双缓冲需要缓冲对象与异步 map；不可用（老 GL/ES2）时退回同步读回，行为与旧版一致。
-	// glGenBuffers 属核心函数、恒可链接，只有扩展入口 glMapBufferRange 需要运行期探测。
+	// ES 直接链接函数，按后端版本判断；桌面 GL 通过 GLEW 检查运行时入口。
+#if defined(BACKEND_AS_OPENGL_ES) && defined(CONF_BACKEND_OPENGL_ES3)
+	constexpr bool PboSupported = true;
+#elif defined(BACKEND_AS_OPENGL_ES)
+	constexpr bool PboSupported = false;
+#else
 	const bool PboSupported = glMapBufferRange != nullptr;
+#endif
 	CImageInfo Dimensions;
 	Dimensions.m_Width = w;
 	Dimensions.m_Height = h;

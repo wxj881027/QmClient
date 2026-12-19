@@ -84,7 +84,7 @@ public:
 		m_pPreparationOperations(pOperations) {}
 	~CQmPerfFileSwitchLogger() override { FinishPending(); }
 
-	void Set(std::shared_ptr<ILogger> pLogger)
+	void Set(std::shared_ptr<ILogger> pLogger) REQUIRES(!m_SwitchLock)
 	{
 		std::shared_ptr<CQmPerfLoggerCloseJob> pPrepared;
 		{
@@ -97,7 +97,7 @@ public:
 		// 同步关闭仅用于初始化/退出，仍须在切换锁外析构。
 	}
 
-	std::shared_ptr<IJob> SetAsync(std::shared_ptr<ILogger> pLogger)
+	std::shared_ptr<IJob> SetAsync(std::shared_ptr<ILogger> pLogger) REQUIRES(!m_SwitchLock)
 	{
 		const CLockScope LockScope(m_SwitchLock);
 		m_vpClosing.erase(std::remove_if(m_vpClosing.begin(), m_vpClosing.end(), [](const auto &pJob) { return pJob->Done(); }), m_vpClosing.end());
@@ -116,7 +116,7 @@ public:
 		return pClose;
 	}
 
-	void FinishPending()
+	void FinishPending() REQUIRES(!m_SwitchLock)
 	{
 		// 并发收尾等待同一次关闭；逐项移出保留容量，不复制队列或在切换锁内关闭。
 		const std::lock_guard<std::mutex> FinishLock(m_FinishMutex);
@@ -134,14 +134,14 @@ public:
 		}
 	}
 
-	void Log(const CLogMessage *pMessage) override
+	void Log(const CLogMessage *pMessage) override REQUIRES(!m_SwitchLock)
 	{
 		const CLockScope LockScope(m_SwitchLock);
 		if(m_pLogger)
 			m_pLogger->Log(pMessage);
 	}
 
-	void GlobalFinish() override
+	void GlobalFinish() override REQUIRES(!m_SwitchLock)
 	{
 		FinishPending();
 		const CLockScope LockScope(m_SwitchLock);
@@ -149,7 +149,7 @@ public:
 			m_pLogger->GlobalFinish();
 	}
 
-	void OnFilterChange() override
+	void OnFilterChange() override REQUIRES(!m_SwitchLock)
 	{
 		const CLockScope LockScope(m_SwitchLock);
 		if(m_pLogger)
