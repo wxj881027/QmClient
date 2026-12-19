@@ -6455,6 +6455,9 @@ Follow entity skin
 Follow graphics setting
 == Grafik ayarını izle
 
+Follow key bindings
+== Oyundaki tuş atamalarını kullan
+
 Follow list
 == Takip listesi
 
@@ -7262,6 +7265,9 @@ Hi!
 Hide basic system info (join, version, rules) in Zen mode
 == Zen modunda giriş, sürüm ve kurallar gibi temel sistem mesajlarını gizle
 
+Hide Bongo Tee and pause key counts while spectating online
+== Çevrimiçi izleyici modunda Bongo Tee, klavye ve fareyi gizle ve tuş sayacını duraklat
+
 Hide chat messages from players marked as enemies
 == Düşman olarak işaretlenen oyuncuların sohbet mesajlarını gizle
 
@@ -7417,6 +7423,9 @@ Hide weapon fire effects in Zen Mode
 
 Hide weapon muzzle flashes
 == Silah namlu flaşlarını gizle
+
+Hide while spectating
+== İzlerken gizle
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == Ekranda adları, skinleri, bayrakları ve engellenen sözcükleri gizler; yayında diğer oyuncuların bilgileri görünmez.
@@ -18719,6 +18728,9 @@ Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 Use this folder
 == Bu klasörü kullan
 
+Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons
+== Bongo Tee klavyesinde hareket ve silah tuşlarına öncelik vererek atanmış en fazla 21 tuşu göster
+
 Use warlist colors instead of regular colors
 == Normal renkler yerine savaş listesi renklerini kullan
 
@@ -19435,6 +19447,9 @@ World lyrics color
 
 World lyrics layer
 == Dünyadaki şarkı sözlerinin katmanı
+
+World lyrics opacity
+== Dünyadaki şarkı sözlerinin opaklığı
 
 World lyrics style
 == Dünyadaki şarkı sözlerinin stili

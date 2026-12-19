@@ -2661,7 +2661,9 @@ void CGameClient::OnRender()
 	};
 	// 标记会先刷新顶点批次。没有启用 Tracy 时，保留相邻组件合批的机会。
 	const bool TraceGpuZones = qm_tracy::Enabled() && g_Config.m_QmTracyGpuZones != 0;
-	const auto RenderComponent = [&](CComponent *pComponent) {
+	bool InHudLayer = false;
+	const auto RenderComponent = [&](size_t ComponentIndex) {
+		CComponent *pComponent = m_vpAll[ComponentIndex];
 		const char *pGpuZone = nullptr;
 		if(TraceGpuZones)
 		{
@@ -2684,15 +2686,35 @@ void CGameClient::OnRender()
 		if(pComponent == &m_NamePlates && !TraceGpuZones && !m_Menus.IsActive() && Client()->State() == IClient::STATE_ONLINE)
 			Graphics()->SubmitWorldCommands();
 		if(pComponent == &m_Hud)
+		{
 			ReachBackgroundBoundary();
+			InHudLayer = true;
+		}
 		if(pComponent == &m_Menus)
 		{
+			InHudLayer = false;
 			CPerfTimer StageTimer(PerfEnabled);
 			pComponent->OnRender();
 			LogPerfStage(this, "component_menus", StageTimer.ElapsedMs());
 		}
+		else if(InHudLayer && m_HudEditor.NeedsCapture())
+		{
+			// HUD 层的新组件直接复用稳定名称。已有精确边界的元素在绘制期间暂停外层测量。
+			const auto Capture = m_HudEditor.Capture(m_vpAllPerfNames[ComponentIndex]);
+			pComponent->OnRender();
+		}
 		else
 		{
+			// FPS 通常在引擎末尾画。编辑时必须在输入清理、命中检测和编辑框之前提交。
+			if(pComponent == &m_HudEditor && m_HudEditor.IsActive() && g_Config.m_ClShowPerf)
+			{
+				const auto Screen = Graphics()->GetScreen();
+				const CUiScopedTextRenderState TextState(*TextRender());
+				Graphics()->MapScreen(0, 0, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
+				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				DrawQmMonitoringHud();
+				Graphics()->MapScreen(Screen);
+			}
 			pComponent->OnRender();
 		}
 		if(pGpuZone != nullptr)
@@ -2704,7 +2726,7 @@ void CGameClient::OnRender()
 		for(size_t i = 0; i < m_vpAll.size(); ++i)
 		{
 			CPerfTimer ComponentTimer;
-			RenderComponent(m_vpAll[i]);
+			RenderComponent(i);
 			const double ComponentMs = ComponentTimer.ElapsedMs();
 			vComponentRenderMs[i] = ComponentMs;
 			m_QmStutterCapture.RecordRender(i, ComponentMs);
@@ -2712,8 +2734,8 @@ void CGameClient::OnRender()
 	}
 	else
 	{
-		for(auto &pComponent : m_vpAll)
-			RenderComponent(pComponent);
+		for(size_t i = 0; i < m_vpAll.size(); ++i)
+			RenderComponent(i);
 	}
 	m_UI.OnRenderTooltip();
 	const double ComponentsTotalMs = ComponentsTimer.ElapsedMs();
@@ -3098,15 +3120,24 @@ void CGameClient::FormatStreamerName(int ClientId, char *pBuf, int BufSize) cons
 
 void CGameClient::RenderQmMonitoringHud()
 {
-	if(!g_Config.m_ClShowPerf)
-		return;
+	if(g_Config.m_ClShowPerf && !m_HudEditor.IsActive())
+		DrawQmMonitoringHud();
+}
 
+SQmMonitoringHudLayout CGameClient::MonitoringHudLayout() const
+{
+	const vec2 Extent(Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
+	auto Layout = QmComputeMonitoringHudLayout(Extent.x, Extent.y, g_Config.m_QmMonitoringHudContent);
+	m_HudEditor.ApplyPanel("monitoring", Layout.m_PanelRect, Layout.m_Scale, Extent);
+	return Layout;
+}
+
+void CGameClient::DrawQmMonitoringHud()
+{
 	// 地图编辑器不会运行游戏组件的 OnRender，图表绘制时补上同一采样入口。
 	m_QmMonitoring.OnRender();
-	const SQmMonitoringHudLayout Layout = QmComputeMonitoringHudLayout(
-		Graphics()->ScreenWidth(),
-		Graphics()->ScreenHeight(), g_Config.m_QmMonitoringHudContent);
-	m_QmMonitoring.RenderHud(Layout);
+	const auto Capture = m_HudEditor.CapturePanel("monitoring");
+	m_QmMonitoring.RenderHud(MonitoringHudLayout());
 }
 
 void CGameClient::FormatStreamerClan(int ClientId, char *pBuf, int BufSize) const

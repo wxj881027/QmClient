@@ -1370,6 +1370,9 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	};
 
 	CCommandBuffer::SState m_State;
+	void IncludeHudBounds(vec2 Min, vec2 Max) override;
+	void IncludeHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation = 0.0f, vec2 Center = vec2(0, 0));
+	void ApplyHudProjection(CCommandBuffer::SState &State) const;
 	CCommandBuffer::SState m_RenderTargetSavedState;
 	// 必须先置空：Init() 的重复初始化分支会用 nullptr 判断，未初始化垃圾指针会直接虚调用崩溃。
 	IGraphicsBackend *m_pBackend = nullptr;
@@ -1958,6 +1961,8 @@ public:
 
 		Command.m_pVertices = (decltype(Command.m_pVertices))AllocCommandBufferData(VertSize * NumVerts);
 		Command.m_State = m_State;
+		if(m_pHudCapture)
+			ApplyHudProjection(Command.m_State);
 
 		Command.m_PrimType = PrimType;
 		Command.m_PrimCount = PrimCount;

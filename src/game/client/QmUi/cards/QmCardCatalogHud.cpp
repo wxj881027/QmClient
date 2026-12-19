@@ -155,8 +155,10 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	}
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
-	if(const auto SkinRows = SettingsDependentRows::Reveal("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
+	if(const auto BongoOptions = SettingsDependentRows::Reveal("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
 	{
+		DeclaredCheckbox(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoHideSpec, "Hide while spectating", Localize("Hide while spectating"), &g_Config.m_QmInputOverlayBongoHideSpec);
+		DeclaredCheckbox(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoAutoKeys, "Follow key bindings", Localize("Follow key bindings"), &g_Config.m_QmInputOverlayBongoAutoKeys);
 		CUIRect SkinRow, Label, Field;
 		if(Flow.Control("qmclient-input-overlay-bongo-skin", LineHeight, SkinRow, ui_token::settings::SubRowGap(LineSpacing)))
 		{

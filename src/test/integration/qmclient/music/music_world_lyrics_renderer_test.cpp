@@ -196,6 +196,90 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	EXPECT_TRUE(Device().m_Containers.empty());
 }
 
+TEST_F(MusicWorldLyricsRenderer, OpacityModulatesOriginalTranslationHeadingAndGlowWithoutRebaking)
+{
+	using namespace QmMusicLyrics;
+	m_State.Reset();
+	SWorldLyricSettings Settings;
+	Settings.m_Effects = true;
+	Settings.m_Title = "Song";
+	const SSourceSnapshot Source{42, 1, 100, true, nullptr, "Original", "Translation", 1000};
+	m_State.Update(true, 1, Source, 2, vec2(40, 80), 0.0, Settings);
+	SWorldLyricRenderPass Pass;
+	Draw(EWorldLyricStyle::CLASSIC, true, Pass);
+	const auto vFull = Device().m_vTextSubmissions;
+	ASSERT_GE(vFull.size(), 6u);
+	const auto Containers = Device().m_Containers;
+	Device().m_vTextSubmissions.clear();
+	Pass.m_Opacity = 0.4f;
+	Draw(EWorldLyricStyle::CLASSIC, true, Pass);
+	ASSERT_EQ(Device().m_vTextSubmissions.size(), vFull.size());
+	for(size_t i = 0; i < vFull.size(); ++i)
+	{
+		const auto &Partial = Device().m_vTextSubmissions[i];
+		EXPECT_NEAR(Partial.m_TextColor.a, vFull[i].m_TextColor.a * 0.4f, 0.0001f);
+		EXPECT_NEAR(Partial.m_OutlineColor.a, vFull[i].m_OutlineColor.a * 0.4f, 0.0001f);
+	}
+	EXPECT_EQ(Device().m_Containers, Containers);
+	const int Decorations = Device().m_VertexColorCalls;
+	Device().m_vTextSubmissions.clear();
+	Pass.m_Opacity = 0;
+	Draw(EWorldLyricStyle::CLASSIC, true, Pass);
+	EXPECT_TRUE(Device().m_vTextSubmissions.empty());
+	EXPECT_EQ(Device().m_VertexColorCalls, Decorations);
+	EXPECT_EQ(Device().m_Containers, Containers);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, HudScalingKeepsTheWorldAnchorAndReusesTextDuringEditing)
+{
+	using namespace QmMusicLyrics;
+	const auto Bounds = [&](float Scale) {
+		SGraphicsHudCapture Capture;
+		Capture.m_Measure = true;
+		Device().SetHudCapture(&Capture);
+		SWorldLyricRenderPass Pass;
+		Pass.m_Scale = Scale;
+		m_Renderer.Render(Text(), Device(), m_State, vec2(40, 80), 2.0f, true, 1.0, EWorldLyricStyle::CLASSIC, false, Pass);
+		Device().SetHudCapture(nullptr);
+		return Capture;
+	};
+	const auto Normal = Bounds(1.0f);
+	ASSERT_TRUE(Normal.Visible());
+	const auto Containers = Device().m_Containers;
+	const auto Double = Bounds(2.0f);
+	ASSERT_TRUE(Double.Visible());
+	EXPECT_NEAR(Double.m_Max.x - Double.m_Min.x, (Normal.m_Max.x - Normal.m_Min.x) * 2.0f, 0.0001f);
+	EXPECT_NEAR(Double.m_Max.y - Double.m_Min.y, (Normal.m_Max.y - Normal.m_Min.y) * 2.0f, 0.0001f);
+	const auto NormalCenter = (Normal.m_Min + Normal.m_Max) * 0.5f;
+	const auto DoubleCenter = (Double.m_Min + Double.m_Max) * 0.5f;
+	EXPECT_NEAR(DoubleCenter.x, NormalCenter.x, 0.01f);
+	EXPECT_NEAR(DoubleCenter.y, NormalCenter.y, 0.01f);
+	EXPECT_EQ(Device().m_Containers, Containers);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, SettledHudScaleBakesOnceAtTheActualScreenDensity)
+{
+	using namespace QmMusicLyrics;
+	DrawAt(1.0, 2.0f, false);
+	const auto Original = Device().m_Containers;
+	ASSERT_EQ(Original.size(), 1u);
+	SWorldLyricRenderPass Pass;
+	Pass.m_Scale = 2.0f;
+	Draw(EWorldLyricStyle::CLASSIC, false, Pass);
+	const auto Larger = Device().m_Containers;
+	ASSERT_EQ(Larger.size(), 1u);
+	EXPECT_NE(Larger, Original);
+	const auto Bytes = Device().m_BufferBytes;
+	Draw(EWorldLyricStyle::CLASSIC, false, Pass);
+	// 两倍字号和相机靠近一倍需要相同的字形密度，不再上传新字形。
+	DrawAt(1.1, 1.0f, false);
+	EXPECT_EQ(Device().m_Containers, Larger);
+	EXPECT_EQ(Device().m_BufferBytes, Bytes);
+	ExpectCallerState();
+}
+
 TEST_F(MusicWorldLyricsRenderer, PreviewFollowsTheCardAndRestoresTheMenuProjection)
 {
 	Device().m_TextBuffering = false;

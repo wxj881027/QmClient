@@ -225,6 +225,8 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_input_overlay[] = {
 		{Localizable("Bongo Tee"), nullptr, "BongoCat Bongo Cat 邦戈猫 键盘猫 键鼠桌宠"},
+		{Localizable("Hide while spectating"), "qm_input_overlay_bongo_hide_spec", "Bongo Tee 观战时隐藏 旁观 暂停 spectate pause"},
+		{Localizable("Follow key bindings"), "qm_input_overlay_bongo_auto_keys", "Bongo Tee 键盘跟随绑定 自动生成键位 改键 bind"},
 		{Localizable("Key press count color"), nullptr, "按键计数颜色"},
 		{Localizable("Key press count font size"), nullptr, "按键计数字号"},
 		{Localizable("Key press count label"), nullptr, "按键计数前缀文字"},
@@ -259,6 +261,7 @@ namespace
 		{Localizable("World lyrics"), "qm_world_lyrics", "世界歌词 世界歌词预览 地图歌词 发光 漂浮 world lyrics floating glow"},
 		{Localizable("World lyrics style"), "qm_world_lyrics_style", "流光卡拉 OK 唯美渐显 经典漂浮 karaoke shimmer soft reveal classic float"},
 		{Localizable("World lyrics color"), "qm_world_lyrics_color", "经典冰蓝 亮橙渐变 樱粉渐变 薄荷绿渐变 紫罗兰渐变 ice blue bright orange cherry pink mint green violet gradient"},
+		{Localizable("World lyrics opacity"), "qm_world_lyrics_opacity", "世界歌词透明度 不透明度 world lyrics opacity alpha"},
 		{Localizable("World lyrics anchor"), "qm_world_lyrics_anchor", "留在地图 轻柔跟随 镜头 anchor follow camera"},
 		{Localizable("World lyrics layer"), "qm_world_lyrics_layer", "前景之上 景深背景 foreground depth background"},
 		{Localizable("World lyrics atmosphere"), "qm_world_lyrics_effects", "氛围点缀 切歌题头 进度细线 星尘微粒 title progress line stardust"},

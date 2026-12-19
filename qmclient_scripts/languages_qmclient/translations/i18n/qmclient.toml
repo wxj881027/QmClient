@@ -31758,6 +31758,22 @@ turkish = "Dünyadaki şarkı sözlerinin rengi"
 polish = "Kolor tekstu piosenki w świecie gry"
 
 [[message]]
+key = "World lyrics opacity"
+[message.translations]
+simplified_chinese = "世界歌词透明度"
+traditional_chinese = "世界歌詞透明度"
+japanese = "ワールド内の歌詞の不透明度"
+korean = "월드 가사 불투명도"
+russian = "Непрозрачность текста песни в мире"
+german = "Deckkraft der Liedtexte in der Spielwelt"
+spanish = "Opacidad de la letra en el mundo"
+french = "Opacité des paroles dans le monde"
+brazilian_portuguese = "Opacidade da letra no mundo"
+portuguese = "Opacidade da letra no mundo"
+turkish = "Dünyadaki şarkı sözlerinin opaklığı"
+polish = "Krycie tekstu piosenki w świecie gry"
+
+[[message]]
 key = "World lyrics anchor"
 [message.translations]
 simplified_chinese = "世界歌词锚点"
@@ -48161,6 +48177,38 @@ brazilian_portuguese = "Thread principal"
 portuguese = "Thread principal"
 turkish = "Ana iş parçacığı"
 polish = "Wątek główny"
+
+[[message]]
+key = "Hide Bongo Tee and pause key counts while spectating online"
+[message.translations]
+simplified_chinese = "在线观战时隐藏 Bongo Tee 和键鼠，并暂停按键计数"
+traditional_chinese = "線上觀戰時隱藏 Bongo Tee 和鍵鼠，並暫停按鍵計數"
+japanese = "オンライン観戦中は Bongo Tee とキーボード・マウスを非表示にし、キー入力の集計を一時停止します"
+korean = "온라인 관전 중에는 Bongo Tee와 키보드, 마우스를 숨기고 키 입력 횟수 집계를 일시 중지합니다"
+russian = "В режиме наблюдения в сетевой игре скрывать Bongo Tee, клавиатуру и мышь и приостанавливать подсчёт нажатий"
+german = "Beim Zuschauen im Onlinespiel Bongo Tee samt Tastatur und Maus ausblenden und die Tastenzählung pausieren"
+spanish = "Al observar en línea, ocultar Bongo Tee, el teclado y el ratón y pausar el contador de pulsaciones"
+french = "En mode spectateur en ligne, masquer Bongo Tee, le clavier et la souris et suspendre le comptage des frappes"
+brazilian_portuguese = "Ao assistir a uma partida online, ocultar o Bongo Tee, o teclado e o mouse e pausar a contagem de teclas pressionadas"
+portuguese = "Ao assistir a uma partida online, ocultar o Bongo Tee, o teclado e o rato e suspender a contagem de teclas premidas"
+turkish = "Çevrimiçi izleyici modunda Bongo Tee, klavye ve fareyi gizle ve tuş sayacını duraklat"
+polish = "Podczas obserwowania gry online ukryj Bongo Tee, klawiaturę i mysz oraz wstrzymaj zliczanie naciśnięć klawiszy"
+
+[[message]]
+key = "Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons"
+[message.translations]
+simplified_chinese = "Bongo Tee 键盘最多显示 21 个已绑定的键，优先显示移动、跳跃、钩子、开火和武器键"
+traditional_chinese = "Bongo Tee 鍵盤最多顯示 21 個已綁定的按鍵，優先顯示移動、跳躍、鉤子、開火和武器鍵"
+japanese = "Bongo Tee のキーボードに、移動と武器の操作を優先して割り当て済みのキーを最大 21 個表示します"
+korean = "Bongo Tee 키보드에 이동과 무기 조작을 우선으로 할당된 키를 최대 21개 표시합니다"
+russian = "Показывать на клавиатуре Bongo Tee до 21 назначенной клавиши, отдавая приоритет движению и оружию"
+german = "Auf der Bongo-Tee-Tastatur bis zu 21 belegte Tasten anzeigen, vorrangig für Bewegung und Waffen"
+spanish = "Mostrar hasta 21 teclas asignadas en el teclado de Bongo Tee, dando prioridad al movimiento y las armas"
+french = "Afficher jusqu’à 21 touches assignées sur le clavier de Bongo Tee, en privilégiant les déplacements et les armes"
+brazilian_portuguese = "Mostrar até 21 teclas atribuídas no teclado do Bongo Tee, priorizando os controles de movimento e armas"
+portuguese = "Mostrar até 21 teclas atribuídas no teclado do Bongo Tee, dando prioridade aos controlos de movimento e armas"
+turkish = "Bongo Tee klavyesinde hareket ve silah tuşlarına öncelik vererek atanmış en fazla 21 tuşu göster"
+polish = "Pokaż na klawiaturze Bongo Tee do 21 przypisanych klawiszy, z pierwszeństwem dla ruchu i broni"
 
 [[message]]
 key = "Bongo Tee scale (percent)"

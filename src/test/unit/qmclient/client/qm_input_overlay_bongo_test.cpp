@@ -3,6 +3,7 @@
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/qmclient/input_overlay.h>
 #include <game/client/components/qmclient/input_overlay_bongo.h>
+#include <game/client/components/qmclient/input_overlay_bongo_keys.h>
 #include <game/client/render.h>
 
 #include <gtest/gtest.h>
@@ -20,6 +21,130 @@ namespace
 		}
 		return std::size(s_aKeycaps);
 	}
+}
+
+TEST(QmBongoTee, SpectatingHidesOnlyTheEnabledOnlineDeskAndStopsCountingUntilPlayResumes)
+{
+	EXPECT_TRUE(HiddenForSpectator(true, true, true, true));
+	EXPECT_FALSE(HiddenForSpectator(true, true, true, false));
+	EXPECT_FALSE(HiddenForSpectator(true, true, false, true));
+	EXPECT_FALSE(HiddenForSpectator(true, false, true, true));
+	EXPECT_FALSE(HiddenForSpectator(false, true, true, true));
+
+	QmInputOverlay::CKeyPressCounter Counter;
+	IInput::CEvent Key{};
+	Key.m_Key = KEY_A;
+	Key.m_Flags = IInput::FLAG_PRESS;
+	const bool Visible = !HiddenForSpectator(true, true, true, true);
+	Counter.Observe(Key, Visible, Visible);
+	Counter.Observe(Key, true, true);
+	EXPECT_EQ(Counter.Count(KEY_A), 0u);
+	Key.m_Flags = IInput::FLAG_RELEASE;
+	Counter.Observe(Key, true, true);
+	Key.m_Flags = IInput::FLAG_PRESS;
+	Counter.Observe(Key, true, true);
+	EXPECT_EQ(Counter.Count(KEY_A), 1u);
+}
+
+TEST(QmBongoTee, RebindingReplacesTheDisplayedKeyAndRestoresTheOriginalLayoutWhenDisabled)
+{
+	CBindStorage Binds;
+	ASSERT_TRUE(Binds.Bind(KEY_J, "+left"));
+	ASSERT_TRUE(Binds.Bind(KEY_L, "+right"));
+	ASSERT_TRUE(Binds.Bind(KEY_UP, "+jump"));
+	CKeyboard Keyboard;
+	ASSERT_TRUE(Keyboard.Update(Binds, true));
+	EXPECT_TRUE(Keyboard.Automatic());
+	EXPECT_EQ(Keyboard.Keys()[KeyIndex(KEY_A)], KEY_J);
+	EXPECT_EQ(Keyboard.Keys()[KeyIndex(KEY_D)], KEY_L);
+	EXPECT_EQ(Keyboard.Keys()[KeyIndex(KEY_SPACE)], KEY_UP);
+	EXPECT_FALSE(Keyboard.HasKey(KEY_A));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_UNKNOWN));
+	EXPECT_FALSE(Keyboard.Update(Binds, true));
+	ASSERT_TRUE(Binds.Bind(KEY_J, ""));
+	ASSERT_TRUE(Binds.Bind(KEY_LEFT, "+left"));
+	EXPECT_TRUE(Keyboard.Update(Binds, true));
+	EXPECT_TRUE(Keyboard.HasKey(KEY_LEFT));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_J));
+	EXPECT_TRUE(Keyboard.Update(Binds, false));
+	EXPECT_FALSE(Keyboard.Automatic());
+	EXPECT_TRUE(Keyboard.HasKey(KEY_A));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_LEFT));
+	EXPECT_TRUE(Keyboard.Update(Binds, true));
+	EXPECT_TRUE(Keyboard.HasKey(KEY_LEFT));
+}
+
+TEST(QmBongoTee, KeyLabelsFollowTheKeyFaceAndLongBindingsStayInsideItsBorder)
+{
+	SKeyLabels Labels;
+	for(auto &Glyph : Labels.m_aGlyphs)
+		Glyph.m_Size = vec2(20, 32);
+	Labels.m_aGlyphs[0].m_Size = vec2(10, 0);
+	const auto AreaOf = [](vec2 X, vec2 Y) { return std::abs(X.x * Y.y - X.y * Y.x); };
+	for(const auto &Cap : s_aKeycaps)
+	{
+		Labels.m_vLetters.clear();
+		Labels.Append(Cap, "Num Enter");
+		ASSERT_EQ(Labels.m_vLetters.size(), 8u);
+		EXPECT_GT(Labels.m_vLetters.front().m_aCorners[0].x, Labels.m_vLetters.back().m_aCorners[0].x);
+		const auto &a = Cap.m_aCorners;
+		const vec2 Across = (a[1] + a[3] - a[0] - a[2]) * 0.5f;
+		const vec2 Down = (a[2] + a[3] - a[0] - a[1]) * 0.5f;
+		const float Area = AreaOf(Across, Down);
+		for(const auto &Letter : Labels.m_vLetters)
+			for(const auto &Point : Letter.m_aCorners)
+			{
+				EXPECT_LT(AreaOf(Point - Cap.Center(), Down), Area * 0.4f);
+				EXPECT_LT(AreaOf(Point - Cap.Center(), Across), Area * 0.4f);
+			}
+	}
+	Labels.m_vLetters.clear();
+	Labels.Append(s_aKeycaps[0], "");
+	Labels.Append(s_aKeycaps[0], " ");
+	EXPECT_TRUE(Labels.m_vLetters.empty());
+}
+
+TEST(QmBongoTee, GameplayKeysTakePrecedenceOverShortcutsWithoutConsumingMouseSlots)
+{
+	CBindStorage Binds;
+	for(int Key = KEY_A; Key <= KEY_Z; ++Key)
+		ASSERT_TRUE(Binds.Bind(Key, "echo \"+fire; +left\""));
+	ASSERT_TRUE(Binds.Bind(KEY_RIGHT, "+right"));
+	ASSERT_TRUE(Binds.Bind(KEY_UP, "+jump; +hook"));
+	ASSERT_TRUE(Binds.Bind(KEY_KP_7, "mc; +fire; echo fired"));
+	ASSERT_TRUE(Binds.Bind(KEY_F10, "+weapon5", false, 1 << KeyModifier::CTRL));
+	ASSERT_TRUE(Binds.Bind(KEY_MOUSE_1, "+fire"));
+	ASSERT_TRUE(Binds.Bind(KEY_MOUSE_WHEEL_UP, "+prevweapon"));
+	CKeyboard Keyboard;
+	ASSERT_TRUE(Keyboard.Update(Binds, true));
+	for(int Key : {KEY_RIGHT, KEY_UP, KEY_KP_7, KEY_F10})
+		EXPECT_EQ(std::count(Keyboard.Keys().begin(), Keyboard.Keys().end(), Key), 1);
+	for(int Key : Keyboard.Keys())
+	{
+		EXPECT_GT(Key, KEY_UNKNOWN);
+		EXPECT_LT(Key, KEY_MOUSE_1);
+	}
+	EXPECT_TRUE(Keyboard.HasKey(KEY_MOUSE_1));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_MOUSE_WHEEL_UP));
+}
+
+TEST(QmBongoTee, EachPrimaryActionKeepsAKeyEvenWithManyAlternateBindings)
+{
+	CBindStorage Binds;
+	for(int Key = KEY_A; Key <= KEY_Z; ++Key)
+		ASSERT_TRUE(Binds.Bind(Key, "+left"));
+	ASSERT_TRUE(Binds.Bind(KEY_F9, "+hook"));
+	ASSERT_TRUE(Binds.Bind(KEY_KP_0, "+weapon1"));
+	CKeyboard Keyboard;
+	ASSERT_TRUE(Keyboard.Update(Binds, true));
+	EXPECT_TRUE(Keyboard.HasKey(KEY_A));
+	EXPECT_TRUE(Keyboard.HasKey(KEY_F9));
+	EXPECT_TRUE(Keyboard.HasKey(KEY_KP_0));
+	Binds.UnbindAll();
+	EXPECT_TRUE(Keyboard.Update(Binds, true));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_F9));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_A));
+	EXPECT_TRUE(Keyboard.HasKey(KEY_MOUSE_2));
 }
 
 TEST(QmBongoTee, MenuFadeReversesFromCurrentOpacityAndStopsWhenMotionIsDisabled)
@@ -146,24 +271,25 @@ TEST(QmBongoTee, EyeTravelStaysInsideTheVisibleFaceEvenAfterAnOvershoot)
 
 TEST(QmBongoTee, DeskFacesThePlayerAndCountsOnlyRepresentedKeys)
 {
+	const CKeyboard Keyboard;
 	const auto Space = KeyIndex(KEY_SPACE);
 	const auto Number = KeyIndex(KEY_1);
 	ASSERT_LT(Space, std::size(s_aKeycaps));
 	ASSERT_LT(Number, std::size(s_aKeycaps));
 	EXPECT_LT(s_aKeycaps[Space].Center().y, s_aKeycaps[Number].Center().y);
 	for(int Key : {KEY_W, KEY_A, KEY_S, KEY_D, KEY_TAB, KEY_LSHIFT, KEY_LALT, KEY_5})
-		EXPECT_TRUE(HasKey(Key));
-	EXPECT_FALSE(HasKey(KEY_6));
-	EXPECT_FALSE(HasKey(KEY_BACKSPACE));
+		EXPECT_TRUE(Keyboard.HasKey(Key));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_6));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_BACKSPACE));
 	for(const auto &Cap : s_aKeycaps)
 	{
 		EXPECT_LT(MOUSE_HOME.x, Cap.Center().x);
-		EXPECT_TRUE(HasKey(Cap.m_Key));
+		EXPECT_TRUE(Keyboard.HasKey(Cap.m_Key));
 	}
-	EXPECT_TRUE(HasKey(KEY_MOUSE_5));
-	EXPECT_FALSE(HasKey(KEY_F12));
-	EXPECT_FALSE(HasKey(KEY_UNKNOWN));
-	EXPECT_FALSE(HasKey(KEY_MOUSE_WHEEL_DOWN));
+	EXPECT_TRUE(Keyboard.HasKey(KEY_MOUSE_5));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_F12));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_UNKNOWN));
+	EXPECT_FALSE(Keyboard.HasKey(KEY_MOUSE_WHEEL_DOWN));
 }
 
 TEST(QmBongoTee, NewKeyTakesPriorityThenHandReturnsToHeldKey)

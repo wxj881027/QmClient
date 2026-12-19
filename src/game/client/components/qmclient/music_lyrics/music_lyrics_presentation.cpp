@@ -101,7 +101,7 @@ void CQmLyricsPresentation::OnWindowResize()
 void CQmLyricsPresentation::OnRender()
 {
 	// 此时相机已完成本帧更新。两个绘制层共享一次定位，避免换图或切换观战时把首句留在旧视野。
-	const bool Available = g_Config.m_QmLyricsEnable && g_Config.m_QmWorldLyrics &&
+	const bool Available = g_Config.m_QmLyricsEnable && g_Config.m_QmWorldLyrics && g_Config.m_QmWorldLyricsOpacity &&
 			       Client()->State() == IClient::STATE_ONLINE &&
 			       (g_Config.m_ClDummy == IClient::CONN_MAIN || Client()->DummyConnected());
 	const double Now = time_get() / static_cast<double>(time_freq());
@@ -134,12 +134,14 @@ void CQmLyricsPresentation::OnRender()
 void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer Layer)
 {
 	using namespace QmMusicLyrics;
-	const SWorldLyricRenderPass Pass{
-		static_cast<EWorldLyricLayer>(g_Config.m_QmWorldLyricsLayer), Layer,
-		g_Config.m_QmLyricsEnable && g_Config.m_QmWorldLyrics && Client()->State() == IClient::STATE_ONLINE};
+	if(!g_Config.m_QmLyricsEnable || !g_Config.m_QmWorldLyrics || !g_Config.m_QmWorldLyricsOpacity ||
+		Client()->State() != IClient::STATE_ONLINE || static_cast<EWorldLyricLayer>(g_Config.m_QmWorldLyricsLayer) != Layer)
+		return;
+	const auto Capture = GameClient()->m_HudEditor.CaptureWorld("world_lyrics");
+	const SWorldLyricRenderPass Pass{Layer, Layer, true, nullptr, g_Config.m_QmWorldLyricsOpacity / 100.0f, Capture.Scale()};
 	const auto &Camera = GameClient()->m_Camera;
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,
-		Camera.m_Center, Camera.m_Zoom, Camera.m_Zooming, time_get() / static_cast<double>(time_freq()),
+		Camera.m_Center, Camera.m_Zoom, Camera.m_Zooming || GameClient()->m_HudEditor.IsActive(), time_get() / static_cast<double>(time_freq()),
 		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), g_Config.m_QmWorldLyricsEffects != 0, Pass);
 }
 
@@ -153,7 +155,7 @@ void CQmLyricsPresentation::ResetPreview()
 void CQmLyricsPresentation::RenderWorldLyricsPreview(const CUIRect &Rect)
 {
 	using namespace QmMusicLyrics;
-	if(!g_Config.m_QmLyricsEnable)
+	if(!g_Config.m_QmLyricsEnable || !g_Config.m_QmWorldLyricsOpacity)
 		return;
 
 	m_LastPreviewTick = time_get();
@@ -173,6 +175,7 @@ void CQmLyricsPresentation::RenderWorldLyricsPreview(const CUIRect &Rect)
 	m_Preview.Update(true, Example ? -1 : SourceId, Source, g_Config.m_QmLyricsLanguage, vec2(0.0f, 0.0f), Now, Settings);
 	SWorldLyricRenderPass Pass;
 	Pass.m_pPreview = &Rect;
+	Pass.m_Opacity = g_Config.m_QmWorldLyricsOpacity / 100.0f;
 	m_PreviewRenderer.Render(*TextRender(), *Graphics(), m_Preview, vec2(0.0f, 0.0f), 1.0f, false, Now,
 		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), Settings.m_Effects, Pass);
 }
@@ -248,7 +251,7 @@ void CQmLyricsPresentation::OnUpdate()
 	{
 		int SourceId;
 		const auto Raw = RawSource(SourceId);
-		const bool NeedsLyrics = g_Config.m_QmWorldLyrics || g_Config.m_QmLyricsInMediaIsland ||
+		const bool NeedsLyrics = (g_Config.m_QmWorldLyrics && g_Config.m_QmWorldLyricsOpacity) || g_Config.m_QmLyricsInMediaIsland ||
 					 g_Config.m_QmSinging || g_Config.m_QmHumming || m_LastPreviewTick != 0;
 		m_CommunityLyrics.Update(SourceId, Raw, NeedsLyrics,
 			time_get() / (time_freq() / 1000), Storage(), Engine(), Http());

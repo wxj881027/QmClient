@@ -2,6 +2,7 @@
 #include "input_overlay.h"
 
 #include "bounded_file_reader.h"
+#include "input_overlay_bongo_keys.h"
 
 #include <base/color.h>
 #include <base/log.h>
@@ -144,6 +145,7 @@ void CInputOverlay::OnShutdown()
 {
 	m_Bongo.reset();
 	m_BongoTexture.reset();
+	m_BongoLabels.reset();
 	m_pFileTimeJob.reset();
 	m_vObsLayouts.clear();
 }
@@ -156,7 +158,25 @@ void CInputOverlay::OnWindowResize()
 
 bool CInputOverlay::HasCountingFocus() const
 {
-	return g_Config.m_QmInputOverlay && g_Config.m_QmInputOverlayKeyCounts && HasGameplayFocus();
+	return g_Config.m_QmInputOverlay && g_Config.m_QmInputOverlayKeyCounts && !BongoHidden() && HasGameplayFocus();
+}
+
+bool CInputOverlay::BongoHidden() const
+{
+	return QmInputOverlay::Bongo::HiddenForSpectator(g_Config.m_QmInputOverlayBongo, g_Config.m_QmInputOverlayBongoHideSpec,
+		Client()->State() == IClient::STATE_ONLINE, GameClient()->m_Snap.m_SpecInfo.m_Active);
+}
+
+void CInputOverlay::RefreshBongoKeys()
+{
+	// 录像只存物理按键，不包含录制者的绑定表。
+	const bool Automatic = g_Config.m_QmInputOverlayBongoAutoKeys && Client()->State() != IClient::STATE_DEMOPLAYBACK;
+	if(m_BongoKeyboard.Update(GameClient()->m_Binds.Storage(), Automatic))
+	{
+		if(m_BongoLabels)
+			m_BongoLabels->m_Dirty = true;
+		m_Bongo.reset();
+	}
 }
 
 bool CInputOverlay::HasGameplayFocus() const
@@ -176,8 +196,10 @@ void CInputOverlay::ObservePhysicalInput(const IInput::CEvent &Event, bool HadCo
 	if(Enabled && (Event.m_Flags & IInput::FLAG_PRESS))
 	{
 		// 只统计当前布局声明的键，不让尚未显示的键在后台累计。
+		if(g_Config.m_QmInputOverlayBongo)
+			RefreshBongoKeys();
 		if(g_Config.m_QmInputOverlayBongo && (!m_BongoTexture || CTeeRenderInfo::IsDrawableTexture(m_BongoTexture->Handle())))
-			Enabled = QmInputOverlay::Bongo::HasKey(Event.m_Key);
+			Enabled = m_BongoKeyboard.HasKey(Event.m_Key);
 		else if(m_ConfigMode == EConfigMode::VECTOR)
 			Enabled = std::any_of(m_vElements.begin(), m_vElements.end(), [&](const SElement &Element) {
 				return (Element.m_InputKind == EInputKind::KEY && Element.m_Key == Event.m_Key) ||
@@ -231,8 +253,8 @@ void CInputOverlay::UpdateBongoInput()
 	if(pRecorded)
 	{
 		Aim = vec2(pRecorded->m_TargetX, pRecorded->m_TargetY);
-		for(size_t i = 0; i < std::size(s_aKeycaps); ++i)
-			Frame.m_aKeys[i] = DemoInputKeyIsPressed(pRecorded, s_aKeycaps[i].m_Key);
+		for(size_t i = 0; i < Frame.m_aKeys.size(); ++i)
+			Frame.m_aKeys[i] = DemoInputKeyIsPressed(pRecorded, m_BongoKeyboard.Keys()[i]);
 		for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
 			Frame.m_aButtons[i] = DemoInputKeyIsPressed(pRecorded, s_aMouseButtons[i].DemoKey());
 		Frame.m_Wheel = m_Bongo->m_WheelSequence != pRecorded->m_WheelSequence && pRecorded->m_WheelMask != 0;
@@ -242,10 +264,10 @@ void CInputOverlay::UpdateBongoInput()
 	{
 		// 只读取本帧输入，单帧内完成的轻敲也要落到键帽上。
 		Aim = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
-		for(size_t i = 0; i < std::size(s_aKeycaps); ++i)
+		for(size_t i = 0; i < Frame.m_aKeys.size(); ++i)
 		{
-			const int Key = s_aKeycaps[i].m_Key;
-			Frame.m_aKeys[i] = Input()->KeyIsPressed(Key) || Input()->KeyPress(Key);
+			const int Key = m_BongoKeyboard.Keys()[i];
+			Frame.m_aKeys[i] = Key != KEY_UNKNOWN && (Input()->KeyIsPressed(Key) || Input()->KeyPress(Key));
 		}
 		for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
 		{
@@ -594,10 +616,11 @@ void CInputOverlay::OnRender()
 	{
 		m_Bongo.reset();
 		m_BongoTexture.reset();
+		m_BongoLabels.reset();
 	}
-	if(!g_Config.m_QmInputOverlay ||
+	if(!g_Config.m_QmInputOverlay || !g_Config.m_QmInputOverlayOpacity ||
 		(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK) ||
-		GameClient()->m_Scoreboard.IsActive())
+		GameClient()->m_Scoreboard.IsActive() || BongoHidden())
 	{
 		m_Bongo.reset();
 		return;

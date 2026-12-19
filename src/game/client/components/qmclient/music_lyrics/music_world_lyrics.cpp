@@ -96,7 +96,7 @@ namespace QmMusicLyrics
 			Graphics.SetColor(ui_token::color::NEUTRAL_WHITE);
 		}
 
-		void DrawLyricParticles(IGraphics &Graphics, const CWorldLyricParticles &Particles, const ColorRGBA &Color, double Now)
+		void DrawLyricParticles(IGraphics &Graphics, const CWorldLyricParticles &Particles, const ColorRGBA &Color, float Opacity, double Now)
 		{
 			bool Drawing = false;
 			for(const auto &Particle : Particles.Particles())
@@ -111,7 +111,7 @@ namespace QmMusicLyrics
 					Drawing = true;
 				}
 				const float T = WorldLyricFraction(Age, world_lyrics::PARTICLE_LIFE);
-				const float Alpha = world_lyrics::PARTICLE_ALPHA * std::sin(pi * T);
+				const float Alpha = Opacity * world_lyrics::PARTICLE_ALPHA * std::sin(pi * T);
 				const vec2 Pos = Particle.m_Origin + Particle.m_Velocity * static_cast<float>(Age) + vec2(world_lyrics::PARTICLE_WIND * T * T, 0.0f);
 				const float Radius = world_lyrics::PARTICLE_SIZE * (1.0f - T * 0.5f);
 				const std::array<vec2, 4> aPoints{{{Pos.x - Radius, Pos.y}, {Pos.x, Pos.y - Radius}, {Pos.x + Radius, Pos.y}, {Pos.x, Pos.y + Radius}}};
@@ -214,9 +214,18 @@ namespace QmMusicLyrics
 		EWorldLyricStyle Style, bool Effects, const SWorldLyricRenderPass &Pass)
 	try
 	{
-		const float HeadingAlpha = Effects ? State.TitleAlpha(Now) : 0.0f;
-		if(!Pass.m_Available || Pass.m_Selected != Pass.m_Layer || (!State.HasLines() && HeadingAlpha <= 0.0f))
+		const float Opacity = std::clamp(Pass.m_Opacity, 0.0f, 1.0f);
+		const float HeadingAlpha = Effects ? State.TitleAlpha(Now) * Opacity : 0.0f;
+		if(!Pass.m_Available || Pass.m_Selected != Pass.m_Layer || !(Opacity > 0.0f) || (!State.HasLines() && HeadingAlpha <= 0.0f))
 			return;
+		const float Scale = Pass.m_pPreview || !(Pass.m_Scale > 0.0f) ? 1.0f : Pass.m_Scale;
+		if(m_LastScale != Scale)
+		{
+			// 粒子和题头记录的是缩放前的世界坐标，改变字号时不复用旧空间的发射点。
+			m_Particles = {};
+			m_HeadingPosition *= m_LastScale / Scale;
+			m_LastScale = Scale;
+		}
 		if(m_Epoch != State.Epoch())
 		{
 			m_Epoch = State.Epoch();
@@ -241,9 +250,9 @@ namespace QmMusicLyrics
 		TextRender.TextColor(ui_token::color::NEUTRAL_WHITE);
 		TextRender.TextOutlineColor(ui_token::color::NEUTRAL_WHITE);
 		TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
-		// 新行沿用缩放起手时的字形密度，实际绘制仍逐帧跟随镜头。
+		// 调整中复用原字形；结束后只按最终放大倍数重建一次，缩小时保留原有精度。
 		if(!Zooming || m_BakeZoom <= 0.0f)
-			m_BakeZoom = Zoom;
+			m_BakeZoom = Zoom / std::max(Scale, 1.0f);
 		const CUIRect *pPreview = Pass.m_pPreview;
 		if(pPreview)
 		{
@@ -251,11 +260,11 @@ namespace QmMusicLyrics
 			constexpr float Width = world_lyrics::LINE_WIDTH + 2.0f * world_lyrics::CULL_PADDING;
 			constexpr float Height = world_lyrics::MAIN_SIZE + world_lyrics::TRANSLATION_SIZE + world_lyrics::ROW_GAP +
 						 world_lyrics::TITLE_SIZE + world_lyrics::TITLE_GAP + 2.0f * world_lyrics::ENTER_LIFT;
-			const float Scale = std::min(pPreview->w / Width, pPreview->h / Height);
-			if(Scale <= 0.0f)
+			const float PreviewScale = std::min(pPreview->w / Width, pPreview->h / Height);
+			if(PreviewScale <= 0.0f)
 				return;
 			const vec2 Center = pPreview->Center();
-			Graphics.MapScreen((X0 - Center.x) / Scale, (Y0 - Center.y) / Scale, (X1 - Center.x) / Scale, (Y1 - Center.y) / Scale);
+			Graphics.MapScreen((X0 - Center.x) / PreviewScale, (Y0 - Center.y) / PreviewScale, (X1 - Center.x) / PreviewScale, (Y1 - Center.y) / PreviewScale);
 		}
 		else
 			Graphics.MapScreenToGameInterface(0.0f, 0.0f, m_BakeZoom);
@@ -299,11 +308,11 @@ namespace QmMusicLyrics
 			if(Rows > 1 || Effects)
 				Height += world_lyrics::ROW_GAP;
 			aBodyHeights[Age] = Height;
-			aAlphas[Age] = Visual.m_Alpha;
+			aAlphas[Age] = Visual.m_Alpha * Opacity;
 			const float Extra = Age == 0 ? HeadingHeight : 0.0f;
 			if(Extra > 0.0f)
 				Width = std::max(Width, m_aHeading[0].m_Size.x + (m_aHeading[1].m_Initialized ? m_aHeading[1].m_Size.x + world_lyrics::TITLE_GAP : 0.0f));
-			const vec2 Center = pPreview ? Visual.m_Position - Line.m_Anchor - vec2(Line.m_Stagger, 0.0f) : Visual.m_Position - vec2(0.0f, Extra * 0.5f);
+			const vec2 Center = pPreview ? Visual.m_Position - Line.m_Anchor - vec2(Line.m_Stagger, 0.0f) : Visual.m_Position / Scale - vec2(0.0f, Extra * 0.5f);
 			aBounds[Age] = {Center, vec2(Width, Height + Extra), Line.m_Serial};
 		}
 		m_Stack.Update(aBounds, Now);
@@ -318,6 +327,15 @@ namespace QmMusicLyrics
 			Graphics.MapScreenToGameInterface(Camera.x, Camera.y, Zoom);
 		float Left, Top, Right, Bottom;
 		Graphics.GetScreen(&Left, &Top, &Right, &Bottom);
+		if(Scale != 1.0f)
+		{
+			// 每句的地图锚点与视口同除一个比例。行宽、避让和逐字特效仍使用缓存的字形尺寸。
+			Left /= Scale;
+			Top /= Scale;
+			Right /= Scale;
+			Bottom /= Scale;
+			Graphics.MapScreen(Left, Top, Right, Bottom);
+		}
 		const auto Palette = State.Palette(Now);
 		const ColorRGBA Ambient = WorldLyricPaletteColor(Palette, 0.5f);
 		const bool UsesGradient = Palette.m_Top != Palette.m_Bottom;
@@ -405,7 +423,7 @@ namespace QmMusicLyrics
 			TextRender.RenderTextContainer(Title.m_Container, Color, Shadow, X + IconWidth, m_HeadingPosition.y);
 		}
 		if(Effects)
-			DrawLyricParticles(Graphics, m_Particles, Palette.m_Glow, Now);
+			DrawLyricParticles(Graphics, m_Particles, Palette.m_Glow, Opacity, Now);
 	}
 	catch(const std::bad_alloc &)
 	{

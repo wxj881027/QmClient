@@ -6455,6 +6455,9 @@ Follow entity skin
 Follow graphics setting
 == Zgodnie z ustawieniami grafiki
 
+Follow key bindings
+== Używaj przypisań klawiszy z gry
+
 Follow list
 == Lista obserwowanych
 
@@ -7262,6 +7265,9 @@ Hi!
 Hide basic system info (join, version, rules) in Zen mode
 == Ukryj podstawowe informacje systemowe (wejście, wersja, zasady) w trybie Zen
 
+Hide Bongo Tee and pause key counts while spectating online
+== Podczas obserwowania gry online ukryj Bongo Tee, klawiaturę i mysz oraz wstrzymaj zliczanie naciśnięć klawiszy
+
 Hide chat messages from players marked as enemies
 == Ukrywaj wiadomości czatu od graczy oznaczonych jako wrogowie
 
@@ -7417,6 +7423,9 @@ Hide weapon fire effects in Zen Mode
 
 Hide weapon muzzle flashes
 == Ukryj błyski wylotu broni
+
+Hide while spectating
+== Ukryj podczas obserwowania
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == Ukrywa na ekranie nazwy, skórki, flagi i zablokowane słowa, żeby stream nie pokazywał danych innych graczy.
@@ -18719,6 +18728,9 @@ Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 Use this folder
 == Użyj tego folderu
 
+Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons
+== Pokaż na klawiaturze Bongo Tee do 21 przypisanych klawiszy, z pierwszeństwem dla ruchu i broni
+
 Use warlist colors instead of regular colors
 == Użyj kolorów listy wrogów zamiast zwykłych
 
@@ -19435,6 +19447,9 @@ World lyrics color
 
 World lyrics layer
 == Warstwa tekstu piosenki w świecie gry
+
+World lyrics opacity
+== Krycie tekstu piosenki w świecie gry
 
 World lyrics style
 == Styl tekstu piosenki w świecie gry

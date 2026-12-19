@@ -6455,6 +6455,9 @@ Follow entity skin
 Follow graphics setting
 == 跟隨圖形設定
 
+Follow key bindings
+== 跟隨遊戲按鍵綁定
+
 Follow list
 == 關注清單
 
@@ -7262,6 +7265,9 @@ Hi!
 Hide basic system info (join, version, rules) in Zen mode
 == 禪模式下隱藏入場、版本和規則等基礎系統信息
 
+Hide Bongo Tee and pause key counts while spectating online
+== 線上觀戰時隱藏 Bongo Tee 和鍵鼠，並暫停按鍵計數
+
 Hide chat messages from players marked as enemies
 == 隱藏被標記為敵人的玩家聊天訊息
 
@@ -7417,6 +7423,9 @@ Hide weapon fire effects in Zen Mode
 
 Hide weapon muzzle flashes
 == 隱藏武器火焰
+
+Hide while spectating
+== 觀戰時隱藏
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == 在畫面上隱藏名字、外觀、旗幟與被封鎖的詞語，直播時不會露出其他玩家的資訊。
@@ -18719,6 +18728,9 @@ Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 Use this folder
 == 使用此資料夾
 
+Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons
+== Bongo Tee 鍵盤最多顯示 21 個已綁定的按鍵，優先顯示移動、跳躍、鉤子、開火和武器鍵
+
 Use warlist colors instead of regular colors
 == 使用敵對列表顏色而不是常規顏色
 
@@ -19435,6 +19447,9 @@ World lyrics color
 
 World lyrics layer
 == 世界歌詞圖層
+
+World lyrics opacity
+== 世界歌詞透明度
 
 World lyrics style
 == 世界歌詞風格

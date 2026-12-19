@@ -6455,6 +6455,9 @@ Follow entity skin
 Follow graphics setting
 == 그래픽 설정 따르기
 
+Follow key bindings
+== 게임 키 설정에 맞추기
+
 Follow list
 == 팔로우 목록
 
@@ -7262,6 +7265,9 @@ Hi!
 Hide basic system info (join, version, rules) in Zen mode
 == 선 모드에서 입장, 버전, 규칙 등 기본 시스템 정보 숨기기
 
+Hide Bongo Tee and pause key counts while spectating online
+== 온라인 관전 중에는 Bongo Tee와 키보드, 마우스를 숨기고 키 입력 횟수 집계를 일시 중지합니다
+
 Hide chat messages from players marked as enemies
 == 적으로 표시한 플레이어의 채팅 메시지 숨기기
 
@@ -7417,6 +7423,9 @@ Hide weapon fire effects in Zen Mode
 
 Hide weapon muzzle flashes
 == 무기 총구 섬광 숨기기
+
+Hide while spectating
+== 관전 중 숨기기
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == 화면에서 이름, 스킨, 국기, 차단 단어를 숨겨 방송에 다른 플레이어의 정보가 나오지 않게 합니다.
@@ -18719,6 +18728,9 @@ Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 Use this folder
 == 이 폴더 사용
 
+Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons
+== Bongo Tee 키보드에 이동과 무기 조작을 우선으로 할당된 키를 최대 21개 표시합니다
+
 Use warlist colors instead of regular colors
 == 일반 색상 대신 전쟁 목록 색상 사용
 
@@ -19435,6 +19447,9 @@ World lyrics color
 
 World lyrics layer
 == 월드 가사 레이어
+
+World lyrics opacity
+== 월드 가사 불투명도
 
 World lyrics style
 == 월드 가사 스타일

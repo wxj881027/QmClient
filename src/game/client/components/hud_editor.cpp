@@ -38,8 +38,79 @@ CHudEditor::CHudEditor()
 	ResetRuntimeState();
 }
 
+void CHudEditor::ApplyPanel(const char *pName, CUIRect &Panel, float &PanelScale, vec2 Extent) const
+{
+	// 第一次拖动时尚未保存布局，面板也应当逐帧跟随指针。
+	if(!NeedsCapture())
+		return;
+	const int Index = m_NamedElements.Find(pName);
+	if(Index >= 0)
+		m_aElementStates[Index].ApplyPanel(Panel, PanelScale, Extent);
+}
+
+CHudEditor::CCapture::CCapture(CHudEditor &Editor, const char *pName, ECaptureMode Mode) :
+	m_Editor(Editor), m_pName(pName), m_Mode(Mode)
+{
+	if(!Editor.NeedsCapture())
+	{
+		m_pName = nullptr;
+		return;
+	}
+	IGraphics *pGraphics = Editor.Graphics();
+	m_pPrevious = pGraphics->HudCapture();
+	m_Draw.m_Measure = Editor.m_Active && Editor.m_CaptureReady;
+	const int Index = Editor.m_NamedElements.Find(pName);
+	if(Index >= 0)
+	{
+		const auto &Saved = Editor.m_aElementStates[Index];
+		m_Scale = Saved.Scale();
+		if(Mode == ECaptureMode::OVERLAY && Saved.m_HasCustom)
+		{
+			m_Draw.m_Scale = m_Scale;
+			m_Draw.m_Offset = vec2(Saved.m_PosXPermille, Saved.m_PosYPermille) / static_cast<float>(POSITION_SCALE);
+		}
+	}
+	pGraphics->SetHudCapture(m_Draw.m_Measure || m_Draw.Transformed() ? &m_Draw : nullptr);
+}
+
+CHudEditor::CCapture::~CCapture()
+{
+	if(!m_pName)
+		return;
+	m_Editor.Graphics()->SetHudCapture(m_pPrevious);
+	if(!m_Draw.Visible())
+		return;
+	const CUIRect *pScreen = m_Editor.Ui()->Screen();
+	if(!pScreen || pScreen->w <= EPSILON || pScreen->h <= EPSILON)
+		return;
+	const int Index = m_Editor.m_NamedElements.Register(m_pName);
+	if(Index < 0)
+		return;
+	const vec2 Extent(pScreen->w, pScreen->h);
+	const vec2 Source = pScreen->TopLeft() + m_Draw.m_Min * Extent;
+	const vec2 Target = pScreen->TopLeft() + (m_Draw.m_Min * m_Draw.m_Scale + m_Draw.m_Offset) * Extent;
+	const vec2 Size = (m_Draw.m_Max - m_Draw.m_Min) * Extent;
+	SVisibleElement Visible;
+	Visible.m_Element = static_cast<EHudEditorElement>(Index);
+	Visible.m_TransformRect = {Source.x, Source.y, Size.x, Size.y};
+	Visible.m_BaseWidth = Size.x;
+	Visible.m_BaseHeight = Size.y;
+	Visible.m_Rect = {Target.x, Target.y, Size.x * m_Draw.m_Scale, Size.y * m_Draw.m_Scale};
+	Visible.m_TargetUiRect = Visible.m_Rect;
+	Visible.m_ScaleOnly = m_Mode == ECaptureMode::WORLD;
+	if(m_Mode == ECaptureMode::PANEL)
+	{
+		// 面板已在排版时缩放。按屏幕原点保存位置，切换内容或分辨率后仍在可操作范围内。
+		Visible.m_BaseWidth /= m_Scale;
+		Visible.m_BaseHeight /= m_Scale;
+		Visible.m_TransformRect = {pScreen->x, pScreen->y, Visible.m_BaseWidth, Visible.m_BaseHeight};
+	}
+	m_Editor.m_VisibleFrame.Register(Visible);
+}
+
 void CHudEditor::ResetRuntimeState()
 {
+	m_CaptureReady = false;
 	CancelUndoCapture();
 	m_DraggingElement = -1;
 	m_DragGrabOffset = vec2(0.0f, 0.0f);
@@ -78,6 +149,9 @@ void CHudEditor::OnStateChange(int NewState, int OldState)
 
 void CHudEditor::BeginRenderFrame()
 {
+	// 菜单按钮可能在帧中途打开编辑器，等下一次从世界层开始的完整绘制再允许操作。
+	SyncLayoutConfig();
+	m_CaptureReady = m_Active;
 	for(QmHudEditor::CVisibleBounds &Bounds : m_aVisibleBounds)
 		Bounds.BeginRenderFrame();
 	m_VisibleFrame.BeginFrame();
@@ -222,18 +296,23 @@ void CHudEditor::UpdateVisibleRect(EHudEditorElement Element, const CUIRect &Ren
 	m_aVisibleBounds[static_cast<int>(Element)].Observe(Visible.m_TransformRect, Visible.m_DeclaredVisibleRect, Visible.m_TargetUiRect, Visible.m_Rect);
 }
 
-const char *CHudEditor::ElementToken(EHudEditorElement Element)
+const char *CHudEditor::ElementToken(EHudEditorElement Element) const
 {
+	if(QmHudEditor::CNamedElements::Named(Element))
+		return m_NamedElements.Token(static_cast<int>(Element));
 	return QmHudEditor::ElementToken(Element);
 }
 
 int CHudEditor::ElementFromToken(const char *pToken)
 {
+	if(pToken[0] == '@')
+		return m_NamedElements.Register(pToken + 1);
 	return QmHudEditor::ElementFromToken(pToken);
 }
 
 void CHudEditor::ParseLayoutConfig(const char *pConfig)
 {
+	m_HasNamedLayout = false;
 	for(SElementState &State : m_aElementStates)
 		State = SElementState{};
 
@@ -282,9 +361,12 @@ void CHudEditor::ParseLayoutConfig(const char *pConfig)
 				{
 					SElementState &State = m_aElementStates[ElementIndex];
 					State.m_HasCustom = true;
-					State.m_PosXPermille = std::clamp(aValues[0], -2 * POSITION_SCALE, POSITION_SCALE);
-					State.m_PosYPermille = std::clamp(aValues[1], -2 * POSITION_SCALE, POSITION_SCALE);
 					State.m_ScalePercent = std::clamp(aValues[2], MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
+					const bool Named = QmHudEditor::CNamedElements::Named(static_cast<EHudEditorElement>(ElementIndex));
+					m_HasNamedLayout |= Named;
+					const int Minimum = Named ? -State.m_ScalePercent * POSITION_SCALE / 100 : -2 * POSITION_SCALE;
+					State.m_PosXPermille = std::clamp(aValues[0], Minimum, POSITION_SCALE);
+					State.m_PosYPermille = std::clamp(aValues[1], Minimum, POSITION_SCALE);
 				}
 			}
 		}
@@ -298,13 +380,16 @@ void CHudEditor::SyncLayoutConfig()
 	if(m_LayoutLoaded && str_comp(m_aLayoutCache, g_Config.m_QmHudEditorLayout) == 0)
 		return;
 
-	// 控制台或设置外部改写布局后，旧快照会覆盖新值，直接丢弃本会话历史。
+	// 外部替换布局会重排自动捕获的编号。先取消旧手势，否则松手时可能把拖动写给另一个元素。
 	if(m_LayoutLoaded)
 	{
+		ResetRuntimeState();
+		m_DirtyLayout = false;
 		m_LayoutHistory.Clear();
-		CancelUndoCapture();
 	}
 
+	// 会话内恢复默认仍需保留撤销所用的编号，只有外部替换才回收。
+	m_NamedElements.Clear();
 	ParseLayoutConfig(g_Config.m_QmHudEditorLayout);
 	str_copy(m_aLayoutCache, g_Config.m_QmHudEditorLayout, sizeof(m_aLayoutCache));
 	m_LayoutLoaded = true;
@@ -313,6 +398,7 @@ void CHudEditor::SyncLayoutConfig()
 void CHudEditor::SaveLayoutConfig()
 {
 	char aSerialized[sizeof(g_Config.m_QmHudEditorLayout)] = {};
+	m_HasNamedLayout = false;
 	bool First = true;
 	for(int i = 0; i < ELEMENT_COUNT; ++i)
 	{
@@ -320,6 +406,7 @@ void CHudEditor::SaveLayoutConfig()
 		if(!State.m_HasCustom)
 			continue;
 
+		m_HasNamedLayout |= QmHudEditor::CNamedElements::Named(static_cast<EHudEditorElement>(i));
 		char aEntry[96];
 		str_format(aEntry, sizeof(aEntry), "%s%s:%d,%d,%d",
 			First ? "" : ";",
@@ -467,7 +554,8 @@ bool CHudEditor::ComputeTransformPlacement(EHudEditorElement Element, const CUIR
 	if(TransformRect.w <= 0.0f || TransformRect.h <= 0.0f || EffectiveVisibleRect.w <= 0.0f || EffectiveVisibleRect.h <= 0.0f)
 		return false;
 
-	SyncLayoutConfig();
+	if(!m_LayoutLoaded)
+		SyncLayoutConfig();
 
 	float ScreenX0 = 0.0f;
 	float ScreenY0 = 0.0f;
@@ -597,6 +685,9 @@ CHudEditor::STransformScope CHudEditor::BeginTransform(EHudEditorElement Element
 	if(!ComputeTransformPlacement(Element, TransformRect, VisibleRect, Scalable, Scope, &Visible, EdgeMargin, HorizontalPlacement, MinimumAnchorY))
 		return Scope;
 	m_VisibleFrame.Register(Visible);
+	Scope.m_pParentCapture = Graphics()->HudCapture();
+	if(Scope.m_pParentCapture)
+		Graphics()->SetHudCapture(nullptr);
 
 	const float Scale = TransformRect.w > EPSILON ? Scope.m_TargetRect.w / TransformRect.w : 1.0f;
 	const bool Transformed =
@@ -618,6 +709,8 @@ CHudEditor::STransformScope CHudEditor::BeginTransform(EHudEditorElement Element
 
 void CHudEditor::EndTransform(const STransformScope &Scope)
 {
+	if(Scope.m_pParentCapture)
+		Graphics()->SetHudCapture(Scope.m_pParentCapture);
 	if(!Scope.m_Applied)
 		return;
 
@@ -636,13 +729,7 @@ int CHudEditor::FindVisibleElementIndex(EHudEditorElement Element) const
 
 int CHudEditor::FindHoveredVisibleElement() const
 {
-	const vec2 Mouse(Ui()->MouseX(), Ui()->MouseY());
-	for(int i = (int)m_VisibleFrame.Elements().size() - 1; i >= 0; --i)
-	{
-		if(m_VisibleFrame.Elements()[i].m_Rect.Inside(Mouse))
-			return i;
-	}
-	return -1;
+	return m_VisibleFrame.HitTest(vec2(Ui()->MouseX(), Ui()->MouseY()));
 }
 
 CHudEditor::SAlignmentReferences CHudEditor::BuildAlignmentReferences(EHudEditorElement DraggingElement) const
@@ -874,7 +961,7 @@ void CHudEditor::RenderJumpHintTextEditor(const CUIRect &Screen)
 
 void CHudEditor::OnRender()
 {
-	if(!m_Active)
+	if(!m_Active || !m_CaptureReady)
 		return;
 	if(!m_VisibleFrame.Complete() && !m_JumpHintTextEditorActive)
 	{
@@ -909,11 +996,9 @@ void CHudEditor::OnRender()
 	constexpr float ResetButtonWidth = 68.0f;
 	constexpr float ResetButtonHeight = 18.0f;
 	constexpr float ResetButtonMargin = 10.0f;
-	CUIRect ResetButton{
-		pUiScreen->x + pUiScreen->w - ResetButtonWidth - ResetButtonMargin,
-		pUiScreen->y + ResetButtonMargin,
-		ResetButtonWidth,
-		ResetButtonHeight};
+	const float ToolbarWidth = QmUiMobilePlatform() ? 2 * ResetButtonWidth + ResetButtonMargin : ResetButtonWidth;
+	const CUIRect Toolbar = QmHudEditor::ToolbarRect(*pUiScreen, ToolbarWidth, ResetButtonHeight, ResetButtonMargin, m_VisibleFrame.Elements());
+	CUIRect ResetButton{Toolbar.x + Toolbar.w - ResetButtonWidth, Toolbar.y, ResetButtonWidth, ResetButtonHeight};
 	static CButtonContainer s_ResetDefaultButton;
 	const bool ResetButtonHovered = Ui()->MouseHovered(&ResetButton);
 	const bool ResetDefaultClicked = Ui()->DoButtonLogic(&s_ResetDefaultButton, 0, &ResetButton, BUTTONFLAG_LEFT) != 0;
@@ -997,7 +1082,10 @@ void CHudEditor::OnRender()
 			const float Distance = std::max(1.0f, length(vec2(Ui()->MouseX(), Ui()->MouseY()) - Center));
 			State.BeginCustomPosition(Selected, *pUiScreen);
 			State.m_ScalePercent = qm_mobile_touch::ScaledPercentByDistance(round_to_int(m_MobileScaleStartPercent), m_MobileScaleStartDistance, Distance, MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
-			ClampStateToScreen(State, Selected.m_BaseWidth, Selected.m_BaseHeight, Selected.m_StateOffsetX, Selected.m_StateOffsetY);
+			if(QmHudEditor::CNamedElements::Named(Selected.m_Element))
+				State.PlaceCaptured(Selected, *pUiScreen, Selected.m_Rect.TopLeft());
+			else
+				ClampStateToScreen(State, Selected.m_BaseWidth, Selected.m_BaseHeight, Selected.m_StateOffsetX, Selected.m_StateOffsetY);
 			m_DirtyLayout = true;
 			if(!Ui()->MouseButton(0))
 			{
@@ -1027,7 +1115,7 @@ void CHudEditor::OnRender()
 	if(HoveredIndex >= 0 && m_DraggingElement < 0 && !m_MobileScaling && Ui()->MouseButtonClicked(0) && Ui()->ActiveItem() == nullptr)
 	{
 		const EHudEditorElement Element = m_VisibleFrame.Elements()[HoveredIndex].m_Element;
-		if(!HandleElementDoubleClick(Element))
+		if(!m_VisibleFrame.Elements()[HoveredIndex].m_ScaleOnly && !HandleElementDoubleClick(Element))
 		{
 			m_DraggingElement = static_cast<int>(Element);
 			const SVisibleElement &Visible = m_VisibleFrame.Elements()[HoveredIndex];
@@ -1052,18 +1140,23 @@ void CHudEditor::OnRender()
 			const float VisibleOffsetY = Visible.m_StateOffsetY * Scale;
 			const SAlignmentReferences References = BuildAlignmentReferences(Visible.m_Element);
 			// 点锚定以固定的变换原点拖动，内容增减不会改变鼠标抓取的基准。
+			float X = Visible.m_Rect.x;
 			if(Visible.m_HorizontalPlacement != QmHudEditor::EHorizontalPlacement::DefaultPosition)
 			{
 				const QmHudEditor::SSnapAxisResult SnapX = QmHudEditor::ResolveAxisSnapEx(Ui()->MouseX() - m_DragGrabOffset.x - VisibleOffsetX, Width, pUiScreen->x, pUiScreen->w, References.m_aXReferences.data(), References.m_XCount, VisibleOffsetX);
 				ShowDragGuideX = SnapX.m_HasGuide;
 				DragGuideX = SnapX.m_GuidePosition;
-				State.m_PosXPermille = round_to_int(QmHudEditor::StoreAxisAnchor(SnapX.m_Position, Width, pUiScreen->x, pUiScreen->w, VisibleOffsetX) * POSITION_SCALE);
+				X = SnapX.m_Position;
+				State.m_PosXPermille = round_to_int(QmHudEditor::StoreAxisAnchor(X, Width, pUiScreen->x, pUiScreen->w, VisibleOffsetX) * POSITION_SCALE);
 			}
 			const QmHudEditor::SSnapAxisResult SnapY = QmHudEditor::ResolveAxisSnapEx(Ui()->MouseY() - m_DragGrabOffset.y - VisibleOffsetY, Height, pUiScreen->y, pUiScreen->h, References.m_aYReferences.data(), References.m_YCount, VisibleOffsetY);
 			const float Y = SnapY.m_Position;
 			ShowDragGuideY = SnapY.m_HasGuide;
 			DragGuideY = SnapY.m_GuidePosition;
-			State.m_PosYPermille = round_to_int(QmHudEditor::StoreAxisAnchor(Y, Height, pUiScreen->y, pUiScreen->h, VisibleOffsetY) * POSITION_SCALE);
+			if(QmHudEditor::CNamedElements::Named(Visible.m_Element))
+				State.PlaceCaptured(Visible, *pUiScreen, vec2(X, Y));
+			else
+				State.m_PosYPermille = round_to_int(QmHudEditor::StoreAxisAnchor(Y, Height, pUiScreen->y, pUiScreen->h, VisibleOffsetY) * POSITION_SCALE);
 			m_DirtyLayout = true;
 		}
 	}
@@ -1082,7 +1175,10 @@ void CHudEditor::OnRender()
 			BeginUndoCapture();
 			State.BeginCustomPosition(Visible, *pUiScreen);
 			State.m_ScalePercent = std::clamp(State.m_ScalePercent + DeltaScale, MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
-			ClampStateToScreen(State, Visible.m_BaseWidth, Visible.m_BaseHeight, Visible.m_StateOffsetX, Visible.m_StateOffsetY);
+			if(QmHudEditor::CNamedElements::Named(Visible.m_Element))
+				State.PlaceCaptured(Visible, *pUiScreen, Visible.m_Rect.TopLeft());
+			else
+				ClampStateToScreen(State, Visible.m_BaseWidth, Visible.m_BaseHeight, Visible.m_StateOffsetX, Visible.m_StateOffsetY);
 			m_DirtyLayout = true;
 			CommitUndoCapture();
 			SaveLayoutConfig();

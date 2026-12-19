@@ -1082,6 +1082,8 @@ public:
 
 	void ForceUpdateConsoleRemoteCompletionSuggestions() override;
 	void RenderQmMonitoringHud() override;
+	void DrawQmMonitoringHud();
+	SQmMonitoringHudLayout MonitoringHudLayout() const;
 
 	void RefreshSkin(const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo);
 	void RefreshSkins(int SkinDescriptorFlags);
