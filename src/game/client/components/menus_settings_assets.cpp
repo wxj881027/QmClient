@@ -4625,7 +4625,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		s_AssetsPreviewOverlay.Reset();
 	static SAssetsLibrarySortState s_AssetsSortState;
 	auto SortLocalAssetView = [&](auto &vpList) {
-		const auto LocalAssetPinOrder = [](const auto *pItem) {
+		const auto LocalAssetPinOrder = [](const auto *pItem) -> int {
+			if constexpr(std::is_same_v<std::decay_t<decltype(*pItem)>, CMenus::SCustomEntityBg>)
+				return EntityBgLocalAssetPinOrder(pItem->m_IsDirectory, pItem->m_aName);
 			if(IsBlankAssetName(pItem->m_aName))
 				return 1;
 			if(IsProtectedDefaultAsset(pItem->m_aName))

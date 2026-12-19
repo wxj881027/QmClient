@@ -105,6 +105,8 @@ bool IsEntityBgParentFolderPath(const char *pPath);
 bool EntityBgWorkshopAssetMatchesFolder(std::string_view AssetName, const char *pCurrentFolder);
 bool HasEntityBgWorkshopFolder(const std::vector<std::string> &vAssetNames, const std::unordered_map<std::string, EEntityBgHierarchyEntrySource> *pAssetSources = nullptr);
 bool IsEntityBgWorkshopRootEntry(const SEntityBgHierarchyEntry &Entry);
+// 实体层背景图本地列表的固定置顶层：上级目录 0、商店目录 1、默认条目 2、空白 3，其余 -1。
+int EntityBgLocalAssetPinOrder(bool IsDirectory, const char *pName);
 EEntityBgHierarchyEntrySource MergeEntityBgHierarchyEntrySource(EEntityBgHierarchyEntrySource Existing, EEntityBgHierarchyEntrySource Incoming);
 std::string RebuildEntityBgWorkshopLocalName(std::string_view InstallPath);
 std::string NormalizeEntityBgWorkshopInstallPath(std::string_view InstallPath);

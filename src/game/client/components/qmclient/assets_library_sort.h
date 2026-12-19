@@ -30,8 +30,8 @@ struct SAssetsLibrarySortItem
 // 保证同字段条目顺序稳定；方向只作用于主字段，不把并列条目也倒过来。
 inline bool AssetsLibrarySortBefore(const SAssetsLibrarySortItem &Left, const SAssetsLibrarySortItem &Right, const SAssetsLibrarySortState &Sort)
 {
-	const int LeftPin = Left.m_PinOrder >= 0 ? Left.m_PinOrder : 2;
-	const int RightPin = Right.m_PinOrder >= 0 ? Right.m_PinOrder : 2;
+	const int LeftPin = Left.m_PinOrder >= 0 ? Left.m_PinOrder : 0x7FFFFFFF;
+	const int RightPin = Right.m_PinOrder >= 0 ? Right.m_PinOrder : 0x7FFFFFFF;
 	if(LeftPin != RightPin)
 		return LeftPin < RightPin;
 	if(Left.m_PinOrder >= 0)

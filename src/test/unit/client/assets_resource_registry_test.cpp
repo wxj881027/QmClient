@@ -326,6 +326,18 @@ TEST(AssetsResourceRegistry, EntityBgHierarchyViewBuildsFolderEntriesAndShortFil
 	EXPECT_TRUE(std::string_view(vLocalFolderEntries[1].m_aDisplayName) == "demo");
 }
 
+TEST(AssetsResourceRegistry, EntityBgLocalAssetPinOrderKeepsStoreFolderAndNavigationFirst)
+{
+	EXPECT_EQ(EntityBgLocalAssetPinOrder(true, "/"), 0);
+	EXPECT_EQ(EntityBgLocalAssetPinOrder(true, "//entity_bg"), 1);
+	// 本地存在同名目录时也不能误判为商店目录。
+	EXPECT_EQ(EntityBgLocalAssetPinOrder(true, "/entity_bg"), -1);
+	EXPECT_EQ(EntityBgLocalAssetPinOrder(false, "default"), 2);
+	EXPECT_EQ(EntityBgLocalAssetPinOrder(false, "entity_bg"), -1);
+	EXPECT_EQ(EntityBgLocalAssetPinOrder(false, "dm9"), -1);
+	EXPECT_EQ(EntityBgLocalAssetPinOrder(false, nullptr), -1);
+}
+
 TEST(AssetsResourceRegistry, EntityBgHierarchyViewUsesRootPriorityAndEntrySources)
 {
 	const std::vector<std::string> vAssetNames = {
