@@ -30,11 +30,6 @@ namespace
 	}
 	using SLocalLanguageStats = qm_translate::SLanguageStats;
 
-	SLocalLanguageStats AnalyzeLocalLanguageStats(const char *pText)
-	{
-		return qm_translate::AnalyzeLanguage(pText);
-	}
-
 	struct SChatPlayerRoster
 	{
 		std::array<qm_translate::SPlayerReference, MAX_CLIENTS> m_aPlayers = {};

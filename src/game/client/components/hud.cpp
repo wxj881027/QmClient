@@ -71,25 +71,6 @@ namespace
 	constexpr float MEDIA_ISLAND_OUTER_SHADOW_PIXELS = 5.0f;
 	constexpr float MEDIA_ISLAND_OUTER_SHADOW_OPACITY = 0.35f;
 
-	bool IsVulkanBackend(IGraphics *pGraphics)
-	{
-		if(pGraphics != nullptr)
-		{
-			int Major = 0;
-			int Minor = 0;
-			int Patch = 0;
-			const char *pBackendName = "";
-			if(pGraphics->GetDetectedContextVersion(Major, Minor, Patch, pBackendName))
-				return str_comp_nocase(pBackendName, "Vulkan") == 0;
-		}
-		return str_comp_nocase(g_Config.m_GfxBackend, "Vulkan") == 0;
-	}
-
-	bool IsOpenGlBackend()
-	{
-		return str_comp_nocase(g_Config.m_GfxBackend, "OpenGL") == 0;
-	}
-
 	ColorRGBA GetPredictionNetworkColor(float PacketLoss, bool ConnectionProblems)
 	{
 		if(ConnectionProblems || PacketLoss >= 5.0f)
@@ -580,13 +561,6 @@ namespace
 				Transparent, DummyMiniViewRimColor(), Frame.m_RimWidth, ScreenPixelSize));
 	}
 
-	vec2 RotatePoint(vec2 Point, float Angle)
-	{
-		const float Sin = std::sin(Angle);
-		const float Cos = std::cos(Angle);
-		return vec2(Point.x * Cos - Point.y * Sin, Point.x * Sin + Point.y * Cos);
-	}
-
 	void DrawSmoothCircle(IGraphics *pGraphics, vec2 Center, float Radius, ColorRGBA Color)
 	{
 		if(pGraphics == nullptr || Radius <= 0.0f)
@@ -834,28 +808,6 @@ namespace
 			const CUIRect &Rect = State.m_RightCapsule.m_Rect;
 			DrawSmoothRoundedRect(pGraphics, Rect.x, Rect.y, Rect.w, Rect.h, State.m_RightCapsule.m_Radius, State.m_BackgroundColor, IGraphics::CORNER_ALL);
 		}
-	}
-
-	// 两处录制状态共用同一个 SDF 圆点；不支持 SDF 时保留几何圆。
-	void DrawHudRecordingStatusDot(IGraphics *pGraphics, vec2 Center, float DotSize, float Alpha, float ScreenPixelSize)
-	{
-		if(pGraphics == nullptr || DotSize <= 0.0f || Alpha <= 0.0f)
-			return;
-
-		if(!pGraphics->HasMediaIslandSdf())
-		{
-			DrawSmoothCircle(pGraphics, Center, DotSize * 0.5f, ColorRGBA(1.0f, 0.15f, 0.15f, Alpha));
-			return;
-		}
-
-		const SHudMediaIslandSdfRenderState State = QmHudRecordingDotSdfState(Center, DotSize, Alpha, ScreenPixelSize);
-		IGraphics::SMediaIslandSdfParams GpuSdfParams;
-		if(QmHudMediaIslandBuildGpuSdfParams(State, GpuSdfParams))
-		{
-			pGraphics->RenderMediaIslandSdf(GpuSdfParams);
-			return;
-		}
-		DrawSmoothCircle(pGraphics, Center, DotSize * 0.5f, ColorRGBA(1.0f, 0.15f, 0.15f, Alpha));
 	}
 
 	void DrawMediaIslandCountdownSatellite(
@@ -1302,11 +1254,6 @@ void CHud::RenderGameTimer()
 	const SHudTopTimerCapsuleInfo TimerCapsule = BuildHudTopTimerCapsuleInfo(TimerInfo);
 	if(!TimerCapsule.m_Visible)
 		return;
-
-	float RecordingScreenX0, RecordingScreenY0, RecordingScreenX1, RecordingScreenY1;
-	Graphics()->GetScreen(&RecordingScreenX0, &RecordingScreenY0, &RecordingScreenX1, &RecordingScreenY1);
-	const float RecordingDotScreenPixelSize = QmHudMediaIslandScreenPixelSize(
-		RecordingScreenX0, RecordingScreenY0, RecordingScreenX1, RecordingScreenY1, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
 
 	constexpr float TimerRadius = QmHudMediaIslandScaled(8.0f);
 	constexpr float StatusSectionGap = QmHudMediaIslandScaled(3.0f);
@@ -4601,21 +4548,21 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		if(Active)
 		{
 			const float TargetCenterX = aActiveSatelliteTargetCenters[ActiveIndex];
-			const float TargetWidth = aActiveSatelliteTargetWidths[ActiveIndex];
+			const float SatelliteWidth = aActiveSatelliteTargetWidths[ActiveIndex];
 			const uint64_t ItemNode = HudMediaIslandSatelliteNodeKey(Item.m_Type, Item.m_Id);
 			if(!Item.m_NodeInitialized)
 			{
 				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::POS_X, TargetCenterX);
-				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, TargetWidth);
+				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, SatelliteWidth);
 				Item.m_NodeInitialized = true;
 			}
 			if(MotionLevel <= 0)
 			{
 				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::POS_X, TargetCenterX);
-				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, TargetWidth);
+				SetUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, SatelliteWidth);
 			}
 			FinalCenterX = ResolveUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::POS_X, TargetCenterX, SatelliteSpring, 3, 0.004f);
-			FinalWidth = ResolveUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, TargetWidth, SatelliteSpring, 3, 0.01f);
+			FinalWidth = ResolveUiPresentationStateValue(AnimRuntime, ItemNode, EUiAnimProperty::WIDTH, SatelliteWidth, SatelliteSpring, 3, 0.01f);
 			Item.m_LiquidOriginCenterX = FinalCenterX;
 			Item.m_LiquidOriginWidth = FinalWidth;
 		}
@@ -5294,11 +5241,11 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			{
 				const char *apRows[] = {pLyricsIslandBuf, m_MediaIslandFrameCache.m_aLyricsTranslation};
 				const int Count = m_MediaIslandFrameCache.m_LyricsRowCount;
-				const float Progress = GameClient()->m_LyricsPresentation.Frame().m_Progress;
+				const float LyricsProgress = GameClient()->m_LyricsPresentation.Frame().m_Progress;
 				const CUIRect LyricsRect{ContentX, BottomTextY + BottomRowLineHeight * SwapRows.m_LyricsLineIndex,
 					ContentWidth, BottomRowLineHeight * std::max(1, Count)};
 				QmRenderLyricsRows(*Graphics(), *TextRender(), LyricsRect, apRows, Count, LyricsFontSize,
-					LyricsIslandColor.WithMultipliedAlpha(VisibleBottomAlpha), Progress);
+					LyricsIslandColor.WithMultipliedAlpha(VisibleBottomAlpha), LyricsProgress);
 			}
 		}
 	}

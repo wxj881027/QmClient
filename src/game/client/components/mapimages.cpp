@@ -82,9 +82,9 @@ namespace
 	{
 	public:
 		CHookPreviewDecodeJob(IStorage *pStorage, const char *pEntitiesPath, int ModType, bool Masked) :
-			m_pStorage(pStorage),
 			m_ModType(ModType),
-			m_Masked(Masked)
+			m_Masked(Masked),
+			m_pStorage(pStorage)
 		{
 			str_copy(m_aEntitiesPath, pEntitiesPath, sizeof(m_aEntitiesPath));
 		}

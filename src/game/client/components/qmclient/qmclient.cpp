@@ -539,11 +539,6 @@ static const json_value *JsonObjectField(const json_value *pObject, const char *
 	return qm_json::Field(pObject, pName);
 }
 
-static bool JsonReadNonNegativeInt64(const json_value *pValue, int64_t &OutValue)
-{
-	return qm_json::NonNegativeInt64(pValue, OutValue);
-}
-
 static bool IsValidQmClientPlaytimeId(const char *pClientId)
 {
 	if(!pClientId)

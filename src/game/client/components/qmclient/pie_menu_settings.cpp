@@ -147,7 +147,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 	std::array<int, qm_pie_menu::OPTION_COUNT> aEnabledOptions{}, aDisabledOptions{};
 	int EnabledCount = 0;
 	int DisabledCount = 0;
-	for(int Index = 0; Index < qm_pie_menu::OPTION_COUNT; ++Index)
+	for(int Index = 0; Index < static_cast<int>(qm_pie_menu::OPTION_COUNT); ++Index)
 	{
 		if(*aOptions[Index].m_pEnabled)
 			aEnabledOptions[EnabledCount++] = Index;

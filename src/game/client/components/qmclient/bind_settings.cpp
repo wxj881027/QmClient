@@ -797,7 +797,7 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 		};
 		// 键面通用状态层：选中/悬停描边、已绑定下划线、冲突点与点击写回。
 		// 键盘键帽和鼠标图共用这一份实现，两边的选中语义、描边宽度和冲突标记不会再各写一套。
-		const auto DrawZoneState = [this, &State, ReadOnly](const CBindSlot &Slot, const CUIRect &Rect, const CUIRect &Plate, const float Radius, const int Corners, const bool Hovered, const bool Selected, const float DotInset, const int BoundStyle, const CButtonContainer *pButton) -> int {
+		const auto DrawZoneState = [this, ReadOnly](const CBindSlot &Slot, const CUIRect &Rect, const CUIRect &Plate, const float Radius, const int Corners, const bool Hovered, const bool Selected, const float DotInset, const int BoundStyle, const CButtonContainer *pButton) -> int {
 			// 选中：沿表面补一圈强调色描边（不按命中矩形画，避免描边离表面一圈）。
 			if(Selected)
 				DrawRoundedSurface(Ui(), Plate, ui_token::color::COLOR_TRANSPARENT, BindEditorAccent(Ui()), Radius, ui_token::feedback::ICON_BORDER_WIDTH, Corners);

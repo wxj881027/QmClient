@@ -103,7 +103,7 @@ namespace
 	// 文件名就是完整缓存身份；同名文件才是同一场次，不能按地图/成绩前缀合并。
 	bool EntryCacheKeyFromName(const char *pName, char *pKey, size_t KeySize)
 	{
-		if(pName == nullptr || pName[0] == '\0' || str_length(pName) >= KeySize)
+		if(pName == nullptr || pName[0] == '\0' || static_cast<size_t>(str_length(pName)) >= KeySize)
 			return false;
 		str_copy(pKey, pName, KeySize);
 		return true;

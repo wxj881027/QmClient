@@ -140,22 +140,6 @@ CEditor::~CEditor()
 	m_QuadArtImageInfo.Free();
 }
 
-static const char *const CURVE_TYPE_NAMES_SHORT[] = {
-	Localizable("N", "Editor"),
-	Localizable("L", "Editor"),
-	Localizable("S", "Editor"),
-	Localizable("F", "Editor"),
-	Localizable("M", "Editor"),
-	Localizable("B", "Editor bezier curve abbreviation")};
-static_assert(std::size(CURVE_TYPE_NAMES_SHORT) == NUM_CURVETYPES);
-
-static const char *CurveTypeNameShort(int CurveType)
-{
-	if(0 <= CurveType && CurveType < (int)std::size(CURVE_TYPE_NAMES_SHORT))
-		return Localize(CURVE_TYPE_NAMES_SHORT[CurveType], CurveType == CURVETYPE_BEZIER ? "Editor bezier curve abbreviation" : "Editor");
-	return "!?";
-}
-
 static const json_value *EditorCollabJsonField(const json_value *pObject, const char *pName)
 {
 	if(!pObject || pObject->type != json_object)
@@ -1198,7 +1182,7 @@ void CEditor::ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer,
 			{
 				vAlignmentsX.push_back(SAlignmentInfo{
 					*pQuadPoint, // Aligned point
-					{OrigPoint.y}, // Value that can change (which is not snapped), original position
+					OrigPoint.y, // Value that can change (which is not snapped), original position
 					EAxis::AXIS_Y, // The alignment axis
 					PointIndex, // The index of the point
 					DirectedDiff.x,
@@ -1219,7 +1203,7 @@ void CEditor::ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer,
 			{
 				vAlignmentsY.push_back(SAlignmentInfo{
 					*pQuadPoint,
-					{OrigPoint.x},
+					OrigPoint.x,
 					EAxis::AXIS_X,
 					PointIndex,
 					DirectedDiff.y,
@@ -1374,7 +1358,7 @@ void CEditor::ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, 
 			{
 				vAlignmentsX.push_back(SAlignmentInfo{
 					Aligned,
-					{AABB.m_aPoints[Point].y},
+					AABB.m_aPoints[Point].y,
 					EAxis::AXIS_Y,
 					Point,
 					DirectedDiff.x,
@@ -1394,7 +1378,7 @@ void CEditor::ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, 
 			{
 				vAlignmentsY.push_back(SAlignmentInfo{
 					Aligned,
-					{AABB.m_aPoints[Point].x},
+					AABB.m_aPoints[Point].x,
 					EAxis::AXIS_X,
 					Point,
 					DirectedDiff.y,
@@ -3481,11 +3465,11 @@ bool CEditor::ReplaceSound(const char *pFilename, int StorageType, bool CheckDup
 	IStorage::StripPathAndExtension(pFilename, aBuf, sizeof(aBuf));
 	if(CheckDuplicate)
 	{
-		for(const auto &pSound : Map()->m_vpSounds)
+		for(const auto &pExistingSound : Map()->m_vpSounds)
 		{
-			if(!str_comp(pSound->m_aName, aBuf))
+			if(!str_comp(pExistingSound->m_aName, aBuf))
 			{
-				ShowFileDialogError(Localize("Sound named '%s' was already added.", "Editor"), pSound->m_aName);
+				ShowFileDialogError(Localize("Sound named '%s' was already added.", "Editor"), pExistingSound->m_aName);
 				return false;
 			}
 		}

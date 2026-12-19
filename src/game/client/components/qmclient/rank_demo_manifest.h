@@ -61,7 +61,7 @@ namespace qmclient::rank_demo
 		if(pValue == nullptr || pValue->type != json_string)
 			return false;
 		const char *pString = json_string_get(pValue);
-		if(pString == nullptr || pString[0] == '\0' || str_length(pString) > MaxLength)
+		if(pString == nullptr || pString[0] == '\0' || static_cast<size_t>(str_length(pString)) > MaxLength)
 			return false;
 		Out = pString;
 		return true;

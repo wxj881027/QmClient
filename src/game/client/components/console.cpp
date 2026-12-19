@@ -134,19 +134,6 @@ bool CGameConsole::DoButton(const CUIRect &Rect, const char *pIcon, vec2 MousePo
 	return m_ConsoleState == CONSOLE_OPEN && Released && PressedInside && MouseInside;
 }
 
-// NOLINTNEXTLINE(misc-use-internal-linkage)
-static void TrimAsciiSpaces(std::string &Text)
-{
-	size_t Start = 0;
-	while(Start < Text.size() && (Text[Start] == ' ' || Text[Start] == '\t' || Text[Start] == '\r' || Text[Start] == '\n'))
-		++Start;
-	size_t End = Text.size();
-	while(End > Start && (Text[End - 1] == ' ' || Text[End - 1] == '\t' || Text[End - 1] == '\r' || Text[End - 1] == '\n'))
-		--End;
-	if(Start != 0 || End != Text.size())
-		Text = Text.substr(Start, End - Start);
-}
-
 static bool TryParseChatExportLine(const char *pText, const char *pLocalName, QmChatExport::SLine &Line)
 {
 	struct SChatPrefix
@@ -335,7 +322,7 @@ public:
 		dbg_assert(pConsole != nullptr, "console pointer must not be null");
 	}
 
-	void Log(const CLogMessage *pMessage) override REQUIRES(!m_ConsoleMutex);
+	void Log(const CLogMessage *pMessage) override REQUIRES(!m_ConsoleMutex, !m_PendingColorSpansLock);
 	void OnConsoleDeletion() REQUIRES(!m_ConsoleMutex);
 	void SetPendingColorSpans(const char *pSystem, const char *pMessage, const CGameConsole::SColorSpan *pColorSpans, size_t NumColorSpans, std::shared_ptr<const QmChatExport::SMetadata> pChatMetadata) REQUIRES(!m_PendingColorSpansLock);
 	void ClearPendingColorSpans() REQUIRES(!m_PendingColorSpansLock);
@@ -1687,7 +1674,7 @@ void CGameConsole::OnRender()
 	float TargetFilterWidth = 0.0f;
 	float CurrentFilterWidth = 0.0f;
 	bool HasPresentFilter = false;
-	bool HasVisibleFilter = false;
+	bool HasMeasuredFilter = false;
 	for(int i = 0; i < CInstance::LOG_FILTER_BUTTON_COUNT; ++i)
 	{
 		aFilterPresence[i] = m_ToolbarFilterMotion.Resolve(pAnimRuntime,
@@ -1695,9 +1682,9 @@ void CGameConsole::OnRender()
 			FilterTargetPresent, ToolbarMotionEnabled, ui_token::motion::NAVIGATION_APPEAR);
 		if(aFilterPresence[i] > 0.001f)
 		{
-			CurrentFilterWidth += QmConsoleUi::ToolbarFlowGap(FilterSpacing, HasVisibleFilter, aFilterPresence[i]);
+			CurrentFilterWidth += QmConsoleUi::ToolbarFlowGap(FilterSpacing, HasMeasuredFilter, aFilterPresence[i]);
 			CurrentFilterWidth += aFilterWidths[i] * aFilterPresence[i];
-			HasVisibleFilter = true;
+			HasMeasuredFilter = true;
 		}
 		if(FilterTargetPresent)
 		{
@@ -1711,7 +1698,7 @@ void CGameConsole::OnRender()
 	float TargetActionWidth = 0.0f;
 	float CurrentActionWidth = 0.0f;
 	bool HasPresentAction = false;
-	bool HasVisibleAction = false;
+	bool HasMeasuredAction = false;
 	for(int i = 0; i < TOOLBAR_ACTION_MOTION_COUNT; ++i)
 	{
 		SToolbarAction &Action = aActions[i];
@@ -1723,9 +1710,9 @@ void CGameConsole::OnRender()
 			ToolbarMotionEnabled, ui_token::motion::TAB_SWITCH);
 		if(Action.m_Presence > 0.001f)
 		{
-			CurrentActionWidth += QmConsoleUi::ToolbarFlowGap(FilterSpacing, HasVisibleAction, Action.m_Presence);
+			CurrentActionWidth += QmConsoleUi::ToolbarFlowGap(FilterSpacing, HasMeasuredAction, Action.m_Presence);
 			CurrentActionWidth += Action.m_CurrentWidth * Action.m_Presence;
-			HasVisibleAction = true;
+			HasMeasuredAction = true;
 		}
 		if(Action.m_Present)
 		{
@@ -2330,8 +2317,7 @@ void CGameConsole::OnRender()
 		const auto LogTextLayout = pConsole->BacklogTextLayout();
 		float OffsetY = 0.0f;
 
-		std::vector<QmConsoleText::SRange> vLinkRanges;
-		std::vector<STextColorSplit> vColorLayers;
+		std::vector<STextColorSplit> vLinkColorLayers;
 		CUiV2AnimationRuntime *pLinkHoverAnim = g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled() ?
 								&GameClient()->UiRuntimeV2()->AnimRuntime() :
 								nullptr;
@@ -2515,7 +2501,7 @@ void CGameConsole::OnRender()
 				const ColorRGBA LinkColor = ResolveUiAnimInterpolatedColor(
 					LinkBaseColor, QmConsoleAppearance::LinkHoverColor(LinkBaseColor, g_Config.m_QmConsoleLinkHoverHueShift),
 					std::clamp(LinkHoverMix, 0.0f, 1.0f));
-				vColorLayers.emplace_back(Range.m_StartByte, Range.m_EndByte - Range.m_StartByte, LinkColor);
+				vLinkColorLayers.emplace_back(Range.m_StartByte, Range.m_EndByte - Range.m_StartByte, LinkColor);
 				if(HandleLinkClick && QmConsoleText::ContainsPoint(LinkCursor.m_vSelectionQuads, LinkClickPress) &&
 					QmConsoleText::ContainsPoint(LinkCursor.m_vSelectionQuads, LinkClickPos))
 				{

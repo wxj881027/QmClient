@@ -2772,17 +2772,17 @@ void CGameContext::OnSayNetMessage(const CNetMsg_Cl_Say *pMsg, int ClientId, con
 		{
 			Whisper(pPlayer->GetCid(), const_cast<char *>(pWhisper));
 		}
-		else if(const char *pWhisper = str_startswith_nocase(pMsg->m_pMessage + 1, "whisper "); pWhisper != nullptr)
+		else if(const char *pWhisperLong = str_startswith_nocase(pMsg->m_pMessage + 1, "whisper "); pWhisperLong != nullptr)
 		{
-			Whisper(pPlayer->GetCid(), const_cast<char *>(pWhisper));
+			Whisper(pPlayer->GetCid(), const_cast<char *>(pWhisperLong));
 		}
-		else if(const char *pWhisper = str_startswith_nocase(pMsg->m_pMessage + 1, "c "); pWhisper != nullptr)
+		else if(const char *pConverse = str_startswith_nocase(pMsg->m_pMessage + 1, "c "); pConverse != nullptr)
 		{
-			Converse(pPlayer->GetCid(), const_cast<char *>(pWhisper));
+			Converse(pPlayer->GetCid(), const_cast<char *>(pConverse));
 		}
-		else if(const char *pWhisper = str_startswith_nocase(pMsg->m_pMessage + 1, "converse "); pWhisper != nullptr)
+		else if(const char *pConverseLong = str_startswith_nocase(pMsg->m_pMessage + 1, "converse "); pConverseLong != nullptr)
 		{
-			Converse(pPlayer->GetCid(), const_cast<char *>(pWhisper));
+			Converse(pPlayer->GetCid(), const_cast<char *>(pConverseLong));
 		}
 		else
 		{

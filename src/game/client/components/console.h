@@ -212,9 +212,9 @@ private:
 		void ClearHistory();
 		void Reset();
 
-		void ExecuteLine(const char *pLine);
+		void ExecuteLine(const char *pLine) REQUIRES(!m_BacklogPendingLock);
 
-		bool OnInput(const IInput::CEvent &Event);
+		bool OnInput(const IInput::CEvent &Event) REQUIRES(!m_BacklogPendingLock);
 		void PrintLine(const char *pLine, int Len, ColorRGBA PrintColor, const SColorSpan *pColorSpans = nullptr, size_t NumColorSpans = 0, std::shared_ptr<const QmChatExport::SMetadata> pChatMetadata = nullptr, bool CommandEcho = false) REQUIRES(!m_BacklogPendingLock);
 		int GetLinesToScroll(int Direction, int LinesToScroll);
 		void ScrollToCenter(int StartLine, int EndLine);
@@ -226,7 +226,7 @@ private:
 		bool IsChatExportableEntry(const CBacklogEntry *pEntry) const;
 		void ToggleChatExportEntry(CBacklogEntry *pEntry, bool RangeSelect);
 		bool ExportSelectedChat() REQUIRES(!m_BacklogPendingLock);
-		void UpdateChatExport();
+		void UpdateChatExport() REQUIRES(!m_BacklogPendingLock);
 		void CancelChatExport();
 
 		const char *GetString() const { return m_Input.GetString(); }
