@@ -40,10 +40,11 @@ namespace ui_widget
 		float m_LabelWidth = 0.0f;
 	};
 
-	// 独立键帽的统一外观；默认走全局控件表面，聊天补全等特殊面板可传自定义颜色。
+	// 独立键帽的统一外观；默认走全局控件表面和配置文字色，聊天补全等特殊面板可传自定义颜色。
 	struct SKeyCapStyle
 	{
 		bool m_UseConfiguredSurface = true;
+		bool m_UseConfiguredText = true;
 		ColorRGBA m_Fill = ui_token::color::COLOR_TRANSPARENT;
 		ColorRGBA m_Border = ui_token::color::COLOR_TRANSPARENT;
 		ColorRGBA m_Text = ui_token::color::TEXT_PRIMARY;
@@ -59,13 +60,16 @@ namespace ui_widget
 		const SKeyCapStyle Style = pStyle != nullptr ? *pStyle : SKeyCapStyle{};
 		const ColorRGBA Fill = Style.m_UseConfiguredSurface ? ResolveConfiguredControlSurface() : Style.m_Fill;
 		const ColorRGBA Border = Style.m_UseConfiguredSurface ? ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE) : Style.m_Border;
-		DrawRoundedSurface(Ctx, Rect, Fill, Border, Style.m_Radius);
+		const float PixelSize = Ctx.m_pUi->PixelSize();
+		const float BorderWidth = Style.m_UseConfiguredSurface ? ResolveUiStaticBorderWidth(PixelSize) : (Border.a > 0.0f ? PixelSize : 0.0f);
+		DrawRoundedSurface(Ctx, Rect, Fill, Border, Style.m_Radius, BorderWidth);
 		if(Ctx.m_pUi->DrawingSuppressed())
 			return;
 		ITextRender *pTextRender = Ctx.m_pTextRender != nullptr ? Ctx.m_pTextRender : Ctx.m_pUi->TextRender();
-		const ColorRGBA PreviousColor = pTextRender != nullptr ? pTextRender->GetTextColor() : Style.m_Text;
+		const ColorRGBA TextColor = Style.m_UseConfiguredText ? ResolveConfiguredTextColor() : Style.m_Text;
+		const ColorRGBA PreviousColor = pTextRender != nullptr ? pTextRender->GetTextColor() : TextColor;
 		if(pTextRender != nullptr)
-			pTextRender->TextColor(Style.m_Text);
+			pTextRender->TextColor(TextColor);
 		CUIRect LabelRect = Rect;
 		SLabelProperties Props;
 		Props.m_EnableWidthCheck = false;
@@ -136,7 +140,7 @@ namespace ui_widget
 			return;
 
 		const float Radius = ui_token::radius::PILL;
-		DrawRoundedSurface(Ctx, Rect, ui_token::color::SURFACE_OVERLAY, ColorRGBA(), Radius);
+		DrawRoundedSurface(Ctx, Rect, ui_token::color::SURFACE_OVERLAY, ui_token::color::COLOR_TRANSPARENT, Radius);
 		if(Ctx.m_pUi->DrawingSuppressed())
 			return;
 

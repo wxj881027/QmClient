@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_QMUI_QMDITHERBANDING_H
 #define GAME_CLIENT_QMUI_QMDITHERBANDING_H
 
+#include <base/color.h>
+
 #include <engine/graphics.h>
 
 #include <algorithm>
@@ -46,6 +48,29 @@ namespace qm_dither
 	inline bool BlurCompositeDitherEnabled(bool ConfigEnabled, int BlurMode)
 	{
 		return ConfigEnabled && BlurMode != static_cast<int>(IGraphics::EBlurMode::NOISE);
+	}
+
+	// 模糊中间阶段不叠加抖动（升采样后会出现 2x2 斑点），只有最终全分辨率合成阶段才传递开关。
+	inline bool BlurPassDitherEnabled(bool FinalComposite, bool ConfigEnabled, int BlurMode)
+	{
+		return FinalComposite && BlurCompositeDitherEnabled(ConfigEnabled, BlurMode);
+	}
+
+	// 仅无贴图顶点色 Quad 使用抖动；带贴图 Quad 即使总开关打开也保持原输出。
+	inline float QuadDitherBand(bool ConfigEnabled, bool Textured)
+	{
+		return ConfigEnabled && !Textured ? 1.0f : 0.0f;
+	}
+
+	// 与 quad.frag 无贴图分支同口径：按像素坐标叠加 (-0.5,+0.5) LSB 抖动，只改 RGB。
+	inline ColorRGBA ApplyQuadDither(ColorRGBA Color, float PixelX, float PixelY, bool ConfigEnabled, bool Textured = false)
+	{
+		const float Delta = Offset(PixelX, PixelY, QuadDitherBand(ConfigEnabled, Textured) > 0.0f);
+		return ColorRGBA(
+			std::clamp(Color.r + Delta, 0.0f, 1.0f),
+			std::clamp(Color.g + Delta, 0.0f, 1.0f),
+			std::clamp(Color.b + Delta, 0.0f, 1.0f),
+			Color.a);
 	}
 }
 

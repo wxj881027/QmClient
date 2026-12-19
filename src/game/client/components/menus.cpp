@@ -559,7 +559,7 @@ ui_widget::SCapsuleTabBarStyle CMenus::CapsuleTabBarStyleFor(const ColorRGBA &Su
 	ui_widget::SCapsuleTabBarStyle Style;
 	// 胶囊只当滑块轨道：在容器表面上再压一层暗色，深浅主题下都比容器深一档。
 	// 浅色主题叠 16% 黑会变成显眼的灰块，收成与 hover 同档的轻量暗色。
-	Style.m_CapsuleColor = ui_widget::CapsuleTabBarSurfaceIsLight(SurfaceColor) ? ui_token::color::SURFACE_HIGHLIGHT_DARK : ColorRGBA(0.0f, 0.0f, 0.0f, 0.16f);
+	Style.m_CapsuleColor = ui_widget::CapsuleTabBarSurfaceIsLight(SurfaceColor) ? ui_token::color::SURFACE_HIGHLIGHT_DARK : ui_token::tabbar::CAPSULE_DARK;
 	Style.m_IndicatorColor = ui_widget::CapsuleTabBarIndicatorColor(SurfaceColor);
 	Style.m_ActiveLabelColor = ui_widget::CapsuleTabBarActiveLabelColor(SurfaceColor);
 	Style.m_InactiveLabelColor = ui_widget::CapsuleTabBarInactiveLabelColor(SurfaceColor);
@@ -10421,9 +10421,9 @@ void CMenus::UpdateColors()
 	const bool LightTheme = UiSurfaceLuminance(CompositeUiSurface(ResolveConfiguredInterfaceSurface())) > 0.179f;
 	if(LightTheme)
 	{
-		ms_ColorTabbarInactiveOutgame = ColorRGBA(0.0f, 0.0f, 0.0f, 0.07f);
+		ms_ColorTabbarInactiveOutgame = ui_token::tabbar::INACTIVE_DARK;
 		ms_ColorTabbarActiveOutgame = ResolveConfiguredInterfaceSurface().WithAlpha(0.86f);
-		ms_ColorTabbarHoverOutgame = ColorRGBA(0.0f, 0.0f, 0.0f, 0.12f);
+		ms_ColorTabbarHoverOutgame = ui_token::tabbar::HOVER_DARK;
 	}
 	else
 	{

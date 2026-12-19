@@ -219,6 +219,7 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	KeyCtx.m_pTextRender = &Text;
 	ui_widget::SKeyCapStyle KeyStyle;
 	KeyStyle.m_UseConfiguredSurface = false;
+	KeyStyle.m_UseConfiguredText = false;
 	KeyStyle.m_Fill = Theme.m_SelectedBg.WithMultipliedAlpha(Alpha);
 	KeyStyle.m_Border = Theme.m_TextMuted.WithMultipliedAlpha(Alpha);
 	KeyStyle.m_Text = Theme.m_Text.WithMultipliedAlpha(Alpha);

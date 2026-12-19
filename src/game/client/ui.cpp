@@ -1039,7 +1039,7 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	// 模糊目标在半分辨率下完成全部 Dual Kawase 中间 pass（中间 pass 不做抖动，否则升采样后
 	// 会出现 2x2 斑点）；只有这里把模糊结果全分辨率合成到 8-bit 帧缓冲时才加静态 IGN 抖动。
 	// Noised 模糊模式（3）自带颗粒，不再重复叠加。
-	DrawParams.m_DitherBand = qm_dither::BlurCompositeDitherEnabled(g_Config.m_QmDitherBanding != 0, g_Config.m_QmBlurMode);
+	DrawParams.m_DitherBand = qm_dither::BlurPassDitherEnabled(true, g_Config.m_QmDitherBanding != 0, g_Config.m_QmBlurMode);
 	Graphics()->DrawRenderTarget(m_GaussianBlurTarget, DrawParams);
 	if(IsClipped())
 		UpdateClipping();

@@ -1250,6 +1250,18 @@ TEST(QmChatLineTarget, GeneralServerMessagesRequireOneWholeOnlineName)
 	EXPECT_TRUE(Name("Record by two").empty());
 }
 
+TEST(QmChatLineTarget, OverlappingOnlineNamesAreAmbiguousUnlessOneContainsTheOther)
+{
+	std::array<std::string_view, 3> aPlayers{"Red Fox", "Fox Blue", "Red"};
+	const auto Name = [&](std::string_view Text) {
+		return qm_chat_line_target::ServerMenuName(-1, 0, Text, static_cast<int>(aPlayers.size()), [&](int Id) { return aPlayers.at(Id); }, [](int) { return false; });
+	};
+	// 两个完整昵称交叉重叠：两个起点都合法，不能选中其中一个。
+	EXPECT_TRUE(Name("MVP: Red Fox Blue!").empty());
+	// 短昵称完整落在长昵称内部时仍只认长昵称。
+	EXPECT_EQ(Name("MVP: Red Fox!"), "Red Fox");
+}
+
 TEST(QmChatLineTarget, OnlyVisibleServerPlayerNamesCanBecomeActionTargets)
 {
 	const auto ActiveName = [](int) { return std::string_view("scch"); };

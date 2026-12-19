@@ -3378,12 +3378,12 @@ void CHud::EnsureMediaIslandFrameCache() const
 
 bool CHud::HasVisibleMediaIsland() const
 {
-	if(!g_Config.m_QmHudIslandEnabled)
-		return false;
-	EnsureMediaIslandFrameCache();
+	const bool Enabled = g_Config.m_QmHudIslandEnabled;
+	if(Enabled)
+		EnsureMediaIslandFrameCache();
 	const auto &Voting = GameClient()->m_Voting;
 	const bool VoteVisible = (Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive) && Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
-	return m_MediaIslandFrameCache.m_HasVisible || m_MediaIslandAnimState.m_SwapSlice.m_Active || VoteVisible;
+	return QmHudMediaIslandVisible(Enabled, m_MediaIslandFrameCache.m_HasVisible, m_MediaIslandAnimState.m_SwapSlice.m_Active, VoteVisible);
 }
 
 bool CHud::HasIncomingSwapSlice() const
@@ -3435,7 +3435,7 @@ namespace
 float CHud::GetTopIslandAvoidanceRight() const
 {
 	if(!g_Config.m_QmHudIslandEnabled)
-		return 0.0f;
+		return QmHudMediaIslandAvoidanceRight(false, 0.0f);
 	EnsureMediaIslandFrameCache();
 	if(m_MediaIslandFrameCache.m_AvoidanceValid)
 		return m_MediaIslandFrameCache.m_AvoidanceRight;

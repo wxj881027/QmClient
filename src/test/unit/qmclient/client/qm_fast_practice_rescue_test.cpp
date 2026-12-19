@@ -368,6 +368,53 @@ TEST(QmDuoPracticeRescue, RequiresExactlyTheTwoLocalPlayersInOneTeam)
 	EXPECT_FALSE(QmIsDuoPracticeTeam(Teams, apPlayers, 1, 2));
 }
 
+TEST(QmDuoPracticeRescue, DisabledFeaturePausesTimingAndKeepsTriggerUntilThaw)
+{
+	CQmDuoPracticeRescue Rescue;
+	EXPECT_FALSE(Rescue.Observe(10, true));
+	EXPECT_TRUE(Rescue.Observe(111, true));
+	// 已触发后关闭开关：暂停计时并保留已触发标记，重新开启仍不重复触发。
+	EXPECT_FALSE(Rescue.Observe(120, true, false));
+	EXPECT_FALSE(Rescue.Observe(500, true, false));
+	EXPECT_FALSE(Rescue.Observe(600, true, true));
+	EXPECT_FALSE(Rescue.Observe(800, true, true));
+	// 真正观察到解冻才解除防重复限制。
+	EXPECT_FALSE(Rescue.Observe(801, false, true));
+	EXPECT_FALSE(Rescue.Observe(802, true, true));
+	EXPECT_TRUE(Rescue.Observe(903, true, true));
+}
+
+TEST(QmDuoPracticeRescue, DisabledFeaturePreservesElapsedFrozenTicks)
+{
+	CQmDuoPracticeRescue Rescue;
+	EXPECT_FALSE(Rescue.Observe(10, true));
+	EXPECT_FALSE(Rescue.Observe(60, true));
+	// 关闭期间经过的 tick 不计入连续冻结时长。
+	EXPECT_FALSE(Rescue.Observe(200, true, false));
+	EXPECT_FALSE(Rescue.Observe(400, true, false));
+	EXPECT_FALSE(Rescue.Observe(500, true, true));
+	EXPECT_FALSE(Rescue.Observe(550, true, true));
+	EXPECT_TRUE(Rescue.Observe(551, true, true));
+}
+
+TEST(QmDuoPracticeRescue, SharedHelperCountsSpectateTicksAndPausesOnMissingParticipants)
+{
+	CQmDuoPracticeRescue Rescue;
+	for(int Tick = 1; Tick <= 90; ++Tick)
+		EXPECT_FALSE(QmObserveDuoPracticeRescue(Rescue, Tick, true, true, true, true));
+	// 旁观分支世界继续推进的 tick 与操控期共用同一条连续冻结计时。
+	EXPECT_FALSE(QmObserveDuoPracticeRescue(Rescue, 101, true, true, true, true));
+	EXPECT_TRUE(QmObserveDuoPracticeRescue(Rescue, 102, true, true, true, true));
+	EXPECT_FALSE(QmObserveDuoPracticeRescue(Rescue, 103, true, true, true, true));
+	// 角色暂时缺失只暂停，不等同于解冻。
+	EXPECT_FALSE(QmObserveDuoPracticeRescue(Rescue, 150, true, false, false, false));
+	EXPECT_FALSE(QmObserveDuoPracticeRescue(Rescue, 200, true, true, true, true));
+	// 旁观期间解冻会清除已触发标记。
+	EXPECT_FALSE(QmObserveDuoPracticeRescue(Rescue, 201, true, true, false, true));
+	EXPECT_FALSE(QmObserveDuoPracticeRescue(Rescue, 202, true, true, true, true));
+	EXPECT_TRUE(QmObserveDuoPracticeRescue(Rescue, 303, true, true, true, true));
+}
+
 TEST(QmDuoPracticeRescue, ServerNeedsPracticeFlagAndActualFreeze)
 {
 	CNetObj_DDNetCharacter Character{};

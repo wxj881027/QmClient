@@ -743,12 +743,28 @@ namespace ui_token::radius
 	inline constexpr float PILL = 999.0f; // 由绘制层按短边一半裁剪
 } // namespace ui_token::radius
 
+// 胶囊页签在浅色表面上的压暗叠层：与 SURFACE_HIGHLIGHT 白色系成对，
+// 固定设计含义放在组件命名空间，绘制代码不再写裸黑色字面量。
+namespace ui_token::tabbar
+{
+	inline constexpr ColorRGBA CAPSULE_DARK{0.0f, 0.0f, 0.0f, 0.16f};
+	inline constexpr ColorRGBA INACTIVE_DARK{0.0f, 0.0f, 0.0f, 0.07f};
+	inline constexpr ColorRGBA HOVER_DARK{0.0f, 0.0f, 0.0f, 0.12f};
+} // namespace ui_token::tabbar
+
 // 设置页排版标尺：页面内边距、页签、卡片、行高与行距都在这里。
 // 数值全部是「未缩放」的基准值，实际使用经过 SSettingsContentMetrics 换算。
 namespace ui_token::settings
 {
 	// 内容区最大宽度：宽屏下设置卡片不再无限拉宽，保持可读行长。
 	inline constexpr float MAX_CONTENT_WIDTH = 1000.0f;
+	// 设置行控件列：同一用途跨卡片共用一套宽度口径，调用点不再写比例或像素。
+	inline constexpr float NUMBER_CONTROL_WIDTH_RATIO = 0.26f;
+	inline constexpr float NUMBER_CONTROL_BASE_WIDTH = 74.0f;
+	inline constexpr float NUMBER_CONTROL_UNIT_RESERVE_WIDTH = 34.0f;
+	inline constexpr float NUMBER_CONTROL_MAX_WIDTH = 128.0f;
+	inline constexpr float SHORT_CHOICE_MIN_WIDTH = 160.0f;
+	inline constexpr float ACTION_MIN_WIDTH = 72.0f;
 	// 页面右侧给覆盖式滚动条让出的宽度槽。
 	inline constexpr float OUTER_SCROLLBAR_SLOT = 20.0f;
 	// 页面四周内边距：内容不贴着窗口边缘。
@@ -872,6 +888,8 @@ namespace ui_token::assets_card
 	// 大图预览浮层：遮罩、圆角描边、关闭按钮与底部信息条。
 	inline constexpr float PREVIEW_BACKDROP_ALPHA = 0.68f;
 	inline constexpr float PREVIEW_BORDER_ALPHA = 0.18f;
+	inline constexpr ColorRGBA PREVIEW_BACKDROP{0.0f, 0.0f, 0.0f, PREVIEW_BACKDROP_ALPHA};
+	inline constexpr ColorRGBA PREVIEW_BORDER{1.0f, 1.0f, 1.0f, PREVIEW_BORDER_ALPHA};
 	inline constexpr float PREVIEW_CLOSE_SIZE = 28.0f;
 	inline constexpr float PREVIEW_INFO_HEIGHT = 50.0f;
 	inline constexpr float PREVIEW_INFO_MIN_WIDTH = 280.0f;

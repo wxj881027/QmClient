@@ -2083,17 +2083,40 @@ void CFastPractice::TrackPracticeTileFeedback(int ClientId, CCharacter *pChar, c
 	pChar->Unfreeze();
 }
 
+void CFastPractice::UpdateDuoPracticeRescue(int LocalClientId, CCharacter *pLocalChar, int DummyClientId, CCharacter *pDummyChar)
+{
+	if(pLocalChar == nullptr || pDummyChar == nullptr || DummyClientId < 0)
+	{
+		// 角色暂时缺失不是解冻：暂停计时但保留已触发标记。
+		m_DuoPracticeRescue.Suspend();
+		return;
+	}
+	const bool Enabled = g_Config.m_QmDuoPracticeAutoRescue != 0;
+	if(QmObserveDuoPracticeRescue(m_DuoPracticeRescue, m_PracticeRunTicks, Enabled, true,
+		   IsFrozenState(pLocalChar), IsFrozenState(pDummyChar)))
+	{
+		RescuePracticeCharacter(LocalClientId, pLocalChar);
+		RescuePracticeCharacter(DummyClientId, pDummyChar);
+	}
+}
+
 void CFastPractice::TickPracticeWorldDuringSpectate()
 {
 	if(!m_PracticeWorldInitialized)
+	{
+		m_DuoPracticeRescue.Suspend();
 		return;
+	}
 
 	const int LocalClientId = m_EnableLocalClientId;
 	const int DummyClientId = m_RequireDummy ? m_EnableDummyClientId : -1;
 	CCharacter *pLocalChar = m_PracticeBaseWorld.GetCharacterById(LocalClientId);
 	CCharacter *pDummyChar = DummyClientId >= 0 ? m_PracticeBaseWorld.GetCharacterById(DummyClientId) : nullptr;
 	if(!pLocalChar || (m_RequireDummy && !pDummyChar))
+	{
+		m_DuoPracticeRescue.Suspend();
 		return;
+	}
 
 	const int BaseTick = m_PracticeBaseWorld.GameTick();
 	const int TargetTick = Client()->PredGameTick(g_Config.m_ClDummy);
@@ -2116,7 +2139,10 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		pLocalChar = m_PracticeBaseWorld.GetCharacterById(LocalClientId);
 		pDummyChar = DummyClientId >= 0 ? m_PracticeBaseWorld.GetCharacterById(DummyClientId) : nullptr;
 		if(!pLocalChar || (m_RequireDummy && !pDummyChar))
+		{
+			m_DuoPracticeRescue.Suspend();
 			return;
+		}
 
 		// 旁观期间 m_PredictedWorld 归服务器预测所有，不能把分支铺进去再消费事件。
 		// 分支只在事件屏障之后创建自己的事件，随后在本函数末尾统一记账。
@@ -2140,6 +2166,8 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		TrackPracticeTileFeedback(LocalClientId, pLocalChar, LocalPosBeforeTick);
 		if(pDummyChar)
 			TrackPracticeTileFeedback(DummyClientId, pDummyChar, DummyPosBeforeTick);
+		// 旁观期间分支世界仍在真实推进，双人自动救援与操控时共用同一套计时与检查。
+		UpdateDuoPracticeRescue(LocalClientId, pLocalChar, DummyClientId, pDummyChar);
 
 		RecordPracticeFrames(m_PracticeBaseWorld, Tick, LocalClientId, DummyClientId);
 		RecordPracticeEvents(m_PracticeBaseWorld, Tick);
@@ -2170,8 +2198,7 @@ bool CFastPractice::OverridePredict()
 	// 旁观优先于“服务器暂停”判断：pause 型旁观在快照里同样带 paused 标记。
 	if(GameClient()->m_Snap.m_SpecInfo.m_Active || (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
 	{
-		m_DuoPracticeRescue.Suspend();
-		// 旁观不结束练习：分支世界继续推进并保持渲染/镜头权威。这里直接推进
+		// 旁观不结束练习也不暂停救援计时：分支世界继续推进并保持渲染/镜头权威。这里直接推进
 		// m_PracticeBaseWorld，因为旁观期间 m_PredictedWorld 已归服务器预测。
 		m_SpectatingBranch = m_PracticeWorldInitialized;
 		GameClient()->m_PredictedDummyId = -1;
@@ -2427,13 +2454,7 @@ bool CFastPractice::OverridePredict()
 		if(pDummyChar)
 			TrackPracticeTileFeedback(DummyClientId, pDummyChar, DummyPosBeforeTick);
 		// 只在分支实际推进时计时。直接对两名参与者执行本地 /r，不经过服务器聊天。
-		const bool BothFrozen = g_Config.m_QmDuoPracticeAutoRescue && pDummyChar &&
-					IsFrozenState(pLocalChar) && IsFrozenState(pDummyChar);
-		if(m_DuoPracticeRescue.Observe(m_PracticeRunTicks, BothFrozen))
-		{
-			RescuePracticeCharacter(LocalClientId, pLocalChar);
-			RescuePracticeCharacter(DummyClientId, pDummyChar);
-		}
+		UpdateDuoPracticeRescue(LocalClientId, pLocalChar, DummyClientId, pDummyChar);
 		// 采样分叉时空里本体与分身的这一 tick（多轨），连同本 tick 的交互事件，
 		// 供 /pg 存成 demo 式可回看的幽灵。Rank 1 幽灵是另一个平行时空，只参与渲染。
 		RecordPracticeFrames(GameClient()->m_PredictedWorld, Tick, LocalClientId, DummyClientId);

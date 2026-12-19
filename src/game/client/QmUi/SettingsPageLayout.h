@@ -353,13 +353,15 @@ inline float ResolveSettingsControlWidth(float AvailableWidth, const SSettingsCo
 	{
 		// 数值框沿用 26%、上限 128 的口径；行内单位统一预留一档计入下限，
 		// 且不随当前行是否带单位变化，同一卡片里混合有无单位的数值行才能共用同一数值列宽。
-		constexpr float UNIT_RESERVE_WIDTH = 34.0f;
-		return std::min(Available, std::clamp(Available * 0.26f, std::min(128.0f, 74.0f + UNIT_RESERVE_WIDTH), 128.0f));
+		const float MinWidth = std::min(ui_token::settings::NUMBER_CONTROL_MAX_WIDTH,
+			ui_token::settings::NUMBER_CONTROL_BASE_WIDTH + ui_token::settings::NUMBER_CONTROL_UNIT_RESERVE_WIDTH);
+		return std::min(Available, std::clamp(Available * ui_token::settings::NUMBER_CONTROL_WIDTH_RATIO,
+						   MinWidth, ui_token::settings::NUMBER_CONTROL_MAX_WIDTH));
 	}
 	if(Role == ESettingsControlWidth::SHORT_CHOICE)
-		return std::min(Available, std::max(160.0f * Scale, MeasuredWidth));
+		return std::min(Available, std::max(ui_token::settings::SHORT_CHOICE_MIN_WIDTH * Scale, MeasuredWidth));
 	if(Role == ESettingsControlWidth::ACTION)
-		return std::min(Available, std::max(72.0f * Scale, MeasuredWidth));
+		return std::min(Available, std::max(ui_token::settings::ACTION_MIN_WIDTH * Scale, MeasuredWidth));
 	return Available;
 }
 

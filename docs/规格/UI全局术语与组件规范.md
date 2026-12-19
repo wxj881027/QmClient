@@ -145,7 +145,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.3 内容度量（content metrics）
 
 - 定义：字号、控件高、标签列宽由视口缩放推导，不由各卡片自算。
-- 唯一实现：`SSettingsContentMetrics` + `CurrentSettingsContentMetrics()`（`src/game/client/QmUi/SettingsPageLayout.h`），派生函数 `ResolveSettingsControlHeight`、`ResolveSettingsControlFontSize`、`ResolveSettingsSmallFontSize`、`ResolveSettingsTextScale`、`ResolveSettingsCardLabelWidth`、`ResolveSettingsControlWidth`、`ResolveSettingsContentMetrics`；行切分用 `SplitSettingsControlRow`；设置卡片文字按钮用 `CMenus::DoSettingsButton_Menu(..., Metrics)`，字号取同一份 `m_BodySize`。
+- 唯一实现：`SSettingsContentMetrics` + `CurrentSettingsContentMetrics()`（`src/game/client/QmUi/SettingsPageLayout.h`），派生函数 `ResolveSettingsControlHeight`、`ResolveSettingsControlFontSize`、`ResolveSettingsSmallFontSize`、`ResolveSettingsTextScale`、`ResolveSettingsCardLabelWidth`、`ResolveSettingsControlWidth`、`ResolveSettingsContentMetrics`；行切分用 `SplitSettingsControlRow`；控件列宽按 `ESettingsControlWidth::{NUMBER, SHORT_CHOICE, ACTION}` 统一由 `ResolveSettingsControlWidth` 给出，数值框列宽取 `ui_token::settings::NUMBER_CONTROL_*`（26% 比例、74 基准 + 34 单位预留、上限 128），短选择与动作下限取 `SHORT_CHOICE_MIN_WIDTH` / `ACTION_MIN_WIDTH`，调用点不再写像素或比例；设置卡片文字按钮用 `CMenus::DoSettingsButton_Menu(..., Metrics)`，字号取同一份 `m_BodySize`。
 - 禁止的反面写法：`TextRender()->TextWidth(12.0f, …)` 里写死字号；用 `Row.h * ms_FontmodHeight` 反推控件字号；设置卡片文字按钮直接调用未指定字号的 `DoButton_Menu`；同一卡片里混用两套 metrics。
 
 ### 2.4 行距档位（row gap tiers）
@@ -611,6 +611,18 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：按钮底色、描边、按压反馈由同一套样式解析，禁用态只衰减不换色。文字按钮需要行内图标时，图标与文字作为一个整体居中（`SButtonTrailingIcon`），不把图标绝对定位叠在按钮右侧。
 - 唯一实现：`ui_widget::ResolveUiButtonStyle` / `ResolveUiSecondaryButtonStyle` / `SUiButtonState` / `BlendUiButtonSurface` / `ResolveUiSurfaceRadius` / `ResolveUiTextButtonRadius`（`src/game/client/QmUi/UiButtonStyle.h`）、`DrawButtonSurface`、`DoButton_Menu`、`DoButton_QmIcon`、`PrimaryButton` / `SecondaryButton` / `SButtonTrailingIcon`；反馈 `ui_token::feedback::*`。
 - 禁止的反面写法：自绘胶囊底 + 手工描边；禁用态换一个灰；按压反馈自己写 alpha 系数；文字按钮自己算图标坐标或让图标与文字分别居中。
+
+### 3.11a 键帽与操作提示（key cap and key hint pill）
+
+- 定义：单个「按哪个键」提示统一为圆角键帽；操作提示条是外层半高胶囊，内部每个按键独立成键帽并附带动作文案，方向键等图标键与字母键共用同一外形。键帽底默认跟随全局控件表面，文字默认跟随配置文字色，描边颜色与物理像素宽度同时受全局边框模式控制。
+- 唯一实现：`ui_widget::DrawKeyCap` / `SKeyCapStyle` / `KeyHintHeight` / `MeasureKeyHintPill` / `DrawKeyHintPill` / `SKeyHintItem`（`src/game/client/QmUi/UiKeyHints.h`）；默认表面走 `ResolveConfiguredControlSurface`，默认文字走 `ResolveConfiguredTextColor`，描边走 `ResolveUiStaticBorder` + `ResolveUiStaticBorderWidth`；特殊面板（聊天补全等）通过 `SKeyCapStyle` 显式关闭配置表面/文字并传入自有颜色。
+- 禁止的反面写法：调用点自绘圆角键帽或把按键名拼进说明文本；键帽写死 `TEXT_PRIMARY` 导致浅色主题白字压白底；传了描边色却不传描边宽度；无描边写 `ColorRGBA()`（应使用 `ui_token::color::COLOR_TRANSPARENT`）。
+
+### 3.11b 主题预设与自定义快照（theme preset and custom snapshot）
+
+- 定义：内置预设用少量语义色与透明度写回现有 `qm_ui_*` / 灵动岛配置，不引入第二套运行时颜色源；下拉始终包含「预设」与「自定义」，手动修改配色后切到自定义，切回预设前把自定义配色序列化到 `qm_ui_theme_custom`，重新选择自定义时校验整份快照后再原子恢复。
+- 唯一实现：`qm_theme_preset::{SQmUiThemePreset, PRESETS, ApplyPreset, MatchesPreset, CaptureCustomFields, ValidateCustomFields, ApplyCustomFields, SaveCustomSnapshot, LoadCustomSnapshot, Selection, SyncSelection, SelectOption}`（`src/game/client/QmUi/UiThemePreset.h`）；字段定义、范围校验、预设应用与匹配共用一张 `SThemeFieldSpec` 字段表，配置项为 `qm_ui_theme_preset` / `qm_ui_theme_custom`（`src/engine/shared/config_variables_qmclient.h`），设置卡片接入 `QmCardCatalogGraphics.cpp`。
+- 禁止的反面写法：在声明、测量、绘制等只读趟调用会修改配置的同步函数（`Selection()` 只查询，`SyncSelection()` 只允许在 `Flow.Input()` 调用）；快照只检查数字格式不检查枚举/透明度范围就逐字段写入；恢复失败时留下半应用配置；把字段清单在保存、恢复、预设、校验里各维护一份。
 
 ### 3.12 列表（List）
 

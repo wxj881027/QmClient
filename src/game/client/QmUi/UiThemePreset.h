@@ -65,63 +65,13 @@ namespace qm_theme_preset
 	inline constexpr int CUSTOM_INDEX = PRESET_COUNT;
 	inline constexpr int OPTION_COUNT = PRESET_COUNT + 1;
 
-	inline unsigned PackConfigColor(const ColorHSLA &Color, const bool WithAlpha)
+	inline constexpr unsigned PackConfigColor(const ColorHSLA &Color, const bool WithAlpha)
 	{
 		// 配置颜色按 HSLA 字节打包；Darkest=0 保持原始明度。
 		return Color.Pack(0.0f, WithAlpha);
 	}
 
-	inline void ApplyPreset(const int Index)
-	{
-		if(Index < 0 || Index >= PRESET_COUNT)
-			return;
-		const SQmUiThemePreset &Preset = PRESETS[Index];
-		g_Config.m_QmUiColor = PackConfigColor(Preset.m_Surface, false);
-		g_Config.m_QmUiOpacity = Preset.m_SurfaceOpacity;
-		g_Config.m_QmUiControlColor = PackConfigColor(Preset.m_Control, false);
-		g_Config.m_QmUiControlOpacity = Preset.m_ControlOpacity;
-		g_Config.m_QmUiLayerColor = PackConfigColor(Preset.m_Layer, false);
-		g_Config.m_QmUiLayerOpacity = Preset.m_LayerOpacity;
-		g_Config.m_QmUiCardColor = PackConfigColor(Preset.m_Card, false);
-		g_Config.m_QmUiCardOpacity = Preset.m_CardOpacity;
-		g_Config.m_QmUiCardBorderColor = PackConfigColor(Preset.m_CardBorder, true);
-		g_Config.m_QmUiAccentColor = PackConfigColor(Preset.m_Accent, false);
-		g_Config.m_QmUiAccentOpacity = Preset.m_AccentOpacity;
-		g_Config.m_QmUiTextColorMode = Preset.m_TextColorMode;
-		g_Config.m_QmUiTextCustomColor = PackConfigColor(Preset.m_TextCustomColor, false);
-		g_Config.m_QmUiIconColor = Preset.m_IconColor;
-		g_Config.m_QmUiIconCustomColorEnabled = 0;
-		g_Config.m_QmHudIslandBgColor = PackConfigColor(Preset.m_HudIslandBackground, false);
-		g_Config.m_QmHudIslandBgOpacity = Preset.m_HudIslandOpacity;
-		g_Config.m_QmHudNotificationsBgColor = PackConfigColor(Preset.m_HudNotificationBackground, true);
-	}
-
-	inline bool MatchesPreset(const int Index)
-	{
-		if(Index < 0 || Index >= PRESET_COUNT)
-			return false;
-		const SQmUiThemePreset &Preset = PRESETS[Index];
-		return g_Config.m_QmUiColor == PackConfigColor(Preset.m_Surface, false) &&
-		       g_Config.m_QmUiOpacity == Preset.m_SurfaceOpacity &&
-		       g_Config.m_QmUiControlColor == PackConfigColor(Preset.m_Control, false) &&
-		       g_Config.m_QmUiControlOpacity == Preset.m_ControlOpacity &&
-		       g_Config.m_QmUiLayerColor == PackConfigColor(Preset.m_Layer, false) &&
-		       g_Config.m_QmUiLayerOpacity == Preset.m_LayerOpacity &&
-		       g_Config.m_QmUiCardColor == PackConfigColor(Preset.m_Card, false) &&
-		       g_Config.m_QmUiCardOpacity == Preset.m_CardOpacity &&
-		       g_Config.m_QmUiCardBorderColor == PackConfigColor(Preset.m_CardBorder, true) &&
-		       g_Config.m_QmUiAccentColor == PackConfigColor(Preset.m_Accent, false) &&
-		       g_Config.m_QmUiAccentOpacity == Preset.m_AccentOpacity &&
-		       g_Config.m_QmUiTextColorMode == Preset.m_TextColorMode &&
-		       (Preset.m_TextColorMode != 3 || g_Config.m_QmUiTextCustomColor == PackConfigColor(Preset.m_TextCustomColor, false)) &&
-		       g_Config.m_QmUiIconColor == Preset.m_IconColor &&
-		       g_Config.m_QmUiIconCustomColorEnabled == 0 &&
-		       g_Config.m_QmHudIslandBgColor == PackConfigColor(Preset.m_HudIslandBackground, false) &&
-		       g_Config.m_QmHudIslandBgOpacity == Preset.m_HudIslandOpacity &&
-		       g_Config.m_QmHudNotificationsBgColor == PackConfigColor(Preset.m_HudNotificationBackground, true);
-	}
-
-	enum class ECustomField
+	enum class ECustomField : int
 	{
 		SURFACE,
 		SURFACE_OPACITY,
@@ -144,51 +94,191 @@ namespace qm_theme_preset
 		HUD_NOTIFICATION_BACKGROUND,
 		NUMBER_OF_FIELDS,
 	};
+	inline constexpr int CUSTOM_FIELD_COUNT = static_cast<int>(ECustomField::NUMBER_OF_FIELDS);
 
-	inline void CaptureCustomFields(unsigned aValues[static_cast<int>(ECustomField::NUMBER_OF_FIELDS)])
+	enum class EPresetFieldRule
 	{
-		aValues[static_cast<int>(ECustomField::SURFACE)] = g_Config.m_QmUiColor;
-		aValues[static_cast<int>(ECustomField::SURFACE_OPACITY)] = (unsigned)g_Config.m_QmUiOpacity;
-		aValues[static_cast<int>(ECustomField::CONTROL)] = g_Config.m_QmUiControlColor;
-		aValues[static_cast<int>(ECustomField::CONTROL_OPACITY)] = (unsigned)g_Config.m_QmUiControlOpacity;
-		aValues[static_cast<int>(ECustomField::LAYER)] = g_Config.m_QmUiLayerColor;
-		aValues[static_cast<int>(ECustomField::LAYER_OPACITY)] = (unsigned)g_Config.m_QmUiLayerOpacity;
-		aValues[static_cast<int>(ECustomField::CARD)] = g_Config.m_QmUiCardColor;
-		aValues[static_cast<int>(ECustomField::CARD_OPACITY)] = (unsigned)g_Config.m_QmUiCardOpacity;
-		aValues[static_cast<int>(ECustomField::CARD_BORDER)] = g_Config.m_QmUiCardBorderColor;
-		aValues[static_cast<int>(ECustomField::ACCENT)] = g_Config.m_QmUiAccentColor;
-		aValues[static_cast<int>(ECustomField::ACCENT_OPACITY)] = (unsigned)g_Config.m_QmUiAccentOpacity;
-		aValues[static_cast<int>(ECustomField::TEXT_MODE)] = (unsigned)g_Config.m_QmUiTextColorMode;
-		aValues[static_cast<int>(ECustomField::TEXT_CUSTOM)] = g_Config.m_QmUiTextCustomColor;
-		aValues[static_cast<int>(ECustomField::ICON_COLOR)] = (unsigned)g_Config.m_QmUiIconColor;
-		aValues[static_cast<int>(ECustomField::ICON_CUSTOM_ENABLED)] = (unsigned)g_Config.m_QmUiIconCustomColorEnabled;
-		aValues[static_cast<int>(ECustomField::ICON_CUSTOM_COLOR)] = g_Config.m_QmUiIconCustomColor;
-		aValues[static_cast<int>(ECustomField::HUD_ISLAND_BACKGROUND)] = g_Config.m_QmHudIslandBgColor;
-		aValues[static_cast<int>(ECustomField::HUD_ISLAND_OPACITY)] = (unsigned)g_Config.m_QmHudIslandBgOpacity;
-		aValues[static_cast<int>(ECustomField::HUD_NOTIFICATION_BACKGROUND)] = g_Config.m_QmHudNotificationsBgColor;
+		// 预设不涉及该字段（快照仍保存 / 恢复，但不参与预设应用与匹配）。
+		NONE,
+		// 预设值与配置逐值相同才算匹配。
+		VALUE,
+		// 只有自定义文字模式才比较 / 应用这个颜色，与既有行为一致。
+		TEXT_CUSTOM,
+	};
+
+	using FConfigFieldGet = unsigned (*)(const CConfig &);
+	using FConfigFieldSet = void (*)(CConfig &, unsigned);
+	using FPresetFieldValue = unsigned (*)(const SQmUiThemePreset &);
+
+	struct SThemeFieldSpec
+	{
+		unsigned m_Min;
+		unsigned m_Max;
+		FConfigFieldGet m_pGet;
+		FConfigFieldSet m_pSet;
+		FPresetFieldValue m_pPresetValue;
+		EPresetFieldRule m_PresetRule;
+	};
+
+	// 单一字段表：快照读写、范围校验、预设应用与匹配都由这里派生，
+	// 新增主题配置字段时只改这一处，避免多份清单漏项。
+	inline constexpr SThemeFieldSpec FIELDS[] = {
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_Surface, false); },
+			EPresetFieldRule::VALUE},
+		{0u, 100u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiOpacity; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiOpacity = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_SurfaceOpacity; },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiControlColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiControlColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_Control, false); },
+			EPresetFieldRule::VALUE},
+		{0u, 100u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiControlOpacity; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiControlOpacity = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_ControlOpacity; },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiLayerColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiLayerColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_Layer, false); },
+			EPresetFieldRule::VALUE},
+		{0u, 100u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiLayerOpacity; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiLayerOpacity = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_LayerOpacity; },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiCardColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiCardColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_Card, false); },
+			EPresetFieldRule::VALUE},
+		{0u, 100u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiCardOpacity; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiCardOpacity = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_CardOpacity; },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiCardBorderColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiCardBorderColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_CardBorder, true); },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiAccentColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiAccentColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_Accent, false); },
+			EPresetFieldRule::VALUE},
+		{0u, 100u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiAccentOpacity; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiAccentOpacity = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_AccentOpacity; },
+			EPresetFieldRule::VALUE},
+		{0u, 3u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiTextColorMode; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiTextColorMode = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_TextColorMode; },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiTextCustomColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiTextCustomColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_TextCustomColor, false); },
+			EPresetFieldRule::TEXT_CUSTOM},
+		{1u, 4u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiIconColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiIconColor = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_IconColor; },
+			EPresetFieldRule::VALUE},
+		{0u, 1u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmUiIconCustomColorEnabled; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiIconCustomColorEnabled = (int)Value; },
+			[](const SQmUiThemePreset &) { return 0u; },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmUiIconCustomColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmUiIconCustomColor = Value; },
+			nullptr,
+			EPresetFieldRule::NONE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmHudIslandBgColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmHudIslandBgColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_HudIslandBackground, false); },
+			EPresetFieldRule::VALUE},
+		{0u, 100u,
+			[](const CConfig &Config) { return (unsigned)Config.m_QmHudIslandBgOpacity; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmHudIslandBgOpacity = (int)Value; },
+			[](const SQmUiThemePreset &Preset) { return (unsigned)Preset.m_HudIslandOpacity; },
+			EPresetFieldRule::VALUE},
+		{0u, 0xFFFFFFFFu,
+			[](const CConfig &Config) { return Config.m_QmHudNotificationsBgColor; },
+			[](CConfig &Config, unsigned Value) { Config.m_QmHudNotificationsBgColor = Value; },
+			[](const SQmUiThemePreset &Preset) { return PackConfigColor(Preset.m_HudNotificationBackground, true); },
+			EPresetFieldRule::VALUE},
+	};
+	static_assert(static_cast<int>(sizeof(FIELDS) / sizeof(FIELDS[0])) == CUSTOM_FIELD_COUNT);
+
+	inline void CaptureCustomFields(unsigned aValues[CUSTOM_FIELD_COUNT])
+	{
+		for(int i = 0; i < CUSTOM_FIELD_COUNT; ++i)
+			aValues[i] = FIELDS[i].m_pGet(g_Config);
 	}
 
-	inline void ApplyCustomFields(const unsigned aValues[static_cast<int>(ECustomField::NUMBER_OF_FIELDS)])
+	inline bool ValidateCustomFields(const unsigned aValues[CUSTOM_FIELD_COUNT])
 	{
-		g_Config.m_QmUiColor = aValues[static_cast<int>(ECustomField::SURFACE)];
-		g_Config.m_QmUiOpacity = (int)aValues[static_cast<int>(ECustomField::SURFACE_OPACITY)];
-		g_Config.m_QmUiControlColor = aValues[static_cast<int>(ECustomField::CONTROL)];
-		g_Config.m_QmUiControlOpacity = (int)aValues[static_cast<int>(ECustomField::CONTROL_OPACITY)];
-		g_Config.m_QmUiLayerColor = aValues[static_cast<int>(ECustomField::LAYER)];
-		g_Config.m_QmUiLayerOpacity = (int)aValues[static_cast<int>(ECustomField::LAYER_OPACITY)];
-		g_Config.m_QmUiCardColor = aValues[static_cast<int>(ECustomField::CARD)];
-		g_Config.m_QmUiCardOpacity = (int)aValues[static_cast<int>(ECustomField::CARD_OPACITY)];
-		g_Config.m_QmUiCardBorderColor = aValues[static_cast<int>(ECustomField::CARD_BORDER)];
-		g_Config.m_QmUiAccentColor = aValues[static_cast<int>(ECustomField::ACCENT)];
-		g_Config.m_QmUiAccentOpacity = (int)aValues[static_cast<int>(ECustomField::ACCENT_OPACITY)];
-		g_Config.m_QmUiTextColorMode = (int)aValues[static_cast<int>(ECustomField::TEXT_MODE)];
-		g_Config.m_QmUiTextCustomColor = aValues[static_cast<int>(ECustomField::TEXT_CUSTOM)];
-		g_Config.m_QmUiIconColor = (int)aValues[static_cast<int>(ECustomField::ICON_COLOR)];
-		g_Config.m_QmUiIconCustomColorEnabled = (int)aValues[static_cast<int>(ECustomField::ICON_CUSTOM_ENABLED)];
-		g_Config.m_QmUiIconCustomColor = aValues[static_cast<int>(ECustomField::ICON_CUSTOM_COLOR)];
-		g_Config.m_QmHudIslandBgColor = aValues[static_cast<int>(ECustomField::HUD_ISLAND_BACKGROUND)];
-		g_Config.m_QmHudIslandBgOpacity = (int)aValues[static_cast<int>(ECustomField::HUD_ISLAND_OPACITY)];
-		g_Config.m_QmHudNotificationsBgColor = aValues[static_cast<int>(ECustomField::HUD_NOTIFICATION_BACKGROUND)];
+		for(int i = 0; i < CUSTOM_FIELD_COUNT; ++i)
+			if(aValues[i] < FIELDS[i].m_Min || aValues[i] > FIELDS[i].m_Max)
+				return false;
+		return true;
+	}
+
+	// 整份快照校验通过才写入配置；失败时保持当前配置原样。
+	inline bool ApplyCustomFields(const unsigned aValues[CUSTOM_FIELD_COUNT])
+	{
+		if(!ValidateCustomFields(aValues))
+			return false;
+		for(int i = 0; i < CUSTOM_FIELD_COUNT; ++i)
+			FIELDS[i].m_pSet(g_Config, aValues[i]);
+		return true;
+	}
+
+	inline void ApplyPreset(const int Index)
+	{
+		if(Index < 0 || Index >= PRESET_COUNT)
+			return;
+		const SQmUiThemePreset &Preset = PRESETS[Index];
+		unsigned aValues[CUSTOM_FIELD_COUNT];
+		CaptureCustomFields(aValues);
+		for(int i = 0; i < CUSTOM_FIELD_COUNT; ++i)
+		{
+			// 预设不涉及的字段（例如自定义图标颜色）保持当前值不动。
+			if(FIELDS[i].m_pPresetValue != nullptr)
+				aValues[i] = FIELDS[i].m_pPresetValue(Preset);
+		}
+		ApplyCustomFields(aValues);
+	}
+
+	inline bool MatchesPreset(const int Index)
+	{
+		if(Index < 0 || Index >= PRESET_COUNT)
+			return false;
+		const SQmUiThemePreset &Preset = PRESETS[Index];
+		unsigned aCurrent[CUSTOM_FIELD_COUNT];
+		CaptureCustomFields(aCurrent);
+		for(int i = 0; i < CUSTOM_FIELD_COUNT; ++i)
+		{
+			const SThemeFieldSpec &Spec = FIELDS[i];
+			if(Spec.m_PresetRule == EPresetFieldRule::NONE || Spec.m_pPresetValue == nullptr)
+				continue;
+			if(Spec.m_PresetRule == EPresetFieldRule::TEXT_CUSTOM && Preset.m_TextColorMode != 3)
+				continue;
+			if(aCurrent[i] != Spec.m_pPresetValue(Preset))
+				return false;
+		}
+		return true;
 	}
 
 	inline void ClearCustomSnapshot()
@@ -198,13 +288,13 @@ namespace qm_theme_preset
 
 	inline void SaveCustomSnapshot()
 	{
-		unsigned aValues[static_cast<int>(ECustomField::NUMBER_OF_FIELDS)];
+		unsigned aValues[CUSTOM_FIELD_COUNT];
 		CaptureCustomFields(aValues);
 		char *pDst = g_Config.m_QmUiThemeCustom;
 		const int Size = (int)sizeof(g_Config.m_QmUiThemeCustom);
 		int Pos = 0;
 		bool Ok = true;
-		for(int i = 0; i < (int)ECustomField::NUMBER_OF_FIELDS && Ok; ++i)
+		for(int i = 0; i < CUSTOM_FIELD_COUNT && Ok; ++i)
 		{
 			if(i > 0)
 			{
@@ -266,30 +356,34 @@ namespace qm_theme_preset
 	{
 		if(g_Config.m_QmUiThemeCustom[0] == '\0')
 			return false;
-		unsigned aValues[static_cast<int>(ECustomField::NUMBER_OF_FIELDS)];
+		unsigned aValues[CUSTOM_FIELD_COUNT];
 		const char *pCursor = g_Config.m_QmUiThemeCustom;
-		for(int i = 0; i < (int)ECustomField::NUMBER_OF_FIELDS; ++i)
+		for(int i = 0; i < CUSTOM_FIELD_COUNT; ++i)
 		{
-			if(!ParseUnsignedToken(&pCursor, i + 1 < (int)ECustomField::NUMBER_OF_FIELDS, &aValues[i]))
+			if(!ParseUnsignedToken(&pCursor, i + 1 < CUSTOM_FIELD_COUNT, &aValues[i]))
 				return false;
 		}
-		ApplyCustomFields(aValues);
-		return true;
+		return ApplyCustomFields(aValues);
 	}
 
-	// 下拉当前选中项：值被手动改过（或旧配置带自定义配色）时自动切到自定义。
+	// 纯查询：只返回下拉当前应显示的选项，不推进任何持久配置。
 	inline int Selection()
 	{
 		if(g_Config.m_QmUiThemePreset == CUSTOM_INDEX)
 			return CUSTOM_INDEX;
-		if(!MatchesPreset(0))
+		return MatchesPreset(0) ? 0 : CUSTOM_INDEX;
+	}
+
+	// 显式同步：仅在交互趟调用。配色被手动改过（或旧配置带自定义配色）时
+	// 切到自定义并丢弃更早的备份。
+	inline int SyncSelection()
+	{
+		if(g_Config.m_QmUiThemePreset != CUSTOM_INDEX && !MatchesPreset(0))
 		{
 			g_Config.m_QmUiThemePreset = CUSTOM_INDEX;
-			// 当前值已经成为新的自定义配色，不再保留更早的备份。
 			ClearCustomSnapshot();
-			return CUSTOM_INDEX;
 		}
-		return 0;
+		return Selection();
 	}
 
 	// 用户从下拉选择预设或自定义。
@@ -300,7 +394,7 @@ namespace qm_theme_preset
 			if(g_Config.m_QmUiThemePreset != CUSTOM_INDEX)
 			{
 				g_Config.m_QmUiThemePreset = CUSTOM_INDEX;
-				// 从预设切回自定义时恢复上次保存的自定义配色；没有备份则保留当前值。
+				// 从预设切回自定义时恢复上次保存的自定义配色；没有备份或备份非法则保留当前值。
 				LoadCustomSnapshot();
 			}
 			return;

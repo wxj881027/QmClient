@@ -376,10 +376,13 @@ TEST(QmUiTokensThemePreset, EditingThemeSwitchesToCustomAndDefaultBackupRestores
 	g_Config.m_QmUiThemePreset = 0;
 	g_Config.m_QmUiThemeCustom[0] = '\0';
 	qm_theme_preset::ApplyPreset(0);
-	// 手动修改任意主题配色后自动切到自定义。
+	// 手动修改任意主题配色后，纯查询只返回应显示的选项，不推进持久配置。
 	g_Config.m_QmUiAccentColor = 0x123456u;
 	g_Config.m_QmUiOpacity = 55;
 	EXPECT_EQ(qm_theme_preset::Selection(), qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiThemePreset, 0);
+	// 交互趟显式同步后才真正切到自定义。
+	EXPECT_EQ(qm_theme_preset::SyncSelection(), qm_theme_preset::CUSTOM_INDEX);
 	EXPECT_EQ(g_Config.m_QmUiThemePreset, qm_theme_preset::CUSTOM_INDEX);
 	// 选择默认：写入默认值并保存自定义快照。
 	qm_theme_preset::SelectOption(0);
@@ -415,6 +418,67 @@ TEST(QmUiTokensThemePreset, LegacyCustomConfigDetectedWithoutSnapshot)
 	qm_theme_preset::ApplyPreset(0);
 	g_Config.m_QmUiLayerOpacity = 80;
 	EXPECT_EQ(qm_theme_preset::Selection(), qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiThemePreset, 0);
+	EXPECT_EQ(qm_theme_preset::SyncSelection(), qm_theme_preset::CUSTOM_INDEX);
 	EXPECT_EQ(g_Config.m_QmUiThemePreset, qm_theme_preset::CUSTOM_INDEX);
 	EXPECT_EQ(g_Config.m_QmUiLayerOpacity, 80);
+}
+
+TEST(QmUiTokensThemePreset, InvalidSnapshotIsRejectedWithoutChangingConfig)
+{
+	CScopedUiThemeConfig ScopedConfig;
+	const auto ExpectRejected = [&](auto &&SetInvalid) {
+		qm_theme_preset::ApplyPreset(0);
+		g_Config.m_QmUiThemePreset = 0;
+		g_Config.m_QmUiThemeCustom[0] = '\0';
+		SetInvalid();
+		qm_theme_preset::SaveCustomSnapshot();
+		qm_theme_preset::ApplyPreset(0);
+		g_Config.m_QmUiAccentColor = 0x123456u;
+		g_Config.m_QmUiOpacity = 55;
+		EXPECT_FALSE(qm_theme_preset::LoadCustomSnapshot());
+		EXPECT_EQ(g_Config.m_QmUiAccentColor, 0x123456u);
+		EXPECT_EQ(g_Config.m_QmUiOpacity, 55);
+		EXPECT_EQ(g_Config.m_QmUiIconColor, 1);
+		EXPECT_EQ(g_Config.m_QmUiTextColorMode, 0);
+	};
+	// 图标颜色枚举越界（合法范围 1..4）。
+	ExpectRejected([] { g_Config.m_QmUiIconColor = 0; });
+	// 透明度越界（合法范围 0..100）。
+	ExpectRejected([] { g_Config.m_QmUiControlOpacity = 101; });
+	// 文字颜色模式越界（合法范围 0..3）。
+	ExpectRejected([] { g_Config.m_QmUiTextColorMode = 4; });
+	// 自定义图标开关越界（合法范围 0..1）。
+	ExpectRejected([] { g_Config.m_QmUiIconCustomColorEnabled = 2; });
+	// 数值溢出 uint32_t。
+	qm_theme_preset::ApplyPreset(0);
+	g_Config.m_QmUiAccentColor = 0x123456u;
+	str_copy(g_Config.m_QmUiThemeCustom, "4294967296", sizeof(g_Config.m_QmUiThemeCustom));
+	EXPECT_FALSE(qm_theme_preset::LoadCustomSnapshot());
+	EXPECT_EQ(g_Config.m_QmUiAccentColor, 0x123456u);
+}
+
+TEST(QmUiTokensThemePreset, ValidSnapshotRestoresAllFieldsAtomically)
+{
+	CScopedUiThemeConfig ScopedConfig;
+	qm_theme_preset::ApplyPreset(0);
+	g_Config.m_QmUiThemePreset = qm_theme_preset::CUSTOM_INDEX;
+	g_Config.m_QmUiAccentColor = 0x123456u;
+	g_Config.m_QmUiOpacity = 55;
+	g_Config.m_QmUiTextColorMode = 3;
+	g_Config.m_QmUiTextCustomColor = 0xABCDEFu;
+	g_Config.m_QmUiIconColor = 4;
+	g_Config.m_QmUiIconCustomColorEnabled = 1;
+	g_Config.m_QmUiIconCustomColor = 0x010203u;
+	qm_theme_preset::SaveCustomSnapshot();
+	qm_theme_preset::ApplyPreset(0);
+	EXPECT_NE(g_Config.m_QmUiAccentColor, 0x123456u);
+	ASSERT_TRUE(qm_theme_preset::LoadCustomSnapshot());
+	EXPECT_EQ(g_Config.m_QmUiAccentColor, 0x123456u);
+	EXPECT_EQ(g_Config.m_QmUiOpacity, 55);
+	EXPECT_EQ(g_Config.m_QmUiTextColorMode, 3);
+	EXPECT_EQ(g_Config.m_QmUiTextCustomColor, 0xABCDEFu);
+	EXPECT_EQ(g_Config.m_QmUiIconColor, 4);
+	EXPECT_EQ(g_Config.m_QmUiIconCustomColorEnabled, 1);
+	EXPECT_EQ(g_Config.m_QmUiIconCustomColor, 0x010203u);
 }

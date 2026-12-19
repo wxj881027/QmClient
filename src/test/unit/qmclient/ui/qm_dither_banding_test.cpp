@@ -150,3 +150,45 @@ TEST(QmDitherBanding, BlurCompositeDitherSkipsNoiseMode)
 	EXPECT_FALSE(qm_dither::BlurCompositeDitherEnabled(false, static_cast<int>(IGraphics::EBlurMode::DUAL)));
 	EXPECT_FALSE(qm_dither::BlurCompositeDitherEnabled(true, static_cast<int>(IGraphics::EBlurMode::NOISE)));
 }
+
+TEST(QmDitherBanding, QuadDitherChangesOutputOnlyForUntexturedQuads)
+{
+	const ColorRGBA Base{0.5f, 0.5f, 0.5f, 0.8f};
+	float PixelX = 0.5f;
+	float PixelY = 0.5f;
+	for(; PixelX < 64.0f && qm_dither::Offset(PixelX, PixelY, true) == 0.0f; PixelX += 1.0f)
+	{
+	}
+	ASSERT_NE(qm_dither::Offset(PixelX, PixelY, true), 0.0f);
+
+	EXPECT_EQ(qm_dither::QuadDitherBand(true, false), 1.0f);
+	EXPECT_EQ(qm_dither::QuadDitherBand(true, true), 0.0f);
+	EXPECT_EQ(qm_dither::QuadDitherBand(false, false), 0.0f);
+
+	const ColorRGBA Off = qm_dither::ApplyQuadDither(Base, PixelX, PixelY, false, false);
+	EXPECT_FLOAT_EQ(Off.r, Base.r);
+	EXPECT_FLOAT_EQ(Off.a, Base.a);
+	const ColorRGBA On = qm_dither::ApplyQuadDither(Base, PixelX, PixelY, true, false);
+	EXPECT_NE(On.r, Base.r);
+	EXPECT_FLOAT_EQ(On.a, Base.a);
+	// 带贴图 Quad 的输出与关闭抖动时完全一致。
+	const ColorRGBA Textured = qm_dither::ApplyQuadDither(Base, PixelX, PixelY, true, true);
+	EXPECT_FLOAT_EQ(Textured.r, Base.r);
+	EXPECT_FLOAT_EQ(Textured.g, Base.g);
+	EXPECT_FLOAT_EQ(Textured.b, Base.b);
+	EXPECT_FLOAT_EQ(Textured.a, Base.a);
+}
+
+TEST(QmDitherBanding, BlurDitherOnlyAppliesToFinalCompositePass)
+{
+	const int Dual = static_cast<int>(IGraphics::EBlurMode::DUAL);
+	const int Gaussian = static_cast<int>(IGraphics::EBlurMode::GAUSSIAN);
+	const int Noise = static_cast<int>(IGraphics::EBlurMode::NOISE);
+	EXPECT_FALSE(qm_dither::BlurPassDitherEnabled(false, true, Dual));
+	EXPECT_FALSE(qm_dither::BlurPassDitherEnabled(false, true, Gaussian));
+	EXPECT_FALSE(qm_dither::BlurPassDitherEnabled(false, true, Noise));
+	EXPECT_TRUE(qm_dither::BlurPassDitherEnabled(true, true, Dual));
+	EXPECT_TRUE(qm_dither::BlurPassDitherEnabled(true, true, Gaussian));
+	EXPECT_FALSE(qm_dither::BlurPassDitherEnabled(true, true, Noise));
+	EXPECT_FALSE(qm_dither::BlurPassDitherEnabled(true, false, Dual));
+}

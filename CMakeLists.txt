@@ -6269,6 +6269,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_media_island_layout_test.cpp
     src/test/integration/qmclient/client/qm_media_island_editor_placement_test.cpp
     src/test/unit/qmclient/client/qm_legacy_media_hud_test.cpp
+    src/test/unit/qmclient/client/qm_hud_media_island_visibility_test.cpp
     src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp
     src/test/unit/qmclient/client/qm_hud_frozen_tee_state_test.cpp
     src/test/unit/qmclient/client/qm_hud_recording_presentation_test.cpp

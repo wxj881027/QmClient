@@ -733,6 +733,8 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				for(int i = 0; i < qm_theme_preset::PRESET_COUNT; ++i)
 					apThemeLabels[i] = Localize(qm_theme_preset::PRESETS[i].m_pLabel);
 				apThemeLabels[qm_theme_preset::CUSTOM_INDEX] = Localize("Custom");
+				if(Flow.Input())
+					qm_theme_preset::SyncSelection();
 				const int Selected = qm_theme_preset::Selection();
 				CUi::SDropDownProperties Props;
 				Props.m_FontSize = BodySize;

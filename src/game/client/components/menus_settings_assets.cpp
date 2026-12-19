@@ -609,7 +609,7 @@ namespace
 	// 状态徽章已统一走 ui_tag（固定内边距 6、固定高 16），这两个常量只当宽度下限用。
 	constexpr ColorRGBA AssetsCardStatusReadyColor = ColorRGBA(0.18f, 0.62f, 0.32f, 0.88f);
 	constexpr ColorRGBA AssetsCardStatusNetworkColor = ColorRGBA(0.35f, 0.45f, 0.56f, 0.86f);
-	constexpr ColorRGBA AssetsPreviewBackdropColor = ColorRGBA(0.0f, 0.0f, 0.0f, ui_token::assets_card::PREVIEW_BACKDROP_ALPHA);
+	constexpr ColorRGBA AssetsPreviewBackdropColor = ui_token::assets_card::PREVIEW_BACKDROP;
 
 	// 资源贴图大图预览：整屏透明弹层只负责阻断底层输入/滚动与绘制，
 	// 图像与遮罩、底部信息条全部在此回调内按同一进度自绘。
@@ -749,7 +749,7 @@ namespace
 		if(CurrentRect.w > 0.5f && CurrentRect.h > 0.5f)
 		{
 			const float ImageAlpha = std::clamp(Progress * 3.0f, 0.0f, 1.0f);
-			const ColorRGBA Border = ColorRGBA(1.0f, 1.0f, 1.0f, ui_token::assets_card::PREVIEW_BORDER_ALPHA * Progress);
+			const ColorRGBA Border = ui_token::assets_card::PREVIEW_BORDER.WithAlpha(ui_token::assets_card::PREVIEW_BORDER_ALPHA * Progress);
 			if(pState->m_DrawEntityTileArtifact)
 			{
 				// 实体层材质预览的是瓦片拼出的游戏场景，不是原始图集：
