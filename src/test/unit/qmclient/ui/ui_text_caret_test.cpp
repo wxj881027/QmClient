@@ -55,6 +55,30 @@ TEST(QmTextCaret, BarStyleIsThinVerticalLineAtInsertionPoint)
 	EXPECT_FLOAT_EQ(Shape.m_OutlineRadius, Shape.m_Radius + ui_token::text_caret::OUTLINE_PX * PIXEL);
 }
 
+TEST(QmTextCaret, EditorBarKeepsItsOutlineInsideTheHighlightedRow)
+{
+	for(float PixelSize : {0.5f, 1.0f, 1.5f})
+	{
+		SCOPED_TRACE(PixelSize);
+		constexpr float RowHeight = 20.0f;
+		for(float TextInset : {0.0f, RowHeight - CELL_H})
+		{
+			SCOPED_TRACE(TextInset);
+			auto Params = MakeParams(qm_text_caret::EStyle::BAR);
+			Params.m_WorldPerPixel = PixelSize;
+			Params.m_Cell.m_Y = CELL_Y + TextInset;
+			Params.m_BarCenterY = CELL_Y + RowHeight * 0.5f;
+			const auto Shape = qm_text_caret::ResolveShape(Params);
+			ASSERT_TRUE(Shape.m_Visible);
+			EXPECT_GT(Shape.m_Rect.h, 0.0f);
+			EXPECT_FLOAT_EQ(Shape.m_Rect.y + Shape.m_Rect.h * 0.5f, *Params.m_BarCenterY);
+			EXPECT_FLOAT_EQ(Shape.m_OutlineRect.h, CELL_H);
+			EXPECT_GE(Shape.m_OutlineRect.y, CELL_Y);
+			EXPECT_LE(Shape.m_OutlineRect.y + Shape.m_OutlineRect.h, CELL_Y + RowHeight);
+		}
+	}
+}
+
 TEST(QmTextCaret, UnderscoreStyleSitsOnTheBaselineAndSpansTheCharacterCell)
 {
 	const qm_text_caret::SCaretShape Shape = qm_text_caret::ResolveShape(MakeParams(qm_text_caret::EStyle::UNDERSCORE));

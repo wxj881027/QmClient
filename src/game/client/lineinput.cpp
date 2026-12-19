@@ -950,6 +950,8 @@ void CLineInput::RenderCaret(const CTextCursor &Cursor, bool ForceVisible, Color
 	qm_text_caret::SCaretParams Params;
 	Params.m_Style = qm_text_caret::StyleFromConfig(g_Config.m_QmTextCaretStyle);
 	Params.m_Cell = {DrawPosition.x, DrawPosition.y, 0.0f, CaretHeight};
+	if(m_CaretBarCenterOffsetY > 0.0f)
+		Params.m_BarCenterY = Cursor.m_CursorRenderedPosition.y + m_CaretBarCenterOffsetY;
 	Params.m_WorldPerPixel = WorldPerPixel;
 	// 相位只由绝对时间推导：所有输入框同相位，组件本身不保存跨帧状态。
 	Params.m_TimeSec = std::chrono::duration<double>(time_get_nanoseconds()).count();

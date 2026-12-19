@@ -9,6 +9,8 @@
 #include <test/support/qm_real_ui_fixture.h>
 #include <test/support/qm_ui_test_input.h>
 
+#include <string>
+
 namespace
 {
 	class CInputFieldGraphics : public qm_ui_test::CRealUiTestGraphics
@@ -196,6 +198,48 @@ namespace
 			Text("筛选");
 			Draw(m_Search);
 			EXPECT_STREQ(m_Search.GetString(), "中文筛选");
+		}
+	}
+
+	TEST_F(QmImeMenuInput, LeftArrowPlacesCaretBetweenFullwidthParentheses)
+	{
+		m_Rect.h = 64.0f;
+		constexpr float FontSize = 40.0f;
+		for(const float LineWidth : {-1.0f, m_Rect.w})
+		{
+			SCOPED_TRACE(LineWidth);
+			m_Ui.MapScreen();
+			const auto Measure = [&](const char *pText) {
+				auto Cursor = ReferenceCursor(LineWidth, 0.0f);
+				Cursor.m_Flags = 0;
+				Cursor.m_FontSize = FontSize;
+				Cursor.m_CalculateVisualBoundingBox = true;
+				m_Ui.TextRender()->TextEx(&Cursor, pText);
+				return Cursor;
+			};
+			const auto Closing = Measure("）");
+			ASSERT_TRUE(Closing.m_HasVisualBoundingBox);
+			const float ClosingWidth = Closing.m_VisualRight - Closing.m_VisualLeft;
+			for(const char *pText : {"（）", "中（）"})
+			{
+				SCOPED_TRACE(pText);
+				BeginFrame();
+				Focus(m_Search);
+				m_Search.Set(pText);
+				Key(KEY_LEFT);
+				ASSERT_EQ(m_Search.GetCursorOffset(), m_Search.GetLength() - str_length("）"));
+				m_Search.Render(&m_Rect, FontSize, TEXTALIGN_TL, true, LineWidth, 0.0f);
+
+				// 用左右括号实际可见的边缘夹住插入点，不把全角留白算成笔画。
+				const std::string Prefix(pText, m_Search.GetCursorOffset());
+				const auto Left = Measure(Prefix.c_str());
+				const auto Pair = Measure(pText);
+				ASSERT_TRUE(Left.m_HasVisualBoundingBox && Pair.m_HasVisualBoundingBox);
+				const float ClosingLeft = Pair.m_VisualRight - ClosingWidth;
+				ASSERT_LT(Left.m_VisualRight, ClosingLeft);
+				EXPECT_GE(m_Search.GetCaretPosition().x, Left.m_VisualRight - 0.001f);
+				EXPECT_LE(m_Search.GetCaretPosition().x, ClosingLeft + 0.001f);
+			}
 		}
 	}
 
