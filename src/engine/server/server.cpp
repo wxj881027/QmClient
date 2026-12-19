@@ -2071,8 +2071,8 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 			// 官方 7131ad28b：重连中的连接需要 ReadyToEnter 才能回到游戏
 			if(m_aClients[ClientId].m_IngameBeforeRejoin)
 			{
-				CNetMsg_Sv_ReadyToEnter Msg;
-				SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH, ClientId);
+				CNetMsg_Sv_ReadyToEnter ReadyToEnterMsg;
+				SendPackMsg(&ReadyToEnterMsg, MSGFLAG_VITAL | MSGFLAG_FLUSH, ClientId);
 			}
 			else
 			{
