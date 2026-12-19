@@ -70,26 +70,45 @@ TEST_F(QmVisualHoverVisibility, SurfaceHoverFollowsRenderPassDepth)
 	EXPECT_FALSE(m_Ui.VisualSurfaceHovered(&Row));
 }
 
-TEST_F(QmVisualHoverVisibility, BlockingPopupKeepsSurfaceHoverButBlocksInputHover)
+TEST_F(QmVisualHoverVisibility, BlockingPopupSuppressesUnderlyingSurfaceHover)
 {
 	const CUIRect Row{40, 40, 240, 24};
 	Frame({80, 50});
 
+	struct SProbe
+	{
+		CUi *m_pUi = nullptr;
+		bool m_ContentHovered = false;
+	};
+	SProbe Probe{&m_Ui};
 	SPopupMenuId PopupId;
 	SPopupMenuProperties Props;
 	Props.m_BlockUnderlyingPointerInput = true;
-	const auto KeepOpen = [](void *, CUIRect, bool) { return CUi::POPUP_KEEP_OPEN; };
-	m_Ui.DoPopupMenu(&PopupId, 320, 320, 200, 100, nullptr, KeepOpen, Props);
+	Props.m_Animate = false;
+	Props.m_AutoReposition = false;
+	const auto KeepOpen = [](void *pContext, CUIRect View, bool) {
+		auto &Probe = *static_cast<SProbe *>(pContext);
+		Probe.m_ContentHovered = Probe.m_pUi->VisualSurfaceHovered(&View);
+		return CUi::POPUP_KEEP_OPEN;
+	};
+	m_Ui.DoPopupMenu(&PopupId, 320, 320, 200, 100, &Probe, KeepOpen, Props);
 	ASSERT_TRUE(m_Ui.IsPopupOpen(&PopupId));
 	ASSERT_TRUE(m_Ui.PointerInputBlocked());
 
-	// 遮挡只影响输入与严格档外观：控件外观仍按渲染层判断，
-	// 否则被弹层遮挡的回放趟会整片失去高亮，前景与背板对不上。
-	EXPECT_TRUE(m_Ui.VisualSurfaceHovered(&Row));
+	// 下拉框等阻断弹层打开时，底层控件不显示悬浮外观（含回放趟）；
+	// 与输入判定保持同一份遮挡语义。
+	EXPECT_FALSE(m_Ui.VisualSurfaceHovered(&Row));
 	EXPECT_FALSE(m_Ui.VisualMouseHovered(&Row));
 	EXPECT_FALSE(m_Ui.MouseHovered(&Row));
 
+	// 弹层自身内容在 CQmPopupInputScope 内绘制，仍保留悬浮反馈。
+	Frame({400, 360});
+	m_Ui.RenderPopupMenus();
+	EXPECT_TRUE(Probe.m_ContentHovered);
+
 	m_Ui.ClosePopupMenus();
+	Frame({80, 50});
+	EXPECT_TRUE(m_Ui.VisualSurfaceHovered(&Row));
 }
 
 TEST_F(QmVisualHoverVisibility, CenteredModalPanelSuppressesUnderlyingSurfaceHover)
@@ -143,11 +162,16 @@ TEST_F(QmVisualHoverVisibility, SplitActionButtonFrameAgreesWithItsHalvesInBackg
 		return Graphics.m_vRoundedSubmissions.back();
 	};
 
+	// 正常出图趟、指针离开控件：静息描边基准。
+	Frame({320, 320});
+	const auto IdleFrame = DrawGroup();
+
 	// 正常出图趟、指针落在左半：外框是最后提交的一圈描边（填充为空）。
 	Frame({60, 52});
 	const auto ActiveFrame = DrawGroup();
 	EXPECT_FLOAT_EQ(ActiveFrame.m_FillColor.w, 0.0f);
 	ASSERT_GT(ActiveFrame.m_BorderColor.a, 0.0f);
+	ASSERT_NE(IdleFrame.m_BorderColor.a, ActiveFrame.m_BorderColor.a);
 
 	// 纯背景趟：两半不再画悬浮底色，外框也必须一起退回静息描边，
 	// 否则会出现「半边不亮、外框单独发亮」的割裂。
@@ -157,8 +181,7 @@ TEST_F(QmVisualHoverVisibility, SplitActionButtonFrameAgreesWithItsHalvesInBackg
 		EXPECT_LT(BackgroundFrame.m_BorderColor.a, ActiveFrame.m_BorderColor.a);
 	}
 
-	// 被上层弹层遮挡：输入门关闭但外观门放行，两半仍画悬浮底色，
-	// 外框必须保持同一档描边——这是内外层判定分叉时最容易裂开的一处。
+	// 被上层阻断弹层遮挡：外观与输入一起退回静息档，两半与外框保持同一档描边。
 	SPopupMenuId PopupId;
 	SPopupMenuProperties Props;
 	Props.m_BlockUnderlyingPointerInput = true;
@@ -166,7 +189,7 @@ TEST_F(QmVisualHoverVisibility, SplitActionButtonFrameAgreesWithItsHalvesInBackg
 	m_Ui.DoPopupMenu(&PopupId, 320, 320, 200, 100, nullptr, KeepOpen, Props);
 	ASSERT_TRUE(m_Ui.IsPopupOpen(&PopupId));
 	const auto BlockedFrame = DrawGroup();
-	EXPECT_FLOAT_EQ(BlockedFrame.m_BorderColor.a, ActiveFrame.m_BorderColor.a);
+	EXPECT_FLOAT_EQ(BlockedFrame.m_BorderColor.a, IdleFrame.m_BorderColor.a);
 	m_Ui.ClosePopupMenus();
 }
 

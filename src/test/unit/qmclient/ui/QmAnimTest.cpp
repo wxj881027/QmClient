@@ -1535,3 +1535,25 @@ TEST(UiTheme, SelectionFollowsAccentAndControlHighlightsStayWhite)
 	g_Config.m_QmUiTextColorMode = 1;
 	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::TEXT_FORCED_DARK);
 }
+
+TEST(UiTheme, CapsuleTabBarTrackFollowsConfiguredControlSurface)
+{
+	struct SControlGuard
+	{
+		unsigned m_Color = g_Config.m_QmUiControlColor;
+		int m_Opacity = g_Config.m_QmUiControlOpacity;
+		~SControlGuard()
+		{
+			g_Config.m_QmUiControlColor = m_Color;
+			g_Config.m_QmUiControlOpacity = m_Opacity;
+		}
+	} Guard;
+	const ColorRGBA Surface(0.08f, 0.09f, 0.12f, 0.70f);
+	g_Config.m_QmUiControlColor = ColorHSLA(0.30f, 0.70f, 0.35f).Pack(false);
+	g_Config.m_QmUiControlOpacity = 58;
+	const auto Style = ui_widget::CapsuleTabBarStyleForSurface(Surface);
+	EXPECT_EQ(Style.m_CapsuleColor, ResolveConfiguredControlSurface());
+	// 玩家修改控件背景色后轨道同步跟随，不再固定为暗色叠层。
+	g_Config.m_QmUiControlColor = ColorHSLA(0.60f, 0.45f, 0.50f).Pack(false);
+	EXPECT_EQ(ui_widget::CapsuleTabBarStyleForSurface(Surface).m_CapsuleColor, ResolveConfiguredControlSurface());
+}

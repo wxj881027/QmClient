@@ -556,14 +556,7 @@ ui_widget::SCapsuleTabBarStyle CMenus::SettingsCapsuleTabBarStyle() const
 
 ui_widget::SCapsuleTabBarStyle CMenus::CapsuleTabBarStyleFor(const ColorRGBA &SurfaceColor) const
 {
-	ui_widget::SCapsuleTabBarStyle Style;
-	// 胶囊只当滑块轨道：在容器表面上再压一层暗色，深浅主题下都比容器深一档。
-	// 浅色主题叠 16% 黑会变成显眼的灰块，收成与 hover 同档的轻量暗色。
-	Style.m_CapsuleColor = ui_widget::CapsuleTabBarSurfaceIsLight(SurfaceColor) ? ui_token::color::SURFACE_HIGHLIGHT_DARK : ui_token::tabbar::CAPSULE_DARK;
-	Style.m_IndicatorColor = ui_widget::CapsuleTabBarIndicatorColor(SurfaceColor);
-	Style.m_ActiveLabelColor = ui_widget::CapsuleTabBarActiveLabelColor(SurfaceColor);
-	Style.m_InactiveLabelColor = ui_widget::CapsuleTabBarInactiveLabelColor(SurfaceColor);
-	return Style;
+	return ui_widget::CapsuleTabBarStyleForSurface(SurfaceColor);
 }
 
 ui_widget::SCapsuleTabBarStyle CMenus::MenuCapsuleTabBarStyle() const

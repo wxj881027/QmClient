@@ -747,7 +747,6 @@ namespace ui_token::radius
 // 固定设计含义放在组件命名空间，绘制代码不再写裸黑色字面量。
 namespace ui_token::tabbar
 {
-	inline constexpr ColorRGBA CAPSULE_DARK{0.0f, 0.0f, 0.0f, 0.16f};
 	inline constexpr ColorRGBA INACTIVE_DARK{0.0f, 0.0f, 0.0f, 0.07f};
 	inline constexpr ColorRGBA HOVER_DARK{0.0f, 0.0f, 0.0f, 0.12f};
 } // namespace ui_token::tabbar

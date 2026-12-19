@@ -1075,10 +1075,12 @@ private:
 	std::shared_ptr<FPopupMenuClosedCallback> m_pPopupMenuClosedCallback;
 	int m_PopupInputDepth = 0;
 	bool UnderlyingPointerInputBlocked() const;
-	bool CenteredModalPopupOpen() const
+	// 阻断弹层打开期间，底层控件不显示悬浮外观、也不能保留热项反馈。
+	// 下拉框、取色器、二级面板与居中模态都走 m_BlockUnderlyingPointerInput。
+	bool BlockingPopupOpen() const
 	{
 		return std::any_of(m_vPopupMenus.begin(), m_vPopupMenus.end(), [](const SPopupMenu &Popup) {
-			return !Popup.m_Closing && Popup.m_Props.m_CenterInViewport && Popup.m_Props.m_BlockUnderlyingPointerInput;
+			return !Popup.m_Closing && Popup.m_Props.m_BlockUnderlyingPointerInput;
 		});
 	}
 	bool WheelInputBlocked(const void *pOwnerId) const;
@@ -1285,14 +1287,13 @@ public:
 	bool AnimationsBlocked() const { return m_RenderOnlyDepth > 0 || m_ContentDrawDepth != m_BackgroundRenderDepth; }
 	// 控件外观的悬浮判定：这是「这个控件现在看起来该不该亮」的唯一入口。
 	// 只按渲染层判断——内容 DRAW 回放与最终出图趟有效，测量趟与纯背景趟无效；
-	// 不看指针输入是否被上层弹层遮挡，否则同一控件在回放趟与前景趟会给出两种外观。
+	// 阻断弹层打开时底层页面（m_PopupInputDepth 为 0）一律不亮，弹层内容在
+	// CQmPopupInputScope 内绘制（深度 > 0），照常保留自身悬浮反馈。
 	bool VisualSurfaceHovered(const CUIRect *pRect) const
 	{
 		if(m_RenderOnlyDepth != 0 || m_ContentDrawDepth != m_BackgroundRenderDepth)
 			return false;
-		// 居中模态二级面板覆盖整个视口：页面内容先于弹层绘制，
-		// 此时还没有 m_pRenderingPopupId，必须在这里熄灭底层外观悬浮。
-		if(m_pRenderingPopupId == nullptr && CenteredModalPopupOpen())
+		if(m_PopupInputDepth == 0 && BlockingPopupOpen())
 			return false;
 		return MouseInside(pRect) && MouseInsideClip();
 	}
@@ -1308,7 +1309,7 @@ public:
 	{
 		if(m_RenderOnlyDepth != 0 || m_ContentDrawDepth != m_BackgroundRenderDepth)
 			return false;
-		if(m_pRenderingPopupId == nullptr && CenteredModalPopupOpen())
+		if(m_PopupInputDepth == 0 && BlockingPopupOpen())
 			return false;
 		return HotItem() == pId;
 	}
