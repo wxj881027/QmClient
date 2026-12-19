@@ -1586,23 +1586,14 @@ static bool IsSafeEntityBgLocalAssetName(const char *pAssetName)
 	return true;
 }
 
-static bool FindEntityBgLocalAssetFile(IStorage *pStorage, const char *pAssetName, int *pOutStorageType, char *pOutPath, int OutSize)
+// 删除与删除按钮只认用户存档根；安装目录中的内建地图/资源不能被删除。
+static bool FindEntityBgLocalAssetFile(IStorage *pStorage, const char *pAssetName, char *pOutPath, int OutSize)
 {
-	if(pStorage == nullptr || !IsSafeEntityBgLocalAssetName(pAssetName))
+	if(pStorage == nullptr || pOutPath == nullptr || OutSize <= 0 || !IsSafeEntityBgLocalAssetName(pAssetName))
 		return false;
-	for(int Type = IStorage::TYPE_SAVE; Type < pStorage->NumPaths(); ++Type)
-	{
-		ResolveEntityBgLocalMapPath(pStorage, pAssetName, Type, pOutPath, OutSize);
-		if(pOutPath[0] != '\0' && pStorage->FileExists(pOutPath, Type))
-		{
-			if(pOutStorageType != nullptr)
-				*pOutStorageType = Type;
-			return true;
-		}
-	}
-	if(pOutPath != nullptr && OutSize > 0)
-		pOutPath[0] = '\0';
-	return false;
+	pOutPath[0] = '\0';
+	ResolveEntityBgLocalMapPath(pStorage, pAssetName, IStorage::TYPE_SAVE, pOutPath, OutSize);
+	return pOutPath[0] != '\0' && pStorage->FileExists(pOutPath, IStorage::TYPE_SAVE);
 }
 
 static void ResolveEntityBgLocalMapPath(IStorage *pStorage, const char *pAssetName, int StorageType, char *pOut, int OutSize)
@@ -3633,10 +3624,9 @@ namespace
 		case ASSETS_TAB_ENTITY_BG:
 		{
 			char aMapPath[IO_MAX_PATH_LENGTH];
-			int StorageType = IStorage::TYPE_SAVE;
-			if(!FindEntityBgLocalAssetFile(pStorage, pAssetName, &StorageType, aMapPath, sizeof(aMapPath)))
+			if(!FindEntityBgLocalAssetFile(pStorage, pAssetName, aMapPath, sizeof(aMapPath)))
 				return false;
-			const bool Removed = pStorage->RemoveFile(aMapPath, StorageType);
+			const bool Removed = pStorage->RemoveFile(aMapPath, IStorage::TYPE_SAVE);
 			if(Removed)
 				RemovePersistedLocalAssetAuthor(CurTab, pAssetName, pStorage);
 			return Removed;
@@ -3700,7 +3690,7 @@ namespace
 		case ASSETS_TAB_ENTITY_BG:
 		{
 			char aMapPath[IO_MAX_PATH_LENGTH];
-			return FindEntityBgLocalAssetFile(pStorage, pAssetName, nullptr, aMapPath, sizeof(aMapPath));
+			return FindEntityBgLocalAssetFile(pStorage, pAssetName, aMapPath, sizeof(aMapPath));
 		}
 		case ASSETS_TAB_ENTITIES:
 		case ASSETS_TAB_GAME:

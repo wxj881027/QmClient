@@ -102,6 +102,9 @@ TEST(QmCardSearchConfigKeys, MovedConfigKeysLocateTheirVisibleControlLabels)
 		{"qm_steam_auto_launch", "deck:general-client", "general", "Launch Steam automatically when starting externally"},
 		{"qm_monitoring_hud_opacity", "deck:graphics-display", "graphics", "Panel opacity"},
 		{"qm_hud_island_enabled", "qm:dynamic_island", "hud", "Enable Dynamic Island"},
+		{"cl_showquads", "deck:ddnet-background", "ddnet", "Show background quads"},
+		{"qm_hud_notifications_enabled", "qm:hud_notifications", "hud", "Enable HUD notification bar"},
+		{"qm_ui_theme_preset", "deck:graphics-theme", "graphics-visual", "Theme"},
 	};
 	for(const auto &Case : aCases)
 	{

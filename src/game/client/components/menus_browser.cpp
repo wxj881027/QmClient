@@ -2815,7 +2815,7 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float Expa
 			m_CommunityIcons.Render(pIcon, Icon, Active, Ui()->ControlAlphaScale());
 		}
 
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, Alpha);
+		TextRender()->TextColor(BrowserTextColor().WithAlpha(Alpha));
 		Ui()->DoLabel(&NameLabel, Community.Name(), NameLabel.h * CUi::ms_FontmodHeight, TEXTALIGN_ML);
 		char aNumPlayersLabel[8];
 		str_format(aNumPlayersLabel, sizeof(aNumPlayersLabel), "%d", Community.NumPlayers());
@@ -2885,7 +2885,8 @@ void CMenus::RenderServerbrowserTypesFilter(CUIRect View)
 		return ServerBrowser()->CommunityCache().SelectableTypes()[ItemIndex]->Name();
 	};
 	const auto &&RenderItem = [&](int ItemIndex, CUIRect Item, const void *pItemId, bool Active) {
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, ((Active ? 0.9f : 0.2f) + (Ui()->HotItem() == pItemId ? 0.1f : 0.0f)) * Ui()->ControlAlphaScale());
+		const float Alpha = ((Active ? 0.9f : 0.2f) + (Ui()->HotItem() == pItemId ? 0.1f : 0.0f)) * Ui()->ControlAlphaScale();
+		TextRender()->TextColor(BrowserTextColor().WithAlpha(Alpha));
 		Ui()->DoLabel(&Item, GetItemName(ItemIndex), Item.h * CUi::ms_FontmodHeight, TEXTALIGN_MC);
 		TextRender()->TextColor(BrowserTextColor());
 	};

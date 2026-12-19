@@ -369,6 +369,7 @@ void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float Base
 
 void CInputOverlay::RenderVectorElements(IGraphics &Device, float OriginX, float OriginY, float Scale, float Opacity, float TimeValue)
 {
+	const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
 	Device.TextureClear();
 	Device.QuadsBegin();
 
@@ -523,7 +524,7 @@ void CInputOverlay::RenderVectorElements(IGraphics &Device, float OriginX, float
 			RenderKeyCount(Key, {OriginX + Element.m_X * Scale + Skew * 0.5f, OriginY + Element.m_Y * Scale, Element.m_W * Scale, Element.m_H * Scale}, Opacity);
 		}
 	}
-	TextRender()->TextColor(TextRender()->DefaultTextColor());
+	TextRender()->TextColor(PreviousTextColor);
 }
 
 void CInputOverlay::RenderPreview(const CUIRect &Rect)

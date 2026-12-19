@@ -741,9 +741,12 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				if(Picked != Selected && Picked >= 0 && Picked < qm_theme_preset::OPTION_COUNT)
 				{
 					const int OldIconColor = g_Config.m_QmUiIconColor;
+					const int OldIconCustomEnabled = g_Config.m_QmUiIconCustomColorEnabled;
+					const unsigned OldIconCustomColor = g_Config.m_QmUiIconCustomColor;
 					qm_theme_preset::SelectOption(Picked);
 					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
-					if(OldIconColor != g_Config.m_QmUiIconColor)
+					if(OldIconColor != g_Config.m_QmUiIconColor || OldIconCustomEnabled != g_Config.m_QmUiIconCustomColorEnabled ||
+						OldIconCustomColor != g_Config.m_QmUiIconCustomColor)
 						Client()->OnWindowResize();
 				}
 			});
