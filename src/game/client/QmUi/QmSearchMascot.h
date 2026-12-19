@@ -5,8 +5,11 @@
 
 #include <base/vmath.h>
 
+#include <engine/shared/config.h>
+
 #include <generated/protocol.h>
 
+#include <game/client/render.h>
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
@@ -14,7 +17,6 @@
 
 class CUi;
 class CRenderTools;
-struct CTeeRenderInfo;
 
 // 搜索页右下角的程序化吉祥物：复用现有 Tee 皮肤渲染，不做 Live2D 运行时，
 // 也不引入新贴图；待机呼吸、看向鼠标和戳一戳弹跳全部由这里的纯函数推进。
@@ -225,6 +227,14 @@ namespace qm_search_mascot
 		Pose.m_BodyAngle = State.m_Lean * LEAN_ANGLE_RATIO;
 		Pose.m_FeetAngle = -State.m_Lean * LEAN_ANGLE_RATIO * 0.35f;
 		return Pose;
+	}
+
+	inline CTeeRenderInfo ResolveSkinInfo(const CSkin *pSkin, const CConfig &Config)
+	{
+		CTeeRenderInfo Info;
+		Info.Apply(pSkin);
+		Info.ApplyColors(Config.m_ClPlayerUseCustomColor, Config.m_ClPlayerColorBody, Config.m_ClPlayerColorFeet);
+		return Info;
 	}
 
 	void Render(CUi *pUi, CRenderTools *pRenderTools, const CTeeRenderInfo &SkinInfo, const CUIRect &Rect, const SPose &Pose, vec2 Direction);

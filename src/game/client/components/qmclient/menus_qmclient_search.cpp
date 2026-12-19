@@ -367,7 +367,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 	}
 	const float AnimatedTopDelta = AnimatedBarRect.y - SearchLayout.m_Field.y;
 
-	// 右下角吉祥物只复用玩家皮肤。空态带 Tips 气泡，结果态缩一档停在输入条右侧；
+	// 右下角吉祥物沿用本体皮肤和配色。空态带 Tips 气泡，结果态缩一档停在输入条右侧；
 	// 横向空间不足时由布局解析器直接隐藏。
 	const auto RenderMascot = [this, &Page, &AnimatedBarRect, HasSearchQuery, ReadOnly, UiScale, SmallSize]() {
 		if(QmSettingsMobilePlatform() || Ui()->MeasurementOnly())
@@ -398,8 +398,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		if(!MascotPose.m_Draw)
 			return;
 
-		CTeeRenderInfo MascotInfo;
-		MascotInfo.Apply(GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClPlayerSkin));
+		const CTeeRenderInfo MascotInfo = qm_search_mascot::ResolveSkinInfo(GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClPlayerSkin), g_Config);
 		Ui()->ClipEnable(&Page.m_ContentViewport);
 		qm_search_mascot::Render(Ui(), RenderTools(), MascotInfo, MascotRect, MascotPose, LookDirection);
 		Ui()->ClipDisable();
