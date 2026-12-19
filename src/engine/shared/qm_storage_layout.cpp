@@ -650,8 +650,9 @@ namespace qm_storage
 			IOHANDLE Marker = pStorage->OpenFile(LAYOUT_MIGRATION_MARKER_FILE, IOFLAG_WRITE, IStorage::TYPE_SAVE);
 			if(Marker == nullptr)
 				return false;
-			static constexpr const char *VERSION = "2\n";
-			const bool Written = io_write(Marker, VERSION, str_length(VERSION)) == str_length(VERSION);
+			static constexpr char VERSION[] = "2\n";
+			constexpr unsigned VERSION_LENGTH = sizeof(VERSION) - 1;
+			const bool Written = io_write(Marker, VERSION, VERSION_LENGTH) == VERSION_LENGTH;
 			const bool Closed = io_close(Marker) == 0;
 			if(!Written || !Closed)
 				return false;

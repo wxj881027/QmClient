@@ -902,7 +902,9 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		static float s_MinX = 0, s_MinY = 0, s_MaxX = 0, s_MaxY = 0;
 		static bool s_HasRect = false;
 		static std::map<const char *, uint64_t> s_ByCaller;
+#if defined(CONF_PLATFORM_WIN64)
 		static std::map<uintptr_t, uint64_t> s_ByAddr;
+#endif
 		const uint64_t Frame = Client() ? Client()->PerfFrame() : 0;
 		if(Frame != s_LastFrame)
 		{
@@ -917,8 +919,10 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 					dbg_msg("qm_blur_roi", "frames=%llu calls=%llu avg_phys_frac=%.4f avg_bbox_frac=%.4f", (unsigned long long)s_Frames, (unsigned long long)s_Calls, s_SumPhysFrac / s_Frames, s_SumBBoxFrac / s_Frames);
 					for(const auto &Pair : s_ByCaller)
 						dbg_msg("qm_blur_roi_caller", "%s calls=%llu", Pair.first, (unsigned long long)Pair.second);
+#if defined(CONF_PLATFORM_WIN64)
 					for(const auto &Pair : s_ByAddr)
 						dbg_msg("qm_blur_roi_addr", "caller_rva=0x%llx calls=%llu", (unsigned long long)(Pair.first - (uintptr_t)GetModuleHandleA(nullptr)), (unsigned long long)Pair.second);
+#endif
 				}
 			}
 			s_LastFrame = Frame;

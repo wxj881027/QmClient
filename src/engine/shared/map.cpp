@@ -303,6 +303,8 @@ try
 	}
 
 	// 惰性校验数据并把压缩的 tile 层替换为未压缩版本。
+	constexpr int QUAD_LAYER_DATA_END = offsetof(CMapItemLayerQuads, m_Data) + sizeof(CMapItemLayerQuads::m_Data);
+	constexpr int SOUND_LAYER_DATA_END = offsetof(CMapItemLayerSounds, m_Data) + sizeof(CMapItemLayerSounds::m_Data);
 	std::set<int> LayerDataIndices;
 	CPreparationIndices UsedDataIndices{CBorrowedAllocator<int>{pPreparationMemory}};
 	for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
@@ -319,9 +321,9 @@ try
 					return false;
 				}
 			}
-			else if(pLayer->m_Type == LAYERTYPE_QUADS && NewDataFile.GetItemSize(LayerItemIndex) >= offsetof(CMapItemLayerQuads, m_Data) + sizeof(CMapItemLayerQuads::m_Data))
+			else if(pLayer->m_Type == LAYERTYPE_QUADS && NewDataFile.GetItemSize(LayerItemIndex) >= QUAD_LAYER_DATA_END)
 				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerQuads *>(pLayer)->m_Data);
-			else if(pLayer->m_Type == LAYERTYPE_SOUNDS && NewDataFile.GetItemSize(LayerItemIndex) >= offsetof(CMapItemLayerSounds, m_Data) + sizeof(CMapItemLayerSounds::m_Data))
+			else if(pLayer->m_Type == LAYERTYPE_SOUNDS && NewDataFile.GetItemSize(LayerItemIndex) >= SOUND_LAYER_DATA_END)
 				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerSounds *>(pLayer)->m_Data);
 		}
 	}
