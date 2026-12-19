@@ -32,7 +32,7 @@ namespace
 		}
 	};
 
-	void WriteArguments(const char *pFormat, ...)
+	[[gnu::format(printf, 1, 2)]] void WriteArguments(const char *pFormat, ...)
 	{
 		va_list Args;
 		va_start(Args, pFormat);
@@ -48,7 +48,7 @@ namespace
 		va_end(Args);
 	}
 
-	void WriteColorArguments(const char *pFormat, ...)
+	[[gnu::format(printf, 1, 2)]] void WriteColorArguments(const char *pFormat, ...)
 	{
 		va_list Args;
 		va_start(Args, pFormat);

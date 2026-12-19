@@ -14,8 +14,8 @@ namespace
 		void Reply(int Status, const std::string &Body)
 		{
 			m_StatusCode = Status;
-			OnData(Body.data(), Body.size());
-			OnCompletionInternal(Status == 200 ? EHttpState::DONE : EHttpState::ERROR);
+			const size_t Consumed = OnData(Body.data(), Body.size());
+			OnCompletionInternal(Status == 200 && (Consumed == Body.size() || m_ResponseSampleComplete) ? EHttpState::DONE : EHttpState::ERROR);
 		}
 		void Abort() override
 		{
@@ -25,7 +25,7 @@ namespace
 		void Interrupted(const std::string &Body)
 		{
 			m_StatusCode = 200;
-			OnData(Body.data(), Body.size());
+			EXPECT_EQ(OnData(Body.data(), Body.size()), Body.size());
 			OnCompletionInternal(EHttpState::ERROR);
 		}
 	};

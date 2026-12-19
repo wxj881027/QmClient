@@ -20,28 +20,6 @@
 
 extern CDataContainer *g_pData;
 
-static std::string FunctionBody(const std::string &Source, const std::string &Signature)
-{
-	const size_t FunctionStart = Source.find(Signature);
-	EXPECT_NE(FunctionStart, std::string::npos) << Signature;
-	const size_t BodyStart = Source.find("{", FunctionStart);
-	EXPECT_NE(BodyStart, std::string::npos) << Signature;
-	int Depth = 0;
-	for(size_t Index = BodyStart; Index < Source.size(); ++Index)
-	{
-		if(Source[Index] == '{')
-			++Depth;
-		else if(Source[Index] == '}')
-		{
-			--Depth;
-			if(Depth == 0)
-				return Source.substr(BodyStart, Index - BodyStart);
-		}
-	}
-	ADD_FAILURE() << Signature;
-	return {};
-}
-
 TEST(SkinsContract, TeeBackgroundDrainSeparatesRequestedBacklogFromAdmittedQueue)
 {
 	std::ifstream File(TestSourcePath("src/game/client/components/skins.h"));

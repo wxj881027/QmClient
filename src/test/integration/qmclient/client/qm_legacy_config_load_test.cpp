@@ -146,11 +146,11 @@ TEST_F(CQmLegacyConfigLoad, LegacyToggleRestoreKeepsNewHoldStartedDuringRelease)
 	} Context{m_pConsole.get()};
 	m_pConsole->Chain("qm_jump_hint", [](IConsole::IResult *pResult, void *pUser, IConsole::FCommandCallback pfnCallback, void *pCallbackUser) {
 		pfnCallback(pResult, pCallbackUser);
-		auto &Context = *static_cast<SContext *>(pUser);
-		if(Context.m_StartNewHold && pResult->NumArguments() > 0 && pResult->GetInteger(0) == 0)
+		auto &ChainContext = *static_cast<SContext *>(pUser);
+		if(ChainContext.m_StartNewHold && pResult->NumArguments() > 0 && pResult->GetInteger(0) == 0)
 		{
-			Context.m_StartNewHold = false;
-			Context.m_pConsole->ExecuteLineStroked(true, "+toggle_restore tc_jump_hint 1", IConsole::CLIENT_ID_UNSPECIFIED);
+			ChainContext.m_StartNewHold = false;
+			ChainContext.m_pConsole->ExecuteLineStroked(true, "+toggle_restore tc_jump_hint 1", IConsole::CLIENT_ID_UNSPECIFIED);
 		} }, &Context);
 
 	g_Config.m_QmJumpHint = 0;

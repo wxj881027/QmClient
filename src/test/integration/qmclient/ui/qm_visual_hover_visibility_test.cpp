@@ -111,8 +111,8 @@ TEST_F(QmVisualHoverVisibility, CenteredModalPanelSuppressesUnderlyingSurfaceHov
 	Props.m_Animate = false;
 	Props.m_AutoReposition = false;
 	const auto KeepOpen = [](void *pContext, CUIRect View, bool) {
-		auto &Probe = *static_cast<SProbe *>(pContext);
-		Probe.m_PopupContentHovered = Probe.m_pUi->VisualSurfaceHovered(&View);
+		auto &PopupProbe = *static_cast<SProbe *>(pContext);
+		PopupProbe.m_PopupContentHovered = PopupProbe.m_pUi->VisualSurfaceHovered(&View);
 		return CUi::POPUP_KEEP_OPEN;
 	};
 	m_Ui.DoPopupMenu(&PopupId, 20, 20, 400, 300, &Probe, KeepOpen, Props);

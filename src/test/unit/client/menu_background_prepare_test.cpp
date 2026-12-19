@@ -92,11 +92,11 @@ namespace
 	void ExpectPausedDecoder(const std::shared_ptr<CBackgroundVideoPlayback> &pPlayback, FWake Wake, double ExpectedInterval)
 	{
 		using namespace std::chrono_literals;
-		std::promise<void> Started;
-		auto Ready = Started.get_future();
-		std::promise<double> Result;
-		auto Done = Result.get_future();
-		std::thread Decoder([pPlayback, Started = std::move(Started), Result = std::move(Result)]() mutable {
+		std::promise<void> StartedPromise;
+		auto Ready = StartedPromise.get_future();
+		std::promise<double> ResultPromise;
+		auto Done = ResultPromise.get_future();
+		std::thread Decoder([pPlayback, Started = std::move(StartedPromise), Result = std::move(ResultPromise)]() mutable {
 			double Interval = 0.0;
 			Started.set_value();
 			Result.set_value(pPlayback->WaitForDecode(Interval) ? Interval : 0.0);

@@ -14,9 +14,8 @@
 
 namespace
 {
-	// 与 IClient::CONN_MAIN / CONN_DUMMY 的顺序一致。
+	// 与 IClient::CONN_MAIN 的值一致。
 	constexpr int CONN_MAIN = 0;
-	constexpr int CONN_DUMMY = 1;
 
 	CGameWorld::CPredictedEvent SoundEvent(int Id, int Tick)
 	{

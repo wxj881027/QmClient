@@ -163,13 +163,6 @@ TEST(MusicLyricsKrc, Utf8LineEndingsAndBomAreAccepted)
 	EXPECT_EQ(Timeline.m_vLines[0].m_Text, "你好");
 }
 
-namespace
-{
-	// 内嵌翻译轨 base64(紧凑 JSON {"content":[{"type":1,"lyricContent":[["第一句译"],["第二行译"]]}]})。
-	const char *TRANSLATION_B64 =
-		"eyJjb250ZW50IjpbeyJ0eXBlIjoxLCJseXJpY0NvbnRlbnQiOltbIuesrOS4gOWPpeivkSJdLFsi56ys5LqM6KGM6K+RIl1dfV19";
-}
-
 TEST(MusicLyricsKrc, ExtractsEmbeddedTranslationTrack)
 {
 	const char *KrcWithTranslation =

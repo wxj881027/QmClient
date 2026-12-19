@@ -119,7 +119,7 @@ namespace
 		bool HasRoundedRectSdfTexture() override { return m_HasSdfTexture; }
 		void RenderRoundedRectSdf(const SRoundedRectSdfParams &Params) override
 		{
-			if(Params.m_TextureParams0.x == ROUNDED_RECT_SDF_TEXTURE_DISTANCE)
+			if(Params.m_TextureParams0.x == static_cast<float>(ROUNDED_RECT_SDF_TEXTURE_DISTANCE))
 				m_vDistanceDraws.push_back({m_Texture.Id(), Params});
 			else
 				m_vRoundedDraws.push_back(Params);

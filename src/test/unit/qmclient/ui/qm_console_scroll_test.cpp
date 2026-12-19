@@ -77,7 +77,6 @@ TEST(QmConsoleScroll, AltWheelUsesTheSharedThreeTimesMultiplier)
 TEST(QmConsoleScroll, DragFollowsThePointerWithoutSpringDelay)
 {
 	CQmConsoleScrollRuntime Runtime;
-	const SQmScrollConfig Config = MakeConfig();
 	AdvanceFrames(Runtime, 1);
 	ASSERT_GT(Runtime.MaxOffset(), 200.0f);
 

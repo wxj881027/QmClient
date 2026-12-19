@@ -20,8 +20,6 @@ namespace
 	// 内置兜底文案：与随包文件、用户覆盖三者必须能区分开。
 	const char *const s_apBuiltInParagraphs[] = {"Built-in paragraph."};
 	const SWikiSection s_aBuiltInSections[] = {{"Built-in heading", s_apBuiltInParagraphs, 1}};
-	const char *const s_apSecondParagraphs[] = {"Second built-in paragraph."};
-	const SWikiSection s_aSecondSections[] = {{"Second built-in heading", s_apSecondParagraphs, 1}};
 
 	// 生产里由编辑框缓冲大小决定；除超出上限的用例外不关心具体容量。
 	constexpr size_t kEditorByteLimit = 1u << 20;

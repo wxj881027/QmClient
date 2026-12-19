@@ -59,10 +59,10 @@ namespace
 				CCollectionStorage &m_Self;
 				FS_LISTDIR_CALLBACK m_Callback;
 				void *m_pUser;
-			} Context{*this, Callback, pUser};
-			const auto Wrapped = [](const char *pName, int IsDir, int Type, void *pUser) {
-				auto &Context = *static_cast<SContext *>(pUser);
-				const int Result = Context.m_Callback(pName, IsDir, Type, Context.m_pUser);
+			} ScanContext{*this, Callback, pUser};
+			const auto Wrapped = [](const char *pName, int IsDir, int StorageType, void *pContext) {
+				auto &Context = *static_cast<SContext *>(pContext);
+				const int Result = Context.m_Callback(pName, IsDir, StorageType, Context.m_pUser);
 				if(IsDir || Context.m_Self.m_ScanFault == EScanFault::NONE)
 					return Result;
 				Context.m_Self.m_ScanFaultHit = true;
@@ -72,7 +72,7 @@ namespace
 					throw 7;
 				return 1;
 			};
-			const auto Result = m_Storage.ListDirectoryChecked(Type, pPath, Wrapped, &Context);
+			const auto Result = m_Storage.ListDirectoryChecked(Type, pPath, Wrapped, &ScanContext);
 			if(m_ScanFaultHit && m_ScanFault == EScanFault::IO_FAILURE)
 				return EFsListDirectoryResult::IO_FAILURE;
 			if(m_ScanFaultHit && m_ScanFault == EScanFault::UNSUPPORTED)
