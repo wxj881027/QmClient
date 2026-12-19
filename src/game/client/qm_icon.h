@@ -140,7 +140,7 @@ inline ColorRGBA QmUiIconColor(const ColorRGBA &Color, const int ConfiguredColor
 	switch(ConfiguredColor)
 	{
 	case 2:
-		Result = ColorRGBA(0.0f, 0.0f, 0.0f, Color.a);
+		Result = ColorRGBA(0.122f, 0.137f, 0.157f, Color.a);
 		break;
 	case 3:
 		Result = color_cast<ColorRGBA>(ColorHSLA(CustomColor));

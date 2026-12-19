@@ -35,6 +35,7 @@
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextCaret.h>
+#include <game/client/QmUi/UiThemePreset.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogInternal.h>
@@ -719,6 +720,33 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			const bool TextCustomColorVisible = g_Config.m_QmUiTextColorMode == 3;
 			SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
 			ColorMetrics.m_LineSpacing = 0.0f;
+
+			// 主题预设只写入语义配色与 HUD 底色；圆角、模糊、动效与边框模式仍由各自开关控制。
+			RowAction("graphics-theme-preset", GraphicsMetrics.m_LineHeight, [&](CUIRect ThemePresetRow) {
+				CUIRect Label, Control;
+				SplitSettingsControlRow(ThemePresetRow, GraphicsMetrics, &Label, &Control, ESettingsControlWidth::LONG_CHOICE);
+				DoSettingsLabel(SETTINGS_GRAPHICS, GRAPHICS_TAB_VISUAL, "graphics-theme-preset", &Label, Localize("Theme"), BodySize, TEXTALIGN_ML);
+				static CScrollRegion s_ThemePresetScrollRegion;
+				static CUi::SDropDownState s_ThemePresetDropDownState;
+				s_ThemePresetDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_ThemePresetScrollRegion;
+				const char *apThemeLabels[qm_theme_preset::OPTION_COUNT];
+				for(int i = 0; i < qm_theme_preset::PRESET_COUNT; ++i)
+					apThemeLabels[i] = Localize(qm_theme_preset::PRESETS[i].m_pLabel);
+				apThemeLabels[qm_theme_preset::CUSTOM_INDEX] = Localize("Custom");
+				const int Selected = qm_theme_preset::Selection();
+				CUi::SDropDownProperties Props;
+				Props.m_FontSize = BodySize;
+				Props.m_pPopupViewport = &m_SettingsPopupViewport;
+				const int Picked = DoSettingsDropDown(&Control, Selected, apThemeLabels, qm_theme_preset::OPTION_COUNT, s_ThemePresetDropDownState, Props, nullptr);
+				if(Picked != Selected && Picked >= 0 && Picked < qm_theme_preset::OPTION_COUNT)
+				{
+					const int OldIconColor = g_Config.m_QmUiIconColor;
+					qm_theme_preset::SelectOption(Picked);
+					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
+					if(OldIconColor != g_Config.m_QmUiIconColor)
+						Client()->OnWindowResize();
+				}
+			});
 
 			RowAction("qmclient-ui-scale", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
 				CUIRect Label, Control;

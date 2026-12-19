@@ -133,7 +133,9 @@ namespace ui_widget
 	{
 		const ColorRGBA Preferred = ResolveConfiguredTextColor();
 		const ColorRGBA Resolved = ResolveUiSurfaceIconColor(CapsuleTabBarIndicatorColor(SurfaceColor), Preferred);
-		if(Resolved != Preferred && Resolved == ui_token::color::NEUTRAL_BLACK.WithAlpha(Preferred.a))
+		// 对比不足回退成深色前景时，压在强调色滑块上的文字统一取 TEXT_ON_ACCENT，
+		// 不把浅色表面用的 GitHub 墨色直接带到强调色填充上。
+		if(Resolved != Preferred && UiSurfaceLuminance(Resolved) <= 0.179f)
 			return ui_token::color::TEXT_ON_ACCENT.WithAlpha(Preferred.a);
 		return Resolved;
 	}

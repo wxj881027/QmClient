@@ -32,7 +32,19 @@ inline float UiSurfaceLuminance(ColorRGBA Color)
 inline ColorRGBA ResolveUiSurfaceForeground(ColorRGBA Surface, ColorRGBA Backdrop = ui_token::color::SURFACE_BACKDROP)
 {
 	const float Luminance = UiSurfaceLuminance(CompositeUiSurface(Surface, Backdrop));
-	return Luminance > 0.179f ? ui_token::color::NEUTRAL_BLACK : ui_token::color::NEUTRAL_WHITE;
+	if(Luminance > 0.179f)
+		// 亮面优先用 GitHub Light 深墨色；中灰临界区回退纯黑，保证整段灰阶都达到 4.5:1。
+		return Luminance >= 0.26f ? ui_token::color::ADAPTIVE_ON_LIGHT : ui_token::color::NEUTRAL_BLACK;
+	return ui_token::color::NEUTRAL_WHITE;
+}
+
+// 文本外描边只给浅色文字做深色弱保护；深色文字再套一层亮色描边会形成脏白边。
+// 暗色主题（白字）保持既有的黑描边强度，浅色主题（黑字）直接关闭描边。
+inline ColorRGBA ResolveUiTextOutlineColor(ColorRGBA TextColor, float OutlineAlpha)
+{
+	if(UiSurfaceLuminance(TextColor) <= 0.179f)
+		return ui_token::color::NEUTRAL_BLACK.WithAlpha(0.0f);
+	return ui_token::color::NEUTRAL_BLACK.WithAlpha(OutlineAlpha);
 }
 
 // 外溢光（搜索框聚焦光晕这类"从控件边缘散出去的光"）在浅色表面上会明显更亮：
@@ -229,11 +241,16 @@ inline SUiTheme ResolveUiTheme(const ColorHSLA BaseColor, float Opacity, const C
 		std::clamp(Theme.m_Surface.g * 1.06f, 0.0f, 1.0f),
 		std::clamp(Theme.m_Surface.b * 1.06f, 0.0f, 1.0f), Theme.m_Surface.a);
 	Theme.m_SurfaceFocused = Theme.m_SurfaceHovered;
-	Theme.m_Border = ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * Opacity);
-	// 悬停/聚焦的高亮边框固定白色：边框只表达「这里有反馈」，不参与强调色语义。
+	// 图标/前景跟随主题色相本身的明暗，而不是乘以透明度后的合成亮度：
+	// 浅色主题即使把面板调透明，边框、悬停反馈和开关滑块也仍保持深墨色，
+	// 不能在某个透明度阈值突然翻成白色，让整套浅色控件失去统一性。
+	const ColorRGBA SurfaceForeground = ResolveUiSurfaceForeground(SurfaceBase.WithAlpha(1.0f));
+	Theme.m_Border = SurfaceForeground.WithAlpha(0.10f * Opacity);
+	// 悬停/聚焦的高亮边框固定前景色：边框只表达「这里有反馈」，不参与强调色语义。
 	// 跟随强调色时，一个偏红的强调色会把每个按钮的鼠标悬停都染红，看起来像错误态。
-	Theme.m_BorderHovered = ui_token::color::NEUTRAL_WHITE.WithAlpha(0.45f * Opacity);
-	Theme.m_BorderFocused = ui_token::color::NEUTRAL_WHITE.WithAlpha(0.75f * Opacity);
+	Theme.m_BorderHovered = SurfaceForeground.WithAlpha(0.45f * Opacity);
+	Theme.m_BorderFocused = SurfaceForeground.WithAlpha(0.75f * Opacity);
+	Theme.m_ToggleKnob = SurfaceForeground;
 	Theme.m_InputSurface = ColorRGBA(
 		std::clamp(Theme.m_Surface.r * 0.88f, 0.0f, 1.0f),
 		std::clamp(Theme.m_Surface.g * 0.88f, 0.0f, 1.0f),

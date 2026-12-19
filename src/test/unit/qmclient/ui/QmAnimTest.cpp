@@ -1533,5 +1533,5 @@ TEST(UiTheme, SelectionFollowsAccentAndControlHighlightsStayWhite)
 	const ColorRGBA DarkSurface(0.1f, 0.1f, 0.1f, 1.0f);
 	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::TEXT_ON_ACCENT);
 	g_Config.m_QmUiTextColorMode = 1;
-	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::NEUTRAL_BLACK);
+	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::TEXT_FORCED_DARK);
 }

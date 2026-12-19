@@ -197,6 +197,16 @@
 			"note": "UI 圆角平滑参数（Squircle 曲线），随主题固定"
 		},
 		{
+			"name": "qm_ui_theme_custom",
+			"category": "internal",
+			"note": "主题下拉切回默认前暂存的自定义配色快照，由代码自动读写"
+		},
+		{
+			"name": "qm_ui_theme_preset",
+			"category": "in-context",
+			"note": "图像→视觉效果的主题下拉（默认/自定义）就地维护，不绑定标准配置行"
+		},
+		{
 			"name": "qm_tracy",
 			"category": "console-only",
 			"note": "Tracy 标记运行时开关（构建期 QMCLIENT_ENABLE_TRACY 决定链接），按设计无设置页入口，只通过控制台修改"

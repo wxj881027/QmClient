@@ -136,6 +136,10 @@ MACRO_CONFIG_COL(QmUiLayerColor, qm_ui_layer_color, 0x0000FF, CFGFLAG_CLIENT | C
 MACRO_CONFIG_INT(QmUiLayerOpacity, qm_ui_layer_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background opacity percentage")
 MACRO_CONFIG_INT(QmUiTextColorMode, qm_ui_text_color_mode, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Text color mode: 0 white, 1 black, 2 rainbow, 3 custom")
 MACRO_CONFIG_COL(QmUiTextCustomColor, qm_ui_text_custom_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom text color")
+// 0=默认主题，1=自定义；手动修改任意主题配色后自动切到自定义。
+MACRO_CONFIG_INT(QmUiThemePreset, qm_ui_theme_preset, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "UI theme preset: 0=default, 1=custom")
+// 切到默认主题前保存的自定义配色快照（分号分隔的十进制字段），重新选择自定义时还原。
+MACRO_CONFIG_STR(QmUiThemeCustom, qm_ui_theme_custom, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Saved custom UI theme values (internal)")
 MACRO_CONFIG_INT(QmMapBrowserEmptyOnly, qm_map_browser_empty_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show empty servers only")
 MACRO_CONFIG_INT(QmMapBrowserFavoriteOnly, qm_map_browser_favorite_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show favorite maps only")
 MACRO_CONFIG_INT(QmMapBrowserStarMask, qm_map_browser_star_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star filter bitmask (bits 1-5)")

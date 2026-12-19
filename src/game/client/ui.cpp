@@ -3323,7 +3323,11 @@ bool CUi::DrawQmIcon(const CUIRect &Rect, const EQmIcon Icon, const char *pFallb
 	// 连接质量图标的颜色由调用方按"档位/全局/自定义"三模式算好传入
 	//（ConfiguredQmSignalIconColor），这里不再叠加全局图标色，否则档位色
 	// 与自定义色会被内部策略覆盖回全局色（用户实测自定义不生效）。
-	pTextRender->TextColor(QmSignalIconFamily(Icon) ? Color : ConfiguredQmUiIconColor(Color, Icon));
+	// 图标也是文字字形：深色图标落在浅色表面上时不能沿用外层白色描边，
+	// 否则会出现一圈亮边压着图标；浅色文字仍保留原来的深色弱描边。
+	const ColorRGBA IconColor = QmSignalIconFamily(Icon) ? Color : ConfiguredQmUiIconColor(Color, Icon);
+	pTextRender->TextColor(IconColor);
+	pTextRender->TextOutlineColor(ResolveUiTextOutlineColor(IconColor, pTextRender->GetTextOutlineColor().a));
 	const CQmIconSemanticColorScope SemanticColorScope(QmUiIconHasSemanticColor(Icon));
 	// 实心态切换 Fill 字面渲染同一码位；字形文本与度量不变，缓存按预设自然隔离。
 	pTextRender->SetFontPreset(ForceOutlineStyle ? EFontPreset::ICON_FONT : QmUiIconFilledStyle(Icon) ? EFontPreset::ICON_FONT_FILL :

@@ -558,7 +558,8 @@ ui_widget::SCapsuleTabBarStyle CMenus::CapsuleTabBarStyleFor(const ColorRGBA &Su
 {
 	ui_widget::SCapsuleTabBarStyle Style;
 	// 胶囊只当滑块轨道：在容器表面上再压一层暗色，深浅主题下都比容器深一档。
-	Style.m_CapsuleColor = ColorRGBA(0.0f, 0.0f, 0.0f, 0.16f);
+	// 浅色主题叠 16% 黑会变成显眼的灰块，收成与 hover 同档的轻量暗色。
+	Style.m_CapsuleColor = ui_widget::CapsuleTabBarSurfaceIsLight(SurfaceColor) ? ui_token::color::SURFACE_HIGHLIGHT_DARK : ColorRGBA(0.0f, 0.0f, 0.0f, 0.16f);
 	Style.m_IndicatorColor = ui_widget::CapsuleTabBarIndicatorColor(SurfaceColor);
 	Style.m_ActiveLabelColor = ui_widget::CapsuleTabBarActiveLabelColor(SurfaceColor);
 	Style.m_InactiveLabelColor = ui_widget::CapsuleTabBarInactiveLabelColor(SurfaceColor);
@@ -1725,6 +1726,9 @@ int CMenus::DoButton_MenuTab_QmIcon(CButtonContainer *pButtonContainer, EQmIcon 
 int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const char *pText, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Corners, SUIAnimator *pAnimator, const ColorRGBA *pDefaultColor, const ColorRGBA *pActiveColor, const ColorRGBA *pHoverColor, float EdgeRounding, const CCommunityIcon *pCommunityIcon, CUIElement *pTextUiElement, float FontSize, bool CapsuleTab)
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
+	// 非胶囊页签（设置侧栏等）的文字必须跟随当前主题表面：白色主题下仍沿用
+	// TextRender 的旧默认白字会变成白字压浅底，同时外描边也会变成黑边。
+	CUiScopedSurfaceText SurfaceText(TextRender(), CapsuleTab ? MenuCapsuleSurfaceColor() : ResolveConfiguredInterfaceSurface());
 	const bool MouseInside = Ui()->HotItem() == pButtonContainer;
 	CUIRect AnimatedLabelRect = *pRect;
 	const bool TabActive = MouseInside;
@@ -7546,8 +7550,11 @@ int CMenus::DoIngameMenuButton(int Page, const char *pTextId, CButtonContainer *
 	Text = MenuButtonTextRect(pRect, 0.0f, 0.0f);
 	// QmClient: 禁用态——背景压暗且不响应点击，位置/文案保持稳定（避免按钮忽隐忽现）。
 	// 禁用时去掉点击/悬停旗标但仍绘制按钮背景，否则按钮只剩文字没有底色
-	const ColorRGBA ButtonColor = Disabled ? ColorRGBA(0.45f, 0.45f, 0.5f, 0.35f) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f);
+	const bool LightTheme = UiSurfaceLuminance(CompositeUiSurface(ResolveConfiguredInterfaceSurface())) > 0.179f;
+	const ColorRGBA ButtonColor = Disabled ? (LightTheme ? ResolveConfiguredControlSurface(false) : ColorRGBA(0.45f, 0.45f, 0.5f, 0.35f)) : (LightTheme ? ResolveConfiguredControlSurface() : ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f));
 	const int Result = DoButton_Menu(pButtonContainer, "", Checked, pRect, Disabled ? 0 : Flags, nullptr, Corners, Rounding, 0.0f, ButtonColor);
+	// 文字在 DoButton_Menu 的作用域外单独绘制，需要重新绑定当前控件表面前景色与描边。
+	CUiScopedSurfaceText SurfaceText(TextRender(), ButtonColor);
 	CUIElement::SUIElementRect *pElementRect = TextElement.Rect(0);
 	const bool HadReadyContainer = pElementRect->m_UITextContainer.Valid();
 	DoMenuLabelStreamed(MENU_TEXT_SCOPE_INGAME, TextElement, &Text, pText, Text.h * CUi::ms_FontmodHeight, TEXTALIGN_MC, Props);
@@ -10409,13 +10416,25 @@ void CMenus::UpdateColors()
 {
 	ms_GuiColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_UiColor, true));
 
-	ms_ColorTabbarInactiveOutgame = MenuUiColorSurface(0.45f, 0.16f);
-	ms_ColorTabbarActiveOutgame = MenuUiColorSurface(0.70f, 0.16f);
-	ms_ColorTabbarHoverOutgame = MenuUiColorSurface(0.62f, 0.20f);
+	// 白色/浅色主题下沿用「基底乘 0.16 提亮」会把浅色基色压成脏灰残影；
+	// 深色主题保持原公式不变，浅色主题改用轻量中性遮罩，让未选中页签清透。
+	const bool LightTheme = UiSurfaceLuminance(CompositeUiSurface(ResolveConfiguredInterfaceSurface())) > 0.179f;
+	if(LightTheme)
+	{
+		ms_ColorTabbarInactiveOutgame = ColorRGBA(0.0f, 0.0f, 0.0f, 0.07f);
+		ms_ColorTabbarActiveOutgame = ResolveConfiguredInterfaceSurface().WithAlpha(0.86f);
+		ms_ColorTabbarHoverOutgame = ColorRGBA(0.0f, 0.0f, 0.0f, 0.12f);
+	}
+	else
+	{
+		ms_ColorTabbarInactiveOutgame = MenuUiColorSurface(0.45f, 0.16f);
+		ms_ColorTabbarActiveOutgame = MenuUiColorSurface(0.70f, 0.16f);
+		ms_ColorTabbarHoverOutgame = MenuUiColorSurface(0.62f, 0.20f);
+	}
 
-	ms_ColorTabbarInactiveIngame = MenuUiColorSurface(0.45f, 0.16f);
-	ms_ColorTabbarActiveIngame = MenuUiColorSurface(0.70f, 0.16f);
-	ms_ColorTabbarHoverIngame = MenuUiColorSurface(0.62f, 0.20f);
+	ms_ColorTabbarInactiveIngame = ms_ColorTabbarInactiveOutgame;
+	ms_ColorTabbarActiveIngame = ms_ColorTabbarActiveOutgame;
+	ms_ColorTabbarHoverIngame = ms_ColorTabbarHoverOutgame;
 }
 
 void CMenus::RenderBackgroundLayer()

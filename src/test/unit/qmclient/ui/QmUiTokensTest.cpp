@@ -2,6 +2,8 @@
 #include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/QmUi/QmMotion.h>
 #include <game/client/QmUi/QmTheme.h>
+#include <game/client/QmUi/UiTheme.h>
+#include <game/client/QmUi/UiThemePreset.h>
 #include <game/client/QmUi/UiTokens.h>
 // qm_ime_overlay 的候选索引归一口径仍在 lineinput.h 里，IME 用例需要它。
 #include <game/client/lineinput.h>
@@ -338,4 +340,81 @@ TEST(QmUiTokensChatBubble, SingleLineToleranceAcceptsDecoratedRowsButNotWrappedT
 		SCOPED_TRACE(Height);
 		EXPECT_LE(ui_token::chat::BubbleRadius(true, Height, Height), Height * 0.5f);
 	}
+}
+
+namespace
+{
+	class CScopedUiThemeConfig
+	{
+	public:
+		CScopedUiThemeConfig() = default;
+		~CScopedUiThemeConfig() { g_Config = m_Previous; }
+
+	private:
+		CConfig m_Previous = g_Config;
+	};
+}
+
+TEST(QmUiTokensThemePreset, DefaultPresetMatchesBundledDefaults)
+{
+	CScopedUiThemeConfig ScopedConfig;
+	g_Config.m_QmUiThemePreset = 0;
+	g_Config.m_QmUiThemeCustom[0] = '\0';
+	qm_theme_preset::ApplyPreset(0);
+	EXPECT_TRUE(qm_theme_preset::MatchesPreset(0));
+	EXPECT_EQ(qm_theme_preset::Selection(), 0);
+	EXPECT_EQ(g_Config.m_QmUiColor, 0x000000u);
+	EXPECT_EQ(g_Config.m_QmUiAccentColor, 0x0000FFu);
+	EXPECT_EQ(g_Config.m_QmUiCardBorderColor, 0x640000FFu);
+	EXPECT_EQ(g_Config.m_QmHudIslandBgColor, 0x98950Cu);
+	EXPECT_EQ(g_Config.m_QmHudNotificationsBgColor, 0x8098950Cu);
+}
+
+TEST(QmUiTokensThemePreset, EditingThemeSwitchesToCustomAndDefaultBackupRestores)
+{
+	CScopedUiThemeConfig ScopedConfig;
+	g_Config.m_QmUiThemePreset = 0;
+	g_Config.m_QmUiThemeCustom[0] = '\0';
+	qm_theme_preset::ApplyPreset(0);
+	// 手动修改任意主题配色后自动切到自定义。
+	g_Config.m_QmUiAccentColor = 0x123456u;
+	g_Config.m_QmUiOpacity = 55;
+	EXPECT_EQ(qm_theme_preset::Selection(), qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiThemePreset, qm_theme_preset::CUSTOM_INDEX);
+	// 选择默认：写入默认值并保存自定义快照。
+	qm_theme_preset::SelectOption(0);
+	EXPECT_TRUE(qm_theme_preset::MatchesPreset(0));
+	EXPECT_EQ(g_Config.m_QmUiThemePreset, 0);
+	EXPECT_EQ(qm_theme_preset::Selection(), 0);
+	// 再选回自定义：还原之前的自定义配色，不丢配置。
+	qm_theme_preset::SelectOption(qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiThemePreset, qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(qm_theme_preset::Selection(), qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiAccentColor, 0x123456u);
+	EXPECT_EQ(g_Config.m_QmUiOpacity, 55);
+}
+
+TEST(QmUiTokensThemePreset, CustomSelectionWithoutSnapshotKeepsCurrentValues)
+{
+	CScopedUiThemeConfig ScopedConfig;
+	g_Config.m_QmUiThemePreset = 0;
+	g_Config.m_QmUiThemeCustom[0] = '\0';
+	qm_theme_preset::ApplyPreset(0);
+	qm_theme_preset::SelectOption(qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiThemePreset, qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_TRUE(qm_theme_preset::MatchesPreset(0));
+	// 即使值与默认一致，明确选择自定义后也保持自定义选中状态。
+	EXPECT_EQ(qm_theme_preset::Selection(), qm_theme_preset::CUSTOM_INDEX);
+}
+
+TEST(QmUiTokensThemePreset, LegacyCustomConfigDetectedWithoutSnapshot)
+{
+	CScopedUiThemeConfig ScopedConfig;
+	g_Config.m_QmUiThemePreset = 0;
+	g_Config.m_QmUiThemeCustom[0] = '\0';
+	qm_theme_preset::ApplyPreset(0);
+	g_Config.m_QmUiLayerOpacity = 80;
+	EXPECT_EQ(qm_theme_preset::Selection(), qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiThemePreset, qm_theme_preset::CUSTOM_INDEX);
+	EXPECT_EQ(g_Config.m_QmUiLayerOpacity, 80);
 }

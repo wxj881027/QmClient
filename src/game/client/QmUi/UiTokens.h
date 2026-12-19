@@ -127,16 +127,16 @@ namespace ui_token::color
 	inline constexpr ColorRGBA NEUTRAL_BLACK{0.0f, 0.0f, 0.0f, 1.0f};
 	inline constexpr ColorRGBA COLOR_TRANSPARENT{0.0f, 0.0f, 0.0f, 0.0f};
 	// 手动文本模式的强制前景（ResolveUiTextColor 的模式 1/2），与自动对比推导无关。
-	// 与 NEUTRAL_* 同值但语义不同：这里是「用户指定白/黑字」，那边是「颜色基准」。
+	// 浅色底上的「黑字」采用 GitHub Light 深墨色，而不是压死黑。
 	inline constexpr ColorRGBA TEXT_FORCED_LIGHT = NEUTRAL_WHITE;
-	inline constexpr ColorRGBA TEXT_FORCED_DARK = NEUTRAL_BLACK;
 	// 拖动磁吸辅助线：淡蓝白半透明，压在深色预览或游戏画面上都能读清，
 	// 又不盖住被拖的内容（名牌自由布局与 HUD 编辑器共用同一档）。
 	inline constexpr ColorRGBA DRAG_GUIDE{0.62f, 0.82f, 1.0f, 0.45f};
 	// 自适应对比双色：浅表面用深前景、深表面用浅前景（胶囊导航等明暗推导）。
 	// 成对修改，保持两者的对比关系；透明度由调用点 WithAlpha 决定。
-	inline constexpr ColorRGBA ADAPTIVE_ON_LIGHT{0.09f, 0.10f, 0.12f, 1.0f};
+	inline constexpr ColorRGBA ADAPTIVE_ON_LIGHT{0.122f, 0.137f, 0.157f, 1.0f};
 	inline constexpr ColorRGBA ADAPTIVE_ON_DARK{0.97f, 0.98f, 1.0f, 1.0f};
+	inline constexpr ColorRGBA TEXT_FORCED_DARK = ADAPTIVE_ON_LIGHT;
 
 	// SURFACE_HIGHLIGHT 的暗色对偶：亮表面上的悬停/按压反馈（压暗而非提亮）。
 	inline constexpr ColorRGBA SURFACE_HIGHLIGHT_DARK{0.0f, 0.0f, 0.0f, 0.06f};

@@ -207,9 +207,9 @@ TEST_F(QmStreamedLabelColor, BakedIconLabelDropsIconPresetTint)
 	ASSERT_EQ(m_Label.m_NumQmIcons, 1);
 	ASSERT_EQ(UiGraphics()->m_vTextSubmissions.size(), 1u);
 	const auto IconSubmission = UiGraphics()->m_vTextSubmissions.back();
-	EXPECT_FLOAT_EQ(IconSubmission.m_TextColor.r, 0.0f) << "未烘色时图标预设色仍然生效";
-	EXPECT_FLOAT_EQ(IconSubmission.m_TextColor.g, 0.0f);
-	EXPECT_FLOAT_EQ(IconSubmission.m_TextColor.b, 0.0f);
+	EXPECT_FLOAT_EQ(IconSubmission.m_TextColor.r, 0.122f) << "未烘色时图标预设色仍然生效";
+	EXPECT_FLOAT_EQ(IconSubmission.m_TextColor.g, 0.137f);
+	EXPECT_FLOAT_EQ(IconSubmission.m_TextColor.b, 0.157f);
 
 	UiGraphics()->m_vTextSubmissions.clear();
 	DrawStreamed(aGlyph, SolidColor(RedColor()));

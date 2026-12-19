@@ -51,11 +51,11 @@ TEST_F(CQmSignalIconColorTest, GlobalModeFollowsUiIconPresetAndKeepsTierAlpha)
 	EXPECT_FLOAT_EQ(ConfiguredQmSignalIconColor(Tier, Tier).b, 1.0f);
 	EXPECT_FLOAT_EQ(ConfiguredQmSignalIconColor(Tier, Tier).a, 0.85f);
 	g_Config.m_QmUiIconColor = 2;
-	const ColorRGBA Black = ConfiguredQmSignalIconColor(Tier, Tier);
-	EXPECT_FLOAT_EQ(Black.r, 0.0f);
-	EXPECT_FLOAT_EQ(Black.g, 0.0f);
-	EXPECT_FLOAT_EQ(Black.b, 0.0f);
-	EXPECT_FLOAT_EQ(Black.a, 0.85f);
+	const ColorRGBA DarkInk = ConfiguredQmSignalIconColor(Tier, Tier);
+	EXPECT_FLOAT_EQ(DarkInk.r, 0.122f);
+	EXPECT_FLOAT_EQ(DarkInk.g, 0.137f);
+	EXPECT_FLOAT_EQ(DarkInk.b, 0.157f);
+	EXPECT_FLOAT_EQ(DarkInk.a, 0.85f);
 	// 全局自定义开关打开时采用全局自定义色。
 	g_Config.m_QmUiIconCustomColorEnabled = 1;
 	g_Config.m_QmUiIconCustomColor = ColorHSLA(0.37f, 0.8f, 0.45f).Pack(false);

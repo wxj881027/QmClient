@@ -878,7 +878,7 @@ TEST(QmDropdownSurface, UserColorAndOpacityAreIndependentFromPopupSurface)
 
 TEST(QmSurfaceForeground, OpaqueLightAndDarkSurfacesHaveReadableForeground)
 {
-	EXPECT_EQ(ResolveUiSurfaceForeground(ColorRGBA(1, 1, 1, 1)), ColorRGBA(0, 0, 0, 1));
+	EXPECT_EQ(ResolveUiSurfaceForeground(ColorRGBA(1, 1, 1, 1)), ui_token::color::ADAPTIVE_ON_LIGHT);
 	EXPECT_EQ(ResolveUiSurfaceForeground(ColorRGBA(0, 0, 0, 1)), ColorRGBA(1, 1, 1, 1));
 	for(int Gray = 0; Gray <= 100; ++Gray)
 	{
@@ -895,10 +895,10 @@ TEST(QmSurfaceForeground, TransparencyUsesBackdropInsteadOfInvisibleRgb)
 	const ColorRGBA Light(1, 1, 1, 0);
 	const ColorRGBA Dark(0, 0, 0, 0);
 	EXPECT_EQ(ResolveUiSurfaceForeground(Light), ResolveUiSurfaceForeground(Dark));
-	EXPECT_EQ(ResolveUiSurfaceForeground(Light, ColorRGBA(1, 1, 1, 1)), ColorRGBA(0, 0, 0, 1));
+	EXPECT_EQ(ResolveUiSurfaceForeground(Light, ColorRGBA(1, 1, 1, 1)), ui_token::color::ADAPTIVE_ON_LIGHT);
 	EXPECT_EQ(ResolveUiSurfaceForeground(Light, Light), ResolveUiSurfaceForeground(Light, Dark));
 	EXPECT_EQ(ResolveUiSurfaceForeground(Light.WithAlpha(0.2f)), ColorRGBA(1, 1, 1, 1));
-	EXPECT_EQ(ResolveUiSurfaceForeground(Light.WithAlpha(0.9f)), ColorRGBA(0, 0, 0, 1));
+	EXPECT_EQ(ResolveUiSurfaceForeground(Light.WithAlpha(0.9f)), ui_token::color::ADAPTIVE_ON_LIGHT);
 }
 
 TEST(QmSurfaceForeground, ThemeTextColorIgnoresSurfaceAfterAutoModeRemoved)
@@ -928,7 +928,7 @@ TEST(QmSurfaceForeground, IconOverridePreservesReadableColorAndFallsBackWhenInvi
 	const ColorRGBA Black(0, 0, 0, 1);
 	const ColorRGBA Blue(0, 0, 0.8f, 0.65f);
 	EXPECT_EQ(ResolveUiSurfaceIconColor(White, Blue), Blue);
-	EXPECT_EQ(ResolveUiSurfaceIconColor(White, White.WithAlpha(0.65f)), Black.WithAlpha(0.65f));
+	EXPECT_EQ(ResolveUiSurfaceIconColor(White, White.WithAlpha(0.65f)), ui_token::color::ADAPTIVE_ON_LIGHT.WithAlpha(0.65f));
 	EXPECT_EQ(ResolveUiSurfaceIconColor(Black, Black), White);
 }
 
@@ -952,7 +952,7 @@ TEST(QmSurfaceForeground, ConfiguredIconModesStayReadableOnLightAndDarkSurfaces)
 TEST(QmSurfaceForeground, NestedSurfaceScopeUsesParentBackdropAndRestoresOnLeaving)
 {
 	CUiScopedSurfaceText Parent(nullptr, ColorRGBA(1, 1, 1, 1));
-	EXPECT_EQ(ResolveUiSurfaceForeground(Parent.Surface()), ColorRGBA(0, 0, 0, 1));
+	EXPECT_EQ(ResolveUiSurfaceForeground(Parent.Surface()), ui_token::color::ADAPTIVE_ON_LIGHT);
 	{
 		CUiScopedSurfaceText TransparentButton(nullptr, ColorRGBA(1, 1, 1, 0.25f));
 		EXPECT_EQ(TransparentButton.Surface(), ColorRGBA(1, 1, 1, 1));
@@ -1012,7 +1012,7 @@ TEST(QmSurfaceForeground, PopupModeButtonUsesItsDrawnSurfaceAndRestoresParent)
 	}
 	{
 		CUiScopedSurfaceText OtherMode(nullptr, ColorRGBA(1, 1, 1, 0.5f));
-		EXPECT_EQ(ResolveUiSurfaceForeground(OtherMode.Surface()), ColorRGBA(0, 0, 0, 1));
+		EXPECT_EQ(ResolveUiSurfaceForeground(OtherMode.Surface()), ui_token::color::NEUTRAL_BLACK);
 	}
 	EXPECT_EQ(Popup.Surface(), ColorRGBA(0, 0, 0, 1));
 }
@@ -1021,7 +1021,7 @@ TEST(QmTextColorPolicy, FourExplicitModesAreSurfaceIndependent)
 {
 	const unsigned Custom = ColorHSLA(0.65f, 0.8f, 0.4f).Pack(false);
 	EXPECT_EQ(ResolveUiTextColor(0, Custom), ColorRGBA(1, 1, 1, 1));
-	EXPECT_EQ(ResolveUiTextColor(1, Custom), ColorRGBA(0, 0, 0, 1));
+	EXPECT_EQ(ResolveUiTextColor(1, Custom), ui_token::color::TEXT_FORCED_DARK);
 	EXPECT_EQ(ResolveUiTextColor(3, Custom), color_cast<ColorRGBA>(ColorHSLA(Custom)).WithAlpha(1));
 	// 越界值按白处理：手动改坏的配置不该让整屏文字变黑压在深色表面上。
 	for(const int Mode : {-1, 4, 99})
@@ -1128,9 +1128,9 @@ TEST(QmSurfaceRoles, ControlAndLayerSurfacesAreTheOnlyTwoConfigurableRoles)
 
 	// 文本颜色与面板颜色解耦：手工选黑之后，换面板底色不会再把文字翻回白色。
 	g_Config.m_QmUiTextColorMode = 1;
-	EXPECT_EQ(ResolveConfiguredSecondaryPanelTheme().m_TextBody, ColorRGBA(0, 0, 0, 1));
+	EXPECT_EQ(ResolveConfiguredSecondaryPanelTheme().m_TextBody, ui_token::color::TEXT_FORCED_DARK);
 	g_Config.m_QmUiLayerOpacity = 100;
-	EXPECT_EQ(ResolveConfiguredSecondaryPanelTheme().m_TextBody, ColorRGBA(0, 0, 0, 1));
+	EXPECT_EQ(ResolveConfiguredSecondaryPanelTheme().m_TextBody, ui_token::color::TEXT_FORCED_DARK);
 }
 
 TEST(QmSpectatorHudLayout, ShortLabelShrinksAndLongLabelKeepsRightAnchor)

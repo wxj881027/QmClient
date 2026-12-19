@@ -75,11 +75,11 @@ TEST_F(QmSurfaceText, NestedSurfacesPreserveCallerOpacityAndRestoreColors)
 			// 文本颜色是显式模式，不再按嵌套表面明暗翻转；调用方透明度继续跟随。
 			EXPECT_EQ(pTextRender->GetTextColor(), ColorRGBA(1, 1, 1, 0.4f));
 			EXPECT_EQ(pTextRender->GetTextOutlineColor(), ColorRGBA(0, 0, 0, 0.12f));
-			// 切到黑色模式后，嵌套表面也不影响结果：黑字配白描边。
+			// 切到黑色模式后，嵌套表面也不影响结果：亮面采用深墨色且不套亮色描边，避免脏白边。
 			g_Config.m_QmUiTextColorMode = 1;
 			const CUiScopedSurfaceText BlackOnLight(pTextRender, ColorRGBA(1, 1, 1, 1));
-			EXPECT_EQ(pTextRender->GetTextColor(), ColorRGBA(0, 0, 0, 0.4f));
-			EXPECT_EQ(pTextRender->GetTextOutlineColor(), ColorRGBA(1, 1, 1, 0.12f));
+			EXPECT_EQ(pTextRender->GetTextColor(), ui_token::color::ADAPTIVE_ON_LIGHT.WithAlpha(0.4f));
+			EXPECT_EQ(pTextRender->GetTextOutlineColor(), ColorRGBA(0, 0, 0, 0.0f));
 		}
 		EXPECT_EQ(pTextRender->GetTextColor(), ColorRGBA(1, 1, 1, 0.4f));
 		EXPECT_EQ(pTextRender->GetTextOutlineColor(), ColorRGBA(0, 0, 0, 0.12f));
