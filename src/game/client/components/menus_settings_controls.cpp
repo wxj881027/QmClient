@@ -63,7 +63,7 @@ std::vector<CBindSlotUiElement>::iterator CBindOption::GetBindSlotElement(const 
 
 bool CBindOption::MatchesSearch(const char *pSearch) const
 {
-	return (m_Group != EBindOptionGroup::CUSTOM && str_utf8_find_nocase(Localize(m_pLabel), pSearch) != nullptr) ||
+	return (m_Group != EBindOptionGroup::CUSTOM && str_utf8_find_nocase(Localize(m_pLabel, m_pLabelContext ? m_pLabelContext : ""), pSearch) != nullptr) ||
 	       str_utf8_find_nocase(m_Command.c_str(), pSearch) != nullptr;
 }
 
@@ -73,7 +73,7 @@ void CMenusSettingsControls::OnInterfacesInit(CGameClient *pClient)
 
 	// 预定义动作来自 bind_overview.h 的共享已知动作表（Bind 一览卡使用同一份表归类）。
 	for(const SKnownBindAction &Action : s_aKnownBindActions)
-		m_vBindOptions.push_back({Action.m_Group, Action.m_pLabel, Action.m_pCommand, Action.m_pDescription});
+		m_vBindOptions.push_back({Action.m_Group, Action.m_pLabel, Action.m_pCommand, Action.m_pDescription, Action.m_pLabelContext});
 	m_NumPredefinedBindOptions = m_vBindOptions.size();
 
 	// 此时配置文件尚未加载；持久状态在 Render 中同步，避免提前完成旧配置迁移。

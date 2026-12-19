@@ -98,6 +98,8 @@ namespace qm_card_catalog
 			"deck:controls-dummy",
 			"deck:controls-miscellaneous",
 			"deck:controls-fast-practice",
+			"deck:controls-bind-menu",
+			"deck:controls-qm-modes",
 			"deck:controls-custom",
 #if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 			"qm:mobile_spectator_mode",

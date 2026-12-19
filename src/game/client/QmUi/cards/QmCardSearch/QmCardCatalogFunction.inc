@@ -236,7 +236,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_key_binds[] = {
-		{Localizable("45° Aim"), nullptr, "45°瞄准"},
+		{Localizable("45° Aim"), nullptr, "45° 瞄准"},
 		{Localizable("DF"), nullptr, "DF"},
 		{Localizable("Gap aim rescue"), nullptr, "瞄缝救人"},
 		{Localizable("HDF"), nullptr, "HDF"},

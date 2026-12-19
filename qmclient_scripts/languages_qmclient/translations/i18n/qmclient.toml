@@ -657,8 +657,8 @@ polish = "Tło 3D"
 [[message]]
 key = "45° Aim"
 [message.translations]
-simplified_chinese = "45°瞄准"
-traditional_chinese = "45°瞄準"
+simplified_chinese = "45° 瞄准"
+traditional_chinese = "45° 瞄準"
 japanese = "45° エイム"
 korean = "45° 조준"
 russian = "Прицел 45°"
