@@ -167,16 +167,12 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	}
 	const bool ShowGraphicsMode = s_ShowGraphicsMode;
 	const bool VulkanPresentModeVisible = str_comp_nocase(g_Config.m_GfxBackend, "Vulkan") == 0;
-	const auto &AvailableGpus = Graphics()->GetGpus();
 	const int OldWindowMode = g_Config.m_GfxFullscreen ? (g_Config.m_GfxFullscreen == 1 ? 4 : (g_Config.m_GfxFullscreen == 2 ? 3 : 2)) : (g_Config.m_GfxBorderless ? 1 : 0);
 #if defined(CONF_FAMILY_WINDOWS)
 	constexpr bool HasSystemGpuSettings = true;
 #else
 	constexpr bool HasSystemGpuSettings = false;
 #endif
-	const auto GpuControl = ResolveSettingsGpuControl(AvailableGpus.m_vGpus.size(), AvailableGpus.m_CanSelect, HasSystemGpuSettings);
-	const int GpuRowCount = GpuControl.RowCount();
-	const int GraphicsBackendRowCount = (ShowGraphicsMode ? 1 : 0) + GpuRowCount + 3;
 	const qm_card_registry::SCardDefault *pDisplayDefault = qm_card_registry::FindByStableId("deck:graphics-display");
 	const qm_card_registry::SCardDefault *pCardEffectsDefault = qm_card_registry::FindByStableId("deck:graphics-card-effects");
 	const qm_card_registry::SCardDefault *pThemeDefault = qm_card_registry::FindByStableId("deck:graphics-theme");
@@ -194,17 +190,6 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	// 动态高度只交给 Card Deck 处理。页面私有动画会让 measure revision 每帧变化，
 	// 与 Deck 的高度轨道叠加后产生双重缓动和背景闪动。
 	const uint64_t GraphicsModesMeasureRevision = static_cast<uint64_t>(std::max(0, s_NumNodes));
-	const bool BackgroundRefreshCustomVisible = g_Config.m_QmBackgroundRefreshMode == 1;
-	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 2 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
-	uint64_t GraphicsDisplayMeasureRevision = (static_cast<uint64_t>(std::max(0, GraphicsDisplayRowCount)) << 32) ^ static_cast<uint64_t>(std::max(0, OldWindowMode));
-	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmBackgroundRefreshMode);
-	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(AvailableGpus.m_CanSelect);
-	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ str_quickhash(Graphics()->GetRendererString());
-	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ str_quickhash(Graphics()->GetVersionString());
-	for(const auto &Gpu : AvailableGpus.m_vGpus)
-		GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ str_quickhash(Gpu.m_aName);
-	const bool GraphicsVisualTextCustomVisible = g_Config.m_QmUiTextColorMode == 3;
-	const uint64_t GraphicsVisualMeasureRevision = static_cast<uint64_t>(GraphicsVisualTextCustomVisible);
 	static CButtonContainer s_aGraphicsIconColorButtons[3];
 	static CButtonContainer s_aGraphicsIconWeightButtons[4];
 	static CButtonContainer s_aGraphicsPasswordIconButtons[2];
@@ -216,7 +201,6 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_GraphicsFavoriteIconColorResetId;
 	static CButtonContainer s_GraphicsSignalIconColorResetId;
 
-	const bool RenderOnly = Ui()->RenderOnly();
 	const auto BuildDefinitions = [this, pModesDefault, pDisplayDefault, pCardEffectsDefault, pThemeDefault, pIconsDefault, pInteractionDefault, GraphicsModesTargetContentHeight, ShowGraphicsMode, VulkanPresentModeVisible, OldWindowMode, GraphicsMetrics, BodySize, DoGraphicsNumericField](std::vector<SSettingsCardDefinition> &vCards) {
 		vCards.reserve(6);
 		const SSettingsCardSpec ModesSpec{pModesDefault->m_pStableId, Localize(pModesDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pModesDefault)};
@@ -1209,25 +1193,12 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 		});
 	};
+	// 卡片行集合与高度由声明式内容布局逐帧从真实控件声明解析，不再手工维护行数。
+	// 这里只混入会被定义 lambda 按值捕获的动态状态：捕获值变化时必须重建定义缓存。
 	uint64_t GraphicsLayoutRevision = GraphicsModesMeasureRevision;
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(GraphicsDisplayRowCount);
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(GraphicsBackendRowCount);
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(OldWindowMode);
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(RenderOnly ? 1 : 0);
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ GraphicsVisualMeasureRevision;
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ GraphicsDisplayMeasureRevision;
-	// 手感档位决定弹簧参数两行是否参与布局，属于"影响行集合"的状态，必须参与
-	// 高度测量缓存键；否则切到弹簧档后行已渲染、卡片高度却还是旧的，内容被裁。
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::clamp(g_Config.m_QmUiScrollFeel, 0, 2));
-	// 同理：原圆弧档不显示「圆角强度」与「胶囊端头」两行，切档会改变行集合。
-	// 四档选择是自绘控件、不走配置绑定，没有别的失效路径，漏了这一项就会在
-	// 从原圆弧档切回来时按旧高度裁剪，或切到原圆弧档时留下两条空行。
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::clamp(g_Config.m_QmUiCornerCurve, 0, 4));
-	// 胶囊端头现在是固定两项、不随强度增减行，所以强度只影响重测次数，不影响行集合；
-	// 这里仍取「是否为零」，避免拖动滑杆时每帧换缓存键。
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(*QmCornerSmoothingForCurve(g_Config.m_QmUiCornerCurve) > 0 ? 1 : 0);
-	// 苹果胶囊档会多出一行端部强度，切档必须让高度缓存失效。
-	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::clamp(g_Config.m_QmUiCapsuleStyle, 0, 2));
+	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::max(0, OldWindowMode));
+	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(ShowGraphicsMode ? 1 : 0);
+	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(VulkanPresentModeVisible ? 1 : 0);
 	if(pCards != nullptr)
 	{
 		BuildDefinitions(*pCards);
