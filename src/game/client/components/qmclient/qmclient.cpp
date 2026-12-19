@@ -195,7 +195,6 @@ static int64_t SaturatingAddInt64(int64_t Base, int64_t Add)
 static constexpr const char *s_pFriendEnterBroadcastDefaultText = "%s joined this server";
 
 static const json_value *JsonObjectField(const json_value *pObject, const char *pName);
-static bool JsonReadNonNegativeInt64(const json_value *pValue, int64_t &OutValue);
 
 namespace
 {

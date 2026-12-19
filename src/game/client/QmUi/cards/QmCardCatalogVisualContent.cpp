@@ -385,9 +385,9 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 		const bool SolidWall = Sample.m_Type == QM_ENTITY_GRID_WALL_SOLID;
 		const bool OutlineCustom = g_Config.m_QmEntityCustomOutlineColors != 0;
 		const float Alpha = Wall && !OutlineCustom ? g_Config.m_QmEntityWallAlpha * 0.0085f :
-				    Wall            ? g_Config.m_QmEntityWallAlpha * g_Config.m_QmOutlineAlpha * g_Config.m_QmOutlineSolidAlpha * 0.0001f :
-				    OutlineCustom   ? g_Config.m_QmOutlineAlpha * 0.01f :
-						      0.85f;
+				    Wall                   ? g_Config.m_QmEntityWallAlpha * g_Config.m_QmOutlineAlpha * g_Config.m_QmOutlineSolidAlpha * 0.0001f :
+				    OutlineCustom          ? g_Config.m_QmOutlineAlpha * 0.01f :
+							     0.85f;
 		if(!OutlineCustom)
 		{
 			if(Wall)

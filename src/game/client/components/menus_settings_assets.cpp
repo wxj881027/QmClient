@@ -2040,6 +2040,19 @@ namespace
 		return WorkshopLocalNameFromInstallPath(std::string_view(Asset.m_InstallPath)) == std::string_view(pLocalName);
 	}
 
+	static const SWorkshopHudAsset *FindWorkshopAssetByLocalName(const SWorkshopHudState *pState, const char *pLocalName)
+	{
+		if(pState == nullptr || pLocalName == nullptr || pLocalName[0] == '\0')
+			return nullptr;
+
+		for(const SWorkshopHudAsset &Asset : pState->m_vAssets)
+		{
+			if(WorkshopAssetMatchesLocalName(Asset, pLocalName))
+				return &Asset;
+		}
+		return nullptr;
+	}
+
 	static SWorkshopHudAsset *FindWorkshopAssetByLocalName(SWorkshopHudState *pState, const char *pLocalName)
 	{
 		if(pState == nullptr || pLocalName == nullptr || pLocalName[0] == '\0')
