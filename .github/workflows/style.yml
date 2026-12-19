@@ -31,6 +31,14 @@ jobs:
         # 风格检查专属工具；LLVM 源与 clang-format-23 仍走下方独立步骤。
         extra: ddnet-tools shellcheck tidy graphviz python3-clang wget gnupg ca-certificates
 
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+
+    - name: Install cargo-deny
+      uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c  # v2.91.3
+      with:
+        tool: cargo-deny
+
     - name: Install clang-format-23
       run: |
         wget -qO - https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor | sudo tee /usr/share/keyrings/apt.llvm.org.gpg >/dev/null

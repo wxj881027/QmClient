@@ -2,6 +2,7 @@
 #define GAME_CLIENT_QMUI_QMCHATLINEMENULAYOUT_H
 
 #include "UiSurface.h"
+#include "UiTheme.h"
 #include "UiTokens.h"
 
 #include <game/client/ui.h>
@@ -35,21 +36,26 @@ namespace qm_chat_line_menu
 	constexpr float HEIGHT = 2.0f * CONTENT_INSET + HEADER_HEIGHT + 2.0f * DIVIDER_SPACING +
 				 static_cast<float>(NUM_ENTRIES) * BUTTON_HEIGHT + (NUM_ENTRIES - 2) * BUTTON_SPACING;
 
-	inline SPopupMenuProperties PopupProperties(ColorRGBA Layer)
+	inline SPopupMenuProperties PopupProperties(ColorRGBA Background)
 	{
 		SPopupMenuProperties Props;
-		Props.m_BackgroundColor = ui_token::chat::line_menu::Panel(Layer);
+		// 底板由调用点传入动态岛背景色与不透明度，菜单不再自行混合弹层主题色。
+		Props.m_BackgroundColor = Background;
+		Props.m_BorderColor = ui_token::chat::completion::PANEL_BORDER;
 		Props.m_CornerRadius = ui_token::radius::CARD;
-		Props.m_Borderless = true;
+		// 静态描边跟随全局边框模式：默认无边框，边框模式恢复与补全 HUD 同一档描边。
+		Props.m_Borderless = !UiStaticBordersEnabled();
 		Props.m_ContentInset = CONTENT_INSET;
 		Props.m_AutoReposition = false;
 		return Props;
 	}
 
-	inline void DrawEntryHighlight(CUi &Ui, const CUIRect &Button, bool Interactive)
+	inline bool DrawEntryHighlight(CUi &Ui, const CUIRect &Button, bool Interactive, ColorRGBA Highlight)
 	{
-		if(Interactive && Ui.VisualMouseHovered(&Button))
-			DrawRoundedSurface(&Ui, Button, Ui.ScaleControlAlpha(ui_token::chat::line_menu::HOVER), ui_token::color::COLOR_TRANSPARENT, ui_token::list::RowRadius(Button.h));
+		if(!Interactive || !Ui.VisualMouseHovered(&Button))
+			return false;
+		DrawRoundedSurface(&Ui, Button, Ui.ScaleControlAlpha(Highlight), ui_token::color::COLOR_TRANSPARENT, ui_token::list::RowRadius(Button.h));
+		return true;
 	}
 
 	struct SLayout

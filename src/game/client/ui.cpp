@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 #endif
 
+#include "QmUi/QmDitherBanding.h"
 #include "QmUi/QmDropdown.h"
 #include "QmUi/QmUiPerf.h"
 #include "QmUi/UiButtons.h"
@@ -1039,6 +1040,10 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
 	if(m_pOptionalBackdrop)
 		m_pOptionalBackdrop->UseBackdropRegion({DrawParams.m_U0, DrawParams.m_V1, DrawParams.m_U1, DrawParams.m_V0});
+	// 模糊目标在半分辨率下完成全部 Dual Kawase 中间 pass（中间 pass 不做抖动，否则升采样后
+	// 会出现 2x2 斑点）；只有这里把模糊结果全分辨率合成到 8-bit 帧缓冲时才加静态 IGN 抖动。
+	// Noised 模糊模式（3）自带颗粒，不再重复叠加。
+	DrawParams.m_DitherBand = qm_dither::BlurPassDitherEnabled(true, g_Config.m_QmDitherBanding != 0, g_Config.m_QmBlurMode);
 	Graphics()->DrawRenderTarget(m_GaussianBlurTarget, DrawParams);
 	if(IsClipped())
 		UpdateClipping();
@@ -3321,7 +3326,11 @@ bool CUi::DrawQmIcon(const CUIRect &Rect, const EQmIcon Icon, const char *pFallb
 	// 连接质量图标的颜色由调用方按"档位/全局/自定义"三模式算好传入
 	//（ConfiguredQmSignalIconColor），这里不再叠加全局图标色，否则档位色
 	// 与自定义色会被内部策略覆盖回全局色（用户实测自定义不生效）。
-	pTextRender->TextColor(QmSignalIconFamily(Icon) ? Color : ConfiguredQmUiIconColor(Color, Icon));
+	// 图标也是文字字形：深色图标落在浅色表面上时不能沿用外层白色描边，
+	// 否则会出现一圈亮边压着图标；浅色文字仍保留原来的深色弱描边。
+	const ColorRGBA IconColor = QmSignalIconFamily(Icon) ? Color : ConfiguredQmUiIconColor(Color, Icon);
+	pTextRender->TextColor(IconColor);
+	pTextRender->TextOutlineColor(ResolveUiTextOutlineColor(IconColor, pTextRender->GetTextOutlineColor().a));
 	const CQmIconSemanticColorScope SemanticColorScope(QmUiIconHasSemanticColor(Icon));
 	// 实心态切换 Fill 字面渲染同一码位；字形文本与度量不变，缓存按预设自然隔离。
 	pTextRender->SetFontPreset(ForceOutlineStyle ? EFontPreset::ICON_FONT : QmUiIconFilledStyle(Icon) ? EFontPreset::ICON_FONT_FILL :

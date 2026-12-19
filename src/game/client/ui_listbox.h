@@ -345,7 +345,7 @@ public:
 		m_FillViewportHeightOverridden = true;
 	}
 
-	void DoHeader(const CUIRect *pRect, const char *pTitle, float HeaderHeight = 20.0f, float Spacing = 2.0f, int BackgroundCorners = IGraphics::CORNER_ALL);
+	void DoHeader(const CUIRect *pRect, const char *pTitle, float HeaderHeight = 20.0f, float Spacing = 2.0f, int BackgroundCorners = IGraphics::CORNER_ALL, float TopPadding = 0.0f);
 	// 行距：在**行首**推进一次（多列网格每行只算一次，第一行不算），DoNextItem 与
 	// SkipItems 走同一条步进。传入的行高就是单行内容高度，不要再把行距折进去。
 	void DoAutoSpacing(float Spacing = 20.0f)

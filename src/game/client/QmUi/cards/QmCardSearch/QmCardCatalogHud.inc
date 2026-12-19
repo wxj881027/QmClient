@@ -101,17 +101,6 @@ namespace
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_debug_graph[] = {
-		{nullptr, "cl_show_perf", "性能曲线"},
-		{Localizable("Panel opacity"), nullptr, "面板不透明度"},
-		{nullptr, "qm_monitoring_hud_opacity", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("qm:debug_graph", qm_debug_graph);
-}
-
-// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
-namespace
-{
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_dummy_miniview[] = {
 		{Localizable("Dummy window size"), nullptr, "分身小窗大小"},
 		{Localizable("Dummy window zoom"), nullptr, "分身小窗缩放"},
@@ -141,14 +130,13 @@ namespace
 		{Localizable("Always show song title and artist"), nullptr, "始终显示歌曲名与歌手"},
 		{Localizable("Background color"), nullptr, "背景颜色 灵动岛背景"},
 		{Localizable("Show team"), nullptr, "显示队伍"},
-		{Localizable("Use original style"), nullptr, "使用原始样式"},
+		{Localizable("Enable Dynamic Island"), "qm_hud_island_enabled", "启用灵动岛 使用原始样式"},
 		{Localizable("Enable system media control"), nullptr, "启用系统媒体控制 系统媒体控制 smtc"},
 		{Localizable("Show system media info on HUD"), nullptr, "在 HUD 上显示系统媒体信息 歌曲信息 歌名"},
 		{nullptr, "qm_hud_island_always_show_track_details", nullptr},
 		{nullptr, "qm_hud_island_bg_color", nullptr},
 		{nullptr, "qm_hud_island_bg_opacity", nullptr},
 		{nullptr, "qm_hud_island_show_team", nullptr},
-		{nullptr, "qm_hud_island_use_original_style", nullptr},
 		{nullptr, "qm_smtc_enable", nullptr},
 		{nullptr, "qm_smtc_show_hud", nullptr},
 	};
@@ -194,9 +182,8 @@ namespace
 		{Localizable("Advanced options"), nullptr, "高级选项"},
 		{Localizable("Animation duration"), nullptr, "动画持续多久"},
 		{Localizable("Detect compatible solo prompts from custom servers"), nullptr, "检测自定义服务器的兼容单人区域提示"},
-		{Localizable("Echo follows the original chat color"), nullptr, "Echo 跟随聊天里当时的实际颜色"},
-		{Localizable("Echo text color when not inheriting chat color"), nullptr, "Echo 不跟随聊天颜色时的文字颜色"},
 		{Localizable("Edge margin"), nullptr, "贴边边距"},
+		{Localizable("Enable HUD notification bar"), "qm_hud_notifications_enabled", "启用 HUD 通知栏 通知开关"},
 		{Localizable("Fade and slide"), nullptr, "淡入并滑入"},
 		{Localizable("Fade only"), nullptr, "仅淡入淡出"},
 		{Localizable("Join, version, rules, and help messages stay in chat instead of popups"), nullptr, "入服、版本、规则和帮助消息会留在聊天里，不弹出显示"},
@@ -212,15 +199,12 @@ namespace
 		{Localizable("Show important server prompts as notifications"), nullptr, "重要服务器提示改走通知栏"},
 		{Localizable("Show server help and usage messages"), nullptr, "显示服务器帮助和用法说明"},
 		{Localizable("Show unknown server messages"), nullptr, "显示未知服务器消息"},
-		{Localizable("System prompt text color"), nullptr, "系统提示文字颜色"},
 		{Localizable("Use notification category filters"), nullptr, "使用通知栏分类过滤"},
 		{nullptr, "qm_hud_notifications_anim_ms", nullptr},
 		{nullptr, "qm_hud_notifications_anim_type", nullptr},
 		{nullptr, "qm_hud_notifications_bg_color", nullptr},
 		{nullptr, "qm_hud_notifications_compat_solo", nullptr},
 		{nullptr, "qm_hud_notifications_echo", nullptr},
-		{nullptr, "qm_hud_notifications_echo_inherit_color", nullptr},
-		{nullptr, "qm_hud_notifications_echo_text_color", nullptr},
 		{nullptr, "qm_hud_notifications_edge_margin", nullptr},
 		{nullptr, "qm_hud_notifications_hold_ms", nullptr},
 		{nullptr, "qm_hud_notifications_max_visible", nullptr},
@@ -230,7 +214,6 @@ namespace
 		{nullptr, "qm_hud_notifications_show_prompts", nullptr},
 		{nullptr, "qm_hud_notifications_show_unknown", nullptr},
 		{nullptr, "qm_hud_notifications_system", nullptr},
-		{nullptr, "qm_hud_notifications_text_color", nullptr},
 		{nullptr, "qm_hud_notifications_text_size", nullptr},
 		{nullptr, "qm_hud_notifications_use_category_filters", nullptr},
 	};
@@ -242,7 +225,6 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_input_overlay[] = {
 		{Localizable("Bongo Tee"), nullptr, "BongoCat Bongo Cat 邦戈猫 键盘猫 键鼠桌宠"},
-		{Localizable("Horizontal position"), nullptr, "水平位置"},
 		{Localizable("Key press count color"), nullptr, "按键计数颜色"},
 		{Localizable("Key press count font size"), nullptr, "按键计数字号"},
 		{Localizable("Key press count label"), nullptr, "按键计数前缀文字"},
@@ -253,7 +235,6 @@ namespace
 		{Localizable("Show key press counts"), nullptr, "显示按键累计次数"},
 		{Localizable("Size"), nullptr, "桌宠大小"},
 		{Localizable("Skin"), "qm_input_overlay_bongo_skin", "Bongo Tee 桌宠皮肤 固定皮肤 跟随 Tee 皮肤名"},
-		{Localizable("Vertical position"), nullptr, "垂直位置"},
 		{nullptr, "qm_input_overlay", nullptr},
 		{nullptr, "qm_input_overlay_bongo", nullptr},
 		{nullptr, "qm_input_overlay_bongo_scale", nullptr},

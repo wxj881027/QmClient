@@ -354,7 +354,7 @@ TEST(SettingsPageLayout, PageListCardsUseExactProductionViewports)
 	EXPECT_FLOAT_EQ(Theme.m_ListViewportHeight, ThemeViewport);
 	// DoHeader 消费 LineHeight + 2 × LineSpacing，列表体再带上下两档容器内边距，
 	// 两段相加正好是整容器高度。
-	EXPECT_FLOAT_EQ(Theme.m_ContentHeight, ui_token::list::PaddedRowsHeight(ui_token::list::MAX_VISIBLE_ROWS, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight)) + Metrics.m_LineHeight + 2.0f * Metrics.m_LineSpacing);
+	EXPECT_FLOAT_EQ(Theme.m_ContentHeight, ui_token::list::PaddedRowsHeight(ui_token::list::MAX_VISIBLE_ROWS, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight)) + ui_token::list::HEADER_TOP_PADDING + Metrics.m_LineHeight + 2.0f * Metrics.m_LineSpacing);
 	// 少于最少可见行数时按最少行数测高，卡片不会缩成一行半。
 	const SSettingsListCardGeometry TwoThemes = ResolveSettingsGeneralThemeListGeometry(2, Metrics);
 	EXPECT_EQ(TwoThemes.m_VisibleRows, ui_token::list::THEME_MIN_VISIBLE_ROWS);
@@ -1533,5 +1533,27 @@ TEST(UiTheme, SelectionFollowsAccentAndControlHighlightsStayWhite)
 	const ColorRGBA DarkSurface(0.1f, 0.1f, 0.1f, 1.0f);
 	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::TEXT_ON_ACCENT);
 	g_Config.m_QmUiTextColorMode = 1;
-	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::NEUTRAL_BLACK);
+	EXPECT_EQ(ui_widget::CapsuleTabBarActiveLabelColor(DarkSurface), ui_token::color::TEXT_FORCED_DARK);
+}
+
+TEST(UiTheme, CapsuleTabBarTrackFollowsConfiguredControlSurface)
+{
+	struct SControlGuard
+	{
+		unsigned m_Color = g_Config.m_QmUiControlColor;
+		int m_Opacity = g_Config.m_QmUiControlOpacity;
+		~SControlGuard()
+		{
+			g_Config.m_QmUiControlColor = m_Color;
+			g_Config.m_QmUiControlOpacity = m_Opacity;
+		}
+	} Guard;
+	const ColorRGBA Surface(0.08f, 0.09f, 0.12f, 0.70f);
+	g_Config.m_QmUiControlColor = ColorHSLA(0.30f, 0.70f, 0.35f).Pack(false);
+	g_Config.m_QmUiControlOpacity = 58;
+	const auto Style = ui_widget::CapsuleTabBarStyleForSurface(Surface);
+	EXPECT_EQ(Style.m_CapsuleColor, ResolveConfiguredControlSurface());
+	// 玩家修改控件背景色后轨道同步跟随，不再固定为暗色叠层。
+	g_Config.m_QmUiControlColor = ColorHSLA(0.60f, 0.45f, 0.50f).Pack(false);
+	EXPECT_EQ(ui_widget::CapsuleTabBarStyleForSurface(Surface).m_CapsuleColor, ResolveConfiguredControlSurface());
 }

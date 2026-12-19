@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == 只給常用動作分配按鍵，截圖和控制檯可以留在預設位置。主動斷開放在需要刻意按到的組合鍵上，避免跑圖時誤退伺服器。
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== 只把重要提示和 Echo 路由到通知欄，加入、版本和規則留在聊天；持續時間不要太長，最多兩三條，避免遮住 HUD。
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == 匯出前先清空搜尋，確認複製的是完整列表；發現同一鍵有多條命令時到編輯器裡逐條清理，不要直接清空整個鍵。
 
@@ -75,9 +72,6 @@
 
 %d / %d maps
 == %d / %d 張地圖
-
-%d enabled clips · %s
-== 已啟用 %d 段 · %s
 
 %d entries
 == %d 項
@@ -153,9 +147,6 @@
 
 %s (/%s %s)
 == %s（/%s %s）
-
-%s (draft)
-== %s（草稿）
 
 %s and %s have swapped
 == %s 與 %s 已完成交換
@@ -352,9 +343,6 @@
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0 到 51，數字越小越清晰、檔案越大。留空則沿用設定頁裡的影片編碼 CRF。
 
-0-51, empty = default
-== 0-51，留空 = 預設
-
 100%
 == 100%
 
@@ -414,7 +402,7 @@
 == [戰隊] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## 尋找伺服器\n\n從開始頁選擇「開始遊戲」，然後選擇「互聯網」。按地圖名稱或伺服器名稱搜尋。\n\n## 縮小清單\n\n使用地圖難度與類別篩選。若清單為空，請選擇「重置篩選」。\n\n## 進入\n\n選擇伺服器並檢查玩家人數與延遲。離開搜尋框後按 Enter，或按兩下伺服器列。
 
 _ or ' ' = blank spacer
 == _ 或 ' ' = 空白間隔
@@ -1034,14 +1022,14 @@ Anti Latency Tools
 Anti latency tools
 == 反延遲工具
 
+Anti-aliasing
+== 抗鋸齒
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == 只影響匯出成片的抗鋸齒，與全域圖形設定相互獨立。選明確檔位時每一幀會繪製進多取樣離屏目標，遊戲本體可以保持低檔位省效能。超取樣（輸出小於視窗）本身已經能減輕鋸齒，兩者二選一即可。
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == 影片匯出抗鋸齒：-1 = 跟隨 gfx_fsaa_samples，0 = 關閉，2/4/8 = 多重取樣離屏渲染
-
-Anti-aliasing:
-== 抗鋸齒:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == 反欺騙特定速率限制（0 表示無限制）
@@ -1214,6 +1202,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 箭頭資源
 
+Ascending
+== 升序
+
 Ask for each file
 == 逐一詢問
 
@@ -1291,6 +1282,9 @@ Authenticate to rcon with a username
 
 Authentication
 == 驗證方式
+
+Author
+== 作者
 
 Authorized player forced vote '%s'
 == 授權玩家強制將投票設為 '%s'
@@ -1799,9 +1793,6 @@ Base prediction margin
 Basic
 == 基本
 
-Batch export of %d replays
-== 批次匯出 %d 個重播
-
 Batch render (%d)
 == 批次算繪（%d）
 
@@ -1971,7 +1962,7 @@ Blur mode
 == 模糊模式
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== 模糊 ROI 診斷探針：物理矩形 + 呼叫者統計
 
 Body
 == 身體
@@ -2792,6 +2783,9 @@ Click a slice to set color
 Click again to find the next location.
 == 再次點擊可尋找下一個位置
 
+Click outside or press Esc to close
+== 點擊外部或按 Esc 關閉
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 「玩家」「分身」兩個預覽分別編輯各自的一套資料：皮膚、身體色、腳色、預設眼睛、名稱和國家。「自定義顏色」開啟後才使用身體與腳色；預設眼睛只在新加入伺服器時應用。當前選中的預覽決定改哪一套。
 
@@ -2951,8 +2945,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == 取色器已儲存色樣（格式：名稱|#十六進位顏色，各項目以分號分隔）
 
-Color sampling:
-== 色彩取樣:
+Color sampling
+== 色彩取樣
 
 Color tee outlines by team for spectating
 == 按隊伍為 Tee 描邊著色，便於旁觀區分
@@ -3412,9 +3406,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == 封裝格式：MP4 相容性最好，MOV 適合剪輯，MKV 適合無損封存。
-
-Container:
-== 封裝格式:
 
 Contents
 == 目錄
@@ -4040,9 +4031,6 @@ Death tile outline width
 Deaths
 == 死亡數
 
-Debug graph
-== 調試圖表
-
 Debug graph panel opacity (percent)
 == 調試圖表面板不透明度（百分比）
 
@@ -4057,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == 調試模式
-
-Debug performance graph panel
-== 調試性能圖表面板
 
 Debug quad layer clipping.
 == 調試四層裁剪
@@ -4283,9 +4268,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == 每段開始前不錄製預放的 demo tick 數，用於恢復特效與聊天狀態（50 tick = 1 秒）
 
-Demofile: %s
-== 回放文件：%s
-
 Demos
 == 回放
 
@@ -4315,6 +4297,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == 深度解凍圖塊疊加 Alpha (0-100)
+
+Descending
+== 降序
 
 Deselect
 == 取消選擇
@@ -4401,7 +4386,7 @@ Disable after picking up other weapons
 == 拿到其他武器時停用
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== 對完全不透明的無貼圖 Quad 圖層停用混合；0 = 一律混合
 
 Disable client-initiated self-kill (K key / kill command)
 == 停用用戶端發起的自殺（K 鍵 / kill 指令）
@@ -4540,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == 消散
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== 對暗部漸層進行 8 位元抖動以抑制色帶（0=關閉，1=開啟）
 
 Do not auto-show server info on entering map
 == 進圖時不自動顯示伺服器資訊
@@ -5108,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == 已執行 Echo 指令
 
-Echo follows the original chat color
-== Echo 跟隨聊天裡當時的實際顏色
-
-Echo text color when not inheriting chat color
-== Echo 不跟隨聊天顏色時的文字顏色
-
 Echo the config value in chat window
 == 在聊天視窗回顯該設定值
 
@@ -5193,7 +5175,7 @@ Elevated
 == 提升的
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== 輸出 GPU 子區標記（測多執行緒錄製開銷時可關閉做 A/B）
 
 Emoji completion
 == 表情補全
@@ -5363,6 +5345,12 @@ Enable dynamic FOV
 Enable dynamic FOV, wider view at higher speed
 == 啟用動態視野，移動越快視野越寬
 
+Enable Dynamic Island
+== 啟用靈動島
+
+Enable Dynamic Island HUD style
+== 啟用靈動島 HUD 風格
+
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == 「顯示 HUD」是總開關；「生命與彈藥」「分數」分別控制兩塊基礎資訊。「本地時間」「秒數」讀取系統時鐘並按固定間隔重新整理；「投票結束後保留投票窗」讓結果停留而不是立即消失；「旁觀游標」在可用時繪製滑鼠指標。所有元素都在遊戲世界之後繪製，位置由各自佈局決定。
 
@@ -5428,6 +5416,9 @@ Enable hook countdown
 
 Enable HUD animations
 == 啟用 HUD 動畫
+
+Enable HUD notification bar
+== 啟用 HUD 通知欄
 
 Enable HUD rainbow colors
 == 啟用 HUD 彩虹色
@@ -5622,7 +5613,7 @@ Enable tile outlines
 == 啟用圖塊輪廓
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== 啟用 Tracy 效能分析標記（需要 QMCLIENT_ENABLE_TRACY 建置）
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 拖尾記錄 Tee 最近的位置並按長度、寬度、淡出和透明度繪製；顏色可固定或按隊伍/彩虹，錐形收尾讓軌跡更自然。「顯示他人拖尾」控制是否繪製其他玩家。
@@ -5672,6 +5663,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 打開/關閉測試命令（又名作弊）（設置僅在初始配置中有效）
 
+Enabled
+== 啟用
+
 Enables audio output and selects the playback device.
 == 啟用音訊輸出並選擇播放裝置。
 
@@ -5683,9 +5677,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == 匯出使用的編碼器；硬體編碼器僅在可用時顯示。
-
-Encoder:
-== 編碼器:
 
 Encoding format
 == 編碼格式
@@ -6017,9 +6008,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 Export preset
 == 匯出預設
 
-Export preset:
-== 匯出預設:
-
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == 匯出預設：0=自訂，1=日常(libx264/mp4)，2=高效分享(hevc/mp4)，3=剪輯(all-intra H.264/mp4)，4=交換(ProRes/mov)，5=最佳品質(all-intra H.264 4:4:4/mp4)，6=最快(硬體 h264/mp4)
 
@@ -6345,7 +6333,7 @@ Find / Next
 == 尋找 / 下一個
 
 Find a map and join a server
-== Find a map and join a server
+== 尋找地圖並加入伺服器
 
 Find all ban records for the specified IP address
 == 查詢指定 IP 的全部封禁記錄
@@ -6597,7 +6585,7 @@ FPS only
 == 僅影格率
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS 面板內容：0 僅影格率，1 幀耗時，2 網路和幀時間，3 主執行緒時間
 
 Fraction of players needed to pass a vote
 == 投票通過所需的玩家比例
@@ -6782,9 +6770,6 @@ Full map listen in same room
 Full quality nameplate count
 == 保持完整質量的名牌數量上限
 
-Full replay: %s
-== 完整重播 %s
-
 Full width
 == 全寬
 
@@ -6872,8 +6857,8 @@ Gaussian
 General
 == 常規
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== DDNet 通用玩法顯示：顯示其他玩家及其影子不透明度、背景貼圖和預設縮放。
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== DDNet 通用玩法顯示：顯示其他玩家及其影子不透明度，以及預設縮放。
 
 Generated skin outline color
 == 生成描邊顏色
@@ -7258,6 +7243,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == 你好呀
+
+Help
+== 幫助
 
 Help: %s
 == 幫助：%s
@@ -7679,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD 編輯器預覽
 
-HUD notifications
-== HUD 通知
+HUD notification bar
+== HUD 通知欄
 
 HUD rainbow colors
 == HUD 彩虹色
@@ -8180,9 +8168,6 @@ Invite to team
 Invites are disabled
 == 本伺服器已禁用隊伍邀請
 
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== 只在排查卡頓時開啟，並保持較低不透明度；看幀時間而不是單看 FPS，持續高於參考線才說明渲染超預算。
-
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == 只在 Gores 模式出現；人數控制在隊伍規模內，避免面板過高。不透明度保持能看清文字即可，正式比賽可以關掉減少干擾。
 
@@ -8401,9 +8386,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == demo 匯出關鍵影格間隔（GOP，影格）（0 = 編碼器預設，1 = 全影格內，60 = 建議）
-
-Keyframe interval (GOP):
-== 關鍵影格間隔 (GOP):
 
 Keypad
 == 單手鍵盤
@@ -10574,9 +10556,6 @@ Notification background
 Notification bar background color
 == 通知欄背景顏色
 
-Notification bar echo inherits chat echo color
-== 通知欄 echo 繼承聊天 echo 顏色
-
 Notification bar overrides echo messages
 == 通知欄接管 echo 消息
 
@@ -10595,14 +10574,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == 通知欄顯示未知伺服器消息
 
-Notification bar system message text color
-== 通知欄系統提示文字顏色
-
 Notification display duration (ms)
 == 通知欄停留時間（毫秒）
-
-Notification echo overlay text color
-== 通知欄 echo 覆蓋文字顏色
 
 Notification hold time
 == 每條顯示多久
@@ -10836,7 +10809,7 @@ Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
 Open server browser
-== Open server browser
+== 開啟伺服器瀏覽器
 
 Open settings
 == 開啟設定
@@ -11420,6 +11393,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == 播放回放
 
+Play shadow replay sounds and hit effects locally
+== 在本機播放影子回放的音效和命中特效
+
 Play slide-in rotation animation when switching weapon
 == 切換武器時播放滑入旋轉動畫
 
@@ -11440,6 +11416,9 @@ Play/pause the current demo
 
 Playback options
 == 播放選項
+
+Playback speed
+== 倍速
 
 Playback volume
 == 播放音量
@@ -12431,20 +12410,20 @@ Quads are used for background decoration
 Quality
 == 品質
 
-Quality (CQ):
-== 畫質 (CQ):
+Quality (CQ)
+== 畫質 (CQ)
 
-Quality (CRF):
-== 畫質 (CRF):
+Quality (CRF)
+== 畫質 (CRF)
 
-Quality (fixed):
-== 畫質（格式固定）:
+Quality (fixed)
+== 畫質（格式固定）
 
-Quality (ICQ):
-== 畫質 (ICQ):
+Quality (ICQ)
+== 畫質 (ICQ)
 
-Quality (QP):
-== 畫質 (QP):
+Quality (QP)
+== 畫質 (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == 畫質範圍 0-51，數值越低越清晰、檔案越大；留空使用下方影片編碼的 CRF。
@@ -12454,9 +12433,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == 跟隨網路品質
-
-Quality:
-== 畫質:
 
 Query current map info
 == 查詢當前地圖信息
@@ -13472,6 +13448,9 @@ Review existing files
 Reviews configuration values that differ from their defaults and resets them.
 == 檢查與預設值不同的設定項，並可將其重設。
 
+Rewind / Fast forward
+== 倒轉 / 快轉
+
 Rewind practice world
 == 回溯練習世界
 
@@ -13738,6 +13717,9 @@ Save-function is disabled on this server
 
 Saved
 == 已儲存
+
+Saved custom UI theme values (internal)
+== 已儲存的自訂介面主題數值（內部）
 
 Saved with your title and shared with other QmClient players.
 == 隨頭銜一起儲存，並同步給其他 QmClient 玩家。
@@ -14199,7 +14181,7 @@ Server browser filter string
 == 伺服器瀏覽器過濾字符串
 
 Server browser guide
-== Server browser guide
+== 伺服器瀏覽器指南
 
 Server browser sort column
 == 伺服器瀏覽器中的排序列
@@ -15107,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == 只顯示修改的配置變量
 
+Show only players on your own team; other teams are hidden.
+== 只顯示自己隊伍的玩家；其他隊伍會被隱藏。
+
 Show only servers with unfinished maps
 == 僅顯示未完成地圖的伺服器
 
@@ -15343,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == 顯示開始菜單圖片
+
+Show static borders
+== 顯示靜態邊框
 
 Show stats
 == 顯示統計數據
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == 可鉤物體
 
+Sort
+== 排序
+
 Sort by command
 == 按命令排序
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 統計板
+
+Static UI borders: 0=borderless (default), 1=show borders
+== 靜態介面邊框：0=無邊框（預設），1=顯示邊框
 
 Statistics
 == 統計數據
@@ -16670,8 +16664,8 @@ System message color
 System message text gradient color
 == 系統消息文字漸變顏色
 
-System prompt text color
-== 系統提示文字顏色
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== 系統提示跟隨聊天系統訊息顏色，Echo 跟隨其原始聊天顏色；分類過濾與通知背景位於「個性調整」中。
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：套用 · 上下鍵：選擇
@@ -17429,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == 面板統計本隊玩家的落水次數並按次數排序，最多顯示設定人數；「顯示 Tee」給每行加頭像，「不透明度」控制底板。只有 Gores 模式且本隊有資料時出現。
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== 浮層按當前按鍵狀態點亮鍵盤和滑鼠，位置與縮放以螢幕百分比儲存；「按鍵次數」在鍵帽上累加計數，可設定標籤、顏色和字號。它只讀取本地輸入，不傳送資料。
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== 勾選「顯示按鍵」，然後用「鍵盤大小」「滑鼠大小」和「不透明度」調整大小；在 HUD 編輯器中拖曳或捲動它來設定位置。
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== 「顯示其他隊伍」把隊友以外的 Tee 畫成半透明，值為 2 時只顯示本隊；「透明度」控制這層半透明的強度。「顯示背景四邊形」繪製地圖背景 quad，主要用於製圖排查或低端機降負載；「預設縮放」決定進入地圖時的鏡頭距離，「平滑縮放時長」控制滾輪縮放的過渡時間，0 為立即切換。
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== 勾選「顯示其他玩家」可將其他隊伍半透明繪製，在其下方的從屬列中設定影子不透明度，並使用「默認縮放」調整檢視；「顯示背景貼圖」已移至「背景」卡片。
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == 四條 HUD 分別讀取不同狀態：「卡鍵」顯示被系統或輸入層卡住的鍵，「錘子」顯示當前錘子狀態，「分身控制」顯示當前受控 Tee，「分身複製」顯示覆制開關。每行獨立排版，不改變輸入。
@@ -17832,7 +17826,7 @@ Total: %d save(s)
 == 總計：%d 個存檔
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU 測量：強制單執行緒錄製命令以確保 trace 完整性
 
 Trail alpha
 == 拖尾透明度
@@ -18029,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 模式把錘子和手槍的切換規則改成 KOG 習慣：開啟自動換槍後，切到錘子會在開火後回到手槍；「有額外武器時」按住開火短暫切錘再恢復。「禁用分身錘」阻止分身誤錘，「快速輸入」改變輸入傳送時機，「隱藏輔助線」和「跳過切換動畫」只改本地表現。Axiom 登入和移動方塊預測是獨立實驗項。
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== 開啟「啟用 HUD 通知欄」，然後選擇「重要伺服器提示改走通知欄」或「Echo 消息改走通知欄」；「個性調整」中可設定顯示時長、文字大小、動畫和顏色。
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 按住輪盤鍵時在「檢測距離」內尋找最近玩家並展開扇區，鬆開執行高亮項；每個動作有獨立開關和顏色，選單縮放、透明度、開關動畫可調。動作包括悄悄話、觀戰、加好友、組隊、複製名字/皮膚和改名佇列。
 
@@ -18055,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == 「鉤子強度」0 關閉、1 只畫圖示、2 圖示加數值；圖示和數值共用「大小」。「範圍」決定標記哪些玩家：自己、他人、僅強鉤、僅弱鉤或全部。強鉤與弱鉤顏色分別取兩個色值，標記按伺服器同步的鉤子強度狀態實時更新。
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== 通知欄在聊天框之外單獨繪製伺服器提示、Echo 和系統訊息；分類過濾決定哪些類別進入通知欄，持續時間、最大條數、動畫、背景色、文字色和字號控制排版。未進入通知欄的訊息仍留在聊天裡。
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 座標取玩家當前位置的 tile 小數，顯示在自己的或其他玩家名字牌上，X/Y 可分別開關。「X 對齊提示」在另一名玩家與你或分身的 X 差值持續落在視窗內時給 X 上色；嚴格模式要求整段時間都精確到百分之一 tile，普通模式允許 0.03 tile 誤差。
@@ -18190,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI 大小百分比
+
+UI theme preset: 0=default, 1=custom
+== 介面主題預設：0=預設，1=自訂
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == 無法刪除 %d 個選中項。第一個失敗項是“%s”。
@@ -18667,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == 統一邊框顏色
-
-Use original style
-== 使用原始樣式
-
-Use original style for Dynamic Island
-== 靈動島使用原版樣式
 
 Use pre-input to predict other players for more accurate input prediction
 == 使用預輸入預測其他玩家以獲得更精確的輸入預測
@@ -20024,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == 介面動畫強度（過渡、卡片入場、重排、滾動手感）和所有輸入框的文字游標形狀。
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== 顯示 FPS、幀時間、RTT 和預測提前量；幀時間條超過參考線即超出 60 FPS 預算。
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == 凍結狀態下讀取本地按住的錘子/鉤子輸入，在 Tee 旁用顏色和圖示提示；顯示範圍同時控制顏色和圖示物件，每個圖示有獨立開關，與方向鍵無關。自己的範圍包含主角色和分身；其他玩家需要同隊且伺服器支援預輸入。
 
@@ -20042,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == 「文字效果」是總開關，位掩碼分別啟用邊框、漸變、彩虹和發光；邊框與發光範圍控制外擴距離，漸變色和發光色獨立。「遊戲範圍」「觀戰範圍」分別決定對局和觀戰或回放中作用於誰；「演示模式」可只對指定玩家或範圍預覽效果。「擁擠時自動降級」按螢幕名字牌數量削減外層效果。效果在本地逐字繪製，人數越多開銷越大。
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== 面板直接讀取使用者端效能計數器：FPS 和幀時間是實際繪製間隔，RTT 來自網路層，預測提前量顯示本地模擬領先伺服器的時間；幀時間條以 60 FPS 的 16.7 ms 為參考線。它不修改任何遊戲狀態，只做診斷。
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
@@ -20134,14 +20117,6 @@ Hook
 [Direct touch input]
 Relative aim
 == 相對瞄準
-
-[Editor]
-Render map
-== Render map
-
-[Editor]
-Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

@@ -1233,7 +1233,7 @@ void CHud::RenderGameTimer()
 		TimerInfo.m_IsCritical = false;
 	}
 
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		m_RecordingStatusAnimState.Reset();
 		const float TimerWidth = TextRender()->TextWidth(TimerInfo.m_FontSize, TimerInfo.m_aText, -1, -1.0f);
@@ -2240,7 +2240,7 @@ void CHud::RenderFrozenHud()
 		return;
 
 	const bool IslandVisible = HasVisibleMediaIsland();
-	const auto FrozenInfo = g_Config.m_QmHudIslandUseOriginalStyle ? BuildHudFrozenTeamInfo(*GameClient()) : m_MediaIslandFrameCache.m_FrozenTeam;
+	const auto FrozenInfo = !g_Config.m_QmHudIslandEnabled ? BuildHudFrozenTeamInfo(*GameClient()) : m_MediaIslandFrameCache.m_FrozenTeam;
 	char aBuf[64];
 	if(!IslandVisible && BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf)))
 		TextRender()->Text(m_Width / 2.0f - TextRender()->TextWidth(10.0f, aBuf) / 2.0f, 12.0f, 10.0f, aBuf);
@@ -2795,8 +2795,7 @@ void CHud::RenderFollowSwitchCountdowns()
 		(ScreenX1 - ScreenX0) / std::max(1, Graphics()->ScreenWidth()),
 		(ScreenY1 - ScreenY0) / std::max(1, Graphics()->ScreenHeight()));
 	const ColorRGBA RingColor = MediaIslandCountdownColor(EHudMediaIslandCountdownType::SWITCH);
-	ColorRGBA BackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-	BackgroundColor.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);
+	ColorRGBA BackgroundColor = ResolveConfiguredHudIslandBackground();
 	for(auto &Ring : m_aSwitchCountdownRings)
 	{
 		if(Ring.m_Seen && (Ring.m_ClientId < 0 || Ring.m_ClientId >= MAX_CLIENTS || !GameClient()->m_Snap.m_aCharacters[Ring.m_ClientId].m_Active))
@@ -3202,7 +3201,7 @@ QmHudMapProgress::ESurface CHud::MapProgressSurface() const
 	const bool Enabled = GameClient()->m_HudEditor.IsActive() ||
 			     (GameClient()->m_TClient.IsGoresMapProgressEnabled() && !GetQmFocusModeDecisions().m_HideMapProgress);
 	return QmHudMapProgress::ResolveSurface(Enabled, g_Config.m_QmPlayerStatsMapProgressStyle,
-		g_Config.m_QmPlayerStatsHud != 0, g_Config.m_QmHudIslandUseOriginalStyle == 0);
+		g_Config.m_QmPlayerStatsHud != 0, g_Config.m_QmHudIslandEnabled);
 }
 
 void CHud::EnsureMediaIslandFrameCache() const
@@ -3227,7 +3226,7 @@ void CHud::EnsureMediaIslandFrameCache() const
 	Cache.m_LyricsRowCount = Lyrics.m_RowCount;
 	str_copy(Cache.m_aLyrics, Lyrics.m_aaRows[0], sizeof(Cache.m_aLyrics));
 	str_copy(Cache.m_aLyricsTranslation, Lyrics.m_aaRows[1], sizeof(Cache.m_aLyricsTranslation));
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 		return;
 	if(g_Config.m_QmShowFrozenText || g_Config.m_QmShowFrozenHud)
 		Cache.m_FrozenTeam = BuildHudFrozenTeamInfo(*GameClient());
@@ -3309,12 +3308,12 @@ void CHud::EnsureMediaIslandFrameCache() const
 
 bool CHud::HasVisibleMediaIsland() const
 {
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
-		return false;
-	EnsureMediaIslandFrameCache();
+	const bool Enabled = g_Config.m_QmHudIslandEnabled;
+	if(Enabled)
+		EnsureMediaIslandFrameCache();
 	const auto &Voting = GameClient()->m_Voting;
 	const bool VoteVisible = (Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive) && Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
-	return m_MediaIslandFrameCache.m_HasVisible || m_MediaIslandAnimState.m_SwapSlice.m_Active || VoteVisible;
+	return QmHudMediaIslandVisible(Enabled, m_MediaIslandFrameCache.m_HasVisible, m_MediaIslandAnimState.m_SwapSlice.m_Active, VoteVisible);
 }
 
 bool CHud::HasIncomingSwapSlice() const
@@ -3365,8 +3364,8 @@ namespace
 
 float CHud::GetTopIslandAvoidanceRight() const
 {
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
-		return 0.0f;
+	if(!g_Config.m_QmHudIslandEnabled)
+		return QmHudMediaIslandAvoidanceRight(false, 0.0f);
 	EnsureMediaIslandFrameCache();
 	if(m_MediaIslandFrameCache.m_AvoidanceValid)
 		return m_MediaIslandFrameCache.m_AvoidanceRight;
@@ -4658,8 +4657,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const float TimerRaceTextY = TimerRows.m_RaceY + (TimerRows.m_RaceH - TimerRaceFontSize) * 0.5f;
 	const float CheckpointFontSize = std::min(TimerCapsule.m_FontSize * 0.40f, TimerRows.m_CheckpointH);
 	const float CheckpointTextY = TimerRows.m_CheckpointY + (TimerRows.m_CheckpointH - CheckpointFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
-	ColorRGBA IslandBackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-	IslandBackgroundColor.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);
+	ColorRGBA IslandBackgroundColor = ResolveConfiguredHudIslandBackground();
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::MediaIsland, EditorTransformRect, EditorVisibleRect, QmHudEditor::EHorizontalPlacement::TransformOrigin);
 	m_MediaIslandLastVisibleRect = HudEditorScope.m_VisibleRect;
 	m_MediaIslandLastVisibleRectValid = true;
@@ -5422,7 +5420,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		}
 	}
 
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		constexpr float LegacyMediaBottomGap = 4.0f;
 		const float MediaBottomY = RenderLegacyMediaInfoAt(x + 4.0f, y);
@@ -5783,7 +5781,7 @@ void CHud::RenderSpectatorCount()
 
 	float StartX = 0.0f;
 	float StartY = 0.0f;
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		const float Fontsize = 6.0f;
 		const float BoxHeight = 14.0f;
@@ -6857,7 +6855,7 @@ void CHud::RenderLocalTime(float x)
 		return;
 	}
 
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		m_LocalTimeV2AnimState.Reset();
 
@@ -6959,7 +6957,7 @@ float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)
 	const bool Preview = GameClient()->m_HudEditor.IsActive();
 	if(m_LegacyMediaInfoRendered)
 		return CenterY;
-	if(!g_Config.m_QmHudIslandUseOriginalStyle || !g_Config.m_QmSmtcShowHud)
+	if(g_Config.m_QmHudIslandEnabled || !g_Config.m_QmSmtcShowHud)
 	{
 		return CenterY;
 	}
@@ -7171,7 +7169,7 @@ void CHud::OnRender()
 				PlayerStateRendered = true;
 				GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
 			}
-			if(!ShowMediaIsland && g_Config.m_QmHudIslandUseOriginalStyle)
+			if(!ShowMediaIsland && !g_Config.m_QmHudIslandEnabled)
 			{
 				RenderMovementInformation();
 				RenderSpectatorCount();
@@ -7415,7 +7413,7 @@ void CHud::RenderDDRaceEffects()
 		const float Alpha = QmHudRaceEffectAlpha(CurrentTick, ReceivedTick, Client()->GameTickSpeed());
 		if(m_ShowFinishTime && Alpha > 0.0f)
 		{
-			if(!g_Config.m_QmHudIslandUseOriginalStyle && (GameClient()->m_FinishSummary.Visible() || m_MediaIslandAnimState.m_FinishSummaryProgress > 0.001f))
+			if(g_Config.m_QmHudIslandEnabled && (GameClient()->m_FinishSummary.Visible() || m_MediaIslandAnimState.m_FinishSummaryProgress > 0.001f))
 				return;
 			str_time(m_DDRaceTime, TIME_HOURS_CENTISECS, aTime, sizeof(aTime));
 			str_format(aBuf, sizeof(aBuf), "Finish time: %s", aTime);
@@ -8085,8 +8083,7 @@ void CHud::RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRec
 	const float PanelX = std::clamp(Anchor.x + (Anchor.w - PanelWidth) * 0.5f, 4.0f, std::max(4.0f, m_Width - 4.0f - PanelWidth));
 	const float PanelY = QmIslandAttachmentY(Anchor, PanelHeight, m_Height);
 
-	ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-	Background.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);
+	ColorRGBA Background = ResolveConfiguredHudIslandBackground();
 	DrawSmoothRoundedRect(Graphics(), PanelX, PanelY, PanelWidth, PanelHeight,
 		std::min(PanelHeight * 0.5f, 4.9f), Background);
 

@@ -821,7 +821,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Draw(const CComma
 
 	std::array<float, (size_t)4 * 2> m;
 	GetStateMatrix(pCommand->m_State, m);
-	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), m.data());
+	// UI 模糊最终全分辨率合成输出到 8-bit 帧缓冲前叠加静态 IGN 抖动；其余离屏合成传 0。
+	PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), pCommand->m_DitherBand ? 1.0f : 0.0f);
 	vkCmdDrawIndexed(CommandBuffer, pCommand->m_PrimCount * 6, 1, 0, 0, 0);
 	ResetDrawCommandState(0);
 	return true;
@@ -961,7 +962,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	PushConstants.m_aWeights = pCommand->m_aWeights;
 	PushConstants.m_Pass = pCommand->m_Pass;
 	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), &PushConstants);
-	// 保留全屏视口、纹理和采样网格，仅限制本层的片元范围。
+	// 保留全屏视口、纹理和采样网格，仅限制最终输出的片元范围。
 	const auto &Regions = pCommand->m_Regions;
 	if(Regions.m_Count == 0)
 		vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);

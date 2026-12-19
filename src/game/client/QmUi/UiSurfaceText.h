@@ -29,7 +29,7 @@ public:
 			{
 				const ColorRGBA Foreground = ResolveConfiguredTextColor();
 				pTextRender->TextColor(Foreground.WithAlpha(m_PreviousText.a));
-				pTextRender->TextOutlineColor(ResolveUiSurfaceForeground(Foreground).WithAlpha(m_PreviousOutline.a));
+				pTextRender->TextOutlineColor(ResolveUiTextOutlineColor(Foreground, m_PreviousOutline.a));
 			}
 		}
 	}

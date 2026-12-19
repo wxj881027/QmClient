@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == 능동적 연결 끊기는 클라이언트를 닫지 않고 서버에서만 나가니, 일부러 쓸 때만 누르도록 두세요.
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== 고급 옵션에서 분류 필터와 색을 추가할 수 있습니다. 접속, 버전, 규칙, 도움말 문구는 그대로 채팅에 남습니다.
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == 모두 복사는 걸러진 행만 복사하니, 전체 목록이 필요하면 먼저 검색을 지우세요.
 
@@ -75,9 +72,6 @@
 
 %d / %d maps
 == %d / %d개 맵
-
-%d enabled clips · %s
-== 활성 클립 %d개 · %s
 
 %d entries
 == %d개 항목
@@ -153,9 +147,6 @@
 
 %s (/%s %s)
 == %s (/%s %s)
-
-%s (draft)
-== %s (임시 저장)
 
 %s and %s have swapped
 == %s와 %s가 교환했습니다
@@ -352,9 +343,6 @@
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0~51이며 작을수록 선명하고 파일이 커집니다. 비워 두면 설정 페이지의 비디오 인코딩 CRF를 사용합니다.
 
-0-51, empty = default
-== 0-51, 비우면 기본값
-
 100%
 == 100%
 
@@ -414,7 +402,7 @@
 == [클랜] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## 서버 찾기\n\n시작 페이지에서 '플레이'를 선택한 다음 '인터넷'을 선택하세요. 맵 이름이나 서버 이름으로 검색할 수 있습니다.\n\n## 목록 좁히기\n\n맵 난이도와 카테고리 필터를 사용하세요. 목록이 비어 있으면 '필터 초기화'를 선택하세요.\n\n## 참가\n\n서버를 선택하고 플레이어 수와 핑을 확인하세요. 검색 상자를 벗어난 뒤 Enter를 누르거나 서버 행을 두 번 클릭하세요.
 
 _ or ' ' = blank spacer
 == _ 또는 ' ' = 빈 공백
@@ -1034,14 +1022,14 @@ Anti Latency Tools
 Anti latency tools
 == 지연 방지 도구
 
+Anti-aliasing
+== 안티앨리어싱
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == 내보낸 영상에만 적용되는 안티앨리어싱이며 그래픽 설정과 독립적입니다. 명시적 단계를 선택하면 매 프레임을 멀티샘플 오프스크린 대상에 렌더링하므로, 게임 자체는 성능을 위해 낮은 설정을 유지할 수 있습니다. 슈퍼샘플링(출력이 창보다 작은 경우)만으로도 계단 현상이 줄어들므로 둘 중 하나만 사용하세요.
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == 영상 내보내기 안티에일리어싱: -1 = gfx_fsaa_samples 따름, 0 = 끔, 2/4/8 = 멀티샘플 오프스크린 렌더링
-
-Anti-aliasing:
-== 안티앨리어싱:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == 안티스푸프 특정 속도 제한 (0 = 무제한).
@@ -1214,6 +1202,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 화살표 에셋
 
+Ascending
+== 오름차순
+
 Ask for each file
 == 파일마다 확인
 
@@ -1291,6 +1282,9 @@ Authenticate to rcon with a username
 
 Authentication
 == 인증 방식
+
+Author
+== 제작자
 
 Authorized player forced vote '%s'
 == 권한 있는 플레이어가 강제로 투표 '%s'를 설정했습니다
@@ -1799,9 +1793,6 @@ Base prediction margin
 Basic
 == 기본
 
-Batch export of %d replays
-== 리플레이 %d개 일괄 내보내기
-
 Batch render (%d)
 == 일괄 렌더링 (%d개)
 
@@ -1971,7 +1962,7 @@ Blur mode
 == 흐림 모드
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== 블러 ROI 진단 프로브: 물리 사각형 + 호출자 통계
 
 Body
 == 몸통
@@ -2792,6 +2783,9 @@ Click a slice to set color
 Click again to find the next location.
 == 다음 위치를 찾으려면 다시 클릭하세요.
 
+Click outside or press Esc to close
+== 바깥을 클릭하거나 Esc를 눌러 닫기
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 플레이어 또는 Dummy 미리보기를 클릭하고 스킨 항목에 이름을 입력한 뒤 사용자 지정 색상을 켜서 몸과 발 색을 고릅니다.
 
@@ -2951,8 +2945,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == 저장된 색상 견본 (형식: 이름|#16진수, 항목은 세미콜론으로 구분)
 
-Color sampling:
-== 색상 샘플링:
+Color sampling
+== 색상 샘플링
 
 Color tee outlines by team for spectating
 == 관전 구분을 위해 팀별로 티 외곽선 색상 지정
@@ -3412,9 +3406,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == 컨테이너 형식: MP4는 호환성이 가장 좋고, MOV는 편집에, MKV는 무손실 보관에 적합합니다.
-
-Container:
-== 컨테이너:
 
 Contents
 == 목차
@@ -4040,9 +4031,6 @@ Death tile outline width
 Deaths
 == 사망 횟수
 
-Debug graph
-== 디버그 그래프
-
 Debug graph panel opacity (percent)
 == 디버그 그래프 패널 불투명도 (백분율)
 
@@ -4057,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == 디버그 모드
-
-Debug performance graph panel
-== 디버그 성능 그래프 패널
 
 Debug quad layer clipping.
 == 쿼드 레이어 클리핑 디버그
@@ -4283,9 +4268,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == 각 세그먼트 전에 녹화 없이 재생하는 데모 틱 수. 이펙트와 채팅 상태를 복원합니다 (50틱 = 1초)
 
-Demofile: %s
-== 데모 파일: %s
-
 Demos
 == 데모
 
@@ -4315,6 +4297,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == 심층 빙결 해제 타일 오버레이 알파 (0-100)
+
+Descending
+== 내림차순
 
 Deselect
 == 선택 해제
@@ -4401,7 +4386,7 @@ Disable after picking up other weapons
 == 다른 무기를 획득한 후 비활성화
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== 완전히 불투명한 무텍스처 Quad 레이어의 블렌딩 비활성화; 0 = 항상 블렌딩
 
 Disable client-initiated self-kill (K key / kill command)
 == 클라이언트 발 자살 비활성화 (K키 / kill 명령)
@@ -4540,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == 용해
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== 어두운 그라데이션의 밴딩을 억제하는 8비트 디더링 (0=끔, 1=켬)
 
 Do not auto-show server info on entering map
 == 입장 시 서버 정보를 자동으로 표시하지 않음
@@ -5108,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Echo 명령을 실행했습니다
 
-Echo follows the original chat color
-== Echo는 원래 채팅 색상을 따릅니다
-
-Echo text color when not inheriting chat color
-== 채팅 색상을 상속하지 않을 때의 Echo 텍스트 색상
-
 Echo the config value in chat window
 == 설정값을 채팅창에 표시
 
@@ -5193,7 +5175,7 @@ Elevated
 == 승격됨
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== GPU 하위 구역 마커 출력 (멀티스레드 녹화 오버헤드를 A/B 비교하려면 비활성화)
 
 Emoji completion
 == 이모지 자동 완성
@@ -5363,6 +5345,12 @@ Enable dynamic FOV
 Enable dynamic FOV, wider view at higher speed
 == 동적 시야 활성화, 이동이 빠를수록 시야가 넓어짐
 
+Enable Dynamic Island
+== 다이내믹 아일랜드 활성화
+
+Enable Dynamic Island HUD style
+== 다이내믹 아일랜드 HUD 스타일 활성화
+
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == 각 요소를 켠 다음 위치와 크기를 정하세요. HUD는 게임 화면 위에 그려집니다.
 
@@ -5428,6 +5416,9 @@ Enable hook countdown
 
 Enable HUD animations
 == HUD 애니메이션 활성화
+
+Enable HUD notification bar
+== HUD 알림바 활성화
 
 Enable HUD rainbow colors
 == HUD 무지개 색상 활성화
@@ -5622,7 +5613,7 @@ Enable tile outlines
 == 타일 외곽선 활성화
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Tracy 프로파일러 마커 활성화 (QMCLIENT_ENABLE_TRACY 빌드 필요)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 잔상을 켜고 길이와 사라짐을 정한 뒤, 화면이 복잡하면 다른 플레이어의 잔상을 끄세요.
@@ -5672,6 +5663,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 테스트 명령 (일명 치트) 활성화/비활성화 (초기 설정에서만 적용)
 
+Enabled
+== 활성화됨
+
 Enables audio output and selects the playback device.
 == 오디오 출력을 활성화하고 재생 장치를 선택합니다.
 
@@ -5683,9 +5677,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == 내보내기에 사용할 인코더입니다. 하드웨어 인코더는 사용 가능할 때만 표시됩니다.
-
-Encoder:
-== 인코더:
 
 Encoding format
 == 인코딩 형식
@@ -6017,9 +6008,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 Export preset
 == 내보내기 프리셋
 
-Export preset:
-== 내보내기 프리셋:
-
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == 내보내기 프리셋: 0=사용자 지정, 1=일상(libx264/mp4), 2=효율적 공유(hevc/mp4), 3=편집(all-intra H.264/mp4), 4=교환(ProRes/mov), 5=최고 품질(all-intra H.264 4:4:4/mp4), 6=최속(하드웨어 h264/mp4)
 
@@ -6345,7 +6333,7 @@ Find / Next
 == 찾기 / 다음
 
 Find a map and join a server
-== Find a map and join a server
+== 맵을 찾아 서버에 참가
 
 Find all ban records for the specified IP address
 == 지정된 IP 주소의 모든 차단 기록 찾기
@@ -6597,7 +6585,7 @@ FPS only
 == FPS만
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS 패널 내용: 0 FPS만, 1 프레임 시간, 2 네트워크 및 프레임 시간, 3 메인 스레드 시간
 
 Fraction of players needed to pass a vote
 == 투표 통과에 필요한 플레이어 비율
@@ -6782,9 +6770,6 @@ Full map listen in same room
 Full quality nameplate count
 == 전체 품질을 유지할 네임플레이트 수
 
-Full replay: %s
-== 전체 리플레이: %s
-
 Full width
 == 전체 너비
 
@@ -6872,8 +6857,8 @@ Gaussian
 General
 == 일반
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== DDNet 일반 게임플레이 표시: 다른 플레이어와 그림자 불투명도, 배경 쿼드, 기본 줌.
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== DDNet 일반 게임플레이 표시: 다른 플레이어와 그림자 불투명도, 그리고 기본 줌.
 
 Generated skin outline color
 == 생성된 외곽선 색상
@@ -7258,6 +7243,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == 안녕!
+
+Help
+== 도움말
 
 Help: %s
 == 도움말: %s
@@ -7679,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD 편집기 미리보기
 
-HUD notifications
-== HUD 알림
+HUD notification bar
+== HUD 알림바
 
 HUD rainbow colors
 == HUD 무지개 색상
@@ -8180,9 +8168,6 @@ Invite to team
 Invites are disabled
 == 초대가 비활성화되었습니다
 
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== 이것은 진단용 오버레이일 뿐 게임플레이 데이터가 아니므로 지도를 가리면 불투명도를 낮추세요.
-
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Gores 모드에서만 나타납니다. 팀이 없는 플레이어도 세려면 팀 0 포함을 켜세요.
 
@@ -8401,9 +8386,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == 데모 내보내기 키프레임 간격(GOP, 프레임) (0 = 인코더 기본값, 1 = 올인트라, 60 = 권장)
-
-Keyframe interval (GOP):
-== 키프레임 간격 (GOP):
 
 Keypad
 == 한손 키패드
@@ -10574,9 +10556,6 @@ Notification background
 Notification bar background color
 == 알림바 배경 색상
 
-Notification bar echo inherits chat echo color
-== 알림바 echo가 채팅 echo 색상 상속
-
 Notification bar overrides echo messages
 == 알림바가 echo 메시지 가로채기
 
@@ -10595,14 +10574,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == 알림바에 알 수 없는 서버 메시지 표시
 
-Notification bar system message text color
-== 알림바 시스템 메시지 텍스트 색상
-
 Notification display duration (ms)
 == 알림바 표시 시간 (밀리초)
-
-Notification echo overlay text color
-== 알림바 echo 텍스트 색상 오버라이드
 
 Notification hold time
 == 알림 표시 시간
@@ -10836,7 +10809,7 @@ Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
 Open server browser
-== Open server browser
+== 서버 브라우저 열기
 
 Open settings
 == 설정 열기
@@ -11420,6 +11393,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == 리플레이 재생
 
+Play shadow replay sounds and hit effects locally
+== 고스트 리플레이의 효과음과 피격 효과를 로컬에서 재생
+
 Play slide-in rotation animation when switching weapon
 == 무기 전환 시 슬라이드인 회전 애니메이션 재생
 
@@ -11440,6 +11416,9 @@ Play/pause the current demo
 
 Playback options
 == 재생 옵션
+
+Playback speed
+== 배속
 
 Playback volume
 == 재생 볼륨
@@ -12431,20 +12410,20 @@ Quads are used for background decoration
 Quality
 == 품질
 
-Quality (CQ):
-== 품질 (CQ):
+Quality (CQ)
+== 품질 (CQ)
 
-Quality (CRF):
-== 품질 (CRF):
+Quality (CRF)
+== 품질 (CRF)
 
-Quality (fixed):
-== 품질 (형식 고정):
+Quality (fixed)
+== 품질 (형식 고정)
 
-Quality (ICQ):
-== 품질 (ICQ):
+Quality (ICQ)
+== 품질 (ICQ)
 
-Quality (QP):
-== 품질 (QP):
+Quality (QP)
+== 품질 (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == 품질 범위는 0-51이며 낮을수록 선명하고 파일이 커집니다. 비워 두면 아래 동영상 인코딩 CRF를 사용합니다.
@@ -12454,9 +12433,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == 네트워크 품질 따르기
-
-Quality:
-== 품질:
 
 Query current map info
 == 현재 맵 정보 조회
@@ -13472,6 +13448,9 @@ Review existing files
 Reviews configuration values that differ from their defaults and resets them.
 == 기본값과 다른 설정 값을 검토하고 초기화합니다.
 
+Rewind / Fast forward
+== 되감기 / 빨리 감기
+
 Rewind practice world
 == 연습 세계 되돌리기
 
@@ -13738,6 +13717,9 @@ Save-function is disabled on this server
 
 Saved
 == 저장했습니다
+
+Saved custom UI theme values (internal)
+== 저장된 사용자 지정 UI 테마 값 (내부)
 
 Saved with your title and shared with other QmClient players.
 == 칭호와 함께 저장되며 다른 QmClient 플레이어에게 공유됩니다.
@@ -14199,7 +14181,7 @@ Server browser filter string
 == 서버 브라우저 필터 문자열
 
 Server browser guide
-== Server browser guide
+== 서버 브라우저 안내
 
 Server browser sort column
 == 서버 브라우저 정렬 열
@@ -15107,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == 수정된 설정 변수만 표시
 
+Show only players on your own team; other teams are hidden.
+== 자기 팀 플레이어만 표시하고 다른 팀은 숨깁니다.
+
 Show only servers with unfinished maps
 == 미완료 맵이 있는 서버만 표시
 
@@ -15343,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == 시작 메뉴 이미지 표시
+
+Show static borders
+== 정적 테두리 표시
 
 Show stats
 == 통계 표시
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == 갈고리 가능한 블록
 
+Sort
+== 정렬
+
 Sort by command
 == 명령 기준 정렬
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 통계판
+
+Static UI borders: 0=borderless (default), 1=show borders
+== 정적 UI 테두리: 0=테두리 없음(기본값), 1=테두리 표시
 
 Statistics
 == 통계 데이터
@@ -16670,8 +16664,8 @@ System message color
 System message text gradient color
 == 시스템 메시지 텍스트 그라데이션 색상
 
-System prompt text color
-== 시스템 프롬프트 텍스트 색상
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== 시스템 프롬프트는 채팅 시스템 메시지 색상을 따르고 Echo는 원래 채팅 색상을 따릅니다. 카테고리 필터와 알림 배경은 '개인 설정'에 있습니다.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: 적용 · 위/아래: 선택
@@ -17429,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Gores 익사 보드 표시를 선택하고 표시할 플레이어 수와 카드 불투명도를 설정하며, 아바타에는 플레이어 Tee 표시를 추가하세요.
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== 입력 표시를 선택한 다음 키보드 크기, 마우스 크기, 불투명도, 위치 슬라이더로 크기와 위치를 조정하세요.
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== '입력 표시'를 체크한 다음 '키보드 크기', '마우스 크기', '불투명도'로 크기를 조정하세요. 위치는 HUD 편집기에서 드래그하거나 스크롤하여 설정합니다.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== '다른 플레이어 표시'를 체크하면 다른 팀이 반투명하게 그려집니다. 그 아래 종속 행에서 그림자 불투명도를 설정하고, '배경 쿼드 표시'와 '기본 줌'으로 화면을 조정하세요.
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== '다른 플레이어 표시'를 체크하면 다른 팀이 반투명하게 그려집니다. 그 아래 종속 행에서 그림자 불투명도를 설정하고 보기에는 '기본 줌'을 사용하세요. '배경 쿼드 표시'는 '배경' 카드로 이동했습니다.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == 키 걸림 상태 표시, 해머 상태 표시, dummy 조작 상태 표시, dummy 복사 상태 표시 중 필요한 것을 선택하세요.
@@ -17832,7 +17826,7 @@ Total: %d save(s)
 == 총계：%d 개 저장됨
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU 측정: trace 무결성을 위해 단일 스레드 명령 기록 강제
 
 Trail alpha
 == 트레일 투명도
@@ -18029,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 모드 사용을 켜거나 Gores 모드에서 자동 사용에 맡기고, 자동 무기 전환 같은 항목을 고른 뒤 Gores 모드 키를 할당합니다.
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== 'HUD 알림바 활성화'를 켠 다음 '중요한 서버 프롬프트를 알림으로 표시' 또는 'Echo 메시지를 알림으로 전달'을 선택하세요. '개인 설정'에서 표시 시간, 텍스트 크기, 애니메이션 및 색상을 설정합니다.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == "파이 메뉴 활성화"를 켜고 "바인드" 페이지에서 "파이 메뉴" 명령을 지정하세요. 플레이어 근처에서 그 키를 누른 채 옵션 위에서 놓으면 됩니다. 옵션을 두 목록 사이로 끌어 표시 여부를 바꿀 수 있습니다.
 
@@ -18055,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == 갈고리 강도 아이콘 표시를 켜고, 필요하면 갈고리 강도 숫자 표시를 켠 뒤 갈고리 강도 범위를 고릅니다.
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== 중요 서버 안내를 알림으로 표시 또는 Echo 메시지를 알림으로 보내기를 켜고, 알림 표시 시간과 글자 크기를 설정하세요.
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 내 좌표 표시 또는 다른 플레이어 좌표 표시를 켜고, X 표시와 Y 표시를 선택하세요.
@@ -18190,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI 크기 백분율
+
+UI theme preset: 0=default, 1=custom
+== UI 테마 프리셋: 0=기본값, 1=사용자 지정
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == %d개의 선택된 항목을 삭제할 수 없습니다. 첫 번째 실패 항목은 '%s'입니다.
@@ -18667,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == 윤곽선 색상 통일
-
-Use original style
-== 원본 스타일 사용
-
-Use original style for Dynamic Island
-== 다이나믹 아일랜드 오리지널 스타일 사용
 
 Use pre-input to predict other players for more accurate input prediction
 == 사전 입력을 사용하여 다른 플레이어를 예측해 더 정확한 입력 예측
@@ -20024,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == 인터페이스 동작량(전환, 카드 등장, 재배열 애니메이션, 스크롤 감각)과 모든 입력 필드의 커서 모양을 설정합니다.
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== FPS, 프레임 시간, RTT, 예측 리드를 표시합니다. 기준선을 넘는 막대는 60 FPS 프레임 예산을 초과한 것입니다.
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == 표시 대상은 Tee 색상과 아이콘에 모두 적용됩니다. 각 아이콘은 방향키 표시와 별개로 켜거나 끌 수 있습니다.
 
@@ -20042,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == "네임플레이트 텍스트 효과"를 켜고 "개별 조정"을 연 뒤 "테두리", "그라데이션", "무지개", "발광"을 켜고 해당 범위와 색상을 설정하세요.
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== cl_show_perf 1을 입력하면 패널이 표시됩니다.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
@@ -20134,14 +20117,6 @@ Hook
 [Direct touch input]
 Relative aim
 == 상대 조준
-
-[Editor]
-Render map
-== Render map
-
-[Editor]
-Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

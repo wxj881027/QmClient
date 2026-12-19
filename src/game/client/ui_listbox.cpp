@@ -175,7 +175,7 @@ float CListBox::ResolveRowCornerRadius() const
 	return ui_token::radius::SMALL_MENU;
 }
 
-void CListBox::DoHeader(const CUIRect *pRect, const char *pTitle, float HeaderHeight, float Spacing, int BackgroundCorners)
+void CListBox::DoHeader(const CUIRect *pRect, const char *pTitle, float HeaderHeight, float Spacing, int BackgroundCorners, float TopPadding)
 {
 	CUIRect View = *pRect;
 	CUIRect Header;
@@ -186,8 +186,10 @@ void CListBox::DoHeader(const CUIRect *pRect, const char *pTitle, float HeaderHe
 	m_HeaderThisFrame = true;
 
 	// background
-	View.HSplitTop(HeaderHeight + Spacing, &Header, nullptr);
-	DrawRoundedSurface(Ui(), Header, Ui()->ScaleBackgroundAlpha(ColorRGBA(0.0f, 0.0f, 0.0f, 0.15f)), ColorRGBA(), m_ContainerRadius, 0.0f, m_BackgroundCorners & IGraphics::CORNER_T);
+	View.HSplitTop(TopPadding + HeaderHeight + Spacing, &Header, nullptr);
+	DrawRoundedSurface(Ui(), Header, Ui()->ScaleBackgroundAlpha(ui_token::list::CONTAINER_BACKGROUND), ColorRGBA(), m_ContainerRadius, 0.0f, m_BackgroundCorners & IGraphics::CORNER_T);
+	View.y += TopPadding;
+	View.h = std::max(0.0f, View.h - TopPadding);
 
 	// draw header
 	View.HSplitTop(HeaderHeight, &Header, &View);
@@ -306,7 +308,7 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	// background
 	m_BackgroundDrawn = Background;
 	if(Background)
-		DrawRoundedSurface(Ui(), View, Ui()->ScaleBackgroundAlpha(ColorRGBA(0.0f, 0.0f, 0.0f, 0.15f)), ColorRGBA(), m_ContainerRadius, 0.0f, m_BackgroundCorners & (m_HasHeader ? IGraphics::CORNER_B : IGraphics::CORNER_ALL));
+		DrawRoundedSurface(Ui(), View, Ui()->ScaleBackgroundAlpha(ui_token::list::CONTAINER_BACKGROUND), ColorRGBA(), m_ContainerRadius, 0.0f, m_BackgroundCorners & (m_HasHeader ? IGraphics::CORNER_B : IGraphics::CORNER_ALL));
 	// 容器内边距：行区在内边距内侧排版，选中/悬浮胶囊不压在容器圆角上（实机反馈：
 	// 网格首行高亮压在圆角上、看起来「超出列表」）。高度已在上面按
 	// PaddedRowsHeight 计入两档内边距，所以这里只内缩、不减少可见行数。

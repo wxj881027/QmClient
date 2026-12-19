@@ -127,16 +127,16 @@ namespace ui_token::color
 	inline constexpr ColorRGBA NEUTRAL_BLACK{0.0f, 0.0f, 0.0f, 1.0f};
 	inline constexpr ColorRGBA COLOR_TRANSPARENT{0.0f, 0.0f, 0.0f, 0.0f};
 	// 手动文本模式的强制前景（ResolveUiTextColor 的模式 1/2），与自动对比推导无关。
-	// 与 NEUTRAL_* 同值但语义不同：这里是「用户指定白/黑字」，那边是「颜色基准」。
+	// 浅色底上的「黑字」采用 GitHub Light 深墨色，而不是压死黑。
 	inline constexpr ColorRGBA TEXT_FORCED_LIGHT = NEUTRAL_WHITE;
-	inline constexpr ColorRGBA TEXT_FORCED_DARK = NEUTRAL_BLACK;
 	// 拖动磁吸辅助线：淡蓝白半透明，压在深色预览或游戏画面上都能读清，
 	// 又不盖住被拖的内容（名牌自由布局与 HUD 编辑器共用同一档）。
 	inline constexpr ColorRGBA DRAG_GUIDE{0.62f, 0.82f, 1.0f, 0.45f};
 	// 自适应对比双色：浅表面用深前景、深表面用浅前景（胶囊导航等明暗推导）。
 	// 成对修改，保持两者的对比关系；透明度由调用点 WithAlpha 决定。
-	inline constexpr ColorRGBA ADAPTIVE_ON_LIGHT{0.09f, 0.10f, 0.12f, 1.0f};
+	inline constexpr ColorRGBA ADAPTIVE_ON_LIGHT{0.122f, 0.137f, 0.157f, 1.0f};
 	inline constexpr ColorRGBA ADAPTIVE_ON_DARK{0.97f, 0.98f, 1.0f, 1.0f};
+	inline constexpr ColorRGBA TEXT_FORCED_DARK = ADAPTIVE_ON_LIGHT;
 
 	// SURFACE_HIGHLIGHT 的暗色对偶：亮表面上的悬停/按压反馈（压暗而非提亮）。
 	inline constexpr ColorRGBA SURFACE_HIGHLIGHT_DARK{0.0f, 0.0f, 0.0f, 0.06f};
@@ -192,38 +192,16 @@ namespace ui_token::color
 	}
 } // namespace ui_token::color
 
-// 回放控制卡（demo 播放与 Rank 1 / 练习组查看模式共用）的组件内部角色色。
-// 强调色不在这里：它跟随 UiTheme.m_Accent，也就是 qm_ui_accent_color。
+// 回放控制卡（demo 播放与 Rank 1 / 练习组查看模式共用）只保留时间线/轨道/工作台
+// 的专用度量；卡面、按钮、槽位与遮罩颜色统一取 UiTheme / ui_token::color，
+// 单行控件高度/间距继续走 ui_token::settings（不再另造一套回放配色与行高）。
 namespace ui_token::replay
 {
-	// 控制卡外壳：投影、描边、内底；模糊不可用时不透明档兜底。
-	inline constexpr ColorRGBA CARD_SHADOW = color::SURFACE_SHADOW;
-	inline constexpr ColorRGBA CARD_BORDER{0.65f, 0.69f, 0.77f, 0.12f};
-	inline constexpr ColorRGBA CARD_FILL_BLURRED{0.07f, 0.08f, 0.11f, 0.56f};
-	inline constexpr ColorRGBA CARD_FILL_OPAQUE{0.07f, 0.08f, 0.11f, 0.92f};
-	// 传输按钮条、进度槽与标记阴影。
-	inline constexpr ColorRGBA TRANSPORT_BAR{1.0f, 1.0f, 1.0f, 0.045f};
-	// 名称栏里的普通动作按钮底；比常驻提示层亮一档，但仍是中性白。
-	inline constexpr ColorRGBA CONTROL_FILL{1.0f, 1.0f, 1.0f, 0.08f};
-	// 只做分区提示的浅底，例如显示选项里的固定控件槽。
-	inline constexpr ColorRGBA CONTROL_FILL_SUBTLE{1.0f, 1.0f, 1.0f, 0.04f};
-	// “回放显示”胶囊页签的底；比控制卡内底再亮一档，页签边界才读得出来。
-	inline constexpr ColorRGBA DISPLAY_BASE{0.10f, 0.11f, 0.14f, 1.0f};
-	// 进度条播放头：白色高光压到 95%，避免压住其下方的切片标记。
-	inline constexpr ColorRGBA PLAYHEAD{1.0f, 1.0f, 1.0f, 0.95f};
-	inline constexpr ColorRGBA SEEK_TRACK{0.0f, 0.0f, 0.0f, 0.28f};
-	inline constexpr ColorRGBA MARKER_SHADOW{0.15f, 0.10f, 0.0f, 0.75f};
-	// Live 指示：直播红点与不可回直播的灰点。
-	inline constexpr ColorRGBA LIVE_ON{1.0f, 0.0f, 0.0f, 1.0f};
-	inline constexpr ColorRGBA LIVE_OFF{0.6f, 0.6f, 0.6f, 1.0f};
-	// 导出弹窗的压暗层；比 SURFACE_OVERLAY 深一档，保证弹窗文字压得住地图。
-	inline constexpr ColorRGBA POPUP_BACKDROP{0.0f, 0.0f, 0.0f, 0.5f};
 	// 剪辑工作台的轨道、时间标尺、侧栏与导出中心度量。
 	inline constexpr float WORKBENCH_HEIGHT = 320.0f;
 	inline constexpr float WORKBENCH_MIN_COLUMNS = 720.0f;
 	inline constexpr float WORKBENCH_WRAP_WIDTH = 420.0f;
 	inline constexpr float WORKBENCH_SIDEBAR_WIDTH = 288.0f;
-	inline constexpr float WORKBENCH_ROW = 24.0f;
 	inline constexpr float WORKBENCH_CLIP_ROW = 32.0f;
 	inline constexpr float WORKBENCH_RULER_LABEL = 56.0f;
 	inline constexpr float WORKBENCH_CLIP_HANDLE = 6.0f;
@@ -765,12 +743,27 @@ namespace ui_token::radius
 	inline constexpr float PILL = 999.0f; // 由绘制层按短边一半裁剪
 } // namespace ui_token::radius
 
+// 胶囊页签在浅色表面上的压暗叠层：与 SURFACE_HIGHLIGHT 白色系成对，
+// 固定设计含义放在组件命名空间，绘制代码不再写裸黑色字面量。
+namespace ui_token::tabbar
+{
+	inline constexpr ColorRGBA INACTIVE_DARK{0.0f, 0.0f, 0.0f, 0.07f};
+	inline constexpr ColorRGBA HOVER_DARK{0.0f, 0.0f, 0.0f, 0.12f};
+} // namespace ui_token::tabbar
+
 // 设置页排版标尺：页面内边距、页签、卡片、行高与行距都在这里。
 // 数值全部是「未缩放」的基准值，实际使用经过 SSettingsContentMetrics 换算。
 namespace ui_token::settings
 {
 	// 内容区最大宽度：宽屏下设置卡片不再无限拉宽，保持可读行长。
 	inline constexpr float MAX_CONTENT_WIDTH = 1000.0f;
+	// 设置行控件列：同一用途跨卡片共用一套宽度口径，调用点不再写比例或像素。
+	inline constexpr float NUMBER_CONTROL_WIDTH_RATIO = 0.26f;
+	inline constexpr float NUMBER_CONTROL_BASE_WIDTH = 74.0f;
+	inline constexpr float NUMBER_CONTROL_UNIT_RESERVE_WIDTH = 34.0f;
+	inline constexpr float NUMBER_CONTROL_MAX_WIDTH = 128.0f;
+	inline constexpr float SHORT_CHOICE_MIN_WIDTH = 160.0f;
+	inline constexpr float ACTION_MIN_WIDTH = 72.0f;
 	// 页面右侧给覆盖式滚动条让出的宽度槽。
 	inline constexpr float OUTER_SCROLLBAR_SLOT = 20.0f;
 	// 页面四周内边距：内容不贴着窗口边缘。
@@ -877,9 +870,8 @@ namespace ui_token::assets_card
 	inline constexpr float ACTION_ICON_SIZE = 10.0f;
 	inline constexpr float ACTION_INSET = spacing::SM;
 	inline constexpr float ACTION_GAP = spacing::XS;
-	// 悬浮动作按钮压在贴图上：常态保留深色哑光底保证亮贴图上的图标可读，
-	// 悬浮/按下反馈由公共图标按钮（ui_widget::DoIconButton）统一叠加。
-	inline constexpr ColorRGBA ACTION_SURFACE{0.04f, 0.05f, 0.07f, 0.68f};
+	// 悬浮动作按钮与其他图标按钮共用 ResolveConfiguredControlSurface()，
+	// 不再给资源卡片另造一套深色哑光底。
 
 	// 底部搜索 / 排序 / 按钮只能单行：搜索框让出空间但不低于最小宽度；
 	// 排序下拉给紧凑宽度，把空间优先留给搜索框。
@@ -895,6 +887,8 @@ namespace ui_token::assets_card
 	// 大图预览浮层：遮罩、圆角描边、关闭按钮与底部信息条。
 	inline constexpr float PREVIEW_BACKDROP_ALPHA = 0.68f;
 	inline constexpr float PREVIEW_BORDER_ALPHA = 0.18f;
+	inline constexpr ColorRGBA PREVIEW_BACKDROP{0.0f, 0.0f, 0.0f, PREVIEW_BACKDROP_ALPHA};
+	inline constexpr ColorRGBA PREVIEW_BORDER{1.0f, 1.0f, 1.0f, PREVIEW_BORDER_ALPHA};
 	inline constexpr float PREVIEW_CLOSE_SIZE = 28.0f;
 	inline constexpr float PREVIEW_INFO_HEIGHT = 50.0f;
 	inline constexpr float PREVIEW_INFO_MIN_WIDTH = 280.0f;
@@ -1030,6 +1024,11 @@ namespace ui_token::list
 	// 行内左右内边距与弹层条目同一条公式（max(8, 字号 × 0.75)）：文字不再贴着
 	// 胶囊左缘，窄窗口里也不会跟着一起挤没。
 	inline float RowInsetX(const float FontSize) { return dropdown::EntryInsetX(FontSize); }
+
+	// 列表容器底色：语言、主题、资源等列表共用同一份暗底，避免资源页另起一套。
+	inline constexpr ColorRGBA CONTAINER_BACKGROUND{0.0f, 0.0f, 0.0f, 0.15f};
+	// 带标题的列表（主题列表）在标题内容上方留出的内边距，避免右侧圆形操作按钮贴顶。
+	inline constexpr float HEADER_TOP_PADDING = spacing::SM;
 
 	// 容器内边距：行胶囊不能贴着容器圆角，选中/悬浮填充才不会从圆角外侧探出去
 	// （实机反馈：网格里第一行的高亮压在容器圆角上，看起来「超出列表」）。
@@ -1492,17 +1491,17 @@ namespace ui_token::bind_menu
 // 数值本来就不同，不要互相抄数字；需要跨空间换算时由绘制点按聊天像素尺寸折算。
 namespace ui_token::chat
 {
-	// 聊天行菜单的内部角色色。弹层配置为深色底板染色，避免下方聊天记录干扰阅读。
+	// 聊天行菜单沿用 HUD 配色：面板底取 `ResolveConfiguredHudIslandBackground()` 的动态岛颜色与
+	// 不透明度，正文/弱化/选中文字复用 `ui_token::chat::completion`，这里只保留菜单角色派生。
 	namespace line_menu
 	{
-		inline ColorRGBA Panel(ColorRGBA Layer)
-		{
-			const ColorRGBA Base = color::SURFACE_GLASS.WithAlpha(0.94f);
-			return color::UiColorMix(Base, Layer, 0.08f * Layer.a).WithAlpha(Base.a + (1.0f - Base.a) * Layer.a);
-		}
-
+		// 标题栏中性提亮，叠在灵动岛底板上，不另起一套深色底板。
 		inline constexpr ColorRGBA HEADER = color::TINT_HUD_CARD;
-		inline constexpr ColorRGBA HOVER = color::TINT_HUD_BAR;
+		// 悬停底沿用 / 命令补全 HUD 的强调色选中底（22% 强调色，悬停档再弱到 65%）。
+		inline ColorRGBA Hover(ColorRGBA Accent)
+		{
+			return Accent.WithAlpha(0.22f).WithMultipliedAlpha(0.65f);
+		}
 	}
 
 	inline constexpr ColorRGBA TRANSLATION_BUBBLE_TINT{0.78f, 0.86f, 1.0f, 1.0f};
@@ -1607,9 +1606,9 @@ namespace ui_token::chat
 		// 标题与首行、末行与底栏之间的缝。
 		inline constexpr float HEADER_GAP = spacing::XS;
 		inline constexpr float FOOTER_GAP = spacing::XS;
-		// 选中行背景相对行格的内缩：左右一整档，胶囊不再贴着面板内缘；
-		// 纵向只留半档，保证文字仍完整落在胶囊里。
-		inline constexpr float ROW_MARGIN_X = spacing::SM;
+		// 行背景铺满内容区（与聊天行菜单同宽），文字只靠 ROW_TEXT_INSET_X 内缩；
+		// 不再在面板内边距之外再叠一层行边距，否则内容整体比右键菜单多缩进一档。
+		inline constexpr float ROW_MARGIN_X = 0.0f;
 		inline constexpr float ROW_MARGIN_Y = spacing::XS * 0.5f;
 		// 行内文字相对行背景边缘的额外内退：与左侧背景内缩叠加，文字不贴胶囊。
 		inline constexpr float ROW_TEXT_INSET_X = spacing::SM;
@@ -1624,14 +1623,13 @@ namespace ui_token::chat
 		inline constexpr float USAGE_GAP_EM = 0.5f;
 	} // namespace command_hud
 
-	// 聊天补全浮层的配色令牌。设置卡片与五项独立配色配置都已移除，颜色不再读取
+	// 聊天补全浮层的文字色令牌。设置卡片与五项独立配色配置都已移除，颜色不再读取
 	// qm_console_* 运行期方案；这里冻结旧控制台默认方案（自定义 0x00002C / 0x0000CC /
-	// 0x26DFCF + 80% 不透明度）的实际输出值，作为补全浮层唯一的配色支点。
+	// 0x26DFCF）的实际输出值，作为补全浮层唯一的文字配色支点。
+	// 面板底统一取动态岛背景色/不透明度，与聊天行菜单保持一致；
 	// 选中底仍在 QmChatCompletionAppearance 里取全局强调色，不在本组里重复定义。
 	namespace completion
 	{
-		// 面板底：旧控制台自定义默认色 0x00002C，80% 不透明度。
-		inline constexpr ColorRGBA PANEL_BG{44.0f / 255.0f, 44.0f / 255.0f, 44.0f / 255.0f, 0.80f};
 		// 面板描边：背景向正文色混合 18%。
 		inline constexpr ColorRGBA PANEL_BORDER{73.0f / 255.0f, 73.0f / 255.0f, 73.0f / 255.0f, 0.80f};
 		// 面板投影：面板底色的 40% 透明度。
@@ -2654,14 +2652,9 @@ namespace ui_token::bind_studio
 	inline constexpr float INSPECTOR_HEIGHT_2D = 288.0f;
 	inline constexpr float GRIP_HEIGHT = 15.0f;
 	inline constexpr float GRIP_WIDTH = 32.0f;
-	inline constexpr ColorRGBA BACKDROP_2D{0.045f, 0.056f, 0.082f, 0.88f};
-	inline constexpr ColorRGBA PANEL_2D{0.075f, 0.091f, 0.128f, 0.72f};
-	inline constexpr float INSPECTOR_ALPHA = 0.89f;
 	inline constexpr float PANEL_FALLBACK_ALPHA = 0.96f;
-	inline constexpr ColorRGBA PLATE_2D{0.12f, 0.136f, 0.17f, 0.85f};
-	inline constexpr ColorRGBA KEYCAP_BOUND{0.90f, 0.92f, 0.95f, 1.0f};
-	inline constexpr ColorRGBA KEYCAP_IDLE{0.22f, 0.245f, 0.29f, 1.0f};
-	inline constexpr ColorRGBA KEYCAP_IDLE_INK{0.78f, 0.81f, 0.87f, 1.0f};
+	// 键面/底板颜色由 ResolveConfiguredTextColor / ResolveConfiguredControlSurface 派生，
+	// 不再在 bind_studio 里保留一套硬编码深蓝配色。
 	inline constexpr float KEYCAP_IDLE_STROKE_PX = 1.2f;
 
 	// 以键距为景深单位，换配列或缩放窗口后仍看得清当前键和相邻的一圈。
@@ -2675,10 +2668,7 @@ namespace ui_token::bind_studio
 	inline constexpr SUiSpringConfig CAMERA_PAN_2D = SUiSpringConfig::FromResponse(0.12f, 1.0f);
 	inline constexpr SUiSpringConfig FOCUS_MOVE_2D = SUiSpringConfig::FromResponse(0.10f, 1.0f);
 
-	// 指示线与浮窗在景深合成后绘制。
-	inline constexpr ColorRGBA GUIDE_GLOW{0.16f, 0.54f, 1.0f, 1.0f};
-	inline constexpr ColorRGBA GUIDE_CORE{0.83f, 0.96f, 1.0f, 1.0f};
-	inline constexpr ColorRGBA GUIDE_LABEL{0.029f, 0.075f, 0.15f, 0.96f};
+	// 指示线与浮窗在景深合成后绘制；颜色跟随全局强调色，尺寸留在 token 里。
 	inline constexpr float GUIDE_TEXT_HEIGHT = 10.0f;
 	inline constexpr float GUIDE_LABEL_HEIGHT = 19.0f;
 	inline constexpr float GUIDE_LABEL_PADDING = 7.0f;
@@ -2696,9 +2686,8 @@ namespace ui_token::bind_studio
 	inline constexpr float RADIUS_PILL = radius::PILL;
 	inline constexpr float RADIUS_CARD = radius::CARD;
 	inline constexpr float BORDER_WIDTH = 1.0f;
-	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.12f};
+	// 悬停反馈边框；静止态描边统一取 ui_token::color::BORDER_SUBTLE 并跟随边框模式。
 	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.24f};
-	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
 	inline constexpr float TOOLTIP_DELAY_SECONDS = 0.24f;
 } // namespace ui_token::bind_studio
 

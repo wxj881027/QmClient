@@ -14,7 +14,7 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
   - 临时产物、日志与一次性脚本统一放 `tmp/`（由人工清理）；`qmclient_scripts/` 仅放可复用项目脚本。
 - **配置与平台默认策略**：
   - 未发布前不做 `cl_config_version` 配置迁移，删改配置或枚举时直接更新默认值与范围。
-  - 移动端仅作观战端；除非任务直接涉及 `CONF_PLATFORM_ANDROID` / `CONF_PLATFORM_IOS` 或移动端专属 UI，否则不以移动端为约束或风险项。
+  - 移动端（`CONF_PLATFORM_ANDROID` / `CONF_PLATFORM_IOS` / `CONF_PLATFORM_HARMONYOS`）是完整客户端，默认按普通客户端运行；观战端仅由 `qm_mobile_spectator_mode` 运行期开关启用，不再按纯观战端裁剪共享功能。涉及共享菜单、设置、输入与客户端逻辑的改动需把移动端纳入影响评估与验收。移动端 FFmpeg/视频录制可保持关闭，关闭时不得列出无法解码或播放的背景资源。
 
 ## 构建与运行入口
 
@@ -43,6 +43,14 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
    - `git diff --check` 与格式检查。
 4. **测试拆分原则**：优先新增/使用按领域拆分的测试可执行文件，避免为了一个搜索/设置用例重链 15k 用例的 `testrunner`；`run_cxx_tests` 会运行全部测试二进制，其中约 1k 个弹层测试每个约 190ms，不适合迭代期反复执行。
 
+## 上游同步工作流（仅在同步/调研/吸收上游时生效）
+
+本工作流只对上游同步、上游 PR/提交调研与吸收任务生效，不约束普通客户端功能开发。
+
+1. 先读 `docs/架构/上游同步与基线跟踪.md`、其中指向的活跃决策表/台账以及相关合并/吸收记录，再核对当前源码与行为；`git rev-list` 缺失数量或上游提交标题不是未吸收证据，禁止仅凭 git ancestry 重复摘取已存在、等价或已回退的实现。
+2. 开始前刷新并记录上游基线（上游 SHA、日期、本地 HEAD、merge-base）；任务结束或完成一批吸收后更新该文档的基线快照、已吸收/等价实现摘要及日期。
+3. 只做客户端可独立验证的改动，不要求服务端配合，不改协议/快照/兼容边界；每项结论给出源码证据与验证方式，并按 `docs/AGENTS.md` 与相关测试规范落盘。
+
 ## 按需读取路由（先读再动手）
 
 执行具体任务前，仅加载命中的子规范或 skill，不递归加载无关文件：
@@ -58,4 +66,5 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 | 提交、PR、版本号与发布通道                       | `.agents/skills/qmclient-git-commit/SKILL.md`                     |
 | 运行时帧率、卡顿、Vulkan 抓帧诊断               | `.agents/skills/qmclient-runtime-diagnostics/SKILL.md`            |
 | 新建、更新或归档文档 / HTML 汇报                 | `docs/AGENTS.md`                                                  |
+| 上游同步、调研或吸收上游提交/PR                  | `docs/架构/上游同步与基线跟踪.md` + 其中列出的决策表/台账；仅此类任务按下方“上游同步工作流”执行 |
 | 维护规则或调用项目脚本                           | `.agents/README.md` / `qmclient_scripts/scripts_overview.md`    |

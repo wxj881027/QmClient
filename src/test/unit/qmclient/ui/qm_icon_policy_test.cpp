@@ -56,9 +56,9 @@ TEST(QmIconRegistry, UiTintPreservesSemanticAlpha)
 	EXPECT_FLOAT_EQ(White.g, 1.0f);
 	EXPECT_FLOAT_EQ(White.b, 1.0f);
 	EXPECT_FLOAT_EQ(White.a, SemanticColor.a);
-	EXPECT_FLOAT_EQ(Black.r, 0.0f);
-	EXPECT_FLOAT_EQ(Black.g, 0.0f);
-	EXPECT_FLOAT_EQ(Black.b, 0.0f);
+	EXPECT_FLOAT_EQ(Black.r, 0.122f);
+	EXPECT_FLOAT_EQ(Black.g, 0.137f);
+	EXPECT_FLOAT_EQ(Black.b, 0.157f);
 	EXPECT_FLOAT_EQ(Black.a, SemanticColor.a);
 	EXPECT_FLOAT_EQ(Custom.r, ExpectedCustom.r);
 	EXPECT_FLOAT_EQ(Custom.g, ExpectedCustom.g);
@@ -278,9 +278,9 @@ TEST_F(CQmConfiguredIconColorTest, TurningCustomOffImmediatelyRestoresPreset)
 	EXPECT_NE(ConfiguredQmUiIconColor(StateColor).g, 0.0f);
 	g_Config.m_QmUiIconCustomColorEnabled = 0;
 	const ColorRGBA Actual = ConfiguredQmUiIconColor(StateColor);
-	EXPECT_FLOAT_EQ(Actual.r, 0.0f);
-	EXPECT_FLOAT_EQ(Actual.g, 0.0f);
-	EXPECT_FLOAT_EQ(Actual.b, 0.0f);
+	EXPECT_FLOAT_EQ(Actual.r, 0.122f);
+	EXPECT_FLOAT_EQ(Actual.g, 0.137f);
+	EXPECT_FLOAT_EQ(Actual.b, 0.157f);
 	EXPECT_FLOAT_EQ(Actual.a, StateColor.a);
 }
 

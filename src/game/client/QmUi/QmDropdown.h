@@ -20,7 +20,7 @@ struct SQmDropdownVisualStyle
 {
 	ColorRGBA m_TriggerColor = ResolveConfiguredControlSurface();
 	ColorRGBA m_PopupBackgroundColor = ResolveDropdownSurface(g_Config.m_QmUiLayerColor, g_Config.m_QmUiLayerOpacity);
-	ColorRGBA m_PopupBorderColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiCardBorderColor, true));
+	ColorRGBA m_PopupBorderColor = ResolveUiStaticBorder(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiCardBorderColor, true)));
 	ColorRGBA m_ActiveEntryColor = ResolveConfiguredAccentColor().WithAlpha(0.22f);
 	bool m_TransparentEntries = true;
 };
@@ -31,7 +31,7 @@ inline SQmDropdownVisualStyle QmSettingsDropdownVisualStyle(const SUiTheme &Them
 	Style.m_TriggerColor = ResolveConfiguredControlSurface();
 	// 列表拥有独立背景；触发器使用按钮角色。
 	Style.m_PopupBackgroundColor = PopupTheme.m_Surface;
-	Style.m_PopupBorderColor = PopupBorderColor;
+	Style.m_PopupBorderColor = ResolveUiStaticBorder(PopupBorderColor);
 	Style.m_ActiveEntryColor = Theme.m_Selected;
 	return Style;
 }

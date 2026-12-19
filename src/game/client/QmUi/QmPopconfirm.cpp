@@ -89,7 +89,7 @@ void QmShowPopconfirm(CUi *pUi, SQmPopconfirmContext *pContext, const CUIRect &A
 	Props.m_PressInsideGoesToContent = true;
 	const SUiTheme Theme = ResolveConfiguredDropdownListTheme();
 	Props.m_BackgroundColor = Theme.m_Surface;
-	Props.m_BorderColor = Theme.m_Border;
+	Props.m_BorderColor = ResolveUiStaticBorder(Theme.m_Border);
 	// 关闭路径统一收口：没点确认就当作取消（Esc / 点外部 / 来源消失）。
 	Props.m_OnClosed = [pContext]() {
 		if(!pContext->m_Confirmed)

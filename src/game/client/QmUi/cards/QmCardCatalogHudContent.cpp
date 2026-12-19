@@ -47,20 +47,6 @@
 
 using namespace FontIcons;
 
-void CMenus::RenderQmHudDebugGraphContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
-{
-	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row, LabelColumn, ControlColumn;
-	if(Flow.Control("qmclient-debug-graph-panel-opacity", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		RenderQmHudLabel("qmclient-debug-graph-panel-opacity", &LabelColumn, Localize("Panel opacity"), BodySize);
-		static int s_QmMonitoringHudOpacityInputId;
-		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmMonitoringHudOpacityInputId, &Row, &g_Config.m_QmMonitoringHudOpacity, &LabelColumn);
-		RenderQmSettingsSliderWithValueInput(&s_QmMonitoringHudOpacityInputId, ControlColumn, &g_Config.m_QmMonitoringHudOpacity, 0, 100, "%", PrewarmOnly);
-	}
-}
-
 void CMenus::RenderQmHudDummyMiniViewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool Expanded, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
@@ -105,76 +91,90 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 		CUIRect Row;
 		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
 	};
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandUseOriginalStyle, "Use original style", Localize("Use original style"), &g_Config.m_QmHudIslandUseOriginalStyle);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandShowTeam, "Show team", Localize("Show team"), &g_Config.m_QmHudIslandShowTeam);
+
+	// 灵动岛总开关：关闭后走原版 HUD 样式；下列灵动岛专属行只在该开关开启时存在。
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandEnabled, "Enable Dynamic Island", Localize("Enable Dynamic Island"), &g_Config.m_QmHudIslandEnabled);
+	if(const auto IslandRows = SettingsDependentRows::Reveal("island-enabled", this, Flow, g_Config.m_QmHudIslandEnabled))
+	{
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandShowTeam, "Show team", Localize("Show team"), &g_Config.m_QmHudIslandShowTeam);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFinishSummary, "Show finish summary", Localize("Show finish summary"), &g_Config.m_QmFinishSummary);
+		// 存档/读档提醒与高光保存通知走同一套灵动岛消息位，但由各自开关独立控制，互不从属。
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandSaveMessages, "Save and restore notifications", Localize("Save and restore notifications"), &g_Config.m_QmHudIslandSaveMessages);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandHighlights, "Highlight save notifications", Localize("Highlight save notifications"), &g_Config.m_QmHudIslandHighlights);
+		char aLastLabel[256];
+		str_format(aLastLabel, sizeof(aLastLabel), "%s · %s", Localize("Gores"), Localize("Notify me when I'm the last unfrozen player"));
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmNotifyWhenLast, "Notify me when I'm the last unfrozen player", aLastLabel, &g_Config.m_QmNotifyWhenLast);
+		if(const auto LastRows = SettingsDependentRows::Reveal("island-last", this, Flow, g_Config.m_QmNotifyWhenLast))
+		{
+			CUIRect Row;
+			if(Flow.Control("island-last-text", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+			{
+				static CLineInput s_LastInput(g_Config.m_QmNotifyWhenLastText, sizeof(g_Config.m_QmNotifyWhenLastText));
+				s_LastInput.SetEmptyText(Localize("You're the last unfrozen player!"));
+				IUiContext Context = SettingsUiContext("island_last_text");
+				ui_widget::InputField(Context, &s_LastInput, Row, nullptr, CurrentSettingsContentMetrics().m_BodySize, nullptr, true);
+			}
+		}
+#if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
+		auto &Qq = GameClient()->m_IslandMessages.Qq();
+		if(DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandQq, "Read QQ messages from Windows notifications", Localize("Read QQ messages from Windows notifications"), &g_Config.m_QmHudIslandQq) &&
+			Flow.Input() && !Ui()->RenderOnly())
+		{
+			if(g_Config.m_QmHudIslandQq)
+				Qq.RequestAccess();
+			else
+				Qq.Stop();
+		}
+		if(const auto QqRows = SettingsDependentRows::Reveal("island-qq", this, Flow, g_Config.m_QmHudIslandQq))
+		{
+			CUIRect Row;
+			if(Flow.Control("island-qq-access", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+			{
+				using EAccess = QmIslandMessages::CQqNotifications::EAccess;
+				const char *pStatus;
+				switch(Qq.Access())
+				{
+				case EAccess::ALLOWED: pStatus = Localize("Only new QQ notifications appear in game"); break;
+				case EAccess::DENIED: pStatus = Localize("Allow notification access in Windows settings"); break;
+				case EAccess::UNAVAILABLE: pStatus = Localize("Windows notification access is unavailable"); break;
+				default: pStatus = Localize("Waiting for notification access…"); break;
+				}
+				RenderQmHudLabel("island-qq-access", &Row, pStatus, CurrentSettingsContentMetrics().m_BodySize);
+			}
+		}
+#endif
+	}
+
+	// 系统媒体控制是 HUD 级功能（灵动岛与原版 HUD 都用它），不随灵动岛开关隐藏。
 	// 来源开关决定是否读取系统媒体会话（Windows SMTC / Linux MPRIS，含网易云、
 	// Spotify、LX Music 等来源）；显示开关只控制 HUD 是否绘制歌曲信息。两者语义不同。
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcEnable, "Enable system media control", Localize("Enable system media control"), &g_Config.m_QmSmtcEnable);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcShowHud, "Show system media info on HUD", Localize("Show system media info on HUD"), &g_Config.m_QmSmtcShowHud);
-
-	const auto IslandOptionsRows = SettingsDependentRows::Reveal("island-options", this, Flow, !g_Config.m_QmHudIslandUseOriginalStyle);
-	if(!IslandOptionsRows)
-		return;
-
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFinishSummary, "Show finish summary", Localize("Show finish summary"), &g_Config.m_QmFinishSummary);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
-	DeclaredCheckbox(Content, LineHeight, ui_token::settings::SectionGap(LineSpacing), &g_Config.m_QmHudIslandSaveMessages, "Save and restore notifications", Localize("Save and restore notifications"), &g_Config.m_QmHudIslandSaveMessages);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandHighlights, "Highlight save notifications", Localize("Highlight save notifications"), &g_Config.m_QmHudIslandHighlights);
-	char aLastLabel[256];
-	str_format(aLastLabel, sizeof(aLastLabel), "%s · %s", Localize("Gores"), Localize("Notify me when I'm the last unfrozen player"));
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmNotifyWhenLast, "Notify me when I'm the last unfrozen player", aLastLabel, &g_Config.m_QmNotifyWhenLast);
-	if(const auto LastRows = SettingsDependentRows::Reveal("island-last", this, Flow, g_Config.m_QmNotifyWhenLast))
+	if(const auto SmtcRows = SettingsDependentRows::Reveal("smtc-enabled", this, Flow, g_Config.m_QmSmtcEnable))
 	{
-		CUIRect Row;
-		if(Flow.Control("island-last-text", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcShowHud, "Show system media info on HUD", Localize("Show system media info on HUD"), &g_Config.m_QmSmtcShowHud);
+		// 歌名/歌手常显只作用于灵动岛里的系统媒体信息，因此同时跟随灵动岛与 HUD 显示开关。
+		if(const auto TrackDetailsRows = SettingsDependentRows::Reveal("system-media-hud-details", this, Flow, g_Config.m_QmHudIslandEnabled && g_Config.m_QmSmtcShowHud))
 		{
-			static CLineInput s_LastInput(g_Config.m_QmNotifyWhenLastText, sizeof(g_Config.m_QmNotifyWhenLastText));
-			s_LastInput.SetEmptyText(Localize("You're the last unfrozen player!"));
-			IUiContext Context = SettingsUiContext("island_last_text");
-			ui_widget::InputField(Context, &s_LastInput, Row, nullptr, CurrentSettingsContentMetrics().m_BodySize, nullptr, true);
+			DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
 		}
 	}
-#if defined(CONF_FAMILY_WINDOWS) && defined(_MSC_VER)
-	auto &Qq = GameClient()->m_IslandMessages.Qq();
-	if(DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandQq, "Read QQ messages from Windows notifications", Localize("Read QQ messages from Windows notifications"), &g_Config.m_QmHudIslandQq) &&
-		Flow.Input() && !Ui()->RenderOnly())
+
+	if(const auto IslandPersonalization = SettingsDependentRows::Reveal("island-personalization", this, Flow, g_Config.m_QmHudIslandEnabled))
 	{
-		if(g_Config.m_QmHudIslandQq)
-			Qq.RequestAccess();
-		else
-			Qq.Stop();
-	}
-	if(const auto QqRows = SettingsDependentRows::Reveal("island-qq", this, Flow, g_Config.m_QmHudIslandQq))
-	{
-		CUIRect Row;
-		if(Flow.Control("island-qq-access", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		float SectionReveal = 0.0f;
+		if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
+			return;
+		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+
+		static CButtonContainer s_DynamicIslandBgColorId;
+		// 颜色弹窗里的 A(透明度) 是整块板的通透度（亚克力）：开高斯模糊时模糊照旧，
+		// 板越透越看得见后面的画面；A=0 时整块板连外圈阴影一起消失。
 		{
-			using EAccess = QmIslandMessages::CQqNotifications::EAccess;
-			const char *pStatus;
-			switch(Qq.Access())
+			CUIRect ColorRow;
+			if(Flow.Control("hud-QmHudIslandBgColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(LineSpacing)))
 			{
-			case EAccess::ALLOWED: pStatus = Localize("Only new QQ notifications appear in game"); break;
-			case EAccess::DENIED: pStatus = Localize("Allow notification access in Windows settings"); break;
-			case EAccess::UNAVAILABLE: pStatus = Localize("Windows notification access is unavailable"); break;
-			default: pStatus = Localize("Waiting for notification access…"); break;
+				DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
 			}
-			RenderQmHudLabel("island-qq-access", &Row, pStatus, CurrentSettingsContentMetrics().m_BodySize);
-		}
-	}
-#endif
-	float SectionReveal = 0.0f;
-	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
-		return;
-	const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
-	static CButtonContainer s_DynamicIslandBgColorId;
-	// 颜色弹窗里的 A(透明度) 是整块板的通透度（亚克力）：开高斯模糊时模糊照旧，
-	// 板越透越看得见后面的画面；A=0 时整块板连外圈阴影一起消失。
-	{
-		CUIRect ColorRow;
-		if(Flow.Control("hud-QmHudIslandBgColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(LineSpacing)))
-		{
-			DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
 		}
 	}
 }
@@ -251,7 +251,7 @@ void CMenus::RenderQmHudTimersContent(CUIRect &Content)
 	}
 
 	// 开关倒计时：总开关决定是否显示，两个位置开关决定显示在跟随 Tee 的圆环上还是灵动岛里，可同时勾选。
-	const bool CountdownChanged = DeclaredCheckbox(ui_token::settings::SectionGap(LineSpacing), &g_Config.m_QmSwitchCountdown, "Enable switch countdown", Localize("Enable switch countdown"), &g_Config.m_QmSwitchCountdown);
+	const bool CountdownChanged = DeclaredCheckbox(ui_token::settings::RowGap(LineSpacing), &g_Config.m_QmSwitchCountdown, "Enable switch countdown", Localize("Enable switch countdown"), &g_Config.m_QmSwitchCountdown);
 	if(const auto SwitchCountdownRows = SettingsDependentRows::Reveal("switch-countdown", this, Flow, g_Config.m_QmSwitchCountdown))
 	{
 		int FollowTee = QmHudSwitchCountdownShowsFollowTee(g_Config.m_QmSwitchCountdownMode) ? 1 : 0;
@@ -428,24 +428,13 @@ void CMenus::RenderQmHudNotificationsBasicContent(CUIRect &Content, const SSetti
 		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
 	};
 	const float LineHeight = Metrics.m_LineHeight;
-	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsSystem, "Show important server prompts as notifications", Localize("Show important server prompts as notifications"), &g_Config.m_QmHudNotificationsSystem);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEcho, "Route Echo messages to notifications", Localize("Route Echo messages to notifications"), &g_Config.m_QmHudNotificationsEcho);
-	CUIRect Row, LabelColumn, ControlColumn;
-	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
-		if(Flow.Control(pTextId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			RenderQmHudLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
-			RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
-		}
-	};
-	static int s_QmHudNotificationHoldInputId;
-	static int s_QmHudNotificationTextSizeInputId;
-	RenderValue("qmclient-notifications-hold-time", "Notification hold time", &s_QmHudNotificationHoldInputId, &g_Config.m_QmHudNotificationsHoldMs, 500, 10000, "ms");
-	RenderValue("qmclient-notifications-text-size", "Notification text size", &s_QmHudNotificationTextSizeInputId, &g_Config.m_QmHudNotificationsTextSize, 1, 24);
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEnabled, "Enable HUD notification bar", Localize("Enable HUD notification bar"), &g_Config.m_QmHudNotificationsEnabled);
+	if(const auto NotificationTypeRows = SettingsDependentRows::Reveal("hud-notifications-enabled", this, Flow, g_Config.m_QmHudNotificationsEnabled != 0))
+	{
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsSystem, "Show important server prompts as notifications", Localize("Show important server prompts as notifications"), &g_Config.m_QmHudNotificationsSystem);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEcho, "Route Echo messages to notifications", Localize("Route Echo messages to notifications"), &g_Config.m_QmHudNotificationsEcho);
+	}
 	// 「个性调整」折叠行：高级内容在 AdvancedContent 里按同一配置位做显隐，
 	// 这里只负责入口本身；行 id（"Advanced options"）与文案保持不变，搜索与持久化不破。
 	static CButtonContainer s_NotificationsAdvancedFoldRowButton;
@@ -509,23 +498,6 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 			DoLine_ColorPicker(&s_QmHudNotificationBgColorId, Metrics, &ColorRow, Localize("Notification background"), &g_Config.m_QmHudNotificationsBgColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsBgColor, true)), false, nullptr, true);
 		}
 	}
-	static CButtonContainer s_QmHudNotificationTextColorId;
-	{
-		CUIRect ColorRow;
-		if(Flow.Control("hud-QmHudNotificationsTextColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
-		{
-			DoLine_ColorPicker(&s_QmHudNotificationTextColorId, Metrics, &ColorRow, Localize("System prompt text color"), &g_Config.m_QmHudNotificationsTextColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsTextColor, true)), false, nullptr, true);
-		}
-	}
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEchoInheritColor, "Echo follows the original chat color", Localize("Echo follows the original chat color"), &g_Config.m_QmHudNotificationsEchoInheritColor);
-	static CButtonContainer s_QmHudNotificationEchoTextColorId;
-	{
-		CUIRect ColorRow;
-		if(Flow.Control("hud-QmHudNotificationsEchoTextColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
-		{
-			DoLine_ColorPicker(&s_QmHudNotificationEchoTextColorId, Metrics, &ColorRow, Localize("Echo text color when not inheriting chat color"), &g_Config.m_QmHudNotificationsEchoTextColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsEchoTextColor, true)), false, nullptr, true);
-		}
-	}
 
 	if(Flow.Control("qmclient-notifications-popup-animation", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
 	{
@@ -549,9 +521,13 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 			RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
 		}
 	};
+	static int s_QmHudNotificationHoldInputId;
+	static int s_QmHudNotificationTextSizeInputId;
 	static int s_QmHudNotificationAnimInputId;
 	static int s_QmHudNotificationMaxVisibleInputId;
 	static int s_QmHudNotificationEdgeMarginInputId;
+	RenderValue("qmclient-notifications-hold-time", "Notification hold time", &s_QmHudNotificationHoldInputId, &g_Config.m_QmHudNotificationsHoldMs, 500, 10000, "ms");
+	RenderValue("qmclient-notifications-text-size", "Notification text size", &s_QmHudNotificationTextSizeInputId, &g_Config.m_QmHudNotificationsTextSize, 1, 24);
 	RenderValue("qmclient-notifications-animation-duration", "Animation duration", &s_QmHudNotificationAnimInputId, &g_Config.m_QmHudNotificationsAnimMs, 0, 2000, "ms");
 	RenderValue("qmclient-notifications-max-visible", "Max visible notifications", &s_QmHudNotificationMaxVisibleInputId, &g_Config.m_QmHudNotificationsMaxVisible, 1, 8);
 	RenderValue("qmclient-notifications-edge-margin", "Edge margin", &s_QmHudNotificationEdgeMarginInputId, &g_Config.m_QmHudNotificationsEdgeMargin, 0, 32);

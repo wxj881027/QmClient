@@ -7,6 +7,7 @@ layout (location = 2) in vec4 inVertexColor;
 
 layout(push_constant) uniform SPosBO {
 	layout(offset = 0) mat4x2 gPos;
+	layout(offset = 32) float gDitherBand;
 } gPosBO;
 
 layout (location = 0) noperspective out vec2 texCoord;

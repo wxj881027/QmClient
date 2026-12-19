@@ -31,13 +31,31 @@ namespace QmInputOverlay::Bongo
 		return Runtime.ResolveTargetValue(Node, EUiAnimProperty::ALPHA, MenuActive && !MenuClosing ? 0.0f : 1.0f, ui_token::motion::LIST_ENTRY_FADE);
 	}
 
-	inline const char *ResolveSkinName(const char *pFixedSkin, bool HasPlayer)
+	inline const char *ResolveSkinName(const char *pFixedSkin)
 	{
-		// 空指针表示沿用角色的完整渲染信息，包括自定义配色和 0.7 皮肤部件。
+		// 仅固定皮肤覆盖跟随；空串交给调用方按当前在线角色或本地配置皮肤解析。
 		const char *pName = str_utf8_skip_whitespaces(pFixedSkin);
-		if(pName[0] != '\0')
-			return pName;
-		return HasPlayer ? nullptr : "default";
+		return pName[0] != '\0' ? pName : nullptr;
+	}
+
+	struct SConfiguredBongoSkin
+	{
+		const char *m_pSkin = nullptr;
+		bool m_UseCustomColor = false;
+		int m_ColorBody = 0;
+		int m_ColorFeet = 0;
+	};
+
+	inline SConfiguredBongoSkin ResolveConfiguredBongoSkin(bool Dummy, const SConfiguredBongoSkin &Main, const SConfiguredBongoSkin &DummyTee)
+	{
+		return Dummy ? DummyTee : Main;
+	}
+
+	template<typename TInfo, typename TSkins>
+	inline void ApplyConfiguredBongoSkin(TInfo &Info, TSkins &Skins, const SConfiguredBongoSkin &Configured)
+	{
+		Info.Apply(Skins.FindUnprefixed(Configured.m_pSkin));
+		Info.ApplyColors(Configured.m_UseCustomColor, Configured.m_ColorBody, Configured.m_ColorFeet);
 	}
 
 	struct SKeycap

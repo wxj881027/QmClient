@@ -6,6 +6,7 @@
 #include <base/color.h>
 #include <base/log.h>
 #include <base/str.h>
+#include <base/time.h>
 #include <base/vmath.h>
 
 #include <engine/engine.h>
@@ -257,6 +258,336 @@ void CInputOverlay::UpdateBongoInput()
 	m_Bongo->Advance(Frame, ResolveAim(Aim, GameClient()->m_Controls.GetMaxMouseDistance()), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
 }
 
+void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float BaseY, float FitScale, float KeyboardScale, float MouseScale, float Opacity, vec2 AimPos, float MouseMoveAngle)
+{
+	for(const SObsLayout &Layout : m_vObsLayouts)
+	{
+		if(Layout.m_vElements.empty() || !Layout.m_Texture.Handle().IsValid())
+			continue;
+
+		const float LayoutScale = QmInputOverlay::LayoutScale(Layout.m_IsMouseLayout, KeyboardScale, MouseScale) * FitScale;
+		const float LayoutOriginX = BaseX + Layout.m_OffsetX * KeyboardScale * FitScale;
+		const float LayoutOriginY = BaseY + Layout.m_OffsetY * KeyboardScale * FitScale;
+
+		Device.TextureSet(Layout.m_Texture.Handle());
+		Device.QuadsBegin();
+
+		for(const SObsElement &Element : Layout.m_vElements)
+		{
+			float MapW = Element.m_MapW;
+			float MapH = Element.m_MapH;
+			if(MapW <= 0.0f)
+				MapW = Layout.m_DefaultWidth;
+			if(MapH <= 0.0f)
+				MapH = Layout.m_DefaultHeight;
+			if(MapW <= 0.0f || MapH <= 0.0f)
+				continue;
+
+			const bool IsPressable = Element.m_InputKind == EObsInputKind::KEY ||
+						 Element.m_InputKind == EObsInputKind::MOUSE ||
+						 Element.m_InputKind == EObsInputKind::WHEEL;
+			float WheelAlpha = 1.0f;
+			if(Element.m_InputKind == EObsInputKind::WHEEL)
+			{
+				if(Element.m_WheelDir >= 1 && Element.m_WheelDir <= 4)
+					WheelAlpha = m_aWheelAlpha[Element.m_WheelDir - 1];
+				else
+					WheelAlpha = std::max(std::max(m_aWheelAlpha[0], m_aWheelAlpha[1]), std::max(m_aWheelAlpha[2], m_aWheelAlpha[3]));
+			}
+			const bool Active = IsObsActive(Element);
+			bool UsePressedAtlas = Active && IsPressable && Layout.m_HasPressedOffset;
+			float MapX = Element.m_MapX;
+			float MapY = Element.m_MapY;
+			if(UsePressedAtlas)
+			{
+				const float Candidate = MapY + (float)Layout.m_PressedOffsetY;
+				if(Layout.m_TextureHeight > 0 && Candidate + MapH <= (float)Layout.m_TextureHeight)
+					MapY = Candidate;
+				else
+					UsePressedAtlas = false;
+			}
+
+			const float X = LayoutOriginX + Element.m_PosX * LayoutScale;
+			const float Y = LayoutOriginY + Element.m_PosY * LayoutScale;
+			const float W = MapW * LayoutScale;
+			const float H = MapH * LayoutScale;
+
+			const float U0 = Layout.m_TextureWidth > 0 ? MapX / (float)Layout.m_TextureWidth : 0.0f;
+			const float V0 = Layout.m_TextureHeight > 0 ? MapY / (float)Layout.m_TextureHeight : 0.0f;
+			const float U1 = Layout.m_TextureWidth > 0 ? (MapX + MapW) / (float)Layout.m_TextureWidth : 1.0f;
+			const float V1 = Layout.m_TextureHeight > 0 ? (MapY + MapH) / (float)Layout.m_TextureHeight : 1.0f;
+			Device.QuadsSetSubset(U0, V0, U1, V1);
+
+			const bool Highlight = Active && IsPressable;
+			ColorRGBA DrawColor = m_ObsColor;
+			if(Highlight && !UsePressedAtlas)
+				DrawColor = m_ObsActiveColor;
+			float Alpha = Opacity;
+			if(IsPressable || Element.m_InputKind == EObsInputKind::MOUSE_MOVE)
+				Alpha *= Active ? 1.0f : m_ObsInactiveAlpha;
+			if(Element.m_InputKind == EObsInputKind::WHEEL)
+				Alpha *= WheelAlpha;
+			if(Element.m_ActiveOnly && !Active)
+				Alpha = 0.0f;
+			if(Alpha <= 0.0f)
+				continue;
+			DrawColor.a *= Alpha;
+			Device.SetColor(DrawColor);
+
+			vec2 Center(X + W * 0.5f, Y + H * 0.5f);
+			if(Element.m_InputKind == EObsInputKind::MOUSE_MOVE && Element.m_MouseType == 1)
+			{
+				Device.QuadsSetRotation(MouseMoveAngle);
+				if(Element.m_MovementRadius > 0.0f)
+					Center += QmInputOverlay::MouseArrowOffset(AimPos, GameClient()->m_Controls.GetMaxMouseDistance(), vec2(MapW, MapH), Element.m_MovementRadius) * LayoutScale;
+			}
+			else
+				Device.QuadsSetRotation(0.0f);
+
+			IGraphics::CQuadItem Quad(Center.x, Center.y, W, H);
+			Device.QuadsDraw(&Quad, 1);
+		}
+
+		Device.QuadsSetRotation(0.0f);
+		Device.QuadsEnd();
+		if(g_Config.m_QmInputOverlayKeyCounts)
+		{
+			Device.TextureClear();
+			for(const SObsElement &Element : Layout.m_vElements)
+			{
+				const int Key = Element.m_InputKind == EObsInputKind::KEY ? Element.m_Key :
+											    (Element.m_InputKind == EObsInputKind::MOUSE ? QmInputOverlay::NativeMouseButtonKey(Element.m_MouseButton) : KEY_UNKNOWN);
+				const float W = (Element.m_MapW > 0.0f ? Element.m_MapW : Layout.m_DefaultWidth) * LayoutScale;
+				const float H = (Element.m_MapH > 0.0f ? Element.m_MapH : Layout.m_DefaultHeight) * LayoutScale;
+				// 计数持续显示，不跟随按下高亮图层的隐藏或透明度。
+				RenderKeyCount(Key, {LayoutOriginX + Element.m_PosX * LayoutScale, LayoutOriginY + Element.m_PosY * LayoutScale, W, H}, Opacity);
+			}
+		}
+	}
+	Device.TextureClear();
+}
+
+void CInputOverlay::RenderVectorElements(IGraphics &Device, float OriginX, float OriginY, float Scale, float Opacity, float TimeValue)
+{
+	const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
+	Device.TextureClear();
+	Device.QuadsBegin();
+
+	for(const SElement &Element : m_vElements)
+	{
+		const bool Active = IsActiveInput(Element);
+		const SStyle &Style = Element.m_Style;
+
+		float X = OriginX + Element.m_X * Scale;
+		float Y = OriginY + Element.m_Y * Scale;
+		float W = Element.m_W * Scale;
+		float H = Element.m_H * Scale;
+		const float Skew = Element.m_Shape == EShape::PARALLELOGRAM ? Element.m_Skew * Scale : 0.0f;
+
+		if(W <= 0.0f || H <= 0.0f)
+			continue;
+
+		auto MakeQuad = [&](float Qx, float Qy, float Qw, float Qh, float Qskew) {
+			const vec2 TL(Qx + Qskew, Qy);
+			const vec2 TR(Qx + Qw + Qskew, Qy);
+			const vec2 BR(Qx + Qw, Qy + Qh);
+			const vec2 BL(Qx, Qy + Qh);
+			return IGraphics::CFreeformItem(TL, TR, BR, BL);
+		};
+
+		const bool BorderRainbow = Active ? Style.m_BorderRainbowActive : Style.m_BorderRainbow;
+		const ColorRGBA BorderBaseColor = Active ? Style.m_BorderColorActive : Style.m_BorderColor;
+		float BorderWidth = Style.m_BorderWidth * Scale;
+		if(BorderWidth > 0.0f)
+		{
+			BorderWidth = std::min(BorderWidth, std::min(W, H) * 0.49f);
+			const float InnerW = W - BorderWidth * 2.0f;
+			const float InnerH = H - BorderWidth * 2.0f;
+			const float InnerX = X + BorderWidth;
+			const float InnerY = Y + BorderWidth;
+			const float InnerSkew = Skew;
+
+			const IGraphics::CFreeformItem Outer = MakeQuad(X, Y, W, H, Skew);
+			const IGraphics::CFreeformItem Inner = MakeQuad(InnerX, InnerY, InnerW, InnerH, InnerSkew);
+
+			ColorRGBA Ctl;
+			ColorRGBA Ctr;
+			ColorRGBA Cbr;
+			ColorRGBA Cbl;
+			const float BorderAlpha = BorderBaseColor.a * Opacity;
+			if(BorderRainbow)
+			{
+				const float BaseHue = TimeValue * Style.m_BorderRainbowSpeed + Style.m_BorderRainbowOffset;
+				Ctl = RainbowColor(BaseHue + 0.0f, BorderAlpha);
+				Ctr = RainbowColor(BaseHue + 0.25f, BorderAlpha);
+				Cbr = RainbowColor(BaseHue + 0.5f, BorderAlpha);
+				Cbl = RainbowColor(BaseHue + 0.75f, BorderAlpha);
+			}
+			else
+			{
+				Ctl = ApplyOpacity(BorderBaseColor, Opacity);
+				Ctr = Ctl;
+				Cbr = Ctl;
+				Cbl = Ctl;
+			}
+
+			const IGraphics::CFreeformItem aEdges[4] = {
+				IGraphics::CFreeformItem(Outer.m_X0, Outer.m_Y0, Outer.m_X1, Outer.m_Y1, Inner.m_X1, Inner.m_Y1, Inner.m_X0, Inner.m_Y0),
+				IGraphics::CFreeformItem(Outer.m_X1, Outer.m_Y1, Outer.m_X2, Outer.m_Y2, Inner.m_X2, Inner.m_Y2, Inner.m_X1, Inner.m_Y1),
+				IGraphics::CFreeformItem(Outer.m_X2, Outer.m_Y2, Outer.m_X3, Outer.m_Y3, Inner.m_X3, Inner.m_Y3, Inner.m_X2, Inner.m_Y2),
+				IGraphics::CFreeformItem(Outer.m_X3, Outer.m_Y3, Outer.m_X0, Outer.m_Y0, Inner.m_X0, Inner.m_Y0, Inner.m_X3, Inner.m_Y3)};
+
+			Device.SetColor4(Ctl, Ctr, Ctl, Ctr);
+			Device.QuadsDrawFreeform(&aEdges[0], 1);
+			Device.SetColor4(Ctr, Cbr, Ctr, Cbr);
+			Device.QuadsDrawFreeform(&aEdges[1], 1);
+			Device.SetColor4(Cbr, Cbl, Cbr, Cbl);
+			Device.QuadsDrawFreeform(&aEdges[2], 1);
+			Device.SetColor4(Cbl, Ctl, Cbl, Ctl);
+			Device.QuadsDrawFreeform(&aEdges[3], 1);
+
+			if(InnerW > 0.0f && InnerH > 0.0f)
+			{
+				const ColorRGBA FillColor = ApplyOpacity(Active ? Style.m_FillColorActive : Style.m_FillColor, Opacity);
+				if(FillColor.a > 0.0f)
+				{
+					Device.SetColor(FillColor);
+					Device.QuadsDrawFreeform(&Inner, 1);
+				}
+			}
+			continue;
+		}
+
+		const ColorRGBA FillColor = ApplyOpacity(Active ? Style.m_FillColorActive : Style.m_FillColor, Opacity);
+		if(FillColor.a > 0.0f)
+		{
+			const IGraphics::CFreeformItem Quad = MakeQuad(X, Y, W, H, Skew);
+			Device.SetColor(FillColor);
+			Device.QuadsDrawFreeform(&Quad, 1);
+		}
+	}
+
+	Device.QuadsEnd();
+
+	float X0, Y0, X1, Y1;
+	Device.GetScreen(&X0, &Y0, &X1, &Y1);
+	const vec2 LabelScreenScale(Device.ScreenWidth() / (X1 - X0), Device.ScreenHeight() / (Y1 - Y0));
+	const unsigned LabelRenderFlags = TextRender()->GetRenderFlags();
+	const int LabelFontPreset = (int)TextRender()->GetFontPreset();
+	if(m_LabelScreenScale != LabelScreenScale || m_LabelRenderFlags != LabelRenderFlags || m_LabelFontPreset != LabelFontPreset)
+	{
+		OnWindowResize();
+		m_LabelScreenScale = LabelScreenScale;
+		m_LabelRenderFlags = LabelRenderFlags;
+		m_LabelFontPreset = LabelFontPreset;
+	}
+	for(SElement &Element : m_vElements)
+	{
+		if(Element.m_Label.empty() || !Element.m_Style.m_TextEnabled)
+			continue;
+
+		const bool Active = IsActiveInput(Element);
+		const SStyle &Style = Element.m_Style;
+		const ColorRGBA TextColor = ApplyOpacity(Active ? Style.m_TextColorActive : Style.m_TextColor, Opacity);
+		if(TextColor.a <= 0.0f)
+			continue;
+
+		const float X = OriginX + Element.m_X * Scale;
+		const float Y = OriginY + Element.m_Y * Scale;
+		const float W = Element.m_W * Scale;
+		const float H = Element.m_H * Scale;
+		const float Skew = Element.m_Shape == EShape::PARALLELOGRAM ? Element.m_Skew * Scale : 0.0f;
+		const float CenterX = X + W * 0.5f + Skew * 0.5f + Style.m_TextOffsetX * Scale;
+		const float CenterY = Y + H * 0.5f + Style.m_TextOffsetY * Scale;
+
+		const float TextSize = Style.m_TextSize * Scale;
+		if(Element.m_LabelWidth < 0.0f || Element.m_LabelTextSize != TextSize)
+		{
+			Element.m_LabelWidth = TextRender()->TextWidth(TextSize, Element.m_Label.c_str());
+			Element.m_LabelTextSize = TextSize;
+		}
+		const float TextWidth = Element.m_LabelWidth;
+		const float TextX = CenterX - TextWidth * 0.5f;
+		const float TextY = CenterY - TextSize * 0.5f;
+
+		TextRender()->TextColor(TextColor);
+		TextRender()->Text(TextX, TextY, TextSize, Element.m_Label.c_str());
+	}
+
+	if(g_Config.m_QmInputOverlayKeyCounts)
+	{
+		for(const SElement &Element : m_vElements)
+		{
+			const int Key = Element.m_InputKind == EInputKind::KEY ? Element.m_Key :
+										 (Element.m_InputKind == EInputKind::MOUSE ? QmInputOverlay::NativeMouseButtonKey(Element.m_MouseButton) : KEY_UNKNOWN);
+			const float Skew = Element.m_Shape == EShape::PARALLELOGRAM ? Element.m_Skew * Scale : 0.0f;
+			RenderKeyCount(Key, {OriginX + Element.m_X * Scale + Skew * 0.5f, OriginY + Element.m_Y * Scale, Element.m_W * Scale, Element.m_H * Scale}, Opacity);
+		}
+	}
+	TextRender()->TextColor(PreviousTextColor);
+}
+
+void CInputOverlay::RenderPreview(const CUIRect &Rect)
+{
+	if(Rect.w <= 0.0f || Rect.h <= 0.0f || !g_Config.m_QmInputOverlay)
+		return;
+	IGraphics *pGraphics = Graphics();
+	if(pGraphics == nullptr)
+		return;
+	const CUIRect *pScreen = Ui()->Screen();
+	pGraphics->MapScreen(pScreen->x, pScreen->y, pScreen->w, pScreen->h);
+	const float Opacity = g_Config.m_QmInputOverlayOpacity / 100.0f;
+	if(Opacity <= 0.0f)
+		return;
+	if(g_Config.m_QmInputOverlayBongo && RenderBongoPreview(*pGraphics, Rect, Opacity))
+		return;
+
+	if(!m_ConfigLoaded)
+		LoadConfiguration(IStorage::TYPE_ALL);
+	if(!m_ConfigValid)
+		return;
+
+	const float KeyboardScale = g_Config.m_QmInputOverlayScale / 100.0f;
+	const float MouseScale = g_Config.m_QmInputOverlayMouseScale / 100.0f;
+	const float TimeValue = static_cast<float>(time_get() / static_cast<double>(time_freq()));
+	if(m_ConfigMode == EConfigMode::OBS)
+	{
+		bool HasBounds = false;
+		QmInputOverlay::SScaledBounds Bounds{};
+		for(const SObsLayout &Layout : m_vObsLayouts)
+		{
+			if(Layout.m_vElements.empty() || !Layout.m_Texture.Handle().IsValid())
+				continue;
+			const float LayoutScale = QmInputOverlay::LayoutScale(Layout.m_IsMouseLayout, KeyboardScale, MouseScale);
+			const auto LayoutBounds = QmInputOverlay::ScaledLayoutBounds(Layout.m_OffsetX, Layout.m_OffsetY, Layout.m_OverlayWidth, Layout.m_OverlayHeight, KeyboardScale, LayoutScale);
+			if(!HasBounds)
+			{
+				Bounds = LayoutBounds;
+				HasBounds = true;
+			}
+			else
+				Bounds = QmInputOverlay::UnionBounds(Bounds, LayoutBounds);
+		}
+		if(!HasBounds)
+			return;
+		const float ContentW = std::max(0.0f, Bounds.m_MaxX - Bounds.m_MinX);
+		const float ContentH = std::max(0.0f, Bounds.m_MaxY - Bounds.m_MinY);
+		const auto Placement = QmInputOverlay::ResolvePreviewPlacement(ContentW, ContentH, g_Config.m_QmInputOverlayPosX, g_Config.m_QmInputOverlayPosY, Rect.x, Rect.y, Rect.w, Rect.h);
+		const float BaseX = Placement.m_X - Bounds.m_MinX * Placement.m_FitScale;
+		const float BaseY = Placement.m_Y - Bounds.m_MinY * Placement.m_FitScale;
+		const vec2 AimPos(0.0f, 0.0f);
+		const float MouseMoveAngle = std::atan2(AimPos.y, AimPos.x) + (float)(pi / 2.0);
+		RenderObsElements(*pGraphics, BaseX, BaseY, Placement.m_FitScale, KeyboardScale, MouseScale, Opacity, AimPos, MouseMoveAngle);
+		return;
+	}
+	const float ContentW = m_CanvasWidth * KeyboardScale;
+	const float ContentH = m_CanvasHeight * KeyboardScale;
+	if(ContentW <= 0.0f || ContentH <= 0.0f)
+		return;
+	const auto Placement = QmInputOverlay::ResolvePreviewPlacement(ContentW, ContentH, g_Config.m_QmInputOverlayPosX, g_Config.m_QmInputOverlayPosY, Rect.x, Rect.y, Rect.w, Rect.h);
+	RenderVectorElements(*pGraphics, Placement.m_X, Placement.m_Y, KeyboardScale * Placement.m_FitScale, Opacity, TimeValue);
+}
+
 void CInputOverlay::OnRender()
 {
 	if(!g_Config.m_QmInputOverlay || !g_Config.m_QmInputOverlayBongo)
@@ -496,110 +827,7 @@ void CInputOverlay::OnRender()
 		float MouseMoveAngle = std::atan2(AimPos.y, AimPos.x);
 		MouseMoveAngle += (float)(pi / 2.0);
 
-		for(const SObsLayout &Layout : m_vObsLayouts)
-		{
-			if(Layout.m_vElements.empty() || !Layout.m_Texture.Handle().IsValid())
-				continue;
-
-			const float LayoutScale = QmInputOverlay::LayoutScale(Layout.m_IsMouseLayout, KeyboardScale, MouseScale);
-			const float LayoutOriginX = OriginX + Layout.m_OffsetX * KeyboardScale - ObsMinX;
-			const float LayoutOriginY = OriginY + Layout.m_OffsetY * KeyboardScale - ObsMinY;
-
-			Graphics()->TextureSet(Layout.m_Texture.Handle());
-			Graphics()->QuadsBegin();
-
-			for(const SObsElement &Element : Layout.m_vElements)
-			{
-				float MapW = Element.m_MapW;
-				float MapH = Element.m_MapH;
-				if(MapW <= 0.0f)
-					MapW = Layout.m_DefaultWidth;
-				if(MapH <= 0.0f)
-					MapH = Layout.m_DefaultHeight;
-				if(MapW <= 0.0f || MapH <= 0.0f)
-					continue;
-
-				const bool IsPressable = Element.m_InputKind == EObsInputKind::KEY ||
-							 Element.m_InputKind == EObsInputKind::MOUSE ||
-							 Element.m_InputKind == EObsInputKind::WHEEL;
-				float WheelAlpha = 1.0f;
-				if(Element.m_InputKind == EObsInputKind::WHEEL)
-				{
-					if(Element.m_WheelDir >= 1 && Element.m_WheelDir <= 4)
-						WheelAlpha = m_aWheelAlpha[Element.m_WheelDir - 1];
-					else
-						WheelAlpha = std::max(std::max(m_aWheelAlpha[0], m_aWheelAlpha[1]), std::max(m_aWheelAlpha[2], m_aWheelAlpha[3]));
-				}
-				const bool Active = IsObsActive(Element);
-				bool UsePressedAtlas = Active && IsPressable && Layout.m_HasPressedOffset;
-				float MapX = Element.m_MapX;
-				float MapY = Element.m_MapY;
-				if(UsePressedAtlas)
-				{
-					const float Candidate = MapY + (float)Layout.m_PressedOffsetY;
-					if(Layout.m_TextureHeight > 0 && Candidate + MapH <= (float)Layout.m_TextureHeight)
-						MapY = Candidate;
-					else
-						UsePressedAtlas = false;
-				}
-
-				const float X = LayoutOriginX + Element.m_PosX * LayoutScale;
-				const float Y = LayoutOriginY + Element.m_PosY * LayoutScale;
-				const float W = MapW * LayoutScale;
-				const float H = MapH * LayoutScale;
-
-				const float U0 = Layout.m_TextureWidth > 0 ? MapX / (float)Layout.m_TextureWidth : 0.0f;
-				const float V0 = Layout.m_TextureHeight > 0 ? MapY / (float)Layout.m_TextureHeight : 0.0f;
-				const float U1 = Layout.m_TextureWidth > 0 ? (MapX + MapW) / (float)Layout.m_TextureWidth : 1.0f;
-				const float V1 = Layout.m_TextureHeight > 0 ? (MapY + MapH) / (float)Layout.m_TextureHeight : 1.0f;
-				Graphics()->QuadsSetSubset(U0, V0, U1, V1);
-
-				const bool Highlight = Active && IsPressable;
-				ColorRGBA DrawColor = m_ObsColor;
-				if(Highlight && !UsePressedAtlas)
-					DrawColor = m_ObsActiveColor;
-				float Alpha = Opacity;
-				if(IsPressable || Element.m_InputKind == EObsInputKind::MOUSE_MOVE)
-					Alpha *= Active ? 1.0f : m_ObsInactiveAlpha;
-				if(Element.m_InputKind == EObsInputKind::WHEEL)
-					Alpha *= WheelAlpha;
-				if(Element.m_ActiveOnly && !Active)
-					Alpha = 0.0f;
-				if(Alpha <= 0.0f)
-					continue;
-				DrawColor.a *= Alpha;
-				Graphics()->SetColor(DrawColor);
-
-				vec2 Center(X + W * 0.5f, Y + H * 0.5f);
-				if(Element.m_InputKind == EObsInputKind::MOUSE_MOVE && Element.m_MouseType == 1)
-				{
-					Graphics()->QuadsSetRotation(MouseMoveAngle);
-					if(Element.m_MovementRadius > 0.0f)
-						Center += QmInputOverlay::MouseArrowOffset(AimPos, GameClient()->m_Controls.GetMaxMouseDistance(), vec2(MapW, MapH), Element.m_MovementRadius) * LayoutScale;
-				}
-				else
-					Graphics()->QuadsSetRotation(0.0f);
-
-				IGraphics::CQuadItem Quad(Center.x, Center.y, W, H);
-				Graphics()->QuadsDraw(&Quad, 1);
-			}
-
-			Graphics()->QuadsSetRotation(0.0f);
-			Graphics()->QuadsEnd();
-			if(g_Config.m_QmInputOverlayKeyCounts)
-			{
-				Graphics()->TextureClear();
-				for(const SObsElement &Element : Layout.m_vElements)
-				{
-					const int Key = Element.m_InputKind == EObsInputKind::KEY ? Element.m_Key :
-												    (Element.m_InputKind == EObsInputKind::MOUSE ? QmInputOverlay::NativeMouseButtonKey(Element.m_MouseButton) : KEY_UNKNOWN);
-					const float W = (Element.m_MapW > 0.0f ? Element.m_MapW : Layout.m_DefaultWidth) * LayoutScale;
-					const float H = (Element.m_MapH > 0.0f ? Element.m_MapH : Layout.m_DefaultHeight) * LayoutScale;
-					// 计数持续显示，不跟随按下高亮图层的隐藏或透明度。
-					RenderKeyCount(Key, {LayoutOriginX + Element.m_PosX * LayoutScale, LayoutOriginY + Element.m_PosY * LayoutScale, W, H}, Opacity);
-				}
-			}
-		}
+		RenderObsElements(*Graphics(), OriginX - ObsMinX, OriginY - ObsMinY, 1.0f, KeyboardScale, MouseScale, Opacity, AimPos, MouseMoveAngle);
 
 		Graphics()->TextureClear();
 		GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::InputOverlay, OverlayRect);
@@ -607,161 +835,7 @@ void CInputOverlay::OnRender()
 		return;
 	}
 
-	Graphics()->TextureClear();
-	Graphics()->QuadsBegin();
-
-	for(const SElement &Element : m_vElements)
-	{
-		const bool Active = IsActiveInput(Element);
-		const SStyle &Style = Element.m_Style;
-
-		float X = OriginX + Element.m_X * Scale;
-		float Y = OriginY + Element.m_Y * Scale;
-		float W = Element.m_W * Scale;
-		float H = Element.m_H * Scale;
-		const float Skew = Element.m_Shape == EShape::PARALLELOGRAM ? Element.m_Skew * Scale : 0.0f;
-
-		if(W <= 0.0f || H <= 0.0f)
-			continue;
-
-		auto MakeQuad = [&](float Qx, float Qy, float Qw, float Qh, float Qskew) {
-			const vec2 TL(Qx + Qskew, Qy);
-			const vec2 TR(Qx + Qw + Qskew, Qy);
-			const vec2 BR(Qx + Qw, Qy + Qh);
-			const vec2 BL(Qx, Qy + Qh);
-			return IGraphics::CFreeformItem(TL, TR, BR, BL);
-		};
-
-		const bool BorderRainbow = Active ? Style.m_BorderRainbowActive : Style.m_BorderRainbow;
-		const ColorRGBA BorderBaseColor = Active ? Style.m_BorderColorActive : Style.m_BorderColor;
-		float BorderWidth = Style.m_BorderWidth * Scale;
-		if(BorderWidth > 0.0f)
-		{
-			BorderWidth = std::min(BorderWidth, std::min(W, H) * 0.49f);
-			const float InnerW = W - BorderWidth * 2.0f;
-			const float InnerH = H - BorderWidth * 2.0f;
-			const float InnerX = X + BorderWidth;
-			const float InnerY = Y + BorderWidth;
-			const float InnerSkew = Skew;
-
-			const IGraphics::CFreeformItem Outer = MakeQuad(X, Y, W, H, Skew);
-			const IGraphics::CFreeformItem Inner = MakeQuad(InnerX, InnerY, InnerW, InnerH, InnerSkew);
-
-			ColorRGBA Ctl;
-			ColorRGBA Ctr;
-			ColorRGBA Cbr;
-			ColorRGBA Cbl;
-			const float BorderAlpha = BorderBaseColor.a * Opacity;
-			if(BorderRainbow)
-			{
-				const float BaseHue = m_Time * Style.m_BorderRainbowSpeed + Style.m_BorderRainbowOffset;
-				Ctl = RainbowColor(BaseHue + 0.0f, BorderAlpha);
-				Ctr = RainbowColor(BaseHue + 0.25f, BorderAlpha);
-				Cbr = RainbowColor(BaseHue + 0.5f, BorderAlpha);
-				Cbl = RainbowColor(BaseHue + 0.75f, BorderAlpha);
-			}
-			else
-			{
-				Ctl = ApplyOpacity(BorderBaseColor, Opacity);
-				Ctr = Ctl;
-				Cbr = Ctl;
-				Cbl = Ctl;
-			}
-
-			const IGraphics::CFreeformItem aEdges[4] = {
-				IGraphics::CFreeformItem(Outer.m_X0, Outer.m_Y0, Outer.m_X1, Outer.m_Y1, Inner.m_X1, Inner.m_Y1, Inner.m_X0, Inner.m_Y0),
-				IGraphics::CFreeformItem(Outer.m_X1, Outer.m_Y1, Outer.m_X2, Outer.m_Y2, Inner.m_X2, Inner.m_Y2, Inner.m_X1, Inner.m_Y1),
-				IGraphics::CFreeformItem(Outer.m_X2, Outer.m_Y2, Outer.m_X3, Outer.m_Y3, Inner.m_X3, Inner.m_Y3, Inner.m_X2, Inner.m_Y2),
-				IGraphics::CFreeformItem(Outer.m_X3, Outer.m_Y3, Outer.m_X0, Outer.m_Y0, Inner.m_X0, Inner.m_Y0, Inner.m_X3, Inner.m_Y3)};
-
-			Graphics()->SetColor4(Ctl, Ctr, Ctl, Ctr);
-			Graphics()->QuadsDrawFreeform(&aEdges[0], 1);
-			Graphics()->SetColor4(Ctr, Cbr, Ctr, Cbr);
-			Graphics()->QuadsDrawFreeform(&aEdges[1], 1);
-			Graphics()->SetColor4(Cbr, Cbl, Cbr, Cbl);
-			Graphics()->QuadsDrawFreeform(&aEdges[2], 1);
-			Graphics()->SetColor4(Cbl, Ctl, Cbl, Ctl);
-			Graphics()->QuadsDrawFreeform(&aEdges[3], 1);
-
-			if(InnerW > 0.0f && InnerH > 0.0f)
-			{
-				const ColorRGBA FillColor = ApplyOpacity(Active ? Style.m_FillColorActive : Style.m_FillColor, Opacity);
-				if(FillColor.a > 0.0f)
-				{
-					Graphics()->SetColor(FillColor);
-					Graphics()->QuadsDrawFreeform(&Inner, 1);
-				}
-			}
-			continue;
-		}
-
-		const ColorRGBA FillColor = ApplyOpacity(Active ? Style.m_FillColorActive : Style.m_FillColor, Opacity);
-		if(FillColor.a > 0.0f)
-		{
-			const IGraphics::CFreeformItem Quad = MakeQuad(X, Y, W, H, Skew);
-			Graphics()->SetColor(FillColor);
-			Graphics()->QuadsDrawFreeform(&Quad, 1);
-		}
-	}
-
-	Graphics()->QuadsEnd();
-
-	float X0, Y0, X1, Y1;
-	Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
-	const vec2 LabelScreenScale(Graphics()->ScreenWidth() / (X1 - X0), Graphics()->ScreenHeight() / (Y1 - Y0));
-	const unsigned LabelRenderFlags = TextRender()->GetRenderFlags();
-	const int LabelFontPreset = (int)TextRender()->GetFontPreset();
-	if(m_LabelScreenScale != LabelScreenScale || m_LabelRenderFlags != LabelRenderFlags || m_LabelFontPreset != LabelFontPreset)
-	{
-		OnWindowResize();
-		m_LabelScreenScale = LabelScreenScale;
-		m_LabelRenderFlags = LabelRenderFlags;
-		m_LabelFontPreset = LabelFontPreset;
-	}
-	for(SElement &Element : m_vElements)
-	{
-		if(Element.m_Label.empty() || !Element.m_Style.m_TextEnabled)
-			continue;
-
-		const bool Active = IsActiveInput(Element);
-		const SStyle &Style = Element.m_Style;
-		const ColorRGBA TextColor = ApplyOpacity(Active ? Style.m_TextColorActive : Style.m_TextColor, Opacity);
-		if(TextColor.a <= 0.0f)
-			continue;
-
-		const float X = OriginX + Element.m_X * Scale;
-		const float Y = OriginY + Element.m_Y * Scale;
-		const float W = Element.m_W * Scale;
-		const float H = Element.m_H * Scale;
-		const float Skew = Element.m_Shape == EShape::PARALLELOGRAM ? Element.m_Skew * Scale : 0.0f;
-		const float CenterX = X + W * 0.5f + Skew * 0.5f + Style.m_TextOffsetX * Scale;
-		const float CenterY = Y + H * 0.5f + Style.m_TextOffsetY * Scale;
-
-		const float TextSize = Style.m_TextSize * Scale;
-		if(Element.m_LabelWidth < 0.0f || Element.m_LabelTextSize != TextSize)
-		{
-			Element.m_LabelWidth = TextRender()->TextWidth(TextSize, Element.m_Label.c_str());
-			Element.m_LabelTextSize = TextSize;
-		}
-		const float TextWidth = Element.m_LabelWidth;
-		const float TextX = CenterX - TextWidth * 0.5f;
-		const float TextY = CenterY - TextSize * 0.5f;
-
-		TextRender()->TextColor(TextColor);
-		TextRender()->Text(TextX, TextY, TextSize, Element.m_Label.c_str());
-	}
-
-	if(g_Config.m_QmInputOverlayKeyCounts)
-	{
-		for(const SElement &Element : m_vElements)
-		{
-			const int Key = Element.m_InputKind == EInputKind::KEY ? Element.m_Key :
-										 (Element.m_InputKind == EInputKind::MOUSE ? QmInputOverlay::NativeMouseButtonKey(Element.m_MouseButton) : KEY_UNKNOWN);
-			const float Skew = Element.m_Shape == EShape::PARALLELOGRAM ? Element.m_Skew * Scale : 0.0f;
-			RenderKeyCount(Key, {OriginX + Element.m_X * Scale + Skew * 0.5f, OriginY + Element.m_Y * Scale, Element.m_W * Scale, Element.m_H * Scale}, Opacity);
-		}
-	}
-	TextRender()->TextColor(TextRender()->DefaultTextColor());
+	RenderVectorElements(*Graphics(), OriginX, OriginY, Scale, Opacity, m_Time);
 	GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::InputOverlay, OverlayRect);
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 }

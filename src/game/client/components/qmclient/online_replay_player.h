@@ -26,9 +26,20 @@ inline bool IsReplaySpectatorCommand(const char *pCommand)
 	return false;
 }
 
+inline bool IsReplayUiBindCommand(const char *pCommand)
+{
+	if(pCommand == nullptr)
+		return false;
+	return str_comp_nocase(pCommand, "+scoreboard") == 0 ||
+	       str_comp_nocase(pCommand, "-scoreboard") == 0 ||
+	       str_comp_nocase(pCommand, "toggle_scoreboard_cursor") == 0 ||
+	       str_comp_nocase_num(pCommand, "toggle cl_showhud", str_length("toggle cl_showhud")) == 0;
+}
+
 inline bool IsReplayBindCommand(const char *pCommand)
 {
-	return IsReplaySpectatorCommand(pCommand) || str_comp_nocase(pCommand, "toggle_local_console") == 0 ||
+	return IsReplaySpectatorCommand(pCommand) || IsReplayUiBindCommand(pCommand) ||
+	       str_comp_nocase(pCommand, "toggle_local_console") == 0 ||
 	       str_comp_nocase(pCommand, "screenshot") == 0 || str_comp_nocase(pCommand, "zoom+") == 0 ||
 	       str_comp_nocase(pCommand, "zoom-") == 0 || str_comp_nocase(pCommand, "zoom") == 0 ||
 	       str_comp_nocase(pCommand, "toggle cl_show_perf 0 1") == 0 || str_comp_nocase(pCommand, "toggle dbg_graphs 0 1") == 0;

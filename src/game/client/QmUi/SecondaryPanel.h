@@ -88,7 +88,7 @@ namespace ui_widget
 		Props.m_IgnoreOpeningClick = true;
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 		Props.m_BackgroundColor = Theme.m_Surface;
-		Props.m_BorderColor = Theme.m_Border;
+		Props.m_BorderColor = ResolveUiStaticBorder(Theme.m_Border);
 		return Props;
 	}
 
@@ -109,7 +109,7 @@ namespace ui_widget
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 		if(pUi != nullptr && pUi->GaussianBlurScopeActive() && Theme.m_Surface.a > 0.0f && Theme.m_Surface.a < 1.0f)
 			pUi->RenderGaussianBlur(Panel, pUi->GaussianBlurScopeAlpha(), IGraphics::CORNER_ALL, ui_token::radius::CARD);
-		DrawRoundedSurface(Ctx, Panel, Theme.m_Surface, Theme.m_Border, ui_token::radius::CARD);
+		DrawRoundedSurface(Ctx, Panel, Theme.m_Surface, ResolveUiStaticBorder(Theme.m_Border), ui_token::radius::CARD);
 		return Panel;
 	}
 

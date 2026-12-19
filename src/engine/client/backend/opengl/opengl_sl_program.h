@@ -100,6 +100,8 @@ public:
 class CGLSLPrimitiveProgram : public CGLSLTWProgram
 {
 public:
+	// 8-bit 输出前静态 IGN 抖动开关（仅带贴图 prim 的 UI 模糊最终合成使用）。
+	int m_LocDither = -1;
 };
 
 class CGLSLPrimitiveExProgram : public CGLSLTWProgram
@@ -147,6 +149,8 @@ public:
 	int m_LocOffsets;
 	int m_LocRotations;
 	int m_LocQuadOffset;
+	// 8-bit 输出前静态 IGN 抖动开关（仅无贴图纯顶点色 Quad 使用）。
+	int m_LocDither = -1;
 };
 
 class CGLSLTileProgram : public CGLSLTWProgram

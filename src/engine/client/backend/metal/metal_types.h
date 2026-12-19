@@ -259,6 +259,8 @@ struct alignas(16) SMetalUniforms
 {
 	SMetalFloat4x4 m_MVP;
 	SMetalFloat4 m_Color;
+	// x: UI 模糊最终合成到 8-bit 帧缓冲前的静态 IGN 抖动开关（0/1），其余绘制为 0。
+	SMetalFloat4 m_Params;
 };
 
 #if defined(__METAL_VERSION__)
@@ -305,7 +307,9 @@ struct alignas(16) SMetalQuadUniforms
 	SMetalFloat4 m_aColors[METAL_MAX_QUADS];
 	SMetalFloat4 m_aOffsetsRotations[METAL_MAX_QUADS];
 	int m_QuadOffset;
-	int m_Padding[3];
+	// 无贴图纯顶点色 Quad（主题天空渐变等）写入 8-bit 帧缓冲前的静态 IGN 抖动开关（0/1）。
+	float m_Dither;
+	int m_Padding[2];
 };
 
 #if defined(__METAL_VERSION__)
@@ -347,9 +351,10 @@ struct alignas(16) SMetalGaussianBlurUniforms
 static_assert(alignof(SMetalUniforms) == 16);
 static_assert(sizeof(SMetalFloat4x4) == 64);
 static_assert(sizeof(SMetalFloat4) == 16);
-static_assert(sizeof(SMetalUniforms) == 80);
+static_assert(sizeof(SMetalUniforms) == 96);
 static_assert(offsetof(SMetalUniforms, m_MVP) == 0);
 static_assert(offsetof(SMetalUniforms, m_Color) == 64);
+static_assert(offsetof(SMetalUniforms, m_Params) == 80);
 static_assert(alignof(SMetalTextUniforms) == 16);
 static_assert(sizeof(SMetalTextUniforms) == 112);
 static_assert(offsetof(SMetalTextUniforms, m_OutlineColor) == 80);
@@ -357,6 +362,7 @@ static_assert(offsetof(SMetalTextUniforms, m_Params) == 96);
 static_assert(sizeof(SMetalTileUniforms) == 96);
 static_assert(offsetof(SMetalTileUniforms, m_Transform) == 80);
 static_assert(offsetof(SMetalQuadUniforms, m_QuadOffset) == 64 + METAL_MAX_QUADS * 32);
+static_assert(offsetof(SMetalQuadUniforms, m_Dither) == 64 + METAL_MAX_QUADS * 32 + 4);
 static_assert(sizeof(SMetalQuadContainerUniforms) == 96);
 static_assert(sizeof(SMetalSpriteMultipleUniforms) == 64 + 16 + 16 + METAL_MAX_SPRITES * 16);
 static_assert(sizeof(SMetalGaussianBlurUniforms) == 64);

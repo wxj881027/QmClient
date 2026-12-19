@@ -285,7 +285,8 @@ TEST_F(CInputFocusGlow, ToggleOffSuppressesTheHaloAndKeepsFocusFeedback)
 		DrawOne(&m_Search, ui_widget::EInputFieldMode::SEARCH);
 	}
 	RestingBorderAlpha = ShellBorderAlpha(UiGraphics()->m_vRoundedSubmissions);
-	ASSERT_GT(RestingBorderAlpha, 0.0f);
+	// 默认无边框模式：静止搜索框不再常驻外框，描边只由焦点提示承担。
+	EXPECT_FLOAT_EQ(RestingBorderAlpha, 0.0f);
 
 	Focus(&m_Search);
 	g_Config.m_QmUiFocusGlow = 0;
@@ -309,6 +310,15 @@ TEST_F(CInputFocusGlow, ToggleOffSuppressesTheHaloAndKeepsFocusFeedback)
 		vGlow = CollectGlowSurfaces(DrawOne(&m_Search, ui_widget::EInputFieldMode::SEARCH));
 	}
 	EXPECT_EQ(vGlow.size(), 2u);
+}
+
+TEST_F(CInputFocusGlow, BorderModeRestoresRestingInputShellBorder)
+{
+	g_Config.m_QmUiMotionLevel = 0;
+	g_Config.m_QmUiBorderMode = 1;
+	AdvanceFrame();
+	DrawOne(&m_Search, ui_widget::EInputFieldMode::SEARCH);
+	EXPECT_GT(ShellBorderAlpha(UiGraphics()->m_vRoundedSubmissions), 0.0f);
 }
 
 TEST_F(CInputFocusGlow, OnlyTheClickedFieldGlowsInsideOneCard)

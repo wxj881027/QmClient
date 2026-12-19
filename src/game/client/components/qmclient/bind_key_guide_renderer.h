@@ -9,6 +9,7 @@
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/components/tooltips.h>
 #include <game/client/ui.h>
 
@@ -39,8 +40,11 @@ namespace qm_bind_studio
 			Graphics.SetColorVertex(aColors, std::size(aColors));
 			Graphics.QuadsDrawFreeform(&Quad, 1);
 		};
-		const auto White = Ui.ScaleControlAlpha(GUIDE_CORE.WithAlpha(Alpha));
-		const auto Blue = Ui.ScaleControlAlpha(GUIDE_GLOW.WithAlpha(0.80f * Alpha));
+		// 指示线跟随当前界面强调色，芯部自动取高对比前景色，不再写死蓝白。
+		const ColorRGBA Accent = ResolveConfiguredAccentColor();
+		const ColorRGBA GuideCore = ResolveUiSurfaceForeground(Accent);
+		const auto White = Ui.ScaleControlAlpha(GuideCore.WithAlpha(Alpha));
+		const auto Blue = Ui.ScaleControlAlpha(Accent.WithAlpha(0.80f * Alpha));
 		const auto Halo = Blue.WithMultipliedAlpha(0.29f);
 		Band(-Core, Core, White, White);
 		for(const float Side : {-1.0f, 1.0f})
@@ -87,14 +91,17 @@ namespace qm_bind_studio
 		DrawKeyGuideLine(Ui, Guide, Scale, Alpha);
 		if(Guide.m_Label.w <= 0.0f)
 			return;
-		DrawRoundedSurface(&Ui, Guide.m_Label, GUIDE_LABEL.WithAlpha(GUIDE_LABEL.a * Alpha),
-			GUIDE_GLOW.WithAlpha(0.70f * Alpha), Guide.m_Label.h * 0.36f, BORDER_WIDTH);
+		const ColorRGBA Accent = ResolveConfiguredAccentColor();
+		const ColorRGBA GuideCore = ResolveUiSurfaceForeground(Accent);
+		const ColorRGBA LabelBg = CompositeUiSurface(ResolveConfiguredControlSurface(), ui_token::color::SURFACE_BACKDROP);
+		DrawRoundedSurface(&Ui, Guide.m_Label, LabelBg.WithAlpha(Alpha),
+			Accent.WithAlpha(0.70f * Alpha), Guide.m_Label.h * 0.36f, BORDER_WIDTH);
 		SLabelProperties Props;
 		Props.m_MaxWidth = Guide.m_Label.w - 2.0f * GUIDE_LABEL_PADDING * Scale;
 		Props.m_EllipsisAtEnd = true;
 		Props.m_MinimumFontSize = FontSize;
 		CUiScopedTextRenderState TextState(*Ui.TextRender());
-		Ui.TextRender()->TextColor(Ui.ScaleControlAlpha(GUIDE_CORE.WithAlpha(Alpha)));
+		Ui.TextRender()->TextColor(Ui.ScaleControlAlpha(GuideCore.WithAlpha(Alpha)));
 		Ui.TextRender()->TextOutlineColor(ui_token::color::COLOR_TRANSPARENT);
 		Ui.DoLabel(&Guide.m_Label, pText, FontSize, TEXTALIGN_MC, Props);
 		if(TextWidth > Props.m_MaxWidth && !Ui.RenderOnly())

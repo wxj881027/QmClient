@@ -32,7 +32,19 @@ inline float UiSurfaceLuminance(ColorRGBA Color)
 inline ColorRGBA ResolveUiSurfaceForeground(ColorRGBA Surface, ColorRGBA Backdrop = ui_token::color::SURFACE_BACKDROP)
 {
 	const float Luminance = UiSurfaceLuminance(CompositeUiSurface(Surface, Backdrop));
-	return Luminance > 0.179f ? ui_token::color::NEUTRAL_BLACK : ui_token::color::NEUTRAL_WHITE;
+	if(Luminance > 0.179f)
+		// 亮面优先用 GitHub Light 深墨色；中灰临界区回退纯黑，保证整段灰阶都达到 4.5:1。
+		return Luminance >= 0.26f ? ui_token::color::ADAPTIVE_ON_LIGHT : ui_token::color::NEUTRAL_BLACK;
+	return ui_token::color::NEUTRAL_WHITE;
+}
+
+// 文本外描边只给浅色文字做深色弱保护；深色文字再套一层亮色描边会形成脏白边。
+// 暗色主题（白字）保持既有的黑描边强度，浅色主题（黑字）直接关闭描边。
+inline ColorRGBA ResolveUiTextOutlineColor(ColorRGBA TextColor, float OutlineAlpha)
+{
+	if(UiSurfaceLuminance(TextColor) <= 0.179f)
+		return ui_token::color::NEUTRAL_BLACK.WithAlpha(0.0f);
+	return ui_token::color::NEUTRAL_BLACK.WithAlpha(OutlineAlpha);
 }
 
 // 外溢光（搜索框聚焦光晕这类"从控件边缘散出去的光"）在浅色表面上会明显更亮：
@@ -86,6 +98,23 @@ inline ColorRGBA ResolveConfiguredTextColor()
 	return ResolveUiTextColor(g_Config.m_QmUiTextColorMode, g_Config.m_QmUiTextCustomColor, UiRainbowTextPhase());
 }
 
+// 静态边框开关：边框模式关闭时，容器、输入框、浮层与按钮静止态的装饰描边不绘制；
+// 悬停、选中、聚焦、错误等语义状态边框仍由各自状态分支决定，不受这里影响。
+inline bool UiStaticBordersEnabled()
+{
+	return g_Config.m_QmUiBorderMode != 0;
+}
+
+inline ColorRGBA ResolveUiStaticBorder(ColorRGBA Border)
+{
+	return UiStaticBordersEnabled() ? Border : Border.WithAlpha(0.0f);
+}
+
+inline float ResolveUiStaticBorderWidth(float Width)
+{
+	return UiStaticBordersEnabled() ? Width : 0.0f;
+}
+
 // 游戏内界面表面（计分板、投票 HUD、绑定菜单等）与菜单共用 qm_ui_color / qm_ui_opacity。
 // ColorScale 只改变同一配置色的明暗档，不另行引入一套角色色；所有需要与计分板
 // 保持同一底色的 HUD 都从这一个入口取，避免面板之间出现两种透明度或色相。
@@ -95,6 +124,14 @@ inline ColorRGBA ResolveConfiguredInterfaceSurface(float AlphaScale = 1.0f, floa
 	ColorRGBA Surface = ui_token::color::UiColorSurface(Base, 1.0f, ColorScale);
 	Surface.a = std::clamp(AlphaScale * (g_Config.m_QmUiOpacity / 100.0f), 0.0f, 1.0f);
 	return Surface;
+}
+
+// 游戏内灵动岛 HUD 背景：主岛、消息岛、歌词岛与聊天右键菜单共用同一份配置色与透明度。
+// 面板各自再乘入场/淡出 Alpha，不再复制 ColorHSLA 转换与钳制。
+inline ColorRGBA ResolveConfiguredHudIslandBackground(float AlphaScale = 1.0f)
+{
+	const ColorRGBA Base = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
+	return Base.WithAlpha(std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f) * std::clamp(AlphaScale, 0.0f, 1.0f));
 }
 
 // 反馈独立叠加，不修改基础表面的用户颜色或按钮几何。
@@ -204,11 +241,16 @@ inline SUiTheme ResolveUiTheme(const ColorHSLA BaseColor, float Opacity, const C
 		std::clamp(Theme.m_Surface.g * 1.06f, 0.0f, 1.0f),
 		std::clamp(Theme.m_Surface.b * 1.06f, 0.0f, 1.0f), Theme.m_Surface.a);
 	Theme.m_SurfaceFocused = Theme.m_SurfaceHovered;
-	Theme.m_Border = ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * Opacity);
-	// 悬停/聚焦的高亮边框固定白色：边框只表达「这里有反馈」，不参与强调色语义。
+	// 图标/前景跟随主题色相本身的明暗，而不是乘以透明度后的合成亮度：
+	// 浅色主题即使把面板调透明，边框、悬停反馈和开关滑块也仍保持深墨色，
+	// 不能在某个透明度阈值突然翻成白色，让整套浅色控件失去统一性。
+	const ColorRGBA SurfaceForeground = ResolveUiSurfaceForeground(SurfaceBase.WithAlpha(1.0f));
+	Theme.m_Border = SurfaceForeground.WithAlpha(0.10f * Opacity);
+	// 悬停/聚焦的高亮边框固定前景色：边框只表达「这里有反馈」，不参与强调色语义。
 	// 跟随强调色时，一个偏红的强调色会把每个按钮的鼠标悬停都染红，看起来像错误态。
-	Theme.m_BorderHovered = ui_token::color::NEUTRAL_WHITE.WithAlpha(0.45f * Opacity);
-	Theme.m_BorderFocused = ui_token::color::NEUTRAL_WHITE.WithAlpha(0.75f * Opacity);
+	Theme.m_BorderHovered = SurfaceForeground.WithAlpha(0.45f * Opacity);
+	Theme.m_BorderFocused = SurfaceForeground.WithAlpha(0.75f * Opacity);
+	Theme.m_ToggleKnob = SurfaceForeground;
 	Theme.m_InputSurface = ColorRGBA(
 		std::clamp(Theme.m_Surface.r * 0.88f, 0.0f, 1.0f),
 		std::clamp(Theme.m_Surface.g * 0.88f, 0.0f, 1.0f),

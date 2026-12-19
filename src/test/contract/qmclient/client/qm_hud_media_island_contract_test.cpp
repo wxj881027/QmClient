@@ -55,11 +55,7 @@ TEST(QmHudMediaIslandSource, MovesClockAndFrozenCountIntoStackAndReplacesClockSl
 TEST(QmHudMediaIslandSource, LegacyMediaIslandUsesFrameCacheForRenderingAndAvoidance)
 {
 	const std::string HudSource = ReadTestSourceFile("src/game/client/components/hud.cpp");
-	const std::string VisibleBody = FunctionBody(HudSource, "bool CHud::HasVisibleMediaIsland() const");
-	const std::string AvoidanceBody = FunctionBody(HudSource, "float CHud::GetTopIslandAvoidanceRight() const");
 
-	EXPECT_NE(VisibleBody.find("if(g_Config.m_QmHudIslandUseOriginalStyle)"), std::string::npos);
-	EXPECT_NE(AvoidanceBody.find("if(g_Config.m_QmHudIslandUseOriginalStyle)"), std::string::npos);
 	EXPECT_NE(FunctionBody(HudSource, "float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)").find("EnsureMediaIslandFrameCache();"), std::string::npos);
 }
 

@@ -25,7 +25,7 @@ bool CQmIslandMessages::IsSaveCodeLine(const char *pText, bool ServerMessage)
 
 QmIslandMessages::SOptions CQmIslandMessages::Options() const
 {
-	if(g_Config.m_QmHudIslandUseOriginalStyle || Client()->State() != IClient::STATE_ONLINE ||
+	if(!g_Config.m_QmHudIslandEnabled || Client()->State() != IClient::STATE_ONLINE ||
 		GameClient()->ReplaySessionStatus().ViewMode())
 		return {};
 	return {
@@ -64,7 +64,7 @@ void CQmIslandMessages::OnUpdate()
 	const auto Settings = Options();
 	const int64_t Now = time_get();
 	m_Slot.Current(Settings, Now, time_freq());
-	if(!g_Config.m_QmHudIslandQq || g_Config.m_QmHudIslandUseOriginalStyle)
+	if(!g_Config.m_QmHudIslandQq || !g_Config.m_QmHudIslandEnabled)
 	{
 		m_Qq.Stop();
 		return;

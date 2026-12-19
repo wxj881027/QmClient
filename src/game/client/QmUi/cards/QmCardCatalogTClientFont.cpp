@@ -697,7 +697,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFontStore(void *pContext, CUIRect Vie
 			const bool Hot = pUi->HotItem() == &CardButton;
 
 			// 卡片底：与设置卡片同源的面色 + 卡片边框色；悬浮叠加高亮。
-			DrawRoundedSurface(pUi, Card, CardVisual.m_SurfaceColor, CardVisual.m_BorderColor, ui_token::radius::BASE, 1.0f);
+			DrawRoundedSurface(pUi, Card, CardVisual.m_SurfaceColor, ResolveUiStaticBorder(CardVisual.m_BorderColor), ui_token::radius::BASE, ResolveUiStaticBorderWidth(1.0f));
 			if(Hot)
 				DrawRoundedSurface(pUi, Card, Style.m_ActiveEntryColor, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
 

@@ -70,12 +70,17 @@ inline constexpr std::array<const char *, 2> BACKGROUND_IMAGE_EXTENSIONS = {
 };
 #endif
 
+#if defined(CONF_VIDEORECORDER)
 inline constexpr std::array<const char *, 4> BACKGROUND_VIDEO_EXTENSIONS = {
 	".mp4",
 	".webm",
 	".mov",
 	".mkv",
 };
+#else
+// 未启用 FFmpeg 时视频无法解码/播放，扫描与 UI 都不应把它当作可用背景格式。
+inline constexpr std::array<const char *, 0> BACKGROUND_VIDEO_EXTENSIONS = {};
+#endif
 
 inline bool IsBackgroundImageExtension(const char *pName)
 {

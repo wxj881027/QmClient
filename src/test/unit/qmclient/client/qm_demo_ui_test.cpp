@@ -73,7 +73,7 @@ TEST(QmDemoUi, PlayerCentersAndDraggingStaysInsideScreen)
 	EXPECT_FLOAT_EQ(Base.x + Base.w * 0.5f, Screen.x + Screen.w * 0.5f);
 	EXPECT_FLOAT_EQ(Base.y + Base.h, Screen.y + Screen.h - 12.0f);
 	EXPECT_FLOAT_EQ(Base.w, 640.0f);
-	EXPECT_FLOAT_EQ(Base.h, 120.0f);
+	EXPECT_FLOAT_EQ(Base.h, 115.0f);
 
 	const CUIRect BottomRight = qm_demo_ui::DraggedPlayerRect(Screen, Base, 1000.0f, 1000.0f);
 	EXPECT_FLOAT_EQ(BottomRight.x + BottomRight.w, Screen.x + Screen.w);
@@ -87,6 +87,15 @@ TEST(QmDemoUi, PlayerCentersAndDraggingStaysInsideScreen)
 	EXPECT_FLOAT_EQ(Narrow.w, 376.0f);
 	const CUIRect Tiny{0.0f, 0.0f, 100.0f, 40.0f};
 	EXPECT_FLOAT_EQ(qm_demo_ui::DraggedPlayerRect(Tiny, qm_demo_ui::PlayerRect(Tiny, false), 0.0f, 100.0f).y, 0.0f);
+}
+
+TEST(QmDemoUi, DemoDisplayFilenameUsesDemoSuffix)
+{
+	char aBuffer[128];
+	qm_demo_ui::DemoDisplayFilename("Lost Story 2_2026-10-08_", aBuffer, sizeof(aBuffer));
+	EXPECT_STREQ(aBuffer, "Lost Story 2_2026-10-08_.demo");
+	qm_demo_ui::DemoDisplayFilename("already.demo", aBuffer, sizeof(aBuffer));
+	EXPECT_STREQ(aBuffer, "already.demo");
 }
 
 TEST(QmDemoUi, DisplayOptionsExpandUpwardWithoutMovingTheBottomEdge)
@@ -117,7 +126,7 @@ TEST(QmDemoUi, TransportControlsFitNarrowAndWidePlayerPanels)
 			const CUIRect Panel = qm_demo_ui::PlayerRect({0.0f, 0.0f, ScreenWidth, 600.0f}, false);
 			const float ButtonSize = qm_demo_ui::TransportButtonSize(Panel.w, ShowSkipDuration);
 			EXPECT_GT(ButtonSize, 0.0f);
-			EXPECT_LE(ButtonSize, 22.0f);
+			EXPECT_LE(ButtonSize, ui_token::settings::ROW_HEIGHT - 2.0f * qm_demo_ui::TRANSPORT_EDGE_GAP);
 			EXPECT_LE(qm_demo_ui::TransportWidth(ButtonSize, ShowSkipDuration), Panel.w - 16.0f);
 		}
 	}
@@ -135,7 +144,6 @@ TEST(QmDemoUi, CameraPanelKeepsTheBottomEdgeAndFitsTheShortPlayerViewport)
 	const CUIRect Dragged = qm_demo_ui::DraggedPlayerRect(Screen, Camera, 1000.0f, 1000.0f);
 	EXPECT_LE(Dragged.y + Dragged.h, Screen.y + Screen.h);
 }
-
 
 TEST(QmDemoUi, PresetGopMakesEditingAllIntraAndResetsOthers)
 {
@@ -246,7 +254,7 @@ TEST(QmDemoUi, PoseMapPopupGrowsWithRowsAndStopsAtTheCap)
 	EXPECT_FLOAT_EQ(Many - Ten, 2.0f * qm_demo_ui::POSE_MAP_ROW_HEIGHT);
 
 	// 行节奏与渲染回放弹窗同一套，两个弹窗并排看不会像两代界面。
-	EXPECT_FLOAT_EQ(qm_demo_ui::POSE_MAP_ROW_HEIGHT, qm_demo_ui::RENDER_ROW_HEIGHT);
+	EXPECT_FLOAT_EQ(qm_demo_ui::POSE_MAP_ROW_HEIGHT, ui_token::settings::ROW_HEIGHT);
 	// 整框仍明显小于渲染回放弹窗（704），不会占满整屏。
 	EXPECT_LT(qm_demo_ui::PoseMapContentHeight(200) + qm_demo_ui::POPUP_CHROME_HEIGHT, 460.0f);
 }

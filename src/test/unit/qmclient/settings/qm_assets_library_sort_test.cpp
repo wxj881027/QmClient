@@ -51,3 +51,47 @@ TEST(QmAssetsLibrarySort, AuthorSortGroupsByAuthorAndFallsBackToName)
 	EXPECT_TRUE(AssetsLibrarySortBefore(AlphaByBob, BetaByAlice, Descending));
 	EXPECT_TRUE(AssetsLibrarySortBefore(ZetaByBob, EmptyAuthor, Descending));
 }
+
+TEST(QmAssetsLibrarySort, PinnedItemsStayAheadInFixedOrderForEverySort)
+{
+	const SAssetsLibrarySortItem DefaultAsset{"default", "default", "", 0};
+	const SAssetsLibrarySortItem BlankAsset{"blank", "blank", "", 1};
+	const SAssetsLibrarySortItem Alpha{"alpha", "alpha", "Alice"};
+	const SAssetsLibrarySortState NameAsc{EAssetsLibrarySortField::NAME, true};
+	const SAssetsLibrarySortState NameDesc{EAssetsLibrarySortField::NAME, false};
+	const SAssetsLibrarySortState AuthorAsc{EAssetsLibrarySortField::AUTHOR, true};
+	const SAssetsLibrarySortState AuthorDesc{EAssetsLibrarySortField::AUTHOR, false};
+
+	// default 固定第一、空白第二；方向只影响其余资源。
+	for(const SAssetsLibrarySortState &Sort : {NameAsc, NameDesc, AuthorAsc, AuthorDesc})
+	{
+		EXPECT_TRUE(AssetsLibrarySortBefore(DefaultAsset, BlankAsset, Sort));
+		EXPECT_FALSE(AssetsLibrarySortBefore(BlankAsset, DefaultAsset, Sort));
+		EXPECT_TRUE(AssetsLibrarySortBefore(DefaultAsset, Alpha, Sort));
+		EXPECT_TRUE(AssetsLibrarySortBefore(BlankAsset, Alpha, Sort));
+		EXPECT_FALSE(AssetsLibrarySortBefore(Alpha, DefaultAsset, Sort));
+		EXPECT_FALSE(AssetsLibrarySortBefore(Alpha, BlankAsset, Sort));
+	}
+}
+
+TEST(QmAssetsLibrarySort, EntityBgWorkshopFolderStaysAheadForEverySort)
+{
+	const SAssetsLibrarySortItem Parent{"..", "/", "", 0};
+	const SAssetsLibrarySortItem Workshop{"entity_bg (Workshop)", "//entity_bg", "", 1};
+	const SAssetsLibrarySortItem DefaultAsset{"default", "default", "", 2};
+	const SAssetsLibrarySortItem Alpha{"alpha", "alpha", "Alice"};
+	const SAssetsLibrarySortState NameAsc{EAssetsLibrarySortField::NAME, true};
+	const SAssetsLibrarySortState NameDesc{EAssetsLibrarySortField::NAME, false};
+	const SAssetsLibrarySortState AuthorAsc{EAssetsLibrarySortField::AUTHOR, true};
+	const SAssetsLibrarySortState AuthorDesc{EAssetsLibrarySortField::AUTHOR, false};
+
+	// 置顶序号按数值决定先后，不随名称/作者排序与升降序移动；未置顶条目仍在末尾。
+	for(const SAssetsLibrarySortState &Sort : {NameAsc, NameDesc, AuthorAsc, AuthorDesc})
+	{
+		EXPECT_TRUE(AssetsLibrarySortBefore(Parent, Workshop, Sort));
+		EXPECT_TRUE(AssetsLibrarySortBefore(Workshop, DefaultAsset, Sort));
+		EXPECT_TRUE(AssetsLibrarySortBefore(DefaultAsset, Alpha, Sort));
+		EXPECT_FALSE(AssetsLibrarySortBefore(Workshop, Parent, Sort));
+		EXPECT_FALSE(AssetsLibrarySortBefore(Alpha, Workshop, Sort));
+	}
+}

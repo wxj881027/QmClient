@@ -1861,6 +1861,17 @@ struct SHudIslandVoteRows
 	float m_TargetBottomHeight = 0.0f;
 };
 
+// 灵动岛总开关关闭时，可见区域与 HUD 避让都必须清空。
+inline bool QmHudMediaIslandVisible(bool IslandEnabled, bool FrameCacheVisible, bool SwapSliceActive, bool VoteVisible)
+{
+	return IslandEnabled && (FrameCacheVisible || SwapSliceActive || VoteVisible);
+}
+
+inline float QmHudMediaIslandAvoidanceRight(bool IslandEnabled, float AvoidanceRight)
+{
+	return IslandEnabled ? AvoidanceRight : 0.0f;
+}
+
 inline SHudIslandVoteRows QmHudIslandVoteRows(
 	bool ShowVotePanel,
 	bool ShowTopRow,

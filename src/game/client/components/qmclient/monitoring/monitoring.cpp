@@ -139,7 +139,7 @@ void CQmMonitoring::ResetHistory()
 
 void CQmMonitoring::OnInit()
 {
-	m_HudText.Init(Ui(), 3);
+	m_HudText.Init(Ui(), 4);
 	ResetHistory();
 	QmUpdateDevicePerfSamplerState(ProcessPerfSamplerState(), true);
 }
@@ -407,7 +407,8 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 
 	const SUiTheme Theme = ResolveInputFallbackTheme();
 	const ColorRGBA Surface = Theme.m_Surface.WithMultipliedAlpha(QmComputeMonitoringPanelOpacity(g_Config.m_QmMonitoringHudOpacity));
-	const float Radius = ui_token::radius::BASE * Scale;
+	// 单 FPS 模式是胶囊，其余三种内容模式保持圆角矩形。
+	const float Radius = Mode == 0 ? ui_token::radius::PILL : ui_token::radius::BASE * Scale;
 	if(Surface.a < 1.0f && g_Config.m_QmGaussianBlur)
 	{
 		// 编辑器使用独立的 CUi，图表在这里才拿到完整的编辑器画面。
@@ -431,7 +432,8 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 	char aFps[32], aFrame[32], aRtt[32], aPrediction[32], aLine[128];
 	const auto &Perf = m_Snapshot.m_Performance;
 	const auto &Net = m_Snapshot.m_Network;
-	FormatMetricValue(aFps, sizeof(aFps), " FPS", Perf.m_Fps);
+	const bool HasFps = std::isfinite(Perf.m_Fps) && Perf.m_Fps >= 0.0f;
+	FormatMetricValue(aFps, sizeof(aFps), "", Perf.m_Fps);
 	FormatMetricValue(aFrame, sizeof(aFrame), " ms", Mode == 3 ? Perf.m_MainThreadTimeMs : Perf.m_FrameTimeMs, 1);
 	FormatMetricValue(aRtt, sizeof(aRtt), " ms", Net.m_Connected ? Net.m_PingMs : -1.0f);
 	FormatMetricValue(aPrediction, sizeof(aPrediction), " ms", Net.m_Connected ? Net.m_PredictionLeadMs : -1.0f);
@@ -442,7 +444,24 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 		TextRender()->TextColor(Theme.m_TextTitle);
 		CUIRect RateRect, TimeRect;
 		Summary.VSplitLeft(Mode == 0 ? Summary.w : Summary.w / 3.0f, &RateRect, &TimeRect);
-		Ui()->DoLabelStreamed(*m_HudText.Rect(0), &RateRect, aFps, ui_token::font::TITLE * Scale, TEXTALIGN_ML);
+		// 数值在固定宽度槽内右对齐，FPS 单位固定在槽右侧，数字变化时单位不移动。
+		const float FpsFontSize = ui_token::font::TITLE * Scale;
+		const char *pFpsUnit = "FPS";
+		const float UnitGap = ui_token::spacing::XS * Scale;
+		const float UnitWidth = HasFps ? TextRender()->TextWidth(FpsFontSize, pFpsUnit) : 0.0f;
+		const float UnitReserve = HasFps ? UnitGap + UnitWidth : 0.0f;
+		const float ValueSlotWidth = std::max(TextRender()->TextWidth(FpsFontSize, "9999"), TextRender()->TextWidth(FpsFontSize, aFps));
+		const float GroupWidth = std::min(RateRect.w, ValueSlotWidth + UnitReserve);
+		CUIRect ValueRect = RateRect, UnitRect = RateRect;
+		ValueRect.x = RateRect.x + (Mode == 0 ? std::max(0.0f, (RateRect.w - GroupWidth) * 0.5f) : 0.0f);
+		ValueRect.w = std::max(0.0f, GroupWidth - UnitReserve);
+		Ui()->DoLabelStreamed(*m_HudText.Rect(0), &ValueRect, aFps, FpsFontSize, TEXTALIGN_MR);
+		if(HasFps)
+		{
+			UnitRect.x = ValueRect.x + ValueRect.w + UnitGap;
+			UnitRect.w = std::min(UnitWidth, std::max(0.0f, RateRect.x + RateRect.w - UnitRect.x));
+			Ui()->DoLabelStreamed(*m_HudText.Rect(3), &UnitRect, pFpsUnit, FpsFontSize, TEXTALIGN_ML);
+		}
 		if(Mode == 0)
 			return;
 		str_format(aLine, sizeof(aLine), "%s  %s", Mode == 3 ? Localize("Main thread") : Localize("Frame time"), aFrame);

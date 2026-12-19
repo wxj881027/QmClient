@@ -5,8 +5,10 @@
 
 #include <base/str.h>
 
+#include <algorithm>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace qm_chat_line_target
 {
@@ -108,32 +110,57 @@ namespace qm_chat_line_target
 	template<typename TActiveName>
 	int UniqueOnlinePlayer(std::string_view Text, int Count, TActiveName ActiveName)
 	{
-		int Target = -1;
-		for(size_t Pos = 0; Pos < Text.size();)
+		struct SMatch
 		{
-			size_t Length = 0;
-			int Match = -1;
-			if(NameBoundary(Text, Pos, true))
+			size_t m_Start;
+			size_t m_Length;
+			// 同名玩家出现在同一位置时记为歧义，不能任选其一。
+			int m_Id;
+		};
+		std::vector<SMatch> vMatches;
+		for(size_t Pos = 0; Pos < Text.size(); ++Pos)
+		{
+			if(!NameBoundary(Text, Pos, true))
+				continue;
+			const auto Tail = Text.substr(Pos);
+			size_t BestLength = 0;
+			int BestId = -1;
+			bool Duplicate = false;
+			for(int Id = 0; Id < Count; ++Id)
 			{
-				const auto Tail = Text.substr(Pos);
-				for(int Id = 0; Id < Count; ++Id)
+				const std::string_view Name = ActiveName(Id);
+				if(Name.empty() || Name.size() < BestLength || !Tail.starts_with(Name) || !NameBoundary(Text, Pos + Name.size(), false))
+					continue;
+				if(Name.size() > BestLength)
 				{
-					const std::string_view Name = ActiveName(Id);
-					if(Name.empty() || Name.size() < Length || !Tail.starts_with(Name) || !NameBoundary(Text, Pos + Name.size(), false))
-						continue;
-					Match = Name.size() == Length ? -1 : Id;
-					Length = Name.size();
+					BestLength = Name.size();
+					BestId = Id;
+					Duplicate = false;
+				}
+				else
+				{
+					Duplicate = true;
 				}
 			}
-			if(Length == 0)
-			{
-				++Pos;
+			if(BestLength > 0)
+				vMatches.push_back({Pos, BestLength, Duplicate ? -1 : BestId});
+		}
+		int Target = -1;
+		for(size_t i = 0; i < vMatches.size(); ++i)
+		{
+			const SMatch &Match = vMatches[i];
+			const bool Contained = std::any_of(vMatches.begin(), vMatches.end(), [&](const SMatch &Other) {
+				return Other.m_Length > Match.m_Length &&
+				       Other.m_Start <= Match.m_Start &&
+				       Other.m_Start + Other.m_Length >= Match.m_Start + Match.m_Length;
+			});
+			if(Contained)
 				continue;
-			}
-			if(Match < 0 || (Target >= 0 && Target != Match))
+			if(Match.m_Id < 0)
 				return -1;
-			Target = Match;
-			Pos += Length;
+			if(Target >= 0 && Target != Match.m_Id)
+				return -1;
+			Target = Match.m_Id;
 		}
 		return Target;
 	}

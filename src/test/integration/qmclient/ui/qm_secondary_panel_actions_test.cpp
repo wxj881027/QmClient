@@ -90,6 +90,7 @@ namespace
 
 TEST_F(QmSecondaryPanelActions, SplitSurfaceReusesOrdinaryFillAndSubmitsOneSharedBorder)
 {
+	g_Config.m_QmUiBorderMode = 1;
 	Frame({0, 0}, false);
 	const auto Ctx = ui_widget::ControlContext(&m_Ui);
 	auto &Graphics = *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
@@ -124,8 +125,39 @@ TEST_F(QmSecondaryPanelActions, SplitSurfaceReusesOrdinaryFillAndSubmitsOneShare
 	EXPECT_GE((float)BorderClip.m_W, Border.m_Rect.z);
 }
 
+TEST_F(QmSecondaryPanelActions, BorderlessModeSkipsRestBorderButKeepsHoverHighlight)
+{
+	auto &Graphics = *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
+	Frame({10, 10}, false);
+	Graphics.m_vRoundedSubmissions.clear();
+	Graphics.m_vRoundedClips.clear();
+	Draw();
+	// 无边框模式静止态只剩两半底色，没有共享外框提交。
+	ASSERT_EQ(Graphics.m_vRoundedSubmissions.size(), 2u);
+	for(const auto &Submission : Graphics.m_vRoundedSubmissions)
+		EXPECT_FLOAT_EQ(Submission.m_Params.x, 0.0f);
+
+	Frame({80, 52}, false);
+	Graphics.m_vRoundedSubmissions.clear();
+	Graphics.m_vRoundedClips.clear();
+	Draw();
+	// 悬停仍提交半圈高亮描边，不因关闭静态边框丢失交互反馈。
+	ASSERT_EQ(Graphics.m_vRoundedSubmissions.size(), 3u);
+	int HighlightBorders = 0;
+	for(const auto &Submission : Graphics.m_vRoundedSubmissions)
+	{
+		if(Submission.m_Params.x > 0.0f && Submission.m_FillColor.w == 0.0f)
+		{
+			++HighlightBorders;
+			EXPECT_GT(Submission.m_BorderColor.w, 0.0f);
+		}
+	}
+	EXPECT_EQ(HighlightBorders, 1);
+}
+
 TEST_F(QmSecondaryPanelActions, HoveringOneHalfHighlightsOnlyThatHalf)
 {
+	g_Config.m_QmUiBorderMode = 1;
 	auto &Graphics = *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
 	Frame({10, 10}, false);
 	Graphics.m_vRoundedSubmissions.clear();
@@ -172,6 +204,7 @@ TEST_F(QmSecondaryPanelActions, HoveringOneHalfHighlightsOnlyThatHalf)
 
 TEST_F(QmSecondaryPanelActions, PressingOneHalfKeepsTheSharedBorderOnTheScaledSurface)
 {
+	g_Config.m_QmUiBorderMode = 1;
 	auto &Graphics = *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
 	Frame({10, 10}, false);
 	Graphics.m_vRoundedSubmissions.clear();
@@ -209,6 +242,7 @@ TEST_F(QmSecondaryPanelActions, PressingOneHalfKeepsTheSharedBorderOnTheScaledSu
 
 TEST_F(QmSecondaryPanelActions, MouseClickDoesNotLeaveAKeyboardFocusRing)
 {
+	g_Config.m_QmUiBorderMode = 1;
 	auto &Graphics = *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
 	Frame({80, 52}, false);
 	Draw();
@@ -226,6 +260,7 @@ TEST_F(QmSecondaryPanelActions, MouseClickDoesNotLeaveAKeyboardFocusRing)
 
 TEST_F(QmSecondaryPanelActions, KeyboardFocusDrawsTheFocusRing)
 {
+	g_Config.m_QmUiBorderMode = 1;
 	auto &Graphics = *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
 	Frame({10, 10}, false);
 	Key(KEY_TAB);
@@ -371,6 +406,7 @@ TEST_F(QmSecondaryPanelActions, EscapeBelongsToNestedPopupBeforeTheBusinessPanel
 
 TEST_F(QmSecondaryPanelActions, SplitAndRegularButtonsSubmitTheSameOuterRadius)
 {
+	g_Config.m_QmUiBorderMode = 1;
 	m_Button.h = 32;
 	auto &Graphics = *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
 	Graphics.m_vRoundedSubmissions.clear();
@@ -418,8 +454,8 @@ TEST_F(QmSecondaryPanelActions, BackgroundScopeDrawsControlsWithoutConsumingClic
 		EXPECT_TRUE(m_Ui.BackgroundRender());
 		EXPECT_EQ(Draw(), -1);
 		EXPECT_FALSE(m_Ui.ConsumeHotkey(CUi::HOTKEY_ESCAPE));
-		// 两半底色加一条共享外框；后台绘制保留控件表面但不响应点击。
-		EXPECT_EQ(Graphics.m_vRoundedSubmissions.size(), 3u);
+		// 无边框模式后台只保留两半底色；后台绘制保留控件表面但不响应点击。
+		EXPECT_EQ(Graphics.m_vRoundedSubmissions.size(), 2u);
 	}
 	EXPECT_FALSE(m_Ui.RenderOnly());
 	EXPECT_FALSE(m_Ui.BackgroundRender());

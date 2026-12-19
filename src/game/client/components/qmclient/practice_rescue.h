@@ -51,6 +51,7 @@ class CQmDuoPracticeRescue
 	int64_t m_FirstTick = -1;
 	int64_t m_LastTick = -1;
 	bool m_Triggered = false;
+	bool m_Paused = false;
 
 public:
 	void Reset() { *this = {}; }
@@ -60,15 +61,35 @@ public:
 	{
 		m_FirstTick = -1;
 		m_LastTick = -1;
+		m_Paused = false;
 	}
 
 	// 服务器快照可跳 tick，本地快速练习使用实际模拟的 tick。持续冻结时救援失败也不重试。
-	bool Observe(int64_t Tick, bool BothFrozen)
+	// Enabled=false（关闭自动救援）时暂停计时并保留已触发标记，只有观察到真正解冻才清除；
+	// 重新开启后从暂停前的累计时长继续，而不是把关闭期间的冻结时间算进来。
+	bool Observe(int64_t Tick, bool BothFrozen, bool Enabled = true)
 	{
 		if(!BothFrozen || Tick < 0)
 		{
 			Reset();
 			return false;
+		}
+		if(!Enabled)
+		{
+			m_Paused = true;
+			return false;
+		}
+		if(m_Paused)
+		{
+			// 把关闭期间的 tick 差从已累计时长里剔除，保留暂停前的计时进度。
+			if(m_LastTick >= 0 && Tick >= m_LastTick)
+			{
+				const int64_t PausedTicks = Tick - m_LastTick;
+				if(m_FirstTick >= 0)
+					m_FirstTick += PausedTicks;
+				m_LastTick = Tick;
+			}
+			m_Paused = false;
 		}
 		if(m_Triggered)
 			return false;
@@ -79,6 +100,18 @@ public:
 		return m_Triggered;
 	}
 };
+
+// 本地练习每推进一 tick 后统一走这里：角色缺失或分身未接入时暂停，不把缺席当作解冻；
+// 关闭自动救援时暂停计时并观察解冻，避免重新开启后在同一次冻结里重复触发。
+inline bool QmObserveDuoPracticeRescue(CQmDuoPracticeRescue &Rescue, int64_t Tick, bool Enabled, bool HasParticipants, bool LocalFrozen, bool DummyFrozen)
+{
+	if(!HasParticipants)
+	{
+		Rescue.Suspend();
+		return false;
+	}
+	return Rescue.Observe(Tick, LocalFrozen && DummyFrozen, Enabled);
+}
 
 // 练习模式的救援点刷新规则。与服务器 TrySetRescue 有意不同：服务器只看
 // “当前是否踩在冻结 tile 上”，被冻住后即使落到普通地面也会继续覆盖救援点；

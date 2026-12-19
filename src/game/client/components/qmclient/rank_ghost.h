@@ -175,6 +175,8 @@ public:
 	void ImportDemo(const char *pFilename, int StorageType = IStorage::TYPE_ALL_OR_ABSOLUTE);
 	bool ViewGhostFile(const char *pFilename);
 	bool IsViewModeActive() const;
+	// 当前查看模式是否带源 demo（Rank 1 回放）；练习影子组与独立影子文件没有源 demo，归入影子回放。
+	bool ViewIsRankReplay() const;
 	IDemoPlayer *ViewPlayer() { return &m_ViewPlayer; }
 	// 查看模式下的开关状态画布：进入时复制一份服务器世界的开关，回放时间线只改
 	// 这一份。非查看模式返回 nullptr，调用方回落到可玩时间线的权威开关。

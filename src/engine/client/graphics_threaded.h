@@ -454,6 +454,8 @@ public:
 		unsigned m_PrimCount = 0;
 		SVertex *m_pVertices = nullptr;
 		SState m_State;
+		// 8-bit 帧缓冲输出前的静态 IGN 抖动开关（UI 模糊最终全分辨率合成使用）。
+		int m_DitherBand = 0;
 	};
 
 	struct SCommand_RenderTarget_CaptureBackbuffer : public SCommand
@@ -645,6 +647,8 @@ public:
 		SQuadRenderInfo *m_pQuadInfo;
 		size_t m_QuadNum;
 		int m_QuadOffset;
+		// 8-bit 帧缓冲输出前的静态 IGN 抖动开关（仅无贴图顶点色 Quad 分支使用）。
+		int m_DitherBand = 0;
 	};
 
 	struct SCommand_RenderText : public SCommand

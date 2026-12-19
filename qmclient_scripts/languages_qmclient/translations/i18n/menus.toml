@@ -25468,3 +25468,83 @@ brazilian_portuguese = "Mostrar IDs de cliente no placar e no menu de espectador
 portuguese = "Mostrar IDs de cliente na tabela de pontuações e no menu de espectador"
 turkish = "Skor tablosunda ve izleyici menüsünde istemci kimliklerini göster"
 polish = "Pokazuj ID klientów w tabeli wyników i menu obserwatora"
+
+[[message]]
+key = "Ascending"
+[message.translations]
+simplified_chinese = "升序"
+traditional_chinese = "升序"
+japanese = "昇順"
+korean = "오름차순"
+russian = "По возрастанию"
+german = "Aufsteigend"
+spanish = "Ascendente"
+french = "Croissant"
+brazilian_portuguese = "Crescente"
+portuguese = "Crescente"
+turkish = "Artan"
+polish = "Rosnąco"
+
+[[message]]
+key = "Author"
+[message.translations]
+simplified_chinese = "作者"
+traditional_chinese = "作者"
+japanese = "作者"
+korean = "제작자"
+russian = "Автор"
+german = "Autor"
+spanish = "Autor"
+french = "Auteur"
+brazilian_portuguese = "Autor"
+portuguese = "Autor"
+turkish = "Yazar"
+polish = "Autor"
+
+[[message]]
+key = "Click outside or press Esc to close"
+[message.translations]
+simplified_chinese = "点击外部或按 Esc 关闭"
+traditional_chinese = "點擊外部或按 Esc 關閉"
+japanese = "外側をクリックするか Esc を押して閉じる"
+korean = "바깥을 클릭하거나 Esc를 눌러 닫기"
+russian = "Нажмите вне окна или Esc, чтобы закрыть"
+german = "Außerhalb klicken oder Esc drücken zum Schließen"
+spanish = "Haz clic fuera o pulsa Esc para cerrar"
+french = "Cliquez à l’extérieur ou appuyez sur Esc pour fermer"
+brazilian_portuguese = "Clique fora ou pressione Esc para fechar"
+portuguese = "Clica fora ou pressiona Esc para fechar"
+turkish = "Dışarı tıkla veya kapatmak için Esc’ye bas"
+polish = "Kliknij na zewnątrz lub naciśnij Esc, aby zamknąć"
+
+[[message]]
+key = "Descending"
+[message.translations]
+simplified_chinese = "降序"
+traditional_chinese = "降序"
+japanese = "降順"
+korean = "내림차순"
+russian = "По убыванию"
+german = "Absteigend"
+spanish = "Descendente"
+french = "Décroissant"
+brazilian_portuguese = "Decrescente"
+portuguese = "Decrescente"
+turkish = "Azalan"
+polish = "Malejąco"
+
+[[message]]
+key = "Sort"
+[message.translations]
+simplified_chinese = "排序"
+traditional_chinese = "排序"
+japanese = "並べ替え"
+korean = "정렬"
+russian = "Сортировка"
+german = "Sortieren"
+spanish = "Ordenar"
+french = "Trier"
+brazilian_portuguese = "Ordenar"
+portuguese = "Ordenar"
+turkish = "Sırala"
+polish = "Sortuj"

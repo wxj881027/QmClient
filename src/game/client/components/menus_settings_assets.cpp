@@ -55,6 +55,7 @@
 #include <game/client/QmUi/UiProgressRing.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTag.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
 #include <game/client/gameclient.h>
@@ -608,7 +609,7 @@ namespace
 	// 状态徽章已统一走 ui_tag（固定内边距 6、固定高 16），这两个常量只当宽度下限用。
 	constexpr ColorRGBA AssetsCardStatusReadyColor = ColorRGBA(0.18f, 0.62f, 0.32f, 0.88f);
 	constexpr ColorRGBA AssetsCardStatusNetworkColor = ColorRGBA(0.35f, 0.45f, 0.56f, 0.86f);
-	constexpr ColorRGBA AssetsPreviewBackdropColor = ColorRGBA(0.0f, 0.0f, 0.0f, ui_token::assets_card::PREVIEW_BACKDROP_ALPHA);
+	constexpr ColorRGBA AssetsPreviewBackdropColor = ui_token::assets_card::PREVIEW_BACKDROP;
 
 	// 资源贴图大图预览：整屏透明弹层只负责阻断底层输入/滚动与绘制，
 	// 图像与遮罩、底部信息条全部在此回调内按同一进度自绘。
@@ -748,7 +749,7 @@ namespace
 		if(CurrentRect.w > 0.5f && CurrentRect.h > 0.5f)
 		{
 			const float ImageAlpha = std::clamp(Progress * 3.0f, 0.0f, 1.0f);
-			const ColorRGBA Border = ColorRGBA(1.0f, 1.0f, 1.0f, ui_token::assets_card::PREVIEW_BORDER_ALPHA * Progress);
+			const ColorRGBA Border = ui_token::assets_card::PREVIEW_BORDER.WithAlpha(ui_token::assets_card::PREVIEW_BORDER_ALPHA * Progress);
 			if(pState->m_DrawEntityTileArtifact)
 			{
 				// 实体层材质预览的是瓦片拼出的游戏场景，不是原始图集：
@@ -796,8 +797,7 @@ namespace
 			CUiScopedControlAlphaScale ContentAlpha(pUi, Reveal);
 			const float CloseSize = ui_token::assets_card::PREVIEW_CLOSE_SIZE;
 			const CUIRect CloseRect{ScreenRect.x + ScreenRect.w - ui_token::spacing::LG - CloseSize, ScreenRect.y + ui_token::spacing::LG, CloseSize, CloseSize};
-			const int CloseClicked = pUi->DoButton_QmIcon(&pState->m_CloseButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &CloseRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true,
-				std::optional<ColorRGBA>(ui_token::color::SURFACE_ELEVATED));
+			const int CloseClicked = pUi->DoButton_QmIcon(&pState->m_CloseButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &CloseRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true);
 			if(Interactive && CloseClicked && !pState->m_Closing)
 				pState->m_Closing = true;
 
@@ -1561,6 +1561,39 @@ static void CollectEntityBgPreviewPaths(IStorage *pStorage, const char *pAssetNa
 				break;
 		}
 	}
+}
+
+static bool IsSafeEntityBgLocalAssetName(const char *pAssetName)
+{
+	if(pAssetName == nullptr || pAssetName[0] == '\0' || pAssetName[0] == '/' || pAssetName[0] == '\\')
+		return false;
+	if(str_find(pAssetName, "\\") != nullptr)
+		return false;
+#if defined(CONF_FAMILY_WINDOWS)
+	if(str_find(pAssetName, ":") != nullptr)
+		return false;
+#endif
+	for(const char *p = pAssetName; *p != '\0';)
+	{
+		const char *pSlash = str_find(p, "/");
+		const size_t Len = pSlash != nullptr ? static_cast<size_t>(pSlash - p) : str_length(p);
+		if(Len == 0 || (Len == 1 && p[0] == '.') || (Len == 2 && p[0] == '.' && p[1] == '.'))
+			return false;
+		if(pSlash == nullptr)
+			break;
+		p = pSlash + 1;
+	}
+	return true;
+}
+
+// 删除与删除按钮只认用户存档根；安装目录中的内建地图/资源不能被删除。
+static bool FindEntityBgLocalAssetFile(IStorage *pStorage, const char *pAssetName, char *pOutPath, int OutSize)
+{
+	if(pStorage == nullptr || pOutPath == nullptr || OutSize <= 0 || !IsSafeEntityBgLocalAssetName(pAssetName))
+		return false;
+	pOutPath[0] = '\0';
+	ResolveEntityBgLocalMapPath(pStorage, pAssetName, IStorage::TYPE_SAVE, pOutPath, OutSize);
+	return pOutPath[0] != '\0' && pStorage->FileExists(pOutPath, IStorage::TYPE_SAVE);
 }
 
 static void ResolveEntityBgLocalMapPath(IStorage *pStorage, const char *pAssetName, int StorageType, char *pOut, int OutSize)
@@ -3591,7 +3624,8 @@ namespace
 		case ASSETS_TAB_ENTITY_BG:
 		{
 			char aMapPath[IO_MAX_PATH_LENGTH];
-			ResolveEntityBgLocalMapPath(pStorage, pAssetName, IStorage::TYPE_SAVE, aMapPath, sizeof(aMapPath));
+			if(!FindEntityBgLocalAssetFile(pStorage, pAssetName, aMapPath, sizeof(aMapPath)))
+				return false;
 			const bool Removed = pStorage->RemoveFile(aMapPath, IStorage::TYPE_SAVE);
 			if(Removed)
 				RemovePersistedLocalAssetAuthor(CurTab, pAssetName, pStorage);
@@ -3656,8 +3690,7 @@ namespace
 		case ASSETS_TAB_ENTITY_BG:
 		{
 			char aMapPath[IO_MAX_PATH_LENGTH];
-			ResolveEntityBgLocalMapPath(pStorage, pAssetName, IStorage::TYPE_SAVE, aMapPath, sizeof(aMapPath));
-			return pStorage->FileExists(aMapPath, IStorage::TYPE_SAVE);
+			return FindEntityBgLocalAssetFile(pStorage, pAssetName, aMapPath, sizeof(aMapPath));
 		}
 		case ASSETS_TAB_ENTITIES:
 		case ASSETS_TAB_GAME:
@@ -4567,10 +4600,19 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		s_AssetsPreviewOverlay.Reset();
 	static SAssetsLibrarySortState s_AssetsSortState;
 	auto SortLocalAssetView = [&](auto &vpList) {
-		std::sort(vpList.begin(), vpList.end(), [&](const auto *pLeft, const auto *pRight) {
+		const auto LocalAssetPinOrder = [](const auto *pItem) -> int {
+			if constexpr(std::is_same_v<std::decay_t<decltype(*pItem)>, CMenus::SCustomEntityBg>)
+				return EntityBgLocalAssetPinOrder(pItem->m_IsDirectory, pItem->m_aName);
+			if(IsBlankAssetName(pItem->m_aName))
+				return 1;
+			if(IsProtectedDefaultAsset(pItem->m_aName))
+				return 0;
+			return -1;
+		};
+		std::stable_sort(vpList.begin(), vpList.end(), [&](const auto *pLeft, const auto *pRight) {
 			return AssetsLibrarySortBefore(
-				{AssetCardDisplayName(pLeft), pLeft->m_aName, pLeft->m_aAuthor},
-				{AssetCardDisplayName(pRight), pRight->m_aName, pRight->m_aAuthor},
+				{AssetCardDisplayName(pLeft), pLeft->m_aName, pLeft->m_aAuthor, LocalAssetPinOrder(pLeft)},
+				{AssetCardDisplayName(pRight), pRight->m_aName, pRight->m_aAuthor, LocalAssetPinOrder(pRight)},
 				s_AssetsSortState);
 		});
 	};
@@ -5721,7 +5763,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		qm_list_card::SMetrics CardFrame;
 		CardFrame.m_UiScale = 1.0f;
 		CardFrame.m_Radius = AssetCardRadius;
-		const ColorRGBA ShellFill = Ui()->ScaleControlAlpha(ColorRGBA(0.03f, 0.04f, 0.06f, 0.16f));
+		const ColorRGBA ShellFill = Ui()->ScaleControlAlpha(ResolveConfiguredControlSurface());
 		qm_list_card::DrawStaticShell(Ui(), qm_list_card::ResolveLayout(Shell.m_CardRect, CardFrame.Scaled(), {}), ShellFill);
 	};
 
@@ -5843,7 +5885,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		const CUiScopedControlAlphaScale Fade(Ui(), Alpha);
 		const bool Clicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), pButton, Icon, pFallbackIcon,
 					     Enabled ? 0 : -1, Rect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
-					     std::optional<ColorRGBA>(ui_token::assets_card::ACTION_SURFACE), false, nullptr, nullptr, -1.0f,
+					     std::nullopt, false, nullptr, nullptr, -1.0f,
 					     std::nullopt, ui_token::assets_card::ACTION_ICON_SIZE) != 0;
 		if(pTooltip != nullptr && !Ui()->PreLayoutInput() && !Ui()->DrawingSuppressed())
 			GameClient()->m_Tooltips.DoToolTip(pButton, &Rect, pTooltip);
@@ -7764,7 +7806,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			QueueLocalListRefresh(s_CurCustomTab, s_CurCustomTab == ASSETS_TAB_ENTITY_BG ? 2 : 1);
 		}
 
-		DrawRoundedSurface(Ui(), WorkshopHudView, ColorRGBA(0.0f, 0.0f, 0.0f, 0.15f), ColorRGBA(), 8.0f);
+		DrawRoundedSurface(Ui(), WorkshopHudView, Ui()->ScaleBackgroundAlpha(ui_token::list::CONTAINER_BACKGROUND), ColorRGBA(), 8.0f);
 		WorkshopHudView.Margin(8.0f, &WorkshopHudView);
 
 		CUIRect WorkshopListArea = WorkshopHudView;
@@ -8246,7 +8288,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					CPerfTimer CardLayoutTextTimer;
 					const CUIRect CardRect = ItemRect;
 					const bool IsEntityBgDirectory = s_CurCustomTab == ASSETS_TAB_ENTITY_BG && static_cast<const SCustomEntityBg *>(pItem)->m_IsDirectory;
-					const bool HasDeleteButton = !IsEntityBgDirectory && !IsProtectedAssetName(pItem->m_aName);
+					const bool HasDeleteButton = !IsEntityBgDirectory && CanDeleteLocalAssetByTab(Storage(), s_CurCustomTab, pItem->m_aName);
 					const bool ShowLocalOnlyBadge = pCategory->m_LocalOnlyBadge && !pCategory->m_WorkshopEnabled;
 					const bool ShowAuthorRow = AssetsCardShellShowsAuthorRow(s_CurCustomTab, true, IsEntityBgDirectory);
 					const char *pLocalStatusLabel = ResolveLocalAssetStatusLabel(pItem, ShowLocalOnlyBadge);

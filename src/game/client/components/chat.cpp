@@ -2414,7 +2414,7 @@ void CChat::OnMessage(int MsgType, void *pRawMsg, int SourceConnection)
 			const bool FocusHideSystemInfoMessages = Focus.m_HideSystemInfoMessages;
 			const bool FocusHideSystemPromptMessages = Focus.m_HideSystemPromptMessages;
 			QmHudNotifications::SServerMessageAnalysis ServerMessageAnalysis;
-			const bool ServerMessageHandled = GameClient()->m_QmHudNotifications.HandleServerChat(pMsg->m_pMessage, g_Config.m_QmHudNotificationsSystem != 0, &ServerMessageAnalysis);
+			const bool ServerMessageHandled = GameClient()->m_QmHudNotifications.HandleServerChat(pMsg->m_pMessage, g_Config.m_QmHudNotificationsEnabled != 0 && g_Config.m_QmHudNotificationsSystem != 0, &ServerMessageAnalysis);
 			char aLocalizedServerMessage[1024];
 			const bool ServerMessageLocalized = QmHudNotifications::TryFormatLocalizedServerChatMessage(pMsg->m_pMessage, aLocalizedServerMessage, sizeof(aLocalizedServerMessage));
 			const char *pDisplayMessage = ServerMessageLocalized ? aLocalizedServerMessage : pMsg->m_pMessage;
@@ -4020,7 +4020,7 @@ void CChat::OnRender()
 	}
 
 	const bool InputActive = m_Mode != MODE_NONE;
-	const bool ShowLargeArea = ShouldShowLargeArea(m_Show, InputActive, g_Config.m_ClShowChat);
+	const bool ShowLargeArea = ShouldShowLargeArea(m_Show, InputActive, g_Config.m_ClShowChat, HudEditorPreview);
 	const bool ExtraAnimations = g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled();
 	const int64_t Now = time();
 	// 动画与滚动物理必须共用渲染帧的真实步长。time() 只有毫秒精度，
@@ -5478,7 +5478,7 @@ void CChat::OpenChatLineMenu(const CLine &Line, vec2 UiMousePos)
 	}
 
 	const CUIRect Menu = qm_chat_line_menu::PopupRect(UiMousePos, *Ui()->Screen());
-	const auto Props = qm_chat_line_menu::PopupProperties(ResolveConfiguredDropdownListTheme().m_Surface);
+	const auto Props = qm_chat_line_menu::PopupProperties(ResolveConfiguredHudIslandBackground());
 	Ui()->DoPopupMenu(&m_ChatLinePopupContext, Menu.x, Menu.y, Menu.w, Menu.h, &m_ChatLinePopupContext, PopupChatLineMenu, Props);
 }
 
@@ -5604,11 +5604,11 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 	SLabelProperties LabelProps;
 	LabelProps.m_MaxWidth = NameRow.w;
 	LabelProps.m_EllipsisAtEnd = true;
-	LabelProps.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 0.95f));
+	LabelProps.SetColor(ui_token::chat::completion::TEXT);
 	pUi->DoLabel(&NameRow, aName, 11.0f, TEXTALIGN_ML, LabelProps);
 
 	LabelProps.m_MaxWidth = PreviewRow.w;
-	LabelProps.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 0.60f));
+	LabelProps.SetColor(ui_token::chat::completion::TEXT_MUTED);
 	pUi->DoLabel(&PreviewRow, pPopupContext->m_aText, 9.5f, TEXTALIGN_ML, LabelProps);
 
 	ui_widget::DrawFadeDivider(pUi, Layout.m_HeaderDivider, ui_widget::EDividerShape::TAPERED);
@@ -5617,6 +5617,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 	constexpr float FontSize = 10.5f;
 	constexpr float IconSize = 10.5f;
 	constexpr float IconWidth = 22.0f;
+	const ColorRGBA HighlightFill = ui_token::chat::line_menu::Hover(ResolveConfiguredAccentColor());
 
 	auto DoEntry = [&](qm_chat_line_menu::EEntry Entry, CButtonContainer *pButton, EQmIcon Icon, const char *pIcon, const char *pText, bool Enabled, ColorRGBA AccentColor) {
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(pUi);
@@ -5624,53 +5625,55 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 		CUIRect IconRect, LabelRect;
 
 		const bool Interactive = Active && Enabled;
-		qm_chat_line_menu::DrawEntryHighlight(*pUi, Button, Interactive);
+		const bool Hovered = qm_chat_line_menu::DrawEntryHighlight(*pUi, Button, Interactive, HighlightFill);
+		const ColorRGBA IconColor = Enabled ? (Hovered ? ui_token::chat::completion::TEXT_SELECTED : AccentColor) : ui_token::color::TEXT_DISABLED;
+		const ColorRGBA LabelColor = Enabled ? (Hovered ? ui_token::chat::completion::TEXT_SELECTED : ui_token::chat::completion::TEXT) : ui_token::color::TEXT_DISABLED;
 
 		// 只内缩图标和文字，悬浮与点击仍共用完整行。
 		const CUIRect Content = ui_token::dropdown::EntryLabelRect(Button, 0.0f, FontSize);
 		Content.VSplitLeft(IconWidth, &IconRect, &LabelRect);
 
-		pChat->TextRender()->TextColor(Enabled ? AccentColor : ColorRGBA(0.62f, 0.67f, 0.70f, 0.45f));
+		pChat->TextRender()->TextColor(IconColor);
 		pUi->DoLabel_QmIcon(&IconRect, Icon, pIcon, IconSize, TEXTALIGN_MC);
-		pChat->TextRender()->TextColor(Enabled ? ColorRGBA(1.0f, 1.0f, 1.0f, 0.95f) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.40f));
+		pChat->TextRender()->TextColor(LabelColor);
 		pUi->DoLabel(&LabelRect, pText, FontSize, TEXTALIGN_ML);
 		pChat->TextRender()->TextColor(pChat->TextRender()->DefaultTextColor());
 
 		return Interactive && pUi->DoButtonLogic(pButton, 0, &Button, BUTTONFLAG_LEFT);
 	};
 
-	if(DoEntry(qm_chat_line_menu::COPY, &pPopupContext->m_CopyButton, EQmIcon::COPY, FontIcons::FONT_ICON_COPY, Localize("Copy"), pPopupContext->m_aText[0] != '\0', ColorRGBA(0.74f, 0.88f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::COPY, &pPopupContext->m_CopyButton, EQmIcon::COPY, FontIcons::FONT_ICON_COPY, Localize("Copy"), pPopupContext->m_aText[0] != '\0', ui_token::chat::completion::TEXT))
 	{
 		pChat->Input()->SetClipboardText(pPopupContext->m_aText);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::ADD_ONE, &pPopupContext->m_AddOneButton, EQmIcon::ARROWS_ROTATE, FontIcons::FONT_ICON_ARROWS_ROTATE, Localize("Add one"), Actions.CanRepeat() && pPopupContext->m_aText[0] != '\0', ColorRGBA(0.70f, 0.95f, 0.78f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::ADD_ONE, &pPopupContext->m_AddOneButton, EQmIcon::ARROWS_ROTATE, FontIcons::FONT_ICON_ARROWS_ROTATE, Localize("Add one"), Actions.CanRepeat() && pPopupContext->m_aText[0] != '\0', ui_token::chat::completion::TEXT))
 	{
 		pChat->RepeatChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::REPLY, &pPopupContext->m_ReplyButton, EQmIcon::COMMENT, FontIcons::FONT_ICON_COMMENT, Localize("Reply"), Actions.CanReply() && pPopupContext->m_aName[0] != '\0', ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::REPLY, &pPopupContext->m_ReplyButton, EQmIcon::COMMENT, FontIcons::FONT_ICON_COMMENT, Localize("Reply"), Actions.CanReply() && pPopupContext->m_aName[0] != '\0', ui_token::chat::completion::TEXT))
 	{
 		pChat->ReplyToChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::WHISPER, &pPopupContext->m_WhisperButton, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, Localize("Whisper"), Actions.CanWhisper(), ColorRGBA(0.88f, 0.78f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::WHISPER, &pPopupContext->m_WhisperButton, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, Localize("Whisper"), Actions.CanWhisper(), ui_token::chat::completion::TEXT))
 	{
 		pChat->SetWhisperTarget(Target, pPopupContext->m_aPlayerName);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::SPECTATE, &pPopupContext->m_SpectateButton, EQmIcon::EYE, FontIcons::FONT_ICON_EYE, Localize("Spectate"), Actions.OnlinePeer(), ColorRGBA(0.72f, 0.86f, 1.0f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::SPECTATE, &pPopupContext->m_SpectateButton, EQmIcon::EYE, FontIcons::FONT_ICON_EYE, Localize("Spectate"), Actions.OnlinePeer(), ui_token::chat::completion::TEXT))
 	{
 		pChat->SpectateChatLine(*pPopupContext);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	if(DoEntry(qm_chat_line_menu::MUTE_PLAYER, &pPopupContext->m_MutePlayerButton, EQmIcon::BAN, FontIcons::FONT_ICON_BAN, Localize("Mute player"), Actions.OnlinePeer(), ColorRGBA(1.0f, 0.50f, 0.52f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::MUTE_PLAYER, &pPopupContext->m_MutePlayerButton, EQmIcon::BAN, FontIcons::FONT_ICON_BAN, Localize("Mute player"), Actions.OnlinePeer(), ui_token::color::DANGER))
 	{
 		pChat->GameClient()->m_aClients[Target].m_ChatIgnore = true;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::ADD_BLOCKED_WORD, &pPopupContext->m_AddBlockedWordButton, EQmIcon::COMMENT_SLASH, FontIcons::FONT_ICON_COMMENT_SLASH, Localize("Add to blocked words"), pPopupContext->m_CanAddBlockedWords, ColorRGBA(1.0f, 0.67f, 0.45f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::ADD_BLOCKED_WORD, &pPopupContext->m_AddBlockedWordButton, EQmIcon::COMMENT_SLASH, FontIcons::FONT_ICON_COMMENT_SLASH, Localize("Add to blocked words"), pPopupContext->m_CanAddBlockedWords, ui_token::color::WARNING))
 	{
 		// 打开时只缓存可用性，点击时按最新词表重新查重并一次写入。
 		const auto Chunk = pChat->ChatBlockWordChunk(*pPopupContext);
@@ -5678,7 +5681,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupChatLineMenu(void *pContext, CUIRect V
 			g_Config.m_QmBlockWordsEnabled = 1;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(DoEntry(qm_chat_line_menu::COPY_NAME, &pPopupContext->m_CopyNameButton, EQmIcon::USER, FontIcons::FONT_ICON_USER, Localize("Copy name"), pPopupContext->m_PlayerLine && pPopupContext->m_aName[0] != '\0', ColorRGBA(0.78f, 0.88f, 0.95f, 1.0f)))
+	if(DoEntry(qm_chat_line_menu::COPY_NAME, &pPopupContext->m_CopyNameButton, EQmIcon::USER, FontIcons::FONT_ICON_USER, Localize("Copy name"), pPopupContext->m_PlayerLine && pPopupContext->m_aName[0] != '\0', ui_token::chat::completion::TEXT))
 	{
 		pChat->Input()->SetClipboardText(pPopupContext->m_aName);
 		return CUi::POPUP_CLOSE_CURRENT;

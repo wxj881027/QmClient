@@ -490,6 +490,8 @@ namespace ui_widget
 		bool m_InlineTrailingText = false;
 		// 单行主搜索胶囊：取完整半高圆角并将右端动作槽收为同心内嵌正圆。
 		bool m_FullPill = false;
+		// 聚焦光晕开关：大号搜索胶囊不叠加外发光，避免与背景模糊糊成一片。
+		bool m_FocusGlow = true;
 		// 回车默认释放输入焦点；嵌入弹层搜索框时由调用方保留焦点，
 		// 让外层继续处理候选提交或空结果提示。
 		bool m_ReleaseFocusOnEnter = true;

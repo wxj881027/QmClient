@@ -69,9 +69,14 @@ fragment float4 qmclient_fragment(SMetalVertexOut Input [[stage_in]])
 	return Input.m_Color;
 }
 
-fragment float4 qmclient_textured_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]])
+fragment float4 qmclient_textured_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]], constant SMetalUniforms &Uniforms [[buffer(1)]])
 {
-	return Texture.sample(Sampler, Input.m_TexCoord) * Input.m_Color;
+	// UI 模糊最终全分辨率合成输出到 8-bit 帧缓冲：Uniforms.m_Params.x = 1 时叠加 (-0.5,+0.5) LSB 静态 IGN 抖动（仅 RGB）。
+	float4 Clr = Texture.sample(Sampler, Input.m_TexCoord) * Input.m_Color;
+	float Ign = fract(52.9829189 * fract(dot(Input.m_Position.xy, float2(0.06711056, 0.00583715))));
+	float Dither = (Ign - 0.5) * (0.99 / 255.0) * Uniforms.m_Params.x;
+	Clr.rgb = clamp(Clr.rgb + float3(Dither), 0.0, 1.0);
+	return Clr;
 }
 
 fragment float4 qmclient_procedural_ring_fragment(SMetalVertexOut Input [[stage_in]], constant float4 &RingParams [[buffer(1)]])
@@ -1202,9 +1207,14 @@ vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_ungrouped(SMetalQuadPlainV
 	return QuadPlainVertexImpl(Vertex, Uniforms, VertexId, false);
 }
 
-fragment float4 qmclient_quad_fragment(SMetalQuadVertexOut Input [[stage_in]])
+fragment float4 qmclient_quad_fragment(SMetalQuadVertexOut Input [[stage_in]], constant SMetalQuadUniforms &Uniforms [[buffer(1)]])
 {
-	return Input.m_Color;
+	// 无贴图纯顶点色 Quad（主题天空渐变等）：写入 8-bit 帧缓冲前叠加 (-0.5,+0.5) LSB 静态 IGN 抖动（仅 RGB，不动 Alpha）。
+	float4 Clr = Input.m_Color;
+	float Ign = fract(52.9829189 * fract(dot(Input.m_Position.xy, float2(0.06711056, 0.00583715))));
+	float Dither = (Ign - 0.5) * (0.99 / 255.0) * Uniforms.m_Dither;
+	Clr.rgb = clamp(Clr.rgb + float3(Dither), 0.0, 1.0);
+	return Clr;
 }
 
 fragment float4 qmclient_quad_textured_fragment(SMetalQuadVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]])

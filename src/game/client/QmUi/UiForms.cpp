@@ -111,8 +111,11 @@ namespace ui_widget
 			const SUiTheme Theme = ThemeFor(Ctx);
 			ColorRGBA Border = pBorderColorOverride != nullptr ? *pBorderColorOverride : Theme.m_Border;
 			if(pBorderColorOverride == nullptr)
+			{
 				Border.a = std::max(Border.a, 0.24f);
-			DrawControlSurface(Ctx, Rect, Fill, Border, Radius, BorderWidthOverride, Corners);
+				Border = ResolveUiStaticBorder(Border);
+			}
+			DrawControlSurface(Ctx, Rect, Fill, Border, Radius, pBorderColorOverride != nullptr ? BorderWidthOverride : ResolveUiStaticBorderWidth(BorderWidthOverride), Corners);
 		}
 
 		bool NumericFieldTextIsInfinite(const char *pText)
@@ -357,7 +360,7 @@ namespace ui_widget
 			// 浅色卡片上的光晕按表面亮度再压一档：白底上 0.22 的强调色淡光已经接近
 			// 参考设计里"贴着边框的一圈淡光"，深底上则保持令牌原强度。
 			const float GlowScale = ResolveUiSurfaceGlowScale(Theme.m_Surface);
-			const bool GlowEnabled = g_Config.m_QmUiFocusGlow != 0;
+			const bool GlowEnabled = Options.m_FocusGlow && g_Config.m_QmUiFocusGlow != 0;
 			for(const SInputFocusGlowLayer &Layer : ResolveInputFocusGlowLayers(Layout.m_ShellRect, FocusAlpha, GlowEnabled))
 			{
 				if(Layer.m_Alpha <= 0.004f || Layer.m_Spread <= 0.0f)
@@ -374,14 +377,15 @@ namespace ui_widget
 		{
 			const SUiTheme Theme = ThemeFor(Ctx);
 			ColorRGBA NormalBorder = Theme.m_Border;
-			NormalBorder.a = std::max(NormalBorder.a, 0.24f);
+			NormalBorder.a = UiStaticBordersEnabled() ? std::max(NormalBorder.a, 0.24f) : 0.0f;
+			const float IdleBorderWidth = UiStaticBordersEnabled() ? 1.0f : 0.0f;
 			const float T = FocusAlpha;
 			const ColorRGBA FocusBorder{
 				NormalBorder.r + (Theme.m_FocusRing.r - NormalBorder.r) * T,
 				NormalBorder.g + (Theme.m_FocusRing.g - NormalBorder.g) * T,
 				NormalBorder.b + (Theme.m_FocusRing.b - NormalBorder.b) * T,
 				NormalBorder.a + (Theme.m_FocusRing.a - NormalBorder.a) * T};
-			const float BorderWidth = 1.0f + T * (Theme.m_FocusRingWidth - 1.0f);
+			const float BorderWidth = IdleBorderWidth + T * (Theme.m_FocusRingWidth - IdleBorderWidth);
 			DrawTextFieldShell(Ctx, Layout.m_ShellRect, PlateColor, Options.m_Corners, ShellRadius, &FocusBorder, BorderWidth);
 		}
 		else if(!Ctx.m_pUi->MeasurementOnly())
@@ -1238,6 +1242,9 @@ namespace ui_widget
 		// 宿主显式指定的滑块色优先于对比度兜底，供弹窗与设置页保持同一强调色。
 		if(pHandleColorOverride != nullptr)
 			Style.m_Handle = *pHandleColorOverride;
+		// 静止态描边是静态装饰，跟随边框模式；悬浮/按下保留状态描边反馈。
+		if(!Hot)
+			Style.m_Border = ResolveUiStaticBorder(Style.m_Border);
 		// 悬浮/拖动的几何反馈：滑块向外扩 1~2px，在暗/亮表面上都可直接感知
 		//（颜色推导反馈在高透明度卡片上不可靠，几何反馈不依赖底色）。
 		CUIRect HandleRect = Rect;
@@ -1245,7 +1252,7 @@ namespace ui_widget
 		if(Hot)
 			HandleRect.Margin(Pressed ? -ui_token::feedback::HANDLE_PRESS_GROW : -ui_token::feedback::HANDLE_HOVER_GROW, &HandleRect);
 		// 滑块是前景反馈，背景透明度仅作用于轨道；保留强调色自身 alpha 和禁用态。
-		DrawControlSurface(Ctx, HandleRect, Style.m_Handle, Style.m_Border, ui_token::radius::PILL, ui_token::feedback::ICON_BORDER_WIDTH);
+		DrawControlSurface(Ctx, HandleRect, Style.m_Handle, Style.m_Border, ui_token::radius::PILL, Style.m_Border.a > 0.0f ? ui_token::feedback::ICON_BORDER_WIDTH : 0.0f);
 		if(pColorInner != nullptr)
 		{
 			CUIRect Inner;

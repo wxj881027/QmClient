@@ -33,11 +33,15 @@
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmWikiDocs.h>
+#include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiDiscreteSlider.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiKeyHints.h>
 #include <game/client/QmUi/UiNavigation.h>
+#include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/console.h>
 #include <game/client/components/qmclient/browser_status_layout.h>
@@ -266,41 +270,66 @@ namespace
 
 }
 
-void CMenus::RenderDemoCard(const CUIRect &Rect)
+void CMenus::RenderDemoCard(const CUIRect &Rect, bool Popup)
 {
-	// 只模糊回放背景，控件与文字保持清晰。
-	Ui()->RenderGaussianBlur(Rect, 1.0f, IGraphics::CORNER_ALL, qm_demo_ui::CARD_RADIUS);
+	// 弹窗走 qm_ui_layer_* 浮层底色；回放 HUD / 剪辑工作台是界面面板，走界面表面
+	// qm_ui_color / qm_ui_opacity，和计分板、设置页保持同一套颜色语义。
+	// 两者共用静态边框、圆角，不再额外铺投影。
+	ColorRGBA Surface;
+	ColorRGBA Border;
+	if(Popup)
+	{
+		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
+		Surface = Theme.m_Surface;
+		Border = Theme.m_Border;
+	}
+	else
+	{
+		Surface = ResolveConfiguredInterfaceSurface();
+		Border = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiCardBorderColor, true));
+	}
+	if(Ui()->GaussianBlurScopeActive() && Surface.a > 0.0f && Surface.a < 1.0f)
+		Ui()->RenderGaussianBlur(Rect, 1.0f, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	CUIRect Shadow = Rect;
-	Shadow.y += qm_demo_ui::CARD_SHADOW_OFFSET_Y;
-	Shadow.Draw(ui_token::replay::CARD_SHADOW, IGraphics::CORNER_ALL, qm_demo_ui::CARD_RADIUS);
-	Rect.Draw(ui_token::replay::CARD_BORDER, IGraphics::CORNER_ALL, qm_demo_ui::CARD_RADIUS);
-	CUIRect Inner;
-	Rect.Margin(qm_demo_ui::CARD_BORDER_WIDTH, &Inner);
-	const bool BlurSupported = g_Config.m_QmGaussianBlur && Graphics()->IsBackbufferCaptureSupported() && Graphics()->IsRenderTargetGaussianBlurSupported();
-	Inner.Draw(BlurSupported ? ui_token::replay::CARD_FILL_BLURRED : ui_token::replay::CARD_FILL_OPAQUE, IGraphics::CORNER_ALL, qm_demo_ui::CARD_INNER_RADIUS);
+	DrawRoundedSurface(Ui(), Rect, Surface, ResolveUiStaticBorder(Border), ui_token::radius::CARD,
+		ResolveUiStaticBorderWidth(ResolveSettingsCardBorderWidth(1.0f, Ui()->PixelSize())));
 }
 
 void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithToggles, CConfig *pExportOptions)
 {
 	CConfig &Config = pExportOptions ? *pExportOptions : g_Config;
 	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
-	View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	View.Margin(qm_demo_ui::RENDER_SECTION_PADDING, &View);
 	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	if(pExportOptions)
+	{
+		// 导出弹窗里的「回放显示」和设置卡片共用同一份头部几何与标题字号。
+		const float Scale = std::max(0.01f, Metrics.m_UiScale);
+		const SSettingsCardFrame Frame = qm_demo_ui::BuildSettingsGroupFrame(View, Metrics, 3, Localize("Demo display"), "demo-export-display");
+		View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::settings::CARD_RADIUS * Scale);
+		Ui()->DoLabel(&Frame.m_TitleRect, Localize("Demo display"), ui_token::font::TITLE * Scale, TEXTALIGN_ML, {.m_MaxWidth = Frame.m_TitleRect.w, .m_EllipsisAtEnd = true});
+		View = Frame.m_ContentRect;
+	}
+	else
+	{
+		View.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+		View.Margin(ui_token::settings::CARD_PADDING, &View);
+		CUIRect Row;
+		View.HSplitTop(ui_token::settings::CARD_HEADER_TITLE_HEIGHT, &Row, &View);
+		Ui()->DoLabel(&Row, Localize("Demo display"), ui_token::font::HEADLINE, TEXTALIGN_ML);
+		View.HSplitTop(ui_token::settings::CARD_HEADER_GAP, nullptr, &View);
+	}
 	const float LabelFontSize = pExportOptions ? Metrics.m_BodySize : ui_token::font::BODY;
 	const float SegmentFontSize = pExportOptions ? Metrics.m_SmallSize : ui_token::font::SMALL;
 	CUIRect Row;
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_HEIGHT, &Row, &View);
-	Ui()->DoLabel(&Row, Localize("Demo display"), pExportOptions ? Metrics.m_HeadlineSize : ui_token::font::HEADLINE, TEXTALIGN_ML);
-	View.HSplitTop(qm_demo_ui::RENDER_SECTION_TITLE_GAP, nullptr, &View);
 
+	const float RowHeight = pExportOptions ? Metrics.m_LineHeight : ui_token::settings::ROW_HEIGHT;
+	const float RowGap = pExportOptions ? Metrics.m_LineSpacing : ui_token::settings::ROW_GAP;
 	// 三组段选使用胶囊滑块：整排是一条深色轨道，选中项由滑动胶囊指示。
 	// 槽位仍按等宽均分，长标签由绘制层裁切，不在窄视口退化成下拉框。
 	const auto Segments = [&](const char *pLabel, int *pValue, const char *const *ppLabels, int Count, CButtonContainer *pButtons, bool Available = true) {
 		CUIRect Label, Options;
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-		View.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &View);
+		View.HSplitTop(RowHeight, &Row, &View);
+		View.HSplitTop(RowGap, nullptr, &View);
 		Row.VSplitLeft(std::min(116.0f, Row.w * 0.27f), &Label, &Options);
 		Ui()->DoLabel(&Label, pLabel, LabelFontSize, TEXTALIGN_ML, {.m_MaxWidth = Label.w - 4.0f});
 
@@ -310,7 +339,7 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 		for(int i = 0; i < Count; ++i)
 			Slots[i] = {Options.x + (SlotWidth + Gap) * i, Options.y, SlotWidth, Options.h};
 
-		const auto Style = CapsuleTabBarStyleFor(ui_token::replay::DISPLAY_BASE);
+		const auto Style = CapsuleTabBarStyleFor(ResolveConfiguredControlSurface());
 		const uint64_t Group = MakeUiScopeHash("demo_display_segments") ^ reinterpret_cast<uint64_t>(pButtons);
 		ui_widget::CapsuleTabBarChrome(TabBarUiContext(), Group, Slots, Count, Available ? *pValue : -1, Style);
 
@@ -346,23 +375,39 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	if(!WithToggles)
 		return;
 
-	// 两个开关并排：回放里是否画主 HUD 与聊天。
-	IUiContext Context;
-	Context.m_pUi = Ui();
-	Context.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	Context.m_ScopeHash = MakeUiScopeHash("demo_display");
-	Context.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	View.HSplitTop(qm_demo_ui::RENDER_ROW_HEIGHT, &Row, &View);
-	CUIRect Hud, Chat;
-	Row.VSplitMid(&Hud, &Chat, std::min(ui_token::spacing::LG, Row.w * 0.1f));
+	// 两个开关并排：回放里是否画主 HUD 与聊天。开关与设置页共用同一套
+	// ResolveBooleanControlLayout + ToggleInput 轨道，不再单独画一版自定义胶囊。
+	IUiContext Context = SettingsUiContext("demo_display", Metrics.m_UiScale);
+	View.HSplitTop(RowHeight, &Row, &View);
 	const auto Toggle = [&](CUIRect Rect, const char *pLabel, int *pValue) {
 		const auto Layout = ui_widget::ResolveBooleanControlLayout(Rect, true, LabelFontSize);
-		Ui()->DoLabel(&Layout.m_LabelRect, pLabel, LabelFontSize, TEXTALIGN_ML, {.m_MaxWidth = Layout.m_LabelRect.w - 4.0f});
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = std::max(0.0f, Layout.m_LabelRect.w - ui_token::spacing::XS);
+		LabelProps.m_EllipsisAtEnd = true;
+		Ui()->DoLabel(&Layout.m_LabelRect, pLabel, LabelFontSize, TEXTALIGN_ML, LabelProps);
 		bool Value = *pValue != 0;
-		if(ui_widget::Toggle(Context, pValue, &Value, Layout.m_ControlRect, Enabled))
+		if(ui_widget::ToggleInput(Context, pValue, &Value, Layout.m_ControlRect, Rect, Enabled).m_Changed)
 			*pValue = Value;
+		ui_widget::DrawToggle(Context, pValue, Value, Layout.m_ControlRect, Enabled, true, &Rect);
 	};
-	const auto Bindings = qm_demo_display::ConfigBindings(Config, GameClient()->ReplaySessionStatus().ViewMode());
+	const bool ViewMode = GameClient()->ReplaySessionStatus().ViewMode();
+	const auto Bindings = qm_demo_display::ConfigBindings(Config, ViewMode);
+	if(ViewMode)
+	{
+		// 查看模式的回放音效按来源分开：Rank 1 默认开，影子回放默认关。
+		int *pSound = GameClient()->m_RankGhost.ViewIsRankReplay() ? &Config.m_QmRankGhostViewFeedback : &Config.m_QmGhostViewFeedback;
+		CUIRect Cells[3];
+		const float Gap = std::min(ui_token::spacing::SM, Row.w * 0.02f);
+		const float CellWidth = (Row.w - 2.0f * Gap) / 3.0f;
+		for(int i = 0; i < 3; ++i)
+			Cells[i] = {Row.x + (CellWidth + Gap) * i, Row.y, CellWidth, Row.h};
+		Toggle(Cells[0], Localize("Show ingame HUD"), Bindings.m_pHud);
+		Toggle(Cells[1], Localize("Show chat"), Bindings.m_pChat);
+		Toggle(Cells[2], Localize("Sound"), pSound);
+		return;
+	}
+	CUIRect Hud, Chat;
+	Row.VSplitMid(&Hud, &Chat, std::min(ui_token::spacing::LG, Row.w * 0.1f));
 	Toggle(Hud, Localize("Show ingame HUD"), Bindings.m_pHud);
 	Toggle(Chat, Localize("Show chat"), Bindings.m_pChat);
 }
@@ -382,9 +427,10 @@ bool CMenus::PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting) const
 
 bool CMenus::PlaybackDirectionShortcutsActive() const
 {
-	// 方向键与其它回放快捷键共用总开关，但仍让位于输入框、聊天、控制台、弹层与 HUD 编辑器。
+	// 官方 DDNet 把方向键、滚轮倍速与其它回放快捷键放在同一个 cl_demo_keyboard_shortcuts
+	// 开关里：关闭后全部停用并交还给绑定层，开启时方向键仍让位于输入框、聊天、控制台与弹层。
 	const bool ControlsActive = GameClient()->ReplaySessionStatus().ViewMode() ? GameClient()->m_Spectator.PlaybackControlsActive() : m_MenuActive;
-	return ControlsActive && PlaybackShortcutsActive(true);
+	return ControlsActive && PlaybackShortcutsActive();
 }
 
 bool CMenus::ClaimOnlineReplaySpectatorBind(int Key)
@@ -559,26 +605,34 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	bool InitialVideoPause = false;
 #endif
 
-	if(!VideoRendering && m_Popup == POPUP_NONE && (!ControlsActive || !ShowCutControls || !m_DemoWorkbench.m_Expanded))
+	// 普通 demo、Rank 1 查看回放与影子回放共用同一条左上角操作提示；
+	// 键帽和文案由 UiKeyHints 统一绘制，不再把按键塞进一个文本串里。
+	if(!VideoRendering && m_Popup == POPUP_NONE)
 	{
-		char aHint[512];
+		ui_widget::SKeyHintItem aHints[8];
+		int HintCount = 0;
+		const char *pToggleHud = ControlsActive ? Localize("Hide HUD") : Localize("Show HUD");
 		if(OnlineReplay)
-			str_format(aHint, sizeof(aHint), "%s  ·  R %s  ·  Esc %s", Localize("Replay"), (ControlsActive ? Localize("Hide HUD") : Localize("Show HUD")), Localize("Ingame Menu", "Predefined touch button behaviors"));
+		{
+			aHints[HintCount++] = {"R", pToggleHud};
+			aHints[HintCount++] = {"ESC", Localize("Ingame Menu", "Predefined touch button behaviors")};
+		}
 		else
-			str_format(aHint, sizeof(aHint), "%s  ·  Esc %s", Localize("Replay"), (ControlsActive ? Localize("Hide HUD") : Localize("Show HUD")));
+			aHints[HintCount++] = {"ESC", pToggleHud};
 		if(g_Config.m_ClDemoKeyboardShortcuts)
 		{
-			str_append(aHint, "  ·  Space ");
-			str_append(aHint, Localize("Play/Pause"));
+			aHints[HintCount++] = {"SPACE", Localize("Play/Pause")};
+			aHints[HintCount++] = {"", Localize("Rewind / Fast forward"), EQmIcon::ARROW_LEFT, FONT_ICON_CHEVRON_LEFT, EQmIcon::ARROW_RIGHT, FONT_ICON_CHEVRON_RIGHT};
+			aHints[HintCount++] = {"", Localize("Playback speed"), EQmIcon::CHEVRON_UP, FONT_ICON_CHEVRON_UP, EQmIcon::CHEVRON_DOWN, FONT_ICON_CHEVRON_DOWN};
 		}
 		constexpr float Padding = ui_token::spacing::SM;
 		constexpr float FontSize = ui_token::font::SMALL;
-		CUIRect Hint{MainView.x + Padding, MainView.y + Padding,
-			std::clamp(TextRender()->TextWidth(FontSize, aHint) + 2.0f * Padding, 0.0f, std::max(0.0f, MainView.w - 2.0f * Padding)),
-			FontSize + 2.0f * ui_token::spacing::XS};
-		Hint.Draw(ui_token::replay::POPUP_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-		Hint.VMargin(Padding, &Hint);
-		Ui()->DoLabel(&Hint, aHint, FontSize, TEXTALIGN_ML, {.m_MaxWidth = Hint.w, .m_EllipsisAtEnd = true});
+		const IUiContext HintCtx = ui_widget::ControlContext(Ui());
+		const float MaxHintWidth = std::max(0.0f, MainView.w - 2.0f * Padding);
+		const float HintWidth = std::min(ui_widget::MeasureKeyHintPill(HintCtx, aHints, HintCount, FontSize), MaxHintWidth);
+		const float HintHeight = ui_widget::KeyHintHeight(FontSize);
+		const CUIRect Hint{MainView.x + Padding, MainView.y + Padding, HintWidth, HintHeight};
+		ui_widget::DrawKeyHintPill(HintCtx, Hint, aHints, HintCount, FontSize);
 	}
 
 	const auto &&UpdateLastPauseChange = [&]() {
@@ -658,8 +712,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		if(ShowCutControls && !VideoRendering && !Input()->AltIsPressed())
 		{
 			auto &Work = m_DemoWorkbench;
-			if(!Control && ShortcutPressed(KEY_TAB))
-				SetDemoWorkbenchExpanded(!Work.m_Expanded);
+			// TAB 留给 Controls 里的 +scoreboard 等绑定，剪辑工作台只用按钮/页面内快捷键。
 			if(Control && ShortcutPressed(KEY_Z))
 			{
 				if(Shift)
@@ -705,7 +758,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 	}
 
-	// 上下调倍速：方向键属于播放 HUD 的基础操作，不受“快捷键总开关”影响。
+	// 上下调倍速：与官方一致，受 cl_demo_keyboard_shortcuts 总开关控制。
 	if(DirectionShortcutsActive && !Ui()->RenderOnly() && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
 	{
 		if(ShortcutPressed(KEY_UP) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_UP)))
@@ -720,7 +773,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 	}
 
-	// 左右跳转：方向键同样不依赖总开关；J/L 仍属于可选快捷键。
+	// 左右跳转：方向键与 J/L 都遵循 cl_demo_keyboard_shortcuts 总开关。
 	if(DirectionShortcutsActive || ShortcutsActive)
 	{
 		const bool SeekBackward = (DirectionShortcutsActive && ShortcutPressed(KEY_LEFT)) || (ShortcutsActive && ShortcutPressed(KEY_J));
@@ -792,24 +845,30 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 
 	const bool DisplayExpanded = m_DemoDisplayExpanded;
-	float DisplayExpandProgress = DisplayExpanded ? 1.0f : 0.0f;
-	if(g_Config.m_QmUiMotionLevel > 0)
-	{
-		CUiV2AnimationRuntime *pAnimRuntime = &GameClient()->UiRuntimeV2()->AnimRuntime();
-		const uint64_t AnimKey = str_quickhash("demo-display-expand");
-		if(Ui()->AnimationsBlocked())
-			DisplayExpandProgress = pAnimRuntime->GetValue(AnimKey, EUiAnimProperty::SCALE, DisplayExpandProgress);
-		else
-			DisplayExpandProgress = ResolveUiAnimSpringValue(*pAnimRuntime, AnimKey, EUiAnimProperty::SCALE, DisplayExpandProgress, ui_token::motion::CARD_LAYOUT_SPRING, 2);
-		DisplayExpandProgress = std::clamp(DisplayExpandProgress, 0.0f, 1.0f);
-	}
+	const auto ResolveExpandProgress = [&](const char *pKey, bool Expanded) {
+		float Progress = Expanded ? 1.0f : 0.0f;
+		if(g_Config.m_QmUiMotionLevel > 0)
+		{
+			CUiV2AnimationRuntime *pAnimRuntime = &GameClient()->UiRuntimeV2()->AnimRuntime();
+			const uint64_t AnimKey = str_quickhash(pKey);
+			if(Ui()->AnimationsBlocked())
+				Progress = pAnimRuntime->GetValue(AnimKey, EUiAnimProperty::SCALE, Progress);
+			else
+				Progress = ResolveUiAnimSpringValue(*pAnimRuntime, AnimKey, EUiAnimProperty::SCALE, Progress, ui_token::motion::CARD_LAYOUT_SPRING, 2);
+			Progress = std::clamp(Progress, 0.0f, 1.0f);
+		}
+		return Progress;
+	};
+	const float DisplayExpandProgress = ResolveExpandProgress("demo-display-expand", DisplayExpanded);
 	const bool CameraExpanded = !OnlineReplay && GameClient()->m_DemoCamera.PanelOpen();
+	const float CameraExpandProgress = ResolveExpandProgress("demo-camera-expand", CameraExpanded);
+	const float WorkbenchExpandProgress = ResolveExpandProgress("demo-workbench-expand", m_DemoWorkbench.m_Expanded);
 	const bool ShowSkipDuration = NumDurationLabels >= 2;
-	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (qm_demo_ui::DISPLAY_HEIGHT + 6.0f) * DisplayExpandProgress, CameraExpanded, ShowCutControls);
+	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (qm_demo_ui::DISPLAY_HEIGHT + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress, ShowCutControls);
 	const float SeekBarHeight = qm_demo_ui::SEEK_BAR_HEIGHT;
 	const float ButtonbarHeight = qm_demo_ui::TransportButtonSize(PlayerRect.w, ShowSkipDuration);
-	const float NameBarHeight = qm_demo_ui::NAME_BAR_HEIGHT;
-	const float CutBarHeight = qm_demo_ui::CUT_BAR_HEIGHT;
+	const float NameBarHeight = ui_token::settings::ROW_HEIGHT;
+	const float CutBarHeight = ui_token::settings::ROW_HEIGHT;
 	const float Margins = qm_demo_ui::CONTROL_MARGIN;
 
 	const bool ShowPauseIndicator = g_Config.m_ClDemoShowPause && (InitialVideoPause || (!VideoRendering && Client()->GlobalTime() - m_LastPauseChange < 0.5f));
@@ -898,10 +957,11 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		return;
 	}
 
-	if(ShowCutControls && m_DemoWorkbench.m_Expanded && !VideoRendering)
+	if(ShowCutControls && (m_DemoWorkbench.m_Expanded || WorkbenchExpandProgress > 0.001f) && !VideoRendering)
 	{
-		HandleDemoSeeking(PositionToSeek, TimeToSeek);
-		if(ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
+		if(m_DemoWorkbench.m_Expanded)
+			HandleDemoSeeking(PositionToSeek, TimeToSeek);
+		if(m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
 		{
 			if(OnlineReplay)
 			{
@@ -916,7 +976,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			}
 		}
 		else
-			RenderDemoWorkbench(MainView);
+			RenderDemoWorkbench(MainView, WorkbenchExpandProgress);
 		return;
 	}
 
@@ -933,10 +993,10 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	DemoControls.Margin(qm_demo_ui::PLAYER_MARGIN, &DemoControls);
 	DemoControls.HSplitTop(NameBarHeight, &NameBar, &DemoControls);
 	const CUIRect DemoControlsDragRect = qm_demo_ui::PanelDragRect(DemoControlsPanel, NameBar, Ui()->DirectTouchInput());
-	DemoControls.HSplitTop(qm_demo_ui::RENDER_ROW_GAP, nullptr, &DemoControls);
+	DemoControls.HSplitTop(ui_token::settings::ROW_GAP, nullptr, &DemoControls);
 	DemoControls.HSplitTop(SeekBarHeight, &SeekBar, &DemoControls);
 	DemoControls.HSplitTop(qm_demo_ui::TIME_BAR_HEIGHT, &TimeBar, &DemoControls);
-	DemoControls.HSplitTop(qm_demo_ui::BUTTON_BAR_HEIGHT, &ButtonBar, &DemoControls);
+	DemoControls.HSplitTop(ui_token::settings::ROW_HEIGHT, &ButtonBar, &DemoControls);
 	if(ShowCutControls)
 	{
 		DemoControls.HSplitTop(qm_demo_ui::CUT_BAR_GAP, nullptr, &DemoControls);
@@ -944,15 +1004,15 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 	if(DisplayExpandProgress > 0.001f)
 	{
-		DemoControls.HSplitTop(6.0f * DisplayExpandProgress, nullptr, &DemoControls);
+		DemoControls.HSplitTop(ui_token::settings::ROW_GAP * DisplayExpandProgress, nullptr, &DemoControls);
 		DemoControls.HSplitTop(qm_demo_ui::DISPLAY_HEIGHT * DisplayExpandProgress, &DisplayBar, &DemoControls);
 	}
-	if(CameraExpanded)
+	if(CameraExpandProgress > 0.001f)
 	{
-		DemoControls.HSplitTop(6.0f, nullptr, &DemoControls);
-		DemoControls.HSplitTop(qm_demo_ui::CAMERA_HEIGHT, &CameraBar, &DemoControls);
+		DemoControls.HSplitTop(ui_token::settings::ROW_GAP * CameraExpandProgress, nullptr, &DemoControls);
+		DemoControls.HSplitTop(qm_demo_ui::CAMERA_HEIGHT * CameraExpandProgress, &CameraBar, &DemoControls);
 	}
-	ButtonBar.Draw(ui_token::replay::TRANSPORT_BAR, IGraphics::CORNER_ALL, qm_demo_ui::CONTROL_RADIUS);
+	ButtonBar.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	ButtonBar.VMargin(std::max(0.0f, (ButtonBar.w - qm_demo_ui::TransportWidth(ButtonbarHeight, ShowSkipDuration)) * 0.5f), &ButtonBar);
 	ButtonBar.HMargin((ButtonBar.h - ButtonbarHeight) * 0.5f, &ButtonBar);
 
@@ -1006,7 +1066,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		ui_widget::DrawButtonSurface(ui_widget::ControlContext(Ui()), &s_LiveButtonId, LiveButton);
 		TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 		TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-		TextRender()->TextColor(pInfo->m_LivePlayback ? ui_token::replay::LIVE_ON : ui_token::replay::LIVE_OFF);
+		TextRender()->TextColor(pInfo->m_LivePlayback ? ui_token::color::DANGER : ui_token::color::TEXT_DISABLED);
 		Ui()->DoLabel_QmIcon(&LiveButton, EQmIcon::CIRCLE, FONT_ICON_CIRCLE, qm_demo_ui::LIVE_ICON_SIZE, TEXTALIGN_MC);
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 		TextRender()->SetRenderFlags(0);
@@ -1025,7 +1085,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	{
 		// draw seek bar
 		const float Rounding = qm_demo_ui::SEEK_ROUNDING;
-		SeekBar.Draw(ui_token::replay::SEEK_TRACK, IGraphics::CORNER_ALL, Rounding);
+		SeekBar.Draw(ResolveConfiguredControlSurface(), IGraphics::CORNER_ALL, Rounding);
 
 		// draw filled bar
 		float Amount = CurrentTick / (float)TotalTicks;
@@ -1044,7 +1104,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			const float MarkerWidth = std::max(2.0f, Ui()->PixelSize() * 2.0f);
 			Graphics()->TextureClear();
 			Graphics()->QuadsBegin();
-			Graphics()->SetColor(ui_token::replay::MARKER_SHADOW);
+			Graphics()->SetColor(ui_token::color::SURFACE_SHADOW);
 			IGraphics::CQuadItem MarkerShadow(MarkerX - MarkerWidth * 0.5f + 1.0f, SeekBar.y - 3.0f, MarkerWidth, SeekBar.h + 6.0f);
 			Graphics()->QuadsDrawTL(&MarkerShadow, 1);
 			Graphics()->SetColor(ui_token::color::WARNING);
@@ -1062,9 +1122,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		str_time(qm_demo_clips::ToCentiseconds(TotalTicks, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTotalTime, sizeof(aTotalTime));
 		char aSeekBarLabel[128];
 		str_format(aSeekBarLabel, sizeof(aSeekBarLabel), "%s / %s", aCurrentTime, aTotalTime);
-		Ui()->DoLabel(&TimeBar, aSeekBarLabel, qm_demo_ui::TIME_LABEL_FONT_SIZE, TEXTALIGN_MC);
+		Ui()->DoLabel(&TimeBar, aSeekBarLabel, ui_token::font::CAPTION, TEXTALIGN_MC);
 		CUIRect Playhead{SeekBar.x + Rounding + (SeekBar.w - 2.0f * Rounding) * Amount - 2.0f, SeekBar.y - 2.0f, 4.0f, SeekBar.h + 4.0f};
-		Playhead.Draw(ui_token::replay::PLAYHEAD, IGraphics::CORNER_ALL, qm_demo_ui::PLAYHEAD_RADIUS);
+		Playhead.Draw(ui_token::color::NEUTRAL_WHITE, IGraphics::CORNER_ALL, qm_demo_ui::PLAYHEAD_RADIUS);
 
 		// do the logic
 		const auto &&SnapToTimelineMarker = [&](float AmountSeek) {
@@ -1300,7 +1360,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	str_format(aBuffer, sizeof(aBuffer), "×%g", pInfo->m_Speed);
 	SLabelProperties SpeedLabelProps;
 	SpeedLabelProps.m_EnableWidthCheck = false;
-	Ui()->DoLabel(&SpeedBar, aBuffer, Button.h * qm_demo_ui::SPEED_METER_FONT_RATIO, TEXTALIGN_MC, SpeedLabelProps);
+	Ui()->DoLabel(&SpeedBar, aBuffer, ui_token::settings::ROW_HEIGHT * qm_demo_ui::SPEED_METER_FONT_RATIO, TEXTALIGN_MC, SpeedLabelProps);
 
 	const bool CutControlsEnabled = !VideoRendering && m_Popup == POPUP_NONE && !Ui()->IsPopupOpen();
 	if(ShowCutControls)
@@ -1341,13 +1401,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);
 	static CButtonContainer s_KeyboardShortcutsButton;
 	const bool KeyboardShortcutsEnabled = g_Config.m_ClDemoKeyboardShortcuts != 0;
-	{
-		CUiScopedControlAlphaScale ShortcutStateAlpha(Ui(), KeyboardShortcutsEnabled ? 1.0f : ui_token::color::TEXT_DISABLED.a);
-		if(Ui()->DoButton_QmIcon(&s_KeyboardShortcutsButton, EQmIcon::KEYBOARD, FONT_ICON_KEYBOARD, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true))
-		{
-			g_Config.m_ClDemoKeyboardShortcuts ^= 1;
-		}
-	}
+	if(Ui()->DoButton_QmIcon(&s_KeyboardShortcutsButton, EQmIcon::KEYBOARD, FONT_ICON_KEYBOARD, KeyboardShortcutsEnabled ? 1 : 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true))
+		g_Config.m_ClDemoKeyboardShortcuts ^= 1;
 	char aShortcutHint[1024];
 	str_format(aShortcutHint, sizeof(aShortcutHint), "%s\n← / → · %s / %s\n↓ / ↑ · %s / %s",
 		Localize("Toggle keyboard shortcuts"), Localize("Go back the specified duration"), Localize("Go forward the specified duration"),
@@ -1355,12 +1410,12 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(OnlineReplay)
 	{
 		char aOnlineHint[256];
-		str_format(aOnlineHint, sizeof(aOnlineHint), "\nEsc · %s\nR · %s", Localize("Ingame Menu", "Predefined touch button behaviors"), Localize("Hide HUD"));
+		str_format(aOnlineHint, sizeof(aOnlineHint), "\nESC · %s\nR · %s", Localize("Ingame Menu", "Predefined touch button behaviors"), Localize("Hide HUD"));
 		str_append(aShortcutHint, aOnlineHint);
 	}
 	if(KeyboardShortcutsEnabled)
 	{
-		str_append(aShortcutHint, "\nSpace / K · ");
+		str_append(aShortcutHint, "\nSPACE / K · ");
 		str_append(aShortcutHint, Localize("Play/Pause"));
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_KeyboardShortcutsButton, &Button, aShortcutHint);
@@ -1371,7 +1426,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		NameBar.VSplitRight(Margins, &NameBar, nullptr);
 		NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);
 		static CButtonContainer s_AutoCameraButton;
-		if(Ui()->DoButton_QmIcon(&s_AutoCameraButton, EQmIcon::CAMERA, FONT_ICON_CAMERA, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, !GameClient()->m_Camera.m_AutoSpecCamera))
+		if(Ui()->DoButton_QmIcon(&s_AutoCameraButton, EQmIcon::CAMERA, FONT_ICON_CAMERA, GameClient()->m_Camera.m_AutoSpecCamera ? 1 : 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true))
 		{
 			GameClient()->m_Camera.m_AutoSpecCamera = !GameClient()->m_Camera.m_AutoSpecCamera;
 		}
@@ -1380,7 +1435,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	NameBar.VSplitRight(Margins, &NameBar, nullptr);
 	NameBar.VSplitRight(qm_demo_ui::DEMO_DISPLAY_BUTTON_WIDTH, &NameBar, &Button);
-	if(DoButton_Menu(&m_DemoDisplayButton, Localize("Demo display"), CutControlsEnabled ? static_cast<int>(DisplayExpanded) : -1, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, qm_demo_ui::CONTROL_RADIUS, 0.0f, DisplayExpanded ? ReplayAccent : ui_token::color::SURFACE_HIGHLIGHT, nullptr, qm_demo_ui::CONTROL_FONT_SIZE) && CutControlsEnabled)
+	if(DoButton_Menu(&m_DemoDisplayButton, Localize("Demo display"), CutControlsEnabled ? static_cast<int>(DisplayExpanded) : -1, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::BASE, 0.0f, ui_token::color::NEUTRAL_WHITE, nullptr, ui_token::font::SMALL) && CutControlsEnabled)
 	{
 		m_DemoDisplayExpanded = !DisplayExpanded;
 		if(m_DemoDisplayExpanded && !OnlineReplay)
@@ -1411,27 +1466,37 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(!OnlineReplay)
 	{
 		NameBar.VSplitRight(qm_demo_ui::CAMERA_BUTTON_WIDTH, &NameBar, &Button);
-		if(DoButton_Menu(&m_DemoCameraButton, Localize("Camera path"), CutControlsEnabled ? static_cast<int>(CameraExpanded) : -1, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, qm_demo_ui::CONTROL_RADIUS, 0.0f, CameraExpanded ? ReplayAccent : ui_token::color::SURFACE_HIGHLIGHT, nullptr, qm_demo_ui::CONTROL_FONT_SIZE) && CutControlsEnabled)
+		if(DoButton_Menu(&m_DemoCameraButton, Localize("Camera path"), CutControlsEnabled ? static_cast<int>(CameraExpanded) : -1, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::BASE, 0.0f, ui_token::color::NEUTRAL_WHITE, nullptr, ui_token::font::SMALL) && CutControlsEnabled)
 		{
 			GameClient()->m_DemoCamera.SetPanelOpen(!CameraExpanded);
 			if(!CameraExpanded)
 				m_DemoDisplayExpanded = false;
 		}
 		NameBar.VSplitRight(8.0f, &NameBar, nullptr);
-		if(CameraExpanded && m_Popup == POPUP_NONE)
-			RenderDemoCameraPanel(CameraBar, CutControlsEnabled);
+		if(CameraExpandProgress > 0.001f && m_Popup == POPUP_NONE)
+		{
+			if(CameraExpandProgress >= 0.999f)
+				RenderDemoCameraPanel(CameraBar, CutControlsEnabled);
+			else
+			{
+				CUIRect FullCamera{CameraBar.x, CameraBar.y + CameraBar.h - qm_demo_ui::CAMERA_HEIGHT, CameraBar.w, qm_demo_ui::CAMERA_HEIGHT};
+				Ui()->ClipEnable(&CameraBar);
+				RenderDemoCameraPanel(FullCamera, false);
+				Ui()->ClipDisable();
+			}
+		}
 	}
 
 	// demo name
 	char aDemoName[IO_MAX_PATH_LENGTH];
 	PlaybackPlayer()->GetDemoName(aDemoName, sizeof(aDemoName));
 	char aBuf[IO_MAX_PATH_LENGTH + 128];
-	str_format(aBuf, sizeof(aBuf), Localize("Demofile: %s"), aDemoName);
+	qm_demo_ui::DemoDisplayFilename(aDemoName, aBuf, sizeof(aBuf));
 	SLabelProperties Props;
 	Props.m_MaxWidth = NameBar.w;
 	Props.m_EllipsisAtEnd = true;
 	Props.m_EnableWidthCheck = false;
-	Ui()->DoLabel(&NameBar, aBuf, qm_demo_ui::NAME_LABEL_FONT_SIZE, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&NameBar, aBuf, ui_token::font::BODY, TEXTALIGN_ML, Props);
 
 	if(IncreaseDemoSpeed)
 	{
@@ -3714,7 +3779,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 #endif
 			const bool Clicked = NumExportable > 1 ?
 						     DoButton_Menu(&s_RenderButton, aBatchLabel, 0, &RenderButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
-							     ui_token::radius::BASE, 0.0f, ui_token::replay::CONTROL_FILL, nullptr, ui_token::font::SMALL) != 0 :
+							     ui_token::radius::BASE, 0.0f, ui_token::color::NEUTRAL_WHITE, nullptr, ui_token::font::SMALL) != 0 :
 						     DoButton_Menu_QmIcon(&s_RenderButton, EQmIcon::VIDEO, FONT_ICON_VIDEO, 0, &RenderButton) != 0;
 			if(Clicked)
 			{

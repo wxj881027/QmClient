@@ -22,5 +22,5 @@ A collection of performance diagnostics switches: main thread and render stage t
 
 ## Related
 
-- [Debug graphs](qm:debug_graph)
+- [Graphics display](deck:graphics-display)
 - [Console](qm:console)
