@@ -146,19 +146,55 @@ static void StyleFriendsSelectionPopup(CUi::SSelectionPopupContext &Context)
 	Context.m_Width = 220.0f;
 }
 
+// 浏览器面板实际合成后的表面，供灰度覆盖与文字描边判断明暗。
+static ColorRGBA BrowserPanelSurfaceColor()
+{
+	const ColorRGBA Base = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiColor));
+	return Base.WithAlpha(std::clamp(g_Config.m_QmUiOpacity / 100.0f, 0.0f, 1.0f));
+}
+
+static bool BrowserPanelUsesLightInk()
+{
+	return UiSurfaceLuminance(CompositeUiSurface(BrowserPanelSurfaceColor())) > 0.179f;
+}
+
 // 浏览器内灰度描边/覆盖色的统一透明通道：灰度色按「界面表面」（qm_ui_color）
-// 染色，alpha 跟随「界面背景」透明度（qm_ui_opacity）。
+// 染色，alpha 跟随「界面背景」透明度（qm_ui_opacity）。浅色表面改用深墨色，
+// 避免白色高亮/选中覆盖落在白底上不可见。
 static ColorRGBA BrowserOpacityColor(ColorRGBA Color, float AlphaScale = 1.0f)
 {
 	if(Color.r == Color.g && Color.g == Color.b)
 	{
-		const ColorRGBA Base = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiColor));
-		Color.r = std::clamp(Base.r * (0.35f + Color.r * 0.65f), 0.0f, 1.0f);
-		Color.g = std::clamp(Base.g * (0.35f + Color.g * 0.65f), 0.0f, 1.0f);
-		Color.b = std::clamp(Base.b * (0.35f + Color.b * 0.65f), 0.0f, 1.0f);
+		if(BrowserPanelUsesLightInk())
+		{
+			const ColorRGBA Ink = ui_token::color::ADAPTIVE_ON_LIGHT;
+			Color.r = Ink.r;
+			Color.g = Ink.g;
+			Color.b = Ink.b;
+		}
+		else
+		{
+			const ColorRGBA Base = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiColor));
+			Color.r = std::clamp(Base.r * (0.35f + Color.r * 0.65f), 0.0f, 1.0f);
+			Color.g = std::clamp(Base.g * (0.35f + Color.g * 0.65f), 0.0f, 1.0f);
+			Color.b = std::clamp(Base.b * (0.35f + Color.b * 0.65f), 0.0f, 1.0f);
+		}
 	}
 	Color.a = std::clamp(Color.a * (g_Config.m_QmUiOpacity / 100.0f) * AlphaScale, 0.0f, 1.0f);
 	return Color;
+}
+
+// 浏览器行与图标的默认前景：跟随主题文字模式，不再用写死的默认白字。
+static ColorRGBA BrowserTextColor()
+{
+	return ResolveConfiguredTextColor();
+}
+
+static ColorRGBA BrowserTextOutlineColor()
+{
+	if(BrowserPanelUsesLightInk())
+		return ui_token::color::NEUTRAL_BLACK.WithAlpha(0.0f);
+	return ResolveUiTextOutlineColor(BrowserTextColor(), 0.3f);
 }
 
 // 集合内容签名（FNV-1a）：重放列表整列淡入前先确认「内容真的变了」，
@@ -383,11 +419,18 @@ static void RenderBrowserFriendLabel(CUi *pUi, const CUIRect &Rect, const char *
 {
 	if(Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return;
+	const ColorRGBA PreviousText = pUi->TextRender()->GetTextColor();
+	const ColorRGBA PreviousOutline = pUi->TextRender()->GetTextOutlineColor();
+	// 好友标签直接读取主题文字色，避免上层搜索框或旧菜单把白字残留下来。
+	pUi->TextRender()->TextColor(BrowserTextColor().WithAlpha(PreviousText.a));
+	pUi->TextRender()->TextOutlineColor(BrowserTextOutlineColor());
 	SLabelProperties Props;
 	Props.m_MaxWidth = Rect.w;
 	Props.m_DisallowNewline = true;
 	Props.m_EllipsisAtEnd = true;
 	pUi->DoLabel(&Rect, pText, FontSize, TEXTALIGN_ML, Props);
+	pUi->TextRender()->TextColor(PreviousText);
+	pUi->TextRender()->TextOutlineColor(PreviousOutline);
 }
 
 // 沿圆角卡片边缘取点；距离按实际周长回绕，圆弧段用半径参数化，避免折角处颜色跳变。
@@ -1298,7 +1341,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		Ghost.VMargin(11.0f, &Ghost);
 		TextRender()->TextColor(BrowserOpacityColor(ColorRGBA(0.95f, 0.96f, 0.98f, 1.0f)));
 		Ui()->DoLabel(&Ghost, pDragCaption, GhostFontSize, TEXTALIGN_ML);
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
+		TextRender()->TextColor(BrowserTextColor());
 		Ui()->ClipEnable(&Headers);
 	}
 
@@ -1603,8 +1646,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			TextRender()->SetRenderFlags(0);
 			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 		}
-		TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(TextRender()->DefaultTextOutlineColor()));
-		SetRowTextColor(TextRender()->DefaultTextColor());
+		TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(BrowserTextOutlineColor()));
+		SetRowTextColor(BrowserTextColor());
 	};
 
 	std::vector<CUIElement *> &vpServerBrowserUiElements = m_avpServerBrowserUiElements[ServerBrowser()->GetCurrentType()];
@@ -1721,11 +1764,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			{
 				if(pItem->m_Flags & SERVER_FLAG_PASSWORD)
 				{
-					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_LOCK_ICON), &Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), TextRender()->DefaultTextOutlineColor(), EQmIcon::LOCK, FONT_ICON_LOCK, TEXTALIGN_MC);
+					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_LOCK_ICON), &Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), BrowserTextOutlineColor(), EQmIcon::LOCK, FONT_ICON_LOCK, TEXTALIGN_MC);
 				}
 				else if(pItem->m_RequiresLogin)
 				{
-					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_KEY_ICON), &Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), TextRender()->DefaultTextOutlineColor(), EQmIcon::KEY, FONT_ICON_KEY, TEXTALIGN_MC);
+					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_KEY_ICON), &Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), BrowserTextOutlineColor(), EQmIcon::KEY, FONT_ICON_KEY, TEXTALIGN_MC);
 				}
 			}
 			else if(Id == COL_FLAG_FAV)
@@ -1745,7 +1788,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					if(StarIt == s_StarGrow.end())
 					{
 						// 没有进场请求（启动时就已收藏、或刚播完）：按完成态绘制。
-						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FAVORITE_ICON), &Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), TextRender()->DefaultTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
+						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FAVORITE_ICON), &Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), BrowserTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
 					}
 					else
 					{
@@ -1767,7 +1810,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 						if(StarGrow >= 1.0f)
 						{
 							// 落位后回到共享绘制路径，像素与静态状态完全一致，并清掉条目。
-							RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FAVORITE_ICON), &Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), TextRender()->DefaultTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
+							RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FAVORITE_ICON), &Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), BrowserTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
 							s_StarGrow.erase(StarIt);
 						}
 						else
@@ -1825,7 +1868,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 						Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_NAME_1), &Button, pDisplayServerName, FontSize, TEXTALIGN_ML, Props, (int)(pFilteredStr - pDisplayServerName));
 						SetRowTextColor(gs_HighlightedTextColor);
 						Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_NAME_2), &Button, pFilteredStr, FontSize, TEXTALIGN_ML, Props, FilterLen, &pUiElement->Rect(UI_ELEM_NAME_1)->m_Cursor);
-						SetRowTextColor(TextRender()->DefaultTextColor());
+						SetRowTextColor(BrowserTextColor());
 						Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_NAME_3), &Button, pFilteredStr + FilterLen, FontSize, TEXTALIGN_ML, Props, -1, &pUiElement->Rect(UI_ELEM_NAME_2)->m_Cursor);
 					});
 				if(!Printed)
@@ -1866,14 +1909,14 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				else
 				{
 					// 未收录地图：灰色占位与有难度的行明确区分。
-					TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(TextRender()->DefaultTextOutlineColor()));
-					SetRowTextColor(TextRender()->DefaultTextColor().WithAlpha(0.45f));
+					TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(BrowserTextOutlineColor()));
+					SetRowTextColor(BrowserTextColor().WithAlpha(0.45f));
 					SLabelProperties Props;
 					Props.m_MaxWidth = Button.w;
 					Props.m_StopAtEnd = true;
 					Props.m_EnableWidthCheck = false;
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, "--", FontSize, TEXTALIGN_ML, Props);
-					SetRowTextColor(TextRender()->DefaultTextColor());
+					SetRowTextColor(BrowserTextColor());
 				}
 			}
 			else if(Id == COL_GAMETYPE)
@@ -1889,7 +1932,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					SetRowTextColor(pItem->m_GametypeColor);
 				}
 				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_GAMETYPE), &Button, pItem->m_aGameType, FontSize, TEXTALIGN_ML, Props);
-				SetRowTextColor(TextRender()->DefaultTextColor());
+				SetRowTextColor(BrowserTextColor());
 			}
 			else if(Id == COL_MAP)
 			{
@@ -1915,8 +1958,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 						}
 						const bool IconHot = SamePreviewTarget || Ui()->HotItem() == &pItem->m_RequiresLogin;
 						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_MAP_PREVIEW_ICON), &PreviewIcon,
-							IconHot ? TextRender()->DefaultTextColor() : TextRender()->DefaultTextColor().WithAlpha(0.75f),
-							TextRender()->DefaultTextOutlineColor(), EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, TEXTALIGN_MC, 14.0f * 1.2f);
+							IconHot ? BrowserTextColor() : BrowserTextColor().WithAlpha(0.75f),
+							BrowserTextOutlineColor(), EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, TEXTALIGN_MC, 14.0f * 1.2f);
 						GameClient()->m_Tooltips.DoToolTip(&pItem->m_RequiresLogin, &PreviewIcon, Localize("Toggle map preview"));
 					}
 					// 完赛旗槽位紧随预览图标之后（条件显示，无旗时留白一行宽）。
@@ -1924,7 +1967,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					if(Icon.w > 4.0f && g_Config.m_BrIndicateFinished && pItem->m_HasRank == CServerInfo::RANK_RANKED)
 					{
 						Icon.Margin(2.0f, &Icon);
-						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FINISH_ICON), &Icon, TextRender()->DefaultTextColor(), TextRender()->DefaultTextOutlineColor(), EQmIcon::FLAG_CHECKERED, FONT_ICON_FLAG_CHECKERED, TEXTALIGN_MC);
+						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FINISH_ICON), &Icon, BrowserTextColor(), BrowserTextOutlineColor(), EQmIcon::FLAG_CHECKERED, FONT_ICON_FLAG_CHECKERED, TEXTALIGN_MC);
 					}
 				}
 
@@ -1946,7 +1989,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 							Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_1), &Button, pItem->m_aMap, FontSize, TEXTALIGN_ML, Props, (int)(pFilteredStr - pItem->m_aMap));
 							SetRowTextColor(gs_HighlightedTextColor);
 							Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_2), &Button, pFilteredStr, FontSize, TEXTALIGN_ML, Props, FilterLen, &pUiElement->Rect(UI_ELEM_MAP_1)->m_Cursor);
-							SetRowTextColor(TextRender()->DefaultTextColor());
+							SetRowTextColor(BrowserTextColor());
 							Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_3), &Button, pFilteredStr + FilterLen, FontSize, TEXTALIGN_ML, Props, -1, &pUiElement->Rect(UI_ELEM_MAP_2)->m_Cursor);
 						});
 					if(!Printed)
@@ -1962,14 +2005,14 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					}
 
 					if(IsFavoriteMap)
-						SetRowTextColor(TextRender()->DefaultTextColor());
+						SetRowTextColor(BrowserTextColor());
 				}
 			}
 			else if(Id == COL_FRIENDS)
 			{
 				if(pItem->m_FriendState != IFriends::FRIEND_NO)
 				{
-					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FRIEND_ICON), &Button, ColorRGBA(0.94f, 0.4f, 0.4f, 1.0f), TextRender()->DefaultTextOutlineColor(), EQmIcon::HEART, FONT_ICON_HEART, TEXTALIGN_MC);
+					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FRIEND_ICON), &Button, ColorRGBA(0.94f, 0.4f, 0.4f, 1.0f), BrowserTextOutlineColor(), EQmIcon::HEART, FONT_ICON_HEART, TEXTALIGN_MC);
 
 					if(pItem->m_FriendNum > 1)
 					{
@@ -1977,7 +2020,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 						SetRowTextColor(ColorRGBA(0.94f, 0.8f, 0.8f, 1.0f));
 						MeasureColumn(Id, aTemp, 9.0f);
 						Ui()->DoLabel(&Button, aTemp, 9.0f, TEXTALIGN_MC, QmBrowserTableLabelProperties(Button.w));
-						SetRowTextColor(TextRender()->DefaultTextColor());
+						SetRowTextColor(BrowserTextColor());
 					}
 				}
 			}
@@ -1992,7 +2035,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				}
 				MeasureColumn(Id, aTemp, FontSize, 4.0f);
 				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PLAYERS), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
-				SetRowTextColor(TextRender()->DefaultTextColor());
+				SetRowTextColor(BrowserTextColor());
 			}
 			else if(Id == COL_QM_CLIENTS)
 			{
@@ -2004,7 +2047,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					SetRowTextColor(gs_QmClientCountColor);
 					MeasureColumn(Id, aTemp, FontSize, 4.0f);
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_QM_CLIENTS), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
-					SetRowTextColor(TextRender()->DefaultTextColor());
+					SetRowTextColor(BrowserTextColor());
 				}
 			}
 			else if(Id == COL_PING)
@@ -2018,7 +2061,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				}
 				MeasureColumn(Id, aTemp, FontSize, 8.0f);
 				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PING), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
-				SetRowTextColor(TextRender()->DefaultTextColor());
+				SetRowTextColor(BrowserTextColor());
 			}
 			Ui()->ClipDisable();
 		}
@@ -2772,7 +2815,7 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float Expa
 			m_CommunityIcons.Render(pIcon, Icon, Active, Ui()->ControlAlphaScale());
 		}
 
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, Alpha);
+		TextRender()->TextColor(BrowserTextColor().WithAlpha(Alpha));
 		Ui()->DoLabel(&NameLabel, Community.Name(), NameLabel.h * CUi::ms_FontmodHeight, TEXTALIGN_ML);
 		char aNumPlayersLabel[8];
 		str_format(aNumPlayersLabel, sizeof(aNumPlayersLabel), "%d", Community.NumPlayers());
@@ -2780,7 +2823,7 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float Expa
 		TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 		Ui()->DoLabel_QmIcon(&PlayerCountIcon, EQmIcon::USER, FONT_ICON_USER, 7.0f, TEXTALIGN_MC);
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
+		TextRender()->TextColor(BrowserTextColor());
 
 		const bool Favorite = ServerBrowser()->FavoriteCommunitiesFilter().Filtered(pItemName);
 		if(DoButton_Favorite(&s_vFavoriteButtonIds[ItemIndex], pItemId, Favorite, &FavoriteButton))
@@ -2842,9 +2885,10 @@ void CMenus::RenderServerbrowserTypesFilter(CUIRect View)
 		return ServerBrowser()->CommunityCache().SelectableTypes()[ItemIndex]->Name();
 	};
 	const auto &&RenderItem = [&](int ItemIndex, CUIRect Item, const void *pItemId, bool Active) {
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, ((Active ? 0.9f : 0.2f) + (Ui()->HotItem() == pItemId ? 0.1f : 0.0f)) * Ui()->ControlAlphaScale());
+		const float Alpha = ((Active ? 0.9f : 0.2f) + (Ui()->HotItem() == pItemId ? 0.1f : 0.0f)) * Ui()->ControlAlphaScale();
+		TextRender()->TextColor(BrowserTextColor().WithAlpha(Alpha));
 		Ui()->DoLabel(&Item, GetItemName(ItemIndex), Item.h * CUi::ms_FontmodHeight, TEXTALIGN_MC);
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
+		TextRender()->TextColor(BrowserTextColor());
 	};
 
 	RenderServerbrowserDDNetFilter(View, ServerBrowser()->TypesFilter(), RowHeight, MaxEntries, EntriesPerRow, s_ScrollRegion, s_vItemIds, false, GetItemName, RenderItem);
@@ -3373,7 +3417,7 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 				TextRender()->TextEx(&NameCursor, pName, (int)(pFilteredStr - pName));
 				TextRender()->TextColor(gs_HighlightedTextColor);
 				TextRender()->TextEx(&NameCursor, pFilteredStr, FilterLen);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				TextRender()->TextColor(BrowserTextColor());
 				TextRender()->TextEx(&NameCursor, pFilteredStr + FilterLen, -1);
 			});
 		if(!Printed)
@@ -3392,7 +3436,7 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 				TextRender()->TextEx(&ClanCursor, pClan, (int)(pFilteredStr - pClan));
 				TextRender()->TextColor(0.4f, 0.4f, 1.0f, 1.0f);
 				TextRender()->TextEx(&ClanCursor, pFilteredStr, FilterLen);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				TextRender()->TextColor(BrowserTextColor());
 				TextRender()->TextEx(&ClanCursor, pFilteredStr + FilterLen, -1);
 			});
 		if(!Printed)
@@ -3815,6 +3859,7 @@ float CMenus::RenderServerbrowserFriendsSearch(CUIRect View)
 void CMenus::RenderServerbrowserFriends(CUIRect View)
 {
 	using namespace ui_token::server_browser;
+	CUiScopedSurfaceText FriendsSurfaceText(TextRender(), BrowserPanelColor());
 	const bool MenuUiPerfEnabled = QmPerfEnabled();
 	const auto MenuUiStartTime = MenuUiPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 	const int64_t ExpandNow = time_get();
@@ -3846,6 +3891,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	FriendlistOnUpdate();
 	CUIRect List = View;
 	const float SearchHeight = RenderServerbrowserFriendsSearch(View);
+	CUiScopedSurfaceText ListSurfaceText(TextRender(), BrowserPanelColor());
 	List.h = std::max(0.0f, List.h - SearchHeight);
 	List.HSplitTop(std::min(FRIENDS_LIST_TOP_INSET, List.h), nullptr, &List);
 
@@ -5305,8 +5351,9 @@ int CMenus::DoMapWorkspaceTabs(const CUIRect &Segments, float Rounding, int Curr
 	str_format(aaTabLabels[QmBrowserWorkspace::TAB_SAVES], sizeof(aaTabLabels[0]), "%s (%d)", Localize("Local saves"), (int)m_LocalSaveDisplay.Entries().size());
 	str_format(aaTabLabels[QmBrowserWorkspace::TAB_STATISTICS], sizeof(aaTabLabels[0]), "%s", Localize("Statistics"));
 	const char *apTabLabels[QmBrowserWorkspace::TAB_COUNT] = {aaTabLabels[0], aaTabLabels[1], aaTabLabels[2], aaTabLabels[3]};
-	// 胶囊滑块配色按浏览器面板表面自适应，两个页面都用同一档面板色。
-	const ui_widget::SCapsuleTabBarStyle TabStyle = CapsuleTabBarStyleFor(BrowserPanelColor(0.68f));
+	// 胶囊滑块配色与设置页/主导航同源，统一使用完整界面表面透明度，
+	// 不再用 0.68 档压暗，避免同屏工作区页签与其他胶囊控件出现色差。
+	const ui_widget::SCapsuleTabBarStyle TabStyle = CapsuleTabBarStyleFor(BrowserPanelColor(1.0f));
 	// 退场期间滑块先落到目标页签（点下去立刻有回应），正文仍是旧页签。
 	const int DisplayTab = m_MapWorkspacePendingTab >= 0 && m_MapWorkspacePendingTab < QmBrowserWorkspace::TAB_COUNT ? m_MapWorkspacePendingTab : CurrentTab;
 	const int NewTab = DoNavigationTabs(s_aFavoriteMapsWorkspaceTabButtons, apTabLabels, QmBrowserWorkspace::TAB_COUNT, DisplayTab, Segments, Rounding, &TabStyle, FontSize);
@@ -5381,7 +5428,6 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	CTClient &TClient = GameClient()->m_TClient;
 	const std::set<std::string> &FavoriteMaps = TClient.GetFavoriteMaps();
 	const std::vector<QmMapHistory::SMapHistoryRecord> &HistoryEntries = GameClient()->m_TClient.GetMapHistory().Entries();
-	const ColorRGBA TabInactiveColor = BrowserPanelColor(0.68f);
 
 	// 页签字体与设置页胶囊页签同档：DoNavigationTabs 不传字号时按行高反推，
 	// 反推值比设置页大一档，两页并排看得出差别。
@@ -5623,7 +5669,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			DoFavoriteMapColumnLabel(HeaderDifficulty, Localize("Difficulty stars"), 10.0f);
 			DoFavoriteMapColumnLabel(HeaderNote, Localize("Note"), 10.0f);
 			DoFavoriteMapColumnLabel(HeaderSaved, Localize("Has save"), 10.0f, TEXTALIGN_MR);
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
+			TextRender()->TextColor(BrowserTextColor());
 			if(WorkspaceOffsetX != 0.0f)
 				Ui()->ClipDisable();
 
@@ -5701,7 +5747,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 
 					TextRender()->TextColor(Copied ? ColorRGBA(0.0f, 1.0f, 0.0f, 1.0f) : ColorRGBA(1.0f, 0.85f, 0.0f, 1.0f));
 					DoFavoriteMapColumnLabel(MapColumn, MapName.c_str(), 12.0f);
-					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					TextRender()->TextColor(BrowserTextColor());
 					DoFavoriteMapColumnLabel(CategoryColumn, GetFavoriteMapCategory(MapName.c_str()), 11.0f);
 					DoFavoriteMapColumnLabel(DifficultyColumn, aDifficulty, 11.0f);
 					constexpr float NoteFontSize = 11.0f;
@@ -5730,9 +5776,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 								GameClient()->m_Tooltips.DoToolTipForRect(&RowState.m_NoteId, &NoteColumn, pHint);
 						}
 						if(!pNote)
-							TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ui_token::color::TEXT_SECONDARY.a));
+							TextRender()->TextColor(BrowserTextColor().WithMultipliedAlpha(ui_token::color::TEXT_SECONDARY.a));
 						DoFavoriteMapColumnLabel(NoteColumn, pNote ? pNote : Localize("None"), NoteFontSize);
-						TextRender()->TextColor(TextRender()->DefaultTextColor());
+						TextRender()->TextColor(BrowserTextColor());
 						if(WorkspaceTab == 0 && !Ui()->RenderOnly() && s_FavoriteMapNoteInput.IsEditing(MapName))
 							SaveFavoriteMapNote(TClient, s_FavoriteMapNoteInput.Commit(*Ui()));
 					}
@@ -5794,7 +5840,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		str_format(aaFilterLabels[2], sizeof(aaFilterLabels[2]), "%s (%d)", Localize("Recent"), (int)HistoryEntries.size());
 		// 胶囊滑块配色按浏览器面板表面自适应。
 		const char *apFilterLabels[3] = {aaFilterLabels[0], aaFilterLabels[1], aaFilterLabels[2]};
-		const ui_widget::SCapsuleTabBarStyle FilterStyle = CapsuleTabBarStyleFor(TabInactiveColor);
+		const ui_widget::SCapsuleTabBarStyle FilterStyle = CapsuleTabBarStyleFor(BrowserPanelColor(1.0f));
 		const int NewMapHistoryFilter = DoSegmentedChoice(s_aMapHistoryFilterButtons, apFilterLabels, 3, s_MapHistoryFilter, FilterArea, 5.0f, &FilterStyle);
 		if(NewMapHistoryFilter != s_MapHistoryFilter)
 			s_MapHistoryFilter = NewMapHistoryFilter;
@@ -5934,7 +5980,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 				DoHistoryCardLabel(MapName, Record.m_MapName.c_str(), std::clamp(CardHeader.h * 0.62f, 10.5f, 12.0f), TEXTALIGN_ML);
 				TextRender()->TextColor(StatusColor);
 				DoHistoryCardLabel(Status, Record.m_Finished ? Localize("Finished") : Localize("Unfinished"), std::clamp(CardHeader.h * 0.48f, 8.0f, 9.5f), TEXTALIGN_MR);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				TextRender()->TextColor(BrowserTextColor());
 
 				CUIRect PrimaryMetrics, TimeMetric, DeathMetric, LastEnteredMetric;
 				MetricsRow.VSplitRight(MetricsRow.w * 0.48f, &PrimaryMetrics, &LastEnteredMetric);
@@ -5947,7 +5993,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 					Metric.HSplitTop(Metric.h * 0.42f, &Label, &Value);
 					TextRender()->TextColor(0.68f, 0.68f, 0.68f, 1.0f);
 					DoHistoryCardLabel(Label, pLabel, std::clamp(Label.h * 0.72f, 6.5f, 8.0f), Align);
-					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					TextRender()->TextColor(BrowserTextColor());
 					DoHistoryCardLabel(Value, pValue, std::clamp(Value.h * 0.72f, 8.0f, 9.5f), Align);
 				};
 				RenderMetric(TimeMetric, Localize("Time"), aTime, TEXTALIGN_ML);

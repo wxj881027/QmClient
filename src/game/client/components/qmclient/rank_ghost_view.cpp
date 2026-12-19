@@ -250,6 +250,11 @@ bool CRankGhost::IsViewModeActive() const
 	return m_ViewMode && !m_vLoadedSlots.empty();
 }
 
+bool CRankGhost::ViewIsRankReplay() const
+{
+	return IsViewModeActive() && m_aLoadedReplayFilename[0] != '\0';
+}
+
 bool CRankGhost::GetViewState(SViewState &Out) const
 {
 	Out = SViewState();
@@ -666,8 +671,9 @@ void CRankGhost::UpdateViewTimeline()
 
 void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 {
-	// 默认不把影子的命中/爆炸/终点特效叠到玩家正在操作的主世界。
-	if(!QmShouldPlayGhostViewFeedback(g_Config.m_QmGhostViewFeedback, Config()->m_SndGame))
+	// Rank 1 回放与影子回放各有独立开关：Rank 1 默认开声音，影子回放默认只画画面。
+	const bool Feedback = ViewIsRankReplay() ? g_Config.m_QmRankGhostViewFeedback != 0 : g_Config.m_QmGhostViewFeedback != 0;
+	if(!QmShouldPlayGhostViewFeedback(Feedback, Config()->m_SndGame))
 		return;
 	CGameClient *pGameClient = GameClient();
 	const vec2 Pos(Event.m_aData[0], Event.m_aData[1]);
@@ -723,7 +729,8 @@ void CRankGhost::DispatchViewMessage(const SViewMessage &Message)
 	// 只有全局音效需要在这里派发：成绩类消息由 GetViewState 按播放头查询。
 	// 门控与 CGameClient::OnMessage 的同名消息保持一致（关闭游戏音效即静音）。
 	CGameClient *pGameClient = GameClient();
-	if(!QmShouldPlayGhostViewFeedback(g_Config.m_QmGhostViewFeedback, Config()->m_SndGame))
+	const bool Feedback = ViewIsRankReplay() ? g_Config.m_QmRankGhostViewFeedback != 0 : g_Config.m_QmGhostViewFeedback != 0;
+	if(!QmShouldPlayGhostViewFeedback(Feedback, Config()->m_SndGame))
 		return;
 	if(Message.m_Type == EViewMessageType::SOUND_GLOBAL)
 	{

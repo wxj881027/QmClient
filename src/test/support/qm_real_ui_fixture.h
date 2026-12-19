@@ -202,8 +202,12 @@ namespace qm_ui_test
 			++m_Draws;
 			m_vRectSubmissions.push_back({X, Y, W, H});
 		}
-		// 禁用的图标按钮用自由四边形画“不可用”斜线，圆角面的几何回退也走这条路径；
-		// 同属 GPU 提交边界，记录次数即可，不影响任何布局或输入断言。
+		// 禁用图标、圆角几何回退与渐隐分隔线都走自由四边形；SetColorVertex 只是
+		// 提交顶点色，同属 GPU 边界，记录次数即可，不影响布局或输入断言。
+		void SetColorVertex(const CColorVertex *, size_t) override
+		{
+			++m_Draws;
+		}
 		void QuadsDrawFreeform(const CFreeformItem *, int Num) override
 		{
 			++m_Draws;

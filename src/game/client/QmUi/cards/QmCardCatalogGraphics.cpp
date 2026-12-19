@@ -35,6 +35,7 @@
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextCaret.h>
+#include <game/client/QmUi/UiThemePreset.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogInternal.h>
@@ -194,7 +195,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	// 与 Deck 的高度轨道叠加后产生双重缓动和背景闪动。
 	const uint64_t GraphicsModesMeasureRevision = static_cast<uint64_t>(std::max(0, s_NumNodes));
 	const bool BackgroundRefreshCustomVisible = g_Config.m_QmBackgroundRefreshMode == 1;
-	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 1 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
+	const int GraphicsDisplayRowCount = 9 + (g_Config.m_ClShowPerf ? 2 : 0) + (VulkanPresentModeVisible ? 1 : 0) + (BackgroundRefreshCustomVisible ? 1 : 0) + (Graphics()->GetNumScreens() > 1 ? 1 : 0) + GraphicsBackendRowCount;
 	uint64_t GraphicsDisplayMeasureRevision = (static_cast<uint64_t>(std::max(0, GraphicsDisplayRowCount)) << 32) ^ static_cast<uint64_t>(std::max(0, OldWindowMode));
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmBackgroundRefreshMode);
 	GraphicsDisplayMeasureRevision = GraphicsDisplayMeasureRevision * 1099511628211ULL ^ static_cast<uint64_t>(AvailableGpus.m_CanSelect);
@@ -435,6 +436,16 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					DoGraphicsChoiceRow(Row, Localize("Graph content"), "graphics-perf-mode", apModes, std::size(apModes), g_Config.m_QmMonitoringHudContent, s_PerfState, s_PerfScroll, &g_Config.m_QmMonitoringHudContent, [](int Mode) {
 						g_Config.m_QmMonitoringHudContent = Mode;
 					});
+				}
+				CUIRect OpacityRow;
+				if(Flow.Control("graphics-perf-panel-opacity", GraphicsMetrics.m_LineHeight, OpacityRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				{
+					CUIRect Label, Control;
+					SplitSettingsControlRow(OpacityRow, GraphicsMetrics, &Label, &Control);
+					DoSettingsMenuLabel(SETTINGS_GRAPHICS, -1, -1, "graphics-perf-panel-opacity-label", &Label, Localize("Panel opacity"), GraphicsMetrics.m_BodySize, TEXTALIGN_ML);
+					static int s_QmMonitoringHudOpacityInputId;
+					GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmMonitoringHudOpacityInputId, &OpacityRow, &g_Config.m_QmMonitoringHudOpacity, &Label);
+					RenderQmSettingsSliderWithValueInput(&s_QmMonitoringHudOpacityInputId, Control, &g_Config.m_QmMonitoringHudOpacity, 0, 100, "%", Ui()->RenderOnly());
 				}
 			}
 			RowAction("graphics-fsaa", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
@@ -704,6 +715,38 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
 			ColorMetrics.m_LineSpacing = 0.0f;
 
+			// 主题预设只写入语义配色与 HUD 底色；圆角、模糊、动效与边框模式仍由各自开关控制。
+			RowAction("graphics-theme-preset", GraphicsMetrics.m_LineHeight, [&](CUIRect ThemePresetRow) {
+				CUIRect Label, Control;
+				SplitSettingsControlRow(ThemePresetRow, GraphicsMetrics, &Label, &Control, ESettingsControlWidth::LONG_CHOICE);
+				DoSettingsLabel(SETTINGS_GRAPHICS, GRAPHICS_TAB_VISUAL, "graphics-theme-preset", &Label, Localize("Theme"), BodySize, TEXTALIGN_ML);
+				static CScrollRegion s_ThemePresetScrollRegion;
+				static CUi::SDropDownState s_ThemePresetDropDownState;
+				s_ThemePresetDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_ThemePresetScrollRegion;
+				const char *apThemeLabels[qm_theme_preset::OPTION_COUNT];
+				for(int i = 0; i < qm_theme_preset::PRESET_COUNT; ++i)
+					apThemeLabels[i] = Localize(qm_theme_preset::PRESETS[i].m_pLabel);
+				apThemeLabels[qm_theme_preset::CUSTOM_INDEX] = Localize("Custom");
+				if(Flow.Input())
+					qm_theme_preset::SyncSelection();
+				const int Selected = qm_theme_preset::Selection();
+				CUi::SDropDownProperties Props;
+				Props.m_FontSize = BodySize;
+				Props.m_pPopupViewport = &m_SettingsPopupViewport;
+				const int Picked = DoSettingsDropDown(&Control, Selected, apThemeLabels, qm_theme_preset::OPTION_COUNT, s_ThemePresetDropDownState, Props, nullptr);
+				if(Picked != Selected && Picked >= 0 && Picked < qm_theme_preset::OPTION_COUNT)
+				{
+					const int OldIconColor = g_Config.m_QmUiIconColor;
+					const int OldIconCustomEnabled = g_Config.m_QmUiIconCustomColorEnabled;
+					const unsigned OldIconCustomColor = g_Config.m_QmUiIconCustomColor;
+					qm_theme_preset::SelectOption(Picked);
+					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
+					if(OldIconColor != g_Config.m_QmUiIconColor || OldIconCustomEnabled != g_Config.m_QmUiIconCustomColorEnabled ||
+						OldIconCustomColor != g_Config.m_QmUiIconCustomColor)
+						Client()->OnWindowResize();
+				}
+			});
+
 			RowAction("qmclient-ui-scale", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
 				CUIRect Label, Control;
 				SplitSettingsControlRow(Row, GraphicsMetrics, &Label, &Control);
@@ -819,6 +862,11 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			RowAction("graphics-focus-glow", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
 				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFocusGlow, "enable-focus-glow", Localize("Enable focus glow"), g_Config.m_QmUiFocusGlow, &Button))
 					g_Config.m_QmUiFocusGlow ^= 1;
+			});
+
+			RowAction("graphics-static-borders", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
+				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiBorderMode, "show-static-borders", Localize("Show static borders"), g_Config.m_QmUiBorderMode, &Button))
+					g_Config.m_QmUiBorderMode ^= 1;
 			});
 
 			RowAction("graphics-surface", GraphicsMetrics.m_ButtonHeight, [&](CUIRect UiColorRow) {

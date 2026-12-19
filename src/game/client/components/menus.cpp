@@ -551,13 +551,7 @@ ui_widget::SCapsuleTabBarStyle CMenus::SettingsCapsuleTabBarStyle() const
 
 ui_widget::SCapsuleTabBarStyle CMenus::CapsuleTabBarStyleFor(const ColorRGBA &SurfaceColor) const
 {
-	ui_widget::SCapsuleTabBarStyle Style;
-	// 胶囊只当滑块轨道：在容器表面上再压一层暗色，深浅主题下都比容器深一档。
-	Style.m_CapsuleColor = ColorRGBA(0.0f, 0.0f, 0.0f, 0.16f);
-	Style.m_IndicatorColor = ui_widget::CapsuleTabBarIndicatorColor(SurfaceColor);
-	Style.m_ActiveLabelColor = ui_widget::CapsuleTabBarActiveLabelColor(SurfaceColor);
-	Style.m_InactiveLabelColor = ui_widget::CapsuleTabBarInactiveLabelColor(SurfaceColor);
-	return Style;
+	return ui_widget::CapsuleTabBarStyleForSurface(SurfaceColor);
 }
 
 ui_widget::SCapsuleTabBarStyle CMenus::MenuCapsuleTabBarStyle() const
@@ -1720,6 +1714,9 @@ int CMenus::DoButton_MenuTab_QmIcon(CButtonContainer *pButtonContainer, EQmIcon 
 int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const char *pText, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Corners, SUIAnimator *pAnimator, const ColorRGBA *pDefaultColor, const ColorRGBA *pActiveColor, const ColorRGBA *pHoverColor, float EdgeRounding, const CCommunityIcon *pCommunityIcon, CUIElement *pTextUiElement, float FontSize, bool CapsuleTab)
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
+	// 非胶囊页签（设置侧栏等）的文字必须跟随当前主题表面：白色主题下仍沿用
+	// TextRender 的旧默认白字会变成白字压浅底，同时外描边也会变成黑边。
+	CUiScopedSurfaceText SurfaceText(TextRender(), CapsuleTab ? MenuCapsuleSurfaceColor() : ResolveConfiguredInterfaceSurface());
 	const bool MouseInside = Ui()->HotItem() == pButtonContainer;
 	CUIRect AnimatedLabelRect = *pRect;
 	const bool TabActive = MouseInside;
@@ -3738,8 +3735,13 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	char aFinishSourceText[32];
 	str_copy(aFinishSourceText, Localize("Official"), sizeof(aFinishSourceText));
 
-	auto RenderStatCard = [this](const CUIRect &Rect, const char *pTitle, const char *pValue, const char *pHint) {
-		Rect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f), IGraphics::CORNER_ALL, ui_token::radius::BASE);
+	// 统计卡片与面板底统一取「控件背景颜色 / 不透明度」，不再叠加写死的黑色底色；
+	// 行内中性提亮复用公共表面高亮 token，跟随界面明暗主题。
+	const ColorRGBA StatisticsPanelFill = ResolveConfiguredControlSurface();
+	const ColorRGBA StatisticsRowFill = ui_token::color::SURFACE_HIGHLIGHT;
+
+	auto RenderStatCard = [&](const CUIRect &Rect, const char *pTitle, const char *pValue, const char *pHint) {
+		Rect.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 		CUIRect Inner = Rect;
 		Inner.Margin(10.0f, &Inner);
 
@@ -3804,11 +3806,14 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	// 下限按表头 + 5 行 + 内边距的实际需要给，页签行占用的高度从这里让出来，避免底部卡片被推出可视区。
 	const float ModePanelHeight = std::clamp(StatsTableHeight + StatsPanelPadding * 2.0f + StatsPanelHeaderHeight + 16.0f, 246.0f, 470.0f);
 	Content.HSplitTop(ModePanelHeight, &ModePanel, &ModeRest);
-	// 先铺 1px 描边再画内层填充：深色页面里纯半透明卡片会和背景糊成一片，加一圈细边才分得开。
-	ModePanel.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	// 先画面板底：无边框模式只铺填充，边框模式再铺 1px 描边并内缩一层填充。
+	const bool DrawPanelBorder = UiStaticBordersEnabled();
+	if(DrawPanelBorder)
+		ModePanel.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	CUIRect ModePanelFill = ModePanel;
-	ModePanelFill.Margin(1.0f, &ModePanelFill);
-	ModePanelFill.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.23f), IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	if(DrawPanelBorder)
+		ModePanelFill.Margin(1.0f, &ModePanelFill);
+	ModePanelFill.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	ModePanel.Margin(StatsPanelPadding, &ModePanel);
 	CUIRect ModeTitle, ModeBody;
 	ModePanel.HSplitTop(StatsPanelHeaderHeight, &ModeTitle, &ModeBody);
@@ -4276,7 +4281,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	HeaderLine.y += HeaderRow.h - 1.0f;
 	HeaderLine.h = 1.0f;
 	HeaderLine.w = std::max(0.0f, TableContentRight - HeaderLine.x);
-	HeaderLine.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0.0f);
+	HeaderLine.Draw(ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), IGraphics::CORNER_NONE, 0.0f);
 	Legend.HSplitTop(StatsTableHeaderHeight, nullptr, &Legend);
 	for(size_t Index = 0; Index < vDisplayModeStats.size(); ++Index)
 	{
@@ -4325,7 +4330,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 			RowLine.y += Row.h - 1.0f;
 			RowLine.h = 1.0f;
 			RowLine.w = std::max(0.0f, TableContentRight - RowLine.x);
-			RowLine.Draw(ui_token::color::BORDER_SUBTLE, IGraphics::CORNER_NONE, 0.0f);
+			RowLine.Draw(ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE), IGraphics::CORNER_NONE, 0.0f);
 		}
 		if(RowHovered && Index < std::size(s_aModeTooltipText))
 		{
@@ -4351,13 +4356,13 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		BottomSection.HSplitTop(156.0f, &BottomLeft, &BottomRight);
 		BottomRight.HSplitTop(8.0f, nullptr, &BottomRight);
 	}
-	BottomLeft.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.23f), IGraphics::CORNER_ALL, ui_token::radius::CARD);
-	BottomRight.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.23f), IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	BottomLeft.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	BottomRight.Draw(StatisticsPanelFill, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 
-	auto RenderInfoRow = [this](CUIRect &View, const char *pLabel, const char *pValue) {
+	auto RenderInfoRow = [this, StatisticsRowFill](CUIRect &View, const char *pLabel, const char *pValue) {
 		CUIRect Row;
 		View.HSplitTop(24.0f, &Row, &View);
-		Row.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.04f), IGraphics::CORNER_ALL, ui_token::radius::PILL);
+		Row.Draw(StatisticsRowFill, IGraphics::CORNER_ALL, ui_token::radius::PILL);
 		Row.VMargin(8.0f, &Row);
 
 		CUIRect Label, Value;
@@ -6513,12 +6518,15 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 
 	const float HeaderHeight = Metrics.m_LineHeight;
 	const float HeaderSpacing = Metrics.m_LineSpacing;
+	const float HeaderTopPadding = ui_token::list::HEADER_TOP_PADDING;
 	CUIRect HeaderView = MainView;
 	CUIRect Header, HeaderRow;
-	HeaderView.HSplitTop(HeaderHeight + HeaderSpacing * 2.0f, &Header, nullptr);
+	HeaderView.HSplitTop(HeaderTopPadding + HeaderHeight + HeaderSpacing * 2.0f, &Header, nullptr);
+	Header.y += HeaderTopPadding;
+	Header.h = std::max(0.0f, Header.h - HeaderTopPadding);
 	Header.HSplitTop(HeaderHeight, &HeaderRow, nullptr);
 
-	s_ListBox.DoHeader(&MainView, Localize("Theme"), HeaderHeight, HeaderSpacing * 2.0f);
+	s_ListBox.DoHeader(&MainView, Localize("Theme"), HeaderHeight, HeaderSpacing * 2.0f, IGraphics::CORNER_ALL, HeaderTopPadding);
 
 	static CButtonContainer s_RefreshButton;
 	static CButtonContainer s_ThemesDirectoryButton;
@@ -7529,8 +7537,11 @@ int CMenus::DoIngameMenuButton(int Page, const char *pTextId, CButtonContainer *
 	Text = MenuButtonTextRect(pRect, 0.0f, 0.0f);
 	// QmClient: 禁用态——背景压暗且不响应点击，位置/文案保持稳定（避免按钮忽隐忽现）。
 	// 禁用时去掉点击/悬停旗标但仍绘制按钮背景，否则按钮只剩文字没有底色
-	const ColorRGBA ButtonColor = Disabled ? ColorRGBA(0.45f, 0.45f, 0.5f, 0.35f) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f);
+	const bool LightTheme = UiSurfaceLuminance(CompositeUiSurface(ResolveConfiguredInterfaceSurface())) > 0.179f;
+	const ColorRGBA ButtonColor = Disabled ? (LightTheme ? ResolveConfiguredControlSurface(false) : ColorRGBA(0.45f, 0.45f, 0.5f, 0.35f)) : (LightTheme ? ResolveConfiguredControlSurface() : ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f));
 	const int Result = DoButton_Menu(pButtonContainer, "", Checked, pRect, Disabled ? 0 : Flags, nullptr, Corners, Rounding, 0.0f, ButtonColor);
+	// 文字在 DoButton_Menu 的作用域外单独绘制，需要重新绑定当前控件表面前景色与描边。
+	CUiScopedSurfaceText SurfaceText(TextRender(), ButtonColor);
 	CUIElement::SUIElementRect *pElementRect = TextElement.Rect(0);
 	const bool HadReadyContainer = pElementRect->m_UITextContainer.Valid();
 	DoMenuLabelStreamed(MENU_TEXT_SCOPE_INGAME, TextElement, &Text, pText, Text.h * CUi::ms_FontmodHeight, TEXTALIGN_MC, Props);
@@ -10409,13 +10420,25 @@ void CMenus::UpdateColors()
 {
 	ms_GuiColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_UiColor, true));
 
-	ms_ColorTabbarInactiveOutgame = MenuUiColorSurface(0.45f, 0.16f);
-	ms_ColorTabbarActiveOutgame = MenuUiColorSurface(0.70f, 0.16f);
-	ms_ColorTabbarHoverOutgame = MenuUiColorSurface(0.62f, 0.20f);
+	// 白色/浅色主题下沿用「基底乘 0.16 提亮」会把浅色基色压成脏灰残影；
+	// 深色主题保持原公式不变，浅色主题改用轻量中性遮罩，让未选中页签清透。
+	const bool LightTheme = UiSurfaceLuminance(CompositeUiSurface(ResolveConfiguredInterfaceSurface())) > 0.179f;
+	if(LightTheme)
+	{
+		ms_ColorTabbarInactiveOutgame = ui_token::tabbar::INACTIVE_DARK;
+		ms_ColorTabbarActiveOutgame = ResolveConfiguredInterfaceSurface().WithAlpha(0.86f);
+		ms_ColorTabbarHoverOutgame = ui_token::tabbar::HOVER_DARK;
+	}
+	else
+	{
+		ms_ColorTabbarInactiveOutgame = MenuUiColorSurface(0.45f, 0.16f);
+		ms_ColorTabbarActiveOutgame = MenuUiColorSurface(0.70f, 0.16f);
+		ms_ColorTabbarHoverOutgame = MenuUiColorSurface(0.62f, 0.20f);
+	}
 
-	ms_ColorTabbarInactiveIngame = MenuUiColorSurface(0.45f, 0.16f);
-	ms_ColorTabbarActiveIngame = MenuUiColorSurface(0.70f, 0.16f);
-	ms_ColorTabbarHoverIngame = MenuUiColorSurface(0.62f, 0.20f);
+	ms_ColorTabbarInactiveIngame = ms_ColorTabbarInactiveOutgame;
+	ms_ColorTabbarActiveIngame = ms_ColorTabbarActiveOutgame;
+	ms_ColorTabbarHoverIngame = ms_ColorTabbarHoverOutgame;
 }
 
 void CMenus::RenderBackgroundLayer()

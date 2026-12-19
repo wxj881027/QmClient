@@ -793,8 +793,10 @@ void CTClient::FinishUpdateDownloads()
 	char aError[256] = "";
 	uint64_t SignedPackageSize = 0;
 	uint8_t aSignedPackageDigest[SHA256_DIGEST_LENGTH] = {};
-	const auto VerifyManifest = m_UpdateUseSetup ? qm_update_verify_setup_manifest : qm_update_verify_manifest_package;
-	if(!VerifyManifest(ManifestData.get(), ManifestSize, ManifestSignatureData.get(), ManifestSignatureSize,
+	char aManifestVersion[32] = "";
+	char aManifestPackageName[64] = "";
+	if(!qm_update_verify_manifest_metadata(ManifestData.get(), ManifestSize, ManifestSignatureData.get(), ManifestSignatureSize,
+		   static_cast<uint8_t>(m_UpdateUseSetup), aManifestVersion, sizeof(aManifestVersion), aManifestPackageName, sizeof(aManifestPackageName),
 		   &SignedPackageSize, aSignedPackageDigest, sizeof(aSignedPackageDigest), aError, sizeof(aError)))
 	{
 		Fail(aError);
@@ -802,9 +804,9 @@ void CTClient::FinishUpdateDownloads()
 	}
 
 	SQmClientUpdateManifest Manifest;
-	if(!ParseQmClientUpdateManifest(reinterpret_cast<const char *>(ManifestData.get()), ManifestSize, QMCLIENT_VERSION, Manifest, aError, sizeof(aError), UsePreviewUpdateChannel(), m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip, IsQmClientArmUpdateBuild(), QMCLIENT_CANDIDATE_BUILD != 0) ||
-		str_comp(Manifest.m_aVersion, m_UpdateRelease.m_aVersion) != 0 ||
-		Manifest.m_PackageSize != SignedPackageSize || mem_comp(Manifest.m_PackageSha256.data, aSignedPackageDigest, sizeof(aSignedPackageDigest)) != 0)
+	if(!ValidateQmClientUpdateManifest(aManifestVersion, aManifestPackageName, SignedPackageSize, aSignedPackageDigest,
+		   QMCLIENT_VERSION, Manifest, aError, sizeof(aError), UsePreviewUpdateChannel(), m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip, IsQmClientArmUpdateBuild(), QMCLIENT_CANDIDATE_BUILD != 0) ||
+		str_comp(Manifest.m_aVersion, m_UpdateRelease.m_aVersion) != 0)
 	{
 		Fail(aError[0] != '\0' ? aError : "Update manifest does not match the selected release");
 		return;

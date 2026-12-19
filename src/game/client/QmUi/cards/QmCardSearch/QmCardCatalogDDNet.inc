@@ -4,7 +4,9 @@ namespace
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_ddnet_background[] = {
 		{Localizable("Entities background color"), nullptr, "实体层背景颜色"},
 		{Localizable("Map"), nullptr, "地图"},
+		{Localizable("Quads are used for background decoration"), nullptr, "显示用作背景装饰的贴图"},
 		{Localizable("Regular background color"), nullptr, "原图层背景颜色"},
+		{Localizable("Show background quads"), "cl_showquads", "显示背景贴图"},
 		{Localizable("Show tiles layers from BG map"), nullptr, "显示实体层背景地图的图块层"},
 		{Localizable("Use current map as background"), nullptr, "使用当前地图作为实体层背景地图"},
 		{nullptr, "cl_background_color", nullptr},
@@ -138,14 +140,11 @@ namespace
 		{Localizable("Other players' shadow opacity"), nullptr, "其他玩家的影子不透明度"},
 		{Localizable("Opacity of other teams' tees and name plates"), nullptr, "其他队伍 Tee 与名牌的不透明度"},
 		{Localizable("Default zoom"), nullptr, "默认缩放"},
-		{Localizable("Quads are used for background decoration"), nullptr, "显示用作背景装饰的贴图"},
-		{Localizable("Show background quads"), nullptr, "显示背景贴图"},
 		{Localizable("Show others"), nullptr, "显示其他玩家"},
 		{Localizable("Show others (own team only)"), nullptr, "仅显示同队伍"},
 		{nullptr, "cl_default_zoom", nullptr},
 		{nullptr, "cl_show_others", nullptr},
 		{nullptr, "cl_show_others_alpha", nullptr},
-		{nullptr, "cl_showquads", nullptr},
 		{nullptr, "cl_smooth_zoom_time", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-gameplay", deck_ddnet_gameplay);

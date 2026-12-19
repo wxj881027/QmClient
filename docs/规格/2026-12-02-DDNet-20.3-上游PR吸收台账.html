@@ -691,6 +691,7 @@ tbody tr:last-child td { border-bottom: 0; }
 			<code>localStorage</code>。先让用户在本页点击“导出 JSON”，再以导出的 JSON 作为人工决定来源。
 		</p>
 		<ol>
+			<li><strong>先读上游跟踪总纲：</strong>读取 <code>docs/架构/上游同步与基线跟踪.md</code>、本页及 <code>docs/规格/2026-11-14-上游PR吸收决策表.md</code>，再核对当前源码；不要仅凭 git ancestry 或缺失提交主题列表重复摘取已吸收/等价实现。</li>
 			<li><strong>先确认边界：</strong>读取 <code>AGENTS.md</code>、当前工作树和分支；保留与本任务无关的未提交改动。版本号已声明为 20.3，但逐 PR 对齐仍以本页为准。</li>
 			<li><strong>再读人工决定：</strong>只处理决定为“吸收”或“改造后吸收”的项；尊重“延后 / 跳过 / 不适用”。当前 <code>#13157</code>、<code>#13163</code> 明确延后，<code>#13151</code>、<code>#13000</code>、<code>#13052</code> 不进入本批。</li>
 			<li><strong>第一批先做小修：</strong>优先 <code>#13143</code>、<code>#13144</code>、<code>#13145</code>、<code>#13113</code>、<code>#13126</code>、<code>#13121</code>、<code>#13129</code>、<code>#13128</code>、<code>#13118</code>、<code>#13137</code>、<code>#13127</code>，按条目备注逐项核对当前源码。</li>

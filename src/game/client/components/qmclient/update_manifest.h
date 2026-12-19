@@ -131,6 +131,7 @@ inline EQmClientUpdateAction ResolveQmClientUpdateAction(bool Busy, bool Ready, 
 	return EQmClientUpdateAction::CHECK;
 }
 
+bool ValidateQmClientUpdateManifest(const char *pVersion, const char *pPackageName, uint64_t PackageSize, const uint8_t *pPackageSha256, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool SetupPackage = false, bool PortableBuild = false, bool SevenZipPackage = false, bool Arm64Build = false, bool LocalIsCandidateBuild = false);
 bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool SetupPackage = false, bool PortableBuild = false, bool SevenZipPackage = false, bool Arm64Build = false, bool LocalIsCandidateBuild = false);
 bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool PortableBuild = false, bool Arm64Build = false, bool LocalIsCandidateBuild = false);
 

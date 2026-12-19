@@ -83,7 +83,7 @@ namespace ui_widget
 		// 2) 外扩细描边：形状按距离场向外偏移 1px，和下面的填充共用同一条曲线。
 		//    原来「矩形外扩 + 半径加一」只对圆成立，换成连续曲率后两层会交叉出血色缝隙，
 		//    所以外层不再自己算半径，改由同一份形状描述外扩。
-		if(Props.m_DrawBorder)
+		if(Props.m_DrawBorder && UiStaticBordersEnabled())
 		{
 			SRoundedSurfaceParams BorderParams;
 			BorderParams.m_Radius = Props.m_Radius;

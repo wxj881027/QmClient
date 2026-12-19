@@ -1413,20 +1413,83 @@ set_src(RUST_BRIDGE_SHARED GLOB_RECURSE src/rust-bridge
   engine/shared/rust_version.h
 )
 
-set_glob(RUST_MASTERSRV GLOB "rs;toml" src/mastersrv/src
-  addr.rs
-  community_token.rs
-  config.rs
-  locations.rs
-  main.rs
-)
-
 add_library(rust-bridge-shared EXCLUDE_FROM_ALL OBJECT ${RUST_BRIDGE_SHARED})
 add_dependencies(rust-bridge-shared generate_protocol)
 list(APPEND TARGETS_OWN rust-bridge-shared)
 
+# 发布构建重映射 Rust 路径，避免暴露本机工具链、CARGO_HOME 与源码绝对路径。
+function(qm_rust_remap_flag OUT PREFIX TARGET)
+  if("${PREFIX}" STREQUAL "")
+    set(${OUT} "" PARENT_SCOPE)
+  elseif("${PREFIX}" MATCHES "[ \t;]")
+    message(WARNING "Skipping Rust path remap for path containing whitespace or semicolon: ${PREFIX}")
+    set(${OUT} "" PARENT_SCOPE)
+  else()
+    set(${OUT} "--remap-path-prefix=${PREFIX}=${TARGET}" PARENT_SCOPE)
+  endif()
+endfunction()
+
+set(RUST_REMAP_FLAG_LIST)
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT DEV)
+  if(DEFINED ENV{CARGO_HOME} AND NOT "$ENV{CARGO_HOME}" STREQUAL "")
+    set(RUST_REMAP_CARGO_HOME "$ENV{CARGO_HOME}")
+  elseif(WIN32)
+    set(RUST_REMAP_CARGO_HOME "$ENV{USERPROFILE}/.cargo")
+  else()
+    set(RUST_REMAP_CARGO_HOME "$ENV{HOME}/.cargo")
+  endif()
+  if(DEFINED ENV{RUSTUP_HOME} AND NOT "$ENV{RUSTUP_HOME}" STREQUAL "")
+    set(RUST_REMAP_RUSTUP_HOME "$ENV{RUSTUP_HOME}")
+  elseif(WIN32)
+    set(RUST_REMAP_RUSTUP_HOME "$ENV{USERPROFILE}/.rustup")
+  else()
+    set(RUST_REMAP_RUSTUP_HOME "$ENV{HOME}/.rustup")
+  endif()
+  qm_rust_remap_flag(_FLAG "${RUST_REMAP_CARGO_HOME}" "/cargo")
+  list(APPEND RUST_REMAP_FLAG_LIST "${_FLAG}")
+  qm_rust_remap_flag(_FLAG "${RUST_REMAP_RUSTUP_HOME}" "/rustup")
+  list(APPEND RUST_REMAP_FLAG_LIST "${_FLAG}")
+  qm_rust_remap_flag(_FLAG "${CMAKE_SOURCE_DIR}" "/${CMAKE_PROJECT_NAME}")
+  list(APPEND RUST_REMAP_FLAG_LIST "${_FLAG}")
+  qm_rust_remap_flag(_FLAG "${PROJECT_BINARY_DIR}" "/${CMAKE_PROJECT_NAME}")
+  list(APPEND RUST_REMAP_FLAG_LIST "${_FLAG}")
+  list(REMOVE_ITEM RUST_REMAP_FLAG_LIST "")
+endif()
+set(RUST_REMAP_FLAGS_STR "")
+if(RUST_REMAP_FLAG_LIST)
+  string(JOIN " " RUST_REMAP_FLAGS_STR ${RUST_REMAP_FLAG_LIST})
+endif()
+set(RUST_ENV_FLAGS "")
+if(DEFINED ENV{RUSTFLAGS} AND NOT "$ENV{RUSTFLAGS}" STREQUAL "")
+  string(STRIP "$ENV{RUSTFLAGS}" RUST_ENV_FLAGS)
+endif()
+set(RUST_BUILD_FLAGS "${RUST_ENV_FLAGS}")
+if(NOT RUST_REMAP_FLAGS_STR STREQUAL "")
+  if(RUST_BUILD_FLAGS STREQUAL "")
+    set(RUST_BUILD_FLAGS "${RUST_REMAP_FLAGS_STR}")
+  else()
+    set(RUST_BUILD_FLAGS "${RUST_BUILD_FLAGS} ${RUST_REMAP_FLAGS_STR}")
+  endif()
+endif()
+set(RUST_TEST_FLAGS "${RUST_BUILD_FLAGS}")
+if(MSVC)
+  if(RUST_TEST_FLAGS STREQUAL "")
+    set(RUST_TEST_FLAGS "-Ctarget-feature=+crt-static")
+  else()
+    set(RUST_TEST_FLAGS "${RUST_TEST_FLAGS} -Ctarget-feature=+crt-static")
+  endif()
+endif()
+
 set(CARGO_BUILD_ENV CARGO_TARGET_DIR=${PROJECT_BINARY_DIR} DDNET_TEST_NO_LINK=1)
 set(CARGO_TEST_ENV --unset=DDNET_TEST_NO_LINK CARGO_TARGET_DIR=${PROJECT_BINARY_DIR} "DDNET_TEST_LIBRARIES_FILE=${PROJECT_BINARY_DIR}/rust_test_libraries.txt")
+if(NOT TARGET_OS STREQUAL "harmonyos")
+  if(NOT RUST_BUILD_FLAGS STREQUAL "")
+    list(APPEND CARGO_BUILD_ENV "RUSTFLAGS=${RUST_BUILD_FLAGS}")
+  endif()
+  if(NOT RUST_TEST_FLAGS STREQUAL "")
+    list(APPEND CARGO_TEST_ENV "RUSTFLAGS=${RUST_TEST_FLAGS}")
+  endif()
+endif()
 if(APPLE)
   list(APPEND CARGO_BUILD_ENV MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
   list(APPEND CARGO_TEST_ENV MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
@@ -1468,11 +1531,15 @@ if(TARGET_OS STREQUAL "harmonyos")
   )
   string(TOUPPER "${CMAKE_RUST_COMPILER_TARGET}" OHOS_RUST_TARGET_ENV)
   string(REPLACE "-" "_" OHOS_RUST_TARGET_ENV "${OHOS_RUST_TARGET_ENV}")
+  set(OHOS_RUSTFLAGS "-Clink-arg=--target=${CMAKE_CXX_COMPILER_TARGET} -Clink-arg=--sysroot=${CMAKE_SYSROOT} -Clink-arg=-fuse-ld=lld")
+  if(NOT RUST_REMAP_FLAGS_STR STREQUAL "")
+    string(APPEND OHOS_RUSTFLAGS " ${RUST_REMAP_FLAGS_STR}")
+  endif()
   list(APPEND CARGO_BUILD_ENV
     "CARGO_TARGET_${OHOS_RUST_TARGET_ENV}_LINKER=${CMAKE_CXX_COMPILER}"
     # rustc 直接调用 clang++ 链接目标产物时不会带上 OHOS 工具链的 target/sysroot/lld 参数，
     # 缺失时会回退到 PATH 里的主机 GNU ld。这里只对目标三元组生效，避免污染宿主构建脚本。
-    "CARGO_TARGET_${OHOS_RUST_TARGET_ENV}_RUSTFLAGS=-Clink-arg=--target=${CMAKE_CXX_COMPILER_TARGET} -Clink-arg=--sysroot=${CMAKE_SYSROOT} -Clink-arg=-fuse-ld=lld"
+    "CARGO_TARGET_${OHOS_RUST_TARGET_ENV}_RUSTFLAGS=${OHOS_RUSTFLAGS}"
   )
 endif()
 
@@ -1500,7 +1567,6 @@ if(NOT ZLIB_BUNDLED)
 endif()
 if(MSVC)
   list(INSERT CARGO_BUILD 0 ${CMAKE_COMMAND} -E env $<$<CONFIG:Debug>:CFLAGS=/MTd> $<$<CONFIG:Debug>:CXXFLAGS=/MTd>)
-  list(INSERT CARGO_TEST 0 ${CMAKE_COMMAND} -E env RUSTFLAGS=-Ctarget-feature=+crt-static)
 endif()
 if(RUST_NIGHTLY)
   list(APPEND CARGO_BUILD -Z build-std=std,panic_abort)
@@ -1589,6 +1655,12 @@ set(RUST_SRC
 set(RUST_TARGETS engine_shared)
 if(TARGET_OS STREQUAL "windows")
   list(APPEND RUST_TARGETS qm_update)
+endif()
+# CMake 只链接引擎包（以及 Windows 安装器的 qm-update）；显式限定包，避免非 Windows
+# 构建顺带编译未被链接的 workspace 成员（qm-update 的 7z 依赖树、测试桥接）。
+list(APPEND CARGO_BUILD -p ddnet-engine-shared)
+if(TARGET_OS STREQUAL "windows")
+  list(APPEND CARGO_BUILD -p qm-update)
 endif()
 if(NOT CMAKE_OSX_ARCHITECTURES OR TARGET_OS STREQUAL "ios")
   set(RUST_OUTPUTS)
@@ -5722,6 +5794,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_map_upload_multipart_test.cpp
     src/test/unit/qmclient/client/qm_map_upload_response_test.cpp
     src/test/unit/qmclient/music/qm_music_hook_protocol_test.cpp
+    src/test/contract/qmclient/ui/qm_dither_banding_contract_test.cpp
     src/test/contract/qmclient/ui/qm_ui_presentation_contract_test.cpp
     src/test/unit/qmclient/ui/QmUiTokensTest.cpp
     src/test/unit/qmclient/ui/qm_bind_studio_layout_test.cpp
@@ -5731,6 +5804,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_ime_popup_snapshot_test.cpp
     src/test/unit/qmclient/ui/qm_input_motion_test.cpp
     src/test/unit/qmclient/ui/qm_color_gradient_test.cpp
+    src/test/unit/qmclient/ui/qm_dither_banding_test.cpp
     src/test/unit/qmclient/client/qm_chat_gradient_test.cpp
     src/test/unit/qmclient/ui/qm_card_order_model_test.cpp
     src/test/unit/qmclient/ui/qm_player_action_press_test.cpp
@@ -6199,6 +6273,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_media_island_layout_test.cpp
     src/test/integration/qmclient/client/qm_media_island_editor_placement_test.cpp
     src/test/unit/qmclient/client/qm_legacy_media_hud_test.cpp
+    src/test/unit/qmclient/client/qm_hud_media_island_visibility_test.cpp
     src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp
     src/test/unit/qmclient/client/qm_hud_frozen_tee_state_test.cpp
     src/test/unit/qmclient/client/qm_hud_recording_presentation_test.cpp

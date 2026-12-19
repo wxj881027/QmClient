@@ -1,5 +1,6 @@
 #include "QmLyricsHud.h"
 
+#include "UiTheme.h"
 #include "UiTokens.h"
 
 #include <engine/shared/config.h>
@@ -95,8 +96,7 @@ void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEdit
 	TextRender.SetRenderFlags(QmLyricsIslandTextIsAnimating(Presence) ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0);
 	TextRender.TextOutlineColor(0.0f, 0.0f, 0.0f, 0.42f * Alpha);
 	const float Radius = std::min(Panel.h * 0.5f, 4.9f);
-	ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
-	Background.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f) * Alpha;
+	ColorRGBA Background = ResolveConfiguredHudIslandBackground(Alpha);
 	float X0, Y0, X1, Y1;
 	Graphics.GetScreen(&X0, &Y0, &X1, &Y1);
 	SHudMediaIslandSdfRenderState State;

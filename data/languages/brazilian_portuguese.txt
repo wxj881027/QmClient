@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == A desconexão ativa sai do servidor sem fechar o cliente, então só a atribua para uso deliberado.
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== Em opções avançadas há filtros por categoria e cores; textos de entrada, versão, regras e ajuda continuam no chat.
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == Copiar tudo copia apenas as linhas filtradas, então limpe a busca se quiser a lista inteira.
 
@@ -75,9 +72,6 @@
 
 %d / %d maps
 == %d / %d mapas
-
-%d enabled clips · %s
-== %d clipes ativos · %s
 
 %d entries
 == %d entradas
@@ -153,9 +147,6 @@
 
 %s (/%s %s)
 == %s (/%s %s)
-
-%s (draft)
-== %s (rascunho)
 
 %s and %s have swapped
 == %s e %s trocaram de lugar
@@ -352,9 +343,6 @@
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0 a 51: quanto menor, mais nítido e maior. Deixe vazio para usar o CRF de codificação de vídeo das configurações.
 
-0-51, empty = default
-== 0-51, vazio = padrão
-
 100%
 == 100%
 
@@ -414,7 +402,7 @@
 == [Clã] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Encontrar um servidor\n\nNa página inicial, escolha 'Jogar' e depois 'Internet'. Pesquise pelo nome do mapa ou do servidor.\n\n## Refinar a lista\n\nUse os filtros de dificuldade do mapa e categoria. Se a lista estiver vazia, selecione 'Redefinir filtro'.\n\n## Entrar\n\nEscolha um servidor e verifique o número de jogadores e o ping. Pressione Enter após sair da caixa de pesquisa ou clique duas vezes na linha do servidor.
 
 _ or ' ' = blank spacer
 == _ ou ' ' = espaço em branco
@@ -1034,14 +1022,14 @@ Anti Latency Tools
 Anti latency tools
 == Ferramentas anti-latência
 
+Anti-aliasing
+== Antialiasing
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == Antialiasing somente para o vídeo exportado, independente da configuração gráfica. Com um nível explícito, cada quadro é desenhado em um destino fora da tela com multisampling, então o jogo pode permanecer em uma configuração mais baixa por desempenho. O supersampling (saída menor que a janela) já reduz as bordas serrilhadas, portanto prefira um ou outro.
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == Antialiasing para exportação de vídeo: -1 = seguir gfx_fsaa_samples, 0 = desativado, 2/4/8 = renderização offscreen com multisampling
-
-Anti-aliasing:
-== Antialiasing:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == Limite de taxa específico anti-spoof (0 = ilimitado).
@@ -1214,6 +1202,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == Recursos de seta
 
+Ascending
+== Crescente
+
 Ask for each file
 == Perguntar para cada arquivo
 
@@ -1291,6 +1282,9 @@ Authenticate to rcon with a username
 
 Authentication
 == Autenticação
+
+Author
+== Autor
 
 Authorized player forced vote '%s'
 == Jogador autorizado forçou a votação para '%s'
@@ -1799,9 +1793,6 @@ Base prediction margin
 Basic
 == Básico
 
-Batch export of %d replays
-== Exportação em lote de %d gravações
-
 Batch render (%d)
 == Renderizar em lote (%d)
 
@@ -1971,7 +1962,7 @@ Blur mode
 == Modo de desfoque
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== Sonda de diagnóstico de ROI de desfoque: retângulo físico + estatísticas do chamador
 
 Body
 == Corpo
@@ -2792,6 +2783,9 @@ Click a slice to set color
 Click again to find the next location.
 == Clique novamente para encontrar o próximo local.
 
+Click outside or press Esc to close
+== Clique fora ou pressione Esc para fechar
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Clique na prévia de jogador ou Dummy, digite um nome no seu skin e ative Cores personalizadas para escolher corpo e pés.
 
@@ -2951,8 +2945,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == Amostras salvas (formato: nome|#hex, entradas separadas por ponto e vírgula)
 
-Color sampling:
-== Amostragem de cor:
+Color sampling
+== Amostragem de cor
 
 Color tee outlines by team for spectating
 == Colorir o contorno do tee por equipe para espectadores
@@ -3412,9 +3406,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == Formato de contêiner: MP4 é o mais compatível, MOV é ideal para edição e MKV para arquivos sem perdas.
-
-Container:
-== Contêiner:
 
 Contents
 == Sumário
@@ -4040,9 +4031,6 @@ Death tile outline width
 Deaths
 == Mortes
 
-Debug graph
-== Gráfico de depuração
-
 Debug graph panel opacity (percent)
 == Opacidade do painel de gráficos de depuração (porcentagem)
 
@@ -4057,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == Modo de depuração.
-
-Debug performance graph panel
-== Painel de gráfico de desempenho de depuração
 
 Debug quad layer clipping.
 == Depuração de recorte de camada de quads.
@@ -4283,9 +4268,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == Ticks de demo reproduzidos sem gravação antes de cada segmento para restaurar efeitos e o estado do chat (50 ticks = 1 segundo)
 
-Demofile: %s
-== Arquivo de demo: %s
-
 Demos
 == Demonstrações
 
@@ -4315,6 +4297,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == Sobreposição alfa do tile de descongelamento profundo (0-100)
+
+Descending
+== Decrescente
 
 Deselect
 == Desmarcar
@@ -4401,7 +4386,7 @@ Disable after picking up other weapons
 == Desativar ao pegar outras armas
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Desativar mistura para camadas Quad totalmente opacas sem textura; 0 = sempre misturar
 
 Disable client-initiated self-kill (K key / kill command)
 == Desativa a morte própria iniciada pelo cliente (tecla K / comando kill)
@@ -4540,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == Dissolver
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Dither de 8 bits em gradientes escuros para suprimir faixas (0=desligado, 1=ligado)
 
 Do not auto-show server info on entering map
 == Não mostrar automaticamente informações do servidor ao entrar
@@ -5108,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Comando Echo executado
 
-Echo follows the original chat color
-== Echo segue a cor original do chat
-
-Echo text color when not inheriting chat color
-== Cor do texto do Echo quando não herda a cor do chat
-
 Echo the config value in chat window
 == Mostrar o valor da configuração no chat
 
@@ -5193,7 +5175,7 @@ Elevated
 == Elevado
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== Emitir marcadores de subzona da GPU (desative para comparar A/B a sobrecarga de gravação multithread)
 
 Emoji completion
 == Autocompletar emojis
@@ -5363,6 +5345,12 @@ Enable dynamic FOV
 Enable dynamic FOV, wider view at higher speed
 == Ativar visão dinâmica, quanto mais rápido você se move, mais ampla a visão
 
+Enable Dynamic Island
+== Ativar ilha dinâmica
+
+Enable Dynamic Island HUD style
+== Ativar estilo de HUD da ilha dinâmica
+
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == Ative cada elemento e defina posição e tamanho; o HUD é desenhado sobre o mundo do jogo.
 
@@ -5428,6 +5416,9 @@ Enable hook countdown
 
 Enable HUD animations
 == Habilitar animações do HUD
+
+Enable HUD notification bar
+== Ativar barra de notificações do HUD
 
 Enable HUD rainbow colors
 == Habilitar cores arco-íris do HUD
@@ -5622,7 +5613,7 @@ Enable tile outlines
 == Ativar contornos de blocos
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Ativar marcadores do criador de perfil Tracy (requer build com QMCLIENT_ENABLE_TRACY)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == Ative os rastros, escolha duração e esmaecimento e desligue os rastros dos outros jogadores se a tela ficar cheia.
@@ -5672,6 +5663,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Ativar/desativar comandos de teste (aka cheats) (configuração só tem efeito na config inicial).
 
+Enabled
+== Ativado
+
 Enables audio output and selects the playback device.
 == Ativa a saída de áudio e seleciona o dispositivo de reprodução.
 
@@ -5683,9 +5677,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == Codificador usado na exportação. Codificadores de hardware só aparecem quando disponíveis.
-
-Encoder:
-== Codificador:
 
 Encoding format
 == Formato de codificação
@@ -6017,9 +6008,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 Export preset
 == Predefinição de exportação
 
-Export preset:
-== Predefinição de exportação:
-
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == Predefinição de exportação: 0=personalizado, 1=diário(libx264/mp4), 2=compartilhamento eficiente(hevc/mp4), 3=edição(all-intra H.264/mp4), 4=intercâmbio(ProRes/mov), 5=melhor qualidade(all-intra H.264 4:4:4/mp4), 6=mais rápido(hardware h264/mp4)
 
@@ -6345,7 +6333,7 @@ Find / Next
 == Buscar / Próximo
 
 Find a map and join a server
-== Find a map and join a server
+== Encontrar um mapa e entrar em um servidor
 
 Find all ban records for the specified IP address
 == Encontrar todos os registros de ban para o endereço IP especificado
@@ -6597,7 +6585,7 @@ FPS only
 == Apenas FPS
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== Conteúdo do painel de FPS: 0 apenas FPS, 1 tempo de quadro, 2 rede e tempo de quadro, 3 tempo da thread principal
 
 Fraction of players needed to pass a vote
 == Fração de jogadores necessária para aprovar uma votação
@@ -6782,9 +6770,6 @@ Full map listen in same room
 Full quality nameplate count
 == Quantidade de nomes com qualidade total
 
-Full replay: %s
-== Gravação inteira: %s
-
 Full width
 == Largura total
 
@@ -6872,8 +6857,8 @@ Gaussian
 General
 == Geral
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== Exibição geral do DDNet: mostrar outros jogadores e a opacidade das sombras, quads de fundo e zoom padrão.
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== Exibição geral do DDNet: mostrar outros jogadores e a opacidade das sombras, além do zoom padrão.
 
 Generated skin outline color
 == Cor do contorno gerado
@@ -7258,6 +7243,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == Olá!
+
+Help
+== Ajuda
 
 Help: %s
 == Ajuda: %s
@@ -7679,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == Visualização do editor de HUD
 
-HUD notifications
-== Notificações do HUD
+HUD notification bar
+== Barra de notificações do HUD
 
 HUD rainbow colors
 == Cores arco-íris do HUD
@@ -8180,9 +8168,6 @@ Invite to team
 Invites are disabled
 == Convites estão desabilitados
 
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== É uma sobreposição de diagnóstico, não dados de jogo; diminua a opacidade quando cobrir o mapa.
-
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Só aparece no modo Gores; ative incluir o time 0 para contar jogadores sem time.
 
@@ -8401,9 +8386,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == Intervalo de quadros-chave (GOP) em quadros para a exportação de demo (0 = padrão do codificador, 1 = all-intra, 60 = recomendado)
-
-Keyframe interval (GOP):
-== Intervalo de quadros-chave (GOP):
 
 Keypad
 == Teclado compacto
@@ -10574,9 +10556,6 @@ Notification background
 Notification bar background color
 == Cor de fundo da barra de notificações
 
-Notification bar echo inherits chat echo color
-== Echo da barra de notificações herda a cor do echo do chat
-
 Notification bar overrides echo messages
 == Barra de notificações assume mensagens echo
 
@@ -10595,14 +10574,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == Barra de notificações exibe mensagens desconhecidas do servidor
 
-Notification bar system message text color
-== Cor do texto dos avisos do sistema na barra de notificações
-
 Notification display duration (ms)
 == Tempo de exibição da barra de notificações (ms)
-
-Notification echo overlay text color
-== Cor do texto de substituição do echo da barra de notificações
 
 Notification hold time
 == Tempo de exibição da notificação
@@ -10836,7 +10809,7 @@ Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
 Open server browser
-== Open server browser
+== Abrir navegador de servidores
 
 Open settings
 == Abrir configurações
@@ -11420,6 +11393,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == Reproduzir a replay
 
+Play shadow replay sounds and hit effects locally
+== Reproduzir localmente sons e efeitos de impacto da repetição do fantasma
+
 Play slide-in rotation animation when switching weapon
 == Tocar animação de rotação ao trocar de arma
 
@@ -11440,6 +11416,9 @@ Play/pause the current demo
 
 Playback options
 == Opções de reprodução
+
+Playback speed
+== Velocidade de reprodução
 
 Playback volume
 == Volume de reprodução
@@ -12431,20 +12410,20 @@ Quads are used for background decoration
 Quality
 == Qualidade
 
-Quality (CQ):
-== Qualidade (CQ):
+Quality (CQ)
+== Qualidade (CQ)
 
-Quality (CRF):
-== Qualidade (CRF):
+Quality (CRF)
+== Qualidade (CRF)
 
-Quality (fixed):
-== Qualidade (fixa):
+Quality (fixed)
+== Qualidade (fixa)
 
-Quality (ICQ):
-== Qualidade (ICQ):
+Quality (ICQ)
+== Qualidade (ICQ)
 
-Quality (QP):
-== Qualidade (QP):
+Quality (QP)
+== Qualidade (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == Qualidade de 0 a 51; menor é mais nítido e maior. Deixe vazio para usar o CRF da codificação de vídeo.
@@ -12454,9 +12433,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == Conforme a qualidade da rede
-
-Quality:
-== Qualidade:
 
 Query current map info
 == Consultar informações do mapa atual
@@ -13472,6 +13448,9 @@ Review existing files
 Reviews configuration values that differ from their defaults and resets them.
 == Revê os valores de configuração diferentes dos padrões e os restaura.
 
+Rewind / Fast forward
+== Retroceder / Avançar
+
 Rewind practice world
 == Rebobinar mundo de prática
 
@@ -13738,6 +13717,9 @@ Save-function is disabled on this server
 
 Saved
 == Salvo
+
+Saved custom UI theme values (internal)
+== Valores salvos do tema de interface personalizado (interno)
 
 Saved with your title and shared with other QmClient players.
 == Salvo com seu título e compartilhado com outros jogadores do QmClient.
@@ -14199,7 +14181,7 @@ Server browser filter string
 == String de filtro do navegador de servidores
 
 Server browser guide
-== Server browser guide
+== Guia do navegador de servidores
 
 Server browser sort column
 == Coluna de classificação do navegador de servidores
@@ -15107,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == Mostrar apenas variáveis de configuração modificadas
 
+Show only players on your own team; other teams are hidden.
+== Mostrar apenas jogadores do seu próprio time; outras equipes ficam ocultas.
+
 Show only servers with unfinished maps
 == Mostrar apenas servidores com mapas incompletos
 
@@ -15343,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == Mostrar imagem do menu inicial
+
+Show static borders
+== Mostrar bordas estáticas
 
 Show stats
 == Mostrar estatísticas
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == Algo engatável
 
+Sort
+== Ordenar
+
 Sort by command
 == Ordenar por comando
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == Quadro de estatísticas
+
+Static UI borders: 0=borderless (default), 1=show borders
+== Bordas estáticas da interface: 0=sem bordas (padrão), 1=mostrar bordas
 
 Statistics
 == Estatísticas
@@ -16670,8 +16664,8 @@ System message color
 System message text gradient color
 == Cor gradiente do texto de mensagens do sistema
 
-System prompt text color
-== Cor do texto de prompt do sistema
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== Avisos do sistema seguem a cor das mensagens de sistema do chat e o Echo segue sua cor original no chat; os filtros de categoria e o fundo das notificações ficam em 'Ajustes personalizados'.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: aplicar · Cima/Baixo: selecionar
@@ -17429,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Marque mostrar painel de afogamentos Gores, defina jogadores exibidos e opacidade do cartão, e adicione mostrar Tee do jogador para avatares.
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== Marque mostrar entradas e ajuste tamanho e posição com tamanho do teclado, tamanho do mouse, opacidade e os controles de posição.
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== Marque 'Mostrar inputs' e ajuste o tamanho com 'Tamanho do teclado', 'Tamanho do mouse' e 'Opacidade'; arraste ou role no editor do HUD para definir a posição.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== Marque 'Mostrar outros' para desenhar outras equipes de forma translúcida, defina a opacidade das sombras na linha dependente abaixo e use 'Mostrar quads de fundo' e 'Zoom padrão' para a visualização.
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Marque 'Mostrar outros' para desenhar outras equipes translúcidas, defina a opacidade das sombras na linha dependente abaixo e use 'Zoom padrão' para a visualização; 'Mostrar quads de fundo' foi movido para o cartão 'Fundo'.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == Marque o que quiser: mostrar teclas presas, mostrar estado do martelo, mostrar controle do dummy ou mostrar cópia do dummy.
@@ -17832,7 +17826,7 @@ Total: %d save(s)
 == Total: %d save(s)
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Medição de GPU do Tracy: forçar gravação de comandos em thread única para integridade do trace
 
 Trail alpha
 == Alfa do rastro
@@ -18029,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Ative ativar o modo Gores ou deixe a ativação automática no modo Gores fazer isso, escolha opções como troca automática de arma e defina a tecla do modo Gores.
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== Ative 'Ativar barra de notificações do HUD', depois escolha 'Mostrar avisos importantes do servidor como notificações' ou 'Rotear mensagens Echo para notificações'; 'Ajustes personalizados' contém a duração, o tamanho do texto, a animação e as cores.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Ative "Ativar menu de torta", defina o comando "Menu de torta" na página "Vincular", segure essa tecla perto de um jogador e solte sobre uma opção. Arraste as opções entre as duas listas para exibi-las ou ocultá-las.
 
@@ -18055,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == Ative Mostrar indicador de ícone de força do gancho, opcionalmente o indicador numérico, e escolha o escopo de força do gancho.
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== Ative mostrar avisos importantes como notificações ou enviar mensagens Echo para notificações, e defina o tempo e o tamanho do texto.
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == Ative mostrar minhas coordenadas ou mostrar coordenadas de outros jogadores e escolha mostrar X e mostrar Y.
@@ -18190,6 +18184,9 @@ UI server address
 
 UI size percentage
 == Porcentagem do tamanho da UI
+
+UI theme preset: 0=default, 1=custom
+== Predefinição do tema de interface: 0=padrão, 1=personalizado
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == Não foi possível excluir %d itens selecionados. O primeiro item com falha foi '%s'.
@@ -18667,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == Unificar cor do contorno
-
-Use original style
-== Usar estilo original
-
-Use original style for Dynamic Island
-== Ilha Dinâmica usando estilo original
 
 Use pre-input to predict other players for more accurate input prediction
 == Usar pré-entrada para prever outros jogadores para uma previsão de entrada mais precisa
@@ -20024,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == Define quanto movimento a interface exibe (transições, entrada de cartões, reordenação, sensação de rolagem) e a forma do cursor em todos os campos de entrada.
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== Mostra FPS, tempo de quadro, RTT e vantagem de predição. Barras acima da guia excedem o orçamento de 60 FPS.
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == O escopo se aplica às cores dos Tee e aos ícones. Cada ícone pode ser ativado independentemente das teclas de direção.
 
@@ -20042,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == Ative "Efeitos de texto da placa de nome", abra "Ajustes pessoais" e ative "Borda", "Gradiente", "Arco-íris" ou "Brilho", ajustando as faixas e cores correspondentes.
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== Use cl_show_perf 1 para mostrar o painel.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
@@ -20134,14 +20117,6 @@ Hook
 [Direct touch input]
 Relative aim
 == Mira relativa
-
-[Editor]
-Render map
-== Render map
-
-[Editor]
-Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

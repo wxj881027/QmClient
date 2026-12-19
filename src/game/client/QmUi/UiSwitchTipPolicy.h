@@ -96,7 +96,7 @@ namespace ui_switch_tip
 			{"qm_gores_drown_board_show_tee", "Show Tees in the Gores team drown board"},
 			{"qm_hide_join_server_info", "Do not auto-show server info on entering map"},
 			{"qm_hud_island_show_team", "Show team on HUD Dynamic Island"},
-			{"qm_hud_island_use_original_style", "Use original style for Dynamic Island"},
+			{"qm_hud_island_enabled", "Enable Dynamic Island HUD style"},
 			{"qm_input_overlay", "Show input overlay"},
 			{"qm_input_overlay_key_counts", "Show key press counts"},
 			{"qm_mini_vote_hud", "Mini voting UI"},

@@ -31,7 +31,6 @@ struct SQmDemoExport
 	bool m_PlayerWasExpanded = false;
 	int m_PlayerTick = -1;
 	float m_PlayerSpeed = 1.0f;
-	bool m_Details = false;
 	bool m_Advanced = false;
 	bool m_Display = false;
 	bool m_ConfirmOverwrite = false;

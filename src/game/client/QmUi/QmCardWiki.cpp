@@ -206,8 +206,8 @@ namespace
 		},
 		{
 			"deck:ddnet-gameplay",
-			Localizable("General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom."),
-			Localizable("Tick \"Show others\" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use \"Show background quads\" and \"Default zoom\" for the view."),
+			Localizable("General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom."),
+			Localizable("Tick \"Show others\" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use \"Default zoom\" for the view; \"Show background quads\" moved to the Background card."),
 			Localizable("Prediction and latency compensation moved to the \"Network compensation\" sub-tab of the DDNet page."),
 		},
 		{
@@ -499,12 +499,6 @@ namespace
 			Localizable("\"X alignment hint with me\" colors another player's X after it matches yours for the set \"Detection time\"."),
 		},
 		{
-			"qm:debug_graph",
-			Localizable("Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.", "card-wiki"),
-			Localizable("Use cl_show_perf 1 to show the panel.", "card-wiki"),
-			Localizable("It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map."),
-		},
-		{
 			"qm:dummy_miniview",
 			Localizable("Draws a small second view of your other tee in the HUD, so you can watch both tees at the same time."),
 			Localizable("Turn on \"Enable dummy window\", then set \"Dummy window size\" and \"Dummy window zoom\"; \"Only show when the other Tee is not on screen\" hides it otherwise."),
@@ -567,8 +561,8 @@ namespace
 		{
 			"qm:hud_notifications",
 			Localizable("Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box."),
-			Localizable("Turn on \"Show important server prompts as notifications\" or \"Route Echo messages to notifications\", then set \"Notification hold time\" and \"Notification text size\"."),
-			Localizable("\"Advanced options\" adds category filters and colors; join, version, rules and help texts still stay in chat."),
+			Localizable("Turn on \"Enable HUD notification bar\", then choose \"Show important server prompts as notifications\" or \"Route Echo messages to notifications\"; \"Personal adjustments\" holds display duration, text size, animation and colors."),
+			Localizable("System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under \"Personal adjustments\"."),
 		},
 		{
 			"qm:ime",
@@ -579,7 +573,7 @@ namespace
 		{
 			"qm:input_overlay",
 			Localizable("Draws a keyboard and mouse on screen that light up with your presses, so viewers can follow your inputs."),
-			Localizable("Tick \"Show inputs\", then size and place it with \"Keyboard size\", \"Mouse size\", \"Opacity\" and the position sliders."),
+			Localizable("Tick \"Show inputs\", then size it with \"Keyboard size\", \"Mouse size\" and \"Opacity\"; drag or scroll it in the HUD editor to set its position."),
 			Localizable("Keep it small and in a corner; a large overlay covers the map and hides what matters."),
 		},
 		{

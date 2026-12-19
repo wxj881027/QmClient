@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == Aktif bağlantı kesme, istemciyi kapatmadan sunucudan çıkar; yalnızca bilerek kullanacağın bir tuşa ata.
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== Gelişmiş seçeneklerde kategori filtreleri ve renkler var; giriş, sürüm, kural ve yardım metinleri sohbette kalır.
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == Tümünü kopyala yalnızca süzülen satırları alır; tüm listeyi istiyorsan önce aramayı temizle.
 
@@ -75,9 +72,6 @@
 
 %d / %d maps
 == %d / %d harita
-
-%d enabled clips · %s
-== %d etkin klip · %s
 
 %d entries
 == %d kayıt
@@ -153,9 +147,6 @@
 
 %s (/%s %s)
 == %s (/%s %s)
-
-%s (draft)
-== %s (taslak)
 
 %s and %s have swapped
 == %s ve %s yer değiştirdi
@@ -352,9 +343,6 @@
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0-51 arası; düşük değer daha net ve daha büyük dosya demektir. Boş bırakırsan ayarlardaki video kodlama CRF değeri kullanılır.
 
-0-51, empty = default
-== 0-51, boş = varsayılan
-
 100%
 == 100%
 
@@ -414,7 +402,7 @@
 == [Klan] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## Sunucu bulma\n\nBaşlangıç sayfasında 'Oyna'yı ve ardından 'İnternet'i seçin. Harita veya sunucu adına göre arayın.\n\n## Listeyi daraltma\n\nHarita zorluğu ve kategori filtrelerini kullanın. Liste boşsa 'Filtreyi sıfırla'yı seçin.\n\n## Katılma\n\nBir sunucu seçin ve oyuncu sayısı ile ping'i kontrol edin. Arama kutusundan çıktıktan sonra Enter'a basın veya sunucu satırına çift tıklayın.
 
 _ or ' ' = blank spacer
 == _ veya ' ' = boşluk
@@ -1034,14 +1022,14 @@ Anti Latency Tools
 Anti latency tools
 == Gecikme önleyici araçlar
 
+Anti-aliasing
+== Kenar yumuşatma
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == Yalnızca dışa aktarılan video için kenar yumuşatma; grafik ayarından bağımsızdır. Açık bir düzey seçildiğinde her kare çok örneklemeli ekran dışı hedefe çizilir, böylece oyun performans için daha düşük ayarda kalabilir. Süper örnekleme (çıktının pencereden küçük olması) zaten testere dişlerini azaltır; ikisinden birini tercih edin.
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == Video dışa aktarma için kenar yumuşatma: -1 = gfx_fsaa_samples izle, 0 = kapalı, 2/4/8 = çok örneklemeli ekran dışı işleme
-
-Anti-aliasing:
-== Kenar yumuşatma:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == Sahteciliği önleme özel hız sınırı (0 = sınırsız).
@@ -1214,6 +1202,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == Ok varlıkları
 
+Ascending
+== Artan
+
 Ask for each file
 == Her dosya için sor
 
@@ -1291,6 +1282,9 @@ Authenticate to rcon with a username
 
 Authentication
 == Kimlik doğrulama
+
+Author
+== Yazar
 
 Authorized player forced vote '%s'
 == Yetkili oyuncu '%s' oylamasını zorla başlattı
@@ -1799,9 +1793,6 @@ Base prediction margin
 Basic
 == Temel
 
-Batch export of %d replays
-== %d tekrar toplu dışa aktarılacak
-
 Batch render (%d)
 == Toplu işleme (%d)
 
@@ -1971,7 +1962,7 @@ Blur mode
 == Bulanıklık modu
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== Bulanıklık ROI tanı sondası: fiziksel dikdörtgen + çağıran istatistikleri
 
 Body
 == Vücut
@@ -2792,6 +2783,9 @@ Click a slice to set color
 Click again to find the next location.
 == Sonraki konumu bulmak için tekrar tıklayın.
 
+Click outside or press Esc to close
+== Dışarı tıkla veya kapatmak için Esc’ye bas
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Oyuncu veya Dummy önizlemesine tıkla, skin alanına bir ad yaz, sonra Özel renkler seçeneğini açıp gövde ve ayak renklerini seç.
 
@@ -2951,8 +2945,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == Kaydedilen renk örnekleri (biçim: ad|#hex, girdiler noktalı virgülle ayrılır)
 
-Color sampling:
-== Renk örnekleme:
+Color sampling
+== Renk örnekleme
 
 Color tee outlines by team for spectating
 == İzleyiciler için tee konturlarını takıma göre renklendir
@@ -3412,9 +3406,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == Kapsayıcı biçimi: MP4 en uyumlusudur, MOV düzenlemeye, MKV kayıpsız arşive uygundur.
-
-Container:
-== Kapsayıcı:
 
 Contents
 == İçindekiler
@@ -4040,9 +4031,6 @@ Death tile outline width
 Deaths
 == Ölümler
 
-Debug graph
-== Hata ayıklama grafiği
-
 Debug graph panel opacity (percent)
 == Hata Ayıklama Grafiği Paneli Opaklığı (Yüzde)
 
@@ -4057,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == Hata ayıklama modu.
-
-Debug performance graph panel
-== Hata ayıklama performans grafiği paneli
 
 Debug quad layer clipping.
 == Dörtgen katman kırpma hata ayıklama.
@@ -4283,9 +4268,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == Her segmentden önce efektleri ve sohbet durumunu geri yüklemek için kayıt yapılmadan oynanan demo tick sayısı (50 tick = 1 saniye)
 
-Demofile: %s
-== Demo dosyası: %s
-
 Demos
 == Demolar
 
@@ -4315,6 +4297,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == Derin çözülme karo kaplama alfa (0-100).
+
+Descending
+== Azalan
 
 Deselect
 == Seçimi kaldır
@@ -4401,7 +4386,7 @@ Disable after picking up other weapons
 == Diğer silahları aldıktan sonra devre dışı bırak
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== Tamamen opak dokusuz Quad katmanları için harmanlamayı devre dışı bırak; 0 = her zaman harmanla
 
 Disable client-initiated self-kill (K key / kill command)
 == İstemci kaynaklı intiharı devre dışı bırak (K tuşu / kill komutu)
@@ -4540,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == Çözün
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== Koyu degradelerdeki bantlanmayı önlemek için 8 bit dither (0=kapalı, 1=açık)
 
 Do not auto-show server info on entering map
 == Girerken sunucu bilgisini otomatik gösterme
@@ -5108,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Echo komutu çalıştırıldı
 
-Echo follows the original chat color
-== Echo, orijinal sohbet rengini takip eder
-
-Echo text color when not inheriting chat color
-== Sohbet rengini devralmadığında Echo metin rengi
-
 Echo the config value in chat window
 == Ayar değerini sohbette göster
 
@@ -5193,7 +5175,7 @@ Elevated
 == Yüksek
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== GPU alt bölge işaretleyicileri yay (çok iş parçacıklı kayıt yükünü A/B karşılaştırmak için devre dışı bırak)
 
 Emoji completion
 == Emoji tamamlama
@@ -5363,6 +5345,12 @@ Enable dynamic FOV
 Enable dynamic FOV, wider view at higher speed
 == Dinamik görüş alanını etkinleştir, ne kadar hızlı hareket edersen görüş alanın o kadar geniş olur
 
+Enable Dynamic Island
+== Dinamik adayı etkinleştir
+
+Enable Dynamic Island HUD style
+== Dinamik ada HUD stilini etkinleştir
+
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == Her öğeyi etkinleştirin, ardından konumunu ve boyutunu ayarlayın; HUD oyun dünyasının üstüne çizilir.
 
@@ -5428,6 +5416,9 @@ Enable hook countdown
 
 Enable HUD animations
 == HUD animasyonlarını etkinleştir
+
+Enable HUD notification bar
+== HUD bildirim çubuğunu etkinleştir
 
 Enable HUD rainbow colors
 == HUD gökkuşağı renklerini etkinleştir
@@ -5622,7 +5613,7 @@ Enable tile outlines
 == Döşeme ana hatlarını etkinleştir
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Tracy profilleyici işaretleyicilerini etkinleştir (QMCLIENT_ENABLE_TRACY derlemesi gerektirir)
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == İzleri açın, uzunluk ve solma seçin, ekran kalabalıklaşırsa diğer oyuncuların izlerini kapatın.
@@ -5672,6 +5663,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Test komutlarını (diğer adıyla hileler) etkinleştir/devre dışı bırak (ayar yalnızca ilk yapılandırmada etkilidir).
 
+Enabled
+== Etkin
+
 Enables audio output and selects the playback device.
 == Ses çıkışını etkinleştirir ve oynatma cihazını seçer.
 
@@ -5683,9 +5677,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == Dışa aktarmada kullanılan kodlayıcı. Donanım kodlayıcıları yalnızca kullanılabilir olduğunda görünür.
-
-Encoder:
-== Kodlayıcı:
 
 Encoding format
 == Kodlama biçimi
@@ -6017,9 +6008,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 Export preset
 == Dışa aktarma ön ayarı
 
-Export preset:
-== Dışa aktarma ön ayarı:
-
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == Dışa aktarma ön ayarı: 0=özel, 1=günlük(libx264/mp4), 2=verimli paylaşım(hevc/mp4), 3=kurgu(all-intra H.264/mp4), 4=takas(ProRes/mov), 5=en iyi kalite(all-intra H.264 4:4:4/mp4), 6=en hızlı(donanım h264/mp4)
 
@@ -6345,7 +6333,7 @@ Find / Next
 == Bul / Sonraki
 
 Find a map and join a server
-== Find a map and join a server
+== Harita bul ve bir sunucuya katıl
 
 Find all ban records for the specified IP address
 == Belirtilen IP adresi için tüm yasak kayıtlarını bul
@@ -6597,7 +6585,7 @@ FPS only
 == Yalnızca FPS
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS paneli içeriği: 0 yalnızca FPS, 1 kare süresi, 2 ağ ve kare süresi, 3 ana iş parçacığı süresi
 
 Fraction of players needed to pass a vote
 == Bir oylamanın geçmesi için gereken oyuncu oranı
@@ -6782,9 +6770,6 @@ Full map listen in same room
 Full quality nameplate count
 == Tam kalitede tutulacak isim levhası sayısı
 
-Full replay: %s
-== Tam tekrar: %s
-
 Full width
 == Tam genişlik
 
@@ -6872,8 +6857,8 @@ Gaussian
 General
 == Genel
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== Genel DDNet görünümü: diğer oyuncuları ve gölge opaklıklarını, arka plan dörtlülerini ve varsayılan yakınlaştırmayı gösterir.
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== Genel DDNet görünümü: diğer oyuncuları ve gölge opaklıklarını, ayrıca varsayılan yakınlaştırmayı gösterir.
 
 Generated skin outline color
 == Oluşturulan dış çizgi rengi
@@ -7258,6 +7243,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == Merhaba!
+
+Help
+== Yardım
 
 Help: %s
 == Yardım: %s
@@ -7679,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD düzenleyici önizlemesi
 
-HUD notifications
-== HUD bildirimleri
+HUD notification bar
+== HUD bildirim çubuğu
 
 HUD rainbow colors
 == HUD gökkuşağı renkleri
@@ -8180,9 +8168,6 @@ Invite to team
 Invites are disabled
 == Davetiyeler devre dışı
 
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== Bu bir tanılama katmanıdır, oyun verisi değildir; haritayı kapladığında saydamlığı azalt.
-
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Yalnızca Gores modunda görünür; takımı olmayan oyuncuları da saymak için takım 0'ı dahil et seçeneğini etkinleştir.
 
@@ -8401,9 +8386,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == Demo dışa aktarma için anahtar kare aralığı (GOP, kare) (0 = kodlayıcı varsayılanı, 1 = all-intra, 60 = önerilen)
-
-Keyframe interval (GOP):
-== Anahtar kare aralığı (GOP):
 
 Keypad
 == Tuş Takımı
@@ -10574,9 +10556,6 @@ Notification background
 Notification bar background color
 == Bildirim çubuğu arka plan rengi
 
-Notification bar echo inherits chat echo color
-== Bildirim çubuğu echo'su sohbet echo rengini miras alsın
-
 Notification bar overrides echo messages
 == Bildirim çubuğu echo mesajlarını devralsın
 
@@ -10595,14 +10574,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == Bildirim çubuğu bilinmeyen sunucu mesajlarını göstersin
 
-Notification bar system message text color
-== Bildirim çubuğu sistem uyarı metin rengi
-
 Notification display duration (ms)
 == Bildirim çubuğu kalma süresi (ms)
-
-Notification echo overlay text color
-== Bildirim çubuğu echo metin rengini geçersiz kıl
 
 Notification hold time
 == Bildirim tutma süresi
@@ -10836,7 +10809,7 @@ Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
 Open server browser
-== Open server browser
+== Sunucu tarayıcısını aç
 
 Open settings
 == Ayarları aç
@@ -11420,6 +11393,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == Tekrarı oynat
 
+Play shadow replay sounds and hit effects locally
+== Hayalet tekrarının seslerini ve vuruş efektlerini yerel olarak oynat
+
 Play slide-in rotation animation when switching weapon
 == Silah değiştirirken kayarak dönme animasyonu oynat
 
@@ -11440,6 +11416,9 @@ Play/pause the current demo
 
 Playback options
 == Oynatma seçenekleri
+
+Playback speed
+== Oynatma hızı
 
 Playback volume
 == Oynatma sesi
@@ -12431,20 +12410,20 @@ Quads are used for background decoration
 Quality
 == Kalite
 
-Quality (CQ):
-== Kalite (CQ):
+Quality (CQ)
+== Kalite (CQ)
 
-Quality (CRF):
-== Kalite (CRF):
+Quality (CRF)
+== Kalite (CRF)
 
-Quality (fixed):
-== Kalite (sabit):
+Quality (fixed)
+== Kalite (sabit)
 
-Quality (ICQ):
-== Kalite (ICQ):
+Quality (ICQ)
+== Kalite (ICQ)
 
-Quality (QP):
-== Kalite (QP):
+Quality (QP)
+== Kalite (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == Kalite 0-51 arasındadır; düşük değer daha net ve daha büyük dosya demektir. Vide bırakırsanız aşağıdaki video kodlama CRF değeri kullanılır.
@@ -12454,9 +12433,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == Ağ kalitesine göre
-
-Quality:
-== Kalite:
 
 Query current map info
 == Geçerli harita bilgisini sorgula
@@ -13472,6 +13448,9 @@ Review existing files
 Reviews configuration values that differ from their defaults and resets them.
 == Varsayılanlarından farklı yapılandırma değerlerini gözden geçirir ve sıfırlar.
 
+Rewind / Fast forward
+== Geri sar / İleri sar
+
 Rewind practice world
 == Pratik dünyasını geri sar
 
@@ -13738,6 +13717,9 @@ Save-function is disabled on this server
 
 Saved
 == Kaydedildi
+
+Saved custom UI theme values (internal)
+== Kaydedilen özel UI teması değerleri (dahili)
 
 Saved with your title and shared with other QmClient players.
 == Unvanınla birlikte kaydedilir ve diğer QmClient oyuncularıyla paylaşılır.
@@ -14199,7 +14181,7 @@ Server browser filter string
 == Sunucu tarayıcı filtre dizesi
 
 Server browser guide
-== Server browser guide
+== Sunucu tarayıcısı kılavuzu
 
 Server browser sort column
 == Sunucu tarayıcı sıralama sütunu
@@ -15107,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == Yalnızca değiştirilmiş yapılandırma değişkenlerini göster
 
+Show only players on your own team; other teams are hidden.
+== Yalnızca kendi takımındaki oyuncuları göster; diğer takımlar gizlenir.
+
 Show only servers with unfinished maps
 == Yalnızca tamamlanmamış haritalara sahip sunucuları göster
 
@@ -15343,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == Başlangıç menüsü resmini göster
+
+Show static borders
+== Statik kenarlıkları göster
 
 Show stats
 == İstatistikleri göster
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == Kancalanabilir bir şey
 
+Sort
+== Sırala
+
 Sort by command
 == Komuta göre sırala
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == İstatistik Tablosu
+
+Static UI borders: 0=borderless (default), 1=show borders
+== Statik UI kenarlıkları: 0=kenarlıksız (varsayılan), 1=kenarlıkları göster
 
 Statistics
 == İstatistikler
@@ -16670,8 +16664,8 @@ System message color
 System message text gradient color
 == Sistem mesajı metni gradyan rengi
 
-System prompt text color
-== Sistem istemi metin rengi
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== Sistem istemleri sohbet sistem mesajı rengini, Echo ise özgün sohbet rengini izler; kategori filtreleri ve bildirim arka planı 'Kişisel ayarlar' altındadır.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: uygula · Yukarı/Aşağı: seç
@@ -17429,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Gores boğulma panosunu göster seçeneğini işaretle; gösterilecek oyuncular ve kart saydamlığını ayarla, avatarlar için oyuncu Tee'sini göster seçeneğini ekle.
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== Girdileri göster seçeneğini işaretle, sonra klavye boyutu, fare boyutu, saydamlık ve konum kaydırıcılarıyla boyutunu ve yerini ayarla.
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== 'Girişleri göster'i işaretle, ardından 'Klavye boyutu', 'Fare boyutu' ve 'Opaklık' ile boyutunu ayarla; konumunu ayarlamak için HUD düzenleyicisinde sürükle veya kaydır.
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== Diğer takımları yarı saydam çizmek için „Diğerlerini göster“i işaretleyin, gölge opaklıklarını altındaki bağımlı satırda ayarlayın ve görünüm için „Arka plan dörtlülerini göster“ ile „Varsayılan yakınlaştırma“yı kullanın.
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== Diğer takımları yarı saydam çizmek için 'Diğerlerini göster'i işaretleyin, gölge opaklıklarını altındaki bağımlı satırda ayarlayın ve görünüm için 'Varsayılan yakınlaştırma'yı kullanın; 'Arka plan dörtgenlerini göster' 'Arka plan' kartına taşındı.
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == Tuş takılı durumunu göster, çekiç durumunu göster, dummy kontrol durumunu göster veya dummy kopya durumunu göster seçeneklerinden istediklerini işaretle.
@@ -17832,7 +17826,7 @@ Total: %d save(s)
 == Toplam: %d save
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU ölçümü: trace bütünlüğü için komut kaydını tek iş parçacığına zorla
 
 Trail alpha
 == İz opaklığı
@@ -18029,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores modunu etkinleştir seçeneğini açın ya da Gores modunda otomatik etkinleştir seçeneğine bırakın; otomatik silah değiştirme gibi seçenekleri seçip Gores modu tuşunu atayın.
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== 'HUD bildirim çubuğunu etkinleştir'i açın, ardından 'Önemli sunucu uyarılarını bildirim olarak göster' veya 'Echo mesajlarını bildirimlere yönlendir'i seçin; 'Kişisel ayarlar' görüntüleme süresi, metin boyutu, animasyon ve renkleri içerir.
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == „Pasta menüsünü etkinleştir“ ayarını açın, „Bağla“ sayfasında „Pasta menüsü“ komutunu atayın, sonra bir oyuncunun yanında o tuşu basılı tutup bir seçeneğin üzerinde bırakın. Seçenekleri iki liste arasında sürükleyerek gösterip gizleyin.
 
@@ -18055,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == Kanca gücü simge göstergesini göster seçeneğini aç, istersen kanca gücü sayı göstergesini de ekle, sonra kanca gücü kapsamını seç.
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== Önemli sunucu uyarılarını bildirim olarak göster veya Echo mesajlarını bildirimlere yönlendir seçeneğini aç, sonra bildirim süresi ve yazı boyutunu ayarla.
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == Kendi koordinatlarımı göster veya diğer oyuncuların koordinatlarını göster seçeneğini aç, sonra X göster ve Y göster seçeneklerini seç.
@@ -18190,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI boyut yüzdesi
+
+UI theme preset: 0=default, 1=custom
+== UI teması ön ayarı: 0=varsayılan, 1=özel
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == %d seçili öğe silinemiyor. İlk başarısız öğe '%s'.
@@ -18667,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == Tek tip dış çizgi rengi
-
-Use original style
-== Orijinal stili kullan
-
-Use original style for Dynamic Island
-== Dinamik Ada orijinal stili kullan
 
 Use pre-input to predict other players for more accurate input prediction
 == Daha doğru girdi tahmini için diğer oyuncuları tahmin etmek üzere ön girdi kullan
@@ -20024,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == Arayüzün ne kadar hareket göstereceğini (geçişler, kart girişi, yeniden sıralama, kaydırma hissi) ve tüm giriş alanlarındaki imleç biçimini ayarlar.
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== FPS, kare süresi, RTT ve tahmin öncülüğünü gösterir. Kılavuzun üstündeki çubuklar 60 FPS kare bütçesini aşar.
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == Gösterim kapsamı Tee renkleri ve simgeler için geçerlidir. Her simge yön tuşu göstergesinden bağımsız olarak açılıp kapatılabilir.
 
@@ -20042,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == "İsim plakası metin efektleri"ni açın, "Kişisel ayarlar"ı açıp "Kenarlık", "Gradyan", "Gökkuşağı" veya "Parlama"yı etkinleştirin ve ilgili aralıkları ve renkleri ayarlayın.
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== Paneli göstermek için cl_show_perf 1 yazın.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
@@ -20134,14 +20117,6 @@ Hook
 [Direct touch input]
 Relative aim
 == Göreli nişan
-
-[Editor]
-Render map
-== Render map
-
-[Editor]
-Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

@@ -169,7 +169,9 @@ SSettingsCardFrame SettingsCard(const IUiContext &Ctx, const SSettingsCardFrame 
 		{
 			const float TimePhase = (float)time_get() / (float)time_freq() * 0.08f;
 			const float IdPhase = Spec.m_pStableId != nullptr ? (float)(str_quickhash(Spec.m_pStableId) & 0xffff) / 65535.0f : 0.0f;
-			TitleColor = color_cast<ColorRGBA>(ColorHSLA(std::fmod(TimePhase + IdPhase, 1.0f), 0.75f, 0.65f, 1.0f));
+			// 浅色表面需要更深的彩字；沿用 0.65 明度会在白卡上发虚。
+			const float TitleLightness = UiSurfaceLuminance(CompositeUiSurface(Surface)) > 0.179f ? 0.40f : 0.65f;
+			TitleColor = color_cast<ColorRGBA>(ColorHSLA(std::fmod(TimePhase + IdPhase, 1.0f), 0.75f, TitleLightness, 1.0f));
 		}
 		TitleColor.a *= DrawState.m_DrawAlpha;
 		Ctx.m_pTextRender->TextColor(TitleColor);

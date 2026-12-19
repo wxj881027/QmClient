@@ -3,6 +3,7 @@
 
 #include <engine/gfx/image_manipulation.h>
 #include <engine/image.h>
+
 #include <generated/client_data.h>
 
 #include <algorithm>
@@ -407,6 +408,19 @@ bool EntityBgWorkshopAssetMatchesFolder(std::string_view AssetName, const char *
 	if(Folder.starts_with("//"))
 		Folder.remove_prefix(2);
 	return AssetName.size() > Folder.size() && AssetName.starts_with(Folder) && AssetName[Folder.size()] == '/';
+}
+
+int EntityBgLocalAssetPinOrder(bool IsDirectory, const char *pName)
+{
+	if(IsDirectory && IsEntityBgParentFolderPath(pName))
+		return 0;
+	if(IsDirectory && IsEntityBgWorkshopFolderPath(pName))
+		return 1;
+	if(IsProtectedDefaultAsset(pName != nullptr ? pName : ""))
+		return 2;
+	if(IsBlankAssetName(pName != nullptr ? pName : ""))
+		return 3;
+	return -1;
 }
 
 bool EntityBgHierarchyEntryLess(const SEntityBgHierarchyEntry &Left, const SEntityBgHierarchyEntry &Right)

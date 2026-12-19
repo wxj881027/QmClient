@@ -524,7 +524,7 @@ void CVoting::OnMessage(int MsgType, void *pRawMsg)
 EVoteHudSurface CVoting::GetVoteHudSurface() const
 {
 	const bool ScoreboardActive = GameClient()->m_Scoreboard.IsActive() && !GetQmFocusModeDecisions().m_HideScoreboard;
-	return QmVoteHudSurface(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive(), ScoreboardActive);
+	return QmVoteHudSurface(!g_Config.m_QmHudIslandEnabled, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive(), ScoreboardActive);
 }
 
 void CVoting::Render()

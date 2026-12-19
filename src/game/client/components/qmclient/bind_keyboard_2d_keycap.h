@@ -30,14 +30,20 @@ namespace qm_bind_studio
 	inline SKeycapStyle ResolveKeycapStyle(int Key, bool Bound, bool Selected, float Press, ColorRGBA Accent, float Side, float Pixel)
 	{
 		using namespace ui_token::bind_studio;
+		const ColorRGBA TextColor = ResolveConfiguredTextColor();
+		const ColorRGBA IdleFace = CompositeUiSurface(ResolveConfiguredControlSurface(), ui_token::color::SURFACE_BACKDROP);
+		const ColorRGBA IdleInk = ResolveUiSurfaceForeground(IdleFace).WithMultipliedAlpha(0.78f);
 		if(Key == KEY_UNKNOWN)
-			return {ui_token::color::COLOR_TRANSPARENT, KEYCAP_IDLE_INK.WithAlpha(0.34f), 0.0f};
+			return {ui_token::color::COLOR_TRANSPARENT, TextColor.WithAlpha(0.34f), 0.0f};
 		if(Selected)
 			return {Accent, ResolveUiSurfaceForeground(Accent), 0.0f};
 		if(Bound)
-			return {CompositeUiSurface(Accent.WithAlpha(Press * 0.65f), KEYCAP_BOUND), ui_token::color::NEUTRAL_BLACK, 0.0f};
+		{
+			const ColorRGBA BoundFace = TextColor;
+			return {CompositeUiSurface(Accent.WithAlpha(Press * 0.65f), BoundFace), ResolveUiSurfaceForeground(BoundFace), 0.0f};
+		}
 		const float Stroke = std::clamp(KEYCAP_IDLE_STROKE_PX * Pixel, Side * 0.009f, Side * 0.03f);
-		return {CompositeUiSurface(Accent.WithAlpha(Press * 0.22f), KEYCAP_IDLE), KEYCAP_IDLE_INK, Stroke};
+		return {CompositeUiSurface(Accent.WithAlpha(Press * 0.22f), IdleFace), IdleInk, Stroke};
 	}
 
 	// Kenney Input Prompts 1.5A（CC0），Keyboard & Mouse Double，图块从左下角编号。

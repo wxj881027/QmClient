@@ -39,6 +39,7 @@
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeMetrics.h>
@@ -881,7 +882,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	{
 		CUIRect ContainerRect = MainView;
 		ContainerRect.h = ContainerHeight;
-		DrawRoundedSurface(Ui(), ContainerRect, Ui()->ScaleBackgroundAlpha(ColorRGBA(0.0f, 0.0f, 0.0f, 0.15f)), ColorRGBA(), ContainerRadius);
+		DrawRoundedSurface(Ui(), ContainerRect, Ui()->ScaleBackgroundAlpha(ui_token::list::CONTAINER_BACKGROUND), ColorRGBA(), ContainerRadius);
 	}
 	// 行区（滚动裁剪区）落在容器内边距内侧：滚出视口的行不会画进容器上下的留白里。
 	// 行区高度 = 容器高度 − 上下两档内边距，正好是可见行的整数范围。
@@ -1143,95 +1144,23 @@ void CMenus::RenderSettings(CUIRect MainView)
 	const float PreviousDropDownFontSize = Ui()->DropDownFontSize();
 	Ui()->SetDropDownFontSize(m_SettingsContentMetrics.m_BodySize);
 
-	TabBar.Margin(ui_token::panel::PADDING, &TabBar);
-	TabBar.HSplitTop(ui_token::page_title::HEIGHT, &Button, &TabBar);
-	// 「齿轮 + 文字」作为一个**整体**在标题行里居中。以前文字按整行 MC 单独居中、
-	// 图标再挂到它左边，整组重心会偏左 (图标宽+缝)/2，实机看着始终没对齐；
-	// 垂直方向已由 ICON_Y_OFFSET 做视觉下沉，这里只修水平。
 	{
-		const float TitleTextWidth = TextRender()->TextWidth(ui_token::page_title::FONT_SIZE, Localize("Settings"));
-		const ui_token::page_title::STitleGroupLayout Group = ui_token::page_title::ResolveTitleGroup(Button, TitleTextWidth);
-		Ui()->DoLabel_QmIcon(&Group.m_Icon, EQmIcon::GEAR, FontIcons::FONT_ICON_GEAR, ui_token::page_title::ICON_SIZE, TEXTALIGN_MC);
-		// 文字矩形用于整组居中；标题始终按自然字号单行排版。
-		SLabelProperties TitleProps;
-		TitleProps.m_EnableWidthCheck = false;
-		DoSettingsMenuLabel(SETTINGS_GENERAL, -1, -1, "settings-shell-title", &Group.m_Text, Localize("Settings"), ui_token::page_title::FONT_SIZE, TEXTALIGN_MC, TitleProps);
-	}
-	if(SettingsPerfEnabled)
-	{
-		char aSettingsPerfTab[16];
-		const char *pSettingsPerfTab = "none";
-		if(g_Config.m_UiSettingsPage == SETTINGS_QMCLIENT)
+		// 标题与竖排页签都在页签栏表面上绘制；白色主题下必须让文字/描边走同一表面规则。
+		CUiScopedSurfaceText TabBarSurface(TextRender(), SettingsTabbarColor());
+		TabBar.Margin(ui_token::panel::PADDING, &TabBar);
+		TabBar.HSplitTop(ui_token::page_title::HEIGHT, &Button, &TabBar);
+		// 「齿轮 + 文字」作为一个**整体**在标题行里居中。以前文字按整行 MC 单独居中、
+		// 图标再挂到它左边，整组重心会偏左 (图标宽+缝)/2，实机看着始终没对齐；
+		// 垂直方向已由 ICON_Y_OFFSET 做视觉下沉，这里只修水平。
 		{
-			str_format(aSettingsPerfTab, sizeof(aSettingsPerfTab), "%d", m_QmClientSettingsTab);
-			pSettingsPerfTab = aSettingsPerfTab;
+			const float TitleTextWidth = TextRender()->TextWidth(ui_token::page_title::FONT_SIZE, Localize("Settings"));
+			const ui_token::page_title::STitleGroupLayout Group = ui_token::page_title::ResolveTitleGroup(Button, TitleTextWidth);
+			Ui()->DoLabel_QmIcon(&Group.m_Icon, EQmIcon::GEAR, FontIcons::FONT_ICON_GEAR, ui_token::page_title::ICON_SIZE, TEXTALIGN_MC);
+			// 文字矩形用于整组居中；标题始终按自然字号单行排版。
+			SLabelProperties TitleProps;
+			TitleProps.m_EnableWidthCheck = false;
+			DoSettingsMenuLabel(SETTINGS_GENERAL, -1, -1, "settings-shell-title", &Group.m_Text, Localize("Settings"), ui_token::page_title::FONT_SIZE, TEXTALIGN_MC, TitleProps);
 		}
-		else if(g_Config.m_UiSettingsPage == SETTINGS_TCLIENT)
-		{
-			str_format(aSettingsPerfTab, sizeof(aSettingsPerfTab), "%d", m_TClientSettingsTab);
-			pSettingsPerfTab = aSettingsPerfTab;
-		}
-		char aShellExtra[192];
-		str_format(aShellExtra, sizeof(aShellExtra), "context=%s page=%s tab=%s operation=%s restart=%d",
-			SettingsPerfContextName(), SettingsPageName(g_Config.m_UiSettingsPage), pSettingsPerfTab, SettingsPerfActiveOperation(), NeedRestart ? 1 : 0);
-		LogPerfStage(Client(), "settings_shell_layout", PerfDebugElapsedMs(ShellLayoutStartTime), false, aShellExtra);
-	}
-
-	const float SettingsTabBarButtonWidth = std::max(0.0f, TabBar.w - 20.0f);
-	PrepareSettingsTabLabelCache(MainView.w, SettingsTabBarButtonWidth);
-
-	{
-		CPerfTimer StageTimer;
-		static constexpr int s_aSettingsTabOrder[] = {
-			SETTINGS_GENERAL,
-			SETTINGS_TEE,
-			SETTINGS_APPEARANCE,
-			SETTINGS_CONTROLS,
-			SETTINGS_GRAPHICS,
-			SETTINGS_SOUND,
-			SETTINGS_ASSETS,
-			SETTINGS_DDNET,
-			SETTINGS_TCLIENT,
-			SETTINGS_QMCLIENT,
-			SETTINGS_SEARCH,
-			SETTINGS_CONTRIBUTORS,
-		};
-		// 竖排页签（设置页左栏）保持原来的分块选中/悬停底色，只换胶囊端头形状，不加滑块。
-		const ColorRGBA SettingsNavigationSelected = ResolveConfiguredAccentColor().WithAlpha(0.42f);
-		const ColorRGBA SettingsNavigationHover = ResolveConfiguredAccentColor().WithAlpha(0.20f);
-		std::array<CUIRect, SETTINGS_LENGTH> aSlots;
-		std::array<int, SETTINGS_LENGTH> aPages;
-		// 手机端虚拟高度更小（UI 缩放更大），固定的页签高度会把右侧目录撑出面板。
-		// 先算出可见页签需要的总高度，超出可用高度时按比例收缩行高与间距。
-		int VisibleTabCount = 0;
-		for(int i : s_aSettingsTabOrder)
-		{
-			if(SettingsPageVisibleInRightTabBar(i))
-				++VisibleTabCount;
-		}
-		const float TabSlotNeeded = VisibleTabCount * (ui_token::settings::TAB_HEIGHT + ui_token::settings::TAB_GAP);
-		const float TabSlotFit = (TabSlotNeeded > TabBar.h && TabSlotNeeded > 0.0f) ? TabBar.h / TabSlotNeeded : 1.0f;
-		const float TabSlotHeight = ui_token::settings::TAB_HEIGHT * TabSlotFit;
-		const float TabSlotGap = ui_token::settings::TAB_GAP * TabSlotFit;
-		int Count = 0;
-		for(int i : s_aSettingsTabOrder)
-		{
-			if(!SettingsPageVisibleInRightTabBar(i))
-				continue;
-			TabBar.HSplitTop(TabSlotGap, nullptr, &TabBar);
-			TabBar.HSplitTop(TabSlotHeight, &aSlots[Count], &TabBar);
-			aPages[Count++] = i;
-		}
-		const int Pressed = ui_widget::CapsuleTabBarPressedIndex(TabBarUiContext(), aSlots.data(), Count, 0.0f);
-		if(Interactive && Pressed >= 0)
-			SelectSettingsPage(aPages[Pressed]);
-		for(int Index = 0; Index < Count; ++Index)
-		{
-			const int Page = aPages[Index];
-			// 一级页签、预热缓存和子页签共用 TAB_FONT_SIZE。
-			DoButton_MenuTab(&m_aSettingsTabButtons[Page], m_SettingsTabLabels.Get(Page), g_Config.m_UiSettingsPage == Page, &aSlots[Index], IGraphics::CORNER_ALL, &m_aAnimatorsSettingsTab[Page], nullptr, &SettingsNavigationSelected, &SettingsNavigationHover, ui_token::radius::PILL, nullptr, &m_aSettingsTabLabelElements[Page], ui_token::settings::TAB_FONT_SIZE);
-		}
-
 		if(SettingsPerfEnabled)
 		{
 			char aSettingsPerfTab[16];
@@ -1246,9 +1175,85 @@ void CMenus::RenderSettings(CUIRect MainView)
 				str_format(aSettingsPerfTab, sizeof(aSettingsPerfTab), "%d", m_TClientSettingsTab);
 				pSettingsPerfTab = aSettingsPerfTab;
 			}
-			char aTabBarExtra[128];
-			str_format(aTabBarExtra, sizeof(aTabBarExtra), "context=%s page=%s tab=%s operation=%s", SettingsPerfContextName(), SettingsPageName(g_Config.m_UiSettingsPage), pSettingsPerfTab, SettingsPerfActiveOperation());
-			LogPerfStage(Client(), "settings_tabbar", StageTimer.ElapsedMs(), false, aTabBarExtra);
+			char aShellExtra[192];
+			str_format(aShellExtra, sizeof(aShellExtra), "context=%s page=%s tab=%s operation=%s restart=%d",
+				SettingsPerfContextName(), SettingsPageName(g_Config.m_UiSettingsPage), pSettingsPerfTab, SettingsPerfActiveOperation(), NeedRestart ? 1 : 0);
+			LogPerfStage(Client(), "settings_shell_layout", PerfDebugElapsedMs(ShellLayoutStartTime), false, aShellExtra);
+		}
+
+		const float SettingsTabBarButtonWidth = std::max(0.0f, TabBar.w - 20.0f);
+		PrepareSettingsTabLabelCache(MainView.w, SettingsTabBarButtonWidth);
+
+		{
+			CPerfTimer StageTimer;
+			static constexpr int s_aSettingsTabOrder[] = {
+				SETTINGS_GENERAL,
+				SETTINGS_TEE,
+				SETTINGS_APPEARANCE,
+				SETTINGS_CONTROLS,
+				SETTINGS_GRAPHICS,
+				SETTINGS_SOUND,
+				SETTINGS_ASSETS,
+				SETTINGS_DDNET,
+				SETTINGS_TCLIENT,
+				SETTINGS_QMCLIENT,
+				SETTINGS_SEARCH,
+				SETTINGS_CONTRIBUTORS,
+			};
+			// 竖排页签（设置页左栏）保持原来的分块选中/悬停底色，只换胶囊端头形状，不加滑块。
+			const ColorRGBA SettingsNavigationSelected = ResolveConfiguredAccentColor().WithAlpha(0.42f);
+			const ColorRGBA SettingsNavigationHover = ResolveConfiguredAccentColor().WithAlpha(0.20f);
+			std::array<CUIRect, SETTINGS_LENGTH> aSlots;
+			std::array<int, SETTINGS_LENGTH> aPages;
+			// 手机端虚拟高度更小（UI 缩放更大），固定的页签高度会把右侧目录撑出面板。
+			// 先算出可见页签需要的总高度，超出可用高度时按比例收缩行高与间距。
+			int VisibleTabCount = 0;
+			for(int i : s_aSettingsTabOrder)
+			{
+				if(SettingsPageVisibleInRightTabBar(i))
+					++VisibleTabCount;
+			}
+			const float TabSlotNeeded = VisibleTabCount * (ui_token::settings::TAB_HEIGHT + ui_token::settings::TAB_GAP);
+			const float TabSlotFit = (TabSlotNeeded > TabBar.h && TabSlotNeeded > 0.0f) ? TabBar.h / TabSlotNeeded : 1.0f;
+			const float TabSlotHeight = ui_token::settings::TAB_HEIGHT * TabSlotFit;
+			const float TabSlotGap = ui_token::settings::TAB_GAP * TabSlotFit;
+			int Count = 0;
+			for(int i : s_aSettingsTabOrder)
+			{
+				if(!SettingsPageVisibleInRightTabBar(i))
+					continue;
+				TabBar.HSplitTop(TabSlotGap, nullptr, &TabBar);
+				TabBar.HSplitTop(TabSlotHeight, &aSlots[Count], &TabBar);
+				aPages[Count++] = i;
+			}
+			const int Pressed = ui_widget::CapsuleTabBarPressedIndex(TabBarUiContext(), aSlots.data(), Count, 0.0f);
+			if(Interactive && Pressed >= 0)
+				SelectSettingsPage(aPages[Pressed]);
+			for(int Index = 0; Index < Count; ++Index)
+			{
+				const int Page = aPages[Index];
+				// 一级页签、预热缓存和子页签共用 TAB_FONT_SIZE。
+				DoButton_MenuTab(&m_aSettingsTabButtons[Page], m_SettingsTabLabels.Get(Page), g_Config.m_UiSettingsPage == Page, &aSlots[Index], IGraphics::CORNER_ALL, &m_aAnimatorsSettingsTab[Page], nullptr, &SettingsNavigationSelected, &SettingsNavigationHover, ui_token::radius::PILL, nullptr, &m_aSettingsTabLabelElements[Page], ui_token::settings::TAB_FONT_SIZE);
+			}
+
+			if(SettingsPerfEnabled)
+			{
+				char aSettingsPerfTab[16];
+				const char *pSettingsPerfTab = "none";
+				if(g_Config.m_UiSettingsPage == SETTINGS_QMCLIENT)
+				{
+					str_format(aSettingsPerfTab, sizeof(aSettingsPerfTab), "%d", m_QmClientSettingsTab);
+					pSettingsPerfTab = aSettingsPerfTab;
+				}
+				else if(g_Config.m_UiSettingsPage == SETTINGS_TCLIENT)
+				{
+					str_format(aSettingsPerfTab, sizeof(aSettingsPerfTab), "%d", m_TClientSettingsTab);
+					pSettingsPerfTab = aSettingsPerfTab;
+				}
+				char aTabBarExtra[128];
+				str_format(aTabBarExtra, sizeof(aTabBarExtra), "context=%s page=%s tab=%s operation=%s", SettingsPerfContextName(), SettingsPageName(g_Config.m_UiSettingsPage), pSettingsPerfTab, SettingsPerfActiveOperation());
+				LogPerfStage(Client(), "settings_tabbar", StageTimer.ElapsedMs(), false, aTabBarExtra);
+			}
 		}
 	}
 	if(!CollectingMenuTextPlan && !Ui()->MeasurementOnly() && g_Config.m_UiSettingsPage != SETTINGS_TEE && m_SettingsCardDeckDisplayState.EnterView(CurrentSettingsCardDisplayViewKey()))

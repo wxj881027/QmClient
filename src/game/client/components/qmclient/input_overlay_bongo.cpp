@@ -1,5 +1,7 @@
 #include "input_overlay.h"
 
+#include <base/time.h>
+
 #include <engine/shared/config.h>
 #include <engine/storage.h>
 
@@ -129,7 +131,7 @@ namespace
 			m_Graphics.QuadsSetRotation(0.0f);
 		}
 
-		void DrawBody(CRenderTools &Tools, CTeeRenderInfo &Info, const CBongoAnimation &Anim, int Emote) const
+		void DrawBody(CRenderTools &Tools, CTeeRenderInfo &Info, const CBongoAnimation &Anim, int Emote, const CTeeRenderInfo *pPreviousInfo = nullptr, float TransitionProgress = 1.0f) const
 		{
 			const auto &Body = Info.m_SkinMetrics.m_Body;
 			const bool Sixup = CTeeRenderInfo::IsLiveDrawableTexture(&m_Graphics, Info.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY));
@@ -144,13 +146,74 @@ namespace
 			const auto Pose = Anim.BodyPose(CenterY);
 			Info.m_Size = BaseSize * m_Scale;
 			Info.m_TeeRenderFlags = (Info.m_TeeRenderFlags & ~TEE_PREVIEW_LAYER_ALL) | TEE_PREVIEW_LAYER_BODY_OUTLINE | TEE_PREVIEW_LAYER_BODY | TEE_PREVIEW_LAYER_EYES;
+			CTeeRenderInfo PreviousInfo;
+			const CTeeRenderInfo *pPrevious = nullptr;
+			if(pPreviousInfo != nullptr && pPreviousInfo->Valid())
+			{
+				PreviousInfo = *pPreviousInfo;
+				PreviousInfo.m_Size = Info.m_Size;
+				PreviousInfo.m_TeeRenderFlags = Info.m_TeeRenderFlags;
+				pPrevious = &PreviousInfo;
+			}
 			// 右眼由左眼镜像绘制，套用桌沿的旋转会让两眼反向倾斜。
-			Tools.RenderTee(pIdle, &Info, Emote, Pose.m_Direction, Project(Pose.m_Position), m_Opacity);
+			// 身体复用全局皮肤切换过渡；双手仍跟随当前皮肤。
+			Tools.RenderTeeWithSkinChangeTransition(pIdle, pPrevious, &Info, Emote, Pose.m_Direction, Project(Pose.m_Position), TransitionProgress, m_Opacity);
 		}
 	};
 }
 
-bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
+void CInputOverlay::ResolveBongoPresentation(CTeeRenderInfo &Info, int &Emote, const CTeeRenderInfo **ppPreviousInfo, float *pTransitionProgress) const
+{
+	using namespace QmInputOverlay::Bongo;
+	if(ppPreviousInfo != nullptr)
+		*ppPreviousInfo = nullptr;
+	if(pTransitionProgress != nullptr)
+		*pTransitionProgress = 1.0f;
+	int Id = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+	{
+		Id = GameClient()->m_Snap.m_LocalClientId;
+		if(Id < 0 && GameClient()->m_Snap.m_SpecInfo.m_Active)
+			Id = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+	}
+	const bool HasPlayer = Id >= 0 && Id < MAX_CLIENTS && GameClient()->m_aClients[Id].m_Active;
+	const char *pFixedSkin = ResolveSkinName(g_Config.m_QmInputOverlayBongoSkin);
+	if(pFixedSkin)
+		Info.Apply(GameClient()->m_Skins.FindUnprefixed(pFixedSkin));
+	else if(HasPlayer && GameClient()->m_aClients[Id].m_RenderInfo.Valid())
+	{
+		const auto &Player = GameClient()->m_aClients[Id];
+		Info = Player.m_RenderInfo;
+		if(ppPreviousInfo != nullptr || pTransitionProgress != nullptr)
+		{
+			const std::chrono::nanoseconds Now = time_get_nanoseconds();
+			if(ppPreviousInfo != nullptr)
+				*ppPreviousInfo = Player.SkinChangePreviousRenderInfo(Now);
+			if(pTransitionProgress != nullptr)
+				*pTransitionProgress = Player.SkinChangeTransitionProgress(Now);
+		}
+	}
+	else
+	{
+		// 主菜单或尚未进服时跟随配置里的当前角色，避免预览退回默认皮肤。
+		const bool Dummy = g_Config.m_ClDummy != 0;
+		const SConfiguredBongoSkin MainSkin{g_Config.m_ClPlayerSkin, g_Config.m_ClPlayerUseCustomColor != 0, static_cast<int>(g_Config.m_ClPlayerColorBody), static_cast<int>(g_Config.m_ClPlayerColorFeet)};
+		const SConfiguredBongoSkin DummySkin{g_Config.m_ClDummySkin, g_Config.m_ClDummyUseCustomColor != 0, static_cast<int>(g_Config.m_ClDummyColorBody), static_cast<int>(g_Config.m_ClDummyColorFeet)};
+		const SConfiguredBongoSkin Configured = ResolveConfiguredBongoSkin(Dummy, MainSkin, DummySkin);
+		ApplyConfiguredBongoSkin(Info, GameClient()->m_Skins, Configured);
+	}
+
+	Emote = EMOTE_NORMAL;
+	if(HasPlayer)
+	{
+		const auto &Player = GameClient()->m_aClients[Id];
+		// 跟随当前角色的表情和本地眨眼。死亡或观战时不沿用上一帧的表情。
+		if(GameClient()->m_Snap.m_aCharacters[Id].m_Active || GameClient()->m_FastPractice.ResolvePracticeCharacter(Id) != nullptr)
+			Emote = GameClient()->m_Emoticon.ShouldRenderLocalBlink(Id) ? EMOTE_BLINK : Player.m_RenderCur.m_Emote;
+	}
+}
+
+bool CInputOverlay::EnsureBongoTexture(IGraphics &Device)
 {
 	using namespace QmInputOverlay::Bongo;
 	// 只在启用后建立图集。缺图时沿用原按键显示，避免每帧重新读取。
@@ -161,7 +224,13 @@ bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
 		const auto Texture = Device.LoadTexture("input overlay-Bongo/desk.png", IStorage::TYPE_ALL);
 		m_BongoTexture.emplace().Take(Device, Texture);
 	}
-	if(!CTeeRenderInfo::IsLiveDrawableTexture(&Device, m_BongoTexture->Handle()))
+	return CTeeRenderInfo::IsLiveDrawableTexture(&Device, m_BongoTexture->Handle());
+}
+
+bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
+{
+	using namespace QmInputOverlay::Bongo;
+	if(!EnsureBongoTexture(Device))
 	{
 		m_Bongo.reset();
 		return false;
@@ -172,29 +241,11 @@ bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
 	UpdateBongoInput();
 	const auto &Anim = *m_Bongo;
 
-	// 固定皮肤时也需要当前角色的表情和眨眼。
-	int Id = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
-	{
-		Id = GameClient()->m_Snap.m_LocalClientId;
-		if(Id < 0 && GameClient()->m_Snap.m_SpecInfo.m_Active)
-			Id = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
-	}
-	const bool HasPlayer = Id >= 0 && Id < MAX_CLIENTS && GameClient()->m_aClients[Id].m_Active;
 	CTeeRenderInfo Info;
-	if(const char *pSkin = ResolveSkinName(g_Config.m_QmInputOverlayBongoSkin, HasPlayer))
-		Info.Apply(GameClient()->m_Skins.FindUnprefixed(pSkin));
-	else
-		Info = GameClient()->m_aClients[Id].m_RenderInfo;
-
 	int Emote = EMOTE_NORMAL;
-	if(HasPlayer)
-	{
-		const auto &Player = GameClient()->m_aClients[Id];
-		// 跟随当前角色的表情和本地眨眼。死亡或观战时不沿用上一帧的表情。
-		if(GameClient()->m_Snap.m_aCharacters[Id].m_Active || GameClient()->m_FastPractice.ResolvePracticeCharacter(Id) != nullptr)
-			Emote = GameClient()->m_Emoticon.ShouldRenderLocalBlink(Id) ? EMOTE_BLINK : Player.m_RenderCur.m_Emote;
-	}
+	const CTeeRenderInfo *pPreviousInfo = nullptr;
+	float TransitionProgress = 1.0f;
+	ResolveBongoPresentation(Info, Emote, &pPreviousInfo, &TransitionProgress);
 
 	const CUIRect Screen = *Ui()->Screen();
 	Device.MapScreen(Screen.x, Screen.y, Screen.x + Screen.w, Screen.y + Screen.h);
@@ -202,7 +253,7 @@ bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
 	auto &Editor = GameClient()->m_HudEditor;
 	const auto Scope = Editor.BeginTransform(EHudEditorElement::BongoTee, Rect);
 	const SCanvas Canvas{Device, Rect.TopLeft(), Rect.w / DESIGN_SIZE.x, Opacity * (g_Config.m_QmInputOverlayOpacity / 100.0f)};
-	Canvas.DrawBody(*RenderTools(), Info, Anim, Emote);
+	Canvas.DrawBody(*RenderTools(), Info, Anim, Emote, pPreviousInfo, TransitionProgress);
 	Canvas.DrawDesk(m_BongoTexture->Handle(), Anim);
 	const bool Typing = Anim.m_KeyboardIndex >= 0;
 	Canvas.DrawHand(Info, Anim.KeyboardHand(), Typing ? 36.0f : 64.0f, 0.2f, false, Typing);
@@ -226,5 +277,33 @@ bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
 	}
 	Editor.UpdateVisibleRect(EHudEditorElement::BongoTee, Rect);
 	Editor.EndTransform(Scope);
+	return true;
+}
+
+bool CInputOverlay::RenderBongoPreview(IGraphics &Device, const CUIRect &Rect, float Opacity)
+{
+	using namespace QmInputOverlay::Bongo;
+	if(Opacity <= 0.0f || Rect.w <= 0.0f || Rect.h <= 0.0f || !EnsureBongoTexture(Device))
+		return false;
+
+	CTeeRenderInfo Info;
+	int Emote = EMOTE_NORMAL;
+	const CTeeRenderInfo *pPreviousInfo = nullptr;
+	float TransitionProgress = 1.0f;
+	ResolveBongoPresentation(Info, Emote, &pPreviousInfo, &TransitionProgress);
+	const CBongoAnimation Anim;
+	const float BaseScale = std::clamp(g_Config.m_QmInputOverlayBongoScale, 1, 200) * 0.004f;
+	const float ContentW = DESIGN_SIZE.x * BaseScale;
+	const float ContentH = DESIGN_SIZE.y * BaseScale;
+	const auto Placement = QmInputOverlay::ResolvePreviewPlacement(ContentW, ContentH, g_Config.m_QmInputOverlayPosX, g_Config.m_QmInputOverlayPosY, Rect.x, Rect.y, Rect.w, Rect.h);
+	const float Scale = BaseScale * Placement.m_FitScale;
+	const CUIRect Target = {Placement.m_X, Placement.m_Y, DESIGN_SIZE.x * Scale, DESIGN_SIZE.y * Scale};
+	const SCanvas Canvas{Device, Target.TopLeft(), Scale, Opacity};
+	Canvas.DrawBody(*RenderTools(), Info, Anim, Emote, pPreviousInfo, TransitionProgress);
+	Canvas.DrawDesk(m_BongoTexture->Handle(), Anim);
+	Canvas.DrawHand(Info, Anim.KeyboardHand(), 64.0f, 0.2f, false, false);
+	Canvas.DrawHand(Info, Anim.MouseHand(), 56.0f, -0.25f, true, false);
+	Device.TextureClear();
+	Device.SetColor(ui_token::color::NEUTRAL_WHITE);
 	return true;
 }

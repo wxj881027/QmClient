@@ -374,6 +374,8 @@ private:
 	void ApplyPracticeRescueTee(CCharacter *pChar, const SQmPracticeSavedTee &Tee) const;
 	void RescuePracticeCharacter(int ClientId, CCharacter *pChar);
 	void TrackSafeRescuePosition(int ClientId, CCharacter *pChar);
+	// 两条练习推进循环（正常操控 / 旁观模拟）共用的双人自动救援检查。
+	void UpdateDuoPracticeRescue(int LocalClientId, CCharacter *pLocalChar, int DummyClientId, CCharacter *pDummyChar);
 	void ResetPracticeTimelineState();
 	// 把一份分支世界整体铺到渲染/预测读取面：两个预测世界、角色核心与预测 tick。
 	// 启用、延迟接入分身、进入旁观、服务器暂停冻结与复位都走同一入口。

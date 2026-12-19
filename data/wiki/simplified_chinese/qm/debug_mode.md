@@ -22,5 +22,5 @@
 
 ## 相关
 
-- [调试图表](qm:debug_graph)
+- [图像显示](deck:graphics-display)
 - [控制台](qm:console)

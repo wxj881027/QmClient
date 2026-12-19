@@ -3,6 +3,7 @@
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/qmclient/input_overlay.h>
 #include <game/client/components/qmclient/input_overlay_bongo.h>
+#include <game/client/render.h>
 
 #include <gtest/gtest.h>
 
@@ -54,15 +55,53 @@ TEST(QmBongoTee, MenuFadeReversesFromCurrentOpacityAndStopsWhenMotionIsDisabled)
 	EXPECT_EQ(Runtime.ActiveTrackCount(), 0);
 }
 
-TEST(QmBongoTee, ClearingFixedSkinRestoresTheLiveTeeAndFallsBackWhenNoPlayerExists)
+TEST(QmBongoTee, ClearingFixedSkinFollowsCurrentTeeOrConfiguredSkin)
 {
-	EXPECT_EQ(ResolveSkinName("", true), nullptr);
-	EXPECT_STREQ(ResolveSkinName("", false), "default");
-	EXPECT_STREQ(ResolveSkinName("twinbop", true), "twinbop");
-	EXPECT_STREQ(ResolveSkinName("twinbop", false), "twinbop");
+	EXPECT_EQ(ResolveSkinName(""), nullptr);
+	EXPECT_STREQ(ResolveSkinName("twinbop"), "twinbop");
 	// 明确填写 default 与留空跟随当前角色有不同的语义。
-	EXPECT_STREQ(ResolveSkinName("default", true), "default");
-	EXPECT_EQ(ResolveSkinName("   ", true), nullptr);
+	EXPECT_STREQ(ResolveSkinName("default"), "default");
+	EXPECT_EQ(ResolveSkinName("   "), nullptr);
+}
+
+TEST(QmBongoTee, ConfiguredFallbackUsesSelectedTeeSkinAndAppliesCustomColors)
+{
+	const SConfiguredBongoSkin Main{"twinbop", true, 123456, 654321};
+	const SConfiguredBongoSkin Dummy{"default", true, 222, 333};
+
+	const auto MainSelection = ResolveConfiguredBongoSkin(false, Main, Dummy);
+	EXPECT_STREQ(MainSelection.m_pSkin, "twinbop");
+	EXPECT_TRUE(MainSelection.m_UseCustomColor);
+	EXPECT_EQ(MainSelection.m_ColorBody, 123456);
+	EXPECT_EQ(MainSelection.m_ColorFeet, 654321);
+
+	const auto DummySelection = ResolveConfiguredBongoSkin(true, Main, Dummy);
+	EXPECT_STREQ(DummySelection.m_pSkin, "default");
+	EXPECT_TRUE(DummySelection.m_UseCustomColor);
+	EXPECT_EQ(DummySelection.m_ColorBody, 222);
+	EXPECT_EQ(DummySelection.m_ColorFeet, 333);
+
+	CSkin Skin("default");
+	struct SFakeSkins
+	{
+		CSkin *m_pSkin;
+		const char *m_pRequested = nullptr;
+		CSkin *FindUnprefixed(const char *pName)
+		{
+			m_pRequested = pName;
+			return m_pSkin;
+		}
+	} Skins{&Skin};
+	CTeeRenderInfo Info;
+	ApplyConfiguredBongoSkin(Info, Skins, DummySelection);
+	EXPECT_STREQ(Skins.m_pRequested, "default");
+	EXPECT_TRUE(Info.m_CustomColoredSkin);
+	EXPECT_EQ(Info.m_ColorBody, color_cast<ColorRGBA>(ColorHSLA(222).UnclampLighting(ColorHSLA::DARKEST_LGT)));
+	EXPECT_EQ(Info.m_ColorFeet, color_cast<ColorRGBA>(ColorHSLA(333).UnclampLighting(ColorHSLA::DARKEST_LGT)));
+
+	Info.ApplyColors(false, 222, 333);
+	EXPECT_FALSE(Info.m_CustomColoredSkin);
+	EXPECT_EQ(Info.m_ColorBody, ColorRGBA(1, 1, 1, 1));
 }
 
 TEST(QmBongoTee, GazeFacesTheCrosshairAndMouseMovesOnTheOppositeSide)

@@ -72,7 +72,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 #### 回放工作台与导出中心（Replay workbench and export center）
 
 - 定义：时间标尺、标记轨、片段轨和镜头轨共享源回放的 tick 坐标。底部工作台的侧栏展示导出顺序，窄屏可切换到独立清单。播放器与回放浏览器共用导出中心。
-- 唯一实现：\`QmUi/QmDemoWorkbench.cpp\`、\`QmUi/QmDemoExport.cpp\`、\`qm_demo_clips::CTimeline\` 和 \`qm_demo_clips::DockLayout\`。控件使用 \`DoButton_Menu\`、\`DoSegmentedChoice\`、\`ui_widget::InputField\` 与 \`CScrollRegion\`。布局与轨道角色取 \`ui_token::panel\`、\`ui_token::replay\`，选中态跟随主题强调色。
+- 唯一实现：\`QmUi/QmDemoWorkbench.cpp\`、\`QmUi/QmDemoExport.cpp\`、\`qm_demo_clips::CTimeline\` 和 \`qm_demo_clips::DockLayout\`。控件使用 \`DoButton_Menu\`、\`DoSegmentedChoice\`、\`ui_widget::InputField\` 与 \`CScrollRegion\`。播放控制卡与导出弹窗共用 \`ResolveConfiguredSecondaryPanelTheme\` 的浮层表面/描边（不另铺投影），按钮/槽位取 \`ResolveConfiguredControlSurface\` 与 \`ui_token::color\`，单行控件高度/间距/内边距取 \`ui_token::settings\`，选中态跟随主题强调色；\`ui_token::replay\` 只保留时间线、轨道与导出弹窗尺寸等回放专用度量。
 - 禁止的反面写法：每条轨道单独计算 tick 与屏幕坐标，导出弹窗维护第二套片段列表，或在视频抓帧时渲染导出进度。
 
 ### 2.1a 组件角色色（component role colors）
@@ -145,7 +145,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.3 内容度量（content metrics）
 
 - 定义：字号、控件高、标签列宽由视口缩放推导，不由各卡片自算。
-- 唯一实现：`SSettingsContentMetrics` + `CurrentSettingsContentMetrics()`（`src/game/client/QmUi/SettingsPageLayout.h`），派生函数 `ResolveSettingsControlHeight`、`ResolveSettingsControlFontSize`、`ResolveSettingsSmallFontSize`、`ResolveSettingsTextScale`、`ResolveSettingsCardLabelWidth`、`ResolveSettingsControlWidth`、`ResolveSettingsContentMetrics`；行切分用 `SplitSettingsControlRow`；设置卡片文字按钮用 `CMenus::DoSettingsButton_Menu(..., Metrics)`，字号取同一份 `m_BodySize`。
+- 唯一实现：`SSettingsContentMetrics` + `CurrentSettingsContentMetrics()`（`src/game/client/QmUi/SettingsPageLayout.h`），派生函数 `ResolveSettingsControlHeight`、`ResolveSettingsControlFontSize`、`ResolveSettingsSmallFontSize`、`ResolveSettingsTextScale`、`ResolveSettingsCardLabelWidth`、`ResolveSettingsControlWidth`、`ResolveSettingsContentMetrics`；行切分用 `SplitSettingsControlRow`；控件列宽按 `ESettingsControlWidth::{NUMBER, SHORT_CHOICE, ACTION}` 统一由 `ResolveSettingsControlWidth` 给出，数值框列宽取 `ui_token::settings::NUMBER_CONTROL_*`（26% 比例、74 基准 + 34 单位预留、上限 128），短选择与动作下限取 `SHORT_CHOICE_MIN_WIDTH` / `ACTION_MIN_WIDTH`，调用点不再写像素或比例；设置卡片文字按钮用 `CMenus::DoSettingsButton_Menu(..., Metrics)`，字号取同一份 `m_BodySize`。
 - 禁止的反面写法：`TextRender()->TextWidth(12.0f, …)` 里写死字号；用 `Row.h * ms_FontmodHeight` 反推控件字号；设置卡片文字按钮直接调用未指定字号的 `DoButton_Menu`；同一卡片里混用两套 metrics。
 
 ### 2.4 行距档位（row gap tiers）
@@ -183,7 +183,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 资源卡片内容入场 | 卡片文字首次绘制 / 预览纹理就绪 | 最终布局原位淡入（文字与贴图各按稳定卡片身份的时刻，只播一次） | `ResolveAssetsCardTextFadeScale` + `ResolveAssetsCardPreviewFade`（`SAssetsCardVisualState`，`menus_settings_assets.cpp`、`ui_token::motion::ASSETS_CARD_APPEAR_FADE`） |
 | 资源卡片状态标签切换 | 下载完成（网络→已下载）或删除回迁（已下载→网络） | 胶囊右缘对齐槽位，宽度与底色按进度过渡；旧词上滚出、新词从下方滚入并在胶囊内裁剪 | `qm_text_swap` + `ui_tag::DrawSwapInRect`（`menus_settings_assets.cpp`、`UiTag.h/.cpp`、`ui_token::motion::TEXT_SWAP`） |
 | 资源卡片跨分区让位 | 下载完成（商店→本地）、删除商店资源（本地→商店）、本地列表重扫/商店开关 | 同身份卡片从旧槽位滑到新槽位；其余卡片按槽位弹簧让位；重扫前用 `m_PendingLocalPromotion` / `m_PendingLocalRemoval` 保持同一张卡连续显示 | `CQmSlotReflow`（夹取模式）+ `SAssetsCardVisualState`（`menus_settings_assets.cpp`） |
-| 资源卡片悬浮动作 | 卡片或动作按钮悬浮 | 卡片正文右上角出现/退出；图标宽度与透明度同轨过渡，隐藏态不占位、不接收点击；按钮 18 盒 / 图形 10，常态深色哑光底 `ACTION_SURFACE` 保证亮贴图上可读，外观与悬浮/按下反馈复用公共图标按钮 | `ui_widget::CIconActionStrip<2>` + `SAssetsCardVisualState::m_HoverActions` + `ui_widget::DoIconButton`（`menus_settings_assets.cpp`、`ui_token::assets_card::ACTION_*`） |
+| 资源卡片悬浮动作 | 卡片或动作按钮悬浮 | 卡片正文右上角出现/退出；图标宽度与透明度同轨过渡，隐藏态不占位、不接收点击；按钮 18 盒 / 图形 10，底色与页面按钮共用 `ResolveConfiguredControlSurface()`，外观与悬浮/按下反馈复用公共图标按钮 | `ui_widget::CIconActionStrip<2>` + `SAssetsCardVisualState::m_HoverActions` + `ui_widget::DoIconButton`（`menus_settings_assets.cpp`、`ui_token::assets_card::ACTION_*`） |
 | 资源贴图大图预览 | 点击卡片放大镜图标（所有有贴图的资源卡片均可预览） | 从图标矩形共享元素展开到屏幕适配大图，外部遮罩渐入，底部信息条延迟上浮；退场原路缩回；SDF 图片 UV 按当前矩形反算；实体层材质的预览内容跟随「实体层预览」开关：开启在圆角底板上居中绘制 7×7 瓦片场景，关闭显示原始贴图，开关只决定内容形态而非能否预览 | `RenderAssetsPreviewOverlayPopup` + `DrawAssetsEntityTileArtifactQuads` + `AssetsPreviewTargetImageRect` / `AssetsPreviewInterpolateRect`（`assets_preview_layout.h`）+ `SPopupMenuProperties::m_TransparentShell`（`ui_token::assets_card::PREVIEW_*`） |
 | 皮肤切换 | 预览皮肤或配色改变 | 预览区 | `RenderTeeWithSkinChangeTransition` |
 
@@ -260,6 +260,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：网格或列表里的一张卡，两种形态共用同一条几何路径：`STACK`（头部标题/副标题/尾部区 + 内容 + 可选底栏）与 `ROW`（前置区 + 主体 + 可选尾部槽）。组件只定「一张卡占多大、各部分从哪切、外壳怎么画」。
 - 唯一实现：`qm_list_card::ResolveLayout` / `EAxis` / `SMetrics` / `SOptions` / `SLayout` / `DrawShell` / `DrawStaticShell`（`src/game/client/QmUi/QmListCard.h`）；圆角 `ui_token::radius::CARD`（资源卡片这一档传 `MENU`）、内边距 `ui_token::settings::CARD_PADDING`、描边 `ui_token::feedback::HOVER_BORDER`。接入点：`CMenus::RenderSettingsBindWorkshop`（`bind_workshop_ui.cpp`，STACK + DrawShell）、`RenderAssetsCardShell`（`menus_settings_assets.cpp`，STACK + DrawStaticShell）、`CMenus::RenderSettingsTeeSkinList`（`QmCardCatalogTee.cpp`，ROW，内边距 0 保持原观感）。
 - 禁止的反面写法：卡片里自己写内边距与圆角再调 `DrawRoundedSurface`；在命中已由 `CListBox` 登记时再调 `DrawShell`（会抢命中，静态壳用 `DrawStaticShell`）；把数据加载、缩略图任务、预览缓存、入场动画塞进组件（资源页与皮肤页各有一套独一份的预算与调度）；把列表卡片当设置卡片用（折叠、卡间阴影、deck 测量不属于它）；**卡片头部文字四边用同一个 `Margin` 内缩**——纵向只能留 6（头部高度固定 30/40，标题行 + 作者行要靠这段空间），横向同档 6（`ui_token::spacing` 的固定档），直接调大到 8 以上会把作者行压成 6px 高。
+- 列表容器（`CListBox`、语言/主题/资源列表）底色统一取 `ui_token::list::CONTAINER_BACKGROUND` 并经 `ScaleBackgroundAlpha` 缩放；带标题列表的标题内容上方留 `ui_token::list::HEADER_TOP_PADDING`，圆形操作按钮不贴顶。资源页卡片静态壳取 `ResolveConfiguredControlSurface()`，不再自带深蓝色。
 
 ### 2.9b-1 Tee 落水预览（Tee drowning preview）
 
@@ -406,9 +407,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.16d 聊天命令补全列表（chat command completion HUD）
 
-- 定义：聊天输入框行首首个 token 以 `/` 开头时浮于光标上方的单列候选列表，每行两段文字（命令 + 参数 / 说明）；整个浮层使用菜单档 UI Token 圆角，面板四周、行背景与文字之间保留统一内边距，选中行取全局强调色派生底并呈胶囊，底栏常驻 `Tab`/`Enter` 应用与上下键选择的快捷键提示。
-- 唯一实现：`ui_token::chat::command_hud`（`src/game/client/QmUi/UiTokens.h`）+ `CQmChatCommandHud`（`src/game/client/components/qmclient/chat_command_hud.h`）+ `QmRenderChatCommandHud`（`src/game/client/components/qmclient/chat_command_hud_render.h`）；选中色取 `QmChatCompletionAppearance` 中由 `ResolveConfiguredAccentColor()` 派生的 `m_SelectedBg`；调用点 `CChat`（`src/game/client/components/chat.cpp`）。
-- 禁止的反面写法：在绘制点写死行内缩、圆角或底栏高度；整个浮层留下直角；选中行画成圆角矩形而不是胶囊；选中底继续取控制台命令语法色；底栏占用候选行命中区；新增一套命令补全专用颜色配置；提示文本与实际按键（`Tab`/`Enter` 应用、上下键选择）不一致。
+- 定义：聊天输入框行首首个 token 以 `/` 开头时浮于光标上方的单列候选列表，每行两段文字（命令 + 参数 / 说明）；整个浮层使用菜单档 UI Token 圆角，面板四周、行背景与文字之间保留统一内边距，选中行取全局强调色派生底并呈胶囊，底栏常驻 `Tab`/`Enter` 应用与上下键选择的快捷键提示。面板底色取 `ResolveConfiguredHudIslandBackground()`，与聊天行菜单共用动态岛背景色/不透明度；标题与底栏分隔线使用渐隐细线，静态描边随 `qm_ui_border_mode` 显隐。
+- 唯一实现：`ui_token::chat::command_hud`（`src/game/client/QmUi/UiTokens.h`）+ `CQmChatCommandHud`（`src/game/client/components/qmclient/chat_command_hud.h`）+ `QmRenderChatCommandHud`（`src/game/client/components/qmclient/chat_command_hud_render.h`）；面板/描边/文字取 `QmChatCompletionAppearance`，选中色取其中由 `ResolveConfiguredAccentColor()` 派生的 `m_SelectedBg`；调用点 `CChat`（`src/game/client/components/chat.cpp`）。
+- 禁止的反面写法：在绘制点写死行内缩、圆角或底栏高度；整个浮层留下直角；选中行画成圆角矩形而不是胶囊；选中底继续取控制台命令语法色；底栏占用候选行命中区；新增一套命令补全专用颜色配置；提示文本与实际按键（`Tab`/`Enter` 应用、上下键选择）不一致；为分隔线单独画高对比实线，导致与聊天行菜单样式不一致。
 
 命令行尾次数使用 `ui_token::chat::command_hud` 的字号、间距和透明度，空间不足时隐藏次数。
 
@@ -427,8 +428,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.16f 聊天行右键菜单（Chat line menu）
 
 - **定义**　服务器消息里出现唯一在线玩家的完整昵称时，可直接向对方打招呼、私聊或观战，无需等对方先发言。入服、离服、改名和切队提示按句式识别主语，玩家离服后，玩家操作中仅保留复制名字。回复、私信、观战和静音每帧核对在线目标，弹层打开期间也会更新。私信原文的回复和复读也需要可用的私信目标。
-- **唯一实现**　`qm_chat_line_target` 提取完整昵称并解析在线编号，`CChat::PopupChatLineMenu` 每帧校验操作可用性。`qm_chat_line_menu::PopupProperties` 通过 `SPopupMenuProperties` 指定大圆角和无边框外壳，开合期间沿用同一轮廓。`ui_token::chat::line_menu` 从弹层主题派生深色底板，预览区略亮。`LayoutContent` 排列两组操作，`DrawEntryHighlight` 只在指针悬浮于可用项时绘制整行底色。
-- **禁止的反面写法**　按昵称子串猜测目标、把任意引号内容当玩家、用失效编号操作新玩家，或把私信回退到公共频道。不得为压缩间距缩小点击行高，或给空闲、禁用行常驻底色。
+- **唯一实现**　`qm_chat_line_target` 提取完整昵称并解析在线编号，`CChat::PopupChatLineMenu` 每帧校验操作可用性。`qm_chat_line_menu::PopupProperties` 通过 `SPopupMenuProperties` 指定大圆角外壳，静态描边随 `qm_ui_border_mode` 显隐，开合期间沿用同一轮廓。面板底色取 `ResolveConfiguredHudIslandBackground()`（动态岛背景色与不透明度），与聊天命令补全 HUD 共用同一份底板；正文、弱化文字和悬停态沿用 `ui_token::chat::completion` 的 HUD 配色；`ui_token::chat::line_menu` 只负责标题栏提亮与悬停底派生。`LayoutContent` 排列两组操作，`DrawEntryHighlight` 只在指针悬浮于可用项时绘制整行底色。
+- **禁止的反面写法**　按昵称子串猜测目标、把任意引号内容当玩家、用失效编号操作新玩家，或把私信回退到公共频道。不得为压缩间距缩小点击行高，或给空闲、禁用行常驻底色；不得给聊天行菜单另起硬编码底色或脱离动态岛 / 命令补全 HUD 配色。
 
 #### 渐隐分隔线（Fading divider）
 
@@ -439,7 +440,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 形状 | 线宽 | 使用场景 |
 | --- | --- | --- |
 | `STRAIGHT`（默认） | 等宽 | 搜索结果摘要、面板分组 |
-| `TAPERED` | 中间宽、两端收尖 | 聊天行菜单的消息预览下方和操作组之间 |
+| `TAPERED` | 中间宽、两端收尖 | 聊天行菜单的消息预览下方和操作组之间、命令补全标题与底栏 |
 
 ### 2.16g 开发者徽章（Dev badge）
 
@@ -507,7 +508,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.5 胶囊页签（Capsule tab bar）
 
 - 定义：选中项由胶囊指示条表达，页签高度与字号走设置页档位。槽位默认等分，外观页译名超出等分宽度且总宽足够时按标签宽度分配槽位。
-- 唯一实现：`ui_widget::CapsuleTabBar` / `CapsuleTabBarChrome` / `CapsuleTabBarSlotAtPoint`（`src/game/client/QmUi/UiNavigation.h`）；样式 `ui_widget::SCapsuleTabBarStyle`、`CapsuleTabBarStyleFor(表面色)`、`SettingsCapsuleTabBarStyle()`；上下文 `TabBarUiContext()`；标签按钮 `DoButton_MenuTab`（`src/game/client/components/menus.h`）；尺寸 `ui_token::settings::TAB_HEIGHT` / `TAB_FONT_SIZE` / `TAB_GAP` / `SUB_TAB_HEIGHT`。
+- 唯一实现：`ui_widget::CapsuleTabBar` / `CapsuleTabBarChrome` / `CapsuleTabBarSlotAtPoint`（`src/game/client/QmUi/UiNavigation.h`）；样式 `ui_widget::SCapsuleTabBarStyle`、`CapsuleTabBarStyleFor(表面色)`、`CapsuleTabBarStyleForSurface(表面色)`、`SettingsCapsuleTabBarStyle()`；上下文 `TabBarUiContext()`；标签按钮 `DoButton_MenuTab`（`src/game/client/components/menus.h`）；尺寸 `ui_token::settings::TAB_HEIGHT` / `TAB_FONT_SIZE` / `TAB_GAP` / `SUB_TAB_HEIGHT`。容器轨道取 `ResolveConfiguredControlSurface()`（控件底配置），滑块胶囊取 `ResolveConfiguredAccentColor()`。
 - 禁止的反面写法：手写一排按钮 + 自绘滑块；页签高度按窗口高度浮出 22~28；页签字号按行高反推（与设置页不一致）。
 
 ### 3.6 分段选择（Segmented choice）
@@ -610,6 +611,18 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：按钮底色、描边、按压反馈由同一套样式解析，禁用态只衰减不换色。文字按钮需要行内图标时，图标与文字作为一个整体居中（`SButtonTrailingIcon`），不把图标绝对定位叠在按钮右侧。
 - 唯一实现：`ui_widget::ResolveUiButtonStyle` / `ResolveUiSecondaryButtonStyle` / `SUiButtonState` / `BlendUiButtonSurface` / `ResolveUiSurfaceRadius` / `ResolveUiTextButtonRadius`（`src/game/client/QmUi/UiButtonStyle.h`）、`DrawButtonSurface`、`DoButton_Menu`、`DoButton_QmIcon`、`PrimaryButton` / `SecondaryButton` / `SButtonTrailingIcon`；反馈 `ui_token::feedback::*`。
 - 禁止的反面写法：自绘胶囊底 + 手工描边；禁用态换一个灰；按压反馈自己写 alpha 系数；文字按钮自己算图标坐标或让图标与文字分别居中。
+
+### 3.11a 键帽与操作提示（key cap and key hint pill）
+
+- 定义：单个「按哪个键」提示统一为圆角键帽；操作提示条是外层半高胶囊，内部每个按键独立成键帽并附带动作文案，方向键等图标键与字母键共用同一外形。键帽底默认跟随全局控件表面，文字默认跟随配置文字色，描边颜色与物理像素宽度同时受全局边框模式控制。
+- 唯一实现：`ui_widget::DrawKeyCap` / `SKeyCapStyle` / `KeyHintHeight` / `MeasureKeyHintPill` / `DrawKeyHintPill` / `SKeyHintItem`（`src/game/client/QmUi/UiKeyHints.h`）；默认表面走 `ResolveConfiguredControlSurface`，默认文字走 `ResolveConfiguredTextColor`，描边走 `ResolveUiStaticBorder` + `ResolveUiStaticBorderWidth`；特殊面板（聊天补全等）通过 `SKeyCapStyle` 显式关闭配置表面/文字并传入自有颜色。
+- 禁止的反面写法：调用点自绘圆角键帽或把按键名拼进说明文本；键帽写死 `TEXT_PRIMARY` 导致浅色主题白字压白底；传了描边色却不传描边宽度；无描边写 `ColorRGBA()`（应使用 `ui_token::color::COLOR_TRANSPARENT`）。
+
+### 3.11b 主题预设与自定义快照（theme preset and custom snapshot）
+
+- 定义：内置预设用少量语义色与透明度写回现有 `qm_ui_*` / 灵动岛配置，不引入第二套运行时颜色源；下拉始终包含「预设」与「自定义」，手动修改配色后切到自定义，切回预设前把自定义配色序列化到 `qm_ui_theme_custom`，重新选择自定义时校验整份快照后再原子恢复。
+- 唯一实现：`qm_theme_preset::{SQmUiThemePreset, PRESETS, ApplyPreset, MatchesPreset, CaptureCustomFields, ValidateCustomFields, ApplyCustomFields, SaveCustomSnapshot, LoadCustomSnapshot, Selection, SyncSelection, SelectOption}`（`src/game/client/QmUi/UiThemePreset.h`）；字段定义、范围校验、预设应用与匹配共用一张 `SThemeFieldSpec` 字段表，配置项为 `qm_ui_theme_preset` / `qm_ui_theme_custom`（`src/engine/shared/config_variables_qmclient.h`），设置卡片接入 `QmCardCatalogGraphics.cpp`。
+- 禁止的反面写法：在声明、测量、绘制等只读趟调用会修改配置的同步函数（`Selection()` 只查询，`SyncSelection()` 只允许在 `Flow.Input()` 调用）；快照只检查数字格式不检查枚举/透明度范围就逐字段写入；恢复失败时留下半应用配置；把字段清单在保存、恢复、预设、校验里各维护一份。
 
 ### 3.12 列表（List）
 
@@ -852,20 +865,20 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.22 按键绑定编辑器（Bind Studio）
 
-- 在同一张画布上查看键盘和鼠标绑定。锁定键位后，用一条蓝白直线从键帽连到绑定浮窗最近的直边。命令标签避开键帽和连线，标签宽度不改变连线端点。空间不足时只隐藏标签。
+- 在同一张画布上查看键盘和鼠标绑定。锁定键位后，用一条跟随当前界面强调色的直线从键帽连到绑定浮窗最近的直边。命令标签避开键帽和连线，标签宽度不改变连线端点。空间不足时只隐藏标签。
 - 顶栏保留返回、六种配列和 CFG 入口。`qm_bind_studio_2d_model` 默认为 2（104 键）。CFG 返回键盘后沿用选键和撤销记录。从键盘返回则回到原页面。
-- 键帽使用 Kenney Input Prompts 1.5A（CC0）图集。空键用暗灰底、浅色字和细描边，已绑定键用灰白实心，当前键填充主题色。
+- 键帽使用 Kenney Input Prompts 1.5A（CC0）图集。空键底与字色由控件表面/文字色派生，已绑定键使用配置文字色，当前键填充主题强调色；不再保留 bind_studio 专属深蓝硬编码色板。
 - 悬停键帽或鼠标键时立即更新选中。点击或按实体键锁定，线上只显示命令内容，空键显示「未绑定」。长命令悬停可读全文。实体键在当前配列中缺席时，临时键帽出现在画布空处，原配列不变。
 - 锁定后划过其他键仍保留特写和指示线。点击其他键可以改选。进入浮窗再回到键帽时恢复悬停跟随，收起连线和临时键。录入命令、捕获按键和操作弹窗时暂停选键。
 - 绑定浮窗常驻，默认在右侧。拖动顶端短横条可移动浮窗，位置按可移动范围的比例保留到工作区关闭。全景按默认浮窗左侧的空间排键。放大后键盘可以延伸到浮窗下方，浮窗挡住的键不参与拾取。模糊不可用时加深底色。
-- 浮窗使用 `INSPECTOR_HEIGHT_2D` 限制高度，底色不透明度取 `INSPECTOR_ALPHA`。锁定图标沿用指示线的蓝白色。按键捕获、撤销、修饰键和页签固定在顶部，只有下方内容超出时才显示滚动条。
+- 浮窗使用 `INSPECTOR_HEIGHT_2D` 限制高度，底色取 `ResolveConfiguredInterfaceSurface()` 并跟随 `qm_ui_border_mode`。锁定图标与指示线跟随当前界面强调色。按键捕获、撤销、修饰键和页签固定在顶部，只有下方内容超出时才显示滚动条。
 - 已绑定命令共用一个圆角列表，行间用细线分隔。点击正文编辑，右端删除按钮独立命中。添加区的命令输入框与添加按钮并排，空间不足时按钮换行。绑定一览把标记放在命令下方，保留命令列宽。
 - `LayoutInspector`、`SplitCommandRow` 和 `LayoutOverviewRow` 统一计算浮窗内部布局。标题、输入框、列表行和修饰键分别使用 `ui_token::bind_studio` 下的 `ROW_HEIGHT`、`INPUT_HEIGHT`、`LIST_ROW_HEIGHT` 和 `BUTTON_HEIGHT`。普通设置卡片沿用设置页布局。
 - 悬停镜头在指针落点拉近并倾斜整块键盘。相邻键之间只换焦点，移得更远再平移镜头。未锁定时移出键盘和鼠标区恢复全景。
 - `SKeyboard2DPointer::Track` 在拾取前更新 `CKeyboard2DMotion`。镜头推拉、平移、焦点移动分别使用 `CAMERA_ZOOM_2D`、`CAMERA_PAN_2D`、`FOCUS_MOVE_2D`，三者均为临界阻尼，反向时不越过新目标。按下到松开期间固定视角，绘制和拾取共用同一帧 `SKeyboard2DCamera` 的 `Project` / `Unproject`。
 - 键帽主题色和浮窗立即响应。选中框中心和宽高随焦点平滑移动，远距离切换时淡去途中的描边。清晰区按完整键帽外扩一个键距，`SKeyboard2DFocus` 提供边界和羽化宽度。转场跟随全局动效等级。
 - `ForEachKeycapSlice` 在图块外沿保留透明采样区，长键的内部切片保持相接。斜视下选中框内外缘都用像素覆盖率过渡。`CKeyboard2DBlur` 在画布上用两倍宽高绘制清晰层，缩小后再做高斯模糊。高分辨率目标不可用时退回单倍绘制，无法使用离屏模糊时由 `CKeyboard2DRenderer` 对焦外键帽多点采样。
-- 唯一实现由 `bind_keyboard_layouts.cpp` 提供配列，`LayoutWorkspace2D` 和 `SInspectorPosition` 管理画布和浮窗。`LayoutKeyGuide` 按键面投影和浮窗位置选取端点，`RenderKeyGuide` 在景深合成后绘制。尺寸、颜色和镜头动效取自 `ui_token::bind_studio`。
+- 唯一实现由 `bind_keyboard_layouts.cpp` 提供配列，`LayoutWorkspace2D` 和 `SInspectorPosition` 管理画布和浮窗。`LayoutKeyGuide` 按键面投影和浮窗位置选取端点，`RenderKeyGuide` 在景深合成后绘制。尺寸与镜头动效取自 `ui_token::bind_studio`，颜色统一取 `ResolveConfiguredInterfaceSurface` / `ResolveConfiguredControlSurface` / `ResolveConfiguredAccentColor` / `ResolveConfiguredTextColor`。
 - 禁止用全景矩形拾取倾斜的键，或将指示线、顶栏和面板文字画进景深层。移动浮窗不能改变键位或保存的配列。
 
 ### 3.23 CFG 文本编辑器（cfg text editor）

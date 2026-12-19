@@ -52,55 +52,42 @@ TEST(QmBackgroundRefresh, ExpiredDeadlineSkipsBothWaits)
 {
 	for(const auto Delay : {0ns, -1ns})
 	{
-		QmWaitForWindowsIdle(Delay,
-			[](int64_t, uint32_t) {
+		QmWaitForWindowsIdle(Delay, [](int64_t, uint32_t) {
 				ADD_FAILURE();
-				return false;
-			},
-			[](uint32_t) { ADD_FAILURE(); });
+				return false; }, [](uint32_t) { ADD_FAILURE(); });
 	}
 }
 
 TEST(QmBackgroundRefresh, FractionalFrameUsesOneRelativeTimerWithFiniteTimeout)
 {
 	int Calls = 0;
-	QmWaitForWindowsIdle(3547666ns,
-		[&](int64_t DueTime, uint32_t TimeoutMs) {
+	QmWaitForWindowsIdle(3547666ns, [&](int64_t DueTime, uint32_t TimeoutMs) {
 			++Calls;
 			EXPECT_EQ(DueTime, -35477);
 			EXPECT_EQ(TimeoutMs, 4u);
-			return true;
-		},
-		[](uint32_t) { ADD_FAILURE(); });
+			return true; }, [](uint32_t) { ADD_FAILURE(); });
 	EXPECT_EQ(Calls, 1);
 }
 
 TEST(QmBackgroundRefresh, TimerFailureFallsBackOnceEvenForSubTickWaits)
 {
 	int Sleeps = 0;
-	QmWaitForWindowsIdle(1ns,
-		[](int64_t DueTime, uint32_t TimeoutMs) {
+	QmWaitForWindowsIdle(1ns, [](int64_t DueTime, uint32_t TimeoutMs) {
 			EXPECT_EQ(DueTime, -1);
 			EXPECT_EQ(TimeoutMs, 1u);
-			return false;
-		},
-		[&](uint32_t Milliseconds) {
+			return false; }, [&](uint32_t Milliseconds) {
 			++Sleeps;
-			EXPECT_EQ(Milliseconds, 1u);
-		});
+			EXPECT_EQ(Milliseconds, 1u); });
 	EXPECT_EQ(Sleeps, 1);
 }
 
 TEST(QmBackgroundRefresh, ExcessiveDeadlineCannotExceedOneHertzFrame)
 {
 	int Calls = 0;
-	QmWaitForWindowsIdle(std::chrono::nanoseconds::max(),
-		[&](int64_t DueTime, uint32_t TimeoutMs) {
+	QmWaitForWindowsIdle(std::chrono::nanoseconds::max(), [&](int64_t DueTime, uint32_t TimeoutMs) {
 			++Calls;
 			EXPECT_EQ(DueTime, -10000000);
 			EXPECT_EQ(TimeoutMs, 1000u);
-			return true;
-		},
-		[](uint32_t) { ADD_FAILURE(); });
+			return true; }, [](uint32_t) { ADD_FAILURE(); });
 	EXPECT_EQ(Calls, 1);
 }

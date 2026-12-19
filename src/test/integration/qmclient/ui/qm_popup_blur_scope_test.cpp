@@ -5,6 +5,7 @@
 #include <game/client/QmUi/QmChatLineMenuLayout.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiTheme.h>
 
 #include <test/support/qm_anim_test_helpers.h>
 #include <test/support/qm_real_ui_fixture.h>
@@ -635,8 +636,11 @@ TEST_F(QmUiBlurGraphics, ChatMenuKeepsItsBorderlessRoundedSurfaceThroughExit)
 {
 	CScopedQmFullMotion FullMotion;
 	g_Config.m_QmGaussianBlur = 0;
+	// 菜单底板取动态岛背景：灰 0x40（64/255）± 0、80% 不透明度。
+	g_Config.m_QmHudIslandBgColor = 0x000040;
+	g_Config.m_QmHudIslandBgOpacity = 80;
 	SPopupMenuId Id;
-	const auto Props = qm_chat_line_menu::PopupProperties(ui_token::color::NEUTRAL_WHITE);
+	const auto Props = qm_chat_line_menu::PopupProperties(ResolveConfiguredHudIslandBackground());
 	const CUIRect Menu = qm_chat_line_menu::PopupRect({20.0f, 30.0f}, *m_Ui.Screen());
 	m_Ui.DoPopupMenu(&Id, Menu.x, Menu.y, Menu.w, Menu.h, nullptr, KeepCenteredPopupOpen, Props);
 	m_Ui.RenderPopupMenus();
@@ -648,10 +652,10 @@ TEST_F(QmUiBlurGraphics, ChatMenuKeepsItsBorderlessRoundedSurfaceThroughExit)
 	const auto Open = m_Graphics.m_vRoundedSubmissions.back();
 	EXPECT_GT(Open.m_CornerRadii.x, ui_token::radius::BASE);
 	EXPECT_FLOAT_EQ(Open.m_Params.x, 0.0f);
-	EXPECT_LT(Open.m_FillColor.r, 0.25f);
-	EXPECT_LT(Open.m_FillColor.g, 0.25f);
-	EXPECT_LT(Open.m_FillColor.b, 0.25f);
-	EXPECT_GT(Open.m_FillColor.a, 0.8f);
+	EXPECT_NEAR(Open.m_FillColor.r, 64.0f / 255.0f, 0.01f);
+	EXPECT_NEAR(Open.m_FillColor.g, 64.0f / 255.0f, 0.01f);
+	EXPECT_NEAR(Open.m_FillColor.b, 64.0f / 255.0f, 0.01f);
+	EXPECT_NEAR(Open.m_FillColor.a, 0.8f, 0.02f);
 
 	m_Ui.ClosePopupMenu(&Id);
 	m_Client.AdvanceFrame();
@@ -670,12 +674,13 @@ TEST_F(QmUiBlurGraphics, ChatMenuHighlightsOnlyTheHoveredInteractiveRow)
 	const auto Layout = qm_chat_line_menu::LayoutContent({Mouse.x - 1.0f, Mouse.y - 50.0f, 180.0f, 240.0f});
 	const auto &Copy = Layout.m_aButtons[qm_chat_line_menu::COPY];
 	const auto &Repeat = Layout.m_aButtons[qm_chat_line_menu::ADD_ONE];
+	const ColorRGBA Highlight = ui_token::chat::line_menu::Hover(ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
 	ASSERT_TRUE(Copy.Inside(Mouse));
-	qm_chat_line_menu::DrawEntryHighlight(m_Ui, Repeat, true);
-	qm_chat_line_menu::DrawEntryHighlight(m_Ui, Copy, false);
+	EXPECT_FALSE(qm_chat_line_menu::DrawEntryHighlight(m_Ui, Repeat, true, Highlight));
+	EXPECT_FALSE(qm_chat_line_menu::DrawEntryHighlight(m_Ui, Copy, false, Highlight));
 	EXPECT_TRUE(m_Graphics.m_vRoundedSubmissions.empty());
 
-	qm_chat_line_menu::DrawEntryHighlight(m_Ui, Copy, true);
+	EXPECT_TRUE(qm_chat_line_menu::DrawEntryHighlight(m_Ui, Copy, true, Highlight));
 	ASSERT_EQ(m_Graphics.m_vRoundedSubmissions.size(), 1u);
 	const auto &Surface = m_Graphics.m_vRoundedSubmissions.front();
 	EXPECT_NEAR(Surface.m_Rect.z, Copy.w, m_Ui.PixelSize());

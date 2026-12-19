@@ -312,10 +312,10 @@ TEST(OnlineReplaySamples, FrameStepUsesSparseSamplesAndClampsEnds)
 TEST(OnlineReplayShortcuts, MixedBindExecutesOnlyReplayCommands)
 {
 	std::vector<std::string> vCommands;
-	ForEachReplayBindCommand("kill; +fire; +spectate; vote yes; say \"spectate_next; screenshot\"; screenshot; zoom", [&](const char *pCommand) {
+	ForEachReplayBindCommand("kill; +fire; +spectate; vote yes; say \"spectate_next; screenshot\"; screenshot; zoom; +scoreboard; toggle cl_showhud 0 1; toggle_scoreboard_cursor", [&](const char *pCommand) {
 		vCommands.emplace_back(pCommand);
 	});
-	EXPECT_EQ(vCommands, (std::vector<std::string>{"+spectate", "screenshot", "zoom"}));
+	EXPECT_EQ(vCommands, (std::vector<std::string>{"+spectate", "screenshot", "zoom", "+scoreboard", "toggle cl_showhud 0 1", "toggle_scoreboard_cursor"}));
 }
 
 TEST(OnlineReplayShortcuts, SpectatorCommandsMatchOnlyTopLevelCommands)

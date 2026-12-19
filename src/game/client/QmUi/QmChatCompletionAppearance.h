@@ -14,7 +14,9 @@ struct SQmChatCompletionAppearance
 inline SQmChatCompletionAppearance QmChatCompletionAppearance()
 {
 	auto Theme = qm_theme::ImeTheme(true);
-	Theme.m_PanelBg = ui_token::chat::completion::PANEL_BG;
+	// 补全面板与聊天行菜单共用动态岛背景色/不透明度，避免两个 HUD 出现两套底色；
+	// 静态描边由各 HUD 外层通过 ResolveUiStaticBorder 过滤，内部分隔线仍用 token 本身。
+	Theme.m_PanelBg = ResolveConfiguredHudIslandBackground();
 	Theme.m_PanelBorder = ui_token::chat::completion::PANEL_BORDER;
 	Theme.m_PanelShadow = ui_token::chat::completion::PANEL_SHADOW;
 	Theme.m_Text = ui_token::chat::completion::TEXT;

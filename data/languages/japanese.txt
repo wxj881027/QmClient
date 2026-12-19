@@ -25,9 +25,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 == アクティブ切断はクライアントを閉じずにサーバーから抜けるだけなので、意図して使うときだけ押せる位置に置きましょう。
 
-"Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
-== 詳細オプションでカテゴリ絞り込みと色を追加できます。参加・バージョン・ルール・ヘルプの文言はチャットに残ります。
-
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == すべてコピーは絞り込んだ行だけをコピーするので、全体が欲しいときは先に検索を消してください。
 
@@ -75,9 +72,6 @@
 
 %d / %d maps
 == %d / %d マップ
-
-%d enabled clips · %s
-== 有効なクリップ %d 件 · %s
 
 %d entries
 == %d 件
@@ -153,9 +147,6 @@
 
 %s (/%s %s)
 == %s（/%s %s）
-
-%s (draft)
-== %s（下書き）
 
 %s and %s have swapped
 == %s と %s が交換しました
@@ -352,9 +343,6 @@
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0〜51 で、小さいほど高画質・大容量です。空欄なら設定ページの映像エンコード CRF を使います。
 
-0-51, empty = default
-== 0-51、空 = 既定
-
 100%
 == 100%
 
@@ -414,7 +402,7 @@
 == [クラン] %s
 
 \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
+== \n## サーバーを探す\n\nスタートページから「プレイ」を選び、「インターネット」を選択します。マップ名またはサーバー名で検索してください。\n\n## リストを絞り込む\n\nマップの難易度とカテゴリのフィルターを使います。リストが空の場合は「フィルターをリセット」を選んでください。\n\n## 参加\n\nサーバーを選び、プレイヤー数と ping を確認します。検索ボックスから離れて Enter を押すか、サーバー行をダブルクリックします。
 
 _ or ' ' = blank spacer
 == _ または ' ' = 空白スペーサー
@@ -1034,14 +1022,14 @@ Anti Latency Tools
 Anti latency tools
 == アンチレイテンシーツール
 
+Anti-aliasing
+== アンチエイリアス
+
 Anti-aliasing for the exported video only, independent of the graphics setting. Explicit levels render each frame into a multisampled offscreen target, so the game itself can stay at a lower setting for performance. Supersampling (output smaller than the window) already reduces jagged edges, so prefer one or the other.
 == 書き出した動画にのみ適用されるアンチエイリアスで、グラフィック設定とは独立しています。明示的な倍率を選ぶと各フレームをマルチサンプルのオフスクリーンターゲットに描画するため、ゲーム本体は負荷軽減のために低めの設定のままにできます。スーパーサンプリング（出力がウィンドウより小さい場合）だけでもギザギザは軽減されるため、どちらか一方を選んでください。
 
 Anti-aliasing for video export: -1 = follow gfx_fsaa_samples, 0 = off, 2/4/8 = multisampled offscreen rendering
 == 動画書き出しのアンチエイリアス: -1 = gfx_fsaa_samples に従う、0 = オフ、2/4/8 = マルチサンプルのオフスクリーンレンダリング
-
-Anti-aliasing:
-== アンチエイリアス:
 
 Anti-spoof specific rate limit (0 = unlimited).
 == アンチスプーフ固有のレート制限（0 = 無制限）
@@ -1214,6 +1202,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 矢印アセット
 
+Ascending
+== 昇順
+
 Ask for each file
 == ファイルごとに確認
 
@@ -1291,6 +1282,9 @@ Authenticate to rcon with a username
 
 Authentication
 == 認証方式
+
+Author
+== 作者
 
 Authorized player forced vote '%s'
 == 権限のあるプレイヤーが投票を強制 '%s' に設定しました
@@ -1799,9 +1793,6 @@ Base prediction margin
 Basic
 == 基本
 
-Batch export of %d replays
-== リプレイ %d 件を一括出力
-
 Batch render (%d)
 == 一括レンダリング（%d 件）
 
@@ -1971,7 +1962,7 @@ Blur mode
 == ぼかしモード
 
 Blur ROI diagnostic probe: physical rect + caller stats
-== Blur ROI diagnostic probe: physical rect + caller stats
+== ブラー ROI 診断プローブ: 物理矩形 + 呼び出し元統計
 
 Body
 == ボディ
@@ -2792,6 +2783,9 @@ Click a slice to set color
 Click again to find the next location.
 == もう一度クリックすると次の場所を検索します。
 
+Click outside or press Esc to close
+== 外側をクリックするか Esc を押して閉じる
+
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == プレイヤーまたは Dummy のプレビューをクリックし、スキン名を入力してから、カスタムカラーをオンにして体と足の色を選びます。
 
@@ -2951,8 +2945,8 @@ Color picker saturation/value area shape: 0=square, 1=wheel
 Color picker saved swatches (format: name|#hex entries separated by semicolons)
 == 保存した色見本（形式: 名前|#16進数、項目はセミコロンで区切る）
 
-Color sampling:
-== 色サンプリング:
+Color sampling
+== 色サンプリング
 
 Color tee outlines by team for spectating
 == 観戦時に見分けられるようチームごとにTeeの輪郭を色分け
@@ -3412,9 +3406,6 @@ Container
 
 Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossless archives.
 == コンテナ形式: MP4 は互換性が最も高く、MOV は編集向け、MKV は可逆圧縮の保存向けです。
-
-Container:
-== コンテナ:
 
 Contents
 == 目次
@@ -4040,9 +4031,6 @@ Death tile outline width
 Deaths
 == デス数
 
-Debug graph
-== デバッググラフ
-
 Debug graph panel opacity (percent)
 == デバッググラフパネルの不透明度（パーセント）
 
@@ -4057,9 +4045,6 @@ Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 
 Debug mode.
 == デバッグモード
-
-Debug performance graph panel
-== デバッグパフォーマンスグラフパネル
 
 Debug quad layer clipping.
 == クワッドレイヤークリッピングのデバッグ
@@ -4283,9 +4268,6 @@ Demo target
 Demo ticks played without recording before each segment to restore effects/chat state (50 ticks = 1 second)
 == 各セグメントの前に録画せずに再生するデモtick数。エフェクトとチャット状態を復元します（50 tick = 1秒）
 
-Demofile: %s
-== デモファイル：%s
-
 Demos
 == デモ
 
@@ -4315,6 +4297,9 @@ Depth freeze tile overlay alpha (0-100)
 
 Depth unfreeze tile overlay alpha (0-100)
 == 深層解凍タイルのオーバーレイアルファ (0-100)
+
+Descending
+== 降順
 
 Deselect
 == 選択解除
@@ -4401,7 +4386,7 @@ Disable after picking up other weapons
 == 他の武器を拾ったら無効化
 
 Disable blending for fully opaque untextured quad layers; 0 = always blend
-== Disable blending for fully opaque untextured quad layers; 0 = always blend
+== 完全に不透明なテクスチャなし Quad レイヤーのブレンドを無効にする; 0 = 常にブレンド
 
 Disable client-initiated self-kill (K key / kill command)
 == クライアント発の自殺を無効化（Kキー / killコマンド）
@@ -4540,6 +4525,9 @@ Displays your ping to the current server
 
 Dissolve
 == ディゾルブ
+
+Dither 8-bit dark gradients to suppress banding (0=off, 1=on)
+== 暗部グラデーションのバンディングを抑える 8 ビットディザリング（0=オフ、1=オン）
 
 Do not auto-show server info on entering map
 == 参加時にサーバー情報を自動表示しない
@@ -5108,12 +5096,6 @@ Ease out cubic
 Echo command executed
 == Echo コマンドを実行しました
 
-Echo follows the original chat color
-== Echo は元のチャット色に従う
-
-Echo text color when not inheriting chat color
-== チャット色を継承しない場合の Echo テキスト色
-
 Echo the config value in chat window
 == 設定値をチャットに表示
 
@@ -5193,7 +5175,7 @@ Elevated
 == 昇格
 
 Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
-== Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)
+== GPU サブゾーンマーカーを出力（マルチスレッド録画の負荷を A/B 比較する場合は無効化）
 
 Emoji completion
 == 絵文字補完
@@ -5363,6 +5345,12 @@ Enable dynamic FOV
 Enable dynamic FOV, wider view at higher speed
 == 動的視野を有効化（移動速度が速いほど視野が広くなる）
 
+Enable Dynamic Island
+== ダイナミックアイランドを有効にする
+
+Enable Dynamic Island HUD style
+== ダイナミックアイランド HUD スタイルを有効にする
+
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 == 各要素を有効にしてから位置と大きさを設定します。HUD はゲームの世界の上に描画されます。
 
@@ -5428,6 +5416,9 @@ Enable hook countdown
 
 Enable HUD animations
 == HUD アニメーションを有効にする
+
+Enable HUD notification bar
+== HUD 通知バーを有効にする
 
 Enable HUD rainbow colors
 == HUD レインボーカラーを有効にする
@@ -5622,7 +5613,7 @@ Enable tile outlines
 == タイルアウトラインを有効にする
 
 Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
-== Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)
+== Tracy プロファイラーマーカーを有効にする（QMCLIENT_ENABLE_TRACY ビルドが必要）
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 軌跡を有効にして長さとフェードを選び、画面がごちゃつくなら他プレイヤーの軌跡はオフにします。
@@ -5672,6 +5663,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == テストコマンド（別名チート）の有効/無効を切り替える（設定は初期設定でのみ有効）
 
+Enabled
+== 有効
+
 Enables audio output and selects the playback device.
 == 音声出力を有効にし、再生デバイスを選択します。
 
@@ -5683,9 +5677,6 @@ Encoder
 
 Encoder used for export. Hardware encoders appear only when available.
 == 書き出しに使用するエンコーダーです。ハードウェアエンコーダーは利用可能な場合のみ表示されます。
-
-Encoder:
-== エンコーダー:
 
 Encoding format
 == エンコード形式
@@ -6017,9 +6008,6 @@ Export output width in pixels (0 = follow window render size; smaller than windo
 Export preset
 == 書き出しプリセット
 
-Export preset:
-== 書き出しプリセット:
-
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 == 書き出しプリセット: 0=カスタム、1=日常(libx264/mp4)、2=効率的な共有(hevc/mp4)、3=編集用(all-intra H.264/mp4)、4=交換用(ProRes/mov)、5=最高品質(all-intra H.264 4:4:4/mp4)、6=最速(ハードウェア h264/mp4)
 
@@ -6345,7 +6333,7 @@ Find / Next
 == 検索 / 次へ
 
 Find a map and join a server
-== Find a map and join a server
+== マップを探してサーバーに参加
 
 Find all ban records for the specified IP address
 == 指定された IP アドレスのすべての禁止記録を検索
@@ -6597,7 +6585,7 @@ FPS only
 == FPS のみ
 
 FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+== FPS パネルの内容：0 FPS のみ、1 フレーム時間、2 ネットワークとフレーム時間、3 メインスレッド時間
 
 Fraction of players needed to pass a vote
 == 投票成立に必要なプレイヤーの割合
@@ -6782,9 +6770,6 @@ Full map listen in same room
 Full quality nameplate count
 == フル品質を保つネームプレート数
 
-Full replay: %s
-== リプレイ全体: %s
-
 Full width
 == 全幅
 
@@ -6872,8 +6857,8 @@ Gaussian
 General
 == 一般
 
-General DDNet gameplay display: showing other players and their shadow opacity, background quads and the default zoom.
-== DDNet の一般的な表示設定：他のプレイヤーとその影の不透明度、背景クアッド、デフォルトのズーム。
+General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.
+== DDNet の一般的な表示設定：他のプレイヤーとその影の不透明度、およびデフォルトのズーム。
 
 Generated skin outline color
 == 生成アウトラインの色
@@ -7258,6 +7243,9 @@ Hello from ui_widget::Modal
 
 Hello there
 == こんにちは
+
+Help
+== ヘルプ
 
 Help: %s
 == ヘルプ：%s
@@ -7679,8 +7667,8 @@ HUD editor layout
 HUD editor preview
 == HUD エディタープレビュー
 
-HUD notifications
-== HUD 通知
+HUD notification bar
+== HUD 通知バー
 
 HUD rainbow colors
 == HUD レインボーカラー
@@ -8180,9 +8168,6 @@ Invite to team
 Invites are disabled
 == 招待は無効です
 
-It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
-== これは診断用のオーバーレイで、ゲームプレイのデータではありません。マップを覆うときは不透明度を下げてください。
-
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 == Gores モードでのみ表示されます。チームなしのプレイヤーも数えるにはチーム 0 を含めるを有効にします。
 
@@ -8401,9 +8386,6 @@ Keyframe interval (GOP)
 
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 == デモ書き出しのキーフレーム間隔（GOP、フレーム）（0 = エンコーダーの既定、1 = 全フレームイントラ、60 = 推奨）
-
-Keyframe interval (GOP):
-== キーフレーム間隔 (GOP):
 
 Keypad
 == 左手用キーパッド
@@ -10574,9 +10556,6 @@ Notification background
 Notification bar background color
 == 通知バーの背景色
 
-Notification bar echo inherits chat echo color
-== 通知バー echo がチャット echo の色を継承
-
 Notification bar overrides echo messages
 == 通知バーが echo メッセージを引き継ぐ
 
@@ -10595,14 +10574,8 @@ Notification bar shows server help
 Notification bar shows unknown server messages
 == 通知バーに不明なサーバーメッセージを表示
 
-Notification bar system message text color
-== 通知バーのシステムメッセージテキスト色
-
 Notification display duration (ms)
 == 通知バーの表示時間（ミリ秒）
-
-Notification echo overlay text color
-== 通知バー echo のテキスト色を上書き
 
 Notification hold time
 == 通知の表示時間
@@ -10836,7 +10809,7 @@ Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
 Open server browser
-== Open server browser
+== サーバーブラウザーを開く
 
 Open settings
 == 設定を開く
@@ -11420,6 +11393,9 @@ Play rank ghost replay sounds and hit effects locally
 Play replay
 == リプレイを再生
 
+Play shadow replay sounds and hit effects locally
+== ゴーストリプレイの効果音とヒットエフェクトをローカルで再生
+
 Play slide-in rotation animation when switching weapon
 == 武器切り替え時にスライドイン回転アニメーションを再生
 
@@ -11440,6 +11416,9 @@ Play/pause the current demo
 
 Playback options
 == 再生オプション
+
+Playback speed
+== 倍速
 
 Playback volume
 == 再生音量
@@ -12431,20 +12410,20 @@ Quads are used for background decoration
 Quality
 == 品質
 
-Quality (CQ):
-== 画質 (CQ):
+Quality (CQ)
+== 画質 (CQ)
 
-Quality (CRF):
-== 画質 (CRF):
+Quality (CRF)
+== 画質 (CRF)
 
-Quality (fixed):
-== 画質（形式固定）:
+Quality (fixed)
+== 画質（形式固定）
 
-Quality (ICQ):
-== 画質 (ICQ):
+Quality (ICQ)
+== 画質 (ICQ)
 
-Quality (QP):
-== 画質 (QP):
+Quality (QP)
+== 画質 (QP)
 
 Quality from 0 to 51; lower is clearer and larger. Leave empty to use the video encoding CRF.
 == 画質は 0～51 です。小さいほど高画質でファイルが大きくなります。空欄の場合は下の動画エンコード CRF を使用します。
@@ -12454,9 +12433,6 @@ Quality is fixed by the selected format.
 
 Quality tier
 == ネット品質に追従
-
-Quality:
-== 画質:
 
 Query current map info
 == 現在のマップ情報を照会
@@ -13472,6 +13448,9 @@ Review existing files
 Reviews configuration values that differ from their defaults and resets them.
 == 既定値と異なる設定値を確認し、リセットできます。
 
+Rewind / Fast forward
+== 巻き戻し / 早送り
+
 Rewind practice world
 == 練習ワールドを巻き戻す
 
@@ -13738,6 +13717,9 @@ Save-function is disabled on this server
 
 Saved
 == 保存しました
+
+Saved custom UI theme values (internal)
+== 保存されたカスタム UI テーマ値（内部）
 
 Saved with your title and shared with other QmClient players.
 == 称号と一緒に保存され、他のQmClientプレイヤーに共有されます。
@@ -14199,7 +14181,7 @@ Server browser filter string
 == サーバーブラウザフィルター文字列
 
 Server browser guide
-== Server browser guide
+== サーバーブラウザーガイド
 
 Server browser sort column
 == サーバーブラウザのソート列
@@ -15107,6 +15089,9 @@ Show only frozen Tees in indicators
 Show only modified config variables
 == 変更された設定変数のみを表示
 
+Show only players on your own team; other teams are hidden.
+== 自分のチームのプレイヤーのみ表示し、他のチームは非表示にします。
+
 Show only servers with unfinished maps
 == 未完了マップのあるサーバーのみ表示
 
@@ -15343,6 +15328,9 @@ Show sponsor QR code
 
 Show start menu image
 == スタートメニュー画像を表示
+
+Show static borders
+== 静的枠線を表示
 
 Show stats
 == 統計を表示
@@ -16001,6 +15989,9 @@ Some map sounds could not be loaded. Check the local console for details.
 Something hookable
 == フック可能なブロック
 
+Sort
+== 並べ替え
+
 Sort by command
 == コマンド順で並べ替え
 
@@ -16309,6 +16300,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 統計ボード
+
+Static UI borders: 0=borderless (default), 1=show borders
+== 静的な UI 枠線: 0=枠線なし（デフォルト）、1=枠線を表示
 
 Statistics
 == 統計データ
@@ -16670,8 +16664,8 @@ System message color
 System message text gradient color
 == システムメッセージ文字のグラデーション色
 
-System prompt text color
-== システムプロンプトテキスト色
+System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+== システムプロンプトはチャットのシステムメッセージの色に従い、Echo は元のチャット色に従います。カテゴリフィルターと通知背景は「カスタマイズ」にあります。
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：適用 · 上下キー：選択
@@ -17429,11 +17423,11 @@ Tick "Replace non-friend names with ID", "Replace non-friend skins with default"
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
 == Gores 溺死ボードを表示をオンにし、表示プレイヤー数とカードの不透明度を設定、アバターにはプレイヤー Tee を表示を追加します。
 
-Tick "Show inputs", then size and place it with "Keyboard size", "Mouse size", "Opacity" and the position sliders.
-== 入力を表示をオンにし、キーボードの大きさ、マウスの大きさ、不透明度、位置スライダーでサイズと位置を整えます。
+Tick "Show inputs", then size it with "Keyboard size", "Mouse size" and "Opacity"; drag or scroll it in the HUD editor to set its position.
+== 「入力を表示」をオンにし、「キーボードサイズ」「マウスサイズ」「不透明度」でサイズを調整します。位置は HUD エディターでドラッグまたはスクロールして設定します。
 
-Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Show background quads" and "Default zoom" for the view.
-== 「他のプレイヤーを表示」を有効にすると他のチームが半透明で描画されます。その下の依存行で影の不透明度を設定し、「背景クアッドを表示」と「デフォルトのズーム」で表示を調整できます。
+Tick "Show others" to draw other teams translucently, set their shadow opacity in the dependent row below it, and use "Default zoom" for the view; "Show background quads" moved to the Background card.
+== 「他のプレイヤーを表示」をオンにすると他のチームが半透明で描画されます。その下の依存行で影の不透明度を設定し、表示には「デフォルトのズーム」を使用します。「背景クアッドを表示」は「背景」カードに移動しました。
 
 Tick any of "Show key stuck status", "Show hammer status", "Show dummy control status" or "Show dummy copy status".
 == キーの引っかかり表示、ハンマー状態を表示、dummy 操作状態を表示、dummy コピー状態を表示のうち、必要なものをオンにします。
@@ -17832,7 +17826,7 @@ Total: %d save(s)
 == 合計: %d 個のセーブ
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
-== Tracy GPU measurement: force single-threaded command recording for trace integrity
+== Tracy GPU 測定: trace の整合性を保つためコマンド記録を単一スレッドに強制
 
 Trail alpha
 == トレイルの透明度
@@ -18029,6 +18023,9 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores モードを有効にするの項目をオンにするか、Gores モードで自動有効化に任せ、自動武器切り替えなどの項目を選び、Gores モードキーを割り当てます。
 
+Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+== 「HUD 通知バーを有効にする」をオンにし、「重要なサーバープロンプトを通知として表示」または「Echo メッセージを通知にルーティング」を選びます。「カスタマイズ」で表示時間、文字サイズ、アニメーション、色を設定できます。
+
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 「パイメニューを有効化」をオンにし、「バインド」ページで「パイメニュー」コマンドを割り当ててください。プレイヤーの近くでそのキーを押したまま、項目の上で離します。項目を 2 つのリスト間でドラッグすると表示/非表示を切り替えられます。
 
@@ -18055,9 +18052,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 == フック強度アイコンインジケーター表示をオンにし、必要ならフック強度数値インジケーターもオンにして、フック強度の範囲を選びます。
-
-Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
-== 重要なサーバー案内を通知で表示、または Echo メッセージを通知に回すをオンにし、表示時間と通知の文字サイズを設定します。
 
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 自分の座標を表示または他のプレイヤーの座標を表示をオンにし、次に X を表示と Y を表示を選びます。
@@ -18190,6 +18184,9 @@ UI server address
 
 UI size percentage
 == UI スケールのパーセンテージ
+
+UI theme preset: 0=default, 1=custom
+== UI テーマプリセット: 0=デフォルト、1=カスタム
 
 Unable to delete %d selected items. The first failing item was '%s'.
 == 選択した %d 個のアイテムを削除できませんでした。最初に失敗したアイテムは「%s」です。
@@ -18667,12 +18664,6 @@ Use one custom outline color for all procedural entity types
 
 Use one outline color
 == 輪郭色を統一
-
-Use original style
-== オリジナルスタイルを使用
-
-Use original style for Dynamic Island
-== ダイナミックアイランドでオリジナルスタイルを使用
 
 Use pre-input to predict other players for more accurate input prediction
 == プリ入力を使用して他のプレイヤーを予測し、より正確な入力予測を実現
@@ -20024,10 +20015,6 @@ Sets how much motion the interface plays (transitions, card entrance, reorder an
 == インターフェースの動きの量（遷移・カードの登場・並べ替え・スクロール感）と、各入力欄のカーソル形状を設定します。
 
 [card-wiki]
-Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.
-== FPS、フレーム時間、RTT、予測リードを表示します。ガイド線を超えるバーは 60 FPS のフレーム予算を超えています。
-
-[card-wiki]
 The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.
 == 表示対象は Tee の色とアイコンの両方に適用されます。各アイコンは方向キー表示と独立して切り替えられます。
 
@@ -20042,10 +20029,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == 「ネームプレートのテキスト効果」をオンにし、「個別調整」を開いてから「枠線」「グラデーション」「レインボー」「発光」を有効にし、対応する範囲と色を設定してください。
-
-[card-wiki]
-Use cl_show_perf 1 to show the panel.
-== cl_show_perf 1 を入力するとパネルが表示されます。
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
@@ -20134,14 +20117,6 @@ Hook
 [Direct touch input]
 Relative aim
 == 相対照準
-
-[Editor]
-Render map
-== Render map
-
-[Editor]
-Render the entire map design to a PNG image.
-== Render the entire map design to a PNG image.
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

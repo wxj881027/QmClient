@@ -853,7 +853,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	const ColorRGBA CodeText = ResolveUiSurfaceForeground(CodeSurface);
 	if(BlurBackdrop)
 		Ui()->RenderGaussianBlur(MainView, 1.0f, IGraphics::CORNER_ALL, ui_token::radius::CARD);
-	DrawRoundedSurface(Ui(), MainView, Theme.m_Surface, Theme.m_Border, ui_token::radius::CARD, ui_token::bind_studio::BORDER_WIDTH);
+	DrawRoundedSurface(Ui(), MainView, Theme.m_Surface, ResolveUiStaticBorder(Theme.m_Border), ui_token::radius::CARD, ResolveUiStaticBorderWidth(ui_token::bind_studio::BORDER_WIDTH));
 	Ui()->ClipEnable(&MainView);
 
 	// ==== 内边距 ====
@@ -1593,7 +1593,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	// 正文自身也夹进 Editor：行号槽与正文的裁剪、底板的圆角、输入框的裁剪
 	// 三者必须同源，否则正文会从底板圆角外侧露出来（实机看到的背景溢出）。
 	Ui()->ClipEnable(&Editor);
-	DrawRoundedSurface(Ui(), Editor, CodeSurface, Theme.m_Border, ui_token::radius::BASE, ui_token::bind_studio::BORDER_WIDTH);
+	DrawRoundedSurface(Ui(), Editor, CodeSurface, ResolveUiStaticBorder(Theme.m_Border), ui_token::radius::BASE, ResolveUiStaticBorderWidth(ui_token::bind_studio::BORDER_WIDTH));
 	DrawRoundedSurface(Ui(), Gutter, ResolveConfiguredControlSurface().WithMultipliedAlpha(0.55f), ColorRGBA(), ui_token::radius::BASE);
 	Ui()->ClipDisable();
 
@@ -1756,7 +1756,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		if(PanelY + PanelH > Editor.y + Editor.h)
 			PanelY = std::max(Editor.y, Caret.y - PanelH);
 		CUIRect Panel{PanelX, PanelY, PanelW, PanelH};
-		DrawRoundedSurface(Ui(), Panel, ResolveConfiguredDropdownSurface(), Theme.m_Border, ui_token::radius::BASE, ui_token::bind_studio::BORDER_WIDTH);
+		DrawRoundedSurface(Ui(), Panel, ResolveConfiguredDropdownSurface(), ResolveUiStaticBorder(Theme.m_Border), ui_token::radius::BASE, ResolveUiStaticBorderWidth(ui_token::bind_studio::BORDER_WIDTH));
 		// 高亮项必须能看见：候选多于可见行时，把窗口跟着选中项滚动。
 		const vec2 Mouse = Ui()->MousePos();
 		const bool MouseMoved = Mouse != State.m_Completion.m_LastMousePosition;

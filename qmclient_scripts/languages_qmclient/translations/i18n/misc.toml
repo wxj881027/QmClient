@@ -21087,3 +21087,67 @@ brazilian_portuguese = "Separe as palavras-chave com , ; |. Cada uma deve corres
 portuguese = "Separa as palavras-chave com , ; |. Cada uma tem de corresponder à mensagem inteira, ignorando maiúsculas e espaços nas extremidades. A expressão regular só se aplica ao acionador."
 turkish = "Anahtar kelimeleri , ; | ile ayır. Büyük ve küçük harf farkı ile baştaki ve sondaki boşluklar yok sayılır. Kelime tüm mesajla eşleşmelidir. Düzenli ifade yalnızca tetikleyiciye uygulanır."
 polish = "Oddziel słowa kluczowe znakami , ; |. Każde musi pasować do całej wiadomości z pominięciem wielkości liter i skrajnych spacji. Wyrażenie regularne dotyczy tylko wyzwalacza."
+
+[[message]]
+key = "Enable Dynamic Island"
+[message.translations]
+simplified_chinese = "启用灵动岛"
+traditional_chinese = "啟用靈動島"
+japanese = "ダイナミックアイランドを有効にする"
+korean = "다이내믹 아일랜드 활성화"
+russian = "Включить динамический остров"
+german = "Dynamische Insel aktivieren"
+spanish = "Activar isla dinámica"
+french = "Activer l’île dynamique"
+brazilian_portuguese = "Ativar ilha dinâmica"
+portuguese = "Ativar ilha dinâmica"
+turkish = "Dinamik adayı etkinleştir"
+polish = "Włącz dynamiczną wyspę"
+
+[[message]]
+key = "Enable HUD notification bar"
+[message.translations]
+simplified_chinese = "启用 HUD 通知栏"
+traditional_chinese = "啟用 HUD 通知欄"
+japanese = "HUD 通知バーを有効にする"
+korean = "HUD 알림바 활성화"
+russian = "Включить панель уведомлений HUD"
+german = "HUD-Benachrichtigungsleiste aktivieren"
+spanish = "Activar barra de notificaciones del HUD"
+french = "Activer la barre de notifications HUD"
+brazilian_portuguese = "Ativar barra de notificações do HUD"
+portuguese = "Ativar barra de notificações HUD"
+turkish = "HUD bildirim çubuğunu etkinleştir"
+polish = "Włącz pasek powiadomień HUD"
+
+[[message]]
+key = "HUD notification bar"
+[message.translations]
+simplified_chinese = "HUD 通知栏"
+traditional_chinese = "HUD 通知欄"
+japanese = "HUD 通知バー"
+korean = "HUD 알림바"
+russian = "Панель уведомлений HUD"
+german = "HUD-Benachrichtigungsleiste"
+spanish = "Barra de notificaciones del HUD"
+french = "Barre de notifications HUD"
+brazilian_portuguese = "Barra de notificações do HUD"
+portuguese = "Barra de notificações HUD"
+turkish = "HUD bildirim çubuğu"
+polish = "Pasek powiadomień HUD"
+
+[[message]]
+key = "Show only players on your own team; other teams are hidden."
+[message.translations]
+simplified_chinese = "只显示自己队伍的玩家；其他队伍会被隐藏。"
+traditional_chinese = "只顯示自己隊伍的玩家；其他隊伍會被隱藏。"
+japanese = "自分のチームのプレイヤーのみ表示し、他のチームは非表示にします。"
+korean = "자기 팀 플레이어만 표시하고 다른 팀은 숨깁니다."
+russian = "Показывать только игроков своей команды; другие команды скрываются."
+german = "Nur Spieler des eigenen Teams anzeigen; andere Teams werden ausgeblendet."
+spanish = "Mostrar solo jugadores de tu propio equipo; los demás equipos se ocultan."
+french = "Afficher uniquement les joueurs de votre équipe ; les autres équipes sont masquées."
+brazilian_portuguese = "Mostrar apenas jogadores do seu próprio time; outras equipes ficam ocultas."
+portuguese = "Mostrar apenas jogadores da tua própria equipa; as outras equipas ficam ocultas."
+turkish = "Yalnızca kendi takımındaki oyuncuları göster; diğer takımlar gizlenir."
+polish = "Pokazuj tylko graczy z własnej drużyny; inne drużyny są ukryte."

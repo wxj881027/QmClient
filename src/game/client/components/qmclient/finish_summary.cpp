@@ -518,7 +518,7 @@ void CQmFinishSummary::OnUpdate()
 		g_Config.m_QmFinishSummaryPreview = 0;
 		return;
 	}
-	const bool HudEnabled = !g_Config.m_QmHudIslandUseOriginalStyle && g_Config.m_ClShowhud;
+	const bool HudEnabled = g_Config.m_QmHudIslandEnabled && g_Config.m_ClShowhud;
 	if(!HudEnabled)
 		g_Config.m_QmFinishSummaryPreview = 0;
 	if(!HudEnabled || (!g_Config.m_QmFinishSummary && !m_State.Previewing()))
@@ -673,7 +673,7 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 	const bool Positive = Summary.m_Comparison == EComparison::FIRST || Summary.m_Comparison == EComparison::BEST || Summary.m_Comparison == EComparison::IMPROVED;
 	if(Summary.m_LocalRank.m_Status == EStatus::READY && Summary.m_LocalRank.m_Value == 1 && Summary.m_LocalRankTotal.m_Value > 1 && Positive)
 		Summary.m_IsServerBest = true;
-	const bool Show = g_Config.m_QmFinishSummary && !g_Config.m_QmHudIslandUseOriginalStyle && g_Config.m_ClShowhud;
+	const bool Show = g_Config.m_QmFinishSummary && g_Config.m_QmHudIslandEnabled && g_Config.m_ClShowhud;
 	if(Show)
 	{
 		PrepareRequests(true);
@@ -703,7 +703,7 @@ void CQmFinishSummary::CollectOnlineTimes(std::vector<SOnlineTime> &vTimes) cons
 
 bool CQmFinishSummary::SuppressesFinishMessage(int ClientId, int64_t TimeMs) const
 {
-	if(!g_Config.m_QmFinishSummary || g_Config.m_QmHudIslandUseOriginalStyle || !g_Config.m_ClShowhud ||
+	if(!g_Config.m_QmFinishSummary || !g_Config.m_QmHudIslandEnabled || !g_Config.m_ClShowhud ||
 		Client()->State() != IClient::STATE_ONLINE || GameClient()->m_RankGhost.IsViewModeActive())
 		return false;
 	if(m_Connection != g_Config.m_ClDummy || m_ClientId != GameClient()->m_aLocalIds[g_Config.m_ClDummy])

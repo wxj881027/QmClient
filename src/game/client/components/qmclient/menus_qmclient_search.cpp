@@ -22,6 +22,7 @@
 #include <game/client/QmUi/SettingsSearchSession.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiKeyHints.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
@@ -643,6 +644,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		ui_widget::SInputFieldOptions InputOptions;
 		InputOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
 		InputOptions.m_FullPill = true;
+		InputOptions.m_FocusGlow = false;
 		InputOptions.m_Clearable = HasSearchQuery;
 		InputOptions.m_SearchHotkeyEnabled = SearchInputAvailable;
 		InputOptions.m_FontSize = SearchInputFontSize;
@@ -700,15 +702,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			SuggestionProps.SetColor(ui_token::color::TEXT_SECONDARY.WithAlpha(ui_token::global_search::SUGGESTION_ALPHA));
 			Ui()->DoLabel(&HintLayout.m_Suggestion, pSuggestion, SearchInputFontSize, TEXTALIGN_ML, SuggestionProps);
 
-			static CButtonContainer s_GlobalSearchHintKey;
-			ui_widget::SButtonSurfaceOptions KeyOptions;
-			KeyOptions.m_Role = EUiButtonRole::SECONDARY;
-			KeyOptions.m_Radius = ui_token::radius::TIGHT;
-			KeyOptions.m_BorderWidth = ui_token::feedback::ICON_BORDER_WIDTH;
-			KeyOptions.m_HoveredOverride = false;
-			const ColorRGBA KeyFill = ui_widget::DrawButtonSurface(InputCtx, &s_GlobalSearchHintKey, HintLayout.m_Key, KeyOptions);
-			CUiScopedSurfaceText KeyText(TextRender(), KeyFill);
-			Ui()->DoLabel(&HintLayout.m_Key, "TAB", SmallSize, TEXTALIGN_MC);
+			ui_widget::DrawKeyCap(InputCtx, HintLayout.m_Key, "TAB", SmallSize);
 
 			SLabelProperties ActionProps;
 			ActionProps.m_MaxWidth = HintLayout.m_Action.w;

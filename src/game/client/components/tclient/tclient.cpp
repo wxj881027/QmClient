@@ -1990,7 +1990,7 @@ void CTClient::OnStateChange(int NewState, int OldState)
 
 void CTClient::CheckDuoPracticeRescue()
 {
-	if(!g_Config.m_QmDuoPracticeAutoRescue || Client()->State() != IClient::STATE_ONLINE ||
+	if(Client()->State() != IClient::STATE_ONLINE ||
 		GameClient()->m_FastPractice.Enabled() || !Client()->DummyConnected())
 	{
 		m_ServerDuoRescue.Reset();
@@ -2021,7 +2021,8 @@ void CTClient::CheckDuoPracticeRescue()
 		m_ServerDuoRescue.Suspend();
 		return;
 	}
-	if(!m_ServerDuoRescue.Observe(Client()->GameTick(g_Config.m_ClDummy), BothFrozen))
+	// 关闭自动救援时仍观察冻结状态：暂停计时并保留已触发标记，真正解冻后才允许下次触发。
+	if(!m_ServerDuoRescue.Observe(Client()->GameTick(g_Config.m_ClDummy), BothFrozen, g_Config.m_QmDuoPracticeAutoRescue != 0))
 		return;
 
 	// /r 只救援发起连接。分别发送，不依赖当前操控角色或分身复制设置。

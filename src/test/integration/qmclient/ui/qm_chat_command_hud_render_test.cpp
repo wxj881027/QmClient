@@ -57,11 +57,14 @@ TEST_F(QmChatCommandHudRender, OpenCompletionPanelUsesCompletionTokens)
 				return Surface.m_FillColor == vec4(Color.r, Color.g, Color.b, Color.a);
 			});
 		};
-		EXPECT_TRUE(HasFill(ui_token::chat::completion::PANEL_BG));
+		// 面板底与聊天行菜单共用动态岛背景，不再读取控制台配色。
+		EXPECT_TRUE(HasFill(ResolveConfiguredHudIslandBackground()));
 		// 选中底跟随全局强调色，不再与控制台命令语法色相同。
 		EXPECT_TRUE(HasFill(ResolveConfiguredAccentColor().WithAlpha(0.22f)));
 	};
 
+	g_Config.m_QmHudIslandBgColor = 0x000040;
+	g_Config.m_QmHudIslandBgOpacity = 80;
 	g_Config.m_QmConsoleColorScheme = QmConsoleAppearance::k_BuiltinSchemeBase;
 	g_Config.m_QmConsoleOpacity = 95;
 	CheckColors();

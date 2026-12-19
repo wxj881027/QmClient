@@ -2,6 +2,7 @@
 
 #include "update_version.h"
 
+#include <base/mem.h>
 #include <base/system.h>
 
 #include <engine/external/json-parser/json.h>
@@ -213,6 +214,31 @@ bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *
 	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, false, Arm64Build, LocalIsCandidateBuild);
 }
 
+bool ValidateQmClientUpdateManifest(const char *pVersion, const char *pPackageName, uint64_t PackageSize, const uint8_t *pPackageSha256, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build, bool LocalIsCandidateBuild)
+{
+	Manifest = {};
+	SetError(pError, ErrorSize, "Invalid update manifest");
+	if((PortableBuild && SetupPackage) || !pVersion || !pPackageName || !pPackageSha256 || !pCurrentVersion)
+		return false;
+	SQmClientVersion Version;
+	if(!NormalizeVersion(pVersion, Manifest.m_aVersion, sizeof(Manifest.m_aVersion), Version) ||
+		!IsQmClientRemoteVersionNewer(Manifest.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild, LocalIsCandidateBuild))
+	{
+		SetError(pError, ErrorSize, "Update manifest version is not newer");
+		return false;
+	}
+	const char *pExpectedPackage = SetupPackage ? (Arm64Build ? "QmClient-Setup-arm64.exe" : "QmClient-Setup.exe") : (SevenZipPackage ? (PortableBuild ? "QmClient-windows-portable.7z" : "QmClient-windows.7z") : (PortableBuild ? "QmClient-windows-portable.zip" : "QmClient-windows.zip"));
+	if(str_comp(pPackageName, pExpectedPackage) != 0 || PackageSize == 0 || PackageSize > MAX_UPDATE_PACKAGE_SIZE)
+	{
+		SetError(pError, ErrorSize, "Update manifest package metadata is invalid");
+		return false;
+	}
+	Manifest.m_PackageSize = PackageSize;
+	mem_copy(Manifest.m_PackageSha256.data, pPackageSha256, sizeof(Manifest.m_PackageSha256.data));
+	SetError(pError, ErrorSize, "");
+	return true;
+}
+
 bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build, bool LocalIsCandidateBuild)
 {
 	Manifest = {};
@@ -230,24 +256,16 @@ bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char 
 		pVersion->type != json_string || pPackage->type != json_object || pFiles->type != json_array)
 		return false;
 
-	SQmClientVersion Version;
-	if(!NormalizeVersion(json_string_get(pVersion), Manifest.m_aVersion, sizeof(Manifest.m_aVersion), Version) ||
-		!IsQmClientRemoteVersionNewer(Manifest.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild, LocalIsCandidateBuild))
-	{
-		SetError(pError, ErrorSize, "Update manifest version is not newer");
-		return false;
-	}
 	const json_value *pName = json_object_get(pPackage, "name");
 	const json_value *pSize = json_object_get(pPackage, "size");
 	const json_value *pSha256 = json_object_get(pPackage, "sha256");
-	if(!pName || !pSize || !pSha256 || pName->type != json_string || str_comp(json_string_get(pName), SetupPackage ? (Arm64Build ? "QmClient-Setup-arm64.exe" : "QmClient-Setup.exe") : (SevenZipPackage ? (PortableBuild ? "QmClient-windows-portable.7z" : "QmClient-windows.7z") : (PortableBuild ? "QmClient-windows-portable.zip" : "QmClient-windows.zip"))) != 0 ||
-		pSize->type != json_integer || pSize->u.integer <= 0 || static_cast<uint64_t>(pSize->u.integer) > MAX_UPDATE_PACKAGE_SIZE ||
-		pSha256->type != json_string || sha256_from_str(&Manifest.m_PackageSha256, json_string_get(pSha256)) != 0)
+	SHA256_DIGEST PackageSha256;
+	if(!pName || !pSize || !pSha256 || pName->type != json_string || pSize->type != json_integer || pSha256->type != json_string ||
+		sha256_from_str(&PackageSha256, json_string_get(pSha256)) != 0)
 	{
 		SetError(pError, ErrorSize, "Update manifest package metadata is invalid");
 		return false;
 	}
-	Manifest.m_PackageSize = static_cast<uint64_t>(pSize->u.integer);
-	SetError(pError, ErrorSize, "");
-	return true;
+	const uint64_t PackageSize = pSize->u.integer > 0 ? static_cast<uint64_t>(pSize->u.integer) : 0;
+	return ValidateQmClientUpdateManifest(json_string_get(pVersion), json_string_get(pName), PackageSize, PackageSha256.data, pCurrentVersion, Manifest, pError, ErrorSize, LocalIsDevelopmentBuild, SetupPackage, PortableBuild, SevenZipPackage, Arm64Build, LocalIsCandidateBuild);
 }

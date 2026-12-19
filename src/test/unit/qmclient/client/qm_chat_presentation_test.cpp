@@ -21,6 +21,8 @@ TEST(QmChatPresentation, InputExpandsHistoryIndependentlyOfAmbientChatVisibility
 	EXPECT_TRUE(CChat::ShouldShowLargeArea(false, true, 0));
 	EXPECT_TRUE(CChat::ShouldShowLargeArea(false, true, 1));
 	EXPECT_TRUE(CChat::ShouldShowLargeArea(true, false, 0));
+	// HUD 编辑器始终预览展开历史，避免收起态的裁剪线切掉预览最上面一行。
+	EXPECT_TRUE(CChat::ShouldShowLargeArea(false, false, 0, true));
 }
 
 TEST(QmChatPresentation, InputShowsLiveHistoryWithoutOverridingPlaybackOrExportVisibility)

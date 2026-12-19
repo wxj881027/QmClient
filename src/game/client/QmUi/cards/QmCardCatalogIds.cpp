@@ -52,7 +52,6 @@ namespace qm_card_catalog
 			"qm:dummy_miniview",
 			"qm:coords",
 			"qm:player_stats",
-			"qm:debug_graph",
 			"qm:input_overlay",
 			"qm:hud_notifications",
 			"qm:voice",

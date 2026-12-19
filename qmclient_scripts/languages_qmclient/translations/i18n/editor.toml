@@ -6392,3 +6392,37 @@ key = "Group %d"
 context = "Editor"
 [message.translations]
 simplified_chinese = "图层组 %d"
+
+[[message]]
+key = "Render map"
+context = "Editor"
+[message.translations]
+simplified_chinese = "渲染地图"
+traditional_chinese = "渲染地圖"
+japanese = "マップをレンダリング"
+korean = "맵 렌더링"
+russian = "Рендерить карту"
+german = "Karte rendern"
+spanish = "Renderizar mapa"
+french = "Rendre la carte"
+brazilian_portuguese = "Renderizar mapa"
+portuguese = "Renderizar mapa"
+turkish = "Haritayı işle"
+polish = "Renderuj mapę"
+
+[[message]]
+key = "Render the entire map design to a PNG image."
+context = "Editor"
+[message.translations]
+simplified_chinese = "将整个地图设计渲染为 PNG 图像。"
+traditional_chinese = "將整個地圖設計渲染為 PNG 圖像。"
+japanese = "マップデザイン全体を PNG 画像にレンダリングします。"
+korean = "전체 맵 디자인을 PNG 이미지로 렌더링합니다."
+russian = "Рендерит весь дизайн карты в изображение PNG."
+german = "Rendert das gesamte Kartendesign in ein PNG-Bild."
+spanish = "Renderiza todo el diseño del mapa en una imagen PNG."
+french = "Rend tout le dessin de la carte dans une image PNG."
+brazilian_portuguese = "Renderiza todo o design do mapa em uma imagem PNG."
+portuguese = "Renderiza todo o design do mapa numa imagem PNG."
+turkish = "Tüm harita tasarımını bir PNG görüntüsüne işler."
+polish = "Renderuje cały projekt mapy do obrazu PNG."

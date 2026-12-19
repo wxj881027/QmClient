@@ -46,6 +46,42 @@ pub unsafe extern "C" fn qm_update_verify_manifest_package(
     )
 }
 
+/// Verifies a manifest and returns its signed version/package metadata.
+#[no_mangle]
+pub unsafe extern "C" fn qm_update_verify_manifest_metadata(
+    manifest: *const u8,
+    manifest_size: usize,
+    signature: *const u8,
+    signature_size: usize,
+    setup_package: u8,
+    version: *mut c_char,
+    version_size: usize,
+    package_name: *mut c_char,
+    package_name_size: usize,
+    package_size: *mut u64,
+    package_digest: *mut u8,
+    package_digest_size: usize,
+    error: *mut c_char,
+    error_size: usize,
+) -> bool {
+    ::qm_update::ffi_verify_manifest_metadata(
+        manifest,
+        manifest_size,
+        signature,
+        signature_size,
+        setup_package,
+        version,
+        version_size,
+        package_name,
+        package_name_size,
+        package_size,
+        package_digest,
+        package_digest_size,
+        error,
+        error_size,
+    )
+}
+
 /// Verifies the detached Ed25519 signature for a package SHA-256 digest.
 #[no_mangle]
 pub unsafe extern "C" fn qm_update_verify_package_digest(

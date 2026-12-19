@@ -37,6 +37,7 @@ namespace qm_module
 		PlayerStats,
 		CollisionHitbox,
 		HJAssist,
+		// 卡片已移除（并入图像页「显示 FPS」的从属行）；保留枚举与 stableId 供旧布局解析。
 		DebugGraph,
 		InputOverlay,
 		HudNotifications,

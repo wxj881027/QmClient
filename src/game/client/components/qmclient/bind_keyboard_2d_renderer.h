@@ -151,8 +151,9 @@ namespace qm_bind_studio
 			CUIRect Shadow = Plate;
 			Shadow.y += Pitch * 0.09f;
 			DrawSurface(Ui, Camera, Shadow, Pixel, -Pitch * 0.20f, Ui.ScaleControlAlpha(ui_token::color::NEUTRAL_BLACK.WithAlpha(0.24f)), ui_token::color::COLOR_TRANSPARENT, Radius);
-			DrawSurface(Ui, Camera, Plate, Pixel, -Pitch * 0.13f, Ui.ScaleControlAlpha(ui_token::bind_studio::PLATE_2D),
-				Ui.ScaleControlAlpha(ui_token::bind_studio::BORDER_GLASS), Radius, ui_token::bind_studio::BORDER_WIDTH);
+			const ColorRGBA PlateFill = CompositeUiSurface(ResolveConfiguredInterfaceSurface(1.0f, ui_token::panel::SURFACE_COLOR_SCALE), ui_token::color::SURFACE_BACKDROP);
+			DrawSurface(Ui, Camera, Plate, Pixel, -Pitch * 0.13f, Ui.ScaleControlAlpha(PlateFill),
+				Ui.ScaleControlAlpha(ResolveUiStaticBorder(ui_token::color::BORDER_SUBTLE)), Radius, ResolveUiStaticBorderWidth(ui_token::bind_studio::BORDER_WIDTH));
 		}
 
 		static void DrawFallback(CUi &Ui, const SKeyboard2DCamera &Camera, const CBinds &Binds, int Key, const char *pLabel, const CUIRect &Rect, const SKeycapStyle &Style, float Pixel)

@@ -242,10 +242,9 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 					g_Config.m_ClShowOthers = g_Config.m_ClShowOthers != SHOW_OTHERS_ON ? SHOW_OTHERS_ON : SHOW_OTHERS_OFF;
 			}
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
-			// 约定 A：影子不透明度是「显示其他玩家」的内部配置项（从属行）。
-			// 主控关闭时整行不参与布局、不占高、不可交互；用 != OFF 覆盖「仅己方队伍」，
-			// 那条路径同样会画出半透明的其他玩家影子。
-			if(const auto ShowOthersOpacityRows = SettingsDependentRows::Reveal("show-others-opacity", this, Flow, g_Config.m_ClShowOthers != SHOW_OTHERS_OFF))
+			// 影子不透明度只归属「显示其他玩家」这一主控行：仅显示同队伍时该行会关闭，
+			// 不再显示其他队伍影子，因此从属行也随主控关闭一起收起。
+			if(const auto ShowOthersOpacityRows = SettingsDependentRows::Reveal("show-others-opacity", this, Flow, g_Config.m_ClShowOthers == SHOW_OTHERS_ON))
 			{
 				if(Flow.Control("show-others-opacity", DDNetMetrics.m_LineHeight, Button))
 				{
@@ -263,21 +262,15 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				// 标签源串与上一行同源，缩略后的主标签就是同一个「Show others」→「显示其他玩家」，
 				// 同一张卡里两行同名，玩家分不清第三个开关到底管什么；整句「仅显示同队伍」才是正题。
 				// 搜索/高亮仍按 pTextId 定位，不受显示文案影响。
-				Ui()->DoConfigTooltip(&s_ShowOwnTeamId, &Button, &g_Config.m_ClShowOthers);
 				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, -1, &s_ShowOwnTeamId, "Show others (own team only)", Localize("Show others (own team only)"), g_Config.m_ClShowOthers == SHOW_OTHERS_ONLY_TEAM, &Button, SLabelProperties{}, true, -1.0f, false) && CanCommit)
 				{
 					g_Config.m_ClShowOthers = g_Config.m_ClShowOthers != SHOW_OTHERS_ONLY_TEAM ? SHOW_OTHERS_ONLY_TEAM : SHOW_OTHERS_OFF;
 				}
+				// 这行和上一行共用 cl_showothers，但语义不同：不能复用配置变量自带的
+				// 「显示其他队伍的玩家（2 只显示自己队伍）」说明，否则悬浮提示与上一行一样。
+				GameClient()->m_Tooltips.DoSmallToolTip(&s_ShowOwnTeamId, &Button, Localize("Show only players on your own team; other teams are hidden."), -1.0f);
 			}
 
-			if(Flow.Control("background-quads", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
-			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClShowQuads, "Show background quads", Localize("Show background quads"), g_Config.m_ClShowQuads, &Button) && CanCommit)
-				{
-					g_Config.m_ClShowQuads ^= 1;
-				}
-				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClShowQuads, &Button, Localize("Quads are used for background decoration"));
-			}
 			if(Flow.Control("default-zoom", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
 			{
 				const int PreviousZoom = g_Config.m_ClDefaultZoom;
@@ -421,10 +414,11 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			if(Flow.Control("background-entities-color", ColorHeight, ColorRow))
 				DoLine_ColorPicker(&s_ResetId2, DDNetMetrics, &ColorRow, Localize("Entities background color"), &g_Config.m_ClBackgroundEntitiesColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClBackgroundEntitiesColor)), false);
 
-			CUIRect EditBox, ReloadButton, MapRowRect, CurrentMapRow, TileLayersRow;
+			CUIRect EditBox, ReloadButton, MapRowRect, CurrentMapRow, TileLayersRow, BackgroundQuadsRow;
 			const bool HasMapRow = Flow.Control("background-map", DDNetMetrics.m_LineHeight, MapRowRect);
 			const bool HasCurrentMapRow = Flow.Control("background-current-map", DDNetMetrics.m_LineHeight, CurrentMapRow, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			const bool HasTileLayersRow = Flow.Control("background-tile-layers", DDNetMetrics.m_LineHeight, TileLayersRow, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
+			const bool HasBackgroundQuadsRow = Flow.Control("background-quads", DDNetMetrics.m_LineHeight, BackgroundQuadsRow, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			if(Flow.Declaring())
 				return;
@@ -505,6 +499,13 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				Button = TileLayersRow;
 				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClBackgroundShowTilesLayers, "Show tiles layers from BG map", Localize("Show tiles layers from BG map"), g_Config.m_ClBackgroundShowTilesLayers, &Button) && CanCommit)
 					g_Config.m_ClBackgroundShowTilesLayers ^= 1;
+			}
+			if(HasBackgroundQuadsRow)
+			{
+				Button = BackgroundQuadsRow;
+				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClShowQuads, "Show background quads", Localize("Show background quads"), g_Config.m_ClShowQuads, &Button) && CanCommit)
+					g_Config.m_ClShowQuads ^= 1;
+				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClShowQuads, &Button, Localize("Quads are used for background decoration"));
 			}
 		});
 
