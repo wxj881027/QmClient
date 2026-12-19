@@ -75,7 +75,7 @@ namespace qm_bind_menu
 		return std::nullopt;
 	}
 
-	inline const char *TriggerCommand(EMenu Menu)
+	inline constexpr const char *TriggerCommand(EMenu Menu)
 	{
 		switch(Menu)
 		{

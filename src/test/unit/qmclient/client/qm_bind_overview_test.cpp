@@ -11,6 +11,8 @@ TEST(QmBindOverview, KnownCommandsMapToTheirGroups)
 {
 	EXPECT_EQ(GroupForCommand("+left"), EBindOptionGroup::MOVEMENT);
 	EXPECT_EQ(GroupForCommand("+right"), EBindOptionGroup::MOVEMENT);
+	EXPECT_EQ(GroupForCommand("say /pause"), EBindOptionGroup::MOVEMENT);
+	EXPECT_EQ(GroupForCommand("say /spec"), EBindOptionGroup::MOVEMENT);
 	EXPECT_EQ(GroupForCommand("kill"), EBindOptionGroup::MOVEMENT);
 	EXPECT_EQ(GroupForCommand("+weapon1"), EBindOptionGroup::WEAPON);
 	EXPECT_EQ(GroupForCommand("+nextweapon"), EBindOptionGroup::WEAPON);
@@ -20,13 +22,28 @@ TEST(QmBindOverview, KnownCommandsMapToTheirGroups)
 	EXPECT_EQ(GroupForCommand("toggle cl_dummy 0 1"), EBindOptionGroup::DUMMY);
 	EXPECT_EQ(GroupForCommand("+toggle_restore cl_dummy_hook 1"), EBindOptionGroup::DUMMY);
 	EXPECT_EQ(GroupForCommand("screenshot"), EBindOptionGroup::MISCELLANEOUS);
+	EXPECT_EQ(GroupForCommand("toggle_emote_launcher"), EBindOptionGroup::MISCELLANEOUS);
 	EXPECT_EQ(GroupForCommand("qm_timeout_disconnect"), EBindOptionGroup::MISCELLANEOUS);
+	EXPECT_EQ(GroupForCommand("+bindmenu identity"), EBindOptionGroup::BIND_MENU);
+	EXPECT_EQ(GroupForCommand("+bindmenu chat"), EBindOptionGroup::BIND_MENU);
+	EXPECT_EQ(GroupForCommand("+bindmenu assets"), EBindOptionGroup::BIND_MENU);
+	EXPECT_EQ(GroupForCommand("+bindmenu custom"), EBindOptionGroup::BIND_MENU);
+	EXPECT_EQ(GroupForCommand("+bindmenu practice"), EBindOptionGroup::CUSTOM);
+	EXPECT_EQ(GroupForCommand("qm_solo_split"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("qm_solo_split_enter"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("qm_solo_split_leave"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("toggle qm_focus_mode 0 1"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("toggle qm_gores 0 1"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("qm_self_kill_toggle"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("qm_self_kill_on"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("qm_self_kill_off"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("toggle qm_show_others_ghosts 0 1"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("+bg_draw"), EBindOptionGroup::QM_MODES);
 }
 
 TEST(QmBindOverview, UnknownCommandsFallBackToCustom)
 {
 	// 默认键位与特殊命令里不在已知动作表中的条目归入“其他”（CUSTOM）。
-	EXPECT_EQ(GroupForCommand("say /spec"), EBindOptionGroup::CUSTOM);
 	EXPECT_EQ(GroupForCommand("+scoreboard"), EBindOptionGroup::MISCELLANEOUS);
 	EXPECT_EQ(GroupForCommand("bindfile"), EBindOptionGroup::CUSTOM);
 	EXPECT_EQ(GroupForCommand("toggle cl_show_perf 0 1"), EBindOptionGroup::CUSTOM);
@@ -65,10 +82,11 @@ TEST(QmBindOverview, CommonActionsRecognizeEquivalentCustomBindings)
 		{" +jump;   +left ", "+left; +jump"},
 		{"+right;+jump; emote 2", "+right; +jump"},
 		{"+jump;echo \"right; +fire\"; +RIGHT", "+right; +jump"},
-		{"echo hello; +toggle  cl_dummy_hammer 1 0; emote_cycle 1 2", "+toggle cl_dummy_hammer 1 0"},
-		{"+toggle cl_dummy_hammer 1 0; +emote; +fire", "+fire; +toggle cl_dummy_hammer 1 0"},
+		{"echo HDF 模式; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook", PRESET_HDF_MODE},
+		{"echo DF 模式; bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook", PRESET_DF_MODE},
 		{"echo rescue; +toggle_restore inp_mousesens 1", "+toggle_restore inp_mousesens 1"},
-		{"+toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1", "echo You are using 45-degree aim;+toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1"},
+		{"+toggle cl_mouse_max_distance 2 350; +toggle_restore inp_mousesens 1", PRESET_AIM_45},
+		{"echo 你正在使用 45° 瞄准; +toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1", PRESET_AIM_45},
 	};
 	for(const auto &Example : aCases)
 	{
@@ -80,10 +98,25 @@ TEST(QmBindOverview, CommonActionsRecognizeEquivalentCustomBindings)
 	}
 }
 
+TEST(QmBindOverview, FormatPresetBindCommandLocalizesEchoAndUsesConfiguredMaxDistance)
+{
+	EXPECT_EQ(FormatPresetBindCommand(PRESET_HDF_MODE, 350, "HDF 模式"),
+		"echo HDF 模式; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook");
+	EXPECT_EQ(FormatPresetBindCommand(PRESET_DF_MODE, 350, "DF 模式"),
+		"echo DF 模式; bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook");
+	EXPECT_EQ(FormatPresetBindCommand(PRESET_AIM_45, 350, "你正在使用 45° 瞄准"),
+		"echo 你正在使用 45° 瞄准; +toggle cl_mouse_max_distance 2 350; +toggle_restore inp_mousesens 1");
+	EXPECT_EQ(FormatPresetBindCommand(PRESET_AIM_45, 2, "45°"),
+		"echo 45°; +toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1");
+	EXPECT_EQ(FormatPresetBindCommand(PRESET_HDF_MODE, 350, "HDF; \"quoted\""),
+		"echo \"HDF; \\\"quoted\\\"\"; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook");
+}
+
 TEST(QmBindOverview, ExtraGameplayCommandsAndQuotedScriptsRemainCustom)
 {
 	for(const char *pCommand : {"+left; +jump; +fire", "+left; +jump; +jump", "+left; +jump; emote_fake",
-		    "+toggle cl_dummy_hammer 1 0; +hook", "+toggle_restore inp_mousesens 12",
+		    "+toggle cl_dummy_hammer 1 0; +hook", "+fire; +toggle cl_dummy_hammer 1 0", "+toggle_restore inp_mousesens 12",
+		    "+toggle cl_mouse_max_distance 3 350; +toggle_restore inp_mousesens 1",
 		    "echo \"+left; +jump\"", "bind x \"+jump; +right\"", "+jump; +left; echo \"unterminated",
 		    "+jump; +right; exec other.cfg", "emote 1; echo example"})
 		EXPECT_EQ(GroupForCommand(pCommand), EBindOptionGroup::CUSTOM) << pCommand;

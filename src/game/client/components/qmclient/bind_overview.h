@@ -6,6 +6,7 @@
 #include <engine/shared/localization.h>
 
 #include <game/client/components/qmclient/bind_editor.h>
+#include <game/client/components/qmclient/bind_menu.h>
 #include <game/client/components/qmclient/practice_menu.h>
 
 #include <algorithm>
@@ -25,6 +26,8 @@ enum class EBindOptionGroup
 	DUMMY,
 	MISCELLANEOUS,
 	FAST_PRACTICE,
+	BIND_MENU,
+	QM_MODES,
 	COMMON,
 	// 已知动作表未命中的命令：控制页显示为自定义绑定，Bind 一览卡显示为“其他”分组。
 	CUSTOM,
@@ -40,6 +43,8 @@ inline constexpr const char *s_apBindGroupCardStableIds[(int)EBindOptionGroup::N
 	"deck:controls-dummy",
 	"deck:controls-miscellaneous",
 	"deck:controls-fast-practice",
+	"deck:controls-bind-menu",
+	"deck:controls-qm-modes",
 	"qm:key_binds",
 	"deck:controls-custom",
 };
@@ -53,6 +58,7 @@ struct SKnownBindAction
 	// 需要解释语义的动作（例如只在特定模式下生效的命令）必须写清楚，
 	// 否则控制页只有一行命令，用户不知道这个按键什么时候能用。
 	const char *m_pDescription = nullptr;
+	const char *m_pLabelContext = nullptr;
 };
 
 inline constexpr SKnownBindAction s_aStandardBindActions[] = {
@@ -63,6 +69,7 @@ inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::MOVEMENT, Localizable("Hook"), "+hook"},
 	{EBindOptionGroup::MOVEMENT, Localizable("Hook collisions"), "+showhookcoll"},
 	{EBindOptionGroup::MOVEMENT, Localizable("Pause"), "say /pause"},
+	{EBindOptionGroup::MOVEMENT, Localizable("Spectate"), "say /spec"},
 	{EBindOptionGroup::MOVEMENT, Localizable("Kill"), "kill"},
 	{EBindOptionGroup::MOVEMENT, Localizable("Zoom in"), "zoom+"},
 	{EBindOptionGroup::MOVEMENT, Localizable("Zoom out"), "zoom-"},
@@ -98,6 +105,7 @@ inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Teleport to cursor"), "tp_to_cursor"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Teleport dummy to cursor"), "tp_dummy_to_cursor"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Emoticon"), "+emote"},
+	{EBindOptionGroup::MISCELLANEOUS, Localizable("Launch emote key"), "toggle_emote_launcher"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Singing"), "+qm_sing"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Spectate mode"), "+spectate"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Spectate teleport"), "qm_spec_teleport"},
@@ -114,12 +122,33 @@ inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Lock team"), "say /lock"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Show entities"), "toggle cl_overlay_entities 0 100"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Show HUD"), "toggle cl_showhud 0 1"},
+	{EBindOptionGroup::BIND_MENU, Localizable("Identity"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::IDENTITY)},
+	{EBindOptionGroup::BIND_MENU, Localizable("Chat"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::CHAT)},
+	{EBindOptionGroup::BIND_MENU, Localizable("Assets"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::ASSETS)},
+	{EBindOptionGroup::BIND_MENU, Localizable("Custom"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::CUSTOM)},
+	{EBindOptionGroup::QM_MODES, Localizable("Solo split toggle key"), "qm_solo_split"},
+	{EBindOptionGroup::QM_MODES, Localizable("Solo split enter key"), "qm_solo_split_enter"},
+	{EBindOptionGroup::QM_MODES, Localizable("Solo split leave key"), "qm_solo_split_leave"},
+	{EBindOptionGroup::QM_MODES, Localizable("Zen mode key"), "toggle qm_focus_mode 0 1"},
+	{EBindOptionGroup::QM_MODES, Localizable("Gores mode key"), "toggle qm_gores 0 1"},
+	{EBindOptionGroup::QM_MODES, Localizable("Toggle: Self-kill protection", "Self-kill protection"), "qm_self_kill_toggle", nullptr, "Self-kill protection"},
+	{EBindOptionGroup::QM_MODES, Localizable("Protection on key"), "qm_self_kill_on"},
+	{EBindOptionGroup::QM_MODES, Localizable("Protection off key"), "qm_self_kill_off"},
+	{EBindOptionGroup::QM_MODES, Localizable("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1"},
+	{EBindOptionGroup::QM_MODES, Localizable("Draw where mouse is"), "+bg_draw"},
 };
 
+namespace qm_bind_overview
+{
+	inline constexpr const char *PRESET_HDF_MODE = "echo HDF mode; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook";
+	inline constexpr const char *PRESET_DF_MODE = "echo DF mode; bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook";
+	inline constexpr const char *PRESET_AIM_45 = "echo You are using 45-degree aim; +toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1";
+} // namespace qm_bind_overview
+
 inline constexpr SKnownBindAction s_aCommonBindActions[] = {
-	{EBindOptionGroup::COMMON, Localizable("HDF"), "+toggle cl_dummy_hammer 1 0"},
-	{EBindOptionGroup::COMMON, Localizable("DF"), "+fire; +toggle cl_dummy_hammer 1 0"},
-	{EBindOptionGroup::COMMON, Localizable("45° Aim"), "echo You are using 45-degree aim;+toggle cl_mouse_max_distance 2 400; +toggle_restore inp_mousesens 1"},
+	{EBindOptionGroup::COMMON, Localizable("HDF"), qm_bind_overview::PRESET_HDF_MODE},
+	{EBindOptionGroup::COMMON, Localizable("DF"), qm_bind_overview::PRESET_DF_MODE},
+	{EBindOptionGroup::COMMON, Localizable("45° Aim"), qm_bind_overview::PRESET_AIM_45},
 	{EBindOptionGroup::COMMON, Localizable("Gap aim rescue"), "+toggle_restore inp_mousesens 1"},
 	{EBindOptionGroup::COMMON, Localizable("Left jump"), "+left; +jump"},
 	{EBindOptionGroup::COMMON, Localizable("Right jump"), "+right; +jump"},
@@ -180,9 +209,71 @@ namespace qm_bind_overview
 				Space = false;
 				Command += str_uppercase(Ch);
 			}
+			// 45° 瞄准的恢复距离随玩家本地 cl_mouse_max_distance 变化，匹配时忽略具体正整数。
+			constexpr const char *pMaxDistPrefix = "+TOGGLE CL_MOUSE_MAX_DISTANCE 2 ";
+			if(str_startswith(Command.c_str(), pMaxDistPrefix))
+			{
+				const char *pDigits = Command.c_str() + str_length(pMaxDistPrefix);
+				bool AllDigits = *pDigits != '\0';
+				for(const char *p = pDigits; *p; ++p)
+				{
+					if(*p < '0' || *p > '9')
+					{
+						AllDigits = false;
+						break;
+					}
+				}
+				if(AllDigits)
+					Command = "+TOGGLE CL_MOUSE_MAX_DISTANCE 2 *";
+			}
 		}
 		std::sort(vCommands.begin(), vCommands.end());
 		return vCommands;
+	}
+
+	inline std::string FormatEchoArgument(const char *pText)
+	{
+		if(!pText || !pText[0])
+			return {};
+		bool NeedsQuotes = false;
+		for(const char *p = pText; *p; ++p)
+		{
+			if(*p == ';' || *p == '"' || *p == '\\')
+			{
+				NeedsQuotes = true;
+				break;
+			}
+		}
+		if(!NeedsQuotes)
+			return pText;
+		std::string Quoted;
+		Quoted.reserve(str_length(pText) + 4);
+		Quoted += '"';
+		for(const char *p = pText; *p; ++p)
+		{
+			if(*p == '"' || *p == '\\')
+				Quoted += '\\';
+			Quoted += *p;
+		}
+		Quoted += '"';
+		return Quoted;
+	}
+
+	// 将内置预设命令中的 echo 文案替换为本地化文本，并将 45° 瞄准的恢复距离替换为用户实际配置。
+	inline std::string FormatPresetBindCommand(const char *pCommand, int MouseMaxDistance, const char *pLocalizedEcho)
+	{
+		if(!pCommand)
+			return {};
+		if(str_comp(pCommand, PRESET_HDF_MODE) == 0)
+			return "echo " + FormatEchoArgument(pLocalizedEcho && pLocalizedEcho[0] ? pLocalizedEcho : "HDF mode") + "; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook";
+		if(str_comp(pCommand, PRESET_DF_MODE) == 0)
+			return "echo " + FormatEchoArgument(pLocalizedEcho && pLocalizedEcho[0] ? pLocalizedEcho : "DF mode") + "; bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook";
+		if(str_comp(pCommand, PRESET_AIM_45) == 0)
+		{
+			const int Distance = MouseMaxDistance > 2 ? MouseMaxDistance : 400;
+			return "echo " + FormatEchoArgument(pLocalizedEcho && pLocalizedEcho[0] ? pLocalizedEcho : "You are using 45-degree aim") + "; +toggle cl_mouse_max_distance 2 " + std::to_string(Distance) + "; +toggle_restore inp_mousesens 1";
+		}
+		return pCommand;
 	}
 
 	inline const SKnownBindAction *FindKnownAction(const char *pCommand)
