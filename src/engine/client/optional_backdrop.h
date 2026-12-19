@@ -97,7 +97,7 @@ public:
 	virtual void BeginBackdropCommands() = 0;
 	virtual void EndBackdropCommands() = 0;
 	virtual void UseBackdropCommands() = 0;
-	virtual void UseBackdropRegion(SBackdropRegion) { UseBackdropCommands(); }
+	virtual void UseBackdropRegion(SBackdropRegion Region) = 0;
 };
 
 #endif

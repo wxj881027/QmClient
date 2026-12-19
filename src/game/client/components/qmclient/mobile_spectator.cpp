@@ -319,7 +319,7 @@ void CQmMobileSpectator::PerformAction(int Action)
 		const bool Open = !GameClient()->m_Scoreboard.IsActive();
 		if(Open)
 			m_ScoreboardToggleActivationTime = time_get_nanoseconds();
-		Console()->ExecuteLineStroked(Open ? 1 : 0, "+scoreboard", IConsole::CLIENT_ID_UNSPECIFIED);
+		Console()->ExecuteLineStroked(Open, "+scoreboard", IConsole::CLIENT_ID_UNSPECIFIED);
 		char aBuf[64];
 		str_format(aBuf, sizeof(aBuf), "%s: %s", Localize("Scoreboard"), Localize(Open ? "On" : "Off"));
 		ShowToast(aBuf);

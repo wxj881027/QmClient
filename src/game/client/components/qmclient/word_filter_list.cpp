@@ -51,13 +51,13 @@ namespace
 		return (Code >= 'A' && Code <= 'Z') || (Code >= '0' && Code <= '9') || Code == '_' || (Code >= 0x0400 && Code <= 0x04ff);
 	}
 
-	SChatMatch MatchChatPhrase(std::string_view Text, size_t Offset, QmWordFilterList::EWordFilterMode Mode)
+	SChatMatch MatchChatPhrase(const std::string &Text, size_t Offset, QmWordFilterList::EWordFilterMode Mode)
 	{
 		if(!str_utf8_isstart(Text[Offset]))
 			return {};
 
-		const auto Remaining = Text.substr(Offset);
-		const bool WordStart = Offset == 0 || !IsIdentifierAt(Text, str_utf8_rewind(Text.data(), static_cast<int>(Offset)));
+		const auto Remaining = std::string_view(Text).substr(Offset);
+		const bool WordStart = Offset == 0 || !IsIdentifierAt(Text, str_utf8_rewind(Text.c_str(), static_cast<int>(Offset)));
 		if(WordStart)
 		{
 			// 字面模式只保存实际前缀，换行等控制字符不能进入内联词表。
@@ -71,7 +71,7 @@ namespace
 			for(const auto Keyword : s_aAdKeywords)
 			{
 				if(Remaining.size() >= Keyword.size() &&
-					str_utf8_comp_nocase_num(Remaining.data(), Keyword.data(), static_cast<int>(Keyword.size())) == 0 &&
+					str_utf8_comp_nocase_num(Text.c_str() + Offset, Keyword.data(), static_cast<int>(Keyword.size())) == 0 &&
 					!IsIdentifierAt(Text, Offset + Keyword.size()))
 					return {Keyword.size()};
 			}

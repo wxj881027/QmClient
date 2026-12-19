@@ -769,11 +769,9 @@ try
 	pTmpDataFile->m_ppOverriddenItems = (CDatafileItem **)(pTmpDataFile->m_ppDataProcessors + Header.m_NumRawData);
 	pTmpDataFile->m_pDataSizes = (int *)(pTmpDataFile->m_ppOverriddenItems + Header.m_NumItems);
 	pTmpDataFile->m_pData = (char *)(pTmpDataFile->m_pDataSizes + Header.m_NumRawData);
-	pTmpDataFile->m_File = File;
 	pTmpDataFile->m_FileSize = FileSize;
 	pTmpDataFile->m_Sha256 = IdentitySha256;
 	pTmpDataFile->m_Crc = IdentityCrc;
-	pTmpDataFile->m_pIdentityMutex = pIdentityMutexOwner.get();
 	new(&pTmpDataFile->m_IdentityComputed) std::atomic<bool>(IdentityReady);
 
 	// clear the data pointers and sizes
@@ -783,7 +781,7 @@ try
 	mem_zero(pTmpDataFile->m_pDataSizes, Header.m_NumRawData * sizeof(int));
 
 	// read types, offsets, sizes and item data
-	const unsigned ReadSize = Operations.Read(pTmpDataFile->m_File, pTmpDataFile->m_pData, Size);
+	const unsigned ReadSize = Operations.Read(File, pTmpDataFile->m_pData, Size);
 	if((int64_t)ReadSize != Size)
 	{
 		log_error("datafile", "truncation error. could not read all item data. wanted=%" PRId64 " got=%d", Size, ReadSize);
@@ -814,9 +812,9 @@ try
 	}
 
 	log_trace("datafile", "loading done. datafile='%s'", pFilename);
+	pTmpDataFile->m_pIdentityMutex = pIdentityMutexOwner.release();
+	pTmpDataFile->m_File = FileOwner.release();
 	m_pDataFile = Candidate.release();
-	(void)pIdentityMutexOwner.release();
-	(void)FileOwner.release();
 
 	return true;
 }

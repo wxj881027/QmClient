@@ -1676,9 +1676,9 @@ bool CRenderLayerQuads::AllQuadsOpaqueNoTexture()
 	{
 		if(Quad.m_ColorEnv >= 0)
 			return false;
-		for(int V = 0; V < 4; ++V)
+		for(const auto &Color : Quad.m_aColors)
 		{
-			if(Quad.m_aColors[V].a != 255)
+			if(Color.a != 255)
 				return false;
 		}
 	}

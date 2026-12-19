@@ -1180,13 +1180,12 @@ void CEditor::ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer,
 			// We can have multiple alignments having the same difference/distance
 			if(Diff.x == SmallestDiff.x)
 			{
-				vAlignmentsX.push_back(SAlignmentInfo{
+				vAlignmentsX.emplace_back(
 					*pQuadPoint, // Aligned point
 					OrigPoint.y, // Value that can change (which is not snapped), original position
 					EAxis::AXIS_Y, // The alignment axis
 					PointIndex, // The index of the point
-					DirectedDiff.x,
-				});
+					DirectedDiff.x);
 			}
 		}
 
@@ -1201,13 +1200,12 @@ void CEditor::ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer,
 
 			if(Diff.y == SmallestDiff.y)
 			{
-				vAlignmentsY.push_back(SAlignmentInfo{
+				vAlignmentsY.emplace_back(
 					*pQuadPoint,
 					OrigPoint.x,
 					EAxis::AXIS_X,
 					PointIndex,
-					DirectedDiff.y,
-				});
+					DirectedDiff.y);
 			}
 		}
 	};
@@ -1356,13 +1354,12 @@ void CEditor::ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, 
 
 			if(Diff.x == SmallestDiff.x)
 			{
-				vAlignmentsX.push_back(SAlignmentInfo{
+				vAlignmentsX.emplace_back(
 					Aligned,
 					AABB.m_aPoints[Point].y,
 					EAxis::AXIS_Y,
 					Point,
-					DirectedDiff.x,
-				});
+					DirectedDiff.x);
 			}
 		}
 
@@ -1376,13 +1373,12 @@ void CEditor::ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, 
 
 			if(Diff.y == SmallestDiff.y)
 			{
-				vAlignmentsY.push_back(SAlignmentInfo{
+				vAlignmentsY.emplace_back(
 					Aligned,
 					AABB.m_aPoints[Point].x,
 					EAxis::AXIS_X,
 					Point,
-					DirectedDiff.y,
-				});
+					DirectedDiff.y);
 			}
 		}
 	};
