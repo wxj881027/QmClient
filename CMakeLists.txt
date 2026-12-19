@@ -5435,7 +5435,11 @@ if(TOOLS)
             add_dependencies(map_render build_vulkan_shaders)
           endif()
         elseif(MAP_RENDER_NATIVE STREQUAL "METAL")
-          target_sources(map_render PRIVATE src/engine/client/backend/metal/backend_metal.mm)
+          target_sources(map_render PRIVATE
+            src/engine/client/backend/metal/backend_metal.mm
+            src/engine/client/backend/metal/metal_frame_state.cpp
+            src/engine/client/backend/metal/metal_render_target_state.cpp
+          )
           target_compile_definitions(map_render PRIVATE CONF_BACKEND_METAL CONF_BACKEND_METAL_READY)
           target_link_libraries(map_render "-framework Metal" "-framework QuartzCore" "-framework Foundation")
           if(TARGET build_metal_shaders)
