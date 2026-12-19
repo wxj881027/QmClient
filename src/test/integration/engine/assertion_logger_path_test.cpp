@@ -47,13 +47,13 @@ namespace
 		auto pStorage = CreateTempStorage(SavePath.c_str(), std::size(apArgs), apArgs);
 		ASSERT_NE(pStorage, nullptr);
 		const std::shared_ptr<ILogger> pLogger = CreateAssertionLogger(pStorage.get(), aGameName);
-		dbg_assert_set_handler([pInfo = std::move(pInfo), pLogger, TruncatedPath, pOldContent](const char *) mutable {
+		dbg_assert_set_handler([pTestInfo = std::move(pInfo), pLogger, TruncatedPath](const char *) mutable {
 			pLogger->GlobalFinish();
 			std::ifstream File(TruncatedPath, std::ios::binary);
 			std::string Contents;
 			const bool Preserved = std::getline(File, Contents) && Contents == pOldContent;
 			File.close();
-			pInfo.reset();
+			pTestInfo.reset();
 			std::_Exit(Preserved && !::testing::Test::HasFailure() ? EXIT_SUCCESS : EXIT_FAILURE);
 		});
 		dbg_assert_failed("intentional assertion for the log path test");

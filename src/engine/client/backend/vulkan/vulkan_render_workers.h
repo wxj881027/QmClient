@@ -50,7 +50,7 @@ public:
 			{
 				auto &Worker = *m_vpWorkers[Index];
 				std::unique_lock<std::mutex> Lock(Worker.m_Mutex);
-				Worker.m_Thread = Launch([this, Run = Run, Index] {
+				Worker.m_Thread = Launch([this, Run, Index] {
 					auto &StartedWorker = *m_vpWorkers[Index];
 					{
 						std::unique_lock<std::mutex> StartedLock(StartedWorker.m_Mutex);

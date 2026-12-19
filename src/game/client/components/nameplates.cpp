@@ -266,7 +266,7 @@ static bool ColorEquals(const ColorRGBA &A, const ColorRGBA &B)
 	return A.r == B.r && A.g == B.g && A.b == B.b && A.a == B.a;
 }
 
-static void AddNameplateGradientSplits(CTextCursor &Cursor, const char *pText, const ColorRGBA &BaseColor, int GradientColor)
+static void AddNameplateGradientSplits(CTextCursor &Cursor, const char *pText, const ColorRGBA &BaseColor, unsigned GradientColor)
 {
 	const int NumChars = CountUtf8Chars(pText);
 	if(NumChars <= 1)
@@ -942,7 +942,7 @@ private:
 	bool m_IsLocal = false;
 	float m_Alpha = 1.0f;
 	bool m_GradientEnabled = false;
-	int m_GradientColor = 0;
+	unsigned m_GradientColor = 0;
 	ColorRGBA m_GradientBaseColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 
 protected:
@@ -1020,7 +1020,7 @@ private:
 	char m_aText[std::max<size_t>(MAX_CLAN_LENGTH, protocol7::MAX_CLAN_ARRAY_SIZE)] = "";
 	float m_FontSize = -INFINITY;
 	bool m_GradientEnabled = false;
-	int m_GradientColor = 0;
+	unsigned m_GradientColor = 0;
 	ColorRGBA m_GradientBaseColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 
 protected:

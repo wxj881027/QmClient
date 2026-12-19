@@ -100,14 +100,16 @@ CMap::ESettingsImport CMap::PrepareSettingsImport(CLineReader &LineReader, CData
 	Info.m_Settings = NumData();
 	if(InfoIndex >= 0)
 	{
-		const auto *pInfo = static_cast<const CMapItemInfoSettings *>(GetItem(InfoIndex));
+		const void *pItem = GetItem(InfoIndex);
+		const auto *pInfo = static_cast<const CMapItemInfo *>(pItem);
 		const int InfoSize = GetItemSize(InfoIndex);
 		if(InfoSize < (int)sizeof(CMapItemInfo) || pInfo->m_Version != 1)
 			return ESettingsImport::FAILED;
 		static_cast<CMapItemInfo &>(Info) = *pInfo;
-		if(InfoSize >= (int)sizeof(CMapItemInfoSettings) && pInfo->m_Settings >= 0 && pInfo->m_Settings < NumData())
+		const int SettingsIndex = InfoSize >= (int)sizeof(CMapItemInfoSettings) ? static_cast<const CMapItemInfoSettings *>(pItem)->m_Settings : -1;
+		if(SettingsIndex >= 0 && SettingsIndex < NumData())
 		{
-			Info.m_Settings = pInfo->m_Settings;
+			Info.m_Settings = SettingsIndex;
 			const void *pSettings = GetData(Info.m_Settings);
 			const bool Matches = pSettings && static_cast<size_t>(GetDataSize(Info.m_Settings)) == vSettings.size() &&
 					     mem_comp(pSettings, vSettings.data(), vSettings.size()) == 0;

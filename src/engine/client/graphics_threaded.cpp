@@ -502,10 +502,10 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadSpriteTexture(const CImageInfo
 			// 越界的 sprite 按「未提供」处理，不再让整包被拒而静默回退官方默认图。
 			if(FallbackImageInfo.has_value() && g_Config.m_QmBlankAssetFallback != 0)
 			{
-				log_warn("graphics/texture", "Sprite '%s' exceeds the %dx%d atlas, falling back to the default asset.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
+				log_warn("graphics/texture", "Sprite '%s' exceeds the %" PRIzu "x%" PRIzu " atlas, falling back to the default asset.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
 				return LoadSpriteTexture(FallbackImageInfo.value(), std::nullopt, pSprite);
 			}
-			log_warn("graphics/texture", "Sprite '%s' exceeds the %dx%d atlas, keeping it invisible.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
+			log_warn("graphics/texture", "Sprite '%s' exceeds the %" PRIzu "x%" PRIzu " atlas, keeping it invisible.", pSpriteName, FromImageInfo.m_Width, FromImageInfo.m_Height);
 			return m_BlankTexture;
 		}
 		log_error("graphics/texture", "Ignoring invalid sprite texture '%s'.", pSpriteName);
@@ -4411,7 +4411,7 @@ int CGraphics_Threaded::InitWindow()
 #endif
 	const bool VulkanRequested = VulkanForcedByEnvironment || VulkanConfigured;
 	const SOpenGLVersion ForcedVulkanConfigVersion{g_Config.m_GfxGLMajor, g_Config.m_GfxGLMinor, g_Config.m_GfxGLPatch};
-	const auto SetAutomaticVulkanVersion = [VulkanRequested]() {
+	const auto SetAutomaticVulkanVersion = [=]() {
 		if(VulkanRequested)
 		{
 			g_Config.m_GfxGLMajor = 0;
@@ -4419,7 +4419,7 @@ int CGraphics_Threaded::InitWindow()
 			g_Config.m_GfxGLPatch = 0;
 		}
 	};
-	const auto RestoreAutomaticVulkanConfig = [VulkanConfigured]() {
+	const auto RestoreAutomaticVulkanConfig = [=]() {
 		if(VulkanConfigured && str_comp_nocase(g_Config.m_GfxBackend, "Vulkan") == 0)
 		{
 			g_Config.m_GfxGLMajor = 0;
@@ -4427,7 +4427,7 @@ int CGraphics_Threaded::InitWindow()
 			g_Config.m_GfxGLPatch = 0;
 		}
 	};
-	const auto RestoreForcedVulkanConfig = [VulkanForcedByEnvironment, ForcedVulkanConfigVersion]() {
+	const auto RestoreForcedVulkanConfig = [=]() {
 		if(VulkanForcedByEnvironment)
 		{
 			g_Config.m_GfxGLMajor = ForcedVulkanConfigVersion.m_Major;
@@ -4445,7 +4445,7 @@ int CGraphics_Threaded::InitWindow()
 			g_Config.m_GfxGLPatch = 0;
 		}
 	};
-	const auto FinishSuccessfulInit = [VulkanConfigured, &RestoreAutomaticOpenGLConfig, &RestoreAutomaticOpenGLConfigFn, &RestoreAutomaticVulkanConfig, &RestoreForcedVulkanConfig]() {
+	const auto FinishSuccessfulInit = [&]() {
 		if(VulkanConfigured && (str_comp_nocase(g_Config.m_GfxBackend, "OpenGL") == 0 || str_comp_nocase(g_Config.m_GfxBackend, "GLES") == 0))
 			RestoreAutomaticOpenGLConfig = true;
 		RestoreAutomaticOpenGLConfigFn();
@@ -5262,9 +5262,9 @@ bool CGraphics_Threaded::QueueScreenshotSave(CImageInfo &&Image, const char *pSc
 			if(!m_pScreenshotCompletions)
 				m_pScreenshotCompletions = std::make_shared<screenshot_save::CCompletionQueue>();
 			std::weak_ptr<screenshot_save::CCompletionQueue> Queue = m_pScreenshotCompletions;
-			Completion = [Queue, Callback = std::move(Callback)](CImageInfo &&Result, const char *pPath) mutable {
+			Completion = [Queue, OnSaved = std::move(Callback)](CImageInfo &&Result, const char *pPath) mutable {
 				if(auto pQueue = Queue.lock())
-					pQueue->Enqueue(std::move(Result), pPath, std::move(Callback));
+					pQueue->Enqueue(std::move(Result), pPath, std::move(OnSaved));
 			};
 		}
 		SWarning Warning;

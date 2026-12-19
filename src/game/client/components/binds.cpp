@@ -389,7 +389,6 @@ int CBinds::DetectDeepflyModeFromAllBinds() const
 	// 只在没有任何深飞 bind 时才作为 Normal，不参与把 HDF 抬成 DF。
 	bool HasDf = false;
 	bool HasHdf = false;
-	bool HasNormal = false;
 	bool HasCustom = false;
 
 	for(int Modifier = KeyModifier::NONE; Modifier < KeyModifier::COMBINATION_COUNT; Modifier++)
@@ -405,7 +404,7 @@ int CBinds::DetectDeepflyModeFromAllBinds() const
 			case DEEPFLY_MODE_CUSTOM: HasCustom = true; break;
 			case DEEPFLY_MODE_DF: HasDf = true; break;
 			case DEEPFLY_MODE_HDF: HasHdf = true; break;
-			case DEEPFLY_MODE_NORMAL: HasNormal = true; break;
+			case DEEPFLY_MODE_NORMAL: break;
 			default: break; // DEEPFLY_MODE_NONE：不算深飞 bind
 			}
 		}

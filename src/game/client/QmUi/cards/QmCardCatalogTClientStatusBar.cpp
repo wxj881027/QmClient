@@ -94,7 +94,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 	static int s_TypeSelectedOld = -1;
 	static CLineInput s_StatusScheme(g_Config.m_QmStatusBarScheme, sizeof(g_Config.m_QmStatusBarScheme));
 	const int StatusBarCodeCount = (int)GameClient()->m_StatusBar.m_vpStatusItemTypes.size();
-	const int StatusBarItemCount = (int)GameClient()->m_StatusBar.m_StatusBarItems.size();
 	const float StatusBarPreviewHeight = LineSize + RowSpacing * ui_token::tclient::statusbar::PREVIEW_ROW_GAP_COUNT;
 
 	auto GetStatusBarEditorLabel = [](const CStatusItem *pItem) {
@@ -252,9 +251,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 
 		LogTClientPerfStageEx("tclient_statusbar", "sections", ETClientSettingsPerfStage::INTERACTIVE_LAYER, SectionsTimer.ElapsedMs());
 	};
-	const auto RenderPreview = [this, &TClientStatusSchemeTextInputCtx, &GetStatusBarEditorLabel, &RenderStatusBarCodes, &RenderStatusBarPreview, &MeasureItems, ReadOnly, StatusBarPreviewHeight](CUIRect &Content) {
+	const auto RenderPreview = [this, &TClientStatusSchemeTextInputCtx, &GetStatusBarEditorLabel, &RenderStatusBarCodes, &RenderStatusBarPreview, &MeasureItems, ReadOnly, StatusBarPreviewHeight](CUIRect &PreviewContent) {
 		CPerfTimer EditorTimer;
-		CSettingsContentLayoutFlow Flow(Content);
+		CSettingsContentLayoutFlow Flow(PreviewContent);
 		const int StatusItemTypeCount = (int)GameClient()->m_StatusBar.m_vpStatusItemTypes.size();
 		if(Flow.Input() && !Ui()->RenderOnly())
 		{
@@ -274,7 +273,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 		const bool HasButtons = Flow.Control("tclient-statusbar-item-actions", LineSize, StatusButtons, RowSpacing);
 		const bool HasScheme = Flow.Control("tclient-statusbar-scheme", LineSize, StatusScheme, RowSpacing);
 		const bool HasTitle = Flow.Control("tclient-statusbar-codes-title", HeadlineHeight, CodesTitle, RowSpacing);
-		const bool HasCodes = Flow.Control("tclient-statusbar-codes", MeasureItems(Content.w), Codes, RowSpacing);
+		const bool HasCodes = Flow.Control("tclient-statusbar-codes", MeasureItems(PreviewContent.w), Codes, RowSpacing);
 		if(Flow.Declaring())
 			return;
 

@@ -49,7 +49,7 @@ TEST(QmPlayerCardGeometry, ActionIconsSitAtTheRightEdgeOfTheRow)
 	const auto Layout = QmPlayersUi::PlayerTileLayout(Row, 5);
 	ASSERT_GT(Layout.m_Icons.w, 0.0f);
 	const float CardRight = Row.x + Row.w - ui_token::player_card::PADDING;
-	EXPECT_NEAR(Layout.m_Icons.x + Layout.m_Icons.w, Row.x + Row.w - ui_token::player_card::PADDING, 0.01f);
+	EXPECT_NEAR(Layout.m_Icons.x + Layout.m_Icons.w, CardRight, 0.01f);
 	EXPECT_FALSE(Overlaps(Layout.m_Icons, Layout.m_Name));
 	EXPECT_FALSE(Overlaps(Layout.m_Icons, Layout.m_Avatar));
 }

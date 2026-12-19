@@ -24,8 +24,8 @@ namespace
 		{
 			m_StatusCode = Status;
 			m_ResultRetryAfterSeconds = RetryAfter;
-			OnData(Body.data(), Body.size());
-			OnCompletionInternal(Status == 200 ? EHttpState::DONE : EHttpState::ERROR);
+			const size_t Consumed = OnData(Body.data(), Body.size());
+			OnCompletionInternal(Status == 200 && (Consumed == Body.size() || m_ResponseSampleComplete) ? EHttpState::DONE : EHttpState::ERROR);
 		}
 		void Abort() override
 		{

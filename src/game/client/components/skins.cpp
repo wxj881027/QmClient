@@ -314,19 +314,6 @@ static void LogSettingsSkinSourceWarmupEvent(const char *pEvent, const char *pEx
 	QmPerfLogPayload("perf/settings-skin-source", aPayload);
 }
 
-static ESettingsWarmupMissReason SettingsResourceMissReason(ESettingsWarmupStopReason StopReason)
-{
-	switch(StopReason)
-	{
-	case ESettingsWarmupStopReason::GPU_UPLOAD_BUDGET: return ESettingsWarmupMissReason::GPU_UPLOAD_BUDGET;
-	case ESettingsWarmupStopReason::MERGE_BUDGET: return ESettingsWarmupMissReason::JOB_RESULT_PENDING;
-	case ESettingsWarmupStopReason::TEXT_BUDGET: return ESettingsWarmupMissReason::TEXT_BUDGET;
-	case ESettingsWarmupStopReason::ACTIVE_ITEM: return ESettingsWarmupMissReason::ACTIVE_ITEM;
-	case ESettingsWarmupStopReason::NONE: return ESettingsWarmupMissReason::NONE;
-	}
-	return ESettingsWarmupMissReason::NONE;
-}
-
 static SSettingsWarmupFrameBudget *SettingsFrameBudgetOrNull(CGameClient *pGameClient)
 {
 	if(pGameClient == nullptr || !pGameClient->m_Menus.IsSettingsPageActive())
@@ -561,31 +548,6 @@ static CSkins::CSkinQueueEntry MakeSkinQueueEntry(const CGameClient::CClientData
 		Entry.m_aSixupSkinPartColors[Part] = SixupData.m_aSkinPartColors[Part];
 	}
 	return Entry;
-}
-
-static bool SyncSkinQueueEntriesInPlace(std::vector<CSkins::CSkinQueueEntry> &Queue, const CSkins::CSkinQueueEntry *pDesiredEntries, size_t DesiredCount, bool RemoveExtraEntries = true)
-{
-	bool Changed = false;
-	for(size_t DesiredIndex = 0; DesiredIndex < DesiredCount; ++DesiredIndex)
-	{
-		auto It = std::find(Queue.begin() + std::min(DesiredIndex, Queue.size()), Queue.end(), pDesiredEntries[DesiredIndex]);
-		if(It == Queue.end())
-		{
-			Queue.insert(Queue.begin() + DesiredIndex, pDesiredEntries[DesiredIndex]);
-			Changed = true;
-		}
-		else if((size_t)(It - Queue.begin()) != DesiredIndex)
-		{
-			std::rotate(Queue.begin() + DesiredIndex, It, It + 1);
-			Changed = true;
-		}
-	}
-	if(RemoveExtraEntries && Queue.size() > DesiredCount)
-	{
-		Queue.erase(Queue.begin() + DesiredCount, Queue.end());
-		Changed = true;
-	}
-	return Changed;
 }
 
 CSkins::CSkinLoadJob::CSkinLoadJob(CSkins *pSkins, const char *pName, int StorageType) :

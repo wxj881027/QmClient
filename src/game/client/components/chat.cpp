@@ -3605,12 +3605,12 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			TextRender()->TextEx(&MeasureCursor, aClientId);
 			if(MergedPlayerMessages)
 			{
-				for(size_t i = 0; i < Line.m_vMergedAuthors.size(); ++i)
+				for(size_t AuthorIndex = 0; AuthorIndex < Line.m_vMergedAuthors.size(); ++AuthorIndex)
 				{
-					if(i > 0)
+					if(AuthorIndex > 0)
 						TextRender()->TextEx(&MeasureCursor, ",");
-					LayoutTitle(MeasureCursor, Line.m_vMergedAuthors[i], false);
-					TextRender()->TextEx(&MeasureCursor, Line.m_vMergedAuthors[i].m_aName);
+					LayoutTitle(MeasureCursor, Line.m_vMergedAuthors[AuthorIndex], false);
+					TextRender()->TextEx(&MeasureCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
 				}
 			}
 			else
@@ -3734,13 +3734,13 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		{
 			TextRender()->TextColor(Line.m_vMergedAuthors.front().m_NameColor);
 			TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aClientId);
-			for(size_t i = 0; i < Line.m_vMergedAuthors.size(); ++i)
+			for(size_t AuthorIndex = 0; AuthorIndex < Line.m_vMergedAuthors.size(); ++AuthorIndex)
 			{
-				TextRender()->TextColor(Line.m_vMergedAuthors[i].m_NameColor);
-				if(i > 0)
+				TextRender()->TextColor(Line.m_vMergedAuthors[AuthorIndex].m_NameColor);
+				if(AuthorIndex > 0)
 					TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, ",");
-				LayoutTitle(LineCursor, Line.m_vMergedAuthors[i], true);
-				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_vMergedAuthors[i].m_aName);
+				LayoutTitle(LineCursor, Line.m_vMergedAuthors[AuthorIndex], true);
+				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
 			}
 			NameColor = Line.m_vMergedAuthors.back().m_NameColor;
 		}

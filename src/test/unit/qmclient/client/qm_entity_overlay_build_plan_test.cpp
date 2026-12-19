@@ -100,7 +100,7 @@ TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
 		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::UNFREEZE), Style != 0);
 		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::DEEP_FREEZE), Style != 0);
 		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::DEEP_UNFREEZE), Style != 0);
-		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::START), Style != 0);
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::START_LINE), Style != 0);
 		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::FINISH), Style != 0);
 	}
 	EXPECT_TRUE(QmEntityProceduralFillReplacesCategory(99, CPlan::FREEZE));
@@ -154,9 +154,9 @@ TEST(QmEntityOverlayBuildPlan, StartAndFinishUseTheirOwnProceduralCategories)
 	CPlan Plan;
 	Plan.Record(TILE_START);
 	Plan.Record(TILE_FINISH);
-	EXPECT_EQ(ScheduledCategories(Plan), (std::vector<CPlan::ECategory>{CPlan::START, CPlan::FINISH}));
+	EXPECT_EQ(ScheduledCategories(Plan), (std::vector<CPlan::ECategory>{CPlan::START_LINE, CPlan::FINISH}));
 
-	const auto Start = QmEntityProceduralFillColor(1, CPlan::START, 100, 100);
+	const auto Start = QmEntityProceduralFillColor(1, CPlan::START_LINE, 100, 100);
 	EXPECT_NEAR(Start.r, 0x2F / 255.0f, 0.0001f);
 	EXPECT_NEAR(Start.g, 0x9E / 255.0f, 0.0001f);
 	EXPECT_NEAR(Start.b, 0x63 / 255.0f, 0.0001f);
@@ -223,7 +223,7 @@ TEST(QmEntityProcedural, BorderEffectsResolveIndependentlyForEveryRenderedTileTy
 		CPlan::DEEP_FREEZE + 1,
 		CPlan::UNFREEZE + 1,
 		CPlan::DEEP_UNFREEZE + 1,
-		CPlan::START + 1,
+		CPlan::START_LINE + 1,
 		CPlan::FINISH + 1,
 		QM_ENTITY_SURFACE_TELE_ENTRANCE,
 		TILE_TELEOUT,

@@ -1572,9 +1572,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		}
 	}
 
-	template<typename TName>
-	void AddCmd(
-		TName &Cmd, const std::function<bool()> &FailFunc = [] { return true; })
+	template<typename TName, typename TFailFunc = bool (*)()>
+	void AddCmd(TName &Cmd, TFailFunc FailFunc = [] { return true; })
 	{
 		if(m_pCommandBuffer->AddCommandUnsafe(Cmd))
 			return;

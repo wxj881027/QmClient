@@ -96,9 +96,9 @@ namespace
 
 	// 关闭回归可能留下等待线程；只在隔离测试进程内执行，并限制等待时间。
 	template<typename F>
-	void RunShutdownScenario(F &&Scenario)
+	void RunShutdownScenario(F &&Shutdown)
 	{
-		const bool Completed = WaitForAsyncIo([Scenario = std::forward<F>(Scenario)]() mutable {
+		const bool Completed = WaitForAsyncIo([Scenario = std::forward<F>(Shutdown)]() mutable {
 			try
 			{
 				Scenario();

@@ -55,8 +55,8 @@ TEST(QmMediaSessionPick, CurrentSessionMayAppearAfterTheFirstEightCandidates)
 
 TEST(QmMediaSessionPick, TabsWithTheSameAppIdHaveDistinctSessions)
 {
-	int FirstTab;
-	int SecondTab;
+	int FirstTab = 0;
+	int SecondTab = 0;
 	EXPECT_TRUE(SystemMediaControls::SameSmtcSession(&FirstTab, "Chrome", &FirstTab, "Chrome"));
 	EXPECT_FALSE(SystemMediaControls::SameSmtcSession(&FirstTab, "Chrome", &SecondTab, "Chrome"));
 	EXPECT_FALSE(SystemMediaControls::SameSmtcSession(&FirstTab, "Chrome", &FirstTab, "Edge"));

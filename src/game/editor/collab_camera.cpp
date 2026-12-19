@@ -15,7 +15,6 @@
 namespace
 {
 	using SLayer = CEditorCollabPlacementSnapshot::SLayer;
-	constexpr size_t MAX_CAPTURE_BYTES = 64 * 1024 * 1024;
 
 	uint64_t ContentHash(const SLayer &Layer)
 	{

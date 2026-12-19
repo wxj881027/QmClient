@@ -294,7 +294,6 @@ void CItems::RenderFlag(const CNetObj_Flag *pPrev, const CNetObj_Flag *pCurrent,
 void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float AlphaScale, int ViewTick)
 {
 	int Type = std::clamp(pCurrent->m_Type, -1, NUM_LASERTYPES - 1);
-	const bool PlayerLaserType = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN || Type == LASERTYPE_GUN || Type == LASERTYPE_PLASMA;
 	int ColorIn, ColorOut;
 	switch(Type)
 	{

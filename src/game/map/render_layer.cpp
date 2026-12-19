@@ -1676,9 +1676,9 @@ bool CRenderLayerQuads::AllQuadsOpaqueNoTexture()
 	{
 		if(Quad.m_ColorEnv >= 0)
 			return false;
-		for(int V = 0; V < 4; ++V)
+		for(const auto &Color : Quad.m_aColors)
 		{
-			if(Quad.m_aColors[V].a != 255)
+			if(Color.a != 255)
 				return false;
 		}
 	}
@@ -1731,7 +1731,7 @@ static bool IsDeepUnfreezeAlphaTile(int Index)
 
 static bool IsStartAlphaTile(int Index)
 {
-	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::START;
+	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::START_LINE;
 }
 
 static bool IsFinishAlphaTile(int Index)
@@ -1759,7 +1759,7 @@ static int QmEntityProceduralFillAlpha(CQmEntityOverlayBuildPlan::ECategory Cate
 	case CQmEntityOverlayBuildPlan::UNFREEZE: return g_Config.m_QmEntityOverlayUnfreezeAlpha;
 	case CQmEntityOverlayBuildPlan::DEEP_FREEZE: return g_Config.m_QmEntityOverlayDeepFreezeAlpha;
 	case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: return g_Config.m_QmEntityOverlayDeepUnfreezeAlpha;
-	case CQmEntityOverlayBuildPlan::START:
+	case CQmEntityOverlayBuildPlan::START_LINE:
 	case CQmEntityOverlayBuildPlan::FINISH: return 100;
 	default: return 0;
 	}
@@ -1825,7 +1825,7 @@ static ColorRGBA QmEntityApplyCustomColor(ColorRGBA Color, CQmEntityOverlayBuild
 		case CQmEntityOverlayBuildPlan::UNFREEZE: return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityUnfreezeColor)).WithAlpha(Color.a);
 		case CQmEntityOverlayBuildPlan::DEEP_FREEZE: return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityDeepFreezeColor)).WithAlpha(Color.a);
 		case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityDeepUnfreezeColor)).WithAlpha(Color.a);
-		case CQmEntityOverlayBuildPlan::START: return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityStartColor)).WithAlpha(Color.a);
+		case CQmEntityOverlayBuildPlan::START_LINE: return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityStartColor)).WithAlpha(Color.a);
 		case CQmEntityOverlayBuildPlan::FINISH: return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityFinishColor)).WithAlpha(Color.a);
 		default: break;
 		}
@@ -2954,7 +2954,7 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 				if(RoundedCorners)
 					QmEntityDrawSurfaceFillets(Graphics(), X, Y, Topology, Color, Material, ArcSegments, [&](int Type) { return QmEntitySurfaceFill(Type, Params, UseMaterialTexture); });
 			}
-			else if(Category == CQmEntityOverlayBuildPlan::START)
+			else if(Category == CQmEntityOverlayBuildPlan::START_LINE)
 			{
 				QmEntityDrawMosaic(Graphics(), X * 32.0f, Y * 32.0f, m_pTiles[(size_t)Y * Width + X].m_Flags, Color, true);
 			}
@@ -3113,8 +3113,8 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 		const auto CategoryEnum = static_cast<CQmEntityOverlayBuildPlan::ECategory>(Category);
 		ColorRGBA Color = QmEntityProceduralFillColor(1, CategoryEnum, Params.m_EntityOverlayVal, QmEntityProceduralFillAlpha(CategoryEnum));
 		Palette.m_aCategories[Category] = QmEntityApplyCustomColor(Color, CategoryEnum);
-		if(g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL && (CategoryEnum == CQmEntityOverlayBuildPlan::START || CategoryEnum == CQmEntityOverlayBuildPlan::FINISH))
-			Palette.m_aCategories[Category] = QmEntityEnamelMosaicBase(CategoryEnum == CQmEntityOverlayBuildPlan::START, g_Config.m_QmEntityCustomColors != 0, Palette.m_aCategories[Category]);
+		if(g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL && (CategoryEnum == CQmEntityOverlayBuildPlan::START_LINE || CategoryEnum == CQmEntityOverlayBuildPlan::FINISH))
+			Palette.m_aCategories[Category] = QmEntityEnamelMosaicBase(CategoryEnum == CQmEntityOverlayBuildPlan::START_LINE, g_Config.m_QmEntityCustomColors != 0, Palette.m_aCategories[Category]);
 		aMotion[Category] = QmResolveEntityMotion(1, MotionLevel, CategoryEnum, Params.m_EntityTime, 3.0f);
 	}
 	m_vProceduralEntityVertices.clear();
@@ -3183,7 +3183,7 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 			const unsigned Packed = QmEntityPackCellBits(0, (int)Category, false, false, 100);
 			AppendProceduralEntityQuad(CellX * 32.0f, Y * 32.0f, (X - CellX) * 32.0f, 32.0f, Packed, QmEntityBatchBoundaryMask(Neighbors));
 		}
-		else if(Category == CQmEntityOverlayBuildPlan::START)
+		else if(Category == CQmEntityOverlayBuildPlan::START_LINE)
 		{
 			const unsigned char Flags = m_pTiles[(size_t)Y * Width + CellX].m_Flags;
 			const bool Horizontal = (Flags & TILEFLAG_ROTATE) != 0;
@@ -3609,12 +3609,12 @@ bool CRenderLayerEntityBase::RenderBufferedProceduralSurfaces(const CRenderLayer
 		{
 			const auto Category = static_cast<CQmEntityOverlayBuildPlan::ECategory>(Slot);
 			Color = QmEntityApplyCustomColor(QmEntityProceduralFillColor(1, Category, Params.m_EntityOverlayVal, QmEntityProceduralFillAlpha(Category)), Category);
-			if(g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL && (Category == CQmEntityOverlayBuildPlan::START || Category == CQmEntityOverlayBuildPlan::FINISH))
+			if(g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL && (Category == CQmEntityOverlayBuildPlan::START_LINE || Category == CQmEntityOverlayBuildPlan::FINISH))
 			{
-				Color = QmEntityEnamelMosaicBase(Category == CQmEntityOverlayBuildPlan::START, g_Config.m_QmEntityCustomColors != 0, Color);
+				Color = QmEntityEnamelMosaicBase(Category == CQmEntityOverlayBuildPlan::START_LINE, g_Config.m_QmEntityCustomColors != 0, Color);
 				Color = QmEntityEnamelMosaicCell(Color, 0.5f, 0.5f);
 			}
-			else if(Category == CQmEntityOverlayBuildPlan::START)
+			else if(Category == CQmEntityOverlayBuildPlan::START_LINE)
 				Color.a *= 0.64f;
 			else if(Category == CQmEntityOverlayBuildPlan::FINISH)
 				Color.a *= 0.675f;
@@ -3764,7 +3764,7 @@ CMapLoadTask CRenderLayerEntityGame::Init()
 		case CQmEntityOverlayBuildPlan::UNFREEZE: pVisuals = &m_VisualTilesUnfreeze; break;
 		case CQmEntityOverlayBuildPlan::DEEP_FREEZE: pVisuals = &m_VisualTilesDeepFreeze; break;
 		case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: pVisuals = &m_VisualTilesDeepUnfreeze; break;
-		case CQmEntityOverlayBuildPlan::START: pVisuals = &m_VisualTilesStart; break;
+		case CQmEntityOverlayBuildPlan::START_LINE: pVisuals = &m_VisualTilesStart; break;
 		case CQmEntityOverlayBuildPlan::FINISH: pVisuals = &m_VisualTilesFinish; break;
 		case CQmEntityOverlayBuildPlan::NUM_CATEGORIES: continue;
 		}
@@ -3987,7 +3987,7 @@ CMapLoadTask CRenderLayerEntityFront::Init()
 		case CQmEntityOverlayBuildPlan::UNFREEZE: pVisuals = &m_VisualTilesUnfreeze; break;
 		case CQmEntityOverlayBuildPlan::DEEP_FREEZE: pVisuals = &m_VisualTilesDeepFreeze; break;
 		case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: pVisuals = &m_VisualTilesDeepUnfreeze; break;
-		case CQmEntityOverlayBuildPlan::START: pVisuals = &m_VisualTilesStart; break;
+		case CQmEntityOverlayBuildPlan::START_LINE: pVisuals = &m_VisualTilesStart; break;
 		case CQmEntityOverlayBuildPlan::FINISH: pVisuals = &m_VisualTilesFinish; break;
 		case CQmEntityOverlayBuildPlan::NUM_CATEGORIES: continue;
 		}
@@ -4955,7 +4955,7 @@ CMapLoadTask CRenderLayerEntitySwitch::Init()
 		case CQmEntityOverlayBuildPlan::DEEP_FREEZE: pVisuals = &m_VisualTilesDeepFreeze; break;
 		case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: pVisuals = &m_VisualTilesDeepUnfreeze; break;
 		case CQmEntityOverlayBuildPlan::DEATH:
-		case CQmEntityOverlayBuildPlan::START:
+		case CQmEntityOverlayBuildPlan::START_LINE:
 		case CQmEntityOverlayBuildPlan::FINISH:
 		case CQmEntityOverlayBuildPlan::NUM_CATEGORIES: continue;
 		}

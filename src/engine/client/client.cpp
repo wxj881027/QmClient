@@ -502,7 +502,6 @@ static bool gs_QmTestMainThreadException = false;
 // 进程回归注入最终清理卡死，验证隐藏窗口后的强制退出。
 static bool gs_QmTestShutdownCleanupStall = false;
 static constexpr const char *gs_pQmCrashDumpDir = "dumps/QmClient_Crash";
-static constexpr const char *gs_pQmLifecycleMarkerFile = qm_storage::LIFECYCLE_MARKER_FILE;
 #if defined(CONF_FAMILY_WINDOWS)
 static constexpr const char *gs_pQmCrashReporterBaselineFile = qm_storage::CRASH_REPORTER_MARKER_FILE;
 #if defined(CONF_CRASHDUMP)
@@ -857,27 +856,6 @@ static void PruneQmMobileCrashReports(IStorage *pStorage)
 		log_info("crash_reporter", "pruned %d old mobile crash report(s), keeping the newest %d", Removed, QM_MOBILE_CRASH_REPORT_MAX_KEEP);
 }
 #endif
-
-static bool ReadQmLifecycleMarkerStartedAt(IStorage *pStorage, int64_t &StartedAt)
-{
-	StartedAt = 0;
-	char *pMarker = pStorage->ReadFileStr(gs_pQmLifecycleMarkerFile, IStorage::TYPE_SAVE);
-	if(pMarker == nullptr)
-		return false;
-
-	char aLine[256];
-	const char *pStr = pMarker;
-	while((pStr = str_next_token(pStr, "\n", aLine, sizeof(aLine))))
-	{
-		if(const char *pValue = str_startswith(aLine, "started_at="))
-		{
-			StartedAt = str_toint64_base(pValue);
-			break;
-		}
-	}
-	free(pMarker);
-	return StartedAt > 0;
-}
 
 static const char *ClientStateToString(int State)
 {
@@ -5749,7 +5727,6 @@ void CClient::Run()
 	bool LastE = false;
 	bool LastG = false;
 
-	auto LastTime = time_get_nanoseconds();
 	int64_t LastRenderTime = time_get();
 	int64_t NextUpdateTime = time_get();
 	int64_t NextHiddenLoadingStep = 0;
@@ -7765,7 +7742,7 @@ try
 	const auto *pOutput = OutputIndex >= 0 ? &pTask->Outputs()[OutputIndex] : nullptr;
 	const int Begin = pOutput ? pOutput->m_FirstSegment : 0;
 	const int End = pOutput ? pOutput->m_EndSegment : static_cast<int>(pTask->Segments().size());
-	std::vector<std::string> vFiles;
+	std::vector<std::string> vSegmentPaths;
 	for(int i = Begin; i < End; ++i)
 	{
 		char aName[IO_MAX_PATH_LENGTH];
@@ -7781,7 +7758,7 @@ try
 			m_SegmentConcat.MarkFailed();
 			return;
 		}
-		vFiles.push_back(std::move(WholePath));
+		vSegmentPaths.push_back(std::move(WholePath));
 	}
 
 	char aOutName[IO_MAX_PATH_LENGTH];
@@ -7791,13 +7768,13 @@ try
 		pTask->FinalOutputName(aOutName, sizeof(aOutName));
 	char aOutFull[IO_MAX_PATH_LENGTH];
 	str_format(aOutFull, sizeof(aOutFull), "videos/%s.%s", aOutName, ContainerName());
-	std::string OutputPath = pOutput ? pOutput->m_Target.m_Path : qmclient::media_paths::CompletePath(Storage(), qmclient::media_paths::Resolve(Storage(), g_Config, aOutFull));
+	std::string DestinationPath = pOutput ? pOutput->m_Target.m_Path : qmclient::media_paths::CompletePath(Storage(), qmclient::media_paths::Resolve(Storage(), g_Config, aOutFull));
 
 	// muxer 格式名跟随容器（mkv → "matroska"），避免容器与后缀不一致
-	std::string FormatName = ConcatFormatName();
-	const bool MoveSinglePart = pOutput && vFiles.size() == 1;
+	std::string MuxerName = ConcatFormatName();
+	const bool MoveSinglePart = pOutput && vSegmentPaths.size() == 1;
 	const bool Replace = !pOutput || pOutput->m_Target.m_Replace;
-	m_SegmentConcat.Start([vFiles = std::move(vFiles), OutputPath = std::move(OutputPath), FormatName = std::move(FormatName), MoveSinglePart, Replace] {
+	m_SegmentConcat.Start([vFiles = std::move(vSegmentPaths), OutputPath = std::move(DestinationPath), FormatName = std::move(MuxerName), MoveSinglePart, Replace] {
 		if(OutputPath.empty() || fs_makedir_rec_for(OutputPath.c_str()) != 0)
 			return false;
 		if(MoveSinglePart)
@@ -8310,9 +8287,9 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 
 	if(!m_DemoPlayer.Play())
 	{
-		const char *pError = m_DemoPlayer.ErrorMessage()[0] != '\0' ? m_DemoPlayer.ErrorMessage() : Localize("Error playing demo");
-		DisconnectWithReason(pError);
-		return pError;
+		const char *pPlayError = m_DemoPlayer.ErrorMessage()[0] != '\0' ? m_DemoPlayer.ErrorMessage() : Localize("Error playing demo");
+		DisconnectWithReason(pPlayError);
+		return pPlayError;
 	}
 	GameClient()->OnEnterGame();
 

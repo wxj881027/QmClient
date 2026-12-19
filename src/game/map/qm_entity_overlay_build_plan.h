@@ -26,7 +26,7 @@ public:
 		UNFREEZE,
 		DEEP_FREEZE,
 		DEEP_UNFREEZE,
-		START,
+		START_LINE,
 		FINISH,
 		NUM_CATEGORIES,
 	};
@@ -42,7 +42,7 @@ public:
 		case TILE_LUNFREEZE: return UNFREEZE;
 		case TILE_DFREEZE: return DEEP_FREEZE;
 		case TILE_DUNFREEZE: return DEEP_UNFREEZE;
-		case TILE_START: return START;
+		case TILE_START: return START_LINE;
 		case TILE_FINISH: return FINISH;
 		default: return NUM_CATEGORIES;
 		}
@@ -126,7 +126,7 @@ inline ColorRGBA QmEntityProceduralFillColor(int Style, CQmEntityOverlayBuildPla
 		Color = ColorRGBA(0xD89A3Cu);
 		BaseAlpha = 0.18f;
 		break;
-	case CQmEntityOverlayBuildPlan::START:
+	case CQmEntityOverlayBuildPlan::START_LINE:
 		Color = ColorRGBA(0x2F9E63u);
 		BaseAlpha = 0.20f;
 		break;

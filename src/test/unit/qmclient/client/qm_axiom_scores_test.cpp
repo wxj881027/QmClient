@@ -217,27 +217,6 @@ namespace
 		explicit CScopedAxiomApiKey(const char *pKey) { str_copy(g_Config.m_QmAxiomApiKey, pKey); }
 		~CScopedAxiomApiKey() { str_copy(g_Config.m_QmAxiomApiKey, m_Original.c_str()); }
 	};
-
-	void WriteStorageFile(IStorage *pStorage, const char *pFilename, const char *pContents)
-	{
-		IOHANDLE File = pStorage->OpenFile(pFilename, IOFLAG_WRITE, IStorage::TYPE_SAVE);
-		ASSERT_TRUE(File);
-		ASSERT_EQ(io_write(File, pContents, str_length(pContents)), str_length(pContents));
-		ASSERT_FALSE(io_close(File));
-	}
-
-	std::string ReadStorageFile(IStorage *pStorage, const char *pFilename)
-	{
-		IOHANDLE File = pStorage->OpenFile(pFilename, IOFLAG_READ, IStorage::TYPE_SAVE);
-		EXPECT_TRUE(File);
-		if(!File)
-			return {};
-		const int64_t Length = io_length(File);
-		std::string Contents((size_t)Length, '\0');
-		EXPECT_EQ(io_read(File, Contents.data(), Contents.size()), Length);
-		EXPECT_FALSE(io_close(File));
-		return Contents;
-	}
 }
 
 TEST(QmAxiomScoresComponent, SuccessfulLocalQueryPublishesBothModes)
@@ -1249,33 +1228,6 @@ TEST(QmAxiomScoresLifecycle, OnlyCurrentGenerationCanPublish)
 	EXPECT_TRUE(QmAxiomResponseIsCurrent(3, 3, std::string_view("player"), std::string_view("player")));
 	EXPECT_FALSE(QmAxiomResponseIsCurrent(3, 2, std::string_view("player"), std::string_view("player")));
 	EXPECT_FALSE(QmAxiomResponseIsCurrent(3, 3, std::string_view("player"), std::string_view("other")));
-}
-
-namespace
-{
-	// 异步请求要先在 OnUpdate 里收口，下一次 EnsureQueried 才会推进到下一步。
-	void TickWithQuery(CTestAxiomScores &Scores, const char *pPlayerName)
-	{
-		Scores.OnUpdate();
-		Scores.EnsureQueried(pPlayerName);
-		Scores.OnUpdate();
-	}
-
-	void CompleteFullQuery(CTestAxiomScores &Scores, CFakeAxiomHttp &Http, const char *pPlayerName, int Points, int UserId = 5528)
-	{
-		const size_t Base = Http.m_vRequests.size();
-
-		TickWithQuery(Scores, pPlayerName);
-		ASSERT_EQ(Http.m_vRequests.size(), Base + 1);
-		Http.Request(Base).m_pRequest->Complete(SearchResponse(pPlayerName, UserId));
-
-		TickWithQuery(Scores, pPlayerName);
-		ASSERT_EQ(Http.m_vRequests.size(), Base + 2);
-		Http.Request(Base + 1).m_pRequest->Complete(InfoResponse(pPlayerName, Points));
-
-		TickWithQuery(Scores, pPlayerName);
-		ASSERT_EQ(Http.m_vRequests.size(), Base + 2);
-	}
 }
 
 TEST(QmAxiomScoresComponent, PersistentCacheRoundTripsDifficultyDataInSharedDocument)

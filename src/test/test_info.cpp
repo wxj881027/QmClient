@@ -131,12 +131,12 @@ void TestDeleteTestStorageFiles(const char *pPath)
 	});
 
 	// 只删除本次测试目录内的条目；前缀不符说明路径解析异常，中止以免误删其他目录。
-	const size_t PathLength = str_length(pPath);
+	const int PathLength = str_length(pPath);
 	for(const auto &Entry : vEntries)
 	{
 		if(str_length(Entry.m_aData) == PathLength)
 			continue; // 根目录自身。
-		ASSERT_EQ(str_comp_num(Entry.m_aData, pPath, (int)PathLength), 0) << Entry.m_aData;
+		ASSERT_EQ(str_comp_num(Entry.m_aData, pPath, PathLength), 0) << Entry.m_aData;
 		ASSERT_GT(str_length(Entry.m_aData), PathLength) << Entry.m_aData;
 	}
 	for(auto &Entry : vEntries)

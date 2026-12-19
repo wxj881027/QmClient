@@ -514,12 +514,15 @@ TEST_F(CGraphicsFrontendTest, RoundedPanelAllocationFailureStillDrawsAndNextFram
 		else
 		{
 			bool Failed;
+			size_t Attempts;
 			{
 				CPredictionAllocationFailure Failure;
 				Graphics.DrawRenderTarget(Target, Panel);
 				Failed = Failure.Triggered();
+				Attempts = Failure.Attempts();
 			}
 			EXPECT_EQ(Failed, Frame == 0);
+			EXPECT_EQ(Attempts, Frame == 0 ? 1u : 0u);
 		}
 		m_pGraphics->Swap();
 		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);

@@ -31,14 +31,14 @@ TEST(SqliteOpenFailure, ErrorMacroUsesTheHandleWrittenByFailedOpen)
 	CMemoryLogger Logger;
 	const CLogScope Scope(&Logger);
 	sqlite3 *pSqlite = nullptr;
-	const int Result = SQLITE_HANDLE_ERROR(sqlite3_open_v2(":memory:", &pSqlite, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, s_aMissingVfs));
+	const int OpenResult = SQLITE_HANDLE_ERROR(sqlite3_open_v2(":memory:", &pSqlite, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, s_aMissingVfs));
 	const CSqlite pDb{pSqlite};
-	ASSERT_EQ(Result, SQLITE_ERROR);
+	ASSERT_EQ(OpenResult, SQLITE_ERROR);
 	ASSERT_TRUE(pDb);
 
 	const char *pMessage = sqlite3_errmsg(pDb.get());
 	ASSERT_NE(pMessage, nullptr);
-	ASSERT_STRNE(pMessage, sqlite3_errstr(Result));
+	ASSERT_STRNE(pMessage, sqlite3_errstr(OpenResult));
 	const auto vLines = Logger.Lines();
 	ASSERT_EQ(vLines.size(), 1U);
 	EXPECT_STREQ(vLines[0].m_aSystem, "sqlite3");

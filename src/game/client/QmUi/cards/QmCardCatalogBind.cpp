@@ -612,7 +612,7 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 	// 同一个命令也可能同时挂在别的键上（合法的双键位）。
 	// 说明行取小字档本身，不再在已解析的小字号上叠比例（测量与绘制共用这一档）。
 	const float HintSize = Metrics.m_SmallSize;
-	Flow.Text("bind-overview-occupancy-hint", Localize("Badges are informational: a bind can chain several commands, and one command can be bound to several keys."), 0.0f, HintSize, ui_token::settings::SubRowGap(Metrics.m_LineSpacing), [this, HintSize](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width, FontSize * 1.45f).m_H; }, [this, HintSize](const CUIRect &Row, const char *pText) {
+	Flow.Text("bind-overview-occupancy-hint", Localize("Badges are informational: a bind can chain several commands, and one command can be bound to several keys."), 0.0f, HintSize, ui_token::settings::SubRowGap(Metrics.m_LineSpacing), [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width, FontSize * 1.45f).m_H; }, [this, HintSize](const CUIRect &Row, const char *pText) {
 			SLabelProperties Props;
 			Props.m_MaxWidth = Row.w;
 			Props.m_EllipsisAtEnd = true;

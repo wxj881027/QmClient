@@ -354,7 +354,7 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 	}
 	else
 	{
-		Flow.Text("controls-no-controller", Localize("No controller found. Plug in a controller."), 0.0f, m_CardMetrics.m_BodySize, 0.0f, [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this](const CUIRect &Row, const char *pText) { CUIRect Button = Row; DoSettingsControlsLabel("controls-no-controller-label", &Button, pText, m_CardMetrics.m_BodySize, TEXTALIGN_ML); }, m_CardMetrics.m_LineHeight);
+		Flow.Text("controls-no-controller", Localize("No controller found. Plug in a controller."), 0.0f, m_CardMetrics.m_BodySize, 0.0f, [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this](const CUIRect &Row, const char *pText) { CUIRect LabelRect = Row; DoSettingsControlsLabel("controls-no-controller-label", &LabelRect, pText, m_CardMetrics.m_BodySize, TEXTALIGN_ML); }, m_CardMetrics.m_LineHeight);
 	}
 }
 

@@ -39,21 +39,6 @@ namespace
 		for(int i = 0; i < Steps; ++i)
 			Runtime.Advance(Dt);
 	}
-
-	SUiAnimRequest MakeRequest(uint64_t NodeKey, EUiAnimProperty Property, float Target, float DurationSec, int Priority, EUiAnimInterruptPolicy Interrupt, uint32_t TrackId)
-	{
-		g_Config.m_QmUiMotionLevel = 2;
-		SUiAnimRequest Request;
-		Request.m_NodeKey = NodeKey;
-		Request.m_Property = Property;
-		Request.m_Target = Target;
-		Request.m_Transition.m_DurationSec = DurationSec;
-		Request.m_Transition.m_Priority = Priority;
-		Request.m_Transition.m_Interrupt = Interrupt;
-		Request.m_Transition.m_Easing = EEasing::LINEAR;
-		Request.m_TrackId = TrackId;
-		return Request;
-	}
 }
 
 TEST(UiV2TreeLayoutTransition, StartsInstantlyAndAnimatesOnChange)

@@ -119,9 +119,10 @@ namespace QmMapProgress
 			const int X = Index % Width;
 			const int Left = -std::min(X, Radius);
 			const int Right = std::min(Width - X, Count + Radius);
+			const SVertical *pCenter = m_vVertical.data() + Index;
 			for(int I = Left; I < Right; ++I)
 			{
-				const int Dy = m_vVertical[(size_t)(Index + I)].*pDistance;
+				const int Dy = pCenter[I].*pDistance;
 				if(Dy > Radius)
 					continue;
 				const int Y2 = Dy * Dy;
@@ -183,7 +184,7 @@ namespace QmMapProgress
 			{
 				const int Index = Size - Width - 1 - m_ReverseCount++;
 				auto &Here = m_vVertical[(size_t)Index];
-				const auto &Below = m_vVertical[(size_t)(Index + Width)];
+				const auto &Below = m_vVertical[static_cast<size_t>(Index) + static_cast<size_t>(Width)];
 				Here.m_Death = (uint8_t)std::min<int>(Here.m_Death, Below.m_Death + 1);
 				Here.m_Water = (uint8_t)std::min<int>(Here.m_Water, Below.m_Water + 1);
 				--Budget;
@@ -373,7 +374,7 @@ namespace QmMapProgress
 					Cell.m_Start ? &m_vStarts : nullptr,
 					Cell.m_Finish ? &m_vFinishes : nullptr,
 					Cell.m_Spawn ? &m_vSpawns : nullptr,
-					Cell.m_TimeCheckpoint >= 0 && Cell.m_TimeCheckpoint < NUM_TIME_CHECKPOINTS ? &m_avTimeCheckpoints[(size_t)Cell.m_TimeCheckpoint] : nullptr,
+					Cell.m_TimeCheckpoint >= 0 && Cell.m_TimeCheckpoint < NUM_TIME_CHECKPOINTS ? &m_avTimeCheckpoints[static_cast<uint8_t>(Cell.m_TimeCheckpoint)] : nullptr,
 					pTeleportIndices};
 				size_t Appended = 0;
 				try
@@ -705,7 +706,7 @@ namespace QmMapProgress
 		int m_StartIndex = -1;
 		int m_SourceIndex = -1;
 		int m_CurrentIndex = -1;
-		int m_PreviousTimeCheckpoint = -1;
+		int8_t m_PreviousTimeCheckpoint = -1;
 		int m_TeleCheckpoint = -1;
 		bool m_OnStart = false;
 		bool m_OnFinish = false;

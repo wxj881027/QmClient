@@ -8779,7 +8779,7 @@ public:
 					if(!m_HasError)
 					{
 						char aError[128];
-						str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread %zu).", (int)pBaseCommand->m_Cmd, Buffer.m_ThreadIndex);
+						str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread %u).", (int)pBaseCommand->m_Cmd, Buffer.m_ThreadIndex);
 						SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
 					}
 					if(m_FrameProfilingActive)

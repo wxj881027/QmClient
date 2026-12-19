@@ -60,7 +60,7 @@ namespace qm_card_catalog
 				return;
 			ui_widget::NumericField(CardCtx, pMenus->GetSettingsNumericFieldState(pValue), pValue, pValue, Min, Max, Row, Options);
 		};
-		const auto CheckBox = [pMenus, Metrics, NextRow](CSettingsContentLayoutFlow &Flow, const char *pTextId, const char *pLabel, int *pValue) {
+		const auto CheckBox = [pMenus, NextRow](CSettingsContentLayoutFlow &Flow, const char *pTextId, const char *pLabel, int *pValue) {
 			CUIRect Row;
 			if(NextRow(Flow, pTextId, Row) && pMenus->DoSettingsButton_CheckBox(Page, Tab, Tab, pValue, pTextId, pLabel, *pValue, &Row))
 				*pValue ^= 1;

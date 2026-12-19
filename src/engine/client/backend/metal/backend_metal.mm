@@ -2382,6 +2382,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(m_pWindow == nullptr)
 		{
 			// 离屏工具没有 SDL 尺寸事件，首次编码前就需要有效视口。
+			if(pCommand->m_Width == 0 || pCommand->m_Height == 0)
+			{
+				if(pCommand->m_pInitError != nullptr)
+					*pCommand->m_pInitError = -1;
+				if(pCommand->m_pErrStringPtr != nullptr)
+					*pCommand->m_pErrStringPtr = "Offscreen Metal rendering requires a non-empty viewport";
+				return;
+			}
 			UpdateViewport(pCommand->m_Width, pCommand->m_Height, 0, 0, pCommand->m_Width, pCommand->m_Height);
 		}
 		else

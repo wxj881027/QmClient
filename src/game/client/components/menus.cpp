@@ -408,11 +408,6 @@ namespace
 		return Base.WithAlpha(std::clamp(g_Config.m_QmUiOpacity / 100.0f, 0.0f, 1.0f));
 	}
 
-	ColorRGBA MenuIconButtonDefaultColor()
-	{
-		return MenuTabDefaultColor();
-	}
-
 	ColorRGBA MenuTabActiveColor()
 	{
 		const ColorRGBA Base = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiColor));
@@ -4660,10 +4655,9 @@ void CMenus::PrewarmSettingsTextPlanBeforeFirstFrame()
 	const int64_t StartNs = time_get_nanoseconds().count();
 	const int64_t DeadlineNs = StartNs + 500 * 1000 * 1000LL;
 	int Units = 0;
-	int64_t CursorBefore = -1;
 	while(time_get_nanoseconds().count() < DeadlineNs)
 	{
-		CursorBefore = m_SettingsMenuTextPlanCollectionCursor;
+		const size_t CursorBefore = m_SettingsMenuTextPlanCollectionCursor;
 		if(AdvanceSettingsMenuTextPlanCollection(1, "settings_startup", DeadlineNs))
 			break;
 		if(m_SettingsMenuTextPlanCollectionCursor == CursorBefore)
@@ -8467,7 +8461,7 @@ bool CMenus::PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOv
 			});
 			if(AnyVisibleMissing)
 			{
-				const auto VisibleEnd = std::partition(m_vSettingsMenuTextPrebuildPlan.begin(), m_vSettingsMenuTextPrebuildPlan.end(), IsVisibleItem);
+				std::partition(m_vSettingsMenuTextPrebuildPlan.begin(), m_vSettingsMenuTextPrebuildPlan.end(), IsVisibleItem);
 				m_SettingsMenuTextVisiblePlanItemCount = VisibleCount;
 				size_t FirstMissing = 0;
 				while(FirstMissing < VisibleCount)

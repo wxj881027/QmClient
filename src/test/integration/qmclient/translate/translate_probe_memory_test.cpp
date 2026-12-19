@@ -27,15 +27,15 @@ namespace
 	// 仅替换请求创建和配置边界；探测、回退及owner均使用生产实现。
 	class CRequest : public CTranslateTestRequest
 	{
-		SRequestState &m_State;
+		SRequestState &m_RequestState;
 
 	public:
 		CRequest(const char *pUrl, SRequestState &State) :
-			CTranslateTestRequest(pUrl), m_State(State) { ++m_State.m_Created; }
-		~CRequest() override { ++m_State.m_Destroyed; }
+			CTranslateTestRequest(pUrl), m_RequestState(State) { ++m_RequestState.m_Created; }
+		~CRequest() override { ++m_RequestState.m_Destroyed; }
 		void Header(const char *pHeader) override
 		{
-			if(m_State.m_FailHeader)
+			if(m_RequestState.m_FailHeader)
 				throw std::bad_alloc();
 			CTranslateTestRequest::Header(pHeader);
 		}

@@ -2752,14 +2752,14 @@ void CCommunityCache::Prepare(std::vector<const CCommunity *> vpSelected, std::o
 				m_vpSelectableCountries.push_back(&Country);
 			}
 		}
-		for(const auto &Type : pCommunity->Types())
+		for(const auto &CommunityType : pCommunity->Types())
 		{
 			const auto ExistingType = std::find_if(m_vpSelectableTypes.begin(), m_vpSelectableTypes.end(), [&](const CCommunityType *pOther) {
-				return str_comp(Type.Name(), pOther->Name()) == 0;
+				return str_comp(CommunityType.Name(), pOther->Name()) == 0;
 			});
 			if(ExistingType == m_vpSelectableTypes.end())
 			{
-				m_vpSelectableTypes.push_back(&Type);
+				m_vpSelectableTypes.push_back(&CommunityType);
 			}
 		}
 	}

@@ -156,7 +156,7 @@ public:
 	}
 
 	template<typename F>
-	void Start(F &&Concat)
+	void Start(F &&Task)
 	{
 		if(Pending())
 			return;
@@ -165,7 +165,7 @@ public:
 		m_State.store(EState::PENDING);
 		try
 		{
-			m_Thread = std::thread([this, Concat = std::forward<F>(Concat)]() mutable {
+			m_Thread = std::thread([this, Concat = std::forward<F>(Task)]() mutable {
 				try
 				{
 					m_State.store(Concat() ? EState::SUCCEEDED : EState::FAILED);

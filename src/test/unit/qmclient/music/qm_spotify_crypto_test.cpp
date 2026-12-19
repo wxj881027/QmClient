@@ -20,11 +20,6 @@ namespace
 		}
 		return Result;
 	}
-
-	std::string Bytes(const std::vector<uint8_t> &Data)
-	{
-		return std::string((const char *)Data.data(), Data.size());
-	}
 }
 
 // RFC 2202 的 HMAC-SHA1 测试向量。

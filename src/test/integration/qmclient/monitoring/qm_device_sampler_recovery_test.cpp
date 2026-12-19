@@ -151,9 +151,9 @@ namespace
 	};
 
 	template<typename F>
-	::testing::AssertionResult RunSamplerCase(std::shared_ptr<CState> pState, F Function)
+	::testing::AssertionResult RunSamplerCase(std::shared_ptr<CState> pSamplerState, F Callback)
 	{
-		return WaitForAsyncIo([pState = std::move(pState), Function = std::move(Function)] {
+		return WaitForAsyncIo([pState = std::move(pSamplerState), Function = std::move(Callback)] {
 			struct CStopGuard
 			{
 				CState &m_State;

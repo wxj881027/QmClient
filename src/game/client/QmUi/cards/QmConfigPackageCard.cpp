@@ -237,9 +237,9 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 			pMenus->Storage()->GetCompletePath(IStorage::TYPE_SAVE, pPath, aCompletePath, sizeof(aCompletePath));
 			return pMenus->Client()->ViewFile(aCompletePath);
 		};
-		const auto ShowOpenError = [](const char *pFormat, const char *pPath) {
+		const auto ShowOpenError = [](const char *pPath, bool Directory) {
 			char aMessage[IO_MAX_PATH_LENGTH];
-			str_format(aMessage, sizeof(aMessage), pFormat, pPath);
+			str_format(aMessage, sizeof(aMessage), Directory ? Localize("Failed to open the directory '%s'.", "Editor") : Localize("Failed to open file '%s'.", "Editor"), pPath);
 			qm_ui::Toast(EQmToastKind::FAILED, aMessage);
 		};
 		static constexpr const char *s_apFileIds[] = {
@@ -261,7 +261,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 		};
 		const auto OpenFile = [&](const char *pPath) {
 			if(!pMenus->Storage()->FileExists(pPath, IStorage::TYPE_SAVE) || !ViewPath(pPath))
-				ShowOpenError(Localize("Failed to open file '%s'.", "Editor"), pPath);
+				ShowOpenError(pPath, false);
 		};
 		const auto OpenConfigDirectory = [&] {
 			char aPath[IO_MAX_PATH_LENGTH];
@@ -417,8 +417,8 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 						const auto Item = State.m_PreviewList.DoNextItem(&State.m_aPreviewIds[Index]);
 						if(Item.m_Visible)
 						{
-							const std::string Text = File.m_Path + (File.m_Present ? " (" + std::to_string(File.m_Content.size()) + " B)" : std::string(" (") + Localize("Remove") + ")");
-							PathLabel(&State.m_aPreviewIds[Index], Item.m_ContentRect, Text.c_str(), File.m_Path.c_str());
+							const std::string FileLabel = File.m_Path + (File.m_Present ? " (" + std::to_string(File.m_Content.size()) + " B)" : std::string(" (") + Localize("Remove") + ")");
+							PathLabel(&State.m_aPreviewIds[Index], Item.m_ContentRect, FileLabel.c_str(), File.m_Path.c_str());
 						}
 					}
 					State.m_PreviewList.DoEnd();
@@ -464,7 +464,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 					Storage.CreateFolder(pPath, IStorage::TYPE_SAVE);
 				}
 				if(!Storage.FolderExists(pPath, IStorage::TYPE_SAVE) || !ViewPath(pPath))
-					ShowOpenError(Localize("Failed to open the directory '%s'.", "Editor"), pPath);
+					ShowOpenError(pPath, true);
 			}
 		});
 		const std::string &ListError = State.m_Import ? State.m_PackageListError : State.m_CustomListError;
