@@ -2034,6 +2034,7 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 
 void CGameClient::OnDummySwap()
 {
+	m_Controls.OnDummySwap();
 	m_QmSelfKillProtection.ResetPresses();
 	const int ResetSlot = QmDummyResetSlot(g_Config.m_ClDummyResetOnSwitch, g_Config.m_ClDummy);
 	if(ResetSlot >= 0)

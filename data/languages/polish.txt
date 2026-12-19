@@ -4148,6 +4148,9 @@ Default output open failed
 Default preset
 == Domyślny preset
 
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== Domyślna broń do przełączenia po odrodzeniu (0=wyłączone, 1=młotek, 2=pistolet, 3=strzelba, 4=granatnik, 5=laser)
+
 Default width
 == Domyślna szerokość
 
@@ -13348,6 +13351,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == Budżet pamięci VRAM podglądu zasobów (procent, oparty na lokalnym budżecie VRAM urządzenia)
+
+Respawn default weapon (when owned)
+== Domyślna broń po odrodzeniu (jeśli posiadana)
 
 Restart
 == Restart

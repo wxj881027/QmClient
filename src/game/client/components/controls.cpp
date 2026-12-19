@@ -38,6 +38,8 @@ void CControls::OnReset()
 {
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
 	{
+		m_aSpawnWeapon[Dummy] = {};
+		m_aLastSpawnWeapon[Dummy] = 0;
 		ResetInput(Dummy, EHookReset::RELEASE_HELD, true);
 		m_aFastInput[Dummy] = m_aInputData[Dummy];
 	}
@@ -60,6 +62,61 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 void CControls::OnPlayerDeath()
 {
 	std::fill(std::begin(m_aAmmoCount), std::end(m_aAmmoCount), 0);
+}
+
+void CControls::OnDummySwap()
+{
+	for(auto &SpawnWeapon : m_aSpawnWeapon)
+		SpawnWeapon.Cancel();
+}
+
+bool CControls::CanSelectSpawnWeapon() const
+{
+	const auto &Snap = GameClient()->m_Snap;
+	const int Id = Snap.m_LocalClientId;
+	if(!g_Config.m_QmSpawnWeapon || Client()->State() != IClient::STATE_ONLINE || Id < 0 || Id >= MAX_CLIENTS ||
+		GameClient()->m_FastPractice.Enabled() || GameClient()->ReplaySessionStatus().ViewMode())
+		return false;
+	// 0.7 生存模式死亡后会自动旁观。仍在队伍里的玩家可以等待出生，但不能在旁观期间发出请求。
+	const auto &Player = GameClient()->m_aClients[Id];
+	return !Player.m_Paused && !Player.m_Spec && Snap.m_pLocalInfo && Snap.m_pLocalInfo->m_Team != TEAM_SPECTATORS &&
+	       (!Snap.m_SpecInfo.m_Active || Client()->IsSixup());
+}
+
+void CControls::OnNewSnapshot()
+{
+	const int Slot = g_Config.m_ClDummy;
+	auto &SpawnWeapon = m_aSpawnWeapon[Slot];
+	const int Id = GameClient()->m_Snap.m_LocalClientId;
+	// 进服的首份快照可能先于 STATE_ONLINE 或本地玩家编号到达。
+	if(SpawnWeapon.Done() || Client()->State() != IClient::STATE_ONLINE || Id < 0)
+		return;
+	if(!CanSelectSpawnWeapon())
+	{
+		SpawnWeapon.Cancel();
+		return;
+	}
+
+	// 首份角色快照尚无前一帧可插值，m_Active 会晚一份快照才成立。只用出生时的装备判断。
+	const auto &Character = GameClient()->m_Snap.m_aCharacters[Id];
+	const auto *pCurrent = Character.m_Active ? &Character.m_Cur : static_cast<const CNetObj_Character *>(Client()->SnapFindItem(IClient::SNAP_CURRENT, NETOBJTYPE_CHARACTER, Id));
+	SpawnWeapon.OnSnapshot(Client()->GameTick(Slot), Client()->GameTickSpeed(), g_Config.m_QmSpawnWeapon, pCurrent,
+		Character.m_HasExtendedData ? &Character.m_ExtendedData : nullptr, m_aInputData[Slot]);
+}
+
+void CControls::ApplySpawnWeapon(CNetObj_PlayerInput &Output)
+{
+	const int Slot = g_Config.m_ClDummy;
+	auto &SpawnWeapon = m_aSpawnWeapon[Slot];
+	if(!SpawnWeapon.Selecting())
+		return;
+	if(!CanSelectSpawnWeapon())
+	{
+		SpawnWeapon.Cancel();
+		return;
+	}
+	if(!GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_pLocalCharacter && (Output.m_PlayerFlags & PLAYERFLAG_PLAYING))
+		SpawnWeapon.Apply(Output, g_Config.m_QmSpawnWeapon, Client()->GameTick(Slot), GameClient()->m_TClient.ShouldAppendGoresPrevWeapon());
 }
 
 // NOLINTNEXTLINE(misc-use-internal-linkage)
@@ -93,6 +150,9 @@ void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
 
 	int *pVariable = pState->m_apVariables[g_Config.m_ClDummy];
 	const int Stroke = pResult->GetInteger(0);
+	// 开火、上一件和下一件武器共用计数器，滚轮切枪时 WantedWeapon 仍为零。
+	if(Stroke)
+		pState->m_pControls->m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
 	*pVariable = QmInputCounterAfterEvent(*pVariable, Stroke);
 	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.m_HandlingNewBind)
 		pState->m_pControls->m_aMouseOnAction[g_Config.m_ClDummy] = true;
@@ -111,6 +171,7 @@ void CControls::ConKeyInputSet(IConsole::IResult *pResult, void *pUserData)
 	auto *pSet = static_cast<CInputSet *>(pUserData);
 	if(pResult->GetInteger(0))
 	{
+		pSet->m_State.m_pControls->m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
 		*pSet->m_State.m_apVariables[g_Config.m_ClDummy] = pSet->m_Value;
 	}
 }
@@ -231,11 +292,26 @@ void CControls::SendPracticeTeleportToCursor(int Conn)
 
 void CControls::OnMessage(int Msg, void *pRawMsg)
 {
+	if((Msg == NETMSGTYPE_SV_KILLMSG || Msg == NETMSGTYPE_SV_KILLMSGTEAM) && CanSelectSpawnWeapon())
+	{
+		const int Id = GameClient()->m_Snap.m_LocalClientId;
+		const bool LocalDeath = Msg == NETMSGTYPE_SV_KILLMSG ?
+						static_cast<const CNetMsg_Sv_KillMsg *>(pRawMsg)->m_Victim == Id :
+						static_cast<const CNetMsg_Sv_KillMsgTeam *>(pRawMsg)->m_Team == GameClient()->m_Teams.Team(Id);
+		if(LocalDeath)
+		{
+			const bool HasCharacter = Client()->SnapFindItem(IClient::SNAP_CURRENT, NETOBJTYPE_CHARACTER, Id) != nullptr;
+			m_aSpawnWeapon[g_Config.m_ClDummy].OnDeath(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed(), HasCharacter);
+		}
+	}
 	if(Msg == NETMSGTYPE_SV_WEAPONPICKUP)
 	{
 		CNetMsg_Sv_WeaponPickup *pMsg = (CNetMsg_Sv_WeaponPickup *)pRawMsg;
 		if(g_Config.m_ClAutoswitchWeapons)
+		{
+			m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
 			m_aInputData[g_Config.m_ClDummy].m_WantedWeapon = pMsg->m_Weapon + 1;
+		}
 		// We don't really know ammo count, until we'll switch to that weapon, but any non-zero count will suffice here
 		m_aAmmoCount[std::max(0, pMsg->m_Weapon % NUM_WEAPONS)] = 10;
 	}
@@ -410,14 +486,20 @@ int CControls::SnapInput(int *pData)
 		Send = Send || (GameClient()->m_Snap.m_pLocalCharacter && GameClient()->m_Snap.m_pLocalCharacter->m_Weapon == WEAPON_NINJA && (m_aInputData[g_Config.m_ClDummy].m_Direction || m_aInputData[g_Config.m_ClDummy].m_Jump || m_aInputData[g_Config.m_ClDummy].m_Hook));
 	}
 
-	// copy and return size
-	m_aLastData[g_Config.m_ClDummy] = m_aInputData[g_Config.m_ClDummy];
+	// 原始输入留给按键重置和分身同步。单独比较自动请求，开始和结束时都要发送变化。
+	const int Slot = g_Config.m_ClDummy;
+	m_aLastData[Slot] = m_aInputData[Slot];
+	CNetObj_PlayerInput Output = m_aInputData[Slot];
+	ApplySpawnWeapon(Output);
+	const int SpawnWeapon = Output.m_WantedWeapon != m_aInputData[Slot].m_WantedWeapon ? Output.m_WantedWeapon : 0;
+	Send = Send || SpawnWeapon != m_aLastSpawnWeapon[Slot];
+	m_aLastSpawnWeapon[Slot] = SpawnWeapon;
 
 	if(!Send)
 		return 0;
 
 	m_LastSendTime = time_get();
-	mem_copy(pData, &m_aInputData[g_Config.m_ClDummy], sizeof(m_aInputData[0]));
+	mem_copy(pData, &Output, sizeof(Output));
 	return sizeof(m_aInputData[0]);
 }
 
@@ -445,7 +527,10 @@ void CControls::OnRender()
 					break;
 			}
 			if(Weapon != GameClient()->m_Snap.m_pLocalCharacter->m_Weapon)
+			{
+				m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
 				m_aInputData[g_Config.m_ClDummy].m_WantedWeapon = Weapon + 1;
+			}
 		}
 	}
 
@@ -599,6 +684,7 @@ bool CControls::CheckNewInput()
 		CNetObj_PlayerInput TestInput = m_aInputData[Dummy];
 		if(Dummy == g_Config.m_ClDummy)
 		{
+			ApplySpawnWeapon(TestInput);
 			TestInput.m_Direction = 0;
 			if(m_aInputDirectionLeft[Dummy] && !m_aInputDirectionRight[Dummy])
 				TestInput.m_Direction = -1;

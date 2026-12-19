@@ -4250,6 +4250,9 @@ Default output open failed
 Default preset
 == 默认预设
 
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== 重生后默认请求切换的武器（0=关闭，1=锤子，2=手枪，3=霰弹枪，4=榴弹枪，5=激光）
+
 Default width
 == 默认宽度
 
@@ -13672,6 +13675,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == 资源预览显存预算百分比（基于设备本地显存预算）
+
+Respawn default weapon (when owned)
+== 重生默认武器（仅限已拥有）
 
 Restart
 == 重新开始

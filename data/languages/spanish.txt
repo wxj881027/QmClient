@@ -4148,6 +4148,9 @@ Default output open failed
 Default preset
 == Preajuste predeterminado
 
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== Arma solicitada por defecto al renacer (0=desactivado, 1=martillo, 2=pistola, 3=escopeta, 4=lanzagranadas, 5=láser)
+
 Default width
 == Ancho predeterminado
 
@@ -13348,6 +13351,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == Presupuesto de memoria de video para vista previa de recursos (porcentaje basado en el presupuesto local del dispositivo)
+
+Respawn default weapon (when owned)
+== Arma predeterminada al reaparecer (si se posee)
 
 Restart
 == Reiniciar
