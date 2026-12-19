@@ -78,14 +78,6 @@ using namespace std::chrono_literals;
 
 namespace
 {
-	void LogPerfStage(IClient *pClient, const char *pStage, double DurationMs, bool Force = false, const char *pExtra = nullptr)
-	{
-		QmPerfLogStage("perf/menu", pStage, DurationMs, Force, pClient, nullptr, nullptr, pExtra);
-	}
-}
-
-namespace
-{
 	using qm_card_catalog::SAudioPackEntry;
 
 	struct SAudioPackScanUser

@@ -170,7 +170,7 @@ inline int QmEntityEffectTargetForType(int Type)
 	case CQmEntityOverlayBuildPlan::DEEP_FREEZE + 1: return QM_ENTITY_EFFECT_TARGET_DEEP_FREEZE;
 	case CQmEntityOverlayBuildPlan::UNFREEZE + 1: return QM_ENTITY_EFFECT_TARGET_UNFREEZE;
 	case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE + 1: return QM_ENTITY_EFFECT_TARGET_DEEP_UNFREEZE;
-	case CQmEntityOverlayBuildPlan::START + 1: return QM_ENTITY_EFFECT_TARGET_START;
+	case CQmEntityOverlayBuildPlan::START_LINE + 1: return QM_ENTITY_EFFECT_TARGET_START;
 	case CQmEntityOverlayBuildPlan::FINISH + 1: return QM_ENTITY_EFFECT_TARGET_FINISH;
 	case QM_ENTITY_SURFACE_TELE_ENTRANCE: return QM_ENTITY_EFFECT_TARGET_TELE_IN;
 	case TILE_TELEOUT: return QM_ENTITY_EFFECT_TARGET_TELE_OUT;
@@ -750,7 +750,7 @@ inline SQmEntityMotion QmResolveEntityMotion(int Style, int MotionLevel, CQmEnti
 		Motion.m_ScrollY = TimeSeconds * 0.021f * Amount;
 		break;
 	}
-	case CQmEntityOverlayBuildPlan::START:
+	case CQmEntityOverlayBuildPlan::START_LINE:
 		Motion.m_Sweep = std::fmod(TimeSeconds / 0.8f, 1.0f);
 		break;
 	case CQmEntityOverlayBuildPlan::FINISH:

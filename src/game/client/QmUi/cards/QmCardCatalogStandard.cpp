@@ -130,7 +130,6 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 			ContentRevision = ContentRevision * 1099511628211ULL ^ qm_card_catalog::MeasureModuleCardRevision(ModuleId, FunctionLayout);
 	}
 	const double QmPrepareMs = QmPageMs() - QmPrepareStartMs;
-	const double DefinitionsStart = QmPageMs();
 	const uint64_t Revision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, ContentRevision);
 	const auto BuildDefinitions = [Ctx, &vIds](std::vector<SSettingsCardDefinition> &vCards) {
 		qm_card_catalog::BuildCards(Ctx, vIds, vCards);

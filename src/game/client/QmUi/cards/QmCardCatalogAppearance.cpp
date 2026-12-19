@@ -278,20 +278,16 @@ namespace
 
 uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuildContext &Ctx, std::vector<SSettingsCardDefinition> *pCards, int AppearanceTab)
 {
-	const SSettingsPageLayoutFrame AppearancePage = Ctx.m_Page;
-	const CUIRect MainView = AppearancePage.m_ContentViewport;
 	CUIRect Button{};
 	const SSettingsContentMetrics AppearanceMetrics = Ctx.m_Metrics;
 	const float AppearanceUiScale = AppearanceMetrics.m_UiScale;
 	const float AppearanceBodySize = AppearanceMetrics.m_BodySize;
 
 	const float LineSize = AppearanceMetrics.m_LineHeight;
-	const float ColorPickerRowHeight = AppearanceMetrics.m_ButtonHeight + AppearanceMetrics.m_LineSpacing;
 	const float HeadlineFontSize = AppearanceMetrics.m_HeadlineSize;
 	const float HeadlineHeight = AppearanceMetrics.m_LineHeight + AppearanceMetrics.m_LineSpacing * 2.0f;
 	const float RowSpacing = AppearanceMetrics.m_LineSpacing;
 
-	CUIRect ContentView = MainView;
 	// 标题行也是普通行：行距由它自己声明，行后不再补 Space。
 	// 与 §9.1 的 DoSettingsSectionHeading 同档：字号取 Metrics.m_HeadlineSize、段前距取
 	// SectionGap。这里保留局部 lambda 是因为外观卡还要走 SettingsTextElement +
@@ -436,11 +432,11 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 			if(Index == 9 || Index == 13)
 			{
 				const std::string Id = std::string(Spec.m_pStableId) + ":preview";
-				Definition.m_Render = [Render = std::move(Render), Id, ContentHeight](CUIRect Rect) {
+				Definition.m_Render = [DrawPreview = std::move(Render), Id, ContentHeight](CUIRect Rect) {
 					CSettingsContentLayoutFlow Flow(Rect);
 					CUIRect Block;
 					if(Flow.Control(Id.c_str(), ContentHeight, Block))
-						Render(Block);
+						DrawPreview(Block);
 				};
 			}
 			else

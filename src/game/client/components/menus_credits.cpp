@@ -205,11 +205,11 @@ namespace
 void CMenus::RenderSettingsContributors(CUIRect MainView, bool PrewarmOnly)
 {
 	// 顶层「贡献者」页：栖梦（社区/赞助）、友链（友链 + DDNet/TClient 署名）两个子页签。
-	const bool ReadOnly = PrewarmOnly || Ui()->RenderOnly();
+	const bool PageReadOnly = PrewarmOnly || Ui()->RenderOnly();
 	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(MainView.w);
 	const float UiScale = Metrics.m_UiScale;
 	IUiContext CardCtx = SettingsUiContext("settings_contributors", UiScale);
-	if(ReadOnly)
+	if(PageReadOnly)
 	{
 		CardCtx.m_pAnim = nullptr;
 		CardCtx.m_pTree = nullptr;
@@ -237,7 +237,7 @@ void CMenus::RenderSettingsContributors(CUIRect MainView, bool PrewarmOnly)
 			TabsRemainder.VSplitLeft(TabWidth, &aTabSlots[Tab], &TabsRemainder);
 		const IUiContext TabBarCtx = TabBarUiContext();
 		const int SelectedTab = ui_widget::CapsuleTabBar(TabBarCtx, MakeUiScopeHash("settings_credits_tabs_capsule"), aTabSlots, CREDITS_SETTINGS_TAB_NUM, m_CreditsSettingsTab, SettingsCapsuleTabBarStyle());
-		if(!ReadOnly && m_CreditsSettingsTab != SelectedTab)
+		if(!PageReadOnly && m_CreditsSettingsTab != SelectedTab)
 		{
 			m_CreditsSettingsTab = SelectedTab;
 			m_SettingsCardDeck.BeginDisplayCycle(++m_SettingsCardDeckDisplayCycle, true);
@@ -375,7 +375,7 @@ void CMenus::AppendTClientDeveloperCard(std::vector<SSettingsCardDefinition> &vC
 
 	SSettingsCardDefinition Developers;
 	Developers.m_Spec = {"deck:tclient-info-developers", Localize("TClient Developers"), qm_card_registry::ResolveLocalizedDescription("deck:tclient-info-developers")};
-	Developers.m_RenderMeasured = [this, Metrics, LineHeight, LineSpacing, BodySize, ReadOnly](CUIRect &Content) {
+	Developers.m_RenderMeasured = [this, LineHeight, LineSpacing, BodySize, ReadOnly](CUIRect &Content) {
 		static CButtonContainer s_DiscordButton, s_WebsiteButton, s_GithubButton, s_SupportButton;
 		CSettingsContentLayoutFlow Flow(Content);
 		CUIRect Row, LeftButton, RightButton;
@@ -472,7 +472,7 @@ void CMenus::AppendFriendLinkCards(std::vector<SSettingsCardDefinition> &vCards,
 
 	SSettingsCardDefinition FriendLinks;
 	FriendLinks.m_Spec = {"deck:credits-friend-links", Localize("Friend links"), qm_card_registry::ResolveLocalizedDescription("deck:credits-friend-links")};
-	FriendLinks.m_RenderMeasured = [this, Metrics, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) {
+	FriendLinks.m_RenderMeasured = [this, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) {
 		static CButtonContainer s_DdnetWorkshopButton, s_DdnetWebsiteButton, s_QmClientWebsiteButton;
 		static CButtonContainer s_ShengyanButton, s_TeeDataButton, s_DdStatsButton, s_AxiomButton, s_DdnetArchiveShareButton;
 		static CButtonContainer s_DdnetSandboxButton;

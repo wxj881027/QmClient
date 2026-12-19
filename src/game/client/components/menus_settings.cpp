@@ -1668,10 +1668,8 @@ void CMenus::RenderSettingsAppearance(CUIRect MainView)
 {
 	const auto AppearanceMetrics = ResolveSettingsContentMetrics(MainView.w);
 	const float AppearanceUiScale = AppearanceMetrics.m_UiScale;
-	CUIRect TabBar, LeftView, RightView, Button;
-
 	const SSettingsSubTabLayoutFrame AppearanceSubTabs = ResolveSettingsSubTabLayout(MainView, AppearanceUiScale);
-	TabBar = AppearanceSubTabs.m_TabBarRect;
+	const CUIRect TabBar = AppearanceSubTabs.m_TabBarRect;
 	MainView = AppearanceSubTabs.m_ContentRect;
 	const float TabWidth = TabBar.w / (float)NUMBER_OF_APPEARANCE_TABS;
 	static CButtonContainer s_aPageTabs[NUMBER_OF_APPEARANCE_TABS] = {};

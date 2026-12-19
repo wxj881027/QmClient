@@ -74,7 +74,7 @@
 using namespace FontIcons;
 using namespace qm_tclient_cards;
 
-qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass)
+qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &CardContent, qm_card_catalog::ETClientCardPass Pass)
 {
 	CUIRect MainView = Ctx.m_Page.m_ContentViewport;
 	const CTClientCardMetricsScope CardMetrics(Ctx.m_Metrics);
@@ -82,7 +82,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 	const bool ReadOnly = Ctx.m_ReadOnly || Pass != qm_card_catalog::ETClientCardPass::RENDER;
 	const float UiScale = SettingsPageUiScale(MainView.w);
 	const SSettingsContentMetrics ConfigMetrics = ResolveSettingsContentMetrics(MainView.w);
-	const SSettingsPageLayoutFrame Page = Ctx.m_Page;
 	std::unique_ptr<CUiRenderOnlyGuard> pRenderOnlyGuard;
 	if(ReadOnly && !Ui()->RenderOnly())
 		pRenderOnlyGuard = std::make_unique<CUiRenderOnlyGuard>(Ui());
@@ -457,7 +456,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 		static std::vector<const SConfigVariable *> s_vFilteredConfigs;
 		static std::string s_CachedConfigSearch;
 		static int s_CachedConfigDomainMask = -1;
-		static int s_CachedConfigChangesCount = -1;
+		static size_t s_CachedConfigChangesCount = std::numeric_limits<size_t>::max();
 		static int s_CachedConfigOnlyModified = -1;
 		static unsigned int s_CachedConfigTagMask = 0;
 		static size_t s_CachedConfigVarCount = 0;
@@ -804,9 +803,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 		return {0.0f, CardRevision};
 	if(str_comp(pStableId, "deck:tclient-configs-actions") == 0)
 	{
-		const float SavedY = Content.y;
-		RenderConfigCard(Content);
-		return {Content.y - SavedY, CardRevision};
+		const float SavedY = CardContent.y;
+		RenderConfigCard(CardContent);
+		return {CardContent.y - SavedY, CardRevision};
 	}
 	return {0.0f, CardRevision};
 }

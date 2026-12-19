@@ -622,7 +622,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		CUIRect Marker;
 		MapLabel.VSplitLeft(20.0f, &Marker, &MapLabel);
 		const bool Favorite = GameClient()->m_TClient.IsFavoriteMap(Map.m_Name.c_str());
-		const auto Completion = CompletionFor(pCommunity, Map.m_Name.c_str());
+		const auto MapCompletion = CompletionFor(pCommunity, Map.m_Name.c_str());
 		const ColorRGBA PreviousText = TextRender()->GetTextColor();
 		const CQmIconSemanticColorScope SemanticColor;
 		TextRender()->TextColor(Favorite ? ResolveUiSurfaceIconColor(SurfaceText.Surface(), ui_token::color::FAVORITE) : PreviousText.WithMultipliedAlpha(0.3f));
@@ -639,7 +639,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		GameClient()->m_Tooltips.DoToolTip(&Map.m_Points, &Marker, Localize("Favorite map"));
 		// 无论是否完成都保留状态列，地图名沿同一条基线排列。
 		MapLabel.VSplitLeft(16.0f, &Marker, &MapLabel);
-		if(Completion == QmVoteMaps::ECompletion::FINISHED)
+		if(MapCompletion == QmVoteMaps::ECompletion::FINISHED)
 		{
 			TextRender()->TextColor(ResolveUiSurfaceIconColor(SurfaceText.Surface(), ColorRGBA(0.28f, 0.78f, 0.52f, 1.0f)));
 			Ui()->DoLabel_QmIcon(&Marker, EQmIcon::CHECK, "\xEE\x86\x82", 11.0f, TEXTALIGN_MC);

@@ -325,7 +325,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 
 		// render logo
 		{
-			const std::chrono::nanoseconds StageStart = StartMenuPerfNow(TrackPerf);
+			const std::chrono::nanoseconds LogoStart = StartMenuPerfNow(TrackPerf);
 			// 高 UI 缩放/矮屏时主按钮组会顶到 logo：保持水平居中，必要时等比缩小并
 			// 贴到主按钮上方，避免按钮压住图标。正常高度下仍是原来的 360x103。
 			float LogoW = 360.0f;
@@ -354,7 +354,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			IGraphics::CQuadItem QuadItem(LogoX, LogoY, LogoW, LogoH);
 			Graphics()->QuadsDrawTL(&QuadItem, 1);
 			Graphics()->QuadsEnd();
-			LogStartMenuPerfStage(Client(), "start_menu_logo", StageStart, TrackPerf, UseV2Layout);
+			LogStartMenuPerfStage(Client(), "start_menu_logo", LogoStart, TrackPerf, UseV2Layout);
 		}
 
 		// 双操作行的文字字号跟同一排的带图菜单按钮对齐（两条版式分支共用）。

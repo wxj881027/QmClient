@@ -105,7 +105,6 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 	const float LineHeight = Metrics.m_LineHeight;
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
-	const float UiScale = Metrics.m_UiScale;
 	CUIRect Row, LabelCol, ControlCol;
 	auto DoQmSettingsCheckboxAuto = [this, &Flow, ReadOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
 		Ui()->DoConfigTooltip(pId, pRect, pValue);
@@ -116,9 +115,6 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 	};
 	auto DoQmSettingsLabel = [this](const char *pTextId, CUIRect *pRect, const char *pText, float FontSize) {
 		RenderQmHudLabel(pTextId, pRect, pText, FontSize);
-	};
-	auto DoQmSettingsMenuButton = [this](CButtonContainer *pButton, const char *pTextId, const char *pText, const CUIRect *pRect) {
-		return DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pButton, pTextId, pText, 0, pRect);
 	};
 	// 刷新这类动作只放图标，说明走悬浮提示，文字按钮在窄列里太占地方。
 	auto DoQmSettingsIconButton = [this](CButtonContainer *pButton, const char *pTextId, EQmIcon Icon, const char *pIcon, const char *pTooltip, const CUIRect *pRect) {

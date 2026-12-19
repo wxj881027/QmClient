@@ -330,7 +330,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 		{Localize("Deep freeze"), CQmEntityOverlayBuildPlan::DEEP_FREEZE, CQmEntityOverlayBuildPlan::DEEP_FREEZE + 1, TILE_DFREEZE},
 		{Localize("Unfreeze"), CQmEntityOverlayBuildPlan::UNFREEZE, CQmEntityOverlayBuildPlan::UNFREEZE + 1, TILE_UNFREEZE},
 		{Localize("Deep unfreeze"), CQmEntityOverlayBuildPlan::DEEP_UNFREEZE, CQmEntityOverlayBuildPlan::DEEP_UNFREEZE + 1, TILE_DUNFREEZE},
-		{Localize("Start"), CQmEntityOverlayBuildPlan::START, CQmEntityOverlayBuildPlan::START + 1, TILE_START},
+		{Localize("Start"), CQmEntityOverlayBuildPlan::START_LINE, CQmEntityOverlayBuildPlan::START_LINE + 1, TILE_START},
 		{Localize("Finish"), CQmEntityOverlayBuildPlan::FINISH, CQmEntityOverlayBuildPlan::FINISH + 1, TILE_FINISH},
 		{Localize("Teleporter entrance"), CQmEntityOverlayBuildPlan::FREEZE, QM_ENTITY_SURFACE_TELE_ENTRANCE, TILE_TELEIN},
 		{Localize("Teleporter exit"), CQmEntityOverlayBuildPlan::FREEZE, TILE_TELEOUT, TILE_TELEOUT},
@@ -374,7 +374,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 					       Category == CQmEntityOverlayBuildPlan::UNFREEZE      ? g_Config.m_QmEntityUnfreezeColor :
 					       Category == CQmEntityOverlayBuildPlan::DEEP_FREEZE   ? g_Config.m_QmEntityDeepFreezeColor :
 					       Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE ? g_Config.m_QmEntityDeepUnfreezeColor :
-					       Category == CQmEntityOverlayBuildPlan::START         ? g_Config.m_QmEntityStartColor :
+					       Category == CQmEntityOverlayBuildPlan::START_LINE    ? g_Config.m_QmEntityStartColor :
 												      g_Config.m_QmEntityFinishColor;
 			Color = color_cast<ColorRGBA>(ColorHSLA(Value)).WithAlpha(Color.a);
 		}
@@ -510,9 +510,9 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 					Fill.b = std::clamp(Fill.b * Brightness, 0.0f, 1.0f);
 				}
 				DrawSceneRect(Left, Top, Cell, Cell, Fill);
-				if(!Wall && !Tele && (SampleIt->m_Category == CQmEntityOverlayBuildPlan::START || SampleIt->m_Category == CQmEntityOverlayBuildPlan::FINISH))
+				if(!Wall && !Tele && (SampleIt->m_Category == CQmEntityOverlayBuildPlan::START_LINE || SampleIt->m_Category == CQmEntityOverlayBuildPlan::FINISH))
 				{
-					const bool Start = SampleIt->m_Category == CQmEntityOverlayBuildPlan::START;
+					const bool Start = SampleIt->m_Category == CQmEntityOverlayBuildPlan::START_LINE;
 					const ColorRGBA Base = Enamel ? QmEntityEnamelMosaicBase(Start, Custom, Fill) : Fill;
 					for(int MosaicY = 0; MosaicY < 2; ++MosaicY)
 					{
@@ -610,13 +610,13 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			Fill = CategoryColor(aSamples[Index].m_Category);
 		const int Effect = QmEntityEffectForType(aSamples[Index].m_Type, aEffects);
 
-		if(aSamples[Index].m_Category == CQmEntityOverlayBuildPlan::START || aSamples[Index].m_Category == CQmEntityOverlayBuildPlan::FINISH)
+		if(aSamples[Index].m_Category == CQmEntityOverlayBuildPlan::START_LINE || aSamples[Index].m_Category == CQmEntityOverlayBuildPlan::FINISH)
 		{
 			Graphics()->TextureClear();
 			Graphics()->QuadsBegin();
 			const int Cells = QmEntityMosaicCells(g_Config.m_QmEntityRenderStyle);
 			const float CellSize = ShapeSize / Cells;
-			const bool Start = aSamples[Index].m_Category == CQmEntityOverlayBuildPlan::START;
+			const bool Start = aSamples[Index].m_Category == CQmEntityOverlayBuildPlan::START_LINE;
 			const ColorRGBA MosaicBase = Enamel ? QmEntityEnamelMosaicBase(Start, Custom, Fill) : Fill;
 			for(int MosaicRow = 0; MosaicRow < Cells; ++MosaicRow)
 			{

@@ -229,7 +229,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		}
 	}
 	// s_GlobalSearchCardBuild 是函数内静态对象，直接引用即可，无需附加捕获。
-	const auto BuildDefinitions = [this, UiScale, SmallSize, LineHeight, LineSpacing, Metrics, SearchMatchedGlobalCardCount, HasSearchQuery, ReadOnly = ResultsReadOnly, SearchCtx, pSearchResults, SearchAnswerCount, WikiMatchCount](std::vector<SSettingsCardDefinition> &vCards) {
+	const auto BuildDefinitions = [this, UiScale, SmallSize, LineHeight, LineSpacing, Metrics, SearchMatchedGlobalCardCount, ResultsReadOnly, SearchCtx, pSearchResults, SearchAnswerCount, WikiMatchCount](std::vector<SSettingsCardDefinition> &vCards) {
 		vCards.reserve(SearchMatchedGlobalCardCount + WikiMatchCount + 2);
 		// 搜索输入卡片已脱离卡组，在 RenderCached 之前手动绘制并定位。
 		if(SearchAnswerCount > 0)
@@ -237,7 +237,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			if(!s_GlobalSearchAnswerCardState)
 				s_GlobalSearchAnswerCardState = qm_card_catalog::CreateSearchAnswerCardState();
 			SSettingsCardDefinition AnswerCard;
-			qm_card_catalog::BuildSearchAnswerCard({Ui(), TextRender(), Input(), Storage(), Client(), &GameClient()->m_Tooltips}, pSearchResults->m_Answers, ReadOnly, Metrics, [this](const char *pQuestion) { m_GlobalCardSearchInput.Set(pQuestion); }, AnswerCard, s_GlobalSearchAnswerCardState);
+			qm_card_catalog::BuildSearchAnswerCard({Ui(), TextRender(), Input(), Storage(), Client(), &GameClient()->m_Tooltips}, pSearchResults->m_Answers, ResultsReadOnly, Metrics, [this](const char *pQuestion) { m_GlobalCardSearchInput.Set(pQuestion); }, AnswerCard, s_GlobalSearchAnswerCardState);
 			vCards.push_back(std::move(AnswerCard));
 		}
 		if(WikiMatchCount > 0)
@@ -246,7 +246,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			for(const auto &Match : pSearchResults->m_vWikiMatches)
 			{
 				SSettingsCardDefinition WikiCard;
-				qm_card_catalog::BuildDdnetWikiSearchCard(SearchCtx, Match, PreferChinese, ReadOnly, Metrics, WikiCard);
+				qm_card_catalog::BuildDdnetWikiSearchCard(SearchCtx, Match, PreferChinese, ResultsReadOnly, Metrics, WikiCard);
 				vCards.push_back(std::move(WikiCard));
 			}
 		}
@@ -279,7 +279,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 				// 兜底卡无法复用原页面的卡片构建器（构建闭包绑定在各自页面），
 				// 退化为「描述 + 定位按钮」的导航卡，而不是只有一行定位。
 				CButtonContainer *pOpenButton = &s_GlobalSearchActionButtons[std::string("open:") + Card.m_pStableId];
-				Definition.m_RenderMeasured = [this, Description = Card.m_Description, pStableId = Card.m_pStableId, pOpenButton, ReadOnly, LineHeight, LineSpacing, SmallSize, Metrics](CUIRect &Content) {
+				Definition.m_RenderMeasured = [this, Description = Card.m_Description, pStableId = Card.m_pStableId, pOpenButton, ResultsReadOnly, LineHeight, LineSpacing, SmallSize, Metrics](CUIRect &Content) {
 					CSettingsContentLayoutFlow Flow(Content);
 					CUIRect Row;
 					Flow.Text("search-description", Description.c_str(), 0, SmallSize, LineSpacing * 0.65f, {}, [this, SmallSize](const CUIRect &DescriptionRow, const char *pText) {
@@ -293,7 +293,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 					const CUIRect LocateButton = ResolveSettingsActionGroupLayout(Row, 1, Metrics, 0.0f).m_aButtons[0];
 					if(LocateButton.w <= 0.0f)
 						return;
-					if(!ReadOnly && Ui()->DoButtonLogic(pOpenButton, 0, &LocateButton, BUTTONFLAG_LEFT))
+					if(!ResultsReadOnly && Ui()->DoButtonLogic(pOpenButton, 0, &LocateButton, BUTTONFLAG_LEFT))
 					{
 						s_pGlobalSearchLocateId = pStableId;
 						return;
@@ -308,8 +308,8 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			}
 			CButtonContainer *pLocateButton = &s_GlobalSearchActionButtons[std::string("locate:") + Card.m_pStableId];
 			Definition.m_LeadingHeaderActionWidth = TextRender()->TextWidth(SmallSize, Localize("Locate")) + 16.0f * UiScale;
-			Definition.m_LeadingHeaderAction = [this, pStableId = Card.m_pStableId, pLocateButton, ReadOnly, UiScale, SmallSize, SearchCtx](const SSettingsCardFrame &Frame, bool) {
-				if(ReadOnly)
+			Definition.m_LeadingHeaderAction = [this, pStableId = Card.m_pStableId, pLocateButton, ResultsReadOnly, UiScale, SmallSize, SearchCtx](const SSettingsCardFrame &Frame, bool) {
+				if(ResultsReadOnly)
 					return;
 				// 定位使用 Deck 预留的最左操作区，不再覆盖宽度或说明按钮。
 				const char *pLabel = Localize("Locate");

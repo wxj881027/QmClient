@@ -1046,7 +1046,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			{
 				const bool RevealInteractive = Ctx.m_pUi != nullptr && !Ctx.m_pUi->RenderOnly() && !Ctx.m_pUi->MeasurementOnly();
 				ContentRender = [pLayout = Card.m_pContentLayout, Draw = Card.m_pDefinition->m_ContentLayoutDraw, pUi = Ctx.m_pUi, pScrollRegion, RevealInteractive, pRevealStableId = Card.m_pDefinition->m_Spec.m_pStableId](CUIRect &Content) {
-					const qm_settings_reveal::CCardScope Reveal(pRevealStableId, pScrollRegion, RevealInteractive);
+					const qm_settings_reveal::CCardScope RevealScope(pRevealStableId, pScrollRegion, RevealInteractive);
 					qm_settings_content::RenderLayoutContent(*pLayout, Content, pUi, Draw);
 				};
 			}
