@@ -52,6 +52,19 @@ namespace
 		}
 	};
 
+	TEST(EntityBackgroundLoad, VideoExtensionsFollowFfmpegAvailability)
+	{
+#if defined(CONF_VIDEORECORDER)
+		EXPECT_TRUE(IsBackgroundVideoExtension("clip.mp4"));
+		EXPECT_STREQ(FindBackgroundFileExtension("clip.webm"), ".webm");
+#else
+		// 关闭 FFmpeg 的构建（如 Android/iOS）不得把视频列成可选背景。
+		EXPECT_FALSE(IsBackgroundVideoExtension("clip.mp4"));
+		EXPECT_EQ(FindBackgroundFileExtension("clip.webm"), nullptr);
+#endif
+		EXPECT_TRUE(IsBackgroundImageExtension("clip.png"));
+	}
+
 	TEST(EntityBackgroundLoad, SmallBackgroundImageStaysSync)
 	{
 		EXPECT_FALSE(BackgroundImageShouldLoadAsync(0));

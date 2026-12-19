@@ -14,7 +14,7 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
   - 临时产物、日志与一次性脚本统一放 `tmp/`（由人工清理）；`qmclient_scripts/` 仅放可复用项目脚本。
 - **配置与平台默认策略**：
   - 未发布前不做 `cl_config_version` 配置迁移，删改配置或枚举时直接更新默认值与范围。
-  - 移动端仅作观战端；除非任务直接涉及 `CONF_PLATFORM_ANDROID` / `CONF_PLATFORM_IOS` 或移动端专属 UI，否则不以移动端为约束或风险项。
+  - 移动端（`CONF_PLATFORM_ANDROID` / `CONF_PLATFORM_IOS` / `CONF_PLATFORM_HARMONYOS`）是完整客户端，默认按普通客户端运行；观战端仅由 `qm_mobile_spectator_mode` 运行期开关启用，不再按纯观战端裁剪共享功能。涉及共享菜单、设置、输入与客户端逻辑的改动需把移动端纳入影响评估与验收。移动端 FFmpeg/视频录制可保持关闭，关闭时不得列出无法解码或播放的背景资源。
 
 ## 构建与运行入口
 
