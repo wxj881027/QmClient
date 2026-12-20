@@ -4192,6 +4192,7 @@ if(CLIENT)
     components/qmclient/media_cover_spin.h
     components/qmclient/player_volume.cpp
     components/qmclient/player_volume.h
+    components/qmclient/scoreboard_client_marker.h
     components/qmclient/scoreboard_media_controls.cpp
     components/qmclient/scoreboard_media_controls.h
     components/qmclient/scoreboard_score_format.h
@@ -6539,6 +6540,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_skin_name_index_test.cpp
     src/test/unit/qmclient/client/qm_skin_source_registry_test.cpp
     src/test/unit/qmclient/client/qm_skin_outline_test.cpp
+    src/test/unit/qmclient/client/qm_scoreboard_client_marker_test.cpp
     src/test/unit/qmclient/client/qm_scoreboard_skin_test.cpp
     src/test/unit/qmclient/client/qm_scoreboard_media_test.cpp
     src/test/unit/qmclient/client/qm_voting_hud_test.cpp

@@ -4525,6 +4525,8 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	// go through all the items in the snapshot and gather the info we want
 	{
 		m_Snap.m_aTeamSize[TEAM_RED] = m_Snap.m_aTeamSize[TEAM_BLUE] = 0;
+		const bool ReadClientMarkers = g_Config.m_QmClientShowBadge && Client()->State() == IClient::STATE_ONLINE;
+		const bool ReadSixupMarkers = ReadClientMarkers && Client()->IsSixup();
 
 		int Num = Client()->SnapNumItems(IClient::SNAP_CURRENT);
 		for(int i = 0; i < Num; i++)
@@ -4546,6 +4548,11 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 						m_Players.ResetWeaponAnimation(ClientId);
 					str_copy(pClient->m_aName, aName);
 					IntsToStr(pInfo->m_aClan, std::size(pInfo->m_aClan), pClient->m_aClan, std::size(pClient->m_aClan));
+					// 归一化国旗前读取公开标记。每份快照独立保存，换人后不会继承旧标记。
+					if(ReadSixupMarkers)
+						m_Snap.m_aScoreboardClientMarkers[ClientId] = scoreboard_client_marker::Detect07(pClient->m_aSixup[g_Config.m_ClDummy].m_aaSkinPartNames);
+					else if(ReadClientMarkers)
+						m_Snap.m_aScoreboardClientMarkers[ClientId] = scoreboard_client_marker::Detect06(pInfo->m_ColorBody, pInfo->m_ColorFeet, pInfo->m_Country);
 					pClient->m_Country = QmNormalizeCountryCode(pInfo->m_Country);
 
 					IntsToStr(pInfo->m_aSkin, std::size(pInfo->m_aSkin), pClient->m_aSkinName, std::size(pClient->m_aSkinName));
