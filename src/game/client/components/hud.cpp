@@ -6678,14 +6678,11 @@ void CHud::RenderProgressBar(const CUIRect &BarRect, float Progress, const Color
 		DrawSmoothRoundedRect(Graphics(), BarRect.x, BarRect.y, FillWidth, BarRect.h, BarRadius, FillColor, Corners);
 }
 
-void CHud::RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, bool AnimateTee, int Corners)
+void CHud::RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int TeeClientId, bool AnimateTee, int Corners)
 {
 	RenderProgressBar(BarRect, Progress, FillColor, Corners);
 
-	int TeeClientId = GameClient()->m_aLocalIds[g_Config.m_ClDummy ? 1 : 0];
-	if(TeeClientId < 0 || TeeClientId >= MAX_CLIENTS)
-		TeeClientId = GameClient()->m_Snap.m_LocalClientId;
-	if(TeeClientId < 0 || TeeClientId >= MAX_CLIENTS)
+	if(!QmHudHasClientTarget(TeeClientId) || !GameClient()->m_aClients[TeeClientId].m_Active)
 		return;
 
 	CTeeRenderInfo TeeInfo = GameClient()->m_aClients[TeeClientId].m_RenderInfo;
@@ -6748,7 +6745,8 @@ void CHud::RenderMapProgressBar()
 	const float TextY = std::round(std::clamp(BarY - TextSize - TextGap, 2.0f, std::max(2.0f, m_Height - TextSize - 2.0f)));
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::MapProgressBar, {BarX, TextY, BarWidth, BarY + BarHeight - TextY});
 
-	RenderProgressBarWithTee({BarX, BarY, BarWidth, BarHeight}, DisplayedProgress, FillColor, ProgressIncreased, HudEditorScope.m_Corners);
+	const int TeeClientId = QmHudMapProgressTeeTarget(ProgressClientId, GameClient()->m_aLocalIds[DummyIndex], GameClient()->m_Snap.m_LocalClientId);
+	RenderProgressBarWithTee({BarX, BarY, BarWidth, BarHeight}, DisplayedProgress, FillColor, TeeClientId, ProgressIncreased, HudEditorScope.m_Corners);
 
 	const unsigned int PrevTextFlags = TextRender()->GetRenderFlags();
 	const ColorRGBA PrevTextColor = TextRender()->GetTextColor();

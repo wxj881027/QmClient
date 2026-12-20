@@ -56,6 +56,15 @@ constexpr std::optional<int> QmHudMiniDebugTarget(bool Spectating, int LocalClie
 	return ClientId;
 }
 
+constexpr int QmHudMapProgressTeeTarget(int ProgressClientId, int LocalClientId, int SnapLocalClientId)
+{
+	if(QmHudHasClientTarget(ProgressClientId))
+		return ProgressClientId;
+	if(QmHudHasClientTarget(LocalClientId))
+		return LocalClientId;
+	return QmHudHasClientTarget(SnapLocalClientId) ? SnapLocalClientId : -1;
+}
+
 constexpr float QmHudNinjaProgress(int64_t EndTick, int CurrentTick, int DurationTicks)
 {
 	if(DurationTicks <= 0)
@@ -610,7 +619,7 @@ public:
 	void HandleSpamProtectionMessage(const char *pMessage);
 	const CUIRect &FrozenHudRect() const { return m_FrozenHudRect; }
 	void RenderNinjaBarPos(float x, float y, float Width, float Height, float Progress, float Alpha = 1.0f);
-	void RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, bool AnimateTee = true, int Corners = IGraphics::CORNER_ALL);
+	void RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int TeeClientId, bool AnimateTee, int Corners);
 	void RenderProgressBar(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int Corners = IGraphics::CORNER_ALL);
 
 private:

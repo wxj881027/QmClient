@@ -33,6 +33,24 @@ TEST(QmHudMiniDebug, InvalidFollowTargetHidesDebugInfo)
 	EXPECT_FALSE(QmHudMiniDebugTarget(true, 0, MAX_CLIENTS).has_value());
 }
 
+TEST(QmHudMapProgressTee, FollowsProgressTargetWhenSwitchingPlayersAndReturningToPlay)
+{
+	EXPECT_EQ(QmHudMapProgressTeeTarget(17, 3, 3), 17);
+	EXPECT_EQ(QmHudMapProgressTeeTarget(0, 3, 3), 0);
+	EXPECT_EQ(QmHudMapProgressTeeTarget(3, 3, 3), 3);
+}
+
+TEST(QmHudMapProgressTee, PreviewPrefersSelectedDummyOverSnapshotLocalPlayer)
+{
+	EXPECT_EQ(QmHudMapProgressTeeTarget(-1, 8, 3), 8);
+}
+
+TEST(QmHudMapProgressTee, MissingLocalSlotFallsBackToValidSnapshotOnly)
+{
+	EXPECT_EQ(QmHudMapProgressTeeTarget(-1, -1, 3), 3);
+	EXPECT_EQ(QmHudMapProgressTeeTarget(MAX_CLIENTS, -1, MAX_CLIENTS), -1);
+}
+
 TEST(QmHudBoundaries, PersonalRecordRequiresAnIndexForTheLocalClient)
 {
 	EXPECT_FALSE(QmHudHasClientTarget(-1));
