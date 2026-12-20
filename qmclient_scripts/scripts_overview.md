@@ -85,8 +85,6 @@
 
 - `qmclient_scripts/languages_qmclient/`
 - `qmclient_scripts/qmclient_center_server/`
-- `qmclient_scripts/cleanup_merged_branches.py` — 删除已并入目标分支的远程分支；`.github/workflows/cleanup-merged-branches.yml` 在 `master` push 后自动运行（跳过目标分支、受保护分支、`--keep` 与仍有打开 PR 的分支）。仅 `--dry-run` 可安全预览；删除失败会重新查询远端分支确认状态。
-- `qmclient_scripts/pr_workflow.py` — 通过 Orca 临时 worktree 派发并行 PR 任务：创建 `pr-<slug>` 工作树与 `codex/<slug>` 分支并启动 agent，标准任务说明写入 `tmp/pr-tasks/`。只授权 commit、push 当前分支和开 PR，不合并。
 - `qmclient_scripts/diff_update.py`
 - `qmclient_scripts/tw_api.py`
 - `qmclient_scripts/update.zsh`：旧增量更新服务部署脚本；必须显式设置 `QM_UPDATE_SCRIPTS_DIR` 与 `QM_UPDATE_OUTPUT_DIR`，可用 `QM_UPDATE_RELEASE_REPOSITORY` 覆盖发布仓库

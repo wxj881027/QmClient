@@ -31,7 +31,6 @@
 | `qmclient-cpp-conventions` | DDNet C++ 风格、共享 UI 职责与专项实现风险 |
 | `qmclient-verification-gate` | 风险分层、构建测试、Google Benchmark、gate 和证据复用 |
 | `qmclient-git-commit` | commit/PR 文案、开发/正式版本和发布操作 |
-| `qmclient-pr-workflow` | 并行 PR 派发、Orca 临时 worktree、审阅合并与清理 |
 | `qmclient-code-review` | 缺陷证据、严重度、边界审查与按需深度质量审计 |
 | `qmclient-i18n-workflow` | 翻译维护源、生成链、草稿质量、覆盖及按需迁移/漂移审计；不在每个任务默认运行，需用户确认后才同步 |
 
