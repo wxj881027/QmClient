@@ -1039,7 +1039,11 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		(MaskRect.x + MaskRect.w - ScreenX0) / MappedWidth,
 		1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
 	if(m_pOptionalBackdrop)
-		m_pOptionalBackdrop->UseBackdropRegion({DrawParams.m_U0, DrawParams.m_V1, DrawParams.m_U1, DrawParams.m_V0});
+	{
+		// 聊天气泡滑入时可能有一部分在屏外，只有屏内的纹理坐标会被采样。
+		m_pOptionalBackdrop->UseBackdropRegion({std::max(DrawParams.m_U0, 0.0f), std::max(DrawParams.m_V1, 0.0f),
+			std::min(DrawParams.m_U1, 1.0f), std::min(DrawParams.m_V0, 1.0f)});
+	}
 	// 模糊目标在半分辨率下完成全部 Dual Kawase 中间 pass（中间 pass 不做抖动，否则升采样后
 	// 会出现 2x2 斑点）；只有这里把模糊结果全分辨率合成到 8-bit 帧缓冲时才加静态 IGN 抖动。
 	// Noised 模糊模式（3）自带颗粒，不再重复叠加。

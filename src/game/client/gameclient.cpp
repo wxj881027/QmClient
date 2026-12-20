@@ -49,6 +49,7 @@
 #include "components/qmclient/race_start_detection.h"
 #include "components/qmclient/race_timing.h"
 #include "components/qmclient/screenshot_manager.h"
+#include "components/qmclient/snapshot_player_order.h"
 #include "components/qmclient/spectator_selection.h"
 #include "components/qmclient/streamer_word_filter.h"
 #include "components/qmclient/world_event_gate.h"
@@ -1872,6 +1873,11 @@ int CGameClient::RenderThrottleRefreshRate() const
 	return m_Menus.IdleRenderFrameRate();
 }
 
+IGameClient::SPerfUiState CGameClient::PerfUiState() const
+{
+	return {m_Menus.IsActive(), m_GameConsole.IsActive(), m_Chat.IsActive(), m_Scoreboard.IsActive(), m_Menus.IsSettingsPageActive() ? g_Config.m_UiSettingsPage : -1};
+}
+
 void CGameClient::RequestPredictionRefreshAfterConfigChange()
 {
 	m_RequestPredictionRefreshAfterConfigChange = true;
@@ -2694,7 +2700,7 @@ void CGameClient::OnRender()
 		m_Menus.RenderBackgroundLayer();
 		if(BackgroundLayerActive)
 			Ui()->EndBackgroundLayer();
-		const bool AllowUnusedBackdrop = !m_Menus.IsActive() && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK);
+		const bool AllowUnusedBackdrop = Client()->State() == IClient::STATE_ONLINE || (!m_Menus.IsActive() && Client()->State() == IClient::STATE_DEMOPLAYBACK);
 		Ui()->BeginBackgroundFrame(AllowUnusedBackdrop);
 	};
 	// 标记会先刷新顶点批次。没有启用 Tracy 时，保留相邻组件合批的机会。
@@ -2721,7 +2727,8 @@ void CGameClient::OnRender()
 				pGpuZone = "GpuZoneOther";
 			Graphics()->TracyGpuMarker(pGpuZone, true);
 		}
-		if(pComponent == &m_NamePlates && !TraceGpuZones && !m_Menus.IsActive() && Client()->State() == IClient::STATE_ONLINE)
+		// 打开 ESC 后仍在绘制同一局。先提交世界绘制，菜单布局可与后端录制并行。
+		if(pComponent == &m_NamePlates && !TraceGpuZones && Client()->State() == IClient::STATE_ONLINE)
 			Graphics()->SubmitWorldCommands();
 		if(pComponent == &m_Hud)
 		{
@@ -4986,14 +4993,10 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	m_ReceivedDDNetPlayerFinishTimes = m_ReceivedDDNetPlayer && !HasUnsetDDNetFinishTimes;
 	m_ReceivedDDNetPlayerFinishTimesMillis = m_ReceivedDDNetPlayer && HasTrueMillisecondFinishTimes;
 
-	// sort player infos by name
-	mem_copy(m_Snap.m_apInfoByName, m_Snap.m_apPlayerInfos, sizeof(m_Snap.m_apInfoByName));
-	std::stable_sort(m_Snap.m_apInfoByName, m_Snap.m_apInfoByName + MAX_CLIENTS,
+	// 快照已清空，只对实际存在的槽位排序。重名时仍保留客户端编号顺序。
+	auto *pNameEnd = std::copy_if(std::begin(m_Snap.m_apPlayerInfos), std::end(m_Snap.m_apPlayerInfos), m_Snap.m_apInfoByName, [](const auto *pPlayer) { return pPlayer != nullptr; });
+	std::stable_sort(m_Snap.m_apInfoByName, pNameEnd,
 		[this](const CNetObj_PlayerInfo *pPlayer1, const CNetObj_PlayerInfo *pPlayer2) -> bool {
-			if(!pPlayer2)
-				return static_cast<bool>(pPlayer1);
-			if(!pPlayer1)
-				return false;
 			return str_comp_nocase(m_aClients[pPlayer1->m_ClientId].m_aName, m_aClients[pPlayer2->m_ClientId].m_aName) < 0;
 		});
 
@@ -5020,17 +5023,22 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	m_Snap.m_ScoreColumn = m_Snap.m_ScoreMode.Column(HasTime, HasPoints);
 	const bool UsePointsSort = m_Snap.m_ScoreMode.AllowsRankSort() && g_Config.m_QmScoreboardSortMode;
 
-	mem_copy(m_Snap.m_apInfoByScore, m_Snap.m_apInfoByName, sizeof(m_Snap.m_apInfoByScore));
-	std::stable_sort(m_Snap.m_apInfoByScore, m_Snap.m_apInfoByScore + MAX_CLIENTS,
-		[this, UsePointsSort](const CNetObj_PlayerInfo *pPlayer1, const CNetObj_PlayerInfo *pPlayer2) -> bool {
-			if(!pPlayer2)
-				return static_cast<bool>(pPlayer1);
-			if(!pPlayer1)
-				return false;
+	std::array<SPlayerPointsResult, MAX_CLIENTS> aPoints;
+	if(UsePointsSort)
+	{
+		for(auto ppPlayer = m_Snap.m_apInfoByName; ppPlayer != pNameEnd; ++ppPlayer)
+		{
+			const int ClientId = (*ppPlayer)->m_ClientId;
+			aPoints[ClientId] = m_PlayerPoints.GetPoints(m_aClients[ClientId].m_aName);
+		}
+	}
+	auto *pScoreEnd = std::copy(m_Snap.m_apInfoByName, pNameEnd, m_Snap.m_apInfoByScore);
+	std::stable_sort(m_Snap.m_apInfoByScore, pScoreEnd,
+		[this, UsePointsSort, &aPoints](const CNetObj_PlayerInfo *pPlayer1, const CNetObj_PlayerInfo *pPlayer2) -> bool {
 			if(UsePointsSort)
 			{
-				const SPlayerPointsResult Points1 = m_PlayerPoints.GetPoints(m_aClients[pPlayer1->m_ClientId].m_aName);
-				const SPlayerPointsResult Points2 = m_PlayerPoints.GetPoints(m_aClients[pPlayer2->m_ClientId].m_aName);
+				const auto &Points1 = aPoints[pPlayer1->m_ClientId];
+				const auto &Points2 = aPoints[pPlayer2->m_ClientId];
 				const bool HasPoints1 = Points1.m_Status == EPointsStatus::READY;
 				const bool HasPoints2 = Points2.m_Status == EPointsStatus::READY;
 				if(HasPoints1 != HasPoints2)
@@ -5041,27 +5049,8 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			return m_Snap.m_aPlayerScores[pPlayer1->m_ClientId].Precedes(m_Snap.m_aPlayerScores[pPlayer2->m_ClientId]);
 		});
 
-	// sort player infos by DDRace Team (and score between)
-	int Index = 0;
-	for(int Team = TEAM_FLOCK; Team < NUM_DDRACE_TEAMS; ++Team)
-	{
-		for(int i = 0; i < MAX_CLIENTS && Index < MAX_CLIENTS; ++i)
-		{
-			if(m_Snap.m_apInfoByScore[i] && m_Teams.Team(m_Snap.m_apInfoByScore[i]->m_ClientId) == Team)
-				m_Snap.m_apInfoByDDTeamScore[Index++] = m_Snap.m_apInfoByScore[i];
-		}
-	}
-
-	// sort player infos by DDRace Team (and name between)
-	Index = 0;
-	for(int Team = TEAM_FLOCK; Team < NUM_DDRACE_TEAMS; ++Team)
-	{
-		for(int i = 0; i < MAX_CLIENTS && Index < MAX_CLIENTS; ++i)
-		{
-			if(m_Snap.m_apInfoByName[i] && m_Teams.Team(m_Snap.m_apInfoByName[i]->m_ClientId) == Team)
-				m_Snap.m_apInfoByDDTeamName[Index++] = m_Snap.m_apInfoByName[i];
-		}
-	}
+	QmOrderSnapshotByTeam(m_Teams, m_Snap.m_apInfoByScore, m_Snap.m_apInfoByDDTeamScore);
+	QmOrderSnapshotByTeam(m_Teams, m_Snap.m_apInfoByName, m_Snap.m_apInfoByDDTeamName);
 
 	if(ServerInfo.m_aGameType[0] != '0')
 	{

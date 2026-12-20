@@ -7,9 +7,11 @@
 #include <engine/shared/packer.h>
 
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -215,21 +217,34 @@ public:
 
 	virtual std::string FrameFields(const uint64_t *pFrames, const double *pDurations, size_t Count)
 	{
-		std::string Frames;
-		std::string Durations;
+		// 64 帧共用一个字符串，避免整批格式化把耗时集中到下一帧。
+		std::string Fields;
+		Fields.reserve(240 + Count * 18);
+		Fields += "\"event\":\"frame_batch\",\"frames\":[";
+		char aValue[std::numeric_limits<double>::max_exponent10 + 8];
 		for(size_t i = 0; i < Count; ++i)
 		{
 			if(i != 0)
-			{
-				Frames += ",";
-				Durations += ",";
-			}
-			Frames += std::to_string(pFrames[i]);
-			char aDuration[64];
-			str_format(aDuration, sizeof(aDuration), "%.3f", pDurations[i]);
-			Durations += aDuration;
+				Fields += ',';
+			const auto Result = std::to_chars(aValue, aValue + sizeof(aValue), pFrames[i]);
+			Fields.append(aValue, Result.ptr);
 		}
-		return "\"event\":\"frame_batch\",\"frames\":[" + Frames + "],\"durations_ms\":[" + Durations + "]";
+		Fields += "],\"durations_ms\":[";
+		for(size_t i = 0; i < Count; ++i)
+		{
+			if(i != 0)
+				Fields += ',';
+#if defined(CONF_FAMILY_WINDOWS)
+			const auto Result = std::to_chars(aValue, aValue + sizeof(aValue), pDurations[i], std::chars_format::fixed, 3);
+			Fields.append(aValue, Result.ptr);
+#else
+			// 部分最低支持版本的标准库没有浮点 to_chars。
+			str_format(aValue, sizeof(aValue), "%.3f", pDurations[i]);
+			Fields += aValue;
+#endif
+		}
+		Fields += ']';
+		return Fields;
 	}
 
 	virtual void Emit(const char *pSystem, const std::string &Fields, const IClient *pClient)
@@ -344,6 +359,18 @@ public:
 	}
 };
 
+struct SQmPerfFrameScope
+{
+	int m_State;
+	bool m_WindowActive;
+	bool m_Editor;
+	int m_RenderLimit;
+	int m_BlurMode;
+	IGameClient::SPerfUiState m_Ui;
+
+	bool operator==(const SQmPerfFrameScope &) const = default;
+};
+
 class CQmPerfFrameBatch
 {
 	static constexpr size_t CAPACITY = 64;
@@ -352,11 +379,29 @@ class CQmPerfFrameBatch
 	size_t m_Count = 0;
 	double m_ElapsedMs = 0.0;
 	CQmPerfDiagnosticOperations *m_pOperations;
+	std::optional<SQmPerfFrameScope> m_Scope;
+
+	std::string FormatFields(CQmPerfDiagnosticOperations &Operations) const
+	{
+		auto Fields = Operations.FrameFields(m_aFrames.data(), m_aDurations.data(), m_Count);
+		if(m_Scope)
+		{
+			const auto &Scope = *m_Scope;
+			char aContext[256];
+			str_format(aContext, sizeof(aContext),
+				",\"state\":%d,\"window_active\":%d,\"editor\":%d,\"render_limit\":%d,\"blur_mode\":%d,\"menu\":%d,\"console\":%d,\"chat\":%d,\"scoreboard\":%d,\"settings_page\":%d",
+				Scope.m_State, Scope.m_WindowActive, Scope.m_Editor, Scope.m_RenderLimit, Scope.m_BlurMode,
+				Scope.m_Ui.m_Menu, Scope.m_Ui.m_Console, Scope.m_Ui.m_Chat, Scope.m_Ui.m_Scoreboard, Scope.m_Ui.m_SettingsPage);
+			Fields += aContext;
+		}
+		return Fields;
+	}
 
 	void Clear() noexcept
 	{
 		m_Count = 0;
 		m_ElapsedMs = 0.0;
+		m_Scope.reset();
 	}
 
 public:
@@ -381,7 +426,7 @@ public:
 	{
 		CQmPerfDiagnosticOperations DefaultOperations;
 		auto &Operations = m_pOperations ? *m_pOperations : DefaultOperations;
-		auto Fields = Operations.FrameFields(m_aFrames.data(), m_aDurations.data(), m_Count);
+		auto Fields = FormatFields(Operations);
 		Clear();
 		return Fields;
 	}
@@ -394,7 +439,7 @@ public:
 		auto &Operations = m_pOperations ? *m_pOperations : DefaultOperations;
 		try
 		{
-			Operations.Emit("perf/frame", Operations.FrameFields(m_aFrames.data(), m_aDurations.data(), m_Count), pClient);
+			Operations.Emit("perf/frame", FormatFields(Operations), pClient);
 			Clear();
 			return true;
 		}
@@ -404,11 +449,13 @@ public:
 		}
 	}
 
-	bool RecordAndLog(uint64_t Frame, double DurationMs, const IClient *pClient) noexcept
+	bool RecordAndLog(uint64_t Frame, double DurationMs, const IClient *pClient, const std::optional<SQmPerfFrameScope> &Scope = std::nullopt) noexcept
 	{
-		// 满批次发送失败时跳过当前样本，不覆盖待发送数据，也不突破容量。
-		if(m_Count == CAPACITY && !Flush(pClient))
+		// 切换界面和焦点时先写完旧批次。失败时保留其原始状态，跳过当前样本。
+		if((m_Count == CAPACITY || (m_Count > 0 && m_Scope != Scope)) && !Flush(pClient))
 			return false;
+		if(m_Count == 0)
+			m_Scope = Scope;
 		return !Record(Frame, DurationMs) || Flush(pClient);
 	}
 };

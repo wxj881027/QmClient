@@ -2,6 +2,26 @@
 
 #include <gtest/gtest.h>
 
+TEST(QmPlayerPointsCache, ActiveRequestAndExactNameSurviveLoadingOtherPlayers)
+{
+	CQmPlayerPointsCache Cache;
+	const std::string Name = "测试A";
+	Cache.Load(Name, 42);
+	const auto Token = Cache.BeginRequest(Name);
+	for(int i = 0; i < 2048; ++i)
+		Cache.Load(Name + std::to_string(i), i);
+
+	const std::string Extended = Name + "7";
+	const std::string_view Prefix(Extended.data(), Name.size());
+	EXPECT_FALSE(Cache.ShouldQuery(Prefix, 1000, 1000));
+	EXPECT_EQ(Cache.Get(Prefix).m_Points, 42);
+	EXPECT_EQ(Cache.Get(Extended).m_Points, 7);
+	EXPECT_EQ(Cache.Get("测试a").m_Status, EPointsStatus::NOT_REQUESTED);
+	EXPECT_TRUE(Cache.CompleteSuccess(Name, Token, 51, 1000));
+	EXPECT_EQ(Cache.Get(Prefix).m_Points, 51);
+	EXPECT_EQ(Cache.Get(Extended).m_Points, 7);
+}
+
 TEST(QmPlayerPointsCache, PersistedPointsStayVisibleDuringInitialRefresh)
 {
 	CQmPlayerPointsCache Cache;

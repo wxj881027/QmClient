@@ -3528,6 +3528,7 @@ if(CLIENT)
     map_download_request.h
     map_download_file.h
     message_repack.h
+    qm_snapshot_lookup.h
     snapshot_ticks.h
     sixup_connless.h
     sixup_server_info.h
@@ -4415,6 +4416,7 @@ if(CLIENT)
     components/qmclient/skin_source_registry.h
     components/qmclient/sixup_damage_display.h
     components/qmclient/snapshot_entities.h
+    components/qmclient/snapshot_player_order.h
     components/qmclient/spawn_weapon.h
     components/qmclient/spectator_selector_layout.h
     components/qmclient/spectator_interpolation.h
@@ -6546,6 +6548,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_voting_hud_test.cpp
     src/test/unit/qmclient/client/qm_scoreboard_presentation_test.cpp
     src/test/unit/qmclient/client/qm_scoreboard_score_format_test.cpp
+    src/test/unit/qmclient/client/qm_snapshot_player_order_test.cpp
     src/test/unit/qmclient/client/recent_tee_skins_test.cpp
     src/test/unit/qmclient/client/tee_skin_collection_cache_test.cpp
     src/test/unit/qmclient/client/tee_skin_apply_test.cpp
@@ -6779,6 +6782,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/base/windows_stdout_logger_test.cpp
     src/test/unit/engine/netobj_secure_unpack_test.cpp
     src/test/unit/engine/snapshot_test.cpp
+    src/test/unit/engine/qm_snapshot_lookup_test.cpp
     src/test/contract/base/steam_presence_contract_test.cpp
     src/test/contract/base/detect_contract_test.cpp
     src/test/unit/engine/str_search_test.cpp

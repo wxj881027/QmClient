@@ -38,6 +38,56 @@ namespace
 	};
 }
 
+TEST(QmPerfFrameBatch, ScopeChangeSplitsSamplesWithoutWaitingForTheNextSlowFrame)
+{
+	CFrameOperations Operations;
+	CQmPerfFrameBatch Batch(&Operations);
+	SQmPerfFrameScope Scope{IClient::STATE_ONLINE, true, false, 0, 2, {}};
+	EXPECT_TRUE(Batch.RecordAndLog(1, 0.65, nullptr, Scope));
+	EXPECT_TRUE(Batch.RecordAndLog(3, 0.75, nullptr, Scope));
+	EXPECT_EQ(Operations.m_EmitAttempts, 0);
+	Scope.m_Ui.m_Menu = true;
+	EXPECT_TRUE(Batch.RecordAndLog(5, 1.5, nullptr, Scope));
+	Scope.m_Ui.m_SettingsPage = 3;
+	EXPECT_TRUE(Batch.RecordAndLog(6, 1.6, nullptr, Scope));
+	Scope.m_WindowActive = false;
+	Scope.m_RenderLimit = 144;
+	EXPECT_TRUE(Batch.RecordAndLog(8, 6.9, nullptr, Scope));
+	EXPECT_TRUE(Batch.Flush(nullptr));
+	ASSERT_EQ(Operations.m_vFields.size(), 4u);
+	EXPECT_NE(Operations.m_vFields[0].find("\"frames\":[1,3],\"durations_ms\":[0.650,0.750]"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[0].find("\"menu\":0"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[1].find("\"menu\":1"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[1].find("\"settings_page\":-1"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[2].find("\"settings_page\":3"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[3].find("\"window_active\":0"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[3].find("\"render_limit\":144"), std::string::npos);
+}
+
+TEST(QmPerfFrameBatchFailure, ScopeChangeCannotRelabelAnUnsentBatch)
+{
+	CFrameOperations Operations;
+	CQmPerfFrameBatch Batch(&Operations);
+	SQmPerfFrameScope Scope{IClient::STATE_ONLINE, true, false, 0, 2, {}};
+	Scope.m_Ui.m_Console = true;
+	EXPECT_TRUE(Batch.RecordAndLog(10, 1.25, nullptr, Scope));
+	Operations.m_FailEmit = true;
+	Scope.m_Ui.m_Console = false;
+	Scope.m_Ui.m_Chat = true;
+	Scope.m_BlurMode = -1;
+	EXPECT_FALSE(Batch.RecordAndLog(11, 0.9, nullptr, Scope));
+	Operations.m_FailEmit = false;
+	EXPECT_TRUE(Batch.RecordAndLog(12, 0.8, nullptr, Scope));
+	EXPECT_TRUE(Batch.Flush(nullptr));
+	ASSERT_EQ(Operations.m_vFields.size(), 2u);
+	EXPECT_NE(Operations.m_vFields[0].find("\"frames\":[10]"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[0].find("\"console\":1"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[0].find("\"blur_mode\":2"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[1].find("\"frames\":[12]"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[1].find("\"chat\":1"), std::string::npos);
+	EXPECT_NE(Operations.m_vFields[1].find("\"blur_mode\":-1"), std::string::npos);
+}
+
 TEST(QmPerfFrameBatchFailure, EmptyFlushDoesNotFormatOrEmit)
 {
 	CFrameOperations Operations;

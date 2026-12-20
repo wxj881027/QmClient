@@ -1,0 +1,62 @@
+#include <engine/client/qm_snapshot_lookup.h>
+
+#include <gtest/gtest.h>
+
+TEST(QmSnapshotLookup, PreviousPlayerAndCharacterUseTheFirstMatchingItem)
+{
+	CSnapshotBuilder Builder;
+	Builder.Init();
+	const int Value = 17;
+	for(const int Id : {0, MAX_CLIENTS - 1, (int)MAX_CLIENTS})
+	{
+		ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_PLAYERINFO, Id, &Value, sizeof(Value)));
+		ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_CHARACTER, Id, &Value, sizeof(Value)));
+	}
+	ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_PLAYERINFO, 0, &Value, sizeof(Value)));
+	ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_FLAG, 0, &Value, sizeof(Value)));
+	CSnapshotBuffer Buffer;
+	ASSERT_GT(Builder.Finish(&Buffer), 0);
+	const auto &Previous = *Buffer.AsSnapshot();
+	CQmSnapshotLookup *pActive = nullptr;
+	CQmSnapshotLookup Lookup(pActive, CSnapshot::EmptySnapshot(), &Previous);
+	for(const int Type : {NETOBJTYPE_PLAYERINFO, NETOBJTYPE_CHARACTER, NETOBJTYPE_FLAG})
+	{
+		for(const int Id : {-1, 0, 1, MAX_CLIENTS - 1, (int)MAX_CLIENTS})
+		{
+			EXPECT_EQ(Lookup.Find(Previous, Type, Id), Previous.FindItem(Type, Id));
+			EXPECT_EQ(Lookup.Find(*CSnapshot::EmptySnapshot(), Type, Id), nullptr);
+		}
+	}
+}
+
+TEST(QmSnapshotLookup, ExtendedTypeMappingsBelongToOnePublication)
+{
+	CSnapshotBuffer Buffer;
+	CQmSnapshotLookup *pActive = nullptr;
+	for(const int Type : {NETOBJTYPE_DDNETCHARACTER, NETOBJTYPE_DDNETPLAYER})
+	{
+		CSnapshotBuilder Builder;
+		Builder.Init();
+		const int Value = 23;
+		ASSERT_TRUE(Builder.NewItem(Type, 7, &Value, sizeof(Value)));
+		ASSERT_GT(Builder.Finish(&Buffer), 0);
+		const auto &Current = *Buffer.AsSnapshot();
+		const int Internal = Current.GetItem(Current.NumItems() - 1)->InternalType();
+		CQmSnapshotLookup Lookup(pActive, &Current, nullptr);
+		ASSERT_EQ(pActive, &Lookup);
+		EXPECT_EQ(Lookup.ItemType(Current, Internal), Type);
+		EXPECT_EQ(Lookup.ItemType(Current, Internal), Type);
+		EXPECT_EQ(Lookup.ItemType(Current, Internal - 32), Current.GetExternalItemType(Internal - 32));
+		EXPECT_EQ(Lookup.ItemType(Current, Internal), Type);
+		EXPECT_EQ(Lookup.ItemType(Current, NETOBJTYPE_CHARACTER), NETOBJTYPE_CHARACTER);
+		EXPECT_EQ(Lookup.ItemType(*CSnapshot::EmptySnapshot(), Internal), -1);
+		EXPECT_EQ(Lookup.Find(Current, Type, 7), Current.FindItem(Type, 7));
+		{
+			CQmSnapshotLookup Nested(pActive, CSnapshot::EmptySnapshot(), &Current);
+			EXPECT_EQ(pActive, &Nested);
+			EXPECT_EQ(pActive->Find(Current, Type, 7), Current.FindItem(Type, 7));
+		}
+		EXPECT_EQ(pActive, &Lookup);
+	}
+	EXPECT_EQ(pActive, nullptr);
+}

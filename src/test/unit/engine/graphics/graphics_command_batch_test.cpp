@@ -3,6 +3,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+
 namespace
 {
 	class CGraphicsCommandBatchTest : public ::testing::Test
@@ -186,6 +189,48 @@ namespace
 			m_Buffer.UseBackdropRegion({0.9f, 0.9f, 1.0f, 1.0f});
 		}
 	};
+}
+
+TEST_F(CBackdropPyramidTest, FourSeparateHudAreasStayClippedThroughTheWholePyramid)
+{
+	m_Buffer.UseBackdropRegion({0.9f, 0.0f, 1.0f, 0.1f});
+	m_Buffer.UseBackdropRegion({0.0f, 0.9f, 0.1f, 1.0f});
+	m_Buffer.DiscardUnusedBackdrop(true);
+	for(const auto *pPass : m_apPasses)
+	{
+		const auto &Regions = pPass->m_Regions;
+		ASSERT_EQ(Regions.m_Count, 4);
+		for(int i = 0; i < Regions.m_Count; ++i)
+		{
+			const auto Clip = Regions.m_aRects[i].Scissor(pPass->m_DestinationSize.x, pPass->m_DestinationSize.y);
+			EXPECT_GE(Clip.m_X0, 0);
+			EXPECT_LT(Clip.m_X0, Clip.m_X1);
+			EXPECT_LE(Clip.m_X1, pPass->m_DestinationSize.x);
+			EXPECT_GE(Clip.m_Y0, 0);
+			EXPECT_LT(Clip.m_Y0, Clip.m_Y1);
+			EXPECT_LE(Clip.m_Y1, pPass->m_DestinationSize.y);
+		}
+	}
+	EXPECT_EQ(m_pCapture->m_Regions.m_Count, 4);
+}
+
+TEST_F(CBackdropPyramidTest, MergingNearbyPanelsOnSmallerLevelsKeepsTheirEntireFootprint)
+{
+	const SBackdropRegion aPanels[] = {{0.0f, 0.0f, 0.1f, 0.1f}, {0.9f, 0.9f, 1.0f, 1.0f}, {0.88f, 0.05f, 1.0f, 0.18f}, {0.88f, 0.46f, 1.0f, 0.64f}};
+	m_Buffer.UseBackdropRegion(aPanels[2]);
+	m_Buffer.UseBackdropRegion(aPanels[3]);
+	m_Buffer.DiscardUnusedBackdrop(true);
+	EXPECT_EQ(m_apPasses.back()->m_Regions.m_Count, 4);
+	EXPECT_EQ(m_apPasses.front()->m_Regions.m_Count, 2);
+	const auto CheckCoverage = [&](const SBackdropRegions &Regions) {
+		for(const auto &Panel : aPanels)
+			EXPECT_TRUE(std::any_of(Regions.m_aRects.begin(), Regions.m_aRects.begin() + Regions.m_Count, [&](const SBackdropRegion &Region) {
+				return Region.m_U0 <= Panel.m_U0 && Region.m_V0 <= Panel.m_V0 && Region.m_U1 >= Panel.m_U1 && Region.m_V1 >= Panel.m_V1;
+			}));
+	};
+	for(const auto *pPass : m_apPasses)
+		CheckCoverage(pPass->m_Regions);
+	CheckCoverage(m_pCapture->m_Regions);
 }
 
 TEST_F(CBackdropPyramidTest, KeepsBothCornersAndExpandsSamplesBackToCaptureAtOddSizes)

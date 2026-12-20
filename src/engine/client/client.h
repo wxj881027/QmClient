@@ -421,6 +421,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	CSnapshotBuffer m_aaDemorecSnapshotData[NUM_SNAPSHOT_TYPES][2];
 
 	const CSnapshot *SnapshotForGame(int SnapId) const;
+	class CQmSnapshotLookup *m_pSnapshotLookup = nullptr;
 	void PublishSourceSnapshot(bool DummySwapped);
 
 	CSnapshotDelta m_SnapshotDelta;

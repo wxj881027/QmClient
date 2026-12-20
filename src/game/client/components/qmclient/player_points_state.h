@@ -2,9 +2,10 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_PLAYER_POINTS_STATE_H
 
 #include <cstdint>
-#include <map>
+#include <functional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 enum class EPointsStatus
 {
@@ -46,7 +47,13 @@ private:
 		int64_t m_LastFailureTick = 0;
 		uint64_t m_PendingRequestId = 0;
 	};
-	std::map<std::string, SEntry, std::less<>> m_Entries;
+	// 积分库包含历次入服的玩家。记分板逐帧查当前玩家时只需要精确匹配名字。
+	struct SNameHash
+	{
+		using is_transparent = void;
+		size_t operator()(std::string_view Name) const noexcept { return std::hash<std::string_view>{}(Name); }
+	};
+	std::unordered_map<std::string, SEntry, SNameHash, std::equal_to<>> m_Entries;
 	uint64_t m_Generation = 1;
 	uint64_t m_RequestId = 0;
 

@@ -367,6 +367,45 @@ TEST_F(QmUiBlurGraphics, MovingHudSamplesFollowFullScreenTextureWithoutRecapture
 	EXPECT_EQ(m_Graphics.m_Blurs, 3);
 }
 
+TEST_F(QmUiBlurGraphics, SlidingPanelsOnlyRequestVisibleBackdropWithoutStretching)
+{
+	g_Config.m_QmDitherBanding = 1;
+	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::DUAL);
+	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.RenderGaussianBlur({-40, -20, 160, 100});
+	m_Ui.RenderGaussianBlur({1800, 1000, 160, 100});
+	ASSERT_EQ(m_Graphics.m_vRegions.size(), 2u);
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 2u);
+	const auto &First = m_Graphics.m_vRegions.front();
+	const auto &Last = m_Graphics.m_vRegions.back();
+	EXPECT_FLOAT_EQ(First.m_U0, 0.0f);
+	EXPECT_FLOAT_EQ(First.m_U1, 120.0f / 1920.0f);
+	EXPECT_FLOAT_EQ(First.m_V0, 1.0f - 80.0f / 1080.0f);
+	EXPECT_FLOAT_EQ(First.m_V1, 1.0f);
+	EXPECT_FLOAT_EQ(Last.m_U0, 1800.0f / 1920.0f);
+	EXPECT_FLOAT_EQ(Last.m_U1, 1.0f);
+	EXPECT_FLOAT_EQ(Last.m_V0, 0.0f);
+	EXPECT_FLOAT_EQ(Last.m_V1, 1.0f - 1000.0f / 1080.0f);
+	EXPECT_LT(m_Graphics.m_vDraws.front().m_U0, 0.0f);
+	EXPECT_GT(m_Graphics.m_vDraws.front().m_V0, 1.0f);
+	EXPECT_GT(m_Graphics.m_vDraws.back().m_U1, 1.0f);
+	EXPECT_LT(m_Graphics.m_vDraws.back().m_V1, 0.0f);
+	for(const auto &Draw : m_Graphics.m_vDraws)
+		EXPECT_TRUE(Draw.m_DitherBand);
+	EXPECT_EQ(m_Graphics.m_Captures, 1);
+	EXPECT_EQ(m_Graphics.m_Blurs, 1);
+}
+
+TEST_F(QmUiBlurGraphics, NoiseBackdropDoesNotApplyCompositeDitherTwice)
+{
+	g_Config.m_QmDitherBanding = 1;
+	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::NOISE);
+	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.RenderGaussianBlur(m_Rect);
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_FALSE(m_Graphics.m_vDraws.front().m_DitherBand);
+}
+
 TEST_F(QmUiBlurGraphics, RequestingBlurTextureDirectlyKeepsPreparedBackdrop)
 {
 	m_Ui.BeginBackgroundFrame(true);
