@@ -1175,7 +1175,7 @@ float CClient::PredictionMarginMs() const
 {
 	if(!IsGameConnectionAlive())
 		return -1.0f;
-	return (float)PredictionMargin();
+	return std::chrono::duration<float, std::milli>(m_PredictionMargin).count();
 }
 
 float CClient::PredictionJitterMs() const
@@ -1299,7 +1299,7 @@ void CClient::SendInput()
 
 			m_aInputs[i][m_aCurrentInput[i]].m_Tick = m_aPredTick[g_Config.m_ClDummy];
 			m_aInputs[i][m_aCurrentInput[i]].m_PredictedTime = m_PredictedTime.Get(Now);
-			m_aInputs[i][m_aCurrentInput[i]].m_PredictionMargin = PredictionMargin() * time_freq() / 1000;
+			m_aInputs[i][m_aCurrentInput[i]].m_PredictionMargin = m_PredictionMargin.count();
 			if(g_Config.m_QmSmoothPredictionMargin)
 				m_aInputs[i][m_aCurrentInput[i]].m_PredictionMargin = m_PredictedTime.GetMargin(Now);
 			m_aInputs[i][m_aCurrentInput[i]].m_Time = Now;
@@ -3635,6 +3635,12 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			{
 				if(m_aInputs[Conn][k].m_Tick == InputPredTick)
 				{
+					if(Conn == CONN_MAIN && m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin &&
+						!g_Config.m_QmSmoothPredictionMargin && !DummyConnected())
+					{
+						const int SentMarginMs = static_cast<int>(m_aInputs[Conn][k].m_PredictionMargin / (time_freq() / 1000));
+						m_InputMargin.Observe(InputPredTick, SentMarginMs, TimeLeft, std::chrono::nanoseconds(Now));
+					}
 					Target = m_aInputs[Conn][k].m_PredictedTime + (Now - m_aInputs[Conn][k].m_Time);
 					if(g_Config.m_QmSmoothPredictionMargin)
 						Target = Target - (int64_t)((TimeLeft / 1000.0f) * time_freq()) + m_aInputs[Conn][k].m_PredictionMargin;
@@ -3913,7 +3919,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 							m_PredictedTime.Init(GameTick * time_freq() / GameTickSpeed());
 							m_PredictedTime.SetAdjustSpeed(CSmoothTime::ADJUSTDIRECTION_UP, 1000.0f);
 							UpdatePredictionMargin();
-							m_PredictedTime.UpdateMargin(PredictionMargin() * time_freq() / 1000);
+							m_PredictedTime.UpdateMargin(m_PredictionMargin.count());
 						}
 						m_aapSnapshots[Conn][SNAP_PREV] = m_aSnapshotStorage[Conn].m_pFirst;
 						m_aapSnapshots[Conn][SNAP_CURRENT] = m_aSnapshotStorage[Conn].m_pLast;
@@ -5037,7 +5043,7 @@ void CClient::Update()
 	if(State() == IClient::STATE_ONLINE)
 	{
 		UpdatePredictionMargin();
-		m_PredictedTime.UpdateMargin(PredictionMargin() * time_freq() / 1000);
+		m_PredictedTime.UpdateMargin(m_PredictionMargin.count());
 	}
 
 	if(State() == IClient::STATE_DEMOPLAYBACK)
@@ -10407,7 +10413,8 @@ int CClient::MaxLatencyTicks() const
 
 void CClient::ResetAutoPredictionMargin()
 {
-	m_PredictionMarginMs = 10;
+	m_InputMargin.Reset();
+	m_PredictionMargin = 10ms;
 	m_AutoMarginLastSampleTime = 0;
 	m_AutoMarginLatencyAverageMs = 0.0f;
 	m_AutoMarginLatencyJitterMs = 0.0f;
@@ -10417,7 +10424,8 @@ void CClient::UpdatePredictionMargin()
 {
 	if(!m_ServerCapabilities.m_SyncWeaponInput)
 	{
-		m_PredictionMarginMs = 10;
+		m_InputMargin.Reset();
+		m_PredictionMargin = 10ms;
 		return;
 	}
 
@@ -10428,7 +10436,8 @@ void CClient::UpdatePredictionMargin()
 	const int BaseMargin = QmFastInputBasePredictionMarginMs(Settings);
 	if(!g_Config.m_QmAutoMargin)
 	{
-		m_PredictionMarginMs = std::clamp(BaseMargin, 1, 300);
+		m_InputMargin.Reset();
+		m_PredictionMargin = std::chrono::milliseconds(std::clamp(BaseMargin, 1, 300));
 		return;
 	}
 	const int64_t Now = time_get();
@@ -10456,12 +10465,18 @@ void CClient::UpdatePredictionMargin()
 	const CServerBrowser::CServerEntry *pCurrentServerEntry = pServerAddr ? const_cast<CServerBrowser &>(m_ServerBrowser).Find(*pServerAddr) : nullptr;
 	const bool HasMeasuredPing = pCurrentServerEntry != nullptr && !pCurrentServerEntry->m_Info.m_LatencyIsEstimated && pCurrentServerEntry->m_Info.m_Latency >= 0;
 	const float MeasuredPingMargin = HasMeasuredPing ? pCurrentServerEntry->m_Info.m_Latency * 0.5f : 0.0f;
-	m_PredictionMarginMs = QmComputeAutoPredictionMargin(BaseMargin, MeasuredPingMargin, m_AutoMarginLatencyAverageMs, (float)LivePredictionMs, m_AutoMarginLatencyJitterMs, ConnectionProblems);
+	const int EstimateMs = QmComputeAutoPredictionMargin(BaseMargin, MeasuredPingMargin, m_AutoMarginLatencyAverageMs, (float)LivePredictionMs, m_AutoMarginLatencyJitterMs, ConnectionProblems);
+	// 双角色共用预测时钟，平滑模式的实际余量也会滞后。保留这两条路径的原估值。
+	const bool KeepEstimate = ConnectionProblems || g_Config.m_QmSmoothPredictionMargin || DummyConnected();
+	const std::chrono::nanoseconds UpdateTime(Now);
+	if(m_AutoMarginLatencyJitterMs > 2.0f)
+		m_InputMargin.RestartWarmup(UpdateTime);
+	m_PredictionMargin = m_InputMargin.Apply(std::clamp(BaseMargin, 1, 300), EstimateMs, UpdateTime, KeepEstimate);
 }
 
 int CClient::PredictionMargin() const
 {
-	return m_PredictionMarginMs;
+	return static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(m_PredictionMargin).count());
 }
 
 IClient::EConnectivity CClient::UdpConnectivity(int NetType)

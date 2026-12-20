@@ -3388,6 +3388,7 @@ if(CLIENT)
     map_download_resolver.h
     qm_hang_diagnostics.cpp
     qm_hang_diagnostics.h
+    qm_input_margin.h
     qm_tracy.cpp
     qm_tracy.h
     qm_tracy_gpu.h
@@ -5530,6 +5531,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/client_snapshot_ticks_test.cpp
     src/test/unit/engine/map_download_progress_test.cpp
     src/test/unit/engine/qm_background_refresh_test.cpp
+    src/test/unit/engine/qm_input_margin_test.cpp
     src/test/unit/engine/qm_join_watchdog_test.cpp
     src/test/unit/engine/unpacker_raw_test.cpp
     src/test/unit/engine/packer_boundary_test.cpp

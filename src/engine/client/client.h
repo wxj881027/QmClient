@@ -8,6 +8,7 @@
 #include "link_probe.h"
 #include "map_download_file.h"
 #include "qm_hang_diagnostics.h"
+#include "qm_input_margin.h"
 #include "qm_timeout_disconnect.h"
 #include "smooth_time.h"
 
@@ -427,7 +428,8 @@ class CClient : public IClient, public CDemoPlayer::IListener
 
 	std::deque<std::shared_ptr<CDemoEdit>> m_EditJobs;
 
-	int m_PredictionMarginMs = 10;
+	std::chrono::nanoseconds m_PredictionMargin = std::chrono::milliseconds(10);
+	CQmInputMargin m_InputMargin;
 	int64_t m_AutoMarginLastSampleTime = 0;
 	float m_AutoMarginLatencyAverageMs = 0.0f;
 	float m_AutoMarginLatencyJitterMs = 0.0f;
