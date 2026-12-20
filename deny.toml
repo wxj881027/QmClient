@@ -8,10 +8,3 @@ allow = [
   "Unicode-3.0",
   "Zlib"
 ]
-
-[advisories]
-# sevenz-rust2 关闭默认特性（含 util），只使用 for_each_entries 并逐条校验清单后自行落盘，
-# 不调用 RUSTSEC-2026-0624 受影响的内置解包函数；0.21.1 修复版本要求 Rust 1.93。
-ignore = [
-  { id = "RUSTSEC-2026-0624", reason = "未编译也未调用 sevenz-rust2 内置解包函数" }
-]
