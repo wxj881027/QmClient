@@ -15,7 +15,7 @@ default = ["zlib-rs"]
 zlib-rs = ["dep:libz-rs-sys"]
 
 [dependencies]
-libz-rs-sys = { version = "=0.6.7", features = ["export-symbols"], optional = true }
+libz-rs-sys = { version = "=0.6.10", features = ["export-symbols"], optional = true }
 ddnet-base = { path = "../../base" }
 ddnet-engine = { path = ".." }
 

@@ -10,7 +10,7 @@ license = "Zlib"
 path = "lib.rs"
 
 [dependencies]
-cxx = "=1.0.198"
+cxx = "=1.0.206"
 link-cplusplus = "1.0.6"
 
 [features]
