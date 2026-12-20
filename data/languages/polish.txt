@@ -2339,6 +2339,9 @@ Change map
 Change ready state (0.7 only)
 == Zmień stan gotowości (tylko 0.7)
 
+Change skin color for held hammer or hook
+== Zmieniaj kolor skórki po przytrzymaniu młotka lub haka
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Zmień styl encji, kolory lub obrysy, a następnie porównaj przykłady ścian i kafelków na tej karcie.
 
@@ -14848,6 +14851,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Pokaż zdrowie, tarcze i amunicję
+
+Show held hammer and hook icons
+== Pokazuj ikony przytrzymanych klawiszy młotka i haka
 
 Show hitboxes for
 == Pokaż hitboxy dla

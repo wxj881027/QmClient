@@ -2339,6 +2339,9 @@ Change map
 Change ready state (0.7 only)
 == 更改就緒狀態（僅限 0.7）
 
+Change skin color for held hammer or hook
+== 卡錘鉤切換皮膚顏色
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == 變更實體樣式、顏色或描邊設定，然後在此卡片中比較牆體與實體範例。
 
@@ -14848,6 +14851,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == 顯示生命、護甲與彈藥欄
+
+Show held hammer and hook icons
+== 卡錘鉤按鍵顯示
 
 Show hitboxes for
 == 顯示對象

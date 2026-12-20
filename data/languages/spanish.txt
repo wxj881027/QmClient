@@ -2339,6 +2339,9 @@ Change map
 Change ready state (0.7 only)
 == Cambiar estado de preparado (solo 0.7)
 
+Change skin color for held hammer or hook
+== Cambiar el color de la skin al mantener pulsado el martillo o el gancho
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Cambia el estilo, los colores o los contornos y compara las muestras de paredes y casillas.
 
@@ -14848,6 +14851,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Mostrar salud, escudos y munición
+
+Show held hammer and hook icons
+== Mostrar los iconos del martillo y del gancho al mantenerlos pulsados
 
 Show hitboxes for
 == Mostrar hitboxes de

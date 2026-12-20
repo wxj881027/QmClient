@@ -1300,7 +1300,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1190
+      "line": 1192
     },
     {
       "key": "3D background",
@@ -2112,7 +2112,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 276
+      "line": 278
     },
     {
       "key": "Action - Command",
@@ -3456,7 +3456,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "Stuck input display scope",
-      "line": 44
+      "line": 65
     },
     {
       "key": "All",
@@ -3505,7 +3505,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "Stuck input display scope",
-      "line": 9
+      "line": 11
     },
     {
       "key": "All",
@@ -3813,7 +3813,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1059
+      "line": 1061
     },
     {
       "key": "Allow FTAPI to auto-translate received chat messages. Busy chats can overload the free service. Outgoing auto-translation is controlled separately.",
@@ -4072,7 +4072,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 859
+      "line": 861
     },
     {
       "key": "Always show song title and artist",
@@ -4233,7 +4233,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 512
+      "line": 514
     },
     {
       "key": "Animates the weapon in your hand when you switch or reload, plus an optional hammer rotation mode.",
@@ -4443,7 +4443,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1114
+      "line": 1116
     },
     {
       "key": "API key",
@@ -4478,7 +4478,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1113
+      "line": 1115
     },
     {
       "key": "APP ID",
@@ -4716,7 +4716,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 901
+      "line": 903
     },
     {
       "key": "Apply the changes.",
@@ -5038,7 +5038,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 896
+      "line": 898
     },
     {
       "key": "Asset with this name already exists.",
@@ -5311,7 +5311,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1086
+      "line": 1088
     },
     {
       "key": "Authentication",
@@ -5542,14 +5542,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 673
+      "line": 675
     },
     {
       "key": "Auto greet friend text",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 676
+      "line": 678
     },
     {
       "key": "Auto greet friends entering map",
@@ -5717,7 +5717,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 441
+      "line": 443
     },
     {
       "key": "Auto Rule",
@@ -5906,7 +5906,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 557
+      "line": 559
     },
     {
       "key": "Auto-check on · checks for new versions in the background, no download · turn it off in Settings",
@@ -5927,7 +5927,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 553
+      "line": 555
     },
     {
       "key": "Auto-connect dummy",
@@ -5969,21 +5969,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1156
+      "line": 1158
     },
     {
       "key": "Auto-fetch all players' skins for dummy rotation queue",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 947
+      "line": 949
     },
     {
       "key": "Auto-fetch all players' skins for rotation queue",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 941
+      "line": 943
     },
     {
       "key": "Auto-follow delay",
@@ -6004,14 +6004,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1129
+      "line": 1131
     },
     {
       "key": "Auto-lock after joining lockable team",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 555
+      "line": 557
     },
     {
       "key": "Auto-lock after joining lockable team",
@@ -6032,7 +6032,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 556
+      "line": 558
     },
     {
       "key": "Auto-lock delay (seconds)",
@@ -6053,7 +6053,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 787
+      "line": 789
     },
     {
       "key": "Auto-number",
@@ -6074,7 +6074,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 671
+      "line": 673
     },
     {
       "key": "Auto-reply to muted players",
@@ -6095,7 +6095,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 334
+      "line": 336
     },
     {
       "key": "Auto-save history count (0=disable)",
@@ -6158,7 +6158,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1054
+      "line": 1056
     },
     {
       "key": "Auto-translate incoming messages",
@@ -6172,7 +6172,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1096
+      "line": 1098
     },
     {
       "key": "Auto-translate outgoing messages",
@@ -6186,7 +6186,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1099
+      "line": 1101
     },
     {
       "key": "Automap",
@@ -6382,14 +6382,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 780
+      "line": 782
     },
     {
       "key": "Automatically fall back to the default asset when a custom asset sprite is fully transparent; turn off to keep blank sprites invisible (e.g. to hide effects)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 934
+      "line": 936
     },
     {
       "key": "Automatically fall back to the default asset when a custom asset sprite is fully transparent; turn off to keep blank sprites invisible (e.g. to hide effects)",
@@ -6452,7 +6452,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 970
+      "line": 972
     },
     {
       "key": "Automatically record replays",
@@ -6816,7 +6816,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 266
+      "line": 268
     },
     {
       "key": "Backend to use (e.g. OpenGL or Vulkan)",
@@ -6879,140 +6879,140 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 907
+      "line": 909
     },
     {
       "key": "Background 3D particle collision",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 915
+      "line": 917
     },
     {
       "key": "Background 3D particle color mode: 1=Custom, 2=Random",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 918
+      "line": 920
     },
     {
       "key": "Background 3D particle count",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 906
+      "line": 908
     },
     {
       "key": "Background 3D particle custom color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 920
+      "line": 922
     },
     {
       "key": "Background 3D particle depth range",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 910
+      "line": 912
     },
     {
       "key": "Background 3D particle fade-in time",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 913
+      "line": 915
     },
     {
       "key": "Background 3D particle fade-out time",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 914
+      "line": 916
     },
     {
       "key": "Background 3D particle flicker intensity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 931
+      "line": 933
     },
     {
       "key": "Background 3D particle glow offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 923
+      "line": 925
     },
     {
       "key": "Background 3D particle glow opacity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 922
+      "line": 924
     },
     {
       "key": "Background 3D particle margin outside view",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 911
+      "line": 913
     },
     {
       "key": "Background 3D particle maximum size",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 909
+      "line": 911
     },
     {
       "key": "Background 3D particle minimum size",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 908
+      "line": 910
     },
     {
       "key": "Background 3D particle opacity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 912
+      "line": 914
     },
     {
       "key": "Background 3D particle pulse intensity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 928
+      "line": 930
     },
     {
       "key": "Background 3D particle pulse speed",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 929
+      "line": 931
     },
     {
       "key": "Background 3D particle trail length",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 925
+      "line": 927
     },
     {
       "key": "Background 3D particle trail opacity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 926
+      "line": 928
     },
     {
       "key": "Background 3D particle type: 1=Cube, 2=Heart, 3=Mix, 4=Sphere, 5=Pyramid, 6=Diamond, 7=Torus, 8=Star, 9=Crescent",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 905
+      "line": 907
     },
     {
       "key": "Background color",
@@ -8104,7 +8104,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 974
+      "line": 976
     },
     {
       "key": "Body",
@@ -8181,14 +8181,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 567
+      "line": 569
     },
     {
       "key": "Bongo Tee skin name (leave empty to follow the current Tee)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 566
+      "line": 568
     },
     {
       "key": "BONUS: Subtracts time from your current race time. Opposite of PENALTY.",
@@ -8384,7 +8384,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 502
+      "line": 504
     },
     {
       "key": "Bright backgrounds reduce text contrast; keep the overlay dark enough.",
@@ -8762,14 +8762,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 884
+      "line": 886
     },
     {
       "key": "Camera drift smoothness (0=instant, 100=smoothest)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 885
+      "line": 887
     },
     {
       "key": "Camera follow cursor dead zone",
@@ -9546,7 +9546,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1183
+      "line": 1185
     },
     {
       "key": "Capture current as identity",
@@ -9693,21 +9693,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 497
+      "line": 499
     },
     {
       "key": "Censor replacement character",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 688
+      "line": 690
     },
     {
       "key": "Censor word list (comma-separated)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 692
+      "line": 694
     },
     {
       "key": "Center line color (requires qm_show_center)",
@@ -9848,6 +9848,27 @@
       "source": "src/game/client/gameclient.cpp",
       "context": "",
       "line": 824
+    },
+    {
+      "key": "Change skin color for held hammer or hook",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 255
+    },
+    {
+      "key": "Change skin color for held hammer or hook",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
+      "context": "",
+      "line": 43
+    },
+    {
+      "key": "Change skin color for held hammer or hook",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
+      "context": "",
+      "line": 6
     },
     {
       "key": "Change sound source shape.",
@@ -10155,49 +10176,49 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 995
+      "line": 997
     },
     {
       "key": "Chat bubble disappear animation (0=Fade, 1=Shrink, 2=Slide up)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 997
+      "line": 999
     },
     {
       "key": "Chat bubble display duration (seconds)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 989
+      "line": 991
     },
     {
       "key": "Chat bubble font size",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 991
+      "line": 993
     },
     {
       "key": "Chat bubble style (0=Comic dialogue, 1=Candy gradient, 2=Cloud bubble, 3=Default)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 987
+      "line": 989
     },
     {
       "key": "Chat bubble text color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 996
+      "line": 998
     },
     {
       "key": "Chat bubble transparency (0-100)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 990
+      "line": 992
     },
     {
       "key": "Chat command",
@@ -10295,210 +10316,210 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 299
-    },
-    {
-      "key": "Chat gradient angle in degrees",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 305
-    },
-    {
-      "key": "Chat gradient angle in degrees",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 311
-    },
-    {
-      "key": "Chat gradient angle in degrees",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 317
-    },
-    {
-      "key": "Chat gradient angle in degrees",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 323
-    },
-    {
-      "key": "Chat gradient angle in degrees",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 329
-    },
-    {
-      "key": "Chat gradient horizontal position percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 300
-    },
-    {
-      "key": "Chat gradient horizontal position percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 306
-    },
-    {
-      "key": "Chat gradient horizontal position percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 312
-    },
-    {
-      "key": "Chat gradient horizontal position percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 318
-    },
-    {
-      "key": "Chat gradient horizontal position percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 324
-    },
-    {
-      "key": "Chat gradient horizontal position percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 330
-    },
-    {
-      "key": "Chat gradient range percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 302
-    },
-    {
-      "key": "Chat gradient range percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 308
-    },
-    {
-      "key": "Chat gradient range percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 314
-    },
-    {
-      "key": "Chat gradient range percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 320
-    },
-    {
-      "key": "Chat gradient range percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 326
-    },
-    {
-      "key": "Chat gradient range percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 332
-    },
-    {
-      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 298
-    },
-    {
-      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 304
-    },
-    {
-      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 310
-    },
-    {
-      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 316
-    },
-    {
-      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 322
-    },
-    {
-      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 328
-    },
-    {
-      "key": "Chat gradient vertical position percentage",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
       "line": 301
     },
     {
-      "key": "Chat gradient vertical position percentage",
+      "key": "Chat gradient angle in degrees",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 307
     },
     {
-      "key": "Chat gradient vertical position percentage",
+      "key": "Chat gradient angle in degrees",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 313
     },
     {
-      "key": "Chat gradient vertical position percentage",
+      "key": "Chat gradient angle in degrees",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 319
     },
     {
-      "key": "Chat gradient vertical position percentage",
+      "key": "Chat gradient angle in degrees",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 325
     },
     {
-      "key": "Chat gradient vertical position percentage",
+      "key": "Chat gradient angle in degrees",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 331
+    },
+    {
+      "key": "Chat gradient horizontal position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 302
+    },
+    {
+      "key": "Chat gradient horizontal position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 308
+    },
+    {
+      "key": "Chat gradient horizontal position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 314
+    },
+    {
+      "key": "Chat gradient horizontal position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 320
+    },
+    {
+      "key": "Chat gradient horizontal position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 326
+    },
+    {
+      "key": "Chat gradient horizontal position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 332
+    },
+    {
+      "key": "Chat gradient range percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 304
+    },
+    {
+      "key": "Chat gradient range percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 310
+    },
+    {
+      "key": "Chat gradient range percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 316
+    },
+    {
+      "key": "Chat gradient range percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 322
+    },
+    {
+      "key": "Chat gradient range percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 328
+    },
+    {
+      "key": "Chat gradient range percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 334
+    },
+    {
+      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 300
+    },
+    {
+      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 306
+    },
+    {
+      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 312
+    },
+    {
+      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 318
+    },
+    {
+      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 324
+    },
+    {
+      "key": "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 330
+    },
+    {
+      "key": "Chat gradient vertical position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 303
+    },
+    {
+      "key": "Chat gradient vertical position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 309
+    },
+    {
+      "key": "Chat gradient vertical position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 315
+    },
+    {
+      "key": "Chat gradient vertical position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 321
+    },
+    {
+      "key": "Chat gradient vertical position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 327
+    },
+    {
+      "key": "Chat gradient vertical position percentage",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 333
     },
     {
       "key": "Chat line spacing",
@@ -10519,7 +10540,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 335
+      "line": 337
     },
     {
       "key": "Chat log retention days",
@@ -10596,14 +10617,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 964
+      "line": 966
     },
     {
       "key": "Chat scrollbar position (0=left, 1=right)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 966
+      "line": 968
     },
     {
       "key": "Chat sound volume",
@@ -10652,7 +10673,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 697
+      "line": 699
     },
     {
       "key": "Cheats are disabled on this server",
@@ -11296,7 +11317,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 891
+      "line": 893
     },
     {
       "key": "Cinematic smoothness",
@@ -11604,7 +11625,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 498
+      "line": 500
     },
     {
       "key": "Clean up game tiles",
@@ -11989,7 +12010,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 292
+      "line": 294
     },
     {
       "key": "Client performance pressure is high",
@@ -12346,7 +12367,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 363
+      "line": 365
     },
     {
       "key": "COLLISION OFF: You can't collide with others.",
@@ -12521,7 +12542,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 932
+      "line": 934
     },
     {
       "key": "Color map tune zones by their tune zone number",
@@ -12542,7 +12563,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 347
+      "line": 349
     },
     {
       "key": "Color of authenticated player names on scoreboard",
@@ -12927,7 +12948,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 415
+      "line": 417
     },
     {
       "key": "Communities",
@@ -12990,7 +13011,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 588
+      "line": 590
     },
     {
       "key": "Complete restore replaces the listed files. A backup is saved before importing. The client will restart.",
@@ -13039,35 +13060,35 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 631
+      "line": 633
     },
     {
       "key": "Compressor makeup gain (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 633
+      "line": 635
     },
     {
       "key": "Compressor ratio (x10)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 630
+      "line": 632
     },
     {
       "key": "Compressor release time (ms)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 632
+      "line": 634
     },
     {
       "key": "Compressor threshold (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 629
+      "line": 631
     },
     {
       "key": "Concurrency",
@@ -13711,7 +13732,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 591
+      "line": 593
     },
     {
       "key": "Connect dummy to enable",
@@ -14404,7 +14425,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1179
+      "line": 1181
     },
     {
       "key": "Contributors",
@@ -14817,7 +14838,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 472
+      "line": 474
     },
     {
       "key": "Copy player name",
@@ -14887,7 +14908,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 454
+      "line": 456
     },
     {
       "key": "Copy the current collaboration room code.",
@@ -15314,7 +15335,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 428
+      "line": 430
     },
     {
       "key": "CP guide",
@@ -15860,21 +15881,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1176
+      "line": 1178
     },
     {
       "key": "Curvature strength for the conic corner curve",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1178
+      "line": 1180
     },
     {
       "key": "Curvature strength for the superellipse corner curve",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1177
+      "line": 1179
     },
     {
       "key": "curve type",
@@ -16133,7 +16154,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 897
+      "line": 899
     },
     {
       "key": "Custom color",
@@ -16308,21 +16329,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1082
+      "line": 1084
     },
     {
       "key": "Custom Provider endpoint",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1076
+      "line": 1078
     },
     {
       "key": "Custom Provider model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1070
+      "line": 1072
     },
     {
       "key": "Custom text color",
@@ -16371,7 +16392,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 507
+      "line": 509
     },
     {
       "key": "Custom title text color",
@@ -16392,7 +16413,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1090
+      "line": 1092
     },
     {
       "key": "Custom watermark text",
@@ -16560,21 +16581,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 485
+      "line": 487
     },
     {
       "key": "Cycle custom Tee hue for main",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 484
+      "line": 486
     },
     {
       "key": "Cycle custom Tee hue speed (deg/s)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 486
+      "line": 488
     },
     {
       "key": "Cycle in flow",
@@ -17155,7 +17176,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 602
+      "line": 604
     },
     {
       "key": "Debug group clipping.",
@@ -17260,7 +17281,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 610
+      "line": 612
     },
     {
       "key": "Deep fly",
@@ -17533,7 +17554,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 545
+      "line": 547
     },
     {
       "key": "DeepL API",
@@ -17547,7 +17568,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1117
+      "line": 1119
     },
     {
       "key": "DeepL API quota depends on your subscription. Get an API key at deepl.com.",
@@ -17582,7 +17603,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1080
+      "line": 1082
     },
     {
       "key": "DeepSeek API key",
@@ -17603,14 +17624,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1074
+      "line": 1076
     },
     {
       "key": "DeepSeek model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1068
+      "line": 1070
     },
     {
       "key": "Default",
@@ -17904,7 +17925,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 536
+      "line": 538
     },
     {
       "key": "Default width",
@@ -18667,21 +18688,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 738
+      "line": 740
     },
     {
       "key": "Demo hook strength scope (0=Own 1=Others 2=Strong 3=Weak 4=All)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 739
+      "line": 741
     },
     {
       "key": "Demo key presses (0=Off 1=Others 2=All 3=Own)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 737
+      "line": 739
     },
     {
       "key": "Demo marker added",
@@ -18828,14 +18849,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 425
+      "line": 427
     },
     {
       "key": "Depth unfreeze tile overlay alpha (0-100)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 426
+      "line": 428
     },
     {
       "key": "Descending",
@@ -19003,7 +19024,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 516
+      "line": 518
     },
     {
       "key": "DF",
@@ -19206,7 +19227,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 975
+      "line": 977
     },
     {
       "key": "Disable brush coloring.",
@@ -19675,14 +19696,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 268
+      "line": 270
     },
     {
       "key": "Do not auto-show server info on entering map",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 288
+      "line": 290
     },
     {
       "key": "Do not perform quad alignment to other quads/points when moving quads.",
@@ -19920,7 +19941,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1029
+      "line": 1031
     },
     {
       "key": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
@@ -20452,7 +20473,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 487
+      "line": 489
     },
     {
       "key": "Draw after lightly smoothing the mouse path.",
@@ -20480,7 +20501,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 493
+      "line": 495
     },
     {
       "key": "Draw shadow behind emote",
@@ -20508,7 +20529,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 412
+      "line": 414
     },
     {
       "key": "Draw tile layers when using custom background (solid)",
@@ -21222,14 +21243,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1002
+      "line": 1004
     },
     {
       "key": "Dummy mini view zoom (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1003
+      "line": 1005
     },
     {
       "key": "Dummy name",
@@ -21243,140 +21264,140 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 759
+      "line": 761
     },
     {
       "key": "Dummy name plate clan line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 760
+      "line": 762
     },
     {
       "key": "Dummy name plate coord line X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 763
+      "line": 765
     },
     {
       "key": "Dummy name plate coord line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 764
+      "line": 766
     },
     {
       "key": "Dummy name plate hammer icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 771
+      "line": 773
     },
     {
       "key": "Dummy name plate hammer icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 772
+      "line": 774
     },
     {
       "key": "Dummy name plate hook icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 773
+      "line": 775
     },
     {
       "key": "Dummy name plate hook icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 774
+      "line": 776
     },
     {
       "key": "Dummy name plate jump key icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 767
+      "line": 769
     },
     {
       "key": "Dummy name plate jump key icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 768
+      "line": 770
     },
     {
       "key": "Dummy name plate left key icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 765
+      "line": 767
     },
     {
       "key": "Dummy name plate left key icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 766
+      "line": 768
     },
     {
       "key": "Dummy name plate name line X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 755
+      "line": 757
     },
     {
       "key": "Dummy name plate name line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 756
+      "line": 758
     },
     {
       "key": "Dummy name plate right key icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 769
+      "line": 771
     },
     {
       "key": "Dummy name plate right key icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 770
+      "line": 772
     },
     {
       "key": "Dummy name plate strength line X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 761
+      "line": 763
     },
     {
       "key": "Dummy name plate strength line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 762
+      "line": 764
     },
     {
       "key": "Dummy name plate title X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 757
+      "line": 759
     },
     {
       "key": "Dummy name plate title Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 758
+      "line": 760
     },
     {
       "key": "Dummy only",
@@ -21432,21 +21453,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 946
+      "line": 948
     },
     {
       "key": "Dummy skin queue max length",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 945
+      "line": 947
     },
     {
       "key": "Dummy skin queue switch interval (ms, 0=no timed rotation, random start only)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 944
+      "line": 946
     },
     {
       "key": "Dummy tee",
@@ -21642,7 +21663,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 888
+      "line": 890
     },
     {
       "key": "Dynamic FOV smoothness",
@@ -21663,7 +21684,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 889
+      "line": 891
     },
     {
       "key": "Dynamic island",
@@ -21691,14 +21712,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 864
+      "line": 866
     },
     {
       "key": "Dynamic Island background color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 863
+      "line": 865
     },
     {
       "key": "Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color, 3=Custom",
@@ -22356,7 +22377,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 973
+      "line": 975
     },
     {
       "key": "Emoji completion",
@@ -22468,7 +22489,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 494
+      "line": 496
     },
     {
       "key": "Emoticon projectile duration",
@@ -22720,35 +22741,35 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 265
+      "line": 267
     },
     {
       "key": "Enable background 3D particle flicker",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 930
+      "line": 932
     },
     {
       "key": "Enable background 3D particle glow",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 921
+      "line": 923
     },
     {
       "key": "Enable background 3D particle pulse scaling",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 927
+      "line": 929
     },
     {
       "key": "Enable background 3D particle trail",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 924
+      "line": 926
     },
     {
       "key": "Enable brush coloring.",
@@ -22776,7 +22797,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 883
+      "line": 885
     },
     {
       "key": "Enable camera path",
@@ -22832,7 +22853,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 364
+      "line": 366
     },
     {
       "key": "Enable collision hitboxes",
@@ -22902,7 +22923,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 402
+      "line": 404
     },
     {
       "key": "Enable Discord RPC (requires restart)",
@@ -22923,7 +22944,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 943
+      "line": 945
     },
     {
       "key": "Enable dummy window",
@@ -22965,7 +22986,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 887
+      "line": 889
     },
     {
       "key": "Enable Dynamic Island",
@@ -22986,7 +23007,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 857
+      "line": 859
     },
     {
       "key": "Enable each element, then set its position and size; the HUD draws on top of the game world.",
@@ -23007,14 +23028,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 351
+      "line": 353
     },
     {
       "key": "Enable enhanced scoreboard presentation",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 286
+      "line": 288
     },
     {
       "key": "Enable event triggers (server eye-emotes on holidays, client Christmas skin)",
@@ -23028,7 +23049,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 782
+      "line": 784
     },
     {
       "key": "Enable fast input if your key presses feel late; turn on auto margin to stop the cursor sticking to screen edges.",
@@ -23042,7 +23063,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 781
+      "line": 783
     },
     {
       "key": "Enable fast map download",
@@ -23203,7 +23224,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 834
+      "line": 836
     },
     {
       "key": "Enable hook countdown",
@@ -23231,7 +23252,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 579
+      "line": 581
     },
     {
       "key": "Enable HUD notification bar",
@@ -23301,7 +23322,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 438
+      "line": 440
     },
     {
       "key": "Enable keyword reply",
@@ -23322,7 +23343,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1089
+      "line": 1091
     },
     {
       "key": "Enable LLM thinking mode (may increase response time)",
@@ -23336,7 +23357,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1013
+      "line": 1015
     },
     {
       "key": "Enable lyrics",
@@ -23399,7 +23420,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 724
+      "line": 726
     },
     {
       "key": "Enable new IME candidate bar",
@@ -23413,7 +23434,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 444
+      "line": 446
     },
     {
       "key": "Enable pie menu",
@@ -23441,7 +23462,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 817
+      "line": 819
     },
     {
       "key": "Enable practice commands by default. Requires sv_test_cmds 1",
@@ -23462,7 +23483,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 904
+      "line": 906
     },
     {
       "key": "Enable quad knife mode.",
@@ -23539,7 +23560,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 475
+      "line": 477
     },
     {
       "key": "Enable replays",
@@ -23637,7 +23658,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 937
+      "line": 939
     },
     {
       "key": "Enable skin queue rotation",
@@ -23651,7 +23672,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 478
+      "line": 480
     },
     {
       "key": "Enable skin transition animation, then choose the type, scope, duration and easing.",
@@ -23686,7 +23707,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 900
+      "line": 902
     },
     {
       "key": "Enable status bar",
@@ -23714,7 +23735,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 830
+      "line": 832
     },
     {
       "key": "Enable switch countdown",
@@ -23749,7 +23770,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1006
+      "line": 1008
     },
     {
       "key": "Enable team chat message sound",
@@ -23868,7 +23889,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 777
+      "line": 779
     },
     {
       "key": "Enable the war list to change this setting",
@@ -23917,7 +23938,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 971
+      "line": 973
     },
     {
       "key": "Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.",
@@ -23966,14 +23987,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 605
+      "line": 607
     },
     {
       "key": "Enable voice filtering (highpass/compressor/limiter)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 625
+      "line": 627
     },
     {
       "key": "Enable warlist",
@@ -24001,7 +24022,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 680
+      "line": 682
     },
     {
       "key": "Enable word filter list",
@@ -24022,7 +24043,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 793
+      "line": 795
     },
     {
       "key": "Enable Zen mode",
@@ -24211,7 +24232,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 836
+      "line": 838
     },
     {
       "key": "ENDLESS HOOK OFF: Deactivates endless hook.",
@@ -24610,7 +24631,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 388
+      "line": 390
     },
     {
       "key": "Entity layer opacity",
@@ -24645,14 +24666,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 416
+      "line": 418
     },
     {
       "key": "Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 387
+      "line": 389
     },
     {
       "key": "Entity layer rendering",
@@ -25632,7 +25653,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 549
+      "line": 551
     },
     {
       "key": "Exit the editor",
@@ -26031,7 +26052,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 401
+      "line": 403
     },
     {
       "key": "External",
@@ -26066,7 +26087,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 694
+      "line": 696
     },
     {
       "key": "Extra Menu",
@@ -26087,7 +26108,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 985
+      "line": 987
     },
     {
       "key": "Extras",
@@ -27648,7 +27669,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 663
+      "line": 665
     },
     {
       "key": "Filter sensitive words",
@@ -27676,7 +27697,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 684
+      "line": 686
     },
     {
       "key": "Find / Next",
@@ -27977,7 +27998,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 285
+      "line": 287
     },
     {
       "key": "Flag",
@@ -28250,7 +28271,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 470
+      "line": 472
     },
     {
       "key": "Follow player",
@@ -28775,7 +28796,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 601
+      "line": 603
     },
     {
       "key": "Fraction of players needed to pass a vote",
@@ -29013,7 +29034,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 362
+      "line": 364
     },
     {
       "key": "Freeze grenade",
@@ -29034,7 +29055,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 378
+      "line": 380
     },
     {
       "key": "Freeze hitbox color",
@@ -29195,7 +29216,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 385
+      "line": 387
     },
     {
       "key": "FREEZE: Freezes tees for 3 seconds.",
@@ -29384,14 +29405,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 296
+      "line": 298
     },
     {
       "key": "Friend notification refresh interval (sec)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 672
+      "line": 674
     },
     {
       "key": "Friend notify",
@@ -29412,14 +29433,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 670
+      "line": 672
     },
     {
       "key": "Friend option color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 451
+      "line": 453
     },
     {
       "key": "Friends",
@@ -30651,7 +30672,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 958
+      "line": 960
     },
     {
       "key": "Go",
@@ -30847,14 +30868,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 880
+      "line": 882
     },
     {
       "key": "Gores ahead/behind panel style (0=count, 1=Tee skins)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 876
+      "line": 878
     },
     {
       "key": "Gores auto weapon switch",
@@ -30896,7 +30917,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 871
+      "line": 873
     },
     {
       "key": "Gores · Axiom",
@@ -31365,7 +31386,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 933
+      "line": 935
     },
     {
       "key": "Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters",
@@ -31428,7 +31449,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 372
+      "line": 374
     },
     {
       "key": "Hammer and hook range",
@@ -31617,14 +31638,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 646
+      "line": 648
     },
     {
       "key": "Hear players who transmit by voice activation. With this off, only speakers on your VAD allowlist can use it to reach you.",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 652
+      "line": 654
     },
     {
       "key": "Heart",
@@ -31806,14 +31827,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 807
+      "line": 809
     },
     {
       "key": "Hide chat messages from players marked as enemies",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 681
+      "line": 683
     },
     {
       "key": "Hide death/respawn effects",
@@ -31834,14 +31855,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 797
+      "line": 799
     },
     {
       "key": "Hide direction in Zen mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 813
+      "line": 815
     },
     {
       "key": "Hide direction indicators",
@@ -31876,14 +31897,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 809
+      "line": 811
     },
     {
       "key": "Hide enemy chat, replace enemy names with client IDs and use default skins; keep local players visible",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 682
+      "line": 684
     },
     {
       "key": "Hide explosion effects",
@@ -31918,7 +31939,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 799
+      "line": 801
     },
     {
       "key": "Hide ghosts of frozen players",
@@ -31981,21 +32002,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 800
+      "line": 802
     },
     {
       "key": "Hide helper lines in Gores mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 783
+      "line": 785
     },
     {
       "key": "Hide helper lines in Zen mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 814
+      "line": 816
     },
     {
       "key": "Hide HUD",
@@ -32037,7 +32058,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 805
+      "line": 807
     },
     {
       "key": "Hide indicator for tees on your screen",
@@ -32107,14 +32128,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 796
+      "line": 798
     },
     {
       "key": "Hide kill and finish messages in Zen mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 811
+      "line": 813
     },
     {
       "key": "Hide kill/finish messages",
@@ -32149,7 +32170,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 810
+      "line": 812
     },
     {
       "key": "Hide nameplates",
@@ -32191,7 +32212,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 664
+      "line": 666
     },
     {
       "key": "Hide other players' ghosts when frozen",
@@ -32233,28 +32254,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 806
+      "line": 808
     },
     {
       "key": "Hide player name plates in Zen Mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 795
+      "line": 797
     },
     {
       "key": "Hide player names in Zen Mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 794
+      "line": 796
     },
     {
       "key": "Hide projectile effects in Zen Mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 798
+      "line": 800
     },
     {
       "key": "Hide save codes and QQ message previews",
@@ -32289,7 +32310,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 812
+      "line": 814
     },
     {
       "key": "Hide sensitive info like /save password",
@@ -32338,7 +32359,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 808
+      "line": 810
     },
     {
       "key": "Hide sponsor QR code",
@@ -32366,7 +32387,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 983
+      "line": 985
     },
     {
       "key": "Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.",
@@ -32394,7 +32415,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 801
+      "line": 803
     },
     {
       "key": "Hide weapon muzzle flashes",
@@ -32513,7 +32534,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "",
-      "line": 34
+      "line": 35
     },
     {
       "key": "Highlight held hammer and hook inputs while frozen",
@@ -32527,7 +32548,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 293
+      "line": 295
     },
     {
       "key": "Highlight ping value",
@@ -32541,7 +32562,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 861
+      "line": 863
     },
     {
       "key": "Highlight save notifications",
@@ -32576,7 +32597,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 338
+      "line": 340
     },
     {
       "key": "Highlighted message",
@@ -32660,7 +32681,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 375
+      "line": 377
     },
     {
       "key": "Hitbox line opacity",
@@ -32681,7 +32702,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 376
+      "line": 378
     },
     {
       "key": "HJ assist",
@@ -32947,7 +32968,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 837
+      "line": 839
     },
     {
       "key": "Hook countdown size",
@@ -32968,21 +32989,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 835
+      "line": 837
     },
     {
       "key": "Hook countdown urgent color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 839
+      "line": 841
     },
     {
       "key": "Hook countdown warning color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 838
+      "line": 840
     },
     {
       "key": "Hook hits unhookable surface",
@@ -33297,7 +33318,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 696
+      "line": 698
     },
     {
       "key": "Hover for tooltip",
@@ -33542,7 +33563,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 865
+      "line": 867
     },
     {
       "key": "HUD editor preview",
@@ -33885,7 +33906,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 552
+      "line": 554
     },
     {
       "key": "If chat score exceeds this value, the player is muted for sv_spam_mute_duration seconds",
@@ -33962,7 +33983,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 645
+      "line": 647
     },
     {
       "key": "Ignored legacy Dynamic Island edge margin",
@@ -34417,7 +34438,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 848
+      "line": 850
     },
     {
       "key": "In Always Show mode, holding the hook collision line key uses four custom colors when enabled. When disabled, only the main line is inverted; the end segment keeps its color.",
@@ -34543,7 +34564,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 869
+      "line": 871
     },
     {
       "key": "Include the in-game HUD in the recording.",
@@ -34564,7 +34585,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1056
+      "line": 1058
     },
     {
       "key": "Incoming language",
@@ -35054,35 +35075,35 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 572
+      "line": 574
     },
     {
       "key": "Input overlay mouse scale (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 573
+      "line": 575
     },
     {
       "key": "Input overlay opacity (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 574
+      "line": 576
     },
     {
       "key": "Input overlay X position (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 575
+      "line": 577
     },
     {
       "key": "Input overlay Y position (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 576
+      "line": 578
     },
     {
       "key": "Input switch",
@@ -35691,7 +35712,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 886
+      "line": 888
     },
     {
       "key": "Invincible",
@@ -35733,7 +35754,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 468
+      "line": 470
     },
     {
       "key": "Invite to team",
@@ -36041,7 +36062,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 469
+      "line": 471
     },
     {
       "key": "Join the team of the specified player",
@@ -36188,28 +36209,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1123
+      "line": 1125
     },
     {
       "key": "Jump hint defaults migration completed flag",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1121
+      "line": 1123
     },
     {
       "key": "Jump hint font size",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1126
+      "line": 1128
     },
     {
       "key": "Jump hint horizontal position (% of screen width)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1124
+      "line": 1126
     },
     {
       "key": "Jump hint text",
@@ -36223,14 +36244,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1122
+      "line": 1124
     },
     {
       "key": "Jump hint vertical position (% of screen height)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1125
+      "line": 1127
     },
     {
       "key": "Jump to beginning of animation.",
@@ -36363,7 +36384,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 969
+      "line": 971
     },
     {
       "key": "Keep vote window open after voting",
@@ -36405,7 +36426,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 569
+      "line": 571
     },
     {
       "key": "Key press count color",
@@ -36440,7 +36461,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 570
+      "line": 572
     },
     {
       "key": "Key press count label",
@@ -36622,14 +36643,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 440
+      "line": 442
     },
     {
       "key": "Keyword reply use Dummy",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 439
+      "line": 441
     },
     {
       "key": "Keyword rules",
@@ -36846,14 +36867,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1036
+      "line": 1038
     },
     {
       "key": "Kugou hook helper path (empty=beside QmClient)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1037
+      "line": 1039
     },
     {
       "key": "L",
@@ -37000,7 +37021,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 675
+      "line": 677
     },
     {
       "key": "Laser",
@@ -37098,7 +37119,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 353
+      "line": 355
     },
     {
       "key": "LASER LENGTH CHANGE: Put next to LASER LENGTH, causes it to length and shorten constantly. Works only on (NON-)SPINNING LASER, not on DOOR. Lengthen, fast.",
@@ -37168,14 +37189,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 358
+      "line": 360
     },
     {
       "key": "Laser Rounded Ends (0=square, 1=round)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 357
+      "line": 359
     },
     {
       "key": "Laser settings",
@@ -37210,14 +37231,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 356
+      "line": 358
     },
     {
       "key": "Laser style",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 352
+      "line": 354
     },
     {
       "key": "Laser style",
@@ -37385,7 +37406,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 277
+      "line": 279
     },
     {
       "key": "Launch emote",
@@ -37609,7 +37630,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 548
+      "line": 550
     },
     {
       "key": "Leave the current collaboration room.",
@@ -37819,14 +37840,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 616
+      "line": 618
     },
     {
       "key": "Legacy realtime WebSocket URL (migrated to qm_websocket_url)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 609
+      "line": 611
     },
     {
       "key": "Legacy settings card collapse states migrated",
@@ -37917,14 +37938,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1110
+      "line": 1112
     },
     {
       "key": "LibreTranslate endpoint",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1109
+      "line": 1111
     },
     {
       "key": "license",
@@ -37987,7 +38008,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 634
+      "line": 636
     },
     {
       "key": "Line",
@@ -38225,7 +38246,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 648
+      "line": 650
     },
     {
       "key": "List foes",
@@ -38246,7 +38267,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 558
+      "line": 560
     },
     {
       "key": "List friends first in the spectator menu",
@@ -38281,7 +38302,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 658
+      "line": 660
     },
     {
       "key": "Lists and activates custom audio packs that replace game sounds.",
@@ -38470,21 +38491,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1064
+      "line": 1066
     },
     {
       "key": "LLM translation concurrency (0=auto)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1084
+      "line": 1086
     },
     {
       "key": "LLM translation default concurrency (smart adjustment)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1085
+      "line": 1087
     },
     {
       "key": "Load",
@@ -39212,7 +39233,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 592
+      "line": 594
     },
     {
       "key": "Lock mouse distance at the moment of the jump.",
@@ -39282,7 +39303,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 615
+      "line": 617
     },
     {
       "key": "Log the network",
@@ -39380,7 +39401,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1048
+      "line": 1050
     },
     {
       "key": "LXGW WenKai is available.",
@@ -39450,7 +39471,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1025
+      "line": 1027
     },
     {
       "key": "Lyrics live in the Dynamic Island, so they stay hidden until that option is on.",
@@ -40206,42 +40227,42 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 821
+      "line": 823
     },
     {
       "key": "Map progress bar height",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 823
+      "line": 825
     },
     {
       "key": "Map progress bar horizontal position (center, % of screen width)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 824
+      "line": 826
     },
     {
       "key": "Map progress bar location (0=standalone, 1=player stats, 2=Dynamic Island)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 819
+      "line": 821
     },
     {
       "key": "Map progress bar vertical position (top edge, % of screen height)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 825
+      "line": 827
     },
     {
       "key": "Map progress bar width (percentage of screen width)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 822
+      "line": 824
     },
     {
       "key": "Map Progress: %.1f%%",
@@ -40339,7 +40360,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 617
+      "line": 619
     },
     {
       "key": "Map upload endpoint must use HTTP or HTTPS",
@@ -40465,7 +40486,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 599
+      "line": 601
     },
     {
       "key": "Mark demo",
@@ -40493,7 +40514,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 371
+      "line": 373
     },
     {
       "key": "Mark the freeze check at the center and the four death checks around each Tee",
@@ -40570,7 +40591,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1027
+      "line": 1029
     },
     {
       "key": "Matched personal best",
@@ -40675,7 +40696,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 445
+      "line": 447
     },
     {
       "key": "Max prediction ticks reduced",
@@ -40857,7 +40878,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 598
+      "line": 600
     },
     {
       "key": "Maximum number of auto recorded demos (0 = unlimited)",
@@ -40983,7 +41004,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 870
+      "line": 872
     },
     {
       "key": "Maximum reduction",
@@ -41025,7 +41046,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 879
+      "line": 881
     },
     {
       "key": "Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)",
@@ -41095,7 +41116,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 453
+      "line": 455
     },
     {
       "key": "Mentioned you",
@@ -41186,7 +41207,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 449
+      "line": 451
     },
     {
       "key": "Menu panel color",
@@ -41207,14 +41228,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 982
+      "line": 984
     },
     {
       "key": "Merge consecutive identical player messages within 2 seconds",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 979
+      "line": 981
     },
     {
       "key": "Merge into one file",
@@ -41368,7 +41389,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 637
+      "line": 639
     },
     {
       "key": "Migrate",
@@ -41487,7 +41508,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1057
+      "line": 1059
     },
     {
       "key": "Minimum cursor distance",
@@ -41704,7 +41725,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 895
+      "line": 897
     },
     {
       "key": "Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.",
@@ -42369,7 +42390,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 803
+      "line": 805
     },
     {
       "key": "Mute death/respawn sounds",
@@ -42411,7 +42432,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 804
+      "line": 806
     },
     {
       "key": "Mute hammer sounds",
@@ -42439,7 +42460,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 802
+      "line": 804
     },
     {
       "key": "Mute jump sounds",
@@ -42467,7 +42488,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 638
+      "line": 640
     },
     {
       "key": "Mute microphone",
@@ -42838,161 +42859,161 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 746
+      "line": 748
     },
     {
       "key": "Name plate clan line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 747
+      "line": 749
     },
     {
       "key": "Name plate coord line X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 715
+      "line": 717
     },
     {
       "key": "Name plate coord line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 716
+      "line": 718
     },
     {
       "key": "Name plate elements allow free X movement",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 703
+      "line": 705
     },
     {
       "key": "Name plate elements allow free Y movement",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 704
+      "line": 706
     },
     {
       "key": "Name plate elements freely movable within bounds",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 702
+      "line": 704
     },
     {
       "key": "Name plate hammer icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 711
+      "line": 713
     },
     {
       "key": "Name plate hammer icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 712
+      "line": 714
     },
     {
       "key": "Name plate hook icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 713
+      "line": 715
     },
     {
       "key": "Name plate hook icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 714
+      "line": 716
     },
     {
       "key": "Name plate jump key icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 707
+      "line": 709
     },
     {
       "key": "Name plate jump key icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 708
+      "line": 710
     },
     {
       "key": "Name plate left key icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 705
+      "line": 707
     },
     {
       "key": "Name plate left key icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 706
+      "line": 708
     },
     {
       "key": "Name plate name line X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 748
+      "line": 750
     },
     {
       "key": "Name plate name line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 749
+      "line": 751
     },
     {
       "key": "Name plate right key icon X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 709
+      "line": 711
     },
     {
       "key": "Name plate right key icon Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 710
+      "line": 712
     },
     {
       "key": "Name plate strength line X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 717
+      "line": 719
     },
     {
       "key": "Name plate strength line Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 718
+      "line": 720
     },
     {
       "key": "Name plate title X offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 750
+      "line": 752
     },
     {
       "key": "Name plate title Y offset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 751
+      "line": 753
     },
     {
       "key": "Name plates offset",
@@ -43083,42 +43104,42 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 733
+      "line": 735
     },
     {
       "key": "Nameplate hook strength icon scope (0=Own 1=Others 2=Strong hook 3=Weak hook 4=All players)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 719
+      "line": 721
     },
     {
       "key": "Nameplate nickname scope (0=None 1=Current character 2=Own characters 3=Other players 4=Other players and own non-current characters 5=All)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 720
+      "line": 722
     },
     {
       "key": "Nameplate nickname scope migration completed flag",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 721
+      "line": 723
     },
     {
       "key": "Nameplate position X",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 337
+      "line": 339
     },
     {
       "key": "Nameplate position Y",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 342
+      "line": 344
     },
     {
       "key": "Nameplate size",
@@ -43132,7 +43153,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 722
+      "line": 724
     },
     {
       "key": "Nameplate text",
@@ -43153,21 +43174,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 726
+      "line": 728
     },
     {
       "key": "Nameplate text border range",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 727
+      "line": 729
     },
     {
       "key": "Nameplate text effect auto LOD (0=Off 1=On: trim outer effect layers when crowded)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 732
+      "line": 734
     },
     {
       "key": "Nameplate text effects",
@@ -43188,63 +43209,63 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 725
+      "line": 727
     },
     {
       "key": "Nameplate text effects demo manual target client ID (-1=None)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 745
+      "line": 747
     },
     {
       "key": "Nameplate text effects demo mode (0=Off 1=Smart 2=Manual target 3=Manual scope)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 744
+      "line": 746
     },
     {
       "key": "Nameplate text effects playing scope (0=Off 1=Own 2=Others 3=Friends 4=Own and friends 5=All players)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 734
+      "line": 736
     },
     {
       "key": "Nameplate text effects spectate scope (0=Off 1=Spectated player 2=Others 3=Friends 4=Spectated player and friends 5=All players)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 735
+      "line": 737
     },
     {
       "key": "Nameplate text glow color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 730
+      "line": 732
     },
     {
       "key": "Nameplate text glow range",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 731
+      "line": 733
     },
     {
       "key": "Nameplate text gradient color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 728
+      "line": 730
     },
     {
       "key": "Nameplate title size",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 526
+      "line": 528
     },
     {
       "key": "Nameplate title size",
@@ -43265,21 +43286,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 723
+      "line": 725
     },
     {
       "key": "Nameplate X alignment hint duration window (ms)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 340
+      "line": 342
     },
     {
       "key": "Nameplate X alignment hint highlight color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 341
+      "line": 343
     },
     {
       "key": "Nameplates",
@@ -43349,14 +43370,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1014
+      "line": 1016
     },
     {
       "key": "Netease hook helper path (empty=beside QmClient)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1015
+      "line": 1017
     },
     {
       "key": "Netlimit: exponential moving average alpha",
@@ -45092,21 +45113,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 627
+      "line": 629
     },
     {
       "key": "Noise suppression strength (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 628
+      "line": 630
     },
     {
       "key": "Non-friends use default skin",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 665
+      "line": 667
     },
     {
       "key": "NON-SPINNING LASER: Tile where freezing laser (made with LASER LENGTH) begins.",
@@ -45400,7 +45421,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 295
+      "line": 297
     },
     {
       "key": "NORMAL SPIKE: Kills the tee and gives points to the killer. Amount of points given is set inside the server.",
@@ -45708,14 +45729,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 597
+      "line": 599
     },
     {
       "key": "Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 596
+      "line": 598
     },
     {
       "key": "Notification background",
@@ -45736,56 +45757,56 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 593
+      "line": 595
     },
     {
       "key": "Notification bar overrides echo messages",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 581
+      "line": 583
     },
     {
       "key": "Notification bar overrides server system messages (except version info)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 580
+      "line": 582
     },
     {
       "key": "Notification bar shows basic server info",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 584
+      "line": 586
     },
     {
       "key": "Notification bar shows important server hints",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 586
+      "line": 588
     },
     {
       "key": "Notification bar shows server help",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 585
+      "line": 587
     },
     {
       "key": "Notification bar shows unknown server messages",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 587
+      "line": 589
     },
     {
       "key": "Notification display duration (ms)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 595
+      "line": 597
     },
     {
       "key": "Notification hold time",
@@ -45806,7 +45827,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 594
+      "line": 596
     },
     {
       "key": "Notification text size",
@@ -46366,7 +46387,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 476
+      "line": 478
     },
     {
       "key": "On",
@@ -46499,7 +46520,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 878
+      "line": 880
     },
     {
       "key": "Only free spectating is affected, not normal play; set \"Cinematic smoothness\" to 0 to keep instant camera response.",
@@ -46597,14 +46618,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 877
+      "line": 879
     },
     {
       "key": "Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 968
+      "line": 970
     },
     {
       "key": "Only show messages related to me",
@@ -46793,7 +46814,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1146
+      "line": 1148
     },
     {
       "key": "Opacity of freeze stars inside freeze",
@@ -47136,7 +47157,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1081
+      "line": 1083
     },
     {
       "key": "OpenAI API key",
@@ -47157,14 +47178,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1075
+      "line": 1077
     },
     {
       "key": "OpenAI model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1069
+      "line": 1071
     },
     {
       "key": "Opened",
@@ -47283,7 +47304,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 786
+      "line": 788
     },
     {
       "key": "Optional reason (can appear under the name plate)",
@@ -47563,7 +47584,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "Stuck input display scope",
-      "line": 44
+      "line": 65
     },
     {
       "key": "Others",
@@ -47591,7 +47612,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "Stuck input display scope",
-      "line": 8
+      "line": 10
     },
     {
       "key": "Others",
@@ -47675,7 +47696,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1100
+      "line": 1102
     },
     {
       "key": "Outline",
@@ -47780,7 +47801,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 365
+      "line": 367
     },
     {
       "key": "Outlines can be distracting in fast maps; lower the opacity instead of disabling them.",
@@ -47878,7 +47899,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 655
+      "line": 657
     },
     {
       "key": "Output:",
@@ -47892,7 +47913,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 500
+      "line": 502
     },
     {
       "key": "Overlay",
@@ -47927,21 +47948,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 422
+      "line": 424
     },
     {
       "key": "Override Entity Alpha for Unfreeze Tiles (0-100)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 424
+      "line": 426
     },
     {
       "key": "Override Freeze Tile Entity Alpha (0-100)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 423
+      "line": 425
     },
     {
       "key": "Override location for ping estimation, available: auto, af, as, as:cn, eu, na, oc, sa (Automatic, Africa, Asia, China, Europe, North America, Oceania/Australia, South America",
@@ -48011,7 +48032,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "Stuck input display scope",
-      "line": 44
+      "line": 65
     },
     {
       "key": "Own",
@@ -48025,7 +48046,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "Stuck input display scope",
-      "line": 7
+      "line": 9
     },
     {
       "key": "Own",
@@ -48487,14 +48508,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 790
+      "line": 792
     },
     {
       "key": "Password for Axiom main account auto-login",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 789
+      "line": 791
     },
     {
       "key": "Password icon animation",
@@ -48669,7 +48690,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 656
+      "line": 658
     },
     {
       "key": "Pause/unpause game",
@@ -48704,7 +48725,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 654
+      "line": 656
     },
     {
       "key": "Performance mode",
@@ -49166,14 +49187,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 448
+      "line": 450
     },
     {
       "key": "Pie menu opening and closing effects",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 447
+      "line": 449
     },
     {
       "key": "Pie menu preview",
@@ -49194,7 +49215,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 450
+      "line": 452
     },
     {
       "key": "Pie menu rename list (| separates entries; main,dummy renames both)",
@@ -49292,7 +49313,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 530
+      "line": 532
     },
     {
       "key": "Pistol guide line",
@@ -49460,7 +49481,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 543
+      "line": 545
     },
     {
       "key": "Play a flip animation while reloading weapons",
@@ -49516,7 +49537,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1011
+      "line": 1013
     },
     {
       "key": "Play replay",
@@ -49537,14 +49558,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1009
+      "line": 1011
     },
     {
       "key": "Play slide-in rotation animation when switching weapon",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 537
+      "line": 539
     },
     {
       "key": "Play the current demo",
@@ -50195,14 +50216,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 916
+      "line": 918
     },
     {
       "key": "Player push strength for background 3D particles",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 917
+      "line": 919
     },
     {
       "key": "Player skin",
@@ -51014,7 +51035,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1144
+      "line": 1146
     },
     {
       "key": "Pose file",
@@ -51035,28 +51056,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1135
+      "line": 1137
     },
     {
       "key": "Pose render output format (0 = png, 1 = webp)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1133
+      "line": 1135
     },
     {
       "key": "Pose render supersampling scale (1-4)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1134
+      "line": 1136
     },
     {
       "key": "Pose render unsharp mask strength (0 = off)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1136
+      "line": 1138
     },
     {
       "key": "Poses",
@@ -51280,14 +51301,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 788
+      "line": 790
     },
     {
       "key": "Predict ninja path",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 531
+      "line": 533
     },
     {
       "key": "Predict ninja path",
@@ -51462,7 +51483,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 953
+      "line": 955
     },
     {
       "key": "Preparing chat export: %d%%",
@@ -51644,63 +51665,63 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 258
+      "line": 260
     },
     {
       "key": "Pressed hammer icon color",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "",
-      "line": 60
+      "line": 75
     },
     {
       "key": "Pressed hammer icon color",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "",
-      "line": 12
+      "line": 14
     },
     {
       "key": "Pressed hook collision line color when hitting a tee",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 851
+      "line": 853
     },
     {
       "key": "Pressed hook collision line color when hitting something hookable",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 850
+      "line": 852
     },
     {
       "key": "Pressed hook collision line color when not aiming at anything hookable",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 849
+      "line": 851
     },
     {
       "key": "Pressed hook icon color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 259
+      "line": 261
     },
     {
       "key": "Pressed hook icon color",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "",
-      "line": 62
+      "line": 77
     },
     {
       "key": "Pressed hook icon color",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "",
-      "line": 13
+      "line": 15
     },
     {
       "key": "Pressed hook line color; always used when custom pressed colors are enabled",
@@ -51742,7 +51763,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 852
+      "line": 854
     },
     {
       "key": "Pressed: A Tee",
@@ -51805,7 +51826,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1153
+      "line": 1155
     },
     {
       "key": "Presses to confirm",
@@ -52064,7 +52085,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 856
+      "line": 858
     },
     {
       "key": "Preview hook collision colors and line styles",
@@ -52386,42 +52407,42 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 391
+      "line": 393
     },
     {
       "key": "Procedural death tile color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 406
+      "line": 408
     },
     {
       "key": "Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 393
+      "line": 395
     },
     {
       "key": "Procedural deep freeze tile color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 408
+      "line": 410
     },
     {
       "key": "Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 395
+      "line": 397
     },
     {
       "key": "Procedural deep unfreeze tile color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 409
+      "line": 411
     },
     {
       "key": "Procedural fill",
@@ -52435,119 +52456,119 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 397
+      "line": 399
     },
     {
       "key": "Procedural finish tile color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 411
+      "line": 413
     },
     {
       "key": "Procedural freeze border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 392
+      "line": 394
     },
     {
       "key": "Procedural freeze fill color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 386
+      "line": 388
     },
     {
       "key": "Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 389
+      "line": 391
     },
     {
       "key": "Procedural hookable wall fill color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 420
+      "line": 422
     },
     {
       "key": "Procedural start border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 396
+      "line": 398
     },
     {
       "key": "Procedural start tile color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 410
+      "line": 412
     },
     {
       "key": "Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 398
+      "line": 400
     },
     {
       "key": "Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 399
+      "line": 401
     },
     {
       "key": "Procedural teleporter exit fill color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 405
+      "line": 407
     },
     {
       "key": "Procedural teleporter fill color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 404
+      "line": 406
     },
     {
       "key": "Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 394
+      "line": 396
     },
     {
       "key": "Procedural unfreeze tile color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 407
+      "line": 409
     },
     {
       "key": "Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 390
+      "line": 392
     },
     {
       "key": "Procedural unhookable wall fill color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 421
+      "line": 423
     },
     {
       "key": "Procedural wall fill opacity (0-100)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 417
+      "line": 419
     },
     {
       "key": "Process UDP receive (estimated)",
@@ -52694,7 +52715,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 373
+      "line": 375
     },
     {
       "key": "Projectiles, explosions and regular lasers",
@@ -52743,7 +52764,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1151
+      "line": 1153
     },
     {
       "key": "Protect names and skins while streaming",
@@ -52792,7 +52813,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 657
+      "line": 659
     },
     {
       "key": "Public words match literal text in incoming player chat.",
@@ -53009,14 +53030,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 355
+      "line": 357
     },
     {
       "key": "Pulse animation speed (percentage, 100=normal)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 354
+      "line": 356
     },
     {
       "key": "Pulse speed",
@@ -53338,14 +53359,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 699
+      "line": 701
     },
     {
       "key": "QmClient sidebar module order",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 698
+      "line": 700
     },
     {
       "key": "QmClient Website",
@@ -53380,14 +53401,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1038
+      "line": 1040
     },
     {
       "key": "QQ Music hook helper path (empty=beside QmClient)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1039
+      "line": 1041
     },
     {
       "key": "QQ received a new message",
@@ -54108,7 +54129,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 492
+      "line": 494
     },
     {
       "key": "Random emoticon",
@@ -54605,7 +54626,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1058
+      "line": 1060
     },
     {
       "key": "Rcon Authed",
@@ -54647,7 +54668,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 862
+      "line": 864
     },
     {
       "key": "Read QQ messages from Windows notifications",
@@ -54710,21 +54731,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 612
+      "line": 614
     },
     {
       "key": "Realtime channel reconnect backoff base (ms)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 613
+      "line": 615
     },
     {
       "key": "Realtime channel reconnect backoff cap (ms)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 614
+      "line": 616
     },
     {
       "key": "Reason",
@@ -54808,7 +54829,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 659
+      "line": 661
     },
     {
       "key": "Received a sync update from room %s (%d/%d people)",
@@ -56376,7 +56397,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 743
+      "line": 745
     },
     {
       "key": "Render demo only",
@@ -56572,7 +56593,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 685
+      "line": 687
     },
     {
       "key": "Replace",
@@ -56677,7 +56698,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 687
+      "line": 689
     },
     {
       "key": "Replace non-friend names with ID",
@@ -57006,7 +57027,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 339
+      "line": 341
     },
     {
       "key": "required",
@@ -57391,7 +57412,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 827
+      "line": 829
     },
     {
       "key": "Reset stats when joining a server",
@@ -57783,42 +57804,42 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 303
+      "line": 305
     },
     {
       "key": "Reverse chat gradient colors",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 309
+      "line": 311
     },
     {
       "key": "Reverse chat gradient colors",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 315
+      "line": 317
     },
     {
       "key": "Reverse chat gradient colors",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 321
+      "line": 323
     },
     {
       "key": "Reverse chat gradient colors",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 327
+      "line": 329
     },
     {
       "key": "Reverse chat gradient colors",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 333
+      "line": 335
     },
     {
       "key": "Reverse gradient colors",
@@ -57867,7 +57888,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 892
+      "line": 894
     },
     {
       "key": "Revert",
@@ -58189,7 +58210,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 400
+      "line": 402
     },
     {
       "key": "Round-trip time",
@@ -58721,7 +58742,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 860
+      "line": 862
     },
     {
       "key": "Save and restore notifications",
@@ -59386,14 +59407,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 560
+      "line": 562
     },
     {
       "key": "Scale the existing faded opacity of paused tees and their nameplates in water or freeze zones by this percentage. At 100% their usual fading is unchanged.",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 561
+      "line": 563
     },
     {
       "key": "Scale uncertainty duration by ping (100=1.0x)",
@@ -59463,7 +59484,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 471
+      "line": 473
     },
     {
       "key": "SCORE: Old tile used for showing blue team score using laser text. No longer usable in FNG2.",
@@ -59596,14 +59617,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 281
+      "line": 283
     },
     {
       "key": "Scoreboard sort mode (0=Score, 1=Points)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 283
+      "line": 285
     },
     {
       "key": "Scoreboard text entry",
@@ -60275,7 +60296,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 611
+      "line": 613
     },
     {
       "key": "Secondary",
@@ -60863,7 +60884,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1152
+      "line": 1154
     },
     {
       "key": "Self-kill protection: off",
@@ -60975,7 +60996,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1088
+      "line": 1090
     },
     {
       "key": "Send sampling and token limit parameters",
@@ -61017,7 +61038,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1028
+      "line": 1030
     },
     {
       "key": "Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait",
@@ -61542,7 +61563,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1163
+      "line": 1165
     },
     {
       "key": "Set \"Display mode\" to \"Show on key\" or \"Always show\", then pick \"Pistol guide line\" and \"Predict ninja path\", plus color, \"Line width\" and \"Opacity\".",
@@ -62018,7 +62039,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 954
+      "line": 956
     },
     {
       "key": "settings(appearance)",
@@ -62165,7 +62186,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 753
+      "line": 755
     },
     {
       "key": "Share of the server browser name/map split given to the name column (per mille)",
@@ -62186,7 +62207,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 367
+      "line": 369
     },
     {
       "key": "Shield pickup range",
@@ -62487,7 +62508,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1120
+      "line": 1122
     },
     {
       "key": "Show a ghost of your best time after crossing the start line",
@@ -62515,7 +62536,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 499
+      "line": 501
     },
     {
       "key": "Show a small view of the dummy",
@@ -62529,14 +62550,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 509
+      "line": 511
     },
     {
       "key": "Show advanced translation options",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1052
+      "line": 1054
     },
     {
       "key": "Show ahead/behind Tees",
@@ -62634,7 +62655,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 270
+      "line": 272
     },
     {
       "key": "Show any enabled Indicators",
@@ -62732,7 +62753,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 508
+      "line": 510
     },
     {
       "key": "Show broadcast messages in-game",
@@ -62816,7 +62837,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 986
+      "line": 988
     },
     {
       "key": "Show chat bubbles above players",
@@ -62837,7 +62858,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 741
+      "line": 743
     },
     {
       "key": "Show chat messages above players",
@@ -62949,7 +62970,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 984
+      "line": 986
     },
     {
       "key": "Show client IDs in chat",
@@ -63012,14 +63033,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 361
+      "line": 363
     },
     {
       "key": "Show command completion in chat",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 976
+      "line": 978
     },
     {
       "key": "Show command completion in chat",
@@ -63040,7 +63061,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 287
+      "line": 289
     },
     {
       "key": "Show compact vote HUD",
@@ -63075,14 +63096,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 467
+      "line": 469
     },
     {
       "key": "Show copy skin option",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 460
+      "line": 462
     },
     {
       "key": "Show country flags in nameplates",
@@ -63103,7 +63124,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 465
+      "line": 467
     },
     {
       "key": "Show cursor",
@@ -63173,7 +63194,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 666
+      "line": 668
     },
     {
       "key": "Show default mod rules.",
@@ -63187,7 +63208,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1007
+      "line": 1009
     },
     {
       "key": "Show Directory",
@@ -63320,14 +63341,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1001
+      "line": 1003
     },
     {
       "key": "Show dummy mini view window",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1000
+      "line": 1002
     },
     {
       "key": "Show dummy position in movement info HUD",
@@ -63355,7 +63376,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 528
+      "line": 530
     },
     {
       "key": "Show dummy title locally",
@@ -63390,7 +63411,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 977
+      "line": 979
     },
     {
       "key": "Show enemy color in chat",
@@ -63537,7 +63558,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 683
+      "line": 685
     },
     {
       "key": "Show finish messages",
@@ -63579,7 +63600,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 855
+      "line": 857
     },
     {
       "key": "Show flag on name plate",
@@ -63593,7 +63614,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1017
+      "line": 1019
     },
     {
       "key": "Show floating lyrics in the map",
@@ -63663,14 +63684,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 674
+      "line": 676
     },
     {
       "key": "Show friend option",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 457
+      "line": 459
     },
     {
       "key": "Show friend tag (♥) on nametag",
@@ -63775,7 +63796,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 875
+      "line": 877
     },
     {
       "key": "Show Gores drown board",
@@ -63817,21 +63838,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 256
+      "line": 258
     },
     {
       "key": "Show hammer icon",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "",
-      "line": 52
+      "line": 51
     },
     {
       "key": "Show hammer icon",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "",
-      "line": 10
+      "line": 12
     },
     {
       "key": "Show hammer status",
@@ -63869,6 +63890,27 @@
       "line": 145
     },
     {
+      "key": "Show held hammer and hook icons",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 256
+    },
+    {
+      "key": "Show held hammer and hook icons",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
+      "context": "",
+      "line": 44
+    },
+    {
+      "key": "Show held hammer and hook icons",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
+      "context": "",
+      "line": 7
+    },
+    {
       "key": "Show hitboxes for",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVisualContent.cpp",
@@ -63901,21 +63943,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 257
+      "line": 259
     },
     {
       "key": "Show hook icon",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "",
-      "line": 53
+      "line": 52
     },
     {
       "key": "Show hook icon",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "",
-      "line": 11
+      "line": 13
     },
     {
       "key": "Show hook strength icon indicator",
@@ -64181,7 +64223,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 740
+      "line": 742
     },
     {
       "key": "Show in-game HUD when rendering video",
@@ -64293,7 +64335,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 564
+      "line": 566
     },
     {
       "key": "Show inputs",
@@ -64321,7 +64363,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 464
+      "line": 466
     },
     {
       "key": "Show jumps indicator",
@@ -64363,7 +64405,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 568
+      "line": 570
     },
     {
       "key": "Show key press counts",
@@ -64454,7 +64496,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 669
+      "line": 671
     },
     {
       "key": "Show list of mutes (page 1 by default, 20 entries per page)",
@@ -64503,14 +64545,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1026
+      "line": 1028
     },
     {
       "key": "Show lyrics in Dynamic Island",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1023
+      "line": 1025
     },
     {
       "key": "Show lyrics in Dynamic Island",
@@ -64531,7 +64573,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 527
+      "line": 529
     },
     {
       "key": "Show main tee title locally",
@@ -64587,21 +64629,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 818
+      "line": 820
     },
     {
       "key": "Show map progress test point route",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 826
+      "line": 828
     },
     {
       "key": "Show mention option",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 459
+      "line": 461
     },
     {
       "key": "Show moving tiles in entities",
@@ -64692,7 +64734,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 582
+      "line": 584
     },
     {
       "key": "Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)",
@@ -64895,7 +64937,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 495
+      "line": 497
     },
     {
       "key": "Show other players' large emoticons",
@@ -64916,7 +64958,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 496
+      "line": 498
     },
     {
       "key": "Show other players' launched emoticons",
@@ -65014,7 +65056,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 344
+      "line": 346
     },
     {
       "key": "Show outgoing game traffic QoS status",
@@ -65063,7 +65105,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 343
+      "line": 345
     },
     {
       "key": "Show own nametag (for demo recording)",
@@ -65105,7 +65147,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 893
+      "line": 895
     },
     {
       "key": "Show per-character title waves locally",
@@ -65196,7 +65238,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 466
+      "line": 468
     },
     {
       "key": "Show player speed",
@@ -65378,7 +65420,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 432
+      "line": 434
     },
     {
       "key": "Show QmClient config variables",
@@ -65392,7 +65434,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 525
+      "line": 527
     },
     {
       "key": "Show quad bounds when moving quads.",
@@ -65448,7 +65490,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 284
+      "line": 286
     },
     {
       "key": "Show scoreboard after death",
@@ -65546,7 +65588,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1161
+      "line": 1163
     },
     {
       "key": "Show settings card borders",
@@ -65623,7 +65665,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 462
+      "line": 464
     },
     {
       "key": "Show spectator cursor",
@@ -65651,7 +65693,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 515
+      "line": 517
     },
     {
       "key": "Show sponsor badges in chat",
@@ -65749,14 +65791,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 461
+      "line": 463
     },
     {
       "key": "Show synchronized sponsor chat styles",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 514
+      "line": 516
     },
     {
       "key": "Show system fonts",
@@ -65784,7 +65826,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1012
+      "line": 1014
     },
     {
       "key": "Show system media info on HUD",
@@ -65840,21 +65882,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 463
+      "line": 465
     },
     {
       "key": "Show team on HUD Dynamic Island",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 858
+      "line": 860
     },
     {
       "key": "Show Tee Collision in Hitbox Mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 366
+      "line": 368
     },
     {
       "key": "Show tee emotes",
@@ -65889,7 +65931,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 872
+      "line": 874
     },
     {
       "key": "Show teleporter tile outlines",
@@ -65917,21 +65959,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 374
+      "line": 376
     },
     {
       "key": "Show the celestial title backdrop",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 503
+      "line": 505
     },
     {
       "key": "Show the chat scrollbar when the chat is open",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 962
+      "line": 964
     },
     {
       "key": "Show the cursor while free spectating",
@@ -65959,7 +66001,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 868
+      "line": 870
     },
     {
       "key": "Show the number of frozen tees",
@@ -65994,14 +66036,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 278
+      "line": 280
     },
     {
       "key": "Show the original text below translated messages (local display only)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1098
+      "line": 1100
     },
     {
       "key": "Show the pet",
@@ -66022,7 +66064,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1165
+      "line": 1167
     },
     {
       "key": "Show the QmClient logo on the title",
@@ -66043,7 +66085,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 505
+      "line": 507
     },
     {
       "key": "Show the reason in name plates",
@@ -66085,7 +66127,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 345
+      "line": 347
     },
     {
       "key": "Show tiles layers from BG map",
@@ -66134,7 +66176,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 501
+      "line": 503
     },
     {
       "key": "Show titles on nameplates",
@@ -66162,7 +66204,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 282
+      "line": 284
     },
     {
       "key": "Show total playtime from DDStats instead of points in scoreboard",
@@ -66253,14 +66295,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 640
+      "line": 642
     },
     {
       "key": "Show voice connection status",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 639
+      "line": 641
     },
     {
       "key": "Show voice connection status",
@@ -66309,7 +66351,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 368
+      "line": 370
     },
     {
       "key": "Show weapon trajectory guide",
@@ -66337,7 +66379,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 458
+      "line": 460
     },
     {
       "key": "Show Workshop Assets",
@@ -66407,7 +66449,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 565
+      "line": 567
     },
     {
       "key": "Show zzz emoji next to afk players",
@@ -67387,14 +67429,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 940
+      "line": 942
     },
     {
       "key": "Skin queue max length",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 939
+      "line": 941
     },
     {
       "key": "Skin queue max length",
@@ -67408,7 +67450,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 938
+      "line": 940
     },
     {
       "key": "Skin search",
@@ -67436,35 +67478,35 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 481
+      "line": 483
     },
     {
       "key": "Skin switch animation easing mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 482
+      "line": 484
     },
     {
       "key": "Skin switch animation intensity percentage",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 483
+      "line": 485
     },
     {
       "key": "Skin switch animation range: 0=Self, 1=Local+Dummy, 2=All players",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 479
+      "line": 481
     },
     {
       "key": "Skin switch animation type (0=Ghost pop, 1=Soft fade, 2=Slide left, 3=Rotate pop, 4=Light dark switch, 5=Glitch shake, 6=Elastic scale)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 480
+      "line": 482
     },
     {
       "key": "Skin transition",
@@ -67632,7 +67674,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 785
+      "line": 787
     },
     {
       "key": "Skip Tutorial",
@@ -67905,7 +67947,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 890
+      "line": 892
     },
     {
       "key": "Smooth zoom animation time in editor (in ms, 0=off)",
@@ -67933,7 +67975,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 524
+      "line": 526
     },
     {
       "key": "Snapshot Age",
@@ -67982,14 +68024,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1032
+      "line": 1034
     },
     {
       "key": "SodaMusic hook helper path (empty=beside QmClient)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1033
+      "line": 1035
     },
     {
       "key": "Soft",
@@ -68199,7 +68241,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 590
+      "line": 592
     },
     {
       "key": "Solo split leave key",
@@ -68577,7 +68619,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1093
+      "line": 1095
     },
     {
       "key": "Space",
@@ -68871,7 +68913,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 456
+      "line": 458
     },
     {
       "key": "Spectate previous",
@@ -69109,7 +69151,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 346
+      "line": 348
     },
     {
       "key": "Speedup reverse hint",
@@ -69242,7 +69284,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 513
+      "line": 515
     },
     {
       "key": "Sponsor code",
@@ -69319,7 +69361,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 510
+      "line": 512
     },
     {
       "key": "Sponsors:",
@@ -69340,7 +69382,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1043
+      "line": 1045
     },
     {
       "key": "Spree",
@@ -69438,14 +69480,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 903
+      "line": 905
     },
     {
       "key": "Squishy Tee deformation intensity",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 902
+      "line": 904
     },
     {
       "key": "Stable",
@@ -69613,7 +69655,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 948
+      "line": 950
     },
     {
       "key": "Start export",
@@ -69732,7 +69774,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 942
+      "line": 944
     },
     {
       "key": "Start% ",
@@ -69788,7 +69830,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 273
+      "line": 275
     },
     {
       "key": "Statistics",
@@ -70320,7 +70362,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 662
+      "line": 664
     },
     {
       "key": "Strength icons assets",
@@ -70334,7 +70376,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1187
+      "line": 1189
     },
     {
       "key": "Stress system (debug builds only).",
@@ -70460,21 +70502,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 255
+      "line": 257
     },
     {
       "key": "Stuck input display scope",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogWaterHammer.cpp",
       "context": "",
-      "line": 41
+      "line": 62
     },
     {
       "key": "Stuck input display scope",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogWaterHammer.inc",
       "context": "",
-      "line": 6
+      "line": 8
     },
     {
       "key": "Style",
@@ -70579,7 +70621,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 978
+      "line": 980
     },
     {
       "key": "Suicides",
@@ -70733,7 +70775,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 455
+      "line": 457
     },
     {
       "key": "Swaps the active action (fire and hook) for direct touch input and virtual joysticks.",
@@ -70761,7 +70803,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 831
+      "line": 833
     },
     {
       "key": "Switch curve type (N = step, L = linear, S = slow, F = fast, M = smooth, B = bezier).",
@@ -70866,7 +70908,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 477
+      "line": 479
     },
     {
       "key": "Switch spectator mode",
@@ -70887,7 +70929,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 429
+      "line": 431
     },
     {
       "key": "Switch tile: type=%d delay=%d number=%d (x=%d y=%d)",
@@ -71391,7 +71433,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 291
+      "line": 293
     },
     {
       "key": "System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under \"Personal adjustments\".",
@@ -71496,7 +71538,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1053
+      "line": 1055
     },
     {
       "key": "Target language ratio",
@@ -71692,7 +71734,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 488
+      "line": 490
     },
     {
       "key": "Team 0 glow",
@@ -71734,7 +71776,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 489
+      "line": 491
     },
     {
       "key": "Team 101",
@@ -71930,7 +71972,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 294
+      "line": 296
     },
     {
       "key": "Team mode can't be changed while racing",
@@ -72161,7 +72203,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 491
+      "line": 493
     },
     {
       "key": "Team tee glow intensity",
@@ -72182,14 +72224,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 490
+      "line": 492
     },
     {
       "key": "Team used when leaving solo split mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 589
+      "line": 591
     },
     {
       "key": "Team when leaving solo split",
@@ -72350,7 +72392,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 370
+      "line": 372
     },
     {
       "key": "Tee collision circle",
@@ -72371,7 +72413,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 380
+      "line": 382
     },
     {
       "key": "Tee collision color",
@@ -72994,7 +73036,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 427
+      "line": 429
     },
     {
       "key": "Temporarily controlled by a mode toggle",
@@ -73022,7 +73064,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 784
+      "line": 786
     },
     {
       "key": "Temporarily set a config value while pressed",
@@ -73085,28 +73127,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1103
+      "line": 1105
     },
     {
       "key": "Tencent Cloud Translation region",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1106
+      "line": 1108
     },
     {
       "key": "Tencent Cloud Translation SecretId",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1104
+      "line": 1106
     },
     {
       "key": "Tencent Cloud Translation SecretKey",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1105
+      "line": 1107
     },
     {
       "key": "Test map locally",
@@ -73260,7 +73302,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 571
+      "line": 573
     },
     {
       "key": "Text caret style",
@@ -74191,7 +74233,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1087
+      "line": 1089
     },
     {
       "key": "Thinking parameters",
@@ -74359,7 +74401,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 606
+      "line": 608
     },
     {
       "key": "This legacy switch is saved, but microphone capture currently uses only the manual mic volume.",
@@ -75213,21 +75255,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 504
+      "line": 506
     },
     {
       "key": "Title bob angular speed in 1/100 rad/s",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 523
+      "line": 525
     },
     {
       "key": "Title bob wavelength in pixels",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 522
+      "line": 524
     },
     {
       "key": "Title color",
@@ -75255,14 +75297,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 521
+      "line": 523
     },
     {
       "key": "Title motion: 0 = vertical wave, 1 = pop wave",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 517
+      "line": 519
     },
     {
       "key": "Title opacity",
@@ -75283,7 +75325,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 519
+      "line": 521
     },
     {
       "key": "Title preview",
@@ -75367,7 +75409,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 520
+      "line": 522
     },
     {
       "key": "Title style",
@@ -75395,7 +75437,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 506
+      "line": 508
     },
     {
       "key": "Title too long or contains unsupported characters",
@@ -75416,7 +75458,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 518
+      "line": 520
     },
     {
       "key": "To",
@@ -76235,7 +76277,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 972
+      "line": 974
     },
     {
       "key": "Trail alpha",
@@ -76438,7 +76480,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1055
+      "line": 1057
     },
     {
       "key": "Translated message could not be queued; original was not sent",
@@ -76529,7 +76571,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1051
+      "line": 1053
     },
     {
       "key": "Translation service",
@@ -76627,14 +76669,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 642
+      "line": 644
     },
     {
       "key": "Transmit without holding the talk key when the microphone level reaches or exceeds the voice activation threshold.",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 643
+      "line": 645
     },
     {
       "key": "transmits your player name to info.ddnet.org",
@@ -77397,7 +77439,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1172
+      "line": 1174
     },
     {
       "key": "UI icon color",
@@ -77509,7 +77551,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 446
+      "line": 448
     },
     {
       "key": "UI theme preset: 0=default, 1=custom",
@@ -79182,7 +79224,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1166
+      "line": 1168
     },
     {
       "key": "Use 12 hour clock",
@@ -79252,7 +79294,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 511
+      "line": 513
     },
     {
       "key": "Use Clipping",
@@ -79280,7 +79322,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 403
+      "line": 405
     },
     {
       "key": "Use current map as background",
@@ -79315,7 +79357,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 988
+      "line": 990
     },
     {
       "key": "Use custom clip names",
@@ -79581,7 +79623,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 583
+      "line": 585
     },
     {
       "key": "Use notification category filters",
@@ -79623,7 +79665,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 414
+      "line": 416
     },
     {
       "key": "Use one outline color",
@@ -79651,14 +79693,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 262
+      "line": 264
     },
     {
       "key": "Use public word filter",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 679
+      "line": 681
     },
     {
       "key": "Use public word filter",
@@ -79973,14 +80015,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 653
+      "line": 655
     },
     {
       "key": "VAD release delay (ms)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 644
+      "line": 646
     },
     {
       "key": "Valid",
@@ -80547,7 +80589,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 647
+      "line": 649
     },
     {
       "key": "Visual",
@@ -80659,7 +80701,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 618
+      "line": 620
     },
     {
       "key": "Voice bitrate",
@@ -80680,14 +80722,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 626
+      "line": 628
     },
     {
       "key": "Voice blacklist (comma-separated)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 650
+      "line": 652
     },
     {
       "key": "Voice chat",
@@ -80722,7 +80764,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 635
+      "line": 637
     },
     {
       "key": "Voice distance radius (tiles)",
@@ -80743,84 +80785,84 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 624
+      "line": 626
     },
     {
       "key": "Voice input device (empty=default)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 619
+      "line": 621
     },
     {
       "key": "Voice mute list (comma-separated)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 651
+      "line": 653
     },
     {
       "key": "Voice output device (empty=default)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 620
+      "line": 622
     },
     {
       "key": "Voice playback volume (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 636
+      "line": 638
     },
     {
       "key": "Voice protocol version",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 607
+      "line": 609
     },
     {
       "key": "Voice room token (optional)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 623
+      "line": 625
     },
     {
       "key": "Voice server URL (ws:// or wss://)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 608
+      "line": 610
     },
     {
       "key": "Voice stereo output",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 621
+      "line": 623
     },
     {
       "key": "Voice stereo width (percent)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 622
+      "line": 624
     },
     {
       "key": "Voice test mode (0=Off 1=Local 2=Server Loopback)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 641
+      "line": 643
     },
     {
       "key": "Voice whitelist (comma-separated)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 649
+      "line": 651
     },
     {
       "key": "Volume",
@@ -81464,7 +81506,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 382
+      "line": 384
     },
     {
       "key": "Weapon range color",
@@ -81485,7 +81527,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 544
+      "line": 546
     },
     {
       "key": "Weapon reload animation probability",
@@ -81534,35 +81576,35 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 539
+      "line": 541
     },
     {
       "key": "Weapon switch animation easing mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 542
+      "line": 544
     },
     {
       "key": "Weapon switch animation rotation angle",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 541
+      "line": 543
     },
     {
       "key": "Weapon switch animation scope: 0=Self, 1=Local+dummy, 2=All players",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 538
+      "line": 540
     },
     {
       "key": "Weapon switch animation slide distance",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 540
+      "line": 542
     },
     {
       "key": "Weapon switch distance",
@@ -81660,28 +81702,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 535
+      "line": 537
     },
     {
       "key": "Weapon trajectory helper color",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 533
+      "line": 535
     },
     {
       "key": "Weapon trajectory helper mode (0=Off, 1=On key, 2=Always)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 529
+      "line": 531
     },
     {
       "key": "Weapon trajectory helper width",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 534
+      "line": 536
     },
     {
       "key": "Weapons",
@@ -81828,7 +81870,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 554
+      "line": 556
     },
     {
       "key": "When no custom title",
@@ -82108,7 +82150,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 452
+      "line": 454
     },
     {
       "key": "Whisper something to someone (private message)",
@@ -82220,7 +82262,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 413
+      "line": 415
     },
     {
       "key": "Width",
@@ -82465,14 +82507,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 754
+      "line": 756
     },
     {
       "key": "With Gores auto-switch on and extra weapons equipped, pressing fire briefly selects the hammer, then restores your weapon.",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 779
+      "line": 781
     },
     {
       "key": "With improved smoothing, erratic movement keeps other tees near their server positions for longer. This can help in Gores but makes network jitter more visible.",
@@ -82500,14 +82542,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 778
+      "line": 780
     },
     {
       "key": "With SyncWeaponInput, adjust the prediction margin to network timing. When off, use the larger of the base margin and the enabled fast input lead. Without server support, always use 10 ms.",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 435
+      "line": 437
     },
     {
       "key": "Word Filter",
@@ -82528,7 +82570,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 686
+      "line": 688
     },
     {
       "key": "Word list entries cannot contain control characters.",
@@ -82612,7 +82654,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1020
+      "line": 1022
     },
     {
       "key": "World lyrics anchor",
@@ -82633,7 +82675,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1022
+      "line": 1024
     },
     {
       "key": "World lyrics atmosphere",
@@ -82654,7 +82696,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1019
+      "line": 1021
     },
     {
       "key": "World lyrics color",
@@ -82675,7 +82717,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1021
+      "line": 1023
     },
     {
       "key": "World lyrics layer",
@@ -82696,7 +82738,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1018
+      "line": 1020
     },
     {
       "key": "World lyrics style",
@@ -82717,7 +82759,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 348
+      "line": 350
     },
     {
       "key": "Write local console contents to a text file",
@@ -84390,21 +84432,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1079
+      "line": 1081
     },
     {
       "key": "ZhipuAI endpoint (leave empty for default)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1073
+      "line": 1075
     },
     {
       "key": "ZhipuAI model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1067
+      "line": 1069
     },
     {
       "key": "Zone",

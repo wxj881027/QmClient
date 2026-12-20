@@ -2339,6 +2339,9 @@ Change map
 Change ready state (0.7 only)
 == Bereitschaftsstatus ändern (nur 0.7)
 
+Change skin color for held hammer or hook
+== Skinfarbe bei gedrückter Hammer- oder Hakentaste ändern
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Ändere Stil, Farben oder Konturen und vergleiche die Wand- und Kachelbeispiele in dieser Karte.
 
@@ -14848,6 +14851,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Leben, Schilde und Munition anzeigen
+
+Show held hammer and hook icons
+== Symbole für gedrückte Hammer- und Hakentasten anzeigen
 
 Show hitboxes for
 == Hitboxen anzeigen für

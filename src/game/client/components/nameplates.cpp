@@ -2096,7 +2096,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 #endif
 	const auto DisplaySettings = qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK, VideoRendering);
 	const int ShowDirectionConfig = DisplaySettings.m_Direction;
-	Data.m_WaterIcons = GameClient()->QmWaterHammerIndicator().MarkedInputs(ClientId).VisibleIcons(g_Config.m_QmWaterHammerIcon, g_Config.m_QmWaterHookIcon);
+	Data.m_WaterIcons = GameClient()->QmWaterHammerIndicator().VisibleIcons(ClientId);
 	Data.m_DirLeft = Data.m_DirJump = Data.m_DirRight = false;
 	switch(ShowDirectionConfig)
 	{
@@ -2305,8 +2305,7 @@ static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, CNamePlat
 		dbg_assert_failed("ShowDirectionConfig invalid");
 	}
 	// 预览用示例按键状态，便于拖动图标位置。
-	Data.m_WaterIcons = SQmWaterHeldState{g_Config.m_QmWaterHammerHighlight != 0, g_Config.m_QmWaterHammerHighlight != 0}
-				    .VisibleIcons(g_Config.m_QmWaterHammerIcon, g_Config.m_QmWaterHookIcon);
+	Data.m_WaterIcons = SQmWaterInputDisplay::Resolve(g_Config).m_Icons;
 	Data.m_DirLeft = Data.m_DirJump = Data.m_DirRight = true;
 	Data.m_FontSizeDirection = FontSizeDirection;
 
@@ -3107,7 +3106,7 @@ void CNamePlates::OnRender()
 	const bool RenderStrongWeak = DisplaySettings.StrongWeakEnabled();
 	const bool RenderTClientExtras = g_Config.m_QmNameplatePingCircle || g_Config.m_QmNameplateCountry || g_Config.m_QmNameplateSkins || (g_Config.m_QmWarList && g_Config.m_QmWarListReason);
 	const bool RenderDirection = ShowDirection != 0;
-	const bool RenderWaterIcons = !DemoPlayback && g_Config.m_QmWaterHammerHighlight && (g_Config.m_QmWaterHammerIcon || g_Config.m_QmWaterHookIcon);
+	const bool RenderWaterIcons = !DemoPlayback && SQmWaterInputDisplay::Resolve(g_Config).HasIcons();
 	const bool RenderRegularNameplates = RenderNames || RenderClan || RenderClientIds || RenderStrongWeak || RenderTClientExtras || RenderDirection || RenderWaterIcons || ShowCoords || ShowCoordXAlignHint;
 	const bool RenderSpeedupHint = GameClient()->m_QmSpeedupReverseHint.Active() && !GetQmFocusModeDecisions().m_HideNameplates;
 	const bool RenderNameplates = RenderRegularNameplates || RenderSpeedupHint;

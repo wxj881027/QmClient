@@ -237,6 +237,33 @@ TEST(QmCatalogSearch, SingingFindsTheMiscellaneousBindCard)
 	EXPECT_TRUE(HasRevealKey);
 }
 
+TEST(QmCatalogSearch, StuckInputEffectsHaveIndependentSearchMatches)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	struct SCase
+	{
+		const char *m_pQuery;
+		const char *m_pLabel;
+	};
+	const SCase aCases[] = {
+		{"卡锤钩切换皮肤颜色", "Change skin color for held hammer or hook"},
+		{"qm_water_input_skin_color", "Change skin color for held hammer or hook"},
+		{"卡锤钩按键显示", "Show held hammer and hook icons"},
+		{"qm_water_input_icons", "Show held hammer and hook icons"},
+	};
+	for(const auto &Case : aCases)
+	{
+		SCOPED_TRACE(Case.m_pQuery);
+		const auto Results = qm_card_registry::SearchCards(Case.m_pQuery, Model);
+		const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+			return str_comp(Result.m_pStableId, "qm:water_hammer") == 0;
+		});
+		ASSERT_NE(It, Results.end());
+		EXPECT_NE(std::find(It->m_vMatchKeys.begin(), It->m_vMatchKeys.end(), Case.m_pLabel), It->m_vMatchKeys.end());
+	}
+}
+
 TEST(QmCatalogSearch, CollisionHitboxAliasesFindTheMergedSetting)
 {
 	qm_card_order::CModel Model;
