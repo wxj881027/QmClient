@@ -67,4 +67,12 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 | 运行时帧率、卡顿、Vulkan 抓帧诊断               | `.agents/skills/qmclient-runtime-diagnostics/SKILL.md`            |
 | 新建、更新或归档文档 / HTML 汇报                 | `docs/AGENTS.md`                                                  |
 | 上游同步、调研或吸收上游提交/PR                  | `docs/架构/上游同步与基线跟踪.md` + 其中列出的决策表/台账；仅此类任务按下方“上游同步工作流”执行 |
-| 维护规则或调用项目脚本                           | `.agents/README.md` / `qmclient_scripts/scripts_overview.md`    |
+|维护规则或调用项目脚本|`.agents/README.md` / `qmclient_scripts/scripts_overview.md`|
+
+## 自动化规则与执行
+
+|规则|执行方式|
+|---|---|
+|合并进 `master` 的远程分支自动删除|GitHub 已开启 `delete_branch_on_merge`；`.github/workflows/cleanup-merged-branches.yml` 在 `master` push 后调用 `qmclient_scripts/cleanup_merged_branches.py` 清理已并入分支，跳过目标/受保护分支、`serverlist-snapshot` 和仍有打开 PR 的分支|
+|本地 fetch 自动清理已删除的远端跟踪引用|当前工作区已配置 `git config --local fetch.prune true`；新 clone 执行同一命令|
+|远程分支删除状态以远端查询为准|`cleanup_merged_branches.py` 删除失败时重新查询分支是否存在；`git push --delete` 报错只说明本次请求失败，需用 `git ls-remote --heads` 核实后再陈述远端状态|
