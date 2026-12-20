@@ -175,3 +175,60 @@ TEST(QmHudNotifications, EmptyMessageDoesNotReuseThePreviousAnalysis)
 	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::None);
 	EXPECT_EQ(Notifications.NotificationCountForTests(), 1);
 }
+
+TEST(QmHudNotifications, ZenModeHidesServerPromptAndFinishNotifications)
+{
+	const CScopedNotificationConfig ConfigScope;
+	g_Config.m_QmFocusMode = 1;
+	g_Config.m_QmFocusModeHideSystemMessages = 1;
+	g_Config.m_QmStreamerFilterWords = 0;
+	CTestHudNotifications Notifications;
+	QmHudNotifications::SServerMessageAnalysis Analysis;
+
+	EXPECT_FALSE(Notifications.HandleServerChat("Team save already in progress", true, &Analysis));
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::Prompt);
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 0);
+
+	EXPECT_FALSE(Notifications.HandleServerChat("你跑出了自己的最佳成绩。", true, &Analysis));
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::Prompt);
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 0);
+}
+
+TEST(QmHudNotifications, ZenModeHidesBasicInfoOnlyWhenSystemInfoOptionEnabled)
+{
+	const CScopedNotificationConfig ConfigScope;
+	g_Config.m_QmFocusMode = 1;
+	g_Config.m_QmFocusModeHideSystemMessages = 1;
+	g_Config.m_QmFocusModeHideSystemInfoMessages = 0;
+	g_Config.m_QmStreamerFilterWords = 0;
+	QmHudNotifications::SServerMessageRouteConfig Route;
+	Route.m_RouteSystemMessages = true;
+	Route.m_UseCategoryFilters = true;
+	Route.m_ShowBasicInfo = true;
+	CTestHudNotifications Notifications;
+	QmHudNotifications::SServerMessageAnalysis Analysis;
+
+	EXPECT_TRUE(Notifications.HandleServerChat("DDraceNetwork Version: 18.9", Route, &Analysis));
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::BasicInfo);
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 1);
+
+	g_Config.m_QmFocusModeHideSystemInfoMessages = 1;
+	EXPECT_FALSE(Notifications.HandleServerChat("DDraceNetwork Version: 19.0", Route, &Analysis));
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::BasicInfo);
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 1);
+}
+
+TEST(QmHudNotifications, ZenModeFiltersAlreadyQueuedNotificationsByClass)
+{
+	SQmFocusModeDecisions Focus;
+	Focus.m_HideSystemPromptMessages = true;
+	EXPECT_TRUE(QmHudNotifications::ShouldHideNotificationForFocus(QmHudNotifications::ENotificationKind::System, false, Focus));
+	EXPECT_FALSE(QmHudNotifications::ShouldHideNotificationForFocus(QmHudNotifications::ENotificationKind::System, true, Focus));
+
+	Focus.m_HideSystemInfoMessages = true;
+	EXPECT_TRUE(QmHudNotifications::ShouldHideNotificationForFocus(QmHudNotifications::ENotificationKind::System, true, Focus));
+
+	Focus.m_HideSystemPromptMessages = false;
+	EXPECT_FALSE(QmHudNotifications::ShouldHideNotificationForFocus(QmHudNotifications::ENotificationKind::System, false, Focus));
+	EXPECT_FALSE(QmHudNotifications::ShouldHideNotificationForFocus(QmHudNotifications::ENotificationKind::Echo, false, Focus));
+}

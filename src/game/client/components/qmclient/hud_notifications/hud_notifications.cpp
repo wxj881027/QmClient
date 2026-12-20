@@ -31,7 +31,7 @@ namespace
 	}
 } // namespace
 
-int CQmHudNotifications::BuildVisibleNotificationList(bool PreviewContent, const SNotification *(&apVisible)[8], SNotification &PreviewNotification)
+int CQmHudNotifications::BuildVisibleNotificationList(bool PreviewContent, const SNotification *(&apVisible)[8], SNotification &PreviewNotification, const SQmFocusModeDecisions &Focus)
 {
 	int NumVisible = 0;
 	if(PreviewContent)
@@ -47,6 +47,8 @@ int CQmHudNotifications::BuildVisibleNotificationList(bool PreviewContent, const
 		for(int SourceIndex = (int)m_vNotifications.size() - 1; SourceIndex >= 0 && NumVisible < MaxVisible; --SourceIndex)
 		{
 			SNotification &Notification = m_vNotifications[SourceIndex];
+			if(QmHudNotifications::ShouldHideNotificationForFocus(Notification.m_Kind, Notification.m_IsBasicInfo, Focus))
+				continue;
 			if(CQmIslandMessages::PrivateMode() && CQmIslandMessages::IsSaveCodeLine(Notification.m_aCollapseText, Notification.m_Kind == EKind::System))
 				str_copy(Notification.m_aText, Localize("Save details hidden"));
 			QmStreamerWordFilter::Filter(Notification.m_aText, g_Config.m_QmStreamerFilterWords != 0);
@@ -56,7 +58,7 @@ int CQmHudNotifications::BuildVisibleNotificationList(bool PreviewContent, const
 	return NumVisible;
 }
 
-CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, bool PreviewContent, QmHudNotifications::EHorizontalFlow Flow, bool StableEditorGeometry)
+CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, bool PreviewContent, QmHudNotifications::EHorizontalFlow Flow, bool StableEditorGeometry, const SQmFocusModeDecisions &Focus)
 {
 	const float FontSize = (float)QmHudNotifications::ClampTextSize(g_Config.m_QmHudNotificationsTextSize);
 	const float PaddingX = QmHudNotifications::PaddingX(FontSize);
@@ -68,7 +70,7 @@ CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, bool Pr
 
 	SNotification PreviewNotification;
 	const SNotification *apVisible[8] = {};
-	const int NumVisible = BuildVisibleNotificationList(PreviewContent, apVisible, PreviewNotification);
+	const int NumVisible = BuildVisibleNotificationList(PreviewContent, apVisible, PreviewNotification, Focus);
 	if(NumVisible == 0)
 		return {BaseRect.x, BaseRect.y, 0.0f, 0.0f};
 
@@ -98,7 +100,8 @@ CQmHudNotifications::SEditorPreviewMetrics CQmHudNotifications::MeasureEditorPre
 
 	SNotification PreviewNotification;
 	const SNotification *apVisible[8] = {};
-	const int NumVisible = BuildVisibleNotificationList(true, apVisible, PreviewNotification);
+	const SQmFocusModeDecisions PreviewFocus;
+	const int NumVisible = BuildVisibleNotificationList(true, apVisible, PreviewNotification, PreviewFocus);
 	if(NumVisible == 0)
 		return {};
 
@@ -197,6 +200,10 @@ void CQmHudNotifications::OnRender()
 		m_vNotifications.pop_front();
 	if(!HudEditorPreview && m_vNotifications.empty())
 		return;
+	// HUD 编辑器预览豁免禅模式过滤；实时游戏下隐藏已入队的对应类别通知。
+	SQmFocusModeDecisions Focus;
+	if(!HudEditorPreview)
+		Focus = GetQmFocusModeDecisions();
 
 	const float Height = 300.0f;
 	const float Width = Height * Graphics()->ScreenAspect();
@@ -229,7 +236,7 @@ void CQmHudNotifications::OnRender()
 		PreviewScope.m_AnchoredTop,
 		PreviewScope.m_AnchoredBottom);
 	CUIRect RenderBaseRect = QmHudNotifications::EditorPreviewRenderBaseRect(RenderAnchorRect, DefaultRect.w, Flow);
-	CUIRect ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, PreviewContent, Flow, HudEditorPreview);
+	CUIRect ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, PreviewContent, Flow, HudEditorPreview, Focus);
 	if(ReportedVisibleRect.w <= 0.0f || ReportedVisibleRect.h <= 0.0f)
 		ReportedVisibleRect = AnchorRect;
 	const auto VisiblePreviewScope = GameClient()->m_HudEditor.PreviewTransform(EHudEditorElement::HudNotifications, AnchorRect, ReportedVisibleRect, Margin);
@@ -247,11 +254,11 @@ void CQmHudNotifications::OnRender()
 		VisiblePreviewScope.m_AnchoredTop,
 		VisiblePreviewScope.m_AnchoredBottom);
 	RenderBaseRect = QmHudNotifications::EditorPreviewRenderBaseRect(RenderAnchorRect, DefaultRect.w, Flow);
-	ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, PreviewContent, Flow, HudEditorPreview);
+	ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, PreviewContent, Flow, HudEditorPreview, Focus);
 	if(ReportedVisibleRect.w <= 0.0f || ReportedVisibleRect.h <= 0.0f)
 		ReportedVisibleRect = RenderAnchorRect;
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudNotifications, AnchorRect, ReportedVisibleRect, Margin);
-	RenderNotifications(RenderBaseRect, ReportedVisibleRect, PreviewContent, HudEditorPreview, Flow);
+	RenderNotifications(RenderBaseRect, ReportedVisibleRect, PreviewContent, HudEditorPreview, Flow, Focus);
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 	Graphics()->MapScreen(SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1);
 }
@@ -286,7 +293,7 @@ bool CQmHudNotifications::LocalSoloState(bool &Solo) const
 	return true;
 }
 
-void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool PreviewContent, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow)
+void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool PreviewContent, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow, const SQmFocusModeDecisions &Focus)
 {
 	const int HoldMs = QmHudNotifications::ClampHoldMs(g_Config.m_QmHudNotificationsHoldMs);
 	const int AnimMs = QmHudNotifications::ClampAnimationMs(g_Config.m_QmHudNotificationsAnimMs);
@@ -301,7 +308,7 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 
 	SNotification PreviewNotification;
 	const SNotification *apVisible[8] = {};
-	const int NumVisible = BuildVisibleNotificationList(PreviewContent, apVisible, PreviewNotification);
+	const int NumVisible = BuildVisibleNotificationList(PreviewContent, apVisible, PreviewNotification, Focus);
 
 	if(NumVisible == 0)
 		return;

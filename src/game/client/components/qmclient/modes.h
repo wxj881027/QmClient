@@ -293,6 +293,9 @@ bool ShouldHideFocusDirectionIndicators(bool FocusActive, bool HideDirectionIndi
 bool ShouldHideFocusGuideLines(bool FocusActive, bool HideGuideLines);
 bool ShouldRenderFocusFilteredChatLine(bool FocusHidePlayerMessages, bool FocusHideSystemInfoMessages, bool FocusHideSystemPromptMessages, bool FocusHideEcho, int ClientId, bool ForceVisible, bool ServerMessageIsBasicInfo);
 bool ShouldRenderAnyFocusFilteredChat(bool FocusHidePlayerMessages, bool FocusHideSystemInfoMessages, bool FocusHideSystemPromptMessages, bool FocusHideEcho, bool HasForceVisibleLine);
+// 通知栏接管服务器消息时与聊天框共用同一套禅模式分类：基础信息看「隐藏基础系统信息」，
+// 其余服务器提示（含通关成绩提示）看「隐藏服务器提示通知」。
+bool ShouldHideFocusServerNotification(bool FocusHideSystemInfoMessages, bool FocusHideSystemPromptMessages, bool ServerMessageIsBasicInfo);
 SQmFocusModeDecisions GetQmFocusModeDecisions(const SQmFocusModeConfig &Config);
 
 #endif
