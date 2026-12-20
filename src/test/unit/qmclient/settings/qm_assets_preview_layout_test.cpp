@@ -83,3 +83,50 @@ TEST(QmAssetsFooterLayout, SearchCompressesWithinTokensInsteadOfTakingFullRow)
 	EXPECT_FLOAT_EQ(Narrow, MinSearch);
 	EXPECT_LT(Narrow, 800.0f * 0.5f);
 }
+
+TEST(QmAssetsFooterLayout, ToolbarStacksBelowSearchRowWhenInlineOverflows)
+{
+	// 平板/窄窗口下资源页工具栏：五个按钮与刷新按钮单行放不下时整体落到第二行，
+	// 不越出内容面板；底部高度随行数增加给列表让位。
+	const float ButtonWidths[] = {124.0f, 143.0f, 146.0f, 131.0f, 134.0f, 25.0f};
+	const SAssetsFooterLayout Layout = ResolveAssetsFooterLayout(
+		1020.0f, ButtonWidths, (int)(sizeof(ButtonWidths) / sizeof(ButtonWidths[0])),
+		10.0f, 180.0f, 8.0f, 25.0f, 8.0f);
+	EXPECT_FALSE(Layout.m_ToolbarInline);
+	EXPECT_EQ(Layout.m_ToolbarRows, 1);
+	EXPECT_FLOAT_EQ(Layout.m_SearchWidth, ui_token::assets_card::FOOTER_SEARCH_MAX_WIDTH);
+	EXPECT_LE(Layout.m_LeftClusterWidth, 1020.0f);
+	EXPECT_LE(Layout.m_ToolbarWidth, 1020.0f);
+	EXPECT_FLOAT_EQ(Layout.m_FooterHeight, 58.0f);
+}
+
+TEST(QmAssetsFooterLayout, ToolbarWrapsIntoRowsAndClampsButtonsToAvailableWidth)
+{
+	const float ButtonWidths[] = {300.0f, 300.0f, 300.0f};
+	// 可用宽度只容得下两按钮：分成 2 + 1 两行。
+	EXPECT_EQ(AssetsFooterToolbarRowCount(ButtonWidths, 3, 620.0f, 10.0f), 2);
+	// 单个按钮比可用宽度还宽时按可用宽度夹取，每个按钮独占一行但不会越界。
+	EXPECT_EQ(AssetsFooterToolbarRowCount(ButtonWidths, 3, 250.0f, 10.0f), 3);
+	const SAssetsFooterLayout Layout = ResolveAssetsFooterLayout(
+		240.0f, ButtonWidths, 3, 10.0f, 80.0f, 8.0f, 25.0f, 8.0f);
+	EXPECT_FALSE(Layout.m_ToolbarInline);
+	EXPECT_EQ(Layout.m_ToolbarRows, 3);
+	EXPECT_FLOAT_EQ(Layout.m_SearchWidth, 152.0f);
+	EXPECT_LE(Layout.m_LeftClusterWidth, 240.0f);
+	// 首行 + 3 行工具栏 + 3 个行间距。
+	EXPECT_FLOAT_EQ(Layout.m_FooterHeight, 4.0f * 25.0f + 3.0f * 8.0f);
+}
+
+TEST(QmAssetsFooterLayout, WideWindowKeepsToolbarInlineWithResolvedSearchWidth)
+{
+	const float ButtonWidths[] = {124.0f, 143.0f, 146.0f, 131.0f, 134.0f, 25.0f};
+	const float MainWidth = 1400.0f;
+	const SAssetsFooterLayout Layout = ResolveAssetsFooterLayout(
+		MainWidth, ButtonWidths, (int)(sizeof(ButtonWidths) / sizeof(ButtonWidths[0])),
+		10.0f, 180.0f, 8.0f, 25.0f, 8.0f);
+	EXPECT_TRUE(Layout.m_ToolbarInline);
+	EXPECT_EQ(Layout.m_ToolbarRows, 1);
+	EXPECT_FLOAT_EQ(Layout.m_FooterHeight, 25.0f);
+	EXPECT_FLOAT_EQ(Layout.m_SearchWidth, ui_token::assets_card::FOOTER_SEARCH_MAX_WIDTH);
+	EXPECT_LE(Layout.m_LeftClusterWidth + 10.0f + Layout.m_ToolbarWidth, MainWidth);
+}

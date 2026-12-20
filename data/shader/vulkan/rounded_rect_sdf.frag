@@ -487,6 +487,26 @@ void main()
 	vec4 FillColor = GradientColor(GradientUV, gSdf.gRoundedRectSdfData[1]);
 	vec2 BaseHalfSize = max(HalfSize - vec2(ShapeExpand), vec2(0.5));
 	float Radius = clamp(CornerRadius(Point, CornerRadii), 0.0, min(BaseHalfSize.x, BaseHalfSize.y));
+#ifndef TW_ROUNDED_SDF_TEXTURED
+	// 内芯快速路径：大面积面板与卡片的绝大多数片元都远离圆角和边框，直接就是满覆盖
+	// （只描边时全透明），不必跑距离场、导数羽化与曲线牛顿迭代。有效半径上限按
+	// RoundedCornerShape 的生长规则反解，条件覆盖完整路径可能得到的最大半径。
+	float MinHalf = min(BaseHalfSize.x, BaseHalfSize.y);
+	bool Capsule = Radius >= MinHalf * 0.9 && max(BaseHalfSize.x, BaseHalfSize.y) > MinHalf * 1.2;
+	float MaxEffectiveRadius = Radius;
+	int CurveTypeFast = int(CornerCurveType + 0.5);
+	if(CurveTypeFast != 0 && CurveTypeFast != 4 && !Capsule)
+		MaxEffectiveRadius = min(Radius * (1.0 + 1.3 * CornerSmoothing), max(MinHalf * 0.5, Radius));
+	vec2 InnerCoreHalf = BaseHalfSize - vec2(MaxEffectiveRadius + BorderWidth + Params.y * 3.0);
+	if(InnerCoreHalf.x > 0.0 && InnerCoreHalf.y > 0.0 && abs(Point.x) <= InnerCoreHalf.x && abs(Point.y) <= InnerCoreHalf.y)
+	{
+		if(gSdf.gRoundedRectSdfData[14].y > 0.5)
+			FragClr = vec4(0.0);
+		else
+			FragClr = vec4(FillColor.rgb, FillColor.a);
+		return;
+	}
+#endif
 	float OuterDistance = RoundedRectSdf(Point, BaseHalfSize, Radius, CornerSmoothing, CornerCurveType, CornerSeam) - ShapeExpand;
 	float OuterCoverage = Coverage(OuterDistance, Params.y);
 	// 内缘是同一形状向内偏移一个边框宽度：换成连续曲率后「半径减边框」不再是等距内缩，

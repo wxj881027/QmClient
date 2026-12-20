@@ -14,6 +14,11 @@
 
 namespace
 {
+	// 大面积纯色圆角表面（内容面板、侧栏、设置卡片）占据屏幕绝大部分填充面积，
+	// 逐像素 SDF 的片元开销远高于少量三角形；改走几何网格能显著降低设置页 GPU 占用。
+	// 小控件继续走 SDF：它们的圆角占比高，曲线精度与单次提交开销都更适合距离场。
+	constexpr float LARGE_SURFACE_GEOMETRY_MIN_AREA = 100000.0f;
+
 	// 圆角曲线走配置：0 原圆弧（旧外观），1 超椭圆，2 五次贝塞尔，3 圆锥贝塞尔。
 	// 同一元素的所有绘制分支必须取同一个值，否则填充、边框、照片会各自圆角不同。
 	float CornerCurveType()
@@ -84,7 +89,11 @@ bool DrawRoundedSurface(IGraphics *pGraphics, const CUIRect &Rect, const ColorRG
 		// 几何回退只能画圆：外扩按「半径加外扩量」近似，和 SDF 分支保持同一外缘。
 		Plan.m_CornerRadiusOffset += Plan.m_Expand;
 	}
-	if(Plan.m_UseSdf)
+	const bool UseGeometryForLarge = Plan.m_UseSdf &&
+					 Plan.m_Expand <= 0.0f && Plan.m_BorderWidth <= 0.0f &&
+					 !Params.m_BorderOnly && Params.m_BorderFalloff <= 0.0f &&
+					 Plan.m_Rect.w * Plan.m_Rect.h >= LARGE_SURFACE_GEOMETRY_MIN_AREA;
+	if(Plan.m_UseSdf && !UseGeometryForLarge)
 	{
 		IGraphics::SRoundedRectSdfParams SdfParams;
 		SdfParams.m_Rect = vec4(Plan.m_Rect.x, Plan.m_Rect.y, Plan.m_Rect.w, Plan.m_Rect.h);
