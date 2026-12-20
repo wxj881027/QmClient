@@ -1859,6 +1859,9 @@ Bind editor
 Bind key to execute a command or view keybindings
 == Lier une touche pour exécuter une commande ou afficher les touches liées
 
+Bind keys to open bind menus
+== Choisir les touches qui ouvrent les menus de binds
+
 Bind menu layout: 0 = radial wheel, 1 = rounded panel
 == Disposition du menu des binds : 0 = roue radiale, 1 = panneau arrondi
 
@@ -1873,6 +1876,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 
 Bind overview
 == Aperçu des raccourcis
+
+Bind QmClient mode toggles and feature shortcuts
+== Définir les raccourcis des modes et fonctions de QmClient
 
 Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
 == Assigner le sauvetage, le point de contrôle, le redémarrage, la téléportation, l'enregistrement et les actions du menu d'entraînement
@@ -2806,6 +2812,12 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Clique sur le champ de touche à côté de Basculer le dummy, Saut du Dummy ou Copie du dummy et appuie sur la touche voulue.
+
+Click the key field beside a menu name and press the key you want to hold or trigger it.
+== Cliquez sur le champ à côté du nom du menu, puis appuyez sur la touche qui ouvrira ce menu par un appui bref ou prolongé.
+
+Click the key field beside any shortcut and press the key you want; these share the same underlying binds as the QmClient settings pages.
+== Cliquez sur le champ à côté de la fonction voulue, puis appuyez sur la touche de votre choix. Ces raccourcis sont communs aux pages de paramètres de QmClient.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Clique sur le champ de touche à côté de Voter oui et Voter non et appuie sur la touche voulue pour chacun.
@@ -4352,6 +4364,9 @@ Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
 DF
 == DF
 
+DF mode
+== Mode DF
+
 Diamond
 == Diamant
 
@@ -5161,6 +5176,9 @@ Edit touch controls
 
 Editing (all-intra H.264 / MP4)
 == Montage (tout intra H.264 / MP4)
+
+Editing a key here updates the matching bind in the QmClient settings cards immediately.
+== Toute modification est immédiatement reprise dans la fiche de paramètres correspondante de QmClient.
 
 Editing: %s
 == Modification : %s
@@ -7238,6 +7256,9 @@ Has unread news
 HDF
 == HDF
 
+HDF mode
+== Mode HDF
+
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 == Permet d’entendre les membres de votre groupe vocal partout sur la carte. Les autres joueurs conservent leur limite de distance habituelle.
 
@@ -8423,11 +8444,17 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Touches pour se déplacer, sauter, tirer et crocheter, plus le zoom caméra et les raccourcis d'affichage.
 
+Keys for QmClient mode toggles and shortcuts such as solo split, zen mode, Gores, self-kill protection, ghost visibility, and screen drawing.
+== Raccourcis de QmClient pour la séparation solo, le mode zen, Gores, la protection contre le suicide, l’affichage des fantômes et le dessin à l’écran.
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Touches pour ton second tee : basculer dessus, le faire sauter, tirer ou crocheter, et copier tes mouvements.
 
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == Touches qui ouvrent le chat, le chat d'équipe et les commandes, plus le chat vocal et la répétition de ta dernière ligne.
+
+Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
+== Touches ouvrant les menus de binds prédéfinis Identité, Chat, Ressources et Personnalisé.
 
 Keys that select each weapon and step to the next or previous one.
 == Touches qui choisissent chaque arme et passent à la suivante ou à la précédente.
@@ -17354,6 +17381,9 @@ This folder does not exist
 This friend has no player name. Switch to By clan to add them.
 == Cet ami n'a pas de nom de joueur. Passez à « Par clan » pour l'ajouter.
 
+This groups the +bindmenu shortcuts in one place instead of scattering them into Custom.
+== Les raccourcis de +bindmenu sont regroupés ici pour vous éviter de les chercher un par un dans Personnalisé.
+
 This ID is not connected
 == Cet ID n'est pas connecté
 
@@ -19564,6 +19594,9 @@ You are now out of the solo part
 
 You are running a vote, please try again after the vote is done!
 == Vous menez un vote, veuillez réessayer une fois le vote terminé !
+
+You are using 45-degree aim
+== Vous utilisez la visée à 45°
 
 You can collide with others
 == Vous pouvez entrer en collision avec les autres

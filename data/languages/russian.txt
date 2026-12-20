@@ -1859,6 +1859,9 @@ Bind editor
 Bind key to execute a command or view keybindings
 == Привязать клавишу для выполнения команды или просмотреть привязки клавиш
 
+Bind keys to open bind menus
+== Назначить клавиши для открытия меню биндов
+
 Bind menu layout: 0 = radial wheel, 1 = rounded panel
 == Раскладка меню биндов: 0 = радиальное колесо, 1 = скруглённая панель
 
@@ -1873,6 +1876,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 
 Bind overview
 == Обзор привязок клавиш
+
+Bind QmClient mode toggles and feature shortcuts
+== Назначить клавиши для переключения режимов и функций QmClient
 
 Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
 == Привязать спасение, контрольную точку, перезапуск, телепортацию, запись и действия меню тренировки
@@ -2806,6 +2812,12 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Щёлкните поле клавиши рядом с переключением дамми, прыжком дамми или копией дамми и нажмите нужную клавишу.
+
+Click the key field beside a menu name and press the key you want to hold or trigger it.
+== Нажмите на поле рядом с названием меню, затем нажмите клавишу, которой будете открывать меню при нажатии или удержании.
+
+Click the key field beside any shortcut and press the key you want; these share the same underlying binds as the QmClient settings pages.
+== Нажмите на поле рядом с нужным действием, затем нажмите клавишу. Здесь и на страницах настроек QmClient используются одни и те же привязки.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Щёлкните поле клавиши рядом с за и против и нажмите нужную клавишу для каждого.
@@ -4352,6 +4364,9 @@ Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
 DF
 == DF
 
+DF mode
+== Режим DF
+
 Diamond
 == Ромб
 
@@ -5161,6 +5176,9 @@ Edit touch controls
 
 Editing (all-intra H.264 / MP4)
 == Монтаж (все кадры ключевые, H.264 / MP4)
+
+Editing a key here updates the matching bind in the QmClient settings cards immediately.
+== Изменения сразу отображаются в соответствующих карточках настроек QmClient.
 
 Editing: %s
 == Редактируется: %s
@@ -7238,6 +7256,9 @@ Has unread news
 HDF
 == HDF
 
+HDF mode
+== Режим HDF
+
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 == Позволяет слышать участников своей голосовой группы на любом расстоянии на карте. Для остальных действует обычное ограничение по расстоянию.
 
@@ -8423,11 +8444,17 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Клавиши движения, прыжка, стрельбы и крюка, а также масштаб камеры и переключатели отображения.
 
+Keys for QmClient mode toggles and shortcuts such as solo split, zen mode, Gores, self-kill protection, ghost visibility, and screen drawing.
+== Клавиши QmClient для соло-разделения, режима дзен, Gores, защиты от самоубийства, показа призраков и рисования на экране.
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Клавиши для второго tee: переключение на него, прыжок, выстрел и крюк, а также копирование ваших движений.
 
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == Клавиши открытия чата, командного чата и команд, а также голосового чата и повтора последней строки.
+
+Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
+== Клавиши для открытия встроенных меню биндов «Личность», «Чат», «Ресурсы» и «Пользовательский».
 
 Keys that select each weapon and step to the next or previous one.
 == Клавиши выбора оружия и перехода к следующему или предыдущему.
@@ -17354,6 +17381,9 @@ This folder does not exist
 This friend has no player name. Switch to By clan to add them.
 == У этого друга нет имени игрока. Переключитесь на «По клану», чтобы добавить его.
 
+This groups the +bindmenu shortcuts in one place instead of scattering them into Custom.
+== Здесь собраны все сочетания для +bindmenu, чтобы их не приходилось искать в разделе «Пользовательский».
+
 This ID is not connected
 == Этот ID не подключён
 
@@ -19564,6 +19594,9 @@ You are now out of the solo part
 
 You are running a vote, please try again after the vote is done!
 == Вы проводите голосование, попробуйте снова после его завершения!
+
+You are using 45-degree aim
+== Вы используете прицеливание под углом 45°
 
 You can collide with others
 == Вы можете сталкиваться с другими

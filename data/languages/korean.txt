@@ -1859,6 +1859,9 @@ Bind editor
 Bind key to execute a command or view keybindings
 == 키를 바인딩하여 명령을 실행하거나 키바인딩을 확인합니다
 
+Bind keys to open bind menus
+== 바인드 메뉴를 여는 키 지정
+
 Bind menu layout: 0 = radial wheel, 1 = rounded panel
 == 바인드 메뉴 레이아웃: 0 = 방사형 휠, 1 = 둥근 패널
 
@@ -1873,6 +1876,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 
 Bind overview
 == 키 지정 개요
+
+Bind QmClient mode toggles and feature shortcuts
+== QmClient 모드 전환 및 기능 단축키 지정
 
 Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
 == 구조, 체크포인트, 재시작, 순간이동, 녹화 및 연습 메뉴 동작 바인딩
@@ -2806,6 +2812,12 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == 더미 전환, 더미 점프 또는 더미 복사 옆의 키 칸을 클릭하고 원하는 키를 누르세요.
+
+Click the key field beside a menu name and press the key you want to hold or trigger it.
+== 메뉴 이름 옆의 키 입력란을 클릭한 다음, 길게 누르거나 한 번 눌러 메뉴를 열 때 사용할 키를 누르세요.
+
+Click the key field beside any shortcut and press the key you want; these share the same underlying binds as the QmClient settings pages.
+== 원하는 기능 옆의 키 입력란을 클릭하고 사용할 키를 누르세요. 이 키 설정은 QmClient 설정 페이지와 공유됩니다.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 찬성과 반대 옆의 키 칸을 클릭하고 각각 원하는 키를 누르세요.
@@ -4352,6 +4364,9 @@ Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
 DF
 == DF
 
+DF mode
+== DF 모드
+
 Diamond
 == 다이아몬드
 
@@ -5161,6 +5176,9 @@ Edit touch controls
 
 Editing (all-intra H.264 / MP4)
 == 편집용 (전체 프레임 내 H.264 / MP4)
+
+Editing a key here updates the matching bind in the QmClient settings cards immediately.
+== 여기서 키를 변경하면 QmClient 설정 카드의 해당 키도 즉시 변경됩니다.
 
 Editing: %s
 == 편집 중: %s
@@ -7238,6 +7256,9 @@ Has unread news
 HDF
 == HDF
 
+HDF mode
+== HDF 모드
+
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 == 같은 음성 그룹의 플레이어는 맵 어디에 있어도 들립니다. 다른 플레이어에게는 평소 거리 제한이 적용됩니다.
 
@@ -8423,11 +8444,17 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 이동, 점프, 발사, 갈고리 키와 카메라 줌, 표시 관련 단축키입니다.
 
+Keys for QmClient mode toggles and shortcuts such as solo split, zen mode, Gores, self-kill protection, ghost visibility, and screen drawing.
+== 솔로 스플릿, 선 모드, Gores, 자살 방지, 고스트 표시 전환, 화면 그리기 등 QmClient 기능의 단축키를 설정합니다.
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 두 번째 tee를 위한 키로, 전환하고 점프·발사·갈고리를 시키며 내 움직임을 복사합니다.
 
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == 채팅, 팀 채팅, 채팅 명령어를 여는 키와 음성 채팅, 마지막 문장 반복 키입니다.
+
+Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
+== 내장 바인드 메뉴인 아이덴티티, 채팅, 에셋, 사용자 정의를 여는 키를 각각 설정합니다.
 
 Keys that select each weapon and step to the next or previous one.
 == 각 무기를 고르는 키와 다음 또는 이전 무기로 넘어가는 키입니다.
@@ -17354,6 +17381,9 @@ This folder does not exist
 This friend has no player name. Switch to By clan to add them.
 == 이 친구에게는 플레이어 이름이 없습니다. '클랜 기준'으로 전환해 추가하세요.
 
+This groups the +bindmenu shortcuts in one place instead of scattering them into Custom.
+== 사용자 정의에 흩어져 있던 +bindmenu 단축키를 한곳에서 설정할 수 있습니다.
+
 This ID is not connected
 == 이 ID는 연결되지 않음
 
@@ -19564,6 +19594,9 @@ You are now out of the solo part
 
 You are running a vote, please try again after the vote is done!
 == 투표를 진행 중입니다. 투표가 끝난 후 다시 시도하세요!
+
+You are using 45-degree aim
+== 45° 조준을 사용 중입니다
 
 You can collide with others
 == 다른 플레이어와 충돌할 수 있습니다

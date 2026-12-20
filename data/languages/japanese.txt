@@ -1859,6 +1859,9 @@ Bind editor
 Bind key to execute a command or view keybindings
 == キーにコマンドをバインド、またはキーバインドを表示
 
+Bind keys to open bind menus
+== バインドメニューを開くキーを設定
+
 Bind menu layout: 0 = radial wheel, 1 = rounded panel
 == バインドメニューのレイアウト: 0 = 放射状ホイール、1 = 角丸パネル
 
@@ -1873,6 +1876,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 
 Bind overview
 == キー割り当て一覧
+
+Bind QmClient mode toggles and feature shortcuts
+== QmClient のモード切り替えと各機能のショートカットを設定
 
 Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
 == 救助、チェックポイント、再開始、テレポート、録画、練習メニュー操作を割り当てる
@@ -2806,6 +2812,12 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == ダミー切り替え、ダミージャンプ、ダミーコピーの横にあるキー欄をクリックし、使いたいキーを押します。
+
+Click the key field beside a menu name and press the key you want to hold or trigger it.
+== メニュー名の横のキー欄をクリックし、長押しまたは一度押してメニューを開くためのキーを押します。
+
+Click the key field beside any shortcut and press the key you want; these share the same underlying binds as the QmClient settings pages.
+== 各機能の横のキー欄をクリックして、使いたいキーを押します。キーの割り当ては QmClient の設定ページと共通です。
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 賛成と反対の横にあるキー欄をクリックし、それぞれに使いたいキーを押します。
@@ -4352,6 +4364,9 @@ Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
 DF
 == DF
 
+DF mode
+== DF モード
+
 Diamond
 == ダイヤモンド
 
@@ -5161,6 +5176,9 @@ Edit touch controls
 
 Editing (all-intra H.264 / MP4)
 == 編集向け (全フレーム内 H.264 / MP4)
+
+Editing a key here updates the matching bind in the QmClient settings cards immediately.
+== ここでキーを変更すると、QmClient の設定カードにもすぐに反映されます。
 
 Editing: %s
 == 編集中: %s
@@ -7238,6 +7256,9 @@ Has unread news
 HDF
 == HDF
 
+HDF mode
+== HDF モード
+
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 == 同じボイスグループの相手はマップ内の距離に関係なく聞こえます。他のプレイヤーには通常の距離制限が適用されます。
 
@@ -8423,11 +8444,17 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、ジャンプ、射撃、フックのキーに加え、カメラズームと表示まわりのショートカット。
 
+Keys for QmClient mode toggles and shortcuts such as solo split, zen mode, Gores, self-kill protection, ghost visibility, and screen drawing.
+== ソロスプリット、禅モード、Gores、自殺防止、ゴーストの表示切り替え、画面への描画など、QmClient の機能にキーを割り当てます。
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 二つ目の tee 用のキー。切り替え、ジャンプ・射撃・フック、そして自分の動きのコピーです。
 
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == チャット、チームチャット、チャットコマンドを開くキーに加え、ボイスチャットと直前の発言の繰り返し。
+
+Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
+== 内蔵のバインドメニュー「アイデンティティ」「チャット」「アセット」「カスタム」を開くキーを個別に設定します。
 
 Keys that select each weapon and step to the next or previous one.
 == 各武器を選ぶキーと、次・前の武器に切り替えるキー。
@@ -17354,6 +17381,9 @@ This folder does not exist
 This friend has no player name. Switch to By clan to add them.
 == このフレンドにはプレイヤー名がありません。「クラン順」に切り替えて追加してください。
 
+This groups the +bindmenu shortcuts in one place instead of scattering them into Custom.
+== 「カスタム」に分散していた +bindmenu のショートカットをここでまとめて設定できます。
+
 This ID is not connected
 == この ID は接続されていません
 
@@ -19564,6 +19594,9 @@ You are now out of the solo part
 
 You are running a vote, please try again after the vote is done!
 == 投票を実行中です。投票が終了してからもう一度お試しください。
+
+You are using 45-degree aim
+== 45° エイムを使用中です
 
 You can collide with others
 == 他のプレイヤーと衝突できるようになりました
