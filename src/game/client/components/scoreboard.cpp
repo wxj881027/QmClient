@@ -27,6 +27,7 @@
 #include <game/client/components/player_points.h>
 #include <game/client/components/qmclient/axiom_scores.h>
 #include <game/client/components/qmclient/modes.h>
+#include <game/client/components/qmclient/scoreboard_client_marker.h>
 #include <game/client/components/qmclient/scoreboard_footer.h>
 #include <game/client/components/qmclient/scoreboard_layout.h>
 #include <game/client/components/qmclient/scoreboard_scroll.h>
@@ -255,18 +256,22 @@ namespace
 		{&CConfig::m_ClSndMuteMapSound, FontIcons::FONT_ICON_MAP, "地图音效", "屏蔽地图环境与脚本触发音效。"},
 	};
 	static_assert((sizeof(gs_aSoundMuteButtonDefs) / sizeof(gs_aSoundMuteButtonDefs[0])) == 9, "Sound mute button count mismatch");
+	using scoreboard_client_marker::EMarker;
 	constexpr float CLIENT_BRAND_LABEL_GAP = 3.0f;
 
-	ColorRGBA ClientBrandScoreboardColor(EClientBrand Brand, float Alpha)
+	ColorRGBA ClientBrandScoreboardColor(EMarker Marker, float Alpha)
 	{
-		switch(Brand)
+		// 沿用各客户端的图标主色，Kaizo 的深灰在半透明底板上提亮。
+		switch(Marker)
 		{
-		case EClientBrand::QM:
-			return ColorRGBA(0.38f, 0.89f, 1.0f, Alpha);
-		case EClientBrand::ARG:
-			return ColorRGBA(1.0f, 0.66f, 0.28f, Alpha);
-		case EClientBrand::NONE:
-			return ColorRGBA(1.0f, 1.0f, 1.0f, Alpha);
+		case EMarker::QM: return ColorRGBA(0.38f, 0.89f, 1.0f, Alpha);
+		case EMarker::ARG: return ColorRGBA(1.0f, 0.66f, 0.28f, Alpha);
+		case EMarker::KAIZO: return ColorRGBA(0xbebfc3).WithAlpha(Alpha);
+		case EMarker::CHILLERBOT_UX: return ColorRGBA(0x65b04f).WithAlpha(Alpha);
+		case EMarker::RUSHIE: return ColorRGBA(0x13a4ff).WithAlpha(Alpha);
+		case EMarker::TEEWORLDS_GAMER: return ColorRGBA(0xeebe23).WithAlpha(Alpha);
+		case EMarker::NONE:
+		case EMarker::COUNT: break;
 		}
 		return ColorRGBA(1.0f, 1.0f, 1.0f, Alpha);
 	}
@@ -1404,6 +1409,26 @@ struct CScoreboard::CScoreboardRenderState
 	const char *m_pStatsLabel = nullptr;
 	float m_StatsLabelWidth = 0.0f;
 	float m_StatsLength = 0.0f;
+
+	// 同一帧同一字号只测一次，面板和行都按最宽的标记预留列宽。
+	float m_MarkerFontSize = 0.0f;
+	float m_MarkerColumnWidth = 0.0f;
+	float m_aMarkerWidths[static_cast<size_t>(EMarker::COUNT)]{};
+
+	float MarkerColumnWidth(ITextRender *pTextRender, float FontSize)
+	{
+		if(m_MarkerFontSize != FontSize)
+		{
+			m_MarkerFontSize = FontSize;
+			m_MarkerColumnWidth = 0.0f;
+			for(size_t i = 1; i < std::size(m_aMarkerWidths); ++i)
+			{
+				m_aMarkerWidths[i] = pTextRender->TextWidth(FontSize, scoreboard_client_marker::Label(static_cast<EMarker>(i)));
+				m_MarkerColumnWidth = std::max(m_MarkerColumnWidth, m_aMarkerWidths[i]);
+			}
+		}
+		return m_MarkerColumnWidth + CLIENT_BRAND_LABEL_GAP;
+	}
 };
 
 void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart, int CountEnd, const CScoreboardPlayerRowPlan &Plan, CScoreboardRenderState &State, bool Scroll, int NumPlayersForSize)
@@ -1485,7 +1510,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 
 	const SScoreboardRowRenderDetail RowDetail = ResolveScoreboardRowRenderDetail();
 	const bool ShowClientBrand = RowDetail.m_ShowClientBrand && g_Config.m_QmClientShowBadge;
-	const float ClientBrandLength = ShowClientBrand ? std::max(TextRender()->TextWidth(FontSize, "Qm"), TextRender()->TextWidth(FontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
+	const float ClientBrandLength = ShowClientBrand ? State.MarkerColumnWidth(TextRender(), FontSize) : 0.0f;
 	const float ClientBrandOffset = Scoreboard.x + QmScoreboardRowInsetX;
 	const float ScoreOffset = ClientBrandOffset + ClientBrandLength;
 	const bool MillisecondScore = GameClient()->m_Snap.m_ScoreMode.UseFinishFields(GameClient()->m_ReceivedDDNetPlayer, GameClient()->m_ReceivedDDNetPlayerFinishTimes);
@@ -1783,15 +1808,17 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		}
 		const bool HasWar = !HideIdentity && g_Config.m_QmWarList && g_Config.m_QmWarListScoreboard && GameClient()->m_WarList.GetAnyWar(ClientId);
 
-		const EClientBrand ClientBrand = ShowClientBrand ? GameClient()->ClientBrand(ClientData.m_aName) : EClientBrand::NONE;
-		if(!HideIdentity && ClientBrand != EClientBrand::NONE)
+		if(ShowClientBrand && !HideIdentity)
 		{
-			const char *pClientBrandLabel = ClientBrandPrefix(ClientBrand);
-			const float ClientBrandWidth = TextRender()->TextWidth(FontSize, pClientBrandLabel);
-			const float ClientBrandX = ClientBrandOffset + std::max(0.0f, ClientBrandLength - CLIENT_BRAND_LABEL_GAP - ClientBrandWidth) / 2.0f;
-			TextRender()->TextColor(ClientBrandScoreboardColor(ClientBrand, ItemAlpha));
-			TextRender()->Text(ClientBrandX, TextY, FontSize, pClientBrandLabel);
-			TextRender()->TextColor(TextColor);
+			const EMarker Marker = scoreboard_client_marker::Resolve(GameClient()->ClientBrand(ClientData.m_aName), GameClient()->m_Snap.m_aScoreboardClientMarkers[ClientId]);
+			if(Marker != EMarker::NONE)
+			{
+				const float LabelWidth = State.m_aMarkerWidths[static_cast<size_t>(Marker)];
+				const float LabelX = ClientBrandOffset + (ClientBrandLength - CLIENT_BRAND_LABEL_GAP - LabelWidth) / 2.0f;
+				TextRender()->TextColor(ClientBrandScoreboardColor(Marker, ItemAlpha));
+				TextRender()->Text(LabelX, TextY, FontSize, scoreboard_client_marker::Label(Marker));
+				TextRender()->TextColor(TextColor);
+			}
 		}
 		if(ShowStatistics)
 		{
@@ -2349,7 +2376,7 @@ void CScoreboard::OnRender()
 	const bool HasMedia = GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState);
 	const float MaxScoreboardWidth = QmScoreboardMaxPanelWidth(Screen.w, !QmUiMobilePlatform(), HasMedia);
 	const int ScoreboardColumns = ScrollMode ? 1 : (Teams ? 2 : (NumPlayers <= 16 ? 1 : (NumPlayers <= 64 ? 2 : 3)));
-	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? std::max(TextRender()->TextWidth(BaseRowFontSize, "Qm"), TextRender()->TextWidth(BaseRowFontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
+	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? RenderState.MarkerColumnWidth(TextRender(), BaseRowFontSize) : 0.0f;
 	const float BaseScoreboardWidth = QmScoreboardPanelBaseWidth(ScoreboardColumns, ClientBrandExtraWidth, StatsExtraWidth);
 	const float ScoreboardWidth = std::min(BaseScoreboardWidth, MaxScoreboardWidth);
 	const float TitleHeight = 30.0f;

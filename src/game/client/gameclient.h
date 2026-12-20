@@ -29,6 +29,7 @@
 #include <game/client/components/qmclient/connection_resource_preparation.h>
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/qmclient/local_world.h>
+#include <game/client/components/qmclient/scoreboard_client_marker.h>
 #include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/self_kill_protection.h>
 #include <game/client/components/qmclient/snapshot_entities.h>
@@ -700,6 +701,7 @@ public:
 		const CNetObj_PlayerInfo *m_apPlayerInfos[MAX_CLIENTS];
 		const CNetObj_PlayerInfo *m_apPrevPlayerInfos[MAX_CLIENTS];
 
+		scoreboard_client_marker::EMarker m_aScoreboardClientMarkers[MAX_CLIENTS];
 		scoreboard_score::SMode m_ScoreMode;
 		scoreboard_score::EColumn m_ScoreColumn;
 		scoreboard_score::SValue m_aPlayerScores[MAX_CLIENTS];
