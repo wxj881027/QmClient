@@ -40,9 +40,11 @@ python qmclient_scripts/pr_workflow.py dispatch <slug> \
 - 合并用 GitHub PR 流程（用户或显式授权后执行 `gh pr merge <n> --merge`）；不自动轮询 CI，除非用户明确要求。
 - PR 合并后 GitHub `delete_branch_on_merge` 自动删远端头分支；`.github/workflows/cleanup-merged-branches.yml` 兜底处理直接合并的分支。
 - 回收临时工作树：`orca worktree rm --worktree name:pr-<slug> --delete-branch --json`。`--delete-branch` 只在能证明分支已并入 base 时删除；`--force` 仅用于明确丢弃未提交内容。
+- 派发器只创建临时 worktree 并启动 agent，**不会自动回收**；需要手动 `orca worktree rm`，或在 Orca 设置中配置 workspace cleanup rules（可用 `orca workspace cleanup preview --json` 预览）。
 
 ## 资源控制与 bot 边界
 
 - 本机最多并行 2 条重型 C++ 构建，遵循 `.agents/machine.local.json` 的 `max_concurrent_heavy_builds` 和 `total_build_job_budget`；纯文档任务不受此限。
+- `fetch.prune=true` 只是主工作树 `.git/config` 的本地配置，不会随提交到远端或自动出现在其他 clone；新 clone/执行环境需要重新设置。同一仓库 linked worktree 通常共享配置，但不要依赖，派发后按需确认。
 - 本地派发不需要 Orca bot 或 merge bot：当前入口就是 Orca chat/终端 + `pr_workflow.py`；合并仍走 GitHub PR。
 - 只有需要从 Slack/飞书/GitHub issue 事件触发、或定时自动运行时，才需要创建 Orca bot + automation；这需要额外授权和连接器登录，当前仓库未配置 bot。
