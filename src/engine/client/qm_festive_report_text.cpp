@@ -211,7 +211,17 @@ namespace QmFestiveReportText
 		std::wstring Cause;
 		std::wstring Advice;
 		const EFestiveReportKind Kind = DetectReportKind(Title, Original);
-		if(Kind == EFestiveReportKind::HANG)
+		if(Kind == EFestiveReportKind::HANG && Original.find(L"Hang status at capture: unresponsive") != std::wstring::npos)
+		{
+			Report.m_Title = Original.find(L"Hang phase: shutdown") != std::wstring::npos ? L"客户端退出耗时较长" : L"客户端暂时无响应";
+			if(Original.find(L"Minidump status: written") != std::wstring::npos)
+				Report.m_Subtitle = L"已保存主线程停顿时的诊断报告和内存转储。";
+			else
+				Report.m_Subtitle = L"已保存主线程停顿时的诊断报告，未确认内存转储写入成功。";
+			Cause = L"采集时主线程长时间没有更新心跳。报告记录了最后执行的阶段。";
+			Advice = L"可以先等待客户端恢复。恢复后此窗口会自动关闭，本地记录仍会保留。";
+		}
+		else if(Kind == EFestiveReportKind::HANG)
 		{
 			Report.m_Title = L"客户端卡住了，好运还在";
 			Report.m_Subtitle = L"看门狗检测到主循环长时间没有心跳，诊断报告和内存转储已保存。";

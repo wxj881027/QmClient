@@ -13,6 +13,7 @@
 #include "qm_crash_monitor.h"
 #include "qm_crash_report_file.h"
 #include "qm_crash_report_marker.h"
+#include "qm_festive_message_box.h"
 #include "qm_forced_exit_watchdog.h"
 #include "qm_graphics_diagnostics.h"
 #include "qm_storage_mode.h"
@@ -485,7 +486,6 @@ static constexpr char gs_aMapResourcePreparationError[] = "Could not prepare map
 // 网络积压分帧处理，避免异常 burst 把整个渲染帧占满。
 static constexpr int gs_NetworkPumpMaxChunksPerFrame = 256;
 static constexpr std::chrono::nanoseconds gs_NetworkPumpOnlineBudget = 2ms;
-static constexpr int64_t gs_HangTimeoutSeconds = 10;
 // QmClient: 退出兜底超时（秒）。正常退出通常 1-2 秒，超过该时间视为退出清理挂起。
 static constexpr int64_t gs_ForcedExitTimeoutSeconds = 10;
 static QmForcedExit::CWatchdog gs_ForcedExitWatchdog;
@@ -578,18 +578,30 @@ static bool ShowQmCrashReporterDialog(const char *pReportPath)
 		if(!Report)
 			return false;
 
+		// 采集进程启动到窗口创建之间主线程仍可能恢复。
+		const auto Prompt = QmHangDiagnostics::ReportPrompt(pReportPath, {Report->data(), Report->size()});
+		if(Prompt == QmHangDiagnostics::EReportPrompt::SKIP)
+			return true;
+		const bool WatchRecovery = Prompt == QmHangDiagnostics::EReportPrompt::WATCH_FOR_RECOVERY;
 		const std::vector<IGraphics::CMessageBoxButton> vButtons = {
-			{.m_pLabel = "Show crash reports"},
+			{.m_pLabel = WatchRecovery ? "Show hang reports" : "Show crash reports"},
 			{.m_pLabel = "Close report", .m_Confirm = true, .m_Cancel = true},
 		};
-		const std::optional<int> Result = ShowMessageBoxWithoutGraphics({
-			.m_pTitle = "QmClient Crash Report",
+		const IGraphics::CMessageBox Dialog{
+			.m_pTitle = WatchRecovery ? "QmClient Hang Report" : "QmClient Crash Report",
 			.m_pMessage = Report->c_str(),
 			.m_Style = IGraphics::EMessageBoxStyle::QM_FESTIVE,
 			.m_vButtons = vButtons,
-		});
+		};
+		// 只有新格式的运行期卡顿需要可撤销的窗口。崩溃和旧报告沿用原回退路径。
+		const auto ShouldClose = [pReportPath] { return QmHangDiagnostics::ReportPrompt(pReportPath) == QmHangDiagnostics::EReportPrompt::SKIP; };
+		std::optional<int> Result;
+		if(WatchRecovery)
+			Result = ShowQmFestiveMessageBox(Dialog, ShouldClose);
+		else
+			Result = ShowMessageBoxWithoutGraphics(Dialog);
 		if(!Result.has_value())
-			return false;
+			return WatchRecovery && ShouldClose();
 
 		if(!MarkQmCrashReportShown(pReportPath))
 			log_warn("crash_reporter", "failed to mark report as shown: %s", pReportPath);
@@ -631,9 +643,9 @@ static int FindPendingQmCrashReportCallback(const CFsFileInfo *pInfo, int IsDir,
 	str_format(aRelativePath, sizeof(aRelativePath), "%s/%s", gs_pQmCrashDumpDir, pInfo->m_pName);
 	// fatal signal 路径不能在信号处理器中创建子进程，因此这类报告没有
 	// .confirmed 标记；报告写入已完成，启动时统一按时间基线展示。
-	char aShownMarkerPath[IO_MAX_PATH_LENGTH + 16];
-	str_format(aShownMarkerPath, sizeof(aShownMarkerPath), "%s.shown", aRelativePath);
-	if(pSearch->m_pStorage->FileExists(aShownMarkerPath, IStorage::TYPE_SAVE))
+	char aAbsolutePath[IO_MAX_PATH_LENGTH];
+	pSearch->m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, aRelativePath, aAbsolutePath, sizeof(aAbsolutePath));
+	if(QmHangDiagnostics::ReportPrompt(aAbsolutePath) == QmHangDiagnostics::EReportPrompt::SKIP)
 		return 0;
 
 	str_copy(pSearch->m_aPath, aRelativePath);
@@ -5578,6 +5590,7 @@ void CClient::Run()
 		return;
 	}
 
+	OnStartupProgress(EStartupStage::HTTP);
 	if(!m_pHttp->Init(std::chrono::seconds{1}))
 	{
 		const char *pErrorMessage = "Failed to initialize the HTTP client.";
@@ -5587,6 +5600,7 @@ void CClient::Run()
 	}
 
 	// init graphics
+	OnStartupProgress(EStartupStage::GRAPHICS);
 	m_pGraphics = CreateEngineGraphicsThreaded();
 	Kernel()->RegisterInterface(m_pGraphics); // IEngineGraphics
 	Kernel()->RegisterInterface(static_cast<IGraphics *>(m_pGraphics), false);
@@ -5623,22 +5637,27 @@ void CClient::Run()
 	gs_CrashMonitor.SetBackend(crashdump_graphics_backend_for_report());
 #endif
 	// 可见窗口先呈现干净的初始帧；隐藏窗口只清理后缓冲，等有效内容就绪再显示。
+	OnStartupProgress(EStartupStage::FIRST_FRAME);
 	Graphics()->Clear(0, 0, 0);
 	if(Graphics()->WindowOpen())
 		Graphics()->Swap();
 
 	// init localization first, making sure all errors during init can be localized
+	OnStartupProgress(EStartupStage::LANGUAGE);
 	GameClient()->InitializeLanguage();
 
 	// init sound, allowed to fail
+	OnStartupProgress(EStartupStage::AUDIO);
 	const bool SoundInitFailed = Sound()->Init() != 0;
 
 #if defined(CONF_VIDEORECORDER)
 	// init video recorder aka ffmpeg
+	OnStartupProgress(EStartupStage::VIDEO);
 	CVideo::Init();
 #endif
 
 	// init text render
+	OnStartupProgress(EStartupStage::TEXT_RENDER);
 	m_pTextRender = Kernel()->RequestInterface<IEngineTextRender>();
 	if(!m_pTextRender->Init())
 	{
@@ -5656,15 +5675,19 @@ void CClient::Run()
 	}
 
 	// init the input
+	OnStartupProgress(EStartupStage::INPUT);
 	Input()->Init();
 
 	// init the editor
+	OnStartupProgress(EStartupStage::EDITOR);
 	m_pEditor->Init();
 
+	OnStartupProgress(EStartupStage::SERVER_BROWSER);
 	m_ServerBrowser.OnInit();
 	// loads the existing ddnet info file if it exists
 	LoadDDNetInfo();
 
+	OnStartupProgress(EStartupStage::DEBUG_FONT);
 	LoadDebugFont();
 
 	if(Steam()->GetPlayerName())
@@ -5674,8 +5697,10 @@ void CClient::Run()
 
 	Graphics()->AddWindowResizeListener([this] { OnWindowResize(); });
 
+	OnStartupProgress(EStartupStage::GAME_CLIENT);
 	GameClient()->OnInit();
 
+	OnStartupProgress(EStartupStage::FINALIZE);
 	m_Fifo.Init(m_pConsole, g_Config.m_ClInputFifo, CFGFLAG_CLIENT);
 
 	m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "version " GAME_RELEASE_VERSION " on " CONF_PLATFORM_STRING " " CONF_ARCH_STRING, ColorRGBA(0.7f, 0.7f, 1.0f, 1.0f));
@@ -5773,6 +5798,9 @@ void CClient::Run()
 	EnsureWindowShown();
 
 	const QmCrashContext::CPhaseScope LoopPhase(QmCrashContext::EPhase::MAIN_LOOP);
+	// 主菜单仍然离线。进入循环就切换期限，后续地图加载帧也不能退回启动阶段。
+	m_HangStartupStage = EStartupStage::NONE;
+	UpdateHangHeartbeat();
 	while(true)
 	{
 		const bool PerfEnabled = QmPerfEnabled();
@@ -5827,7 +5855,7 @@ void CClient::Run()
 		{
 			gs_QmTestMainThreadStall = false;
 #if defined(CONF_FAMILY_WINDOWS)
-			QmTestStallPumpWindowMessages(12s); // 必须超过 gs_HangTimeoutSeconds(10s)
+			QmTestStallPumpWindowMessages(12s); // 必须超过主循环的 10 秒阈值
 #else
 			std::this_thread::sleep_for(12s);
 #endif
@@ -6547,7 +6575,7 @@ void CClient::Run()
 		m_GlobalTime = (time_get() - m_GlobalStartTime) / (float)time_freq();
 	}
 
-	m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::SHUTDOWN);
+	UpdateHangHeartbeat(QmHangDiagnostics::EMainStage::SHUTDOWN);
 	const QmCrashContext::CPhaseScope ShutdownPhase(QmCrashContext::EPhase::SHUTDOWN);
 	GameClient()->RenderShutdownMessage();
 	DisconnectInternal();
@@ -8615,9 +8643,8 @@ void CClient::StartHangWatchdog()
 	{
 		if(m_aHangDumpDir[0] == '\0' && Storage() != nullptr)
 			Storage()->GetCompletePath(IStorage::TYPE_SAVE, gs_pQmCrashDumpDir, m_aHangDumpDir, sizeof(m_aHangDumpDir));
-		UpdateHangHeartbeat();
-		const int64_t TimeoutNanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::seconds(gs_HangTimeoutSeconds)).count();
-		if(!m_HangWatchdog.Start(m_HangInfo.Read(), TimeoutNanoseconds, [](void *pUser, int64_t Now, const QmHangDiagnostics::SSnapshot &Snapshot) { static_cast<CClient *>(pUser)->WriteHangReportAndDump(Now, Snapshot); }, this))
+		OnStartupProgress(EStartupStage::NETWORK);
+		if(!m_HangWatchdog.Start(m_HangInfo.Read(), QmHangDiagnostics::MAIN_LOOP_TIMEOUT_NS, [](void *pUser, int64_t Now, const QmHangDiagnostics::SSnapshot &Snapshot) { static_cast<CClient *>(pUser)->WriteHangReportAndDump(Now, Snapshot); }, this))
 			log_warn("hang", "failed to start hang watchdog");
 	}
 	catch(...)
@@ -8632,7 +8659,13 @@ void CClient::StopHangWatchdog()
 	m_HangWatchdog.Stop();
 }
 
-void CClient::UpdateHangHeartbeat()
+void CClient::OnStartupProgress(EStartupStage Stage)
+{
+	m_HangStartupStage = Stage;
+	UpdateHangHeartbeat();
+}
+
+void CClient::UpdateHangHeartbeat(QmHangDiagnostics::EMainStage Stage)
 {
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_CRASHDUMP)
 	const auto &aRecorders = DemoRecorders();
@@ -8645,6 +8678,8 @@ void CClient::UpdateHangHeartbeat()
 	gs_CrashMonitor.RecordHeartbeat(m_State, GameTick(CONN_MAIN), ActiveRecorders);
 #endif
 	QmHangDiagnostics::SSnapshot Info;
+	Info.m_StartupStage = m_HangStartupStage;
+	Info.m_Stage = Stage;
 	Info.m_State = m_State;
 #if defined(CONF_FAMILY_WINDOWS)
 	Info.m_MainThreadId = GetCurrentThreadId();
@@ -8685,6 +8720,7 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 	str_format(aReportPath, sizeof(aReportPath), "%s/%s", m_aHangDumpDir, aReportFilename);
 	fs_makedir_rec_for(aReportPath);
 
+	bool ReportWritten = false;
 	IOHANDLE File = io_open(aReportPath, IOFLAG_WRITE);
 	if(File)
 	{
@@ -8708,14 +8744,18 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 		str_format(aBuf, sizeof(aBuf), "Process ID: %d\n", pid());
 		io_write(File, aBuf, str_length(aBuf));
 
-		str_format(aBuf, sizeof(aBuf), "Hang timeout threshold: %lld seconds\n", (long long)gs_HangTimeoutSeconds);
+		const char *pPhase = Snapshot.Starting() ? "startup" : (Snapshot.m_Stage == QmHangDiagnostics::EMainStage::SHUTDOWN ? "shutdown" : "main_loop");
+		str_format(aBuf, sizeof(aBuf), "Hang phase: %s\nHang status at capture: unresponsive\nHang timeout threshold: %lld seconds\n",
+			pPhase, (long long)(Snapshot.TimeoutNs() / 1'000'000'000));
 		io_write(File, aBuf, str_length(aBuf));
 
 		str_format(aBuf, sizeof(aBuf), "No heartbeat duration: %.1f seconds\n", SecondsSinceHeartbeat);
 		io_write(File, aBuf, str_length(aBuf));
 
-		str_format(aBuf, sizeof(aBuf), "Last main loop stage: %s\nConfigured graphics backend: %s\nSMTC enabled: %d\nLyrics enabled: %d\n",
-			QmHangDiagnostics::MainStageName(Snapshot.m_Stage), Snapshot.m_aConfiguredBackend, Snapshot.m_SmtcEnabled, Snapshot.m_LyricsEnabled);
+		str_format(aBuf, sizeof(aBuf), "%s: %s\nConfigured graphics backend: %s\nSMTC enabled: %d\nLyrics enabled: %d\n",
+			Snapshot.Starting() ? "Startup stage" : "Last main loop stage",
+			Snapshot.Starting() ? QmHangDiagnostics::StartupStageName(Snapshot.m_StartupStage) : QmHangDiagnostics::MainStageName(Snapshot.m_Stage),
+			Snapshot.m_aConfiguredBackend, Snapshot.m_SmtcEnabled, Snapshot.m_LyricsEnabled);
 		io_write(File, aBuf, str_length(aBuf));
 #if defined(CONF_FAMILY_WINDOWS)
 		str_format(aBuf, sizeof(aBuf), "Main thread ID: %lu\n", Snapshot.m_MainThreadId);
@@ -8743,7 +8783,8 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 		str_format(aBuf, sizeof(aBuf), "Report directory: %s\n", m_aHangDumpDir);
 		io_write(File, aBuf, str_length(aBuf));
 
-		io_sync(File);
+		const bool Synced = io_sync(File) == 0 && !io_error(File);
+		ReportWritten = io_close(FileOwner.release()) == 0 && Synced;
 	}
 
 #if defined(CONF_FAMILY_WINDOWS)
@@ -8755,7 +8796,7 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 	str_format(aDumpPath, sizeof(aDumpPath), "%s/%s", m_aHangDumpDir, aDumpFilename);
 	fs_makedir_rec_for(aDumpPath);
 	const auto DumpResult = QmHangDiagnostics::WriteDump(aDumpPath);
-	const bool Appended = QmHangDiagnostics::AppendDumpResult(aReportPath, aDumpPath, DumpResult);
+	const bool Appended = ReportWritten && QmHangDiagnostics::AppendDumpResult(aReportPath, aDumpPath, DumpResult);
 	if(!DumpResult.Written())
 	{
 		try
@@ -8773,8 +8814,31 @@ void CClient::WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnap
 			DumpResult.Written() ? "written" : "failed", QmHangDiagnostics::DumpStageName(DumpResult.m_Stage), DumpResult.m_Error, aDumpPath);
 #endif
 
-	if(!crashdump_launch_reporter_if_available(aReportPath))
-		log_warn("hang", "failed to launch crash reporter for '%s'; it will be offered on the next start", aReportPath);
+	if(!ReportWritten)
+	{
+		log_warn("hang", "failed to write hang report '%s'", aReportPath);
+#if defined(CONF_FAMILY_WINDOWS)
+		// 部分写入的报告可能缺少阶段字段，不能按旧格式补弹。
+		if(fs_is_file(aReportPath))
+			MarkQmCrashReportShown(aReportPath);
+#endif
+		return;
+	}
+#if defined(CONF_FAMILY_WINDOWS)
+	if(!Snapshot.Starting() && m_HangInfo.StillUnresponsive() && !crashdump_launch_reporter_if_available(aReportPath))
+		log_warn("hang", "failed to launch hang reporter for '%s'", aReportPath);
+#endif
+
+	// 报告线程只等待主线程发布进展或停止。转储期间已经恢复时直接取首次恢复时间。
+	const auto RecoveredAt = m_HangInfo.WaitForResolution();
+	if(!QmHangDiagnostics::AppendResolution(aReportPath, Snapshot.m_LastHeartbeat, RecoveredAt))
+	{
+		log_warn("hang", "failed to append hang outcome to '%s'", aReportPath);
+#if defined(CONF_FAMILY_WINDOWS)
+		// 磁盘满或报告被占用时仍尽力阻止下次启动误报。
+		MarkQmCrashReportShown(aReportPath);
+#endif
+	}
 }
 
 bool CClient::HandleQmGraphicsFatalError()
@@ -8868,7 +8932,7 @@ void CClient::UpdateAndSwap()
 	if(g_Config.m_QmGraphicsTrace >= 3)
 		dbg_msg("gfx/swap", "swap source=loading state=%d", State());
 	m_GlobalTime = (time_get() - m_GlobalStartTime) / (float)time_freq();
-	// 加载期间尚未进入主循环，完成事件处理和呈现的加载帧同样代表主线程仍在推进。
+	// 加载帧完成也是主线程进展，保留当前启动阶段或主循环期限。
 	UpdateHangHeartbeat();
 }
 

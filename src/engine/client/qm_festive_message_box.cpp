@@ -39,7 +39,7 @@
 namespace QmFestiveMessageBox
 {
 	using FPlayback = std::function<void(const std::atomic_bool &)>;
-	std::optional<int> ShowWithPlayback(const IGraphics::CMessageBox &MessageBox, FPlayback Playback, bool HiddenForTest);
+	std::optional<int> ShowWithPlayback(const IGraphics::CMessageBox &MessageBox, FPlayback Playback, bool HiddenForTest, const std::function<bool()> &ShouldClose);
 }
 
 namespace
@@ -47,6 +47,7 @@ namespace
 	constexpr wchar_t gs_aWindowClassName[] = L"QmClientFestiveCrashWindow";
 	constexpr int gs_ButtonIdBase = 4100;
 	constexpr UINT gs_FireworksTimerId = 1;
+	constexpr UINT gs_RecoveryTimerId = 2;
 	constexpr UINT gs_FireworksTimerPeriodMs = 33;
 	constexpr int gs_FireworksFrameCount = 270;
 	constexpr int gs_FireworksParticleCount = 192;
@@ -159,6 +160,8 @@ namespace
 			return L"查看排障指南";
 		if(strcmp(pLabel, "Show crash reports") == 0)
 			return L"打开崩溃报告";
+		if(strcmp(pLabel, "Show hang reports") == 0)
+			return L"打开诊断目录";
 		if(strcmp(pLabel, "OK") == 0)
 			return L"平安退出";
 		if(strcmp(pLabel, "Close report") == 0)
@@ -914,7 +917,7 @@ namespace
 	}
 }
 
-std::optional<int> QmFestiveMessageBox::ShowWithPlayback(const IGraphics::CMessageBox &MessageBox, FPlayback Playback, bool HiddenForTest)
+std::optional<int> QmFestiveMessageBox::ShowWithPlayback(const IGraphics::CMessageBox &MessageBox, FPlayback Playback, bool HiddenForTest, const std::function<bool()> &ShouldClose)
 {
 	try
 	{
@@ -997,6 +1000,15 @@ std::optional<int> QmFestiveMessageBox::ShowWithPlayback(const IGraphics::CMessa
 		PrepareFireworkParticles(State);
 		State.m_FireworksFrame = 0;
 		SetTimer(State.m_Window, gs_FireworksTimerId, gs_FireworksTimerPeriodMs, nullptr);
+		// 仅独立的卡顿报告窗口观察恢复结果，不修改客户端心跳。
+		if(ShouldClose)
+		{
+			if(ShouldClose() || !SetTimer(State.m_Window, gs_RecoveryTimerId, 500, nullptr))
+			{
+				DestroyWindow(State.m_Window);
+				return std::nullopt;
+			}
+		}
 		ShowWindow(State.m_Window, HiddenForTest ? SW_HIDE : SW_SHOWNORMAL);
 		// 首次显示后再应用一次，确保 WM_SIZE/工作区裁剪已经给出最终客户区尺寸。
 		UpdateWindowCornerRegion(State.m_Window, State.m_Dpi);
@@ -1017,7 +1029,8 @@ std::optional<int> QmFestiveMessageBox::ShowWithPlayback(const IGraphics::CMessa
 		MSG Message;
 		while(State.m_Running && GetMessageW(&Message, nullptr, 0, 0) > 0)
 		{
-			if(Message.message == WM_KEYDOWN && Message.wParam == VK_ESCAPE)
+			if((Message.message == WM_KEYDOWN && Message.wParam == VK_ESCAPE) ||
+				(Message.message == WM_TIMER && Message.hwnd == State.m_Window && Message.wParam == gs_RecoveryTimerId && ShouldClose && ShouldClose()))
 			{
 				SendMessageW(State.m_Window, WM_CLOSE, 0, 0);
 				continue;
@@ -1046,16 +1059,17 @@ std::optional<int> QmFestiveMessageBox::ShowWithPlayback(const IGraphics::CMessa
 	}
 }
 
-std::optional<int> ShowQmFestiveMessageBox(const IGraphics::CMessageBox &MessageBox)
+std::optional<int> ShowQmFestiveMessageBox(const IGraphics::CMessageBox &MessageBox, const std::function<bool()> &ShouldClose)
 {
-	return QmFestiveMessageBox::ShowWithPlayback(MessageBox, CFestiveMusicPlayer::Play, FestiveDialogHiddenForTest());
+	return QmFestiveMessageBox::ShowWithPlayback(MessageBox, CFestiveMusicPlayer::Play, FestiveDialogHiddenForTest(), ShouldClose);
 }
 
 #else
 
-std::optional<int> ShowQmFestiveMessageBox(const IGraphics::CMessageBox &MessageBox)
+std::optional<int> ShowQmFestiveMessageBox(const IGraphics::CMessageBox &MessageBox, const std::function<bool()> &ShouldClose)
 {
 	(void)MessageBox;
+	(void)ShouldClose;
 	return std::nullopt;
 }
 

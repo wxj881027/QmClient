@@ -51,7 +51,84 @@ namespace
 			EXPECT_EQ(io_close(File), 0);
 			return Content;
 		}
+
+		void WriteText(const char *pPath, const char *pText)
+		{
+			IOHANDLE File = io_open(pPath, IOFLAG_WRITE);
+			ASSERT_NE(File, nullptr);
+			EXPECT_EQ(io_write(File, pText, str_length(pText)), str_length(pText));
+			EXPECT_EQ(io_close(File), 0);
+		}
 	};
+}
+
+TEST_F(CQmHangDumpReportTest, StartupCaptureIsSilentBeforeAndAfterRecovery)
+{
+	using namespace QmHangDiagnostics;
+	WriteText(m_aReportPath, "Report type: hang\nHang phase: startup\nStartup stage: graphics\n");
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::SKIP);
+	ASSERT_TRUE(AppendResolution(m_aReportPath, 1'000'000'000, 35'250'000'000));
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::SKIP);
+	EXPECT_NE(ReadReport().find("Total stall duration: 34.250 seconds\n"), std::string::npos);
+}
+
+TEST_F(CQmHangDumpReportTest, RecoveryDuringFailedDumpRetainsFailureAndSuppressesThePrompt)
+{
+	using namespace QmHangDiagnostics;
+	WriteText(m_aReportPath, "Report type: hang\nHang phase: main_loop\nHang status at capture: unresponsive\n");
+	CSnapshotStore Store;
+	Store.StartWatchdog();
+	SSnapshot Progress;
+	Store.Publish(Progress);
+	const auto Capture = Store.TryClaimReport(10'000'000'000);
+	ASSERT_TRUE(Capture);
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::WATCH_FOR_RECOVERY);
+	Progress.m_LastHeartbeat = 12'500'000'000;
+	Store.Publish(Progress);
+	ASSERT_TRUE(AppendDumpResult(m_aReportPath, m_aDumpPath, {EDumpStage::WAIT_WORKER, 1460}));
+	Progress.m_LastHeartbeat = 16'000'000'000;
+	Store.Publish(Progress);
+	ASSERT_FALSE(Store.StillUnresponsive());
+	ASSERT_TRUE(AppendResolution(m_aReportPath, Capture->m_LastHeartbeat, Store.WaitForResolution()));
+	const auto Report = ReadReport();
+	EXPECT_NE(Report.find("Minidump status: failed\n"), std::string::npos);
+	EXPECT_NE(Report.find("Minidump stage: wait_worker\nMinidump error: 1460\n"), std::string::npos);
+	EXPECT_NE(Report.find("Hang outcome: recovered\nTotal stall duration: 12.500 seconds\n"), std::string::npos);
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::SKIP);
+	EXPECT_TRUE(Store.TryClaimReport(26'000'000'000));
+}
+
+TEST_F(CQmHangDumpReportTest, StopSuppressesPendingReportWithoutClaimingRecovery)
+{
+	using namespace QmHangDiagnostics;
+	WriteText(m_aReportPath, "Report type: hang\r\nHang phase: shutdown\r\n");
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::WATCH_FOR_RECOVERY);
+	ASSERT_TRUE(AppendResolution(m_aReportPath, 0, std::nullopt));
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::SKIP);
+	EXPECT_EQ(ReadReport().find("recovered"), std::string::npos);
+}
+
+TEST_F(CQmHangDumpReportTest, ShownMarkerSuppressesLegacyAndCurrentReports)
+{
+	using namespace QmHangDiagnostics;
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::SHOW);
+	const std::string Marker = std::string(m_aReportPath) + ".shown";
+	WriteText(Marker.c_str(), "123\n");
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::SKIP);
+	WriteText(m_aReportPath, "Report type: hang\nHang phase: main_loop\n");
+	EXPECT_EQ(ReportPrompt(m_aReportPath), EReportPrompt::SKIP);
+}
+
+TEST_F(CQmHangDumpReportTest, RealCrashIsIndependentOfHangFieldsAndRespectsItsOwnMarker)
+{
+	using namespace QmHangDiagnostics;
+	char aFatalPath[IO_MAX_PATH_LENGTH];
+	m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, "client_fatal_report.txt", aFatalPath, sizeof(aFatalPath));
+	WriteText(aFatalPath, "Report type: fatal-crash\nHang phase: startup\nHang outcome: recovered\n");
+	EXPECT_EQ(ReportPrompt(aFatalPath), EReportPrompt::SHOW);
+	const std::string Marker = std::string(aFatalPath) + ".shown";
+	WriteText(Marker.c_str(), "123\n");
+	EXPECT_EQ(ReportPrompt(aFatalPath), EReportPrompt::SKIP);
 }
 
 TEST_F(CQmHangDumpReportTest, SuccessfulDumpIsRecordedWithoutReplacingTheHangReport)

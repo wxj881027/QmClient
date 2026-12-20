@@ -243,6 +243,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	int64_t m_GlobalStartTime = 0;
 
 	QmHangDiagnostics::CSnapshotStore m_HangInfo;
+	EStartupStage m_HangStartupStage = EStartupStage::NONE;
 	int64_t m_QmGraphicsLastPumpNetworkNs = 0;
 	// 待应用的垂直同步状态：-1 表示没有等待中的切换。
 	int m_QmPendingVSync = -1;
@@ -520,7 +521,7 @@ private:
 	int PredictionMargin() const;
 	void StartHangWatchdog();
 	void StopHangWatchdog();
-	void UpdateHangHeartbeat();
+	void UpdateHangHeartbeat(QmHangDiagnostics::EMainStage Stage = QmHangDiagnostics::EMainStage::HEARTBEAT);
 	void WriteHangReportAndDump(int64_t Now, const QmHangDiagnostics::SSnapshot &Snapshot);
 	// 运行期图形致命错误的恢复入口：写诊断报告，尝试一次干净重启（下次启动走安全图形设置），
 	// 避免落入断言模态框导致心跳停止、写出误导性 hang 报告。
@@ -972,6 +973,7 @@ public:
 	void BenchmarkQuit(int Seconds, const char *pFilename);
 
 	void EnsureWindowShown();
+	void OnStartupProgress(EStartupStage Stage) override;
 	void UpdateAndSwap() override;
 
 	// DDRace
