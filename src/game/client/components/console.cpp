@@ -2532,7 +2532,11 @@ void CGameConsole::OnRender()
 
 			TextRender()->TextColor(PrintColor.WithAlpha(PrintColor.a * ContentAlpha));
 			EntryCursor.m_vColorSplits.swap(vPreparedColors);
-			TextRender()->TextEx(&EntryCursor, pText);
+			{
+				// 日志静止后复用颜色和换行结果，开合动画及非整行滚动期间沿用临时容器。
+				const ITextRender::CScopedDrawCache LogCache(*TextRender(), m_ConsoleState == CONSOLE_OPEN && SubLine == 0.0f && ContentAlpha == 1.0f);
+				TextRender()->TextEx(&EntryCursor, pText);
+			}
 			if(CaretCharacter && SelectionCursor.m_HasCursorRenderedPosition)
 			{
 				// 日志只显示定位光标，键盘输入仍由命令输入框接收。

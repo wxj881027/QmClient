@@ -3,6 +3,8 @@
 
 #include <test/support/qm_real_ui_fixture.h>
 
+#include <array>
+
 namespace
 {
 	// 该文件直接以基类作 TEST_F fixture；它断言字形上传字节数，依赖干净缓存。
@@ -47,6 +49,37 @@ TEST_F(QmSettingsTextRender, LabelAndPreviewReuseDrawsInsideSettingsOnly)
 	EXPECT_GT(UiGraphics()->m_BufferBytes, Built);
 }
 
+TEST_F(QmSettingsTextRender, CachedLogLinePreservesWrappingAndRebuildsForHighlightChanges)
+{
+	auto &Text = *m_Ui.TextRender();
+	UiGraphics()->m_TextBuffering = true;
+	m_Ui.MapScreen();
+	CTextCursor Input;
+	Input.SetPosition({12.0f, 40.0f});
+	Input.m_FontSize = 12.0f;
+	Input.m_LineWidth = 80.0f;
+	Input.m_vColorSplits.emplace_back(0, 6, ColorRGBA(0.9f, 0.7f, 0.1f, 1.0f));
+	const auto Draw = [&] {
+		CTextCursor Cursor = Input;
+		const ITextRender::CScopedDrawCache Cache(Text);
+		Text.TextEx(&Cursor, "client joined a server with a long map name");
+		return Cursor;
+	};
+	const auto First = Draw();
+	ASSERT_GT(First.m_LineCount, 1);
+	const auto Bytes = UiGraphics()->m_BufferBytes;
+	ASSERT_GT(Bytes, 0u);
+	EXPECT_EQ(Draw(), First);
+	EXPECT_EQ(UiGraphics()->m_BufferBytes, Bytes);
+	Input.m_vColorSplits.front().m_ColorEnd = ColorRGBA(0.1f, 0.7f, 0.9f, 1.0f);
+	const auto Highlighted = Draw();
+	const auto Changed = UiGraphics()->m_BufferBytes;
+	EXPECT_GT(Changed, Bytes);
+	EXPECT_EQ(Highlighted.m_LineCount, First.m_LineCount);
+	EXPECT_EQ(Draw(), Highlighted);
+	EXPECT_EQ(UiGraphics()->m_BufferBytes, Changed);
+}
+
 TEST_F(QmSettingsTextRender, ChangedTextColorRebuildsAndFailedUploadCanRetry)
 {
 	auto &Text = *m_Ui.TextRender();
@@ -62,6 +95,45 @@ TEST_F(QmSettingsTextRender, ChangedTextColorRebuildsAndFailedUploadCanRetry)
 	const auto Retried = UiGraphics()->m_BufferBytes;
 	Text.Text(8, 8, 12, "Preview");
 	EXPECT_EQ(UiGraphics()->m_BufferBytes, Retried);
+}
+
+TEST_F(QmSettingsTextRender, RepeatedLabelSizesFollowTextWrapAndFontChanges)
+{
+	auto &Text = *m_Ui.TextRender();
+	m_Ui.MapScreen();
+	char aText[] = "Server name and player count";
+	const auto Measure = [&](int Bytes, float Wrap, int Flags) {
+		std::array<float, 7> aResult{};
+		int Lines = 0;
+		const STextSizeProperties Props{&aResult[1], &aResult[2], &aResult[3], &aResult[4], &aResult[5], &Lines};
+		aResult[0] = Text.TextWidth(12.0f, aText, Bytes, Wrap, Flags, Props);
+		aResult[6] = static_cast<float>(Lines);
+		return aResult;
+	};
+	const auto Compare = [&](int Bytes, float Wrap, int Flags) {
+		Text.Text(0, 0, 12, aText);
+		const auto Expected = Measure(Bytes, Wrap, Flags);
+		const ITextRender::CScopedDrawCache Cache(Text);
+		for(int i = 0; i < 3; ++i)
+			EXPECT_EQ(Measure(Bytes, Wrap, Flags), Expected);
+		EXPECT_EQ(Text.TextWidth(12.0f, aText, Bytes, Wrap, Flags), Expected[0]);
+		return Expected;
+	};
+
+	const auto Full = Compare(-1, -1.0f, 0);
+	EXPECT_GT(Full[0], 0.0f);
+	EXPECT_GT(Compare(-1, 70.0f, 0)[6], Full[6]);
+	EXPECT_LT(Compare(-1, 70.0f, TEXTFLAG_STOP_AT_END)[0], Full[0]);
+	EXPECT_LT(Compare(6, -1.0f, 0)[0], Full[0]);
+	aText[0] = 'W';
+	Compare(-1, -1.0f, 0);
+	UiGraphics()->MapScreen(0.25f, 1.5f, 800.25f, 601.5f);
+	Compare(-1, -1.0f, 0);
+	ASSERT_TRUE(Text.QmHasCustomFace("DejaVu Sans"));
+	Text.SetFontPreviewFace("DejaVu Sans");
+	Compare(-1, -1.0f, 0);
+	Text.SetFontPreviewFace(nullptr);
+	Compare(-1, -1.0f, 0);
 }
 
 TEST_F(QmSettingsTextRender, FontPreviewKeepsItsOwnCachedDraw)

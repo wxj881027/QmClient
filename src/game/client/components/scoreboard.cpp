@@ -2177,12 +2177,11 @@ void CScoreboard::OnRender()
 	const bool NeedDdnetPoints = !HasQmAxiomScoreMode() && (g_Config.m_QmScoreboardPoints || (GameClient()->m_Snap.m_ScoreMode.AllowsRankSort() && g_Config.m_QmScoreboardSortMode));
 	if(g_Config.m_QmScoreboardPlaytime || NeedDdnetPoints)
 	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
+		// 两类查询共用请求槽。槽位用完后，余下玩家等下一帧有空位时再检查。
+		for(int i = 0; i < MAX_CLIENTS && GameClient()->m_PlayerPoints.HasFreeRequestSlot(); i++)
 		{
 			if(GameClient()->m_Snap.m_apPlayerInfos[i] && GameClient()->m_aClients[i].m_Active)
 			{
-				if(!NeedDdnetPoints && GameClient()->ShouldHideStreamerIdentity(i))
-					continue;
 				if(g_Config.m_QmScoreboardPlaytime && !GameClient()->ShouldHideStreamerIdentity(i))
 					GameClient()->m_PlayerPoints.EnsurePlaytimeQueried(GameClient()->m_aClients[i].m_aName);
 				if(NeedDdnetPoints)

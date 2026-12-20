@@ -295,24 +295,23 @@ void CGameWorld::Tick()
 
 	RemoveEntities();
 
-	// update switch state
+	// 常驻开关不需要读取所有队伍的截止 tick。只对两种定时状态检查到期。
 	for(auto &Switcher : Switchers())
 	{
-		for(int j = 0; j < NUM_DDRACE_TEAMS; ++j)
-		{
-			if(Switcher.m_aEndTick[j] <= GameTick() && Switcher.m_aType[j] == TILE_SWITCHTIMEDOPEN)
+		const auto Expire = [&](int TimedType, int NextType) {
+			auto *pEnd = std::end(Switcher.m_aType);
+			for(auto *pType = std::begin(Switcher.m_aType); (pType = std::find(pType, pEnd, TimedType)) != pEnd; ++pType)
 			{
-				Switcher.m_aStatus[j] = false;
-				Switcher.m_aEndTick[j] = 0;
-				Switcher.m_aType[j] = TILE_SWITCHCLOSE;
+				const auto Team = pType - Switcher.m_aType;
+				if(Switcher.m_aEndTick[Team] > GameTick())
+					continue;
+				Switcher.m_aStatus[Team] = NextType == TILE_SWITCHOPEN;
+				Switcher.m_aEndTick[Team] = 0;
+				*pType = NextType;
 			}
-			else if(Switcher.m_aEndTick[j] <= GameTick() && Switcher.m_aType[j] == TILE_SWITCHTIMEDCLOSE)
-			{
-				Switcher.m_aStatus[j] = true;
-				Switcher.m_aEndTick[j] = 0;
-				Switcher.m_aType[j] = TILE_SWITCHOPEN;
-			}
-		}
+		};
+		Expire(TILE_SWITCHTIMEDOPEN, TILE_SWITCHCLOSE);
+		Expire(TILE_SWITCHTIMEDCLOSE, TILE_SWITCHOPEN);
 	}
 
 	OnModified();

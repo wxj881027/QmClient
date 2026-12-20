@@ -220,7 +220,9 @@ TEST_F(PlayerPointsController, PointsAndPlaytimeShareTheConcurrencyLimitWithoutS
 TEST_F(PlayerPointsController, FullQueueSkipsExpiryChecksAndCanRefillAfterReset)
 {
 	auto pPoints = Query();
+	EXPECT_TRUE(m_Points.HasFreeRequestSlot());
 	auto pPlaytime = QueryPlaytime();
+	EXPECT_FALSE(m_Points.HasFreeRequestSlot());
 	ASSERT_EQ(m_Points.m_SubmitCalls, 2);
 	const int Reads = m_Points.m_ClockReads;
 	m_Points.EnsureQueried("next");
@@ -230,6 +232,7 @@ TEST_F(PlayerPointsController, FullQueueSkipsExpiryChecksAndCanRefillAfterReset)
 	EXPECT_EQ(m_Points.GetPlaytime("another").m_Status, EPointsStatus::NOT_REQUESTED);
 
 	m_Points.OnReset();
+	EXPECT_TRUE(m_Points.HasFreeRequestSlot());
 	EXPECT_TRUE(pPoints->IsAbortRequested());
 	EXPECT_TRUE(pPlaytime->IsAbortRequested());
 	m_Points.m_pNext = std::make_shared<CResponse>();

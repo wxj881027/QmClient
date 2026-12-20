@@ -194,6 +194,15 @@ TEST(QmPerfDiagnostics, FrameBatchKeepsFastAndSlowFramesAndFlushesTail)
 	EXPECT_EQ(Batch.Count(), 0u);
 }
 
+TEST(QmPerfDiagnostics, FrameBatchRetainsLargeFrameIdsAndRoundsSubMillisecondDurations)
+{
+	CQmPerfFrameBatch Batch;
+	EXPECT_FALSE(Batch.Record(std::numeric_limits<uint64_t>::max(), 0.0009));
+	EXPECT_FALSE(Batch.Record(2, 0.0264));
+	EXPECT_TRUE(Batch.Record(3, 10000.99987));
+	EXPECT_EQ(Batch.TakeFields(), "\"event\":\"frame_batch\",\"frames\":[18446744073709551615,2,3],\"durations_ms\":[0.001,0.026,10001.000]");
+}
+
 TEST(QmPerfDiagnostics, FrameBatchAutomaticallyFlushesCapacityAndElapsedTime)
 {
 	CQmPerfFrameBatch Batch;

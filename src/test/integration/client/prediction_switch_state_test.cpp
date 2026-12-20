@@ -73,6 +73,31 @@ TEST_F(PredictionSwitchState, PermanentCloseClearsOldDeadline)
 	EXPECT_EQ(Switcher.m_aLastUpdateTick[2], 100);
 }
 
+TEST_F(PredictionSwitchState, MixedTeamsExpireIndependentlyAfterCopy)
+{
+	ASSERT_TRUE(m_World.TrySetSwitchState(1, TEAM_FLOCK, TILE_SWITCHTIMEDOPEN, 0));
+	ASSERT_TRUE(m_World.TrySetSwitchState(1, 1, TILE_SWITCHTIMEDCLOSE, 1));
+	ASSERT_TRUE(m_World.TrySetSwitchState(1, 2, TILE_SWITCHTIMEDOPEN, 0));
+	ASSERT_TRUE(m_World.TrySetSwitchState(1, TEAM_SUPER, TILE_SWITCHTIMEDCLOSE, 0));
+	CPredictionTestWorld Copy;
+	ASSERT_TRUE(Copy.CopyWorld(&m_World));
+	Copy.m_GameTick = 101;
+	Copy.Tick();
+	const auto &State = Copy.Switchers()[1];
+	EXPECT_EQ(State.m_aType[TEAM_FLOCK], TILE_SWITCHCLOSE);
+	EXPECT_EQ(State.m_aType[1], TILE_SWITCHTIMEDCLOSE);
+	EXPECT_EQ(State.m_aType[2], TILE_SWITCHCLOSE);
+	EXPECT_EQ(State.m_aType[TEAM_SUPER], TILE_SWITCHOPEN);
+	EXPECT_EQ(State.m_aEndTick[TEAM_SUPER], 0);
+	EXPECT_TRUE(State.m_aStatus[TEAM_SUPER]);
+	EXPECT_EQ(m_World.Switchers()[1].m_aType[TEAM_SUPER], TILE_SWITCHTIMEDCLOSE);
+	Copy.m_GameTick = 151;
+	Copy.Tick();
+	EXPECT_TRUE(State.m_aStatus[1]);
+	EXPECT_EQ(State.m_aEndTick[1], 0);
+	EXPECT_EQ(State.m_aEndTick[3], 123);
+}
+
 TEST_F(PredictionSwitchState, TimedOpenAtZeroDelayRemainsOpenUntilNextTick)
 {
 	ASSERT_TRUE(m_World.TrySetSwitchState(1, 2, TILE_SWITCHTIMEDOPEN, 0));

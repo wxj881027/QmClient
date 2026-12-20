@@ -571,6 +571,18 @@ public:
 	virtual void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) {}
 	// Render-only idle throttle requested by the game UI; 0 keeps the configured rate.
 	virtual int RenderThrottleRefreshRate() const = 0;
+	// 帧日志只读取界面的开关和设置页编号，不记录输入内容。
+	struct SPerfUiState
+	{
+		bool m_Menu = false;
+		bool m_Console = false;
+		bool m_Chat = false;
+		bool m_Scoreboard = false;
+		int m_SettingsPage = -1;
+
+		bool operator==(const SPerfUiState &) const = default;
+	};
+	virtual SPerfUiState PerfUiState() const { return {}; }
 	virtual void OnStateChange(int NewState, int OldState) = 0;
 	virtual void OnManualConnect(const char *pAddress) {}
 	virtual void NotifyManualDisconnect() {}

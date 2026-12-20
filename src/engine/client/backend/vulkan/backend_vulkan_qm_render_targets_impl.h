@@ -958,6 +958,15 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 		Gaussian && !pCommand->m_Horizontal ? 0.0f : 1.0f / Source.m_Width,
 		Gaussian && pCommand->m_Horizontal ? 0.0f : 1.0f / Source.m_Height);
 	PushConstants.m_Radius = pCommand->m_Radius;
+	if(pCommand->m_Mode == IGraphics::EBlurMode::DUAL)
+	{
+		// Dual 不使用高斯半径。用保留值 0 表示两个方向都严格对齐的两倍缩放，
+		// 不改变推送常量布局。奇数取整的层级以及噪声模式仍使用原采样位置。
+		const auto &Small = pCommand->m_Upsample ? Source : Destination;
+		const auto &Large = pCommand->m_Upsample ? Destination : Source;
+		if(Small.m_Width * 2 == Large.m_Width && Small.m_Height * 2 == Large.m_Height)
+			PushConstants.m_Radius = 0;
+	}
 	PushConstants.m_Mode = static_cast<int32_t>(pCommand->m_Mode);
 	PushConstants.m_aWeights = pCommand->m_aWeights;
 	PushConstants.m_Pass = pCommand->m_Pass;

@@ -35,6 +35,28 @@ vec4 DualKawaseUpsample(vec2 SampleCoord, vec2 Texel)
 	return Result / 12.0;
 }
 
+// 严格两倍放大时，每轴采样中心都在原像素中心两侧的四分之一处。
+// 以右下相位为例，原八次线性采样展开后的权重为以下矩阵除以 192。
+//   2 17  9 0
+//  17 38 34 3
+//   9 34 24 1
+//   0  3  1 0
+// 下面六次双线性采样覆盖同一矩阵，其余相位按轴镜像。固定 LOD，
+// 避免相邻片元的不同相位参与隐式导数及各向异性过滤。
+vec4 DualKawaseUpsample2x(vec2 Coord, vec2 Texel)
+{
+	vec2 Phase = vec2(ivec2(gl_FragCoord.xy) & ivec2(1)) * 2.0 - 1.0;
+	vec2 Unit = Phase * Texel * (1.0 / 16.0);
+	vec4 Result = textureLod(gTextureSampler, Coord + Unit * vec2(-12.0, -6.0), 0.0);
+	Result += textureLod(gTextureSampler, Coord + Unit * vec2(2.0, -16.0), 0.0);
+	Result += textureLod(gTextureSampler, Coord + Unit * vec2(-10.0, 8.0), 0.0);
+	Result *= 3.0;
+	Result += textureLod(gTextureSampler, Coord + Unit * vec2(0.0, 18.0), 0.0);
+	Result += textureLod(gTextureSampler, Coord + Unit * vec2(15.0, 0.0), 0.0) * 2.0;
+	Result += textureLod(gTextureSampler, Coord + Unit * vec2(5.0, 4.0), 0.0) * 6.0;
+	return Result / 18.0;
+}
+
 void main()
 {
 	if(gBlur.gMode == 1)
@@ -45,6 +67,15 @@ void main()
 			texture(gTextureSampler, texCoord + vec2(-Offset.x, Offset.y)) +
 			texture(gTextureSampler, texCoord + vec2(Offset.x, -Offset.y)) +
 			texture(gTextureSampler, texCoord - Offset)) * 0.25;
+		return;
+	}
+	if(gBlur.gMode == 2 && gBlur.gRadius == 0)
+	{
+		// 对齐的 2×2 块在中心等权混合，恰好等于原降采样的中心和四角加权。
+		if(gBlur.gPass == 0)
+			FragClr = textureLod(gTextureSampler, texCoord, 0.0);
+		else
+			FragClr = DualKawaseUpsample2x(texCoord, gBlur.gTexelOffset);
 		return;
 	}
 	if(gBlur.gMode == 2 || gBlur.gMode == 3)

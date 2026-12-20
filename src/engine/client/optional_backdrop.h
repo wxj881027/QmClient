@@ -42,7 +42,8 @@ struct SBackdropRegion
 
 struct SBackdropRegions
 {
-	static constexpr int MAX_REGIONS = 3;
+	// 聊天区、右上状态、右侧操作面板和右下计分板可以同时存在。
+	static constexpr int MAX_REGIONS = 4;
 	std::array<SBackdropRegion, MAX_REGIONS> m_aRects{};
 	int m_Count = 0;
 
@@ -72,8 +73,8 @@ struct SBackdropRegions
 	{
 		if(Source.x <= 0 || Source.y <= 0 || Destination.x <= 0 || Destination.y <= 0)
 			return {};
-		// 从实际绘制的像素反推上一层的取样范围。下采样偏移半个纹素，上采样
-		// 最远一个纹素，噪点模式再抖动至多 0.35。各层 Scissor 另留双线性边缘。
+		// 从实际绘制的像素反推上一层的取样范围。上采样预留 1.5 个纹素，
+		// 覆盖两倍插值的 1.125 及噪点模式的 1 + 0.35。各层另留双线性边缘。
 		const float Radius = Upsample ? 1.5f : 0.5f;
 		const float PadX = Radius / Source.x;
 		const float PadY = Radius / Source.y;

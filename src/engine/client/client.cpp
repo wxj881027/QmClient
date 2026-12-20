@@ -16,6 +16,7 @@
 #include "qm_festive_message_box.h"
 #include "qm_forced_exit_watchdog.h"
 #include "qm_graphics_diagnostics.h"
+#include "qm_snapshot_lookup.h"
 #include "qm_storage_mode.h"
 #include "qm_tracy.h"
 #include "replay_save.h"
@@ -2191,7 +2192,8 @@ IClient::CSnapItem CClient::SnapGetItem(int SnapId, int Index) const
 	const CSnapshot *pSnapshot = SnapshotForGame(SnapId);
 	const CSnapshotItem *pSnapshotItem = pSnapshot->GetItem(Index);
 	CSnapItem Item;
-	Item.m_Type = pSnapshot->GetItemType(Index);
+	const int InternalType = pSnapshotItem->InternalType();
+	Item.m_Type = m_pSnapshotLookup ? m_pSnapshotLookup->ItemType(*pSnapshot, InternalType) : pSnapshot->GetExternalItemType(InternalType);
 	Item.m_Id = pSnapshotItem->Id();
 	Item.m_pData = pSnapshotItem->Data();
 	Item.m_DataSize = pSnapshot->GetItemSize(Index);
@@ -2201,7 +2203,9 @@ IClient::CSnapItem CClient::SnapGetItem(int SnapId, int Index) const
 const void *CClient::SnapFindItem(int SnapId, int Type, int Id) const
 {
 	const CSnapshot *pSnapshot = SnapshotForGame(SnapId);
-	return pSnapshot ? pSnapshot->FindItem(Type, Id) : nullptr;
+	if(!pSnapshot)
+		return nullptr;
+	return m_pSnapshotLookup ? m_pSnapshotLookup->Find(*pSnapshot, Type, Id) : pSnapshot->FindItem(Type, Id);
 }
 
 const CSnapshot *CClient::CurrentSnapshotForConnection(int Conn) const
@@ -4562,6 +4566,7 @@ void CClient::OnDemoPlayerSnapshot(void *pData, int Size)
 void CClient::PublishSourceSnapshot(bool DummySwapped)
 {
 	m_PoseCurrentSnapshot = -1;
+	CQmSnapshotLookup Lookup(m_pSnapshotLookup, SnapshotForGame(SNAP_CURRENT), SnapshotForGame(SNAP_PREV));
 	GameClient()->OnNewSnapshot(DummySwapped);
 }
 
@@ -6371,13 +6376,16 @@ void CClient::Run()
 					const int64_t FrameEnd = time_get_nanoseconds().count();
 					const double FrameMs = m_QmPerfLastFrameEnd != 0 ? (FrameEnd - m_QmPerfLastFrameEnd) * 1000.0 / time_freq() : 0.0;
 					m_QmPerfLastFrameEnd = FrameEnd;
-					m_QmPerfFrameBatch.RecordAndLog(PerfFrame(), FrameMs, this);
 
 					const int Conn = g_Config.m_ClDummy;
 					const int CurrentTick = GameTick(Conn);
 					const int PredTick = PredGameTick(Conn);
 					const int CurrentState = State();
 					const bool EditorActive = m_EditorActive;
+					const bool WindowActive = m_pGraphics->WindowActive() != 0;
+					const SQmPerfFrameScope Scope{CurrentState, WindowActive, EditorActive, PerfRenderLimit(),
+						g_Config.m_QmGaussianBlur ? g_Config.m_QmBlurMode : -1, EditorActive ? IGameClient::SPerfUiState{} : GameClient()->PerfUiState()};
+					m_QmPerfFrameBatch.RecordAndLog(PerfFrame(), FrameMs, this, Scope);
 					const double IntervalUpdateMs = FrameAccumulatedUpdateMs;
 					const int IntervalUpdateCalls = FrameUpdateCalls;
 					const double IntervalMaxUpdateMs = FrameMaxUpdateMs;
@@ -6422,7 +6430,7 @@ void CClient::Run()
 							HasSnapshot ? m_aLastSnapshotTick[Conn] : -1,
 							HasSnapshot && m_QmPerfSnapshotGapConn == Conn && m_QmPerfSnapshotGap.HasProgress() ? (int)m_QmPerfSnapshotGap.Stalled() : -1,
 							MaxPollGapNs > 0 ? MaxPollGapNs / 1000000.0 : -1.0,
-							BackendBusyLoops, RateLimitedLoops, IdleWaitMs, m_pGraphics->WindowActive() ? 1 : 0, Inactive ? 1 : 0, GfxRefreshRate ? GfxRefreshRate : RefreshRate, PriorFrame);
+							BackendBusyLoops, RateLimitedLoops, IdleWaitMs, WindowActive ? 1 : 0, Inactive ? 1 : 0, GfxRefreshRate ? GfxRefreshRate : RefreshRate, PriorFrame);
 						QmPerfLogPayload("perf/tick", aPayload, this);
 					}
 

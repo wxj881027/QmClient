@@ -123,6 +123,7 @@ public:
 	void OnRender() override;
 
 	// Public interface
+	bool HasFreeRequestSlot() const { return m_ActiveRequests.size() + m_PlaytimeRequests.size() < MAX_CONCURRENT_REQUESTS; }
 	void EnsureQueried(const char *pPlayerName);
 	void EnsurePlaytimeQueried(const char *pPlayerName);
 	SPlayerPointsResult GetPoints(const char *pPlayerName);

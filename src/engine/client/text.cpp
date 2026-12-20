@@ -476,6 +476,7 @@ private:
 	CQmFontFaceLookupCache m_QmFaceLookupCache;
 	CQmFontFaceLookupCache m_QmFamilyLookupCache;
 	std::shared_ptr<uint64_t> m_pGlyphAtlasRevision = std::make_shared<uint64_t>(1);
+	uint64_t m_UnsettledMeasurements = 0;
 	std::bitset<MAX_FONT_SIZE + 1> m_QmNameplateGlyphSizes;
 	size_t m_QmNameplateGlyphCount = 0;
 	int m_QmNameplateFrameGlyphNew = 0;
@@ -1618,6 +1619,7 @@ public:
 	}
 
 	uint64_t GlyphAtlasRevision() const { return *m_pGlyphAtlasRevision; }
+	uint64_t UnsettledMeasurements() const { return m_UnsettledMeasurements; }
 	std::shared_ptr<const uint64_t> GlyphAtlasRevisionSource() const { return m_pGlyphAtlasRevision; }
 
 	void Clear(const char *pReason = "unknown")
@@ -2817,14 +2819,20 @@ public:
 		if(const SGlyph *pCached = m_GlyphLookupCache.Find(LookupFace, Chr, FontSize, Nameplate))
 		{
 			// 预热可能改变已测量字形的状态。绘制时只复用已有位图的字形。
-			if(pCached->m_State == SGlyph::EState::RENDERED || (!Render && pCached->m_State == SGlyph::EState::MEASURED))
+			if(pCached->m_State == SGlyph::EState::RENDERED)
 				return pCached;
+			if(!Render && pCached->m_State == SGlyph::EState::MEASURED)
+			{
+				++m_UnsettledMeasurements;
+				return pCached;
+			}
 		}
 		const auto RememberGlyph = [&](const SGlyph *pGlyph) {
 			m_GlyphLookupCache.Store(LookupFace, Chr, FontSize, pGlyph, Nameplate);
 			return pGlyph;
 		};
 		const auto Replacement = [&]() -> const SGlyph * {
+			++m_UnsettledMeasurements;
 			return Chr == REPLACEMENT_CHARACTER ? nullptr : GetGlyph(REPLACEMENT_CHARACTER, FontSize, Nameplate, Render);
 		};
 
@@ -2842,6 +2850,8 @@ public:
 			SGlyph &Glyph = Existing != m_Glyphs.end() ? Existing->second : m_Glyphs[Key];
 			if(Glyph.m_State == SGlyph::EState::RENDERED)
 				return RememberGlyph(&Glyph);
+			if(!Render)
+				++m_UnsettledMeasurements;
 			Glyph.m_FontSize = FontSize;
 			Glyph.m_Nameplate = Nameplate;
 			Glyph.m_Face = Face;
@@ -3231,8 +3241,61 @@ class CTextRender : public IEngineTextRender
 	// 每桶保留最近两项。列表滚动或播放进度不断改变时，旧文字占用的 GPU 容器有上限。
 	std::array<std::array<std::unique_ptr<SDrawEntry>, 2>, 256> m_aDrawCache{};
 
+	struct SMeasureKey
+	{
+		STextContainerLayout m_Layout;
+		vec2 m_Origin;
+		FT_Face m_PreviewFace;
+		uint64_t m_AtlasRevision;
+		float m_FontSize;
+		float m_LineWidth;
+		int m_Flags;
+		bool m_Visual;
+
+		bool operator==(const SMeasureKey &) const = default;
+	};
+
+	struct SMeasuredSize
+	{
+		float m_Width;
+		float m_Height;
+		float m_AlignedFontSize;
+		float m_MaxCharacterHeight;
+		float m_VisualTop;
+		float m_VisualBottom;
+		int m_LineCount;
+
+		float Write(const STextSizeProperties &Props) const
+		{
+			if(Props.m_pHeight)
+				*Props.m_pHeight = m_Height;
+			if(Props.m_pAlignedFontSize)
+				*Props.m_pAlignedFontSize = m_AlignedFontSize;
+			if(Props.m_pMaxCharacterHeightInLine)
+				*Props.m_pMaxCharacterHeightInLine = m_MaxCharacterHeight;
+			if(Props.m_pVisualTop)
+				*Props.m_pVisualTop = m_VisualTop;
+			if(Props.m_pVisualBottom)
+				*Props.m_pVisualBottom = m_VisualBottom;
+			if(Props.m_pLineCount)
+				*Props.m_pLineCount = m_LineCount;
+			return m_Width;
+		}
+	};
+
+	struct SMeasuredText
+	{
+		SMeasureKey m_Key{};
+		std::string m_Text;
+		SMeasuredSize m_Size{};
+	};
+	// 只保留近期短标签，文本内容也要完全相同。长消息不占用常驻缓存。
+	std::array<SMeasuredText, 512> m_aMeasuredText{};
+
 	void ClearDrawCache()
 	{
+		for(auto &Entry : m_aMeasuredText)
+			Entry.m_Text.clear();
 		for(auto &Bucket : m_aDrawCache)
 			for(auto &pEntry : Bucket)
 				if(pEntry)
@@ -3491,6 +3554,37 @@ class CTextRender : public IEngineTextRender
 		m_QmInWordMeasure = false;
 	}
 
+	void ResetQmTextWindow(int64_t StartNs)
+	{
+		m_QmTextWindowStartNs = StartNs;
+		m_QmTextWindowFrames = 0;
+		m_QmTextWindowGlyphNew = 0;
+		m_QmTextWindowGlyphUploads = 0;
+		m_QmTextWindowWorkerQueued = 0;
+		m_QmTextWindowWorkerCompleted = 0;
+		m_QmTextWindowWorkerJobs = 0;
+		m_QmTextWindowWorkerOverflows = 0;
+		m_QmTextWindowGpuBatches = 0;
+		m_QmTextWindowGpuGlyphs = 0;
+		m_QmTextWindowGpuReadbacks = 0;
+		m_QmTextWindowGpuFallbacks = 0;
+		m_QmTextWindowTextContainerUploads = 0;
+		m_QmTextWindowLayoutCalls = 0;
+		m_QmTextWindowLayoutWordCalls = 0;
+		m_QmTextWindowLayoutGlyphs = 0;
+		m_QmTextWindowLayoutQuads = 0;
+		m_QmTextWindowLayoutMs = 0.0;
+		m_QmTextWindowLayoutWordMs = 0.0;
+		m_QmTextWindowLayoutMeasureCalls = 0;
+		m_QmTextWindowLayoutMeasureMs = 0.0;
+		m_QmTextWindowRasterizeMs = 0.0;
+		m_QmTextWindowWorkerRasterizeMs = 0.0;
+		m_QmTextWindowWorkerApplyMs = 0.0;
+		m_QmTextWindowGpuPrepareMs = 0.0;
+		m_QmTextWindowGpuApplyMs = 0.0;
+		m_QmTextWindowMaxGlyphNew = 0;
+	}
+
 	bool ShouldLogTextRuntimeBudget(int GlyphNew, double GlyphRasterizeMs, double WorkerApplyMs) const
 	{
 		// 只有真正可能造成低帧的帧才逐帧输出；普通冷字形/容器上传进 5 秒汇总。
@@ -3583,33 +3677,7 @@ class CTextRender : public IEngineTextRender
 		m_QmTextWindowGpuApplyMs += GpuApplyMs;
 		if(!QmPerfEnabled())
 		{
-			m_QmTextWindowStartNs = 0;
-			m_QmTextWindowFrames = 0;
-			m_QmTextWindowGlyphNew = 0;
-			m_QmTextWindowGlyphUploads = 0;
-			m_QmTextWindowWorkerQueued = 0;
-			m_QmTextWindowWorkerCompleted = 0;
-			m_QmTextWindowWorkerJobs = 0;
-			m_QmTextWindowWorkerOverflows = 0;
-			m_QmTextWindowGpuBatches = 0;
-			m_QmTextWindowGpuGlyphs = 0;
-			m_QmTextWindowGpuReadbacks = 0;
-			m_QmTextWindowGpuFallbacks = 0;
-			m_QmTextWindowTextContainerUploads = 0;
-			m_QmTextWindowLayoutCalls = 0;
-			m_QmTextWindowLayoutWordCalls = 0;
-			m_QmTextWindowLayoutGlyphs = 0;
-			m_QmTextWindowLayoutQuads = 0;
-			m_QmTextWindowLayoutMs = 0.0;
-			m_QmTextWindowLayoutWordMs = 0.0;
-			m_QmTextWindowLayoutMeasureCalls = 0;
-			m_QmTextWindowLayoutMeasureMs = 0.0;
-			m_QmTextWindowRasterizeMs = 0.0;
-			m_QmTextWindowWorkerRasterizeMs = 0.0;
-			m_QmTextWindowWorkerApplyMs = 0.0;
-			m_QmTextWindowGpuPrepareMs = 0.0;
-			m_QmTextWindowGpuApplyMs = 0.0;
-			m_QmTextWindowMaxGlyphNew = 0;
+			ResetQmTextWindow(0);
 			ResetQmTextRuntimeBudgetCounters(false);
 			return;
 		}
@@ -3656,25 +3724,7 @@ class CTextRender : public IEngineTextRender
 				MainThreadMs, FrameMs);
 			// 5 秒汇总和分钟级热力图是低帧诊断的主证据，不能被每秒明细限流丢掉。
 			QmPerfLogPayloadForce("perf/text", aPayload, pClient);
-			m_QmTextWindowStartNs = NowNs;
-			m_QmTextWindowFrames = 0;
-			m_QmTextWindowGlyphNew = 0;
-			m_QmTextWindowGlyphUploads = 0;
-			m_QmTextWindowWorkerQueued = 0;
-			m_QmTextWindowWorkerCompleted = 0;
-			m_QmTextWindowWorkerJobs = 0;
-			m_QmTextWindowWorkerOverflows = 0;
-			m_QmTextWindowGpuBatches = 0;
-			m_QmTextWindowGpuGlyphs = 0;
-			m_QmTextWindowGpuReadbacks = 0;
-			m_QmTextWindowGpuFallbacks = 0;
-			m_QmTextWindowTextContainerUploads = 0;
-			m_QmTextWindowRasterizeMs = 0.0;
-			m_QmTextWindowWorkerRasterizeMs = 0.0;
-			m_QmTextWindowWorkerApplyMs = 0.0;
-			m_QmTextWindowGpuPrepareMs = 0.0;
-			m_QmTextWindowGpuApplyMs = 0.0;
-			m_QmTextWindowMaxGlyphNew = 0;
+			ResetQmTextWindow(NowNs);
 		}
 		// 冷字形热力图只在有新增字形时按分钟采样，避免把逐帧日志撑爆。
 		static int64_t s_QmLastGlyphHeatLog = 0;
@@ -5091,25 +5141,42 @@ public:
 
 	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
 	{
+		const bool Visual = TextSizeProps.m_pVisualTop || TextSizeProps.m_pVisualBottom;
+		SMeasuredText *pEntry = nullptr;
+		SMeasureKey Key{};
+		std::string_view Text;
+		uint64_t Before = 0;
+		if(m_CacheTextDraws && !(Flags & TEXTFLAG_RENDER) && StrLength != 0 && pText && pText[0])
+		{
+			Text = std::string_view(pText, QmTextLayoutByteLength(pText, StrLength));
+			if(Text.size() <= 192)
+			{
+				Key = {GetTextContainerLayout(), Graphics()->GetScreen().m_TopLeft, m_pGlyphMap->PreviewFace(), GlyphAtlasRevision(), FontSize, LineWidth, Flags, Visual};
+				const size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(FontSize)) * 31 + std::hash<float>{}(LineWidth);
+				pEntry = &m_aMeasuredText[Hash % m_aMeasuredText.size()];
+				if(pEntry->m_Key == Key && pEntry->m_Text == Text)
+					return pEntry->m_Size.Write(TextSizeProps);
+				Before = m_pGlyphMap->UnsettledMeasurements();
+			}
+		}
+
 		CTextCursor Cursor;
 		Cursor.m_FontSize = FontSize;
 		Cursor.m_Flags = Flags;
 		Cursor.m_LineWidth = LineWidth;
-		Cursor.m_CalculateVisualBoundingBox = TextSizeProps.m_pVisualTop != nullptr || TextSizeProps.m_pVisualBottom != nullptr;
+		Cursor.m_CalculateVisualBoundingBox = Visual;
 		TextEx(&Cursor, pText, StrLength);
-		if(TextSizeProps.m_pHeight != nullptr)
-			*TextSizeProps.m_pHeight = Cursor.Height();
-		if(TextSizeProps.m_pAlignedFontSize != nullptr)
-			*TextSizeProps.m_pAlignedFontSize = Cursor.m_AlignedFontSize;
-		if(TextSizeProps.m_pMaxCharacterHeightInLine != nullptr)
-			*TextSizeProps.m_pMaxCharacterHeightInLine = Cursor.m_MaxCharacterHeight;
-		if(TextSizeProps.m_pVisualTop != nullptr)
-			*TextSizeProps.m_pVisualTop = Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualTop - Cursor.m_StartY : 0.0f;
-		if(TextSizeProps.m_pVisualBottom != nullptr)
-			*TextSizeProps.m_pVisualBottom = Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height();
-		if(TextSizeProps.m_pLineCount != nullptr)
-			*TextSizeProps.m_pLineCount = Cursor.m_LineCount;
-		return Cursor.m_LongestLineWidth;
+		const SMeasuredSize Size{Cursor.m_LongestLineWidth, Cursor.Height(), Cursor.m_AlignedFontSize, Cursor.m_MaxCharacterHeight,
+			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualTop - Cursor.m_StartY : 0.0f,
+			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height(), Cursor.m_LineCount};
+		// 冷字形只有度量值，真正绘制后边界仍可能改变。替换字形和加载失败也需允许重试。
+		if(pEntry && m_pGlyphMap->UnsettledMeasurements() == Before && Key.m_AtlasRevision == GlyphAtlasRevision())
+		{
+			pEntry->m_Text = Text;
+			pEntry->m_Key = Key;
+			pEntry->m_Size = Size;
+		}
+		return Size.Write(TextSizeProps);
 	}
 
 	STextBoundingBox TextBoundingBox(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, float LineSpacing = 0.0f, int Flags = 0) override

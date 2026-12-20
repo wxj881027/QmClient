@@ -4805,7 +4805,6 @@ bool CMenus::CanDisplayWarning() const
 
 void CMenus::Render()
 {
-	const ITextRender::CScopedDrawCache MenuText(*TextRender(), IsSettingsPageActive());
 	const int MenuOpenFrame = m_MenuOpenFrame++;
 	// ESC 菜单滑入/滑出：只挂在游戏内壳层（在线/回放）。主菜单常驻，没有「打开」时刻，
 	// 让它走同一套轨道会干扰启动画面与加载流程。
@@ -4813,6 +4812,8 @@ void CMenus::Render()
 	const bool SlideApplies = (IntroClientState == IClient::STATE_ONLINE || IntroClientState == IClient::STATE_DEMOPLAYBACK) &&
 				  GameClient()->UiRuntimeV2()->Enabled() && !Ui()->AnimationsBlocked();
 	const float MenuSlideY = SlideApplies ? MenuSlideOffset(GameClient()->UiRuntimeV2()->AnimRuntime(), false) : 0.0f;
+	// ESC 菜单静止后复用相同的标签与列表行，避免滑入过程中不断缓存临时坐标。
+	const ITextRender::CScopedDrawCache MenuText(*TextRender(), IsSettingsPageActive() || (IntroClientState == IClient::STATE_ONLINE && MenuSlideY == 0.0f));
 	// 菜单首帧先显示界面，避免首次创建模糊 render target、捕获 backbuffer
 	// 和执行 blur pass 阻塞 ESC 打开路径；下一帧再恢复完整的半透明模糊效果。
 	CUiScopedGaussianBlur GaussianBlurScope(Ui(), MenuOpenFrame == 0 ? 0.0f : 1.0f);
@@ -5389,7 +5390,6 @@ void CMenus::Render()
 		CPerfTimer StageTimer;
 		if(!GameClient()->m_GameConsole.IsActive())
 		{
-			const ITextRender::CScopedDrawCache PopupText(*TextRender(), IsSettingsPageActive());
 			Ui()->RenderPopupMenus();
 		}
 		LogPerfStage(Client(), "popup_menus", StageTimer.ElapsedMs());
