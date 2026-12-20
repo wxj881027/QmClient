@@ -69,12 +69,12 @@ QmClient 客户端是基于 DDNet 和 TaterClient 构建的定制版本。
 | macOS | [DMG](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-macOS.dmg) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-macOS.dmg?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-macOS.dmg) | macOS |
 | Linux | [tar.xz](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-ubuntu-24.04.tar.xz) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-ubuntu-24.04.tar.xz?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-ubuntu-24.04.tar.xz) | Ubuntu 24.04 x86_64 |
 | Android | [通用 APK](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-android.apk) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-android.apk?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-android.apk) · [arm64-v8a](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-android-arm64-v8a.apk) · [armeabi-v7a](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-android-armeabi-v7a.apk) | Android，按设备架构选择，或直接使用通用 APK |
-| iOS | [IPA（未签名）](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-iOS.ipa) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-iOS.ipa?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-iOS.ipa) | 需自行签名安装；移动端定位为观战 |
+| iOS | [IPA（未签名）](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-iOS.ipa) [![下载量](https://img.shields.io/github/downloads/wxj881027/QmClient/QmClient-iOS.ipa?style=flat-square)](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-iOS.ipa) | 需自行签名安装；移动端为完整客户端 |
 | HarmonyOS | [HAP（未签名）](https://github.com/wxj881027/QmClient/releases/download/v4.0-preview.200/QmClient-harmonyos-unsigned.hap) | 需自行签名安装 |
 
 <!-- qm-downloads:end -->
 
-下载后按平台启动：Windows 解压后运行 `DDNet.exe`（安装包按上表选择 x64 / ARM64）；macOS 打开 `.dmg` 并将应用拖入「应用程序」；Linux 解压后运行 `DDNet`；Android 安装通用 APK 后以观战为主。
+下载后按平台启动：Windows 解压后运行 `DDNet.exe`（安装包按上表选择 x64 / ARM64）；macOS 打开 `.dmg` 并将应用拖入「应用程序」；Linux 解压后运行 `DDNet`；Android 安装通用 APK 后即可作为完整客户端使用，观战端由 `qm_mobile_spectator_mode` 运行期开关启用。
 
 ## 跑图前先调好 HUD
 

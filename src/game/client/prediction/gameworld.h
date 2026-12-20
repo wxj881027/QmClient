@@ -167,6 +167,7 @@ public:
 
 		int m_ExtraInfo;
 		int m_VisualOwner = -1; // 仅供渲染取透明度，事件标识仍用于去重。
+		int m_HammerFire = -1; // 挥锤与各目标命中共享的按下计数，-1 表示没有按键边沿。
 		bool m_Handled = false;
 		bool m_ServerConfirmed = false;
 
@@ -190,14 +191,12 @@ public:
 	// 调用方应当场代播，避免预测与快照都不播（声音/特效丢失）。
 	bool CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr, int *pVisualOwner = nullptr);
 	bool CheckPredictedHammerHitHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr);
-	// QmClient: 目标 Id 推断失败时的锤击命中宽松确认，见
-	// QmCheckPredictedHammerHitHandledLoose 注释。
-	bool CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick);
+	bool CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick, bool *pUnplayedMatch = nullptr, int TargetId = -1);
 	void PlayPredictedEvents(int Tick);
 
-	void CreatePredictedSound(vec2 Pos, int SoundId, int Id = -1);
+	void CreatePredictedSound(vec2 Pos, int SoundId, int Id = -1, int HammerFire = -1);
 	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1);
-	void CreatePredictedHammerHitEvent(vec2 Pos, int Id = -1, int TargetId = -1);
+	void CreatePredictedHammerHitEvent(vec2 Pos, int Id = -1, int TargetId = -1, int HammerFire = -1);
 	void CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id = -1, int Owner = -1);
 	// QmClient: 本地角色核心事件声音（跳跃/钩子）在预测侧立即播放后，
 	// 用本方法登记一个已处理的屏障事件，让快照确认路径跳过同一服务端
@@ -222,13 +221,36 @@ private:
 	const CMapBugs *m_pMapBugs;
 };
 
+// 直接输入和世界推进可能使同一次按键在重算时落到相邻 tick。限制校正跨度，
+// 以免计数器回绕或重置后误认下一锤。
+constexpr int QM_HAMMER_CORRECTION_TICKS = 3;
+
+inline bool QmSameHammerPress(const CGameWorld::CPredictedEvent &Existing, const CGameWorld::CPredictedEvent &Event)
+{
+	const int64_t Delta = static_cast<int64_t>(Event.m_Tick) - Existing.m_Tick;
+	return Existing.m_Id == Event.m_Id && Existing.m_HammerFire == Event.m_HammerFire &&
+	       Delta >= -QM_HAMMER_CORRECTION_TICKS && Delta <= QM_HAMMER_CORRECTION_TICKS;
+}
+
+inline bool QmConfirmPredictedHammerHit(CGameWorld::CPredictedEvent &Event, vec2 Pos, int Tick, bool *pUnplayedMatch)
+{
+	if(pUnplayedMatch)
+		*pUnplayedMatch = !Event.m_Handled;
+	Event.m_Handled = true;
+	if(!Event.m_ServerConfirmed)
+	{
+		Event.m_ServerConfirmed = true;
+		Event.m_Tick = Tick;
+		Event.m_Pos = Pos;
+	}
+	return true;
+}
+
 // pUnplayedMatch（可空）：确认命中"尚未被预测侧播放"的事件时置 true，
 // 调用方应当场代播特效（本函数同时把事件标记 handled，预测循环不会再播）。
 inline bool QmCheckPredictedHammerHitHandled(std::vector<CGameWorld::CPredictedEvent> &vPredictedEvents, const CGameWorld::CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr)
 {
-	// 契约值：32（由 HammerHitPredictionMatchingUsesOwnerDistanceAndOneToOneConsumption 锁定）。
-	// 预测/快照位置漂移导致的重复播放在 FinalizeHammerHitEvents 的本地攻击者
-	// 兜底中单独处理，不改变这里的匹配语义。
+	// 优先核对攻击者和目标，位置漂移更大或缺少归属时由宽松匹配单独处理。
 	constexpr float MaxPositionCorrection = 32.0f;
 	constexpr float MaxPositionCorrectionSquared = MaxPositionCorrection * MaxPositionCorrection;
 	constexpr int MaxTickDifference = SERVER_TICK_SPEED;
@@ -257,62 +279,51 @@ inline bool QmCheckPredictedHammerHitHandled(std::vector<CGameWorld::CPredictedE
 	}
 	if(Closest == vPredictedEvents.end())
 		return false;
-	// QmClient: 确认时事件还没被预测播放 → 标记 handled 并通知调用方代播，
-	// 防止预测与快照都不播（特效/声音丢失）。与 QmCheckPredictedEventHandled 相同的防御。
-	if(pUnplayedMatch != nullptr)
-		*pUnplayedMatch = !Closest->m_Handled;
-	if(!Closest->m_Handled)
-		Closest->m_Handled = true;
-	if(Closest->m_ServerConfirmed)
-		return true;
-	// 保留短期确认屏障，防止同一 snapshot 的重复锤击事件再次播放粒子。
-	Closest->m_ServerConfirmed = true;
-	if(Closest->m_Handled)
-	{
-		Closest->m_Tick = CheckEvent.m_Tick;
-		Closest->m_Pos = CheckEvent.m_Pos;
-	}
-	return true;
+	return QmConfirmPredictedHammerHit(*Closest, CheckEvent.m_Pos, CheckEvent.m_Tick, pUnplayedMatch);
 }
 
-// QmClient: 锤击命中确认的宽松匹配。快照事件推断不出目标 Id 时（目标刚传送/
-// 冻结状态切换/快照样本不足），只要攻击者 Id 匹配、位置在宽松半径内且处于
-// 同一确认窗口，就认定预测已播放过特效，避免快照路径再播一次——锤击特效
-// 内含 SOUND_HAMMER_HIT，双重播放很明显（"延迟两下"）。匹配成功即置
-// confirmed：confirmed 事件只对 1 tick 内的确认继续生效，因此连续挥锤的
-// 下一发不会被本函数误吞。
-inline bool QmCheckPredictedHammerHitHandledLoose(std::vector<CGameWorld::CPredictedEvent> &vPredictedEvents, int AttackerId, vec2 Pos, int Tick)
+// 快照只带命中位置。推不出攻击者时，必须在同一快照里确认过这次按键的挥锤声，
+// 且只消费一个相近的未确认命中。这里的匹配只影响播放，不推断锤醒或命中归属。
+inline bool QmCheckPredictedHammerHitHandledLoose(std::vector<CGameWorld::CPredictedEvent> &vPredictedEvents, int AttackerId, vec2 Pos, int Tick, bool *pUnplayedMatch = nullptr, int TargetId = -1)
 {
-	constexpr float MaxPositionCorrection = 64.0f;
-	constexpr float MaxPositionCorrectionSquared = MaxPositionCorrection * MaxPositionCorrection;
-	constexpr int MaxTickDifference = SERVER_TICK_SPEED;
-	if(AttackerId < 0 || !QmCollision::CanRoundPosition(Pos))
+	if(!QmCollision::CanRoundPosition(Pos))
 		return false;
-	// 与严格版一致，选 tick 最接近的候选：一次误预测的孤儿事件（本地预测
-	// 命中但服务端判定未命中，永远等不到确认）若被直接匹配，会吞掉后续
-	// 同位置挥锤的合法确认，导致特效/声音丢失。
+	const float MaxCorrection = AttackerId < 0 ? 32.0f : 64.0f;
 	auto Closest = vPredictedEvents.end();
-	int64_t ClosestTickDifference = MaxTickDifference + 1;
+	int64_t ClosestTickDifference = SERVER_TICK_SPEED + 1;
+	float ClosestDistanceSquared = 0.0f;
 	for(auto It = vPredictedEvents.begin(); It != vPredictedEvents.end(); ++It)
 	{
-		const int64_t TickDifference = static_cast<int64_t>(Tick) - It->m_Tick;
-		if(!It->HasValidPosition() || It->m_EventId != NETEVENTTYPE_HAMMERHIT || It->m_Id != AttackerId ||
-			TickDifference < 0 || TickDifference > MaxTickDifference)
+		if(It->m_EventId != NETEVENTTYPE_HAMMERHIT || It->m_ServerConfirmed || !It->HasValidPosition() ||
+			(AttackerId >= 0 && It->m_Id != AttackerId) || (TargetId >= 0 && It->m_ExtraInfo != TargetId))
 			continue;
-		if(It->m_ServerConfirmed && TickDifference > 1)
+		const int64_t Delta = static_cast<int64_t>(Tick) - It->m_Tick;
+		if(Delta > SERVER_TICK_SPEED || Delta < -QM_HAMMER_CORRECTION_TICKS || (Delta < 0 && (!It->m_Handled || It->m_HammerFire < 0)))
 			continue;
-		if(length_squared(It->m_Pos - Pos) > MaxPositionCorrectionSquared)
+		const float DistanceSquared = length_squared(It->m_Pos - Pos);
+		if(DistanceSquared > MaxCorrection * MaxCorrection)
 			continue;
-		if(Closest == vPredictedEvents.end() || TickDifference < ClosestTickDifference)
+		if(AttackerId < 0)
+		{
+			if(It->m_HammerFire < 0 || It->m_Id < 0 || Delta > QM_HAMMER_CORRECTION_TICKS)
+				continue;
+			if(std::none_of(vPredictedEvents.begin(), vPredictedEvents.end(), [&](const CGameWorld::CPredictedEvent &Sound) {
+				   return Sound.m_EventId == NETEVENTTYPE_SOUNDWORLD && Sound.m_ExtraInfo == SOUND_HAMMER_FIRE &&
+					  Sound.m_ServerConfirmed && Sound.m_Tick == Tick && QmSameHammerPress(Sound, *It);
+			   }))
+				continue;
+		}
+		const int64_t TickDifference = Delta < 0 ? -Delta : Delta;
+		if(TickDifference < ClosestTickDifference || (TickDifference == ClosestTickDifference && DistanceSquared < ClosestDistanceSquared))
 		{
 			Closest = It;
 			ClosestTickDifference = TickDifference;
+			ClosestDistanceSquared = DistanceSquared;
 		}
 	}
 	if(Closest == vPredictedEvents.end())
 		return false;
-	Closest->m_ServerConfirmed = true;
-	return true;
+	return QmConfirmPredictedHammerHit(*Closest, Pos, Tick, pUnplayedMatch);
 }
 
 inline bool QmPredictedEventPositionsMatch(int EventId, vec2 ExistingPos, vec2 ConfirmedPos)
@@ -338,6 +349,8 @@ inline bool QmPredictedEventMatchesForCreation(const CGameWorld::CPredictedEvent
 {
 	if(!Existing.HasValidPosition() || !NewEvent.HasValidPosition() || Existing.m_EventId != NewEvent.m_EventId || Existing.m_ExtraInfo != NewEvent.m_ExtraInfo)
 		return false;
+	if(Existing.m_HammerFire >= 0 && NewEvent.m_HammerFire >= 0)
+		return QmSameHammerPress(Existing, NewEvent);
 
 	// 声音事件由实体和 tick 标识。预测重放同一 tick 时位置可能被校正，
 	// 但不能因此再次排队同一份声音。其他效果仍需用位置区分同 tick 内
@@ -357,6 +370,8 @@ inline bool QmPredictedHammerHitMatchesForCreation(const CGameWorld::CPredictedE
 {
 	if(!Existing.HasValidPosition() || !Event.HasValidPosition() || Existing.m_EventId != Event.m_EventId || Existing.m_Id != Event.m_Id || Existing.m_ExtraInfo != Event.m_ExtraInfo)
 		return false;
+	if(Existing.m_HammerFire >= 0 && Event.m_HammerFire >= 0)
+		return QmSameHammerPress(Existing, Event);
 	if(Existing.m_Tick == Event.m_Tick)
 		return true;
 	const int64_t TickDifference = static_cast<int64_t>(Event.m_Tick) - Existing.m_Tick;
@@ -375,9 +390,13 @@ inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent
 	float ClosestDistanceSquared = 0.0f;
 	for(auto It = vPredictedEvents.begin(); It != vPredictedEvents.end(); ++It)
 	{
-		const int64_t TickDifference = static_cast<int64_t>(CheckEvent.m_Tick) - It->m_Tick;
-		if(!It->HasValidPosition() || It->m_EventId != CheckEvent.m_EventId || TickDifference < 0 || TickDifference > MaxTickDifference || It->m_ExtraInfo != CheckEvent.m_ExtraInfo)
+		const int64_t Delta = static_cast<int64_t>(CheckEvent.m_Tick) - It->m_Tick;
+		if(!It->HasValidPosition() || It->m_EventId != CheckEvent.m_EventId || Delta > MaxTickDifference || It->m_ExtraInfo != CheckEvent.m_ExtraInfo)
 			continue;
+		// 已经发声的挥锤可能领先服务器少量 tick。未播放的未来输入不能提前消费。
+		if(Delta < 0 && (Delta < -QM_HAMMER_CORRECTION_TICKS || It->m_HammerFire < 0 || !It->m_Handled || It->m_ServerConfirmed))
+			continue;
+		const int64_t TickDifference = Delta < 0 ? -Delta : Delta;
 		if(!QmPredictedEventPositionsMatch(CheckEvent.m_EventId, It->m_Pos, CheckEvent.m_Pos))
 			continue;
 
@@ -388,11 +407,16 @@ inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent
 		// 把同位置的合法连续开火/爆炸误判成重复事件。
 		if(It->m_Id < 0 && TickDifference > 1)
 			continue;
+		// 同一快照中多人在近处挥锤，优先给每次预测各一次确认机会。
+		const bool PendingHammer = It->m_HammerFire >= 0 && !It->m_ServerConfirmed && TickDifference <= QM_HAMMER_CORRECTION_TICKS;
+		const bool ClosestPendingHammer = Closest != vPredictedEvents.end() && Closest->m_HammerFire >= 0 && !Closest->m_ServerConfirmed && ClosestTickDifference <= QM_HAMMER_CORRECTION_TICKS;
+		if(ClosestPendingHammer && !PendingHammer)
+			continue;
 		// Position is the strongest identity available for snapshot events. Prefer
 		// the spatially closest candidate before using recency as a tie-breaker;
 		// otherwise a newer but distant event can consume the confirmation and
 		// leave the actual predicted effect to play again later.
-		if(Closest == vPredictedEvents.end() || DistanceSquared < ClosestDistanceSquared ||
+		if(Closest == vPredictedEvents.end() || (PendingHammer && !ClosestPendingHammer) || DistanceSquared < ClosestDistanceSquared ||
 			(DistanceSquared == ClosestDistanceSquared && TickDifference < ClosestTickDifference))
 		{
 			Closest = It;
@@ -419,7 +443,9 @@ inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent
 	Closest->m_ServerConfirmed = true;
 	if(Closest->m_Handled)
 	{
-		Closest->m_Id = -1;
+		// 保留已知挥锤的角色和按键，供同一快照稍后处理的命中事件核对。
+		if(Closest->m_HammerFire < 0)
+			Closest->m_Id = -1;
 		Closest->m_Tick = CheckEvent.m_Tick;
 		Closest->m_Pos = CheckEvent.m_Pos;
 	}

@@ -312,7 +312,14 @@ namespace VoiceUtils
 		return str_comp(Left.m_aBackend, Right.m_aBackend) == 0 &&
 		       str_comp(Left.m_aInputDevice, Right.m_aInputDevice) == 0 &&
 		       str_comp(Left.m_aOutputDevice, Right.m_aOutputDevice) == 0 &&
-		       Left.m_OutputStereo == Right.m_OutputStereo;
+		       Left.m_OutputStereo == Right.m_OutputStereo &&
+		       Left.m_CaptureRequested == Right.m_CaptureRequested;
+	}
+
+	bool VoiceNeedsCapture(bool Online, bool MicMuted, int TestMode)
+	{
+		// 打开蓝牙耳机麦克风就可能切到免提模式。离线时只有本地试音会消费录音。
+		return !MicMuted && (Online || TestMode == 1);
 	}
 
 	int VoiceDesiredOutputChannels(const SVoiceAudioDeviceConfig &Config)

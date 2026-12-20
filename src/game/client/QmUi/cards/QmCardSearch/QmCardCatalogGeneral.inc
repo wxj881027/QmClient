@@ -41,6 +41,7 @@ namespace
 		{Localizable("Switch weapon when out of ammo"), nullptr, "子弹打空时自动切换武器"},
 		{nullptr, "cl_autoswitch_weapons", nullptr},
 		{nullptr, "cl_autoswitch_weapons_out_of_ammo", nullptr},
+		{Localizable("Respawn default weapon (when owned)"), "qm_spawn_weapon", "出生默认武器 重生默认武器"},
 		{nullptr, "cl_dyncam", nullptr},
 		{nullptr, "cl_dyncam_smoothness", nullptr},
 		{nullptr, "cl_dyncam_stabilizing", nullptr},

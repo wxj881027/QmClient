@@ -133,6 +133,12 @@ namespace
 			Localizable("Keep these apart from the team colors, or same-clan names blend into the team panel and become hard to read."),
 		},
 		{
+			"deck:controls-bind-menu",
+			Localizable("Keys that open each built-in bind menu preset: identity, chat, assets, and custom."),
+			Localizable("Click the key field beside a menu name and press the key you want to hold or trigger it."),
+			Localizable("This groups the +bindmenu shortcuts in one place instead of scattering them into Custom."),
+		},
+		{
 			"deck:controls-chat",
 			Localizable("Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line."),
 			Localizable("Click the key field beside \"Chat\", \"Team chat\" or \"Chat command\" and press the key you want to use."),
@@ -179,6 +185,12 @@ namespace
 			Localizable("Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts."),
 			Localizable("Click the key field next to an action such as \"Jump\" or \"Hook\" and press the key you want; a waiting field takes your next key."),
 			Localizable("A key you assign here replaces whatever action used it before, so check your other keys after changing one."),
+		},
+		{
+			"deck:controls-qm-modes",
+			Localizable("Keys for QmClient mode toggles and shortcuts such as solo split, zen mode, Gores, self-kill protection, ghost visibility, and screen drawing."),
+			Localizable("Click the key field beside any shortcut and press the key you want; these share the same underlying binds as the QmClient settings pages."),
+			Localizable("Editing a key here updates the matching bind in the QmClient settings cards immediately."),
 		},
 		{
 			"deck:controls-weapon",

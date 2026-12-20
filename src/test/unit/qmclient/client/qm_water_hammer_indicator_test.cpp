@@ -35,6 +35,66 @@ TEST(QmWaterHammerIndicator, EachIconCanBeHiddenWithoutChangingHighlightColor)
 	EXPECT_EQ(Held.HighlightColor(0x000000, 0x0000ff), ColorRGBA(0.0f, 0.0f, 0.0f));
 }
 
+TEST(QmWaterInputDisplay, SavedMasterSwitchStillControlsBothDefaultEffects)
+{
+	CConfig Config{};
+	Config.m_QmWaterInputSkinColor = CConfig::ms_QmWaterInputSkinColor;
+	Config.m_QmWaterInputIcons = CConfig::ms_QmWaterInputIcons;
+	Config.m_QmWaterHammerIcon = CConfig::ms_QmWaterHammerIcon;
+	Config.m_QmWaterHookIcon = CConfig::ms_QmWaterHookIcon;
+
+	const auto Disabled = SQmWaterInputDisplay::Resolve(Config);
+	EXPECT_FALSE(Disabled.m_ColorSkin);
+	EXPECT_FALSE(Disabled.HasIcons());
+
+	Config.m_QmWaterHammerHighlight = 1;
+	const auto Enabled = SQmWaterInputDisplay::Resolve(Config);
+	EXPECT_TRUE(Enabled.m_ColorSkin);
+	EXPECT_TRUE(Enabled.m_Icons.m_Hammer);
+	EXPECT_TRUE(Enabled.m_Icons.m_Hook);
+}
+
+TEST(QmWaterInputDisplay, SwitchingEffectsDoesNotResetIndividualIcons)
+{
+	CConfig Config{};
+	Config.m_QmWaterHammerHighlight = 1;
+	Config.m_QmWaterHookIcon = 1;
+	Config.m_QmWaterInputIcons = 1;
+
+	const auto IconsOnly = SQmWaterInputDisplay::Resolve(Config);
+	EXPECT_FALSE(IconsOnly.m_ColorSkin);
+	EXPECT_FALSE(IconsOnly.m_Icons.m_Hammer);
+	EXPECT_TRUE(IconsOnly.m_Icons.m_Hook);
+
+	Config.m_QmWaterInputIcons = 0;
+	const auto Neither = SQmWaterInputDisplay::Resolve(Config);
+	EXPECT_FALSE(Neither.m_ColorSkin);
+	EXPECT_FALSE(Neither.HasIcons());
+
+	Config.m_QmWaterInputSkinColor = 1;
+	const auto ColorOnly = SQmWaterInputDisplay::Resolve(Config);
+	EXPECT_TRUE(ColorOnly.m_ColorSkin);
+	EXPECT_FALSE(ColorOnly.HasIcons());
+
+	Config.m_QmWaterInputIcons = 1;
+	const auto Both = SQmWaterInputDisplay::Resolve(Config);
+	EXPECT_TRUE(Both.m_ColorSkin);
+	EXPECT_FALSE(Both.m_Icons.m_Hammer);
+	EXPECT_TRUE(Both.m_Icons.m_Hook);
+}
+
+TEST(QmWaterInputDisplay, HidingBothIndividualIconsDoesNotDisableSkinColor)
+{
+	CConfig Config{};
+	Config.m_QmWaterHammerHighlight = 1;
+	Config.m_QmWaterInputSkinColor = 1;
+	Config.m_QmWaterInputIcons = 1;
+
+	const auto Display = SQmWaterInputDisplay::Resolve(Config);
+	EXPECT_FALSE(Display.HasIcons());
+	EXPECT_TRUE(Display.m_ColorSkin);
+}
+
 TEST(QmWaterHammerIndicator, TimedFreezeAndHammerFireMarksPlayer)
 {
 	EXPECT_TRUE(QmShouldMarkWaterHammer(200, false, true, true));

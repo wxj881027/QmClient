@@ -70,9 +70,9 @@ except ModuleNotFoundError:
 	from process_harness import ProcessEnvironment  # type: ignore[no-redef]
 
 
-# 与 src/engine/client/client.cpp 的 gs_HangTimeoutSeconds 保持一致：
-# 心跳停滞超过该阈值时 hang 看门狗会写出报告并拉起第二个报告进程。
+# 与 QmHangDiagnostics 的两个阶段分别对应。
 HANG_WATCHDOG_TIMEOUT = 10.0
+STARTUP_WATCHDOG_TIMEOUT = 30.0
 
 
 def _wait_for_file(path: Path, description: str, timeout: float = 10.0) -> Path:
@@ -102,23 +102,33 @@ def _quit_client(env: ProcessEnvironment) -> None:
 		raise RuntimeError(f"client exited with {code}")
 
 
-def _wait_for_hang_report(env: ProcessEnvironment) -> Path:
+def _wait_for_hang_report(env: ProcessEnvironment, phase: str, threshold: float) -> Path:
 	dump_dir = env.path("dumps", "QmClient_Crash")
-	deadline = time.monotonic() + HANG_WATCHDOG_TIMEOUT + 20.0
+	deadline = time.monotonic() + threshold + 20.0
 	while time.monotonic() < deadline:
 		reports = sorted(dump_dir.glob("*hang_report_*.txt"))
+		if len(reports) > 1:
+			raise AssertionError(f"multiple reports for one stall: {reports}")
 		if reports:
 			content = reports[0].read_text(encoding="utf-8", errors="replace")
-			if "Report type: hang" in content:
+			if "Report type: hang\n" in content and "Report directory: " in content:
+				if f"Hang phase: {phase}\n" not in content or f"Hang timeout threshold: {threshold:g} seconds\n" not in content:
+					raise AssertionError(f"unexpected watchdog phase or threshold: {content}")
+				clock = next(line for line in content.splitlines() if line.startswith("Heartbeat clock: "))
+				if int(clock.split("delta=")[1]) < threshold * 1_000_000_000:
+					raise AssertionError(f"premature hang capture: {clock}")
 				if sys.platform != "win32":
 					return reports[0]
 				# 文本先落盘，等待转储完成后的结果，不能在看到报告时就结束进程。
 				if "Minidump status: failed\n" in content:
 					raise AssertionError(f"hang minidump failed: {content}")
-				if "Minidump status: written\n" in content and content.endswith("Minidump error: 0\n"):
+				dump_record = content.partition("Hang outcome: ")[0]
+				if "Minidump status: written\n" in dump_record and dump_record.endswith("Minidump stage: complete\nMinidump error: 0\n"):
 					dump_paths = [line.removeprefix("Minidump path: ") for line in content.splitlines() if line.startswith("Minidump path: ")]
 					if len(dump_paths) != 1:
 						raise AssertionError(f"hang report does not identify one minidump: {content}")
+					if list(dump_dir.glob("*hang_dump_*.dmp")) != [Path(dump_paths[0])]:
+						raise AssertionError(f"expected exactly the reported minidump: {dump_paths}")
 					with Path(dump_paths[0]).open("rb") as dump_file:
 						if dump_file.read(4) != b"MDMP":
 							raise AssertionError(f"hang minidump has no valid signature: {dump_paths[0]}")
@@ -352,7 +362,7 @@ def scenario_assert_dialog_no_false_hang(env: ProcessEnvironment) -> None:
 	"""
 	env.start_client(["--qm-test-main-thread-assert"], connect=False, env={"QMCLIENT_TEST_HIDE_DIALOG": "1"})
 	env.client.wait_for(lambda line: "qm test main thread assertion" in line, "injected main thread assertion", 30)
-	time.sleep(HANG_WATCHDOG_TIMEOUT + 3.0)
+	time.sleep(STARTUP_WATCHDOG_TIMEOUT + 3.0)
 	dump_dir = env.path("dumps", "QmClient_Crash")
 	hang_artifacts = sorted(dump_dir.glob("*hang_report_*.txt")) + sorted(dump_dir.glob("*hang_dump_*.dmp"))
 	if hang_artifacts:
@@ -371,27 +381,37 @@ def scenario_hang_watchdog_reports_stall(env: ProcessEnvironment) -> None:
 	tick 缓存（修复前的行为），报告永远不会出现，本场景失败。
 	"""
 	env.start_client(["--qm-test-main-thread-stall"], connect=False, env={"QMCLIENT_TEST_HIDE_DIALOG": "1"})
-	_wait_for_hang_report(env)
-
-	# 主线程仍处于注入的阻塞中，直接结束进程、不校验退出码：卡死后退出清理里
-	# NVIDIA ICD（nvoglv64.dll）在销毁阶段可能访问违例，属于项目按已知驱动故障
-	# 忽略的范畴（crashdump_mark_shutdown_begin），与被测的看门狗行为无关。
-	# 报告进程已被 QMCLIENT_TEST_HIDE_DIALOG 抑制，不会遗留后台进程。
+	report = _wait_for_hang_report(env, "main_loop", HANG_WATCHDOG_TIMEOUT)
+	deadline = time.monotonic() + 15.0
+	while time.monotonic() < deadline:
+		content = report.read_text(encoding="utf-8", errors="replace")
+		if "Hang outcome: recovered\n" in content and content.endswith(" seconds\n"):
+			duration = float(content.split("Total stall duration: ")[1].split()[0])
+			if duration < 12 or content.count("Hang outcome: ") != 1:
+				raise AssertionError(f"unexpected recovery after the injected stall: {content}")
+			break
+		if not env.client.is_alive():
+			raise AssertionError("client exited without recording recovery")
+		time.sleep(0.1)
+	else:
+		raise AssertionError("watchdog did not record recovery after the 12 second stall")
+	if list(report.parent.glob("*hang_report_*.txt")) != [report]:
+		raise AssertionError("duplicate reports after the injected stall")
 	env.client.kill()
 
 
 def scenario_slow_asset_loading_no_false_hang(env: ProcessEnvironment) -> None:
-	"""逐项加载累计超过十秒仍可完成启动，且不产生卡死报告。"""
+	"""逐项加载累计超过三十秒仍可完成启动，且不产生卡死报告。"""
 	env.start_client(
 		["qm_steam_auto_launch 0"],
 		connect=False,
-		env={"QMCLIENT_TEST_ASSET_LOAD_DELAY_MS": "1000", "QMCLIENT_TEST_HIDE_DIALOG": "1"},
+		env={"QMCLIENT_TEST_ASSET_LOAD_DELAY_MS": "1600", "QMCLIENT_TEST_HIDE_DIALOG": "1"},
 		startup_timeout=None,
 	)
-	env.client.wait_for(lambda line: line == "test/loading: assets_begin delay_ms=1000", "slow asset loading start", 30)
+	env.client.wait_for(lambda line: line == "test/loading: assets_begin delay_ms=1600", "slow asset loading start", 30)
 	prefix = "test/loading: assets_complete elapsed_ms="
 	line = env.client.wait_for(lambda value: value.startswith(prefix), "slow asset loading completion", 60)
-	if int(line.removeprefix(prefix)) <= HANG_WATCHDOG_TIMEOUT * 1000:
+	if int(line.removeprefix(prefix)) <= STARTUP_WATCHDOG_TIMEOUT * 1000:
 		raise AssertionError(f"asset loading did not exceed the watchdog threshold: {line}")
 	env.client.wait_for(lambda line: line.startswith("client: version"), "client startup after slow assets", 30)
 	env.client.command("echo slow_asset_loading_responsive")
@@ -442,15 +462,19 @@ def scenario_window_close_during_asset_loading(env: ProcessEnvironment) -> None:
 
 
 def scenario_asset_loading_stall_reports_hang(env: ProcessEnvironment) -> None:
-	"""启动资源加载中单次停滞超过十秒，仍然生成卡死报告。"""
+	"""单项资源加载停滞超过三十秒，在启动完成前静默采集一次。"""
 	env.start_client(
 		["qm_steam_auto_launch 0"],
 		connect=False,
-		env={"QMCLIENT_TEST_ASSET_LOAD_DELAY_MS": "12000", "QMCLIENT_TEST_HIDE_DIALOG": "1"},
+		env={"QMCLIENT_TEST_ASSET_LOAD_DELAY_MS": "40000", "QMCLIENT_TEST_HIDE_DIALOG": "1"},
 		startup_timeout=None,
 	)
-	env.client.wait_for(lambda line: line == "test/loading: assets_begin delay_ms=12000", "stalled asset loading start", 30)
-	_wait_for_hang_report(env)
+	env.client.wait_for(lambda line: line == "test/loading: assets_begin delay_ms=40000", "stalled asset loading start", 30)
+	report = _wait_for_hang_report(env, "startup", STARTUP_WATCHDOG_TIMEOUT)
+	if "Startup stage: game_assets\n" not in report.read_text(encoding="utf-8", errors="replace"):
+		raise AssertionError("hang report did not identify the stalled game asset")
+	if Path(f"{report}.shown").exists():
+		raise AssertionError("silent startup capture incorrectly marked as shown")
 	if any("test/loading: assets_complete" in line for line in env.client._lines):
 		raise AssertionError("hang report was not produced during asset loading")
 	env.client.kill()

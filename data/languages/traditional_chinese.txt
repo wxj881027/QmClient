@@ -356,7 +356,7 @@
 == 3D 背景
 
 45° Aim
-== 45°瞄準
+== 45° 瞄準
 
 4:2:0 (most compatible)
 == 4:2:0 (相容性最好)
@@ -2345,6 +2345,9 @@ Change map
 Change ready state (0.7 only)
 == 更改就緒狀態（僅限 0.7）
 
+Change skin color for held hammer or hook
+== 卡錘鉤切換皮膚顏色
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == 變更實體樣式、顏色或描邊設定，然後在此卡片中比較牆體與實體範例。
 
@@ -4153,6 +4156,9 @@ Default output open failed
 
 Default preset
 == 默認預設
+
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== 重生後默認請求切換的武器（0=關閉，1=錘子，2=手槍，3=霰彈槍，4=榴彈槍，5=激光）
 
 Default width
 == 預設寬度
@@ -13361,6 +13367,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == 資源預覽顯存預算百分比（基於設備本地顯存預算）
 
+Respawn default weapon (when owned)
+== 重生預設武器（僅限已擁有）
+
 Restart
 == 重新開始
 
@@ -14857,6 +14866,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == 顯示生命、護甲與彈藥欄
+
+Show held hammer and hook icons
+== 卡錘鉤按鍵顯示
 
 Show hitboxes for
 == 顯示對象

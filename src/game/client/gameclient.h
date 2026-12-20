@@ -32,6 +32,7 @@
 #include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/self_kill_protection.h>
 #include <game/client/components/qmclient/snapshot_entities.h>
+#include <game/client/components/qmclient/spectator_interpolation.h>
 #include <game/client/prediction/gameworld.h>
 #include <game/client/race.h>
 #include <game/collision.h>
@@ -478,6 +479,7 @@ private:
 	CRaceHelper m_RaceHelper;
 	CQmHammerHitTracker m_HammerHitTracker;
 	CQmPendingHammerHits m_PendingHammerHits;
+	CQmSpectatorInterpolation m_SpectatorInterpolation;
 
 	// 主/分身连接的重复送达只有在攻击者和目标均已确定且一致时才合并。
 	SQmHammerHitRecord m_LastHammerEffect;
@@ -485,6 +487,7 @@ private:
 
 	void ProcessEvents();
 	void FinalizeHammerHitEvents();
+	bool CanInterpolateSpectator() const;
 	void UpdatePositions();
 	void RecordDemoHudState(bool Force);
 	void RecordDemoInputState(bool Force);
@@ -1469,6 +1472,7 @@ public:
 	const std::vector<CSnapEntities> &SnapEntities() { return m_vSnapEntities; }
 
 	float CharacterIntraTick(int ClientId) const;
+	bool SpectatorInterpolationActive() const { return m_SpectatorInterpolation.Active(); }
 	vec2 GetSmoothPos(int ClientId);
 	vec2 GetFreezePos(int ClientId);
 	vec2 GetFastInputPos(int ClientId);

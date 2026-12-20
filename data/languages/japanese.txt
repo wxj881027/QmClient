@@ -2345,6 +2345,9 @@ Change map
 Change ready state (0.7 only)
 == 準備状態を変更 (0.7 のみ)
 
+Change skin color for held hammer or hook
+== ハンマーやフックを押している間はスキンの色を変更
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == エンティティのスタイル、色、輪郭の設定を変更し、このカードの壁やタイルのサンプルを比較します。
 
@@ -4153,6 +4156,9 @@ Default output open failed
 
 Default preset
 == デフォルトプリセット
+
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== リスポーン後にデフォルトでリクエストする武器（0=オフ、1=ハンマー、2=ピストル、3=ショットガン、4=グレネードランチャー、5=レーザー）
 
 Default width
 == 標準の幅
@@ -13361,6 +13367,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == リソースプレビューのVRAM予算パーセント（デバイスのローカルVRAM予算に基づく）
 
+Respawn default weapon (when owned)
+== リスポーン時のデフォルト武器（所持時のみ）
+
 Restart
 == 再起動
 
@@ -14857,6 +14866,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == 体力、シールド、弾薬を表示
+
+Show held hammer and hook icons
+== 押しているハンマーとフックのアイコンを表示
 
 Show hitboxes for
 == 表示対象

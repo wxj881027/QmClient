@@ -356,8 +356,8 @@ float CPlayers::GetPlayerTargetAngle(
 		return angle(Direction);
 	}
 
-	// using unpredicted angle when rendering other players in-game
-	if(ClientId >= 0)
+	// 扩展瞄准数据仍来自最新快照，普通角度随观战使用的角色样本插值。
+	if(ClientId >= 0 && (!GameClient()->SpectatorInterpolationActive() || GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo))
 		Intra = Client()->IntraGameTick(g_Config.m_ClDummy);
 
 	if(ClientId >= 0 && GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
@@ -752,7 +752,7 @@ std::optional<vec2> CPlayers::GetHookRenderPosition(const CNetObj_Character &Pre
 		if(!GameClient()->m_Snap.m_aCharacters[HookedPlayer].m_Active &&
 			GameClient()->m_FastPractice.ResolvePracticeCharacter(HookedPlayer) == nullptr)
 			return std::nullopt;
-		if(g_Config.m_QmSwapGhosts && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
+		if(g_Config.m_QmSwapGhosts && !GameClient()->SpectatorInterpolationActive() && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			return GameClient()->GetSmoothPos(HookedPlayer);
 		return GameClient()->m_aClients[HookedPlayer].m_RenderPos;
 	});
@@ -948,7 +948,7 @@ void CPlayers::RenderPlayer(
 	vec2 Vel = mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), Intra);
 
 	// TClient
-	if(g_Config.m_QmSwapGhosts && g_Config.m_QmShowOthersGhosts && !Local && Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId >= 0)
+	if(g_Config.m_QmSwapGhosts && g_Config.m_QmShowOthersGhosts && !GameClient()->SpectatorInterpolationActive() && !Local && Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId >= 0)
 		Position = mix(
 			vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y),
 			vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),

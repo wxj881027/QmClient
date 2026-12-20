@@ -41,6 +41,7 @@
 #include <game/client/components/countryflags.h>
 #include <game/client/components/menu_background.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/browser_status_layout.h>
 #include <game/client/components/qmclient/font_download_storage.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/section_loader.h>
@@ -257,54 +258,99 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 			const CUIRect &LastAction = ActionsMeasure.m_aButtons[ActionsMeasure.m_Count - 1];
 			ActionsWidth = LastAction.x + LastAction.w + ConfigMetrics.m_LineSpacing + MeasureChangesCounter();
 		}
-		// 窄行优先保住搜索区的标签列与控件下限，动作组随之压缩，两段不会互相挤压。
-		const float SearchMinimum = ResolveSettingsInlineRowMinimumWidth(ConfigMetrics.m_LabelWidth + ui_token::tclient::configs::INLINE_BUTTON_SPAN * ConfigMetrics.m_ButtonHeight, ConfigMetrics.m_SectionGap, 1);
+		// 窄行优先保住搜索区下限，动作组随之压缩，两段不会互相挤压。
+		const float SearchMinimum = ResolveSettingsInlineRowMinimumWidth(ui_token::tclient::configs::INLINE_BUTTON_SPAN * ConfigMetrics.m_ButtonHeight, ConfigMetrics.m_SectionGap, 1);
 		ActionsWidth = std::clamp(ActionsWidth, 0.0f, std::max(0.0f, Row.w - SearchMinimum - ConfigMetrics.m_LineSpacing));
 		const CUIRect SearchArea{Row.x, Row.y, std::max(0.0f, Row.w - ActionsWidth - ConfigMetrics.m_LineSpacing), Row.h};
 		const CUIRect Actions{SearchArea.x + SearchArea.w + ConfigMetrics.m_LineSpacing, Row.y, ActionsWidth, Row.h};
-		CUIRect SearchLabel, SearchEdit;
-		SplitSettingsControlRow(SearchArea, ConfigMetrics, &SearchLabel, &SearchEdit);
-		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &SearchLabel, Localize("Search"), FontSize, TEXTALIGN_ML);
 		IUiContext TClientConfigSearchCtx;
 		TClientConfigSearchCtx.m_pUi = Ui();
 		TClientConfigSearchCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
 		TClientConfigSearchCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
 		TClientConfigSearchCtx.m_ScopeHash = MakeUiScopeHash("settings_tclient_config_search");
 		TClientConfigSearchCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-		ui_widget::InputField(TClientConfigSearchCtx, &s_SearchInput, SearchEdit, EditBoxFontSize, !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive());
+		ui_widget::InputField(TClientConfigSearchCtx, &s_SearchInput, SearchArea, EditBoxFontSize, !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive());
 		RenderActions(Actions);
 	};
 	auto RenderFilters = [&](CUIRect &Content) {
 		CSettingsContentLayoutFlow Flow(Content);
-		// 复用服务器筛选面板的写法：短筛选按钮左侧带圆形勾选指示，一排横看完。
-		const auto FilterEntry = [](int *pValue, const char *pTextId) {
-			SSettingsToggleEntry Result{pValue, pTextId, Localize(pTextId)};
-			Result.m_ShowCheckmark = true;
-			return Result;
+		struct SConfigFilterChip
+		{
+			int *m_pValue;
+			const char *m_pLabel;
+			bool m_IsConfigVar;
 		};
-		DoSettingsToggleButtonGroup(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, Content,
+		// 复用服务器筛选面板的分组标题、渐隐分割线与无勾选胶囊按钮，保持视觉与交互一致。
+		const auto RenderFilterSection = [&](const char *pSectionId, const char *pTitle, const char *pChipsId, std::initializer_list<SConfigFilterChip> Entries, int PreferredPerRow, float SectionSpacingBefore) {
+			const float TitleSize = ConfigMetrics.m_BodySize * ui_token::server_filter::SECTION_TITLE_SCALE;
+			const float TitleHeight = std::max(TitleSize, TextRender()->TextBoundingBox(TitleSize, pTitle, -1, std::max(1.0f, Content.w)).m_H);
+			CUIRect TitleRect;
+			if(Flow.Control(pSectionId, TitleHeight, TitleRect, SectionSpacingBefore) && Flow.Drawing())
 			{
-				// TClient 的配置项已迁到「栖梦」配置名下，这一项筛选项不再保留；配置变量本身不动。
-				FilterEntry(&g_Config.m_QmUiShowDDNet, "DDNet"),
-				FilterEntry(&g_Config.m_QmUiShowQm, "QmClient"),
-				FilterEntry(&g_Config.m_QmUiCompactList, "Compact"),
-				FilterEntry(&g_Config.m_QmUiOnlyModified, "Modified"),
-			},
-			ConfigMetrics, Flow.Input() && !ReadOnly);
-		DoSettingsToggleButtonGroup(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, Content,
+				SLabelProperties Props;
+				Props.m_MaxWidth = TitleRect.w;
+				Props.m_EnableWidthCheck = false;
+				Props.m_MinimumFontSize = std::min(TitleSize, ConfigMetrics.m_BodySize);
+				Props.SetColor(ui_token::color::TEXT_PRIMARY);
+				Ui()->DoLabel(&TitleRect, pTitle, TitleSize, TEXTALIGN_ML, Props);
+			}
+			char aDividerId[64];
+			str_format(aDividerId, sizeof(aDividerId), "%s-divider", pSectionId);
+			CUIRect DividerRect;
+			if(Flow.Control(aDividerId, ui_token::server_filter::DIVIDER_HEIGHT, DividerRect, ui_token::spacing::XS) && Flow.Drawing())
+				ui_widget::DrawFadeDivider(Ui(), DividerRect);
+
+			const int Count = static_cast<int>(Entries.size());
+			const float MinWidth = ui_token::server_filter::CHIP_LABEL_MIN_WIDTH;
+			const float ChipHeight = ui_token::server_filter::CONTROL_HEIGHT;
+			const float ChipGap = ui_token::server_filter::CHIP_GAP;
+			const float NeededForPreferred = PreferredPerRow * MinWidth + std::max(0, PreferredPerRow - 1) * ChipGap;
+			const int PerRow = (PreferredPerRow > 0 && Content.w >= NeededForPreferred) ? PreferredPerRow : 0;
+			const SQmBrowserChipGrid MeasureGrid = QmBrowserChipGrid({0.0f, 0.0f, Content.w, 0.0f}, Count, MinWidth, ChipHeight, ChipGap, PerRow);
+			CUIRect ChipsArea;
+			if(Flow.Control(pChipsId, MeasureGrid.m_ContentHeight, ChipsArea, ui_token::spacing::XS))
 			{
-				FilterEntry(&s_TcUiTagVisual, "Visual"),
-				FilterEntry(&s_TcUiTagHud, "HUD"),
-				FilterEntry(&s_TcUiTagInput, "Input"),
-				FilterEntry(&s_TcUiTagChat, "Chat"),
-				FilterEntry(&s_TcUiTagAudio, "Audio"),
-				FilterEntry(&s_TcUiTagAutomation, "Auto"),
-				FilterEntry(&s_TcUiTagSocial, "Social"),
-				FilterEntry(&s_TcUiTagCamera, "Camera"),
-				FilterEntry(&s_TcUiTagGameplay, "Gameplay"),
-				FilterEntry(&s_TcUiTagMisc, "Misc"),
+				const SQmBrowserChipGrid Chips = QmBrowserChipGrid(ChipsArea, Count, MinWidth, ChipHeight, ChipGap, PerRow);
+				int Index = 0;
+				for(const SConfigFilterChip &Entry : Entries)
+				{
+					const CUIRect &ChipRect = Chips.m_aRects[Index++];
+					if(Flow.Input() && !ReadOnly && Entry.m_IsConfigVar)
+					{
+						if(IsSettingsPageActive())
+							Ui()->Tooltips().DoSettingsToolTipForConfig(Entry.m_pValue, &ChipRect, Entry.m_pValue, &ChipRect, nullptr, Entry.m_pLabel);
+						else
+							Ui()->DoConfigTooltip(Entry.m_pValue, &ChipRect, Entry.m_pValue);
+					}
+					const bool Clicked = ui_widget::FilterChip(ConfigsCtx, Entry.m_pValue, ChipRect, Entry.m_pLabel, *Entry.m_pValue != 0, true, ConfigMetrics.m_BodySize);
+					if(Clicked && Flow.Input() && !ReadOnly)
+						*Entry.m_pValue ^= 1;
+				}
+			}
+		};
+		// TClient 的配置项已迁到「栖梦」配置名下，这一项筛选项不再保留；配置变量本身不动。
+		RenderFilterSection("tclient-config-section-common", Localize("Common filters"), "tclient-config-filters-common",
+			{
+				{&g_Config.m_QmUiShowDDNet, Localize("DDNet"), true},
+				{&g_Config.m_QmUiShowQm, Localize("QmClient"), true},
+				{&g_Config.m_QmUiCompactList, Localize("Compact"), true},
+				{&g_Config.m_QmUiOnlyModified, Localize("Modified"), true},
 			},
-			ConfigMetrics, Flow.Input() && !ReadOnly);
+			4, ConfigMetrics.m_SectionGap);
+		RenderFilterSection("tclient-config-section-category", Localize("Category"), "tclient-config-filters-category",
+			{
+				{&s_TcUiTagVisual, Localize("Visual"), false},
+				{&s_TcUiTagHud, Localize("HUD"), false},
+				{&s_TcUiTagInput, Localize("Input"), false},
+				{&s_TcUiTagChat, Localize("Chat"), false},
+				{&s_TcUiTagAudio, Localize("Audio"), false},
+				{&s_TcUiTagAutomation, Localize("Auto"), false},
+				{&s_TcUiTagSocial, Localize("Social"), false},
+				{&s_TcUiTagCamera, Localize("Camera"), false},
+				{&s_TcUiTagGameplay, Localize("Gameplay"), false},
+				{&s_TcUiTagMisc, Localize("Misc"), false},
+			},
+			5, ui_token::spacing::MD);
 	};
 
 	auto RenderList = [&](CUIRect ListArea) {
@@ -790,11 +836,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 		// 小节标题不再渲染，块与块之间的间距统一取内容 metrics 的区块间距。
 		if(Flow.Control("tclient-config-toolbar", ConfigMetrics.m_LineHeight, Row))
 			RenderToolbarRow(Row);
-		// 筛选组改成「组首自己声明行距」了：组前这一档只补到区块间距的量。
-		Flow.Space(ConfigMetrics.m_SectionGap - ConfigMetrics.m_LineSpacing);
 		RenderFilters(Content);
-		// 组尾不再留行距，列表行自己声明整个区块间距，
-		// 让「工具行 → 筛选组」和「筛选组 → 列表」两处间距在视觉上一致。
+		// 列表行自己声明整个区块间距，让「工具行 → 筛选组」和「筛选组 → 列表」间距一致。
 		if(Flow.Control("tclient-config-list", ConfigListViewportHeightForWidth(Content.w), Row, ConfigMetrics.m_SectionGap))
 			RenderList(Row);
 	};

@@ -362,7 +362,7 @@
 == 45° 精准角
 
 45° Aim
-== 45°瞄准
+== 45° 瞄准
 
 4:2:0 (most compatible)
 == 4:2:0（兼容性最好）
@@ -2417,6 +2417,9 @@ Change map
 Change ready state (0.7 only)
 == 更改就绪状态（仅限 0.7）
 
+Change skin color for held hammer or hook
+== 卡锤钩切换皮肤颜色
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == 更改实体样式、颜色或描边设置，然后在此卡片中对比墙体和实体示例。
 
@@ -4256,6 +4259,9 @@ Default output open failed
 Default preset
 == 默认预设
 
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== 重生后默认请求切换的武器（0=关闭，1=锤子，2=手枪，3=霰弹枪，4=榴弹枪，5=激光）
+
 Default width
 == 默认宽度
 
@@ -4456,6 +4462,9 @@ Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
 
 DF
 == DF
+
+DF mode
+== DF 模式
 
 Diamond
 == 钻石
@@ -7393,6 +7402,9 @@ Has unread news
 
 HDF
 == HDF
+
+HDF mode
+== HDF 模式
 
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 == 同一语音组的成员在地图上相隔多远都能听见。此项只对同组成员放宽距离限制。
@@ -13685,6 +13697,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == 资源预览显存预算百分比（基于设备本地显存预算）
 
+Respawn default weapon (when owned)
+== 重生默认武器（仅限已拥有）
+
 Restart
 == 重新开始
 
@@ -15208,6 +15223,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == 显示生命、护甲与弹药栏
+
+Show held hammer and hook icons
+== 卡锤钩按键显示
 
 Show hitboxes for
 == 显示对象
@@ -19993,6 +20011,9 @@ You are now in a solo part
 
 You are now out of the solo part
 == 你现在已离开单人区域
+
+You are using 45-degree aim
+== 你正在使用 45° 瞄准
 
 You are running a vote, please try again after the vote is done!
 == 你正在发起投票，请等当前投票结束后再试

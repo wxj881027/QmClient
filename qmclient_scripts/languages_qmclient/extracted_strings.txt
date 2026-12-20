@@ -803,6 +803,7 @@ Change indicator offset based on distance to other tees
 Change laser options and compare the preview.
 Change map
 Change ready state (0.7 only)
+Change skin color for held hammer or hook
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 Change the skip duration
 Change values in the chat cards and watch this preview update.
@@ -1416,6 +1417,7 @@ Default input open failed
 Default length
 Default output open failed
 Default preset
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
 Default width
 Default zoom
 Default zoom level
@@ -4559,6 +4561,7 @@ Resetting restores defaults immediately, so note down values you want to keep.
 Resolution:
 Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
+Respawn default weapon (when owned)
 Restart
 Restart in x seconds (0 = abort)
 Restart the client
@@ -5067,6 +5070,7 @@ Show hammer icon
 Show hammer status
 Show hazard borders, character check points and weapon ranges
 Show health, shields and ammo
+Show held hammer and hook icons
 Show hitboxes for
 Show Hook Collision
 Show hook collision line and drop mouse sensitivity to 66 while held.

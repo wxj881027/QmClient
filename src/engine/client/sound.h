@@ -71,6 +71,7 @@ struct CVoice
 class CSound : public IEngineSound
 {
 	friend class CSoundVoiceTestAccess;
+	friend class CSoundDeviceTestAccess;
 
 	enum
 	{
@@ -80,10 +81,19 @@ class CSound : public IEngineSound
 	};
 
 	bool m_SoundEnabled = false;
+	bool m_AudioInitialized = false;
 	SDL_AudioSpec m_AudioSpec = {};
 	SDL_AudioStream *m_pDevice = nullptr;
 	bool m_DevicePaused = false;
 	std::atomic<bool> m_DeviceChanged = false;
+	std::atomic<SDL_AudioDeviceID> m_LogicalDevice{0};
+	std::atomic<bool> m_StreamFed{false};
+	std::atomic<bool> m_HasSignal{false};
+	bool m_ReportedFeed = false;
+	bool m_ReportedSignal = false;
+	int64_t m_NextDeviceCheck = 0;
+	int64_t m_FeedDeadline = 0;
+	int64_t m_FeedTimeout = 0;
 	CLock m_SoundLock;
 
 	CSample m_aSamples[NUM_SAMPLES] GUARDED_BY(m_SoundLock) = {{0}};
@@ -113,9 +123,10 @@ class CSound : public IEngineSound
 	bool RateConvert(CSample &Sample) const;
 
 	static bool SDLCALL HandleAudioDeviceEvent(void *pUser, SDL_Event *pEvent);
+	int InitPlayback(bool Enabled, int Rate, int BufferSize) REQUIRES(!m_SoundLock);
 	bool OpenDevice();
 	void CloseDevice();
-	void UpdateDevice() REQUIRES(!m_SoundLock);
+	void UpdateDevice(int64_t Now) REQUIRES(!m_SoundLock);
 	bool HasAudioOutput() const;
 	// Returns how many frames the voice advanced, looping or freeing it at the end of its sample
 	unsigned AdvanceVoice(CVoice &Voice, unsigned Frames) REQUIRES(m_SoundLock);

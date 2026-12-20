@@ -521,6 +521,10 @@ void CFileBrowser::OnEditorClose()
 
 void CFileBrowser::OnDialogClose()
 {
+	// 本帧可能已画过输入框，关闭时立即释放，避免候选窗留在地图上。
+	Ui()->ReleaseActiveTextInput(&m_FilenameInput);
+	Ui()->ReleaseActiveTextInput(&m_FilterInput);
+	Ui()->ReleaseActiveTextInput(&m_PopupNewFolder.m_NewFolderNameInput);
 	ResetPreview();
 }
 

@@ -4,6 +4,28 @@
 
 #include <cmath>
 
+TEST(QmSearchMascot, FollowsPlayerBodyAndFeetColorsUntilDisabled)
+{
+	const CSkin Skin("default");
+	CConfig Config{};
+	Config.m_ClDummy = 1;
+	Config.m_ClPlayerUseCustomColor = 1;
+	// 皮肤配置用 HSL 存储，分别指定红色身体和蓝色脚部。
+	Config.m_ClPlayerColorBody = 0x00ff00;
+	Config.m_ClPlayerColorFeet = 0xaaff00;
+
+	const CTeeRenderInfo Colored = qm_search_mascot::ResolveSkinInfo(&Skin, Config);
+	EXPECT_TRUE(Colored.m_CustomColoredSkin);
+	EXPECT_EQ(Colored.m_ColorBody.Pack(false), 0xff0000u);
+	EXPECT_EQ(Colored.m_ColorFeet.Pack(false), 0x0000ffu);
+
+	Config.m_ClPlayerUseCustomColor = 0;
+	const CTeeRenderInfo Original = qm_search_mascot::ResolveSkinInfo(&Skin, Config);
+	EXPECT_FALSE(Original.m_CustomColoredSkin);
+	EXPECT_EQ(Original.m_ColorBody.Pack(false), 0xffffffu);
+	EXPECT_EQ(Original.m_ColorFeet.Pack(false), 0xffffffu);
+}
+
 TEST(QmSearchMascot, LayoutAnchorsToBottomRight)
 {
 	const CUIRect Viewport{0.0f, 0.0f, 1000.0f, 700.0f};

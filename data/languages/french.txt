@@ -2345,6 +2345,9 @@ Change map
 Change ready state (0.7 only)
 == Changer l'état de prêt (0.7 uniquement)
 
+Change skin color for held hammer or hook
+== Changer la couleur du skin en maintenant le marteau ou le grappin
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Modifiez le style, les couleurs ou les contours, puis comparez les exemples de murs et de cases.
 
@@ -4153,6 +4156,9 @@ Default output open failed
 
 Default preset
 == Préréglage par défaut
+
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== Arme demandée par défaut après la réapparition (0=désactivé, 1=marteau, 2=pistolet, 3=fusil à pompe, 4=lance-grenades, 5=laser)
 
 Default width
 == Largeur par défaut
@@ -13361,6 +13367,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == Budget mémoire vidéo pour l'aperçu des ressources (pourcentage du budget local)
 
+Respawn default weapon (when owned)
+== Arme par défaut à la réapparition (si possédée)
+
 Restart
 == Redémarrer
 
@@ -14857,6 +14866,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Afficher la vie, les boucliers et les munitions
+
+Show held hammer and hook icons
+== Afficher les icônes du marteau et du grappin quand leurs touches sont enfoncées
 
 Show hitboxes for
 == Afficher les hitboxes de

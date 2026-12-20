@@ -12,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct SSdlAudioDevice
@@ -36,6 +37,21 @@ inline std::vector<SSdlAudioDevice> SdlAudioDevices(bool Recording)
 		}
 	}
 	return vDevices;
+}
+
+// SDL 仍可能允许打开已经断开的默认设备。只有活动物理设备会出现在枚举结果中。
+inline bool SdlDefaultPlaybackAvailable(const char *pDefault)
+{
+	int Count = 0;
+	std::unique_ptr<SDL_AudioDeviceID, decltype(&SDL_free)> pIds(SDL_GetAudioPlaybackDevices(&Count), SDL_free);
+	if(!pIds || Count <= 0)
+		return false;
+	if(!pDefault)
+		return true;
+	return std::any_of(pIds.get(), pIds.get() + Count, [pDefault](SDL_AudioDeviceID Device) {
+		const char *pName = SDL_GetAudioDeviceName(Device);
+		return pName && std::string_view(pName) == pDefault;
+	});
 }
 
 // SDL 请求量按应用格式计算；设备周期可能大于预分配缓冲区，分块供给完整采样帧。

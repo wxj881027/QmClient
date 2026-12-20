@@ -2345,6 +2345,9 @@ Change map
 Change ready state (0.7 only)
 == Hazır durumunu değiştir (yalnızca 0.7)
 
+Change skin color for held hammer or hook
+== Çekiç veya kanca tuşu basılıyken görünüm rengini değiştir
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Varlık stilini, renkleri veya dış çizgi ayarlarını değiştirip bu karttaki duvar ve karo örneklerini karşılaştırın.
 
@@ -4153,6 +4156,9 @@ Default output open failed
 
 Default preset
 == Varsayılan ön ayar
+
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== Yeniden doğduktan sonra varsayılan olarak istenen silah (0=kapalı, 1=çekiç, 2=tabanca, 3=pompalı, 4=bomba atar, 5=lazer)
 
 Default width
 == Varsayılan genişlik
@@ -13361,6 +13367,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == Kaynak Önizleme VRAM Bütçe Yüzdesi (Cihazın Yerel VRAM Bütçesine Göre)
 
+Respawn default weapon (when owned)
+== Yeniden doğma varsayılan silahı (sahipse)
+
 Restart
 == Yeniden Başlat
 
@@ -14857,6 +14866,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Can, kalkan ve mermiyi göster
+
+Show held hammer and hook icons
+== Basılı tutulan çekiç ve kanca tuşlarının simgelerini göster
 
 Show hitboxes for
 == Hitbox'ları göster

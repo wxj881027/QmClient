@@ -74,33 +74,29 @@ CConfigTagsManager::CConfigTagsManager()
 	RegisterTag("*outline*", EConfigTag::VISUAL);
 	RegisterTag("*entity_overlay*", EConfigTag::VISUAL);
 	RegisterTag("*collision_hitbox*", EConfigTag::VISUAL);
-	RegisterTag("*hookcoll*", EConfigTag::VISUAL);
-	RegisterTag("qm_grenade*", EConfigTag::VISUAL);
 	RegisterTag("qm_laser*", EConfigTag::VISUAL);
 	RegisterTag("qm_rainbow*", EConfigTag::VISUAL);
-	RegisterTag("qm_show_hook*", EConfigTag::VISUAL);
 	RegisterTag("qm_frozen_tees*", EConfigTag::VISUAL);
 	RegisterTag("qm_freeze*", EConfigTag::VISUAL);
 	RegisterTag("qm_anti*", EConfigTag::VISUAL);
-	RegisterTag("qm_kill*", EConfigTag::VISUAL);
-	RegisterTag("qm_weak*", EConfigTag::VISUAL);
 	RegisterTag("qm_color*", EConfigTag::VISUAL);
 	RegisterTag("qm_skin*", EConfigTag::VISUAL);
 	RegisterTag("qm_custom*", EConfigTag::VISUAL);
 	RegisterTag("qm_tee*", EConfigTag::VISUAL);
-	RegisterTag("qm_dummy_color*", EConfigTag::VISUAL);
 	RegisterTag("qm_warlist*", EConfigTag::VISUAL);
+	RegisterTag("qm_nameplate*", EConfigTag::VISUAL);
+	RegisterTag("qm_title*", EConfigTag::VISUAL);
+	RegisterTag("qm_entity*", EConfigTag::VISUAL);
+	RegisterTag("qm_hitbox*", EConfigTag::VISUAL);
+	RegisterTag("qm_focus*", EConfigTag::VISUAL);
+	RegisterTag("gfx_*", EConfigTag::VISUAL);
 	RegisterTag("cl_skin*", EConfigTag::VISUAL);
-	RegisterTag("cl_camera*", EConfigTag::VISUAL);
-	RegisterTag("cl_zoom*", EConfigTag::VISUAL);
-	RegisterTag("cl_show_entities*", EConfigTag::VISUAL);
 	RegisterTag("cl_overlay_entities*", EConfigTag::VISUAL);
 	RegisterTag("cl_text*", EConfigTag::VISUAL);
 	RegisterTag("cl_message*", EConfigTag::VISUAL);
 	RegisterTag("cl_nameplates*", EConfigTag::VISUAL);
 	RegisterTag("cl_show_hook_coll*", EConfigTag::VISUAL);
 	RegisterTag("cl_show_direction*", EConfigTag::VISUAL);
-	RegisterTag("cl_show_perf", EConfigTag::VISUAL);
 
 	// HUD - 界面显示
 	RegisterTag("*hud*", EConfigTag::HUD);
@@ -112,22 +108,22 @@ CConfigTagsManager::CConfigTagsManager()
 	RegisterTag("qm_scoreboard*", EConfigTag::HUD);
 	RegisterTag("qm_hud*", EConfigTag::HUD);
 	RegisterTag("qm_show_chat*", EConfigTag::HUD);
-	RegisterTag("qm_show_ids*", EConfigTag::HUD);
 	RegisterTag("qm_show_local*", EConfigTag::HUD);
-	RegisterTag("qm_show_direction*", EConfigTag::HUD);
-	RegisterTag("qm_show_ips*", EConfigTag::HUD);
+	RegisterTag("qm_show_center*", EConfigTag::HUD);
+	RegisterTag("qm_indicator*", EConfigTag::HUD);
+	RegisterTag("qm_statusbar*", EConfigTag::HUD);
+	RegisterTag("qm_console*", EConfigTag::HUD);
+	RegisterTag("qm_ui*", EConfigTag::HUD);
 	RegisterTag("qm_streamer*", EConfigTag::HUD);
-	RegisterTag("cl_scoreboard*", EConfigTag::HUD);
 	RegisterTag("qm_dummy_miniview*", EConfigTag::HUD);
 	RegisterTag("qm_smtc*", EConfigTag::HUD);
+	RegisterTag("ui_*", EConfigTag::HUD);
 	RegisterTag("cl_showhud*", EConfigTag::HUD);
 	RegisterTag("cl_show_chat*", EConfigTag::HUD);
 	RegisterTag("cl_show_local_time*", EConfigTag::HUD);
-	RegisterTag("cl_show_record*", EConfigTag::HUD);
+	RegisterTag("cl_show_perf", EConfigTag::HUD);
 	RegisterTag("cl_showkill*", EConfigTag::HUD);
-	RegisterTag("cl_vibrate*", EConfigTag::HUD);
 	RegisterTag("cl_demo*", EConfigTag::HUD);
-	RegisterTag("cl_notifications*", EConfigTag::HUD);
 	RegisterTag("cl_race_ghost*", EConfigTag::HUD);
 
 	// Input - 输入优化
@@ -137,12 +133,9 @@ CConfigTagsManager::CConfigTagsManager()
 	RegisterTag("*input*", EConfigTag::INPUT);
 	RegisterTag("qm_fast*", EConfigTag::INPUT);
 	RegisterTag("qm_switch*", EConfigTag::INPUT);
-	RegisterTag("qm_dummy_copy*", EConfigTag::INPUT);
-	RegisterTag("qm_plasma*", EConfigTag::INPUT);
-	RegisterTag("qm_control*", EConfigTag::INPUT);
-	RegisterTag("cl_control*", EConfigTag::INPUT);
+	RegisterTag("qm_ime*", EConfigTag::INPUT);
+	RegisterTag("inp_*", EConfigTag::INPUT);
 	RegisterTag("cl_mouse*", EConfigTag::INPUT);
-	RegisterTag("cl_deepfly*", EConfigTag::INPUT);
 	RegisterTag("cl_dummy_control*", EConfigTag::INPUT);
 	RegisterTag("cl_dummy_hammer*", EConfigTag::INPUT);
 
@@ -164,20 +157,15 @@ CConfigTagsManager::CConfigTagsManager()
 	RegisterTag("*sound*", EConfigTag::AUDIO);
 	RegisterTag("*audio*", EConfigTag::AUDIO);
 	RegisterTag("qm_voice*", EConfigTag::AUDIO);
-	RegisterTag("cl_sound*", EConfigTag::AUDIO);
-	RegisterTag("cl_music*", EConfigTag::AUDIO);
+	RegisterTag("snd_*", EConfigTag::AUDIO);
 
 	// Automation - 自动化功能
 	RegisterTag("*gores*", EConfigTag::AUTOMATION);
 	RegisterTag("*auto*", EConfigTag::AUTOMATION);
-	RegisterTag("*qiafen*", EConfigTag::AUTOMATION);
 	RegisterTag("*unspec*", EConfigTag::AUTOMATION);
 	RegisterTag("*unfreeze*", EConfigTag::AUTOMATION);
 	RegisterTag("qm_auto*", EConfigTag::AUTOMATION);
-	RegisterTag("qm_aim*", EConfigTag::AUTOMATION);
 	RegisterTag("qm_hook*", EConfigTag::AUTOMATION);
-	RegisterTag("qm_vote*", EConfigTag::AUTOMATION);
-	RegisterTag("qm_kill*", EConfigTag::AUTOMATION);
 	RegisterTag("qm_dummy*", EConfigTag::AUTOMATION);
 	RegisterTag("cl_autoswitch*", EConfigTag::AUTOMATION);
 	RegisterTag("cl_auto_demo*", EConfigTag::AUTOMATION);
@@ -191,11 +179,8 @@ CConfigTagsManager::CConfigTagsManager()
 	RegisterTag("*blacklist*", EConfigTag::SOCIAL);
 	RegisterTag("*mute*", EConfigTag::SOCIAL);
 	RegisterTag("qm_warlist*", EConfigTag::SOCIAL);
-	RegisterTag("qm_trademark*", EConfigTag::SOCIAL);
 	RegisterTag("qm_friend*", EConfigTag::SOCIAL);
 	RegisterTag("cl_friends*", EConfigTag::SOCIAL);
-	RegisterTag("cl_mute*", EConfigTag::SOCIAL);
-	RegisterTag("cl_vote*", EConfigTag::SOCIAL);
 
 	// Camera - 相机/视野
 	RegisterTag("*camera*", EConfigTag::CAMERA);
@@ -204,7 +189,6 @@ CConfigTagsManager::CConfigTagsManager()
 	RegisterTag("*drift*", EConfigTag::CAMERA);
 	RegisterTag("qm_camera*", EConfigTag::CAMERA);
 	RegisterTag("cl_camera*", EConfigTag::CAMERA);
-	RegisterTag("cl_zoom*", EConfigTag::CAMERA);
 	RegisterTag("cl_smooth*", EConfigTag::CAMERA);
 
 	// Gameplay - 游戏玩法
@@ -212,12 +196,10 @@ CConfigTagsManager::CConfigTagsManager()
 	RegisterTag("*weapon*", EConfigTag::GAMEPLAY);
 	RegisterTag("*hammer*", EConfigTag::GAMEPLAY);
 	RegisterTag("*grenade*", EConfigTag::GAMEPLAY);
-	RegisterTag("*shotgun*", EConfigTag::GAMEPLAY);
 	RegisterTag("*laser*", EConfigTag::GAMEPLAY);
 	RegisterTag("*hook*", EConfigTag::GAMEPLAY);
 	RegisterTag("qm_predict*", EConfigTag::GAMEPLAY);
 	RegisterTag("qm_antiping*", EConfigTag::GAMEPLAY);
-	RegisterTag("qm_show_hook*", EConfigTag::GAMEPLAY);
 	RegisterTag("cl_predict*", EConfigTag::GAMEPLAY);
 	RegisterTag("cl_antiping*", EConfigTag::GAMEPLAY);
 	RegisterTag("cl_show_hook_coll*", EConfigTag::GAMEPLAY);

@@ -2345,6 +2345,9 @@ Change map
 Change ready state (0.7 only)
 == 준비 상태 변경 (0.7 전용)
 
+Change skin color for held hammer or hook
+== 망치나 갈고리 키를 누르는 동안 스킨 색상 변경
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == 엔티티 스타일, 색상 또는 윤곽선 설정을 바꾼 다음 이 카드의 벽과 타일 샘플을 비교하세요.
 
@@ -4153,6 +4156,9 @@ Default output open failed
 
 Default preset
 == 기본 프리셋
+
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== 리스폰 후 기본 요청 무기 (0=비활성화, 1=망치, 2=권총, 3=산탄총, 4=유탄 발사기, 5=레이저)
 
 Default width
 == 기본 너비
@@ -13361,6 +13367,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == 리소스 미리보기 VRAM 예산 백분율 (장치 로컬 VRAM 예산 기준)
 
+Respawn default weapon (when owned)
+== 리스폰 기본 무기 (보유한 경우)
+
 Restart
 == 다시 시작
 
@@ -14857,6 +14866,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == 체력, 방어력 및 탄약 표시
+
+Show held hammer and hook icons
+== 누르고 있는 망치와 갈고리 키 아이콘 표시
 
 Show hitboxes for
 == 표시 대상

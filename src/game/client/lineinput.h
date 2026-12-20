@@ -146,6 +146,7 @@ private:
 	bool m_Multiline = false;
 	double m_CaretVisibleUntil = 0.0;
 	bool m_AnimateCaretPosition = true;
+	float m_CaretBarCenterOffsetY = 0.0f;
 
 	char m_ClearButtonId = 0;
 
@@ -287,6 +288,8 @@ public:
 	static void NormalizeMultilinePaste(std::string &Text);
 	void SetMultiline(bool Multiline) { m_Multiline = Multiline; }
 	void SetAnimateCaretPosition(bool Animate) { m_AnimateCaretPosition = Animate; }
+	// 从当前视觉行的文字起点到高亮行中心的距离，零表示沿用普通输入框的竖线。
+	void SetCaretBarCenterOffsetY(float Offset) { m_CaretBarCenterOffsetY = Offset; }
 	bool Multiline() const { return m_Multiline; }
 	void SetDisplayTextCallback(const FDisplayTextCallback &pfnDisplayTextCallback) { m_pfnDisplayTextCallback = pfnDisplayTextCallback; }
 	void SetCalculateOffsetCallback(const FCalculateOffsetCallback &pfnCalculateOffsetCallback) { m_pfnCalculateOffsetCallback = pfnCalculateOffsetCallback; }

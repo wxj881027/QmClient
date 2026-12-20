@@ -2345,6 +2345,9 @@ Change map
 Change ready state (0.7 only)
 == Изменить состояние готовности (только 0.7)
 
+Change skin color for held hammer or hook
+== Менять цвет скина при удержании молотка или крюка
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Измените стиль сущностей, цвета или контуры, затем сравните образцы стен и тайлов в этой карточке.
 
@@ -4153,6 +4156,9 @@ Default output open failed
 
 Default preset
 == Пресет по умолчанию
+
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== Оружие для автоматического переключения после возрождения (0=выкл, 1=молот, 2=пистолет, 3=дробовик, 4=гранатомёт, 5=лазер)
 
 Default width
 == Обычная ширина
@@ -13361,6 +13367,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == Бюджет видеопамяти для предпросмотра ресурсов (в процентах от локального бюджета устройства)
 
+Respawn default weapon (when owned)
+== Оружие по умолчанию после возрождения (если есть)
+
 Restart
 == Перезапустить
 
@@ -14857,6 +14866,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Показывать здоровье, щиты и патроны
+
+Show held hammer and hook icons
+== Показывать значки удерживаемых кнопок молотка и крюка
 
 Show hitboxes for
 == Показывать хитбоксы для
