@@ -10118,6 +10118,27 @@ int main(int argc, const char **argv)
 		if(!Prepared)
 			log_error("client", "failed to open '%s' for logging", g_Config.m_Logfile);
 	}
+#if defined(CONF_FAMILY_WINDOWS)
+	// 试用包可在程序旁放置标记文件，只记录音频状态，避免收集聊天、设备名和完整客户端日志。
+	char aAudioMarker[IO_MAX_PATH_LENGTH];
+	pStorage->GetBinaryPath("qm-audio-diagnostics.txt", aAudioMarker, sizeof(aAudioMarker));
+	if(fs_is_file(aAudioMarker))
+	{
+		const char *pDriver = SDL_getenv("SDL_AUDIO_DRIVER");
+		const char *pLog = pDriver && str_comp_nocase(pDriver, "directsound") == 0 ? "dumps/qm_audio_directsound.log" : "dumps/qm_audio.log";
+		const bool Prepared = log_prepare_backend(pConfiguredFileLogger, [&]() -> std::unique_ptr<ILogger> {
+			const IOHANDLE File = pStorage->OpenFile(pLog, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+			if(!File)
+				return nullptr;
+			std::shared_ptr<ILogger> pAudioLogger(log_logger_prefix_file(File, "audio/device"));
+			if(!pAudioLogger || !pAudioLogger->IsAvailable())
+				return nullptr;
+			return log_logger_collection({pConfiguredFileLogger, std::move(pAudioLogger)});
+		});
+		if(!Prepared)
+			log_warn("client", "Unable to open audio diagnostics");
+	}
+#endif
 	pFutureFileLogger->Set(std::move(pConfiguredFileLogger));
 
 	// 性能诊断按保存的开关自动开始记录：qm_perf 1/0 只改配置，下次启动沿用。

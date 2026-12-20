@@ -89,6 +89,7 @@ namespace VoiceUtils
 		char m_aInputDevice[128] = {};
 		char m_aOutputDevice[128] = {};
 		bool m_OutputStereo = false;
+		bool m_CaptureRequested = false;
 	};
 
 	struct SVoiceProcessingFactoryDefaults
@@ -132,6 +133,7 @@ namespace VoiceUtils
 	bool ReadVoicePacketHeader(const uint8_t *pBuf, size_t BufSize, SVoicePacketHeader &OutHeader);
 	const char *VoicePacketTypeName(uint8_t Type);
 	bool VoiceAudioDeviceConfigEquals(const SVoiceAudioDeviceConfig &Left, const SVoiceAudioDeviceConfig &Right);
+	bool VoiceNeedsCapture(bool Online, bool MicMuted, int TestMode);
 	int VoiceDesiredOutputChannels(const SVoiceAudioDeviceConfig &Config);
 	SVoiceProcessingFactoryDefaults VoiceProcessingFactoryDefaults();
 	SVoiceAgcConfig VoiceAgcConfigFromRuntime(bool EnableAgc);

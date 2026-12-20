@@ -1,4 +1,6 @@
 // 使用真实 SDL 音频转换流，验证应用混音入口，不访问硬件或用户配置。
+#include <base/time.h>
+
 #include <engine/client/audio_sdl3.h>
 #include <engine/client/sound.h>
 
@@ -6,12 +8,16 @@
 #include <SDL3/SDL_init.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <climits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace
@@ -87,6 +93,28 @@ TEST_F(Sdl3AudioStream, InvalidBufferAndChannelLimitsFailWithoutCallingMixer)
 	EXPECT_EQ(SDL_GetAudioStreamAvailable(m_pStream.get()), 0);
 }
 
+TEST_F(Sdl3AudioStream, SwitchingBetweenStereoAndHandsFreePreservesPlayback)
+{
+	std::array<int16_t, 256> aChunk{};
+	for(int Rate : {48000, 8000, 16000, 48000})
+	{
+		const int Channels = Rate == 48000 ? 2 : 1;
+		const SDL_AudioSpec Device{SDL_AUDIO_S16, Channels, Rate};
+		ASSERT_TRUE(SDL_SetAudioStreamFormat(m_pStream.get(), nullptr, &Device)) << SDL_GetError();
+		// 始终按游戏的 48 kHz 双声道送入 20 ms，输出跟随设备格式。
+		ASSERT_TRUE(FillSdlPlaybackAudioStream(m_pStream.get(), 960 * 2 * sizeof(int16_t), 2, aChunk.data(), aChunk.size() / 2,
+			[](int16_t *pBuffer, int Frames) {
+				std::fill_n(pBuffer, Frames * 2, int16_t{2048});
+			}));
+		ASSERT_TRUE(SDL_FlushAudioStream(m_pStream.get()));
+		std::vector<int16_t> vOutput(Rate / 50 * Channels);
+		const int Bytes = static_cast<int>(vOutput.size() * sizeof(int16_t));
+		ASSERT_EQ(SDL_GetAudioStreamData(m_pStream.get(), vOutput.data(), Bytes), Bytes) << Rate;
+		EXPECT_NEAR(vOutput[vOutput.size() / 2], 2048, 4) << Rate;
+		EXPECT_EQ(SDL_GetAudioStreamAvailable(m_pStream.get()), 0);
+	}
+}
+
 TEST(Sdl3VoiceAudioStream, TwentyMillisecondMonoFrameKeepsDurationAcrossDeviceResampling)
 {
 	SDL_AudioSpec Application{SDL_AUDIO_S16, 1, 48000};
@@ -128,4 +156,155 @@ TEST(Sdl3SoundShutdown, WithoutInitKeepsAnotherAudioOwner)
 	Sound.Shutdown();
 	EXPECT_NE(SDL_WasInit(SDL_INIT_AUDIO), 0u);
 	SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+// 省去窗口和存储接口，使用生产混音器、事件监听、时钟检查和 SDL dummy 音频线程。
+class CSoundDeviceTestAccess : public ::testing::Test
+{
+protected:
+	CSound m_Sound;
+	std::atomic<bool> m_HeardSample{false};
+	std::optional<std::string> m_OriginalDriver;
+	bool m_ChangedDriver = false;
+
+	void SetUp() override
+	{
+		bool HasDummy = false;
+		for(int i = 0; i < SDL_GetNumAudioDrivers(); ++i)
+			HasDummy |= std::string_view(SDL_GetAudioDriver(i)) == "dummy";
+		if(!HasDummy)
+			GTEST_SKIP() << "SDL dummy audio driver unavailable";
+		ASSERT_EQ(SDL_WasInit(SDL_INIT_AUDIO), 0u);
+		if(const char *pOld = SDL_GetHint(SDL_HINT_AUDIO_DRIVER))
+			m_OriginalDriver = pOld;
+		ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+		m_ChangedDriver = true;
+	}
+
+	void TearDown() override
+	{
+		m_Sound.Shutdown();
+		if(m_ChangedDriver)
+		{
+			SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+			const char *pRestored = SDL_GetHint(SDL_HINT_AUDIO_DRIVER);
+			if(m_OriginalDriver && (!pRestored || *m_OriginalDriver != pRestored))
+				SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, m_OriginalDriver->c_str(), SDL_HINT_OVERRIDE);
+		}
+	}
+
+	int Start(bool Enabled = true) { return m_Sound.InitPlayback(Enabled, 48000, 512); }
+	void Update(int Seconds) { m_Sound.UpdateDevice(time_get_impl() + Seconds * time_freq()); }
+	SDL_AudioDeviceID Device() const { return m_Sound.m_pDevice ? SDL_GetAudioStreamDevice(m_Sound.m_pDevice) : 0; }
+
+	void CheckSampleOutput()
+	{
+		std::array<short, 2048> aPcm;
+		aPcm.fill(4096);
+		const int Sample = m_Sound.LoadRawPcmFromMem(aPcm.data(), aPcm.size(), 48000, 1, false, "dummy");
+		ASSERT_GE(Sample, 0);
+		m_Sound.Play(0, Sample, ISound::FLAG_LOOP, 1.0f);
+		ASSERT_TRUE(SDL_SetAudioPostmixCallback(Device(), PostMix, this)) << SDL_GetError();
+		const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+		while(!m_HeardSample.load() && std::chrono::steady_clock::now() < Deadline)
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		EXPECT_TRUE(m_HeardSample.load());
+	}
+
+	static void SDLCALL PostMix(void *pUser, const SDL_AudioSpec *, float *pBuffer, int Bytes)
+	{
+		if(std::any_of(pBuffer, pBuffer + Bytes / sizeof(float), [](float Sample) { return Sample > 0.01f; }))
+			static_cast<CSoundDeviceTestAccess *>(pUser)->m_HeardSample.store(true);
+	}
+};
+
+TEST_F(CSoundDeviceTestAccess, DisabledSoundNeverOpensADevice)
+{
+	ASSERT_EQ(Start(false), 0);
+	Update(10);
+	EXPECT_FALSE(m_Sound.IsSoundEnabled());
+	EXPECT_EQ(Device(), 0u);
+	EXPECT_EQ(SDL_WasInit(SDL_INIT_AUDIO), 0u);
+}
+
+TEST_F(CSoundDeviceTestAccess, StartupFailureRetriesAndDeliversNonzeroSamples)
+{
+	ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "nonexistent-driver", SDL_HINT_OVERRIDE));
+	ASSERT_EQ(Start(), 0);
+	EXPECT_TRUE(m_Sound.IsSoundEnabled());
+	EXPECT_EQ(Device(), 0u);
+	ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+	Update(2);
+	ASSERT_NE(Device(), 0u) << SDL_GetError();
+	CheckSampleOutput();
+}
+
+TEST_F(CSoundDeviceTestAccess, AnotherActiveOutputDoesNotMakeAnAbsentDefaultAvailable)
+{
+	ASSERT_EQ(Start(), 0);
+	ASSERT_NE(Device(), 0u);
+	const char *pDefault = SDL_GetAudioDeviceName(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+	ASSERT_NE(pDefault, nullptr);
+	EXPECT_TRUE(SdlDefaultPlaybackAvailable(pDefault));
+	EXPECT_FALSE(SdlDefaultPlaybackAvailable("disconnected headset"));
+}
+
+TEST_F(CSoundDeviceTestAccess, StalledStreamIsReplacedAndPlaybackRecovers)
+{
+	ASSERT_EQ(Start(), 0);
+	const auto Previous = Device();
+	ASSERT_NE(Previous, 0u);
+	ASSERT_TRUE(SDL_PauseAudioDevice(Previous));
+	Update(2);
+	Update(10);
+	ASSERT_NE(Device(), 0u);
+	EXPECT_NE(Device(), Previous);
+	CheckSampleOutput();
+}
+
+TEST_F(CSoundDeviceTestAccess, HealthyStreamSurvivesOutputChangeNotification)
+{
+	ASSERT_EQ(Start(), 0);
+	const auto Previous = Device();
+	ASSERT_NE(Previous, 0u);
+	CheckSampleOutput();
+	SDL_Event Event{};
+	Event.type = SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED;
+	Event.adevice.which = Previous;
+	ASSERT_TRUE(SDL_PushEvent(&Event));
+	Update(10);
+	EXPECT_EQ(Device(), Previous);
+}
+
+TEST_F(CSoundDeviceTestAccess, RecorderPauseAndUnrelatedEventsKeepTheStream)
+{
+	ASSERT_EQ(Start(), 0);
+	const auto Previous = Device();
+	ASSERT_NE(Previous, 0u);
+	m_Sound.PauseAudioDevice();
+	SDL_Event Event{};
+	Event.type = SDL_EVENT_AUDIO_DEVICE_REMOVED;
+	Event.adevice.which = Previous;
+	Event.adevice.recording = true;
+	ASSERT_TRUE(SDL_PushEvent(&Event));
+	Update(10);
+	EXPECT_EQ(Device(), Previous);
+	EXPECT_TRUE(SDL_AudioDevicePaused(Device()));
+	m_Sound.UnpauseAudioDevice();
+	CheckSampleOutput();
+}
+
+TEST_F(CSoundDeviceTestAccess, RemovedLogicalOutputReopensWithoutWaitingForTimeout)
+{
+	ASSERT_EQ(Start(), 0);
+	const auto Previous = Device();
+	ASSERT_NE(Previous, 0u);
+	SDL_Event Event{};
+	Event.type = SDL_EVENT_AUDIO_DEVICE_REMOVED;
+	Event.adevice.which = Previous;
+	ASSERT_TRUE(SDL_PushEvent(&Event));
+	Update(0);
+	ASSERT_NE(Device(), 0u);
+	EXPECT_NE(Device(), Previous);
+	CheckSampleOutput();
 }

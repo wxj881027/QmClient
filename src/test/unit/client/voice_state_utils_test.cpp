@@ -463,6 +463,23 @@ TEST(VoiceUtils, VoiceIsPacketWithinAudibleRadiusRespectsDistanceAndOverride)
 	EXPECT_TRUE(VoiceIsPacketWithinAudibleRadius(LocalPos, FarPos, 32.0f, true));
 }
 
+TEST(VoiceCapture, MainMenuReleasesInputExceptForLocalMonitoring)
+{
+	EXPECT_FALSE(VoiceNeedsCapture(false, false, 0));
+	EXPECT_TRUE(VoiceNeedsCapture(false, false, 1));
+	EXPECT_FALSE(VoiceNeedsCapture(false, false, 2));
+}
+
+TEST(VoiceCapture, MutingReleasesInputEvenDuringLocalMonitoring)
+{
+	for(int TestMode : {0, 1, 2})
+	{
+		EXPECT_FALSE(VoiceNeedsCapture(false, true, TestMode));
+		EXPECT_FALSE(VoiceNeedsCapture(true, true, TestMode));
+		EXPECT_TRUE(VoiceNeedsCapture(true, false, TestMode));
+	}
+}
+
 TEST(VoiceUtils, VoiceAudioDeviceConfigEqualsForIdenticalRequests)
 {
 	SVoiceAudioDeviceConfig Left;
@@ -498,6 +515,9 @@ TEST(VoiceUtils, VoiceAudioDeviceConfigEqualsDetectsAnyFieldChange)
 
 	Changed = Base;
 	Changed.m_OutputStereo = true;
+	EXPECT_FALSE(VoiceAudioDeviceConfigEquals(Base, Changed));
+	Changed = Base;
+	Changed.m_CaptureRequested = true;
 	EXPECT_FALSE(VoiceAudioDeviceConfigEquals(Base, Changed));
 	EXPECT_EQ(VoiceDesiredOutputChannels(Base), 1);
 }

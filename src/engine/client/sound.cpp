@@ -177,10 +177,20 @@ void CSound::Mix(short *pFinalOut, unsigned Frames)
 
 void CSound::FillAudioStream(SDL_AudioStream *pStream, int AdditionalAmount)
 {
-	FillSdlPlaybackAudioStream(pStream, AdditionalAmount, 2, m_pCallbackBuffer, m_MaxFrames,
-		[this](int16_t *pBuffer, int Frames) {
+	bool FoundSignal = false;
+	const bool Filled = FillSdlPlaybackAudioStream(pStream, AdditionalAmount, 2, m_pCallbackBuffer, m_MaxFrames,
+		[this, &FoundSignal](int16_t *pBuffer, int Frames) {
 			Mix(pBuffer, Frames);
+			// 仅检查到第一段非静音数据，回调内不写日志、不保存采样。
+			if(!FoundSignal && !m_HasSignal.load(std::memory_order_relaxed))
+				FoundSignal = std::any_of(pBuffer, pBuffer + Frames * 2, [](int16_t Sample) { return Sample != 0; });
 		});
+	if(Filled)
+	{
+		if(FoundSignal)
+			m_HasSignal.store(true, std::memory_order_relaxed);
+		m_StreamFed.store(true, std::memory_order_relaxed);
+	}
 }
 
 static void SDLCALL SdlCallback(void *pUser, SDL_AudioStream *pStream, int AdditionalAmount, int TotalAmount)
@@ -192,10 +202,25 @@ static void SDLCALL SdlCallback(void *pUser, SDL_AudioStream *pStream, int Addit
 
 int CSound::Init()
 {
-	m_SoundEnabled = false;
 	m_pGraphics = Kernel()->RequestInterface<IEngineGraphics>();
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
+	log_info("audio/device", "enabled=%d volume=%d game=%d game_volume=%d music=%d mute_inactive=%d mix_hz=%d buffer=%d voice=%d mic_muted=%d",
+		g_Config.m_SndEnable, g_Config.m_SndVolume, g_Config.m_SndGame, g_Config.m_SndGameVolume, g_Config.m_SndMusic, g_Config.m_SndNonactiveMute, g_Config.m_SndRate, g_Config.m_SndBufferSize, g_Config.m_QmVoiceEnable, g_Config.m_QmVoiceMicMute);
+	if(g_Config.m_SndEnable)
+	{
+		UpdateVolume();
+		char aBufferSize[16];
+		str_format(aBufferSize, sizeof(aBufferSize), "%d", g_Config.m_SndBufferSize);
+		SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, aBufferSize);
+	}
+	return InitPlayback(g_Config.m_SndEnable != 0, g_Config.m_SndRate, g_Config.m_SndBufferSize);
+}
 
+int CSound::InitPlayback(bool Enabled, int Rate, int BufferSize)
+{
+	m_SoundEnabled = false;
+	m_DevicePaused = false;
+	m_PlaybackTime = 0;
 	// Initialize sample indices. We always need them to load sounds in
 	// the editor even if sound is disabled or failed to be enabled.
 	{
@@ -211,56 +236,52 @@ int CSound::Init()
 		m_aSamples[std::size(m_aSamples) - 1].m_NextFreeSampleIndex = SAMPLE_INDEX_FULL;
 	}
 
-	if(!g_Config.m_SndEnable)
+	if(!Enabled)
 		return 0;
 
-	if(!SDL_InitSubSystem(SDL_INIT_AUDIO))
-	{
-		log_error("sound", "Unable to init SDL audio: %s", SDL_GetError());
-		return -1;
-	}
-
-	m_AudioSpec.freq = g_Config.m_SndRate;
+	m_AudioSpec.freq = Rate;
 	m_AudioSpec.format = SDL_AUDIO_S16;
 	m_AudioSpec.channels = 2;
-
-	char aBufferSize[16];
-	str_format(aBufferSize, sizeof(aBufferSize), "%d", g_Config.m_SndBufferSize);
-	SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, aBufferSize);
 
 	// The spec given to SDL_OpenAudioDeviceStream is the app's side of the stream: the
 	// callback has to produce data at this rate and SDL resamples it for the device.
 	m_MixingRate = m_AudioSpec.freq;
 
-	m_MaxFrames = 2 * g_Config.m_SndBufferSize;
+	m_MaxFrames = 2 * BufferSize;
 #if defined(CONF_VIDEORECORDER)
 	m_MaxFrames = std::max(m_MaxFrames, 1024u * 2u); // make the buffer bigger just in case
 #endif
 	m_pMixBuffer = (int *)calloc(m_MaxFrames * 2, sizeof(int));
 	m_pCallbackBuffer = (short *)calloc(m_MaxFrames * 2, sizeof(short));
 
-	if(m_pMixBuffer == nullptr || m_pCallbackBuffer == nullptr || !SDL_AddEventWatch(HandleAudioDeviceEvent, this))
+	if(m_pMixBuffer == nullptr || m_pCallbackBuffer == nullptr)
 	{
 		free(m_pMixBuffer);
 		free(m_pCallbackBuffer);
 		m_pMixBuffer = nullptr;
 		m_pCallbackBuffer = nullptr;
-		SDL_QuitSubSystem(SDL_INIT_AUDIO);
-		log_error("sound", "Unable to allocate audio buffers or register device events");
+		log_error("sound", "Unable to allocate audio buffers");
 		return -1;
 	}
+	// 设备暂不可用时仍加载音效，待 SDL 初始化或耳机连接成功后直接播放。
 	m_SoundEnabled = true;
-	UpdateVolume();
 	m_DeviceChanged.store(true, std::memory_order_relaxed);
-	UpdateDevice();
+	UpdateDevice(time_get());
 	return 0;
 }
 
 bool SDLCALL CSound::HandleAudioDeviceEvent(void *pUser, SDL_Event *pEvent)
 {
-	if((pEvent->type == SDL_EVENT_AUDIO_DEVICE_ADDED || pEvent->type == SDL_EVENT_AUDIO_DEVICE_REMOVED) && !pEvent->adevice.recording)
+	if((pEvent->type == SDL_EVENT_AUDIO_DEVICE_ADDED || pEvent->type == SDL_EVENT_AUDIO_DEVICE_REMOVED || pEvent->type == SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED) && !pEvent->adevice.recording)
 	{
-		static_cast<CSound *>(pUser)->m_DeviceChanged.store(true, std::memory_order_relaxed);
+		auto *pSound = static_cast<CSound *>(pUser);
+		// 事件可能来自其他线程，设备销毁和重开只在主线程进行。
+		if(pEvent->type == SDL_EVENT_AUDIO_DEVICE_REMOVED)
+		{
+			auto Removed = pEvent->adevice.which;
+			pSound->m_LogicalDevice.compare_exchange_strong(Removed, 0, std::memory_order_relaxed);
+		}
+		pSound->m_DeviceChanged.store(true, std::memory_order_release);
 	}
 	return true;
 }
@@ -274,11 +295,31 @@ bool CSound::OpenDevice()
 	if(m_pDevice == nullptr)
 		return false;
 
+	const auto Device = SDL_GetAudioStreamDevice(m_pDevice);
+	if(!Device)
+	{
+		CloseDevice();
+		return false;
+	}
+	m_LogicalDevice.store(Device, std::memory_order_relaxed);
+	m_StreamFed.store(false, std::memory_order_relaxed);
+	m_HasSignal.store(false, std::memory_order_relaxed);
+	m_ReportedFeed = false;
+	m_ReportedSignal = false;
 	if(!m_DevicePaused && !SDL_ResumeAudioStreamDevice(m_pDevice))
 	{
 		CloseDevice();
 		return false;
 	}
+	SDL_AudioSpec Spec{};
+	int Frames = 0;
+	SDL_GetAudioDeviceFormat(Device, &Spec, &Frames);
+	// 容纳大缓冲、低采样率设备的正常回调间隔。
+	m_FeedTimeout = 3 * time_freq();
+	if(Spec.freq > 0 && Frames > 0)
+		m_FeedTimeout = std::max(m_FeedTimeout, 3 * time_freq() * Frames / Spec.freq);
+	m_FeedDeadline = time_get_impl() + m_FeedTimeout;
+	log_info("audio/device", "Default playback opened: driver='%s' device=%u format=%dch@%dHz frames=%d", SDL_GetCurrentAudioDriver(), Device, Spec.channels, Spec.freq, Frames);
 	return true;
 }
 
@@ -287,42 +328,75 @@ void CSound::CloseDevice()
 	if(m_pDevice == nullptr)
 		return;
 
+	m_LogicalDevice.store(0, std::memory_order_relaxed);
 	SDL_DestroyAudioStream(m_pDevice);
 	m_pDevice = nullptr;
 }
 
-void CSound::UpdateDevice()
+void CSound::UpdateDevice(int64_t Now)
 {
-	// SDL keeps the stream running and moves it to the new device on its own when the
-	// default device changes, so it only has to be opened once one becomes available
-	if(!m_SoundEnabled || m_pDevice != nullptr)
+	if(!m_SoundEnabled || (Now < m_NextDeviceCheck && !m_DeviceChanged.load(std::memory_order_acquire)))
 		return;
-
-	// 客户端只有一个游戏混音器，重试时间只在主线程使用。
-	static int64_t s_NextAttempt = 0;
-	const bool DeviceChanged = m_DeviceChanged.exchange(false, std::memory_order_relaxed);
-	if(!DeviceChanged && time_get() < s_NextAttempt)
-		return;
-
-	// 先确认有输出设备，再调用可能阻塞的设备打开操作。
-	int NumDevices = 0;
-	SDL_free(SDL_GetAudioPlaybackDevices(&NumDevices));
-	if(NumDevices > 0)
+	const bool DeviceChanged = m_DeviceChanged.exchange(false, std::memory_order_acquire);
+	m_NextDeviceCheck = Now + time_freq();
+	if(!m_AudioInitialized)
 	{
-		if(OpenDevice())
+		if(!SDL_InitSubSystem(SDL_INIT_AUDIO))
 		{
-			log_info("sound", "Audio device connected, using audio driver '%s'", SDL_GetCurrentAudioDriver());
+			if(DeviceChanged)
+			{
+				log_error("sound", "Unable to init SDL audio, will retry: %s", SDL_GetError());
+				log_warn("audio/device", "Audio initialization failed, retrying");
+			}
+			m_NextDeviceCheck = time_get_impl() + time_freq();
 			return;
 		}
-		if(DeviceChanged)
-			log_error("sound", "Unable to open audio device: %s", SDL_GetError());
+		m_AudioInitialized = true;
+		if(!SDL_AddEventWatch(HandleAudioDeviceEvent, this))
+			log_warn("sound", "Unable to watch audio devices, using polling: %s", SDL_GetError());
+	}
+
+	// SDL 默认设备迁移失败时会保留旧流，断开的设备甚至仍会请求数据。
+	// 名称只用于判断路由是否一致，重开时始终跟随系统默认输出。
+	const char *pDefault = SDL_GetAudioDeviceName(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+	const bool WasOpen = m_pDevice != nullptr;
+	const bool Available = (WasOpen && !DeviceChanged) || SdlDefaultPlaybackAvailable(pDefault);
+	if(WasOpen)
+	{
+		const auto Device = m_LogicalDevice.load(std::memory_order_relaxed);
+		const char *pCurrent = Device ? SDL_GetAudioDeviceName(Device) : nullptr;
+		const bool Fed = m_StreamFed.exchange(false, std::memory_order_relaxed);
+		if(Fed || m_DevicePaused)
+			m_FeedDeadline = Now + m_FeedTimeout;
+		const bool Signal = m_HasSignal.load(std::memory_order_relaxed);
+		if((Fed && !m_ReportedFeed) || (Signal && !m_ReportedSignal))
+		{
+			log_info("audio/device", "Playback callback active: nonzero_pcm=%d effective_volume=%d", Signal, m_SoundVolume.load(std::memory_order_relaxed));
+			m_ReportedFeed = true;
+			m_ReportedSignal = Signal;
+		}
+		if(!Available || !pCurrent)
+			log_info("audio/device", "Playback device disconnected");
+		else if(pDefault && str_comp(pCurrent, pDefault) != 0)
+			log_info("audio/device", "Playback still routed to previous device, reopening default");
+		else if(Now >= m_FeedDeadline)
+			log_warn("audio/device", "Playback stream stalled, reopening default");
+		else
+			return;
+		CloseDevice();
+	}
+	if(Available)
+	{
+		if(!OpenDevice() && (DeviceChanged || WasOpen))
+		{
+			log_error("sound", "Unable to open default playback, will retry: %s", SDL_GetError());
+			log_warn("audio/device", "Default playback failed to open, retrying");
+		}
 	}
 	else if(DeviceChanged)
-	{
-		log_info("sound", "Waiting for an available playback device");
-	}
+		log_info("audio/device", "Waiting for an available default playback device");
 	// 从驱动返回后开始计时，避免驱动打开失败后立即再试。
-	s_NextAttempt = time_get() + time_freq();
+	m_NextDeviceCheck = time_get_impl() + time_freq();
 }
 
 bool CSound::HasAudioOutput() const
@@ -337,7 +411,7 @@ bool CSound::HasAudioOutput() const
 int CSound::Update()
 {
 	UpdateVolume();
-	UpdateDevice();
+	UpdateDevice(time_get());
 	AdvancePlayback();
 	return 0;
 }
@@ -395,12 +469,13 @@ void CSound::Shutdown()
 {
 	StopAll();
 
-	if(m_SoundEnabled)
+	if(m_AudioInitialized)
 	{
 		// 先停止回调，再释放本实例持有的 SDL 音频引用和混音数据。
 		SDL_RemoveEventWatch(HandleAudioDeviceEvent, this);
 		CloseDevice();
 		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+		m_AudioInitialized = false;
 	}
 
 	free(m_pCallbackBuffer);
@@ -1271,7 +1346,13 @@ void CSound::UnpauseAudioDevice()
 	m_DevicePaused = false;
 	if(m_pDevice != nullptr)
 	{
-		SDL_ResumeAudioStreamDevice(m_pDevice);
+		m_FeedDeadline = time_get_impl() + m_FeedTimeout;
+		if(!SDL_ResumeAudioStreamDevice(m_pDevice))
+		{
+			log_error("sound", "Unable to resume playback: %s", SDL_GetError());
+			CloseDevice();
+			m_DeviceChanged.store(true, std::memory_order_relaxed);
+		}
 	}
 }
 
