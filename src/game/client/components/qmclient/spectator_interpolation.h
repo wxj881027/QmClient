@@ -14,8 +14,8 @@ class CQmSpectatorInterpolation
 {
 	// 最高每 tick 一份快照，保留两 tick 缓冲和恢复时的追帧余量。
 	static constexpr int HISTORY_SIZE = 5;
-	static constexpr double MIN_DELAY = SERVER_TICK_SPEED * 0.020;
-	static constexpr double MAX_DELAY = SERVER_TICK_SPEED * 0.040;
+	static constexpr double MIN_DELAY = static_cast<double>(SERVER_TICK_SPEED) * 0.020;
+	static constexpr double MAX_DELAY = static_cast<double>(SERVER_TICK_SPEED) * 0.040;
 
 	struct CSample
 	{

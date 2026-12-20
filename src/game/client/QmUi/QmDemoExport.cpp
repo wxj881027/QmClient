@@ -414,9 +414,9 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 		RenderDemoExportSettings(Common, false);
 		RenderDemoPlaybackSettings(Row(qm_demo_ui::PlaybackGroupHeight(Metrics)));
 		static CButtonContainer s_Display, s_Advanced;
-		CUIRect ToggleRow = Row();
+		const CUIRect VideoOptionsRow = Row();
 		CUIRect Display, Advanced;
-		ToggleRow.VSplitMid(&Display, &Advanced, std::min(Metrics.m_LineSpacing, ToggleRow.w * 0.1f));
+		VideoOptionsRow.VSplitMid(&Display, &Advanced, std::min(Metrics.m_LineSpacing, VideoOptionsRow.w * 0.1f));
 		if(OptionsButton(&s_Display, Localize("Demo display"), Export.m_Display, Display))
 			Export.m_Display = !Export.m_Display;
 		if(OptionsButton(&s_Advanced, Localize("Advanced encoding and segmentation"), Export.m_Advanced, Advanced))
