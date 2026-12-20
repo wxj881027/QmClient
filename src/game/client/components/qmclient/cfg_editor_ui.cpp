@@ -1582,6 +1582,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	// 视觉行框的顶部仍从 VMargin 后开始，行号、当前行高亮和滚动都按它推进。
 	const float RowOriginY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING;
 	const float RowContentInsetY = qm_cfg_editor::RowContentInsetFor(RowStep, LineHeight, VisualTop, VisualBottom);
+	State.m_Editor.SetCaretBarCenterOffsetY(RowStep * 0.5f - RowContentInsetY);
 	// 正文排版矩形从完整行中心对应的文字顶端开始；点击命中仍使用 EditRect，
 	// 所以缩进只影响文字与光标，不会缩小整块编辑区的交互范围。
 	const float TextOriginY = RowOriginY + RowContentInsetY;

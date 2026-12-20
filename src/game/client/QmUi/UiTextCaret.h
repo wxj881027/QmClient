@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <optional>
 
 class IGraphics;
 
@@ -71,6 +72,8 @@ namespace qm_text_caret
 		// 输入框文字区域。只用于横向夹取：窄框里光标不许越过右边界。
 		// 纵向不夹取——多行滚动的光标允许随内容移出可视带，靠绘制裁剪而不是贴边。
 		CUIRect m_HorizBounds{};
+		// 有行高亮的编辑器指定当前行中心，竖线连同描边限制在一个字框高度内。
+		std::optional<float> m_BarCenterY = std::nullopt;
 	};
 
 	struct SCaretShape
@@ -157,6 +160,12 @@ namespace qm_text_caret
 		case EStyle::BAR:
 		default:
 			Rect = {Params.m_Cell.m_X, Params.m_Cell.m_Y, Thickness, Height};
+			if(Params.m_BarCenterY)
+			{
+				Outline = std::min(Outline, std::max(0.0f, (Height - Thickness) * 0.5f));
+				Rect.h = Height - Outline * 2.0f;
+				Rect.y = *Params.m_BarCenterY - Rect.h * 0.5f;
+			}
 			// 竖线按胶囊收圆：两端是圆头，与正文字形的圆角笔画同一种观感。
 			Radius = Thickness * 0.5f;
 			break;
