@@ -366,6 +366,9 @@ void CTClient::OnInit()
 
 void CTClient::OnShutdown()
 {
+	// 退出时即使客户端仍处于 ONLINE，也要把最终离线状态写出并回收写线程。
+	UpdateLocalStateFile(true);
+	m_LocalStateWriter.FlushAndStop();
 	InvalidateGoresDistanceField();
 	ShutdownUpdateLifecycle();
 	ResetGoresConfigOverrides();
@@ -1365,6 +1368,45 @@ void CTClient::OnUpdate()
 	MaybeSaveMapNotes();
 	ApplyFocusModeEffects();
 	ApplyGoresFastInputLink();
+	UpdateLocalStateFile();
+}
+
+void CTClient::UpdateLocalStateFile(bool Closing)
+{
+	const char *pPath = g_Config.m_QmLocalStateFile;
+	if(pPath[0] == '\0' && !m_LocalStateWriter.HasOutputPath())
+		return;
+
+	SQmLocalStateSnapshot State;
+	if(!Closing && Client()->State() == IClient::STATE_ONLINE)
+	{
+		State.m_Online = true;
+		State.m_DummyConnected = Client()->DummyConnected();
+		State.m_Active = g_Config.m_ClDummy;
+		for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+		{
+			if(Dummy == 1 && !State.m_DummyConnected)
+				continue;
+
+			const int ClientId = GameClient()->m_aLocalIds[Dummy];
+			if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+				continue;
+
+			const auto &ClientData = GameClient()->m_aClients[ClientId];
+			const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
+			SQmLocalStateTee &Tee = Dummy == 0 ? State.m_Main : State.m_Dummy;
+			Tee.m_Alive = Character.m_Active;
+			Tee.m_Spec = ClientData.m_Paused || ClientData.m_Spec ||
+				     (Dummy == State.m_Active && GameClient()->m_Snap.m_SpecInfo.m_Active);
+			if(Character.m_HasExtendedData)
+			{
+				Tee.m_FreezeEnd = Character.m_ExtendedData.m_FreezeEnd;
+				Tee.m_Frozen = Tee.m_FreezeEnd != 0;
+				Tee.m_DeepFrozen = Tee.m_FreezeEnd == -1;
+			}
+		}
+	}
+	m_LocalStateWriter.Update(Storage(), pPath, State, time_get(), time_freq(), Closing);
 }
 
 void CTClient::OnRender()
@@ -1986,6 +2028,7 @@ void CTClient::OnStateChange(int NewState, int OldState)
 	{
 		ResetPlayerStats(-1);
 	}
+	UpdateLocalStateFile();
 }
 
 void CTClient::CheckDuoPracticeRescue()

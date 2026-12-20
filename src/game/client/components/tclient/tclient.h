@@ -33,6 +33,7 @@
 #include <game/client/components/qmclient/map_progress.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/practice_rescue.h>
+#include <game/client/components/qmclient/qm_local_state_file.h>
 #include <game/client/components/qmclient/red_packet_auto_claim.h>
 #include <game/client/components/qmclient/route_render_cache.h>
 #include <game/client/components/qmclient/route_start_index.h>
@@ -328,6 +329,9 @@ class CTClient : public CComponent
 	char m_aTextPopupFont[256] = "";
 	CQmHammerWakeupActionTracker m_HammerWakeupActionTracker;
 	void CheckHammerWakeupActions();
+	// 把本地 Tee 的冻结/在线状态导出给外部程序；默认空路径关闭。
+	CQmLocalStateFileWriter m_LocalStateWriter;
+	void UpdateLocalStateFile(bool Closing = false);
 	void AddFreezeWakeupPopup(int WokenDummy);
 	bool EnsureTextPopupCache(int TextType);
 	bool AddTextPopup(int AnchorClientId, int TextType, bool UseRollingColor, ColorRGBA Color);

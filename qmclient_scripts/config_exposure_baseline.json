@@ -92,6 +92,11 @@
 			"note": "启动计数，用于运营提示阈值"
 		},
 		{
+			"name": "qm_local_state_file",
+			"category": "console-only",
+			"note": "本地 Tee 状态 JSON 导出路径，供外部程序读取；默认空关闭，仅通过控制台或配置文件设置"
+		},
+		{
 			"name": "qm_mobile_crash_report_export",
 			"category": "console-only",
 			"note": "仅移动端下次启动导出崩溃报告，桌面设置页不提供入口"

@@ -699,6 +699,8 @@ MACRO_CONFIG_INT(QmConsoleLineSpacing, qm_console_line_spacing, 0, 0, 24, CFGFLA
 // 悬浮反馈形态：0 缩放，1 边框高亮；全站按钮与控件共用同一档。
 MACRO_CONFIG_INT(QmUiHoverStyle, qm_ui_hover_style, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hover feedback style: 0 = scale, 1 = border highlight")
 MACRO_CONFIG_STR(QmBlockWordsFile, qm_block_words_file, 1024, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat word list file")
+// 本地 Tee 状态导出文件（绝对路径或相对配置目录），默认空关闭。
+MACRO_CONFIG_STR(QmLocalStateFile, qm_local_state_file, 1024, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Local tee state JSON file for external programs (empty = disabled)")
 MACRO_CONFIG_STR(QmSidebarCardOrder, qm_sidebar_card_order, 2048, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "QmClient sidebar module order")
 MACRO_CONFIG_STR(QmSidebarCardCollapsed, qm_sidebar_card_collapsed, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "QmClient sidebar module collapse state")
 

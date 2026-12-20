@@ -4316,6 +4316,8 @@ if(CLIENT)
     components/qmclient/qm_realtime_users.h
     components/qmclient/qm_json_fields.h
     components/qmclient/qm_identity_file.h
+    components/qmclient/qm_local_state_file.cpp
+    components/qmclient/qm_local_state_file.h
     components/qmclient/qm_json_send.h
     components/qmclient/qmclient.cpp
     components/qmclient/qmclient.h
@@ -6507,6 +6509,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_json_send_test.cpp
     src/test/integration/qmclient/client/qm_json_send_roundtrip_test.cpp
     src/test/integration/qmclient/client/qm_identity_file_test.cpp
+    src/test/integration/qmclient/client/qm_local_state_file_writer_test.cpp
+    src/test/unit/qmclient/client/qm_local_state_file_test.cpp
     src/test/integration/qmclient/client/qm_map_history_storage_test.cpp
     src/test/integration/qmclient/client/qm_map_history_load_test.cpp
     src/test/integration/qmclient/client/qm_map_history_rows_test.cpp
@@ -7058,6 +7062,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/qm_markdown.cpp
     src/game/client/components/qmclient/qm_markdown_broadcast.cpp
     src/game/client/components/qmclient/qm_realtime.cpp
+    src/game/client/components/qmclient/qm_local_state_file.cpp
     src/game/client/components/qmclient/qm_json_tracked_allocator.cpp
     src/game/client/components/qmclient/qm_realtime_users.cpp
     src/game/client/components/qmclient/update_version.cpp

@@ -18693,6 +18693,22 @@ turkish = "Yerel TTML dosyası"
 polish = "Lokalny plik TTML"
 
 [[message]]
+key = "Local tee state JSON file for external programs (empty = disabled)"
+[message.translations]
+simplified_chinese = "本地 Tee 状态 JSON 文件，供外部程序读取（留空 = 关闭）"
+traditional_chinese = "本機 Tee 狀態 JSON 檔案，供外部程式讀取（留空 = 關閉）"
+japanese = "外部プログラム向けのローカル Tee 状態 JSON ファイル（空 = 無効）"
+korean = "외부 프로그램용 로컬 티 상태 JSON 파일 (비어 있으면 비활성화)"
+russian = "JSON-файл локального состояния ти для внешних программ (пусто = отключено)"
+german = "JSON-Datei mit lokalem Tee-Status für externe Programme (leer = deaktiviert)"
+spanish = "Archivo JSON de estado local del tee para programas externos (vacío = desactivado)"
+french = "Fichier JSON d’état local du tee pour les programmes externes (vide = désactivé)"
+brazilian_portuguese = "Arquivo JSON de estado local do tee para programas externos (vazio = desativado)"
+portuguese = "Ficheiro JSON de estado local do tee para programas externos (vazio = desativado)"
+turkish = "Harici programlar için yerel tee durumu JSON dosyası (boş = devre dışı)"
+polish = "Plik JSON lokalnego stanu tee dla programów zewnętrznych (pusto = wyłączone)"
+
+[[message]]
 key = "Lock both teams immediately when entering solo split mode"
 [message.translations]
 simplified_chinese = "进入单刷分队模式后，本体和分身各自加入队伍时自动锁队，避免其他玩家进入。"
