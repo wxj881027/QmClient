@@ -3,6 +3,8 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "qm_ime_manager.h"
 
+#include "QmUi/QmImeRenderState.h"
+#include "QmUi/QmUiPerf.h"
 #include "gameclient.h"
 #include "lineinput.h"
 #include "ui.h"
@@ -127,5 +129,49 @@ void CQmImeManager::RenderCandidatePopup()
 		return;
 	}
 
-	m_CandidatePopup.Render(m_pGameClient, BuildPopupState());
+	CUiRuntimeV2 &Runtime = *m_pGameClient->UiRuntimeV2();
+	m_CandidatePopup.Render(*m_pGameClient->Ui(), Runtime.AnimRuntime(), Runtime.Tree(), BuildPopupState());
+}
+
+void CQmEditorIme::Reset()
+{
+	m_pOwner = nullptr;
+	m_Popup.Reset();
+	m_AnimRuntime.Reset();
+	m_Tree.Reset();
+}
+
+void CQmEditorIme::OnFrame(CUi &Ui)
+{
+	const IInput &Input = *Ui.Input();
+	auto Frame = QmImePrepareEditorFrame(Input, QmImeShouldRenderCustomCandidateUi(Input.UsesNativeImeUi()), g_Config.m_QmNewIme);
+	if(m_pOwner != nullptr && m_pOwner != Frame.m_pOwner)
+		Reset();
+
+	if(Frame.m_Action == EQmImeCandidateRenderAction::LEGACY)
+	{
+		if(Input.GetCandidateCount() <= 0)
+			return;
+		const CQmImeScreenState ScreenState(*Ui.Graphics(), *Ui.TextRender());
+		const CQmImeTextColorState ColorState(*Ui.TextRender());
+		CLineInput::RenderLegacyCandidates();
+		return;
+	}
+	if(!Frame.m_State || (m_pOwner == nullptr && !QmImeHasPopupContent(*Frame.m_State)))
+		return;
+
+	// 编辑器不运行游戏菜单的帧循环，单独推进候选栏，避免动画停在透明的首帧。
+	m_pOwner = Frame.m_pOwner;
+	m_AnimRuntime.Advance(QmUiRenderDeltaSeconds(Ui.Client()->RenderFrameTime()));
+	SUiAnimCompleteEvent Completed;
+	while(m_AnimRuntime.PollCompletedEvent(Completed))
+	{
+		// 候选栏只使用动画当前值，不保留已完成的轨道通知。
+	}
+	m_Tree.EndFrame(m_AnimRuntime);
+	m_Tree.BeginFrame();
+	const CUiScopedGaussianBlur GaussianBlurScope(&Ui);
+	m_Popup.Render(Ui, m_AnimRuntime, m_Tree, std::move(Frame.m_State));
+	if(!m_Popup.IsVisible())
+		Reset();
 }

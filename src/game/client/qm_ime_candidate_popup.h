@@ -14,7 +14,10 @@
 #include <vector>
 
 class CGameClient;
+class CQmAnimationBackend;
 class CUIRect;
+class CUi;
+class CUiV2Tree;
 
 void QmImeRenderStylePreview(CGameClient *pGameClient, const CUIRect &Rect);
 
@@ -67,7 +70,8 @@ class CQmImeCandidatePopup
 {
 public:
 	void Reset();
-	void Render(CGameClient *pGameClient, std::optional<SQmImePopupState> &&State);
+	bool IsVisible() const { return m_WasVisible; }
+	void Render(CUi &Ui, CQmAnimationBackend &AnimRuntime, CUiV2Tree &Tree, std::optional<SQmImePopupState> &&State);
 
 private:
 	struct SPresentationTargets
