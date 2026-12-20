@@ -4,7 +4,9 @@ Voice chat, but the audio travels over a dedicated voice service, not bound to t
 
 ## In game
 
-Three things you can feel directly:
+With voice enabled, your row stays on the HUD. Microphone and speaker icons show when you transmit or hear audio. A red slash means muted or zero volume. An amber slash means the device is unavailable. The bars follow the audio you send. A connection warning appears in their place if the link fails.
+
+Each player you hear gets a separate row. When they stop talking, the bars settle quickly and their name stays visible for seven seconds.
 
 Voice and the game run on two separate paths. When the game lags, drops packets or disconnects, voice may still be up; the other way round, voice dying does not stop you from running the map.
 
@@ -24,6 +26,7 @@ When you hear nothing, check in this order:
 | Symptom | Check first |
 |---|---|
 | No sound at all | Whether "Enable voice" is on, whether "Output device" is set wrong |
+| Push-to-talk works but automatic speech is silent | Enable "Hear voice-activated speech" on your voice card. It is on by default. Turning it off limits automatic speech to players on your VAD allowlist. |
 | Only one person is silent | Whether your distance exceeds the radius, whether that person is muted |
 | Teammates can't hear you | "Input device", whether the talk key is held, "Microphone volume" |
 | Intermittent audio | The connection status on the card and the network, not game latency |

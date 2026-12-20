@@ -721,28 +721,154 @@ namespace VoiceUtils
 		return Flags;
 	}
 
+	void SVoiceOverlayFrame::SortAndLimit(int MaxRows)
+	{
+		if(m_Count <= 1)
+			return;
+		// 首行始终留给本机。仅在放不下时优先保留当前发言者。
+		const bool Overflow = m_Count > MaxRows;
+		std::sort(m_aEntries.begin() + 1, m_aEntries.begin() + m_Count, [Overflow](const auto &Left, const auto &Right) {
+			if(Overflow && Left.m_Active != Right.m_Active)
+				return Left.m_Active;
+			if(Left.m_StartMs != Right.m_StartMs)
+				return Left.m_StartMs < Right.m_StartMs;
+			return Left.m_ClientId < Right.m_ClientId;
+		});
+		m_Count = std::clamp(MaxRows, 1, m_Count);
+	}
+
+	static EVoiceDeviceState DeviceState(bool Muted, bool Ready, bool Unavailable)
+	{
+		if(Muted)
+			return EVoiceDeviceState::MUTED;
+		if(Unavailable)
+			return EVoiceDeviceState::UNAVAILABLE;
+		return Ready ? EVoiceDeviceState::READY : EVoiceDeviceState::WAITING;
+	}
+
+	EVoiceDeviceState SVoiceDevices::Mic() const
+	{
+		return DeviceState(m_MicMuted, m_CaptureReady, m_CaptureUnavailable);
+	}
+
+	EVoiceDeviceState SVoiceDevices::Output() const
+	{
+		return DeviceState(m_OutputMuted, m_OutputReady, m_OutputUnavailable);
+	}
+
+	static const char *DeviceStatusKey(EVoiceDeviceState State)
+	{
+		switch(State)
+		{
+		case EVoiceDeviceState::MUTED: return "muted";
+		case EVoiceDeviceState::READY: return "ready";
+		case EVoiceDeviceState::UNAVAILABLE: return "unavailable";
+		case EVoiceDeviceState::WAITING: return "waiting";
+		}
+		return "waiting";
+	}
+
 	const char *VoiceUiMicStatus(const SVoiceUiStatus &Status)
 	{
-		if(!Status.m_Enabled)
-			return "disabled";
-		if(Status.m_MicMuted)
-			return "muted";
-		if(Status.m_CaptureReady)
-			return "ready";
-		if(Status.m_CaptureUnavailable)
-			return "unavailable";
-		return "waiting";
+		return Status.m_Enabled ? DeviceStatusKey(Status.Mic()) : "disabled";
 	}
 
 	const char *VoiceUiOutputStatus(const SVoiceUiStatus &Status)
 	{
-		if(!Status.m_Enabled)
-			return "disabled";
-		if(Status.m_OutputReady)
-			return "ready";
-		if(Status.m_OutputUnavailable)
-			return "unavailable";
-		return "waiting";
+		return Status.m_Enabled ? DeviceStatusKey(Status.Output()) : "disabled";
+	}
+
+	bool VoiceKeepaliveDue(int64_t Now, int64_t LastTx, int64_t Frequency)
+	{
+		// 按住说话键并不代表有音频发出。静音、设备未就绪时仍需入房并保持接收。
+		return LastTx == 0 || Now - LastTx >= 2 * Frequency;
+	}
+
+	static constexpr int64_t VOICE_ROW_VISIBLE_MS = 7000;
+	static constexpr int64_t VOICE_COLUMN_MS = 40;
+	static constexpr int64_t VOICE_RELEASE_MS = 160;
+
+	void CVoiceOverlayState::Forget(int ClientId)
+	{
+		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
+			m_aChannels[ClientId] = {};
+	}
+
+	void CVoiceOverlayState::Observe(int ClientId, int64_t NowMs, float Peak)
+	{
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || NowMs < 0 || !std::isfinite(Peak))
+			return;
+		auto &Channel = m_aChannels[ClientId];
+		const int64_t Gap = Channel.m_LastMs >= 0 ? NowMs - Channel.m_LastMs : 0;
+		if(Channel.m_LastMs < 0 || Gap < 0 || Gap >= VOICE_ROW_VISIBLE_MS)
+			Channel.m_StartMs = NowMs;
+
+		auto &aPeaks = Channel.m_aPeaks;
+		if(Channel.m_LastMs < 0 || Gap < 0 || Gap >= VOICE_RELEASE_MS)
+			aPeaks.fill(0.0f);
+		else
+		{
+			const int Steps = (int)(NowMs / VOICE_COLUMN_MS - Channel.m_LastMs / VOICE_COLUMN_MS);
+			if(Steps >= VOICE_WAVE_BARS)
+				aPeaks.fill(0.0f);
+			else if(Steps > 0)
+			{
+				std::move(aPeaks.begin() + Steps, aPeaks.end(), aPeaks.begin());
+				std::fill(aPeaks.end() - Steps, aPeaks.end(), 0.0f);
+			}
+		}
+		aPeaks.back() = std::max(aPeaks.back(), std::clamp(Peak, 0.0f, 1.0f));
+		Channel.m_LastMs = NowMs;
+	}
+
+	int CVoiceOverlayState::RecentPeers(int64_t NowMs, const std::array<int, 2> &aLocalIds) const
+	{
+		int Count = 0;
+		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		{
+			const int64_t Last = m_aChannels[Id].m_LastMs;
+			if(Id != aLocalIds[0] && Id != aLocalIds[1] && Last >= 0 && NowMs - Last <= 3000)
+				++Count;
+		}
+		return Count;
+	}
+
+	void CVoiceOverlayState::Collect(int64_t NowMs, int LocalId, const std::array<int, 2> &aLocalIds, const TNames &aaNames, bool Transmitting, SVoiceOverlayFrame &Out) const
+	{
+		Out.m_Count = 0;
+		Out.m_Playing = false;
+		if(LocalId < 0 || LocalId >= MAX_CLIENTS)
+			return;
+
+		const auto AddRow = [&](int Id, bool Local) {
+			const auto &Channel = m_aChannels[Id];
+			const int64_t Age = Channel.m_LastMs < 0 ? VOICE_ROW_VISIBLE_MS : std::max<int64_t>(0, NowMs - Channel.m_LastMs);
+			if(!Local && (Age >= VOICE_ROW_VISIBLE_MS || !aaNames[Id][0]))
+				return;
+
+			auto &Row = Out.m_aEntries[Out.m_Count++];
+			Row.m_ClientId = Id;
+			Row.m_StartMs = Channel.m_StartMs;
+			str_copy(Row.m_aName, aaNames[Id].data());
+			const bool Ready = Local ? Transmitting && Out.m_Devices.Mic() == EVoiceDeviceState::READY : Out.m_Devices.Output() == EVoiceDeviceState::READY;
+			Row.m_Active = Ready && Age < VOICE_RELEASE_MS;
+			if(!Row.m_Active)
+			{
+				Row.m_aWave.fill(0.0f);
+				return;
+			}
+
+			Out.m_Playing |= !Local;
+			// 名字保留七秒，音量包络在断流后快速归零。按采样时间读取，不受绘制帧率影响。
+			const float Envelope = std::min(1.0f, (float)(VOICE_RELEASE_MS - Age) / (VOICE_RELEASE_MS - VOICE_COLUMN_MS));
+			for(int i = 0; i < VOICE_WAVE_BARS; ++i)
+				Row.m_aWave[i] = std::sqrt(Channel.m_aPeaks[i]) * Envelope;
+		};
+
+		AddRow(LocalId, true);
+		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+			if(Id != LocalId && Id != aLocalIds[0] && Id != aLocalIds[1])
+				AddRow(Id, false);
 	}
 
 	const char *VoiceUiServerStatus(const SVoiceUiStatus &Status)

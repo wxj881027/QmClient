@@ -14096,6 +14096,22 @@ turkish = "Çekiç sallama"
 polish = "Zamach młotkiem"
 
 [[message]]
+key = "Hear voice-activated speech"
+[message.translations]
+simplified_chinese = "接收自动开麦语音"
+traditional_chinese = "接收自動開麥語音"
+japanese = "音声検出による自動送信を受信する"
+korean = "음성 감지로 전송된 음성 듣기"
+russian = "Слышать игроков с активацией микрофона голосом"
+german = "Spieler mit Sprachaktivierung hören"
+spanish = "Oír a jugadores con activación por voz"
+french = "Entendre les joueurs en activation vocale"
+brazilian_portuguese = "Ouvir jogadores com ativação por voz"
+portuguese = "Ouvir jogadores com ativação por voz"
+turkish = "Sesle etkinleştirme kullanan oyuncuları duy"
+polish = "Słuchaj graczy z aktywacją głosową"
+
+[[message]]
 key = "Heart"
 [message.translations]
 simplified_chinese = "爱心"

@@ -10,164 +10,83 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/SettingsCardMotion.h>
+#include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiTextRenderState.h>
+#include <game/client/QmUi/UiTheme.h>
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/qmclient/voice/voice_utils.h>
 #include <game/client/gameclient.h>
+#include <game/client/qm_icon.h>
 
 #include <algorithm>
-#include <array>
-#include <cmath>
 
 namespace
 {
-	static constexpr int VOICE_OVERLAY_MEMBER_VISIBLE_MS = 7000;
-	static constexpr int VOICE_OVERLAY_MAX_SPEAKERS = MAX_CLIENTS;
+	namespace Hud = ui_token::voice_hud;
+	using VoiceUtils::EVoiceDeviceState;
 
-	void DrawVoiceOverlay(CGameClient *pGameClient, IGraphics *pGraphics, ITextRender *pTextRender, std::array<SVoiceOverlayEntry, MAX_CLIENTS> &aEntries, int EntryCount)
+	void DrawIcon(CUi *pUi, const CUIRect &Rect, EQmIcon Icon, ColorRGBA Color)
 	{
-		if(!pGameClient || !pGraphics || !pTextRender)
-			return;
+		char aGlyph[5] = {};
+		str_utf8_encode(aGlyph, CQmIconRegistry::Codepoint(Icon));
+		const CQmIconSemanticColorScope KeepStatusColor;
+		pUi->DrawQmIcon(Rect, Icon, aGlyph, Color);
+	}
 
-		const bool HudEditorPreview = pGameClient->m_HudEditor.IsActive();
-		if(EntryCount == 0 && !HudEditorPreview)
-			return;
+	void DrawDevice(CUi *pUi, const CUIRect &Rect, bool Mic, EVoiceDeviceState State, bool Active, ColorRGBA Background)
+	{
+		const bool Slashed = State == EVoiceDeviceState::MUTED || State == EVoiceDeviceState::UNAVAILABLE;
+		EQmIcon Icon;
+		if(Mic)
+			Icon = Slashed ? EQmIcon::MICROPHONE_SLASH : EQmIcon::MICROPHONE;
+		else if(Slashed)
+			Icon = EQmIcon::SPEAKER_SLASH;
+		else
+			Icon = Active ? EQmIcon::SPEAKER_HIGH : EQmIcon::SPEAKER_LOW;
+		ColorRGBA Color = ResolveUiSurfaceForeground(Background).WithAlpha(Hud::READY_ALPHA);
+		if(State == EVoiceDeviceState::MUTED)
+			Color = Hud::MUTED;
+		else if(State == EVoiceDeviceState::UNAVAILABLE)
+			Color = ui_token::color::WARNING;
+		else if(State == EVoiceDeviceState::WAITING)
+			Color.a = Hud::IDLE_ALPHA;
+		else if(Active)
+			Color = Mic ? Hud::TRANSMIT : Hud::RECEIVE;
+		DrawIcon(pUi, Rect, Icon, ResolveUiSurfaceIconColor(Background, Color));
+	}
 
-		if(EntryCount == 0)
+	void DrawWave(IGraphics *pGraphics, const VoiceUtils::SVoiceOverlayEntry &Row, float X, float CenterY, float Scale, float Pixel, ColorRGBA Color)
+	{
+		const float Width = Hud::BAR_WIDTH * Scale;
+		const float Range = (Hud::BAR_HEIGHT - Hud::BAR_WIDTH) * Scale * (g_Config.m_QmUiMotionLevel == 1 ? Hud::REDUCED_RANGE : 1.0f);
+		SRoundedSurfaceParams Bar;
+		Bar.m_Radius = Width * 0.5f;
+		Bar.m_PixelSize = Pixel;
+		Bar.m_AlignToPixel = false;
+		for(int Index = 0; Index < VoiceUtils::VOICE_WAVE_BARS; ++Index)
 		{
-			SVoiceOverlayEntry &LocalEntry = aEntries[EntryCount++];
-			LocalEntry.m_ClientId = 0;
-			LocalEntry.m_Order = 1;
-			LocalEntry.m_IsLocal = true;
-			LocalEntry.m_Level = 0.82f;
-			str_copy(LocalEntry.m_aName, "You", sizeof(LocalEntry.m_aName));
-
-			SVoiceOverlayEntry &TeammateEntry = aEntries[EntryCount++];
-			TeammateEntry.m_ClientId = 1;
-			TeammateEntry.m_Order = 2;
-			TeammateEntry.m_IsLocal = false;
-			TeammateEntry.m_Level = 0.46f;
-			str_copy(TeammateEntry.m_aName, "Teammate", sizeof(TeammateEntry.m_aName));
+			const float Level = g_Config.m_QmUiMotionLevel == 0 ? 0.0f : Row.m_aWave[Index];
+			const float Height = Width + Level * Range;
+			const CUIRect Rect = {X + Index * Hud::BAR_STEP * Scale, CenterY - Height * 0.5f, Width, Height};
+			DrawRoundedSurface(pGraphics, Rect, Color, ui_token::color::COLOR_TRANSPARENT, Bar);
 		}
+	}
 
-		std::array<float, MAX_CLIENTS> aFullNameWidths;
-		std::array<float, MAX_CLIENTS> aNameWidths;
-		std::array<float, MAX_CLIENTS> aRowWidths;
-
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		pGraphics->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
-		const float HudWidth = 300.0f * pGraphics->ScreenAspect();
-		const float HudHeight = 300.0f;
-		pGraphics->MapScreen(0.0f, 0.0f, HudWidth, HudHeight);
-
-		constexpr float PanelX = 6.0f;
-		constexpr float PanelY = 74.0f;
-		constexpr float BaseRowHeight = 12.0f;
-		constexpr float BaseRowGap = 2.0f;
-		constexpr float BaseRowRadius = 5.0f;
-		constexpr float BaseRowPaddingX = 4.0f;
-		constexpr float BaseRowInnerInset = 0.8f;
-		constexpr float BaseRowMinWidth = 20.0f;
-		constexpr float BaseNameFontSize = 5.5f;
-		constexpr float BaseMaxNameWidth = 56.0f;
-		constexpr float BaseActivityExtraWidth = 18.0f;
-
-		float LayoutScale = 1.0f;
-		if(EntryCount > 5)
-			LayoutScale = std::clamp(1.0f - 0.045f * (EntryCount - 5), 0.72f, 1.0f);
-
-		const float MaxPanelHeight = HudHeight - PanelY - 8.0f;
-		if(EntryCount > 0)
-		{
-			const float EstimatedPanelHeight = EntryCount * (BaseRowHeight * LayoutScale) + (EntryCount - 1) * (BaseRowGap * LayoutScale);
-			if(EstimatedPanelHeight > MaxPanelHeight && EstimatedPanelHeight > 0.0f)
-				LayoutScale = std::max(0.58f, LayoutScale * (MaxPanelHeight / EstimatedPanelHeight));
-		}
-
-		const float RowHeight = BaseRowHeight * LayoutScale;
-		const float RowGap = BaseRowGap * LayoutScale;
-		const float RowRadius = BaseRowRadius * LayoutScale;
-		const float RowPaddingX = BaseRowPaddingX * LayoutScale;
-		const float RowInnerInset = BaseRowInnerInset * LayoutScale;
-		const float RowMinWidth = BaseRowMinWidth * LayoutScale;
-		const float NameFontSize = BaseNameFontSize * LayoutScale;
-		const float MaxNameWidth = BaseMaxNameWidth * LayoutScale;
-		const float ActivityExtraWidth = BaseActivityExtraWidth * LayoutScale;
-
-		const unsigned int PrevFlags = pTextRender->GetRenderFlags();
-		const ColorRGBA PrevTextColor = pTextRender->GetTextColor();
-		const ColorRGBA PrevOutlineColor = pTextRender->GetTextOutlineColor();
-		pTextRender->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
-		pTextRender->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.40f);
-		pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
-
-		float PanelWidth = 0.0f;
-		for(int EntryIndex = 0; EntryIndex < EntryCount; ++EntryIndex)
-		{
-			const SVoiceOverlayEntry &Entry = aEntries[EntryIndex];
-			aFullNameWidths[EntryIndex] = std::round(pTextRender->TextBoundingBox(NameFontSize, Entry.m_aName).m_W);
-			aNameWidths[EntryIndex] = std::min(aFullNameWidths[EntryIndex], MaxNameWidth);
-			const float Activity = std::clamp(Entry.m_Level, 0.0f, 1.0f);
-			const float BaseRowWidth = std::max(RowMinWidth, RowPaddingX + aNameWidths[EntryIndex] + RowPaddingX);
-			aRowWidths[EntryIndex] = BaseRowWidth + ActivityExtraWidth * Activity;
-			PanelWidth = std::max(PanelWidth, aRowWidths[EntryIndex]);
-		}
-
-		const float PanelHeight = EntryCount == 0 ? 0.0f : EntryCount * RowHeight + (EntryCount - 1) * RowGap;
-		const CUIRect PanelRect = {PanelX, PanelY, PanelWidth, PanelHeight};
-		const auto HudEditorScope = pGameClient->m_HudEditor.BeginTransform(EHudEditorElement::VoiceOverlay, PanelRect);
-
-		for(int Index = 0; Index < EntryCount; ++Index)
-		{
-			const SVoiceOverlayEntry &Entry = aEntries[Index];
-			const float RowY = PanelY + Index * (RowHeight + RowGap);
-
-			ColorRGBA RowColor(0.10f, 0.11f, 0.14f, 0.82f);
-			if(Entry.m_IsLocal)
-				RowColor = ColorRGBA(0.12f, 0.13f, 0.17f, 0.88f);
-			pGraphics->DrawRect(PanelX, RowY, aRowWidths[Index], RowHeight, RowColor, IGraphics::CORNER_ALL, RowRadius);
-
-			const float Activity = std::clamp(Entry.m_Level, 0.0f, 1.0f);
-			if(Activity > 0.001f)
-			{
-				const float FillWidth = std::max(1.0f, aRowWidths[Index] - RowInnerInset * 2.0f);
-				const bool FillFullRow = FillWidth + RowInnerInset * 2.0f >= aRowWidths[Index] - 0.01f;
-				const int FillCorners = FillFullRow ? IGraphics::CORNER_ALL : IGraphics::CORNER_L;
-				ColorRGBA FillColor(0.36f, 0.70f, 0.98f, 0.24f + 0.22f * Activity);
-				if(Entry.m_IsLocal)
-					FillColor = ColorRGBA(0.48f, 0.82f, 1.0f, 0.28f + 0.24f * Activity);
-				pGraphics->DrawRect(PanelX + RowInnerInset, RowY + RowInnerInset, FillWidth, RowHeight - RowInnerInset * 2.0f, FillColor, FillCorners, RowRadius - RowInnerInset);
-
-				const float HighlightWidth = std::max(1.0f, FillWidth * (0.34f + 0.18f * Activity));
-				const ColorRGBA HighlightColor(1.0f, 1.0f, 1.0f, 0.05f + 0.10f * Activity);
-				pGraphics->DrawRect(PanelX + RowInnerInset, RowY + RowInnerInset, HighlightWidth, std::max(0.8f, 1.1f * LayoutScale), HighlightColor, FillCorners, 0.55f * LayoutScale);
-			}
-
-			const float NameX = PanelX + RowPaddingX;
-			const float NameY = RowY + (RowHeight - NameFontSize) * 0.5f - 0.5f;
-			pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
-			pTextRender->TextColor(0.97f, 0.98f, 1.0f, 0.94f);
-			if(aNameWidths[Index] + 0.01f < aFullNameWidths[Index])
-			{
-				CTextCursor Cursor;
-				Cursor.m_FontSize = NameFontSize;
-				Cursor.m_LineWidth = MaxNameWidth;
-				Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END;
-				Cursor.SetPosition(vec2(NameX, NameY));
-				pTextRender->TextEx(&Cursor, Entry.m_aName);
-			}
-			else
-			{
-				pTextRender->Text(NameX, NameY, NameFontSize, Entry.m_aName, -1.0f);
-			}
-		}
-
-		pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
-		pTextRender->TextColor(PrevTextColor);
-		pTextRender->TextOutlineColor(PrevOutlineColor);
-		pTextRender->SetRenderFlags(PrevFlags);
-		pGameClient->m_HudEditor.UpdateVisibleRect(EHudEditorElement::VoiceOverlay, PanelRect);
-		pGameClient->m_HudEditor.EndTransform(HudEditorScope);
-		pGraphics->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
+	void PreviewVoice(VoiceUtils::SVoiceOverlayFrame &Frame)
+	{
+		Frame = {};
+		Frame.m_Count = 2;
+		Frame.m_Devices.m_CaptureReady = true;
+		Frame.m_Devices.m_OutputReady = true;
+		Frame.m_Playing = true;
+		auto &Local = Frame.m_aEntries[0];
+		str_copy(Local.m_aName, "You");
+		Local.m_Active = true;
+		Local.m_aWave = {0.1f, 0.3f, 0.7f, 0.2f, 0.4f, 0.95f, 0.6f, 0.2f, 0.65f, 0.4f, 0.1f};
+		auto &Peer = Frame.m_aEntries[1];
+		str_copy(Peer.m_aName, "Teammate");
+		Peer.m_Active = true;
+		Peer.m_aWave = {0.3f, 0.7f, 0.5f, 0.2f, 0.55f, 0.3f, 0.2f, 0.7f, 0.85f, 0.3f, 0.15f};
 	}
 } // namespace
 
@@ -225,14 +144,12 @@ void CVoiceComponent::ConVoiceSetMicMute(IConsole::IResult *pResult, void *pUser
 
 void CVoiceComponent::OnInit()
 {
-	m_OverlayState.Reset();
 	m_Voice.Init(GameClient(), Client(), Console());
 }
 
 void CVoiceComponent::OnShutdown()
 {
 	m_Voice.OnShutdown();
-	m_OverlayState.Reset();
 }
 
 void CVoiceComponent::OnRender()
@@ -240,7 +157,6 @@ void CVoiceComponent::OnRender()
 	if(!g_Config.m_QmVoiceEnable)
 	{
 		m_Voice.Shutdown();
-		m_OverlayState.Reset();
 		// 关掉之后丢掉冷启动门：下次再启用时重新按当时的卡片动画状态判定。
 		m_ColdStartReleased = false;
 		m_ColdStartDeadline = 0;
@@ -267,7 +183,6 @@ void CVoiceComponent::OnRender()
 	}
 
 	m_Voice.OnFrame();
-	m_Voice.ExportOverlayState(m_OverlayState);
 }
 
 void CVoiceComponent::RenderOverlay()
@@ -275,15 +190,82 @@ void CVoiceComponent::RenderOverlay()
 	if(!GameClient() || !Graphics() || !TextRender() || !g_Config.m_QmVoiceEnable)
 		return;
 
-	const int64_t VisibleWindow = (int64_t)time_freq() * VOICE_OVERLAY_MEMBER_VISIBLE_MS / 1000;
-	std::array<SVoiceOverlayEntry, MAX_CLIENTS> aEntries;
-	const int EntryCount = m_OverlayState.CollectVisible(
-		time_get(),
-		VisibleWindow,
-		true,
-		VOICE_OVERLAY_MAX_SPEAKERS,
-		aEntries);
-	DrawVoiceOverlay(GameClient(), Graphics(), TextRender(), aEntries, EntryCount);
+	VoiceUtils::SVoiceOverlayFrame Frame;
+	m_Voice.ExportOverlayState(Frame);
+	auto &Editor = GameClient()->m_HudEditor;
+	if(Editor.IsActive() && Frame.m_Count <= 1)
+		PreviewVoice(Frame);
+	if(Frame.m_Count == 0)
+		return;
+	Frame.SortAndLimit(Hud::MAX_ROWS);
+
+	float X0, Y0, X1, Y1;
+	Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
+	const float ScreenWidth = Hud::SCREEN_HEIGHT * Graphics()->ScreenAspect();
+	Graphics()->MapScreen(0.0f, 0.0f, ScreenWidth, Hud::SCREEN_HEIGHT);
+	const auto [Scale, Panel] = Hud::Layout(ScreenWidth, Frame.m_Count);
+	const auto Transform = Editor.BeginTransform(EHudEditorElement::VoiceOverlay, Panel);
+
+	float Left, Top, Right, Bottom;
+	Graphics()->GetScreen(&Left, &Top, &Right, &Bottom);
+	const float Pixel = (Bottom - Top) / std::max(1, Graphics()->ScreenHeight());
+	const float Height = Hud::HEIGHT * Scale;
+	const float IconSize = Hud::ICON * Scale;
+	const float Padding = Hud::PADDING * Scale;
+	const float WaveWidth = ((VoiceUtils::VOICE_WAVE_BARS - 1) * Hud::BAR_STEP + Hud::BAR_WIDTH) * Scale;
+	const float WaveX = Panel.x + Panel.w - Padding - WaveWidth;
+	const ColorRGBA Background = ResolveConfiguredHudIslandBackground();
+	const ColorRGBA Foreground = ResolveUiSurfaceForeground(Background);
+	const CUiScopedTextRenderState TextState(*TextRender());
+	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	TextRender()->TextOutlineColor(ResolveUiTextOutlineColor(Foreground, Hud::IDLE_ALPHA));
+
+	SRoundedSurfaceParams Pill;
+	Pill.m_PixelSize = Pixel;
+	Pill.m_Radius = Height * 0.5f;
+	for(int Index = 0; Index < Frame.m_Count; ++Index)
+	{
+		const auto &Row = Frame.m_aEntries[Index];
+		const bool Local = Index == 0;
+		const float Y = Panel.y + Index * (Height + Hud::GAP * Scale);
+		const float CenterY = Y + Height * 0.5f;
+		const CUIRect Rect = {Panel.x, Y, Panel.w, Height};
+		DrawRoundedSurface(Graphics(), Rect, Background, ui_token::color::COLOR_TRANSPARENT, Pill);
+
+		CUIRect Icon = {Panel.x + Padding, CenterY - IconSize * 0.5f, IconSize, IconSize};
+		if(Local)
+		{
+			DrawDevice(Ui(), Icon, true, Frame.m_Devices.Mic(), Row.m_Active, Background);
+			Icon.x += IconSize;
+		}
+		DrawDevice(Ui(), Icon, false, Frame.m_Devices.Output(), Local ? Frame.m_Playing : Row.m_Active, Background);
+
+		const float NameX = Icon.x + Icon.w + Padding * 0.5f;
+		CTextCursor Cursor;
+		Cursor.m_FontSize = Hud::NAME_SIZE * Scale;
+		Cursor.m_LineWidth = WaveX - Padding - NameX;
+		Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END;
+		Cursor.SetPosition(vec2(NameX, CenterY - Cursor.m_FontSize * 0.5f));
+		TextRender()->TextColor(Foreground.WithAlpha(Local || Row.m_Active ? 1.0f : Hud::READY_ALPHA));
+		TextRender()->TextEx(&Cursor, Row.m_aName);
+
+		if(Local && (Frame.m_Connecting || Frame.m_Disconnected))
+		{
+			Icon.x = WaveX + (WaveWidth - IconSize) * 0.5f;
+			DrawIcon(Ui(), Icon, Frame.m_Connecting ? EQmIcon::CELL_SIGNAL_NONE : EQmIcon::TRIANGLE_EXCLAMATION, ui_token::color::WARNING);
+		}
+		else
+		{
+			const ColorRGBA Signal = Local ? Hud::TRANSMIT : Hud::RECEIVE;
+			const ColorRGBA Color = Row.m_Active ? ResolveUiSurfaceIconColor(Background, Signal) : Foreground.WithAlpha(Hud::IDLE_ALPHA);
+			DrawWave(Graphics(), Row, WaveX, CenterY, Scale, Pixel, Color);
+		}
+	}
+
+	Editor.UpdateVisibleRect(EHudEditorElement::VoiceOverlay, Panel);
+	Editor.EndTransform(Transform);
+	Graphics()->MapScreen(X0, Y0, X1, Y1);
 }
 
 void CVoiceComponent::OnConsoleInit()

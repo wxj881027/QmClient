@@ -7244,6 +7244,9 @@ Hear members of your voice group at any distance on the map. Other players keep 
 Hear players who transmit by voice activation. With this off, only speakers on your VAD allowlist can use it to reach you.
 == Permite ouvir quem transmite por ativação de voz. Com a opção desativada, só os jogadores da lista de permissões VAD são ouvidos por esse método.
 
+Hear voice-activated speech
+== Ouvir jogadores com ativação por voz
+
 Heart
 == Coração
 
