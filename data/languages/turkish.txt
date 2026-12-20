@@ -7244,6 +7244,9 @@ Hear members of your voice group at any distance on the map. Other players keep 
 Hear players who transmit by voice activation. With this off, only speakers on your VAD allowlist can use it to reach you.
 == Sesle etkinleştirme kullanan oyuncuları duymanızı sağlar. Kapalıyken bu yolla yalnızca VAD izin listenizdekileri duyarsınız.
 
+Hear voice-activated speech
+== Sesle etkinleştirme kullanan oyuncuları duy
+
 Heart
 == Kalp
 

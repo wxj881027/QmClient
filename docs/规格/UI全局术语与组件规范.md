@@ -88,6 +88,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`src/game/client/QmUi/UiTokens.h` 的 `ui_token::speedup_hint::{PASS, MARGINAL, FAIL, NEUTRAL, IMPOSSIBLE}`。世界标签的字号、边缘间距和缩远隐藏门槛取 `LABEL_SIZE`、`LABEL_GAP`、`MIN_TILE_PIXELS`，`Go!` 字号取坐标行，间距按 `GO_GAP` 乘坐标字号。
 - 禁止的反面写法：在地图标签或名牌绘制时写角色色字面量，给每种状态单设颜色配置，或用 `Go!` 的颜色覆盖坐标本身。
 
+#### 语音条（Voice HUD）
+
+- 定义：对局内启用语音后，首行合并自己的麦克风、扬声器、昵称和发送电平。下方按发言顺序展示最近听到的玩家。
+- 唯一实现：`ui_token::voice_hud` 提供尺寸和角色色，底板使用 `ResolveConfiguredHudIslandBackground()`。由 `CVoiceOverlayState` 记录实际音频峰值，`CVoiceComponent::RenderOverlay` 统一绘制对局与 HUD 编辑器预览。减少动效时减小振幅，关闭动效时只切换状态。
+- 禁止的反面写法：按音量改变行宽、按渲染帧数采样、用未通过距离或静音过滤的网络包点亮扬声器，或在音频核心另画一套 HUD。
+
 #### 世界歌词视觉 Token（World Lyrics visual tokens）
 
 - 定义：统一世界歌词在地图投影下的文字、配色、退场排布、跟随和氛围点缀参数。

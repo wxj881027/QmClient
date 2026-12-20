@@ -31,31 +31,6 @@ class IEngineGraphics;
 struct OpusDecoder;
 struct OpusEncoder;
 
-struct SVoiceOverlayEntry
-{
-	int m_ClientId = -1;
-	uint64_t m_Order = 0;
-	bool m_IsLocal = false;
-	float m_Level = 0.0f;
-	char m_aName[MAX_NAME_LENGTH] = {};
-};
-
-class CVoiceOverlayState
-{
-public:
-	void Reset();
-	void NoteSpeaker(int ClientId, const char *pName, bool IsLocal, int64_t Timestamp, float Level);
-	int CollectVisible(int64_t Now, int64_t VisibleWindow, bool ShowLocalWhenActive, size_t MaxEntries, std::array<SVoiceOverlayEntry, MAX_CLIENTS> &aEntries);
-
-private:
-	std::array<int64_t, MAX_CLIENTS> m_aLastHeard = {};
-	std::array<uint64_t, MAX_CLIENTS> m_aOrder = {};
-	std::array<bool, MAX_CLIENTS> m_aIsLocal = {};
-	std::array<float, MAX_CLIENTS> m_aLevels = {};
-	std::array<std::array<char, MAX_NAME_LENGTH>, MAX_CLIENTS> m_aaNames = {};
-	uint64_t m_NextOrder = 1;
-};
-
 struct SRClientVoiceConfigSnapshot
 {
 	int m_QmVoiceFilterEnable = 0;
@@ -222,13 +197,9 @@ class CRClientVoice
 	std::atomic<uint16_t> m_LastPingSeq = 0;
 	std::unique_ptr<std::array<SVoicePeer, MAX_CLIENTS>> m_pPeers;
 	std::vector<int32_t> m_MixBuffer;
-	std::array<std::atomic<int64_t>, MAX_CLIENTS> m_aLastHeard = {};
 	// Room/peer runtime state: "who is present / speaking" for the current token.
 	std::array<std::atomic<int64_t>, MAX_CLIENTS> m_aRoomMemberSeen = {};
-	std::array<std::atomic<float>, MAX_CLIENTS> m_aSpeakerLevel = {};
 	std::atomic<uint32_t> m_RoomMemberTokenHash = 0;
-	std::array<uint64_t, MAX_CLIENTS> m_aOverlayOrder = {};
-	uint64_t m_NextOverlayOrder = 1;
 
 	std::atomic<bool> m_PttActive = false;
 	std::atomic<int64_t> m_PttReleaseDeadline = 0;
@@ -236,7 +207,6 @@ class CRClientVoice
 	std::atomic<bool> m_TxWasActive = false;
 	std::atomic<uint16_t> m_Sequence = 0;
 	std::atomic<uint32_t> m_ContextHash = 0;
-	int64_t m_LastKeepalive = 0;
 	std::atomic<uint32_t> m_LastTokenHashSent = 0;
 
 	// Debug counters (worker thread only)
@@ -278,11 +248,13 @@ class CRClientVoice
 	bool m_SpecActiveSnap = false;
 	vec2 m_SpecPosSnap = vec2(0.0f, 0.0f);
 	std::array<vec2, MAX_CLIENTS> m_aClientPosSnap = {};
-	std::array<std::array<char, MAX_NAME_LENGTH>, MAX_CLIENTS> m_aClientNameSnap = {};
+	VoiceUtils::CVoiceOverlayState::TNames m_aClientNameSnap = {};
+	VoiceUtils::CVoiceOverlayState m_Overlay;
 	std::array<uint8_t, MAX_CLIENTS> m_aClientOtherTeamSnap = {};
 	std::array<uint8_t, MAX_CLIENTS> m_aClientActiveSnap = {};
 	std::array<uint8_t, MAX_CLIENTS> m_aClientSpecSnap = {};
 
+	void ExportDevices(VoiceUtils::SVoiceDevices &Out) const;
 	void UpdateVoiceTransport() NO_THREAD_SAFETY_ANALYSIS;
 	bool SendVoicePacket(const uint8_t *pData, size_t Size) NO_THREAD_SAFETY_ANALYSIS;
 	bool EnsureAudio() NO_THREAD_SAFETY_ANALYSIS;
@@ -332,10 +304,9 @@ public:
 	void OnShutdown();
 	void OnFrame();
 	void OnRender() NO_THREAD_SAFETY_ANALYSIS;
-	void RenderSpeakerOverlay();
 	void SetPttActive(bool Active);
 	void ListDevices();
-	void ExportOverlayState(CVoiceOverlayState &Overlay) const;
+	void ExportOverlayState(VoiceUtils::SVoiceOverlayFrame &Out) const;
 	void ExportUiStatus(VoiceUtils::SVoiceUiStatus &Out) const NO_THREAD_SAFETY_ANALYSIS;
 	int PingMs() const { return m_PingMs.load(); }
 	float MicLevel() const { return m_MicLevel.load(); }

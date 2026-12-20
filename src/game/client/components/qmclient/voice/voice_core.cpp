@@ -14,11 +14,8 @@
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
 #include <engine/shared/console.h>
-#include <engine/textrender.h>
 
-#include <game/client/components/qmclient/qmclient.h>
 #include <game/client/gameclient.h>
-#include <game/client/qm_icon.h>
 
 #if defined(CONF_PLATFORM_ANDROID)
 #include <android/android_main.h>
@@ -40,8 +37,6 @@ static constexpr int VOICE_CLIENT_SNAPSHOT_INTERVAL_MS = 10;
 static constexpr int VOICE_MAX_CAPTURE_FRAMES_PER_UPDATE = 3;
 static constexpr size_t VOICE_MAX_RECEIVE_MESSAGES_PER_UPDATE = 64;
 static constexpr int VOICE_CONFIG_SNAPSHOT_INTERVAL_MS = 50;
-static constexpr int VOICE_OVERLAY_VISIBLE_MS = 180;
-static constexpr int VOICE_OVERLAY_MAX_SPEAKERS = 5;
 
 #if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
 enum class EMobileRecordPermissionState
@@ -96,94 +91,6 @@ void RequestMobileRecordPermission()
 #endif
 }
 #endif
-
-void CVoiceOverlayState::Reset()
-{
-	m_aLastHeard.fill(0);
-	m_aOrder.fill(0);
-	m_aIsLocal.fill(false);
-	m_aLevels.fill(0.0f);
-	for(auto &aName : m_aaNames)
-		aName[0] = '\0';
-	m_NextOrder = 1;
-}
-
-void CVoiceOverlayState::NoteSpeaker(int ClientId, const char *pName, bool IsLocal, int64_t Timestamp, float Level)
-{
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS || pName == nullptr || pName[0] == '\0')
-		return;
-
-	m_aLastHeard[ClientId] = Timestamp;
-	m_aIsLocal[ClientId] = IsLocal;
-	m_aLevels[ClientId] = std::clamp(Level, 0.0f, 1.0f);
-	str_copy(m_aaNames[ClientId].data(), pName, m_aaNames[ClientId].size());
-	if(m_aOrder[ClientId] == 0)
-	{
-		m_aOrder[ClientId] = m_NextOrder++;
-		if(m_NextOrder == 0)
-			m_NextOrder = 1;
-	}
-}
-
-int CVoiceOverlayState::CollectVisible(int64_t Now, int64_t VisibleWindow, bool ShowLocalWhenActive, size_t MaxEntries, std::array<SVoiceOverlayEntry, MAX_CLIENTS> &aEntries)
-{
-	int EntryCount = 0;
-
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-	{
-		const int64_t LastHeard = m_aLastHeard[ClientId];
-		if(LastHeard <= 0 || Now - LastHeard >= VisibleWindow)
-		{
-			m_aOrder[ClientId] = 0;
-			m_aLevels[ClientId] = 0.0f;
-			continue;
-		}
-
-		if(m_aaNames[ClientId][0] == '\0')
-		{
-			m_aOrder[ClientId] = 0;
-			m_aLevels[ClientId] = 0.0f;
-			continue;
-		}
-
-		if(m_aIsLocal[ClientId] && !ShowLocalWhenActive)
-		{
-			m_aOrder[ClientId] = 0;
-			m_aLevels[ClientId] = 0.0f;
-			continue;
-		}
-
-		if(m_aOrder[ClientId] == 0)
-		{
-			m_aOrder[ClientId] = m_NextOrder++;
-			if(m_NextOrder == 0)
-				m_NextOrder = 1;
-		}
-
-		SVoiceOverlayEntry &Entry = aEntries[EntryCount++];
-		Entry.m_ClientId = ClientId;
-		Entry.m_Order = m_aOrder[ClientId];
-		Entry.m_IsLocal = m_aIsLocal[ClientId];
-		const float AgeAlpha = VisibleWindow > 0 ? std::clamp(1.0f - (Now - LastHeard) / (float)VisibleWindow, 0.0f, 1.0f) : 1.0f;
-		Entry.m_Level = std::clamp(m_aLevels[ClientId] * AgeAlpha, 0.0f, 1.0f);
-		str_copy(Entry.m_aName, m_aaNames[ClientId].data(), sizeof(Entry.m_aName));
-	}
-
-	if(EntryCount > 1)
-	{
-		std::sort(aEntries.begin(), aEntries.begin() + EntryCount, [](const SVoiceOverlayEntry &Left, const SVoiceOverlayEntry &Right) {
-			if(Left.m_Order != Right.m_Order)
-				return Left.m_Order < Right.m_Order;
-			return Left.m_ClientId < Right.m_ClientId;
-		});
-	}
-
-	const int MaxEntryCount = MaxEntries > MAX_CLIENTS ? MAX_CLIENTS : (int)MaxEntries;
-	if(EntryCount > MaxEntryCount)
-		EntryCount = MaxEntryCount;
-
-	return EntryCount;
-}
 
 static constexpr int VOICE_CHANNELS = 1;
 static constexpr int VOICE_FRAME_BYTES = VOICE_FRAME_SAMPLES * sizeof(int16_t);
@@ -417,6 +324,8 @@ bool CRClientVoice::EnsureAudioSubsystem()
 		}
 		return true;
 	});
+	m_CaptureUnavailable = !Initialized;
+	m_OutputUnavailable = !Initialized;
 	if(!Initialized)
 		return false;
 	log_info("voice", "audio initialized using backend '%s'", SDL_GetCurrentAudioDriver());
@@ -1001,64 +910,41 @@ void CRClientVoice::ListDevices()
 		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "voice", Device.m_Name.c_str());
 }
 
-void CRClientVoice::ExportOverlayState(CVoiceOverlayState &Overlay) const NO_THREAD_SAFETY_ANALYSIS
+void CRClientVoice::ExportDevices(VoiceUtils::SVoiceDevices &Out) const
 {
-	std::array<std::array<char, MAX_NAME_LENGTH>, MAX_CLIENTS> aaClientNames{};
-	std::array<int, 2> aLocalClientIds{};
-	aLocalClientIds.fill(-1);
-	int PreferredLocalId = -1;
-	bool Online = false;
+	Out.m_CaptureReady = m_CaptureReady.load();
+	Out.m_CaptureUnavailable = m_CaptureUnavailable.load();
+	Out.m_OutputReady = m_OutputReady.load();
+	Out.m_OutputUnavailable = m_OutputUnavailable.load();
+	Out.m_MicMuted = g_Config.m_QmVoiceMicMute || g_Config.m_QmVoiceMicVolume == 0;
+	Out.m_OutputMuted = g_Config.m_QmVoiceVolume == 0;
+}
+
+void CRClientVoice::ExportOverlayState(VoiceUtils::SVoiceOverlayFrame &Out) const NO_THREAD_SAFETY_ANALYSIS
+{
+	Out.m_Count = 0;
+	if(!m_pClient || !m_pGameClient || m_pClient->State() != IClient::STATE_ONLINE)
+		return;
+	const int LocalId = m_pGameClient->m_Snap.m_LocalClientId;
+	if(LocalId < 0 || LocalId >= MAX_CLIENTS)
+		return;
+
+	ExportDevices(Out.m_Devices);
+	const bool NeedNetwork = g_Config.m_QmVoiceTestMode != 1;
+	Out.m_Connecting = NeedNetwork && m_TransportConnecting.load();
+	Out.m_Disconnected = NeedNetwork && !Out.m_Connecting && !m_TransportReady.load();
+	const int64_t NowMs = time_get_impl() / (time_freq() / 1000);
+	const CLockScope Guard(m_SnapshotMutex);
+	if(!m_OnlineSnap || m_LocalClientIdSnap != LocalId)
 	{
-		const CLockScope Guard(m_SnapshotMutex);
-		Online = m_OnlineSnap;
-		if(!Online)
-			return;
-
-		PreferredLocalId = m_LocalClientIdSnap;
-		aLocalClientIds = m_aLocalClientIdsSnap;
-		aaClientNames = m_aClientNameSnap;
+		// 设备初始化失败或刚切换本体时也要显示本机状态，不沿用旧房间的队友。
+		Out.m_Count = 1;
+		Out.m_aEntries[0] = {};
+		Out.m_aEntries[0].m_ClientId = LocalId;
+		str_copy(Out.m_aEntries[0].m_aName, m_pGameClient->m_aClients[LocalId].m_aName);
+		return;
 	}
-
-	const int64_t Now = time_get();
-	const bool LocalTxActive = m_TxWasActive.load();
-	bool LocalEntryAdded = false;
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-	{
-		int64_t LastSeen = m_aLastHeard[ClientId].load();
-		if(aaClientNames[ClientId][0] == '\0')
-			continue;
-
-		bool IsLocalSpeaker = false;
-		for(const int LocalId : aLocalClientIds)
-		{
-			if(LocalId == ClientId)
-			{
-				IsLocalSpeaker = true;
-				break;
-			}
-		}
-
-		if(IsLocalSpeaker)
-		{
-			if(!LocalTxActive)
-				continue;
-			LastSeen = Now;
-			if(PreferredLocalId >= 0 && ClientId != PreferredLocalId)
-				continue;
-			if(PreferredLocalId < 0 && LocalEntryAdded)
-				continue;
-			LocalEntryAdded = true;
-		}
-		else if(LastSeen <= 0)
-		{
-			continue;
-		}
-
-		const float Level = IsLocalSpeaker ?
-					    (LocalTxActive ? m_MicLevel.load() : 0.0f) :
-					    m_aSpeakerLevel[ClientId].load();
-		Overlay.NoteSpeaker(ClientId, aaClientNames[ClientId].data(), IsLocalSpeaker, LastSeen, Level);
-	}
+	m_Overlay.Collect(NowMs, LocalId, m_aLocalClientIdsSnap, m_aClientNameSnap, m_TxWasActive.load(), Out);
 }
 
 static int VoiceElapsedMilliseconds(int64_t Now, int64_t Since, int MaxMs)
@@ -1079,12 +965,8 @@ void CRClientVoice::ExportUiStatus(VoiceUtils::SVoiceUiStatus &Out) const NO_THR
 	Out.m_ServerAddrValid = m_ServerAddrValid.load();
 	Out.m_HaveSocket = m_TransportReady.load();
 	Out.m_Connecting = m_TransportConnecting.load();
-	Out.m_CaptureReady = m_CaptureReady.load();
-	Out.m_CaptureUnavailable = m_CaptureUnavailable.load();
-	Out.m_OutputReady = m_OutputReady.load();
-	Out.m_OutputUnavailable = m_OutputUnavailable.load();
+	ExportDevices(Out);
 	Out.m_EncoderReady = m_EncoderReady.load();
-	Out.m_MicMuted = Config.m_QmVoiceMicMute != 0;
 	Out.m_TxActive = m_TxWasActive.load();
 	Out.m_PingMs = m_PingMs.load();
 	Out.m_MicLevel = m_MicLevel.load();
@@ -1106,26 +988,12 @@ void CRClientVoice::ExportUiStatus(VoiceUtils::SVoiceUiStatus &Out) const NO_THR
 	Out.m_RxAgeMs = LastMediaRxPacketTime > 0 ? VoiceElapsedMilliseconds(Now, LastMediaRxPacketTime, 999999) : -1;
 	Out.m_HaveRecentRx = LastMediaRxPacketTime > 0 && Now - LastMediaRxPacketTime <= RecentWindow;
 
-	int aLocalClientIds[2] = {-1, -1};
 	{
 		const CLockScope Guard(m_SnapshotMutex);
 		Out.m_Online = m_OnlineSnap;
-		aLocalClientIds[0] = m_aLocalClientIdsSnap[0];
-		aLocalClientIds[1] = m_aLocalClientIdsSnap[1];
+		Out.m_ActivePeerCount = m_Overlay.RecentPeers(Now / (time_freq() / 1000), m_aLocalClientIdsSnap);
 	}
-
-	int ActivePeerCount = 0;
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-	{
-		if(ClientId == aLocalClientIds[0] || ClientId == aLocalClientIds[1])
-			continue;
-
-		const int64_t Seen = m_aLastHeard[ClientId].load();
-		if(Seen > 0 && Now - Seen <= RecentWindow)
-			ActivePeerCount++;
-	}
-	Out.m_ActivePeerCount = ActivePeerCount;
-	Out.m_HaveRecentPeers = ActivePeerCount > 0;
+	Out.m_HaveRecentPeers = Out.m_ActivePeerCount > 0;
 	CopyDiagnosticLogMessage(m_aAudioErrorLog, Out.m_aAudioError, sizeof(Out.m_aAudioError));
 	CopyDiagnosticLogMessage(m_aServerAddrErrorLog, Out.m_aNetworkError, sizeof(Out.m_aNetworkError));
 	if(Out.m_aNetworkError[0] == '\0')
@@ -1310,7 +1178,13 @@ void CRClientVoice::UpdateClientSnapshot(bool Force) NO_THREAD_SAFETY_ANALYSIS
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		m_aClientPosSnap[i] = m_pGameClient->m_aClients[i].m_RenderPos;
-		str_copy(m_aClientNameSnap[i].data(), m_pGameClient->m_aClients[i].m_aName, MAX_NAME_LENGTH);
+		const char *pName = m_pGameClient->m_aClients[i].m_aName;
+		if(str_comp(m_aClientNameSnap[i].data(), pName) != 0)
+		{
+			// 名字变更或槽位复用时，不能让新玩家继承上一位的波形。
+			m_Overlay.Forget(i);
+			str_copy(m_aClientNameSnap[i].data(), pName, MAX_NAME_LENGTH);
+		}
 		m_aClientOtherTeamSnap[i] = m_pGameClient->m_Teams.Team(i) != m_pGameClient->m_Teams.Team(m_LocalClientIdSnap);
 		m_aClientActiveSnap[i] = m_pGameClient->m_Snap.m_aCharacters[i].m_Active;
 		m_aClientSpecSnap[i] = m_pGameClient->m_aClients[i].m_Spec;
@@ -1364,19 +1238,18 @@ void CRClientVoice::ResetRuntimeState(uint32_t Flags, uint32_t RoomTokenHash) NO
 		m_LastMediaRxPacketTime.store(0);
 		m_LastPingSentTime = 0;
 		m_LastPingSeq = 0;
-		m_LastKeepalive = 0;
 		m_LastTokenHashSent = 0;
 	}
 
 	if((Flags & VoiceUtils::VOICE_RUNTIME_RESET_PEERS) != 0)
 	{
 		ClearPeerFrames();
-		for(auto &LastHeard : m_aLastHeard)
-			LastHeard.store(0);
+		{
+			const CLockScope Guard(m_SnapshotMutex);
+			m_Overlay = {};
+		}
 		for(auto &RoomMemberSeen : m_aRoomMemberSeen)
 			RoomMemberSeen.store(0);
-		for(auto &SpeakerLevel : m_aSpeakerLevel)
-			SpeakerLevel.store(0.0f);
 		m_RoomMemberTokenHash.store(RoomTokenHash);
 	}
 }
@@ -1431,23 +1304,18 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 	if(LocalClientId < 0 || LocalClientId >= MAX_CLIENTS)
 		LocalClientId = 0;
 
-	const auto MarkLocalVoiceActive = [&](int64_t Timestamp) {
-		for(const int Id : aLocalClientIds)
-		{
-			if(Id >= 0 && Id < MAX_CLIENTS)
-			{
-				m_aLastHeard[Id].store(Timestamp);
-				m_aRoomMemberSeen[Id].store(Timestamp);
-			}
-		}
-	};
-
 	const auto MarkLocalRoomMemberSeen = [&](int64_t Timestamp) {
 		for(const int Id : aLocalClientIds)
 		{
 			if(Id >= 0 && Id < MAX_CLIENTS)
 				m_aRoomMemberSeen[Id].store(Timestamp);
 		}
+	};
+
+	const auto MarkLocalVoiceActive = [&](int64_t Timestamp, float Peak) {
+		MarkLocalRoomMemberSeen(Timestamp);
+		const CLockScope Guard(m_SnapshotMutex);
+		m_Overlay.Observe(LocalClientId, Timestamp / (time_freq() / 1000), Peak);
 	};
 
 	const int64_t Now = time_get_impl();
@@ -1463,14 +1331,14 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 			PttHeld = true;
 	}
 	const bool TokenChanged = Config.m_QmVoiceTokenHash != m_LastTokenHashSent;
-	const bool NeedKeepalive = m_LastKeepalive == 0 || Now - m_LastKeepalive > time_freq() * 2;
+	const bool NeedKeepalive = VoiceUtils::VoiceKeepaliveDue(Now, m_LastTxPacketTime.load(), time_freq());
 	const bool TxActiveSnapshot = UseVad ? m_Vad.IsActive() : PttHeld;
 	const uint8_t ProtocolVersion = VoiceProtocolVersion(Config);
 	uint8_t TxFlags = UseVad ? VOICE_FLAG_VAD : 0;
 	if(TestMode == 2)
 		TxFlags |= VOICE_FLAG_LOOPBACK;
 
-	if(NeedNetwork && (TokenChanged || (!TxActiveSnapshot && NeedKeepalive)))
+	if(NeedNetwork && (TokenChanged || NeedKeepalive))
 	{
 		uint8_t aPacket[VOICE_MAX_PACKET];
 		const uint16_t PingSequence = m_Sequence++;
@@ -1489,7 +1357,6 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 			MarkLocalRoomMemberSeen(Now);
 			m_LastPingSentTime = Now;
 			m_LastPingSeq = PingSequence;
-			m_LastKeepalive = Now;
 			m_LastTokenHashSent = Config.m_QmVoiceTokenHash;
 		}
 	}
@@ -1609,7 +1476,7 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 				PushPeerFrame(LocalClientId, aPcm, VOICE_FRAME_SAMPLES, TestGain, TestGain);
 				SDL_UnlockAudioStream(m_pOutputStream);
 			}
-			MarkLocalVoiceActive(Now);
+			MarkLocalVoiceActive(Now, Peak);
 			continue;
 		}
 
@@ -1643,7 +1510,7 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 			break;
 		}
 		m_LastTxPacketTime.store(Now);
-		MarkLocalVoiceActive(Now);
+		MarkLocalVoiceActive(Now, Peak);
 		if(Config.m_QmVoiceDebug)
 		{
 			m_TxPackets++;
@@ -1836,7 +1703,6 @@ void CRClientVoice::ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS
 		AudibilityContext.m_pVadAllow = Config.m_aQmVoiceVadAllow;
 		if(VoiceUtils::EvaluateVoiceReceiveAudibility(AudibilityContext, pSenderName) != VoiceUtils::EVoiceReceiveAudibility::ALLOW)
 			continue;
-		m_aLastHeard[SenderId].store(PacketNow);
 
 		if(PayloadSize > (uint16_t)VOICE_MAX_PAYLOAD)
 		{
@@ -2196,17 +2062,14 @@ void CRClientVoice::DecodeJitter()
 		if(Samples > 0)
 		{
 			const float Peak = std::clamp(VoiceUtils::VoiceFramePeak(aPcm, Samples) * std::max(LeftGain, RightGain), 0.0f, 1.0f);
-			const float PrevLevel = m_aSpeakerLevel[PeerId].load();
-			const float NextLevel = Peak >= PrevLevel ? Peak : (PrevLevel * 0.9f);
-			m_aSpeakerLevel[PeerId].store(NextLevel);
-
 			SDL_LockAudioStream(m_pOutputStream);
 			PushPeerFrame(PeerId, aPcm, Samples, LeftGain, RightGain);
 			SDL_UnlockAudioStream(m_pOutputStream);
-		}
-		else
-		{
-			m_aSpeakerLevel[PeerId].store(m_aSpeakerLevel[PeerId].load() * 0.92f);
+
+			// 只显示已通过距离、名单和音量过滤，且解码成功的帧；回环不覆盖本地发送电平。
+			const CLockScope Guard(m_SnapshotMutex);
+			if(PeerId != m_aLocalClientIdsSnap[0] && PeerId != m_aLocalClientIdsSnap[1])
+				m_Overlay.Observe(PeerId, time_get_impl() / (time_freq() / 1000), Peak);
 		}
 
 		Peer.m_LastSeq = Peer.m_NextSeq;
@@ -2501,226 +2364,4 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 		m_AudioRefreshRequested.store(true);
 
 	StartWorker();
-}
-
-void CRClientVoice::RenderSpeakerOverlay() NO_THREAD_SAFETY_ANALYSIS
-{
-	if(!m_pGameClient || !m_pGraphics || !g_Config.m_QmVoiceEnable)
-		return;
-
-	const bool HudEditorPreview = m_pGameClient->m_HudEditor.IsActive();
-
-	ITextRender *pTextRender = m_pGameClient->TextRender();
-	if(!pTextRender)
-		return;
-
-	struct SSpeakerEntry
-	{
-		int m_ClientId = -1;
-		uint64_t m_OverlayOrder = 0;
-		bool m_IsLocal = false;
-		char m_aName[MAX_NAME_LENGTH] = {};
-		float m_FullNameWidth = 0.0f;
-		float m_NameWidth = 0.0f;
-		float m_RowWidth = 0.0f;
-	};
-
-	std::array<std::array<char, MAX_NAME_LENGTH>, MAX_CLIENTS> aaClientNames{};
-	std::array<int, 2> aLocalClientIds{};
-	aLocalClientIds.fill(-1);
-	int PreferredLocalId = -1;
-	bool Online = false;
-	{
-		const CLockScope Guard(m_SnapshotMutex);
-		Online = m_OnlineSnap;
-		if(!Online)
-			return;
-
-		PreferredLocalId = m_LocalClientIdSnap;
-		aLocalClientIds = m_aLocalClientIdsSnap;
-		aaClientNames = m_aClientNameSnap;
-	}
-
-	const int64_t Now = time_get();
-	const int64_t VisibleWindow = (int64_t)time_freq() * VOICE_OVERLAY_VISIBLE_MS / 1000;
-	std::array<bool, MAX_CLIENTS> aVisibleNow{};
-	aVisibleNow.fill(false);
-	std::array<SSpeakerEntry, MAX_CLIENTS> aEntries{};
-	int EntryCount = 0;
-
-	bool LocalEntryAdded = false;
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-	{
-		const int64_t LastHeard = m_aLastHeard[ClientId].load();
-		if(LastHeard <= 0)
-			continue;
-		if(Now - LastHeard >= VisibleWindow)
-			continue;
-
-		if(aaClientNames[ClientId][0] == '\0')
-			continue;
-
-		bool IsLocalSpeaker = false;
-		for(const int LocalId : aLocalClientIds)
-		{
-			if(LocalId == ClientId)
-			{
-				IsLocalSpeaker = true;
-				break;
-			}
-		}
-
-		if(IsLocalSpeaker)
-		{
-			if(PreferredLocalId >= 0 && ClientId != PreferredLocalId)
-				continue;
-			if(PreferredLocalId < 0 && LocalEntryAdded)
-				continue;
-			LocalEntryAdded = true;
-		}
-
-		aVisibleNow[ClientId] = true;
-		if(m_aOverlayOrder[ClientId] == 0)
-		{
-			m_aOverlayOrder[ClientId] = m_NextOverlayOrder++;
-			if(m_NextOverlayOrder == 0)
-				m_NextOverlayOrder = 1;
-		}
-
-		SSpeakerEntry &Entry = aEntries[EntryCount++];
-		Entry.m_ClientId = ClientId;
-		Entry.m_OverlayOrder = m_aOverlayOrder[ClientId];
-		Entry.m_IsLocal = IsLocalSpeaker;
-		str_copy(Entry.m_aName, aaClientNames[ClientId].data(), sizeof(Entry.m_aName));
-	}
-
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-	{
-		if(!aVisibleNow[ClientId])
-			m_aOverlayOrder[ClientId] = 0;
-	}
-
-	if(EntryCount == 0 && !HudEditorPreview)
-		return;
-
-	if(EntryCount == 0 && HudEditorPreview)
-	{
-		SSpeakerEntry &LocalEntry = aEntries[EntryCount++];
-		LocalEntry.m_ClientId = 0;
-		LocalEntry.m_OverlayOrder = 1;
-		LocalEntry.m_IsLocal = true;
-		str_copy(LocalEntry.m_aName, "You", sizeof(LocalEntry.m_aName));
-
-		SSpeakerEntry &TeammateEntry = aEntries[EntryCount++];
-		TeammateEntry.m_ClientId = 1;
-		TeammateEntry.m_OverlayOrder = 2;
-		TeammateEntry.m_IsLocal = false;
-		str_copy(TeammateEntry.m_aName, "Teammate", sizeof(TeammateEntry.m_aName));
-	}
-
-	if(EntryCount > 1)
-	{
-		std::sort(aEntries.begin(), aEntries.begin() + EntryCount, [](const SSpeakerEntry &Left, const SSpeakerEntry &Right) {
-			if(Left.m_OverlayOrder != Right.m_OverlayOrder)
-				return Left.m_OverlayOrder < Right.m_OverlayOrder;
-			return Left.m_ClientId < Right.m_ClientId;
-		});
-	}
-
-	if(EntryCount > VOICE_OVERLAY_MAX_SPEAKERS)
-		EntryCount = VOICE_OVERLAY_MAX_SPEAKERS;
-
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	m_pGraphics->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
-	const float HudWidth = 300.0f * m_pGraphics->ScreenAspect();
-	const float HudHeight = 300.0f;
-	m_pGraphics->MapScreen(0.0f, 0.0f, HudWidth, HudHeight);
-
-	constexpr float PanelX = 6.0f;
-	constexpr float PanelY = 74.0f;
-	constexpr float RowHeight = 12.0f;
-	constexpr float RowGap = 2.0f;
-	constexpr float RowRadius = 5.0f;
-	constexpr float RowPaddingX = 3.0f;
-	constexpr float UserBoxWidth = 11.0f;
-	constexpr float UserToNameGap = 2.5f;
-	constexpr float NameToMicGap = 3.0f;
-	constexpr float NameFontSize = 5.5f;
-	constexpr float IconFontSize = 5.4f;
-	constexpr float UserIconFontSize = 5.1f;
-	constexpr float MaxNameWidth = 52.0f;
-
-	const unsigned int PrevFlags = pTextRender->GetRenderFlags();
-	const ColorRGBA PrevTextColor = pTextRender->GetTextColor();
-	const ColorRGBA PrevOutlineColor = pTextRender->GetTextOutlineColor();
-	pTextRender->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
-	pTextRender->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.40f);
-
-	const float UserIconWidth = UserIconFontSize;
-	const float MicIconWidth = IconFontSize;
-	pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
-	float PanelWidth = 0.0f;
-	for(int EntryIndex = 0; EntryIndex < EntryCount; ++EntryIndex)
-	{
-		SSpeakerEntry &Entry = aEntries[EntryIndex];
-		Entry.m_FullNameWidth = std::round(pTextRender->TextBoundingBox(NameFontSize, Entry.m_aName).m_W);
-		Entry.m_NameWidth = std::min(Entry.m_FullNameWidth, MaxNameWidth);
-		Entry.m_RowWidth = RowPaddingX + UserBoxWidth + UserToNameGap + Entry.m_NameWidth + NameToMicGap + MicIconWidth + RowPaddingX;
-		PanelWidth = std::max(PanelWidth, Entry.m_RowWidth);
-	}
-	const float PanelHeight = EntryCount == 0 ? 0.0f : EntryCount * RowHeight + (EntryCount - 1) * RowGap;
-	const CUIRect PanelRect = {PanelX, PanelY, PanelWidth, PanelHeight};
-	const auto HudEditorScope = m_pGameClient->m_HudEditor.BeginTransform(EHudEditorElement::VoiceOverlay, PanelRect);
-
-	for(int Index = 0; Index < EntryCount; ++Index)
-	{
-		const SSpeakerEntry &Entry = aEntries[Index];
-		const float NameWidth = Entry.m_NameWidth;
-		const float RowWidth = Entry.m_RowWidth;
-		const float RowY = PanelY + Index * (RowHeight + RowGap);
-		const float RowX = PanelX;
-
-		ColorRGBA RowColor(0.10f, 0.11f, 0.14f, 0.82f);
-		if(Entry.m_IsLocal)
-			RowColor = ColorRGBA(0.12f, 0.13f, 0.17f, 0.88f);
-		m_pGraphics->DrawRect(RowX, RowY, RowWidth, RowHeight, RowColor, IGraphics::CORNER_ALL, RowRadius);
-
-		const ColorRGBA UserBoxColor(1.0f, 1.0f, 1.0f, 0.10f);
-		m_pGraphics->DrawRect(RowX + 1.0f, RowY + 1.0f, UserBoxWidth, RowHeight - 2.0f, UserBoxColor, IGraphics::CORNER_ALL, RowRadius - 1.0f);
-
-		const float UserIconX = RowX + 1.0f + (UserBoxWidth - UserIconWidth) * 0.5f;
-		const float UserIconY = RowY + (RowHeight - UserIconFontSize) * 0.5f - 0.5f;
-		m_pGameClient->Ui()->DrawQmIconAt(UserIconX, UserIconY, UserIconFontSize, EQmIcon::USERS, FontIcons::FONT_ICON_USERS, ColorRGBA(1.0f, 1.0f, 1.0f, 0.82f));
-
-		const float MicIconX = RowX + RowWidth - RowPaddingX - MicIconWidth;
-		const float MicIconY = RowY + (RowHeight - IconFontSize) * 0.5f - 0.5f;
-		m_pGameClient->Ui()->DrawQmIconAt(MicIconX, MicIconY, IconFontSize, EQmIcon::MICROPHONE, FontIcons::FONT_ICON_MICROPHONE, ColorRGBA(1.0f, 1.0f, 1.0f, 0.90f));
-
-		const float NameX = RowX + RowPaddingX + UserBoxWidth + UserToNameGap;
-		const float NameY = RowY + (RowHeight - NameFontSize) * 0.5f - 0.5f;
-		pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
-		pTextRender->TextColor(0.97f, 0.98f, 1.0f, 0.94f);
-		if(NameWidth + 0.01f < Entry.m_FullNameWidth)
-		{
-			CTextCursor Cursor;
-			Cursor.m_FontSize = NameFontSize;
-			Cursor.m_LineWidth = MaxNameWidth;
-			Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END;
-			Cursor.SetPosition(vec2(NameX, NameY));
-			pTextRender->TextEx(&Cursor, Entry.m_aName);
-		}
-		else
-		{
-			pTextRender->Text(NameX, NameY, NameFontSize, Entry.m_aName, -1.0f);
-		}
-	}
-
-	pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
-	pTextRender->TextColor(PrevTextColor);
-	pTextRender->TextOutlineColor(PrevOutlineColor);
-	pTextRender->SetRenderFlags(PrevFlags);
-	m_pGameClient->m_HudEditor.UpdateVisibleRect(EHudEditorElement::VoiceOverlay, PanelRect);
-	m_pGameClient->m_HudEditor.EndTransform(HudEditorScope);
-	m_pGraphics->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }

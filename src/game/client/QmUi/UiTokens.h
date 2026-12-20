@@ -255,6 +255,43 @@ namespace ui_token::developer_badge
 	inline constexpr float HOP_HEIGHT = 1.0f;
 }
 
+// 语音 HUD 的设备、音量与布局共用这组角色，底色沿用灵动岛。
+namespace ui_token::voice_hud
+{
+	inline constexpr float SCREEN_HEIGHT = 300.0f;
+	inline constexpr float LEFT = 6.0f;
+	inline constexpr float TOP = 74.0f;
+	inline constexpr float WIDTH = 78.0f;
+	inline constexpr float HEIGHT = 12.0f;
+	inline constexpr float GAP = 1.5f;
+	inline constexpr float PADDING = 3.0f;
+	inline constexpr float ICON = 9.0f;
+	inline constexpr float NAME_SIZE = 5.6f;
+	inline constexpr float BAR_WIDTH = 1.1f;
+	inline constexpr float BAR_STEP = 1.85f;
+	inline constexpr float BAR_HEIGHT = 7.0f;
+	inline constexpr float IDLE_ALPHA = 0.32f;
+	inline constexpr float READY_ALPHA = 0.82f;
+	inline constexpr float REDUCED_RANGE = 0.55f;
+	inline constexpr ColorRGBA TRANSMIT{0.35f, 0.96f, 0.77f, 1.0f};
+	inline constexpr ColorRGBA RECEIVE{0.45f, 0.82f, 1.0f, 1.0f};
+	inline constexpr ColorRGBA MUTED{1.0f, 0.51f, 0.53f, 1.0f};
+	inline constexpr int MAX_ROWS = (int)((SCREEN_HEIGHT - TOP - LEFT + GAP) / (HEIGHT + GAP));
+
+	struct SLayout
+	{
+		float m_Scale;
+		CUIRect m_Panel;
+	};
+
+	inline SLayout Layout(float ScreenWidth, int Rows)
+	{
+		const float Scale = std::clamp(ScreenWidth / (WIDTH + LEFT * 2.0f), 0.0f, 1.0f);
+		const int Count = std::clamp(Rows, 0, MAX_ROWS);
+		return {Scale, {LEFT * Scale, TOP, WIDTH * Scale, (Count * HEIGHT + std::max(0, Count - 1) * GAP) * Scale}};
+	}
+}
+
 // 灵动岛内部角色色与尺寸，跟随各自组件使用。
 namespace ui_token::island_progress
 {

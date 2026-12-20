@@ -97,6 +97,9 @@ QM_ICON_ENTRY(CHECK, "check", 0xE182)
 QM_ICON_ENTRY(ARROW_LEFT, "arrow-left", 0xE058)
 QM_ICON_ENTRY(ARROW_RIGHT, "arrow-right", 0xE06C)
 QM_ICON_ENTRY(MICROPHONE, "microphone", 0xE326)
+QM_ICON_ENTRY(MICROPHONE_SLASH, "microphone-slash", 0xE328)
+QM_ICON_ENTRY(SPEAKER_HIGH, "speaker-high", 0xE44A)
+QM_ICON_ENTRY(SPEAKER_LOW, "speaker-low", 0xE44C)
 // 连接质量分档（灵动岛连接状态事件）：Phosphor web v2.1.1 官方码位，
 // 嵌入的 Phosphor-Fill 全量字体已覆盖。
 QM_ICON_ENTRY(CELL_SIGNAL_HIGH, "cell-signal-high", 0xE144)
