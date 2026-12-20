@@ -4466,7 +4466,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const float CoverRadius = CoverSize * 0.5f;
 	const auto RightMeta = QmHudMediaIslandRightMetaLayout(IslandX, IslandWidth, RightPaddingX, Gap, ShowWaveform, WaveformSlotWidth, ShowTeam, TeamWidth);
 	const float MetaY = HeaderY + (BaseIslandHeight - MetaFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
-	const float TeamX = RightMeta.m_TeamX;
+	const float LeftDividerX = TimerBoxX - GapToTimer * 0.5f;
 	const float TitleBaseX = CoverX + CoverSize + Gap;
 	const float TitleX = TitleBaseX + TitleOffset;
 	const float TitleAvailableWidth = std::max(0.0f, RightMeta.m_TitleRight - TitleX);
@@ -4980,6 +4980,23 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			WaveSampleTime = AnimState.m_WaveformSettling ? AnimState.m_WaveformSettleSampleTime : WaveTime;
 		}
 
+		// 进度仍按满值预留岛宽，居中只计算当前显示的百分比或占位符。
+		char aProgress[16];
+		const char *pDetailLabel = Detail.m_aLabel;
+		float DetailWidth = Detail.Width();
+		if(LeftPlan.m_MapProgressOnLeft)
+		{
+			if(HasProgress)
+				str_format(aProgress, sizeof(aProgress), "%.1f%%", Progress * 100.0f);
+			else
+				str_copy(aProgress, "--");
+			pDetailLabel = aProgress;
+			DetailWidth = Detail.m_IconWidth + std::min(Detail.m_LabelWidth, TextRender()->TextWidth(MetaFontSize, pDetailLabel));
+		}
+		const float LeftWingRight = TimerCapsule.m_Visible ? LeftDividerX : IslandX + IslandWidth;
+		const auto LeftWing = QmHudMediaIslandLeftWingLayout(IslandX, LeftWingRight, DetailWidth, Gap, TeamWidth);
+		const float TeamX = HasMediaState ? RightMeta.m_TeamX : LeftWing.m_TeamX;
+
 		const CUIRect HeaderRect{IslandX, HeaderY, UnifiedWidth, BaseIslandHeight};
 		const float CompositeAlpha = EntranceContentAlpha;
 		const auto DrawHeaderLayer = [&](float LayerAlpha, float ClipHudX0, float ClipHudX1) {
@@ -4995,21 +5012,19 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 				RenderTrackCover(AnimState.m_OutgoingTrack, CoverOutAlpha * EntranceContentAlpha, CoverOutScale);
 				RenderTrackCover(AnimState.m_CurrentTrack, CoverInAlpha * EntranceContentAlpha, CoverInScale);
 
-				if(LeftPlan.m_TeamOnLeft)
+				if(LeftPlan.m_TeamOnLeft && (HasMediaState || LeftWing.m_ShowTeam))
 				{
 					TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.82f * EntranceContentAlpha);
 					Ui()->DrawQmIconAt(TeamX, MetaY, MetaFontSize, EQmIcon::USERS, FontIcons::FONT_ICON_USERS, TextRender()->GetTextColor());
 					TextRender()->Text(TeamX + TeamIconWidth + SpectatorGap, MetaY, MetaFontSize, aTeamBuf, -1.0f);
 				}
 
-				if(Detail.Width() > 0)
+				if(LeftWing.m_ShowDetail)
 				{
-					const float X = ShowTeam ? TeamX - Gap - Detail.Width() : CoverX;
+					const float X = LeftWing.m_DetailX;
 					const float CenterY = HeaderY + BaseIslandHeight * 0.5f;
 					const vec2 Center(X + MetaFontSize * 0.5f, CenterY);
 					const ColorRGBA White = ui_token::color::NEUTRAL_WHITE.WithAlpha(EntranceContentAlpha);
-					const char *pLabel = Detail.m_aLabel;
-					char aProgress[16];
 					if(LeftPlan.m_FrozenOnLeft)
 					{
 						TextRender()->TextColor(White);
@@ -5024,11 +5039,6 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 					{
 						DrawMediaIslandArcGeometry(Graphics(), Center, MetaFontSize * 0.46f, MetaFontSize * 0.15f, 1.0f, White.WithMultipliedAlpha(0.2f));
 						DrawMediaIslandArcGeometry(Graphics(), Center, MetaFontSize * 0.46f, MetaFontSize * 0.15f, Progress, ProgressColor.WithMultipliedAlpha(EntranceContentAlpha));
-						if(HasProgress)
-							str_format(aProgress, sizeof(aProgress), "%.1f%%", Progress * 100.0f);
-						else
-							str_copy(aProgress, "--");
-						pLabel = aProgress;
 					}
 					else if(LeftPlan.m_SignalSplitLeft)
 					{
@@ -5042,7 +5052,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 					Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END;
 					Cursor.SetPosition(vec2(X + Detail.m_IconWidth, MetaY));
 					TextRender()->TextColor(White);
-					TextRender()->TextEx(&Cursor, pLabel);
+					TextRender()->TextEx(&Cursor, pDetailLabel);
 				}
 				RenderTrackText(AnimState.m_OutgoingTrack, aOutgoingTrackMeta, HasOutgoingTrackMeta, TrackTitleOutAlpha * EntranceContentAlpha, TrackMetaOutAlpha * 0.88f * EntranceContentAlpha, TrackTitleOutOffset, TrackMetaOutOffset);
 				RenderTrackText(AnimState.m_CurrentTrack, aCurrentTrackMeta, HasCurrentTrackMeta, TrackTitleInAlpha * EntranceContentAlpha, TrackMetaInAlpha * EntranceContentAlpha, TrackTitleInOffset, TrackMetaInOffset);
@@ -5099,7 +5109,6 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			{
 				if(RenderLeftSection)
 				{
-					const float LeftDividerX = TimerBoxX - GapToTimer * 0.5f;
 					Graphics()->DrawRect(LeftDividerX, HeaderY + QmHudMediaIslandScaled(4.0f), QmHudMediaIslandScaled(0.75f), BaseIslandHeight - QmHudMediaIslandScaled(8.0f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * EntranceContentAlpha), IGraphics::CORNER_ALL, QmHudMediaIslandScaled(0.375f));
 				}
 
