@@ -68,6 +68,7 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 | 新建、更新或归档文档 / HTML 汇报                 | `docs/AGENTS.md`                                                  |
 | 上游同步、调研或吸收上游提交/PR                  | `docs/架构/上游同步与基线跟踪.md` + 其中列出的决策表/台账；仅此类任务按下方“上游同步工作流”执行 |
 |维护规则或调用项目脚本|`.agents/README.md` / `qmclient_scripts/scripts_overview.md`|
+|派发/并行处理 PR 任务、Orca 临时 worktree 编排|`.agents/skills/qmclient-pr-workflow/SKILL.md`|
 
 ## 自动化规则与执行
 

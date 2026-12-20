@@ -41,6 +41,8 @@ description: 用户要求 git commit、PR、版本更新或 Release 时使用；
 
 开 PR 后不主动查看、轮询或等待 CI；只有用户明确要求时才检查 CI 状态或日志。
 
+并行拆多个 PR 任务时使用 `.agents/skills/qmclient-pr-workflow/SKILL.md` 与 `qmclient_scripts/pr_workflow.py` 创建 Orca 临时 worktree；合并仍需用户授权，PR 优先，本地直接合并到 `master` 只作为明确授权的例外。
+
 ## 分支清理
 
 - 合并进 `master` 的远程分支自动删除：GitHub 仓库设置 `delete_branch_on_merge` 负责 PR 合并；`.github/workflows/cleanup-merged-branches.yml` 在 `master` push 后调用 `qmclient_scripts/cleanup_merged_branches.py` 清理直接合并的分支。不要手工列远程分支删除清单；需要预览时用该脚本 `--dry-run`。
