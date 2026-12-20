@@ -1,8 +1,8 @@
 {
   "summary": {
-    "must_i18n": 12039,
-    "business_data": 14854,
-    "test_only": 10709,
+    "must_i18n": 12049,
+    "business_data": 14859,
+    "test_only": 10717,
     "needs_review": 5999,
     "violation": 0
   },
@@ -63338,434 +63338,504 @@
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 425,
-      "text": "Name must be a plain .cfg file name",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 433,
-      "text": "A cfg with that name already exists",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 438,
-      "text": "Cannot rename cfg file",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 446,
-      "text": "Renamed",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 462,
-      "text": "Cannot delete cfg file",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 479,
-      "text": "Deleted",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 938,
-      "text": "Delete cfg",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 938,
-      "text": "Rename",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 943,
-      "text": "Delete %s? This cannot be undone.",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 948,
-      "text": "These references will stop working:",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 997,
-      "text": "Cannot write cfg file",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1010,
+      "line": 360,
       "text": "That cfg file does not exist yet",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1025,
-      "text": "Unsaved changes",
+      "line": 369,
+      "text": "Cfg file exceeds 64 KiB",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1027,
-      "text": "Discard changes",
+      "line": 370,
+      "text": "Cannot read cfg file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1055,
-      "text": "New cfg",
+      "line": 386,
+      "text": "Cfg file exceeds 64 KiB",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1060,
-      "text": "Refresh file list",
+      "line": 386,
+      "text": "Invalid UTF-8 or embedded NUL in cfg file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1065,
-      "text": "EXPLORER",
+      "line": 492,
+      "text": "Name must be a plain .cfg file name",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1094,
-      "text": "DDNet",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1094,
-      "text": "DDNet (portable)",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1126,
-      "text": "New cfg",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1247,
-      "text": "Rename",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1248,
-      "text": "Delete",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1261,
-      "text": "No cfg files yet",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1315,
-      "text": "DDNet",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1315,
-      "text": "DDNet (portable)",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1352,
-      "text": "untitled.cfg",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1358,
-      "text": "Save the file first",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1360,
-      "text": "Save before renaming",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1365,
-      "text": "Double-click to rename",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1378,
-      "text": "Undo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1379,
-      "text": "Redo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1386,
-      "text": "Search",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1394,
-      "text": "Revert",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1400,
-      "text": "Path must stay inside qm_bind/",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1406,
+      "line": 500,
       "text": "A cfg with that name already exists",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1415,
-      "text": "Cfg changed on disk. Revert before saving.",
+      "line": 505,
+      "text": "Cannot rename cfg file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1423,
+      "line": 513,
+      "text": "Renamed",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 529,
+      "text": "Cannot delete cfg file",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 548,
+      "text": "Deleted",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 718,
+      "text": "Edit exceeds the 64 KiB limit by %zu bytes.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1065,
       "text": "Cannot write cfg file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1441,
+      "line": 1110,
+      "text": "Cannot write cfg file",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1121,
+      "text": "Cannot write cfg file",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1141,
+      "text": "Cfg changed on disk",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1149,
+      "text": "Cannot write cfg file",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1157,
       "text": "Saved",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1442,
-      "text": "Save (Ctrl+S)",
+      "line": 1226,
+      "text": "Delete cfg",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1447,
-      "text": "Bind to key",
+      "line": 1226,
+      "text": "Rename",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1447,
-      "text": "Save and bind",
+      "line": 1228,
+      "text": "Save and rename",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1449,
-      "text": "Saved",
+      "line": 1233,
+      "text": "Delete %s? This cannot be undone.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1450,
-      "text": "Pick a key and edit the bind command",
+      "line": 1238,
+      "text": "These references will stop working:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1481,
-      "text": "Line",
+      "line": 1292,
+      "text": "Cannot write cfg file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1481,
+      "line": 1319,
+      "text": "Unsaved changes",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1321,
+      "text": "Discard changes",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1349,
+      "text": "New cfg",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1354,
+      "text": "Refresh file list",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1359,
+      "text": "EXPLORER",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1388,
+      "text": "DDNet",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1388,
+      "text": "DDNet (portable)",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1420,
+      "text": "New cfg",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1541,
+      "text": "Rename",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1542,
+      "text": "Delete",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1555,
+      "text": "No cfg files yet",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1612,
+      "text": "DDNet",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1612,
+      "text": "DDNet (portable)",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1649,
+      "text": "untitled.cfg",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1654,
+      "text": "Save the file first",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1659,
+      "text": "Double-click to rename",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1672,
+      "text": "Undo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1673,
+      "text": "Redo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1680,
       "text": "Search",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1488,
-      "text": "Replace",
+      "line": 1688,
+      "text": "Revert",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1494,
-      "text": "Go",
+      "line": 1697,
+      "text": "Save (Ctrl+S)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1494,
-      "text": "Next",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1508,
-      "text": "Replace",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1509,
-      "text": "Replace all",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1802,
-      "text": "This cfg runs",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1841,
-      "text": "Execs itself",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1875,
-      "text": "Column",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1875,
-      "text": "Line",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1876,
-      "text": "Lines",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1892,
-      "text": "Problem",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1905,
-      "text": "This cfg execs itself and would loop forever",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1954,
+      "line": 1702,
       "text": "Bind to key",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 2009,
-      "text": "Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg",
+      "line": 1702,
+      "text": "Save and bind",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 2022,
+      "line": 1705,
+      "text": "Pick a key and edit the bind command",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1715,
+      "text": "Reload",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1717,
+      "text": "Save a copy",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1719,
       "text": "Cancel",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 2024,
+      "line": 1754,
+      "text": "Line",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1754,
+      "text": "Search",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1761,
+      "text": "Replace",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1767,
+      "text": "Go",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1767,
+      "text": "Next",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1781,
+      "text": "Replace",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1782,
+      "text": "Replace all",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1816,
+      "text": "No matches",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2159,
+      "text": "This cfg runs",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2198,
+      "text": "Execs itself",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2232,
+      "text": "Column",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2232,
+      "text": "Line",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2233,
+      "text": "Lines",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2244,
+      "text": "No matches",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2260,
+      "text": "Problem",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2273,
+      "text": "This cfg execs itself and would loop forever",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2322,
       "text": "Bind to key",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 2024,
+      "line": 2377,
+      "text": "Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2390,
+      "text": "Cancel",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2392,
+      "text": "Bind to key",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2392,
       "text": "Replace binding",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -139689,210 +139759,231 @@
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 402,
+      "line": 468,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 422,
+      "line": 489,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 476,
+      "line": 539,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 688,
+      "line": 545,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 866,
       "text": "\"",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 825,
+      "line": 1058,
       "text": "/keys.cfg",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 827,
-      "text": "// cfg 之间可以互相 exec：一个文件就是一段可嵌套的按键脚本。\\n",
-      "category": "business_data",
-      "reason": "chat or console command template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 828,
-      "text": "// 例子：bind h \"exec qm_bind/hammer.cfg\"\\n",
-      "category": "business_data",
-      "reason": "chat or console command template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 951,
-      "text": ")",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 984,
-      "text": "new.cfg",
+      "line": 1107,
+      "text": "untitled.cfg",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 991,
+      "line": 1118,
       "text": ".cfg",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 995,
+      "line": 1145,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1001,
+      "line": 1241,
+      "text": ")",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1274,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1094,
+      "line": 1279,
+      "text": "new.cfg",
+      "category": "business_data",
+      "reason": "path, file name, or URL data"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1286,
+      "text": ".cfg",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1290,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1296,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 1388,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1315,
+      "line": 1612,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1316,
+      "line": 1613,
       "text": " / ",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1320,
+      "line": 1617,
       "text": " / ",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1324,
+      "line": 1621,
       "text": " /",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1375,
+      "line": 1669,
       "text": "%s (%s)",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1378,
+      "line": 1672,
       "text": "Ctrl+Z",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1379,
+      "line": 1673,
       "text": "Ctrl+Shift+Z",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1419,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1733,
+      "line": 2087,
       "text": "%zu",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1818,
+      "line": 2175,
       "text": "L%zu",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1859,
+      "line": 2216,
       "text": "L%zu",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1877,
+      "line": 2234,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1892,
+      "line": 2242,
+      "text": "%zu / %zu",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "line": 2260,
       "text": "  ·  %s L%zu: %s",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1897,
+      "line": 2265,
       "text": " (+%zu)",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1948,
+      "line": 2316,
       "text": "qm_bind_cfg_to_key",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1988,
+      "line": 2356,
       "text": "exec qm_bind/keys.cfg",
       "category": "business_data",
       "reason": "console command template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1993,
+      "line": 2361,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -139920,77 +140011,77 @@
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 372,
+      "line": 663,
       "text": "\\n",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 372,
+      "line": 663,
       "text": "unbind ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 394,
+      "line": 685,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 428,
+      "line": 719,
       "text": ".cfg",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 430,
+      "line": 721,
       "text": ".cfg",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 443,
+      "line": 734,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 452,
+      "line": 743,
       "text": ".cfg",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 470,
+      "line": 761,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 485,
+      "line": 776,
       "text": "\"",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 485,
+      "line": 776,
       "text": "exec \"",
       "category": "business_data",
       "reason": "console command template"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 486,
+      "line": 777,
       "text": "exec ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
@@ -140004,7 +140095,21 @@
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.h",
-      "line": 143,
+      "line": 130,
+      "text": "# cfg 之间可以互相 exec：一个文件就是一段可嵌套的按键脚本。\\n",
+      "category": "business_data",
+      "reason": "console command template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_text_editor.h",
+      "line": 131,
+      "text": "# 例子：bind h \"exec qm_bind/hammer.cfg\"\\n",
+      "category": "business_data",
+      "reason": "console command template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/cfg_text_editor.h",
+      "line": 207,
       "text": "qm_bind",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -178392,105 +178497,105 @@
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 174,
+      "line": 179,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 428,
+      "line": 433,
       "text": "Selection and cursor offset got desynchronized",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 506,
+      "line": 511,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 517,
+      "line": 522,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 527,
+      "line": 532,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 538,
+      "line": 543,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 685,
+      "line": 690,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1043,
+      "line": 1050,
       "text": "%d.",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1115,
+      "line": 1122,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1118,
+      "line": 1125,
       "text": "%0*X",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1121,
+      "line": 1128,
       "text": "Base %d unsupported",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1144,
+      "line": 1151,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1147,
+      "line": 1154,
       "text": "%0*",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1150,
+      "line": 1157,
       "text": "Base %d unsupported",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 1170,
+      "line": 1177,
       "text": "%.3f",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -235646,6 +235751,62 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 401,
+      "text": "a\\r\\n  甲b\\r\\nc",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 432,
+      "text": "栖梦a\\nx\\n\\n中bcd",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 451,
+      "text": "a\\ncfg_名字 3\\nz",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 453,
+      "text": "cfg_名字",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 477,
+      "text": "a b a",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 478,
+      "text": "aa b a",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 481,
+      "text": "aa b aa",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp",
+      "line": 484,
+      "text": "aa b aa",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/unit/qmclient/client/qm_chat_bubble_state_test.cpp",
       "line": 91,
       "text": "old message",
@@ -281975,21 +282136,21 @@
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 633,
+      "line": 761,
       "text": " \\t",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 941,
+      "line": 1231,
       "text": "%s → %s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "line": 1874,
+      "line": 2231,
       "text": "%s %zu, %s %zu  ·  %zu %s  ·  %zu B%s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -282031,7 +282192,7 @@
     },
     {
       "file": "src/game/client/components/qmclient/cfg_text_editor.cpp",
-      "line": 539,
+      "line": 830,
       "text": " \\t\\r",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

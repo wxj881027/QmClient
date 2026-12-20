@@ -189,3 +189,15 @@ TEST(LineInputUndo, ClearUndoButtonExpiresWhileKeyboardUndoRemainsAvailable)
 	EXPECT_TRUE(Line.Undo());
 	EXPECT_STREQ(Line.GetString(), "x");
 }
+
+TEST(LineInputMultiline, CaretHoldExtendsOnRepeatedMovementAndIsLocalToField)
+{
+	CLineInputBuffered<64> Editor;
+	CLineInputBuffered<64> Other;
+	Editor.KeepCaretVisibleUntil(1.5);
+	EXPECT_TRUE(Editor.CaretHeldVisible(1.4));
+	EXPECT_FALSE(Other.CaretHeldVisible(1.4));
+	Editor.KeepCaretVisibleUntil(1.9);
+	EXPECT_TRUE(Editor.CaretHeldVisible(1.6));
+	EXPECT_FALSE(Editor.CaretHeldVisible(1.9));
+}

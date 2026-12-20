@@ -349,6 +349,297 @@ namespace qm_cfg_editor
 		return static_cast<size_t>(std::count(Text.begin(), Text.end(), '\n')) + 1;
 	}
 
+	namespace
+	{
+		size_t LineStart(std::string_view Text, size_t Pos)
+		{
+			return Pos == 0 ? 0 : Text.rfind('\n', Pos - 1) + 1;
+		}
+
+		size_t NextLine(std::string_view Text, size_t Pos)
+		{
+			const size_t Break = Text.find('\n', Pos);
+			return Break == std::string_view::npos ? Text.size() : Break + 1;
+		}
+
+		size_t LineEnd(std::string_view Text, size_t Pos)
+		{
+			const size_t Break = Text.find('\n', Pos);
+			if(Break == std::string_view::npos)
+				return Text.size();
+			return Break > 0 && Text[Break - 1] == '\r' ? Break - 1 : Break;
+		}
+
+		size_t LastSelectedLine(std::string_view Text, SSelection Selection)
+		{
+			const size_t End = Selection.End();
+			return LineStart(Text, End > Selection.Start() && Text[End - 1] == '\n' ? End - 1 : End);
+		}
+
+		bool Continuation(char C)
+		{
+			return (static_cast<unsigned char>(C) & 0xc0) == 0x80;
+		}
+
+		size_t CharacterCount(std::string_view Text)
+		{
+			return std::count_if(Text.begin(), Text.end(), [](char C) { return !Continuation(C); });
+		}
+	}
+
+	EEscapeAction EscapeAction(bool Composing, bool Completion, bool Tool, bool Conflict, SSelection Selection)
+	{
+		if(Composing)
+			return EEscapeAction::KEEP_FOCUS;
+		if(Completion)
+			return EEscapeAction::CLOSE_COMPLETION;
+		if(Tool)
+			return EEscapeAction::CLOSE_TOOL;
+		if(Conflict)
+			return EEscapeAction::CLOSE_CONFLICT;
+		return Selection.Start() != Selection.End() ? EEscapeAction::CLEAR_SELECTION : EEscapeAction::KEEP_FOCUS;
+	}
+
+	SSelection MoveCaret(std::string_view Text, SSelection Selection, EMove Move, bool Extend,
+		std::optional<size_t> &PreferredColumn, size_t Rows)
+	{
+		size_t Pos = Selection.m_Cursor;
+		size_t Start = LineStart(Text, Pos);
+		if(Move == EMove::UP || Move == EMove::DOWN)
+		{
+			if(!PreferredColumn)
+				PreferredColumn = CharacterCount(Text.substr(Start, Pos - Start));
+			for(size_t Row = 0; Row < Rows; ++Row)
+			{
+				if(Move == EMove::UP)
+				{
+					if(Start == 0)
+						break;
+					Start = LineStart(Text, Start - 1);
+				}
+				else
+				{
+					const size_t Break = Text.find('\n', Start);
+					if(Break == std::string_view::npos)
+						break;
+					Start = Break + 1;
+				}
+			}
+			const size_t End = LineEnd(Text, Start);
+			Pos = Start;
+			for(size_t Column = 0; Column < *PreferredColumn && Pos < End; ++Column)
+			{
+				++Pos;
+				while(Pos < End && Continuation(Text[Pos]))
+					++Pos;
+			}
+		}
+		else
+		{
+			PreferredColumn.reset();
+			if(Move == EMove::HOME)
+			{
+				size_t First = Start;
+				while(First < Text.size() && (Text[First] == ' ' || Text[First] == '\t'))
+					++First;
+				Pos = Pos == First ? Start : First;
+			}
+			else if(Move == EMove::END)
+				Pos = LineEnd(Text, Pos);
+			else
+				Pos = Move == EMove::FIRST ? 0 : Text.size();
+		}
+		return {Extend ? Selection.m_Anchor : Pos, Pos};
+	}
+
+	SSelection SelectLines(std::string_view Text, SSelection Selection)
+	{
+		const size_t Start = LineStart(Text, Selection.Start());
+		const size_t End = NextLine(Text, LastSelectedLine(Text, Selection));
+		return Selection.m_Cursor < Selection.m_Anchor ? SSelection{End, Start} : SSelection{Start, End};
+	}
+
+	SSelection SelectWord(std::string_view Text, size_t Cursor)
+	{
+		const size_t Start = LineStart(Text, Cursor);
+		const size_t End = LineEnd(Text, Cursor);
+		if(Start == End)
+			return {Start, Start};
+		size_t Left = std::min(Cursor, End - 1);
+		const auto Kind = [](unsigned char C) {
+			if(C == ' ' || C == '\t')
+				return 0;
+			if(C >= 0x80 || std::isalnum(C) || C == '_')
+				return 1;
+			return 2;
+		};
+		const int Class = Kind(Text[Left]);
+		size_t Right = Left + 1;
+		if(Class != 2)
+		{
+			while(Left > Start && Kind(Text[Left - 1]) == Class)
+				--Left;
+			while(Right < End && Kind(Text[Right]) == Class)
+				++Right;
+		}
+		return {Left, Right};
+	}
+
+	SEdit Paste(std::string_view Text, SSelection Selection, std::string_view Clipboard)
+	{
+		const size_t Kept = Text.size() - (Selection.End() - Selection.Start());
+		if(Kept > MAX_DOCUMENT_BYTES)
+			return {std::string(Text), Selection, Kept - MAX_DOCUMENT_BYTES};
+		if(Clipboard.empty())
+			return {std::string(Text), Selection};
+		if(Clipboard.size() > MAX_DOCUMENT_BYTES - Kept)
+			return {std::string(Text), Selection, Clipboard.size() - (MAX_DOCUMENT_BYTES - Kept)};
+		std::string Result(Text);
+		Result.replace(Selection.Start(), Selection.End() - Selection.Start(), Clipboard);
+		const size_t Cursor = Selection.Start() + Clipboard.size();
+		return {std::move(Result), {Cursor, Cursor}};
+	}
+
+	SEdit EditLines(std::string_view Text, SSelection Selection, ELineEdit Action)
+	{
+		const size_t Start = LineStart(Text, Selection.Start());
+		const size_t Last = LastSelectedLine(Text, Selection);
+		const size_t End = LineEnd(Text, Last);
+		const size_t Next = NextLine(Text, Last);
+		const auto Break = Text.find("\r\n") == std::string_view::npos ? "\n" : "\r\n";
+		SEdit Edit{std::string(Text), Selection};
+		auto &Result = Edit.m_Text;
+		auto &Range = Edit.m_Selection;
+		if(Action == ELineEdit::NEW_LINE)
+		{
+			const size_t At = LineEnd(Text, Selection.m_Cursor);
+			Result.insert(At, Break);
+			Range = {At + str_length(Break), At + str_length(Break)};
+		}
+		else if(Action == ELineEdit::DELETE_LINES)
+		{
+			size_t From = Start;
+			if(End == Text.size() && Start > 0)
+				From = LineEnd(Text, Start - 1);
+			Result.erase(From, Next - From);
+			Range = {From, From};
+		}
+		else if(Action == ELineEdit::INDENT && Selection.Start() == Selection.End())
+		{
+			Result.insert(Selection.m_Cursor, "\t");
+			Range = {Selection.m_Cursor + 1, Selection.m_Cursor + 1};
+		}
+		else if(Action == ELineEdit::INDENT || Action == ELineEdit::UNINDENT)
+		{
+			Result.clear();
+			Result.append(Text.substr(0, Start));
+			const auto Adjust = [&](size_t Pos, size_t Remove, size_t Add, size_t &Offset) {
+				if(Offset >= Pos)
+					Offset = Offset - std::min(Remove, Offset - Pos) + Add;
+			};
+			for(size_t Pos = Start; Pos <= Last;)
+			{
+				const size_t After = NextLine(Text, Pos);
+				size_t Remove = 0;
+				const bool Indent = Action == ELineEdit::INDENT;
+				if(!Indent)
+				{
+					if(Pos < Text.size() && Text[Pos] == '\t')
+						Remove = 1;
+					else
+						while(Remove < 4 && Pos + Remove < Text.size() && Text[Pos + Remove] == ' ')
+							++Remove;
+				}
+				Adjust(Result.size(), Remove, Indent, Range.m_Anchor);
+				Adjust(Result.size(), Remove, Indent, Range.m_Cursor);
+				if(Indent)
+					Result += '\t';
+				Result.append(Text.substr(Pos + Remove, After - Pos - Remove));
+				if(Pos == Last)
+					break;
+				Pos = After;
+			}
+			Result.append(Text.substr(Next));
+		}
+		else
+		{
+			const std::string Block(Text.substr(Start, End - Start));
+			size_t Target = Start;
+			if(Action == ELineEdit::MOVE_UP && Start > 0)
+			{
+				Target = LineStart(Text, Start - 1);
+				const size_t PrevEnd = LineEnd(Text, Start - 1);
+				Result.replace(Target, End - Target, Block + std::string(Text.substr(PrevEnd, Start - PrevEnd)) + std::string(Text.substr(Target, PrevEnd - Target)));
+			}
+			else if(Action == ELineEdit::MOVE_DOWN && End < Text.size())
+			{
+				const size_t NextEnd = LineEnd(Text, Next);
+				const std::string Prefix = std::string(Text.substr(Next, NextEnd - Next)) + std::string(Text.substr(End, Next - End));
+				Result.replace(Start, NextEnd - Start, Prefix + Block);
+				Target += Prefix.size();
+			}
+			else if(Action == ELineEdit::COPY_UP || Action == ELineEdit::COPY_DOWN)
+			{
+				Result.insert(End, Break + Block);
+				if(Action == ELineEdit::COPY_DOWN)
+					Target += Block.size() + str_length(Break);
+			}
+			// 选区可包含末尾换行。移动到文末时该换行可能已不存在。
+			const auto Translate = [&](size_t Pos) {
+				return Pos > End ? NextLine(Result, Target + Block.size()) : Target + (Pos - Start);
+			};
+			Range = {Translate(Selection.m_Anchor), Translate(Selection.m_Cursor)};
+		}
+		if(Result.size() > MAX_DOCUMENT_BYTES)
+			return {std::string(Text), Selection, Result.size() - MAX_DOCUMENT_BYTES};
+		return Edit;
+	}
+
+	std::vector<size_t> FindMatches(std::string_view Text, std::string_view Needle)
+	{
+		std::vector<size_t> vMatches;
+		if(!Needle.empty())
+		{
+			for(size_t Pos = Text.find(Needle); Pos != std::string_view::npos; Pos = Text.find(Needle, Pos + Needle.size()))
+				vMatches.push_back(Pos);
+		}
+		return vMatches;
+	}
+
+	SEdit ReplaceMatches(std::string_view Text, SSelection Selection, std::string_view Needle, std::string_view Replacement, bool All)
+	{
+		const auto vMatches = FindMatches(Text, Needle);
+		if(vMatches.empty())
+			return {std::string(Text), Selection};
+		const size_t Count = All ? vMatches.size() : 1;
+		const size_t Size = Text.size() - Count * Needle.size() + Count * Replacement.size();
+		if(Size > MAX_DOCUMENT_BYTES)
+			return {std::string(Text), Selection, Size - MAX_DOCUMENT_BYTES};
+
+		auto It = std::lower_bound(vMatches.begin(), vMatches.end(), Selection.Start());
+		if(All)
+			It = vMatches.begin();
+		else if(It == vMatches.end())
+			return {std::string(Text), Selection};
+		std::string Result;
+		Result.reserve(Size);
+		size_t From = 0;
+		for(size_t Index = 0; Index < Count; ++Index, ++It)
+		{
+			Result.append(Text.substr(From, *It - From));
+			Result.append(Replacement);
+			From = *It + Needle.size();
+		}
+		Result.append(Text.substr(From));
+		if(All)
+			return {std::move(Result), {vMatches.front(), vMatches.front() + Replacement.size()}};
+		const size_t After = From - Needle.size() + Replacement.size();
+		// 单次替换只向后定位，不能回绕到刚插入的匹配。
+		const size_t Match = Result.find(Needle, After);
+		const SSelection Next = Match == std::string::npos ? SSelection{After, After} : SSelection{Match, Match + Needle.size()};
+		return {std::move(Result), Next};
+	}
+
 	void CaretLineColumn(const std::string_view Text, const size_t CursorOffset, size_t &rLine, size_t &rColumn)
 	{
 		const size_t Offset = std::min(CursorOffset, Text.size());
@@ -363,7 +654,7 @@ namespace qm_cfg_editor
 			}
 		}
 		rLine = Line;
-		rColumn = Offset - LineStart + 1;
+		rColumn = CharacterCount(Text.substr(LineStart, Offset - LineStart)) + 1;
 	}
 
 	std::string BuildDocument(const std::string_view KeyName, const std::string_view Command)

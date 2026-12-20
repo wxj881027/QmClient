@@ -2216,6 +2216,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Nie można przygotować listy słów. Poprzednie słowa pozostają aktywne.
 
+Cannot read cfg file
+== Nie można odczytać pliku CFG
+
 Cannot read complete word list file. Previous words remain active.
 == Nie można odczytać całego pliku. Poprzednie słowa pozostają aktywne.
 
@@ -2306,8 +2309,11 @@ Center line width (requires qm_show_center)
 CFG
 == CFG
 
-Cfg changed on disk. Revert before saving.
-== Plik CFG zmienił się na dysku. Wczytaj go ponownie przed zapisaniem.
+Cfg changed on disk
+== Plik CFG na dysku uległ zmianie
+
+Cfg file exceeds 64 KiB
+== Plik CFG przekracza 64 KiB
 
 cfg has no bindwheel entries
 == cfg nie zawiera wpisów koła wiązań
@@ -5132,6 +5138,9 @@ Edit color
 Edit Entry
 == Edytuj wpis
 
+Edit exceeds the 64 KiB limit by %zu bytes.
+== Zmiana przekracza limit 64 KiB o %zu bajtów.
+
 Edit HUD
 == Edytuj HUD
 
@@ -5970,7 +5979,7 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 == Eksperymentalne: przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy.
 
 EXPLORER
-== EXPLORER
+== Eksplorator
 
 Export
 == Eksportuj
@@ -8146,6 +8155,9 @@ Invalid title appearance
 
 Invalid translation backend
 == Nieprawidłowy backend tłumaczenia
+
+Invalid UTF-8 or embedded NUL in cfg file
+== Nieprawidłowy UTF-8 lub znak NUL w pliku CFG
 
 Invalid X coordinate.
 == Nieprawidłowa współrzędna X.
@@ -10340,6 +10352,9 @@ No maps found on this server!
 No maps match these filters
 == Żadna mapa nie pasuje do filtrów
 
+No matches
+== Brak wyników
+
 No matching assets.
 == Brak pasujących zasobów.
 
@@ -11164,9 +11179,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Wklej ciasteczko sp_dc z przeglądarki
-
-Path must stay inside qm_bind/
-== Ścieżka musi pozostać w qm_bind/
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == Ścieżka do certyfikatu CA używanego do weryfikacji certyfikatu serwera MySQL/MariaDB
@@ -13622,6 +13634,9 @@ Save
 Save (Ctrl+S)
 == Zapisz (Ctrl+S)
 
+Save a copy
+== Zapisz kopię
+
 Save a replay of the last defined amount of seconds
 == Zapisz powtórkę ostatniej zdefiniowanej liczby sekund
 
@@ -13634,6 +13649,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Zapisz i przypisz
 
+Save and rename
+== Zapisz i zmień nazwę
+
 Save and restore notifications
 == Powiadomienia o zapisie i wczytywaniu
 
@@ -13642,9 +13660,6 @@ Save asset before closing?
 
 Save banlist in a file
 == Zapisz listę banów w pliku
-
-Save before renaming
-== Zapisz przed zmianą nazwy
 
 Save changes
 == Zapisz zmiany

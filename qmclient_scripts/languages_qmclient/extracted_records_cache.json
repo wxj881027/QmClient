@@ -1860,14 +1860,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 433
-    },
-    {
-      "key": "A cfg with that name already exists",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "context": "",
-      "line": 1406
+      "line": 500
     },
     {
       "key": "A crowded HUD hides the game, so start with one element and add more if needed.",
@@ -4429,7 +4422,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 2009
+      "line": 2377
     },
     {
       "key": "Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.",
@@ -7726,21 +7719,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1447
+      "line": 1702
     },
     {
       "key": "Bind to key",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1954
+      "line": 2322
     },
     {
       "key": "Bind to key",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 2024
+      "line": 2392
     },
     {
       "key": "Bind to main tee",
@@ -9154,7 +9147,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 2022
+      "line": 1719
+    },
+    {
+      "key": "Cancel",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 2390
     },
     {
       "key": "Cancel",
@@ -9336,7 +9336,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 462
+      "line": 529
     },
     {
       "key": "Cannot import: invalid data or too many friends or categories.",
@@ -9381,6 +9381,13 @@
       "line": 120
     },
     {
+      "key": "Cannot read cfg file",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 370
+    },
+    {
       "key": "Cannot read complete word list file. Previous words remain active.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/word_filter_list.cpp",
@@ -9413,7 +9420,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 438
+      "line": 505
     },
     {
       "key": "Cannot submit this tag. Please retry later.",
@@ -9448,14 +9455,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 997
+      "line": 1065
     },
     {
       "key": "Cannot write cfg file",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1423
+      "line": 1110
+    },
+    {
+      "key": "Cannot write cfg file",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 1121
+    },
+    {
+      "key": "Cannot write cfg file",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 1149
+    },
+    {
+      "key": "Cannot write cfg file",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 1292
     },
     {
       "key": "Cannot write the wiki file",
@@ -9759,11 +9787,25 @@
       "line": 1549
     },
     {
-      "key": "Cfg changed on disk. Revert before saving.",
+      "key": "Cfg changed on disk",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1415
+      "line": 1141
+    },
+    {
+      "key": "Cfg file exceeds 64 KiB",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 369
+    },
+    {
+      "key": "Cfg file exceeds 64 KiB",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 386
     },
     {
       "key": "cfg has no bindwheel entries",
@@ -12738,7 +12780,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1875
+      "line": 2232
     },
     {
       "key": "Comic dialogue",
@@ -16840,28 +16882,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1094
+      "line": 1388
     },
     {
       "key": "DDNet",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1315
+      "line": 1612
     },
     {
       "key": "DDNet (portable)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1094
+      "line": 1388
     },
     {
       "key": "DDNet (portable)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1315
+      "line": 1612
     },
     {
       "key": "DDNet / Total CPU",
@@ -18198,7 +18240,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1248
+      "line": 1542
     },
     {
       "key": "Delete",
@@ -18268,7 +18310,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 943
+      "line": 1233
     },
     {
       "key": "Delete category",
@@ -18282,7 +18324,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 938
+      "line": 1226
     },
     {
       "key": "Delete command",
@@ -18534,7 +18576,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 479
+      "line": 548
     },
     {
       "key": "Deleted \"%s\"",
@@ -19360,7 +19402,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1027
+      "line": 1321
     },
     {
       "key": "Discard changes",
@@ -19934,7 +19976,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1365
+      "line": 1659
     },
     {
       "key": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
@@ -22014,6 +22056,13 @@
       "source": "src/game/editor/editor_actions.cpp",
       "context": "Editor",
       "line": 1739
+    },
+    {
+      "key": "Edit exceeds the 64 KiB limit by %zu bytes.",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 718
     },
     {
       "key": "Edit group %d %s property",
@@ -25506,7 +25555,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1841
+      "line": 2198
     },
     {
       "key": "Execute before connecting",
@@ -25730,7 +25779,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1065
+      "line": 1359
     },
     {
       "key": "Export",
@@ -30686,7 +30735,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1494
+      "line": 1767
     },
     {
       "key": "Go",
@@ -35673,6 +35722,13 @@
       "line": 479
     },
     {
+      "key": "Invalid UTF-8 or embedded NUL in cfg file",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 386
+    },
+    {
       "key": "Invalid X coordinate.",
       "category": "indirect",
       "source": "src/game/client/components/qmclient/hud_notifications/hud_notification_static_rules.h",
@@ -38022,14 +38078,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1481
+      "line": 1754
     },
     {
       "key": "Line",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1875
+      "line": 2232
     },
     {
       "key": "Line",
@@ -38134,7 +38190,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1876
+      "line": 2233
     },
     {
       "key": "Lines %d - %d (%s)",
@@ -42838,7 +42894,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 425
+      "line": 492
     },
     {
       "key": "Name Plate",
@@ -43482,14 +43538,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1055
+      "line": 1349
     },
     {
       "key": "New cfg",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1126
+      "line": 1420
     },
     {
       "key": "New clip",
@@ -43755,7 +43811,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1494
+      "line": 1767
     },
     {
       "key": "Next page in console",
@@ -44119,7 +44175,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1261
+      "line": 1555
     },
     {
       "key": "No changes since last save",
@@ -44526,6 +44582,20 @@
       "source": "src/game/client/QmUi/QmVoteMenu.cpp",
       "context": "",
       "line": 685
+    },
+    {
+      "key": "No matches",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 1816
+    },
+    {
+      "key": "No matches",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 2244
     },
     {
       "key": "No matching assets.",
@@ -48588,13 +48658,6 @@
       "line": 275
     },
     {
-      "key": "Path must stay inside qm_bind/",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "context": "",
-      "line": 1400
-    },
-    {
       "key": "Path to CA certificate for verifying the MySQL/MariaDB server certificate",
       "category": "indirect",
       "source": "src/engine/shared/config_variables.h",
@@ -49012,7 +49075,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1450
+      "line": 1705
     },
     {
       "key": "Pick a map or a solid color, then adjust brightness and blur.",
@@ -52400,7 +52463,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1892
+      "line": 2260
     },
     {
       "key": "Procedural death border effect: 0=off, 1=glow, 2=pulse",
@@ -55158,7 +55221,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1379
+      "line": 1673
     },
     {
       "key": "Redo",
@@ -55326,7 +55389,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1060
+      "line": 1354
     },
     {
       "key": "Refresh interval",
@@ -55586,6 +55649,13 @@
       "source": "src/game/client/components/menus_ingame.cpp",
       "context": "",
       "line": 2740
+    },
+    {
+      "key": "Reload",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 1715
     },
     {
       "key": "Reload map when empty (1 = once, 2 = each time)",
@@ -56236,14 +56306,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 938
+      "line": 1226
     },
     {
       "key": "Rename",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1247
+      "line": 1541
     },
     {
       "key": "Rename a friend category",
@@ -56334,7 +56404,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 446
+      "line": 513
     },
     {
       "key": "Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.",
@@ -56600,14 +56670,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1488
+      "line": 1761
     },
     {
       "key": "Replace",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1508
+      "line": 1781
     },
     {
       "key": "Replace",
@@ -56642,7 +56712,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1509
+      "line": 1782
     },
     {
       "key": "Replace all friends",
@@ -56656,7 +56726,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 2024
+      "line": 2392
     },
     {
       "key": "Replace entity and wall textures with procedural fills and effects",
@@ -57895,7 +57965,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1394
+      "line": 1688
     },
     {
       "key": "Review and edit custom key bindings",
@@ -58707,7 +58777,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1442
+      "line": 1697
+    },
+    {
+      "key": "Save a copy",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 1717
     },
     {
       "key": "Save a replay of the last defined amount of seconds",
@@ -58735,7 +58812,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1447
+      "line": 1702
+    },
+    {
+      "key": "Save and rename",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
+      "context": "",
+      "line": 1228
     },
     {
       "key": "Save and restore notifications",
@@ -58799,13 +58883,6 @@
       "source": "src/engine/shared/netban.cpp",
       "context": "",
       "line": 293
-    },
-    {
-      "key": "Save before renaming",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "context": "",
-      "line": 1360
     },
     {
       "key": "Save changes",
@@ -59134,7 +59211,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1358
+      "line": 1654
     },
     {
       "key": "Save the team as %s",
@@ -59190,14 +59267,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1441
-    },
-    {
-      "key": "Saved",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
-      "context": "",
-      "line": 1449
+      "line": 1157
     },
     {
       "key": "Saved custom UI theme values (internal)",
@@ -60044,14 +60114,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1386
+      "line": 1680
     },
     {
       "key": "Search",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1481
+      "line": 1754
     },
     {
       "key": "Search",
@@ -73435,7 +73505,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1010
+      "line": 360
     },
     {
       "key": "The animation speed.",
@@ -74184,7 +74254,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 948
+      "line": 1238
     },
     {
       "key": "Thickness ",
@@ -74282,14 +74352,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1905
+      "line": 2273
     },
     {
       "key": "This cfg runs",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1802
+      "line": 2159
     },
     {
       "key": "This connection cannot change names while connected. Reconnect with the saved names first.",
@@ -77957,7 +78027,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1378
+      "line": 1672
     },
     {
       "key": "Undo",
@@ -78825,7 +78895,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1025
+      "line": 1319
     },
     {
       "key": "Unsolo",
@@ -78895,7 +78965,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1352
+      "line": 1649
     },
     {
       "key": "Unused tiles can't be placed by default because they could get a use later and then destroy your map.\\n\\nActivate the 'Allow unused' setting to be able to place every tile.",

@@ -43,22 +43,7 @@ namespace
 			str_sanitize_cc(Text.data());
 			return;
 		}
-		std::string Normalized;
-		Normalized.reserve(Text.size());
-		for(size_t Index = 0; Index < Text.size(); ++Index)
-		{
-			if(Text[Index] == '\r')
-			{
-				Normalized += '\n';
-				if(Index + 1 < Text.size() && Text[Index + 1] == '\n')
-					++Index;
-				continue;
-			}
-			Normalized += Text[Index];
-		}
-		// str_sanitize 保留 \r \n \t，这里已经没有 \r，效果等于「只保留换行与制表符」。
-		str_sanitize(Normalized.data());
-		Text = Normalized;
+		CLineInput::NormalizeMultilinePaste(Text);
 	}
 
 	// 文本渲染器的 m_GlyphCount / m_CursorCharacter 按「实际渲染出来的字形」计数，换行不是字形；
@@ -112,6 +97,26 @@ namespace
 		CursorPos.y -= ScrollOffsetY;
 	}
 } // namespace
+
+void CLineInput::NormalizeMultilinePaste(std::string &Text)
+{
+	std::string Normalized;
+	Normalized.reserve(Text.size());
+	for(size_t Index = 0; Index < Text.size(); ++Index)
+	{
+		if(Text[Index] == '\r')
+		{
+			Normalized += '\n';
+			if(Index + 1 < Text.size() && Text[Index + 1] == '\n')
+				++Index;
+			continue;
+		}
+		Normalized += Text[Index];
+	}
+	// str_sanitize 保留 \r \n \t，这里已经没有 \r，效果等于「只保留换行与制表符」。
+	str_sanitize(Normalized.data());
+	Text.swap(Normalized);
+}
 
 void CLineInput::SetBuffer(char *pStr, size_t MaxSize, size_t MaxChars)
 {
@@ -954,9 +959,9 @@ void CLineInput::RenderCaret(const CTextCursor &Cursor, bool ForceVisible, Color
 		Params.m_BarCenterY = Cursor.m_CursorRenderedPosition.y + m_CaretBarCenterOffsetY;
 	Params.m_WorldPerPixel = WorldPerPixel;
 	// 相位只由绝对时间推导：所有输入框同相位，组件本身不保存跨帧状态。
-	Params.m_TimeSec = std::chrono::duration<double>(time_get_nanoseconds()).count();
+	Params.m_TimeSec = qm_text_caret::NowSeconds();
 	// 选区与输入法组合期间恒亮（与既有观感一致）；动效等级关闭时同样恒亮，不闪成半周期可见。
-	Params.m_Blink = !ForceVisible && g_Config.m_QmUiMotionLevel > 0;
+	Params.m_Blink = qm_text_caret::ShouldBlink(!ForceVisible && !CaretHeldVisible(Params.m_TimeSec), g_Config.m_QmUiMotionLevel);
 	Params.m_HorizBounds = Bounds;
 
 	const qm_text_caret::SCaretShape Shape = qm_text_caret::ResolveShape(Params);

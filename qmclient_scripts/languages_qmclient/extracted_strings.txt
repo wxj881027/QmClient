@@ -757,6 +757,7 @@ Cannot join the target player's team
 Cannot load map tags. Please retry.
 Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
+Cannot read cfg file
 Cannot read complete word list file. Previous words remain active.
 Cannot read the wiki file
 Cannot remove the wiki file
@@ -789,7 +790,8 @@ Censor word list (comma-separated)
 Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 CFG
-Cfg changed on disk. Revert before saving.
+Cfg changed on disk
+Cfg file exceeds 64 KiB
 cfg has no bindwheel entries
 cfg installed
 cfg is not a legacy wheel script
@@ -1750,6 +1752,7 @@ Edit audio pack
 Edit camera
 Edit color
 Edit Entry
+Edit exceeds the 64 KiB limit by %zu bytes.
 Edit HUD
 Edit individual Tee 7 skin parts
 Edit note
@@ -2777,6 +2780,7 @@ Invalid spectator id used
 Invalid sponsor code
 Invalid title appearance
 Invalid translation backend
+Invalid UTF-8 or embedded NUL in cfg file
 Invalid X coordinate.
 Invalid Y coordinate.
 Invalid, damaged or unsupported friend code.
@@ -3530,6 +3534,7 @@ No map play history yet
 No map selected
 No maps found on this server!
 No maps match these filters
+No matches
 No matching assets.
 No matching features found. Try other keywords
 No matching presets
@@ -3818,7 +3823,6 @@ Past year
 Paste a friend code first.
 Paste friend code
 Paste sp_dc from Spotify web cookies
-Path must stay inside qm_bind/
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 Path to client certificate for the MySQL/MariaDB SSL connection
 Path to client key for the MySQL/MariaDB SSL connection
@@ -4649,14 +4653,15 @@ Sans-serif
 Sat.
 Save
 Save (Ctrl+S)
+Save a copy
 Save a replay of the last defined amount of seconds
 Save all changes before switching selected button?
 Save all changes before turning off the editor?
 Save and bind
+Save and rename
 Save and restore notifications
 Save asset before closing?
 Save banlist in a file
-Save before renaming
 Save changes
 Save changes back to this preset
 Save details hidden

@@ -374,3 +374,157 @@ TEST(QmCfgTextEditor, UnclosedNestedQuotesAfterUtf8CommentPreserveBothPayloadLay
 	EXPECT_EQ(FindColor(Text.find("+fire")), Palette.NestingColor(2));
 	EXPECT_EQ(FindColor(Text.find("cl_du")), Palette.NestingColor(2));
 }
+
+TEST(QmCfgTextEditor, DefaultDocumentContainsOnlyCommentsAndBlankLines)
+{
+	const auto vLines = SplitLines(DEFAULT_DOCUMENT);
+	ASSERT_GE(vLines.size(), 2u);
+	EXPECT_EQ(vLines.front().m_Kind, ELineKind::COMMENT);
+	for(const auto &Line : vLines)
+		EXPECT_TRUE(Line.m_Kind == ELineKind::COMMENT || Line.m_Kind == ELineKind::BLANK);
+	EXPECT_TRUE(CollectExecRefs(DEFAULT_DOCUMENT).empty());
+}
+
+TEST(QmCfgNavigation, EscapeConsumesOneLayerAtATimeAndKeepsEditorFocus)
+{
+	const SSelection All{0, 25};
+	EXPECT_EQ(EscapeAction(true, true, true, false, All), EEscapeAction::KEEP_FOCUS);
+	EXPECT_EQ(EscapeAction(false, true, true, false, All), EEscapeAction::CLOSE_COMPLETION);
+	EXPECT_EQ(EscapeAction(false, false, true, false, All), EEscapeAction::CLOSE_TOOL);
+	EXPECT_EQ(EscapeAction(false, false, false, true, All), EEscapeAction::CLOSE_CONFLICT);
+	EXPECT_EQ(EscapeAction(false, false, false, false, All), EEscapeAction::CLEAR_SELECTION);
+	EXPECT_EQ(EscapeAction(false, false, false, false, {25, 25}), EEscapeAction::KEEP_FOCUS);
+}
+
+TEST(QmCfgNavigation, HomeTogglesIndentAndEndStopsBeforeCrLf)
+{
+	const std::string Text = "a\r\n  甲b\r\nc";
+	std::optional<size_t> Column;
+	auto Range = MoveCaret(Text, {8, 8}, EMove::HOME, false, Column);
+	EXPECT_EQ(Range.m_Cursor, 5u);
+	Range = MoveCaret(Text, Range, EMove::HOME, false, Column);
+	EXPECT_EQ(Range.m_Cursor, 3u);
+	Range = MoveCaret(Text, Range, EMove::END, true, Column);
+	EXPECT_EQ(Range.m_Anchor, 3u);
+	EXPECT_EQ(Range.m_Cursor, 9u);
+	Range = MoveCaret(Text, Range, EMove::FIRST, true, Column);
+	EXPECT_EQ(Range.m_Anchor, 3u);
+	EXPECT_EQ(Range.m_Cursor, 0u);
+	Range = MoveCaret(Text, Range, EMove::LAST, false, Column);
+	EXPECT_EQ(Range.Start(), Text.size());
+	EXPECT_EQ(Range.End(), Text.size());
+}
+
+TEST(QmCfgNavigation, VerticalMovementCollapsesSelectAllAtDocumentBoundary)
+{
+	std::optional<size_t> Column;
+	const std::string Text = "abc\nxy";
+	const auto Down = MoveCaret(Text, {0, Text.size()}, EMove::DOWN, false, Column);
+	EXPECT_EQ(Down.Start(), Text.size());
+	EXPECT_EQ(Down.End(), Text.size());
+	const auto Up = MoveCaret(Text, {0, Text.size()}, EMove::UP, false, Column);
+	EXPECT_EQ(Up.Start(), 2u);
+	EXPECT_EQ(Up.End(), 2u);
+}
+
+TEST(QmCfgNavigation, PreferredCharacterColumnSurvivesShortAndEmptyLines)
+{
+	const std::string Text = "栖梦a\nx\n\n中bcd";
+	std::optional<size_t> Column;
+	auto Range = MoveCaret(Text, {6, 6}, EMove::DOWN, true, Column);
+	EXPECT_EQ(Range.m_Anchor, 6u);
+	EXPECT_EQ(Range.m_Cursor, 9u);
+	Range = MoveCaret(Text, Range, EMove::DOWN, true, Column, 2);
+	EXPECT_EQ(Range.m_Anchor, 6u);
+	EXPECT_EQ(Text.substr(Range.m_Cursor), "cd");
+	size_t Line, DisplayColumn;
+	CaretLineColumn(Text, Range.m_Cursor, Line, DisplayColumn);
+	EXPECT_EQ(Line, 4u);
+	EXPECT_EQ(DisplayColumn, 3u);
+	Range = MoveCaret(Text, Range, EMove::UP, false, Column, 10);
+	EXPECT_EQ(Range.Start(), 6u);
+	EXPECT_EQ(Range.End(), 6u);
+}
+
+TEST(QmCfgNavigation, WordAndLineSelectionRespectSeparatorsAndBackwardRanges)
+{
+	const std::string Text = "a\ncfg_名字 3\nz";
+	const auto Word = SelectWord(Text, 7);
+	EXPECT_EQ(Text.substr(Word.Start(), Word.End() - Word.Start()), "cfg_名字");
+	const auto Lines = SelectLines(Text, {Text.size() - 1, 0});
+	EXPECT_EQ(Lines.m_Anchor, Text.size() - 1);
+	EXPECT_EQ(Lines.m_Cursor, 0u);
+	EXPECT_EQ(SelectWord("", 0).End(), 0u);
+}
+
+TEST(QmCfgEditing, PasteOverLimitDoesNotTouchOriginalOrReversedSelection)
+{
+	const std::string Text(MAX_DOCUMENT_BYTES, 'x');
+	const auto Overflow = Paste(Text, {2, 0}, "界");
+	EXPECT_EQ(Overflow.m_Excess, 1u);
+	EXPECT_EQ(Overflow.m_Text, Text);
+	EXPECT_EQ(Overflow.m_Selection.m_Anchor, 2u);
+	EXPECT_EQ(Overflow.m_Selection.m_Cursor, 0u);
+	const auto Fits = Paste(Text, {3, 0}, "界");
+	EXPECT_EQ(Fits.m_Excess, 0u);
+	EXPECT_EQ(Fits.m_Text.size(), MAX_DOCUMENT_BYTES);
+	EXPECT_TRUE(Fits.m_Text.starts_with("界"));
+	EXPECT_EQ(Fits.m_Selection.Start(), 3u);
+}
+
+TEST(QmCfgEditing, ReplaceAdvancesPastInsertedMatches)
+{
+	auto Edit = ReplaceMatches("a b a", {0, 1}, "a", "aa", false);
+	EXPECT_EQ(Edit.m_Text, "aa b a");
+	EXPECT_EQ(Edit.m_Selection.Start(), 5u);
+	Edit = ReplaceMatches(Edit.m_Text, Edit.m_Selection, "a", "aa", false);
+	EXPECT_EQ(Edit.m_Text, "aa b aa");
+	EXPECT_EQ(Edit.m_Selection.Start(), 7u);
+	Edit = ReplaceMatches(Edit.m_Text, Edit.m_Selection, "a", "aa", false);
+	EXPECT_EQ(Edit.m_Text, "aa b aa");
+}
+
+TEST(QmCfgEditing, ReplaceAllIsAtomicAndHandlesDeletion)
+{
+	const std::string Text(MAX_DOCUMENT_BYTES - 1, 'x');
+	const auto Edit = ReplaceMatches(Text, {0, 1}, "x", "xx", true);
+	EXPECT_EQ(Edit.m_Text, Text);
+	EXPECT_EQ(Edit.m_Excess, Text.size() - 1);
+	EXPECT_EQ(ReplaceMatches("ababa", {0, 0}, "ab", "", true).m_Text, "a");
+	EXPECT_TRUE(FindMatches("abc", "").empty());
+	EXPECT_TRUE(FindMatches("abc", "xyz").empty());
+	EXPECT_EQ(FindMatches("aaaa", "aa"), (std::vector<size_t>{0, 2}));
+}
+
+TEST(QmCfgEditing, IndentSkipsFirstUnselectedLineAndUnindentRestoresText)
+{
+	auto Edit = EditLines("a\nb\nc", {4, 0}, ELineEdit::INDENT);
+	EXPECT_EQ(Edit.m_Text, "\ta\n\tb\nc");
+	Edit = EditLines(Edit.m_Text, Edit.m_Selection, ELineEdit::UNINDENT);
+	EXPECT_EQ(Edit.m_Text, "a\nb\nc");
+	EXPECT_EQ(Edit.m_Selection.m_Cursor, 0u);
+	EXPECT_EQ(Edit.m_Selection.m_Anchor, 4u);
+	EXPECT_EQ(EditLines("ab", {1, 1}, ELineEdit::INDENT).m_Text, "a\tb");
+}
+
+TEST(QmCfgEditing, MoveAndCopyLinesKeepTheEditedBlockSelected)
+{
+	auto Edit = EditLines("a\r\nb\r\nc", {3, 4}, ELineEdit::MOVE_DOWN);
+	EXPECT_EQ(Edit.m_Text, "a\r\nc\r\nb");
+	EXPECT_EQ(Edit.m_Selection.Start(), 6u);
+	Edit = EditLines(Edit.m_Text, Edit.m_Selection, ELineEdit::MOVE_UP);
+	EXPECT_EQ(Edit.m_Text, "a\r\nb\r\nc");
+	EXPECT_EQ(Edit.m_Selection.Start(), 3u);
+	Edit = EditLines(Edit.m_Text, Edit.m_Selection, ELineEdit::COPY_DOWN);
+	EXPECT_EQ(Edit.m_Text, "a\r\nb\r\nb\r\nc");
+	EXPECT_EQ(Edit.m_Selection.Start(), 6u);
+	EXPECT_EQ(EditLines("a\nb", {0, 0}, ELineEdit::MOVE_UP).m_Text, "a\nb");
+}
+
+TEST(QmCfgEditing, InsertAndDeleteLinesPreserveFinalNewlineChoice)
+{
+	EXPECT_EQ(EditLines("ab\ncd", {1, 1}, ELineEdit::NEW_LINE).m_Text, "ab\n\ncd");
+	EXPECT_EQ(EditLines("ab\ncd", {4, 4}, ELineEdit::DELETE_LINES).m_Text, "ab");
+	EXPECT_EQ(EditLines("ab\ncd\n", {4, 4}, ELineEdit::DELETE_LINES).m_Text, "ab\n");
+	EXPECT_EQ(EditLines("a", {0, 1}, ELineEdit::DELETE_LINES).m_Text, "");
+}

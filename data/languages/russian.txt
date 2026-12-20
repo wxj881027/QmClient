@@ -2216,6 +2216,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Не удалось подготовить список слов. Прежний список слов остаётся активным.
 
+Cannot read cfg file
+== Не удалось прочитать файл CFG
+
 Cannot read complete word list file. Previous words remain active.
 == Не удалось прочитать весь файл. Прежний список слов остаётся активным.
 
@@ -2306,8 +2309,11 @@ Center line width (requires qm_show_center)
 CFG
 == CFG
 
-Cfg changed on disk. Revert before saving.
-== Файл CFG изменился на диске. Перезагрузите его перед сохранением.
+Cfg changed on disk
+== CFG на диске изменён
+
+Cfg file exceeds 64 KiB
+== Размер CFG превышает 64 KiB
 
 cfg has no bindwheel entries
 == в cfg нет записей колёсика привязок
@@ -5132,6 +5138,9 @@ Edit color
 Edit Entry
 == Редактировать запись
 
+Edit exceeds the 64 KiB limit by %zu bytes.
+== Лимит в 64 KiB превышен на %zu байт.
+
 Edit HUD
 == Редактировать HUD
 
@@ -5970,7 +5979,7 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 == Экспериментально: при поддержке PingEx статистика ответов на пробы основного соединения определяет число копий последующих исходящих UDP-пакетов. Исходящий трафик может утроиться; потери на приёме и запоздалые копии всё ещё могут мешать.
 
 EXPLORER
-== EXPLORER
+== Проводник
 
 Export
 == Экспорт
@@ -8146,6 +8155,9 @@ Invalid title appearance
 
 Invalid translation backend
 == Неверный бэкенд перевода
+
+Invalid UTF-8 or embedded NUL in cfg file
+== Файл CFG содержит некорректный UTF-8 или символ NUL
 
 Invalid X coordinate.
 == Неверная координата X.
@@ -10340,6 +10352,9 @@ No maps found on this server!
 No maps match these filters
 == Нет карт, соответствующих фильтрам
 
+No matches
+== Совпадений нет
+
 No matching assets.
 == Нет подходящих ресурсов.
 
@@ -11164,9 +11179,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Вставьте sp_dc cookie из браузера
-
-Path must stay inside qm_bind/
-== Путь должен оставаться внутри qm_bind/
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == Путь к сертификату CA для проверки сертификата сервера MySQL/MariaDB
@@ -13622,6 +13634,9 @@ Save
 Save (Ctrl+S)
 == Сохранить (Ctrl+S)
 
+Save a copy
+== Сохранить копию
+
 Save a replay of the last defined amount of seconds
 == Сохранить повтор за последние заданное количество секунд
 
@@ -13634,6 +13649,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Сохранить и привязать
 
+Save and rename
+== Сохранить и переименовать
+
 Save and restore notifications
 == Уведомления о сохранении и загрузке
 
@@ -13642,9 +13660,6 @@ Save asset before closing?
 
 Save banlist in a file
 == Сохранить список банов в файл
-
-Save before renaming
-== Сохраните перед переименованием
 
 Save changes
 == Сохранить изменения

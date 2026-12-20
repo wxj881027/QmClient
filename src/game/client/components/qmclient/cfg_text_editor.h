@@ -122,8 +122,72 @@ namespace qm_cfg_editor
 	// 逻辑行数（与 SplitLines 同一口径：结尾换行之后还有一行空行），至少 1。
 	size_t CountLines(std::string_view Text);
 
-	// 光标位置换算成 1 起的行/列（列按字节计），用于底部状态栏。
+	// 光标位置换算成 1 起的行/列（列按 UTF-8 字符计），用于底部状态栏。
 	void CaretLineColumn(std::string_view Text, size_t CursorOffset, size_t &rLine, size_t &rColumn);
+
+	inline constexpr size_t MAX_DOCUMENT_BYTES = 64 * 1024;
+	inline constexpr const char *DEFAULT_DOCUMENT =
+		"# cfg 之间可以互相 exec：一个文件就是一段可嵌套的按键脚本。\n"
+		"# 例子：bind h \"exec qm_bind/hammer.cfg\"\n";
+
+	// 位置存 UTF-8 字节偏移，选区方向由固定端和活动端决定。
+	struct SSelection
+	{
+		size_t m_Anchor;
+		size_t m_Cursor;
+		size_t Start() const { return m_Anchor < m_Cursor ? m_Anchor : m_Cursor; }
+		size_t End() const { return m_Anchor < m_Cursor ? m_Cursor : m_Anchor; }
+	};
+
+	enum class EEscapeAction
+	{
+		KEEP_FOCUS,
+		CLOSE_COMPLETION,
+		CLOSE_TOOL,
+		CLOSE_CONFLICT,
+		CLEAR_SELECTION,
+	};
+
+	EEscapeAction EscapeAction(bool Composing, bool Completion, bool Tool, bool Conflict, SSelection Selection);
+
+	enum class EMove
+	{
+		HOME,
+		END,
+		FIRST,
+		LAST,
+		UP,
+		DOWN,
+	};
+
+	SSelection MoveCaret(std::string_view Text, SSelection Selection, EMove Move, bool Extend,
+		std::optional<size_t> &PreferredColumn, size_t Rows = 1);
+	SSelection SelectLines(std::string_view Text, SSelection Selection);
+	SSelection SelectWord(std::string_view Text, size_t Cursor);
+
+	enum class ELineEdit
+	{
+		INDENT,
+		UNINDENT,
+		DELETE_LINES,
+		MOVE_UP,
+		MOVE_DOWN,
+		COPY_UP,
+		COPY_DOWN,
+		NEW_LINE,
+	};
+
+	struct SEdit
+	{
+		std::string m_Text;
+		SSelection m_Selection;
+		size_t m_Excess = 0;
+	};
+
+	SEdit Paste(std::string_view Text, SSelection Selection, std::string_view Clipboard);
+	SEdit EditLines(std::string_view Text, SSelection Selection, ELineEdit Action);
+	SEdit ReplaceMatches(std::string_view Text, SSelection Selection, std::string_view Needle, std::string_view Replacement, bool All);
+	std::vector<size_t> FindMatches(std::string_view Text, std::string_view Needle);
 
 	// 从当前绑定生成初始正文：有命令写 bind 行，没有则写 unbind 行。
 	std::string BuildDocument(std::string_view KeyName, std::string_view Command);

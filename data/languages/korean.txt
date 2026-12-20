@@ -2216,6 +2216,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 단어 목록을 준비할 수 없습니다. 이전 단어 목록을 유지합니다.
 
+Cannot read cfg file
+== CFG 파일을 읽을 수 없습니다
+
 Cannot read complete word list file. Previous words remain active.
 == 단어 목록 파일을 완전히 읽을 수 없습니다. 이전 단어 목록을 유지합니다.
 
@@ -2306,8 +2309,11 @@ Center line width (requires qm_show_center)
 CFG
 == CFG
 
-Cfg changed on disk. Revert before saving.
-== 디스크의 CFG 파일이 변경되었습니다. 저장하기 전에 다시 불러오세요.
+Cfg changed on disk
+== 디스크의 CFG 파일이 변경되었습니다
+
+Cfg file exceeds 64 KiB
+== CFG 파일이 64 KiB를 초과합니다
 
 cfg has no bindwheel entries
 == cfg에 바인드 휠 항목이 없습니다
@@ -5132,6 +5138,9 @@ Edit color
 Edit Entry
 == 항목 편집
 
+Edit exceeds the 64 KiB limit by %zu bytes.
+== 편집 결과가 64 KiB 제한을 %zu바이트 초과합니다.
+
 Edit HUD
 == HUD 편집
 
@@ -5970,7 +5979,7 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 == 실험 기능: 서버가 PingEx를 지원하면 주 연결의 탐사 응답 통계를 바탕으로 이후 송신 UDP 패킷에 복사본을 추가합니다. 업로드 트래픽이 세 배가 될 수 있으며 수신 손실과 늦게 도착하는 중복 패킷 문제는 남습니다.
 
 EXPLORER
-== EXPLORER
+== 탐색기
 
 Export
 == 내보내기
@@ -8146,6 +8155,9 @@ Invalid title appearance
 
 Invalid translation backend
 == 잘못된 번역 백엔드
+
+Invalid UTF-8 or embedded NUL in cfg file
+== CFG 파일에 잘못된 UTF-8 또는 NUL 문자가 있습니다
 
 Invalid X coordinate.
 == 잘못된 X 좌표입니다.
@@ -10340,6 +10352,9 @@ No maps found on this server!
 No maps match these filters
 == 필터에 맞는 맵이 없습니다
 
+No matches
+== 일치하는 항목 없음
+
 No matching assets.
 == 일치하는 에셋이 없습니다.
 
@@ -11164,9 +11179,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == 브라우저의 sp_dc 쿠키 붙여넣기
-
-Path must stay inside qm_bind/
-== 경로는 qm_bind/ 안에 있어야 합니다
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == MySQL/MariaDB 서버 인증서 확인에 사용할 CA 인증서 경로
@@ -13622,6 +13634,9 @@ Save
 Save (Ctrl+S)
 == 저장 (Ctrl+S)
 
+Save a copy
+== 사본 저장
+
 Save a replay of the last defined amount of seconds
 == 마지막으로 설정한 초 동안의 리플레이를 저장
 
@@ -13634,6 +13649,9 @@ Save all changes before turning off the editor?
 Save and bind
 == 저장 후 바인드
 
+Save and rename
+== 저장 후 이름 변경
+
 Save and restore notifications
 == 저장 및 불러오기 알림
 
@@ -13642,9 +13660,6 @@ Save asset before closing?
 
 Save banlist in a file
 == 금지 목록을 파일에 저장
-
-Save before renaming
-== 이름을 바꾸기 전에 저장하세요
 
 Save changes
 == 변경 사항 저장

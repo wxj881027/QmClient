@@ -2216,6 +2216,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == No se puede preparar la lista de palabras. Las palabras anteriores siguen activas.
 
+Cannot read cfg file
+== No se pudo leer el archivo CFG
+
 Cannot read complete word list file. Previous words remain active.
 == No se puede leer el archivo completo. Las palabras anteriores siguen activas.
 
@@ -2306,8 +2309,11 @@ Center line width (requires qm_show_center)
 CFG
 == CFG
 
-Cfg changed on disk. Revert before saving.
-== El CFG cambió en el disco. Vuelve a cargarlo antes de guardar.
+Cfg changed on disk
+== El CFG ha cambiado en el disco
+
+Cfg file exceeds 64 KiB
+== El archivo CFG supera los 64 KiB
 
 cfg has no bindwheel entries
 == cfg no tiene entradas de rueda de binds
@@ -5132,6 +5138,9 @@ Edit color
 Edit Entry
 == Editar Entrada
 
+Edit exceeds the 64 KiB limit by %zu bytes.
+== La edición supera el límite de 64 KiB en %zu bytes.
+
 Edit HUD
 == Editar HUD
 
@@ -5970,7 +5979,7 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 == Experimental: con soporte para PingEx, usa las estadísticas de respuesta de la conexión principal para añadir copias a los siguientes paquetes UDP salientes. El tráfico de subida puede triplicarse; las pérdidas de bajada y los duplicados tardíos aún pueden causar problemas.
 
 EXPLORER
-== EXPLORER
+== Explorador
 
 Export
 == Exportar
@@ -8146,6 +8155,9 @@ Invalid title appearance
 
 Invalid translation backend
 == Backend de traducción inválido
+
+Invalid UTF-8 or embedded NUL in cfg file
+== UTF-8 no válido o carácter NUL en el archivo CFG
 
 Invalid X coordinate.
 == Coordenada X no válida.
@@ -10340,6 +10352,9 @@ No maps found on this server!
 No maps match these filters
 == Ningún mapa coincide con estos filtros
 
+No matches
+== Sin coincidencias
+
 No matching assets.
 == No hay activos coincidentes.
 
@@ -11164,9 +11179,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Pegar la cookie sp_dc del navegador
-
-Path must stay inside qm_bind/
-== La ruta debe permanecer dentro de qm_bind/
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == Ruta al certificado de CA para verificar el certificado del servidor MySQL/MariaDB
@@ -13622,6 +13634,9 @@ Save
 Save (Ctrl+S)
 == Guardar (Ctrl+S)
 
+Save a copy
+== Guardar una copia
+
 Save a replay of the last defined amount of seconds
 == Guardar una repetición de los últimos segundos definidos
 
@@ -13634,6 +13649,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Guardar y vincular
 
+Save and rename
+== Guardar y renombrar
+
 Save and restore notifications
 == Avisos de guardado y carga
 
@@ -13642,9 +13660,6 @@ Save asset before closing?
 
 Save banlist in a file
 == Guardar lista de baneos en un archivo
-
-Save before renaming
-== Guarda antes de renombrar
 
 Save changes
 == Guardar cambios
