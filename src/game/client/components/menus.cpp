@@ -10126,6 +10126,8 @@ void CMenus::OnUpdate()
 	if(ClientState == IClient::STATE_LOADING || ClientState == IClient::STATE_ONLINE)
 		PrewarmIngameMenuGlyphs();
 	bool DifficultyChanged = m_MapDifficultyCatalog.PollDdnetRequests(Now);
+	if(m_MapDifficultyCatalog.DdnetRatingsPending())
+		DifficultyChanged |= m_MapDifficultyCatalog.PollDdnetRatings(*Engine());
 	DifficultyChanged |= m_MapDifficultyCatalog.PollAxiomRequests(GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
 	if(DifficultyChanged && ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
 	{

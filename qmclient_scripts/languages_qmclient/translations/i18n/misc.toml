@@ -21025,6 +21025,38 @@ turkish = "örn. D:\\Steam\\steam.exe"
 polish = "np. D:\\Steam\\steam.exe"
 
 [[message]]
+key = "Hide while spectating"
+[message.translations]
+simplified_chinese = "观战时隐藏"
+traditional_chinese = "觀戰時隱藏"
+japanese = "観戦中は非表示"
+korean = "관전 중 숨기기"
+russian = "Скрывать при наблюдении"
+german = "Beim Zuschauen ausblenden"
+spanish = "Ocultar al observar"
+french = "Masquer en mode spectateur"
+brazilian_portuguese = "Ocultar no modo espectador"
+portuguese = "Ocultar no modo de espetador"
+turkish = "İzlerken gizle"
+polish = "Ukryj podczas obserwowania"
+
+[[message]]
+key = "Follow key bindings"
+[message.translations]
+simplified_chinese = "跟随游戏绑定"
+traditional_chinese = "跟隨遊戲按鍵綁定"
+japanese = "ゲームのキー割り当てに合わせる"
+korean = "게임 키 설정에 맞추기"
+russian = "Использовать назначенные в игре клавиши"
+german = "Tastenbelegung des Spiels übernehmen"
+spanish = "Usar las teclas asignadas en el juego"
+french = "Suivre les raccourcis du jeu"
+brazilian_portuguese = "Usar as teclas configuradas no jogo"
+portuguese = "Usar as teclas configuradas no jogo"
+turkish = "Oyundaki tuş atamalarını kullan"
+polish = "Używaj przypisań klawiszy z gry"
+
+[[message]]
 key = "Bongo Tee"
 [message.translations]
 simplified_chinese = "Bongo Tee 桌宠"

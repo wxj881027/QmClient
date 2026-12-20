@@ -8,6 +8,7 @@
 #include <engine/map.h>
 #include <engine/shared/jobs.h>
 
+#include <algorithm>
 #include <utility>
 
 class CQmVoteMapLoader::CLoadJob : public IJob
@@ -176,6 +177,20 @@ bool CQmVoteMapLoader::Poll(SRequest &Request, IEngine *pEngine, bool Catalog)
 		{
 			m_Details = Request.m_pJob->m_Details;
 			m_DetailsReady = true;
+		}
+		// 发布目录可能晚于官网调星。复用已有的详情请求，只在成功响应后更新同名同区的地图。
+		if(m_AxiomMode == EQmAxiomMode::NONE && m_DetailsReady && m_Details.m_Stars >= 0 && m_Details.m_Points >= 0)
+		{
+			const auto It = std::find_if(m_vMaps.begin(), m_vMaps.end(), [&](const auto &Map) {
+				return Map.m_Name == m_Selected.m_Name && Map.m_Category == m_Selected.m_Category;
+			});
+			if(It != m_vMaps.end() && (It->m_Stars != m_Details.m_Stars || It->m_Points != m_Details.m_Points))
+			{
+				It->m_Stars = m_Details.m_Stars;
+				It->m_Points = m_Details.m_Points;
+				if(!Catalog)
+					++m_Revision;
+			}
 		}
 	}
 	Request.m_pJob.reset();

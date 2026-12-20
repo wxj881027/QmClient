@@ -2208,6 +2208,7 @@ Follow clans by tag. Their members appear here when online.
 Follow display
 Follow entity skin
 Follow graphics setting
+Follow key bindings
 Follow list
 Follow main island width
 Follow option color
@@ -2480,6 +2481,7 @@ Hi!
 Hide AFK
 Hide all
 Hide basic system info (join, version, rules) in Zen mode
+Hide Bongo Tee and pause key counts while spectating online
 Hide chat messages from players marked as enemies
 Hide death/respawn effects
 Hide death/respawn effects in Zen Mode
@@ -2533,6 +2535,7 @@ Hide toast
 Hide UI for focused gameplay
 Hide weapon fire effects in Zen Mode
 Hide weapon muzzle flashes
+Hide while spectating
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 High (recommended)
 High Detail
@@ -6390,6 +6393,7 @@ Use the selected tee trail style palette
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 Use this folder
+Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons
 Use warlist colors instead of regular colors
 Use warlist groups for indicator
 Use your latest input in local prediction before the next tick so movement appears sooner.
@@ -6639,6 +6643,7 @@ World lyrics anchor
 World lyrics atmosphere
 World lyrics color
 World lyrics layer
+World lyrics opacity
 World lyrics style
 World speedup label opacity (0: invisible, 100: opaque).
 Write local console contents to a text file

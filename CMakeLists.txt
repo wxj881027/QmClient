@@ -4151,6 +4151,7 @@ if(CLIENT)
     components/qmclient/input_overlay.h
     components/qmclient/input_overlay_bongo.cpp
     components/qmclient/input_overlay_bongo.h
+    components/qmclient/input_overlay_bongo_keys.h
     components/qmclient/island_messages/island_messages.cpp
     components/qmclient/island_messages/island_messages.h
     components/qmclient/island_messages/message_state.h
@@ -7873,6 +7874,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/settings/tclient_declared_regions_scope_test.cpp
       src/test/unit/client/binds_rebind_allocation_test.cpp
       src/test/unit/qmclient/client/qm_hud_editor_visible_frame_allocation_test.cpp
+      src/test/unit/qmclient/client/qm_input_overlay_bongo_allocation_test.cpp
       src/test/integration/qmclient/settings/settings_bind_cache_allocation_test.cpp
       src/test/integration/qmclient/settings/settings_card_collapse_allocation_test.cpp
       src/test/integration/qmclient/settings/settings_global_search_cache_test.cpp

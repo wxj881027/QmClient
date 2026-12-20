@@ -498,8 +498,10 @@ float CInfoMessages::StartY() const
 	const float ScreenHeight = Graphics()->ScreenHeight();
 	if(g_Config.m_ClShowPerf && ScreenHeight > 0.0f)
 	{
-		const CUIRect Panel = QmComputeMonitoringHudLayout(Graphics()->ScreenWidth(), ScreenHeight, g_Config.m_QmMonitoringHudContent).m_PanelRect;
-		Y += (Panel.y + Panel.h) * QmInfoMessages::HEIGHT / ScreenHeight;
+		const CUIRect Panel = GameClient()->MonitoringHudLayout().m_PanelRect;
+		// FPS 移出右上角后，击杀消息不再给原位置留空。
+		if(Panel.x + Panel.w >= Graphics()->ScreenWidth() * 0.75f && Panel.y < ScreenHeight * 0.25f)
+			Y += (Panel.y + Panel.h) * QmInfoMessages::HEIGHT / ScreenHeight;
 	}
 	if(g_Config.m_ClShowPacketLoss && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		Y += 100.0f;

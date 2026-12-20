@@ -365,6 +365,8 @@ private:
 
 	bool IsActiveInput(const SElement &Element) const;
 	bool HasGameplayFocus() const;
+	bool BongoHidden() const;
+	void RefreshBongoKeys();
 	bool RenderBongo(IGraphics &Device, float Opacity);
 	bool EnsureBongoTexture(IGraphics &Device);
 	bool RenderBongoPreview(IGraphics &Device, const CUIRect &Rect, float Opacity);
@@ -375,6 +377,8 @@ private:
 	void RenderKeyCount(int Key, const CUIRect &Rect, float Opacity);
 
 	std::optional<QmInputOverlay::CObsLayoutTexture> m_BongoTexture;
+	QmInputOverlay::Bongo::CKeyboard m_BongoKeyboard;
+	std::optional<QmInputOverlay::Bongo::SKeyLabels> m_BongoLabels;
 	std::optional<QmInputOverlay::Bongo::CBongoAnimation> m_Bongo;
 	QmInputOverlay::CKeyPressCounter m_KeyCounts;
 	EConfigMode m_ConfigMode = EConfigMode::VECTOR;

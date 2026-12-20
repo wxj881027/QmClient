@@ -17,6 +17,7 @@
 #include <new>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 namespace QmHudEditor
@@ -375,6 +376,47 @@ enum class EHudEditorElement
 
 namespace QmHudEditor
 {
+	// 布局里旧元素沿用原标识。自动测量的组件按稳定名称保存，顺序变化也能恢复。
+	class CNamedElements
+	{
+		static constexpr int FIRST = static_cast<int>(EHudEditorElement::Count);
+		static constexpr int CAPACITY = 32;
+		static constexpr size_t TOKEN_SIZE = 40;
+		std::array<std::array<char, TOKEN_SIZE>, CAPACITY> m_aTokens{};
+		std::array<uint8_t, CAPACITY> m_aLengths{};
+		int m_Count = 0;
+
+	public:
+		static constexpr int ELEMENT_COUNT = FIRST + CAPACITY;
+		void Clear() { m_Count = 0; }
+		static bool Named(EHudEditorElement Element) { return static_cast<int>(Element) >= FIRST; }
+		const char *Token(int Index) const
+		{
+			return Index >= FIRST && Index < FIRST + m_Count ? m_aTokens[Index - FIRST].data() : "";
+		}
+		int Find(std::string_view Name) const
+		{
+			for(int i = 0; i < m_Count; ++i)
+				if(Name.size() == m_aLengths[i] && std::memcmp(Name.data(), m_aTokens[i].data() + 1, Name.size()) == 0)
+					return FIRST + i;
+			return -1;
+		}
+		int Register(std::string_view Name)
+		{
+			if(Name.empty() || Name.size() > TOKEN_SIZE - 2 || Name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string_view::npos)
+				return -1;
+			const int Existing = Find(Name);
+			if(Existing >= 0 || m_Count == CAPACITY)
+				return Existing;
+			auto &aToken = m_aTokens[m_Count];
+			aToken[0] = '@';
+			std::memcpy(aToken.data() + 1, Name.data(), Name.size());
+			aToken[Name.size() + 1] = 0;
+			m_aLengths[m_Count] = static_cast<uint8_t>(Name.size());
+			return FIRST + m_Count++;
+		}
+	};
+
 	struct SVisibleElement
 	{
 		EHudEditorElement m_Element = EHudEditorElement::HudMain;
@@ -388,6 +430,7 @@ namespace QmHudEditor
 		float m_StateOffsetY = 0.0f;
 		EHorizontalPlacement m_HorizontalPlacement = EHorizontalPlacement::VisibleBounds;
 		bool m_Scalable = true;
+		bool m_ScaleOnly = false;
 	};
 
 	struct SElementState
@@ -409,13 +452,67 @@ namespace QmHudEditor
 		{
 			if(m_HasCustom)
 				return;
+			if(CNamedElements::Named(Visible.m_Element))
+			{
+				m_HasCustom = true;
+				return;
+			}
 
 			// 首次操作可能只滚动滚轮。先记下当前锚点，不能把尚未保存的坐标当成左上角。
 			m_PosXPermille = round_to_int(StoreAxisAnchor(Visible.m_TargetUiRect.x, Visible.m_BaseWidth, Screen.x, Screen.w, Visible.m_StateOffsetX) * POSITION_SCALE);
 			m_PosYPermille = round_to_int(StoreAxisAnchor(Visible.m_TargetUiRect.y, Visible.m_BaseHeight, Screen.y, Screen.h, Visible.m_StateOffsetY) * POSITION_SCALE);
 			m_HasCustom = true;
 		}
+
+		// 已经有像素布局的面板在排版前应用位置，模糊、文字、图表和命中框共用最终矩形。
+		void ApplyPanel(CUIRect &Panel, float &PanelScale, vec2 Extent) const
+		{
+			if(!m_HasCustom || Panel.w <= 0 || Panel.h <= 0 || Extent.x <= 0 || Extent.y <= 0)
+				return;
+			const float Factor = std::min({Scale(), Extent.x / Panel.w, Extent.y / Panel.h});
+			Panel.w *= Factor;
+			Panel.h *= Factor;
+			PanelScale *= Factor;
+			Panel.x = std::clamp(Extent.x * m_PosXPermille / POSITION_SCALE, 0.0f, std::max(0.0f, Extent.x - Panel.w));
+			Panel.y = std::clamp(Extent.y * m_PosYPermille / POSITION_SCALE, 0.0f, std::max(0.0f, Extent.y - Panel.h));
+		}
+
+		// 自动捕获的组件可能在内部多次切换投影，存相对屏幕的平移量即可一次应用到全部绘制。
+		void PlaceCaptured(const SVisibleElement &Visible, const CUIRect &Screen, vec2 Target)
+		{
+			if(Visible.m_ScaleOnly || Screen.w <= EPSILON || Screen.h <= EPSILON)
+				return;
+			const float Factor = Scale();
+			const auto Axis = [Factor](float Position, float Base, float Size, float Start, float Extent) {
+				const float Anchor = SnapAxisToScreenEdges(Position, Size * Factor, Start, Extent);
+				return round_to_int(((Anchor - Start) - (Base - Start) * Factor) * POSITION_SCALE / Extent);
+			};
+			m_PosXPermille = Axis(Target.x, Visible.m_TransformRect.x, Visible.m_BaseWidth, Screen.x, Screen.w);
+			m_PosYPermille = Axis(Target.y, Visible.m_TransformRect.y, Visible.m_BaseHeight, Screen.y, Screen.h);
+		}
 	};
+
+	inline CUIRect ToolbarRect(const CUIRect &Screen, float Width, float Height, float Margin, std::span<const SVisibleElement> Elements)
+	{
+		// 右上角常驻 FPS、丢包和击杀提示。优先沿右侧找到第一个不遮挡 HUD 的位置。
+		const float X = std::max(Screen.x, Screen.x + Screen.w - Width - Margin);
+		const float Bottom = Screen.y + Screen.h - Margin;
+		CUIRect Candidate{X, Screen.y + Margin, Width, Height};
+		for(size_t i = 0; i <= Elements.size(); ++i)
+		{
+			float Y = Candidate.y;
+			for(const auto &Element : Elements)
+			{
+				const auto &Rect = Element.m_Rect;
+				if(Rect.x < X + Width && Rect.x + Rect.w > X && Rect.y < Candidate.y + Height && Rect.y + Rect.h > Candidate.y)
+					Y = std::max(Y, Rect.y + Rect.h + Margin);
+			}
+			if(Y == Candidate.y || Y + Height > Bottom)
+				break;
+			Candidate.y = Y;
+		}
+		return Candidate;
+	}
 
 	class CVisibleFrame
 	{
@@ -431,6 +528,26 @@ namespace QmHudEditor
 		bool Complete() const noexcept { return m_Complete; }
 		std::span<SVisibleElement> Elements() noexcept { return m_vElements; }
 		std::span<const SVisibleElement> Elements() const noexcept { return m_vElements; }
+		int HitTest(vec2 Mouse) const
+		{
+			// 大面板会包住常驻的小 HUD，优先选中被包住的元素。部分重叠时保留绘制顺序。
+			int Hit = -1;
+			for(int i = static_cast<int>(m_vElements.size()) - 1; i >= 0; --i)
+			{
+				const auto &Rect = m_vElements[i].m_Rect;
+				if(!Rect.Inside(Mouse))
+					continue;
+				if(Hit >= 0)
+				{
+					const auto &Outer = m_vElements[Hit].m_Rect;
+					if(Rect.x < Outer.x || Rect.y < Outer.y || Rect.x + Rect.w > Outer.x + Outer.w || Rect.y + Rect.h > Outer.y + Outer.h ||
+						(Rect.w == Outer.w && Rect.h == Outer.h))
+						continue;
+				}
+				Hit = i;
+			}
+			return Hit;
+		}
 		void RemoveAt(size_t Index) noexcept
 		{
 			m_vElements.erase(m_vElements.begin() + Index);
@@ -569,8 +686,39 @@ namespace QmHudEditor
 class CHudEditor : public CComponent
 {
 public:
+	enum class ECaptureMode
+	{
+		OVERLAY,
+		WORLD,
+		PANEL,
+	};
+
+	// 自动捕获可嵌套，子组件或已有精确边界的 HUD 不并入外层。
+	class CCapture
+	{
+		CHudEditor &m_Editor;
+		const char *m_pName;
+		ECaptureMode m_Mode;
+		SGraphicsHudCapture m_Draw;
+		SGraphicsHudCapture *m_pPrevious = nullptr;
+		float m_Scale = 1.0f;
+
+	public:
+		CCapture(CHudEditor &Editor, const char *pName, ECaptureMode Mode);
+		~CCapture();
+		CCapture(const CCapture &) = delete;
+		CCapture &operator=(const CCapture &) = delete;
+		float Scale() const { return m_Scale; }
+	};
+	[[nodiscard]] CCapture Capture(const char *pName) { return {*this, pName, ECaptureMode::OVERLAY}; }
+	[[nodiscard]] CCapture CaptureWorld(const char *pName) { return {*this, pName, ECaptureMode::WORLD}; }
+	[[nodiscard]] CCapture CapturePanel(const char *pName) { return {*this, pName, ECaptureMode::PANEL}; }
+	void ApplyPanel(const char *pName, CUIRect &Panel, float &PanelScale, vec2 Extent) const;
+	bool NeedsCapture() const { return m_Active || m_HasNamedLayout; }
+
 	struct STransformScope
 	{
+		SGraphicsHudCapture *m_pParentCapture = nullptr;
 		bool m_Applied = false;
 		float m_ScreenX0 = 0.0f;
 		float m_ScreenY0 = 0.0f;
@@ -614,16 +762,16 @@ public:
 private:
 	using SElementState = QmHudEditor::SElementState;
 	using SVisibleElement = QmHudEditor::SVisibleElement;
+	static constexpr int ELEMENT_COUNT = QmHudEditor::CNamedElements::ELEMENT_COUNT;
 
 	struct SAlignmentReferences
 	{
-		std::array<QmHudEditor::SAxisReference, static_cast<int>(EHudEditorElement::Count)> m_aXReferences{};
-		std::array<QmHudEditor::SAxisReference, static_cast<int>(EHudEditorElement::Count)> m_aYReferences{};
+		std::array<QmHudEditor::SAxisReference, ELEMENT_COUNT> m_aXReferences{};
+		std::array<QmHudEditor::SAxisReference, ELEMENT_COUNT> m_aYReferences{};
 		int m_XCount = 0;
 		int m_YCount = 0;
 	};
 
-	static constexpr int ELEMENT_COUNT = static_cast<int>(EHudEditorElement::Count);
 	static constexpr int POSITION_SCALE = QmHudEditor::POSITION_SCALE;
 	static constexpr int MIN_SCALE_PERCENT = QmHudEditor::MIN_SCALE_PERCENT;
 	static constexpr int MAX_SCALE_PERCENT = QmHudEditor::MAX_SCALE_PERCENT;
@@ -653,6 +801,9 @@ private:
 	};
 
 	bool m_Active = false;
+	bool m_HasNamedLayout = false;
+	bool m_CaptureReady = false;
+	QmHudEditor::CNamedElements m_NamedElements;
 	bool m_DirtyLayout = false;
 	bool m_LayoutLoaded = false;
 	int m_DraggingElement = -1;
@@ -664,7 +815,7 @@ private:
 	float m_MobileScaleStartDistance = 1.0f;
 	char m_aLayoutCache[2048] = {};
 	std::array<SElementState, ELEMENT_COUNT> m_aElementStates{};
-	std::array<QmHudEditor::CVisibleBounds, ELEMENT_COUNT> m_aVisibleBounds{};
+	std::array<QmHudEditor::CVisibleBounds, static_cast<int>(EHudEditorElement::Count)> m_aVisibleBounds{};
 	QmHudEditor::CVisibleFrame m_VisibleFrame;
 	bool m_InteractionUiActive = false;
 	bool m_InteractionFrameSkipped = false;
@@ -701,8 +852,8 @@ private:
 	void RenderJumpHintTextEditor(const CUIRect &Screen);
 	SAlignmentReferences BuildAlignmentReferences(EHudEditorElement DraggingElement) const;
 	bool ComputeTransformPlacement(EHudEditorElement Element, const CUIRect &TransformRect, const CUIRect &VisibleRect, bool Scalable, STransformScope &Scope, SVisibleElement *pVisible, const QmHudEditor::SEdgeMargin &EdgeMargin, QmHudEditor::EHorizontalPlacement HorizontalPlacement = QmHudEditor::EHorizontalPlacement::VisibleBounds, float MinimumAnchorY = QmHudEditor::NO_MINIMUM_ANCHOR_Y);
-	static const char *ElementToken(EHudEditorElement Element);
-	static int ElementFromToken(const char *pToken);
+	const char *ElementToken(EHudEditorElement Element) const;
+	int ElementFromToken(const char *pToken);
 };
 
 #endif

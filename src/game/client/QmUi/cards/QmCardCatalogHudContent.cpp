@@ -340,6 +340,16 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		Choice("qmclient-lyrics-language", Localize("Lyrics language"), g_Config.m_QmLyricsLanguage, s_Language, s_LanguageScroll, apLanguages);
 		Choice("qm-world-lyrics-style", Localize("World lyrics style"), g_Config.m_QmWorldLyricsStyle, s_Style, s_StyleScroll, apStyles);
 		Choice("qm-world-lyrics-color", Localize("World lyrics color"), g_Config.m_QmWorldLyricsColor, s_Color, s_ColorScroll, apColors);
+		CUIRect OpacityRow;
+		if(Flow.Control("qm-world-lyrics-opacity", CurrentSettingsContentMetrics().m_LineHeight, OpacityRow, ui_token::settings::RowGap(LineSpacing)))
+		{
+			CUIRect Label, Control;
+			SplitSettingsControlRow(OpacityRow, CurrentSettingsContentMetrics(), &Label, &Control);
+			RenderQmHudLabel("qm-world-lyrics-opacity", &Label, Localize("World lyrics opacity"), CurrentSettingsContentMetrics().m_BodySize);
+			static int s_WorldLyricsOpacityInputId;
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_WorldLyricsOpacityInputId, &OpacityRow, &g_Config.m_QmWorldLyricsOpacity, &Label);
+			RenderQmSettingsSliderWithValueInput(&s_WorldLyricsOpacityInputId, Control, &g_Config.m_QmWorldLyricsOpacity, 0, 100, "%", PrewarmOnly);
+		}
 		Choice("qm-world-lyrics-anchor", Localize("World lyrics anchor"), g_Config.m_QmWorldLyricsAnchor, s_Anchor, s_AnchorScroll, apAnchors);
 		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);

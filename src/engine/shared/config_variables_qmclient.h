@@ -565,6 +565,8 @@ MACRO_CONFIG_INT(QmPausedSpectatorAlpha, qm_paused_spectator_alpha, 40, 0, 100, 
 // Input Overlay / 输入叠加
 MACRO_CONFIG_INT(QmInputOverlay, qm_input_overlay, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show input overlay")
 MACRO_CONFIG_INT(QmInputOverlayBongo, qm_input_overlay_bongo, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show your Tee using the keyboard and mouse")
+MACRO_CONFIG_INT(QmInputOverlayBongoHideSpec, qm_input_overlay_bongo_hide_spec, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide Bongo Tee and pause key counts while spectating online")
+MACRO_CONFIG_INT(QmInputOverlayBongoAutoKeys, qm_input_overlay_bongo_auto_keys, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons")
 MACRO_CONFIG_STR(QmInputOverlayBongoSkin, qm_input_overlay_bongo_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Bongo Tee skin name (leave empty to follow the current Tee)")
 MACRO_CONFIG_INT(QmInputOverlayBongoScale, qm_input_overlay_bongo_scale, 100, 1, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Bongo Tee scale (percent)")
 MACRO_CONFIG_INT(QmInputOverlayKeyCounts, qm_input_overlay_key_counts, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show key press counts")
@@ -1019,6 +1021,7 @@ MACRO_CONFIG_STR(QmNeteaseHookHelperPath, qm_netease_hook_helper_path, 512, "", 
 MACRO_CONFIG_INT(QmWorldLyrics, qm_world_lyrics, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show floating lyrics in the map")
 MACRO_CONFIG_INT(QmWorldLyricsStyle, qm_world_lyrics_style, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics style")
 MACRO_CONFIG_INT(QmWorldLyricsColor, qm_world_lyrics_color, 0, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics color")
+MACRO_CONFIG_INT(QmWorldLyricsOpacity, qm_world_lyrics_opacity, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics opacity")
 MACRO_CONFIG_INT(QmWorldLyricsAnchor, qm_world_lyrics_anchor, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics anchor")
 MACRO_CONFIG_INT(QmWorldLyricsLayer, qm_world_lyrics_layer, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics layer")
 MACRO_CONFIG_INT(QmWorldLyricsEffects, qm_world_lyrics_effects, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics atmosphere")

@@ -342,10 +342,69 @@ public:
 	vec2 m_BottomRight;
 };
 
+// HUD 绘制期间借用。用屏幕比例合并不同投影下的可见范围，不读回像素或保留绘制命令。
+struct SGraphicsHudCapture
+{
+	// 文字和图形顶点格式不同，均直接累计范围，不复制整批顶点。
+	struct SBounds
+	{
+		vec2 m_Min;
+		vec2 m_Max;
+		bool m_Valid = false;
+
+		void Add(vec2 Point)
+		{
+			if(!m_Valid)
+			{
+				m_Min = m_Max = Point;
+				m_Valid = true;
+				return;
+			}
+			m_Min.x = std::min(m_Min.x, Point.x);
+			m_Min.y = std::min(m_Min.y, Point.y);
+			m_Max.x = std::max(m_Max.x, Point.x);
+			m_Max.y = std::max(m_Max.y, Point.y);
+		}
+	};
+
+	bool m_Measure = false;
+	float m_Scale = 1.0f;
+	vec2 m_Offset = vec2(0.0f, 0.0f);
+	vec2 m_Min = vec2(1.0f, 1.0f);
+	vec2 m_Max = vec2(0.0f, 0.0f);
+
+	bool Visible() const { return m_Min.x < m_Max.x && m_Min.y < m_Max.y; }
+	bool Transformed() const { return m_Scale != 1.0f || m_Offset != vec2(0.0f, 0.0f); }
+
+	CScreenRect Projection(const CScreenRect &Screen) const
+	{
+		const vec2 Size = Screen.Size() / m_Scale;
+		const vec2 Origin = Screen.m_TopLeft - m_Offset * Size;
+		return {Origin, Origin + Size};
+	}
+
+	void Include(const CScreenRect &Screen, vec2 First, vec2 Last, vec2 ClipMin = vec2(0, 0), vec2 ClipMax = vec2(1, 1))
+	{
+		if(!m_Measure || Screen.Width() == 0.0f || Screen.Height() == 0.0f)
+			return;
+		const vec2 A = (First - Screen.m_TopLeft) / Screen.Size();
+		const vec2 B = (Last - Screen.m_TopLeft) / Screen.Size();
+		const vec2 Min(std::max(ClipMin.x, std::min(A.x, B.x)), std::max(ClipMin.y, std::min(A.y, B.y)));
+		const vec2 Max(std::min(ClipMax.x, std::max(A.x, B.x)), std::min(ClipMax.y, std::max(A.y, B.y)));
+		if(!(Min.x < Max.x && Min.y < Max.y))
+			return;
+		m_Min.x = std::min(m_Min.x, Min.x);
+		m_Min.y = std::min(m_Min.y, Min.y);
+		m_Max.x = std::max(m_Max.x, Max.x);
+		m_Max.y = std::max(m_Max.y, Max.y);
+	}
+};
+
 class IGraphics : public IInterface
 {
 	MACRO_INTERFACE("graphics")
 protected:
+	SGraphicsHudCapture *m_pHudCapture = nullptr;
 	int m_ScreenWidth;
 	int m_ScreenHeight;
 	// 离屏帧只覆盖绘制尺寸，窗口逻辑坐标和 drawable 尺寸保持独立。
@@ -359,6 +418,16 @@ protected:
 	void SetRenderScreenSize(int Width, int Height) { m_RenderScreenSize = ivec2(Width, Height); }
 
 public:
+	bool MeasuringHud() const { return m_pHudCapture && m_pHudCapture->m_Measure; }
+	SGraphicsHudCapture *HudCapture() const { return m_pHudCapture; }
+	void SetHudCapture(SGraphicsHudCapture *pCapture) { m_pHudCapture = pCapture; }
+	// 字形顶点归文字渲染器所有，图形后端在此统一应用裁剪。
+	virtual void IncludeHudBounds(vec2 Min, vec2 Max)
+	{
+		if(m_pHudCapture)
+			m_pHudCapture->Include(GetScreen(), Min, Max);
+	}
+
 	int ScreenRefreshRate() const { return m_ScreenRefreshRate; }
 
 	struct SDeviceMemoryBudget

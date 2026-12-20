@@ -374,6 +374,68 @@ TEST_F(CGraphicsFrontendTest, ZeroRadiusRectanglesSubmitOnlyTheirVisibleQuads)
 	EXPECT_EQ(Quads, 2u);
 }
 
+TEST_F(CGraphicsFrontendTest, HudCaptureMeasuresTheClippedDrawAndOnlyTransformsItsSubmittedCommands)
+{
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	ASSERT_EQ(Graphics.ScreenWidth(), 800);
+	ASSERT_EQ(Graphics.ScreenHeight(), 600);
+	Graphics.MapScreen(10, 20, 410, 320);
+	Graphics.TextureClear();
+	const IGraphics::CQuadItem Item(50, 50, 280, 240);
+	auto Draw = [&]() {
+		Graphics.QuadsBegin();
+		Graphics.QuadsDrawTL(&Item, 1);
+		Graphics.QuadsEnd();
+	};
+
+	SGraphicsHudCapture Capture;
+	Capture.m_Measure = true;
+	Capture.m_Scale = 1.5f;
+	Capture.m_Offset = vec2(-0.125f, 0.125f);
+	Graphics.SetHudCapture(&Capture);
+	Graphics.ClipEnable(200, 120, 320, 180);
+	Draw();
+	Graphics.SetHudCapture(nullptr);
+	Graphics.ClipDisable();
+	Draw();
+	m_pGraphics->Swap();
+
+	EXPECT_TRUE(Capture.Visible());
+	EXPECT_EQ(Capture.m_Min, vec2(0.25f, 0.2f));
+	EXPECT_EQ(Capture.m_Max, vec2(0.65f, 0.5f));
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	int Renders = 0;
+	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand; pCommand = pCommand->m_pNext)
+	{
+		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER)
+			continue;
+		const auto &State = static_cast<const CCommandBuffer::SCommand_Render *>(pCommand)->m_State;
+		if(Renders++ == 0)
+		{
+			EXPECT_NEAR(State.m_ScreenTL.x, 43.33333f, 0.0001f);
+			EXPECT_FLOAT_EQ(State.m_ScreenTL.y, -5.0f);
+			EXPECT_FLOAT_EQ(State.m_ScreenBR.x, 310.0f);
+			EXPECT_FLOAT_EQ(State.m_ScreenBR.y, 195.0f);
+			EXPECT_TRUE(State.m_ClipEnable);
+			EXPECT_EQ(State.m_ClipX, 200);
+			EXPECT_EQ(State.m_ClipY, 75);
+			EXPECT_EQ(State.m_ClipW, 480);
+			EXPECT_EQ(State.m_ClipH, 270);
+		}
+		else
+		{
+			EXPECT_EQ(State.m_ScreenTL, vec2(10, 20));
+			EXPECT_EQ(State.m_ScreenBR, vec2(410, 320));
+			EXPECT_FALSE(State.m_ClipEnable);
+		}
+	}
+	EXPECT_EQ(Renders, 2);
+}
+
 TEST_F(CGraphicsFrontendTest, DisabledTracyKeepsMapAndHudVerticesInOneBatch)
 {
 	g_Config.m_QmTracy = 0;

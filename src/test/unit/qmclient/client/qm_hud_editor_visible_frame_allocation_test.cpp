@@ -62,6 +62,37 @@ TEST(QmHudVisibleFrameAllocation, GrowthFailureDiscardsEarlierElementsAndStopsFu
 	EXPECT_EQ(Frame.Elements().size(), BeforeGrowth + 1);
 }
 
+TEST(QmHudVisibleFrameAllocation, NamedElementsReuseRegistryAndFrameStorage)
+{
+	QmHudEditor::CNamedElements Registry;
+	QmHudEditor::CVisibleFrame Frame;
+	const char *apNames[] = {"monitoring", "world_lyrics", "panel"};
+	for(const char *pName : apNames)
+	{
+		ASSERT_GE(Registry.Register(pName), 0);
+		ASSERT_TRUE(Frame.Register({}));
+	}
+	bool Complete = true;
+	size_t Attempts = 0;
+	{
+		CPredictionAllocationFailure Failure;
+		for(int i = 0; i < 1000; ++i)
+		{
+			Frame.BeginFrame();
+			for(const char *pName : apNames)
+			{
+				const int Index = Registry.Register(pName);
+				Complete &= Index >= 0;
+				Complete &= Frame.Register({static_cast<EHudEditorElement>(Index), {20, 30, 40, 50}});
+			}
+			Complete &= Frame.Elements().size() == std::size(apNames);
+		}
+		Attempts = Failure.Attempts();
+	}
+	EXPECT_TRUE(Complete);
+	EXPECT_EQ(Attempts, 0u);
+}
+
 TEST(QmHudVisibleFrameAllocation, ReadyCapacityAndFrameResetDoNotAllocate)
 {
 	QmHudEditor::CVisibleFrame Frame;

@@ -12,6 +12,7 @@
 
 class CQmAxiomRequestBudget;
 class CServerInfo;
+class IEngine;
 class IHttp;
 class IHttpRequest;
 class IConsole;
@@ -29,6 +30,7 @@ public:
 		// 地图分数；-1 表示目录/接口尚未提供。难度排序优先使用它，缺失时回退星级。
 		int m_Points = -1;
 
+		bool operator==(const SEntry &) const = default;
 		const char *StarLabel() const;
 		// 已知英文类别返回本地化 key；中文公告和未知类别保留原文。
 		const char *AxiomCategoryKey() const;
@@ -39,6 +41,12 @@ public:
 
 	using TRequestFactory = std::unique_ptr<IHttpRequest> (*)(const char *);
 	explicit CQmMapDifficultyCatalog(TRequestFactory CreateRequest = nullptr);
+	// 服务器列表和官服投票共用一份实时评分。只在相关页面发起请求，后台完成解析。
+	void RequestDdnetRatings(IHttp &Http, int64_t Now, bool Refresh = false);
+	bool DdnetRatingsPending() const { return m_pRatingsRequest || m_pRatingsJob; }
+	bool PollDdnetRatings(IEngine &Engine);
+	const SEntry *CurrentDdnetRating(std::string_view Map) const;
+	uint64_t RatingsRevision() const { return m_RatingsRevision; }
 	void RequestDdnetDifficulty(const CServerInfo &Server, IHttp &Http, int64_t Now);
 	bool PollDdnetRequests(int64_t Now);
 	void CancelDdnetRequests();
@@ -65,13 +73,20 @@ public:
 	const SEntry *Find(const char *pMapName, const char *pCategoryHint = nullptr) const;
 	// 服务器列表与星级筛选共用此入口，按社区和玩法选择对应来源。
 	const SEntry *FindForServer(const CServerInfo &Server, const char *pCategoryHint = nullptr) const;
-	int Size() const { return (int)(m_vEntries.size() + m_DdnetEntries.size()); }
-	bool Empty() const { return m_vEntries.empty() && m_DdnetEntries.empty(); }
+	int Size() const { return (int)(m_vEntries.size() + m_DdnetEntries.size() + m_vRatings.size()); }
+	bool Empty() const { return Size() == 0; }
 	// 目录内容单调递增的修订号；后台补查、缓存载入和 SQL 重载成功时自增。
 	// 调用方用它缓存派生结果，替代按固定周期全量重扫。
 	uint64_t Revision() const { return m_Revision; }
 
 private:
+	class CRatingsJob;
+	std::shared_ptr<IHttpRequest> m_pRatingsRequest;
+	std::shared_ptr<CRatingsJob> m_pRatingsJob;
+	std::vector<SEntry> m_vRatings;
+	int64_t m_NextRatingsRequest = 0;
+	int64_t m_NextRatingsRefresh = 0;
+	uint64_t m_RatingsRevision = 0;
 	struct SDdnetKeyLess
 	{
 		using is_transparent = void;

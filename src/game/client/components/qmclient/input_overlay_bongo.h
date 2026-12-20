@@ -15,6 +15,11 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+class CBindStorage;
 
 namespace QmInputOverlay::Bongo
 {
@@ -113,11 +118,95 @@ namespace QmInputOverlay::Bongo
 		{KEY_MOUSE_5, 5, vec2(30, -6)},
 	};
 
-	inline bool HasKey(int Key)
+	inline bool HiddenForSpectator(bool BongoEnabled, bool Hide, bool Online, bool Spectating)
 	{
-		return (Key >= KEY_MOUSE_1 && Key <= KEY_MOUSE_5) ||
-		       std::any_of(std::begin(s_aKeycaps), std::end(s_aKeycaps), [Key](const auto &Cap) { return Cap.m_Key == Key; });
+		return BongoEnabled && Hide && Online && Spectating;
 	}
+
+	using TKeys = std::array<int, std::size(s_aKeycaps)>;
+	inline constexpr TKeys DEFAULT_KEYS = [] {
+		TKeys aKeys{};
+		for(size_t i = 0; i < aKeys.size(); ++i)
+			aKeys[i] = s_aKeycaps[i].m_Key;
+		return aKeys;
+	}();
+
+	class CKeyboard
+	{
+		TKeys m_aKeys = DEFAULT_KEYS;
+		std::optional<uint64_t> m_Revision;
+
+	public:
+		bool Update(const CBindStorage &Binds, bool Automatic);
+		bool Automatic() const { return m_Revision.has_value(); }
+		const TKeys &Keys() const { return m_aKeys; }
+		bool HasKey(int Key) const
+		{
+			return (Key >= KEY_MOUSE_1 && Key <= KEY_MOUSE_5) ||
+			       (Key > KEY_UNKNOWN && std::find(m_aKeys.begin(), m_aKeys.end(), Key) != m_aKeys.end());
+		}
+	};
+
+	struct SKeyLabels
+	{
+		struct SGlyph
+		{
+			vec2 m_Uv;
+			vec2 m_End;
+			vec2 m_Size;
+		};
+		struct SLetter
+		{
+			vec2 m_Uv;
+			vec2 m_End;
+			std::array<vec2, 4> m_aCorners;
+		};
+
+		// 键名使用标准按键的可打印 ASCII 字符。空格只留间距。
+		std::array<SGlyph, 95> m_aGlyphs{};
+		std::vector<SLetter> m_vLetters;
+		bool m_Dirty = true;
+
+		void Append(const SKeycap &Cap, std::string_view Label)
+		{
+			const auto Glyph = [&](unsigned char c) -> const SGlyph & {
+				return m_aGlyphs[(c >= ' ' && c <= '~' ? c : '?') - ' '];
+			};
+			float Width = 0.0f;
+			float Height = 0.0f;
+			for(char c : Label)
+			{
+				const auto Size = Glyph(c).m_Size;
+				Width += Size.x;
+				Height = std::max(Height, Size.y);
+			}
+			if(Width <= 0 || Height <= 0)
+				return;
+
+			const float Gap = Height * 0.09f;
+			Width += Gap * (Label.size() - 1);
+			// 用两个键面方向投影，保持与原图一致的倾角与朝向。
+			const auto &a = Cap.m_aCorners;
+			const vec2 Across = (a[0] + a[2] - a[1] - a[3]) * 0.5f;
+			const vec2 Down = (a[0] + a[1] - a[2] - a[3]) * 0.5f;
+			const float Fit = std::min(0.78f * length(Across) / Width, 0.61f * length(Down) / Height);
+			const vec2 Step = normalize(Across) * Fit;
+			const vec2 Row = normalize(Down) * Fit;
+			vec2 Pen = Cap.Center() - (Step * Width + Row * Height) * 0.5f;
+			for(char c : Label)
+			{
+				const auto &G = Glyph(c);
+				if(G.m_Size.y > 0)
+				{
+					const vec2 Start = Pen + Row * (Height - G.m_Size.y);
+					const vec2 X = Step * G.m_Size.x;
+					const vec2 Y = Row * G.m_Size.y;
+					m_vLetters.push_back({G.m_Uv, G.m_End, {Start, Start + X, Start + Y, Start + X + Y}});
+				}
+				Pen += Step * (G.m_Size.x + Gap);
+			}
+		}
+	};
 
 	inline CUIRect Layout(const CUIRect &Screen, float PosX, float PosY, float ScalePercent)
 	{

@@ -3254,6 +3254,18 @@ class CTextRender : public IEngineTextRender
 		m_vTextEffectQuads.clear();
 	}
 
+	// 缓冲文字直接提交到后端，不经过普通顶点批次。只在编辑器测量当前 HUD 时读取可见字形。
+	void IncludeHudText(std::span<const STextCharQuad> Quads)
+	{
+		SGraphicsHudCapture::SBounds Bounds;
+		for(const auto &Quad : Quads)
+			for(const auto &Vertex : Quad.m_aVertices)
+				if(Vertex.m_Color.a)
+					Bounds.Add(vec2(Vertex.m_X, Vertex.m_Y));
+		if(Bounds.m_Valid)
+			Graphics()->IncludeHudBounds(Bounds.m_Min, Bounds.m_Max);
+	}
+
 	void DrawTextEffectQuads(const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y, bool OutlineTexture = false)
 	{
 		if(m_vTextEffectQuads.empty())
@@ -3268,6 +3280,8 @@ class CTextRender : public IEngineTextRender
 		Graphics()->MapScreen(ScreenX0 - Offset.x, ScreenY0 - Offset.y, ScreenX1 - Offset.x, ScreenY1 - Offset.y);
 		if(Graphics()->IsTextBufferingEnabled())
 		{
+			if(Graphics()->MeasuringHud() && Tint.a > 0.0f)
+				IncludeHudText(m_vTextEffectQuads);
 			constexpr size_t MaxUploadBytes = GRAPHICS_VERTEX_CAPACITY * std::max(sizeof(GL_SVertexTex3DStream), sizeof(GL_SVertexTex3D));
 			constexpr size_t MaxQuadsPerUpload = MaxUploadBytes / sizeof(STextCharQuad);
 			const int Flags = IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT;
@@ -6292,6 +6306,8 @@ public:
 			{
 				if(TextContainer.m_StringInfo.m_QuadBufferContainerIndex == -1)
 					UploadTextContainer(TextContainerIndex);
+				if(Graphics()->MeasuringHud() && (TextColor.a > 0.0f || TextOutlineColor.a > 0.0f))
+					IncludeHudText(TextContainer.m_StringInfo.m_vCharacterQuads);
 				Graphics()->TextureClear();
 				// render buffered text
 				Graphics()->RenderText(TextContainer.m_StringInfo.m_QuadBufferContainerIndex, TextContainer.m_StringInfo.m_vCharacterQuads.size(), m_pGlyphMap->TextureDimension(), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), TextColor, TextOutlineColor);

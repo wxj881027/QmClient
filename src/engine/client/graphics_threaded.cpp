@@ -162,6 +162,58 @@ static CVideoMode g_aFakeModes[] = {
 	{720, 400, 720, 400, 0}, {640, 480, 640, 480, 0}, {400, 300, 400, 300, 0},
 	{320, 240, 320, 240, 0}};
 
+void CGraphics_Threaded::IncludeHudBounds(vec2 Min, vec2 Max)
+{
+	if(!m_pHudCapture || !m_pHudCapture->m_Measure)
+		return;
+	const CScreenRect Screen(m_State.m_ScreenTL, m_State.m_ScreenBR);
+	if(!m_State.m_ClipEnable)
+	{
+		m_pHudCapture->Include(Screen, Min, Max);
+		return;
+	}
+	const vec2 Size(ScreenWidth(), ScreenHeight());
+	const vec2 Start(m_State.m_ClipX, ScreenHeight() - m_State.m_ClipY - m_State.m_ClipH);
+	m_pHudCapture->Include(Screen, Min, Max, Start / Size, (Start + vec2(m_State.m_ClipW, m_State.m_ClipH)) / Size);
+}
+
+void CGraphics_Threaded::IncludeHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center)
+{
+	SGraphicsHudCapture::SBounds Bounds;
+	for(size_t i = 0; i < Count; ++i)
+	{
+		const auto &Vertex = pVertices[i];
+		if(Vertex.m_Color.a)
+			Bounds.Add(Rotation == 0.0f ? Vertex.m_Pos : Center + rotate(Vertex.m_Pos - Center, Rotation));
+	}
+	if(Bounds.m_Valid)
+		IncludeHudBounds(Bounds.m_Min, Bounds.m_Max);
+}
+
+void CGraphics_Threaded::ApplyHudProjection(CCommandBuffer::SState &State) const
+{
+	// 仅变换发往后端的副本，文字缓存、组件读回的坐标以及下一次绘制不受影响。
+	if(!m_pHudCapture->Transformed())
+		return;
+	const auto Screen = m_pHudCapture->Projection({State.m_ScreenTL, State.m_ScreenBR});
+	State.m_ScreenTL = Screen.m_TopLeft;
+	State.m_ScreenBR = Screen.m_BottomRight;
+	if(State.m_ClipEnable)
+	{
+		const float Scale = m_pHudCapture->m_Scale;
+		const vec2 Offset = m_pHudCapture->m_Offset * vec2(ScreenWidth(), ScreenHeight());
+		const int Top = ScreenHeight() - State.m_ClipY - State.m_ClipH;
+		const int X0 = std::clamp(round_to_int(State.m_ClipX * Scale + Offset.x), 0, ScreenWidth());
+		const int X1 = std::clamp(round_to_int((State.m_ClipX + State.m_ClipW) * Scale + Offset.x), X0, ScreenWidth());
+		const int Y0 = std::clamp(round_to_int(Top * Scale + Offset.y), 0, ScreenHeight());
+		const int Y1 = std::clamp(round_to_int((Top + State.m_ClipH) * Scale + Offset.y), Y0, ScreenHeight());
+		State.m_ClipX = X0;
+		State.m_ClipY = ScreenHeight() - Y1;
+		State.m_ClipW = X1 - X0;
+		State.m_ClipH = Y1 - Y0;
+	}
+}
+
 void CGraphics_Threaded::FlushVertices(bool KeepVertices)
 {
 	CCommandBuffer::SCommand_Render Cmd;
@@ -171,6 +223,8 @@ void CGraphics_Threaded::FlushVertices(bool KeepVertices)
 
 	if(Cmd.m_pVertices != nullptr)
 	{
+		if(MeasuringHud())
+			IncludeHudVertices(m_aVertices, NumVerts);
 		mem_copy(Cmd.m_pVertices, m_aVertices, sizeof(CCommandBuffer::SVertex) * NumVerts);
 	}
 }
@@ -955,6 +1009,11 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	Cmd.m_Alpha = std::clamp(Params.m_Alpha, 0.0f, 1.0f);
 	Cmd.m_DitherBand = Params.m_DitherBand ? 1 : 0;
 	Cmd.m_State = m_State;
+	if(m_pHudCapture && Cmd.m_Alpha > 0)
+	{
+		IncludeHudBounds(vec2(Cmd.m_X, Cmd.m_Y), vec2(Cmd.m_X + Cmd.m_W, Cmd.m_Y + Cmd.m_H));
+		ApplyHudProjection(Cmd.m_State);
+	}
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 	if(Params.m_Opaque)
 		Cmd.m_State.m_BlendMode = EBlendMode::NONE;
@@ -3131,6 +3190,8 @@ void CGraphics_Threaded::RenderText(int BufferContainerIndex, int TextQuadNum, i
 
 	CCommandBuffer::SCommand_RenderText Cmd;
 	Cmd.m_State = m_State;
+	if(m_pHudCapture)
+		ApplyHudProjection(Cmd.m_State);
 	Cmd.m_BufferContainerIndex = BufferContainerIndex;
 	Cmd.m_DrawNum = static_cast<unsigned int>(TextQuadNum) * 6;
 	Cmd.m_TextureSize = TextureSize;
@@ -3157,6 +3218,11 @@ void CGraphics_Threaded::RenderMediaIslandSdf(const IGraphics::SMediaIslandSdfPa
 
 	CCommandBuffer::SCommand_RenderMediaIslandSdf Cmd;
 	Cmd.m_State = m_State;
+	if(m_pHudCapture)
+	{
+		IncludeHudBounds(vec2(Rect.x, Rect.y), vec2(Rect.x + Rect.z, Rect.y + Rect.w));
+		ApplyHudProjection(Cmd.m_State);
+	}
 	Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 	Cmd.m_State.m_Texture = m_NullTexture.Id();
@@ -3228,6 +3294,11 @@ void CGraphics_Threaded::RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfPa
 	const bool Textured = Params.m_TextureParams0.x > 0.5f;
 	CCommandBuffer::SCommand_RenderRoundedRectSdf Cmd;
 	Cmd.m_State = m_State;
+	if(m_pHudCapture)
+	{
+		IncludeHudBounds(vec2(Rect.x, Rect.y), vec2(Rect.x + Rect.z, Rect.y + Rect.w));
+		ApplyHudProjection(Cmd.m_State);
+	}
 	Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
 	// 纹理填充沿用调用方 TextureSet 绑定的贴图；未启用纹理时沿用无纹理状态，
 	// 后端因此继续选无采样器管线，纯色圆角不受影响。
@@ -3286,6 +3357,12 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 
 	CCommandBuffer::SCommand_RenderProceduralRing Cmd;
 	Cmd.m_State = m_State;
+	if(m_pHudCapture)
+	{
+		const vec4 &Rect = Params.m_Rect;
+		IncludeHudBounds(vec2(Rect.x, Rect.y), vec2(Rect.x + Rect.z, Rect.y + Rect.w));
+		ApplyHudProjection(Cmd.m_State);
+	}
 	Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 	Cmd.m_State.m_Texture = -1;
@@ -3736,6 +3813,13 @@ void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadOffset,
 
 		CCommandBuffer::SCommand_RenderQuadContainer Cmd;
 		Cmd.m_State = m_State;
+		if(m_pHudCapture)
+		{
+			if(m_pHudCapture->m_Measure)
+				for(int i = 0; i < QuadDrawNum; ++i)
+					IncludeHudVertices(Container.m_vQuads[QuadOffset + i].m_aVertices, 4);
+			ApplyHudProjection(Cmd.m_State);
+		}
 		Cmd.m_DrawNum = (unsigned int)QuadDrawNum * 6;
 		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
@@ -3787,6 +3871,16 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 		GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 		MapScreen((ScreenX0 - X) / ScaleX, (ScreenY0 - Y) / ScaleY, (ScreenX1 - X) / ScaleX, (ScreenY1 - Y) / ScaleY);
 		Cmd.m_State = m_State;
+		if(m_pHudCapture)
+		{
+			if(m_pHudCapture->m_Measure && m_aColor[0].a)
+			{
+				const vec2 Center = (Quad.m_aVertices[0].m_Pos + Quad.m_aVertices[2].m_Pos) * 0.5f;
+				for(int i = 0; i < QuadDrawNum; ++i)
+					IncludeHudVertices(Container.m_vQuads[QuadOffset + i].m_aVertices, 4, m_Rotation, Center);
+			}
+			ApplyHudProjection(Cmd.m_State);
+		}
 		MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 
 		Cmd.m_DrawNum = static_cast<unsigned int>(QuadDrawNum) * 6;
@@ -3874,6 +3968,26 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 		CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple Cmd;
 
 		Cmd.m_State = m_State;
+		if(m_pHudCapture)
+		{
+			if(m_pHudCapture->m_Measure && m_aColor[0].a)
+			{
+				const auto &aVertices = Container.m_vQuads[QuadOffset].m_aVertices;
+				const vec2 Center = (aVertices[0].m_Pos + aVertices[2].m_Pos) * 0.5f;
+				for(int i = 0; i < DrawCount; ++i)
+				{
+					const auto &Sprite = pRenderInfo[i];
+					GL_SVertex aScaled[4];
+					for(size_t j = 0; j < 4; ++j)
+					{
+						aScaled[j] = aVertices[j];
+						aScaled[j].m_Pos = Sprite.m_Pos + aVertices[j].m_Pos * Sprite.m_Scale;
+					}
+					IncludeHudVertices(aScaled, 4, Sprite.m_Rotation, Sprite.m_Pos + Center * Sprite.m_Scale);
+				}
+			}
+			ApplyHudProjection(Cmd.m_State);
+		}
 
 		Cmd.m_DrawNum = 1 * 6;
 		Cmd.m_DrawCount = DrawCount;

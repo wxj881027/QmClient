@@ -2189,6 +2189,7 @@ void CHud::RenderTextInfo()
 					     std::nullopt;
 	if(MiniDebugTarget.has_value())
 	{
+		const auto Capture = GameClient()->m_HudEditor.Capture("mini_debug");
 		const int PlayerId = *MiniDebugTarget;
 		const bool FreeView = PlayerId == SPEC_FREEVIEW;
 		float FontSize = 8.0f;
@@ -2789,8 +2790,9 @@ void CHud::RenderFollowSwitchCountdowns()
 
 	const float Delta = GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt;
 	// Preserve the previous ring's outer footprint while adopting the satellite proportions.
-	constexpr float SatelliteRadius = 9.0f + 2.5f * 0.5f;
-	constexpr float RingRadius = SatelliteRadius * MEDIA_ISLAND_SATELLITE_RING_RADIUS_SCALE;
+	const auto Capture = GameClient()->m_HudEditor.CaptureWorld("switch_countdown");
+	const float SatelliteRadius = (9.0f + 2.5f * 0.5f) * Capture.Scale();
+	const float RingRadius = SatelliteRadius * MEDIA_ISLAND_SATELLITE_RING_RADIUS_SCALE;
 	const float RingThickness = std::max(1.0f, SatelliteRadius * MEDIA_ISLAND_SATELLITE_RING_THICKNESS_SCALE);
 	const float ScreenPixelSize = std::max(
 		(ScreenX1 - ScreenX0) / std::max(1, Graphics()->ScreenWidth()),
@@ -2904,6 +2906,7 @@ void CHud::RenderFollowHookCountdown()
 	if(Visual.m_Alpha <= 0.0f)
 		return;
 
+	const auto Capture = GameClient()->m_HudEditor.CaptureWorld("hook_countdown");
 	float SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1;
 	Graphics()->GetScreen(&SavedScreenX0, &SavedScreenY0, &SavedScreenX1, &SavedScreenY1);
 	Graphics()->MapScreenToGameInterface(GameClient()->m_Camera.m_Center.x, GameClient()->m_Camera.m_Center.y, GameClient()->m_Camera.m_Zoom);
@@ -2912,10 +2915,18 @@ void CHud::RenderFollowHookCountdown()
 	const float ScreenPixelSize = QmHudMediaIslandScreenPixelSize(ScreenX0, ScreenY0, ScreenX1, ScreenY1, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
 	// 裁剪半径必须跟着可调尺寸一起放大，并且带上彩虹光晕的外圈，
 	// 否则调大后光晕边缘会被提前裁成一条硬边。
-	const float Radius = qm_hook_countdown_ui::RenderClipRadius(Visual) + ScreenPixelSize * 2.5f;
+	const float Radius = qm_hook_countdown_ui::RenderClipRadius(Visual) * Capture.Scale() + ScreenPixelSize * 2.5f;
 	if(in_range(Visual.m_Position.x, ScreenX0 - Radius, ScreenX1 + Radius) &&
 		in_range(Visual.m_Position.y, ScreenY0 - Radius, ScreenY1 + Radius))
-		qm_hook_countdown_ui::Render(Graphics(), Visual, ScreenPixelSize);
+	{
+		if(Capture.Scale() != 1.0f)
+		{
+			const vec2 Min = Visual.m_Position + (vec2(ScreenX0, ScreenY0) - Visual.m_Position) / Capture.Scale();
+			const vec2 Max = Visual.m_Position + (vec2(ScreenX1, ScreenY1) - Visual.m_Position) / Capture.Scale();
+			Graphics()->MapScreen(Min.x, Min.y, Max.x, Max.y);
+		}
+		qm_hook_countdown_ui::Render(Graphics(), Visual, ScreenPixelSize / Capture.Scale());
+	}
 	Graphics()->MapScreen(SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1);
 }
 
@@ -2923,6 +2934,7 @@ void CHud::RenderConnectionWarning()
 {
 	if(Client()->ConnectionProblems())
 	{
+		const auto Capture = GameClient()->m_HudEditor.Capture("connection_warning");
 		const char *pText = Localize("Connection Problems…");
 		float w = TextRender()->TextWidth(24, pText, -1, -1.0f);
 		TextRender()->Text(150 * Graphics()->ScreenAspect() - w / 2, 50, 24, pText, -1.0f);
@@ -2938,6 +2950,7 @@ void CHud::RenderTeambalanceWarning()
 		int TeamDiff = GameClient()->m_Snap.m_aTeamSize[TEAM_RED] - GameClient()->m_Snap.m_aTeamSize[TEAM_BLUE];
 		if(g_Config.m_ClWarningTeambalance && (TeamDiff >= 2 || TeamDiff <= -2))
 		{
+			const auto Capture = GameClient()->m_HudEditor.Capture("teambalance_warning");
 			const char *pText = Localize("Please balance teams!");
 			if(Flash)
 				TextRender()->TextColor(1, 1, 0.5f, 1);
@@ -7264,7 +7277,13 @@ void CHud::OnRender()
 	if(!RenderDemoOnly)
 	{
 		GameClient()->m_Voice.RenderOverlay();
+		// 准星跟随瞄准位置。移动其余 HUD 后仍须保持瞄准与实际绘制一致。
+		auto *pHud = Graphics()->HudCapture();
+		if(pHud)
+			Graphics()->SetHudCapture(nullptr);
 		RenderCursor();
+		if(pHud)
+			Graphics()->SetHudCapture(pHud);
 	}
 }
 
@@ -7316,6 +7335,7 @@ void CHud::OnMessage(int MsgType, void *pRawMsg)
 
 void CHud::RenderDDRaceEffects()
 {
+	const auto Capture = GameClient()->m_HudEditor.Capture("race_effects");
 	// Rank 1 查看模式没有在线服务器的 SV_DDRACETIME/SV_RACEFINISH 实时消息；
 	// 用回放时间线里的成绩消息驱动同一套原生 Finish / 检查点差值表现，
 	// 停留 4 秒 + 淡出 2 秒也随独立播放头推进。
@@ -7937,6 +7957,7 @@ catch(const std::length_error &)
 
 void CHud::RenderRecord()
 {
+	const auto Capture = GameClient()->m_HudEditor.Capture("record");
 	if(GameClient()->m_MapBestTimeSeconds != FinishTime::UNSET && GameClient()->m_MapBestTimeSeconds != FinishTime::NOT_FINISHED_MILLIS)
 	{
 		char aBuf[64];
@@ -8047,6 +8068,7 @@ void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)
 	const bool FollowWidth = g_Config.m_QmLyricsIslandFollowWidth != 0;
 	if(ShowMessage)
 	{
+		const auto Capture = GameClient()->m_HudEditor.Capture("island_message");
 		const auto Capsule = m_MessageMotion.Layout(Anchor, m_Height);
 		QmRenderIslandMessage(*Graphics(), *TextRender(), *Ui(), Capsule, m_MessageSurfaceDrawn, Message, m_QqIcon);
 		if(Capsule.m_Rect.h > 0.0f)
@@ -8065,6 +8087,7 @@ void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)
 
 void CHud::RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth)
 {
+	const auto Capture = GameClient()->m_HudEditor.Capture("practice_island");
 	constexpr float FontSize = 4.368f;
 	constexpr float PaddingX = 4.9f;
 	constexpr float RowHeight = 4.9f;
