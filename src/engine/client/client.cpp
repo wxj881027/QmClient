@@ -6001,7 +6001,7 @@ void CClient::Run()
 		bool Inactive = false;
 		int64_t WakeTime = std::numeric_limits<int64_t>::max();
 #if defined(CONF_PLATFORM_HARMONYOS)
-		bool QmHarmonyUnlimitedLoop = false;
+		bool QmHarmonyYieldLoop = false;
 #endif
 
 		// render
@@ -6510,10 +6510,14 @@ void CClient::Run()
 				WakeTime = std::min(WakeTime, Now + (m_aPredTick[g_Config.m_ClDummy] * time_freq() / GameTickSpeed() - m_PredictedTime.Get(Now)));
 #if defined(CONF_PLATFORM_HARMONYOS)
 			// 鸿蒙上图形线程与主线程共享有限的大核预算。完全无限循环时主循环会以
-			// 一万赫兹以上空转，反过来抢走图形线程的 CPU 并拖低帧率。未配置任何
-			// 限帧时给主循环 1000 Hz 上限，对 500+ FPS 目标没有影响。
-			if(!Inactive && m_pGraphics->WindowActive() && RefreshRate == 0 && GfxRefreshRate == 0)
-				QmHarmonyUnlimitedLoop = true;
+			// 一万赫兹以上空转；渲染已到期但图形后端尚未空闲时（例如设置页这类
+			// 后端耗时超过帧预算的页面）同样会持续空转并反复 Update，反过来抢走
+			// 图形线程的 CPU 并拖低帧率。两种情况下都给主循环 1000 Hz 轮询上限，
+			// 对 500+ FPS 目标没有影响，也保留输入和网络轮询。
+			const bool BackendBusyWait = IsRenderActive && RenderDue && !BackendReady;
+			if(!Inactive && m_pGraphics->WindowActive() &&
+				((RefreshRate == 0 && GfxRefreshRate == 0) || BackendBusyWait))
+				QmHarmonyYieldLoop = true;
 #endif
 		}
 
@@ -6543,16 +6547,16 @@ void CClient::Run()
 		// beNice
 		if(WakeTime != std::numeric_limits<int64_t>::max()
 #if defined(CONF_PLATFORM_HARMONYOS)
-			|| QmHarmonyUnlimitedLoop
+			|| QmHarmonyYieldLoop
 #endif
 		)
 		{
 			m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::IDLE_WAIT);
 			const int64_t EffectiveWakeTime =
 #if defined(CONF_PLATFORM_HARMONYOS)
-				QmHarmonyUnlimitedLoop ? time_get() + time_freq() / 1000 :
+				QmHarmonyYieldLoop ? time_get() + time_freq() / 1000 :
 #endif
-							 WakeTime;
+						     WakeTime;
 			const std::chrono::nanoseconds Deadline(EffectiveWakeTime);
 			const auto WaitStart = time_get_nanoseconds();
 			std::chrono::nanoseconds WaitTime = Deadline - WaitStart;
@@ -6560,7 +6564,7 @@ void CClient::Run()
 			// OpenHarmony 的 select 在 UDP/WebSocket 组合下会立即返回就绪，主循环
 			// 因此完全不休眠并空转。这里直接按 1ms 粒度睡眠，输入和网络仍以
 			// 1000 Hz 轮询，避免主线程抢走图形线程的 CPU。
-			if(QmHarmonyUnlimitedLoop)
+			if(QmHarmonyYieldLoop)
 			{
 				const auto LoopTime = std::chrono::duration_cast<std::chrono::nanoseconds>(
 					std::chrono::duration<double, std::milli>(LoopMs));
