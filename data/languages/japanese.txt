@@ -4148,6 +4148,9 @@ Default output open failed
 Default preset
 == デフォルトプリセット
 
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== リスポーン後にデフォルトでリクエストする武器（0=オフ、1=ハンマー、2=ピストル、3=ショットガン、4=グレネードランチャー、5=レーザー）
+
 Default width
 == 標準の幅
 
@@ -13348,6 +13351,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == リソースプレビューのVRAM予算パーセント（デバイスのローカルVRAM予算に基づく）
+
+Respawn default weapon (when owned)
+== リスポーン時のデフォルト武器（所持時のみ）
 
 Restart
 == 再起動

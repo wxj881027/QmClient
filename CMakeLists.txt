@@ -4411,6 +4411,7 @@ if(CLIENT)
     components/qmclient/skin_source_registry.h
     components/qmclient/sixup_damage_display.h
     components/qmclient/snapshot_entities.h
+    components/qmclient/spawn_weapon.h
     components/qmclient/spectator_selector_layout.h
     components/qmclient/spectator_selection.h
     components/qmclient/community_icon_scan.h
@@ -6232,6 +6233,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_hud_boundaries_test.cpp
     src/test/unit/qmclient/client/qm_hud_hook_countdown_test.cpp
     src/test/unit/qmclient/client/qm_self_kill_protection_test.cpp
+    src/test/unit/qmclient/client/qm_spawn_weapon_test.cpp
     src/test/contract/qmclient/ui/qm_media_island_shader_contract_test.cpp
     src/test/unit/qmclient/client/qm_media_island_render_params_test.cpp
     src/test/integration/qmclient/client/qm_netease_lyrics_channel_test.cpp

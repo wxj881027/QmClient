@@ -4148,6 +4148,9 @@ Default output open failed
 Default preset
 == 기본 프리셋
 
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== 리스폰 후 기본 요청 무기 (0=비활성화, 1=망치, 2=권총, 3=산탄총, 4=유탄 발사기, 5=레이저)
+
 Default width
 == 기본 너비
 
@@ -13348,6 +13351,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == 리소스 미리보기 VRAM 예산 백분율 (장치 로컬 VRAM 예산 기준)
+
+Respawn default weapon (when owned)
+== 리스폰 기본 무기 (보유한 경우)
 
 Restart
 == 다시 시작
