@@ -21183,3 +21183,83 @@ brazilian_portuguese = "Mostrar apenas jogadores do seu próprio time; outras eq
 portuguese = "Mostrar apenas jogadores da tua própria equipa; as outras equipas ficam ocultas."
 turkish = "Yalnızca kendi takımındaki oyuncuları göster; diğer takımlar gizlenir."
 polish = "Pokazuj tylko graczy z własnej drużyny; inne drużyny są ukryte."
+
+[[message]]
+key = "Bind keys to open bind menus"
+[message.translations]
+simplified_chinese = "设置打开绑定菜单的按键"
+traditional_chinese = "設定開啟綁定選單的按鍵"
+japanese = "バインドメニューを開くキーを設定"
+korean = "바인드 메뉴를 여는 키 지정"
+russian = "Назначить клавиши для открытия меню биндов"
+german = "Tasten zum Öffnen der Bind-Menüs festlegen"
+spanish = "Asignar teclas para abrir los menús de binds"
+french = "Choisir les touches qui ouvrent les menus de binds"
+brazilian_portuguese = "Definir teclas para abrir os menus de binds"
+portuguese = "Definir teclas para abrir os menus de binds"
+turkish = "Bağlama menülerini açacak tuşları ayarla"
+polish = "Przypisz klawisze do otwierania menu bindów"
+
+[[message]]
+key = "Bind QmClient mode toggles and feature shortcuts"
+[message.translations]
+simplified_chinese = "设置栖梦模式切换键和功能快捷键"
+traditional_chinese = "設定棲夢模式切換鍵和功能快捷鍵"
+japanese = "QmClient のモード切り替えと各機能のショートカットを設定"
+korean = "QmClient 모드 전환 및 기능 단축키 지정"
+russian = "Назначить клавиши для переключения режимов и функций QmClient"
+german = "Tasten für Modi und Funktionen von QmClient festlegen"
+spanish = "Asignar teclas para cambiar de modo y usar funciones de QmClient"
+french = "Définir les raccourcis des modes et fonctions de QmClient"
+brazilian_portuguese = "Definir teclas para alternar modos e acessar funções do QmClient"
+portuguese = "Definir atalhos para alternar modos e utilizar funções do QmClient"
+turkish = "QmClient mod geçişleri ve işlevleri için kısayol ayarla"
+polish = "Przypisz klawisze do przełączania trybów i funkcji QmClient"
+
+[[message]]
+key = "DF mode"
+[message.translations]
+simplified_chinese = "DF 模式"
+traditional_chinese = "DF 模式"
+japanese = "DF モード"
+korean = "DF 모드"
+russian = "Режим DF"
+german = "DF-Modus"
+spanish = "Modo DF"
+french = "Mode DF"
+brazilian_portuguese = "Modo DF"
+portuguese = "Modo DF"
+turkish = "DF modu"
+polish = "Tryb DF"
+
+[[message]]
+key = "HDF mode"
+[message.translations]
+simplified_chinese = "HDF 模式"
+traditional_chinese = "HDF 模式"
+japanese = "HDF モード"
+korean = "HDF 모드"
+russian = "Режим HDF"
+german = "HDF-Modus"
+spanish = "Modo HDF"
+french = "Mode HDF"
+brazilian_portuguese = "Modo HDF"
+portuguese = "Modo HDF"
+turkish = "HDF modu"
+polish = "Tryb HDF"
+
+[[message]]
+key = "You are using 45-degree aim"
+[message.translations]
+simplified_chinese = "你正在使用 45° 瞄准"
+traditional_chinese = "你正在使用 45° 瞄準"
+japanese = "45° エイムを使用中です"
+korean = "45° 조준을 사용 중입니다"
+russian = "Вы используете прицеливание под углом 45°"
+german = "Du zielst im 45°-Winkel"
+spanish = "Estás usando la puntería a 45°"
+french = "Vous utilisez la visée à 45°"
+brazilian_portuguese = "Você está usando a mira de 45°"
+portuguese = "Estás a usar a mira a 45°"
+turkish = "45° nişan almayı kullanıyorsun"
+polish = "Korzystasz z celowania pod kątem 45°"

@@ -1859,6 +1859,9 @@ Bind editor
 Bind key to execute a command or view keybindings
 == 綁定按鍵以執行命令或查看按鍵綁定
 
+Bind keys to open bind menus
+== 設定開啟綁定選單的按鍵
+
 Bind menu layout: 0 = radial wheel, 1 = rounded panel
 == 綁定選單佈局：0 = 徑向輪盤，1 = 圓角面板
 
@@ -1873,6 +1876,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 
 Bind overview
 == 綁定一覽
+
+Bind QmClient mode toggles and feature shortcuts
+== 設定棲夢模式切換鍵和功能快捷鍵
 
 Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
 == 綁定救援、檢查點、重開、傳送、錄製和練習選單操作
@@ -2806,6 +2812,12 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == 「切換分身」連線或斷開分身；「分身跳躍」「分身開火」「分身鉤子」把對應輸入直接寫給分身；「複製操作」把當前移動與開火同步給分身。分身輸入仍走正常使用者端預測和伺服器同步，切換鍵同時改變當前受控 Tee。
+
+Click the key field beside a menu name and press the key you want to hold or trigger it.
+== 點選選單名稱旁的按鍵欄，再按下要綁定的鍵。之後按下或按住該鍵即可開啟對應選單。
+
+Click the key field beside any shortcut and press the key you want; these share the same underlying binds as the QmClient settings pages.
+== 點選功能旁的按鍵欄，按下要使用的鍵。這裡和棲夢設定頁共用同一套按鍵綁定。
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 「贊成」「反對」分別把當前投票結果設為 yes 或 no，按下即傳送一次，不改變已投出的票。投票視窗出現時按鍵才有效，視窗關閉後按鍵不會快取。
@@ -4352,6 +4364,9 @@ Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
 DF
 == DF
 
+DF mode
+== DF 模式
+
 Diamond
 == 鑽石
 
@@ -5161,6 +5176,9 @@ Edit touch controls
 
 Editing (all-intra H.264 / MP4)
 == 剪輯 (全幀內 H.264 / MP4)
+
+Editing a key here updates the matching bind in the QmClient settings cards immediately.
+== 在這裡更改按鍵後，棲夢設定卡片中的對應綁定會立即更新。
 
 Editing: %s
 == 正在編輯：%s
@@ -7238,6 +7256,9 @@ Has unread news
 HDF
 == HDF
 
+HDF mode
+== HDF 模式
+
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 == 同一語音組的成員在地圖上相隔多遠都能聽見。此項只對同組成員放寬距離限制。
 
@@ -8420,11 +8441,17 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、跳躍、開火和鉤索的按鍵，還有鏡頭縮放和顯示相關的快捷鍵。
 
+Keys for QmClient mode toggles and shortcuts such as solo split, zen mode, Gores, self-kill protection, ghost visibility, and screen drawing.
+== 設定單刷模式、禪模式、Gores 模式、自殺保護、影子顯示和螢幕繪圖等棲夢功能的快捷鍵。
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 第二個 tee 的按鍵：切換到它、讓它跳躍、開火或鉤索，以及複製你的操作。
 
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == 開啟聊天、隊伍聊天和聊天指令的按鍵，還有語音聊天和重複上一句話的按鍵。
+
+Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
+== 分別設定開啟「身份」「聊天」「資源」「自定義」四個內建綁定選單的按鍵。
 
 Keys that select each weapon and step to the next or previous one.
 == 選擇每種武器的按鍵，以及切換到下一件或上一件武器的按鍵。
@@ -17351,6 +17378,9 @@ This folder does not exist
 This friend has no player name. Switch to By clan to add them.
 == 該好友沒有玩家名稱，請切換為「按戰隊」新增
 
+This groups the +bindmenu shortcuts in one place instead of scattering them into Custom.
+== 所有 +bindmenu 快捷鍵都集中在這裡，方便一起設定，不必在「自定義」中逐一尋找。
+
 This ID is not connected
 == 該 ID 未連接
 
@@ -19561,6 +19591,9 @@ You are now out of the solo part
 
 You are running a vote, please try again after the vote is done!
 == 你正在發起投票，請等當前投票結束後再試
+
+You are using 45-degree aim
+== 你正在使用 45° 瞄準
 
 You can collide with others
 == 你現在可以與其他玩家碰撞

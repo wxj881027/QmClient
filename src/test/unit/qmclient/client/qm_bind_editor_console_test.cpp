@@ -70,7 +70,7 @@ TEST(QmBindEditorConsole, PresetCatalogKeepsKnownActionsInTheirPlayerCategories)
 		ECommandCategory m_Category;
 		std::vector<const char *> m_vCommands;
 	} aExpected[] = {
-		{ECommandCategory::MOVEMENT, {"+left", "+right", "+jump", "+hook"}},
+		{ECommandCategory::MOVEMENT, {"+left", "+right", "+jump", "+hook", "say /spec"}},
 		{ECommandCategory::CAMERA, {"+showhookcoll", "zoom+", "zoom-", "zoom", "say /showothers", "say /showall", "toggle cl_dyncam 0 1", "toggle cl_race_show_ghost 0 1", "+spectate", "spectate_next", "spectate_previous", "toggle cl_overlay_entities 0 100", "toggle cl_showhud 0 1"}},
 		{ECommandCategory::DUMMY, {"toggle cl_dummy 0 1", "+toggle_restore cl_dummy_jump 1", "+toggle_restore cl_dummy_fire 1", "+toggle_restore cl_dummy_hook 1", "toggle cl_dummy_copy_moves 0 1", "toggle cl_dummy_control 1 0"}},
 		{ECommandCategory::WEAPON, {"+fire", "+weapon1", "+weapon2", "+weapon3", "+weapon4", "+weapon5", "+nextweapon", "+prevweapon"}},
@@ -164,12 +164,13 @@ TEST(QmBindEditorConsole, ClearingSearchAfterNoResultsRestoresTheSelectedCategor
 	const auto Options = qm_bind_editor::CommandOptions(*pConsole);
 	EXPECT_TRUE(qm_bind_editor::FilterCommandOptions(Options, ECommandCategory::MOVEMENT, "no such action").empty());
 	const auto Restored = qm_bind_editor::FilterCommandOptions(Options, ECommandCategory::MOVEMENT, "");
-	ASSERT_EQ(Restored.size(), 5u);
+	ASSERT_EQ(Restored.size(), 6u);
 	EXPECT_EQ(Options[Restored[0]].m_Label, "Custom command");
 	EXPECT_EQ(Options[Restored[1]].m_Command.m_Name, "+left");
 	EXPECT_EQ(Options[Restored[2]].m_Command.m_Name, "+right");
 	EXPECT_EQ(Options[Restored[3]].m_Command.m_Name, "+jump");
 	EXPECT_EQ(Options[Restored[4]].m_Command.m_Name, "+hook");
+	EXPECT_EQ(Options[Restored[5]].m_Command.m_Name, "say /spec");
 }
 
 TEST(QmBindEditorConsole, UnknownRegisteredCommandsStayInConsoleWithoutNameInference)
