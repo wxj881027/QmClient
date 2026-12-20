@@ -2339,6 +2339,9 @@ Change map
 Change ready state (0.7 only)
 == Changer l'état de prêt (0.7 uniquement)
 
+Change skin color for held hammer or hook
+== Changer la couleur du skin en maintenant le marteau ou le grappin
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Modifiez le style, les couleurs ou les contours, puis comparez les exemples de murs et de cases.
 
@@ -14848,6 +14851,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Afficher la vie, les boucliers et les munitions
+
+Show held hammer and hook icons
+== Afficher les icônes du marteau et du grappin quand leurs touches sont enfoncées
 
 Show hitboxes for
 == Afficher les hitboxes de

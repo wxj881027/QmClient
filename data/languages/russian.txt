@@ -2339,6 +2339,9 @@ Change map
 Change ready state (0.7 only)
 == Изменить состояние готовности (только 0.7)
 
+Change skin color for held hammer or hook
+== Менять цвет скина при удержании молотка или крюка
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Измените стиль сущностей, цвета или контуры, затем сравните образцы стен и тайлов в этой карточке.
 
@@ -14848,6 +14851,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Показывать здоровье, щиты и патроны
+
+Show held hammer and hook icons
+== Показывать значки удерживаемых кнопок молотка и крюка
 
 Show hitboxes for
 == Показывать хитбоксы для

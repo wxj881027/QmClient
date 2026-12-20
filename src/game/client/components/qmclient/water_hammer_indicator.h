@@ -19,6 +19,7 @@ class CQmWaterHammerIndicator : public CComponent
 	std::array<SQmWaterHammerInputState, MAX_CLIENTS> m_aInputs;
 
 	bool CanUseRemoteInput(int ClientId) const;
+	SQmWaterHeldState MarkedInputs(int ClientId) const;
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
@@ -27,7 +28,7 @@ public:
 
 	void OnPreInput(const CNetMsg_Sv_PreInput &Message);
 	bool IsInPenaltyArea(vec2 Position) const;
-	SQmWaterHeldState MarkedInputs(int ClientId) const;
+	SQmWaterHeldState VisibleIcons(int ClientId) const;
 	SQmWaterDirectionState DirectionInputs(int ClientId) const;
 	std::optional<ColorRGBA> HighlightColor(int ClientId) const;
 };

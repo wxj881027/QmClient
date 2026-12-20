@@ -67,7 +67,7 @@ bool CQmWaterHammerIndicator::IsInPenaltyArea(const vec2 Position) const
 
 SQmWaterHeldState CQmWaterHammerIndicator::MarkedInputs(const int ClientId) const
 {
-	if(!g_Config.m_QmWaterHammerHighlight || Client()->State() != IClient::STATE_ONLINE || ClientId < 0 || ClientId >= MAX_CLIENTS)
+	if(Client()->State() != IClient::STATE_ONLINE || ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return {};
 
 	const int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
@@ -97,7 +97,17 @@ SQmWaterHeldState CQmWaterHammerIndicator::MarkedInputs(const int ClientId) cons
 	};
 }
 
+SQmWaterHeldState CQmWaterHammerIndicator::VisibleIcons(const int ClientId) const
+{
+	const auto Display = SQmWaterInputDisplay::Resolve(g_Config);
+	if(!Display.HasIcons())
+		return {};
+	return MarkedInputs(ClientId).VisibleIcons(Display.m_Icons.m_Hammer, Display.m_Icons.m_Hook);
+}
+
 std::optional<ColorRGBA> CQmWaterHammerIndicator::HighlightColor(const int ClientId) const
 {
+	if(!SQmWaterInputDisplay::Resolve(g_Config).m_ColorSkin)
+		return std::nullopt;
 	return MarkedInputs(ClientId).HighlightColor(g_Config.m_QmWaterHammerColor, g_Config.m_QmWaterHookColor);
 }

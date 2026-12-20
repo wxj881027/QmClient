@@ -252,6 +252,8 @@ MACRO_CONFIG_INT(QmSkinOutlineAlpha, qm_skin_outline_alpha, 100, 0, 100, CFGFLAG
 MACRO_CONFIG_INT(QmDummyDistanceLink, qm_dummy_distance_link, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show a distance link between main tee and dummy")
 MACRO_CONFIG_INT(QmDummyDistanceLinkStyle, qm_dummy_distance_link_style, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dummy distance link style: 0 = line, 1 = droplet")
 MACRO_CONFIG_INT(QmWaterHammerHighlight, qm_water_hammer_highlight, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight frozen tees holding hammer or hook. For other players, this requires a teammate whose pre-input has been received. Enable the matching icons to see which input is held.")
+MACRO_CONFIG_INT(QmWaterInputSkinColor, qm_water_input_skin_color, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Change skin color for held hammer or hook")
+MACRO_CONFIG_INT(QmWaterInputIcons, qm_water_input_icons, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show held hammer and hook icons")
 MACRO_CONFIG_INT(QmWaterInputScope, qm_water_input_scope, 2, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Stuck input display scope")
 MACRO_CONFIG_INT(QmWaterHammerIcon, qm_water_hammer_icon, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show hammer icon")
 MACRO_CONFIG_INT(QmWaterHookIcon, qm_water_hook_icon, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show hook icon")

@@ -48529,3 +48529,35 @@ brazilian_portuguese = "Predefinição do tema de interface: 0=padrão, 1=person
 portuguese = "Predefinição do tema de interface: 0=predefinido, 1=personalizado"
 turkish = "UI teması ön ayarı: 0=varsayılan, 1=özel"
 polish = "Preset motywu UI: 0=domyślny, 1=niestandardowy"
+
+[[message]]
+key = "Change skin color for held hammer or hook"
+[message.translations]
+simplified_chinese = "卡锤钩切换皮肤颜色"
+traditional_chinese = "卡錘鉤切換皮膚顏色"
+japanese = "ハンマーやフックを押している間はスキンの色を変更"
+korean = "망치나 갈고리 키를 누르는 동안 스킨 색상 변경"
+russian = "Менять цвет скина при удержании молотка или крюка"
+german = "Skinfarbe bei gedrückter Hammer- oder Hakentaste ändern"
+spanish = "Cambiar el color de la skin al mantener pulsado el martillo o el gancho"
+french = "Changer la couleur du skin en maintenant le marteau ou le grappin"
+brazilian_portuguese = "Mudar a cor da skin ao manter o martelo ou o gancho pressionado"
+portuguese = "Alterar a cor da skin ao manter o martelo ou o gancho premido"
+turkish = "Çekiç veya kanca tuşu basılıyken görünüm rengini değiştir"
+polish = "Zmieniaj kolor skórki po przytrzymaniu młotka lub haka"
+
+[[message]]
+key = "Show held hammer and hook icons"
+[message.translations]
+simplified_chinese = "卡锤钩按键显示"
+traditional_chinese = "卡錘鉤按鍵顯示"
+japanese = "押しているハンマーとフックのアイコンを表示"
+korean = "누르고 있는 망치와 갈고리 키 아이콘 표시"
+russian = "Показывать значки удерживаемых кнопок молотка и крюка"
+german = "Symbole für gedrückte Hammer- und Hakentasten anzeigen"
+spanish = "Mostrar los iconos del martillo y del gancho al mantenerlos pulsados"
+french = "Afficher les icônes du marteau et du grappin quand leurs touches sont enfoncées"
+brazilian_portuguese = "Mostrar os ícones do martelo e do gancho enquanto pressionados"
+portuguese = "Mostrar os ícones do martelo e do gancho enquanto estiverem premidos"
+turkish = "Basılı tutulan çekiç ve kanca tuşlarının simgelerini göster"
+polish = "Pokazuj ikony przytrzymanych klawiszy młotka i haka"

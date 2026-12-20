@@ -801,6 +801,7 @@ Change indicator offset based on distance to other tees
 Change laser options and compare the preview.
 Change map
 Change ready state (0.7 only)
+Change skin color for held hammer or hook
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 Change the skip duration
 Change values in the chat cards and watch this preview update.
@@ -5064,6 +5065,7 @@ Show hammer icon
 Show hammer status
 Show hazard borders, character check points and weapon ranges
 Show health, shields and ammo
+Show held hammer and hook icons
 Show hitboxes for
 Show Hook Collision
 Show hook collision line and drop mouse sensitivity to 66 while held.

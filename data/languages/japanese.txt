@@ -2339,6 +2339,9 @@ Change map
 Change ready state (0.7 only)
 == 準備状態を変更 (0.7 のみ)
 
+Change skin color for held hammer or hook
+== ハンマーやフックを押している間はスキンの色を変更
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == エンティティのスタイル、色、輪郭の設定を変更し、このカードの壁やタイルのサンプルを比較します。
 
@@ -14848,6 +14851,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == 体力、シールド、弾薬を表示
+
+Show held hammer and hook icons
+== 押しているハンマーとフックのアイコンを表示
 
 Show hitboxes for
 == 表示対象

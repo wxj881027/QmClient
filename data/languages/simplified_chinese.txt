@@ -2411,6 +2411,9 @@ Change map
 Change ready state (0.7 only)
 == 更改就绪状态（仅限 0.7）
 
+Change skin color for held hammer or hook
+== 卡锤钩切换皮肤颜色
+
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == 更改实体样式、颜色或描边设置，然后在此卡片中对比墙体和实体示例。
 
@@ -15205,6 +15208,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == 显示生命、护甲与弹药栏
+
+Show held hammer and hook icons
+== 卡锤钩按键显示
 
 Show hitboxes for
 == 显示对象
