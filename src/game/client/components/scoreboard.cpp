@@ -261,10 +261,18 @@ namespace
 
 	ColorRGBA ClientBrandScoreboardColor(EMarker Marker, float Alpha)
 	{
-		if(Marker == EMarker::QM)
-			return ColorRGBA(0.38f, 0.89f, 1.0f, Alpha);
-		if(Marker == EMarker::ARG)
-			return ColorRGBA(1.0f, 0.66f, 0.28f, Alpha);
+		// 沿用各客户端的图标主色，Kaizo 的深灰在半透明底板上提亮。
+		switch(Marker)
+		{
+		case EMarker::QM: return ColorRGBA(0.38f, 0.89f, 1.0f, Alpha);
+		case EMarker::ARG: return ColorRGBA(1.0f, 0.66f, 0.28f, Alpha);
+		case EMarker::KAIZO: return ColorRGBA(0xbebfc3).WithAlpha(Alpha);
+		case EMarker::CHILLERBOT_UX: return ColorRGBA(0x65b04f).WithAlpha(Alpha);
+		case EMarker::RUSHIE: return ColorRGBA(0x13a4ff).WithAlpha(Alpha);
+		case EMarker::TEEWORLDS_GAMER: return ColorRGBA(0xeebe23).WithAlpha(Alpha);
+		case EMarker::NONE:
+		case EMarker::COUNT: break;
+		}
 		return ColorRGBA(1.0f, 1.0f, 1.0f, Alpha);
 	}
 
