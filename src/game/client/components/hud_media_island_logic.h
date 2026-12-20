@@ -1807,6 +1807,26 @@ inline void QmHudMediaIslandEqualizeWingWidths(
 	}
 }
 
+struct SHudMediaIslandLeftWingLayout
+{
+	float m_DetailX;
+	float m_TeamX;
+	bool m_ShowDetail;
+	bool m_ShowTeam;
+};
+
+// 切换观战目标时左栏可能还在展开。先居中能放下的内容，容得下队伍时再将两项一起居中。
+inline SHudMediaIslandLeftWingLayout QmHudMediaIslandLeftWingLayout(float Left, float Right, float DetailWidth, float Gap, float TeamWidth)
+{
+	const float Width = std::max(0.0f, Right - Left);
+	const bool ShowDetail = DetailWidth > 0.0f && DetailWidth <= Width;
+	const float TeamOffset = ShowDetail ? DetailWidth + Gap : 0.0f;
+	const bool ShowTeam = TeamWidth > 0.0f && TeamOffset + TeamWidth <= Width;
+	const float GroupWidth = ShowTeam ? TeamOffset + TeamWidth : (ShowDetail ? DetailWidth : 0.0f);
+	const float GroupX = Left + (Width - GroupWidth) * 0.5f;
+	return {GroupX, GroupX + TeamOffset, ShowDetail, ShowTeam};
+}
+
 // 胶囊纵向舒展（例如展开投票面板）时，将圆角从默认半高平滑放大至卡片圆角，避免高胶囊显生硬。
 inline float QmHudMediaIslandExpandedRadius(float BaseRadius, float ExpandedRadius, float BaseHeight, float CurrentHeight)
 {

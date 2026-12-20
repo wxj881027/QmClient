@@ -7265,6 +7265,9 @@ Hear members of your voice group at any distance on the map. Other players keep 
 Hear players who transmit by voice activation. With this off, only speakers on your VAD allowlist can use it to reach you.
 == 音声検出で送信するプレイヤーの声を受信します。オフではこの方式の声は VAD 許可リストの相手だけ聞こえます。
 
+Hear voice-activated speech
+== 音声検出による自動送信を受信する
+
 Heart
 == ハート
 

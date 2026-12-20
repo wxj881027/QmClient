@@ -554,6 +554,7 @@ namespace
 		{Localizable("Auto"), nullptr, "自动"},
 		{Localizable("Auto gain control for mic (AGC, experimental)"), nullptr, "自动平衡麦克风音量（AGC，实验性）"},
 		{Localizable("Auto unmute when speaking"), nullptr, "自动检测说话时开麦"},
+		{Localizable("Hear voice-activated speech"), "qm_voice_hear_vad", "接收自动开麦语音"},
 		{Localizable("Check if voice server address is reachable"), nullptr, "建议检查语音服务器地址是否可用"},
 		{Localizable("Check input device, system default mic, and mic permission first"), nullptr, "建议先检查输入设备、系统默认麦克风和麦克风权限"},
 		{Localizable("Check output device, confirm headphones/speakers are still online"), nullptr, "建议先检查输出设备，确认耳机或扬声器仍在线"},

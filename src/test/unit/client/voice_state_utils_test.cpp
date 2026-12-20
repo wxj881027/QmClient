@@ -9,6 +9,7 @@
 #include <engine/shared/config.h>
 #include <engine/shared/json.h>
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/qmclient/qmclient_utils.h>
 #include <game/client/components/qmclient/voice/voice_capture_pipeline.h>
 #include <game/client/components/qmclient/voice/voice_core.h>
@@ -583,4 +584,203 @@ TEST(VoiceUtils, ColdStartStartsAfterDeferDeadline)
 	// 动画标记异常长时间不落：超时兜底放行，避免语音永远不启动。
 	EXPECT_FALSE(VoiceShouldDeferColdStart(true, true));
 	EXPECT_EQ(VOICE_COLD_START_MAX_DEFER_MS, 1000);
+}
+
+TEST(VoiceReceive, DefaultAcceptsVadAndExplicitOptOutStillAllowsPtt)
+{
+	SVoiceReceiveAudibilityContext Context;
+	Context.m_SenderActive = true;
+	Context.m_SenderUsesVad = true;
+	Context.m_HearVad = DefaultConfig::QmVoiceHearVad != 0;
+	EXPECT_EQ(EvaluateVoiceReceiveAudibility(Context, "Lyra"), EVoiceReceiveAudibility::ALLOW);
+	Context.m_pMuteList = "Lyra";
+	EXPECT_EQ(EvaluateVoiceReceiveAudibility(Context, "Lyra"), EVoiceReceiveAudibility::DROP_MUTED);
+	Context.m_pMuteList = "";
+	Context.m_HearVad = false;
+	EXPECT_EQ(EvaluateVoiceReceiveAudibility(Context, "Lyra"), EVoiceReceiveAudibility::DROP_VAD_BLOCKED);
+	Context.m_SenderUsesVad = false;
+	EXPECT_EQ(EvaluateVoiceReceiveAudibility(Context, "Lyra"), EVoiceReceiveAudibility::ALLOW);
+}
+
+TEST(VoiceTransport, KeepaliveUsesSuccessfulTrafficEvenWithoutCapture)
+{
+	EXPECT_TRUE(VoiceKeepaliveDue(1, 0, 1000));
+	EXPECT_FALSE(VoiceKeepaliveDue(2099, 100, 1000));
+	EXPECT_TRUE(VoiceKeepaliveDue(2100, 100, 1000));
+	EXPECT_FALSE(VoiceKeepaliveDue(2100, 2080, 1000));
+}
+
+TEST(VoiceOverlay, DeviceStatusMatchesSettingsAndDistinguishesMuteFromFailure)
+{
+	SVoiceUiStatus Status;
+	Status.m_Enabled = true;
+	EXPECT_EQ(Status.Mic(), EVoiceDeviceState::WAITING);
+	EXPECT_EQ(Status.Output(), EVoiceDeviceState::WAITING);
+	Status.m_CaptureReady = Status.m_OutputReady = true;
+	EXPECT_EQ(Status.Mic(), EVoiceDeviceState::READY);
+	EXPECT_EQ(Status.Output(), EVoiceDeviceState::READY);
+	Status.m_MicMuted = Status.m_OutputMuted = true;
+	EXPECT_EQ(Status.Mic(), EVoiceDeviceState::MUTED);
+	EXPECT_EQ(Status.Output(), EVoiceDeviceState::MUTED);
+	EXPECT_STREQ(VoiceUiOutputStatus(Status), "muted");
+	Status.m_OutputMuted = false;
+	Status.m_OutputReady = false;
+	Status.m_OutputUnavailable = true;
+	EXPECT_EQ(Status.Output(), EVoiceDeviceState::UNAVAILABLE);
+	EXPECT_STREQ(VoiceUiOutputStatus(Status), "unavailable");
+}
+
+namespace
+{
+	class VoiceHud : public ::testing::Test
+	{
+	protected:
+		CVoiceOverlayState m_State;
+		CVoiceOverlayState::TNames m_aaNames{};
+		SVoiceOverlayFrame m_Frame;
+
+		void SetUp() override
+		{
+			str_copy(m_aaNames[5].data(), "Local", MAX_NAME_LENGTH);
+			str_copy(m_aaNames[1].data(), "Dummy", MAX_NAME_LENGTH);
+			str_copy(m_aaNames[2].data(), "Orion", MAX_NAME_LENGTH);
+			str_copy(m_aaNames[3].data(), "Lyra", MAX_NAME_LENGTH);
+			m_Frame.m_Devices.m_CaptureReady = true;
+			m_Frame.m_Devices.m_OutputReady = true;
+		}
+
+		void Collect(int64_t NowMs, bool Speaking = false, int Limit = MAX_CLIENTS)
+		{
+			m_State.Collect(NowMs, 5, {5, 1}, m_aaNames, Speaking, m_Frame);
+			m_Frame.SortAndLimit(Limit);
+		}
+	};
+}
+
+TEST_F(VoiceHud, KeepsOneLocalRowWhileIdleAndDropsItOffline)
+{
+	m_State.Observe(1, 80, 1.0f);
+	Collect(100);
+	ASSERT_EQ(m_Frame.m_Count, 1);
+	EXPECT_STREQ(m_Frame.m_aEntries[0].m_aName, "Local");
+	EXPECT_FALSE(m_Frame.m_aEntries[0].m_Active);
+	EXPECT_FALSE(m_Frame.m_Playing);
+	m_State.Collect(120, -1, {-1, -1}, m_aaNames, false, m_Frame);
+	EXPECT_EQ(m_Frame.m_Count, 0);
+}
+
+TEST_F(VoiceHud, OnlyTransmittedPeaksDriveLocalWaveAndMuteStopsItImmediately)
+{
+	m_State.Observe(5, 80, 0.64f);
+	Collect(90, true);
+	EXPECT_TRUE(m_Frame.m_aEntries[0].m_Active);
+	EXPECT_GT(m_Frame.m_aEntries[0].m_aWave.back(), 0.0f);
+	EXPECT_FALSE(m_Frame.m_Playing);
+	m_Frame.m_Devices.m_MicMuted = true;
+	Collect(91, true);
+	EXPECT_FALSE(m_Frame.m_aEntries[0].m_Active);
+	EXPECT_EQ(m_Frame.m_aEntries[0].m_aWave.back(), 0.0f);
+	m_Frame.m_Devices.m_MicMuted = false;
+	Collect(92);
+	EXPECT_FALSE(m_Frame.m_aEntries[0].m_Active);
+}
+
+TEST_F(VoiceHud, SamplesRealPeaksIndependentlyOfDrawFrequency)
+{
+	m_State.Observe(2, 80, 1.0f);
+	m_State.Observe(2, 100, 0.2f);
+	Collect(100);
+	ASSERT_EQ(m_Frame.m_Count, 2);
+	const auto First = m_Frame.m_aEntries[1].m_aWave;
+	EXPECT_EQ(First.back(), 1.0f);
+	Collect(110);
+	EXPECT_EQ(First, m_Frame.m_aEntries[1].m_aWave);
+	m_State.Observe(2, 120, 0.04f);
+	Collect(120);
+	const auto &Wave = m_Frame.m_aEntries[1].m_aWave;
+	EXPECT_EQ(Wave[Wave.size() - 2], 1.0f);
+	EXPECT_GT(Wave.back(), 0.0f);
+	EXPECT_LT(Wave.back(), 1.0f);
+	Collect(220);
+	EXPECT_GT(Wave[Wave.size() - 2], 0.0f);
+	EXPECT_LT(Wave[Wave.size() - 2], 1.0f);
+}
+
+TEST_F(VoiceHud, PeerReturnsToSilenceBeforeNameExpires)
+{
+	m_State.Observe(2, 100, 1.0f);
+	Collect(110);
+	EXPECT_TRUE(m_Frame.m_Playing);
+	Collect(260);
+	ASSERT_EQ(m_Frame.m_Count, 2);
+	EXPECT_FALSE(m_Frame.m_Playing);
+	for(float Sample : m_Frame.m_aEntries[1].m_aWave)
+		EXPECT_EQ(Sample, 0.0f);
+	Collect(7099);
+	EXPECT_EQ(m_Frame.m_Count, 2);
+	Collect(7100);
+	EXPECT_EQ(m_Frame.m_Count, 1);
+}
+
+TEST_F(VoiceHud, OutputMutePreservesNameWithoutShowingPlayback)
+{
+	m_State.Observe(2, 100, 0.8f);
+	m_Frame.m_Devices.m_OutputMuted = true;
+	Collect(110);
+	ASSERT_EQ(m_Frame.m_Count, 2);
+	EXPECT_FALSE(m_Frame.m_Playing);
+	EXPECT_FALSE(m_Frame.m_aEntries[1].m_Active);
+}
+
+TEST_F(VoiceHud, ReusedSlotAndNewRoomStartWithoutOldPeaks)
+{
+	m_State.Observe(2, 0, 1.0f);
+	m_State.Observe(3, 0, 0.9f);
+	m_State.Forget(2);
+	Collect(10);
+	ASSERT_EQ(m_Frame.m_Count, 2);
+	EXPECT_STREQ(m_Frame.m_aEntries[1].m_aName, "Lyra");
+	EXPECT_EQ(m_State.RecentPeers(10, {5, 1}), 1);
+	m_State = {};
+	Collect(11);
+	EXPECT_EQ(m_Frame.m_Count, 1);
+	EXPECT_FALSE(m_Frame.m_Playing);
+	EXPECT_EQ(m_State.RecentPeers(11, {5, 1}), 0);
+}
+
+TEST_F(VoiceHud, KeepsFirstSpeakerOrderUntilActiveRowsNeedSpace)
+{
+	m_State.Observe(3, 30, 0.5f);
+	m_State.Observe(2, 220, 0.5f);
+	Collect(240);
+	ASSERT_EQ(m_Frame.m_Count, 3);
+	EXPECT_EQ(m_Frame.m_aEntries[0].m_ClientId, 5);
+	EXPECT_EQ(m_Frame.m_aEntries[1].m_ClientId, 3);
+	Collect(240, false, 2);
+	ASSERT_EQ(m_Frame.m_Count, 2);
+	EXPECT_EQ(m_Frame.m_aEntries[0].m_ClientId, 5);
+	EXPECT_EQ(m_Frame.m_aEntries[1].m_ClientId, 2);
+}
+
+TEST_F(VoiceHud, InvalidSamplesCannotLightUpAPlayer)
+{
+	m_State.Observe(2, 20, std::numeric_limits<float>::quiet_NaN());
+	m_State.Observe(-1, 30, 0.8f);
+	m_State.Observe(MAX_CLIENTS, 30, 0.6f);
+	Collect(40);
+	EXPECT_EQ(m_Frame.m_Count, 1);
+	EXPECT_FALSE(m_Frame.m_Playing);
+}
+
+TEST(VoiceOverlay, WidthIsStableAndCrowdedPanelsStayInsideViewport)
+{
+	for(const float Width : {60.0f, 225.0f, 400.0f, 960.0f})
+	{
+		const auto Idle = ui_token::voice_hud::Layout(Width, 1);
+		const auto Busy = ui_token::voice_hud::Layout(Width, MAX_CLIENTS);
+		EXPECT_GT(Idle.m_Panel.w, 0.0f);
+		EXPECT_FLOAT_EQ(Idle.m_Panel.w, Busy.m_Panel.w);
+		EXPECT_LE(Busy.m_Panel.x + Busy.m_Panel.w, Width);
+		EXPECT_LE(Busy.m_Panel.y + Busy.m_Panel.h, ui_token::voice_hud::SCREEN_HEIGHT);
+	}
 }

@@ -7430,6 +7430,9 @@ Hear members of your voice group at any distance on the map. Other players keep 
 Hear players who transmit by voice activation. With this off, only speakers on your VAD allowlist can use it to reach you.
 == 接收通过声音自动激活的发言。关闭后，这类发言只接收白名单中的玩家，按键发言不受此项影响。
 
+Hear voice-activated speech
+== 接收自动开麦语音
+
 Heart
 == 爱心
 

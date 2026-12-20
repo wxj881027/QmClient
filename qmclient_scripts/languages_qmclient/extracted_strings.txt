@@ -2474,6 +2474,7 @@ HDF
 HDF mode
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 Hear players who transmit by voice activation. With this off, only speakers on your VAD allowlist can use it to reach you.
+Hear voice-activated speech
 Heart
 Heavens theme
 Heavy glow costs fill rate; disable it if frame time rises in big fights.

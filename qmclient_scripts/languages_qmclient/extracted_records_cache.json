@@ -3841,7 +3841,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 314
+      "line": 316
     },
     {
       "key": "Allow mic permission in system settings, then reopen voice",
@@ -3988,7 +3988,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 675
+      "line": 676
     },
     {
       "key": "Always show chat",
@@ -5185,7 +5185,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 281
+      "line": 283
     },
     {
       "key": "Audio backend init failed",
@@ -5199,7 +5199,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 316
+      "line": 318
     },
     {
       "key": "Audio backend init failed, try switching devices and check details",
@@ -5220,7 +5220,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 318
+      "line": 320
     },
     {
       "key": "Audio init failed, check details below and logs",
@@ -5234,7 +5234,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 440
+      "line": 447
     },
     {
       "key": "Audio issue",
@@ -5402,7 +5402,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 522
+      "line": 529
     },
     {
       "key": "Auto",
@@ -5535,7 +5535,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 577
+      "line": 584
     },
     {
       "key": "Auto gain control for mic (AGC, experimental)",
@@ -5836,7 +5836,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 397
+      "line": 399
     },
     {
       "key": "Auto unmute when speaking",
@@ -10883,42 +10883,42 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 326
+      "line": 328
     },
     {
       "key": "Check if voice server address is reachable",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 557
-    },
-    {
-      "key": "Check input device, system default mic, and mic permission first",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
-      "line": 320
-    },
-    {
-      "key": "Check input device, system default mic, and mic permission first",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
-      "context": "",
       "line": 558
     },
     {
-      "key": "Check output device, confirm headphones/speakers are still online",
+      "key": "Check input device, system default mic, and mic permission first",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
       "line": 322
     },
     {
-      "key": "Check output device, confirm headphones/speakers are still online",
+      "key": "Check input device, system default mic, and mic permission first",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
       "line": 559
+    },
+    {
+      "key": "Check output device, confirm headphones/speakers are still online",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 324
+    },
+    {
+      "key": "Check output device, confirm headphones/speakers are still online",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 560
     },
     {
       "key": "Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).",
@@ -13725,14 +13725,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 332
+      "line": 334
     },
     {
       "key": "Confirm both are on same server, same room, and support voice",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 560
+      "line": 561
     },
     {
       "key": "Confirm clear all",
@@ -13858,14 +13858,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 324
+      "line": 326
     },
     {
       "key": "Connect to server first to establish voice network link",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 561
+      "line": 562
     },
     {
       "key": "Connect to the specified host/ip",
@@ -13879,14 +13879,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 185
+      "line": 187
     },
     {
       "key": "Connected",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 562
+      "line": 563
     },
     {
       "key": "Connected",
@@ -13907,28 +13907,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 213
+      "line": 215
     },
     {
       "key": "Connected, no one is speaking",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 563
+      "line": 564
     },
     {
       "key": "Connected, waiting for first ping",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 187
+      "line": 189
     },
     {
       "key": "Connected, waiting for first ping",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 564
+      "line": 565
     },
     {
       "key": "Connecting dummy",
@@ -15944,14 +15944,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 431
+      "line": 438
     },
     {
       "key": "Current status",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 565
+      "line": 566
     },
     {
       "key": "Current: Ranks",
@@ -17862,35 +17862,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 220
+      "line": 222
     },
     {
       "key": "Default",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 243
+      "line": 245
     },
     {
       "key": "Default",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 472
+      "line": 479
     },
     {
       "key": "Default",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 503
+      "line": 510
     },
     {
       "key": "Default",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 566
+      "line": 567
     },
     {
       "key": "Default",
@@ -17988,14 +17988,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 235
+      "line": 237
     },
     {
       "key": "Default input open failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 567
+      "line": 568
     },
     {
       "key": "Default length",
@@ -18016,14 +18016,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 256
+      "line": 258
     },
     {
       "key": "Default output open failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 568
+      "line": 569
     },
     {
       "key": "Default preset",
@@ -19066,14 +19066,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 442
+      "line": 449
     },
     {
       "key": "Detailed reason",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 569
+      "line": 570
     },
     {
       "key": "Detect compatible solo prompts from custom servers",
@@ -19556,7 +19556,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 570
+      "line": 571
     },
     {
       "key": "Disconnected",
@@ -19640,7 +19640,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 676
+      "line": 677
     },
     {
       "key": "Display modes",
@@ -23882,14 +23882,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 620
+      "line": 627
     },
     {
       "key": "Enable stereo positioning",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 571
+      "line": 572
     },
     {
       "key": "Enable switch countdown",
@@ -24141,7 +24141,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 572
+      "line": 573
     },
     {
       "key": "Enable voice chat",
@@ -29790,14 +29790,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 650
+      "line": 657
     },
     {
       "key": "Full map listen in same room",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 573
+      "line": 574
     },
     {
       "key": "Full quality nameplate count",
@@ -31561,7 +31561,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 677
+      "line": 678
     },
     {
       "key": "Guide lines are computed locally and do not guarantee that a hook will connect.",
@@ -31842,6 +31842,20 @@
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 656
+    },
+    {
+      "key": "Hear voice-activated speech",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 404
+    },
+    {
+      "key": "Hear voice-activated speech",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 557
     },
     {
       "key": "Heart",
@@ -35243,56 +35257,56 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 458
+      "line": 465
     },
     {
       "key": "Input device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 574
-    },
-    {
-      "key": "Input device not found",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
-      "line": 267
-    },
-    {
-      "key": "Input device not found",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
-      "context": "",
       "line": 575
     },
     {
-      "key": "Input device open failed",
+      "key": "Input device not found",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 275
+      "line": 269
     },
     {
-      "key": "Input device open failed",
+      "key": "Input device not found",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
       "line": 576
     },
     {
+      "key": "Input device open failed",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 277
+    },
+    {
+      "key": "Input device open failed",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 577
+    },
+    {
       "key": "Input device open failed, try reconnecting headset/mic or reselecting input device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 310
+      "line": 312
     },
     {
       "key": "Input device open failed, try reconnecting headset/mic or reselecting input device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 577
+      "line": 578
     },
     {
       "key": "Input overlay",
@@ -35341,14 +35355,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 434
+      "line": 441
     },
     {
       "key": "Input switch",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 578
+      "line": 579
     },
     {
       "key": "Insane",
@@ -37826,14 +37840,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 374
+      "line": 376
     },
     {
       "key": "Leave empty to join public room",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 579
+      "line": 580
     },
     {
       "key": "Leave empty to keep the current name",
@@ -38050,14 +38064,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 630
+      "line": 637
     },
     {
       "key": "Left/right channel width",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 580
+      "line": 581
     },
     {
       "key": "Legacy bind script",
@@ -38344,7 +38358,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 678
+      "line": 679
     },
     {
       "key": "Linear",
@@ -38498,7 +38512,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 292
+      "line": 274
     },
     {
       "key": "List connected players with optional case-insensitive substring matching filter",
@@ -39394,28 +39408,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 194
+      "line": 196
     },
     {
       "key": "Local test mode",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 581
+      "line": 582
     },
     {
       "key": "Local test mode, no server needed",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 177
+      "line": 179
     },
     {
       "key": "Local test mode, no server needed",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 582
+      "line": 583
     },
     {
       "key": "Local Time",
@@ -40871,14 +40885,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 198
+      "line": 200
     },
     {
       "key": "Matched with callable peer",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 583
+      "line": 584
     },
     {
       "key": "Max attempts for remote console authentication",
@@ -41606,49 +41620,49 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 432
+      "line": 439
     },
     {
       "key": "Microphone",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 584
-    },
-    {
-      "key": "Microphone permission denied by system",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
-      "line": 231
-    },
-    {
-      "key": "Microphone permission denied by system",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
-      "line": 279
-    },
-    {
-      "key": "Microphone permission denied by system",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
-      "context": "",
       "line": 585
     },
     {
-      "key": "Microphone volume",
+      "key": "Microphone permission denied by system",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 389
+      "line": 233
     },
     {
-      "key": "Microphone volume",
+      "key": "Microphone permission denied by system",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 281
+    },
+    {
+      "key": "Microphone permission denied by system",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
       "line": 586
+    },
+    {
+      "key": "Microphone volume",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 391
+    },
+    {
+      "key": "Microphone volume",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 587
     },
     {
       "key": "Microphone volume (percent)",
@@ -42761,14 +42775,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 381
+      "line": 383
     },
     {
       "key": "Mute microphone",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 587
+      "line": 588
     },
     {
       "key": "Mute movement sound",
@@ -42871,9 +42885,16 @@
     {
       "key": "Muted",
       "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 167
+    },
+    {
+      "key": "Muted",
+      "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 588
+      "line": 589
     },
     {
       "key": "Muted",
@@ -44322,21 +44343,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 265
+      "line": 267
     },
     {
       "key": "No audio issues detected",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 442
+      "line": 449
     },
     {
       "key": "No audio issues detected",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 589
+      "line": 590
     },
     {
       "key": "No buttons match your filter criteria",
@@ -44350,14 +44371,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 200
+      "line": 202
     },
     {
       "key": "No callable peer found",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 590
+      "line": 591
     },
     {
       "key": "No camera keyframes",
@@ -44686,14 +44707,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 271
+      "line": 273
     },
     {
       "key": "No input device available",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 591
+      "line": 592
     },
     {
       "key": "No legacy bind wheels found.",
@@ -44882,14 +44903,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 545
+      "line": 552
     },
     {
       "key": "No noise reduction",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 592
+      "line": 593
     },
     {
       "key": "No obvious anomaly",
@@ -44910,14 +44931,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 273
+      "line": 275
     },
     {
       "key": "No output device available",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 593
+      "line": 594
     },
     {
       "key": "No password",
@@ -44931,14 +44952,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 215
+      "line": 217
     },
     {
       "key": "No peer",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 594
+      "line": 595
     },
     {
       "key": "No player nearby",
@@ -45379,14 +45400,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 552
+      "line": 559
     },
     {
       "key": "Noise reduction mode",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 595
+      "line": 596
     },
     {
       "key": "Noise suppression mode (0=off 1=simple 2=RNNoise)",
@@ -45750,21 +45771,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 179
+      "line": 181
     },
     {
       "key": "Not connected to server",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 196
+      "line": 198
     },
     {
       "key": "Not connected to server",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 596
+      "line": 597
     },
     {
       "key": "Not currently in a collaboration room",
@@ -45806,35 +45827,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 172
+      "line": 174
     },
     {
       "key": "Not enabled",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 216
+      "line": 218
     },
     {
       "key": "Not enabled",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 239
+      "line": 241
     },
     {
       "key": "Not enabled",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 260
+      "line": 262
     },
     {
       "key": "Not enabled",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 597
+      "line": 598
     },
     {
       "key": "Not followed",
@@ -45897,21 +45918,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 598
+      "line": 599
     },
     {
       "key": "Not open, check output device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 167
+      "line": 169
     },
     {
       "key": "Not open, check output device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 599
+      "line": 600
     },
     {
       "key": "Not requested",
@@ -46380,7 +46401,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 679
+      "line": 680
     },
     {
       "key": "Off",
@@ -47052,7 +47073,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 680
+      "line": 681
     },
     {
       "key": "Opacity",
@@ -47479,14 +47500,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 169
+      "line": 171
     },
     {
       "key": "Opened",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 600
+      "line": 601
     },
     {
       "key": "Opens the emoticon selector (this does not work with binds).",
@@ -48095,56 +48116,56 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 489
+      "line": 496
     },
     {
       "key": "Output device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 601
-    },
-    {
-      "key": "Output device not found",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
-      "line": 269
-    },
-    {
-      "key": "Output device not found",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
-      "context": "",
       "line": 602
     },
     {
-      "key": "Output device open failed",
+      "key": "Output device not found",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 277
+      "line": 271
     },
     {
-      "key": "Output device open failed",
+      "key": "Output device not found",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
       "line": 603
     },
     {
+      "key": "Output device open failed",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 279
+    },
+    {
+      "key": "Output device open failed",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 604
+    },
+    {
       "key": "Output device open failed, try reconnecting speakers/headphones or reselecting output device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 312
+      "line": 314
     },
     {
       "key": "Output device open failed, try reconnecting speakers/headphones or reselecting output device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 604
+      "line": 605
     },
     {
       "key": "Output resolution",
@@ -48165,14 +48186,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 435
+      "line": 442
     },
     {
       "key": "Output switch",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 605
+      "line": 606
     },
     {
       "key": "Output voice debug log",
@@ -48522,14 +48543,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 181
+      "line": 183
     },
     {
       "key": "Parsing voice server address",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 606
+      "line": 607
     },
     {
       "key": "Part color updated.",
@@ -49075,7 +49096,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 413
+      "line": 420
     },
     {
       "key": "Personal adjustments",
@@ -49600,7 +49621,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 681
+      "line": 682
     },
     {
       "key": "Pixel budget",
@@ -49936,14 +49957,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 612
+      "line": 619
     },
     {
       "key": "Playback volume",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 607
+      "line": 608
     },
     {
       "key": "Played for chat highlights and vote alerts when their notification sound is enabled.",
@@ -50902,14 +50923,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 336
+      "line": 338
     },
     {
       "key": "Please enable voice first",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 608
+      "line": 609
     },
     {
       "key": "Please enter your nickname below.",
@@ -51595,7 +51616,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 682
+      "line": 683
     },
     {
       "key": "Predict other player's movement (only enabled if cl_antiping is set to 1) (1 = always on, 2 = interaction only, 3 = 2 and frozen tees always)",
@@ -53429,7 +53450,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 291
+      "line": 273
     },
     {
       "key": "Puts you and your dummy in two separate teams so each can run a solo map, with keys to enter and leave.",
@@ -55158,14 +55179,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 211
+      "line": 213
     },
     {
       "key": "Receiving",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 609
+      "line": 610
     },
     {
       "key": "Recent",
@@ -55585,28 +55606,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 473
+      "line": 480
     },
     {
       "key": "Refresh",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 481
+      "line": 488
     },
     {
       "key": "Refresh",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 504
+      "line": 511
     },
     {
       "key": "Refresh",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 512
+      "line": 519
     },
     {
       "key": "Refresh",
@@ -58385,14 +58406,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 437
+      "line": 444
     },
     {
       "key": "Room",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 610
+      "line": 611
     },
     {
       "key": "Room %s is in sync (%d/%d people)",
@@ -58427,14 +58448,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 370
+      "line": 372
     },
     {
       "key": "Room password",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 611
+      "line": 612
     },
     {
       "key": "Rotate all server player skins",
@@ -61227,14 +61248,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 438
+      "line": 445
     },
     {
       "key": "Send & Receive",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 612
+      "line": 613
     },
     {
       "key": "Send a moderator alert message to player",
@@ -61402,14 +61423,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 207
+      "line": 209
     },
     {
       "key": "Sending and receiving",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 613
+      "line": 614
     },
     {
       "key": "Sending initial client info",
@@ -61423,28 +61444,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 334
+      "line": 336
     },
     {
       "key": "Sending locally, suggest the other party unmute or confirm they can receive",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 614
+      "line": 615
     },
     {
       "key": "Sending, waiting for peer echo",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 209
+      "line": 211
     },
     {
       "key": "Sending, waiting for peer echo",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 615
+      "line": 616
     },
     {
       "key": "Sends a command to the antibot",
@@ -61542,14 +61563,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 436
+      "line": 443
     },
     {
       "key": "Server",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 616
+      "line": 617
     },
     {
       "key": "Server",
@@ -61857,14 +61878,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 448
+      "line": 455
     },
     {
       "key": "Server URL",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 617
+      "line": 618
     },
     {
       "key": "Server votes",
@@ -62018,7 +62039,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 298
+      "line": 280
     },
     {
       "key": "Set out point",
@@ -62081,14 +62102,14 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 293
+      "line": 275
     },
     {
       "key": "Set voice output device",
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 294
+      "line": 276
     },
     {
       "key": "Set whether a friend is pinned",
@@ -65098,7 +65119,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 683
+      "line": 684
     },
     {
       "key": "Show only chat messages from friends",
@@ -66631,14 +66652,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 425
+      "line": 432
     },
     {
       "key": "Show voice connection status",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 618
+      "line": 619
     },
     {
       "key": "Show votes window after voting",
@@ -67247,28 +67268,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 546
+      "line": 553
     },
     {
       "key": "Simple noise reduction",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 619
+      "line": 620
     },
     {
       "key": "Simple noise reduction strength",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 567
+      "line": 574
     },
     {
       "key": "Simple noise reduction strength",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 620
+      "line": 621
     },
     {
       "key": "Singing",
@@ -69102,14 +69123,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 433
+      "line": 440
     },
     {
       "key": "Speaker",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 621
+      "line": 622
     },
     {
       "key": "Spec",
@@ -69403,14 +69424,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 587
+      "line": 594
     },
     {
       "key": "Speech trigger threshold",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 622
+      "line": 623
     },
     {
       "key": "Speed",
@@ -70054,14 +70075,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 431
+      "line": 438
     },
     {
       "key": "Start here to quickly diagnose if the issue is with device, server, or room",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 623
+      "line": 624
     },
     {
       "key": "Start holding the hook before loading the savegame to keep the hook",
@@ -70376,14 +70397,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 337
+      "line": 339
     },
     {
       "key": "Status normal, check details below if still experiencing issues",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 624
+      "line": 625
     },
     {
       "key": "Status Scheme:",
@@ -71202,21 +71223,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 233
+      "line": 235
     },
     {
       "key": "Switch failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 254
+      "line": 256
     },
     {
       "key": "Switch failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 625
+      "line": 626
     },
     {
       "key": "Switch hammer",
@@ -71419,21 +71440,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 223
+      "line": 225
     },
     {
       "key": "Switched to",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 246
+      "line": 248
     },
     {
       "key": "Switched to",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 626
+      "line": 627
     },
     {
       "key": "Switches between the daytime and nighttime versions of the seasonal theme",
@@ -71447,49 +71468,49 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 227
-    },
-    {
-      "key": "Switching",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
-      "line": 250
-    },
-    {
-      "key": "Switching",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
-      "context": "",
-      "line": 627
-    },
-    {
-      "key": "Switching back to default input",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
       "line": 229
     },
     {
-      "key": "Switching back to default input",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
-      "context": "",
-      "line": 628
-    },
-    {
-      "key": "Switching back to default output",
+      "key": "Switching",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
       "line": 252
     },
     {
-      "key": "Switching back to default output",
+      "key": "Switching",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 628
+    },
+    {
+      "key": "Switching back to default input",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 231
+    },
+    {
+      "key": "Switching back to default input",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
       "line": 629
+    },
+    {
+      "key": "Switching back to default output",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 254
+    },
+    {
+      "key": "Switching back to default output",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 630
     },
     {
       "key": "Symmetry drawing: Off -> X -> Y -> XY. The center is the tile coordinate where the mouse was pressed.",
@@ -71748,21 +71769,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 221
+      "line": 223
     },
     {
       "key": "System default",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 244
+      "line": 246
     },
     {
       "key": "System default",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 630
+      "line": 631
     },
     {
       "key": "System graphics settings",
@@ -76095,7 +76116,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 297
+      "line": 279
     },
     {
       "key": "Toggle or set the switch on or off for the specified time (or indefinitely by default)",
@@ -77180,14 +77201,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 439
+      "line": 446
     },
     {
       "key": "Troubleshooting suggestions",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 631
+      "line": 632
     },
     {
       "key": "Try again",
@@ -77208,28 +77229,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 306
+      "line": 308
     },
     {
       "key": "Try reselecting input device, confirm default mic or headset mic is online",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 632
+      "line": 633
     },
     {
       "key": "Try reselecting output device, confirm headphones/speakers are online",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 308
+      "line": 310
     },
     {
       "key": "Try reselecting output device, confirm headphones/speakers are online",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 633
+      "line": 634
     },
     {
       "key": "Try to change name near finish",
@@ -77243,14 +77264,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 330
+      "line": 332
     },
     {
       "key": "Try toggling voice or reconnecting to server",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 634
+      "line": 635
     },
     {
       "key": "Trying Axiom auto login",
@@ -77803,14 +77824,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 183
+      "line": 185
     },
     {
       "key": "UDP socket not open",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 635
+      "line": 636
     },
     {
       "key": "UI animations",
@@ -78258,14 +78279,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 282
+      "line": 284
     },
     {
       "key": "Unclassified audio issue",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 636
+      "line": 637
     },
     {
       "key": "UNDEEP: Removes DEEP FREEZE effect.",
@@ -79042,21 +79063,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 189
+      "line": 191
     },
     {
       "key": "Unknown status",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 202
+      "line": 204
     },
     {
       "key": "Unknown status",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 637
+      "line": 638
     },
     {
       "key": "Unknown title style",
@@ -79854,42 +79875,42 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 225
+      "line": 227
     },
     {
       "key": "Use default input",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 638
+      "line": 639
     },
     {
       "key": "Use default output",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 248
+      "line": 250
     },
     {
       "key": "Use default output",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 639
+      "line": 640
     },
     {
       "key": "Use default voice input device",
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 295
+      "line": 277
     },
     {
       "key": "Use default voice output device",
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 296
+      "line": 278
     },
     {
       "key": "Use emote",
@@ -81107,14 +81128,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 598
+      "line": 605
     },
     {
       "key": "Voice activation release delay",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 640
+      "line": 641
     },
     {
       "key": "Voice audio backend (SDL driver name, empty=auto)",
@@ -81128,14 +81149,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 532
+      "line": 539
     },
     {
       "key": "Voice bitrate",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 641
+      "line": 642
     },
     {
       "key": "Voice bitrate (0=auto 1=24kbps 2=32kbps 3=48kbps 4=64kbps)",
@@ -81191,14 +81212,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 642
+      "line": 649
     },
     {
       "key": "Voice distance radius (tiles)",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 642
+      "line": 643
     },
     {
       "key": "Voice group mode",
@@ -81569,14 +81590,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 328
+      "line": 330
     },
     {
       "key": "Waiting for the voice WebSocket connection",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 643
+      "line": 644
     },
     {
       "key": "Waiting to open",
@@ -81590,42 +81611,42 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 171
+      "line": 173
     },
     {
       "key": "Waiting to open",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
-      "line": 644
-    },
-    {
-      "key": "Waiting to open input device",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
-      "context": "",
-      "line": 237
-    },
-    {
-      "key": "Waiting to open input device",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
-      "context": "",
       "line": 645
     },
     {
-      "key": "Waiting to open output device",
+      "key": "Waiting to open input device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
       "context": "",
-      "line": 258
+      "line": 239
     },
     {
-      "key": "Waiting to open output device",
+      "key": "Waiting to open input device",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
       "line": 646
+    },
+    {
+      "key": "Waiting to open output device",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogVoiceContent.cpp",
+      "context": "",
+      "line": 260
+    },
+    {
+      "key": "Waiting to open output device",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
+      "context": "",
+      "line": 647
     },
     {
       "key": "Wall fill opacity",

@@ -8,6 +8,7 @@
 #include <engine/shared/protocol.h>
 #include <engine/shared/websocket_client.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -275,7 +276,72 @@ namespace VoiceUtils
 		int m_DesiredOutputChannels = 0;
 	};
 
-	struct SVoiceUiStatus
+	enum class EVoiceDeviceState
+	{
+		WAITING,
+		READY,
+		MUTED,
+		UNAVAILABLE,
+	};
+
+	struct SVoiceDevices
+	{
+		bool m_CaptureReady = false;
+		bool m_CaptureUnavailable = false;
+		bool m_OutputReady = false;
+		bool m_OutputUnavailable = false;
+		bool m_MicMuted = false;
+		bool m_OutputMuted = false;
+
+		EVoiceDeviceState Mic() const;
+		EVoiceDeviceState Output() const;
+	};
+
+	// 每列是 40 ms 内的真实峰值，一次采样可覆盖两个 Opus 帧。
+	constexpr int VOICE_WAVE_BARS = 11;
+	struct SVoiceOverlayEntry
+	{
+		int m_ClientId = -1;
+		int64_t m_StartMs = 0;
+		bool m_Active = false;
+		char m_aName[MAX_NAME_LENGTH] = {};
+		std::array<float, VOICE_WAVE_BARS> m_aWave = {};
+	};
+
+	struct SVoiceOverlayFrame
+	{
+		SVoiceDevices m_Devices;
+		bool m_Connecting = false;
+		bool m_Disconnected = false;
+		bool m_Playing = false;
+		int m_Count = 0;
+		std::array<SVoiceOverlayEntry, MAX_CLIENTS> m_aEntries;
+
+		void SortAndLimit(int MaxRows);
+	};
+
+	class CVoiceOverlayState
+	{
+		struct SChannel
+		{
+			int64_t m_StartMs = 0;
+			int64_t m_LastMs = -1;
+			std::array<float, VOICE_WAVE_BARS> m_aPeaks = {};
+		};
+		std::array<SChannel, MAX_CLIENTS> m_aChannels;
+
+	public:
+		using TNames = std::array<std::array<char, MAX_NAME_LENGTH>, MAX_CLIENTS>;
+
+		void Forget(int ClientId);
+		void Observe(int ClientId, int64_t NowMs, float Peak);
+		int RecentPeers(int64_t NowMs, const std::array<int, 2> &aLocalIds) const;
+		void Collect(int64_t NowMs, int LocalId, const std::array<int, 2> &aLocalIds, const TNames &aaNames, bool Transmitting, SVoiceOverlayFrame &Out) const;
+	};
+
+	bool VoiceKeepaliveDue(int64_t Now, int64_t LastTx, int64_t Frequency);
+
+	struct SVoiceUiStatus : SVoiceDevices
 	{
 		bool m_Enabled = false;
 		bool m_NeedNetwork = true;
@@ -284,12 +350,7 @@ namespace VoiceUtils
 		bool m_HaveSocket = false;
 		bool m_Connecting = false;
 		bool m_Online = false;
-		bool m_CaptureReady = false;
-		bool m_CaptureUnavailable = false;
-		bool m_OutputReady = false;
-		bool m_OutputUnavailable = false;
 		bool m_EncoderReady = false;
-		bool m_MicMuted = false;
 		bool m_TxActive = false;
 		bool m_HaveRecentRx = false;
 		bool m_HaveRecentPeers = false;

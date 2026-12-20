@@ -163,6 +163,8 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 		};
 		auto LocalizeVoiceUiOutputStatus = [&](const VoiceUtils::SVoiceUiStatus &Status) {
 			const char *pState = VoiceUtils::VoiceUiOutputStatus(Status);
+			if(str_comp(pState, "muted") == 0)
+				return Localize("Muted");
 			if(str_comp(pState, "unavailable") == 0)
 				return Localize("Not open, check output device");
 			if(str_comp(pState, "ready") == 0)
@@ -395,6 +397,11 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 		if(Flow.Control("voice-vad", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
 			DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceVadEnable, "Auto unmute when speaking", Localize("Auto unmute when speaking"), &g_Config.m_QmVoiceVadEnable, &Row, LineHeight);
+		}
+
+		if(Flow.Control("voice-hear-vad", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		{
+			DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceHearVad, "Hear voice-activated speech", Localize("Hear voice-activated speech"), &g_Config.m_QmVoiceHearVad, &Row, LineHeight);
 		}
 
 		// 「个性调整」折叠行：语音细调属于配置层，不再用一个开关冒充入口。

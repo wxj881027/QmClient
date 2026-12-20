@@ -55,6 +55,60 @@ TEST(QmHudMediaIslandLayout, EqualizationOnlyPadsComparableOccupiedWings)
 	EXPECT_FLOAT_EQ(Right, 15);
 }
 
+TEST(QmHudMediaIslandLayout, FrozenSummaryStaysCenteredAfterWingEqualization)
+{
+	float LeftWidth = 14.0f;
+	float RightWidth = 30.0f;
+	QmHudMediaIslandEqualizeWingWidths(false, false, true, true, LeftWidth, RightWidth);
+	ASSERT_FLOAT_EQ(LeftWidth, 30.0f);
+
+	constexpr float Left = 80.0f;
+	const float Divider = Left + LeftWidth + 1.0f;
+	constexpr float FrozenWidth = 10.0f;
+	const auto Layout = QmHudMediaIslandLeftWingLayout(Left, Divider, FrozenWidth, 2.0f, 0.0f);
+	ASSERT_TRUE(Layout.m_ShowDetail);
+	EXPECT_FALSE(Layout.m_ShowTeam);
+	EXPECT_FLOAT_EQ(Layout.m_DetailX - Left, Divider - (Layout.m_DetailX + FrozenWidth));
+}
+
+TEST(QmHudMediaIslandLayout, FrozenSummaryAndTeamStayTogetherAsLeftWingExpandsAndCollapses)
+{
+	constexpr float Divider = 120.0f;
+	constexpr float FrozenWidth = 12.0f;
+	constexpr float Gap = 2.0f;
+	constexpr float TeamWidth = 16.0f;
+	for(const float Left : {86.0f, 72.5f, 40.0f, 86.0f})
+	{
+		const auto Layout = QmHudMediaIslandLeftWingLayout(Left, Divider, FrozenWidth, Gap, TeamWidth);
+		ASSERT_TRUE(Layout.m_ShowDetail);
+		ASSERT_TRUE(Layout.m_ShowTeam);
+		EXPECT_FLOAT_EQ(Layout.m_TeamX - (Layout.m_DetailX + FrozenWidth), Gap);
+		EXPECT_FLOAT_EQ(Layout.m_DetailX - Left, Divider - (Layout.m_TeamX + TeamWidth));
+	}
+}
+
+TEST(QmHudMediaIslandLayout, TeamAloneDoesNotReserveDetailGap)
+{
+	const auto Layout = QmHudMediaIslandLeftWingLayout(50.0f, 90.0f, 0.0f, 2.0f, 16.0f);
+	EXPECT_FALSE(Layout.m_ShowDetail);
+	ASSERT_TRUE(Layout.m_ShowTeam);
+	EXPECT_FLOAT_EQ(Layout.m_TeamX, 62.0f);
+}
+
+TEST(QmHudMediaIslandLayout, SpectatorSwitchKeepsFrozenSummaryCenteredUntilTeamFits)
+{
+	const auto Narrow = QmHudMediaIslandLeftWingLayout(80.0f, 100.0f, 12.0f, 2.0f, 16.0f);
+	ASSERT_TRUE(Narrow.m_ShowDetail);
+	EXPECT_FALSE(Narrow.m_ShowTeam);
+	EXPECT_FLOAT_EQ(Narrow.m_DetailX, 84.0f);
+
+	const auto Expanded = QmHudMediaIslandLeftWingLayout(70.0f, 100.0f, 12.0f, 2.0f, 16.0f);
+	ASSERT_TRUE(Expanded.m_ShowDetail);
+	ASSERT_TRUE(Expanded.m_ShowTeam);
+	EXPECT_FLOAT_EQ(Expanded.m_DetailX, 70.0f);
+	EXPECT_FLOAT_EQ(Expanded.m_TeamX + 16.0f, 100.0f);
+}
+
 TEST(QmHudMediaIslandLayout, ExpandedRadiusBlendsAndStopsAtExpandedHeight)
 {
 	EXPECT_FLOAT_EQ(QmHudMediaIslandExpandedRadius(5, 8, 10, 9), 5);
