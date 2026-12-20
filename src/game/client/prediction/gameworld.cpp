@@ -1102,12 +1102,12 @@ bool CGameWorld::CheckPredictedHammerHitHandled(const CPredictedEvent &CheckEven
 	return QmCheckPredictedHammerHitHandled(m_PredictedEvents, CheckEvent, pUnplayedMatch);
 }
 
-bool CGameWorld::CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick)
+bool CGameWorld::CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick, bool *pUnplayedMatch, int TargetId)
 {
-	return QmCheckPredictedHammerHitHandledLoose(m_PredictedEvents, AttackerId, Pos, Tick);
+	return QmCheckPredictedHammerHitHandledLoose(m_PredictedEvents, AttackerId, Pos, Tick, pUnplayedMatch, TargetId);
 }
 
-void CGameWorld::CreatePredictedSound(vec2 Pos, int SoundId, int Id)
+void CGameWorld::CreatePredictedSound(vec2 Pos, int SoundId, int Id, int HammerFire)
 {
 	if(!g_Config.m_SndEnable)
 		return;
@@ -1116,6 +1116,8 @@ void CGameWorld::CreatePredictedSound(vec2 Pos, int SoundId, int Id)
 		dbg_msg("pred_event", "create sound=%d id=%d tick=%d pos=%.1f,%.1f", SoundId, Id, GameTick(), Pos.x, Pos.y);
 
 	CPredictedEvent Event(NETEVENTTYPE_SOUNDWORLD, Pos, Id, GameTick(), SoundId);
+	if(SoundId == SOUND_HAMMER_FIRE)
+		Event.m_HammerFire = HammerFire;
 	CreatePredictedEvent(Event);
 }
 
@@ -1147,7 +1149,7 @@ void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id, int Owner)
 	CreatePredictedEvent(Event);
 }
 
-void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId)
+void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId, int HammerFire)
 {
 	// 同上：世界配置已经包含用户开关，分支世界可以独立决定是否预测事件。
 	if(!m_WorldConfig.m_PredictEvents)
@@ -1155,6 +1157,7 @@ void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId)
 
 	CPredictedEvent Event(NETEVENTTYPE_HAMMERHIT, Pos, Id, GameTick(), TargetId);
 	Event.m_VisualOwner = Id;
+	Event.m_HammerFire = HammerFire;
 	if(!Event.HasValidPosition())
 		return;
 	// 预测在同一 tick 内可能重复运行，位置修正不应把同一次命中拆成多个粒子事件。

@@ -4138,16 +4138,15 @@ void CGameClient::FinalizeHammerHitEvents()
 		if((IsLocalClientId(Hit.m_AttackerId) || IsLocalClientId(Hit.m_TargetId)) && m_HammerHitTracker.Record(Hit))
 			HandleConfirmedHammerHit(Hit);
 
-		// QmClient: 严格匹配需要完整推断出 attacker+target；target 归属推断
-		// 失败时（多目标歧义/目标已飞走/快照样本不足），特效去重退化为
-		// "本地攻击者 + 位置窗口"匹配——预测事件只可能由本地角色产生，
-		// 因此只对本地攻击者做兜底，避免吞掉别人锤击的合法特效。
+		// 归属不完整时只核对播放记录。预测也可能来自其他玩家的预输入。
 		bool PredictedHandled = false;
 		bool UnplayedMatch = false;
 		if(Match.m_AttackerId >= 0 && Match.m_TargetId >= 0)
 			PredictedHandled = m_PredictedWorld.CheckPredictedHammerHitHandled(CGameWorld::CPredictedEvent(NETEVENTTYPE_HAMMERHIT, Event.m_Pos, Match.m_AttackerId, Event.m_SnapshotTick, Match.m_TargetId), &UnplayedMatch);
-		if(!PredictedHandled && Match.m_AttackerId >= 0 && IsLocalClientId(Match.m_AttackerId))
-			PredictedHandled = m_PredictedWorld.CheckPredictedHammerHitHandledLoose(Match.m_AttackerId, Event.m_Pos, Event.m_SnapshotTick);
+		if(!PredictedHandled)
+			PredictedHandled = m_PredictedWorld.CheckPredictedHammerHitHandledLoose(Match.m_AttackerId, Event.m_Pos, Event.m_SnapshotTick, &UnplayedMatch, Match.m_TargetId);
+		if(PredictedHandled && g_Config.m_DbgPredictEvents)
+			dbg_msg("pred_event", "hammerhit-effect matched snaptick=%d attacker=%d target=%d unplayed=%d", Event.m_SnapshotTick, Match.m_AttackerId, Match.m_TargetId, UnplayedMatch);
 		// UnplayedMatch：确认命中"预测已创建但尚未播放"的事件 → 快照路径代播，
 		// 防止特效（含声音）因确认先于预测播放而整体丢失。
 		const int64_t Now = time_get_nanoseconds().count();
@@ -4167,7 +4166,7 @@ void CGameClient::FinalizeHammerHitEvents()
 					dbg_msg("pred_event", "hammerhit-effect source=snapshot snaptick=%d pos=%.1f,%.1f attacker=%d target=%d", Event.m_SnapshotTick, Event.m_Pos.x, Event.m_Pos.y, Match.m_AttackerId, Match.m_TargetId);
 				const float HammerHitAlpha = QmKnownOwnerEventAlpha(this, Match.m_AttackerId);
 				m_Effects.HammerHit(Event.m_Pos, HammerHitAlpha, 1.0f);
-				if(Match.m_AttackerId >= 0 && Match.m_TargetId >= 0)
+				if(!PredictedHandled && Match.m_AttackerId >= 0 && Match.m_TargetId >= 0)
 					RememberConfirmedEvent(Event.m_Pos, Match.m_AttackerId, Match.m_TargetId, Event.m_SnapshotTick);
 			}
 		}

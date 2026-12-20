@@ -1,3 +1,5 @@
+#include <engine/shared/config.h>
+
 #include <generated/protocol.h>
 
 #include <game/client/components/qmclient/predicted_event_queue.h>
@@ -254,6 +256,174 @@ TEST(PredictionWorldCopy, FastInputRepredictionPlaysEachHammerSwingAndHitOnce)
 	Swing();
 	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, Regular, Predicted.GameTick(), PlayEvents));
 	EXPECT_EQ(vPlayed, vSwingEvents);
+}
+
+namespace
+{
+	class PredictedHammerPlayback : public ::testing::Test
+	{
+		const int m_OldSound = g_Config.m_SndEnable;
+
+	protected:
+		CPredictionTestWorld m_World;
+		int m_Swings = 0;
+		int m_Hits = 0;
+
+		void SetUp() override
+		{
+			g_Config.m_SndEnable = 1;
+			m_World.m_WorldConfig.m_PredictEvents = true;
+		}
+
+		void TearDown() override { g_Config.m_SndEnable = m_OldSound; }
+
+		void Swing(int Tick, int Fire, int Attacker = 2, int Target = 3, float X = 64.0f)
+		{
+			m_World.m_GameTick = Tick;
+			m_World.CreatePredictedSound(vec2(X, 32), SOUND_HAMMER_FIRE, Attacker, Fire);
+			m_World.CreatePredictedHammerHitEvent(vec2(X + 22, 32), Attacker, Target, Fire);
+		}
+
+		void Play()
+		{
+			QmProcessPredictedEvents(m_World.m_PredictedEvents, m_World.GameTick(), SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &Event) {
+				if(Event.m_EventId == NETEVENTTYPE_SOUNDWORLD)
+					++m_Swings;
+				if(Event.m_EventId == NETEVENTTYPE_HAMMERHIT)
+					++m_Hits;
+				return true;
+			});
+		}
+
+		bool ConfirmSwing(int Tick)
+		{
+			return m_World.CheckPredictedEventHandled({NETEVENTTYPE_SOUNDWORLD, vec2(64, 32), -1, Tick, SOUND_HAMMER_FIRE});
+		}
+	};
+}
+
+TEST_F(PredictedHammerPlayback, CorrectedTickAndPositionKeepOneSwingAndOneHitAcrossWorldRestore)
+{
+	Swing(100, 1);
+	Play();
+	CPredictionTestWorld Saved;
+	ASSERT_TRUE(Saved.CopyWorldClean(&m_World));
+	ASSERT_TRUE(m_World.CopyWorld(&Saved));
+	Swing(101, 1, 2, 3, 70);
+	Play();
+	Swing(99, 1);
+	Play();
+	EXPECT_EQ(m_Swings, 1);
+	EXPECT_EQ(m_Hits, 1);
+}
+
+TEST_F(PredictedHammerPlayback, NewPressAndOtherTargetsOrAttackersKeepTheirOwnFeedback)
+{
+	Swing(100, 1);
+	Swing(100, 1, 2, 4);
+	Swing(100, 1, 5, 3);
+	Play();
+	EXPECT_EQ(m_Swings, 2);
+	EXPECT_EQ(m_Hits, 3);
+	Swing(101, 3);
+	Play();
+	EXPECT_EQ(m_Swings, 3);
+	EXPECT_EQ(m_Hits, 4);
+	Swing(120, 3);
+	Play();
+	EXPECT_EQ(m_Swings, 4);
+	EXPECT_EQ(m_Hits, 5);
+}
+
+TEST_F(PredictedHammerPlayback, DirectInputAndReplayWithReleaseInSamePacketPlayOnceAcrossCounterWrap)
+{
+	m_World.m_WorldConfig.m_PredictWeapons = true;
+	m_World.m_WorldConfig.m_InfiniteAmmo = true;
+	CNetObj_Character Character{};
+	Character.m_Weapon = WEAPON_HAMMER;
+	Character.m_HookedPlayer = -1;
+	Character.m_X = 64;
+	Character.m_Y = 64;
+	auto *pAttacker = new CCharacter(&m_World, 0, &Character);
+	m_World.InsertEntity(pAttacker);
+	Character.m_X += 36;
+	m_World.InsertEntity(new CCharacter(&m_World, 1, &Character));
+
+	CNetObj_PlayerInput Input{};
+	Input.m_TargetX = 1;
+	Input.m_Fire = INPUT_STATE_MASK - 1;
+	pAttacker->SetInput(&Input);
+	pAttacker->OnDirectInput(&Input);
+	CPredictionTestWorld Before;
+	ASSERT_TRUE(Before.CopyWorldClean(&m_World));
+	Input.m_Fire = INPUT_STATE_MASK;
+	pAttacker->OnDirectInput(&Input);
+	Play();
+	ASSERT_EQ(m_Swings, 1);
+	ASSERT_EQ(m_Hits, 1);
+
+	Before.m_PredictedEvents = m_World.m_PredictedEvents;
+	ASSERT_TRUE(m_World.CopyWorld(&Before));
+	++m_World.m_GameTick;
+	Input.m_Fire = 0;
+	pAttacker = m_World.GetCharacterById(0);
+	ASSERT_NE(pAttacker, nullptr);
+	pAttacker->OnDirectInput(&Input);
+	Play();
+	EXPECT_EQ(m_Swings, 1);
+	EXPECT_EQ(m_Hits, 1);
+}
+
+TEST_F(PredictedHammerPlayback, TwoNearbySwingsCanConfirmTwoAnonymousHits)
+{
+	Swing(100, 1);
+	Swing(100, 1, 5, 3);
+	Play();
+	ASSERT_TRUE(ConfirmSwing(102));
+	ASSERT_TRUE(ConfirmSwing(102));
+	EXPECT_TRUE(m_World.CheckPredictedHammerHitHandledLoose(-1, vec2(86, 32), 102));
+	EXPECT_TRUE(m_World.CheckPredictedHammerHitHandledLoose(-1, vec2(86, 32), 102));
+	EXPECT_FALSE(m_World.CheckPredictedHammerHitHandledLoose(-1, vec2(86, 32), 102));
+}
+
+TEST_F(PredictedHammerPlayback, UnknownAttackerNeedsMatchingSwingInThisSnapshotAndConsumesOnlyOneHit)
+{
+	Swing(100, 1);
+	Play();
+	const vec2 Pos(89, 32);
+	EXPECT_FALSE(m_World.CheckPredictedHammerHitHandledLoose(-1, Pos, 102));
+	ASSERT_TRUE(ConfirmSwing(102));
+	EXPECT_FALSE(m_World.CheckPredictedHammerHitHandledLoose(-1, Pos, 103));
+	EXPECT_FALSE(m_World.CheckPredictedHammerHitHandledLoose(-1, vec2(200, 32), 102));
+	EXPECT_FALSE(m_World.CheckPredictedHammerHitHandledLoose(4, Pos, 102));
+	EXPECT_FALSE(m_World.CheckPredictedHammerHitHandledLoose(-1, Pos, 102, nullptr, 4));
+	EXPECT_TRUE(m_World.CheckPredictedHammerHitHandledLoose(-1, Pos, 102));
+	EXPECT_FALSE(m_World.CheckPredictedHammerHitHandledLoose(-1, Pos, 102));
+	Swing(101, 1, 2, 3, 67);
+	Play();
+	EXPECT_EQ(m_Swings, 1);
+	EXPECT_EQ(m_Hits, 1);
+}
+
+TEST_F(PredictedHammerPlayback, EarlierServerTickRecognizesOnlyAlreadyPlayedNearbyPrediction)
+{
+	Swing(101, 1);
+	EXPECT_FALSE(ConfirmSwing(100));
+	Play();
+	EXPECT_FALSE(ConfirmSwing(90));
+	ASSERT_TRUE(ConfirmSwing(100));
+	EXPECT_TRUE(m_World.CheckPredictedHammerHitHandledLoose(-1, vec2(86, 32), 100));
+}
+
+TEST_F(PredictedHammerPlayback, LooseConfirmationBeforePlaybackDelegatesOnceToSnapshot)
+{
+	Swing(100, 1);
+	bool Unplayed = false;
+	ASSERT_TRUE(m_World.CheckPredictedHammerHitHandledLoose(2, vec2(88, 32), 102, &Unplayed));
+	EXPECT_TRUE(Unplayed);
+	Play();
+	EXPECT_EQ(m_Hits, 0);
+	EXPECT_EQ(m_Swings, 1);
 }
 
 TEST(PredictionWorldCopy, SnapshotAfterFastInputRestoreRecognizesPlayedGunfire)
