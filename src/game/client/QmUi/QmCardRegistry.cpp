@@ -295,6 +295,8 @@ namespace qm_card_registry
 			{"deck:controls-dummy", "controls", false, "Dummy", "控制 控制页 分身 键位 controls dummy binds", "Bind dummy control and copy actions"},
 			{"deck:controls-miscellaneous", "controls", false, "Miscellaneous", "控制 控制页 杂项 键位 controls miscellaneous binds active disconnect 主动断开 zhudong duankai 异常断开 yichang duankai timeout disconnect qm_timeout_disconnect 计分板怎么呼出鼠标 旁观模式按键", "Bind scoreboard, emote, and console actions"},
 			{"deck:controls-fast-practice", "controls", false, "Fast practice", "controls 快速练习 kuaisu lianxi fast practice 分支世界 fenzhi shijie branch world 练习模式 单图练习 练习场 主世界影子 zhushijie yingzi main world ghost 影子透明度 yingzi toumingdu opacity 计时 jishi timer 用时 yongshi qm_fast_practice_show_main_world qm_fast_practice_main_world_alpha qm_fast_practice_timer qm_duo_practice_auto_rescue 双人练习 双冻 自动救援 自动/r 练习绑定 lianxi bangding practice binds 救援 jiuyuan rescue 检查点 jianchadian checkpoint 重生点 chongshengdian respawn 重开 chongkai restart 传送 chuansong teleport 录制 luzhi record 快捷菜单 kuaijie caidan practice menu", "Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions"},
+			{"deck:controls-bind-menu", "controls", false, "Bind Menus", "控制 控制页 绑定菜单 轮盘 bindmenu +bindmenu identity chat assets custom 身份 聊天 资源 自定义", "Bind keys to open bind menus"},
+			{"deck:controls-qm-modes", "controls", false, "QmClient", "控制 控制页 栖梦 模式 qm_solo_split qm_focus_mode qm_gores qm_self_kill qm_show_others_ghosts bg_draw 单刷 禅模式 gores 自杀保护 影子 鼠标绘制", "Bind QmClient mode toggles and feature shortcuts"},
 			{"deck:controls-custom", "controls", false, "Custom", "控制 控制页 自定义 键位 controls custom binds", "Review and edit custom key bindings"},
 		};
 			// clang-format on

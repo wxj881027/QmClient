@@ -5,6 +5,8 @@
 
 #include <base/color.h>
 
+#include <engine/shared/config.h>
+
 #include <generated/protocol.h>
 
 #include <game/collision.h>
@@ -48,6 +50,26 @@ struct SQmWaterHeldState
 
 		// 同时卡锤和卡钩时，整个角色优先使用卡锤的按下颜色。
 		return color_cast<ColorRGBA>(ColorHSLA(m_Hammer ? HammerColor : HookColor));
+	}
+};
+
+// 皮肤和名牌使用同一个总开关，图标筛选只影响名牌和预览。
+struct SQmWaterInputDisplay
+{
+	bool m_ColorSkin = false;
+	SQmWaterHeldState m_Icons;
+
+	bool HasIcons() const { return m_Icons.m_Hammer || m_Icons.m_Hook; }
+
+	static SQmWaterInputDisplay Resolve(const CConfig &Config)
+	{
+		if(!Config.m_QmWaterHammerHighlight)
+			return {};
+		return {
+			Config.m_QmWaterInputSkinColor != 0,
+			{Config.m_QmWaterInputIcons && Config.m_QmWaterHammerIcon,
+				Config.m_QmWaterInputIcons && Config.m_QmWaterHookIcon},
+		};
 	}
 };
 

@@ -11,6 +11,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/spawn_weapon.h>
 
 class CControls : public CComponent
 {
@@ -57,6 +58,8 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnReset() override;
+	void OnNewSnapshot() override;
+	void OnDummySwap();
 	void OnRender() override;
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
@@ -90,6 +93,11 @@ public:
 	bool CheckNewInput();
 
 private:
+	CQmSpawnWeapon m_aSpawnWeapon[NUM_DUMMIES];
+	int m_aLastSpawnWeapon[NUM_DUMMIES] = {};
+	bool CanSelectSpawnWeapon() const;
+	void ApplySpawnWeapon(CNetObj_PlayerInput &Output);
+
 	static void ConKeyInputState(IConsole::IResult *pResult, void *pUserData);
 	static void ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData);
 	static void ConKeyInputSet(IConsole::IResult *pResult, void *pUserData);

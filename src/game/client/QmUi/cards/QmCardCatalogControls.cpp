@@ -156,17 +156,29 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		{
 			LabelProps.SetColor(ColorRGBA(0.4f, 0.4f, 0.9f, 1.0f));
 		}
-		const char *pBindLabel = BindOption.m_Group == EBindOptionGroup::CUSTOM ? BindOption.m_Command.c_str() : Localize(BindOption.m_pLabel);
+		const char *pBindLabel = BindOption.m_Group == EBindOptionGroup::CUSTOM ? BindOption.m_Command.c_str() : Localize(BindOption.m_pLabel, BindOption.m_pLabelContext ? BindOption.m_pLabelContext : "");
 		const char *pBindTextId = BindOption.m_Group == EBindOptionGroup::CUSTOM ? BindOption.m_Command.c_str() : BindOption.m_pLabel;
+		std::string PresetCommand = BindOption.m_Command;
+		if(BindOption.m_Group == EBindOptionGroup::COMMON)
+		{
+			const char *pEcho = nullptr;
+			if(str_comp(BindOption.m_Command.c_str(), qm_bind_overview::PRESET_HDF_MODE) == 0)
+				pEcho = Localize("HDF mode");
+			else if(str_comp(BindOption.m_Command.c_str(), qm_bind_overview::PRESET_DF_MODE) == 0)
+				pEcho = Localize("DF mode");
+			else if(str_comp(BindOption.m_Command.c_str(), qm_bind_overview::PRESET_AIM_45) == 0)
+				pEcho = Localize("You are using 45-degree aim");
+			PresetCommand = qm_bind_overview::FormatPresetBindCommand(BindOption.m_Command.c_str(), g_Config.m_ClMouseMaxDistance, pEcho);
+		}
 		DoSettingsControlsLabel(pBindTextId, &Label, pBindLabel, m_CardMetrics.m_BodySize, TEXTALIGN_ML, LabelProps);
 		if(BindOption.m_pDescription)
 		{
 			char aTip[768];
-			str_format(aTip, sizeof(aTip), "%s\n%s", Localize(BindOption.m_pDescription), BindOption.m_Command.c_str());
+			str_format(aTip, sizeof(aTip), "%s\n%s", Localize(BindOption.m_pDescription), PresetCommand.c_str());
 			Tooltips.DoToolTipForRect(&BindOption.m_TooltipButtonId, &Label, aTip);
 		}
 		else
-			Tooltips.DoToolTipForRect(&BindOption.m_TooltipButtonId, &Label, BindOption.m_Command.c_str());
+			Tooltips.DoToolTipForRect(&BindOption.m_TooltipButtonId, &Label, PresetCommand.c_str());
 
 		if(Ui()->DoButton_QmIcon(&BindOption.m_AddBindButtonContainer, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &AddButton, BUTTONFLAG_LEFT) &&
 			Interactive && !KeyBinder.HasPendingKeyReader())
@@ -190,7 +202,7 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 			KeyReaders.HSplitTop(m_CardMetrics.m_LineHeight, &KeyReader, &KeyReaders);
 			KeyReaders.HSplitTop(m_CardMetrics.m_LineSpacing, nullptr, &KeyReaders);
 			const CBindSlot Old = CurrentBind.m_Bind;
-			const char *pCommand = Old == EMPTY_BIND_SLOT ? BindOption.m_Command.c_str() : Binds.Get(Old);
+			const char *pCommand = Old == EMPTY_BIND_SLOT ? PresetCommand.c_str() : Binds.Get(Old);
 			Tooltips.DoToolTipForRect(&CurrentBind.m_KeyReaderButton, &KeyReader, pCommand);
 			const auto Result = KeyBinder.DoKeyReader(&CurrentBind.m_KeyReaderButton, &CurrentBind.m_KeyResetButton,
 				&KeyReader, Old, false, m_CardMetrics.m_BodySize);
@@ -199,7 +211,7 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 			// 同一动作已占用的键可能附带另一套表情或提示，重复录入不能改写它。
 			if(BindOption.GetBindSlotElement(Result.m_Bind) != BindOption.m_vCurrentBinds.end())
 				continue;
-			auto Edit = qm_controls_history::CEdit::RecordRebind(Binds.Storage(), Old, Result.m_Bind, BindOption.m_Command.c_str(),
+			auto Edit = qm_controls_history::CEdit::RecordRebind(Binds.Storage(), Old, Result.m_Bind, PresetCommand.c_str(),
 				[&](const char *pNewCommand) { return Binds.Rebind(Old, Result.m_Bind, pNewCommand); });
 			std::move(Edit).Push(pBindLabel, Binds, g_Config);
 		}

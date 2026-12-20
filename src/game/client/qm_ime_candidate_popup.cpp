@@ -242,10 +242,10 @@ namespace
 				More.y, More.h, Ime.m_FontComposition, Row.m_aPageText, Row.m_PageTextMetrics, Ime.m_Text, Alpha * 0.62f, ContentScale, -1.0f, &Appearance.m_Text);
 		}
 	}
-	void DrawImePanelSurface(CGameClient *pGameClient, const CUIRect &Panel, const SQmImeAppearance &Appearance,
+	void DrawImePanelSurface(CUi &Ui, const CUIRect &Panel, const SQmImeAppearance &Appearance,
 		float Radius, float Alpha, float PixelSize)
 	{
-		IGraphics *pGraphics = pGameClient->Graphics();
+		IGraphics *pGraphics = Ui.Graphics();
 		const auto &Ime = Appearance.m_Theme;
 		const float UserOpacity = Appearance.m_BackgroundOpacity;
 		CUIRect PanelDropA = Panel;
@@ -261,7 +261,7 @@ namespace
 
 		SurfaceParams.m_BorderWidth = Ime.m_BorderInset;
 		if(Appearance.m_Background.HasTransparency() && g_Config.m_QmGaussianBlur != 0)
-			pGameClient->Ui()->RenderGaussianBlur(Panel, Alpha * UserOpacity, SurfaceParams.m_Corners, SurfaceParams.m_Radius);
+			Ui.RenderGaussianBlur(Panel, Alpha * UserOpacity, SurfaceParams.m_Corners, SurfaceParams.m_Radius);
 		DrawRoundedGradientSurface(pGraphics, Panel, Appearance.m_Background, Alpha, WithAlpha(Ime.m_PanelBorder, Alpha * UserOpacity), SurfaceParams);
 	}
 } // namespace
@@ -277,9 +277,11 @@ void CQmImeCandidatePopup::Reset()
 		m_PresenceGeneration = 1;
 }
 
-void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmImePopupState> &&State)
+void CQmImeCandidatePopup::Render(CUi &Ui, CQmAnimationBackend &AnimRuntime, CUiV2Tree &Tree, std::optional<SQmImePopupState> &&State)
 {
-	if(pGameClient == nullptr || pGameClient->Graphics() == nullptr || pGameClient->TextRender() == nullptr)
+	IGraphics *pGraphics = Ui.Graphics();
+	ITextRender *pTextRender = Ui.TextRender();
+	if(pGraphics == nullptr || pTextRender == nullptr)
 		return;
 
 	const auto SnapshotResult = m_Snapshot.Update(std::move(State));
@@ -293,8 +295,6 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 	if(!HasPopupContent(DrawState))
 		return;
 
-	IGraphics *pGraphics = pGameClient->Graphics();
-	ITextRender *pTextRender = pGameClient->TextRender();
 	const SQmImeAppearance Appearance = QmImeAppearance(g_Config);
 	const auto &Ime = Appearance.m_Theme;
 	const CQmImeScreenState ScreenState(*pGraphics, *pTextRender);
@@ -334,9 +334,7 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 	Position.x = PixelAlign(Position.x, ScreenWidth / Width);
 	Position.y = PixelAlign(Position.y, ScreenHeight / Height);
 
-	CUiV2AnimationRuntime &AnimRuntime = pGameClient->UiRuntimeV2()->AnimRuntime();
 	const int MotionLevel = g_Config.m_QmUiMotionLevel;
-	CUiV2Tree &Tree = pGameClient->UiRuntimeV2()->Tree();
 	SUiAnimTransition PresenceTransition;
 	PresenceTransition.m_DurationSec = 0.10f;
 	PresenceTransition.m_Easing = EEasing::EASE_OUT;
@@ -421,7 +419,7 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 	const CUIRect Panel = qm_ime_overlay::FitCandidatePanel(Presentation.m_Rect,
 		{Margin, Margin, ScreenMaxPanelWidth, Height - 2.0f * Margin});
 	const qm_ime_overlay::SCandidateRowLayout CandidateLayout = qm_ime_overlay::BuildCandidateRowLayoutForPanel(CandidateRow.m_aMeasures, CandidateRow.m_Viewport.m_Count, CandidateRow.m_LayoutConfig, Panel);
-	DrawImePanelSurface(pGameClient, Panel, Appearance, Presentation.m_Radius, Alpha, PixelSize);
+	DrawImePanelSurface(Ui, Panel, Appearance, Presentation.m_Radius, Alpha, PixelSize);
 
 	const CQmImeTextColorState TextColorState(*pTextRender);
 	pTextRender->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.0f);
@@ -514,7 +512,7 @@ void QmImeRenderStylePreview(CGameClient *pGameClient, const CUIRect &Rect)
 	Params.m_Radius = Height * 0.5f;
 	Params.m_BorderWidth = Ime.m_BorderInset;
 	Params.m_PixelSize = pGameClient->Ui()->PixelSize();
-	DrawImePanelSurface(pGameClient, Panel, Appearance, Params.m_Radius, 1.0f, Params.m_PixelSize);
+	DrawImePanelSurface(*pGameClient->Ui(), Panel, Appearance, Params.m_Radius, 1.0f, Params.m_PixelSize);
 	const auto Layout = qm_ime_overlay::BuildCandidateRowLayoutForPanel(Row.m_aMeasures, Row.m_Viewport.m_Count, Row.m_LayoutConfig, Panel);
 	const auto Presentation = qm_ime_overlay::BuildCandidateRowPresentation(Layout, Panel, Row.m_Height, Ime.m_PaddingX, Ime.m_PaddingY, 1.0f);
 	if(Layout.m_Count > 0)

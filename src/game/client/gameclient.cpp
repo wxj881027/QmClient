@@ -41,6 +41,7 @@
 #include "components/qmclient/jelly_tee.h"
 #include "components/qmclient/modes.h"
 #include "components/qmclient/perf_logging.h"
+#include "components/qmclient/perf_mouse.h"
 #include "components/qmclient/player_display_privacy.h"
 #include "components/qmclient/predicted_event_queue.h"
 #include "components/qmclient/qm_hook_coll_tuning.h"
@@ -1073,11 +1074,13 @@ void CGameClient::OnInit()
 	for(int i = 0; i < OLD_NUM_NETOBJTYPES; i++)
 		pClient->SnapSetStaticsize7(i, m_NetObjHandler7.GetObjSize(i));
 
+	pClient->OnStartupProgress(IClient::EStartupStage::FONTS);
 	if(!TextRender()->LoadFonts())
 	{
 		pClient->AddWarning(SWarning(Localize("Some fonts could not be loaded. Check the local console for details.")));
 	}
 	TextRender()->SetFontLanguageVariant(g_Config.m_ClLanguagefile);
+	pClient->OnStartupProgress(IClient::EStartupStage::COMPONENTS);
 
 	// 不在主题背景初始化前呈现中间帧。字体加载后的这次 Swap 会把清屏色
 	// 直接显示出来，随后主题地图加载完成又切回主题，启动时就会看到灰屏。
@@ -1098,6 +1101,7 @@ void CGameClient::OnInit()
 	//（本地小地图，耗时很小），让第一个加载帧就能使用主题背景。
 	// OnInit 已做幂等保护，组件循环里的再次调用不会重复初始化。
 	m_MenuBackground.OnInit();
+	pClient->OnStartupProgress(IClient::EStartupStage::COMPONENTS);
 	// 主题背景已经就绪，后续组件加载帧可以安全呈现。
 	// 显示模式枚举必须在这里完成：SDL 首次枚举会同步初始化显示后端，放到设置页
 	// 或后台预算里会直接冻结动态加载背景和鼠标响应。此时第一个加载帧尚未呈现，
@@ -1115,6 +1119,7 @@ void CGameClient::OnInit()
 	const int NumComponents = ComponentCount();
 	for(int i = NumComponents - 1; i >= 0; --i)
 	{
+		pClient->OnStartupProgress(IClient::EStartupStage::COMPONENTS);
 		m_vpAll[i]->OnInit();
 		// try to render a frame after each component, also flushes GPU uploads
 		if(m_Menus.IsInit())
@@ -1140,18 +1145,20 @@ void CGameClient::OnInit()
 	m_HudSkin.m_Loaded = false;
 
 	// setup load amount, load textures
+	pClient->OnStartupProgress(IClient::EStartupStage::GAME_ASSETS);
 	const char *pLoadingMessageAssets = Localize("Initializing assets");
 	// 测试专用：IME 渐变圆角 SDF 的像素回归探针。玩家不可触发，避免屏幕上出现测试色块。
 	m_QmImeGradientProbeEnabled = std::getenv("QMCLIENT_TEST_IME_GRADIENT_PROBE") != nullptr;
 	// 测试专用：逐项延迟可复现总加载超过看门狗阈值，以及单项真正停滞的两条路径。
 	const char *pTestAssetDelay = std::getenv("QMCLIENT_TEST_ASSET_LOAD_DELAY_MS");
-	const int TestAssetDelayMs = pTestAssetDelay != nullptr ? std::clamp(str_toint(pTestAssetDelay), 0, 20000) : 0;
+	const int TestAssetDelayMs = pTestAssetDelay != nullptr ? std::clamp(str_toint(pTestAssetDelay), 0, 45000) : 0;
 	const auto AssetLoadStart = time_get_nanoseconds();
 	if(TestAssetDelayMs > 0)
 		log_info("test/loading", "assets_begin delay_ms=%d", TestAssetDelayMs);
 	LoadInitialGraphicsAssets([&]() {
 		if(TestAssetDelayMs > 0)
 			std::this_thread::sleep_for(std::chrono::milliseconds(TestAssetDelayMs));
+		pClient->OnStartupProgress(IClient::EStartupStage::GAME_ASSETS);
 		m_Menus.RenderLoading(pLoadingDDNetCaption, pLoadingMessageAssets, 1);
 	});
 	if(TestAssetDelayMs > 0)
@@ -1558,12 +1565,25 @@ void CGameClient::OnUpdate()
 	// handle mouse movement
 	float x = 0.0f, y = 0.0f;
 	IInput::ECursorType CursorType = Input()->CursorRelative(&x, &y);
+	const bool TrackMouse = QmPerfEnabled() && CursorType == IInput::CURSOR_MOUSE;
+	const int64_t ReadNs = TrackMouse ? time_get_nanoseconds().count() : 0;
+	if(QmPerfEnabled() && (m_Menus.IsActive() || !m_Snap.m_pLocalCharacter || m_Snap.m_SpecInfo.m_Active || CursorType == IInput::CURSOR_JOYSTICK))
+		QmPerfMouse().Interrupt();
 	if(CursorType != IInput::CURSOR_NONE)
 	{
 		for(auto &pComponent : m_vpInput)
 		{
 			if(pComponent->OnCursorMove(x, y, CursorType))
+			{
+				if(TrackMouse)
+				{
+					if(pComponent == &m_Controls)
+						QmPerfMouse().Motion(g_Config.m_ClDummy, ReadNs);
+					else
+						QmPerfMouse().Interrupt();
+				}
 				break;
+			}
 		}
 	}
 
@@ -2034,6 +2054,7 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 
 void CGameClient::OnDummySwap()
 {
+	m_Controls.OnDummySwap();
 	m_QmSelfKillProtection.ResetPresses();
 	const int ResetSlot = QmDummyResetSlot(g_Config.m_ClDummyResetOnSwitch, g_Config.m_ClDummy);
 	if(ResetSlot >= 0)
@@ -2310,6 +2331,7 @@ static void ResetPredictionSamples(CGameClient::CClientData &Client, vec2 Snapsh
 
 void CGameClient::OnReset()
 {
+	m_SpectatorInterpolation.Reset();
 	m_pPreparedMapCollision.reset();
 	// 离开对局：自杀保护回到配置默认值，本局自动开启的拦截不会漏到下一局。
 	ResetQmSelfKillProtectionRound(false);
@@ -2469,6 +2491,13 @@ void CGameClient::OnReset()
 	Layers()->Unload();
 }
 
+bool CGameClient::CanInterpolateSpectator() const
+{
+	return m_Snap.m_SpecInfo.m_Active && m_Snap.m_pSpectatorInfo &&
+	       m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW && Client()->State() == IClient::STATE_ONLINE &&
+	       !m_MultiView.IsActivated() && !m_FastPractice.Enabled() && !m_RankGhost.IsViewModeActive();
+}
+
 void CGameClient::UpdatePositions()
 {
 	// 练习镜头沿用角色的本地插值，快速输入的额外位移在 UpdateRenderedCharacters 同步。
@@ -2508,6 +2537,9 @@ void CGameClient::UpdatePositions()
 	}
 
 	// spectator position
+	// 多人同框等模式可能在两份快照间切换，立即停止使用旧视角的历史。
+	if(m_SpectatorInterpolation.Active() && !CanInterpolateSpectator())
+		m_SpectatorInterpolation.Reset();
 	if(m_Snap.m_SpecInfo.m_Active)
 	{
 		if(m_MultiView.IsActivated())
@@ -2524,7 +2556,13 @@ void CGameClient::UpdatePositions()
 		}
 		else if(m_Snap.m_pSpectatorInfo && ((Client()->State() == IClient::STATE_DEMOPLAYBACK && m_DemoSpecId == SPEC_FOLLOW) || (Client()->State() != IClient::STATE_DEMOPLAYBACK && m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)))
 		{
-			if(m_Snap.m_pPrevSpectatorInfo && m_Snap.m_pPrevSpectatorInfo->m_SpectatorId == m_Snap.m_pSpectatorInfo->m_SpectatorId)
+			if(m_SpectatorInterpolation.Active())
+			{
+				const int Conn = g_Config.m_ClDummy;
+				const double GameTick = static_cast<double>(Client()->PrevGameTick(Conn)) + Client()->IntraGameTickSincePrev(Conn);
+				m_Snap.m_SpecInfo.m_Position = m_SpectatorInterpolation.Advance(GameTick);
+			}
+			else if(m_Snap.m_pPrevSpectatorInfo && m_Snap.m_pPrevSpectatorInfo->m_SpectatorId == m_Snap.m_pSpectatorInfo->m_SpectatorId)
 				m_Snap.m_SpecInfo.m_Position = mix(vec2(m_Snap.m_pPrevSpectatorInfo->m_X, m_Snap.m_pPrevSpectatorInfo->m_Y),
 					vec2(m_Snap.m_pSpectatorInfo->m_X, m_Snap.m_pSpectatorInfo->m_Y), Client()->IntraGameTick(g_Config.m_ClDummy));
 			else
@@ -4148,16 +4186,15 @@ void CGameClient::FinalizeHammerHitEvents()
 		if((IsLocalClientId(Hit.m_AttackerId) || IsLocalClientId(Hit.m_TargetId)) && m_HammerHitTracker.Record(Hit))
 			HandleConfirmedHammerHit(Hit);
 
-		// QmClient: 严格匹配需要完整推断出 attacker+target；target 归属推断
-		// 失败时（多目标歧义/目标已飞走/快照样本不足），特效去重退化为
-		// "本地攻击者 + 位置窗口"匹配——预测事件只可能由本地角色产生，
-		// 因此只对本地攻击者做兜底，避免吞掉别人锤击的合法特效。
+		// 归属不完整时只核对播放记录。预测也可能来自其他玩家的预输入。
 		bool PredictedHandled = false;
 		bool UnplayedMatch = false;
 		if(Match.m_AttackerId >= 0 && Match.m_TargetId >= 0)
 			PredictedHandled = m_PredictedWorld.CheckPredictedHammerHitHandled(CGameWorld::CPredictedEvent(NETEVENTTYPE_HAMMERHIT, Event.m_Pos, Match.m_AttackerId, Event.m_SnapshotTick, Match.m_TargetId), &UnplayedMatch);
-		if(!PredictedHandled && Match.m_AttackerId >= 0 && IsLocalClientId(Match.m_AttackerId))
-			PredictedHandled = m_PredictedWorld.CheckPredictedHammerHitHandledLoose(Match.m_AttackerId, Event.m_Pos, Event.m_SnapshotTick);
+		if(!PredictedHandled)
+			PredictedHandled = m_PredictedWorld.CheckPredictedHammerHitHandledLoose(Match.m_AttackerId, Event.m_Pos, Event.m_SnapshotTick, &UnplayedMatch, Match.m_TargetId);
+		if(PredictedHandled && g_Config.m_DbgPredictEvents)
+			dbg_msg("pred_event", "hammerhit-effect matched snaptick=%d attacker=%d target=%d unplayed=%d", Event.m_SnapshotTick, Match.m_AttackerId, Match.m_TargetId, UnplayedMatch);
 		// UnplayedMatch：确认命中"预测已创建但尚未播放"的事件 → 快照路径代播，
 		// 防止特效（含声音）因确认先于预测播放而整体丢失。
 		const int64_t Now = time_get_nanoseconds().count();
@@ -4177,7 +4214,7 @@ void CGameClient::FinalizeHammerHitEvents()
 					dbg_msg("pred_event", "hammerhit-effect source=snapshot snaptick=%d pos=%.1f,%.1f attacker=%d target=%d", Event.m_SnapshotTick, Event.m_Pos.x, Event.m_Pos.y, Match.m_AttackerId, Match.m_TargetId);
 				const float HammerHitAlpha = QmKnownOwnerEventAlpha(this, Match.m_AttackerId);
 				m_Effects.HammerHit(Event.m_Pos, HammerHitAlpha, 1.0f);
-				if(Match.m_AttackerId >= 0 && Match.m_TargetId >= 0)
+				if(!PredictedHandled && Match.m_AttackerId >= 0 && Match.m_TargetId >= 0)
 					RememberConfirmedEvent(Event.m_Pos, Match.m_AttackerId, Match.m_TargetId, Event.m_SnapshotTick);
 			}
 		}
@@ -5191,6 +5228,16 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	}
 
 	FinalizeHammerHitEvents();
+
+	// 一帧可能发布多份快照，逐份记录已经演算到对应 tick 的角色。
+	const bool InterpolateSpectator = CanInterpolateSpectator();
+	if(DummySwapped || !InterpolateSpectator)
+		m_SpectatorInterpolation.Reset();
+	if(InterpolateSpectator)
+	{
+		const auto *pSpec = m_Snap.m_pSpectatorInfo;
+		m_SpectatorInterpolation.Push(Client()->GameTick(g_Config.m_ClDummy), pSpec->m_SpectatorId, vec2(pSpec->m_X, pSpec->m_Y), m_Snap.m_aCharacters);
+	}
 
 	LogSnapshotStage("snapshot_metadata");
 	for(size_t ComponentIndex = 0; ComponentIndex < m_vpAll.size(); ++ComponentIndex)
@@ -8043,6 +8090,8 @@ void CGameClient::UpdateSpectatorCursor()
 
 float CGameClient::CharacterIntraTick(int ClientId) const
 {
+	if(m_SpectatorInterpolation.Active())
+		return m_SpectatorInterpolation.Intra();
 	if(!IsRenderingDummyMiniMap() && m_FastPractice.IsPracticeParticipant(ClientId))
 		return m_FastPractice.PracticeIntraTick();
 	return m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
@@ -8057,18 +8106,24 @@ void CGameClient::UpdateRenderedCharacters()
 		CCharacter *pPracticeChar = m_FastPractice.ResolvePracticeCharacter(i);
 		if(!m_Snap.m_aCharacters[i].m_Active && pPracticeChar == nullptr)
 			continue;
-		if(m_Snap.m_aCharacters[i].m_Active)
+		vec2 UnpredPos;
+		if(m_SpectatorInterpolation.Active())
+			UnpredPos = m_SpectatorInterpolation.Character(i, m_aClients[i].m_RenderPrev, m_aClients[i].m_RenderCur);
+		else
 		{
-			m_aClients[i].m_RenderCur = m_Snap.m_aCharacters[i].m_Cur;
-			m_aClients[i].m_RenderPrev = m_Snap.m_aCharacters[i].m_Prev;
+			if(m_Snap.m_aCharacters[i].m_Active)
+			{
+				m_aClients[i].m_RenderCur = m_Snap.m_aCharacters[i].m_Cur;
+				m_aClients[i].m_RenderPrev = m_Snap.m_aCharacters[i].m_Prev;
+			}
+			UnpredPos = mix(
+				vec2(m_Snap.m_aCharacters[i].m_Prev.m_X, m_Snap.m_aCharacters[i].m_Prev.m_Y),
+				vec2(m_Snap.m_aCharacters[i].m_Cur.m_X, m_Snap.m_aCharacters[i].m_Cur.m_Y),
+				Client()->IntraGameTick(g_Config.m_ClDummy));
 		}
 		m_aClients[i].m_PredictedDead = false;
 		m_aClients[i].m_IsPredicted = false;
 		m_aClients[i].m_IsPredictedLocal = false;
-		vec2 UnpredPos = mix(
-			vec2(m_Snap.m_aCharacters[i].m_Prev.m_X, m_Snap.m_aCharacters[i].m_Prev.m_Y),
-			vec2(m_Snap.m_aCharacters[i].m_Cur.m_X, m_Snap.m_aCharacters[i].m_Cur.m_Y),
-			Client()->IntraGameTick(g_Config.m_ClDummy));
 		vec2 Pos = UnpredPos;
 		CCharacter *pChar = m_PredictedWorld.GetCharacterById(i);
 

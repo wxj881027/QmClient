@@ -141,6 +141,7 @@ namespace
 		{Localizable("Hook"), "+hook", "钩索"},
 		{Localizable("Hook collisions"), "+showhookcoll", "钩子辅助线"},
 		{Localizable("Pause"), "say /pause", "暂停"},
+		{Localizable("Spectate"), "say /spec", "观战 旁观 spec"},
 		{Localizable("Kill"), "kill", "自杀"},
 		{Localizable("Zoom in"), "zoom+", "放大视野"},
 		{Localizable("Zoom out"), "zoom-", "缩小视野"},
@@ -220,8 +221,37 @@ namespace
 		{Localizable("Show HUD"), "toggle cl_showhud 0 1", "HUD 开关"},
 		{Localizable("Vote yes"), "vote yes", "赞成"},
 		{Localizable("Vote no"), "vote no", "反对"},
+		{Localizable("Launch emote key"), "toggle_emote_launcher", "发射表情 表情弹射"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-miscellaneous", deck_controls_miscellaneous);
+}
+
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_bind_menu[] = {
+		{Localizable("Identity"), "+bindmenu identity", "身份 绑定菜单"},
+		{Localizable("Chat"), "+bindmenu chat", "聊天 绑定菜单"},
+		{Localizable("Assets"), "+bindmenu assets", "资源 绑定菜单"},
+		{Localizable("Custom"), "+bindmenu custom", "自定义 绑定菜单"},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:controls-bind-menu", deck_controls_bind_menu);
+}
+
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_qm_modes[] = {
+		{Localizable("Solo split toggle key"), "qm_solo_split", "单刷模式 轮换"},
+		{Localizable("Solo split enter key"), "qm_solo_split_enter", "单刷模式 进队"},
+		{Localizable("Solo split leave key"), "qm_solo_split_leave", "单刷模式 出队"},
+		{Localizable("Zen mode key"), "toggle qm_focus_mode 0 1", "禅模式 专注模式"},
+		{Localizable("Gores mode key"), "toggle qm_gores 0 1", "Gores 模式"},
+		{Localizable("Toggle: Self-kill protection", "Self-kill protection"), "qm_self_kill_toggle", "切换 自杀保护 防自杀"},
+		{Localizable("Protection on key"), "qm_self_kill_on", "开启保护 防自杀"},
+		{Localizable("Protection off key"), "qm_self_kill_off", "关闭保护 防自杀"},
+		{Localizable("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1", "切换影子 影子键"},
+		{Localizable("Draw where mouse is"), "+bg_draw", "绘制鼠标所在位置 鼠标绘制"},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:controls-qm-modes", deck_controls_qm_modes);
 }
 
 namespace

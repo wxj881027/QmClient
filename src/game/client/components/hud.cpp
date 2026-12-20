@@ -39,6 +39,7 @@
 #include <game/client/components/qmclient/local_time_format.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/qmclient/perf_mouse.h>
 #include <game/client/components/qmclient/player_state_hud_bounds.h>
 #include <game/client/components/qmclient/race_timing.h>
 #include <game/client/components/qmclient/rank_ghost.h>
@@ -3017,6 +3018,8 @@ void CHud::RenderCursor()
 	if(Rotating)
 		Graphics()->QuadsSetRotation(QmCursorRotationRadians(g_Config.m_QmCursorRotation, Client()->GlobalTime()));
 	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], TargetPos.x, TargetPos.y, Scale, Scale);
+	if(QmPerfEnabled() && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_Snap.m_pLocalCharacter)
+		QmPerfMouse().Cursor(g_Config.m_ClDummy, time_get_nanoseconds().count());
 	if(Rotating)
 		Graphics()->QuadsSetRotation(0.0f);
 }

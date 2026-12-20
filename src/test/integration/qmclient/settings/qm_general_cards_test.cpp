@@ -20,6 +20,9 @@ TEST(QmGeneralCards, InternalSettingsCanFindTheirSharedCardBeforeOpeningThePage)
 	const SCase aCases[] = {
 		{"cl_dyncam", "deck:general-game"},
 		{"Switch weapon when out of ammo", "deck:general-game"},
+		{"qm_spawn_weapon", "deck:general-game"},
+		{"出生默认武器", "deck:general-game"},
+		{"重生默认武器", "deck:general-game"},
 		{"动态镜头", "deck:general-game"},
 		{"cl_languagefile", "deck:general-language"},
 		{"cl_refresh_rate", "deck:graphics-display"},

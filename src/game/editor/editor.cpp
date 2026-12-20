@@ -6123,10 +6123,9 @@ void CEditor::OnRender()
 		Ui()->DebugRender(2.0f, Ui()->Screen()->h - 27.0f);
 
 	Ui()->FinishCheck();
+	m_Ime.OnFrame(*Ui());
 	Ui()->ClearHotkeys();
 	Input()->Clear();
-
-	CLineInput::ValidateActiveInputRenderedThisFrame();
 
 #if defined(CONF_DEBUG)
 	Map()->CheckIntegrity();
@@ -6135,6 +6134,7 @@ void CEditor::OnRender()
 
 void CEditor::OnActivate()
 {
+	m_Ime.Reset();
 	Ui()->ResetPointerInputForHandoff();
 	Ui()->ClosePopupMenus(false);
 	ResetMentions();
@@ -6152,6 +6152,7 @@ void CEditor::OnWindowResize()
 
 void CEditor::OnClose()
 {
+	m_Ime.Reset();
 	Ui()->OnReset();
 	if(auto *pGameClient = static_cast<CGameClient *>(Kernel()->RequestInterface<IGameClient>()))
 		pGameClient->Ui()->ResetPointerInputForHandoff();

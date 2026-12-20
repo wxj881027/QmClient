@@ -2216,6 +2216,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Nie można przygotować listy słów. Poprzednie słowa pozostają aktywne.
 
+Cannot read cfg file
+== Nie można odczytać pliku CFG
+
 Cannot read complete word list file. Previous words remain active.
 == Nie można odczytać całego pliku. Poprzednie słowa pozostają aktywne.
 
@@ -2306,8 +2309,11 @@ Center line width (requires qm_show_center)
 CFG
 == CFG
 
-Cfg changed on disk. Revert before saving.
-== Plik CFG zmienił się na dysku. Wczytaj go ponownie przed zapisaniem.
+Cfg changed on disk
+== Plik CFG na dysku uległ zmianie
+
+Cfg file exceeds 64 KiB
+== Plik CFG przekracza 64 KiB
 
 cfg has no bindwheel entries
 == cfg nie zawiera wpisów koła wiązań
@@ -2338,6 +2344,9 @@ Change map
 
 Change ready state (0.7 only)
 == Zmień stan gotowości (tylko 0.7)
+
+Change skin color for held hammer or hook
+== Zmieniaj kolor skórki po przytrzymaniu młotka lub haka
 
 Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
 == Zmień styl encji, kolory lub obrysy, a następnie porównaj przykłady ścian i kafelków na tej karcie.
@@ -4148,6 +4157,9 @@ Default output open failed
 Default preset
 == Domyślny preset
 
+Default weapon on respawn (0=Off, 1=Hammer, 2=Pistol, 3=Shotgun, 4=Grenade, 5=Laser)
+== Domyślna broń do przełączenia po odrodzeniu (0=wyłączone, 1=młotek, 2=pistolet, 3=strzelba, 4=granatnik, 5=laser)
+
 Default width
 == Domyślna szerokość
 
@@ -5126,6 +5138,9 @@ Edit color
 Edit Entry
 == Edytuj wpis
 
+Edit exceeds the 64 KiB limit by %zu bytes.
+== Zmiana przekracza limit 64 KiB o %zu bajtów.
+
 Edit HUD
 == Edytuj HUD
 
@@ -5964,7 +5979,7 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 == Eksperymentalne: przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy.
 
 EXPLORER
-== EXPLORER
+== Eksplorator
 
 Export
 == Eksportuj
@@ -8149,6 +8164,9 @@ Invalid title appearance
 
 Invalid translation backend
 == Nieprawidłowy backend tłumaczenia
+
+Invalid UTF-8 or embedded NUL in cfg file
+== Nieprawidłowy UTF-8 lub znak NUL w pliku CFG
 
 Invalid X coordinate.
 == Nieprawidłowa współrzędna X.
@@ -10343,6 +10361,9 @@ No maps found on this server!
 No maps match these filters
 == Żadna mapa nie pasuje do filtrów
 
+No matches
+== Brak wyników
+
 No matching assets.
 == Brak pasujących zasobów.
 
@@ -11167,9 +11188,6 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Wklej ciasteczko sp_dc z przeglądarki
-
-Path must stay inside qm_bind/
-== Ścieżka musi pozostać w qm_bind/
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == Ścieżka do certyfikatu CA używanego do weryfikacji certyfikatu serwera MySQL/MariaDB
@@ -13358,6 +13376,9 @@ Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 == Budżet pamięci VRAM podglądu zasobów (procent, oparty na lokalnym budżecie VRAM urządzenia)
 
+Respawn default weapon (when owned)
+== Domyślna broń po odrodzeniu (jeśli posiadana)
+
 Restart
 == Restart
 
@@ -13622,6 +13643,9 @@ Save
 Save (Ctrl+S)
 == Zapisz (Ctrl+S)
 
+Save a copy
+== Zapisz kopię
+
 Save a replay of the last defined amount of seconds
 == Zapisz powtórkę ostatniej zdefiniowanej liczby sekund
 
@@ -13634,6 +13658,9 @@ Save all changes before turning off the editor?
 Save and bind
 == Zapisz i przypisz
 
+Save and rename
+== Zapisz i zmień nazwę
+
 Save and restore notifications
 == Powiadomienia o zapisie i wczytywaniu
 
@@ -13642,9 +13669,6 @@ Save asset before closing?
 
 Save banlist in a file
 == Zapisz listę banów w pliku
-
-Save before renaming
-== Zapisz przed zmianą nazwy
 
 Save changes
 == Zapisz zmiany
@@ -14851,6 +14875,9 @@ Show hazard borders, character check points and weapon ranges
 
 Show health, shields and ammo
 == Pokaż zdrowie, tarcze i amunicję
+
+Show held hammer and hook icons
+== Pokazuj ikony przytrzymanych klawiszy młotka i haka
 
 Show hitboxes for
 == Pokaż hitboxy dla

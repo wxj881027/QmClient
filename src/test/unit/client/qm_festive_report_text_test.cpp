@@ -103,6 +103,14 @@ TEST(QmFestiveReportText, ExplicitHangTypeTakesPriorityOverAssertionTitle)
 	EXPECT_NE(Report.m_Details.find(L"报告类型：客户端无响应"), std::wstring::npos);
 }
 
+TEST(QmFestiveReportText, RuntimeHangDoesNotPromiseAMissingDumpOrDeclareACrash)
+{
+	const auto Report = QmFestiveReportText::LocalizeCrashReport(L"QmClient Hang Report", L"Report type: hang\nHang phase: main_loop\nHang status at capture: unresponsive\nMinidump status: failed\n");
+	EXPECT_EQ(Report.m_Title, L"客户端暂时无响应");
+	EXPECT_NE(Report.m_Subtitle.find(L"未确认内存转储写入成功"), std::wstring::npos);
+	EXPECT_NE(Report.m_Details.find(L"恢复后此窗口会自动关闭"), std::wstring::npos);
+}
+
 TEST(QmFestiveReportText, AssertionTitleRetainsAssertionAdvice)
 {
 	const auto Report = QmFestiveReportText::LocalizeCrashReport(L"Assertion Error", L"assertion error occurred");

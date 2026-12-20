@@ -273,9 +273,8 @@ void CCharacter::FireWeapon()
 		return;
 
 	// check if we gonna fire
-	bool WillFire = false;
-	if(CountInput(m_LatestPrevInput.m_Fire, m_LatestInput.m_Fire).m_Presses)
-		WillFire = true;
+	const bool FirePressed = CountInput(m_LatestPrevInput.m_Fire, m_LatestInput.m_Fire).m_Presses != 0;
+	bool WillFire = FirePressed;
 
 	if(FullAuto && (m_LatestInput.m_Fire & 1) && m_Core.m_ActiveWeapon >= 0 && m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Ammo)
 		WillFire = true;
@@ -309,7 +308,10 @@ void CCharacter::FireWeapon()
 		if(m_Core.m_HammerHitDisabled)
 			break;
 
-		GameWorld()->CreatePredictedSound(m_Pos, SOUND_HAMMER_FIRE, GetCid());
+		// 一份输入可能已经包含松开边沿，取最近一次按下的奇数计数。自动开火不复用旧按键。
+		const int Fire = m_LatestInput.m_Fire & INPUT_STATE_MASK;
+		const int HammerFire = FirePressed ? (((Fire - 1) & INPUT_STATE_MASK) | 1) : -1;
+		GameWorld()->CreatePredictedSound(m_Pos, SOUND_HAMMER_FIRE, GetCid(), HammerFire);
 
 		CEntity *apEnts[MAX_CLIENTS];
 		int Hits = 0;
@@ -325,9 +327,9 @@ void CCharacter::FireWeapon()
 
 			// set their velocity to fast upward (for now)
 			if(length(pTarget->m_Pos - ProjStartPos) > 0.0f)
-				GameWorld()->CreatePredictedHammerHitEvent(pTarget->m_Pos - normalize(pTarget->m_Pos - ProjStartPos) * GetProximityRadius() * 0.5f, GetCid(), pTarget->GetCid());
+				GameWorld()->CreatePredictedHammerHitEvent(pTarget->m_Pos - normalize(pTarget->m_Pos - ProjStartPos) * GetProximityRadius() * 0.5f, GetCid(), pTarget->GetCid(), HammerFire);
 			else
-				GameWorld()->CreatePredictedHammerHitEvent(ProjStartPos, GetCid(), pTarget->GetCid());
+				GameWorld()->CreatePredictedHammerHitEvent(ProjStartPos, GetCid(), pTarget->GetCid(), HammerFire);
 
 			vec2 Dir;
 			if(length(pTarget->m_Pos - m_Pos) > 0.0f)

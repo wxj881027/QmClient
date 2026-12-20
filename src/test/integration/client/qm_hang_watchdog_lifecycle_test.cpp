@@ -213,6 +213,32 @@ TEST(QmHangWatchdogLifecycle, StopWaitsForInflightReportBeforeReturning)
 	}));
 }
 
+TEST(QmHangWatchdogLifecycle, StopWakesReportWaitingForMainThreadRecovery)
+{
+	struct SReport
+	{
+		CSnapshotStore m_Store;
+		std::promise<void> m_Captured;
+		std::optional<int64_t> m_Recovery;
+	};
+	auto pReport = std::make_shared<SReport>();
+	ASSERT_TRUE(WaitForAsyncIo([pReport] {
+		CWatchdog Watchdog(pReport->m_Store);
+		auto Captured = pReport->m_Captured.get_future();
+		const auto Report = [](void *pUser, int64_t, const SSnapshot &) {
+			auto &State = *static_cast<SReport *>(pUser);
+			State.m_Captured.set_value();
+			State.m_Recovery = State.m_Store.WaitForResolution();
+		};
+		ASSERT_TRUE(Watchdog.Start(InitialSnapshot(), 1, Report, pReport.get(), std::chrono::milliseconds(1)));
+		ASSERT_EQ(Captured.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		EXPECT_TRUE(pReport->m_Store.StillUnresponsive());
+		Watchdog.Stop();
+		EXPECT_FALSE(pReport->m_Recovery);
+		EXPECT_FALSE(Watchdog.Started());
+	}));
+}
+
 TEST(QmHangWatchdogLifecycle, DestructionStopsWorkerBeforeItsSnapshotStoreIsDestroyed)
 {
 	auto pReport = std::make_shared<CReportState>();

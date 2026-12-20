@@ -124,6 +124,7 @@ SDL_Window *CInput::Window() const
 
 void CInput::Shutdown()
 {
+	m_MouseMotionQueue.Restore();
 	StopTextInput();
 #if defined(CONF_FAMILY_WINDOWS)
 	m_TsfUiLess.Deactivate();
@@ -316,6 +317,7 @@ bool CInput::MouseRelative(float *pX, float *pY)
 void CInput::MouseModeAbsolute()
 {
 	m_InputGrabbed = false;
+	m_MouseMotionQueue.Restore();
 	if(Window() != nullptr)
 		SDL_SetWindowRelativeMouseMode(Window(), false);
 	Graphics()->SetWindowGrab(false);
@@ -324,8 +326,16 @@ void CInput::MouseModeAbsolute()
 void CInput::MouseModeRelative()
 {
 	m_InputGrabbed = true;
-	if(Window() != nullptr)
-		SDL_SetWindowRelativeMouseMode(Window(), true);
+	SDL_Window *pWindow = Window();
+#if defined(CONF_FAMILY_WINDOWS)
+	if(pWindow && SDL_SetWindowRelativeMouseMode(pWindow, true))
+		m_MouseMotionQueue.UseRelativeState();
+	else
+		m_MouseMotionQueue.Restore();
+#else
+	if(pWindow)
+		SDL_SetWindowRelativeMouseMode(pWindow, true);
+#endif
 	Graphics()->SetWindowGrab(true);
 	// Clear pending relative mouse motion
 	SDL_GetRelativeMouseState(nullptr, nullptr);
@@ -840,9 +850,9 @@ int CInput::Update()
 
 	SDL_Event Event;
 	bool IgnoreKeys = false;
-	CPerfTimer EventPumpTimer;
-	int EventCount = 0;
 	const bool TrackPerf = QmPerfEnabled();
+	CPerfTimer EventPumpTimer(TrackPerf);
+	int EventCount = 0;
 
 	const auto &&AddKeyEventChecked = [&](int Key, int Flags) {
 		if(Key != KEY_UNKNOWN && !IgnoreKeys && (!(Flags & IInput::FLAG_PRESS) || !QmImeShouldSuppressPress(Key, HasComposition())))
@@ -890,9 +900,10 @@ int CInput::Update()
 				NativeMessage.message = Message.m_Message;
 				NativeMessage.wParam = Message.m_WParam;
 				NativeMessage.lParam = Message.m_LParam;
-				CPerfTimer Timer;
+				CPerfTimer Timer(TrackPerf);
 				ProcessSystemMessage(&NativeMessage);
-				LogPerfStage(m_pClient, "process_system_message", Timer.ElapsedMs());
+				if(TrackPerf)
+					LogPerfStage(m_pClient, "process_system_message", Timer.ElapsedMs());
 			}
 			continue;
 		}
@@ -1086,9 +1097,12 @@ int CInput::Update()
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 		case SDL_EVENT_QUIT:
 		{
-			char aExtra[128];
-			str_format(aExtra, sizeof(aExtra), "events=%d quit=1", EventCount);
-			LogPerfStage(m_pClient, "sdl_poll_events", EventPumpTimer.ElapsedMs(), true, aExtra);
+			if(TrackPerf)
+			{
+				char aExtra[128];
+				str_format(aExtra, sizeof(aExtra), "events=%d quit=1", EventCount);
+				LogPerfStage(m_pClient, "sdl_poll_events", EventPumpTimer.ElapsedMs(), true, aExtra);
+			}
 			return 1;
 		}
 
@@ -1104,9 +1118,12 @@ int CInput::Update()
 		m_PendingCancelledComposition.clear();
 	}
 
-	char aExtra[128];
-	str_format(aExtra, sizeof(aExtra), "events=%d has_composition=%d", EventCount, HasComposition() ? 1 : 0);
-	LogPerfStage(m_pClient, "sdl_poll_events", EventPumpTimer.ElapsedMs(), EventCount > 64, aExtra);
+	if(TrackPerf)
+	{
+		char aExtra[128];
+		str_format(aExtra, sizeof(aExtra), "events=%d has_composition=%d", EventCount, HasComposition() ? 1 : 0);
+		LogPerfStage(m_pClient, "sdl_poll_events", EventPumpTimer.ElapsedMs(), EventCount > 64, aExtra);
+	}
 	UpdateGlobalInputState();
 
 	return 0;

@@ -151,6 +151,17 @@ namespace qm_card_catalog
 					g_Config.m_ClAutoswitchWeapons ^= 1;
 				if(Flow.Control("general-switch-weapon-out-of-ammo", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), g_Config.m_ClAutoswitchWeaponsOutOfAmmo, &Button))
 					g_Config.m_ClAutoswitchWeaponsOutOfAmmo ^= 1;
+				if(Flow.Control("general-spawn-weapon", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
+				{
+					CUIRect Label, Field;
+					SplitSettingsControlRow(Button, GeneralMetrics, &Label, &Field);
+					pMenus->Ui()->DoLabel(&Label, Localize("Respawn default weapon (when owned)"), GeneralMetrics.m_BodySize, TEXTALIGN_ML);
+					static CUi::SDropDownState s_SpawnWeaponState;
+					const char *apWeapons[] = {Localize("Off"), Localize("Hammer"), Localize("Pistol"), Localize("Shotgun"), Localize("Grenade"), Localize("Laser")};
+					const int Weapon = pMenus->DoSettingsDropDown(&Field, g_Config.m_QmSpawnWeapon, apWeapons, std::size(apWeapons), s_SpawnWeaponState, {}, &g_Config.m_QmSpawnWeapon);
+					if(Weapon >= 0 && Weapon < (int)std::size(apWeapons))
+						g_Config.m_QmSpawnWeapon = Weapon;
+				}
 			};
 			UseDeclared();
 			return true;

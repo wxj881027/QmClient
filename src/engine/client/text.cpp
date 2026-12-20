@@ -6020,9 +6020,12 @@ public:
 						}
 					}
 
-					// calculate the full width from the last selection point to the end of this selection draw on screen
-					const float SelWidth = (CharX + std::max(Advance, CharWidth - OutLineRealDiff / 2)) - (LastSelX + LastSelWidth);
-					const float SelX = (LastSelX + LastSelWidth);
+					// 推进量从排版原点算起。CharX 已包含左侧留白，从它再推进会让
+					// 全角左括号后的光标越过右括号。字形伸出字符格时仍包住可见笔画。
+					const float AdvanceEnd = DrawX + CharKerning + Advance;
+					const float InkEnd = CharX + CharWidth - OutLineRealDiff / 2;
+					const float SelX = LastSelX + LastSelWidth;
+					const float SelWidth = std::max(AdvanceEnd, InkEnd) - SelX;
 
 					if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE)
 					{

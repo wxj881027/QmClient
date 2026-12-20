@@ -3,6 +3,7 @@
 #include <engine/shared/config.h>
 
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/water_hammer_indicator_logic.h>
 #include <game/localization.h>
@@ -33,6 +34,26 @@ namespace qm_card_catalog
 				const float RowGap = ui_token::settings::RowGap(LineSpacing);
 				QmCardRenderHook::RenderQmVisualCheckbox(pMenus, Content, LineHeight, LineSpacing, &g_Config.m_QmWaterHammerHighlight, "water-input-highlight", Localize("Highlight held hammer and hook inputs while frozen"), &g_Config.m_QmWaterHammerHighlight);
 				CSettingsContentLayoutFlow Flow(Content);
+				const auto Options = SettingsDependentRows::Reveal("water-input-options", pMenus, Flow, g_Config.m_QmWaterHammerHighlight != 0);
+				if(!Options)
+					return;
+
+				pMenus->DoSettingsToggleGroup(Page, Tab, Tab, Content,
+					{
+						{&g_Config.m_QmWaterInputSkinColor, "water-input-skin-color", Localize("Change skin color for held hammer or hook")},
+						{&g_Config.m_QmWaterInputIcons, "water-input-icons", Localize("Show held hammer and hook icons")},
+					},
+					Metrics, Flow.Input());
+				if(const auto IconOptions = SettingsDependentRows::Reveal("water-input-icon-options", pMenus, Flow, g_Config.m_QmWaterInputIcons != 0))
+				{
+					pMenus->DoSettingsToggleGroup(Page, Tab, Tab, Content,
+						{
+							{&g_Config.m_QmWaterHammerIcon, "water-hammer-icon", Localize("Show hammer icon")},
+							{&g_Config.m_QmWaterHookIcon, "water-hook-icon", Localize("Show hook icon")},
+						},
+						Metrics, Flow.Input());
+				}
+
 				static std::vector<CButtonContainer> s_vScopeButtons(3);
 				CUIRect Row;
 				if(Flow.Control("water-input-scope", LineHeight, Row, RowGap))
@@ -47,12 +68,6 @@ namespace qm_card_catalog
 						Flow.Input())
 						g_Config.m_QmWaterInputScope = Scope;
 				}
-				pMenus->DoSettingsToggleGroup(Page, Tab, Tab, Content,
-					{
-						{&g_Config.m_QmWaterHammerIcon, "water-hammer-icon", Localize("Show hammer icon")},
-						{&g_Config.m_QmWaterHookIcon, "water-hook-icon", Localize("Show hook icon")},
-					},
-					Metrics, Flow.Input());
 
 				static CButtonContainer s_HammerColor, s_HookColor;
 				// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
