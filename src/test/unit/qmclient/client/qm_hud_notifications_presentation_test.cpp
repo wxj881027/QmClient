@@ -34,8 +34,7 @@ TEST(QmHudNotifications, ClampsTiming)
 	EXPECT_EQ(QmHudNotifications::ClampHoldMs(200), 500);
 	EXPECT_EQ(QmHudNotifications::ClampHoldMs(2500), 2500);
 	EXPECT_EQ(QmHudNotifications::ClampHoldMs(30000), 10000);
-	EXPECT_EQ(QmHudNotifications::ClampAnimationMs(0), 0);
-	EXPECT_EQ(QmHudNotifications::ClampAnimationMs(9000), 2000);
+	EXPECT_EQ(QmHudNotifications::ANIMATION_MS, 220);
 }
 
 TEST(QmHudNotifications, ClampsTextSize)

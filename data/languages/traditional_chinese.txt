@@ -1007,9 +1007,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 Animation
 == 動畫效果
 
-Animation duration
-== 動畫持續多久
-
 Animation range
 == 動畫範圍
 
@@ -3053,9 +3050,6 @@ Compact
 Compatibility mode
 == 相容模式
 
-Compatible with single-player area hints from other servers
-== 進入或離開單人區域時，也識別其他社群伺服器使用的提示文字，並按單人區域通知設定顯示。
-
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 完整還原會取代所列檔案，匯入前先儲存備份，完成後重新啟動用戶端。
 
@@ -4339,9 +4333,6 @@ Destroy player's lasers on death
 
 Detailed reason
 == 詳細原因
-
-Detect compatible solo prompts from custom servers
-== 檢測自訂伺服器的相容單人區域提示
 
 Detect Steam again
 == 重新偵測 Steam
@@ -8306,9 +8297,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == 進服監控等待重新連線的時間（毫秒）
 
-Join, version, rules, and help messages stay in chat instead of popups
-== 入服、版本、規則和幫助消息會留在聊天裡，不彈出顯示
-
 Joining Tutorial server
 == 正在加入教學伺服器
 
@@ -10604,9 +10592,6 @@ Note:
 Nothing hookable
 == 未瞄準可鉤物體
 
-Notification animation duration (ms)
-== 通知欄動畫時間（毫秒）
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == 通知欄動畫類型（0=淡入滑入 1=僅淡入 2=無動畫）
 
@@ -10618,21 +10603,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == 通知欄接管 echo 消息
-
-Notification bar overrides server system messages (except version info)
-== 通知欄接管伺服器系統提示（入場版本信息除外）
-
-Notification bar shows basic server info
-== 通知欄顯示基礎伺服器信息
-
-Notification bar shows important server hints
-== 通知欄顯示重要伺服器提示
-
-Notification bar shows server help
-== 通知欄顯示伺服器幫助說明
-
-Notification bar shows unknown server messages
-== 通知欄顯示未知伺服器消息
 
 Notification display duration (ms)
 == 通知欄停留時間（毫秒）
@@ -13583,8 +13553,8 @@ Rounded outer corners
 Rounded pill
 == 圓潤膠囊
 
-Route Echo messages to notifications
-== Echo 消息改走通知欄
+Route server system messages to the notification bar; category filters control which types are included
+== 伺服器系統訊息改走通知欄；由分類過濾決定顯示哪些類型
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == 只保留自己確認過的命令，舊配置遷移來的行先逐條測試；不認識的命令直接清空按鍵，避免誤觸後刷屏或改壞配置。
@@ -14594,9 +14564,6 @@ Show background quads (only for mappers or if system is very slow)
 Show banlist (page 1 by default, 20 entries per page)
 == 顯示封禁列表（默認第 1 頁，每頁 20 條）
 
-Show basic server information
-== 顯示基礎伺服器信息
-
 Show blocked words in console
 == 在控制台中顯示被屏蔽的詞語
 
@@ -14936,12 +14903,6 @@ Show HUD
 Show important messages when rendering video
 == 渲染視頻時顯示重要提示
 
-Show important server prompts
-== 顯示重要伺服器提示
-
-Show important server prompts as notifications
-== 重要伺服器提示改走通知欄
-
 Show in Dynamic Island
 == 顯示在靈動島內
 
@@ -15121,9 +15082,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == 顯示忍者皮膚
-
-Show notification bar advanced settings
-== 顯示通知欄高級設置
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == 顯示隊伍中凍結 Tee 的數量（0=關閉，1=顯示活動 Tee，2=顯示凍結 Tee）
@@ -15341,9 +15299,6 @@ Show seconds on clock
 Show server chat messages
 == 顯示來自伺服器的聊天消息
 
-Show server help and usage messages
-== 顯示伺服器幫助和用法說明
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15493,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == 顯示不可鉤方塊描邊
-
-Show unknown server messages
-== 顯示未知伺服器消息
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == 顯示不可預測的陰影 tee（0 = 關閉，1 = 自己，2 = 僅其他玩家，3 = 全部）
@@ -16730,14 +16682,44 @@ System message color
 System message text gradient color
 == 系統消息文字漸變顏色
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== 系統提示跟隨聊天系統訊息顏色，Echo 跟隨其原始聊天顏色；分類過濾與通知背景位於「個性調整」中。
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== 系統提示跟隨聊天系統訊息顏色，Echo 跟隨其原始聊天顏色；通知背景與外觀設定位於「個性調整」中。
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：套用 · 上下鍵：選擇
 
 Take a screenshot
 == 截圖
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== 接管基礎伺服器資訊：入服/離服訊息、版本號/Git 雜湊、官網連結、伺服器規則
+
+Take over basic server information
+== 接管基礎伺服器資訊
+
+Take over Echo messages
+== 接管 Echo 訊息
+
+Take over important server prompts
+== 接管重要伺服器提示
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== 接管重要伺服器提示：隊伍存讀檔、組隊邀請、逾時保護、救援/換位、投票、狀態變化、單人區域提示等
+
+Take over server help and usage messages
+== 接管伺服器幫助和用法說明
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== 接管伺服器幫助與用法說明：/practicecmdlist、/rescue 模式、表情指令、換圖投票範例等
+
+Take over server information
+== 接管伺服器資訊
+
+Take over server messages not matching any known category (displayed as raw text)
+== 接管未匹配到任何已知分類的伺服器訊息（依原文顯示）
+
+Take over unknown server messages
+== 接管未知伺服器訊息
 
 Take photo
 == 拍一張
@@ -18092,8 +18074,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 模式把錘子和手槍的切換規則改成 KOG 習慣：開啟自動換槍後，切到錘子會在開火後回到手槍；「有額外武器時」按住開火短暫切錘再恢復。「禁用分身錘」阻止分身誤錘，「快速輸入」改變輸入傳送時機，「隱藏輔助線」和「跳過切換動畫」只改本地表現。Axiom 登入和移動方塊預測是獨立實驗項。
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 開啟「啟用 HUD 通知欄」，然後選擇「重要伺服器提示改走通知欄」或「Echo 消息改走通知欄」；「個性調整」中可設定顯示時長、文字大小、動畫和顏色。
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 開啟「啟用 HUD 通知欄」，然後選擇「接管伺服器資訊」或「接管 Echo 訊息」；伺服器訊息類別在「接管伺服器資訊」下方開關，「個性調整」中可設定顯示時長、文字大小、動畫和顏色。
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 按住輪盤鍵時在「檢測距離」內尋找最近玩家並展開扇區，鬆開執行高亮項；每個動作有獨立開關和顏色，選單縮放、透明度、開關動畫可調。動作包括悄悄話、觀戰、加好友、組隊、複製名字/皮膚和改名佇列。
@@ -18715,12 +18697,6 @@ Use new smoothing algorithm
 
 Use ninja or dark skin in frozen Tee HUD
 == 在凍結 Tee HUD 中使用忍者皮膚或深色皮膚
-
-Use notification bar category filter
-== 使用通知欄分類過濾
-
-Use notification category filters
-== 使用通知欄分類過濾
 
 Use old chat style
 == 舊版聊天框

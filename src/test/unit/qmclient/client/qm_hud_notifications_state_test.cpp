@@ -81,11 +81,45 @@ TEST(QmHudNotifications, HandleServerChatRespectsDisabledSystemRoute)
 
 TEST(QmHudNotifications, HandleServerChatLeavesBasicInfoInChat)
 {
+	const CScopedNotificationConfig ConfigScope;
+	g_Config.m_QmHudNotificationsShowBasicInfo = 0;
 	CTestHudNotifications Notifications;
 	QmHudNotifications::SServerMessageAnalysis Analysis;
 	EXPECT_FALSE(Notifications.HandleServerChat("DDraceNetwork Version: 18.9", true, &Analysis));
 	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::BasicInfo);
 	EXPECT_EQ(Notifications.NotificationCountForTests(), 0);
+}
+
+TEST(QmHudNotifications, BoolEntryReadsCategoryFilterSwitches)
+{
+	const CScopedNotificationConfig ConfigScope;
+	g_Config.m_QmHudNotificationsEnabled = 1;
+	g_Config.m_QmHudNotificationsSystem = 1;
+	g_Config.m_QmHudNotificationsShowBasicInfo = 0;
+	g_Config.m_QmHudNotificationsShowHelpInfo = 0;
+	g_Config.m_QmHudNotificationsShowPrompts = 1;
+	g_Config.m_QmHudNotificationsShowUnknown = 1;
+	g_Config.m_QmHudNotificationsMaxVisible = 4;
+	g_Config.m_QmStreamerFilterWords = 0;
+	CTestHudNotifications Notifications;
+	QmHudNotifications::SServerMessageAnalysis Analysis;
+
+	EXPECT_FALSE(Notifications.HandleServerChat("DDraceNetwork Version: 18.9", true, &Analysis));
+	EXPECT_FALSE(Notifications.HandleServerChat("输入 /practicecmdlist 可以查看所有可用的练习命令。最常用的是 /telecursor、/lasttp 和 /rescue", true, &Analysis));
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 0);
+
+	g_Config.m_QmHudNotificationsShowBasicInfo = 1;
+	g_Config.m_QmHudNotificationsShowHelpInfo = 1;
+	EXPECT_TRUE(Notifications.HandleServerChat("DDraceNetwork Version: 18.9", true, &Analysis));
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::BasicInfo);
+	EXPECT_TRUE(Notifications.HandleServerChat("输入 /practicecmdlist 可以查看所有可用的练习命令。最常用的是 /telecursor、/lasttp 和 /rescue", true, &Analysis));
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::HelpInfo);
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 2);
+
+	g_Config.m_QmHudNotificationsShowPrompts = 0;
+	EXPECT_FALSE(Notifications.HandleServerChat("Team save already in progress", true, &Analysis));
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::Prompt);
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 2);
 }
 
 TEST(QmHudNotifications, HandleServerChatClearsPendingCompatAfterQueuedSoloPrompt)
@@ -155,7 +189,6 @@ TEST(QmHudNotifications, HiddenServerCategoryReturnsNotHandledWithoutAddingANoti
 TEST(QmHudNotifications, NonQueuedAnalysisStillExpiresThePendingCompatibilityPrompt)
 {
 	const CScopedNotificationConfig ConfigScope;
-	g_Config.m_QmHudNotificationsCompatSolo = 1;
 	CTestHudNotifications Notifications;
 	Notifications.SetPendingCompatPromptForTests(QmHudNotifications::ESoloPrompt::Enter, 0);
 	EXPECT_FALSE(Notifications.HandleServerChat("ordinary server message", false));
@@ -203,7 +236,6 @@ TEST(QmHudNotifications, ZenModeHidesBasicInfoOnlyWhenSystemInfoOptionEnabled)
 	g_Config.m_QmStreamerFilterWords = 0;
 	QmHudNotifications::SServerMessageRouteConfig Route;
 	Route.m_RouteSystemMessages = true;
-	Route.m_UseCategoryFilters = true;
 	Route.m_ShowBasicInfo = true;
 	CTestHudNotifications Notifications;
 	QmHudNotifications::SServerMessageAnalysis Analysis;

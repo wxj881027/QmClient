@@ -1007,9 +1007,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 Animation
 == Анимация
 
-Animation duration
-== Длительность анимации
-
 Animation range
 == Диапазон анимации
 
@@ -3053,9 +3050,6 @@ Compact
 Compatibility mode
 == Режим совместимости
 
-Compatible with single-player area hints from other servers
-== Совместимость с подсказками одиночной зоны на других серверах
-
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == Полное восстановление заменяет перечисленные файлы. Перед импортом сохраняется резервная копия. Клиент будет перезапущен.
 
@@ -4339,9 +4333,6 @@ Destroy player's lasers on death
 
 Detailed reason
 == Подробная причина
-
-Detect compatible solo prompts from custom servers
-== Обнаружение совместимых подсказок соло на пользовательских серверах
 
 Detect Steam again
 == Повторно найти Steam
@@ -8306,9 +8297,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == Время ожидания при входе на сервер до повторного подключения (мс)
 
-Join, version, rules, and help messages stay in chat instead of popups
-== Сообщения о входе, версии, правилах и помощи остаются в чате, а не всплывают
-
 Joining Tutorial server
 == Подключение к учебному серверу
 
@@ -10604,9 +10592,6 @@ Note:
 Nothing hookable
 == Ничего не зацепляется
 
-Notification animation duration (ms)
-== Длительность анимации панели уведомлений (мс)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == Тип анимации панели уведомлений (0 = затухание + скольжение, 1 = только затухание, 2 = без анимации)
 
@@ -10618,21 +10603,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == Панель уведомлений перехватывает сообщения echo
-
-Notification bar overrides server system messages (except version info)
-== Панель уведомлений перехватывает системные подсказки сервера (кроме информации о версии при входе)
-
-Notification bar shows basic server info
-== Отображение базовой информации о сервере в панели уведомлений
-
-Notification bar shows important server hints
-== Отображение важных подсказок сервера в панели уведомлений
-
-Notification bar shows server help
-== Отображение справки по серверу в панели уведомлений
-
-Notification bar shows unknown server messages
-== Отображение неизвестных сообщений сервера в панели уведомлений
 
 Notification display duration (ms)
 == Время отображения панели уведомлений (мс)
@@ -13583,8 +13553,8 @@ Rounded outer corners
 Rounded pill
 == Скруглённая капсула
 
-Route Echo messages to notifications
-== Направлять сообщения Echo в уведомления
+Route server system messages to the notification bar; category filters control which types are included
+== Системные сообщения сервера отображаются в панели уведомлений; фильтр категорий определяет, какие типы показывать
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == Такие строки обычно приходят из старых конфигов, поэтому проверьте каждую команду, прежде чем на неё полагаться.
@@ -14594,9 +14564,6 @@ Show background quads (only for mappers or if system is very slow)
 Show banlist (page 1 by default, 20 entries per page)
 == Показать список банов (страница 1 по умолчанию, 20 записей на странице)
 
-Show basic server information
-== Показывать базовую информацию сервера
-
 Show blocked words in console
 == Показывать заблокированные слова в консоли
 
@@ -14936,12 +14903,6 @@ Show HUD
 Show important messages when rendering video
 == Показывать важные сообщения при рендеринге видео
 
-Show important server prompts
-== Показывать важные подсказки сервера
-
-Show important server prompts as notifications
-== Показывать важные подсказки сервера как уведомления
-
 Show in Dynamic Island
 == Показывать в Dynamic Island
 
@@ -15121,9 +15082,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == Показывать скин ниндзя
-
-Show notification bar advanced settings
-== Показывать расширенные настройки панели уведомлений
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Показывать количество замороженных Tee в команде (0=Выкл, 1=Показать активного Tee, 2=Показать замороженного Tee)
@@ -15341,9 +15299,6 @@ Show seconds on clock
 Show server chat messages
 == Показывать серверные сообщения чата
 
-Show server help and usage messages
-== Показывать справку и сообщения об использовании сервера
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15493,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == Показывать контуры блоков, за которые нельзя зацепиться
-
-Show unknown server messages
-== Показывать неизвестные сообщения сервера
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == Показывать непредсказуемого теневого ти (0 = выкл, 1 = себя, 2 = только других, 3 = всех)
@@ -16730,14 +16682,44 @@ System message color
 System message text gradient color
 == Цвет градиента текста системных сообщений
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== Системные подсказки наследуют цвет системных сообщений чата, а Echo — исходный цвет чата; фильтры категорий и фон уведомлений находятся в разделе «Индивидуальные настройки».
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== Системные подсказки наследуют цвет системных сообщений чата, а Echo — исходный цвет чата; фон уведомлений и настройки внешнего вида находятся в разделе «Индивидуальные настройки».
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: применить · вверх/вниз: выбор
 
 Take a screenshot
 == Сделать скриншот
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== Перехватывать базовую информацию сервера: сообщения о входе/выходе, версию/Git-хэш, официальные ссылки, правила сервера
+
+Take over basic server information
+== Перехватывать базовую информацию сервера
+
+Take over Echo messages
+== Перехватывать сообщения Echo
+
+Take over important server prompts
+== Перехватывать важные подсказки сервера
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== Перехватывать важные подсказки сервера: сохранение/загрузка команды, приглашения, защита от тайм-аута, спасение/замена, голосования, изменения статуса, подсказки одиночной зоны
+
+Take over server help and usage messages
+== Перехватывать справку и сообщения об использовании сервера
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== Перехватывать справку и примеры использования сервера: /practicecmdlist, режимы /rescue, команды эмоций, примеры голосования за карту
+
+Take over server information
+== Перехватывать информацию сервера
+
+Take over server messages not matching any known category (displayed as raw text)
+== Перехватывать сообщения сервера, не подходящие ни под одну известную категорию (как есть, без изменений)
+
+Take over unknown server messages
+== Перехватывать неизвестные сообщения сервера
 
 Take photo
 == Сделать снимок
@@ -18092,8 +18074,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Включите режим Gores вручную или доверьте это автовключению в режиме Gores, выберите параметры вроде авто-смены оружия и назначьте клавишу режима Gores.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Включите «Включить панель уведомлений HUD», затем выберите «Показывать важные подсказки сервера как уведомления» или «Направлять сообщения Echo в уведомления»; в «Индивидуальные настройки» задаются время показа, размер текста, анимация и цвета.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== Включите «Включить панель уведомлений HUD», затем выберите «Перехватывать информацию сервера» или «Перехватывать сообщения Echo»; категории сообщений сервера переключаются под «Перехватывать информацию сервера», а в «Индивидуальные настройки» задаются время показа, размер текста, анимация и цвета.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Включите «Включить круговое меню», назначьте команду «Круговое меню» на странице «Привязка», затем удерживайте эту клавишу рядом с игроком и отпустите на нужном пункте. Перетаскивайте пункты между двумя списками, чтобы показать или скрыть их.
@@ -18715,12 +18697,6 @@ Use new smoothing algorithm
 
 Use ninja or dark skin in frozen Tee HUD
 == Использовать скин ниндзя или тёмный скин в HUD замороженных Tee
-
-Use notification bar category filter
-== Использовать фильтрацию по категориям в панели уведомлений
-
-Use notification category filters
-== Использовать фильтры категорий уведомлений
 
 Use old chat style
 == Использовать старый стиль чата

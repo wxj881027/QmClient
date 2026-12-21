@@ -160,12 +160,9 @@ void CQmHudNotifications::OnNewSnapshot()
 	if(Solo == m_LastSolo)
 		return;
 
-	const auto Prompt = Solo ? QmHudNotifications::ESoloPrompt::Enter : QmHudNotifications::ESoloPrompt::Leave;
-	if(g_Config.m_QmHudNotificationsCompatSolo)
-	{
-		m_PendingCompatPrompt = Prompt;
-		m_PendingCompatUntil = time_get() + time_freq() / 2;
-	}
+	// 兼容自定义服务器的单人区域提示固定开启：状态变化后短窗口内匹配对应文本。
+	m_PendingCompatPrompt = Solo ? QmHudNotifications::ESoloPrompt::Enter : QmHudNotifications::ESoloPrompt::Leave;
+	m_PendingCompatUntil = time_get() + time_freq() / 2;
 	m_LastSolo = Solo;
 }
 
@@ -193,7 +190,7 @@ void CQmHudNotifications::OnRender()
 #endif
 
 	const int HoldMs = QmHudNotifications::ClampHoldMs(g_Config.m_QmHudNotificationsHoldMs);
-	const int AnimMs = QmHudNotifications::ClampAnimationMs(g_Config.m_QmHudNotificationsAnimMs);
+	const int AnimMs = QmHudNotifications::ANIMATION_MS;
 	const int64_t Now = time_get();
 	const int64_t Lifetime = (int64_t)(HoldMs + 2 * AnimMs) * time_freq() / 1000;
 	while(!m_vNotifications.empty() && Now - m_vNotifications.front().m_StartTime > Lifetime)
@@ -296,7 +293,7 @@ bool CQmHudNotifications::LocalSoloState(bool &Solo) const
 void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool PreviewContent, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow, const SQmFocusModeDecisions &Focus)
 {
 	const int HoldMs = QmHudNotifications::ClampHoldMs(g_Config.m_QmHudNotificationsHoldMs);
-	const int AnimMs = QmHudNotifications::ClampAnimationMs(g_Config.m_QmHudNotificationsAnimMs);
+	const int AnimMs = QmHudNotifications::ANIMATION_MS;
 	const int AnimType = std::clamp(g_Config.m_QmHudNotificationsAnimType, 0, 2);
 	const float FontSize = (float)QmHudNotifications::ClampTextSize(g_Config.m_QmHudNotificationsTextSize);
 	const float PaddingX = QmHudNotifications::PaddingX(FontSize);

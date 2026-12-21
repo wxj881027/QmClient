@@ -1007,9 +1007,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 Animation
 == 애니메이션
 
-Animation duration
-== 애니메이션 지속 시간
-
 Animation range
 == 애니메이션 범위
 
@@ -3053,9 +3050,6 @@ Compact
 Compatibility mode
 == 호환 모드
 
-Compatible with single-player area hints from other servers
-== 다른 서버의 유사한 싱글 플레이어 영역 알림과 호환
-
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 전체 복원은 목록의 파일을 교체합니다. 가져오기 전에 백업을 저장하고 완료 후 클라이언트를 다시 시작합니다.
 
@@ -4339,9 +4333,6 @@ Destroy player's lasers on death
 
 Detailed reason
 == 상세 사유
-
-Detect compatible solo prompts from custom servers
-== 커스텀 서버에서 호환되는 솔로 프롬프트 감지
 
 Detect Steam again
 == Steam 다시 감지
@@ -8306,9 +8297,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == 서버 접속 감시 중 재접속까지 기다리는 시간(밀리초)
 
-Join, version, rules, and help messages stay in chat instead of popups
-== 입장, 버전, 규칙 및 도움말 메시지가 팝업 대신 채팅에 표시됩니다
-
 Joining Tutorial server
 == 튜토리얼 서버에 연결 중
 
@@ -10604,9 +10592,6 @@ Note:
 Nothing hookable
 == 걸 수 있는 대상 없음
 
-Notification animation duration (ms)
-== 알림바 애니메이션 시간 (밀리초)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == 알림바 애니메이션 유형 (0=페이드 인 + 슬라이드 인 1=페이드 인만 2=애니메이션 없음)
 
@@ -10618,21 +10603,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == 알림바가 echo 메시지 가로채기
-
-Notification bar overrides server system messages (except version info)
-== 알림바가 서버 시스템 알림 가로채기 (입장 버전 정보 제외)
-
-Notification bar shows basic server info
-== 알림바에 기본 서버 정보 표시
-
-Notification bar shows important server hints
-== 알림바에 중요 서버 알림 표시
-
-Notification bar shows server help
-== 알림바에 서버 도움말 표시
-
-Notification bar shows unknown server messages
-== 알림바에 알 수 없는 서버 메시지 표시
 
 Notification display duration (ms)
 == 알림바 표시 시간 (밀리초)
@@ -13583,8 +13553,8 @@ Rounded outer corners
 Rounded pill
 == 둥근 캡슐
 
-Route Echo messages to notifications
-== Echo 메시지를 알림으로 전달
+Route server system messages to the notification bar; category filters control which types are included
+== 서버 시스템 메시지를 알림바로 보냅니다. 표시할 유형은 카테고리 필터로 결정합니다
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == 여기 있는 행은 대개 오래된 설정에서 온 것이니, 믿고 쓰기 전에 명령을 시험해 보세요.
@@ -14594,9 +14564,6 @@ Show background quads (only for mappers or if system is very slow)
 Show banlist (page 1 by default, 20 entries per page)
 == 차단 목록 표시 (기본값 1페이지, 페이지당 20개 항목)
 
-Show basic server information
-== 기본 서버 정보 표시
-
 Show blocked words in console
 == 콘솔에서 차단된 단어 표시
 
@@ -14936,12 +14903,6 @@ Show HUD
 Show important messages when rendering video
 == 비디오 렌더링 시 중요 메시지 표시
 
-Show important server prompts
-== 중요한 서버 프롬프트 표시
-
-Show important server prompts as notifications
-== 중요한 서버 프롬프트를 알림으로 표시
-
 Show in Dynamic Island
 == Dynamic Island에 표시
 
@@ -15121,9 +15082,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == 닌자 스킨 표시
-
-Show notification bar advanced settings
-== 알림 바 고급 설정 표시
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == 팀에서 얼어붙은 Tee 수 표시 (0=끄기, 1=활성 Tee 표시, 2=얼어붙은 Tee 표시)
@@ -15341,9 +15299,6 @@ Show seconds on clock
 Show server chat messages
 == 서버 채팅 메시지 표시
 
-Show server help and usage messages
-== 서버 도움말 및 사용법 메시지 표시
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15493,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == 갈고리 불가 타일 외곽선 표시
-
-Show unknown server messages
-== 알 수 없는 서버 메시지 표시
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == 예측 불가능한 그림자 티 표시 (0 = 끄기, 1 = 자신, 2 = 다른 플레이어만, 3 = 모두)
@@ -16730,14 +16682,44 @@ System message color
 System message text gradient color
 == 시스템 메시지 텍스트 그라데이션 색상
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== 시스템 프롬프트는 채팅 시스템 메시지 색상을 따르고 Echo는 원래 채팅 색상을 따릅니다. 카테고리 필터와 알림 배경은 '개인 설정'에 있습니다.
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== 시스템 프롬프트는 채팅 시스템 메시지 색상을 따르고 Echo는 원래 채팅 색상을 따릅니다. 알림 배경과 모양 설정은 '개인 설정'에 있습니다.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: 적용 · 위/아래: 선택
 
 Take a screenshot
 == 스크린샷 찍기
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== 기본 서버 정보 넘겨받기: 입장/퇴장 메시지, 버전/Git 해시, 공식 링크, 서버 규칙
+
+Take over basic server information
+== 기본 서버 정보 넘겨받기
+
+Take over Echo messages
+== Echo 메시지 넘겨받기
+
+Take over important server prompts
+== 중요 서버 프롬프트 넘겨받기
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== 중요 서버 프롬프트 넘겨받기: 팀 저장/불러오기, 초대, 타임아웃 보호, 구조/교체, 투표, 상태 변경, 솔로 구역 힌트
+
+Take over server help and usage messages
+== 서버 도움말 및 사용법 메시지 넘겨받기
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== 서버 도움말과 사용법 넘겨받기: /practicecmdlist, /rescue 모드, 이모트 명령, 맵 투표 예시
+
+Take over server information
+== 서버 정보 넘겨받기
+
+Take over server messages not matching any known category (displayed as raw text)
+== 알려진 카테고리와 일치하지 않는 서버 메시지 넘겨받기(원문 그대로 표시)
+
+Take over unknown server messages
+== 알 수 없는 서버 메시지 넘겨받기
 
 Take photo
 == 사진 찍기
@@ -18092,8 +18074,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 모드 사용을 켜거나 Gores 모드에서 자동 사용에 맡기고, 자동 무기 전환 같은 항목을 고른 뒤 Gores 모드 키를 할당합니다.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 'HUD 알림바 활성화'를 켠 다음 '중요한 서버 프롬프트를 알림으로 표시' 또는 'Echo 메시지를 알림으로 전달'을 선택하세요. '개인 설정'에서 표시 시간, 텍스트 크기, 애니메이션 및 색상을 설정합니다.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 'HUD 알림 표시줄 사용'을 켠 뒤 '서버 정보 넘겨받기' 또는 'Echo 메시지 넘겨받기'를 선택하세요. 서버 메시지 카테고리는 '서버 정보 넘겨받기' 아래에서 전환하고 '개인 설정'에서 표시 시간, 글자 크기, 애니메이션, 색상을 설정합니다.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == "파이 메뉴 활성화"를 켜고 "바인드" 페이지에서 "파이 메뉴" 명령을 지정하세요. 플레이어 근처에서 그 키를 누른 채 옵션 위에서 놓으면 됩니다. 옵션을 두 목록 사이로 끌어 표시 여부를 바꿀 수 있습니다.
@@ -18715,12 +18697,6 @@ Use new smoothing algorithm
 
 Use ninja or dark skin in frozen Tee HUD
 == 얼어붙은 Tee HUD에서 닌자 또는 어두운 스킨 사용
-
-Use notification bar category filter
-== 알림 표시줄 분류 필터 사용
-
-Use notification category filters
-== 알림 카테고리 필터 사용
 
 Use old chat style
 == 이전 채팅 스타일 사용

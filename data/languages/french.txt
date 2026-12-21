@@ -1007,9 +1007,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 Animation
 == Animation
 
-Animation duration
-== Durée de l'animation
-
 Animation range
 == Portée de l'animation
 
@@ -3053,9 +3050,6 @@ Compact
 Compatibility mode
 == Mode de compatibilité
 
-Compatible with single-player area hints from other servers
-== Compatible avec les indications de zone solo similaires d'autres serveurs
-
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == La restauration complète remplace les fichiers indiqués. Une sauvegarde est enregistrée avant l’importation. Le client redémarrera.
 
@@ -4339,9 +4333,6 @@ Destroy player's lasers on death
 
 Detailed reason
 == Raison détaillée
-
-Detect compatible solo prompts from custom servers
-== Détecter les invites solo compatibles depuis les serveurs personnalisés
 
 Detect Steam again
 == Détecter Steam à nouveau
@@ -8306,9 +8297,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == Délai d’attente avant reconnexion à l’entrée sur le serveur (millisecondes)
 
-Join, version, rules, and help messages stay in chat instead of popups
-== Les messages d'arrivée, de version, de règles et d'aide restent dans le chat au lieu des popups
-
 Joining Tutorial server
 == Connexion au serveur Tutorial
 
@@ -10604,9 +10592,6 @@ Note:
 Nothing hookable
 == Rien d'accrochable
 
-Notification animation duration (ms)
-== Durée d'animation de la barre de notifications (ms)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == Type d'animation de la barre de notifications (0 = fondu + glissement, 1 = fondu uniquement, 2 = aucune animation)
 
@@ -10618,21 +10603,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == La barre de notifications prend en charge les messages echo
-
-Notification bar overrides server system messages (except version info)
-== La barre de notifications prend en charge les messages système du serveur (sauf les infos de version à l'entrée)
-
-Notification bar shows basic server info
-== La barre de notifications affiche les informations de base du serveur
-
-Notification bar shows important server hints
-== La barre de notifications affiche les messages importants du serveur
-
-Notification bar shows server help
-== La barre de notifications affiche l'aide du serveur
-
-Notification bar shows unknown server messages
-== La barre de notifications affiche les messages inconnus du serveur
 
 Notification display duration (ms)
 == Durée d'affichage de la barre de notifications (ms)
@@ -13583,8 +13553,8 @@ Rounded outer corners
 Rounded pill
 == Capsule arrondie
 
-Route Echo messages to notifications
-== Acheminer les messages Echo vers les notifications
+Route server system messages to the notification bar; category filters control which types are included
+== Les messages système du serveur s'affichent dans la barre de notifications ; les filtres de catégorie déterminent les types affichés
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == Ces lignes viennent souvent d'anciennes configs : teste chaque commande avant de t'y fier.
@@ -14594,9 +14564,6 @@ Show background quads (only for mappers or if system is very slow)
 Show banlist (page 1 by default, 20 entries per page)
 == Afficher la liste des bannissements (page 1 par défaut, 20 entrées par page)
 
-Show basic server information
-== Afficher les informations serveur de base
-
 Show blocked words in console
 == Afficher les mots bloqués dans la console
 
@@ -14936,12 +14903,6 @@ Show HUD
 Show important messages when rendering video
 == Afficher les messages importants lors du rendu vidéo
 
-Show important server prompts
-== Afficher les messages serveur importants
-
-Show important server prompts as notifications
-== Afficher les messages serveur importants comme notifications
-
 Show in Dynamic Island
 == Afficher dans Dynamic Island
 
@@ -15121,9 +15082,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == Afficher le skin ninja
-
-Show notification bar advanced settings
-== Afficher les paramètres avancés de la barre de notification
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Afficher le nombre de Tees gelés dans l'équipe (0=Désactivé, 1=Afficher le Tee actif, 2=Afficher le Tee gelé)
@@ -15341,9 +15299,6 @@ Show seconds on clock
 Show server chat messages
 == Afficher les messages de discussion du serveur
 
-Show server help and usage messages
-== Afficher l'aide et les messages d'utilisation du serveur
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15493,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == Afficher le contour des tuiles non accrochables
-
-Show unknown server messages
-== Afficher les messages serveur inconnus
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == Afficher le tee fantôme imprévisible (0 = désactivé, 1 = soi, 2 = autres uniquement, 3 = tous)
@@ -16730,14 +16682,44 @@ System message color
 System message text gradient color
 == Couleur du dégradé du texte des messages système
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== Les invites système suivent la couleur des messages système du chat et Echo suit sa couleur d’origine dans le chat ; les filtres de catégorie et l’arrière-plan des notifications se trouvent sous « Réglages personnalisés ».
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== Les invites système suivent la couleur des messages système du chat et Echo suit sa couleur d’origine dans le chat ; l’arrière-plan des notifications et les réglages d’apparence se trouvent sous « Réglages personnalisés ».
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter : appliquer · Haut/Bas : sélectionner
 
 Take a screenshot
 == Prendre une capture d'écran
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== Prendre en charge les infos de base du serveur : messages d'arrivée/départ, version/hash Git, liens officiels, règles du serveur
+
+Take over basic server information
+== Prendre en charge les informations serveur de base
+
+Take over Echo messages
+== Prendre en charge les messages Echo
+
+Take over important server prompts
+== Prendre en charge les messages serveur importants
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== Prendre en charge les messages importants du serveur : sauvegarde/chargement d'équipe, invitations, protection d'inactivité, sauvetage/échange, votes, changements de statut, astuces de zone solo
+
+Take over server help and usage messages
+== Prendre en charge l'aide et les messages d'utilisation du serveur
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== Prendre en charge l'aide et les exemples d'utilisation du serveur : /practicecmdlist, modes /rescue, commandes d'émote, exemples de vote de carte
+
+Take over server information
+== Prendre en charge les informations du serveur
+
+Take over server messages not matching any known category (displayed as raw text)
+== Prendre en charge les messages du serveur ne correspondant à aucune catégorie connue (affichés tels quels)
+
+Take over unknown server messages
+== Prendre en charge les messages serveur inconnus
 
 Take photo
 == Prendre une photo
@@ -18092,8 +18074,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Activez activer le mode Gores ou laissez activation automatique en mode Gores le faire, choisissez des options comme changement d'arme automatique et assignez la touche du mode Gores.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Activez « Activer la barre de notifications HUD », puis choisissez « Afficher les messages serveur importants comme notifications » ou « Acheminer les messages Echo vers les notifications » ; « Réglages personnalisés » contient la durée, la taille du texte, l’animation et les couleurs.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== Activez « Activer la barre de notifications HUD », choisissez « Prendre en charge les informations du serveur » ou « Prendre en charge les messages Echo » ; les catégories de messages serveur se basculent sous « Prendre en charge les informations du serveur », et « Réglages personnalisés » contient durée, taille du texte, animation et couleurs.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Activez « Activer le menu circulaire », attribuez la commande « Menu circulaire » dans la page « Lier », puis maintenez cette touche près d'un joueur et relâchez sur une option. Glissez les options entre les deux listes pour les afficher ou les masquer.
@@ -18715,12 +18697,6 @@ Use new smoothing algorithm
 
 Use ninja or dark skin in frozen Tee HUD
 == Utiliser le skin ninja ou un skin sombre dans le HUD des Tees gelés
-
-Use notification bar category filter
-== Filtrer par catégorie dans le panneau de notifications
-
-Use notification category filters
-== Utiliser les filtres de catégorie des notifications
 
 Use old chat style
 == Utiliser l'ancien style de chat

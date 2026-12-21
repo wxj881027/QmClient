@@ -1007,9 +1007,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 Animation
 == Animasyon
 
-Animation duration
-== Animasyon süresi
-
 Animation range
 == Animasyon aralığı
 
@@ -3053,9 +3050,6 @@ Compact
 Compatibility mode
 == Uyumluluk modu
 
-Compatible with single-player area hints from other servers
-== Diğer sunucuların benzer tek kişilik alan ipuçlarıyla uyumlu
-
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == Tam geri yükleme, listelenen dosyaları değiştirir. İçe aktarmadan önce yedek kaydedilir. İstemci yeniden başlatılır.
 
@@ -4339,9 +4333,6 @@ Destroy player's lasers on death
 
 Detailed reason
 == Ayrıntılı sebep
-
-Detect compatible solo prompts from custom servers
-== Özel sunuculardan uyumlu solo ipuçlarını algıla.
 
 Detect Steam again
 == Steam'i yeniden algıla
@@ -8306,9 +8297,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == Sunucuya katılırken yeniden bağlanmadan önce beklenecek süre (milisaniye)
 
-Join, version, rules, and help messages stay in chat instead of popups
-== Katılma, sürüm, kurallar ve yardım mesajları açılır bildirim yerine sohbette kalır
-
 Joining Tutorial server
 == Eğitim sunucusuna katılıyor
 
@@ -10604,9 +10592,6 @@ Note:
 Nothing hookable
 == Kancalanabilir hiçbir şey yok
 
-Notification animation duration (ms)
-== Bildirim çubuğu animasyon süresi (ms)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == Bildirim çubuğu animasyon türü (0=Soldur ve kaydır, 1=Sadece soldur, 2=Animasyon yok)
 
@@ -10618,21 +10603,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == Bildirim çubuğu echo mesajlarını devralsın
-
-Notification bar overrides server system messages (except version info)
-== Bildirim çubuğu sunucu sistem mesajlarını devralsın (giriş sürüm bilgisi hariç)
-
-Notification bar shows basic server info
-== Bildirim çubuğu temel sunucu bilgilerini göstersin
-
-Notification bar shows important server hints
-== Bildirim çubuğu önemli sunucu uyarılarını göstersin
-
-Notification bar shows server help
-== Bildirim çubuğu sunucu yardım açıklamalarını göstersin
-
-Notification bar shows unknown server messages
-== Bildirim çubuğu bilinmeyen sunucu mesajlarını göstersin
 
 Notification display duration (ms)
 == Bildirim çubuğu kalma süresi (ms)
@@ -13583,8 +13553,8 @@ Rounded outer corners
 Rounded pill
 == Yuvarlak kapsül
 
-Route Echo messages to notifications
-== Echo mesajlarını bildirimlere yönlendir
+Route server system messages to the notification bar; category filters control which types are included
+== Sunucu sistem mesajları bildirim çubuğuna yönlendirilir; hangi türlerin gösterileceğini kategori filtreleri belirler
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == Buradaki satırlar çoğunlukla eski yapılandırmalardan gelir; güvenmeden önce her komutu dene.
@@ -14594,9 +14564,6 @@ Show background quads (only for mappers or if system is very slow)
 Show banlist (page 1 by default, 20 entries per page)
 == Yasak listesini göster (varsayılan sayfa 1, sayfa başına 20 giriş)
 
-Show basic server information
-== Temel sunucu bilgilerini göster
-
 Show blocked words in console
 == Konsolda engellenen kelimeleri göster
 
@@ -14936,12 +14903,6 @@ Show HUD
 Show important messages when rendering video
 == Video oluştururken önemli mesajları göster
 
-Show important server prompts
-== Önemli sunucu uyarılarını göster
-
-Show important server prompts as notifications
-== Önemli sunucu uyarılarını bildirim olarak göster
-
 Show in Dynamic Island
 == Dynamic Island içinde göster
 
@@ -15121,9 +15082,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == Ninja görünümünü göster
-
-Show notification bar advanced settings
-== Bildirim çubuğu gelişmiş ayarlarını göster
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Takımdaki donmuş Tee sayısını göster (0=Kapalı, 1=Aktif Tee'yi göster, 2=Donmuş Tee'yi göster)
@@ -15341,9 +15299,6 @@ Show seconds on clock
 Show server chat messages
 == Sunucu sohbet mesajlarını göster
 
-Show server help and usage messages
-== Sunucu yardım ve kullanım mesajlarını göster
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15493,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == Kancalanamaz karoların kenarlarını göster
-
-Show unknown server messages
-== Bilinmeyen sunucu mesajlarını göster
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == Tahmin edilemeyen gölge tee'yi göster (0 = kapalı, 1 = kendin, 2 = yalnızca diğerleri, 3 = tümü)
@@ -16730,14 +16682,44 @@ System message color
 System message text gradient color
 == Sistem mesajı metni gradyan rengi
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== Sistem istemleri sohbet sistem mesajı rengini, Echo ise özgün sohbet rengini izler; kategori filtreleri ve bildirim arka planı 'Kişisel ayarlar' altındadır.
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== Sistem istemleri sohbet sistem mesajı rengini, Echo ise özgün sohbet rengini izler; bildirim arka planı ve görünüm ayarları 'Kişisel ayarlar' altındadır.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: uygula · Yukarı/Aşağı: seç
 
 Take a screenshot
 == Ekran görüntüsü al
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== Temel sunucu bilgilerini devral: giriş/çıkış mesajları, sürüm/Git karma değeri, resmi bağlantılar, sunucu kuralları
+
+Take over basic server information
+== Temel sunucu bilgilerini devral
+
+Take over Echo messages
+== Echo mesajlarını devral
+
+Take over important server prompts
+== Önemli sunucu uyarılarını devral
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== Önemli sunucu uyarılarını devral: takım kaydetme/yükleme, davetler, zaman aşımı koruması, kurtarma/değiştirme, oylamalar, durum değişiklikleri, solo alan ipuçları
+
+Take over server help and usage messages
+== Sunucu yardım ve kullanım mesajlarını devral
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== Sunucu yardımı ve kullanımını devral: /practicecmdlist, /rescue modları, ifade komutları, harita oylaması örnekleri
+
+Take over server information
+== Sunucu bilgilerini devral
+
+Take over server messages not matching any known category (displayed as raw text)
+== Bilinen bir kategoriyle eşleşmeyen sunucu mesajlarını devral (ham metin olarak gösterilir)
+
+Take over unknown server messages
+== Bilinmeyen sunucu mesajlarını devral
 
 Take photo
 == Fotoğraf çek
@@ -18092,8 +18074,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores modunu etkinleştir seçeneğini açın ya da Gores modunda otomatik etkinleştir seçeneğine bırakın; otomatik silah değiştirme gibi seçenekleri seçip Gores modu tuşunu atayın.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 'HUD bildirim çubuğunu etkinleştir'i açın, ardından 'Önemli sunucu uyarılarını bildirim olarak göster' veya 'Echo mesajlarını bildirimlere yönlendir'i seçin; 'Kişisel ayarlar' görüntüleme süresi, metin boyutu, animasyon ve renkleri içerir.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 'HUD bildirim çubuğunu etkinleştir'i açın, ardından 'Sunucu bilgilerini devral' veya 'Echo mesajlarını devral' seçeneğini seçin; sunucu mesajı kategorileri 'Sunucu bilgilerini devral' altında değiştirilir, 'Kişisel ayarlar' ise görüntüleme süresi, yazı boyutu, animasyon ve renkleri içerir.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == „Pasta menüsünü etkinleştir“ ayarını açın, „Bağla“ sayfasında „Pasta menüsü“ komutunu atayın, sonra bir oyuncunun yanında o tuşu basılı tutup bir seçeneğin üzerinde bırakın. Seçenekleri iki liste arasında sürükleyerek gösterip gizleyin.
@@ -18715,12 +18697,6 @@ Use new smoothing algorithm
 
 Use ninja or dark skin in frozen Tee HUD
 == Donmuş Tee HUD'unda ninja veya koyu skin kullan
-
-Use notification bar category filter
-== Bildirim çubuğu kategorisi filtresini kullan
-
-Use notification category filters
-== Bildirim kategorisi filtrelerini kullan
 
 Use old chat style
 == Eski sohbet stilini kullan
