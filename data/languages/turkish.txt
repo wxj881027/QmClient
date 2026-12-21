@@ -15012,7 +15012,7 @@ Show key stuck status
 == Tuş sıkışma durumunu göster
 
 Show kill messages
-== Öldürme mesajlarını göster
+== Öldürme ve intihar mesajlarını göster
 
 Show labels on status bar items
 == Durum çubuğu öğelerinde etiketleri göster

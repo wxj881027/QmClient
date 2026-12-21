@@ -15012,7 +15012,7 @@ Show key stuck status
 == 키 고정 상태 표시
 
 Show kill messages
-== 처치 메시지 표시
+== 킬/자살 메시지 표시
 
 Show labels on status bar items
 == 상태 표시줄 항목에 레이블 표시

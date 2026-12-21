@@ -15012,7 +15012,7 @@ Show key stuck status
 == Pokaż stan zablokowanych klawiszy
 
 Show kill messages
-== Pokaż komunikaty o zabójstwach
+== Pokaż komunikaty o zabójstwach i samobójstwach
 
 Show labels on status bar items
 == Pokaż etykiety na elementach paska statusu

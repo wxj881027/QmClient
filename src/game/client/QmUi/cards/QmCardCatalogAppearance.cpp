@@ -578,6 +578,11 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				}
 
+				float SectionReveal = 0.0f;
+				if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, LeftView, "deck:appearance-info-messages", AppearanceMetrics, &SectionReveal, RenderOnly))
+					return;
+				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+
 				static CButtonContainer s_KillMessageNormalColorId, s_KillMessageHighlightColorId;
 				{
 					CUIRect ColorRow;

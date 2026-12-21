@@ -15366,7 +15366,7 @@ Show key stuck status
 == 显示卡键状态
 
 Show kill messages
-== 显示击杀消息
+== 显示击杀/自杀消息
 
 Show labels on status bar items
 == 在状态栏上显示条目标签

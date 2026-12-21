@@ -15012,7 +15012,7 @@ Show key stuck status
 == キー固着ステータスを表示
 
 Show kill messages
-== キルメッセージを表示
+== キル/自殺メッセージを表示
 
 Show labels on status bar items
 == ステータスバー項目にラベルを表示

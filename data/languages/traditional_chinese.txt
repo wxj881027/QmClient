@@ -15012,7 +15012,7 @@ Show key stuck status
 == 顯示卡鍵狀態
 
 Show kill messages
-== 顯示擊殺消息
+== 顯示擊殺/自殺消息
 
 Show labels on status bar items
 == 在狀態欄上顯示條目標籤

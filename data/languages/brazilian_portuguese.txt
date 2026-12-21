@@ -15012,7 +15012,7 @@ Show key stuck status
 == Mostrar status de tecla presa
 
 Show kill messages
-== Mostrar mensagens de morte
+== Mostrar mensagens de morte e suicídio
 
 Show labels on status bar items
 == Mostrar rótulos nos itens da barra de status

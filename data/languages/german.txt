@@ -15012,7 +15012,7 @@ Show key stuck status
 == Tastensteck-Status anzeigen
 
 Show kill messages
-== Kill-Nachrichten anzeigen
+== Kill- und Selbstmord-Nachrichten anzeigen
 
 Show labels on status bar items
 == Beschriftungen auf Statusleisten-Elementen anzeigen
