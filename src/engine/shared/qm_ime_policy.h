@@ -85,12 +85,6 @@ inline bool QmImeShouldSuppressPress(int Key, bool CompositionActive)
 	return CompositionActive && !(Key >= KEY_MOUSE_1 && Key <= KEY_MOUSE_WHEEL_RIGHT);
 }
 
-// 空 TEXTEDITING 不应清空候选：搜狗等 IME 在页边界/高亮时会短暂发空串
-inline bool QmImeEmptyTextEditingShouldClearCandidates()
-{
-	return false;
-}
-
 enum class EQmImeCandidateReloadAction
 {
 	KEEP_PREVIOUS = 0,
@@ -147,6 +141,7 @@ class CQmImeCandidateState
 public:
 	const SQmImeCandidateList &Candidates() const { return HasTsfCandidates() ? m_TsfElements.back().m_Candidates : m_Candidates; }
 	bool HasTsfCandidates() const { return !m_TsfElements.empty(); }
+	uint64_t TsfRevision() const { return m_TsfRevision; }
 	size_t TsfElementCount() const { return m_TsfElements.size(); }
 	bool AcceptsSdlCandidates() const { return !HasTsfCandidates() && !m_SuppressStaleReload; }
 	void ResumeComposition() { m_SuppressStaleReload = false; }
@@ -160,6 +155,7 @@ public:
 		}
 		// Begin 时内容可能尚未就绪，空快照也必须阻止旧 IMM 候选重新出现。
 		m_TsfElements.emplace_back(ElementId);
+		++m_TsfRevision;
 	}
 
 	void UpdateTsfCandidates(uint32_t ElementId, std::optional<SQmImeCandidateList> &&Candidates)
@@ -173,6 +169,7 @@ public:
 				Element.m_Candidates = std::move(*Candidates);
 			else
 				Element.m_Candidates.Clear();
+			++m_TsfRevision;
 			return;
 		}
 	}
@@ -184,6 +181,7 @@ public:
 			if(It->m_Id != ElementId)
 				continue;
 			m_TsfElements.erase(It);
+			++m_TsfRevision;
 			return true;
 		}
 		return false;
@@ -207,8 +205,11 @@ public:
 		m_Candidates.Clear();
 	}
 
-	void EndComposition()
+	void EndComposition(std::optional<uint64_t> BackspaceRevision = std::nullopt)
 	{
+		// TSF 回调同步更新，退格消息排队处理。只隐藏按键当时的旧快照，保留元素接管权。
+		if(BackspaceRevision == m_TsfRevision && HasTsfCandidates())
+			m_TsfElements.back().m_Candidates.Clear();
 		Clear();
 		m_SuppressStaleReload = true;
 	}
@@ -302,6 +303,7 @@ private:
 	};
 	// 原位构造快照，避免登记元素时触发 MSVC Debug 容器的 noexcept 移动构造。
 	std::list<STsfCandidateElement> m_TsfElements;
+	uint64_t m_TsfRevision = 0;
 	SQmImeCandidateList m_Candidates;
 	bool m_SuppressStaleReload = false;
 };

@@ -47,6 +47,125 @@ namespace
 	};
 }
 
+TEST(ImeComposition, EmptyTextEditingKeepsCandidatesForSogouPageBoundary)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	Composition.Edit("ni", Candidates);
+	const char *apCandidates[] = {"你", "泥"};
+	Candidates.UpdateFromSdl(apCandidates, 2, 1, false);
+	Composition.Edit("", Candidates);
+	EXPECT_TRUE(Composition.Text().empty());
+	EXPECT_TRUE(Composition.PendingDraft().empty());
+	EXPECT_EQ(Candidates.Candidates().m_vCandidates, (std::vector<std::string>{"你", "泥"}));
+	EXPECT_EQ(Candidates.Candidates().m_SelectedIndex, 1);
+}
+
+TEST(ImeComposition, CandidatesClosingBeforeEmptyEditDoesNotCommitTheLastLetter)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	Composition.Edit("n", Candidates);
+	const char *apCandidates[] = {"你"};
+	Candidates.UpdateFromSdl(apCandidates, 1, 0, false);
+	Composition.OnBackspace(Candidates.TsfRevision());
+	Candidates.UpdateFromSdl(nullptr, 0, -1, false);
+	Composition.Edit("", Candidates);
+	Composition.Edit("", Candidates);
+	EXPECT_TRUE(Composition.Text().empty());
+	EXPECT_TRUE(Composition.PendingDraft().empty());
+}
+
+TEST(ImeComposition, BackspaceClearsStaleCandidatesUntilTheNextComposition)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	const char *apCandidates[] = {"你"};
+	Composition.Edit("n", Candidates);
+	Candidates.UpdateFromSdl(apCandidates, 1, 0, false);
+	Composition.OnBackspace(Candidates.TsfRevision());
+	Composition.Edit("", Candidates);
+	EXPECT_TRUE(Candidates.Candidates().m_vCandidates.empty());
+	EXPECT_TRUE(Composition.PendingDraft().empty());
+	Candidates.UpdateFromSdl(apCandidates, 1, 0, false);
+	EXPECT_TRUE(Candidates.Candidates().m_vCandidates.empty());
+
+	Composition.Edit("a", Candidates);
+	const char *apNext[] = {"啊"};
+	Candidates.UpdateFromSdl(apNext, 1, 0, false);
+	EXPECT_EQ(Candidates.Candidates().m_vCandidates, (std::vector<std::string>{"啊"}));
+}
+
+TEST(ImeComposition, PartialBackspaceDoesNotDiscardALaterLanguageSwitchDraft)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	Composition.Edit("ni", Candidates);
+	Composition.OnBackspace(Candidates.TsfRevision());
+	Composition.Edit("n", Candidates);
+	EXPECT_EQ(Composition.Text(), "n");
+	Composition.Edit("", Candidates);
+	EXPECT_EQ(Composition.PendingDraft(), "n");
+}
+
+TEST(ImeComposition, BackspaceOnlyHidesTheUnchangedTsfSnapshot)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	Composition.Edit("n", Candidates);
+	Candidates.BeginTsfCandidates(1);
+	Candidates.UpdateTsfCandidates(1, SQmImeCandidateList{{"你"}});
+	Composition.OnBackspace(Candidates.TsfRevision());
+	Composition.Edit("", Candidates);
+	EXPECT_TRUE(Candidates.Candidates().m_vCandidates.empty());
+	EXPECT_TRUE(Candidates.HasTsfCandidates());
+	Composition.Edit("a", Candidates);
+	Candidates.UpdateTsfCandidates(1, SQmImeCandidateList{{"啊"}});
+	EXPECT_EQ(Candidates.Candidates().m_vCandidates, (std::vector<std::string>{"啊"}));
+}
+
+TEST(ImeComposition, NativeEndAfterBackspaceClosesCandidateOnlyComposition)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	Composition.Edit("n", Candidates);
+	Candidates.BeginTsfCandidates(1);
+	Candidates.UpdateTsfCandidates(1, SQmImeCandidateList{{"你"}});
+	Composition.Edit("", Candidates);
+	ASSERT_FALSE(Candidates.Candidates().m_vCandidates.empty());
+
+	Composition.OnBackspace(Candidates.TsfRevision());
+	Composition.End(Candidates);
+	EXPECT_TRUE(Candidates.Candidates().m_vCandidates.empty());
+	EXPECT_TRUE(Composition.PendingDraft().empty());
+}
+
+TEST(ImeComposition, ReleasedBackspaceCannotDiscardALaterDraft)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	Composition.Edit("ni", Candidates);
+	Composition.OnBackspace(Candidates.TsfRevision());
+	Composition.CancelBackspace();
+	Composition.Edit("", Candidates);
+	EXPECT_EQ(Composition.PendingDraft(), "ni");
+}
+
+TEST(ImeComposition, QueuedBackspaceCannotHideASynchronousTsfUpdate)
+{
+	CImeComposition Composition;
+	CQmImeCandidateState Candidates;
+	Composition.Edit("n", Candidates);
+	Candidates.BeginTsfCandidates(1);
+	Candidates.UpdateTsfCandidates(1, SQmImeCandidateList{{"你"}});
+	const auto Revision = Candidates.TsfRevision();
+	Candidates.UpdateTsfCandidates(1, SQmImeCandidateList{{"啊"}});
+	Composition.OnBackspace(Revision);
+	Composition.Edit("", Candidates);
+	EXPECT_EQ(Candidates.Candidates().m_vCandidates, (std::vector<std::string>{"啊"}));
+	EXPECT_TRUE(Composition.PendingDraft().empty());
+}
+
 TEST(NativeImeMessageQueue, SuccessfulNotificationsKeepMessageOrder)
 {
 	std::deque<int> Queue;
