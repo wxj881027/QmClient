@@ -118,6 +118,12 @@ private:
 		bool m_HasDDNet = false;
 	};
 
+	enum class EInputWorld
+	{
+		PRACTICE,
+		SERVER,
+	};
+
 	struct SPracticeInputFilterState
 	{
 		bool m_LeftHeld = false;
@@ -351,8 +357,7 @@ private:
 	void StandbyCharacter(CCharacter *pChar) const;
 	void RenderGhost(const SGhostData &Ghost, float Alpha) const;
 	void ReleaseBufferedInputState();
-	void CaptureServerReleasedFireStates();
-	void ReleaseBufferedActionInputState();
+	void ReleaseBufferedActionInputState(EInputWorld World = EInputWorld::PRACTICE);
 	void CapturePracticeInputFilterStates(bool PreserveHeldHook = false);
 	void PreserveCurrentPracticeInputFilterStates();
 	void FilterPracticeInput(CNetObj_PlayerInput &Input, int InputConn, bool Commit);

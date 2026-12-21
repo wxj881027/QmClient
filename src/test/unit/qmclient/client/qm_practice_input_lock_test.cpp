@@ -85,8 +85,8 @@ TEST(QmPracticeInputLock, CapturedWeaponRequestKeepsVisibleWeaponOnServer)
 TEST(QmPracticeInputLock, PostPracticeSuppressionCountsDownPerSlot)
 {
 	CPracticeInputLock Lock;
-	Lock.SetReleasedFireState(0, 1);
-	Lock.SetReleasedFireState(1, 1);
+	ASSERT_TRUE(Lock.Capture(0, MakeInput()));
+	ASSERT_TRUE(Lock.Capture(1, MakeInput()));
 	Lock.BeginPostPracticeSuppression(2);
 
 	CNetObj_PlayerInput Sent = MakeInput();
@@ -119,7 +119,7 @@ TEST(QmPracticeInputLock, PostPracticeSuppressionCountsDownPerSlot)
 TEST(QmPracticeInputLock, ExitWaitsForRealFireReleaseAfterCountdownExpires)
 {
 	CPracticeInputLock Lock;
-	Lock.SetReleasedFireState(0, 1);
+	ASSERT_TRUE(Lock.Capture(0, MakeInput()));
 	Lock.BeginPostPracticeSuppression(1);
 
 	// 倒计时只有 1 tick，但开火一直按住：必须持续压制，不能把“保持按下”
@@ -152,7 +152,9 @@ TEST(QmPracticeInputLock, ResetClearsLocksAndCountdownButKeepsReleasedFireState)
 {
 	CPracticeInputLock Lock;
 	ASSERT_TRUE(Lock.Capture(0, MakeInput()));
-	Lock.SetReleasedFireState(1, 3);
+	CNetObj_PlayerInput Dummy = MakeInput();
+	Dummy.m_Fire = 3;
+	ASSERT_TRUE(Lock.Capture(1, Dummy));
 	Lock.Reset();
 
 	EXPECT_FALSE(Lock.HasLockedInput(0));
@@ -163,11 +165,47 @@ TEST(QmPracticeInputLock, ResetClearsLocksAndCountdownButKeepsReleasedFireState)
 	EXPECT_EQ(Sent.m_Hook, 0);
 	EXPECT_EQ(Sent.m_TargetX, 10);
 
-	// 释放后的开火位图在 Reset 后仍可用于退出压制（Disable 的调用顺序依赖它）。
+	// 退出压制沿用各自最后发给服务器的开火计数。
 	Lock.BeginPostPracticeSuppression(1);
 	Sent = MakeInput();
 	Lock.PrepareForSend(Sent, 1, false);
 	EXPECT_EQ(Sent.m_Fire, 4);
+}
+
+TEST(QmPracticeInputLock, ExitResumesFromTheLockedFireCounterOfEachConnection)
+{
+	CPracticeInputLock Lock;
+	CNetObj_PlayerInput Main = MakeInput();
+	Main.m_Fire = 12;
+	CNetObj_PlayerInput Dummy = MakeInput();
+	Dummy.m_Fire = INPUT_STATE_MASK;
+	ASSERT_TRUE(Lock.Capture(0, Main));
+	ASSERT_TRUE(Lock.Capture(1, Dummy));
+	ASSERT_TRUE(Lock.TakeServerInput(0, true, Main));
+	ASSERT_TRUE(Lock.TakeServerInput(1, true, Dummy));
+	EXPECT_EQ(Main.m_Fire, 12);
+	EXPECT_EQ(Dummy.m_Fire, 0);
+
+	Lock.Reset();
+	Lock.BeginPostPracticeSuppression(2);
+	for(int Slot : {1, 0})
+	{
+		SCOPED_TRACE(Slot);
+		const int ServerFire = Slot == 0 ? Main.m_Fire : Dummy.m_Fire;
+		EXPECT_EQ(Lock.ReleasedFireState(Slot), ServerFire);
+		for(int PracticeFire : {27, 28})
+		{
+			CNetObj_PlayerInput Packet = MakeInput();
+			Packet.m_Fire = PracticeFire;
+			Lock.PrepareForSend(Packet, Slot, false);
+			EXPECT_EQ(Packet.m_Fire, ServerFire);
+			EXPECT_EQ(Packet.m_Hook, 1);
+		}
+		CNetObj_PlayerInput Press = MakeInput();
+		Press.m_Fire = QmInputCounterAfterEvent(ServerFire, 1);
+		Lock.PrepareForSend(Press, Slot, false);
+		EXPECT_EQ(Press.m_Fire, ServerFire + 1);
+	}
 }
 
 TEST(QmPracticeInputLock, InvalidSlotIsIgnored)

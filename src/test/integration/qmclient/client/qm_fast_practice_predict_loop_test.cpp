@@ -4,6 +4,7 @@
 #include <game/client/components/qmclient/practice_predict_plan.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_world.h>
 
 #include <algorithm>
 #include <vector>
@@ -96,6 +97,55 @@ TEST(QmFastPracticePredictLoopRecovery, PauseResumeShiftLeavesNoBacklogBeforeThe
 	EXPECT_EQ(CountEventsBeforeTick(vEvents, Plan.m_FirstTick), 0);
 	EXPECT_EQ(vEvents[0].m_Tick, 4807);
 	EXPECT_EQ(vEvents[1].m_Tick, 4811);
+}
+
+TEST(QmFastPracticePredictLoopRecovery, SpectatingDoesNotSwingEitherHammerAndTheNextPressStillWorks)
+{
+	CPredictionTestWorld World;
+	World.m_WorldConfig.m_PredictWeapons = true;
+	World.TuningList()->m_JetpackStrength = 0.0f;
+	for(int Id : {0, 1})
+	{
+		CNetObj_Character Snap = {};
+		Snap.m_X = Id * 256;
+		Snap.m_HookedPlayer = -1;
+		Snap.m_Weapon = WEAPON_HAMMER;
+		Snap.m_AttackTick = 10;
+		auto *pChar = new CCharacter(&World, Id, &Snap);
+		World.InsertEntity(pChar);
+
+		// 本体已经松手，分身仍在按住。首份输入建立各自的计数历史。
+		CNetObj_PlayerInput Input = {};
+		Input.m_TargetX = 1;
+		Input.m_Fire = Id == 0 ? 6 : 13;
+		pChar->OnDirectInput(&Input);
+	}
+
+	for(int Tick = 100; Tick <= 102; ++Tick)
+	{
+		World.m_GameTick = Tick;
+		for(int Id : {0, 1})
+		{
+			SCOPED_TRACE(Id);
+			CCharacter *pChar = World.GetCharacterById(Id);
+			ASSERT_NE(pChar, nullptr);
+			const auto Input = QmBuildPracticeSpectatorInput(*pChar->LatestInput());
+			pChar->OnDirectInput(&Input);
+			EXPECT_EQ(pChar->GetAttackTick(), 10);
+			EXPECT_EQ(pChar->LatestInput()->m_Fire, Id == 0 ? 6 : 14);
+		}
+	}
+
+	World.m_GameTick++;
+	for(int Id : {0, 1})
+	{
+		CCharacter *pChar = World.GetCharacterById(Id);
+		ASSERT_NE(pChar, nullptr);
+		CNetObj_PlayerInput Press = *pChar->LatestInput();
+		Press.m_Fire = QmInputCounterAfterEvent(Press.m_Fire, 1);
+		pChar->OnDirectInput(&Press);
+		EXPECT_EQ(pChar->GetAttackTick(), World.GameTick());
+	}
 }
 
 TEST(QmFastPracticePredictLoopRecovery, LateDummyAttachLeavesTheOtherCoreToTheMainLoop)
