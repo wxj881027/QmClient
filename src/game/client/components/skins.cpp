@@ -2418,6 +2418,7 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 				++BackgroundDownloadSessions;
 		}
 	}
+	const bool CacheWritePending = m_SkinCacheWrites.HasPending();
 	auto StartLoadJob = [&](CSkinContainer *pSkinContainer, ESettingsResourcePriority Priority) {
 		// 已启动和已加载条目不参与准入，不能因窗口满而阻断其他候选。
 		if(pSkinContainer->m_State != CSkinContainer::EState::PENDING && pSkinContainer->m_State != CSkinContainer::EState::BACKGROUND_REQUESTED)
@@ -2425,6 +2426,14 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 		if(Stats.m_NumPending == 0 && pSkinContainer->m_State != CSkinContainer::EState::BACKGROUND_REQUESTED)
 		{
 			return true;
+		}
+		if(CacheWritePending && pSkinContainer->Type() == CSkinContainer::EType::DOWNLOAD)
+		{
+			// 刷新后旧会话可能仍在替换文件。只跳过同名缓存，继续处理队列中的其他皮肤。
+			char aPath[IO_MAX_PATH_LENGTH];
+			str_format(aPath, sizeof(aPath), "downloadedskins/%s.png", CanonicalSkinName(pSkinContainer->Name()));
+			if(m_SkinCacheWrites.IsBusy(aPath))
+				return true;
 		}
 		// 解码并发必须与上传吞吐匹配：设置页浏览目录时曾出现 512 张同时 LOADING，
 		// 而已解码等待上传的纹理实际只以约 7 张/秒被消费，既占内存又拉长可见项延迟。
@@ -4974,7 +4983,7 @@ std::unique_ptr<CQmSkinDownloadSession> CSkins::TryCreateTrackedSkinDownloadSess
 			if(Storage()->RetrieveTimes(Path.c_str(), IStorage::TYPE_SAVE, &Created, &Modified) && Modified != 0 && Modified == Verified->second.second)
 				CacheUrl = Verified->second.first;
 		}
-		return std::make_unique<CQmSkinDownloadSession>(*Http(), std::move(vSources), std::make_shared<CQmSkinDownloadJob>(Storage(), Name.c_str(), PrepareSkinData), [this, Path](const char *pUrl, bool Unconditional) -> std::shared_ptr<IHttpRequest> {
+		return std::make_unique<CQmSkinDownloadSession>(*Http(), m_SkinCacheWrites, std::move(vSources), std::make_shared<CQmSkinDownloadJob>(Storage(), Name.c_str(), PrepareSkinData), [this, Path](const char *pUrl, bool Unconditional) -> std::shared_ptr<IHttpRequest> {
 			auto pRequest = HttpGetBoth(pUrl, Storage(), Path.c_str(), IStorage::TYPE_SAVE);
 			pRequest->SkipByFileTime(!Unconditional);
 			return pRequest; }, [this, Name](std::shared_ptr<IHttpRequest> pResponse) -> std::shared_ptr<IQmSkinDataJob> { return std::make_shared<CQmSkinDownloadJob>(Storage(), Name.c_str(), PrepareSkinData, std::move(pResponse)); }, [this](std::shared_ptr<IJob> pJob) { Engine()->AddJob(std::move(pJob)); }, std::move(CacheUrl));
