@@ -252,6 +252,26 @@ TEST(QmBongoTee, CrossingTheCenterDoesNotFlipTheEyesFromOneExtremeToTheOther)
 	EXPECT_LT(distance(Left, Right), 0.1f);
 }
 
+TEST(QmBongoTee, PreviewAimTracksCursorDirectionAndClampsOutsideTheCanvasRadius)
+{
+	const vec2 Anchor(100, 100);
+	EXPECT_EQ(ResolvePreviewAim(Anchor, Anchor, 50), vec2(0, 0));
+	EXPECT_EQ(ResolvePreviewAim(vec2(150, 100), Anchor, 0), vec2(0, 0));
+	const vec2 HalfRight = ResolvePreviewAim(vec2(125, 100), Anchor, 50);
+	EXPECT_FLOAT_EQ(HalfRight.x, 0.5f);
+	EXPECT_FLOAT_EQ(HalfRight.y, 0.0f);
+	const vec2 FarRight = ResolvePreviewAim(vec2(1000, 100), Anchor, 50);
+	EXPECT_FLOAT_EQ(FarRight.x, 1.0f);
+	EXPECT_FLOAT_EQ(FarRight.y, 0.0f);
+	const vec2 Top = ResolvePreviewAim(vec2(100, 0), Anchor, 50);
+	EXPECT_FLOAT_EQ(Top.x, 0.0f);
+	EXPECT_FLOAT_EQ(Top.y, -1.0f);
+
+	const auto Aim = ResolveAim(FarRight, 1.0f);
+	EXPECT_EQ(Aim.m_Gaze, vec2(1, 0));
+	EXPECT_LT(Aim.m_Mouse.x, MOUSE_HOME.x);
+}
+
 TEST(QmBongoTee, EyeTravelStaysInsideTheVisibleFaceEvenAfterAnOvershoot)
 {
 	const vec2 Up = FaceDirection(vec2(0, -1));
