@@ -359,6 +359,13 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 			(void)Key;
 			if(!Entry.m_Thumbnail.m_Loading || Entry.m_pJob == nullptr || !Entry.m_pJob->Finished())
 				continue;
+			if(Entry.m_pJob->NeedsLargerBudget())
+			{
+				// 常规预算装不下的超采样静帧：保持加载中，下一轮按大预算独占槽位重试。
+				Entry.m_LargeBudget = true;
+				Entry.m_pJob.reset();
+				continue;
+			}
 			if(Entry.m_pJob->State() != IJob::STATE_DONE)
 			{
 				Entry.m_Thumbnail.m_LoadFailed = true;
@@ -393,7 +400,7 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 		}
 	}
 
-	int OutstandingJobs = 0;
+	int OutstandingUnits = 0;
 	for(auto &[Key, Entry] : m_vThumbnails)
 	{
 		(void)Key;
@@ -406,21 +413,24 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 			Entry.m_Thumbnail.m_Loading = true;
 			continue;
 		}
-		// 在途解码和等待上传的结果都占名额。
-		++OutstandingJobs;
+		// 在途解码和等待上传的结果都占名额；大预算任务独占全部槽位。
+		OutstandingUnits += QmScreenshotImageJobSlotCost(Entry.m_LargeBudget, QM_SCREENSHOT_THUMBNAIL_MAX_CONCURRENT_JOBS);
 	}
 
 	int PendingRequests = 0;
+	bool PendingLarge = false;
 	for(const std::string &Key : m_vThumbnailRequests)
 	{
 		const auto It = m_vThumbnails.find(Key);
-		if(It != m_vThumbnails.end() && It->second.m_pJob == nullptr && It->second.m_Thumbnail.m_Loading)
-			++PendingRequests;
+		if(It == m_vThumbnails.end() || It->second.m_pJob != nullptr || !It->second.m_Thumbnail.m_Loading)
+			continue;
+		++PendingRequests;
+		PendingLarge |= It->second.m_LargeBudget;
 	}
 
 	if(pEngine != nullptr && pStorage != nullptr)
 	{
-		int JobsToStart = QmScreenshotImageJobsToStart(OutstandingJobs, PendingRequests, QM_SCREENSHOT_THUMBNAIL_MAX_CONCURRENT_JOBS);
+		int JobsToStart = QmScreenshotImageAdmissionBudget(OutstandingUnits, PendingRequests, PendingLarge, QM_SCREENSHOT_THUMBNAIL_MAX_CONCURRENT_JOBS);
 		for(const std::string &Key : m_vThumbnailRequests)
 		{
 			if(JobsToStart <= 0)
@@ -430,12 +440,14 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 				continue;
 
 			SThumbnailEntry &Entry = It->second;
-			if(Entry.m_pJob != nullptr || !Entry.m_Thumbnail.m_Loading)
+			// 大图等待时只启动大图任务；普通任务只在不等待大图时启动。
+			if(Entry.m_pJob != nullptr || !Entry.m_Thumbnail.m_Loading || Entry.m_LargeBudget != PendingLarge)
 				continue;
 
 			try
 			{
-				auto pJob = std::make_shared<CQmScreenshotImageJob>(pStorage, Entry.m_Path, Entry.m_StorageType, QM_SCREENSHOT_THUMBNAIL_MAX_EDGE);
+				const size_t MaxDecodedBytes = Entry.m_LargeBudget ? QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES : QM_SCREENSHOT_IMAGE_MAX_DECODED_BYTES;
+				auto pJob = std::make_shared<CQmScreenshotImageJob>(pStorage, Entry.m_Path, Entry.m_StorageType, QM_SCREENSHOT_THUMBNAIL_MAX_EDGE, MaxDecodedBytes);
 				if(!pEngine->TryAddJob(pJob))
 					continue;
 				Entry.m_pJob = std::move(pJob);

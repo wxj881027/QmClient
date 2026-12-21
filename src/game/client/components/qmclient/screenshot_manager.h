@@ -164,6 +164,8 @@ private:
 		int m_StorageType = IStorage::TYPE_SAVE;
 		uint64_t m_LastUsedFrame = 0;
 		bool m_Requested = false;
+		// 常规预算装不下的超采样静帧：改用大预算并独占全部解码槽位重试。
+		bool m_LargeBudget = false;
 	};
 
 	static int ScanCallback(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser);

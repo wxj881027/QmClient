@@ -2263,13 +2263,10 @@ void CMenus::PrepareDemoDeleteTargetsFromSelection()
 
 void CMenus::ResetDemoScreenshotPreview()
 {
-	if(m_DemoScreenshotPreviewTexture.IsValid())
-		Graphics()->UnloadTexture(&m_DemoScreenshotPreviewTexture);
-	m_DemoScreenshotPreviewLoadFailed = false;
+	m_DemoScreenshotPreviewLogged = false;
 	m_aDemoScreenshotPreviewFolder[0] = '\0';
 	m_DemoScreenshotPreviewSelection = {};
-	m_DemoScreenshotPreviewWidth = 0;
-	m_DemoScreenshotPreviewHeight = 0;
+	m_DemoScreenshotPreviewRequest = {};
 }
 
 bool CMenus::IsDemoScreenshotPreviewItem(const CDemoItem &Item) const
@@ -2297,74 +2294,34 @@ void CMenus::SyncDemoScreenshotPreview()
 	ResetDemoScreenshotPreview();
 }
 
-bool CMenus::LoadDemoScreenshotPreviewTexture(const CDemoItem &Item)
+const CQmScreenshotManager::SThumbnail *CMenus::LoadDemoScreenshotPreviewTexture(const CDemoItem &Item)
 {
-	// 右侧预览按文件身份缓存，单击切换截图也必须切换纹理。
+	// 右侧预览复用网格缩略图缓存：解码与缩小都在后台任务里，渲染线程只查缓存，
+	// 选中大图不会再在渲染线程同步读盘、解码并上传整张全尺寸纹理。
 	if(!IsDemoScreenshotPreviewItem(Item))
 	{
 		ResetDemoScreenshotPreview();
 		str_copy(m_aDemoScreenshotPreviewFolder, m_aCurrentDemoFolder);
 		m_DemoScreenshotPreviewSelection = DemoSelectionEntryFromItem(Item);
+		m_DemoScreenshotPreviewRequest = time_get_nanoseconds();
 	}
-	if(m_DemoScreenshotPreviewTexture.IsValid())
-		return true;
-	if(m_DemoScreenshotPreviewLoadFailed)
-		return false;
-
-	CPerfTimer Timer;
 	char aPath[IO_MAX_PATH_LENGTH];
 	str_format(aPath, sizeof(aPath), "%s/%s", m_aCurrentDemoFolder, Item.m_aFilename);
-
-	CImageInfo Image;
-	bool Loaded = false;
-	if(str_endswith_nocase(Item.m_aFilename, ".png") != nullptr)
+	const CQmScreenshotManager::SThumbnail *pThumbnail = m_ScreenshotManager.LoadThumbnail(aPath, Item.m_StorageType);
+	if(pThumbnail != nullptr && !m_DemoScreenshotPreviewLogged && (pThumbnail->m_Texture.IsValid() || pThumbnail->m_LoadFailed))
 	{
-		int PngliteIncompatible = 0;
-		Loaded = CImageLoader::LoadPng(Storage()->OpenFile(aPath, IOFLAG_READ, Item.m_StorageType), aPath, Image, PngliteIncompatible);
-	}
-	else if(str_endswith_nocase(Item.m_aFilename, ".webp") != nullptr)
-	{
-		Loaded = CImageLoader::LoadWebP(Storage()->OpenFile(aPath, IOFLAG_READ, Item.m_StorageType), aPath, Image);
-	}
-
-	if(!Loaded)
-	{
-		m_DemoScreenshotPreviewLoadFailed = true;
+		m_DemoScreenshotPreviewLogged = true;
 		if(QmPerfEnabled())
 		{
+			const auto Elapsed = time_get_nanoseconds() - m_DemoScreenshotPreviewRequest;
+			const double DurationMs = Elapsed.count() > 0 ? std::chrono::duration<double, std::milli>(Elapsed).count() : 0.0;
 			char aPayload[256];
-			str_format(aPayload, sizeof(aPayload), "event=demo_browser_preview_load items_total=1 items_scanned=1 items_done=0 remaining=0 budget=1 dur_ms=%.3f trigger=preview source=%s sort=%d fetch_info=%d",
-				Timer.ElapsedMs(), DemoBrowserBrowsingScreenshots() ? "screenshots" : "demos", g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
+			str_format(aPayload, sizeof(aPayload), "event=demo_browser_preview_load items_total=1 items_scanned=1 items_done=%d remaining=0 budget=1 dur_ms=%.3f trigger=preview source=%s sort=%d fetch_info=%d",
+				pThumbnail->m_Texture.IsValid() ? 1 : 0, DurationMs, DemoBrowserBrowsingScreenshots() ? "screenshots" : "demos", g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
 			QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
 		}
-		return false;
 	}
-
-	m_DemoScreenshotPreviewWidth = (int)Image.m_Width;
-	m_DemoScreenshotPreviewHeight = (int)Image.m_Height;
-	m_DemoScreenshotPreviewTexture = Graphics()->LoadTextureRawMove(Image, 0, aPath);
-	if(!m_DemoScreenshotPreviewTexture.IsValid())
-	{
-		m_DemoScreenshotPreviewLoadFailed = true;
-		m_DemoScreenshotPreviewWidth = 0;
-		m_DemoScreenshotPreviewHeight = 0;
-		if(QmPerfEnabled())
-		{
-			char aPayload[256];
-			str_format(aPayload, sizeof(aPayload), "event=demo_browser_preview_load items_total=1 items_scanned=1 items_done=0 remaining=0 budget=1 dur_ms=%.3f trigger=preview source=%s sort=%d fetch_info=%d",
-				Timer.ElapsedMs(), DemoBrowserBrowsingScreenshots() ? "screenshots" : "demos", g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
-			QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
-		}
-		return false;
-	}
-	if(QmPerfEnabled())
-	{
-		char aPayload[256];
-		str_format(aPayload, sizeof(aPayload), "event=demo_browser_preview_load items_total=1 items_scanned=1 items_done=1 remaining=0 budget=1 dur_ms=%.3f trigger=preview source=%s sort=%d fetch_info=%d",
-			Timer.ElapsedMs(), DemoBrowserBrowsingScreenshots() ? "screenshots" : "demos", g_Config.m_BrDemoSort, g_Config.m_BrDemoFetchInfo);
-		QmPerfLogPayload("perf/interaction", aPayload, Client(), "demo_browser");
-	}
-	return true;
+	return pThumbnail;
 }
 
 void CMenus::DemolistOnUpdate(bool Reset)

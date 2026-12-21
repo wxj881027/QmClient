@@ -45,6 +45,27 @@ TEST(QmScreenshotImagePolicy, IgnoresInvalidConcurrencyInput)
 	EXPECT_EQ(QmScreenshotImageJobsToStart(0, -3, 4), 0);
 }
 
+TEST(QmScreenshotImagePolicy, LargeBudgetJobOccupiesAllSlots)
+{
+	EXPECT_EQ(QmScreenshotImageJobSlotCost(false, 4), 1);
+	EXPECT_EQ(QmScreenshotImageJobSlotCost(true, 4), 4);
+	EXPECT_EQ(QmScreenshotImageJobSlotCost(true, 0), 0);
+	EXPECT_EQ(QmScreenshotImageJobSlotCost(false, -1), 0);
+}
+
+TEST(QmScreenshotImagePolicy, PendingLargeJobDrainsOtherSlotsBeforeStarting)
+{
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(0, 5, true, 4), 1);
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(1, 5, true, 4), 0);
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(4, 5, true, 4), 0);
+	// 没有待处理大图时沿用并发上限，不改变普通缩略图调度。
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(0, 6, false, 4), 4);
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(3, 6, false, 4), 1);
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(4, 6, false, 4), 0);
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(0, 3, true, 0), 0);
+	EXPECT_EQ(QmScreenshotImageAdmissionBudget(-1, 3, true, 4), 0);
+}
+
 TEST(QmScreenshotImagePolicy, EvictsOnlyEntriesAboveResidentCap)
 {
 	EXPECT_EQ(QmScreenshotImageEvictionCount(0, QM_SCREENSHOT_THUMBNAIL_MAX_RESIDENT), 0);

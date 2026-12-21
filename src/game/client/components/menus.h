@@ -1971,12 +1971,11 @@ protected:
 	std::vector<SDemoDeleteTarget> m_vDemoDeleteTargets;
 	int m_DemoSelectionAnchorIndex = -1;
 	CQmScreenshotEditor m_ScreenshotEditor;
-	bool m_DemoScreenshotPreviewLoadFailed = false;
+	// 右侧预览复用网格缩略图缓存，只保留一次性的性能日志身份状态，不再持有第二个纹理。
+	bool m_DemoScreenshotPreviewLogged = false;
 	char m_aDemoScreenshotPreviewFolder[IO_MAX_PATH_LENGTH] = "";
 	SDemoSelectionEntry m_DemoScreenshotPreviewSelection{};
-	IGraphics::CTextureHandle m_DemoScreenshotPreviewTexture;
-	int m_DemoScreenshotPreviewWidth = 0;
-	int m_DemoScreenshotPreviewHeight = 0;
+	std::chrono::nanoseconds m_DemoScreenshotPreviewRequest{};
 	size_t m_DemoHeaderFetchCursor = 0;
 
 	// 合影地图选择：.poses 不带地图字段，打开与渲染共用同一份选择。
@@ -2100,7 +2099,7 @@ protected:
 	bool IsDemoScreenshotPreviewItem(const CDemoItem &Item) const;
 	void OpenDemoScreenshotViewer(const CDemoItem &Item);
 	void SyncDemoScreenshotPreview();
-	bool LoadDemoScreenshotPreviewTexture(const CDemoItem &Item);
+	const CQmScreenshotManager::SThumbnail *LoadDemoScreenshotPreviewTexture(const CDemoItem &Item);
 	void RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item, float FontSize);
 	void RenderDemoScreenshotWatermarkPreview(CUIRect PreviewRect, const CDemoItem &Item);
 	bool DoDemoScreenshotWatermarkButton(const CUIRect &Rect);

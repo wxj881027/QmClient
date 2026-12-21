@@ -55,28 +55,6 @@ namespace
 		pGraphics->WrapNormal();
 	}
 
-	void RenderScreenshotTexture(IGraphics *pGraphics, IGraphics::CTextureHandle Texture, int Width, int Height, CUIRect Rect)
-	{
-		if(!Texture.IsValid() || Width <= 0 || Height <= 0)
-			return;
-
-		const float Scale = std::min(Rect.w / Width, Rect.h / Height);
-		CUIRect ImageRect;
-		ImageRect.w = Width * Scale;
-		ImageRect.h = Height * Scale;
-		ImageRect.x = Rect.x + (Rect.w - ImageRect.w) * 0.5f;
-		ImageRect.y = Rect.y + (Rect.h - ImageRect.h) * 0.5f;
-
-		pGraphics->TextureSet(Texture);
-		pGraphics->WrapClamp();
-		pGraphics->QuadsBegin();
-		pGraphics->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-		IGraphics::CQuadItem QuadItem(ImageRect.x, ImageRect.y, ImageRect.w, ImageRect.h);
-		pGraphics->QuadsDrawTL(&QuadItem, 1);
-		pGraphics->QuadsEnd();
-		pGraphics->WrapNormal();
-	}
-
 	void FormatScreenshotFileSize(int64_t SizeBytes, char *pBuf, size_t BufSize)
 	{
 		const float SizeKiB = SizeBytes / 1024.0f;
@@ -104,13 +82,18 @@ void CMenus::RenderDemoScreenshotWatermarkPreview(CUIRect PreviewRect, const CDe
 	PreviewRect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.20f), IGraphics::CORNER_ALL, 6.0f);
 	PreviewRect.Margin(5.0f, &PreviewRect);
 
-	if(!LoadDemoScreenshotPreviewTexture(Item) || m_DemoScreenshotPreviewWidth <= 0 || m_DemoScreenshotPreviewHeight <= 0)
+	const CQmScreenshotManager::SThumbnail *pThumbnail = LoadDemoScreenshotPreviewTexture(Item);
+	if(pThumbnail != nullptr && pThumbnail->m_Texture.IsValid())
+	{
+		RenderScreenshotTexture(Graphics(), *pThumbnail, PreviewRect);
+		return;
+	}
+	if(pThumbnail != nullptr && pThumbnail->m_LoadFailed)
 	{
 		Ui()->DoLabel(&PreviewRect, Localize("Could not preview this image"), 11.0f, TEXTALIGN_MC);
 		return;
 	}
-
-	RenderScreenshotTexture(Graphics(), m_DemoScreenshotPreviewTexture, m_DemoScreenshotPreviewWidth, m_DemoScreenshotPreviewHeight, PreviewRect);
+	Ui()->DoLabel(&PreviewRect, Localize("Loading…"), 11.0f, TEXTALIGN_MC);
 }
 
 void CMenus::RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item, float FontSize)
