@@ -2,7 +2,6 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "input.h"
 
-#include "input_ime.h"
 #include "input_sdl3.h"
 #include "keyboard.h"
 
@@ -424,8 +423,7 @@ void CInput::ClearImeCandidates()
 
 void CInput::ClearImeState()
 {
-	m_CompositionString = "";
-	m_PendingCancelledComposition.clear();
+	m_Composition.Reset();
 	m_CompositionCursor = 0;
 	ClearImeCandidates();
 }
@@ -695,35 +693,13 @@ void CInput::HandleTouchMotionEvent(const SDL_TouchFingerEvent &Event)
 void CInput::HandleTextEditingEvent(const char *pText, int Start, int Length)
 {
 	if(pText[0] != '\0')
-	{
 		ReserveSdlInputEvents(m_vInputEvents, 1);
-		m_CompositionString = pText;
-		m_CompositionCursor = SdlCompositionCursor(m_CompositionString.c_str(), Start);
-		// Length is currently unused on Windows and will always be 0, so we don't support selecting composition text
-		m_ImeCandidates.ResumeComposition();
-		AddTextEvent("");
-	}
-	else
+	m_Composition.Edit(pText, m_ImeCandidates);
+	m_CompositionCursor = SdlCompositionCursor(GetComposition(), Start);
+	if(pText[0] != '\0')
 	{
-		if(!m_CompositionString.empty() && GetCandidateCount() == 0)
-		{
-			m_PendingCancelledComposition = std::move(m_CompositionString);
-			m_CompositionString = "";
-			m_CompositionCursor = 0;
-			m_ImeCandidates.EndComposition();
-			return;
-		}
-		// 搜狗等 IME 在页边界/高亮第 5 个候选时可能短暂发送空 TEXTEDITING；
-		// 仅清组合串，保留候选列表，避免弹窗隐现闪烁
-		if(!QmImeEmptyTextEditingShouldClearCandidates())
-		{
-			m_CompositionString = "";
-			m_CompositionCursor = 0;
-		}
-		else
-		{
-			ClearImeState();
-		}
+		// Length is currently unused on Windows and will always be 0, so we don't support selecting composition text
+		AddTextEvent("");
 	}
 }
 
@@ -895,13 +871,8 @@ int CInput::Update()
 			{
 				const auto Message = m_QueuedWindowsMessages.front();
 				m_QueuedWindowsMessages.pop_front();
-				MSG NativeMessage{};
-				NativeMessage.hwnd = static_cast<HWND>(Message.m_pWindow);
-				NativeMessage.message = Message.m_Message;
-				NativeMessage.wParam = Message.m_WParam;
-				NativeMessage.lParam = Message.m_LParam;
 				CPerfTimer Timer(TrackPerf);
-				ProcessSystemMessage(&NativeMessage);
+				ProcessSystemMessage(Message);
 				if(TrackPerf)
 					LogPerfStage(m_pClient, "process_system_message", Timer.ElapsedMs());
 			}
@@ -916,10 +887,10 @@ int CInput::Update()
 		case SDL_EVENT_TEXT_EDITING:
 			if(g_Config.m_Loglevel >= 1)
 				log_debug("input/ime", "event=sdl_text_editing len=%d", str_length(Event.edit.text));
-			if(Event.edit.text[0] != '\0' && !m_PendingCancelledComposition.empty())
+			if(Event.edit.text[0] != '\0' && !m_Composition.PendingDraft().empty())
 			{
-				AddTextEvent(m_PendingCancelledComposition.c_str());
-				m_PendingCancelledComposition.clear();
+				AddTextEvent(m_Composition.PendingDraft().c_str());
+				m_Composition.ClearDraft();
 			}
 			HandleTextEditingEvent(Event.edit.text, Event.edit.start, Event.edit.length);
 			break;
@@ -947,7 +918,7 @@ int CInput::Update()
 				Event.edit_candidates.selected_candidate, WindowsNumberedCandidates, std::move(NativeCandidates), HasActiveComposition);
 			if(g_Config.m_Loglevel >= 1)
 				log_debug("input/ime", "event=sdl_candidates num=%d native_count=%zu has_comp=%d accepts_sdl=%d active_tsf=%d result_count=%d",
-					Event.edit_candidates.num_candidates, NativeCount, HasActiveComposition || !m_CompositionString.empty(),
+					Event.edit_candidates.num_candidates, NativeCount, HasActiveComposition || !m_Composition.Text().empty(),
 					AcceptsSdl, m_ImeCandidates.HasTsfCandidates(), GetCandidateCount());
 			break;
 		}
@@ -955,7 +926,7 @@ int CInput::Update()
 		case SDL_EVENT_TEXT_INPUT:
 			if(g_Config.m_Loglevel >= 1)
 				log_debug("input/ime", "event=sdl_text_input len=%d", str_length(Event.text.text));
-			m_PendingCancelledComposition.clear();
+			m_Composition.ClearDraft();
 			AddTextEvent(Event.text.text);
 			ClearImeState();
 			// 提交后抑制迟到候选，新的组合串或打开通知恢复接收。
@@ -964,6 +935,8 @@ int CInput::Update()
 
 		// handle keys
 		case SDL_EVENT_KEY_DOWN:
+			if(Event.key.scancode != SDL_SCANCODE_BACKSPACE)
+				m_Composition.CancelBackspace();
 			AddKeyEventChecked(TranslateKeyEventKey(Event.key), IInput::FLAG_PRESS | (Event.key.repeat != 0 ? FLAG_REPEAT : 0));
 			break;
 
@@ -1053,6 +1026,7 @@ int CInput::Update()
 			IgnoreKeys = true;
 			break;
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			m_Composition.CancelBackspace();
 			if(g_Config.m_QmGraphicsTrace > 0)
 				dbg_msg("input/focus", "event=focus_lost tab=%d left_shift=%d right_shift=%d left_ctrl=%d right_ctrl=%d queued_events=%zu", m_aCurrentKeyStates[KEY_TAB], m_aCurrentKeyStates[KEY_LSHIFT], m_aCurrentKeyStates[KEY_RSHIFT], m_aCurrentKeyStates[KEY_LCTRL], m_aCurrentKeyStates[KEY_RCTRL], m_vInputEvents.size());
 			std::fill(std::begin(m_aCurrentKeyStates), std::end(m_aCurrentKeyStates), false);
@@ -1112,10 +1086,10 @@ int CInput::Update()
 		}
 	}
 
-	if(!m_PendingCancelledComposition.empty())
+	if(!m_Composition.PendingDraft().empty())
 	{
-		AddTextEvent(m_PendingCancelledComposition.c_str());
-		m_PendingCancelledComposition.clear();
+		AddTextEvent(m_Composition.PendingDraft().c_str());
+		m_Composition.ClearDraft();
 	}
 
 	if(TrackPerf)
@@ -1159,12 +1133,18 @@ void CInput::UpdateGlobalInputState()
 bool SDLCALL CInput::WindowsMessageHook(void *pUser, MSG *pMsg)
 {
 	auto *pInput = static_cast<CInput *>(pUser);
-	if(pMsg == nullptr || (pMsg->message != WM_IME_NOTIFY && pMsg->message != WM_IME_STARTCOMPOSITION && pMsg->message != WM_IME_ENDCOMPOSITION) || pInput->m_WindowsMessageEvent == 0)
+	if(pMsg == nullptr || pInput->m_WindowsMessageEvent == 0)
+		return true;
+	const bool ProcessKey = pMsg->message == WM_KEYDOWN && pMsg->wParam == VK_PROCESSKEY;
+	const bool Backspace = (pMsg->message == WM_KEYDOWN || pMsg->message == WM_KEYUP) && pMsg->wParam == VK_BACK;
+	if(!ProcessKey && !Backspace && pMsg->message != WM_IME_NOTIFY && pMsg->message != WM_IME_STARTCOMPOSITION && pMsg->message != WM_IME_ENDCOMPOSITION)
 		return true;
 	SDL_Window *pWindow = pInput->Window();
 	if(pWindow == nullptr || pMsg->hwnd != SDL_GetPointerProperty(SDL_GetWindowProperties(pWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr))
 		return true;
-	QueueNativeImeMessage(pInput->m_QueuedWindowsMessages, {pMsg->hwnd, pMsg->message, pMsg->wParam, pMsg->lParam}, [&] {
+	// 输入法接管的按键可能没有 SDL 按下事件，必须在 TranslateMessage 前识别退格。
+	const WPARAM Param = ProcessKey && ImmGetVirtualKey(pMsg->hwnd) == VK_BACK ? VK_BACK : pMsg->wParam;
+	QueueNativeImeMessage(pInput->m_QueuedWindowsMessages, {pMsg->hwnd, pMsg->message, Param, pMsg->lParam, pInput->m_ImeCandidates.TsfRevision()}, [&] {
 		SDL_Event Event{};
 		Event.type = pInput->m_WindowsMessageEvent;
 		Event.user.data1 = pInput;
@@ -1315,36 +1295,43 @@ std::optional<SQmImeCandidateList> CInput::ReadWindowsImeCandidates(void *pWindo
 	});
 }
 
-void CInput::ProcessSystemMessage(MSG *pMsg)
+void CInput::ProcessSystemMessage(const SWindowsMessage &Message)
 {
-	if(pMsg == nullptr)
+	if(Message.m_Message == WM_KEYDOWN || Message.m_Message == WM_KEYUP)
+	{
+		if(Message.m_Message == WM_KEYDOWN && Message.m_WParam == VK_BACK && HasComposition())
+			m_Composition.OnBackspace(Message.m_TsfRevision);
+		else
+			m_Composition.CancelBackspace();
 		return;
+	}
 
 	const char *pMessage = nullptr;
 	size_t NativeCount = 0;
-	if(pMsg->message == WM_IME_STARTCOMPOSITION)
+	if(Message.m_Message == WM_IME_STARTCOMPOSITION)
 	{
+		m_Composition.CancelBackspace();
 		m_ImeCandidates.ResumeComposition();
 		pMessage = "start_composition";
 	}
-	else if(pMsg->message == WM_IME_ENDCOMPOSITION)
+	else if(Message.m_Message == WM_IME_ENDCOMPOSITION)
 	{
 		// 删除或取消组合输入时也要清理旧候选，不能只依赖文本提交或关闭候选通知。
-		ClearImeState();
-		m_ImeCandidates.EndComposition();
+		m_Composition.End(m_ImeCandidates);
+		m_CompositionCursor = 0;
 		pMessage = "end_composition";
 	}
-	else if(pMsg->message == WM_IME_NOTIFY)
+	else if(Message.m_Message == WM_IME_NOTIFY)
 	{
-		switch(pMsg->wParam)
+		switch(Message.m_WParam)
 		{
 		case IMN_OPENCANDIDATE:
 		case IMN_CHANGECANDIDATE:
 		{
-			const bool IsOpenNotify = pMsg->wParam == IMN_OPENCANDIDATE;
+			const bool IsOpenNotify = Message.m_WParam == IMN_OPENCANDIDATE;
 			pMessage = IsOpenNotify ? "open_candidate" : "change_candidate";
 			bool HasActiveComposition = false;
-			auto Candidates = ReadWindowsImeCandidates(pMsg->hwnd, (unsigned)pMsg->lParam,
+			auto Candidates = ReadWindowsImeCandidates(Message.m_pWindow, (unsigned)Message.m_LParam,
 				!IsOpenNotify && !m_ImeCandidates.AcceptsSdlCandidates() ? &HasActiveComposition : nullptr);
 			NativeCount = Candidates ? Candidates->m_vCandidates.size() : 0;
 			m_ImeCandidates.UpdateFromNative(std::move(Candidates), IsOpenNotify, HasActiveComposition);

@@ -3,6 +3,7 @@
 #ifndef ENGINE_CLIENT_INPUT_H
 #define ENGINE_CLIENT_INPUT_H
 
+#include "input_ime.h"
 #include "input_mouse_motion.h"
 #include "input_tsf.h"
 
@@ -94,8 +95,7 @@ private:
 
 	// IME support
 	bool m_UsesNativeImeUi = true;
-	std::string m_CompositionString;
-	std::string m_PendingCancelledComposition;
+	CImeComposition m_Composition;
 	int m_CompositionCursor;
 	CQmImeCandidateState m_ImeCandidates;
 
@@ -140,12 +140,13 @@ private:
 		uint32_t m_Message;
 		uintptr_t m_WParam;
 		intptr_t m_LParam;
+		uint64_t m_TsfRevision;
 	};
 	std::deque<SWindowsMessage> m_QueuedWindowsMessages;
 	uint32_t m_WindowsMessageEvent = 0;
 	CQmTsfUiLess m_TsfUiLess;
 	std::optional<SQmImeCandidateList> ReadWindowsImeCandidates(void *pWindow, unsigned CandidateListFlags, bool *pHasActiveComposition = nullptr);
-	void ProcessSystemMessage(tagMSG *pMsg);
+	void ProcessSystemMessage(const SWindowsMessage &Message);
 	static bool SDLCALL WindowsMessageHook(void *pUser, tagMSG *pMsg);
 #endif
 
@@ -197,10 +198,10 @@ public:
 	void StartTextInput() override;
 	void StopTextInput() override;
 	void EnsureScreenKeyboardShown() override;
-	const char *GetComposition() const override { return m_CompositionString.c_str(); }
-	bool HasComposition() const override { return QmImeCompositionIsActive(!m_CompositionString.empty(), GetCandidateCount()); }
+	const char *GetComposition() const override { return m_Composition.Text().c_str(); }
+	bool HasComposition() const override { return QmImeCompositionIsActive(!m_Composition.Text().empty(), GetCandidateCount()); }
 	int GetCompositionCursor() const override { return m_CompositionCursor; }
-	int GetCompositionLength() const override { return m_CompositionString.length(); }
+	int GetCompositionLength() const override { return m_Composition.Text().length(); }
 	const char *GetCandidate(int Index) const override { return in_range<size_t>(Index, 0, m_ImeCandidates.Candidates().m_vCandidates.size()) ? m_ImeCandidates.Candidates().m_vCandidates[Index].c_str() : ""; }
 	int GetCandidateCount() const override { return m_ImeCandidates.Candidates().m_vCandidates.size(); }
 	int GetCandidateSelectedIndex() const override { return m_ImeCandidates.Candidates().m_SelectedIndex; }
