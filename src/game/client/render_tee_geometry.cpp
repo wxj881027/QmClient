@@ -51,14 +51,16 @@ void CRenderTools::GetRenderTeeFeetSize(const CAnimState *pAnim, const CTeeRende
 	FeetOffset.y = pInfo->m_SkinMetrics.m_Feet.OffsetYNormalized() * 32.0f * FeetScaleHeight;
 }
 
-void CRenderTools::GetRenderTeeBodyBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AssumedScale, float AnimScale, float &MinX, float &MinY, float &MaxX, float &MaxY)
+void CRenderTools::GetRenderTeeBodyBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AnimScale, float &MinX, float &MinY, float &MaxX, float &MaxY)
 {
+	float BodyScale;
+	GetRenderTeeBodyScale(pInfo->m_Size, BodyScale);
 	const vec2 BodyPos = vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale;
 	vec2 BodyOffset;
 	float BodyWidth, BodyHeight;
 	GetRenderTeeBodySize(pAnim, pInfo, BodyOffset, BodyWidth, BodyHeight);
-	MinX = -32.0f * AssumedScale + BodyPos.x + BodyOffset.x;
-	MinY = -32.0f * AssumedScale + BodyPos.y + BodyOffset.y;
+	MinX = -32.0f * BodyScale + BodyPos.x + BodyOffset.x;
+	MinY = -32.0f * BodyScale + BodyPos.y + BodyOffset.y;
 	MaxX = MinX + BodyWidth;
 	MaxY = MinY + BodyHeight;
 }
@@ -92,7 +94,7 @@ void CRenderTools::GetRenderTeeOffsetToRenderedTee(const CAnimState *pAnim, cons
 	GetRenderTeeAnimScaleAndBaseSize(pInfo, AnimScale, BaseSize);
 	const float AssumedScale = BaseSize / 64.0f;
 	float MinX, MinY, MaxX, MaxY;
-	GetRenderTeeBodyBounds(pAnim, pInfo, AssumedScale, AnimScale, MinX, MinY, MaxX, MaxY);
+	GetRenderTeeBodyBounds(pAnim, pInfo, AnimScale, MinX, MinY, MaxX, MaxY);
 	ExpandRenderTeeFeetBounds(pAnim, pInfo, AssumedScale, AnimScale, MinX, MaxX, MaxY);
 	TeeOffsetToMid.x = 0.0f;
 	TeeOffsetToMid.y = -(MinY + (MaxY - MinY) / 2.0f);

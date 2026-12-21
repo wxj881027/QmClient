@@ -225,6 +225,21 @@ TEST(TeeRenderGeometry, FatSkinChangesBodyMetricsAndKeepsFeetMetrics)
 	EXPECT_EQ(Offset, vec2(8, 4));
 }
 
+TEST(TeeRenderGeometry, FatSkinMovesRenderedCenterDownToCoverScaledBody)
+{
+	const CScopedGeometryConfig Config;
+	const CAnimState Animation{};
+	const auto Info = MakeInfo();
+	vec2 Offset;
+	CRenderTools::GetRenderTeeOffsetToRenderedTee(&Animation, &Info, Offset);
+	EXPECT_FLOAT_EQ(Offset.x, 0);
+	EXPECT_FLOAT_EQ(Offset.y, 12);
+	g_Config.m_ClFatSkins = 1;
+	CRenderTools::GetRenderTeeOffsetToRenderedTee(&Animation, &Info, Offset);
+	EXPECT_FLOAT_EQ(Offset.x, 0);
+	EXPECT_NEAR(Offset.y, 16.2f, 0.0001f);
+}
+
 TEST(TeeRenderGeometry, LowerFootExtentMovesClassicVerticalCenter)
 {
 	const CScopedGeometryConfig Config;

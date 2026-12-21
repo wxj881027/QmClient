@@ -89,13 +89,15 @@ namespace
 		float AnimScale, BaseSize;
 		CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&Info, AnimScale, BaseSize);
 		const float AssumedScale = BaseSize / 64.0f;
+		float BodyScale;
+		CRenderTools::GetRenderTeeBodyScale(BaseSize, BodyScale);
 		const vec2 BodyPos = vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale;
 
 		vec2 BodyOffset;
 		float BodyWidth, BodyHeight;
 		CRenderTools::GetRenderTeeBodySize(pAnim, &Info, BodyOffset, BodyWidth, BodyHeight);
-		MinX = -32.0f * AssumedScale + BodyPos.x + BodyOffset.x;
-		MinY = -32.0f * AssumedScale + BodyPos.y + BodyOffset.y;
+		MinX = -32.0f * BodyScale + BodyPos.x + BodyOffset.x;
+		MinY = -32.0f * BodyScale + BodyPos.y + BodyOffset.y;
 		MaxX = MinX + BodyWidth;
 		MaxY = MinY + BodyHeight;
 
