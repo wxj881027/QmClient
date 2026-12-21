@@ -155,22 +155,17 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row, LabelColumn, ControlColumn;
 	// 行距由行自己声明，行后不再补 Space：卡底和下一行的间距都由下一行自己给出。
-	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
-		{
-			{&g_Config.m_QmAutoUnspecOnUnfreeze, Localizable("Auto unspec on unfreeze"), Localize("Auto unspec on unfreeze")},
-			{&g_Config.m_QmAutoUnspecBothOnUnfreeze, Localizable("Auto unspec both tees when either is hammered awake"), Localize("Auto unspec both tees when either is hammered awake")},
-			{&g_Config.m_QmAutoSwitchOnUnfreeze, Localizable("Auto switch to the tee that got unfrozen"), Localize("Auto switch to the tee that got unfrozen")},
-			{&g_Config.m_QmAutoCloseChatOnUnfreeze, Localizable("Automatically close the current chat after waking from freeze"), Localize("Automatically close the current chat after waking from freeze")},
-			{&g_Config.m_QmFreezeWakeupPopup, Localizable("Show wake-up popup on the other tee"), Localize("Show wake-up popup on the other tee")},
-			{&g_Config.m_QmAutoTeamLock, Localizable("Auto-lock after joining lockable team"), Localize("Auto-lock after joining lockable team")},
-		},
-		CurrentSettingsContentMetrics(), !PrewarmOnly);
-	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
-		{
-			{&g_Config.m_QmPausedSpectatorFade, "Fade spectators in water", Localize("Fade spectators in water")},
-			{&g_Config.m_QmDummyDistanceLink, Localizable("Show dummy distance link"), Localize("Show dummy distance link")},
-		},
-		CurrentSettingsContentMetrics(), !PrewarmOnly);
+	// 从属行必须紧跟各自父开关声明，不能统一堆到卡底，否则会排在无关开关下面。
+	auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const char *pTextId, int *pValue) {
+		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			RenderQmFunctionCheckbox(pValue, pTextId, Localize(pTextId), pValue, &Row, PrewarmOnly);
+	};
+	RenderCheckbox(Localizable("Auto unspec on unfreeze"), &g_Config.m_QmAutoUnspecOnUnfreeze);
+	RenderCheckbox(Localizable("Auto unspec both tees when either is hammered awake"), &g_Config.m_QmAutoUnspecBothOnUnfreeze);
+	RenderCheckbox(Localizable("Auto switch to the tee that got unfrozen"), &g_Config.m_QmAutoSwitchOnUnfreeze);
+	RenderCheckbox(Localizable("Automatically close the current chat after waking from freeze"), &g_Config.m_QmAutoCloseChatOnUnfreeze);
+	RenderCheckbox(Localizable("Show wake-up popup on the other tee"), &g_Config.m_QmFreezeWakeupPopup);
+	RenderCheckbox(Localizable("Auto-lock after joining lockable team"), &g_Config.m_QmAutoTeamLock);
 
 	if(const auto AutoTeamLockRevealScope = SettingsDependentRows::Reveal("auto-team-lock", this, Flow, g_Config.m_QmAutoTeamLock))
 	{
@@ -182,6 +177,7 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 			RenderQmSettingsSliderWithValueInput(&s_QmAutoTeamLockDelayInputId, ControlColumn, &g_Config.m_QmAutoTeamLockDelay, 0, 30, "s", PrewarmOnly);
 		}
 	}
+	RenderCheckbox("Fade spectators in water", &g_Config.m_QmPausedSpectatorFade);
 	if(const auto PausedSpectatorFadeRevealScope = SettingsDependentRows::Reveal("paused-spectator-fade", this, Flow, g_Config.m_QmPausedSpectatorFade))
 	{
 		if(Flow.Control("hj-assist-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -192,6 +188,7 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 			RenderQmSettingsSliderWithValueInput(&s_QmPausedSpectatorAlphaInputId, ControlColumn, &g_Config.m_QmPausedSpectatorAlpha, 0, 100, "%", PrewarmOnly);
 		}
 	}
+	RenderCheckbox(Localizable("Show dummy distance link"), &g_Config.m_QmDummyDistanceLink);
 	if(const auto RevealScope = SettingsDependentRows::Reveal("distance-link", this, Flow, g_Config.m_QmDummyDistanceLink))
 	{
 		if(Flow.Control("hj-assist-link-style", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
