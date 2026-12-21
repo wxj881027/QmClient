@@ -28,6 +28,7 @@
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/bind_index.h>
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/qm_music_hook_registry.h>
@@ -303,10 +304,29 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		GameClient()->m_LyricsPresentation.RenderWorldLyricsPreview(Preview);
 		Ui()->ClipDisable();
 	}
+	// 唱歌行自带从属的按键绑定行：只有开启唱歌后才出现，直接读写 +qm_sing 绑定。
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
 		{
 			{&g_Config.m_QmWorldLyrics, "World lyrics", Localize("World lyrics"), nullptr, 0, Localize("Show floating lyrics in the map")},
 			{&g_Config.m_QmSinging, "Singing", Localize("Singing"), nullptr, 0, Localize("Double-tap the bound key within 400 ms to send the current lyric to public chat")},
+		},
+		CurrentSettingsContentMetrics(), !PrewarmOnly);
+	if(const auto SingingKeyRows = SettingsDependentRows::Reveal("lyrics-singing-key", this, Flow, g_Config.m_QmSinging))
+	{
+		static CButtonContainer s_ReaderButtonSingingKey, s_ClearButtonSingingKey;
+		CUIRect Row, LabelColumn, ControlColumn;
+		if(Flow.Control("qm-lyrics-singing-key", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			RenderQmHudLabel("qm-lyrics-singing-key", &LabelColumn, Localize("Singing key"), CurrentSettingsContentMetrics().m_BodySize);
+			const CBindSlot Bind = QmLookupCommandBind(GameClient()->m_Binds, "+qm_sing");
+			const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&s_ReaderButtonSingingKey, &s_ClearButtonSingingKey, &ControlColumn, Bind, false);
+			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Result.m_Bind != Bind)
+				GameClient()->m_Binds.Rebind(Bind, Result.m_Bind, "+qm_sing");
+		}
+	}
+	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
+		{
 			{&g_Config.m_QmHumming, "Humming", Localize("Humming"), nullptr, 0, Localize("Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait")},
 		},
 		CurrentSettingsContentMetrics(), !PrewarmOnly);
