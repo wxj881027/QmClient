@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <new>
 #include <string>
 #include <thread>
@@ -48,9 +49,17 @@ namespace
 	{
 	public:
 		std::thread::id m_CommitThread;
+		std::promise<void> m_RenameStarted;
+		std::future<void> m_AllowRename;
 		int RenameResponseFile(bool AllowDestinationRemoval) override
 		{
 			m_CommitThread = std::this_thread::get_id();
+			if(m_AllowRename.valid())
+			{
+				m_RenameStarted.set_value();
+				if(m_AllowRename.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+					return -1;
+			}
 			return IHttpRequest::RenameResponseFile(AllowDestinationRemoval);
 		}
 
@@ -106,6 +115,7 @@ namespace
 		std::unique_ptr<IStorage> m_pStorage;
 		CJobPool m_Pool;
 		CTestSkinHttp m_Http;
+		CQmSkinCacheWrites m_CacheWrites;
 		std::vector<std::shared_ptr<IJob>> m_vJobs;
 		bool m_DecodeValid = true;
 		bool m_DecodeThrows = false;
@@ -147,7 +157,7 @@ namespace
 				vSources.push_back({SameUrl ? "https://official.test/test.png" : "https://community.test/test.png", ESkinSource::COMMUNITY});
 			if(DdStats)
 				vSources.push_back({"https://ddstats.test/test.png", ESkinSource::DDSTATS});
-			return std::make_unique<CQmSkinDownloadSession>(m_Http, std::move(vSources), std::make_shared<CTestSkinDataJob>(CacheValid), [this](const char *pUrl, bool Unconditional) {
+			return std::make_unique<CQmSkinDownloadSession>(m_Http, m_CacheWrites, std::move(vSources), std::make_shared<CTestSkinDataJob>(CacheValid), [this](const char *pUrl, bool Unconditional) {
 					if(++m_RequestCalls == m_RequestThrowAt)
 						throw std::bad_alloc();
 					return std::make_shared<CTestSkinRequest>(pUrl, m_pStorage.get(), Unconditional); }, [this](std::shared_ptr<IHttpRequest>) {
@@ -448,6 +458,7 @@ TEST_F(QmSkinDownloadSession, FailedCacheCommitDoesNotPublishCandidateOrSource)
 	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
 	EXPECT_FALSE(pSession->DownloadedSource().has_value());
 	EXPECT_TRUE(pSession->DownloadedUrl().empty());
+	EXPECT_FALSE(m_CacheWrites.IsBusy("downloadedskins/test.png"));
 	EXPECT_EQ(ReadCache(), "old-valid-image");
 }
 
@@ -484,6 +495,7 @@ TEST_F(QmSkinDownloadSession, CancelQueuedCommitPreventsOldSessionReplacingNewIm
 	pOld->Cancel();
 	pOld->Cancel();
 	EXPECT_EQ(pOld->Poll(), EResult::DONE);
+	EXPECT_FALSE(m_CacheWrites.IsBusy("downloadedskins/test.png"));
 	EXPECT_FALSE(fs_is_file(m_Http.m_vRequests[0]->TemporaryPath()));
 	EXPECT_EQ(ReadCache(), "previous-image");
 	m_HoldSubmission = false;
@@ -500,6 +512,74 @@ TEST_F(QmSkinDownloadSession, CancelQueuedCommitPreventsOldSessionReplacingNewIm
 	StopPool();
 	EXPECT_EQ(ReadCache(), "newer-image");
 	EXPECT_EQ(pOld->TakeReadyJob(), nullptr);
+}
+
+TEST_F(QmSkinDownloadSession, DecodedImageWaitsForSamePathWithoutResubmittingDecode)
+{
+	auto pSession = Create(false);
+	BeginWithoutCache(*pSession);
+	m_Http.m_vRequests.front()->Finish(200);
+	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
+	WaitJobs();
+	auto pPrevious = m_CacheWrites.TryAcquire("downloadedskins/TEST.png");
+	ASSERT_NE(pPrevious, nullptr);
+	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
+	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
+	EXPECT_EQ(m_SubmitCalls, 2);
+	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
+	pPrevious.reset();
+	CommitDecodedImage(*pSession);
+	ASSERT_EQ(pSession->Poll(), EResult::READY);
+	EXPECT_EQ(m_SubmitCalls, 3);
+	EXPECT_EQ(ReadCache(), "new-valid-image");
+}
+
+TEST_F(QmSkinDownloadSession, CancelReturnsWhileRenameIsBlockedAndOnlyDefersTheSameCachePath)
+{
+	WriteCache("previous-image");
+	auto pOld = Create(false);
+	BeginWithoutCache(*pOld);
+	const auto pRequest = m_Http.m_vRequests.front();
+	pRequest->Finish(200, "first-image");
+	ASSERT_EQ(pOld->Poll(), EResult::WAITING);
+	WaitJobs();
+
+	std::promise<void> AllowRename;
+	pRequest->m_AllowRename = AllowRename.get_future();
+	auto Started = pRequest->m_RenameStarted.get_future();
+	ASSERT_EQ(pOld->Poll(), EResult::WAITING);
+	auto pCommit = m_pLastSubmitted;
+	ASSERT_EQ(Started.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+	EXPECT_EQ(pOld->Poll(), EResult::WAITING);
+	pOld->Cancel();
+	EXPECT_EQ(pOld->Poll(), EResult::DONE);
+	EXPECT_EQ(pOld->TakeReadyJob(), nullptr);
+	EXPECT_FALSE(pOld->DownloadedSource().has_value());
+	pOld.reset();
+
+	// 替换已进入系统调用，销毁会话不能等它返回，也不能提前允许同名缓存写入。
+	EXPECT_FALSE(pCommit->Finished());
+	EXPECT_TRUE(m_CacheWrites.IsBusy("downloadedskins/TEST.png"));
+	EXPECT_FALSE(m_CacheWrites.IsBusy("downloadedskins/other.png"));
+	EXPECT_EQ(ReadCache(), "previous-image");
+	AllowRename.set_value();
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while(!pCommit->Finished() && std::chrono::steady_clock::now() < Deadline)
+		std::this_thread::yield();
+	ASSERT_TRUE(pCommit->Finished());
+	EXPECT_FALSE(m_CacheWrites.IsBusy(pRequest->Dest()));
+	EXPECT_EQ(ReadCache(), "first-image");
+
+	auto pNew = Create(false);
+	WaitJobs();
+	ASSERT_EQ(pNew->Poll(), EResult::WAITING);
+	ASSERT_EQ(m_Http.m_vRequests.size(), 2u);
+	m_Http.m_vRequests.back()->Finish(200, "newer-image");
+	ASSERT_EQ(pNew->Poll(), EResult::WAITING);
+	WaitJobs();
+	CommitDecodedImage(*pNew);
+	ASSERT_EQ(pNew->Poll(), EResult::READY);
+	EXPECT_EQ(ReadCache(), "newer-image");
 }
 
 TEST_F(QmSkinDownloadSession, RejectedCommitKeepsPublishedCache)
