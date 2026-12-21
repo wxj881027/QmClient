@@ -117,6 +117,24 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 		}
 	}
 
+	{
+		CUIRect ToggleRow;
+		if(Flow.Control("Enable IME border", RowHeight, ToggleRow, ui_token::settings::RowGap(LineSpacing)))
+			RenderQmFunctionCheckbox(&g_Config.m_QmImeBorder, "Enable IME border", Localize("Enable IME border"), &g_Config.m_QmImeBorder, &ToggleRow, ReadOnly);
+	}
+	if(const auto BorderColorRows = SettingsDependentRows::Reveal("ime-border-color-group", this, Flow, g_Config.m_QmImeBorder != 0))
+	{
+		CUIRect BorderColorRow;
+		if(Flow.Control("ime-border-color", Metrics.m_ButtonHeight, BorderColorRow, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			static CButtonContainer s_BorderColorReset;
+			SSettingsContentMetrics BorderColorMetrics = Metrics;
+			BorderColorMetrics.m_LineSpacing = 0.0f;
+			DoLine_ColorPicker(&s_BorderColorReset, BorderColorMetrics, &BorderColorRow, Localize("Border color"), &g_Config.m_QmImeBorderColor,
+				color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmImeBorderColor, true)), false, nullptr, true, false);
+		}
+	}
+
 	// 目录拥有控件状态，分类页与搜索页打开的是同一组编辑器。
 	static int s_Role = 0;
 	static CUi::SDropDownState s_RoleDropdown;
@@ -173,18 +191,22 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 	DoColorGradientPalette(&Content, Settings.m_pColor, Settings.m_pGradient, Settings.m_GradientSize,
 		&s_aAdd[s_Role], &s_aRemove[s_Role], s_aColors[s_Role].data(), Metrics, false, HasAlpha);
 
-	if(NextRow("ime-opacity"))
+	if(const auto OpacityRows = SettingsDependentRows::Reveal("ime-opacity-group", this, Flow, true))
 	{
-		DrawLabel(Localize("Opacity"));
-		int Opacity = HasAlpha ? Palette.Opacity() : g_Config.m_QmImeOpacity;
-		const int OldOpacity = Opacity;
-		RenderQmSettingsSliderWithValueInput(&s_aOpacityIds[s_Role], Control, &Opacity, 0, 100, "%", ReadOnly);
-		if(Opacity != OldOpacity && !ReadOnly)
+		if(Flow.Control("ime-opacity", RowHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 		{
-			if(HasAlpha)
-				Palette.SetOpacity(Opacity);
-			else
-				g_Config.m_QmImeOpacity = Opacity;
+			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+			DrawLabel(Localize("Opacity"));
+			int Opacity = HasAlpha ? Palette.Opacity() : g_Config.m_QmImeOpacity;
+			const int OldOpacity = Opacity;
+			RenderQmSettingsSliderWithValueInput(&s_aOpacityIds[s_Role], Control, &Opacity, 0, 100, "%", ReadOnly);
+			if(Opacity != OldOpacity && !ReadOnly)
+			{
+				if(HasAlpha)
+					Palette.SetOpacity(Opacity);
+				else
+					g_Config.m_QmImeOpacity = Opacity;
+			}
 		}
 	}
 	static std::array<SQmGradientGeometryState, 4> s_aGeometryStates;

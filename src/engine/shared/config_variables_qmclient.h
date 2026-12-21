@@ -205,6 +205,8 @@ MACRO_CONFIG_INT(QmImeAutoManage, qm_ime_auto_manage, 1, 0, 1, CFGFLAG_CLIENT | 
 MACRO_CONFIG_INT(QmNewIme, qm_new_ime, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable new IME candidate bar")
 MACRO_CONFIG_COL(QmImeBgColor, qm_ime_bg_color, 0x1C1C1E, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar background color")
 MACRO_CONFIG_INT(QmImeOpacity, qm_ime_opacity, 96, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar opacity")
+MACRO_CONFIG_INT(QmImeBorder, qm_ime_border, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show IME candidate bar border")
+MACRO_CONFIG_COL(QmImeBorderColor, qm_ime_border_color, 0x1A0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME candidate bar border color")
 MACRO_CONFIG_COL(QmImeTextColor, qm_ime_text_color, 0xF50000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME text color")
 MACRO_CONFIG_COL(QmImeSelectedTextColor, qm_ime_selected_text_color, 0xFF98D68E, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME selected text color")
 MACRO_CONFIG_COL(QmImeSelectedColor, qm_ime_selected_color, 0x4799FFA1, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME selection background color")

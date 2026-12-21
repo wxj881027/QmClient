@@ -2425,8 +2425,8 @@ namespace ui_token::ime
 	inline constexpr float SHADOW_X = 0.0f;
 	// 投影纵向偏移：往下露一道，读作浮在文字之上。
 	inline constexpr float SHADOW_Y = 2.0f * SCALE;
-	// 描边内缩：描边画在面板内侧，不额外撑大面积。
-	inline constexpr float BORDER_INSET = 0.35f * SCALE;
+	// 描边宽度（内缩）：描边画在面板内侧，不额外撑大面积；加粗到约 2 物理像素档才看得出边框。
+	inline constexpr float BORDER_INSET = 0.9f * SCALE;
 	// 编码行文字的左右内边距。
 	inline constexpr float COMPOSITION_TEXT_PADDING_X = 4.6f * SCALE;
 	// 候选序号与候选词之间的间距。
