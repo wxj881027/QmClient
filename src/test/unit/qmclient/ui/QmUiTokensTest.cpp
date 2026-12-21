@@ -368,6 +368,18 @@ TEST(QmUiTokensThemePreset, DefaultPresetMatchesBundledDefaults)
 	EXPECT_EQ(g_Config.m_QmUiCardBorderColor, 0x640000FFu);
 	EXPECT_EQ(g_Config.m_QmHudIslandBgColor, 0x98950Cu);
 	EXPECT_EQ(g_Config.m_QmHudNotificationsBgColor, 0x8098950Cu);
+	// 弹层底默认配色与控件底一致（黑色 32%），但仍是独立配置。
+	EXPECT_EQ(g_Config.m_QmUiControlColor, 0x000000u);
+	EXPECT_EQ(g_Config.m_QmUiControlOpacity, 32);
+	EXPECT_EQ(g_Config.m_QmUiLayerColor, 0x000000u);
+	EXPECT_EQ(g_Config.m_QmUiLayerOpacity, 32);
+	EXPECT_EQ(ResolveConfiguredDropdownListTheme().m_Surface, ResolveConfiguredControlSurface());
+	// 灵动岛默认底 #050b1380：RGB(5, 11, 19) 配 50% 透明。
+	const ColorRGBA Island = ResolveConfiguredHudIslandBackground();
+	EXPECT_NEAR(Island.r, 5.0f / 255.0f, 0.002f);
+	EXPECT_NEAR(Island.g, 11.0f / 255.0f, 0.002f);
+	EXPECT_NEAR(Island.b, 19.0f / 255.0f, 0.002f);
+	EXPECT_NEAR(Island.a, 0.5f, 0.002f);
 }
 
 TEST(QmUiTokensThemePreset, EditingThemeSwitchesToCustomAndDefaultBackupRestores)

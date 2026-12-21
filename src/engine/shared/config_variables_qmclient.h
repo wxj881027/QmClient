@@ -129,10 +129,11 @@ MACRO_CONFIG_INT(QmColorPickerShape, qm_color_picker_shape, 0, 0, 1, CFGFLAG_CLI
 MACRO_CONFIG_STR(QmColorPickerPalette, qm_color_picker_palette, 4096, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Color picker saved swatches (format: name|#hex entries separated by semicolons)")
 // 控件与弹层各自只留一份背景色：按钮/输入框原本各有一份配置，展开列表/二级菜单也是。
 // 它们在界面上承担的是同一角色（控件底 / 浮层底），分开配置只会让两处慢慢漂开。
+// 弹层底默认值与控件底一致（黑色 32%），但仍保留独立配置，可单独调整。
 // 未发布，直接改名称与默认值，不做旧配置迁移。
 MACRO_CONFIG_COL(QmUiControlColor, qm_ui_control_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Control background color")
 MACRO_CONFIG_INT(QmUiControlOpacity, qm_ui_control_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Control background opacity percentage")
-MACRO_CONFIG_COL(QmUiLayerColor, qm_ui_layer_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background color")
+MACRO_CONFIG_COL(QmUiLayerColor, qm_ui_layer_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background color")
 MACRO_CONFIG_INT(QmUiLayerOpacity, qm_ui_layer_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background opacity percentage")
 MACRO_CONFIG_INT(QmUiTextColorMode, qm_ui_text_color_mode, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Text color mode: 0 white, 1 black, 2 rainbow, 3 custom")
 MACRO_CONFIG_COL(QmUiTextCustomColor, qm_ui_text_custom_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom text color")
@@ -860,6 +861,7 @@ MACRO_CONFIG_INT(QmHudIslandAlwaysShowTrackDetails, qm_hud_island_always_show_tr
 MACRO_CONFIG_INT(QmHudIslandSaveMessages, qm_hud_island_save_messages, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Save and restore notifications")
 MACRO_CONFIG_INT(QmHudIslandHighlights, qm_hud_island_highlights, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight save notifications")
 MACRO_CONFIG_INT(QmHudIslandQq, qm_hud_island_qq, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Read QQ messages from Windows notifications")
+// 灵动岛默认底 #050b1380：HSL(0x98, 0x95, 0x0C) = RGB(5, 11, 19)，配 50% 透明。
 MACRO_CONFIG_COL(QmHudIslandBgColor, qm_hud_island_bg_color, 0x98950C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background color")
 MACRO_CONFIG_INT(QmHudIslandBgOpacity, qm_hud_island_bg_opacity, 50, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background alpha")
 MACRO_CONFIG_STR(QmHudEditorLayout, qm_hud_editor_layout, 2048, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD editor layout")

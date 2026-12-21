@@ -869,6 +869,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			// 控件底与弹层底各只留一行：按钮/输入框同属「控件」，展开列表/二级菜单同属「弹层」，
 			// 分两行配置时用户得同时调两处才能改对一块区域，还容易调成两种底色。
+			// 弹层底默认值与控件底一致（黑色 32%），但两行独立配置仍可分别调整。
 			RowAction("graphics-control-surface", GraphicsMetrics.m_ButtonHeight, [&](CUIRect ControlColorRow) {
 				static CButtonContainer s_ControlColorResetId;
 
