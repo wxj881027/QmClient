@@ -322,38 +322,36 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 		}
 	};
 
+	auto RenderToggle = [&](const char *pTextId, const char *pText, int *pValue) {
+		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			RenderQmFunctionCheckbox(pValue, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+	};
+
 	static int s_QmFriendAutoFollowDelayInputId;
 	static int s_QmFriendOnlineRefreshSecondsInputId;
-	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
-		{
-			{&g_Config.m_QmFriendLastSeen, "Show friends' last seen dates (DDStats)", Localize("Show friends' last seen dates (DDStats)")},
-			{&g_Config.m_QmFriendOnlineNotify, "Notify when friends come online", Localize("Notify when friends come online")},
-			{&g_Config.m_QmFriendOnlineAutoRefresh, "Auto refresh server list", Localize("Auto refresh server list")},
-		},
-		CurrentSettingsContentMetrics(), !PrewarmOnly);
-	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
-		{
-			{&g_Config.m_QmFriendEnterAutoGreet, "Auto greet friends entering map", Localize("Auto greet friends entering map")},
-			{&g_Config.m_QmFriendEnterBroadcast, "Large text announcement for friend joining", Localize("Large text announcement for friend joining")},
-		},
-		CurrentSettingsContentMetrics(), !PrewarmOnly);
-	if(const auto FriendAnnouncementRows = SettingsDependentRows::Reveal("friend-announcement", this, Flow, g_Config.m_QmFriendEnterBroadcast))
-	{
-		static CLineInput s_FriendEnterBroadcastText(g_Config.m_QmFriendEnterBroadcastText, sizeof(g_Config.m_QmFriendEnterBroadcastText));
-		RenderText("qmclient-friend-notifications-large-text-content", "Large text content", &s_FriendEnterBroadcastText, "Please use %s as friend name");
-	}
+	// 从属行紧跟各自父开关声明，不能统一堆到卡底，否则会排在无关开关下面。
+	RenderToggle("Show friends' last seen dates (DDStats)", "Show friends' last seen dates (DDStats)", &g_Config.m_QmFriendLastSeen);
+	RenderToggle("Notify when friends come online", "Notify when friends come online", &g_Config.m_QmFriendOnlineNotify);
+	RenderToggle("Auto refresh server list", "Auto refresh server list", &g_Config.m_QmFriendOnlineAutoRefresh);
+	if(const auto RefreshIntervalRows = SettingsDependentRows::Reveal("refresh-interval", this, Flow, g_Config.m_QmFriendOnlineAutoRefresh))
+		RenderValue("qmclient-friend-notifications-refresh-interval", "Refresh interval", &s_QmFriendOnlineRefreshSecondsInputId, &g_Config.m_QmFriendOnlineRefreshSeconds, 5, 300, "s");
+	RenderToggle("Auto greet friends entering map", "Auto greet friends entering map", &g_Config.m_QmFriendEnterAutoGreet);
 	if(const auto FriendGreetingRows = SettingsDependentRows::Reveal("friend-greeting", this, Flow, g_Config.m_QmFriendEnterAutoGreet))
 	{
 		static CLineInput s_FriendEnterGreetText(g_Config.m_QmFriendEnterGreetText, sizeof(g_Config.m_QmFriendEnterGreetText));
 		RenderText("qmclient-friend-notifications-greeting-text", "Greeting text", &s_FriendEnterGreetText, "Leave empty to disable");
+	}
+	RenderToggle("Large text announcement for friend joining", "Large text announcement for friend joining", &g_Config.m_QmFriendEnterBroadcast);
+	if(const auto FriendAnnouncementRows = SettingsDependentRows::Reveal("friend-announcement", this, Flow, g_Config.m_QmFriendEnterBroadcast))
+	{
+		static CLineInput s_FriendEnterBroadcastText(g_Config.m_QmFriendEnterBroadcastText, sizeof(g_Config.m_QmFriendEnterBroadcastText));
+		RenderText("qmclient-friend-notifications-large-text-content", "Large text content", &s_FriendEnterBroadcastText, "Please use %s as friend name");
 	}
 	float SectionReveal = 0.0f;
 	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:friend_notify", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly))
 	{
 		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 		RenderValue("qmclient-friend-auto-follow-delay", "Auto-follow delay", &s_QmFriendAutoFollowDelayInputId, &g_Config.m_QmFriendAutoFollowDelay, 0, 30, "s");
-		if(const auto RefreshIntervalRows = SettingsDependentRows::Reveal("refresh-interval", this, Flow, g_Config.m_QmFriendOnlineAutoRefresh))
-			RenderValue("qmclient-friend-notifications-refresh-interval", "Refresh interval", &s_QmFriendOnlineRefreshSecondsInputId, &g_Config.m_QmFriendOnlineRefreshSeconds, 5, 300, "s");
 	}
 }
 

@@ -145,20 +145,7 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 #endif
 	}
 
-	// 系统媒体控制是 HUD 级功能（灵动岛与原版 HUD 都用它），不随灵动岛开关隐藏。
-	// 来源开关决定是否读取系统媒体会话（Windows SMTC / Linux MPRIS，含网易云、
-	// Spotify、LX Music 等来源）；显示开关只控制 HUD 是否绘制歌曲信息。两者语义不同。
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcEnable, "Enable system media control", Localize("Enable system media control"), &g_Config.m_QmSmtcEnable);
-	if(const auto SmtcRows = SettingsDependentRows::Reveal("smtc-enabled", this, Flow, g_Config.m_QmSmtcEnable))
-	{
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcShowHud, "Show system media info on HUD", Localize("Show system media info on HUD"), &g_Config.m_QmSmtcShowHud);
-		// 歌名/歌手常显只作用于灵动岛里的系统媒体信息，因此同时跟随灵动岛与 HUD 显示开关。
-		if(const auto TrackDetailsRows = SettingsDependentRows::Reveal("system-media-hud-details", this, Flow, g_Config.m_QmHudIslandEnabled && g_Config.m_QmSmtcShowHud))
-		{
-			DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
-		}
-	}
-
+	// 灵动岛外观属于「Enable Dynamic Island」从属块，紧跟灵动岛总开关组，不能落到系统媒体行之后。
 	if(const auto IslandPersonalization = SettingsDependentRows::Reveal("island-personalization", this, Flow, g_Config.m_QmHudIslandEnabled))
 	{
 		float SectionReveal = 0.0f;
@@ -175,6 +162,20 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 			{
 				DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
 			}
+		}
+	}
+
+	// 系统媒体控制是 HUD 级功能（灵动岛与原版 HUD 都用它），不随灵动岛开关隐藏。
+	// 来源开关决定是否读取系统媒体会话（Windows SMTC / Linux MPRIS，含网易云、
+	// Spotify、LX Music 等来源）；显示开关只控制 HUD 是否绘制歌曲信息。两者语义不同。
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcEnable, "Enable system media control", Localize("Enable system media control"), &g_Config.m_QmSmtcEnable);
+	if(const auto SmtcRows = SettingsDependentRows::Reveal("smtc-enabled", this, Flow, g_Config.m_QmSmtcEnable))
+	{
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcShowHud, "Show system media info on HUD", Localize("Show system media info on HUD"), &g_Config.m_QmSmtcShowHud);
+		// 歌名/歌手常显只作用于灵动岛里的系统媒体信息，因此同时跟随灵动岛与 HUD 显示开关。
+		if(const auto TrackDetailsRows = SettingsDependentRows::Reveal("system-media-hud-details", this, Flow, g_Config.m_QmHudIslandEnabled && g_Config.m_QmSmtcShowHud))
+		{
+			DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
 		}
 	}
 }
@@ -683,13 +684,14 @@ void CMenus::RenderQmHudGoresDrownBoardContent(CUIRect &Content, float LineHeigh
 			if(NewMode != CurrentMode)
 				g_Config.m_QmGoresRelativeProgressMode = NewMode;
 		}
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressTeamOnly, "Team only", Localize("Team only"), &g_Config.m_QmGoresRelativeProgressTeamOnly);
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressUnfrozenOnly, "Unfrozen Tees only", Localize("Unfrozen Tees only"), &g_Config.m_QmGoresRelativeProgressUnfrozenOnly);
+		// 「Tees per side」由「Display style」控制，紧跟其后，不能排在 Team only / Unfrozen Tees only 开关之后。
 		if(const auto TeeRows = SettingsDependentRows::Reveal("gores-relative-progress-tees", this, Flow, g_Config.m_QmGoresRelativeProgressMode == 1))
 		{
 			static int s_QmGoresRelativeProgressMaxTeesInputId;
 			RenderValue("qmclient-gores-relative-progress-max-tees", "Tees per side", &s_QmGoresRelativeProgressMaxTeesInputId, &g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
 		}
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressTeamOnly, "Team only", Localize("Team only"), &g_Config.m_QmGoresRelativeProgressTeamOnly);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressUnfrozenOnly, "Unfrozen Tees only", Localize("Unfrozen Tees only"), &g_Config.m_QmGoresRelativeProgressUnfrozenOnly);
 		static int s_QmGoresRelativeProgressOpacityInputId;
 		RenderValue("qmclient-gores-relative-progress-opacity", "Panel opacity", &s_QmGoresRelativeProgressOpacityInputId, &g_Config.m_QmGoresRelativeProgressOpacity, 0, 100, "%");
 	}

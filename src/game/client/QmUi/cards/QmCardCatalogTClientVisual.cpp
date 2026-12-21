@@ -618,6 +618,15 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 			if(Flow.Input() && !Ui()->RenderOnly() && New != Old)
 				g_Config.m_QmTeeTrailColorMode = New + 1;
 		}
+		// 纯色颜色行由「color-mode」控制，紧跟其后，不能排在 trail-style 行下面。
+		if(const auto TeeTrailSolidColorRows = SettingsDependentRows::Reveal("tee-trail-solid-color", this, Flow, g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID))
+		{
+			if(Flow.Control("solid-color", LineSize, Row, RowSpacing))
+			{
+				static CButtonContainer s_TeeTrailColor;
+				DoLine_ColorPicker(&s_TeeTrailColor, CurrentSettingsContentMetrics(), &Row, Localize("Tee trail color"), &g_Config.m_QmTeeTrailColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeeTrailColor)), false);
+			}
+		}
 		if(Flow.Control("trail-style", LineSize, Row, RowSpacing))
 		{
 			const char *apNames[] = {
@@ -653,14 +662,6 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 			const int New = DoSettingsDropDown(&Row, Old, apNames, std::size(apNames), s_TrailStyleDropDownState, {}, &g_Config.m_QmTeeTrailStyle);
 			if(Flow.Input() && !Ui()->RenderOnly() && New != Old && New >= 0 && New < int(std::size(aStyleIds)))
 				g_Config.m_QmTeeTrailStyle = aStyleIds[New];
-		}
-		if(const auto TeeTrailSolidColorRows = SettingsDependentRows::Reveal("tee-trail-solid-color", this, Flow, g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID))
-		{
-			if(Flow.Control("solid-color", LineSize, Row, RowSpacing))
-			{
-				static CButtonContainer s_TeeTrailColor;
-				DoLine_ColorPicker(&s_TeeTrailColor, CurrentSettingsContentMetrics(), &Row, Localize("Tee trail color"), &g_Config.m_QmTeeTrailColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeeTrailColor)), false);
-			}
 		}
 		if(Flow.Control("tee-trail-width", LineSize, Row, RowSpacing))
 		{

@@ -495,6 +495,9 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 				});
 				Toggle(&g_Config.m_QmTitleShowLogo, "qm-title-show-logo", Localize("Show the QmClient logo on the title"));
 			}
+			// 括号行受「Show title backdrop」开关控制，必须紧跟其父开关组，不能落到卡底其它开关下面。
+			if(const auto TitleBracketsRows = SettingsDependentRows::Reveal("title-brackets", pMenus, Flow, !g_Config.m_QmTitleBackdropEnabled))
+				Toggle(&g_Config.m_QmTitleTextBrackets, "qm-title-text-brackets", Localize("Show brackets around plain titles"));
 			const auto Picker = [&](CUIRect Row, CButtonContainer &Reset, const char *pLabel, unsigned &Color, ColorRGBA Default) {
 				SSettingsContentMetrics ColorMetrics = Metrics;
 				ColorMetrics.m_LineSpacing = 0.0f;
@@ -542,8 +545,6 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			}
 			Flow.SpaceExact(PaletteGroup.SlotPadding());
 			Toggle(&g_Config.m_QmTitleTextShimmer, "qm-title-text-shimmer", Localize("Subtle title text shimmer"));
-			if(const auto TitleBracketsRows = SettingsDependentRows::Reveal("title-brackets", pMenus, Flow, !g_Config.m_QmTitleBackdropEnabled))
-				Toggle(&g_Config.m_QmTitleTextBrackets, "qm-title-text-brackets", Localize("Show brackets around plain titles"));
 		}
 
 		CUIRect Preview, PreviewLabel, TitlePreviewArea;

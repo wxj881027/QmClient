@@ -245,7 +245,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 	};
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsHud, "Show player stats HUD", Localize("Show player stats HUD"), &g_Config.m_QmPlayerStatsHud);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgress, "Map progress bar", Localize("Map progress bar"), &g_Config.m_QmPlayerStatsMapProgress);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsResetOnJoin, "Reset stats when joining a server", Localize("Reset stats when joining a server"), &g_Config.m_QmPlayerStatsResetOnJoin);
+	// 地图进度条的从属设置紧跟其父开关，不能排在「Reset stats」等无关开关之后。
 	if(const auto PlayerStatsMapProgressRevealScope = SettingsDependentRows::Reveal("player-stats-map-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgress))
 	{
 		CUIRect LocationRow, LocationLabel, LocationControl;
@@ -264,17 +264,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
-		{
-			static CButtonContainer s_MapProgressColorId;
-			{
-				CUIRect ColorRow;
-				if(Flow.Control("hud-QmPlayerStatsMapProgressColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow))
-				{
-					DoLine_ColorPicker(&s_MapProgressColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Progress bar color"), &g_Config.m_QmPlayerStatsMapProgressColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmPlayerStatsMapProgressColor, true)), false, nullptr, true);
-				}
-				Flow.Space(ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing));
-			}
-		}
+		// 独立进度条的尺寸参数紧跟「Progress bar location」父行，颜色行在从属块之后。
 		if(const auto StandaloneProgressRows = SettingsDependentRows::Reveal("standalone-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgressStyle == 0))
 		{
 			CUIRect Row, LabelColumn, ControlColumn;
@@ -296,6 +286,18 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 			RenderValue("qmclient-player-data-horizontal-position", Localizable("Horizontal position"), &s_QmPlayerStatsMapProgressPosXInputId, &g_Config.m_QmPlayerStatsMapProgressPosX, 0, 100, "%");
 			RenderValue("qmclient-player-data-vertical-position", Localizable("Vertical position"), &s_QmPlayerStatsMapProgressPosYInputId, &g_Config.m_QmPlayerStatsMapProgressPosY, 0, 100, "%");
 		}
+		{
+			static CButtonContainer s_MapProgressColorId;
+			{
+				CUIRect ColorRow;
+				if(Flow.Control("hud-QmPlayerStatsMapProgressColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow))
+				{
+					DoLine_ColorPicker(&s_MapProgressColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Progress bar color"), &g_Config.m_QmPlayerStatsMapProgressColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmPlayerStatsMapProgressColor, true)), false, nullptr, true);
+				}
+				Flow.Space(ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing));
+			}
+		}
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgressDbgRoute, "Show dotted map route debug", Localize("Show dotted map route debug"), &g_Config.m_QmPlayerStatsMapProgressDbgRoute);
 	}
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsResetOnJoin, "Reset stats when joining a server", Localize("Reset stats when joining a server"), &g_Config.m_QmPlayerStatsResetOnJoin);
 }
