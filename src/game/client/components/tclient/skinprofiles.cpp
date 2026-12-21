@@ -186,7 +186,12 @@ void CSkinProfiles::ApplyProfile(int Dummy, const CProfile &Profile)
 		}
 	}
 	if(Profile.Has(PROFILE_FIELD_EMOTE) && Profile.m_Emote >= EMOTE_NORMAL && Profile.m_Emote < NUM_EMOTES)
+	{
 		(Dummy ? g_Config.m_ClDummyDefaultEyes : g_Config.m_ClPlayerDefaultEyes) = Profile.m_Emote;
+		// 默认眼睛只在进服时读取；应用身份时顺带发送 /emote，让当前 Tee 立即切换。
+		if(GameClient()->ClientStateOnline())
+			GameClient()->m_Emoticon.EyeEmote(Profile.m_Emote, Dummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN);
+	}
 	if(Profile.Has(PROFILE_FIELD_NAME) && Profile.m_Name[0] != '\0')
 		str_copy(Dummy ? g_Config.m_ClDummyName : g_Config.m_PlayerName, Profile.m_Name); // TODO m_ClPlayerName
 	if(const char *pClan = Profile.AppliedClan())

@@ -851,6 +851,7 @@ void CGameClient::OnConsoleInit()
 	pConsole->Chain("player_color_body", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player_color_feet", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player_skin", ConchainSpecialInfoupdate, this);
+	pConsole->Chain("player_default_eyes", ConchainPlayerDefaultEyes, this);
 
 	pConsole->Chain("player7_skin", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player7_skin_body", ConchainSpecialInfoupdate, this);
@@ -879,6 +880,7 @@ void CGameClient::OnConsoleInit()
 	pConsole->Chain("dummy_color_body", ConchainSpecialDummyInfoupdate, this);
 	pConsole->Chain("dummy_color_feet", ConchainSpecialDummyInfoupdate, this);
 	pConsole->Chain("dummy_skin", ConchainSpecialDummyInfoupdate, this);
+	pConsole->Chain("dummy_default_eyes", ConchainDummyDefaultEyes, this);
 
 	pConsole->Chain("dummy7_skin", ConchainSpecialDummyInfoupdate, this);
 	pConsole->Chain("dummy7_skin_body", ConchainSpecialDummyInfoupdate, this);
@@ -7611,6 +7613,23 @@ void CGameClient::ConchainSpecialDummyInfoupdate(IConsole::IResult *pResult, voi
 	pfnCallback(pResult, pCallbackUserData);
 	if(pResult->NumArguments() && pThis->CanRunRuntimeConfigConchainEffects())
 		pThis->SendDummyInfo(false);
+}
+
+void CGameClient::ConchainPlayerDefaultEyes(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
+{
+	CGameClient *pThis = static_cast<CGameClient *>(pUserData);
+	pfnCallback(pResult, pCallbackUserData);
+	// default_eyes 平时只在进服时发送；身份/绑定菜单在局内改它时必须立即生效。
+	if(pResult->NumArguments() && pThis->CanRunRuntimeConfigConchainEffects() && pThis->ClientStateOnline())
+		pThis->m_Emoticon.EyeEmote(g_Config.m_ClPlayerDefaultEyes, IClient::CONN_MAIN);
+}
+
+void CGameClient::ConchainDummyDefaultEyes(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
+{
+	CGameClient *pThis = static_cast<CGameClient *>(pUserData);
+	pfnCallback(pResult, pCallbackUserData);
+	if(pResult->NumArguments() && pThis->CanRunRuntimeConfigConchainEffects() && pThis->ClientStateOnline())
+		pThis->m_Emoticon.EyeEmote(g_Config.m_ClDummyDefaultEyes, IClient::CONN_DUMMY);
 }
 
 void CGameClient::ConchainSpecialDummy(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)

@@ -178,7 +178,7 @@ public:
 
 	void Emote(int Emoticon, bool ForceLaunch = false);
 	void SuperEmote(int Emoticon);
-	void EyeEmote(int EyeEmote);
+	void EyeEmote(int EyeEmote, int Connection = -1);
 	void TriggerLocalBlink();
 	bool ShouldRenderLocalBlink(int ClientId) const;
 	// 头顶大表情（super emote）：本机自己与远端玩家的超大表情各记一份，带过期 tick。
