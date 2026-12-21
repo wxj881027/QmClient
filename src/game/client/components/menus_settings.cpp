@@ -231,7 +231,7 @@ namespace
 
 	bool UseLanguagePageCache()
 	{
-		return g_Localization.Languages().size() <= QM_LANGUAGE_ROW_CACHE_CAPACITY;
+		return g_Localization.LanguageSelectionRowCount() <= (int)QM_LANGUAGE_ROW_CACHE_CAPACITY;
 	}
 	// 内置英语在索引里没有文件名；空 TextId 无法进入文本计划，会每帧报
 	// missing_descriptor。给默认语言一个稳定 id，其余语言仍用文件名。
@@ -239,6 +239,9 @@ namespace
 	{
 		return Language.m_Filename.empty() ? "language-default" : Language.m_Filename.c_str();
 	}
+	// 语言选择列表最前面的「跟随系统语言」行：固定文本 id 与按钮 id。
+	constexpr const char *LANGUAGE_SYSTEM_ROW_TEXT_ID = "language-system";
+	constexpr const char *LANGUAGE_SYSTEM_ROW_BUTTON_ID = "language-system-row";
 
 	const char *SettingsPageName(const int Page)
 	{
@@ -311,7 +314,7 @@ void CMenus::RenderSettingsGeneral(CUIRect MainView)
 		qm_card_catalog::BuildCards(CardBuild, qm_card_catalog::CatalogPageStableIds("general"), vCards);
 	};
 	const uint64_t GeneralToggleMask = qm_card_catalog::GeneralMeasureContentRevision();
-	const uint64_t GeneralLayoutRevision = ResolveSettingsGeneralLayoutRevision(RenderOnly, GeneralToggleMask, MainView.h, (int)g_Localization.Languages().size(), (int)GameClient()->m_MenuBackground.GetThemes().size());
+	const uint64_t GeneralLayoutRevision = ResolveSettingsGeneralLayoutRevision(RenderOnly, GeneralToggleMask, MainView.h, g_Localization.LanguageSelectionRowCount(), (int)GameClient()->m_MenuBackground.GetThemes().size());
 	const uint64_t DefinitionsRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, GeneralLayoutRevision);
 
 	const SQmScrollRequest ScrollRequest{EQmScrollProfile::SETTINGS_OUTER};
@@ -764,12 +767,15 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 	const auto TextLayout = TextRender()->GetTextContainerLayout();
 	if(LanguageChanged || LabelWidthChanged || FontSizeChanged || gs_LanguageTextLayout != TextLayout)
 		gs_LanguagePageCacheComplete = false;
-	bool LabelCacheInvalid = g_Localization.Languages().size() > QM_LANGUAGE_ROW_CACHE_CAPACITY;
+	const int NumRows = g_Localization.LanguageSelectionRowCount();
+	bool LabelCacheInvalid = NumRows > (int)QM_LANGUAGE_ROW_CACHE_CAPACITY;
 	if(ForceComplete && !LabelCacheInvalid)
 	{
-		for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
+		// 「跟随系统语言」行与语言行共用同一份文本容器校验与预热循环。
+		for(int Row = 0; Row < NumRows; ++Row)
 		{
-			CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(g_Localization.Languages()[i]));
+			const char *pTextId = Row == 0 ? LANGUAGE_SYSTEM_ROW_TEXT_ID : LanguageRowTextId(g_Localization.Languages()[Row - 1]);
+			CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, pTextId);
 			if(!LabelElement.Rect(0)->m_UITextContainer.Valid() || LabelElement.Rect(0)->m_TextLayout != TextLayout)
 			{
 				LabelCacheInvalid = true;
@@ -788,23 +794,26 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 	}
 
 	CUIRect Content = LanguageListRowRect(List, RowLayout);
-	for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
+	for(int Row = 0; Row < NumRows; ++Row)
 	{
-		const auto &Language = g_Localization.Languages()[i];
+		const bool SystemRow = Row == 0;
+		const CLanguage *pLanguage = SystemRow ? nullptr : &g_Localization.Languages()[Row - 1];
+		const char *pTextId = SystemRow ? LANGUAGE_SYSTEM_ROW_TEXT_ID : LanguageRowTextId(*pLanguage);
+		const char *pLabelText = SystemRow ? Localize("Follow system language") : pLanguage->m_Name.c_str();
 		CUIRect ItemRect;
 		Content.HSplitTop(RowLayout.m_RowHeight, &ItemRect, &Content);
-		if(i + 1 < g_Localization.Languages().size())
+		if(Row + 1 < NumRows)
 			Content.HSplitTop(RowLayout.m_RowSpacing, nullptr, &Content);
 
 		CUIRect Label;
 		CUIRect RowContent = LanguageListRowContentRect(ItemRect, RowLayout);
 		RowContent.VSplitLeft(RowLayout.m_FlagWidth, nullptr, &Label);
-		CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(Language));
+		CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, pTextId);
 		CUIElement::SUIElementRect &RectEl = *LabelElement.Rect(0);
-		const bool NeedsTextContainer = Ui()->LabelStreamedNeedsBuild(RectEl, Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr);
+		const bool NeedsTextContainer = Ui()->LabelStreamedNeedsBuild(RectEl, Label, pLabelText, Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr);
 		if(!CollectingPlan && !ForceComplete && NeedsTextContainer && !SettingsWarmupConsumeBudget(m_SettingsFrameBudget, ESettingsWarmupCost::TEXT_CONTAINER))
 			return;
-		DoSettingsLabelStreamed(LabelElement, &Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr, false);
+		DoSettingsLabelStreamed(LabelElement, &Label, pLabelText, Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr, false);
 	}
 
 	// 计划收集只负责产出 descriptor/矩形；缓存完成标记留给真实可见趟。
@@ -861,13 +870,15 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	static CScrollRegion s_MeasurementLanguageScrollRegion;
 	CScrollRegion &LanguageScrollRegion = MeasurementPass ? s_MeasurementLanguageScrollRegion : gs_LanguageScrollRegion;
 	const CLanguage *pActivatedLanguage = nullptr;
+	bool ActivatedSystem = false;
 	bool FoundSelectedLanguage = false;
 
 	vec2 ScrollOffset(0.0f, 0.0f);
 	static float s_PrevLanguageScrollY = 0.0f;
 	const SLanguageListRowLayout RowLayout = ResolveLanguageListRowLayout(Metrics);
-	const int NumLanguages = (int)g_Localization.Languages().size();
-	const int VisibleRows = ResolveLanguageListVisibleRows(MainView.h, NumLanguages, RowLayout);
+	const int NumRows = g_Localization.LanguageSelectionRowCount();
+	const bool FollowSystem = g_Config.m_QmLanguageFollowSystem != 0;
+	const int VisibleRows = ResolveLanguageListVisibleRows(MainView.h, NumRows, RowLayout);
 	// 容器高度按「完整行 + 上下两档内边距」反推（与 CListBox 同一条 PaddedRowsHeight）：
 	// 首/末行胶囊既不会被容器圆角切掉，也不会因为让出内边距而少显示一行。父矩形连
 	// 一行都放不下（窗口极窄）时按它的实际高度收敛，避免画到卡片外。
@@ -949,14 +960,19 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	s_SelectedFeedback.BeginFrame(Ui()->QmAnimationRuntime(), FeedbackKey, SnapFeedback, UpdateFeedback);
 	s_HoverFeedback.BeginFrame(Ui()->QmAnimationRuntime(), FeedbackKey ^ 0x9E3779B97F4A7C15ULL, SnapFeedback, UpdateFeedback);
 	const float EntryFadeValue = QmListEntryFade(EntryElapsed, g_Config.m_QmUiMotionLevel);
-	for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
+	const auto LanguageTextElement = [this](const CLanguage &Language) -> CUIElement & {
+		return SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(Language));
+	};
+	for(int Row = 0; Row < NumRows; ++Row)
 	{
-		const auto &Language = g_Localization.Languages()[i];
+		const bool SystemRow = Row == 0;
+		const CLanguage *pLanguage = SystemRow ? nullptr : &g_Localization.Languages()[Row - 1];
+		const char *pRowText = SystemRow ? Localize("Follow system language") : pLanguage->m_Name.c_str();
 		CUIRect ItemRect;
 		Content.HSplitTop(RowLayout.m_RowHeight, &ItemRect, &Content);
-		if(i + 1 < g_Localization.Languages().size())
+		if(Row + 1 < NumRows)
 			Content.HSplitTop(RowLayout.m_RowSpacing, nullptr, &Content);
-		const bool Selected = !FoundSelectedLanguage && str_comp(Language.m_Filename.c_str(), g_Config.m_ClLanguagefile) == 0;
+		const bool Selected = !FoundSelectedLanguage && (SystemRow ? FollowSystem : str_comp(pLanguage->m_Filename.c_str(), g_Config.m_ClLanguagefile) == 0);
 		if(Selected)
 			FoundSelectedLanguage = true;
 		const bool Visible = LanguageScrollRegion.AddRect(ItemRect, s_ScrollToInitialSelection && Selected, Selected);
@@ -968,19 +984,25 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		if(EntryFadeValue < 0.999f)
 			EntryFade.emplace(Ui(), EntryFadeValue);
 
-		void *pRowId = UseCache ? static_cast<void *>(&gs_aLanguageRowIds[i]) : const_cast<char *>(Language.m_Filename.c_str());
-		Ui()->DoConfigTooltip(pRowId, &ItemRect, g_Config.m_ClLanguagefile);
+		void *pRowId = UseCache ? static_cast<void *>(&gs_aLanguageRowIds[Row]) :
+					  (SystemRow ? static_cast<void *>(const_cast<char *>(LANGUAGE_SYSTEM_ROW_BUTTON_ID)) : static_cast<void *>(const_cast<char *>(pLanguage->m_Filename.c_str())));
+		Ui()->DoConfigTooltip(pRowId, &ItemRect, SystemRow ? static_cast<const void *>(&g_Config.m_QmLanguageFollowSystem) : static_cast<const void *>(g_Config.m_ClLanguagefile));
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 		const int ButtonResult = Ui()->DoButtonLogic(pRowId, 0, &ItemRect, BUTTONFLAG_LEFT);
 		if(ButtonResult)
-			pActivatedLanguage = &Language;
+		{
+			if(SystemRow)
+				ActivatedSystem = true;
+			else
+				pActivatedLanguage = pLanguage;
+		}
 
 		if(Selected)
-			s_SelectedFeedback.Observe((int)i);
-		const float SelectedAlpha = s_SelectedFeedback.Alpha((int)i);
+			s_SelectedFeedback.Observe(Row);
+		const float SelectedAlpha = s_SelectedFeedback.Alpha(Row);
 		if(Ui()->HotItem() == pRowId)
-			s_HoverFeedback.Observe((int)i);
-		const float HoverAlpha = s_HoverFeedback.Alpha((int)i);
+			s_HoverFeedback.Observe(Row);
+		const float HoverAlpha = s_HoverFeedback.Alpha(Row);
 		// 整行胶囊：圆角取自行高，宽高与绘制都走公共 DrawRoundedSurface。
 		// 悬浮与选中同一份强调色（QmControlTheme().m_Selected 由 qm_ui_accent_color 派生，
 		// 由强调色派生、alpha 0.22），都按 token 原色整行填充、不加描边；悬浮先画、
@@ -1002,18 +1024,19 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		FlagRect.VMargin(6.0f, &FlagRect);
 		FlagRect.HMargin(3.0f, &FlagRect);
 		// 国旗是裸纹理 quad（不经过 CUi 显隐系数），行淡入系数单独传入。
-		GameClient()->m_CountryFlags.Render(Language.m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
+		// 「跟随系统语言」行复用 countryflags 的 default（None）旗标。
+		GameClient()->m_CountryFlags.Render(SystemRow ? -1 : pLanguage->m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
 		if(UseCache)
 		{
-			CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(Language));
+			CUIElement &LabelElement = SystemRow ? SettingsTextElement(SETTINGS_LANGUAGE, -1, LANGUAGE_SYSTEM_ROW_TEXT_ID) : LanguageTextElement(*pLanguage);
 			if(LabelElement.Rect(0)->m_UITextContainer.Valid())
 				++CacheHits;
 			else
 				++CacheMisses;
-			DoSettingsLabelStreamed(LabelElement, &Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML);
+			DoSettingsLabelStreamed(LabelElement, &Label, pRowText, Metrics.m_BodySize, TEXTALIGN_ML);
 		}
 		else
-			Ui()->DoLabel(&Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML);
+			Ui()->DoLabel(&Label, pRowText, Metrics.m_BodySize, TEXTALIGN_ML);
 	}
 	s_SelectedFeedback.EndFrame();
 	s_HoverFeedback.EndFrame();
@@ -1034,7 +1057,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		SQmMenuUiFramePerf MenuUiPerf;
 		MenuUiPerf.m_pPage = "settings:language";
 		MenuUiPerf.m_pOperation = "language_list_scroll";
-		MenuUiPerf.m_ItemsTotal = (int)g_Localization.Languages().size();
+		MenuUiPerf.m_ItemsTotal = NumRows;
 		MenuUiPerf.m_ItemsVisible = VisibleLanguages;
 		MenuUiPerf.m_ItemsProcessed = VisibleLanguages;
 		MenuUiPerf.m_ItemsSkipped = std::max(0, MenuUiPerf.m_ItemsTotal - VisibleLanguages);
@@ -1044,13 +1067,26 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		QmLogMenuUiFramePerf(MenuUiPerf, Client());
 	}
 
-	if(pActivatedLanguage != nullptr && str_comp(pActivatedLanguage->m_Filename.c_str(), g_Config.m_ClLanguagefile) != 0)
+	if(ActivatedSystem)
 	{
-		str_copy(g_Config.m_ClLanguagefile, pActivatedLanguage->m_Filename.c_str());
-		GameClient()->OnLanguageChange();
+		g_Config.m_QmLanguageFollowSystem = 1;
+		if(GameClient()->ResolveFollowSystemLanguage())
+			GameClient()->OnLanguageChange();
+		return true;
+	}
+	if(pActivatedLanguage != nullptr)
+	{
+		const bool Changed = str_comp(pActivatedLanguage->m_Filename.c_str(), g_Config.m_ClLanguagefile) != 0;
+		g_Config.m_QmLanguageFollowSystem = 0;
+		if(Changed)
+		{
+			str_copy(g_Config.m_ClLanguagefile, pActivatedLanguage->m_Filename.c_str());
+			GameClient()->OnLanguageChange();
+		}
+		return true;
 	}
 
-	return pActivatedLanguage != nullptr;
+	return false;
 }
 
 void CMenus::RenderSettings(CUIRect MainView)

@@ -64,7 +64,12 @@ public:
 		m_StringsHeap(Allocate), m_pfnStringsAllocate(Allocate) {}
 	void LoadIndexfile(class IStorage *pStorage, class IConsole *pConsole);
 	const std::vector<CLanguage> &Languages() const { return m_vLanguages; }
+	// 语言选择列表固定在最前面显示「跟随系统语言」一行，其后才是索引里的语言。
+	int LanguageSelectionRowCount() const { return (int)m_vLanguages.size() + 1; }
+	// 按系统 locale 选择匹配的语言文件；未匹配时写入空文件名（英文原文）。
 	void SelectDefaultLanguage(class IConsole *pConsole, char *pFilename, size_t Length) const;
+	// 按给定 locale 选择匹配的语言文件；未匹配时写入空文件名（英文原文）。
+	bool SelectLanguageForLocale(const char *pLocale, char *pFilename, size_t Length) const;
 
 	bool Load(const char *pFilename, class IStorage *pStorage, class IConsole *pConsole, bool Clear = true);
 

@@ -842,6 +842,7 @@ void CGameClient::OnConsoleInit()
 		pComponent->OnConsoleInit();
 
 	pConsole->Chain("cl_languagefile", ConchainLanguageUpdate, this);
+	pConsole->Chain("qm_language_follow_system", ConchainLanguageFollowSystemUpdate, this);
 
 	pConsole->Chain("player_name", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player_clan", ConchainSpecialInfoupdate, this);
@@ -963,8 +964,8 @@ void CGameClient::InitializeLanguage()
 {
 	// set the language
 	g_Localization.LoadIndexfile(Storage(), Console());
-	if(g_Config.m_ClShowWelcome)
-		g_Localization.SelectDefaultLanguage(Console(), g_Config.m_ClLanguagefile, sizeof(g_Config.m_ClLanguagefile));
+	if(g_Config.m_QmLanguageFollowSystem)
+		ResolveFollowSystemLanguage();
 	const bool Loaded = g_Localization.Load(g_Config.m_ClLanguagefile, Storage(), Console());
 	if(Loaded)
 		str_copy(gs_aLoadedLanguageFile, g_Config.m_ClLanguagefile);
@@ -3886,6 +3887,14 @@ void CGameClient::OnLanguageChange()
 	// might require clearing the text render font atlas,
 	// which would invalidate text that is currently drawn.
 	m_LanguageChanged = true;
+}
+
+bool CGameClient::ResolveFollowSystemLanguage()
+{
+	char aPrevious[sizeof(g_Config.m_ClLanguagefile)];
+	str_copy(aPrevious, g_Config.m_ClLanguagefile, sizeof(aPrevious));
+	g_Localization.SelectDefaultLanguage(Console(), g_Config.m_ClLanguagefile, sizeof(g_Config.m_ClLanguagefile));
+	return str_comp(aPrevious, g_Config.m_ClLanguagefile) != 0;
 }
 
 void CGameClient::HandleLanguageChanged()
@@ -7575,8 +7584,17 @@ void CGameClient::ConchainLanguageUpdate(IConsole::IResult *pResult, void *pUser
 	const bool Changed = pThis->CanRunRuntimeConfigConchainEffects() && HasArgument && str_comp(aRequestedLanguage, aPreviousLanguage) != 0;
 	if(Changed)
 	{
+		g_Config.m_QmLanguageFollowSystem = 0;
 		pThis->OnLanguageChange();
 	}
+}
+
+void CGameClient::ConchainLanguageFollowSystemUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
+{
+	CGameClient *pThis = static_cast<CGameClient *>(pUserData);
+	pfnCallback(pResult, pCallbackUserData);
+	if(pThis->CanRunRuntimeConfigConchainEffects() && g_Config.m_QmLanguageFollowSystem && pThis->ResolveFollowSystemLanguage())
+		pThis->OnLanguageChange();
 }
 
 void CGameClient::ConchainSpecialInfoupdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
