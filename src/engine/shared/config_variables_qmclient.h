@@ -1133,6 +1133,7 @@ MACRO_CONFIG_INT(QmJumpHintY, qm_jump_hint_y, 5, 0, 100, CFGFLAG_CLIENT | CFGFLA
 MACRO_CONFIG_INT(QmJumpHintSize, qm_jump_hint_size, 10, 0, 50, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Jump hint font size")
 
 // Friends - 好友
+MACRO_CONFIG_INT(QmFriendAutoFollow, qm_friend_auto_follow, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow this friend across servers")
 MACRO_CONFIG_INT(QmFriendAutoFollowDelay, qm_friend_auto_follow_delay, 3, 0, 30, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-follow friend server switch delay (seconds)")
 
 // 合影渲染界面的选项记住上次选择：这三个值原本只存在内存里，重启就回到默认，

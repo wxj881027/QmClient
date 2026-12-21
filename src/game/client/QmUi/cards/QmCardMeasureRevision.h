@@ -32,7 +32,8 @@ namespace qm_card_catalog
 		case EQmModuleId::FriendNotify:
 			return (g_Config.m_QmFriendOnlineAutoRefresh ? 1u : 0u) |
 			       (g_Config.m_QmFriendEnterBroadcast ? 2u : 0u) |
-			       (g_Config.m_QmFriendEnterAutoGreet ? 4u : 0u);
+			       (g_Config.m_QmFriendEnterAutoGreet ? 4u : 0u) |
+			       (g_Config.m_QmFriendAutoFollow ? 8u : 0u);
 		case EQmModuleId::BlockWords: return Layout.m_BlockWordsRevision * 2u + (g_Config.m_QmBlockWordsAction == 0 ? 0u : 1u);
 		case EQmModuleId::Translate:
 		{

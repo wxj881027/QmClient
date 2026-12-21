@@ -181,7 +181,7 @@ void CMenus::RenderPlayers(CUIRect MainView)
 			{EQmIcon::HEART_CRACK, FontIcons::FONT_ICON_HEART_CRACK, Localize("Mute emoticons"), ForcedMute || Player.m_EmoticonIgnore, !ForcedMute},
 			{Following ? EQmIcon::STOP : EQmIcon::PLAY, Following ? FontIcons::FONT_ICON_STOP : FontIcons::FONT_ICON_PLAY,
 				Following ? Localize("Stop following") : Localize("Follow server"), Following,
-				Online && !GameClient()->IsLocalClientId(Id)},
+				Online && !GameClient()->IsLocalClientId(Id) && (Following || g_Config.m_QmFriendAutoFollow != 0)},
 			{EQmIcon::COPY, FontIcons::FONT_ICON_COPY, Localize("Copy skin"), false, CanCopySkin},
 		};
 		// 图标默认不占视线：只有悬浮到这张卡上才出现；已经生效的状态

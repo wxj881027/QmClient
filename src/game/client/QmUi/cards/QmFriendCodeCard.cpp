@@ -121,7 +121,7 @@ void qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(CMenus *pMenus,
 			State.m_ConfirmPending = true;
 		}
 	}
-	// 用较长的固定说明测量换行空间，状态变化无需重建整个好友卡片。
+	// 用最长的固定说明测量换行高度，状态变化无需重建整个好友卡片。
 	const char *pHelp = Localize("Import merges friends and keeps local duplicates by default. Codes contain private names and notes.");
 	Flow.Text("friend-code-status", pHelp, 0.0f, Metrics.m_SmallSize, ui_token::settings::RowGap(Metrics.m_LineSpacing), [pMenus](const char *pText, float Width, float Size) { return pMenus->TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H + Size * 0.25f; }, [&](const CUIRect &Rect, const char *pText) {
 			char aPreview[128];
@@ -130,6 +130,5 @@ void qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(CMenus *pMenus,
 				pText = Localize(State.m_pStatus);
 			else if(State.m_HasPreview)
 				pText = aPreview;
-			pMenus->Ui()->DoLabel(&Rect, pText, Metrics.m_SmallSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w, .m_EnableWidthCheck = false}); }, 3 * Metrics.m_LineHeight);
-	Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+			pMenus->Ui()->DoLabel(&Rect, pText, Metrics.m_SmallSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w, .m_EnableWidthCheck = false}); });
 }

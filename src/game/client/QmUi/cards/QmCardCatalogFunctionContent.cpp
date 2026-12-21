@@ -347,12 +347,12 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 		static CLineInput s_FriendEnterBroadcastText(g_Config.m_QmFriendEnterBroadcastText, sizeof(g_Config.m_QmFriendEnterBroadcastText));
 		RenderText("qmclient-friend-notifications-large-text-content", "Large text content", &s_FriendEnterBroadcastText, "Please use %s as friend name");
 	}
-	float SectionReveal = 0.0f;
-	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:friend_notify", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly))
-	{
-		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+	RenderToggle("Follow this friend across servers", "Follow this friend across servers", &g_Config.m_QmFriendAutoFollow);
+	if(const auto FriendFollowRows = SettingsDependentRows::Reveal("friend-auto-follow", this, Flow, g_Config.m_QmFriendAutoFollow != 0))
 		RenderValue("qmclient-friend-auto-follow-delay", "Auto-follow delay", &s_QmFriendAutoFollowDelayInputId, &g_Config.m_QmFriendAutoFollowDelay, 0, 30, "s");
-	}
+	// 好友码控件仍是「行后补 Space」的写法，这里补一档边界行距。
+	Flow.Space(ui_token::settings::RowGap(LineSpacing));
+	qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(this, Content, PrewarmOnly);
 }
 
 void CMenus::RenderQmFunctionEmoticonsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth)

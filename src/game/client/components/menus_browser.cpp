@@ -4227,7 +4227,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			}
 
 			const auto Actions = QmBrowserFriendActions(Rect, Inside, IsPlayerFriend, CanFollow, Friend.IsPinned(),
-				Friend.IsIndividuallyFollowed() ? IndividualTagWidth : 0.0f, CanAddFriends);
+				Friend.IsIndividuallyFollowed() ? IndividualTagWidth : 0.0f, CanAddFriends, g_Config.m_QmFriendAutoFollow != 0);
 			const unsigned RowFlags = Actions.RowButtonFlags(Ui()->MousePos());
 			int ButtonResult = Ui()->DoButtonLogic(pListItemId, 0, &FriendRow, RowFlags);
 			CUIRect NameLabel, ClanLabel, InfoLabel;
@@ -4351,7 +4351,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 
 				if(CanFollow)
 				{
-					AddAction(FollowingThisFriend ? Localize("Stop following across servers") : Localize("Follow this player across servers"), FollowingThisFriend ? FRIEND_ACTION_STOP_FOLLOW : FRIEND_ACTION_FOLLOW);
+					if(g_Config.m_QmFriendAutoFollow != 0 || FollowingThisFriend)
+						AddAction(FollowingThisFriend ? Localize("Stop following across servers") : Localize("Follow this player across servers"), FollowingThisFriend ? FRIEND_ACTION_STOP_FOLLOW : FRIEND_ACTION_FOLLOW);
 					AddAction(Localize("Copy player name"), FRIEND_ACTION_COPY_NAME);
 				}
 				if(CanAddFriends && Friend.Clan()[0] != '\0' && Friends.GetFriendState("", Friend.Clan()) != IFriends::FRIEND_CLAN)
@@ -4869,7 +4870,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 						}
 					}
 				}
-				GameClient()->m_CrossServerFollow.Start(m_aFriendActionName, m_aFriendActionClan, pHint);
+				if(g_Config.m_QmFriendAutoFollow != 0)
+					GameClient()->m_CrossServerFollow.Start(m_aFriendActionName, m_aFriendActionClan, pHint);
 			}
 			else if(Action == FRIEND_ACTION_STOP_FOLLOW)
 			{
