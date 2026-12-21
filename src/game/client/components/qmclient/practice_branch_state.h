@@ -25,6 +25,16 @@ inline int QmPracticeReleasedFireState(int FireState)
 	return QmReleasedFireState(FireState) & INPUT_STATE_MASK;
 }
 
+// 旁观时仍会执行 OnDirectInput。计数器直接归零会让 CountInput 把回绕算成按下，
+// 因此只释放当前角色的开火键，其余输入保持中性。
+inline CNetObj_PlayerInput QmBuildPracticeSpectatorInput(const CNetObj_PlayerInput &Latest)
+{
+	CNetObj_PlayerInput Input = {};
+	Input.m_TargetY = -1;
+	Input.m_Fire = QmPracticeReleasedFireState(Latest.m_Fire);
+	return Input;
+}
+
 // 压制动作请求：只改开火位图与换武器请求，不动瞄准、移动或钩子。
 inline void QmPracticeSuppressActionInput(CNetObj_PlayerInput &Input, int FireState)
 {
