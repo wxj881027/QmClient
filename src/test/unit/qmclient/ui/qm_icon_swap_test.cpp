@@ -14,6 +14,17 @@ TEST(QmIconSwap, ChevronAssetCoversOutlineWeightsOnly)
 	EXPECT_EQ(ui_widget::IconSwapAssetName(EQmIconSwapPair::CHEVRON, 3), nullptr);
 }
 
+TEST(QmIconSwap, ChevronHorizontalAssetCoversOutlineWeightsOnly)
+{
+	EXPECT_STREQ(ui_widget::IconSwapAssetName(EQmIconSwapPair::CHEVRON_HORIZONTAL, 0), "qmclient/ui/chevron_horizontal_swap_regular.png");
+	EXPECT_STREQ(ui_widget::IconSwapAssetName(EQmIconSwapPair::CHEVRON_HORIZONTAL, 1), "qmclient/ui/chevron_horizontal_swap_bold.png");
+	// 2 是旧配置的 Light 别名，与 4 共用同一套资产。
+	EXPECT_STREQ(ui_widget::IconSwapAssetName(EQmIconSwapPair::CHEVRON_HORIZONTAL, 2), "qmclient/ui/chevron_horizontal_swap_light.png");
+	EXPECT_STREQ(ui_widget::IconSwapAssetName(EQmIconSwapPair::CHEVRON_HORIZONTAL, 4), "qmclient/ui/chevron_horizontal_swap_light.png");
+	// Fill 的 chevron 是实心块，烘焙脚本跳过，运行时回落到交叉淡化。
+	EXPECT_EQ(ui_widget::IconSwapAssetName(EQmIconSwapPair::CHEVRON_HORIZONTAL, 3), nullptr);
+}
+
 TEST(QmIconSwap, EyeKeepsHistoricAssetPrefix)
 {
 	// 眼睛的帧条沿用密码图标时期的文件名前缀，避免为了改名重新烘焙与同步数据清单。
@@ -57,7 +68,7 @@ TEST(QmIconSwap, PlayStopAndPlusMinusAssetsCoverOutlineWeightsOnly)
 TEST(QmIconSwap, EveryPairAndWeightMapsToDistinctAsset)
 {
 	// 源资产每种字重一份：字重或交换对漏映射会让两处共用同一张帧条。
-	const EQmIconSwapPair aPairs[] = {EQmIconSwapPair::EYE, EQmIconSwapPair::CHEVRON, EQmIconSwapPair::PLAY_PAUSE, EQmIconSwapPair::PLAY_STOP, EQmIconSwapPair::SQUARE_PLUS_MINUS, EQmIconSwapPair::STAR_FAVORITE};
+	const EQmIconSwapPair aPairs[] = {EQmIconSwapPair::EYE, EQmIconSwapPair::CHEVRON, EQmIconSwapPair::CHEVRON_HORIZONTAL, EQmIconSwapPair::PLAY_PAUSE, EQmIconSwapPair::PLAY_STOP, EQmIconSwapPair::SQUARE_PLUS_MINUS, EQmIconSwapPair::STAR_FAVORITE};
 	for(EQmIconSwapPair Pair : aPairs)
 	{
 		ASSERT_NE(ui_widget::IconSwapAssetName(Pair, 0), nullptr);

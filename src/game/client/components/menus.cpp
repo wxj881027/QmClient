@@ -38,6 +38,7 @@
 #include <game/client/QmUi/QmCardOrderModel.h>
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/QmDropdown.h>
+#include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmTree.h>
@@ -9796,6 +9797,13 @@ void CMenus::PrewarmVisibleSettingsResources(CUIRect MainView)
 		Tab = CurrentSettingsAssetsTab();
 
 	(void)PrewarmSettingsPageResources(Page, Tab, ContentView);
+	// 折叠按钮的横向尖括号形变帧条按需在首次点击时才解码/重采样会掉一帧；
+	// 在侧栏页空闲预热阶段提前准备好（仅加载一次，已缓存时立即返回）。
+	if(!Ui()->RenderOnly())
+	{
+		const CUIRect ToggleIconBox{0.0f, 0.0f, SETTINGS_SIDEBAR_TOGGLE_CHEVRON_BOX, SETTINGS_SIDEBAR_TOGGLE_CHEVRON_BOX};
+		ui_widget::PreloadIconSwap(TabBarUiContext(), EQmIconSwapPair::CHEVRON_HORIZONTAL, QmIconFontSize(ToggleIconBox));
+	}
 	// Immediate-mode settings pages must not be rendered from the idle prewarm
 	// pass, otherwise they paint a second copy before the real settings shell.
 	// 文本容器预建只在 OnUpdate 的空闲分支推进；render 路径不再抢帧内预算。

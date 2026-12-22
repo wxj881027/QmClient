@@ -36,6 +36,8 @@ namespace
 			return {FontIcons::FONT_ICON_XMARK, FontIcons::FONT_ICON_UNDO};
 		case EQmIconSwapPair::CHEVRON:
 			return {FontIcons::FONT_ICON_CHEVRON_DOWN, FontIcons::FONT_ICON_CHEVRON_UP};
+		case EQmIconSwapPair::CHEVRON_HORIZONTAL:
+			return {FontIcons::FONT_ICON_CHEVRON_RIGHT, FontIcons::FONT_ICON_CHEVRON_LEFT};
 		case EQmIconSwapPair::PLAY_PAUSE:
 			return {FontIcons::FONT_ICON_PLAY, FontIcons::FONT_ICON_PAUSE};
 		case EQmIconSwapPair::PLAY_STOP:
@@ -59,6 +61,7 @@ namespace
 		{
 		case EQmIconSwapPair::CLEAR_UNDO: return EQmIcon::CLOSE;
 		case EQmIconSwapPair::CHEVRON: return EQmIcon::CHEVRON_DOWN;
+		case EQmIconSwapPair::CHEVRON_HORIZONTAL: return EQmIcon::CHEVRON_RIGHT;
 		case EQmIconSwapPair::PLAY_PAUSE:
 		case EQmIconSwapPair::PLAY_STOP: return EQmIcon::PLAY;
 		case EQmIconSwapPair::SQUARE_PLUS_MINUS: return EQmIcon::SQUARE_PLUS;
@@ -226,6 +229,18 @@ namespace
 	// 与密码图标同一条弹簧（300/32，ζ≈0.92，稳定约 0.26s）。
 	constexpr SUiSpringConfig ICON_SWAP_SPRING{1.0f, 300.0f, 32.0f, 0.01f, 0.05f};
 } // namespace
+
+bool ui_widget::PreloadIconSwap(const IUiContext &Ctx, EQmIconSwapPair Pair, float FontSize)
+{
+	if(Ctx.m_pUi == nullptr || FontSize <= 0.0f)
+		return false;
+	const float Side = qm_password_icon::FrameSide(FontSize);
+	const float PhysicalScale = qm_password_icon::ResolvePhysicalScale(Ctx.m_pUi->PixelSize());
+	const int Pixels = qm_password_icon::ResolveFrameTexturePixels(Side, PhysicalScale);
+	const char *pAsset = IconSwapAssetName(Pair, NormalizeQmIconWeight(g_Config.m_QmUiIconWeight));
+	IGraphics *pGraphics = Ctx.m_pUi->Graphics();
+	return pAsset != nullptr && pGraphics != nullptr && s_FrameCache.Ensure(pGraphics, Pair, pAsset, Pixels);
+}
 
 bool ui_widget::DrawIconSwap(const IUiContext &Ctx, const CUIRect &Rect, EQmIconSwapPair Pair, float FontSize, float Progress, const ColorRGBA &Color)
 {
