@@ -207,6 +207,37 @@ TEST(VideoExportTask, SegmentPlanningAvoidsTickAndDurationOverflow)
 	EXPECT_EQ(vLong[0].m_EndTick, End);
 }
 
+TEST(VideoExport, SegmentAndResumeFilesFollowTheChosenOutputDirectory)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 2);
+	EXPECT_EQ(pTask->WorkPath("videos/clips.progress"), "videos/clips.progress");
+	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
+		{{120, 600}}, {{"clips", AbsoluteVideoPath("other/clips.mp4"), false}}};
+	ASSERT_TRUE(pTask->ConfigureClips(Request));
+	char aSegment[IO_MAX_PATH_LENGTH];
+	pTask->SegmentFilename(0, aSegment, sizeof(aSegment));
+	const auto Root = AbsoluteVideoPath("other/");
+	EXPECT_EQ(pTask->WorkPath(std::string("videos/") + aSegment + ".mp4"), Root + aSegment + ".mp4");
+	EXPECT_EQ(pTask->WorkPath("videos/" + pTask->WorkName() + ".progress"), Root + pTask->WorkName() + ".progress");
+	EXPECT_TRUE(pTask->WorkPath("videos/unrelated.mp4").empty());
+	EXPECT_TRUE(pTask->WorkPath("videos/" + pTask->WorkName() + "_p001/../../other.mp4").empty());
+}
+
+TEST(VideoExport, ChangingTheSpectatorSelectionInvalidatesPreviouslyRenderedParts)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 2);
+	SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
+		{{120, 600}}, {{"clips", AbsoluteVideoPath("clips.mp4"), false}}};
+	Request.m_ViewIdentity = "player-3";
+	ASSERT_TRUE(pTask->ConfigureClips(Request));
+	pTask->ComputeFingerprint(12345, 1700000000, "");
+	const auto First = pTask->WorkName();
+	Request.m_ViewIdentity = "player-5";
+	ASSERT_TRUE(pTask->ConfigureClips(Request));
+	pTask->ComputeFingerprint(12345, 1700000000, "");
+	EXPECT_NE(First, pTask->WorkName());
+}
+
 TEST(VideoExport, ClipPlanKeepsCustomOrderAndSplitsLongClipsInternally)
 {
 	auto pTask = MakeTask("clips", 100, 1000, 2);

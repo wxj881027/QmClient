@@ -4,6 +4,7 @@
 #include "SettingsPageLayout.h"
 #include "UiButtons.h"
 #include "UiForms.h"
+#include "cards/QmMediaDirectorySettings.h"
 
 #include <base/fs.h>
 
@@ -126,14 +127,17 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 		Secondary.VSplitMid(&Videos, &Replays, std::min(Metrics.m_LineSpacing, Secondary.w * 0.1f));
 		static CButtonContainer s_Videos, s_Replays;
 		const auto &vResults = Export.m_Queue.Results();
-		const auto HasOutput = [&](const std::string &Directory) {
+		const auto HasOutput = [&](const std::string &Directory, bool Demo) {
+			if(Directory.empty())
+				return false;
+			const std::string Prefix = Directory.back() == '/' ? Directory : Directory + "/";
 			return std::any_of(vResults.begin(), vResults.end(), [&](const SResult &Result) {
 				return (Result.m_Result == EResult::SAVED || Result.m_Result == EResult::CAMERA_FAILED) &&
-				       Result.m_Path.rfind(Directory + "/", 0) == 0;
+				       Result.m_Path.starts_with(Prefix) && Result.m_Path.ends_with(".demo") == Demo;
 			});
 		};
-		const bool VideoOutput = HasOutput(Export.m_Options.m_VideoDirectory);
-		const bool DemoOutput = HasOutput(Export.m_Options.m_DemoDirectory);
+		const bool VideoOutput = HasOutput(Export.m_Options.m_VideoDirectory, false);
+		const bool DemoOutput = HasOutput(Export.m_Options.m_DemoDirectory, true);
 		if(FooterButton(&s_Videos, Localize("Videos directory"), VideoOutput ? 0 : -1, Videos) && VideoOutput)
 			Client()->ViewFile(Export.m_Options.m_VideoDirectory.c_str());
 		if(FooterButton(&s_Replays, Localize("Demos directory"), DemoOutput ? 0 : -1, Replays) && DemoOutput)
@@ -366,6 +370,32 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 	NameOptions.m_pPlaceholder = pNameLabel;
 	NameOptions.m_FontSize = Metrics.m_BodySize;
 	PlanChanged |= ui_widget::InputField(ui_widget::ControlContext(Ui()), &Export.m_Name, NameField, NameOptions).m_Changed;
+
+	// 目标只属于当前导出计划。伴随回放可以和视频存到不同的盘。
+	static CButtonContainer s_VideoFolder, s_DemoFolder;
+	const auto DirectoryRow = [&](bool Video) {
+		auto &Button = Video ? s_VideoFolder : s_DemoFolder;
+		const auto &Path = Video ? Options.m_VideoDirectory : Options.m_DemoDirectory;
+		CUIRect Line = Row(), Choose;
+		Line.VSplitRight(std::min(Line.w * 0.4f, Metrics.m_ButtonHeight * 6.0f), &Line, &Choose);
+		Line.VSplitRight(Metrics.m_LineSpacing, &Line, nullptr);
+		ExportLabel(*Ui(), Line, Path.c_str(), Metrics.m_SmallSize);
+		GameClient()->m_Tooltips.DoToolTipForRect(&Button, &Line, Path.c_str(), replay::EXPORT_WIDTH);
+		if(OptionsButton(&Button, Video ? Localize("Video directory") : Localize("Demo directory"), 0, Choose))
+		{
+			qm_media_directory::ChooseFolder(this, Path, [this, Video](const std::string &Chosen) {
+				if(m_Popup != POPUP_DEMO_EXPORT || m_DemoExport.m_Running || m_DemoExport.m_ConfirmOverwrite)
+					return;
+				auto &Target = m_DemoExport.m_Options;
+				(Video ? Target.m_VideoDirectory : Target.m_DemoDirectory) = Chosen;
+				RebuildDemoExportPlan();
+			});
+		}
+	};
+	if(Options.m_Type == EType::VIDEO)
+		DirectoryRow(true);
+	if(Options.m_Type == EType::DEMO || (Options.m_SaveDemo && HasClips))
+		DirectoryRow(false);
 
 	static CUi::SDropDownState s_Conflict;
 	const char *apConflicts[] = {Localize("Auto-number"), Localize("Overwrite all"), Localize("Skip existing files"), Localize("Ask for each file")};

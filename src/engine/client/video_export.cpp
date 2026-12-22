@@ -206,12 +206,29 @@ bool CVideoExportTask::ConfigureClips(const SClipVideoExport &Request)
 
 	m_vSegments = std::move(vSegments);
 	m_vOutputs = std::move(vOutputs);
+	m_ViewIdentity = Request.m_ViewIdentity;
 	return true;
 }
 
 std::string CVideoExportTask::WorkName() const
 {
 	return ExplicitOutputs() ? std::string(".qm-clip-export/") + m_aFingerprint : m_aName;
+}
+
+std::string CVideoExportTask::WorkPath(const std::string &LogicalPath) const
+{
+	if(!ExplicitOutputs())
+		return LogicalPath;
+	const std::string Prefix = "videos/" + WorkName();
+	if(!LogicalPath.starts_with(Prefix) || LogicalPath.find_first_of("/\\:", Prefix.size()) != std::string::npos ||
+		(LogicalPath != Prefix + ".progress" && !LogicalPath.starts_with(Prefix + "_p")))
+		return {};
+	const std::string &Target = m_vOutputs.front().m_Target.m_Path;
+	const auto Separator = Target.find_last_of("/\\");
+	if(Separator == std::string::npos)
+		return {};
+	const std::string Path = Target.substr(0, Separator + 1) + LogicalPath.substr(sizeof("videos/") - 1);
+	return Path.size() < IO_MAX_PATH_LENGTH ? Path : std::string{};
 }
 
 int CVideoExportTask::ProgressPercent(int Tick) const
@@ -240,6 +257,8 @@ void CVideoExportTask::ComputeFingerprint(uint64_t DemoFileSize, int64_t DemoMti
 	std::string Input = aInput;
 	if(ExplicitOutputs())
 	{
+		if(!m_ViewIdentity.empty())
+			Input += "|view:" + m_ViewIdentity;
 		for(const auto &Segment : m_vSegments)
 			Input += "|" + std::to_string(Segment.m_StartTick) + ":" + std::to_string(Segment.m_EndTick);
 		for(const auto &Output : m_vOutputs)

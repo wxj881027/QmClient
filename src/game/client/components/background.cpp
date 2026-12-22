@@ -1809,7 +1809,7 @@ void CBackground::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	if(g_Config.m_ClOverlayEntities != 100)
+	if(GameClient()->m_Menus.EntityOverlay() != 100)
 		return;
 
 	// 实体层纯色背景必须在此阶段显式绘制，不能依赖帧首清屏状态。
@@ -1833,7 +1833,7 @@ bool CBackground::RenderCustom(const vec2 &Center, float Zoom)
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return false;
 
-	if(g_Config.m_ClOverlayEntities != 100)
+	if(GameClient()->m_Menus.EntityOverlay() != 100)
 		return false;
 
 	RenderBackgroundColor();

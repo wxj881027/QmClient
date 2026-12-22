@@ -9839,9 +9839,17 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 			PromptCancelDemoExport();
 			return true;
 		}
+		if(m_DemoWorkbench.m_RangeStart >= 0 || m_DemoWorkbench.m_TrimId != 0)
+		{
+			m_DemoWorkbench.m_RangeStart = -1;
+			m_DemoWorkbench.m_TrimId = 0;
+			Ui()->SetActiveItem(nullptr);
+			return true;
+		}
 		if(m_DemoWorkbench.m_RenameId != 0)
 		{
 			m_DemoWorkbench.m_RenameId = 0;
+			Ui()->ReleaseActiveTextInput(&m_DemoWorkbench.m_RenameInput);
 			Ui()->SetActiveItem(nullptr);
 			return true;
 		}
@@ -10015,6 +10023,13 @@ void CMenus::OnStateChange(int NewState, int OldState)
 
 void CMenus::OnWindowResize()
 {
+	ReleaseDemoFrame();
+	auto &Work = m_DemoWorkbench;
+	if(Ui()->IsActiveItem(&Work.m_RangeId) || Ui()->IsActiveItem(&Work.m_TrimHandle) || Ui()->IsActiveItem(&Work.m_ScrubId))
+		Ui()->SetActiveItem(nullptr);
+	Work.m_RangeStart = -1;
+	Work.m_TrimId = 0;
+	Work.m_Scrubbing = false;
 	ClearQmTitlePreviewContainers();
 	TextRender()->DeleteTextContainer(m_MotdTextContainerIndex);
 	TextRender()->DeleteTextContainer(m_IngameMotdParagraphCache.m_BuildTextContainerIndex);
@@ -10376,7 +10391,11 @@ void CMenus::OnRender()
 		// 两者都只改轨道目标（REPLACE 从当前值续接），不重置起点，所以狂按也不会跳帧。
 		if(!m_BindEditorWorkspaceActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
 		{
-			if(m_MenuClosing)
+			if(Client()->State() == IClient::STATE_DEMOPLAYBACK && m_DemoWorkbench.m_Expanded && m_Popup == POPUP_NONE)
+			{
+				SetDemoWorkbenchExpanded(false);
+			}
+			else if(m_MenuClosing)
 			{
 				m_MenuClosing = false;
 				m_MenuCloseResetGate.Cancel();

@@ -4727,8 +4727,14 @@ Drag the Tee avatar to move the player to another category.
 Drag the three sliders; master scales the other two.
 == 슬라이더 세 개를 드래그하세요. 마스터는 나머지 두 볼륨을 비례하여 조절합니다.
 
+Drag to create a clip
+== 드래그하여 클립 만들기
+
 Drag to pan, scroll to zoom
 == 드래그하여 이동, 휠로 확대/축소
+
+Drag to pan, scroll to zoom. Add a keyframe to keep this view.
+== 드래그로 이동하고 휠로 확대하거나 축소하세요. 키프레임을 추가하면 구도가 저장됩니다.
 
 Drag to reorder; right-click or use the gear to manage
 == 드래그하여 순서 변경. 마우스 오른쪽 버튼이나 톱니바퀴로 관리
@@ -19489,6 +19495,9 @@ Word list file exceeds 2 MiB.
 
 Word list must be UTF-8 text without NUL characters.
 == 단어 목록은 NUL 문자 없는 UTF-8 텍스트여야 합니다.
+
+Work mode
+== 작업 모드
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == 캡처한 프레임을 인코더 픽셀 형식으로 변환하는 작업 스레드 수입니다. 대부분의 CPU에서는 2~4개면 충분하며, 인코더가 빠를 때만 늘리는 것이 좋습니다.

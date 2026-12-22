@@ -89,7 +89,9 @@ namespace qm_demo_export
 					{
 						Target.m_Name = Number == 1 ? Base : Base + "_" + std::to_string(Number);
 						Target.m_Path = Directory;
-						Target.m_Path.append("/").append(Target.m_Name).append(".").append(Extension);
+						if(Target.m_Path.back() != '/')
+							Target.m_Path += '/';
+						Target.m_Path.append(Target.m_Name).append(".").append(Extension);
 						if(Target.m_Path.size() + 16 >= IO_MAX_PATH_LENGTH)
 							return {{}, EPlanError::INVALID_NAME};
 						if(Reserved.contains(Target.m_Path))

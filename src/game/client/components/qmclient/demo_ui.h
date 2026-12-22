@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_DEMO_UI_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_DEMO_UI_H
 
+#include "demo_timeline.h"
+
 #include <base/system.h>
 
 #include <game/client/QmUi/SettingsCardGeometry.h>
@@ -18,6 +20,66 @@ namespace qm_demo_ui
 					 ui_token::settings::CARD_HEADER_GAP + 3.0f * (ui_token::settings::ROW_HEIGHT + ui_token::settings::ROW_GAP) + ui_token::settings::ROW_HEIGHT;
 	// 镜头面板：上下内边距 + 标题/动作/选择/过渡/状态五行 + 四条行距。
 	constexpr float CAMERA_HEIGHT = 2.0f * ui_token::settings::CARD_PADDING + 5.0f * ui_token::settings::ROW_HEIGHT + 4.0f * ui_token::settings::ROW_GAP;
+
+	struct SWorkbenchLayout
+	{
+		CUIRect m_Header;
+		CUIRect m_Inspector;
+		CUIRect m_Canvas;
+		CUIRect m_Image;
+		CUIRect m_Transport;
+		CUIRect m_Dock;
+		bool m_Columns;
+	};
+
+	// 画幅只做等比缩放。黑边不计入拖动与缩放命中区。
+	inline CUIRect FitPreview(CUIRect Canvas, float Aspect)
+	{
+		if(!(Aspect > 0.0f) || Canvas.w <= 0.0f || Canvas.h <= 0.0f)
+			return {Canvas.x, Canvas.y, 0.0f, 0.0f};
+		const float Width = std::min(Canvas.w, Canvas.h * Aspect);
+		const float Height = std::min(Canvas.h, Canvas.w / Aspect);
+		return {Canvas.x + (Canvas.w - Width) * 0.5f, Canvas.y + (Canvas.h - Height) * 0.5f, Width, Height};
+	}
+
+	inline SWorkbenchLayout WorkbenchLayout(CUIRect Screen, float Aspect, bool Capture, bool Camera)
+	{
+		using namespace ui_token;
+		constexpr float Step = settings::ROW_HEIGHT + settings::ROW_GAP;
+		constexpr float Tracks = 2.0f * Step + spacing::MD + replay::WORKBENCH_CLIP_ROW + 2.0f * settings::ROW_GAP + spacing::LG;
+		const bool Columns = Capture && Screen.w >= replay::WORKBENCH_MIN_COLUMNS + 2.0f * panel::MARGIN;
+		const float Extra = (Columns ? 0.0f : Step) + (Camera && Columns ? Step : 0.0f) +
+				    (Screen.w < replay::WORKBENCH_WRAP_WIDTH + 2.0f * (panel::MARGIN + panel::PADDING) ? Step : 0.0f);
+		const auto Dock = qm_demo_clips::DockLayout(Screen, panel::MARGIN, Tracks + Extra + 2.0f * panel::PADDING, replay::WORKBENCH_MIN_COLUMNS);
+		const float X = Dock.m_Dock.x;
+		const float Width = Dock.m_Dock.w;
+		const float Top = Screen.y + std::min(panel::MARGIN, Screen.h * 0.5f);
+		const float Space = std::max(0.0f, Dock.m_Dock.y - Top);
+		const float Bar = std::min(settings::ROW_HEIGHT, Space * 0.2f);
+		const float Gap = std::min(panel::GAP, Space * 0.1f);
+		const float Side = Columns ? std::clamp(Width * 0.32f, replay::WORKBENCH_SIDEBAR_WIDTH, replay::WORKBENCH_WRAP_WIDTH) : 0.0f;
+		const float Offset = Columns ? Side + Gap : 0.0f;
+		const float Height = std::max(0.0f, Space - 2.0f * Bar - 3.0f * Gap);
+		const CUIRect Canvas{X + Offset, Top + Bar + Gap, Width - Offset, Height};
+		return {
+			{X, Top, Width, Bar},
+			{X, Canvas.y, Side, Height + Gap + Bar},
+			Canvas,
+			Capture ? FitPreview(Canvas, Aspect) : CUIRect{},
+			{Canvas.x, Canvas.y + Height + Gap, Canvas.w, Bar},
+			Dock.m_Dock,
+			Columns};
+	}
+
+	// 鼠标所在世界点在缩放前后保持不变；拖动时画面跟随手指。
+	inline vec2 PreviewCenter(vec2 Center, vec2 WorldSize, CUIRect Image, vec2 From, vec2 To, float ZoomRatio)
+	{
+		if(Image.w <= 0.0f || Image.h <= 0.0f)
+			return Center;
+		const vec2 Mid(Image.x + Image.w * 0.5f, Image.y + Image.h * 0.5f);
+		const vec2 Delta = (From - Mid) - (To - Mid) * ZoomRatio;
+		return Center + vec2(Delta.x * WorldSize.x / Image.w, Delta.y * WorldSize.y / Image.h);
+	}
 
 	// 播放器控制卡：上下 8 边距、名称栏、进度、按钮与切片行；单行控件统一取设置页行高。
 	// 查看模式没有源 demo，切片行整段隐藏，高度随之减去 CUT_SECTION_HEIGHT。

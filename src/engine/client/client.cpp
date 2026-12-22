@@ -7570,18 +7570,18 @@ CClient::EVideoExportStartResult CClient::StartSegmentedVideoExport(const char *
 	char aProgress[IO_MAX_PATH_LENGTH];
 	str_format(aProgress, sizeof(aProgress), "videos/%s.progress", pTask->WorkName().c_str());
 	const std::string ProgressPath = qmclient::media_paths::CompletePath(Storage(),
-		qmclient::media_paths::Resolve(Storage(), g_Config, aProgress));
+		qmclient::media_paths::Resolve(Storage(), g_Config, pTask->WorkPath(aProgress).c_str()));
 	pTask->LoadProgress(ProgressPath.c_str()); // 失败/不匹配时保留默认（全部未完成）
 
 	// 已完成段逐一核对段文件：进度只是记录，文件可能被用户删除或损坏；
 	// 缺失/无效的段重置为待渲染，避免同名续渲永远跳过缺失段后在拼接时报错。
 	// 回调把无扩展名的段逻辑路径锚定为绝对路径并补上容器扩展名。
-	pTask->RestoreMissingDoneSegments([this](const char *pLogicalPath) -> const char * {
+	pTask->RestoreMissingDoneSegments([this, &pTask](const char *pLogicalPath) -> const char * {
 		static char aWhole[IO_MAX_PATH_LENGTH];
 		char aWithExt[IO_MAX_PATH_LENGTH];
 		str_format(aWithExt, sizeof(aWithExt), "%s.%s", pLogicalPath, ContainerName());
 		const std::string Whole = qmclient::media_paths::CompletePath(Storage(),
-			qmclient::media_paths::Resolve(Storage(), g_Config, aWithExt));
+			qmclient::media_paths::Resolve(Storage(), g_Config, pTask->WorkPath(aWithExt).c_str()));
 		str_copy(aWhole, Whole.c_str());
 		return Whole.empty() ? nullptr : aWhole;
 	});
@@ -7649,14 +7649,14 @@ void CClient::AdvanceClipVideoExport()
 	{
 		if(m_vPublishedClipVideoOutputs.size() == pTask->Outputs().size())
 		{
-			const std::string Path = qmclient::media_paths::Resolve(Storage(), g_Config, ("videos/" + pTask->WorkName() + ".progress").c_str());
+			const std::string Path = qmclient::media_paths::Resolve(Storage(), g_Config, pTask->WorkPath("videos/" + pTask->WorkName() + ".progress").c_str());
 			if(!Path.empty())
 				Storage()->RemoveFile(Path.c_str(), fs_is_relative_path(Path.c_str()) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
 			for(int i = 0; i < static_cast<int>(pTask->Segments().size()); ++i)
 			{
 				char aName[IO_MAX_PATH_LENGTH];
 				pTask->SegmentFilename(i, aName, sizeof(aName));
-				const std::string Part = qmclient::media_paths::Resolve(Storage(), g_Config, (std::string("videos/") + aName + "." + ContainerName()).c_str());
+				const std::string Part = qmclient::media_paths::Resolve(Storage(), g_Config, pTask->WorkPath(std::string("videos/") + aName + "." + ContainerName()).c_str());
 				if(!Part.empty())
 					Storage()->RemoveFile(Part.c_str(), fs_is_relative_path(Part.c_str()) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
 			}
@@ -7733,7 +7733,7 @@ void CClient::FinishSegmentedExport()
 	str_format(aLogical, sizeof(aLogical), "videos/%s.%s", aSegmentName, ContainerName());
 	// VerifySegmentFile 走 libavformat 的裸文件 IO（不经 IStorage），必须用绝对路径
 	const std::string WholePath = qmclient::media_paths::CompletePath(Storage(),
-		qmclient::media_paths::Resolve(Storage(), g_Config, aLogical));
+		qmclient::media_paths::Resolve(Storage(), g_Config, pTask->WorkPath(aLogical).c_str()));
 	if(WholePath.empty() || !pTask->CompleteSegmentFile(SegmentIndex, WholePath.c_str()))
 	{
 		// 段文件不完整：终止任务（进度文件保留，续渲时将重渲该段），避免状态滞留被误判为外部停录
@@ -7746,7 +7746,7 @@ void CClient::FinishSegmentedExport()
 	char aProgress[IO_MAX_PATH_LENGTH];
 	str_format(aProgress, sizeof(aProgress), "videos/%s.progress", pTask->WorkName().c_str());
 	const std::string ProgressPath = qmclient::media_paths::CompletePath(Storage(),
-		qmclient::media_paths::Resolve(Storage(), g_Config, aProgress));
+		qmclient::media_paths::Resolve(Storage(), g_Config, pTask->WorkPath(aProgress).c_str()));
 	// 写失败时续渲会重渲本段（安全但耗时），必须让用户知道原因。
 	if(!pTask->SaveProgress(ProgressPath.c_str()))
 		log_warn("video_export", "Could not write progress file '%s'; the next resume will re-render this segment.", ProgressPath.c_str());
@@ -7799,7 +7799,7 @@ try
 		str_format(aSegLogical, sizeof(aSegLogical), "videos/%s.%s", aName, ContainerName());
 		// 拼接线程用 libavformat 裸 IO 读写，需要绝对路径
 		std::string WholePath = qmclient::media_paths::CompletePath(Storage(),
-			qmclient::media_paths::Resolve(Storage(), g_Config, aSegLogical));
+			qmclient::media_paths::Resolve(Storage(), g_Config, pTask->WorkPath(aSegLogical).c_str()));
 		if(WholePath.empty() || !CVideoExportTask::VerifySegmentFile(WholePath.c_str()))
 		{
 			log_error("video_export", "Segment '%s' missing or unreadable; skipping concat.", aSegLogical);
@@ -7937,8 +7937,10 @@ void CClient::StartVideo(const char *pFilename, bool WithTimestamp)
 		str_format(aFilename, sizeof(aFilename), "videos/%s.%s", pFilename, ContainerName());
 	}
 
-	const std::string Path = qmclient::media_paths::Resolve(Storage(), g_Config, aFilename);
-	if(!qmclient::media_paths::PrepareWrite(Storage(), Path))
+	const std::string Path = m_pVideoExportTask && m_pVideoExportTask->ExplicitOutputs() ?
+					 m_pVideoExportTask->WorkPath(aFilename) :
+					 qmclient::media_paths::Resolve(Storage(), g_Config, aFilename);
+	if(Path.empty() || !qmclient::media_paths::PrepareWrite(Storage(), Path))
 	{
 		m_DemoPlayer.Stop("Failed to save video");
 		return;

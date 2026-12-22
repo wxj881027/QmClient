@@ -1611,7 +1611,9 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 Drag the Tee avatar to move the player to another category.
 Drag the three sliders; master scales the other two.
+Drag to create a clip
 Drag to pan, scroll to zoom
+Drag to pan, scroll to zoom. Add a keyframe to keep this view.
 Drag to reorder; right-click or use the gear to manage
 Drag to the other list to hide this option
 Drag to the other list to include this option
@@ -6648,6 +6650,7 @@ Word list exceeds 100000 unique entries.
 Word list file
 Word list file exceeds 2 MiB.
 Word list must be UTF-8 text without NUL characters.
+Work mode
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 World lyrics
 World lyrics anchor

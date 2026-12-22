@@ -22,6 +22,20 @@ namespace
 	}
 }
 
+TEST(QmDemoExportPlan, PickingDifferentRootsForVideoAndCompanionKeepsConflictChecks)
+{
+	auto Config = Options();
+	Config.m_VideoDirectory = "D:/";
+	Config.m_DemoDirectory = "/clips";
+	Config.m_SaveDemo = true;
+	const auto Plan = qm_demo_export::Plan({{"run.demo", "Run", 600, {{1, 100, 250, {}, true}}}}, Config,
+		[](const std::string &Path, EType) { return Path == "D:/finish.mp4" ? EPathState::FILE : EPathState::MISSING; });
+	ASSERT_EQ(Plan.m_Error, EPlanError::NONE);
+	ASSERT_EQ(Plan.m_vTargets.size(), 2u);
+	EXPECT_EQ(Plan.m_vTargets[0].m_Path, "D:/finish_2.mp4");
+	EXPECT_EQ(Plan.m_vTargets[1].m_Path, "/clips/finish.demo");
+}
+
 TEST(QmDemoExportPlan, MergeUsesTheEnabledClipsInListOrder)
 {
 	const auto Plan = qm_demo_export::Plan({{"source.demo", "Run", 600,

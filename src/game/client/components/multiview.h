@@ -9,6 +9,8 @@
 
 #include <game/client/component.h>
 
+#include <bitset>
+
 class CMultiView : public CComponent
 {
 public:
@@ -17,6 +19,17 @@ public:
 
 	void OnReset() override;
 	void OnMessage(int MsgType, void *pRawMsg) override;
+
+	// 回放重载时只保留选中的成员和构图，不带入旧帧的冻结计时与平滑状态。
+	struct SDemoSelection
+	{
+		std::bitset<MAX_CLIENTS> m_Members;
+		int m_Team = 0;
+		float m_Zoom = 0.0f;
+		bool m_Active = false;
+	};
+	SDemoSelection DemoSelection() const;
+	void RestoreDemoSelection(const SDemoSelection &Selection, vec2 Center);
 
 	void UpdateActivation();
 	void UpdateView();

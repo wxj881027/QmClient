@@ -8,6 +8,17 @@
 
 namespace qm_demo_display
 {
+	// 每份本地回放独立持有。沿用当前设置时，不复制或覆写联机配置。
+	struct SWorkbenchDisplay
+	{
+		int m_Entities = 0;
+		int m_Names = 0;
+		bool m_Clean = false;
+
+		int Overlay(int Default) const { return m_Entities == 1 ? 0 : m_Entities == 2 ? 100 : Default; }
+		int NameScope(int Default) const { return m_Names == 1 ? QM_NAMEPLATE_SHOW_SCOPE_OFF : m_Names == 2 ? QM_NAMEPLATE_SHOW_SCOPE_ALL : Default; }
+	};
+
 	struct SConfigBindings
 	{
 		int *m_pHud;

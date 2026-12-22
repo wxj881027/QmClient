@@ -1,4 +1,5 @@
 #include <game/client/components/qmclient/demo_timeline.h>
+#include <game/client/components/qmclient/demo_ui.h>
 
 #include <gtest/gtest.h>
 
@@ -73,4 +74,62 @@ TEST(QmDemoTimeline, DockFitsNarrowAndShortScreensAndKeepsPreviewSpace)
 		EXPECT_LE(Layout.m_Dock.y + Layout.m_Dock.h, Screen.y + Screen.h);
 		EXPECT_EQ(Layout.m_SideBySide, Screen.w >= 736.0f);
 	}
+}
+
+TEST(QmDemoTimeline, WorkbenchFitsTheEntireImageOutsideEveryToolPanel)
+{
+	struct SCase
+	{
+		CUIRect m_Screen;
+		bool m_Columns;
+	};
+	const SCase aCases[] = {
+		{{0, 0, 1066, 600}, true},
+		{{8, 12, 800, 600}, true},
+		{{0, 0, 1440, 540}, true},
+		{{0, 0, 360, 640}, false},
+		{{1, 2, 540, 240}, false},
+	};
+	for(const auto &[Screen, Columns] : aCases)
+	{
+		for(bool Camera : {false, true})
+		{
+			const auto Layout = qm_demo_ui::WorkbenchLayout(Screen, Screen.w / Screen.h, true, Camera);
+			const auto &Image = Layout.m_Image;
+			EXPECT_GT(Image.w, 0.0f);
+			EXPECT_GT(Image.h, 0.0f);
+			EXPECT_NEAR(Image.w / Image.h, Screen.w / Screen.h, 0.001f);
+			EXPECT_GE(Image.x, Layout.m_Inspector.x + Layout.m_Inspector.w);
+			EXPECT_GE(Image.y, Layout.m_Header.y + Layout.m_Header.h);
+			EXPECT_LE(Image.x + Image.w, Screen.x + Screen.w);
+			EXPECT_LE(Image.y + Image.h, Layout.m_Transport.y);
+			EXPECT_LE(Layout.m_Transport.y + Layout.m_Transport.h, Layout.m_Dock.y);
+			EXPECT_LE(Layout.m_Inspector.y + Layout.m_Inspector.h, Layout.m_Dock.y);
+			EXPECT_LE(Layout.m_Dock.y + Layout.m_Dock.h, Screen.y + Screen.h);
+			EXPECT_EQ(Layout.m_Columns, Columns);
+			EXPECT_EQ(Layout.m_Inspector.w > 0.0f, Columns);
+		}
+	}
+}
+
+TEST(QmDemoTimeline, UnsupportedCaptureKeepsControlsAwayFromThePlayerAtScreenCenter)
+{
+	const auto Layout = qm_demo_ui::WorkbenchLayout({0, 0, 1066, 600}, 16.0f / 9.0f, false, true);
+	EXPECT_FALSE(Layout.m_Columns);
+	EXPECT_FLOAT_EQ(Layout.m_Image.w, 0.0f);
+	EXPECT_GT(Layout.m_Transport.y, 300.0f);
+	EXPECT_GT(Layout.m_Dock.y, 300.0f);
+	EXPECT_LT(Layout.m_Header.y + Layout.m_Header.h, 300.0f);
+}
+
+TEST(QmDemoTimeline, PanningAndZoomUseImageCoordinatesInsteadOfLetterboxBars)
+{
+	const auto Image = qm_demo_ui::FitPreview({40, 20, 600, 200}, 2.0f);
+	EXPECT_FLOAT_EQ(Image.x, 140.0f);
+	EXPECT_FLOAT_EQ(Image.w, 400.0f);
+	const vec2 Center(100, 200);
+	const vec2 World(800, 400);
+	EXPECT_EQ(qm_demo_ui::PreviewCenter(Center, World, Image, {340, 120}, {350, 105}, 1.0f), vec2(80, 230));
+	EXPECT_EQ(qm_demo_ui::PreviewCenter(Center, World, Image, {440, 70}, {440, 70}, 0.5f), vec2(200, 150));
+	EXPECT_EQ(qm_demo_ui::PreviewCenter(Center, World, {}, {0, 0}, {100, 100}, 0.5f), Center);
 }

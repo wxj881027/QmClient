@@ -39,7 +39,7 @@ void CMenus::RenderDemoCameraPanel(CUIRect View, bool Enabled)
 	if(TextButton(Localize("Edit camera"), ButtonIndex++, true, Camera.Editing()))
 		Camera.BeginEditing();
 	NextButton(ActionWidth);
-	if(TextButton(Localize("Add keyframe"), ButtonIndex++, Camera.Editing()))
+	if(TextButton(Localize("Add keyframe"), ButtonIndex++, Camera.Editing() || m_DemoWorkbench.m_Expanded))
 		Camera.AddKeyframe();
 	NextButton(ActionWidth);
 	const bool Previewing = Camera.Enabled() && !Camera.Editing() && !PlaybackPlayer()->BaseInfo()->m_Paused;

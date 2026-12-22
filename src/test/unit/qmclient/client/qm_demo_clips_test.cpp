@@ -6,6 +6,40 @@
 
 using namespace qm_demo_clips;
 
+TEST(QmDemoClips, DraggingBackwardsAddsOneUndoableRangeAndPreservesExistingClips)
+{
+	CClips Clips;
+	Clips.Reset(100, 500, {{7, 120, 150, "intro", true}});
+	Clips.Select(7);
+	ASSERT_TRUE(Clips.AddRange(600, 210));
+	ASSERT_EQ(Clips.Ranges().size(), 2u);
+	EXPECT_EQ(Clips.Ranges()[1].m_StartTick, 210);
+	EXPECT_EQ(Clips.Ranges()[1].m_EndTick, 500);
+	const int Id = Clips.Selected();
+	ASSERT_TRUE(Clips.Undo());
+	EXPECT_EQ(Clips.Selected(), 7);
+	EXPECT_EQ(Clips.Clips().size(), 1u);
+	EXPECT_FALSE(Clips.CanUndo());
+	ASSERT_TRUE(Clips.Redo());
+	EXPECT_EQ(Clips.Selected(), Id);
+	ASSERT_TRUE(Clips.Remove(Id));
+	EXPECT_EQ(Clips.Find(Id), nullptr);
+	EXPECT_EQ(Clips.Ranges().size(), 1u);
+}
+
+TEST(QmDemoClips, PointClicksAndOutOfBoundsDragsDoNotCreateDrafts)
+{
+	CClips Clips;
+	Clips.Reset(100, 500);
+	EXPECT_FALSE(Clips.AddRange(200, 200));
+	EXPECT_FALSE(Clips.AddRange(20, 80));
+	EXPECT_FALSE(Clips.AddRange(520, 550));
+	EXPECT_FALSE(Clips.CanUndo());
+	EXPECT_TRUE(Clips.Clips().empty());
+	ASSERT_TRUE(Clips.AddRange(99, 101));
+	EXPECT_EQ(Clips.Summary().m_Ticks, 1);
+}
+
 TEST(QmDemoClips, SettingTheOutPointCompletesTheVisibleClip)
 {
 	CClips Clips;

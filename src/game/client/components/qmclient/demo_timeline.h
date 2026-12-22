@@ -101,7 +101,7 @@ namespace qm_demo_clips
 		const float InsetX = std::min(Margin, Screen.w * 0.5f);
 		const float InsetY = std::min(Margin, Screen.h * 0.5f);
 		const float Width = std::max(0.0f, Screen.w - 2.0f * InsetX);
-		const float Height = std::min({PreferredHeight, Screen.h * 0.56f, std::max(0.0f, Screen.h - 2.0f * InsetY)});
+		const float Height = std::min({PreferredHeight, Screen.h * 0.36f, std::max(0.0f, Screen.h - 2.0f * InsetY)});
 		return {{Screen.x + InsetX, Screen.y + Screen.h - InsetY - Height, Width, Height}, Width >= MinColumnsWidth};
 	}
 }

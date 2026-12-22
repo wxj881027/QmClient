@@ -129,6 +129,7 @@ struct SClipVideoExport
 	EVideoExportMode m_Mode;
 	std::vector<SDemoSliceSegment> m_vClips;
 	std::vector<SClipVideoTarget> m_vTargets;
+	std::string m_ViewIdentity = {};
 };
 
 class CVideoExportTask
@@ -178,6 +179,8 @@ public:
 	const std::vector<SOutput> &Outputs() const { return m_vOutputs; }
 	bool ExplicitOutputs() const { return !m_vOutputs.empty(); }
 	std::string WorkName() const;
+	// 片段和续渲进度与选中的成片同盘，普通录制保留 videos/ 逻辑根。
+	std::string WorkPath(const std::string &LogicalPath) const;
 	int ProgressPercent(int Tick) const;
 
 	const char *Name() const { return m_aName; }
@@ -263,6 +266,7 @@ private:
 	int m_WarmupTicks;
 	std::vector<CSegment> m_vSegments;
 	std::vector<SOutput> m_vOutputs;
+	std::string m_ViewIdentity;
 	EState m_State = EState::IDLE;
 	int m_CurrentSegment = -1;
 	int m_Fps;

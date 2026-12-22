@@ -607,7 +607,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	// 普通 demo、Rank 1 查看回放与影子回放共用同一条左上角操作提示；
 	// 键帽和文案由 UiKeyHints 统一绘制，不再把按键塞进一个文本串里。
-	if(!VideoRendering && m_Popup == POPUP_NONE)
+	if(!VideoRendering && m_Popup == POPUP_NONE && !(ControlsActive && m_DemoWorkbench.m_Expanded))
 	{
 		ui_widget::SKeyHintItem aHints[8];
 		int HintCount = 0;
@@ -862,7 +862,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const float DisplayExpandProgress = ResolveExpandProgress("demo-display-expand", DisplayExpanded);
 	const bool CameraExpanded = !OnlineReplay && GameClient()->m_DemoCamera.PanelOpen();
 	const float CameraExpandProgress = ResolveExpandProgress("demo-camera-expand", CameraExpanded);
-	const float WorkbenchExpandProgress = ResolveExpandProgress("demo-workbench-expand", m_DemoWorkbench.m_Expanded);
 	const bool ShowSkipDuration = NumDurationLabels >= 2;
 	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (qm_demo_ui::DISPLAY_HEIGHT + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress, ShowCutControls);
 	const float SeekBarHeight = qm_demo_ui::SEEK_BAR_HEIGHT;
@@ -957,11 +956,10 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		return;
 	}
 
-	if(ShowCutControls && (m_DemoWorkbench.m_Expanded || WorkbenchExpandProgress > 0.001f) && !VideoRendering)
+	if(ShowCutControls && m_DemoWorkbench.m_Expanded && !VideoRendering)
 	{
-		if(m_DemoWorkbench.m_Expanded)
-			HandleDemoSeeking(PositionToSeek, TimeToSeek);
-		if(m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
+		HandleDemoSeeking(PositionToSeek, TimeToSeek);
+		if(ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
 		{
 			if(OnlineReplay)
 			{
@@ -976,7 +974,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			}
 		}
 		else
-			RenderDemoWorkbench(MainView, WorkbenchExpandProgress);
+			RenderDemoWorkbench(MainView);
 		return;
 	}
 

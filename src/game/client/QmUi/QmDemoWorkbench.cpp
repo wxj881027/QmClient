@@ -113,6 +113,7 @@ void CMenus::ResetDemoWorkbench()
 		SaveDemoClips();
 	SetDemoWorkbenchExpanded(false);
 	auto &Work = m_DemoWorkbench;
+	Work.m_Display = {};
 	Work.m_Filename.clear();
 	Work.m_Source.clear();
 	Work.m_Online = false;
@@ -122,8 +123,8 @@ void CMenus::ResetDemoWorkbench()
 	Work.m_SaveRetry = 0;
 	Work.m_LoadFailed = false;
 	Work.m_SaveFailed = false;
-	Work.m_List = false;
-	Work.m_Camera = false;
+	Work.m_Panel = SQmDemoWorkbench::EPanel::TIMELINE;
+	Work.m_InspectorScroll.Reset();
 	Work.m_Help = false;
 	Work.m_ClipButtons.clear();
 	Work.m_TimelineScroll.Reset();
@@ -136,7 +137,12 @@ void CMenus::SetDemoWorkbenchExpanded(bool Expanded)
 	if(Work.m_Expanded == Expanded)
 		return;
 	Work.m_Expanded = Expanded;
-	GameClient()->m_DemoCamera.SetPanelOpen(Expanded && Work.m_Camera);
+	if(!Expanded)
+		ReleaseDemoFrame();
+	m_DemoDisplayExpanded = false;
+	GameClient()->m_DemoCamera.SetPanelOpen(Expanded && Work.CameraPanel());
+	Work.m_RangeStart = -1;
+	Ui()->ReleaseActiveTextInput(&Work.m_RenameInput);
 	Work.m_RenameId = 0;
 	Work.m_TrimId = 0;
 	Work.m_RenameFocus = false;
@@ -145,6 +151,19 @@ void CMenus::SetDemoWorkbenchExpanded(bool Expanded)
 	Ui()->SetActiveItem(nullptr);
 	if(Expanded && !Work.m_Online)
 		SetActive(true);
+}
+
+const qm_demo_display::SWorkbenchDisplay &CMenus::DemoDisplay() const
+{
+	static const qm_demo_display::SWorkbenchDisplay Default;
+	return Client()->State() == IClient::STATE_DEMOPLAYBACK && !m_DemoWorkbench.m_Online && !Client()->PoseSessionActive() ?
+		       m_DemoWorkbench.m_Display :
+		       Default;
+}
+
+int CMenus::EntityOverlay() const
+{
+	return DemoDisplay().Overlay(g_Config.m_ClOverlayEntities);
 }
 
 void CMenus::SetDemoClipPoint(bool In, int Tick)
@@ -177,6 +196,7 @@ void CMenus::PreviewDemoClips(bool All)
 	const int Tick = Work.m_Preview.Start(std::move(vRanges));
 	if(Tick < 0)
 		return;
+	Work.m_PreviewRevision = Work.m_Clips.Revision();
 	HandleDemoSeeking(-1.0f, 0.0f, Tick, true);
 	if(PlaybackPlayer()->IsPlaying())
 		PlaybackPlayer()->Unpause();
@@ -186,6 +206,12 @@ void CMenus::AdvanceDemoClipPreview()
 {
 	if(!m_DemoWorkbench.m_Preview.Active() || (m_DemoWorkbench.m_Online ? !GameClient()->ReplaySessionStatus().ViewMode() : Client()->State() != IClient::STATE_DEMOPLAYBACK) || !PlaybackPlayer()->IsPlaying())
 		return;
+	if(m_DemoWorkbench.m_PreviewRevision != m_DemoWorkbench.m_Clips.Revision())
+	{
+		m_DemoWorkbench.m_Preview.Reset();
+		PlaybackPlayer()->Pause();
+		return;
+	}
 	const int Current = PlaybackPlayer()->BaseInfo()->m_CurrentTick;
 	const auto Step = m_DemoWorkbench.m_Preview.Advance(Current);
 	if(Step.m_Tick < 0)
@@ -213,10 +239,11 @@ void CMenus::RenderDemoPlayerActions(CUIRect View, bool Enabled)
 	static CButtonContainer s_Edit, s_Export;
 	char aLabel[96];
 	str_format(aLabel, sizeof(aLabel), Localize("Edit (%d clips)"), static_cast<int>(m_DemoWorkbench.m_Clips.Clips().size()));
-	if(DoButton_Menu(&s_Edit, aLabel, Enabled ? 0 : -1, &Edit, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
+	if(DoButton_Menu(&s_Edit, Localize("Work mode"), Enabled ? 0 : -1, &Edit, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
 		   ui_token::radius::BASE, 0.0f, Ui()->QmControlTheme().m_Accent, nullptr, ui_token::font::SMALL) &&
 		Enabled)
 		SetDemoWorkbenchExpanded(true);
+	GameClient()->m_Tooltips.DoToolTip(&s_Edit, &Edit, aLabel);
 	DemoExportLabel(aLabel, sizeof(aLabel));
 	const bool Export = Enabled && (m_DemoWorkbench.m_Clips.Clips().empty() || m_DemoWorkbench.m_Clips.Summary().m_Enabled > 0);
 	if(DoButton_Menu(&s_Export, aLabel, Export ? 0 : -1, &View, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
@@ -256,103 +283,223 @@ void CMenus::RenderDemoClipHighlights(CUIRect SeekBar, float Rounding)
 	}
 }
 
-void CMenus::RenderDemoWorkbench(CUIRect Screen, float ExpandProgress)
+void CMenus::ReleaseDemoFrame()
+{
+	auto &Work = m_DemoWorkbench;
+	if(Work.m_FrameVersion != Graphics()->GraphicsResourcesResetVersion())
+		Work.m_Frame.Invalidate();
+	else if(Work.m_Frame.IsValid())
+		Graphics()->DestroyRenderTarget(&Work.m_Frame);
+	Work.m_FrameVersion = Graphics()->GraphicsResourcesResetVersion();
+	Work.m_FrameSize = ivec2(0, 0);
+	if(Ui()->IsActiveItem(&Work.m_CanvasId))
+		Ui()->SetActiveItem(nullptr);
+}
+
+bool CMenus::CaptureDemoFrame(const CUIRect &Image)
+{
+	auto &Work = m_DemoWorkbench;
+	if(!Graphics()->IsBackbufferCaptureSupported() || !Graphics()->IsRenderTargetSupported() || Image.w <= 0.0f || Image.h <= 0.0f)
+		return false;
+
+	// 在菜单和快捷键提示绘制前直接从 GPU 取本帧，复用已有相机、多人同框和 HUD 的合成结果。
+	const float Scale = Graphics()->ScreenHeight() / Ui()->Screen()->h;
+	const ivec2 Size(std::max(1, round_to_int(Image.w * Scale)), std::max(1, round_to_int(Image.h * Scale)));
+	if(Work.m_FrameVersion != Graphics()->GraphicsResourcesResetVersion() || Work.m_FrameSize != Size)
+	{
+		ReleaseDemoFrame();
+		Work.m_FrameSize = Size;
+		Work.m_Frame = Graphics()->CreateRenderTarget(Size.x, Size.y);
+	}
+	Ui()->FlushQuadBatch();
+	return Work.m_Frame.IsValid() && Graphics()->CaptureBackbufferToRenderTarget(Work.m_Frame);
+}
+
+void CMenus::HandleDemoCanvas(const CUIRect &Image)
+{
+	auto &Work = m_DemoWorkbench;
+	if(Work.m_Online || !Work.CameraPanel() || Ui()->RenderOnly() || Ui()->IsPopupOpen() || m_Popup != POPUP_NONE)
+		return;
+	const vec2 Pointer = Ui()->MousePos();
+	const bool Hover = Ui()->MouseHovered(&Image);
+	const bool Dragging = Ui()->CheckActiveItem(&Work.m_CanvasId);
+	if(Dragging && !Ui()->MouseButton(0))
+	{
+		Ui()->SetActiveItem(nullptr);
+		return;
+	}
+	if(!Dragging && (!Hover || Ui()->ActiveItem()))
+		return;
+
+	float Wheel = 0.0f;
+	Ui()->RegisterWheelOwner(&Work.m_CanvasId, EUiWheelOwnerPriority::COMPOSITE_CONTROL, Image, !Dragging);
+	if(!Dragging && Ui()->MouseButtonClicked(0))
+	{
+		Work.m_LastPointer = Pointer;
+		Ui()->SetActiveItem(&Work.m_CanvasId);
+		return;
+	}
+	if(Dragging && Pointer == Work.m_LastPointer)
+		return;
+	if(!Dragging && (!Ui()->TryConsumeWheel(&Work.m_CanvasId, &Wheel) || Wheel == 0.0f))
+		return;
+
+	auto &Path = GameClient()->m_DemoCamera;
+	auto &Camera = GameClient()->m_Camera;
+	if(!Path.Editing() || GameClient()->m_DemoSpecId != SPEC_FREEVIEW || GameClient()->m_MultiView.IsActivated())
+	{
+		// 接管当前构图，避免多人同框退出时的默认缩放覆盖第一次拖动。
+		if(GameClient()->m_MultiView.IsActivated())
+			GameClient()->m_MultiView.OnReset();
+		Path.BeginEditing();
+		if(!Path.Editing())
+			return;
+	}
+	PlaybackPlayer()->Pause();
+	Work.m_Preview.Reset();
+	vec2 World;
+	const float Zoom = Camera.m_Zoom;
+	Graphics()->CalcScreenParams(Graphics()->GameScreenAspect(), Zoom, &World.x, &World.y);
+	const vec2 Center = Camera.m_Center;
+	if(!Dragging)
+		Camera.SetDemoView(Center, Zoom * CCamera::ZoomStepsToValue(Wheel > 0.0f ? 1.0f : -1.0f));
+	const vec2 Target = qm_demo_ui::PreviewCenter(Center, World, Image, Dragging ? Work.m_LastPointer : Pointer, Pointer, Camera.m_Zoom / Zoom);
+	Camera.SetDemoView(Target, Camera.m_Zoom);
+	Camera.SetViewWorld(Target);
+	Work.m_LastPointer = Pointer;
+}
+
+void CMenus::SetDemoPanel(SQmDemoWorkbench::EPanel Panel)
+{
+	auto &Work = m_DemoWorkbench;
+	if(Work.m_Panel == Panel)
+		return;
+	const bool WasCamera = Work.CameraPanel();
+	Work.m_Panel = Panel;
+	if(WasCamera != Work.CameraPanel())
+		GameClient()->m_DemoCamera.SetPanelOpen(Work.CameraPanel());
+	Work.m_InspectorScroll.Reset();
+	Work.m_RenameId = 0;
+	Work.m_RenameFocus = false;
+	Ui()->ReleaseActiveTextInput(&Work.m_RenameInput);
+}
+
+void CMenus::RenderDemoInspector(CUIRect View, bool Columns)
+{
+	using namespace ui_token;
+	using EPanel = SQmDemoWorkbench::EPanel;
+	auto &Work = m_DemoWorkbench;
+	const int First = Columns ? 1 : 0;
+	const int Count = (Work.m_Online ? 3 : 4) - First;
+	const int Current = std::max(0, static_cast<int>(Work.m_Panel) - First);
+	const char *apTabs[] = {Localize("Timeline"), Localize("Clip list"), Localize("Demo display"), Localize("Camera path")};
+	static CButtonContainer s_aTabs[4];
+	const CUIRect Tabs = TakeRow(View, std::min(settings::ROW_HEIGHT, View.h));
+	const int Selected = DoSegmentedChoice(s_aTabs + First, apTabs + First, Count, Current, Tabs, radius::BASE, nullptr, font::SMALL);
+	if(Selected != Current)
+		SetDemoPanel(static_cast<EPanel>(Selected + First));
+	if(View.h <= 0.0f)
+		return;
+	if(!Columns && Work.m_Panel == EPanel::TIMELINE)
+		RenderDemoTimeline(View);
+	else if(Work.m_Panel == EPanel::CLIPS || Work.m_Panel == EPanel::TIMELINE)
+		RenderDemoClipList(View);
+	else
+	{
+		CScrollRegionParams Params = QmScrollRegionParamsForSize(EQmScrollSize::MEDIUM, ResolveSettingsContentMetrics(View.w).m_UiScale);
+		Work.m_InspectorScroll.Begin(&View, &Params);
+		const bool Enabled = !Ui()->IsPopupOpen();
+		if(Work.CameraPanel())
+		{
+			View.h = qm_demo_ui::CAMERA_HEIGHT;
+			Work.m_InspectorScroll.AddRect(View);
+			RenderDemoCameraPanel(View, Enabled);
+			if(Work.m_Frame.IsValid() && Graphics()->IsBackbufferCaptureSupported())
+			{
+				const CUIRect Hint{View.x, View.y + View.h + settings::ROW_GAP, View.w, settings::ROW_HEIGHT};
+				Work.m_InspectorScroll.AddRect(Hint);
+				Label(*Ui(), Hint, Localize("Drag to pan, scroll to zoom. Add a keyframe to keep this view."), font::CAPTION);
+			}
+		}
+		else
+		{
+			if(!Work.m_Online)
+			{
+				auto &Display = Work.m_Display;
+				const auto Choice = [&](const char *pText, int &Value, CButtonContainer *pButtons, const char *const *ppLabels) {
+					CUIRect Row = TakeRow(View), Title;
+					Row.VSplitLeft(Row.w * 0.3f, &Title, &Row);
+					Label(*Ui(), Title, pText, font::SMALL);
+					Value = DoSegmentedChoice(pButtons, ppLabels, 3, Value, Row, radius::BASE, nullptr, font::SMALL);
+				};
+				static CButtonContainer s_aEntity[3], s_aNames[3], s_Clean;
+				const char *apEntities[] = {Localize("Default"), Localize("Map"), Localize("Entities")};
+				const char *apNames[] = {Localize("Default"), Localize("Off"), Localize("All")};
+				Choice(Localize("Entity layer"), Display.m_Entities, s_aEntity, apEntities);
+				Choice(Localize("Nameplates"), Display.m_Names, s_aNames, apNames);
+				const CUIRect Clean = TakeRow(View);
+				if(DoButton_CheckBox(&s_Clean, Localize("Render demo only"), Display.m_Clean, &Clean, font::SMALL))
+					Display.m_Clean = !Display.m_Clean;
+			}
+			View.h = qm_demo_ui::DISPLAY_HEIGHT;
+			Work.m_InspectorScroll.AddRect(View);
+			RenderDemoDisplaySettings(View, Enabled && !Work.m_Display.m_Clean);
+		}
+		Work.m_InspectorScroll.End();
+	}
+}
+
+void CMenus::RenderDemoWorkbench(CUIRect Screen)
 {
 	using namespace ui_token;
 	auto &Work = m_DemoWorkbench;
-	const float Progress = std::clamp(ExpandProgress, 0.0f, 1.0f);
-	if(Progress <= 0.001f)
+	auto Layout = qm_demo_ui::WorkbenchLayout(Screen, Graphics()->ScreenAspect(), true, Work.CameraPanel());
+	if(Layout.m_Header.h <= 0.0f || Layout.m_Header.w <= 0.0f)
 		return;
-	const float RowStep = settings::ROW_HEIGHT + settings::ROW_GAP;
-	const float PanelWidth = std::max(0.0f, Screen.w - 2.0f * panel::MARGIN);
-	const float ContentWidth = std::max(0.0f, PanelWidth - 2.0f * panel::PADDING);
-	const bool SideBySide = PanelWidth >= replay::WORKBENCH_MIN_COLUMNS;
-	float TimelineHeight = RowStep + RowStep + (spacing::MD + settings::ROW_GAP) + (replay::WORKBENCH_CLIP_ROW + settings::ROW_GAP) + (spacing::LG + settings::ROW_GAP);
-	if(ContentWidth < replay::WORKBENCH_WRAP_WIDTH)
-		TimelineHeight += RowStep;
-	if(Work.m_Camera)
-		TimelineHeight += RowStep + qm_demo_ui::CAMERA_HEIGHT + settings::ROW_GAP;
-	if(m_DemoDisplayExpanded)
-		TimelineHeight += qm_demo_ui::DISPLAY_HEIGHT + settings::ROW_GAP;
-	const float ClipListHeight = 2.0f * RowStep + (static_cast<float>(Work.m_Clips.Clips().size()) + 2.0f) * RowStep;
-	float ContentHeight = 2.0f * panel::PADDING + 2.0f * RowStep + TimelineHeight;
-	if(SideBySide)
-		ContentHeight = std::max(ContentHeight, 2.0f * panel::PADDING + 2.0f * RowStep + ClipListHeight);
-	else
-		ContentHeight += RowStep;
-	if(Work.m_Help)
-		ContentHeight += RowStep;
-	const float PreferredHeight = std::min(replay::WORKBENCH_HEIGHT, ContentHeight);
-	const auto Layout = qm_demo_clips::DockLayout(Screen, panel::MARGIN, PreferredHeight * Progress, replay::WORKBENCH_MIN_COLUMNS);
-	CUIRect View = Layout.m_Dock;
-	if(View.w <= 0.0f || View.h <= 0.0f)
-		return;
-	const auto &Info = *PlaybackPlayer()->BaseInfo();
-	RenderDemoCard(View);
-	AddMenuHitRegion(View);
+	AddMenuHitRegion(Screen);
+	if(Work.m_Online)
+		m_OnlineReplayPanelRect = Screen;
 	CUiScopedGaussianBlurSuppression NoBlur(Ui());
-	View.Margin(std::min({panel::PADDING, View.w * 0.25f, View.h * 0.25f}), &View);
-	Ui()->ClipEnable(&View);
-
-	const auto Metrics = ResolveSettingsContentMetrics(View.w);
-	const float HeaderHeight = std::min(settings::ROW_HEIGHT, View.h * 0.22f);
-	CUIRect Header = TakeRow(View, HeaderHeight);
-	const float HeaderGap = std::min(spacing::XS, Header.w * 0.04f);
-	const float IconButtonWidth = HeaderHeight;
-	const auto TextButtonWidth = [&](const char *pText) {
-		return ResolveSettingsControlWidth(Header.w, Metrics, ESettingsControlWidth::ACTION,
-			TextRender()->TextWidth(font::SMALL, pText) + 2.0f * spacing::MD);
-	};
-	const auto TakeRight = [&](CUIRect &Row, float Width, CUIRect *pOut) {
-		Row.VSplitRight(Width, &Row, pOut);
-		Row.VSplitRight(HeaderGap, &Row, nullptr);
-	};
-	CUIRect CloseButton, CollapseButton, HelpButton, ExportButton, CameraButton, DisplayButton;
-	char aExport[96];
-	DemoExportLabel(aExport, sizeof(aExport));
-	const float ExportWidth = TextButtonWidth(aExport);
-	const float CameraWidth = TextButtonWidth(Localize("Camera path"));
-	const float DisplayWidth = TextButtonWidth(Localize("Demo display"));
-	TakeRight(Header, IconButtonWidth, &CloseButton);
-	TakeRight(Header, IconButtonWidth, &CollapseButton);
-	TakeRight(Header, ExportWidth, &ExportButton);
-	TakeRight(Header, IconButtonWidth, &HelpButton);
-	TakeRight(Header, CameraWidth, &CameraButton);
-	TakeRight(Header, DisplayWidth, &DisplayButton);
-
-	static CButtonContainer s_Display, s_Camera, s_Help, s_Export, s_Collapse, s_Close;
-	if(DoButton_Menu(&s_Display, Localize("Demo display"), m_DemoDisplayExpanded ? 1 : 0, &DisplayButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
-		   radius::BASE, 0.0f, color::NEUTRAL_WHITE, nullptr, font::SMALL))
-		m_DemoDisplayExpanded = !m_DemoDisplayExpanded;
-	GameClient()->m_Tooltips.DoToolTip(&s_Display, &DisplayButton, Localize("Demo display"));
-	if(DoButton_Menu(&s_Camera, Localize("Camera path"), !Work.m_Online ? (Work.m_Camera ? 1 : 0) : -1, &CameraButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
-		   radius::BASE, 0.0f, color::NEUTRAL_WHITE, nullptr, font::SMALL) &&
-		!Work.m_Online)
+	const bool Captured = CaptureDemoFrame(Layout.m_Image);
+	if(Captured)
 	{
-		Work.m_Camera = !Work.m_Camera;
-		GameClient()->m_DemoCamera.SetPanelOpen(Work.m_Camera);
-		Work.m_List = false;
+		Screen.Draw(ResolveConfiguredInterfaceSurface().WithAlpha(1.0f), IGraphics::CORNER_NONE, 0.0f);
+		Layout.m_Canvas.Draw(color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, radius::BASE);
+		Ui()->FlushQuadBatch();
+		IGraphics::SRenderTargetDrawParams Params;
+		Params.m_X = Layout.m_Image.x;
+		Params.m_Y = Layout.m_Image.y;
+		Params.m_W = Layout.m_Image.w;
+		Params.m_H = Layout.m_Image.h;
+		Params.m_Opaque = true;
+		Graphics()->DrawRenderTarget(Work.m_Frame, Params);
+		HandleDemoCanvas(Layout.m_Image);
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_Camera, &CameraButton, Localize("Camera path"));
-	if(Ui()->DoButton_QmIcon(&s_Help, EQmIcon::QUESTION, FONT_ICON_QUESTION, Work.m_Help ? 1 : 0, &HelpButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true))
-		Work.m_Help = !Work.m_Help;
-	GameClient()->m_Tooltips.DoToolTip(&s_Help, &HelpButton, Localize("Help"));
-	const bool ExportEnabled = Work.m_Clips.Clips().empty() || Work.m_Clips.Summary().m_Enabled > 0;
-	if(DoButton_Menu(&s_Export, aExport, ExportEnabled ? 0 : -1, &ExportButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
-		   radius::BASE, 0.0f, color::NEUTRAL_WHITE, nullptr, font::SMALL) &&
-		ExportEnabled)
+	else
 	{
-		OpenPlayerDemoExport();
-		Ui()->ClipDisable();
-		return;
+		// 不支持抓取的后端保留原始世界画面，所有面板共用底部小区域。
+		Layout = qm_demo_ui::WorkbenchLayout(Screen, Graphics()->ScreenAspect(), false, Work.CameraPanel());
+		RenderDemoCard(Layout.m_Header);
+		RenderDemoCard(Layout.m_Transport);
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_Export, &ExportButton, aExport);
-	if(Ui()->DoButton_QmIcon(&s_Collapse, EQmIcon::CHEVRON_DOWN, FONT_ICON_CHEVRON_DOWN, 0, &CollapseButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true))
-		SetDemoWorkbenchExpanded(false);
-	GameClient()->m_Tooltips.DoToolTip(&s_Collapse, &CollapseButton, Localize("Collapse"));
-	if(Ui()->DoButton_QmIcon(&s_Close, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &CloseButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true))
+
+	CUIRect Header = Layout.m_Header;
+	const float Gap = std::min(spacing::XS, Header.w * 0.015f);
+	const float Size = std::min(Header.h, Header.w * 0.09f);
+	const auto Right = [&](float Width) {
+		CUIRect Item;
+		Header.VSplitRight(Width, &Header, &Item);
+		Header.VSplitRight(Gap, &Header, nullptr);
+		return Item;
+	};
+	const auto Icon = [&](CButtonContainer &Id, EQmIcon Symbol, const char *pFallback, const char *pText, bool Enabled = true) {
+		const CUIRect Button = Right(Size);
+		GameClient()->m_Tooltips.DoToolTip(&Id, &Button, pText);
+		return Ui()->DoButton_QmIcon(&Id, Symbol, pFallback, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled, std::nullopt, true) && Enabled;
+	};
+	static CButtonContainer s_Close, s_Collapse, s_Export, s_Undo, s_Redo, s_Help;
+	if(Icon(s_Close, EQmIcon::CLOSE, FONT_ICON_XMARK, Localize("Close")))
 	{
-		Ui()->ClipDisable();
 		if(Work.m_Online)
 		{
 			ResetDemoWorkbench();
@@ -366,48 +513,80 @@ void CMenus::RenderDemoWorkbench(CUIRect Screen, float ExpandProgress)
 		}
 		return;
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_Close, &CloseButton, Localize("Close"));
-
-	char aName[IO_MAX_PATH_LENGTH];
-	char aDisplayName[IO_MAX_PATH_LENGTH + 16];
-	PlaybackPlayer()->GetDemoName(aName, sizeof(aName));
-	qm_demo_ui::DemoDisplayFilename(aName, aDisplayName, sizeof(aDisplayName));
-	Label(*Ui(), Header, aDisplayName, font::HEADLINE);
-
-	CUIRect Tools = TakeRow(View, std::min(HeaderHeight, View.h * 0.35f));
-	char aPosition[32], aDuration[32], aTime[96];
-	QmDemoClipTime(Info.m_CurrentTick - Info.m_FirstTick, Client()->GameTickSpeed(), aPosition, sizeof(aPosition));
-	QmDemoClipTime(Info.m_LastTick - Info.m_FirstTick, Client()->GameTickSpeed(), aDuration, sizeof(aDuration));
-	str_format(aTime, sizeof(aTime), "%s / %s  ×%g", aPosition, aDuration, Info.m_Speed);
-	const float ToolsGap = std::min(spacing::XS, Tools.w * 0.04f);
-	const char *pUndo = Localize("Undo", "Demo workbench");
-	const char *pRedo = Localize("Redo", "Demo workbench");
-	const float UndoWidth = ResolveSettingsControlWidth(Tools.w, Metrics, ESettingsControlWidth::ACTION, TextRender()->TextWidth(font::SMALL, pUndo) + 2.0f * spacing::MD);
-	const float RedoWidth = ResolveSettingsControlWidth(Tools.w, Metrics, ESettingsControlWidth::ACTION, TextRender()->TextWidth(font::SMALL, pRedo) + 2.0f * spacing::MD);
-	CUIRect Undo{Tools.x, Tools.y, UndoWidth, Tools.h};
-	CUIRect Redo{Undo.x + Undo.w + ToolsGap, Tools.y, RedoWidth, Tools.h};
-	CUIRect Time;
-	const float TimeWidth = std::min(Tools.w * 0.35f, TextRender()->TextWidth(font::SMALL, aTime) + 2.0f * spacing::SM);
-	Time = {Tools.x + Tools.w - TimeWidth, Tools.y, TimeWidth, Tools.h};
-	const float ToolButtonsLeft = Redo.x + Redo.w + ToolsGap;
-	const float ToolButtonsRight = std::max(ToolButtonsLeft, Time.x - ToolsGap);
-	CUIRect SaveLabel{ToolButtonsLeft, Tools.y, ToolButtonsRight - ToolButtonsLeft, Tools.h};
-	static CButtonContainer s_Undo, s_Redo;
-	if(DoButton_Menu(&s_Undo, pUndo, Work.m_Clips.CanUndo() ? 0 : -1, &Undo, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, radius::BASE, 0.0f, color::NEUTRAL_WHITE, nullptr, font::SMALL) && Work.m_Clips.Undo())
+	if(Icon(s_Collapse, EQmIcon::CHEVRON_DOWN, FONT_ICON_CHEVRON_DOWN, Localize("Collapse")))
+	{
+		SetDemoWorkbenchExpanded(false);
+		return;
+	}
+	char aExport[96];
+	DemoExportLabel(aExport, sizeof(aExport));
+	const CUIRect Export = Right(std::min(Layout.m_Header.w * 0.3f, TextRender()->TextWidth(font::SMALL, aExport) + 2.0f * spacing::MD));
+	const bool ExportEnabled = Work.m_Clips.Clips().empty() || Work.m_Clips.Summary().m_Enabled > 0;
+	GameClient()->m_Tooltips.DoToolTip(&s_Export, &Export, aExport);
+	if(DoButton_Menu(&s_Export, aExport, ExportEnabled ? 0 : -1, &Export, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
+		   radius::BASE, 0.0f, Ui()->QmControlTheme().m_Accent, nullptr, font::SMALL) && ExportEnabled)
+	{
+		OpenPlayerDemoExport();
+		return;
+	}
+	if(Icon(s_Help, EQmIcon::QUESTION, FONT_ICON_QUESTION, Localize("Help")))
+		Work.m_Help = !Work.m_Help;
+	if(Icon(s_Redo, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, Localize("Redo", "Demo workbench"), Work.m_Clips.CanRedo()) && Work.m_Clips.Redo())
 		Work.m_Preview.Reset();
-	if(DoButton_Menu(&s_Redo, pRedo, Work.m_Clips.CanRedo() ? 0 : -1, &Redo, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, radius::BASE, 0.0f, color::NEUTRAL_WHITE, nullptr, font::SMALL) && Work.m_Clips.Redo())
+	if(Icon(s_Undo, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, Localize("Undo", "Demo workbench"), Work.m_Clips.CanUndo()) && Work.m_Clips.Undo())
 		Work.m_Preview.Reset();
+
 	const char *pSave = Work.m_SaveFailed                               ? Localize("Draft save failed") :
 			    Work.m_LoadFailed                               ? Localize("Draft load failed") :
 			    Work.m_SavedRevision != Work.m_Clips.Revision() ? Localize("Saving draft") :
 									      Localize("Draft autosaved");
-	if(!Work.m_Online && SaveLabel.w > 0.0f)
-		Label(*Ui(), SaveLabel, pSave, font::CAPTION, TEXTALIGN_ML);
-	Label(*Ui(), Time, aTime, font::SMALL, TEXTALIGN_MR);
+	if(Work.m_Help)
+		Label(*Ui(), Header, Localize("I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek"), font::CAPTION);
+	else
+	{
+		if(!Work.m_Online && (Layout.m_Columns || Work.m_SaveFailed || Work.m_LoadFailed))
+		{
+			const CUIRect Save = Right(std::min(Header.w * 0.5f, TextRender()->TextWidth(font::CAPTION, pSave) + spacing::SM));
+			Label(*Ui(), Save, pSave, font::CAPTION, TEXTALIGN_MC);
+		}
+		char aName[IO_MAX_PATH_LENGTH], aDisplayName[IO_MAX_PATH_LENGTH + 16];
+		PlaybackPlayer()->GetDemoName(aName, sizeof(aName));
+		qm_demo_ui::DemoDisplayFilename(aName, aDisplayName, sizeof(aDisplayName));
+		Label(*Ui(), Header, aDisplayName, font::HEADLINE);
+	}
 
+	RenderDemoTransport(Layout.m_Transport);
+	const auto Panel = [&](CUIRect Rect) {
+		if(Captured)
+			Rect.Draw(color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, radius::BASE);
+		else
+			RenderDemoCard(Rect);
+		Rect.Margin(std::min({panel::PADDING, Rect.w * 0.2f, Rect.h * 0.2f}), &Rect);
+		return Rect;
+	};
+	if(Layout.m_Columns)
+	{
+		RenderDemoInspector(Panel(Layout.m_Inspector), true);
+		RenderDemoTimeline(Panel(Layout.m_Dock));
+	}
+	else
+		RenderDemoInspector(Panel(Layout.m_Dock), false);
+}
+
+void CMenus::RenderDemoTransport(CUIRect Tools)
+{
+	using namespace ui_token;
+	const auto &Info = *PlaybackPlayer()->BaseInfo();
+	char aPosition[32], aDuration[32], aTime[96];
+	QmDemoClipTime(Info.m_CurrentTick - Info.m_FirstTick, Client()->GameTickSpeed(), aPosition, sizeof(aPosition));
+	QmDemoClipTime(Info.m_LastTick - Info.m_FirstTick, Client()->GameTickSpeed(), aDuration, sizeof(aDuration));
+	str_format(aTime, sizeof(aTime), "%s / %s  ×%g", aPosition, aDuration, Info.m_Speed);
+	const float TimeWidth = std::min(Tools.w * 0.45f, TextRender()->TextWidth(font::SMALL, aTime) + 2.0f * spacing::SM);
+	const CUIRect Time{Tools.x + Tools.w - TimeWidth, Tools.y, TimeWidth, Tools.h};
+	Label(*Ui(), Time, aTime, font::SMALL, TEXTALIGN_MR);
 	const float TransportGap = std::min(spacing::XS, Tools.w * 0.02f);
-	const CUIRect TransportArea{ToolButtonsLeft + 2.0f * ToolsGap, Tools.y, std::max(0.0f, ToolButtonsRight - ToolButtonsLeft - 2.0f * ToolsGap), Tools.h};
-	const float TransportSize = std::min(HeaderHeight, std::max(0.0f, (TransportArea.w - 6.0f * TransportGap) / 7.0f));
+	const CUIRect TransportArea{Tools.x, Tools.y, std::max(0.0f, Time.x - Tools.x - TransportGap), Tools.h};
+	const float TransportSize = std::min(Tools.h, std::max(0.0f, (TransportArea.w - 6.0f * TransportGap) / 7.0f));
 	const float TransportGroupWidth = 7.0f * TransportSize + 6.0f * TransportGap;
 	const float TransportX = TransportArea.x + std::max(0.0f, (TransportArea.w - TransportGroupWidth) * 0.5f);
 	static CButtonContainer s_aTransport[7];
@@ -451,35 +630,6 @@ void CMenus::RenderDemoWorkbench(CUIRect Screen, float ExpandProgress)
 		PlaybackPlayer()->AdjustSpeedIndex(-1);
 	if(Transport(EQmIcon::CHEVRON_UP, FONT_ICON_CHEVRON_UP, Localize("Speed up the demo")))
 		PlaybackPlayer()->AdjustSpeedIndex(1);
-
-	if(!Layout.m_SideBySide)
-	{
-		CUIRect Tabs = TakeRow(View, std::min(HeaderHeight, View.h * 0.35f));
-		static CButtonContainer s_aTabs[2];
-		const char *apTabs[] = {Localize("Timeline"), Localize("Clip list")};
-		Work.m_List = DoSegmentedChoice(s_aTabs, apTabs, 2, Work.m_List, Tabs) != 0;
-	}
-	if(Work.m_Help)
-	{
-		const CUIRect Help = TakeRow(View, std::min(font::BODY, View.h * 0.35f));
-		Label(*Ui(), Help, Localize("I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek"), font::CAPTION);
-	}
-	if(View.h > 0.0f && View.w > 0.0f)
-	{
-		if(Layout.m_SideBySide)
-		{
-			CUIRect List;
-			View.VSplitRight(replay::WORKBENCH_SIDEBAR_WIDTH, &View, &List);
-			View.VSplitRight(panel::GAP, &View, nullptr);
-			RenderDemoTimeline(View);
-			RenderDemoClipList(List);
-		}
-		else if(Work.m_List)
-			RenderDemoClipList(View);
-		else
-			RenderDemoTimeline(View);
-	}
-	Ui()->ClipDisable();
 }
 
 void CMenus::RenderDemoTimeline(CUIRect View)
@@ -491,13 +641,11 @@ void CMenus::RenderDemoTimeline(CUIRect View)
 	const auto &Info = *PlaybackPlayer()->BaseInfo();
 	const auto Accent = Ui()->QmControlTheme().m_Accent;
 
-	// 时间线滚动区始终为滚动条预留宽度；展开/折叠动画期间内容高度跨越视口高度时，
-	// 轨道宽度不会因滚动条出现/消失而跳动，动画结束也不会硬切到另一档宽度。
 	CScrollRegionParams TimelineScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::MEDIUM, ResolveSettingsContentMetrics(View.w).m_UiScale);
 	TimelineScrollParams.m_ScrollbarAlwaysReserved = true;
 	Work.m_TimelineScroll.Begin(&View, &TimelineScrollParams);
-	// 轨道与选项按内容高度排版，再由滚动区在矮屏上裁剪。
-	View.h = replay::WORKBENCH_HEIGHT + qm_demo_ui::CAMERA_HEIGHT + qm_demo_ui::DISPLAY_HEIGHT;
+	// 矮屏由滚动区裁剪，轨道高度不随视口压缩。
+	View.h = replay::WORKBENCH_HEIGHT;
 	CUIRect Buttons = TakeRow(View);
 	const bool Wrapped = View.w < replay::WORKBENCH_WRAP_WIDTH;
 	CUIRect ExtraButtons;
@@ -507,20 +655,10 @@ void CMenus::RenderDemoTimeline(CUIRect View)
 	const CUIRect MarkerRow = TakeRow(View, spacing::MD);
 	const CUIRect ClipRow = TakeRow(View, replay::WORKBENCH_CLIP_ROW);
 	const CUIRect Navigation = TakeRow(View, spacing::LG);
-	CUIRect CameraRow, CameraPanel, DisplayPanel;
-	CUIRect Last = Navigation;
-	if(Work.m_Camera)
-	{
+	CUIRect CameraRow{};
+	if(Work.CameraPanel())
 		CameraRow = TakeRow(View);
-		CameraPanel = TakeRow(View, qm_demo_ui::CAMERA_HEIGHT);
-		Last = CameraPanel;
-	}
-	if(m_DemoDisplayExpanded)
-	{
-		DisplayPanel = TakeRow(View, qm_demo_ui::DISPLAY_HEIGHT);
-		Last = DisplayPanel;
-	}
-	Work.m_TimelineScroll.AddRect(Last);
+	Work.m_TimelineScroll.AddRect(Work.CameraPanel() ? CameraRow : Navigation);
 
 	const char *apActionLabels[8] = {
 		Localize("New clip"),
@@ -600,7 +738,7 @@ void CMenus::RenderDemoTimeline(CUIRect View)
 	else
 		Pan.Draw(ResolveConfiguredControlSurface(), IGraphics::CORNER_ALL, radius::PILL);
 
-	if(Work.m_Camera)
+	if(Work.CameraPanel())
 	{
 		auto &Camera = GameClient()->m_DemoCamera;
 		CameraRow.Draw(ResolveConfiguredControlSurface(), IGraphics::CORNER_ALL, radius::BASE);
@@ -627,10 +765,7 @@ void CMenus::RenderDemoTimeline(CUIRect View)
 				break;
 			}
 		}
-		RenderDemoCameraPanel(CameraPanel, !Ui()->IsPopupOpen());
 	}
-	if(m_DemoDisplayExpanded)
-		RenderDemoDisplaySettings(DisplayPanel, !Ui()->IsPopupOpen());
 	Work.m_TimelineScroll.End();
 }
 
@@ -646,7 +781,9 @@ void CMenus::RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, co
 	const CUIRect Tracks{Ruler.x, Ruler.y, Ruler.w, ClipRow.y + ClipRow.h - Ruler.y};
 	const auto Fraction = [&] { return (Ui()->MouseX() - Ruler.x) / Ruler.w; };
 	float Wheel = 0.0f;
-	if(!Work.m_TrimId && !Work.m_Scrubbing && Ui()->MouseHovered(&Tracks) && Ui()->TryConsumeWheel(&Work.m_ScrubId, &Wheel) && Wheel != 0.0f)
+	const bool CanZoom = !Ui()->RenderOnly() && !Ui()->IsPopupOpen() && !Ui()->ActiveItem() && Ui()->MouseHovered(&Tracks);
+	Ui()->RegisterWheelOwner(&Work.m_ScrubId, EUiWheelOwnerPriority::COMPOSITE_CONTROL, Tracks, CanZoom);
+	if(CanZoom && Ui()->TryConsumeWheel(&Work.m_ScrubId, &Wheel) && Wheel != 0.0f)
 		Timeline.Zoom(Fraction(), Wheel > 0.0f);
 	const auto TickUnderMouse = [&](int ExcludedId = 0) {
 		if(Input()->ShiftIsPressed())
@@ -731,6 +868,18 @@ void CMenus::RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, co
 	}
 	if(SelectedIndex >= 0)
 		DrawClip(Clips.Clips()[SelectedIndex], SelectedIndex);
+	if(Work.m_RangeStart >= 0)
+	{
+		const float Start = X(std::min(Work.m_RangeStart, Work.m_RangeEnd));
+		const float End = X(std::max(Work.m_RangeStart, Work.m_RangeEnd));
+		const CUIRect Range{Start, ClipRow.y, End - Start, ClipRow.h};
+		if(Range.w > 0.0f)
+			Range.Draw(Accent.WithAlpha(replay::CLIP_SELECTED_ALPHA), IGraphics::CORNER_ALL, radius::TIGHT);
+		DrawPoint(ClipRow, Work.m_RangeStart, Accent);
+		DrawPoint(ClipRow, Work.m_RangeEnd, Accent);
+	}
+	else if(Clips.Clips().empty())
+		Label(*Ui(), ClipRow, Localize("Drag to create a clip"), font::SMALL, TEXTALIGN_MC);
 	DrawPoint(Tracks, Info.m_CurrentTick, color::NEUTRAL_WHITE);
 
 	if(Ui()->RenderOnly() || Ui()->IsPopupOpen())
@@ -743,6 +892,28 @@ void CMenus::RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, co
 			Work.m_LastScrub = Tick;
 		}
 	};
+	if(Work.m_RangeStart >= 0)
+	{
+		if(!Ui()->CheckActiveItem(&Work.m_RangeId))
+		{
+			Work.m_RangeStart = -1;
+			return;
+		}
+		const bool Moved = std::abs(Ui()->MouseX() - Work.m_LastPointer.x) >= spacing::XS;
+		const int End = Moved ? TickUnderMouse() : Work.m_RangeStart;
+		if(End != Work.m_RangeEnd)
+		{
+			Work.m_RangeEnd = End;
+			DemoSeekToTick(End);
+		}
+		if(!Ui()->MouseButton(0))
+		{
+			Clips.AddRange(Work.m_RangeStart, End);
+			Work.m_RangeStart = -1;
+			Ui()->SetActiveItem(nullptr);
+		}
+		return;
+	}
 	if(Work.m_TrimId)
 	{
 		const auto *pClip = Clips.Find(Work.m_TrimId);
@@ -811,6 +982,14 @@ void CMenus::RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, co
 				DemoSeekToTick(Work.m_TrimTick);
 			}
 		}
+	}
+	else if(Ui()->MouseButtonClicked(0) && Ui()->MouseHovered(&ClipRow) && Clips.Clips().size() < qm_demo_clips::MAX_CLIPS)
+	{
+		PlaybackPlayer()->Pause();
+		Work.m_LastPointer = Ui()->MousePos();
+		Work.m_RangeStart = Work.m_RangeEnd = TickUnderMouse();
+		Ui()->SetActiveItem(&Work.m_RangeId);
+		DemoSeekToTick(Work.m_RangeStart);
 	}
 	else if(Ui()->MouseButtonClicked(0) && Ui()->MouseHovered(&Tracks))
 	{
@@ -977,10 +1156,10 @@ void CMenus::ShowDemoClipContext(int Id)
 			{
 				char aName[qm_demo_clips::MAX_NAME_BYTES];
 				QmDemoClipName(*pClip, aName, sizeof(aName));
+				Menus.SetDemoPanel(SQmDemoWorkbench::EPanel::CLIPS);
 				PopupWork.m_RenameId = ClipId;
 				PopupWork.m_RenameFocus = true;
 				PopupWork.m_RenameInput.Set(aName);
-				PopupWork.m_List = true;
 			}
 			else if(Action(Localize("Duplicate clip")))
 				Clips.Duplicate(ClipId);

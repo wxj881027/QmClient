@@ -148,6 +148,35 @@ void CMultiView::OnMessage(int MsgType, void *pRawMsg)
 	}
 }
 
+CMultiView::SDemoSelection CMultiView::DemoSelection() const
+{
+	SDemoSelection Result;
+	if(m_Activated && m_IsInit)
+	{
+		Result.m_Active = true;
+		Result.m_Team = m_Team;
+		Result.m_Zoom = m_PersonalZoom;
+		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+			Result.m_Members[Id] = IsViewed(Id);
+	}
+	return Result;
+}
+
+void CMultiView::RestoreDemoSelection(const SDemoSelection &Selection, vec2 Center)
+{
+	if(!Selection.m_Active || Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		return;
+	OnReset();
+	m_Activated = m_IsInit = true;
+	m_Team = Selection.m_Team;
+	m_PersonalZoom = m_OldPersonalZoom = Selection.m_Zoom;
+	m_OldPos = Center;
+	m_OnlyOnePlayer = Selection.m_Members.count() == 1;
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		if(Selection.m_Members[Id])
+			ViewPlayer(Id);
+}
+
 void CMultiView::UpdateActivation()
 {
 	// check if multi view got activated

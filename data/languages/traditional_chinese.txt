@@ -4727,8 +4727,14 @@ Drag the Tee avatar to move the player to another category.
 Drag the three sliders; master scales the other two.
 == 「主音量」先乘到所有聲道，再分別應用地圖環境、背景音樂、聊天提示和遊戲音效音量；任一子音量過高都可能在主音量下削波。滑塊只改本地輸出，不影響其他玩家。
 
+Drag to create a clip
+== 拖曳選取範圍以建立片段
+
 Drag to pan, scroll to zoom
 == 按住拖曳平移，滾輪縮放
+
+Drag to pan, scroll to zoom. Add a keyframe to keep this view.
+== 拖曳畫面平移，滾輪縮放。新增關鍵影格可保留取景。
 
 Drag to reorder; right-click or use the gear to manage
 == 拖曳排序；右鍵或齒輪可管理分類
@@ -19489,6 +19495,9 @@ Word list file exceeds 2 MiB.
 
 Word list must be UTF-8 text without NUL characters.
 == 詞表必須是 UTF-8 文字，且不含 NUL 字元。
+
+Work mode
+== 工作模式
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == 把擷取影格轉換成編碼器像素格式的工作執行緒數。多數 CPU 2-4 個就夠，編碼器很快時增加執行緒才有幫助。

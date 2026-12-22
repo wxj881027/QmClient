@@ -3,6 +3,8 @@
 
 #include <engine/shared/config.h>
 
+#include <game/client/components/multiview.h>
+#include <game/client/components/qmclient/demo_camera_path.h>
 #include <game/client/components/qmclient/demo_render_queue.h>
 #include <game/client/lineinput.h>
 #include <game/client/ui_scrollregion.h>
@@ -17,6 +19,9 @@ struct SQmDemoExport
 	qm_demo_export::SOptions m_Options;
 #if defined(CONF_VIDEORECORDER)
 	CConfig m_VideoOptions{};
+	int m_SpectatorId = SPEC_FOLLOW;
+	CMultiView::SDemoSelection m_MultiView;
+	qm_demo_camera::SView m_View;
 #endif
 	qm_demo_export::SPlan m_Plan;
 	qm_demo_export::CDemoRenderQueue m_Queue;

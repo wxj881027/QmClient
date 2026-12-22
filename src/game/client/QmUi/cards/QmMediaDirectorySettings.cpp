@@ -30,6 +30,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace qm_media_directory
@@ -341,7 +342,7 @@ namespace qm_media_directory
 		{
 		public:
 			CMenus *m_pMenus = nullptr;
-			EKind m_Kind = EKind::DEMOS;
+			std::function<void(const std::string &)> m_OnChosen;
 			std::string m_Path;
 			std::vector<std::string> m_vEntries;
 			std::vector<qmclient::media_drives::SDriveInfo> m_vDrives;
@@ -783,39 +784,13 @@ namespace qm_media_directory
 					str_copy(pPicker->m_aError, Localize("This folder does not exist"), sizeof(pPicker->m_aError));
 					return CUi::POPUP_KEEP_OPEN;
 				}
-				gs_State.m_Request.m_Active = true;
-				gs_State.m_Request.m_Kind = pPicker->m_Kind;
-				gs_State.m_Request.m_AbsolutePath = Chosen;
+				if(pPicker->m_OnChosen)
+					pPicker->m_OnChosen(Chosen);
 				pMenus->Ui()->ReleaseActiveTextInput(&pPicker->m_PathInput);
 				pMenus->Ui()->ReleaseActiveTextInput(&pPicker->m_NewFolderInput);
 				return CUi::POPUP_CLOSE_CURRENT;
 			}
 			return CUi::POPUP_KEEP_OPEN;
-		}
-
-		void OpenPicker(CMenus *pMenus, EKind Kind)
-		{
-			gs_Picker.m_pMenus = pMenus;
-			gs_Picker.m_Kind = Kind;
-			gs_Picker.m_DrivesRoot = true;
-			gs_Picker.m_Path.clear();
-			gs_Picker.m_PathInput.Set("");
-			gs_Picker.m_NewFolderActive = false;
-			gs_Picker.m_NewFolderInput.Set("");
-			gs_Picker.m_aError[0] = '\0';
-			gs_Picker.m_Selected = -1;
-			gs_Picker.Refresh();
-
-			const CUIRect Screen = *pMenus->Ui()->Screen();
-			const float Width = std::max(0.0f, std::min(560.0f, Screen.w - 20.0f));
-			const float Height = std::max(0.0f, std::min(420.0f, Screen.h - 20.0f));
-			auto Props = ui_widget::SecondaryPanelProperties();
-			Props.m_OnClosed = [pMenus] {
-				pMenus->Ui()->ReleaseActiveTextInput(&gs_Picker.m_PathInput);
-				pMenus->Ui()->ReleaseActiveTextInput(&gs_Picker.m_NewFolderInput);
-			};
-			pMenus->Ui()->DoPopupMenu(&gs_Picker, Screen.x + (Screen.w - Width) * 0.5f, Screen.y + (Screen.h - Height) * 0.5f,
-				Width, Height, &gs_Picker, PopupDirectoryPicker, Props);
 		}
 
 		void OpenDirectory(CMenus *pMenus, EKind Kind)
@@ -840,6 +815,35 @@ namespace qm_media_directory
 		}
 
 	} // namespace
+
+	void ChooseFolder(CMenus *pMenus, const std::string &Initial, std::function<void(const std::string &)> OnChosen)
+	{
+		gs_Picker.m_pMenus = pMenus;
+		gs_Picker.m_OnChosen = std::move(OnChosen);
+		gs_Picker.m_DrivesRoot = true;
+		gs_Picker.m_Path.clear();
+		gs_Picker.m_PathInput.Set("");
+		gs_Picker.m_NewFolderActive = false;
+		gs_Picker.m_NewFolderInput.Set("");
+		gs_Picker.m_aError[0] = '\0';
+		gs_Picker.m_Selected = -1;
+		if(!Initial.empty() && fs_is_dir(Initial.c_str()))
+			gs_Picker.Navigate(Initial);
+		else
+			gs_Picker.Refresh();
+
+		const CUIRect Screen = *pMenus->Ui()->Screen();
+		const float Width = std::max(0.0f, std::min(560.0f, Screen.w - 20.0f));
+		const float Height = std::max(0.0f, std::min(420.0f, Screen.h - 20.0f));
+		auto Props = ui_widget::SecondaryPanelProperties();
+		Props.m_OnClosed = [pMenus] {
+			gs_Picker.m_OnChosen = {};
+			pMenus->Ui()->ReleaseActiveTextInput(&gs_Picker.m_PathInput);
+			pMenus->Ui()->ReleaseActiveTextInput(&gs_Picker.m_NewFolderInput);
+		};
+		pMenus->Ui()->DoPopupMenu(&gs_Picker, Screen.x + (Screen.w - Width) * 0.5f, Screen.y + (Screen.h - Height) * 0.5f,
+			Width, Height, &gs_Picker, PopupDirectoryPicker, Props);
+	}
 
 	void Poll(CMenus *pMenus)
 	{
@@ -917,7 +921,11 @@ namespace qm_media_directory
 				ButtonsRect.VSplitLeft(ButtonGap, nullptr, &ButtonsRect);
 				ResetRect = ButtonsRect;
 				if(IconAction(&s_aChangeButtons[Index], (Id + "-change").c_str(), Localize("Change..."), ChangeRect, EQmIcon::PENCIL, FontIcons::FONT_ICON_PENCIL, !Migrating))
-					OpenPicker(pMenus, Kind);
+					ChooseFolder(pMenus, {}, [Kind](const std::string &Chosen) {
+						gs_State.m_Request.m_Active = true;
+						gs_State.m_Request.m_Kind = Kind;
+						gs_State.m_Request.m_AbsolutePath = Chosen;
+					});
 				if(IconAction(&s_aOpenButtons[Index], (Id + "-open").c_str(), Localize("Open"), OpenRect, EQmIcon::FOLDER_OPEN, FontIcons::FONT_ICON_FOLDER_OPEN, !Migrating))
 					OpenDirectory(pMenus, Kind);
 				const bool CanReset = !Migrating && SettingText(Kind)[0] != '\0';

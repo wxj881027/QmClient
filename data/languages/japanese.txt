@@ -4727,8 +4727,14 @@ Drag the Tee avatar to move the player to another category.
 Drag the three sliders; master scales the other two.
 == 3 つのスライダーをドラッグします。マスターは残り 2 つの音量をまとめて増減させます。
 
+Drag to create a clip
+== ドラッグでクリップを作成
+
 Drag to pan, scroll to zoom
 == ドラッグで移動、ホイールで拡大・縮小
+
+Drag to pan, scroll to zoom. Add a keyframe to keep this view.
+== ドラッグで移動、ホイールで拡大縮小。キーフレームを追加して構図を保存。
 
 Drag to reorder; right-click or use the gear to manage
 == ドラッグで並べ替え。右クリックまたは歯車で管理
@@ -19489,6 +19495,9 @@ Word list file exceeds 2 MiB.
 
 Word list must be UTF-8 text without NUL characters.
 == 単語リストは NUL 文字を含まない UTF-8 テキストである必要があります。
+
+Work mode
+== 作業モード
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == キャプチャしたフレームをエンコーダーのピクセル形式へ変換するワーカースレッド数。多くの CPU では 2〜4 で十分で、エンコーダーが速い場合のみ増やす意味があります。

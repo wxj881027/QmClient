@@ -387,3 +387,21 @@ TEST(QmDemoDisplay, LiveDebugStillShowsStrongWeakWhenConfiguredOff)
 		EXPECT_TRUE(Settings.ShowStrongWeak(false, false, true));
 	}
 }
+
+TEST(QmDemoDisplay, WorkbenchOverridesCanBeClearedWithoutChangingPlayerSettings)
+{
+	qm_demo_display::SWorkbenchDisplay Options;
+	EXPECT_EQ(Options.Overlay(35), 35);
+	EXPECT_EQ(Options.NameScope(QM_NAMEPLATE_SHOW_SCOPE_CURRENT), QM_NAMEPLATE_SHOW_SCOPE_CURRENT);
+	Options.m_Entities = 2;
+	Options.m_Names = 1;
+	EXPECT_EQ(Options.Overlay(35), 100);
+	EXPECT_EQ(Options.NameScope(QM_NAMEPLATE_SHOW_SCOPE_ALL), QM_NAMEPLATE_SHOW_SCOPE_OFF);
+	Options.m_Entities = 1;
+	Options.m_Names = 2;
+	EXPECT_EQ(Options.Overlay(35), 0);
+	EXPECT_EQ(Options.NameScope(QM_NAMEPLATE_SHOW_SCOPE_OFF), QM_NAMEPLATE_SHOW_SCOPE_ALL);
+	Options = {};
+	EXPECT_EQ(Options.Overlay(60), 60);
+	EXPECT_EQ(Options.NameScope(QM_NAMEPLATE_SHOW_SCOPE_LOCAL), QM_NAMEPLATE_SHOW_SCOPE_LOCAL);
+}

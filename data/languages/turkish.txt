@@ -4727,8 +4727,14 @@ Drag the Tee avatar to move the player to another category.
 Drag the three sliders; master scales the other two.
 == Üç kaydırıcıyı sürükleyin; ana ses diğer ikisini ölçekler.
 
+Drag to create a clip
+== Klip oluşturmak için sürükleyin
+
 Drag to pan, scroll to zoom
 == Kaydırmak için sürükleyin, yakınlaştırmak için tekerleği kullanın
+
+Drag to pan, scroll to zoom. Add a keyframe to keep this view.
+== Görünümü taşımak için sürükleyin, yakınlaştırmak için tekerleği çevirin. Kadrajı kaydetmek için anahtar kare ekleyin.
 
 Drag to reorder; right-click or use the gear to manage
 == Yeniden sıralamak için sürükleyin; yönetmek için sağ tıklayın veya dişliyi kullanın
@@ -19489,6 +19495,9 @@ Word list file exceeds 2 MiB.
 
 Word list must be UTF-8 text without NUL characters.
 == Kelime listesi NUL karakteri içermeyen UTF-8 metni olmalıdır.
+
+Work mode
+== Çalışma modu
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == Yakalanan kareleri kodlayıcının piksel biçimine dönüştüren çalışan iş parçacıkları. Çoğu CPU için 2-4 yeterlidir; fazlası yalnızca kodlayıcı hızlıysa işe yarar.

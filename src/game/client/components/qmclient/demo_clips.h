@@ -74,6 +74,7 @@ namespace qm_demo_clips
 		bool Undo() { return Restore(m_vUndo, m_vRedo); }
 		bool Redo() { return Restore(m_vRedo, m_vUndo); }
 		bool NewClip(int Tick, bool Full = false);
+		bool AddRange(int Anchor, int Cursor);
 		bool SetPoint(bool In, int Tick);
 		bool Trim(int Id, bool In, int Tick);
 		bool Split(int Id, int Tick);

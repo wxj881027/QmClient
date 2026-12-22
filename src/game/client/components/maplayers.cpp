@@ -108,7 +108,7 @@ void CMapLayers::OnRender()
 		return;
 
 	// dynamic parameters for ingame rendering
-	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
+	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : GameClient()->m_Menus.EntityOverlay());
 	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
 	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : GetCurCamera()->m_Center;
 	m_Params.m_Center = GetCurCamera()->m_Center;
@@ -205,7 +205,7 @@ void CMapLayers::RenderWithCamera(const vec2 &Center, float Zoom, std::optional<
 
 	const int PreviousType = m_Params.m_RenderType;
 	m_Params.m_RenderType = RenderType.value_or(m_Type);
-	const int OverlayVal = m_EntityOverlayValOverride >= 0 ? m_EntityOverlayValOverride : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
+	const int OverlayVal = m_EntityOverlayValOverride >= 0 ? m_EntityOverlayValOverride : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : GameClient()->m_Menus.EntityOverlay());
 	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : OverlayVal;
 	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
 	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : Center;

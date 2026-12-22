@@ -215,7 +215,7 @@ void CMovingTiles::OnRender()
 			Reset();
 		return;
 	}
-	if(g_Config.m_ClOverlayEntities != 100 || (Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK))
+	if(GameClient()->m_Menus.EntityOverlay() != 100 || (Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK))
 		return;
 	if(!m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); }) || m_vQuads.empty())
 		return;

@@ -4727,8 +4727,14 @@ Drag the Tee avatar to move the player to another category.
 Drag the three sliders; master scales the other two.
 == Ziehe die drei Regler; die Gesamtlautstärke skaliert die anderen beiden.
 
+Drag to create a clip
+== Ziehen, um einen Clip zu erstellen
+
 Drag to pan, scroll to zoom
 == Ziehen zum Verschieben, Mausrad zum Zoomen
+
+Drag to pan, scroll to zoom. Add a keyframe to keep this view.
+== Ziehen zum Verschieben, scrollen zum Zoomen. Mit einem Keyframe lässt sich die Ansicht speichern.
 
 Drag to reorder; right-click or use the gear to manage
 == Zum Umsortieren ziehen; Rechtsklick oder Zahnrad zum Verwalten
@@ -19489,6 +19495,9 @@ Word list file exceeds 2 MiB.
 
 Word list must be UTF-8 text without NUL characters.
 == Die Wortliste muss UTF-8-Text ohne NUL-Zeichen sein.
+
+Work mode
+== Arbeitsmodus
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == Arbeitsthreads, die aufgenommene Frames in das Pixelformat des Encoders umwandeln. Für die meisten CPUs reichen 2-4; mehr hilft nur bei einem schnellen Encoder.

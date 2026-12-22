@@ -2618,7 +2618,7 @@ void CGameClient::OnRender()
 		return;
 	}
 
-	const ColorRGBA ClearColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClOverlayEntities ? g_Config.m_ClBackgroundEntitiesColor : g_Config.m_ClBackgroundColor));
+	const ColorRGBA ClearColor = color_cast<ColorRGBA>(ColorHSLA(m_Menus.EntityOverlay() ? g_Config.m_ClBackgroundEntitiesColor : g_Config.m_ClBackgroundColor));
 	const bool BackgroundLayerActive = Ui()->BeginBackgroundLayer(ClearColor);
 
 #if defined(CONF_PLATFORM_MACOS)
@@ -2705,9 +2705,22 @@ void CGameClient::OnRender()
 	};
 	// 标记会先刷新顶点批次。没有启用 Tracy 时，保留相邻组件合批的机会。
 	const bool TraceGpuZones = qm_tracy::Enabled() && g_Config.m_QmTracyGpuZones != 0;
+	// 录制时以确认导出时的显示快照为准。工作模式的预览开关只影响这份回放。
+	bool CleanDemo = m_Menus.DemoDisplay().m_Clean;
+#if defined(CONF_VIDEORECORDER)
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK && IVideo::Current() && IVideo::Current()->DisplaySnapshot())
+		CleanDemo = IVideo::Current()->DisplaySnapshot()->m_RenderDemoOnly;
+#endif
 	bool InHudLayer = false;
 	const auto RenderComponent = [&](size_t ComponentIndex) {
 		CComponent *pComponent = m_vpAll[ComponentIndex];
+		// HUD 边界必须照常结束背景渲染；仍允许打开聊天输入框和旁观选择器。
+		if(CleanDemo && (pComponent == &m_NamePlates || pComponent == &m_CollisionHitbox ||
+					pComponent == &m_QmCheckpointGuide || pComponent == &m_QmSpeedupReverseHint ||
+					pComponent == &m_InputOverlay || pComponent == &m_StatusBar || pComponent == &m_InfoMessages ||
+					pComponent == &m_QmHudNotifications || pComponent == &m_Broadcast ||
+					(pComponent == &m_Chat && !m_Chat.IsActive())))
+			return;
 		const char *pGpuZone = nullptr;
 		if(TraceGpuZones)
 		{
@@ -2734,6 +2747,12 @@ void CGameClient::OnRender()
 		{
 			ReachBackgroundBoundary();
 			InHudLayer = true;
+			if(CleanDemo)
+			{
+				if(pGpuZone != nullptr)
+					Graphics()->TracyGpuMarker(pGpuZone, false);
+				return;
+			}
 		}
 		if(pComponent == &m_Menus)
 		{

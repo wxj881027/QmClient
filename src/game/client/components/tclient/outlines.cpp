@@ -227,7 +227,7 @@ void COutlines::OnRender()
 			OnMapLoad();
 		return;
 	}
-	if(!g_Config.m_ClOverlayEntities && g_Config.m_QmOutlineEntities)
+	if(!GameClient()->m_Menus.EntityOverlay() && g_Config.m_QmOutlineEntities)
 		return;
 	if(!Layers()->Map() || !m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); }) || m_vMapData.empty())
 		return;
@@ -283,7 +283,7 @@ void COutlines::OnRender()
 	aColors[OUTLINE_NOHOOK].a *= g_Config.m_QmOutlineSolidAlpha / 100.0f;
 
 	std::array<bool, OUTLINE_SOLID + 1> aEnabled{};
-	const bool ProceduralOverlay = g_Config.m_ClOverlayEntities && QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle);
+	const bool ProceduralOverlay = GameClient()->m_Menus.EntityOverlay() && QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle);
 	for(int Type = OUTLINE_UNFREEZE; Type <= OUTLINE_SOLID; ++Type)
 	{
 		const bool Replaced = QmEntityProceduralFillReplacesCategory(g_Config.m_QmEntityRenderStyle, QmOutlineCategory(Type)) ||

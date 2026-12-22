@@ -2374,7 +2374,13 @@ protected:
 	void SaveDemoClips();
 	void ResetDemoWorkbench();
 	void SetDemoWorkbenchExpanded(bool Expanded);
-	void RenderDemoWorkbench(CUIRect Screen, float ExpandProgress = 1.0f);
+	void RenderDemoWorkbench(CUIRect Screen);
+	void ReleaseDemoFrame();
+	bool CaptureDemoFrame(const CUIRect &Image);
+	void HandleDemoCanvas(const CUIRect &Image);
+	void RenderDemoTransport(CUIRect Tools);
+	void RenderDemoInspector(CUIRect View, bool Columns);
+	void SetDemoPanel(SQmDemoWorkbench::EPanel Panel);
 	void RenderDemoTimeline(CUIRect View);
 	void RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, const CUIRect &ClipRow);
 	void RenderDemoClipList(CUIRect View);
@@ -2776,6 +2782,8 @@ public:
 	bool OnlineReplayPopupActive() const { return m_Popup == POPUP_DEMO_EXPORT; }
 	void SetDemoClipPoint(bool In, int Tick);
 	void AdvanceDemoClipPreview();
+	const qm_demo_display::SWorkbenchDisplay &DemoDisplay() const;
+	int EntityOverlay() const;
 	bool OnlineReplayPanelContains(vec2 Pos) const { return m_OnlineReplayPanelRect.Inside(Pos); }
 	bool PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting = false) const;
 	bool PlaybackDirectionShortcutsActive() const;

@@ -26,6 +26,17 @@ namespace
 {
 	using namespace qm_demo_export;
 
+#if defined(CONF_VIDEORECORDER)
+	void RestoreDemoView(CGameClient &Game, const SQmDemoExport &Export)
+	{
+		Game.m_DemoSpecId = Export.m_SpectatorId;
+		Game.m_MultiView.RestoreDemoSelection(Export.m_MultiView, Export.m_View.m_Center);
+		Game.m_Camera.SetDemoView(Export.m_View.m_Center, Export.m_View.m_Zoom);
+		if(Export.m_SpectatorId == SPEC_FREEVIEW && !Export.m_MultiView.m_Active)
+			Game.m_Camera.SetViewWorld(Export.m_View.m_Center);
+	}
+#endif
+
 	bool FilterDemoChat(const void *pData, int Size, void *)
 	{
 		CUnpacker Unpacker;
@@ -137,6 +148,14 @@ void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
 	Export.m_Options = {};
 #if defined(CONF_VIDEORECORDER)
 	InitDemoRenderInputs();
+	if(FromPlayer && !Export.m_Online)
+	{
+		Export.m_SpectatorId = GameClient()->m_DemoSpecId;
+		Export.m_MultiView = GameClient()->m_MultiView.DemoSelection();
+		Export.m_View = {GameClient()->m_Camera.m_Center, GameClient()->m_Camera.m_Zoom};
+		if(m_DemoWorkbench.m_Display.m_Clean)
+			Export.m_VideoOptions.m_QmVideoRenderDemoOnly = 1;
+	}
 #else
 	Export.m_Options.m_Type = EType::DEMO;
 #endif
@@ -345,11 +364,25 @@ void CMenus::UpdateDemoExport()
 			Request.m_vClips.insert(Request.m_vClips.end(), Video.m_vRanges.begin(), Video.m_vRanges.end());
 			Request.m_vTargets.push_back({Video.m_Name, Video.m_Path, Video.m_Replace});
 		}
+		if(Export.m_FromPlayer)
+		{
+			// 选人、多人同框和取景变化后，不能拼入同名旧任务的已完成片段。
+			const auto &View = Export.m_View;
+			const auto &Group = Export.m_MultiView;
+			Request.m_ViewIdentity = std::to_string(Export.m_SpectatorId) + "|" + std::to_string(View.m_Zoom) +
+						 "|" + std::to_string(EntityOverlay()) + "|" + std::to_string(DemoDisplay().NameScope(g_Config.m_QmNameplateShowScope));
+			if(Export.m_SpectatorId == SPEC_FREEVIEW || Group.m_Active)
+				Request.m_ViewIdentity += "|" + std::to_string(View.m_Center.x) + "|" + std::to_string(View.m_Center.y);
+			if(Group.m_Active)
+				Request.m_ViewIdentity += "|" + std::to_string(Group.m_Team) + "|" + std::to_string(Group.m_Zoom) + "|" + Group.m_Members.to_string();
+		}
 		ApplyDemoVideoOptions();
 		Export.m_UsedVideo = true;
 		GameClient()->m_DemoCamera.PrepareSource(Source.m_Path.c_str(), IStorage::TYPE_ABSOLUTE);
 		const char *pError = Client()->DemoPlayer_RenderClips(Request);
 		Export.m_StartedVideo = pError == nullptr;
+		if(Export.m_StartedVideo && Export.m_FromPlayer)
+			RestoreDemoView(*GameClient(), Export);
 		m_Popup = POPUP_DEMO_EXPORT;
 		if(!pError)
 			return;
@@ -388,10 +421,11 @@ void CMenus::FinishDemoExport()
 			{
 				m_DemoWorkbench.m_Filename = DemoPlayer()->Filename();
 				DemoPlayer()->Pause();
+				RestoreDemoView(*GameClient(), Export);
 				DemoSeekToTick(Export.m_PlayerTick);
 				DemoPlayer()->SetSpeed(Export.m_PlayerSpeed);
 				SetDemoWorkbenchExpanded(Export.m_PlayerWasExpanded);
-				GameClient()->m_DemoCamera.SetPanelOpen(m_DemoWorkbench.m_Camera);
+				GameClient()->m_DemoCamera.SetPanelOpen(m_DemoWorkbench.m_Expanded && m_DemoWorkbench.CameraPanel());
 			}
 			else
 				ResetDemoWorkbench();

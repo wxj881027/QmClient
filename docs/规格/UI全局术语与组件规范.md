@@ -71,8 +71,10 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 #### 回放工作台与导出中心（Replay workbench and export center）
 
-- 定义：时间标尺、标记轨、片段轨和镜头轨共享源回放的 tick 坐标。底部工作台的侧栏展示导出顺序，窄屏可切换到独立清单。播放器与回放浏览器共用导出中心。
-- 唯一实现：\`QmUi/QmDemoWorkbench.cpp\`、\`QmUi/QmDemoExport.cpp\`、\`qm_demo_clips::CTimeline\` 和 \`qm_demo_clips::DockLayout\`。控件使用 \`DoButton_Menu\`、\`DoSegmentedChoice\`、\`ui_widget::InputField\` 与 \`CScrollRegion\`。播放控制卡与导出弹窗共用 \`ResolveConfiguredSecondaryPanelTheme\` 的浮层表面/描边（不另铺投影），按钮/槽位取 \`ResolveConfiguredControlSurface\` 与 \`ui_token::color\`，单行控件高度/间距/内边距取 \`ui_token::settings\`，选中态跟随主题强调色；\`ui_token::replay\` 只保留时间线、轨道与导出弹窗尺寸等回放专用度量。
+- 工作模式将完整回放画面等比放在右侧预览区。左侧切换片段清单、回放显示和相机路径，底部保留时间线。窄屏将左侧面板并入底部标签。后端无法抓取画面时保留原画面，工具收在上下边缘。
+- 时间标尺、标记轨、片段轨和镜头轨共享源回放的 tick 坐标。拖动标尺定位，在空白片段轨拖选范围，松手时创建可一次撤销的片段。相机页的拖动和缩放只命中实际画面。
+- 播放器和回放浏览器共用导出中心。视频和回放可以分别选择本次导出目录，复用 `qm_media_directory::ChooseFolder`，不迁移已有文件。
+- `QmUi/QmDemoWorkbench.cpp` 和 `QmUi/QmDemoExport.cpp` 分别负责工作模式和导出中心。`qm_demo_ui::WorkbenchLayout` 和 `qm_demo_clips::DockLayout` 计算分区，`qm_demo_clips::CTimeline` 负责时间坐标。控件复用 `DoButton_Menu`、`DoSegmentedChoice`、`ui_widget::InputField` 与 `CScrollRegion`。工作模式背景使用 `ResolveConfiguredInterfaceSurface`，播放控制卡与导出弹窗共用 `ResolveConfiguredSecondaryPanelTheme`。按钮和槽位使用 `ResolveConfiguredControlSurface` 与 `ui_token::color`，选中态跟随主题强调色。行高、间距与内边距使用 `ui_token::settings`，`ui_token::replay` 只保留回放专用度量。
 - 禁止的反面写法：每条轨道单独计算 tick 与屏幕坐标，导出弹窗维护第二套片段列表，或在视频抓帧时渲染导出进度。
 
 ### 2.1a 组件角色色（component role colors）

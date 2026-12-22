@@ -117,6 +117,19 @@ namespace qm_demo_clips
 		return true;
 	}
 
+	bool CClips::AddRange(int Anchor, int Cursor)
+	{
+		if(m_First >= m_Last || Clips().size() >= MAX_CLIPS)
+			return false;
+		const int Start = std::clamp(std::min(Anchor, Cursor), m_First, m_Last);
+		const int End = std::clamp(std::max(Anchor, Cursor), m_First, m_Last);
+		if(Start == End)
+			return false;
+		Record();
+		Insert(Start, End, {}, true);
+		return true;
+	}
+
 	bool CClips::SetPoint(bool In, int Tick)
 	{
 		if(m_First >= m_Last)
