@@ -36,6 +36,40 @@ def normalize_version(version: str | None, tag: str | None) -> str:
 	return parsed.version
 
 
+def update_harmony_metadata(parsed: ReleaseVersion) -> None:
+	"""同步 HarmonyOS HAP 元数据；路径不存在时（例如临时测试目录）跳过。"""
+	root = VERSION_H_PATH.parents[2]
+	app_path = root / "src/harmonyos/qmclient/AppScope/app.json5"
+	if app_path.is_file():
+		with app_path.open("r", encoding="utf-8", newline="") as file:
+			content = file.read()
+		content = re.sub(r'("vendor":\s*")[^"]*(")', lambda match: f'{match.group(1)}QmClient{match.group(2)}', content, count=1)
+		content = re.sub(r'("versionCode":\s*)\d+', lambda match: f"{match.group(1)}{parsed.android_version_code}", content, count=1)
+		content = re.sub(r'("versionName":\s*")[^"]*(")', lambda match: f"{match.group(1)}{parsed.version}{match.group(2)}", content, count=1)
+		with app_path.open("w", encoding="utf-8", newline="") as file:
+			file.write(content)
+	label_path = root / "src/harmonyos/qmclient/AppScope/resources/base/element/string.json"
+	if label_path.is_file():
+		with label_path.open("r", encoding="utf-8", newline="") as file:
+			content = file.read()
+		label = "QmClient Nightly" if parsed.preview else "QmClient"
+		content = re.sub(
+			r'("name":\s*"app_name",\s*"value":\s*")[^"]*(")',
+			lambda match: f"{match.group(1)}{label}{match.group(2)}",
+			content,
+			count=1,
+		)
+		with label_path.open("w", encoding="utf-8", newline="") as file:
+			file.write(content)
+	package_path = root / "src/harmonyos/qmclient/entry/oh-package.json5"
+	if package_path.is_file():
+		with package_path.open("r", encoding="utf-8", newline="") as file:
+			content = file.read()
+		content = re.sub(r'("version":\s*")[^"]*(")', lambda match: f"{match.group(1)}{parsed.semver}{match.group(2)}", content, count=1)
+		with package_path.open("w", encoding="utf-8", newline="") as file:
+			file.write(content)
+
+
 def update_version_h(version: str) -> None:
 	parsed = parse_version(version)
 	with VERSION_H_PATH.open("r", encoding="utf-8", newline="") as version_file:
@@ -71,6 +105,7 @@ def update_version_h(version: str) -> None:
 		raise ValueError("version.h 缺少 QmClient 版本定义区块")
 	with VERSION_H_PATH.open("w", encoding="utf-8", newline="") as version_file:
 		version_file.write(updated)
+	update_harmony_metadata(parsed)
 
 
 def describe(version: ReleaseVersion) -> dict[str, str | int | bool]:

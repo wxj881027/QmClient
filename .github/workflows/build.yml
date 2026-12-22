@@ -1053,7 +1053,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'android' || inputs.release_tag != ''
     env:
       IOS_APP_NAME: QmClient
-      IOS_BUNDLE_ID: org.qmclient.client
+      IOS_BUNDLE_ID: com.qmclient.client
       IOS_BUILD_DIR: build-ios
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
@@ -1184,6 +1184,14 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 1
+
+      - name: Validate and update version from tag
+        if: env.RELEASE_TAG != ''
+        shell: bash
+        run: |
+          python3 qmclient_scripts/bump_version.py --tag "$RELEASE_TAG"
+          echo "Updated version files:"
+          grep -E "QMCLIENT_(BASE_VERSION|PREVIEW_NUMBER)" src/game/version.h
 
       - name: Verify HarmonyOS prebuilts
         run: |
@@ -1365,6 +1373,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
+
+      - name: Validate and update version from tag
+        if: env.RELEASE_TAG != ''
+        shell: bash
+        run: |
+          python3 qmclient_scripts/bump_version.py --tag "$RELEASE_TAG"
+          echo "Updated version files:"
+          grep -E "QMCLIENT_(BASE_VERSION|PREVIEW_NUMBER)" src/game/version.h
 
       - name: Setup Java 21
         uses: actions/setup-java@v5

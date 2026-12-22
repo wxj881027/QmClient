@@ -116,13 +116,20 @@ export TW_VERSION_CODE=$ANDROID_VERSION_CODE
 
 ANDROID_VERSION_NAME="1.0"
 if [ -z ${TW_VERSION_NAME+x} ]; then
-	ANDROID_VERSION_NAME=$(python3 qmclient_scripts/bump_version.py --field display) || exit 1
+	ANDROID_VERSION_NAME=$(python3 qmclient_scripts/bump_version.py --field version) || exit 1
 	log_warn "Did not pass a version name, using QmClient version: ${ANDROID_VERSION_NAME}"
 else
 	ANDROID_VERSION_NAME=$TW_VERSION_NAME
 fi
 
 export TW_VERSION_NAME=$ANDROID_VERSION_NAME
+
+if [[ "${QMCLIENT_VERSION}" == *-preview.* ]]; then
+	QM_ANDROID_APP_LABEL="QmClient Nightly"
+else
+	QM_ANDROID_APP_LABEL="${GAME_NAME}"
+fi
+export QM_ANDROID_APP_LABEL
 
 if [ -z ${SOURCE_DATE_EPOCH+x} ]; then
 	if SOURCE_DATE_EPOCH="$(git log -1 --format=%ct 2> /dev/null)"; then
