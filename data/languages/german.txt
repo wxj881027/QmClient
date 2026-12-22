@@ -917,6 +917,9 @@ Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
 == In den Windows-Einstellungen den Zugriff auf Benachrichtigungen erlauben
 
+Allow other clients to identify QmClient
+== Anderen Clients erlauben, QmClient zu erkennen
+
 Allow voting to kick players
 == Abstimmungen zum Kicken von Spielern erlauben
 
@@ -4339,6 +4342,9 @@ Destroy player's lasers on death
 
 Detailed reason
 == Detaillierter Grund
+
+Detect BestClient players
+== BestClient-Spieler erkennen
 
 Detect compatible solo prompts from custom servers
 == Kompatible Solo-Hinweise von benutzerdefinierten Servern erkennen
@@ -10723,6 +10729,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Ein
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== Unter 0.6 können andere Clients und einige Serverlisten QmClient per CCID erkennen. Die Synchronisierung mit dem zentralen QmClient-Server bleibt unverändert.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Eine Taste kann mehrere Funktionen tragen, entferne einzelne Einträge unter Zugewiesene Funktionen, statt die Taste zu leeren.
@@ -19360,6 +19369,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Welche Nachricht beim Verlassen einer Zone angezeigt wird; 0 für normale Zone
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Beim Onlinespielen wird der externe Dienst von BestClient direkt kontaktiert. Aktiviere „Qm-Abzeichen anzeigen“, um BC auf der Punktetafel zu sehen.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Verkürzt die Vorhersage bei eingefrorenem eigenem Tee schrittweise bis zur eingestellten Grenze. Die angezeigte Bewegung bleibt näher an den Serverdaten.

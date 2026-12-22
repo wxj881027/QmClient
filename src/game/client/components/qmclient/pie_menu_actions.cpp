@@ -1,4 +1,5 @@
 #include "pie_menu_friend_action.h"
+#include "tee_skin_apply.h"
 
 #include <base/str.h>
 #include <base/system.h>
@@ -190,39 +191,8 @@ void CPieMenu::ExecuteOption(EMenuOption Option)
 		const auto &TargetClient = GameClient()->m_aClients[m_TargetClientId];
 		const bool IsDummy = g_Config.m_ClDummy != 0;
 
-		// Copy skin name to appropriate config
-		if(IsDummy)
-		{
-			str_copy(g_Config.m_ClDummySkin, TargetClient.m_aSkinName, sizeof(g_Config.m_ClDummySkin));
-
-			// Copy custom colors if used
-			if(TargetClient.m_UseCustomColor)
-			{
-				g_Config.m_ClDummyUseCustomColor = 1;
-				g_Config.m_ClDummyColorBody = TargetClient.m_ColorBody;
-				g_Config.m_ClDummyColorFeet = TargetClient.m_ColorFeet;
-			}
-			else
-			{
-				g_Config.m_ClDummyUseCustomColor = 0;
-			}
-		}
-		else
-		{
-			str_copy(g_Config.m_ClPlayerSkin, TargetClient.m_aSkinName, sizeof(g_Config.m_ClPlayerSkin));
-
-			// Copy custom colors if used
-			if(TargetClient.m_UseCustomColor)
-			{
-				g_Config.m_ClPlayerUseCustomColor = 1;
-				g_Config.m_ClPlayerColorBody = TargetClient.m_ColorBody;
-				g_Config.m_ClPlayerColorFeet = TargetClient.m_ColorFeet;
-			}
-			else
-			{
-				g_Config.m_ClPlayerUseCustomColor = 0;
-			}
-		}
+		QmApplyTeeSkinToTarget(g_Config, IsDummy ? ETeeSkinApplyTarget::DUMMY : ETeeSkinApplyTarget::MAIN,
+			TargetClient.m_aSkinName, true, TargetClient.m_UseCustomColor != 0, TargetClient.m_ColorBody, TargetClient.m_ColorFeet);
 
 		// Send skin change to server
 		if(IsDummy)

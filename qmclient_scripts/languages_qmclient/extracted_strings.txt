@@ -309,6 +309,7 @@ Allow insecure HTTP protocol in addition to secure HTTPS. Primarily for testing.
 Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
+Allow other clients to identify QmClient
 Allow voting to kick players
 Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
@@ -1481,6 +1482,7 @@ Desktop fullscreen
 Destroy player's bullets on death
 Destroy player's lasers on death
 Detailed reason
+Detect BestClient players
 Detect compatible solo prompts from custom servers
 Detect Steam again
 Detection distance
@@ -3666,6 +3668,7 @@ Old single-segment hook collision line
 Oldschool
 Omit the typing flag from both tees' outgoing input so other players do not see your typing bubble.
 On
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 One-key toggle
 Online
@@ -6604,6 +6607,7 @@ Whether to use ninja jetpack or not. Makes jetpack look more awesome
 Whether unnamed tees have a score
 Which message to display on zone enter; use 0 for normal area
 Which message to display on zone leave; use 0 for normal area
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 Whisper
 Whisper option color

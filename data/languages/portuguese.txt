@@ -917,6 +917,9 @@ Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
 == Permite o acesso às notificações nas definições do Windows
 
+Allow other clients to identify QmClient
+== Permitir que outros clientes identifiquem o QmClient
+
 Allow voting to kick players
 == Permitir votação para expulsar jogadores
 
@@ -4339,6 +4342,9 @@ Destroy player's lasers on death
 
 Detailed reason
 == Motivo detalhado
+
+Detect BestClient players
+== Identificar jogadores do BestClient
 
 Detect compatible solo prompts from custom servers
 == Detectar avisos compatíveis de solo de servidores personalizados
@@ -10723,6 +10729,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Ligado
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== Na versão 0.6, outros clientes e algumas listas de servidores podem identificar o QmClient por CCID. A sincronização com o servidor central do QmClient não é afetada.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Uma tecla pode ter vários comandos, por isso remove as entradas individuais em Funções atribuídas em vez de limpar a tecla.
@@ -19360,6 +19369,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Que mensagem mostrar ao sair da zona; use 0 para área normal
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Durante o jogo online, o cliente acede diretamente ao serviço externo do BestClient. Ative «Mostrar distintivo Qm» para ver BC no marcador.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Enquanto o tee estiver congelado, reduz gradualmente o tempo de antecipação até ao limite definido para aproximar o movimento apresentado dos dados do servidor.

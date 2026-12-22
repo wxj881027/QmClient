@@ -917,6 +917,9 @@ Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
 == Разрешите доступ к уведомлениям в параметрах Windows
 
+Allow other clients to identify QmClient
+== Разрешить другим клиентам распознавать QmClient
+
 Allow voting to kick players
 == Разрешить голосование за кик игроков
 
@@ -4339,6 +4342,9 @@ Destroy player's lasers on death
 
 Detailed reason
 == Подробная причина
+
+Detect BestClient players
+== Распознавать игроков BestClient
 
 Detect compatible solo prompts from custom servers
 == Обнаружение совместимых подсказок соло на пользовательских серверах
@@ -10723,6 +10729,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Вкл
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== В 0.6 другие клиенты и некоторые списки серверов смогут распознать QmClient по CCID. На синхронизацию с центральным сервером QmClient это не влияет.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == На одну клавишу можно повесить несколько команд, поэтому удаляйте отдельные записи в Назначенные действия, а не очищайте клавишу.
@@ -19360,6 +19369,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Какое сообщение показывать при выходе из зоны; используйте 0 для обычной зоны
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Во время игры клиент напрямую обращается к стороннему сервису BestClient. Включите «Показывать значок Qm», чтобы видеть BC в таблице счёта.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Пока ваш tee заморожен, постепенно сокращает упреждение до заданного предела, приближая отображаемое движение к данным сервера.

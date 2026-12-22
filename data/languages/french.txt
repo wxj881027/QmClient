@@ -917,6 +917,9 @@ Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
 == Autorisez l’accès aux notifications dans les paramètres Windows
 
+Allow other clients to identify QmClient
+== Autoriser les autres clients à identifier QmClient
+
 Allow voting to kick players
 == Autoriser le vote pour exclure des joueurs
 
@@ -4339,6 +4342,9 @@ Destroy player's lasers on death
 
 Detailed reason
 == Raison détaillée
+
+Detect BestClient players
+== Identifier les joueurs de BestClient
 
 Detect compatible solo prompts from custom servers
 == Détecter les invites solo compatibles depuis les serveurs personnalisés
@@ -10723,6 +10729,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Activé
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== En 0.6, les autres clients et certaines listes de serveurs peuvent identifier QmClient via le CCID. La synchronisation avec le serveur central de QmClient reste inchangée.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Une touche peut porter plusieurs commandes ; supprime les entrées une à une dans Fonctions assignées plutôt que de vider la touche.
@@ -19360,6 +19369,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Quel message afficher à la sortie d'une zone ; utilisez 0 pour une zone normale
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== En jeu en ligne, le client contacte directement le service tiers de BestClient. Activez « Afficher le badge Qm » pour voir BC au tableau des scores.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Quand votre tee est gelé, réduit progressivement l’avance de prédiction jusqu’à la limite choisie pour afficher un mouvement plus proche des données serveur.
