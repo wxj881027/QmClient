@@ -40,6 +40,7 @@
 #include <game/client/QmUi/QmDropdown.h>
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
+#include <game/client/QmUi/QmMotion.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmTree.h>
 #include <game/client/QmUi/QmUiPerf.h>
@@ -6537,13 +6538,19 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 		{
 			Icon.VMargin(6.0f, &Icon);
 			Icon.HMargin(3.0f, &Icon);
-			Graphics()->TextureSet(Theme.m_IconTexture);
-			Graphics()->QuadsBegin();
-			// 裸 quad 不经过 CUi 显隐系数；手动并入列表入场淡入，与文本同步。
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale());
-			IGraphics::CQuadItem QuadItem(Icon.x, Icon.y, Icon.w, Icon.h);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
+			const float IconFade = qm_motion::ResolveSmoothAppearFade(&Theme.m_IconFadeStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
+				ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+			const float IconAlpha = Ui()->ControlAlphaScale() * IconFade;
+			if(IconAlpha > 0.001f)
+			{
+				Graphics()->TextureSet(Theme.m_IconTexture);
+				Graphics()->QuadsBegin();
+				// 裸 quad 不经过 CUi 显隐系数；手动并入列表入场淡入与图标就绪淡入。
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, IconAlpha);
+				IGraphics::CQuadItem QuadItem(Icon.x, Icon.y, Icon.w, Icon.h);
+				Graphics()->QuadsDrawTL(&QuadItem, 1);
+				Graphics()->QuadsEnd();
+			}
 		}
 
 		DrawThemeSelectionLabel(Ui(), Label, Name.c_str(), Metrics.m_BodySize);

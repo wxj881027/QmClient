@@ -3109,7 +3109,6 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 	Contents.Draw(MenuPanelColor(0.72f), IGraphics::CORNER_B, ui_token::radius::BASE);
 	Contents.Margin(10.0f, &Contents);
 
-	const float FontSize = 12.0f;
 	const int NumSelected = NumSelectedDemos();
 	CDemoItem *pItem = nullptr;
 	if(NumSelected == 1 &&
@@ -3144,13 +3143,13 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 		pHeaderLabel = Localize("Screenshot");
 	else
 		pHeaderLabel = Localize("Demo");
-	Ui()->DoLabel(&Header, pHeaderLabel, FontSize + 2.0f, TEXTALIGN_MC);
+	Ui()->DoLabel(&Header, pHeaderLabel, ui_token::font::HEADLINE, TEXTALIGN_MC);
 
 	if(NumSelected > 1)
 	{
 		char aBuf[64];
 		str_format(aBuf, sizeof(aBuf), Localize("%d items selected"), NumSelected);
-		Ui()->DoLabel(&Contents, aBuf, FontSize + 1.0f, TEXTALIGN_ML);
+		Ui()->DoLabel(&Contents, aBuf, ui_token::font::BODY, TEXTALIGN_ML);
 		return;
 	}
 
@@ -3160,7 +3159,7 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 	if(BrowsingScreenshots)
 	{
 		// 截图详情交给独立模块绘制，窄面板内按纵向表单排列，避免本页继续堆叠截图专属控件。
-		RenderDemoScreenshotDetails(Contents, *pItem, FontSize);
+		RenderDemoScreenshotDetails(Contents, *pItem);
 		return;
 	}
 
@@ -3169,18 +3168,18 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	Left.VSplitLeft(Contents.w / 2.f + 30.f, &Left, &Right);
-	Ui()->DoLabel(&Left, Localize("Created"), FontSize, TEXTALIGN_ML);
-	Ui()->DoLabel(&Right, Localize("Size"), FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, Localize("Created"), ui_token::font::BODY, TEXTALIGN_ML);
+	Ui()->DoLabel(&Right, Localize("Size"), ui_token::font::BODY, TEXTALIGN_ML);
 	if(!pItem->m_DateLoaded || !pItem->m_DateValid || !str_timestamp_ex_try(pItem->m_Date, aBuf, sizeof(aBuf), FORMAT_SPACE))
 		str_copy(aBuf, "-");
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	Left.VSplitLeft(Contents.w / 2.f + 30.f, &Left, &Right);
-	Ui()->DoLabel(&Left, aBuf, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, aBuf, ui_token::font::SMALL, TEXTALIGN_ML);
 	if(pItem->m_SizeLoaded)
 		FormatBrowserFileSize(pItem->m_Size, aBuf, sizeof(aBuf));
 	else
 		str_copy(aBuf, "-");
-	Ui()->DoLabel(&Right, aBuf, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Right, aBuf, ui_token::font::SMALL, TEXTALIGN_ML);
 	Contents.HSplitTop(4.0f, nullptr, &Contents);
 
 	if(!pItem->IsDemoFile())
@@ -3190,8 +3189,8 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 	{
 		Contents.HSplitTop(18.0f, &Left, &Contents);
 		Left.VSplitLeft(Contents.w / 2.f + 30.f, &Left, &Right);
-		Ui()->DoLabel(&Left, Localize("Loading demo info"), FontSize, TEXTALIGN_ML);
-		Ui()->DoLabel(&Right, "-", FontSize, TEXTALIGN_ML);
+		Ui()->DoLabel(&Left, Localize("Loading demo info"), ui_token::font::BODY, TEXTALIGN_ML);
+		Ui()->DoLabel(&Right, "-", ui_token::font::BODY, TEXTALIGN_ML);
 		return;
 	}
 
@@ -3200,41 +3199,41 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	Left.VSplitLeft(Contents.w / 2.f + 30.f, &Left, &Right);
-	Ui()->DoLabel(&Left, Localize("Type"), FontSize, TEXTALIGN_ML);
-	Ui()->DoLabel(&Right, Localize("Version"), FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, Localize("Type"), ui_token::font::BODY, TEXTALIGN_ML);
+	Ui()->DoLabel(&Right, Localize("Version"), ui_token::font::BODY, TEXTALIGN_ML);
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	Left.VSplitLeft(Contents.w / 2.f + 30.f, &Left, &Right);
-	Ui()->DoLabel(&Left, pItem->m_Info.m_aType, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, pItem->m_Info.m_aType, ui_token::font::SMALL, TEXTALIGN_ML);
 	str_format(aBuf, sizeof(aBuf), "%d", pItem->m_Info.m_Version);
-	Ui()->DoLabel(&Right, aBuf, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Right, aBuf, ui_token::font::SMALL, TEXTALIGN_ML);
 	Contents.HSplitTop(4.0f, nullptr, &Contents);
 
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	Left.VSplitLeft(Contents.w / 2.f + 30.f, &Left, &Right);
-	Ui()->DoLabel(&Left, Localize("Length"), FontSize, TEXTALIGN_ML);
-	Ui()->DoLabel(&Right, Localize("Markers"), FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, Localize("Length"), ui_token::font::BODY, TEXTALIGN_ML);
+	Ui()->DoLabel(&Right, Localize("Markers"), ui_token::font::BODY, TEXTALIGN_ML);
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	Left.VSplitLeft(Contents.w / 2.f + 30.f, &Left, &Right);
 	str_time((int64_t)pItem->Length() * 100, TIME_HOURS, aBuf, sizeof(aBuf));
-	Ui()->DoLabel(&Left, aBuf, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, aBuf, ui_token::font::SMALL, TEXTALIGN_ML);
 	str_format(aBuf, sizeof(aBuf), "%d", pItem->NumMarkers());
-	Ui()->DoLabel(&Right, aBuf, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Right, aBuf, ui_token::font::SMALL, TEXTALIGN_ML);
 	Contents.HSplitTop(4.0f, nullptr, &Contents);
 
 	Contents.HSplitTop(18.0f, &Left, &Contents);
-	Ui()->DoLabel(&Left, Localize("Netversion"), FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, Localize("Netversion"), ui_token::font::BODY, TEXTALIGN_ML);
 	Contents.HSplitTop(18.0f, &Left, &Contents);
-	Ui()->DoLabel(&Left, pItem->m_Info.m_aNetversion, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, pItem->m_Info.m_aNetversion, ui_token::font::SMALL, TEXTALIGN_ML);
 	Contents.HSplitTop(16.0f, nullptr, &Contents);
 
 	Contents.HSplitTop(18.0f, &Left, &Contents);
-	Ui()->DoLabel(&Left, Localize("Map"), FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, Localize("Map"), ui_token::font::BODY, TEXTALIGN_ML);
 	Contents.HSplitTop(18.0f, &Left, &Contents);
-	Ui()->DoLabel(&Left, pItem->m_Info.m_aMapName, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, pItem->m_Info.m_aMapName, ui_token::font::SMALL, TEXTALIGN_ML);
 	Contents.HSplitTop(4.0f, nullptr, &Contents);
 
 	Contents.HSplitTop(18.0f, &Left, &Contents);
-	Ui()->DoLabel(&Left, Localize("Map size"), FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, Localize("Map size"), ui_token::font::BODY, TEXTALIGN_ML);
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	const float MapSize = pItem->MapSize() / 1024.0f;
 	if(MapSize == 0.0f)
@@ -3243,13 +3242,13 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 		str_format(aBuf, sizeof(aBuf), Localize("%.2f MiB"), MapSize / 1024.0f);
 	else
 		str_format(aBuf, sizeof(aBuf), Localize("%.2f KiB"), MapSize);
-	Ui()->DoLabel(&Left, aBuf, FontSize - 1.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, aBuf, ui_token::font::SMALL, TEXTALIGN_ML);
 	Contents.HSplitTop(4.0f, nullptr, &Contents);
 
 	Contents.HSplitTop(18.0f, &Left, &Contents);
 	if(pItem->m_MapInfo.m_Sha256.has_value())
 	{
-		Ui()->DoLabel(&Left, "SHA256", FontSize, TEXTALIGN_ML);
+		Ui()->DoLabel(&Left, "SHA256", ui_token::font::BODY, TEXTALIGN_ML);
 		Contents.HSplitTop(18.0f, &Left, &Contents);
 		char aSha[SHA256_MAXSTRSIZE];
 		sha256_str(pItem->m_MapInfo.m_Sha256.value(), aSha, sizeof(aSha));
@@ -3257,14 +3256,14 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 		Props.m_MaxWidth = Left.w;
 		Props.m_EllipsisAtEnd = true;
 		Props.m_EnableWidthCheck = false;
-		Ui()->DoLabel(&Left, aSha, FontSize - 1.0f, TEXTALIGN_ML, Props);
+		Ui()->DoLabel(&Left, aSha, ui_token::font::SMALL, TEXTALIGN_ML, Props);
 	}
 	else
 	{
-		Ui()->DoLabel(&Left, "CRC32", FontSize, TEXTALIGN_ML);
+		Ui()->DoLabel(&Left, "CRC32", ui_token::font::BODY, TEXTALIGN_ML);
 		Contents.HSplitTop(18.0f, &Left, &Contents);
 		str_format(aBuf, sizeof(aBuf), "%08x", pItem->m_MapInfo.m_Crc);
-		Ui()->DoLabel(&Left, aBuf, FontSize - 1.0f, TEXTALIGN_ML);
+		Ui()->DoLabel(&Left, aBuf, ui_token::font::SMALL, TEXTALIGN_ML);
 	}
 	Contents.HSplitTop(4.0f, nullptr, &Contents);
 }
@@ -3457,7 +3456,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		NewUiSearchOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
 		NewUiSearchOptions.m_Clearable = true;
 		NewUiSearchOptions.m_SearchHotkeyEnabled = !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
-		NewUiSearchOptions.m_FontSize = 13.0f;
+		NewUiSearchOptions.m_FontSize = ui_token::font::BODY;
 		if(ui_widget::InputField(DemoBrowserSearchCtx, &m_DemoSearchInput, DemoSearch, NewUiSearchOptions).m_Changed)
 		{
 			RefreshFilteredDemos();
@@ -3500,7 +3499,8 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		const float DirectoryWidth = std::min(std::max(LeftGroup.w, 120.0f), 188.0f);
 		LeftGroup.VSplitLeft(std::min(DirectoryWidth, LeftGroup.w), &DemosDirectoryButton, &LeftGroup);
 		static CButtonContainer s_DemosDirectoryButton;
-		if(DoButton_Menu(&s_DemosDirectoryButton, BrowsingScreenshots ? Localize("Screenshots directory") : Localize("Demos directory"), 0, &DemosDirectoryButton))
+		if(DoButton_Menu(&s_DemosDirectoryButton, BrowsingScreenshots ? Localize("Screenshots directory") : Localize("Demos directory"), 0, &DemosDirectoryButton,
+			   BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::BASE, 0.0f, ui_token::color::NEUTRAL_WHITE, nullptr, ui_token::font::BODY))
 		{
 			if(qm_mobile_spectator::PlatformSupported() && !BrowsingScreenshots)
 				GameClient()->m_QmMobileSpectator.ShowMediaFiles(false);

@@ -12,7 +12,9 @@
 #include <test/test.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -237,17 +239,142 @@ TEST_F(CQmScreenshotWatermarkJobTest, EditorPreviewAndExportUseSameLogoPixels)
 	Export.Free();
 }
 
+TEST_F(CQmScreenshotWatermarkJobTest, EditorPreviewDecodesImageLargerThanThumbnailBudget)
+{
+	CImageInfo Large;
+	Large.m_Width = 8192;
+	Large.m_Height = 4097;
+	Large.m_Format = CImageInfo::FORMAT_RGBA;
+	ASSERT_GT(Large.DataSize(), static_cast<size_t>(QM_SCREENSHOT_IMAGE_MAX_DECODED_BYTES));
+	ASSERT_LT(Large.DataSize(), static_cast<size_t>(QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES));
+	Large.m_pData = static_cast<uint8_t *>(std::calloc(Large.DataSize(), 1));
+	ASSERT_NE(Large.m_pData, nullptr);
+	std::memset(Large.m_pData, 0xff, Large.DataSize());
+	ASSERT_TRUE(CImageLoader::SavePng(m_pStorage->OpenFile("large.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "large.png", Large));
+	Large.Free();
+
+	auto Request = Options("");
+	Request.m_Editor = true;
+	auto pPreview = m_Manager.CreateWatermarkJob(m_pStorage.get(), "large.png", IStorage::TYPE_SAVE, "preview.png", Request, 40);
+	ASSERT_TRUE(pPreview);
+	ASSERT_TRUE(Run(pPreview));
+	ASSERT_NE(pPreview->Preview(), nullptr);
+	EXPECT_EQ(pPreview->Preview()->m_Width, 40u);
+	EXPECT_FALSE(m_pStorage->FileExists("preview.png", IStorage::TYPE_SAVE));
+}
+
 TEST_F(CQmScreenshotWatermarkJobTest, EditorPreviewUsesBoundedDimensionsAndDoesNotWriteFile)
 {
 	auto Request = Options("");
 	Request.m_Editor = true;
 	auto pPreview = m_Manager.CreateWatermarkJob(m_pStorage.get(), "source.png", IStorage::TYPE_SAVE, "preview.png", Request, 40);
-	ASSERT_TRUE(pPreview);
+	ASSERT_NE(pPreview, nullptr);
 	ASSERT_TRUE(Run(pPreview));
 	ASSERT_NE(pPreview->Preview(), nullptr);
 	EXPECT_EQ(pPreview->Preview()->m_Width, 40u);
 	EXPECT_EQ(pPreview->Preview()->m_Height, 20u);
 	EXPECT_FALSE(m_pStorage->FileExists("preview.png", IStorage::TYPE_SAVE));
+}
+
+TEST_F(CQmScreenshotWatermarkJobTest, EditorShortAndTimestampTextShareFontSize)
+{
+	auto pCache = CQmScreenshotManager::CreateWatermarkPreviewCache();
+	ASSERT_NE(pCache, nullptr);
+	auto ShortRequest = Options("dd");
+	ShortRequest.m_Editor = true;
+	ShortRequest.m_TextLayer.m_Size = 70;
+	ShortRequest.m_TextLayer.m_NativeStampSize = true;
+	auto pShort = m_Manager.CreateWatermarkJob(m_pStorage.get(), "source.png", IStorage::TYPE_SAVE, "preview.png", ShortRequest, 160, pCache);
+	ASSERT_NE(pShort, nullptr);
+	ASSERT_TRUE(Run(pShort));
+	ASSERT_NE(pShort->Preview(), nullptr);
+	// 印章必须裁掉字形下方的整行透明留白；蓝色选框也不能再包住这一行。
+	const auto pStamp = pCache->TextStamp("dd", 160, 70);
+	ASSERT_NE(pStamp, nullptr);
+	const int FontSize = std::max(6, (int)std::lround(160 * 0.70f * 0.08f));
+	EXPECT_LT(pStamp->m_Height, (size_t)(FontSize * 2));
+	int LastInkRow = -1;
+	for(int Y = 0; Y < (int)pStamp->m_Height; ++Y)
+		for(int X = 0; X < (int)pStamp->m_Width; ++X)
+			if(pStamp->PixelColor(X, Y).a > 0.0f)
+				LastInkRow = Y;
+	EXPECT_GE(LastInkRow, (int)pStamp->m_Height - 3);
+
+	auto LongRequest = Options("2026-12-21 22:06:45 | dd");
+	LongRequest.m_Editor = true;
+	LongRequest.m_TextLayer.m_Size = 70;
+	LongRequest.m_TextLayer.m_NativeStampSize = true;
+	auto pLong = m_Manager.CreateWatermarkJob(m_pStorage.get(), "source.png", IStorage::TYPE_SAVE, "preview.png", LongRequest, 160, pCache);
+	ASSERT_NE(pLong, nullptr);
+	ASSERT_TRUE(Run(pLong));
+	ASSERT_NE(pLong->Preview(), nullptr);
+
+	const auto &ShortBounds = pShort->Bounds()[0];
+	const auto &LongBounds = pLong->Bounds()[0];
+	// 紧裁后的高度随字符实际字形有 1~2 像素差别，但不能回到按整段文字宽度反推字号的级别。
+	EXPECT_LT(std::abs(ShortBounds.m_Height - LongBounds.m_Height), 5.0f);
+	EXPECT_LT(ShortBounds.m_Width, LongBounds.m_Width);
+	EXPECT_LT(ShortBounds.m_Height, (float)pShort->Preview()->m_Height);
+}
+
+TEST_F(CQmScreenshotWatermarkJobTest, GpuBasePreviewReturnsUnwatermarkedBaseThenOnlyRefreshesBounds)
+{
+	auto pCache = CQmScreenshotManager::CreateWatermarkPreviewCache();
+	ASSERT_NE(pCache, nullptr);
+	auto Request = Options("dd");
+	Request.m_Editor = true;
+	Request.m_TextLayer.m_NativeStampSize = true;
+	auto pFirst = m_Manager.CreateWatermarkJob(m_pStorage.get(), "source.png", IStorage::TYPE_SAVE, "preview.png", Request, 160, pCache, true, true);
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_TRUE(Run(pFirst));
+	ASSERT_TRUE(pFirst->Succeeded());
+	ASSERT_NE(pFirst->Preview(), nullptr);
+	EXPECT_EQ(pFirst->Preview()->m_Width, 160u);
+	EXPECT_EQ(pFirst->Preview()->m_Height, 80u);
+	// 底图不含水印，水印由编辑器 GPU 叠层绘制；否则首次上传一份合成图再叠一层会重影。
+	for(size_t Index = 3; Index < pFirst->Preview()->DataSize(); Index += 4)
+		ASSERT_EQ(pFirst->Preview()->m_pData[Index], 0) << "pixel " << (Index - 3) / 4;
+	EXPECT_NE(pCache->TextStamp("dd", 160, Request.m_TextLayer.m_Size), nullptr);
+
+	// 破坏源文件，后续任务必须命中底图和字体缓存，且不再返回整张底图给主线程上传。
+	IOHANDLE File = m_pStorage->OpenFile("source.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	ASSERT_EQ(io_write(File, "not an image", 12), 12);
+	io_close(File);
+	auto pSecond = m_Manager.CreateWatermarkJob(m_pStorage.get(), "source.png", IStorage::TYPE_SAVE, "preview.png", Request, 160, pCache, true, false);
+	ASSERT_NE(pSecond, nullptr);
+	ASSERT_TRUE(Run(pSecond));
+	EXPECT_TRUE(pSecond->Succeeded());
+	EXPECT_EQ(pSecond->Preview(), nullptr);
+	EXPECT_GT(pSecond->Bounds()[0].m_Width, 0.0f);
+	EXPECT_GT(pSecond->Bounds()[0].m_Height, 0.0f);
+}
+
+TEST_F(CQmScreenshotWatermarkJobTest, EditorPreviewCacheReusesDecodedBaseAcrossRequests)
+{
+	auto pCache = CQmScreenshotManager::CreateWatermarkPreviewCache();
+	ASSERT_NE(pCache, nullptr);
+	auto Request = Options("");
+	Request.m_Editor = true;
+	auto pFirst = m_Manager.CreateWatermarkJob(m_pStorage.get(), "source.png", IStorage::TYPE_SAVE, "preview.png", Request, 40, pCache);
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_TRUE(Run(pFirst));
+	ASSERT_NE(pFirst->Preview(), nullptr);
+	EXPECT_EQ(pFirst->Preview()->m_Width, 40u);
+	EXPECT_EQ(pFirst->Preview()->m_Height, 20u);
+
+	// 保留原路径但破坏图片内容：再次预览只能命中会话缓存中的底图，不能重新解码源文件。
+	IOHANDLE File = m_pStorage->OpenFile("source.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	ASSERT_EQ(io_write(File, "not an image", 12), 12);
+	io_close(File);
+
+	auto pSecond = m_Manager.CreateWatermarkJob(m_pStorage.get(), "source.png", IStorage::TYPE_SAVE, "preview.png", Request, 40, pCache);
+	ASSERT_NE(pSecond, nullptr);
+	ASSERT_TRUE(Run(pSecond));
+	ASSERT_NE(pSecond->Preview(), nullptr);
+	EXPECT_EQ(pSecond->Preview()->m_Width, 40u);
+	EXPECT_EQ(pSecond->Preview()->m_Height, 20u);
 }
 
 TEST_F(CQmScreenshotWatermarkJobTest, CanceledEditorPreviewDoesNotPublishPixelsOrWriteFile)

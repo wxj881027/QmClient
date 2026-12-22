@@ -1,4 +1,5 @@
 #include <game/client/QmUi/QmListEntryAnimation.h>
+#include <game/client/QmUi/QmMotion.h>
 
 #include <gtest/gtest.h>
 
@@ -11,6 +12,26 @@ namespace
 
 // Resolve 返回入场生命周期已流逝秒数（-1 = 未在动画中）；整列透明度由
 // QmListEntryFade 计算，不逐行错开、不位移。断言分两层：生命周期与淡入曲线。
+TEST(QmMotionAppearFade, TextureFadeWaitsForFirstVisibleFrameAndHonorsMotionLevel)
+{
+	SUiAnimTransition Full;
+	Full.m_DurationSec = 0.25f;
+	SUiAnimTransition Reduced;
+	Reduced.m_DurationSec = 0.15f;
+	int64_t Start = 0;
+	// 关动效直接就位，不记录起点。
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1000, 1000, 0, Full, Reduced), 1.0f);
+	EXPECT_EQ(Start, 0);
+	// 首次可见帧才开始计时，半程 smoothstep = 0.5，结束钉到 1。
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1000, 1000, 2, Full, Reduced), 0.0f);
+	EXPECT_EQ(Start, 1000);
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1125, 1000, 2, Full, Reduced), 0.5f);
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1250, 1000, 2, Full, Reduced), 1.0f);
+	int64_t ReducedStart = 0;
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&ReducedStart, 1000, 1000, 1, Full, Reduced), 0.0f);
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&ReducedStart, 1075, 1000, 1, Full, Reduced), 0.5f);
+}
+
 TEST(QmListEntryAnimation, LongConsoleOverlayDoesNotReplayOnReturn)
 {
 	CQmListEntryAnimation Animation;

@@ -1,7 +1,7 @@
 // 缩略图调度与请求入队策略：通过生产接口检查边界和失败恢复，不依赖图形设备。
 #include <base/borrowed_allocator.h>
 
-#include <game/client/components/qmclient/screenshot_image_job.h>
+#include <game/client/components/qmclient/screenshot_manager.h>
 
 #include <gtest/gtest.h>
 
@@ -64,6 +64,21 @@ TEST(QmScreenshotImagePolicy, PendingLargeJobDrainsOtherSlotsBeforeStarting)
 	EXPECT_EQ(QmScreenshotImageAdmissionBudget(4, 6, false, 4), 0);
 	EXPECT_EQ(QmScreenshotImageAdmissionBudget(0, 3, true, 0), 0);
 	EXPECT_EQ(QmScreenshotImageAdmissionBudget(-1, 3, true, 4), 0);
+}
+
+TEST(QmScreenshotImagePolicy, PreviewResolutionMatchesCanvasPhysicalPixels)
+{
+	EXPECT_EQ(QmScreenshotPreviewEdge(0, 0), 1);
+	EXPECT_EQ(QmScreenshotPreviewEdge(1280, 720), 1280);
+	EXPECT_EQ(QmScreenshotPreviewEdge(1920, 1080), 1920);
+	EXPECT_EQ(QmScreenshotPreviewEdge(7680, 4320), QM_SCREENSHOT_PREVIEW_MAX_EDGE);
+	// 源图已知时按画布内 fit 后的实际显示尺寸取长边，保证纹理 1:1。
+	EXPECT_EQ(QmScreenshotPreviewEdge(3200, 1800, 3840, 2160), 3200);
+	EXPECT_EQ(QmScreenshotPreviewEdge(1920, 1080, 3840, 2160), 1920);
+	EXPECT_EQ(QmScreenshotPreviewEdge(2560, 1440, 3840, 2160), 2560);
+	// 竖图放在横画布时按高度 fit，不能按画布宽度放大。
+	EXPECT_EQ(QmScreenshotPreviewEdge(1920, 1080, 1080, 1920), 1080);
+	EXPECT_EQ(QmScreenshotPreviewEdge(5120, 2880, 3840, 2160), QM_SCREENSHOT_PREVIEW_MAX_EDGE);
 }
 
 TEST(QmScreenshotImagePolicy, EvictsOnlyEntriesAboveResidentCap)

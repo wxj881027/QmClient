@@ -2100,7 +2100,7 @@ protected:
 	void OpenDemoScreenshotViewer(const CDemoItem &Item);
 	void SyncDemoScreenshotPreview();
 	const CQmScreenshotManager::SThumbnail *LoadDemoScreenshotPreviewTexture(const CDemoItem &Item);
-	void RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item, float FontSize);
+	void RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item);
 	void RenderDemoScreenshotWatermarkPreview(CUIRect PreviewRect, const CDemoItem &Item);
 	bool DoDemoScreenshotWatermarkButton(const CUIRect &Rect);
 	bool ApplyDemoScreenshotWatermark(const CDemoItem &Item);

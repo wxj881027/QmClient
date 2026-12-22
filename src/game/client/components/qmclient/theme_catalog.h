@@ -10,6 +10,7 @@
 #include <game/client/components/theme_scan.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <initializer_list>
 #include <memory>
 #include <new>
@@ -34,6 +35,8 @@ public:
 	std::string m_DayFile;
 	std::string m_NightFile;
 	IGraphics::CTextureHandle m_IconTexture;
+	// 图标纹理首次就绪后的淡入起点；由列表渲染按可见行推进，mutable 因 Render 持 const 引用。
+	mutable int64_t m_IconFadeStart = 0;
 	std::string m_IconPath;
 	bool m_IconLoadRequested = false;
 	bool m_IconLoadFailed = false;
