@@ -25,6 +25,7 @@ namespace qm_bind_menu_preview
 		const SOption *pOptions, int OptionCount, int Hovered, int Scroll, float UiScale, float Alpha,
 		const char *pTitle = nullptr, float ScaleReveal = -1.0f);
 	std::string BuildHoverText(qm_bind_menu::EMenu Menu, const SOption &Option, const qm_wheel_presets::SPreset *pPreset);
+	void ResetMotion();
 } // namespace qm_bind_menu_preview
 
 #endif

@@ -4,6 +4,7 @@
 
 #include <base/color.h>
 #include <base/str.h>
+#include <base/time.h>
 
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
@@ -22,9 +23,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <limits>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace qm_bind_menu_preview
 {
@@ -82,6 +85,137 @@ namespace qm_bind_menu_preview
 			return std::any_of(Identity.m_aValues.begin(), Identity.m_aValues.end(), [](const auto &Entry) { return Entry.has_value(); });
 		}
 
+		struct STeeMotionContext
+		{
+			std::chrono::nanoseconds m_Now{};
+			bool m_TrackSkinSwitch = false;
+			bool m_Blocked = true;
+		};
+
+		struct STeeSlotMotion
+		{
+			bool m_HasAppearance = false;
+			// 身份选择的皮肤名才是切换依据；同名资源从回退皮肤变成前缀/正式皮肤时
+			// 只更新贴图信息，不重播入场或切换动画。
+			std::string m_SkinName;
+			bool m_CustomColors = false;
+			int m_BodyColor = 0;
+			int m_FeetColor = 0;
+			CTeeRenderInfo m_LastInfo;
+			CTeeRenderInfo m_PreviousInfo;
+			std::chrono::nanoseconds m_SwitchStart{};
+			std::chrono::nanoseconds m_EntryStart{};
+			bool m_EntryActive = false;
+		};
+
+		struct SResolvedTeeMotion
+		{
+			bool m_Visible = true;
+			const CTeeRenderInfo *m_pPrevious = nullptr;
+			float m_SwitchProgress = 1.0f;
+			float m_EntryProgress = 1.0f;
+		};
+
+		// 全屏轮盘 / 设置预览同一时刻只显示一个实例，按槽位保存上一次外观；
+		// 皮肤加载完成后才记录首次外观并启动入场，之后的外观变化走皮肤切换动画。
+		std::vector<std::array<STeeSlotMotion, 2>> gs_aTeeSlotMotions;
+
+		SResolvedTeeMotion ResolveTeeSlotMotion(const STeeMotionContext &Context, int OptionIndex, int Tee,
+			const std::string &SkinName, bool CustomColors, int BodyColor, int FeetColor, const CTeeRenderInfo &Info)
+		{
+			SResolvedTeeMotion Result;
+			if(!Context.m_TrackSkinSwitch || OptionIndex < 0)
+				return Result;
+			if(Context.m_Blocked)
+			{
+				Result.m_Visible = false;
+				return Result;
+			}
+
+			if(OptionIndex >= (int)gs_aTeeSlotMotions.size())
+				gs_aTeeSlotMotions.resize(OptionIndex + 1);
+			STeeSlotMotion &Slot = gs_aTeeSlotMotions[OptionIndex][Tee];
+			const bool SameAppearance = Slot.m_HasAppearance && str_comp_nocase(Slot.m_SkinName.c_str(), SkinName.c_str()) == 0 &&
+						    Slot.m_CustomColors == CustomColors &&
+						    (!CustomColors || (Slot.m_BodyColor == BodyColor && Slot.m_FeetColor == FeetColor));
+			const bool TransitionEnabled = g_Config.m_QmSkinChangeTransition && g_Config.m_QmSkinChangeTransitionMs > 0;
+			if(!SameAppearance)
+			{
+				const bool HadAppearance = Slot.m_HasAppearance;
+				if(HadAppearance && TransitionEnabled && Slot.m_LastInfo.Valid() && Info.Valid())
+				{
+					Slot.m_PreviousInfo = Slot.m_LastInfo;
+					Slot.m_SwitchStart = Context.m_Now;
+				}
+				else
+				{
+					Slot.m_PreviousInfo.Reset();
+				}
+				Slot.m_HasAppearance = true;
+				Slot.m_SkinName = SkinName;
+				Slot.m_CustomColors = CustomColors;
+				Slot.m_BodyColor = BodyColor;
+				Slot.m_FeetColor = FeetColor;
+				if(HadAppearance)
+				{
+					// 已显示过的槽位切换外观时由切换过渡接管，不再叠加入场变换。
+					Slot.m_EntryActive = false;
+				}
+				else if(TransitionEnabled)
+				{
+					Slot.m_EntryStart = Context.m_Now;
+					Slot.m_EntryActive = true;
+				}
+			}
+			Slot.m_LastInfo = Info;
+
+			if(Slot.m_EntryActive)
+			{
+				const float ElapsedSeconds = std::chrono::duration<float>(Context.m_Now - Slot.m_EntryStart).count();
+				Result.m_EntryProgress = ResolveSkinChangeTransitionProgress(ElapsedSeconds, g_Config.m_QmSkinChangeTransitionMs);
+				if(Result.m_EntryProgress >= 1.0f || !TransitionEnabled)
+					Slot.m_EntryActive = false;
+			}
+
+			if(!TransitionEnabled || !Slot.m_PreviousInfo.Valid())
+			{
+				Slot.m_PreviousInfo.Reset();
+				return Result;
+			}
+			const float ElapsedSeconds = std::chrono::duration<float>(Context.m_Now - Slot.m_SwitchStart).count();
+			const float Progress = ResolveSkinChangeTransitionProgress(ElapsedSeconds, g_Config.m_QmSkinChangeTransitionMs);
+			if(Progress >= 1.0f)
+			{
+				Slot.m_PreviousInfo.Reset();
+				return Result;
+			}
+			Slot.m_PreviousInfo.m_Size = Info.m_Size;
+			Result.m_pPrevious = &Slot.m_PreviousInfo;
+			Result.m_SwitchProgress = Progress;
+			return Result;
+		}
+
+		bool SkinContainerPending(const CSkins::CSkinContainer *pContainer)
+		{
+			return pContainer != nullptr && pContainer->State() != CSkins::CSkinContainer::EState::LOADED &&
+			       !CSkins::CSkinContainer::IsUnresolved(pContainer->State());
+		}
+
+		const CSkin *ResolveBindMenuSkin(CSkins &Skins, const char *pSkinName, bool &Pending)
+		{
+			const auto *pContainer = Skins.PlayerSkinUsesPrefix(pSkinName) ?
+							 Skins.FindContainerOrNullptr(pSkinName) :
+							 Skins.FindContainerOrNullptrUnprefixed(pSkinName);
+			Pending = SkinContainerPending(pContainer);
+			if(Pending)
+				return nullptr;
+			if(pContainer != nullptr && pContainer->State() == CSkins::CSkinContainer::EState::LOADED &&
+				pContainer->Skin() != nullptr &&
+				CTeeRenderInfo::IsDrawableTexture(pContainer->Skin()->m_OriginalSkin.m_Body))
+				return pContainer->Skin().get();
+			return Skins.Find("default");
+		}
+
 		const char *IdentityRowTitle(const qm_wheel_presets::SIdentity &Identity, const std::vector<CProfile> &vProfiles, const SOption &Option)
 		{
 			if(Identity.FixedName()[0] != '\0')
@@ -95,7 +229,7 @@ namespace qm_bind_menu_preview
 		}
 
 		void RenderIdentity(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, const SOption &Option, const qm_wheel_presets::SPreset &Preset,
-			const SUiTheme &Theme, float UiScale, float Alpha)
+			const SUiTheme &Theme, float UiScale, float Alpha, const STeeMotionContext &Motion, int OptionIndex)
 		{
 			const bool Main = HasIdentity(Preset.m_aTees[0]);
 			const bool Dummy = HasIdentity(Preset.m_aTees[1]);
@@ -104,22 +238,43 @@ namespace qm_bind_menu_preview
 				const auto &Identity = Preset.m_aTees[Tee];
 				const std::string SkinName = Value(Identity, qm_wheel_presets::SKIN).value_or("default");
 				auto &Skins = pGameClient->m_Skins;
-				const CSkin *pSkin = Skins.PlayerSkinUsesPrefix(SkinName.c_str()) ?
-							     Skins.FindOrNullptr(SkinName.c_str()) :
-							     Skins.FindOrNullptrUnprefixed(SkinName.c_str());
-				if(pSkin == nullptr || !CTeeRenderInfo::IsDrawableTexture(pSkin->m_OriginalSkin.m_Body))
+				bool SkinPending = false;
+				const CSkin *pSkin = ResolveBindMenuSkin(Skins, SkinName.c_str(), SkinPending);
+				if(SkinPending)
+				{
+					// 菜单打开时皮肤还在异步加载：先留空，加载完成后再用皮肤动画入场。
+					if(Motion.m_TrackSkinSwitch)
+						return;
 					pSkin = Skins.Find("default");
+				}
 				CTeeRenderInfo Info;
 				Info.Apply(pSkin);
 				const bool CustomColors = IntValue(Identity, qm_wheel_presets::CUSTOM_COLORS, 0) != 0;
-				Info.ApplyColors(CustomColors,
-					IntValue(Identity, qm_wheel_presets::BODY_COLOR, 0),
-					IntValue(Identity, qm_wheel_presets::FEET_COLOR, 0));
+				const int BodyColor = IntValue(Identity, qm_wheel_presets::BODY_COLOR, 0);
+				const int FeetColor = IntValue(Identity, qm_wheel_presets::FEET_COLOR, 0);
+				Info.ApplyColors(CustomColors, BodyColor, FeetColor);
 				Info.m_Size = std::max(Scaled(ui_token::font::BODY, UiScale),
 					std::min(Target.w, Target.h) * ui_token::bind_menu::IDENTITY_AVATAR_HEIGHT_RATIO);
 				const int Emote = IntValue(Identity, qm_wheel_presets::EYES, 0);
-				const vec2 Position = Target.Center() + vec2(0.0f, Info.m_Size * 0.08f);
-				pGameClient->RenderTools()->RenderTee(CAnimState::GetIdle(), &Info, Emote, vec2(1.0f, 0.0f), Position, Alpha);
+				const SResolvedTeeMotion TeeMotion = ResolveTeeSlotMotion(Motion, OptionIndex, Tee,
+					SkinName, CustomColors, BodyColor, FeetColor, Info);
+				if(!TeeMotion.m_Visible)
+					return;
+				const STeeEntrance Entrance = ResolveBindMenuTeeEntrance(TeeMotion.m_EntryProgress,
+					g_Config.m_QmSkinChangeTransitionType, g_Config.m_QmSkinChangeTransitionEasing, g_Config.m_QmSkinChangeTransitionIntensity);
+				const float AvatarAlpha = Alpha * Entrance.m_Alpha;
+				if(AvatarAlpha <= 0.0f)
+					return;
+				const vec2 Position = Target.Center() + vec2(0.0f, Info.m_Size * 0.08f) +
+						      Entrance.m_PosOffset * Scaled(1.0f, UiScale);
+				if(TeeMotion.m_pPrevious != nullptr)
+					pGameClient->RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), TeeMotion.m_pPrevious, &Info,
+						Emote, vec2(1.0f, 0.0f), Position, TeeMotion.m_SwitchProgress, AvatarAlpha,
+						Entrance.m_BodyScale, Entrance.m_FeetScale, Entrance.m_AngleOffset, Entrance.m_AngleOffset);
+				else
+					pGameClient->RenderTools()->RenderTee(CAnimState::GetIdle(), &Info, Emote, vec2(1.0f, 0.0f),
+						Position, AvatarAlpha, Entrance.m_BodyScale, Entrance.m_FeetScale,
+						Entrance.m_AngleOffset, Entrance.m_AngleOffset);
 			};
 			const auto NameFor = [&](int Tee) {
 				return IdentityRowTitle(Preset.m_aTees[Tee], pGameClient->m_SkinProfiles.m_Profiles, Option);
@@ -294,7 +449,7 @@ namespace qm_bind_menu_preview
 		}
 
 		bool RenderOptionContent(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, qm_bind_menu::EMenu Menu, const SOption &Option,
-			const SUiTheme &Theme, float UiScale, float Alpha, bool CompactRow = false)
+			const SUiTheme &Theme, float UiScale, float Alpha, bool CompactRow = false, const STeeMotionContext *pMotion = nullptr, int OptionIndex = -1)
 		{
 			if(Menu == qm_bind_menu::EMenu::CUSTOM || Menu == qm_bind_menu::EMenu::PRACTICE)
 			{
@@ -341,7 +496,9 @@ namespace qm_bind_menu_preview
 					return Label(pUi, Rect, Summary.empty() ? pFallback : Summary.c_str(),
 						Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML, Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 				}
-				RenderIdentity(pUi, pGameClient, Rect, Option, *pPreset, Theme, UiScale, Alpha);
+				const STeeMotionContext DefaultMotion;
+				RenderIdentity(pUi, pGameClient, Rect, Option, *pPreset, Theme, UiScale, Alpha,
+					pMotion != nullptr ? *pMotion : DefaultMotion, OptionIndex);
 			}
 			else if(Menu == qm_bind_menu::EMenu::CHAT)
 			{
@@ -380,7 +537,16 @@ namespace qm_bind_menu_preview
 		pUi->MapScreen();
 		pUi->Graphics()->BlendNormal();
 		Alpha = std::clamp(Alpha, 0.0f, 1.0f);
-		const float RevealScale = RevealScaleFor(Layout.m_Layout, ScaleReveal >= 0.0f ? ScaleReveal : Alpha);
+		const float RevealInput = ScaleReveal >= 0.0f ? ScaleReveal : Alpha;
+		const float RevealScale = RevealScaleFor(Layout.m_Layout, RevealInput);
+		STeeMotionContext Motion;
+		Motion.m_Now = time_get_nanoseconds();
+		Motion.m_TrackSkinSwitch = true;
+		Motion.m_Blocked = pUi->AnimationsBlocked() || pUi->DrawingSuppressed();
+		if(RevealInput <= 0.0f || OptionCount <= 0)
+			gs_aTeeSlotMotions.clear();
+		else if(gs_aTeeSlotMotions.size() > (size_t)OptionCount)
+			gs_aTeeSlotMotions.resize(OptionCount);
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 		const ColorRGBA Surface = ResolveConfiguredInterfaceSurface(Alpha, ui_token::panel::SURFACE_COLOR_SCALE);
 		const char *pResolvedTitle = pTitle != nullptr && pTitle[0] != '\0' ? pTitle : Localize(qm_bind_menu::LocalizedName(Menu));
@@ -410,7 +576,7 @@ namespace qm_bind_menu_preview
 				if(Active)
 					DrawRoundedSurface(pUi, Card, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
 						ui_token::color::COLOR_TRANSPARENT, ui_token::radius::CARD);
-				const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha);
+				const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha, false, &Motion, Index);
 				if(Active && NeedsTooltip)
 					pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Card,
 						BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
@@ -455,12 +621,17 @@ namespace qm_bind_menu_preview
 			if(Active)
 				DrawRoundedSurface(pUi, Row, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
 					ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
-			const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha);
+			const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha, false, &Motion, Index);
 			if(Active && NeedsTooltip)
 				pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Row,
 					BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
 		}
 		pUi->TextRender()->TextColor(Theme.m_TextBody);
+	}
+
+	void ResetMotion()
+	{
+		gs_aTeeSlotMotions.clear();
 	}
 
 	std::string BuildHoverText(qm_bind_menu::EMenu Menu, const SOption &Option, const qm_wheel_presets::SPreset *pPreset)
