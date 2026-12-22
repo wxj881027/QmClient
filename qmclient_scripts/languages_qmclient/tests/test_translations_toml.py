@@ -340,7 +340,7 @@ japanese = "適用"
         ).read_text(encoding="utf-8")
 
         self.assertIn("BuildLocalizedConfigHelpText", console_source)
-        self.assertIn("ConfigManager()->PossibleConfigVariables", console_source)
+        self.assertIn("ConfigManager()->FindVariable", console_source)
         self.assertIn("pVar->m_pHelpLocalizeKey", console_source)
         self.assertIn("Localize(pVar->m_pHelpLocalizeKey)", console_source)
         self.assertIn(

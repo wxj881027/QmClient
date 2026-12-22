@@ -7250,6 +7250,7 @@ Zoom to current mouse target
 [Editor]	Export entity background
 [Editor]	Export the image to a separate file.
 [Editor]	Export the sound to a separate file.
+[Editor]	Exported to %s
 [Editor]	Exporting is not possible because the image could not be loaded.
 [Editor]	Exporting is not possible because the sound could not be loaded.
 [Editor]	External
@@ -7278,6 +7279,7 @@ Zoom to current mouse target
 [Editor]	Failed to save a temporary map for the entity background export.
 [Editor]	Failed to save map to file '%s'.
 [Editor]	Failed to write image to file '%s'.
+[Editor]	Failed to write PNG export.
 [Editor]	Failed to write sound to file '%s'.
 [Editor]	Falloff
 [Editor]	favorites

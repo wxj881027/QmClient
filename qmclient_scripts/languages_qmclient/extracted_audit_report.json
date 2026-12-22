@@ -1,7 +1,7 @@
 {
   "summary": {
     "must_i18n": 12136,
-    "business_data": 14973,
+    "business_data": 14975,
     "test_only": 10800,
     "needs_review": 6046,
     "violation": 0
@@ -182963,6 +182963,20 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
+      "line": 6302,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 6304,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
       "line": 6321,
       "text": "Editor",
       "category": "business_data",
@@ -190386,13 +190400,6 @@
     {
       "file": "qmclient_scripts/languages_qmclient/tests/test_indirect_localization_contract.py",
       "line": 32,
-      "text": "Chat Binds",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "qmclient_scripts/languages_qmclient/tests/test_indirect_localization_contract.py",
-      "line": 32,
       "text": "Status Bar",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -191093,13 +191100,6 @@
     {
       "file": "qmclient_scripts/languages_qmclient/tests/test_source_keys.py",
       "line": 198,
-      "text": "Chat Binds",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "qmclient_scripts/languages_qmclient/tests/test_source_keys.py",
-      "line": 198,
       "text": "Status Bar",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -191772,20 +191772,34 @@
     {
       "file": "qmclient_scripts/languages_qmclient/tests/test_source_keys.py",
       "line": 920,
-      "text": "Clan Members",
+      "text": "Followed players",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "qmclient_scripts/languages_qmclient/tests/test_source_keys.py",
+      "line": 921,
+      "text": "Followed clans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "qmclient_scripts/languages_qmclient/tests/test_source_keys.py",
       "line": 922,
+      "text": "Offline players",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "qmclient_scripts/languages_qmclient/tests/test_source_keys.py",
+      "line": 924,
       "text": "No local servers found (ports %d-%d)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "qmclient_scripts/languages_qmclient/tests/test_source_keys.py",
-      "line": 923,
+      "line": 925,
       "text": "Start and connect to local server",
       "category": "test_only",
       "reason": "test fixture or assertion text"
