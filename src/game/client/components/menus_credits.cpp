@@ -15,6 +15,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsParagraph.h>
@@ -49,6 +50,7 @@ using namespace FontIcons;
 
 // 赞助二维码显隐是页面布局状态。
 static bool s_ShowSponsorQrCode = false;
+static int64_t s_SponsorQrRevealStart = 0;
 
 namespace
 {
@@ -638,17 +640,25 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 			const bool HasImage = Flow.Control("sponsor-image", std::clamp(Content.w * 0.18f, LineHeight * 2.0f, LineHeight * 4.0f), Row);
 			if(HasImage && Flow.Drawing() && !ReadOnly)
 			{
-				Graphics()->TextureSet(pSponsorImage->m_OrgTexture);
-				Graphics()->QuadsBegin();
-				Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-				IGraphics::CQuadItem Image(Row.x, Row.y, Row.w, Row.h);
-				Graphics()->QuadsDrawTL(&Image, 1);
-				Graphics()->QuadsEnd();
+				const float ImageFade = qm_motion::ResolveTextureAppearFade(pSponsorImage->m_OrgTexture);
+				if(ImageFade > 0.001f)
+				{
+					Graphics()->TextureSet(pSponsorImage->m_OrgTexture);
+					Graphics()->QuadsBegin();
+					Graphics()->SetColor(1.0f, 1.0f, 1.0f, ImageFade);
+					IGraphics::CQuadItem Image(Row.x, Row.y, Row.w, Row.h);
+					Graphics()->QuadsDrawTL(&Image, 1);
+					Graphics()->QuadsEnd();
+				}
 			}
 		}
 
 		if(Flow.Control("sponsor-qr-toggle", LineHeight, Row) && DoButton_Menu(&s_SponsorButton, s_ShowSponsorQrCode ? Localize("Hide sponsor QR code") : Localize("Show sponsor QR code"), 0, &Row) && Flow.Input() && !ReadOnly && !Ui()->RenderOnly())
+		{
 			s_ShowSponsorQrCode = !s_ShowSponsorQrCode;
+			if(s_ShowSponsorQrCode)
+				s_SponsorQrRevealStart = 0;
+		}
 		if(s_ShowSponsorQrCode)
 		{
 			const float QrSide = std::clamp(Content.w, LineHeight * 8.0f, LineHeight * 12.0f);
@@ -671,7 +681,9 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 					QrRect.HSplitTop(Pad, nullptr, &QrRect);
 					QrRect.HSplitBottom(Pad, &QrRect, nullptr);
 				}
-				RenderSponsorQrTexture(Graphics(), QrRect, 1.0f);
+				const float QrFade = qm_motion::ResolveSmoothAppearFade(&s_SponsorQrRevealStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
+					ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+				RenderSponsorQrTexture(Graphics(), QrRect, QrFade);
 			}
 			else if(HasQr && Flow.Drawing() && !ReadOnly)
 			{

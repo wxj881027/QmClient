@@ -15,6 +15,7 @@
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmListCard.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsCard.h>
@@ -773,6 +774,12 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			const CUIRect Clip = Area.Intersection(Band);
 			if(Clip.w <= 0.0f || Clip.h <= 0.0f)
 				return;
+			const bool SmallTexture = Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE;
+			const auto TileTexture = SmallTexture ? Texture : MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
+			const float TileFade = qm_motion::ResolveTextureAppearFade(TileTexture);
+			if(TileFade <= 0.001f)
+				return;
+			const ColorRGBA TileColor = ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(TileFade);
 			if(Offscreen)
 			{
 				// 裁剪接口接收屏幕像素，后端再将其映射到当前渲染目标。
@@ -783,14 +790,13 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			}
 			else
 				Ui()->ClipEnable(&Clip);
-			const bool SmallTexture = Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE;
-			Graphics()->TextureSet(SmallTexture ? Texture : MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH));
+			Graphics()->TextureSet(TileTexture);
 			if(SmallTexture)
 			{
 				Graphics()->QuadsBegin();
 				Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
 			}
-			Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE);
+			Graphics()->SetColor(TileColor);
 			const float Bottom = Area.y + Area.h;
 			const float TileSize = Layout.m_TileSize;
 			const float FirstX = Area.x + std::floor((Clip.x - Area.x) / TileSize) * TileSize;
@@ -809,7 +815,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 						Graphics()->QuadsDrawTL(&Tile, 1);
 					}
 					else
-						RenderMap()->RenderTile(X, Y, TileIndex, TileSize, ui_token::color::NEUTRAL_WHITE);
+						RenderMap()->RenderTile(X, Y, TileIndex, TileSize, TileColor);
 				}
 			}
 			if(SmallTexture)

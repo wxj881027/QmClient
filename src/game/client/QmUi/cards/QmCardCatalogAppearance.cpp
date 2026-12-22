@@ -19,6 +19,7 @@
 
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsCard.h>
@@ -1147,9 +1148,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					const auto Source = GameClient()->m_MapImages.GetHookPreviewTileSource(TileIndex, TileTexture);
 					if(Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE)
 					{
+						const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture);
+						if(Fade <= 0.001f)
+							return;
 						Graphics()->TextureClear();
 						Graphics()->TextureSet(TileTexture);
-						Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+						Graphics()->SetColor(1.0f, 1.0f, 1.0f, Fade);
 						Graphics()->QuadsBegin();
 						Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
 						IGraphics::CQuadItem QuadItem(Rect.x, Rect.y, TileScale, TileScale);
@@ -1158,10 +1162,14 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 					else if(Source == CMapImages::EHookPreviewTileSource::FULL_ENTITIES_LOADED)
 					{
+						const auto Entities = GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
+						const float Fade = qm_motion::ResolveTextureAppearFade(Entities);
+						if(Fade <= 0.001f)
+							return;
 						Graphics()->TextureClear();
-						Graphics()->TextureSet(GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH));
-						Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-						RenderMap()->RenderTile(Rect.x, Rect.y, TileIndex, TileScale, ui_token::color::NEUTRAL_WHITE);
+						Graphics()->TextureSet(Entities);
+						Graphics()->SetColor(1.0f, 1.0f, 1.0f, Fade);
+						RenderMap()->RenderTile(Rect.x, Rect.y, TileIndex, TileScale, ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
 					}
 				};
 

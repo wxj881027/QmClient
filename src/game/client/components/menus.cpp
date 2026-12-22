@@ -41,6 +41,7 @@
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
 #include <game/client/QmUi/QmMotion.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmTree.h>
 #include <game/client/QmUi/QmUiPerf.h>
@@ -1622,14 +1623,19 @@ int CMenus::DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char
 		const CMenuImage *pImage = FindMenuImage(pImageName);
 		if(pImage)
 		{
-			Graphics()->TextureSet(Ui()->HotItem() == pButtonContainer ? pImage->m_OrgTexture : pImage->m_GreyTexture);
-			Graphics()->WrapClamp();
-			Graphics()->QuadsBegin();
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-			IGraphics::CQuadItem QuadItem(Image.x, Image.y, Image.w, Image.h);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
-			Graphics()->WrapNormal();
+			const auto ImageTexture = Ui()->HotItem() == pButtonContainer ? pImage->m_OrgTexture : pImage->m_GreyTexture;
+			const float ImageFade = qm_motion::ResolveTextureAppearFade(ImageTexture);
+			if(ImageFade > 0.001f)
+			{
+				Graphics()->TextureSet(ImageTexture);
+				Graphics()->WrapClamp();
+				Graphics()->QuadsBegin();
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, ImageFade);
+				IGraphics::CQuadItem QuadItem(Image.x, Image.y, Image.w, Image.h);
+				Graphics()->QuadsDrawTL(&QuadItem, 1);
+				Graphics()->QuadsEnd();
+				Graphics()->WrapNormal();
+			}
 		}
 	}
 
@@ -1645,15 +1651,19 @@ int CMenus::DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char
 			if(pIconTexture != nullptr && pIconTexture->IsValid())
 			{
 				// 站点图标纹理：等比铺满图标格，留少量内边距避免顶格。
-				const float Inset = IconRect.h * 0.08f;
-				IGraphics::CQuadItem QuadItem(IconRect.x + Inset, IconRect.y + Inset, IconRect.w - Inset * 2, IconRect.h - Inset * 2);
-				Graphics()->TextureSet(*pIconTexture);
-				Graphics()->WrapClamp();
-				Graphics()->QuadsBegin();
-				Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-				Graphics()->QuadsDrawTL(&QuadItem, 1);
-				Graphics()->QuadsEnd();
-				Graphics()->WrapNormal();
+				const float IconFade = qm_motion::ResolveTextureAppearFade(*pIconTexture);
+				if(IconFade > 0.001f)
+				{
+					const float Inset = IconRect.h * 0.08f;
+					IGraphics::CQuadItem QuadItem(IconRect.x + Inset, IconRect.y + Inset, IconRect.w - Inset * 2, IconRect.h - Inset * 2);
+					Graphics()->TextureSet(*pIconTexture);
+					Graphics()->WrapClamp();
+					Graphics()->QuadsBegin();
+					Graphics()->SetColor(1.0f, 1.0f, 1.0f, IconFade);
+					Graphics()->QuadsDrawTL(&QuadItem, 1);
+					Graphics()->QuadsEnd();
+					Graphics()->WrapNormal();
+				}
 			}
 			else
 			{

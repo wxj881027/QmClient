@@ -19,6 +19,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmChatBubble.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
@@ -569,20 +570,30 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			const auto Source = GameClient()->m_MapImages.GetHookPreviewTileSource(aSamples[Index].m_SkinTile, TileTexture);
 			if(Source == CMapImages::EHookPreviewTileSource::FULL_ENTITIES_LOADED)
 			{
-				Graphics()->TextureClear();
-				Graphics()->TextureSet(GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH));
-				RenderMap()->RenderTile(Shape.x, Shape.y, aSamples[Index].m_SkinTile, ShapeSize, ui_token::color::NEUTRAL_WHITE);
+				const auto Entities = GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
+				const float Fade = qm_motion::ResolveTextureAppearFade(Entities);
+				if(Fade > 0.001f)
+				{
+					Graphics()->TextureClear();
+					Graphics()->TextureSet(Entities);
+					Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
+					RenderMap()->RenderTile(Shape.x, Shape.y, aSamples[Index].m_SkinTile, ShapeSize, ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
+				}
 			}
 			else if(Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE)
 			{
-				Graphics()->TextureClear();
-				Graphics()->TextureSet(TileTexture);
-				Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE);
-				Graphics()->QuadsBegin();
-				Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
-				const IGraphics::CQuadItem Tile(Shape.x, Shape.y, ShapeSize, ShapeSize);
-				Graphics()->QuadsDrawTL(&Tile, 1);
-				Graphics()->QuadsEnd();
+				const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture);
+				if(Fade > 0.001f)
+				{
+					Graphics()->TextureClear();
+					Graphics()->TextureSet(TileTexture);
+					Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
+					Graphics()->QuadsBegin();
+					Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+					const IGraphics::CQuadItem Tile(Shape.x, Shape.y, ShapeSize, ShapeSize);
+					Graphics()->QuadsDrawTL(&Tile, 1);
+					Graphics()->QuadsEnd();
+				}
 			}
 			continue;
 		}
