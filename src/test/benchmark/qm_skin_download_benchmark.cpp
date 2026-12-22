@@ -39,10 +39,11 @@ namespace
 	void BM_QmSkinDownloadPendingPoll(benchmark::State &State)
 	{
 		CPendingSkinHttp Http;
+		CQmSkinCacheWrites CacheWrites;
 		std::vector<std::unique_ptr<CQmSkinDownloadSession>> vSessions;
 		for(int i = 0; i < State.range(0); ++i)
 		{
-			auto pSession = std::make_unique<CQmSkinDownloadSession>(Http, std::vector<CQmSkinDownloadSession::SSource>{{"https://benchmark.test/skin.png", ESkinSource::OFFICIAL}}, std::make_shared<CUnavailableSkinJob>(), [](const char *, bool) { return std::make_shared<CPendingSkinRequest>(); }, [](std::shared_ptr<IHttpRequest>) -> std::shared_ptr<IQmSkinDataJob> { return nullptr; }, [](std::shared_ptr<IJob>) {});
+			auto pSession = std::make_unique<CQmSkinDownloadSession>(Http, CacheWrites, std::vector<CQmSkinDownloadSession::SSource>{{"https://benchmark.test/skin.png", ESkinSource::OFFICIAL}}, std::make_shared<CUnavailableSkinJob>(), [](const char *, bool) { return std::make_shared<CPendingSkinRequest>(); }, [](std::shared_ptr<IHttpRequest>) -> std::shared_ptr<IQmSkinDataJob> { return nullptr; }, [](std::shared_ptr<IJob>) {});
 			if(pSession->Poll() != CQmSkinDownloadSession::EResult::WAITING)
 			{
 				State.SkipWithError("pending session setup failed");

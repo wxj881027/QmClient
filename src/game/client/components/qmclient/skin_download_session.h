@@ -1,8 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_DOWNLOAD_SESSION_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_DOWNLOAD_SESSION_H
 
-#include <base/lock.h>
 #include <base/log.h>
+#include <base/str.h>
 
 #include <engine/http.h>
 #include <engine/shared/jobs.h>
@@ -10,6 +10,7 @@
 #include <game/client/components/qmclient/skin_source.h>
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <new>
@@ -23,6 +24,38 @@ class IQmSkinDataJob : public IJob
 {
 public:
 	virtual bool HasData() const = 0;
+};
+
+// 主线程按缓存路径登记写入。会话取消后，已开始的替换仍持有路径，直到文件操作结束。
+class CQmSkinCacheWrites
+{
+	std::vector<std::weak_ptr<const std::string>> m_vPaths;
+
+public:
+	bool HasPending()
+	{
+		m_vPaths.erase(std::remove_if(m_vPaths.begin(), m_vPaths.end(), [](const auto &Entry) { return Entry.expired(); }), m_vPaths.end());
+		return !m_vPaths.empty();
+	}
+
+	bool IsBusy(const char *pPath) const
+	{
+		for(const auto &Entry : m_vPaths)
+		{
+			if(const auto pActive = Entry.lock(); pActive && str_utf8_comp_nocase(pActive->c_str(), pPath) == 0)
+				return true;
+		}
+		return false;
+	}
+
+	std::shared_ptr<const std::string> TryAcquire(const char *pPath)
+	{
+		if(HasPending() && IsBusy(pPath))
+			return nullptr;
+		auto pActive = std::make_shared<const std::string>(pPath);
+		m_vPaths.emplace_back(pActive);
+		return pActive;
+	}
 };
 
 class CQmSkinDownloadSession
@@ -46,9 +79,9 @@ public:
 		ESkinSource m_Source;
 	};
 
-	CQmSkinDownloadSession(IHttp &Http, std::vector<SSource> vSources,
+	CQmSkinDownloadSession(IHttp &Http, CQmSkinCacheWrites &CacheWrites, std::vector<SSource> vSources,
 		std::shared_ptr<IQmSkinDataJob> pCacheJob, FRequest Request, FDecode Decode, FSubmit Submit, const std::string &CacheUrl = {}) :
-		m_Http(Http), m_vSources(std::move(vSources)), m_pJob(std::move(pCacheJob)), m_Request(std::move(Request)), m_Decode(std::move(Decode)), m_Submit(std::move(Submit)), m_CacheUrl(CacheUrl)
+		m_Http(Http), m_CacheWrites(CacheWrites), m_vSources(std::move(vSources)), m_pJob(std::move(pCacheJob)), m_Request(std::move(Request)), m_Decode(std::move(Decode)), m_Submit(std::move(Submit)), m_CacheUrl(CacheUrl)
 	{
 		std::vector<SSource> vFilteredSources;
 		for(const SSource &Source : m_vSources)
@@ -107,42 +140,40 @@ public:
 	}
 
 private:
-	// 文件替换可能被系统阻塞数毫秒。作业只持有这次请求，不访问会话或皮肤容器。
+	// 作业只持有本次请求和路径，不访问会话或皮肤容器。
 	class CCacheCommitJob final : public IJob
 	{
-		CLock m_Lock;
-		std::shared_ptr<IHttpRequest> m_pRequest GUARDED_BY(m_Lock);
+		std::atomic<bool> m_Claimed{false};
+		std::shared_ptr<IHttpRequest> m_pRequest;
+		std::shared_ptr<const std::string> m_pPath;
 		bool m_Succeeded = false;
 
-		void Run() override REQUIRES(!m_Lock)
+		void ValidateOnce(bool Commit)
 		{
-			const CLockScope Lock(m_Lock);
-			if(!m_pRequest || State() == STATE_ABORTED)
+			// 取消方和工作线程只有一方能处理请求，主线程不等正在执行的文件替换。
+			if(m_Claimed.exchange(true))
 				return;
-			m_pRequest->OnValidation(true);
+			m_pRequest->OnValidation(Commit && State() != STATE_ABORTED);
 			m_Succeeded = m_pRequest->State() == EHttpState::DONE;
 			m_pRequest.reset();
+			m_pPath.reset();
 		}
 
+		void Run() override { ValidateOnce(true); }
+
 	public:
-		explicit CCacheCommitJob(std::shared_ptr<IHttpRequest> pRequest) :
-			m_pRequest(std::move(pRequest))
+		CCacheCommitJob(std::shared_ptr<IHttpRequest> pRequest, std::shared_ptr<const std::string> pPath) :
+			m_pRequest(std::move(pRequest)), m_pPath(std::move(pPath))
 		{
 			Abortable(true);
 		}
 
 		bool Succeeded() const { return State() == STATE_DONE && m_Succeeded; }
 
-		void Cancel() REQUIRES(!m_Lock)
+		void Cancel()
 		{
 			Abort();
-			// 仅取消时与已经开始的替换同步，避免旧会话晚于新会话写回同一路径。
-			const CLockScope Lock(m_Lock);
-			if(m_pRequest)
-			{
-				m_pRequest->OnValidation(false);
-				m_pRequest.reset();
-			}
+			ValidateOnce(false);
 		}
 	};
 
@@ -195,10 +226,13 @@ private:
 				StartRequest(m_CacheUrl != m_vSources.front().m_Url);
 				return Valid ? EResult::READY : EResult::WAITING;
 			}
-			if(!Valid)
+			if(!Valid || !m_pRequest->Dest())
 				return Finish(EResult::ERROR);
+			auto pPath = m_CacheWrites.TryAcquire(m_pRequest->Dest());
+			if(!pPath)
+				return EResult::WAITING;
 			// 确认解码结果仍属于当前会话后，才将请求的唯一验证责任交给作业。
-			m_pCommit = std::make_shared<CCacheCommitJob>(std::move(m_pRequest));
+			m_pCommit = std::make_shared<CCacheCommitJob>(std::move(m_pRequest), std::move(pPath));
 			m_NeedsValidation = false;
 			m_Submit(m_pCommit);
 			return EResult::WAITING;
@@ -287,6 +321,7 @@ private:
 		return m_Result;
 	}
 	IHttp &m_Http;
+	CQmSkinCacheWrites &m_CacheWrites;
 	std::vector<SSource> m_vSources;
 	std::shared_ptr<IQmSkinDataJob> m_pJob;
 	std::shared_ptr<IQmSkinDataJob> m_pReadyJob;

@@ -33,33 +33,27 @@ void CFastPractice::ReleaseBufferedInputState()
 	GameClient()->m_DummyFire = 0;
 }
 
-void CFastPractice::CaptureServerReleasedFireStates()
-{
-	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
-	{
-		int FireState = GameClient()->m_DummyInput.m_Fire;
-		if(Slot == g_Config.m_ClDummy)
-			FireState = GameClient()->m_Controls.m_aLastData[Slot].m_Fire;
-		else if(g_Config.m_ClDummyHammer)
-			FireState = GameClient()->m_HammerInput.m_Fire;
-		m_InputLock.SetReleasedFireState(Slot, FireState);
-	}
-}
-
-void CFastPractice::ReleaseBufferedActionInputState()
+void CFastPractice::ReleaseBufferedActionInputState(EInputWorld World)
 {
 	for(int Conn = 0; Conn < NUM_DUMMIES; Conn++)
 	{
-		const int ReleasedFire = m_InputLock.ReleasedFireState(Conn);
+		// 旁观返回时，控制输入必须接上各自的练习角色。只有退出或角色缺失时
+		// 才沿用该连接锁定的服务器计数，否则压制结束后仍会凭空多出一次按下。
+		int ReleasedFire = m_InputLock.ReleasedFireState(Conn);
+		if(World == EInputWorld::PRACTICE && m_PracticeWorldInitialized)
+		{
+			if(CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(GameClient()->m_aLocalIds[Conn]))
+				ReleasedFire = QmPracticeReleasedFireState(pChar->LatestInput()->m_Fire);
+		}
 		QmPracticeSuppressActionInput(GameClient()->m_Controls.m_aInputData[Conn], ReleasedFire);
 		QmPracticeSuppressActionInput(GameClient()->m_Controls.m_aLastData[Conn], ReleasedFire);
 		QmPracticeSuppressActionInput(GameClient()->m_Controls.m_aFastInput[Conn], ReleasedFire);
+		if(Conn != g_Config.m_ClDummy)
+		{
+			QmPracticeSuppressActionInput(GameClient()->m_DummyInput, ReleasedFire);
+			QmPracticeSuppressActionInput(GameClient()->m_HammerInput, ReleasedFire);
+		}
 	}
-
-	const int DummySlot = !g_Config.m_ClDummy;
-	const int DummyReleasedFire = m_InputLock.ReleasedFireState(DummySlot);
-	QmPracticeSuppressActionInput(GameClient()->m_DummyInput, DummyReleasedFire);
-	QmPracticeSuppressActionInput(GameClient()->m_HammerInput, DummyReleasedFire);
 	GameClient()->m_DummyFire = 0;
 }
 

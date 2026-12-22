@@ -15,13 +15,13 @@ default = ["zlib-rs"]
 zlib-rs = ["dep:libz-rs-sys"]
 
 [dependencies]
-libz-rs-sys = { version = "=0.6.7", features = ["export-symbols"], optional = true }
+libz-rs-sys = { version = "=0.6.10", features = ["export-symbols"], optional = true }
 ddnet-base = { path = "../../base" }
 ddnet-engine = { path = ".." }
 
 cxx.workspace = true
-tungstenite = { version = "0.29", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
-# tungstenite 0.29 的 rustls 依赖关闭默认特性且未选加密后端；显式选择 ring 并启用 TLS 1.2 兼容。
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+# tungstenite 0.30 的 rustls 依赖关闭默认特性且未选加密后端；显式选择 ring 并启用 TLS 1.2 兼容。
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(windows)'.dependencies]

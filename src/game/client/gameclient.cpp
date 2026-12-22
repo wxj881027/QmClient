@@ -5902,7 +5902,9 @@ void CGameClient::OnPredict()
 		CNetObj_PlayerInput DummyFastInput = {};
 		bool DummyFirst = pInputData && pDummyInputData && pDummyChar->GetCid() < pLocalChar->GetCid();
 
-		if(m_TClient.IsFastInputActive() && Tick > FinalTickRegular)
+		// 快速练习旁观期间，这里预测的是主世界。外推也要沿用输入环里的
+		// 锁定输入，不能把练习分支的开火计数交给主世界角色。
+		if(m_TClient.IsFastInputActive() && Tick > FinalTickRegular && !m_FastPractice.Enabled())
 		{
 			pInputData = &m_Controls.m_aFastInput[LocalTee];
 			if(GetDummyFastInput(DummyFastInput, pDummyInputData, pDummyChar, LocalTee, DummyTee))

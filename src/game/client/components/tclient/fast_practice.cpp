@@ -682,7 +682,6 @@ void CFastPractice::FreezePracticeWorldForServerPause()
 		return;
 	}
 
-	CaptureServerReleasedFireStates();
 	// 临时自由旁观保留练习世界中的钩子，不重新要求松开钩子键。
 	CapturePracticeInputFilterStates(true);
 	ReleaseBufferedActionInputState();
@@ -1541,7 +1540,6 @@ void CFastPractice::Enable(bool PreserveHeldInput)
 	}
 
 	CaptureServerLockedInputs();
-	CaptureServerReleasedFireStates();
 	CapturePracticeInputFilterStates();
 	if(PreserveHeldInput)
 		PreserveCurrentPracticeInputFilterStates();
@@ -1619,7 +1617,6 @@ bool CFastPractice::TryAttachDummyFromSnapshot()
 	}
 
 	CaptureServerLockedInputs();
-	CaptureServerReleasedFireStates();
 	CapturePracticeInputFilterStates();
 	ReleaseBufferedActionInputState();
 	ResetAttackTickHistory();
@@ -1642,11 +1639,11 @@ bool CFastPractice::TryAttachDummyFromSnapshot()
 void CFastPractice::Disable()
 {
 	const bool WasEnabled = m_Enabled;
-	if(m_Enabled)
-		GameClient()->m_PredictedDummyId = -1;
-	m_InputLock.ClearLocks();
 	if(WasEnabled)
-		ReleaseBufferedActionInputState();
+	{
+		GameClient()->m_PredictedDummyId = -1;
+		ReleaseBufferedActionInputState(EInputWorld::SERVER);
+	}
 	// 世界树：主服务器世界 m_GameWorld 一直独立推进，练习是其 fork 出的分支。
 	// 退出即销毁分支——ResetPracticeState 会结束录制会话、清掉机关炮缓存并
 	// m_PracticeBaseWorld.Clear() 销毁所有实体；下次进入重新 fork。
@@ -1733,7 +1730,6 @@ void CFastPractice::PrepareForSpectating()
 	if(m_RequireDummy && DummyClientId >= 0)
 		StandbyCharacter(m_PracticeBaseWorld.GetCharacterById(DummyClientId));
 
-	CaptureServerReleasedFireStates();
 	CapturePracticeInputFilterStates();
 	ReleaseBufferedActionInputState();
 	m_SuppressFireOnNextPredictTick = true;
@@ -2158,10 +2154,8 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		m_PracticeBaseWorld.m_WorldConfig.m_PredictEvents = QmPracticeTickAllowsPredictedEvents(Tick, m_EventBarrierTick);
 
 		// 玩家不操控时两个参与者都保持中性输入，分支世界继续按自己的时间线走。
-		CNetObj_PlayerInput LocalInput = {};
-		CNetObj_PlayerInput DummyInput = {};
-		LocalInput.m_TargetY = -1;
-		DummyInput.m_TargetY = -1;
+		CNetObj_PlayerInput LocalInput = QmBuildPracticeSpectatorInput(*pLocalChar->LatestInput());
+		CNetObj_PlayerInput DummyInput = pDummyChar ? QmBuildPracticeSpectatorInput(*pDummyChar->LatestInput()) : CNetObj_PlayerInput{};
 
 		const vec2 LocalPosBeforeTick = pLocalChar->Core()->m_Pos;
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);

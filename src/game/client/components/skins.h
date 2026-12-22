@@ -1200,6 +1200,7 @@ private:
 	void UpdateSkinDownloads(CSkinLoadingStats &Stats);
 	std::unique_ptr<CQmSkinDownloadSession> TryCreateTrackedSkinDownloadSession(const CSkinContainer *pSkinContainer);
 	std::vector<std::string> m_vSkinDownloadNames;
+	CQmSkinCacheWrites m_SkinCacheWrites;
 	const char *CanonicalSkinName(const char *pName) const
 	{
 		const char *pCanonical = m_SkinNameIndex.Find(pName);

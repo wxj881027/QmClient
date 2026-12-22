@@ -14,7 +14,7 @@ class CPracticeInputLock
 {
 public:
 	// 会话重置：锁定输入与退出后压制窗口清空。
-	// 释放后的开火位图保留——Disable 先清锁、再用它压制缓冲输入，最后才重置。
+	// 保留服务器开火计数，供 Disable 在重置后压制退出时的输入。
 	void Reset()
 	{
 		ClearLocks();
@@ -53,6 +53,8 @@ public:
 		if(Slot < 0 || Slot >= NUM_DUMMIES)
 			return false;
 		m_aLockedInputs[Slot] = QmBuildPracticeServerLockedInput(ServerInput, WantedWeapon);
+		// 退出时接续这条连接实际锁定的计数，练习中的开火和旁观都不能覆盖它。
+		m_aReleasedFireStates[Slot] = m_aLockedInputs[Slot].m_Fire;
 		m_aHasLockedInputs[Slot] = true;
 		return true;
 	}
@@ -60,13 +62,6 @@ public:
 	bool HasLockedInput(int Slot) const
 	{
 		return Slot >= 0 && Slot < NUM_DUMMIES && m_aHasLockedInputs[Slot];
-	}
-
-	// 传入服务器当时的开火位图，内部存成“已释放”版本，退出后压制时直接复用。
-	void SetReleasedFireState(int Slot, int FireState)
-	{
-		if(Slot >= 0 && Slot < NUM_DUMMIES)
-			m_aReleasedFireStates[Slot] = QmPracticeReleasedFireState(FireState);
 	}
 
 	int ReleasedFireState(int Slot) const

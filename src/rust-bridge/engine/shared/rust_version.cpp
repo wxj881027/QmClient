@@ -6,15 +6,15 @@
 #endif // __clang__
 
 extern "C" {
-void cxxbridge1$198$RustVersionPrint(::IConsole const &console) noexcept;
+void cxxbridge1$206$RustVersionPrint(::IConsole const &console) noexcept;
 
-void cxxbridge1$198$RustVersionRegister(::IConsole &console) noexcept;
+void cxxbridge1$206$RustVersionRegister(::IConsole &console) noexcept;
 } // extern "C"
 
 void RustVersionPrint(::IConsole const &console) noexcept {
-  cxxbridge1$198$RustVersionPrint(console);
+  cxxbridge1$206$RustVersionPrint(console);
 }
 
 void RustVersionRegister(::IConsole &console) noexcept {
-  cxxbridge1$198$RustVersionRegister(console);
+  cxxbridge1$206$RustVersionRegister(console);
 }

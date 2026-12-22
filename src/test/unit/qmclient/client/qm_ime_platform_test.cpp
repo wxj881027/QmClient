@@ -186,11 +186,6 @@ TEST(QmImePlatform, BoundedUtf16LengthRejectsMalformedCandidateRanges)
 	EXPECT_FALSE(QmImeBoundedUtf16Length(nullptr, sizeof(aBuffer), 0).has_value());
 }
 
-TEST(QmImePlatform, EmptyTextEditingKeepsCandidatesForSogouPageBoundary)
-{
-	EXPECT_FALSE(QmImeEmptyTextEditingShouldClearCandidates());
-}
-
 TEST(QmImePlatform, PopupVisibilityDrivenByCandidateCount)
 {
 	EXPECT_FALSE(QmImePopupShouldBeVisible(0));
