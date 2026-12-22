@@ -2015,6 +2015,9 @@ Blue team wins!
 Blueprint
 == 蓝图
 
+Blur levels
+== 模糊层级
+
 Blur mode
 == 模糊模式
 
@@ -3009,10 +3012,10 @@ Collapse console
 == 收起控制台
 
 Collapse settings sidebar to an icon-only rail
-== Collapse settings sidebar to an icon-only rail
+== 将设置侧栏折叠为纯图标窄栏
 
 Collapse sidebar
-== Collapse sidebar
+== 收起侧栏
 
 Collect CP %d before teleporting
 == 请先吃 CP %d，再进入回传入口
@@ -4691,6 +4694,9 @@ Do not translate server messages
 Document too large for the editor (%d of %d bytes)
 == 文档过大，无法在客户端编辑器内修改（%d / %d 字节）
 
+Dogfood
+== 内部试用
+
 Done
 == 完成
 
@@ -4945,6 +4951,9 @@ Drown deaths
 
 Dual Kawase
 == 双重 Kawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Dual Kawase 模糊金字塔层级；层级越高模糊扩散越远，GPU 开销越高
 
 Dummies are not allowed on this server
 == 此服务器不允许分身
@@ -5589,7 +5598,7 @@ Enable HUD rainbow colors
 == 启用 HUD 彩虹色
 
 Enable IME border
-== Enable IME border
+== 启用 IME 边框
 
 Enable in-game touch controls
 == 启用游戏内触摸控制
@@ -6138,7 +6147,7 @@ Expand console
 == 展开控制台
 
 Expand sidebar
-== Expand sidebar
+== 展开侧栏
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 已展开的个性调整分区（格式：stableId=1;stableId2=0;）
@@ -6687,19 +6696,19 @@ Follow server
 == 跨服跟随
 
 Follow system language
-== Follow system language
+== 跟随系统语言
 
 Follow Tee
 == 跟随 Tee
 
 Follow the system language (0=Use the selected language, 1=Follow the system language)
-== Follow the system language (0=Use the selected language, 1=Follow the system language)
+== 跟随系统语言（0=使用所选语言，1=跟随系统语言）
 
 Follow their clan [%s]
 == 关注其战队 [%s]
 
 Follow this friend across servers
-== Follow this friend across servers
+== 跟随好友换服
 
 Follow this player across servers
 == 跨服跟随此玩家
@@ -7469,9 +7478,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == 高
 
-Hello from ui_widget::Modal
-== 来自 ui_widget::Modal 的问候
-
 Hello there
 == 你好呀
 
@@ -7648,9 +7654,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 录制时隐藏游戏内 HUD、聊天框和旁观信息；切换相机仍然可用。
-
-Hide toast
-== 隐藏通知
 
 Hide UI for focused gameplay
 == 隐去 UI 专注游戏
@@ -8025,7 +8028,7 @@ IME background color
 == IME 背景颜色
 
 IME candidate bar border color
-== IME candidate bar border color
+== IME 候选栏边框颜色
 
 IME font size
 == 输入法字号
@@ -11411,6 +11414,9 @@ Pack name
 packets
 == 个包
 
+Padding
+== 内边距
+
 Pain
 == 疼痛
 
@@ -12055,9 +12061,6 @@ Please enable finished indicator first
 
 Please enable voice first
 == 请先启用语音
-
-Please enter your nickname below.
-== 请在下方输入你的昵称。
 
 Please save your changes before duplicating a button.
 == 请在复制按键之前先保存更改。
@@ -14832,10 +14835,10 @@ Settings prewarm default migration done
 == 设置预热默认值迁移已完成
 
 Settings sidebar side: 0=right, 1=left
-== Settings sidebar side: 0=right, 1=left
+== 设置侧栏位置：0=右侧，1=左侧
 
 Settings tabs position
-== Settings tabs position
+== 设置页签位置
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 包含设置、按键绑定、皮肤配置、聊天绑定和战争名单。请在下方选择额外的 cfg 文件。
@@ -15173,9 +15176,6 @@ Show existing saves
 Show eye wheel and expressions
 == 显示眼轮和表情
 
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== 展示 feat-003 共享 UI 原语 dogfood 页面（接管 QmClient 设置页，用于视觉验证 11 个原语 + spring/easing 动画）
-
 Show filtered words in console
 == 控制台显示被屏蔽词
 
@@ -15303,7 +15303,7 @@ Show HUD
 == HUD 开关
 
 Show IME candidate bar border
-== Show IME candidate bar border
+== 显示 IME 候选栏边框
 
 Show important messages when rendering video
 == 渲染视频时显示重要提示
@@ -16113,7 +16113,7 @@ Singing
 == 唱歌
 
 Singing key
-== Singing key
+== 唱歌按键
 
 Single
 == 单动作

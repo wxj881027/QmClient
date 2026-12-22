@@ -1967,6 +1967,9 @@ Blue team
 Blue team wins!
 == ブルーチームの勝利！
 
+Blur levels
+== ぼかしレベル
+
 Blur mode
 == ぼかしモード
 
@@ -2928,10 +2931,10 @@ Collapse console
 == コンソールを縮小
 
 Collapse settings sidebar to an icon-only rail
-== Collapse settings sidebar to an icon-only rail
+== 設定サイドバーをアイコンのみのバーに折りたたむ
 
 Collapse sidebar
-== Collapse sidebar
+== サイドバーを折りたたむ
 
 Collect CP %d before teleporting
 == テレポートする前に CP %d に触れてください
@@ -4580,6 +4583,9 @@ Do not translate server messages
 Document too large for the editor (%d of %d bytes)
 == ドキュメントが大きすぎてクライアントのエディターで編集できません（%d / %d バイト）
 
+Dogfood
+== ドッグフード
+
 Done
 == 完了
 
@@ -4831,6 +4837,9 @@ Drown deaths
 
 Dual Kawase
 == デュアルKawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Dual Kawase ぼかしピラミッドのレベル。レベルが高いほどぼかしが広がり、GPU 負荷も高くなります
 
 Dummies are not allowed on this server
 == このサーバーではダミーは許可されていません
@@ -5460,7 +5469,7 @@ Enable HUD rainbow colors
 == HUD レインボーカラーを有効にする
 
 Enable IME border
-== Enable IME border
+== IME の枠線を有効化
 
 Enable in-game touch controls
 == ゲーム内タッチコントロールを有効にする
@@ -6003,7 +6012,7 @@ Expand console
 == コンソールを展開
 
 Expand sidebar
-== Expand sidebar
+== サイドバーを展開
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 展開済みの個別調整セクション（形式: stableId=1;stableId2=0;）
@@ -6525,19 +6534,19 @@ Follow server
 == サーバー間追跡
 
 Follow system language
-== Follow system language
+== システム言語に従う
 
 Follow Tee
 == Tee を追従
 
 Follow the system language (0=Use the selected language, 1=Follow the system language)
-== Follow the system language (0=Use the selected language, 1=Follow the system language)
+== システム言語に従う（0=選択した言語を使用、1=システム言語に従う）
 
 Follow their clan [%s]
 == このプレイヤーのクラン [%s] をフォロー
 
 Follow this friend across servers
-== Follow this friend across servers
+== このフレンドをサーバー間で追跡
 
 Follow this player across servers
 == このプレイヤーをサーバー間で追跡
@@ -7304,9 +7313,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == 高さ
 
-Hello from ui_widget::Modal
-== ui_widget::Modal からのこんにちは
-
 Hello there
 == こんにちは
 
@@ -7474,9 +7480,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 録画中はゲーム内 HUD、チャット、観戦情報を非表示にします。カメラ切り替えは引き続き使用できます。
-
-Hide toast
-== トーストを隠す
 
 Hide UI for focused gameplay
 == 集中プレイのためにUIを非表示
@@ -7842,7 +7845,7 @@ IME background color
 == IME 背景色
 
 IME candidate bar border color
-== IME candidate bar border color
+== IME 候補バーの枠線の色
 
 IME font size
 == IME の文字サイズ
@@ -11117,6 +11120,9 @@ Pack name
 packets
 == パケット
 
+Padding
+== 余白
+
 Pain
 == 痛み
 
@@ -11755,9 +11761,6 @@ Please enable finished indicator first
 
 Please enable voice first
 == 先に音声を有効にしてください
-
-Please enter your nickname below.
-== 以下にニックネームを入力してください。
 
 Please save your changes before duplicating a button.
 == ボタンを複製する前に変更を保存してください。
@@ -14484,10 +14487,10 @@ Settings prewarm default migration done
 == 設定のプリウォーム既定値の移行が完了しました
 
 Settings sidebar side: 0=right, 1=left
-== Settings sidebar side: 0=right, 1=left
+== 設定サイドバーの位置：0=右、1=左
 
 Settings tabs position
-== Settings tabs position
+== 設定タブの位置
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 設定、キー割り当て、スキンプロファイル、チャットバインド、敵対リストを含みます。追加の cfg ファイルを下で選択してください。
@@ -14822,9 +14825,6 @@ Show existing saves
 Show eye wheel and expressions
 == 目のホイールと表情を表示
 
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== feat-003 共有 UI プリミティブ dogfood ページを表示（QmClient 設定ページを引き継ぎ、11 個のプリミティブ + spring/easing アニメーションの視覚検証用）
-
 Show filtered words in console
 == コンソールにブロックワードを表示
 
@@ -14949,7 +14949,7 @@ Show HUD
 == HUD を表示
 
 Show IME candidate bar border
-== Show IME candidate bar border
+== IME 候補バーの枠線を表示
 
 Show important messages when rendering video
 == 動画レンダリング時に重要なメッセージを表示
@@ -15759,7 +15759,7 @@ Singing
 == 歌う
 
 Singing key
-== Singing key
+== 歌唱キー
 
 Size
 == サイズ

@@ -1967,6 +1967,9 @@ Blue team
 Blue team wins!
 == Equipe azul vence!
 
+Blur levels
+== Níveis de desfoque
+
 Blur mode
 == Modo de desfoque
 
@@ -2928,10 +2931,10 @@ Collapse console
 == Recolher console
 
 Collapse settings sidebar to an icon-only rail
-== Collapse settings sidebar to an icon-only rail
+== Recolher a barra lateral de configurações para uma faixa só de ícones
 
 Collapse sidebar
-== Collapse sidebar
+== Recolher barra lateral
 
 Collect CP %d before teleporting
 == Ative o CP %d antes de se teletransportar
@@ -4580,6 +4583,9 @@ Do not translate server messages
 Document too large for the editor (%d of %d bytes)
 == Documento grande demais para o editor (%d de %d bytes)
 
+Dogfood
+== Teste dogfood
+
 Done
 == Concluído
 
@@ -4831,6 +4837,9 @@ Drown deaths
 
 Dual Kawase
 == Kawase duplo
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Níveis da pirâmide de desfoque Dual Kawase; níveis mais altos espalham mais o desfoque com maior custo de GPU
 
 Dummies are not allowed on this server
 == Dummies não são permitidos neste servidor
@@ -5460,7 +5469,7 @@ Enable HUD rainbow colors
 == Habilitar cores arco-íris do HUD
 
 Enable IME border
-== Enable IME border
+== Ativar borda do IME
 
 Enable in-game touch controls
 == Habilitar controles de toque no jogo
@@ -6003,7 +6012,7 @@ Expand console
 == Expandir console
 
 Expand sidebar
-== Expand sidebar
+== Expandir barra lateral
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Seções de personalização expandidas (formato: stableId=1;stableId2=0;)
@@ -6525,19 +6534,19 @@ Follow server
 == Seguir entre servidores
 
 Follow system language
-== Follow system language
+== Seguir o idioma do sistema
 
 Follow Tee
 == Seguir o Tee
 
 Follow the system language (0=Use the selected language, 1=Follow the system language)
-== Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Seguir o idioma do sistema (0=usar o idioma selecionado, 1=seguir o idioma do sistema)
 
 Follow their clan [%s]
 == Seguir o clã [%s] do jogador
 
 Follow this friend across servers
-== Follow this friend across servers
+== Seguir este amigo entre servidores
 
 Follow this player across servers
 == Acompanhar este jogador entre servidores
@@ -7304,9 +7313,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == Altura
 
-Hello from ui_widget::Modal
-== Olá de ui_widget::Modal
-
 Hello there
 == Olá!
 
@@ -7474,9 +7480,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == Ocultar o HUD do jogo, o chat e as informações de espectador durante a gravação. A troca de câmera continua disponível.
-
-Hide toast
-== Ocultar toast
 
 Hide UI for focused gameplay
 == Ocultar UI para jogabilidade focada
@@ -7842,7 +7845,7 @@ IME background color
 == Cor de fundo do IME
 
 IME candidate bar border color
-== IME candidate bar border color
+== Cor da borda da barra de candidatos do IME
 
 IME font size
 == Tamanho da fonte do IME
@@ -11117,6 +11120,9 @@ Pack name
 packets
 == pacotes
 
+Padding
+== Preenchimento
+
 Pain
 == Dor
 
@@ -11755,9 +11761,6 @@ Please enable finished indicator first
 
 Please enable voice first
 == Ative a voz primeiro
-
-Please enter your nickname below.
-== Por favor, insira seu apelido abaixo.
 
 Please save your changes before duplicating a button.
 == Salve suas alterações antes de duplicar um botão.
@@ -14484,10 +14487,10 @@ Settings prewarm default migration done
 == Migração do valor padrão de pré-aquecimento das configurações concluída
 
 Settings sidebar side: 0=right, 1=left
-== Settings sidebar side: 0=right, 1=left
+== Lado da barra lateral de configurações: 0=direita, 1=esquerda
 
 Settings tabs position
-== Settings tabs position
+== Posição das abas de configurações
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Inclui configurações, atalhos de teclas, perfis de skin, atalhos de chat e lista de guerra. Selecione arquivos cfg adicionais abaixo.
@@ -14822,9 +14825,6 @@ Show existing saves
 Show eye wheel and expressions
 == Mostrar roda do olho e expressões
 
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== Exibir página dogfood dos primitivos de UI compartilhados do feat-003 (assume a página de configurações do QmClient para validação visual de 11 primitivos + animações spring/easing)
-
 Show filtered words in console
 == Mostrar palavras bloqueadas no console
 
@@ -14949,7 +14949,7 @@ Show HUD
 == Mostrar HUD
 
 Show IME candidate bar border
-== Show IME candidate bar border
+== Mostrar borda da barra de candidatos do IME
 
 Show important messages when rendering video
 == Mostrar mensagens importantes ao renderizar vídeo
@@ -15759,7 +15759,7 @@ Singing
 == Cantar
 
 Singing key
-== Singing key
+== Tecla de cantar
 
 Size
 == Tamanho

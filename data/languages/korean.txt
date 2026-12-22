@@ -1967,6 +1967,9 @@ Blue team
 Blue team wins!
 == 파란 팀 승리!
 
+Blur levels
+== 흐림 단계
+
 Blur mode
 == 흐림 모드
 
@@ -2928,10 +2931,10 @@ Collapse console
 == 콘솔 축소
 
 Collapse settings sidebar to an icon-only rail
-== Collapse settings sidebar to an icon-only rail
+== 설정 사이드바를 아이콘 전용 바로 접기
 
 Collapse sidebar
-== Collapse sidebar
+== 사이드바 접기
 
 Collect CP %d before teleporting
 == 텔레포트 전에 CP %d에 닿으세요
@@ -4580,6 +4583,9 @@ Do not translate server messages
 Document too large for the editor (%d of %d bytes)
 == 문서가 너무 커서 클라이언트 편집기에서 수정할 수 없습니다(%d / %d바이트)
 
+Dogfood
+== 도그푸드
+
 Done
 == 완료
 
@@ -4831,6 +4837,9 @@ Drown deaths
 
 Dual Kawase
 == 듀얼 Kawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Dual Kawase 흐림 피라미드 단계. 단계가 높을수록 흐림이 더 넓게 퍼지며 GPU 비용도 높아집니다
 
 Dummies are not allowed on this server
 == 이 서버에서는 더미가 허용되지 않습니다
@@ -5460,7 +5469,7 @@ Enable HUD rainbow colors
 == HUD 무지개 색상 활성화
 
 Enable IME border
-== Enable IME border
+== IME 테두리 사용
 
 Enable in-game touch controls
 == 게임 내 터치 컨트롤 활성화
@@ -6003,7 +6012,7 @@ Expand console
 == 콘솔 확장
 
 Expand sidebar
-== Expand sidebar
+== 사이드바 펼치기
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 펼쳐진 개별 조정 구역 (형식: stableId=1;stableId2=0;)
@@ -6525,19 +6534,19 @@ Follow server
 == 서버 간 따라가기
 
 Follow system language
-== Follow system language
+== 시스템 언어 따르기
 
 Follow Tee
 == Tee 따라가기
 
 Follow the system language (0=Use the selected language, 1=Follow the system language)
-== Follow the system language (0=Use the selected language, 1=Follow the system language)
+== 시스템 언어 따르기 (0=선택한 언어 사용, 1=시스템 언어 따르기)
 
 Follow their clan [%s]
 == 이 플레이어의 클랜 [%s] 팔로우
 
 Follow this friend across servers
-== Follow this friend across servers
+== 서버 간 친구 따라가기
 
 Follow this player across servers
 == 이 플레이어를 서버 간 따라가기
@@ -7304,9 +7313,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == 높이
 
-Hello from ui_widget::Modal
-== ui_widget::Modal 에서 온 인사
-
 Hello there
 == 안녕!
 
@@ -7474,9 +7480,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 녹화 중 게임 내 HUD, 채팅, 관전 정보를 숨깁니다. 카메라 전환은 계속 사용할 수 있습니다.
-
-Hide toast
-== 알림 숨기기
 
 Hide UI for focused gameplay
 == 집중 플레이를 위해 UI 숨기기
@@ -7842,7 +7845,7 @@ IME background color
 == IME 배경 색상
 
 IME candidate bar border color
-== IME candidate bar border color
+== IME 후보 막대 테두리 색상
 
 IME font size
 == IME 글꼴 크기
@@ -11117,6 +11120,9 @@ Pack name
 packets
 == 패킷
 
+Padding
+== 안쪽 여백
+
 Pain
 == 아픔
 
@@ -11755,9 +11761,6 @@ Please enable finished indicator first
 
 Please enable voice first
 == 먼저 음성을 활성화해 주세요
-
-Please enter your nickname below.
-== 아래에 닉네임을 입력해 주세요.
 
 Please save your changes before duplicating a button.
 == 버튼을 복제하기 전에 변경 사항을 저장하세요.
@@ -14484,10 +14487,10 @@ Settings prewarm default migration done
 == 설정 예열 기본값 마이그레이션이 완료되었습니다
 
 Settings sidebar side: 0=right, 1=left
-== Settings sidebar side: 0=right, 1=left
+== 설정 사이드바 위치: 0=오른쪽, 1=왼쪽
 
 Settings tabs position
-== Settings tabs position
+== 설정 탭 위치
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 설정, 키 바인드, 스킨 프로필, 채팅 바인드와 전쟁 목록이 포함됩니다. 아래에서 추가 cfg 파일을 선택하세요.
@@ -14822,9 +14825,6 @@ Show existing saves
 Show eye wheel and expressions
 == 눈 휠과 표정 표시
 
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== feat-003 공유 UI 프리미티브 dogfood 페이지 표시(QmClient 설정 페이지를 대체하여 11개 프리미티브 + spring/easing 애니메이션 시각적 검증용)
-
 Show filtered words in console
 == 콘솔에 차단어 표시
 
@@ -14949,7 +14949,7 @@ Show HUD
 == HUD 표시
 
 Show IME candidate bar border
-== Show IME candidate bar border
+== IME 후보 막대 테두리 표시
 
 Show important messages when rendering video
 == 비디오 렌더링 시 중요 메시지 표시
@@ -15759,7 +15759,7 @@ Singing
 == 노래하기
 
 Singing key
-== Singing key
+== 노래 키
 
 Size
 == 크기

@@ -287,6 +287,7 @@ Alive: %.1fs/%.1fs
 All
 All categories
 All combined
+All files
 All groups
 All items
 All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
@@ -317,6 +318,7 @@ Alpha
 Already first (none is the fixed fallback group)
 Already last
 Also apply to dummy
+Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 Always show
 Always show chat
@@ -667,6 +669,7 @@ Blue
 Blue team
 Blue team wins!
 Blueprint
+Blur levels
 Blur mode
 Blur ROI diagnostic probe: physical rect + caller stats
 Body
@@ -998,6 +1001,8 @@ Cloud tags:
 Collapse
 Collapse all clans
 Collapse console
+Collapse settings sidebar to an icon-only rail
+Collapse sidebar
 Collect CP %d before teleporting
 Collects the remaining DDNet client preferences that do not belong to other cards.
 Collision hitbox
@@ -1557,6 +1562,7 @@ Do not set, used to mark official tutorial server
 Do not show Tees visible on screen
 Do not translate server messages
 Document too large for the editor (%d of %d bytes)
+Dogfood
 Done
 Donor (drag parts from left)
 Donor Asset
@@ -1642,6 +1648,7 @@ Drift smoothness
 Droplet
 Drown deaths
 Dual Kawase
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
 Dummies are not allowed on this server
 Dummy
 Dummy body color
@@ -1856,6 +1863,7 @@ Enable hook countdown
 Enable HUD animations
 Enable HUD notification bar
 Enable HUD rainbow colors
+Enable IME border
 Enable in-game touch controls
 Enable Jelly Tee
 Enable keyboard shortcuts in replay player
@@ -1875,6 +1883,8 @@ Enable player statistics panel
 Enable practice commands by default. Requires sv_test_cmds 1
 Enable practice mode for teams. Allows /rescue but scores not recorded
 Enable QmClient style background 3D particles
+Enable rainbow
+Enable rainbow effects
 Enable rainbow rendering for hook
 Enable rainbow rendering for other players' Tees
 Enable rainbow rendering for Tee
@@ -2036,6 +2046,7 @@ Exit spectating on both tees when either is hammered awake by another player
 Expand
 Expand all clans
 Expand console
+Expand sidebar
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 EXPLORER
@@ -2218,8 +2229,11 @@ Follow option color
 Follow player
 Follow remote placements in the collaborative editor
 Follow server
+Follow system language
 Follow Tee
+Follow the system language (0=Use the selected language, 1=Follow the system language)
 Follow their clan [%s]
+Follow this friend across servers
 Follow this player across servers
 Follow this player separately
 Follow UI icon color
@@ -2476,7 +2490,6 @@ Heart
 Heavens theme
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
-Hello from ui_widget::Modal
 Hello there
 Help
 Help: %s
@@ -2536,7 +2549,6 @@ Hide sponsor QR code
 Hide system message prefix
 Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
-Hide toast
 Hide UI for focused gameplay
 Hide weapon fire effects in Zen Mode
 Hide weapon muzzle flashes
@@ -2661,6 +2673,7 @@ Image not found
 IME
 IME appearance
 IME background color
+IME candidate bar border color
 IME font size
 IME font size percentage
 IME gradient angle in degrees
@@ -3789,6 +3802,7 @@ Own hook line width
 p = Ping latency
 Pack name
 packets
+Padding
 Pain
 Panel
 Panel opacity
@@ -4004,7 +4018,6 @@ Playtime query failed. Retrying shortly.
 Please balance teams!
 Please enable finished indicator first
 Please enable voice first
-Please enter your nickname below.
 Please save your changes before duplicating a button.
 Please use %s as friend name
 Please wait…
@@ -4281,6 +4294,7 @@ Radial gradients spread from the center
 Rainbow
 Rainbow card titles
 Rainbow hook
+Rainbow mode
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 Rainbow others
 Rainbow ring
@@ -4800,6 +4814,7 @@ Select export
 Select map
 Select map for the pose file
 Select the country flag for each player
+Select word list file
 Selected %d
 Selected candidate %d/%d under cursor.
 Selected node
@@ -4927,6 +4942,8 @@ Settings file
 Settings page opacity
 Settings page right panel opacity
 Settings prewarm default migration done
+Settings sidebar side: 0=right, 1=left
+Settings tabs position
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 Severe
 Shape
@@ -5039,7 +5056,6 @@ Show entities only (hide textures)
 Show entity layer
 Show existing saves
 Show eye wheel and expressions
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
 Show filtered words in console
 Show finish messages
 Show finish summary
@@ -5082,6 +5098,7 @@ Show hook strength number indicator
 Show hookable tile outlines
 Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
+Show IME candidate bar border
 Show important messages when rendering video
 Show in Dynamic Island
 Show in-game HUD
@@ -5351,6 +5368,7 @@ Simple
 Simple noise reduction
 Simple noise reduction strength
 Singing
+Singing key
 Single
 Size
 Size of entity text data (20% to 100%)
@@ -5781,7 +5799,6 @@ Tee trail color
 Tee trail color mode (1=Solid, 2=Current Tee color, 3=Rainbow, 4=Tee speed, 5=Random)
 Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy magic, 6=Aurora, 7=Ink, 8=Ignis, 9=Stardust, 10=Black Flash)
 Tee Trails
-Tee trails
 Tees per side
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 Tele
@@ -5840,6 +5857,7 @@ Text caret style: 0=bar, 1=underscore, 2=block
 Text color
 Text color mode
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
+Text files
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 Text is too long for the selected translation service.
 Texture memory
@@ -6097,8 +6115,10 @@ Total: %d save(s)
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 Trail alpha
 Trail color
+Trail color mode
 Trail length
 Trail opacity
+Trail style
 Trail width
 Trails add drawing work, so lower the length on low-end machines.
 Translate
@@ -6388,11 +6408,11 @@ Use skin color for frozen Tee's feet
 Use skin color when Tee is frozen
 Use sounds
 Use style colors
+Use style colors (fixed built-in palette; off follows Tee colors)
 Use team colors for name plates
 Use Tee icons instead of circles
 Use the mouse wheel on a hovered module to scale it by 5%
 Use the scoreboard cursor mode to scroll the list
-Use the selected tee trail style palette
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 Use this folder
@@ -6557,7 +6577,7 @@ Weapon trajectory helper mode (0=Off, 1=On key, 2=Always)
 Weapon trajectory helper width
 Weapons
 Website
-Welcome to DDNet
+Welcome to DDRaceNetwork
 What level DDRace binding is set to (automatic, you don't need to use it).
 Wheel
 Wheel distance per tick; hold Alt for 3x
@@ -6639,6 +6659,7 @@ Word list entries cannot contain control characters.
 Word list exceeds 100000 unique entries.
 Word list file
 Word list file exceeds 2 MiB.
+Word list file path (.txt/.log/.csv/.md)
 Word list must be UTF-8 text without NUL characters.
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 World lyrics
