@@ -638,12 +638,17 @@ namespace
 			else if(Params.m_EdgeFeather > 0.0f)
 				m_FocusSize = m_Sizes.at(Target.Id());
 		}
-		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary,
+		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary,
 			CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override
 		{
 			m_BlurSize = m_Sizes.at(Source.Id());
 			EXPECT_EQ(m_BlurSize, m_Sizes.at(aTemporary[0].Id()));
 			EXPECT_EQ(m_BlurSize, m_Sizes.at(Destination.Id()));
+			return true;
+		}
+		bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) override
+		{
+			EXPECT_EQ(m_Sizes.at(Source.Id()), m_Sizes.at(Destination.Id()) * 2);
 			return true;
 		}
 	};

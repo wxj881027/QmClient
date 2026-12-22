@@ -17,7 +17,7 @@ class CUIRect;
 class CQmAuthorName
 {
 	IGraphics::CRenderTargetHandle m_Source;
-	std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_LEVELS> m_aTemporary;
+	std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS> m_aTemporary;
 	IGraphics::CRenderTargetHandle m_Blurred;
 	uint32_t m_GraphicsVersion = 0;
 	int m_Width = 0;

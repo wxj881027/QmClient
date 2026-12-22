@@ -1274,10 +1274,42 @@ bool CGraphics_Threaded::CaptureBackbufferToRenderTarget(CRenderTargetHandle Tar
 	return true;
 }
 
-bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params)
+bool CGraphics_Threaded::KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination)
+{
+	if(!IsRenderTargetGaussianBlurSupported() || !Source.IsValid() || !Destination.IsValid())
+		return false;
+	if(!m_RenderTargets.IsLive(Source.Id()) || !m_RenderTargets.IsLive(Destination.Id()) || Source.Id() == Destination.Id())
+		return false;
+	const ivec2 SourceSize = m_RenderTargets.Size(Source.Id());
+	const ivec2 DestinationSize = m_RenderTargets.Size(Destination.Id());
+	if(SourceSize.x <= 0 || SourceSize.y <= 0 || DestinationSize.x <= 0 || DestinationSize.y <= 0)
+		return false;
+	if(DestinationSize.x != DualKawasePyramidDimension(SourceSize.x, 0) || DestinationSize.y != DualKawasePyramidDimension(SourceSize.y, 0))
+		return false;
+
+	FlushVertices();
+	if(!BeginRenderTarget(Destination, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
+		return false;
+	CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass Command;
+	Command.m_SourceTargetId = Source.Id();
+	Command.m_Radius = 4;
+	Command.m_Mode = EBlurMode::DUAL;
+	Command.m_Pass = 0;
+	Command.m_Upsample = false;
+	Command.m_SourceSize = SourceSize;
+	Command.m_DestinationSize = DestinationSize;
+	AddCmd(Command);
+	EndRenderTarget();
+	return true;
+}
+
+bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params)
 {
 	const bool DualKawase = UsesDualKawasePyramid(Params.m_Mode);
-	const int TemporaryCount = DualKawase ? DUAL_KAWASE_PYRAMID_LEVELS : 1;
+	if(DualKawase && (Params.m_Levels < DUAL_KAWASE_PYRAMID_MIN_LEVELS || Params.m_Levels > DUAL_KAWASE_PYRAMID_MAX_LEVELS))
+		return false;
+	const int Levels = DualKawase ? Params.m_Levels : 1;
+	const int TemporaryCount = Levels;
 	if(!IsRenderTargetGaussianBlurSupported() || !Source.IsValid() || !Destination.IsValid())
 		return false;
 	for(int Index = 0; Index < TemporaryCount; ++Index)
@@ -1331,20 +1363,6 @@ bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, co
 		return true;
 	};
 
-	if(Params.m_Mode == EBlurMode::KAWASE)
-	{
-		// 在临时目标和输出目标之间交替写入。Pass 传递本次偏移的整数部分。
-		static_assert(KAWASE_OFFSETS.size() % 2 == 0);
-		CRenderTargetHandle PassSource = Source;
-		for(size_t i = 0; i < KAWASE_OFFSETS.size(); ++i)
-		{
-			const auto PassDestination = i % 2 == 0 ? aTemporary[0] : Destination;
-			if(!AddBlurPass(PassSource, PassDestination, KAWASE_OFFSETS[i], false, false))
-				return false;
-			PassSource = PassDestination;
-		}
-		return true;
-	}
 	if(!DualKawase)
 	{
 		if(!AddBlurPass(Source, aTemporary[0], 0, true, false))
@@ -1353,13 +1371,15 @@ bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, co
 	}
 
 	CRenderTargetHandle PassSource = Source;
-	for(int Level = 0; Level < DUAL_KAWASE_PYRAMID_LEVELS; ++Level)
+	for(int Level = 0; Level < Levels; ++Level)
 	{
-		if(!AddBlurPass(PassSource, aTemporary[Level], 0, false, false))
+		// Pass 0 是首级降采样，着色器加 Karis 加权抑制高对比边缘闪烁；后续层传 4 保持普通降采样。
+		const int Pass = Level == 0 ? 0 : 4;
+		if(!AddBlurPass(PassSource, aTemporary[Level], Pass, false, false))
 			return false;
 		PassSource = aTemporary[Level];
 	}
-	for(int Level = DUAL_KAWASE_PYRAMID_LEVELS - 1; Level >= 0; --Level)
+	for(int Level = Levels - 1; Level >= 0; --Level)
 	{
 		const CRenderTargetHandle PassDestination = Level == 0 ? Destination : aTemporary[Level - 1];
 		const int Pass = (Level == 0 && Params.m_Mode == EBlurMode::NOISE) ? 2 : 1;
@@ -1411,7 +1431,7 @@ bool CGraphics_Threaded::DualBlurRenderTarget(CRenderTargetHandle Source, CRende
 	EndRenderTarget();
 	RestoreScreen();
 
-	std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> aDualBlurTemporary{};
+	std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> aDualBlurTemporary{};
 	aDualBlurTemporary[0] = DownsampleTemporary;
 	if(!GaussianBlurRenderTarget(Downsample, aDualBlurTemporary, DownsampleBlurred, Params))
 		return false;
@@ -5433,7 +5453,7 @@ void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
 
 void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 {
-	m_pCommandBuffer->DiscardUnusedBackdrop(m_pBackend->GetBackendType() == BACKEND_TYPE_VULKAN);
+	m_pCommandBuffer->DiscardUnusedBackdrop(true);
 	if(m_In3DPass)
 		End3D();
 	// 回放菜单可以在渲染中停录。交换窗口前结束被放弃的离屏帧。

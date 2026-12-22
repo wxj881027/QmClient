@@ -80,9 +80,15 @@ namespace
 			m_TargetActive = false;
 			MapScreen(m_SavedProjection.x, m_SavedProjection.y, m_SavedProjection.x + m_SavedProjection.w, m_SavedProjection.y + m_SavedProjection.h);
 		}
-		bool GaussianBlurRenderTarget(CRenderTargetHandle, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &, CRenderTargetHandle, const SGaussianBlurParams &Params) override
+		bool GaussianBlurRenderTarget(CRenderTargetHandle, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &, CRenderTargetHandle, const SGaussianBlurParams &Params) override
 		{
 			m_vBlurSigma.push_back(Params.m_Sigma);
+			return m_BlurSucceeds;
+		}
+		bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) override
+		{
+			EXPECT_TRUE(Source.IsValid());
+			EXPECT_TRUE(Destination.IsValid());
 			return m_BlurSucceeds;
 		}
 		void DrawRenderTarget(CRenderTargetHandle, const SRenderTargetDrawParams &Params) override { m_vTargetsDrawn.push_back(Params); }

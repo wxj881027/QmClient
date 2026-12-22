@@ -270,6 +270,7 @@ MACRO_CONFIG_INT(QmEnhancedProceduralRing, qm_enhanced_procedural_ring, 1, 0, 1,
 // UI / 界面
 MACRO_CONFIG_INT(QmGaussianBlur, qm_gaussian_blur, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable backdrop blur for translucent interface and all HUD backgrounds")
 MACRO_CONFIG_INT(QmBlurMode, qm_blur_mode, 2, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise")
+MACRO_CONFIG_INT(QmBlurLevels, qm_blur_levels, 2, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost")
 // 8-bit 暗部渐变色带抑制：仅无贴图顶点色 Quad（天空等）与 UI 模糊最终合成输出加静态 IGN 抖动，幅度 ±0.5 LSB。
 MACRO_CONFIG_INT(QmDitherBanding, qm_dither_banding, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dither 8-bit dark gradients to suppress banding (0=off, 1=on)")
 // 聚焦光晕属于「界面效果」开关，只控制画不画；光晕颜色仍取强调色，不单开一条颜色配置。

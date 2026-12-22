@@ -438,10 +438,10 @@ public:
 
 	static constexpr int MEDIA_ISLAND_SDF_MAX_ITEMS = 12;
 	static constexpr int GAUSSIAN_BLUR_MAX_RADIUS = 10;
-	// Kawase 每次再偏移半个纹素做线性过滤，半分辨率下保持单轴标准差约 12 个屏幕像素。
-	static constexpr std::array<int, 4> KAWASE_OFFSETS = {1, 2, 2, 4};
-	// 背景模糊源为屏幕宽高的一半，继续缩小三级使最小层保持在屏幕的 1/16。
-	static constexpr int DUAL_KAWASE_PYRAMID_LEVELS = 3;
+	// 背景模糊源为屏幕宽高的四分之一，默认继续缩小两级使最小层保持在屏幕的 1/16。
+	static constexpr int DUAL_KAWASE_PYRAMID_MIN_LEVELS = 1;
+	static constexpr int DUAL_KAWASE_PYRAMID_DEFAULT_LEVELS = 2;
+	static constexpr int DUAL_KAWASE_PYRAMID_MAX_LEVELS = 4;
 	enum class EBlurMode
 	{
 		GAUSSIAN = 0,
@@ -461,6 +461,8 @@ public:
 		int m_Radius = 4;
 		float m_Sigma = 2.0f;
 		EBlurMode m_Mode = EBlurMode::GAUSSIAN;
+		// Dual Kawase/Noise 金字塔层数；高斯与 Kawase 模式忽略。
+		int m_Levels = DUAL_KAWASE_PYRAMID_DEFAULT_LEVELS;
 	};
 
 	static constexpr int DualKawasePyramidDimension(int SourceDimension, int Level)
@@ -950,7 +952,10 @@ public:
 	virtual bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) = 0;
 	// 必须在非活动渲染目标状态下调用。高斯和 Kawase 只用第一个同尺寸临时目标。
 	// Dual Kawase 和噪点模式逐层减半，再逐层放大到输出尺寸。
-	virtual bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
+	virtual bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
+	// 捕获后的 2× Karis 降采样：把半分辨率背板降到模糊源，抑制细文本走样闪烁。
+	// 默认实现用于不实现离屏后端的测试替身；真实后端必须覆盖，否则调用方按失败处理。
+	virtual bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) { return false; }
 	// 必须在非活动渲染目标状态下调用。Source 和 Destination 为完整分辨率目标，
 	// 三个中间目标必须使用相同的较小尺寸。操作依次执行降采样、模糊和升采样。
 	virtual bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;

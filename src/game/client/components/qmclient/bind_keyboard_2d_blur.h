@@ -31,7 +31,7 @@ namespace qm_bind_studio
 		IGraphics::CRenderTargetHandle m_Supersampled;
 		IGraphics::CRenderTargetHandle m_Sharp;
 		IGraphics::CRenderTargetHandle m_Blurred;
-		std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_LEVELS> m_aScratch{};
+		std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS> m_aScratch{};
 		int m_Width = 0;
 		int m_Height = 0;
 		uint32_t m_Version = 0;

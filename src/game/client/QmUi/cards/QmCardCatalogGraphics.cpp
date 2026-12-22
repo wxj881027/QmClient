@@ -194,6 +194,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_aGraphicsIconWeightButtons[4];
 	static CButtonContainer s_aGraphicsPasswordIconButtons[2];
 	static CButtonContainer s_aGraphicsBlurModeButtons[4];
+	static CButtonContainer s_aGraphicsBlurLevelButtons[IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS];
 	static CButtonContainer s_aGraphicsTextColorModeButtons[4];
 	static CButtonContainer s_aGraphicsSignalColorModeButtons[3];
 	static CButtonContainer s_GraphicsIconCustomColorResetId;
@@ -839,6 +840,28 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 						g_Config.m_QmBlurMode = NewBlurMode;
 					// 整行 tooltip 跟随当前模式，保留原先逐段的说明文案。
 					GameClient()->m_Tooltips.DoToolTip(&s_aGraphicsBlurModeButtons[0], &BlurModeRow, apBlurModeTooltips[std::clamp(g_Config.m_QmBlurMode, 0, (int)std::size(apBlurModeTooltips) - 1)]);
+				}
+
+				// 「模糊层级」只控制多分辨率模式的金字塔层数；高斯与 Kawase 模式
+				// 不使用金字塔，故作为模糊模式的从属行随模式切换显隐。
+				const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
+				if(const auto BlurLevelRows = SettingsDependentRows::Reveal("blur-levels", this, Flow, IGraphics::UsesDualKawasePyramid(static_cast<IGraphics::EBlurMode>(BlurMode))))
+				{
+					CUIRect BlurLevelRow;
+					if(Flow.Control("graphics-blur-levels", GraphicsMetrics.m_LineHeight, BlurLevelRow, ui_token::settings::row::SUB.m_Spacing))
+					{
+						const char *apBlurLevelLabels[] = {"1", "2", "3", "4"};
+						static_assert(std::size(apBlurLevelLabels) == IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
+						CUIRect BlurLevelLabel, BlurLevelSegments;
+						SplitSettingsControlRow(BlurLevelRow, GraphicsMetrics, &BlurLevelLabel, &BlurLevelSegments, ESettingsControlWidth::LONG_CHOICE);
+						Ui()->DoLabel(&BlurLevelLabel, Localize("Blur levels"), BodySize, TEXTALIGN_ML);
+						static const char s_BlurLevelHelpId[] = "graphics-blur-levels-help";
+						GameClient()->m_Tooltips.DoSettingsToolTipForConfig(s_BlurLevelHelpId, &BlurLevelRow, &g_Config.m_QmBlurLevels, &BlurLevelLabel);
+						const int CurrentLevels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
+						const int PickedLevel = DoSegmentedChoice(s_aGraphicsBlurLevelButtons, apBlurLevelLabels, (int)std::size(apBlurLevelLabels), CurrentLevels - 1, BlurLevelSegments);
+						if(PickedLevel >= 0 && PickedLevel + 1 != g_Config.m_QmBlurLevels)
+							g_Config.m_QmBlurLevels = PickedLevel + 1;
+					}
 				}
 			}
 			// 聚焦光晕与背景模糊同属「界面效果」，两行挨着放。光晕颜色取强调色，
