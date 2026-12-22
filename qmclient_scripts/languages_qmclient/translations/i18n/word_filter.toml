@@ -1,4 +1,52 @@
 [[message]]
+key = "Select word list file"
+[message.translations]
+simplified_chinese = "选择词表文件"
+traditional_chinese = "選擇詞表檔案"
+japanese = "単語リストファイルを選択"
+korean = "단어 목록 파일 선택"
+russian = "Выбрать файл списка слов"
+german = "Wortlistendatei auswählen"
+spanish = "Seleccionar archivo de palabras"
+french = "Sélectionner le fichier de mots"
+brazilian_portuguese = "Selecionar arquivo de palavras"
+portuguese = "Selecionar ficheiro de palavras"
+turkish = "Kelime listesi dosyasını seç"
+polish = "Wybierz plik listy słów"
+
+[[message]]
+key = "Text files"
+[message.translations]
+simplified_chinese = "文本文件"
+traditional_chinese = "文字檔"
+japanese = "テキストファイル"
+korean = "텍스트 파일"
+russian = "Текстовые файлы"
+german = "Textdateien"
+spanish = "Archivos de texto"
+french = "Fichiers texte"
+brazilian_portuguese = "Arquivos de texto"
+portuguese = "Ficheiros de texto"
+turkish = "Metin dosyaları"
+polish = "Pliki tekstowe"
+
+[[message]]
+key = "All files"
+[message.translations]
+simplified_chinese = "所有文件"
+traditional_chinese = "所有檔案"
+japanese = "すべてのファイル"
+korean = "모든 파일"
+russian = "Все файлы"
+german = "Alle Dateien"
+spanish = "Todos los archivos"
+french = "Tous les fichiers"
+brazilian_portuguese = "Todos os arquivos"
+portuguese = "Todos os ficheiros"
+turkish = "Tüm dosyalar"
+polish = "Wszystkie pliki"
+
+[[message]]
 key = "%d words loaded"
 [message.translations]
 simplified_chinese = "已加载 %d 个词条"
@@ -141,6 +189,22 @@ brazilian_portuguese = "Arquivo de palavras do modo streamer"
 portuguese = "Ficheiro de palavras do modo streamer"
 turkish = "Yayıncı modu kelime listesi dosyası"
 polish = "Plik listy słów trybu streamera"
+
+[[message]]
+key = "Word list file path (.txt/.log/.csv/.md)"
+[message.translations]
+simplified_chinese = "词表文件路径（.txt/.log/.csv/.md）"
+traditional_chinese = "詞表檔案路徑（.txt/.log/.csv/.md）"
+japanese = "単語リストファイルのパス（.txt/.log/.csv/.md）"
+korean = "단어 목록 파일 경로(.txt/.log/.csv/.md)"
+russian = "Путь к файлу списка слов (.txt/.log/.csv/.md)"
+german = "Pfad zur Wortlistendatei (.txt/.log/.csv/.md)"
+spanish = "Ruta del archivo de palabras (.txt/.log/.csv/.md)"
+french = "Chemin du fichier de mots (.txt/.log/.csv/.md)"
+brazilian_portuguese = "Caminho do arquivo de palavras (.txt/.log/.csv/.md)"
+portuguese = "Caminho do ficheiro de palavras (.txt/.log/.csv/.md)"
+turkish = "Kelime listesi dosyası yolu (.txt/.log/.csv/.md)"
+polish = "Ścieżka pliku listy słów (.txt/.log/.csv/.md)"
 
 [[message]]
 key = "UTF-8 text, one word per line (max 2 MiB)."

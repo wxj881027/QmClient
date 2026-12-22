@@ -102,7 +102,7 @@ namespace ui_widget
 		// 需要自算几何的调用点用 Options.m_HoveredOverride 覆盖（见 SettingsCard 的色块按钮）。
 		const CUIRect &HitRect = Options.m_pHitRect != nullptr ? *Options.m_pHitRect : Rect;
 		State.m_Hovered = Options.m_HoveredOverride.value_or(Options.m_Enabled && pUi->Enabled() && pUi->VisualSurfaceHovered(&HitRect));
-		State.m_Pressed = State.m_Hovered && pUi->CheckActiveItem(pId) && (pUi->MouseButton(0) || pUi->MouseButton(1) || pUi->MouseButton(2));
+		State.m_Pressed = Options.m_PressedOverride.value_or(State.m_Hovered && pUi->CheckActiveItem(pId) && (pUi->MouseButton(0) || pUi->MouseButton(1) || pUi->MouseButton(2)));
 		const ColorRGBA Base = Options.m_Color.value_or(Options.m_TransparentInactive ? ColorRGBA() : ResolveConfiguredControlSurface());
 		auto Style = ResolveUiButtonStyle(Options.m_Role, Base, Backdrop, Theme, State, Options.m_ListEntryBorder);
 		// 描边统一在公共表面这一层收敛，调用点（设置卡片、下拉、页签、键位格等）

@@ -19,6 +19,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmChatBubble.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
@@ -136,8 +137,68 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		if(CanCommit && NewMotion != Motion)
 			g_Config.m_QmEntityMotionLevel = NewMotion;
 	}
+	static CButtonContainer s_aEntityColorIds[9];
+	auto ColorRow = [&](CButtonContainer &Id, const char *pKey, const char *pTitle, unsigned int &Value, unsigned int Default) {
+		CUIRect Row;
+		if(Flow.Control(pKey, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			DoLine_ColorPicker(&Id, Metrics, &Row, pTitle, &Value, color_cast<ColorRGBA>(ColorHSLA(Default)), false);
+	};
 	RenderToggle(&g_Config.m_QmEntityCustomColors, "entity-custom-colors", Localize("Custom colors"), &g_Config.m_QmEntityCustomColors);
+	// 自定义颜色行紧跟父开关，不能落到地图边缘/墙体透明度等无关行之后。
+	{
+		const auto Reveal = SettingsDependentRows::Reveal("color", this, Flow, g_Config.m_QmEntityCustomColors != 0);
+		if(Reveal)
+		{
+			ColorRow(s_aEntityColorIds[0], "entity-death-color", Localize("Kill"), g_Config.m_QmEntityDeathColor, CConfig::ms_QmEntityDeathColor);
+			ColorRow(s_aEntityColorIds[1], "entity-freeze-color", Localize("Freeze"), g_Config.m_QmEntityFreezeColor, CConfig::ms_QmEntityFreezeColor);
+			ColorRow(s_aEntityColorIds[2], "entity-unfreeze-color", Localize("Unfreeze"), g_Config.m_QmEntityUnfreezeColor, CConfig::ms_QmEntityUnfreezeColor);
+			ColorRow(s_aEntityColorIds[3], "entity-deep-freeze-color", Localize("Deep freeze"), g_Config.m_QmEntityDeepFreezeColor, CConfig::ms_QmEntityDeepFreezeColor);
+			ColorRow(s_aEntityColorIds[4], "entity-deep-unfreeze-color", Localize("Deep unfreeze"), g_Config.m_QmEntityDeepUnfreezeColor, CConfig::ms_QmEntityDeepUnfreezeColor);
+			ColorRow(s_aEntityColorIds[5], "entity-start-color", Localize("Start"), g_Config.m_QmEntityStartColor, CConfig::ms_QmEntityStartColor);
+			ColorRow(s_aEntityColorIds[6], "entity-finish-color", Localize("Finish"), g_Config.m_QmEntityFinishColor, CConfig::ms_QmEntityFinishColor);
+			ColorRow(s_aEntityColorIds[7], "entity-tele-color", Localize("Teleporter entrance"), g_Config.m_QmEntityTeleColor, CConfig::ms_QmEntityTeleColor);
+			ColorRow(s_aEntityColorIds[8], "entity-tele-exit-color", Localize("Teleporter exit"), g_Config.m_QmEntityTeleExitColor, CConfig::ms_QmEntityTeleExitColor);
+			ColorRow(s_QmEntityWallColorSolidId, "entity-wall-color-solid", Localize("Hookable wall fill color"), g_Config.m_QmEntityWallColorSolid, CConfig::ms_QmEntityWallColorSolid);
+			ColorRow(s_QmEntityWallColorNoHookId, "entity-wall-color-nohook", Localize("Unhookable wall fill color"), g_Config.m_QmEntityWallColorNoHook, CConfig::ms_QmEntityWallColorNoHook);
+		}
+	}
 	RenderToggle(&g_Config.m_QmEntitySurfaceOutline, "entity-surface-outline", Localize("Show outlines"), &g_Config.m_QmEntitySurfaceOutline);
+	// 描边参数紧跟父开关，不能落到自定义颜色块及后续无关行之后。
+	{
+		const auto Reveal = SettingsDependentRows::Reveal("outline", this, Flow, g_Config.m_QmEntitySurfaceOutline != 0);
+		if(Reveal)
+		{
+			static int s_OutlineWidthInputId;
+			RenderSlider(&s_OutlineWidthInputId, &g_Config.m_QmEntitySurfaceOutlineWidth, "m_QmEntitySurfaceOutlineWidth", Localize("Width"), 1, 16, "");
+			RenderToggle(&g_Config.m_QmEntityCustomOutlineColors, "entity-outline-colors", Localize("Custom outline colors"), &g_Config.m_QmEntityCustomOutlineColors);
+			const auto ColorReveal = SettingsDependentRows::Reveal("outline-color", this, Flow, g_Config.m_QmEntityCustomOutlineColors != 0);
+			if(ColorReveal)
+			{
+				RenderToggle(&g_Config.m_QmEntityUnifiedOutlineColor, "entity-unified-outline-color", Localize("Use one outline color"), &g_Config.m_QmEntityUnifiedOutlineColor);
+				CSettingsExclusiveReveal Fallback;
+				auto &PaletteGroup = QmSettingsExclusiveGroup("outline-palette", Fallback);
+				PaletteGroup.Update(g_Config.m_QmEntityUnifiedOutlineColor ? 0 : 1, 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+				if(const CSettingsExclusiveBranchScope Branch(Ui(), Flow, PaletteGroup, 0); Branch.Visible())
+				{
+					static CButtonContainer s_UnifiedOutlineColorId;
+					ColorRow(s_UnifiedOutlineColorId, "entity-unified-outline-color-value", Localize("Common outline color"), g_Config.m_QmEntityOutlineColor, CConfig::ms_QmEntityOutlineColor);
+				}
+				if(const CSettingsExclusiveBranchScope Branch(Ui(), Flow, PaletteGroup, 1); Branch.Visible())
+				{
+					static CButtonContainer s_aOutlineColorIds[8];
+					ColorRow(s_aOutlineColorIds[0], "entity-outline-solid-color", Localize("Hookable tiles"), g_Config.m_QmOutlineColorSolid, CConfig::ms_QmOutlineColorSolid);
+					ColorRow(s_aOutlineColorIds[1], "entity-outline-nohook-color", Localize("Unhookable tiles"), g_Config.m_QmOutlineColorNoHook, CConfig::ms_QmOutlineColorNoHook);
+					ColorRow(s_aOutlineColorIds[2], "entity-outline-freeze-color", Localize("Freeze"), g_Config.m_QmOutlineColorFreeze, CConfig::ms_QmOutlineColorFreeze);
+					ColorRow(s_aOutlineColorIds[3], "entity-outline-deep-freeze-color", Localize("Deep freeze"), g_Config.m_QmOutlineColorDeepFreeze, CConfig::ms_QmOutlineColorDeepFreeze);
+					ColorRow(s_aOutlineColorIds[4], "entity-outline-unfreeze-color", Localize("Unfreeze"), g_Config.m_QmOutlineColorUnfreeze, CConfig::ms_QmOutlineColorUnfreeze);
+					ColorRow(s_aOutlineColorIds[5], "entity-outline-deep-unfreeze-color", Localize("Deep unfreeze"), g_Config.m_QmOutlineColorDeepUnfreeze, CConfig::ms_QmOutlineColorDeepUnfreeze);
+					ColorRow(s_aOutlineColorIds[6], "entity-outline-death-color", Localize("Kill"), g_Config.m_QmOutlineColorKill, CConfig::ms_QmOutlineColorKill);
+					ColorRow(s_aOutlineColorIds[7], "entity-outline-tele-color", Localize("Tele"), g_Config.m_QmOutlineColorTele, CConfig::ms_QmOutlineColorTele);
+				}
+				Flow.SpaceExact(PaletteGroup.SlotPadding());
+			}
+		}
+	}
 	RenderToggle(&g_Config.m_QmEntityRoundedCorners, "entity-rounded-corners", Localize("Rounded outer corners"), &g_Config.m_QmEntityRoundedCorners);
 	{
 		static CUi::SDropDownState s_aEntityEffectDropDowns[QM_ENTITY_EFFECT_TARGET_COUNT];
@@ -201,64 +262,6 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 			g_Config.m_QmEntityMapEdgeExtend = NewMapEdge;
 	}
 	RenderSlider(&s_QmEntityWallAlphaInputId, &g_Config.m_QmEntityWallAlpha, "m_QmEntityWallAlpha", Localize("Wall fill opacity"));
-	static CButtonContainer s_aEntityColorIds[9];
-	auto ColorRow = [&](CButtonContainer &Id, const char *pKey, const char *pTitle, unsigned int &Value, unsigned int Default) {
-		CUIRect Row;
-		if(Flow.Control(pKey, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			DoLine_ColorPicker(&Id, Metrics, &Row, pTitle, &Value, color_cast<ColorRGBA>(ColorHSLA(Default)), false);
-	};
-	{
-		const auto Reveal = SettingsDependentRows::Reveal("color", this, Flow, g_Config.m_QmEntityCustomColors != 0);
-		if(Reveal)
-		{
-			ColorRow(s_aEntityColorIds[0], "entity-death-color", Localize("Kill"), g_Config.m_QmEntityDeathColor, CConfig::ms_QmEntityDeathColor);
-			ColorRow(s_aEntityColorIds[1], "entity-freeze-color", Localize("Freeze"), g_Config.m_QmEntityFreezeColor, CConfig::ms_QmEntityFreezeColor);
-			ColorRow(s_aEntityColorIds[2], "entity-unfreeze-color", Localize("Unfreeze"), g_Config.m_QmEntityUnfreezeColor, CConfig::ms_QmEntityUnfreezeColor);
-			ColorRow(s_aEntityColorIds[3], "entity-deep-freeze-color", Localize("Deep freeze"), g_Config.m_QmEntityDeepFreezeColor, CConfig::ms_QmEntityDeepFreezeColor);
-			ColorRow(s_aEntityColorIds[4], "entity-deep-unfreeze-color", Localize("Deep unfreeze"), g_Config.m_QmEntityDeepUnfreezeColor, CConfig::ms_QmEntityDeepUnfreezeColor);
-			ColorRow(s_aEntityColorIds[5], "entity-start-color", Localize("Start"), g_Config.m_QmEntityStartColor, CConfig::ms_QmEntityStartColor);
-			ColorRow(s_aEntityColorIds[6], "entity-finish-color", Localize("Finish"), g_Config.m_QmEntityFinishColor, CConfig::ms_QmEntityFinishColor);
-			ColorRow(s_aEntityColorIds[7], "entity-tele-color", Localize("Teleporter entrance"), g_Config.m_QmEntityTeleColor, CConfig::ms_QmEntityTeleColor);
-			ColorRow(s_aEntityColorIds[8], "entity-tele-exit-color", Localize("Teleporter exit"), g_Config.m_QmEntityTeleExitColor, CConfig::ms_QmEntityTeleExitColor);
-			ColorRow(s_QmEntityWallColorSolidId, "entity-wall-color-solid", Localize("Hookable wall fill color"), g_Config.m_QmEntityWallColorSolid, CConfig::ms_QmEntityWallColorSolid);
-			ColorRow(s_QmEntityWallColorNoHookId, "entity-wall-color-nohook", Localize("Unhookable wall fill color"), g_Config.m_QmEntityWallColorNoHook, CConfig::ms_QmEntityWallColorNoHook);
-		}
-	}
-	{
-		const auto Reveal = SettingsDependentRows::Reveal("outline", this, Flow, g_Config.m_QmEntitySurfaceOutline != 0);
-		if(Reveal)
-		{
-			static int s_OutlineWidthInputId;
-			RenderSlider(&s_OutlineWidthInputId, &g_Config.m_QmEntitySurfaceOutlineWidth, "m_QmEntitySurfaceOutlineWidth", Localize("Width"), 1, 16, "");
-			RenderToggle(&g_Config.m_QmEntityCustomOutlineColors, "entity-outline-colors", Localize("Custom outline colors"), &g_Config.m_QmEntityCustomOutlineColors);
-			const auto ColorReveal = SettingsDependentRows::Reveal("outline-color", this, Flow, g_Config.m_QmEntityCustomOutlineColors != 0);
-			if(ColorReveal)
-			{
-				RenderToggle(&g_Config.m_QmEntityUnifiedOutlineColor, "entity-unified-outline-color", Localize("Use one outline color"), &g_Config.m_QmEntityUnifiedOutlineColor);
-				CSettingsExclusiveReveal Fallback;
-				auto &PaletteGroup = QmSettingsExclusiveGroup("outline-palette", Fallback);
-				PaletteGroup.Update(g_Config.m_QmEntityUnifiedOutlineColor ? 0 : 1, 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
-				if(const CSettingsExclusiveBranchScope Branch(Ui(), Flow, PaletteGroup, 0); Branch.Visible())
-				{
-					static CButtonContainer s_UnifiedOutlineColorId;
-					ColorRow(s_UnifiedOutlineColorId, "entity-unified-outline-color-value", Localize("Common outline color"), g_Config.m_QmEntityOutlineColor, CConfig::ms_QmEntityOutlineColor);
-				}
-				if(const CSettingsExclusiveBranchScope Branch(Ui(), Flow, PaletteGroup, 1); Branch.Visible())
-				{
-					static CButtonContainer s_aOutlineColorIds[8];
-					ColorRow(s_aOutlineColorIds[0], "entity-outline-solid-color", Localize("Hookable tiles"), g_Config.m_QmOutlineColorSolid, CConfig::ms_QmOutlineColorSolid);
-					ColorRow(s_aOutlineColorIds[1], "entity-outline-nohook-color", Localize("Unhookable tiles"), g_Config.m_QmOutlineColorNoHook, CConfig::ms_QmOutlineColorNoHook);
-					ColorRow(s_aOutlineColorIds[2], "entity-outline-freeze-color", Localize("Freeze"), g_Config.m_QmOutlineColorFreeze, CConfig::ms_QmOutlineColorFreeze);
-					ColorRow(s_aOutlineColorIds[3], "entity-outline-deep-freeze-color", Localize("Deep freeze"), g_Config.m_QmOutlineColorDeepFreeze, CConfig::ms_QmOutlineColorDeepFreeze);
-					ColorRow(s_aOutlineColorIds[4], "entity-outline-unfreeze-color", Localize("Unfreeze"), g_Config.m_QmOutlineColorUnfreeze, CConfig::ms_QmOutlineColorUnfreeze);
-					ColorRow(s_aOutlineColorIds[5], "entity-outline-deep-unfreeze-color", Localize("Deep unfreeze"), g_Config.m_QmOutlineColorDeepUnfreeze, CConfig::ms_QmOutlineColorDeepUnfreeze);
-					ColorRow(s_aOutlineColorIds[6], "entity-outline-death-color", Localize("Kill"), g_Config.m_QmOutlineColorKill, CConfig::ms_QmOutlineColorKill);
-					ColorRow(s_aOutlineColorIds[7], "entity-outline-tele-color", Localize("Tele"), g_Config.m_QmOutlineColorTele, CConfig::ms_QmOutlineColorTele);
-				}
-				Flow.SpaceExact(PaletteGroup.SlotPadding());
-			}
-		}
-	}
 
 	CUIRect Row;
 	if(Flow.Control("text-entities", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -567,20 +570,30 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			const auto Source = GameClient()->m_MapImages.GetHookPreviewTileSource(aSamples[Index].m_SkinTile, TileTexture);
 			if(Source == CMapImages::EHookPreviewTileSource::FULL_ENTITIES_LOADED)
 			{
-				Graphics()->TextureClear();
-				Graphics()->TextureSet(GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH));
-				RenderMap()->RenderTile(Shape.x, Shape.y, aSamples[Index].m_SkinTile, ShapeSize, ui_token::color::NEUTRAL_WHITE);
+				const auto Entities = GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
+				const float Fade = qm_motion::ResolveTextureAppearFade(Entities);
+				if(Fade > 0.001f)
+				{
+					Graphics()->TextureClear();
+					Graphics()->TextureSet(Entities);
+					Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
+					RenderMap()->RenderTile(Shape.x, Shape.y, aSamples[Index].m_SkinTile, ShapeSize, ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
+				}
 			}
 			else if(Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE)
 			{
-				Graphics()->TextureClear();
-				Graphics()->TextureSet(TileTexture);
-				Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE);
-				Graphics()->QuadsBegin();
-				Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
-				const IGraphics::CQuadItem Tile(Shape.x, Shape.y, ShapeSize, ShapeSize);
-				Graphics()->QuadsDrawTL(&Tile, 1);
-				Graphics()->QuadsEnd();
+				const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture);
+				if(Fade > 0.001f)
+				{
+					Graphics()->TextureClear();
+					Graphics()->TextureSet(TileTexture);
+					Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
+					Graphics()->QuadsBegin();
+					Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+					const IGraphics::CQuadItem Tile(Shape.x, Shape.y, ShapeSize, ShapeSize);
+					Graphics()->QuadsDrawTL(&Tile, 1);
+					Graphics()->QuadsEnd();
+				}
 			}
 			continue;
 		}
@@ -807,10 +820,77 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 	CSettingsContentLayoutFlow Flow(Content);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWeaponSwitchAnim, "Weapon switch animation", Localize("Weapon switch animation"), &g_Config.m_QmWeaponSwitchAnim);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWeaponReloadAnim, "Play a flip animation while reloading weapons", Localize("Play a flip animation while reloading weapons"), &g_Config.m_QmWeaponReloadAnim);
+
+	// 动画参数从属块紧跟两个父开关；不再提前 return，锤子模式独立于动画开关，始终渲染在最后。
+	if(const auto WeaponAnimationRows = SettingsDependentRows::Reveal("weapon-animation", this, Flow, g_Config.m_QmWeaponSwitchAnim || g_Config.m_QmWeaponReloadAnim))
+	{
+		float SectionReveal = 0.0f;
+		if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:weapon_animation", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
+		{
+			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+
+			CUIRect Row, LabelColumn, ControlColumn;
+			auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int Min, int Max, const char *pSuffix = "") {
+				const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+				if(!HasRow)
+					return;
+				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+				RenderQmVisualLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
+				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
+				RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, Min, Max, pSuffix, PrewarmOnly);
+			};
+
+			if(const auto WeaponReloadRows = SettingsDependentRows::Reveal("weapon-reload", this, Flow, g_Config.m_QmWeaponReloadAnim))
+			{
+				static int s_QmWeaponReloadAnimProbabilityInputId;
+				RenderValue("qmclient-weapon-reload-animation-probability", "Weapon reload animation probability", &s_QmWeaponReloadAnimProbabilityInputId, &g_Config.m_QmWeaponReloadAnimProbability, 0, 100, "%");
+			}
+
+			if(const auto WeaponSwitchRows = SettingsDependentRows::Reveal("weapon-switch", this, Flow, g_Config.m_QmWeaponSwitchAnim))
+			{
+				if(Flow.Control("qm-weapon-scope", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				{
+					static std::vector<const char *> s_WeaponSwitchAnimScopeDropDownNames;
+					s_WeaponSwitchAnimScopeDropDownNames = {Localize("Self only"), Localize("Local"), Localize("All players")};
+					static CUi::SDropDownState s_WeaponSwitchAnimScopeDropDownState;
+					static CScrollRegion s_WeaponSwitchAnimScopeDropDownScrollRegion;
+					s_WeaponSwitchAnimScopeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WeaponSwitchAnimScopeDropDownScrollRegion;
+					SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+					RenderQmVisualLabel("qmclient-weapon-switch-animation-range", &LabelColumn, Localize("Animation range"), BodySize);
+					const int Scope = std::clamp(g_Config.m_QmWeaponSwitchAnimScope, 0, 2);
+					const int NewScope = DoSettingsDropDown(&ControlColumn, Scope, s_WeaponSwitchAnimScopeDropDownNames.data(), s_WeaponSwitchAnimScopeDropDownNames.size(), s_WeaponSwitchAnimScopeDropDownState, {}, &g_Config.m_QmWeaponSwitchAnimScope, nullptr, &Row);
+					if(g_Config.m_QmWeaponSwitchAnimScope != NewScope)
+						g_Config.m_QmWeaponSwitchAnimScope = NewScope;
+				}
+
+				static int s_QmWeaponSwitchAnimDurationInputId;
+				static int s_QmWeaponSwitchAnimDistanceInputId;
+				static int s_QmWeaponSwitchAnimRotationInputId;
+				RenderValue("qmclient-weapon-switch-duration", "Weapon switch duration", &s_QmWeaponSwitchAnimDurationInputId, &g_Config.m_QmWeaponSwitchAnimDurationMs, 50, 2000, "ms");
+				RenderValue("qmclient-weapon-switch-distance", "Weapon switch distance", &s_QmWeaponSwitchAnimDistanceInputId, &g_Config.m_QmWeaponSwitchAnimDistance, 0, 100);
+				RenderValue("qmclient-weapon-switch-rotation", "Weapon switch rotation", &s_QmWeaponSwitchAnimRotationInputId, &g_Config.m_QmWeaponSwitchAnimRotation, 0, 1440, "deg");
+
+				if(Flow.Control("qm-weapon-easing", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				{
+					SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+					RenderQmVisualLabel("qmclient-weapon-switch-easing", &LabelColumn, Localize("Weapon switch easing"), BodySize);
+					static std::vector<const char *> s_WeaponSwitchAnimEasingDropDownNames;
+					s_WeaponSwitchAnimEasingDropDownNames = {Localize("Ease out cubic"), Localize("Elastic back"), Localize("Linear"), Localize("Ease in out quad")};
+					static CUi::SDropDownState s_WeaponSwitchAnimEasingDropDownState;
+					static CScrollRegion s_WeaponSwitchAnimEasingDropDownScrollRegion;
+					s_WeaponSwitchAnimEasingDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WeaponSwitchAnimEasingDropDownScrollRegion;
+					const int Easing = std::clamp(g_Config.m_QmWeaponSwitchAnimEasing, 0, 3);
+					const int NewEasing = DoSettingsDropDown(&ControlColumn, Easing, s_WeaponSwitchAnimEasingDropDownNames.data(), s_WeaponSwitchAnimEasingDropDownNames.size(), s_WeaponSwitchAnimEasingDropDownState, {}, &g_Config.m_QmWeaponSwitchAnimEasing, nullptr, &Row);
+					if(g_Config.m_QmWeaponSwitchAnimEasing != NewEasing)
+						g_Config.m_QmWeaponSwitchAnimEasing = NewEasing;
+				}
+			}
+		}
+	}
 	Flow.Space(ContentGap);
 
 	// 锤子旋转模式：锤子像其他武器一样跟随准星旋转。独立于开关动画选项，
-	// 不受上方动画开关 early-return 影响（自视觉页字体区迁移至此武器动画卡片）。
+	// 不属于上方任何从属块，始终渲染。
 	{
 		CUIRect HammerRow, HammerLabel, HammerControl;
 		const bool HasHammerRow = Flow.Control("qm-weapon-hammer-mode", LineHeight, HammerRow, ui_token::settings::RowGap(LineSpacing));
@@ -828,72 +908,6 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 			if(g_Config.m_QmHammerRotatesWithCursor != NewHammerMode)
 				g_Config.m_QmHammerRotatesWithCursor = NewHammerMode;
 		}
-	}
-
-	const auto WeaponAnimationRows = SettingsDependentRows::Reveal("weapon-animation", this, Flow, g_Config.m_QmWeaponSwitchAnim || g_Config.m_QmWeaponReloadAnim);
-	if(!WeaponAnimationRows)
-		return;
-	float SectionReveal = 0.0f;
-	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:weapon_animation", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
-		return;
-	const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
-	CUIRect Row, LabelColumn, ControlColumn;
-	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int Min, int Max, const char *pSuffix = "") {
-		const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
-		if(!HasRow)
-			return;
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		RenderQmVisualLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
-		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
-		RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, Min, Max, pSuffix, PrewarmOnly);
-	};
-
-	if(const auto WeaponReloadRows = SettingsDependentRows::Reveal("weapon-reload", this, Flow, g_Config.m_QmWeaponReloadAnim))
-	{
-		static int s_QmWeaponReloadAnimProbabilityInputId;
-		RenderValue("qmclient-weapon-reload-animation-probability", "Weapon reload animation probability", &s_QmWeaponReloadAnimProbabilityInputId, &g_Config.m_QmWeaponReloadAnimProbability, 0, 100, "%");
-	}
-
-	if(Flow.Control("qm-weapon-scope", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		static std::vector<const char *> s_WeaponSwitchAnimScopeDropDownNames;
-		s_WeaponSwitchAnimScopeDropDownNames = {Localize("Self only"), Localize("Local"), Localize("All players")};
-		static CUi::SDropDownState s_WeaponSwitchAnimScopeDropDownState;
-		static CScrollRegion s_WeaponSwitchAnimScopeDropDownScrollRegion;
-		s_WeaponSwitchAnimScopeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WeaponSwitchAnimScopeDropDownScrollRegion;
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		RenderQmVisualLabel("qmclient-weapon-switch-animation-range", &LabelColumn, Localize("Animation range"), BodySize);
-		const int Scope = std::clamp(g_Config.m_QmWeaponSwitchAnimScope, 0, 2);
-		const int NewScope = DoSettingsDropDown(&ControlColumn, Scope, s_WeaponSwitchAnimScopeDropDownNames.data(), s_WeaponSwitchAnimScopeDropDownNames.size(), s_WeaponSwitchAnimScopeDropDownState, {}, &g_Config.m_QmWeaponSwitchAnimScope, nullptr, &Row);
-		if(g_Config.m_QmWeaponSwitchAnimScope != NewScope)
-			g_Config.m_QmWeaponSwitchAnimScope = NewScope;
-	}
-
-	const auto WeaponSwitchRows = SettingsDependentRows::Reveal("weapon-switch", this, Flow, g_Config.m_QmWeaponSwitchAnim);
-	if(!WeaponSwitchRows)
-		return;
-
-	static int s_QmWeaponSwitchAnimDurationInputId;
-	static int s_QmWeaponSwitchAnimDistanceInputId;
-	static int s_QmWeaponSwitchAnimRotationInputId;
-	RenderValue("qmclient-weapon-switch-duration", "Weapon switch duration", &s_QmWeaponSwitchAnimDurationInputId, &g_Config.m_QmWeaponSwitchAnimDurationMs, 50, 2000, "ms");
-	RenderValue("qmclient-weapon-switch-distance", "Weapon switch distance", &s_QmWeaponSwitchAnimDistanceInputId, &g_Config.m_QmWeaponSwitchAnimDistance, 0, 100);
-	RenderValue("qmclient-weapon-switch-rotation", "Weapon switch rotation", &s_QmWeaponSwitchAnimRotationInputId, &g_Config.m_QmWeaponSwitchAnimRotation, 0, 1440, "deg");
-
-	if(Flow.Control("qm-weapon-easing", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		RenderQmVisualLabel("qmclient-weapon-switch-easing", &LabelColumn, Localize("Weapon switch easing"), BodySize);
-		static std::vector<const char *> s_WeaponSwitchAnimEasingDropDownNames;
-		s_WeaponSwitchAnimEasingDropDownNames = {Localize("Ease out cubic"), Localize("Elastic back"), Localize("Linear"), Localize("Ease in out quad")};
-		static CUi::SDropDownState s_WeaponSwitchAnimEasingDropDownState;
-		static CScrollRegion s_WeaponSwitchAnimEasingDropDownScrollRegion;
-		s_WeaponSwitchAnimEasingDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WeaponSwitchAnimEasingDropDownScrollRegion;
-		const int Easing = std::clamp(g_Config.m_QmWeaponSwitchAnimEasing, 0, 3);
-		const int NewEasing = DoSettingsDropDown(&ControlColumn, Easing, s_WeaponSwitchAnimEasingDropDownNames.data(), s_WeaponSwitchAnimEasingDropDownNames.size(), s_WeaponSwitchAnimEasingDropDownState, {}, &g_Config.m_QmWeaponSwitchAnimEasing, nullptr, &Row);
-		if(g_Config.m_QmWeaponSwitchAnimEasing != NewEasing)
-			g_Config.m_QmWeaponSwitchAnimEasing = NewEasing;
 	}
 }
 
@@ -1046,12 +1060,13 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 	if(const auto FocusModeRows = SettingsDependentRows::Reveal("focus-mode", this, Flow, g_Config.m_QmFocusMode != 0))
 	{
 		// 分区标题也是普通行：行距由它自己声明，行后不再补 Space。
+		// 字色走统一的分区标题令牌，并用作用域恢复，避免覆盖外层文本渲染状态。
 		const auto RenderSection = [&](const char *pTextId, const char *pLabel, float SpacingBefore) {
 			if(Flow.Control(pTextId, SmallSize, Row, SpacingBefore))
 			{
-				TextRender()->TextColor(ColorRGBA(0.72f, 0.72f, 0.78f, 0.86f));
+				const CUiScopedTextRenderState TextState(*TextRender());
+				TextRender()->TextColor(ui_token::settings::SECTION_HEADING_COLOR);
 				RenderQmVisualLabel(pTextId, &Row, Localize(pLabel), SmallSize);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 		};
 		// 首行紧接总开关行：行距仍由这一行自己声明，helper 不再补行尾 Space。
@@ -1146,10 +1161,8 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &Row, pValue, &LabelColumn);
 		RenderQmSettingsSliderWithValueInput(pId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly, Flags);
 	};
+	// 各从属行紧跟各自父开关，不能统一堆到「Instant zoom reverse」后面。
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCameraDrift, "Enable camera drift", Localize("Enable camera drift"), &g_Config.m_QmCameraDrift);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmDynamicFov, "Enable dynamic FOV", Localize("Enable dynamic FOV"), &g_Config.m_QmDynamicFov);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmZoomInstantReverse, "Instant zoom reverse", Localize("Instant zoom reverse"), &g_Config.m_QmZoomInstantReverse);
-
 	if(const auto DriftRows = SettingsDependentRows::Reveal("drift", this, Flow, g_Config.m_QmCameraDrift))
 	{
 		static int s_QmCameraDriftAmountInputId;
@@ -1158,6 +1171,7 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		RenderValue("qmclient-camera-drift-smoothness", "Drift smoothness", &s_QmCameraDriftSmoothnessInputId, &g_Config.m_QmCameraDriftSmoothness, 0, 100, "%");
 		RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCameraDriftReverse, "Drift direction", Localize("Drift direction"), &g_Config.m_QmCameraDriftReverse);
 	}
+	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmDynamicFov, "Enable dynamic FOV", Localize("Enable dynamic FOV"), &g_Config.m_QmDynamicFov);
 	if(const auto DynamicFovRows = SettingsDependentRows::Reveal("dynamic-fov", this, Flow, g_Config.m_QmDynamicFov))
 	{
 		static int s_QmDynamicFovAmountInputId;
@@ -1165,6 +1179,7 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		RenderValue("qmclient-camera-dynamic-fov-intensity", "Dynamic FOV intensity", &s_QmDynamicFovAmountInputId, &g_Config.m_QmDynamicFovAmount, 0, 200);
 		RenderValue("qmclient-camera-dynamic-fov-smoothness", "Dynamic FOV smoothness", &s_QmDynamicFovSmoothnessInputId, &g_Config.m_QmDynamicFovSmoothness, 0, 100, "%");
 	}
+	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmZoomInstantReverse, "Instant zoom reverse", Localize("Instant zoom reverse"), &g_Config.m_QmZoomInstantReverse);
 	const char *apAspectPresetNames[] = {Localize("Off"), "5:4", "4:3", "3:2", "16:9", "21:9", Localize("Custom")};
 	static CUi::SDropDownState s_AspectPresetDropDownState;
 	static CScrollRegion s_AspectPresetDropDownScrollRegion;

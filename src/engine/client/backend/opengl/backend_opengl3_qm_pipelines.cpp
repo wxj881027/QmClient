@@ -756,6 +756,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 		return;
 	}
 	const bool RequiresSeparateResolve = SourceWidth != Target.m_Width || SourceHeight != Target.m_Height;
+	const auto &Regions = pCommand->m_Regions;
 	if(RequiresSeparateResolve)
 	{
 		if(!EnsureBackbufferCaptureResolveTarget(SourceWidth, SourceHeight))
@@ -763,13 +764,32 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 			RestoreState();
 			return;
 		}
+		// 整倍数缩小（半分辨率、四分之一等）都按区域映射源像素；其它尺寸退回整幅 blit，保持采样中心一致。
+		const int ScaleX = Target.m_Width > 0 ? SourceWidth / Target.m_Width : 0;
+		const int ScaleY = Target.m_Height > 0 ? SourceHeight / Target.m_Height : 0;
+		const bool RegionBlits = Regions.m_Count > 0 && ScaleX >= 2 && ScaleY >= 2 &&
+					 SourceWidth == ScaleX * Target.m_Width && SourceHeight == ScaleY * Target.m_Height;
+		const auto ForEachRegion = [&](auto &&Func) {
+			for(int i = 0; i < Regions.m_Count; ++i)
+			{
+				const auto Rect = Regions.m_aRects[i].Scissor(Target.m_Width, Target.m_Height);
+				if(Rect.m_X0 < Rect.m_X1 && Rect.m_Y0 < Rect.m_Y1)
+					Func(Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1);
+			}
+		};
 		if(Samples > 0)
 		{
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
 			if(PreviousReadFramebuffer == 0)
 				glReadBuffer(GL_BACK);
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_BackbufferCaptureResolveFramebuffer);
-			glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, SourceWidth, SourceHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+			if(!RegionBlits)
+				glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, SourceWidth, SourceHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+			else
+				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
+					glBlitFramebuffer(SourceX + ScaleX * X0, SourceY + ScaleY * Y0, SourceX + ScaleX * X1, SourceY + ScaleY * Y1,
+						ScaleX * X0, ScaleY * Y0, ScaleX * X1, ScaleY * Y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+				});
 		}
 		else
 		{
@@ -777,14 +797,34 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 			if(PreviousReadFramebuffer == 0)
 				glReadBuffer(GL_BACK);
 			glBindTexture(GL_TEXTURE_2D, m_BackbufferCaptureResolveTexture);
-			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
+			if(!RegionBlits)
+				glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
+			else
+				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
+					glCopyTexSubImage2D(GL_TEXTURE_2D, 0, ScaleX * X0, ScaleY * Y0, SourceX + ScaleX * X0, SourceY + ScaleY * Y0,
+						ScaleX * (X1 - X0), ScaleY * (Y1 - Y0));
+				});
 		}
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BackbufferCaptureResolveFramebuffer);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
-		glBlitFramebuffer(0, 0, SourceWidth, SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+		if(!RegionBlits)
+			glBlitFramebuffer(0, 0, SourceWidth, SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+		else
+			ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
+				glBlitFramebuffer(ScaleX * X0, ScaleY * Y0, ScaleX * X1, ScaleY * Y1, X0, Y0, X1, Y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+			});
 	}
 	else
 	{
+		const bool RegionBlits = Regions.m_Count > 0;
+		const auto ForEachRegion = [&](auto &&Func) {
+			for(int i = 0; i < Regions.m_Count; ++i)
+			{
+				const auto Rect = Regions.m_aRects[i].Scissor(Target.m_Width, Target.m_Height);
+				if(Rect.m_X0 < Rect.m_X1 && Rect.m_Y0 < Rect.m_Y1)
+					Func(Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1);
+			}
+		};
 		if(Samples == 0 && PreviousReadFramebuffer == 0)
 		{
 			// Copy directly from the window back buffer. Some drivers expose a
@@ -793,7 +833,12 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
 			glReadBuffer(GL_BACK);
 			glBindTexture(GL_TEXTURE_2D, Target.m_Texture);
-			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
+			if(!RegionBlits)
+				glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
+			else
+				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
+					glCopyTexSubImage2D(GL_TEXTURE_2D, 0, X0, Y0, SourceX + X0, SourceY + Y0, X1 - X0, Y1 - Y0);
+				});
 		}
 		else
 		{
@@ -801,7 +846,12 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 			if(PreviousReadFramebuffer == 0)
 				glReadBuffer(GL_BACK);
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
-			glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
+			if(!RegionBlits)
+				glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
+			else
+				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
+					glBlitFramebuffer(SourceX + X0, SourceY + Y0, SourceX + X1, SourceY + Y1, X0, Y0, X1, Y1, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
+				});
 		}
 	}
 
@@ -853,7 +903,33 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(cons
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
 	}
-	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+	const auto &Regions = pCommand->m_Regions;
+	if(Regions.m_Count == 0)
+	{
+		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+	}
+	else
+	{
+		// 与 Vulkan 后端一致：模糊 Pass 只在目标纹理的采样区域上输出，
+		// 采样坐标仍是整幅目标；scissor 坐标与目标纹理行号同向。
+		const GLboolean ScissorWasEnabled = glIsEnabled(GL_SCISSOR_TEST);
+		GLint aPreviousScissor[4] = {0, 0, 0, 0};
+		if(ScissorWasEnabled)
+			glGetIntegerv(GL_SCISSOR_BOX, aPreviousScissor);
+		glEnable(GL_SCISSOR_TEST);
+		for(int i = 0; i < Regions.m_Count; ++i)
+		{
+			const auto Rect = Regions.m_aRects[i].Scissor(Destination.m_Width, Destination.m_Height);
+			if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
+				continue;
+			glScissor(Rect.m_X0, Rect.m_Y0, Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
+			glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+		}
+		if(ScissorWasEnabled)
+			glScissor(aPreviousScissor[0], aPreviousScissor[1], aPreviousScissor[2], aPreviousScissor[3]);
+		else
+			glDisable(GL_SCISSOR_TEST);
+	}
 	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
 }
 

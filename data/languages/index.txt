@@ -177,7 +177,7 @@ swedish
 
 traditional_chinese
 == 繁體中文
-== -1
+== 156
 == zh-Hant;zh-HK;zh-MO;zh-TW
 
 turkish

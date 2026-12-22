@@ -115,6 +115,45 @@ TEST_F(CQmWatermarkCompositor, TallLogoFitsInsideImageAfterRotation)
 	EXPECT_LE(Bounds.m_Y + Bounds.m_Height, 50);
 }
 
+TEST_F(CQmWatermarkCompositor, NativeStampSizeKeepsHeightIndependentOfWidth)
+{
+	m_Layer.m_NativeStampSize = true;
+	const auto Short = QmWatermarkBounds(100, 100, 20, 10, m_Layer);
+	const auto Long = QmWatermarkBounds(100, 100, 60, 10, m_Layer);
+	EXPECT_NEAR(Short.m_Height, Long.m_Height, 0.01f);
+	EXPECT_LT(Short.m_Width, Long.m_Width);
+}
+
+TEST_F(CQmWatermarkCompositor, NativeUnrotatedTextSnapsToIntegerPixels)
+{
+	m_Layer.m_NativeStampSize = true;
+	m_Layer.m_X = m_Layer.m_Y = 0;
+	// 101x101 的居中位置不是整数，未旋转原生文字必须吸附整像素，避免半像素插值。
+	const auto Flush = QmWatermarkBounds(101, 101, 20, 10, m_Layer);
+	EXPECT_FLOAT_EQ(Flush.m_X, 0.0f);
+	EXPECT_FLOAT_EQ(Flush.m_Y, 0.0f);
+	EXPECT_FLOAT_EQ(Flush.m_Width, 20.0f);
+	EXPECT_FLOAT_EQ(Flush.m_Height, 10.0f);
+
+	m_Layer.m_X = m_Layer.m_Y = 500;
+	const auto Center = QmWatermarkBounds(101, 101, 20, 10, m_Layer);
+	EXPECT_FLOAT_EQ(Center.m_X, std::round(Center.m_X));
+	EXPECT_FLOAT_EQ(Center.m_Y, std::round(Center.m_Y));
+}
+
+TEST_F(CQmWatermarkCompositor, PaddingExpandsBoundsAroundUnchangedContent)
+{
+	m_Layer.m_Padding = 25;
+	const auto Bounds = QmWatermarkBounds(100, 100, 20, 10, m_Layer);
+	// 内容仍为 20x10，内边距取短边 10 的 25% 即 2.5，四边各扩 2.5。
+	EXPECT_FLOAT_EQ(Bounds.m_Width, 25.0f);
+	EXPECT_FLOAT_EQ(Bounds.m_Height, 15.0f);
+	m_Layer.m_Padding = 100;
+	const auto FullPadding = QmWatermarkBounds(100, 100, 20, 10, m_Layer);
+	EXPECT_FLOAT_EQ(FullPadding.m_Width, 40.0f);
+	EXPECT_FLOAT_EQ(FullPadding.m_Height, 30.0f);
+}
+
 TEST_F(CQmWatermarkCompositor, EmptyStampFailsWithoutChangingImage)
 {
 	CImageInfo Empty;

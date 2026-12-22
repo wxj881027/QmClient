@@ -237,7 +237,10 @@ TEST(QmSpectatorSelectorLayout, TallSkinsStayInsideEveryDensityRow)
 			CRenderTools::GetRenderTeeBodySize(pIdle, &Info, BodyOffset, BodyWidth, BodyHeight);
 			CRenderTools::GetRenderTeeFeetSize(pIdle, &Info, FeetOffset, FeetWidth, FeetHeight);
 			const float Scale = Info.m_Size / 64.0f;
-			const float BodyTop = Offset.y + (pIdle->GetBody()->m_Y - 32.0f) * Scale + BodyOffset.y;
+			float AnimScale, BaseSize, BodyScale;
+			CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&Info, AnimScale, BaseSize);
+			CRenderTools::GetRenderTeeBodyScale(BaseSize, BodyScale);
+			const float BodyTop = Offset.y + pIdle->GetBody()->m_Y * AnimScale - 32.0f * BodyScale + BodyOffset.y;
 			EXPECT_GT(BodyTop, -Density.m_RowHeight / 2.0f);
 			EXPECT_LT(BodyTop + BodyHeight, Density.m_RowHeight / 2.0f);
 			for(const auto *pFoot : {pIdle->GetFrontFoot(), pIdle->GetBackFoot()})

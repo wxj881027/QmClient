@@ -12,6 +12,7 @@
 
 #include <game/client/components/important_alert.h>
 #include <game/client/components/motd.h>
+#include <game/client/components/qmclient/modes.h>
 #include <game/client/components/scoreboard.h>
 #include <game/client/gameclient.h>
 
@@ -45,6 +46,10 @@ void CBroadcast::RenderServerBroadcast()
 	{
 		return;
 	}
+
+	// 禅模式隐藏服务器提示通知时，顶部公告栏与通知栏一并隐藏。
+	if(GetQmFocusModeDecisions().m_HideSystemPromptMessages)
+		return;
 
 	const float SecondsRemaining = (m_BroadcastTick - Client()->GameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
 	if(SecondsRemaining <= 0.0f)

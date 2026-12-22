@@ -1140,7 +1140,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		CUIRect Title{TitleArea.x, TitleArea.y, TitleWidth, TitleArea.h};
 		CUIRect Separator{Title.x + TitleWidth + HeaderGap, TitleArea.y, SeparatorWidth, TitleArea.h};
 		CUIRect Count{Separator.x + SeparatorWidth + HeaderGap, TitleArea.y, CountWidth, TitleArea.h};
-		RenderLabel(Title, pTitle, ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
+		RenderLabel(Title, pTitle, ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::settings::SECTION_HEADING_COLOR);
 		RenderLabel(Separator, "·", ProfileMetrics.m_BodySize, TEXTALIGN_MC, ui_token::color::TEXT_TIP);
 		RenderLabel(Count, aCount, ProfileMetrics.m_BodySize, TEXTALIGN_ML, ui_token::color::TEXT_SECONDARY);
 

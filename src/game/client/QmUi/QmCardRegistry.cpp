@@ -202,7 +202,7 @@ namespace qm_card_registry
 			{"tclient:tile-outlines", "appearance-entity", false, "Tile outlines", "tile outlines tclient 墙体轮廓 qiangti lunkuo 轮廓 lunkuo 描边 miaobian 轮廓宽度 可钩方块 不可钩方块 qm_outline qm_outline_alpha qm_outline_solid_alpha qm_outline_in_entities", "Show configurable outlines around map tiles"},
 			{"tclient:ghost-tools", "ddnet", false, "Ghost tools", "ghost tools tclient", "Configure ghost recording and playback tools"},
 			{"tclient:rainbow", "tee-effects", false, "Rainbow", "rainbow tclient", "Customize animated rainbow colors"},
-			{"tclient:tee-trails", "tee-effects", false, "Tee trails", "tee trails tclient", "Adjust trails rendered behind Tees"},
+			{"tclient:tee-trails", "tee-effects", false, "Tee Trails", "tee trails tclient", "Adjust trails rendered behind Tees"},
 			{"tclient:background-draw", "qm-tools", false, "Background draw", "background draw tclient", "Control custom background drawing"},
 			{"tclient:finish-name", "qm-tools", false, "Finish name", "finish name tclient", "Format player names after a finish"},
 			// 拆分后的字体与光标卡片；保留旧 stable id 作为迁移兼容项。

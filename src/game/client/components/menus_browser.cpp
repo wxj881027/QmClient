@@ -1492,6 +1492,12 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	// display important messages in the middle of the screen so no
 	// users misses it
 	{
+		// 局域网空态和筛选无结果空态共用同一种动作按钮形状，避免两处各自维护一套字号和高度。
+		auto DoEmptyStateButton = [this](CButtonContainer *pButton, const char *pText, const CUIRect &Button) {
+			return DoButton_Menu(pButton, pText, 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
+				ui_token::radius::BASE, 0.0f, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr,
+				ui_token::server_browser::EMPTY_STATE_BUTTON_FONT_SIZE);
+		};
 		// 局域网标签不查询主服务器，后台 HTTP 刷新（如好友在线扫描）时不应显示主服务器加载提示
 		const bool IsLanTab = ServerBrowser()->GetCurrentType() == IServerBrowser::TYPE_LAN;
 		if(!ServerBrowser()->NumServers() && !IsLanTab && ServerBrowser()->IsGettingServerlist())
@@ -1503,24 +1509,14 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 		else if(!ServerBrowser()->NumServers())
 		{
+			const SQmServerBrowserEmptyStateLayout EmptyState = QmServerBrowserEmptyStateLayout(View);
 			if(IsLanTab)
 			{
-				CUIRect Label, Button;
-				const float EmptyStateHeight = ui_token::server_browser::EMPTY_STATE_TITLE_HEIGHT +
-							       ui_token::server_browser::EMPTY_STATE_TITLE_BUTTON_GAP +
-							       ui_token::server_browser::EMPTY_STATE_BUTTON_HEIGHT;
-				View.HMargin((View.h - EmptyStateHeight) / 2.0f, &Label);
-				Label.HSplitTop(ui_token::server_browser::EMPTY_STATE_TITLE_HEIGHT, &Label, &Button);
-				Button.HSplitTop(ui_token::server_browser::EMPTY_STATE_TITLE_BUTTON_GAP, nullptr, &Button);
-				Button.HSplitTop(ui_token::server_browser::EMPTY_STATE_BUTTON_HEIGHT, &Button, nullptr);
-				Button.VMargin(std::max(0.0f, (Button.w - ui_token::server_browser::EMPTY_STATE_BUTTON_WIDTH) / 2.0f), &Button);
 				char aBuf[128];
 				str_format(aBuf, sizeof(aBuf), Localize("No local servers found (ports %d-%d)"), IServerBrowser::LAN_PORT_BEGIN, IServerBrowser::LAN_PORT_END);
-				Ui()->DoLabel(&Label, aBuf, 16.0f, TEXTALIGN_MC);
+				Ui()->DoLabel(&EmptyState.m_Title, aBuf, 16.0f, TEXTALIGN_MC);
 				static CButtonContainer s_StartLocalServerButton;
-				if(DoButton_Menu(&s_StartLocalServerButton, Localize("Start and connect to local server"), 0, &Button,
-					   BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::BASE, 0.0f,
-					   ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr, ui_token::server_browser::EMPTY_STATE_BUTTON_FONT_SIZE))
+				if(DoEmptyStateButton(&s_StartLocalServerButton, Localize("Start and connect to local server"), EmptyState.m_Button))
 				{
 					if(GameClient()->m_LocalServer.IsServerRunning())
 					{
@@ -1544,14 +1540,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 		else if(ServerBrowser()->NumServers() && !NumServers)
 		{
-			CUIRect Label, ResetButton;
-			View.HMargin((View.h - (16.0f + 18.0f + 8.0f)) / 2.0f, &Label);
-			Label.HSplitTop(16.0f, &Label, &ResetButton);
-			ResetButton.HSplitTop(8.0f, nullptr, &ResetButton);
-			ResetButton.VMargin((ResetButton.w - 200.0f) / 2.0f, &ResetButton);
-			Ui()->DoLabel(&Label, Localize("No servers match your filter criteria"), 16.0f, TEXTALIGN_MC);
+			const SQmServerBrowserEmptyStateLayout EmptyState = QmServerBrowserEmptyStateLayout(View);
+			Ui()->DoLabel(&EmptyState.m_Title, Localize("No servers match your filter criteria"), 16.0f, TEXTALIGN_MC);
 			static CButtonContainer s_ResetButton;
-			if(DoButton_Menu(&s_ResetButton, Localize("Reset filter"), 0, &ResetButton))
+			if(DoEmptyStateButton(&s_ResetButton, Localize("Reset filter"), EmptyState.m_Button))
 			{
 				ResetServerbrowserFilters();
 			}
@@ -4227,7 +4219,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			}
 
 			const auto Actions = QmBrowserFriendActions(Rect, Inside, IsPlayerFriend, CanFollow, Friend.IsPinned(),
-				Friend.IsIndividuallyFollowed() ? IndividualTagWidth : 0.0f, CanAddFriends);
+				Friend.IsIndividuallyFollowed() ? IndividualTagWidth : 0.0f, CanAddFriends, g_Config.m_QmFriendAutoFollow != 0);
 			const unsigned RowFlags = Actions.RowButtonFlags(Ui()->MousePos());
 			int ButtonResult = Ui()->DoButtonLogic(pListItemId, 0, &FriendRow, RowFlags);
 			CUIRect NameLabel, ClanLabel, InfoLabel;
@@ -4351,7 +4343,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 
 				if(CanFollow)
 				{
-					AddAction(FollowingThisFriend ? Localize("Stop following across servers") : Localize("Follow this player across servers"), FollowingThisFriend ? FRIEND_ACTION_STOP_FOLLOW : FRIEND_ACTION_FOLLOW);
+					if(g_Config.m_QmFriendAutoFollow != 0 || FollowingThisFriend)
+						AddAction(FollowingThisFriend ? Localize("Stop following across servers") : Localize("Follow this player across servers"), FollowingThisFriend ? FRIEND_ACTION_STOP_FOLLOW : FRIEND_ACTION_FOLLOW);
 					AddAction(Localize("Copy player name"), FRIEND_ACTION_COPY_NAME);
 				}
 				if(CanAddFriends && Friend.Clan()[0] != '\0' && Friends.GetFriendState("", Friend.Clan()) != IFriends::FRIEND_CLAN)
@@ -4869,7 +4862,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 						}
 					}
 				}
-				GameClient()->m_CrossServerFollow.Start(m_aFriendActionName, m_aFriendActionClan, pHint);
+				if(g_Config.m_QmFriendAutoFollow != 0)
+					GameClient()->m_CrossServerFollow.Start(m_aFriendActionName, m_aFriendActionClan, pHint);
 			}
 			else if(Action == FRIEND_ACTION_STOP_FOLLOW)
 			{

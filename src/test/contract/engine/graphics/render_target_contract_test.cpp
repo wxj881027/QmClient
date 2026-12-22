@@ -16,7 +16,7 @@ namespace
 	using TPollRenderTargetReadback = IGraphics::ERenderTargetReadbackState (IGraphics::*)(IGraphics::CRenderTargetReadbackHandle);
 	using TResolveRenderTargetReadback = bool (IGraphics::*)(IGraphics::CRenderTargetReadbackHandle *, CImageInfo &);
 	using TCancelRenderTargetReadback = void (IGraphics::*)(IGraphics::CRenderTargetReadbackHandle *);
-	using TGaussianBlurRenderTarget = bool (IGraphics::*)(IGraphics::CRenderTargetHandle, const std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_LEVELS> &, IGraphics::CRenderTargetHandle, const IGraphics::SGaussianBlurParams &);
+	using TGaussianBlurRenderTarget = bool (IGraphics::*)(IGraphics::CRenderTargetHandle, const std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS> &, IGraphics::CRenderTargetHandle, const IGraphics::SGaussianBlurParams &);
 	using TDualBlurRenderTarget = bool (IGraphics::*)(IGraphics::CRenderTargetHandle, IGraphics::CRenderTargetHandle, IGraphics::CRenderTargetHandle, IGraphics::CRenderTargetHandle, IGraphics::CRenderTargetHandle, const IGraphics::SGaussianBlurParams &);
 	using TCaptureBackbufferToRenderTarget = bool (IGraphics::*)(IGraphics::CRenderTargetHandle);
 	using TDrawRenderTarget = void (IGraphics::*)(IGraphics::CRenderTargetHandle, const IGraphics::SRenderTargetDrawParams &);
@@ -101,7 +101,8 @@ TEST(GraphicsRenderTargetGaussianBlur, ThreadedFrontendBuildsModeSpecificPassCha
 	EXPECT_NE(Body.find("aTemporary[Index].Id() == Source.Id()"), std::string::npos);
 	EXPECT_NE(Body.find("m_RenderTargets.Size(Source.Id())"), std::string::npos);
 	EXPECT_NE(Body.find("DualKawasePyramidDimension"), std::string::npos);
-	EXPECT_NE(Body.find("DUAL_KAWASE_PYRAMID_LEVELS"), std::string::npos);
+	EXPECT_NE(Body.find("Params.m_Levels"), std::string::npos);
+	EXPECT_NE(Body.find("DUAL_KAWASE_PYRAMID_MAX_LEVELS"), std::string::npos);
 	EXPECT_NE(Body.find("AddBlurPass"), std::string::npos);
 	EXPECT_NE(Body.find("Command.m_Upsample = Upsample"), std::string::npos);
 }

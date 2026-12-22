@@ -6,7 +6,9 @@
 #include <engine/image.h>
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/components/qmclient/media_paths.h>
 #include <game/client/components/qmclient/screenshot_viewer.h>
 #include <game/client/gameclient.h>
@@ -351,20 +353,36 @@ void CUiEffects::RenderScreenshotAnimation()
 	if(Settled && Interactive)
 	{
 		const CUiScopedControlAlphaScale TextAlpha(Ui(), CardAlpha);
-		const ColorRGBA ButtonFill = ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f * CardAlpha);
-		const ColorRGBA ButtonBorder = ColorRGBA(1.0f, 1.0f, 1.0f, 0.18f * CardAlpha);
-		DrawRoundedSurface(Ui(), CloseRect, ButtonFill, ButtonBorder, CloseSize * 0.5f, 1.0f);
-		Ui()->DoLabel(&CloseRect, "×", 17.0f, TEXTALIGN_MC);
+		const bool ButtonUsable = CardAlpha >= 1.0f;
+		const IUiContext Ctx = ui_widget::ControlContext(Ui());
+		{
+			static CButtonContainer s_CloseScreenshotButton;
+			const bool CloseHovered = ButtonUsable && Inside(CloseRect);
+			const bool ClosePressed = CloseHovered && m_ScreenshotAnimation.m_PressedControl == 1 && MouseDown;
+			ui_widget::SButtonSurfaceOptions Options;
+			Options.m_HoveredOverride = CloseHovered;
+			Options.m_PressedOverride = ClosePressed;
+			ui_widget::DrawIconButton(Ctx, &s_CloseScreenshotButton, EQmIcon::CLOSE, FontIcons::FONT_ICON_XMARK, CloseRect, Options);
+		}
 
 		if(HasPath)
 		{
-			DrawRoundedSurface(Ui(), ViewRect, ButtonFill, ButtonBorder, 6.0f, 1.0f);
+			static CButtonContainer s_ViewScreenshotButton;
+			const bool ViewHovered = ButtonUsable && Inside(ViewRect);
+			const bool ViewPressed = ViewHovered && m_ScreenshotAnimation.m_PressedControl == 2 && MouseDown;
+			ui_widget::SButtonSurfaceOptions Options;
+			Options.m_Role = EUiButtonRole::SECONDARY;
+			Options.m_Radius = ResolveUiSurfaceRadius(ViewRect);
+			Options.m_HoveredOverride = ViewHovered;
+			Options.m_PressedOverride = ViewPressed;
+			const ColorRGBA Fill = ui_widget::DrawButtonSurface(Ctx, &s_ViewScreenshotButton, ViewRect, Options);
+			const CUiScopedSurfaceText SurfaceText(Ui()->TextRender(), Fill);
+			const float ButtonBodySize = ui_token::control::BodySizeFromScale(1.0f);
 			SLabelProperties ViewProps;
-			ViewProps.m_MaxWidth = (int)ViewRect.w;
-			ViewProps.m_DisallowNewline = true;
+			ViewProps.m_MaxWidth = std::max(0.0f, ViewRect.w - 2.0f * ui_token::control::PadX(ButtonBodySize));
+			ViewProps.m_MinimumFontSize = std::min(ui_token::font::SMALL, ButtonBodySize);
 			ViewProps.m_EllipsisAtEnd = true;
-			ViewProps.m_EnableWidthCheck = false;
-			Ui()->DoLabel(&ViewRect, Localize("View screenshot"), 12.0f, TEXTALIGN_MC, ViewProps);
+			Ui()->DoLabel(&ViewRect, Localize("View screenshot"), ButtonBodySize, TEXTALIGN_MC, ViewProps);
 		}
 	}
 

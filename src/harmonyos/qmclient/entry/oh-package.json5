@@ -1,6 +1,6 @@
 {
   "name": "entry",
-  "version": "0.1.0",
+  "version": "4.0.0",
   "dependencies": {
     "libmain.so": "file:./src/main/cpp/types/libmain",
     "libSDL3.so": "file:./src/main/cpp/types/libSDL3"

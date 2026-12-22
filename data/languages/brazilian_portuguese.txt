@@ -854,6 +854,9 @@ All categories
 All combined
 == Todos combinados
 
+All files
+== Todos os arquivos
+
 All groups
 == Todos os grupos
 
@@ -941,6 +944,9 @@ Already last
 Also apply to dummy
 == Aplicar também ao dummy
 
+Also download skins hosted on DDStats, including unapproved ones
+== Também baixar skins hospedadas no DDStats, incluindo as não aprovadas
+
 Also save the cut replay (.demo)
 == Salvar também a gravação recortada (.demo)
 
@@ -1006,9 +1012,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == Animação
-
-Animation duration
-== Duração da animação
 
 Animation range
 == Alcance da animação
@@ -2924,6 +2927,12 @@ Collapse all clans
 Collapse console
 == Recolher console
 
+Collapse settings sidebar to an icon-only rail
+== Collapse settings sidebar to an icon-only rail
+
+Collapse sidebar
+== Collapse sidebar
+
 Collect CP %d before teleporting
 == Ative o CP %d antes de se teletransportar
 
@@ -3052,9 +3061,6 @@ Compact
 
 Compatibility mode
 == Modo de compatibilidade
-
-Compatible with single-player area hints from other servers
-== Compatível com avisos de área solo similares de outros servidores
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == A restauração completa substitui os arquivos listados. Uma cópia de segurança é salva antes da importação. O cliente será reiniciado.
@@ -4340,9 +4346,6 @@ Destroy player's lasers on death
 Detailed reason
 == Motivo detalhado
 
-Detect compatible solo prompts from custom servers
-== Detectar prompts solo compatíveis de servidores personalizados
-
 Detect Steam again
 == Detectar Steam novamente
 
@@ -5456,6 +5459,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == Habilitar cores arco-íris do HUD
 
+Enable IME border
+== Enable IME border
+
 Enable in-game touch controls
 == Habilitar controles de toque no jogo
 
@@ -5512,6 +5518,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == Ativar partículas 3D de fundo no estilo QmClient
+
+Enable rainbow
+== Ativar arco-íris
+
+Enable rainbow effects
+== Ativar efeitos de arco-íris
 
 Enable rainbow rendering for hook
 == Habilitar renderização arco-íris para o gancho
@@ -5989,6 +6001,9 @@ Expand all clans
 
 Expand console
 == Expandir console
+
+Expand sidebar
+== Expand sidebar
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Seções de personalização expandidas (formato: stableId=1;stableId2=0;)
@@ -6509,11 +6524,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == Seguir entre servidores
 
+Follow system language
+== Follow system language
+
 Follow Tee
 == Seguir o Tee
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Follow the system language (0=Use the selected language, 1=Follow the system language)
+
 Follow their clan [%s]
 == Seguir o clã [%s] do jogador
+
+Follow this friend across servers
+== Follow this friend across servers
 
 Follow this player across servers
 == Acompanhar este jogador entre servidores
@@ -7817,6 +7841,9 @@ IME appearance
 IME background color
 == Cor de fundo do IME
 
+IME candidate bar border color
+== IME candidate bar border color
+
 IME font size
 == Tamanho da fonte do IME
 
@@ -8305,9 +8332,6 @@ Join watchdog automatic reconnect attempts before giving up
 
 Join watchdog timeout before reconnecting (milliseconds)
 == Tempo de espera antes de reconectar ao entrar no servidor (milissegundos)
-
-Join, version, rules, and help messages stay in chat instead of popups
-== Mensagens de entrada, versão, regras e ajuda ficam no chat em vez de pop-ups
 
 Joining Tutorial server
 == Entrando no servidor Tutorial
@@ -10604,9 +10628,6 @@ Note:
 Nothing hookable
 == Nada engatável
 
-Notification animation duration (ms)
-== Tempo de animação da barra de notificações (ms)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == Tipo de animação da barra de notificações (0=desvanecer+deslizar, 1=apenas desvanecer, 2=sem animação)
 
@@ -10618,21 +10639,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == Barra de notificações assume mensagens echo
-
-Notification bar overrides server system messages (except version info)
-== Barra de notificações assume avisos do sistema do servidor (exceto informações de versão na entrada)
-
-Notification bar shows basic server info
-== Barra de notificações exibe informações básicas do servidor
-
-Notification bar shows important server hints
-== Barra de notificações exibe avisos importantes do servidor
-
-Notification bar shows server help
-== Barra de notificações exibe instruções de ajuda do servidor
-
-Notification bar shows unknown server messages
-== Barra de notificações exibe mensagens desconhecidas do servidor
 
 Notification display duration (ms)
 == Tempo de exibição da barra de notificações (ms)
@@ -12572,6 +12578,9 @@ Rainbow card titles
 Rainbow hook
 == Gancho arco-íris
 
+Rainbow mode
+== Modo arco-íris
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Modo arco-íris (1=Arco-íris, 2=Pulso, 3=Escuro, 4=Aleatório)
 
@@ -13583,8 +13592,8 @@ Rounded outer corners
 Rounded pill
 == Cápsula arredondada
 
-Route Echo messages to notifications
-== Rotear mensagens Echo para notificações
+Route server system messages to the notification bar; category filters control which types are included
+== Mensagens do sistema do servidor vão para a barra de notificações; os filtros de categoria decidem quais tipos aparecem
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == Essas linhas costumam vir de configs antigos, então teste cada comando antes de confiar nele.
@@ -14099,6 +14108,9 @@ Select map for the pose file
 Select the country flag for each player
 == Select the country flag for each player
 
+Select word list file
+== Selecionar arquivo de palavras
+
 Selected %d
 == %d selecionados
 
@@ -14471,6 +14483,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == Migração do valor padrão de pré-aquecimento das configurações concluída
 
+Settings sidebar side: 0=right, 1=left
+== Settings sidebar side: 0=right, 1=left
+
+Settings tabs position
+== Settings tabs position
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Inclui configurações, atalhos de teclas, perfis de skin, atalhos de chat e lista de guerra. Selecione arquivos cfg adicionais abaixo.
 
@@ -14593,9 +14611,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == Mostrar lista de ban (página 1 por padrão, 20 entradas por página)
-
-Show basic server information
-== Mostrar informações básicas do servidor
 
 Show blocked words in console
 == Mostrar palavras bloqueadas no console
@@ -14933,14 +14948,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == Mostrar HUD
 
+Show IME candidate bar border
+== Show IME candidate bar border
+
 Show important messages when rendering video
 == Mostrar mensagens importantes ao renderizar vídeo
-
-Show important server prompts
-== Mostrar avisos importantes do servidor
-
-Show important server prompts as notifications
-== Mostrar avisos importantes do servidor como notificações
 
 Show in Dynamic Island
 == Mostrar na Dynamic Island
@@ -15051,7 +15063,7 @@ Show key stuck status
 == Mostrar status de tecla presa
 
 Show kill messages
-== Mostrar mensagens de morte
+== Mostrar mensagens de morte e suicídio
 
 Show labels on status bar items
 == Mostrar rótulos nos itens da barra de status
@@ -15121,9 +15133,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == Mostrar skin ninja
-
-Show notification bar advanced settings
-== Mostrar configurações avançadas da barra de notificações
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Mostrar número de Tees congelados na equipe (0=Desligado, 1=Mostrar Tee ativo, 2=Mostrar Tee congelado)
@@ -15341,9 +15350,6 @@ Show seconds on clock
 Show server chat messages
 == Mostrar mensagens de chat do servidor
 
-Show server help and usage messages
-== Mostrar ajuda e mensagens de uso do servidor
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15544,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == Mostrar contorno dos blocos não gancháveis
-
-Show unknown server messages
-== Mostrar mensagens desconhecidas do servidor
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == Mostrar tee sombra imprevisível (0 = desligado, 1 = próprio, 2 = apenas outros, 3 = todos)
@@ -15754,6 +15757,9 @@ Simple noise reduction strength
 
 Singing
 == Cantar
+
+Singing key
+== Singing key
 
 Size
 == Tamanho
@@ -16730,14 +16736,44 @@ System message color
 System message text gradient color
 == Cor gradiente do texto de mensagens do sistema
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== Avisos do sistema seguem a cor das mensagens de sistema do chat e o Echo segue sua cor original no chat; os filtros de categoria e o fundo das notificações ficam em 'Ajustes personalizados'.
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== Avisos do sistema seguem a cor das mensagens de sistema do chat e o Echo segue sua cor original no chat; o fundo das notificações e as configurações de aparência ficam em 'Ajustes personalizados'.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: aplicar · Cima/Baixo: selecionar
 
 Take a screenshot
 == Tirar uma captura de tela
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== Assumir informações básicas do servidor: mensagens de entrada/saída, versão/hash do Git, links oficiais, regras do servidor
+
+Take over basic server information
+== Assumir informações básicas do servidor
+
+Take over Echo messages
+== Assumir mensagens Echo
+
+Take over important server prompts
+== Assumir avisos importantes do servidor
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== Assumir avisos importantes do servidor: salvar/carregar equipe, convites, proteção de tempo limite, resgate/troca, votações, mudanças de status, dicas de área solo
+
+Take over server help and usage messages
+== Assumir ajuda e mensagens de uso do servidor
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== Assumir ajuda e uso do servidor: /practicecmdlist, modos de /rescue, comandos de emote, exemplos de votação de mapa
+
+Take over server information
+== Assumir informações do servidor
+
+Take over server messages not matching any known category (displayed as raw text)
+== Assumir mensagens do servidor que não correspondem a nenhuma categoria conhecida (exibidas como texto original)
+
+Take over unknown server messages
+== Assumir mensagens desconhecidas do servidor
 
 Take photo
 == Tirar foto
@@ -16973,9 +17009,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Rastros do Tee
 
-Tee trails
-== Rastros do Tee
-
 Tees per side
 == Tees por lado
 
@@ -17146,6 +17179,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == Modo de cor do texto: 0=branco, 1=preto, 2=arco-íris, 3=personalizado
+
+Text files
+== Arquivos de texto
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == O texto segue o modo escolhido, não a superfície, então texto branco em superfície clara é ilegível por design.
@@ -17903,11 +17939,17 @@ Trail alpha
 Trail color
 == Cor do rastro
 
+Trail color mode
+== Modo de cor do rastro
+
 Trail length
 == Comprimento do rastro
 
 Trail opacity
 == Opacidade do rastro
+
+Trail style
+== Estilo do rastro
 
 Trail width
 == Largura do rastro
@@ -18092,8 +18134,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Ative ativar o modo Gores ou deixe a ativação automática no modo Gores fazer isso, escolha opções como troca automática de arma e defina a tecla do modo Gores.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Ative 'Ativar barra de notificações do HUD', depois escolha 'Mostrar avisos importantes do servidor como notificações' ou 'Rotear mensagens Echo para notificações'; 'Ajustes personalizados' contém a duração, o tamanho do texto, a animação e as cores.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== Ative 'Ativar barra de notificações HUD' e escolha 'Assumir informações do servidor' ou 'Assumir mensagens Echo'; as categorias de mensagens do servidor são alternadas em 'Assumir informações do servidor', enquanto 'Ajustes personalizados' contém duração, tamanho do texto, animação e cores.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Ative "Ativar menu de torta", defina o comando "Menu de torta" na página "Vincular", segure essa tecla perto de um jogador e solte sobre uma opção. Arraste as opções entre as duas listas para exibi-las ou ocultá-las.
@@ -18716,12 +18758,6 @@ Use new smoothing algorithm
 Use ninja or dark skin in frozen Tee HUD
 == Usar skin ninja ou escura no HUD de Tee congelado
 
-Use notification bar category filter
-== Usar filtro por categoria da barra de notificações
-
-Use notification category filters
-== Usar filtros de categoria de notificações
-
 Use old chat style
 == Usar estilo de chat antigo
 
@@ -18764,6 +18800,9 @@ Use sounds
 Use style colors
 == Usar cores do estilo
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== Cores do estilo (paleta fixa integrada; desligado segue o Tee)
+
 Use team colors for name plates
 == Usar cores da equipe para placas de nome
 
@@ -18775,9 +18814,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Use o modo cursor do placar para rolar a lista
-
-Use the selected tee trail style palette
-== Usar a paleta do estilo de rastro do Tee selecionado
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Use isso após `add_favorite` para agrupar favoritos. Comece com `begin_favorite_group`
@@ -19253,8 +19289,8 @@ Weapons
 Website
 == Site
 
-Welcome to DDNet
-== Bem-vindo ao DDNet
+Welcome to DDRaceNetwork
+== Bem-vindo ao DDRaceNetwork
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == Para qual nível o binding DDRace está definido (automático, você não precisa usá-lo).
@@ -19486,6 +19522,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == O arquivo de palavras excede 2 MiB.
+
+Word list file path (.txt/.log/.csv/.md)
+== Caminho do arquivo de palavras (.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == A lista deve ser texto UTF-8 sem caracteres NUL.

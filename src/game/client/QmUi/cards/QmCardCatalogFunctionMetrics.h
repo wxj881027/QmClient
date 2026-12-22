@@ -7,12 +7,14 @@
 #include <engine/shared/localization.h>
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/pie_menu_logic.h>
 #include <game/localization.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 // 函数分类卡片的文本高度及旧版特性行定义。
@@ -64,13 +66,43 @@ namespace qm_card_catalog
 	inline constexpr size_t QmMiniFeatureSpecialRowCount = 2;
 
 	// 多行输入框（词条过滤 / 关键词回复）按文本换行数估算高度。
-	inline float CalcQiaFenInputHeight(ITextRender *pTextRender, const char *pText, const float Width, const float TextFontSize, const float LineSpacing, const float MinHeight)
+	// HorizontalPadding 需与输入框实际正文宽度一致（含左右内边距与清除槽），<0 时沿用 VPadding。
+	inline float CalcQiaFenInputHeight(ITextRender *pTextRender, const char *pText, const float Width, const float TextFontSize, const float LineSpacing, const float MinHeight, const float HorizontalPadding = -1.0f)
 	{
 		const float VPadding = 2.0f;
-		const float LineWidth = std::max(1.0f, Width - VPadding * 2.0f);
+		const float InsetX = HorizontalPadding >= 0.0f ? HorizontalPadding : VPadding;
+		const float LineWidth = std::max(1.0f, Width - InsetX * 2.0f);
 		const char *pMeasureText = pText != nullptr && pText[0] != '\0' ? pText : " ";
 		const float Height = pTextRender->TextBoundingBox(TextFontSize, pMeasureText, -1, LineWidth, LineSpacing).m_H;
 		return std::max(MinHeight, Height + VPadding * 2.0f);
+	}
+
+	// 多行输入框的实测宽高：右侧清除槽固定为单行高度，不再随总高度一起放大，
+	// 正文宽度在换行增长时保持不变；高度只需按这个稳定宽度测量一次。
+	struct SQiaFenInputLayout
+	{
+		float m_Height = 0.0f;
+		float m_TextHorizontalInset = 2.0f;
+	};
+
+	inline SQiaFenInputLayout ResolveQiaFenInputLayout(ITextRender *pTextRender, const char *pText, const float ControlWidth, const float BodySize, const float LineSpacing, const float MinHeight, const float UiScale)
+	{
+		SQiaFenInputLayout Result;
+		const float Width = std::max(0.0f, ControlWidth);
+		Result.m_Height = std::max(0.0f, MinHeight);
+		if(pTextRender == nullptr || Width <= 0.0f)
+			return Result;
+
+		const char *pMeasureText = pText != nullptr && pText[0] != '\0' ? pText : " ";
+		const float SlotHeight = std::max(0.0f, MinHeight);
+		const float FontSize = std::max(1.0f, BodySize);
+		const CUIRect Shell{0.0f, 0.0f, Width, SlotHeight};
+		const auto FieldLayout = ui_widget::ResolveInputFieldLayout(Shell, false, true, UiScale, 0.0f, FontSize, 0.0f, SlotHeight);
+		const float TextWidth = std::max(1.0f, FieldLayout.m_ContentRect.w);
+		const float Measured = pTextRender->TextBoundingBox(FontSize, pMeasureText, -1, TextWidth, LineSpacing).m_H + 2.0f * ui_token::cfg_editor::EDITBOX_V_SPACING;
+		Result.m_Height = std::max(Result.m_Height, Measured);
+		Result.m_TextHorizontalInset = std::max(0.0f, (Width - TextWidth) * 0.5f);
+		return Result;
 	}
 
 	// 地图上传卡片的三行说明文案与其换行高度。

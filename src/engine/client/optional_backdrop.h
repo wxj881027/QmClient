@@ -42,8 +42,8 @@ struct SBackdropRegion
 
 struct SBackdropRegions
 {
-	// 聊天区、右上状态、右侧操作面板和右下计分板可以同时存在。
-	static constexpr int MAX_REGIONS = 4;
+	// 聊天区、右上状态、操作面板、计分板及其媒体/提示条可以同时存在。
+	static constexpr int MAX_REGIONS = 8;
 	std::array<SBackdropRegion, MAX_REGIONS> m_aRects{};
 	int m_Count = 0;
 
@@ -64,7 +64,19 @@ struct SBackdropRegions
 			i = 0;
 		}
 		if(m_Count == (int)m_aRects.size())
-			return false;
+		{
+			// 超过容量时并成包围盒仍保持局部裁剪，不能整帧退回全屏模糊。
+			for(int i = 0; i < m_Count; ++i)
+			{
+				Rect.m_U0 = std::min(Rect.m_U0, m_aRects[i].m_U0);
+				Rect.m_V0 = std::min(Rect.m_V0, m_aRects[i].m_V0);
+				Rect.m_U1 = std::max(Rect.m_U1, m_aRects[i].m_U1);
+				Rect.m_V1 = std::max(Rect.m_V1, m_aRects[i].m_V1);
+			}
+			m_aRects[0] = Rect;
+			m_Count = 1;
+			return true;
+		}
 		m_aRects[m_Count++] = Rect;
 		return true;
 	}

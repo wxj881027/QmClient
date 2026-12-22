@@ -854,6 +854,9 @@ All categories
 All combined
 == Tümü birleştirilmiş
 
+All files
+== Tüm dosyalar
+
 All groups
 == Tüm gruplar
 
@@ -941,6 +944,9 @@ Already last
 Also apply to dummy
 == Ayrıca dummy'e de uygula
 
+Also download skins hosted on DDStats, including unapproved ones
+== Onaylanmamışlar dahil DDStats'te barındırılan skinleri de indir
+
 Also save the cut replay (.demo)
 == Kırpılan tekrarı da kaydet (.demo)
 
@@ -1006,9 +1012,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == Animasyon
-
-Animation duration
-== Animasyon süresi
 
 Animation range
 == Animasyon aralığı
@@ -2924,6 +2927,12 @@ Collapse all clans
 Collapse console
 == Konsolu daralt
 
+Collapse settings sidebar to an icon-only rail
+== Collapse settings sidebar to an icon-only rail
+
+Collapse sidebar
+== Collapse sidebar
+
 Collect CP %d before teleporting
 == Işınlanmadan önce CP %d noktasını etkinleştir
 
@@ -3052,9 +3061,6 @@ Compact
 
 Compatibility mode
 == Uyumluluk modu
-
-Compatible with single-player area hints from other servers
-== Diğer sunucuların benzer tek kişilik alan ipuçlarıyla uyumlu
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == Tam geri yükleme, listelenen dosyaları değiştirir. İçe aktarmadan önce yedek kaydedilir. İstemci yeniden başlatılır.
@@ -4340,9 +4346,6 @@ Destroy player's lasers on death
 Detailed reason
 == Ayrıntılı sebep
 
-Detect compatible solo prompts from custom servers
-== Özel sunuculardan uyumlu solo ipuçlarını algıla.
-
 Detect Steam again
 == Steam'i yeniden algıla
 
@@ -5456,6 +5459,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == HUD gökkuşağı renklerini etkinleştir
 
+Enable IME border
+== Enable IME border
+
 Enable in-game touch controls
 == Oyun içi dokunmatik kontrolleri etkinleştir
 
@@ -5512,6 +5518,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient tarzı arka plan 3D parçacıklarını etkinleştir
+
+Enable rainbow
+== Gökkuşağını etkinleştir
+
+Enable rainbow effects
+== Gökkuşağı efektlerini etkinleştir
 
 Enable rainbow rendering for hook
 == Kanca için gökkuşağı oluşturmayı etkinleştir
@@ -5989,6 +6001,9 @@ Expand all clans
 
 Expand console
 == Konsolu genişlet
+
+Expand sidebar
+== Expand sidebar
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Genişletilmiş kişiselleştirme bölümleri (biçim: stableId=1;stableId2=0;)
@@ -6509,11 +6524,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == Sunucular arası takip
 
+Follow system language
+== Follow system language
+
 Follow Tee
 == Tee'yi takip et
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Follow the system language (0=Use the selected language, 1=Follow the system language)
+
 Follow their clan [%s]
 == Oyuncunun [%s] klanını takip et
+
+Follow this friend across servers
+== Follow this friend across servers
 
 Follow this player across servers
 == Sunucu değiştirirken bu oyuncunun peşinden git
@@ -7817,6 +7841,9 @@ IME appearance
 IME background color
 == IME arka plan rengi
 
+IME candidate bar border color
+== IME candidate bar border color
+
 IME font size
 == IME yazı boyutu
 
@@ -8305,9 +8332,6 @@ Join watchdog automatic reconnect attempts before giving up
 
 Join watchdog timeout before reconnecting (milliseconds)
 == Sunucuya katılırken yeniden bağlanmadan önce beklenecek süre (milisaniye)
-
-Join, version, rules, and help messages stay in chat instead of popups
-== Katılma, sürüm, kurallar ve yardım mesajları açılır bildirim yerine sohbette kalır
 
 Joining Tutorial server
 == Eğitim sunucusuna katılıyor
@@ -10604,9 +10628,6 @@ Note:
 Nothing hookable
 == Kancalanabilir hiçbir şey yok
 
-Notification animation duration (ms)
-== Bildirim çubuğu animasyon süresi (ms)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == Bildirim çubuğu animasyon türü (0=Soldur ve kaydır, 1=Sadece soldur, 2=Animasyon yok)
 
@@ -10618,21 +10639,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == Bildirim çubuğu echo mesajlarını devralsın
-
-Notification bar overrides server system messages (except version info)
-== Bildirim çubuğu sunucu sistem mesajlarını devralsın (giriş sürüm bilgisi hariç)
-
-Notification bar shows basic server info
-== Bildirim çubuğu temel sunucu bilgilerini göstersin
-
-Notification bar shows important server hints
-== Bildirim çubuğu önemli sunucu uyarılarını göstersin
-
-Notification bar shows server help
-== Bildirim çubuğu sunucu yardım açıklamalarını göstersin
-
-Notification bar shows unknown server messages
-== Bildirim çubuğu bilinmeyen sunucu mesajlarını göstersin
 
 Notification display duration (ms)
 == Bildirim çubuğu kalma süresi (ms)
@@ -12572,6 +12578,9 @@ Rainbow card titles
 Rainbow hook
 == Gökkuşağı kancası
 
+Rainbow mode
+== Gökkuşağı modu
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Gökkuşağı modu (1=Gökkuşağı, 2=Nabız, 3=Koyu, 4=Rastgele)
 
@@ -13583,8 +13592,8 @@ Rounded outer corners
 Rounded pill
 == Yuvarlak kapsül
 
-Route Echo messages to notifications
-== Echo mesajlarını bildirimlere yönlendir
+Route server system messages to the notification bar; category filters control which types are included
+== Sunucu sistem mesajları bildirim çubuğuna yönlendirilir; hangi türlerin gösterileceğini kategori filtreleri belirler
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == Buradaki satırlar çoğunlukla eski yapılandırmalardan gelir; güvenmeden önce her komutu dene.
@@ -14099,6 +14108,9 @@ Select map for the pose file
 Select the country flag for each player
 == Select the country flag for each player
 
+Select word list file
+== Kelime listesi dosyasını seç
+
 Selected %d
 == %d seçildi
 
@@ -14471,6 +14483,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == Ayarlar ön ısıtma varsayılanı taşıması tamamlandı
 
+Settings sidebar side: 0=right, 1=left
+== Settings sidebar side: 0=right, 1=left
+
+Settings tabs position
+== Settings tabs position
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Ayarlar, tuş atamaları, görünüm profilleri, sohbet bağlantıları ve savaş listesi dahildir. Aşağıdan ek cfg dosyalarını seçin.
 
@@ -14593,9 +14611,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == Yasak listesini göster (varsayılan sayfa 1, sayfa başına 20 giriş)
-
-Show basic server information
-== Temel sunucu bilgilerini göster
 
 Show blocked words in console
 == Konsolda engellenen kelimeleri göster
@@ -14933,14 +14948,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == HUD'u göster
 
+Show IME candidate bar border
+== Show IME candidate bar border
+
 Show important messages when rendering video
 == Video oluştururken önemli mesajları göster
-
-Show important server prompts
-== Önemli sunucu uyarılarını göster
-
-Show important server prompts as notifications
-== Önemli sunucu uyarılarını bildirim olarak göster
 
 Show in Dynamic Island
 == Dynamic Island içinde göster
@@ -15051,7 +15063,7 @@ Show key stuck status
 == Tuş sıkışma durumunu göster
 
 Show kill messages
-== Öldürme mesajlarını göster
+== Öldürme ve intihar mesajlarını göster
 
 Show labels on status bar items
 == Durum çubuğu öğelerinde etiketleri göster
@@ -15121,9 +15133,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == Ninja görünümünü göster
-
-Show notification bar advanced settings
-== Bildirim çubuğu gelişmiş ayarlarını göster
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Takımdaki donmuş Tee sayısını göster (0=Kapalı, 1=Aktif Tee'yi göster, 2=Donmuş Tee'yi göster)
@@ -15341,9 +15350,6 @@ Show seconds on clock
 Show server chat messages
 == Sunucu sohbet mesajlarını göster
 
-Show server help and usage messages
-== Sunucu yardım ve kullanım mesajlarını göster
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15544,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == Kancalanamaz karoların kenarlarını göster
-
-Show unknown server messages
-== Bilinmeyen sunucu mesajlarını göster
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == Tahmin edilemeyen gölge tee'yi göster (0 = kapalı, 1 = kendin, 2 = yalnızca diğerleri, 3 = tümü)
@@ -15754,6 +15757,9 @@ Simple noise reduction strength
 
 Singing
 == Şarkı söyleme
+
+Singing key
+== Singing key
 
 Size
 == Boyut
@@ -16730,14 +16736,44 @@ System message color
 System message text gradient color
 == Sistem mesajı metni gradyan rengi
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== Sistem istemleri sohbet sistem mesajı rengini, Echo ise özgün sohbet rengini izler; kategori filtreleri ve bildirim arka planı 'Kişisel ayarlar' altındadır.
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== Sistem istemleri sohbet sistem mesajı rengini, Echo ise özgün sohbet rengini izler; bildirim arka planı ve görünüm ayarları 'Kişisel ayarlar' altındadır.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: uygula · Yukarı/Aşağı: seç
 
 Take a screenshot
 == Ekran görüntüsü al
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== Temel sunucu bilgilerini devral: giriş/çıkış mesajları, sürüm/Git karma değeri, resmi bağlantılar, sunucu kuralları
+
+Take over basic server information
+== Temel sunucu bilgilerini devral
+
+Take over Echo messages
+== Echo mesajlarını devral
+
+Take over important server prompts
+== Önemli sunucu uyarılarını devral
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== Önemli sunucu uyarılarını devral: takım kaydetme/yükleme, davetler, zaman aşımı koruması, kurtarma/değiştirme, oylamalar, durum değişiklikleri, solo alan ipuçları
+
+Take over server help and usage messages
+== Sunucu yardım ve kullanım mesajlarını devral
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== Sunucu yardımı ve kullanımını devral: /practicecmdlist, /rescue modları, ifade komutları, harita oylaması örnekleri
+
+Take over server information
+== Sunucu bilgilerini devral
+
+Take over server messages not matching any known category (displayed as raw text)
+== Bilinen bir kategoriyle eşleşmeyen sunucu mesajlarını devral (ham metin olarak gösterilir)
+
+Take over unknown server messages
+== Bilinmeyen sunucu mesajlarını devral
 
 Take photo
 == Fotoğraf çek
@@ -16973,9 +17009,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Tee İzleri
 
-Tee trails
-== Tee izleri
-
 Tees per side
 == Taraf başına Tee
 
@@ -17146,6 +17179,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == Metin rengi modu: 0=beyaz, 1=siyah, 2=gökkuşağı, 3=özel
+
+Text files
+== Metin dosyaları
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == Metin yüzeye değil seçilen moda uyar; bu yüzden açık yüzeyde beyaz metin tasarım gereği okunamaz.
@@ -17903,11 +17939,17 @@ Trail alpha
 Trail color
 == İz rengi
 
+Trail color mode
+== İz renk modu
+
 Trail length
 == İz uzunluğu
 
 Trail opacity
 == İz opaklığı
+
+Trail style
+== İz stili
 
 Trail width
 == İz genişliği
@@ -18092,8 +18134,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores modunu etkinleştir seçeneğini açın ya da Gores modunda otomatik etkinleştir seçeneğine bırakın; otomatik silah değiştirme gibi seçenekleri seçip Gores modu tuşunu atayın.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 'HUD bildirim çubuğunu etkinleştir'i açın, ardından 'Önemli sunucu uyarılarını bildirim olarak göster' veya 'Echo mesajlarını bildirimlere yönlendir'i seçin; 'Kişisel ayarlar' görüntüleme süresi, metin boyutu, animasyon ve renkleri içerir.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 'HUD bildirim çubuğunu etkinleştir'i açın, ardından 'Sunucu bilgilerini devral' veya 'Echo mesajlarını devral' seçeneğini seçin; sunucu mesajı kategorileri 'Sunucu bilgilerini devral' altında değiştirilir, 'Kişisel ayarlar' ise görüntüleme süresi, yazı boyutu, animasyon ve renkleri içerir.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == „Pasta menüsünü etkinleştir“ ayarını açın, „Bağla“ sayfasında „Pasta menüsü“ komutunu atayın, sonra bir oyuncunun yanında o tuşu basılı tutup bir seçeneğin üzerinde bırakın. Seçenekleri iki liste arasında sürükleyerek gösterip gizleyin.
@@ -18716,12 +18758,6 @@ Use new smoothing algorithm
 Use ninja or dark skin in frozen Tee HUD
 == Donmuş Tee HUD'unda ninja veya koyu skin kullan
 
-Use notification bar category filter
-== Bildirim çubuğu kategorisi filtresini kullan
-
-Use notification category filters
-== Bildirim kategorisi filtrelerini kullan
-
 Use old chat style
 == Eski sohbet stilini kullan
 
@@ -18764,6 +18800,9 @@ Use sounds
 Use style colors
 == Stil renklerini kullan
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== Stil renkleri (sabit yerleşik palet; kapalıyken Tee rengini izler)
+
 Use team colors for name plates
 == İsim plakaları için takım renklerini kullan
 
@@ -18775,9 +18814,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Listeyi kaydırmak için skor tablosu imleç modunu kullanın
-
-Use the selected tee trail style palette
-== Seçili Tee iz stili paletini kullan
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Favorileri gruplamak için `add_favorite`'den sonra kullanın. `begin_favorite_group` ile başlayın
@@ -19253,8 +19289,8 @@ Weapons
 Website
 == Web Sitesi
 
-Welcome to DDNet
-== DDNet'e Hoş Geldiniz
+Welcome to DDRaceNetwork
+== DDRaceNetwork'e Hoş Geldiniz
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace bağlamasının hangi seviyeye ayarlandığı (otomatiktir, kullanmanız gerekmez).
@@ -19486,6 +19522,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == Kelime listesi dosyası 2 MiB sınırını aşıyor.
+
+Word list file path (.txt/.log/.csv/.md)
+== Kelime listesi dosyası yolu (.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == Kelime listesi NUL karakteri içermeyen UTF-8 metni olmalıdır.

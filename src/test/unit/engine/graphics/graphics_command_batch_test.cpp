@@ -155,7 +155,7 @@ namespace
 	{
 	protected:
 		const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *m_pCapture = nullptr;
-		std::array<CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *, 6> m_apPasses{};
+		std::array<CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *, 4> m_apPasses{};
 
 		void SetUp() override
 		{
@@ -164,17 +164,17 @@ namespace
 			Capture.m_TargetId = 0;
 			ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Capture));
 			m_pCapture = static_cast<const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *>(m_Buffer.Head());
-			const ivec2 aSizes[] = {{961, 541}, {481, 271}, {241, 136}, {121, 68}, {1921, 1081}};
-			const int aPath[] = {0, 1, 2, 3, 2, 1, 4};
+			const ivec2 aSizes[] = {{961, 541}, {481, 271}, {241, 136}, {1921, 1081}};
+			const int aPath[] = {0, 1, 2, 1, 3};
 			auto *pPrevious = m_Buffer.Head();
-			for(int i = 0; i < 6; ++i)
+			for(int i = 0; i < 4; ++i)
 			{
 				CCommandBuffer::SCommand_RenderTarget_Begin Begin;
 				Begin.m_TargetId = aPath[i + 1];
 				CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass Pass;
 				Pass.m_Mode = IGraphics::EBlurMode::NOISE;
-				Pass.m_Pass = i < 3 ? 0 : (i == 5 ? 2 : 1);
-				Pass.m_Upsample = i >= 3;
+				Pass.m_Pass = i < 2 ? (i == 0 ? 0 : 4) : (i == 3 ? 2 : 1);
+				Pass.m_Upsample = i >= 2;
 				Pass.m_SourceTargetId = aPath[i];
 				Pass.m_SourceSize = aSizes[aPath[i]];
 				Pass.m_DestinationSize = aSizes[aPath[i + 1]];
@@ -216,12 +216,12 @@ TEST_F(CBackdropPyramidTest, FourSeparateHudAreasStayClippedThroughTheWholePyram
 
 TEST_F(CBackdropPyramidTest, MergingNearbyPanelsOnSmallerLevelsKeepsTheirEntireFootprint)
 {
-	const SBackdropRegion aPanels[] = {{0.0f, 0.0f, 0.1f, 0.1f}, {0.9f, 0.9f, 1.0f, 1.0f}, {0.88f, 0.05f, 1.0f, 0.18f}, {0.88f, 0.46f, 1.0f, 0.64f}};
+	const SBackdropRegion aPanels[] = {{0.0f, 0.0f, 0.1f, 0.1f}, {0.9f, 0.9f, 1.0f, 1.0f}, {0.88f, 0.05f, 1.0f, 0.18f}, {0.88f, 0.29f, 1.0f, 0.47f}};
 	m_Buffer.UseBackdropRegion(aPanels[2]);
 	m_Buffer.UseBackdropRegion(aPanels[3]);
 	m_Buffer.DiscardUnusedBackdrop(true);
 	EXPECT_EQ(m_apPasses.back()->m_Regions.m_Count, 4);
-	EXPECT_EQ(m_apPasses.front()->m_Regions.m_Count, 2);
+	EXPECT_EQ(m_apPasses.front()->m_Regions.m_Count, 3);
 	const auto CheckCoverage = [&](const SBackdropRegions &Regions) {
 		for(const auto &Panel : aPanels)
 			EXPECT_TRUE(std::any_of(Regions.m_aRects.begin(), Regions.m_aRects.begin() + Regions.m_Count, [&](const SBackdropRegion &Region) {
@@ -236,7 +236,7 @@ TEST_F(CBackdropPyramidTest, MergingNearbyPanelsOnSmallerLevelsKeepsTheirEntireF
 TEST_F(CBackdropPyramidTest, KeepsBothCornersAndExpandsSamplesBackToCaptureAtOddSizes)
 {
 	m_Buffer.DiscardUnusedBackdrop(true);
-	ASSERT_EQ(m_Buffer.m_CommandCount, 19u);
+	ASSERT_EQ(m_Buffer.m_CommandCount, 13u);
 	ASSERT_EQ(m_pCapture->m_Regions.m_Count, 2);
 	const auto Near = m_pCapture->m_Regions.m_aRects[0].Scissor(961, 541);
 	EXPECT_EQ(Near.m_X0, 0);
@@ -257,10 +257,10 @@ TEST_F(CBackdropPyramidTest, KeepsBothCornersAndExpandsSamplesBackToCaptureAtOdd
 
 TEST_F(CBackdropPyramidTest, DisconnectedSourceLeavesAllInputsUnclipped)
 {
-	m_apPasses[3]->m_SourceTargetId = 8;
+	m_apPasses[2]->m_SourceTargetId = 8;
 	m_Buffer.DiscardUnusedBackdrop(true);
 	EXPECT_EQ(m_pCapture->m_Regions.m_Count, 0);
-	for(int i = 0; i < 5; ++i)
+	for(int i = 0; i < 3; ++i)
 		EXPECT_EQ(m_apPasses[i]->m_Regions.m_Count, 0);
 	EXPECT_EQ(m_apPasses.back()->m_Regions.m_Count, 2);
 }
@@ -350,19 +350,105 @@ TEST_F(CGraphicsCommandBatchTest, StackedHudPanelsLeaveRoomForChatAndAnotherCorn
 	}
 }
 
-TEST_F(CGraphicsCommandBatchTest, RegionOverflowKeepsFullBlurUntilNextFrame)
+TEST_F(CGraphicsCommandBatchTest, MoreThanFourPanelsStayIndividuallyClipped)
 {
 	using TPass = CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass;
 	m_Buffer.BeginBackdropCommands();
 	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(TPass{}));
 	m_Buffer.EndBackdropCommands();
-	for(float X : {0.0f, 0.2f, 0.4f, 0.6f, 0.8f})
-		m_Buffer.UseBackdropRegion({X, 0.0f, X + 0.1f, 0.1f});
+	const SBackdropRegion aPanels[] = {
+		{0.0f, 0.0f, 0.04f, 0.1f},
+		{0.11f, 0.0f, 0.15f, 0.1f},
+		{0.22f, 0.0f, 0.26f, 0.1f},
+		{0.33f, 0.0f, 0.37f, 0.1f},
+		{0.44f, 0.0f, 0.48f, 0.1f},
+		{0.55f, 0.0f, 0.59f, 0.1f},
+	};
+	for(const auto &Panel : aPanels)
+		m_Buffer.UseBackdropRegion(Panel);
 	m_Buffer.DiscardUnusedBackdrop();
 	ASSERT_NE(m_Buffer.Head(), nullptr);
-	EXPECT_EQ(static_cast<const TPass *>(m_Buffer.Head())->m_Regions.m_Count, 0);
+	const auto &Regions = static_cast<const TPass *>(m_Buffer.Head())->m_Regions;
+	EXPECT_EQ(Regions.m_Count, 6);
+	for(const auto &Panel : aPanels)
+		EXPECT_TRUE(std::any_of(Regions.m_aRects.begin(), Regions.m_aRects.begin() + Regions.m_Count, [&](const SBackdropRegion &Region) {
+			return Region.m_U0 <= Panel.m_U0 && Region.m_V0 <= Panel.m_V0 && Region.m_U1 >= Panel.m_U1 && Region.m_V1 >= Panel.m_V1;
+		}));
+}
 
-	m_Buffer.Reset();
+TEST_F(CGraphicsCommandBatchTest, RegionOverflowCollapsesToBoundingBoxInsteadOfFullBlur)
+{
+	using TPass = CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass;
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(TPass{}));
+	m_Buffer.EndBackdropCommands();
+	SBackdropRegion aPanels[SBackdropRegions::MAX_REGIONS + 1];
+	for(int i = 0; i <= SBackdropRegions::MAX_REGIONS; ++i)
+	{
+		const float X = i * 0.11f;
+		aPanels[i] = {X, 0.0f, X + 0.04f, 0.1f};
+		m_Buffer.UseBackdropRegion(aPanels[i]);
+	}
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	const auto &Regions = static_cast<const TPass *>(m_Buffer.Head())->m_Regions;
+	ASSERT_EQ(Regions.m_Count, 1);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_U0, 0.0f);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_V0, 0.0f);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_U1, SBackdropRegions::MAX_REGIONS * 0.11f + 0.04f);
+	EXPECT_FLOAT_EQ(Regions.m_aRects[0].m_V1, 0.1f);
+	for(const auto &Panel : aPanels)
+		EXPECT_TRUE(Regions.m_aRects[0].m_U0 <= Panel.m_U0 && Regions.m_aRects[0].m_V0 <= Panel.m_V0 &&
+			    Regions.m_aRects[0].m_U1 >= Panel.m_U1 && Regions.m_aRects[0].m_V1 >= Panel.m_V1);
+}
+
+TEST_F(CGraphicsCommandBatchTest, KarisCapturePrepassStillClipsBackToHalfResolutionCapture)
+{
+	m_Buffer.BeginBackdropCommands();
+	CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer Capture;
+	Capture.m_TargetId = 0;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Capture));
+	const auto *pCapture = static_cast<const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *>(m_Buffer.Head());
+	const ivec2 aSizes[] = {{960, 540}, {480, 270}, {240, 135}, {120, 68}};
+	const int aPath[] = {0, 1, 2, 3, 2, 1};
+	const int aPass[] = {0, 0, 4, 1, 1};
+	const bool aUpsample[] = {false, false, false, true, true};
+	CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *apPasses[5]{};
+	for(int i = 0; i < 5; ++i)
+	{
+		CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+		Begin.m_TargetId = aPath[i + 1];
+		CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass Pass;
+		Pass.m_Mode = IGraphics::EBlurMode::DUAL;
+		Pass.m_Pass = aPass[i];
+		Pass.m_Upsample = aUpsample[i];
+		Pass.m_SourceTargetId = aPath[i];
+		Pass.m_SourceSize = aSizes[aPath[i]];
+		Pass.m_DestinationSize = aSizes[aPath[i + 1]];
+		ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Begin));
+		ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Pass));
+		ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_End{}));
+		CCommandBuffer::SCommand *pCurrent = m_Buffer.Head();
+		for(int Skip = 0; Skip < i * 3; ++Skip)
+			pCurrent = pCurrent->m_pNext;
+		apPasses[i] = static_cast<CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *>(pCurrent->m_pNext->m_pNext);
+	}
+	m_Buffer.EndBackdropCommands();
+	m_Buffer.UseBackdropRegion({0.25f, 0.25f, 0.5f, 0.5f});
+	m_Buffer.DiscardUnusedBackdrop(true);
+
+	ASSERT_EQ(pCapture->m_Regions.m_Count, 1);
+	EXPECT_LE(pCapture->m_Regions.m_aRects[0].m_U0, 0.25f);
+	EXPECT_LE(pCapture->m_Regions.m_aRects[0].m_V0, 0.25f);
+	EXPECT_GE(pCapture->m_Regions.m_aRects[0].m_U1, 0.5f);
+	EXPECT_GE(pCapture->m_Regions.m_aRects[0].m_V1, 0.5f);
+	for(const auto *pPass : apPasses)
+		EXPECT_EQ(pPass->m_Regions.m_Count, 1);
+}
+
+TEST_F(CGraphicsCommandBatchTest, OverlappingRegionOverflowStillCoversUnion)
+{
+	using TPass = CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass;
 	m_Buffer.BeginBackdropCommands();
 	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(TPass{}));
 	m_Buffer.EndBackdropCommands();

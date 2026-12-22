@@ -66,6 +66,8 @@ MACRO_CONFIG_INT(QmTextCaretStyle, qm_text_caret_style, 0, 0, 2, CFGFLAG_CLIENT 
 // DDNet 页内子页签：未发布，不做配置迁移，直接给默认值。
 MACRO_CONFIG_INT(QmDdnetTab, qm_ddnet_tab, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "DDNet settings sub-tab: 0=general, 1=network compensation")
 MACRO_CONFIG_INT(QmGraphicsTab, qm_graphics_tab, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Graphics settings sub-tab: 0=display, 1=visual effects")
+// 语言：默认跟随操作系统语言；在语言列表点选具体语言后置 0，点选「跟随系统语言」恢复 1。
+MACRO_CONFIG_INT(QmLanguageFollowSystem, qm_language_follow_system, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow the system language (0=Use the selected language, 1=Follow the system language)")
 // 后台限帧：0=跟随显示器刷新率（默认），1=自定义 cl_refresh_rate_inactive，2=不限。
 // 跟随显示器每帧读 gfx_screen_refresh_rate，切换显示器或刷新率后自动跟上；
 // 显示器刷新率未知或超出合理范围时，按 DDNet 原有的 120 Hz 后台默认值兜底。
@@ -120,7 +122,6 @@ MACRO_CONFIG_INT(QmMapPreviewEntityOnly, qm_map_preview_entity_only, 0, 0, 1, CF
 // Remove() 又会整条删掉记录，所以「取消收藏 → 再收藏」必然回到不暴露。这里记住用户最近
 // 一次的选择，作为新建收藏项的默认暴露策略（0 = 不暴露）；只在交互趟读写。
 MACRO_CONFIG_INT(QmBrowserFavoriteExposeIp, qm_browser_favorite_expose_ip, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Allow direct pings by default for new favorites in the server browser info panel. Pinging reveals your IP to the server. LAN favorites always allow pings; in-game favorites ignore this setting.")
-MACRO_CONFIG_INT(DbgQmUiDogfood, dbg_qm_ui_dogfood, 0, 0, 1, CFGFLAG_CLIENT, "Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)")
 MACRO_CONFIG_COL(QmUiColor, qm_ui_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Interface surface color")
 MACRO_CONFIG_COL(QmUiAccentColor, qm_ui_accent_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Interface accent color")
 MACRO_CONFIG_INT(QmUiAccentOpacity, qm_ui_accent_opacity, 24, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Interface accent color opacity percentage")
@@ -129,10 +130,11 @@ MACRO_CONFIG_INT(QmColorPickerShape, qm_color_picker_shape, 0, 0, 1, CFGFLAG_CLI
 MACRO_CONFIG_STR(QmColorPickerPalette, qm_color_picker_palette, 4096, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Color picker saved swatches (format: name|#hex entries separated by semicolons)")
 // 控件与弹层各自只留一份背景色：按钮/输入框原本各有一份配置，展开列表/二级菜单也是。
 // 它们在界面上承担的是同一角色（控件底 / 浮层底），分开配置只会让两处慢慢漂开。
+// 弹层底默认值与控件底一致（黑色 32%），但仍保留独立配置，可单独调整。
 // 未发布，直接改名称与默认值，不做旧配置迁移。
 MACRO_CONFIG_COL(QmUiControlColor, qm_ui_control_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Control background color")
 MACRO_CONFIG_INT(QmUiControlOpacity, qm_ui_control_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Control background opacity percentage")
-MACRO_CONFIG_COL(QmUiLayerColor, qm_ui_layer_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background color")
+MACRO_CONFIG_COL(QmUiLayerColor, qm_ui_layer_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background color")
 MACRO_CONFIG_INT(QmUiLayerOpacity, qm_ui_layer_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background opacity percentage")
 MACRO_CONFIG_INT(QmUiTextColorMode, qm_ui_text_color_mode, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Text color mode: 0 white, 1 black, 2 rainbow, 3 custom")
 MACRO_CONFIG_COL(QmUiTextCustomColor, qm_ui_text_custom_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom text color")
@@ -140,6 +142,9 @@ MACRO_CONFIG_COL(QmUiTextCustomColor, qm_ui_text_custom_color, 0x0000FF, CFGFLAG
 MACRO_CONFIG_INT(QmUiThemePreset, qm_ui_theme_preset, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "UI theme preset: 0=default, 1=custom")
 // 切到默认主题前保存的自定义配色快照（分号分隔的十进制字段），重新选择自定义时还原。
 MACRO_CONFIG_STR(QmUiThemeCustom, qm_ui_theme_custom, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Saved custom UI theme values (internal)")
+// 设置侧栏停靠位置与折叠态：默认右侧展开；折叠后退化为纯图标窄栏（带悬停提示）。
+MACRO_CONFIG_INT(QmSettingsSidebarSide, qm_settings_sidebar_side, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Settings sidebar side: 0=right, 1=left")
+MACRO_CONFIG_INT(QmSettingsSidebarCollapsed, qm_settings_sidebar_collapsed, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collapse settings sidebar to an icon-only rail")
 MACRO_CONFIG_INT(QmMapBrowserEmptyOnly, qm_map_browser_empty_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show empty servers only")
 MACRO_CONFIG_INT(QmMapBrowserFavoriteOnly, qm_map_browser_favorite_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show favorite maps only")
 MACRO_CONFIG_INT(QmMapBrowserStarMask, qm_map_browser_star_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star filter bitmask (bits 1-5)")
@@ -204,6 +209,8 @@ MACRO_CONFIG_INT(QmImeAutoManage, qm_ime_auto_manage, 1, 0, 1, CFGFLAG_CLIENT | 
 MACRO_CONFIG_INT(QmNewIme, qm_new_ime, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable new IME candidate bar")
 MACRO_CONFIG_COL(QmImeBgColor, qm_ime_bg_color, 0x1C1C1E, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar background color")
 MACRO_CONFIG_INT(QmImeOpacity, qm_ime_opacity, 96, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar opacity")
+MACRO_CONFIG_INT(QmImeBorder, qm_ime_border, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show IME candidate bar border")
+MACRO_CONFIG_COL(QmImeBorderColor, qm_ime_border_color, 0x1A0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME candidate bar border color")
 MACRO_CONFIG_COL(QmImeTextColor, qm_ime_text_color, 0xF50000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME text color")
 MACRO_CONFIG_COL(QmImeSelectedTextColor, qm_ime_selected_text_color, 0xFF98D68E, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME selected text color")
 MACRO_CONFIG_COL(QmImeSelectedColor, qm_ime_selected_color, 0x4799FFA1, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "IME selection background color")
@@ -243,7 +250,7 @@ MACRO_CONFIG_INT(QmSkinSortMode, qm_skin_sort_mode, 0, 0, 1, CFGFLAG_CLIENT | CF
 MACRO_CONFIG_INT(QmSkinListFilter, qm_skin_list_filter, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL, 5=Vanilla)")
 MACRO_CONFIG_INT(QmSkinShowMetadata, qm_skin_show_metadata, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show skin release date and author")
 MACRO_CONFIG_STR(QmDdStatsSkinDownloadUrl, qm_ddstats_skin_download_url, 100, "https://skins.ddstats.tw/", CFGFLAG_CLIENT | CFGFLAG_SAVE, "URL for downloading DDStats skins")
-MACRO_CONFIG_INT(QmDownloadDdStatsSkins, qm_download_ddstats_skins, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Download DDStats skins (including unapproved skins)")
+MACRO_CONFIG_INT(QmDownloadDdStatsSkins, qm_download_ddstats_skins, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Also download skins hosted on DDStats, including unapproved ones")
 MACRO_CONFIG_INT(QmSkinOutlineLocal, qm_skin_outline_local, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show generated skin outline for local tees")
 MACRO_CONFIG_INT(QmSkinOutlineOthers, qm_skin_outline_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show generated skin outline for other tees")
 MACRO_CONFIG_COL(QmSkinOutlineColor, qm_skin_outline_color, 0xFFFFFFFF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Generated skin outline color")
@@ -264,8 +271,9 @@ MACRO_CONFIG_COL(QmWaterHookColor, qm_water_hook_color, 255, CFGFLAG_CLIENT | CF
 MACRO_CONFIG_INT(QmEnhancedProceduralRing, qm_enhanced_procedural_ring, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use procedural ring pipeline")
 
 // UI / 界面
-MACRO_CONFIG_INT(QmGaussianBlur, qm_gaussian_blur, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable backdrop blur for translucent interface and all HUD backgrounds")
+MACRO_CONFIG_INT(QmGaussianBlur, qm_gaussian_blur, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable backdrop blur for translucent interface and all HUD backgrounds")
 MACRO_CONFIG_INT(QmBlurMode, qm_blur_mode, 2, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise")
+MACRO_CONFIG_INT(QmBlurLevels, qm_blur_levels, 2, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost")
 // 8-bit 暗部渐变色带抑制：仅无贴图顶点色 Quad（天空等）与 UI 模糊最终合成输出加静态 IGN 抖动，幅度 ±0.5 LSB。
 MACRO_CONFIG_INT(QmDitherBanding, qm_dither_banding, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dither 8-bit dark gradients to suppress banding (0=off, 1=on)")
 // 聚焦光晕属于「界面效果」开关，只控制画不画；光晕颜色仍取强调色，不单开一条颜色配置。
@@ -563,7 +571,7 @@ MACRO_CONFIG_INT(QmPausedSpectatorFade, qm_paused_spectator_fade, 0, 0, 1, CFGFL
 MACRO_CONFIG_INT(QmPausedSpectatorAlpha, qm_paused_spectator_alpha, 40, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Scale the existing faded opacity of paused tees and their nameplates in water or freeze zones by this percentage. At 100% their usual fading is unchanged.")
 
 // Input Overlay / 输入叠加
-MACRO_CONFIG_INT(QmInputOverlay, qm_input_overlay, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show input overlay")
+MACRO_CONFIG_INT(QmInputOverlay, qm_input_overlay, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show input overlay")
 MACRO_CONFIG_INT(QmInputOverlayBongo, qm_input_overlay_bongo, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show your Tee using the keyboard and mouse")
 MACRO_CONFIG_INT(QmInputOverlayBongoHideSpec, qm_input_overlay_bongo_hide_spec, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide Bongo Tee and pause key counts while spectating online")
 MACRO_CONFIG_INT(QmInputOverlayBongoAutoKeys, qm_input_overlay_bongo_auto_keys, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use up to 21 bound keys on the Bongo Tee keyboard, prioritizing movement and weapons")
@@ -580,16 +588,13 @@ MACRO_CONFIG_INT(QmInputOverlayPosX, qm_input_overlay_pos_x, 27, 0, 100, CFGFLAG
 MACRO_CONFIG_INT(QmInputOverlayPosY, qm_input_overlay_pos_y, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Input overlay Y position (percent)")
 
 // Notification Bar / 通知栏
-MACRO_CONFIG_INT(QmHudNotificationsEnabled, qm_hud_notifications_enabled, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable HUD notification bar")
-MACRO_CONFIG_INT(QmHudNotificationsSystem, qm_hud_notifications_system, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification bar overrides server system messages (except version info)")
+MACRO_CONFIG_INT(QmHudNotificationsEnabled, qm_hud_notifications_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable HUD notification bar")
+MACRO_CONFIG_INT(QmHudNotificationsSystem, qm_hud_notifications_system, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Route server system messages to the notification bar; category filters control which types are included")
 MACRO_CONFIG_INT(QmHudNotificationsEcho, qm_hud_notifications_echo, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification bar overrides echo messages")
-MACRO_CONFIG_INT(QmHudNotificationsShowAdvanced, qm_hud_notifications_show_advanced, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show notification bar advanced settings")
-MACRO_CONFIG_INT(QmHudNotificationsUseCategoryFilters, qm_hud_notifications_use_category_filters, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use notification bar category filter")
-MACRO_CONFIG_INT(QmHudNotificationsShowBasicInfo, qm_hud_notifications_show_basic_info, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification bar shows basic server info")
-MACRO_CONFIG_INT(QmHudNotificationsShowHelpInfo, qm_hud_notifications_show_help_info, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification bar shows server help")
-MACRO_CONFIG_INT(QmHudNotificationsShowPrompts, qm_hud_notifications_show_prompts, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification bar shows important server hints")
-MACRO_CONFIG_INT(QmHudNotificationsShowUnknown, qm_hud_notifications_show_unknown, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification bar shows unknown server messages")
-MACRO_CONFIG_INT(QmHudNotificationsCompatSolo, qm_hud_notifications_compat_solo, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Compatible with single-player area hints from other servers")
+MACRO_CONFIG_INT(QmHudNotificationsShowBasicInfo, qm_hud_notifications_show_basic_info, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Take over basic server info: join/leave messages, version/Git hash, official links, server rules")
+MACRO_CONFIG_INT(QmHudNotificationsShowHelpInfo, qm_hud_notifications_show_help_info, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples")
+MACRO_CONFIG_INT(QmHudNotificationsShowPrompts, qm_hud_notifications_show_prompts, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints")
+MACRO_CONFIG_INT(QmHudNotificationsShowUnknown, qm_hud_notifications_show_unknown, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Take over server messages not matching any known category (displayed as raw text)")
 MACRO_CONFIG_INT(QmSoloSplitRestoreTeam, qm_solo_split_restore_team, 0, 0, 63, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team used when leaving solo split mode")
 MACRO_CONFIG_INT(QmSoloSplitKeyMode, qm_solo_split_key_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Solo split key layout (0: one key, 1: separate enter and leave keys)")
 MACRO_CONFIG_INT(QmSoloSplitLinkDummy, qm_solo_split_link_dummy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Connect dummy automatically for solo split mode")
@@ -598,7 +603,6 @@ MACRO_CONFIG_COL(QmHudNotificationsBgColor, qm_hud_notifications_bg_color, 0x809
 MACRO_CONFIG_INT(QmHudNotificationsTextSize, qm_hud_notifications_text_size, 8, 1, 24, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification text size")
 MACRO_CONFIG_INT(QmHudNotificationsHoldMs, qm_hud_notifications_hold_ms, 2500, 500, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification display duration (ms)")
 MACRO_CONFIG_INT(QmHudNotificationsAnimType, qm_hud_notifications_anim_type, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)")
-MACRO_CONFIG_INT(QmHudNotificationsAnimMs, qm_hud_notifications_anim_ms, 220, 0, 2000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Notification animation duration (ms)")
 MACRO_CONFIG_INT(QmHudNotificationsMaxVisible, qm_hud_notifications_max_visible, 3, 1, 8, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum notification count")
 MACRO_CONFIG_INT(QmHudNotificationsEdgeMargin, qm_hud_notifications_edge_margin, 8, 0, 32, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Margin when notification is docked")
 
@@ -864,6 +868,7 @@ MACRO_CONFIG_INT(QmHudIslandAlwaysShowTrackDetails, qm_hud_island_always_show_tr
 MACRO_CONFIG_INT(QmHudIslandSaveMessages, qm_hud_island_save_messages, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Save and restore notifications")
 MACRO_CONFIG_INT(QmHudIslandHighlights, qm_hud_island_highlights, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight save notifications")
 MACRO_CONFIG_INT(QmHudIslandQq, qm_hud_island_qq, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Read QQ messages from Windows notifications")
+// 灵动岛默认底 #050b1380：HSL(0x98, 0x95, 0x0C) = RGB(5, 11, 19)，配 50% 透明。
 MACRO_CONFIG_COL(QmHudIslandBgColor, qm_hud_island_bg_color, 0x98950C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background color")
 MACRO_CONFIG_INT(QmHudIslandBgOpacity, qm_hud_island_bg_opacity, 50, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background alpha")
 MACRO_CONFIG_STR(QmHudEditorLayout, qm_hud_editor_layout, 2048, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD editor layout")
@@ -1131,6 +1136,7 @@ MACRO_CONFIG_INT(QmJumpHintY, qm_jump_hint_y, 5, 0, 100, CFGFLAG_CLIENT | CFGFLA
 MACRO_CONFIG_INT(QmJumpHintSize, qm_jump_hint_size, 10, 0, 50, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Jump hint font size")
 
 // Friends - 好友
+MACRO_CONFIG_INT(QmFriendAutoFollow, qm_friend_auto_follow, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow this friend across servers")
 MACRO_CONFIG_INT(QmFriendAutoFollowDelay, qm_friend_auto_follow_delay, 3, 0, 30, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-follow friend server switch delay (seconds)")
 
 // 合影渲染界面的选项记住上次选择：这三个值原本只存在内存里，重启就回到默认，

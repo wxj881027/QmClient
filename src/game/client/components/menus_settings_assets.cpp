@@ -5067,16 +5067,12 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		}
 		Callback(25.0f);
 	};
-	auto ComputeToolbarWidth = [&]() {
-		float Width = 0.0f;
-		ForEachToolbarButtonWidth([&](float ButtonWidth) {
-			if(Width > 0.0f)
-				Width += ToolbarGap;
-			Width += ButtonWidth;
-		});
-		return Width;
-	};
-	const float ToolbarWidth = ComputeToolbarWidth();
+	std::array<float, 6> aToolbarButtonWidths{};
+	int ToolbarButtonCount = 0;
+	ForEachToolbarButtonWidth([&](float ButtonWidth) {
+		dbg_assert(ToolbarButtonCount < (int)aToolbarButtonWidths.size(), "toolbar button overflow");
+		aToolbarButtonWidths[ToolbarButtonCount++] = ButtonWidth;
+	});
 	constexpr float AssetsSortGap = ui_token::assets_card::FOOTER_CONTROL_GAP;
 	constexpr float FooterControlInsetY = ui_token::assets_card::FOOTER_CONTROL_INSET_Y;
 	const char *apSortFieldNames[2] = {Localize("Name"), Localize("Author")};
@@ -5094,11 +5090,14 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	const float FooterControlHeight = std::max(0.0f, ms_ButtonHeight - FooterControlInsetY);
 	const float AssetsSortDirectionWidth = std::max(ui_token::assets_card::FOOTER_SORT_DIRECTION_WIDTH, FooterControlHeight);
 	const float SortControlsWidth = AssetsSortFieldWidth + AssetsSortGap + AssetsSortDirectionWidth;
-	// 底部工具栏永远保持单行：搜索框优先让出宽度（夹在最小/最大档内），
-	// 不再把搜索拉满整行、把按钮挤到第二行。
-	const float ResolvedSearchWidth = AssetsFooterSearchWidth(MainView.w, ToolbarWidth, ToolbarGap, SortControlsWidth, AssetsSortGap);
-	const float LeftFooterClusterWidth = ResolvedSearchWidth + AssetsSortGap + SortControlsWidth;
-	const float FooterHeight = ms_ButtonHeight;
+	// 底部工具栏优先保持单行（搜索框让出宽度）；放不下时搜索/排序独占首行，
+	// 工具按钮在下方按面板宽度换行，避免平板与窄窗口里越出内容面板右侧。
+	const SAssetsFooterLayout FooterLayout = ResolveAssetsFooterLayout(
+		MainView.w, aToolbarButtonWidths.data(), ToolbarButtonCount, ToolbarGap,
+		SortControlsWidth, AssetsSortGap, ms_ButtonHeight, ui_token::assets_card::FOOTER_CONTROL_GAP);
+	const float ResolvedSearchWidth = FooterLayout.m_SearchWidth;
+	const float LeftFooterClusterWidth = FooterLayout.m_LeftClusterWidth;
+	const float FooterHeight = FooterLayout.m_FooterHeight;
 
 	// skin selector
 	MainView.HSplitTop(MainView.h - 10.0f - FooterHeight, &CustomList, &MainView);
@@ -8804,8 +8803,10 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	CUIRect ToolbarArea;
 	CUIRect SearchFieldRect, SortFieldRect, SortDirectionRect;
 	{
+		CUIRect FirstRow = Footer;
+		FirstRow.h = FooterLayout.m_RowHeight;
 		CUIRect LeftCluster;
-		Footer.VSplitLeft(LeftFooterClusterWidth, &LeftCluster, &ToolbarArea);
+		FirstRow.VSplitLeft(LeftFooterClusterWidth, &LeftCluster, &ToolbarArea);
 		LeftCluster.VSplitLeft(ResolvedSearchWidth, &SearchFieldRect, &LeftCluster);
 		LeftCluster.VSplitLeft(AssetsSortGap, nullptr, &LeftCluster);
 		LeftCluster.VSplitLeft(AssetsSortFieldWidth, &SortFieldRect, &LeftCluster);
@@ -8861,14 +8862,27 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		s_CombinedCardReflow.Reset();
 	}
 
-	float ToolbarX = ToolbarArea.x + std::max(0.0f, ToolbarArea.w - ToolbarWidth);
-	float ToolbarY = ToolbarArea.y;
-	const float ToolbarRowStartX = ToolbarX;
+	const float ToolbarAvailableWidth = FooterLayout.m_ToolbarInline ? ToolbarArea.w : Footer.w;
+	const float ToolbarLeft = FooterLayout.m_ToolbarInline ? ToolbarArea.x + std::max(0.0f, ToolbarArea.w - FooterLayout.m_ToolbarWidth) : Footer.x;
+	float ToolbarX = ToolbarLeft;
+	float ToolbarY = FooterLayout.m_ToolbarInline ? ToolbarArea.y : Footer.y + FooterLayout.m_RowHeight + FooterLayout.m_RowGap;
+	float ToolbarRowWidth = 0.0f;
 	auto PlaceToolbarButton = [&](CUIRect &ButtonRect, float ButtonWidth) {
-		if(ToolbarX > ToolbarRowStartX)
+		const float Width = std::clamp(ButtonWidth, 0.0f, std::max(0.0f, ToolbarAvailableWidth));
+		if(ToolbarRowWidth > 0.0f && ToolbarRowWidth + ToolbarGap + Width > ToolbarAvailableWidth + 0.001f)
+		{
+			ToolbarRowWidth = 0.0f;
+			ToolbarX = ToolbarLeft;
+			ToolbarY += FooterLayout.m_RowHeight + FooterLayout.m_RowGap;
+		}
+		if(ToolbarRowWidth > 0.0f)
+		{
 			ToolbarX += ToolbarGap;
-		ButtonRect = {ToolbarX, ToolbarY + 5.0f, ButtonWidth, std::max(0.0f, ms_ButtonHeight - 5.0f)};
-		ToolbarX += ButtonWidth;
+			ToolbarRowWidth += ToolbarGap;
+		}
+		ButtonRect = {ToolbarX, ToolbarY + FooterControlInsetY, Width, FooterControlHeight};
+		ToolbarX += Width;
+		ToolbarRowWidth += Width;
 	};
 	if(ShowEntityPreviewToggle)
 		PlaceToolbarButton(EntityPreviewButton, EntityPreviewButtonWidth);

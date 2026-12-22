@@ -317,7 +317,7 @@ void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float Hand
 {
 	const CSkin::CSkinTextures *pSkinTextures = pInfo->m_CustomColoredSkin ? &pInfo->m_ColorableRenderSkin : &pInfo->m_OriginalRenderSkin;
 
-	if(!g_Config.m_QmRainbowTees) // TClient
+	if(!g_Config.m_QmRainbowEnabled || !g_Config.m_QmRainbowTees) // TClient
 		Graphics()->SetColor(pInfo->m_ColorBody.WithAlpha(Alpha));
 	Graphics()->QuadsSetRotation(HandAngle);
 	Graphics()->TextureSet(pSkinTextures->m_HandsOutline);
@@ -813,7 +813,7 @@ void CPlayers::RenderHook(
 	// TClient
 	bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
-	if(g_Config.m_QmRainbowHook && !DontOthers)
+	if(g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers)
 		Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
 
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, HookPos.x, HookPos.y);
@@ -836,7 +836,7 @@ void CPlayers::RenderHook(
 	Graphics()->QuadsSetRotation(0);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 
-	if(g_Config.m_QmRainbowHook && !DontOthers)
+	if(g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers)
 		Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
 
 	CQmTeeRenderOverride Hand(pRenderInfo);
@@ -1096,7 +1096,7 @@ void CPlayers::RenderPlayer(
 
 			// TClient
 			const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
-			if(g_Config.m_QmRainbowWeapon && !DontOthers)
+			if(g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && !DontOthers)
 				Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
 
 			float Recoil = 0.0f;
@@ -1330,7 +1330,7 @@ void CPlayers::RenderPlayer(
 		SQmTeeHueCycleConfig HueCycleConfig;
 		HueCycleConfig.m_Enabled = g_Config.m_QmCycleTeeHue != 0;
 		HueCycleConfig.m_PlayerUsesCustomColors = true;
-		HueCycleConfig.m_TClientRainbowTees = g_Config.m_QmRainbowTees != 0;
+		HueCycleConfig.m_TClientRainbowTees = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowTees != 0;
 		HueCycleConfig.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
 		HueCycleConfig.m_TimeSeconds = Now.count() / 1000000000.0;
 		HueCycleConfig.m_SixupIndex = g_Config.m_ClDummy;
@@ -1671,7 +1671,7 @@ void CPlayers::RenderPlayerGhost(
 
 			// TClient
 			const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
-			if(g_Config.m_QmRainbowWeapon && !DontOthers)
+			if(g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && !DontOthers)
 				Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
 
 			float Recoil = 0.0f;

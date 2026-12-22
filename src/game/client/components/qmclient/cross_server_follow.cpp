@@ -94,7 +94,7 @@ bool CCrossServerFollow::CanFollowClientId(int ClientId) const
 
 bool CCrossServerFollow::Start(const char *pName, const char *pClan, const CServerInfo *pImmediateServerHint)
 {
-	if(!pName || !pName[0] || Client()->State() > IClient::STATE_DEMOPLAYBACK ||
+	if(g_Config.m_QmFriendAutoFollow == 0 || !pName || !pName[0] || Client()->State() > IClient::STATE_DEMOPLAYBACK ||
 		IsLocalIdentity({true, pName, pClan ? pClan : ""}))
 		return false;
 
@@ -104,7 +104,7 @@ bool CCrossServerFollow::Start(const char *pName, const char *pClan, const CServ
 
 bool CCrossServerFollow::StartByClientId(int ClientId)
 {
-	if(!CanFollowClientId(ClientId))
+	if(g_Config.m_QmFriendAutoFollow == 0 || !CanFollowClientId(ClientId))
 		return false;
 
 	const auto &Player = GameClient()->m_aClients[ClientId];
@@ -210,6 +210,11 @@ void CCrossServerFollow::OnStateChange(int NewState, int OldState)
 
 void CCrossServerFollow::OnUpdate()
 {
+	if(IsActive() && g_Config.m_QmFriendAutoFollow == 0)
+	{
+		Stop();
+		return;
+	}
 	if(IsActive())
 		UpdateFollow(FollowTime());
 }

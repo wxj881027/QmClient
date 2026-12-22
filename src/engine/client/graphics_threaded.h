@@ -970,8 +970,8 @@ public:
 	void UseBackdropRegion(SBackdropRegion Region)
 	{
 		m_pBackdropLast = nullptr;
-		if(m_pFinalBackdropPass && !m_BackdropRegions.Add(Region))
-			m_pFinalBackdropPass = nullptr;
+		if(m_pFinalBackdropPass)
+			m_BackdropRegions.Add(Region);
 	}
 
 	void DiscardUnusedBackdrop(bool ClipPyramid = false)
@@ -1146,18 +1146,27 @@ public:
 private:
 	void ClipBackdropPyramid()
 	{
-		// 只处理一次捕获和紧随其后的完整 Dual Kawase 链。先验证所有连接，
+		// 只处理一次捕获和紧随其后的完整 Dual Kawase 链；半分辨率捕获先经过一次
+		// Karis 降采样再进入常规金字塔，因此允许链首多一个 pass。先验证所有连接，
 		// 避免对其他模式、交错绘制或中途失败的链裁剪输入。
-		constexpr int Levels = IGraphics::DUAL_KAWASE_PYRAMID_LEVELS;
-		constexpr int NumPasses = 2 * Levels;
-		if(m_BackdropCommands != 1 + 3 * NumPasses || !IGraphics::UsesDualKawasePyramid(m_pFinalBackdropPass->m_Mode))
+		constexpr int MaxLevels = IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS;
+		constexpr int MaxPasses = 2 * MaxLevels + 1;
+		if(m_BackdropCommands < 1 + 3 * 2 || (m_BackdropCommands - 1) % 3 != 0 ||
+			!IGraphics::UsesDualKawasePyramid(m_pFinalBackdropPass->m_Mode))
+			return;
+		const int NumPasses = static_cast<int>((m_BackdropCommands - 1) / 3);
+		const bool HasKarisDownsample = NumPasses % 2 != 0;
+		const int RegularPasses = NumPasses - (HasKarisDownsample ? 1 : 0);
+		const int Levels = RegularPasses / 2;
+		if(RegularPasses < 2 * IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS || RegularPasses > 2 * MaxLevels ||
+			NumPasses > MaxPasses || RegularPasses != Levels * 2)
 			return;
 		SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head();
 		if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_CAPTURE_BACKBUFFER)
 			return;
 		auto *pCapture = static_cast<SCommand_RenderTarget_CaptureBackbuffer *>(pCmd);
 		int Source = pCapture->m_TargetId;
-		std::array<SCommand_RenderTarget_GaussianBlurPass *, NumPasses> apPasses;
+		std::array<SCommand_RenderTarget_GaussianBlurPass *, MaxPasses> apPasses{};
 		for(int i = 0; i < NumPasses; ++i)
 		{
 			pCmd = pCmd->m_pNext;
@@ -1168,12 +1177,17 @@ private:
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
 				return;
 			auto *pPass = static_cast<SCommand_RenderTarget_GaussianBlurPass *>(pCmd);
-			const bool FinalNoise = i == NumPasses - 1 && pPass->m_Mode == IGraphics::EBlurMode::NOISE;
+			const int ChainIndex = i - (HasKarisDownsample ? 1 : 0);
+			const bool LeadingDownsample = HasKarisDownsample && i == 0;
+			const bool FinalNoise = ChainIndex == RegularPasses - 1 && pPass->m_Mode == IGraphics::EBlurMode::NOISE;
+			const bool ExpectedUpsample = ChainIndex >= Levels;
+			const int ExpectedPass = LeadingDownsample ? 0 : (ChainIndex < Levels ? (ChainIndex == 0 ? 0 : 4) : (FinalNoise ? 2 : 1));
 			if(Source < 0 || Destination < 0 || Source == Destination || pPass->m_SourceTargetId != Source ||
-				pPass->m_Mode != m_pFinalBackdropPass->m_Mode || pPass->m_Upsample != (i >= Levels) ||
-				pPass->m_Pass != (i < Levels ? 0 : (FinalNoise ? 2 : 1)) ||
+				pPass->m_Mode != m_pFinalBackdropPass->m_Mode || pPass->m_Upsample != (LeadingDownsample ? false : ExpectedUpsample) ||
+				pPass->m_Pass != ExpectedPass ||
 				pPass->m_SourceSize.x <= 0 || pPass->m_SourceSize.y <= 0 ||
 				pPass->m_DestinationSize.x <= 0 || pPass->m_DestinationSize.y <= 0 ||
+				(LeadingDownsample && (pPass->m_DestinationSize.x >= pPass->m_SourceSize.x || pPass->m_DestinationSize.y >= pPass->m_SourceSize.y)) ||
 				(i > 0 && apPasses[i - 1]->m_DestinationSize != pPass->m_SourceSize))
 				return;
 			apPasses[i] = pPass;
@@ -1685,7 +1699,8 @@ public:
 	void UseBackdropCommands() override { m_pCommandBuffer->UseBackdropCommands(); }
 	void UseBackdropRegion(SBackdropRegion Region) override { m_pCommandBuffer->UseBackdropRegion(Region); }
 	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override;
-	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
+	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
+	bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) override;
 	bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
 	CRenderTargetReadbackHandle BeginRenderTargetReadback(CRenderTargetHandle Target) override;
 	ERenderTargetReadbackState PollRenderTargetReadback(CRenderTargetReadbackHandle Handle) override;

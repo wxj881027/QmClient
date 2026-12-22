@@ -38,6 +38,8 @@ namespace
 		qm_storage::CACHE_MAPS_DIR,
 		qm_storage::CACHE_MAP_COVERS_DIR,
 		qm_storage::CACHE_MAP_PREVIEWS_DIR,
+		qm_storage::CACHE_THEMES_DIR,
+		qm_storage::CACHE_THEME_PREVIEWS_DIR,
 		qm_storage::CACHE_SETTINGS_DIR,
 		qm_storage::CACHE_SOCIAL_DIR,
 		qm_storage::STATE_DIR,

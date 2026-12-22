@@ -42,7 +42,11 @@ TEST(SettingsMobilePages, MobileKeepsSpectatorPages)
 TEST(SettingsMobilePages, DesktopHidesNothing)
 {
 	for(int Page = 0; Page < CMenus::SETTINGS_LENGTH; ++Page)
+	{
+		if(!SettingsPageVisibleInBuild(Page))
+			continue;
 		EXPECT_FALSE(SettingsPageHiddenForMobile(Page, false)) << "page " << Page;
+	}
 }
 
 // 语言、玩家、配置档只从其他入口进入，左右栏在所有平台都不列出它们。

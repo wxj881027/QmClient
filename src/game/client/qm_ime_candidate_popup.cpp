@@ -259,10 +259,10 @@ namespace
 		PanelDropB.y += Ime.m_ShadowY * 1.7f;
 		DrawRoundedSurface(pGraphics, PanelDropB, WithAlpha(Ime.m_PanelShadow, Alpha * 0.28f), ColorRGBA(), SurfaceParams);
 
-		SurfaceParams.m_BorderWidth = Ime.m_BorderInset;
+		SurfaceParams.m_BorderWidth = Appearance.m_BorderEnabled ? Ime.m_BorderInset : 0.0f;
 		if(Appearance.m_Background.HasTransparency() && g_Config.m_QmGaussianBlur != 0)
 			Ui.RenderGaussianBlur(Panel, Alpha * UserOpacity, SurfaceParams.m_Corners, SurfaceParams.m_Radius);
-		DrawRoundedGradientSurface(pGraphics, Panel, Appearance.m_Background, Alpha, WithAlpha(Ime.m_PanelBorder, Alpha * UserOpacity), SurfaceParams);
+		DrawRoundedGradientSurface(pGraphics, Panel, Appearance.m_Background, Alpha, WithAlpha(Appearance.m_BorderColor, Alpha), SurfaceParams);
 	}
 } // namespace
 
@@ -510,7 +510,6 @@ void QmImeRenderStylePreview(CGameClient *pGameClient, const CUIRect &Rect)
 		Rect.y + (Rect.h - Height) * 0.5f, Row.m_TargetLayout.m_PanelWidth, Height};
 	SRoundedSurfaceParams Params;
 	Params.m_Radius = Height * 0.5f;
-	Params.m_BorderWidth = Ime.m_BorderInset;
 	Params.m_PixelSize = pGameClient->Ui()->PixelSize();
 	DrawImePanelSurface(*pGameClient->Ui(), Panel, Appearance, Params.m_Radius, 1.0f, Params.m_PixelSize);
 	const auto Layout = qm_ime_overlay::BuildCandidateRowLayoutForPanel(Row.m_aMeasures, Row.m_Viewport.m_Count, Row.m_LayoutConfig, Panel);

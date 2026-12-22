@@ -573,8 +573,8 @@ namespace
 		{
 			"qm:hud_notifications",
 			Localizable("Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box."),
-			Localizable("Turn on \"Enable HUD notification bar\", then choose \"Show important server prompts as notifications\" or \"Route Echo messages to notifications\"; \"Personal adjustments\" holds display duration, text size, animation and colors."),
-			Localizable("System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under \"Personal adjustments\"."),
+			Localizable("Turn on \"Enable HUD notification bar\", then choose \"Take over server information\" or \"Take over Echo messages\"; server-message categories toggle under \"Take over server information\", while \"Personal adjustments\" holds display duration, text size, animation and colors."),
+			Localizable("System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under \"Personal adjustments\"."),
 		},
 		{
 			"qm:ime",

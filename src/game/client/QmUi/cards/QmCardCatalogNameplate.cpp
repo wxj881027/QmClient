@@ -83,6 +83,11 @@ namespace qm_card_catalog
 
 				CheckBox(Flow, "cl_nameplates_always", Localize("Always show nameplates regardless of distance"), &g_Config.m_ClNamePlatesAlways);
 				CheckBox(Flow, "appearance-show-clan-above-name-plates", Localize("Show clan above name plates"), &g_Config.m_ClNamePlatesClan);
+				// 战队名尺寸只在上面的开关打开后出现：收起时整块不声明，展开按行长高。
+				if(const auto ClanPlatesSizeRevealScope = SettingsDependentRows::Reveal("clan-plates-size", pMenus, Flow, g_Config.m_ClNamePlatesClan))
+				{
+					NumericField(Flow, "appearance-clan-plates-size", Localize("Clan plates size"), &g_Config.m_ClNamePlatesClanSize, -50, 100);
+				}
 				pMenus->DoSettingsToggleGroup(Page, Tab, Tab, Content,
 					{
 						{&g_Config.m_ClNamePlatesTeamcolors, "appearance-name-plates-team-colors", Localize("Use team colors for name plates")},
@@ -90,19 +95,6 @@ namespace qm_card_catalog
 					},
 					Metrics, Flow.Input());
 				CheckBox(Flow, "appearance-show-client-ids-name-plates", Localize("Show client IDs in name plates"), &g_Config.m_ClNamePlatesIds);
-
-				CheckBox(Flow, "tclient-nameplate-ping-circle", Localize("Show ping colored circle in nameplates"), &g_Config.m_QmNameplatePingCircle);
-				CheckBox(Flow, "tclient-nameplate-country", Localize("Show country flags in nameplates"), &g_Config.m_QmNameplateCountry);
-				CheckBox(Flow, "tclient-nameplate-skins", Localize("Show skin names in nameplate"), &g_Config.m_QmNameplateSkins);
-
-				NumericField(Flow, "appearance-name-plates-size", Localize("Name plates size"), &g_Config.m_ClNamePlatesSize, -50, 100);
-				NumericField(Flow, "appearance-name-plates-offset", Localize("Name plates offset"), &g_Config.m_ClNamePlatesOffset, 10, 50);
-				// 战队名尺寸只在上面的开关打开后出现：收起时整块不声明，展开按行长高。
-				if(const auto ClanPlatesSizeRevealScope = SettingsDependentRows::Reveal("clan-plates-size", pMenus, Flow, g_Config.m_ClNamePlatesClan))
-				{
-					NumericField(Flow, "appearance-clan-plates-size", Localize("Clan plates size"), &g_Config.m_ClNamePlatesClanSize, -50, 100);
-				}
-				NumericField(Flow, "appearance-coords-size", Localize("Coords size"), &g_Config.m_ClNamePlatesCoordsSize, -50, 100);
 				// 客户端 ID 的两行随开关展开；内层「单独一行 → 字号」再套一层，两层各自动画，互不抢系数。
 				if(const auto ClientIdsRevealScope = SettingsDependentRows::Reveal("client-ids", pMenus, Flow, g_Config.m_ClNamePlatesIds))
 				{
@@ -112,6 +104,14 @@ namespace qm_card_catalog
 						NumericField(Flow, "appearance-client-ids-size", Localize("Client IDs size"), &g_Config.m_ClNamePlatesIdsSize, ConfigLimits::ClNamePlatesIdsSize.m_Min, ConfigLimits::ClNamePlatesIdsSize.m_Max);
 					}
 				}
+
+				CheckBox(Flow, "tclient-nameplate-ping-circle", Localize("Show ping colored circle in nameplates"), &g_Config.m_QmNameplatePingCircle);
+				CheckBox(Flow, "tclient-nameplate-country", Localize("Show country flags in nameplates"), &g_Config.m_QmNameplateCountry);
+				CheckBox(Flow, "tclient-nameplate-skins", Localize("Show skin names in nameplate"), &g_Config.m_QmNameplateSkins);
+
+				NumericField(Flow, "appearance-name-plates-size", Localize("Name plates size"), &g_Config.m_ClNamePlatesSize, -50, 100);
+				NumericField(Flow, "appearance-name-plates-offset", Localize("Name plates offset"), &g_Config.m_ClNamePlatesOffset, 10, 50);
+				NumericField(Flow, "appearance-coords-size", Localize("Coords size"), &g_Config.m_ClNamePlatesCoordsSize, -50, 100);
 			};
 		}
 		else if(str_comp(pStableId, "deck:appearance-name-plate-text") == 0)

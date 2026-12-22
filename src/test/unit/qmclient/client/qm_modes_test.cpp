@@ -767,6 +767,16 @@ TEST(QmFocusMode, ChatFiltersSeparatePlayerSystemAndEchoMessages)
 	EXPECT_TRUE(ShouldRenderFocusFilteredChatLine(false, false, false, true, -1, false, false));
 }
 
+TEST(QmFocusMode, ServerNotificationVisibilityFollowsMessageClass)
+{
+	EXPECT_TRUE(ShouldHideFocusServerNotification(true, false, true));
+	EXPECT_FALSE(ShouldHideFocusServerNotification(true, false, false));
+	EXPECT_TRUE(ShouldHideFocusServerNotification(false, true, false));
+	EXPECT_FALSE(ShouldHideFocusServerNotification(false, true, true));
+	EXPECT_FALSE(ShouldHideFocusServerNotification(false, false, true));
+	EXPECT_FALSE(ShouldHideFocusServerNotification(false, false, false));
+}
+
 TEST(QmFocusMode, UnknownChatLinesFollowSystemMessageVisibility)
 {
 	EXPECT_FALSE(ShouldRenderFocusFilteredChatLine(false, false, true, false, -3, false, false));

@@ -21,13 +21,14 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsPreview.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
-#include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/bind_index.h>
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/qm_music_hook_registry.h>
@@ -159,17 +160,17 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 		}
 	}
 
+	// 灵动岛外观属于「Enable Dynamic Island」从属块；背景色收进卡片自己的「个性调整」。
+	// 个性调整统一放在卡片最底部，不插在顶层并列开关之间。
 	if(const auto IslandPersonalization = SettingsDependentRows::Reveal("island-personalization", this, Flow, g_Config.m_QmHudIslandEnabled))
 	{
-		float SectionReveal = 0.0f;
-		if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
-			return;
-		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
 		static CButtonContainer s_DynamicIslandBgColorId;
-		// 颜色弹窗里的 A(透明度) 是整块板的通透度（亚克力）：开高斯模糊时模糊照旧，
-		// 板越透越看得见后面的画面；A=0 时整块板连外圈阴影一起消失。
+		float SectionReveal = 0.0f;
+		if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
 		{
+			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+			// 颜色弹窗里的 A(透明度) 是整块板的通透度（亚克力）：开高斯模糊时模糊照旧，
+			// 板越透越看得见后面的画面；A=0 时整块板连外圈阴影一起消失。
 			CUIRect ColorRow;
 			if(Flow.Control("hud-QmHudIslandBgColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(LineSpacing)))
 			{
@@ -295,20 +296,103 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 	const auto Active = GameClient()->m_MusicAppWatcher.ActiveSource();
 	CUIRect Preview;
 	if(Flow.Control("qm-world-lyrics-preview", LineHeight * 4.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
-		Flow.Drawing() && !PrewarmOnly && !Ui()->DrawingSuppressed() && g_Config.m_QmLyricsEnable)
+		Flow.Drawing() && !PrewarmOnly && g_Config.m_QmLyricsEnable)
 	{
-		Preview.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-		Ui()->ClipEnable(&Preview);
-		GameClient()->m_LyricsPresentation.RenderWorldLyricsPreview(Preview);
-		Ui()->ClipDisable();
+		ui_widget::RenderSettingsPreviewBox(Ui(), Preview, 0.0f, [&](CUi *, const CUIRect &ContentRect) {
+			GameClient()->m_LyricsPresentation.RenderWorldLyricsPreview(ContentRect);
+		});
 	}
+	// 唱歌行自带从属的按键绑定行：只有开启唱歌后才出现，直接读写 +qm_sing 绑定。
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
 		{
 			{&g_Config.m_QmWorldLyrics, "World lyrics", Localize("World lyrics"), nullptr, 0, Localize("Show floating lyrics in the map")},
 			{&g_Config.m_QmSinging, "Singing", Localize("Singing"), nullptr, 0, Localize("Double-tap the bound key within 400 ms to send the current lyric to public chat")},
+		},
+		CurrentSettingsContentMetrics(), !PrewarmOnly);
+	if(const auto SingingKeyRows = SettingsDependentRows::Reveal("lyrics-singing-key", this, Flow, g_Config.m_QmSinging))
+	{
+		static CButtonContainer s_ReaderButtonSingingKey, s_ClearButtonSingingKey;
+		CUIRect Row, LabelColumn, ControlColumn;
+		if(Flow.Control("qm-lyrics-singing-key", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			RenderQmHudLabel("qm-lyrics-singing-key", &LabelColumn, Localize("Singing key"), CurrentSettingsContentMetrics().m_BodySize);
+			const CBindSlot Bind = QmLookupCommandBind(GameClient()->m_Binds, "+qm_sing");
+			const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&s_ReaderButtonSingingKey, &s_ClearButtonSingingKey, &ControlColumn, Bind, false);
+			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Result.m_Bind != Bind)
+				GameClient()->m_Binds.Rebind(Bind, Result.m_Bind, "+qm_sing");
+		}
+	}
+	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
+		{
 			{&g_Config.m_QmHumming, "Humming", Localize("Humming"), nullptr, 0, Localize("Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait")},
 		},
 		CurrentSettingsContentMetrics(), !PrewarmOnly);
+	if(const auto KugouActionsRows = SettingsDependentRows::Reveal("kugou-actions", this, Flow, Active == EQmMusicSource::KUGOU))
+	{
+		CUIRect Row, SetupButton, RestoreButton;
+		if(Flow.Control("hud-lyrics-kugou-actions", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		{
+			static ui_widget::SSettingsActionGroupState s_KugouActionWidths;
+			const char *apActionLabels[] = {Localize("Set up Kugou lyrics"), Localize("Restore Kugou files")};
+			const auto Actions = ui_widget::PrepareSettingsActionGroup(*Ui(), s_KugouActionWidths, Row, apActionLabels, 2, CurrentSettingsContentMetrics());
+			SetupButton = Actions.m_aButtons[0];
+			RestoreButton = Actions.m_aButtons[1];
+			static CButtonContainer s_KugouSetup, s_KugouRestore;
+			const bool Setup = DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, &s_KugouSetup, "qmclient-kugou-setup", Localize("Set up Kugou lyrics"), 0, &SetupButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+			const bool Restore = DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, &s_KugouRestore, "qmclient-kugou-restore", Localize("Restore Kugou files"), 0, &RestoreButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+			// 预热和只读布局阶段只绘制按钮，安装文件操作由 helper 再次明确确认。
+			if(!PrewarmOnly && !Ui()->RenderOnly() && (Setup || Restore))
+				GameClient()->m_MusicLyricsIntegration.RunKugouSetup(Restore);
+		}
+	}
+	if(const auto HookStatusRows = SettingsDependentRows::Reveal("hook-status", this, Flow, Active == EQmMusicSource::KUGOU || Active == EQmMusicSource::QQMUSIC))
+	{
+		CUIRect Row;
+		if(Flow.Control("qmclient-music-hook-status", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		{
+			char aStatus[512] = {};
+			GameClient()->m_MusicLyricsIntegration.GetStatus(aStatus, sizeof(aStatus));
+			RenderQmHudLabel("qmclient-music-hook-status", &Row, aStatus, CurrentSettingsContentMetrics().m_BodySize);
+		}
+	}
+	if(const auto SpotifyLyricsRevealScope = SettingsDependentRows::Reveal("spotify-lyrics", this, Flow, Active == EQmMusicSource::SPOTIFY))
+	{
+		static CLineInput s_SpotifySpDc(g_Config.m_QmSpotifySpDc, sizeof(g_Config.m_QmSpotifySpDc));
+		CUIRect Row, LabelColumn, InputColumn;
+		if(Flow.Control("qmclient-lyrics-spotify-sp-dc", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &InputColumn);
+			RenderQmHudLabel("qmclient-lyrics-spotify-sp-dc", &LabelColumn, "spotify_ck", CurrentSettingsContentMetrics().m_BodySize);
+			static ui_widget::SPasswordFieldState s_SpotifySpDcState;
+			IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_lyrics_spotify_text_inputs");
+			ui_widget::SPasswordFieldOptions SpDcOptions;
+			SpDcOptions.m_pPlaceholder = Localize("Paste sp_dc from Spotify web cookies");
+			SpDcOptions.m_FontSize = CurrentSettingsContentMetrics().m_BodySize;
+			ui_widget::PasswordField(TextInputCtx, &s_SpotifySpDc, InputColumn, &s_SpotifySpDcState, SpDcOptions);
+		}
+	}
+	// LX Music 由本机 HTTP 轮询，正常连接状态不再占一行正文；只有需要开启开放 API 时给出操作按钮。
+	if(const auto LxOptionsRows = SettingsDependentRows::Reveal("lx-options", this, Flow, Active == EQmMusicSource::LX_MUSIC))
+	{
+		CUIRect Row;
+		// 开放 API 已开启时不再显示按钮:点它只会得到「已经是开启状态」。
+		// 写入动作必须由用户触发,因为 LX 退出时会覆盖配置文件。
+		if(const auto SetupRows = SettingsDependentRows::Reveal("lx-api-setup", this, Flow, GameClient()->m_LxMusicIntegration.NeedsOpenApiSetup()))
+		{
+			if(Flow.Control("qmclient-lyrics-lxmusic-enable-api", CurrentSettingsContentMetrics().m_LineHeight, Row))
+			{
+				static CButtonContainer s_LxEnableApi;
+				if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD,
+					   &s_LxEnableApi, "qmclient-lyrics-lxmusic-enable-api", Localize("Turn on LX Music open API"), 0, &Row,
+					   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE) &&
+					!PrewarmOnly && !Ui()->RenderOnly())
+					GameClient()->m_LxMusicIntegration.EnableOpenApi();
+			}
+			Flow.Space(LineSpacing);
+		}
+	}
+	// 个性调整统一放在卡片最底部，即使上方还有来源相关的操作或状态行。
 	float SectionReveal = 0.0f;
 	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:lyrics", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
 	{
@@ -354,122 +438,11 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);
 	}
-	if(const auto KugouActionsRows = SettingsDependentRows::Reveal("kugou-actions", this, Flow, Active == EQmMusicSource::KUGOU))
-	{
-		CUIRect Row, SetupButton, RestoreButton;
-		if(Flow.Control("hud-lyrics-kugou-actions", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			static ui_widget::SSettingsActionGroupState s_KugouActionWidths;
-			const char *apActionLabels[] = {Localize("Set up Kugou lyrics"), Localize("Restore Kugou files")};
-			const auto Actions = ui_widget::PrepareSettingsActionGroup(*Ui(), s_KugouActionWidths, Row, apActionLabels, 2, CurrentSettingsContentMetrics());
-			SetupButton = Actions.m_aButtons[0];
-			RestoreButton = Actions.m_aButtons[1];
-			static CButtonContainer s_KugouSetup, s_KugouRestore;
-			const bool Setup = DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, &s_KugouSetup, "qmclient-kugou-setup", Localize("Set up Kugou lyrics"), 0, &SetupButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-			const bool Restore = DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, &s_KugouRestore, "qmclient-kugou-restore", Localize("Restore Kugou files"), 0, &RestoreButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-			// 预热和只读布局阶段只绘制按钮，安装文件操作由 helper 再次明确确认。
-			if(!PrewarmOnly && !Ui()->RenderOnly() && (Setup || Restore))
-				GameClient()->m_MusicLyricsIntegration.RunKugouSetup(Restore);
-		}
-	}
-	if(const auto HookStatusRows = SettingsDependentRows::Reveal("hook-status", this, Flow, Active == EQmMusicSource::KUGOU || Active == EQmMusicSource::QQMUSIC))
-	{
-		CUIRect Row;
-		if(Flow.Control("qmclient-music-hook-status", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			char aStatus[512] = {};
-			GameClient()->m_MusicLyricsIntegration.GetStatus(aStatus, sizeof(aStatus));
-			RenderQmHudLabel("qmclient-music-hook-status", &Row, aStatus, CurrentSettingsContentMetrics().m_BodySize);
-		}
-	}
-	if(const auto SpotifyLyricsRevealScope = SettingsDependentRows::Reveal("spotify-lyrics", this, Flow, Active == EQmMusicSource::SPOTIFY))
-	{
-		static CLineInput s_SpotifySpDc(g_Config.m_QmSpotifySpDc, sizeof(g_Config.m_QmSpotifySpDc));
-		CUIRect Row, LabelColumn, InputColumn;
-		if(Flow.Control("qmclient-lyrics-spotify-sp-dc", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &InputColumn);
-			RenderQmHudLabel("qmclient-lyrics-spotify-sp-dc", &LabelColumn, "spotify_ck", CurrentSettingsContentMetrics().m_BodySize);
-			static ui_widget::SPasswordFieldState s_SpotifySpDcState;
-			IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_lyrics_spotify_text_inputs");
-			ui_widget::SPasswordFieldOptions SpDcOptions;
-			SpDcOptions.m_pPlaceholder = Localize("Paste sp_dc from Spotify web cookies");
-			SpDcOptions.m_FontSize = CurrentSettingsContentMetrics().m_BodySize;
-			ui_widget::PasswordField(TextInputCtx, &s_SpotifySpDc, InputColumn, &s_SpotifySpDcState, SpDcOptions);
-		}
-	}
-	// LX Music 由本机 HTTP 轮询,连接状态只能靠一行文本反馈:
-	// 端口冲突(常见于 LX 数据同步服务)与开放 API 未开启都在这里说明。
-	if(const auto LxOptionsRows = SettingsDependentRows::Reveal("lx-options", this, Flow, Active == EQmMusicSource::LX_MUSIC))
-	{
-		CUIRect Row;
-		// 开放 API 已开启时不再显示按钮:点它只会得到「已经是开启状态」。
-		// 写入动作必须由用户触发,因为 LX 退出时会覆盖配置文件。
-		if(const auto SetupRows = SettingsDependentRows::Reveal("lx-api-setup", this, Flow, GameClient()->m_LxMusicIntegration.NeedsOpenApiSetup()))
-		{
-			if(Flow.Control("qmclient-lyrics-lxmusic-enable-api", CurrentSettingsContentMetrics().m_LineHeight, Row))
-			{
-				static CButtonContainer s_LxEnableApi;
-				if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD,
-					   &s_LxEnableApi, "qmclient-lyrics-lxmusic-enable-api", Localize("Turn on LX Music open API"), 0, &Row,
-					   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE) &&
-					!PrewarmOnly && !Ui()->RenderOnly())
-					GameClient()->m_LxMusicIntegration.EnableOpenApi();
-			}
-			Flow.Space(LineSpacing);
-		}
-		if(Flow.Control("qmclient-lyrics-lxmusic-status", CurrentSettingsContentMetrics().m_LineHeight, Row))
-		{
-			char aStatus[512] = {};
-			GameClient()->m_LxMusicIntegration.GetStatus(aStatus, sizeof(aStatus));
-			RenderQmHudLabel("qmclient-lyrics-lxmusic-status", &Row, aStatus, ui_token::font::BODY);
-		}
-		Flow.Space(LineSpacing);
-	}
 }
 
-void CMenus::RenderQmHudNotificationsBasicContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly)
+void CMenus::RenderQmHudNotificationsContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
-	// 同一个卡片下面还会接「高级选项」的内容，所以这里不能留尾距，否则接缝处会叠成双倍。
-	const auto DeclaredCheckbox = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
-	};
-	const float LineHeight = Metrics.m_LineHeight;
-	const float LineSpacing = Metrics.m_LineSpacing;
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEnabled, "Enable HUD notification bar", Localize("Enable HUD notification bar"), &g_Config.m_QmHudNotificationsEnabled);
-	if(const auto NotificationTypeRows = SettingsDependentRows::Reveal("hud-notifications-enabled", this, Flow, g_Config.m_QmHudNotificationsEnabled != 0))
-	{
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsSystem, "Show important server prompts as notifications", Localize("Show important server prompts as notifications"), &g_Config.m_QmHudNotificationsSystem);
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEcho, "Route Echo messages to notifications", Localize("Route Echo messages to notifications"), &g_Config.m_QmHudNotificationsEcho);
-	}
-	// 「个性调整」折叠行：高级内容在 AdvancedContent 里按同一配置位做显隐，
-	// 这里只负责入口本身；行 id（"Advanced options"）与文案保持不变，搜索与持久化不破。
-	static CButtonContainer s_NotificationsAdvancedFoldRowButton;
-	CUIRect NotificationsAdvancedFoldRow;
-	// 折叠行就是普通一行，行前只留一档行距（不再画分割线）。
-	if(Flow.Control("Advanced options", LineHeight, NotificationsAdvancedFoldRow, ui_token::settings::RowGap(LineSpacing)))
-	{
-		const SSettingsFoldRowStyle NotificationsAdvancedFoldStyle = ResolveSettingsFoldRowStyle(
-			SettingsCardDeckVisualOptions().m_BorderColor,
-			ResolveConfiguredAccentColor().WithAlpha(1.0f));
-		const bool NotificationsAdvancedClicked = SettingsFoldRow(Ui(), &s_NotificationsAdvancedFoldRowButton, NotificationsAdvancedFoldRow, Localize("Personal adjustments"), Metrics.m_SmallSize, g_Config.m_QmHudNotificationsShowAdvanced != 0, NotificationsAdvancedFoldStyle);
-		if(NotificationsAdvancedClicked && Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
-			g_Config.m_QmHudNotificationsShowAdvanced = g_Config.m_QmHudNotificationsShowAdvanced ? 0 : 1;
-	}
-}
-
-void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly)
-{
-	CSettingsContentLayoutFlow Flow(Content);
-	// 这一块由 Basic 内容里的「个性调整」折叠行驱动：显隐走与其它条件行同一条曲线，
-	// 收起动画播完之前继续占位，避免高度先塌、内容再凭空消失。收缩到 0 就不再声明。
-	const float AdvancedProgress = QmSettingsRowProgress("notification-advanced-section", g_Config.m_QmHudNotificationsShowAdvanced != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
-	if(AdvancedProgress <= 0.0f)
-		return;
-	const CSettingsContentRevealScope NotificationsAdvancedRevealScope(Ui(), Flow, AdvancedProgress, "notification-advanced-section", 0.0f, !g_Config.m_QmHudNotificationsShowAdvanced);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space，卡底不会多留一档。
 	const auto DeclaredCheckbox = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
 		CUIRect Row;
@@ -478,69 +451,73 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 	const float LineHeight = Metrics.m_LineHeight;
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsUseCategoryFilters, "Use notification category filters", Localize("Use notification category filters"), &g_Config.m_QmHudNotificationsUseCategoryFilters);
-	if(const auto NotificationFiltersRows = SettingsDependentRows::Reveal("notification-filters", this, Flow, g_Config.m_QmHudNotificationsUseCategoryFilters))
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEnabled, "Enable HUD notification bar", Localize("Enable HUD notification bar"), &g_Config.m_QmHudNotificationsEnabled);
+	if(const auto EnabledRows = SettingsDependentRows::Reveal("hud-notifications-enabled", this, Flow, g_Config.m_QmHudNotificationsEnabled != 0))
 	{
-		DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsSystem, "Take over server information", Localize("Take over server information"), &g_Config.m_QmHudNotificationsSystem);
+		// 服务器消息类别是「接管服务器信息」的从属行；关闭时只收起这一组，
+		// Echo 与「个性调整」保持同级，不能跟着短暂隐藏。
+		if(const auto SystemRows = SettingsDependentRows::Reveal("hud-notifications-system", this, Flow, g_Config.m_QmHudNotificationsSystem != 0))
+		{
+			DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
+				{
+					{&g_Config.m_QmHudNotificationsShowPrompts, "Take over important server prompts", Localize("Take over important server prompts")},
+					{&g_Config.m_QmHudNotificationsShowUnknown, "Take over unknown server messages", Localize("Take over unknown server messages")},
+					{&g_Config.m_QmHudNotificationsShowBasicInfo, "Take over basic server information", Localize("Take over basic server information")},
+					{&g_Config.m_QmHudNotificationsShowHelpInfo, "Take over server help and usage messages", Localize("Take over server help and usage messages")},
+				},
+				Metrics, !PrewarmOnly);
+		}
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsEcho, "Take over Echo messages", Localize("Take over Echo messages"), &g_Config.m_QmHudNotificationsEcho);
+
+		// 外观细调走公共「个性调整」折叠组件：展开状态存 qm_expanded_sections，
+		// 与其它卡片共用同一套动画、裁切与持久化。
+		float SectionReveal = 0.0f;
+		if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:hud_notifications", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
+		{
+			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+			CUIRect Row, LabelColumn, ControlColumn;
+			static CButtonContainer s_QmHudNotificationBgColorId;
 			{
-				{&g_Config.m_QmHudNotificationsShowPrompts, "Show important server prompts", Localize("Show important server prompts")},
-				{&g_Config.m_QmHudNotificationsShowUnknown, "Show unknown server messages", Localize("Show unknown server messages")},
-				{&g_Config.m_QmHudNotificationsShowBasicInfo, "Show basic server information", Localize("Show basic server information")},
-				{&g_Config.m_QmHudNotificationsShowHelpInfo, "Show server help and usage messages", Localize("Show server help and usage messages")},
-			},
-			Metrics, !PrewarmOnly);
-	}
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsCompatSolo, "Detect compatible solo prompts from custom servers", Localize("Detect compatible solo prompts from custom servers"), &g_Config.m_QmHudNotificationsCompatSolo);
-	// Flow.Text 行只带行后间距，没有「行前间距」参数：它上面的间距仍由上一行补一档。
-	Flow.Space(ui_token::settings::RowGap(LineSpacing));
+				CUIRect ColorRow;
+				if(Flow.Control("hud-QmHudNotificationsBgColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
+				{
+					DoLine_ColorPicker(&s_QmHudNotificationBgColorId, Metrics, &ColorRow, Localize("Notification background"), &g_Config.m_QmHudNotificationsBgColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsBgColor, true)), false, nullptr, true);
+				}
+			}
 
-	CUIRect Row, LabelColumn, ControlColumn;
-	Flow.Text("qmclient-notifications-basic-info-note", Localize("Join, version, rules, and help messages stay in chat instead of popups"), 0.0f, Metrics.m_SmallSize, 0.0f, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [this, &Metrics](const CUIRect &Rect, const char *pText) {
-			CUIRect NoteRect = Rect;
-			TextRender()->TextColor(ColorRGBA(0.9f, 0.9f, 0.9f, 0.8f));
-			RenderQmHudLabel("qmclient-notifications-basic-info-note", &NoteRect, pText, Metrics.m_SmallSize);
-			TextRender()->TextColor(TextRender()->DefaultTextColor()); });
-	static CButtonContainer s_QmHudNotificationBgColorId;
-	{
-		CUIRect ColorRow;
-		if(Flow.Control("hud-QmHudNotificationsBgColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
-		{
-			DoLine_ColorPicker(&s_QmHudNotificationBgColorId, Metrics, &ColorRow, Localize("Notification background"), &g_Config.m_QmHudNotificationsBgColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudNotificationsBgColor, true)), false, nullptr, true);
+			if(Flow.Control("qmclient-notifications-popup-animation", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
+			{
+				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+				RenderQmHudLabel("qmclient-notifications-popup-animation", &LabelColumn, Localize("Popup animation"), BodySize);
+				const char *apHudNotificationAnimDropDownNames[] = {Localize("Fade and slide"), Localize("Fade only"), Localize("No animation")};
+				static CUi::SDropDownState s_HudNotificationAnimDropDownState;
+				static CScrollRegion s_HudNotificationAnimDropDownScrollRegion;
+				s_HudNotificationAnimDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_HudNotificationAnimDropDownScrollRegion;
+				const int AnimSelectedNew = DoSettingsDropDown(&ControlColumn, g_Config.m_QmHudNotificationsAnimType, apHudNotificationAnimDropDownNames, std::size(apHudNotificationAnimDropDownNames), s_HudNotificationAnimDropDownState, {}, &g_Config.m_QmHudNotificationsAnimType, nullptr, &Row);
+				if(g_Config.m_QmHudNotificationsAnimType != AnimSelectedNew)
+					g_Config.m_QmHudNotificationsAnimType = AnimSelectedNew;
+			}
+
+			auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
+				if(Flow.Control(pTextId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				{
+					SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+					RenderQmHudLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
+					GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
+					RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
+				}
+			};
+			static int s_QmHudNotificationHoldInputId;
+			static int s_QmHudNotificationTextSizeInputId;
+			static int s_QmHudNotificationMaxVisibleInputId;
+			static int s_QmHudNotificationEdgeMarginInputId;
+			RenderValue("qmclient-notifications-hold-time", "Notification hold time", &s_QmHudNotificationHoldInputId, &g_Config.m_QmHudNotificationsHoldMs, 500, 10000, "ms");
+			RenderValue("qmclient-notifications-text-size", "Notification text size", &s_QmHudNotificationTextSizeInputId, &g_Config.m_QmHudNotificationsTextSize, 1, 24);
+			RenderValue("qmclient-notifications-max-visible", "Max visible notifications", &s_QmHudNotificationMaxVisibleInputId, &g_Config.m_QmHudNotificationsMaxVisible, 1, 8);
+			RenderValue("qmclient-notifications-edge-margin", "Edge margin", &s_QmHudNotificationEdgeMarginInputId, &g_Config.m_QmHudNotificationsEdgeMargin, 0, 32);
 		}
 	}
-
-	if(Flow.Control("qmclient-notifications-popup-animation", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
-	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		RenderQmHudLabel("qmclient-notifications-popup-animation", &LabelColumn, Localize("Popup animation"), BodySize);
-		const char *apHudNotificationAnimDropDownNames[] = {Localize("Fade and slide"), Localize("Fade only"), Localize("No animation")};
-		static CUi::SDropDownState s_HudNotificationAnimDropDownState;
-		static CScrollRegion s_HudNotificationAnimDropDownScrollRegion;
-		s_HudNotificationAnimDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_HudNotificationAnimDropDownScrollRegion;
-		const int AnimSelectedNew = DoSettingsDropDown(&ControlColumn, g_Config.m_QmHudNotificationsAnimType, apHudNotificationAnimDropDownNames, std::size(apHudNotificationAnimDropDownNames), s_HudNotificationAnimDropDownState, {}, &g_Config.m_QmHudNotificationsAnimType, nullptr, &Row);
-		if(g_Config.m_QmHudNotificationsAnimType != AnimSelectedNew)
-			g_Config.m_QmHudNotificationsAnimType = AnimSelectedNew;
-	}
-
-	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
-		if(Flow.Control(pTextId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			RenderQmHudLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
-			RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
-		}
-	};
-	static int s_QmHudNotificationHoldInputId;
-	static int s_QmHudNotificationTextSizeInputId;
-	static int s_QmHudNotificationAnimInputId;
-	static int s_QmHudNotificationMaxVisibleInputId;
-	static int s_QmHudNotificationEdgeMarginInputId;
-	RenderValue("qmclient-notifications-hold-time", "Notification hold time", &s_QmHudNotificationHoldInputId, &g_Config.m_QmHudNotificationsHoldMs, 500, 10000, "ms");
-	RenderValue("qmclient-notifications-text-size", "Notification text size", &s_QmHudNotificationTextSizeInputId, &g_Config.m_QmHudNotificationsTextSize, 1, 24);
-	RenderValue("qmclient-notifications-animation-duration", "Animation duration", &s_QmHudNotificationAnimInputId, &g_Config.m_QmHudNotificationsAnimMs, 0, 2000, "ms");
-	RenderValue("qmclient-notifications-max-visible", "Max visible notifications", &s_QmHudNotificationMaxVisibleInputId, &g_Config.m_QmHudNotificationsMaxVisible, 1, 8);
-	RenderValue("qmclient-notifications-edge-margin", "Edge margin", &s_QmHudNotificationEdgeMarginInputId, &g_Config.m_QmHudNotificationsEdgeMargin, 0, 32);
 }
 
 void CMenus::RenderQmHudCoordsContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly)
@@ -718,13 +695,14 @@ void CMenus::RenderQmHudGoresDrownBoardContent(CUIRect &Content, float LineHeigh
 			if(NewMode != CurrentMode)
 				g_Config.m_QmGoresRelativeProgressMode = NewMode;
 		}
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressTeamOnly, "Team only", Localize("Team only"), &g_Config.m_QmGoresRelativeProgressTeamOnly);
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressUnfrozenOnly, "Unfrozen Tees only", Localize("Unfrozen Tees only"), &g_Config.m_QmGoresRelativeProgressUnfrozenOnly);
+		// 「Tees per side」由「Display style」控制，紧跟其后，不能排在 Team only / Unfrozen Tees only 开关之后。
 		if(const auto TeeRows = SettingsDependentRows::Reveal("gores-relative-progress-tees", this, Flow, g_Config.m_QmGoresRelativeProgressMode == 1))
 		{
 			static int s_QmGoresRelativeProgressMaxTeesInputId;
 			RenderValue("qmclient-gores-relative-progress-max-tees", "Tees per side", &s_QmGoresRelativeProgressMaxTeesInputId, &g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
 		}
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressTeamOnly, "Team only", Localize("Team only"), &g_Config.m_QmGoresRelativeProgressTeamOnly);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresRelativeProgressUnfrozenOnly, "Unfrozen Tees only", Localize("Unfrozen Tees only"), &g_Config.m_QmGoresRelativeProgressUnfrozenOnly);
 		static int s_QmGoresRelativeProgressOpacityInputId;
 		RenderValue("qmclient-gores-relative-progress-opacity", "Panel opacity", &s_QmGoresRelativeProgressOpacityInputId, &g_Config.m_QmGoresRelativeProgressOpacity, 0, 100, "%");
 	}

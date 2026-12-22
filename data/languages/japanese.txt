@@ -854,6 +854,9 @@ All categories
 All combined
 == すべて結合
 
+All files
+== すべてのファイル
+
 All groups
 == すべてのグループ
 
@@ -941,6 +944,9 @@ Already last
 Also apply to dummy
 == ダミーにも適用する
 
+Also download skins hosted on DDStats, including unapproved ones
+== DDStats でホストされている未承認スキンも含めてダウンロード
+
 Also save the cut replay (.demo)
 == カット済みリプレイも保存（.demo）
 
@@ -1006,9 +1012,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == アニメーション
-
-Animation duration
-== アニメーションの持続時間
 
 Animation range
 == アニメーションの範囲
@@ -2924,6 +2927,12 @@ Collapse all clans
 Collapse console
 == コンソールを縮小
 
+Collapse settings sidebar to an icon-only rail
+== Collapse settings sidebar to an icon-only rail
+
+Collapse sidebar
+== Collapse sidebar
+
 Collect CP %d before teleporting
 == テレポートする前に CP %d に触れてください
 
@@ -3052,9 +3061,6 @@ Compact
 
 Compatibility mode
 == 互換モード
-
-Compatible with single-player area hints from other servers
-== 他のサーバーの類似シングルエリア通知と互換性を持たせる
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 完全復元では一覧のファイルを置き換えます。インポート前にバックアップを保存し、完了後にクライアントを再起動します。
@@ -4340,9 +4346,6 @@ Destroy player's lasers on death
 Detailed reason
 == 詳細な理由
 
-Detect compatible solo prompts from custom servers
-== カスタムサーバーからの互換性のあるソロプロンプトを検出
-
 Detect Steam again
 == Steam を再検出
 
@@ -5456,6 +5459,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == HUD レインボーカラーを有効にする
 
+Enable IME border
+== Enable IME border
+
 Enable in-game touch controls
 == ゲーム内タッチコントロールを有効にする
 
@@ -5512,6 +5518,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient スタイルの背景 3D パーティクルを有効化
+
+Enable rainbow
+== レインボーを有効化
+
+Enable rainbow effects
+== レインボー効果を有効化
 
 Enable rainbow rendering for hook
 == フックのレインボーレンダリングを有効化
@@ -5989,6 +6001,9 @@ Expand all clans
 
 Expand console
 == コンソールを展開
+
+Expand sidebar
+== Expand sidebar
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 展開済みの個別調整セクション（形式: stableId=1;stableId2=0;）
@@ -6509,11 +6524,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == サーバー間追跡
 
+Follow system language
+== Follow system language
+
 Follow Tee
 == Tee を追従
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Follow the system language (0=Use the selected language, 1=Follow the system language)
+
 Follow their clan [%s]
 == このプレイヤーのクラン [%s] をフォロー
+
+Follow this friend across servers
+== Follow this friend across servers
 
 Follow this player across servers
 == このプレイヤーをサーバー間で追跡
@@ -7817,6 +7841,9 @@ IME appearance
 IME background color
 == IME 背景色
 
+IME candidate bar border color
+== IME candidate bar border color
+
 IME font size
 == IME の文字サイズ
 
@@ -8305,9 +8332,6 @@ Join watchdog automatic reconnect attempts before giving up
 
 Join watchdog timeout before reconnecting (milliseconds)
 == サーバー参加時に再接続まで待つ時間（ミリ秒）
-
-Join, version, rules, and help messages stay in chat instead of popups
-== 参加、バージョン、ルール、ヘルプメッセージはポップアップではなくチャットに残ります
 
 Joining Tutorial server
 == チュートリアルサーバーに参加中
@@ -10604,9 +10628,6 @@ Note:
 Nothing hookable
 == フック可能なものはありません
 
-Notification animation duration (ms)
-== 通知バーのアニメーション時間（ミリ秒）
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == 通知バーのアニメーションタイプ（0=フェードイン＋スライドイン 1=フェードインのみ 2=アニメーションなし）
 
@@ -10618,21 +10639,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == 通知バーが echo メッセージを引き継ぐ
-
-Notification bar overrides server system messages (except version info)
-== 通知バーがサーバーシステムメッセージを引き継ぐ（入場バージョン情報を除く）
-
-Notification bar shows basic server info
-== 通知バーに基本サーバー情報を表示
-
-Notification bar shows important server hints
-== 通知バーに重要なサーバーメッセージを表示
-
-Notification bar shows server help
-== 通知バーにサーバーヘルプ説明を表示
-
-Notification bar shows unknown server messages
-== 通知バーに不明なサーバーメッセージを表示
 
 Notification display duration (ms)
 == 通知バーの表示時間（ミリ秒）
@@ -12572,6 +12578,9 @@ Rainbow card titles
 Rainbow hook
 == レインボーフック
 
+Rainbow mode
+== レインボーモード
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == レインボーモード (1=レインボー, 2=パルス, 3=ダーク, 4=ランダム)
 
@@ -13583,8 +13592,8 @@ Rounded outer corners
 Rounded pill
 == カプセル
 
-Route Echo messages to notifications
-== Echo メッセージを通知にルーティング
+Route server system messages to the notification bar; category filters control which types are included
+== サーバーのシステムメッセージを通知バーに表示します。表示する種類はカテゴリフィルターで決まります
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == ここに並ぶのは古い設定由来のものが多いので、頼る前にコマンドを試してください。
@@ -14099,6 +14108,9 @@ Select map for the pose file
 Select the country flag for each player
 == Select the country flag for each player
 
+Select word list file
+== 単語リストファイルを選択
+
 Selected %d
 == %d 個選択済み
 
@@ -14471,6 +14483,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == 設定のプリウォーム既定値の移行が完了しました
 
+Settings sidebar side: 0=right, 1=left
+== Settings sidebar side: 0=right, 1=left
+
+Settings tabs position
+== Settings tabs position
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 設定、キー割り当て、スキンプロファイル、チャットバインド、敵対リストを含みます。追加の cfg ファイルを下で選択してください。
 
@@ -14593,9 +14611,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == BANリストを表示（既定はページ1、1ページ20件）
-
-Show basic server information
-== 基本サーバー情報を表示
 
 Show blocked words in console
 == ブロックされた単語をコンソールに表示
@@ -14933,14 +14948,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == HUD を表示
 
+Show IME candidate bar border
+== Show IME candidate bar border
+
 Show important messages when rendering video
 == 動画レンダリング時に重要なメッセージを表示
-
-Show important server prompts
-== 重要なサーバープロンプトを表示
-
-Show important server prompts as notifications
-== 重要なサーバープロンプトを通知として表示
 
 Show in Dynamic Island
 == Dynamic Island に表示
@@ -15051,7 +15063,7 @@ Show key stuck status
 == キー固着ステータスを表示
 
 Show kill messages
-== キルメッセージを表示
+== キル/自殺メッセージを表示
 
 Show labels on status bar items
 == ステータスバー項目にラベルを表示
@@ -15121,9 +15133,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == ニンジャスキンを表示
-
-Show notification bar advanced settings
-== 通知バー詳細設定を表示
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == チーム内のフリーズ Tee の数を表示 (0=オフ, 1=アクティブ Tee を表示, 2=フリーズ Tee を表示)
@@ -15341,9 +15350,6 @@ Show seconds on clock
 Show server chat messages
 == サーバーのチャットメッセージを表示
 
-Show server help and usage messages
-== サーバーのヘルプと使用方法を表示
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15538,9 +15544,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == フック不可タイルの輪郭を表示
-
-Show unknown server messages
-== 不明なサーバーメッセージを表示
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == 予測不能な影の Tee を表示（0 = オフ、1 = 自分、2 = 他人のみ、3 = すべて）
@@ -15754,6 +15757,9 @@ Simple noise reduction strength
 
 Singing
 == 歌う
+
+Singing key
+== Singing key
 
 Size
 == サイズ
@@ -16730,14 +16736,44 @@ System message color
 System message text gradient color
 == システムメッセージ文字のグラデーション色
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== システムプロンプトはチャットのシステムメッセージの色に従い、Echo は元のチャット色に従います。カテゴリフィルターと通知背景は「カスタマイズ」にあります。
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== システムプロンプトはチャットのシステムメッセージの色に従い、Echo は元のチャット色に従います。通知背景と外観設定は「カスタマイズ」にあります。
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：適用 · 上下キー：選択
 
 Take a screenshot
 == スクリーンショットを撮影
+
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== 基本サーバー情報を引き継ぐ：参加/退出メッセージ、バージョン/Git ハッシュ、公式リンク、サーバールール
+
+Take over basic server information
+== 基本サーバー情報を引き継ぐ
+
+Take over Echo messages
+== Echo メッセージを引き継ぐ
+
+Take over important server prompts
+== 重要なサーバープロンプトを引き継ぐ
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== 重要なサーバープロンプトを引き継ぐ：チームの保存/読み込み、招待、タイムアウト保護、救助/入れ替え、投票、状態変更、ソロエリアのヒント
+
+Take over server help and usage messages
+== サーバーのヘルプと使用方法を引き継ぐ
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== サーバーのヘルプと使い方を引き継ぐ：/practicecmdlist、/rescue モード、エモートコマンド、マップ投票の例
+
+Take over server information
+== サーバー情報を引き継ぐ
+
+Take over server messages not matching any known category (displayed as raw text)
+== 既知のカテゴリに一致しないサーバーメッセージを引き継ぐ（原文のまま表示）
+
+Take over unknown server messages
+== 不明なサーバーメッセージを引き継ぐ
 
 Take photo
 == 撮影
@@ -16973,9 +17009,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Tee トレイル
 
-Tee trails
-== Tee の軌跡
-
 Tees per side
 == 片側の最大 Tee 表示数
 
@@ -17146,6 +17179,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == 文字色モード: 0=白、1=黒、2=レインボー、3=カスタム
+
+Text files
+== テキストファイル
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == テキストは表面ではなく選択したモードに従うため、明るい表面に白文字は設計上読めません。
@@ -17903,11 +17939,17 @@ Trail alpha
 Trail color
 == トレイルの色
 
+Trail color mode
+== トレイルの色モード
+
 Trail length
 == トレイルの長さ
 
 Trail opacity
 == トレイルの不透明度
+
+Trail style
+== トレイルスタイル
 
 Trail width
 == トレイル幅
@@ -18092,8 +18134,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores モードを有効にするの項目をオンにするか、Gores モードで自動有効化に任せ、自動武器切り替えなどの項目を選び、Gores モードキーを割り当てます。
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 「HUD 通知バーを有効にする」をオンにし、「重要なサーバープロンプトを通知として表示」または「Echo メッセージを通知にルーティング」を選びます。「カスタマイズ」で表示時間、文字サイズ、アニメーション、色を設定できます。
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 「HUD 通知バーを有効にする」をオンにし、「サーバー情報を引き継ぐ」または「Echo メッセージを引き継ぐ」を選びます。サーバーメッセージのカテゴリは「サーバー情報を引き継ぐ」の下で切り替え、「カスタマイズ」で表示時間、文字サイズ、アニメーション、色を設定できます。
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 「パイメニューを有効化」をオンにし、「バインド」ページで「パイメニュー」コマンドを割り当ててください。プレイヤーの近くでそのキーを押したまま、項目の上で離します。項目を 2 つのリスト間でドラッグすると表示/非表示を切り替えられます。
@@ -18716,12 +18758,6 @@ Use new smoothing algorithm
 Use ninja or dark skin in frozen Tee HUD
 == フリーズ Tee HUD でニンジャスキンまたはダークスキンを使用
 
-Use notification bar category filter
-== 通知バーのカテゴリフィルターを使用
-
-Use notification category filters
-== 通知カテゴリフィルターを使用
-
 Use old chat style
 == 旧式チャットスタイルを使用
 
@@ -18764,6 +18800,9 @@ Use sounds
 Use style colors
 == スタイルの色を使用
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== スタイル配色を使用（固定の内蔵配色。オフ時は Tee の色に追従）
+
 Use team colors for name plates
 == ネームプレートにチームカラーを使用
 
@@ -18775,9 +18814,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == リストをスクロールするにはスコアボードカーソルモードを使用してください
-
-Use the selected tee trail style palette
-== 選択した Tee トレイルスタイルのパレットを使用
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == `add_favorite` の後にこれを使用してお気に入りをグループ化します。`begin_favorite_group` で開始します
@@ -19253,8 +19289,8 @@ Weapons
 Website
 == ウェブサイト
 
-Welcome to DDNet
-== DDNet へようこそ
+Welcome to DDRaceNetwork
+== DDRaceNetwork へようこそ
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace バインディングが設定されているレベル（自動設定のため、使用する必要はありません）。
@@ -19486,6 +19522,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == 単語リストファイルが 2 MiB を超えています。
+
+Word list file path (.txt/.log/.csv/.md)
+== 単語リストファイルのパス（.txt/.log/.csv/.md）
 
 Word list must be UTF-8 text without NUL characters.
 == 単語リストは NUL 文字を含まない UTF-8 テキストである必要があります。

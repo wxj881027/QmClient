@@ -38,7 +38,10 @@
 #include <game/client/QmUi/QmCardOrderModel.h>
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/QmDropdown.h>
+#include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
+#include <game/client/QmUi/QmMotion.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmTree.h>
 #include <game/client/QmUi/QmUiPerf.h>
@@ -69,6 +72,7 @@
 #include <game/client/animstate.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/console.h>
+#include <game/client/components/countryflags.h>
 #include <game/client/components/key_binder.h>
 #include <game/client/components/menu_background.h>
 #include <game/client/components/qmclient/bind_index.h>
@@ -1620,14 +1624,19 @@ int CMenus::DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char
 		const CMenuImage *pImage = FindMenuImage(pImageName);
 		if(pImage)
 		{
-			Graphics()->TextureSet(Ui()->HotItem() == pButtonContainer ? pImage->m_OrgTexture : pImage->m_GreyTexture);
-			Graphics()->WrapClamp();
-			Graphics()->QuadsBegin();
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-			IGraphics::CQuadItem QuadItem(Image.x, Image.y, Image.w, Image.h);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
-			Graphics()->WrapNormal();
+			const auto ImageTexture = Ui()->HotItem() == pButtonContainer ? pImage->m_OrgTexture : pImage->m_GreyTexture;
+			const float ImageFade = qm_motion::ResolveTextureAppearFade(ImageTexture);
+			if(ImageFade > 0.001f)
+			{
+				Graphics()->TextureSet(ImageTexture);
+				Graphics()->WrapClamp();
+				Graphics()->QuadsBegin();
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, ImageFade);
+				IGraphics::CQuadItem QuadItem(Image.x, Image.y, Image.w, Image.h);
+				Graphics()->QuadsDrawTL(&QuadItem, 1);
+				Graphics()->QuadsEnd();
+				Graphics()->WrapNormal();
+			}
 		}
 	}
 
@@ -1643,15 +1652,19 @@ int CMenus::DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char
 			if(pIconTexture != nullptr && pIconTexture->IsValid())
 			{
 				// 站点图标纹理：等比铺满图标格，留少量内边距避免顶格。
-				const float Inset = IconRect.h * 0.08f;
-				IGraphics::CQuadItem QuadItem(IconRect.x + Inset, IconRect.y + Inset, IconRect.w - Inset * 2, IconRect.h - Inset * 2);
-				Graphics()->TextureSet(*pIconTexture);
-				Graphics()->WrapClamp();
-				Graphics()->QuadsBegin();
-				Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-				Graphics()->QuadsDrawTL(&QuadItem, 1);
-				Graphics()->QuadsEnd();
-				Graphics()->WrapNormal();
+				const float IconFade = qm_motion::ResolveTextureAppearFade(*pIconTexture);
+				if(IconFade > 0.001f)
+				{
+					const float Inset = IconRect.h * 0.08f;
+					IGraphics::CQuadItem QuadItem(IconRect.x + Inset, IconRect.y + Inset, IconRect.w - Inset * 2, IconRect.h - Inset * 2);
+					Graphics()->TextureSet(*pIconTexture);
+					Graphics()->WrapClamp();
+					Graphics()->QuadsBegin();
+					Graphics()->SetColor(1.0f, 1.0f, 1.0f, IconFade);
+					Graphics()->QuadsDrawTL(&QuadItem, 1);
+					Graphics()->QuadsEnd();
+					Graphics()->WrapNormal();
+				}
 			}
 			else
 			{
@@ -1904,6 +1917,9 @@ void CMenus::UpdateSettingsTabLabels()
 			Localizable("Profiles"),
 			Localizable("Configs"),
 			Localizable("Contributors"),
+#if defined(QMCLIENT_DEV_BUILD)
+			Localizable("Dogfood"),
+#endif
 		},
 		SixupChanged);
 	if(!Refreshed)
@@ -5446,6 +5462,11 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	{
 		return;
 	}
+	if(m_Popup == POPUP_FIRST_LAUNCH)
+	{
+		RenderQmFirstLaunchPopup(Screen);
+		return;
+	}
 
 	char aBuf[1536];
 	const char *pTitle = "";
@@ -5494,18 +5515,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		else
 			pExtraText = Localize("Are you sure that you want to quit?");
 	}
-	else if(m_Popup == POPUP_FIRST_LAUNCH)
-	{
-		pTitle = Localize("Welcome to DDNet");
-		str_format(aBuf, sizeof(aBuf), "%s\n\n%s\n\n%s\n\n%s",
-			Localize("DDraceNetwork is a cooperative online game where the goal is for you and your group of tees to reach the finish line of the map. As a newcomer you should start on Novice servers, which host the easiest maps. Consider the ping to choose a server close to you."),
-			Localize("Use k key to kill (restart), q to pause and watch other players. See settings for other key binds."),
-			Localize("It's recommended that you check the settings to adjust them to your liking before joining a server."),
-			Localize("Please enter your nickname below."));
-		pExtraText = aBuf;
-		pButtonText = Localize("Ok");
-		TopAlign = true;
-	}
 	else if(m_Popup == POPUP_JOIN_TUTORIAL)
 	{
 		pTitle = Localize("Joining Tutorial server");
@@ -5544,10 +5553,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 
 	CUIRect Box, Part;
 	Box = Screen;
-	if(m_Popup != POPUP_FIRST_LAUNCH)
-	{
-		Box.Margin(QmUiCenteredMargin(Box, 150.0f, 300.0f, 300.0f), &Box);
-	}
+	Box.Margin(QmUiCenteredMargin(Box, 150.0f, 300.0f, 300.0f), &Box);
 	// 合影地图选择：高度跟着可见行数走，不预留空白；渲染时多两行（输出格式 + 分辨率倍数）。
 	if(PoseMapPopup)
 	{
@@ -5598,7 +5604,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		ExtraText.VMargin(20.0f, &ExtraText);
 		if(pExtraText[0] != '\0')
 		{
-			const float ExtraTextFontSize = m_Popup == POPUP_FIRST_LAUNCH ? 16.0f : 20.0f;
+			const float ExtraTextFontSize = 20.0f;
 
 			if(TopAlign)
 				Ui()->DoLabel(&ExtraText, pExtraText, ExtraTextFontSize, TEXTALIGN_TL, {.m_MaxWidth = ExtraText.w});
@@ -5854,65 +5860,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		RenameInputOptions.m_FontSize = 12.0f;
 		RenameInputOptions.m_Clearable = true;
 		ui_widget::InputField(DemoRenameTextInputCtx, &m_DemoRenameInput, TextBox, RenameInputOptions);
-	}
-	else if(m_Popup == POPUP_FIRST_LAUNCH)
-	{
-		CUIRect Label, TextBox, Skip, Join;
-		IUiContext FirstLaunchTextInputCtx;
-		FirstLaunchTextInputCtx.m_pUi = Ui();
-		FirstLaunchTextInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-		FirstLaunchTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-		FirstLaunchTextInputCtx.m_ScopeHash = MakeUiScopeHash("first_launch_text_input");
-		FirstLaunchTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-
-		Box.HSplitBottom(20.f, &Box, &Part);
-		Box.HSplitBottom(24.f, &Box, &Part);
-		Part.VMargin(80.0f, &Part);
-		Part.VSplitMid(&Skip, &Join);
-		Skip.VMargin(20.0f, &Skip);
-		Join.VMargin(20.0f, &Join);
-
-		static CButtonContainer s_JoinTutorialButton;
-		const bool ConfirmClicked = DoButton_Menu(&s_JoinTutorialButton, Localize("Join Tutorial Server"), 0, &Join);
-		static CButtonContainer s_SkipTutorialButton;
-		const bool CancelClicked = DoButton_Menu(&s_SkipTutorialButton, Localize("Skip Tutorial"), 0, &Skip);
-		const auto Confirmation = ReadFullscreenConfirmation(*Ui(), CancelClicked, ConfirmClicked);
-		if(Confirmation != CUi::SConfirmPopupContext::UNSET)
-		{
-			Client()->RequestDDNetInfo();
-			m_Popup = g_Config.m_BrIndicateFinished ? POPUP_POINTS : POPUP_NONE;
-			if(Confirmation == CUi::SConfirmPopupContext::CONFIRMED)
-				JoinTutorial();
-			else
-				m_JoinTutorial.m_Queued = false;
-		}
-
-		Box.HSplitBottom(20.f, &Box, &Part);
-		Box.HSplitBottom(24.f, &Box, &Part);
-
-		Part.VSplitLeft(30.0f, nullptr, &Part);
-		str_format(aBuf, sizeof(aBuf), "%s\n(%s)",
-			Localize("Show DDNet map finishes in server browser"),
-			Localize("transmits your player name to info.ddnet.org"));
-
-		if(DoButton_CheckBox(&g_Config.m_BrIndicateFinished, aBuf, g_Config.m_BrIndicateFinished, &Part))
-			g_Config.m_BrIndicateFinished ^= 1;
-
-		Box.HSplitBottom(20.f, &Box, &Part);
-		Box.HSplitBottom(24.f, &Box, &Part);
-
-		Part.VSplitLeft(60.0f, nullptr, &Label);
-		Label.VSplitLeft(100.0f, nullptr, &TextBox);
-		TextBox.VSplitLeft(20.0f, nullptr, &TextBox);
-		TextBox.VSplitRight(60.0f, &TextBox, nullptr);
-		Ui()->DoLabel(&Label, Localize("Nickname"), 16.0f, TEXTALIGN_ML);
-		static CLineInput s_PlayerNameInput(g_Config.m_PlayerName, sizeof(g_Config.m_PlayerName));
-		s_PlayerNameInput.SetEmptyText(Client()->PlayerName());
-		ui_widget::SInputFieldOptions PlayerNameInputOptions;
-		PlayerNameInputOptions.m_pPlaceholder = Client()->PlayerName();
-		PlayerNameInputOptions.m_FontSize = 12.0f;
-		PlayerNameInputOptions.m_Clearable = true;
-		ui_widget::InputField(FirstLaunchTextInputCtx, &s_PlayerNameInput, TextBox, PlayerNameInputOptions);
 	}
 	else if(m_Popup == POPUP_JOIN_TUTORIAL)
 	{
@@ -6554,8 +6501,7 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 	GameClient()->m_Tooltips.DoToolTip(&s_ThemesDirectoryButton, &ThemesDirectoryButton, Localize("Open the directory to add custom themes"));
 	if(Ui()->DoButton_QmIcon(&s_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &RefreshButton, IGraphics::CORNER_ALL))
 	{
-		MenuBackground.RefreshThemes();
-		s_ListBox.ResetScroll();
+		MenuBackground.RescanThemes();
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_RefreshButton, &RefreshButton, Localize("Refresh"));
 
@@ -6606,13 +6552,47 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 		{
 			Icon.VMargin(6.0f, &Icon);
 			Icon.HMargin(3.0f, &Icon);
-			Graphics()->TextureSet(Theme.m_IconTexture);
-			Graphics()->QuadsBegin();
-			// 裸 quad 不经过 CUi 显隐系数；手动并入列表入场淡入，与文本同步。
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale());
-			IGraphics::CQuadItem QuadItem(Icon.x, Icon.y, Icon.w, Icon.h);
-			Graphics()->QuadsDrawTL(&QuadItem, 1);
-			Graphics()->QuadsEnd();
+			// 与语言列表国旗共用同一套入场语言：0.28s 回弹缩放 + 前 25% 淡入，
+			// 关闭动效时直接显示；离屏超过重现间隔后滚动回来会重播。
+			const int64_t Now = time_get();
+			const int64_t Frequency = std::max<int64_t>(1, time_freq());
+			const bool Reappeared = Theme.m_IconLastRenderTimestamp <= 0 || Now - Theme.m_IconLastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
+			Theme.m_IconLastRenderTimestamp = Now;
+			float IconScale = 1.0f;
+			float IconFade = 1.0f;
+			if(g_Config.m_QmUiMotionLevel <= 0)
+			{
+				Theme.m_IconAnimStart = 0;
+			}
+			else
+			{
+				if(Reappeared)
+					Theme.m_IconAnimStart = Now;
+				if(Theme.m_IconAnimStart > 0 && Now >= Theme.m_IconAnimStart)
+				{
+					const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
+					const float Elapsed = (Now - Theme.m_IconAnimStart) / (float)Frequency;
+					if(Elapsed < EntryParams.m_Duration)
+					{
+						const float Progress = Elapsed / EntryParams.m_Duration;
+						IconScale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
+						IconFade = ComputeCountryFlagEntryAlpha(Progress);
+					}
+				}
+			}
+			const float IconAlpha = Ui()->ControlAlphaScale() * IconFade;
+			if(IconAlpha > 0.001f && IconScale > 0.001f)
+			{
+				float IconX, IconY, IconW, IconH;
+				ComputeCountryFlagEntryRect(Icon.x, Icon.y, Icon.w, Icon.h, IconScale, IconX, IconY, IconW, IconH);
+				Graphics()->TextureSet(Theme.m_IconTexture);
+				Graphics()->QuadsBegin();
+				// 裸 quad 不经过 CUi 显隐系数；手动并入列表入场淡入与图标入场淡入。
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, IconAlpha);
+				IGraphics::CQuadItem QuadItem(IconX, IconY, IconW, IconH);
+				Graphics()->QuadsDrawTL(&QuadItem, 1);
+				Graphics()->QuadsEnd();
+			}
 		}
 
 		DrawThemeSelectionLabel(Ui(), Label, Name.c_str(), Metrics.m_BodySize);
@@ -6772,6 +6752,9 @@ const char *CMenus::CurrentQmUiPerfPage() const
 	case SETTINGS_QMCLIENT: return "settings:qmclient";
 	case SETTINGS_SEARCH: return "settings:search";
 	case SETTINGS_CONTRIBUTORS: return "settings:contributors";
+#if defined(QMCLIENT_DEV_BUILD)
+	case SETTINGS_DOGFOOD: return "settings:dogfood";
+#endif
 	default: return "settings:unknown";
 	}
 }
@@ -6795,6 +6778,9 @@ const char *CMenus::CurrentQmUiPerfOperation() const
 	case SETTINGS_QMCLIENT: return "settings_qmclient";
 	case SETTINGS_SEARCH: return "settings_search";
 	case SETTINGS_CONTRIBUTORS: return "settings_contributors";
+#if defined(QMCLIENT_DEV_BUILD)
+	case SETTINGS_DOGFOOD: return "settings_dogfood";
+#endif
 	default: return "settings_unknown";
 	}
 }
@@ -8522,6 +8508,9 @@ bool CMenus::PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOv
 			SETTINGS_DDNET,
 			SETTINGS_SEARCH,
 			SETTINGS_CONTRIBUTORS,
+#if defined(QMCLIENT_DEV_BUILD)
+			SETTINGS_DOGFOOD,
+#endif
 		};
 		const std::array<SSettingsMenuTextPlanSubtabGroup, 4> aSubtabGroups = {{
 			{SETTINGS_GRAPHICS, NUMBER_OF_GRAPHICS_TABS},
@@ -9783,7 +9772,7 @@ void CMenus::PrewarmVisibleSettingsResources(CUIRect MainView)
 {
 	CUIRect ContentView;
 	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate;
-	const SSettingsShellLayoutFrame Shell = ResolveSettingsShellLayout(MainView, NeedRestart ? 30.0f : 0.0f);
+	const SSettingsShellLayoutFrame Shell = ResolveSettingsShellLayout(MainView, NeedRestart ? 30.0f : 0.0f, g_Config.m_QmSettingsSidebarSide != 0, g_Config.m_QmSettingsSidebarCollapsed != 0);
 	ContentView = Shell.m_ContentRect;
 
 	const int Page = SettingsCanonicalPage(g_Config.m_UiSettingsPage);
@@ -9796,6 +9785,13 @@ void CMenus::PrewarmVisibleSettingsResources(CUIRect MainView)
 		Tab = CurrentSettingsAssetsTab();
 
 	(void)PrewarmSettingsPageResources(Page, Tab, ContentView);
+	// 折叠按钮的横向尖括号形变帧条按需在首次点击时才解码/重采样会掉一帧；
+	// 在侧栏页空闲预热阶段提前准备好（仅加载一次，已缓存时立即返回）。
+	if(!Ui()->RenderOnly())
+	{
+		const CUIRect ToggleIconBox{0.0f, 0.0f, SETTINGS_SIDEBAR_TOGGLE_CHEVRON_BOX, SETTINGS_SIDEBAR_TOGGLE_CHEVRON_BOX};
+		ui_widget::PreloadIconSwap(TabBarUiContext(), EQmIconSwapPair::CHEVRON_HORIZONTAL, QmIconFontSize(ToggleIconBox));
+	}
 	// Immediate-mode settings pages must not be rendered from the idle prewarm
 	// pass, otherwise they paint a second copy before the real settings shell.
 	// 文本容器预建只在 OnUpdate 的空闲分支推进；render 路径不再抢帧内预算。

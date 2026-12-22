@@ -34,6 +34,8 @@ namespace QmHudNotifications
 		unsigned m_EchoColor = 0;
 		bool m_HasEchoColor = false;
 		int m_RepeatCount = 1;
+		// 禅模式按服务器消息分类过滤通知栏时需要区分基础信息与提示。
+		bool m_IsBasicInfo = false;
 		float m_VisualY = -1.0f;
 	};
 
@@ -86,14 +88,14 @@ namespace QmHudNotifications
 		}
 
 		template<typename TPrepareText>
-		bool Queue(ENotificationKind Kind, const char *pText, unsigned EchoColor, bool HasEchoColor, int VisibleCount, int64_t Now, TPrepareText &&PrepareText)
+		bool Queue(ENotificationKind Kind, const char *pText, unsigned EchoColor, bool HasEchoColor, int VisibleCount, int64_t Now, TPrepareText &&PrepareText, bool IsBasicInfo = false)
 		{
 			if(pText == nullptr || pText[0] == '\0')
 				return false;
 			if(!empty())
 			{
 				SNotification &Last = back();
-				if(Last.m_Kind == Kind && Last.m_HasEchoColor == HasEchoColor && Last.m_EchoColor == EchoColor && str_comp(Last.m_aCollapseText, pText) == 0)
+				if(Last.m_Kind == Kind && Last.m_IsBasicInfo == IsBasicInfo && Last.m_HasEchoColor == HasEchoColor && Last.m_EchoColor == EchoColor && str_comp(Last.m_aCollapseText, pText) == 0)
 				{
 					if(Last.m_RepeatCount < std::numeric_limits<int>::max())
 						++Last.m_RepeatCount;
@@ -111,6 +113,7 @@ namespace QmHudNotifications
 				Candidate.m_StartTime = Now;
 				Candidate.m_EchoColor = EchoColor;
 				Candidate.m_HasEchoColor = HasEchoColor;
+				Candidate.m_IsBasicInfo = IsBasicInfo;
 				if(m_Count == MAX_NOTIFICATIONS)
 					pop_front();
 				(*this)[m_Count] = Candidate;

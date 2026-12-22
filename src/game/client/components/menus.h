@@ -1971,12 +1971,11 @@ protected:
 	std::vector<SDemoDeleteTarget> m_vDemoDeleteTargets;
 	int m_DemoSelectionAnchorIndex = -1;
 	CQmScreenshotEditor m_ScreenshotEditor;
-	bool m_DemoScreenshotPreviewLoadFailed = false;
+	// 右侧预览复用网格缩略图缓存，只保留一次性的性能日志身份状态，不再持有第二个纹理。
+	bool m_DemoScreenshotPreviewLogged = false;
 	char m_aDemoScreenshotPreviewFolder[IO_MAX_PATH_LENGTH] = "";
 	SDemoSelectionEntry m_DemoScreenshotPreviewSelection{};
-	IGraphics::CTextureHandle m_DemoScreenshotPreviewTexture;
-	int m_DemoScreenshotPreviewWidth = 0;
-	int m_DemoScreenshotPreviewHeight = 0;
+	std::chrono::nanoseconds m_DemoScreenshotPreviewRequest{};
 	size_t m_DemoHeaderFetchCursor = 0;
 
 	// 合影地图选择：.poses 不带地图字段，打开与渲染共用同一份选择。
@@ -2100,8 +2099,8 @@ protected:
 	bool IsDemoScreenshotPreviewItem(const CDemoItem &Item) const;
 	void OpenDemoScreenshotViewer(const CDemoItem &Item);
 	void SyncDemoScreenshotPreview();
-	bool LoadDemoScreenshotPreviewTexture(const CDemoItem &Item);
-	void RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item, float FontSize);
+	const CQmScreenshotManager::SThumbnail *LoadDemoScreenshotPreviewTexture(const CDemoItem &Item);
+	void RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item);
 	void RenderDemoScreenshotWatermarkPreview(CUIRect PreviewRect, const CDemoItem &Item);
 	bool DoDemoScreenshotWatermarkButton(const CUIRect &Rect);
 	bool ApplyDemoScreenshotWatermark(const CDemoItem &Item);
@@ -2859,6 +2858,7 @@ public:
 		SETTINGS_PROFILES,
 		SETTINGS_CONFIGS,
 		SETTINGS_CONTRIBUTORS,
+		SETTINGS_DOGFOOD, // 仅 DEV=ON 开发构建可见
 
 		SETTINGS_LENGTH,
 	};
@@ -3070,6 +3070,7 @@ public:
 	void ShowQmNewFeaturesPopup();
 	void RenderQmNewFeaturesPopup(CUIRect Screen);
 	void RenderQmUpdatePopup(CUIRect Screen);
+	void RenderQmFirstLaunchPopup(CUIRect Screen);
 	void ShowQmUpdatePopup();
 	void LoadSettingsRuntimeCacheMetadata();
 	void SaveSettingsRuntimeCacheMetadata();
@@ -3679,6 +3680,7 @@ private:
 	void RenderSettingsGlobalSearch(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsContributors(CUIRect MainView, bool PrewarmOnly = false);
+	void RenderSettingsDogfood(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsQmClientContent(CUIRect MainView, bool PrewarmOnly);
 	void AppendQmClientContributorCards(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly, int SponsorsRevision, bool HasSponsorDeveloper);
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);
@@ -3766,8 +3768,7 @@ private:
 	void RenderQmHudDummyMiniViewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool Expanded, bool PrewarmOnly);
 	void RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight, float LineSpacing);
 	void RenderQmHudTimersContent(CUIRect &Content);
-	void RenderQmHudNotificationsBasicContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
-	void RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
+	void RenderQmHudNotificationsContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudCoordsContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);

@@ -94,7 +94,7 @@ namespace qm_card_catalog
 		const IUiContext GeneralCardCtx = Ctx.m_UiContext;
 		const SSettingsContentMetrics GeneralMetrics = Ctx.m_Metrics;
 		const float BodySize = GeneralMetrics.m_BodySize;
-		const SSettingsListCardGeometry GeneralLanguageGeometry = ResolveSettingsGeneralLanguageListGeometry((int)g_Localization.Languages().size(), GeneralMetrics);
+		const SSettingsListCardGeometry GeneralLanguageGeometry = ResolveSettingsGeneralLanguageListGeometry(g_Localization.LanguageSelectionRowCount(), GeneralMetrics);
 		const SSettingsListCardGeometry GeneralThemeGeometry = ResolveSettingsGeneralThemeListGeometry((int)pMenus->GameClient()->m_MenuBackground.GetThemes().size(), GeneralMetrics);
 		const float GeneralLanguageListHeight = GeneralLanguageGeometry.m_ContentHeight;
 		const float GeneralThemeListHeight = GeneralThemeGeometry.m_ContentHeight;

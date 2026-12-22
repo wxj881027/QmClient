@@ -1,0 +1,175 @@
+#include <base/str.h>
+#include <base/system.h>
+
+#include <engine/image.h>
+#include <engine/shared/datafile.h>
+#include <engine/storage.h>
+
+#include <game/client/components/qmclient/browser_map_preview_loader.h>
+#include <game/client/components/qmclient/preview_image_framing.h>
+#include <game/client/components/qmclient/theme_map_preview.h>
+
+#include <gtest/gtest.h>
+#include <test/test.h>
+
+#include <array>
+#include <cstdlib>
+#include <memory>
+
+namespace
+{
+	class ThemeMapPreviewCache : public ::testing::Test
+	{
+	protected:
+		CTestInfo m_Info;
+		std::unique_ptr<IStorage> m_pStorage;
+
+		void SetUp() override
+		{
+			m_pStorage = m_Info.CreateTestStorage();
+			ASSERT_NE(m_pStorage, nullptr);
+			ASSERT_TRUE(m_pStorage->CreateFolder("themes", IStorage::TYPE_SAVE));
+		}
+		void WriteMap(const char *pName)
+		{
+			char aPath[IO_MAX_PATH_LENGTH];
+			str_format(aPath, sizeof(aPath), "themes/%s", pName);
+			IOHANDLE File = m_pStorage->OpenFile(aPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+			ASSERT_NE(File, nullptr);
+			const char aData[] = "DATA";
+			EXPECT_EQ(io_write(File, aData, sizeof(aData) - 1), (int)(sizeof(aData) - 1));
+			EXPECT_EQ(io_close(File), 0);
+		}
+		std::string BuildCachePath(const char *pMapPath)
+		{
+			char aPath[IO_MAX_PATH_LENGTH];
+			EXPECT_TRUE(QmBuildThemeMapPreviewCachePath(m_pStorage.get(), pMapPath, aPath, sizeof(aPath)));
+			return aPath;
+		}
+	};
+}
+
+TEST_F(ThemeMapPreviewCache, PathLivesInThemePreviewCacheAndIsDeterministic)
+{
+	WriteMap("map.map");
+	const std::string First = BuildCachePath("themes/map.map");
+	EXPECT_TRUE(str_startswith(First.c_str(), "qmclient/cache/themes/previews/"));
+	EXPECT_TRUE(str_endswith_nocase(First.c_str(), QmThemeMapPreviewCacheExtension()));
+	EXPECT_EQ(First, BuildCachePath("themes/map.map"));
+}
+
+TEST_F(ThemeMapPreviewCache, DifferentMapsDoNotShareCacheFile)
+{
+	WriteMap("first.map");
+	WriteMap("second.map");
+	EXPECT_NE(BuildCachePath("themes/first.map"), BuildCachePath("themes/second.map"));
+}
+
+TEST_F(ThemeMapPreviewCache, MapHeaderGuardRespectsOptionalByteBudget)
+{
+	WriteMap("map.map");
+	EXPECT_TRUE(QmPreviewMapFileHasDataHeader(m_pStorage.get(), "themes/map.map"));
+	EXPECT_FALSE(QmPreviewMapFileHasDataHeader(m_pStorage.get(), "themes/map.map", 3));
+}
+
+TEST_F(ThemeMapPreviewCache, HugeQuadImageDownsamplesWithinTextureLimit)
+{
+	int Width = 0;
+	int Height = 0;
+	ASSERT_TRUE(QmPreviewImageDownsampleSize(24000, 16000, Width, Height));
+	EXPECT_EQ(Width, QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION);
+	EXPECT_LE(Height, QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION);
+	EXPECT_NEAR((double)Width / Height, 24000.0 / 16000.0, 0.01);
+	EXPECT_FALSE(QmPreviewImageDownsampleSize(1920, 1080, Width, Height));
+}
+
+TEST(PreviewImageFraming, RendersAtSourceAspectAndCenterCropsToSlot)
+{
+	int Width = 0;
+	int Height = 0;
+	PreviewImageFraming::ResolveCoverRenderSize(320, 160, Width, Height);
+	EXPECT_EQ(Width, 320);
+	EXPECT_EQ(Height, 180);
+	PreviewImageFraming::ResolveCoverRenderSize(320, 240, Width, Height);
+	EXPECT_GT(Width, 320);
+	EXPECT_EQ(Height, 240);
+
+	CImageInfo Image;
+	Image.m_Width = 320;
+	Image.m_Height = 180;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = static_cast<uint8_t *>(malloc(Image.m_Width * Image.m_Height * 4));
+	ASSERT_NE(Image.m_pData, nullptr);
+	for(size_t y = 0; y < Image.m_Height; ++y)
+		for(size_t x = 0; x < Image.m_Width; ++x)
+		{
+			uint8_t *pPixel = Image.m_pData + (y * Image.m_Width + x) * 4;
+			pPixel[0] = static_cast<uint8_t>(x);
+			pPixel[1] = static_cast<uint8_t>(y);
+			pPixel[2] = 11;
+			pPixel[3] = 255;
+		}
+	ASSERT_TRUE(PreviewImageFraming::CropCenterCover(Image, 320, 160));
+	EXPECT_EQ(Image.m_Width, 320u);
+	EXPECT_EQ(Image.m_Height, 160u);
+	EXPECT_EQ(Image.m_pData[1], 10);
+	EXPECT_EQ(Image.m_pData[159 * 320 * 4 + 1], 169);
+	Image.Free();
+}
+
+TEST_F(ThemeMapPreviewCache, StreamingDownsampleDecodesOversizedEmbeddedImage)
+{
+	constexpr int SrcWidth = QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION + 1;
+	constexpr int SrcHeight = 2;
+	std::vector<uint8_t> vPixels(static_cast<size_t>(SrcWidth) * SrcHeight * 4);
+	for(int y = 0; y < SrcHeight; ++y)
+	{
+		for(int x = 0; x < SrcWidth; ++x)
+		{
+			uint8_t *pPixel = &vPixels[(static_cast<size_t>(y) * SrcWidth + x) * 4];
+			pPixel[0] = static_cast<uint8_t>(x);
+			pPixel[1] = static_cast<uint8_t>(y);
+			pPixel[2] = 77;
+			pPixel[3] = 255;
+		}
+	}
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "themes/oversized.map"));
+	const int Index = Writer.AddData(vPixels.size(), vPixels.data());
+	ASSERT_TRUE(Writer.Finish());
+
+	CDataFileReader Reader;
+	ASSERT_TRUE(Reader.Open(m_pStorage.get(), "themes/oversized.map", IStorage::TYPE_SAVE));
+	CImageInfo Image;
+	ASSERT_TRUE(QmPreviewLoadEmbeddedImageDownsampled(Reader, Index, SrcWidth, SrcHeight, SrcWidth - 1, SrcHeight, Image, nullptr));
+	ASSERT_NE(Image.m_pData, nullptr);
+	EXPECT_EQ(Image.m_Width, static_cast<size_t>(SrcWidth - 1));
+	EXPECT_EQ(Image.m_Height, static_cast<size_t>(SrcHeight));
+	for(const int DstX : {0, 1, 2048, SrcWidth - 2})
+	{
+		const int SrcX = (DstX * SrcWidth + SrcWidth / 2) / (SrcWidth - 1);
+		const uint8_t *pPixel = &Image.m_pData[(static_cast<size_t>(1) * (SrcWidth - 1) + DstX) * 4];
+		EXPECT_EQ(pPixel[0], static_cast<uint8_t>(SrcX));
+		EXPECT_EQ(pPixel[1], 1);
+		EXPECT_EQ(pPixel[2], 77);
+		EXPECT_EQ(pPixel[3], 255);
+	}
+	Image.Free();
+}
+
+TEST_F(ThemeMapPreviewCache, SaveCreatesPreviewDirectoryAndImageFile)
+{
+	WriteMap("map.map");
+	const std::string CachePath = BuildCachePath("themes/map.map");
+	std::array<uint8_t, 4> aPixel{12, 34, 56, 255};
+	CImageInfo Image;
+	Image.m_Width = Image.m_Height = 1;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = aPixel.data();
+	ASSERT_TRUE(QmSaveThemeMapPreviewImage(m_pStorage.get(), CachePath.c_str(), Image));
+	void *pData = nullptr;
+	unsigned Size = 0;
+	ASSERT_TRUE(m_pStorage->ReadFile(CachePath.c_str(), IStorage::TYPE_SAVE, &pData, &Size));
+	free(pData);
+	EXPECT_GT(Size, 0u);
+}

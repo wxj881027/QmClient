@@ -54,6 +54,8 @@ namespace ui_widget
 		// 由调用方给出悬浮判定：需要按「成对色块」等自有几何判定的场景才覆盖，
 		// 颜色仍走公共反馈 token。
 		std::optional<bool> m_HoveredOverride;
+		// 叠加层用原始输入判定按压态时覆盖，避免与菜单按钮的活动项归属竞争。
+		std::optional<bool> m_PressedOverride;
 		const CUIRect *m_pHitRect = nullptr;
 	};
 

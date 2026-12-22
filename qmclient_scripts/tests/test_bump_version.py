@@ -20,6 +20,10 @@ class BumpVersionTest(unittest.TestCase):
 		self.assertEqual(stable.display, "3.3")
 		self.assertEqual(preview.display, "3.3 Preview 2")
 		self.assertEqual(preview.tag, "v3.3-preview.2")
+		self.assertEqual(stable.bundle_version, "3.3.65535")
+		self.assertEqual(preview.bundle_version, "3.3.2")
+		self.assertEqual(stable.semver, "3.3.0")
+		self.assertEqual(preview.semver, "3.3.0-preview.2")
 		self.assertGreater(stable.sort_key, preview.sort_key)
 		self.assertGreater(parse_version("3.10").sort_key, parse_version("3.9").sort_key)
 
@@ -71,6 +75,35 @@ class BumpVersionTest(unittest.TestCase):
 				self.assertNotIn(b"QMCLIENT_DEV_VERSION", result)
 				self.assertIn(b"#ifndef QMCLIENT_CANDIDATE_BUILD\n#define QMCLIENT_CANDIDATE_BUILD 0\n#endif", result.replace(newline.encode(), b"\n"))
 				self.assertEqual(result.count(b"#define CLIENT_NAME"), 1)
+
+	def test_syncs_harmony_metadata_with_preview_and_stable_versions(self) -> None:
+		source = bump_version.VERSION_H_PATH.read_text(encoding="utf-8")
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			header = root / "src/game/version.h"
+			header.parent.mkdir(parents=True)
+			header.write_text(source, encoding="utf-8")
+			app = root / "src/harmonyos/qmclient/AppScope/app.json5"
+			app.parent.mkdir(parents=True)
+			app.write_text('{\n  "app": {\n    "vendor": "Old",\n    "versionCode": 1,\n    "versionName": "0.1.0",\n  }\n}\n', encoding="utf-8")
+			label = root / "src/harmonyos/qmclient/AppScope/resources/base/element/string.json"
+			label.parent.mkdir(parents=True)
+			label.write_text('{\n  "string": [\n    {\n      "name": "app_name",\n      "value": "Old"\n    }\n  ]\n}\n', encoding="utf-8")
+			package = root / "src/harmonyos/qmclient/entry/oh-package.json5"
+			package.parent.mkdir(parents=True)
+			package.write_text('{\n  "name": "entry",\n  "version": "0.1.0"\n}\n', encoding="utf-8")
+			with mock.patch.object(bump_version, "VERSION_H_PATH", header):
+				bump_version.update_version_h("4.0-preview.204")
+				self.assertIn('"vendor": "QmClient"', app.read_text(encoding="utf-8"))
+				self.assertIn('"versionCode": 400000204', app.read_text(encoding="utf-8"))
+				self.assertIn('"versionName": "4.0-preview.204"', app.read_text(encoding="utf-8"))
+				self.assertIn('"value": "QmClient Nightly"', label.read_text(encoding="utf-8"))
+				self.assertIn('"version": "4.0.0-preview.204"', package.read_text(encoding="utf-8"))
+				bump_version.update_version_h("4.0")
+				self.assertIn('"versionCode": 400009999', app.read_text(encoding="utf-8"))
+				self.assertIn('"versionName": "4.0"', app.read_text(encoding="utf-8"))
+				self.assertIn('"value": "QmClient"', label.read_text(encoding="utf-8"))
+				self.assertIn('"version": "4.0.0"', package.read_text(encoding="utf-8"))
 
 	def test_dry_run_does_not_modify_header(self) -> None:
 		with mock.patch.object(sys, "argv", ["bump_version.py", "--tag", "v3.3", "--dry-run"]), mock.patch.object(bump_version, "update_version_h") as update, contextlib.redirect_stdout(io.StringIO()):

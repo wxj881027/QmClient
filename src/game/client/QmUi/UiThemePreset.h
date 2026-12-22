@@ -44,7 +44,8 @@ namespace qm_theme_preset
 			32,
 			ColorHSLA(0.0f, 0.0f, 0.0f, 1.0f),
 			32,
-			ColorHSLA(0.0f, 0.0f, 1.0f, 1.0f),
+			// 弹层底默认值与控件底一致（黑色 32%），仍是独立配置。
+			ColorHSLA(0.0f, 0.0f, 0.0f, 1.0f),
 			32,
 			ColorHSLA(0.0f, 0.0f, 1.0f, 1.0f),
 			30,
@@ -54,6 +55,7 @@ namespace qm_theme_preset
 			0,
 			ColorHSLA(0.0f, 0.0f, 1.0f, 1.0f),
 			1,
+			// 灵动岛默认底色 #050b1380：HSL(0x98, 0x95, 0x0C) = RGB(5, 11, 19)，50% 透明。
 			ColorHSLA(0x98 / 255.0f, 0x95 / 255.0f, 0x0C / 255.0f, 1.0f),
 			50,
 			ColorHSLA(0x98 / 255.0f, 0x95 / 255.0f, 0x0C / 255.0f, 0x80 / 255.0f),

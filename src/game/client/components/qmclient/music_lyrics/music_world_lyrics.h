@@ -110,6 +110,8 @@ namespace QmMusicLyrics
 			STextContainerIndex m_Container;
 			std::string m_Text;
 			vec2 m_Size = vec2(0.0f, 0.0f);
+			float m_FontSize = 0.0f;
+			float m_LineWidth = 0.0f;
 			uint64_t m_AtlasRevision = 0;
 			STextContainerLayout m_Layout;
 			bool m_Initialized = false;
@@ -129,7 +131,7 @@ namespace QmMusicLyrics
 		bool m_HasHeadingPosition = false;
 
 		static void ClearRow(ITextRender &TextRender, SCachedRow &Row);
-		static void PrepareRow(ITextRender &TextRender, SCachedRow &Row, std::string_view Text, float FontSize, bool TrackGlyphs, bool SingleLine = false);
+		static void PrepareRow(ITextRender &TextRender, SCachedRow &Row, std::string_view Text, float FontSize, bool TrackGlyphs, bool SingleLine = false, float LineWidth = world_lyrics::LINE_WIDTH);
 
 	public:
 		bool HasRows() const;

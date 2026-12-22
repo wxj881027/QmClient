@@ -8,6 +8,7 @@
 
 #include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/render.h>
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
@@ -156,6 +157,25 @@ namespace qm_bind_menu_preview
 			Progress = Target;
 			Velocity = 0.0f;
 		}
+	}
+
+	struct STeeEntrance
+	{
+		float m_Alpha = 1.0f;
+		vec2 m_BodyScale = vec2(1.0f, 1.0f);
+		vec2 m_FeetScale = vec2(1.0f, 1.0f);
+		vec2 m_PosOffset = vec2(0.0f, 0.0f);
+		float m_AngleOffset = 0.0f;
+	};
+
+	// Tee 入场直接复用用户配置的皮肤切换动画参数；调用方只在皮肤加载完成后
+	// 推进 Progress，因此未就绪的皮肤不会先用默认皮肤闪一下。
+	inline STeeEntrance ResolveBindMenuTeeEntrance(float Progress, int TransitionType, int Easing, int Intensity)
+	{
+		const SSkinChangeTransitionBlend Blend = ComputeSkinChangeTransitionBlend(Progress, vec2(1.0f, 1.0f), vec2(1.0f, 1.0f),
+			TransitionType, Easing, Intensity);
+		return {Blend.m_CurrentAlpha, Blend.m_CurrentBodyScale, Blend.m_CurrentFeetScale,
+			Blend.m_CurrentPosOffset, Blend.m_CurrentAngleOffset};
 	}
 
 	inline float RevealScaleFor(qm_bind_menu::ELayout Layout, float Reveal)

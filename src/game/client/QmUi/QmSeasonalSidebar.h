@@ -16,7 +16,7 @@ class CQmSeasonalSidebar
 	EQmSidebarHoliday m_Holiday = EQmSidebarHoliday::NONE;
 
 public:
-	void Render(CUi *pUi, IGraphics *pGraphics, const CUIRect &Rect, double TimeSec);
+	void Render(CUi *pUi, IGraphics *pGraphics, const CUIRect &Rect, double TimeSec, float TreeGroundY = -1.0f, float TreeMinTopY = -1.0f);
 };
 
 #endif

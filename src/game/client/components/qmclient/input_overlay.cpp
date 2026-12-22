@@ -144,6 +144,7 @@ void CInputOverlay::OnInit()
 void CInputOverlay::OnShutdown()
 {
 	m_Bongo.reset();
+	m_BongoPreview.reset();
 	m_BongoTexture.reset();
 	m_BongoLabels.reset();
 	m_pFileTimeJob.reset();
@@ -176,6 +177,7 @@ void CInputOverlay::RefreshBongoKeys()
 		if(m_BongoLabels)
 			m_BongoLabels->m_Dirty = true;
 		m_Bongo.reset();
+		m_BongoPreview.reset();
 	}
 }
 
@@ -243,10 +245,10 @@ void CInputOverlay::RenderKeyCount(int Key, const CUIRect &Rect, float Opacity)
 	TextRender()->TextOutlineColor(PreviousOutline);
 }
 
-void CInputOverlay::UpdateBongoInput()
+void CInputOverlay::AdvanceBongo(QmInputOverlay::Bongo::CBongoAnimation &Anim, bool Preview, vec2 PreviewAim)
 {
 	using namespace QmInputOverlay::Bongo;
-	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool Demo = !Preview && Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const auto *pRecorded = Demo ? GameClient()->DemoInputPlaybackState() : nullptr;
 	CBongoAnimation::SInput Frame;
 	vec2 Aim(0, 0);
@@ -257,13 +259,16 @@ void CInputOverlay::UpdateBongoInput()
 			Frame.m_aKeys[i] = DemoInputKeyIsPressed(pRecorded, m_BongoKeyboard.Keys()[i]);
 		for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
 			Frame.m_aButtons[i] = DemoInputKeyIsPressed(pRecorded, s_aMouseButtons[i].DemoKey());
-		Frame.m_Wheel = m_Bongo->m_WheelSequence != pRecorded->m_WheelSequence && pRecorded->m_WheelMask != 0;
-		m_Bongo->m_WheelSequence = pRecorded->m_WheelSequence;
+		Frame.m_Wheel = Anim.m_WheelSequence != pRecorded->m_WheelSequence && pRecorded->m_WheelMask != 0;
+		Anim.m_WheelSequence = pRecorded->m_WheelSequence;
 	}
-	else if(!Demo && HasGameplayFocus())
+	else if(Preview || (!Demo && HasGameplayFocus()))
 	{
-		// 只读取本帧输入，单帧内完成的轻敲也要落到键帽上。
-		Aim = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
+		// 只读取本帧输入，单帧内完成的轻敲也要落到键帽上；设置预览不等游戏焦点，菜单里同样实时响应。
+		if(Preview)
+			Aim = PreviewAim;
+		else
+			Aim = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
 		for(size_t i = 0; i < Frame.m_aKeys.size(); ++i)
 		{
 			const int Key = m_BongoKeyboard.Keys()[i];
@@ -277,7 +282,8 @@ void CInputOverlay::UpdateBongoInput()
 		Frame.m_Wheel = Input()->KeyPress(KEY_MOUSE_WHEEL_UP) || Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
 				Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) || Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
 	}
-	m_Bongo->Advance(Frame, ResolveAim(Aim, GameClient()->m_Controls.GetMaxMouseDistance()), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+	const float MaxAimDistance = Preview ? 1.0f : GameClient()->m_Controls.GetMaxMouseDistance();
+	Anim.Advance(Frame, ResolveAim(Aim, MaxAimDistance), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
 }
 
 void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float BaseY, float FitScale, float KeyboardScale, float MouseScale, float Opacity, vec2 AimPos, float MouseMoveAngle)
@@ -615,9 +621,12 @@ void CInputOverlay::OnRender()
 	if(!g_Config.m_QmInputOverlay || !g_Config.m_QmInputOverlayBongo)
 	{
 		m_Bongo.reset();
+		m_BongoPreview.reset();
 		m_BongoTexture.reset();
 		m_BongoLabels.reset();
 	}
+	if(!GameClient()->m_Menus.IsActive())
+		m_BongoPreview.reset();
 	if(!g_Config.m_QmInputOverlay || !g_Config.m_QmInputOverlayOpacity ||
 		(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK) ||
 		GameClient()->m_Scoreboard.IsActive() || BongoHidden())

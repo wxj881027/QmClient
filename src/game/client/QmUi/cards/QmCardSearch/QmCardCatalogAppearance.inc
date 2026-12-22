@@ -170,7 +170,7 @@ namespace
 		{Localizable("Highlight Color"), nullptr, "相关信息颜色"},
 		{Localizable("Normal Color"), nullptr, "非相关信息颜色"},
 		{Localizable("Show finish messages"), nullptr, "显示完成消息"},
-		{Localizable("Show kill messages"), nullptr, "显示击杀消息"},
+		{Localizable("Show kill messages"), nullptr, "显示击杀/自杀消息"},
 		{nullptr, "cl_kill_message_highlight_color", nullptr},
 		{nullptr, "cl_kill_message_normal_color", nullptr},
 		{nullptr, "cl_show_finish_messages", nullptr},

@@ -122,7 +122,8 @@ public:
 	void EndRenderTarget() override { throw std::logic_error("unexpected graphics boundary: EndRenderTarget"); }
 	void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override { throw std::logic_error("unexpected graphics boundary: DrawRenderTarget"); }
 	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override { throw std::logic_error("unexpected graphics boundary: CaptureBackbufferToRenderTarget"); }
-	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override { throw std::logic_error("unexpected graphics boundary: GaussianBlurRenderTarget"); }
+	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override { throw std::logic_error("unexpected graphics boundary: GaussianBlurRenderTarget"); }
+	bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) override { throw std::logic_error("unexpected graphics boundary: KarisDownsampleRenderTarget"); }
 	bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override { throw std::logic_error("unexpected graphics boundary: DualBlurRenderTarget"); }
 	CRenderTargetReadbackHandle BeginRenderTargetReadback(CRenderTargetHandle Target) override { throw std::logic_error("unexpected graphics boundary: BeginRenderTargetReadback"); }
 	ERenderTargetReadbackState PollRenderTargetReadback(CRenderTargetReadbackHandle Handle) override { throw std::logic_error("unexpected graphics boundary: PollRenderTargetReadback"); }

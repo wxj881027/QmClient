@@ -208,6 +208,7 @@ MACRO_CONFIG_INT(QmCursorScale, qm_cursor_scale, 100, 0, 500, CFGFLAG_CLIENT | C
 MACRO_CONFIG_INT(QmCursorRotation, qm_cursor_rotation, 0, -720, 720, CFGFLAG_CLIENT | CFGFLAG_SAVE, "In-game crosshair rotation speed in degrees per second (0=static, negative=reverse)")
 
 // Rainbow
+MACRO_CONFIG_INT(QmRainbowEnabled, qm_rainbow_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable rainbow effects")
 MACRO_CONFIG_INT(QmRainbowTees, qm_rainbow_tees, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable rainbow rendering for Tee")
 MACRO_CONFIG_INT(QmRainbowHook, qm_rainbow_hook, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable rainbow rendering for hook")
 MACRO_CONFIG_INT(QmRainbowWeapon, qm_rainbow_weapon, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable rainbow rendering for weapon")
@@ -258,7 +259,7 @@ MACRO_CONFIG_INT(QmTeeTrailFade, qm_tee_trail_fade, 0, 0, 1, CFGFLAG_CLIENT | CF
 MACRO_CONFIG_INT(QmTeeTrailColorMode, qm_tee_trail_color_mode, 1, 1, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tee trail color mode (1=Solid, 2=Current Tee color, 3=Rainbow, 4=Tee speed, 5=Random)")
 // 继续接受旧配置的 4、5，实际渲染和菜单统一解析为漫画、魔法。
 MACRO_CONFIG_INT(QmTeeTrailStyle, qm_tee_trail_style, 0, 0, 10, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy magic, 6=Aurora, 7=Ink, 8=Ignis, 9=Stardust, 10=Black Flash)")
-MACRO_CONFIG_INT(QmTeeTrailStyleColors, qm_tee_trail_style_colors, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use the selected tee trail style palette")
+MACRO_CONFIG_INT(QmTeeTrailStyleColors, qm_tee_trail_style_colors, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use style colors (fixed built-in palette; off follows Tee colors)")
 
 // Chat Reply
 MACRO_CONFIG_INT(QmAutoReplyMuted, qm_auto_reply_muted, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-reply to muted players")

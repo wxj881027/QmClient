@@ -626,6 +626,7 @@ void CBindWheel::OnReset()
 	m_vVisibleBindIndices.clear();
 	m_vPracticeBinds.clear();
 	m_ResolvedBinds.clear();
+	qm_bind_menu_preview::ResetMotion();
 }
 
 void CBindWheel::OnRelease()
@@ -951,7 +952,10 @@ void CBindWheel::OnRender()
 	const float Dt = GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt;
 	qm_bind_menu_preview::AdvanceBindWheelReveal(m_RevealProgress, m_RevealVelocity, IsActive(), g_Config.m_QmAnimateWheelTime, g_Config.m_QmUiMotionLevel, Dt);
 	if(!IsActive() && m_RevealProgress <= 0.0f)
+	{
+		qm_bind_menu_preview::ResetMotion();
 		return;
+	}
 
 	const CUIRect Screen = *Ui()->Screen();
 	const EQmBindWheelLayout WheelLayout = ActiveLayout();

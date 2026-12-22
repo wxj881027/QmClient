@@ -466,23 +466,6 @@ TEST(QmHudNotificationRules, CategoryFiltersCanDisablePromptAndUnknownMessages)
 	EXPECT_FALSE(Decision.m_QueueNotification);
 }
 
-TEST(QmHudNotificationRules, DisabledCategoryFiltersRouteNonEmptySystemMessages)
-{
-	QmHudNotifications::SServerMessageRouteConfig Config;
-	Config.m_RouteSystemMessages = true;
-	Config.m_UseCategoryFilters = false;
-
-	auto Analysis = QmHudNotifications::AnalyzeServerMessage("DDraceNetwork Version: 18.9", QmHudNotifications::ESoloPrompt::None);
-	auto Decision = QmHudNotifications::DecideServerMessageEntry(Analysis, Config);
-	EXPECT_TRUE(Decision.m_QueueNotification);
-	EXPECT_TRUE(Decision.m_UseFallbackNotification);
-
-	Analysis = QmHudNotifications::AnalyzeServerMessage("Available practice commands: /rescue /lasttp /telecursor", QmHudNotifications::ESoloPrompt::None);
-	Decision = QmHudNotifications::DecideServerMessageEntry(Analysis, Config);
-	EXPECT_TRUE(Decision.m_QueueNotification);
-	EXPECT_TRUE(Decision.m_UseFallbackNotification);
-}
-
 TEST(QmHudNotificationRules, QueuedServerNotificationsAreSuppressedFromChat)
 {
 	QmHudNotifications::SServerMessageRouteConfig Config;

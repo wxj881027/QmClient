@@ -339,7 +339,6 @@ Angular gradient
 Animated title style id
 Animates the weapon in your hand when you switch or reload, plus an optional hammer rotation mode.
 Animation
-Animation duration
 Animation range
 Announce and join team 101 with one press.
 Announcements sequential or random.
@@ -1043,7 +1042,6 @@ Community
 Community translations can be unfinished, so a few lines may stay in English; switch back here at any time.
 Compact
 Compatibility mode
-Compatible with single-player area hints from other servers
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 Complete snapshots are arriving late or not arriving
 Completed
@@ -1481,7 +1479,6 @@ Desktop fullscreen
 Destroy player's bullets on death
 Destroy player's lasers on death
 Detailed reason
-Detect compatible solo prompts from custom servers
 Detect Steam again
 Detection distance
 Detection time
@@ -2832,7 +2829,6 @@ Join the team of the specified player
 Join Tutorial Server
 Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
-Join, version, rules, and help messages stay in chat instead of popups
 Joining Tutorial server
 Joystick
 Jump
@@ -3625,16 +3621,10 @@ Note
 Note:
 Nothing hookable
 Nothing to undo
-Notification animation duration (ms)
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 Notification background
 Notification bar background color
 Notification bar overrides echo messages
-Notification bar overrides server system messages (except version info)
-Notification bar shows basic server info
-Notification bar shows important server hints
-Notification bar shows server help
-Notification bar shows unknown server messages
 Notification display duration (ms)
 Notification hold time
 Notification text size
@@ -4635,7 +4625,7 @@ Round-trip time
 Rounded caps
 Rounded outer corners
 Rounded pill
-Route Echo messages to notifications
+Route server system messages to the notification bar; category filters control which types are included
 Rows here usually come from old configs, so test each command before you rely on it.
 RTT
 Rubber-band distance in UI pixels when the wheel or a drag pushes past an end (0=off); the content springs back after scrolling stops
@@ -4978,7 +4968,6 @@ Show any enabled Indicators
 Show background quads
 Show background quads (only for mappers or if system is very slow)
 Show banlist (page 1 by default, 20 entries per page)
-Show basic server information
 Show blocked words in console
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 Show brackets around plain titles
@@ -5094,8 +5083,6 @@ Show hookable tile outlines
 Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 Show important messages when rendering video
-Show important server prompts
-Show important server prompts as notifications
 Show in Dynamic Island
 Show in-game HUD
 Show in-game HUD (checkpoint time diff)
@@ -5156,7 +5143,6 @@ Show name in team color
 Show name plates
 Show names in chat in team colors
 Show ninja skin
-Show notification bar advanced settings
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 Show number of spectators
 Show old DDRace client records
@@ -5229,7 +5215,6 @@ Show scoreboard after death
 Show seconds in local time
 Show seconds on clock
 Show server chat messages
-Show server help and usage messages
 Show server prompts and Echo messages as popups
 Show server settings
 Show server uptime
@@ -5295,7 +5280,6 @@ Show tune zone colors
 Show tuning parameters affecting own player (0=Off, 1=Show changed, 2=Show all)
 Show unfreeze tile outlines
 Show unhookable tile outlines
-Show unknown server messages
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 Show unpredicted ghosts for other players
 Show voice advanced options
@@ -5701,11 +5685,21 @@ System graphics settings
 System message
 System message color
 System message text gradient color
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
 Tab / Enter: apply · Up/Down: select
 Tag examples:
 Tag submitted for review.
 Take a screenshot
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+Take over basic server information
+Take over Echo messages
+Take over important server prompts
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+Take over server help and usage messages
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+Take over server information
+Take over server messages not matching any known category (displayed as raw text)
+Take over unknown server messages
 Take photo
 Taper trail ends
 Taper trail width
@@ -6166,7 +6160,7 @@ Turn on "Enable collision hitboxes", choose what to draw, then pick which player
 Turn on "Enable controller", choose the device, pick "Relative" or "Absolute" under "Ingame controller mode", then tick the axes you want under "Aim bind".
 Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zoom"; "Only show when the other Tee is not on screen" hides it otherwise.
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 Turn on "Enable rotation", set "Switch interval" in milliseconds, then add skins with the plus icon in the skin list; "Random skin on map join" picks the start.
 Turn on "Enable word filter list", type the words into "Word Filter" separated by commas, then choose "Replace mode" or "Hide player messages" under "Behavior".
@@ -6380,8 +6374,6 @@ Use multi-char replacement based on word length
 Use native UI for IME (may break IME in fullscreen mode, requires restart)
 Use new smoothing algorithm
 Use ninja or dark skin in frozen Tee HUD
-Use notification bar category filter
-Use notification category filters
 Use old chat style
 Use old rainbow team colors (restores old behavior)
 Use one custom outline color for all procedural entity types

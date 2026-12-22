@@ -242,8 +242,10 @@ inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D 
 
 	SQmVulkanCaptureBlits Result;
 	Result.m_aBlits[0] = Full;
-	// 只在整倍数缩小时切分，保持与整图完全相同的采样中心和纵向翻转。
-	if(Regions.m_Count == 0 || Source.width != 2 * Target.width || Source.height != 2 * Target.height)
+	// 只在整倍数缩小时切分（半分辨率、四分之一等），保持与整图完全相同的采样中心和纵向翻转。
+	const int32_t ScaleX = Width > 0 ? (int32_t)Source.width / Width : 0;
+	const int32_t ScaleY = Height > 0 ? (int32_t)Source.height / Height : 0;
+	if(Regions.m_Count == 0 || ScaleX < 2 || ScaleY < 2 || (uint32_t)(ScaleX * Width) != Source.width || (uint32_t)(ScaleY * Height) != Source.height)
 		return Result;
 	for(int i = 0; i < Regions.m_Count; ++i)
 	{
@@ -260,8 +262,8 @@ inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D 
 		}
 		auto &Blit = Result.m_aBlits[i];
 		Blit = Full;
-		Blit.srcOffsets[0] = {2 * Rect.m_X0, 2 * (Height - Rect.m_Y1), 0};
-		Blit.srcOffsets[1] = {2 * Rect.m_X1, 2 * (Height - Rect.m_Y0), 1};
+		Blit.srcOffsets[0] = {ScaleX * Rect.m_X0, ScaleY * (Height - Rect.m_Y1), 0};
+		Blit.srcOffsets[1] = {ScaleX * Rect.m_X1, ScaleY * (Height - Rect.m_Y0), 1};
 		Blit.dstOffsets[0] = {Rect.m_X0, Rect.m_Y1, 0};
 		Blit.dstOffsets[1] = {Rect.m_X1, Rect.m_Y0, 1};
 	}

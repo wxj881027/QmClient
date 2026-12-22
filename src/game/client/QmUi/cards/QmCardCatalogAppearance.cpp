@@ -19,6 +19,7 @@
 
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsCard.h>
@@ -284,21 +285,21 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	const float AppearanceBodySize = AppearanceMetrics.m_BodySize;
 
 	const float LineSize = AppearanceMetrics.m_LineHeight;
-	const float HeadlineFontSize = AppearanceMetrics.m_HeadlineSize;
-	const float HeadlineHeight = AppearanceMetrics.m_LineHeight + AppearanceMetrics.m_LineSpacing * 2.0f;
 	const float RowSpacing = AppearanceMetrics.m_LineSpacing;
 
 	// 标题行也是普通行：行距由它自己声明，行后不再补 Space。
-	// 与 §9.1 的 DoSettingsSectionHeading 同档：字号取 Metrics.m_HeadlineSize、段前距取
-	// SectionGap。这里保留局部 lambda 是因为外观卡还要走 SettingsTextElement +
-	// DoSettingsLabelStreamed 的文本复用与搜索高亮，包一层 helper 要多传整套页面上下文；
-	// 与 helper 的差别只剩标题颜色（这里沿用设置页默认文本色，helper 固定次要色）。
+	// 与 §9.1 的 DoSettingsSectionHeading 同档：字号取 Metrics.m_HeadlineSize、行高取
+	// Metrics.m_LineHeight、段前距取 SectionGap、颜色取 ui_token::settings::SECTION_HEADING_COLOR。
+	// 这里保留局部 lambda 是为了外观卡继续走 SettingsTextElement + DoSettingsLabelStreamed
+	// 的文本复用与搜索高亮。
 	auto DoAppearanceHeading = [this, AppearanceTab](CUIRect &View, const char *pTextId, const char *pText, float FontSize, float LineHeight, float SpacingBefore) {
 		CSettingsContentLayoutFlow Flow(View);
 		CUIRect Heading;
 		if(!Flow.Control(pTextId, LineHeight, Heading, SpacingBefore))
 			return;
 		CUIElement &HeadingElement = SettingsTextElement(SETTINGS_APPEARANCE, AppearanceTab, pTextId);
+		const CUiScopedTextRenderState TextState(*TextRender());
+		TextRender()->TextColor(ui_token::settings::SECTION_HEADING_COLOR);
 		DoSettingsLabelStreamed(HeadingElement, &Heading, pText, FontSize, TEXTALIGN_ML);
 	};
 	const IUiContext AppearanceCardCtx = Ctx.m_UiContext;
@@ -577,6 +578,11 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						g_Config.m_ClShowFinishMessages ^= 1;
 					}
 				}
+
+				float SectionReveal = 0.0f;
+				if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, LeftView, "deck:appearance-info-messages", AppearanceMetrics, &SectionReveal, RenderOnly))
+					return;
+				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 
 				static CButtonContainer s_KillMessageNormalColorId, s_KillMessageHighlightColorId;
 				{
@@ -1142,9 +1148,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					const auto Source = GameClient()->m_MapImages.GetHookPreviewTileSource(TileIndex, TileTexture);
 					if(Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE)
 					{
+						const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture);
+						if(Fade <= 0.001f)
+							return;
 						Graphics()->TextureClear();
 						Graphics()->TextureSet(TileTexture);
-						Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+						Graphics()->SetColor(1.0f, 1.0f, 1.0f, Fade);
 						Graphics()->QuadsBegin();
 						Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
 						IGraphics::CQuadItem QuadItem(Rect.x, Rect.y, TileScale, TileScale);
@@ -1153,10 +1162,14 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 					else if(Source == CMapImages::EHookPreviewTileSource::FULL_ENTITIES_LOADED)
 					{
+						const auto Entities = GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
+						const float Fade = qm_motion::ResolveTextureAppearFade(Entities);
+						if(Fade <= 0.001f)
+							return;
 						Graphics()->TextureClear();
-						Graphics()->TextureSet(GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH));
-						Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-						RenderMap()->RenderTile(Rect.x, Rect.y, TileIndex, TileScale, ui_token::color::NEUTRAL_WHITE);
+						Graphics()->TextureSet(Entities);
+						Graphics()->SetColor(1.0f, 1.0f, 1.0f, Fade);
+						RenderMap()->RenderTile(Rect.x, Rect.y, TileIndex, TileScale, ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(Fade));
 					}
 				};
 
@@ -1263,6 +1276,18 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 							g_Config.m_QmLaserStyle = Selected;
 					}
 				}
+				// 脉冲参数同样受「Laser effect enhancement」控制，紧跟父开关的另一个从属块，不能落到卡底其它行之后。
+				if(const auto AppearanceLaserPulseRevealScope = SettingsDependentRows::Reveal("appearance-laser-pulse", this, Flow, g_Config.m_QmLaserEnhanced))
+				{
+					if(Flow.Control("appearance-laser-pulse-speed", LineSize, Button, RowSpacing))
+					{
+						DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-pulse-speed", &g_Config.m_QmLaserPulseSpeed, &g_Config.m_QmLaserPulseSpeed, Button, Localize("Pulse speed"), 10, 300);
+					}
+					if(Flow.Control("appearance-laser-pulse-amplitude", LineSize, Button, RowSpacing))
+					{
+						DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-pulse-amplitude", &g_Config.m_QmLaserPulseAmplitude, &g_Config.m_QmLaserPulseAmplitude, Button, Localize("Pulse amplitude"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+					}
+				}
 				if(Flow.Control("appearance-laser-glow-intensity", LineSize, Button, RowSpacing))
 				{
 					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-glow-intensity", &g_Config.m_QmLaserGlowIntensity, &g_Config.m_QmLaserGlowIntensity, Button, Localize("Glow intensity"), 0, 80, &CUi::ms_LinearScrollbarScale, 0, "%");
@@ -1276,28 +1301,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-opacity", &g_Config.m_QmLaserAlpha, &g_Config.m_QmLaserAlpha, Button, Localize("Opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 				}
 				DeclaredCheckbox(SETTINGS_APPEARANCE, APPEARANCE_TAB_LASER, &g_Config.m_QmLaserRoundCaps, "appearance-laser-rounded-caps", Localize("Rounded caps"), &g_Config.m_QmLaserRoundCaps, &EnhancedCardContent, LineSize, RowSpacing, AppearanceBodySize);
-				if(const auto AppearanceLaserPulseRevealScope = SettingsDependentRows::Reveal("appearance-laser-pulse", this, Flow, g_Config.m_QmLaserEnhanced))
-				{
-					if(Flow.Control("appearance-laser-pulse-speed", LineSize, Button, RowSpacing))
-					{
-						DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-pulse-speed", &g_Config.m_QmLaserPulseSpeed, &g_Config.m_QmLaserPulseSpeed, Button, Localize("Pulse speed"), 10, 300);
-					}
-					if(Flow.Control("appearance-laser-pulse-amplitude", LineSize, Button, RowSpacing))
-					{
-						DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-pulse-amplitude", &g_Config.m_QmLaserPulseAmplitude, &g_Config.m_QmLaserPulseAmplitude, Button, Localize("Pulse amplitude"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
-					}
-				}
 			});
 			AddCard(12, 0.0f, [=, this](CUIRect ContentRect) mutable {
 				CUIRect ColorCardContent = ContentRect;
 				CSettingsContentLayoutFlow Flow(ColorCardContent);
 				// ***** Weapons ***** //
-				float SectionReveal = 0.0f;
-				if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ColorCardContent, "deck:appearance-laser-colors", AppearanceMetrics, &SectionReveal, RenderOnly))
-					return;
-				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
-				DoAppearanceHeading(ColorCardContent, "appearance-weapons-title", Localize("Weapons"), HeadlineFontSize, HeadlineHeight, RowSpacing);
+				DoAppearanceHeading(ColorCardContent, "appearance-weapons-title", Localize("Weapons"), AppearanceMetrics.m_HeadlineSize, AppearanceMetrics.m_LineHeight, 0.0f);
 
 				// General weapon laser settings
 				static CButtonContainer s_LaserRifleOutResetId, s_LaserRifleInResetId, s_LaserShotgunOutResetId, s_LaserShotgunInResetId;
@@ -1324,9 +1333,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 
 				// ***** Entities ***** //
-				Flow.Space(AppearanceMetrics.m_SectionGap);
+				Flow.Space(ui_token::settings::SectionGap(AppearanceMetrics.m_LineSpacing));
 				// 上面已有分区行距，标题行不再自己声明，避免叠成两档。
-				DoAppearanceHeading(ColorCardContent, "appearance-entities-title", Localize("Entities"), HeadlineFontSize, HeadlineHeight, 0.0f);
+				DoAppearanceHeading(ColorCardContent, "appearance-entities-title", Localize("Entities"), AppearanceMetrics.m_HeadlineSize, AppearanceMetrics.m_LineHeight, 0.0f);
 
 				// General entity laser settings
 				static CButtonContainer s_LaserDoorOutResetId, s_LaserDoorInResetId, s_LaserFreezeOutResetId, s_LaserFreezeInResetId, s_LaserDraggerOutResetId, s_LaserDraggerInResetId;

@@ -2,6 +2,8 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_ENTITY_BG_MAP_PREVIEW_H
 
 #include "browser_map_preview_loader.h"
+#include "preview_image_file.h"
+#include "preview_image_framing.h"
 
 #include <base/color.h>
 #include <base/fs.h>
@@ -15,6 +17,7 @@
 
 #include <engine/engine.h>
 #include <engine/gfx/image_loader.h>
+#include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
 #include <engine/image.h>
 #include <engine/map.h>
@@ -105,37 +108,7 @@ inline bool QmBuildEntityBgPreviewCachePath(IStorage *pStorage, const char *pMap
 
 inline bool QmWriteEntityBgPreviewImage(IStorage *pStorage, const char *pPath, const CImageInfo &Image, bool PreferWebP)
 {
-	if(pStorage == nullptr || pPath == nullptr || pPath[0] == '\0' || Image.m_pData == nullptr)
-		return false;
-
-	CByteBufferWriter Writer;
-#if defined(CONF_WEBP)
-	const bool Encoded = PreferWebP ? CImageLoader::SaveWebP(Writer, Image) : CImageLoader::SavePng(Writer, Image);
-#else
-	(void)PreferWebP;
-	const bool Encoded = CImageLoader::SavePng(Writer, Image);
-#endif
-	if(!Encoded || Writer.Size() == 0)
-		return false;
-
-	char aTemp[IO_MAX_PATH_LENGTH];
-	str_format(aTemp, sizeof(aTemp), "%s.%d.%lld.tmp", pPath, pid(), (long long)time_get_nanoseconds().count());
-	IOHANDLE File = pStorage->OpenFile(aTemp, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE);
-	if(File == nullptr)
-		return false;
-	const bool Written = io_write(File, Writer.Data(), Writer.Size()) == Writer.Size();
-	const bool Closed = io_close(File) == 0;
-	if(!Written || !Closed)
-	{
-		pStorage->RemoveFile(aTemp, IStorage::TYPE_SAVE);
-		return false;
-	}
-
-	char aBackup[IO_MAX_PATH_LENGTH];
-	const bool Replaced = IStorage::ReplaceFileSafely(pStorage, aTemp, pPath, aBackup, sizeof(aBackup));
-	if(!Replaced)
-		pStorage->RemoveFile(aTemp, IStorage::TYPE_SAVE);
-	return Replaced;
+	return QmWritePreviewImageFile(pStorage, pPath, Image, PreferWebP);
 }
 
 inline bool QmSaveEntityBgPreviewImage(IStorage *pStorage, const char *pPath, const CImageInfo &Image)
@@ -284,7 +257,8 @@ class CQmEntityBgMapRenderJob
 public:
 	CQmEntityBgMapRenderJob(std::string SourcePath, std::string MapName,
 		IStorage *pStorage, IEngine *pEngine, IGraphics *pGraphics, CGameClient *pGameClient, CUi *pUi,
-		int TargetWidth = QM_ENTITY_BG_PREVIEW_WIDTH, int TargetHeight = QM_ENTITY_BG_PREVIEW_HEIGHT, ERenderType RenderType = RENDERTYPE_BACKGROUND_FORCE) :
+		int TargetWidth = QM_ENTITY_BG_PREVIEW_WIDTH, int TargetHeight = QM_ENTITY_BG_PREVIEW_HEIGHT, ERenderType RenderType = RENDERTYPE_BACKGROUND_FORCE,
+		int64_t MaxMapBytes = -1) :
 		m_SourcePath(std::move(SourcePath)),
 		m_MapName(std::move(MapName)),
 		m_pStorage(pStorage),
@@ -295,8 +269,10 @@ public:
 		m_RenderType(RenderType),
 		m_TargetWidth(std::max(1, TargetWidth)),
 		m_TargetHeight(std::max(1, TargetHeight)),
+		m_MaxMapBytes(MaxMapBytes),
 		m_GraphicsResetVersion(pGraphics != nullptr ? pGraphics->GraphicsResourcesResetVersion() : 0)
 	{
+		PreviewImageFraming::ResolveCoverRenderSize(m_TargetWidth, m_TargetHeight, m_RenderWidth, m_RenderHeight);
 	}
 
 	virtual ~CQmEntityBgMapRenderJob()
@@ -399,7 +375,7 @@ private:
 		{
 			try
 			{
-				m_pLoadJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage, m_MapName.c_str(), m_SourcePath.c_str(), false, m_RenderType == RENDERTYPE_BACKGROUND_FORCE);
+				m_pLoadJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage, m_MapName.c_str(), m_SourcePath.c_str(), false, m_RenderType == RENDERTYPE_BACKGROUND_FORCE, m_MaxMapBytes);
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -431,12 +407,12 @@ private:
 		m_vUsage = std::move(m_pLoadJob->m_vUsage);
 		const std::optional<vec2> Start = m_pLoadJob->m_Start;
 		m_pLoadJob.reset();
-		const auto Camera = EntityBgPreview::ResolveCamera(*m_pMap, *m_pLayers, *m_pGraphics, (float)m_TargetWidth / m_TargetHeight, Start, m_RenderType);
+		const auto Camera = EntityBgPreview::ResolveCamera(*m_pMap, *m_pLayers, *m_pGraphics, (float)m_RenderWidth / m_RenderHeight, Start, m_RenderType);
 		m_CameraCenter = Camera.m_Center;
 		m_CameraZoom = Camera.m_Zoom;
 		if(g_Config.m_QmGraphicsTrace >= 1)
-			log_info("qm/entity-bg-preview", "camera=(%.0f,%.0f) zoom=%.3f mode=%d target=%dx%d map='%s'", m_CameraCenter.x, m_CameraCenter.y,
-				m_CameraZoom, (int)m_RenderType, m_TargetWidth, m_TargetHeight, m_SourcePath.c_str());
+			log_info("qm/entity-bg-preview", "camera=(%.0f,%.0f) zoom=%.3f mode=%d target=%dx%d render=%dx%d map='%s'", m_CameraCenter.x, m_CameraCenter.y,
+				m_CameraZoom, (int)m_RenderType, m_TargetWidth, m_TargetHeight, m_RenderWidth, m_RenderHeight, m_SourcePath.c_str());
 		m_State = EState::UPLOAD_IMAGES;
 		return false;
 	}
@@ -455,7 +431,22 @@ private:
 			const size_t Index = m_UploadIndex++;
 			if(m_vUsage[Index] == 0)
 				continue;
-			if(!m_pImages->Upload((int)Index, m_vImages[Index], m_vUsage[Index]))
+			CImageInfo &Image = m_vImages[Index];
+			// 与菜单背景一致：只有 quad 图允许按比例降采样；tile 图集 UV 依赖原始尺寸。
+			if((m_vUsage[Index] & 2) != 0 && (m_vUsage[Index] & 1) == 0)
+			{
+				const int MaxDimension = MapImageQuadMaxDimension(0);
+				if(Image.m_Width > (size_t)MaxDimension || Image.m_Height > (size_t)MaxDimension)
+				{
+					const double Scale = std::min((double)MaxDimension / (double)Image.m_Width, (double)MaxDimension / (double)Image.m_Height);
+					const int Width = std::max(1, (int)std::floor((double)Image.m_Width * Scale));
+					const int Height = std::max(1, (int)std::floor((double)Image.m_Height * Scale));
+					ResizeImage(Image, Width, Height);
+					if(Image.m_Width != (size_t)Width || Image.m_Height != (size_t)Height)
+						return Fail("image_resize_failed");
+				}
+			}
+			if(!m_pImages->Upload((int)Index, Image, m_vUsage[Index]))
 				return Fail("upload_failed");
 			m_vImages[Index].Free();
 			// 与地图预览面板一致：一帧只上传一张贴图，避免集中挤满命令缓冲。
@@ -513,7 +504,7 @@ private:
 		{
 			try
 			{
-				m_RenderTarget = m_pGraphics->CreateRenderTarget(m_TargetWidth, m_TargetHeight);
+				m_RenderTarget = m_pGraphics->CreateRenderTarget(m_RenderWidth, m_RenderHeight);
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -529,7 +520,7 @@ private:
 
 		try
 		{
-			const float Aspect = (float)m_TargetWidth / (float)m_TargetHeight;
+			const float Aspect = (float)m_RenderWidth / (float)m_RenderHeight;
 			EntityBgPreview::CScopedAspect AspectScope(*m_pGraphics, Aspect);
 			// 与服务器列表地图预览一致：离屏期间禁用共享玻璃模糊，
 			// 避免预览内部触发的 UI 模糊读到错误的后台缓冲。
@@ -577,6 +568,11 @@ private:
 		}
 		if(m_Image.m_pData == nullptr)
 			return Fail("image_empty");
+		if((int)m_Image.m_Width != m_TargetWidth || (int)m_Image.m_Height != m_TargetHeight)
+		{
+			if(!PreviewImageFraming::CropCenterCover(m_Image, m_TargetWidth, m_TargetHeight))
+				return Fail("crop_failed");
+		}
 
 		ReleaseMapGraphics();
 		m_State = EState::DONE;
@@ -645,6 +641,9 @@ private:
 	const ERenderType m_RenderType;
 	int m_TargetWidth = QM_ENTITY_BG_PREVIEW_WIDTH;
 	int m_TargetHeight = QM_ENTITY_BG_PREVIEW_HEIGHT;
+	int m_RenderWidth = QM_ENTITY_BG_PREVIEW_WIDTH;
+	int m_RenderHeight = QM_ENTITY_BG_PREVIEW_HEIGHT;
+	int64_t m_MaxMapBytes = -1;
 	uint32_t m_GraphicsResetVersion = 0;
 
 	EState m_State = EState::LOAD_MAP;
