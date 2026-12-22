@@ -4202,6 +4202,8 @@ if(CLIENT)
     components/qmclient/menus_qmclient.cpp
     components/qmclient/menus_qmclient_internal.h
     components/qmclient/menus_qmclient_popups.cpp
+    components/qmclient/menus_qmclient_first_launch.cpp
+    components/qmclient/first_launch_ui.h
     components/qmclient/menus_qmclient_search.cpp
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h
@@ -5657,6 +5659,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/QmColorPickerPaletteTest.cpp
     src/test/unit/qmclient/ui/qm_input_focus_glow_test.cpp
     src/test/unit/qmclient/ui/qm_secondary_button_style_test.cpp
+    src/test/unit/qmclient/ui/qm_first_launch_layout_test.cpp
     src/test/unit/qmclient/ui/qm_list_card_layout_test.cpp
     src/test/unit/qmclient/ui/qm_font_fit_test.cpp
     src/test/unit/qmclient/ui/qm_page_title_group_test.cpp

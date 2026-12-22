@@ -5447,6 +5447,11 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	{
 		return;
 	}
+	if(m_Popup == POPUP_FIRST_LAUNCH)
+	{
+		RenderQmFirstLaunchPopup(Screen);
+		return;
+	}
 
 	char aBuf[1536];
 	const char *pTitle = "";
@@ -5495,18 +5500,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		else
 			pExtraText = Localize("Are you sure that you want to quit?");
 	}
-	else if(m_Popup == POPUP_FIRST_LAUNCH)
-	{
-		pTitle = Localize("Welcome to DDNet");
-		str_format(aBuf, sizeof(aBuf), "%s\n\n%s\n\n%s\n\n%s",
-			Localize("DDraceNetwork is a cooperative online game where the goal is for you and your group of tees to reach the finish line of the map. As a newcomer you should start on Novice servers, which host the easiest maps. Consider the ping to choose a server close to you."),
-			Localize("Use k key to kill (restart), q to pause and watch other players. See settings for other key binds."),
-			Localize("It's recommended that you check the settings to adjust them to your liking before joining a server."),
-			Localize("Please enter your nickname below."));
-		pExtraText = aBuf;
-		pButtonText = Localize("Ok");
-		TopAlign = true;
-	}
 	else if(m_Popup == POPUP_JOIN_TUTORIAL)
 	{
 		pTitle = Localize("Joining Tutorial server");
@@ -5545,10 +5538,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 
 	CUIRect Box, Part;
 	Box = Screen;
-	if(m_Popup != POPUP_FIRST_LAUNCH)
-	{
-		Box.Margin(QmUiCenteredMargin(Box, 150.0f, 300.0f, 300.0f), &Box);
-	}
+	Box.Margin(QmUiCenteredMargin(Box, 150.0f, 300.0f, 300.0f), &Box);
 	// 合影地图选择：高度跟着可见行数走，不预留空白；渲染时多两行（输出格式 + 分辨率倍数）。
 	if(PoseMapPopup)
 	{
@@ -5599,7 +5589,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		ExtraText.VMargin(20.0f, &ExtraText);
 		if(pExtraText[0] != '\0')
 		{
-			const float ExtraTextFontSize = m_Popup == POPUP_FIRST_LAUNCH ? 16.0f : 20.0f;
+			const float ExtraTextFontSize = 20.0f;
 
 			if(TopAlign)
 				Ui()->DoLabel(&ExtraText, pExtraText, ExtraTextFontSize, TEXTALIGN_TL, {.m_MaxWidth = ExtraText.w});
@@ -5855,65 +5845,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		RenameInputOptions.m_FontSize = 12.0f;
 		RenameInputOptions.m_Clearable = true;
 		ui_widget::InputField(DemoRenameTextInputCtx, &m_DemoRenameInput, TextBox, RenameInputOptions);
-	}
-	else if(m_Popup == POPUP_FIRST_LAUNCH)
-	{
-		CUIRect Label, TextBox, Skip, Join;
-		IUiContext FirstLaunchTextInputCtx;
-		FirstLaunchTextInputCtx.m_pUi = Ui();
-		FirstLaunchTextInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-		FirstLaunchTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-		FirstLaunchTextInputCtx.m_ScopeHash = MakeUiScopeHash("first_launch_text_input");
-		FirstLaunchTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-
-		Box.HSplitBottom(20.f, &Box, &Part);
-		Box.HSplitBottom(24.f, &Box, &Part);
-		Part.VMargin(80.0f, &Part);
-		Part.VSplitMid(&Skip, &Join);
-		Skip.VMargin(20.0f, &Skip);
-		Join.VMargin(20.0f, &Join);
-
-		static CButtonContainer s_JoinTutorialButton;
-		const bool ConfirmClicked = DoButton_Menu(&s_JoinTutorialButton, Localize("Join Tutorial Server"), 0, &Join);
-		static CButtonContainer s_SkipTutorialButton;
-		const bool CancelClicked = DoButton_Menu(&s_SkipTutorialButton, Localize("Skip Tutorial"), 0, &Skip);
-		const auto Confirmation = ReadFullscreenConfirmation(*Ui(), CancelClicked, ConfirmClicked);
-		if(Confirmation != CUi::SConfirmPopupContext::UNSET)
-		{
-			Client()->RequestDDNetInfo();
-			m_Popup = g_Config.m_BrIndicateFinished ? POPUP_POINTS : POPUP_NONE;
-			if(Confirmation == CUi::SConfirmPopupContext::CONFIRMED)
-				JoinTutorial();
-			else
-				m_JoinTutorial.m_Queued = false;
-		}
-
-		Box.HSplitBottom(20.f, &Box, &Part);
-		Box.HSplitBottom(24.f, &Box, &Part);
-
-		Part.VSplitLeft(30.0f, nullptr, &Part);
-		str_format(aBuf, sizeof(aBuf), "%s\n(%s)",
-			Localize("Show DDNet map finishes in server browser"),
-			Localize("transmits your player name to info.ddnet.org"));
-
-		if(DoButton_CheckBox(&g_Config.m_BrIndicateFinished, aBuf, g_Config.m_BrIndicateFinished, &Part))
-			g_Config.m_BrIndicateFinished ^= 1;
-
-		Box.HSplitBottom(20.f, &Box, &Part);
-		Box.HSplitBottom(24.f, &Box, &Part);
-
-		Part.VSplitLeft(60.0f, nullptr, &Label);
-		Label.VSplitLeft(100.0f, nullptr, &TextBox);
-		TextBox.VSplitLeft(20.0f, nullptr, &TextBox);
-		TextBox.VSplitRight(60.0f, &TextBox, nullptr);
-		Ui()->DoLabel(&Label, Localize("Nickname"), 16.0f, TEXTALIGN_ML);
-		static CLineInput s_PlayerNameInput(g_Config.m_PlayerName, sizeof(g_Config.m_PlayerName));
-		s_PlayerNameInput.SetEmptyText(Client()->PlayerName());
-		ui_widget::SInputFieldOptions PlayerNameInputOptions;
-		PlayerNameInputOptions.m_pPlaceholder = Client()->PlayerName();
-		PlayerNameInputOptions.m_FontSize = 12.0f;
-		PlayerNameInputOptions.m_Clearable = true;
-		ui_widget::InputField(FirstLaunchTextInputCtx, &s_PlayerNameInput, TextBox, PlayerNameInputOptions);
 	}
 	else if(m_Popup == POPUP_JOIN_TUTORIAL)
 	{

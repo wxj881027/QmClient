@@ -19289,8 +19289,8 @@ Weapons
 Website
 == Site
 
-Welcome to DDNet
-== Bem-vindo ao DDNet
+Welcome to DDRaceNetwork
+== Bem-vindo ao DDRaceNetwork
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == Nível para o qual a vinculação DDRace está definida (automático, não precisas de usar)

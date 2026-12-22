@@ -19289,8 +19289,8 @@ Weapons
 Website
 == ウェブサイト
 
-Welcome to DDNet
-== DDNet へようこそ
+Welcome to DDRaceNetwork
+== DDRaceNetwork へようこそ
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace バインディングが設定されているレベル（自動設定のため、使用する必要はありません）。

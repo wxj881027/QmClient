@@ -1865,6 +1865,39 @@ namespace ui_token::secondary_panel
 	inline constexpr float UPDATE_ACTION_LINE_FACTOR = 2.4f;
 } // namespace ui_token::secondary_panel
 
+// 首次启动欢迎页：引导卡片比二级面板字号大一档，尺寸仍按未缩放 UI 单位声明，
+// 颜色、圆角、通用间距与控件底座复用全局 token。
+namespace ui_token::first_launch
+{
+	inline constexpr float CARD_MAX_WIDTH = 660.0f;
+	inline constexpr float BASE_VIEWPORT_HEIGHT = 560.0f;
+	inline constexpr float MIN_UI_SCALE = 0.25f;
+	inline constexpr float VIEWPORT_MARGIN = spacing::MD;
+	inline constexpr float CARD_PADDING = spacing::XL + 2.0f;
+	inline constexpr float TITLE_FONT_SIZE = 25.0f;
+	inline constexpr float BODY_FONT_SIZE = 15.0f;
+	inline constexpr float SMALL_FONT_SIZE = 13.0f;
+	inline constexpr float LABEL_FONT_SIZE = 14.0f;
+	inline constexpr float CONTROL_HEIGHT = 36.0f;
+	inline constexpr float BUTTON_HEIGHT = 32.0f;
+	inline constexpr float BUTTON_MIN_WIDTH = 150.0f;
+	inline constexpr float BUTTON_GAP = spacing::SM;
+	inline constexpr float TITLE_GAP = spacing::LG;
+	inline constexpr float BLOCK_GAP = spacing::MD;
+	inline constexpr float SECTION_GAP = spacing::LG;
+	inline constexpr float FOOTER_GAP = spacing::LG + spacing::XS;
+	inline constexpr float HINT_PADDING = spacing::MD;
+	inline constexpr float TIP_ACCENT_WIDTH = 3.0f;
+	inline constexpr float TIP_ACCENT_INSET = 2.0f;
+	inline constexpr float LABEL_COLUMN_WIDTH = 96.0f;
+	inline constexpr float LABEL_GAP = spacing::MD;
+	inline constexpr float NAME_FIELD_MIN_WIDTH = 190.0f;
+	inline constexpr float TOGGLE_GAP = spacing::MD;
+	inline constexpr float TOGGLE_HEIGHT = 24.0f;
+	inline constexpr float LINE_HEIGHT_RATIO = 1.3f;
+	inline constexpr float LINE_SPACING_RATIO = 0.45f;
+} // namespace ui_token::first_launch
+
 // 服务器信息页的键值行：三行信息（版本 / 游戏模式 / 延迟）与收藏 / 暴露 IP
 // 开关行共用同一套行高与行距，步长只在这里定义，调用点不再各写 15 / 18 / 2。
 // 右侧服务器筛选面板：行高、组间距与胶囊网格的度量集中在这里，

@@ -3069,6 +3069,7 @@ public:
 	void ShowQmNewFeaturesPopup();
 	void RenderQmNewFeaturesPopup(CUIRect Screen);
 	void RenderQmUpdatePopup(CUIRect Screen);
+	void RenderQmFirstLaunchPopup(CUIRect Screen);
 	void ShowQmUpdatePopup();
 	void LoadSettingsRuntimeCacheMetadata();
 	void SaveSettingsRuntimeCacheMetadata();
