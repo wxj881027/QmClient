@@ -26275,7 +26275,7 @@
       "key": "Exported to %s",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
-      "context": "",
+      "context": "Editor",
       "line": 6304
     },
     {
@@ -27283,7 +27283,7 @@
       "key": "Failed to write PNG export.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
-      "context": "",
+      "context": "Editor",
       "line": 6302
     },
     {

@@ -22204,6 +22204,10 @@ Export the sound to a separate file.
 == 将声音导出为单独的文件。
 
 [Editor]
+Exported to %s
+== 已导出到 %s
+
+[Editor]
 Exporting is not possible because the image could not be loaded.
 == 无法导出，因为图像无法加载。
 
@@ -22314,6 +22318,10 @@ Failed to save map to file '%s'.
 [Editor]
 Failed to write image to file '%s'.
 == 无法将图像写入文件“%s”。
+
+[Editor]
+Failed to write PNG export.
+== 写入 PNG 导出文件失败。
 
 [Editor]
 Failed to write sound to file '%s'.
