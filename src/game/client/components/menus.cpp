@@ -9772,7 +9772,7 @@ void CMenus::PrewarmVisibleSettingsResources(CUIRect MainView)
 {
 	CUIRect ContentView;
 	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate;
-	const SSettingsShellLayoutFrame Shell = ResolveSettingsShellLayout(MainView, NeedRestart ? 30.0f : 0.0f);
+	const SSettingsShellLayoutFrame Shell = ResolveSettingsShellLayout(MainView, NeedRestart ? 30.0f : 0.0f, g_Config.m_QmSettingsSidebarSide != 0, g_Config.m_QmSettingsSidebarCollapsed != 0);
 	ContentView = Shell.m_ContentRect;
 
 	const int Page = SettingsCanonicalPage(g_Config.m_UiSettingsPage);

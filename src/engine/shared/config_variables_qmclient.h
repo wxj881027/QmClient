@@ -142,6 +142,9 @@ MACRO_CONFIG_COL(QmUiTextCustomColor, qm_ui_text_custom_color, 0x0000FF, CFGFLAG
 MACRO_CONFIG_INT(QmUiThemePreset, qm_ui_theme_preset, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "UI theme preset: 0=default, 1=custom")
 // 切到默认主题前保存的自定义配色快照（分号分隔的十进制字段），重新选择自定义时还原。
 MACRO_CONFIG_STR(QmUiThemeCustom, qm_ui_theme_custom, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Saved custom UI theme values (internal)")
+// 设置侧栏停靠位置与折叠态：默认右侧展开；折叠后退化为纯图标窄栏（带悬停提示）。
+MACRO_CONFIG_INT(QmSettingsSidebarSide, qm_settings_sidebar_side, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Settings sidebar side: 0=right, 1=left")
+MACRO_CONFIG_INT(QmSettingsSidebarCollapsed, qm_settings_sidebar_collapsed, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collapse settings sidebar to an icon-only rail")
 MACRO_CONFIG_INT(QmMapBrowserEmptyOnly, qm_map_browser_empty_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show empty servers only")
 MACRO_CONFIG_INT(QmMapBrowserFavoriteOnly, qm_map_browser_favorite_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show favorite maps only")
 MACRO_CONFIG_INT(QmMapBrowserStarMask, qm_map_browser_star_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star filter bitmask (bits 1-5)")

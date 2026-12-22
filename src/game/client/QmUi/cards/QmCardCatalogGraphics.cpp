@@ -197,6 +197,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_aGraphicsBlurLevelButtons[IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS];
 	static CButtonContainer s_aGraphicsTextColorModeButtons[4];
 	static CButtonContainer s_aGraphicsSignalColorModeButtons[3];
+	static CButtonContainer s_aGraphicsSidebarSideButtons[2];
 	static CButtonContainer s_GraphicsIconCustomColorResetId;
 	static CButtonContainer s_GraphicsFriendIconColorResetId;
 	static CButtonContainer s_GraphicsFavoriteIconColorResetId;
@@ -739,6 +740,16 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				static int s_QmUiScaleInputId;
 				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmUiScaleInputId, &Row, &g_Config.m_QmUiScale, &Label);
 				RenderQmSettingsSliderWithValueInput(&s_QmUiScaleInputId, Control, &g_Config.m_QmUiScale, 50, 200, "%", Ui()->RenderOnly(), CUi::SCROLLBAR_OPTION_DELAYUPDATE);
+			});
+
+			RowAction("graphics-settings-sidebar-side", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
+				const char *apSideLabels[] = {Localize("Right"), Localize("Left")};
+				const SSettingsRadioRowLayout SideLayout = ResolveSettingsRadioRowLayout(Row, (int)std::size(apSideLabels), GraphicsMetrics);
+				DoSettingsLabel(SETTINGS_GRAPHICS, GRAPHICS_TAB_VISUAL, "graphics-settings-sidebar-side", &SideLayout.m_LabelRect, Localize("Settings tabs position"), BodySize, TEXTALIGN_ML);
+				const int CurrentSide = std::clamp(g_Config.m_QmSettingsSidebarSide, 0, 1);
+				const int PickedSide = DoSegmentedChoice(s_aGraphicsSidebarSideButtons, apSideLabels, (int)std::size(apSideLabels), CurrentSide, SideLayout.m_ButtonsRect);
+				if(PickedSide != CurrentSide)
+					g_Config.m_QmSettingsSidebarSide = PickedSide;
 			});
 
 			// 圆角曲线四档：原圆弧是旧外观（同时关掉沿边生长与曲线），其余三档都是
