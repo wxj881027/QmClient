@@ -58,14 +58,14 @@ def main() -> int:
 	cache = dict(line.split("=", 1) for line in (build / "CMakeCache.txt").read_text(encoding="utf-8").splitlines() if "=" in line and not line.startswith(("#", "//")))
 	if cache.get("CMAKE_HOME_DIRECTORY:INTERNAL", "").replace("\\", "/").casefold() != REPO_ROOT.as_posix().casefold():
 		raise ValueError("release build belongs to another source directory")
-	if cache.get("CMAKE_BUILD_TYPE:STRING") != "Release" or any(cache.get(name + ":BOOL") == "ON" for name in ("QMCLIENT_PORTABLE", "QMCLIENT_TEST_STORAGE")):
-		raise ValueError("release target requires a normal Release build")
+	if cache.get("CMAKE_BUILD_TYPE:STRING") != "Release" or any(cache.get(name + ":BOOL") == "ON" for name in ("QMCLIENT_PORTABLE", "QMCLIENT_TEST_STORAGE", "QMCLIENT_DEV_UI")):
+		raise ValueError("release target requires a normal Release build with QMCLIENT_DEV_UI=OFF")
 	if REPO_ROOT not in output.parents or output == build or output in build.parents or output == portable or portable in output.parents:
 		raise ValueError("release output must be a separate workspace-local directory")
 	compiler = find_iscc()
 	# 主目录的锁由外层 CMake 封装持有；这里仅构建独立便携子目录，避免递归申请主锁。
 	wrapper = str(REPO_ROOT / "qmclient_scripts/cmake-windows.cmd")
-	subprocess.run([wrapper, "-G", "Ninja", "-S", str(REPO_ROOT), "-B", str(portable), "-DCMAKE_BUILD_TYPE=Release", "-DQMCLIENT_PORTABLE=ON", "-DQMCLIENT_TEST_STORAGE=OFF", "-DMYSQL=OFF"], check=True, cwd=REPO_ROOT)
+	subprocess.run([wrapper, "-G", "Ninja", "-S", str(REPO_ROOT), "-B", str(portable), "-DCMAKE_BUILD_TYPE=Release", "-DQMCLIENT_PORTABLE=ON", "-DQMCLIENT_TEST_STORAGE=OFF", "-DQMCLIENT_DEV_UI=OFF", "-DMYSQL=OFF"], check=True, cwd=REPO_ROOT)
 	subprocess.run([wrapper, "--build", str(portable), "--target", "package_7z", "-j", str(args.jobs)], check=True, cwd=REPO_ROOT)
 	normal_package = build / (args.package_name + ".7z")
 	portable_package = portable / (args.portable_package_name + ".7z")

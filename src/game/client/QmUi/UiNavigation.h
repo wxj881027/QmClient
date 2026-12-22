@@ -15,10 +15,6 @@
 namespace ui_widget
 {
 
-	// 水平导航等分槽位，按下时更新 *pActive，再绘制胶囊滑块和页签文字。
-	// 返回值与本帧更新后的 *pActive 相同。
-	int TabBar(const IUiContext &Ctx, const char *const *ppLabels, int Count, int *pActive, const CUIRect &Rect);
-
 	// 胶囊 Tabbar：整排 Tab 共用一个胶囊容器，激活位置由一枚弹簧驱动的滑块胶囊标记。
 	// 绘制顺序是硬约束 —— 先 CapsuleTabBarChrome，再画各 Tab 的文字/图标，滑块必须压在
 	// 文字之下，否则滑动途中会盖住经过的 Tab 文字。

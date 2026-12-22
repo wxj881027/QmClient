@@ -208,7 +208,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.7b 状态动画与视觉动画（state vs visual animation）
 
 - 定义：状态类过渡（页面/页签切换、弹层开合、显隐生命周期）按固定 120 Hz 逻辑步推进；纯视觉插值（淡入淡出、缩放、hover、弹簧、滚动）按截断后的渲染帧推进。两条轨道互不拖累。
-- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/EXIT/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `AnimatePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道（`UiOverlays.h` + `CUiV2Tree::ResolvePresence`）。
+- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/EXIT/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `CUiV2Tree::ResolvePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道。
 - 禁止的反面写法：把 hover/弹簧/滚动改挂 LOGIC；用一条 LOGIC 轨道同时承载显隐与透明度；为分类而在调用点手写 `if(Logic) Dt = ...`。
 
 ### 2.7c 过渡命中稳定性（transition hit stability）
@@ -777,7 +777,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.16 模态与轻提示（Modal / Toast）
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
-- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。
+- 唯一实现：模态走 `CUi::DoPopupMenu` + `ui_widget::SecondaryPanelProperties` / `CSecondaryPanel`（`SecondaryPanel.h`）或既有 `CUi::ShowPopupConfirm` / `CUi::ShowPopupMessage` 链路（`src/game/client/ui_popups.cpp`）；轻提示只走 `qm_ui::Toast` / `qm_ui::RenderToasts`（`QmToast.h`、`QmToastRender.cpp`），由 `CToastQueue` 按条目年龄计算透明度、位移和缩放，`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。尺寸取 `ui_token::confirm_dialog::*` / `ui_token::toast::*`；动效取 `ui_token::motion::MODAL_FADE_SCALE` 与 `QmToast.cpp` 的位移参数。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。模态与 Toast 不绘制投影，层次只由表面色与静态描边表达；调用点不得再补阴影（本客户端 UI 无阴影风格）。
 - 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；按页签或「实体层预览」开关隐藏资源放大预览入口（开关只决定实体层材质的预览内容），或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
 
 ### 3.16a 气泡确认（Popconfirm）
@@ -814,7 +814,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 说明行 | 常量显示 | 独占一行（`Flow.Text`） | 无交互 | `CSettingsContentLayoutFlow::Text` |
 | 控件内后缀 | 常量显示 | 控件内部右侧 | 随控件值变化 | `ResolveInlineTrailingTextLayout` |
 | Tooltip | 悬停/聚焦 | 浮层，不占布局 | 移开即消失；配置项自动取描述 | `CTooltips::DoToolTip` / `ui_widget::Tooltip` |
-| Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `ui_widget::Toast` |
+| Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `qm_ui::Toast` / `qm_ui::RenderToasts` |
 | 气泡确认 | 单条操作前 | 锚定浮层 | 点确认或取消，Esc、点外部和锚点移出视口时取消 | `QmShowPopconfirm` |
 | 模态确认 | 破坏性操作前 | 居中浮层 | 点确认或取消，Esc 按取消处理 | `CUi::ShowPopupConfirm` |
 | 消息提示弹窗 | 需要阅读消息时 | 居中浮层 | 回车或 Esc 关闭 | `CUi::ShowPopupMessage` |
@@ -831,7 +831,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 气泡确认 | 点条目动作 | 锚定在容器内 | 确认、取消、Esc、点外部或锚点移出视口 | `QmShowPopconfirm` |
 | 模态确认 | 操作请求 | 居中遮罩 | 确认/取消/Esc | `CUi::ShowPopupConfirm` + `SConfirmPopupContext` |
 | 消息提示弹窗 | 消息到达 | 居中遮罩 | 回车/Esc | `CUi::ShowPopupMessage` |
-| 轻提示 | 事件 | 角落浮层 | 计时结束 | `ui_widget::Toast` |
+| 轻提示 | 事件 | 角落浮层 | 计时结束 | `qm_ui::Toast` / `qm_ui::RenderToasts` |
 | 颜色选择器 | 点色块 | 浮层，锚定指针 | 选中、点外部、Esc | `SettingsColorPicker.h` + `CUi::ShowPopupColorPicker` |
 
 ### 3.19a 取色器通道轨道（color picker channel track）
@@ -918,7 +918,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - **定义**：首次启动在语言选择之后展示的阻断式引导卡片：标题与说明文案、昵称输入、服务器浏览器完成标记开关（含常显说明）与「跳过教学 / 进入教学服务器」动作。卡片按视口高度缩放并居中，内容超出可视高度时正文区域滚动、页脚按钮固定；窄视口下昵称标签与页脚按钮转为纵向堆叠。
 - **唯一实现**：`qm_first_launch::ResolveMetrics` / `ContentWidth` / `ToggleTextWidth` / `TextLineSpacing` / `BuildLayout`（`src/game/client/components/qmclient/first_launch_ui.h`）负责全部几何与测量；欢迎页专用尺寸集中在 `ui_token::first_launch`（`UiTokens.h`），通用间距取 `ui_token::spacing` / `ui_token::settings`。页面入口 `CMenus::RenderQmFirstLaunchPopup`（`src/game/client/components/qmclient/menus_qmclient_first_launch.cpp`）：外壳用 `ui_widget::DrawSecondaryPanelChrome` 与二级面板共享遮罩、模糊、主题表面和静态边框；上下文用 `CMenus::SettingsUiContext` 并统一挂 `PanelTheme`；段落测量与绘制用 `MeasureSettingsParagraph` / `DrawSettingsParagraph`；控件复用 `ui_widget::{InputField, ToggleInput, DrawToggle, PrimaryButton, SecondaryButton}` 与 `CScrollRegion`；次级文字取 `ui_token::color::TEXT_SECONDARY.a`，控件底取 `ResolveConfiguredControlSurface`。
-- **禁止的反面写法**：在 `RenderPopupFullscreen` 里用 `DoButton_Menu` / `DoButton_CheckBox` 和硬编码 `VSplitLeft(60)` / `VMargin(80)` 拼页面；给欢迎页卡片使用带投影的 `ui_widget::DrawCard` 或任何阴影（本客户端 UI 无阴影风格）；在标题下加装饰横条；多行文字不设行距或测量与绘制用两套行距；用配置 tooltip 承载昵称传输说明（它会盖住昵称输入框，应改用开关下方的常显说明）；把说明文案写成不可换行的固定高度；输入框或开关挤到卡片外；窄视口下按钮互相重叠或被卡片裁掉。
+- **禁止的反面写法**：在 `RenderPopupFullscreen` 里用 `DoButton_Menu` / `DoButton_CheckBox` 和硬编码 `VSplitLeft(60)` / `VMargin(80)` 拼页面；给欢迎页卡片使用任何投影阴影（本客户端 UI 无阴影风格）；在标题下加装饰横条；多行文字不设行距或测量与绘制用两套行距；用配置 tooltip 承载昵称传输说明（它会盖住昵称输入框，应改用开关下方的常显说明）；把说明文案写成不可换行的固定高度；输入框或开关挤到卡片外；窄视口下按钮互相重叠或被卡片裁掉。
 
 ## 四、后续更新维护协议
 

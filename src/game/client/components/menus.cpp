@@ -1917,6 +1917,9 @@ void CMenus::UpdateSettingsTabLabels()
 			Localizable("Profiles"),
 			Localizable("Configs"),
 			Localizable("Contributors"),
+#if defined(QMCLIENT_DEV_BUILD)
+			Localizable("Dogfood"),
+#endif
 		},
 		SixupChanged);
 	if(!Refreshed)
@@ -6749,6 +6752,9 @@ const char *CMenus::CurrentQmUiPerfPage() const
 	case SETTINGS_QMCLIENT: return "settings:qmclient";
 	case SETTINGS_SEARCH: return "settings:search";
 	case SETTINGS_CONTRIBUTORS: return "settings:contributors";
+#if defined(QMCLIENT_DEV_BUILD)
+	case SETTINGS_DOGFOOD: return "settings:dogfood";
+#endif
 	default: return "settings:unknown";
 	}
 }
@@ -6772,6 +6778,9 @@ const char *CMenus::CurrentQmUiPerfOperation() const
 	case SETTINGS_QMCLIENT: return "settings_qmclient";
 	case SETTINGS_SEARCH: return "settings_search";
 	case SETTINGS_CONTRIBUTORS: return "settings_contributors";
+#if defined(QMCLIENT_DEV_BUILD)
+	case SETTINGS_DOGFOOD: return "settings_dogfood";
+#endif
 	default: return "settings_unknown";
 	}
 }
@@ -8499,6 +8508,9 @@ bool CMenus::PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOv
 			SETTINGS_DDNET,
 			SETTINGS_SEARCH,
 			SETTINGS_CONTRIBUTORS,
+#if defined(QMCLIENT_DEV_BUILD)
+			SETTINGS_DOGFOOD,
+#endif
 		};
 		const std::array<SSettingsMenuTextPlanSubtabGroup, 4> aSubtabGroups = {{
 			{SETTINGS_GRAPHICS, NUMBER_OF_GRAPHICS_TABS},

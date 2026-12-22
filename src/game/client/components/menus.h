@@ -2858,6 +2858,7 @@ public:
 		SETTINGS_PROFILES,
 		SETTINGS_CONFIGS,
 		SETTINGS_CONTRIBUTORS,
+		SETTINGS_DOGFOOD, // 仅 DEV=ON 开发构建可见
 
 		SETTINGS_LENGTH,
 	};
@@ -3679,6 +3680,7 @@ private:
 	void RenderSettingsGlobalSearch(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsContributors(CUIRect MainView, bool PrewarmOnly = false);
+	void RenderSettingsDogfood(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsQmClientContent(CUIRect MainView, bool PrewarmOnly);
 	void AppendQmClientContributorCards(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly, int SponsorsRevision, bool HasSponsorDeveloper);
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);

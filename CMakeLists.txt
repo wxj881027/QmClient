@@ -178,6 +178,7 @@ option(DISCORD "Enable Discord rich presence support" OFF)
 option(DISCORD_DYNAMIC "Enable discovering Discord rich presence libraries at runtime (Linux only)" OFF)
 option(PREFER_BUNDLED_LIBS "Prefer bundled libraries over system libraries" ${AUTO_DEPENDENCIES_DEFAULT})
 option(DEV "Don't generate stuff necessary for packaging" OFF)
+option(QMCLIENT_DEV_UI "Build internal developer UI pages (dogfood)" ${DEV})
 option(VULKAN "Enable the vulkan backend" ${AUTO_VULKAN_BACKEND})
 option(METAL "Enable the native Metal backend" ${AUTO_METAL_BACKEND})
 option(MPRIS "Enable MPRIS media session integration via D-Bus (Linux)" ON)
@@ -223,6 +224,18 @@ if(QMCLIENT_TEST_STORAGE AND NOT DEV)
 endif()
 if(QMCLIENT_CANDIDATE_BUILD AND QMCLIENT_PREVIEW_NUMBER GREATER 0)
   message(FATAL_ERROR "Candidate builds use a formal X.Y version and cannot also be nightly previews")
+endif()
+if(QMCLIENT_DEV_UI)
+  # 仅开发构建启用内部 UI 验证页；CI 与发布打包保持关闭。
+  set_source_files_properties(
+    src/game/client/QmUi/UiDogfood.cpp
+    src/game/client/components/menus.cpp
+    src/game/client/components/menus_settings.cpp
+    src/game/client/components/qmclient/menus_qmclient.cpp
+    src/game/client/components/settings_runtime_cache.cpp
+    src/test/integration/qmclient/ui/qm_ui_dogfood_interaction_test.cpp
+    PROPERTIES COMPILE_DEFINITIONS "QMCLIENT_DEV_BUILD=1"
+  )
 endif()
 
 # 网易云/汽水音乐 Hook 依赖 MinHook（仅支持 x86/x64）且注入目标是 x64 进程，

@@ -23,10 +23,6 @@ namespace ui_widget
 	{
 		float m_Padding = ui_token::spacing::MD;
 		float m_Radius = ui_token::radius::CARD;
-		int m_Elevation = 1; // 0 = flat, 1 = medium shadow, 2 = high shadow
-		const char *m_pTitle = nullptr;
-		float m_TitleFontSize = ui_token::font::HEADLINE;
-		bool m_DrawBorder = false;
 		ColorRGBA m_FillColor = ui_token::color::SURFACE_GLASS;
 		ColorRGBA m_HighlightColor = ui_token::color::SURFACE_HIGHLIGHT;
 		ColorRGBA m_BorderColor = ui_token::color::BORDER_SUBTLE;
@@ -37,7 +33,6 @@ namespace ui_widget
 		SCardProps Props;
 		Props.m_Padding = 14.0f * UiScale;
 		Props.m_Radius = ui_token::radius::CARD * UiScale;
-		Props.m_DrawBorder = true;
 		if(pTheme != nullptr)
 		{
 			Props.m_FillColor = pTheme->m_Surface;
@@ -62,59 +57,6 @@ namespace ui_widget
 		float m_Radius = ui_token::radius::PILL; // 滚动条轨/滑块按胶囊绘制
 		bool m_ContentDragAllowed = false;
 	};
-
-	// Renders a glass-surface card (drop shadow + main fill + 1px top highlight,
-	// optional title and border). After drawing the chrome, invokes Body(Content)
-	// with the inner content rect already inset by m_Padding.
-	template<typename BodyFn>
-	void DrawCard(const IUiContext &Ctx, const CUIRect &Rect, const SCardProps &Props, BodyFn &&Body)
-	{
-		// 1) Shadow
-		if(Props.m_Elevation > 0)
-		{
-			const float ShadowX = Props.m_Elevation >= 2 ? ui_token::elevation::SHADOW_X_HIGH : ui_token::elevation::SHADOW_X_MED;
-			const float ShadowY = Props.m_Elevation >= 2 ? ui_token::elevation::SHADOW_Y_HIGH : ui_token::elevation::SHADOW_Y_MED;
-			CUIRect Shadow = Rect;
-			Shadow.x += ShadowX;
-			Shadow.y += ShadowY;
-			DrawRoundedSurface(Ctx, Shadow, ui_token::color::SURFACE_SHADOW, ColorRGBA(), Props.m_Radius);
-		}
-
-		// 2) 外扩细描边：形状按距离场向外偏移 1px，和下面的填充共用同一条曲线。
-		//    原来「矩形外扩 + 半径加一」只对圆成立，换成连续曲率后两层会交叉出血色缝隙，
-		//    所以外层不再自己算半径，改由同一份形状描述外扩。
-		if(Props.m_DrawBorder && UiStaticBordersEnabled())
-		{
-			SRoundedSurfaceParams BorderParams;
-			BorderParams.m_Radius = Props.m_Radius;
-			BorderParams.m_ShapeExpand = 1.0f;
-			DrawRoundedSurface(Ctx, Rect, Props.m_BorderColor, ColorRGBA(), BorderParams);
-		}
-
-		// 3) Card fill (glass)
-		DrawRoundedSurface(Ctx, Rect, Props.m_FillColor, ColorRGBA(), Props.m_Radius);
-
-		// 4) Top 1px highlight (sub-pixel sliver near upper edge for the lift cue)
-		CUIRect Highlight = Rect;
-		Highlight.h = 1.0f;
-		Highlight.x += Props.m_Radius * 0.5f;
-		Highlight.w -= Props.m_Radius;
-		Highlight.Draw(Props.m_HighlightColor, IGraphics::CORNER_T, 0.0f);
-
-		// 5) Content rect
-		CUIRect Content = Rect;
-		Content.Margin(Props.m_Padding, &Content);
-
-		if(Props.m_pTitle != nullptr && Ctx.m_pUi != nullptr)
-		{
-			CUIRect Title;
-			Content.HSplitTop(Props.m_TitleFontSize + ui_token::spacing::XS, &Title, &Content);
-			Content.HSplitTop(ui_token::spacing::SM, nullptr, &Content);
-			Ctx.m_pUi->DoLabel(&Title, Props.m_pTitle, Props.m_TitleFontSize, TEXTALIGN_ML);
-		}
-
-		Body(Content);
-	}
 
 	template<typename BodyFn>
 	SQmScrollContainerFrame ScrollContainer(const IUiContext &Ctx, CQmScrollState &State, CQmScrollContainer &Controller, const CUIRect &ViewRect, float ContentHeight, const SScrollContainerProps &Props, BodyFn &&Body)

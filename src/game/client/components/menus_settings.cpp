@@ -264,6 +264,9 @@ namespace
 		case CMenus::SETTINGS_PROFILES: return "profiles";
 		case CMenus::SETTINGS_CONFIGS: return "configs";
 		case CMenus::SETTINGS_CONTRIBUTORS: return "contributors";
+#if defined(QMCLIENT_DEV_BUILD)
+		case CMenus::SETTINGS_DOGFOOD: return "dogfood";
+#endif
 		default: return "unknown";
 		}
 	}
@@ -1109,7 +1112,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 	if(g_Config.m_UiSettingsPage < 0 || g_Config.m_UiSettingsPage >= SETTINGS_LENGTH)
 		g_Config.m_UiSettingsPage = SETTINGS_GENERAL;
 	// 手机端不呈现的页签（键鼠绑键、资源包等）也不能成为落地页：旧配置或搜索跳转会回落到通用页。
-	if(SettingsPageHiddenForMobile(g_Config.m_UiSettingsPage, SettingsMobilePlatform()))
+	if(SettingsPageHiddenForMobile(g_Config.m_UiSettingsPage, SettingsMobilePlatform()) || !SettingsPageVisibleInBuild(g_Config.m_UiSettingsPage))
 		g_Config.m_UiSettingsPage = SETTINGS_GENERAL;
 	// 退出确认仍在素材页绘制，结束后再执行离页操作。
 	struct SAssetsEditorExitRequest
@@ -1353,6 +1356,9 @@ void CMenus::RenderSettings(CUIRect MainView)
 				{SETTINGS_TCLIENT, 2, EQmIcon::TERMINAL, FONT_ICON_TERMINAL},
 				{SETTINGS_QMCLIENT, 2, EQmIcon::COUNT, nullptr},
 				{SETTINGS_CONTRIBUTORS, 3, EQmIcon::USERS, FONT_ICON_USERS},
+#if defined(QMCLIENT_DEV_BUILD)
+				{SETTINGS_DOGFOOD, 3, EQmIcon::TERMINAL, FONT_ICON_TERMINAL},
+#endif
 			};
 			const ColorRGBA AccentColor = ResolveConfiguredAccentColor();
 			// 胶囊选中底采用柔和强调色透明层：保持深色基底下「白字黑描边」的锐利对比。
@@ -1412,7 +1418,8 @@ void CMenus::RenderSettings(CUIRect MainView)
 				LastRowBottom = aSlots[Count].y + aSlots[Count].h;
 				aVisibleEntries[Count++] = Entry;
 			}
-			// 「贡献者」紧跟在「栖梦」下方，圣诞松林稳稳落在侧栏底部空白处，不与任何页签重叠。
+			// 「贡献者」位于扩展页下方；开发构建的 Dogfood 紧接在「贡献者」下方。
+			// 圣诞松林稳稳落在侧栏底部空白处，不与任何页签重叠。
 			const float TreeMinTopY = LastRowBottom + 6.0f;
 
 			// 季节背景必须在布局算出分割线之后、绘制标题与胶囊页签之前绘制。
@@ -1805,6 +1812,14 @@ void CMenus::RenderSettings(CUIRect MainView)
 				GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_RESERVED1);
 			RenderSettingsContributors(ContentView, CollectingMenuTextPlan);
 		}
+#if defined(QMCLIENT_DEV_BUILD)
+		else if(g_Config.m_UiSettingsPage == SETTINGS_DOGFOOD)
+		{
+			if(!CollectingMenuTextPlan)
+				GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_RESERVED1);
+			RenderSettingsDogfood(ContentView, CollectingMenuTextPlan);
+		}
+#endif
 		else
 		{
 			dbg_assert_failed("ui_settings_page invalid");

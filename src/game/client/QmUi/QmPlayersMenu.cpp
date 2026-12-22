@@ -1,6 +1,7 @@
 #include "QmPlayersMenu.h"
 
 #include "QmPlayerCard.h"
+#include "QmToast.h"
 #include "QmTree.h"
 #include "UiButtons.h"
 #include "UiForms.h"
@@ -36,7 +37,6 @@ void CMenus::RenderPlayers(CUIRect MainView)
 	AddMenuHitRegion(MainView);
 	MainView.Draw(PanelColor, MenuShellCorners(), ui_token::radius::MENU);
 	CUiScopedSurfaceText SurfaceText(TextRender(), PanelColor);
-	const CUIRect PageRect = MainView;
 	MainView.Margin(ui_token::panel::PADDING, &MainView);
 
 	// 整页共用一个 UI 上下文：标题、输入框、胶囊按钮与图标按钮都从它取 UI/文字/气泡。
@@ -225,7 +225,7 @@ void CMenus::RenderPlayers(CUIRect MainView)
 						GameClient()->SendDummyInfo(false);
 					else
 						GameClient()->SendInfo(false);
-					State.m_CopyToastUntil = Client()->GlobalTime() + ui_token::player_card::COPY_TOAST_SECONDS;
+					qm_ui::Toast(EQmToastKind::SUCCESS, Localize("Copied"), {.m_HoldSec = ui_token::player_card::COPY_TOAST_SECONDS});
 				}
 				break;
 			default:
@@ -236,13 +236,4 @@ void CMenus::RenderPlayers(CUIRect MainView)
 	s_Players.DoEnd();
 	if(Count == 0)
 		Label(ListArea, Localize("No players match these filters"), ui_token::font::HEADLINE, TEXTALIGN_MC);
-
-	// 复制成功的轻提示统一一条文案，出现在页面底部。
-	{
-		const bool ToastVisible = Client()->GlobalTime() < State.m_CopyToastUntil;
-		ui_widget::SToastProps ToastProps;
-		ToastProps.m_pText = Localize("Copied");
-		static ui_widget::SToastState s_CopyToast;
-		ui_widget::Toast(Ctx, &s_CopyToast, &s_CopyToast, ToastVisible, PageRect, ToastProps);
-	}
 }
