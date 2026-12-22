@@ -904,6 +904,33 @@ bool CDataFileReader::ReadCompressedData(int Index, std::vector<unsigned char> &
 	return false;
 }
 
+bool CDataFileReader::ReadCompressedDataChunked(int Index, const std::function<bool(const unsigned char *, size_t)> &Consumer) const
+{
+	const CDatafile *pFile = m_pDataFile;
+	if(!pFile || !Consumer || Index < 0 || Index >= pFile->m_Header.m_NumRawData || !pFile->m_Info.m_pDataSizes ||
+		pFile->m_ppDataProcessors[Index] || pFile->m_ppDataPtrs[Index] || pFile->m_pDataSizes[Index] < 0)
+		return false;
+	const int Size = pFile->GetFileDataSize(Index);
+	if(Size <= 0 || io_seek(pFile->m_File, pFile->m_DataStartOffset + pFile->m_Info.m_pDataOffsets[Index], IOSEEK_START) != 0)
+		return false;
+	IOperations DefaultOperations;
+	auto &Operations = pFile->m_pOperations ? *pFile->m_pOperations : DefaultOperations;
+	constexpr int ChunkSize = 256 * 1024;
+	std::unique_ptr<unsigned char[]> pBuffer(new(std::nothrow) unsigned char[ChunkSize]);
+	if(!pBuffer)
+		return false;
+	int Remaining = Size;
+	while(Remaining > 0)
+	{
+		const unsigned Want = static_cast<unsigned>(std::min(Remaining, ChunkSize));
+		const unsigned Got = Operations.Read(pFile->m_File, pBuffer.get(), Want);
+		if(Got != Want || !Consumer(pBuffer.get(), Got))
+			return false;
+		Remaining -= static_cast<int>(Got);
+	}
+	return true;
+}
+
 void *CDataFileReader::GetData(int Index)
 {
 	dbg_assert(m_pDataFile != nullptr, "File not open");

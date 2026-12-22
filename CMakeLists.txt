@@ -6828,6 +6828,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_settings_asset_image_job_test.cpp
     src/test/integration/qmclient/client/qm_settings_asset_list_job_test.cpp
     src/test/integration/qmclient/client/qm_theme_catalog_release_test.cpp
+    src/test/integration/qmclient/client/theme_map_preview_cache_test.cpp
     src/test/unit/client/theme_catalog_test.cpp
     src/test/unit/client/menu_background_prepare_test.cpp
     src/test/unit/client/entity_background_load_test.cpp

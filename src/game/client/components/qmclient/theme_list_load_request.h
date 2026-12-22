@@ -114,6 +114,24 @@ public:
 		return true;
 	}
 
+	template<typename TAllocator>
+	bool PollRefresh(std::vector<CTheme, TAllocator> &Themes, size_t PreservedCount, std::chrono::nanoseconds Now, IGraphics *pGraphics)
+	{
+		if(!m_pJob || !m_pJob->IsCompleted())
+			return false;
+		if(!m_pJob->Succeeded())
+		{
+			m_pJob.reset();
+			m_RetryAt = Now + std::chrono::seconds(1);
+			return false;
+		}
+		if(!SyncThemeEntries(Themes, PreservedCount, [this] { return m_pJob->Entries(); }, pGraphics))
+			return false;
+		m_pJob.reset();
+		m_RetryAt = std::chrono::nanoseconds(0);
+		return true;
+	}
+
 	void Reset()
 	{
 		m_pJob.reset();

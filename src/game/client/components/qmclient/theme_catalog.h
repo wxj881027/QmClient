@@ -37,6 +37,9 @@ public:
 	std::string m_IconPath;
 	bool m_IconLoadRequested = false;
 	bool m_IconLoadFailed = false;
+	// 地图主题没有随包封面 png 时，改用离屏渲染的缓存预览图作为图标。
+	bool m_MapPreviewRequested = false;
+	bool m_MapPreviewFailed = false;
 	// 同名地图、图片和视频分别成条：按名字排序，再按种类固定先后，避免顺序随实现漂移。
 	bool operator<(const CTheme &Other) const
 	{
@@ -128,7 +131,7 @@ bool PublishThemeEntries(std::vector<CTheme, TAllocator> &Themes, size_t Preserv
 			Theme.m_FileType = Entry.m_FileType;
 			Theme.m_IsBundled = Entry.m_IsBundled;
 			Theme.m_SelectionName = Entry.m_IsBundled && Entry.m_FileType != EThemeFileType::MP4 ? Entry.m_Name :
-								    (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + ThemeFileExtension(Entry.m_FileType));
+													       (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + ThemeFileExtension(Entry.m_FileType));
 			Theme.m_AnyFile = Entry.m_AnyFile;
 			Theme.m_DayFile = Entry.m_DayFile;
 			Theme.m_NightFile = Entry.m_NightFile;
@@ -144,22 +147,126 @@ bool PublishThemeEntries(std::vector<CTheme, TAllocator> &Themes, size_t Preserv
 	}
 }
 
+// 刷新已显示的目录：保留仍在扫描结果中的条目及其纹理/加载状态，
+// 一次交换加入新条目、移除已删除条目，避免刷新按钮清空列表造成闪屏。
+template<typename TAllocator, typename FEntries>
+bool SyncThemeEntries(std::vector<CTheme, TAllocator> &Themes, size_t PreservedCount, FEntries ReadEntries, IGraphics *pGraphics = nullptr)
+{
+	try
+	{
+		const auto Entries = ReadEntries();
+		const size_t Keep = std::min(PreservedCount, Themes.size());
+		std::vector<CTheme, TAllocator> Candidate(Themes.get_allocator());
+		Candidate.reserve(Keep + Entries.size());
+		for(size_t i = 0; i < Keep; ++i)
+			Candidate.push_back(Themes[i]);
+		std::vector<bool> vMatched(Themes.size() - Keep, false);
+		for(const auto &Entry : Entries)
+		{
+			size_t MatchIndex = Themes.size();
+			for(size_t i = Keep; i < Themes.size(); ++i)
+			{
+				if(vMatched[i - Keep])
+					continue;
+				const CTheme &Theme = Themes[i];
+				if(Theme.m_FileType == Entry.m_FileType && str_comp(Theme.m_Name.c_str(), Entry.m_Name.c_str()) == 0)
+				{
+					MatchIndex = i;
+					break;
+				}
+			}
+			if(MatchIndex != Themes.size())
+			{
+				vMatched[MatchIndex - Keep] = true;
+				CTheme Theme = Themes[MatchIndex];
+				Theme.m_HasDay = Entry.m_HasDay;
+				Theme.m_HasNight = Entry.m_HasNight;
+				Theme.m_IsBundled = Entry.m_IsBundled;
+				Theme.m_AnyFile = Entry.m_AnyFile;
+				Theme.m_DayFile = Entry.m_DayFile;
+				Theme.m_NightFile = Entry.m_NightFile;
+				Theme.m_IconPath = Entry.m_IconPath;
+				Theme.m_SelectionName = Entry.m_IsBundled && Entry.m_FileType != EThemeFileType::MP4 ? Entry.m_Name :
+														       (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + ThemeFileExtension(Entry.m_FileType));
+				// 目录重扫允许重试之前失败的图标/预览，已加载成功的纹理继续保留。
+				if(!Theme.m_IconTexture.IsValid())
+				{
+					if(!Theme.m_IconLoadRequested)
+						Theme.m_IconLoadFailed = false;
+					if(!Theme.m_MapPreviewRequested)
+						Theme.m_MapPreviewFailed = false;
+				}
+				Candidate.push_back(std::move(Theme));
+				continue;
+			}
+			const auto Existing = std::find_if(Candidate.begin(), Candidate.end(), [&](const CTheme &Theme) {
+				return Theme.m_FileType == Entry.m_FileType && str_comp(Theme.m_Name.c_str(), Entry.m_Name.c_str()) == 0;
+			});
+			if(Existing != Candidate.end())
+				continue;
+			auto &Theme = Candidate.emplace_back(Entry.m_Name.c_str(), Entry.m_HasDay, Entry.m_HasNight);
+			Theme.m_IconPath = Entry.m_IconPath;
+			Theme.m_FileType = Entry.m_FileType;
+			Theme.m_IsBundled = Entry.m_IsBundled;
+			Theme.m_SelectionName = Entry.m_IsBundled && Entry.m_FileType != EThemeFileType::MP4 ? Entry.m_Name :
+													       (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + ThemeFileExtension(Entry.m_FileType));
+			Theme.m_AnyFile = Entry.m_AnyFile;
+			Theme.m_DayFile = Entry.m_DayFile;
+			Theme.m_NightFile = Entry.m_NightFile;
+		}
+		if(Candidate.size() > Keep)
+			std::sort(Candidate.begin() + Keep, Candidate.end());
+		std::vector<IGraphics::CTextureHandle> vRetired;
+		for(size_t i = Keep; i < Themes.size(); ++i)
+		{
+			if(vMatched[i - Keep] || !Themes[i].m_IconTexture.IsValid())
+				continue;
+			if(pGraphics == nullptr)
+				return false;
+			vRetired.push_back(Themes[i].m_IconTexture);
+		}
+		Themes.swap(Candidate);
+		for(auto &Texture : vRetired)
+		{
+			try
+			{
+				pGraphics->UnloadTexture(&Texture);
+			}
+			catch(const std::bad_alloc &)
+			{
+			}
+		}
+		return true;
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+	catch(const std::length_error &)
+	{
+		return false;
+	}
+}
+
 // 暂存跟踪记录以准备容量；接收失败撤回，确认接收后才发布请求标记。
 template<typename TAllocator>
 bool TryQueueThemeIcon(CTheme &Theme, std::vector<std::shared_ptr<CQmThemeIconLoadJob>, TAllocator> &Jobs,
-	IStorage &Storage, IEngine &Engine, CQmThemeIconLoadJob::FDecode pDecode)
+	IStorage &Storage, IEngine &Engine, CQmThemeIconLoadJob::FDecode pDecode, const char *pIconPath = nullptr)
 {
-	if(Theme.m_IconLoadRequested || Theme.m_IconLoadFailed || Theme.m_IconPath.empty())
+	if(Theme.m_IconLoadRequested || Theme.m_IconLoadFailed)
+		return false;
+	const char *pPath = pIconPath != nullptr ? pIconPath : Theme.m_IconPath.c_str();
+	if(pPath == nullptr || pPath[0] == '\0')
 		return false;
 	bool Tracked = false;
 	try
 	{
-		if(!Storage.FileExists(Theme.m_IconPath.c_str(), IStorage::TYPE_ALL))
+		if(!Storage.FileExists(pPath, IStorage::TYPE_ALL))
 		{
 			Theme.m_IconLoadFailed = true;
 			return false;
 		}
-		auto pJob = std::make_shared<CQmThemeIconLoadJob>(Theme.m_SelectionName.c_str(), Theme.m_IconPath.c_str(), &Storage, pDecode);
+		auto pJob = std::make_shared<CQmThemeIconLoadJob>(Theme.m_SelectionName.c_str(), pPath, &Storage, pDecode);
 		Jobs.push_back(pJob);
 		Tracked = true;
 		if(!Engine.TryAddJob(pJob))

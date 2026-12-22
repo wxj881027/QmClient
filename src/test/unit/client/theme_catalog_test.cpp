@@ -144,6 +144,33 @@ TEST(ThemeCatalog, ScanEntriesPublishTogetherAfterReservedChoicesAndSortOnlyTheT
 	EXPECT_FALSE(Themes[6].m_HasDay);
 }
 
+TEST(ThemeCatalog, SyncRefreshPreservesRetainedStateAndDropsRemovedEntries)
+{
+	std::vector<CTheme> Themes;
+	ASSERT_TRUE(EnsureDefaultThemeEntries(Themes));
+	const std::vector<SThemeFileEntry> Initial{
+		{.m_Name = "drop", .m_FileType = EThemeFileType::MAP, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "drop.map", .m_IconPath = "themes/drop.png"},
+		{.m_Name = "keep", .m_FileType = EThemeFileType::MAP, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "keep.map", .m_IconPath = "themes/keep.png"},
+	};
+	ASSERT_TRUE(PublishThemeEntries(Themes, 4, [&] { return Initial; }));
+	auto KeepIt = std::find_if(Themes.begin(), Themes.end(), [](const CTheme &Theme) { return Theme.m_Name == "keep"; });
+	ASSERT_NE(KeepIt, Themes.end());
+	KeepIt->m_IconLoadRequested = true;
+	KeepIt->m_MapPreviewFailed = true;
+	const std::vector<SThemeFileEntry> Updated{
+		{.m_Name = "added", .m_FileType = EThemeFileType::MAP, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "added.map", .m_IconPath = "themes/added.png"},
+		{.m_Name = "keep", .m_FileType = EThemeFileType::MAP, .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "keep.map", .m_IconPath = "themes/keep-new.png"},
+	};
+	ASSERT_TRUE(SyncThemeEntries(Themes, 4, [&] { return Updated; }));
+	ASSERT_EQ(Themes.size(), 6u);
+	EXPECT_EQ(Themes[4].m_Name, "added");
+	EXPECT_EQ(Themes[5].m_Name, "keep");
+	EXPECT_TRUE(Themes[5].m_IconLoadRequested);
+	EXPECT_FALSE(Themes[5].m_MapPreviewFailed);
+	EXPECT_EQ(Themes[5].m_IconPath, "themes/keep-new.png");
+	EXPECT_TRUE(std::none_of(Themes.begin(), Themes.end(), [](const CTheme &Theme) { return Theme.m_Name == "drop"; }));
+}
+
 TEST(ThemeCatalog, UserSelectionNamesKeepExtensionsAndSeparateMapFromImage)
 {
 	std::vector<CTheme> Themes;
@@ -175,7 +202,8 @@ TEST(ThemeCatalog, SameBaseVideoKeepsItsOwnSelectionAndResolvesTheExactFile)
 	EXPECT_EQ(ResolveThemeEntryFile(Video.m_AnyFile, Video.m_DayFile, Video.m_NightFile, false), Video.m_SelectionName);
 	for(const auto &Theme : Themes)
 		EXPECT_EQ(ThemeEntryMatchesSelection(Theme.m_Name.c_str(), Theme.m_AnyFile.c_str(), Theme.m_DayFile.c_str(),
-				  Theme.m_NightFile.c_str(), Video.m_SelectionName.c_str(), Theme.m_SelectionName.c_str()), &Theme == &Video);
+				  Theme.m_NightFile.c_str(), Video.m_SelectionName.c_str(), Theme.m_SelectionName.c_str()),
+			&Theme == &Video);
 }
 
 #if defined(CONF_VIDEORECORDER)
