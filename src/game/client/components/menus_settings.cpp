@@ -30,7 +30,6 @@
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
-#include <game/client/QmUi/QmMotion.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsCard.h>
@@ -935,12 +934,6 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	// 整列同步淡入：与通用列表同一套入场语言，不逐行错开、不位移。
 	// 语言卡片离开渲染超过间隙后重放。
 	static CQmListEntryAnimation s_EntryAnimation;
-	struct SLanguageFlagFade
-	{
-		int m_CountryCode = 0;
-		int64_t m_Start = 0;
-	};
-	static std::vector<SLanguageFlagFade> s_vLanguageFlagFades;
 	static CQmListRowFeedback s_SelectedFeedback;
 	static CQmListRowFeedback s_HoverFeedback;
 	static bool s_ScrollFeedbackSnap = false;
@@ -950,14 +943,11 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	if(s_EntryRestartSeq != m_SettingsListEntryRestartSeq)
 	{
 		s_EntryAnimation.Reset();
-		s_vLanguageFlagFades.clear();
 		s_SelectedFeedback.Reset();
 		s_HoverFeedback.Reset();
 		s_ScrollFeedbackSnap = false;
 		s_EntryRestartSeq = m_SettingsListEntryRestartSeq;
 	}
-	if((int)s_vLanguageFlagFades.size() < NumRows)
-		s_vLanguageFlagFades.resize(NumRows);
 	const int64_t EntryNow = time_get();
 	const int64_t EntryFreq = std::max<int64_t>(1, time_freq());
 	const bool EntryEnabled = g_Config.m_QmUiMotionLevel > 0;
@@ -1034,25 +1024,9 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		RowContent.VSplitLeft(RowLayout.m_FlagWidth, &FlagRect, &Label);
 		FlagRect.VMargin(6.0f, &FlagRect);
 		FlagRect.HMargin(3.0f, &FlagRect);
-		// 国旗纹理异步加载：与资源页/主题列表共用同一套图片就绪淡入，不再先弹出缩放。
-		// 系统语言行复用 countryflags 的 default（None）旗标。
-		const int FlagCountryCode = QmNormalizeCountryCode(SystemRow ? -1 : pLanguage->m_CountryCode);
-		SLanguageFlagFade &FlagFade = s_vLanguageFlagFades[Row];
-		if(FlagFade.m_CountryCode != FlagCountryCode)
-		{
-			FlagFade.m_CountryCode = FlagCountryCode;
-			FlagFade.m_Start = 0;
-		}
-		const auto &FlagEntry = GameClient()->m_CountryFlags.GetByCountryCode(FlagCountryCode);
-		float FlagFadeAlpha = 0.0f;
-		if(FlagEntry.m_Texture.IsValid())
-		{
-			FlagFadeAlpha = qm_motion::ResolveSmoothAppearFade(&FlagFade.m_Start, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
-				ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
-		}
-		else
-			FlagFade.m_Start = 0;
-		GameClient()->m_CountryFlags.Render(FlagEntry, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale() * FlagFadeAlpha), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, 0, std::nullopt, true);
+		// 国旗是裸纹理 quad（不经过 CUi 显隐系数），行淡入系数单独传入。
+		// 「跟随系统语言」行复用 countryflags 的 default（None）旗标。
+		GameClient()->m_CountryFlags.Render(SystemRow ? -1 : pLanguage->m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
 		if(UseCache)
 		{
 			CUIElement &LabelElement = SystemRow ? SettingsTextElement(SETTINGS_LANGUAGE, -1, LANGUAGE_SYSTEM_ROW_TEXT_ID) : LanguageTextElement(*pLanguage);

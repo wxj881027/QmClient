@@ -337,7 +337,7 @@ bool CCountryFlags::PrewarmByIndicesReady(const std::vector<int> &vIndices)
 	return true;
 }
 
-void CCountryFlags::Render(const CCountryFlag &Flag, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted, bool SkipEntryAnimation)
+void CCountryFlags::Render(const CCountryFlag &Flag, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted)
 {
 	ProcessCompletedJobs();
 	if(Flag.m_Texture.IsValid())
@@ -348,17 +348,14 @@ void CCountryFlags::Render(const CCountryFlag &Flag, ColorRGBA Color, float x, f
 		float RenderH = h;
 		ColorRGBA RenderColor = Color;
 
-		if(!SkipEntryAnimation)
-		{
-			const auto Pass = Ui()->MeasurementOnly()  ? EQmCountryFlagRenderPass::MEASUREMENT :
-					  Ui()->BackgroundRender() ? EQmCountryFlagRenderPass::BACKGROUND :
-								     EQmCountryFlagRenderPass::INTERACTIVE;
-			const auto Visual = Flag.ResolveEntryAnimation(Pass, g_Config.m_QmUiMotionLevel, CustomStartTime, time_get(), time_freq());
-			if(!Visual.m_Visible)
-				return;
-			ComputeCountryFlagEntryRect(x, y, w, h, Visual.m_Scale, RenderX, RenderY, RenderW, RenderH);
-			RenderColor.a *= Visual.m_Alpha;
-		}
+		const auto Pass = Ui()->MeasurementOnly()  ? EQmCountryFlagRenderPass::MEASUREMENT :
+				  Ui()->BackgroundRender() ? EQmCountryFlagRenderPass::BACKGROUND :
+							     EQmCountryFlagRenderPass::INTERACTIVE;
+		const auto Visual = Flag.ResolveEntryAnimation(Pass, g_Config.m_QmUiMotionLevel, CustomStartTime, time_get(), time_freq());
+		if(!Visual.m_Visible)
+			return;
+		ComputeCountryFlagEntryRect(x, y, w, h, Visual.m_Scale, RenderX, RenderY, RenderW, RenderH);
+		RenderColor.a *= Visual.m_Alpha;
 
 		if(RenderW <= 0.001f || RenderH <= 0.001f || RenderColor.a <= 0.001f)
 			return;
@@ -387,7 +384,7 @@ void CCountryFlags::Render(int CountryCode, ColorRGBA Color, float x, float y, f
 	Render(GetByCountryCode(CountryCode), Color, x, y, w, h, 0);
 }
 
-void CCountryFlags::Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted, bool SkipEntryAnimation)
+void CCountryFlags::Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted)
 {
-	Render(GetByCountryCode(CountryCode), Color, x, y, w, h, CustomStartTime, Highlighted, SkipEntryAnimation);
+	Render(GetByCountryCode(CountryCode), Color, x, y, w, h, CustomStartTime, Highlighted);
 }

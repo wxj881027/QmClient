@@ -19,6 +19,7 @@
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsParagraph.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
@@ -50,7 +51,6 @@ using namespace FontIcons;
 
 // 赞助二维码显隐是页面布局状态。
 static bool s_ShowSponsorQrCode = false;
-static int64_t s_SponsorQrRevealStart = 0;
 
 namespace
 {
@@ -654,20 +654,17 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 		}
 
 		if(Flow.Control("sponsor-qr-toggle", LineHeight, Row) && DoButton_Menu(&s_SponsorButton, s_ShowSponsorQrCode ? Localize("Hide sponsor QR code") : Localize("Show sponsor QR code"), 0, &Row) && Flow.Input() && !ReadOnly && !Ui()->RenderOnly())
-		{
 			s_ShowSponsorQrCode = !s_ShowSponsorQrCode;
-			if(s_ShowSponsorQrCode)
-				s_SponsorQrRevealStart = 0;
-		}
-		if(s_ShowSponsorQrCode)
+		if(const auto SponsorQrRows = SettingsDependentRows::Reveal("sponsor-qr", this, Flow, s_ShowSponsorQrCode))
 		{
 			const float QrSide = std::clamp(Content.w, LineHeight * 8.0f, LineHeight * 12.0f);
 			const bool HasQr = Flow.Control("sponsor-qr-image", QrSide, Row, LineHeight * 0.5f);
 			if(HasQr && Flow.Drawing() && !ReadOnly && EnsureSponsorQrTexture(Graphics()))
 			{
+				const float QrAlpha = Ui()->ControlAlphaScale();
 				CUIRect QrRect = Row;
 				QrRect.Margin(LineHeight * 0.35f, &QrRect);
-				DrawRoundedSurface(Ui(), QrRect, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), ColorRGBA(), 5.0f);
+				DrawRoundedSurface(Ui(), QrRect, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f).WithMultipliedAlpha(QrAlpha), ColorRGBA(), 5.0f);
 				QrRect.Margin(LineHeight * 0.5f, &QrRect);
 				if(QrRect.w > QrRect.h)
 				{
@@ -681,9 +678,7 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 					QrRect.HSplitTop(Pad, nullptr, &QrRect);
 					QrRect.HSplitBottom(Pad, &QrRect, nullptr);
 				}
-				const float QrFade = qm_motion::ResolveSmoothAppearFade(&s_SponsorQrRevealStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
-					ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
-				RenderSponsorQrTexture(Graphics(), QrRect, QrFade);
+				RenderSponsorQrTexture(Graphics(), QrRect, QrAlpha);
 			}
 			else if(HasQr && Flow.Drawing() && !ReadOnly)
 			{
