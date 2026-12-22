@@ -8,6 +8,7 @@
 
 #include <game/client/ui_rect.h>
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 
@@ -26,6 +27,8 @@ struct SWikiMedia
 	int m_Frames = 1;
 	float m_Fps = 0.0f;
 	bool m_Valid = false;
+	// 纹理首次就绪后的淡入起点；mutable 因 Draw 持 const 引用。
+	mutable int64_t m_AppearStart = 0;
 };
 
 namespace qm_wiki_media

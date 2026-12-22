@@ -5,8 +5,11 @@
 
 #include <engine/engine.h>
 #include <engine/http.h>
+#include <engine/shared/config.h>
 #include <engine/storage.h>
 
+#include <game/client/QmUi/QmMotion.h>
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/qmclient/community_icon_image.h>
 
 static constexpr size_t MAX_CONCURRENT_ICON_DOWNLOADS = 4;
@@ -120,13 +123,19 @@ bool CCommunityIcons::LoadFinish(const char *pCommunityId, CImageInfo &Info, CIm
 
 void CCommunityIcons::Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Active, float AlphaMul)
 {
+	if(pIcon == nullptr)
+		return;
 	Rect.VMargin(Rect.w / 2.0f - Rect.h, &Rect);
+	const float Fade = qm_motion::ResolveSmoothAppearFade(&pIcon->m_AppearStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
+		ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+	if(Fade <= 0.001f)
+		return;
 
 	Graphics()->WrapClamp();
 	Graphics()->TextureSet(pIcon->Texture(Active));
 	Graphics()->QuadsBegin();
 	// AlphaMul 供列表行淡入使用（裸纹理 quad 不经过 CUi 的显隐系数）。
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, (Active ? 1.0f : 0.5f) * std::clamp(AlphaMul, 0.0f, 1.0f));
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, (Active ? 1.0f : 0.5f) * std::clamp(AlphaMul, 0.0f, 1.0f) * Fade);
 	IGraphics::CQuadItem QuadItem(Rect.x, Rect.y, Rect.w, Rect.h);
 	Graphics()->QuadsDrawTL(&QuadItem, 1);
 	Graphics()->QuadsEnd();

@@ -7,6 +7,7 @@
 
 #include <engine/engine.h>
 
+#include <game/client/QmUi/QmMotion.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/components/qmclient/browser_status_layout.h>
@@ -46,10 +47,14 @@ namespace
 		ImageRect.x = Rect.x + (Rect.w - ImageRect.w) * 0.5f;
 		ImageRect.y = Rect.y + (Rect.h - ImageRect.h) * 0.5f;
 
+		const float Fade = qm_motion::ResolveSmoothAppearFade(&Thumbnail.m_AppearStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
+			ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+		if(Fade <= 0.001f)
+			return;
 		pGraphics->TextureSet(Thumbnail.m_Texture);
 		pGraphics->WrapClamp();
 		pGraphics->QuadsBegin();
-		pGraphics->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+		pGraphics->SetColor(1.0f, 1.0f, 1.0f, Fade);
 		IGraphics::CQuadItem QuadItem(ImageRect.x, ImageRect.y, ImageRect.w, ImageRect.h);
 		pGraphics->QuadsDrawTL(&QuadItem, 1);
 		pGraphics->QuadsEnd();

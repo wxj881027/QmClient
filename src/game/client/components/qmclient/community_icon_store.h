@@ -33,6 +33,8 @@ class CCommunityIcon
 	IGraphics::CTextureHandle m_GreyTexture;
 
 public:
+	// 新纹理发布后的淡入起点；mutable 因 Render 持 const 引用。
+	mutable int64_t m_AppearStart = 0;
 	IGraphics::CTextureHandle Texture(bool Active) const { return Active ? m_OrgTexture : m_GreyTexture; }
 };
 
@@ -233,6 +235,7 @@ namespace qm_community_icons
 			m_vEntries[Index].m_aPixelBytes.swap(m_aRetiredPixelBytes);
 			str_copy(Icon.m_aCommunityId, pId);
 			Icon.m_Sha256 = Sha256;
+			Icon.m_AppearStart = 0;
 			Drain(pGraphics);
 			return EPublishResult::PUBLISHED;
 		}

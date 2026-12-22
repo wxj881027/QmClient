@@ -563,6 +563,7 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 				Entry.m_Thumbnail.m_Width = Width;
 				Entry.m_Thumbnail.m_Height = Height;
 				Entry.m_Thumbnail.m_Texture = Texture;
+				Entry.m_Thumbnail.m_AppearStart = 0;
 				Entry.m_Thumbnail.m_LoadFailed = !Entry.m_Thumbnail.m_Texture.IsValid();
 				if(pLimiter != nullptr)
 					pLimiter->OnUploaded();

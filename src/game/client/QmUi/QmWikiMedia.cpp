@@ -7,8 +7,12 @@
 
 #include <engine/gfx/image_loader.h>
 #include <engine/image.h>
+#include <engine/shared/config.h>
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
+
+#include <game/client/QmUi/QmMotion.h>
+#include <game/client/QmUi/UiTokens.h>
 
 #include <webp/decode.h>
 
@@ -493,6 +497,11 @@ float qm_wiki_media::Aspect(const SWikiMedia &Media)
 void qm_wiki_media::Draw(const SWikiMedia &Media, const CUIRect &Rect, ColorRGBA Color)
 {
 	if(!Media.m_Valid || s_pGraphics == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
+		return;
+	const float Fade = qm_motion::ResolveSmoothAppearFade(&Media.m_AppearStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
+		ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+	Color.a *= Fade;
+	if(Color.a <= 0.001f)
 		return;
 	int Frame = 0;
 	if(Media.m_Fps > 0.0f && Media.m_Frames > 1)

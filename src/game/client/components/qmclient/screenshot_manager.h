@@ -175,6 +175,8 @@ public:
 		int m_Height = 0;
 		bool m_Loading = false;
 		bool m_LoadFailed = false;
+		// 纹理首次就绪后的淡入起点；列表与详情共用，mutable 因绘制持 const 引用。
+		mutable int64_t m_AppearStart = 0;
 	};
 
 	void Refresh(IStorage *pStorage, const char *pFolder = "screenshots", int StorageType = IStorage::TYPE_ALL);
