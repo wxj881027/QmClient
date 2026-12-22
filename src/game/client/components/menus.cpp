@@ -7330,7 +7330,7 @@ void CMenus::OnReset()
 {
 	DemolistCancelJob();
 	if(!m_DemoExport.m_Running || !m_DemoExport.m_FromPlayer)
-		ResetDemoWorkbench();
+		m_DemoCuts = {};
 	m_ScreenshotEditor.Close(this);
 	m_TranslateProbe.Cancel();
 	ResetDemoScreenshotPreview();
@@ -7341,7 +7341,7 @@ void CMenus::OnReset()
 void CMenus::OnShutdown()
 {
 	DemolistCancelJob();
-	ResetDemoWorkbench();
+	m_DemoCuts = {};
 	m_MapDifficultyCatalog.CancelDdnetRequests();
 	m_MapDifficultyCatalog.CancelAxiomRequests();
 	if(m_MapDifficultyCatalog.DdnetCacheDirty() && !m_MapDifficultyCatalog.SaveDdnetCache(Storage()))
@@ -9839,12 +9839,6 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 			PromptCancelDemoExport();
 			return true;
 		}
-		if(m_DemoWorkbench.m_RenameId != 0)
-		{
-			m_DemoWorkbench.m_RenameId = 0;
-			Ui()->SetActiveItem(nullptr);
-			return true;
-		}
 	}
 	if(!IsActive() && GameClient()->m_HudEditor.IsActive())
 		return false;
@@ -9939,7 +9933,7 @@ void CMenus::OnStateChange(int NewState, int OldState)
 	CloseBindEditorWorkspace();
 	Ui()->CancelTouchInput();
 	if(OldState == IClient::STATE_DEMOPLAYBACK && (!m_DemoExport.m_Running || !m_DemoExport.m_FromPlayer))
-		ResetDemoWorkbench();
+		m_DemoCuts = {};
 	if(m_Popup == POPUP_DEMO_EXPORT && !m_DemoExport.m_Running)
 		CloseDemoExport(false);
 	m_DemoTouchSeeking = false;
@@ -10112,8 +10106,6 @@ void CMenus::OnUpdate()
 {
 	UpdateDemoExport();
 	const int64_t Now = time_get();
-	if(!m_DemoWorkbench.m_Online && m_DemoWorkbench.m_SavedRevision != m_DemoWorkbench.m_Clips.Revision() && Now >= m_DemoWorkbench.m_SaveRetry)
-		SaveDemoClips();
 	const int UiScale = std::clamp(g_Config.m_QmUiScale, 50, 200);
 	const int HiDpiMilli = Graphics() != nullptr ? round_to_int(Graphics()->ScreenHiDPIScale() * 1000.0f) : 1000;
 	if(m_LastSettingsUiScale >= 0 && m_LastSettingsUiScale != UiScale)

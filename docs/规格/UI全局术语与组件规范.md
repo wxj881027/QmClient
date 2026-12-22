@@ -69,11 +69,11 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`ui_token::hud::font::DEBUG_PRESET` 选字体，`ui_token::hud::font::DebugSize` 按 HUD、菜单或像素视口换算小字档（`src/game/client/QmUi/UiTokens.h`）。引擎统计、游戏诊断和菜单控件信息都按可用行宽绘制。
 - 禁止的反面写法：诊断字段各自写固定字号，或让图标字体状态泄漏到诊断字段。
 
-#### 回放工作台与导出中心（Replay workbench and export center）
+#### 回放剪辑栏与导出中心（Replay cut bar and export center）
 
-- 定义：时间标尺、标记轨、片段轨和镜头轨共享源回放的 tick 坐标。底部工作台的侧栏展示导出顺序，窄屏可切换到独立清单。播放器与回放浏览器共用导出中心。
-- 唯一实现：\`QmUi/QmDemoWorkbench.cpp\`、\`QmUi/QmDemoExport.cpp\`、\`qm_demo_clips::CTimeline\` 和 \`qm_demo_clips::DockLayout\`。控件使用 \`DoButton_Menu\`、\`DoSegmentedChoice\`、\`ui_widget::InputField\` 与 \`CScrollRegion\`。播放控制卡与导出弹窗共用 \`ResolveConfiguredSecondaryPanelTheme\` 的浮层表面/描边（不另铺投影），按钮/槽位取 \`ResolveConfiguredControlSurface\` 与 \`ui_token::color\`，单行控件高度/间距/内边距取 \`ui_token::settings\`，选中态跟随主题强调色；\`ui_token::replay\` 只保留时间线、轨道与导出弹窗尺寸等回放专用度量。
-- 禁止的反面写法：每条轨道单独计算 tick 与屏幕坐标，导出弹窗维护第二套片段列表，或在视频抓帧时渲染导出进度。
+- 定义：播放器在进度条下方提供起点、终点、添加、清空、预览和导出。当前选区与已添加的片段分开管理，播放器和回放列表共用导出中心。
+- 唯一实现：`QmUi/QmDemoCutBar.cpp` 绘制剪辑栏和进度条标记，`qm_demo_ui::CutControls` 分配按钮位置，`qm_demo_clips::CCutSelection` 管理选区。单行高度和间距沿用 `ui_token::settings`，控件使用 `DoButton_Menu` 和 `DoButton_QmIcon`。`QmUi/QmDemoExport.cpp` 使用 `CScrollRegion` 展示片段和导出选项。
+- 禁止的反面写法：将尚未添加的选区混入已有片段列表，在回放列表批量导出时读取播放器选区，或在视频抓帧时渲染导出进度。
 
 ### 2.1a 组件角色色（component role colors）
 

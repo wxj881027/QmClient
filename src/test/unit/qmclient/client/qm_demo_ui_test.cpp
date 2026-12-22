@@ -145,6 +145,29 @@ TEST(QmDemoUi, CameraPanelKeepsTheBottomEdgeAndFitsTheShortPlayerViewport)
 	EXPECT_LE(Dragged.y + Dragged.h, Screen.y + Screen.h);
 }
 
+TEST(QmDemoUi, CutControlsStaySeparateAndInsideThePlayer)
+{
+	for(const float ScreenWidth : {120.0f, 320.0f, 400.0f, 1000.0f})
+	{
+		SCOPED_TRACE(ScreenWidth);
+		const CUIRect Panel = qm_demo_ui::PlayerRect({40.0f, 20.0f, ScreenWidth, 600.0f}, 0.0f);
+		const float Margin = qm_demo_ui::PLAYER_MARGIN;
+		const float Height = ui_token::settings::ROW_HEIGHT;
+		const CUIRect Bar{Panel.x + Margin, Panel.y + Panel.h - Margin - Height, Panel.w - 2.0f * Margin, Height};
+		const auto Controls = qm_demo_ui::CutControls(Bar, qm_demo_ui::TransportButtonSize(Panel.w, true));
+		float PreviousRight = Bar.x;
+		for(const CUIRect &Button : {Controls.m_Start, Controls.m_End, Controls.m_Add, Controls.m_Clear, Controls.m_Preview, Controls.m_Export})
+		{
+			EXPECT_GT(Button.w, 0.0f);
+			EXPECT_GE(Button.x, PreviousRight);
+			EXPECT_LE(Button.x + Button.w, Bar.x + Bar.w + 0.001f);
+			EXPECT_FLOAT_EQ(Button.y, Bar.y);
+			EXPECT_FLOAT_EQ(Button.h, Bar.h);
+			PreviousRight = Button.x + Button.w;
+		}
+	}
+}
+
 TEST(QmDemoUi, PresetGopMakesEditingAllIntraAndResetsOthers)
 {
 	// 剪辑预设必须给出全帧内，否则「任意切点」这条剪辑诉求无法兑现。

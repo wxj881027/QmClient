@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | principal: %s | dummy: %s
 
-%d/%d clips enabled · %s
-== %d/%d clipes ativos · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -637,6 +634,9 @@ Add clan name
 
 Add command
 == Adicionar comando
+
+Add current cut to the export list
+== Adicionar corte atual à lista de exportação
 
 Add debug dummy to server (Debug build only)
 == Adicionar dummy de depuração ao servidor (apenas build Debug)
@@ -2753,6 +2753,9 @@ Clear Changes
 Clear chat messages
 == Limpar mensagens do chat
 
+Clear current cut (right click to clear all cuts)
+== Limpar corte atual (clique direito para limpar todos os cortes)
+
 Clear current queue
 == Limpar fila atual
 
@@ -2893,15 +2896,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == Proteção contra morte iniciada pelo cliente
-
-Clip %d
-== Clipe %d
-
-Clip list
-== Lista de clipes
-
-Clips from markers
-== Criar clipes a partir dos marcadores
 
 Close
 == Fechar
@@ -3754,6 +3748,9 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == Clã atual: %s
+
+Current cut is invalid or already added
+== Corte atual é inválido ou já foi adicionado
 
 Current dummy tee
 == Dummy atual
@@ -4685,20 +4682,8 @@ Downloading…
 Downscaled (0.78)
 == Reduzido (0.78)
 
-Draft
-== Rascunho
-
-Draft autosaved
-== Rascunho salvo automaticamente
-
 Draft file is empty
 == O arquivo de rascunho está vazio
-
-Draft load failed
-== Falha ao carregar o rascunho
-
-Draft save failed
-== Falha ao salvar o rascunho
 
 Draft: %d characters · saved as %s
 == Rascunho: %d caracteres · arquivo %s
@@ -5045,9 +5030,6 @@ Duplicate
 Duplicate chat shortcut title
 == O título do atalho de chat já está em uso
 
-Duplicate clip
-== Duplicar clipe
-
 Duration
 == Duração
 
@@ -5137,9 +5119,6 @@ Edge margin
 
 Edit
 == Editar
-
-Edit (%d clips)
-== Editar (%d clipes)
 
 Edit audio pack
 == Editar pacote de áudio
@@ -5332,9 +5311,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == Ativa a morte própria iniciada pelo cliente (tecla K / comando kill)
-
-Enable clip
-== Ativar clipe
 
 Enable collision hitboxes
 == Ativar hitboxes
@@ -5696,9 +5672,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Ativar/desativar comandos de teste (aka cheats) (configuração só tem efeito na config inicial).
 
-Enabled
-== Ativado
-
 Enables audio output and selects the playback device.
 == Ativa a saída de áudio e seleciona o dispositivo de reprodução.
 
@@ -6005,9 +5978,6 @@ Export
 Export %d replays
 == Exportar %d gravações
 
-Export (%d clips)
-== Exportar (%d clipes)
-
 Export camera path
 == Exportar trajetória da câmera
 
@@ -6016,6 +5986,9 @@ Export clips separately
 
 Export configuration package
 == Exportar pacote de configurações
+
+Export cut as a separate demo
+== Exportar corte como uma demo separada
 
 Export failed
 == Falha ao exportar
@@ -6314,9 +6287,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Preencha os campos de comandos de conexão e de entrada, separe vários comandos com ponto e vírgula e aumente o atraso se o servidor ainda não estiver pronto.
 
-Fill missing points from replay bounds
-== Preencher pontos ausentes com o início ou o fim da gravação
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Filtrar por endereço; correspondência parcial suportada. ex.: 127.0.0.1:8303
 
@@ -6422,9 +6392,6 @@ First finish
 First page in console
 == Primeira página no console
 
-Fit full replay
-== Ajustar à gravação inteira
-
 Fit view
 == Ajustar visão
 
@@ -6451,9 +6418,6 @@ Flag returned
 
 Fluid
 == Fluido
-
-Focus clip
-== Focar no clipe
 
 Folder
 == Pasta
@@ -6808,9 +6772,6 @@ Full quality nameplate count
 
 Full width
 == Largura total
-
-Full-length clip
-== Adicionar clipe da gravação inteira
 
 Full: uses the complete transition everywhere
 == Completo: usa a transição completa em toda parte
@@ -7286,9 +7247,6 @@ Hello from ui_widget::Modal
 Hello there
 == Olá!
 
-Help
-== Ajuda
-
 Help: %s
 == Ajuda: %s
 
@@ -7729,9 +7687,6 @@ Hue speed
 
 Humming
 == Cantarolar
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: início / fim    N: novo    S: dividir    P / Shift+P: prévia    Alt: desativar encaixe    Shift: ajuste fino
 
 i = Receive rate
 == i = Taxa de recebimento
@@ -9341,8 +9296,14 @@ Margin when notification is docked
 Mark demo
 == Marcar demo
 
+Mark the beginning of a cut (right click to reset)
+== Marcar o início de um corte (clique direito para redefinir)
+
 Mark the beginning of a demo cut
 == Marcar o início de um corte de demo
+
+Mark the end of a cut (right click to reset)
+== Marcar o fim de um corte (clique direito para redefinir)
 
 Mark the end of a demo cut
 == Marcar o fim de um corte de demo
@@ -9773,9 +9734,6 @@ Move a friend category to a position
 Move and switch
 == Mover e alternar
 
-Move down
-== Mover para baixo
-
 Move down (decrease priority)
 == Mover para baixo (reduzir prioridade)
 
@@ -9793,9 +9751,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Mover para categoria
-
-Move up
-== Mover para cima
 
 Move up (increase match color priority)
 == Mover para cima (aumentar prioridade da cor de correspondência)
@@ -10159,9 +10114,6 @@ New category name
 
 New cfg
 == Novo cfg
-
-New clip
-== Novo clipe
 
 New features
 == Novidades
@@ -11741,6 +11693,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Falha ao consultar o tempo de jogo. Uma nova tentativa será feita em breve.
 
+Please add a valid cut first
+== Adicione um corte válido primeiro
+
 Please balance teams!
 == Por favor, equilibre as equipes!
 
@@ -12053,14 +12008,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Visibilidade do botão de visualização enquanto o editor estiver ativo.
 
-Preview clip
-== Pré-visualizar clipe
+Preview cut (P)
+== Prévia do corte (P)
 
 Preview dummy nameplate
 == Pré-visualizar placa de nome do dummy
-
-Preview enabled clips (Shift+P)
-== Ver prévia dos clipes ativos (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Falha na prévia. Verifique a imagem e o logotipo e tente novamente.
@@ -13799,9 +13751,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == Jogos salvos neste mapa · %d · /qm yes para carregar
 
-Saving draft
-== Salvando rascunho
-
 Saving…
 == Salvando…
 
@@ -14366,14 +14315,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Definir modo de tela cheia: 0=desligado, 1=exclusivo, 2=área de trabalho, 3=tela cheia em janela
 
-Set in point
-== Definir ponto de entrada
-
 Set microphone mute state (0=on, 1=mute)
 == Definir estado de mudo do microfone (0=ligado, 1=mudo)
-
-Set out point
-== Definir ponto de saída
 
 Set practice respawn point
 == Definir ponto de renascimento da prática
@@ -15887,9 +15830,6 @@ Skins directory
 Skip
 == Pular
 
-Skip clip
-== Pular clipe
-
 Skip existing files
 == Pular arquivos existentes
 
@@ -16220,9 +16160,6 @@ Sphere
 Spin pop
 == Pop giratório
 
-Split at playhead
-== Dividir na posição de reprodução
-
 Split main and dummy into different teams for solo-run sync
 == Distribui o personagem principal e o clone em equipes diferentes para sincronizar corridas solo
 
@@ -16471,6 +16408,9 @@ Stop practice
 
 Stop preview
 == Parar prévia
+
+Stop preview (P)
+== Parar prévia (P)
 
 Stop record
 == Parar gravação
@@ -17585,9 +17525,6 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == Tempo de espera antes de lidar com jogadores inativos (em minutos)
 
-Timeline
-== Linha do tempo
-
 Timeout code to use for dummy
 == Código de timeout para usar no Dummy
 
@@ -18653,9 +18590,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == Usar cores personalizadas nos balões de chat
 
-Use custom clip names
-== Usar nomes personalizados dos clipes
-
 Use custom colors
 == Usar cores personalizadas
 
@@ -18691,9 +18625,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Usar modo de alta largura de banda (dobra a largura de banda do servidor, apenas LAN)
-
-Use I and O to mark a clip, or add the full replay.
-== Marque um clipe com I e O ou adicione a gravação inteira.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Use a tecla k para se matar (reiniciar), q para pausar e assistir outros jogadores. Veja as configurações para outras teclas.
@@ -20163,14 +20094,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s seg.
-
-[Demo workbench]
-Redo
-== Refazer
-
-[Demo workbench]
-Undo
-== Desfazer
 
 [Direct touch input]
 Active action

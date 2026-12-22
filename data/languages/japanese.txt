@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | メイン：%s | ダミー：%s
 
-%d/%d clips enabled · %s
-== 有効なクリップ %d/%d 件 · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -637,6 +634,9 @@ Add clan name
 
 Add command
 == コマンドを追加
+
+Add current cut to the export list
+== 現在のカットをエクスポートリストに追加
 
 Add debug dummy to server (Debug build only)
 == サーバーにデバッグダミーを追加（Debug ビルドのみ）
@@ -2753,6 +2753,9 @@ Clear Changes
 Clear chat messages
 == チャットメッセージをクリア
 
+Clear current cut (right click to clear all cuts)
+== 現在のカットをクリア（右クリックですべてのカットをクリア）
+
 Clear current queue
 == 現在のキューをクリア
 
@@ -2893,15 +2896,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == クライアント側自殺保護
-
-Clip %d
-== クリップ %d
-
-Clip list
-== クリップ一覧
-
-Clips from markers
-== マーカーからクリップを作成
 
 Close
 == 閉じる
@@ -3754,6 +3748,9 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == 現在のクラン：%s
+
+Current cut is invalid or already added
+== 現在のカットは無効か、すでに追加されています
 
 Current dummy tee
 == 現在のダミー
@@ -4685,20 +4682,8 @@ Downloading…
 Downscaled (0.78)
 == ダウンスケール (0.78)
 
-Draft
-== 下書き
-
-Draft autosaved
-== 下書きを自動保存しました
-
 Draft file is empty
 == 下書きファイルが空です
-
-Draft load failed
-== 下書きの読み込みに失敗しました
-
-Draft save failed
-== 下書きの保存に失敗しました
 
 Draft: %d characters · saved as %s
 == 下書き: %d 文字 · ファイル %s
@@ -5045,9 +5030,6 @@ Duplicate
 Duplicate chat shortcut title
 == チャットショートカットのタイトルが重複しています
 
-Duplicate clip
-== クリップを複製
-
 Duration
 == 持続時間
 
@@ -5137,9 +5119,6 @@ Edge margin
 
 Edit
 == 編集
-
-Edit (%d clips)
-== 編集（クリップ %d 件）
 
 Edit audio pack
 == オーディオパックを編集
@@ -5332,9 +5311,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == クライアント発の自殺を有効化（Kキー / killコマンド）
-
-Enable clip
-== クリップを有効にする
 
 Enable collision hitboxes
 == ヒットボックスを有効化
@@ -5696,9 +5672,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == テストコマンド（別名チート）の有効/無効を切り替える（設定は初期設定でのみ有効）
 
-Enabled
-== 有効
-
 Enables audio output and selects the playback device.
 == 音声出力を有効にし、再生デバイスを選択します。
 
@@ -6005,9 +5978,6 @@ Export
 Export %d replays
 == リプレイを %d 件出力
 
-Export (%d clips)
-== 出力（クリップ %d 件）
-
 Export camera path
 == カメラパスを出力
 
@@ -6016,6 +5986,9 @@ Export clips separately
 
 Export configuration package
 == 設定パッケージをエクスポート
+
+Export cut as a separate demo
+== カットを別のデモとしてエクスポート
 
 Export failed
 == エクスポートに失敗しました
@@ -6314,9 +6287,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 接続コマンドと参加コマンドの欄を入力し、複数のコマンドはセミコロンで区切ります。サーバーの準備ができていないときは遅延を増やしてください。
 
-Fill missing points from replay bounds
-== 未設定の編集点をリプレイの端で補う
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == アドレスで絞り込みます。部分一致に対応。例: 127.0.0.1:8303
 
@@ -6422,9 +6392,6 @@ First finish
 First page in console
 == コンソールの最初のページ
 
-Fit full replay
-== リプレイ全体を表示
-
 Fit view
 == 全体を収める
 
@@ -6451,9 +6418,6 @@ Flag returned
 
 Fluid
 == 流体
-
-Focus clip
-== クリップにズーム
 
 Folder
 == フォルダ
@@ -6808,9 +6772,6 @@ Full quality nameplate count
 
 Full width
 == 全幅
-
-Full-length clip
-== 全長クリップを追加
 
 Full: uses the complete transition everywhere
 == フル：すべてのトランジションを完全に再生
@@ -7286,9 +7247,6 @@ Hello from ui_widget::Modal
 Hello there
 == こんにちは
 
-Help
-== ヘルプ
-
 Help: %s
 == ヘルプ：%s
 
@@ -7729,9 +7687,6 @@ Hue speed
 
 Humming
 == 口ずさむ
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: 開始・終了    N: 新規    S: 分割    P / Shift+P: プレビュー    Alt: スナップ解除    Shift: 微調整
 
 i = Receive rate
 == i = 受信レート
@@ -9341,8 +9296,14 @@ Margin when notification is docked
 Mark demo
 == デモをマーク
 
+Mark the beginning of a cut (right click to reset)
+== カットの開始をマーク（右クリックでリセット）
+
 Mark the beginning of a demo cut
 == デモカットの開始をマーク
+
+Mark the end of a cut (right click to reset)
+== カットの終了をマーク（右クリックでリセット）
 
 Mark the end of a demo cut
 == デモカットの終了をマーク
@@ -9773,9 +9734,6 @@ Move a friend category to a position
 Move and switch
 == 移動して切り替え
 
-Move down
-== 下へ移動
-
 Move down (decrease priority)
 == 下へ移動（優先度を下げる）
 
@@ -9793,9 +9751,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == カテゴリに移動
-
-Move up
-== 上へ移動
 
 Move up (increase match color priority)
 == 上へ移動（マッチ色の優先度を上げる）
@@ -10159,9 +10114,6 @@ New category name
 
 New cfg
 == 新規 cfg
-
-New clip
-== 新規クリップ
 
 New features
 == 新機能
@@ -11741,6 +11693,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == プレイ時間の取得に失敗しました。まもなく再試行します。
 
+Please add a valid cut first
+== 有効なカットを先に追加してください
+
 Please balance teams!
 == チームのバランスを取ってください！
 
@@ -12053,14 +12008,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == エディターがアクティブな間、ボタンの表示状態をプレビューします。
 
-Preview clip
-== クリップをプレビュー
+Preview cut (P)
+== カットをプレビュー (P)
 
 Preview dummy nameplate
 == ダミーのネームプレートをプレビュー
-
-Preview enabled clips (Shift+P)
-== 有効なクリップを連続プレビュー（Shift+P）
 
 Preview failed. Check the image and Logo, then retry.
 == プレビューに失敗しました。画像とロゴを確認して再試行してください。
@@ -13799,9 +13751,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == このマップのセーブ · %d 件 · /qm yes でロード
 
-Saving draft
-== 下書きを保存中
-
 Saving…
 == 保存中…
 
@@ -14366,14 +14315,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == フルスクリーンモードを設定：0=オフ、1=排他、2=デスクトップ、3=ウィンドウフルスクリーン
 
-Set in point
-== 開始点を設定
-
 Set microphone mute state (0=on, 1=mute)
 == マイクのミュート状態を設定（0=オン、1=ミュート）
-
-Set out point
-== 終了点を設定
 
 Set practice respawn point
 == 練習用リスポーン地点を設定
@@ -15887,9 +15830,6 @@ Skins directory
 Skip
 == スキップ
 
-Skip clip
-== クリップをスキップ
-
 Skip existing files
 == 既存のファイルをスキップ
 
@@ -16220,9 +16160,6 @@ Sphere
 Spin pop
 == スピンポップ
 
-Split at playhead
-== 再生ヘッド位置で分割
-
 Split main and dummy into different teams for solo-run sync
 == 本体と分身を別々のチームに入れ、solo ランの開始を同期します（team-0 で同期しにくいマップ向け）
 
@@ -16471,6 +16408,9 @@ Stop practice
 
 Stop preview
 == プレビューを停止
+
+Stop preview (P)
+== プレビューを停止 (P)
 
 Stop record
 == 録画を停止
@@ -17585,9 +17525,6 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == 非アクティブプレイヤーを処理する前の待機時間（分）
 
-Timeline
-== タイムライン
-
 Timeout code to use for dummy
 == ダミーに使用するタイムアウトコード
 
@@ -18653,9 +18590,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == チャット吹き出しにカスタムカラーを使用
 
-Use custom clip names
-== カスタムクリップ名を使う
-
 Use custom colors
 == カスタムカラーを使用
 
@@ -18691,9 +18625,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 高帯域モードを使用（サーバー帯域を 2 倍、LAN のみ）
-
-Use I and O to mark a clip, or add the full replay.
-== I と O でクリップを指定するか、リプレイ全体を追加します。
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == K キーで自殺（再スタート）、Q キーで一時停止して他のプレイヤーを観戦します。他のキーバインドは設定で確認してください。
@@ -20163,14 +20094,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s 秒
-
-[Demo workbench]
-Redo
-== やり直し
-
-[Demo workbench]
-Undo
-== 元に戻す
 
 [Direct touch input]
 Active action

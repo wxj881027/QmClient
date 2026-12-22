@@ -6,101 +6,113 @@
 
 using namespace qm_demo_clips;
 
-TEST(QmDemoClips, SettingTheOutPointCompletesTheVisibleClip)
+TEST(QmDemoCuts, ASingleMarkerUsesTheOtherReplayBoundary)
 {
-	CClips Clips;
-	Clips.Reset(100, 500);
-	ASSERT_TRUE(Clips.SetPoint(true, 150));
-	const int Id = Clips.Selected();
-	EXPECT_EQ(Clips.Summary().m_Incomplete, 1);
-	ASSERT_TRUE(Clips.SetPoint(false, 280));
-	ASSERT_EQ(Clips.Clips().size(), 1u);
-	ASSERT_EQ(Clips.Selected(), Id);
-	ASSERT_EQ(Clips.Ranges().size(), 1u);
-	EXPECT_EQ(Clips.Ranges()[0].m_StartTick, 150);
-	EXPECT_EQ(Clips.Ranges()[0].m_EndTick, 280);
+	CCutSelection Cuts;
+	Cuts.Reset(100, 500);
+	EXPECT_FALSE(Cuts.Pending());
+	EXPECT_TRUE(Cuts.ExportClips().empty());
+	EXPECT_FALSE(Cuts.Add());
+
+	Cuts.SetPoint(true, 175);
+	ASSERT_TRUE(Cuts.Pending());
+	EXPECT_EQ(Cuts.Pending()->m_StartTick, 175);
+	EXPECT_EQ(Cuts.Pending()->m_EndTick, 500);
+	Cuts.SetPoint(true, -1);
+	Cuts.SetPoint(false, 325);
+	const auto vClips = Cuts.ExportClips();
+	ASSERT_EQ(vClips.size(), 1u);
+	EXPECT_EQ(vClips[0].m_StartTick, 100);
+	EXPECT_EQ(vClips[0].m_EndTick, 325);
+	EXPECT_TRUE(Cuts.Added().empty());
 }
 
-TEST(QmDemoClips, UndoAndRedoRestoreClipIdentityOrderAndEnableState)
+TEST(QmDemoCuts, MovingPastTheOtherPointResetsItAndEqualTicksStayInvalid)
 {
-	CClips Clips;
-	Clips.Reset(100, 500);
-	ASSERT_TRUE(Clips.NewClip(100, true));
-	const int Left = Clips.Selected();
-	ASSERT_TRUE(Clips.Split(Left, 250));
-	const int Right = Clips.Selected();
-	ASSERT_TRUE(Clips.Rename(Right, "Finish"));
-	ASSERT_TRUE(Clips.Move(Right, -1));
-	ASSERT_TRUE(Clips.Toggle(Right));
-	ASSERT_EQ(Clips.Ranges().size(), 1u);
-	EXPECT_EQ(Clips.Ranges()[0].m_StartTick, 100);
-
-	ASSERT_TRUE(Clips.Undo());
-	ASSERT_TRUE(Clips.Undo());
-	EXPECT_EQ(Clips.Clips()[1].m_Id, Right);
-	EXPECT_EQ(Clips.Clips()[1].m_Name, "Finish");
-	ASSERT_TRUE(Clips.Redo());
-	EXPECT_EQ(Clips.Clips()[0].m_Id, Right);
-	EXPECT_TRUE(Clips.Clips()[0].m_Enabled);
-	ASSERT_TRUE(Clips.Redo());
-	EXPECT_FALSE(Clips.Clips()[0].m_Enabled);
+	CCutSelection Cuts;
+	Cuts.Reset(100, 500);
+	Cuts.SetPoint(true, 200);
+	Cuts.SetPoint(false, 200);
+	EXPECT_FALSE(Cuts.Pending());
+	EXPECT_FALSE(Cuts.Add());
+	Cuts.SetPoint(true, 300);
+	EXPECT_EQ(Cuts.End(), -1);
+	Cuts.SetPoint(false, 150);
+	EXPECT_EQ(Cuts.Begin(), -1);
+	Cuts.SetPoint(true, 110);
+	Cuts.SetPoint(false, -1);
+	EXPECT_EQ(Cuts.Begin(), 110);
+	EXPECT_EQ(Cuts.End(), -1);
 }
 
-TEST(QmDemoClips, ACommittedTrimClampsAndUndoRestoresThePreviousBoundary)
+TEST(QmDemoCuts, OnlineMarkersCannotEscapeTheAvailableSourceRange)
 {
-	CClips Clips;
-	Clips.Reset(10, 500);
-	ASSERT_TRUE(Clips.NewClip(10, true));
-	const int Id = Clips.Selected();
-	ASSERT_TRUE(Clips.Trim(Id, true, 900));
-	EXPECT_EQ(Clips.Find(Id)->m_StartTick, 499);
-	EXPECT_FALSE(Clips.Trim(Id, true, 850));
-	ASSERT_TRUE(Clips.Undo());
-	EXPECT_EQ(Clips.Find(Id)->m_StartTick, 10);
+	CCutSelection Cuts;
+	Cuts.Reset(100, 500);
+	Cuts.SetPoint(true, 50);
+	Cuts.SetPoint(false, 550);
+	ASSERT_TRUE(Cuts.Add());
+	ASSERT_EQ(Cuts.Added().size(), 1u);
+	EXPECT_EQ(Cuts.Added()[0].m_StartTick, 100);
+	EXPECT_EQ(Cuts.Added()[0].m_EndTick, 500);
+	Cuts.SetPoint(true, 501);
+	EXPECT_FALSE(Cuts.Pending());
+	Cuts.Reset(500, 500);
+	Cuts.SetPoint(true, 500);
+	EXPECT_FALSE(Cuts.Pending());
 }
 
-TEST(QmDemoClips, EditingAfterUndoDiscardsRedoWithoutRecyclingIds)
+TEST(QmDemoCuts, AddingClearsMarkersAndRejectsDuplicatesWithoutLosingTheSelection)
 {
-	CClips Clips;
-	Clips.Reset(10, 100);
-	ASSERT_TRUE(Clips.NewClip(20));
-	const int Id = Clips.Selected();
-	ASSERT_TRUE(Clips.Duplicate(Id));
-	const int Duplicate = Clips.Selected();
-	ASSERT_TRUE(Clips.Undo());
-	ASSERT_TRUE(Clips.Remove(Id));
-	EXPECT_FALSE(Clips.CanRedo());
-	ASSERT_TRUE(Clips.NewClip(30));
-	EXPECT_GT(Clips.Selected(), Duplicate);
+	CCutSelection Cuts;
+	Cuts.Reset(100, 500);
+	Cuts.SetPoint(true, 240);
+	ASSERT_TRUE(Cuts.Add());
+	EXPECT_FALSE(Cuts.HasMarker());
+	Cuts.SetPoint(true, 240);
+	Cuts.SetPoint(false, 500);
+	EXPECT_FALSE(Cuts.Add());
+	EXPECT_EQ(Cuts.Added().size(), 1u);
+	EXPECT_EQ(Cuts.Begin(), 240);
+	EXPECT_EQ(Cuts.End(), 500);
 }
 
-TEST(QmDemoClips, CompletingDraftsUsesReplayBoundsAndKeepsSkippedDrafts)
+TEST(QmDemoCuts, ClearPrioritizesCurrentMarkersAndRightClickClearsOnlyAddedCuts)
 {
-	CClips Clips;
-	Clips.Reset(100, 400, {{42, 120, -1, {}, true}, {3, -1, 300, {}, true}, {1, -1, 330, {}, false}});
-	ASSERT_TRUE(Clips.CompleteDrafts());
-	EXPECT_EQ(Clips.Find(42)->m_EndTick, 400);
-	EXPECT_EQ(Clips.Find(3)->m_StartTick, 100);
-	EXPECT_EQ(Clips.Find(1)->m_StartTick, -1);
-	EXPECT_EQ(Clips.Summary().m_Ticks, 480);
-	ASSERT_TRUE(Clips.Undo());
-	EXPECT_EQ(Clips.Summary().m_Incomplete, 2);
+	CCutSelection Cuts;
+	Cuts.Reset(100, 500);
+	Cuts.SetPoint(true, 160);
+	ASSERT_TRUE(Cuts.Add());
+	Cuts.SetPoint(false, 130);
+	Cuts.Clear(false);
+	EXPECT_FALSE(Cuts.HasMarker());
+	EXPECT_EQ(Cuts.Added().size(), 1u);
+	Cuts.Clear(false);
+	EXPECT_TRUE(Cuts.Added().empty());
+
+	Cuts.SetPoint(true, 190);
+	ASSERT_TRUE(Cuts.Add());
+	Cuts.SetPoint(false, 350);
+	Cuts.Clear(true);
+	EXPECT_TRUE(Cuts.Added().empty());
+	EXPECT_EQ(Cuts.End(), 350);
 }
 
-TEST(QmDemoClips, MarkersCreateOrderedIntervalsInOneUndoStep)
+TEST(QmDemoCuts, RemovingOneCutKeepsTheOthersAndChangingReplayClearsBothSelections)
 {
-	CClips Clips;
-	Clips.Reset(100, 401);
-	const int aMarkers[] = {800, 300, 200, 300, 100};
-	ASSERT_TRUE(Clips.GenerateFromMarkers(aMarkers));
-	const auto vRanges = Clips.Ranges();
-	ASSERT_EQ(vRanges.size(), 3u);
-	EXPECT_EQ(vRanges[0].m_StartTick, 100);
-	EXPECT_EQ(vRanges[0].m_EndTick, 200);
-	EXPECT_EQ(vRanges[1].m_StartTick, 200);
-	EXPECT_EQ(vRanges[2].m_EndTick, 401);
-	ASSERT_TRUE(Clips.Undo());
-	EXPECT_TRUE(Clips.Clips().empty());
+	CCutSelection Cuts;
+	Cuts.Reset(100, 500);
+	Cuts.SetPoint(true, 320);
+	ASSERT_TRUE(Cuts.Add());
+	Cuts.SetPoint(false, 220);
+	ASSERT_TRUE(Cuts.Add());
+	Cuts.Remove(0);
+	ASSERT_EQ(Cuts.Added().size(), 1u);
+	EXPECT_EQ(Cuts.Added().front().m_StartTick, 320);
+	Cuts.SetPoint(true, 150);
+	Cuts.Reset(50, 200);
+	EXPECT_TRUE(Cuts.ExportClips().empty());
+	EXPECT_FALSE(Cuts.HasMarker());
 }
 
 TEST(QmDemoClips, DemoSlicesKeepTheFinalSourceTickAndDoNotRepeatSplitTicks)
@@ -109,44 +121,6 @@ TEST(QmDemoClips, DemoSlicesKeepTheFinalSourceTickAndDoNotRepeatSplitTicks)
 	EXPECT_EQ(vSlices[0].m_EndTick, 249);
 	EXPECT_EQ(vSlices[1].m_StartTick, 250);
 	EXPECT_EQ(vSlices[1].m_EndTick, 400);
-}
-
-TEST(QmDemoClips, DraftRoundTripPreservesUserOrderUnicodeAndOpenPoints)
-{
-	const std::vector<SClip> vOriginal{
-		{29, 110, 290, "镜头 \"终点\"", false},
-		{4, -1, 340, "C:\\finish", true},
-	};
-	std::vector<SClip> vLoaded;
-	ASSERT_TRUE(DecodeDraft(EncodeDraft(vOriginal), vLoaded));
-	CClips Clips;
-	Clips.Reset(100, 500, std::move(vLoaded));
-
-	ASSERT_EQ(Clips.Clips().size(), 2u);
-	EXPECT_EQ(Clips.Clips()[0].m_Id, 29);
-	EXPECT_EQ(Clips.Clips()[0].m_Name, vOriginal[0].m_Name);
-	EXPECT_FALSE(Clips.Clips()[0].m_Enabled);
-	EXPECT_EQ(Clips.Clips()[1].m_Name, vOriginal[1].m_Name);
-	EXPECT_EQ(Clips.Clips()[1].m_StartTick, -1);
-	EXPECT_EQ(Clips.Clips()[1].m_EndTick, 340);
-}
-
-TEST(QmDemoClips, DraftLoadingRejectsAContractMismatchAndSkipsCorruptEntries)
-{
-	std::vector<SClip> vLoaded;
-	EXPECT_FALSE(DecodeDraft("{", vLoaded));
-	EXPECT_FALSE(DecodeDraft(R"({"version":2,"clips":[]})", vLoaded));
-	ASSERT_TRUE(DecodeDraft(R"({"version":1,"clips":[null,{"id":7,"in":200,"out":300,"enabled":true,"name":"Clip"}]})", vLoaded));
-	ASSERT_EQ(vLoaded.size(), 1u);
-	EXPECT_EQ(vLoaded[0].m_Id, 7);
-}
-
-TEST(QmDemoClips, DraftFromAReplacedSourceIgnoresOutOfBoundsAndDuplicateEntries)
-{
-	CClips Clips;
-	Clips.Reset(100, 500, {{1, 100, 800, {}, true}, {2, 200, 300, {}, true}, {2, 300, 450, {}, true}});
-	ASSERT_EQ(Clips.Clips().size(), 1u);
-	EXPECT_EQ(Clips.Clips()[0].m_StartTick, 200);
 }
 
 TEST(QmDemoClipPreview, ContinuesInExportOrderAndStopsAtTheLastBoundary)

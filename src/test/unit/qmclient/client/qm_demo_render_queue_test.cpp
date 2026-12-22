@@ -22,6 +22,42 @@ namespace
 	}
 }
 
+TEST(QmDemoExportPlan, PlayerCutsUseSourceOrderWithoutMixingInUnaddedMarkers)
+{
+	qm_demo_clips::CCutSelection Cuts;
+	Cuts.Reset(100, 500);
+	Cuts.SetPoint(true, 320);
+	ASSERT_TRUE(Cuts.Add());
+	Cuts.SetPoint(false, 200);
+	ASSERT_TRUE(Cuts.Add());
+	Cuts.SetPoint(true, 250);
+
+	auto Config = Options();
+	Config.m_Type = EType::DEMO;
+	const auto Plan = qm_demo_export::Plan({{"run.demo", "Run", Cuts.Last(), Cuts.ExportClips()}}, Config, Missing);
+	ASSERT_EQ(Plan.m_Error, EPlanError::NONE);
+	ASSERT_EQ(Plan.m_vTargets.size(), 1u);
+	const auto &vRanges = Plan.m_vTargets.front().m_vRanges;
+	ASSERT_EQ(vRanges.size(), 2u);
+	EXPECT_EQ(vRanges[0].m_StartTick, 100);
+	EXPECT_EQ(vRanges[0].m_EndTick, 200);
+	EXPECT_EQ(vRanges[1].m_StartTick, 320);
+	EXPECT_EQ(vRanges[1].m_EndTick, 500);
+}
+
+TEST(QmDemoExportPlan, BrowserBatchExportsEachWholeReplayToItsOwnFile)
+{
+	const auto Plan = qm_demo_export::Plan({{"one.demo", "One", -1, {}}, {"two.demo", "Two", -1, {}}}, Options(), Missing);
+	ASSERT_EQ(Plan.m_Error, EPlanError::NONE);
+	ASSERT_EQ(Plan.m_vTargets.size(), 2u);
+	EXPECT_EQ(Plan.m_vTargets[0].m_Source, 0u);
+	EXPECT_EQ(Plan.m_vTargets[1].m_Source, 1u);
+	EXPECT_EQ(Plan.m_vTargets[0].m_Path, "videos/finish_01.mp4");
+	EXPECT_EQ(Plan.m_vTargets[1].m_Path, "videos/finish_02.mp4");
+	EXPECT_TRUE(Plan.m_vTargets[0].m_vRanges.empty());
+	EXPECT_TRUE(Plan.m_vTargets[1].m_vRanges.empty());
+}
+
 TEST(QmDemoExportPlan, MergeUsesTheEnabledClipsInListOrder)
 {
 	const auto Plan = qm_demo_export::Plan({{"source.demo", "Run", 600,

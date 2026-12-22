@@ -39,7 +39,6 @@
 %d teams
 %d words loaded
 %d. %s | main: %s | dummy: %s
-%d/%d clips enabled · %s
 %d/%d KiB (%.1f KiB/s)
 %ds left
 %i minute left
@@ -215,6 +214,7 @@ Add by
 Add category
 Add clan name
 Add command
+Add current cut to the export list
 Add debug dummy to server (Debug build only)
 Add demo timeline marker
 Add Entry
@@ -940,6 +940,7 @@ Clear all favorite maps
 Clear all history
 Clear Changes
 Clear chat messages
+Clear current cut (right click to clear all cuts)
 Clear current queue
 Clear finished
 Clear friend note
@@ -988,9 +989,6 @@ Client update rate
 Client uptime
 Client-side prediction and latency compensation
 Client-side self-kill protection
-Clip %d
-Clip list
-Clips from markers
 Close
 Close the demo player
 Close window after changing settings
@@ -1280,6 +1278,7 @@ Current
 Current aspect ratio:
 Current aspect ratio: Show default
 Current clan: %s
+Current cut is invalid or already added
 Current dummy tee
 Current file
 Current main tee
@@ -1597,11 +1596,7 @@ Downloading rank 1 demo
 Downloading update...
 Downloading…
 Downscaled (0.78)
-Draft
-Draft autosaved
 Draft file is empty
-Draft load failed
-Draft save failed
 Draft: %d characters · saved as %s
 Drag
 Drag a slider like "Death opacity" or "Teleport opacity" from 0 to 100%, or use "Overlay entities" to fade the whole entity layer.
@@ -1720,7 +1715,6 @@ dumps all sqlservers readservers = r, writeservers = w
 Dumps the antibot status
 Duplicate
 Duplicate chat shortcut title
-Duplicate clip
 Duration
 Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
@@ -1752,7 +1746,6 @@ Echo the text in chat window
 Edge margin
 Edges
 Edit
-Edit (%d clips)
 Edit audio pack
 Edit camera
 Edit color
@@ -1818,7 +1811,6 @@ Enable chat message sound
 Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
-Enable clip
 Enable collision hitboxes
 Enable colored console output
 Enable coloring and hearts for friends
@@ -1939,7 +1931,6 @@ Enable/disable infinite hook.
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
-Enabled
 Enables audio output and selects the playback device.
 Enables/disables active moderator mode for the player
 Encoder
@@ -2044,11 +2035,11 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 EXPLORER
 Export
 Export %d replays
-Export (%d clips)
 Export camera path
 Export cfg
 Export clips separately
 Export configuration package
+Export cut as a separate demo
 Export failed
 Export failed. Could not compose %d edited slot(s).
 Export full replay
@@ -2151,7 +2142,6 @@ File with announcements, one per line.
 File: %s
 Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
-Fill missing points from replay bounds
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 Filter by group
 Filter chat messages by regular expression
@@ -2189,7 +2179,6 @@ Fire
 Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
-Fit full replay
 Fit view
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
@@ -2202,7 +2191,6 @@ Flow library
 Flow loaded
 Fluid
 Flying
-Focus clip
 Folder
 Folder Link
 Folder name
@@ -2322,7 +2310,6 @@ Full map listen in same room
 Full quality nameplate count
 Full site set
 Full width
-Full-length clip
 Full: uses the complete transition everywhere
 Fullscreen
 Fully block enemy players
@@ -2481,7 +2468,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 Hello from ui_widget::Modal
 Hello there
-Help
 Help: %s
 Hey fools, I'm spamming here!
 Hey, how are you %s?
@@ -2635,7 +2621,6 @@ HUD rainbow colors
 Hue
 Hue speed
 Humming
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
 i = Receive rate
 I am away from the game window
 I muted you
@@ -3189,7 +3174,9 @@ Maps
 Maps finished
 Margin when notification is docked
 Mark demo
+Mark the beginning of a cut (right click to reset)
 Mark the beginning of a demo cut
+Mark the end of a cut (right click to reset)
 Mark the end of a demo cut
 Mark the freeze check at the center and the four death checks around each Tee
 Markers
@@ -3334,14 +3321,12 @@ Mouse size
 Mouse speed for aiming and for menus, and how far your cursor may travel from the tee.
 Move a friend category to a position
 Move and switch
-Move down
 Move down (decrease priority)
 Move left
 Move player to spectators
 Move right
 Move the free camera, then add a keyframe at the current demo time.
 Move to category
-Move up
 Move up (increase match color priority)
 Moved %d files and removed %d duplicates
 Moved %d files to the new directory
@@ -3465,7 +3450,6 @@ new
 New button
 New category name
 New cfg
-New clip
 New features
 New features (unread)
 New flow
@@ -4011,6 +3995,7 @@ Playing effects
 Plays an animation whenever your skin changes, including skins stolen with the hammer.
 Playtime (h)
 Playtime query failed. Retrying shortly.
+Please add a valid cut first
 Please balance teams!
 Please enable finished indicator first
 Please enable voice first
@@ -4117,9 +4102,8 @@ Preview and apply a fixed appearance preset
 Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
 Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
-Preview clip
+Preview cut (P)
 Preview dummy nameplate
-Preview enabled clips (Shift+P)
 Preview failed. Check the image and Logo, then retry.
 Preview finish summary
 Preview hook collision colors and line styles
@@ -4708,7 +4692,6 @@ Saves and loads complete client profiles, including name, chat settings and bind
 Saves file
 Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
-Saving draft
 Saving…
 Say in chat
 Say in team chat
@@ -4902,9 +4885,7 @@ Set force-pause timer of i to 0.
 Set friend category
 Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
-Set in point
 Set microphone mute state (0=on, 1=mute)
-Set out point
 Set practice respawn point
 Set server to singleplayer mode (no player interaction, must be set before loading map)
 Set team for a player (spectators = -1, game = 0)
@@ -5412,7 +5393,6 @@ Skin transition type
 Skin: %s
 Skins directory
 Skip
-Skip clip
 Skip existing files
 Skip render frames if waiting for previous frame during update cycle
 Skip start menu
@@ -5524,7 +5504,6 @@ Speedup pass threshold (0: stable, 1: minimum, 2: range).
 Speedup reverse hint
 Sphere
 Spin pop
-Split at playhead
 Split main and dummy into different teams for solo-run sync
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 Sponsor chat style draft: 0=Normal, 1=Platinum highlight, 2=Fluid
@@ -5611,6 +5590,7 @@ Stop following across servers
 Stop key input on switch (0=off, 1=dummy, 2=player)
 Stop practice
 Stop preview
+Stop preview (P)
 Stop record
 Stop recording
 Stop recording a demo
@@ -5994,7 +5974,6 @@ Time limit: %d min
 Time to finish
 Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
-Timeline
 Timeout code to use for dummy
 Timeout code used
 Timeout in seconds before swap option expires
@@ -6359,7 +6338,6 @@ Use current map as background
 Use current name
 Use current skin and colors
 Use custom chat bubble colors
-Use custom clip names
 Use custom colors
 Use custom skins instead of the ninja tee
 Use custom UI icon color
@@ -6372,7 +6350,6 @@ Use emote
 Use enemy color instead of frozen color
 Use enemy list to drive player indicators
 Use high bandwidth mode (doubles server bandwidth, LAN only)
-Use I and O to mark a clip, or add the full replay.
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 Use large emote
 Use mouse sensitivity when dynamic camera is on
@@ -6854,8 +6831,6 @@ Zoom to current mouse target
 [Demo playback]	Live
 [Demo player duration]	%s min.
 [Demo player duration]	%s sec.
-[Demo workbench]	Redo
-[Demo workbench]	Undo
 [Direct touch input]	Active action
 [Direct touch input]	Aim
 [Direct touch input]	Disabled
