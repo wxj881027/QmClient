@@ -1967,6 +1967,9 @@ Blue team
 Blue team wins!
 == Mavi takım kazandı!
 
+Blur levels
+== Bulanıklık seviyeleri
+
 Blur mode
 == Bulanıklık modu
 
@@ -2928,10 +2931,10 @@ Collapse console
 == Konsolu daralt
 
 Collapse settings sidebar to an icon-only rail
-== Collapse settings sidebar to an icon-only rail
+== Ayarlar kenar çubuğunu yalnızca simgeli bir şeride daralt
 
 Collapse sidebar
-== Collapse sidebar
+== Kenar çubuğunu daralt
 
 Collect CP %d before teleporting
 == Işınlanmadan önce CP %d noktasını etkinleştir
@@ -4580,6 +4583,9 @@ Do not translate server messages
 Document too large for the editor (%d of %d bytes)
 == Belge istemci düzenleyicisi için çok büyük (%d / %d bayt)
 
+Dogfood
+== Dogfood testi
+
 Done
 == Tamam
 
@@ -4831,6 +4837,9 @@ Drown deaths
 
 Dual Kawase
 == Çift Kawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Dual Kawase bulanıklık piramidi seviyeleri; yüksek seviyeler bulanıklığı daha uzağa yayar ve daha fazla GPU maliyeti getirir
 
 Dummies are not allowed on this server
 == Bu sunucuda dummy'lere izin verilmiyor
@@ -5460,7 +5469,7 @@ Enable HUD rainbow colors
 == HUD gökkuşağı renklerini etkinleştir
 
 Enable IME border
-== Enable IME border
+== IME kenarlığını etkinleştir
 
 Enable in-game touch controls
 == Oyun içi dokunmatik kontrolleri etkinleştir
@@ -6003,7 +6012,7 @@ Expand console
 == Konsolu genişlet
 
 Expand sidebar
-== Expand sidebar
+== Kenar çubuğunu genişlet
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Genişletilmiş kişiselleştirme bölümleri (biçim: stableId=1;stableId2=0;)
@@ -6525,19 +6534,19 @@ Follow server
 == Sunucular arası takip
 
 Follow system language
-== Follow system language
+== Sistem dilini izle
 
 Follow Tee
 == Tee'yi takip et
 
 Follow the system language (0=Use the selected language, 1=Follow the system language)
-== Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Sistem dilini izle (0=seçili dili kullan, 1=sistem dilini izle)
 
 Follow their clan [%s]
 == Oyuncunun [%s] klanını takip et
 
 Follow this friend across servers
-== Follow this friend across servers
+== Bu arkadaşı sunucular arasında takip et
 
 Follow this player across servers
 == Sunucu değiştirirken bu oyuncunun peşinden git
@@ -7304,9 +7313,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == Yükseklik
 
-Hello from ui_widget::Modal
-== ui_widget::Modal'dan merhaba
-
 Hello there
 == Merhaba!
 
@@ -7474,9 +7480,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == Kayıt sırasında oyun içi HUD'u, sohbeti ve izleyici bilgilerini gizle. Kamera değiştirme kullanılabilir kalır.
-
-Hide toast
-== Toast'ı gizle
 
 Hide UI for focused gameplay
 == Odaklanmış oyun için arayüzü gizle
@@ -7842,7 +7845,7 @@ IME background color
 == IME arka plan rengi
 
 IME candidate bar border color
-== IME candidate bar border color
+== IME aday çubuğu kenarlık rengi
 
 IME font size
 == IME yazı boyutu
@@ -11117,6 +11120,9 @@ Pack name
 packets
 == paket
 
+Padding
+== İç boşluk
+
 Pain
 == Acı
 
@@ -11755,9 +11761,6 @@ Please enable finished indicator first
 
 Please enable voice first
 == Lütfen önce sesi etkinleştirin
-
-Please enter your nickname below.
-== Lütfen aşağıya takma adınızı girin.
 
 Please save your changes before duplicating a button.
 == Bir düğmeyi çoğaltmadan önce değişikliklerinizi kaydedin.
@@ -14484,10 +14487,10 @@ Settings prewarm default migration done
 == Ayarlar ön ısıtma varsayılanı taşıması tamamlandı
 
 Settings sidebar side: 0=right, 1=left
-== Settings sidebar side: 0=right, 1=left
+== Ayarlar kenar çubuğu tarafı: 0=sağ, 1=sol
 
 Settings tabs position
-== Settings tabs position
+== Ayarlar sekmelerinin konumu
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Ayarlar, tuş atamaları, görünüm profilleri, sohbet bağlantıları ve savaş listesi dahildir. Aşağıdan ek cfg dosyalarını seçin.
@@ -14822,9 +14825,6 @@ Show existing saves
 Show eye wheel and expressions
 == Göz tekerleği ve ifadeleri göster
 
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== feat-003 paylaşımlı UI ilkel dogfood sayfasını göster (QmClient ayarlar sayfasını devralır, 11 ilkel + spring/easing animasyonlarının görsel doğrulaması için)
-
 Show filtered words in console
 == Konsolda engellenen kelimeleri göster
 
@@ -14949,7 +14949,7 @@ Show HUD
 == HUD'u göster
 
 Show IME candidate bar border
-== Show IME candidate bar border
+== IME aday çubuğu kenarlığını göster
 
 Show important messages when rendering video
 == Video oluştururken önemli mesajları göster
@@ -15759,7 +15759,7 @@ Singing
 == Şarkı söyleme
 
 Singing key
-== Singing key
+== Şarkı söyleme tuşu
 
 Size
 == Boyut
