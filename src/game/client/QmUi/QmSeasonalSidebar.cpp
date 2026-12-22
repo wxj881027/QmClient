@@ -406,9 +406,7 @@ namespace
 			const int Variant = Layer == 0 ? 0 : (Layer == 1 ? 1 : (SeedUnit(Base + 13) > 0.45f ? 3 : 2));
 
 			const float Tint = SeedUnit(Base + 14);
-			const ColorRGBA Color = Tint < 0.45f
-				? ColorRGBA(0.94f, 0.98f, 1.0f, Alpha)
-				: (Tint < 0.80f ? ColorRGBA(0.76f, 0.91f, 1.0f, Alpha) : ColorRGBA(0.84f, 0.95f, 0.99f, Alpha));
+			const ColorRGBA Color = Tint < 0.45f ? ColorRGBA(0.94f, 0.98f, 1.0f, Alpha) : (Tint < 0.80f ? ColorRGBA(0.76f, 0.91f, 1.0f, Alpha) : ColorRGBA(0.84f, 0.95f, 0.99f, Alpha));
 			DrawDendriticSnowflake(pGraphics, vec2(X, Y), Radius, Rotation, Variant, Color, Growth);
 		}
 	}

@@ -87,11 +87,6 @@ namespace qm_media_directory
 			return g_Config.m_QmDemoDirectory;
 		}
 
-		const char *SettingText(EKind Kind)
-		{
-			return qmclient::media_paths::DirectorySetting(g_Config, Kind);
-		}
-
 		std::string CurrentDirectory(CMenus *pMenus, EKind Kind)
 		{
 			return qmclient::media_paths::Directory(pMenus->Storage(), g_Config, Kind);

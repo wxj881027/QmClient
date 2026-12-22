@@ -1160,7 +1160,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 
 	// render background
 	const int64_t ShellLayoutStartTime = PerfDebugStartTime();
-	CUIRect Button, TabBar, RestartBar;
+	CUIRect TabBar, RestartBar;
 	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate;
 	const bool SidebarOnLeft = g_Config.m_QmSettingsSidebarSide != 0;
 	const bool SidebarCollapsed = g_Config.m_QmSettingsSidebarCollapsed != 0;

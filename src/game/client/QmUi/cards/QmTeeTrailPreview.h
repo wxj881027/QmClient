@@ -281,10 +281,10 @@ namespace qm_card_catalog
 				CAnimState TeeState;
 				TeeState.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.0f);
 				const auto Phase = [](const float Position, const float Period) {
-					float Phase = std::fmod(Position, Period) / Period;
-					if(Phase < 0.0f)
-						Phase += 1.0f;
-					return Phase;
+					float Value = std::fmod(Position, Period) / Period;
+					if(Value < 0.0f)
+						Value += 1.0f;
+					return Value;
 				};
 				if(std::abs(Sample.m_VelX) < 0.5f)
 				{
