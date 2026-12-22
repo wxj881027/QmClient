@@ -127,10 +127,16 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	const float InputLineSpacing = std::clamp(2.0f * UiScale, 1.0f, 2.0f);
 	const auto InputLayout = ResolveSettingsControlRowLayout(Content, CurrentSettingsContentMetrics());
 	const char *pWords = s_BlockWordsInited ? s_BlockWordsInput.GetString() : g_Config.m_QmBlockWordsList;
-	if(Flow.MeasuredControl("qmclient-word-filter-label", pWords, LineHeight, BodySize, InputLayout.m_ControlRect.x - Content.x, InputLineSpacing, 2.0f, Row,
-		   [this](const SSettingsContentRowDeclaration &Declaration, float Width) {
-			   return qm_card_catalog::CalcQiaFenInputHeight(TextRender(), Declaration.m_Text.c_str(), Width, Declaration.m_FontSize, Declaration.m_TextLineSpacing, Declaration.m_MinimumHeight);
-		   }))
+	const float InputControlWidth = std::max(0.0f, InputLayout.m_ControlRect.w);
+	const float TextHorizontalInset = qm_card_catalog::ResolveQiaFenInputLayout(TextRender(), pWords, InputControlWidth, BodySize, InputLineSpacing, LineHeight, UiScale).m_TextHorizontalInset;
+	// 将多行输入框的真实文本一并登记到 MeasuredControl：文本变化会进入布局声明键，
+	// 布局每次都会按当前实际宽高重算，不再依赖手动声明的行高留在旧缓存里。
+	const auto MeasureWords = [this](const SSettingsContentRowDeclaration &Declaration, float TextWidth) {
+		const char *pValue = Declaration.m_Text.empty() ? " " : Declaration.m_Text.c_str();
+		const float Inset = Declaration.m_TextHorizontalInset >= 0.0f ? Declaration.m_TextHorizontalInset : Declaration.m_TextPadding;
+		return TextRender()->TextBoundingBox(Declaration.m_FontSize, pValue, -1, std::max(1.0f, TextWidth - 2.0f * Inset), Declaration.m_TextLineSpacing).m_H + 2.0f * Declaration.m_TextPadding;
+	};
+	if(Flow.MeasuredControl("qmclient-word-filter-label", pWords, LineHeight, BodySize, InputLayout.m_ControlRect.x, InputLineSpacing, ui_token::cfg_editor::EDITBOX_V_SPACING, Row, MeasureWords, TextHorizontalInset))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-word-filter-label", &LabelColumn, Localize("Word Filter"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -143,6 +149,7 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 		InputOptions.m_FontSize = BodySize;
 		InputOptions.m_LineSpacing = InputLineSpacing;
 		InputOptions.m_TextAlign = TEXTALIGN_ML;
+		InputOptions.m_ActionSlotHeight = LineHeight;
 		if(ui_widget::InputField(ListInputCtx, &s_BlockWordsInput, ControlColumn, InputOptions).m_Changed)
 		{
 			str_copy(g_Config.m_QmBlockWordsList, s_BlockWordsInput.GetString(), sizeof(g_Config.m_QmBlockWordsList));

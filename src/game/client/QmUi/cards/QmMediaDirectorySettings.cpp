@@ -920,7 +920,8 @@ namespace qm_media_directory
 					OpenPicker(pMenus, Kind);
 				if(IconAction(&s_aOpenButtons[Index], (Id + "-open").c_str(), Localize("Open"), OpenRect, EQmIcon::FOLDER_OPEN, FontIcons::FONT_ICON_FOLDER_OPEN, !Migrating))
 					OpenDirectory(pMenus, Kind);
-				const bool CanReset = !Migrating && SettingText(Kind)[0] != '\0';
+				// 默认目录也显示可点击的重置按钮；点击后由请求处理给出“已是当前目录”的反馈。
+				const bool CanReset = !Migrating;
 				if(IconAction(&s_aResetButtons[Index], (Id + "-reset").c_str(), Localize("Reset"), ResetRect, EQmIcon::ARROW_ROTATE_LEFT, FontIcons::FONT_ICON_ARROW_ROTATE_LEFT, CanReset))
 				{
 					gs_State.m_Request.m_Active = true;

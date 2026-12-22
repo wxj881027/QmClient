@@ -5,6 +5,7 @@
 
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsPreview.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/hud_media_island_logic.h>
@@ -143,12 +144,11 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	// 与歌词卡片一致的预览区：暗色圆角底板 + 裁剪，实时复用当前布局/配色/透明度。
 	CUIRect Preview;
 	if(Flow.Control("qm-client-input-overlay-preview", LineHeight * 6.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
-		Flow.Drawing() && !PrewarmOnly && !Ui()->DrawingSuppressed() && g_Config.m_QmInputOverlay)
+		Flow.Drawing() && !PrewarmOnly && g_Config.m_QmInputOverlay)
 	{
-		Preview.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-		Ui()->ClipEnable(&Preview);
-		GameClient()->m_InputOverlay.RenderPreview(Preview);
-		Ui()->ClipDisable();
+		ui_widget::RenderSettingsPreviewBox(Ui(), Preview, 0.0f, [&](CUi *, const CUIRect &ContentRect) {
+			GameClient()->m_InputOverlay.RenderPreview(ContentRect);
+		});
 	}
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);

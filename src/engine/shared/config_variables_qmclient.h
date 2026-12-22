@@ -248,7 +248,7 @@ MACRO_CONFIG_INT(QmSkinSortMode, qm_skin_sort_mode, 0, 0, 1, CFGFLAG_CLIENT | CF
 MACRO_CONFIG_INT(QmSkinListFilter, qm_skin_list_filter, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL, 5=Vanilla)")
 MACRO_CONFIG_INT(QmSkinShowMetadata, qm_skin_show_metadata, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show skin release date and author")
 MACRO_CONFIG_STR(QmDdStatsSkinDownloadUrl, qm_ddstats_skin_download_url, 100, "https://skins.ddstats.tw/", CFGFLAG_CLIENT | CFGFLAG_SAVE, "URL for downloading DDStats skins")
-MACRO_CONFIG_INT(QmDownloadDdStatsSkins, qm_download_ddstats_skins, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Download DDStats skins (including unapproved skins)")
+MACRO_CONFIG_INT(QmDownloadDdStatsSkins, qm_download_ddstats_skins, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Also download skins hosted on DDStats, including unapproved ones")
 MACRO_CONFIG_INT(QmSkinOutlineLocal, qm_skin_outline_local, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show generated skin outline for local tees")
 MACRO_CONFIG_INT(QmSkinOutlineOthers, qm_skin_outline_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show generated skin outline for other tees")
 MACRO_CONFIG_COL(QmSkinOutlineColor, qm_skin_outline_color, 0xFFFFFFFF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Generated skin outline color")

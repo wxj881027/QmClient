@@ -854,6 +854,9 @@ All categories
 All combined
 == Все вместе
 
+All files
+== Все файлы
+
 All groups
 == Все группы
 
@@ -940,6 +943,9 @@ Already last
 
 Also apply to dummy
 == Также применить к дамми
+
+Also download skins hosted on DDStats, including unapproved ones
+== Также скачивать скины с DDStats, включая неодобренные
 
 Also save the cut replay (.demo)
 == Сохранить также обрезанный повтор (.demo)
@@ -2920,6 +2926,12 @@ Collapse all clans
 
 Collapse console
 == Уменьшить консоль
+
+Collapse settings sidebar to an icon-only rail
+== Collapse settings sidebar to an icon-only rail
+
+Collapse sidebar
+== Collapse sidebar
 
 Collect CP %d before teleporting
 == Перед телепортацией активируйте CP %d
@@ -5447,6 +5459,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == Включить радужные цвета HUD
 
+Enable IME border
+== Enable IME border
+
 Enable in-game touch controls
 == Включить сенсорное управление в игре
 
@@ -5503,6 +5518,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == Включить фоновые 3D-частицы в стиле QmClient
+
+Enable rainbow
+== Включить радугу
+
+Enable rainbow effects
+== Включить эффекты радуги
 
 Enable rainbow rendering for hook
 == Включить радужную отрисовку крюка
@@ -5980,6 +6001,9 @@ Expand all clans
 
 Expand console
 == Развернуть консоль
+
+Expand sidebar
+== Expand sidebar
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Развёрнутые разделы персонализации (формат: stableId=1;stableId2=0;)
@@ -6500,11 +6524,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == Следовать между серверами
 
+Follow system language
+== Follow system language
+
 Follow Tee
 == Следовать за Tee
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Follow the system language (0=Use the selected language, 1=Follow the system language)
+
 Follow their clan [%s]
 == Подписаться на клан игрока [%s]
+
+Follow this friend across servers
+== Follow this friend across servers
 
 Follow this player across servers
 == Следовать за игроком между серверами
@@ -7807,6 +7840,9 @@ IME appearance
 
 IME background color
 == Цвет фона IME
+
+IME candidate bar border color
+== IME candidate bar border color
 
 IME font size
 == Размер шрифта IME
@@ -12542,6 +12578,9 @@ Rainbow card titles
 Rainbow hook
 == Радужный крюк
 
+Rainbow mode
+== Режим радуги
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Радужный режим (1=Радуга, 2=Пульс, 3=Тёмный, 4=Случайный)
 
@@ -14069,6 +14108,9 @@ Select map for the pose file
 Select the country flag for each player
 == Select the country flag for each player
 
+Select word list file
+== Выбрать файл списка слов
+
 Selected %d
 == Выбрано %d
 
@@ -14440,6 +14482,12 @@ Settings page right panel opacity
 
 Settings prewarm default migration done
 == Миграция значения по умолчанию для предварительного прогрева настроек завершена
+
+Settings sidebar side: 0=right, 1=left
+== Settings sidebar side: 0=right, 1=left
+
+Settings tabs position
+== Settings tabs position
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Включены настройки, привязки клавиш, профили скинов, чат-привязки и список врагов. Ниже выберите дополнительные файлы cfg.
@@ -14899,6 +14947,9 @@ Show how weapons, shields, snowflakes, and flags appear in game
 
 Show HUD
 == Показать HUD
+
+Show IME candidate bar border
+== Show IME candidate bar border
 
 Show important messages when rendering video
 == Показывать важные сообщения при рендеринге видео
@@ -15706,6 +15757,9 @@ Simple noise reduction strength
 
 Singing
 == Пение
+
+Singing key
+== Singing key
 
 Size
 == Размер
@@ -16955,9 +17009,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Следы ти
 
-Tee trails
-== Следы Tee
-
 Tees per side
 == Tee на сторону
 
@@ -17128,6 +17179,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == Режим цвета текста: 0=белый, 1=чёрный, 2=радуга, 3=пользовательский
+
+Text files
+== Текстовые файлы
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == Текст следует выбранному режиму, а не поверхности, поэтому белый текст на светлой поверхности нечитаем по замыслу.
@@ -17885,11 +17939,17 @@ Trail alpha
 Trail color
 == Цвет следа
 
+Trail color mode
+== Режим цвета следа
+
 Trail length
 == Длина следа
 
 Trail opacity
 == Непрозрачность следа
+
+Trail style
+== Стиль следа
 
 Trail width
 == Ширина следа
@@ -18740,6 +18800,9 @@ Use sounds
 Use style colors
 == Использовать цвета стиля
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== Цвета стиля (фиксированная встроенная палитра; выкл. — цвет Tee)
+
 Use team colors for name plates
 == Использовать цвета команды для табличек с именами
 
@@ -18751,9 +18814,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Для прокрутки списка используйте режим курсора таблицы
-
-Use the selected tee trail style palette
-== Использовать палитру выбранного стиля следа Tee
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Используйте это после `add_favorite` для группировки избранного. Начните с `begin_favorite_group`
@@ -19462,6 +19522,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == Файл списка слов превышает 2 MiB.
+
+Word list file path (.txt/.log/.csv/.md)
+== Путь к файлу списка слов (.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == Список слов должен быть текстом UTF-8 без символов NUL.

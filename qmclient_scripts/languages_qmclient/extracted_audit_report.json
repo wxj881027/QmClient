@@ -92041,7 +92041,7 @@
     {
       "file": "src/game/client/QmUi/UiForms.cpp",
       "line": 814,
-      "text": "â",
+      "text": "â",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
@@ -102583,14 +102583,14 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogTitle.cpp",
       "line": 595,
-      "text": "î",
+      "text": "î",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogTitle.cpp",
       "line": 597,
-      "text": "î¶",
+      "text": "î¶",
       "category": "business_data",
       "reason": "localization context metadata"
     },
@@ -170056,7 +170056,7 @@
     {
       "file": "src/game/client/components/system_media_controls.cpp",
       "line": 371,
-      "text": " â ",
+      "text": " â ",
       "category": "business_data",
       "reason": "Apple Music metadata parser separator"
     },
@@ -205254,21 +205254,21 @@
     {
       "file": "src/test/integration/client/android_jni_roundtrip_test.cpp",
       "line": 11,
-      "text": "password ô¿¿",
+      "text": "password ô¿¿",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/client/android_jni_roundtrip_test.cpp",
       "line": 11,
-      "text": "sv_name 中文ð",
+      "text": "sv_name 中文ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/client/android_jni_roundtrip_test.cpp",
       "line": 33,
-      "text": "say 中文ð",
+      "text": "say 中文ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -205905,7 +205905,7 @@
     {
       "file": "src/test/integration/client/local_server_launch_jni_test.cpp",
       "line": 12,
-      "text": "sv_name 中文ð",
+      "text": "sv_name 中文ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -224483,7 +224483,7 @@
     {
       "file": "src/test/unit/client/android_jni_calls_test.cpp",
       "line": 80,
-      "text": "emoji ð",
+      "text": "emoji ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -224518,7 +224518,7 @@
     {
       "file": "src/test/unit/client/android_jni_calls_test.cpp",
       "line": 160,
-      "text": "echo ð",
+      "text": "echo ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -224553,7 +224553,7 @@
     {
       "file": "src/test/unit/client/android_jni_server_string_test.cpp",
       "line": 65,
-      "text": "/目录/ð",
+      "text": "/目录/ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -224581,14 +224581,14 @@
     {
       "file": "src/test/unit/client/android_jni_server_test.cpp",
       "line": 58,
-      "text": "/目录/ð",
+      "text": "/目录/ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/client/android_jni_server_test.cpp",
       "line": 59,
-      "text": "sv_name ð",
+      "text": "sv_name ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -224630,7 +224630,7 @@
     {
       "file": "src/test/unit/client/android_jni_server_test.cpp",
       "line": 202,
-      "text": "say ð",
+      "text": "say ð",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -226688,7 +226688,7 @@
     {
       "file": "src/test/unit/client/map_history_text_test.cpp",
       "line": 98,
-      "text": "{\"entries\":[{\"map_name\":\"å°å¾ \\\"ç²\\\" \\ud83d\\ude00\",\"map_id\":\"path:maps/å°å¾.map\",\"last_played_date\":\"2026-11-01\"}]}",
+      "text": "{\"entries\":[{\"map_name\":\"å°å¾ \\\"ç²\\\" \\ud83d\\ude00\",\"map_id\":\"path:maps/å°å¾.map\",\"last_played_date\":\"2026-11-01\"}]}",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -230181,7 +230181,7 @@
     {
       "file": "src/test/unit/engine/graphics/text_layout_string_test.cpp",
       "line": 80,
-      "text": "emoji: ð suffix",
+      "text": "emoji: ð suffix",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -233457,7 +233457,7 @@
     {
       "file": "src/test/unit/engine/str_utf8_test.cpp",
       "line": 55,
-      "text": "â abc",
+      "text": "â abc",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -233485,7 +233485,7 @@
     {
       "file": "src/test/unit/engine/str_utf8_test.cpp",
       "line": 69,
-      "text": "abc â",
+      "text": "abc â",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -257222,7 +257222,7 @@
     {
       "file": "src/test/unit/qmclient/settings/qm_search_answers_test.cpp",
       "line": 314,
-      "text": "截图",
+      "text": "截图",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -257243,14 +257243,14 @@
     {
       "file": "src/test/unit/qmclient/settings/qm_search_answers_test.cpp",
       "line": 314,
-      "text": "截图í ",
+      "text": "截图í ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/settings/qm_search_answers_test.cpp",
       "line": 314,
-      "text": "截图ô",
+      "text": "截图ô",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },

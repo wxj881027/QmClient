@@ -517,10 +517,8 @@ bool CLxMusicIntegration::GetStatus(char *pBuffer, size_t BufferSize) const
 		return pBuffer[0] != '\0';
 	}
 
-	char aBuffer[256];
-	str_format(aBuffer, sizeof(aBuffer), "%s - %s%s", m_pImpl->m_IdentityTitle.c_str(), m_pImpl->m_IdentityArtist.c_str(),
-		m_pImpl->m_Lyrics.HasTranslation() ? "（含翻译）" : "");
-	CopyUtf8(pBuffer, BufferSize, aBuffer);
+	// 已连接状态只给出同步结果，不再重复显示歌名与歌手，避免在设置页预览下方多出一行歌曲信息。
+	CopyUtf8(pBuffer, BufferSize, m_pImpl->m_Lyrics.HasTranslation() ? "已连接，正在同步歌词（含翻译）" : "已连接，正在同步歌词");
 	return pBuffer[0] != '\0';
 }
 

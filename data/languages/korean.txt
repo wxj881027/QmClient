@@ -854,6 +854,9 @@ All categories
 All combined
 == 모두 결합
 
+All files
+== 모든 파일
+
 All groups
 == 모든 그룹
 
@@ -940,6 +943,9 @@ Already last
 
 Also apply to dummy
 == 더미에도 적용
+
+Also download skins hosted on DDStats, including unapproved ones
+== 승인되지 않은 스킨을 포함해 DDStats에서 호스팅되는 스킨도 다운로드
 
 Also save the cut replay (.demo)
 == 편집한 리플레이도 저장 (.demo)
@@ -2920,6 +2926,12 @@ Collapse all clans
 
 Collapse console
 == 콘솔 축소
+
+Collapse settings sidebar to an icon-only rail
+== Collapse settings sidebar to an icon-only rail
+
+Collapse sidebar
+== Collapse sidebar
 
 Collect CP %d before teleporting
 == 텔레포트 전에 CP %d에 닿으세요
@@ -5447,6 +5459,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == HUD 무지개 색상 활성화
 
+Enable IME border
+== Enable IME border
+
 Enable in-game touch controls
 == 게임 내 터치 컨트롤 활성화
 
@@ -5503,6 +5518,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient 스타일 배경 3D 파티클 활성화
+
+Enable rainbow
+== 무지개 활성화
+
+Enable rainbow effects
+== 무지개 효과 활성화
 
 Enable rainbow rendering for hook
 == 갈고리 무지개 렌더링 활성화
@@ -5980,6 +6001,9 @@ Expand all clans
 
 Expand console
 == 콘솔 확장
+
+Expand sidebar
+== Expand sidebar
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 펼쳐진 개별 조정 구역 (형식: stableId=1;stableId2=0;)
@@ -6500,11 +6524,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == 서버 간 따라가기
 
+Follow system language
+== Follow system language
+
 Follow Tee
 == Tee 따라가기
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Follow the system language (0=Use the selected language, 1=Follow the system language)
+
 Follow their clan [%s]
 == 이 플레이어의 클랜 [%s] 팔로우
+
+Follow this friend across servers
+== Follow this friend across servers
 
 Follow this player across servers
 == 이 플레이어를 서버 간 따라가기
@@ -7807,6 +7840,9 @@ IME appearance
 
 IME background color
 == IME 배경 색상
+
+IME candidate bar border color
+== IME candidate bar border color
 
 IME font size
 == IME 글꼴 크기
@@ -12542,6 +12578,9 @@ Rainbow card titles
 Rainbow hook
 == 무지개 갈고리
 
+Rainbow mode
+== 무지개 모드
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == 무지개 모드 (1=무지개, 2=펄스, 3=어두움, 4=랜덤)
 
@@ -14069,6 +14108,9 @@ Select map for the pose file
 Select the country flag for each player
 == Select the country flag for each player
 
+Select word list file
+== 단어 목록 파일 선택
+
 Selected %d
 == %d개 선택됨
 
@@ -14440,6 +14482,12 @@ Settings page right panel opacity
 
 Settings prewarm default migration done
 == 설정 예열 기본값 마이그레이션이 완료되었습니다
+
+Settings sidebar side: 0=right, 1=left
+== Settings sidebar side: 0=right, 1=left
+
+Settings tabs position
+== Settings tabs position
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 설정, 키 바인드, 스킨 프로필, 채팅 바인드와 전쟁 목록이 포함됩니다. 아래에서 추가 cfg 파일을 선택하세요.
@@ -14899,6 +14947,9 @@ Show how weapons, shields, snowflakes, and flags appear in game
 
 Show HUD
 == HUD 표시
+
+Show IME candidate bar border
+== Show IME candidate bar border
 
 Show important messages when rendering video
 == 비디오 렌더링 시 중요 메시지 표시
@@ -15706,6 +15757,9 @@ Simple noise reduction strength
 
 Singing
 == 노래하기
+
+Singing key
+== Singing key
 
 Size
 == 크기
@@ -16955,9 +17009,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Tee 궤적
 
-Tee trails
-== 티 흔적
-
 Tees per side
 == 한쪽당 표시 Tee 수
 
@@ -17128,6 +17179,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == 텍스트 색상 모드: 0=흰색, 1=검정, 2=무지개, 3=사용자 정의
+
+Text files
+== 텍스트 파일
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == 텍스트는 표면이 아니라 선택한 모드를 따르므로 밝은 표면에 흰 글자는 설계상 읽을 수 없습니다.
@@ -17885,11 +17939,17 @@ Trail alpha
 Trail color
 == 궤적 색상
 
+Trail color mode
+== 트레일 색상 모드
+
 Trail length
 == 트레일 길이
 
 Trail opacity
 == 궤적 불투명도
+
+Trail style
+== 트레일 스타일
 
 Trail width
 == 궤적 너비
@@ -18740,6 +18800,9 @@ Use sounds
 Use style colors
 == 스타일 색상 사용
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== 스타일 색상 사용(고정 기본 팔레트, 끄면 Tee 색상 따름)
+
 Use team colors for name plates
 == 이름표에 팀 색상 사용
 
@@ -18751,9 +18814,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == 목록을 스크롤하려면 스코어보드 커서 모드를 사용하세요
-
-Use the selected tee trail style palette
-== 선택한 Tee 트레일 스타일 팔레트 사용
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == 즐겨찾기를 그룹화하려면 `add_favorite` 뒤에 사용하세요. `begin_favorite_group` 으로 시작
@@ -19462,6 +19522,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == 단어 목록 파일이 2 MiB를 초과합니다.
+
+Word list file path (.txt/.log/.csv/.md)
+== 단어 목록 파일 경로(.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == 단어 목록은 NUL 문자 없는 UTF-8 텍스트여야 합니다.

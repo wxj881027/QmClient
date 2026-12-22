@@ -521,6 +521,9 @@ namespace ui_token::world_lyrics
 	inline constexpr float TITLE_ALPHA = 0.62f;
 	inline constexpr float TITLE_SIZE = 12.0f;
 	inline constexpr float TITLE_GAP = 5.0f;
+	// 设置页预览区左上角的歌曲名：比世界内题头小一档。
+	inline constexpr float PREVIEW_TITLE_SIZE = 9.0f;
+	inline constexpr float PREVIEW_TITLE_PADDING = 10.0f;
 	inline constexpr float RULE_THICKNESS = 0.8f;
 	inline constexpr float RULE_WIDTH = 0.68f;
 	inline constexpr float RULE_ALPHA = 0.22f;
@@ -816,6 +819,9 @@ namespace ui_token::settings
 	inline constexpr float TAB_FONT_SIZE = 15.0f;
 	// 区块标题档：导航、页签、卡片标题共用这一个字号，不再各自声明。
 	inline constexpr float SECTION_TITLE = 15.0f;
+	// 卡片内分区标题的统一字色：取正文次级色，标题用于分组而不是抢过正文内容。
+	// DoSettingsSectionHeading 与各卡保留流式文本/搜索收集的自定义标题都引用这一档。
+	inline constexpr ColorRGBA SECTION_HEADING_COLOR = ui_token::color::TEXT_SECONDARY;
 	// ESC 顶部主导航与页面页签共用同一档：高度取胶囊行高，字号取标题档。
 	// 单一入口的目的就是导航与页签不再一个高一个矮。
 	inline constexpr float MENU_NAV_HEIGHT = TAB_HEIGHT;
@@ -1413,6 +1419,11 @@ namespace ui_token::tclient
 		inline constexpr float TYPE_ICON_SIZE = 18.0f;
 		inline constexpr float GRADIENT_PREVIEW_VERTICAL_MARGIN_RATIO = 0.25f;
 		inline constexpr float FADE_COMPLETE_EPSILON = 0.999f;
+		// Tee 拖尾预览：约四行正文高度，夹在可用范围内。
+		inline constexpr float TEE_TRAIL_PREVIEW_HEIGHT_ROWS = 4.0f;
+		inline constexpr float TEE_TRAIL_PREVIEW_GAP_ROWS = 3.0f;
+		inline constexpr float TEE_TRAIL_PREVIEW_MIN_HEIGHT = 72.0f;
+		inline constexpr float TEE_TRAIL_PREVIEW_MAX_HEIGHT = 180.0f;
 	} // namespace ui_token::tclient::visual
 
 	// —— 绑定轮盘（Bind wheel）页 ——

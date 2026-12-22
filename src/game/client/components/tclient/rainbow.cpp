@@ -18,6 +18,10 @@ static T color_lerp(T a, T b, float c)
 
 void CRainbow::OnRender()
 {
+	// 彩虹总开关关闭时禁用全部彩虹渲染
+	if(!g_Config.m_QmRainbowEnabled)
+		return;
+
 	if(!g_Config.m_QmRainbowTees && !g_Config.m_QmRainbowWeapon && !g_Config.m_QmRainbowHook)
 		return;
 
@@ -65,7 +69,7 @@ void CRainbow::OnRender()
 		CTeeRenderInfo *RenderInfo = &GameClient()->m_aClients[i].m_RenderInfo;
 
 		// check if rainbow is enabled
-		if(Local ? g_Config.m_QmRainbowTees : (g_Config.m_QmRainbowTees && g_Config.m_QmRainbowOthers))
+		if(g_Config.m_QmRainbowEnabled && (Local ? g_Config.m_QmRainbowTees : (g_Config.m_QmRainbowTees && g_Config.m_QmRainbowOthers)))
 		{
 			RenderInfo->m_BloodColor = Col;
 			RenderInfo->m_ColorBody = Col;

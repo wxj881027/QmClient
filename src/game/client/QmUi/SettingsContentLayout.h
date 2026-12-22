@@ -42,6 +42,8 @@ struct SSettingsContentRowDeclaration
 	float m_PrimaryFraction = 0.0f;
 	float m_ColumnGap = 0.0f;
 	bool m_TextColumns = false;
+	// 水平方向额外内缩（左右各一份）；<0 时沿用 m_TextPadding，用于输入框等自带清除槽的行。
+	float m_TextHorizontalInset = -1.0f;
 
 	// 区块标记只参与解析，行矩形始终保留完整绘制高度。
 	size_t m_RevealEnd = 0;
@@ -50,7 +52,7 @@ struct SSettingsContentRowDeclaration
 
 	bool operator==(const SSettingsContentRowDeclaration &Other) const
 	{
-		return m_RevealEnd == Other.m_RevealEnd && m_Progress == Other.m_Progress && m_LeadingSpacing == Other.m_LeadingSpacing && m_Id == Other.m_Id && m_Text == Other.m_Text && m_MinimumHeight == Other.m_MinimumHeight && m_FontSize == Other.m_FontSize && m_Indent == Other.m_Indent && m_Spacing == Other.m_Spacing && m_WrappedText == Other.m_WrappedText && m_ControlText == Other.m_ControlText && m_TextLineSpacing == Other.m_TextLineSpacing && m_TextPadding == Other.m_TextPadding && m_SecondaryText == Other.m_SecondaryText && m_PrimaryFraction == Other.m_PrimaryFraction && m_ColumnGap == Other.m_ColumnGap && m_TextColumns == Other.m_TextColumns;
+		return m_RevealEnd == Other.m_RevealEnd && m_Progress == Other.m_Progress && m_LeadingSpacing == Other.m_LeadingSpacing && m_Id == Other.m_Id && m_Text == Other.m_Text && m_MinimumHeight == Other.m_MinimumHeight && m_FontSize == Other.m_FontSize && m_Indent == Other.m_Indent && m_Spacing == Other.m_Spacing && m_WrappedText == Other.m_WrappedText && m_ControlText == Other.m_ControlText && m_TextLineSpacing == Other.m_TextLineSpacing && m_TextPadding == Other.m_TextPadding && m_SecondaryText == Other.m_SecondaryText && m_PrimaryFraction == Other.m_PrimaryFraction && m_ColumnGap == Other.m_ColumnGap && m_TextColumns == Other.m_TextColumns && m_TextHorizontalInset == Other.m_TextHorizontalInset;
 	}
 };
 
@@ -502,17 +504,20 @@ private:
 
 public:
 	// 多行输入测量 control 列的文本，回放仍发布包含 label 的完整行。
-	bool MeasuredControl(const char *pId, const char *pText, float MinimumHeight, float FontSize, float ControlIndent, float TextLineSpacing, float TextPadding, CUIRect &Row, const CSettingsContentLayoutCache::FMeasureControlText &Measure)
+	bool MeasuredControl(const char *pId, const char *pText, float MinimumHeight, float FontSize, float ControlIndent, float TextLineSpacing, float TextPadding, CUIRect &Row, const CSettingsContentLayoutCache::FMeasureControlText &Measure, float TextHorizontalInset = -1.0f)
 	{
 		if(Declaring())
 		{
 			FinishGroupSpacing();
-			m_pScope->m_pDeclarations->push_back({pId, pText, MinimumHeight, FontSize, ControlIndent, 0.0f, true, true, TextLineSpacing, TextPadding});
+			SSettingsContentRowDeclaration Declaration{pId, pText, MinimumHeight, FontSize, ControlIndent, 0.0f, true, true, TextLineSpacing, TextPadding};
+			Declaration.m_TextHorizontalInset = TextHorizontalInset;
+			m_pScope->m_pDeclarations->push_back(std::move(Declaration));
 			return false;
 		}
 		if(m_pScope)
 			return Place(pId, Row) != nullptr && Row.w > 0.0f && Row.h > 0.0f;
-		const SSettingsContentRowDeclaration Declaration{pId, pText, MinimumHeight, FontSize, ControlIndent, 0.0f, true, true, TextLineSpacing, TextPadding};
+		SSettingsContentRowDeclaration Declaration{pId, pText, MinimumHeight, FontSize, ControlIndent, 0.0f, true, true, TextLineSpacing, TextPadding};
+		Declaration.m_TextHorizontalInset = TextHorizontalInset;
 		const float Height = Measure ? std::max(MinimumHeight, Measure(Declaration, std::max(0.0f, m_Content.w - ControlIndent))) : MinimumHeight;
 		m_Content.HSplitTop(Height, &Row, &m_Content);
 		return true;

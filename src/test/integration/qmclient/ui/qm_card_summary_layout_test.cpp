@@ -9,6 +9,7 @@
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/cards/QmCardCatalogFunctionMetrics.h>
 
 #include <test/support/qm_real_ui_fixture.h>
@@ -519,4 +520,80 @@ TEST_F(QmCardSummaryLayout, MultilineInputUsesActualControlWidthAndReusesStableM
 	EXPECT_FLOAT_EQ(pNarrow->Find("word-list")->m_Rect.w, 160);
 	EXPECT_EQ(Resolve(160), pNarrow);
 	EXPECT_EQ(Measures, 2);
+}
+
+TEST_F(QmCardSummaryLayout, MultilineInputHeightFollowsActualTextFieldAndGrowsWhileTyping)
+{
+	const float Width = 360.0f;
+	const auto Metrics = ResolveSettingsContentMetrics(Width);
+	const auto Columns = ResolveSettingsControlRowLayout({0, 0, Width, 0}, Metrics);
+	const CUIRect Shell{0, 0, Columns.m_ControlRect.w, Metrics.m_LineHeight};
+	const float InputFontSize = std::min(Metrics.m_BodySize, Metrics.m_LineHeight * CUi::ms_FontmodHeight);
+	const auto FieldLayout = ui_widget::ResolveInputFieldLayout(Shell, false, true, Metrics.m_UiScale, 0.0f, InputFontSize, 0.0f);
+	const float HorizontalInset = std::max(0.0f, (Columns.m_ControlRect.w - FieldLayout.m_ContentRect.w) * 0.5f);
+	EXPECT_GT(HorizontalInset, 2.0f);
+	const std::string LongWord(400, 's');
+	const float ShortHeight = qm_card_catalog::CalcQiaFenInputHeight(m_Ui.TextRender(), "word", Columns.m_ControlRect.w, Metrics.m_BodySize, 2.0f, Metrics.m_LineHeight, HorizontalInset);
+	const float LongHeight = qm_card_catalog::CalcQiaFenInputHeight(m_Ui.TextRender(), LongWord.c_str(), Columns.m_ControlRect.w, Metrics.m_BodySize, 2.0f, Metrics.m_LineHeight, HorizontalInset);
+	const float UninsetHeight = qm_card_catalog::CalcQiaFenInputHeight(m_Ui.TextRender(), LongWord.c_str(), Columns.m_ControlRect.w, Metrics.m_BodySize, 2.0f, Metrics.m_LineHeight);
+	EXPECT_GT(LongHeight, ShortHeight);
+	EXPECT_GT(LongHeight, UninsetHeight);
+
+	CSettingsContentLayoutCache Cache;
+	const auto Measure = [&](const SSettingsContentRowDeclaration &Row, float TextWidth) {
+		const float Inset = Row.m_TextHorizontalInset >= 0.0f ? Row.m_TextHorizontalInset : Row.m_TextPadding;
+		return qm_card_catalog::CalcQiaFenInputHeight(m_Ui.TextRender(), Row.m_Text.c_str(), TextWidth, Row.m_FontSize, Row.m_TextLineSpacing, Row.m_MinimumHeight, Inset);
+	};
+	const auto Resolve = [&](const char *pWords) {
+		CUIRect Content{0, 0, Width, 0}, Row{};
+		std::vector<SSettingsContentRowDeclaration> vRows;
+		{
+			CSettingsContentLayoutScope Scope(vRows);
+			CSettingsContentLayoutFlow Flow(Content);
+			EXPECT_FALSE(Flow.MeasuredControl("word-list", pWords, Metrics.m_LineHeight, Metrics.m_BodySize, Columns.m_ControlRect.x, 2.0f, 2.0f, Row, Measure, HorizontalInset));
+		}
+		return Cache.Resolve(vRows, Width, m_Ui.TextRender()->GlyphAtlasRevision(), {}, Measure);
+	};
+	const auto pShort = Resolve("word");
+	const auto pLong = Resolve(LongWord.c_str());
+	ASSERT_NE(pShort, pLong);
+	EXPECT_GT(pLong->Height(), pShort->Height());
+}
+
+TEST_F(QmCardSummaryLayout, MultilineInputHeightJumpsAtExactFirstWrappedCharacter)
+{
+	const float Width = 360.0f;
+	const auto Metrics = ResolveSettingsContentMetrics(Width);
+	const auto Columns = ResolveSettingsControlRowLayout({0, 0, Width, 0}, Metrics);
+	const float ControlWidth = Columns.m_ControlRect.w;
+	const float InputLineSpacing = std::clamp(2.0f * Metrics.m_UiScale, 1.0f, 2.0f);
+	const float InputFontSize = std::min(Metrics.m_BodySize, Metrics.m_LineHeight * CUi::ms_FontmodHeight);
+	const CUIRect Shell{0, 0, ControlWidth, Metrics.m_LineHeight};
+	const auto FieldLayout = ui_widget::ResolveInputFieldLayout(Shell, false, true, Metrics.m_UiScale, 0.0f, InputFontSize, 0.0f);
+	const CUIRect ExpandedShell{0, 0, ControlWidth, Metrics.m_LineHeight * 3.0f};
+	const auto ExpandedFieldLayout = ui_widget::ResolveInputFieldLayout(ExpandedShell, false, true, Metrics.m_UiScale, 0.0f, InputFontSize, 0.0f, Metrics.m_LineHeight);
+	// 多行总高度变化不能挤压正文宽度，否则换行时文字会重新折行。
+	EXPECT_FLOAT_EQ(ExpandedFieldLayout.m_ContentRect.w, FieldLayout.m_ContentRect.w);
+	const float BaselineTextWidth = std::max(1.0f, FieldLayout.m_ContentRect.w);
+	// 逐字符构造前缀，找出在单行实际正文宽度下第一次触发换行的位置。
+	std::string Wrapping;
+	while(Wrapping.size() < 256 && m_Ui.TextRender()->TextBoundingBox(InputFontSize, Wrapping.c_str(), -1, BaselineTextWidth, InputLineSpacing).m_LineCount == 1)
+		Wrapping.push_back('s');
+	ASSERT_GT(Wrapping.size(), 1u);
+	std::string Fits = Wrapping;
+	Fits.pop_back();
+	EXPECT_EQ(m_Ui.TextRender()->TextBoundingBox(InputFontSize, Fits.c_str(), -1, BaselineTextWidth, InputLineSpacing).m_LineCount, 1);
+	EXPECT_EQ(m_Ui.TextRender()->TextBoundingBox(InputFontSize, Wrapping.c_str(), -1, BaselineTextWidth, InputLineSpacing).m_LineCount, 2);
+
+	const auto FitsMeasure = qm_card_catalog::ResolveQiaFenInputLayout(m_Ui.TextRender(), Fits.c_str(), ControlWidth, Metrics.m_BodySize, InputLineSpacing, Metrics.m_LineHeight, Metrics.m_UiScale);
+	const auto WrappingMeasure = qm_card_catalog::ResolveQiaFenInputLayout(m_Ui.TextRender(), Wrapping.c_str(), ControlWidth, Metrics.m_BodySize, InputLineSpacing, Metrics.m_LineHeight, Metrics.m_UiScale);
+	EXPECT_FLOAT_EQ(FitsMeasure.m_Height, Metrics.m_LineHeight);
+	EXPECT_GT(WrappingMeasure.m_Height, Metrics.m_LineHeight);
+	EXPECT_GT(WrappingMeasure.m_TextHorizontalInset, 2.0f);
+	EXPECT_FLOAT_EQ(FitsMeasure.m_TextHorizontalInset, WrappingMeasure.m_TextHorizontalInset);
+	const float FitsLayoutHeight = qm_card_catalog::CalcQiaFenInputHeight(m_Ui.TextRender(), Fits.c_str(), ControlWidth, Metrics.m_BodySize, InputLineSpacing, Metrics.m_LineHeight, FitsMeasure.m_TextHorizontalInset);
+	const float WrappingLayoutHeight = qm_card_catalog::CalcQiaFenInputHeight(m_Ui.TextRender(), Wrapping.c_str(), ControlWidth, Metrics.m_BodySize, InputLineSpacing, Metrics.m_LineHeight, WrappingMeasure.m_TextHorizontalInset);
+	EXPECT_FLOAT_EQ(FitsLayoutHeight, FitsMeasure.m_Height);
+	EXPECT_FLOAT_EQ(WrappingLayoutHeight, WrappingMeasure.m_Height);
+	EXPECT_GT(WrappingLayoutHeight, FitsLayoutHeight);
 }

@@ -112,6 +112,8 @@ namespace QmMusicLyrics
 	{
 		bool m_Follow = false;
 		bool m_Effects = false;
+		// 设置页预览：歌曲名常显在预览框左上角，不随题头计时退场。
+		bool m_Preview = false;
 		SWorldLyricPalette m_Palette;
 		std::string_view m_Title;
 		std::string_view m_Artist;
@@ -428,7 +430,7 @@ namespace QmMusicLyrics
 			for(auto &Line : m_aLines)
 				if(Line.m_FadeAt >= 0.0 && Now - Line.m_FadeAt >= world_lyrics::FADE_SECONDS)
 					Line = {};
-			if(!Settings.m_Effects || Now - m_TitleAt >= world_lyrics::TITLE_SECONDS)
+			if(!Settings.m_Preview && (!Settings.m_Effects || Now - m_TitleAt >= world_lyrics::TITLE_SECONDS))
 				m_aTitle[0] = '\0';
 			if(!HasLine)
 			{
@@ -477,7 +479,7 @@ namespace QmMusicLyrics
 				else
 					m_FollowVelocity = vec2(0.0f, 0.0f);
 			}
-			if(Settings.m_Effects && Now - m_TitleAt < world_lyrics::TITLE_SECONDS && m_aTitle[0] == '\0')
+			if((Settings.m_Preview || (Settings.m_Effects && Now - m_TitleAt < world_lyrics::TITLE_SECONDS)) && m_aTitle[0] == '\0')
 				UpdateTitle(Source, Settings);
 			m_Language = Language;
 		}

@@ -284,21 +284,21 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	const float AppearanceBodySize = AppearanceMetrics.m_BodySize;
 
 	const float LineSize = AppearanceMetrics.m_LineHeight;
-	const float HeadlineFontSize = AppearanceMetrics.m_HeadlineSize;
-	const float HeadlineHeight = AppearanceMetrics.m_LineHeight + AppearanceMetrics.m_LineSpacing * 2.0f;
 	const float RowSpacing = AppearanceMetrics.m_LineSpacing;
 
 	// 标题行也是普通行：行距由它自己声明，行后不再补 Space。
-	// 与 §9.1 的 DoSettingsSectionHeading 同档：字号取 Metrics.m_HeadlineSize、段前距取
-	// SectionGap。这里保留局部 lambda 是因为外观卡还要走 SettingsTextElement +
-	// DoSettingsLabelStreamed 的文本复用与搜索高亮，包一层 helper 要多传整套页面上下文；
-	// 与 helper 的差别只剩标题颜色（这里沿用设置页默认文本色，helper 固定次要色）。
+	// 与 §9.1 的 DoSettingsSectionHeading 同档：字号取 Metrics.m_HeadlineSize、行高取
+	// Metrics.m_LineHeight、段前距取 SectionGap、颜色取 ui_token::settings::SECTION_HEADING_COLOR。
+	// 这里保留局部 lambda 是为了外观卡继续走 SettingsTextElement + DoSettingsLabelStreamed
+	// 的文本复用与搜索高亮。
 	auto DoAppearanceHeading = [this, AppearanceTab](CUIRect &View, const char *pTextId, const char *pText, float FontSize, float LineHeight, float SpacingBefore) {
 		CSettingsContentLayoutFlow Flow(View);
 		CUIRect Heading;
 		if(!Flow.Control(pTextId, LineHeight, Heading, SpacingBefore))
 			return;
 		CUIElement &HeadingElement = SettingsTextElement(SETTINGS_APPEARANCE, AppearanceTab, pTextId);
+		const CUiScopedTextRenderState TextState(*TextRender());
+		TextRender()->TextColor(ui_token::settings::SECTION_HEADING_COLOR);
 		DoSettingsLabelStreamed(HeadingElement, &Heading, pText, FontSize, TEXTALIGN_ML);
 	};
 	const IUiContext AppearanceCardCtx = Ctx.m_UiContext;
@@ -1298,12 +1298,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CUIRect ColorCardContent = ContentRect;
 				CSettingsContentLayoutFlow Flow(ColorCardContent);
 				// ***** Weapons ***** //
-				float SectionReveal = 0.0f;
-				if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ColorCardContent, "deck:appearance-laser-colors", AppearanceMetrics, &SectionReveal, RenderOnly))
-					return;
-				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
-				DoAppearanceHeading(ColorCardContent, "appearance-weapons-title", Localize("Weapons"), HeadlineFontSize, HeadlineHeight, RowSpacing);
+				DoAppearanceHeading(ColorCardContent, "appearance-weapons-title", Localize("Weapons"), AppearanceMetrics.m_HeadlineSize, AppearanceMetrics.m_LineHeight, 0.0f);
 
 				// General weapon laser settings
 				static CButtonContainer s_LaserRifleOutResetId, s_LaserRifleInResetId, s_LaserShotgunOutResetId, s_LaserShotgunInResetId;
@@ -1330,9 +1325,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 
 				// ***** Entities ***** //
-				Flow.Space(AppearanceMetrics.m_SectionGap);
+				Flow.Space(ui_token::settings::SectionGap(AppearanceMetrics.m_LineSpacing));
 				// 上面已有分区行距，标题行不再自己声明，避免叠成两档。
-				DoAppearanceHeading(ColorCardContent, "appearance-entities-title", Localize("Entities"), HeadlineFontSize, HeadlineHeight, 0.0f);
+				DoAppearanceHeading(ColorCardContent, "appearance-entities-title", Localize("Entities"), AppearanceMetrics.m_HeadlineSize, AppearanceMetrics.m_LineHeight, 0.0f);
 
 				// General entity laser settings
 				static CButtonContainer s_LaserDoorOutResetId, s_LaserDoorInResetId, s_LaserFreezeOutResetId, s_LaserFreezeInResetId, s_LaserDraggerOutResetId, s_LaserDraggerInResetId;

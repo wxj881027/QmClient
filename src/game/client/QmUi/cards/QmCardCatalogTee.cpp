@@ -741,11 +741,13 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	if(Layout.m_Floor.h <= 0.0f || Layout.m_TeeSize <= 0.0f)
 		return;
 
-	const float Radius = std::min(ui_token::radius::CARD, std::min(Rect.w, Rect.h) * 0.5f);
+	const float Radius = ui_token::radius::BASE;
 	const float PixelSize = Ui()->PixelSize();
+	// 目标按整屏幕像素取整，并记录与布局 Rect 等大的像素尺寸；绘制时贴齐屏幕像素网格，
+	// 滚动页面时墙体纹理不再因亚像素采样而抖动，空隙由公共底板兜住。
 	const int Width = std::clamp((int)std::ceil(Rect.w / PixelSize), 1, 4096);
 	const int Height = std::clamp((int)std::ceil(Rect.h / PixelSize), 1, 2160);
-	if(Graphics()->IsRenderTargetSupported() && (!m_TeeDrownTarget.IsValid() || Width > m_TeeDrownTargetWidth || Height > m_TeeDrownTargetHeight))
+	if(Graphics()->IsRenderTargetSupported() && (!m_TeeDrownTarget.IsValid() || Width != m_TeeDrownTargetWidth || Height != m_TeeDrownTargetHeight))
 	{
 		if(m_TeeDrownTarget.IsValid())
 			Graphics()->DestroyRenderTarget(&m_TeeDrownTarget);
@@ -753,11 +755,11 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		m_TeeDrownTargetHeight = Height;
 		m_TeeDrownTarget = Graphics()->CreateRenderTarget(Width, Height);
 	}
-	const bool Offscreen = Graphics()->BeginRenderTarget(m_TeeDrownTarget, ui_token::color::PREVIEW_BACKDROP);
+	// 背景由公共预览组件负责（含背景模糊和统一圆角），渲染目标只提交场景图层，
+	// 透明处直接透出公共底板；滚动时不会在墙体与背景之间露出断层。
+	const bool Offscreen = Graphics()->BeginRenderTarget(m_TeeDrownTarget, ui_token::color::COLOR_TRANSPARENT);
 	if(Offscreen)
 		Graphics()->MapScreen(Rect.x, Rect.y, Rect.x + Rect.w, Rect.y + Rect.h);
-	else
-		Rect.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_NONE, 0.0f);
 
 	auto &MapImages = GameClient()->m_MapImages;
 	IGraphics::CTextureHandle SolidTexture, WaterTexture;
@@ -824,8 +826,10 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 
 	// 预览场景固定包含实体层 freeze 水；模式只切换 Tee 自身的冻结/正常状态。
 	DrawTileGrid(TILE_FREEZE, Layout.m_Freeze, WaterSource, WaterTexture);
-	if(!DrawTileGrid(TILE_SOLID, Layout.m_Floor, SolidSource, SolidTexture))
-		Layout.m_Floor.Draw(ui_token::color::SURFACE_OVERLAY, IGraphics::CORNER_NONE, 0.0f);
+	// 地板先铺一层实心底板，实体层 tile 纹理的边缘或透明缝不会露出公共背景，
+	// 滚动时也不会在墙体和背景之间出现空隙。
+	Layout.m_Floor.Draw(ui_token::color::SURFACE_OVERLAY, IGraphics::CORNER_NONE, 0.0f);
+	DrawTileGrid(TILE_SOLID, Layout.m_Floor, SolidSource, SolidTexture);
 
 	const ETeeDrownPreviewMode PreviewMode = (ETeeDrownPreviewMode)std::clamp(gs_TeeEditorState.m_DrownPreviewMode, 0, (int)ETeeDrownPreviewMode::COUNT - 1);
 	const bool Frozen = PreviewMode != ETeeDrownPreviewMode::NORMAL;
@@ -906,7 +910,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			SQmTeeHueCycleConfig Hue;
 			Hue.m_Enabled = true;
 			Hue.m_PlayerUsesCustomColors = Sample.m_CustomColors;
-			Hue.m_TClientRainbowTees = g_Config.m_QmRainbowTees != 0;
+			Hue.m_TClientRainbowTees = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowTees != 0;
 			Hue.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
 			Hue.m_TimeSeconds = NowSeconds;
 			Hue.m_SixupIndex = g_Config.m_ClDummy;
@@ -1004,10 +1008,11 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	}
 	Graphics()->EndRenderTarget();
 	IGraphics::SRenderTargetDrawParams Draw;
-	Draw.m_X = Rect.x;
-	Draw.m_Y = Rect.y;
-	Draw.m_W = Rect.w;
-	Draw.m_H = Rect.h;
+	// 与目标像素尺寸一一对应地贴齐屏幕像素，向左上取整覆盖布局框；外层公共裁剪负责收边。
+	Draw.m_X = std::floor(Rect.x / PixelSize) * PixelSize;
+	Draw.m_Y = std::floor(Rect.y / PixelSize) * PixelSize;
+	Draw.m_W = float(std::max(1, m_TeeDrownTargetWidth)) * PixelSize;
+	Draw.m_H = float(std::max(1, m_TeeDrownTargetHeight)) * PixelSize;
 	Draw.m_Rounding = Radius;
 	Draw.m_Corners = IGraphics::CORNER_ALL;
 	Draw.m_EdgeFeather = PixelSize * 1.25f;
@@ -1091,7 +1096,7 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		Hue.m_Enabled = g_Config.m_QmCycleTeeHue != 0 && (!Dummy || g_Config.m_QmCycleTeeHueDummy != 0);
 		const bool CustomColors7 = Dummy ? (g_Config.m_ClDummy7UseCustomColorBody != 0 || g_Config.m_ClDummy7UseCustomColorFeet != 0) : (g_Config.m_ClPlayer7UseCustomColorBody != 0 || g_Config.m_ClPlayer7UseCustomColorFeet != 0);
 		Hue.m_PlayerUsesCustomColors = (Dummy ? g_Config.m_ClDummyUseCustomColor : g_Config.m_ClPlayerUseCustomColor) != 0 || CustomColors7;
-		Hue.m_TClientRainbowTees = g_Config.m_QmRainbowTees != 0;
+		Hue.m_TClientRainbowTees = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowTees != 0;
 		Hue.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
 		Hue.m_TimeSeconds = Now.count() / 1000000000.0;
 		Hue.m_SixupIndex = 0;

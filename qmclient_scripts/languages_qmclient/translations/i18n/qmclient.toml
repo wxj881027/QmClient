@@ -1970,7 +1970,7 @@ polish = "Automatyczna współbieżność: %d (inteligentne ustawienie domyślne
 [[message]]
 key = "Auto enable in Gores mode"
 [message.translations]
-simplified_chinese = "Gores 模式自动启用"
+simplified_chinese = "自动启用 Gores 模式"
 traditional_chinese = "Gores 模式自動啟用"
 japanese = "Gores モードで自動有効化"
 korean = "Gores 모드에서 자동 활성화"
@@ -31701,7 +31701,7 @@ polish = "Kolor tekstu piosenki w świecie gry"
 [[message]]
 key = "World lyrics opacity"
 [message.translations]
-simplified_chinese = "世界歌词透明度"
+simplified_chinese = "世界歌词不透明度"
 traditional_chinese = "世界歌詞透明度"
 japanese = "ワールド内の歌詞の不透明度"
 korean = "월드 가사 불투명도"
@@ -39579,6 +39579,22 @@ brazilian_portuguese = "URL para baixar skins do DDStats"
 portuguese = "URL para transferir skins do DDStats"
 turkish = "DDStats skinlerini indirme URL'si"
 polish = "URL do pobierania skinów DDStats"
+
+[[message]]
+key = "Also download skins hosted on DDStats, including unapproved ones"
+[message.translations]
+simplified_chinese = "同时下载 DDStats 托管的皮肤，包括未审核的皮肤"
+traditional_chinese = "同時下載 DDStats 託管的皮膚，包括未審核的皮膚"
+japanese = "DDStats でホストされている未承認スキンも含めてダウンロード"
+korean = "승인되지 않은 스킨을 포함해 DDStats에서 호스팅되는 스킨도 다운로드"
+russian = "Также скачивать скины с DDStats, включая неодобренные"
+german = "Auch auf DDStats gehostete Skins herunterladen, einschließlich nicht freigegebener"
+spanish = "Descargar también skins alojadas en DDStats, incluidas las no aprobadas"
+french = "Télécharger aussi les skins hébergés sur DDStats, y compris ceux non approuvés"
+brazilian_portuguese = "Também baixar skins hospedadas no DDStats, incluindo as não aprovadas"
+portuguese = "Transferir também skins alojadas no DDStats, incluindo as não aprovadas"
+turkish = "Onaylanmamışlar dahil DDStats'te barındırılan skinleri de indir"
+polish = "Pobieraj także skiny hostowane na DDStats, w tym niezatwierdzone"
 
 [[message]]
 key = "Usage: %s"

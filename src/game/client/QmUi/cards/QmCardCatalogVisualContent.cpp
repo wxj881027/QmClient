@@ -1049,12 +1049,13 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 	if(const auto FocusModeRows = SettingsDependentRows::Reveal("focus-mode", this, Flow, g_Config.m_QmFocusMode != 0))
 	{
 		// 分区标题也是普通行：行距由它自己声明，行后不再补 Space。
+		// 字色走统一的分区标题令牌，并用作用域恢复，避免覆盖外层文本渲染状态。
 		const auto RenderSection = [&](const char *pTextId, const char *pLabel, float SpacingBefore) {
 			if(Flow.Control(pTextId, SmallSize, Row, SpacingBefore))
 			{
-				TextRender()->TextColor(ColorRGBA(0.72f, 0.72f, 0.78f, 0.86f));
+				const CUiScopedTextRenderState TextState(*TextRender());
+				TextRender()->TextColor(ui_token::settings::SECTION_HEADING_COLOR);
 				RenderQmVisualLabel(pTextId, &Row, Localize(pLabel), SmallSize);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 		};
 		// 首行紧接总开关行：行距仍由这一行自己声明，helper 不再补行尾 Space。

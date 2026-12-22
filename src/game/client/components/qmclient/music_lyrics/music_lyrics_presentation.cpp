@@ -169,6 +169,7 @@ void CQmLyricsPresentation::RenderWorldLyricsPreview(const CUIRect &Rect)
 
 	SWorldLyricSettings Settings;
 	Settings.m_Effects = g_Config.m_QmWorldLyricsEffects != 0;
+	Settings.m_Preview = true;
 	Settings.m_Palette = WorldLyricPalette(g_Config.m_QmWorldLyricsColor);
 	Settings.m_Title = Example ? Localize("World lyrics") : Media.m_aTitle;
 	Settings.m_Artist = Example ? "" : Media.m_aArtist;

@@ -291,7 +291,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 				Props.m_MaxWidth = TitleRect.w;
 				Props.m_EnableWidthCheck = false;
 				Props.m_MinimumFontSize = std::min(TitleSize, ConfigMetrics.m_BodySize);
-				Props.SetColor(ui_token::color::TEXT_PRIMARY);
+				Props.SetColor(ui_token::settings::SECTION_HEADING_COLOR);
 				Ui()->DoLabel(&TitleRect, pTitle, TitleSize, TEXTALIGN_ML, Props);
 			}
 			char aDividerId[64];
@@ -598,7 +598,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 				CUIRect Header;
 				Content.HSplitTop(HeadlineHeight, &Header, &Content);
 				if(ConfigListScrollRegion.AddRect(Header))
-					Ui()->DoLabel(&Header, SourceName(CurrentSource), HeadlineFontSize, TEXTALIGN_ML);
+				{
+					SLabelProperties HeaderProps;
+					HeaderProps.SetColor(ui_token::settings::SECTION_HEADING_COLOR);
+					Ui()->DoLabel(&Header, SourceName(CurrentSource), HeadlineFontSize, TEXTALIGN_ML, HeaderProps);
+				}
 				Content.HSplitTop(RowSpacing, nullptr, &Content);
 			}
 

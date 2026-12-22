@@ -179,7 +179,7 @@ namespace QmMusicLyrics
 		m_HasHeadingPosition = false;
 	}
 
-	void CWorldLyricsRenderer::PrepareRow(ITextRender &TextRender, SCachedRow &Row, std::string_view Text, float FontSize, bool TrackGlyphs, bool SingleLine)
+	void CWorldLyricsRenderer::PrepareRow(ITextRender &TextRender, SCachedRow &Row, std::string_view Text, float FontSize, bool TrackGlyphs, bool SingleLine, float LineWidth)
 	{
 		if(Text.empty())
 		{
@@ -189,20 +189,23 @@ namespace QmMusicLyrics
 		}
 		const uint64_t AtlasRevision = TextRender.GlyphAtlasRevision();
 		const auto Layout = TextRender.GetTextContainerLayout();
-		const bool Matches = Row.m_Text == Text && Row.m_AtlasRevision == AtlasRevision && Row.m_Layout == Layout;
+		const bool Matches = Row.m_Text == Text && Row.m_FontSize == FontSize && Row.m_LineWidth == LineWidth &&
+				     Row.m_AtlasRevision == AtlasRevision && Row.m_Layout == Layout;
 		if(Matches && (Row.m_CreationFailed || (Row.m_Initialized && Row.m_Container.Valid())))
 			return;
 		std::string PreparedText(Text);
 		ClearRow(TextRender, Row);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = FontSize;
-		Cursor.m_LineWidth = world_lyrics::LINE_WIDTH;
+		Cursor.m_LineWidth = LineWidth;
 		Cursor.m_TrackGlyphPositions = TrackGlyphs;
 		if(SingleLine)
 			Cursor.m_Flags |= TEXTFLAG_DISALLOW_NEWLINE | TEXTFLAG_ELLIPSIS_AT_END;
 		const bool Created = TextRender.CreateTextContainer(Row.m_Container, &Cursor, PreparedText.c_str()) && Row.m_Container.Valid();
 		Row.m_Text.swap(PreparedText);
-		Row.m_AtlasRevision = TextRender.GlyphAtlasRevision();
+		Row.m_FontSize = FontSize;
+		Row.m_LineWidth = LineWidth;
+		Row.m_AtlasRevision = AtlasRevision;
 		Row.m_Layout = Layout;
 		Row.m_Size = Created ? TextRender.GetBoundingBoxTextContainer(Row.m_Container).Size() : vec2(0.0f, 0.0f);
 		Row.m_Initialized = Created;
@@ -215,7 +218,12 @@ namespace QmMusicLyrics
 	try
 	{
 		const float Opacity = std::clamp(Pass.m_Opacity, 0.0f, 1.0f);
-		const float HeadingAlpha = Effects ? State.TitleAlpha(Now) * Opacity : 0.0f;
+		const CUIRect *pPreview = Pass.m_pPreview;
+		// 预览框的歌曲名常显在左上角；世界内题头仍受氛围开关与计时控制。
+		const bool PreviewHeading = pPreview != nullptr && !State.Title().empty();
+		const bool WorldHeading = pPreview == nullptr && Effects && !State.Title().empty();
+		const float HeadingAlpha = PreviewHeading ? Opacity : WorldHeading ? State.TitleAlpha(Now) * Opacity :
+										     0.0f;
 		if(!Pass.m_Available || Pass.m_Selected != Pass.m_Layer || !(Opacity > 0.0f) || (!State.HasLines() && HeadingAlpha <= 0.0f))
 			return;
 		const float Scale = Pass.m_pPreview || !(Pass.m_Scale > 0.0f) ? 1.0f : Pass.m_Scale;
@@ -253,14 +261,13 @@ namespace QmMusicLyrics
 		// 调整中复用原字形；结束后只按最终放大倍数重建一次，缩小时保留原有精度。
 		if(!Zooming || m_BakeZoom <= 0.0f)
 			m_BakeZoom = Zoom / std::max(Scale, 1.0f);
-		const CUIRect *pPreview = Pass.m_pPreview;
+		float PreviewScale = 1.0f;
 		if(pPreview)
 		{
-			// 预览沿用世界文字的字号、逐字遮罩和粒子。把卡片中心映射到原点，留出题头和浮动空间。
+			// 预览沿用世界文字的字号、逐字遮罩和粒子。把卡片中心映射到原点，留出浮动空间。
 			constexpr float Width = world_lyrics::LINE_WIDTH + 2.0f * world_lyrics::CULL_PADDING;
-			constexpr float Height = world_lyrics::MAIN_SIZE + world_lyrics::TRANSLATION_SIZE + world_lyrics::ROW_GAP +
-						 world_lyrics::TITLE_SIZE + world_lyrics::TITLE_GAP + 2.0f * world_lyrics::ENTER_LIFT;
-			const float PreviewScale = std::min(pPreview->w / Width, pPreview->h / Height);
+			constexpr float Height = world_lyrics::MAIN_SIZE + world_lyrics::TRANSLATION_SIZE + world_lyrics::ROW_GAP + 2.0f * world_lyrics::ENTER_LIFT;
+			PreviewScale = std::min(pPreview->w / Width, pPreview->h / Height);
 			if(PreviewScale <= 0.0f)
 				return;
 			const vec2 Center = pPreview->Center();
@@ -272,16 +279,21 @@ namespace QmMusicLyrics
 		CWorldLyricStack::TBounds aBounds;
 		std::array<float, CWorldLyricsState::SLOT_COUNT> aAlphas{};
 		std::array<float, CWorldLyricsState::SLOT_COUNT> aBodyHeights{};
-		const bool NeedsHeading = Effects && !State.Title().empty();
+		const bool NeedsHeading = PreviewHeading || WorldHeading;
 		if(!NeedsHeading)
 			m_HasHeadingPosition = false;
-		PrepareRow(TextRender, m_aHeading[0], NeedsHeading ? State.Title() : std::string_view(), world_lyrics::TITLE_SIZE, false, true);
+		const float HeadingSize = pPreview != nullptr ? world_lyrics::PREVIEW_TITLE_SIZE : world_lyrics::TITLE_SIZE;
+		const float HeadingLineWidth = pPreview != nullptr ?
+						       std::max(1.0f, pPreview->w / PreviewScale - 2.0f * world_lyrics::PREVIEW_TITLE_PADDING / PreviewScale) :
+						       world_lyrics::LINE_WIDTH;
+		PrepareRow(TextRender, m_aHeading[0], NeedsHeading ? State.Title() : std::string_view(), HeadingSize, false, true, HeadingLineWidth);
 		TextRender.SetFontPreset(EFontPreset::ICON_FONT);
-		PrepareRow(TextRender, m_aHeading[1], NeedsHeading ? FontIcons::FONT_ICON_MUSIC : "", world_lyrics::TITLE_SIZE, false, true);
+		PrepareRow(TextRender, m_aHeading[1], NeedsHeading ? FontIcons::FONT_ICON_MUSIC : "", HeadingSize, false, true, HeadingLineWidth);
 		TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
 		if(!Effects)
 			m_Particles = {};
-		const float HeadingHeight = HeadingAlpha > 0.0f && m_aHeading[0].m_Initialized ? m_aHeading[0].m_Size.y + world_lyrics::TITLE_GAP : 0.0f;
+		const bool LayoutHeading = WorldHeading && HeadingAlpha > 0.0f && m_aHeading[0].m_Initialized;
+		const float HeadingHeight = LayoutHeading ? m_aHeading[0].m_Size.y + world_lyrics::TITLE_GAP : 0.0f;
 		for(size_t Age = 0; Age < aBounds.size(); ++Age)
 		{
 			const size_t Slot = State.SlotByAge(Age);
@@ -316,7 +328,13 @@ namespace QmMusicLyrics
 			aBounds[Age] = {Center, vec2(Width, Height + Extra), Line.m_Serial};
 		}
 		m_Stack.Update(aBounds, Now);
-		if(HeadingHeight > 0.0f && aBounds[0].m_Serial != 0)
+		if(PreviewHeading && m_aHeading[0].m_Initialized)
+		{
+			const vec2 Padding(world_lyrics::PREVIEW_TITLE_PADDING / PreviewScale, world_lyrics::PREVIEW_TITLE_PADDING / PreviewScale);
+			m_HeadingPosition = vec2((pPreview->x - pPreview->Center().x) / PreviewScale + Padding.x, (pPreview->y - pPreview->Center().y) / PreviewScale + Padding.y);
+			m_HasHeadingPosition = true;
+		}
+		else if(HeadingHeight > 0.0f && aBounds[0].m_Serial != 0)
 		{
 			const auto &Bounds = aBounds[0];
 			m_HeadingPosition = Bounds.m_Center - vec2(0.0f, Bounds.m_Size.y * 0.5f);
@@ -410,12 +428,12 @@ namespace QmMusicLyrics
 				Y += Row.m_Size.y + world_lyrics::ROW_GAP;
 			}
 		}
-		if(HeadingHeight > 0.0f && m_HasHeadingPosition)
+		if((PreviewHeading || HeadingHeight > 0.0f) && m_HasHeadingPosition)
 		{
 			const auto &Icon = m_aHeading[1];
 			const auto &Title = m_aHeading[0];
 			const float IconWidth = Icon.m_Initialized ? Icon.m_Size.x + world_lyrics::TITLE_GAP : 0.0f;
-			const float X = m_HeadingPosition.x - (Title.m_Size.x + IconWidth) * 0.5f;
+			const float X = PreviewHeading ? m_HeadingPosition.x : m_HeadingPosition.x - (Title.m_Size.x + IconWidth) * 0.5f;
 			const auto Color = Ambient.WithAlpha(HeadingAlpha);
 			const auto Shadow = world_lyrics::SHADOW.WithMultipliedAlpha(Color.a);
 			if(Icon.m_Initialized)

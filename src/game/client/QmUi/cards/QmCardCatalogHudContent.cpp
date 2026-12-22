@@ -21,10 +21,10 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsPreview.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
-#include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/menus.h>
@@ -146,26 +146,6 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 #endif
 	}
 
-	// 灵动岛外观属于「Enable Dynamic Island」从属块，紧跟灵动岛总开关组，不能落到系统媒体行之后。
-	if(const auto IslandPersonalization = SettingsDependentRows::Reveal("island-personalization", this, Flow, g_Config.m_QmHudIslandEnabled))
-	{
-		float SectionReveal = 0.0f;
-		if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
-			return;
-		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
-		static CButtonContainer s_DynamicIslandBgColorId;
-		// 颜色弹窗里的 A(透明度) 是整块板的通透度（亚克力）：开高斯模糊时模糊照旧，
-		// 板越透越看得见后面的画面；A=0 时整块板连外圈阴影一起消失。
-		{
-			CUIRect ColorRow;
-			if(Flow.Control("hud-QmHudIslandBgColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(LineSpacing)))
-			{
-				DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
-			}
-		}
-	}
-
 	// 系统媒体控制是 HUD 级功能（灵动岛与原版 HUD 都用它），不随灵动岛开关隐藏。
 	// 来源开关决定是否读取系统媒体会话（Windows SMTC / Linux MPRIS，含网易云、
 	// Spotify、LX Music 等来源）；显示开关只控制 HUD 是否绘制歌曲信息。两者语义不同。
@@ -177,6 +157,25 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 		if(const auto TrackDetailsRows = SettingsDependentRows::Reveal("system-media-hud-details", this, Flow, g_Config.m_QmHudIslandEnabled && g_Config.m_QmSmtcShowHud))
 		{
 			DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
+		}
+	}
+
+	// 灵动岛外观属于「Enable Dynamic Island」从属块；背景色收进卡片自己的「个性调整」。
+	// 个性调整统一放在卡片最底部，不插在顶层并列开关之间。
+	if(const auto IslandPersonalization = SettingsDependentRows::Reveal("island-personalization", this, Flow, g_Config.m_QmHudIslandEnabled))
+	{
+		static CButtonContainer s_DynamicIslandBgColorId;
+		float SectionReveal = 0.0f;
+		if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
+		{
+			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+			// 颜色弹窗里的 A(透明度) 是整块板的通透度（亚克力）：开高斯模糊时模糊照旧，
+			// 板越透越看得见后面的画面；A=0 时整块板连外圈阴影一起消失。
+			CUIRect ColorRow;
+			if(Flow.Control("hud-QmHudIslandBgColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(LineSpacing)))
+			{
+				DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
+			}
 		}
 	}
 }
@@ -297,12 +296,11 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 	const auto Active = GameClient()->m_MusicAppWatcher.ActiveSource();
 	CUIRect Preview;
 	if(Flow.Control("qm-world-lyrics-preview", LineHeight * 4.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
-		Flow.Drawing() && !PrewarmOnly && !Ui()->DrawingSuppressed() && g_Config.m_QmLyricsEnable)
+		Flow.Drawing() && !PrewarmOnly && g_Config.m_QmLyricsEnable)
 	{
-		Preview.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-		Ui()->ClipEnable(&Preview);
-		GameClient()->m_LyricsPresentation.RenderWorldLyricsPreview(Preview);
-		Ui()->ClipDisable();
+		ui_widget::RenderSettingsPreviewBox(Ui(), Preview, 0.0f, [&](CUi *, const CUIRect &ContentRect) {
+			GameClient()->m_LyricsPresentation.RenderWorldLyricsPreview(ContentRect);
+		});
 	}
 	// 唱歌行自带从属的按键绑定行：只有开启唱歌后才出现，直接读写 +qm_sing 绑定。
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
@@ -330,51 +328,6 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 			{&g_Config.m_QmHumming, "Humming", Localize("Humming"), nullptr, 0, Localize("Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait")},
 		},
 		CurrentSettingsContentMetrics(), !PrewarmOnly);
-	float SectionReveal = 0.0f;
-	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:lyrics", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
-	{
-		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsInMediaIsland, "Show lyrics in Dynamic Island", Localize("Show lyrics in Dynamic Island"), &g_Config.m_QmLyricsInMediaIsland);
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsSeparateIsland, "Separate Dynamic Island", Localize("Separate Dynamic Island"), &g_Config.m_QmLyricsSeparateIsland);
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsIslandFollowWidth, "Follow main island width", Localize("Follow main island width"), &g_Config.m_QmLyricsIslandFollowWidth);
-		const auto Choice = [&](const char *pId, const char *pLabel, int &Value, CUi::SDropDownState &State, CScrollRegion &Scroll, const auto &aNames) {
-			CUIRect Row;
-			if(!Flow.Control(pId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-				return;
-			CUIRect Label, Control;
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &Label, &Control);
-			RenderQmHudLabel(pId, &Label, pLabel, CurrentSettingsContentMetrics().m_BodySize);
-			State.m_SelectionPopupContext.m_pScrollRegion = &Scroll;
-			const int Selected = DoSettingsDropDown(&Control, Value, aNames, std::size(aNames), State, {}, &Value, nullptr, &Row);
-			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Selected >= 0)
-				Value = Selected;
-		};
-		const char *apLanguages[] = {Localize("Original only"), Localize("Translation only"), Localize("Original and translation")};
-		const char *apStyles[] = {Localize("Karaoke shimmer"), Localize("Soft reveal"), Localize("Classic float")};
-		const char *apColors[] = {Localize("Classic ice blue"), Localize("Bright orange gradient"), Localize("Cherry pink gradient"),
-			Localize("Mint green gradient"), Localize("Violet gradient")};
-		static_assert(std::size(apColors) == std::size(ui_token::world_lyrics::PALETTES));
-		const char *apAnchors[] = {Localize("Stay in the map"), Localize("Gently follow the camera")};
-		const char *apLayers[] = {Localize("Above foreground"), Localize("Depth background")};
-		static CUi::SDropDownState s_Language, s_Style, s_Color, s_Anchor, s_Layer;
-		static CScrollRegion s_LanguageScroll, s_StyleScroll, s_ColorScroll, s_AnchorScroll, s_LayerScroll;
-		Choice("qmclient-lyrics-language", Localize("Lyrics language"), g_Config.m_QmLyricsLanguage, s_Language, s_LanguageScroll, apLanguages);
-		Choice("qm-world-lyrics-style", Localize("World lyrics style"), g_Config.m_QmWorldLyricsStyle, s_Style, s_StyleScroll, apStyles);
-		Choice("qm-world-lyrics-color", Localize("World lyrics color"), g_Config.m_QmWorldLyricsColor, s_Color, s_ColorScroll, apColors);
-		CUIRect OpacityRow;
-		if(Flow.Control("qm-world-lyrics-opacity", CurrentSettingsContentMetrics().m_LineHeight, OpacityRow, ui_token::settings::RowGap(LineSpacing)))
-		{
-			CUIRect Label, Control;
-			SplitSettingsControlRow(OpacityRow, CurrentSettingsContentMetrics(), &Label, &Control);
-			RenderQmHudLabel("qm-world-lyrics-opacity", &Label, Localize("World lyrics opacity"), CurrentSettingsContentMetrics().m_BodySize);
-			static int s_WorldLyricsOpacityInputId;
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_WorldLyricsOpacityInputId, &OpacityRow, &g_Config.m_QmWorldLyricsOpacity, &Label);
-			RenderQmSettingsSliderWithValueInput(&s_WorldLyricsOpacityInputId, Control, &g_Config.m_QmWorldLyricsOpacity, 0, 100, "%", PrewarmOnly);
-		}
-		Choice("qm-world-lyrics-anchor", Localize("World lyrics anchor"), g_Config.m_QmWorldLyricsAnchor, s_Anchor, s_AnchorScroll, apAnchors);
-		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);
-	}
 	if(const auto KugouActionsRows = SettingsDependentRows::Reveal("kugou-actions", this, Flow, Active == EQmMusicSource::KUGOU))
 	{
 		CUIRect Row, SetupButton, RestoreButton;
@@ -419,8 +372,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 			ui_widget::PasswordField(TextInputCtx, &s_SpotifySpDc, InputColumn, &s_SpotifySpDcState, SpDcOptions);
 		}
 	}
-	// LX Music 由本机 HTTP 轮询,连接状态只能靠一行文本反馈:
-	// 端口冲突(常见于 LX 数据同步服务)与开放 API 未开启都在这里说明。
+	// LX Music 由本机 HTTP 轮询，正常连接状态不再占一行正文；只有需要开启开放 API 时给出操作按钮。
 	if(const auto LxOptionsRows = SettingsDependentRows::Reveal("lx-options", this, Flow, Active == EQmMusicSource::LX_MUSIC))
 	{
 		CUIRect Row;
@@ -439,13 +391,52 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 			}
 			Flow.Space(LineSpacing);
 		}
-		if(Flow.Control("qmclient-lyrics-lxmusic-status", CurrentSettingsContentMetrics().m_LineHeight, Row))
+	}
+	// 个性调整统一放在卡片最底部，即使上方还有来源相关的操作或状态行。
+	float SectionReveal = 0.0f;
+	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:lyrics", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
+	{
+		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsInMediaIsland, "Show lyrics in Dynamic Island", Localize("Show lyrics in Dynamic Island"), &g_Config.m_QmLyricsInMediaIsland);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsSeparateIsland, "Separate Dynamic Island", Localize("Separate Dynamic Island"), &g_Config.m_QmLyricsSeparateIsland);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsIslandFollowWidth, "Follow main island width", Localize("Follow main island width"), &g_Config.m_QmLyricsIslandFollowWidth);
+		const auto Choice = [&](const char *pId, const char *pLabel, int &Value, CUi::SDropDownState &State, CScrollRegion &Scroll, const auto &aNames) {
+			CUIRect Row;
+			if(!Flow.Control(pId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				return;
+			CUIRect Label, Control;
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &Label, &Control);
+			RenderQmHudLabel(pId, &Label, pLabel, CurrentSettingsContentMetrics().m_BodySize);
+			State.m_SelectionPopupContext.m_pScrollRegion = &Scroll;
+			const int Selected = DoSettingsDropDown(&Control, Value, aNames, std::size(aNames), State, {}, &Value, nullptr, &Row);
+			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Selected >= 0)
+				Value = Selected;
+		};
+		const char *apLanguages[] = {Localize("Original only"), Localize("Translation only"), Localize("Original and translation")};
+		const char *apStyles[] = {Localize("Karaoke shimmer"), Localize("Soft reveal"), Localize("Classic float")};
+		const char *apColors[] = {Localize("Classic ice blue"), Localize("Bright orange gradient"), Localize("Cherry pink gradient"),
+			Localize("Mint green gradient"), Localize("Violet gradient")};
+		static_assert(std::size(apColors) == std::size(ui_token::world_lyrics::PALETTES));
+		const char *apAnchors[] = {Localize("Stay in the map"), Localize("Gently follow the camera")};
+		const char *apLayers[] = {Localize("Above foreground"), Localize("Depth background")};
+		static CUi::SDropDownState s_Language, s_Style, s_Color, s_Anchor, s_Layer;
+		static CScrollRegion s_LanguageScroll, s_StyleScroll, s_ColorScroll, s_AnchorScroll, s_LayerScroll;
+		Choice("qmclient-lyrics-language", Localize("Lyrics language"), g_Config.m_QmLyricsLanguage, s_Language, s_LanguageScroll, apLanguages);
+		Choice("qm-world-lyrics-style", Localize("World lyrics style"), g_Config.m_QmWorldLyricsStyle, s_Style, s_StyleScroll, apStyles);
+		Choice("qm-world-lyrics-color", Localize("World lyrics color"), g_Config.m_QmWorldLyricsColor, s_Color, s_ColorScroll, apColors);
+		CUIRect OpacityRow;
+		if(Flow.Control("qm-world-lyrics-opacity", CurrentSettingsContentMetrics().m_LineHeight, OpacityRow, ui_token::settings::RowGap(LineSpacing)))
 		{
-			char aStatus[512] = {};
-			GameClient()->m_LxMusicIntegration.GetStatus(aStatus, sizeof(aStatus));
-			RenderQmHudLabel("qmclient-lyrics-lxmusic-status", &Row, aStatus, ui_token::font::BODY);
+			CUIRect Label, Control;
+			SplitSettingsControlRow(OpacityRow, CurrentSettingsContentMetrics(), &Label, &Control);
+			RenderQmHudLabel("qm-world-lyrics-opacity", &Label, Localize("World lyrics opacity"), CurrentSettingsContentMetrics().m_BodySize);
+			static int s_WorldLyricsOpacityInputId;
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_WorldLyricsOpacityInputId, &OpacityRow, &g_Config.m_QmWorldLyricsOpacity, &Label);
+			RenderQmSettingsSliderWithValueInput(&s_WorldLyricsOpacityInputId, Control, &g_Config.m_QmWorldLyricsOpacity, 0, 100, "%", PrewarmOnly);
 		}
-		Flow.Space(LineSpacing);
+		Choice("qm-world-lyrics-anchor", Localize("World lyrics anchor"), g_Config.m_QmWorldLyricsAnchor, s_Anchor, s_AnchorScroll, apAnchors);
+		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);
 	}
 }
 

@@ -854,6 +854,9 @@ All categories
 All combined
 == Tümü birleştirilmiş
 
+All files
+== Tüm dosyalar
+
 All groups
 == Tüm gruplar
 
@@ -940,6 +943,9 @@ Already last
 
 Also apply to dummy
 == Ayrıca dummy'e de uygula
+
+Also download skins hosted on DDStats, including unapproved ones
+== Onaylanmamışlar dahil DDStats'te barındırılan skinleri de indir
 
 Also save the cut replay (.demo)
 == Kırpılan tekrarı da kaydet (.demo)
@@ -2920,6 +2926,12 @@ Collapse all clans
 
 Collapse console
 == Konsolu daralt
+
+Collapse settings sidebar to an icon-only rail
+== Collapse settings sidebar to an icon-only rail
+
+Collapse sidebar
+== Collapse sidebar
 
 Collect CP %d before teleporting
 == Işınlanmadan önce CP %d noktasını etkinleştir
@@ -5447,6 +5459,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == HUD gökkuşağı renklerini etkinleştir
 
+Enable IME border
+== Enable IME border
+
 Enable in-game touch controls
 == Oyun içi dokunmatik kontrolleri etkinleştir
 
@@ -5503,6 +5518,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient tarzı arka plan 3D parçacıklarını etkinleştir
+
+Enable rainbow
+== Gökkuşağını etkinleştir
+
+Enable rainbow effects
+== Gökkuşağı efektlerini etkinleştir
 
 Enable rainbow rendering for hook
 == Kanca için gökkuşağı oluşturmayı etkinleştir
@@ -5980,6 +6001,9 @@ Expand all clans
 
 Expand console
 == Konsolu genişlet
+
+Expand sidebar
+== Expand sidebar
 
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Genişletilmiş kişiselleştirme bölümleri (biçim: stableId=1;stableId2=0;)
@@ -6500,11 +6524,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == Sunucular arası takip
 
+Follow system language
+== Follow system language
+
 Follow Tee
 == Tee'yi takip et
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Follow the system language (0=Use the selected language, 1=Follow the system language)
+
 Follow their clan [%s]
 == Oyuncunun [%s] klanını takip et
+
+Follow this friend across servers
+== Follow this friend across servers
 
 Follow this player across servers
 == Sunucu değiştirirken bu oyuncunun peşinden git
@@ -7807,6 +7840,9 @@ IME appearance
 
 IME background color
 == IME arka plan rengi
+
+IME candidate bar border color
+== IME candidate bar border color
 
 IME font size
 == IME yazı boyutu
@@ -12542,6 +12578,9 @@ Rainbow card titles
 Rainbow hook
 == Gökkuşağı kancası
 
+Rainbow mode
+== Gökkuşağı modu
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Gökkuşağı modu (1=Gökkuşağı, 2=Nabız, 3=Koyu, 4=Rastgele)
 
@@ -14069,6 +14108,9 @@ Select map for the pose file
 Select the country flag for each player
 == Select the country flag for each player
 
+Select word list file
+== Kelime listesi dosyasını seç
+
 Selected %d
 == %d seçildi
 
@@ -14440,6 +14482,12 @@ Settings page right panel opacity
 
 Settings prewarm default migration done
 == Ayarlar ön ısıtma varsayılanı taşıması tamamlandı
+
+Settings sidebar side: 0=right, 1=left
+== Settings sidebar side: 0=right, 1=left
+
+Settings tabs position
+== Settings tabs position
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Ayarlar, tuş atamaları, görünüm profilleri, sohbet bağlantıları ve savaş listesi dahildir. Aşağıdan ek cfg dosyalarını seçin.
@@ -14899,6 +14947,9 @@ Show how weapons, shields, snowflakes, and flags appear in game
 
 Show HUD
 == HUD'u göster
+
+Show IME candidate bar border
+== Show IME candidate bar border
 
 Show important messages when rendering video
 == Video oluştururken önemli mesajları göster
@@ -15706,6 +15757,9 @@ Simple noise reduction strength
 
 Singing
 == Şarkı söyleme
+
+Singing key
+== Singing key
 
 Size
 == Boyut
@@ -16955,9 +17009,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Tee İzleri
 
-Tee trails
-== Tee izleri
-
 Tees per side
 == Taraf başına Tee
 
@@ -17128,6 +17179,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == Metin rengi modu: 0=beyaz, 1=siyah, 2=gökkuşağı, 3=özel
+
+Text files
+== Metin dosyaları
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == Metin yüzeye değil seçilen moda uyar; bu yüzden açık yüzeyde beyaz metin tasarım gereği okunamaz.
@@ -17885,11 +17939,17 @@ Trail alpha
 Trail color
 == İz rengi
 
+Trail color mode
+== İz renk modu
+
 Trail length
 == İz uzunluğu
 
 Trail opacity
 == İz opaklığı
+
+Trail style
+== İz stili
 
 Trail width
 == İz genişliği
@@ -18740,6 +18800,9 @@ Use sounds
 Use style colors
 == Stil renklerini kullan
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== Stil renkleri (sabit yerleşik palet; kapalıyken Tee rengini izler)
+
 Use team colors for name plates
 == İsim plakaları için takım renklerini kullan
 
@@ -18751,9 +18814,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Listeyi kaydırmak için skor tablosu imleç modunu kullanın
-
-Use the selected tee trail style palette
-== Seçili Tee iz stili paletini kullan
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Favorileri gruplamak için `add_favorite`'den sonra kullanın. `begin_favorite_group` ile başlayın
@@ -19462,6 +19522,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == Kelime listesi dosyası 2 MiB sınırını aşıyor.
+
+Word list file path (.txt/.log/.csv/.md)
+== Kelime listesi dosyası yolu (.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == Kelime listesi NUL karakteri içermeyen UTF-8 metni olmalıdır.
