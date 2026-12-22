@@ -5540,6 +5540,25 @@ if(TOOLS)
 endif()
 add_custom_target(everything DEPENDS ${TARGETS_OWN})
 
+if(TARGET_OS MATCHES "^(windows|linux|mac)$")
+  add_executable(qm-hh-bot EXCLUDE_FROM_ALL
+    src/qm/hh_bot/main.cpp
+    src/qm/hh_bot/snapshots.cpp
+    src/qm/hh_bot/snapshots.h
+    src/qm/hh_bot/trainer.cpp
+    src/qm/hh_bot/trainer.h
+    src/game/client/components/qmclient/hammer_hit_detection.cpp
+    ${DEPS}
+    $<TARGET_OBJECTS:engine-shared>
+    $<TARGET_OBJECTS:game-shared>
+    $<TARGET_OBJECTS:rust-bridge-shared>
+  )
+  add_dependencies(qm-hh-bot generate_protocol)
+  target_link_libraries(qm-hh-bot ${LIBS})
+  list(APPEND TARGETS_OWN qm-hh-bot)
+  list(APPEND TARGETS_LINK qm-hh-bot)
+endif()
+
 ########################################################################
 # CHECKSUM
 ########################################################################
@@ -6261,6 +6280,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_fast_practice_commands_test.cpp
     src/test/unit/qmclient/client/qm_practice_switch_carry_test.cpp
     src/test/unit/qmclient/client/qm_dummy_input_test.cpp
+    src/test/unit/qmclient/client/qm_hh_trainer_test.cpp
+    src/test/integration/qmclient/client/qm_hh_snapshots_test.cpp
+    src/test/integration/qmclient/client/qm_hh_ice_lane_test.cpp
     src/test/unit/qmclient/client/qm_practice_input_lock_test.cpp
     src/test/unit/qmclient/client/qm_replay_session_test.cpp
     src/test/unit/qmclient/client/qm_practice_recorder_test.cpp
@@ -6994,6 +7016,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/vote_map_loader.cpp
     src/game/client/components/qmclient/workshop_texture_catalog.cpp
     src/game/client/components/qmclient/hammer_hit_detection.cpp
+    src/qm/hh_bot/trainer.cpp
+    src/qm/hh_bot/snapshots.cpp
     src/game/client/components/qmclient/axiom_scores.cpp
     src/game/client/components/qmclient/axiom_scores_data.cpp
     src/game/client/components/qmclient/finish_summary_data.cpp
