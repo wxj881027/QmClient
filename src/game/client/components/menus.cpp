@@ -72,6 +72,7 @@
 #include <game/client/animstate.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/console.h>
+#include <game/client/components/countryflags.h>
 #include <game/client/components/key_binder.h>
 #include <game/client/components/menu_background.h>
 #include <game/client/components/qmclient/bind_index.h>
@@ -6548,16 +6549,44 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 		{
 			Icon.VMargin(6.0f, &Icon);
 			Icon.HMargin(3.0f, &Icon);
-			const float IconFade = qm_motion::ResolveSmoothAppearFade(&Theme.m_IconFadeStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
-				ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
-			const float IconAlpha = Ui()->ControlAlphaScale() * IconFade;
-			if(IconAlpha > 0.001f)
+			// 与语言列表国旗共用同一套入场语言：0.28s 回弹缩放 + 前 25% 淡入，
+			// 关闭动效时直接显示；离屏超过重现间隔后滚动回来会重播。
+			const int64_t Now = time_get();
+			const int64_t Frequency = std::max<int64_t>(1, time_freq());
+			const bool Reappeared = Theme.m_IconLastRenderTimestamp <= 0 || Now - Theme.m_IconLastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
+			Theme.m_IconLastRenderTimestamp = Now;
+			float IconScale = 1.0f;
+			float IconFade = 1.0f;
+			if(g_Config.m_QmUiMotionLevel <= 0)
 			{
+				Theme.m_IconAnimStart = 0;
+			}
+			else
+			{
+				if(Reappeared)
+					Theme.m_IconAnimStart = Now;
+				if(Theme.m_IconAnimStart > 0 && Now >= Theme.m_IconAnimStart)
+				{
+					const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
+					const float Elapsed = (Now - Theme.m_IconAnimStart) / (float)Frequency;
+					if(Elapsed < EntryParams.m_Duration)
+					{
+						const float Progress = Elapsed / EntryParams.m_Duration;
+						IconScale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
+						IconFade = ComputeCountryFlagEntryAlpha(Progress);
+					}
+				}
+			}
+			const float IconAlpha = Ui()->ControlAlphaScale() * IconFade;
+			if(IconAlpha > 0.001f && IconScale > 0.001f)
+			{
+				float IconX, IconY, IconW, IconH;
+				ComputeCountryFlagEntryRect(Icon.x, Icon.y, Icon.w, Icon.h, IconScale, IconX, IconY, IconW, IconH);
 				Graphics()->TextureSet(Theme.m_IconTexture);
 				Graphics()->QuadsBegin();
-				// 裸 quad 不经过 CUi 显隐系数；手动并入列表入场淡入与图标就绪淡入。
+				// 裸 quad 不经过 CUi 显隐系数；手动并入列表入场淡入与图标入场淡入。
 				Graphics()->SetColor(1.0f, 1.0f, 1.0f, IconAlpha);
-				IGraphics::CQuadItem QuadItem(Icon.x, Icon.y, Icon.w, Icon.h);
+				IGraphics::CQuadItem QuadItem(IconX, IconY, IconW, IconH);
 				Graphics()->QuadsDrawTL(&QuadItem, 1);
 				Graphics()->QuadsEnd();
 			}

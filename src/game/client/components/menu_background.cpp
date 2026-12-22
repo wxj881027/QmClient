@@ -561,7 +561,8 @@ void CMenuBackground::ProcessThemeMapPreviewJob()
 			QmSaveThemeMapPreviewImage(Storage(), m_ThemeMapPreviewCachePath.c_str(), m_pThemeMapPreviewJob->Image());
 			CImageInfo Image = std::move(m_pThemeMapPreviewJob->Image());
 			ThemeIt->m_IconTexture = Graphics()->LoadTextureRawMove(Image, 0, ThemeIt->m_SelectionName.c_str());
-			ThemeIt->m_IconFadeStart = 0;
+			ThemeIt->m_IconAnimStart = 0;
+			ThemeIt->m_IconLastRenderTimestamp = 0;
 			if(!ThemeIt->m_IconTexture.IsValid())
 				ThemeIt->m_MapPreviewFailed = true;
 		}
@@ -609,7 +610,8 @@ void CMenuBackground::ProcessThemeIconJobs()
 			if(Result.m_Success)
 			{
 				ThemeIt->m_IconTexture = Graphics()->LoadTextureRawMove(Result.m_Image, 0, Result.m_ThemeName.c_str());
-				ThemeIt->m_IconFadeStart = 0;
+				ThemeIt->m_IconAnimStart = 0;
+				ThemeIt->m_IconLastRenderTimestamp = 0;
 			}
 			else if(ThemeIt->m_FileType == EThemeFileType::MAP && !Storage()->FileExists(ThemeIt->m_IconPath.c_str(), IStorage::TYPE_ALL))
 			{
