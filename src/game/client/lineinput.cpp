@@ -749,6 +749,10 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 	Cursor.m_RenderSelection = false;
 	if(Active)
 	{
+		// 光标位置或文字变化后保持亮相一个完整脉冲：否则按键当帧的 ForceVisible
+		// 一过就落回绝对时间相位，若正好处于灭相，方向键移位后光标反而长时间不可见。
+		if(Changed)
+			m_CaretVisibleUntil = std::max(m_CaretVisibleUntil, qm_text_caret::NowSeconds() + ui_token::motion::CARET_BLINK_PERIOD_SEC * ui_token::motion::CARET_BLINK_DUTY);
 		size_t CaretOffset = OffsetFromActualToDisplay(GetCursorOffset());
 		size_t DisplayCompositionStart = 0;
 		size_t DisplayCompositionEnd = 0;

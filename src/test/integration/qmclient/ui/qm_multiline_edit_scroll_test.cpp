@@ -3,6 +3,7 @@
 #include <engine/keys.h>
 
 #include <game/client/lineinput.h>
+#include <game/client/QmUi/UiTextCaret.h>
 #include <game/client/ui.h>
 
 #include <test/support/qm_real_ui_fixture.h>
@@ -184,4 +185,21 @@ TEST_F(QmMultilineEditScroll, ZeroHeightAnchorWrapsUpwardAndRestoresSingleLine)
 		EXPECT_NEAR(Restored.m_Y + Restored.m_H, Anchor.y, 0.001f);
 		m_Field.Deactivate();
 	}
+}
+
+TEST_F(QmMultilineEditScroll, CursorMoveHoldsCaretVisibleForAFullBlinkPhase)
+{
+	m_Field.Set("abc");
+	Focus();
+	// 清掉 Focus 帧可能留下的保持窗口，确保断言只由本次方向键移位触发。
+	m_Field.KeepCaretVisibleUntil(0.0);
+	ASSERT_FALSE(m_Field.CaretHeldVisible(qm_text_caret::NowSeconds()));
+
+	ASSERT_TRUE(Key(KEY_LEFT));
+	EXPECT_EQ(m_Field.GetCursorOffset(), 2u);
+	Draw();
+
+	const double Now = qm_text_caret::NowSeconds();
+	EXPECT_TRUE(m_Field.CaretHeldVisible(Now));
+	EXPECT_FALSE(m_Field.CaretHeldVisible(Now + ui_token::motion::CARET_BLINK_PERIOD_SEC + 0.1));
 }
