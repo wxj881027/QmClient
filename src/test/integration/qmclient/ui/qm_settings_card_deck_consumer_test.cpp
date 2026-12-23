@@ -7,6 +7,7 @@
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeSkinListState.h>
+#include <game/client/QmUi/cards/QmProfilesLayout.h>
 #include <game/client/ui_listbox.h>
 #include <game/client/ui_scrollregion.h>
 
@@ -105,12 +106,12 @@ namespace
 			m_Model.SetEntries({{CARD_A, TAB, 1, 0}, {CARD_B, TAB, 2, 0}});
 			m_Layout = ResolveSettingsPageLayout({20, 20, 800, 560}, false, 1.0f);
 		}
-		void Frame(vec2 Position = {900, 600}, bool Pressed = false)
+		void Frame(vec2 Position = {900, 600}, bool Pressed = false, int Button = KEY_MOUSE_1)
 		{
 			const vec2 Pixels = Position * vec2(m_Ui.Graphics()->WindowWidth(), m_Ui.Graphics()->WindowHeight()) / m_Ui.Screen()->Size();
 			const vec2 Delta = Pixels - m_Ui.UpdatedMousePos();
 			m_Ui.OnCursorMove(Delta.x, Delta.y);
-			m_Input.m_HeldKey = Pressed ? KEY_MOUSE_1 : 0;
+			m_Input.m_HeldKey = Pressed ? Button : 0;
 			m_Client.AdvanceFrame();
 			m_Ui.Update();
 		}
@@ -178,6 +179,100 @@ namespace
 			}
 		}
 	};
+
+	class QmProfileGalleryInput : public QmSettingsCardDeckConsumer
+	{
+	protected:
+		CListBox m_List;
+		qm_profiles_layout::SProfileItemIds m_aIds[2];
+		int m_Selected = 0;
+		bool m_ActiveDummy = false;
+		std::vector<int> m_vApplied;
+
+		void SetUp() override
+		{
+			QmSettingsCardDeckConsumer::SetUp();
+			ASSERT_FALSE(HasFatalFailure());
+			CUIElementBase::Init(&m_Ui);
+			m_List.DoAutoSpacing(0.0f);
+		}
+
+		void GalleryFrame(vec2 Pos, int Button = 0)
+		{
+			Frame(Pos, Button != 0, Button);
+			const CUIRect View{20, 20, 200, 40};
+			m_List.SetActive(true);
+			m_List.DoStart(40, 2, 2, 1, m_Selected, &View, false);
+			int RightDoubleClick = -1;
+			for(int i = 0; i < 2; ++i)
+			{
+				const auto Item = m_List.DoNextItem(&m_aIds[i].m_Row, m_Selected == i, -1.0f, vec2(0.0f, 0.0f), 20.0f);
+				if(m_aIds[i].RightDoubleClicked(m_Ui, Item, 20.0f))
+					RightDoubleClick = i;
+			}
+			const auto Action = qm_profiles_layout::FinishProfileGallery(m_List, RightDoubleClick, m_ActiveDummy, m_Ui.DirectTouchInput());
+			m_Selected = Action.m_Selected;
+			if(Action.m_ApplyTo >= 0)
+				m_vApplied.push_back(Action.m_ApplyTo);
+		}
+
+		void Click(float X, int Button)
+		{
+			const vec2 Pos(X, 40);
+			GalleryFrame(Pos);
+			GalleryFrame(Pos, Button);
+			GalleryFrame(Pos);
+		}
+	};
+}
+
+TEST_F(QmProfileGalleryInput, LeftDoubleClickAppliesToMainWhilePlayingDummy)
+{
+	m_ActiveDummy = true;
+	Click(150, KEY_MOUSE_1);
+	EXPECT_EQ(m_Selected, 1);
+	EXPECT_TRUE(m_vApplied.empty());
+	Click(150, KEY_MOUSE_1);
+	EXPECT_EQ(m_vApplied, std::vector<int>{0});
+}
+
+TEST_F(QmProfileGalleryInput, RightDoubleClickAppliesTheClickedIdentityToDummy)
+{
+	Click(150, KEY_MOUSE_2);
+	EXPECT_EQ(m_Selected, 0);
+	EXPECT_TRUE(m_vApplied.empty());
+	Click(150, KEY_MOUSE_2);
+	EXPECT_EQ(m_Selected, 1);
+	EXPECT_EQ(m_vApplied, std::vector<int>{1});
+}
+
+TEST_F(QmProfileGalleryInput, MixedButtonsDoNotApply)
+{
+	Click(150, KEY_MOUSE_1);
+	Click(150, KEY_MOUSE_2);
+	EXPECT_TRUE(m_vApplied.empty());
+}
+
+TEST_F(QmProfileGalleryInput, DifferentCardsAndDeleteAreaDoNotApply)
+{
+	Click(150, KEY_MOUSE_2);
+	Click(50, KEY_MOUSE_2);
+	Click(110, KEY_MOUSE_2);
+	Click(110, KEY_MOUSE_2);
+	Click(110, KEY_MOUSE_1);
+	Click(110, KEY_MOUSE_1);
+	EXPECT_TRUE(m_vApplied.empty());
+}
+
+TEST_F(QmProfileGalleryInput, EnterKeepsApplyingToTheControlledTee)
+{
+	m_ActiveDummy = true;
+	IInput::CEvent Enter{};
+	Enter.m_Key = KEY_RETURN;
+	Enter.m_Flags = IInput::FLAG_PRESS;
+	ASSERT_TRUE(m_Ui.OnInput(Enter));
+	GalleryFrame({50, 40});
+	EXPECT_EQ(m_vApplied, std::vector<int>{1});
 }
 
 TEST_F(QmSettingsCardDeckConsumer, CachedSkinListAcceptsClicksAfterMenuSlidesBackIntoView)

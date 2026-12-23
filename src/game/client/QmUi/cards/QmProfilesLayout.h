@@ -3,6 +3,7 @@
 
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/ui_listbox.h>
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,42 @@ namespace qm_profiles_layout
 {
 	void RenderProfileCard(CUi *pUi, CGameClient *pGameClient, CUIRect Content, const CProfile &Profile,
 		const SSettingsContentMetrics &Metrics, CUIRect *pDots = nullptr);
+
+	struct SProfileItemIds
+	{
+		CButtonContainer m_Row;
+		CButtonContainer m_RightDoubleClick;
+		CButtonContainer m_Delete;
+
+		bool RightDoubleClicked(CUi &Ui, const CListboxItem &Item, float TrailingSize) const
+		{
+			if(!Item.m_Visible || !Ui.MouseButtonClicked(1) || Ui.IsPopupOpen() || Ui.PointerInputSuppressed() ||
+				Ui.ActiveItem() != nullptr || Ui.HotItem() != &m_Row)
+				return false;
+			// 左键由列表处理。右键独立计次，两者都排除行尾的删除区域。
+			const CUIRect Hit = Item.SelectionHitRect(TrailingSize);
+			return Ui.MouseHovered(&Hit) && Ui.DoDoubleClickLogic(&m_RightDoubleClick);
+		}
+	};
+
+	struct SProfileGalleryAction
+	{
+		int m_Selected;
+		int m_ApplyTo = -1;
+	};
+
+	inline SProfileGalleryAction FinishProfileGallery(CListBox &List, int RightDoubleClick, bool ActiveDummy, bool DirectTouch)
+	{
+		const int Selected = List.DoEnd();
+		if(RightDoubleClick >= 0)
+			return {RightDoubleClick, 1};
+		if(!List.WasItemActivated())
+			return {Selected};
+		// 只有鼠标左键双击固定应用到本体，回车和触摸双击仍跟随当前操控的角色。
+		const bool LeftDoubleClick = List.WasItemSelected() && !DirectTouch;
+		return {Selected, !LeftDoubleClick && ActiveDummy ? 1 : 0};
+	}
+
 	struct SProfilesPageLayout
 	{
 		bool m_HeroInline = false;
