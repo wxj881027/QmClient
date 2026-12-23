@@ -131,6 +131,80 @@ struct SScoreInfo
 	bool m_Initialized;
 };
 
+struct SHudMediaIslandFrameCache
+{
+private:
+	uint64_t m_Frame = 0;
+	bool m_Valid = false;
+	bool m_IslandRendered = false;
+	bool m_MediaRequested = false;
+	bool m_HasSession = false;
+
+	template<typename TMedia>
+	bool RequestSession(TMedia &Media)
+	{
+		if(!m_MediaRequested)
+		{
+			m_HasSession = Media.GetStateSnapshot(m_MediaState);
+			m_MediaRequested = true;
+		}
+		return m_HasSession;
+	}
+
+public:
+	bool m_HasMediaState = false;
+	CSystemMediaControls::SState m_MediaState{};
+	bool m_LyricsActive = false;
+	int m_LyricsRowCount = 0;
+	ColorRGBA m_LyricsColor = ColorRGBA(0.97f, 0.98f, 1.0f, 0.90f);
+	int m_SpectatorCount = 0;
+	SHudFrozenTeamInfo m_FrozenTeam;
+	bool m_HasVisible = false;
+	bool m_AvoidanceValid = false;
+	float m_AvoidanceRight = 0.0f;
+
+	void Reset() { *this = {}; }
+
+	void MarkIslandRendered() { m_IslandRendered = true; }
+	bool IslandRendered(uint64_t Frame) const { return m_Valid && m_Frame == Frame && m_IslandRendered; }
+
+	bool BeginFrame(uint64_t Frame)
+	{
+		if(m_Valid && m_Frame == Frame)
+			return false;
+		Reset();
+		m_Frame = Frame;
+		m_Valid = true;
+		return true;
+	}
+
+	template<typename TMedia>
+	void ReadMedia(bool ShowMedia, TMedia &Media)
+	{
+		m_HasMediaState = ShowMedia && RequestSession(Media);
+	}
+
+	// 独立歌词只使用播放状态判断暂停超时，不因此在主岛显示媒体信息。
+	template<typename TMedia>
+	bool PlayingForLyrics(bool HasLyrics, TMedia &Media)
+	{
+		return HasLyrics && RequestSession(Media) && m_MediaState.m_Playing;
+	}
+
+	// 仅缓存布局所需的行数和间奏状态。正文和进度由绘制入口读取同一份呈现帧。
+	template<typename TReadLyrics>
+	void ReadInlineLyrics(bool LyricsInHud, bool Detached, TReadLyrics &&ReadLyrics)
+	{
+		if(!LyricsInHud || Detached)
+			return;
+		const auto &Lyrics = ReadLyrics();
+		m_LyricsActive = Lyrics.m_Active;
+		m_LyricsRowCount = Lyrics.m_RowCount;
+	}
+
+	bool HasInlineLyrics() const { return m_LyricsActive || m_LyricsRowCount > 0; }
+};
+
 class CHud : public CComponent
 {
 	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = 3;
@@ -397,30 +471,6 @@ class CHud : public CComponent
 		}
 	};
 	SHudMediaIslandAnimState m_MediaIslandAnimState;
-	struct SHudMediaIslandFrameCache
-	{
-		uint64_t m_Frame = 0;
-		bool m_Valid = false;
-		bool m_HasMediaState = false;
-		CSystemMediaControls::SState m_MediaState{};
-		bool m_ShowLyrics = false;
-		bool m_LyricsActive = false;
-		char m_aLyrics[1024] = {};
-		char m_aLyricsTranslation[1024] = {};
-		int m_LyricsRowCount = 0;
-		ColorRGBA m_LyricsColor = ColorRGBA(0.97f, 0.98f, 1.0f, 0.90f);
-		int m_SpectatorCount = 0;
-		SHudFrozenTeamInfo m_FrozenTeam;
-		bool m_HasVisible = false;
-		bool m_AvoidanceValid = false;
-		float m_AvoidanceRight = 0.0f;
-
-		void Reset()
-		{
-			*this = {};
-			m_LyricsColor = ColorRGBA(0.97f, 0.98f, 1.0f, 0.90f);
-		}
-	};
 	mutable SHudMediaIslandFrameCache m_MediaIslandFrameCache;
 	IGraphics::CRenderTargetHandle m_DummyMiniViewRenderTarget;
 	int m_DummyMiniViewRenderTargetWidth = 0;
@@ -521,7 +571,7 @@ class CHud : public CComponent
 	void RenderCursor();
 
 	void RenderTextInfo();
-	void RenderFrozenHud();
+	void RenderFrozenHud(bool IslandVisible);
 	void RenderSwapCountdown();
 	void RenderSwitchCountdowns();
 	void UpdateSwitchCountdownTracker();
@@ -548,6 +598,7 @@ class CHud : public CComponent
 	bool HasIncomingSwapSlice() const;
 	float GetTopIslandAvoidanceRight() const;
 	IGraphics::CRenderTargetHandle MediaIslandBlurBackdrop();
+	void HideMediaIsland();
 	void RenderMediaIsland(bool HideLyrics);
 	void UpdateIslandIdle(bool Unobstructed, bool MediaChanged);
 	qm_finish_summary::CSurface m_FinishSummarySurface;
@@ -618,6 +669,7 @@ public:
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	void HandleSpamProtectionMessage(const char *pMessage);
 	const CUIRect &FrozenHudRect() const { return m_FrozenHudRect; }
+	bool MediaIslandActive() const { return InterfacesInitialized() && m_MediaIslandFrameCache.IslandRendered(Client()->PerfFrame()); }
 	void RenderNinjaBarPos(float x, float y, float Width, float Height, float Progress, float Alpha = 1.0f);
 	void RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int TeeClientId, bool AnimateTee, int Corners);
 	void RenderProgressBar(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int Corners = IGraphics::CORNER_ALL);

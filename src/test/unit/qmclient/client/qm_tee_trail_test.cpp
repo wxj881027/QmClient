@@ -1,4 +1,5 @@
 #include <game/client/components/tclient/qm_tee_trail.h>
+#include <game/client/components/tclient/trails.h>
 
 #include <gtest/gtest.h>
 
@@ -1272,4 +1273,100 @@ TEST(QmTeeTrailArtStyles, DecorationGeometryStaysNearTheTrail)
 				EXPECT_LE(Pos.y, MaxY + Margin) << "style " << Style;
 			}
 	}
+}
+
+TEST(QmTeeTrailRuntime, IdleSnapshotsDoNotReadPlayersOrEnumerateEvents)
+{
+	qm_tee_trail::CTrailRuntime Runtime;
+	int Reads = 0;
+	const auto IsActive = [&](int) {
+		++Reads;
+		return true;
+	};
+	const auto Deaths = [&](auto) { ++Reads; };
+
+	Runtime.OnNewSnapshot(false, IsActive, Deaths);
+	Runtime.OnNewSnapshot(true, IsActive, Deaths);
+	EXPECT_FALSE(Runtime.Active());
+	EXPECT_EQ(Reads, 0);
+
+	auto &Run = Runtime.BeginFrame(qm_tee_trail::STYLE_ORIGINAL, 25, 0);
+	Runtime.OnNewSnapshot(true, IsActive, Deaths);
+	EXPECT_EQ(Reads, 0);
+	Run.Sample(0, 0, vec2(10, 20), 1.0, 4);
+	Runtime.OnNewSnapshot(false, IsActive, Deaths);
+	Runtime.OnNewSnapshot(false, IsActive, Deaths);
+	Runtime.OnNewSnapshot(true, IsActive, Deaths);
+	EXPECT_FALSE(Runtime.Active());
+	EXPECT_EQ(Reads, 0);
+}
+
+TEST(QmTeeTrailRuntime, DeathAndDisappearanceOnlyDiscardTheAffectedPlayers)
+{
+	qm_tee_trail::CTrailRuntime Runtime;
+	auto &Run = Runtime.BeginFrame(qm_tee_trail::STYLE_ORIGINAL, 25, 0);
+	for(int ClientId : {0, 1, MAX_CLIENTS - 1})
+		Run.Sample(ClientId, 0, vec2(20, 10), 1.0, 4);
+
+	// 玩家 1 已经重生，只有死亡事件能分隔这两帧之间的轨迹。
+	Runtime.OnNewSnapshot(true, [](int ClientId) { return ClientId != 0; }, [](auto Death) {
+		Death(-1);
+		Death(MAX_CLIENTS);
+		Death(1);
+		Death(1);
+	});
+	for(int ClientId : {0, 1, MAX_CLIENTS - 1})
+	{
+		Run.Sample(ClientId, 0, vec2(32, 10), 2.0, 12).Export(Run.m_vTrail);
+		ASSERT_FALSE(Run.m_vTrail.empty());
+		if(ClientId == MAX_CLIENTS - 1)
+			EXPECT_EQ(Run.m_vTrail.back().m_Pos, vec2(20, 10));
+		else
+			EXPECT_EQ(Run.m_vTrail.size(), 1u);
+	}
+}
+
+TEST(QmTeeTrailRuntime, StopReleasesFrameStorageAndRestartDoesNotJoinOldSamples)
+{
+	qm_tee_trail::CTrailRuntime Runtime;
+	{
+		auto &Run = Runtime.BeginFrame(qm_tee_trail::STYLE_PIXEL, 25, 1);
+		Run.Sample(2, 3, vec2(20, 10), 1.0, 4).Export(Run.m_vTrail);
+		Run.m_vFrameQuads.resize(8);
+		Run.m_vQuads.resize(4);
+		EXPECT_NE(Run.PixelNoiseCache(), nullptr);
+	}
+	Runtime.Stop();
+	Runtime.Stop();
+	EXPECT_FALSE(Runtime.Active());
+
+	auto &Restarted = Runtime.BeginFrame(qm_tee_trail::STYLE_ORIGINAL, 25, 0);
+	EXPECT_TRUE(Runtime.Active());
+	EXPECT_FALSE(Restarted.m_DummyChanged);
+	EXPECT_EQ(Restarted.m_vFrameQuads.capacity(), 0u);
+	EXPECT_EQ(Restarted.m_vQuads.capacity(), 0u);
+	EXPECT_EQ(Restarted.m_vTrail.capacity(), 0u);
+	EXPECT_EQ(Restarted.PixelNoiseCache(), nullptr);
+	EXPECT_FALSE(Restarted.HasSample(2));
+	Restarted.Sample(2, 3, vec2(32, 10), 2.0, 12).Export(Restarted.m_vTrail);
+	ASSERT_EQ(Restarted.m_vTrail.size(), 1u);
+	EXPECT_EQ(Restarted.m_vTrail.front().m_Pos, vec2(32, 10));
+}
+
+TEST(QmTeeTrailRuntime, SwitchingDummyKeepsSamplesButChangingStyleOrLengthClearsThem)
+{
+	qm_tee_trail::CTrailRuntime Runtime;
+	auto &Run = Runtime.BeginFrame(qm_tee_trail::STYLE_ORIGINAL, 25, 0);
+	EXPECT_FALSE(Run.m_DummyChanged);
+	Run.Sample(0, 0, vec2(10, 5), 1.0, 4);
+	EXPECT_TRUE(Runtime.BeginFrame(qm_tee_trail::STYLE_ORIGINAL, 25, 1).m_DummyChanged);
+	Run.Sample(0, 1, vec2(22, 5), 2.0, 12).Export(Run.m_vTrail);
+	ASSERT_GT(Run.m_vTrail.size(), 1u);
+	EXPECT_EQ(Run.m_vTrail.back().m_Pos, vec2(10, 5));
+	EXPECT_FALSE(Runtime.BeginFrame(qm_tee_trail::STYLE_MAGIC, 25, 0).m_DummyChanged);
+	Run.Sample(0, 1, vec2(34, 5), 3.0, 12).Export(Run.m_vTrail);
+	EXPECT_EQ(Run.m_vTrail.size(), 1u);
+	Runtime.BeginFrame(qm_tee_trail::STYLE_MAGIC, 50, 0);
+	Run.Sample(0, 1, vec2(46, 5), 4.0, 12).Export(Run.m_vTrail);
+	EXPECT_EQ(Run.m_vTrail.size(), 1u);
 }

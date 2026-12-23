@@ -21487,3 +21487,19 @@ brazilian_portuguese = "Desative os recursos que não usa e mantenha suas config
 portuguese = "Desativa as funcionalidades que não usas e mantém as tuas definições"
 turkish = "Ayarlarını koruyarak kullanmadığın özellikleri kapat"
 polish = "Wyłącz nieużywane funkcje i zachowaj ustawienia"
+
+[[message]]
+key = "Turning this off restores the classic HUD. Media controls and lyrics stay independent."
+[message.translations]
+simplified_chinese = "关闭后使用旧版 HUD，媒体控制和歌词仍可单独开关。"
+traditional_chinese = "關閉後使用舊版 HUD，媒體控制和歌詞仍可分別開關。"
+japanese = "オフにすると従来の HUD に戻ります。メディア操作と歌詞は個別にオン・オフできます。"
+korean = "끄면 기존 HUD로 돌아갑니다. 미디어 제어와 가사는 각각 켜거나 끌 수 있습니다."
+russian = "При отключении вернётся классический HUD. Управление медиа и текст песни можно включать отдельно."
+german = "Beim Ausschalten erscheint wieder das klassische HUD. Mediensteuerung und Liedtexte lassen sich getrennt ein- und ausschalten."
+spanish = "Al desactivar esta opción, vuelve el HUD clásico. Los controles multimedia y las letras se pueden activar por separado."
+french = "Désactiver cette option rétablit le HUD classique. Les commandes multimédias et les paroles peuvent être activées séparément."
+brazilian_portuguese = "Ao desativar esta opção, o HUD clássico volta a aparecer. Os controles de mídia e as letras podem ser ativados separadamente."
+portuguese = "Ao desativar esta opção, volta a aparecer o HUD clássico. Os controlos multimédia e as letras podem ser ativados em separado."
+turkish = "Bu seçeneği kapattığınızda klasik HUD geri gelir. Medya denetimlerini ve şarkı sözlerini ayrı ayrı açıp kapatabilirsiniz."
+polish = "Po wyłączeniu tej opcji powraca klasyczny HUD. Sterowanie multimediami i teksty piosenek można włączać niezależnie."

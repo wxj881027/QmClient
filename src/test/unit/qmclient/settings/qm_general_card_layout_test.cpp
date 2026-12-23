@@ -51,6 +51,21 @@ protected:
 				Flow.Control("general-demo-directory", m_Metrics.m_LineHeight, Row, ui_token::settings::RowGap(m_Metrics.m_LineSpacing)); });
 	}
 
+	std::string FeatureDetails(CSettingsContentLayoutCache &Cache, const qm_feature_modules::SActivity &Activity, const char *pId)
+	{
+		auto &vRows = Cache.ScratchDeclarations();
+		CUIRect Rect{0, 0, 300, 0};
+		{
+			const CSettingsContentLayoutScope Declare(vRows);
+			CSettingsContentLayoutFlow Flow(Rect);
+			qm_feature_modules::RenderRows(Flow, m_Metrics, g_Config, Activity, true,
+				[](const auto &, const CUIRect &, bool) { return false; }, {}, [](const CUIRect &, const char *) {});
+		}
+		const auto pLayout = Cache.Resolve(vRows, Rect.w, 0, {});
+		const auto *pRow = pLayout->Find(pId);
+		return pRow ? pRow->m_Declaration.m_Text : "";
+	}
+
 	std::shared_ptr<const CSettingsContentLayout> MeasureRecording(float FrameDt = 0.0f, int MotionLevel = 0)
 	{
 		auto &vRows = m_RecordingLayout.ScratchDeclarations();
@@ -70,6 +85,11 @@ TEST_F(CQmGeneralCardLayoutTest, FeatureSwitchesOnlyCommitInputAndKeepPersonalSe
 	g_Config.m_QmLyricsLanguage = 2;
 	g_Config.m_QmSmtcShowHud = 0;
 	g_Config.m_QmVoiceStereo = 1;
+	g_Config.m_QmTeeTrail = 0;
+	g_Config.m_QmTeeTrailLength = 82;
+	g_Config.m_QmTeeTrailOthers = 0;
+	g_Config.m_QmHudIslandEnabled = 1;
+	g_Config.m_QmHudIslandBgOpacity = 49;
 	qm_feature_modules::SActivity Activity{};
 	Activity.m_MediaSupported = true;
 	Activity.m_VoiceSupported = true;
@@ -105,6 +125,21 @@ TEST_F(CQmGeneralCardLayoutTest, FeatureSwitchesOnlyCommitInputAndKeepPersonalSe
 	EXPECT_EQ(g_Config.m_QmLyricsEnable, 0);
 	Render("feature-particles", false);
 	EXPECT_EQ(g_Config.m_Qm3DParticles, 1);
+	Render("feature-trails", true);
+	EXPECT_EQ(g_Config.m_QmTeeTrail, 0);
+	Render("feature-trails", false);
+	EXPECT_EQ(g_Config.m_QmTeeTrail, 1);
+	Render("feature-trails", false);
+	EXPECT_EQ(g_Config.m_QmTeeTrail, 0);
+	EXPECT_EQ(g_Config.m_QmTeeTrailLength, 82);
+	EXPECT_EQ(g_Config.m_QmTeeTrailOthers, 0);
+	Render("feature-island", false);
+	EXPECT_EQ(g_Config.m_QmHudIslandEnabled, 0);
+	EXPECT_EQ(g_Config.m_QmSmtcEnable, 1);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 0);
+	Render("feature-island", false);
+	EXPECT_EQ(g_Config.m_QmHudIslandEnabled, 1);
+	EXPECT_EQ(g_Config.m_QmHudIslandBgOpacity, 49);
 	Render("feature-voice", false);
 	EXPECT_EQ(g_Config.m_QmVoiceEnable, 1);
 	Activity.m_MediaSupported = false;
@@ -122,19 +157,7 @@ TEST_F(CQmGeneralCardLayoutTest, MediaStatusFollowsTheWorkerWhileReenableIsPendi
 	qm_feature_modules::SActivity Activity{};
 	Activity.m_MediaSupported = true;
 	g_Config.m_QmSmtcEnable = 1;
-	const auto MediaDetails = [&]() -> std::string {
-		auto &vRows = Cache.ScratchDeclarations();
-		CUIRect Rect{0, 0, 300, 0};
-		{
-			const CSettingsContentLayoutScope Declare(vRows);
-			CSettingsContentLayoutFlow Flow(Rect);
-			qm_feature_modules::RenderRows(Flow, m_Metrics, g_Config, Activity, true,
-				[](const auto &, const CUIRect &, bool) { return false; }, {}, [](const CUIRect &, const char *) {});
-		}
-		const auto pLayout = Cache.Resolve(vRows, Rect.w, 0, {});
-		const auto *pRow = pLayout->Find("feature-media-info");
-		return pRow ? pRow->m_Declaration.m_Text : "";
-	};
+	const auto MediaDetails = [&] { return FeatureDetails(Cache, Activity, "feature-media-info"); };
 	EXPECT_EQ(MediaDetails().find(Localize("Idle")), 0u);
 	Activity.m_MediaRunning = true;
 	EXPECT_EQ(MediaDetails().find(Localize("Running")), 0u);
@@ -147,6 +170,34 @@ TEST_F(CQmGeneralCardLayoutTest, MediaStatusFollowsTheWorkerWhileReenableIsPendi
 	Activity.m_MediaStopping = false;
 	Activity.m_MediaRunning = true;
 	EXPECT_EQ(MediaDetails().find(Localize("Running")), 0u);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, TrailStatusDistinguishesWaitingForGameplayFromAnActiveSession)
+{
+	CSettingsContentLayoutCache Cache;
+	const auto TrailDetails = [&](bool Active) -> std::string {
+		qm_feature_modules::SActivity Activity{};
+		Activity.m_TrailsActive = Active;
+		return FeatureDetails(Cache, Activity, "feature-trails-info");
+	};
+	g_Config.m_QmTeeTrail = 1;
+	EXPECT_EQ(TrailDetails(false).find(Localize("Idle")), 0u);
+	EXPECT_EQ(TrailDetails(true).find(Localize("Running")), 0u);
+	g_Config.m_QmTeeTrail = 0;
+	EXPECT_EQ(TrailDetails(true).find(Localize("Off")), 0u);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, IslandStatusRequiresAVisibleMainIsland)
+{
+	CSettingsContentLayoutCache Cache;
+	qm_feature_modules::SActivity Activity{};
+	const auto Details = [&] { return FeatureDetails(Cache, Activity, "feature-island-info"); };
+	g_Config.m_QmHudIslandEnabled = 1;
+	EXPECT_EQ(Details().find(Localize("Idle")), 0u);
+	Activity.m_IslandActive = true;
+	EXPECT_EQ(Details().find(Localize("Running")), 0u);
+	g_Config.m_QmHudIslandEnabled = 0;
+	EXPECT_EQ(Details().find(Localize("Off")), 0u);
 }
 
 TEST_F(CQmGeneralCardLayoutTest, FeatureDetailsWrapBeforeTheNextSwitchInNarrowColumns)

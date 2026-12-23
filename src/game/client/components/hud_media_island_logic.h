@@ -1881,6 +1881,22 @@ struct SHudIslandVoteRows
 	float m_TargetBottomHeight = 0.0f;
 };
 
+enum class EHudMediaIslandFrameAction
+{
+	IDLE,
+	RENDER,
+	HIDE,
+};
+
+// HUD 暂时隐藏时保留之前的布局，内容消失或关闭灵动岛时才结算一次退场。
+template<typename THasContent>
+EHudMediaIslandFrameAction QmHudMediaIslandFrameAction(bool IslandEnabled, bool HudVisible, bool WasVisible, THasContent &&HasContent)
+{
+	if(IslandEnabled && (HudVisible || WasVisible) && HasContent())
+		return HudVisible ? EHudMediaIslandFrameAction::RENDER : EHudMediaIslandFrameAction::IDLE;
+	return WasVisible ? EHudMediaIslandFrameAction::HIDE : EHudMediaIslandFrameAction::IDLE;
+}
+
 // 灵动岛总开关关闭时，可见区域与 HUD 避让都必须清空。
 inline bool QmHudMediaIslandVisible(bool IslandEnabled, bool FrameCacheVisible, bool SwapSliceActive, bool VoteVisible)
 {

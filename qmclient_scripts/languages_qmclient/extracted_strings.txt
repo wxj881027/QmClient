@@ -6128,6 +6128,7 @@ Turn on one option at a time: switching tee or closing chat can throw away a mes
 Turn sound on, then pick a device; the list comes from the audio backend at startup.
 Turning point (%d to %d blocks/s)
 Turning this off only changes your display.
+Turning this off restores the classic HUD. Media controls and lyrics stay independent.
 Turns controller input on and maps stick axes to aiming, with speed settings for play and for menus.
 Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box.
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.

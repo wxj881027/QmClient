@@ -90,6 +90,37 @@ TEST(QmHudMediaIslandEntranceSpring, HiddenRelaxesAndReappearInheritsVelocity)
 	EXPECT_LT(Continued.m_DropProgress, 1.0f);
 }
 
+TEST(QmHudMediaIslandEntranceSpring, OneHideRequestPreservesTheTrajectoryOnRapidReopen)
+{
+	const CScopedTestConfig ConfigScope;
+	g_Config.m_QmUiMotionLevel = 2;
+	CUiV2AnimationRuntime Once;
+	CUiV2AnimationRuntime Repeated;
+	for(auto *pRuntime : {&Once, &Repeated})
+	{
+		QmHudMediaIslandResolveEntranceSprings(*pRuntime, 201, 202, true);
+		AdvanceIslandRuntime(*pRuntime, 0.8f);
+		QmHudMediaIslandResolveEntranceSprings(*pRuntime, 201, 202, true);
+		AdvanceIslandRuntime(*pRuntime, 0.1f);
+		QmHudMediaIslandResolveEntranceSprings(*pRuntime, 201, 202, false);
+	}
+	for(int Frame = 0; Frame < 5; ++Frame)
+	{
+		Once.Advance(1.0f / 60.0f);
+		Repeated.Advance(1.0f / 60.0f);
+		QmHudMediaIslandResolveEntranceSprings(Repeated, 201, 202, false);
+	}
+	for(int Frame = 0; Frame < 10; ++Frame)
+	{
+		const auto Actual = QmHudMediaIslandResolveEntranceSprings(Once, 201, 202, true);
+		const auto Reference = QmHudMediaIslandResolveEntranceSprings(Repeated, 201, 202, true);
+		EXPECT_NEAR(Actual.m_DropProgress, Reference.m_DropProgress, 1e-5f);
+		EXPECT_NEAR(Actual.m_ExpandProgress, Reference.m_ExpandProgress, 1e-5f);
+		Once.Advance(1.0f / 60.0f);
+		Repeated.Advance(1.0f / 60.0f);
+	}
+}
+
 TEST(QmHudMediaIslandEntranceSpring, MotionLevelZeroSnapsToSettled)
 {
 	const CScopedTestConfig ConfigScope;
