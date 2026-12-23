@@ -24,6 +24,7 @@ namespace
 		{Localizable("Enable system media control"), "qm_smtc_enable", "系统媒体控制 SMTC MPRIS"},
 		{Localizable("Enable lyrics"), "qm_lyrics_enable", "歌词"},
 		{Localizable("Enable tee trails"), "qm_tee_trail", "启用 Tee 拖尾 角色拖尾 移动拖尾"},
+		{Localizable("Enable Dynamic Island"), "qm_hud_island_enabled", "启用灵动岛 灵动岛 旧版 HUD 原始样式"},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:feature_modules", qm_feature_modules);
 }

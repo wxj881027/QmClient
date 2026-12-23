@@ -88,6 +88,8 @@ TEST_F(CQmGeneralCardLayoutTest, FeatureSwitchesOnlyCommitInputAndKeepPersonalSe
 	g_Config.m_QmTeeTrail = 0;
 	g_Config.m_QmTeeTrailLength = 82;
 	g_Config.m_QmTeeTrailOthers = 0;
+	g_Config.m_QmHudIslandEnabled = 1;
+	g_Config.m_QmHudIslandBgOpacity = 49;
 	qm_feature_modules::SActivity Activity{};
 	Activity.m_MediaSupported = true;
 	Activity.m_VoiceSupported = true;
@@ -131,6 +133,13 @@ TEST_F(CQmGeneralCardLayoutTest, FeatureSwitchesOnlyCommitInputAndKeepPersonalSe
 	EXPECT_EQ(g_Config.m_QmTeeTrail, 0);
 	EXPECT_EQ(g_Config.m_QmTeeTrailLength, 82);
 	EXPECT_EQ(g_Config.m_QmTeeTrailOthers, 0);
+	Render("feature-island", false);
+	EXPECT_EQ(g_Config.m_QmHudIslandEnabled, 0);
+	EXPECT_EQ(g_Config.m_QmSmtcEnable, 1);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 0);
+	Render("feature-island", false);
+	EXPECT_EQ(g_Config.m_QmHudIslandEnabled, 1);
+	EXPECT_EQ(g_Config.m_QmHudIslandBgOpacity, 49);
 	Render("feature-voice", false);
 	EXPECT_EQ(g_Config.m_QmVoiceEnable, 1);
 	Activity.m_MediaSupported = false;
@@ -176,6 +185,19 @@ TEST_F(CQmGeneralCardLayoutTest, TrailStatusDistinguishesWaitingForGameplayFromA
 	EXPECT_EQ(TrailDetails(true).find(Localize("Running")), 0u);
 	g_Config.m_QmTeeTrail = 0;
 	EXPECT_EQ(TrailDetails(true).find(Localize("Off")), 0u);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, IslandStatusRequiresAVisibleMainIsland)
+{
+	CSettingsContentLayoutCache Cache;
+	qm_feature_modules::SActivity Activity{};
+	const auto Details = [&] { return FeatureDetails(Cache, Activity, "feature-island-info"); };
+	g_Config.m_QmHudIslandEnabled = 1;
+	EXPECT_EQ(Details().find(Localize("Idle")), 0u);
+	Activity.m_IslandActive = true;
+	EXPECT_EQ(Details().find(Localize("Running")), 0u);
+	g_Config.m_QmHudIslandEnabled = 0;
+	EXPECT_EQ(Details().find(Localize("Off")), 0u);
 }
 
 TEST_F(CQmGeneralCardLayoutTest, FeatureDetailsWrapBeforeTheNextSwitchInNarrowColumns)

@@ -20,6 +20,22 @@ namespace
 	};
 }
 
+TEST(QmHudMediaIslandContent, OnlyTheFrameThatDrewTheIslandReportsItRunning)
+{
+	SHudMediaIslandFrameCache Cache;
+	EXPECT_FALSE(Cache.IslandRendered(0));
+	ASSERT_TRUE(Cache.BeginFrame(0));
+	EXPECT_FALSE(Cache.IslandRendered(0));
+	Cache.MarkIslandRendered();
+	EXPECT_TRUE(Cache.IslandRendered(0));
+	EXPECT_FALSE(Cache.IslandRendered(1));
+	ASSERT_TRUE(Cache.BeginFrame(1));
+	EXPECT_FALSE(Cache.IslandRendered(1));
+	Cache.MarkIslandRendered();
+	Cache.Reset();
+	EXPECT_FALSE(Cache.IslandRendered(1));
+}
+
 TEST(QmHudMediaIslandContent, DetachedLyricsReadPlaybackOnlyWhenNeededAndNeverEnableMetadata)
 {
 	SHudMediaIslandFrameCache Cache;

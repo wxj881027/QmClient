@@ -136,6 +136,7 @@ struct SHudMediaIslandFrameCache
 private:
 	uint64_t m_Frame = 0;
 	bool m_Valid = false;
+	bool m_IslandRendered = false;
 	bool m_MediaRequested = false;
 	bool m_HasSession = false;
 
@@ -163,6 +164,9 @@ public:
 	float m_AvoidanceRight = 0.0f;
 
 	void Reset() { *this = {}; }
+
+	void MarkIslandRendered() { m_IslandRendered = true; }
+	bool IslandRendered(uint64_t Frame) const { return m_Valid && m_Frame == Frame && m_IslandRendered; }
 
 	bool BeginFrame(uint64_t Frame)
 	{
@@ -665,6 +669,7 @@ public:
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	void HandleSpamProtectionMessage(const char *pMessage);
 	const CUIRect &FrozenHudRect() const { return m_FrozenHudRect; }
+	bool MediaIslandActive() const { return InterfacesInitialized() && m_MediaIslandFrameCache.IslandRendered(Client()->PerfFrame()); }
 	void RenderNinjaBarPos(float x, float y, float Width, float Height, float Progress, float Alpha = 1.0f);
 	void RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int TeeClientId, bool AnimateTee, int Corners);
 	void RenderProgressBar(const CUIRect &BarRect, float Progress, const ColorRGBA &FillColor, int Corners = IGraphics::CORNER_ALL);

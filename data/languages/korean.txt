@@ -17978,6 +17978,9 @@ Turning point (%d to %d blocks/s)
 Turning this off only changes your display.
 == 끄면 내 화면의 표시만 변경됩니다.
 
+Turning this off restores the classic HUD. Media controls and lyrics stay independent.
+== 끄면 기존 HUD로 돌아갑니다. 미디어 제어와 가사는 각각 켜거나 끌 수 있습니다.
+
 Turns controller input on and maps stick axes to aiming, with speed settings for play and for menus.
 == 컨트롤러 입력을 켜고 스틱 축을 조준에 연결하며, 플레이와 메뉴 각각의 속도 설정을 제공합니다.
 

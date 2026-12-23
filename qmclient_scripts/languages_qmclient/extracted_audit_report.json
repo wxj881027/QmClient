@@ -1,9 +1,9 @@
 {
   "summary": {
-    "must_i18n": 12023,
-    "business_data": 14930,
-    "test_only": 10744,
-    "needs_review": 6046,
+    "must_i18n": 12029,
+    "business_data": 14933,
+    "test_only": 10754,
+    "needs_review": 6048,
     "violation": 0
   },
   "must_i18n": [
@@ -26217,182 +26217,182 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 180,
+      "line": 182,
       "text": "Dynamic Camera",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 189,
+      "line": 191,
       "text": "Smooth Dynamic Camera",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 200,
+      "line": 202,
       "text": "Switch weapon on pickup",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 202,
+      "line": 204,
       "text": "Switch weapon when out of ammo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 208,
+      "line": 210,
       "text": "Respawn default weapon (when owned)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 210,
+      "line": 212,
       "text": "Grenade",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 210,
+      "line": 212,
       "text": "Hammer",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 210,
+      "line": 212,
       "text": "Laser",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 210,
+      "line": 212,
       "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 210,
+      "line": 212,
       "text": "Pistol",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 210,
+      "line": 212,
       "text": "Shotgun",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 241,
+      "line": 243,
       "text": "Skip the main menu",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 266,
+      "line": 268,
       "text": "Update channel",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 268,
+      "line": 270,
       "text": "Preview",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 268,
+      "line": 270,
       "text": "Stable",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 279,
+      "line": 281,
       "text": "Check for updates automatically",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 286,
+      "line": 288,
       "text": "Install downloaded updates when quitting",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 293,
+      "line": 295,
       "text": "Check for updates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 305,
+      "line": 307,
       "text": "Check for updates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 336,
+      "line": 338,
       "text": "Start recording only on connect",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 339,
+      "line": 341,
       "text": "Save the best demo of each race",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 342,
+      "line": 344,
       "text": "Automatically copy manual screenshots to clipboard",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 344,
+      "line": 346,
       "text": "Automatically add a watermark to screenshots",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 354,
+      "line": 356,
       "text": "Demos directory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 356,
+      "line": 358,
       "text": "Videos directory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 370,
+      "line": 372,
       "text": "Open downloads folder",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -42681,350 +42681,364 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 34,
-      "text": "Update channel",
+      "line": 26,
+      "text": "Enable tee trails",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 35,
-      "text": "Check for updates automatically",
+      "line": 27,
+      "text": "Enable Dynamic Island",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 36,
-      "text": "Install downloaded updates when quitting",
+      "text": "Update channel",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 37,
+      "text": "Check for updates automatically",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "line": 38,
+      "text": "Install downloaded updates when quitting",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "line": 39,
       "text": "Check for updates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 46,
+      "line": 48,
       "text": "Dynamic Camera",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 47,
+      "line": 49,
       "text": "Smooth Dynamic Camera",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 48,
+      "line": 50,
       "text": "Switch weapon on pickup",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 49,
+      "line": 51,
       "text": "Switch weapon when out of ammo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 52,
+      "line": 54,
       "text": "Respawn default weapon (when owned)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 65,
+      "line": 67,
       "text": "Follow system language",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 66,
+      "line": 68,
       "text": "Language",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 77,
+      "line": 79,
       "text": "Automatically copy manual screenshots to clipboard",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 79,
+      "line": 81,
       "text": "Automatically add a watermark to screenshots",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 80,
+      "line": 82,
       "text": "Custom watermark text",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 81,
+      "line": 83,
       "text": "Show timestamp on screenshots",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 82,
+      "line": 84,
       "text": "Show map name on screenshots",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 83,
+      "line": 85,
       "text": "Watermark position",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 84,
+      "line": 86,
       "text": "Bottom left",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 85,
+      "line": 87,
       "text": "Bottom right",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 86,
+      "line": 88,
       "text": "Top left",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 87,
+      "line": 89,
       "text": "Top right",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 93,
+      "line": 95,
       "text": "Automatically create statboard csv",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 94,
+      "line": 96,
       "text": "Automatically record demos",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 95,
+      "line": 97,
       "text": "Start recording only on connect",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 96,
+      "line": 98,
       "text": "Save the best demo of each race",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 97,
+      "line": 99,
       "text": "Automatically take game over screenshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 98,
+      "line": 100,
       "text": "Automatically take statboard screenshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 99,
+      "line": 101,
       "text": "Max CSVs",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 100,
+      "line": 102,
       "text": "Max automatic screenshots",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 101,
+      "line": 103,
       "text": "Max statboard screenshots",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 102,
+      "line": 104,
       "text": "Max demos",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 103,
+      "line": 105,
       "text": "Demo directory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 104,
+      "line": 106,
       "text": "Video directory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 105,
+      "line": 107,
       "text": "Screenshot directory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 106,
+      "line": 108,
       "text": "Ghosts directory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 124,
+      "line": 126,
       "text": "Configuration packages",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 125,
+      "line": 127,
       "text": "Export configuration package",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 126,
+      "line": 128,
       "text": "Import configuration package",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 127,
+      "line": 129,
       "text": "Bind Menus",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 128,
+      "line": 130,
       "text": "Settings file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 129,
+      "line": 131,
       "text": "Saves file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 130,
+      "line": 132,
       "text": "Config directory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 131,
+      "line": 133,
       "text": "Personal identities",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 132,
+      "line": 134,
       "text": "War List",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 133,
+      "line": 135,
       "text": "Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 134,
+      "line": 136,
       "text": "Copy a .qmconfig file into the package folder, then refresh.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 135,
+      "line": 137,
       "text": "Remove",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 136,
+      "line": 138,
       "text": "Complete restore replaces the listed files. A backup is saved before importing. The client will restart.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 137,
+      "line": 139,
       "text": "Replace settings, binds and the listed cfg files, then restart? The current configuration will be backed up first.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 138,
+      "line": 140,
       "text": "Select a configuration package to preview its contents.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -49478,98 +49492,126 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 50,
+      "line": 52,
       "text": "Enable 3D background particles",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 51,
+      "line": 53,
       "text": "Simulate and draw particles behind the map.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 52,
+      "line": 54,
       "text": "Enable voice",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 53,
+      "line": 55,
       "text": "Talk and listen in game. Speaking requires microphone access.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 54,
+      "line": 56,
       "text": "Enable system media control",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 55,
+      "line": 57,
       "text": "Read and control playback through the system media session.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 56,
+      "line": 58,
       "text": "Enable lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 57,
+      "line": 59,
       "text": "Follow the current song. Spotify and NetEase need system media control.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 57,
+      "line": 59,
       "text": "Player detected",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 74,
-      "text": "Off",
+      "line": 60,
+      "text": "Enable tee trails",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 76,
-      "text": "Unavailable",
+      "line": 61,
+      "text": "Shows a trail behind Tees so their recent movement stays visible.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 78,
-      "text": "Stopping…",
+      "line": 62,
+      "text": "Enable Dynamic Island",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
+      "line": 63,
+      "text": "Turning this off restores the classic HUD. Media controls and lyrics stay independent.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
       "line": 80,
-      "text": "Running",
+      "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
       "line": 82,
+      "text": "Unavailable",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
+      "line": 84,
+      "text": "Stopping…",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
+      "line": 86,
+      "text": "Running",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
+      "line": 88,
       "text": "Idle",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -51641,176 +51683,197 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2938,
+      "line": 2937,
       "text": "Connection Problems…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2954,
+      "line": 2953,
       "text": "Please balance teams!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6030,
+      "line": 6018,
       "text": "Key Sticking: ?",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6032,
+      "line": 6020,
       "text": "Key Sticking: On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6034,
+      "line": 6022,
       "text": "Key Sticking: Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6036,
+      "line": 6024,
       "text": "Key Sticking: Reset Self",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6042,
+      "line": 6030,
       "text": "Normal",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6044,
+      "line": 6032,
       "text": "DF",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6046,
+      "line": 6034,
       "text": "HDF",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6048,
+      "line": 6036,
       "text": "Custom",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6049,
+      "line": 6037,
       "text": "Hammer: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6055,
+      "line": 6043,
       "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6055,
+      "line": 6043,
       "text": "On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6056,
+      "line": 6044,
       "text": "Dummy Control: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6062,
+      "line": 6050,
       "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6062,
+      "line": 6050,
       "text": "On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6064,
+      "line": 6052,
       "text": "Dummy copy: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6412,
+      "line": 6400,
       "text": "Position:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6457,
+      "line": 6445,
       "text": "Speed:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6494,
+      "line": 6482,
       "text": "Angle:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6527,
+      "line": 6515,
       "text": "Alive: %.1fs/%.1fs",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6537,
+      "line": 6525,
       "text": "Rescue/Freeze: %d/%d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6549,
+      "line": 6537,
       "text": "Hooking L/R: %.0f%%/%.0f%%",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6562,
+      "line": 6550,
       "text": "Map Progress: %.1f%%",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6564,
+      "line": 6552,
       "text": "Map Progress: --",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 6786,
+      "text": "Multi-View",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 6788,
+      "text": "Free-View",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 6793,
+      "text": "Following %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -51823,154 +51886,133 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6800,
-      "text": "Free-View",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 6805,
-      "text": "Following %s",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 6810,
-      "text": "Multi-View",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 6819,
+      "line": 6807,
       "text": "Following %d: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6821,
+      "line": 6809,
       "text": "Following %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6825,
+      "line": 6813,
       "text": "Free-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6827,
+      "line": 6815,
       "text": "AUTO",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7571,
+      "line": 7554,
       "text": "Drown deaths",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7589,
+      "line": 7572,
       "text": "Teammate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7594,
+      "line": 7577,
       "text": "More teammates...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7629,
+      "line": 7612,
       "text": "Teammate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7664,
+      "line": 7647,
       "text": "More teammates...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7778,
+      "line": 7761,
       "text": "Ahead",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7779,
+      "line": 7762,
       "text": "Behind",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7965,
+      "line": 7948,
       "text": "Server best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7984,
+      "line": 7967,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7999,
+      "line": 7982,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8033,
+      "line": 8016,
       "text": "Lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8033,
+      "line": 8016,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8034,
+      "line": 8017,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8063,
+      "line": 8046,
       "text": "Available practice commands: ",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8063,
+      "line": 8046,
       "text": "Fast practice",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -95785,161 +95827,161 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 151,
+      "line": 153,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 172,
+      "line": 174,
       "text": "deck:general-game",
       "category": "business_data",
       "reason": "settings matcher, command, or serialized config token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 180,
+      "line": 182,
       "text": "general-dynamic-camera",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 189,
+      "line": 191,
       "text": "general-smooth-dynamic-camera",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 200,
+      "line": 202,
       "text": "general-switch-weapon-pickup",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 202,
+      "line": 204,
       "text": "general-switch-weapon-out-of-ammo",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 219,
+      "line": 221,
       "text": "deck:general-language",
       "category": "business_data",
       "reason": "settings matcher, command, or serialized config token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 234,
+      "line": 236,
       "text": "deck:general-client",
       "category": "business_data",
       "reason": "settings matcher, command, or serialized config token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 241,
+      "line": 243,
       "text": "general-skip-main-menu",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 253,
+      "line": 255,
       "text": "deck:general-update",
       "category": "business_data",
       "reason": "settings matcher, command, or serialized config token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 266,
+      "line": 268,
       "text": "general-update-channel",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 279,
+      "line": 281,
       "text": "general-update-auto-check",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 286,
+      "line": 288,
       "text": "general-update-install-on-exit",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 305,
+      "line": 307,
       "text": "general-update-open",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 313,
+      "line": 315,
       "text": "deck:general-recording",
       "category": "business_data",
       "reason": "settings matcher, command, or serialized config token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 336,
+      "line": 338,
       "text": "general-auto-demo-on-connect",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 339,
+      "line": 341,
       "text": "general-auto-race-record",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 342,
+      "line": 344,
       "text": "general-screenshot-clipboard",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 344,
+      "line": 346,
       "text": "screenshot-watermark",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 354,
+      "line": 356,
       "text": "general-mobile-demos",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 356,
+      "line": 358,
       "text": "general-mobile-videos",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 370,
+      "line": 372,
       "text": "general-mobile-downloads",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogGeneral.cpp",
-      "line": 385,
+      "line": 387,
       "text": "deck:tclient-info-files",
       "category": "business_data",
       "reason": "settings matcher, command, or serialized config token"
@@ -108497,238 +108539,252 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "line": 26,
+      "text": "qm_tee_trail",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 27,
+      "text": "qm_hud_island_enabled",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "line": 29,
       "text": "qm:feature_modules",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 34,
+      "line": 36,
       "text": "qm_update_preview_channel",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 35,
+      "line": 37,
       "text": "qm_update_auto_check",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 36,
+      "line": 38,
       "text": "qm_update_install_on_exit",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 50,
+      "line": 52,
       "text": "cl_autoswitch_weapons",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 51,
+      "line": 53,
       "text": "cl_autoswitch_weapons_out_of_ammo",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 52,
+      "line": 54,
       "text": "qm_spawn_weapon",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 53,
+      "line": 55,
       "text": "cl_dyncam",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 54,
+      "line": 56,
       "text": "cl_dyncam_smoothness",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 55,
+      "line": 57,
       "text": "cl_dyncam_stabilizing",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 56,
+      "line": 58,
       "text": "cl_mouse_followfactor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 65,
+      "line": 67,
       "text": "qm_language_follow_system",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 67,
+      "line": 69,
       "text": "cl_languagefile",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 77,
+      "line": 79,
       "text": "qm_screenshot_clipboard",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 88,
+      "line": 90,
       "text": "qm_screenshot_watermark",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 89,
+      "line": 91,
       "text": "qm_screenshot_watermark_timestamp",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 90,
+      "line": 92,
       "text": "qm_screenshot_watermark_map",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 91,
+      "line": 93,
       "text": "qm_screenshot_watermark_position",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 92,
+      "line": 94,
       "text": "qm_screenshot_watermark_text",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 95,
+      "line": 97,
       "text": "cl_auto_demo_on_connect",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 96,
+      "line": 98,
       "text": "cl_auto_race_record",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 103,
+      "line": 105,
       "text": "qm_demo_directory",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 104,
+      "line": 106,
       "text": "qm_video_directory",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 105,
+      "line": 107,
       "text": "qm_screenshot_directory",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 106,
+      "line": 108,
       "text": "qm_ghost_directory",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 107,
+      "line": 109,
       "text": "cl_auto_csv",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 108,
+      "line": 110,
       "text": "cl_auto_csv_max",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 109,
+      "line": 111,
       "text": "cl_auto_demo_max",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 110,
+      "line": 112,
       "text": "cl_auto_demo_record",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 111,
+      "line": 113,
       "text": "cl_auto_screenshot",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 112,
+      "line": 114,
       "text": "cl_auto_screenshot_max",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 113,
+      "line": 115,
       "text": "cl_auto_statboard_screenshot",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 114,
+      "line": 116,
       "text": "cl_auto_statboard_screenshot_max",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 115,
+      "line": 117,
       "text": "qm_ghost_directory",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -113019,7 +113075,7 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmFeatureModules.h",
-      "line": 83,
+      "line": 89,
       "text": "%s · %s",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -119977,350 +120033,357 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2268,
+      "line": 2267,
       "text": "x_ninja",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2471,
+      "line": 2470,
       "text": "开关#%d:%",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2471,
+      "line": 2470,
       "text": "秒",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2473,
+      "line": 2472,
       "text": "  ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2793,
+      "line": 2792,
       "text": "switch_countdown",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2909,
+      "line": 2908,
       "text": "hook_countdown",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2937,
+      "line": 2936,
       "text": "connection_warning",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2953,
+      "line": 2952,
       "text": "teambalance_warning",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3450,
+      "line": 3429,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3455,
+      "line": 3434,
       "text": "00:00",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3470,
+      "line": 3449,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3471,
+      "line": 3450,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3472,
+      "line": 3451,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3521,
+      "line": 3500,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3534,
+      "line": 3513,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3861,
+      "line": 3850,
       "text": "vote_alpha",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3861,
+      "line": 3850,
       "text": "vote_compact",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3861,
+      "line": 3850,
       "text": "vote_no",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3861,
+      "line": 3850,
       "text": "vote_yes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3888,
+      "line": 3877,
       "text": "vote_alpha",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3889,
+      "line": 3878,
       "text": "vote_compact",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3891,
+      "line": 3880,
       "text": "vote_yes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3892,
+      "line": 3881,
       "text": "vote_no",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3988,
+      "line": 3975,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4000,
+      "line": 3987,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4005,
+      "line": 3992,
       "text": "00:00",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4011,
+      "line": 3998,
       "text": "CP%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4055,
+      "line": 4042,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4056,
+      "line": 4043,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4057,
+      "line": 4044,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4130,
+      "line": 4117,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4216,
+      "line": 4203,
       "text": "cover_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4217,
+      "line": 4204,
       "text": "cover_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4218,
+      "line": 4205,
       "text": "track_title_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4219,
+      "line": 4206,
       "text": "track_title_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4220,
+      "line": 4207,
       "text": "track_meta_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4221,
+      "line": 4208,
       "text": "track_meta_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4224,
+      "line": 4211,
       "text": "entrance_drop",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4224,
+      "line": 4211,
       "text": "entrance_expand",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4231,
+      "line": 4218,
       "text": "capsule_morph",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4232,
+      "line": 4219,
       "text": "timer_slot",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4235,
+      "line": 4222,
       "text": "panel_extra_half_width",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4882,
+      "line": 4870,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4896,
+      "line": 4884,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4990,
+      "line": 4978,
       "text": "%.1f%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4992,
+      "line": 4980,
       "text": "--",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5234,
+      "line": 5222,
       "text": "vote yes",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5235,
+      "line": 5223,
       "text": "vote no",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5805,
+      "line": 5793,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6216,
+      "line": 6204,
+      "text": "%.2f",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 6423,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -120334,189 +120397,196 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6447,
+      "line": 6467,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6479,
+      "line": 6472,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6484,
+      "line": 6492,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6504,
-      "text": "%.2f",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 6737,
+      "line": 6725,
       "text": "%.1f%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6739,
+      "line": 6727,
       "text": "--",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6803,
+      "line": 6791,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6805,
+      "line": 6793,
       "text": "Spectating",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6819,
+      "line": 6807,
       "text": "Spectating",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6821,
+      "line": 6809,
       "text": "Spectating",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6827,
+      "line": 6815,
       "text": "Spectating Camera Mode Icon",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6995,
+      "line": 6983,
       "text": "Pure Music",
       "category": "business_data",
       "reason": "HUD config default, preview sample, localized alias, or dynamic display template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7015,
+      "line": 7003,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7339,
+      "line": 7005,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 7322,
       "text": "race_effects",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7361,
+      "line": 7344,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7371,
+      "line": 7354,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7376,
+      "line": 7359,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7406,
+      "line": 7389,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7412,
+      "line": 7395,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7443,
+      "line": 7426,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7459,
+      "line": 7442,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7465,
+      "line": 7448,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7486,
+      "line": 7469,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7491,
+      "line": 7474,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7590,
+      "line": 7573,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7630,
+      "line": 7613,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7792,
+      "line": 7775,
+      "text": "%d",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 7776,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -120524,118 +120594,111 @@
     {
       "file": "src/game/client/components/hud.cpp",
       "line": 7793,
-      "text": "%d",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 7810,
       "text": "+%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7812,
+      "line": 7795,
       "text": "+%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7825,
+      "line": 7808,
       "text": "%s %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7826,
+      "line": 7809,
       "text": "%s %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7902,
+      "line": 7885,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7969,
+      "line": 7952,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7969,
+      "line": 7952,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7969,
+      "line": 7952,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7989,
+      "line": 7972,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7989,
+      "line": 7972,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7989,
+      "line": 7972,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8002,
+      "line": 7985,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8002,
+      "line": 7985,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8002,
+      "line": 7985,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8072,
+      "line": 8055,
       "text": "island_message",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8091,
+      "line": 8074,
       "text": "practice_island",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -198617,182 +198680,182 @@
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 89,
+      "line": 88,
       "text": "CoverInAlpha * EntranceContentAlpha",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 90,
+      "line": 89,
       "text": "TrackTitleInAlpha * EntranceContentAlpha",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 91,
+      "line": 90,
       "text": "TimerCapsule.m_Alpha * EntranceContentAlpha",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 93,
+      "line": 92,
       "text": "TextBoundingBox(BottomFontSize, aLyricsIslandBuf)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 94,
+      "line": 93,
       "text": "0.42f * EntranceContentAlpha",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 95,
+      "line": 94,
       "text": "SdfItem.m_ContentScale = Item.m_ContentScale * EntranceContentAlpha",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 96,
+      "line": 95,
       "text": "SatelliteIconSize * Item.m_ContentScale * EntranceContentAlpha",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 99,
+      "line": 98,
       "text": "m_MediaIslandLastVisibleRect = HudEditorScope.m_VisibleRect;",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 105,
+      "line": 104,
       "text": "const QmHudEditor::SSnapAxisResult SnapX = QmHudEditor::ResolveAxisSnapEx(",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 111,
+      "line": 110,
       "text": "void CHud::OnRender()",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 113,
+      "line": 112,
       "text": "void CHud::OnMessage",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 127,
+      "line": 126,
       "text": "void CHud::RenderMediaIsland(bool HideLyrics)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 129,
+      "line": 128,
       "text": "float CHud::RenderLegacyMediaInfoAt",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 150,
+      "line": 149,
       "text": "float CHud::GetTopIslandAvoidanceRight() const",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 151,
+      "line": 150,
       "text": "void CHud::RenderMediaIsland(bool HideLyrics)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 153,
+      "line": 152,
       "text": "bool HasVisibleCountdownSatellite() const",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 154,
+      "line": 153,
       "text": "QmHudMediaIslandShouldReserveMainCapsule(HasMediaState, ShowTeam, m_MediaIslandAnimState.HasVisibleCountdownSatellite(), TimerCapsule.m_Visible)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 155,
+      "line": 154,
       "text": "QmHudMediaIslandShouldReserveMainCapsule(HasMediaState, ShowTeam, AnimState.HasVisibleCountdownSatellite(), TimerCapsule.m_Visible)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 157,
+      "line": 156,
       "text": "ShowTeam || ShowInfoStack",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 158,
+      "line": 157,
       "text": "QmHudMediaIslandShouldReserveMainCapsule(HasMediaState, HasSpectatorSatellitePresentation",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 166,
+      "line": 165,
       "text": "#include <game/client/QmUi/QmAnimResolve.h>",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 167,
+      "line": 166,
       "text": "float ResolvePresentationStateValue(",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 169,
+      "line": 168,
       "text": "void CHud::RenderMediaIsland(bool HideLyrics)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 171,
+      "line": 170,
       "text": "float CHud::RenderLegacyMediaInfoAt",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 174,
+      "line": 173,
       "text": "ResolveUiPresentationStateValue(AnimRuntime, CapsuleNode",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/contract/qmclient/client/qm_hud_media_island_contract_test.cpp",
-      "line": 175,
+      "line": 174,
       "text": "ResolveUiPresentationStateValue(AnimRuntime, CoverInNode",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -215879,301 +215942,371 @@
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 792,
+      "line": 786,
+      "text": "Enable tee trails",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 787,
+      "text": "Enable tee trails",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 787,
+      "text": "角色拖尾",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 788,
+      "text": "Enable tee trails",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 788,
+      "text": "角色拖尾",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 789,
+      "text": "Enable Dynamic Island",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 790,
+      "text": "Enable Dynamic Island",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 790,
+      "text": "启用灵动岛",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 791,
+      "text": "Enable Dynamic Island",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 791,
+      "text": "启用灵动岛",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 798,
       "text": "Enable lyrics",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 793,
+      "line": 799,
       "text": "Enable lyrics",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 793,
+      "line": 799,
       "text": "自动识别 正在播放",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 794,
+      "line": 800,
       "text": "Enable lyrics",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 794,
+      "line": 800,
       "text": "Enable Netease music Hook",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 795,
+      "line": 801,
       "text": "歌词",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 808,
+      "line": 814,
       "text": "Deep freeze",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 808,
+      "line": 814,
       "text": "深冻轮廓",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 809,
+      "line": 815,
       "text": "Overlay entities",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 809,
+      "line": 815,
       "text": "实体透明",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 810,
+      "line": 816,
       "text": "Chat background color",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 810,
+      "line": 816,
       "text": "聊天背景",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 811,
+      "line": 817,
       "text": "Show chat scrollbar",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 811,
+      "line": 817,
       "text": "显示聊天框滚动条",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 812,
+      "line": 818,
       "text": "Scrollbar position",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 812,
+      "line": 818,
       "text": "滚动条位置",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 819,
+      "line": 825,
       "text": "准星距离",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 819,
+      "line": 825,
       "text": "始终显示铭牌",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 827,
+      "line": 833,
       "text": "Deep freeze",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 828,
+      "line": 834,
       "text": "Deep freeze",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 829,
+      "line": 835,
       "text": "Tile outlines",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 836,
+      "line": 842,
       "text": "Lyrics language",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 836,
+      "line": 842,
       "text": "紫鹊",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 837,
-      "text": "紫鹊",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 838,
-      "text": "Lyrics language",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 839,
-      "text": "Lyrics language",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 839,
-      "text": "白鹤",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 840,
-      "text": "白鹤",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
       "line": 843,
+      "text": "紫鹊",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 844,
       "text": "Lyrics language",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 851,
+      "line": 845,
+      "text": "Lyrics language",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 845,
+      "text": "白鹤",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 846,
+      "text": "白鹤",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 849,
+      "text": "Lyrics language",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
+      "line": 857,
       "text": "Outline opacity",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 854,
+      "line": 860,
       "text": "Render frame rate limit",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 854,
+      "line": 860,
       "text": "帧虑",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 855,
+      "line": 861,
       "text": "Outline opacity",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 855,
+      "line": 861,
       "text": "outlne opactiy",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 856,
+      "line": 862,
       "text": "HUD rainbow colors",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 863,
+      "line": 869,
       "text": "Render frame rate limit",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 864,
+      "line": 870,
       "text": "显示 FPS",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 865,
+      "line": 871,
       "text": "Dummy Control",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 865,
+      "line": 871,
       "text": "假人",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 866,
+      "line": 872,
       "text": "勾子",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 886,
+      "line": 892,
       "text": "Lyrics language",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 895,
+      "line": 901,
       "text": "scoreborad zzzznotfound",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/settings/qm_catalog_search_test.cpp",
-      "line": 895,
+      "line": 901,
       "text": "桦鹭渺",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -246959,21 +247092,21 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_media_island_motion_test.cpp",
-      "line": 136,
+      "line": 167,
       "text": "过冲必须明显可见",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_media_island_motion_test.cpp",
-      "line": 137,
+      "line": 168,
       "text": "过冲仍需克制",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_media_island_motion_test.cpp",
-      "line": 253,
+      "line": 284,
       "text": "拉伸必须由真实弹簧速度驱动",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -250039,29 +250172,22 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_frame_test.cpp",
-      "line": 108,
+      "line": 109,
       "text": "trail preparation",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_frame_test.cpp",
-      "line": 138,
+      "line": 139,
       "text": "unexpected preparation failure",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_frame_test.cpp",
-      "line": 153,
+      "line": 154,
       "text": "draw failure",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 184,
-      "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -250081,29 +250207,29 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 199,
+      "line": 187,
+      "text": "style ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
+      "line": 200,
       "text": "quad ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 286,
+      "line": 287,
       "text": "normal layer after additive for style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 443,
+      "line": 444,
       "text": "gap ",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1172,
-      "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -250123,21 +250249,21 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1184,
-      "text": " and ",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1184,
+      "line": 1175,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1196,
+      "line": 1185,
+      "text": " and ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
+      "line": 1185,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -250151,28 +250277,28 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1199,
+      "line": 1198,
+      "text": "style ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
+      "line": 1200,
       "text": " quad ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1199,
+      "line": 1200,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1214,
-      "text": "style ",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1216,
+      "line": 1215,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -250186,7 +250312,7 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1239,
+      "line": 1218,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -250207,21 +250333,21 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1243,
+      "line": 1242,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1265,
+      "line": 1244,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
-      "line": 1269,
+      "line": 1266,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -250243,6 +250369,13 @@
     {
       "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
       "line": 1272,
+      "text": "style ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_tee_trail_test.cpp",
+      "line": 1273,
       "text": "style ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -273057,350 +273190,364 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 34,
-      "text": "更新通道 正式版 预览",
+      "line": 26,
+      "text": "启用 Tee 拖尾 角色拖尾 移动拖尾",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 35,
-      "text": "自动检查更新",
+      "line": 27,
+      "text": "启用灵动岛 灵动岛 旧版 HUD 原始样式",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 36,
-      "text": "退出时自动更新客户端 退出安装更新",
+      "text": "更新通道 正式版 预览",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
       "line": 37,
+      "text": "自动检查更新",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "line": 38,
+      "text": "退出时自动更新客户端 退出安装更新",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
+      "line": 39,
       "text": "检查更新",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 46,
+      "line": 48,
       "text": "动态视野",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 47,
+      "line": 49,
       "text": "平滑动态视野",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 48,
+      "line": 50,
       "text": "拾取武器时自动装备",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 49,
+      "line": 51,
       "text": "子弹打空时自动切换武器",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 52,
+      "line": 54,
       "text": "出生默认武器 重生默认武器",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 65,
+      "line": 67,
       "text": "跟随系统语言 系统语言 默认语言",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 66,
+      "line": 68,
       "text": "语言",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 77,
+      "line": 79,
       "text": "手动截图 自动复制 剪贴板 剪切板 F10 clipboard screenshot",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 79,
+      "line": 81,
       "text": "截图自动水印 时间戳 地图名 自定义文本",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 80,
+      "line": 82,
       "text": "截图水印文本",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 81,
+      "line": 83,
       "text": "截图时间戳",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 82,
+      "line": 84,
       "text": "截图地图名",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 83,
+      "line": 85,
       "text": "截图水印位置",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 84,
+      "line": 86,
       "text": "左下",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 85,
+      "line": 87,
       "text": "右下",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 86,
+      "line": 88,
       "text": "左上",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 87,
+      "line": 89,
       "text": "右上",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 93,
+      "line": 95,
       "text": "自动将计分板导出为 CSV 文件",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 94,
+      "line": 96,
       "text": "自动录制回放",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 95,
+      "line": 97,
       "text": "整次连接录为一个回放",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 96,
+      "line": 98,
       "text": "自动录制竞速最佳成绩回放",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 97,
+      "line": 99,
       "text": "自动对游戏结束画面截图",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 98,
+      "line": 100,
       "text": "自动对计分板截图",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 99,
+      "line": 101,
       "text": "最大 CSV 数",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 100,
+      "line": 102,
       "text": "最大自动截图数",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 101,
+      "line": 103,
       "text": "最大计分板截图数",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 102,
+      "line": 104,
       "text": "最大回放数",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 103,
+      "line": 105,
       "text": "回放保存目录 路径 demos",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 104,
+      "line": 106,
       "text": "视频导出目录 路径 videos",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 105,
+      "line": 107,
       "text": "截图保存目录 路径 screenshots",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 106,
+      "line": 108,
       "text": "影子目录 影子保存目录 路径 ghosts",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 124,
+      "line": 126,
       "text": "配置包 打包 qmconfig",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 125,
+      "line": 127,
       "text": "导出配置包",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 126,
+      "line": 128,
       "text": "导入 配置 恢复 bind cfg",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 127,
+      "line": 129,
       "text": "绑定菜单",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 128,
+      "line": 130,
       "text": "设置文件",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 129,
+      "line": 131,
       "text": "存档密码文件",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 130,
+      "line": 132,
       "text": "配置目录（cfg）",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 131,
+      "line": 133,
       "text": "个人身份 配置文件",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 132,
+      "line": 134,
       "text": "敌对列表",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 133,
+      "line": 135,
       "text": "包含设置、绑定、配置档、聊天绑定与敌对列表；可在下方额外选择 cfg 文件。",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 134,
+      "line": 136,
       "text": "把 .qmconfig 复制到配置包目录后刷新。",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 135,
+      "line": 137,
       "text": "移除",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 136,
+      "line": 138,
       "text": "完整恢复会替换列出的文件；导入前自动备份，客户端将重启。",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 137,
+      "line": 139,
       "text": "替换设置、绑定和列出的 cfg 文件并重启？当前配置会先备份。",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogGeneral.inc",
-      "line": 138,
+      "line": 140,
       "text": "选择一个配置包以预览内容。",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -279665,7 +279812,7 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2565,
+      "line": 2564,
       "text": "开关#%d:%",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

@@ -27,6 +27,7 @@ namespace qm_feature_modules
 		bool m_LyricsSupported = false;
 		bool m_PlayerDetected = false;
 		bool m_TrailsActive = false;
+		bool m_IslandActive = false;
 	};
 
 	struct SFeature
@@ -58,6 +59,8 @@ namespace qm_feature_modules
 				Localizable("Follow the current song. Spotify and NetEase need system media control."), Activity.m_LyricsSupported, Activity.m_PlayerDetected, false, Localizable("Player detected")},
 			{"feature-trails", "feature-trails-info", &Config.m_QmTeeTrail, Localizable("Enable tee trails"),
 				Localizable("Shows a trail behind Tees so their recent movement stays visible."), true, Activity.m_TrailsActive},
+			{"feature-island", "feature-island-info", &Config.m_QmHudIslandEnabled, Localizable("Enable Dynamic Island"),
+				Localizable("Turning this off restores the classic HUD. Media controls and lyrics stay independent."), true, Activity.m_IslandActive},
 		};
 
 		float Gap = 0.0f;
