@@ -56,7 +56,7 @@ class DetectChannelTests(unittest.TestCase):
 
 class RenderHeaderTests(unittest.TestCase):
     def test_numbered_preview_does_not_claim_to_replace_nightly(self) -> None:
-        text = "\n".join(render_header(channel="pre-release", version="v3.4-preview.1", current_tag="v3.4-preview.1", previous_tag="v3.3", commit=None, built_at=None, branch=None))
+        text = "\n".join(render_header(channel="pre-release", current_tag="v3.4-preview.1", previous_tag="v3.3", commit=None, built_at=None, branch=None))
         self.assertIn("预览版", text)
         self.assertIn("保留，不覆盖", text)
         self.assertNotIn("Nightly", text)
@@ -65,10 +65,9 @@ class RenderHeaderTests(unittest.TestCase):
     def test_stable_header_mentions_channel(self) -> None:
         lines = render_header(
             channel="stable",
-            version="v2.74.9",
             current_tag="v2.74.9",
             previous_tag="v2.74.8",
-            commit=None,
+            commit="5507351",
             built_at=None,
             branch=None,
         )
@@ -76,12 +75,13 @@ class RenderHeaderTests(unittest.TestCase):
         self.assertIn("正式版", text)
         self.assertIn("Stable", text)
         self.assertIn("v2.74.8..v2.74.9", text)
+        self.assertIn("> **Commit**：`5507351`", text)
+        self.assertNotIn("# QmClient", text)
 
     def test_candidate_header_does_not_claim_stable(self) -> None:
         text = "\n".join(
             render_header(
                 channel="candidate",
-                version="v3.4",
                 current_tag="v3.4",
                 previous_tag="v3.3",
                 commit=None,
@@ -97,7 +97,6 @@ class RenderHeaderTests(unittest.TestCase):
     def test_pre_release_header_warns_and_states_auto_polish(self) -> None:
         lines = render_header(
             channel="pre-release",
-            version="nightly",
             current_tag="nightly",
             previous_tag="v2.74.9",
             commit="abc123",
@@ -105,7 +104,8 @@ class RenderHeaderTests(unittest.TestCase):
             branch="main",
         )
         text = "\n".join(lines)
-        self.assertIn("预发布", text)
+        self.assertIn("预览版", text)
+        self.assertIn("Pre-release", text)
         self.assertIn("不建议当主力", text)
         self.assertIn("说明来源", text)
         self.assertIn("自动汇总并润色", text)
@@ -115,7 +115,6 @@ class RenderHeaderTests(unittest.TestCase):
 
     def test_empty_notes_markdown(self) -> None:
         md = render_markdown(
-            version="v2.74.9",
             current_tag="v2.74.9",
             previous_tag="v2.74.8",
             notes=[],
@@ -126,14 +125,14 @@ class RenderHeaderTests(unittest.TestCase):
 
     def test_download_links_are_grouped_by_platform(self) -> None:
         md = render_markdown(
-            version="v3.4",
             current_tag="v3.4",
             previous_tag="v3.3",
             notes=[],
             channel="candidate",
             repo="wxj881027/QmClient",
         )
-        self.assertIn("## 下载", md)
+        self.assertIn("# 下载", md)
+        self.assertIn("| 平台 | 下载 | 下载指南 |", md)
         self.assertIn("QmClient-Setup.exe", md)
         self.assertIn("QmClient-android-arm64-v8a.apk", md)
         self.assertIn("QmClient-iOS.ipa", md)
@@ -143,6 +142,10 @@ class RenderHeaderTests(unittest.TestCase):
             md,
         )
         self.assertIn("普通用户无需下载", md)
+        self.assertIn("不确定架构选通用包", md)
+        self.assertNotIn("其他情况选这个", md)
+        self.assertLess(md.index("# 下载"), md.index("# 更新日志"))
+        self.assertLess(md.index("# 更新日志"), md.index("# 完整变更"))
 
 
 class PreviewBaselineTests(unittest.TestCase):
@@ -189,9 +192,20 @@ class PreviewBaselineTests(unittest.TestCase):
                 resolve_previous_tag("v3.4-preview.1", "pre-release"), "v3.4"
             )
 
+    def test_stable_release_follows_previous_tag_not_previous_stable(self) -> None:
+        tags = "\n".join(["v4.0", "20.2.1", "v4.0-preview.206", "v3.3"])
+        with mock.patch(
+            "qmclient_scripts.generate_release_notes.run_git", return_value=tags
+        ):
+            self.assertEqual(
+                resolve_previous_tag("v4.0", "stable"), "v4.0-preview.206"
+            )
+            self.assertEqual(
+                resolve_previous_tag("v4.0", "candidate"), "v4.0-preview.206"
+            )
+
     def test_footer_keeps_cumulative_link(self) -> None:
         md = render_markdown(
-            version="v3.4-preview.176",
             current_tag="v3.4-preview.176",
             previous_tag="v3.4-preview.175",
             notes=[],
@@ -203,7 +217,6 @@ class PreviewBaselineTests(unittest.TestCase):
 
     def test_footer_skips_redundant_baseline(self) -> None:
         md = render_markdown(
-            version="v3.4-preview.1",
             current_tag="v3.4-preview.1",
             previous_tag="v3.3",
             notes=[],
@@ -299,13 +312,14 @@ class RenderDomainPolishTests(unittest.TestCase):
             _note(commit_type="fix", release_zh="修复窄窗双列布局"),
         ]
         md = render_markdown(
-            version="v2.74.9",
             current_tag="v2.74.9",
             previous_tag="v2.74.8",
             notes=notes,
             channel="stable",
         )
-        self.assertIn("## 界面与视觉", md)
+        self.assertIn("### 界面与视觉", md)
+        self.assertIn("# 更新日志", md)
+        self.assertIn("# 完整变更", md)
         self.assertIn("- 优化：降低设置页滚动开销", md)
         self.assertIn("- 修复：修复窄窗双列布局", md)
 
