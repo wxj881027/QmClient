@@ -8027,9 +8027,6 @@ Interface settings page
 Interface surface
 == Arayüz yüzeyi
 
-Interface surface color
-== Arayüz yüzey rengi
-
 Interface theme
 == Arayüz teması
 
@@ -14225,6 +14222,18 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == İki kurtarma modundan birini ayarlar (otomatik veya manuel). Argüman sağlanmazsa geçerli modu yazdırır
 
+Sets the background color of buttons, input fields, closed dropdowns and tab bars.
+== Düğmelerin, giriş alanlarının, kapalı açılır listelerin ve sekme çubuklarının arka plan rengini ayarlar.
+
+Sets the background color of menus, the scoreboard and the voting panel.
+== Menülerin, skor tablosunun ve oylama panelinin arka plan rengini ayarlar.
+
+Sets the background color of open dropdown lists, submenus and tooltips.
+== Açılan listelerin, alt menülerin ve araç ipuçlarının arka plan rengini ayarlar.
+
+Sets the highlight color for selected tabs and list items, slider fills and input focus rings.
+== Seçili sekmelerin ve liste öğelerinin, kaydırıcı dolgusunun ve odaklanılan giriş alanlarının kenarlıklarının vurgu rengini ayarlar.
+
 Sets the position, size and text style of the status bar.
 == Durum çubuğunun konumunu, boyutunu ve yazı stilini ayarlar.
 
@@ -18121,9 +18130,6 @@ Unbind all keys
 
 Unbind key
 == Tuş bağlantısını çöz
-
-Unbound
-== Atanmamış
 
 Uncertainty duration
 == Belirsizlik süresi

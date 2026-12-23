@@ -8027,9 +8027,6 @@ Interface settings page
 Interface surface
 == 介面表面
 
-Interface surface color
-== 介面表面顏色
-
 Interface theme
 == 介面主題
 
@@ -14225,6 +14222,18 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == 設置兩種救援模式之一（自動或手動）。如果沒有提供參數則打印當前模式
 
+Sets the background color of buttons, input fields, closed dropdowns and tab bars.
+== 調整按鈕、輸入框、收合的下拉式選單和頁籤列的背景色。
+
+Sets the background color of menus, the scoreboard and the voting panel.
+== 調整選單面板、計分板和投票面板的背景色。
+
+Sets the background color of open dropdown lists, submenus and tooltips.
+== 調整展開的下拉式清單、子選單和工具提示的背景色。
+
+Sets the highlight color for selected tabs and list items, slider fills and input focus rings.
+== 調整選取的頁籤和清單項目的醒目色、滑桿填色，以及輸入框取得焦點時的框線顏色。
+
 Sets the position, size and text style of the status bar.
 == 設定狀態欄的位置、大小和文字樣式。
 
@@ -18121,9 +18130,6 @@ Unbind all keys
 
 Unbind key
 == 解除按鍵綁定
-
-Unbound
-== 未綁定
 
 Uncertainty duration
 == 不確定性持續時間

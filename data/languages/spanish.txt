@@ -8027,9 +8027,6 @@ Interface settings page
 Interface surface
 == Superficie de la interfaz
 
-Interface surface color
-== Color de la superficie de la interfaz
-
 Interface theme
 == Tema de la interfaz
 
@@ -14225,6 +14222,18 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == Establece uno de los dos modos de rescate (auto o manual). Muestra el modo actual si no se proporcionan argumentos
 
+Sets the background color of buttons, input fields, closed dropdowns and tab bars.
+== Define el color de fondo de los botones, los campos de texto, los desplegables cerrados y las barras de pestañas.
+
+Sets the background color of menus, the scoreboard and the voting panel.
+== Define el color de fondo de los menús, el marcador y el panel de votación.
+
+Sets the background color of open dropdown lists, submenus and tooltips.
+== Define el color de fondo de las listas desplegadas, los submenús y los mensajes de ayuda emergentes.
+
+Sets the highlight color for selected tabs and list items, slider fills and input focus rings.
+== Define el color que resalta las pestañas y los elementos seleccionados, el relleno de los deslizadores y los bordes de los campos activos.
+
 Sets the position, size and text style of the status bar.
 == Define la posición, el tamaño y el estilo del texto de la barra de estado.
 
@@ -18121,9 +18130,6 @@ Unbind all keys
 
 Unbind key
 == Desvincular tecla
-
-Unbound
-== Sin asignar
 
 Uncertainty duration
 == Duración de la incertidumbre
