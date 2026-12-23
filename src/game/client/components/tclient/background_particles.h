@@ -360,6 +360,7 @@ class CBackgroundParticles : public CComponent
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
+	bool HasActiveParticles() const { return m_LastConfiguredCount > 0 && !m_vParticles.empty(); }
 	void OnReset() override;
 	void OnRender() override;
 };

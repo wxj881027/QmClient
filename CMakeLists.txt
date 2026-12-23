@@ -3877,6 +3877,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogFunction.cpp
     QmUi/cards/QmWordFilterFileCard.cpp
     QmUi/cards/QmCardCatalogGeneral.cpp
+    QmUi/cards/QmFeatureModules.h
     QmUi/cards/QmRecordingCardLayout.h
     QmUi/cards/QmMediaDirectorySettings.cpp
     QmUi/cards/QmConfigPackageCard.cpp
