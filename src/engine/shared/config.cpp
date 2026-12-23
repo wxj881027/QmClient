@@ -1142,22 +1142,46 @@ void CConfigManager::WriteLine(const char *pLine, ConfigDomain ConfigDomain)
 void CConfigManager::StoreUnknownCommand(const char *pCommand, ConfigDomain ConfigDomain)
 try
 {
-	// 已移除的界面开关不再作为未知命令写回旧配置。
+	// 仅丢弃已移除的配置和对应旧名，保留同前缀的未知命令。
+	static constexpr const char *s_apRemovedSettings[] = {
+		"qm_new_ui",
+		"qm_enhanced_rendering",
+		"qm_enhanced_sdf",
+		"qm_enhanced_blur",
+		"qm_ui_popup_blur",
+		"qm_report_endpoint",
+		"qm_report_app_id",
+		"qm_report_secret",
+		"qm_foot_particles",
+		"qm_client_mark_trail",
+		"qm_title_advanced",
+		"qm_title_bloom",
+		"qm_better_scoreboard",
+		"qm_pred_margin_in_freeze",
+		"qm_pred_margin_in_freeze_amount",
+		"qm_warlist_spectate",
+		"tc_pred_margin_in_freeze",
+		"tc_pred_margin_in_freeze_amount",
+		"tc_warlist_spectate",
+		"qm_voice_agc_enable",
+		"qm_voice_filter_enable",
+		"qm_voice_noise_suppress_enable",
+		"qm_voice_noise_suppress_strength",
+		"qm_voice_comp_threshold",
+		"qm_voice_comp_ratio",
+		"qm_voice_comp_attack_ms",
+		"qm_voice_comp_release_ms",
+		"qm_voice_comp_makeup",
+		"qm_voice_limiter",
+		"qm_voice_group_mode",
+	};
 	std::string_view Command(pCommand);
 	const std::string Token = QmRemovedConfig::ReadToken(Command);
-	if(str_comp_nocase(Token.c_str(), "qm_new_ui") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_enhanced_rendering") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_enhanced_sdf") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_enhanced_blur") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_ui_popup_blur") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_report_endpoint") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_report_app_id") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_report_secret") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_foot_particles") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_client_mark_trail") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_title_advanced") == 0 ||
-		str_comp_nocase(Token.c_str(), "qm_title_bloom") == 0)
-		return;
+	for(const char *pName : s_apRemovedSettings)
+	{
+		if(str_comp_nocase(Token.c_str(), pName) == 0)
+			return;
+	}
 	m_avpUnknownCommands[ConfigDomain].push_back(m_ConfigHeap.StoreString(pCommand));
 }
 catch(...)

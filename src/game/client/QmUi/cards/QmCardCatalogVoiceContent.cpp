@@ -56,7 +56,6 @@ namespace
 	CUi::SDropDownState s_VoiceInputDeviceDropDownState;
 	CUi::SDropDownState s_VoiceOutputDeviceDropDownState;
 	CUi::SDropDownState s_VoiceBitrateProfileDropDownState;
-	CUi::SDropDownState s_VoiceNoiseSuppressModeDropDownState;
 	void LogQmPerfStage(IClient *pClient, const char *pStage, double DurationMs, bool Force, const char *pExtra)
 	{
 		if(g_Config.m_QmPerfEnabled)
@@ -94,8 +93,7 @@ bool qm_card_catalog::VoiceHasPendingInput()
 {
 	return s_VoiceInputDeviceDropDownState.m_SelectionPopupContext.m_SelectionIndex >= 0 ||
 	       s_VoiceOutputDeviceDropDownState.m_SelectionPopupContext.m_SelectionIndex >= 0 ||
-	       s_VoiceBitrateProfileDropDownState.m_SelectionPopupContext.m_SelectionIndex >= 0 ||
-	       s_VoiceNoiseSuppressModeDropDownState.m_SelectionPopupContext.m_SelectionIndex >= 0;
+	       s_VoiceBitrateProfileDropDownState.m_SelectionPopupContext.m_SelectionIndex >= 0;
 }
 
 void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly)
@@ -542,46 +540,6 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 					if(Flow.Input() && !ReadOnly && CurrentBitrateProfile != NewBitrateProfile)
 						g_Config.m_QmVoiceBitrateProfile = NewBitrateProfile;
 				}
-			}
-
-			if(Flow.Control("voice-noise-reduction", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			{
-				{
-					static std::vector<const char *> s_VoiceNoiseSuppressModeDropDownNames;
-					s_VoiceNoiseSuppressModeDropDownNames = {
-						Localize("No noise reduction"),
-						Localize("Simple noise reduction"),
-					};
-					static CScrollRegion s_VoiceNoiseSuppressModeDropDownScrollRegion;
-					s_VoiceNoiseSuppressModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_VoiceNoiseSuppressModeDropDownScrollRegion;
-
-					SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
-					DoQmSettingsLabel("qmclient-voice-noise-reduction-mode", &LabelCol, Localize("Noise reduction mode"), BodySize);
-					const int CurrentNoiseSuppressMode = (g_Config.m_QmVoiceNoiseSuppressEnable == 1 ? 1 : 0);
-					const int NewNoiseSuppressMode = DoSettingsDropDown(&ControlCol, CurrentNoiseSuppressMode, s_VoiceNoiseSuppressModeDropDownNames.data(), s_VoiceNoiseSuppressModeDropDownNames.size(), s_VoiceNoiseSuppressModeDropDownState, {}, &g_Config.m_QmVoiceNoiseSuppressEnable, nullptr, &Row);
-					if(Flow.Input() && !ReadOnly && CurrentNoiseSuppressMode != NewNoiseSuppressMode)
-						g_Config.m_QmVoiceNoiseSuppressEnable = NewNoiseSuppressMode;
-				}
-			}
-
-			if(const auto NoiseRows = SettingsDependentRows::Reveal("noise-strength", this, Flow, g_Config.m_QmVoiceNoiseSuppressEnable == 1))
-			{
-				if(Flow.Control("voice-noise-strength", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-				{
-					{
-						CUIRect LabelColValue, ControlColValue;
-						SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColValue, &ControlColValue);
-						const char *pNoiseSuppressStrengthLabel = Localize("Simple noise reduction strength");
-						Ui()->DoLabel(&LabelColValue, pNoiseSuppressStrengthLabel, BodySize, TEXTALIGN_ML);
-						static int s_QmVoiceNoiseSuppressStrengthInputId;
-						RenderSliderWithValueInput(&s_QmVoiceNoiseSuppressStrengthInputId, ControlColValue, &g_Config.m_QmVoiceNoiseSuppressStrength, 0, 100, "%");
-					}
-				}
-			}
-
-			if(Flow.Control("voice-agc", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			{
-				DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceAgcEnable, "Auto gain control for mic (AGC, experimental)", Localize("Auto gain control for mic (AGC, experimental)"), &g_Config.m_QmVoiceAgcEnable, &Row, LineHeight);
 			}
 
 			if(const auto VadOptionsRows = SettingsDependentRows::Reveal("vad-options", this, Flow, g_Config.m_QmVoiceVadEnable))

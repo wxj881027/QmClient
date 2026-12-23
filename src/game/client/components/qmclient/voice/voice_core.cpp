@@ -1862,19 +1862,9 @@ void CRClientVoice::UpdateConfigSnapshot(bool Force) NO_THREAD_SAFETY_ANALYSIS
 
 	m_LastConfigSnapshotUpdate = Now;
 	const CLockScope Guard(m_ConfigMutex);
-	m_ConfigSnapshot.m_QmVoiceFilterEnable = g_Config.m_QmVoiceFilterEnable;
-	m_ConfigSnapshot.m_QmVoiceAgcEnable = g_Config.m_QmVoiceAgcEnable;
 	m_ConfigSnapshot.m_QmVoiceBitrateProfile = g_Config.m_QmVoiceBitrateProfile;
 	m_ConfigSnapshot.m_QmVoiceProtocolVersion = g_Config.m_QmVoiceProtocolVersion;
-	m_ConfigSnapshot.m_QmVoiceNoiseSuppressEnable = g_Config.m_QmVoiceNoiseSuppressEnable;
-	m_ConfigSnapshot.m_QmVoiceNoiseSuppressStrength = g_Config.m_QmVoiceNoiseSuppressStrength;
 	m_ConfigSnapshot.m_QmVoicePttReleaseDelayMs = g_Config.m_QmVoicePttReleaseDelayMs;
-	m_ConfigSnapshot.m_QmVoiceCompThreshold = g_Config.m_QmVoiceCompThreshold;
-	m_ConfigSnapshot.m_QmVoiceCompRatio = g_Config.m_QmVoiceCompRatio;
-	m_ConfigSnapshot.m_QmVoiceCompAttackMs = g_Config.m_QmVoiceCompAttackMs;
-	m_ConfigSnapshot.m_QmVoiceCompReleaseMs = g_Config.m_QmVoiceCompReleaseMs;
-	m_ConfigSnapshot.m_QmVoiceCompMakeup = g_Config.m_QmVoiceCompMakeup;
-	m_ConfigSnapshot.m_QmVoiceLimiter = g_Config.m_QmVoiceLimiter;
 	m_ConfigSnapshot.m_QmVoiceStereo = g_Config.m_QmVoiceStereo;
 	m_ConfigSnapshot.m_QmVoiceStereoWidth = g_Config.m_QmVoiceStereoWidth;
 	m_ConfigSnapshot.m_QmVoiceRadius = g_Config.m_QmVoiceRadius;
@@ -1890,7 +1880,6 @@ void CRClientVoice::UpdateConfigSnapshot(bool Force) NO_THREAD_SAFETY_ANALYSIS
 	m_ConfigSnapshot.m_QmVoiceVisibilityMode = g_Config.m_QmVoiceVisibilityMode;
 	m_ConfigSnapshot.m_QmVoiceListMode = g_Config.m_QmVoiceListMode;
 	m_ConfigSnapshot.m_QmVoiceDebug = g_Config.m_QmVoiceDebug;
-	m_ConfigSnapshot.m_QmVoiceGroupMode = g_Config.m_QmVoiceGroupMode;
 	m_ConfigSnapshot.m_QmVoiceHearOnSpecPos = g_Config.m_QmVoiceHearOnSpecPos;
 	m_ConfigSnapshot.m_QmVoiceHearPeoplesInSpectate = g_Config.m_QmVoiceHearPeoplesInSpectate;
 	m_ConfigSnapshot.m_QmVoiceHearVad = g_Config.m_QmVoiceHearVad;

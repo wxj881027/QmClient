@@ -782,9 +782,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == 팀 상태, 프리즈 바, 레이스 시간처럼 DDRace 전용 HUD 부분을 조절합니다.
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== 지연을 가리는 보조 기능을 조정합니다. 안티핑 해제나 얼어붙었을 때의 예측 여백 등입니다.
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == 표준 DDNet HUD에 없는 TClient 전용 HUD 요소를 조정합니다.
 
@@ -1315,12 +1312,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == 새로고침 시 리플레이 정보 자동 가져오기
-
-Auto gain control for mic
-== 마이크 자동 게인 제어
-
-Auto gain control for mic (AGC, experimental)
-== 마이크 자동 게인 제어 (AGC, 실험적)
 
 Auto greet friend on map join
 == 맵 입장 시 친구에게 자동 인사
@@ -2615,6 +2606,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == 스위치 카운트다운을 Tee를 따라 표시하거나 다이나믹 아일랜드에 표시하거나 두 곳 모두에 표시할 수 있습니다.
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== 얼어 있는 동안 예측을 얼마나 줄일지, 다른 플레이어의 움직임을 계속 예측할지 설정하세요.
+
 Choose Logo (PNG / WebP)
 == 로고 선택 (PNG / WebP)
 
@@ -2647,6 +2641,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 무지개 효과를 적용할 부분을 선택하고 속도와 채도를 원하는 대로 조정하세요.
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== 표시할 통계를 선택하고 사망 후 점수판 표시 여부와 플레이어 목록 스크롤 여부를 설정하세요.
 
 Chooses the font family and weight used by the menus.
 == 메뉴에서 사용할 글꼴 패밀리와 굵기를 선택합니다.
@@ -3076,21 +3073,6 @@ Completed
 
 Completed files will stay on disk.
 == 내보낸 파일은 디스크에 남습니다.
-
-Compressor attack time (ms)
-== 컴프레서 어택 타임 (ms)
-
-Compressor makeup gain (percent)
-== 컴프레서 메이크업 게인 (%)
-
-Compressor ratio (x10)
-== 컴프레서 비율 (x10)
-
-Compressor release time (ms)
-== 컴프레서 릴리스 타임 (ms)
-
-Compressor threshold (percent)
-== 컴프레서 임계값 (%)
 
 Concurrency
 == 동시 실행 수
@@ -5363,9 +5345,6 @@ Enable connections from vanilla 0.6 clients
 Enable controller
 == 컨트롤러 사용
 
-Enable custom prediction margin when frozen
-== 프리즈 시 사용자 정의 예측 여백 활성화
-
 Enable custom procedural entity colors
 == 절차적 엔티티 사용자 지정 색상 사용
 
@@ -5404,9 +5383,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == 강화 레이저 효과 활성화 (광선 + 펄스 애니메이션)
-
-Enable enhanced scoreboard presentation
-== 향상된 점수판 표시 활성화
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == 이벤트 트리거 활성화 (서버의 휴일 눈 이모트, 클라이언트 크리스마스 스킨)
@@ -5686,9 +5662,6 @@ Enable voice
 
 Enable voice chat
 == 음성 채팅 활성화
-
-Enable voice filtering (highpass/compressor/limiter)
-== 음성 필터(하이패스/압축/리미터) 활성화
 
 Enable warlist
 == 적대 목록 활성화
@@ -6817,9 +6790,6 @@ Frozen color darkening
 
 Frozen fire attempt
 == 빙결 중 발사 시도
-
-Frozen prediction margin
-== 동결 중 예측 여유
 
 FSAA samples
 == FSAA 샘플
@@ -8804,9 +8774,6 @@ Limit cursor to game window
 Limit information in spectator mode
 == 관전자 모드에서 정보 제한
 
-Limiter threshold (percent)
-== 리미터 임계값 (백분율)
-
 Line
 == 직선
 
@@ -10442,9 +10409,6 @@ No members online. Follow to see members when they come online.
 No menu background image
 == 메뉴 배경 이미지를 표시하지 않습니다
 
-No noise reduction
-== 노이즈 감소 안 함
-
 No obvious anomaly
 == 뚜렷한 이상 없음
 
@@ -10555,15 +10519,6 @@ No unfinished maps available
 
 Noise
 == 노이즈
-
-Noise reduction mode
-== 노이즈 감소 모드
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== 노이즈 억제 모드(0=끄기 1=간단 2=RNNoise)
-
-Noise suppression strength (percent)
-== 노이즈 억제 강도(백분율)
 
 Non-friends use default skin
 == 친구가 아닌 플레이어에게 기본 스킨 사용
@@ -11938,9 +11893,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == 예측 여유
-
-Prediction margin when frozen
-== 얼었을 때 예측 여백
 
 Prediction time
 == 예측 시간
@@ -14795,9 +14747,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == 점수판에서 적 색상 표시
 
-Show enemy color in spectator menu
-== 관전 메뉴에서 적 색상 표시
-
 Show enemy colors in chat
 == 채팅에서의 색상
 
@@ -15748,12 +15697,6 @@ Silky capsule
 
 Simple
 == 간단
-
-Simple noise reduction
-== 간단한 노이즈 감소
-
-Simple noise reduction strength
-== 간단한 노이즈 감소 강도
 
 Singing
 == 노래하기
@@ -17432,9 +17375,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == 모든 인터페이스 애니메이션의 총 스위치
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== 기존 설정과의 호환을 위해 값을 저장합니다. 현재 녹음에는 수동 마이크 음량만 적용됩니다.
-
 This map path cannot be used.
 == 이 맵 경로는 사용할 수 없습니다.
 
@@ -18116,9 +18056,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == 데모 자동 녹화나 스크린샷 항목을 켜고 최대 데모 수 또는 최대 스크린샷 수를 정한 뒤, 데모 저장 폴더나 스크린샷 저장 폴더를 채우면 파일 위치가 바뀝니다.
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== 더 나은 스코어보드를 켜고 필요에 따라 스코어보드 점수 확인, 사망 후 스코어보드 표시, 스크롤 모드를 켜세요.
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == 카메라 드리프트나 동적 FOV를 켜야 강도와 부드러움 슬라이더가 나타납니다. 화면 비율 프리셋으로 화면 형태를 고정하고, 사용자 지정을 고르면 비율을 직접 입력할 수 있습니다.
 
@@ -18665,9 +18602,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == 현지 시간에 12시간제 사용
 
-Use a fixed prediction margin while frozen
-== 동결 중 고정 예측 여유 사용
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 대체 안티핑 평활화 사용, cl_antiping_smooth와 호환되지 않음
 
@@ -19036,9 +18970,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == 음성 거리 반경 (타일)
-
-Voice group mode
-== 음성 그룹 모드
 
 Voice input device (empty=default)
 == 음성 입력 장치 (비우면 기본값)

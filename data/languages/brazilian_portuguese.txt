@@ -782,9 +782,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == Ajusta partes do HUD específicas do DDRace, como estado da equipe, barras de congelamento e tempo de corrida.
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== Ajusta os auxílios que escondem a latência, como desativar o antiping e a margem de predição no congelamento.
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == Ajusta elementos do HUD específicos do TClient que não fazem parte do HUD padrão do DDNet.
 
@@ -1315,12 +1312,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == Buscar automaticamente informações de replay ao atualizar
-
-Auto gain control for mic
-== Controle automático de ganho para microfone
-
-Auto gain control for mic (AGC, experimental)
-== Controle automático de ganho para microfone (AGC, experimental)
 
 Auto greet friend on map join
 == Saudar amigo automaticamente ao entrar no mapa
@@ -2615,6 +2606,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == A contagem regressiva do interruptor pode seguir o Tee, aparecer na Ilha dinâmica ou ser exibida nos dois lugares.
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== Escolha quanto reduzir a previsão enquanto estiver congelado e se deseja continuar prevendo os movimentos dos outros jogadores.
+
 Choose Logo (PNG / WebP)
 == Escolher logotipo (PNG / WebP)
 
@@ -2647,6 +2641,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Escolha quais partes recebem o arco-íris e ajuste a velocidade e a saturação como preferir.
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== Escolha quais estatísticas exibir, se o placar aparece após a morte e se a lista de jogadores permite rolagem.
 
 Chooses the font family and weight used by the menus.
 == Escolhe a família e o peso da fonte usados nos menus.
@@ -3076,21 +3073,6 @@ Completed
 
 Completed files will stay on disk.
 == Os arquivos concluídos serão mantidos no disco.
-
-Compressor attack time (ms)
-== Tempo de ataque do compressor (ms)
-
-Compressor makeup gain (percent)
-== Ganho de compensação do compressor (%)
-
-Compressor ratio (x10)
-== Taxa do compressor (x10)
-
-Compressor release time (ms)
-== Tempo de liberação do compressor (ms)
-
-Compressor threshold (percent)
-== Limiar do compressor (%)
 
 Concurrency
 == Concorrência
@@ -5363,9 +5345,6 @@ Enable connections from vanilla 0.6 clients
 Enable controller
 == Ativar controle
 
-Enable custom prediction margin when frozen
-== Habilitar margem de predição personalizada quando congelado
-
 Enable custom procedural entity colors
 == Ativa cores personalizadas para entidades procedurais
 
@@ -5404,9 +5383,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == Ativar efeito de laser aprimorado (brilho + animação de pulso)
-
-Enable enhanced scoreboard presentation
-== Ativar a exibição aprimorada do placar
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == Habilitar gatilhos de eventos (olhos emotes do servidor em feriados, skin de Natal do cliente)
@@ -5686,9 +5662,6 @@ Enable voice
 
 Enable voice chat
 == Ativar chat de voz
-
-Enable voice filtering (highpass/compressor/limiter)
-== Ativar filtragem de voz (passa-alta/compressão/limitador)
 
 Enable warlist
 == Ativar lista de guerra
@@ -6817,9 +6790,6 @@ Frozen color darkening
 
 Frozen fire attempt
 == Tentativa de disparo congelado
-
-Frozen prediction margin
-== Margem de previsão enquanto estiver congelado
 
 FSAA samples
 == Amostras FSAA
@@ -8804,9 +8774,6 @@ Limit cursor to game window
 Limit information in spectator mode
 == Limitar informações no modo espectador
 
-Limiter threshold (percent)
-== Limiar do limitador (porcentagem)
-
 Line
 == Linha
 
@@ -10442,9 +10409,6 @@ No members online. Follow to see members when they come online.
 No menu background image
 == Não mostrar imagem de fundo do menu
 
-No noise reduction
-== Sem redução de ruído
-
 No obvious anomaly
 == Nenhuma anomalia óbvia
 
@@ -10555,15 +10519,6 @@ No unfinished maps available
 
 Noise
 == Ruído
-
-Noise reduction mode
-== Modo de redução de ruído
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== Modo de supressão de ruído (0=desligado 1=simples 2=RNNoise)
-
-Noise suppression strength (percent)
-== Intensidade da supressão de ruído (porcentagem)
 
 Non-friends use default skin
 == Usar skin padrão para não-amigos
@@ -11938,9 +11893,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == Margem de previsão
-
-Prediction margin when frozen
-== Margem de previsão quando congelado
 
 Prediction time
 == Tempo de previsão
@@ -14795,9 +14747,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == Mostrar cor do inimigo no placar
 
-Show enemy color in spectator menu
-== Mostrar cor do inimigo no menu de espectador
-
 Show enemy colors in chat
 == Cores no chat
 
@@ -15748,12 +15697,6 @@ Silky capsule
 
 Simple
 == Simples
-
-Simple noise reduction
-== Redução de ruído simples
-
-Simple noise reduction strength
-== Intensidade da redução de ruído simples
 
 Singing
 == Cantar
@@ -17432,9 +17375,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == Interruptor principal de todas as animações da interface
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== Esta opção antiga é salva por compatibilidade. A captura usa apenas o volume do microfone definido manualmente.
-
 This map path cannot be used.
 == Este caminho de mapa não pode ser usado.
 
@@ -18116,9 +18056,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == Ative Gravar demos automaticamente ou uma opção de captura, defina Máx. demos ou Máx. screenshots e preencha Pasta de demos ou Pasta de capturas de tela para mover os arquivos.
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== Ative o placar melhorado e ligue o que precisar: consulta de pontos, mostrar placar após a morte ou modo rolagem.
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == Os controles de intensidade e suavidade só aparecem depois de ligar a deriva da câmera ou o FOV dinâmico. A predefinição de proporção fixa o formato da visão e "Personalizado" permite digitar a sua.
 
@@ -18665,9 +18602,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == Usar relógio de 12 horas para hora local
 
-Use a fixed prediction margin while frozen
-== Usar uma margem de previsão fixa enquanto estiver congelado
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Usar suavização antiping alternativa, incompatível com cl_antiping_smooth
 
@@ -19036,9 +18970,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == Raio de distância de voz (tiles)
-
-Voice group mode
-== Modo de agrupamento de voz
 
 Voice input device (empty=default)
 == Dispositivo de entrada de voz (vazio para padrão)

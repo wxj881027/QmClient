@@ -797,9 +797,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == 调整 DDRace 专用的 HUD 部分，例如队伍状态、冻结条和竞速时间。
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== 调整掩盖延迟的辅助功能，例如取消抗延迟、在冻结时使用预测边距。
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == 调整不属于标准 DDNet HUD 的 TClient 专属 HUD 元素。
 
@@ -1342,12 +1339,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == 刷新时是否自动获取回放信息
-
-Auto gain control for mic
-== 自动平衡麦克风音量
-
-Auto gain control for mic (AGC, experimental)
-== 自动平衡麦克风音量（AGC，实验性）
 
 Auto greet friend on map join
 == 好友进图自动打招呼
@@ -2687,6 +2678,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == 机关门倒计时可跟随 Tee、显示在灵动岛中，也可以同时显示在两处。
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== 设置冻结时的预测降低量，并选择是否继续预测其他玩家的移动。
+
 Choose Logo (PNG / WebP)
 == 选择 Logo（PNG / WebP）
 
@@ -2719,6 +2713,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 彩虹效果按时间循环色相，可分别作用于 Tee、他人、钩子和武器；速度控制循环快慢，模式决定渐变方式，旧队伍色开关决定是否保留原队伍配色。只改本地绘制。
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== 选择显示积分还是游玩时长，设置死亡后是否显示计分板，以及能否滚动玩家列表。
 
 Chooses the font family and weight used by the menus.
 == 选择菜单使用的字体和字重。
@@ -3163,21 +3160,6 @@ Completed files will stay on disk.
 
 Completion records unavailable. Try refreshing.
 == 通关记录暂不可用，请尝试刷新。
-
-Compressor attack time (ms)
-== 压缩器攻击时间（毫秒）
-
-Compressor makeup gain (percent)
-== 压缩器补偿增益（百分比）
-
-Compressor ratio (x10)
-== 压缩器比率（x10）
-
-Compressor release time (ms)
-== 压缩器释放时间（毫秒）
-
-Compressor threshold (percent)
-== 压缩器阈值（百分比）
 
 Concurrency
 == 并发数
@@ -5492,9 +5474,6 @@ Enable connections from vanilla 0.6 clients
 Enable controller
 == 启用控制器
 
-Enable custom prediction margin when frozen
-== 冻结时启用自定义预测边距
-
 Enable custom procedural entity colors
 == 启用程序化实体自定义颜色
 
@@ -5533,9 +5512,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == 启用增强激光特效（辉光+脉冲动画）
-
-Enable enhanced scoreboard presentation
-== 启用增强计分板显示
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == 启用事件触发器（节日期间服务器显示眼睛表情，客户端使用圣诞皮肤）
@@ -5815,9 +5791,6 @@ Enable voice
 
 Enable voice chat
 == 启用语音聊天
-
-Enable voice filtering (highpass/compressor/limiter)
-== 启用语音滤波（高通/压缩/限幅）
 
 Enable warlist
 == 启用敌对列表
@@ -6979,9 +6952,6 @@ Frozen color darkening
 
 Frozen fire attempt
 == 冻结时尝试开火
-
-Frozen prediction margin
-== 冻结时预测量
 
 FSAA samples
 == 全屏抗锯齿（FSAA）采样倍数
@@ -9011,9 +8981,6 @@ Limit cursor to game window
 Limit information in spectator mode
 == 限制观战模式中的信息
 
-Limiter threshold (percent)
-== 限幅器阈值（百分比）
-
 Line
 == 直线
 
@@ -10703,9 +10670,6 @@ No members online. Follow to see members when they come online.
 No menu background image
 == 不显示菜单背景图
 
-No noise reduction
-== 不降噪
-
 No obvious anomaly
 == 暂无明显异常
 
@@ -10828,15 +10792,6 @@ Nodes
 
 Noise
 == 噪点
-
-Noise reduction mode
-== 降噪模式
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== 噪声抑制模式（0=关闭 1=简单 2=RNNoise）
-
-Noise suppression strength (percent)
-== 噪声抑制强度（百分比）
 
 Non-friends use default skin
 == 非好友使用默认皮肤
@@ -12244,9 +12199,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == 预测余量
-
-Prediction margin when frozen
-== 冻结时的预测边距
 
 Prediction time
 == 预测耗时
@@ -15146,9 +15098,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == 在计分板中显示敌对颜色
 
-Show enemy color in spectator menu
-== 在旁观菜单中显示敌对颜色
-
 Show enemy colors in chat
 == 聊天框中显示敌对玩家的颜色
 
@@ -16102,12 +16051,6 @@ Silky capsule
 
 Simple
 == 简单
-
-Simple noise reduction
-== 简单降噪
-
-Simple noise reduction strength
-== 简单降噪强度
 
 Singing
 == 唱歌
@@ -17831,9 +17774,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == 这是所有界面动画的总开关
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== 此开关仅保留旧配置。当前录音只使用手动设置的麦克风音量，开启后也不会自动调节增益。
-
 This map path cannot be used.
 == 这个地图路径不能使用。
 
@@ -18530,9 +18470,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == 「自动录制 demo」「结束时截图」「自动计分板截图」「自动 CSV」各自在对应事件触发写盘；「最大数量」到达后删除最旧文件，0 表示不限。「demo 目录」「截图目录」为空时使用默认存档路径。「截图水印」在保存时叠加自定义文字、时间、地图名和位置。
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== 「增强计分板」替换默认排版；「查分」从 DDStats 拉取玩家分数或游戏时长并缓存，「死亡后显示」在复活前保留计分板，「滚动模式」把行高固定并用滚轮浏览。「筛选」在绘制前按名字或战队过滤，清空后恢复全部。
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == 「镜头漂移」按移动速度给镜头加一个反向偏移，强度和反向开关控制方向，平滑度控制跟随速度；「动态 FOV」随速度拉宽视野，强度和阻尼独立。「即时开镜反转」让相反方向缩放键立即反向，而不是等原动画结束；「界面缩放」和「宽高比预设」只改画面排版。
 
@@ -19097,9 +19034,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == 本地时间使用 12 小时制
 
-Use a fixed prediction margin while frozen
-== 冻结时使用固定预测量
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 使用另一套 antiping 平滑算法，与 cl_antiping_smooth 不兼容
 
@@ -19486,9 +19420,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == 语音距离半径（格）
-
-Voice group mode
-== 语音分组模式
 
 Voice input device (empty=default)
 == 语音输入设备（空为默认）

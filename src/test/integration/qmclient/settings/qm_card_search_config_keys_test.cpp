@@ -40,6 +40,25 @@ TEST(QmCardSearchConfigKeys, ShowsRegisteredConfigNamesAndUsesThemAsMatchKeys)
 	}
 }
 
+TEST(QmCardSearchConfigKeys, RemovedSettingsDoNotAppearAsControlMatches)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	for(const char *pQuery : {"qm_better_scoreboard", "qm_pred_margin_in_freeze", "qm_pred_margin_in_freeze_amount", "qm_warlist_spectate",
+		    "qm_voice_agc_enable", "qm_voice_noise_suppress_enable", "qm_voice_noise_suppress_strength",
+		    "Frozen prediction margin", "Use a fixed prediction margin while frozen", "Show enemy color in spectator menu",
+		    "Auto gain control for mic (AGC, experimental)", "Noise reduction mode", "Simple noise reduction strength"})
+	{
+		SCOPED_TRACE(pQuery);
+		// 卡片标题和相近设置仍可模糊命中，结果不能再指向已删除的控件。
+		for(const auto &Result : qm_card_registry::SearchCards(pQuery, Model))
+		{
+			EXPECT_EQ(std::find(Result.m_vMatchKeys.begin(), Result.m_vMatchKeys.end(), pQuery), Result.m_vMatchKeys.end());
+			EXPECT_EQ(std::find(Result.m_vMatches.begin(), Result.m_vMatches.end(), pQuery), Result.m_vMatches.end());
+		}
+	}
+}
+
 TEST(QmCardSearchConfigKeys, FormerSearchTermsUseCurrentConfigNamesAsMatchKeys)
 {
 	qm_card_order::CModel Model;

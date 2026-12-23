@@ -18,8 +18,7 @@ namespace VoiceUtils
 		float &HpfPrevOut,
 		float &CompEnv)
 	{
-		// 语音核心只保留稳定、可预测的麦克风增益。旧的 AGC、RNNoise、
-		// 高通、压缩器和限幅器不再进入实时链路，兼容参数仍由配置层读取。
+		// 采集只应用手动麦克风增益，每帧重置旧处理状态。
 		AgcGain = 1.0f;
 		NoiseFloor = 0.0f;
 		NoiseGate = 1.0f;

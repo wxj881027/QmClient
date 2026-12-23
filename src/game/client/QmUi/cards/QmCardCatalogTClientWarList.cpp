@@ -1017,7 +1017,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		Subheading("rules-display-caption", Localize("Display"));
 		Toggle("tclient-warlist-colors-chat", Localize("Show enemy colors in chat"), g_Config.m_QmWarListChat, Enabled);
 		Toggle("tclient-warlist-colors-scoreboard", Localize("Show enemy colors in scoreboard"), g_Config.m_QmWarListScoreboard, Enabled);
-		Toggle("tclient-warlist-colors-spectate", Localize("Show enemy color in spectator menu"), g_Config.m_QmWarListSpectate, Enabled);
 		Toggle("tclient-warlist-colors-clan", Localize("Show clan for enemies"), g_Config.m_QmWarListShowClan, Enabled);
 		Toggle("tclient-warlist-reason", Localize("Show the reason in name plates"), g_Config.m_QmWarListReason, Enabled);
 		Subheading("rules-block-caption", Localize("Entries and blocking"));

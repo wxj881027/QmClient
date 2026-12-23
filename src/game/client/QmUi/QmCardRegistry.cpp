@@ -254,7 +254,7 @@ namespace qm_card_registry
 			// 卡片 id 与实现不随页面搬家改名（迁移只改归属页），行序即该子页签的默认阅读序。
 			{"deck:ddnet-prediction", "ddnet-prediction", false, "Client prediction", "client prediction prediction antiping latency compensation margin redundancy qos 优先游戏流量 wangluo youxian dscp 客户端预测 预测 网络补偿 延迟补偿 预测余量 预测事件 上行冗余 最大包份数 其他玩家", "Client-side prediction and latency compensation"},
 			{"tclient:input", "ddnet-prediction", false, "Input", "input tclient 输入 快速输入 子 tick 瞄准 输入量", "Configure input helpers and cursor behavior"},
-			{"tclient:anti-latency-tools", "ddnet-prediction", false, "Anti latency tools", "anti latency tools tclient 延迟补偿工具 预测余量 冻结预测 解冻 延迟", "Control latency compensation tools"},
+			{"tclient:anti-latency-tools", "ddnet-prediction", false, "Anti latency tools", "anti latency tools tclient 延迟补偿工具 冻结预测 解冻 延迟", "Control latency compensation tools"},
 			{"tclient:improved-anti-ping", "ddnet-prediction", false, "Improved anti ping", "improved anti ping tclient 改进版延迟补偿 平滑算法 稳定方向 不确定性 Gores", "Fine-tune improved anti-ping prediction"},
 			{"deck:tclient-bind-wheel-editor", "tclient-bind-wheel", false, "Bind Menus", "bind menu wheel panel identity chat custom assets preset skin tclient 绑定菜单 轮盘 面板 身份 语录 自定义 资源 贴图 皮肤 预设 绑定轮盘", "Configure identity, chat, assets, and custom bind menus"},
 			{"deck:tclient-bind-wheel-preview", "tclient-bind-wheel", false, "Preview", "preview bind menu wheel panel tclient", "Preview the bind menu layout and entries"},

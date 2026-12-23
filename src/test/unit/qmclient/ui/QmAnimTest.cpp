@@ -503,10 +503,11 @@ TEST(SettingsPageLayout, InlineRowMinimumWidthIncludesEveryGap)
 
 TEST(SettingsPageLayout, QmHudRevisionsCoverEveryHeightBranch)
 {
-	EXPECT_NE(ResolveQmHudVoiceRevision(true, true, false, 0, false, false), ResolveQmHudVoiceRevision(true, true, true, 0, false, false));
-	EXPECT_NE(ResolveQmHudVoiceRevision(true, true, true, 0, false, false), ResolveQmHudVoiceRevision(true, true, true, 1, false, false));
-	EXPECT_NE(ResolveQmHudVoiceRevision(true, true, true, 1, false, false), ResolveQmHudVoiceRevision(true, true, true, 1, true, false));
-	EXPECT_NE(ResolveQmHudVoiceRevision(true, true, true, 1, true, false), ResolveQmHudVoiceRevision(true, true, true, 1, true, true));
+	EXPECT_NE(ResolveQmHudVoiceRevision(false, false, false, false, false), ResolveQmHudVoiceRevision(true, false, false, false, false));
+	EXPECT_NE(ResolveQmHudVoiceRevision(true, false, false, false, false), ResolveQmHudVoiceRevision(true, true, false, false, false));
+	EXPECT_NE(ResolveQmHudVoiceRevision(true, true, false, false, false), ResolveQmHudVoiceRevision(true, true, true, false, false));
+	EXPECT_NE(ResolveQmHudVoiceRevision(true, true, true, false, false), ResolveQmHudVoiceRevision(true, true, true, true, false));
+	EXPECT_NE(ResolveQmHudVoiceRevision(true, true, true, true, false), ResolveQmHudVoiceRevision(true, true, true, true, true));
 	EXPECT_NE(ResolveQmHudBackground3DRevision(true, false, false, false, false, false), ResolveQmHudBackground3DRevision(true, true, false, false, false, false));
 	EXPECT_NE(ResolveQmHudBackground3DRevision(true, true, false, false, false, false), ResolveQmHudBackground3DRevision(true, true, true, true, true, true));
 }

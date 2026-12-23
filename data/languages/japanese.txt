@@ -782,9 +782,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == チーム状態、フリーズバー、レースタイムなど、DDRace 固有の HUD 部分を調整します。
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== 遅延を隠す補助機能を調整します。アンチピングを切る、フリーズ中の予測マージンなどです。
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == 標準の DDNet HUD にはない TClient 固有の HUD 要素を調整します。
 
@@ -1315,12 +1312,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == リフレッシュ時にリプレイ情報を自動取得
-
-Auto gain control for mic
-== マイクの自動ゲイン制御
-
-Auto gain control for mic (AGC, experimental)
-== マイクの自動ゲイン制御（AGC、実験的）
 
 Auto greet friend on map join
 == マップ参加時にフレンドに自動挨拶
@@ -2615,6 +2606,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == スイッチのカウントダウンは Tee に追従する表示、ダイナミックアイランドでの表示、または両方を選べます。
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== 凍結中に予測をどれだけ減らすか、ほかのプレイヤーの動きを予測するかを設定します。
+
 Choose Logo (PNG / WebP)
 == ロゴを選択 (PNG / WebP)
 
@@ -2647,6 +2641,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 虹色を適用する部分を選び、速度と彩度を好みに合わせて調整します。
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== 表示する統計情報を選び、死亡後のスコアボード表示とプレイヤー一覧のスクロールを個別に設定できます。
 
 Chooses the font family and weight used by the menus.
 == メニューで使用するフォントファミリーとウェイトを選択します。
@@ -3076,21 +3073,6 @@ Completed
 
 Completed files will stay on disk.
 == 出力済みのファイルはディスクに残ります。
-
-Compressor attack time (ms)
-== コンプレッサーのアタックタイム（ミリ秒）
-
-Compressor makeup gain (percent)
-== コンプレッサーのメイクアップゲイン（パーセント）
-
-Compressor ratio (x10)
-== コンプレッサーのレシオ（x10）
-
-Compressor release time (ms)
-== コンプレッサーのリリースタイム（ミリ秒）
-
-Compressor threshold (percent)
-== コンプレッサーのしきい値（パーセント）
 
 Concurrency
 == 同時実行数
@@ -5363,9 +5345,6 @@ Enable connections from vanilla 0.6 clients
 Enable controller
 == コントローラーを有効化
 
-Enable custom prediction margin when frozen
-== フリーズ時にカスタム予測マージンを有効化
-
 Enable custom procedural entity colors
 == プロシージャルエンティティのカスタム色を有効化
 
@@ -5404,9 +5383,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == 強化レーザーエフェクトを有効化（グロー＋パルスアニメーション）
-
-Enable enhanced scoreboard presentation
-== 拡張スコアボード表示を有効にする
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == イベントトリガー（休日のサーバーアイエモート、クライアントのクリスマススキン）を有効にする
@@ -5686,9 +5662,6 @@ Enable voice
 
 Enable voice chat
 == ボイスチャットを有効化
-
-Enable voice filtering (highpass/compressor/limiter)
-== 音声フィルタリングを有効化（ハイパス/コンプレッサー/リミッター）
 
 Enable warlist
 == 敵対リストを有効化
@@ -6817,9 +6790,6 @@ Frozen color darkening
 
 Frozen fire attempt
 == 凍結中の発射試行
-
-Frozen prediction margin
-== 凍結中の予測マージン
 
 FSAA samples
 == FSAA サンプル数
@@ -8804,9 +8774,6 @@ Limit cursor to game window
 Limit information in spectator mode
 == 観戦モードの情報を制限する
 
-Limiter threshold (percent)
-== リミッターしきい値（パーセント）
-
 Line
 == 直線
 
@@ -10442,9 +10409,6 @@ No members online. Follow to see members when they come online.
 No menu background image
 == メニュー背景画像を表示しません
 
-No noise reduction
-== ノイズリダクションなし
-
 No obvious anomaly
 == 明らかな異常はありません
 
@@ -10555,15 +10519,6 @@ No unfinished maps available
 
 Noise
 == ノイズ
-
-Noise reduction mode
-== ノイズリダクションモード
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== ノイズ抑制モード（0=オフ 1=シンプル 2=RNNoise）
-
-Noise suppression strength (percent)
-== ノイズ抑制強度（パーセント）
 
 Non-friends use default skin
 == フレンド以外はデフォルトスキンを使用
@@ -11938,9 +11893,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == 予測マージン
-
-Prediction margin when frozen
-== フリーズ時の予測マージン
 
 Prediction time
 == 予測時間
@@ -14795,9 +14747,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == スコアボードで敵の色を表示
 
-Show enemy color in spectator menu
-== スペクテーターメニューで敵の色を表示
-
 Show enemy colors in chat
 == チャット内の色
 
@@ -15748,12 +15697,6 @@ Silky capsule
 
 Simple
 == シンプル
-
-Simple noise reduction
-== 簡易ノイズリダクション
-
-Simple noise reduction strength
-== 簡易ノイズリダクション強度
 
 Singing
 == 歌う
@@ -17432,9 +17375,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == すべてのインターフェースアニメーションの総合スイッチ
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== 旧設定として保存されます。現在の録音には手動で設定したマイク音量だけが適用されます。
-
 This map path cannot be used.
 == このマップパスは使用できません。
 
@@ -18116,9 +18056,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == デモを自動録画、またはスクリーンショットの項目をオンにし、最大デモ数や最大スクリーンショット数を設定、デモの保存先かスクリーンショットの保存先を入れると保存場所を移せます。
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== より良いスコアボードをオンにし、必要ならスコアボードのポイント確認、死亡後のスコアボード表示、スクロールモードを有効にします。
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == カメラドリフトか動的FOVをオンにすると、強度と滑らかさのスライダーが現れます。アスペクト比プリセットで画面の形を固定し、カスタムを選べば比率を自分で入力できます。
 
@@ -18665,9 +18602,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == ローカル時刻に 12 時間制を使用
 
-Use a fixed prediction margin while frozen
-== 凍結中は固定の予測マージンを使用する
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 代替アンチピングスムージングを使用、cl_antiping_smooth とは互換性なし
 
@@ -19036,9 +18970,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == 音声距離半径（タイル）
-
-Voice group mode
-== ボイスグループモード
 
 Voice input device (empty=default)
 == 音声入力デバイス（空欄でデフォルト）

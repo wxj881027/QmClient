@@ -782,9 +782,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == Takım durumu, donma çubukları ve yarış süresi gibi DDRace'e özgü HUD parçalarını ayarlar.
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== Gecikmeyi gizleyen yardımcıları ayarlar; örneğin antiping'i kapatma ve donmuşken tahmin marjı.
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == Standart DDNet HUD'unda bulunmayan TClient'e özgü HUD öğelerini ayarlar.
 
@@ -1315,12 +1312,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == Yenilemede tekrar bilgilerini otomatik getir
-
-Auto gain control for mic
-== Mikrofon için otomatik kazanç kontrolü
-
-Auto gain control for mic (AGC, experimental)
-== Mikrofon için otomatik kazanç kontrolü (AGC, deneysel)
 
 Auto greet friend on map join
 == Haritaya katıldığında arkadaşı otomatik selamla
@@ -2615,6 +2606,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == Anahtar geri sayımı Tee’yi takip edebilir, Dinamik adada gösterilebilir veya iki yerde de görünebilir.
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== Donmuşken tahminin ne kadar azaltılacağını ve diğer oyuncuların hareketlerinin tahmin edilip edilmeyeceğini seç.
+
 Choose Logo (PNG / WebP)
 == Logo seç (PNG / WebP)
 
@@ -2647,6 +2641,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Gökkuşağının hangi kısımlara uygulanacağını seçin; hızı ve doygunluğu isteğinize göre ayarlayın.
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== Hangi istatistiklerin gösterileceğini, ölümden sonra skor tablosunun açılıp açılmayacağını ve oyuncu listesinin kaydırılıp kaydırılamayacağını seç.
 
 Chooses the font family and weight used by the menus.
 == Menülerde kullanılan yazı tipi ailesini ve kalınlığını seçer.
@@ -3076,21 +3073,6 @@ Completed
 
 Completed files will stay on disk.
 == Tamamlanan dosyalar diskte kalacak.
-
-Compressor attack time (ms)
-== Kompresör Saldırı Süresi (ms)
-
-Compressor makeup gain (percent)
-== Kompresör Telafi Kazancı (%)
-
-Compressor ratio (x10)
-== Kompresör Oranı (x10)
-
-Compressor release time (ms)
-== Kompresör Serbest Bırakma Süresi (ms)
-
-Compressor threshold (percent)
-== Kompresör Eşiği (%)
 
 Concurrency
 == Eşzamanlılık
@@ -5363,9 +5345,6 @@ Enable connections from vanilla 0.6 clients
 Enable controller
 == Kumandayı etkinleştir
 
-Enable custom prediction margin when frozen
-== Donduğunda özel tahmin marjını etkinleştir
-
 Enable custom procedural entity colors
 == Prosedürel varlıklar için özel renkleri etkinleştir
 
@@ -5404,9 +5383,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == Gelişmiş lazer efektlerini etkinleştir (parlama + darbe animasyonu)
-
-Enable enhanced scoreboard presentation
-== Geliştirilmiş skor tablosu görünümünü etkinleştir
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == Olay tetikleyicilerini etkinleştir (sunucu tatillerde göz ifadeleri, istemci Noel skin'i)
@@ -5686,9 +5662,6 @@ Enable voice
 
 Enable voice chat
 == Sesli sohbeti etkinleştir
-
-Enable voice filtering (highpass/compressor/limiter)
-== Ses filtrelemeyi etkinleştir (yüksek geçiş/sıkıştırma/sınırlama)
 
 Enable warlist
 == Savaş listesini etkinleştir
@@ -6817,9 +6790,6 @@ Frozen color darkening
 
 Frozen fire attempt
 == Donmuşken ateş etme denemesi
-
-Frozen prediction margin
-== Donmuşken tahmin payı
 
 FSAA samples
 == FSAA örnekleri
@@ -8804,9 +8774,6 @@ Limit cursor to game window
 Limit information in spectator mode
 == Seyirci modunda bilgiyi sınırla
 
-Limiter threshold (percent)
-== Sınırlayıcı eşiği (yüzde)
-
 Line
 == Çizgi
 
@@ -10442,9 +10409,6 @@ No members online. Follow to see members when they come online.
 No menu background image
 == Menü arka plan görselini gösterme
 
-No noise reduction
-== Gürültü azaltma yok
-
 No obvious anomaly
 == Belirgin bir anormallik yok
 
@@ -10555,15 +10519,6 @@ No unfinished maps available
 
 Noise
 == Gürültü
-
-Noise reduction mode
-== Gürültü azaltma modu
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== Gürültü bastırma modu (0=kapalı 1=basit 2=RNNoise)
-
-Noise suppression strength (percent)
-== Gürültü bastırma gücü (yüzde)
 
 Non-friends use default skin
 == Arkadaş olmayanlar varsayılan skin kullansın
@@ -11938,9 +11893,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == Tahmin payı
-
-Prediction margin when frozen
-== Donduğunda tahmin marjı
 
 Prediction time
 == Tahmin süresi
@@ -14795,9 +14747,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == Skor tablosunda düşman rengini göster
 
-Show enemy color in spectator menu
-== Seyirci menüsünde düşman rengini göster
-
 Show enemy colors in chat
 == Sohbetteki renkler
 
@@ -15748,12 +15697,6 @@ Silky capsule
 
 Simple
 == Basit
-
-Simple noise reduction
-== Basit gürültü azaltma
-
-Simple noise reduction strength
-== Basit gürültü azaltma gücü
 
 Singing
 == Şarkı söyleme
@@ -17432,9 +17375,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == Tüm arayüz animasyonlarının ana anahtarı
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== Bu eski ayar uyumluluk için kaydedilir. Mikrofon kaydında şu anda yalnızca elle ayarlanan ses düzeyi kullanılır.
-
 This map path cannot be used.
 == Bu harita yolu kullanılamaz.
 
@@ -18116,9 +18056,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == Demoları otomatik kaydet veya bir ekran görüntüsü seçeneğini aç, Maksimum demo ya da Maksimum Ekran Görüntüsü değerini ayarla ve dosyaları taşımak için Demo kayıt dizini veya Ekran görüntüsü dizinini doldur.
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== Gelişmiş skor tablosunu aç, sonra ihtiyacına göre puan sorgulama, ölüm sonrası gösterim veya kaydırma modunu etkinleştir.
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == Yoğunluk ve yumuşatma kaydırıcıları yalnızca kamera sürüklenmesi veya dinamik FOV açıkken görünür. En-boy oranı ön ayarı görünüm şeklini sabitler, "Özel" seçeneğiyle oranı kendin girebilirsin.
 
@@ -18665,9 +18602,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == Yerel saat için 12 saatlik saat kullan
 
-Use a fixed prediction margin while frozen
-== Donmuşken sabit tahmin payı kullan
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Alternatif antiping yumuşatma kullan, cl_antiping_smooth ile uyumsuz
 
@@ -19036,9 +18970,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == Ses mesafesi yarıçapı (karo)
-
-Voice group mode
-== Ses Gruplama Modu
 
 Voice input device (empty=default)
 == Ses Giriş Cihazı (Boş bırakılırsa varsayılan)

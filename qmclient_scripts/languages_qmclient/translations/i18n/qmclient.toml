@@ -2032,38 +2032,6 @@ turkish = "Yeni bir şarkı algılandığında çevrimiçi şarkı sözlerini ot
 polish = "Automatycznie pobieraj tekst utworu online po wykryciu nowej piosenki"
 
 [[message]]
-key = "Auto gain control for mic"
-[message.translations]
-simplified_chinese = "自动平衡麦克风音量"
-traditional_chinese = "自動平衡麥克風音量"
-japanese = "マイクの自動ゲイン制御"
-korean = "마이크 자동 게인 제어"
-russian = "Авторегулировка усиления микрофона"
-german = "Automatische Mikrofonverstärkung"
-spanish = "Control automático de ganancia para el micrófono"
-french = "Contrôle automatique du gain pour le micro"
-brazilian_portuguese = "Controle automático de ganho para microfone"
-portuguese = "Controlo automático de ganho para o microfone"
-turkish = "Mikrofon için otomatik kazanç kontrolü"
-polish = "Automatyczna regulacja wzmocnienia mikrofonu"
-
-[[message]]
-key = "Auto gain control for mic (AGC, experimental)"
-[message.translations]
-simplified_chinese = "自动平衡麦克风音量（AGC，实验性）"
-traditional_chinese = "自動平衡麥克風音量（AGC，實驗性）"
-japanese = "マイクの自動ゲイン制御（AGC、実験的）"
-korean = "마이크 자동 게인 제어 (AGC, 실험적)"
-russian = "Авторегулировка усиления микрофона (AGC, экспериментально)"
-german = "Automatische Mikrofonverstärkung (AGC, experimentell)"
-spanish = "Control automático de ganancia para el micrófono (AGC, experimental)"
-french = "Contrôle automatique du gain pour le micro (CAG, expérimental)"
-brazilian_portuguese = "Controle automático de ganho para microfone (AGC, experimental)"
-portuguese = "Controlo automático de ganho para o microfone (AGC, experimental)"
-turkish = "Mikrofon için otomatik kazanç kontrolü (AGC, deneysel)"
-polish = "Automatyczna regulacja wzmocnienia mikrofonu (AGC, eksperymentalne)"
-
-[[message]]
 key = "Auto greet friend on map join"
 [message.translations]
 simplified_chinese = "好友进图自动打招呼"
@@ -5825,86 +5793,6 @@ brazilian_portuguese = "Snapshots completos estão chegando atrasados ou não ch
 portuguese = "Snapshots completos estão a chegar atrasados ou não chegam"
 turkish = "Tam anlık görüntüler geç geliyor veya hiç gelmiyor"
 polish = "Pełne snapshoty docierają z opóźnieniem lub nie docierają"
-
-[[message]]
-key = "Compressor attack time (ms)"
-[message.translations]
-simplified_chinese = "压缩器攻击时间（毫秒）"
-traditional_chinese = "壓縮器攻擊時間（毫秒）"
-japanese = "コンプレッサーのアタックタイム（ミリ秒）"
-korean = "컴프레서 어택 타임 (ms)"
-russian = "Время атаки компрессора (мс)"
-german = "Kompressor-Angriffszeit (ms)"
-spanish = "Tiempo de ataque del compresor (ms)"
-french = "Temps d'attaque du compresseur (ms)"
-brazilian_portuguese = "Tempo de ataque do compressor (ms)"
-portuguese = "Tempo de ataque do compressor (ms)"
-turkish = "Kompresör Saldırı Süresi (ms)"
-polish = "Czas ataku kompresora (ms)"
-
-[[message]]
-key = "Compressor makeup gain (percent)"
-[message.translations]
-simplified_chinese = "压缩器补偿增益（百分比）"
-traditional_chinese = "壓縮器補償增益（百分比）"
-japanese = "コンプレッサーのメイクアップゲイン（パーセント）"
-korean = "컴프레서 메이크업 게인 (%)"
-russian = "Компенсационное усиление компрессора (%)"
-german = "Kompressor-Ausgleichsverstärkung (%)"
-spanish = "Ganancia de compensación del compresor (%)"
-french = "Gain de compensation du compresseur (%)"
-brazilian_portuguese = "Ganho de compensação do compressor (%)"
-portuguese = "Ganho de compensação do compressor (%)"
-turkish = "Kompresör Telafi Kazancı (%)"
-polish = "Wzmocnienie korekcyjne kompresora (%)"
-
-[[message]]
-key = "Compressor ratio (x10)"
-[message.translations]
-simplified_chinese = "压缩器比率（x10）"
-traditional_chinese = "壓縮器比率（x10）"
-japanese = "コンプレッサーのレシオ（x10）"
-korean = "컴프레서 비율 (x10)"
-russian = "Коэффициент компрессора (x10)"
-german = "Kompressor-Verhältnis (x10)"
-spanish = "Relación del compresor (x10)"
-french = "Ratio du compresseur (x10)"
-brazilian_portuguese = "Taxa do compressor (x10)"
-portuguese = "Razão do compressor (x10)"
-turkish = "Kompresör Oranı (x10)"
-polish = "Współczynnik kompresji (x10)"
-
-[[message]]
-key = "Compressor release time (ms)"
-[message.translations]
-simplified_chinese = "压缩器释放时间（毫秒）"
-traditional_chinese = "壓縮器釋放時間（毫秒）"
-japanese = "コンプレッサーのリリースタイム（ミリ秒）"
-korean = "컴프레서 릴리스 타임 (ms)"
-russian = "Время отпускания компрессора (мс)"
-german = "Kompressor-Freigabezeit (ms)"
-spanish = "Tiempo de liberación del compresor (ms)"
-french = "Temps de relâchement du compresseur (ms)"
-brazilian_portuguese = "Tempo de liberação do compressor (ms)"
-portuguese = "Tempo de libertação do compressor (ms)"
-turkish = "Kompresör Serbest Bırakma Süresi (ms)"
-polish = "Czas zwolnienia kompresora (ms)"
-
-[[message]]
-key = "Compressor threshold (percent)"
-[message.translations]
-simplified_chinese = "压缩器阈值（百分比）"
-traditional_chinese = "壓縮器閾值（百分比）"
-japanese = "コンプレッサーのしきい値（パーセント）"
-korean = "컴프레서 임계값 (%)"
-russian = "Порог компрессора (%)"
-german = "Kompressor-Schwellwert (%)"
-spanish = "Umbral del compresor (%)"
-french = "Seuil du compresseur (%)"
-brazilian_portuguese = "Limiar do compressor (%)"
-portuguese = "Limiar do compressor (%)"
-turkish = "Kompresör Eşiği (%)"
-polish = "Próg kompresora (%)"
 
 [[message]]
 key = "Concurrency"
@@ -10344,22 +10232,6 @@ turkish = "Gelişmiş lazer efektlerini etkinleştir (parlama + darbe animasyonu
 polish = "Włącz ulepszone efekty laserowe (poświata + animacja pulsowania)"
 
 [[message]]
-key = "Enable enhanced scoreboard presentation"
-[message.translations]
-simplified_chinese = "启用增强计分板显示"
-traditional_chinese = "啟用增強計分板顯示"
-japanese = "拡張スコアボード表示を有効にする"
-korean = "향상된 점수판 표시 활성화"
-russian = "Включить расширенное отображение таблицы счёта"
-german = "Erweiterte Punktetafelansicht aktivieren"
-spanish = "Activar la presentación mejorada del marcador"
-french = "Activer l'affichage amélioré du tableau des scores"
-brazilian_portuguese = "Ativar a exibição aprimorada do placar"
-portuguese = "Ativar a apresentação melhorada do marcador"
-turkish = "Geliştirilmiş skor tablosu görünümünü etkinleştir"
-polish = "Włącz rozszerzony widok tablicy wyników"
-
-[[message]]
 key = "Enable fast input for other players in Gores mode"
 [message.translations]
 simplified_chinese = "进入 Gores 模式时联动开启其他玩家的快速输入预测，需同时开启快速输入。"
@@ -11222,22 +11094,6 @@ brazilian_portuguese = "Ativar chat de voz"
 portuguese = "Ativar chat de voz"
 turkish = "Sesli sohbeti etkinleştir"
 polish = "Włącz czat głosowy"
-
-[[message]]
-key = "Enable voice filtering (highpass/compressor/limiter)"
-[message.translations]
-simplified_chinese = "启用语音滤波（高通/压缩/限幅）"
-traditional_chinese = "啟用語音濾波（高通/壓縮/限幅）"
-japanese = "音声フィルタリングを有効化（ハイパス/コンプレッサー/リミッター）"
-korean = "음성 필터(하이패스/압축/리미터) 활성화"
-russian = "Включить фильтрацию голоса (ВЧ/компрессия/лимитирование)"
-german = "Sprachfilterung aktivieren (Hochpass/Kompressor/Begrenzer)"
-spanish = "Activar filtrado de voz (paso alto/compresión/limitación)"
-french = "Activer le filtrage vocal (passe-haut/compression/limitation)"
-brazilian_portuguese = "Ativar filtragem de voz (passa-alta/compressão/limitador)"
-portuguese = "Ativar filtragem de voz (passa-alto/compressão/limitação)"
-turkish = "Ses filtrelemeyi etkinleştir (yüksek geçiş/sıkıştırma/sınırlama)"
-polish = "Włącz filtr głosu (górnoprzepustowy/kompresor/ogranicznik)"
 
 [[message]]
 key = "Enable weapon switch animation or reload animation, then tune range, duration, rotation and easing."
@@ -18073,22 +17929,6 @@ turkish = "Unvanı yalnızca aşağıdaki takma adla tam eşleştiğinde göster
 polish = "Pokazuj tytuł tylko przy dokładnym dopasowaniu poniższego pseudonimu."
 
 [[message]]
-key = "Limiter threshold (percent)"
-[message.translations]
-simplified_chinese = "限幅器阈值（百分比）"
-traditional_chinese = "限幅器閾值（百分比）"
-japanese = "リミッターしきい値（パーセント）"
-korean = "리미터 임계값 (백분율)"
-russian = "Порог лимитера (в процентах)"
-german = "Schwellwert des Limiters (Prozent)"
-spanish = "Umbral del limitador (porcentaje)"
-french = "Seuil du limiteur (pourcentage)"
-brazilian_portuguese = "Limiar do limitador (porcentagem)"
-portuguese = "Limiar do limitador (percentagem)"
-turkish = "Sınırlayıcı eşiği (yüzde)"
-polish = "Próg ogranicznika (procent)"
-
-[[message]]
 key = "Line scroll duration"
 [message.translations]
 simplified_chinese = "行切换滚动时长"
@@ -22249,22 +22089,6 @@ turkish = "TeeWorlds dünyasında artık engelleyici varlık katmanı yok"
 polish = "Żadnych więcej blokujących warstw encji w świecie TeeWorlds"
 
 [[message]]
-key = "No noise reduction"
-[message.translations]
-simplified_chinese = "不降噪"
-traditional_chinese = "不降噪"
-japanese = "ノイズリダクションなし"
-korean = "노이즈 감소 안 함"
-russian = "Без шумоподавления"
-german = "Keine Rauschunterdrückung"
-spanish = "Sin reducción de ruido"
-french = "Pas de réduction de bruit"
-brazilian_portuguese = "Sem redução de ruído"
-portuguese = "Sem redução de ruído"
-turkish = "Gürültü azaltma yok"
-polish = "Bez redukcji szumów"
-
-[[message]]
 key = "No obvious anomaly"
 [message.translations]
 simplified_chinese = "暂无明显异常"
@@ -22407,54 +22231,6 @@ brazilian_portuguese = "Nenhum tee por perto"
 portuguese = "Nenhum tee por perto"
 turkish = "Yakında tee yok"
 polish = "Brak tee w pobliżu"
-
-[[message]]
-key = "Noise reduction mode"
-[message.translations]
-simplified_chinese = "降噪模式"
-traditional_chinese = "降噪模式"
-japanese = "ノイズリダクションモード"
-korean = "노이즈 감소 모드"
-russian = "Режим шумоподавления"
-german = "Rauschunterdrückungsmodus"
-spanish = "Modo de reducción de ruido"
-french = "Mode de réduction de bruit"
-brazilian_portuguese = "Modo de redução de ruído"
-portuguese = "Modo de redução de ruído"
-turkish = "Gürültü azaltma modu"
-polish = "Tryb redukcji szumów"
-
-[[message]]
-key = "Noise suppression mode (0=off 1=simple 2=RNNoise)"
-[message.translations]
-simplified_chinese = "噪声抑制模式（0=关闭 1=简单 2=RNNoise）"
-traditional_chinese = "噪聲抑制模式（0=關閉 1=簡單 2=RNNoise）"
-japanese = "ノイズ抑制モード（0=オフ 1=シンプル 2=RNNoise）"
-korean = "노이즈 억제 모드(0=끄기 1=간단 2=RNNoise)"
-russian = "Режим подавления шума (0=выкл 1=простой 2=RNNoise)"
-german = "Rauschunterdrückungsmodus (0=Aus 1=Einfach 2=RNNoise)"
-spanish = "Modo de supresión de ruido (0=desactivado 1=simple 2=RNNoise)"
-french = "Mode de suppression du bruit (0=désactivé 1=simple 2=RNNoise)"
-brazilian_portuguese = "Modo de supressão de ruído (0=desligado 1=simples 2=RNNoise)"
-portuguese = "Modo de supressão de ruído (0=desligado 1=simples 2=RNNoise)"
-turkish = "Gürültü bastırma modu (0=kapalı 1=basit 2=RNNoise)"
-polish = "Tryb tłumienia szumów (0=wyłączony 1=prosty 2=RNNoise)"
-
-[[message]]
-key = "Noise suppression strength (percent)"
-[message.translations]
-simplified_chinese = "噪声抑制强度（百分比）"
-traditional_chinese = "噪聲抑制強度（百分比）"
-japanese = "ノイズ抑制強度（パーセント）"
-korean = "노이즈 억제 강도(백분율)"
-russian = "Интенсивность подавления шума (в процентах)"
-german = "Rauschunterdrückungsstärke (Prozent)"
-spanish = "Intensidad de supresión de ruido (porcentaje)"
-french = "Intensité de la suppression du bruit (pourcentage)"
-brazilian_portuguese = "Intensidade da supressão de ruído (porcentagem)"
-portuguese = "Intensidade de supressão de ruído (percentagem)"
-turkish = "Gürültü bastırma gücü (yüzde)"
-polish = "Siła tłumienia szumów (procent)"
 
 [[message]]
 key = "Non-friends use default skin"
@@ -33651,38 +33427,6 @@ turkish = "Yumuşak kapsül"
 polish = "Gładka kapsuła"
 
 [[message]]
-key = "Simple noise reduction"
-[message.translations]
-simplified_chinese = "简单降噪"
-traditional_chinese = "簡單降噪"
-japanese = "簡易ノイズリダクション"
-korean = "간단한 노이즈 감소"
-russian = "Простое шумоподавление"
-german = "Einfache Rauschunterdrückung"
-spanish = "Reducción de ruido simple"
-french = "Réduction de bruit simple"
-brazilian_portuguese = "Redução de ruído simples"
-portuguese = "Redução de ruído simples"
-turkish = "Basit gürültü azaltma"
-polish = "Prosta redukcja szumów"
-
-[[message]]
-key = "Simple noise reduction strength"
-[message.translations]
-simplified_chinese = "简单降噪强度"
-traditional_chinese = "簡單降噪強度"
-japanese = "簡易ノイズリダクション強度"
-korean = "간단한 노이즈 감소 강도"
-russian = "Сила простого шумоподавления"
-german = "Stärke der einfachen Rauschunterdrückung"
-spanish = "Intensidad de reducción de ruido simple"
-french = "Force de réduction de bruit simple"
-brazilian_portuguese = "Intensidade da redução de ruído simples"
-portuguese = "Intensidade da redução de ruído simples"
-turkish = "Basit gürültü azaltma gücü"
-polish = "Siła prostej redukcji szumów"
-
-[[message]]
 key = "Single color"
 [message.translations]
 simplified_chinese = "单色"
@@ -40453,22 +40197,6 @@ turkish = "Ses mesafesi yarıçapı (karo)"
 polish = "Promień dystansu głosu (kafelki)"
 
 [[message]]
-key = "Voice group mode"
-[message.translations]
-simplified_chinese = "语音分组模式"
-traditional_chinese = "語音分組模式"
-japanese = "ボイスグループモード"
-korean = "음성 그룹 모드"
-russian = "Режим группировки голосового чата"
-german = "Sprachgruppenmodus"
-spanish = "Modo de agrupación de voz"
-french = "Mode de groupement vocal"
-brazilian_portuguese = "Modo de agrupamento de voz"
-portuguese = "Modo de agrupamento de voz"
-turkish = "Ses Gruplama Modu"
-polish = "Tryb grupowania głosowego"
-
-[[message]]
 key = "Voice input device (empty=default)"
 [message.translations]
 simplified_chinese = "语音输入设备（空为默认）"
@@ -43730,22 +43458,6 @@ brazilian_portuguese = "Mostra no HUD uma referência fixa com as partes decimai
 portuguese = "Mostra no HUD uma referência fixa com as partes decimais das coordenadas para saltos e saltos duplos junto à borda dos blocos."
 turkish = "Karo kenarındaki ilk ve çift sıçrama için koordinatların kesirli kısımlarını HUD'da sabit bir başvuru tablosu olarak gösterir."
 polish = "Pokazuje na HUD stałą ściągę z częściami ułamkowymi współrzędnych do wybicia i podwójnego skoku przy krawędzi kafelka."
-
-[[message]]
-key = "This legacy switch is saved, but microphone capture currently uses only the manual mic volume."
-[message.translations]
-simplified_chinese = "此开关仅保留旧配置。当前录音只使用手动设置的麦克风音量，开启后也不会自动调节增益。"
-traditional_chinese = "此開關僅保留舊設定。目前錄音只使用手動設定的麥克風音量，開啟後也不會自動調節增益。"
-japanese = "旧設定として保存されます。現在の録音には手動で設定したマイク音量だけが適用されます。"
-korean = "기존 설정과의 호환을 위해 값을 저장합니다. 현재 녹음에는 수동 마이크 음량만 적용됩니다."
-russian = "Сохраняется для совместимости. При записи сейчас применяется только уровень микрофона, заданный вручную."
-german = "Der Schalter wird aus Kompatibilitätsgründen gespeichert. Bei der Aufnahme gilt derzeit nur die manuell eingestellte Mikrofonlautstärke."
-spanish = "Se guarda por compatibilidad. La captura de audio solo usa el volumen del micrófono ajustado manualmente."
-french = "Ce réglage est conservé pour compatibilité. À l’enregistrement, seul le volume du micro réglé manuellement est appliqué."
-brazilian_portuguese = "Esta opção antiga é salva por compatibilidade. A captura usa apenas o volume do microfone definido manualmente."
-portuguese = "Esta opção antiga é guardada por compatibilidade. A captura usa apenas o volume do microfone definido manualmente."
-turkish = "Bu eski ayar uyumluluk için kaydedilir. Mikrofon kaydında şu anda yalnızca elle ayarlanan ses düzeyi kullanılır."
-polish = "Ustawienie jest zapisywane dla zgodności. Podczas nagrywania stosowana jest obecnie tylko ręcznie ustawiona głośność mikrofonu."
 
 [[message]]
 key = "Transmit without holding the talk key when the microphone level reaches or exceeds the voice activation threshold."
