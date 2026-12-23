@@ -8,9 +8,7 @@
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiSurface.h>
-#include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
-#include <game/client/components/tooltips.h>
 #include <game/client/ui.h>
 
 #include <iterator>
@@ -19,7 +17,6 @@ namespace qm_bind_studio
 {
 	inline void DrawKeyGuideLine(CUi &Ui, const SKeyGuide &Guide, float Scale, float Alpha)
 	{
-		using namespace ui_token::bind_studio;
 		const vec2 Direction = normalize(Guide.m_Dock - Guide.m_Anchor);
 		const vec2 Normal(-Direction.y, Direction.x);
 
@@ -69,10 +66,9 @@ namespace qm_bind_studio
 		Dot(Guide.m_Dock, 2.25f * Scale);
 	}
 
-	inline void RenderKeyGuide(CUi &Ui, CUiV2AnimationRuntime &Anim, CTooltips &Tooltips, const SKeyboard2D &Keyboard,
-		const SKeyboard2DPointer &Pointer, const CUIRect &TemporaryKey, int Key, const char *pText, float Scale)
+	inline void RenderKeyGuide(CUi &Ui, CUiV2AnimationRuntime &Anim, const SKeyboard2D &Keyboard,
+		const SKeyboard2DPointer &Pointer, const CUIRect &TemporaryKey, int Key, float Scale)
 	{
-		using namespace ui_token::bind_studio;
 		const auto Node = BuildUiAnimNodeKey(MakeUiScopeHash("qm_bind_key_guide"), 1);
 		const auto &Fade = ui_token::motion::HOVER_FADE;
 		const float Alpha = Ui.RenderOnly() ? Anim.GetValue(Node, EUiAnimProperty::ALPHA) :
@@ -80,36 +76,11 @@ namespace qm_bind_studio
 		if(!Pointer.Locked() || Ui.DrawingSuppressed() || Alpha <= 0.0f || Key == KEY_UNKNOWN)
 			return;
 
-		const float FontSize = GUIDE_TEXT_HEIGHT * Scale;
-		const float TextWidth = Ui.TextRender()->TextWidth(FontSize, pText);
 		const auto Camera = TemporaryKey.w > 0.0f ? SKeyboard2DCamera(Keyboard.m_Layout, TemporaryKey.Center(), 0.0f) : Pointer.Camera(Keyboard.m_Layout);
 		const auto Guide = LayoutKeyGuide(Keyboard.m_Canvas, Keyboard.m_Inspector, Camera,
-			TemporaryKey.w > 0.0f ? TemporaryKey : Keyboard.KeyBounds(Key), TextWidth, Scale);
-		if(!Guide.Visible())
-			return;
-
-		DrawKeyGuideLine(Ui, Guide, Scale, Alpha);
-		if(Guide.m_Label.w <= 0.0f)
-			return;
-		const ColorRGBA Accent = ResolveConfiguredAccentColor();
-		const ColorRGBA GuideCore = ResolveUiSurfaceForeground(Accent);
-		const ColorRGBA LabelBg = CompositeUiSurface(ResolveConfiguredControlSurface(), ui_token::color::SURFACE_BACKDROP);
-		DrawRoundedSurface(&Ui, Guide.m_Label, LabelBg.WithAlpha(Alpha),
-			Accent.WithAlpha(0.70f * Alpha), Guide.m_Label.h * 0.36f, BORDER_WIDTH);
-		SLabelProperties Props;
-		Props.m_MaxWidth = Guide.m_Label.w - 2.0f * GUIDE_LABEL_PADDING * Scale;
-		Props.m_EllipsisAtEnd = true;
-		Props.m_MinimumFontSize = FontSize;
-		CUiScopedTextRenderState TextState(*Ui.TextRender());
-		Ui.TextRender()->TextColor(Ui.ScaleControlAlpha(GuideCore.WithAlpha(Alpha)));
-		Ui.TextRender()->TextOutlineColor(ui_token::color::COLOR_TRANSPARENT);
-		Ui.DoLabel(&Guide.m_Label, pText, FontSize, TEXTALIGN_MC, Props);
-		if(TextWidth > Props.m_MaxWidth && !Ui.RenderOnly())
-		{
-			static char s_GuideTooltip;
-			Tooltips.DoToolTipForRect(&s_GuideTooltip, &Guide.m_Label, pText);
-			Tooltips.SetFadeTime(&s_GuideTooltip, TOOLTIP_DELAY_SECONDS);
-		}
+			TemporaryKey.w > 0.0f ? TemporaryKey : Keyboard.KeyBounds(Key), Scale);
+		if(Guide.Visible())
+			DrawKeyGuideLine(Ui, Guide, Scale, Alpha);
 	}
 }
 

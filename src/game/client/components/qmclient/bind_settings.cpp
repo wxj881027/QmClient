@@ -1653,13 +1653,8 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	Scroll.AddRect({Inner.x, StartY, Inner.w, std::max(1.0f, Content.y - StartY)});
 	Scroll.End();
 
-	const CBindSlot Slot = State.ActiveSlot();
-	if(Slot.m_Key == Selected.m_Key)
-	{
-		const char *pCommand = GameClient()->m_Binds.Get(Slot);
-		qm_bind_studio::RenderKeyGuide(*Ui(), Anim, GameClient()->m_Tooltips, Keyboard, Pointer, TemporaryKey,
-			Slot.m_Key, pCommand[0] != '\0' ? pCommand : Localize("Unbound"), Scale);
-	}
+	if(State.ActiveSlot().m_Key == Selected.m_Key)
+		qm_bind_studio::RenderKeyGuide(*Ui(), Anim, Keyboard, Pointer, TemporaryKey, Selected.m_Key, Scale);
 }
 
 void CMenus::RenderBindEditorWorkspace(CUIRect Screen)

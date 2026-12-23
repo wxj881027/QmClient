@@ -306,7 +306,7 @@ TEST(Keyboard2DModelTest, MissingHardwareKeyAppearsBesideTheLayoutOnlyWhileLocke
 				EXPECT_FLOAT_EQ(Overlap.w * Overlap.h, 0.0f);
 			}
 			const SKeyboard2DCamera Camera(Keyboard.m_Layout, Temp.Center(), 0.0f);
-			const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Temp, 30.0f, 1.0f);
+			const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Temp, 1.0f);
 			ASSERT_TRUE(Guide.Visible());
 			EXPECT_TRUE(PointInRect(Temp, Guide.m_Anchor.x, Guide.m_Anchor.y));
 			EXPECT_EQ(Keyboard.KeyAt(Temp.Center().x, Temp.Center().y), KEY_UNKNOWN);

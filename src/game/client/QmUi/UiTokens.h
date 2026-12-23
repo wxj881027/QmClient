@@ -2731,11 +2731,6 @@ namespace ui_token::bind_studio
 	inline constexpr SUiSpringConfig CAMERA_PAN_2D = SUiSpringConfig::FromResponse(0.12f, 1.0f);
 	inline constexpr SUiSpringConfig FOCUS_MOVE_2D = SUiSpringConfig::FromResponse(0.10f, 1.0f);
 
-	// 指示线与浮窗在景深合成后绘制；颜色跟随全局强调色，尺寸留在 token 里。
-	inline constexpr float GUIDE_TEXT_HEIGHT = 10.0f;
-	inline constexpr float GUIDE_LABEL_HEIGHT = 19.0f;
-	inline constexpr float GUIDE_LABEL_PADDING = 7.0f;
-	inline constexpr float GUIDE_MAX_WIDTH = 204.0f;
 	inline constexpr float TEMPORARY_KEY_SIZE = 38.0f;
 	inline constexpr float TAB_HEIGHT = 22.0f;
 	inline constexpr float ROW_HEIGHT = 16.0f;
