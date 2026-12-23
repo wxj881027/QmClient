@@ -908,6 +908,9 @@ Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
 == Windows ayarlarında bildirimlere erişime izin verin
 
+Allow other clients to identify QmClient
+== Diğer istemcilerin QmClient’ı tanımasına izin ver
+
 Allow voting to kick players
 == Oyuncuları atmak için oylamaya izin ver
 
@@ -4333,6 +4336,9 @@ Destroy player's lasers on death
 
 Detailed reason
 == Ayrıntılı sebep
+
+Detect BestClient players
+== BestClient oyuncularını tanı
 
 Detect Steam again
 == Steam'i yeniden algıla
@@ -10651,6 +10657,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Açık
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== 0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient’ı CCID ile tanıyabilir. QmClient merkez sunucusuyla eşitleme etkilenmez.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Bir tuş birden çok komut taşıyabilir; tuşu tümden temizlemek yerine Atanmış işlevler altından tek tek sil.
@@ -19213,6 +19222,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Bölgeden ayrılırken hangi mesajın gösterileceği; normal alan için 0 kullanın
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Çevrimiçi oynarken BestClient’ın harici hizmetine doğrudan bağlanılır. Skor tablosunda BC’yi görmek için «Qm rozetini göster» seçeneğini açın.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Tee'niz donmuşken tahmin süresini ayarlanan sınıra kadar kademeli olarak kısaltır, böylece görünen hareket sunucu verilerine daha yakın kalır.

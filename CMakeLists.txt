@@ -4100,6 +4100,8 @@ if(CLIENT)
     components/qmclient/axiom_scores_data.cpp
     components/qmclient/axiom_scores_data.h
     components/qmclient/axiom_scores_parse_job.h
+    components/qmclient/bestclient_detection.cpp
+    components/qmclient/bestclient_detection.h
     components/qmclient/ddnet_player_search.cpp
     components/qmclient/ddnet_player_search.h
     components/qmclient/ddnet_player_search_data.cpp
@@ -7037,6 +7039,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/hammer_hit_detection.cpp
     src/game/client/components/qmclient/axiom_scores.cpp
     src/game/client/components/qmclient/axiom_scores_data.cpp
+    src/game/client/components/qmclient/bestclient_detection.cpp
     src/game/client/components/qmclient/finish_summary_data.cpp
     src/game/client/components/qmclient/friend_last_seen_data.cpp
     src/game/client/components/qmclient/friend_last_seen_service.cpp

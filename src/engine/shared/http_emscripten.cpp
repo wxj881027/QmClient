@@ -67,6 +67,11 @@ EM_JS(bool, IsValidUrlJsImpl, (const char *pUrl), {
 
 bool CHttpRequestEmscripten::ConfigureAndRun()
 {
+	if(m_CustomCa)
+	{
+		log_error("http", "Browser fetch cannot enforce a request-specific CA and no redirects");
+		return false;
+	}
 	if(!BeforeInit())
 	{
 		return false;

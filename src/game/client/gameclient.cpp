@@ -1669,6 +1669,8 @@ void CGameClient::OnUpdate()
 		LogPerfStage(this, "onupdate_components_total", m_QmUpdatePhaseTimes.m_ComponentsTotalMs);
 	}
 
+	UpdateCcidAnnouncements();
+
 	// 皮肤组件的 OnUpdate 已处理卸载/加载通知，绘制前再修复失效句柄。
 	{
 		CPerfTimer Timer(QmPerfEnabled());
@@ -2418,6 +2420,8 @@ void CGameClient::OnReset()
 	for(auto &Stats : m_aStats)
 		Stats.Reset();
 
+	for(auto &Announcement : m_aCcidAnnouncements)
+		Announcement = {};
 	std::fill(std::begin(m_aNextChangeInfo), std::end(m_aNextChangeInfo), -1);
 	std::fill(std::begin(m_aLocalIds), std::end(m_aLocalIds), -1);
 	m_QmDummyDistanceLink = {};
@@ -2864,8 +2868,8 @@ void CGameClient::OnRender()
 					m_aClients[m_aLocalIds[0]].m_Country != g_Config.m_PlayerCountry ||
 					str_comp(m_aClients[m_aLocalIds[0]].m_aSkinName, g_Config.m_ClPlayerSkin) ||
 					m_aClients[m_aLocalIds[0]].m_UseCustomColor != g_Config.m_ClPlayerUseCustomColor ||
-					m_aClients[m_aLocalIds[0]].m_ColorBody != (int)g_Config.m_ClPlayerColorBody ||
-					m_aClients[m_aLocalIds[0]].m_ColorFeet != (int)g_Config.m_ClPlayerColorFeet)
+					scoreboard_client_marker::VisibleColor(m_aClients[m_aLocalIds[0]].m_ColorBody) != scoreboard_client_marker::VisibleColor(g_Config.m_ClPlayerColorBody) ||
+					scoreboard_client_marker::VisibleColor(m_aClients[m_aLocalIds[0]].m_ColorFeet) != scoreboard_client_marker::VisibleColor(g_Config.m_ClPlayerColorFeet))
 					SendInfo(false);
 				else
 					m_aCheckInfo[0] = -1;
@@ -2896,8 +2900,8 @@ void CGameClient::OnRender()
 						m_aClients[m_aLocalIds[1]].m_Country != g_Config.m_ClDummyCountry ||
 						str_comp(m_aClients[m_aLocalIds[1]].m_aSkinName, g_Config.m_ClDummySkin) ||
 						m_aClients[m_aLocalIds[1]].m_UseCustomColor != g_Config.m_ClDummyUseCustomColor ||
-						m_aClients[m_aLocalIds[1]].m_ColorBody != (int)g_Config.m_ClDummyColorBody ||
-						m_aClients[m_aLocalIds[1]].m_ColorFeet != (int)g_Config.m_ClDummyColorFeet)
+						scoreboard_client_marker::VisibleColor(m_aClients[m_aLocalIds[1]].m_ColorBody) != scoreboard_client_marker::VisibleColor(g_Config.m_ClDummyColorBody) ||
+						scoreboard_client_marker::VisibleColor(m_aClients[m_aLocalIds[1]].m_ColorFeet) != scoreboard_client_marker::VisibleColor(g_Config.m_ClDummyColorFeet))
 						SendDummyInfo(false);
 					else
 						m_aCheckInfo[1] = -1;
@@ -2959,6 +2963,8 @@ void CGameClient::OnDummyDisconnect()
 	m_Chat.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
 	TClientComponent().CancelSoloSplit();
 	m_aLocalIds[1] = -1;
+	m_aNextChangeInfo[1] = -1;
+	m_aCcidAnnouncements[1] = {};
 	m_QmSelfKillProtection.ResetRace(IClient::CONN_DUMMY);
 	m_aConnectionTeams[IClient::CONN_DUMMY].Reset();
 	m_AutoTeamLock.ResetConnection(IClient::CONN_DUMMY);
@@ -4506,7 +4512,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	{
 		m_Snap.m_aTeamSize[TEAM_RED] = m_Snap.m_aTeamSize[TEAM_BLUE] = 0;
 		const bool ReadClientMarkers = g_Config.m_QmClientShowBadge && Client()->State() == IClient::STATE_ONLINE;
-		const bool ReadSixupMarkers = ReadClientMarkers && Client()->IsSixup();
+		const bool Sixup = Client()->IsSixup();
 
 		int Num = Client()->SnapNumItems(IClient::SNAP_CURRENT);
 		for(int i = 0; i < Num; i++)
@@ -4522,17 +4528,27 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 					CClientData *pClient = &m_aClients[ClientId];
 
 					char aName[MAX_NAME_LENGTH];
-					if(!IntsToStr(pInfo->m_aName, std::size(pInfo->m_aName), aName, std::size(aName)))
+					m_Snap.m_aClientInfoValid[ClientId] = IntsToStr(pInfo->m_aName, std::size(pInfo->m_aName), aName, std::size(aName));
+					if(!m_Snap.m_aClientInfoValid[ClientId])
 						str_copy(aName, "nameless tee");
 					if(str_comp(aName, pClient->m_aName) != 0)
 						m_Players.ResetWeaponAnimation(ClientId);
 					str_copy(pClient->m_aName, aName);
 					IntsToStr(pInfo->m_aClan, std::size(pInfo->m_aClan), pClient->m_aClan, std::size(pClient->m_aClan));
 					// 归一化国旗前读取公开标记。每份快照独立保存，换人后不会继承旧标记。
-					if(ReadSixupMarkers)
-						m_Snap.m_aScoreboardClientMarkers[ClientId] = scoreboard_client_marker::Detect07(pClient->m_aSixup[g_Config.m_ClDummy].m_aaSkinPartNames);
-					else if(ReadClientMarkers)
-						m_Snap.m_aScoreboardClientMarkers[ClientId] = scoreboard_client_marker::Detect06(pInfo->m_ColorBody, pInfo->m_ColorFeet, pInfo->m_Country);
+					using namespace scoreboard_client_marker;
+					if(Sixup)
+					{
+						if(ReadClientMarkers || g_Config.m_QmClientDetectBestclient)
+							m_Snap.m_aScoreboardClientMarkers[ClientId] = Detect07(pClient->m_aSixup[g_Config.m_ClDummy].m_aaSkinPartNames, &m_Snap.m_aPublicClientSignal[ClientId]);
+					}
+					else
+					{
+						if(ReadClientMarkers)
+							m_Snap.m_aScoreboardClientMarkers[ClientId] = Detect06(pInfo->m_ColorBody, pInfo->m_ColorFeet, pInfo->m_Country);
+						m_Snap.m_aPublicClientSignal[ClientId] = HasPublicSignal06(pInfo->m_ColorBody, pInfo->m_ColorFeet, pInfo->m_Country);
+						m_Snap.m_aAnnouncesQm[ClientId] = ColorId(pInfo->m_ColorBody) == CCID_COLOR_BODY_QMCLIENT && ColorId(pInfo->m_ColorFeet) == CCID_COLOR_FEET_QMCLIENT;
+					}
 					pClient->m_Country = QmNormalizeCountryCode(pInfo->m_Country);
 
 					IntsToStr(pInfo->m_aSkin, std::size(pInfo->m_aSkin), pClient->m_aSkinName, std::size(pClient->m_aSkinName));
@@ -4543,8 +4559,8 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 					}
 
 					pClient->m_UseCustomColor = pInfo->m_UseCustomColor;
-					pClient->m_ColorBody = pInfo->m_ColorBody;
-					pClient->m_ColorFeet = pInfo->m_ColorFeet;
+					pClient->m_ColorBody = Sixup ? pInfo->m_ColorBody : static_cast<int>(VisibleColor(pInfo->m_ColorBody));
+					pClient->m_ColorFeet = Sixup ? pInfo->m_ColorFeet : static_cast<int>(VisibleColor(pInfo->m_ColorFeet));
 				}
 			}
 			else if(Item.m_Type == NETOBJTYPE_PLAYERINFO)
@@ -7239,6 +7255,43 @@ bool CGameClient::GotWantedSkin7(bool Dummy)
 	return true;
 }
 
+void CGameClient::UpdateCcidAnnouncements()
+{
+	if(Client()->State() != IClient::STATE_ONLINE || Client()->IsSixup())
+		return;
+
+	const auto Now = time_get_nanoseconds();
+	const bool Announce = g_Config.m_QmClientAnnounceCcid != 0;
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+	{
+		const int Id = m_aLocalIds[Conn];
+		if(Id < 0 || Id >= MAX_CLIENTS || (Conn == IClient::CONN_DUMMY && !Client()->DummyConnected()) ||
+			!m_Snap.m_aClientInfoValid[Id] || !m_aClients[Id].m_Active)
+			continue;
+		const bool Blocked = m_TClient.IsFinishRenamePending(Conn) || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn];
+		const bool EchoMatches = Announce ? m_Snap.m_aAnnouncesQm[Id] : !m_Snap.m_aPublicClientSignal[Id];
+		if(!m_aCcidAnnouncements[Conn].TakeUpdate(Announce, Blocked, EchoMatches, Now))
+			continue;
+
+		// 仅改变标记，沿用已生效的身份和皮肤，避免把终点临时名字改回配置值。
+		// 独立更新不启动通用重发检查，服务器过滤高位时最多再试一次。
+		const auto *pInfo = static_cast<const CNetObj_ClientInfo *>(Client()->SnapFindItem(IClient::SNAP_CURRENT, NETOBJTYPE_CLIENTINFO, Id));
+		char aSkin[sizeof(pInfo->m_aSkin)];
+		char aClan[sizeof(pInfo->m_aClan)];
+		if(!pInfo || !IntsToStr(pInfo->m_aSkin, std::size(pInfo->m_aSkin), aSkin, sizeof(aSkin)) ||
+			!IntsToStr(pInfo->m_aClan, std::size(pInfo->m_aClan), aClan, sizeof(aClan)))
+			continue;
+		CNetMsg_Cl_ChangeInfo Msg;
+		Msg.m_pName = m_aClients[Id].m_aName;
+		Msg.m_pClan = aClan;
+		Msg.m_Country = pInfo->m_Country;
+		Msg.m_pSkin = aSkin;
+		Msg.m_UseCustomColor = pInfo->m_UseCustomColor;
+		scoreboard_client_marker::ApplyColors06(Msg, pInfo->m_ColorBody, pInfo->m_ColorFeet, Announce);
+		Client()->SendPackMsg(Conn, &Msg, MSGFLAG_VITAL);
+	}
+}
+
 void CGameClient::SendInfo(bool Start)
 {
 	if(!Start && m_TClient.IsFinishRenamePending(0))
@@ -7262,11 +7315,11 @@ void CGameClient::SendInfo(bool Start)
 		Msg.m_Country = g_Config.m_PlayerCountry;
 		Msg.m_pSkin = g_Config.m_ClPlayerSkin;
 		Msg.m_UseCustomColor = g_Config.m_ClPlayerUseCustomColor;
-		Msg.m_ColorBody = g_Config.m_ClPlayerColorBody;
-		Msg.m_ColorFeet = g_Config.m_ClPlayerColorFeet;
+		scoreboard_client_marker::ApplyColors06(Msg, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet, g_Config.m_QmClientAnnounceCcid);
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
-		Client()->SendMsg(IClient::CONN_MAIN, &Packer, MSGFLAG_VITAL | MSGFLAG_FLUSH);
+		if(Client()->SendMsg(IClient::CONN_MAIN, &Packer, MSGFLAG_VITAL | MSGFLAG_FLUSH) == 0)
+			m_aCcidAnnouncements[0].Sent(g_Config.m_QmClientAnnounceCcid, Start, time_get_nanoseconds());
 		m_aCheckInfo[0] = -1;
 	}
 	else
@@ -7277,11 +7330,11 @@ void CGameClient::SendInfo(bool Start)
 		Msg.m_Country = g_Config.m_PlayerCountry;
 		Msg.m_pSkin = g_Config.m_ClPlayerSkin;
 		Msg.m_UseCustomColor = g_Config.m_ClPlayerUseCustomColor;
-		Msg.m_ColorBody = g_Config.m_ClPlayerColorBody;
-		Msg.m_ColorFeet = g_Config.m_ClPlayerColorFeet;
+		scoreboard_client_marker::ApplyColors06(Msg, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet, g_Config.m_QmClientAnnounceCcid);
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
-		Client()->SendMsg(IClient::CONN_MAIN, &Packer, MSGFLAG_VITAL);
+		if(Client()->SendMsg(IClient::CONN_MAIN, &Packer, MSGFLAG_VITAL) == 0)
+			m_aCcidAnnouncements[0].Sent(g_Config.m_QmClientAnnounceCcid, Start, time_get_nanoseconds());
 		m_aCheckInfo[0] = Client()->GameTickSpeed();
 	}
 }
@@ -7308,11 +7361,11 @@ void CGameClient::SendDummyInfo(bool Start)
 		Msg.m_Country = g_Config.m_ClDummyCountry;
 		Msg.m_pSkin = g_Config.m_ClDummySkin;
 		Msg.m_UseCustomColor = g_Config.m_ClDummyUseCustomColor;
-		Msg.m_ColorBody = g_Config.m_ClDummyColorBody;
-		Msg.m_ColorFeet = g_Config.m_ClDummyColorFeet;
+		scoreboard_client_marker::ApplyColors06(Msg, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet, g_Config.m_QmClientAnnounceCcid);
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
-		Client()->SendMsg(IClient::CONN_DUMMY, &Packer, MSGFLAG_VITAL);
+		if(Client()->SendMsg(IClient::CONN_DUMMY, &Packer, MSGFLAG_VITAL) == 0)
+			m_aCcidAnnouncements[1].Sent(g_Config.m_QmClientAnnounceCcid, Start, time_get_nanoseconds());
 		m_aCheckInfo[1] = -1;
 	}
 	else
@@ -7323,11 +7376,11 @@ void CGameClient::SendDummyInfo(bool Start)
 		Msg.m_Country = g_Config.m_ClDummyCountry;
 		Msg.m_pSkin = g_Config.m_ClDummySkin;
 		Msg.m_UseCustomColor = g_Config.m_ClDummyUseCustomColor;
-		Msg.m_ColorBody = g_Config.m_ClDummyColorBody;
-		Msg.m_ColorFeet = g_Config.m_ClDummyColorFeet;
+		scoreboard_client_marker::ApplyColors06(Msg, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet, g_Config.m_QmClientAnnounceCcid);
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
-		Client()->SendMsg(IClient::CONN_DUMMY, &Packer, MSGFLAG_VITAL);
+		if(Client()->SendMsg(IClient::CONN_DUMMY, &Packer, MSGFLAG_VITAL) == 0)
+			m_aCcidAnnouncements[1].Sent(g_Config.m_QmClientAnnounceCcid, Start, time_get_nanoseconds());
 		m_aCheckInfo[1] = Client()->GameTickSpeed();
 	}
 }

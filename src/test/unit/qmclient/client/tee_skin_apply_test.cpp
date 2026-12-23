@@ -71,6 +71,21 @@ TEST(TeeSkinApply, SwapTransfersBothAppearancesAndSwappingAgainRestoresThem)
 	EXPECT_EQ(Config.m_ClDummyColorFeet, 987u);
 }
 
+TEST(TeeSkinApply, ExternalMarkersDoNotFollowCopiedOrSwappedSkins)
+{
+	CConfig Config = SkinConfig();
+	QmApplyTeeSkinToTarget(Config, ETeeSkinApplyTarget::MAIN, "tw", true, true, 0x04123456, 0x01abcdef);
+	EXPECT_EQ(Config.m_ClPlayerColorBody, 0x123456u);
+	EXPECT_EQ(Config.m_ClPlayerColorFeet, 0xabcdefu);
+	Config.m_ClPlayerColorBody |= 0x03000000u;
+	QmCopyTeeSkinSettings(Config, ETeeSkinApplyTarget::DUMMY);
+	EXPECT_EQ(Config.m_ClDummyColorBody, 0x123456u);
+	Config.m_ClDummyColorFeet = 0xff654321u;
+	QmSwapTeeSkinSettings(Config);
+	EXPECT_EQ(Config.m_ClDummyColorBody, 0x123456u);
+	EXPECT_EQ(Config.m_ClPlayerColorFeet, 0x654321u);
+}
+
 TEST(TeeSkinApply, TransfersKeepIdentityEyesAndControlledCharacter)
 {
 	CConfig Config = SkinConfig();

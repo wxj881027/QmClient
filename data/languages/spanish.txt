@@ -908,6 +908,9 @@ Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
 == Permite el acceso a las notificaciones en la configuración de Windows
 
+Allow other clients to identify QmClient
+== Permitir que otros clientes identifiquen QmClient
+
 Allow voting to kick players
 == Permitir votar para expulsar jugadores
 
@@ -4333,6 +4336,9 @@ Destroy player's lasers on death
 
 Detailed reason
 == Motivo detallado
+
+Detect BestClient players
+== Identificar a los jugadores de BestClient
 
 Detect Steam again
 == Volver a detectar Steam
@@ -10651,6 +10657,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Encendido
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== En 0.6, otros clientes y algunas listas de servidores pueden identificar QmClient mediante CCID. No afecta a la sincronización con el servidor central de QmClient.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Una tecla puede tener varios comandos, así que borra entradas sueltas en Funciones asignadas en vez de vaciar la tecla.
@@ -19213,6 +19222,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Qué mensaje mostrar al salir de zona; usa 0 para área normal
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Al jugar en línea se contacta directamente con el servicio externo de BestClient. Activa «Mostrar insignia Qm» para ver BC en el marcador.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Mientras tu tee está congelado, reduce gradualmente el adelanto de predicción hasta el límite elegido para acercar el movimiento mostrado a los datos del servidor.

@@ -543,6 +543,22 @@ turkish = "0 = never"
 polish = "0 = never"
 
 [[message]]
+key = "Allow other clients to identify QmClient"
+[message.translations]
+simplified_chinese = "允许其他客户端识别 QmClient"
+traditional_chinese = "允許其他用戶端識別 QmClient"
+japanese = "他のクライアントが QmClient を識別できるようにする"
+korean = "다른 클라이언트가 QmClient를 식별하도록 허용"
+russian = "Разрешить другим клиентам распознавать QmClient"
+german = "Anderen Clients erlauben, QmClient zu erkennen"
+spanish = "Permitir que otros clientes identifiquen QmClient"
+french = "Autoriser les autres clients à identifier QmClient"
+brazilian_portuguese = "Permitir que outros clientes identifiquem o QmClient"
+portuguese = "Permitir que outros clientes identifiquem o QmClient"
+turkish = "Diğer istemcilerin QmClient’ı tanımasına izin ver"
+polish = "Pozwól innym klientom rozpoznawać QmClient"
+
+[[message]]
 key = "Auto-enable after joining"
 [message.translations]
 simplified_chinese = "进服后自动开启"
@@ -557,6 +573,38 @@ brazilian_portuguese = "Ativar automaticamente ao entrar"
 portuguese = "Ativar automaticamente ao entrar"
 turkish = "Katıldıktan sonra otomatik etkinleştir"
 polish = "Włącz automatycznie po dołączeniu"
+
+[[message]]
+key = "Detect BestClient players"
+[message.translations]
+simplified_chinese = "识别 BestClient 玩家"
+traditional_chinese = "識別 BestClient 玩家"
+japanese = "BestClient プレイヤーを識別"
+korean = "BestClient 플레이어 식별"
+russian = "Распознавать игроков BestClient"
+german = "BestClient-Spieler erkennen"
+spanish = "Identificar a los jugadores de BestClient"
+french = "Identifier les joueurs de BestClient"
+brazilian_portuguese = "Identificar jogadores do BestClient"
+portuguese = "Identificar jogadores do BestClient"
+turkish = "BestClient oyuncularını tanı"
+polish = "Rozpoznawaj graczy BestClient"
+
+[[message]]
+key = "On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync."
+[message.translations]
+simplified_chinese = "在 0.6 服务器上，其他客户端和部分服务器列表可通过 CCID 识别你使用的 QmClient。此开关不影响 QmClient 中心服同步。"
+traditional_chinese = "在 0.6 伺服器上，其他用戶端和部分伺服器清單可透過 CCID 識別你使用的 QmClient。此開關不影響 QmClient 中心伺服器同步。"
+japanese = "0.6 では他のクライアントや一部のサーバーリストが CCID で QmClient を識別できます。QmClient の中央サーバーとの同期には影響しません。"
+korean = "0.6에서는 다른 클라이언트와 일부 서버 목록이 CCID로 QmClient를 식별할 수 있습니다. QmClient 중앙 서버 동기화에는 영향을 주지 않습니다."
+russian = "В 0.6 другие клиенты и некоторые списки серверов смогут распознать QmClient по CCID. На синхронизацию с центральным сервером QmClient это не влияет."
+german = "Unter 0.6 können andere Clients und einige Serverlisten QmClient per CCID erkennen. Die Synchronisierung mit dem zentralen QmClient-Server bleibt unverändert."
+spanish = "En 0.6, otros clientes y algunas listas de servidores pueden identificar QmClient mediante CCID. No afecta a la sincronización con el servidor central de QmClient."
+french = "En 0.6, les autres clients et certaines listes de serveurs peuvent identifier QmClient via le CCID. La synchronisation avec le serveur central de QmClient reste inchangée."
+brazilian_portuguese = "Na versão 0.6, outros clientes e algumas listas de servidores podem identificar o QmClient via CCID. Isso não afeta a sincronização com o servidor central do QmClient."
+portuguese = "Na versão 0.6, outros clientes e algumas listas de servidores podem identificar o QmClient por CCID. A sincronização com o servidor central do QmClient não é afetada."
+turkish = "0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient’ı CCID ile tanıyabilir. QmClient merkez sunucusuyla eşitleme etkilenmez."
+polish = "W wersji 0.6 inne klienty i niektóre listy serwerów mogą rozpoznać QmClient po CCID. Nie wpływa to na synchronizację z centralnym serwerem QmClient."
 
 [[message]]
 key = "One-key toggle"
@@ -8678,6 +8726,22 @@ brazilian_portuguese = "Diamante"
 portuguese = "Diamante"
 turkish = "Elmas"
 polish = "Diament"
+
+[[message]]
+key = "While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard."
+[message.translations]
+simplified_chinese = "在线游戏时会直接访问 BestClient 的第三方服务。开启「显示 Qm 标识」后，计分板会显示 BC。"
+traditional_chinese = "連線遊戲時會直接存取 BestClient 的第三方服務。開啟「顯示 Qm 標識」後，計分板會顯示 BC。"
+japanese = "オンラインプレイ中に外部サービスの BestClient に直接接続します。「Qm バッジを表示」をオンにするとスコアボードに BC が表示されます。"
+korean = "온라인 플레이 중 BestClient 외부 서비스에 직접 접속합니다. 점수판에 BC를 표시하려면 ‘Qm 배지 표시’를 켜세요."
+russian = "Во время игры клиент напрямую обращается к стороннему сервису BestClient. Включите «Показывать значок Qm», чтобы видеть BC в таблице счёта."
+german = "Beim Onlinespielen wird der externe Dienst von BestClient direkt kontaktiert. Aktiviere „Qm-Abzeichen anzeigen“, um BC auf der Punktetafel zu sehen."
+spanish = "Al jugar en línea se contacta directamente con el servicio externo de BestClient. Activa «Mostrar insignia Qm» para ver BC en el marcador."
+french = "En jeu en ligne, le client contacte directement le service tiers de BestClient. Activez « Afficher le badge Qm » pour voir BC au tableau des scores."
+brazilian_portuguese = "Durante o jogo online, o cliente acessa diretamente o serviço externo do BestClient. Ative «Mostrar distintivo Qm» para ver BC no placar."
+portuguese = "Durante o jogo online, o cliente acede diretamente ao serviço externo do BestClient. Ative «Mostrar distintivo Qm» para ver BC no marcador."
+turkish = "Çevrimiçi oynarken BestClient’ın harici hizmetine doğrudan bağlanılır. Skor tablosunda BC’yi görmek için «Qm rozetini göster» seçeneğini açın."
+polish = "Podczas gry online klient łączy się bezpośrednio z zewnętrzną usługą BestClient. Włącz „Pokaż odznakę Qm”, aby zobaczyć BC w tabeli wyników."
 
 [[message]]
 key = "died"

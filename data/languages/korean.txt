@@ -908,6 +908,9 @@ Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
 == Windows 설정에서 알림 액세스를 허용하세요
 
+Allow other clients to identify QmClient
+== 다른 클라이언트가 QmClient를 식별하도록 허용
+
 Allow voting to kick players
 == 플레이어 추방 투표 허용
 
@@ -4333,6 +4336,9 @@ Destroy player's lasers on death
 
 Detailed reason
 == 상세 사유
+
+Detect BestClient players
+== BestClient 플레이어 식별
 
 Detect Steam again
 == Steam 다시 감지
@@ -10651,6 +10657,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == 켜기
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== 0.6에서는 다른 클라이언트와 일부 서버 목록이 CCID로 QmClient를 식별할 수 있습니다. QmClient 중앙 서버 동기화에는 영향을 주지 않습니다.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 키 하나에 명령을 여러 개 둘 수 있으니, 키를 통째로 지우지 말고 지정된 기능에서 하나씩 삭제하세요.
@@ -19213,6 +19222,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == 구역 이탈 시 표시할 메시지; 일반 구역은 0 사용
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== 온라인 플레이 중 BestClient 외부 서비스에 직접 접속합니다. 점수판에 BC를 표시하려면 ‘Qm 배지 표시’를 켜세요.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == 자신의 티가 얼어 있는 동안 설정한 한도까지 예측 시간을 서서히 줄여 화면 위치를 서버 정보에 가깝게 표시합니다.

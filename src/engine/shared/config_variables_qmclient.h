@@ -440,6 +440,8 @@ MACRO_CONFIG_INT(QmEntityOverlaySwitchAlpha, qm_entity_overlay_switch_alpha, 100
 
 // Q1menG Client Recognition / Q1menG客户端识别
 MACRO_CONFIG_INT(QmClientShowBadge, qm_client_show_badge, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show Qm badge: identify via central server and mark QmClient users on nameplate/scoreboard")
+MACRO_CONFIG_INT(QmClientAnnounceCcid, qm_client_announce_ccid, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.")
+MACRO_CONFIG_INT(QmClientDetectBestclient, qm_client_detect_bestclient, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.")
 
 // Fast Input / 快速输入
 MACRO_CONFIG_INT(QmAutoMargin, qm_auto_margin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "With SyncWeaponInput, adjust the prediction margin to network timing. When off, use the larger of the base margin and the enabled fast input lead. Without server support, always use 10 ms.")
