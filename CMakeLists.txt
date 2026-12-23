@@ -3917,8 +3917,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogHudContent.cpp
     QmUi/cards/QmCardCatalogVoiceContent.cpp
     QmUi/cards/QmCardCatalogBackground3DContent.cpp
-    QmUi/cards/QmCardCatalogKeywordReply.cpp
-    QmUi/cards/QmKeywordReplyCardPersistence.h
+    QmUi/cards/QmCardCatalogAutoReply.cpp
     QmUi/cards/QmCardCatalogBetterScoreboard.cpp
     QmUi/cards/QmCardCatalogSteam.cpp
     QmUi/cards/QmSteamProbeState.h
@@ -4091,6 +4090,7 @@ if(CLIENT)
     components/qmclient/collision_position.h
     components/qmclient/gores_drown_tracker.h
     components/qmclient/gores_drown_observation.h
+    components/qmclient/gores_rescue.h
     components/players.cpp
     components/players.h
     components/qm_console_log_filter.h
@@ -4228,7 +4228,6 @@ if(CLIENT)
     components/qmclient/jelly_tee.cpp
     components/qmclient/jelly_tee.h
     components/qmclient/auto_reply.h
-    components/qmclient/keyword_reply_rules.h
     components/qmclient/recent_tee_skins.cpp
     components/qmclient/recent_tee_skins.h
     components/qmclient/map_cover_art.cpp
@@ -5810,6 +5809,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/skins/skin_resize_plan_test.cpp
     src/test/unit/qmclient/client/qm_player_points_request_test.cpp
     src/test/unit/qmclient/client/qm_gores_drown_tracker_test.cpp
+    src/test/unit/qmclient/client/qm_gores_rescue_test.cpp
     src/test/unit/qmclient/client/qm_trail_geometry_test.cpp
     src/test/integration/qmclient/client/qm_map_upload_lifecycle_test.cpp
     src/test/integration/qmclient/client/qm_chat_emoji_resource_test.cpp
@@ -6094,7 +6094,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/json_test.cpp
     src/test/unit/engine/jsonwriter_test.cpp
     src/test/unit/engine/link_probe_test.cpp
-    src/test/unit/client/keyword_reply_rules_test.cpp
     src/test/unit/qmclient/client/qm_auto_reply_test.cpp
     src/test/integration/qmclient/client/qm_friend_greet_flow_test.cpp
     src/test/unit/engine/logger_test.cpp
@@ -7817,7 +7816,6 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/monitoring/settings_perf_window_failure_test.cpp
       src/test/unit/qmclient/settings/settings_skin_load_viewport_failure_test.cpp
       src/test/unit/qmclient/ui/qm_vote_map_library_menu_failure_test.cpp
-      src/test/unit/client/keyword_reply_rules_allocation_test.cpp
       src/test/unit/qmclient/client/qm_map_progress_allocation_test.cpp
       src/test/unit/engine/net_client_allocation_test.cpp
       src/test/unit/engine/favorites_allocation_test.cpp

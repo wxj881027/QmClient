@@ -68,6 +68,20 @@ void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeigh
 		if(Flow.Control("gores-actor-emoticon-id", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, "qmclient-gores-actor-emoticon-id", &g_Config.m_QmFreezeChatEmoticonId, &g_Config.m_QmFreezeChatEmoticonId, &Row, Localize("Emoticon ID"), 0, 15);
 	}
+	if(Flow.Control("qm-gores-rescue-enabled", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		RenderQmFunctionCheckbox(&g_Config.m_QmGoresRescueEnabled, "qm-gores-rescue-enabled", Localize("Whisper the nearest unfrozen teammate in Gores"), &g_Config.m_QmGoresRescueEnabled, &Row, PrewarmOnly,
+			Localize("After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."));
+	if(const auto RescueRows = SettingsDependentRows::Reveal("qm-gores-rescue-enabled", this, Flow, g_Config.m_QmGoresRescueEnabled))
+	{
+		const auto &Metrics = CurrentSettingsContentMetrics();
+		if(Flow.Control("qm-gores-rescue-message", Metrics.m_InputHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			static CLineInput s_RescueMessage(g_Config.m_QmGoresRescueMessage, sizeof(g_Config.m_QmGoresRescueMessage));
+			s_RescueMessage.SetEmptyText(Localize("Gores rescue whisper text"));
+			IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_gores_rescue", Metrics.m_UiScale);
+			ui_widget::InputField(TextInputCtx, &s_RescueMessage, Row, nullptr, Metrics.m_BodySize, nullptr, true);
+		}
+	}
 }
 
 void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)

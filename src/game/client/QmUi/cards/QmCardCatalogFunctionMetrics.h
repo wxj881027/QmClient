@@ -65,7 +65,7 @@ namespace qm_card_catalog
 	// 旧版特性行定义的附加行数。
 	inline constexpr size_t QmMiniFeatureSpecialRowCount = 2;
 
-	// 多行输入框（词条过滤 / 关键词回复）按文本换行数估算高度。
+	// 多行输入框按文本换行数估算高度。
 	// HorizontalPadding 需与输入框实际正文宽度一致（含左右内边距与清除槽），<0 时沿用 VPadding。
 	inline float CalcQiaFenInputHeight(ITextRender *pTextRender, const char *pText, const float Width, const float TextFontSize, const float LineSpacing, const float MinHeight, const float HorizontalPadding = -1.0f)
 	{

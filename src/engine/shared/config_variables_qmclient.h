@@ -444,11 +444,13 @@ MACRO_CONFIG_INT(QmClientShowBadge, qm_client_show_badge, 0, 0, 1, CFGFLAG_CLIEN
 // Fast Input / 快速输入
 MACRO_CONFIG_INT(QmAutoMargin, qm_auto_margin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "With SyncWeaponInput, adjust the prediction margin to network timing. When off, use the larger of the base margin and the enabled fast input lead. Without server support, always use 10 ms.")
 
-// Keyword Reply / 关键词回复
-MACRO_CONFIG_INT(QmKeywordReplyEnabled, qm_keyword_reply_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable keyword reply")
-MACRO_CONFIG_INT(QmKeywordReplyUseDummy, qm_keyword_reply_use_dummy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Keyword reply use Dummy")
-MACRO_CONFIG_STR(QmKeywordReplyRules, qm_keyword_reply_rules, 4096, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Keyword reply rules (each line: [rename] [regex] keyword=>reply)")
+// 自动回复与落水求救
+MACRO_CONFIG_INT(QmQiaFenEnabled, qm_qiafen_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Whisper the Qiafen inviter and append Qia to my name")
+MACRO_CONFIG_INT(QmQiaFenUseDummy, qm_qiafen_use_dummy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Reply to Qiafen invitations with my dummy when connected")
+MACRO_CONFIG_STR(QmQiaFenMessage, qm_qiafen_message, 128, "恰", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Qiafen whisper text")
 MACRO_CONFIG_INT(QmAutoReplyCooldown, qm_auto_reply_cooldown, 3, 0, 30, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto reply cooldown (seconds)")
+MACRO_CONFIG_INT(QmGoresRescueEnabled, qm_gores_rescue_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Whisper the nearest unfrozen teammate in Gores")
+MACRO_CONFIG_STR(QmGoresRescueMessage, qm_gores_rescue_message, 128, "bbb", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores rescue whisper text")
 
 // Pie Menu / 饼菜单
 MACRO_CONFIG_INT(QmPieMenuEnabled, qm_pie_menu_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Pie Menu")

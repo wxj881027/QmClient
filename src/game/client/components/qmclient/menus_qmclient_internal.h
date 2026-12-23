@@ -10,7 +10,6 @@ namespace qm_settings_menu
 	{
 		qm_card_catalog::SQmFunctionCardLayoutState State;
 		State.m_BlockWordsRevision = qm_card_catalog::BlockWordsLayoutRevision();
-		qm_card_catalog::FillKeywordReplyLayoutState(State);
 		State.m_CrossServerFollowActive = CrossServerFollowActive;
 		return State;
 	}

@@ -261,7 +261,7 @@ namespace qm_card_catalog
 			Out.m_HasPendingPreLayoutInput = VoiceHasPendingInput;
 			return true;
 		case EQmModuleId::GoresActor:
-			Add(Id, "qm:gores_actor", "Gores Actor", "Send emoticon in water", [pMenus, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionGoresActorContent(pMenus, Content, LineHeight, LineSpacing, ReadOnly); });
+			Add(Id, "qm:gores_actor", "Gores rescue and emoticons", "Whisper the nearest unfrozen teammate in Gores", [pMenus, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionGoresActorContent(pMenus, Content, LineHeight, LineSpacing, ReadOnly); });
 			return true;
 		case EQmModuleId::Gores:
 			Add(Id, "qm:gores", "Gores Mode", "Gores auto weapon switch", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionGoresContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
@@ -324,7 +324,7 @@ namespace qm_card_catalog
 			return true;
 		}
 		case EQmModuleId::QiaFen:
-			Add(Id, "qm:qiafen", "Keyword Reply", "I am a robot", [pMenus, UiScale, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionKeywordReplyContent(pMenus, Content, UiScale, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
+			Add(Id, "qm:qiafen", "Auto reply", "Status replies and Qiafen invitations", [pMenus, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionAutoReplyContent(pMenus, Content, ReadOnly); });
 			return true;
 		case EQmModuleId::PieMenu:
 			Add(Id, "qm:pie_menu", "Pie Menu", "Quick action menu for players", [pMenus, UiScale, LineHeight, BodySize, LineSpacing, LabelWidth, ButtonHeight, CardPadding, CardCornerRadius, ReadOnly](CUIRect &Content) {

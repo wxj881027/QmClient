@@ -244,15 +244,30 @@ TEST_F(SettingsCardMeasureRevision, SessionFollowStatusInvalidatesPieMenuAndSear
 	EXPECT_EQ(InactiveSearch, MeasureModuleCardsRevision(Layout));
 }
 
-TEST_F(SettingsCardMeasureRevision, DynamicListChangesInvalidateSearchMeasurements)
+TEST_F(SettingsCardMeasureRevision, WhisperTextRowsInvalidateTheirPageAndSearchMeasurements)
+{
+	using namespace qm_card_catalog;
+	using qm_module::EQmModuleId;
+	const auto Check = [](EQmModuleId Id, int &Enabled) {
+		Enabled = 0;
+		const auto Page = MeasureModuleCardRevision(Id);
+		const auto Search = MeasureModuleCardsRevision();
+		Enabled = 1;
+		EXPECT_NE(Page, MeasureModuleCardRevision(Id));
+		EXPECT_NE(Search, MeasureModuleCardsRevision());
+		Enabled = 0;
+		EXPECT_EQ(Page, MeasureModuleCardRevision(Id));
+		EXPECT_EQ(Search, MeasureModuleCardsRevision());
+	};
+	Check(EQmModuleId::QiaFen, g_Config.m_QmQiaFenEnabled);
+	Check(EQmModuleId::GoresActor, g_Config.m_QmGoresRescueEnabled);
+}
+
+TEST_F(SettingsCardMeasureRevision, BlockWordsChangesInvalidateSearchMeasurements)
 {
 	using namespace qm_card_catalog;
 	SQmFunctionCardLayoutState Layout;
 	const uint64_t Original = MeasureModuleCardsRevision(Layout);
-	++Layout.m_KeywordRulesRevision;
-	EXPECT_NE(Original, MeasureModuleCardsRevision(Layout));
-	--Layout.m_KeywordRulesRevision;
-	EXPECT_EQ(Original, MeasureModuleCardsRevision(Layout));
 	++Layout.m_BlockWordsRevision;
 	EXPECT_NE(Original, MeasureModuleCardsRevision(Layout));
 }

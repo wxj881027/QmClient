@@ -75,15 +75,11 @@ namespace qm_card_catalog
 	struct SQmFunctionCardLayoutState
 	{
 		uint64_t m_BlockWordsRevision = 1;
-		uint64_t m_KeywordRulesRevision = 1;
-		size_t m_KeywordRulesCount = 0;
-		bool m_KeywordRulesHalfFilled = false;
 		bool m_CrossServerFollowActive = false;
 		uint64_t m_LyricsSourceRevision = 0;
 	};
 
 	void FillLyricsLayoutState(SQmFunctionCardLayoutState &State, const CGameClient &GameClient);
-	void FillKeywordReplyLayoutState(SQmFunctionCardLayoutState &State);
 
 	// 卡片构造上下文：页面把自己的 UI 尺度、布局帧、折叠状态与持久化回调注入进来。
 	// 卡片模块只依赖本结构，不依赖任何页面函数局部状态。
@@ -104,7 +100,7 @@ namespace qm_card_catalog
 		CButtonContainer *m_pCollapseButtons = nullptr;
 		void (*m_pToggleCollapsed)(void *pUser, qm_module::EQmModuleId Id) = nullptr;
 		void *m_pToggleCollapsedUser = nullptr;
-		// 卡片从折叠切回展开时通知页面让测量缓存失效（例如关键词回复需要重新同步编辑行）。
+		// 卡片从折叠切回展开时通知页面让测量缓存失效。
 		void (*m_pOnCardExpanded)(void *pUser, qm_module::EQmModuleId Id) = nullptr;
 		void *m_pOnCardExpandedUser = nullptr;
 		const SQmFunctionCardLayoutState *m_pFunctionLayout = nullptr;
@@ -199,7 +195,7 @@ namespace qm_card_catalog
 		static void RenderQmFunctionFriendNotifyContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 		static void RenderQmFunctionBlockWordsContent(CMenus *pMenus, CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 		static void RenderQmFunctionTranslateContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
-		static void RenderQmFunctionKeywordReplyContent(CMenus *pMenus, CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
+		static void RenderQmFunctionAutoReplyContent(CMenus *pMenus, CUIRect &Content, bool PrewarmOnly);
 		static void RenderQmFunctionPieMenuContent(CMenus *pMenus, CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, float ButtonHeight, float CardPadding, float CardCornerRadius, bool PrewarmOnly);
 		static void RenderQmFunctionMapUploadContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, bool PrewarmOnly);
 		static void RenderQmFunctionHJAssistContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
