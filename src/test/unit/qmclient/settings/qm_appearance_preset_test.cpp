@@ -75,6 +75,12 @@ TEST(QmDefaultProfile, OldConfigKeepsOmittedPreviousDefaultsAndMigrationIsOneSho
 	EXPECT_EQ(pConfig->m_UiColor, 123u);
 }
 
+TEST(QmDefaultProfile, BackdropBlurIsOffByDefault)
+{
+	// 背景模糊在移动端 GPU 上开销显著，默认关闭以免界面/对局帧率被拖低。
+	EXPECT_EQ(DefaultConfig::QmGaussianBlur, 0);
+}
+
 TEST(QmDefaultProfile, ReplayPrefetchIsOnByDefault)
 {
 	// 回放列表的「时长 / 标记 / 地图」三列依赖批量预读，界面上已没有开关：

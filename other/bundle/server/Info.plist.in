@@ -4,6 +4,12 @@
 	<dict>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>English</string>
+		<key>CFBundleName</key>
+		<string>QmClient Server</string>
+		<key>CFBundleDisplayName</key>
+		<string>QmClient Server</string>
+		<key>CFBundleIdentifier</key>
+		<string>com.qmclient.server</string>
 		<key>CFBundleExecutable</key>
 		<string>${SERVER_EXECUTABLE}-Launcher</string>
 		<key>CFBundleIconFile</key>
@@ -14,7 +20,11 @@
 		<string>APPL</string>
 		<key>CFBundleSignature</key>
 		<string>????</string>
+		<key>CFBundleShortVersionString</key>
+		<string>${QMCLIENT_VERSION_NUMBER}</string>
 		<key>CFBundleVersion</key>
-		<string>${PROJECT_VERSION}</string>
+		<string>${QMCLIENT_BUNDLE_VERSION}</string>
+		<key>NSHumanReadableCopyright</key>
+		<string>${QMCLIENT_LEGAL_COPYRIGHT}</string>
 	</dict>
 </plist>

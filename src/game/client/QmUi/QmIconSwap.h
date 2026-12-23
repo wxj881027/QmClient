@@ -19,10 +19,11 @@ enum class EQmIconSwapPair
 {
 	EYE = 0,
 	CHEVRON = 1,
-	PLAY_PAUSE = 2,
-	PLAY_STOP = 3,
-	SQUARE_PLUS_MINUS = 4,
-	STAR_FAVORITE = 5,
+	CHEVRON_HORIZONTAL = 2,
+	PLAY_PAUSE = 3,
+	PLAY_STOP = 4,
+	SQUARE_PLUS_MINUS = 5,
+	STAR_FAVORITE = 6,
 	CLEAR_UNDO,
 	COUNT,
 };
@@ -50,6 +51,9 @@ namespace ui_widget
 			case EQmIconSwapPair::CHEVRON:
 				return Bold ? "qmclient/ui/chevron_swap_bold.png" : Regular ? "qmclient/ui/chevron_swap_regular.png" :
 											      "qmclient/ui/chevron_swap_light.png";
+			case EQmIconSwapPair::CHEVRON_HORIZONTAL:
+				return Bold ? "qmclient/ui/chevron_horizontal_swap_bold.png" : Regular ? "qmclient/ui/chevron_horizontal_swap_regular.png" :
+													 "qmclient/ui/chevron_horizontal_swap_light.png";
 			case EQmIconSwapPair::PLAY_PAUSE:
 				// play/pause 轮廓配对形变：三角形顶点分裂成双杠；Fill 是实心形，跳过。
 				return Bold ? "qmclient/ui/play_pause_swap_bold.png" : Regular ? "qmclient/ui/play_pause_swap_regular.png" :
@@ -85,6 +89,10 @@ namespace ui_widget
 	// QmIconFontSize(图标盒)），Rect 必须是静止态字形居中的区域。帧条按同一字号换算
 	// 画布边长（FontSize * 1152 / 1024），字号或盒选错会让过渡期的图标比静止态大一圈。
 	bool DrawIconSwap(const IUiContext &Ctx, const CUIRect &Rect, EQmIconSwapPair Pair, float FontSize, float Progress, const ColorRGBA &Color);
+
+	// 预载并重采样烘焙帧条（不绘制）。用于把首次点击才触发的 PNG 解码与 CPU
+	// box 降采样移到空闲预热阶段，避免第一次图标形变时掉一帧。
+	bool PreloadIconSwap(const IUiContext &Ctx, EQmIconSwapPair Pair, float FontSize);
 
 	// 推进一次图标交换的过渡轨道，返回 0..1 进度。
 	// - 组件内部一律走「Ctx.m_pAnim 为空则回退 CUi 全局运行时」：设置卡片的内容趟是在

@@ -29,6 +29,7 @@
 #include <game/client/QmUi/SettingsFontSelection.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsPreview.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -36,6 +37,7 @@
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogTClientInternal.h>
 #include <game/client/QmUi/cards/QmColorGradientEditor.h>
+#include <game/client/QmUi/cards/QmTeeTrailPreview.h>
 #include <game/client/animstate.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/chat.h>
@@ -510,61 +512,77 @@ float CMenus::LayoutTClientRainbowCard(const qm_card_catalog::SQmCardBuildContex
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
+	// 总开关放在卡片最上方，子组件行按显隐进度跟随展开。
+	if(Flow.Control("rainbow-enabled", LineSize, Row, RowSpacing))
+	{
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowEnabled, "tclient-rainbow-enabled", Localize("Enable rainbow"), &g_Config.m_QmRainbowEnabled, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+	}
+	if(const auto RainbowComponentRows = SettingsDependentRows::Reveal("rainbow-components", this, Flow, g_Config.m_QmRainbowEnabled != 0))
+	{
+		if(Flow.Control("rainbow-tees", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		{
+			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowTees, "tclient-rainbow-tees", Localize("Rainbow Tees"), &g_Config.m_QmRainbowTees, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		}
+		if(Flow.Control("rainbow-weapons", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		{
+			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowWeapon, "tclient-rainbow-weapons", Localize("Rainbow weapons"), &g_Config.m_QmRainbowWeapon, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		}
+		if(Flow.Control("rainbow-hook", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		{
+			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowHook, "tclient-rainbow-hook", Localize("Rainbow hook"), &g_Config.m_QmRainbowHook, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		}
+	}
 	if(Flow.Control("old-team-colors", LineSize, Row, RowSpacing))
 	{
 		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmOldTeamColors, "tclient-old-team-colors", Localize("Legacy team colors"), &g_Config.m_QmOldTeamColors, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
-	}
-	if(Flow.Control("rainbow-tees", LineSize, Row, RowSpacing))
-	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowTees, "tclient-rainbow-tees", Localize("Rainbow Tees"), &g_Config.m_QmRainbowTees, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
-	}
-	if(Flow.Control("rainbow-weapons", LineSize, Row, RowSpacing))
-	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowWeapon, "tclient-rainbow-weapons", Localize("Rainbow weapons"), &g_Config.m_QmRainbowWeapon, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
-	}
-	if(Flow.Control("rainbow-hook", LineSize, Row, RowSpacing))
-	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowHook, "tclient-rainbow-hook", Localize("Rainbow hook"), &g_Config.m_QmRainbowHook, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
 	if(Flow.Control("rainbow-others", LineSize, Row, RowSpacing))
 	{
 		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowOthers, "tclient-rainbow-others", Localize("Rainbow others"), &g_Config.m_QmRainbowOthers, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
-	if(Flow.Control("rainbow-mode", LineSize, Row, RowSpacing))
+	float SectionReveal = 0.0f;
+	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "tclient:rainbow", Ctx.m_Metrics, &SectionReveal, Ctx.m_ReadOnly))
 	{
-		const char *apNames[] = {Localize("Rainbow"), Localize("Pulse"), Localize("Black"), Localize("Random")};
-		static CUi::SDropDownState s_RainbowDropDownState;
-		static CScrollRegion s_RainbowDropDownScrollRegion;
-		s_RainbowDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_RainbowDropDownScrollRegion;
-		const int Old = g_Config.m_QmRainbowMode - 1;
-		const int New = DoSettingsDropDown(&Row, Old, apNames, std::size(apNames), s_RainbowDropDownState, {}, &g_Config.m_QmRainbowMode);
-		if(Flow.Input() && !Ui()->RenderOnly() && Old != New)
-			g_Config.m_QmRainbowMode = New + 1;
-	}
-	if(Flow.Control("rainbow-speed", LineSize, Row, RowSpacing))
-	{
-		DoSettingsScrollbarOption(SETTINGS_TEE, -1, -1, "tclient-rainbow-speed", &g_Config.m_QmRainbowSpeed, &g_Config.m_QmRainbowSpeed, &Row, Localize("Rainbow speed"), 0, 5000, &CUi::ms_LogarithmicScrollbarScale, 0, "%");
-	}
-	if(Flow.Control("Cycle custom Tee hue", LineSize, Row, ui_token::settings::SectionGap(RowSpacing)))
-	{
-		if(DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHue, "Cycle custom Tee hue", Localize("Cycle custom Tee hue"), &g_Config.m_QmCycleTeeHue, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize) && g_Config.m_QmCycleTeeHue != 0)
-			SetSettingsTeeDrownPreviewFrozen(false);
-		char aHueTooltip[512];
-		str_format(aHueTooltip, sizeof(aHueTooltip), "%s\n%s", Localize("Only affects custom Tee colors."), Localize("When TClient rainbow Tee is enabled, this feature has no effect."));
-		GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmCycleTeeHue, &Row, aHueTooltip);
-	}
-	if(const auto HueRows = SettingsDependentRows::Reveal("custom-tee-hue", this, Flow, g_Config.m_QmCycleTeeHue))
-	{
-		if(Flow.Control("Also apply to dummy", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHueDummy, "Also apply to dummy", Localize("Also apply to dummy"), &g_Config.m_QmCycleTeeHueDummy, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize);
-		if(Flow.Control("qmclient-cycle-tee-hue-speed", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
+		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+		if(Flow.Control("rainbow-mode", LineSize, Row, RowSpacing))
 		{
+			const char *apNames[] = {Localize("Rainbow"), Localize("Pulse"), Localize("Black"), Localize("Random")};
+			static CUi::SDropDownState s_RainbowDropDownState;
+			static CScrollRegion s_RainbowDropDownScrollRegion;
 			CUIRect Label, Control;
 			SplitSettingsControlRow(Row, Ctx.m_Metrics, &Label, &Control);
-			DoSettingsLabel(SETTINGS_TEE, TEE_TAB_EFFECTS, "qmclient-cycle-tee-hue-speed", &Label, Localize("Hue speed"), Ctx.m_Metrics.m_BodySize, TEXTALIGN_ML);
-			static int s_HueSpeedId;
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_HueSpeedId, &Row, &g_Config.m_QmCycleTeeHueSpeed, &Label);
-			RenderQmSettingsSliderWithValueInput(&s_HueSpeedId, Control, &g_Config.m_QmCycleTeeHueSpeed, 0, 360, "°/s", Ui()->RenderOnly());
+			DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tclient-rainbow-mode-label", &Label, Localize("Rainbow mode"), Ctx.m_Metrics.m_BodySize, TEXTALIGN_ML);
+			s_RainbowDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_RainbowDropDownScrollRegion;
+			const int Old = g_Config.m_QmRainbowMode - 1;
+			const int New = DoSettingsDropDown(&Control, Old, apNames, std::size(apNames), s_RainbowDropDownState, {}, &g_Config.m_QmRainbowMode);
+			if(Flow.Input() && !Ui()->RenderOnly() && Old != New)
+				g_Config.m_QmRainbowMode = New + 1;
+		}
+		if(Flow.Control("rainbow-speed", LineSize, Row, RowSpacing))
+		{
+			DoSettingsScrollbarOption(SETTINGS_TEE, -1, -1, "tclient-rainbow-speed", &g_Config.m_QmRainbowSpeed, &g_Config.m_QmRainbowSpeed, &Row, Localize("Rainbow speed"), 0, 5000, &CUi::ms_LogarithmicScrollbarScale, 0, "%");
+		}
+		if(Flow.Control("Cycle custom Tee hue", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		{
+			if(DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHue, "Cycle custom Tee hue", Localize("Cycle custom Tee hue"), &g_Config.m_QmCycleTeeHue, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize) && g_Config.m_QmCycleTeeHue != 0)
+				SetSettingsTeeDrownPreviewFrozen(false);
+			char aHueTooltip[512];
+			str_format(aHueTooltip, sizeof(aHueTooltip), "%s\n%s", Localize("Only affects custom Tee colors."), Localize("When TClient rainbow Tee is enabled, this feature has no effect."));
+			GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmCycleTeeHue, &Row, aHueTooltip);
+		}
+		if(const auto HueRows = SettingsDependentRows::Reveal("custom-tee-hue", this, Flow, g_Config.m_QmCycleTeeHue))
+		{
+			if(Flow.Control("Also apply to dummy", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
+				DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHueDummy, "Also apply to dummy", Localize("Also apply to dummy"), &g_Config.m_QmCycleTeeHueDummy, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize);
+			if(Flow.Control("qmclient-cycle-tee-hue-speed", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
+			{
+				CUIRect Label, Control;
+				SplitSettingsControlRow(Row, Ctx.m_Metrics, &Label, &Control);
+				DoSettingsLabel(SETTINGS_TEE, TEE_TAB_EFFECTS, "qmclient-cycle-tee-hue-speed", &Label, Localize("Hue speed"), Ctx.m_Metrics.m_BodySize, TEXTALIGN_ML);
+				static int s_HueSpeedId;
+				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_HueSpeedId, &Row, &g_Config.m_QmCycleTeeHueSpeed, &Label);
+				RenderQmSettingsSliderWithValueInput(&s_HueSpeedId, Control, &g_Config.m_QmCycleTeeHueSpeed, 0, 360, "°/s", Ui()->RenderOnly());
+			}
 		}
 	}
 	if(MeasureScope)
@@ -597,6 +615,23 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "tclient:tee-trails", Ctx.m_Metrics, &SectionReveal, Ctx.m_ReadOnly))
 	{
 		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+		// 拖尾预览放在展开区第一行，高度按约四行正文推导并夹在可用范围内。
+		const float PreviewHeight = std::clamp(
+			Ctx.m_Metrics.m_LineHeight * ui_token::tclient::visual::TEE_TRAIL_PREVIEW_HEIGHT_ROWS +
+				Ctx.m_Metrics.m_LineSpacing * ui_token::tclient::visual::TEE_TRAIL_PREVIEW_GAP_ROWS,
+			ui_token::tclient::visual::TEE_TRAIL_PREVIEW_MIN_HEIGHT,
+			ui_token::tclient::visual::TEE_TRAIL_PREVIEW_MAX_HEIGHT);
+		CUIRect PreviewRect;
+		if(Flow.Control("tee-trail-preview", PreviewHeight, PreviewRect, ui_token::settings::RowGap(RowSpacing)))
+		{
+			if(Render && Flow.Drawing())
+			{
+				ui_widget::RenderSettingsPreviewBox(Ui(), PreviewRect, ui_token::spacing::SM * Ctx.m_Metrics.m_UiScale,
+					[&](CUi *, const CUIRect &ContentRect) {
+						qm_card_catalog::RenderTeeTrailPreview(GameClient(), Ui(), ContentRect, Ctx.m_Metrics);
+					});
+			}
+		}
 		if(Flow.Control("tee-trail-fade", LineSize, Row, RowSpacing))
 		{
 			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailFade, "tclient-tee-trail-fade", Localize("Fade trail alpha"), &g_Config.m_QmTeeTrailFade, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
@@ -612,11 +647,23 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 		if(Flow.Control("color-mode", LineSize, Row, RowSpacing))
 		{
 			const char *apNames[] = {Localize("Solid"), Localize("Tee"), Localize("Rainbow"), Localize("Speed")};
+			CUIRect Label, Control;
+			SplitSettingsControlRow(Row, Ctx.m_Metrics, &Label, &Control);
+			DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tclient-tee-trail-color-mode-label", &Label, Localize("Trail color mode"), Ctx.m_Metrics.m_BodySize, TEXTALIGN_ML);
 			s_TrailDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_TrailDropDownScrollRegion;
 			const int Old = g_Config.m_QmTeeTrailColorMode - 1;
-			const int New = DoSettingsDropDown(&Row, Old, apNames, std::size(apNames), s_TrailDropDownState, {}, &g_Config.m_QmTeeTrailColorMode);
+			const int New = DoSettingsDropDown(&Control, Old, apNames, std::size(apNames), s_TrailDropDownState, {}, &g_Config.m_QmTeeTrailColorMode, nullptr, &Row);
 			if(Flow.Input() && !Ui()->RenderOnly() && New != Old)
 				g_Config.m_QmTeeTrailColorMode = New + 1;
+		}
+		// 纯色颜色行由「color-mode」控制，紧跟其后，不能排在 trail-style 行下面。
+		if(const auto TeeTrailSolidColorRows = SettingsDependentRows::Reveal("tee-trail-solid-color", this, Flow, g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID))
+		{
+			if(Flow.Control("solid-color", LineSize, Row, RowSpacing))
+			{
+				static CButtonContainer s_TeeTrailColor;
+				DoLine_ColorPicker(&s_TeeTrailColor, CurrentSettingsContentMetrics(), &Row, Localize("Tee trail color"), &g_Config.m_QmTeeTrailColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeeTrailColor)), false);
+			}
 		}
 		if(Flow.Control("trail-style", LineSize, Row, RowSpacing))
 		{
@@ -644,23 +691,18 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 				qm_tee_trail::STYLE_BLACKFLASH,
 			};
 			static_assert(std::size(apNames) == std::size(aStyleIds), "trail style names must match ids");
+			CUIRect Label, Control;
+			SplitSettingsControlRow(Row, Ctx.m_Metrics, &Label, &Control);
+			DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tclient-tee-trail-style-label", &Label, Localize("Trail style"), Ctx.m_Metrics.m_BodySize, TEXTALIGN_ML);
 			s_TrailStyleDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_TrailStyleDropDownScrollRegion;
 			const int Current = qm_tee_trail::ResolveStyle(g_Config.m_QmTeeTrailStyle);
 			int Old = 0;
 			for(size_t i = 0; i < std::size(aStyleIds); ++i)
 				if(aStyleIds[i] == Current)
 					Old = int(i);
-			const int New = DoSettingsDropDown(&Row, Old, apNames, std::size(apNames), s_TrailStyleDropDownState, {}, &g_Config.m_QmTeeTrailStyle);
+			const int New = DoSettingsDropDown(&Control, Old, apNames, std::size(apNames), s_TrailStyleDropDownState, {}, &g_Config.m_QmTeeTrailStyle, nullptr, &Row);
 			if(Flow.Input() && !Ui()->RenderOnly() && New != Old && New >= 0 && New < int(std::size(aStyleIds)))
 				g_Config.m_QmTeeTrailStyle = aStyleIds[New];
-		}
-		if(const auto TeeTrailSolidColorRows = SettingsDependentRows::Reveal("tee-trail-solid-color", this, Flow, g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID))
-		{
-			if(Flow.Control("solid-color", LineSize, Row, RowSpacing))
-			{
-				static CButtonContainer s_TeeTrailColor;
-				DoLine_ColorPicker(&s_TeeTrailColor, CurrentSettingsContentMetrics(), &Row, Localize("Tee trail color"), &g_Config.m_QmTeeTrailColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeeTrailColor)), false);
-			}
 		}
 		if(Flow.Control("tee-trail-width", LineSize, Row, RowSpacing))
 		{

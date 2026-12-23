@@ -973,6 +973,12 @@ float GaussianBlurWeight(constant SMetalGaussianBlurUniforms &Uniforms, int Offs
 	return Uniforms.m_Weights2[Offset - 8];
 }
 
+// Karis 加权：高亮度样本权重更低，抑制高对比边缘在首级降采样时产生的闪烁。
+float KarisWeight(float4 Color)
+{
+	return 1.0 / (1.0 + dot(Color.rgb, float3(0.2126, 0.7152, 0.0722)));
+}
+
 float InterleavedGradientNoise(float2 PixelCoord)
 {
 	return fract(52.9829189 * fract(dot(PixelCoord, float2(0.06711056, 0.00583715))));
@@ -999,7 +1005,7 @@ fragment float4 qmclient_gaussian_blur_fragment(SMetalVertexOut Input [[stage_in
 	const float2 Texel = Uniforms.m_TexelOffsetRadius.xy;
 	if(Mode == 1)
 	{
-		const float Step = float(Pass) + 0.5;
+		const float Step = Pass == 0 ? 1.5 : 2.5;
 		const float2 Offset = Texel * Step;
 		return (Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, Offset.y)) +
 			Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, Offset.y)) +
@@ -1008,15 +1014,25 @@ fragment float4 qmclient_gaussian_blur_fragment(SMetalVertexOut Input [[stage_in
 	}
 	if(Mode == 2 || Mode == 3)
 	{
-		if(Pass == 0)
+		if(Pass == 0 || Pass == 4)
 		{
 			const float2 Offset = Texel * 0.5;
-			float4 Result = Texture.sample(Sampler, Input.m_TexCoord) * 4.0;
-			Result += Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, -Offset.y));
-			Result += Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, -Offset.y));
-			Result += Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, Offset.y));
-			Result += Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, Offset.y));
-			return Result / 8.0;
+			const float4 Center = Texture.sample(Sampler, Input.m_TexCoord);
+			const float4 Corner0 = Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, -Offset.y));
+			const float4 Corner1 = Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, -Offset.y));
+			const float4 Corner2 = Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, Offset.y));
+			const float4 Corner3 = Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, Offset.y));
+			if(Pass == 0)
+			{
+				// 首级降采样按 Karis 权重加权；后续层（Pass 4）保持等权盒式采样。
+				const float WCenter = 4.0 * KarisWeight(Center);
+				const float W0 = KarisWeight(Corner0);
+				const float W1 = KarisWeight(Corner1);
+				const float W2 = KarisWeight(Corner2);
+				const float W3 = KarisWeight(Corner3);
+				return (Center * WCenter + Corner0 * W0 + Corner1 * W1 + Corner2 * W2 + Corner3 * W3) / (WCenter + W0 + W1 + W2 + W3);
+			}
+			return (Center * 4.0 + Corner0 + Corner1 + Corner2 + Corner3) / 8.0;
 		}
 		if(Mode == 3 && Pass == 2)
 		{

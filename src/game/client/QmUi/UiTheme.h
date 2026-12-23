@@ -322,6 +322,7 @@ inline ColorRGBA ResolveConfiguredInputSurface(bool Enabled = true)
 
 // 展开列表（下拉浮层）与二级菜单共用一份「弹层背景」：两者都浮在内容之上，
 // 分成两份配置后同一层里的两个浮层会出现两种底色。
+// 默认沿用控件底配色（qm_ui_layer_* 与 qm_ui_control_* 默认值一致），也可单独调整。
 inline SUiTheme ResolveConfiguredDropdownListTheme()
 {
 	return ResolveSecondaryPanelTheme(g_Config.m_QmUiLayerColor, g_Config.m_QmUiLayerOpacity, g_Config.m_QmUiCardBorderColor);

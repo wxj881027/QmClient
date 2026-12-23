@@ -92,6 +92,45 @@ TEST(SettingsPageLayout, ReleaseViewportMatrixKeepsCardsAndNavigationInsideTheWi
 		}
 }
 
+TEST(SettingsPageLayout, AnimatedShellLayoutInterpolatesTabBarWithoutOverlap)
+{
+	const CUIRect Available{10.0f, 40.0f, 1500.0f, 800.0f};
+	const auto Expanded = ResolveSettingsShellLayout(Available, 0.0f, false, false);
+	const auto Collapsed = ResolveSettingsShellLayout(Available, 0.0f, false, true);
+	const auto AnimatedStart = ResolveSettingsShellLayoutAnimated(Available, 0.0f, false, 0.0f);
+	const auto AnimatedEnd = ResolveSettingsShellLayoutAnimated(Available, 0.0f, false, 1.0f);
+	EXPECT_FLOAT_EQ(AnimatedStart.m_TabBarRect.w, Expanded.m_TabBarRect.w);
+	EXPECT_FLOAT_EQ(AnimatedStart.m_ContentPanelRect.w, Expanded.m_ContentPanelRect.w);
+	EXPECT_FLOAT_EQ(AnimatedEnd.m_TabBarRect.w, Collapsed.m_TabBarRect.w);
+	EXPECT_FLOAT_EQ(AnimatedEnd.m_ContentPanelRect.w, Collapsed.m_ContentPanelRect.w);
+	EXPECT_GT(Expanded.m_TabBarRect.w, Collapsed.m_TabBarRect.w);
+
+	float PreviousWidth = Expanded.m_TabBarRect.w + 1.0f;
+	for(const float Progress : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f})
+	{
+		SCOPED_TRACE(Progress);
+		const auto Layout = ResolveSettingsShellLayoutAnimated(Available, 0.0f, false, Progress);
+		EXPECT_LE(Layout.m_TabBarRect.w, PreviousWidth + 0.001f);
+		PreviousWidth = Layout.m_TabBarRect.w;
+		EXPECT_LE(Layout.m_ContentPanelRect.x + Layout.m_ContentPanelRect.w, Layout.m_TabBarRect.x);
+		EXPECT_LE(Layout.m_TabBarRect.x + Layout.m_TabBarRect.w, Layout.m_ShellRect.x + Layout.m_ShellRect.w + 0.001f);
+		EXPECT_GE(Layout.m_ContentPanelRect.w, 0.0f);
+	}
+	EXPECT_GT(ResolveSettingsShellLayoutAnimated(Available, 0.0f, false, 0.5f).m_TabBarRect.w, Collapsed.m_TabBarRect.w);
+	EXPECT_LT(ResolveSettingsShellLayoutAnimated(Available, 0.0f, false, 0.5f).m_TabBarRect.w, Expanded.m_TabBarRect.w);
+}
+
+TEST(SettingsPageLayout, QuantizesAnimatedProgressButKeepsEndpointsExact)
+{
+	EXPECT_FLOAT_EQ(ResolveSettingsShellQuantizedProgress(0.0f, 4.0f), 0.0f);
+	EXPECT_FLOAT_EQ(ResolveSettingsShellQuantizedProgress(1.0f, 4.0f), 1.0f);
+	EXPECT_FLOAT_EQ(ResolveSettingsShellQuantizedProgress(-0.5f, 4.0f), 0.0f);
+	EXPECT_FLOAT_EQ(ResolveSettingsShellQuantizedProgress(1.5f, 4.0f), 1.0f);
+	EXPECT_FLOAT_EQ(ResolveSettingsShellQuantizedProgress(0.21f, 4.0f), 0.25f);
+	EXPECT_FLOAT_EQ(ResolveSettingsShellQuantizedProgress(0.5f, 4.0f), 0.5f);
+	EXPECT_FLOAT_EQ(ResolveSettingsShellQuantizedProgress(0.37f, 1.0f), 0.37f);
+}
+
 TEST(SettingsPageLayout, LargeUiUsesOneReadableColumnInsteadOfShrinkingTwo)
 {
 	const auto LayoutAtScale = [](int Scale) {

@@ -6,8 +6,8 @@
 // 更新窗口左侧品牌区要显示版本：没有 VERSIONINFO 时 GetFileVersionInfoW 拿不到值，
 // 那一行就整块消失。这里补上，数值取 QmClient 自己的版本号。
 1 VERSIONINFO
-FILEVERSION @QM_UPDATER_VERSION_MAJOR@,@QM_UPDATER_VERSION_MINOR@,0,0
-PRODUCTVERSION @QM_UPDATER_VERSION_MAJOR@,@QM_UPDATER_VERSION_MINOR@,0,0
+FILEVERSION @QMCLIENT_VERSION_NUMERIC@
+PRODUCTVERSION @QMCLIENT_VERSION_NUMERIC@
 FILETYPE VFT_APP
 BEGIN
   BLOCK "StringFileInfo"
@@ -17,7 +17,8 @@ BEGIN
       VALUE "CompanyName", "QmClient"
       VALUE "FileDescription", "QmClient 更新程序"
       VALUE "FileVersion", "@QM_UPDATER_VERSION@"
-      VALUE "ProductName", "QmClient"
+      VALUE "InternalName", "QmClient-Updater"
+      VALUE "ProductName", "@QMCLIENT_VERSION_PRODUCT_NAME@"
       VALUE "ProductVersion", "@QM_UPDATER_VERSION@"
       VALUE "LegalCopyright", "Copyright (C) DDNet Team; QmClient fork modifications"
       VALUE "OriginalFilename", "QmClient-Updater.exe"

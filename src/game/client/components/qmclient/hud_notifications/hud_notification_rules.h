@@ -93,7 +93,6 @@ namespace QmHudNotifications
 	struct SServerMessageRouteConfig
 	{
 		bool m_RouteSystemMessages = false;
-		bool m_UseCategoryFilters = true;
 		bool m_ShowBasicInfo = false;
 		bool m_ShowHelpInfo = false;
 		bool m_ShowPrompts = true;

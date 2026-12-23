@@ -1,4 +1,5 @@
 // 请抬头享受阳光｜日子很好 我很我---------致咩子
+#if defined(QMCLIENT_DEV_BUILD)
 #include <game/client/QmUi/QmTree.h>
 #include <game/client/QmUi/UiDogfood.h>
 
@@ -48,6 +49,7 @@ namespace
 			Ctx.m_pTree = &m_Tree;
 			Ctx.m_ScopeHash = MakeUiScopeHash("qm_ui_dogfood");
 			RenderQmUiDogfood(Ctx, {0.0f, 0.0f, 640.0f, 560.0f});
+			m_Ui.RenderPopupMenus();
 
 			m_Tree.EndFrame(m_AnimRuntime);
 			m_Ui.FinishCheck();
@@ -76,6 +78,7 @@ TEST_F(QmUiDogfoodInteraction, OpenModalBlocksUnderlyingSearch)
 {
 	// 左列打开模态的同一帧按 Ctrl+F，右列不会抢走焦点。
 	OpenModal({75.0f, 474.0f}, KEY_F);
+	EXPECT_TRUE(m_Ui.IsPopupOpen());
 	EXPECT_EQ(CLineInput::GetActiveInput(), nullptr);
 
 	// 右列搜索框仍在遮罩下绘制。
@@ -104,3 +107,4 @@ TEST_F(QmUiDogfoodInteraction, EscapeDuringModalExitRemainsAvailable)
 	Frame({}, false, KEY_ESCAPE);
 	EXPECT_TRUE(EscapePending());
 }
+#endif // QMCLIENT_DEV_BUILD

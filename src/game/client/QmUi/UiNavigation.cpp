@@ -24,50 +24,6 @@
 namespace ui_widget
 {
 
-	int TabBar(const IUiContext &Ctx, const char *const *ppLabels, int Count, int *pActive, const CUIRect &Rect)
-	{
-		if(Ctx.m_pUi == nullptr || Ctx.m_pMenus == nullptr || pActive == nullptr || Count <= 0)
-			return pActive != nullptr ? *pActive : 0;
-
-		// Static identity pool — caller-side need not allocate CButtonContainer
-		// per tab. We index by (TabBar address, tab index) which is stable as long
-		// as the caller's TabBar invocation site is stable.
-		static std::unordered_map<std::uintptr_t, std::vector<CButtonContainer>> s_vButtonPools;
-		std::vector<CButtonContainer> &ButtonPool = s_vButtonPools[reinterpret_cast<std::uintptr_t>(pActive)];
-		const std::size_t Needed = static_cast<std::size_t>(Count);
-		if(ButtonPool.size() < Needed)
-			ButtonPool.resize(Needed);
-
-		const float TabWidth = Rect.w / static_cast<float>(Count);
-		std::vector<CUIRect> vTabSlots(static_cast<std::size_t>(Count));
-		CUIRect Tabs = Rect;
-		CUIRect TabsRow;
-		Tabs.HSplitBottom(2.0f, &TabsRow, nullptr);
-
-		for(int i = 0; i < Count; ++i)
-		{
-			CUIRect &TabRect = vTabSlots[static_cast<std::size_t>(i)];
-			TabRect.x = Rect.x + TabWidth * static_cast<float>(i);
-			TabRect.y = TabsRow.y;
-			TabRect.w = TabWidth;
-			TabRect.h = TabsRow.h;
-		}
-
-		// 胶囊 Tabbar：容器与滑块先画，页签文字随后 —— 滑块压在文字之下，
-		// 激活位置不再用页签下方的下划线小块表达。
-		SCapsuleTabBarStyle Style;
-		Style.m_IndicatorColor = Ctx.m_pTheme != nullptr ? Ctx.m_pTheme->m_Accent : ui_token::color::ACCENT_PRIMARY;
-		*pActive = CapsuleTabBar(Ctx, BuildUiAnimNodeKey(MakeUiScopeHash("ui_widget_tabbar_capsule"), reinterpret_cast<uint64_t>(pActive)), vTabSlots.data(), Count, *pActive, Style);
-
-		for(int i = 0; i < Count; ++i)
-		{
-			const int Checked = (*pActive == i) ? 1 : 0;
-			Ctx.m_pMenus->DoButton_MenuTab(&ButtonPool[i], ppLabels[i], Checked, &vTabSlots[static_cast<std::size_t>(i)], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 10.0f, nullptr, nullptr, -1.0f, true);
-		}
-
-		return *pActive;
-	}
-
 	int CapsuleTabBarPressedIndex(const IUiContext &Ctx, const CUIRect *pSlots, int Count, float HitSlop)
 	{
 		if(Ctx.m_pUi == nullptr || pSlots == nullptr || Count <= 0)

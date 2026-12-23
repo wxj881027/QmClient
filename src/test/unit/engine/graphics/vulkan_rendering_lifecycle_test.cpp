@@ -62,6 +62,23 @@ TEST(VulkanRenderingPipelines, PartialCaptureMirrorsYWithoutMovingTheSampleGrid)
 	EXPECT_EQ(Second.dstSubresource.aspectMask, (VkImageAspectFlags)VK_IMAGE_ASPECT_COLOR_BIT);
 }
 
+TEST(VulkanRenderingPipelines, QuarterResolutionCaptureMapsRegionsByFour)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.25f, 0.5f, 0.5f, 0.75f}));
+	const auto Copy = QmVulkanCaptureBlits({3840, 2160}, {960, 540}, Regions);
+	ASSERT_EQ(Copy.m_Count, 1u);
+	const auto &Blit = Copy.m_aBlits[0];
+	EXPECT_EQ(Blit.srcOffsets[0].x, 4 * 239);
+	EXPECT_EQ(Blit.srcOffsets[0].y, 4 * (540 - 406));
+	EXPECT_EQ(Blit.srcOffsets[1].x, 4 * 481);
+	EXPECT_EQ(Blit.srcOffsets[1].y, 4 * (540 - 269));
+	EXPECT_EQ(Blit.dstOffsets[0].x, 239);
+	EXPECT_EQ(Blit.dstOffsets[0].y, 406);
+	EXPECT_EQ(Blit.dstOffsets[1].x, 481);
+	EXPECT_EQ(Blit.dstOffsets[1].y, 269);
+}
+
 TEST(VulkanRenderingPipelines, PaddedOverlapAndFractionalScaleKeepSingleFullCapture)
 {
 	SBackdropRegions Regions;

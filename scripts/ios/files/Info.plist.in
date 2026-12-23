@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>${CLIENT_EXECUTABLE}</string>
+	<string>${QMCLIENT_VERSION_PRODUCT_NAME}</string>
 	<key>CFBundleExecutable</key>
 	<string>${CLIENT_EXECUTABLE}</string>
 	<key>CFBundleIdentifier</key>
@@ -13,13 +13,15 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>${CLIENT_EXECUTABLE}</string>
+	<string>${QMCLIENT_VERSION_PRODUCT_NAME}</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>${PROJECT_VERSION}</string>
+	<string>${QMCLIENT_VERSION_NUMBER}</string>
 	<key>CFBundleVersion</key>
-	<string>${PROJECT_VERSION}</string>
+	<string>${QMCLIENT_BUNDLE_VERSION}</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>${QMCLIENT_LEGAL_COPYRIGHT}</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchScreen</key>
@@ -36,9 +38,9 @@
 	<true/>
 	<!-- SDL references CoreBluetooth for wireless game controllers -->
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>DDNet uses Bluetooth to connect wireless game controllers.</string>
+	<string>QmClient uses Bluetooth to connect wireless game controllers.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>DDNet uses Bluetooth to connect wireless game controllers.</string>
+	<string>QmClient uses Bluetooth to connect wireless game controllers.</string>
 	<!-- Voice chat capture triggers the system microphone permission prompt -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>QmClient uses the microphone for in-game voice chat.</string>

@@ -6,6 +6,7 @@
 #include "UiForms.h"
 
 #include <base/fs.h>
+#include <base/time.h>
 
 #include <engine/shared/config.h>
 #include <engine/shared/video.h>
@@ -13,6 +14,7 @@
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/demo_ui.h>
 #include <game/client/gameclient.h>
+#include <game/client/qm_icon.h>
 #include <game/localization.h>
 
 #include <algorithm>
@@ -145,6 +147,8 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 	const bool PrimaryEnabled = Done || CancelPrompt || (Busy && !Export.m_CancelRequested) || Review || CanStart;
 	PrimaryPressed = ui_widget::PrimaryButton(FooterCtx, &s_Primary, pPrimary, Primary, !PrimaryEnabled) && PrimaryEnabled;
 
+	int PreviewIndex = -1;
+	int DeleteIndex = -1;
 	if(Settings || Done)
 	{
 		// 导出弹窗是整面板级滚动面：沿用设置页的滚轮步进倍率与滚动条样式，
@@ -155,7 +159,11 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 		CUIRect Content{Box.x, Box.y, Box.w, 0.0f};
 		const float ContentTop = Content.y;
 		if(Settings)
+		{
+			if(Export.m_FromPlayer)
+				RenderDemoExportCuts(Content, PreviewIndex, DeleteIndex);
 			RenderDemoExportOptions(Content);
+		}
 		else
 			RenderDemoExportSummary(Content);
 		Export.m_Scroll.AddRect({Box.x, ContentTop, Box.w, std::max(0.0f, Content.y - ContentTop - spacing::XS)});
@@ -243,6 +251,31 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 	}
 	else if(Escape || SecondaryPressed)
 		CloseDemoExport();
+	else if(PreviewIndex >= 0)
+	{
+		const auto &Clip = Export.m_vSources.front().m_vClips[PreviewIndex];
+		auto &Cuts = m_DemoCuts.m_Selection;
+		Cuts.SetPoint(true, Clip.m_StartTick);
+		Cuts.SetPoint(false, Clip.m_EndTick);
+		CloseDemoExport(false);
+		PreviewDemoCut();
+	}
+	else if(DeleteIndex >= 0)
+	{
+		// 滚动区域结束后再换掉导出快照，避免绘制中途使行按钮失效。
+		auto &Cuts = m_DemoCuts.m_Selection;
+		Cuts.Remove(DeleteIndex);
+		Ui()->SetActiveItem(nullptr);
+		if(Cuts.Added().empty())
+		{
+			CloseDemoExport();
+			return;
+		}
+		Export.m_vSources.front().m_vClips = Cuts.ExportClips();
+		if(Cuts.Added().size() == 1)
+			Export.m_Options.m_Separate = false;
+		RebuildDemoExportPlan();
+	}
 	else if(PrimaryPressed)
 	{
 		RebuildDemoExportPlan();
@@ -253,11 +286,47 @@ void CMenus::RenderDemoExportPopup(CUIRect Screen)
 	}
 }
 
+void CMenus::RenderDemoExportCuts(CUIRect &View, int &PreviewIndex, int &DeleteIndex)
+{
+	const auto &Export = m_DemoExport;
+	const auto &vClips = Export.m_vSources.front().m_vClips;
+	if(vClips.empty() || (Export.m_Online && (!GameClient()->ReplaySessionStatus().ViewMode() || GameClient()->m_RankGhost.ViewGeneration() != Export.m_OnlineGeneration)))
+		return;
+	const bool Added = !m_DemoCuts.m_Selection.Added().empty();
+	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+	const auto Context = SettingsUiContext("demo_export_cuts", Metrics.m_UiScale);
+	const int First = PlaybackPlayer()->BaseInfo()->m_FirstTick;
+	for(size_t i = 0; i < vClips.size(); ++i)
+	{
+		CUIRect Row = ExportRow(View, Metrics.m_LineHeight);
+		if(Export.m_Scroll.RectClipped(Row))
+			continue;
+		const auto &Clip = vClips[i];
+		if(Added)
+		{
+			CUIRect Preview, Delete;
+			const float Width = std::min(Row.h, Row.w * 0.25f);
+			Row.VSplitRight(Width, &Row, &Delete);
+			Row.VSplitRight(Width, &Row, &Preview);
+			if(ui_widget::DoListRowAction(Context, &Clip.m_StartTick, EQmIcon::PLAY, FontIcons::FONT_ICON_PLAY, Preview, Metrics.m_BodySize))
+				PreviewIndex = static_cast<int>(i);
+			if(ui_widget::DoListRowAction(Context, &Clip.m_EndTick, EQmIcon::CLOSE, FontIcons::FONT_ICON_XMARK, Delete, Metrics.m_BodySize))
+				DeleteIndex = static_cast<int>(i);
+		}
+		char aBegin[32], aEnd[32], aLabel[96];
+		str_time(qm_demo_clips::ToCentiseconds(Clip.m_StartTick - First, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aBegin, sizeof(aBegin));
+		str_time(qm_demo_clips::ToCentiseconds(Clip.m_EndTick - First, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aEnd, sizeof(aEnd));
+		str_format(aLabel, sizeof(aLabel), "#%d  %s – %s", static_cast<int>(i + 1), aBegin, aEnd);
+		ExportLabel(*Ui(), Row, aLabel, Metrics.m_BodySize);
+	}
+}
+
 void CMenus::RenderDemoExportOptions(CUIRect &View)
 {
 	using namespace ui_token;
 	auto &Export = m_DemoExport;
 	const auto Metrics = ResolveSettingsContentMetrics(View.w);
+#if defined(CONF_VIDEORECORDER)
 	const auto ResolveExportExpandProgress = [&](const char *pKey, bool Expanded) {
 		float Progress = Expanded ? 1.0f : 0.0f;
 		if(g_Config.m_QmUiMotionLevel > 0)
@@ -276,21 +345,11 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 		return DoButton_Menu(pId, pLabel, Checked, &Rect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL,
 			radius::BASE, 0.0f, color::NEUTRAL_WHITE, nullptr, Metrics.m_BodySize);
 	};
+#endif
 	auto &Options = Export.m_Options;
 	const bool Batch = Export.m_vSources.size() > 1;
 	const auto &vClips = Export.m_vSources.front().m_vClips;
 	const bool HasClips = !vClips.empty();
-	int EnabledClips = 0;
-	int Drafts = 0;
-	for(const auto &Clip : vClips)
-	{
-		if(Clip.m_Enabled)
-		{
-			++EnabledClips;
-			if(!Clip.Complete())
-				++Drafts;
-		}
-	}
 	const auto Row = [&](float Height = -1.0f) {
 		const float RowHeight = Height >= 0.0f ? Height : Metrics.m_LineHeight;
 		const CUIRect Rect{View.x, View.y, View.w, RowHeight};
@@ -310,18 +369,7 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 			*pValue = Value;
 		ui_widget::DrawToggle(ToggleCtx, pId, Value, Layout.m_ControlRect, true, true, &Rect);
 	};
-	static CButtonContainer s_Complete;
 	bool PlanChanged = false;
-	if(Drafts > 0)
-	{
-		const CUIRect DraftRow = Row();
-		if(OptionsButton(&s_Complete, Localize("Fill missing points from replay bounds"), 0, DraftRow) && m_DemoWorkbench.m_Clips.CompleteDrafts())
-		{
-			Export.m_vSources.front().m_vClips = m_DemoWorkbench.m_Clips.Clips();
-			PlanChanged = true;
-		}
-	}
-
 #if defined(CONF_VIDEORECORDER)
 	if(!Export.m_Online)
 	{
@@ -333,7 +381,7 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 		Options.m_Type = Type;
 	}
 #endif
-	if(EnabledClips > 1)
+	if(vClips.size() > 1)
 	{
 		static CButtonContainer s_aModes[2];
 		const char *apModes[] = {Localize("Merge into one file"), Localize("Export clips separately")};
@@ -341,13 +389,6 @@ void CMenus::RenderDemoExportOptions(CUIRect &View)
 		const bool Separate = DoSegmentedChoice(s_aModes, apModes, 2, Options.m_Separate, ModeRow, radius::BASE, nullptr, Metrics.m_BodySize) != 0;
 		PlanChanged |= Separate != Options.m_Separate;
 		Options.m_Separate = Separate;
-	}
-	if(Options.m_Separate && HasClips)
-	{
-		const CUIRect Names = Row();
-		const bool OldValue = Options.m_UseClipNames;
-		ToggleRow(Names, &Options.m_UseClipNames, Localize("Use custom clip names"), &Options.m_UseClipNames);
-		PlanChanged |= OldValue != Options.m_UseClipNames;
 	}
 	if(Options.m_Type == EType::VIDEO && HasClips)
 	{

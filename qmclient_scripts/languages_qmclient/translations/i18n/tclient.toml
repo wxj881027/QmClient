@@ -6544,6 +6544,38 @@ turkish = "Gökkuşağı"
 polish = "Tęcza"
 
 [[message]]
+key = "Enable rainbow"
+[message.translations]
+simplified_chinese = "启用彩虹"
+traditional_chinese = "啟用彩虹"
+japanese = "レインボーを有効化"
+korean = "무지개 활성화"
+russian = "Включить радугу"
+german = "Regenbogen aktivieren"
+spanish = "Activar arcoíris"
+french = "Activer l'arc-en-ciel"
+brazilian_portuguese = "Ativar arco-íris"
+portuguese = "Ativar arco-íris"
+turkish = "Gökkuşağını etkinleştir"
+polish = "Włącz tęczę"
+
+[[message]]
+key = "Enable rainbow effects"
+[message.translations]
+simplified_chinese = "启用彩虹效果"
+traditional_chinese = "啟用彩虹效果"
+japanese = "レインボー効果を有効化"
+korean = "무지개 효과 활성화"
+russian = "Включить эффекты радуги"
+german = "Regenbogeneffekte aktivieren"
+spanish = "Activar efectos arcoíris"
+french = "Activer les effets arc-en-ciel"
+brazilian_portuguese = "Ativar efeitos de arco-íris"
+portuguese = "Ativar efeitos de arco-íris"
+turkish = "Gökkuşağı efektlerini etkinleştir"
+polish = "Włącz efekty tęczy"
+
+[[message]]
 key = "Rainbow hook"
 [message.translations]
 simplified_chinese = "彩虹色钩子"
@@ -6558,6 +6590,22 @@ brazilian_portuguese = "Gancho arco-íris"
 portuguese = "Gancho arco-íris"
 turkish = "Gökkuşağı kancası"
 polish = "Tęczowy hak"
+
+[[message]]
+key = "Rainbow mode"
+[message.translations]
+simplified_chinese = "彩虹模式"
+traditional_chinese = "彩虹模式"
+japanese = "レインボーモード"
+korean = "무지개 모드"
+russian = "Режим радуги"
+german = "Regenbogenmodus"
+spanish = "Modo arcoíris"
+french = "Mode arc-en-ciel"
+brazilian_portuguese = "Modo arco-íris"
+portuguese = "Modo arco-íris"
+turkish = "Gökkuşağı modu"
+polish = "Tryb tęczy"
 
 [[message]]
 key = "Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)"
@@ -9690,6 +9738,38 @@ turkish = "Tee durum çubuğu"
 polish = "Pasek statusu tee"
 
 [[message]]
+key = "Trail color mode"
+[message.translations]
+simplified_chinese = "轨迹颜色模式"
+traditional_chinese = "軌跡顏色模式"
+japanese = "トレイルの色モード"
+korean = "트레일 색상 모드"
+russian = "Режим цвета следа"
+german = "Spur-Farbmodus"
+spanish = "Modo de color de estela"
+french = "Mode de couleur de traînée"
+brazilian_portuguese = "Modo de cor do rastro"
+portuguese = "Modo de cor do rasto"
+turkish = "İz renk modu"
+polish = "Tryb koloru śladu"
+
+[[message]]
+key = "Trail style"
+[message.translations]
+simplified_chinese = "拖尾样式"
+traditional_chinese = "拖尾樣式"
+japanese = "トレイルスタイル"
+korean = "트레일 스타일"
+russian = "Стиль следа"
+german = "Spur-Stil"
+spanish = "Estilo de estela"
+french = "Style de traînée"
+brazilian_portuguese = "Estilo do rastro"
+portuguese = "Estilo do rasto"
+turkish = "İz stili"
+polish = "Styl śladu"
+
+[[message]]
 key = "Tee trail color"
 [message.translations]
 simplified_chinese = "Tee 拖尾颜色"
@@ -10663,20 +10743,20 @@ turkish = "Daireler yerine Tee simgeleri kullan"
 polish = "Użyj ikon Tee zamiast kółek"
 
 [[message]]
-key = "Use the selected tee trail style palette"
+key = "Use style colors (fixed built-in palette; off follows Tee colors)"
 [message.translations]
-simplified_chinese = "使用所选 Tee 拖尾样式的色板"
-traditional_chinese = "使用所選 Tee 拖尾樣式的色板"
-japanese = "選択した Tee トレイルスタイルのパレットを使用"
-korean = "선택한 Tee 트레일 스타일 팔레트 사용"
-russian = "Использовать палитру выбранного стиля следа Tee"
-german = "Palette des gewählten Tee-Spur-Stils verwenden"
-spanish = "Usar la paleta del estilo de estela del Tee seleccionado"
-french = "Utiliser la palette du style de traînée du Tee sélectionné"
-brazilian_portuguese = "Usar a paleta do estilo de rastro do Tee selecionado"
-portuguese = "Usar a paleta do estilo de rasto do Tee selecionado"
-turkish = "Seçili Tee iz stili paletini kullan"
-polish = "Użyj palety wybranego stylu smugi Tee"
+simplified_chinese = "使用样式配色（固定内置配色；关闭后跟随 Tee 颜色）"
+traditional_chinese = "使用樣式配色（固定內建配色；關閉後跟隨 Tee 顏色）"
+japanese = "スタイル配色を使用（固定の内蔵配色。オフ時は Tee の色に追従）"
+korean = "스타일 색상 사용(고정 기본 팔레트, 끄면 Tee 색상 따름)"
+russian = "Цвета стиля (фиксированная встроенная палитра; выкл. — цвет Tee)"
+german = "Stilfarben (fest eingebaute Palette; aus = Tee-Farben)"
+spanish = "Colores del estilo (paleta fija incorporada; desactivado sigue al Tee)"
+french = "Couleurs du style (palette intégrée fixe ; désactivé suit le Tee)"
+brazilian_portuguese = "Cores do estilo (paleta fixa integrada; desligado segue o Tee)"
+portuguese = "Cores do estilo (paleta fixa integrada; desligado segue o Tee)"
+turkish = "Stil renkleri (sabit yerleşik palet; kapalıyken Tee rengini izler)"
+polish = "Kolory stylu (stała wbudowana paleta; wyłączone podąża za kolorem Tee)"
 
 [[message]]
 key = "Use vector font rendering for nameplates"

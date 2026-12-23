@@ -38,7 +38,7 @@ TEST(QmNewUiMenuShellSettingsContract, SettingsShellAndOuterScrollbarUseStableCo
 	EXPECT_NE(ShellSource.find("ResolveSettingsShellLayout"), std::string::npos);
 	EXPECT_NE(ShellSource.find("Frame.m_ShellRect.VSplitRight"), std::string::npos);
 	EXPECT_NE(ShellSource.find("Frame.m_ContentRect.Margin(SETTINGS_PANEL_MARGIN"), std::string::npos);
-	EXPECT_NE(SettingsSource.find("ResolveSettingsShellLayout(MainView, NeedRestart ? 30.0f : 0.0f)"), std::string::npos);
+	EXPECT_NE(SettingsSource.find("ResolveSettingsShellLayoutAnimated(MainView, NeedRestart ? 30.0f : 0.0f, SidebarOnLeft, LayoutProgress)"), std::string::npos);
 	EXPECT_NE(ScrollSource.find("SETTINGS_OUTER"), std::string::npos);
 	EXPECT_NE(ScrollSource.find("QmScrollContainerStyleForSize(EQmScrollSize::MEDIUM, 1.0f)"), std::string::npos);
 	EXPECT_NE(AssetsSource.find("s_ListBox.SetScrollProfile(EQmScrollProfile::SETTINGS_OUTER);"), std::string::npos);

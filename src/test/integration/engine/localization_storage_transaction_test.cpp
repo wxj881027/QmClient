@@ -287,3 +287,27 @@ TEST_F(LocalizationStorageTransaction, InvalidCountryCodesDoNotHideFollowingLang
 	EXPECT_EQ(m_Database.Languages()[0].m_Name, "Deutsch");
 	EXPECT_EQ(m_Database.Languages()[0].m_CountryCode, 276);
 }
+
+TEST_F(LocalizationStorageTransaction, LanguageSelectionMatchesLocaleAndFallsBackToEnglish)
+{
+	Write("languages/index.txt",
+		"german\n== Deutsch\n== 276\n== de;de-AT\n"
+		"simplified_chinese\n== 简体中文\n== 156\n== zh-Hans;zh-CN\n");
+	m_Database.LoadIndexfile(m_pReadStorage.get(), nullptr);
+	ASSERT_EQ(m_Database.Languages().size(), 3u);
+	EXPECT_EQ(m_Database.LanguageSelectionRowCount(), 4);
+
+	char aFilename[64];
+	EXPECT_TRUE(m_Database.SelectLanguageForLocale("zh-CN", aFilename, sizeof(aFilename)));
+	EXPECT_STREQ(aFilename, "languages/simplified_chinese.txt");
+	EXPECT_TRUE(m_Database.SelectLanguageForLocale("de-AT", aFilename, sizeof(aFilename)));
+	EXPECT_STREQ(aFilename, "languages/german.txt");
+	// 区域码逐段回退到语言前缀。
+	EXPECT_TRUE(m_Database.SelectLanguageForLocale("de-CH", aFilename, sizeof(aFilename)));
+	EXPECT_STREQ(aFilename, "languages/german.txt");
+
+	// 不支持的系统语言回退到内置英文（空文件名）。
+	str_copy(aFilename, "stale.txt", sizeof(aFilename));
+	EXPECT_FALSE(m_Database.SelectLanguageForLocale("ja-JP", aFilename, sizeof(aFilename)));
+	EXPECT_STREQ(aFilename, "");
+}

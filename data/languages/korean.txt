@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | 본체: %s | 더미: %s
 
-%d/%d clips enabled · %s
-== 활성 클립 %d/%d개 · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -638,6 +635,9 @@ Add clan name
 Add command
 == 명령어 추가
 
+Add current cut to the export list
+== 현재 잘라낸 구간을 내보내기 목록에 추가
+
 Add debug dummy to server (Debug build only)
 == 서버에 디버그 더미 추가 (디버그 빌드 전용)
 
@@ -824,18 +824,6 @@ Aim bind
 Air jump
 == 공중 점프
 
-Alias of poses_close
-== poses_close의 별칭
-
-Alias of poses_open
-== poses_open의 별칭
-
-Alias of poses_render
-== poses_render의 별칭
-
-Alias of poses_video
-== poses_video의 별칭
-
 Alignment
 == 정렬
 
@@ -853,6 +841,9 @@ All categories
 
 All combined
 == 모두 결합
+
+All files
+== 모든 파일
 
 All groups
 == 모든 그룹
@@ -944,6 +935,9 @@ Already last
 Also apply to dummy
 == 더미에도 적용
 
+Also download skins hosted on DDStats, including unapproved ones
+== 승인되지 않은 스킨을 포함해 DDStats에서 호스팅되는 스킨도 다운로드
+
 Also save the cut replay (.demo)
 == 편집한 리플레이도 저장 (.demo)
 
@@ -1009,9 +1003,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == 애니메이션
-
-Animation duration
-== 애니메이션 지속 시간
 
 Animation range
 == 애니메이션 범위
@@ -1967,6 +1958,9 @@ Blue team
 Blue team wins!
 == 파란 팀 승리!
 
+Blur levels
+== 흐림 단계
+
 Blur mode
 == 흐림 모드
 
@@ -2756,6 +2750,9 @@ Clear Changes
 Clear chat messages
 == 채팅 메시지 지우기
 
+Clear current cut (right click to clear all cuts)
+== 현재 잘라낸 구간 지우기 (우클릭 시 모든 구간 지우기)
+
 Clear current queue
 == 현재 큐 비우기
 
@@ -2897,15 +2894,6 @@ Client-side prediction and latency compensation
 Client-side self-kill protection
 == 클라이언트 측 자살 보호
 
-Clip %d
-== 클립 %d
-
-Clip list
-== 클립 목록
-
-Clips from markers
-== 마커로 클립 만들기
-
 Close
 == 닫기
 
@@ -2926,6 +2914,12 @@ Collapse all clans
 
 Collapse console
 == 콘솔 축소
+
+Collapse settings sidebar to an icon-only rail
+== 설정 사이드바를 아이콘 전용 바로 접기
+
+Collapse sidebar
+== 사이드바 접기
 
 Collect CP %d before teleporting
 == 텔레포트 전에 CP %d에 닿으세요
@@ -3055,9 +3049,6 @@ Compact
 
 Compatibility mode
 == 호환 모드
-
-Compatible with single-player area hints from other servers
-== 다른 서버의 유사한 싱글 플레이어 영역 알림과 호환
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 전체 복원은 목록의 파일을 교체합니다. 가져오기 전에 백업을 저장하고 완료 후 클라이언트를 다시 시작합니다.
@@ -3758,6 +3749,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == 현재 클랜: %s
 
+Current cut is invalid or already added
+== 현재 잘라낸 구간이 유효하지 않거나 이미 추가되었습니다
+
 Current dummy tee
 == 현재 더미
 
@@ -4346,9 +4340,6 @@ Detailed reason
 Detect BestClient players
 == BestClient 플레이어 식별
 
-Detect compatible solo prompts from custom servers
-== 커스텀 서버에서 호환되는 솔로 프롬프트 감지
-
 Detect Steam again
 == Steam 다시 감지
 
@@ -4583,6 +4574,9 @@ Do not translate server messages
 Document too large for the editor (%d of %d bytes)
 == 문서가 너무 커서 클라이언트 편집기에서 수정할 수 없습니다(%d / %d바이트)
 
+Dogfood
+== 도그푸드
+
 Done
 == 완료
 
@@ -4691,20 +4685,8 @@ Downloading…
 Downscaled (0.78)
 == 축소됨 (0.78)
 
-Draft
-== 초안
-
-Draft autosaved
-== 초안 자동 저장됨
-
 Draft file is empty
 == 초안 파일이 비어 있습니다
-
-Draft load failed
-== 초안 불러오기 실패
-
-Draft save failed
-== 초안 저장 실패
 
 Draft: %d characters · saved as %s
 == 초안: %d자 · 파일 %s
@@ -4834,6 +4816,9 @@ Drown deaths
 
 Dual Kawase
 == 듀얼 Kawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Dual Kawase 흐림 피라미드 단계. 단계가 높을수록 흐림이 더 넓게 퍼지며 GPU 비용도 높아집니다
 
 Dummies are not allowed on this server
 == 이 서버에서는 더미가 허용되지 않습니다
@@ -5051,9 +5036,6 @@ Duplicate
 Duplicate chat shortcut title
 == 채팅 바로가기 제목이 중복됩니다
 
-Duplicate clip
-== 클립 복제
-
 Duration
 == 지속 시간
 
@@ -5143,9 +5125,6 @@ Edge margin
 
 Edit
 == 편집
-
-Edit (%d clips)
-== 편집 (클립 %d개)
 
 Edit audio pack
 == 오디오 팩 편집
@@ -5339,9 +5318,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
 == 클라이언트 발 자살 활성화 (K키 / kill 명령)
 
-Enable clip
-== 클립 활성화
-
 Enable collision hitboxes
 == 히트박스 활성화
 
@@ -5462,6 +5438,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == HUD 무지개 색상 활성화
 
+Enable IME border
+== IME 테두리 사용
+
 Enable in-game touch controls
 == 게임 내 터치 컨트롤 활성화
 
@@ -5518,6 +5497,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient 스타일 배경 3D 파티클 활성화
+
+Enable rainbow
+== 무지개 활성화
+
+Enable rainbow effects
+== 무지개 효과 활성화
 
 Enable rainbow rendering for hook
 == 갈고리 무지개 렌더링 활성화
@@ -5701,9 +5686,6 @@ Enable/disable replays
 
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 테스트 명령 (일명 치트) 활성화/비활성화 (초기 설정에서만 적용)
-
-Enabled
-== 활성화됨
 
 Enables audio output and selects the playback device.
 == 오디오 출력을 활성화하고 재생 장치를 선택합니다.
@@ -5996,6 +5978,9 @@ Expand all clans
 Expand console
 == 콘솔 확장
 
+Expand sidebar
+== 사이드바 펼치기
+
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 펼쳐진 개별 조정 구역 (형식: stableId=1;stableId2=0;)
 
@@ -6011,9 +5996,6 @@ Export
 Export %d replays
 == 리플레이 %d개 내보내기
 
-Export (%d clips)
-== 내보내기 (클립 %d개)
-
 Export camera path
 == 카메라 경로 내보내기
 
@@ -6022,6 +6004,9 @@ Export clips separately
 
 Export configuration package
 == 설정 패키지 내보내기
+
+Export cut as a separate demo
+== 잘라낸 구간을 별도의 데모로 내보내기
 
 Export failed
 == 내보내기 실패
@@ -6320,9 +6305,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 연결 명령어와 참가 명령어 입력란을 채우고, 여러 명령어는 세미콜론으로 구분하세요. 서버가 아직 준비되지 않았다면 지연을 늘리세요.
 
-Fill missing points from replay bounds
-== 리플레이의 처음과 끝으로 누락된 지점 채우기
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == 주소로 필터링합니다. 부분 일치를 지원합니다. 예: 127.0.0.1:8303
 
@@ -6428,12 +6410,6 @@ First finish
 First page in console
 == 콘솔 첫 페이지
 
-Fit full replay
-== 전체 리플레이 맞춤
-
-Fit view
-== 화면에 맞추기
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 많은 인원의 서버에서는 행 높이를 고정하고 마우스 휠로 스크롤하여 표시합니다
 
@@ -6457,9 +6433,6 @@ Flag returned
 
 Fluid
 == 유체
-
-Focus clip
-== 클립에 맞춤
 
 Folder
 == 폴더
@@ -6515,11 +6488,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == 서버 간 따라가기
 
+Follow system language
+== 시스템 언어 따르기
+
 Follow Tee
 == Tee 따라가기
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== 시스템 언어 따르기 (0=선택한 언어 사용, 1=시스템 언어 따르기)
+
 Follow their clan [%s]
 == 이 플레이어의 클랜 [%s] 팔로우
+
+Follow this friend across servers
+== 서버 간 친구 따라가기
 
 Follow this player across servers
 == 이 플레이어를 서버 간 따라가기
@@ -6814,9 +6796,6 @@ Full quality nameplate count
 
 Full width
 == 전체 너비
-
-Full-length clip
-== 전체 길이 클립 추가
 
 Full: uses the complete transition everywhere
 == 전체: 모든 전환을 전체 길이로 사용
@@ -7286,14 +7265,8 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == 높이
 
-Hello from ui_widget::Modal
-== ui_widget::Modal 에서 온 인사
-
 Hello there
 == 안녕!
-
-Help
-== 도움말
 
 Help: %s
 == 도움말: %s
@@ -7456,9 +7429,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 녹화 중 게임 내 HUD, 채팅, 관전 정보를 숨깁니다. 카메라 전환은 계속 사용할 수 있습니다.
-
-Hide toast
-== 알림 숨기기
 
 Hide UI for focused gameplay
 == 집중 플레이를 위해 UI 숨기기
@@ -7736,9 +7706,6 @@ Hue speed
 Humming
 == 흥얼거리기
 
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: 시작 / 끝    N: 새 클립    S: 분할    P / Shift+P: 미리 보기    Alt: 스냅 해제    Shift: 미세 탐색
-
 i = Receive rate
 == i = 수신 속도
 
@@ -7822,6 +7789,9 @@ IME appearance
 
 IME background color
 == IME 배경 색상
+
+IME candidate bar border color
+== IME 후보 막대 테두리 색상
 
 IME font size
 == IME 글꼴 크기
@@ -8312,9 +8282,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == 서버 접속 감시 중 재접속까지 기다리는 시간(밀리초)
 
-Join, version, rules, and help messages stay in chat instead of popups
-== 입장, 버전, 규칙 및 도움말 메시지가 팝업 대신 채팅에 표시됩니다
-
 Joining Tutorial server
 == 튜토리얼 서버에 연결 중
 
@@ -8693,9 +8660,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 일반 서버에서는 꺼 두세요. 자동 전환이 무기 키를 덮어써서 쏘기 전에 무기가 바뀔 수 있습니다.
 
-Leave preview
-== 미리보기 나가기
-
 Leave solo split mode
 == 솔로 스플릿 모드 종료
 
@@ -8707,9 +8671,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == 경로를 비워 두면 자동으로 찾습니다. 상태에 Steam을 찾을 수 없음이 표시될 때만 입력하세요.
-
-Leave the pose session
-== 포즈 세션 나가기
 
 Left jump
 == 왼쪽 점프
@@ -9245,9 +9206,6 @@ Map folders
 Map name
 == 맵 이름
 
-Map name or path:
-== 맵 이름 또는 경로:
-
 Map not downloaded yet — join the server to preview it
 == 아직 다운로드하지 않은 맵입니다. 서버에 접속하면 미리 볼 수 있습니다
 
@@ -9347,8 +9305,14 @@ Margin when notification is docked
 Mark demo
 == 데모 표시
 
+Mark the beginning of a cut (right click to reset)
+== 잘라내기 시작 지점 표시 (우클릭 시 초기화)
+
 Mark the beginning of a demo cut
 == 데모 컷의 시작을 표시합니다
+
+Mark the end of a cut (right click to reset)
+== 잘라내기 끝 지점 표시 (우클릭 시 초기화)
 
 Mark the end of a demo cut
 == 데모 컷의 끝을 표시합니다
@@ -9779,9 +9743,6 @@ Move a friend category to a position
 Move and switch
 == 이동 후 전환
 
-Move down
-== 아래로 이동
-
 Move down (decrease priority)
 == 아래로 이동 (우선순위 낮춤)
 
@@ -9799,9 +9760,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == 카테고리로 이동
-
-Move up
-== 위로 이동
 
 Move up (increase match color priority)
 == 위로 이동 (일치 색상 우선순위 높임)
@@ -10166,9 +10124,6 @@ New category name
 New cfg
 == 새 cfg
 
-New clip
-== 새 클립
-
 New features
 == 새 기능
 
@@ -10246,9 +10201,6 @@ Ninja pickup
 
 No
 == 아니요
-
-No .map files in this folder
-== 이 폴더에 .map 파일이 없습니다
 
 No ammunition
 == 탄약 없음
@@ -10375,15 +10327,6 @@ No login required
 
 No Logo selected
 == 선택한 로고 없음
-
-No map
-== 맵 없음
-
-No map matches the typed name
-== 입력한 이름과 일치하는 맵이 없습니다
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== maps/ 및 downloadedmaps/ 에서 '%s' 이름의 맵을 찾지 못했습니다
 
 No map play history yet
 == 아직 맵 플레이 기록이 없습니다
@@ -10610,9 +10553,6 @@ Note:
 Nothing hookable
 == 걸 수 있는 대상 없음
 
-Notification animation duration (ms)
-== 알림바 애니메이션 시간 (밀리초)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == 알림바 애니메이션 유형 (0=페이드 인 + 슬라이드 인 1=페이드 인만 2=애니메이션 없음)
 
@@ -10624,21 +10564,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == 알림바가 echo 메시지 가로채기
-
-Notification bar overrides server system messages (except version info)
-== 알림바가 서버 시스템 알림 가로채기 (입장 버전 정보 제외)
-
-Notification bar shows basic server info
-== 알림바에 기본 서버 정보 표시
-
-Notification bar shows important server hints
-== 알림바에 중요 서버 알림 표시
-
-Notification bar shows server help
-== 알림바에 서버 도움말 표시
-
-Notification bar shows unknown server messages
-== 알림바에 알 수 없는 서버 메시지 표시
 
 Notification display duration (ms)
 == 알림바 표시 시간 (밀리초)
@@ -10717,6 +10642,9 @@ Ok
 
 Old chat style: no tee icons, no background
 == 이전 채팅 스타일: 티 아이콘 없음, 배경 없음
+
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== 저장 한도에 도달하면 오래된 파일이 삭제되니, 남기고 싶은 데모는 다른 곳에 복사해 두세요.
 
 Old single-segment hook collision line
 == 이전 단일 구간 갈고리 충돌선
@@ -11072,9 +11000,6 @@ Output switch
 Output voice debug log
 == 음성 디버그 로그 출력
 
-Output:
-== 출력:
-
 Overall sponsor title badge color
 == 후원자 칭호 전체 색상
 
@@ -11119,6 +11044,9 @@ Pack name
 
 packets
 == 패킷
+
+Padding
+== 안쪽 여백
 
 Pain
 == 아픔
@@ -11422,9 +11350,6 @@ Pistol
 
 Pistol guide line
 == 권총 보조선
-
-Pixel budget
-== 픽셀 예산
 
 Pixel: Layer Shift
 == 픽셀풍: 레이어 이동
@@ -11750,6 +11675,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == 플레이 시간 조회에 실패했습니다. 잠시 후 다시 시도합니다.
 
+Please add a valid cut first
+== 먼저 유효한 잘라내기 구간을 추가하세요
+
 Please balance teams!
 == 팀 균형을 맞춰주세요!
 
@@ -11758,9 +11686,6 @@ Please enable finished indicator first
 
 Please enable voice first
 == 먼저 음성을 활성화해 주세요
-
-Please enter your nickname below.
-== 아래에 닉네임을 입력해 주세요.
 
 Please save your changes before duplicating a button.
 == 버튼을 복제하기 전에 변경 사항을 저장하세요.
@@ -11806,30 +11731,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 외부 콘솔 포트
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== 포즈 캡처 픽셀 예산(메가픽셀) (0 = 무제한)
-
-Pose file
-== 포즈 파일
-
-Pose preview
-== 포즈 미리보기
-
-Pose render fills the background with the entity layer
-== 포즈 렌더링은 엔티티 레이어로 배경을 채웁니다
-
-Pose render output format (0 = png, 1 = webp)
-== 포즈 렌더링 출력 형식 (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== 포즈 렌더링 슈퍼샘플링 배율 (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== 포즈 렌더링 언샵 마스크 강도 (0 = 끔)
-
-Poses
-== 포즈
 
 Position
 == 위치
@@ -12062,14 +11963,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == 편집기 활성화 시 버튼 가시성 미리보기
 
-Preview clip
-== 클립 미리 보기
+Preview cut (P)
+== 구간 미리 보기 (P)
 
 Preview dummy nameplate
 == 더미 이름표 미리보기
-
-Preview enabled clips (Shift+P)
-== 활성 클립 이어서 미리 보기 (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == 미리보기에 실패했습니다. 이미지와 로고를 확인한 후 다시 시도하세요.
@@ -12581,6 +12479,9 @@ Rainbow card titles
 Rainbow hook
 == 무지개 갈고리
 
+Rainbow mode
+== 무지개 모드
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == 무지개 모드 (1=무지개, 2=펄스, 3=어두움, 4=랜덤)
 
@@ -12805,9 +12706,6 @@ Reconnect as new player
 
 Reconnect in %d sec
 == %d 초 후 재접속
-
-Record a MomentCap .poses scene to a video
-== MomentCap .poses 장면을 영상으로 녹화합니다
 
 Record chat replays.
 == 채팅 리플레이 녹화
@@ -13106,12 +13004,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 결승점에 가까워지면 Tee 이름을 자동으로 바꿔서, 준비해 둔 이름으로 결승 기록이 남습니다.
 
-Render
-== 렌더링
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== MomentCap .poses 파일을 스크린샷으로 렌더링 (선택적 1-4배 슈퍼샘플링, 엔티티 오버레이, 샤픈 0-100)
-
 Render all custom colored feet as white feet skin
 == 모든 사용자 지정 발 색상을 흰색 발 스킨으로 렌더링
 
@@ -13144,9 +13036,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 창이 백그라운드에 있을 때 그래픽 렌더링
-
-Render pose file
-== 포즈 파일 렌더링
 
 Render preset
 == 렌더링 프리셋
@@ -13406,9 +13295,6 @@ Reset zone tuning in zone x or in all zones
 Resetting restores defaults immediately, so note down values you want to keep.
 == 초기화하면 곧바로 기본값으로 돌아가니, 유지할 값은 미리 적어 두세요.
 
-Resolution:
-== 해상도:
-
 Resource preview VRAM budget override (MB, 0=auto)
 == 리소스 미리보기 VRAM 예산 오버라이드 (MB, 0=자동)
 
@@ -13592,8 +13478,8 @@ Rounded outer corners
 Rounded pill
 == 둥근 캡슐
 
-Route Echo messages to notifications
-== Echo 메시지를 알림으로 전달
+Route server system messages to the notification bar; category filters control which types are included
+== 서버 시스템 메시지를 알림바로 보냅니다. 표시할 유형은 카테고리 필터로 결정합니다
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == 여기 있는 행은 대개 오래된 설정에서 온 것이니, 믿고 쓰기 전에 명령을 시험해 보세요.
@@ -13808,9 +13694,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == 이 맵의 저장 기록 · %d개 · /qm yes로 불러오기
 
-Saving draft
-== 초안 저장 중
-
 Saving…
 == 저장 중…
 
@@ -13837,9 +13720,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == 핑에 따라 불확실성 지속 시간 조정 (100=1.0배)
-
-Scanning the map folders...
-== 맵 폴더를 검색하는 중...
 
 Score
 == 점수
@@ -14012,9 +13892,6 @@ Search player name
 Search players or clans
 == 플레이어 또는 클랜 검색
 
-Search results
-== 검색 결과
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14102,11 +13979,11 @@ Select export
 Select map
 == 맵 선택
 
-Select map for the pose file
-== 포즈 파일 맵 선택
-
 Select the country flag for each player
 == Select the country flag for each player
+
+Select word list file
+== 단어 목록 파일 선택
 
 Selected %d
 == %d개 선택됨
@@ -14375,14 +14252,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == 전체 화면 모드 설정: 0=끄기, 1=독점, 2=데스크탑, 3=창 전체 화면
 
-Set in point
-== 시작점 설정
-
 Set microphone mute state (0=on, 1=mute)
 == 마이크 음소거 상태 설정 (0=켜짐, 1=음소거)
-
-Set out point
-== 끝점 설정
 
 Set practice respawn point
 == 연습 리스폰 지점 설정
@@ -14480,6 +14351,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == 설정 예열 기본값 마이그레이션이 완료되었습니다
 
+Settings sidebar side: 0=right, 1=left
+== 설정 사이드바 위치: 0=오른쪽, 1=왼쪽
+
+Settings tabs position
+== 설정 탭 위치
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 설정, 키 바인드, 스킨 프로필, 채팅 바인드와 전쟁 목록이 포함됩니다. 아래에서 추가 cfg 파일을 선택하세요.
 
@@ -14500,9 +14377,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 
 Share of the server browser name/map split given to the name column (per mille)
 == 서버 브라우저 이름/맵 분할에서 이름 열에 할당할 비율(천분율)
-
-Sharpen
-== 샤픈
 
 Shield pickup range
 == 보호막 획득 범위
@@ -14545,9 +14419,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 시작선을 통과한 후 최고 기록의 고스트 표시
-
-Show a MomentCap .poses file in game (no export)
-== 게임 내에서 MomentCap .poses 파일 보기 (내보내기 없음)
 
 Show a per-character wave on text titles locally
 == 내 화면에서 텍스트 칭호의 글자를 하나씩 물결처럼 움직임
@@ -14602,9 +14473,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == 차단 목록 표시 (기본값 1페이지, 페이지당 20개 항목)
-
-Show basic server information
-== 기본 서버 정보 표시
 
 Show blocked words in console
 == 콘솔에서 차단된 단어 표시
@@ -14807,17 +14675,11 @@ Show entities
 Show entities only (hide textures)
 == 엔티티만 표시 (텍스처 숨김)
 
-Show entity layer
-== 엔티티 레이어 표시
-
 Show existing saves
 == 저장된 팀 목록 보기
 
 Show eye wheel and expressions
 == 눈 휠과 표정 표시
-
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== feat-003 공유 UI 프리미티브 dogfood 페이지 표시(QmClient 설정 페이지를 대체하여 11개 프리미티브 + spring/easing 애니메이션 시각적 검증용)
 
 Show filtered words in console
 == 콘솔에 차단어 표시
@@ -14942,14 +14804,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == HUD 표시
 
+Show IME candidate bar border
+== IME 후보 막대 테두리 표시
+
 Show important messages when rendering video
 == 비디오 렌더링 시 중요 메시지 표시
-
-Show important server prompts
-== 중요한 서버 프롬프트 표시
-
-Show important server prompts as notifications
-== 중요한 서버 프롬프트를 알림으로 표시
 
 Show in Dynamic Island
 == Dynamic Island에 표시
@@ -15060,7 +14919,7 @@ Show key stuck status
 == 키 고정 상태 표시
 
 Show kill messages
-== 처치 메시지 표시
+== 킬/자살 메시지 표시
 
 Show labels on status bar items
 == 상태 표시줄 항목에 레이블 표시
@@ -15130,9 +14989,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == 닌자 스킨 표시
-
-Show notification bar advanced settings
-== 알림 바 고급 설정 표시
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == 팀에서 얼어붙은 Tee 수 표시 (0=끄기, 1=활성 Tee 표시, 2=얼어붙은 Tee 표시)
@@ -15350,9 +15206,6 @@ Show seconds on clock
 Show server chat messages
 == 서버 채팅 메시지 표시
 
-Show server help and usage messages
-== 서버 도움말 및 사용법 메시지 표시
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15547,9 +15400,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == 갈고리 불가 타일 외곽선 표시
-
-Show unknown server messages
-== 알 수 없는 서버 메시지 표시
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == 예측 불가능한 그림자 티 표시 (0 = 끄기, 1 = 자신, 2 = 다른 플레이어만, 3 = 모두)
@@ -15764,6 +15614,9 @@ Simple noise reduction strength
 Singing
 == 노래하기
 
+Singing key
+== 노래 키
+
 Size
 == 크기
 
@@ -15895,9 +15748,6 @@ Skins directory
 
 Skip
 == 건너뛰기
-
-Skip clip
-== 클립 건너뛰기
 
 Skip existing files
 == 기존 파일 건너뛰기
@@ -16229,9 +16079,6 @@ Sphere
 Spin pop
 == 회전 팝
 
-Split at playhead
-== 재생 헤드에서 분할
-
 Split main and dummy into different teams for solo-run sync
 == 본체와 분신을 서로 다른 팀에 넣어 solo 런 시작을 동기화합니다（team-0 동기화가 어려운 맵용）
 
@@ -16480,6 +16327,9 @@ Stop practice
 
 Stop preview
 == 미리 보기 중지
+
+Stop preview (P)
+== 미리 보기 중지 (P)
 
 Stop record
 == 녹화 중지
@@ -16739,8 +16589,8 @@ System message color
 System message text gradient color
 == 시스템 메시지 텍스트 그라데이션 색상
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== 시스템 프롬프트는 채팅 시스템 메시지 색상을 따르고 Echo는 원래 채팅 색상을 따릅니다. 카테고리 필터와 알림 배경은 '개인 설정'에 있습니다.
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== 시스템 프롬프트는 채팅 시스템 메시지 색상을 따르고 Echo는 원래 채팅 색상을 따릅니다. 알림 배경과 모양 설정은 '개인 설정'에 있습니다.
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: 적용 · 위/아래: 선택
@@ -16748,8 +16598,35 @@ Tab / Enter: apply · Up/Down: select
 Take a screenshot
 == 스크린샷 찍기
 
-Take photo
-== 사진 찍기
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== 기본 서버 정보 넘겨받기: 입장/퇴장 메시지, 버전/Git 해시, 공식 링크, 서버 규칙
+
+Take over basic server information
+== 기본 서버 정보 넘겨받기
+
+Take over Echo messages
+== Echo 메시지 넘겨받기
+
+Take over important server prompts
+== 중요 서버 프롬프트 넘겨받기
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== 중요 서버 프롬프트 넘겨받기: 팀 저장/불러오기, 초대, 타임아웃 보호, 구조/교체, 투표, 상태 변경, 솔로 구역 힌트
+
+Take over server help and usage messages
+== 서버 도움말 및 사용법 메시지 넘겨받기
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== 서버 도움말과 사용법 넘겨받기: /practicecmdlist, /rescue 모드, 이모트 명령, 맵 투표 예시
+
+Take over server information
+== 서버 정보 넘겨받기
+
+Take over server messages not matching any known category (displayed as raw text)
+== 알려진 카테고리와 일치하지 않는 서버 메시지 넘겨받기(원문 그대로 표시)
+
+Take over unknown server messages
+== 알 수 없는 서버 메시지 넘겨받기
 
 Taper trail ends
 == 궤적 끝부분 가늘게 하기
@@ -16982,9 +16859,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Tee 궤적
 
-Tee trails
-== 티 흔적
-
 Tees per side
 == 한쪽당 표시 Tee 수
 
@@ -17155,6 +17029,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == 텍스트 색상 모드: 0=흰색, 1=검정, 2=무지개, 3=사용자 정의
+
+Text files
+== 텍스트 파일
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == 텍스트는 표면이 아니라 선택한 모드를 따르므로 밝은 표면에 흰 글자는 설계상 읽을 수 없습니다.
@@ -17408,9 +17285,6 @@ This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 == 기존 설정과의 호환을 위해 값을 저장합니다. 현재 녹음에는 수동 마이크 음량만 적용됩니다.
 
-This map path cannot be used.
-== 이 맵 경로는 사용할 수 없습니다.
-
 This name cannot be used for files and folders
 == 이 이름은 파일 및 폴더에 사용할 수 없습니다
 
@@ -17425,9 +17299,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 이 플레이어에게는 클랜이 없습니다. '플레이어 기준'으로 전환해 추가하세요.
-
-This pose file does not record a map. Choose the map used for rendering.
-== 이 포즈 파일에는 맵이 기록되어 있지 않습니다. 렌더링에 사용할 맵을 선택하세요.
 
 This save exists, but you are not part of it. 
 == 이 저장 기록은 존재하지만 당신은 포함되어 있지 않습니다.
@@ -17593,9 +17464,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 비활성 플레이어를 처리하기 전 대기 시간 (분)
-
-Timeline
-== 타임라인
 
 Timeout code to use for dummy
 == 더미에 사용할 타임아웃 코드
@@ -17912,11 +17780,17 @@ Trail alpha
 Trail color
 == 궤적 색상
 
+Trail color mode
+== 트레일 색상 모드
+
 Trail length
 == 트레일 길이
 
 Trail opacity
 == 궤적 불투명도
+
+Trail style
+== 트레일 스타일
 
 Trail width
 == 궤적 너비
@@ -18101,8 +17975,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 모드 사용을 켜거나 Gores 모드에서 자동 사용에 맡기고, 자동 무기 전환 같은 항목을 고른 뒤 Gores 모드 키를 할당합니다.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 'HUD 알림바 활성화'를 켠 다음 '중요한 서버 프롬프트를 알림으로 표시' 또는 'Echo 메시지를 알림으로 전달'을 선택하세요. '개인 설정'에서 표시 시간, 텍스트 크기, 애니메이션 및 색상을 설정합니다.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 'HUD 알림 표시줄 사용'을 켠 뒤 '서버 정보 넘겨받기' 또는 'Echo 메시지 넘겨받기'를 선택하세요. 서버 메시지 카테고리는 '서버 정보 넘겨받기' 아래에서 전환하고 '개인 설정'에서 표시 시간, 글자 크기, 애니메이션, 색상을 설정합니다.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == "파이 메뉴 활성화"를 켜고 "바인드" 페이지에서 "파이 메뉴" 명령을 지정하세요. 플레이어 근처에서 그 키를 누른 채 옵션 위에서 놓으면 됩니다. 옵션을 두 목록 사이로 끌어 표시 여부를 바꿀 수 있습니다.
@@ -18184,12 +18058,6 @@ Type
 
 Type a folder path
 == 폴더 경로 입력
-
-Type a map name or choose one from the list.
-== 맵 이름을 입력하거나 목록에서 선택하세요.
-
-Type a map name or pick one below
-== 맵 이름을 입력하거나 아래에서 선택하세요
 
 Type a word; results filter as you type across cards and config names.
 == 단어를 입력하면 카드와 설정 이름을 대상으로 입력하는 대로 결과가 걸러집니다.
@@ -18662,9 +18530,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == 사용자 지정 채팅 말풍선 색상 사용
 
-Use custom clip names
-== 사용자 지정 클립 이름 사용
-
 Use custom colors
 == 사용자 지정 색상 사용
 
@@ -18701,9 +18566,6 @@ Use enemy list to drive player indicators
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 높은 대역폭 모드 사용 (서버 대역폭 두 배, LAN 전용)
 
-Use I and O to mark a clip, or add the full replay.
-== I와 O로 클립을 지정하거나 전체 리플레이를 추가하세요.
-
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == K 키를 사용하여 죽기(재시작), Q 키를 사용하여 일시 중지 및 다른 플레이어 관전. 다른 키 바인딩은 설정에서 확인하세요.
 
@@ -18724,12 +18586,6 @@ Use new smoothing algorithm
 
 Use ninja or dark skin in frozen Tee HUD
 == 얼어붙은 Tee HUD에서 닌자 또는 어두운 스킨 사용
-
-Use notification bar category filter
-== 알림 표시줄 분류 필터 사용
-
-Use notification category filters
-== 알림 카테고리 필터 사용
 
 Use old chat style
 == 이전 채팅 스타일 사용
@@ -18773,6 +18629,9 @@ Use sounds
 Use style colors
 == 스타일 색상 사용
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== 스타일 색상 사용(고정 기본 팔레트, 끄면 Tee 색상 따름)
+
 Use team colors for name plates
 == 이름표에 팀 색상 사용
 
@@ -18784,9 +18643,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == 목록을 스크롤하려면 스코어보드 커서 모드를 사용하세요
-
-Use the selected tee trail style palette
-== 선택한 Tee 트레일 스타일 팔레트 사용
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == 즐겨찾기를 그룹화하려면 `add_favorite` 뒤에 사용하세요. `begin_favorite_group` 으로 시작
@@ -18934,9 +18790,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== 선택한 포즈 파일 보기
 
 Violet gradient
 == 보라색 그라데이션
@@ -19262,8 +19115,8 @@ Weapons
 Website
 == 웹사이트
 
-Welcome to DDNet
-== DDNet에 오신 것을 환영합니다
+Welcome to DDRaceNetwork
+== DDRaceNetwork에 오신 것을 환영합니다
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace 바인딩이 설정된 레벨 (자동이며 사용할 필요 없음)
@@ -19498,6 +19351,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == 단어 목록 파일이 2 MiB를 초과합니다.
+
+Word list file path (.txt/.log/.csv/.md)
+== 단어 목록 파일 경로(.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == 단어 목록은 NUL 문자 없는 UTF-8 텍스트여야 합니다.
@@ -20089,10 +19945,6 @@ Highlight held hammer and hook inputs while frozen
 == 얼어 있는 동안 누른 해머와 갈고리 입력 강조
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== 저장 한도에 도달하면 오래된 파일이 삭제되므로 보관할 데모는 다른 곳에 복사하세요. 포즈 스크린샷 픽셀 예산은 여기에 없고 .poses 파일 렌더링 창의 출력 옵션입니다.
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == 자신의 Tee에는 본체와 더미가 포함됩니다. 다른 플레이어를 표시하려면 같은 팀이어야 하며 서버가 사전 입력을 지원해야 합니다.
 
@@ -20175,14 +20027,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s초
-
-[Demo workbench]
-Redo
-== 다시 실행
-
-[Demo workbench]
-Undo
-== 실행 취소
 
 [Direct touch input]
 Active action

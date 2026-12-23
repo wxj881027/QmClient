@@ -314,7 +314,7 @@ namespace ui_widget
 	// 输入框的内边距只有两个来源：外壳左右内退 control::PadX，图标（前导图标、
 	// 清除叉、尾部动作）与文字之间留 control::IconTextGap，都按该输入框实际使用的
 	// 正文字号计算；调用方没给字号时按 UiScale 走与其他控件同一条夹取。
-	inline SInputFieldLayout ResolveInputFieldLayout(const CUIRect &Rect, bool HasIcon, bool Clearable, float UiScale = 1.0f, float TrailingWidth = 0.0f, float BodySize = 0.0f, float MinTextWidth = 0.0f)
+	inline SInputFieldLayout ResolveInputFieldLayout(const CUIRect &Rect, bool HasIcon, bool Clearable, float UiScale = 1.0f, float TrailingWidth = 0.0f, float BodySize = 0.0f, float MinTextWidth = 0.0f, float ActionSlotHeight = 0.0f)
 	{
 		SInputFieldLayout Layout{};
 		Layout.m_ShellRect = Rect;
@@ -323,7 +323,10 @@ namespace ui_widget
 		const float InsetX = ui_token::control::PadX(Body);
 		const float IconGapX = ui_token::control::IconTextGap(Body);
 		Layout.m_ContentRect = Rect;
-		const float SlotWidth = std::max(Rect.h, 18.0f * Scale);
+		// 多行输入框的总高度随行数增长，但右侧动作槽必须保持单行高度；
+		// 否则每换一行槽位变宽、正文变窄，正在编辑的文字会被重新折行。
+		const float SlotSide = ActionSlotHeight > 0.0f ? ActionSlotHeight : Rect.h;
+		const float SlotWidth = std::max(SlotSide, 18.0f * Scale);
 		Layout.m_ContentRect.x += InsetX;
 		Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - InsetX * 2.0f);
 		if(MinTextWidth > 0.0f)
@@ -502,6 +505,8 @@ namespace ui_widget
 		float m_FontSize = ui_token::font::BODY;
 		float m_LineSpacing = 1.0f;
 		float m_MinTextWidth = 0.0f;
+		// 右侧动作槽高度；多行输入框传入单行行高，避免槽宽随总高度变化而挤压正文。
+		float m_ActionSlotHeight = 0.0f;
 		// 文本切换过渡：只作用于输入文字与光标；外壳、图标和动作按钮保持原样。
 		float m_TextAlpha = 1.0f;
 		float m_TextOffsetY = 0.0f;

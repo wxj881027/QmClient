@@ -1053,7 +1053,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'android' || inputs.release_tag != ''
     env:
       IOS_APP_NAME: QmClient
-      IOS_BUNDLE_ID: org.qmclient.client
+      IOS_BUNDLE_ID: com.qmclient.client
       IOS_BUILD_DIR: build-ios
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
@@ -1184,6 +1184,14 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 1
+
+      - name: Validate and update version from tag
+        if: env.RELEASE_TAG != ''
+        shell: bash
+        run: |
+          python3 qmclient_scripts/bump_version.py --tag "$RELEASE_TAG"
+          echo "Updated version files:"
+          grep -E "QMCLIENT_(BASE_VERSION|PREVIEW_NUMBER)" src/game/version.h
 
       - name: Verify HarmonyOS prebuilts
         run: |
@@ -1365,6 +1373,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
+
+      - name: Validate and update version from tag
+        if: env.RELEASE_TAG != ''
+        shell: bash
+        run: |
+          python3 qmclient_scripts/bump_version.py --tag "$RELEASE_TAG"
+          echo "Updated version files:"
+          grep -E "QMCLIENT_(BASE_VERSION|PREVIEW_NUMBER)" src/game/version.h
 
       - name: Setup Java 21
         uses: actions/setup-java@v5
@@ -1557,17 +1573,12 @@ jobs:
           if ! git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG"; then
             git tag "$RELEASE_TAG" "$GITHUB_SHA"
           fi
-          # 预览版由脚本自己找上一个预览 tag：每个批次只列本批增量。
-          # 用 releases/latest 当起点的话，预览永远停在最近正式版，
-          # 每晚都会把 v3.3 以来的上千个提交重复一遍（preview.171 与 .175 因此几乎一样）。
-          # 正式版仍对齐 releases/latest，不把中间预览批次算进正式版说明。
-          ARGS=(--version "$RELEASE_TAG" --current-tag "$RELEASE_TAG" --output release-assets/release-notes.md)
+          # 上一个基线由脚本按 tag 推断：同基础版本上一预览批次优先，正式版同样承接
+          # 最近一次发布（通常是最后一个预览批次），不再回溯上一个正式 Release。
+          ARGS=(--current-tag "$RELEASE_TAG" --commit "$SHORT_SHA" --output release-assets/release-notes.md)
           # 候选版用正式 tag 但以 Pre-release 发布，说明必须写「候选版」而不是「正式版」。
           if [[ "$PRERELEASE" == "true" && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+$ ]]; then
             ARGS+=(--channel candidate)
-          fi
-          if [[ "$RELEASE_TAG" != *-preview.* ]]; then
-            ARGS+=(--previous-tag "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)")
           fi
           python3 qmclient_scripts/generate_release_notes.py "${ARGS[@]}"
 
@@ -1579,7 +1590,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          name: QmClient ${{ env.RELEASE_TAG }} (${{ env.SHORT_SHA }})
+          name: QmClient ${{ env.RELEASE_TAG }}
           draft: true
           prerelease: ${{ env.PRERELEASE }}
           make_latest: false

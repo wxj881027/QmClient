@@ -149,6 +149,8 @@ TEST(QmImeAppearance, ColorRolesKeepIndependentPalettesAndGeometry)
 	Config.m_QmImeSelectedColor = DefaultConfig::QmImeSelectedColor;
 	Config.m_QmImeFontSize = DefaultConfig::QmImeFontSize;
 	Config.m_QmImeOpacity = DefaultConfig::QmImeOpacity;
+	Config.m_QmImeBorder = DefaultConfig::QmImeBorder;
+	Config.m_QmImeBorderColor = DefaultConfig::QmImeBorderColor;
 	Config.m_QmImeTextGradientRange = 100;
 	Config.m_QmImeTextGradientCenterX = Config.m_QmImeTextGradientCenterY = 50;
 	str_copy(Config.m_QmImeBgGradient, "FF0000,0000FF");
@@ -163,6 +165,19 @@ TEST(QmImeAppearance, ColorRolesKeepIndependentPalettesAndGeometry)
 	EXPECT_NEAR(Appearance.m_Text.Position(vec2(0.0f, 0.5f)), 1.0f, 0.00001f);
 	EXPECT_EQ(Appearance.m_SelectedText.m_NumColors, 1);
 	EXPECT_EQ(Appearance.m_Selection.m_NumColors, 1);
+	EXPECT_FALSE(Appearance.m_BorderEnabled);
+	EXPECT_NEAR(Appearance.m_BorderColor.r, 1.0f, 0.01f);
+	EXPECT_NEAR(Appearance.m_BorderColor.g, 1.0f, 0.01f);
+	EXPECT_NEAR(Appearance.m_BorderColor.b, 1.0f, 0.01f);
+	EXPECT_NEAR(Appearance.m_BorderColor.a, 26.0f / 255.0f, 0.01f);
+
+	Config.m_QmImeBorder = 1;
+	Config.m_QmImeBorderColor = color_cast<ColorHSLA>(ColorRGBA(1.0f, 0.0f, 0.0f, 0.5f)).Pack(true);
+	const auto BorderEnabled = QmImeAppearance(Config);
+	EXPECT_TRUE(BorderEnabled.m_BorderEnabled);
+	EXPECT_NEAR(BorderEnabled.m_BorderColor.r, 1.0f, 0.01f);
+	EXPECT_NEAR(BorderEnabled.m_BorderColor.g, 0.0f, 0.01f);
+	EXPECT_NEAR(BorderEnabled.m_BorderColor.a, 0.5f, 0.01f);
 }
 
 TEST(QmColorGradient, VerticalTextPaintChangesColorFromTopToBottom)

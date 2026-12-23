@@ -74,7 +74,7 @@ TEST_F(SettingsSwitchTooltipIntegration, AuditedSwitchesLeaveOnlyTheSearchComman
 		int *m_pValue;
 		const char *m_pLabel;
 	};
-	for(const SRow &Row : {SRow{&g_Config.m_QmScoreboardOnDeath, "死亡后显示计分板"}, {&g_Config.m_QmUiCardRainbowTitles, "彩虹卡片标题"}, {&g_Config.m_QmFocusModeHideHud, "隐藏 HUD"}, {&g_Config.m_SndGun, "启用枪声"}, {&g_Config.m_ClShowKillMessages, "显示击杀消息"}, {&g_Config.m_QmTranslateAutoOutgoing, "自动翻译发送消息"}, {&g_Config.m_GfxHighDetail, "High Detail"}, {&g_Config.m_ClAutoDemoRecord, "Automatically record demos"}, {&g_Config.m_ClAutoScreenshot, "Automatically take game over screenshot"}, {&g_Config.m_QmChangeNameNearFinish, "Attempt to change your name when near finish"}})
+	for(const SRow &Row : {SRow{&g_Config.m_QmScoreboardOnDeath, "死亡后显示计分板"}, {&g_Config.m_QmUiCardRainbowTitles, "彩虹卡片标题"}, {&g_Config.m_QmFocusModeHideHud, "隐藏 HUD"}, {&g_Config.m_SndGun, "启用枪声"}, {&g_Config.m_ClShowKillMessages, "显示击杀/自杀消息"}, {&g_Config.m_QmTranslateAutoOutgoing, "自动翻译发送消息"}, {&g_Config.m_GfxHighDetail, "High Detail"}, {&g_Config.m_ClAutoDemoRecord, "Automatically record demos"}, {&g_Config.m_ClAutoScreenshot, "Automatically take game over screenshot"}, {&g_Config.m_QmChangeNameNearFinish, "Attempt to change your name when near finish"}})
 	{
 		SCOPED_TRACE(Row.m_pLabel);
 		const char *pName = QmUiConfigCommand(g_Config, Row.m_pValue);

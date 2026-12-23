@@ -915,12 +915,21 @@ TEST_F(QmBackgroundControlsIntegration, BackgroundSubmitsFillAndBorderWithoutCha
 	m_Ui.BeginBackgroundRender();
 	DrawControls();
 	m_Ui.EndBackgroundRender();
-	// 外壳、焦点描边、开关轨道等共 9 条；后台趟同样要出「聚焦输入框的两层光晕」，
+	// 外壳填充、居中聚焦描边、两层光晕、开关轨道等共 12 条；后台趟同样要出「聚焦输入框的两层光晕」，
 	// 否则控制台打开时的背景快照里，焦点描边有、光晕没有。
-	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 11u);
-	EXPECT_EQ(std::count_if(m_Recording.m_vSurfaces.begin(), m_Recording.m_vSurfaces.end(), [](const auto &Surface) { return Surface.m_GradientParams2.y > 0.5f; }), 2);
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 12u);
+	const auto GlowCount = std::count_if(m_Recording.m_vSurfaces.begin(), m_Recording.m_vSurfaces.end(), [](const auto &Surface) {
+		return Surface.m_GradientParams2.y > 0.5f && Surface.m_GradientParams2.z > 0.0f;
+	});
+	const auto RingCount = std::count_if(m_Recording.m_vSurfaces.begin(), m_Recording.m_vSurfaces.end(), [](const auto &Surface) {
+		return Surface.m_GradientParams2.y > 0.5f && Surface.m_GradientParams2.z <= 0.0f && Surface.m_BorderColor.a > 0.0f;
+	});
+	EXPECT_EQ(GlowCount, 2);
+	EXPECT_EQ(RingCount, 1);
 	EXPECT_GT(m_Recording.m_vSurfaces.front().m_FillColor.a, 0.0f);
-	EXPECT_GT(m_Recording.m_vSurfaces[1].m_BorderColor.a, 0.0f);
+	EXPECT_TRUE(std::any_of(m_Recording.m_vSurfaces.begin(), m_Recording.m_vSurfaces.end(), [](const auto &Surface) {
+		return Surface.m_BorderColor.a > 0.0f && Surface.m_Params.x > 0.0f;
+	}));
 	EXPECT_EQ(m_Ui.ActiveItem(), pActive);
 	ExpectUnchanged();
 }

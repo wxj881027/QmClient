@@ -76,7 +76,6 @@ static constexpr const char *s_apTask5Commands[] = {
 	"qm_hide_chat_bubbles",
 	"qm_hitbox_show_tee_freeze",
 	"qm_hook_coll_pressed_custom",
-	"qm_hud_notifications_compat_solo",
 	"qm_jump_hint",
 	"qm_mini_debug",
 	"qm_moving_tiles_entities",

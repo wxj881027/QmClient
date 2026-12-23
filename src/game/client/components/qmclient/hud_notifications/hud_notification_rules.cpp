@@ -1297,26 +1297,15 @@ namespace QmHudNotifications
 		SServerMessageEntryDecision Decision;
 		if(!Config.m_RouteSystemMessages)
 			return Decision;
-		if(!Config.m_UseCategoryFilters)
-		{
-			if(Analysis.m_Class == EServerMessageClass::BasicInfo || Analysis.m_Class == EServerMessageClass::HelpInfo || Analysis.m_Domain == EServerMessageDomain::Unknown)
-			{
-				Decision.m_QueueNotification = true;
-				Decision.m_UseFallbackNotification = true;
-				return Decision;
-			}
-		}
-		else
-		{
-			if(Analysis.m_Class == EServerMessageClass::BasicInfo && !Config.m_ShowBasicInfo)
-				return Decision;
-			if(Analysis.m_Class == EServerMessageClass::HelpInfo && !Config.m_ShowHelpInfo)
-				return Decision;
-			if(Analysis.m_Class == EServerMessageClass::Prompt && Analysis.m_Domain != EServerMessageDomain::Unknown && !Config.m_ShowPrompts)
-				return Decision;
-			if(Analysis.m_Domain == EServerMessageDomain::Unknown && !Config.m_ShowUnknown)
-				return Decision;
-		}
+		// 服务器消息接管始终按类别过滤，不再拆出独立的分类总开关。
+		if(Analysis.m_Class == EServerMessageClass::BasicInfo && !Config.m_ShowBasicInfo)
+			return Decision;
+		if(Analysis.m_Class == EServerMessageClass::HelpInfo && !Config.m_ShowHelpInfo)
+			return Decision;
+		if(Analysis.m_Class == EServerMessageClass::Prompt && Analysis.m_Domain != EServerMessageDomain::Unknown && !Config.m_ShowPrompts)
+			return Decision;
+		if(Analysis.m_Domain == EServerMessageDomain::Unknown && !Config.m_ShowUnknown)
+			return Decision;
 		if(Analysis.m_Route == EServerMessageRoute::Solo)
 		{
 			Decision.m_QueueNotification = true;

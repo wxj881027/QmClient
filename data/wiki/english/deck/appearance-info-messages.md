@@ -1,6 +1,6 @@
 ## What this controls
 
-Switches and name colors for the top-right kill and finish lines. "Show kill messages" and "Show finish messages" each control one type; the two colors below only color the names.
+Switches and name colors for the top-right kill/suicide and finish lines. "Show kill messages" and "Show finish messages" each control one type; the two name colors live under "Personal adjustments" below and only color the names.
 
 ## In game
 

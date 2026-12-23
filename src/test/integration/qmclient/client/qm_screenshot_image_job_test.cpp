@@ -253,6 +253,32 @@ TEST(QmScreenshotImageJob, ViewerLoadFailureClearsPreviousImageAndCanRetry)
 	EXPECT_EQ(Loaded.m_Image.m_Format, CImageInfo::FORMAT_RGBA);
 }
 
+TEST(QmScreenshotImageJob, ThumbnailReportsBudgetOverflowForLargeStillsAndRetriesWithLargeBudget)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	ASSERT_TRUE(StorePng(pStorage.get(), "supersampled.png", 4, 4, ColorRGBA(0.25f, 0.5f, 0.75f, 1.0f)));
+
+	// 以小于 4x4 RGBA 的临时预算模拟常规缩略图预算装不下超采样静帧：
+	// 任务不能把可重试的大图记成终态失败，而要交回调度器换大预算。
+	constexpr size_t SmallBudget = 4 * 4 * 4 - 1;
+	auto pSmall = std::make_shared<CQmScreenshotImageJob>(pStorage.get(), "supersampled.png", IStorage::TYPE_SAVE, QM_SCREENSHOT_THUMBNAIL_MAX_EDGE, SmallBudget);
+	ASSERT_TRUE(RunJobToCompletion(pSmall));
+	EXPECT_TRUE(pSmall->NeedsLargerBudget());
+	EXPECT_FALSE(pSmall->LoadFailed());
+	EXPECT_EQ(pSmall->Image(), nullptr);
+
+	auto pLarge = std::make_shared<CQmScreenshotImageJob>(pStorage.get(), "supersampled.png", IStorage::TYPE_SAVE, QM_SCREENSHOT_THUMBNAIL_MAX_EDGE, QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES);
+	ASSERT_TRUE(RunJobToCompletion(pLarge));
+	EXPECT_FALSE(pLarge->NeedsLargerBudget());
+	EXPECT_FALSE(pLarge->LoadFailed());
+	CImageInfo *pImage = pLarge->Image();
+	ASSERT_NE(pImage, nullptr);
+	EXPECT_EQ(pImage->m_Width, (size_t)4);
+	EXPECT_EQ(pImage->m_Height, (size_t)4);
+}
+
 TEST(QmScreenshotImageJob, ViewerAcceptsExactEncodedSizeBudget)
 {
 	CTestInfo Info;

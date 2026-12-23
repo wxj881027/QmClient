@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | メイン：%s | ダミー：%s
 
-%d/%d clips enabled · %s
-== 有効なクリップ %d/%d 件 · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -638,6 +635,9 @@ Add clan name
 Add command
 == コマンドを追加
 
+Add current cut to the export list
+== 現在のカットをエクスポートリストに追加
+
 Add debug dummy to server (Debug build only)
 == サーバーにデバッグダミーを追加（Debug ビルドのみ）
 
@@ -824,18 +824,6 @@ Aim bind
 Air jump
 == 空中ジャンプ
 
-Alias of poses_close
-== poses_close のエイリアス
-
-Alias of poses_open
-== poses_open のエイリアス
-
-Alias of poses_render
-== poses_render のエイリアス
-
-Alias of poses_video
-== poses_video のエイリアス
-
 Alignment
 == 配置
 
@@ -853,6 +841,9 @@ All categories
 
 All combined
 == すべて結合
+
+All files
+== すべてのファイル
 
 All groups
 == すべてのグループ
@@ -944,6 +935,9 @@ Already last
 Also apply to dummy
 == ダミーにも適用する
 
+Also download skins hosted on DDStats, including unapproved ones
+== DDStats でホストされている未承認スキンも含めてダウンロード
+
 Also save the cut replay (.demo)
 == カット済みリプレイも保存（.demo）
 
@@ -1009,9 +1003,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == アニメーション
-
-Animation duration
-== アニメーションの持続時間
 
 Animation range
 == アニメーションの範囲
@@ -1967,6 +1958,9 @@ Blue team
 Blue team wins!
 == ブルーチームの勝利！
 
+Blur levels
+== ぼかしレベル
+
 Blur mode
 == ぼかしモード
 
@@ -2756,6 +2750,9 @@ Clear Changes
 Clear chat messages
 == チャットメッセージをクリア
 
+Clear current cut (right click to clear all cuts)
+== 現在のカットをクリア（右クリックですべてのカットをクリア）
+
 Clear current queue
 == 現在のキューをクリア
 
@@ -2897,15 +2894,6 @@ Client-side prediction and latency compensation
 Client-side self-kill protection
 == クライアント側自殺保護
 
-Clip %d
-== クリップ %d
-
-Clip list
-== クリップ一覧
-
-Clips from markers
-== マーカーからクリップを作成
-
 Close
 == 閉じる
 
@@ -2926,6 +2914,12 @@ Collapse all clans
 
 Collapse console
 == コンソールを縮小
+
+Collapse settings sidebar to an icon-only rail
+== 設定サイドバーをアイコンのみのバーに折りたたむ
+
+Collapse sidebar
+== サイドバーを折りたたむ
 
 Collect CP %d before teleporting
 == テレポートする前に CP %d に触れてください
@@ -3055,9 +3049,6 @@ Compact
 
 Compatibility mode
 == 互換モード
-
-Compatible with single-player area hints from other servers
-== 他のサーバーの類似シングルエリア通知と互換性を持たせる
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 完全復元では一覧のファイルを置き換えます。インポート前にバックアップを保存し、完了後にクライアントを再起動します。
@@ -3758,6 +3749,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == 現在のクラン：%s
 
+Current cut is invalid or already added
+== 現在のカットは無効か、すでに追加されています
+
 Current dummy tee
 == 現在のダミー
 
@@ -4346,9 +4340,6 @@ Detailed reason
 Detect BestClient players
 == BestClient プレイヤーを識別
 
-Detect compatible solo prompts from custom servers
-== カスタムサーバーからの互換性のあるソロプロンプトを検出
-
 Detect Steam again
 == Steam を再検出
 
@@ -4583,6 +4574,9 @@ Do not translate server messages
 Document too large for the editor (%d of %d bytes)
 == ドキュメントが大きすぎてクライアントのエディターで編集できません（%d / %d バイト）
 
+Dogfood
+== ドッグフード
+
 Done
 == 完了
 
@@ -4691,20 +4685,8 @@ Downloading…
 Downscaled (0.78)
 == ダウンスケール (0.78)
 
-Draft
-== 下書き
-
-Draft autosaved
-== 下書きを自動保存しました
-
 Draft file is empty
 == 下書きファイルが空です
-
-Draft load failed
-== 下書きの読み込みに失敗しました
-
-Draft save failed
-== 下書きの保存に失敗しました
 
 Draft: %d characters · saved as %s
 == 下書き: %d 文字 · ファイル %s
@@ -4834,6 +4816,9 @@ Drown deaths
 
 Dual Kawase
 == デュアルKawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Dual Kawase ぼかしピラミッドのレベル。レベルが高いほどぼかしが広がり、GPU 負荷も高くなります
 
 Dummies are not allowed on this server
 == このサーバーではダミーは許可されていません
@@ -5051,9 +5036,6 @@ Duplicate
 Duplicate chat shortcut title
 == チャットショートカットのタイトルが重複しています
 
-Duplicate clip
-== クリップを複製
-
 Duration
 == 持続時間
 
@@ -5143,9 +5125,6 @@ Edge margin
 
 Edit
 == 編集
-
-Edit (%d clips)
-== 編集（クリップ %d 件）
 
 Edit audio pack
 == オーディオパックを編集
@@ -5339,9 +5318,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
 == クライアント発の自殺を有効化（Kキー / killコマンド）
 
-Enable clip
-== クリップを有効にする
-
 Enable collision hitboxes
 == ヒットボックスを有効化
 
@@ -5462,6 +5438,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == HUD レインボーカラーを有効にする
 
+Enable IME border
+== IME の枠線を有効化
+
 Enable in-game touch controls
 == ゲーム内タッチコントロールを有効にする
 
@@ -5518,6 +5497,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == QmClient スタイルの背景 3D パーティクルを有効化
+
+Enable rainbow
+== レインボーを有効化
+
+Enable rainbow effects
+== レインボー効果を有効化
 
 Enable rainbow rendering for hook
 == フックのレインボーレンダリングを有効化
@@ -5701,9 +5686,6 @@ Enable/disable replays
 
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == テストコマンド（別名チート）の有効/無効を切り替える（設定は初期設定でのみ有効）
-
-Enabled
-== 有効
 
 Enables audio output and selects the playback device.
 == 音声出力を有効にし、再生デバイスを選択します。
@@ -5996,6 +5978,9 @@ Expand all clans
 Expand console
 == コンソールを展開
 
+Expand sidebar
+== サイドバーを展開
+
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 展開済みの個別調整セクション（形式: stableId=1;stableId2=0;）
 
@@ -6011,9 +5996,6 @@ Export
 Export %d replays
 == リプレイを %d 件出力
 
-Export (%d clips)
-== 出力（クリップ %d 件）
-
 Export camera path
 == カメラパスを出力
 
@@ -6022,6 +6004,9 @@ Export clips separately
 
 Export configuration package
 == 設定パッケージをエクスポート
+
+Export cut as a separate demo
+== カットを別のデモとしてエクスポート
 
 Export failed
 == エクスポートに失敗しました
@@ -6320,9 +6305,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 接続コマンドと参加コマンドの欄を入力し、複数のコマンドはセミコロンで区切ります。サーバーの準備ができていないときは遅延を増やしてください。
 
-Fill missing points from replay bounds
-== 未設定の編集点をリプレイの端で補う
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == アドレスで絞り込みます。部分一致に対応。例: 127.0.0.1:8303
 
@@ -6428,12 +6410,6 @@ First finish
 First page in console
 == コンソールの最初のページ
 
-Fit full replay
-== リプレイ全体を表示
-
-Fit view
-== 全体を収める
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 人数の多いサーバーでは行の高さを固定にし、ホイールでスクロールして表示します
 
@@ -6457,9 +6433,6 @@ Flag returned
 
 Fluid
 == 流体
-
-Focus clip
-== クリップにズーム
 
 Folder
 == フォルダ
@@ -6515,11 +6488,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == サーバー間追跡
 
+Follow system language
+== システム言語に従う
+
 Follow Tee
 == Tee を追従
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== システム言語に従う（0=選択した言語を使用、1=システム言語に従う）
+
 Follow their clan [%s]
 == このプレイヤーのクラン [%s] をフォロー
+
+Follow this friend across servers
+== このフレンドをサーバー間で追跡
 
 Follow this player across servers
 == このプレイヤーをサーバー間で追跡
@@ -6814,9 +6796,6 @@ Full quality nameplate count
 
 Full width
 == 全幅
-
-Full-length clip
-== 全長クリップを追加
 
 Full: uses the complete transition everywhere
 == フル：すべてのトランジションを完全に再生
@@ -7286,14 +7265,8 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == 高さ
 
-Hello from ui_widget::Modal
-== ui_widget::Modal からのこんにちは
-
 Hello there
 == こんにちは
-
-Help
-== ヘルプ
 
 Help: %s
 == ヘルプ：%s
@@ -7456,9 +7429,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 録画中はゲーム内 HUD、チャット、観戦情報を非表示にします。カメラ切り替えは引き続き使用できます。
-
-Hide toast
-== トーストを隠す
 
 Hide UI for focused gameplay
 == 集中プレイのためにUIを非表示
@@ -7736,9 +7706,6 @@ Hue speed
 Humming
 == 口ずさむ
 
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: 開始・終了    N: 新規    S: 分割    P / Shift+P: プレビュー    Alt: スナップ解除    Shift: 微調整
-
 i = Receive rate
 == i = 受信レート
 
@@ -7822,6 +7789,9 @@ IME appearance
 
 IME background color
 == IME 背景色
+
+IME candidate bar border color
+== IME 候補バーの枠線の色
 
 IME font size
 == IME の文字サイズ
@@ -8312,9 +8282,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == サーバー参加時に再接続まで待つ時間（ミリ秒）
 
-Join, version, rules, and help messages stay in chat instead of popups
-== 参加、バージョン、ルール、ヘルプメッセージはポップアップではなくチャットに残ります
-
 Joining Tutorial server
 == チュートリアルサーバーに参加中
 
@@ -8693,9 +8660,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 通常のサーバーではオフのままに。自動切り替えが武器キーを上書きするため、撃つ前に武器が変わることがあります。
 
-Leave preview
-== プレビューを終了
-
 Leave solo split mode
 == ソロスプリットモードを終了
 
@@ -8707,9 +8671,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == パスを空にすると自動検出します。状態が Steam が見つかりませんと表示されたときだけ入力してください。
-
-Leave the pose session
-== ポーズセッションを離れる
 
 Left jump
 == 左ジャンプ
@@ -9245,9 +9206,6 @@ Map folders
 Map name
 == マップ名
 
-Map name or path:
-== マップ名またはパス:
-
 Map not downloaded yet — join the server to preview it
 == 未ダウンロードのマップです。サーバーに参加するとプレビューできます
 
@@ -9347,8 +9305,14 @@ Margin when notification is docked
 Mark demo
 == デモをマーク
 
+Mark the beginning of a cut (right click to reset)
+== カットの開始をマーク（右クリックでリセット）
+
 Mark the beginning of a demo cut
 == デモカットの開始をマーク
+
+Mark the end of a cut (right click to reset)
+== カットの終了をマーク（右クリックでリセット）
 
 Mark the end of a demo cut
 == デモカットの終了をマーク
@@ -9779,9 +9743,6 @@ Move a friend category to a position
 Move and switch
 == 移動して切り替え
 
-Move down
-== 下へ移動
-
 Move down (decrease priority)
 == 下へ移動（優先度を下げる）
 
@@ -9799,9 +9760,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == カテゴリに移動
-
-Move up
-== 上へ移動
 
 Move up (increase match color priority)
 == 上へ移動（マッチ色の優先度を上げる）
@@ -10166,9 +10124,6 @@ New category name
 New cfg
 == 新規 cfg
 
-New clip
-== 新規クリップ
-
 New features
 == 新機能
 
@@ -10246,9 +10201,6 @@ Ninja pickup
 
 No
 == いいえ
-
-No .map files in this folder
-== このフォルダーに .map ファイルはありません
 
 No ammunition
 == 弾切れ
@@ -10375,15 +10327,6 @@ No login required
 
 No Logo selected
 == ロゴ未選択
-
-No map
-== マップなし
-
-No map matches the typed name
-== 入力した名前に一致するマップはありません
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== maps/ と downloadedmaps/ に「%s」という名前のマップはありませんでした
 
 No map play history yet
 == マッププレイ履歴がまだありません
@@ -10610,9 +10553,6 @@ Note:
 Nothing hookable
 == フック可能なものはありません
 
-Notification animation duration (ms)
-== 通知バーのアニメーション時間（ミリ秒）
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == 通知バーのアニメーションタイプ（0=フェードイン＋スライドイン 1=フェードインのみ 2=アニメーションなし）
 
@@ -10624,21 +10564,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == 通知バーが echo メッセージを引き継ぐ
-
-Notification bar overrides server system messages (except version info)
-== 通知バーがサーバーシステムメッセージを引き継ぐ（入場バージョン情報を除く）
-
-Notification bar shows basic server info
-== 通知バーに基本サーバー情報を表示
-
-Notification bar shows important server hints
-== 通知バーに重要なサーバーメッセージを表示
-
-Notification bar shows server help
-== 通知バーにサーバーヘルプ説明を表示
-
-Notification bar shows unknown server messages
-== 通知バーに不明なサーバーメッセージを表示
 
 Notification display duration (ms)
 == 通知バーの表示時間（ミリ秒）
@@ -10717,6 +10642,9 @@ Ok
 
 Old chat style: no tee icons, no background
 == 古いチャットスタイル: ティーアイコンなし、背景なし
+
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== 保存上限に達すると古いファイルは削除されるので、残したいデモは別の場所にコピーしておきましょう。
 
 Old single-segment hook collision line
 == 旧式の単一セグメントフック衝突線
@@ -11072,9 +11000,6 @@ Output switch
 Output voice debug log
 == 音声デバッグログを出力
 
-Output:
-== 出力:
-
 Overall sponsor title badge color
 == 支援者称号全体の色
 
@@ -11119,6 +11044,9 @@ Pack name
 
 packets
 == パケット
+
+Padding
+== 余白
 
 Pain
 == 痛み
@@ -11422,9 +11350,6 @@ Pistol
 
 Pistol guide line
 == ピストル補助線
-
-Pixel budget
-== 画素予算
 
 Pixel: Layer Shift
 == ピクセル風：レイヤーシフト
@@ -11750,6 +11675,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == プレイ時間の取得に失敗しました。まもなく再試行します。
 
+Please add a valid cut first
+== 有効なカットを先に追加してください
+
 Please balance teams!
 == チームのバランスを取ってください！
 
@@ -11758,9 +11686,6 @@ Please enable finished indicator first
 
 Please enable voice first
 == 先に音声を有効にしてください
-
-Please enter your nickname below.
-== 以下にニックネームを入力してください。
 
 Please save your changes before duplicating a button.
 == ボタンを複製する前に変更を保存してください。
@@ -11806,30 +11731,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 外部コンソール用ポート
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== ポーズキャプチャのピクセル予算（メガピクセル）（0 = 無制限）
-
-Pose file
-== ポーズファイル
-
-Pose preview
-== ポーズプレビュー
-
-Pose render fills the background with the entity layer
-== ポーズレンダリングはエンティティレイヤーで背景を埋めます
-
-Pose render output format (0 = png, 1 = webp)
-== ポーズレンダリングの出力形式（0 = png、1 = webp）
-
-Pose render supersampling scale (1-4)
-== ポーズレンダリングのスーパーサンプリング倍率（1-4）
-
-Pose render unsharp mask strength (0 = off)
-== ポーズレンダリングのアンシャープマスク強度（0 = オフ）
-
-Poses
-== ポーズ
 
 Position
 == 位置
@@ -12062,14 +11963,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == エディターがアクティブな間、ボタンの表示状態をプレビューします。
 
-Preview clip
-== クリップをプレビュー
+Preview cut (P)
+== カットをプレビュー (P)
 
 Preview dummy nameplate
 == ダミーのネームプレートをプレビュー
-
-Preview enabled clips (Shift+P)
-== 有効なクリップを連続プレビュー（Shift+P）
 
 Preview failed. Check the image and Logo, then retry.
 == プレビューに失敗しました。画像とロゴを確認して再試行してください。
@@ -12581,6 +12479,9 @@ Rainbow card titles
 Rainbow hook
 == レインボーフック
 
+Rainbow mode
+== レインボーモード
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == レインボーモード (1=レインボー, 2=パルス, 3=ダーク, 4=ランダム)
 
@@ -12805,9 +12706,6 @@ Reconnect as new player
 
 Reconnect in %d sec
 == %d 秒後に再接続
-
-Record a MomentCap .poses scene to a video
-== MomentCap .poses シーンを動画に録画します
 
 Record chat replays.
 == チャットリプレイを録画
@@ -13106,12 +13004,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == ゴールに近づくと Tee の名前を自動で変更し、準備しておいた名前でゴールが記録されます。
 
-Render
-== レンダリング
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== MomentCap .poses ファイルをスクリーンショットとしてレンダリング（任意で 1-4 倍スーパーサンプリング、エンティティオーバーレイ、シャープン 0-100）
-
 Render all custom colored feet as white feet skin
 == カスタム足色をすべて白い足スキンとしてレンダリング
 
@@ -13144,9 +13036,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == ウィンドウがバックグラウンドの時にグラフィックをレンダリング
-
-Render pose file
-== ポーズファイルをレンダリング
 
 Render preset
 == レンダリングプリセット
@@ -13406,9 +13295,6 @@ Reset zone tuning in zone x or in all zones
 Resetting restores defaults immediately, so note down values you want to keep.
 == リセットするとすぐ既定値に戻るので、残したい値は先に控えておきましょう。
 
-Resolution:
-== 解像度:
-
 Resource preview VRAM budget override (MB, 0=auto)
 == リソースプレビューのVRAM予算オーバーライド（MB、0=自動）
 
@@ -13592,8 +13478,8 @@ Rounded outer corners
 Rounded pill
 == カプセル
 
-Route Echo messages to notifications
-== Echo メッセージを通知にルーティング
+Route server system messages to the notification bar; category filters control which types are included
+== サーバーのシステムメッセージを通知バーに表示します。表示する種類はカテゴリフィルターで決まります
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == ここに並ぶのは古い設定由来のものが多いので、頼る前にコマンドを試してください。
@@ -13808,9 +13694,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == このマップのセーブ · %d 件 · /qm yes でロード
 
-Saving draft
-== 下書きを保存中
-
 Saving…
 == 保存中…
 
@@ -13837,9 +13720,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == 不確実性の持続時間を ping で拡大縮小 (100=1.0 倍)
-
-Scanning the map folders...
-== マップフォルダーをスキャンしています...
 
 Score
 == スコア
@@ -14012,9 +13892,6 @@ Search player name
 Search players or clans
 == プレイヤー・クランを検索
 
-Search results
-== 検索結果
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14102,11 +13979,11 @@ Select export
 Select map
 == マップを選択
 
-Select map for the pose file
-== ポーズファイルのマップを選択
-
 Select the country flag for each player
 == Select the country flag for each player
+
+Select word list file
+== 単語リストファイルを選択
 
 Selected %d
 == %d 個選択済み
@@ -14375,14 +14252,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == フルスクリーンモードを設定：0=オフ、1=排他、2=デスクトップ、3=ウィンドウフルスクリーン
 
-Set in point
-== 開始点を設定
-
 Set microphone mute state (0=on, 1=mute)
 == マイクのミュート状態を設定（0=オン、1=ミュート）
-
-Set out point
-== 終了点を設定
 
 Set practice respawn point
 == 練習用リスポーン地点を設定
@@ -14480,6 +14351,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == 設定のプリウォーム既定値の移行が完了しました
 
+Settings sidebar side: 0=right, 1=left
+== 設定サイドバーの位置：0=右、1=左
+
+Settings tabs position
+== 設定タブの位置
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 設定、キー割り当て、スキンプロファイル、チャットバインド、敵対リストを含みます。追加の cfg ファイルを下で選択してください。
 
@@ -14500,9 +14377,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 
 Share of the server browser name/map split given to the name column (per mille)
 == サーバーブラウザーの名前/マップ分割で名前列に割り当てる割合（パーミル）
-
-Sharpen
-== シャープン
 
 Shield pickup range
 == シールドの取得範囲
@@ -14545,9 +14419,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == スタートライン通過後にベストタイムのゴーストを表示
-
-Show a MomentCap .poses file in game (no export)
-== MomentCap .poses ファイルをゲーム内で表示（書き出しなし）
 
 Show a per-character wave on text titles locally
 == 自分の画面ではテキスト称号の文字を一文字ずつ波打たせる
@@ -14602,9 +14473,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == BANリストを表示（既定はページ1、1ページ20件）
-
-Show basic server information
-== 基本サーバー情報を表示
 
 Show blocked words in console
 == ブロックされた単語をコンソールに表示
@@ -14807,17 +14675,11 @@ Show entities
 Show entities only (hide textures)
 == エンティティのみ表示（テクスチャを非表示）
 
-Show entity layer
-== エンティティレイヤーを表示
-
 Show existing saves
 == 既存のセーブを表示
 
 Show eye wheel and expressions
 == 目のホイールと表情を表示
-
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== feat-003 共有 UI プリミティブ dogfood ページを表示（QmClient 設定ページを引き継ぎ、11 個のプリミティブ + spring/easing アニメーションの視覚検証用）
 
 Show filtered words in console
 == コンソールにブロックワードを表示
@@ -14942,14 +14804,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == HUD を表示
 
+Show IME candidate bar border
+== IME 候補バーの枠線を表示
+
 Show important messages when rendering video
 == 動画レンダリング時に重要なメッセージを表示
-
-Show important server prompts
-== 重要なサーバープロンプトを表示
-
-Show important server prompts as notifications
-== 重要なサーバープロンプトを通知として表示
 
 Show in Dynamic Island
 == Dynamic Island に表示
@@ -15060,7 +14919,7 @@ Show key stuck status
 == キー固着ステータスを表示
 
 Show kill messages
-== キルメッセージを表示
+== キル/自殺メッセージを表示
 
 Show labels on status bar items
 == ステータスバー項目にラベルを表示
@@ -15130,9 +14989,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == ニンジャスキンを表示
-
-Show notification bar advanced settings
-== 通知バー詳細設定を表示
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == チーム内のフリーズ Tee の数を表示 (0=オフ, 1=アクティブ Tee を表示, 2=フリーズ Tee を表示)
@@ -15350,9 +15206,6 @@ Show seconds on clock
 Show server chat messages
 == サーバーのチャットメッセージを表示
 
-Show server help and usage messages
-== サーバーのヘルプと使用方法を表示
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15547,9 +15400,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == フック不可タイルの輪郭を表示
-
-Show unknown server messages
-== 不明なサーバーメッセージを表示
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == 予測不能な影の Tee を表示（0 = オフ、1 = 自分、2 = 他人のみ、3 = すべて）
@@ -15764,6 +15614,9 @@ Simple noise reduction strength
 Singing
 == 歌う
 
+Singing key
+== 歌唱キー
+
 Size
 == サイズ
 
@@ -15895,9 +15748,6 @@ Skins directory
 
 Skip
 == スキップ
-
-Skip clip
-== クリップをスキップ
 
 Skip existing files
 == 既存のファイルをスキップ
@@ -16229,9 +16079,6 @@ Sphere
 Spin pop
 == スピンポップ
 
-Split at playhead
-== 再生ヘッド位置で分割
-
 Split main and dummy into different teams for solo-run sync
 == 本体と分身を別々のチームに入れ、solo ランの開始を同期します（team-0 で同期しにくいマップ向け）
 
@@ -16480,6 +16327,9 @@ Stop practice
 
 Stop preview
 == プレビューを停止
+
+Stop preview (P)
+== プレビューを停止 (P)
 
 Stop record
 == 録画を停止
@@ -16739,8 +16589,8 @@ System message color
 System message text gradient color
 == システムメッセージ文字のグラデーション色
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== システムプロンプトはチャットのシステムメッセージの色に従い、Echo は元のチャット色に従います。カテゴリフィルターと通知背景は「カスタマイズ」にあります。
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== システムプロンプトはチャットのシステムメッセージの色に従い、Echo は元のチャット色に従います。通知背景と外観設定は「カスタマイズ」にあります。
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：適用 · 上下キー：選択
@@ -16748,8 +16598,35 @@ Tab / Enter: apply · Up/Down: select
 Take a screenshot
 == スクリーンショットを撮影
 
-Take photo
-== 撮影
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== 基本サーバー情報を引き継ぐ：参加/退出メッセージ、バージョン/Git ハッシュ、公式リンク、サーバールール
+
+Take over basic server information
+== 基本サーバー情報を引き継ぐ
+
+Take over Echo messages
+== Echo メッセージを引き継ぐ
+
+Take over important server prompts
+== 重要なサーバープロンプトを引き継ぐ
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== 重要なサーバープロンプトを引き継ぐ：チームの保存/読み込み、招待、タイムアウト保護、救助/入れ替え、投票、状態変更、ソロエリアのヒント
+
+Take over server help and usage messages
+== サーバーのヘルプと使用方法を引き継ぐ
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== サーバーのヘルプと使い方を引き継ぐ：/practicecmdlist、/rescue モード、エモートコマンド、マップ投票の例
+
+Take over server information
+== サーバー情報を引き継ぐ
+
+Take over server messages not matching any known category (displayed as raw text)
+== 既知のカテゴリに一致しないサーバーメッセージを引き継ぐ（原文のまま表示）
+
+Take over unknown server messages
+== 不明なサーバーメッセージを引き継ぐ
 
 Taper trail ends
 == トレイルの先端を細くする
@@ -16982,9 +16859,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Tee トレイル
 
-Tee trails
-== Tee の軌跡
-
 Tees per side
 == 片側の最大 Tee 表示数
 
@@ -17155,6 +17029,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == 文字色モード: 0=白、1=黒、2=レインボー、3=カスタム
+
+Text files
+== テキストファイル
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == テキストは表面ではなく選択したモードに従うため、明るい表面に白文字は設計上読めません。
@@ -17408,9 +17285,6 @@ This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 == 旧設定として保存されます。現在の録音には手動で設定したマイク音量だけが適用されます。
 
-This map path cannot be used.
-== このマップパスは使用できません。
-
 This name cannot be used for files and folders
 == この名前はファイルやフォルダーに使用できません
 
@@ -17425,9 +17299,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == このプレイヤーにはクランがありません。「プレイヤー順」に切り替えて追加してください。
-
-This pose file does not record a map. Choose the map used for rendering.
-== このポーズファイルにはマップが記録されていません。レンダリングに使うマップを選択してください。
 
 This save exists, but you are not part of it. 
 == このセーブは存在しますが、あなたは含まれていません。
@@ -17593,9 +17464,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 非アクティブプレイヤーを処理する前の待機時間（分）
-
-Timeline
-== タイムライン
 
 Timeout code to use for dummy
 == ダミーに使用するタイムアウトコード
@@ -17912,11 +17780,17 @@ Trail alpha
 Trail color
 == トレイルの色
 
+Trail color mode
+== トレイルの色モード
+
 Trail length
 == トレイルの長さ
 
 Trail opacity
 == トレイルの不透明度
+
+Trail style
+== トレイルスタイル
 
 Trail width
 == トレイル幅
@@ -18101,8 +17975,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores モードを有効にするの項目をオンにするか、Gores モードで自動有効化に任せ、自動武器切り替えなどの項目を選び、Gores モードキーを割り当てます。
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 「HUD 通知バーを有効にする」をオンにし、「重要なサーバープロンプトを通知として表示」または「Echo メッセージを通知にルーティング」を選びます。「カスタマイズ」で表示時間、文字サイズ、アニメーション、色を設定できます。
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 「HUD 通知バーを有効にする」をオンにし、「サーバー情報を引き継ぐ」または「Echo メッセージを引き継ぐ」を選びます。サーバーメッセージのカテゴリは「サーバー情報を引き継ぐ」の下で切り替え、「カスタマイズ」で表示時間、文字サイズ、アニメーション、色を設定できます。
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 「パイメニューを有効化」をオンにし、「バインド」ページで「パイメニュー」コマンドを割り当ててください。プレイヤーの近くでそのキーを押したまま、項目の上で離します。項目を 2 つのリスト間でドラッグすると表示/非表示を切り替えられます。
@@ -18184,12 +18058,6 @@ Type
 
 Type a folder path
 == フォルダーのパスを入力
-
-Type a map name or choose one from the list.
-== マップ名を入力するか、リストから選んでください。
-
-Type a map name or pick one below
-== マップ名を入力するか、下から選んでください
 
 Type a word; results filter as you type across cards and config names.
 == 単語を入力すると、カードと設定名を対象に入力に合わせて結果が絞り込まれます。
@@ -18662,9 +18530,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == チャット吹き出しにカスタムカラーを使用
 
-Use custom clip names
-== カスタムクリップ名を使う
-
 Use custom colors
 == カスタムカラーを使用
 
@@ -18701,9 +18566,6 @@ Use enemy list to drive player indicators
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 高帯域モードを使用（サーバー帯域を 2 倍、LAN のみ）
 
-Use I and O to mark a clip, or add the full replay.
-== I と O でクリップを指定するか、リプレイ全体を追加します。
-
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == K キーで自殺（再スタート）、Q キーで一時停止して他のプレイヤーを観戦します。他のキーバインドは設定で確認してください。
 
@@ -18724,12 +18586,6 @@ Use new smoothing algorithm
 
 Use ninja or dark skin in frozen Tee HUD
 == フリーズ Tee HUD でニンジャスキンまたはダークスキンを使用
-
-Use notification bar category filter
-== 通知バーのカテゴリフィルターを使用
-
-Use notification category filters
-== 通知カテゴリフィルターを使用
 
 Use old chat style
 == 旧式チャットスタイルを使用
@@ -18773,6 +18629,9 @@ Use sounds
 Use style colors
 == スタイルの色を使用
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== スタイル配色を使用（固定の内蔵配色。オフ時は Tee の色に追従）
+
 Use team colors for name plates
 == ネームプレートにチームカラーを使用
 
@@ -18784,9 +18643,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == リストをスクロールするにはスコアボードカーソルモードを使用してください
-
-Use the selected tee trail style palette
-== 選択した Tee トレイルスタイルのパレットを使用
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == `add_favorite` の後にこれを使用してお気に入りをグループ化します。`begin_favorite_group` で開始します
@@ -18934,9 +18790,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== 選択したポーズファイルを表示
 
 Violet gradient
 == すみれ色のグラデーション
@@ -19262,8 +19115,8 @@ Weapons
 Website
 == ウェブサイト
 
-Welcome to DDNet
-== DDNet へようこそ
+Welcome to DDRaceNetwork
+== DDRaceNetwork へようこそ
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace バインディングが設定されているレベル（自動設定のため、使用する必要はありません）。
@@ -19498,6 +19351,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == 単語リストファイルが 2 MiB を超えています。
+
+Word list file path (.txt/.log/.csv/.md)
+== 単語リストファイルのパス（.txt/.log/.csv/.md）
 
 Word list must be UTF-8 text without NUL characters.
 == 単語リストは NUL 文字を含まない UTF-8 テキストである必要があります。
@@ -20089,10 +19945,6 @@ Highlight held hammer and hook inputs while frozen
 == 凍結中に押したままのハンマーとフックを強調表示
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== 保存数の上限に達すると古いファイルが削除されます。残したいデモは別の場所へコピーしてください。ポーズスクリーンショットの画素予算はここではなく、.poses ファイルのレンダーダイアログにある出力和オプションです。
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == 「自分」にはメイン Tee とダミーが含まれます。他のプレイヤーの表示は同じチームで、サーバーが事前入力に対応している場合に限ります。
 
@@ -20175,14 +20027,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s 秒
-
-[Demo workbench]
-Redo
-== やり直し
-
-[Demo workbench]
-Undo
-== 元に戻す
 
 [Direct touch input]
 Active action

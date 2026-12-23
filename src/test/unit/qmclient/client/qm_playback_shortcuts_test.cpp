@@ -80,14 +80,9 @@ TEST(QmViewTimelineEventFreshness, NonPositiveLagStillKeepsTheCurrentTick)
 	EXPECT_FALSE(ViewEventFresh(998, 1000, 0));
 }
 
-TEST(QmPlaybackShortcuts, ClipEditingKeysStayOutOfOnlineReplay)
+TEST(QmPlaybackShortcuts, OnlyPreviewRemainsBoundToTheCutBar)
 {
-	for(int Key : {KEY_I, KEY_O, KEY_N, KEY_S, KEY_DELETE, KEY_Z, KEY_Y})
-	{
-		EXPECT_TRUE(QmPlaybackShortcutKey(Key, true));
+	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_P));
+	for(int Key : {KEY_I, KEY_O, KEY_N, KEY_S, KEY_DELETE, KEY_Z, KEY_Y, KEY_TAB})
 		EXPECT_FALSE(QmPlaybackShortcutKey(Key));
-	}
-	// TAB 交给 Controls 里的 +scoreboard 等绑定，剪辑工作台不能再占用它。
-	EXPECT_FALSE(QmPlaybackShortcutKey(KEY_TAB));
-	EXPECT_FALSE(QmPlaybackShortcutKey(KEY_TAB, true));
 }

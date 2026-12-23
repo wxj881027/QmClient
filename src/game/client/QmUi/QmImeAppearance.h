@@ -13,6 +13,8 @@ struct SQmImeAppearance
 	SQmColorGradient m_Text;
 	SQmColorGradient m_SelectedText;
 	SQmColorGradient m_Selection;
+	bool m_BorderEnabled = true;
+	ColorRGBA m_BorderColor{};
 	qm_theme::SImeTheme m_Theme;
 };
 
@@ -20,6 +22,8 @@ inline SQmImeAppearance QmImeAppearance(const CConfig &Config)
 {
 	SQmImeAppearance Result;
 	Result.m_Theme = qm_theme::ImeTheme(true);
+	Result.m_BorderEnabled = Config.m_QmImeBorder != 0;
+	Result.m_BorderColor = color_cast<ColorRGBA>(ColorHSLA(Config.m_QmImeBorderColor, true));
 	Result.m_BackgroundOpacity = std::clamp(Config.m_QmImeOpacity, 0, 100) / 100.0f;
 	Result.m_Background = SQmColorGradient::FromConfig(Config.m_QmImeBgGradient,
 		color_cast<ColorRGBA>(ColorHSLA(Config.m_QmImeBgColor)).WithAlpha(Result.m_BackgroundOpacity),

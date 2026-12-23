@@ -58,7 +58,8 @@ namespace qm_settings_content
 			}
 			return Cache.Resolve(vRows, Width, pText ? pText->GlyphAtlasRevision() : 0, [pText](const char *pValue, float TextWidth, float FontSize) { return pText ? pText->TextBoundingBox(FontSize, pValue, -1, TextWidth).m_H + FontSize * 0.25f : FontSize; }, [pText](const SSettingsContentRowDeclaration &Row, float TextWidth) {
 			const char *pValue = Row.m_Text.empty() ? " " : Row.m_Text.c_str();
-			return pText ? pText->TextBoundingBox(Row.m_FontSize, pValue, -1, std::max(1.0f, TextWidth - 2.0f * Row.m_TextPadding), Row.m_TextLineSpacing).m_H + 2.0f * Row.m_TextPadding : Row.m_MinimumHeight; });
+			const float HorizontalInset = Row.m_TextHorizontalInset >= 0.0f ? Row.m_TextHorizontalInset : Row.m_TextPadding;
+			return pText ? pText->TextBoundingBox(Row.m_FontSize, pValue, -1, std::max(1.0f, TextWidth - 2.0f * HorizontalInset), Row.m_TextLineSpacing).m_H + 2.0f * Row.m_TextPadding : Row.m_MinimumHeight; });
 		};
 		Out.m_ContentLayoutInput = [Content](const CSettingsContentLayout &Layout, CUIRect Rect) {
 			CSettingsContentLayoutScope Scope(Layout, ESettingsContentPass::INPUT);

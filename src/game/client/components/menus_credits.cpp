@@ -15,9 +15,11 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmTextureFade.h>
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsParagraph.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
@@ -638,26 +640,31 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 			const bool HasImage = Flow.Control("sponsor-image", std::clamp(Content.w * 0.18f, LineHeight * 2.0f, LineHeight * 4.0f), Row);
 			if(HasImage && Flow.Drawing() && !ReadOnly)
 			{
-				Graphics()->TextureSet(pSponsorImage->m_OrgTexture);
-				Graphics()->QuadsBegin();
-				Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-				IGraphics::CQuadItem Image(Row.x, Row.y, Row.w, Row.h);
-				Graphics()->QuadsDrawTL(&Image, 1);
-				Graphics()->QuadsEnd();
+				const float ImageFade = qm_motion::ResolveTextureAppearFade(pSponsorImage->m_OrgTexture);
+				if(ImageFade > 0.001f)
+				{
+					Graphics()->TextureSet(pSponsorImage->m_OrgTexture);
+					Graphics()->QuadsBegin();
+					Graphics()->SetColor(1.0f, 1.0f, 1.0f, ImageFade);
+					IGraphics::CQuadItem Image(Row.x, Row.y, Row.w, Row.h);
+					Graphics()->QuadsDrawTL(&Image, 1);
+					Graphics()->QuadsEnd();
+				}
 			}
 		}
 
 		if(Flow.Control("sponsor-qr-toggle", LineHeight, Row) && DoButton_Menu(&s_SponsorButton, s_ShowSponsorQrCode ? Localize("Hide sponsor QR code") : Localize("Show sponsor QR code"), 0, &Row) && Flow.Input() && !ReadOnly && !Ui()->RenderOnly())
 			s_ShowSponsorQrCode = !s_ShowSponsorQrCode;
-		if(s_ShowSponsorQrCode)
+		if(const auto SponsorQrRows = SettingsDependentRows::Reveal("sponsor-qr", this, Flow, s_ShowSponsorQrCode))
 		{
 			const float QrSide = std::clamp(Content.w, LineHeight * 8.0f, LineHeight * 12.0f);
 			const bool HasQr = Flow.Control("sponsor-qr-image", QrSide, Row, LineHeight * 0.5f);
 			if(HasQr && Flow.Drawing() && !ReadOnly && EnsureSponsorQrTexture(Graphics()))
 			{
+				const float QrAlpha = Ui()->ControlAlphaScale();
 				CUIRect QrRect = Row;
 				QrRect.Margin(LineHeight * 0.35f, &QrRect);
-				DrawRoundedSurface(Ui(), QrRect, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), ColorRGBA(), 5.0f);
+				DrawRoundedSurface(Ui(), QrRect, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f).WithMultipliedAlpha(QrAlpha), ColorRGBA(), 5.0f);
 				QrRect.Margin(LineHeight * 0.5f, &QrRect);
 				if(QrRect.w > QrRect.h)
 				{
@@ -671,7 +678,7 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 					QrRect.HSplitTop(Pad, nullptr, &QrRect);
 					QrRect.HSplitBottom(Pad, &QrRect, nullptr);
 				}
-				RenderSponsorQrTexture(Graphics(), QrRect, 1.0f);
+				RenderSponsorQrTexture(Graphics(), QrRect, QrAlpha);
 			}
 			else if(HasQr && Flow.Drawing() && !ReadOnly)
 			{

@@ -236,7 +236,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		Label(Rect, pText, Metrics.m_BodySize, TextRender()->DefaultTextColor());
 	};
 	const auto Heading = [&](const CUIRect &Rect, const char *pText) {
-		Label(Rect, pText, Metrics.m_HeadlineSize, TextRender()->DefaultTextColor());
+		Label(Rect, pText, Metrics.m_HeadlineSize, ui_token::settings::SECTION_HEADING_COLOR);
 	};
 	const auto Tooltip = [&](const void *pId, const CUIRect &Rect, const char *pText) {
 		GameClient()->m_Tooltips.DoToolTipForRect(pId, &Rect, pText);

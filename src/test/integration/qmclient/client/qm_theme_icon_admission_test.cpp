@@ -151,6 +151,30 @@ TEST_F(QmThemeIconAdmission, EmptyIconPathStaysUnrequestedWithoutBeingMarkedFail
 	EXPECT_EQ(m_Engine.m_Attempts, 0);
 }
 
+TEST_F(QmThemeIconAdmission, ExplicitPathOverrideLoadsCacheInsteadOfMissingCover)
+{
+	m_Theme.m_FileType = EThemeFileType::MAP;
+	m_Theme.m_IconPath = "missing.png";
+	std::array<uint8_t, 4> aPixel{99, 88, 77, 255};
+	CImageInfo Image;
+	Image.m_Width = Image.m_Height = 1;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = aPixel.data();
+	ASSERT_TRUE(CImageLoader::SavePng(m_pStorage->OpenFile("cache.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "cache.png", Image));
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	m_Engine.m_pPool = &Pool;
+	ASSERT_TRUE(TryQueueThemeIcon(m_Theme, m_vJobs, *m_pStorage, m_Engine, DecodePng, "cache.png"));
+	ASSERT_EQ(m_vJobs.size(), 1u);
+	ASSERT_TRUE(WaitForJobDone(*m_vJobs[0]));
+	auto Result = m_vJobs[0]->TakeResult();
+	EXPECT_TRUE(Result.m_Success);
+	ASSERT_NE(Result.m_Image.m_pData, nullptr);
+	EXPECT_EQ(Result.m_Image.m_pData[0], 99);
+	Pool.Shutdown();
+	m_Engine.m_pPool = nullptr;
+}
+
 TEST_F(QmThemeIconAdmission, ClosedNativePoolRejectsAndReopenedPoolDecodesRetry)
 {
 	CJobPool Pool;

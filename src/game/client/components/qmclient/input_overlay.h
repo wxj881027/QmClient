@@ -218,6 +218,7 @@ public:
 	{
 		m_KeyCounts.ReleaseKeys();
 		m_Bongo.reset();
+		m_BongoPreview.reset();
 	}
 	bool HasCountingFocus() const;
 	void ObservePhysicalInput(const IInput::CEvent &Event, bool HadCountingFocus);
@@ -373,13 +374,14 @@ private:
 	void ResolveBongoPresentation(CTeeRenderInfo &Info, int &Emote, const CTeeRenderInfo **ppPreviousInfo = nullptr, float *pTransitionProgress = nullptr) const;
 	void RenderObsElements(IGraphics &Device, float BaseX, float BaseY, float FitScale, float KeyboardScale, float MouseScale, float Opacity, vec2 AimPos, float MouseMoveAngle);
 	void RenderVectorElements(IGraphics &Device, float OriginX, float OriginY, float Scale, float Opacity, float TimeValue);
-	void UpdateBongoInput();
+	void AdvanceBongo(QmInputOverlay::Bongo::CBongoAnimation &Anim, bool Preview, vec2 PreviewAim = vec2(0.0f, 0.0f));
 	void RenderKeyCount(int Key, const CUIRect &Rect, float Opacity);
 
 	std::optional<QmInputOverlay::CObsLayoutTexture> m_BongoTexture;
 	QmInputOverlay::Bongo::CKeyboard m_BongoKeyboard;
 	std::optional<QmInputOverlay::Bongo::SKeyLabels> m_BongoLabels;
 	std::optional<QmInputOverlay::Bongo::CBongoAnimation> m_Bongo;
+	std::optional<QmInputOverlay::Bongo::CBongoAnimation> m_BongoPreview;
 	QmInputOverlay::CKeyPressCounter m_KeyCounts;
 	EConfigMode m_ConfigMode = EConfigMode::VECTOR;
 	std::vector<SElement> m_vElements;

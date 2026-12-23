@@ -144,10 +144,6 @@ namespace ui_token::color
 	// 卡片内预览区（皮肤/地图/激光演示等）的暗化背板；跨卡片共享同一档，
 	// 与文件内更深的演示背板（0.3/0.5 档）区分，视觉统一时在此收敛。
 	inline constexpr ColorRGBA PREVIEW_BACKDROP{0.0f, 0.0f, 0.0f, 0.25f};
-	// 截图编辑器底板：接近不透明的深色画布，避免截图内容与界面底色混淆。
-	inline constexpr ColorRGBA SCREENSHOT_EDITOR_BACKDROP{0.06f, 0.07f, 0.09f, 0.95f};
-	// 截图编辑器里禁用动作的浅色层：只做压暗提示，不改变按钮文字前景。
-	inline constexpr ColorRGBA SCREENSHOT_EDITOR_DISABLED_ACTION{1.0f, 1.0f, 1.0f, 0.08f};
 
 	// 容器与滚动条的默认外观。与既有 token 的近似值（BORDER_SUBTLE 0.08 等）
 	// 是当前视觉现状，统一视觉时改这里一处生效，不在调用点写死。
@@ -192,25 +188,11 @@ namespace ui_token::color
 	}
 } // namespace ui_token::color
 
-// 回放控制卡（demo 播放与 Rank 1 / 练习组查看模式共用）只保留时间线/轨道/工作台
-// 的专用度量；卡面、按钮、槽位与遮罩颜色统一取 UiTheme / ui_token::color，
-// 单行控件高度/间距继续走 ui_token::settings（不再另造一套回放配色与行高）。
+// 回放剪辑栏与导出中心共用设置页行高、控件主题和间距。
 namespace ui_token::replay
 {
-	// 剪辑工作台的轨道、时间标尺、侧栏与导出中心度量。
-	inline constexpr float WORKBENCH_HEIGHT = 320.0f;
-	inline constexpr float WORKBENCH_MIN_COLUMNS = 720.0f;
-	inline constexpr float WORKBENCH_WRAP_WIDTH = 420.0f;
-	inline constexpr float WORKBENCH_SIDEBAR_WIDTH = 288.0f;
-	inline constexpr float WORKBENCH_CLIP_ROW = 32.0f;
-	inline constexpr float WORKBENCH_RULER_LABEL = 56.0f;
-	inline constexpr float WORKBENCH_CLIP_HANDLE = 6.0f;
-	inline constexpr float WORKBENCH_SNAP_DISTANCE = 8.0f;
-	inline constexpr float WORKBENCH_MARKER_WIDTH = 2.0f;
-	inline constexpr float WORKBENCH_KEYFRAME_SIZE = 7.0f;
-	inline constexpr float WORKBENCH_CONTEXT_WIDTH = 176.0f;
+	inline constexpr float CUT_MARKER_WIDTH = 2.0f;
 	inline constexpr float CLIP_FILL_ALPHA = 0.38f;
-	inline constexpr float CLIP_SKIPPED_ALPHA = 0.16f;
 	inline constexpr float CLIP_SELECTED_ALPHA = 0.70f;
 	inline constexpr float EXPORT_WIDTH = 620.0f;
 	inline constexpr float EXPORT_HEIGHT = 448.0f;
@@ -521,6 +503,9 @@ namespace ui_token::world_lyrics
 	inline constexpr float TITLE_ALPHA = 0.62f;
 	inline constexpr float TITLE_SIZE = 12.0f;
 	inline constexpr float TITLE_GAP = 5.0f;
+	// 设置页预览区左上角的歌曲名：比世界内题头小一档。
+	inline constexpr float PREVIEW_TITLE_SIZE = 9.0f;
+	inline constexpr float PREVIEW_TITLE_PADDING = 10.0f;
 	inline constexpr float RULE_THICKNESS = 0.8f;
 	inline constexpr float RULE_WIDTH = 0.68f;
 	inline constexpr float RULE_ALPHA = 0.22f;
@@ -816,6 +801,9 @@ namespace ui_token::settings
 	inline constexpr float TAB_FONT_SIZE = 15.0f;
 	// 区块标题档：导航、页签、卡片标题共用这一个字号，不再各自声明。
 	inline constexpr float SECTION_TITLE = 15.0f;
+	// 卡片内分区标题的统一字色：取正文次级色，标题用于分组而不是抢过正文内容。
+	// DoSettingsSectionHeading 与各卡保留流式文本/搜索收集的自定义标题都引用这一档。
+	inline constexpr ColorRGBA SECTION_HEADING_COLOR = ui_token::color::TEXT_SECONDARY;
 	// ESC 顶部主导航与页面页签共用同一档：高度取胶囊行高，字号取标题档。
 	// 单一入口的目的就是导航与页签不再一个高一个矮。
 	inline constexpr float MENU_NAV_HEIGHT = TAB_HEIGHT;
@@ -1413,6 +1401,11 @@ namespace ui_token::tclient
 		inline constexpr float TYPE_ICON_SIZE = 18.0f;
 		inline constexpr float GRADIENT_PREVIEW_VERTICAL_MARGIN_RATIO = 0.25f;
 		inline constexpr float FADE_COMPLETE_EPSILON = 0.999f;
+		// Tee 拖尾预览：约四行正文高度，夹在可用范围内。
+		inline constexpr float TEE_TRAIL_PREVIEW_HEIGHT_ROWS = 4.0f;
+		inline constexpr float TEE_TRAIL_PREVIEW_GAP_ROWS = 3.0f;
+		inline constexpr float TEE_TRAIL_PREVIEW_MIN_HEIGHT = 72.0f;
+		inline constexpr float TEE_TRAIL_PREVIEW_MAX_HEIGHT = 180.0f;
 	} // namespace ui_token::tclient::visual
 
 	// —— 绑定轮盘（Bind wheel）页 ——
@@ -1853,6 +1846,39 @@ namespace ui_token::secondary_panel
 	// 更新提示动作行的行高系数：行高 = 正文 × 2.4，两行文字加按钮刚好放下。
 	inline constexpr float UPDATE_ACTION_LINE_FACTOR = 2.4f;
 } // namespace ui_token::secondary_panel
+
+// 首次启动欢迎页：引导卡片比二级面板字号大一档，尺寸仍按未缩放 UI 单位声明，
+// 颜色、圆角、通用间距与控件底座复用全局 token。
+namespace ui_token::first_launch
+{
+	inline constexpr float CARD_MAX_WIDTH = 660.0f;
+	inline constexpr float BASE_VIEWPORT_HEIGHT = 560.0f;
+	inline constexpr float MIN_UI_SCALE = 0.25f;
+	inline constexpr float VIEWPORT_MARGIN = spacing::MD;
+	inline constexpr float CARD_PADDING = spacing::XL + 2.0f;
+	inline constexpr float TITLE_FONT_SIZE = 25.0f;
+	inline constexpr float BODY_FONT_SIZE = 15.0f;
+	inline constexpr float SMALL_FONT_SIZE = 13.0f;
+	inline constexpr float LABEL_FONT_SIZE = 14.0f;
+	inline constexpr float CONTROL_HEIGHT = 36.0f;
+	inline constexpr float BUTTON_HEIGHT = 32.0f;
+	inline constexpr float BUTTON_MIN_WIDTH = 150.0f;
+	inline constexpr float BUTTON_GAP = spacing::SM;
+	inline constexpr float TITLE_GAP = spacing::LG;
+	inline constexpr float BLOCK_GAP = spacing::MD;
+	inline constexpr float SECTION_GAP = spacing::LG;
+	inline constexpr float FOOTER_GAP = spacing::LG + spacing::XS;
+	inline constexpr float HINT_PADDING = spacing::MD;
+	inline constexpr float TIP_ACCENT_WIDTH = 3.0f;
+	inline constexpr float TIP_ACCENT_INSET = 2.0f;
+	inline constexpr float LABEL_COLUMN_WIDTH = 96.0f;
+	inline constexpr float LABEL_GAP = spacing::MD;
+	inline constexpr float NAME_FIELD_MIN_WIDTH = 190.0f;
+	inline constexpr float TOGGLE_GAP = spacing::MD;
+	inline constexpr float TOGGLE_HEIGHT = 24.0f;
+	inline constexpr float LINE_HEIGHT_RATIO = 1.3f;
+	inline constexpr float LINE_SPACING_RATIO = 0.45f;
+} // namespace ui_token::first_launch
 
 // 服务器信息页的键值行：三行信息（版本 / 游戏模式 / 延迟）与收藏 / 暴露 IP
 // 开关行共用同一套行高与行距，步长只在这里定义，调用点不再各写 15 / 18 / 2。
@@ -2425,8 +2451,8 @@ namespace ui_token::ime
 	inline constexpr float SHADOW_X = 0.0f;
 	// 投影纵向偏移：往下露一道，读作浮在文字之上。
 	inline constexpr float SHADOW_Y = 2.0f * SCALE;
-	// 描边内缩：描边画在面板内侧，不额外撑大面积。
-	inline constexpr float BORDER_INSET = 0.35f * SCALE;
+	// 描边宽度（内缩）：描边画在面板内侧，不额外撑大面积；加粗到约 2 物理像素档才看得出边框。
+	inline constexpr float BORDER_INSET = 0.9f * SCALE;
 	// 编码行文字的左右内边距。
 	inline constexpr float COMPOSITION_TEXT_PADDING_X = 4.6f * SCALE;
 	// 候选序号与候选词之间的间距。

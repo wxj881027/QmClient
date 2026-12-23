@@ -5,9 +5,11 @@
 
 TEST(QmUiPresentationSource, OverlaysUsePresentationState)
 {
-	const std::string OverlaySource = ReadTestSourceFile("src/game/client/QmUi/UiOverlays.h");
+	const std::string ResolveSource = ReadTestSourceFile("src/game/client/QmUi/QmAnimResolve.cpp");
+	const std::string IslandNoticeSource = ReadTestSourceFile("src/game/client/QmUi/QmIslandNotice.h");
 
-	EXPECT_NE(OverlaySource.find("ResolveUiPresentationStateValue"), std::string::npos);
-	EXPECT_NE(OverlaySource.find("SetUiPresentationStateValue"), std::string::npos);
-	EXPECT_EQ(OverlaySource.find("->SetValue("), std::string::npos);
+	EXPECT_NE(ResolveSource.find("ResolveUiPresentationStateValue"), std::string::npos);
+	EXPECT_NE(ResolveSource.find("SetUiPresentationStateValue"), std::string::npos);
+	EXPECT_NE(IslandNoticeSource.find("ResolveUiPresentationStateValue"), std::string::npos);
+	EXPECT_EQ(IslandNoticeSource.find("->SetValue("), std::string::npos);
 }

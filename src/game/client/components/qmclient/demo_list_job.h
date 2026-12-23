@@ -14,6 +14,21 @@
 
 namespace qm_demo_list
 {
+	inline bool IsDemoFilename(const char *pName)
+	{
+		return str_endswith_nocase(pName, ".demo") != nullptr;
+	}
+
+	inline bool IsSupportedFile(const char *pName, bool BrowsingScreenshots)
+	{
+		if(!BrowsingScreenshots)
+			return IsDemoFilename(pName);
+		return str_endswith_nocase(pName, ".png") != nullptr ||
+		       str_endswith_nocase(pName, ".jpg") != nullptr ||
+		       str_endswith_nocase(pName, ".jpeg") != nullptr ||
+		       str_endswith_nocase(pName, ".webp") != nullptr;
+	}
+
 	struct SEntry
 	{
 		std::string m_Name;

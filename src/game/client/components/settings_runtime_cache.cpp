@@ -44,6 +44,19 @@ bool SettingsMobilePlatform()
 	return QmUiPhoneLayout();
 }
 
+bool SettingsPageVisibleInBuild(int Page)
+{
+	if(Page == CMenus::SETTINGS_DOGFOOD)
+	{
+#if defined(QMCLIENT_DEV_BUILD)
+		return true;
+#else
+		return false;
+#endif
+	}
+	return true;
+}
+
 bool SettingsPageHiddenForMobile(int Page, bool MobilePlatform)
 {
 	if(!MobilePlatform)
@@ -70,7 +83,7 @@ bool SettingsPageVisibleForPlatform(int Page, bool MobilePlatform)
 	case CMenus::SETTINGS_CONFIGS:
 		return false;
 	default:
-		return Page >= 0 && Page < CMenus::SETTINGS_LENGTH && !SettingsPageHiddenForMobile(Page, MobilePlatform);
+		return Page >= 0 && Page < CMenus::SETTINGS_LENGTH && SettingsPageVisibleInBuild(Page) && !SettingsPageHiddenForMobile(Page, MobilePlatform);
 	}
 }
 
@@ -290,6 +303,9 @@ static std::string SettingsRuntimePageName(int Page)
 	case CMenus::SETTINGS_QMCLIENT: return "qmclient";
 	case CMenus::SETTINGS_SEARCH: return "search";
 	case CMenus::SETTINGS_CONTRIBUTORS: return "contributors";
+#if defined(QMCLIENT_DEV_BUILD)
+	case CMenus::SETTINGS_DOGFOOD: return "dogfood";
+#endif
 	default: return "unknown";
 	}
 }

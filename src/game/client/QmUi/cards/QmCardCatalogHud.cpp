@@ -5,6 +5,7 @@
 
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsPreview.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/hud_media_island_logic.h>
@@ -96,10 +97,7 @@ namespace qm_card_catalog
 			return true;
 		case EQmModuleId::HudNotifications:
 			Add(Id, "qm:hud_notifications", "HUD notification bar", "Show important server prompts and Echo messages as popups", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) {
-				qm_card_catalog::QmCardRenderHook::RenderQmHudNotificationsBasicContent(pMenus, Content, Metrics, LabelWidth, ReadOnly);
-				// 高级内容自己按 m_QmHudNotificationsShowAdvanced 做显隐与过渡：这里无条件调用，
-				// 收起动画才能播完，否则配置一变内容就凭空消失、高度直接塌掉。
-				qm_card_catalog::QmCardRenderHook::RenderQmHudNotificationsAdvancedContent(pMenus, Content, Metrics, LabelWidth, ReadOnly);
+				qm_card_catalog::QmCardRenderHook::RenderQmHudNotificationsContent(pMenus, Content, Metrics, LabelWidth, ReadOnly);
 			});
 			return true;
 		case EQmModuleId::Voice:
@@ -146,12 +144,11 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	// 与歌词卡片一致的预览区：暗色圆角底板 + 裁剪，实时复用当前布局/配色/透明度。
 	CUIRect Preview;
 	if(Flow.Control("qm-client-input-overlay-preview", LineHeight * 6.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
-		Flow.Drawing() && !PrewarmOnly && !Ui()->DrawingSuppressed() && g_Config.m_QmInputOverlay)
+		Flow.Drawing() && !PrewarmOnly && g_Config.m_QmInputOverlay)
 	{
-		Preview.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-		Ui()->ClipEnable(&Preview);
-		GameClient()->m_InputOverlay.RenderPreview(Preview);
-		Ui()->ClipDisable();
+		ui_widget::RenderSettingsPreviewBox(Ui(), Preview, 0.0f, [&](CUi *, const CUIRect &ContentRect) {
+			GameClient()->m_InputOverlay.RenderPreview(ContentRect);
+		});
 	}
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
@@ -248,7 +245,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 	};
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsHud, "Show player stats HUD", Localize("Show player stats HUD"), &g_Config.m_QmPlayerStatsHud);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgress, "Map progress bar", Localize("Map progress bar"), &g_Config.m_QmPlayerStatsMapProgress);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsResetOnJoin, "Reset stats when joining a server", Localize("Reset stats when joining a server"), &g_Config.m_QmPlayerStatsResetOnJoin);
+	// 地图进度条的从属设置紧跟其父开关，不能排在「Reset stats」等无关开关之后。
 	if(const auto PlayerStatsMapProgressRevealScope = SettingsDependentRows::Reveal("player-stats-map-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgress))
 	{
 		CUIRect LocationRow, LocationLabel, LocationControl;
@@ -267,17 +264,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
-		{
-			static CButtonContainer s_MapProgressColorId;
-			{
-				CUIRect ColorRow;
-				if(Flow.Control("hud-QmPlayerStatsMapProgressColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow))
-				{
-					DoLine_ColorPicker(&s_MapProgressColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Progress bar color"), &g_Config.m_QmPlayerStatsMapProgressColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmPlayerStatsMapProgressColor, true)), false, nullptr, true);
-				}
-				Flow.Space(ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing));
-			}
-		}
+		// 独立进度条的尺寸参数紧跟「Progress bar location」父行，颜色行在从属块之后。
 		if(const auto StandaloneProgressRows = SettingsDependentRows::Reveal("standalone-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgressStyle == 0))
 		{
 			CUIRect Row, LabelColumn, ControlColumn;
@@ -299,6 +286,18 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 			RenderValue("qmclient-player-data-horizontal-position", Localizable("Horizontal position"), &s_QmPlayerStatsMapProgressPosXInputId, &g_Config.m_QmPlayerStatsMapProgressPosX, 0, 100, "%");
 			RenderValue("qmclient-player-data-vertical-position", Localizable("Vertical position"), &s_QmPlayerStatsMapProgressPosYInputId, &g_Config.m_QmPlayerStatsMapProgressPosY, 0, 100, "%");
 		}
+		{
+			static CButtonContainer s_MapProgressColorId;
+			{
+				CUIRect ColorRow;
+				if(Flow.Control("hud-QmPlayerStatsMapProgressColor", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow))
+				{
+					DoLine_ColorPicker(&s_MapProgressColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Progress bar color"), &g_Config.m_QmPlayerStatsMapProgressColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmPlayerStatsMapProgressColor, true)), false, nullptr, true);
+				}
+				Flow.Space(ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing));
+			}
+		}
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgressDbgRoute, "Show dotted map route debug", Localize("Show dotted map route debug"), &g_Config.m_QmPlayerStatsMapProgressDbgRoute);
 	}
+	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsResetOnJoin, "Reset stats when joining a server", Localize("Reset stats when joining a server"), &g_Config.m_QmPlayerStatsResetOnJoin);
 }

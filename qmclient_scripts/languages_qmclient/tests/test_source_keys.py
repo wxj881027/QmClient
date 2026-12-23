@@ -195,7 +195,7 @@ class SourceKeysTest(unittest.TestCase):
         # 页签文字走 CQmLocalizedLabelCache 缓存，必须仍以 Localizable 字面量登记，
         # 否则运行时会退化成显示英文或乱码。
         self.assertLessEqual(
-            {"Settings", "Bind Menus", "War List", "Chat Binds", "Status Bar"},
+            {"Bind Menus", "War List", "Status Bar"},
             keys,
         )
 
@@ -917,7 +917,9 @@ class SourceKeysTest(unittest.TestCase):
         content = source_keys.strip_cpp_comments(source_keys.read_source_text(path))
         keys = source_keys.extract_localize_keys(content)
 
-        self.assertIn(("Clan Members", ""), keys)
+        self.assertIn(("Followed players", ""), keys)
+        self.assertIn(("Followed clans", ""), keys)
+        self.assertIn(("Offline players", ""), keys)
         self.assertIn(("Offline", ""), keys)
         self.assertIn(("No local servers found (ports %d-%d)", ""), keys)
         self.assertIn(("Start and connect to local server", ""), keys)

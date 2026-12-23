@@ -240,6 +240,16 @@ namespace QmInputOverlay::Bongo
 		return {Gaze, MOUSE_HOME + vec2(-32 * Offset.x + 15 * Offset.y, -7 * Offset.x - 11 * Offset.y)};
 	}
 
+	inline vec2 ResolvePreviewAim(vec2 Cursor, vec2 Anchor, float FullRadius)
+	{
+		// 预览没有游戏准星：以 Bongo Tee 为原点，在缩放后的画布半径外保持满偏向。
+		const vec2 Delta = Cursor - Anchor;
+		const float Distance = length(Delta);
+		if(!(FullRadius > 0.0f) || !std::isfinite(Distance) || !(Distance > 0.0f))
+			return vec2(0.0f, 0.0f);
+		return Delta / std::max(Distance, FullRadius);
+	}
+
 	inline vec2 FaceDirection(vec2 Gaze)
 	{
 		// 桌沿挡住了下半张脸，收窄标准渲染器的眼睛偏移，避免视线移到耳朵或桌沿上。

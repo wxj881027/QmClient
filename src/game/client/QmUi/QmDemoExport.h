@@ -28,7 +28,7 @@ struct SQmDemoExport
 	bool m_Online = false;
 	bool m_FromPlayer = false;
 	bool m_PlayerWasPaused = false;
-	bool m_PlayerWasExpanded = false;
+	bool m_CameraWasOpen = false;
 	int m_PlayerTick = -1;
 	float m_PlayerSpeed = 1.0f;
 	bool m_Advanced = false;

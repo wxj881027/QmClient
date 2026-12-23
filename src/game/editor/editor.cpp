@@ -6299,9 +6299,9 @@ void CEditor::UpdateEntityBgExport()
 		str_copy(aOutputPath, aCompletePath);
 
 	if(Failed)
-		ShowFileDialogError(Localize("Failed to write PNG export."));
+		ShowFileDialogError(Localize("Failed to write PNG export.", "Editor"));
 	else
-		ShowMessage(Localize("Exported to %s"), aOutputPath);
+		ShowMessage(Localize("Exported to %s", "Editor"), aOutputPath);
 }
 
 bool CEditor::Save(const char *pFilename)

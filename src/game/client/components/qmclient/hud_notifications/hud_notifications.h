@@ -14,6 +14,7 @@
 #include <game/client/component.h>
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/qmclient/colored_parts.h>
+#include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/streamer_word_filter.h>
 #include <game/client/ui_rect.h>
 #include <game/localization.h>
@@ -71,10 +72,8 @@ namespace QmHudNotifications
 		return std::clamp(Value, 500, 10000);
 	}
 
-	inline int ClampAnimationMs(int Value)
-	{
-		return std::clamp(Value, 0, 2000);
-	}
+	// 通知动画时长固定为 220ms，不再提供用户配置；仅保留弹出动画类型选项。
+	inline constexpr int ANIMATION_MS = 220;
 
 	inline int ClampTextSize(int Value)
 	{
@@ -172,6 +171,15 @@ namespace QmHudNotifications
 	{
 		return {Source == ETextSource::Echo ? EchoColor : SystemColor, false};
 	}
+
+	// 禅模式对已入队通知的可见性判定：与服务器消息入队时共用同一分类。
+	// Echo 由聊天回显入口按 ForceVisible 单独控制，这里不重复过滤。
+	inline bool ShouldHideNotificationForFocus(ENotificationKind Kind, bool IsBasicInfo, const SQmFocusModeDecisions &Focus)
+	{
+		if(Kind == ENotificationKind::Echo)
+			return false;
+		return ShouldHideFocusServerNotification(Focus.m_HideSystemInfoMessages, Focus.m_HideSystemPromptMessages, IsBasicInfo);
+	}
 } // namespace QmHudNotifications
 
 class CQmHudNotifications : public CComponent
@@ -183,9 +191,9 @@ public:
 	void OnNewSnapshot() override;
 	void OnRender() override;
 
-	static bool HandleServerChatCoreForTests(QmHudNotifications::ESoloPrompt &PendingCompatPrompt, int64_t &PendingCompatUntil, bool CompatSoloEnabled, const char *pMessage, const QmHudNotifications::SServerMessageRouteConfig &RouteConfig, QmHudNotifications::SServerMessageAnalysis *pAnalysisResult = nullptr, QmHudNotifications::SServerMessageEntryDecision *pDecisionResult = nullptr)
+	static bool HandleServerChatCoreForTests(QmHudNotifications::ESoloPrompt &PendingCompatPrompt, int64_t &PendingCompatUntil, const char *pMessage, const QmHudNotifications::SServerMessageRouteConfig &RouteConfig, QmHudNotifications::SServerMessageAnalysis *pAnalysisResult = nullptr, QmHudNotifications::SServerMessageEntryDecision *pDecisionResult = nullptr)
 	{
-		if(CompatSoloEnabled && PendingCompatPrompt != QmHudNotifications::ESoloPrompt::None && time_get() > PendingCompatUntil)
+		if(PendingCompatPrompt != QmHudNotifications::ESoloPrompt::None && time_get() > PendingCompatUntil)
 			PendingCompatPrompt = QmHudNotifications::ESoloPrompt::None;
 
 		const QmHudNotifications::SServerMessageAnalysis Analysis = QmHudNotifications::AnalyzeServerMessage(pMessage, PendingCompatPrompt);
@@ -210,10 +218,16 @@ public:
 			auto PendingUntil = m_PendingCompatUntil;
 			QmHudNotifications::SServerMessageAnalysis Analysis;
 			QmHudNotifications::SServerMessageEntryDecision Decision;
-			const bool ShouldQueue = HandleServerChatCoreForTests(PendingPrompt, PendingUntil, g_Config.m_QmHudNotificationsCompatSolo != 0, pMessage, RouteConfig, &Analysis, &Decision);
+			const bool ShouldQueue = HandleServerChatCoreForTests(PendingPrompt, PendingUntil, pMessage, RouteConfig, &Analysis, &Decision);
 			if(pAnalysisResult != nullptr)
 				*pAnalysisResult = Analysis;
-			if(!ShouldQueue)
+			// 禅模式按类别隐藏服务器提示：与聊天框过滤共用同一判定，被隐藏的消息不再进入通知栏，
+			// 避免聊天行已隐藏但通知栏仍弹出公告或通关成绩提示。
+			const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
+			const bool IsBasicInfo = Analysis.m_Class == QmHudNotifications::EServerMessageClass::BasicInfo;
+			const bool FocusHidden = Analysis.m_Class != QmHudNotifications::EServerMessageClass::None &&
+						 ShouldHideFocusServerNotification(Focus.m_HideSystemInfoMessages, Focus.m_HideSystemPromptMessages, IsBasicInfo);
+			if(!ShouldQueue || FocusHidden)
 			{
 				m_PendingCompatPrompt = PendingPrompt;
 				m_PendingCompatUntil = PendingUntil;
@@ -223,9 +237,9 @@ public:
 			if(Analysis.m_Route == QmHudNotifications::EServerMessageRoute::Solo)
 				Queued = QueueSolo(Analysis.m_SoloPrompt);
 			else if(Decision.m_UseFallbackNotification)
-				Queued = Queue(EKind::System, Localize(pMessage));
+				Queued = Queue(EKind::System, Localize(pMessage), 0, false, IsBasicInfo);
 			else if(Analysis.m_aLocalizedText[0] != '\0')
-				Queued = Queue(EKind::System, Analysis.m_aLocalizedText);
+				Queued = Queue(EKind::System, Analysis.m_aLocalizedText, 0, false, IsBasicInfo);
 			if(Queued)
 			{
 				m_PendingCompatPrompt = PendingPrompt;
@@ -237,7 +251,8 @@ public:
 
 	bool HandleServerChat(const char *pMessage, bool RouteSystemMessages, QmHudNotifications::SServerMessageAnalysis *pAnalysisResult = nullptr)
 	{
-		QmHudNotifications::SServerMessageRouteConfig RouteConfig;
+		// 与界面开关保持同源：分类过滤、基础信息与帮助消息等开关必须实际参与入队判定。
+		QmHudNotifications::SServerMessageRouteConfig RouteConfig = CurrentRouteConfig();
 		RouteConfig.m_RouteSystemMessages = RouteSystemMessages;
 		return HandleServerChat(pMessage, RouteConfig, pAnalysisResult);
 	}
@@ -292,7 +307,6 @@ private:
 	{
 		QmHudNotifications::SServerMessageRouteConfig Config;
 		Config.m_RouteSystemMessages = g_Config.m_QmHudNotificationsEnabled != 0 && g_Config.m_QmHudNotificationsSystem != 0;
-		Config.m_UseCategoryFilters = g_Config.m_QmHudNotificationsUseCategoryFilters != 0;
 		Config.m_ShowBasicInfo = g_Config.m_QmHudNotificationsShowBasicInfo != 0;
 		Config.m_ShowHelpInfo = g_Config.m_QmHudNotificationsShowHelpInfo != 0;
 		Config.m_ShowPrompts = g_Config.m_QmHudNotificationsShowPrompts != 0;
@@ -300,17 +314,15 @@ private:
 		return Config;
 	}
 
-	int BuildVisibleNotificationList(bool EditorPreview, const SNotification *(&apVisible)[8], SNotification &PreviewNotification);
-	CUIRect MeasureVisibleRect(const CUIRect &BaseRect, bool EditorPreview, QmHudNotifications::EHorizontalFlow Flow, bool StableEditorGeometry);
+	int BuildVisibleNotificationList(bool EditorPreview, const SNotification *(&apVisible)[8], SNotification &PreviewNotification, const SQmFocusModeDecisions &Focus);
+	CUIRect MeasureVisibleRect(const CUIRect &BaseRect, bool EditorPreview, QmHudNotifications::EHorizontalFlow Flow, bool StableEditorGeometry, const SQmFocusModeDecisions &Focus);
 	SEditorPreviewMetrics MeasureEditorPreviewMetrics(const CUIRect &BaseRect);
 	CUIRect MeasureEditorPreviewRect(const CUIRect &BaseRect, QmHudNotifications::EHorizontalFlow Flow);
 	CUIRect MeasureEditorPreviewDragRect(const CUIRect &BaseRect);
 
-	bool Queue(EKind Kind, const char *pText, unsigned EchoColor = 0, bool HasEchoColor = false)
+	bool Queue(EKind Kind, const char *pText, unsigned EchoColor = 0, bool HasEchoColor = false, bool IsBasicInfo = false)
 	{
-		return m_vNotifications.Queue(Kind, pText, EchoColor, HasEchoColor, g_Config.m_QmHudNotificationsMaxVisible, time_get(), [](char *pCandidate) {
-			QmStreamerWordFilter::Filter(pCandidate, g_Config.m_QmStreamerFilterWords != 0);
-		});
+		return m_vNotifications.Queue(Kind, pText, EchoColor, HasEchoColor, g_Config.m_QmHudNotificationsMaxVisible, time_get(), [](char *pCandidate) { QmStreamerWordFilter::Filter(pCandidate, g_Config.m_QmStreamerFilterWords != 0); }, IsBasicInfo);
 	}
 
 	bool QueueSolo(QmHudNotifications::ESoloPrompt Prompt)
@@ -323,7 +335,7 @@ private:
 	}
 
 	bool LocalSoloState(bool &Solo) const;
-	void RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool Preview, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow);
+	void RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool Preview, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow, const SQmFocusModeDecisions &Focus);
 };
 
 #endif
