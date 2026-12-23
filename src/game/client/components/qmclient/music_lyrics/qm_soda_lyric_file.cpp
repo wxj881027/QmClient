@@ -57,16 +57,19 @@ namespace QmSodaLyricFile
 		}
 	}
 
-	bool LoadLyricFile(const char *pPath, QmMusicLyrics::SLyricsData *pOut)
+	bool LoadLyricFile(const char *pPath, QmMusicLyrics::SLyricsData *pOut, const std::function<bool()> &Cancelled)
 	try
 	{
-		if(pOut == nullptr)
+		if(pOut == nullptr || (Cancelled && Cancelled()))
 			return false;
 		std::string Json;
 		if(!QmReadFileBounded(io_open_read_regular_checked(pPath, nullptr), MAX_FILE_BYTES, Json))
 			return false;
+		// 普通文件的同步读取可能已经开始，切歌后跳过后续 JSON 和时间轴解析。
+		if(Cancelled && Cancelled())
+			return false;
 		QmMusicLyrics::SLyricsData Candidate;
-		if(!ParseLyricFileJson(Json, &Candidate))
+		if(!ParseLyricFileJson(Json, &Candidate) || (Cancelled && Cancelled()))
 			return false;
 		*pOut = std::move(Candidate);
 		return true;

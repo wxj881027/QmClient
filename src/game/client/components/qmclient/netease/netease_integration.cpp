@@ -59,9 +59,11 @@ class CNeteaseIntegration::CLyricsParseJob : public IJob
 public:
 	NeteaseLyrics::SRawLyrics m_Raw;
 	QmMusicLyrics::SLyricsData m_Result;
+	CLyricsParseJob() { Abortable(true); }
+
 	void Run() override
 	{
-		if(NeteaseLyrics::ParseRawLyrics(m_Raw, &m_Result.m_Timeline))
+		if(NeteaseLyrics::ParseRawLyrics(m_Raw, &m_Result.m_Timeline) && State() != STATE_ABORTED)
 			QmMusicLyrics::AlignTranslations(m_Result.m_Timeline, m_Raw.m_TranslationLrc, &m_Result.m_vTranslations);
 		m_Raw = {};
 	}
@@ -69,7 +71,7 @@ public:
 
 void CNeteaseIntegration::ResetLyricsData()
 {
-	m_pLyricsParseJob.reset();
+	m_LyricsParseJob.Cancel();
 	m_LyricsData = {};
 	m_HasWordTiming = false;
 	m_LyricsPositionMs = -1;
@@ -90,16 +92,15 @@ void CNeteaseIntegration::UpdateLyricsData(const QmNeteaseHook::SSnapshotV5 &Sna
 		m_DataGeneration = Snapshot.m_Generation;
 		m_DataPid = Snapshot.m_CloudMusicPid;
 	}
-	if(m_pLyricsParseJob && m_pLyricsParseJob->Finished())
+	if(const auto pJob = m_LyricsParseJob.TakeFinished())
 	{
-		if(m_pLyricsParseJob->State() == IJob::STATE_DONE)
+		if(pJob->State() == IJob::STATE_DONE)
 		{
-			m_LyricsData = std::move(m_pLyricsParseJob->m_Result);
+			m_LyricsData = std::move(pJob->m_Result);
 			m_HasWordTiming = QmMusicLyrics::HasWordTiming(m_LyricsData);
 		}
 		else
 			m_DataRevision = 0;
-		m_pLyricsParseJob.reset();
 	}
 	const uint64_t Now = MonotonicTickMs();
 	if(Now < m_NextLyricsReadTick)
@@ -116,7 +117,7 @@ void CNeteaseIntegration::UpdateLyricsData(const QmNeteaseHook::SSnapshotV5 &Sna
 		if(!Engine()->TryAddJob(pJob))
 			return;
 		// 接纳后只移动发布；准备或准入失败时，下次仍能读取同一修订。
-		m_pLyricsParseJob = std::move(pJob);
+		m_LyricsParseJob.Replace(std::move(pJob));
 		m_DataRevision = Revision;
 	}
 	catch(const std::bad_alloc &)
@@ -130,53 +131,23 @@ void CNeteaseIntegration::UpdateLyricsData(const QmNeteaseHook::SSnapshotV5 &Sna
 }
 
 CNeteaseIntegration::CNeteaseIntegration() = default;
+CNeteaseIntegration::~CNeteaseIntegration() = default;
 
 void CNeteaseIntegration::OnInit()
 {
-	ResetLyricsData();
-	m_LyricState.Reset();
-	m_LastBridgeSequence = 0;
-	m_LastBridgeGeneration = 0;
-	m_LastBridgeSnapshotTick = 0;
-	m_LastBridgePositionMs = 0;
-	m_LastCloudMusicPid = 0;
-	m_BlockedBridgeSongId = 0;
-	m_BlockedBridgeGeneration = 0;
-	m_LastMediaTitle.clear();
-	m_LastMediaArtist.clear();
-	m_WaitingForBridgeIdentity = false;
-	m_BridgeSyncWaitStartTick = 0;
-	m_LastSmtcAlignedBridgeSongId = 0;
-	m_LastSmtcAlignedBridgeGeneration = 0;
-	m_ActiveLyrics = false;
-	m_LastBridgePositionValid = false;
+	OnReset();
 	m_Initialized = true;
 }
 
 void CNeteaseIntegration::OnShutdown()
 {
-	ResetLyricsData();
-	m_LyricState.Reset();
-	m_LastBridgeSequence = 0;
-	m_LastBridgeGeneration = 0;
-	m_LastBridgeSnapshotTick = 0;
-	m_LastBridgePositionMs = 0;
-	m_LastCloudMusicPid = 0;
-	m_BlockedBridgeSongId = 0;
-	m_BlockedBridgeGeneration = 0;
-	m_LastMediaTitle.clear();
-	m_LastMediaArtist.clear();
-	m_WaitingForBridgeIdentity = false;
-	m_BridgeSyncWaitStartTick = 0;
-	m_LastSmtcAlignedBridgeSongId = 0;
-	m_LastSmtcAlignedBridgeGeneration = 0;
-	m_ActiveLyrics = false;
-	m_LastBridgePositionValid = false;
+	OnReset();
 	m_Initialized = false;
 }
 
 void CNeteaseIntegration::OnReset()
 {
+	m_HasMediaState = false;
 	ResetLyricsData();
 	m_LyricState.Reset();
 	m_LastBridgeSequence = 0;
@@ -198,30 +169,8 @@ void CNeteaseIntegration::OnReset()
 
 void CNeteaseIntegration::ClearForStaleMedia()
 {
-	ResetLyricsData();
-	const NeteaseLyrics::SCurrentState &State = m_LyricState.Snapshot();
-	const bool HasLyricState = State.m_SongId != 0 || State.m_Generation != 0 || State.m_HasSong || State.m_LyricValid || !State.m_CurrentLyric.empty();
-	const bool HasBridgeState = m_LastBridgeSequence != 0 || m_LastBridgeGeneration != 0 || m_LastBridgeSnapshotTick != 0 || m_LastBridgePositionMs != 0;
-	const bool HasIdentityState = m_LastCloudMusicPid != 0 || m_BlockedBridgeSongId != 0 || m_BlockedBridgeGeneration != 0 || m_WaitingForBridgeIdentity || m_BridgeSyncWaitStartTick != 0 || m_LastSmtcAlignedBridgeSongId != 0 || m_LastSmtcAlignedBridgeGeneration != 0 || m_ActiveLyrics || m_LastBridgePositionValid || !m_LastMediaTitle.empty() || !m_LastMediaArtist.empty();
-	if(!HasLyricState && !HasBridgeState && !HasIdentityState)
-		return;
-
-	m_LyricState.MarkStopped();
-	m_LastBridgeSequence = 0;
-	m_LastBridgeGeneration = 0;
-	m_LastBridgeSnapshotTick = 0;
-	m_LastBridgePositionMs = 0;
-	m_LastCloudMusicPid = 0;
-	m_BlockedBridgeSongId = 0;
-	m_BlockedBridgeGeneration = 0;
-	m_WaitingForBridgeIdentity = false;
-	m_BridgeSyncWaitStartTick = 0;
-	m_LastSmtcAlignedBridgeSongId = 0;
-	m_LastSmtcAlignedBridgeGeneration = 0;
-	m_ActiveLyrics = false;
-	m_LastBridgePositionValid = false;
-	m_LastMediaTitle.clear();
-	m_LastMediaArtist.clear();
+	if(m_HasMediaState)
+		OnReset();
 }
 
 void CNeteaseIntegration::OnUpdate()
@@ -252,6 +201,8 @@ void CNeteaseIntegration::OnUpdate()
 		ClearForStaleMedia();
 		return;
 	}
+	// 自此才可能保存会话、桥接身份或解析任务。离开来源时统一清理一次。
+	m_HasMediaState = true;
 	const std::string_view MediaTitle(MediaState.m_aTitle);
 	const std::string_view MediaArtist(MediaState.m_aArtist);
 	const bool UpdateTitle = !MediaTitle.empty() && m_LastMediaTitle != MediaTitle;

@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // 多音乐客户端(酷狗/汽水/QQ)歌词的统一数据模型。
@@ -14,6 +16,43 @@
 // 另加歌曲信息与翻译轨,供各客户端采集链路输出与 HUD 消费。
 namespace QmMusicLyrics
 {
+	// 每个来源只接收当前任务的结果。工作线程只持有任务自己的输入和输出，
+	// 切歌时可立即解除绑定，不能把取消标记当作工作线程已经退出。
+	template<typename TJob>
+	class CSourceJob
+	{
+		std::shared_ptr<TJob> m_pJob;
+
+	public:
+		CSourceJob() = default;
+		CSourceJob(const CSourceJob &) = delete;
+		CSourceJob &operator=(const CSourceJob &) = delete;
+		~CSourceJob() { Cancel(); }
+
+		bool Pending() const { return m_pJob != nullptr; }
+
+		void Cancel()
+		{
+			if(m_pJob && !m_pJob->Done())
+				m_pJob->Abort();
+			m_pJob.reset();
+		}
+
+		// 仅在新任务成功入队后调用，准入失败仍可接收原修订。
+		void Replace(std::shared_ptr<TJob> pJob)
+		{
+			Cancel();
+			m_pJob = std::move(pJob);
+		}
+
+		std::shared_ptr<TJob> TakeFinished()
+		{
+			if(!m_pJob || !m_pJob->Finished())
+				return nullptr;
+			return std::move(m_pJob);
+		}
+	};
+
 	// 歌曲信息。各字段可能缺失,由采集链路按可得性填充。
 	struct SSongInfo
 	{

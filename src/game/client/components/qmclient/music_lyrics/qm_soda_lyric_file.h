@@ -4,6 +4,7 @@
 #include "music_lyrics_model.h"
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -19,7 +20,7 @@ namespace QmSodaLyricFile
 	inline constexpr size_t MAX_FILE_BYTES = 128 * 1024 * 1024;
 
 	// 只读取普通文件的完整限长内容；失败保留原输出，已知资源异常返回 false。
-	bool LoadLyricFile(const char *pPath, QmMusicLyrics::SLyricsData *pOut);
+	bool LoadLyricFile(const char *pPath, QmMusicLyrics::SLyricsData *pOut, const std::function<bool()> &Cancelled = {});
 
 	// 解析 JSON 文本为统一歌词数据。成功返回 true。
 	// 非空独立翻译轨 LRC 按时间戳覆盖；否则 KRC 使用与主轨共同过滤、排序的内嵌译文。
