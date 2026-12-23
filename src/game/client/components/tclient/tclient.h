@@ -25,8 +25,8 @@
 #include <game/client/components/qmclient/friend_online_notify.h>
 #include <game/client/components/qmclient/friend_online_scan.h>
 #include <game/client/components/qmclient/gores_drown_tracker.h>
+#include <game/client/components/qmclient/gores_rescue.h>
 #include <game/client/components/qmclient/hammer_hit_detection.h>
-#include <game/client/components/qmclient/keyword_reply_rules.h>
 #include <game/client/components/qmclient/local_saves.h>
 #include <game/client/components/qmclient/map_history_session.h>
 #include <game/client/components/qmclient/map_history_storage.h>
@@ -261,7 +261,7 @@ class CTClient : public CComponent
 	char m_PreviousOwnMessage[2048] = {};
 
 	bool SendNonDuplicateMessage(int Team, const char *pLine);
-	void TryAppendKeywordReplyRenameSuffix(bool UseDummy);
+	bool SendAutomaticWhisper(int Connection, const char *pName, const char *pMessage);
 
 	float m_FinishTextTimeout = 0.0f;
 	bool m_aFinishRenamePending[NUM_DUMMIES] = {false, false};
@@ -288,7 +288,8 @@ class CTClient : public CComponent
 
 	bool ServerCommandExists(const char *pCommand);
 	qm_auto_reply::CSendState m_AutoReplySendState;
-	QmKeywordReplyRules::CRuleSet m_KeywordReplyRules;
+	qm_gores_rescue::CRescue m_GoresRescue;
+	void CheckGoresRescue();
 	CQmRedPacketAutoClaim m_RedPacketAutoClaim;
 	bool TryHandleRedPacketAutoClaim(const CNetMsg_Sv_Chat *pMsg);
 

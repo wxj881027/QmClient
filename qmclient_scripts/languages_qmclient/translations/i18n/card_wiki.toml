@@ -8448,3 +8448,67 @@ brazilian_portuguese = "Escolha quais estatísticas exibir, se o placar aparece 
 portuguese = "Escolhe as estatísticas a mostrar, se o marcador aparece após a morte e se podes percorrer a lista de jogadores."
 turkish = "Hangi istatistiklerin gösterileceğini, ölümden sonra skor tablosunun açılıp açılmayacağını ve oyuncu listesinin kaydırılıp kaydırılamayacağını seç."
 polish = "Wybierz statystyki do wyświetlenia i zdecyduj, czy pokazywać tabelę wyników po śmierci oraz czy włączyć przewijanie listy graczy."
+
+[[message]]
+key = "After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."
+[message.translations]
+simplified_chinese = "连续冻结 3 秒后求救一次。主号和分身共用 30 秒冷却，不发公屏消息。"
+traditional_chinese = "持續凍結 3 秒後求救一次。主帳號與分身共用 30 秒冷卻時間，不發送公開訊息。"
+japanese = "凍結が 3 秒続くと一度だけ助けを求めます。メインとダミーで 30 秒のクールダウンを共有します。公開チャットには送信しません。"
+korean = "3초 동안 얼어 있으면 한 번만 도움을 요청합니다. 본계정과 더미는 30초의 재사용 대기시간을 공유합니다. 전체 채팅에는 보내지 않습니다."
+russian = "Через 3 секунды заморозки отправляется одна просьба о помощи. Общая задержка для основного игрока и дамми составляет 30 секунд. В общий чат ничего не отправляется."
+german = "Nach 3 Sekunden im Eis wird einmal um Hilfe gebeten. Für Hauptkonto und Dummy gilt eine gemeinsame Wartezeit von 30 Sekunden. Es erscheint keine öffentliche Nachricht."
+spanish = "Tras 3 segundos de congelación se pide ayuda una sola vez. Ambas cuentas comparten una espera de 30 segundos. No se envían mensajes públicos."
+french = "Après 3 secondes de gel, une seule demande d’aide est envoyée. Les deux comptes partagent un délai de 30 secondes. Aucun message public n’est envoyé."
+brazilian_portuguese = "Após 3 segundos de congelamento, o pedido de ajuda é enviado uma única vez. As duas contas compartilham um intervalo de 30 segundos. Nenhuma mensagem é enviada no chat público."
+portuguese = "Após 3 segundos de congelamento, é enviado um único pedido de ajuda. As duas contas partilham um intervalo de 30 segundos. Não é enviada nenhuma mensagem pública."
+turkish = "3 saniye donmuş kalınca bir kez yardım istenir. İki hesap da aynı 30 saniyelik bekleme süresini kullanır. Genel sohbete mesaj gönderilmez."
+polish = "Po 3 sekundach zamrożenia wysyłana jest jedna prośba o pomoc. Oba konta mają wspólny czas oczekiwania wynoszący 30 sekund. Na czat publiczny nie trafia żadna wiadomość."
+
+[[message]]
+key = "Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately."
+[message.translations]
+simplified_chinese = "开启求救并填写私信内容。客户端只私信最近的未冻结队友，0 队同样只找本队玩家。落水表情可以单独开启。"
+traditional_chinese = "開啟求救並填寫私訊內容。只會私訊最近且未凍結的隊友，0 隊同樣只找本隊玩家。落水表情可獨立開啟。"
+japanese = "救助要請をオンにしてウィスパーの内容を設定します。チーム 0 でも、凍結していない一番近くのチームメイトにだけ送ります。エモートは個別に有効にできます。"
+korean = "구조 요청을 켜고 귓속말 내용을 입력하세요. 0번 팀에서도 얼지 않은 가장 가까운 팀원에게만 요청합니다. 이모티콘은 따로 켤 수 있습니다."
+russian = "Включите просьбы о помощи и задайте текст личного сообщения. Его получит ближайший незамороженный союзник, в том числе в команде 0. Эмоции включаются отдельно."
+german = "Aktiviere den Hilferuf und gib den Flüstertext ein. Auch in Team 0 geht die Nachricht an das nächste nicht eingefrorene Teammitglied. Emotes lassen sich separat aktivieren."
+spanish = "Activa la petición de ayuda y escribe el susurro. Lo recibirá el compañero sin congelar más cercano, incluso en el equipo 0. Los emoticonos se activan por separado."
+french = "Activez la demande d’aide et saisissez le message privé. Il est envoyé au coéquipier non gelé le plus proche, même dans l’équipe 0. Les émoticônes s’activent séparément."
+brazilian_portuguese = "Ative o pedido de ajuda e escreva a mensagem privada. Ela será enviada ao colega de equipe mais próximo que não estiver congelado, inclusive na equipe 0. Os emoticons podem ser ativados separadamente."
+portuguese = "Ativa o pedido de ajuda e escreve a mensagem privada. O colega de equipa mais próximo que não esteja congelado recebe o pedido, mesmo na equipa 0. Podes ativar os ícones expressivos em separado."
+turkish = "Yardım isteğini aç ve özel mesajı yaz. İstek, 0 numaralı takımda da donmamış en yakın takım arkadaşına gönderilir. İfadeleri ayrı olarak açabilirsin."
+polish = "Włącz prośby o pomoc i wpisz treść szeptu. Otrzyma go najbliższy niezamrożony gracz z twojej drużyny, również w drużynie 0. Emotikony można włączyć osobno."
+
+[[message]]
+key = "Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown."
+[message.translations]
+simplified_chinese = "只识别公屏邀请。私信发送成功后，若名字还有空间，发送账号会在名字末尾加上「恰」，已有该后缀就不再追加。主号和分身共用 600 秒冷却。"
+traditional_chinese = "只辨識公開頻道的邀請。送出私訊後，若名稱還有空間，發送帳號會在名稱末尾加上「恰」，已有此後綴就不再附加。主帳號與分身共用 600 秒冷卻時間。"
+japanese = "公開チャットの招待だけを認識します。ウィスパーを送信後、名前に空きがあれば送信したアカウントの名前の末尾に「恰」を一度だけ付けます。メインとダミーで 600 秒のクールダウンを共有します。"
+korean = "전체 채팅의 초대만 인식합니다. 귓속말을 보낸 뒤 이름에 여유가 있으면 보낸 계정의 이름 끝에 ‘恰’를 한 번만 붙입니다. 본계정과 더미는 600초의 재사용 대기시간을 공유합니다."
+russian = "Распознаются только приглашения в общем чате. После отправки личного сообщения в конец имени отправителя один раз добавляется «恰», если хватает места. Общая задержка для обоих аккаунтов составляет 600 секунд."
+german = "Nur öffentliche Einladungen werden erkannt. Nach dem Flüstern wird dem Namen des Absenders einmal „恰“ angehängt, sofern Platz ist. Beide Konten teilen sich eine Wartezeit von 600 Sekunden."
+spanish = "Solo se reconocen invitaciones del chat público. Tras enviar el susurro, se añade «恰» una sola vez al final del nombre del remitente si hay espacio. Ambas cuentas comparten una espera de 600 segundos."
+french = "Seules les invitations du chat public sont reconnues. Après l’envoi du message privé, « 恰 » est ajouté une seule fois à la fin du nom de l’expéditeur s’il reste de la place. Les deux comptes partagent un délai de 600 secondes."
+brazilian_portuguese = "Só são reconhecidos convites no chat público. Após o envio da mensagem privada, “恰” é acrescentado uma única vez ao fim do nome de quem enviou a mensagem, se houver espaço. As duas contas compartilham um intervalo de 600 segundos."
+portuguese = "Só são reconhecidos convites no chat público. Após o envio da mensagem privada, acrescenta-se «恰» uma única vez ao fim do nome do remetente se houver espaço. As duas contas partilham um intervalo de 600 segundos."
+turkish = "Yalnızca genel sohbetteki davetler tanınır. Özel mesaj gönderildikten sonra yer varsa gönderen hesabın adının sonuna bir kez “恰” eklenir. İki hesap da aynı 600 saniyelik bekleme süresini kullanır."
+polish = "Rozpoznawane są tylko zaproszenia na czacie publicznym. Po wysłaniu szeptu na końcu nicku nadawcy pojawia się pojedynczy znak „恰”, jeśli jest na niego miejsce. Oba konta mają wspólny czas oczekiwania wynoszący 600 sekund."
+
+[[message]]
+key = "Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected."
+[message.translations]
+simplified_chinese = "填写发给邀请人的私信内容。选用分身回复时，如果分身未连接，就由主号回复。"
+traditional_chinese = "填寫傳給邀請人的私訊內容。選用分身回覆時，若分身未連線，就由主帳號回覆。"
+japanese = "招待者へのウィスパーの内容を設定します。ダミーを選択しても、未接続ならメインで返信します。"
+korean = "초대한 플레이어에게 보낼 귓속말을 설정하세요. 더미를 선택해도 연결되어 있지 않으면 본계정으로 답장합니다."
+russian = "Задайте текст личного ответа автору приглашения. Если выбранный дамми не подключён, ответ отправляется с основного аккаунта."
+german = "Lege die private Antwort an die einladende Person fest. Wenn der ausgewählte Dummy nicht verbunden ist, antwortet dein Hauptkonto."
+spanish = "Escribe la respuesta privada para quien te invite. Si eliges el dummy y no está conectado, responderá tu cuenta principal."
+french = "Saisissez la réponse privée à envoyer à la personne qui vous invite. Si le dummy sélectionné est déconnecté, votre compte principal répond."
+brazilian_portuguese = "Escreva a resposta privada para quem fez o convite. Se o dummy selecionado estiver desconectado, a conta principal responderá."
+portuguese = "Define a resposta privada para quem te convidou. Se escolheres o dummy e este estiver desligado, a conta principal responde."
+turkish = "Daveti gönderen oyuncuya verilecek özel yanıtı yaz. Seçtiğin dummy bağlı değilse ana hesabın yanıt verir."
+polish = "Wpisz prywatną odpowiedź dla osoby zapraszającej. Jeśli wybrana kukła nie jest połączona, odpowie główne konto."

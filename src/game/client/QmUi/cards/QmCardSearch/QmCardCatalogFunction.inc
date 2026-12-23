@@ -159,6 +159,8 @@ namespace
 		{Localizable("Emoticon ID"), "qm_freeze_chat_emoticon_id", "表情 ID"},
 		{Localizable("Send emoticon in water"), "qm_freeze_chat_enabled", "水中发送表情 落水自动表情"},
 		{nullptr, "qm_freeze_chat_emoticon", nullptr},
+		{Localizable("Whisper the nearest unfrozen teammate in Gores"), "qm_gores_rescue_enabled", "Gores 落水自动求救 最近未冻结队友 私信"},
+		{Localizable("Gores rescue whisper text"), "qm_gores_rescue_message", "落水求救私信内容 bbb"},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:gores_actor", qm_gores_actor);
 }
@@ -390,20 +392,10 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_qiafen[] = {
-		{Localizable("Auto reply cooldown"), nullptr, "自动回复冷却"},
-		{Localizable("Both sides of keyword rules must be filled"), nullptr, "关键词规则的两侧都必须填写"},
-		{Localizable("Enable keyword reply"), nullptr, "启用关键词回复 关键词自动回复 触发词回复"},
-		{Localizable("Keyword rules"), nullptr, "关键词规则"},
-		{Localizable("Regex"), nullptr, "正则"},
-		{Localizable("Rename"), nullptr, "重命名"},
-		{Localizable("Reply content"), nullptr, "回复内容"},
-		{Localizable("Reply with dummy"), nullptr, "使用分身回复"},
-		{Localizable("Rule list"), nullptr, "规则列表"},
-		{Localizable("Trigger limits"), nullptr, "触发限制"},
-		{nullptr, "qm_auto_reply_cooldown", nullptr},
-		{nullptr, "qm_keyword_reply_enabled", nullptr},
-		{nullptr, "qm_keyword_reply_rules", nullptr},
-		{nullptr, "qm_keyword_reply_use_dummy", nullptr},
+		{Localizable("Auto reply cooldown"), "qm_auto_reply_cooldown", "自动回复冷却"},
+		{Localizable("Whisper the Qiafen inviter and append Qia to my name"), "qm_qiafen_enabled", "恰分邀请 私信 自动改名 追加恰"},
+		{Localizable("Qiafen whisper text"), "qm_qiafen_message", "恰分私信内容"},
+		{Localizable("Reply with dummy"), "qm_qiafen_use_dummy", "使用分身回复"},
 		{Localizable("Auto reply"), nullptr, "自动回复"},
 		{Localizable("Automatically reply to muted players"), "qm_auto_reply_muted", "对已屏蔽发言的玩家自动回复"},
 		{Localizable("Automatically reply while the window is unfocused"), "qm_auto_reply_minimized", "切屏时自动回复"},

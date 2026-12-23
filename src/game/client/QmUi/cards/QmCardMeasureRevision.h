@@ -20,7 +20,8 @@ namespace qm_card_catalog
 		switch(Id)
 		{
 		case EQmModuleId::GoresActor:
-			return g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon ? 1u : 0u;
+			return (g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon ? 1u : 0u) |
+			       (g_Config.m_QmGoresRescueEnabled ? 2u : 0u);
 		case EQmModuleId::Gores:
 			return (g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable) ? 1u : 0u;
 		case EQmModuleId::AxiomGores:
@@ -61,7 +62,7 @@ namespace qm_card_catalog
 			return Revision;
 		}
 		case EQmModuleId::QiaFen:
-			return (Layout.m_KeywordRulesRevision << 2) | (g_Config.m_QmAutoReplyMuted ? 1u : 0u) | (g_Config.m_QmAutoReplyMinimized ? 2u : 0u);
+			return (g_Config.m_QmQiaFenEnabled ? 4u : 0u) | (g_Config.m_QmAutoReplyMuted ? 1u : 0u) | (g_Config.m_QmAutoReplyMinimized ? 2u : 0u);
 		case EQmModuleId::PieMenu: return (g_Config.m_QmPieMenuEnabled ? 1u : 0u) | (Layout.m_CrossServerFollowActive ? 2u : 0u);
 		case EQmModuleId::MapUpload: return 1u;
 		case EQmModuleId::HJAssist: return (g_Config.m_QmAutoTeamLock ? 1u : 0u) | (g_Config.m_QmPausedSpectatorFade ? 2u : 0u) | (g_Config.m_QmDummyDistanceLink ? 4u : 0u);

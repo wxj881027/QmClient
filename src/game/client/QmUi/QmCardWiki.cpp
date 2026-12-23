@@ -554,9 +554,9 @@ namespace
 		},
 		{
 			"qm:gores_actor",
-			Localizable("Send emoticon in water"),
-			Localizable("Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile."),
-			Localizable("Only an emoticon is sent. No chat message is posted."),
+			Localizable("Gores rescue and emoticons"),
+			Localizable("Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately."),
+			Localizable("After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."),
 		},
 		{
 			"qm:gores_drown_board",
@@ -640,9 +640,9 @@ namespace
 		},
 		{
 			"qm:qiafen",
-			Localizable("Define automatic chat reply rules"),
-			Localizable("Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches."),
-			Localizable("All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown."),
+			Localizable("Status replies and Qiafen invitations"),
+			Localizable("Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected."),
+			Localizable("Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown."),
 		},
 		{
 			"qm:self_kill_protection",

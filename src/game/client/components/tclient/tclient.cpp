@@ -32,7 +32,6 @@
 #include <game/client/components/qmclient/chat_message_filter.h>
 #include <game/client/components/qmclient/data_version.h>
 #include <game/client/components/qmclient/gores_drown_observation.h>
-#include <game/client/components/qmclient/keyword_reply_rules.h>
 #include <game/client/components/qmclient/map_history_storage.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/scoreboard_client_marker.h>
@@ -392,30 +391,19 @@ bool CTClient::SendNonDuplicateMessage(int Team, const char *pLine)
 	return true;
 }
 
-void CTClient::TryAppendKeywordReplyRenameSuffix(bool UseDummy)
+bool CTClient::SendAutomaticWhisper(int Connection, const char *pName, const char *pMessage)
+try
 {
-	char *pConfigName = UseDummy ? g_Config.m_ClDummyName : g_Config.m_PlayerName;
-	const int ConfigNameSize = UseDummy ? (int)sizeof(g_Config.m_ClDummyName) : (int)sizeof(g_Config.m_PlayerName);
-	if(!pConfigName || pConfigName[0] == '\0')
-		return;
-
-	const int NameLen = str_length(pConfigName);
-	const bool AlreadyHasQia = NameLen >= 3 &&
-				   (unsigned char)pConfigName[NameLen - 3] == 0xE6 &&
-				   (unsigned char)pConfigName[NameLen - 2] == 0x81 &&
-				   (unsigned char)pConfigName[NameLen - 1] == 0xB0;
-	if(AlreadyHasQia || NameLen + 3 >= ConfigNameSize)
-		return;
-
-	char aNewName[MAX_NAME_LENGTH];
-	str_copy(aNewName, pConfigName, sizeof(aNewName));
-	str_append(aNewName, "恰", sizeof(aNewName));
-	str_copy(pConfigName, aNewName, ConfigNameSize);
-
-	if(UseDummy)
-		GameClient()->SendDummyInfo(false);
-	else
-		GameClient()->SendInfo(false);
+	auto &Chat = GameClient()->m_Chat;
+	if(!Chat.ServerSupportsWhisperCommand())
+		return false;
+	const bool LongCommand = Chat.m_ServerSupportsCommandInfo && !Chat.FindServerCommand("w");
+	const std::string Text = qm_auto_reply::Whisper(pName, pMessage, LongCommand);
+	return !Text.empty() && Chat.SendAutomaticChat(Connection, Text.c_str());
+}
+catch(const std::bad_alloc &)
+{
+	return false;
 }
 
 const char *CTClient::CurrentCommunityIdForFinishCheck() const
@@ -489,39 +477,28 @@ try
 	const bool MutedEnabled = g_Config.m_QmAutoReplyMuted != 0;
 	const bool Away = g_Config.m_QmAutoReplyMinimized && m_pGraphics && !m_pGraphics->WindowActive();
 	m_AutoReplySendState.UpdateStatus(MutedEnabled, Away);
-	const int64_t Now = time_get();
-	const bool CheckKeywords = g_Config.m_QmKeywordReplyEnabled && pMsg->m_Team == 0 &&
-				   pMsg->m_pMessage[0] != '/' && pMsg->m_pMessage[0] != '\0' &&
-				   m_AutoReplySendState.KeywordReady(Now, false);
-	if(!MutedEnabled && !Away && !CheckKeywords)
+	const bool QiaFen = g_Config.m_QmQiaFenEnabled && qm_auto_reply::IsQiaFenInvitation(pMsg->m_Team, pMsg->m_pMessage);
+	if(!MutedEnabled && !Away && !QiaFen)
 		return;
+	const int64_t Now = time_get();
 	const int64_t Cooldown = (int64_t)std::max(0, g_Config.m_QmAutoReplyCooldown) * time_freq();
+	if(QiaFen)
+	{
+		const bool UseDummy = g_Config.m_QmQiaFenUseDummy && Client()->DummyConnected();
+		const int Target = UseDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN;
+		if(m_AutoReplySendState.TryQiaFen(Now, Cooldown, [&] {
+			   return SendAutomaticWhisper(Target, Player.m_aName, g_Config.m_QmQiaFenMessage);
+		   }))
+		{
+			if(UseDummy && qm_auto_reply::AppendQia(g_Config.m_ClDummyName))
+				GameClient()->SendDummyInfo(false);
+			else if(!UseDummy && qm_auto_reply::AppendQia(g_Config.m_PlayerName))
+				GameClient()->SendInfo(false);
+		}
+		return;
+	}
 	if(!m_AutoReplySendState.Ready(Now, Cooldown))
 		return;
-	const std::string Identity = std::string(Player.m_aName) + "\t" + Player.m_aClan;
-	const auto Send = [&](int Target, qm_auto_reply::EKind Kind, const std::string &Text) {
-		return m_AutoReplySendState.TrySend(Target, Sender, Identity, Kind, Text, Now, Cooldown, [&] {
-			return GameClient()->m_Chat.SendAutomaticChat(Target, Text.c_str());
-		});
-	};
-
-	if(CheckKeywords)
-	{
-		m_KeywordReplyRules.SetConfig(g_Config.m_QmKeywordReplyRules);
-		char aReply[256];
-		bool Rename = false;
-		if(m_KeywordReplyRules.Match(pMsg->m_pMessage, aReply, sizeof(aReply), Rename, secure_rand_below, m_AutoReplySendState.KeywordReady(Now, true)))
-		{
-			const bool UseDummy = g_Config.m_QmKeywordReplyUseDummy && Client()->DummyConnected();
-			const auto Kind = Rename ? qm_auto_reply::EKind::KEYWORD_RENAME : qm_auto_reply::EKind::KEYWORD;
-			if(Send(UseDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN, Kind, aReply))
-			{
-				if(Rename)
-					TryAppendKeywordReplyRenameSuffix(UseDummy);
-				return;
-			}
-		}
-	}
 
 	bool Ping = pMsg->m_Team == TEAM_WHISPER_RECV;
 	for(int LocalConnection = 0; LocalConnection < NUM_DUMMIES; ++LocalConnection)
@@ -539,12 +516,14 @@ try
 	const std::string Text = pMsg->m_Team == TEAM_WHISPER_RECV || ServerCommandExists("w") ?
 					 qm_auto_reply::Whisper(Player.m_aName, pReply) :
 					 std::string(Player.m_aName) + ": " + pReply;
-	Send(Connection, Muted ? qm_auto_reply::EKind::MUTED : qm_auto_reply::EKind::AWAY, Text);
+	const std::string Identity = std::string(Player.m_aName) + "\t" + Player.m_aClan;
+	m_AutoReplySendState.TrySend(Connection, Sender, Identity, Muted ? qm_auto_reply::EKind::MUTED : qm_auto_reply::EKind::AWAY, Text, Now, Cooldown, [&] {
+		return GameClient()->m_Chat.SendAutomaticChat(Connection, Text.c_str());
+	});
 }
 catch(const std::bad_alloc &)
 {
-	// 配置解析可能只编译了部分规则，清空后由下一条消息重新加载。
-	m_KeywordReplyRules = {};
+	// 状态回复构造失败时放弃本条消息，不消耗冷却。
 }
 
 void CTClient::OnMessage(int MsgType, void *pRawMsg)
@@ -1955,6 +1934,7 @@ void CTClient::OnStateChange(int NewState, int OldState)
 		m_LastRepeatKeyPressTime = 0;
 		m_RepeatKeyDown = false;
 		m_AutoReplySendState.ResetSession();
+		m_GoresRescue.ResetSession();
 		m_ServerDuoRescue.Reset();
 		m_PreviousOwnMessage[0] = '\0';
 		m_RedPacketAutoClaim.Reset();
@@ -2035,8 +2015,49 @@ void CTClient::CheckDuoPracticeRescue()
 		GameClient()->m_Chat.SendChatOnConn(Conn, 0, "/r");
 }
 
+void CTClient::CheckGoresRescue()
+{
+	const auto &Snap = GameClient()->m_Snap;
+	if(!g_Config.m_QmGoresRescueEnabled || Client()->State() != IClient::STATE_ONLINE || !IsGoresGameMode() ||
+		Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj ||
+		(Snap.m_pGameInfoObj->m_GameStateFlags & (GAMESTATEFLAG_PAUSED | GAMESTATEFLAG_GAMEOVER)))
+	{
+		m_GoresRescue.Suspend();
+		return;
+	}
+
+	const auto PlayerAt = [&](int Id) -> qm_gores_rescue::SPlayer {
+		if(Id < 0 || Id >= MAX_CLIENTS)
+			return {};
+		const auto &Player = GameClient()->m_aClients[Id];
+		const auto &Character = Snap.m_aCharacters[Id];
+		if(!Player.m_Active || !Snap.m_apPlayerInfos[Id] || Player.m_Team == TEAM_SPECTATORS || Player.m_Paused ||
+			Player.m_Spec || !Player.m_aName[0] || !Character.m_Active || !Character.m_HasExtendedData)
+			return {};
+		const bool Local = GameClient()->IsLocalClientId(Id);
+		const int Flags = Character.m_ExtendedData.m_Flags;
+		// 自己必须真的被冻结，候选队友还要排除身在水中但暂时免冻的角色。
+		const bool Frozen = Character.m_ExtendedData.m_FreezeEnd != 0 || (Flags & CHARACTERFLAG_MOVEMENTS_DISABLED) ||
+				    (!Local && (Flags & CHARACTERFLAG_IN_FREEZE));
+		return {GameClient()->m_Teams.Team(Id), vec2((float)Character.m_Cur.m_X, (float)Character.m_Cur.m_Y),
+			true, Local, Frozen};
+	};
+
+	const int64_t Now = time_get();
+	for(int Conn : {IClient::CONN_MAIN, IClient::CONN_DUMMY})
+	{
+		const int Id = Conn == IClient::CONN_DUMMY && !Client()->DummyConnected() ? -1 : GameClient()->m_aLocalIds[Conn];
+		const auto Local = PlayerAt(Id);
+		m_GoresRescue.Observe(Conn, Id, Local.m_Playing && Local.m_Frozen, Conn == g_Config.m_ClDummy, Now, [&] {
+			const int Rescuer = qm_gores_rescue::NearestTeammate(Local, PlayerAt);
+			return Rescuer >= 0 && SendAutomaticWhisper(Conn, GameClient()->m_aClients[Rescuer].m_aName, g_Config.m_QmGoresRescueMessage);
+		});
+	}
+}
+
 void CTClient::OnNewSnapshot()
 {
+	CheckGoresRescue();
 	CheckDuoPracticeRescue();
 	CheckHammerWakeupActions();
 	// snapshot 处理期间不能同步触发全局 resize，延迟到下一次常规更新处理。
