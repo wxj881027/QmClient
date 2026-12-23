@@ -38,7 +38,7 @@ struct SQmMenuHitRegions
 	}
 };
 
-// 滑出中的菜单只保留面板动画，回放控件和合影面板可独立使用光标。
+// 滑出中的菜单只保留面板动画，回放控件可独立使用光标。
 inline bool QmMenuCursorVisible(bool MenuActive, bool MenuClosing, bool OtherPanelActive)
 {
 	return (MenuActive && !MenuClosing) || OtherPanelActive;

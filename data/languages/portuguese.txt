@@ -824,18 +824,6 @@ Aim bind
 Air jump
 == Salto no ar
 
-Alias of poses_close
-== Alias de poses_close
-
-Alias of poses_open
-== Alias de poses_open
-
-Alias of poses_render
-== Alias de poses_render
-
-Alias of poses_video
-== Alias de poses_video
-
 Alignment
 == Alinhamento
 
@@ -6449,9 +6437,6 @@ First page in console
 Fit full replay
 == Ajustar à gravação completa
 
-Fit view
-== Ajustar vista
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Em servidores cheios, as linhas do placar têm altura fixa; desloque com a roda do rato
 
@@ -8714,9 +8699,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Deixe-o desligado em servidores normais: a troca automática sobrepõe as suas teclas de arma, pelo que a escolha pode mudar antes de disparar.
 
-Leave preview
-== Sair da pré-visualização
-
 Leave solo split mode
 == Sair do modo de divisão a solo
 
@@ -8728,9 +8710,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Deixa o caminho vazio para detetar sozinho; preenche-o só quando o estado disser que o Steam não foi encontrado.
-
-Leave the pose session
-== Sair da sessão de poses
 
 Left jump
 == Salto esquerdo
@@ -9265,9 +9244,6 @@ Map folders
 
 Map name
 == Nome do mapa
-
-Map name or path:
-== Nome ou caminho do mapa:
 
 Map not downloaded yet — join the server to preview it
 == Mapa ainda não transferido. Entre no servidor para pré-visualizar
@@ -10268,9 +10244,6 @@ Ninja pickup
 No
 == Não
 
-No .map files in this folder
-== Nenhum ficheiro .map nesta pasta
-
 No ammunition
 == Sem munição
 
@@ -10396,15 +10369,6 @@ No login required
 
 No Logo selected
 == Nenhum logótipo selecionado
-
-No map
-== Sem mapa
-
-No map matches the typed name
-== Nenhum mapa corresponde ao nome escrito
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== Nenhum mapa com o nome '%s' foi encontrado em maps/ ou downloadedmaps/
 
 No map play history yet
 == Ainda sem histórico de reprodução de mapas
@@ -10720,6 +10684,9 @@ Ok
 
 Old chat style: no tee icons, no background
 == Estilo de chat antigo: sem ícones de tee, sem fundo
+
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== Os ficheiros antigos são apagados quando o limite é atingido, por isso copia para outro sítio qualquer demo que queiras guardar.
 
 Old single-segment hook collision line
 == Linha de colisão de gancho antiga de segmento único
@@ -11072,9 +11039,6 @@ Output switch
 Output voice debug log
 == Registar depuração de voz na saída
 
-Output:
-== Saída:
-
 Overall sponsor title badge color
 == Cor geral do emblema do título de apoiante
 
@@ -11425,9 +11389,6 @@ Pistol
 
 Pistol guide line
 == Linha guia da pistola
-
-Pixel budget
-== Orçamento de píxeis
 
 Pixel: Layer Shift
 == Píxeis: deslocamento de camadas
@@ -11806,30 +11767,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Porta para a consola externa.
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== Orçamento de píxeis da captura de poses em megapixéis (0 = ilimitado)
-
-Pose file
-== Ficheiro de poses
-
-Pose preview
-== Pré-visualização das poses
-
-Pose render fills the background with the entity layer
-== A renderização de poses preenche o fundo com a camada de entidades
-
-Pose render output format (0 = png, 1 = webp)
-== Formato de saída da renderização de poses (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== Fator de supersampling da renderização de poses (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== Intensidade da máscara de nitidez da renderização de poses (0 = desativado)
-
-Poses
-== Poses
 
 Position
 == Posição
@@ -12809,9 +12746,6 @@ Reconnect as new player
 Reconnect in %d sec
 == Reconnectar em %d seg
 
-Record a MomentCap .poses scene to a video
-== Grava uma cena de MomentCap .poses em vídeo
-
 Record chat replays.
 == Gravar replays de chat.
 
@@ -13109,12 +13043,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Muda o nome do seu Tee automaticamente quando se aproxima da meta, para que a chegada fique registada com o nome que preparou.
 
-Render
-== Renderizar
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== Renderiza um ficheiro de MomentCap .poses como captura de ecrã (1-4x de supersampling opcional, sobreposição de entidades, nitidez 0-100)
-
 Render all custom colored feet as white feet skin
 == Renderizar todas as cores de pés personalizadas como pele de pés branca
 
@@ -13147,9 +13075,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Renderizar gráficos quando a janela está em segundo plano
-
-Render pose file
-== Renderizar ficheiro de poses
 
 Render preset
 == Predefinição de renderização
@@ -13408,9 +13333,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Repor volta aos predefinidos de imediato, por isso aponta antes os valores que queres manter.
-
-Resolution:
-== Resolução:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Substituição do orçamento de memória de vídeo para pré-visualização de recursos (MB, 0 = Automático)
@@ -13841,9 +13763,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == Escalar duração da incerteza pelo ping (100=1.0x)
 
-Scanning the map folders...
-== A procurar nas pastas de mapas...
-
 Score
 == Pontuação
 
@@ -14015,9 +13934,6 @@ Search player name
 Search players or clans
 == Procurar jogadores ou clãs
 
-Search results
-== Resultados da pesquisa
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14104,9 +14020,6 @@ Select export
 
 Select map
 == Selecionar mapa
-
-Select map for the pose file
-== Selecionar mapa para o ficheiro de poses
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14513,9 +14426,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Parte da divisão nome/mapa do navegador de servidores dada à coluna de nome (por mil)
 
-Sharpen
-== Nitidez
-
 Shield pickup range
 == Alcance de recolha de escudo
 
@@ -14557,9 +14467,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Mostra um fantasma do teu melhor tempo após cruzar a linha de partida
-
-Show a MomentCap .poses file in game (no export)
-== Mostra um ficheiro de MomentCap .poses no jogo (sem exportação)
 
 Show a per-character wave on text titles locally
 == Mostrar no meu ecrã a ondulação de cada letra dos títulos em texto
@@ -14815,9 +14722,6 @@ Show entities
 
 Show entities only (hide textures)
 == Mostrar apenas entidades (ocultar texturas)
-
-Show entity layer
-== Mostrar camada de entidades
 
 Show existing saves
 == Mostrar gravações existentes
@@ -16775,9 +16679,6 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == Assumir mensagens desconhecidas do servidor
 
-Take photo
-== Tirar fotografia
-
 Taper trail ends
 == Pontas do rastro em cone
 
@@ -17435,9 +17336,6 @@ This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 == Esta opção antiga é guardada por compatibilidade. A captura usa apenas o volume do microfone definido manualmente.
 
-This map path cannot be used.
-== Este caminho de mapa não pode ser utilizado.
-
 This name cannot be used for files and folders
 == Este nome não pode ser usado para ficheiros e pastas
 
@@ -17452,9 +17350,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Este jogador não tem clã. Mude para «Por jogador» para o adicionar.
-
-This pose file does not record a map. Choose the map used for rendering.
-== Este ficheiro de poses não regista um mapa. Escolha o mapa usado para renderizar.
 
 This save exists, but you are not part of it. 
 == Este save existe, mas não fazes parte dele.
@@ -18218,12 +18113,6 @@ Type
 Type a folder path
 == Introduza um caminho de pasta
 
-Type a map name or choose one from the list.
-== Escreva o nome de um mapa ou escolha um da lista.
-
-Type a map name or pick one below
-== Escreva o nome de um mapa ou escolha um abaixo
-
 Type a word; results filter as you type across cards and config names.
 == Escreve uma palavra; os resultados filtram-se à medida que escreves, nos cartões e nos nomes de configuração.
 
@@ -18961,9 +18850,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== Ver o ficheiro de poses selecionado
 
 Violet gradient
 == Gradiente violeta
@@ -20114,10 +20000,6 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == Realçar martelo e gancho mantidos durante o congelamento
-
-[card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== Ao atingir o limite, os ficheiros antigos são eliminados; copie as demos que quiser guardar. O orçamento de píxeis das capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

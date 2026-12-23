@@ -10,7 +10,6 @@ import argparse
 import json
 from pathlib import Path
 import shutil
-import struct
 import sys
 import time
 from unittest import SkipTest
@@ -41,7 +40,7 @@ try:
 		scenario_quit_with_predicted_laser_doors,
 	)
 	from qmclient_scripts.integration.e2e_settings_language import scenario_settings_language_round_trip
-	from qmclient_scripts.integration.process_harness import ProcessEnvironment
+	from qmclient_scripts.integration.process_harness import ProcessEnvironment, log_message
 except ModuleNotFoundError:
 	from e2e_console_settings import scenario_console_settings_startup  # type: ignore[no-redef]
 	from e2e_crash_reporting import (  # type: ignore[no-redef]
@@ -67,7 +66,7 @@ except ModuleNotFoundError:
 		scenario_quit_with_predicted_laser_doors,
 	)
 	from e2e_settings_language import scenario_settings_language_round_trip  # type: ignore[no-redef]
-	from process_harness import ProcessEnvironment  # type: ignore[no-redef]
+	from process_harness import ProcessEnvironment, log_message  # type: ignore[no-redef]
 
 
 # 与 QmHangDiagnostics 的两个阶段分别对应。
@@ -158,7 +157,7 @@ def scenario_online_replay_without_source(env: ProcessEnvironment) -> None:
 
 
 def scenario_demo_recording(env: ProcessEnvironment) -> None:
-	"""录制 demo，并验证从合影返回后仍可继续播放原录像。"""
+	"""录制并播放 demo，确认聊天消息随录像重放。"""
 	env.start_server()
 	env.connect_client(["cl_auto_demo_record 1"])
 	# Tutorial 是当前构建的默认地图，先切到另一张内置地图，确保后续
@@ -176,7 +175,7 @@ def scenario_demo_recording(env: ProcessEnvironment) -> None:
 	time.sleep(1.2)
 	env.client.command("add_demomarker")
 	env.client.wait_for(lambda line: line.endswith(": Added timeline marker"), "demo timeline marker", 10)
-	playback_message = "pose_demo_playback_resumed"
+	playback_message = "e2e_demo_chat_replayed"
 
 	def is_recorded_chat(line: str) -> bool:
 		return line.startswith("chat/all:") and playback_message in line
@@ -190,22 +189,11 @@ def scenario_demo_recording(env: ProcessEnvironment) -> None:
 	if demo_path.stat().st_size <= 0:
 		raise RuntimeError(f"demo output is empty: {demo_path}")
 
-	# 一条普通的 MomentCap 记录，使用默认皮肤、固定取景坐标。
-	pose_record = bytearray(248)
-	for offset, field_size, text in ((0, 16, b"Pose"), (16, 12, b""), (32, 24, b"default")):
-		encoded = bytes((value + 128) & 0xFF for value in text.ljust(field_size, b"\0"))
-		for index in range(0, field_size, 4):
-			pose_record[offset + index : offset + index + 4] = encoded[index : index + 4][::-1]
-	struct.pack_into("<ii", pose_record, 72, 160, 160)
-	env.path("demos", "e2e_demo_view.poses").write_bytes(struct.pack("<q", 1) + pose_record)
-
-	env.client.command("play demos/e2e_demo.demo; poses_open demos/e2e_demo_view.poses")
-	env.client.wait_for(lambda line: "viewing 1 poses;" in line, "pose preview opened over demo", 15)
 	output_start = len(env.client._lines)
-	env.client.command("poses_close; demo_play")
+	env.client.command("play demos/e2e_demo.demo")
 	env.client.wait_for(
-		lambda line: is_recorded_chat(line) and any(playback_message in entry for entry in env.client._lines[output_start:]),
-		"recorded chat replayed after leaving pose preview",
+		lambda line: is_recorded_chat(line) and any(is_recorded_chat(log_message(entry)) for entry in env.client._lines[output_start:]),
+		"recorded chat replayed from demo",
 		15,
 	)
 	_quit_client(env)

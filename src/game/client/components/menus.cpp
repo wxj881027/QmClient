@@ -79,7 +79,6 @@
 #include <game/client/components/qmclient/browser_workspace_route.h>
 #include <game/client/components/qmclient/cfg_editor_ui.h>
 #include <game/client/components/qmclient/demo_display.h>
-#include <game/client/components/qmclient/demo_ui.h>
 #include <game/client/components/qmclient/favorite_map_note_input.h>
 #include <game/client/components/qmclient/map_history_ui.h>
 #include <game/client/components/qmclient/media_paths.h>
@@ -5384,8 +5383,6 @@ void CMenus::Render()
 			{
 				CPerfTimer StageTimer;
 				RenderDemoPlayer(Screen);
-				// 合影预览自带的 HUD：只在会话里出现，菜单页不铺，因此和回放 HUD 同层。
-				RenderQmPoseHud(Screen);
 				LogPerfStage(Client(), "demo_player", StageTimer.ElapsedMs());
 			}
 			break;
@@ -5451,8 +5448,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		RenderDemoExportPopup(Screen);
 		return;
 	}
-	const bool PoseMapPopup = m_Popup == POPUP_QM_POSE_MAP;
-	const bool CompactPopup = PoseMapPopup;
 	if(m_Popup == POPUP_QM_UPDATE)
 	{
 		return;
@@ -5519,10 +5514,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	{
 		pTitle = Localize("Joining Tutorial server");
 	}
-	else if(m_Popup == POPUP_QM_POSE_MAP)
-	{
-		pTitle = Localize("Select map for the pose file");
-	}
 	else if(m_Popup == POPUP_POINTS)
 	{
 		pTitle = Localize("Existing Player");
@@ -5554,34 +5545,26 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	CUIRect Box, Part;
 	Box = Screen;
 	Box.Margin(QmUiCenteredMargin(Box, 150.0f, 300.0f, 300.0f), &Box);
-	// 合影地图选择：高度跟着可见行数走，不预留空白；渲染时多两行（输出格式 + 分辨率倍数）。
-	if(PoseMapPopup)
-	{
-		const int RenderRows = m_QmPoseMap.m_RenderMode ? qm_demo_ui::POSE_MAP_RENDER_ROWS : 0;
-		Box = qm_demo_ui::PopupRect(Screen, qm_demo_ui::PoseMapContentHeight(QmPoseMapRowCount(), RenderRows) + qm_demo_ui::POPUP_CHROME_HEIGHT);
-	}
 
 	// Background
 	CUIRect PopupBounds = Box;
 	Box.Draw(BgColor, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	// 弹层自己的标题、正文等空白点击也属于弹层，不能落成「菜单外」。
 	AddMenuHitRegion(PopupBounds);
-	if(CompactPopup)
-		Box.Margin(12.0f, &Box);
 
 	// Title
 	{
 		CUIRect Title;
-		Box.HSplitTop(CompactPopup ? 0.0f : 20.0f, nullptr, &Box);
-		Box.HSplitTop(CompactPopup ? 22.0f : 24.0f, &Title, &Box);
-		Box.HSplitTop(CompactPopup ? 6.0f : 20.0f, nullptr, &Box);
-		Title.VMargin(CompactPopup ? 0.0f : 20.0f, &Title);
+		Box.HSplitTop(20.0f, nullptr, &Box);
+		Box.HSplitTop(24.0f, &Title, &Box);
+		Box.HSplitTop(20.0f, nullptr, &Box);
+		Title.VMargin(20.0f, &Title);
 
-		const float TitleFontSize = CompactPopup ? 16.0f : 24.0f;
+		constexpr float TitleFontSize = 24.0f;
 		if(TextRender()->TextWidth(TitleFontSize, pTitle) > Title.w)
 			Ui()->DoLabel(&Title, pTitle, TitleFontSize, TEXTALIGN_ML, {.m_MaxWidth = Title.w});
 		else
-			Ui()->DoLabel(&Title, pTitle, TitleFontSize, CompactPopup ? TEXTALIGN_ML : TEXTALIGN_MC);
+			Ui()->DoLabel(&Title, pTitle, TitleFontSize, TEXTALIGN_MC);
 	}
 
 	const bool SilentReconnectPopup = m_Popup == POPUP_DISCONNECTED && Client()->CanReconnectLastServer() && Client()->ReconnectTime() == 0;
@@ -5596,7 +5579,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	}
 
 	// Extra text (optional)
-	if(m_Popup != POPUP_JOIN_TUTORIAL && !CompactPopup)
+	if(m_Popup != POPUP_JOIN_TUTORIAL)
 	{
 		CUIRect ExtraText = Box;
 		if(!SilentReconnectPopup)
@@ -5755,10 +5738,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		}
 		if(Confirmation == CUi::SConfirmPopupContext::CONFIRMED)
 			Client()->Connect(aAddr, g_Config.m_Password);
-	}
-	else if(m_Popup == POPUP_QM_POSE_MAP)
-	{
-		RenderQmPoseMapPopup(Box);
 	}
 	else if(m_Popup == POPUP_LANGUAGE)
 	{
@@ -9799,9 +9778,7 @@ void CMenus::PrewarmVisibleSettingsResources(CUIRect MainView)
 
 bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 {
-	// 合影地图选择弹窗可能开在回放播放态（菜单本身不活跃）：此时仍必须跟踪鼠标，
-	// 否则列表点不到、光标也不会跟着动。预览 HUD 同理。
-	if(!m_MenuActive && !GameClient()->m_Spectator.PlaybackControlsActive() && !QmPoseMapPopupOpen() && !QmPoseHudActive() && !Client()->PoseSessionActive())
+	if(!m_MenuActive && !GameClient()->m_Spectator.PlaybackControlsActive())
 		return false;
 	// 滑出收尾期间鼠标交回游戏：玩家关掉菜单就能立刻转身瞄准。
 	if(m_MenuClosing)
@@ -9810,17 +9787,6 @@ bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 	MarkMenuInteraction();
 	Ui()->ConvertMouseMove(&x, &y, CursorType);
 	Ui()->OnCursorMove(x, y);
-
-	if(Client()->PoseSessionActive() && !QmPoseMapPopupOpen())
-	{
-		// 预览 HUD 打开时，光标归面板（按钮、拖拽、滚轮），镜头必须钉住不动——
-		// 一边点按钮一边晃画面没法用。这里返回 true 吃掉增量。
-		if(QmPoseHudActive())
-			return true;
-		// HUD 关掉才是取景状态：增量交给 CControls，和游戏内/demo 自由旁观同一套累加。
-		// 返回 true 会让输入栈停在这一层，CControls 永远收不到增量。
-		return false;
-	}
 
 	return true;
 }
@@ -9857,32 +9823,6 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 		return false;
 	}
 
-	// 合影预览：Esc 开/关预览 HUD，沿用回放 HUD 的心智——先叫出控制条，再决定
-	// 看哪里、拍哪一张。这里不再「Esc 即回菜单」，也不会顺手把会话收掉。
-	if(Client()->PoseSessionActive() && !IsActive() && !QmPoseMapPopupOpen() && Event.m_Key == KEY_ESCAPE)
-	{
-		if(Event.m_Flags & IInput::FLAG_PRESS)
-		{
-			m_QmPoseHud.m_Open = !m_QmPoseHud.m_Open;
-			m_QmPoseHud.m_DragOperation = 0;
-			if(m_QmPoseHud.m_Open)
-			{
-				MarkMenuInteraction();
-				Ui()->SetActiveItem(nullptr);
-			}
-		}
-		return true;
-	}
-	// HUD 打开时滚轮直接缩放取景：和按钮同一套语义，滚一下就近一点。
-	// 滚轮缩放不再要求先按 Esc 叫出 HUD：预览时直接滚就能拉近/推远，
-	// 和 demo 自由视角一致。
-	if(Client()->PoseSessionActive() && (Event.m_Flags & IInput::FLAG_PRESS) &&
-		(Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN))
-	{
-		Client()->PoseCameraZoomBy(Event.m_Key == KEY_MOUSE_WHEEL_UP ? 1.15f : 1.0f / 1.15f);
-		return true;
-	}
-
 	// 点菜单外面关闭：这里只登记，判定放到本帧绘制之后（见 OnRender 末尾）——
 	// 「移动 + 点击」落在同一帧时 HotItem 还是上一帧的值，当场判定会把点按钮误判成点外部。
 	// 只在游戏内壳层启用：离线主菜单没有「打开」动作，点空白把它关掉会闪一下。
@@ -9906,7 +9846,7 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 	}
 
 	// Escape key is always handled to activate/deactivate menu
-	if((Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_ESCAPE) || IsActive() || QmPoseMapPopupOpen() || QmPoseHudActive())
+	if((Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_ESCAPE) || IsActive())
 	{
 		MarkMenuInteraction();
 		const bool UiConsumed = Ui()->OnInput(Event);
@@ -10195,20 +10135,6 @@ void CMenus::OnRender()
 		m_MenuHitRegions.Reset();
 	m_BrowserColumnResizeCursor = false;
 	PumpDemoScreenshotWatermark();
-	// 引擎侧（Windows 双击 .poses、poses_open 命令）缺少地图时留下的请求：
-	// 转成地图选择弹窗，玩家选好地图后再走同一条 poses_open。
-	{
-		const char *pPendingPoseMap = Client()->PendingPoseMapPath();
-		if(pPendingPoseMap[0] != '\0')
-		{
-			char aPosesPath[IO_MAX_PATH_LENGTH];
-			str_copy(aPosesPath, pPendingPoseMap, sizeof(aPosesPath));
-			Client()->ClearPendingPoseMapPath();
-			// 已经在选地图时不要重开，否则会把玩家刚输入的内容清掉。
-			if(!m_QmPoseMap.m_Selection.Active())
-				QmRequestPoseMap(aPosesPath, qm_pose_map::EAction::OPEN);
-		}
-	}
 	m_TranslateProbe.AdvanceFrame();
 	if(GameClient()->m_TClient.m_UpdatePopupRequested && m_MenuActive && m_Popup == POPUP_NONE)
 	{
@@ -10398,7 +10324,7 @@ void CMenus::OnRender()
 	}
 
 	// 在 ESC 和外部点击处理后决定本帧光标，收起和中途折返都与输入归属同步。
-	const bool OtherPanelActive = GameClient()->m_Spectator.PlaybackControlsActive() || QmPoseMapPopupOpen() || QmPoseHudActive();
+	const bool OtherPanelActive = GameClient()->m_Spectator.PlaybackControlsActive();
 	if(!QmUiMobilePlatform() && !GameClient()->m_GameConsole.IsActive() && QmMenuCursorVisible(IsActive(), IsClosing(), OtherPanelActive))
 	{
 		CPerfTimer StageTimer;
