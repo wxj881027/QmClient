@@ -17,14 +17,6 @@ namespace
 		{Localizable("Steam not found"), nullptr, "未找到 Steam"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:general-client", deck_general_client);
-
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_feature_modules[] = {
-		{Localizable("Enable 3D background particles"), "qm_3d_particles", "3D 背景粒子"},
-		{Localizable("Enable voice"), "qm_voice_enable", "语音聊天"},
-		{Localizable("Enable system media control"), "qm_smtc_enable", "系统媒体控制 SMTC MPRIS"},
-		{Localizable("Enable lyrics"), "qm_lyrics_enable", "歌词"},
-	};
-	QM_CARD_SEARCH_REGISTER("qm:feature_modules", qm_feature_modules);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。

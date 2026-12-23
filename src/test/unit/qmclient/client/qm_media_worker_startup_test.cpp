@@ -51,34 +51,6 @@ namespace
 	};
 }
 
-TEST(QmMediaWorkerStartup, DisabledStartupAndUpdatesNeverCreateBackendResources)
-{
-	COperations Operations;
-	CQmMediaWorker Worker;
-	for(int64_t NowMs : {0, 1, 200, 500, 30000})
-		EXPECT_FALSE(Worker.Update(false, Operations, NowMs, 200));
-	EXPECT_EQ(Operations.m_CreateCalls, 0);
-	EXPECT_EQ(Operations.m_ThreadCalls, 0);
-	EXPECT_EQ(Worker.State(), nullptr);
-	EXPECT_FALSE(Worker.Stopping());
-}
-
-TEST(QmMediaWorkerStartup, DisablingCancelsRetriesAndAllowsImmediateExplicitReenable)
-{
-	COperations Operations;
-	Operations.m_Fault = 1;
-	CQmMediaWorker Worker;
-	EXPECT_FALSE(Worker.Update(true, Operations, 0, 500));
-	EXPECT_FALSE(Worker.Update(true, Operations, 1, 500));
-	EXPECT_FALSE(Worker.Update(false, Operations, 2, 500));
-	EXPECT_EQ(Operations.m_CreateCalls, 1);
-	EXPECT_FALSE(Worker.Update(true, Operations, 3, 500));
-	EXPECT_EQ(Operations.m_CreateCalls, 2);
-	EXPECT_FALSE(Worker.Update(false, Operations, 4, 500));
-	EXPECT_FALSE(Worker.Update(false, Operations, 1000, 500));
-	EXPECT_EQ(Operations.m_CreateCalls, 2);
-}
-
 TEST(QmMediaRetryClock, FirstAttemptIsImmediateAndFailedAttemptsUseTheInterval)
 {
 	CQmMediaRetryClock Clock;

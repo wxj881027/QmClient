@@ -1,5 +1,4 @@
 #include "QmCardCatalogInternal.h"
-#include "QmFeatureModules.h"
 #include "QmMediaDirectorySettings.h"
 #include "QmRecordingCardLayout.h"
 
@@ -94,55 +93,6 @@ namespace qm_card_catalog
 		CMenus *pMenus = Ctx.m_pMenus;
 		const IUiContext GeneralCardCtx = Ctx.m_UiContext;
 		const SSettingsContentMetrics GeneralMetrics = Ctx.m_Metrics;
-		if(str_comp(pStableId, "qm:feature_modules") == 0)
-		{
-			Out = {};
-			Out.m_Spec = {pDefault->m_pStableId, Localize(pDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pDefault)};
-			Out.m_RenderMeasured = [pMenus, GeneralMetrics, ReadOnly = Ctx.m_ReadOnly](CUIRect &Content) {
-				const auto *pGame = pMenus->GameClient();
-				qm_feature_modules::SActivity Activity;
-				Activity.m_ParticlesActive = pGame->m_BackgroundParticles.HasActiveParticles();
-#if !defined(CONF_PLATFORM_EMSCRIPTEN)
-				Activity.m_VoiceSupported = true;
-				Activity.m_VoiceRunning = pGame->m_Voice.Voice().WorkerRunning();
-#endif
-#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-				Activity.m_MediaSupported = true;
-				Activity.m_MediaRunning = pGame->m_SystemMediaControls.BackendRunning();
-				Activity.m_MediaStopping = pGame->m_SystemMediaControls.BackendStopping();
-#endif
-#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED || defined(CONF_FAMILY_WINDOWS)
-				Activity.m_LyricsSupported = true;
-				Activity.m_PlayerDetected = pGame->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NONE;
-#endif
-				CSettingsContentLayoutFlow Flow(Content);
-				const auto Toggle = [pMenus, &GeneralMetrics](const qm_feature_modules::SFeature &Feature, const CUIRect &Row, bool Interactive) {
-					SLabelProperties Props;
-					Props.m_DisallowNewline = true;
-					Props.m_EllipsisAtEnd = true;
-					Props.m_MinimumFontSize = GeneralMetrics.m_SmallSize;
-					if(!Feature.m_Supported)
-						Props.SetColor(ui_token::color::TEXT_DISABLED);
-					// 同一搜索结果中可能同时展示原卡片，控件 ID 和配置指针分开传递。
-					return pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, Feature.m_pId, Feature.m_pLabel,
-						Localize(Feature.m_pLabel), *Feature.m_pEnabled, &Row, Props, Interactive, GeneralMetrics.m_BodySize, false, Feature.m_pEnabled);
-				};
-				const auto Measure = [pMenus](const char *pText, float Width, float Size) {
-					return pMenus->TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H + Size * 0.25f;
-				};
-				const auto Draw = [pMenus, &GeneralMetrics](const CUIRect &Row, const char *pText) {
-					SLabelProperties Props;
-					Props.m_MaxWidth = Row.w;
-					Props.m_EnableWidthCheck = false;
-					Props.SetColor(ui_token::color::TEXT_SECONDARY);
-					pMenus->Ui()->DoLabel(&Row, pText, GeneralMetrics.m_SmallSize, TEXTALIGN_TL, Props);
-				};
-				qm_feature_modules::RenderRows(Flow, GeneralMetrics, g_Config, Activity, ReadOnly || pMenus->Ui()->RenderOnly(), Toggle, Measure, Draw);
-			};
-			Out.m_Render = [Render = Out.m_RenderMeasured](CUIRect Content) { Render(Content); };
-			UseDeclaredModuleContent(Ctx, Out);
-			return true;
-		}
 		const float BodySize = GeneralMetrics.m_BodySize;
 		const SSettingsListCardGeometry GeneralLanguageGeometry = ResolveSettingsGeneralLanguageListGeometry(g_Localization.LanguageSelectionRowCount(), GeneralMetrics);
 		const SSettingsListCardGeometry GeneralThemeGeometry = ResolveSettingsGeneralThemeListGeometry((int)pMenus->GameClient()->m_MenuBackground.GetThemes().size(), GeneralMetrics);
