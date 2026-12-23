@@ -1325,6 +1325,7 @@ public:
 	virtual void TakeScreenshot(const char *pFilename) = 0;
 	virtual void TakeScreenshot(const char *pFilename, FScreenshotCallback pfnCallback, FScreenshotProcessor pfnProcessor = nullptr) = 0;
 	// 把内存里的图像按 TakeScreenshot 的命名、目录与水印流程落盘（扩展名决定编码）。
+	// 合影超采样静帧用：图像来自离屏渲染目标，而不是窗口帧缓冲。
 	// 默认实现返回 false，表示后端不支持从外部图像落盘。
 	// 虚函数的默认实现什么都不做，但后端实现要把回调 move 进保存任务，
 	// 所以这里保持按值接收，调用方一次移动即可，改成引用反而多一次拷贝。
@@ -1338,7 +1339,7 @@ public:
 	}
 	virtual void TakeCustomScreenshot(const char *pFilename) = 0;
 
-	// 把接下来的一帧渲染到 Width×Height 的离屏目标，
+	// 合影超采样静帧：把接下来的这一帧整幅画面渲染到 Width×Height 的离屏目标，
 	// 期间 ScreenWidth()/ScreenHeight() 报告该尺寸，于是几何、皮肤与文字都按目标
 	// 尺寸重新光栅化（世界投影只由宽高比与相机缩放决定，取景不变）。
 	// 必须在帧的绘制命令之前调用，并在同一帧的 EndOffscreenFrame 收尾。
@@ -1367,7 +1368,7 @@ public:
 	//
 	// 尚未完成的部分（调用方必须自己解决，否则四个块会各画一整幅）：
 	//   1. 世界几何是"世界坐标 + 相机视图投影"直接画进目标的，改 MapScreen 只影响
-	//      屏幕空间（UI/文字），所以必须按块驱动相机。
+	//      屏幕空间（UI/文字），所以必须按块驱动相机（qm_pose::TileView）。
 	//   2. 文字按逻辑屏高度光栅化，与"物理块只有窗口大"之间存在换算关系，
 	//      相机分块与文字 N 倍放大目前不能同时成立。
 	// 本接口提供"逻辑/物理分家"这一层，TileOriginX/Y 目前只做边界校验。

@@ -25306,6 +25306,86 @@ turkish = "Açılır panel bulanıklığı"
 polish = "Rozmycie paneli podręcznych"
 
 [[message]]
+key = "Pose capture pixel budget in megapixels (0 = unlimited)"
+[message.translations]
+simplified_chinese = "姿态捕捉像素预算（百万像素）（0 = 不限）"
+traditional_chinese = "姿態擷取像素預算（百萬像素）（0 = 不限）"
+japanese = "ポーズキャプチャのピクセル予算（メガピクセル）（0 = 無制限）"
+korean = "포즈 캡처 픽셀 예산(메가픽셀) (0 = 무제한)"
+russian = "Бюджет пикселей захвата поз в мегапикселях (0 = без ограничений)"
+german = "Pixel-Budget der Posen-Aufnahme in Megapixeln (0 = unbegrenzt)"
+spanish = "Presupuesto de píxeles de la captura de poses en megapíxeles (0 = ilimitado)"
+french = "budget de pixels de la capture de poses en mégapixels (0 = illimité)"
+brazilian_portuguese = "Orçamento de pixels da captura de poses em megapixels (0 = ilimitado)"
+portuguese = "Orçamento de píxeis da captura de poses em megapixéis (0 = ilimitado)"
+turkish = "Poz yakalama piksel bütçesi (megapiksel) (0 = sınırsız)"
+polish = "Budżet pikseli przechwytywania poz w megapikselach (0 = bez limitu)"
+
+[[message]]
+key = "Pose render fills the background with the entity layer"
+[message.translations]
+simplified_chinese = "姿态渲染用实体层填充背景"
+traditional_chinese = "姿態渲染用實體層填充背景"
+japanese = "ポーズレンダリングはエンティティレイヤーで背景を埋めます"
+korean = "포즈 렌더링은 엔티티 레이어로 배경을 채웁니다"
+russian = "Рендер поз заполняет фон слоем сущностей"
+german = "Das Posen-Rendering füllt den Hintergrund mit der Entity-Ebene"
+spanish = "El renderizado de poses rellena el fondo con la capa de entidades"
+french = "le rendu des poses remplit l'arrière-plan avec la couche d'entités"
+brazilian_portuguese = "O render de poses preenche o fundo com a camada de entidades"
+portuguese = "A renderização de poses preenche o fundo com a camada de entidades"
+turkish = "Poz işleme, arka planı varlık katmanıyla doldurur"
+polish = "Renderowanie poz wypełnia tło warstwą obiektów"
+
+[[message]]
+key = "Pose render output format (0 = png, 1 = webp)"
+[message.translations]
+simplified_chinese = "姿态渲染输出格式（0 = png，1 = webp）"
+traditional_chinese = "姿態渲染輸出格式（0 = png，1 = webp）"
+japanese = "ポーズレンダリングの出力形式（0 = png、1 = webp）"
+korean = "포즈 렌더링 출력 형식 (0 = png, 1 = webp)"
+russian = "Формат вывода рендера поз (0 = png, 1 = webp)"
+german = "Ausgabeformat des Posen-Renderings (0 = png, 1 = webp)"
+spanish = "Formato de salida del renderizado de poses (0 = png, 1 = webp)"
+french = "format de sortie du rendu des poses (0 = png, 1 = webp)"
+brazilian_portuguese = "Formato de saída do render de poses (0 = png, 1 = webp)"
+portuguese = "Formato de saída da renderização de poses (0 = png, 1 = webp)"
+turkish = "Poz işleme çıktı biçimi (0 = png, 1 = webp)"
+polish = "Format wyjściowy renderowania poz (0 = png, 1 = webp)"
+
+[[message]]
+key = "Pose render supersampling scale (1-4)"
+[message.translations]
+simplified_chinese = "姿态渲染超采样倍率（1-4）"
+traditional_chinese = "姿態渲染超取樣倍率（1-4）"
+japanese = "ポーズレンダリングのスーパーサンプリング倍率（1-4）"
+korean = "포즈 렌더링 슈퍼샘플링 배율 (1-4)"
+russian = "Масштаб суперсэмплинга рендера поз (1-4)"
+german = "Supersampling-Faktor des Posen-Renderings (1-4)"
+spanish = "Factor de supersampling del renderizado de poses (1-4)"
+french = "facteur de surséchantillonnage du rendu des poses (1-4)"
+brazilian_portuguese = "Fator de supersampling do render de poses (1-4)"
+portuguese = "Fator de supersampling da renderização de poses (1-4)"
+turkish = "Poz işleme supersampling ölçeği (1-4)"
+polish = "Współczynnik supersamplingu renderowania poz (1-4)"
+
+[[message]]
+key = "Pose render unsharp mask strength (0 = off)"
+[message.translations]
+simplified_chinese = "姿态渲染锐化遮罩强度（0 = 关闭）"
+traditional_chinese = "姿態渲染銳利化遮罩強度（0 = 關閉）"
+japanese = "ポーズレンダリングのアンシャープマスク強度（0 = オフ）"
+korean = "포즈 렌더링 언샵 마스크 강도 (0 = 끔)"
+russian = "Сила маски нерезкости рендера поз (0 = выкл.)"
+german = "Unsharp-Mask-Stärke des Posen-Renderings (0 = aus)"
+spanish = "Intensidad de la máscara de enfoque del renderizado de poses (0 = desactivado)"
+french = "intensité du masque de netteté du rendu des poses (0 = désactivé)"
+brazilian_portuguese = "Intensidade da máscara de nitidez do render de poses (0 = desativado)"
+portuguese = "Intensidade da máscara de nitidez da renderização de poses (0 = desativado)"
+turkish = "Poz işleme unsharp mask gücü (0 = kapalı)"
+polish = "Siła maski wyostrzającej renderowania poz (0 = wyłączone)"
+
+[[message]]
 key = "Position jump hint"
 [message.translations]
 simplified_chinese = "位置跳跃提示"

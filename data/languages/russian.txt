@@ -821,6 +821,18 @@ Aim bind
 Air jump
 == Прыжок в воздухе
 
+Alias of poses_close
+== Псевдоним poses_close
+
+Alias of poses_open
+== Псевдоним poses_open
+
+Alias of poses_render
+== Псевдоним poses_render
+
+Alias of poses_video
+== Псевдоним poses_video
+
 Alignment
 == Выравнивание
 
@@ -6374,6 +6386,9 @@ First finish
 First page in console
 == Первая страница в консоли
 
+Fit view
+== Вписать в кадр
+
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == На переполненных серверах строки таблицы имеют фиксированную высоту, остальных игроков просматривайте колесом мыши
 
@@ -8609,6 +8624,9 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == На обычных серверах не включайте: авто-смена перекрывает ваши клавиши оружия, и выбор может измениться до выстрела.
 
+Leave preview
+== Выйти из просмотра
+
 Leave solo split mode
 == Выйти из режима соло-разделения
 
@@ -8620,6 +8638,9 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Оставьте путь пустым для автоопределения; заполняйте его только если статус сообщает, что Steam не найден.
+
+Leave the pose session
+== Покинуть сеанс поз
 
 Left jump
 == Левый прыжок
@@ -9151,6 +9172,9 @@ Map folders
 
 Map name
 == Название карты
+
+Map name or path:
+== Имя карты или путь:
 
 Map not downloaded yet — join the server to preview it
 == Карта ещё не загружена. Зайдите на сервер для предпросмотра
@@ -10151,6 +10175,9 @@ Ninja pickup
 No
 == Нет
 
+No .map files in this folder
+== В этой папке нет файлов .map
+
 No ammunition
 == Нет патронов
 
@@ -10276,6 +10303,15 @@ No login required
 
 No Logo selected
 == Логотип не выбран
+
+No map
+== Нет карты
+
+No map matches the typed name
+== Нет карты, совпадающей с введённым именем
+
+No map named '%s' was found in maps/ or downloadedmaps/
+== Карта с именем «%s» не найдена в maps/ или downloadedmaps/
 
 No map play history yet
 == История прохождения карт пока пуста
@@ -10579,9 +10615,6 @@ Ok
 
 Old chat style: no tee icons, no background
 == Старый стиль чата: без иконок ти, без фона
-
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
-== При достижении лимита старые файлы удаляются, поэтому копируйте нужные демо в другое место.
 
 Old single-segment hook collision line
 == Старая односегментная линия столкновения крюка
@@ -10930,6 +10963,9 @@ Output switch
 
 Output voice debug log
 == Выводить отладочный лог голосового чата
+
+Output:
+== Вывод:
 
 Overall sponsor title badge color
 == Общий цвет титула спонсора
@@ -11281,6 +11317,9 @@ Pistol
 
 Pistol guide line
 == Линия траектории пистолета
+
+Pixel budget
+== Бюджет пикселей
 
 Pixel: Layer Shift
 == Пиксели: сдвиг слоёв
@@ -11662,6 +11701,30 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Порт для внешней консоли.
+
+Pose capture pixel budget in megapixels (0 = unlimited)
+== Бюджет пикселей захвата поз в мегапикселях (0 = без ограничений)
+
+Pose file
+== Файл поз
+
+Pose preview
+== Просмотр поз
+
+Pose render fills the background with the entity layer
+== Рендер поз заполняет фон слоем сущностей
+
+Pose render output format (0 = png, 1 = webp)
+== Формат вывода рендера поз (0 = png, 1 = webp)
+
+Pose render supersampling scale (1-4)
+== Масштаб суперсэмплинга рендера поз (1-4)
+
+Pose render unsharp mask strength (0 = off)
+== Сила маски нерезкости рендера поз (0 = выкл.)
+
+Poses
+== Позы
 
 Position
 == Позиция
@@ -12638,6 +12701,9 @@ Reconnect as new player
 Reconnect in %d sec
 == Переподключение через %d сек
 
+Record a MomentCap .poses scene to a video
+== Записать сцену MomentCap .poses в видео
+
 Record chat replays.
 == Записывать повторы чата.
 
@@ -12932,6 +12998,12 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Автоматически переименовывает вашего Tee при приближении к финишу, чтобы финиш записался под подготовленным именем.
 
+Render
+== Рендер
+
+Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
+== Отрисовать файл MomentCap .poses как скриншот (опционально 1-4-кратный суперсэмплинг, наложение слоя сущностей, резкость 0-100)
+
 Render all custom colored feet as white feet skin
 == Отображать все кастомные цвета ног как белый скин ног
 
@@ -12964,6 +13036,9 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Рендерить графику, когда окно в фоне
+
+Render pose file
+== Отрендерить файл поз
 
 Render preset
 == Пресет рендеринга
@@ -13222,6 +13297,9 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Сброс сразу возвращает значения по умолчанию, поэтому заранее запишите нужные.
+
+Resolution:
+== Разрешение:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Переопределение бюджета видеопамяти для предпросмотра ресурсов (МБ, 0=авто)
@@ -13646,6 +13724,9 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == Масштабировать длительность неопределённости по пингу (100=1.0x)
 
+Scanning the map folders...
+== Сканирование папок с картами...
+
 Score
 == Очки
 
@@ -13817,6 +13898,9 @@ Search player name
 Search players or clans
 == Поиск игроков или кланов
 
+Search results
+== Результаты поиска
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -13903,6 +13987,9 @@ Select export
 
 Select map
 == Выбрать карту
+
+Select map for the pose file
+== Выбор карты для файла поз
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14303,6 +14390,9 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Доля разделения имени и карты в браузере серверов для столбца имени (промилле)
 
+Sharpen
+== Резкость
+
 Shield pickup range
 == Радиус подбора щита
 
@@ -14344,6 +14434,9 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Показывать призрак лучшего времени после пересечения стартовой линии
+
+Show a MomentCap .poses file in game (no export)
+== Показать файл MomentCap .poses в игре (без экспорта)
 
 Show a per-character wave on text titles locally
 == Показывать на своём экране волнообразное движение букв в текстовых титулах
@@ -14596,6 +14689,9 @@ Show entities
 
 Show entities only (hide textures)
 == Только объекты (скрыть текстуры)
+
+Show entity layer
+== Показывать слой объектов
 
 Show existing saves
 == Показать существующие сохранения
@@ -16547,6 +16643,9 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == Перехватывать неизвестные сообщения сервера
 
+Take photo
+== Сделать снимок
+
 Taper trail ends
 == Сужающиеся концы следа
 
@@ -17204,6 +17303,9 @@ This is already the current directory
 This is the master switch for all interface animations
 == Главный переключатель всех анимаций интерфейса
 
+This map path cannot be used.
+== Этот путь к карте нельзя использовать.
+
 This name cannot be used for files and folders
 == Это имя нельзя использовать для файлов и папок
 
@@ -17218,6 +17320,9 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == У этого игрока нет клана. Переключитесь на «По игроку», чтобы добавить его.
+
+This pose file does not record a map. Choose the map used for rendering.
+== Этот файл поз не содержит карты. Выберите карту для рендера.
 
 This save exists, but you are not part of it. 
 == Это сохранение существует, но вы не в его составе.
@@ -17972,6 +18077,12 @@ Type
 Type a folder path
 == Введите путь к папке
 
+Type a map name or choose one from the list.
+== Введите имя карты или выберите её из списка.
+
+Type a map name or pick one below
+== Введите имя карты или выберите ниже
+
 Type a word; results filter as you type across cards and config names.
 == Введите слово — результаты фильтруются по мере ввода, охватывая карточки и названия конфигов.
 
@@ -18700,6 +18811,9 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
+
+View the selected pose file
+== Просмотреть выбранный файл поз
 
 Violet gradient
 == Фиолетовый градиент
@@ -19856,6 +19970,10 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == Подсвечивать удержание молотка и крюка при заморозке
+
+[card-wiki]
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
+== При достижении лимита старые файлы удаляются, поэтому скопируйте нужные демо в другое место. Бюджет пикселей для скриншота позы находится не здесь, а в окне рендеринга файла .poses.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

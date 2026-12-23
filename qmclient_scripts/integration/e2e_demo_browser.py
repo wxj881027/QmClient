@@ -26,11 +26,12 @@ def scenario_demo_browser_pre_epoch_date(env: ProcessEnvironment) -> None:
 
 	directory = env.path("demo-browser-dates")
 	directory.mkdir()
-	demo = directory / "media-date.demo"
-	demo.touch()
+	# 合影条目走回放列表的日期列，浏览时无需解析内容。
+	pose = directory / "media-date.poses"
+	pose.touch()
 	mtime = -2_678_400 * 1_000_000_000  # 1969-12-01 UTC
-	os.utime(demo, ns=(mtime, mtime))
-	if demo.stat().st_mtime_ns != mtime:
+	os.utime(pose, ns=(mtime, mtime))
+	if pose.stat().st_mtime_ns != mtime:
 		raise AssertionError("the isolated fixture did not retain its pre-epoch modification time")
 
 	client = env.start_client(
