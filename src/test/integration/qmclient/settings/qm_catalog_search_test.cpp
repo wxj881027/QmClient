@@ -97,6 +97,10 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		{"qm_axiom_auto_login", "qm:axiom_gores"},
 		{"qm_ime_auto_manage", "qm:ime"},
 		{"qm_auto_accept_team_invite", "qm:mini_features"},
+		{"qm_client_announce_ccid", "qm:mini_features"},
+		{"允许其他客户端识别", "qm:mini_features"},
+		{"qm_client_detect_bestclient", "qm:mini_features"},
+		{"Detect BestClient players", "qm:mini_features"},
 		{"Show dummy position in movement info HUD", "deck:appearance-hud-ddrace"},
 		{"qm_showhud_dummy_speed", "deck:appearance-hud-ddrace"},
 		{"cl_replay_length", "deck:ddnet-demo"},
@@ -139,7 +143,7 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		{"输入光标样式", "deck:graphics-interaction"},
 		// 旧标签删掉后靠卡片关键词兜底，检索意图不能丢。
 		{"Config Filters", "deck:tclient-configs-actions"},
-		{"Show enemy color in spectator menu", "deck:tclient-warlist"},
+		{"Show enemy colors in scoreboard", "deck:tclient-warlist"},
 		// 取色入口是动作按钮文案，标签位置由别名承接。
 		{"set color", "qm:pie_menu"},
 	};

@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_TEE_SKIN_APPLY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_TEE_SKIN_APPLY_H
 
+#include "scoreboard_client_marker.h"
+
 #include <base/str.h>
 
 #include <engine/shared/config.h>
@@ -33,8 +35,8 @@ inline void QmApplyTeeSkinToTarget(CConfig &Config, const ETeeSkinApplyTarget Ta
 	(Dummy ? Config.m_ClDummyUseCustomColor : Config.m_ClPlayerUseCustomColor) = UseCustomColor ? 1 : 0;
 	if(UseCustomColor)
 	{
-		(Dummy ? Config.m_ClDummyColorBody : Config.m_ClPlayerColorBody) = ColorBody;
-		(Dummy ? Config.m_ClDummyColorFeet : Config.m_ClPlayerColorFeet) = ColorFeet;
+		(Dummy ? Config.m_ClDummyColorBody : Config.m_ClPlayerColorBody) = scoreboard_client_marker::VisibleColor(ColorBody);
+		(Dummy ? Config.m_ClDummyColorFeet : Config.m_ClPlayerColorFeet) = scoreboard_client_marker::VisibleColor(ColorFeet);
 	}
 }
 
@@ -44,8 +46,8 @@ inline void QmCopyTeeSkinSettings(CConfig &Config, const ETeeSkinApplyTarget Tar
 	const bool ToDummy = Target == ETeeSkinApplyTarget::DUMMY;
 	str_copy(ToDummy ? Config.m_ClDummySkin : Config.m_ClPlayerSkin, ToDummy ? Config.m_ClPlayerSkin : Config.m_ClDummySkin, sizeof(Config.m_ClPlayerSkin));
 	(ToDummy ? Config.m_ClDummyUseCustomColor : Config.m_ClPlayerUseCustomColor) = ToDummy ? Config.m_ClPlayerUseCustomColor : Config.m_ClDummyUseCustomColor;
-	(ToDummy ? Config.m_ClDummyColorBody : Config.m_ClPlayerColorBody) = ToDummy ? Config.m_ClPlayerColorBody : Config.m_ClDummyColorBody;
-	(ToDummy ? Config.m_ClDummyColorFeet : Config.m_ClPlayerColorFeet) = ToDummy ? Config.m_ClPlayerColorFeet : Config.m_ClDummyColorFeet;
+	(ToDummy ? Config.m_ClDummyColorBody : Config.m_ClPlayerColorBody) = scoreboard_client_marker::VisibleColor(ToDummy ? Config.m_ClPlayerColorBody : Config.m_ClDummyColorBody);
+	(ToDummy ? Config.m_ClDummyColorFeet : Config.m_ClPlayerColorFeet) = scoreboard_client_marker::VisibleColor(ToDummy ? Config.m_ClPlayerColorFeet : Config.m_ClDummyColorFeet);
 }
 
 inline void QmSwapTeeSkinSettings(CConfig &Config)
@@ -54,6 +56,10 @@ inline void QmSwapTeeSkinSettings(CConfig &Config)
 	std::swap(Config.m_ClPlayerUseCustomColor, Config.m_ClDummyUseCustomColor);
 	std::swap(Config.m_ClPlayerColorBody, Config.m_ClDummyColorBody);
 	std::swap(Config.m_ClPlayerColorFeet, Config.m_ClDummyColorFeet);
+	Config.m_ClPlayerColorBody = scoreboard_client_marker::VisibleColor(Config.m_ClPlayerColorBody);
+	Config.m_ClPlayerColorFeet = scoreboard_client_marker::VisibleColor(Config.m_ClPlayerColorFeet);
+	Config.m_ClDummyColorBody = scoreboard_client_marker::VisibleColor(Config.m_ClDummyColorBody);
+	Config.m_ClDummyColorFeet = scoreboard_client_marker::VisibleColor(Config.m_ClDummyColorFeet);
 }
 
 #endif

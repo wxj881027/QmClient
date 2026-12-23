@@ -104,7 +104,6 @@ static constexpr const char *s_apTask5Commands[] = {
 	"qm_translate_outgoing_send_original",
 	"qm_unpred_others_in_freeze",
 	"qm_upstream_redundancy",
-	"qm_voice_agc_enable",
 	"qm_voice_group_global",
 	"qm_voice_hear_on_spec_pos",
 	"qm_voice_hear_vad",

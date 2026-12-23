@@ -256,7 +256,7 @@ namespace
 			"deck:general-recording",
 			Localizable("Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks."),
 			Localizable("Turn on \"Automatically record demos\" or a screenshot option, set \"Max demos\" or \"Max Screenshots\", and fill \"Demo directory\" or \"Screenshot directory\" to move the files."),
-			Localizable("Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.", "card-wiki"),
+			Localizable("Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else."),
 		},
 		{
 			"deck:general-update",
@@ -465,7 +465,7 @@ namespace
 		{
 			"qm:better_scoreboard",
 			Localizable("Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard."),
-			Localizable("Turn on \"Better scoreboard\", then enable what you need: \"Scoreboard point check\", \"Show scoreboard after death\" or \"Scroll mode\"."),
+			Localizable("Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list."),
 			Localizable("\"Scoreboard filter\" keeps only players whose name or clan matches, so clear it when the scoreboard looks empty."),
 		},
 		{
@@ -718,7 +718,7 @@ namespace
 		},
 		{
 			"tclient:anti-latency-tools",
-			Localizable("Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze."),
+			Localizable("Choose how much to reduce prediction while frozen and whether to predict other players during the freeze."),
 			Localizable("Keep the defaults unless you play with high ping; then try one option at a time and compare."),
 			Localizable("These options only change prediction on your client; what other players see is not affected."),
 		},

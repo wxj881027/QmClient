@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | 本体：%s | 分身：%s
 
-%d/%d clips enabled · %s
-== 已启用 %d/%d 段 · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB（%.1f KiB/s）
 
@@ -650,6 +647,9 @@ Add clan name
 Add command
 == 添加命令
 
+Add current cut to the export list
+== 将当前片段加入导出列表
+
 Add debug dummy to server (Debug build only)
 == 向服务器添加调试用分身（仅 Debug 构建）
 
@@ -794,9 +794,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == 调整 DDRace 专用的 HUD 部分，例如队伍状态、冻结条和竞速时间。
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== 调整掩盖延迟的辅助功能，例如取消抗延迟、在冻结时使用预测边距。
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == 调整不属于标准 DDNet HUD 的 TClient 专属 HUD 元素。
 
@@ -838,18 +835,6 @@ Aim bind
 
 Air jump
 == 空中跳跃
-
-Alias of poses_close
-== poses_close 的别名
-
-Alias of poses_open
-== poses_open 的别名
-
-Alias of poses_render
-== poses_render 的别名
-
-Alias of poses_video
-== poses_video 的别名
 
 Alignment
 == 对齐
@@ -934,6 +919,9 @@ Allow mic permission in system settings, then reopen voice
 
 Allow notification access in Windows settings
 == 请在 Windows 设置中允许访问通知
+
+Allow other clients to identify QmClient
+== 允许其他客户端识别 QmClient
 
 Allow voting to kick players
 == 允许投票踢出玩家
@@ -1336,12 +1324,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == 刷新时是否自动获取回放信息
-
-Auto gain control for mic
-== 自动平衡麦克风音量
-
-Auto gain control for mic (AGC, experimental)
-== 自动平衡麦克风音量（AGC，实验性）
 
 Auto greet friend on map join
 == 好友进图自动打招呼
@@ -2678,6 +2660,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == 机关门倒计时可跟随 Tee、显示在灵动岛中，也可以同时显示在两处。
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== 设置冻结时的预测降低量，并选择是否继续预测其他玩家的移动。
+
 Choose Logo (PNG / WebP)
 == 选择 Logo（PNG / WebP）
 
@@ -2710,6 +2695,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 彩虹效果按时间循环色相，可分别作用于 Tee、他人、钩子和武器；速度控制循环快慢，模式决定渐变方式，旧队伍色开关决定是否保留原队伍配色。只改本地绘制。
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== 选择显示积分还是游玩时长，设置死亡后是否显示计分板，以及能否滚动玩家列表。
 
 Chooses the font family and weight used by the menus.
 == 选择菜单使用的字体和字重。
@@ -2824,6 +2812,9 @@ Clear Changes
 
 Clear chat messages
 == 清除聊天消息
+
+Clear current cut (right click to clear all cuts)
+== 清除当前片段（右键清除全部片段）
 
 Clear current queue
 == 清空当前队列
@@ -2968,15 +2959,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == 客户端侧自杀保护
-
-Clip %d
-== 片段 %d
-
-Clip list
-== 片段清单
-
-Clips from markers
-== 按标记生成片段
 
 Close
 == 关闭
@@ -3154,21 +3136,6 @@ Completed files will stay on disk.
 
 Completion records unavailable. Try refreshing.
 == 通关记录暂不可用，请尝试刷新。
-
-Compressor attack time (ms)
-== 压缩器攻击时间（毫秒）
-
-Compressor makeup gain (percent)
-== 压缩器补偿增益（百分比）
-
-Compressor ratio (x10)
-== 压缩器比率（x10）
-
-Compressor release time (ms)
-== 压缩器释放时间（毫秒）
-
-Compressor threshold (percent)
-== 压缩器阈值（百分比）
 
 Concurrency
 == 并发数
@@ -3842,6 +3809,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == 当前战队：%s
 
+Current cut is invalid or already added
+== 当前裁剪无效或已添加
+
 Current dummy tee
 == 当前分身
 
@@ -4445,6 +4415,9 @@ Destroy player's lasers on death
 Detailed reason
 == 详细原因
 
+Detect BestClient players
+== 识别 BestClient 玩家
+
 Detect Steam again
 == 重新检测 Steam
 
@@ -4793,20 +4766,8 @@ Downloading…
 Downscaled (0.78)
 == 缩小 (0.78)
 
-Draft
-== 草稿
-
-Draft autosaved
-== 草稿已自动保存
-
 Draft file is empty
 == 草稿文件为空
-
-Draft load failed
-== 草稿加载失败
-
-Draft save failed
-== 草稿保存失败
 
 Draft: %d characters · saved as %s
 == 草稿：%d 个字符 · 文件 %s
@@ -5165,9 +5126,6 @@ Duplicate
 Duplicate chat shortcut title
 == 聊天快捷项标题重复
 
-Duplicate clip
-== 复制片段
-
 Duration
 == 持续时间
 
@@ -5260,9 +5218,6 @@ Edges
 
 Edit
 == 更改
-
-Edit (%d clips)
-== 剪辑（%d 段）
 
 Edit audio pack
 == 编辑音频包
@@ -5459,9 +5414,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
 == 启用客户端发起的自杀（K 键 / kill 命令）
 
-Enable clip
-== 启用片段
-
 Enable collision hitboxes
 == 启用碰撞箱
 
@@ -5476,9 +5428,6 @@ Enable connections from vanilla 0.6 clients
 
 Enable controller
 == 启用控制器
-
-Enable custom prediction margin when frozen
-== 冻结时启用自定义预测边距
 
 Enable custom procedural entity colors
 == 启用程序化实体自定义颜色
@@ -5518,9 +5467,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == 启用增强激光特效（辉光+脉冲动画）
-
-Enable enhanced scoreboard presentation
-== 启用增强计分板显示
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == 启用事件触发器（节日期间服务器显示眼睛表情，客户端使用圣诞皮肤）
@@ -5798,9 +5744,6 @@ Enable voice
 Enable voice chat
 == 启用语音聊天
 
-Enable voice filtering (highpass/compressor/limiter)
-== 启用语音滤波（高通/压缩/限幅）
-
 Enable warlist
 == 启用敌对列表
 
@@ -5827,9 +5770,6 @@ Enable/disable replays
 
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 打开/关闭测试命令（又名作弊）（设置仅在初始配置中有效）
-
-Enabled
-== 启用
 
 Enables audio output and selects the playback device.
 == 启用音频输出并选择播放设备。
@@ -6143,9 +6083,6 @@ Export
 Export %d replays
 == 导出 %d 个回放
 
-Export (%d clips)
-== 导出（%d 段）
-
 Export camera path
 == 同步导出镜头路径
 
@@ -6157,6 +6094,9 @@ Export clips separately
 
 Export configuration package
 == 导出配置包
+
+Export cut as a separate demo
+== 另存为新回放文件
 
 Export failed
 == 导出失败
@@ -6464,9 +6404,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 「连接时执行」在建立连接后立即运行，「加入时执行」在进入地图后按延迟运行；多条命令用分号分隔。每次连接只执行一次，不随换图重复。
 
-Fill missing points from replay bounds
-== 用回放首尾补全缺失的入出点
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == 按地址筛选，支持部分匹配，例如 127.0.0.1:8303
 
@@ -6578,12 +6515,6 @@ First finish
 First page in console
 == 控制台第一页
 
-Fit full replay
-== 适合全长
-
-Fit view
-== 适配取景
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 满人服务器改用固定行高计分板，滚轮翻看其余玩家
 
@@ -6616,9 +6547,6 @@ Fluid
 
 Flying
 == 飞行
-
-Focus clip
-== 聚焦片段
 
 Folder
 == 文件夹
@@ -6959,9 +6887,6 @@ Frozen color darkening
 Frozen fire attempt
 == 冻结时尝试开火
 
-Frozen prediction margin
-== 冻结时预测量
-
 FSAA samples
 == 全屏抗锯齿（FSAA）采样倍数
 
@@ -6985,9 +6910,6 @@ Full site set
 
 Full width
 == 全宽
-
-Full-length clip
-== 添加全长片段
 
 Full: uses the complete transition everywhere
 == 完整：所有过渡使用完整时长
@@ -7463,9 +7385,6 @@ Height
 Hello there
 == 你好呀
 
-Help
-== 帮助
-
 Help: %s
 == 帮助：%s
 
@@ -7921,9 +7840,6 @@ Hue speed
 
 Humming
 == 哼歌
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O 设入出点 N 新片段 S 切分 P / Shift+P 预览 Alt 关闭吸附 Shift 微调
 
 i = Receive rate
 == i = 接收速率
@@ -8885,9 +8801,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 只在 Gores 服务器开启，普通服务器保持关闭；自动换枪先配合「有额外武器时」使用，确认不会打断正常切枪。快速输入如果服务器报异常就关掉。
 
-Leave preview
-== 退出预览
-
 Leave solo split mode
 == 退出单刷模式
 
@@ -8899,9 +8812,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Steam 版或需要计时就开启；便携版可以关闭。自动探测失败时再手动填路径，换盘后重新探测。
-
-Leave the pose session
-== 离开姿态会话
 
 Left
 == 左
@@ -8977,9 +8887,6 @@ Limit cursor to game window
 
 Limit information in spectator mode
 == 限制观战模式中的信息
-
-Limiter threshold (percent)
-== 限幅器阈值（百分比）
 
 Line
 == 直线
@@ -9464,9 +9371,6 @@ Map folders
 Map name
 == 地图名称
 
-Map name or path:
-== 地图名称或路径：
-
 Map not downloaded yet — join the server to preview it
 == 地图尚未下载，进入服务器下载后即可预览
 
@@ -9569,8 +9473,14 @@ Margin when notification is docked
 Mark demo
 == 标记回放
 
+Mark the beginning of a cut (right click to reset)
+== 标记裁剪起点 (右键重置)
+
 Mark the beginning of a demo cut
 == 标记回放剪辑起点
+
+Mark the end of a cut (right click to reset)
+== 标记裁剪终点 (右键重置)
 
 Mark the end of a demo cut
 == 标记回放剪辑终点
@@ -10007,9 +9917,6 @@ Move a friend category to a position
 Move and switch
 == 移动并切换
 
-Move down
-== 下移
-
 Move down (decrease priority)
 == 下移（降低优先级）
 
@@ -10027,9 +9934,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == 移动到分类
-
-Move up
-== 上移
 
 Move up (increase match color priority)
 == 上移（提高匹配颜色优先级）
@@ -10400,9 +10304,6 @@ New category name
 New cfg
 == 新建 cfg
 
-New clip
-== 新片段
-
 New features
 == 新功能
 
@@ -10489,9 +10390,6 @@ Ninja pickup
 
 No
 == 否
-
-No .map files in this folder
-== 这个文件夹里没有 .map 文件
 
 No ammunition
 == 弹药耗尽
@@ -10625,15 +10523,6 @@ No login required
 No Logo selected
 == 尚未选择 Logo
 
-No map
-== 无地图
-
-No map matches the typed name
-== 没有匹配输入的地图
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== 在 maps/ 和 downloadedmaps/ 里没有找到名为“%s”的地图
-
 No map play history yet
 == 暂无地图游玩历史
 
@@ -10672,9 +10561,6 @@ No members online. Follow to see members when they come online.
 
 No menu background image
 == 不显示菜单背景图
-
-No noise reduction
-== 不降噪
 
 No obvious anomaly
 == 暂无明显异常
@@ -10798,15 +10684,6 @@ Nodes
 
 Noise
 == 噪点
-
-Noise reduction mode
-== 降噪模式
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== 噪声抑制模式（0=关闭 1=简单 2=RNNoise）
-
-Noise suppression strength (percent)
-== 噪声抑制强度（百分比）
 
 Non-friends use default skin
 == 非好友使用默认皮肤
@@ -10973,6 +10850,9 @@ Ok
 Old chat style: no tee icons, no background
 == 旧版聊天样式：不显示 Tee 图标，不显示背景
 
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== 达到保存上限后旧文件会被删掉，想留的回放记得另存一份。
+
 Old single-segment hook collision line
 == 旧版单段钩子辅助线
 
@@ -10984,6 +10864,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == 开
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== 在 0.6 服务器上，其他客户端和部分服务器列表可通过 CCID 识别你使用的 QmClient。此开关不影响 QmClient 中心服同步。
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 一个键放多条命令时先确认顺序，避免后一条覆盖前一条的状态；改键后到总览里检查冲突。组合键不要和系统快捷键冲突。
@@ -11323,9 +11206,6 @@ Output switch
 
 Output voice debug log
 == 输出语音调试日志
-
-Output:
-== 输出：
 
 Overall sponsor title badge color
 == 赞助头衔整体颜色
@@ -11687,9 +11567,6 @@ Pistol
 Pistol guide line
 == 手枪辅助线
 
-Pixel budget
-== 像素预算
-
 Pixel: Layer Shift
 == 像素风：层移
 
@@ -12017,6 +11894,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == 游玩时长查询失败，稍后重试。
 
+Please add a valid cut first
+== 请先添加有效裁剪片段
+
 Please balance teams!
 == 队伍人数不平衡！
 
@@ -12070,30 +11950,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 用于外部控制台的端口
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== 姿态捕捉像素预算（百万像素）（0 = 不限）
-
-Pose file
-== 合影文件
-
-Pose preview
-== 合影预览
-
-Pose render fills the background with the entity layer
-== 姿态渲染用实体层填充背景
-
-Pose render output format (0 = png, 1 = webp)
-== 姿态渲染输出格式（0 = png，1 = webp）
-
-Pose render supersampling scale (1-4)
-== 姿态渲染超采样倍率（1-4）
-
-Pose render unsharp mask strength (0 = off)
-== 姿态渲染锐化遮罩强度（0 = 关闭）
-
-Poses
-== 姿态
 
 Position
 == 位置
@@ -12208,9 +12064,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == 预测余量
-
-Prediction margin when frozen
-== 冻结时的预测边距
 
 Prediction time
 == 预测耗时
@@ -12332,14 +12185,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == 按键编辑器打开时用于预览按键的可见度
 
-Preview clip
-== 预览片段
+Preview cut (P)
+== 预览片段 (P)
 
 Preview dummy nameplate
 == 预览分身名牌
-
-Preview enabled clips (Shift+P)
-== 串播预览（Shift+P）
 
 Preview failed. Check the image and Logo, then retry.
 == 预览失败，请检查图片和 Logo 后重试。
@@ -13085,9 +12935,6 @@ Reconnect as new player
 Reconnect in %d sec
 == %d 秒后重新连接
 
-Record a MomentCap .poses scene to a video
-== 将 MomentCap .poses 场景录制为视频
-
 Record chat replays.
 == 录制聊天回放
 
@@ -13385,12 +13232,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 靠近终点时自动给你的 Tee 改名，让通关记录使用你预先准备的名字。
 
-Render
-== 渲染
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== 将 MomentCap .poses 文件渲染为截图（可选 1-4 倍超采样、实体层叠加、锐化 0-100）
-
 Render all custom colored feet as white feet skin
 == 将所有自定义脚部颜色渲染为白色
 
@@ -13423,9 +13264,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 窗口在后台时仍渲染画面
-
-Render pose file
-== 渲染合影文件
 
 Render preset
 == 渲染预设
@@ -13696,9 +13534,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == 重置前先导出配置或记下关键项；一次只重置确定不要的改动，尤其是画面、按键和网络相关变量，避免把整套手感清掉。
-
-Resolution:
-== 分辨率：
 
 Resource preview VRAM budget override (MB, 0=auto)
 == 资源预览显存预算覆盖（MB，0=自动）
@@ -14105,9 +13940,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == 本图有 %d 个存档 · 输入 /qm yes 读取
 
-Saving draft
-== 正在保存草稿
-
 Saving…
 == 正在保存…
 
@@ -14134,9 +13966,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == 按 ping 比例缩放不确定性时长（100=1.0 倍）
-
-Scanning the map folders...
-== 正在扫描地图目录……
 
 Score
 == 分数
@@ -14315,9 +14144,6 @@ Search players or clans
 Search presets
 == 搜索预设
 
-Search results
-== 搜索结果
-
 Search settings by title, feature, or keyword
 == 按标题、功能或关键字搜索设置
 
@@ -14404,9 +14230,6 @@ Select export
 
 Select map
 == 选择地图
-
-Select map for the pose file
-== 为合影文件选择地图
 
 Select the country flag for each player
 == 为每名玩家选择国旗
@@ -14690,14 +14513,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == 设置全屏模式：0=无全屏，1=纯全屏，2=桌面全屏，3=窗口全屏
 
-Set in point
-== 设入点
-
 Set microphone mute state (0=on, 1=mute)
 == 设置麦克风静音状态（0=开启，1=静音）
-
-Set out point
-== 设出点
 
 Set practice respawn point
 == 设置练习重生点
@@ -14822,9 +14639,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == 服务器浏览器名称/地图分栏中分配给名称列的千分比
 
-Sharpen
-== 锐化
-
 Shield pickup range
 == 护盾拾取范围
 
@@ -14866,9 +14680,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 越过起跑线后显示最佳成绩的残影
-
-Show a MomentCap .poses file in game (no export)
-== 在游戏中查看 MomentCap .poses 文件（不导出）
 
 Show a per-character wave on text titles locally
 == 在本机为文字头衔显示逐字波动
@@ -15107,9 +14918,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == 在计分板中显示敌对颜色
 
-Show enemy color in spectator menu
-== 在旁观菜单中显示敌对颜色
-
 Show enemy colors in chat
 == 聊天框中显示敌对玩家的颜色
 
@@ -15127,9 +14935,6 @@ Show entities
 
 Show entities only (hide textures)
 == 使用实体层预览（隐藏贴图）
-
-Show entity layer
-== 显示实体层
 
 Show existing saves
 == 查看已有存档
@@ -16064,12 +15869,6 @@ Silky capsule
 Simple
 == 简单
 
-Simple noise reduction
-== 简单降噪
-
-Simple noise reduction strength
-== 简单降噪强度
-
 Singing
 == 唱歌
 
@@ -16210,9 +16009,6 @@ Skins directory
 
 Skip
 == 跳过
-
-Skip clip
-== 跳过片段
 
 Skip existing files
 == 跳过已存在的文件
@@ -16547,9 +16343,6 @@ Sphere
 Spin pop
 == 旋转弹出
 
-Split at playhead
-== 在播放头切分
-
 Split main and dummy into different teams for solo-run sync
 == 本体和分身分别进队，方便开局 solo 同步（部分地图不好同步时使用）
 
@@ -16810,6 +16603,9 @@ Stop practice
 
 Stop preview
 == 停止预览
+
+Stop preview (P)
+== 停止预览 (P)
 
 Stop record
 == 停止录制
@@ -17125,9 +16921,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == 接管未知服务器消息
-
-Take photo
-== 拍一张
 
 Taper trail ends
 == 轨迹末端渐细
@@ -17795,12 +17588,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == 这是所有界面动画的总开关
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== 此开关仅保留旧配置。当前录音只使用手动设置的麦克风音量，开启后也不会自动调节增益。
-
-This map path cannot be used.
-== 这个地图路径不能使用。
-
 This name cannot be used for files and folders
 == 此名称不能用于文件和文件夹
 
@@ -17815,9 +17602,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 该玩家没有战队，请切换为「按玩家」添加
-
-This pose file does not record a map. Choose the map used for rendering.
-== 该合影文件没有记录地图，请选择用于渲染的地图。
 
 This preset has no built-in cfg
 == 这个预设没有内置 cfg。
@@ -17989,9 +17773,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 处理不活跃玩家前等待的时间（单位：分钟）
-
-Timeline
-== 时间轴
 
 Timeout code to use for dummy
 == 要使用的分身超时代码
@@ -18491,9 +18272,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == 「自动录制 demo」「结束时截图」「自动计分板截图」「自动 CSV」各自在对应事件触发写盘；「最大数量」到达后删除最旧文件，0 表示不限。「demo 目录」「截图目录」为空时使用默认存档路径。「截图水印」在保存时叠加自定义文字、时间、地图名和位置。
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== 「增强计分板」替换默认排版；「查分」从 DDStats 拉取玩家分数或游戏时长并缓存，「死亡后显示」在复活前保留计分板，「滚动模式」把行高固定并用滚轮浏览。「筛选」在绘制前按名字或战队过滤，清空后恢复全部。
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == 「镜头漂移」按移动速度给镜头加一个反向偏移，强度和反向开关控制方向，平滑度控制跟随速度；「动态 FOV」随速度拉宽视野，强度和阻尼独立。「即时开镜反转」让相反方向缩放键立即反向，而不是等原动画结束；「界面缩放」和「宽高比预设」只改画面排版。
 
@@ -18592,12 +18370,6 @@ Type
 
 Type a folder path
 == 输入文件夹路径
-
-Type a map name or choose one from the list.
-== 请先填写地图名或从列表中选择。
-
-Type a map name or pick one below
-== 输入地图名，或在下方选择
 
 Type a word; results filter as you type across cards and config names.
 == 搜索框对卡片标题、功能名称、配置变量名和别名做实时匹配，输入即过滤结果；查询会忽略常见问句词，并支持按配置名直接定位。它不修改任何设置。
@@ -19058,9 +18830,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == 本地时间使用 12 小时制
 
-Use a fixed prediction margin while frozen
-== 冻结时使用固定预测量
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 使用另一套 antiping 平滑算法，与 cl_antiping_smooth 不兼容
 
@@ -19087,9 +18856,6 @@ Use current skin and colors
 
 Use custom chat bubble colors
 == 使用自定义消息气泡颜色
-
-Use custom clip names
-== 使用自定义片段名
 
 Use custom colors
 == 使用自定义颜色
@@ -19126,9 +18892,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 使用高带宽模式。服务器所需的带宽加倍。仅限局域网使用
-
-Use I and O to mark a clip, or add the full replay.
-== 按 I 和 O 标记片段，也可以添加整个回放。
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == 使用 K 键自杀（重新开始），Q 键暂停并旁观其他玩家。其他按键绑定可在设置中查看。
@@ -19373,9 +19136,6 @@ View the developers, contributors, and project links
 View the people supporting QmClient development
 == 查看支持 QmClient 开发的成员
 
-View the selected pose file
-== 查看选中的合影文件
-
 Violet gradient
 == 紫罗兰渐变
 
@@ -19447,9 +19207,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == 语音距离半径（格）
-
-Voice group mode
-== 语音分组模式
 
 Voice input device (empty=default)
 == 语音输入设备（空为默认）
@@ -19816,6 +19573,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == 离开区域时显示哪些消息；使用 0 表示正常区域
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== 在线游戏时会直接访问 BestClient 的第三方服务。开启「显示 Qm 标识」后，计分板会显示 BC。
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == 自己的角色被冻结后，按设定的时长逐步缩短预测提前量，直到设定上限，使画面更接近服务器位置。
@@ -20551,10 +20311,6 @@ Highlight held hammer and hook inputs while frozen
 == 冻结时高亮你按住的锤子和钩子输入。
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== 先设一个有限的保留数量，避免长期对局把磁盘写满；想留的 demo 及时复制到别处。水印只在分享截图时需要，日常截图可以关掉。
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == 只开自己需要的图标，方向和锤钩分开看更清楚；颜色和冻结特效拉开对比。他人提示依赖服务器，缺失时不要当成自己按键没生效。
 
@@ -20637,14 +20393,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s 秒
-
-[Demo workbench]
-Redo
-== 重做
-
-[Demo workbench]
-Undo
-== 撤销
 
 [Direct touch input]
 Active action

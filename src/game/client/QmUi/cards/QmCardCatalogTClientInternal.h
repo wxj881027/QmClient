@@ -371,10 +371,7 @@ namespace qm_tclient_cards
 			return HashValueFnv1a64(Hash, g_Config.m_QmJellyTee);
 		}
 		if(str_comp(pStableCardId, "tclient:anti-latency-tools") == 0)
-		{
-			Hash = HashValueFnv1a64(Hash, g_Config.m_QmRemoveAnti);
-			return HashValueFnv1a64(Hash, g_Config.m_QmPredMarginInFreeze);
-		}
+			return HashValueFnv1a64(Hash, g_Config.m_QmRemoveAnti);
 		if(str_comp(pStableCardId, "tclient:player-indicator") == 0)
 		{
 			Hash = HashValueFnv1a64(Hash, g_Config.m_QmIndicatorVariableDistance);

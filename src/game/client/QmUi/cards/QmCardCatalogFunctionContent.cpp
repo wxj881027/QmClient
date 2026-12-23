@@ -416,13 +416,14 @@ void CMenus::RenderQmFunctionMiniFeaturesContent(CUIRect &Content, float LineHei
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
 		{
 			{&g_Config.m_QmClientShowBadge, "Show Qm badge", Localize("Show Qm badge")},
+			{&g_Config.m_QmClientAnnounceCcid, "Allow other clients to identify QmClient", Localize("Allow other clients to identify QmClient")},
+			{&g_Config.m_QmClientDetectBestclient, "Detect BestClient players", Localize("Detect BestClient players")},
 		},
 		CurrentSettingsContentMetrics(), !PrewarmOnly);
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
 		{},
 		CurrentSettingsContentMetrics(), !PrewarmOnly);
-	// 计分板相关的 5 项（更好的计分板/积分检查/死亡后显示/滚轮滚动/过滤器）只在 qm:better_scoreboard 卡里渲染一次，
-	// 这里不再重复，避免同一条配置在两张卡里各出现一遍。
+	// 计分板选项统一由 qm:better_scoreboard 卡片渲染。
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, Content,
 		{
 			{&g_Config.m_QmHideJoinServerInfo, "Hide server information on join", Localize("Hide server information on join")},

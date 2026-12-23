@@ -34,6 +34,7 @@
 #include <game/client/components/qmclient/gores_drown_observation.h>
 #include <game/client/components/qmclient/map_history_storage.h>
 #include <game/client/components/qmclient/modes.h>
+#include <game/client/components/qmclient/scoreboard_client_marker.h>
 #include <game/client/components/qmclient/weapon_animation.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
@@ -1215,8 +1216,12 @@ void CTClient::DoFinishCheck()
 		Msg.m_UseCustomColor = Conn == 0 ? g_Config.m_ClPlayerUseCustomColor : g_Config.m_ClDummyUseCustomColor;
 		Msg.m_ColorBody = Conn == 0 ? g_Config.m_ClPlayerColorBody : g_Config.m_ClDummyColorBody;
 		Msg.m_ColorFeet = Conn == 0 ? g_Config.m_ClPlayerColorFeet : g_Config.m_ClDummyColorFeet;
+		if(!Client()->IsSixup())
+			scoreboard_client_marker::ApplyColors06(Msg, Msg.m_ColorBody, Msg.m_ColorFeet, g_Config.m_QmClientAnnounceCcid);
 		if(Client()->SendPackMsg(Conn, &Msg, MSGFLAG_VITAL) != 0)
 			return false;
+		if(!Client()->IsSixup())
+			GameClient()->m_aCcidAnnouncements[Conn].Sent(g_Config.m_QmClientAnnounceCcid, false, time_get_nanoseconds());
 		// 终点临时改名由本组件自己的 pending/超时状态管理，不能进入通用
 		// SendInfo 重发路径，否则会被配置名字覆盖并重复弹通知。
 		GameClient()->m_aCheckInfo[Conn] = -1;

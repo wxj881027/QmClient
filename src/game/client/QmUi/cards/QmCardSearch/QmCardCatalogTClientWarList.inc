@@ -23,7 +23,6 @@ namespace
 		{Localizable("Settings"), nullptr, "设置"},
 		{Localizable("Target group"), nullptr, "目标群组"},
 		{Localizable("Show clan for enemies"), nullptr, "敌对玩家显示战队"},
-		{Localizable("Show enemy color in spectator menu"), nullptr, "旁观选择中显示颜色"},
 		{Localizable("Edit Entry"), nullptr, "编辑条目"},
 		{Localizable("War Entries"), nullptr, "敌对条目"},
 		{Localizable("War Groups"), nullptr, "敌对群组"},
@@ -36,7 +35,6 @@ namespace
 		{nullptr, "qm_warlist_chat", nullptr},
 		{nullptr, "qm_warlist_scoreboard", nullptr},
 		{nullptr, "qm_warlist_show_clan_if_war", nullptr},
-		{nullptr, "qm_warlist_spectate", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:tclient-warlist", deck_tclient_warlist);
 }

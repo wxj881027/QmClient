@@ -1,7 +1,15 @@
+#include <base/system.h>
+
+#include <engine/shared/http_curl.h>
+
+#include <game/client/components/qmclient/bestclient_detection.h>
 #include <game/client/components/qmclient/qm_realtime.h>
 #include <game/client/components/qmclient/qmclient_users_parse_job.h>
 
 #include <gtest/gtest.h>
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+#include <test/support/http_curl_test_peer.h>
+#endif
 #include <test/support/job_wait.h>
 
 #include <cstring>
@@ -347,3 +355,221 @@ TEST(QmClientUsersParseJob, NewerSnapshotSupersedesFailedWorkerWithoutPublishing
 	EXPECT_EQ(pJob->PublishResult(true, [&](auto &) { ++Calls; return true; }), EPublish::SUPERSEDED);
 	EXPECT_EQ(Calls, 0);
 }
+
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+namespace
+{
+	using namespace std::chrono_literals;
+
+	class CListHttp : public IHttp
+	{
+	public:
+		int m_Runs = 0;
+		std::shared_ptr<CHttpRequestCurl> m_pLast;
+		void Run(std::shared_ptr<IHttpRequest> pRequest) override
+		{
+			++m_Runs;
+			m_pLast = std::static_pointer_cast<CHttpRequestCurl>(std::move(pRequest));
+		}
+		bool HasIpresolveBug() const override { return false; }
+	};
+
+	class QmBestClientDetection : public ::testing::Test
+	{
+	protected:
+		static constexpr const char *LIST = R"({"192.0.2.1:8303":["Tee"]})";
+		CUsersParseEngine m_Engine;
+		CListHttp m_Http;
+		NETADDR m_Server{};
+		bestclient::TPlayers m_Players{};
+		bestclient::CDetection m_Detection;
+
+		void SetUp() override
+		{
+			ASSERT_EQ(net_addr_from_str(&m_Server, "192.0.2.1:8303"), 0);
+			str_copy(m_Players[2], "Tee");
+		}
+
+		void Update(std::chrono::seconds Now)
+		{
+			m_Detection.OnSnapshot(m_Server, m_Players);
+			m_Detection.Update(&m_Server, m_Http, m_Engine, Now);
+		}
+
+		void ParseResponse(std::chrono::seconds Now, const char *pJson = LIST)
+		{
+			ASSERT_NE(m_Http.m_pLast, nullptr);
+			ASSERT_EQ(CHttpRequestCurlTestPeer::Body(*m_Http.m_pLast, pJson), std::strlen(pJson));
+			CHttpRequestCurlTestPeer::CompleteResponse(*m_Http.m_pLast, 200);
+			Update(Now);
+			ASSERT_EQ(m_Engine.m_vAccepted.size(), 1u);
+			CJobPool Pool;
+			ASSERT_TRUE(Pool.TryInit(1));
+			auto pJob = std::move(m_Engine.m_vAccepted.front());
+			m_Engine.m_vAccepted.clear();
+			ASSERT_TRUE(Pool.TryAdd(pJob));
+			ASSERT_TRUE(WaitForJobDone(*pJob));
+			Pool.Shutdown();
+		}
+	};
+
+	TEST_F(QmBestClientDetection, OfflineAndDisabledDoNotRequestAndActiveFetchIsSingleFlight)
+	{
+		m_Detection.Update(nullptr, m_Http, m_Engine, 0s);
+		m_Detection.Update(&m_Server, m_Http, m_Engine, 0s);
+		ASSERT_EQ(m_Http.m_Runs, 0);
+		Update(1s);
+		Update(2s);
+		Update(3s);
+		ASSERT_EQ(m_Http.m_Runs, 1);
+		const auto &pTask = m_Http.m_pLast;
+		ASSERT_NE(pTask, nullptr);
+		EXPECT_STREQ(pTask->Url(), "https://150.241.70.188:8779/users.json");
+		EXPECT_EQ(pTask->Dest(), nullptr);
+		EXPECT_GT(pTask->RequestTimeoutMs(), 0);
+		EXPECT_FALSE(CHttpRequestCurlTestPeer::RequestHeaders(*pTask));
+		m_Detection.Reset();
+		EXPECT_TRUE(pTask->IsAbortRequested());
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 3s));
+	}
+
+	TEST_F(QmBestClientDetection, PublishesOnlyAfterWorkerAndClearsImmediatelyOnValidEmpty)
+	{
+		Update(0s);
+		ParseResponse(1s);
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 1s));
+		Update(1s);
+		EXPECT_TRUE(m_Detection.Matches(2, "Tee", 1s));
+		EXPECT_FALSE(m_Detection.Matches(2, "Other", 1s));
+		Update(30s);
+		EXPECT_EQ(m_Http.m_Runs, 1);
+		Update(35s);
+		ASSERT_EQ(m_Http.m_Runs, 2);
+		ParseResponse(36s, "[]");
+		Update(36s);
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 36s));
+	}
+
+	TEST_F(QmBestClientDetection, RequestRequiresHttpsAndCapsTheReceivedBody)
+	{
+		Update(0s);
+		ASSERT_NE(m_Http.m_pLast, nullptr);
+		std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> pHandle(curl_easy_init(), curl_easy_cleanup);
+		ASSERT_NE(pHandle, nullptr);
+		CHttpRequestCurl Plain("http://example.invalid/");
+		Plain.AllowInsecureProtocol();
+		Plain.RequireHttpsWithCa("unused");
+		EXPECT_FALSE(CHttpRequestCurlTestPeer::Prepare(Plain, pHandle.get()));
+		curl_easy_reset(pHandle.get());
+		CHttpRequestCurl EmptyCa("https://example.invalid/");
+		EmptyCa.RequireHttpsWithCa("");
+		EXPECT_FALSE(CHttpRequestCurlTestPeer::Prepare(EmptyCa, pHandle.get()));
+		curl_easy_reset(pHandle.get());
+#if LIBCURL_VERSION_NUM >= 0x074d00 && defined(CONF_FAMILY_WINDOWS)
+		ASSERT_TRUE(CHttpRequestCurlTestPeer::Prepare(*m_Http.m_pLast, pHandle.get()));
+#endif
+		EXPECT_EQ(CHttpRequestCurlTestPeer::Body(*m_Http.m_pLast, std::string(bestclient::MAX_BYTES + 1, ' ')), 0u);
+		CHttpRequestCurlTestPeer::CompleteResponse(*m_Http.m_pLast, 200);
+		Update(1s);
+		EXPECT_EQ(m_Engine.m_Attempts, 0);
+	}
+
+	TEST_F(QmBestClientDetection, DisableRemovesPublishedMatchAndAbortsQueuedParse)
+	{
+		Update(0s);
+		ParseResponse(1s);
+		Update(1s);
+		ASSERT_TRUE(m_Detection.Matches(2, "Tee", 1s));
+		Update(35s);
+		CHttpRequestCurlTestPeer::Body(*m_Http.m_pLast, LIST);
+		CHttpRequestCurlTestPeer::CompleteResponse(*m_Http.m_pLast, 200);
+		Update(36s);
+		ASSERT_EQ(m_Engine.m_vAccepted.size(), 1u);
+		m_Detection.Reset();
+		EXPECT_EQ(m_Engine.m_vAccepted.front()->State(), IJob::STATE_ABORTED);
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 36s));
+		m_Detection.Update(nullptr, m_Http, m_Engine, 90s);
+		EXPECT_EQ(m_Http.m_Runs, 2);
+	}
+
+	TEST_F(QmBestClientDetection, RenameOrSlotReuseInvalidatesEvenACompletedWorker)
+	{
+		Update(0s);
+		ParseResponse(1s);
+		m_Players[2] = {};
+		m_Detection.OnSnapshot(m_Server, m_Players);
+		str_copy(m_Players[2], "Tee");
+		Update(2s);
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 2s));
+		Update(36s);
+		ParseResponse(37s);
+		Update(37s);
+		ASSERT_TRUE(m_Detection.Matches(2, "Tee", 37s));
+		str_copy(m_Players[2], "Other");
+		Update(38s);
+		EXPECT_FALSE(m_Detection.Matches(2, "Other", 38s));
+		str_copy(m_Players[2], "Tee");
+		Update(39s);
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 39s));
+	}
+
+	TEST_F(QmBestClientDetection, SwitchAndReconnectDiscardRequestsAndCompletedResults)
+	{
+		Update(0s);
+		const auto pOld = m_Http.m_pLast;
+		m_Server.port++;
+		Update(3s);
+		EXPECT_TRUE(pOld->IsAbortRequested());
+		EXPECT_EQ(m_Http.m_Runs, 1);
+		CHttpRequestCurlTestPeer::CompleteResponse(*pOld, 200);
+		Update(4s);
+		EXPECT_EQ(m_Http.m_Runs, 2);
+		EXPECT_EQ(m_Engine.m_Attempts, 0);
+		ParseResponse(5s, R"({"192.0.2.1:8304":["Tee"]})");
+		m_Detection.Reset();
+		Update(7s);
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 7s));
+		EXPECT_EQ(m_Http.m_Runs, 3);
+	}
+
+	TEST_F(QmBestClientDetection, TlsFailureAndTimeoutBackOffWithoutExtendingCache)
+	{
+		Update(0s);
+		ParseResponse(1s);
+		Update(1s);
+		Update(35s);
+		ASSERT_EQ(m_Http.m_Runs, 2);
+		CHttpRequestCurlTestPeer::Complete(*m_Http.m_pLast, nullptr, CURLE_PEER_FAILED_VERIFICATION);
+		Update(36s);
+		EXPECT_EQ(m_Engine.m_Attempts, 1);
+		EXPECT_TRUE(m_Detection.Matches(2, "Tee", 59s));
+		EXPECT_FALSE(m_Detection.Matches(2, "Tee", 60s));
+		Update(70s);
+		ASSERT_EQ(m_Http.m_Runs, 3);
+		CHttpRequestCurlTestPeer::Complete(*m_Http.m_pLast, nullptr, CURLE_OPERATION_TIMEDOUT);
+		Update(71s);
+		Update(115s);
+		EXPECT_EQ(m_Http.m_Runs, 3);
+		Update(135s);
+		EXPECT_EQ(m_Http.m_Runs, 4);
+	}
+
+	TEST_F(QmBestClientDetection, RejectsRedirectAndRespectsUnavailableServiceRetryAfter)
+	{
+		Update(0s);
+		CHttpRequestCurlTestPeer::CompleteResponse(*m_Http.m_pLast, 302);
+		Update(1s);
+		EXPECT_EQ(m_Engine.m_Attempts, 0);
+		Update(35s);
+		ASSERT_EQ(m_Http.m_Runs, 2);
+		CHttpRequestCurlTestPeer::Header(*m_Http.m_pLast, "Retry-After: 120\r\n");
+		CHttpRequestCurlTestPeer::CompleteResponse(*m_Http.m_pLast, 503);
+		Update(36s);
+		Update(110s);
+		EXPECT_EQ(m_Http.m_Runs, 2);
+		Update(157s);
+		EXPECT_EQ(m_Http.m_Runs, 3);
+		EXPECT_EQ(m_Engine.m_Attempts, 0);
+	}
+}
+#endif

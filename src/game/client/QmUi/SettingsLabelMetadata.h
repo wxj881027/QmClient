@@ -29,7 +29,6 @@ inline const SSettingsLabelMetadata *SettingsLabelMetadata(const char *pId)
 		{"qmclient-translate-llm-endpoint-optional", Localizable("Endpoint"), Localizable("Optional")},
 		{"qmclient-translate-llm-concurrency", Localizable("Concurrency"), Localizable("0 = auto")},
 		{"Enable thinking mode (slower)", Localizable("Enable thinking mode"), Localizable("Enable LLM thinking mode (may increase response time)")},
-		{"Auto gain control for mic (AGC, experimental)", Localizable("Auto gain control for mic"), Localizable("This legacy switch is saved, but microphone capture currently uses only the manual mic volume.")},
 		{"qm-steam-client-path", Localizable("Steam client path"), Localizable("Leave empty to detect automatically")},
 	};
 	if(pId != nullptr)

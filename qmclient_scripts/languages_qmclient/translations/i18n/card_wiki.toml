@@ -735,22 +735,6 @@ turkish = "Takım durumu, donma çubukları ve yarış süresi gibi DDRace'e öz
 polish = "Dostosowuje elementy HUD specyficzne dla DDRace, takie jak stan drużyny, paski zamrożenia i czas wyścigu."
 
 [[message]]
-key = "Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze."
-[message.translations]
-simplified_chinese = "调整掩盖延迟的辅助功能，例如取消抗延迟、在冻结时使用预测边距。"
-traditional_chinese = "調整用來掩蓋延遲的輔助功能，例如關閉 antiping、預測凍結時的餘量。"
-japanese = "遅延を隠す補助機能を調整します。アンチピングを切る、フリーズ中の予測マージンなどです。"
-korean = "지연을 가리는 보조 기능을 조정합니다. 안티핑 해제나 얼어붙었을 때의 예측 여백 등입니다."
-russian = "Настраивает помощники, скрывающие задержку, например отключение антипинга и запас предсказания при заморозке."
-german = "Stellt Hilfen ein, die Latenz verbergen, etwa Anti-Ping abschalten und Vorhersage-Spanne im gefrorenen Zustand."
-spanish = "Ajusta las ayudas que ocultan la latencia, como quitar el antiping y el margen de predicción al estar congelado."
-french = "Ajuste les aides qui masquent la latence, comme désactiver l'antiping et la marge de prédiction en gel."
-brazilian_portuguese = "Ajusta os auxílios que escondem a latência, como desativar o antiping e a margem de predição no congelamento."
-portuguese = "Ajusta os auxílios que escondem a latência, como desativar o antiping e a margem de predição em congelamento."
-turkish = "Gecikmeyi gizleyen yardımcıları ayarlar; örneğin antiping'i kapatma ve donmuşken tahmin marjı."
-polish = "Dostosowuje ułatwienia ukrywające opóźnienie, np. wyłączenie antiping i margines przewidywania podczas zamrożenia."
-
-[[message]]
 key = "Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD."
 [message.translations]
 simplified_chinese = "调整不属于标准 DDNet HUD 的 TClient 专属 HUD 元素。"
@@ -6591,22 +6575,6 @@ turkish = "Demoları otomatik kaydet veya bir ekran görüntüsü seçeneğini a
 polish = "Włącz Automatycznie nagrywaj dema lub opcję zrzutów, ustaw Maks. dema albo Maks. zrzutów ekranu i wpisz Katalog nagrań demo lub Katalog zrzutów ekranu, aby przenieść pliki."
 
 [[message]]
-key = "Turn on \"Better scoreboard\", then enable what you need: \"Scoreboard point check\", \"Show scoreboard after death\" or \"Scroll mode\"."
-[message.translations]
-simplified_chinese = "「增强计分板」替换默认排版；「查分」从 DDStats 拉取玩家分数或游戏时长并缓存，「死亡后显示」在复活前保留计分板，「滚动模式」把行高固定并用滚轮浏览。「筛选」在绘制前按名字或战队过滤，清空后恢复全部。"
-traditional_chinese = "「增強計分板」替換預設排版；「查分」從 DDStats 拉取玩家分數或遊戲時長並快取，「死亡後顯示」在復活前保留計分板，「滾動模式」把行高固定並用滾輪瀏覽。「篩選」在繪製前按名字或戰隊過濾，清空後恢復全部。"
-japanese = "より良いスコアボードをオンにし、必要ならスコアボードのポイント確認、死亡後のスコアボード表示、スクロールモードを有効にします。"
-korean = "더 나은 스코어보드를 켜고 필요에 따라 스코어보드 점수 확인, 사망 후 스코어보드 표시, 스크롤 모드를 켜세요."
-russian = "Включите улучшенную таблицу счёта и отметьте нужное: проверка очков, показ после смерти или режим прокрутки."
-german = "Aktiviere das bessere Scoreboard und schalte nach Bedarf Punkteabfrage, Anzeige nach dem Tod oder Scrollmodus ein."
-spanish = "Activa la tabla de puntos mejorada y habilita lo que necesites: consulta de puntos, mostrarla tras morir o modo desplazamiento."
-french = "Active le tableau des scores amélioré, puis ce dont tu as besoin : vérification des points, affichage après la mort ou mode défilement."
-brazilian_portuguese = "Ative o placar melhorado e ligue o que precisar: consulta de pontos, mostrar placar após a morte ou modo rolagem."
-portuguese = "Ativa a tabela de pontuação melhorada e liga o que precisares: consulta de pontos, mostrar após a morte ou modo deslocamento."
-turkish = "Gelişmiş skor tablosunu aç, sonra ihtiyacına göre puan sorgulama, ölüm sonrası gösterim veya kaydırma modunu etkinleştir."
-polish = "Włącz ulepszoną tabelę wyników, a potem to, czego potrzebujesz: sprawdzanie punktów, pokazywanie po śmierci lub tryb przewijania."
-
-[[message]]
 key = "Turn on \"Enable camera drift\" or \"Enable dynamic FOV\", then tune \"Drift intensity\" and \"Dynamic FOV intensity\"; use \"Aspect ratio preset\" to force a view shape."
 [message.translations]
 simplified_chinese = "「镜头漂移」按移动速度给镜头加一个反向偏移，强度和反向开关控制方向，平滑度控制跟随速度；「动态 FOV」随速度拉宽视野，强度和阻尼独立。「即时开镜反转」让相反方向缩放键立即反向，而不是等原动画结束；「界面缩放」和「宽高比预设」只改画面排版。"
@@ -7605,23 +7573,6 @@ turkish = "Güncelleme ve kare hızı sınırları Grafik sayfasına taşındı;
 polish = "Limity częstotliwości aktualizacji i klatek przeniesiono na stronę Grafiki; należą one do ustawień renderowania, nie tutaj."
 
 [[message]]
-key = "Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog."
-context = "card-wiki"
-[message.translations]
-simplified_chinese = "先设一个有限的保留数量，避免长期对局把磁盘写满；想留的 demo 及时复制到别处。水印只在分享截图时需要，日常截图可以关掉。"
-traditional_chinese = "先設一個有限的保留數量，避免長期對局把磁碟寫滿；想留的 demo 及時複製到別處。水印只在分享截圖時需要，日常截圖可以關掉。"
-japanese = "保存数の上限に達すると古いファイルが削除されます。残したいデモは別の場所へコピーしてください。ポーズスクリーンショットの画素予算はここではなく、.poses ファイルのレンダーダイアログにある出力和オプションです。"
-korean = "저장 한도에 도달하면 오래된 파일이 삭제되므로 보관할 데모는 다른 곳에 복사하세요. 포즈 스크린샷 픽셀 예산은 여기에 없고 .poses 파일 렌더링 창의 출력 옵션입니다."
-russian = "При достижении лимита старые файлы удаляются, поэтому скопируйте нужные демо в другое место. Бюджет пикселей для скриншота позы находится не здесь, а в окне рендеринга файла .poses."
-german = "Sobald das Speicherlimit erreicht ist, werden alte Dateien gelöscht; kopiere Demos, die du behalten willst. Das Pixelbudget für Pose-Screenshots steht nicht hier, sondern im Render-Dialog der .poses-Datei."
-spanish = "Al alcanzar el límite se borran los archivos antiguos, así que copia aparte las demos que quieras conservar. El presupuesto de píxeles para capturas de pose no está aquí: es una opción de salida en el diálogo de renderizado de .poses."
-french = "Une fois la limite atteinte, les anciens fichiers sont supprimés : copiez ailleurs les demos à conserver. Le budget de pixels des captures de pose n'est pas ici, c'est une option de rendu dans la fenêtre des fichiers .poses."
-brazilian_portuguese = "Ao atingir o limite, arquivos antigos são excluídos; copie as demos que quiser manter. O orçamento de pixels para capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses."
-portuguese = "Ao atingir o limite, os ficheiros antigos são eliminados; copie as demos que quiser guardar. O orçamento de píxeis das capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses."
-turkish = "Kayıt sınırına ulaşıldığında eski dosyalar silinir; saklamak istediğiniz demoları başka yere kopyalayın. Poz ekran görüntüsü piksel bütçesi burada değil, .poses dosyası render penceresindeki bir çıktı seçeneğidir."
-polish = "Po osiągnięciu limitu stare pliki są usuwane, więc skopiuj dema, które chcesz zachować. Budżet pikseli zrzutu pozy nie jest tutaj: to opcja wyjściowa w oknie renderowania pliku .poses."
-
-[[message]]
 key = "Sets how much motion the interface plays (transitions, card entrance, reorder animations, scroll feel) and the shape of the text caret in every input field."
 context = "card-wiki"
 [message.translations]
@@ -8465,6 +8416,38 @@ brazilian_portuguese = "Os atalhos de +bindmenu ficam reunidos aqui para que voc
 portuguese = "Os atalhos de +bindmenu estão reunidos aqui para não teres de os procurar um a um em Personalizado."
 turkish = "Özel bölümünde ayrı ayrı aramana gerek kalmaması için +bindmenu kısayolları burada bir araya getirildi."
 polish = "Skróty +bindmenu są zebrane w jednym miejscu, więc nie trzeba ich szukać w sekcji „Niestandardowy”."
+
+[[message]]
+key = "Choose how much to reduce prediction while frozen and whether to predict other players during the freeze."
+[message.translations]
+simplified_chinese = "设置冻结时的预测降低量，并选择是否继续预测其他玩家的移动。"
+traditional_chinese = "設定凍結時的預測降低量，並選擇是否繼續預測其他玩家的移動。"
+japanese = "凍結中に予測をどれだけ減らすか、ほかのプレイヤーの動きを予測するかを設定します。"
+korean = "얼어 있는 동안 예측을 얼마나 줄일지, 다른 플레이어의 움직임을 계속 예측할지 설정하세요."
+russian = "Укажите, насколько уменьшать предсказание при заморозке и предсказывать ли в это время движения других игроков."
+german = "Lege fest, wie stark die Vorhersage verringert wird, wenn du eingefroren bist, und ob die Bewegungen anderer Spieler dann vorhergesagt werden."
+spanish = "Elige cuánto reducir la predicción mientras estés congelado y si quieres seguir prediciendo el movimiento de los demás jugadores."
+french = "Réglez la réduction de la prédiction pendant le gel et choisissez si vous voulez continuer à prédire les mouvements des autres joueurs."
+brazilian_portuguese = "Escolha quanto reduzir a previsão enquanto estiver congelado e se deseja continuar prevendo os movimentos dos outros jogadores."
+portuguese = "Escolhe quanto reduzir a previsão enquanto estiveres congelado e se queres continuar a prever os movimentos dos outros jogadores."
+turkish = "Donmuşken tahminin ne kadar azaltılacağını ve diğer oyuncuların hareketlerinin tahmin edilip edilmeyeceğini seç."
+polish = "Wybierz, o ile ograniczyć przewidywanie podczas zamrożenia i czy nadal przewidywać ruchy innych graczy."
+
+[[message]]
+key = "Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list."
+[message.translations]
+simplified_chinese = "选择显示积分还是游玩时长，设置死亡后是否显示计分板，以及能否滚动玩家列表。"
+traditional_chinese = "選擇顯示積分或遊玩時數，設定死亡後是否顯示計分板，以及能否捲動玩家清單。"
+japanese = "表示する統計情報を選び、死亡後のスコアボード表示とプレイヤー一覧のスクロールを個別に設定できます。"
+korean = "표시할 통계를 선택하고 사망 후 점수판 표시 여부와 플레이어 목록 스크롤 여부를 설정하세요."
+russian = "Выберите показатели и укажите, показывать ли таблицу после смерти и разрешить ли прокрутку списка игроков."
+german = "Wähle die Statistiken aus und lege fest, ob die Punktetafel nach dem Tod erscheint und ob du durch die Spielerliste scrollen kannst."
+spanish = "Elige qué estadísticas mostrar, si quieres ver el marcador al morir y si quieres desplazarte por la lista de jugadores."
+french = "Choisissez les statistiques à afficher, puis indiquez si le tableau des scores doit apparaître après la mort et si la liste des joueurs peut défiler."
+brazilian_portuguese = "Escolha quais estatísticas exibir, se o placar aparece após a morte e se a lista de jogadores permite rolagem."
+portuguese = "Escolhe as estatísticas a mostrar, se o marcador aparece após a morte e se podes percorrer a lista de jogadores."
+turkish = "Hangi istatistiklerin gösterileceğini, ölümden sonra skor tablosunun açılıp açılmayacağını ve oyuncu listesinin kaydırılıp kaydırılamayacağını seç."
+polish = "Wybierz statystyki do wyświetlenia i zdecyduj, czy pokazywać tabelę wyników po śmierci oraz czy włączyć przewijanie listy graczy."
 
 [[message]]
 key = "After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."

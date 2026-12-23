@@ -2979,22 +2979,6 @@ turkish = "Donma durumuna girildiğinde gönderilecek ifade ID'si (0-15)"
 polish = "ID emotki do wysłania przy wejściu w zamrożenie (0-15)"
 
 [[message]]
-key = "Enable custom prediction margin when frozen"
-[message.translations]
-simplified_chinese = "冻结时启用自定义预测边距"
-traditional_chinese = "凍結時啟用自定義預測邊距"
-japanese = "フリーズ時にカスタム予測マージンを有効化"
-korean = "프리즈 시 사용자 정의 예측 여백 활성화"
-russian = "Включить пользовательский запас предсказания при заморозке"
-german = "Benutzerdefinierten Vorhersageabstand bei Freeze aktivieren"
-spanish = "Habilitar margen de predicción personalizado cuando está congelado"
-french = "Activer la marge de prédiction personnalisée lorsqu'il est gelé"
-brazilian_portuguese = "Habilitar margem de predição personalizada quando congelado"
-portuguese = "Ativar margem de previsão personalizada quando congelado"
-turkish = "Donduğunda özel tahmin marjını etkinleştir"
-polish = "Włącz niestandardowy margines przewidywania po zamrożeniu"
-
-[[message]]
 key = "Enable Deleting"
 [message.translations]
 simplified_chinese = "启用删除"
@@ -3808,22 +3792,6 @@ brazilian_portuguese = "Margem de Congelamento"
 portuguese = "Margem de Congelamento"
 turkish = "Donma Marjı"
 polish = "Margines zamrożenia"
-
-[[message]]
-key = "Frozen prediction margin"
-[message.translations]
-simplified_chinese = "冻结时预测量"
-traditional_chinese = "凍結時預測量"
-japanese = "凍結中の予測マージン"
-korean = "동결 중 예측 여유"
-russian = "Запас предсказания во время заморозки"
-german = "Vorhersagespielraum beim Einfrieren"
-spanish = "Margen de predicción al estar congelado"
-french = "Marge de prédiction en cas de gel"
-brazilian_portuguese = "Margem de previsão enquanto estiver congelado"
-portuguese = "Margem de previsão enquanto estiver congelado"
-turkish = "Donmuşken tahmin payı"
-polish = "Margines predykcji podczas zamrożenia"
 
 [[message]]
 key = "Gap between statusbar items"
@@ -6352,22 +6320,6 @@ turkish = "Tahmin Marjı"
 polish = "Margines przewidywania"
 
 [[message]]
-key = "Prediction margin when frozen"
-[message.translations]
-simplified_chinese = "冻结时的预测边距"
-traditional_chinese = "凍結時的預測邊距"
-japanese = "フリーズ時の予測マージン"
-korean = "얼었을 때 예측 여백"
-russian = "Отступ предсказания при заморозке"
-german = "Vorhersage-Rand bei eingefrorenem Zustand"
-spanish = "Margen de predicción cuando está congelado"
-french = "Marge de prédiction lorsqu'il est gelé"
-brazilian_portuguese = "Margem de previsão quando congelado"
-portuguese = "Margem de previsão quando congelado"
-turkish = "Donduğunda tahmin marjı"
-polish = "Margines predykcji podczas zamrożenia"
-
-[[message]]
 key = "Preview loading…"
 [message.translations]
 simplified_chinese = "预览加载中…"
@@ -8268,22 +8220,6 @@ brazilian_portuguese = "Mostrar cor do inimigo no placar"
 portuguese = "Mostrar cor inimiga no placar"
 turkish = "Skor tablosunda düşman rengini göster"
 polish = "Pokaż kolor wroga w tabeli wyników"
-
-[[message]]
-key = "Show enemy color in spectator menu"
-[message.translations]
-simplified_chinese = "在旁观菜单中显示敌对颜色"
-traditional_chinese = "在旁觀菜單中顯示敵對顏色"
-japanese = "スペクテーターメニューで敵の色を表示"
-korean = "관전 메뉴에서 적 색상 표시"
-russian = "Показывать вражеский цвет в меню наблюдателя"
-german = "Feindfarbe im Zuschauermenü anzeigen"
-spanish = "Mostrar color enemigo en el menú de espectador"
-french = "Afficher la couleur ennemie dans le menu spectateur"
-brazilian_portuguese = "Mostrar cor do inimigo no menu de espectador"
-portuguese = "Mostrar cor inimiga no menu de espectador"
-turkish = "Seyirci menüsünde düşman rengini göster"
-polish = "Pokaż kolor wroga w menu obserwatora"
 
 [[message]]
 key = "Show enemy colors in chat"
@@ -10517,22 +10453,6 @@ brazilian_portuguese = "Usar relógio de 12 horas para hora local"
 portuguese = "Usar relógio de 12 horas para hora local"
 turkish = "Yerel saat için 12 saatlik saat kullan"
 polish = "Użyj 12-godzinnego formatu czasu dla czasu lokalnego"
-
-[[message]]
-key = "Use a fixed prediction margin while frozen"
-[message.translations]
-simplified_chinese = "冻结时使用固定预测量"
-traditional_chinese = "凍結時使用固定預測量"
-japanese = "凍結中は固定の予測マージンを使用する"
-korean = "동결 중 고정 예측 여유 사용"
-russian = "Использовать фиксированный запас предсказания во время заморозки"
-german = "Beim Einfrieren einen festen Vorhersagespielraum verwenden"
-spanish = "Usar un margen de predicción fijo al estar congelado"
-french = "Utiliser une marge de prédiction fixe en cas de gel"
-brazilian_portuguese = "Usar uma margem de previsão fixa enquanto estiver congelado"
-portuguese = "Usar uma margem de previsão fixa enquanto estiver congelado"
-turkish = "Donmuşken sabit tahmin payı kullan"
-polish = "Używaj stałego marginesu predykcji podczas zamrożenia"
 
 [[message]]
 key = "Use alternative antiping smoothing, incompatible with cl_antiping_smooth"

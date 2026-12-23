@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | основной: %s | дамми: %s
 
-%d/%d clips enabled · %s
-== Включено фрагментов: %d/%d · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d КиБ (%.1f КиБ/с)
 
@@ -635,6 +632,9 @@ Add clan name
 Add command
 == Добавить команду
 
+Add current cut to the export list
+== Добавить текущий отрезок в список экспорта
+
 Add debug dummy to server (Debug build only)
 == Добавить отладочного дамми на сервер (только для отладочной сборки)
 
@@ -779,9 +779,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == Настраивает специфичные для DDRace части HUD: состояние команды, полосы заморозки и время гонки.
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== Настраивает помощники, скрывающие задержку, например отключение антипинга и запас предсказания при заморозке.
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == Настраивает элементы HUD, характерные для TClient и отсутствующие в стандартном HUD DDNet.
 
@@ -823,18 +820,6 @@ Aim bind
 
 Air jump
 == Прыжок в воздухе
-
-Alias of poses_close
-== Псевдоним poses_close
-
-Alias of poses_open
-== Псевдоним poses_open
-
-Alias of poses_render
-== Псевдоним poses_render
-
-Alias of poses_video
-== Псевдоним poses_video
 
 Alignment
 == Выравнивание
@@ -916,6 +901,9 @@ Allow mic permission in system settings, then reopen voice
 
 Allow notification access in Windows settings
 == Разрешите доступ к уведомлениям в параметрах Windows
+
+Allow other clients to identify QmClient
+== Разрешить другим клиентам распознавать QmClient
 
 Allow voting to kick players
 == Разрешить голосование за кик игроков
@@ -1309,12 +1297,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == Автоматически получать информацию о повторе при обновлении
-
-Auto gain control for mic
-== Авторегулировка усиления микрофона
-
-Auto gain control for mic (AGC, experimental)
-== Авторегулировка усиления микрофона (AGC, экспериментально)
 
 Auto greet friend on map join
 == Автоматически приветствовать друга при входе на карту
@@ -2606,6 +2588,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == Отсчёт переключателя можно показывать рядом с Tee, на динамическом острове или в обоих местах.
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== Укажите, насколько уменьшать предсказание при заморозке и предсказывать ли в это время движения других игроков.
+
 Choose Logo (PNG / WebP)
 == Выбрать логотип (PNG / WebP)
 
@@ -2638,6 +2623,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Выберите, к каким частям применять радугу; скорость и насыщенность настройте по вкусу.
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== Выберите показатели и укажите, показывать ли таблицу после смерти и разрешить ли прокрутку списка игроков.
 
 Chooses the font family and weight used by the menus.
 == Выбирает семейство и начертание шрифта для меню.
@@ -2749,6 +2737,9 @@ Clear Changes
 
 Clear chat messages
 == Очистить сообщения чата
+
+Clear current cut (right click to clear all cuts)
+== Очистить текущий отрезок (правый клик — очистить все отрезки)
 
 Clear current queue
 == Очистить текущую очередь
@@ -2890,15 +2881,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == Защита от самоубийства на стороне клиента
-
-Clip %d
-== Фрагмент %d
-
-Clip list
-== Список фрагментов
-
-Clips from markers
-== Создать фрагменты по меткам
 
 Close
 == Закрыть
@@ -3067,21 +3049,6 @@ Completed
 
 Completed files will stay on disk.
 == Готовые файлы останутся на диске.
-
-Compressor attack time (ms)
-== Время атаки компрессора (мс)
-
-Compressor makeup gain (percent)
-== Компенсационное усиление компрессора (%)
-
-Compressor ratio (x10)
-== Коэффициент компрессора (x10)
-
-Compressor release time (ms)
-== Время отпускания компрессора (мс)
-
-Compressor threshold (percent)
-== Порог компрессора (%)
 
 Concurrency
 == Конкурентность
@@ -3749,6 +3716,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == Текущий клан: %s
 
+Current cut is invalid or already added
+== Текущий отрезок недействителен или уже добавлен
+
 Current dummy tee
 == Текущий думми
 
@@ -4334,6 +4304,9 @@ Destroy player's lasers on death
 Detailed reason
 == Подробная причина
 
+Detect BestClient players
+== Распознавать игроков BestClient
+
 Detect Steam again
 == Повторно найти Steam
 
@@ -4679,20 +4652,8 @@ Downloading…
 Downscaled (0.78)
 == Уменьшенный масштаб (0.78)
 
-Draft
-== Черновик
-
-Draft autosaved
-== Черновик сохранён автоматически
-
 Draft file is empty
 == Файл черновика пуст
-
-Draft load failed
-== Не удалось загрузить черновик
-
-Draft save failed
-== Не удалось сохранить черновик
 
 Draft: %d characters · saved as %s
 == Черновик: %d символов · файл %s
@@ -5042,9 +5003,6 @@ Duplicate
 Duplicate chat shortcut title
 == Название чат-команды уже используется
 
-Duplicate clip
-== Дублировать фрагмент
-
 Duration
 == Длительность
 
@@ -5134,9 +5092,6 @@ Edge margin
 
 Edit
 == Редактировать
-
-Edit (%d clips)
-== Монтаж (%d фрагм.)
 
 Edit audio pack
 == Редактировать аудиопакет
@@ -5330,9 +5285,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
 == Включить самоубийство со стороны клиента (клавиша K / команда kill)
 
-Enable clip
-== Включить фрагмент
-
 Enable collision hitboxes
 == Включить хитбоксы
 
@@ -5347,9 +5299,6 @@ Enable connections from vanilla 0.6 clients
 
 Enable controller
 == Включить контроллер
-
-Enable custom prediction margin when frozen
-== Включить пользовательский запас предсказания при заморозке
 
 Enable custom procedural entity colors
 == Включить пользовательские цвета процедурных сущностей
@@ -5389,9 +5338,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == Включить улучшенные эффекты лазера (свечение + пульсация)
-
-Enable enhanced scoreboard presentation
-== Включить расширенное отображение таблицы счёта
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == Включить триггеры событий (серверные глаза-эмоции на праздники, клиентский рождественский скин)
@@ -5669,9 +5615,6 @@ Enable voice
 Enable voice chat
 == Включить голосовой чат
 
-Enable voice filtering (highpass/compressor/limiter)
-== Включить фильтрацию голоса (ВЧ/компрессия/лимитирование)
-
 Enable warlist
 == Включить список врагов
 
@@ -5698,9 +5641,6 @@ Enable/disable replays
 
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Включить/отключить тестовые команды (читай: читы) (настройка действует только в начальной конфигурации).
-
-Enabled
-== Включено
 
 Enables audio output and selects the playback device.
 == Включает вывод звука и выбирает устройство воспроизведения.
@@ -6008,9 +5948,6 @@ Export
 Export %d replays
 == Экспортировать %d повторов
 
-Export (%d clips)
-== Экспорт (%d фрагм.)
-
 Export camera path
 == Экспортировать траекторию камеры
 
@@ -6019,6 +5956,9 @@ Export clips separately
 
 Export configuration package
 == Экспортировать пакет настроек
+
+Export cut as a separate demo
+== Экспортировать отрезок как отдельное демо
 
 Export failed
 == Не удалось экспортировать
@@ -6317,9 +6257,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Заполните поля команд подключения и входа, разделяйте несколько команд точкой с запятой, а если сервер ещё не готов — увеличьте задержку.
 
-Fill missing points from replay bounds
-== Заполнить пропущенные точки по границам повтора
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Фильтр по адресу; поддерживается частичное совпадение. Например, 127.0.0.1:8303
 
@@ -6425,12 +6362,6 @@ First finish
 First page in console
 == Первая страница в консоли
 
-Fit full replay
-== Показать весь повтор
-
-Fit view
-== Вписать в кадр
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == На переполненных серверах строки таблицы имеют фиксированную высоту, остальных игроков просматривайте колесом мыши
 
@@ -6454,9 +6385,6 @@ Flag returned
 
 Fluid
 == Жидкость
-
-Focus clip
-== Приблизить фрагмент
 
 Folder
 == Папка
@@ -6797,9 +6725,6 @@ Frozen color darkening
 Frozen fire attempt
 == Попытка выстрела в заморозке
 
-Frozen prediction margin
-== Запас предсказания во время заморозки
-
 FSAA samples
 == Сэмплы FSAA
 
@@ -6820,9 +6745,6 @@ Full quality nameplate count
 
 Full width
 == Полная ширина
-
-Full-length clip
-== Добавить фрагмент на весь повтор
 
 Full: uses the complete transition everywhere
 == Полностью: везде используются полные переходы
@@ -7298,9 +7220,6 @@ Height
 Hello there
 == Привет!
 
-Help
-== Помощь
-
 Help: %s
 == Помощь: %s
 
@@ -7738,9 +7657,6 @@ Hue speed
 
 Humming
 == Напевание
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: начало / конец    N: новый    S: разрезать    P / Shift+P: просмотр    Alt: без привязки    Shift: точная перемотка
 
 i = Receive rate
 == i = Скорость приёма
@@ -8681,9 +8597,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == На обычных серверах не включайте: авто-смена перекрывает ваши клавиши оружия, и выбор может измениться до выстрела.
 
-Leave preview
-== Выйти из просмотра
-
 Leave solo split mode
 == Выйти из режима соло-разделения
 
@@ -8695,9 +8608,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Оставьте путь пустым для автоопределения; заполняйте его только если статус сообщает, что Steam не найден.
-
-Leave the pose session
-== Покинуть сеанс поз
 
 Left jump
 == Левый прыжок
@@ -8770,9 +8680,6 @@ Limit cursor to game window
 
 Limit information in spectator mode
 == Ограничить информацию в режиме наблюдателя
-
-Limiter threshold (percent)
-== Порог лимитера (в процентах)
 
 Line
 == Линия
@@ -9233,9 +9140,6 @@ Map folders
 Map name
 == Название карты
 
-Map name or path:
-== Имя карты или путь:
-
 Map not downloaded yet — join the server to preview it
 == Карта ещё не загружена. Зайдите на сервер для предпросмотра
 
@@ -9335,8 +9239,14 @@ Margin when notification is docked
 Mark demo
 == Отметить демку
 
+Mark the beginning of a cut (right click to reset)
+== Отметить начало обрезки (правый клик — сбросить)
+
 Mark the beginning of a demo cut
 == Отметить начало обрезки демо
+
+Mark the end of a cut (right click to reset)
+== Отметить конец обрезки (правый клик — сбросить)
 
 Mark the end of a demo cut
 == Отметить конец обрезки демо
@@ -9770,9 +9680,6 @@ Move a friend category to a position
 Move and switch
 == Переместить и переключить
 
-Move down
-== Переместить вниз
-
 Move down (decrease priority)
 == Переместить вниз (понизить приоритет)
 
@@ -9790,9 +9697,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Переместить в категорию
-
-Move up
-== Переместить вверх
 
 Move up (increase match color priority)
 == Переместить вверх (повысить приоритет цвета совпадения)
@@ -10157,9 +10061,6 @@ New category name
 New cfg
 == Новый cfg
 
-New clip
-== Новый фрагмент
-
 New features
 == Новые возможности
 
@@ -10237,9 +10138,6 @@ Ninja pickup
 
 No
 == Нет
-
-No .map files in this folder
-== В этой папке нет файлов .map
 
 No ammunition
 == Нет патронов
@@ -10367,15 +10265,6 @@ No login required
 No Logo selected
 == Логотип не выбран
 
-No map
-== Нет карты
-
-No map matches the typed name
-== Нет карты, совпадающей с введённым именем
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== Карта с именем «%s» не найдена в maps/ или downloadedmaps/
-
 No map play history yet
 == История прохождения карт пока пуста
 
@@ -10411,9 +10300,6 @@ No members online. Follow to see members when they come online.
 
 No menu background image
 == Не показывать фоновое изображение меню
-
-No noise reduction
-== Без шумоподавления
 
 No obvious anomaly
 == Очевидных аномалий нет
@@ -10525,15 +10411,6 @@ No unfinished maps available
 
 Noise
 == Шум
-
-Noise reduction mode
-== Режим шумоподавления
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== Режим подавления шума (0=выкл 1=простой 2=RNNoise)
-
-Noise suppression strength (percent)
-== Интенсивность подавления шума (в процентах)
 
 Non-friends use default skin
 == Использовать скин по умолчанию для не-друзей
@@ -10691,6 +10568,9 @@ Ok
 Old chat style: no tee icons, no background
 == Старый стиль чата: без иконок ти, без фона
 
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== При достижении лимита старые файлы удаляются, поэтому копируйте нужные демо в другое место.
+
 Old single-segment hook collision line
 == Старая односегментная линия столкновения крюка
 
@@ -10702,6 +10582,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Вкл
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== В 0.6 другие клиенты и некоторые списки серверов смогут распознать QmClient по CCID. На синхронизацию с центральным сервером QmClient это не влияет.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == На одну клавишу можно повесить несколько команд, поэтому удаляйте отдельные записи в Назначенные действия, а не очищайте клавишу.
@@ -11035,9 +10918,6 @@ Output switch
 
 Output voice debug log
 == Выводить отладочный лог голосового чата
-
-Output:
-== Вывод:
 
 Overall sponsor title badge color
 == Общий цвет титула спонсора
@@ -11390,9 +11270,6 @@ Pistol
 Pistol guide line
 == Линия траектории пистолета
 
-Pixel budget
-== Бюджет пикселей
-
 Pixel: Layer Shift
 == Пиксели: сдвиг слоёв
 
@@ -11717,6 +11594,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Не удалось получить время игры. Скоро будет повторная попытка.
 
+Please add a valid cut first
+== Сначала добавьте действительный отрезок обрезки
+
 Please balance teams!
 == Пожалуйста, сбалансируйте команды!
 
@@ -11770,30 +11650,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Порт для внешней консоли.
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== Бюджет пикселей захвата поз в мегапикселях (0 = без ограничений)
-
-Pose file
-== Файл поз
-
-Pose preview
-== Просмотр поз
-
-Pose render fills the background with the entity layer
-== Рендер поз заполняет фон слоем сущностей
-
-Pose render output format (0 = png, 1 = webp)
-== Формат вывода рендера поз (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== Масштаб суперсэмплинга рендера поз (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== Сила маски нерезкости рендера поз (0 = выкл.)
-
-Poses
-== Позы
 
 Position
 == Позиция
@@ -11902,9 +11758,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == Запас предсказания
-
-Prediction margin when frozen
-== Отступ предсказания при заморозке
 
 Prediction time
 == Время предсказания
@@ -12026,14 +11879,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Видимость кнопки при активном редакторе.
 
-Preview clip
-== Просмотреть фрагмент
+Preview cut (P)
+== Просмотр отрезка (P)
 
 Preview dummy nameplate
 == Предпросмотр таблички дамми
-
-Preview enabled clips (Shift+P)
-== Просмотреть включённые фрагменты (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Ошибка предпросмотра. Проверьте изображение и логотип и повторите попытку.
@@ -12776,9 +12626,6 @@ Reconnect as new player
 Reconnect in %d sec
 == Переподключение через %d сек
 
-Record a MomentCap .poses scene to a video
-== Записать сцену MomentCap .poses в видео
-
 Record chat replays.
 == Записывать повторы чата.
 
@@ -13073,12 +12920,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Автоматически переименовывает вашего Tee при приближении к финишу, чтобы финиш записался под подготовленным именем.
 
-Render
-== Рендер
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== Отрисовать файл MomentCap .poses как скриншот (опционально 1-4-кратный суперсэмплинг, наложение слоя сущностей, резкость 0-100)
-
 Render all custom colored feet as white feet skin
 == Отображать все кастомные цвета ног как белый скин ног
 
@@ -13111,9 +12952,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Рендерить графику, когда окно в фоне
-
-Render pose file
-== Отрендерить файл поз
 
 Render preset
 == Пресет рендеринга
@@ -13372,9 +13210,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Сброс сразу возвращает значения по умолчанию, поэтому заранее запишите нужные.
-
-Resolution:
-== Разрешение:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Переопределение бюджета видеопамяти для предпросмотра ресурсов (МБ, 0=авто)
@@ -13772,9 +13607,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == Сохранений на карте · %d · /qm yes для загрузки
 
-Saving draft
-== Сохранение черновика
-
 Saving…
 == Сохранение…
 
@@ -13801,9 +13633,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == Масштабировать длительность неопределённости по пингу (100=1.0x)
-
-Scanning the map folders...
-== Сканирование папок с картами...
 
 Score
 == Очки
@@ -13976,9 +13805,6 @@ Search player name
 Search players or clans
 == Поиск игроков или кланов
 
-Search results
-== Результаты поиска
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14065,9 +13891,6 @@ Select export
 
 Select map
 == Выбрать карту
-
-Select map for the pose file
-== Выбор карты для файла поз
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14342,14 +14165,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Режим полноэкранного режима: 0=выкл, 1=исключительный, 2=рабочий стол, 3=оконный полноэкранный
 
-Set in point
-== Установить точку входа
-
 Set microphone mute state (0=on, 1=mute)
 == Установить состояние отключения микрофона (0=вкл, 1=выкл)
-
-Set out point
-== Установить точку выхода
 
 Set practice respawn point
 == Задать точку возрождения практики
@@ -14474,9 +14291,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Доля разделения имени и карты в браузере серверов для столбца имени (промилле)
 
-Sharpen
-== Резкость
-
 Shield pickup range
 == Радиус подбора щита
 
@@ -14518,9 +14332,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Показывать призрак лучшего времени после пересечения стартовой линии
-
-Show a MomentCap .poses file in game (no export)
-== Показать файл MomentCap .poses в игре (без экспорта)
 
 Show a per-character wave on text titles locally
 == Показывать на своём экране волнообразное движение букв в текстовых титулах
@@ -14756,9 +14567,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == Показывать вражеский цвет в таблице очков
 
-Show enemy color in spectator menu
-== Показывать вражеский цвет в меню наблюдателя
-
 Show enemy colors in chat
 == Цвета в чате
 
@@ -14776,9 +14584,6 @@ Show entities
 
 Show entities only (hide textures)
 == Только объекты (скрыть текстуры)
-
-Show entity layer
-== Показывать слой объектов
 
 Show existing saves
 == Показать существующие сохранения
@@ -15710,12 +15515,6 @@ Silky capsule
 Simple
 == Простой
 
-Simple noise reduction
-== Простое шумоподавление
-
-Simple noise reduction strength
-== Сила простого шумоподавления
-
 Singing
 == Пение
 
@@ -15853,9 +15652,6 @@ Skins directory
 
 Skip
 == Пропустить
-
-Skip clip
-== Пропустить фрагмент
 
 Skip existing files
 == Пропускать существующие файлы
@@ -16187,9 +15983,6 @@ Sphere
 Spin pop
 == Вращающееся появление
 
-Split at playhead
-== Разрезать в позиции воспроизведения
-
 Split main and dummy into different teams for solo-run sync
 == Распределяет основного и двойника по разным командам для синхронизации соло-забегов
 
@@ -16441,6 +16234,9 @@ Stop practice
 
 Stop preview
 == Остановить просмотр
+
+Stop preview (P)
+== Остановить просмотр (P)
 
 Stop record
 == Остановить запись
@@ -16738,9 +16534,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == Перехватывать неизвестные сообщения сервера
-
-Take photo
-== Сделать снимок
 
 Taper trail ends
 == Сужающиеся концы следа
@@ -17396,12 +17189,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == Главный переключатель всех анимаций интерфейса
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== Сохраняется для совместимости. При записи сейчас применяется только уровень микрофона, заданный вручную.
-
-This map path cannot be used.
-== Этот путь к карте нельзя использовать.
-
 This name cannot be used for files and folders
 == Это имя нельзя использовать для файлов и папок
 
@@ -17416,9 +17203,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == У этого игрока нет клана. Переключитесь на «По игроку», чтобы добавить его.
-
-This pose file does not record a map. Choose the map used for rendering.
-== Этот файл поз не содержит карты. Выберите карту для рендера.
 
 This save exists, but you are not part of it. 
 == Это сохранение существует, но вы не в его составе.
@@ -17584,9 +17368,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == Время ожидания перед обработкой неактивных игроков (в минутах)
-
-Timeline
-== Шкала времени
 
 Timeout code to use for dummy
 == Код тайм-аута для дамми
@@ -18077,9 +17858,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == Включите автоматическую запись демо или нужную опцию снимков, задайте макс. демок или макс. скриншотов и укажите папку демо или папку снимков экрана, чтобы перенести файлы.
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== Включите улучшенную таблицу счёта и отметьте нужное: проверка очков, показ после смерти или режим прокрутки.
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == Ползунки силы и плавности появятся только после включения дрейфа камеры или динамического FOV. Пресет соотношения сторон задаёт форму вида, а вариант «Другой» позволяет ввести своё значение.
 
@@ -18178,12 +17956,6 @@ Type
 
 Type a folder path
 == Введите путь к папке
-
-Type a map name or choose one from the list.
-== Введите имя карты или выберите её из списка.
-
-Type a map name or pick one below
-== Введите имя карты или выберите ниже
 
 Type a word; results filter as you type across cards and config names.
 == Введите слово — результаты фильтруются по мере ввода, охватывая карточки и названия конфигов.
@@ -18626,9 +18398,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == Использовать 12-часовой формат для местного времени
 
-Use a fixed prediction margin while frozen
-== Использовать фиксированный запас предсказания во время заморозки
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Использовать альтернативное сглаживание антипинга, несовместимо с cl_antiping_smooth
 
@@ -18655,9 +18424,6 @@ Use current skin and colors
 
 Use custom chat bubble colors
 == Использовать свои цвета пузырей чата
-
-Use custom clip names
-== Использовать заданные имена фрагментов
 
 Use custom colors
 == Использовать свои цвета
@@ -18694,9 +18460,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Использовать режим высокой пропускной способности (удваивает пропускную способность сервера, только LAN)
-
-Use I and O to mark a clip, or add the full replay.
-== Отметьте фрагмент клавишами I и O или добавьте весь повтор.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Используйте клавишу K, чтобы убить (перезапустить), Q, чтобы поставить на паузу и смотреть за другими игроками. Другие привязки клавиш смотрите в настройках.
@@ -18923,9 +18686,6 @@ View the developers, contributors, and project links
 View the people supporting QmClient development
 == View the people supporting QmClient development
 
-View the selected pose file
-== Просмотреть выбранный файл поз
-
 Violet gradient
 == Фиолетовый градиент
 
@@ -18997,9 +18757,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == Радиус расстояния голоса (тайлы)
-
-Voice group mode
-== Режим группировки голосового чата
 
 Voice input device (empty=default)
 == Устройство ввода голоса (пусто = по умолчанию)
@@ -19357,6 +19114,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Какое сообщение показывать при выходе из зоны; используйте 0 для обычной зоны
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Во время игры клиент напрямую обращается к стороннему сервису BestClient. Включите «Показывать значок Qm», чтобы видеть BC в таблице счёта.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Пока ваш tee заморожен, постепенно сокращает упреждение до заданного предела, приближая отображаемое движение к данным сервера.
@@ -20083,10 +19843,6 @@ Highlight held hammer and hook inputs while frozen
 == Подсвечивать удержание молотка и крюка при заморозке
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== При достижении лимита старые файлы удаляются, поэтому скопируйте нужные демо в другое место. Бюджет пикселей для скриншота позы находится не здесь, а в окне рендеринга файла .poses.
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == Свои — это основной Tee и двойник. Для показа других игроков они должны быть в вашей команде, а сервер должен поддерживать предварительный ввод.
 
@@ -20169,14 +19925,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s сек.
-
-[Demo workbench]
-Redo
-== Повторить
-
-[Demo workbench]
-Undo
-== Отменить
 
 [Direct touch input]
 Active action

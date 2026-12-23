@@ -518,6 +518,8 @@ private:
 	int m_LastFlagCarrierBlue;
 
 	int m_aCheckInfo[NUM_DUMMIES];
+	scoreboard_client_marker::CAnnouncement m_aCcidAnnouncements[NUM_DUMMIES];
+	void UpdateCcidAnnouncements();
 
 	char m_aDDNetVersionStr[64];
 	static void ConTeam(IConsole::IResult *pResult, void *pUserData);
@@ -705,6 +707,9 @@ public:
 		const CNetObj_PlayerInfo *m_apPrevPlayerInfos[MAX_CLIENTS];
 
 		scoreboard_client_marker::EMarker m_aScoreboardClientMarkers[MAX_CLIENTS];
+		bool m_aClientInfoValid[MAX_CLIENTS];
+		bool m_aPublicClientSignal[MAX_CLIENTS];
+		bool m_aAnnouncesQm[MAX_CLIENTS];
 		scoreboard_score::SMode m_ScoreMode;
 		scoreboard_score::EColumn m_ScoreColumn;
 		scoreboard_score::SValue m_aPlayerScores[MAX_CLIENTS];
@@ -1035,8 +1040,6 @@ public:
 	SPerfUiState PerfUiState() const override;
 	void OnScreenshotTaken(class CImageInfo &&Image, const char *pPath) override;
 	IGraphics::FScreenshotProcessor ScreenshotProcessor() override;
-	void SetPoseCamera(vec2 Center, float Zoom) override;
-	bool PoseSkinsReady() override;
 	void OnDummyDisconnect() override;
 	void OnDummyManualDisconnect() override;
 	virtual void OnRelease();

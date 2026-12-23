@@ -39,7 +39,6 @@
 %d teams
 %d words loaded
 %d. %s | main: %s | dummy: %s
-%d/%d clips enabled · %s
 %d/%d KiB (%.1f KiB/s)
 %ds left
 %i minute left
@@ -214,6 +213,7 @@ Add by
 Add category
 Add clan name
 Add command
+Add current cut to the export list
 Add debug dummy to server (Debug build only)
 Add demo timeline marker
 Add Entry
@@ -262,7 +262,6 @@ Adjust the opacity of entity overlays
 Adjust trails rendered behind Tees
 Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings, 0 = info, 1 = debug, 2 = trace).
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 Advanced
 Advanced encoding and segmentation
@@ -277,10 +276,6 @@ Ahead
 Aim
 Aim bind
 Air jump
-Alias of poses_close
-Alias of poses_open
-Alias of poses_render
-Alias of poses_video
 Alignment
 Alive notification text
 Alive: %.1fs/%.1fs
@@ -309,6 +304,7 @@ Allow insecure HTTP protocol in addition to secure HTTPS. Primarily for testing.
 Allow left-click to toggle between spectating nearest player and free view
 Allow mic permission in system settings, then reopen voice
 Allow notification access in Windows settings
+Allow other clients to identify QmClient
 Allow voting to kick players
 Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
@@ -443,8 +439,6 @@ Auto concurrency: %d (smart default)
 Auto enable in Gores mode
 Auto enable/disable IME on text focus
 Auto fetch replay info on refresh
-Auto gain control for mic
-Auto gain control for mic (AGC, experimental)
 Auto greet friend on map join
 Auto greet friend text
 Auto greet friends entering map
@@ -890,6 +884,7 @@ Choose export name first.
 Choose flag
 Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
 Choose Logo (PNG / WebP)
 Choose skin
 Choose the language used by the client
@@ -901,6 +896,7 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 Choose whether to lock the kill key or let it through after several quick presses.
 Choose which parts get the rainbow; adjust speed and saturation to taste.
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
 Chooses the font family and weight used by the menus.
 Chooses the language used by every menu, setting and message in the client.
 Chooses the menu background map and the colors drawn behind the UI.
@@ -939,6 +935,7 @@ Clear all favorite maps
 Clear all history
 Clear Changes
 Clear chat messages
+Clear current cut (right click to clear all cuts)
 Clear current queue
 Clear finished
 Clear friend note
@@ -987,9 +984,6 @@ Client update rate
 Client uptime
 Client-side prediction and latency compensation
 Client-side self-kill protection
-Clip %d
-Clip list
-Clips from markers
 Close
 Close the demo player
 Close window after changing settings
@@ -1049,11 +1043,6 @@ Complete snapshots are arriving late or not arriving
 Completed
 Completed files will stay on disk.
 Completion records unavailable. Try refreshing.
-Compressor attack time (ms)
-Compressor makeup gain (percent)
-Compressor ratio (x10)
-Compressor release time (ms)
-Compressor threshold (percent)
 Concurrency
 Concurrency (0 = auto)
 Concurrent requests when refreshing server browser
@@ -1278,6 +1267,7 @@ Current
 Current aspect ratio:
 Current aspect ratio: Show default
 Current clan: %s
+Current cut is invalid or already added
 Current dummy tee
 Current file
 Current main tee
@@ -1479,6 +1469,7 @@ Desktop fullscreen
 Destroy player's bullets on death
 Destroy player's lasers on death
 Detailed reason
+Detect BestClient players
 Detect Steam again
 Detection distance
 Detection time
@@ -1595,11 +1586,7 @@ Downloading rank 1 demo
 Downloading update...
 Downloading…
 Downscaled (0.78)
-Draft
-Draft autosaved
 Draft file is empty
-Draft load failed
-Draft save failed
 Draft: %d characters · saved as %s
 Drag
 Drag a slider like "Death opacity" or "Teleport opacity" from 0 to 100%, or use "Overlay entities" to fade the whole entity layer.
@@ -1719,7 +1706,6 @@ dumps all sqlservers readservers = r, writeservers = w
 Dumps the antibot status
 Duplicate
 Duplicate chat shortcut title
-Duplicate clip
 Duration
 Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
@@ -1751,7 +1737,6 @@ Echo the text in chat window
 Edge margin
 Edges
 Edit
-Edit (%d clips)
 Edit audio pack
 Edit camera
 Edit color
@@ -1817,13 +1802,11 @@ Enable chat message sound
 Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
-Enable clip
 Enable collision hitboxes
 Enable colored console output
 Enable coloring and hearts for friends
 Enable connections from vanilla 0.6 clients
 Enable controller
-Enable custom prediction margin when frozen
 Enable custom procedural entity colors
 Enable Discord RPC (requires restart)
 Enable DNSBL (DNS-based Blackhole List)
@@ -1837,7 +1820,6 @@ Enable Dynamic Island HUD style
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 Enable enhanced laser effect (glow + pulse animation)
-Enable enhanced scoreboard presentation
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 Enable fast input for other players in Gores mode
 Enable fast input if your key presses feel late; turn on auto margin to stop the cursor sticking to screen edges.
@@ -1930,7 +1912,6 @@ Enable UPnP support (requires -DCONF_UPNP=ON at compile time).
 Enable visual markers for enemy list
 Enable voice
 Enable voice chat
-Enable voice filtering (highpass/compressor/limiter)
 Enable warlist
 Enable weapon switch animation or reload animation, then tune range, duration, rotation and easing.
 Enable word filter list
@@ -1940,7 +1921,6 @@ Enable/disable infinite hook.
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
-Enabled
 Enables audio output and selects the playback device.
 Enables/disables active moderator mode for the player
 Encoder
@@ -2045,11 +2025,11 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 EXPLORER
 Export
 Export %d replays
-Export (%d clips)
 Export camera path
 Export cfg
 Export clips separately
 Export configuration package
+Export cut as a separate demo
 Export failed
 Export failed. Could not compose %d edited slot(s).
 Export full replay
@@ -2152,7 +2132,6 @@ File with announcements, one per line.
 File: %s
 Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
-Fill missing points from replay bounds
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 Filter by group
 Filter chat messages by regular expression
@@ -2190,8 +2169,6 @@ Fire
 Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
-Fit full replay
-Fit view
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
 Flag captured
@@ -2203,7 +2180,6 @@ Flow library
 Flow loaded
 Fluid
 Flying
-Focus clip
 Folder
 Folder Link
 Folder name
@@ -2317,7 +2293,6 @@ Friends only
 From
 Frozen color darkening
 Frozen fire attempt
-Frozen prediction margin
 FSAA samples
 FSAA samples (may cause lag)
 FTAPI auto-translate is disabled to prevent overload. Enable in settings if needed.
@@ -2326,7 +2301,6 @@ Full map listen in same room
 Full quality nameplate count
 Full site set
 Full width
-Full-length clip
 Full: uses the complete transition everywhere
 Fullscreen
 Fully block enemy players
@@ -2485,7 +2459,6 @@ Heavens theme
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 Hello there
-Help
 Help: %s
 Hey fools, I'm spamming here!
 Hey, how are you %s?
@@ -2638,7 +2611,6 @@ HUD rainbow colors
 Hue
 Hue speed
 Humming
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
 i = Receive rate
 I am away from the game window
 I muted you
@@ -2959,12 +2931,10 @@ Leave empty to join public room
 Leave empty to keep the current name
 Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
-Leave preview
 Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
-Leave the pose session
 Left
 Left jump
 Left side
@@ -2990,7 +2960,6 @@ LibreTranslate endpoint
 Light
 Limit cursor to game window
 Limit information in spectator mode
-Limiter threshold (percent)
 Line
 Line length
 Line width
@@ -3152,7 +3121,6 @@ Map edge handling
 Map exceeds the client limit of 64 MiB.
 Map folders
 Map name
-Map name or path:
 Map not downloaded yet — join the server to preview it
 Map note
 Map play history
@@ -3187,7 +3155,9 @@ Maps
 Maps finished
 Margin when notification is docked
 Mark demo
+Mark the beginning of a cut (right click to reset)
 Mark the beginning of a demo cut
+Mark the end of a cut (right click to reset)
 Mark the end of a demo cut
 Mark the freeze check at the center and the four death checks around each Tee
 Markers
@@ -3333,14 +3303,12 @@ Mouse size
 Mouse speed for aiming and for menus, and how far your cursor may travel from the tee.
 Move a friend category to a position
 Move and switch
-Move down
 Move down (decrease priority)
 Move left
 Move player to spectators
 Move right
 Move the free camera, then add a keyframe at the current demo time.
 Move to category
-Move up
 Move up (increase match color priority)
 Moved %d files and removed %d duplicates
 Moved %d files to the new directory
@@ -3464,7 +3432,6 @@ new
 New button
 New category name
 New cfg
-New clip
 New features
 New features (unread)
 New flow
@@ -3494,7 +3461,6 @@ Ninja attack
 Ninja hit
 Ninja pickup
 No
-No .map files in this folder
 No ammunition
 No animation
 No answer from server yet.
@@ -3539,9 +3505,6 @@ No local saves file found (ddnet-saves.txt)
 No local servers found (ports %d-%d)
 No login required
 No Logo selected
-No map
-No map matches the typed name
-No map named '%s' was found in maps/ or downloadedmaps/
 No map play history yet
 No map selected
 No maps found on this server!
@@ -3555,7 +3518,6 @@ no matching settings found, type /settings to view them
 No members of this clan are online. Members will appear when they come online.
 No members online. Follow to see members when they come online.
 No menu background image
-No noise reduction
 No obvious anomaly
 No output device available
 No password
@@ -3597,9 +3559,6 @@ No unfinished maps available
 Node
 Nodes
 Noise
-Noise reduction mode
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-Noise suppression strength (percent)
 Non-friends use default skin
 None
 None right now.
@@ -3655,10 +3614,12 @@ Offline · Follow by name to see the player when they come online
 OK
 Ok
 Old chat style: no tee icons, no background
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
 Old single-segment hook collision line
 Oldschool
 Omit the typing flag from both tees' outgoing input so other players do not see your typing bubble.
 On
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 One-key toggle
 Online
@@ -3772,7 +3733,6 @@ Output device open failed, try reconnecting speakers/headphones or reselecting o
 Output resolution
 Output switch
 Output voice debug log
-Output:
 Overall sponsor title badge color
 Overlay entities
 Overlay game tiles with opacity percentage
@@ -3893,7 +3853,6 @@ Ping
 Ping the current server
 Pistol
 Pistol guide line
-Pixel budget
 Pixel: Layer Shift
 Plain
 Plain capsule
@@ -4003,6 +3962,7 @@ Playing effects
 Plays an animation whenever your skin changes, including skins stolen with the hammer.
 Playtime (h)
 Playtime query failed. Retrying shortly.
+Please add a valid cut first
 Please balance teams!
 Please enable finished indicator first
 Please enable voice first
@@ -4021,14 +3981,6 @@ Port for dummy connection to server (0=random, >=1024 sets manual port)
 Port for master server registration, useful if behind NAT, otherwise just use sv_port
 Port for server info connection to server (0=random, >=1024 sets manual port)
 Port for the external console.
-Pose capture pixel budget in megapixels (0 = unlimited)
-Pose file
-Pose preview
-Pose render fills the background with the entity layer
-Pose render output format (0 = png, 1 = webp)
-Pose render supersampling scale (1-4)
-Pose render unsharp mask strength (0 = off)
-Poses
 Position
 Position jump hint
 Position jump tip
@@ -4067,7 +4019,6 @@ Prediction Lead
 Prediction lead
 Prediction lead is high, check prediction settings and server timing
 Prediction margin
-Prediction margin when frozen
 Prediction time
 Prefer developer title
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
@@ -4108,9 +4059,8 @@ Preview and apply a fixed appearance preset
 Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
 Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
-Preview clip
+Preview cut (P)
 Preview dummy nameplate
-Preview enabled clips (Shift+P)
 Preview failed. Check the image and Logo, then retry.
 Preview finish summary
 Preview hook collision colors and line styles
@@ -4359,7 +4309,6 @@ Recognition: one key runs an exec cfg together with +bindwheel.\nThe cfg is read
 Recommended settings
 Reconnect as new player
 Reconnect in %d sec
-Record a MomentCap .poses scene to a video
 Record chat replays.
 Record demo
 Record to a file
@@ -4459,8 +4408,6 @@ Rename screenshot
 Rename: %s
 Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
-Render
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
 Render all custom colored feet as white feet skin
 Render all feet as solid white base
 Render crosshair in free spectate mode
@@ -4472,7 +4419,6 @@ Render frame rate limit
 Render ghosts as circles
 Render ghosts as circles instead of Tee
 Render graphics when window is in background
-Render pose file
 Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
 Render refresh rate (Hz, limited by cl_refresh_rate)
@@ -4563,7 +4509,6 @@ Reset variant
 Reset weapons when passing start tile
 Reset zone tuning in zone x or in all zones
 Resetting restores defaults immediately, so note down values you want to keep.
-Resolution:
 Resource preview VRAM budget override (MB, 0=auto)
 Resource preview VRAM budget percentage (based on device local VRAM budget)
 Respawn default weapon (when owned)
@@ -4699,7 +4644,6 @@ Saves and loads complete client profiles, including name, chat settings and bind
 Saves file
 Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
-Saving draft
 Saving…
 Say in chat
 Say in team chat
@@ -4709,7 +4653,6 @@ Scale down Tee
 Scale max mouse distance to 1000 for better aim
 Scale the existing faded opacity of paused tees and their nameplates in water or freeze zones by this percentage. At 100% their usual fading is unchanged.
 Scale uncertainty duration by ping (100=1.0x)
-Scanning the map folders...
 Score
 Score earned
 Score limit
@@ -4769,7 +4712,6 @@ Search online fonts…
 Search player name
 Search players or clans
 Search presets
-Search results
 Search settings by title, feature, or keyword
 Search skins
 Search, filter, and manage skins
@@ -4799,7 +4741,6 @@ Select all chat
 Select button by touch
 Select export
 Select map
-Select map for the pose file
 Select the country flag for each player
 Select word list file
 Selected %d
@@ -4894,9 +4835,7 @@ Set force-pause timer of i to 0.
 Set friend category
 Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
-Set in point
 Set microphone mute state (0=on, 1=mute)
-Set out point
 Set practice respawn point
 Set server to singleplayer mode (no player interaction, must be set before loading map)
 Set team for a player (spectators = -1, game = 0)
@@ -4938,7 +4877,6 @@ Shape, colors and text shared by the whole interface
 Share layout with dummy
 Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
-Sharpen
 Shield pickup range
 Short pain voice
 Short server names
@@ -4953,7 +4891,6 @@ Show %s group
 Show a distance link between main tee and dummy
 Show a fixed HUD reference with fractional coordinates for takeoff and double jumps near tile edges.
 Show a ghost of your best time after crossing the start line
-Show a MomentCap .poses file in game (no export)
 Show a per-character wave on text titles locally
 Show a small view of the dummy
 Show a subtle shimmer on title text
@@ -5033,14 +4970,12 @@ Show dummy velocity in movement info HUD
 Show emoji completion in chat
 Show enemy color in chat
 Show enemy color in scoreboard
-Show enemy color in spectator menu
 Show enemy colors in chat
 Show enemy colors in scoreboard
 Show enemy group players
 Show enemy reason
 Show entities
 Show entities only (hide textures)
-Show entity layer
 Show existing saves
 Show eye wheel and expressions
 Show filtered words in console
@@ -5352,8 +5287,6 @@ Silently disconnect using all|dummy|reconnect|detach (default: all)
 Silently reconnect using the same local port
 Silky capsule
 Simple
-Simple noise reduction
-Simple noise reduction strength
 Singing
 Singing key
 Single
@@ -5401,7 +5334,6 @@ Skin transition type
 Skin: %s
 Skins directory
 Skip
-Skip clip
 Skip existing files
 Skip render frames if waiting for previous frame during update cycle
 Skip start menu
@@ -5513,7 +5445,6 @@ Speedup pass threshold (0: stable, 1: minimum, 2: range).
 Speedup reverse hint
 Sphere
 Spin pop
-Split at playhead
 Split main and dummy into different teams for solo-run sync
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 Sponsor chat style draft: 0=Normal, 1=Platinum highlight, 2=Fluid
@@ -5601,6 +5532,7 @@ Stop following across servers
 Stop key input on switch (0=off, 1=dummy, 2=player)
 Stop practice
 Stop preview
+Stop preview (P)
 Stop record
 Stop recording
 Stop recording a demo
@@ -5706,7 +5638,6 @@ Take over server help and usage: /practicecmdlist, /rescue modes, emote commands
 Take over server information
 Take over server messages not matching any known category (displayed as raw text)
 Take over unknown server messages
-Take photo
 Taper trail ends
 Taper trail width
 Target group
@@ -5929,14 +5860,11 @@ This ID is not connected
 This identity has no atoms to bind.
 This is already the current directory
 This is the master switch for all interface animations
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-This map path cannot be used.
 This name cannot be used for files and folders
 This only affects your own screen; votes still follow the server rules.
 This PC
 This person has disabled receiving whispers
 This player has no clan. Switch to By player to add them.
-This pose file does not record a map. Choose the map used for rendering.
 This preset has no built-in cfg
 This save exists, but you are not part of it. 
 This save is no longer in the local save file.
@@ -5994,7 +5922,6 @@ Time limit: %d min
 Time to finish
 Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
-Timeline
 Timeout code to use for dummy
 Timeout code used
 Timeout in seconds before swap option expires
@@ -6161,7 +6088,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 Turn on "Enable collision hitboxes", choose what to draw, then pick which players to show under "Show hitboxes for".
 Turn on "Enable controller", choose the device, pick "Relative" or "Absolute" under "Ingame controller mode", then tick the axes you want under "Aim bind".
@@ -6195,8 +6121,6 @@ Tutorial
 Twinkle strength
 Type
 Type a folder path
-Type a map name or choose one from the list.
-Type a map name or pick one below
 Type a word; results filter as you type across cards and config names.
 Type ID
 Type in the search field or switch between "All", "Favorites" and "Recent", then click a skin to apply it and use the plus icon to queue it.
@@ -6350,7 +6274,6 @@ Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
 Use 12 hour clock
 Use 12-hour clock for local time
-Use a fixed prediction margin while frozen
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 Use alternative world tick calculation making hooks behave as if all players have Strong.
 Use animated title style (overrides qm_title_color_mode)
@@ -6360,7 +6283,6 @@ Use current map as background
 Use current name
 Use current skin and colors
 Use custom chat bubble colors
-Use custom clip names
 Use custom colors
 Use custom skins instead of the ninja tee
 Use custom UI icon color
@@ -6373,7 +6295,6 @@ Use emote
 Use enemy color instead of frozen color
 Use enemy list to drive player indicators
 Use high bandwidth mode (doubles server bandwidth, LAN only)
-Use I and O to mark a clip, or add the full replay.
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 Use large emote
 Use mouse sensitivity when dynamic camera is on
@@ -6455,7 +6376,6 @@ View switch found (at offset) with given number
 View tele found (at offset) with given number
 View the developers, contributors, and project links
 View the people supporting QmClient development
-View the selected pose file
 Violet gradient
 Virtual joystick which always uses fire.
 Virtual joystick which always uses hook.
@@ -6480,7 +6400,6 @@ Voice chat
 Voice chat settings and diagnostics
 Voice distance radius (Tiles)
 Voice distance radius (tiles)
-Voice group mode
 Voice input device (empty=default)
 Voice mute list (comma-separated)
 Voice output device (empty=default)
@@ -6603,6 +6522,7 @@ Whether to use ninja jetpack or not. Makes jetpack look more awesome
 Whether unnamed tees have a score
 Which message to display on zone enter; use 0 for normal area
 Which message to display on zone leave; use 0 for normal area
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 Whisper
 Whisper option color
@@ -6834,7 +6754,6 @@ Zoom to current mouse target
 [card-wiki]	Convenience options for chat, the scoreboard and tune zones.
 [card-wiki]	Enable a music source to display its lyrics.
 [card-wiki]	Highlight held hammer and hook inputs while frozen
-[card-wiki]	Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
 [card-wiki]	Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 [card-wiki]	Prediction trades accuracy for responsiveness; upstream redundancy may triple upload traffic. "Prioritize game traffic" only tags packets on Windows and needs a QoS-aware router to have any effect.
 [card-wiki]	Sets how much motion the interface plays (transitions, card entrance, reorder animations, scroll feel) and the shape of the text caret in every input field.
@@ -6856,8 +6775,6 @@ Zoom to current mouse target
 [Demo playback]	Live
 [Demo player duration]	%s min.
 [Demo player duration]	%s sec.
-[Demo workbench]	Redo
-[Demo workbench]	Undo
 [Direct touch input]	Active action
 [Direct touch input]	Aim
 [Direct touch input]	Disabled

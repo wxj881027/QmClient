@@ -266,6 +266,7 @@ namespace
 		{
 		case EMarker::QM: return ColorRGBA(0.38f, 0.89f, 1.0f, Alpha);
 		case EMarker::ARG: return ColorRGBA(1.0f, 0.66f, 0.28f, Alpha);
+		case EMarker::BESTCLIENT: return ColorRGBA(0xb398ff).WithAlpha(Alpha);
 		case EMarker::KAIZO: return ColorRGBA(0xbebfc3).WithAlpha(Alpha);
 		case EMarker::CHILLERBOT_UX: return ColorRGBA(0x65b04f).WithAlpha(Alpha);
 		case EMarker::RUSHIE: return ColorRGBA(0x13a4ff).WithAlpha(Alpha);
@@ -506,8 +507,38 @@ void CScoreboard::OnInit()
 	m_DeadTeeTexture = Graphics()->LoadTexture(DEAD_TEE_TEXTURE_PATH, IStorage::TYPE_ALL);
 }
 
+void CScoreboard::OnNewSnapshot()
+{
+	if(!g_Config.m_QmClientDetectBestclient || Client()->State() != IClient::STATE_ONLINE)
+		return;
+	bestclient::TPlayers Players{};
+	const auto &Snap = GameClient()->m_Snap;
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+	{
+		if(Snap.m_apPlayerInfos[Id] && Snap.m_aClientInfoValid[Id])
+			str_copy(Players[Id], GameClient()->m_aClients[Id].m_aName);
+	}
+	m_BestClient.OnSnapshot(*Client()->ServerAddress(), Players);
+}
+
+void CScoreboard::OnUpdate()
+{
+	if(!g_Config.m_QmClientDetectBestclient || Client()->State() != IClient::STATE_ONLINE)
+	{
+		m_BestClient.Reset();
+		return;
+	}
+	m_BestClient.Update(Client()->ServerAddress(), *Http(), *Engine(), time_get_nanoseconds());
+}
+
+void CScoreboard::OnShutdown()
+{
+	m_BestClient.Reset();
+}
+
 void CScoreboard::OnReset()
 {
+	m_BestClient.Reset();
 	m_Active = false;
 	m_ServerRecord = -1.0f;
 	m_Visibility = 0.0f;
@@ -1810,7 +1841,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 
 		if(ShowClientBrand && !HideIdentity)
 		{
-			const EMarker Marker = scoreboard_client_marker::Resolve(GameClient()->ClientBrand(ClientData.m_aName), GameClient()->m_Snap.m_aScoreboardClientMarkers[ClientId]);
+			const auto &Snap = GameClient()->m_Snap;
+			const bool BestClient = g_Config.m_QmClientDetectBestclient && m_BestClient.Matches(ClientId, ClientData.m_aName, time_get_nanoseconds());
+			const EMarker Marker = scoreboard_client_marker::Resolve(GameClient()->ClientBrand(ClientData.m_aName), Snap.m_aScoreboardClientMarkers[ClientId], BestClient, Snap.m_aPublicClientSignal[ClientId]);
 			if(Marker != EMarker::NONE)
 			{
 				const float LabelWidth = State.m_aMarkerWidths[static_cast<size_t>(Marker)];

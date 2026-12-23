@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <string_view>
 
 typedef struct _json_value json_value;
@@ -98,6 +99,8 @@ public:
 	}
 	const char *ProxyUrl() const { return m_aProxy; }
 	void AllowInsecureProtocol(bool Allow = true) { m_AllowInsecureProtocol = Allow; }
+	// 专用 CA 仅用于本次 HTTPS 请求，禁止重定向；后端无法执行时拒绝请求。
+	void RequireHttpsWithCa(std::string_view Pem) { m_CustomCa.emplace(Pem); }
 	void LogProgress(HTTPLOG LogProgress) { m_LogProgress = LogProgress; }
 	void SkipByFileTime(bool SkipByFileTime) { m_SkipByFileTime = SkipByFileTime; }
 	void IpResolve(IPRESOLVE IpResolve) { m_IpResolve = IpResolve; }
@@ -225,6 +228,7 @@ protected:
 	IPRESOLVE m_IpResolve = IPRESOLVE::WHATEVER;
 	bool m_FailOnErrorStatus = true;
 	bool m_AllowInsecureProtocol = false;
+	std::optional<std::string> m_CustomCa;
 	bool m_RevocationBestEffort = false;
 	bool m_ServerListDnsFallback = false;
 	bool m_ValidateBeforeOverwrite = false;

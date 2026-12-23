@@ -1162,36 +1162,6 @@ inline float ResolveQmHudDummyMiniViewHeight(const SSettingsContentMetrics &Metr
 	return Expanded ? 4.0f * Metrics.m_RowStep + PreviewGap : Metrics.m_RowStep;
 }
 
-inline float ResolveQmHudVoiceHeight(const SSettingsContentMetrics &Metrics, const bool Enabled, const bool Advanced, const bool ShowStatus, const int NoiseSuppressMode, const bool VadEnabled, const bool StereoEnabled)
-{
-	if(!Enabled)
-		return Metrics.m_LineHeight;
-
-	// 常规区域：启用、房间密码、静音、麦克风音量、VAD 和高级选项。
-	float Height = 6.0f * Metrics.m_RowStep;
-	if(!Advanced)
-		return Height - Metrics.m_LineSpacing;
-
-	// 高级固定区域：状态开关、服务器/设备/编码/降噪、AGC、播放、立体声、半径和房间范围。
-	Height += 11.0f * Metrics.m_RowStep + Metrics.m_LineSpacing * 1.15f;
-	// 可选 WebSocket endpoint 与 UDP 地址并列显示，始终占一行避免配置切换时卡片跳动。
-	Height += Metrics.m_RowStep;
-	if(NoiseSuppressMode == 1)
-		Height += Metrics.m_RowStep;
-	if(VadEnabled)
-		Height += 2.0f * Metrics.m_RowStep;
-	if(StereoEnabled)
-		Height += Metrics.m_RowStep;
-	if(ShowStatus)
-	{
-		// 标题、提示、十个稳定状态行以及状态区尾间距。
-		Height += Metrics.m_LineHeight * 1.46f + Metrics.m_LineSpacing * 0.75f;
-		Height += 10.0f * (Metrics.m_LineHeight + Metrics.m_LineSpacing * 0.75f);
-		Height += Metrics.m_LineSpacing * 0.5f;
-	}
-	return Height - Metrics.m_LineSpacing;
-}
-
 inline float ResolveQmHudBackground3DHeight(const SSettingsContentMetrics &Metrics, const float ContentWidth, const bool Enabled, const bool CustomColor, const bool Glow, const bool Trail, const bool Pulse, const bool Twinkle)
 {
 	if(!Enabled)
@@ -1206,14 +1176,13 @@ inline float ResolveQmHudBackground3DHeight(const SSettingsContentMetrics &Metri
 	return Height - Metrics.m_LineSpacing;
 }
 
-inline uint64_t ResolveQmHudVoiceRevision(const bool Enabled, const bool Advanced, const bool ShowStatus, const int NoiseSuppressMode, const bool VadEnabled, const bool StereoEnabled)
+inline uint64_t ResolveQmHudVoiceRevision(const bool Enabled, const bool Advanced, const bool ShowStatus, const bool VadEnabled, const bool StereoEnabled)
 {
 	return (Enabled ? 1u : 0u) |
 	       (Advanced ? 1u << 1 : 0u) |
 	       (ShowStatus ? 1u << 2 : 0u) |
-	       ((uint64_t)std::clamp(NoiseSuppressMode, 0, 3) << 3) |
-	       (VadEnabled ? 1u << 5 : 0u) |
-	       (StereoEnabled ? 1u << 6 : 0u);
+	       (VadEnabled ? 1u << 3 : 0u) |
+	       (StereoEnabled ? 1u << 4 : 0u);
 }
 
 inline uint64_t ResolveQmHudBackground3DRevision(const bool Enabled, const bool CustomColor, const bool Glow, const bool Trail, const bool Pulse, const bool Twinkle)

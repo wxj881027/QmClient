@@ -128,13 +128,13 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 		return false;
 	}
 
-	if(g_Config.m_DbgHttp)
+	if(g_Config.m_DbgHttp && !m_CustomCa)
 	{
 		curl_easy_setopt(pHandle, CURLOPT_VERBOSE, 1L);
 		curl_easy_setopt(pHandle, CURLOPT_DEBUGFUNCTION, CurlDebug);
 	}
 	long Protocols = CURLPROTO_HTTPS;
-	if(m_AllowInsecureProtocol || g_Config.m_HttpAllowInsecure)
+	if(!m_CustomCa && (m_AllowInsecureProtocol || g_Config.m_HttpAllowInsecure))
 	{
 		Protocols |= CURLPROTO_HTTP;
 	}
@@ -166,7 +166,30 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 #ifdef __GNUC__
 #pragma GCC diagnostic pop
 #endif
-	curl_easy_setopt(pHandle, CURLOPT_FOLLOWLOCATION, 1L);
+	if(m_CustomCa)
+	{
+#if LIBCURL_VERSION_NUM >= 0x074d00
+		// 独立连接避免复用其他请求的 TLS 会话和信任设置。
+		curl_blob Ca{m_CustomCa->data(), m_CustomCa->size(), CURL_BLOB_COPY};
+		if(!str_startswith(m_aUrl, "https://") || m_CustomCa->empty() ||
+			curl_easy_setopt(pHandle, CURLOPT_FOLLOWLOCATION, 0L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYPEER, 1L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYHOST, 2L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_FRESH_CONNECT, 1L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_FORBID_REUSE, 1L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_SSL_SESSIONID_CACHE, 0L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_CAINFO_BLOB, &Ca) != CURLE_OK)
+		{
+			log_error("http", "Cannot enforce HTTPS with a request-specific CA and no redirects");
+			return false;
+		}
+#else
+		log_error("http", "Request-specific CA requires libcurl 7.77 or later");
+		return false;
+#endif
+	}
+	else
+		curl_easy_setopt(pHandle, CURLOPT_FOLLOWLOCATION, 1L);
 	curl_easy_setopt(pHandle, CURLOPT_MAXREDIRS, 4L);
 	if(m_FailOnErrorStatus)
 	{
@@ -215,7 +238,8 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 			str_copy(m_aProxy, pProxy);
 	}
 	curl_easy_setopt(pHandle, CURLOPT_NOSIGNAL, 1L);
-	curl_easy_setopt(pHandle, CURLOPT_USERAGENT, USER_AGENT_STRING);
+	if(!m_CustomCa)
+		curl_easy_setopt(pHandle, CURLOPT_USERAGENT, USER_AGENT_STRING);
 	curl_easy_setopt(pHandle, CURLOPT_ACCEPT_ENCODING, ""); // Use any compression algorithm supported by libcurl.
 	if(m_ByteRange)
 		curl_easy_setopt(pHandle, CURLOPT_ACCEPT_ENCODING, "identity");
@@ -250,9 +274,11 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 	}
 
 #if defined(CONF_PLATFORM_HARMONYOS)
-	curl_easy_setopt(pHandle, CURLOPT_CAINFO, "data/cacert.pem");
+	if(!m_CustomCa)
+		curl_easy_setopt(pHandle, CURLOPT_CAINFO, "data/cacert.pem");
 #elif defined(CONF_PLATFORM_ANDROID)
-	curl_easy_setopt(pHandle, CURLOPT_CAPATH, "/system/etc/security/cacerts");
+	if(!m_CustomCa)
+		curl_easy_setopt(pHandle, CURLOPT_CAPATH, "/system/etc/security/cacerts");
 #endif
 
 	switch(m_Type)
@@ -609,7 +635,10 @@ void CHttpRequestCurl::OnCompletionInternal(CURL *pHandle, CURLcode Code)
 		const bool IsShutdownAbort = State == EHttpState::ABORTED && str_comp(m_aErr, "Shutting down") == 0;
 		if(!IsShutdownAbort && (g_Config.m_DbgHttp || (m_LogProgress >= HTTPLOG::FAILURE && HttpShouldLogFailure(State, m_AbortTriggeredByProgressCallback.load()))))
 		{
-			log_error("http", "%s failed. libcurl error (%u): %s", m_aUrl, Code, m_aErr[0] != '\0' ? m_aErr : curl_easy_strerror(Code));
+			if(m_CustomCa)
+				log_error("http", "HTTPS request with custom CA failed (%u): %s", Code, curl_easy_strerror(Code));
+			else
+				log_error("http", "%s failed. libcurl error (%u): %s", m_aUrl, Code, m_aErr[0] != '\0' ? m_aErr : curl_easy_strerror(Code));
 		}
 	}
 	else

@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | principal: %s | dummy: %s
 
-%d/%d clips enabled · %s
-== %d/%d clipes ativos · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -635,6 +632,9 @@ Add clan name
 Add command
 == Adicionar comando
 
+Add current cut to the export list
+== Adicionar corte atual à lista de exportação
+
 Add debug dummy to server (Debug build only)
 == Adicionar dummy de depuração ao servidor (apenas compilação de depuração)
 
@@ -779,9 +779,6 @@ Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 == Ajusta partes do HUD específicas do DDRace, como estado da equipa, barras de congelamento e tempo de corrida.
 
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
-== Ajusta os auxílios que escondem a latência, como desativar o antiping e a margem de predição em congelamento.
-
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 == Ajusta elementos do HUD próprios do TClient que não fazem parte do HUD padrão do DDNet.
 
@@ -823,18 +820,6 @@ Aim bind
 
 Air jump
 == Salto no ar
-
-Alias of poses_close
-== Alias de poses_close
-
-Alias of poses_open
-== Alias de poses_open
-
-Alias of poses_render
-== Alias de poses_render
-
-Alias of poses_video
-== Alias de poses_video
 
 Alignment
 == Alinhamento
@@ -916,6 +901,9 @@ Allow mic permission in system settings, then reopen voice
 
 Allow notification access in Windows settings
 == Permite o acesso às notificações nas definições do Windows
+
+Allow other clients to identify QmClient
+== Permitir que outros clientes identifiquem o QmClient
 
 Allow voting to kick players
 == Permitir votação para expulsar jogadores
@@ -1309,12 +1297,6 @@ Auto enable/disable IME on text focus
 
 Auto fetch replay info on refresh
 == Buscar automaticamente informações de replay ao atualizar
-
-Auto gain control for mic
-== Controlo automático de ganho para o microfone
-
-Auto gain control for mic (AGC, experimental)
-== Controlo automático de ganho para o microfone (AGC, experimental)
 
 Auto greet friend on map join
 == Cumprimentar amigo automaticamente ao entrar no mapa
@@ -2606,6 +2588,9 @@ Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == A contagem decrescente do interruptor pode seguir o Tee, aparecer na Ilha dinâmica ou ser mostrada nos dois locais.
 
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
+== Escolhe quanto reduzir a previsão enquanto estiveres congelado e se queres continuar a prever os movimentos dos outros jogadores.
+
 Choose Logo (PNG / WebP)
 == Escolher logótipo (PNG / WebP)
 
@@ -2638,6 +2623,9 @@ Choose whether to lock the kill key or let it through after several quick presse
 
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Escolha que partes recebem o arco-íris e ajuste a velocidade e a saturação a seu gosto.
+
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
+== Escolhe as estatísticas a mostrar, se o marcador aparece após a morte e se podes percorrer a lista de jogadores.
 
 Chooses the font family and weight used by the menus.
 == Escolhe a família e o peso do tipo de letra usados nos menus.
@@ -2749,6 +2737,9 @@ Clear Changes
 
 Clear chat messages
 == Limpar mensagens do chat
+
+Clear current cut (right click to clear all cuts)
+== Limpar corte atual (clique direito para limpar todos os cortes)
 
 Clear current queue
 == Limpar fila atual
@@ -2890,15 +2881,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == Proteção contra morte iniciada pelo cliente
-
-Clip %d
-== Clipe %d
-
-Clip list
-== Lista de clipes
-
-Clips from markers
-== Criar clipes a partir dos marcadores
 
 Close
 == Fechar
@@ -3067,21 +3049,6 @@ Completed
 
 Completed files will stay on disk.
 == Os ficheiros concluídos serão mantidos no disco.
-
-Compressor attack time (ms)
-== Tempo de ataque do compressor (ms)
-
-Compressor makeup gain (percent)
-== Ganho de compensação do compressor (%)
-
-Compressor ratio (x10)
-== Razão do compressor (x10)
-
-Compressor release time (ms)
-== Tempo de libertação do compressor (ms)
-
-Compressor threshold (percent)
-== Limiar do compressor (%)
 
 Concurrency
 == Concorrência
@@ -3749,6 +3716,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == Clã atual: %s
 
+Current cut is invalid or already added
+== O corte atual é inválido ou já foi adicionado
+
 Current dummy tee
 == Dummy atual
 
@@ -4334,6 +4304,9 @@ Destroy player's lasers on death
 Detailed reason
 == Motivo detalhado
 
+Detect BestClient players
+== Identificar jogadores do BestClient
+
 Detect Steam again
 == Detetar Steam novamente
 
@@ -4679,20 +4652,8 @@ Downloading…
 Downscaled (0.78)
 == Reduzido (0.78)
 
-Draft
-== Rascunho
-
-Draft autosaved
-== Rascunho guardado automaticamente
-
 Draft file is empty
 == O ficheiro de rascunho está vazio
-
-Draft load failed
-== Falha ao carregar o rascunho
-
-Draft save failed
-== Falha ao guardar o rascunho
 
 Draft: %d characters · saved as %s
 == Rascunho: %d caracteres · ficheiro %s
@@ -5042,9 +5003,6 @@ Duplicate
 Duplicate chat shortcut title
 == O título do atalho de chat já está em uso
 
-Duplicate clip
-== Duplicar clipe
-
 Duration
 == Duração
 
@@ -5134,9 +5092,6 @@ Edge margin
 
 Edit
 == Editar
-
-Edit (%d clips)
-== Editar (%d clipes)
 
 Edit audio pack
 == Editar pacote de áudio
@@ -5330,9 +5285,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
 == Ativa a morte própria iniciada pelo cliente (tecla K / comando kill)
 
-Enable clip
-== Ativar clipe
-
 Enable collision hitboxes
 == Ativar hitboxes
 
@@ -5347,9 +5299,6 @@ Enable connections from vanilla 0.6 clients
 
 Enable controller
 == Ativar comando
-
-Enable custom prediction margin when frozen
-== Ativar margem de previsão personalizada quando congelado
 
 Enable custom procedural entity colors
 == Ativa cores personalizadas para entidades procedurais
@@ -5389,9 +5338,6 @@ Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 
 Enable enhanced laser effect (glow + pulse animation)
 == Ativar efeito laser melhorado (brilho + animação de pulso)
-
-Enable enhanced scoreboard presentation
-== Ativar a apresentação melhorada do marcador
 
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 == Ativar gatilhos de eventos (olhos emotes do servidor em feriados, skin de Natal do cliente)
@@ -5669,9 +5615,6 @@ Enable voice
 Enable voice chat
 == Ativar chat de voz
 
-Enable voice filtering (highpass/compressor/limiter)
-== Ativar filtragem de voz (passa-alto/compressão/limitação)
-
 Enable warlist
 == Ativar lista de guerra
 
@@ -5698,9 +5641,6 @@ Enable/disable replays
 
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Ativar/desativar comandos de teste (também conhecidos como cheats) (a definição só é eficaz na configuração inicial).
-
-Enabled
-== Ativado
 
 Enables audio output and selects the playback device.
 == Ativa a saída de áudio e escolhe o dispositivo de reprodução.
@@ -6008,9 +5948,6 @@ Export
 Export %d replays
 == Exportar %d gravações
 
-Export (%d clips)
-== Exportar (%d clipes)
-
 Export camera path
 == Exportar trajetória da câmara
 
@@ -6019,6 +5956,9 @@ Export clips separately
 
 Export configuration package
 == Exportar pacote de configurações
+
+Export cut as a separate demo
+== Exportar corte como uma demo separada
 
 Export failed
 == Falha ao exportar
@@ -6317,9 +6257,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Preencha os campos de comandos de ligação e de entrada, separe vários comandos com ponto e vírgula e aumente o atraso se o servidor ainda não estiver pronto.
 
-Fill missing points from replay bounds
-== Preencher pontos em falta com o início ou o fim da gravação
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Filtrar por endereço; correspondência parcial suportada. ex.: 127.0.0.1:8303
 
@@ -6425,12 +6362,6 @@ First finish
 First page in console
 == Primeira página na consola
 
-Fit full replay
-== Ajustar à gravação completa
-
-Fit view
-== Ajustar vista
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Em servidores cheios, as linhas do placar têm altura fixa; desloque com a roda do rato
 
@@ -6454,9 +6385,6 @@ Flag returned
 
 Fluid
 == Fluido
-
-Focus clip
-== Focar no clipe
 
 Folder
 == Pasta
@@ -6797,9 +6725,6 @@ Frozen color darkening
 Frozen fire attempt
 == Tentativa de disparo congelado
 
-Frozen prediction margin
-== Margem de previsão enquanto estiver congelado
-
 FSAA samples
 == Amostras FSAA
 
@@ -6820,9 +6745,6 @@ Full quality nameplate count
 
 Full width
 == Largura total
-
-Full-length clip
-== Adicionar clipe da gravação completa
 
 Full: uses the complete transition everywhere
 == Completo: usa a transição completa em todo o lado
@@ -7298,9 +7220,6 @@ Height
 Hello there
 == Olá!
 
-Help
-== Ajuda
-
 Help: %s
 == Ajuda: %s
 
@@ -7738,9 +7657,6 @@ Hue speed
 
 Humming
 == Cantarolar
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: início / fim    N: novo    S: dividir    P / Shift+P: pré-visualizar    Alt: desativar encaixe    Shift: ajuste fino
 
 i = Receive rate
 == i = Taxa de receção
@@ -8681,9 +8597,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Deixe-o desligado em servidores normais: a troca automática sobrepõe as suas teclas de arma, pelo que a escolha pode mudar antes de disparar.
 
-Leave preview
-== Sair da pré-visualização
-
 Leave solo split mode
 == Sair do modo de divisão a solo
 
@@ -8695,9 +8608,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Deixa o caminho vazio para detetar sozinho; preenche-o só quando o estado disser que o Steam não foi encontrado.
-
-Leave the pose session
-== Sair da sessão de poses
 
 Left jump
 == Salto esquerdo
@@ -8770,9 +8680,6 @@ Limit cursor to game window
 
 Limit information in spectator mode
 == Limitar informações no modo espectador
-
-Limiter threshold (percent)
-== Limiar do limitador (percentagem)
 
 Line
 == Linha
@@ -9233,9 +9140,6 @@ Map folders
 Map name
 == Nome do mapa
 
-Map name or path:
-== Nome ou caminho do mapa:
-
 Map not downloaded yet — join the server to preview it
 == Mapa ainda não transferido. Entre no servidor para pré-visualizar
 
@@ -9335,8 +9239,14 @@ Margin when notification is docked
 Mark demo
 == Marcar demo
 
+Mark the beginning of a cut (right click to reset)
+== Marcar o início de um corte (clique direito para repor)
+
 Mark the beginning of a demo cut
 == Marcar o início de um corte de demo
+
+Mark the end of a cut (right click to reset)
+== Marcar o fim de um corte (clique direito para repor)
 
 Mark the end of a demo cut
 == Marcar o fim de um corte de demo
@@ -9770,9 +9680,6 @@ Move a friend category to a position
 Move and switch
 == Mover e alterar
 
-Move down
-== Mover para baixo
-
 Move down (decrease priority)
 == Mover para baixo (reduzir prioridade)
 
@@ -9790,9 +9697,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Mover para categoria
-
-Move up
-== Mover para cima
 
 Move up (increase match color priority)
 == Mover para cima (aumentar a prioridade da cor de correspondência)
@@ -10157,9 +10061,6 @@ New category name
 New cfg
 == Novo cfg
 
-New clip
-== Novo clipe
-
 New features
 == Novidades
 
@@ -10237,9 +10138,6 @@ Ninja pickup
 
 No
 == Não
-
-No .map files in this folder
-== Nenhum ficheiro .map nesta pasta
 
 No ammunition
 == Sem munição
@@ -10367,15 +10265,6 @@ No login required
 No Logo selected
 == Nenhum logótipo selecionado
 
-No map
-== Sem mapa
-
-No map matches the typed name
-== Nenhum mapa corresponde ao nome escrito
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== Nenhum mapa com o nome '%s' foi encontrado em maps/ ou downloadedmaps/
-
 No map play history yet
 == Ainda sem histórico de reprodução de mapas
 
@@ -10411,9 +10300,6 @@ No members online. Follow to see members when they come online.
 
 No menu background image
 == Não mostrar imagem de fundo do menu
-
-No noise reduction
-== Sem redução de ruído
 
 No obvious anomaly
 == Nenhuma anomalia óbvia
@@ -10525,15 +10411,6 @@ No unfinished maps available
 
 Noise
 == Ruído
-
-Noise reduction mode
-== Modo de redução de ruído
-
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-== Modo de supressão de ruído (0=desligado 1=simples 2=RNNoise)
-
-Noise suppression strength (percent)
-== Intensidade de supressão de ruído (percentagem)
 
 Non-friends use default skin
 == Usar skin predefinida para não-amigos
@@ -10691,6 +10568,9 @@ Ok
 Old chat style: no tee icons, no background
 == Estilo de chat antigo: sem ícones de tee, sem fundo
 
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== Os ficheiros antigos são apagados quando o limite é atingido, por isso copia para outro sítio qualquer demo que queiras guardar.
+
 Old single-segment hook collision line
 == Linha de colisão de gancho antiga de segmento único
 
@@ -10702,6 +10582,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Ligado
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== Na versão 0.6, outros clientes e algumas listas de servidores podem identificar o QmClient por CCID. A sincronização com o servidor central do QmClient não é afetada.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Uma tecla pode ter vários comandos, por isso remove as entradas individuais em Funções atribuídas em vez de limpar a tecla.
@@ -11035,9 +10918,6 @@ Output switch
 
 Output voice debug log
 == Registar depuração de voz na saída
-
-Output:
-== Saída:
 
 Overall sponsor title badge color
 == Cor geral do emblema do título de apoiante
@@ -11390,9 +11270,6 @@ Pistol
 Pistol guide line
 == Linha guia da pistola
 
-Pixel budget
-== Orçamento de píxeis
-
 Pixel: Layer Shift
 == Píxeis: deslocamento de camadas
 
@@ -11717,6 +11594,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Falha ao consultar o tempo de jogo. Será efetuada uma nova tentativa em breve.
 
+Please add a valid cut first
+== Adicione primeiro um corte válido
+
 Please balance teams!
 == Por favor, equilibra as equipas!
 
@@ -11770,30 +11650,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Porta para a consola externa.
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== Orçamento de píxeis da captura de poses em megapixéis (0 = ilimitado)
-
-Pose file
-== Ficheiro de poses
-
-Pose preview
-== Pré-visualização das poses
-
-Pose render fills the background with the entity layer
-== A renderização de poses preenche o fundo com a camada de entidades
-
-Pose render output format (0 = png, 1 = webp)
-== Formato de saída da renderização de poses (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== Fator de supersampling da renderização de poses (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== Intensidade da máscara de nitidez da renderização de poses (0 = desativado)
-
-Poses
-== Poses
 
 Position
 == Posição
@@ -11902,9 +11758,6 @@ Prediction lead is high, check prediction settings and server timing
 
 Prediction margin
 == Margem de previsão
-
-Prediction margin when frozen
-== Margem de previsão quando congelado
 
 Prediction time
 == Tempo de previsão
@@ -12026,14 +11879,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Visibilidade do botão de pré-visualização enquanto o editor está ativo.
 
-Preview clip
-== Pré-visualizar clipe
+Preview cut (P)
+== Pré-visualizar corte (P)
 
 Preview dummy nameplate
 == Pré-visualizar placa de nome do Dummy
-
-Preview enabled clips (Shift+P)
-== Pré-visualizar os clipes ativos (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Falha na pré-visualização. Verifique a imagem e o logótipo e tente novamente.
@@ -12776,9 +12626,6 @@ Reconnect as new player
 Reconnect in %d sec
 == Reconnectar em %d seg
 
-Record a MomentCap .poses scene to a video
-== Grava uma cena de MomentCap .poses em vídeo
-
 Record chat replays.
 == Gravar replays de chat.
 
@@ -13073,12 +12920,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Muda o nome do seu Tee automaticamente quando se aproxima da meta, para que a chegada fique registada com o nome que preparou.
 
-Render
-== Renderizar
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== Renderiza um ficheiro de MomentCap .poses como captura de ecrã (1-4x de supersampling opcional, sobreposição de entidades, nitidez 0-100)
-
 Render all custom colored feet as white feet skin
 == Renderizar todas as cores de pés personalizadas como pele de pés branca
 
@@ -13111,9 +12952,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Renderizar gráficos quando a janela está em segundo plano
-
-Render pose file
-== Renderizar ficheiro de poses
 
 Render preset
 == Predefinição de renderização
@@ -13372,9 +13210,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Repor volta aos predefinidos de imediato, por isso aponta antes os valores que queres manter.
-
-Resolution:
-== Resolução:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Substituição do orçamento de memória de vídeo para pré-visualização de recursos (MB, 0 = Automático)
@@ -13772,9 +13607,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == Gravações neste mapa · %d · /qm yes para carregar
 
-Saving draft
-== A guardar o rascunho
-
 Saving…
 == A guardar…
 
@@ -13801,9 +13633,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == Escalar duração da incerteza pelo ping (100=1.0x)
-
-Scanning the map folders...
-== A procurar nas pastas de mapas...
 
 Score
 == Pontuação
@@ -13976,9 +13805,6 @@ Search player name
 Search players or clans
 == Procurar jogadores ou clãs
 
-Search results
-== Resultados da pesquisa
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14065,9 +13891,6 @@ Select export
 
 Select map
 == Selecionar mapa
-
-Select map for the pose file
-== Selecionar mapa para o ficheiro de poses
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14342,14 +14165,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Definir modo de tela cheia: 0=desligado, 1=exclusivo, 2=área de trabalho, 3=tela cheia em janela
 
-Set in point
-== Definir ponto de entrada
-
 Set microphone mute state (0=on, 1=mute)
 == Definir estado de mute do microfone (0=ligado, 1=mudo)
-
-Set out point
-== Definir ponto de saída
 
 Set practice respawn point
 == Definir ponto de renascimento da prática
@@ -14474,9 +14291,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Parte da divisão nome/mapa do navegador de servidores dada à coluna de nome (por mil)
 
-Sharpen
-== Nitidez
-
 Shield pickup range
 == Alcance de recolha de escudo
 
@@ -14518,9 +14332,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Mostra um fantasma do teu melhor tempo após cruzar a linha de partida
-
-Show a MomentCap .poses file in game (no export)
-== Mostra um ficheiro de MomentCap .poses no jogo (sem exportação)
 
 Show a per-character wave on text titles locally
 == Mostrar no meu ecrã a ondulação de cada letra dos títulos em texto
@@ -14756,9 +14567,6 @@ Show enemy color in chat
 Show enemy color in scoreboard
 == Mostrar cor inimiga no placar
 
-Show enemy color in spectator menu
-== Mostrar cor inimiga no menu de espectador
-
 Show enemy colors in chat
 == Cores no chat
 
@@ -14776,9 +14584,6 @@ Show entities
 
 Show entities only (hide textures)
 == Mostrar apenas entidades (ocultar texturas)
-
-Show entity layer
-== Mostrar camada de entidades
 
 Show existing saves
 == Mostrar gravações existentes
@@ -15710,12 +15515,6 @@ Silky capsule
 Simple
 == Simples
 
-Simple noise reduction
-== Redução de ruído simples
-
-Simple noise reduction strength
-== Intensidade da redução de ruído simples
-
 Singing
 == Cantar
 
@@ -15853,9 +15652,6 @@ Skins directory
 
 Skip
 == Ignorar
-
-Skip clip
-== Ignorar clipe
 
 Skip existing files
 == Ignorar ficheiros existentes
@@ -16187,9 +15983,6 @@ Sphere
 Spin pop
 == Pop giratório
 
-Split at playhead
-== Dividir na posição de reprodução
-
 Split main and dummy into different teams for solo-run sync
 == Distribui o personagem principal e o clone por equipas diferentes para sincronizar corridas a solo
 
@@ -16441,6 +16234,9 @@ Stop practice
 
 Stop preview
 == Parar pré-visualização
+
+Stop preview (P)
+== Parar pré-visualização (P)
 
 Stop record
 == Parar gravação
@@ -16738,9 +16534,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == Assumir mensagens desconhecidas do servidor
-
-Take photo
-== Tirar fotografia
 
 Taper trail ends
 == Pontas do rastro em cone
@@ -17396,12 +17189,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == Interruptor principal de todas as animações da interface
 
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
-== Esta opção antiga é guardada por compatibilidade. A captura usa apenas o volume do microfone definido manualmente.
-
-This map path cannot be used.
-== Este caminho de mapa não pode ser utilizado.
-
 This name cannot be used for files and folders
 == Este nome não pode ser usado para ficheiros e pastas
 
@@ -17416,9 +17203,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Este jogador não tem clã. Mude para «Por jogador» para o adicionar.
-
-This pose file does not record a map. Choose the map used for rendering.
-== Este ficheiro de poses não regista um mapa. Escolha o mapa usado para renderizar.
 
 This save exists, but you are not part of it. 
 == Este save existe, mas não fazes parte dele.
@@ -17584,9 +17368,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == Tempo de espera antes de lidar com jogadores inativos (em minutos)
-
-Timeline
-== Linha temporal
 
 Timeout code to use for dummy
 == Código de timeout a usar para o dummy
@@ -18077,9 +17858,6 @@ Turn on "Auto translate received messages", pick a "Translation service", set "T
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 == Ativa Gravar demos automaticamente ou uma opção de captura, define Máx. demos ou Máx. Screenshots e preenche Pasta de demos ou Pasta de capturas de ecrã para mover os ficheiros.
 
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
-== Ativa a tabela de pontuação melhorada e liga o que precisares: consulta de pontos, mostrar após a morte ou modo deslocamento.
-
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 == Os controlos de intensidade e suavidade só aparecem depois de ligar a deriva da câmara ou o FOV dinâmico. A predefinição de proporção fixa o formato da vista e "Personalizado" permite introduzir a sua.
 
@@ -18178,12 +17956,6 @@ Type
 
 Type a folder path
 == Introduza um caminho de pasta
-
-Type a map name or choose one from the list.
-== Escreva o nome de um mapa ou escolha um da lista.
-
-Type a map name or pick one below
-== Escreva o nome de um mapa ou escolha um abaixo
 
 Type a word; results filter as you type across cards and config names.
 == Escreve uma palavra; os resultados filtram-se à medida que escreves, nos cartões e nos nomes de configuração.
@@ -18626,9 +18398,6 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == Usar relógio de 12 horas para hora local
 
-Use a fixed prediction margin while frozen
-== Usar uma margem de previsão fixa enquanto estiver congelado
-
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Usar suavização antiping alternativa, incompatível com cl_antiping_smooth
 
@@ -18655,9 +18424,6 @@ Use current skin and colors
 
 Use custom chat bubble colors
 == Usar cores personalizadas nos balões de conversa
-
-Use custom clip names
-== Usar nomes personalizados dos clipes
 
 Use custom colors
 == Usar cores personalizadas
@@ -18694,9 +18460,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Usar modo de alta largura de banda (duplica a largura de banda do servidor, apenas LAN)
-
-Use I and O to mark a clip, or add the full replay.
-== Marque um clipe com I e O ou adicione a gravação completa.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Usa a tecla k para matar (reiniciar), q para pausar e ver outros jogadores. Vê as definições para outros atalhos de teclas.
@@ -18923,9 +18686,6 @@ View the developers, contributors, and project links
 View the people supporting QmClient development
 == View the people supporting QmClient development
 
-View the selected pose file
-== Ver o ficheiro de poses selecionado
-
 Violet gradient
 == Gradiente violeta
 
@@ -18997,9 +18757,6 @@ Voice distance radius (Tiles)
 
 Voice distance radius (tiles)
 == Raio de distância de voz (tiles)
-
-Voice group mode
-== Modo de agrupamento de voz
 
 Voice input device (empty=default)
 == Dispositivo de entrada de voz (vazio para predefinição)
@@ -19357,6 +19114,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Que mensagem mostrar ao sair da zona; use 0 para área normal
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Durante o jogo online, o cliente acede diretamente ao serviço externo do BestClient. Ative «Mostrar distintivo Qm» para ver BC no marcador.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Enquanto o tee estiver congelado, reduz gradualmente o tempo de antecipação até ao limite definido para aproximar o movimento apresentado dos dados do servidor.
@@ -20083,10 +19843,6 @@ Highlight held hammer and hook inputs while frozen
 == Realçar martelo e gancho mantidos durante o congelamento
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== Ao atingir o limite, os ficheiros antigos são eliminados; copie as demos que quiser guardar. O orçamento de píxeis das capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses.
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == Próprios inclui o teu Tee principal e o teu dummy. Para mostrar outros jogadores, estes têm de estar na tua equipa e o servidor tem de suportar pré-entrada.
 
@@ -20169,14 +19925,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s seg.
-
-[Demo workbench]
-Redo
-== Refazer
-
-[Demo workbench]
-Undo
-== Desfazer
 
 [Direct touch input]
 Active action
