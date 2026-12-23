@@ -1,3 +1,4 @@
+#include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsParagraph.h>
 
 #include <test/support/prediction_allocation_failure.h>
@@ -26,6 +27,39 @@ TEST_F(QmSettingsParagraph, MeasuredWrappedParagraphContainsRenderedLinesWithSpa
 			EXPECT_FLOAT_EQ(Cursor.m_LineSpacing, Spacing);
 			EXPECT_GT(Cursor.m_GlyphCount, 0);
 		}
+	}
+}
+
+TEST_F(QmSettingsParagraph, DeclaredCardReservesEveryLineOfWrappedNamesAfterReflow)
+{
+	SSettingsParagraphState State;
+	const char *pNames = "Alice · Bob · Carol · Daniel · Evelyn · Franklin · Grace · Harold · Isabel · Jacob · Kate · Louis · Mia · Nora · Oliver · Paul · Quinn · Rose · Simon";
+	float Spacing = 0.0f;
+	SSettingsCardDefinition Definition;
+	Definition.m_RenderMeasured = [&](CUIRect &Content) {
+		CSettingsContentLayoutFlow Flow(Content);
+		CUIRect Buttons;
+		Flow.Control("buttons", 20.0f, Buttons);
+		Flow.Space(4.0f);
+		DrawSettingsParagraphRow(Flow, &m_Ui, State, "names", pNames, 14.0f, Spacing, 20.0f);
+	};
+	qm_settings_content::UseDeclaredContent(Definition, &m_Ui, m_Ui.TextRender());
+	CSettingsContentLayoutCache Cache;
+	for(const float Width : {240.0f, 110.0f, 240.0f})
+	{
+		Spacing = 0.0f;
+		const auto pCompact = Definition.m_ResolveContentLayout(Cache, Width);
+		Spacing = 4.0f;
+		const auto pLayout = Definition.m_ResolveContentLayout(Cache, Width);
+		EXPECT_GT(pLayout->Height(), pCompact->Height());
+		const auto *pRow = pLayout->Find("names");
+		ASSERT_NE(pRow, nullptr);
+		Definition.m_ContentLayoutDraw(*pLayout, {0, 0, Width, pLayout->Height()});
+		ASSERT_TRUE(State.m_Element.AreRectsInit());
+		const CTextCursor &Cursor = State.m_Element.Rect(0)->m_Cursor;
+		EXPECT_GT(Cursor.m_LineCount, 2);
+		EXPECT_FLOAT_EQ(Cursor.m_LineSpacing, Spacing);
+		EXPECT_GE(pLayout->Height(), pRow->m_Rect.y + Cursor.Height());
 	}
 }
 

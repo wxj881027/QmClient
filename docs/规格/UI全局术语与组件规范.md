@@ -148,6 +148,18 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`CSettingsContentLayoutFlow`（`src/game/client/QmUi/SettingsContentLayout.h`）：`Control(id, 高度, Rect, 行前间距)`、`Text(id, 文本, 缩进, FontSize, 行后间距, 测量, 绘制)`、`Space(间距)`、`AdvancedHeight()`、`PublishedText()`；趟次由 `ESettingsContentPass`（`SettingsCardContentBridge.h`）区分；`CSettingsContentLayoutScope` 提供绘制/测量上下文。
 - 禁止的反面写法：行后再补 `Flow.Space`（双计行距）；在 `if` 里跳过声明（高度瞬跳）；声明趟与绘制趟用不同高度；`Control` 的 ID 重复。
 
+#### 卡片段落行（card paragraph row）
+
+- 定义：卡片内按整行宽度换行的正文，行距随段落一起测量。DDNet 贡献者名单使用这类段落。
+- 唯一实现：`SettingsParagraph.h` 的 `DrawSettingsParagraphRow` 用 `CSettingsContentLayoutFlow::MeasuredControl` 声明行距和垂直余量，横向内缩为零，绘制时由 `DrawSettingsParagraph` 使用已发布的正文和行宽。
+- 禁止的反面写法：只在 `Flow.Text` 的临时测量回调中传入行距，或在段尾补固定高度。
+
+| 正文场景 | 布局入口 |
+| --- | --- |
+| 默认行距的卡片文字 | `CSettingsContentLayoutFlow::Text` |
+| 指定换行间距的整行卡片正文 | `DrawSettingsParagraphRow` |
+| 独立于卡片布局的段落 | `MeasureSettingsParagraph` 和 `DrawSettingsParagraph` |
+
 ### 2.3 内容度量（content metrics）
 
 - 定义：字号、控件高、标签列宽由视口缩放推导，不由各卡片自算。

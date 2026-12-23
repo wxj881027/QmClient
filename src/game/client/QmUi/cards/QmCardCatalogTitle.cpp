@@ -304,10 +304,8 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 		const CUiScopedMeasurement Measurement(pMenus->Ui(), PrewarmOnly);
 		auto &Auth = pMenus->GameClient()->m_QmClient;
 		auto &Draft = TitleProfileDraft(Auth, ReadOnly);
-		static CButtonContainer s_RedeemButton, s_SaveButton, s_RefreshButton;
-		Draft.m_Code.SetEmptyText(Localize("Sponsor code"));
-		Draft.m_Title.SetEmptyText(Localize("Custom title"));
-		Draft.m_Name.SetEmptyText(Localize("Bound nickname (leave empty for any name)"));
+		const bool Authenticated = Auth.TitleAuthenticated();
+		static ui_widget::SPasswordFieldState s_TitleCodeState;
 		IUiContext TitleCtx = pMenus->SettingsUiContext("settings_sponsor_title", UiScale);
 		if(pMenus->Ui()->DrawingSuppressed())
 		{
@@ -315,8 +313,20 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			TitleCtx.m_pTree = nullptr;
 		}
 		const bool InputBlocked = pMenus->Ui()->IsPopupOpen() || pMenus->GameClient()->m_GameConsole.IsActive();
-		const bool Enabled = !ReadOnly && !Auth.TitleBusy() && !InputBlocked;
 		CSettingsContentLayoutFlow Flow(Content);
+		if(Flow.Input() && !ReadOnly)
+		{
+			if(Authenticated)
+			{
+				pMenus->Ui()->ReleaseActiveTextInput(&Draft.m_Code);
+				s_TitleCodeState.m_Visible = false;
+			}
+			else
+			{
+				pMenus->Ui()->ReleaseActiveTextInput(&Draft.m_Title);
+				pMenus->Ui()->ReleaseActiveTextInput(&Draft.m_Name);
+			}
+		}
 		const auto PreviewButton = [&](CButtonContainer &Button, EQmIcon Icon, const char *pGlyph, const CUIRect &Rect, bool Available, const char *pHint) {
 			const bool Clicked = pMenus->Ui()->DoButton_QmIcon(&Button, Icon, pGlyph, 0, &Rect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Available && !InputBlocked) != 0;
 			if(!Flow.Input() || ReadOnly)
@@ -349,23 +359,29 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 				}
 			Hint(&Draft.m_Revision, Row, Localize("Permanent access; up to 4 online IP addresses")); }, LineHeight);
 
-		RowAction("title-redeem", [&](CUIRect Row) {
+		const auto Redeem = [&](CUIRect Row) {
+			static CButtonContainer s_RedeemButton;
 			static ui_widget::SSettingsActionGroupState s_RedeemWidths;
 			const char *apLabels[] = {Localize("Redeem")};
 			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_RedeemWidths, Row, apLabels, 1, Metrics, ESettingsActionGroupWidth::CONTENT);
 			const auto InputActions = ResolveSettingsInputActionsLayout(Row, 1, Metrics, Actions.m_aButtons[0].w);
 			Row = InputActions.m_Input;
 			const CUIRect Button = InputActions.m_Actions.m_aButtons[0];
-			static ui_widget::SPasswordFieldState s_TitleCodeState;
+			Draft.m_Code.SetEmptyText(Localize("Sponsor code"));
 			ui_widget::SPasswordFieldOptions CodeOptions;
 			CodeOptions.m_pPlaceholder = Draft.m_Code.GetEmptyText();
 			CodeOptions.m_FontSize = BodySize;
 			CodeOptions.m_Clearable = true;
 			ui_widget::PasswordField(TitleCtx, &Draft.m_Code, Row, &s_TitleCodeState, CodeOptions);
 			Hint(&Draft.m_Code, Row, Localize("Redeem your sponsor code to unlock a custom title, shown in chat and on your nameplate."));
-			if(pMenus->DoSettingsButton_Menu(Page, Tab, Tab, &s_RedeemButton, "title-redeem", Localize("Redeem"), 0, &Button, Metrics) && Enabled && !Auth.TitleAuthenticated())
+			if(pMenus->DoSettingsButton_Menu(Page, Tab, Tab, &s_RedeemButton, "title-redeem", Localize("Redeem"), 0, &Button, Metrics) && Flow.Input() && !ReadOnly && !Auth.TitleBusy() && !InputBlocked)
 				Auth.RedeemTitleCode(Draft.m_Code.GetString());
-		});
+		};
+		if(!ShowTitleProfileOrRedeem(Flow, Authenticated, LineHeight, Redeem))
+			return;
+
+		Draft.m_Title.SetEmptyText(Localize("Custom title"));
+		Draft.m_Name.SetEmptyText(Localize("Bound nickname (leave empty for any name)"));
 		RowAction("title-label", [&](CUIRect Row) {
 			pMenus->Ui()->DoLabel(&Row, Localize("Custom title"), TipSize, TEXTALIGN_ML);
 		});
@@ -389,7 +405,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			s_apChatStyleNames = {Localize("Normal"), Localize("Platinum highlight"), Localize("Fluid")};
 			s_ChatStyleState.m_SelectionPopupContext.m_pScrollRegion = &s_ChatStyleScroll;
 			CUi::SDropDownProperties ChatStyleProperties;
-			ChatStyleProperties.m_Enabled = Auth.TitleAuthenticated() && !Auth.TitleBusy() && !pMenus->GameClient()->m_GameConsole.IsActive();
+			ChatStyleProperties.m_Enabled = !Auth.TitleBusy() && !pMenus->GameClient()->m_GameConsole.IsActive();
 			ChatStyleProperties.m_FontSize = BodySize;
 			const int ChatStyle = pMenus->DoSettingsDropDown(&ChatStyleControl, g_Config.m_QmSponsorChatStyle, s_apChatStyleNames.data(), s_apChatStyleNames.size(), s_ChatStyleState, ChatStyleProperties, &g_Config.m_QmSponsorChatStyle, nullptr, &Row);
 			if(!ReadOnly && ChatStyleProperties.m_Enabled)
@@ -591,7 +607,8 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			ChatPreviewLabel.VSplitRight(LineSpacing * 0.5f, &ChatPreviewLabel, nullptr);
 			ChatPreviewLabel.VSplitRight(Metrics.m_ButtonHeight, &ChatPreviewLabel, &PreviewSaveRect);
 			ChatPreviewLabel.VSplitRight(LineSpacing, &ChatPreviewLabel, nullptr);
-			const bool CanSave = Auth.TitleAuthenticated() && !Auth.TitleBusy();
+			static CButtonContainer s_SaveButton, s_RefreshButton;
+			const bool CanSave = !Auth.TitleBusy();
 			if(PreviewButton(s_SaveButton, EQmIcon::CHECK, "\xEE\x86\x82", PreviewSaveRect, CanSave, Localize("Save")))
 				Auth.SaveTitleProfile(Draft.m_Title.GetString(), Draft.m_Name.GetString(), Auth.TitleProfileStyle(), static_cast<EQmSponsorChatStyle>(g_Config.m_QmSponsorChatStyle), QmTitleDraftAppearance());
 			if(PreviewButton(s_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, "\xEE\x80\xB6", PreviewRefreshRect, Auth.CanRefreshTitleProfile(), Localize("Refresh")))
