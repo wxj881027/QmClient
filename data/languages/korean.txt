@@ -3548,11 +3548,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == 사용자 이름과 일치하는 기존 플레이어를 확인할 수 없습니다. 인터넷 연결을 확인하세요.
 
+Could not close the map file after writing. Check free disk space.
+== 쓰기 후 맵 파일을 닫을 수 없습니다. 디스크 여유 공간을 확인하세요.
+
 Could not connect dummy
 == 더미에 연결할 수 없습니다
 
 Could not connect to the translation service. Please try again later.
 == 번역 서비스에 연결할 수 없습니다. 잠시 후 다시 시도하세요.
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== downloadedmaps 폴더에 임시 맵 파일을 만들 수 없습니다. 쓰기 권한을 확인하세요.
+
+Could not create the downloadedmaps folder. Check write permissions.
+== downloadedmaps 폴더를 만들 수 없습니다. 쓰기 권한을 확인하세요.
 
 Could not create the folder
 == 폴더를 만들 수 없습니다
@@ -3593,6 +3602,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == 파일에서 터치 컨트롤을 불러올 수 없습니다. 자세한 내용은 로컬 콘솔을 확인하세요.
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== 다운로드한 맵을 저장 위치로 옮길 수 없습니다. 대상 경로가 사용 중인지 확인하세요.
+
 Could not open system graphics settings.
 == 시스템 그래픽 설정을 열 수 없습니다.
 
@@ -3617,9 +3629,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == 설정 패키지를 저장할 수 없습니다.
 
-Could not save downloaded map. Try manually deleting this file: %s
-== 다운로드한 맵을 저장할 수 없습니다. 이 파일을 수동으로 삭제해 보세요: %s
-
 Could not save title credential
 == 칭호 인증 정보를 저장할 수 없습니다
 
@@ -3637,6 +3646,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == 리플레이 내보내기 작업을 시작하지 못했습니다.
+
+Could not write the downloaded map. Check free disk space.
+== 다운로드한 맵을 기록할 수 없습니다. 디스크 여유 공간을 확인하세요.
 
 Count
 == 숫자
@@ -16966,6 +16978,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == 맵에 들어가면 자동 활성화까지의 대기 시간이 시작됩니다. 빠른 연습 초기화와 서버 명령은 계속 사용할 수 있습니다.
+
+The background task could not save the map. Try reconnecting.
+== 백그라운드 작업에서 맵을 저장할 수 없습니다. 다시 연결해 보세요.
 
 The bind menu is full.
 == 바인드 메뉴가 가득 찼습니다.

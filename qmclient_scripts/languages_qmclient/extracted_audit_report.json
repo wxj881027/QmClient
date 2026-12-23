@@ -1,8 +1,8 @@
 {
   "summary": {
-    "must_i18n": 11995,
+    "must_i18n": 12000,
     "business_data": 14915,
-    "test_only": 10735,
+    "test_only": 10736,
     "needs_review": 6042,
     "violation": 0
   },
@@ -72,546 +72,581 @@
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 1679,
+      "line": 1687,
       "text": "Could not resolve connect address '%s'. See local console for details.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 1680,
+      "line": 1688,
       "text": "Connect address error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2276,
+      "line": 2284,
       "text": "Game / predicted tick",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2278,
+      "line": 2286,
       "text": "Prediction time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2280,
+      "line": 2288,
       "text": "Frame rate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2282,
+      "line": 2290,
       "text": "Frame time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2287,
+      "line": 2295,
       "text": "Texture memory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2288,
+      "line": 2296,
       "text": "Buffer memory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2289,
+      "line": 2297,
       "text": "Streamed memory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2290,
+      "line": 2298,
       "text": "Staging memory",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2324,
+      "line": 2332,
       "text": "Average payload",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2324,
+      "line": 2332,
       "text": "packets",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2327,
+      "line": 2335,
       "text": "Process UDP send (estimated)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2328,
+      "line": 2336,
       "text": "Process UDP receive (estimated)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2362,
+      "line": 2370,
       "text": "Unknown UUID",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2385,
+      "line": 2393,
       "text": "Bytes per update",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2385,
+      "line": 2393,
       "text": "Name",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2385,
+      "line": 2393,
       "text": "Total bytes",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2385,
+      "line": 2393,
       "text": "Type ID",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 2385,
+      "line": 2393,
       "text": "Updates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 4121,
-      "text": "Could not save downloaded map. Try manually deleting this file: %s",
+      "line": 4138,
+      "text": "Could not create the downloadedmaps folder. Check write permissions.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 4321,
+      "line": 4141,
+      "text": "Could not create a temporary map file in downloadedmaps. Check write permissions.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 4144,
+      "text": "Could not write the downloaded map. Check free disk space.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 4147,
+      "text": "Could not close the map file after writing. Check free disk space.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 4150,
+      "text": "Could not move the downloaded map into place. Check if the destination is in use.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 4153,
+      "text": "The background task could not save the map. Try reconnecting.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 4357,
       "text": "Could not connect dummy",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 4849,
+      "line": 4885,
       "text": "Failed to record video. See local console for details.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 4896,
+      "line": 4932,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 5172,
+      "line": 5208,
       "text": "Successfully saved the replay!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 5179,
+      "line": 5215,
       "text": "Failed saving the replay!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 5505,
+      "line": 5541,
       "text": "Sound error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 5505,
+      "line": 5541,
       "text": "The audio device couldn't be initialised.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 6272,
+      "line": 6308,
       "text": "Error saving settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 6336,
+      "line": 6372,
       "text": "Error saving settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7374,
+      "line": 7410,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7391,
+      "line": 7427,
       "text": "Replay feature is disabled!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7489,
+      "line": 7525,
       "text": "No demo with this filename exists",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7555,
+      "line": 7591,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7568,
+      "line": 7604,
       "text": "Failed to save video",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7577,
+      "line": 7613,
       "text": "Failed to save video",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7642,
+      "line": 7678,
       "text": "Failed to save video",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7654,
+      "line": 7690,
       "text": "Failed to save video",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7726,
+      "line": 7762,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7743,
+      "line": 7779,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8479,
+      "line": 8515,
       "text": "Connect dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8480,
+      "line": 8516,
       "text": "Disconnect dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8481,
+      "line": 8517,
       "text": "Reset dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8483,
-      "text": "Quit the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8484,
-      "text": "Quit the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8485,
-      "text": "Restart the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8486,
-      "text": "Minimize the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8487,
-      "text": "Connect to the specified host/ip",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8488,
-      "text": "Disconnect from the server",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8489,
-      "text": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8490,
-      "text": "Silently disconnect the dummy",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8491,
-      "text": "Silently reconnect using the same local port",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8492,
-      "text": "Leave the old Tee and reconnect with a fresh port and temporary timeout codes",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8493,
-      "text": "Reclaim the last detached main or dummy Tee (default: main)",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8494,
-      "text": "Show outgoing game traffic QoS status",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8495,
-      "text": "Ping the current server",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8496,
-      "text": "Take a screenshot",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8497,
-      "text": "Rebinds the client's listening address and port",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8502,
-      "text": "Start recording a video",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8503,
-      "text": "Stop recording a video",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8506,
-      "text": "Send specified command to rcon",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8507,
-      "text": "Authenticate to rcon",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8508,
-      "text": "Authenticate to rcon with a username",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8509,
-      "text": "Play back a demo",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8510,
-      "text": "Start recording a demo",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8511,
-      "text": "Stop recording a demo",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8512,
-      "text": "Add demo timeline marker",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8513,
-      "text": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8514,
-      "text": "Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8515,
-      "text": "Add a server as a favorite",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8516,
-      "text": "Remove a server from favorites",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8517,
-      "text": "Mark the beginning of a demo cut",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8518,
-      "text": "Mark the end of a demo cut",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
       "line": 8519,
-      "text": "Play/pause the current demo",
+      "text": "Quit the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8520,
-      "text": "Set current demo speed",
+      "text": "Quit the client",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8521,
+      "text": "Restart the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8522,
-      "text": "Save a replay of the last defined amount of seconds",
+      "text": "Minimize the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8523,
+      "text": "Connect to the specified host/ip",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8524,
+      "text": "Disconnect from the server",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8525,
+      "text": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8526,
+      "text": "Silently disconnect the dummy",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8527,
+      "text": "Silently reconnect using the same local port",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8528,
+      "text": "Leave the old Tee and reconnect with a fresh port and temporary timeout codes",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8529,
+      "text": "Reclaim the last detached main or dummy Tee (default: main)",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8530,
+      "text": "Show outgoing game traffic QoS status",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8531,
+      "text": "Ping the current server",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8532,
+      "text": "Take a screenshot",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8533,
+      "text": "Rebinds the client's listening address and port",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8538,
+      "text": "Start recording a video",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8539,
+      "text": "Stop recording a video",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8542,
+      "text": "Send specified command to rcon",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8543,
+      "text": "Authenticate to rcon",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8544,
+      "text": "Authenticate to rcon with a username",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8545,
+      "text": "Play back a demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8546,
+      "text": "Start recording a demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8547,
+      "text": "Stop recording a demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8548,
+      "text": "Add demo timeline marker",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8549,
+      "text": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8550,
+      "text": "Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8551,
+      "text": "Add a server as a favorite",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8552,
+      "text": "Remove a server from favorites",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8553,
+      "text": "Mark the beginning of a demo cut",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8554,
+      "text": "Mark the end of a demo cut",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8555,
+      "text": "Play/pause the current demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8556,
+      "text": "Set current demo speed",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8558,
+      "text": "Save a replay of the last defined amount of seconds",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8559,
       "text": "Benchmark frame times for number of seconds to file, then quit",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 9565,
+      "line": 9601,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -209035,6 +209070,13 @@
       "file": "src/test/integration/engine/localization_storage_transaction_test.cpp",
       "line": 295,
       "text": "simplified_chinese\\n== 简体中文\\n== 156\\n== zh-Hans;zh-CN\\n",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/engine/map_download_file_test.cpp",
+      "line": 109,
+      "text": "downloadedmaps/Map Name_12345678.map",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },

@@ -3548,11 +3548,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == Impossible de vérifier l'existence d'un joueur avec votre nom. Vérifiez votre connexion Internet.
 
+Could not close the map file after writing. Check free disk space.
+== Impossible de fermer le fichier de la carte après l’écriture. Vérifiez l’espace disque disponible.
+
 Could not connect dummy
 == Impossible de connecter le double
 
 Could not connect to the translation service. Please try again later.
 == Impossible de se connecter au service de traduction. Réessayez plus tard.
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== Impossible de créer un fichier temporaire pour la carte dans downloadedmaps. Vérifiez les droits d’écriture.
+
+Could not create the downloadedmaps folder. Check write permissions.
+== Impossible de créer le dossier downloadedmaps. Vérifiez les droits d’écriture.
 
 Could not create the folder
 == Impossible de créer le dossier
@@ -3593,6 +3602,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == Impossible de charger les contrôles tactiles depuis le fichier. Voir la console locale pour plus de détails.
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== Impossible de déplacer la carte téléchargée vers sa destination. Vérifiez si la destination est utilisée.
+
 Could not open system graphics settings.
 == Impossible d’ouvrir les paramètres graphiques du système.
 
@@ -3617,9 +3629,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Impossible d’enregistrer le paquet de configuration.
 
-Could not save downloaded map. Try manually deleting this file: %s
-== Impossible de sauvegarder la carte téléchargée. Essayez de supprimer manuellement ce fichier : %s
-
 Could not save title credential
 == Impossible de sauvegarder les identifiants du titre
 
@@ -3637,6 +3646,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == Impossible de lancer l’export du replay.
+
+Could not write the downloaded map. Check free disk space.
+== Impossible d’écrire la carte téléchargée. Vérifiez l’espace disque disponible.
 
 Count
 == Nombre
@@ -16966,6 +16978,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == Le délai d’activation automatique commence à l’arrivée sur la carte. La réinitialisation de l’entraînement rapide et les commandes du serveur restent disponibles.
+
+The background task could not save the map. Try reconnecting.
+== La tâche en arrière-plan n’a pas pu enregistrer la carte. Essayez de vous reconnecter.
 
 The bind menu is full.
 == Le menu de binds est plein.

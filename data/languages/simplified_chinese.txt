@@ -3641,11 +3641,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == 无法验证是否已存在相同名称的玩家。请检查你的网络连接。
 
+Could not close the map file after writing. Check free disk space.
+== 写入后无法关闭地图文件，请检查磁盘剩余空间。
+
 Could not connect dummy
 == 无法连接分身
 
 Could not connect to the translation service. Please try again later.
 == 无法连接翻译服务，请稍后重试。
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== 无法在 downloadedmaps 中创建地图临时文件，请检查写入权限。
+
+Could not create the downloadedmaps folder. Check write permissions.
+== 无法创建 downloadedmaps 文件夹，请检查写入权限。
 
 Could not create the folder
 == 无法创建文件夹
@@ -3686,6 +3695,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == 无法从文件加载触控设置。检查本地控制台以获取详情。
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== 无法将下载的地图移到目标位置，请检查目标路径是否被占用。
+
 Could not open system graphics settings.
 == 无法打开系统图形设置。
 
@@ -3710,9 +3722,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == 无法保存配置包。
 
-Could not save downloaded map. Try manually deleting this file: %s
-== 地图下载失败，请尝试手动删除此文件：%s
-
 Could not save title credential
 == 无法保存头衔凭证，请检查存储权限
 
@@ -3730,6 +3739,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == 无法启动回放导出任务。
+
+Could not write the downloaded map. Check free disk space.
+== 无法写入下载的地图，请检查磁盘剩余空间。
 
 Count
 == 数量
@@ -17365,6 +17377,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == 进入地图后开始计算自动开启的延时。快速练习重置和服务器指令仍然有效。
+
+The background task could not save the map. Try reconnecting.
+== 后台任务无法保存地图，请尝试重新连接。
 
 The bind menu is full.
 == 绑定菜单已满。

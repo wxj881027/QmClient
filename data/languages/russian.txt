@@ -3548,11 +3548,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == Не удалось проверить существующего игрока с вашим именем. Проверьте подключение к интернету.
 
+Could not close the map file after writing. Check free disk space.
+== Не удалось закрыть файл карты после записи. Проверьте свободное место на диске.
+
 Could not connect dummy
 == Не удалось подключить дамми
 
 Could not connect to the translation service. Please try again later.
 == Не удалось подключиться к сервису перевода. Повторите попытку позже.
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== Не удалось создать временный файл карты в папке downloadedmaps. Проверьте права на запись.
+
+Could not create the downloadedmaps folder. Check write permissions.
+== Не удалось создать папку downloadedmaps. Проверьте права на запись.
 
 Could not create the folder
 == Не удалось создать папку
@@ -3593,6 +3602,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == Не удалось загрузить сенсорное управление из файла. Подробности в локальной консоли.
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== Не удалось переместить загруженную карту. Проверьте, не занят ли путь назначения.
+
 Could not open system graphics settings.
 == Не удалось открыть системные настройки графики.
 
@@ -3617,9 +3629,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Не удалось сохранить пакет настроек.
 
-Could not save downloaded map. Try manually deleting this file: %s
-== Не удалось сохранить загруженную карту. Попробуйте вручную удалить этот файл: %s
-
 Could not save title credential
 == Не удалось сохранить данные авторизации
 
@@ -3637,6 +3646,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == Не удалось запустить экспорт повтора.
+
+Could not write the downloaded map. Check free disk space.
+== Не удалось записать загруженную карту. Проверьте свободное место на диске.
 
 Count
 == Число
@@ -16966,6 +16978,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == Отсчёт до автоматического включения начинается при входе на карту. Сброс в режиме быстрой тренировки и команды сервера по-прежнему доступны.
+
+The background task could not save the map. Try reconnecting.
+== Фоновой задаче не удалось сохранить карту. Попробуйте подключиться заново.
 
 The bind menu is full.
 == Меню биндов заполнено.

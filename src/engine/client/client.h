@@ -715,7 +715,7 @@ public:
 
 	void ResetMapDownload(bool ResetActive);
 	void FinishMapDownload(EMapLoadSource Source);
-	void ReportMapDownloadSaveFailure(const char *pFilename);
+	void ReportMapDownloadSaveFailure(map_download::ESaveError Error);
 
 	EInfoState InfoState() const override { return m_InfoState; }
 	void RequestDDNetInfo() override;

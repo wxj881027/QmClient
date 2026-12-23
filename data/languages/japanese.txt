@@ -3548,11 +3548,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == 同じ名前のプレイヤーがいるか確認できませんでした。インターネット接続を確認してください。
 
+Could not close the map file after writing. Check free disk space.
+== 書き込み後にマップファイルを閉じられません。ディスクの空き容量を確認してください。
+
 Could not connect dummy
 == ダミーに接続できませんでした
 
 Could not connect to the translation service. Please try again later.
 == 翻訳サービスに接続できませんでした。しばらくしてから再試行してください。
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== downloadedmaps にマップの一時ファイルを作成できません。書き込み権限を確認してください。
+
+Could not create the downloadedmaps folder. Check write permissions.
+== downloadedmaps フォルダーを作成できません。書き込み権限を確認してください。
 
 Could not create the folder
 == フォルダーを作成できませんでした
@@ -3593,6 +3602,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == ファイルからタッチコントロールを読み込めませんでした。詳細はローカルコンソールを確認してください。
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== ダウンロードしたマップを保存先に移動できません。保存先が使用中かどうか確認してください。
+
 Could not open system graphics settings.
 == システムのグラフィックス設定を開けませんでした。
 
@@ -3617,9 +3629,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == 設定パッケージを保存できませんでした。
 
-Could not save downloaded map. Try manually deleting this file: %s
-== ダウンロードしたマップを保存できませんでした。このファイルを手動で削除してみてください：%s
-
 Could not save title credential
 == 称号の認証情報を保存できません
 
@@ -3637,6 +3646,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == リプレイの出力を開始できませんでした。
+
+Could not write the downloaded map. Check free disk space.
+== ダウンロードしたマップを書き込めません。ディスクの空き容量を確認してください。
 
 Count
 == 人数
@@ -16966,6 +16978,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == マップに入った時点から自動有効化までの時間を計ります。高速プラクティスのリセットとサーバーコマンドは引き続き使えます。
+
+The background task could not save the map. Try reconnecting.
+== バックグラウンド処理でマップを保存できませんでした。再接続してください。
 
 The bind menu is full.
 == バインドメニューがいっぱいです。

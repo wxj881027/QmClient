@@ -3548,11 +3548,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == Nie można sprawdzić, czy istnieje gracz o Twojej nazwie. Sprawdź połączenie internetowe.
 
+Could not close the map file after writing. Check free disk space.
+== Nie udało się zamknąć pliku mapy po zapisie. Sprawdź wolne miejsce na dysku.
+
 Could not connect dummy
 == Nie można połączyć dummy
 
 Could not connect to the translation service. Please try again later.
 == Nie udało się połączyć z usługą tłumaczenia. Spróbuj ponownie później.
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== Nie udało się utworzyć tymczasowego pliku mapy w folderze downloadedmaps. Sprawdź uprawnienia do zapisu.
+
+Could not create the downloadedmaps folder. Check write permissions.
+== Nie udało się utworzyć folderu downloadedmaps. Sprawdź uprawnienia do zapisu.
 
 Could not create the folder
 == Nie udało się utworzyć folderu
@@ -3593,6 +3602,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == Nie można załadować ustawień sterowania dotykowego z pliku. Sprawdź konsolę lokalną, aby uzyskać szczegóły.
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== Nie udało się przenieść pobranej mapy do miejsca docelowego. Sprawdź, czy ścieżka docelowa nie jest zajęta.
+
 Could not open system graphics settings.
 == Nie udało się otworzyć systemowych ustawień grafiki.
 
@@ -3617,9 +3629,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Nie udało się zapisać pakietu konfiguracji.
 
-Could not save downloaded map. Try manually deleting this file: %s
-== Nie można zapisać pobranej mapy. Spróbuj ręcznie usunąć ten plik: %s
-
 Could not save title credential
 == Nie można zapisać danych uwierzytelniających
 
@@ -3637,6 +3646,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == Nie udało się rozpocząć eksportu powtórki.
+
+Could not write the downloaded map. Check free disk space.
+== Nie udało się zapisać pobranej mapy. Sprawdź wolne miejsce na dysku.
 
 Count
 == Liczba
@@ -16966,6 +16978,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == Odliczanie do automatycznego włączenia rozpoczyna się po wejściu na mapę. Reset w trybie szybkiego ćwiczenia i komendy serwera nadal działają.
+
+The background task could not save the map. Try reconnecting.
+== Zadanie w tle nie mogło zapisać mapy. Spróbuj połączyć się ponownie.
 
 The bind menu is full.
 == Menu bindów jest pełne.

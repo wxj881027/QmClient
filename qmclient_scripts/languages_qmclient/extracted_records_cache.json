@@ -2434,7 +2434,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8515
+      "line": 8551
     },
     {
       "key": "Add a skin as a favorite",
@@ -2595,7 +2595,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8512
+      "line": 8548
     },
     {
       "key": "Add Entry",
@@ -5262,14 +5262,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8507
+      "line": 8543
     },
     {
       "key": "Authenticate to rcon with a username",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8508
+      "line": 8544
     },
     {
       "key": "Authentication",
@@ -6508,7 +6508,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2324
+      "line": 2332
     },
     {
       "key": "Avg %.*f   ↓ %.*f   ↑ %.*f",
@@ -7334,7 +7334,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8523
+      "line": 8559
     },
     {
       "key": "Best",
@@ -8524,7 +8524,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2288
+      "line": 2296
     },
     {
       "key": "Build the status text shown above Tees",
@@ -8657,7 +8657,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2385
+      "line": 2393
     },
     {
       "key": "c = Player position",
@@ -13739,7 +13739,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 1680
+      "line": 1688
     },
     {
       "key": "Connect dummy",
@@ -13753,7 +13753,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8479
+      "line": 8515
     },
     {
       "key": "Connect dummy automatically for solo split mode",
@@ -13788,7 +13788,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8487
+      "line": 8523
     },
     {
       "key": "Connected",
@@ -15009,11 +15009,18 @@
       "line": 6069
     },
     {
+      "key": "Could not close the map file after writing. Check free disk space.",
+      "category": "localize_or_localizable",
+      "source": "src/engine/client/client.cpp",
+      "context": "",
+      "line": 4147
+    },
+    {
       "key": "Could not connect dummy",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 4321
+      "line": 4357
     },
     {
       "key": "Could not connect to the translation service. Please try again later.",
@@ -15021,6 +15028,20 @@
       "source": "src/game/client/components/qmclient/translate/translate_backend.cpp",
       "context": "",
       "line": 1666
+    },
+    {
+      "key": "Could not create a temporary map file in downloadedmaps. Check write permissions.",
+      "category": "localize_or_localizable",
+      "source": "src/engine/client/client.cpp",
+      "context": "",
+      "line": 4141
+    },
+    {
+      "key": "Could not create the downloadedmaps folder. Check write permissions.",
+      "category": "localize_or_localizable",
+      "source": "src/engine/client/client.cpp",
+      "context": "",
+      "line": 4138
     },
     {
       "key": "Could not create the folder",
@@ -15170,6 +15191,13 @@
       "line": 801
     },
     {
+      "key": "Could not move the downloaded map into place. Check if the destination is in use.",
+      "category": "localize_or_localizable",
+      "source": "src/engine/client/client.cpp",
+      "context": "",
+      "line": 4150
+    },
+    {
       "key": "Could not open system graphics settings.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogGraphics.cpp",
@@ -15251,7 +15279,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 1679
+      "line": 1687
     },
     {
       "key": "Could not save configuration package.",
@@ -15259,13 +15287,6 @@
       "source": "src/game/client/QmUi/cards/QmConfigPackageCard.cpp",
       "context": "",
       "line": 48
-    },
-    {
-      "key": "Could not save downloaded map. Try manually deleting this file: %s",
-      "category": "localize_or_localizable",
-      "source": "src/engine/client/client.cpp",
-      "context": "",
-      "line": 4121
     },
     {
       "key": "Could not save title credential",
@@ -15308,6 +15329,13 @@
       "source": "src/game/client/components/qmclient/demo_export.cpp",
       "context": "",
       "line": 372
+    },
+    {
+      "key": "Could not write the downloaded map. Check free disk space.",
+      "category": "localize_or_localizable",
+      "source": "src/engine/client/client.cpp",
+      "context": "",
+      "line": 4144
     },
     {
       "key": "Count",
@@ -19402,14 +19430,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8480
+      "line": 8516
     },
     {
       "key": "Disconnect from the server",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8488
+      "line": 8524
     },
     {
       "key": "Disconnected",
@@ -24834,14 +24862,14 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 4896
+      "line": 4932
     },
     {
       "key": "Error playing demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7555
+      "line": 7591
     },
     {
       "key": "Error playing demo",
@@ -24946,14 +24974,14 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 6272
+      "line": 6308
     },
     {
       "key": "Error saving settings",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 6336
+      "line": 6372
     },
     {
       "key": "Error saving settings",
@@ -26367,7 +26395,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 5179
+      "line": 5215
     },
     {
       "key": "Failed to check for updates",
@@ -26780,7 +26808,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 4849
+      "line": 4885
     },
     {
       "key": "Failed to save a temporary map for the entity background export.",
@@ -26815,28 +26843,28 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7374
+      "line": 7410
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7726
+      "line": 7762
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7743
+      "line": 7779
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9565
+      "line": 9601
     },
     {
       "key": "Failed to save demo",
@@ -26927,28 +26955,28 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7568
+      "line": 7604
     },
     {
       "key": "Failed to save video",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7577
+      "line": 7613
     },
     {
       "key": "Failed to save video",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7642
+      "line": 7678
     },
     {
       "key": "Failed to save video",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7654
+      "line": 7690
     },
     {
       "key": "Failed to save video. See local console for details.",
@@ -28810,14 +28838,14 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2280
+      "line": 2288
     },
     {
       "key": "Frame time",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2282
+      "line": 2290
     },
     {
       "key": "Frame time",
@@ -29741,7 +29769,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2276
+      "line": 2284
     },
     {
       "key": "Game assets",
@@ -37623,7 +37651,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8492
+      "line": 8528
     },
     {
       "key": "Leave the path empty to auto-detect; fill it in only when the status says \"Steam not found\".",
@@ -40472,7 +40500,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8517
+      "line": 8553
     },
     {
       "key": "Mark the end of a cut (right click to reset)",
@@ -40486,7 +40514,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8518
+      "line": 8554
     },
     {
       "key": "Mark the freeze check at the center and the four death checks around each Tee",
@@ -41452,7 +41480,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8486
+      "line": 8522
     },
     {
       "key": "Minimum",
@@ -42691,7 +42719,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2385
+      "line": 2393
     },
     {
       "key": "Name",
@@ -44273,7 +44301,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7489
+      "line": 7525
     },
     {
       "key": "No director players available",
@@ -47976,7 +48004,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2324
+      "line": 2332
     },
     {
       "key": "Padding",
@@ -49124,7 +49152,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8495
+      "line": 8531
     },
     {
       "key": "Pipette",
@@ -49348,7 +49376,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8509
+      "line": 8545
     },
     {
       "key": "Play background music",
@@ -49474,7 +49502,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8519
+      "line": 8555
     },
     {
       "key": "Playback options",
@@ -51231,7 +51259,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2278
+      "line": 2286
     },
     {
       "key": "Prediction trades accuracy for responsiveness; upstream redundancy may triple upload traffic. \"Prioritize game traffic\" only tags packets on Windows and needs a QoS-aware router to have any effect.",
@@ -52330,7 +52358,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2328
+      "line": 2336
     },
     {
       "key": "Process UDP RX (est.)",
@@ -52344,7 +52372,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2327
+      "line": 2335
     },
     {
       "key": "Process UDP TX (est.)",
@@ -53597,14 +53625,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8483
+      "line": 8519
     },
     {
       "key": "Quit the client",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8484
+      "line": 8520
     },
     {
       "key": "Quitting. Please wait…",
@@ -54633,7 +54661,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8497
+      "line": 8533
     },
     {
       "key": "Receive Rate",
@@ -54731,7 +54759,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8493
+      "line": 8529
     },
     {
       "key": "Recognition: one key runs an exec cfg together with +bindwheel.\\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.",
@@ -55669,7 +55697,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8516
+      "line": 8552
     },
     {
       "key": "Remove a skin from the favorites",
@@ -56621,7 +56649,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7391
+      "line": 7427
     },
     {
       "key": "Replay ghost sounds and effects",
@@ -57069,7 +57097,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8481
+      "line": 8517
     },
     {
       "key": "Reset filter",
@@ -57328,7 +57356,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8485
+      "line": 8521
     },
     {
       "key": "Restarting server",
@@ -58448,7 +58476,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8522
+      "line": 8558
     },
     {
       "key": "Save all changes before switching selected button?",
@@ -60702,7 +60730,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8506
+      "line": 8542
     },
     {
       "key": "Send the ready message to the team channel.",
@@ -61304,7 +61332,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8520
+      "line": 8556
     },
     {
       "key": "Set ddrace team for a player",
@@ -64643,7 +64671,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8494
+      "line": 8530
     },
     {
       "key": "Show outlines",
@@ -66435,21 +66463,21 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8490
+      "line": 8526
     },
     {
       "key": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8489
+      "line": 8525
     },
     {
       "key": "Silently reconnect using the same local port",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8491
+      "line": 8527
     },
     {
       "key": "Silky capsule",
@@ -68094,7 +68122,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 5505
+      "line": 5541
     },
     {
       "key": "Sound named '%s' was already added.",
@@ -69067,7 +69095,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2290
+      "line": 2298
     },
     {
       "key": "Standalone",
@@ -69298,14 +69326,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8510
+      "line": 8546
     },
     {
       "key": "Start recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8502
+      "line": 8538
     },
     {
       "key": "Start recording only on connect",
@@ -69830,14 +69858,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8511
+      "line": 8547
     },
     {
       "key": "Stop recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8503
+      "line": 8539
     },
     {
       "key": "Stop recording and save the practice line as a ghost group",
@@ -69921,7 +69949,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2289
+      "line": 2297
     },
     {
       "key": "Streamer mode",
@@ -70180,7 +70208,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 5172
+      "line": 5208
     },
     {
       "key": "Sudden Death",
@@ -71041,7 +71069,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8496
+      "line": 8532
     },
     {
       "key": "Take over basic server info: join/leave messages, version/Git hash, official links, server rules",
@@ -73092,7 +73120,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2287
+      "line": 2295
     },
     {
       "key": "Thank you for your company and trust. This is what gives me the courage to keep going.",
@@ -73134,7 +73162,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 5505
+      "line": 5541
     },
     {
       "key": "The auth level you need to tele others",
@@ -73149,6 +73177,13 @@
       "source": "src/game/client/QmUi/QmCardWiki.cpp",
       "context": "",
       "line": 651
+    },
+    {
+      "key": "The background task could not save the map. Try reconnecting.",
+      "category": "localize_or_localizable",
+      "source": "src/engine/client/client.cpp",
+      "context": "",
+      "line": 4153
     },
     {
       "key": "The bind menu is full.",
@@ -75857,7 +75892,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2385
+      "line": 2393
     },
     {
       "key": "Total fonts:",
@@ -76963,7 +76998,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2385
+      "line": 2393
     },
     {
       "key": "Type in the search field or switch between \"All\", \"Favorites\" and \"Recent\", then click a skin to apply it and use the plus icon to queue it.",
@@ -78314,7 +78349,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2362
+      "line": 2370
     },
     {
       "key": "Unlimited",
@@ -78706,7 +78741,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 2385
+      "line": 2393
     },
     {
       "key": "Updates per second while the window is inactive; 0 = unlimited",
@@ -79476,14 +79511,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8514
+      "line": 8550
     },
     {
       "key": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8513
+      "line": 8549
     },
     {
       "key": "Use this folder",

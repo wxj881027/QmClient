@@ -3548,11 +3548,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == Não foi possível verificar se já existe um jogador com o teu nome. Verifica a tua ligação à internet.
 
+Could not close the map file after writing. Check free disk space.
+== Não foi possível fechar o ficheiro do mapa após a gravação. Verifica o espaço livre no disco.
+
 Could not connect dummy
 == Não foi possível conectar o dummy
 
 Could not connect to the translation service. Please try again later.
 == Não foi possível ligar ao serviço de tradução. Tente novamente mais tarde.
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== Não foi possível criar um ficheiro temporário do mapa em downloadedmaps. Verifica as permissões de escrita.
+
+Could not create the downloadedmaps folder. Check write permissions.
+== Não foi possível criar a pasta downloadedmaps. Verifica as permissões de escrita.
 
 Could not create the folder
 == Não foi possível criar a pasta
@@ -3593,6 +3602,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == Não foi possível carregar os controlos tácteis do ficheiro. Consulte a consola local para mais detalhes.
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== Não foi possível mover o mapa descarregado para o destino. Verifica se o destino está a ser utilizado.
+
 Could not open system graphics settings.
 == Não foi possível abrir as definições gráficas do sistema.
 
@@ -3617,9 +3629,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Não foi possível guardar o pacote de configurações.
 
-Could not save downloaded map. Try manually deleting this file: %s
-== Não foi possível guardar o mapa descarregado. Tenta apagar manualmente este ficheiro: %s
-
 Could not save title credential
 == Não foi possível guardar as credenciais do título
 
@@ -3637,6 +3646,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == Não foi possível iniciar a exportação da gravação.
+
+Could not write the downloaded map. Check free disk space.
+== Não foi possível gravar o mapa descarregado. Verifica o espaço livre no disco.
 
 Count
 == Contagem
@@ -16966,6 +16978,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == A contagem para a ativação automática começa quando entras no mapa. A reposição da prática rápida e os comandos do servidor continuam a funcionar.
+
+The background task could not save the map. Try reconnecting.
+== A tarefa em segundo plano não conseguiu guardar o mapa. Tenta voltar a ligar-te.
 
 The bind menu is full.
 == O menu de binds está cheio.
