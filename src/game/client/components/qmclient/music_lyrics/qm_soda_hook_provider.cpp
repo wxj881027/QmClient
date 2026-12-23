@@ -179,6 +179,7 @@ try
 	{
 		CloseHandle(m_pImpl->m_hHelperProcess);
 		m_pImpl->m_hHelperProcess = nullptr;
+		m_pImpl->CloseMapping();
 	}
 	m_pImpl->m_NextLaunchTick = Now + HELPER_RETRY_MS;
 #if !defined(CONF_QMCLIENT_TEST_STORAGE)

@@ -679,7 +679,8 @@ bool CSystemMediaControls::SyncNeteaseHookConfiguration() noexcept
 {
 	const bool HookEnabled = GameClient() && GameClient()->m_MusicAppWatcher.ActiveSource() == EQmMusicSource::NETEASE;
 	const bool Changed = !m_NeteaseHookConfigInitialized || HookEnabled != m_LastNeteaseHookEnabled ||
-			     (HookEnabled && m_LastNeteaseHookHelperPath != g_Config.m_QmNeteaseHookHelperPath);
+			     (HookEnabled && (m_LastNeteaseHookHelperPath != g_Config.m_QmNeteaseHookHelperPath ||
+						     m_LastNeteaseHookTimeoutMs != g_Config.m_QmNeteaseHookTimeoutMs));
 	if(!Changed)
 		return true;
 	if(HookEnabled && !m_HookRetry.Begin(MediaNowMs(), 200))
@@ -706,6 +707,8 @@ bool CSystemMediaControls::SyncNeteaseHookConfiguration() noexcept
 		m_LastNeteaseHookHelperPath.swap(Path);
 		m_NeteaseHookConfigInitialized = true;
 		m_LastNeteaseHookEnabled = HookEnabled;
+		m_LastNeteaseHookTimeoutMs = g_Config.m_QmNeteaseHookTimeoutMs;
+		m_LastNeteaseSnapshotMs = -1;
 		m_HookRetry.Reset();
 	}
 	catch(...)
@@ -1906,6 +1909,7 @@ void CSystemMediaControls::OnShutdown()
 	m_pNeteaseHook.reset();
 	m_NeteaseHookConfigInitialized = false;
 	m_LastNeteaseHookEnabled = false;
+	m_LastNeteaseSnapshotMs = -1;
 	m_LastNeteaseHookHelperPath.clear();
 	m_HasNeteaseSnapshot = false;
 	m_NeteaseSnapshot = {};
@@ -1956,6 +1960,8 @@ void CSystemMediaControls::OnUpdate()
 				QmPerfLogStage("perf/system_media_controls", "netease_read", ReadMs, true);
 			if(ReadOk)
 			{
+				if(!m_HasNeteaseSnapshot || Snapshot.m_Sequence != m_NeteaseSnapshot.m_Sequence)
+					m_LastNeteaseSnapshotMs = MediaNowMs();
 				m_NeteaseSnapshot = Snapshot;
 				m_HasNeteaseSnapshot = true;
 			}
@@ -2176,6 +2182,11 @@ const CSystemMediaControls::SState *CSystemMediaControls::ActiveState() const
 	return MainState();
 }
 #endif
+
+int CSystemMediaControls::NeteaseSnapshotAgeSeconds() const
+{
+	return m_LastNeteaseSnapshotMs < 0 ? -1 : (int)(std::max<int64_t>(0, MediaNowMs() - m_LastNeteaseSnapshotMs) / 1000);
+}
 
 bool CSystemMediaControls::GetNeteaseSnapshot(QmNeteaseHook::SSnapshotV5 &Snapshot) const
 {

@@ -127,6 +127,30 @@ TEST(QmMediaWorkerStartup, ThreadCreationExceptionsReleasePreparedResourcesWitho
 	}
 }
 
+TEST(QmMediaHelperRecovery, FailedLaunchAndUnexpectedExitRetryWithoutDuplicatingTheLiveHelper)
+{
+	CQmMediaHelperRecovery Recovery;
+	EXPECT_TRUE(Recovery.ShouldStart(100, false));
+	EXPECT_FALSE(Recovery.ShouldStart(5099, false));
+	EXPECT_TRUE(Recovery.ShouldStart(5100, false));
+	EXPECT_FALSE(Recovery.ShouldStart(15100, true));
+	EXPECT_TRUE(Recovery.ShouldStart(15200, false));
+	EXPECT_FALSE(Recovery.ShouldStart(15250, false));
+}
+
+TEST(QmMediaHelperRecovery, OnlyContinuousSnapshotLossReopensTheReader)
+{
+	CQmMediaHelperRecovery Recovery;
+	EXPECT_FALSE(Recovery.ShouldReopen(0, false, 2000));
+	EXPECT_FALSE(Recovery.ShouldReopen(1500, true, 2000));
+	EXPECT_FALSE(Recovery.ShouldReopen(1600, false, 2000));
+	EXPECT_FALSE(Recovery.ShouldReopen(3599, false, 2000));
+	EXPECT_TRUE(Recovery.ShouldReopen(3600, false, 2000));
+	EXPECT_FALSE(Recovery.ShouldReopen(3650, false, 2000));
+	EXPECT_FALSE(Recovery.ShouldReopen(4000, true, 2000));
+	EXPECT_FALSE(Recovery.ShouldReopen(9000, false, 2000));
+}
+
 TEST(QmMediaWorkerStartup, NonJoinableThreadIsNotPublishedAndRetryWaitsForTheInterval)
 {
 	COperations Operations;

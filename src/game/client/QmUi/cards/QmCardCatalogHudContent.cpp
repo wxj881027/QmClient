@@ -346,13 +346,37 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 				GameClient()->m_MusicLyricsIntegration.RunKugouSetup(Restore);
 		}
 	}
-	if(const auto HookStatusRows = SettingsDependentRows::Reveal("hook-status", this, Flow, Active == EQmMusicSource::KUGOU || Active == EQmMusicSource::QQMUSIC))
+	const bool ShowLyricsSource = Active == EQmMusicSource::NETEASE || Active == EQmMusicSource::QQMUSIC;
+	if(const auto SourceRows = SettingsDependentRows::Reveal("lyrics-source", this, Flow, ShowLyricsSource))
 	{
 		CUIRect Row;
-		if(Flow.Control("qmclient-music-hook-status", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("lyrics-source-update", LineHeight, Row) && Flow.Drawing() && ShowLyricsSource)
+		{
+			const bool Netease = Active == EQmMusicSource::NETEASE;
+			const char *pPlayer = Netease ? Localize("NetEase Cloud Music") : Localize("QQ Music");
+			const int Age = Netease ? GameClient()->m_SystemMediaControls.NeteaseSnapshotAgeSeconds() : GameClient()->m_MusicLyricsIntegration.SnapshotAgeSeconds();
+			char aTime[128];
+			if(Age < 0)
+				str_copy(aTime, Localize("No data"));
+			else
+				str_format(aTime, sizeof(aTime), Localize("Updated %d s ago"), Age);
+			char aSource[256];
+			str_format(aSource, sizeof(aSource), "%s · %s", pPlayer, aTime);
+			RenderQmHudLabel("lyrics-source-update", &Row, aSource, CurrentSettingsContentMetrics().m_BodySize);
+		}
+	}
+	if(const auto HookStatusRows = SettingsDependentRows::Reveal("hook-status", this, Flow, ShowLyricsSource || Active == EQmMusicSource::KUGOU || Active == EQmMusicSource::NONE))
+	{
+		CUIRect Row;
+		if(Flow.Control("qmclient-music-hook-status", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)) && Flow.Drawing())
 		{
 			char aStatus[512] = {};
-			GameClient()->m_MusicLyricsIntegration.GetStatus(aStatus, sizeof(aStatus));
+			if(ShowLyricsSource)
+				GameClient()->m_LyricsPresentation.DescribeLyrics(aStatus, sizeof(aStatus));
+			else if(Active == EQmMusicSource::NONE)
+				str_copy(aStatus, Localize("Waiting for a supported player to start playback"));
+			else
+				GameClient()->m_MusicLyricsIntegration.GetStatus(aStatus, sizeof(aStatus));
 			RenderQmHudLabel("qmclient-music-hook-status", &Row, aStatus, CurrentSettingsContentMetrics().m_BodySize);
 		}
 	}

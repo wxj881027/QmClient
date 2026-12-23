@@ -3620,6 +3620,9 @@ Could not read configuration files.
 Could not read configuration package.
 == 無法讀取配置包。
 
+Could not read the lyrics file. Retrying…
+== 無法讀取歌詞檔案，正在重試…
+
 Could not read the map file.
 == 無法讀取地圖檔案。
 
@@ -5209,6 +5212,9 @@ Emoticon shadow
 
 Emoticons
 == 表情
+
+Empty lyrics received. Retrying…
+== 傳回的歌詞為空，正在重試…
 
 Empty slots still take space, so clear the ones you no longer use.
 == 只保留常用動作，空槽位越少越容易盲選；標籤用兩三個字，命令寫完先在控制檯測試。佈局選自己習慣的方向順序，換佈局後重新記一遍位置。
@@ -9008,6 +9014,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == 只啟用實際使用的音樂源，減少後臺連線；歌詞島寬度跟隨主島時更適合窄屏。唱歌和哼唱在公共伺服器上容易刷屏，預設關閉。
 
+Lyrics ready
+== 歌詞已就緒
+
+Lyrics request failed. Retrying…
+== 歌詞請求失敗，正在重試…
+
 Lyrics translation
 == 歌詞譯文
 
@@ -10031,6 +10043,9 @@ Negative stability buffer
 Net
 == 淨擊殺
 
+NetEase Cloud Music
+== 網易雲音樂
+
 Netease hook heartbeat timeout (milliseconds)
 == 網易雲音樂 Hook 心跳逾時時間（毫秒）
 
@@ -10324,6 +10339,9 @@ No password
 
 No peer
 == 暫無對端
+
+No player data. Reconnecting…
+== 未收到播放器資料，正在重新連線…
 
 No player nearby
 == 沒有玩家在準心附近
@@ -12289,6 +12307,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 
 QQ group: 1076765929 (click to copy)
 == QQ 群：1076765929（點擊複製）
+
+QQ Music
+== QQ 音樂
 
 QQ Music hook heartbeat timeout (milliseconds)
 == QQ 音樂 Hook 心跳逾時時間（毫秒）
@@ -18350,6 +18371,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == 更新來源暫時無法使用
 
+Updated %d s ago
+== %d 秒前更新
+
 Updates
 == 更新次數
 
@@ -18580,6 +18604,9 @@ Use your own colors on the frozen ninja skin
 
 Uses the active action with the current aiming position.
 == 使用當前動作配合目前的瞄準位置。
+
+Using community lyrics
+== 正在使用社群歌詞
 
 UTF-8 text, one word per line (max 2 MiB).
 == UTF-8 文字，每行一個詞（最大 2 MiB）。
@@ -18866,17 +18893,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == 觸發自動投票前的等待時間
 
+Waiting for a supported player to start playback
+== 等待支援的播放器開始播放
+
 Waiting for local server to start…
 == 正在等待本地伺服器啟動…
 
 Waiting for local server to stop…
 == 正在等待本地伺服器停止…
 
+Waiting for lyrics
+== 等待取得歌詞
+
 Waiting for notification access…
 == 正在等候通知存取授權…
 
+Waiting for playback position
+== 等待播放進度
+
 Waiting for snapshot
 == 等待快照
+
+Waiting for song ID
+== 等待辨識歌曲 ID
+
+Waiting for system media playback
+== 等待系統媒體開始播放
 
 Waiting for the voice WebSocket connection
 == 正在等待語音 WebSocket 連線

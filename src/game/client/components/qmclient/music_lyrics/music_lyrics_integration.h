@@ -36,6 +36,9 @@ public:
 	// 当前歌曲身份的稳定数字标记；内部切歌以完整文本和版本判断。
 	uint64_t CurrentSongId() const;
 	bool GetStatus(char *pBuffer, size_t BufferSize) const;
+	int SnapshotAgeSeconds() const;
+	bool RetryingLyricFile() const;
+	bool WaitingForSnapshot() const;
 	int ActiveSource() const;
 	bool RunKugouSetup(bool Restore);
 

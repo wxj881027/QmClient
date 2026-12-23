@@ -3620,6 +3620,9 @@ Could not read configuration files.
 Could not read configuration package.
 == Yapılandırma paketi okunamadı.
 
+Could not read the lyrics file. Retrying…
+== Şarkı sözleri dosyası okunamadı. Tekrar deneniyor…
+
 Could not read the map file.
 == Harita dosyası okunamadı.
 
@@ -5209,6 +5212,9 @@ Emoticon shadow
 
 Emoticons
 == İfadeler
+
+Empty lyrics received. Retrying…
+== Şarkı sözleri boş geldi. Tekrar deneniyor…
 
 Empty slots still take space, so clear the ones you no longer use.
 == Boş dilimler de yer kaplar; artık kullanmadıklarını temizle.
@@ -9008,6 +9014,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == Şarkı sözleri Dynamic Island'da görünür; bu seçenek açılana kadar gizli kalır.
 
+Lyrics ready
+== Şarkı sözleri hazır
+
+Lyrics request failed. Retrying…
+== Şarkı sözleri isteği başarısız oldu. Tekrar deneniyor…
+
 Lyrics translation
 == Şarkı sözü çevirisi
 
@@ -10031,6 +10043,9 @@ Negative stability buffer
 Net
 == Net
 
+NetEase Cloud Music
+== NetEase Cloud Music oynatıcısı
+
 Netease hook heartbeat timeout (milliseconds)
 == Netease Hook heartbeat zaman aşımı (milisaniye)
 
@@ -10324,6 +10339,9 @@ No password
 
 No peer
 == Eş yok
+
+No player data. Reconnecting…
+== Oynatıcıdan veri alınamadı. Yeniden bağlanılıyor…
 
 No player nearby
 == Yakınlarda oyuncu yok
@@ -12289,6 +12307,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 
 QQ group: 1076765929 (click to copy)
 == QQ grubu: 1076765929 (kopyalamak için tıklayın)
+
+QQ Music
+== QQ Music oynatıcısı
 
 QQ Music hook heartbeat timeout (milliseconds)
 == QQ Music Hook heartbeat zaman aşımı (milisaniye)
@@ -18350,6 +18371,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == Güncelleme kaynakları geçici olarak kullanılamıyor
 
+Updated %d s ago
+== %d sn önce güncellendi
+
 Updates
 == Güncellemeler
 
@@ -18580,6 +18604,9 @@ Use your own colors on the frozen ninja skin
 
 Uses the active action with the current aiming position.
 == Mevcut nişan alma konumuyla etkin eylemi kullanır.
+
+Using community lyrics
+== Şarkı sözleri topluluktan alındı
 
 UTF-8 text, one word per line (max 2 MiB).
 == UTF-8 metni, satır başına bir kelime (en fazla 2 MiB).
@@ -18866,17 +18893,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == Otomatik oylamayı tetiklemeden önce bekleme süresi
 
+Waiting for a supported player to start playback
+== Desteklenen bir oynatıcıda çalmanın başlaması bekleniyor
+
 Waiting for local server to start…
 == Yerel sunucunun başlaması bekleniyor…
 
 Waiting for local server to stop…
 == Yerel sunucunun durması bekleniyor…
 
+Waiting for lyrics
+== Şarkı sözleri bekleniyor
+
 Waiting for notification access…
 == Bildirimlere erişim izni bekleniyor…
 
+Waiting for playback position
+== Çalma konumu bekleniyor
+
 Waiting for snapshot
 == Anlık görüntü bekleniyor
+
+Waiting for song ID
+== Şarkı kimliği bekleniyor
+
+Waiting for system media playback
+== Sistemde medya oynatılması bekleniyor
 
 Waiting for the voice WebSocket connection
 == Ses WebSocket bağlantısı bekleniyor

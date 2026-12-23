@@ -3620,6 +3620,9 @@ Could not read configuration files.
 Could not read configuration package.
 == 設定パッケージを読み込めませんでした。
 
+Could not read the lyrics file. Retrying…
+== 歌詞ファイルを読み込めません。再試行中…
+
 Could not read the map file.
 == マップファイルを読み込めませんでした。
 
@@ -5209,6 +5212,9 @@ Emoticon shadow
 
 Emoticons
 == エモート
+
+Empty lyrics received. Retrying…
+== 歌詞が空でした。再試行中…
 
 Empty slots still take space, so clear the ones you no longer use.
 == 空のスロットも場所を取るので、使わないものは消してください。
@@ -9008,6 +9014,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == 歌詞は Dynamic Island に表示されるため、その設定をオンにするまで表示されません。
 
+Lyrics ready
+== 歌詞の準備完了
+
+Lyrics request failed. Retrying…
+== 歌詞の取得に失敗しました。再試行中…
+
 Lyrics translation
 == 歌詞の翻訳
 
@@ -10031,6 +10043,9 @@ Negative stability buffer
 Net
 == ネット
 
+NetEase Cloud Music
+== ネットイースクラウドミュージック
+
 Netease hook heartbeat timeout (milliseconds)
 == Netease Hook のハートビートタイムアウト（ミリ秒）
 
@@ -10324,6 +10339,9 @@ No password
 
 No peer
 == ピアなし
+
+No player data. Reconnecting…
+== プレーヤーのデータがありません。再接続中…
 
 No player nearby
 == 近くにプレイヤーがいません
@@ -12289,6 +12307,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 
 QQ group: 1076765929 (click to copy)
 == QQ グループ：1076765929（クリックしてコピー）
+
+QQ Music
+== QQミュージック
 
 QQ Music hook heartbeat timeout (milliseconds)
 == QQ Music Hook のハートビートタイムアウト（ミリ秒）
@@ -18350,6 +18371,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == 更新元は一時的に利用できません
 
+Updated %d s ago
+== %d 秒前に更新
+
 Updates
 == 更新回数
 
@@ -18580,6 +18604,9 @@ Use your own colors on the frozen ninja skin
 
 Uses the active action with the current aiming position.
 == 現在の照準位置でアクティブアクションを使用します。
+
+Using community lyrics
+== コミュニティの歌詞を使用中
 
 UTF-8 text, one word per line (max 2 MiB).
 == UTF-8 テキスト、1 行に 1 語（最大 2 MiB）。
@@ -18866,17 +18893,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == 自動投票をトリガーする前の待機時間
 
+Waiting for a supported player to start playback
+== 対応プレーヤーでの再生を待っています
+
 Waiting for local server to start…
 == ローカルサーバーの起動を待機中…
 
 Waiting for local server to stop…
 == ローカルサーバーの停止を待機中…
 
+Waiting for lyrics
+== 歌詞を取得中
+
 Waiting for notification access…
 == 通知へのアクセス許可を待っています…
 
+Waiting for playback position
+== 再生位置を確認中
+
 Waiting for snapshot
 == スナップショットを待機中
+
+Waiting for song ID
+== 楽曲 ID を確認中
+
+Waiting for system media playback
+== システムのメディア再生を待っています
 
 Waiting for the voice WebSocket connection
 == 音声 WebSocket 接続を待機中

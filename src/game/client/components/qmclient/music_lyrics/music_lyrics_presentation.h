@@ -33,6 +33,7 @@ public:
 	void OnStateChange(int NewState, int OldState) override;
 	const SFrame &Frame() const { return m_Frame; }
 	void RenderWorldLyricsPreview(const CUIRect &Rect);
+	void DescribeLyrics(char *pBuffer, size_t BufferSize) const;
 
 	template<QmMusicLyrics::EWorldLyricLayer Layer>
 	class CRenderWorldLyrics final : public CComponent

@@ -97,9 +97,11 @@ inline EQmMusicSource QmPlayingMusicSource(const char *pAppId)
 			return pHooks[i].m_Source;
 	if(Matches("SpotifyMusic"))
 		return EQmMusicSource::SPOTIFY;
+	if(Matches("QQ Music") || Matches("QQ音乐") || Matches("Tencent.QQMusic"))
+		return EQmMusicSource::QQMUSIC;
 	if(Matches("toside.music.desktop") || Matches("lx-music"))
 		return EQmMusicSource::LX_MUSIC;
-	if(Matches("NeteaseMusic"))
+	if(Matches("NeteaseMusic") || Matches("NetEase Cloud Music") || Matches("网易云音乐"))
 		return EQmMusicSource::NETEASE;
 	return EQmMusicSource::NONE;
 }

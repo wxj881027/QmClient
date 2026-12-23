@@ -27,6 +27,22 @@ namespace
 	}
 }
 
+TEST(QmWorldLyrics, MissingPlayerLineUsesOnlyTheCurrentTimedLineWithoutAPreview)
+{
+	const auto Data = TimedLyrics();
+	auto Input = TimedSource(Data, 1300);
+	Input.m_Original = {};
+	Input.m_Translation = {};
+	const auto Result = ResolveWorldLyric(Input);
+	EXPECT_EQ(Result.m_Original, Data.m_Timeline.m_vLines.front().m_Text);
+	EXPECT_EQ(Result.m_LineStartMs, 1000);
+	EXPECT_TRUE(Input.m_Original.empty());
+	Input.m_PositionMs = 10000;
+	EXPECT_TRUE(ResolveWorldLyric(Input).m_Original.empty());
+	Input.m_PositionMs = -1;
+	EXPECT_TRUE(ResolveWorldLyric(Input).m_Original.empty());
+}
+
 TEST(QmWorldLyrics, PreviewUsesPlayingLineWithOriginalWordTiming)
 {
 	const auto Data = TimedLyrics();

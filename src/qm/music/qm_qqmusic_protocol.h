@@ -76,13 +76,17 @@ namespace QmMusicHook::QQMusic
 
 	class CSongIdentity
 	{
-		std::string m_Title;
-		std::string m_Artist;
-		uint32_t m_DurationMs = 0;
-		std::string m_Candidate;
-		std::string m_LastConfirmedKey;
-		std::string m_RejectedKey;
-		std::string m_Accepted;
+		struct SSong
+		{
+			std::string m_Key;
+			std::string m_Title;
+			std::string m_Artist;
+			uint32_t m_DurationMs = 0;
+
+			bool Matches(std::string_view Title, std::string_view Artist, uint32_t DurationMs) const;
+		};
+		SSong m_Candidate;
+		SSong m_Confirmed;
 		int64_t m_CandidateSince = 0;
 
 	public:

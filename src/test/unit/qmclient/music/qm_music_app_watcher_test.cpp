@@ -100,6 +100,13 @@ TEST(QmMusicAppWatcher, RecognizesPlayersBySessionIdentifierWithoutMatchingHelpe
 	EXPECT_EQ(QmPlayingMusicSource("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), EQmMusicSource::SPOTIFY);
 	EXPECT_EQ(QmPlayingMusicSource("kugou.exe"), EQmMusicSource::KUGOU);
 	EXPECT_EQ(QmPlayingMusicSource("com.tencent.QQMusic"), EQmMusicSource::QQMUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("QQ Music"), EQmMusicSource::QQMUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("QQ音乐"), EQmMusicSource::QQMUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("Tencent.QQMusic.exe"), EQmMusicSource::QQMUSIC);
+	EXPECT_EQ(QmPlayingMusicSource("QQMusicHelper.exe"), EQmMusicSource::NONE);
+	EXPECT_EQ(QmPlayingMusicSource("QQ音乐助手"), EQmMusicSource::NONE);
+	EXPECT_EQ(QmPlayingMusicSource("网易云音乐"), EQmMusicSource::NETEASE);
+	EXPECT_EQ(QmPlayingMusicSource("NetEase Cloud Music"), EQmMusicSource::NETEASE);
 	EXPECT_EQ(QmPlayingMusicSource("cn.toside.music.desktop"), EQmMusicSource::LX_MUSIC);
 	EXPECT_EQ(QmPlayingMusicSource("lx-music-desktop.exe"), EQmMusicSource::LX_MUSIC);
 	EXPECT_EQ(QmPlayingMusicSource("SpotifyHelper.exe"), EQmMusicSource::NONE);

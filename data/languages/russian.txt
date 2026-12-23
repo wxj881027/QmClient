@@ -3620,6 +3620,9 @@ Could not read configuration files.
 Could not read configuration package.
 == Не удалось прочитать пакет настроек.
 
+Could not read the lyrics file. Retrying…
+== Текст песни не удалось прочитать из файла. Повторная попытка…
+
 Could not read the map file.
 == Не удалось прочитать файл карты.
 
@@ -5209,6 +5212,9 @@ Emoticon shadow
 
 Emoticons
 == Эмотиконы
+
+Empty lyrics received. Retrying…
+== Текст песни пуст. Повторная попытка…
 
 Empty slots still take space, so clear the ones you no longer use.
 == Пустые ячейки тоже занимают место, поэтому очищайте ненужные.
@@ -9008,6 +9014,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == Текст песни выводится в Dynamic Island, поэтому не появится, пока эта опция не включена.
 
+Lyrics ready
+== Текст песни готов
+
+Lyrics request failed. Retrying…
+== Текст песни не удалось получить. Повторная попытка…
+
 Lyrics translation
 == Перевод текста песни
 
@@ -10031,6 +10043,9 @@ Negative stability buffer
 Net
 == Нетто
 
+NetEase Cloud Music
+== Плеер NetEase Cloud Music
+
 Netease hook heartbeat timeout (milliseconds)
 == Тайм-аут heartbeat Netease Hook (миллисекунды)
 
@@ -10324,6 +10339,9 @@ No password
 
 No peer
 == Нет пира
+
+No player data. Reconnecting…
+== Нет данных от плеера. Переподключение…
 
 No player nearby
 == Рядом нет игроков
@@ -12289,6 +12307,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 
 QQ group: 1076765929 (click to copy)
 == QQ-группа: 1076765929 (нажмите, чтобы скопировать)
+
+QQ Music
+== Плеер QQ Music
 
 QQ Music hook heartbeat timeout (milliseconds)
 == Тайм-аут heartbeat QQ Music Hook (миллисекунды)
@@ -18350,6 +18371,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == Источники обновлений временно недоступны
 
+Updated %d s ago
+== Обновлено %d с назад
+
 Updates
 == Обновления
 
@@ -18580,6 +18604,9 @@ Use your own colors on the frozen ninja skin
 
 Uses the active action with the current aiming position.
 == Использует активное действие с текущей позицией прицеливания.
+
+Using community lyrics
+== Текст песни от сообщества
 
 UTF-8 text, one word per line (max 2 MiB).
 == Текст UTF-8, одно слово в строке (до 2 MiB).
@@ -18866,17 +18893,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == Время ожидания перед автоматическим голосованием
 
+Waiting for a supported player to start playback
+== Ожидание воспроизведения в поддерживаемом плеере
+
 Waiting for local server to start…
 == Ожидание запуска локального сервера…
 
 Waiting for local server to stop…
 == Ожидание остановки локального сервера…
 
+Waiting for lyrics
+== Текст песни загружается
+
 Waiting for notification access…
 == Ожидание разрешения на доступ к уведомлениям…
 
+Waiting for playback position
+== Ожидание позиции воспроизведения
+
 Waiting for snapshot
 == Ожидание снимка
+
+Waiting for song ID
+== Ожидание ID трека
+
+Waiting for system media playback
+== Ожидание воспроизведения в системе
 
 Waiting for the voice WebSocket connection
 == Ожидание подключения голосового WebSocket
