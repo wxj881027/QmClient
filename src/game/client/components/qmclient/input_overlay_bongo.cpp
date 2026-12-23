@@ -362,7 +362,7 @@ bool CInputOverlay::RenderBongo(IGraphics &Device, float Opacity)
 
 	if(!m_Bongo)
 		m_Bongo.emplace();
-	UpdateBongoInput();
+	AdvanceBongo(*m_Bongo, false);
 	const auto &Anim = *m_Bongo;
 
 	CTeeRenderInfo Info;
@@ -413,23 +413,30 @@ bool CInputOverlay::RenderBongoPreview(IGraphics &Device, const CUIRect &Rect, f
 	if(Opacity <= 0.0f || Rect.w <= 0.0f || Rect.h <= 0.0f || !EnsureBongoTexture(Device))
 		return false;
 
+	if(!m_BongoPreview)
+		m_BongoPreview.emplace();
+
 	CTeeRenderInfo Info;
 	int Emote = EMOTE_NORMAL;
 	const CTeeRenderInfo *pPreviousInfo = nullptr;
 	float TransitionProgress = 1.0f;
 	ResolveBongoPresentation(Info, Emote, &pPreviousInfo, &TransitionProgress);
-	const CBongoAnimation Anim;
 	const float BaseScale = std::clamp(g_Config.m_QmInputOverlayBongoScale, 1, 200) * 0.004f;
 	const float ContentW = DESIGN_SIZE.x * BaseScale;
 	const float ContentH = DESIGN_SIZE.y * BaseScale;
 	const auto Placement = QmInputOverlay::ResolvePreviewPlacement(ContentW, ContentH, g_Config.m_QmInputOverlayPosX, g_Config.m_QmInputOverlayPosY, Rect.x, Rect.y, Rect.w, Rect.h);
 	const float Scale = BaseScale * Placement.m_FitScale;
 	const CUIRect Target = {Placement.m_X, Placement.m_Y, DESIGN_SIZE.x * Scale, DESIGN_SIZE.y * Scale};
+	const vec2 Anchor = Target.TopLeft() + (vec2(315.0f, 136.0f) - TOP_LEFT) * Scale;
+	const float FullRadius = std::max(1.0f, DESIGN_SIZE.y * 0.5f * Scale);
+	AdvanceBongo(*m_BongoPreview, true, ResolvePreviewAim(Ui()->MousePos(), Anchor, FullRadius));
+	const auto &Anim = *m_BongoPreview;
 	const SCanvas Canvas{Device, Target.TopLeft(), Scale, Opacity};
 	Canvas.DrawBody(*RenderTools(), Info, Anim, Emote, pPreviousInfo, TransitionProgress);
 	Canvas.DrawDesk(m_BongoTexture->Handle(), Anim, m_BongoLabels ? &*m_BongoLabels : nullptr);
-	Canvas.DrawHand(Info, Anim.KeyboardHand(), 64.0f, 0.2f, false, false);
-	Canvas.DrawHand(Info, Anim.MouseHand(), 56.0f, -0.25f, true, false);
+	const bool Typing = Anim.m_KeyboardIndex >= 0;
+	Canvas.DrawHand(Info, Anim.KeyboardHand(), Typing ? 36.0f : 64.0f, 0.2f, false, Typing);
+	Canvas.DrawHand(Info, Anim.MouseHand(), 56.0f, -0.25f + Anim.Gaze().x * 0.12f, true, Anim.m_ButtonIndex >= 0);
 	Device.TextureClear();
 	Device.SetColor(ui_token::color::NEUTRAL_WHITE);
 	return true;

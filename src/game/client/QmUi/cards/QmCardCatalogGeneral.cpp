@@ -94,7 +94,7 @@ namespace qm_card_catalog
 		const IUiContext GeneralCardCtx = Ctx.m_UiContext;
 		const SSettingsContentMetrics GeneralMetrics = Ctx.m_Metrics;
 		const float BodySize = GeneralMetrics.m_BodySize;
-		const SSettingsListCardGeometry GeneralLanguageGeometry = ResolveSettingsGeneralLanguageListGeometry((int)g_Localization.Languages().size(), GeneralMetrics);
+		const SSettingsListCardGeometry GeneralLanguageGeometry = ResolveSettingsGeneralLanguageListGeometry(g_Localization.LanguageSelectionRowCount(), GeneralMetrics);
 		const SSettingsListCardGeometry GeneralThemeGeometry = ResolveSettingsGeneralThemeListGeometry((int)pMenus->GameClient()->m_MenuBackground.GetThemes().size(), GeneralMetrics);
 		const float GeneralLanguageListHeight = GeneralLanguageGeometry.m_ContentHeight;
 		const float GeneralThemeListHeight = GeneralThemeGeometry.m_ContentHeight;
@@ -293,8 +293,6 @@ namespace qm_card_catalog
 				}
 				DoToggle(&g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), RowGap);
 				Flow.Space(RowGap);
-				// 姿势截图的像素预算只影响「渲染 .poses」那一次抓帧，属于出图参数，
-				// 已放到合影渲染弹窗（输出格式 / 分辨率倍数 / 锐化 同一组），这里不再常驻一行。
 				if(qm_mobile_spectator::PlatformSupported())
 				{
 					CUIRect MediaRow;

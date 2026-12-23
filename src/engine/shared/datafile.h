@@ -72,6 +72,8 @@ public:
 	int GetStoredDataSize(int Index) const;
 	void *GetData(int Index);
 	bool ReadCompressedData(int Index, std::vector<unsigned char> &vData) const;
+	// 分片读取 v4 压缩块，避免为超大内嵌资源先分配整块压缩缓冲。
+	bool ReadCompressedDataChunked(int Index, const std::function<bool(const unsigned char *, size_t)> &Consumer) const;
 	void *GetDataSwapped(int Index); // makes sure that the data is 32bit LE ints when saved
 	const char *GetDataString(int Index);
 	void AddDataProcessor(int Index, FDataProcessor DataProcessor);

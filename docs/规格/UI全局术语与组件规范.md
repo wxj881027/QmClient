@@ -208,7 +208,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.7b 状态动画与视觉动画（state vs visual animation）
 
 - 定义：状态类过渡（页面/页签切换、弹层开合、显隐生命周期）按固定 120 Hz 逻辑步推进；纯视觉插值（淡入淡出、缩放、hover、弹簧、滚动）按截断后的渲染帧推进。两条轨道互不拖累。
-- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/EXIT/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `AnimatePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道（`UiOverlays.h` + `CUiV2Tree::ResolvePresence`）。
+- 唯一实现：`SUiAnimTransition::m_Clock`（`EUiAnimClock::LOGIC/RENDER`，`src/game/client/QmUi/QmAnimationBackend.h`）；`ui_token::motion::PAGE_SLIDE/TAB_SWITCH/EXIT/MODAL_PRESENCE` 走 LOGIC，`HOVER_FADE/PRESS_SCALE/MODAL_FADE_SCALE/TOAST_SLIDE` 等走 RENDER；模态弹窗用 `CUiV2Tree::ResolvePresence(..., MODAL_IN, &MODAL_PRESENCE)` 把显隐与透明度拆到两条轨道。
 - 禁止的反面写法：把 hover/弹簧/滚动改挂 LOGIC；用一条 LOGIC 轨道同时承载显隐与透明度；为分类而在调用点手写 `if(Logic) Dt = ...`。
 
 ### 2.7c 过渡命中稳定性（transition hit stability）
@@ -247,6 +247,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`ui_token::page_title` 定义字号、行高与图标间距。`ResolveTitleGroup` 按文字自然宽度将图标和文字整体居中。`CMenus::RenderSettings` 用稳定 ID 缓存标题，保持单行和标题字号。`ui_widget::PageTitle` 提供工作区标题。
 - 设置页在菜单坐标下测量和预热文字。屏幕变窄时，居中的标题组可以向两侧延伸。
 - 禁止的反面写法：标题字号写死 16 或 `font::HEADLINE_LG`（曾把「设置」压成正文观感）；标题前面自己 `DoLabel` 画图标导致换语言后错位；工作区标题用 `h * 0.72f` 按行高反推字号；**文字按整行 MC 单独居中、图标再挂到左边**（组重心偏左 (图标宽+缝)/2，实机看着就是没对齐）；**把实测宽度直接塞给标签当最大宽度，或用 `(int)` 向下截断**（中文无空格，宽度差半个像素就被 `text.cpp` 的 "word can't be fitted" 分支在字间断开——「设置」变成上下两行，且与窗口比例无关）；长语言标题把文字矩形裁到行宽以内（同一处断行的另一条路径）。
+
+### 2.11a 返回按钮（back button）
+
+- 定义：页面、工作区或全屏子页顶栏的「返回」是导航动作，优先使用纯图标按钮（左箭头 `EQmIcon::ARROW_LEFT`，字体回退 `FontIcons::FONT_ICON_CHEVRON_LEFT`），不占文字胶囊宽度；图标按钮必须带悬停气泡及「返回」文案。
+- 唯一实现：返回图标按钮走统一图标按钮入口 `CUi::DoButton_QmIcon`（与 `ui_widget::DoIconButton` 同一绘制路径），方形按钮对齐顶栏行高，悬停/选中反馈由公共按钮表面负责；截图水印编辑器顶栏是当前接入点，其它页面新增或改造返回入口时复用同一图标、按钮入口与气泡文案。
+- 禁止的反面写法：顶栏放带「返回」文字的大胶囊代替导航图标；同一行同时出现文字返回和图标返回；只画箭头但不挂 tooltip/可访问名称；用刷新、撤销、撤销箭头等语义不匹配的图标冒充返回；把返回图标写死为 16px 并随行高反推字号（应使用图标按钮自带墨迹尺寸，保持全局图标同观感）。
 
 ### 2.12 页面页签字号（page tab font）
 
@@ -744,7 +750,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.13 下拉框（Dropdown）
 
-- 定义：触发器 + 浮层列表，浮层底色属于「弹层」层，触发器底色属于「控件」层，搜索与分页由组件内部完成。
+- 定义：触发器 + 浮层列表，浮层底色属于「弹层」层（默认与控件底一致），触发器底色属于「控件」层，搜索与分页由组件内部完成。
 - 唯一实现：`CQmDropdownState` / `CQmDropdownSearch` / `SQmDropdownVisualStyle` / `SQmDropdownPopupPolicy` / `QmDropdownFixedHeight`（`src/game/client/QmUi/QmDropdown.h`）、`QmSettingsDropdownVisualStyle`、`CUi::DoSettingsDropDown`、`ui_token::dropdown::EntryInsetX`。
 - 锚点下拉沿触发器接缝展开和收起，表面、描边和选项共用弹层动画进度。触发器靠接缝的两个圆角也随该进度连续变化，由 `SRoundedSurfaceParams::m_CornerRadiusScale` 统一传给着色器和几何回退，填充与描边共用同一形状。退场只回绘弹层持有的选项快照，不继续执行内容回调。
 - 禁止的反面写法：自绘展开列表；复制一份弹层配色；触发器与浮层各用一份透明度。
@@ -777,7 +783,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.16 模态与轻提示（Modal / Toast）
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
-- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。
+- 唯一实现：模态走 `CUi::DoPopupMenu` + `ui_widget::SecondaryPanelProperties` / `CSecondaryPanel`（`SecondaryPanel.h`）或既有 `CUi::ShowPopupConfirm` / `CUi::ShowPopupMessage` 链路（`src/game/client/ui_popups.cpp`）；轻提示只走 `qm_ui::Toast` / `qm_ui::RenderToasts`（`QmToast.h`、`QmToastRender.cpp`），由 `CToastQueue` 按条目年龄计算透明度、位移和缩放，`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。尺寸取 `ui_token::confirm_dialog::*` / `ui_token::toast::*`；动效取 `ui_token::motion::MODAL_FADE_SCALE` 与 `QmToast.cpp` 的位移参数。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。模态与 Toast 不绘制投影，层次只由表面色与静态描边表达；调用点不得再补阴影（本客户端 UI 无阴影风格）。
 - 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；按页签或「实体层预览」开关隐藏资源放大预览入口（开关只决定实体层材质的预览内容），或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
 
 ### 3.16a 气泡确认（Popconfirm）
@@ -814,7 +820,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 说明行 | 常量显示 | 独占一行（`Flow.Text`） | 无交互 | `CSettingsContentLayoutFlow::Text` |
 | 控件内后缀 | 常量显示 | 控件内部右侧 | 随控件值变化 | `ResolveInlineTrailingTextLayout` |
 | Tooltip | 悬停/聚焦 | 浮层，不占布局 | 移开即消失；配置项自动取描述 | `CTooltips::DoToolTip` / `ui_widget::Tooltip` |
-| Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `ui_widget::Toast` |
+| Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `qm_ui::Toast` / `qm_ui::RenderToasts` |
 | 气泡确认 | 单条操作前 | 锚定浮层 | 点确认或取消，Esc、点外部和锚点移出视口时取消 | `QmShowPopconfirm` |
 | 模态确认 | 破坏性操作前 | 居中浮层 | 点确认或取消，Esc 按取消处理 | `CUi::ShowPopupConfirm` |
 | 消息提示弹窗 | 需要阅读消息时 | 居中浮层 | 回车或 Esc 关闭 | `CUi::ShowPopupMessage` |
@@ -831,7 +837,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 气泡确认 | 点条目动作 | 锚定在容器内 | 确认、取消、Esc、点外部或锚点移出视口 | `QmShowPopconfirm` |
 | 模态确认 | 操作请求 | 居中遮罩 | 确认/取消/Esc | `CUi::ShowPopupConfirm` + `SConfirmPopupContext` |
 | 消息提示弹窗 | 消息到达 | 居中遮罩 | 回车/Esc | `CUi::ShowPopupMessage` |
-| 轻提示 | 事件 | 角落浮层 | 计时结束 | `ui_widget::Toast` |
+| 轻提示 | 事件 | 角落浮层 | 计时结束 | `qm_ui::Toast` / `qm_ui::RenderToasts` |
 | 颜色选择器 | 点色块 | 浮层，锚定指针 | 选中、点外部、Esc | `SettingsColorPicker.h` + `CUi::ShowPopupColorPicker` |
 
 ### 3.19a 取色器通道轨道（color picker channel track）
@@ -913,6 +919,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - **定义**：个人身份不是一份整包配置，而是可组合的原子集合：名字、战队、皮肤（含是否使用自定义颜色与配色）、国旗、表情。每份身份自己记录「包含哪些原子」，未包含的原子在应用时完全不动当前 Tee；名字留空永不覆盖名字，清空战队必须显式选择「清空战队」。页面由「当前 Tee 主卡 + 身份库 + 身份组合器」组成：主卡同时呈现本体与分身的当前身份，国旗在各自身份块内垂直居中；捕获与新建是身份库标题栏右侧的两个幽灵图标按钮（相机/加号），捕获对象固定为玩家正在操控的 Tee（`g_Config.m_ClDummy`），不再提供本体/分身切换；组合器逐原子提供包含开关与值选择；身份可直接应用到本体/分身，或作为条目绑定进对应身份菜单。
 - **唯一实现**：字段位 `EProfileField` 与 `CProfile`（`src/game/client/components/tclient/skinprofiles.h`），应用语义 `CSkinProfiles::ApplyProfile`、持久化 `add_profile_atomic`（`skinprofiles.cpp`）；布局 `qm_profiles_layout::ResolveProfilesPageLayout`（`src/game/client/QmUi/cards/QmProfilesLayout.h`）决定宽屏内联、两栏比例、身份库列数（宽屏双列卡片，窄屏单列）、可见行数与组合器基础高度；页面 `CMenus::RunTClientProfilesCard`（`src/game/client/QmUi/cards/QmCardCatalogTClientProfiles.cpp`）复用 `ui_widget::{DoIconButton, DropdownTrigger, Toggle, InputField, PrimaryButton, SecondaryButton}`、`ui_widget::CSecondaryPanel` 选择器与 `CUi::ShowPopupConfirm`；身份库标题为「Personal identities · N」，计数不再有独立胶囊底；Hero 与身份库/检查器使用同一份 `PANEL_FILL` 面板底，身份卡底色取 `SURFACE_HIGHLIGHT`，选中/悬浮取 `LIST_ITEM_SELECTED`/`LIST_ITEM_HOVER`，不得再新增页内蓝色或强调色卡片底；身份卡与 Hero 头像共用 `GALLERY_TEE_*`/`AVATAR_FILL` 的 Tee 缩放、比例与预览底板，不得再用左侧竖直选中条，身份引用的皮肤要显式 `FindContainerOrNullptr` 请求加载并把皮肤列表 revision 纳入卡片 revision；国旗选择直接复用 Tee 设置页的 `PopupSettingsCountrySelection`，不得再维护第二套国旗列表；皮肤原子重新打开时保留身份已保存的皮肤与配色，不得回填当前 Tee；组合器预览展示身份自身保存的外观，原子开关只决定应用时是否写入；战队与皮肤行使用「可编辑输入框 + 尾部下拉动作」的组合框形态，输入即时写回身份，尾部动作打开二级选择器，不得再拆成独立预览块或第二套下拉；表情行必须复用 `qm_tee_emote_slider::Do`（Tee 设置页同一份滑块胶囊实现）与 `LocalizedName`，不得复制每个表情按钮的绘制和点击逻辑；尺寸和角色色取 `ui_token::tclient::profiles::*`；身份菜单联动只有 `qm_wheel_presets::{ApplyProfileToIdentity, MatchProfile}`（`src/game/client/components/qmclient/wheel_presets.{h,cpp}`）。
 - **禁止的反面写法**：再用 `qm_profile_name/clan/skin/colors/emote/flag` 这类全局「保存/加载」开关决定整份身份的字段（字段归属必须写在身份自身）；把名字、战队留空当成「覆盖为空」（只有显式清空战队才允许写空）；把自定义颜色拆成独立原子（颜色属于皮肤原子，选皮肤/捕获皮肤时整体写入 `m_UseCustomColors` 与配色）；把战队、国旗做成自由文本输入而不提供从既有身份复用的选择器；为身份库或选择器另写一套滚动容器；用「Enable Deleting」这类模式开关代替单次删除确认；把「加入身份菜单」继续写进旧版公共轮盘而不写进 `identity` 轮盘；用固定像素写死两栏宽度、Tee 尺寸或原子行高；把删除按钮做成与主操作同色的普通按钮。
+
+### 3.26 首次启动欢迎页（First launch welcome）
+
+- **定义**：首次启动在语言选择之后展示的阻断式引导卡片：标题与说明文案、昵称输入、服务器浏览器完成标记开关（含常显说明）与「跳过教学 / 进入教学服务器」动作。卡片按视口高度缩放并居中，内容超出可视高度时正文区域滚动、页脚按钮固定；窄视口下昵称标签与页脚按钮转为纵向堆叠。
+- **唯一实现**：`qm_first_launch::ResolveMetrics` / `ContentWidth` / `ToggleTextWidth` / `TextLineSpacing` / `BuildLayout`（`src/game/client/components/qmclient/first_launch_ui.h`）负责全部几何与测量；欢迎页专用尺寸集中在 `ui_token::first_launch`（`UiTokens.h`），通用间距取 `ui_token::spacing` / `ui_token::settings`。页面入口 `CMenus::RenderQmFirstLaunchPopup`（`src/game/client/components/qmclient/menus_qmclient_first_launch.cpp`）：外壳用 `ui_widget::DrawSecondaryPanelChrome` 与二级面板共享遮罩、模糊、主题表面和静态边框；上下文用 `CMenus::SettingsUiContext` 并统一挂 `PanelTheme`；段落测量与绘制用 `MeasureSettingsParagraph` / `DrawSettingsParagraph`；控件复用 `ui_widget::{InputField, ToggleInput, DrawToggle, PrimaryButton, SecondaryButton}` 与 `CScrollRegion`；次级文字取 `ui_token::color::TEXT_SECONDARY.a`，控件底取 `ResolveConfiguredControlSurface`。
+- **禁止的反面写法**：在 `RenderPopupFullscreen` 里用 `DoButton_Menu` / `DoButton_CheckBox` 和硬编码 `VSplitLeft(60)` / `VMargin(80)` 拼页面；给欢迎页卡片使用任何投影阴影（本客户端 UI 无阴影风格）；在标题下加装饰横条；多行文字不设行距或测量与绘制用两套行距；用配置 tooltip 承载昵称传输说明（它会盖住昵称输入框，应改用开关下方的常显说明）；把说明文案写成不可换行的固定高度；输入框或开关挤到卡片外；窄视口下按钮互相重叠或被卡片裁掉。
 
 ## 四、后续更新维护协议
 

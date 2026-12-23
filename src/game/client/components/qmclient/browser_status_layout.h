@@ -24,6 +24,28 @@ inline float QmBrowserLayoutExtent(float Value)
 	return std::isfinite(Value) ? std::max(0.0f, Value) : 0.0f;
 }
 
+struct SQmServerBrowserEmptyStateLayout
+{
+	CUIRect m_Title{};
+	CUIRect m_Button{};
+};
+
+// 服务器浏览器的空态提示：标题在上、动作按钮在下。局域网「未找到本地服务器」与
+// 筛选无结果「重置筛选」共用同一套版式，按钮尺寸和间距只从这里取。
+inline SQmServerBrowserEmptyStateLayout QmServerBrowserEmptyStateLayout(const CUIRect &View)
+{
+	using namespace ui_token::server_browser;
+	const float EmptyStateHeight = EMPTY_STATE_TITLE_HEIGHT + EMPTY_STATE_TITLE_BUTTON_GAP + EMPTY_STATE_BUTTON_HEIGHT;
+	SQmServerBrowserEmptyStateLayout Result;
+	Result.m_Title = View;
+	Result.m_Title.HMargin((View.h - EmptyStateHeight) / 2.0f, &Result.m_Title);
+	Result.m_Title.HSplitTop(EMPTY_STATE_TITLE_HEIGHT, &Result.m_Title, &Result.m_Button);
+	Result.m_Button.HSplitTop(EMPTY_STATE_TITLE_BUTTON_GAP, nullptr, &Result.m_Button);
+	Result.m_Button.HSplitTop(EMPTY_STATE_BUTTON_HEIGHT, &Result.m_Button, nullptr);
+	Result.m_Button.VMargin(std::max(0.0f, (Result.m_Button.w - EMPTY_STATE_BUTTON_WIDTH) / 2.0f), &Result.m_Button);
+	return Result;
+}
+
 struct SQmBrowserNavigationLayout
 {
 	CUIRect m_TabBar{};

@@ -43,7 +43,7 @@ struct SQmBrowserFriendActions
 };
 
 // Content 已扣除跟随胶囊的当前槽宽。按条目支持的动作预留文字空间，悬停不改变截断位置。
-inline SQmBrowserFriendActions QmBrowserFriendActions(const CUIRect &Content, bool Hovered, bool IsPlayerFriend, bool HasName, bool Pinned, float IndividuallyFollowedWidth = 0.0f, bool CanFollowPlayer = true)
+inline SQmBrowserFriendActions QmBrowserFriendActions(const CUIRect &Content, bool Hovered, bool IsPlayerFriend, bool HasName, bool Pinned, float IndividuallyFollowedWidth = 0.0f, bool CanFollowPlayer = true, bool CrossServerFollowEnabled = true)
 {
 	using namespace ui_token::server_browser;
 	float Right = Content.x + Content.w;
@@ -68,7 +68,8 @@ inline SQmBrowserFriendActions QmBrowserFriendActions(const CUIRect &Content, bo
 		else if(CanFollowPlayer)
 			Actions.m_FollowPlayer = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
 		Actions.m_Copy = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
-		Actions.m_Follow = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
+		if(CrossServerFollowEnabled)
+			Actions.m_Follow = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
 		if(IsPlayerFriend)
 			Actions.m_Pin = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered || Pinned);
 	}

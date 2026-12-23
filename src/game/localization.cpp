@@ -124,20 +124,23 @@ catch(...)
 	// 候选目录未完成时保留已有目录；首次失败允许沿现有空目录回退。
 }
 
-void CLocalizationDatabase::SelectDefaultLanguage(IConsole *pConsole, char *pFilename, size_t Length) const
+bool CLocalizationDatabase::SelectLanguageForLocale(const char *pLocale, char *pFilename, size_t Length) const
 {
+	if(pFilename == nullptr || Length == 0)
+		return false;
+	pFilename[0] = '\0';
 	if(Languages().empty())
-		return;
+		return false;
 	if(Languages().size() == 1)
 	{
 		str_copy(pFilename, Languages()[0].m_Filename.c_str(), Length);
-		return;
+		return true;
 	}
+	if(pLocale == nullptr || pLocale[0] == '\0')
+		return false;
 
 	char aLocaleStr[128];
-	os_locale_str(aLocaleStr, sizeof(aLocaleStr));
-
-	log_info("localization", "Choosing default language based on user locale '%s'", aLocaleStr);
+	str_copy(aLocaleStr, pLocale, sizeof(aLocaleStr));
 
 	while(true)
 	{
@@ -150,7 +153,7 @@ void CLocalizationDatabase::SelectDefaultLanguage(IConsole *pConsole, char *pFil
 				{
 					// Exact match found, use it immediately
 					str_copy(pFilename, Language.m_Filename.c_str(), Length);
-					return;
+					return true;
 				}
 				else if(LanguageCode.starts_with(aLocaleStr))
 				{
@@ -163,7 +166,7 @@ void CLocalizationDatabase::SelectDefaultLanguage(IConsole *pConsole, char *pFil
 		if(pPrefixMatch)
 		{
 			str_copy(pFilename, pPrefixMatch->m_Filename.c_str(), Length);
-			return;
+			return true;
 		}
 
 		// Remove last segment of locale string and try again with more generic locale, e.g. "en-US" -> "en"
@@ -181,6 +184,17 @@ void CLocalizationDatabase::SelectDefaultLanguage(IConsole *pConsole, char *pFil
 		if(i <= 0)
 			break;
 	}
+	return false;
+}
+
+void CLocalizationDatabase::SelectDefaultLanguage(IConsole *pConsole, char *pFilename, size_t Length) const
+{
+	(void)pConsole;
+	char aLocaleStr[128];
+	os_locale_str(aLocaleStr, sizeof(aLocaleStr));
+
+	log_info("localization", "Choosing default language based on user locale '%s'", aLocaleStr);
+	SelectLanguageForLocale(aLocaleStr, pFilename, Length);
 }
 
 bool CLocalizationDatabase::Load(const char *pFilename, IStorage *pStorage, IConsole *pConsole, bool Clear)

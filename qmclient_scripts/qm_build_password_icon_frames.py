@@ -73,6 +73,7 @@ LANDING_RANGE = (0.85, 1.00)
 # (资产名, 码位, 旋转角度)
 ROTATE_PAIRS = [
 	("chevron", 0xE136, 180.0), # caret-down → caret-up
+	("chevron_horizontal", 0xE13A, 180.0), # caret-right → caret-left（侧栏折叠按钮）
 ]
 
 

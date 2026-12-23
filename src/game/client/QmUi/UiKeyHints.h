@@ -144,7 +144,6 @@ namespace ui_widget
 		if(Ctx.m_pUi->DrawingSuppressed())
 			return;
 
-		ITextRender *pTextRender = Ctx.m_pTextRender != nullptr ? Ctx.m_pTextRender : Ctx.m_pUi->TextRender();
 		// 键帽四周与胶囊外缘和文字都留出明显边距；只缩小键帽，不把背景贴到胶囊边上。
 		const float KeyInset = std::min(ui_token::spacing::XS, Rect.h * 0.2f);
 		const float KeyHeight = std::max(0.0f, Rect.h - 2.0f * KeyInset);

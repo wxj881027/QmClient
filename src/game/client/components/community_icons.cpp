@@ -5,8 +5,10 @@
 
 #include <engine/engine.h>
 #include <engine/http.h>
+#include <engine/shared/config.h>
 #include <engine/storage.h>
 
+#include <game/client/components/countryflags.h>
 #include <game/client/components/qmclient/community_icon_image.h>
 
 static constexpr size_t MAX_CONCURRENT_ICON_DOWNLOADS = 4;
@@ -120,14 +122,47 @@ bool CCommunityIcons::LoadFinish(const char *pCommunityId, CImageInfo &Info, CIm
 
 void CCommunityIcons::Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Active, float AlphaMul)
 {
+	if(pIcon == nullptr)
+		return;
 	Rect.VMargin(Rect.w / 2.0f - Rect.h, &Rect);
+	// 与语言列表国旗、主题列表图标共用同一套弹性缩放入场。
+	const int64_t Now = time_get();
+	const int64_t Frequency = std::max<int64_t>(1, time_freq());
+	const bool Reappeared = pIcon->m_LastRenderTimestamp <= 0 || Now - pIcon->m_LastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
+	pIcon->m_LastRenderTimestamp = Now;
+	float Scale = 1.0f;
+	float Fade = 1.0f;
+	if(g_Config.m_QmUiMotionLevel <= 0)
+	{
+		pIcon->m_AnimStart = 0;
+	}
+	else
+	{
+		if(Reappeared)
+			pIcon->m_AnimStart = Now;
+		if(pIcon->m_AnimStart > 0 && Now >= pIcon->m_AnimStart)
+		{
+			const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
+			const float Elapsed = (Now - pIcon->m_AnimStart) / (float)Frequency;
+			if(Elapsed < EntryParams.m_Duration)
+			{
+				const float Progress = Elapsed / EntryParams.m_Duration;
+				Scale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
+				Fade = ComputeCountryFlagEntryAlpha(Progress);
+			}
+		}
+	}
+	if(Fade <= 0.001f || Scale <= 0.001f)
+		return;
 
+	float RenderX, RenderY, RenderW, RenderH;
+	ComputeCountryFlagEntryRect(Rect.x, Rect.y, Rect.w, Rect.h, Scale, RenderX, RenderY, RenderW, RenderH);
 	Graphics()->WrapClamp();
 	Graphics()->TextureSet(pIcon->Texture(Active));
 	Graphics()->QuadsBegin();
 	// AlphaMul 供列表行淡入使用（裸纹理 quad 不经过 CUi 的显隐系数）。
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, (Active ? 1.0f : 0.5f) * std::clamp(AlphaMul, 0.0f, 1.0f));
-	IGraphics::CQuadItem QuadItem(Rect.x, Rect.y, Rect.w, Rect.h);
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, (Active ? 1.0f : 0.5f) * std::clamp(AlphaMul, 0.0f, 1.0f) * Fade);
+	IGraphics::CQuadItem QuadItem(RenderX, RenderY, RenderW, RenderH);
 	Graphics()->QuadsDrawTL(&QuadItem, 1);
 	Graphics()->QuadsEnd();
 	Graphics()->WrapNormal();

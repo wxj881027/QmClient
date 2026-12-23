@@ -50,6 +50,9 @@ sed -i "s/TW_VERSION_NAME/${TW_VERSION_NAME}/g" build.gradle
 
 for f in src/main/res/values*; do
 	sed -i "s/DDNet/${APK_BASENAME}/g" "$f/strings.xml"
+	if [[ -n "${QM_ANDROID_APP_LABEL:-}" ]]; then
+		sed -i -E "s|<string name=\"app_name\">[^<]*</string>|<string name=\"app_name\">${QM_ANDROID_APP_LABEL}</string>|" "$f/strings.xml"
+	fi
 done
 
 sed -i "s/org.ddnet.client/${APK_PACKAGE_NAME}/g" src/main/res/xml/shortcuts.xml

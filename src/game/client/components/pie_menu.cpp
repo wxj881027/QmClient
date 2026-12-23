@@ -338,7 +338,7 @@ void CPieMenu::RefreshVisibleOptions()
 	Enabled[static_cast<size_t>(EMenuOption::SPECTATE)] = g_Config.m_QmPieMenuSpectateEnabled != 0;
 	Enabled[static_cast<size_t>(EMenuOption::INVITE_TEAM)] = g_Config.m_QmPieMenuInviteTeamEnabled != 0;
 	Enabled[static_cast<size_t>(EMenuOption::JOIN_TEAM)] = g_Config.m_QmPieMenuJoinTeamEnabled != 0;
-	Enabled[static_cast<size_t>(EMenuOption::FOLLOW)] = g_Config.m_QmPieMenuFollowEnabled != 0;
+	Enabled[static_cast<size_t>(EMenuOption::FOLLOW)] = g_Config.m_QmPieMenuFollowEnabled != 0 && g_Config.m_QmFriendAutoFollow != 0;
 	Enabled[static_cast<size_t>(EMenuOption::SCORE)] = g_Config.m_QmPieMenuScoreEnabled != 0;
 	Enabled[static_cast<size_t>(EMenuOption::COPY_NAME)] = g_Config.m_QmPieMenuCopyNameEnabled != 0;
 	m_VisibleOptionCount = qm_pie_menu::BuildVisibleOptions(Enabled, m_vVisibleOptions);

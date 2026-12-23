@@ -8,10 +8,8 @@
 
 class CUIRect;
 
-// Renders a debug page showing all 11 feat-003 widgets in their hover / focus
-// / disabled / selected states. Called from RenderSettingsQmClient when the
-// dbg_qm_ui_dogfood config is non-zero. This is the first visual verification
-// of feat-002 (spring + easing curves) + feat-003 (design tokens + widgets).
+// 渲染开发构建专用的 UI 组件 Dogfood 页面，展示共享控件与当前 Token 样式。
+// 仅随 DEV=ON 的开发客户端编译，CI 与正式打包构建不包含。
 void RenderQmUiDogfood(const IUiContext &Ctx, const CUIRect &Rect);
 
 #endif

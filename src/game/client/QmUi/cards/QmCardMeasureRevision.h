@@ -32,7 +32,8 @@ namespace qm_card_catalog
 		case EQmModuleId::FriendNotify:
 			return (g_Config.m_QmFriendOnlineAutoRefresh ? 1u : 0u) |
 			       (g_Config.m_QmFriendEnterBroadcast ? 2u : 0u) |
-			       (g_Config.m_QmFriendEnterAutoGreet ? 4u : 0u);
+			       (g_Config.m_QmFriendEnterAutoGreet ? 4u : 0u) |
+			       (g_Config.m_QmFriendAutoFollow ? 8u : 0u);
 		case EQmModuleId::BlockWords: return Layout.m_BlockWordsRevision * 2u + (g_Config.m_QmBlockWordsAction == 0 ? 0u : 1u);
 		case EQmModuleId::Translate:
 		{
@@ -81,12 +82,7 @@ namespace qm_card_catalog
 		case EQmModuleId::InputOverlay: return g_Config.m_QmInputOverlay ? (g_Config.m_QmInputOverlayBongo ? 2u : 1u) : 0u;
 		case EQmModuleId::Console: return static_cast<uint64_t>(g_Config.m_QmConsoleFontSize) | (static_cast<uint64_t>(QmConsoleAppearance::IsCustomScheme(g_Config.m_QmConsoleColorScheme)) << 8);
 		case EQmModuleId::HudNotifications:
-		{
-			uint64_t Revision = g_Config.m_QmHudNotificationsShowAdvanced ? 1u : 0u;
-			if(g_Config.m_QmHudNotificationsShowAdvanced && g_Config.m_QmHudNotificationsUseCategoryFilters)
-				Revision |= 2u;
-			return Revision;
-		}
+			return (g_Config.m_QmHudNotificationsEnabled ? 1u : 0u) | ((g_Config.m_QmHudNotificationsEnabled && g_Config.m_QmHudNotificationsSystem) ? 2u : 0u);
 		case EQmModuleId::Voice: return ResolveQmHudVoiceRevision(g_Config.m_QmVoiceEnable != 0, g_Config.m_QmVoiceShowAdvanced != 0, g_Config.m_QmVoiceShowConnectionStatus != 0, g_Config.m_QmVoiceNoiseSuppressEnable, g_Config.m_QmVoiceVadEnable != 0, g_Config.m_QmVoiceStereo != 0);
 		case EQmModuleId::DynamicIsland:
 		{

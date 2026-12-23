@@ -54,6 +54,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_general_language[] = {
+		{Localizable("Follow system language"), "qm_language_follow_system", "跟随系统语言 系统语言 默认语言"},
 		{Localizable("Language"), nullptr, "语言"},
 		{nullptr, "cl_languagefile", nullptr},
 	};

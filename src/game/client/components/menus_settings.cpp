@@ -27,6 +27,7 @@
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/QmColorGradient.h>
+#include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
 #include <game/client/QmUi/QmUiPerf.h>
@@ -231,7 +232,7 @@ namespace
 
 	bool UseLanguagePageCache()
 	{
-		return g_Localization.Languages().size() <= QM_LANGUAGE_ROW_CACHE_CAPACITY;
+		return g_Localization.LanguageSelectionRowCount() <= (int)QM_LANGUAGE_ROW_CACHE_CAPACITY;
 	}
 	// 内置英语在索引里没有文件名；空 TextId 无法进入文本计划，会每帧报
 	// missing_descriptor。给默认语言一个稳定 id，其余语言仍用文件名。
@@ -239,6 +240,9 @@ namespace
 	{
 		return Language.m_Filename.empty() ? "language-default" : Language.m_Filename.c_str();
 	}
+	// 语言选择列表最前面的「跟随系统语言」行：固定文本 id 与按钮 id。
+	constexpr const char *LANGUAGE_SYSTEM_ROW_TEXT_ID = "language-system";
+	constexpr const char *LANGUAGE_SYSTEM_ROW_BUTTON_ID = "language-system-row";
 
 	const char *SettingsPageName(const int Page)
 	{
@@ -260,6 +264,9 @@ namespace
 		case CMenus::SETTINGS_PROFILES: return "profiles";
 		case CMenus::SETTINGS_CONFIGS: return "configs";
 		case CMenus::SETTINGS_CONTRIBUTORS: return "contributors";
+#if defined(QMCLIENT_DEV_BUILD)
+		case CMenus::SETTINGS_DOGFOOD: return "dogfood";
+#endif
 		default: return "unknown";
 		}
 	}
@@ -311,7 +318,7 @@ void CMenus::RenderSettingsGeneral(CUIRect MainView)
 		qm_card_catalog::BuildCards(CardBuild, qm_card_catalog::CatalogPageStableIds("general"), vCards);
 	};
 	const uint64_t GeneralToggleMask = qm_card_catalog::GeneralMeasureContentRevision();
-	const uint64_t GeneralLayoutRevision = ResolveSettingsGeneralLayoutRevision(RenderOnly, GeneralToggleMask, MainView.h, (int)g_Localization.Languages().size(), (int)GameClient()->m_MenuBackground.GetThemes().size());
+	const uint64_t GeneralLayoutRevision = ResolveSettingsGeneralLayoutRevision(RenderOnly, GeneralToggleMask, MainView.h, g_Localization.LanguageSelectionRowCount(), (int)GameClient()->m_MenuBackground.GetThemes().size());
 	const uint64_t DefinitionsRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, GeneralLayoutRevision);
 
 	const SQmScrollRequest ScrollRequest{EQmScrollProfile::SETTINGS_OUTER};
@@ -764,12 +771,15 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 	const auto TextLayout = TextRender()->GetTextContainerLayout();
 	if(LanguageChanged || LabelWidthChanged || FontSizeChanged || gs_LanguageTextLayout != TextLayout)
 		gs_LanguagePageCacheComplete = false;
-	bool LabelCacheInvalid = g_Localization.Languages().size() > QM_LANGUAGE_ROW_CACHE_CAPACITY;
+	const int NumRows = g_Localization.LanguageSelectionRowCount();
+	bool LabelCacheInvalid = NumRows > (int)QM_LANGUAGE_ROW_CACHE_CAPACITY;
 	if(ForceComplete && !LabelCacheInvalid)
 	{
-		for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
+		// 「跟随系统语言」行与语言行共用同一份文本容器校验与预热循环。
+		for(int Row = 0; Row < NumRows; ++Row)
 		{
-			CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(g_Localization.Languages()[i]));
+			const char *pTextId = Row == 0 ? LANGUAGE_SYSTEM_ROW_TEXT_ID : LanguageRowTextId(g_Localization.Languages()[Row - 1]);
+			CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, pTextId);
 			if(!LabelElement.Rect(0)->m_UITextContainer.Valid() || LabelElement.Rect(0)->m_TextLayout != TextLayout)
 			{
 				LabelCacheInvalid = true;
@@ -788,23 +798,26 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 	}
 
 	CUIRect Content = LanguageListRowRect(List, RowLayout);
-	for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
+	for(int Row = 0; Row < NumRows; ++Row)
 	{
-		const auto &Language = g_Localization.Languages()[i];
+		const bool SystemRow = Row == 0;
+		const CLanguage *pLanguage = SystemRow ? nullptr : &g_Localization.Languages()[Row - 1];
+		const char *pTextId = SystemRow ? LANGUAGE_SYSTEM_ROW_TEXT_ID : LanguageRowTextId(*pLanguage);
+		const char *pLabelText = SystemRow ? Localize("Follow system language") : pLanguage->m_Name.c_str();
 		CUIRect ItemRect;
 		Content.HSplitTop(RowLayout.m_RowHeight, &ItemRect, &Content);
-		if(i + 1 < g_Localization.Languages().size())
+		if(Row + 1 < NumRows)
 			Content.HSplitTop(RowLayout.m_RowSpacing, nullptr, &Content);
 
 		CUIRect Label;
 		CUIRect RowContent = LanguageListRowContentRect(ItemRect, RowLayout);
 		RowContent.VSplitLeft(RowLayout.m_FlagWidth, nullptr, &Label);
-		CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(Language));
+		CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, pTextId);
 		CUIElement::SUIElementRect &RectEl = *LabelElement.Rect(0);
-		const bool NeedsTextContainer = Ui()->LabelStreamedNeedsBuild(RectEl, Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr);
+		const bool NeedsTextContainer = Ui()->LabelStreamedNeedsBuild(RectEl, Label, pLabelText, Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr);
 		if(!CollectingPlan && !ForceComplete && NeedsTextContainer && !SettingsWarmupConsumeBudget(m_SettingsFrameBudget, ESettingsWarmupCost::TEXT_CONTAINER))
 			return;
-		DoSettingsLabelStreamed(LabelElement, &Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr, false);
+		DoSettingsLabelStreamed(LabelElement, &Label, pLabelText, Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr, false);
 	}
 
 	// 计划收集只负责产出 descriptor/矩形；缓存完成标记留给真实可见趟。
@@ -861,13 +874,15 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	static CScrollRegion s_MeasurementLanguageScrollRegion;
 	CScrollRegion &LanguageScrollRegion = MeasurementPass ? s_MeasurementLanguageScrollRegion : gs_LanguageScrollRegion;
 	const CLanguage *pActivatedLanguage = nullptr;
+	bool ActivatedSystem = false;
 	bool FoundSelectedLanguage = false;
 
 	vec2 ScrollOffset(0.0f, 0.0f);
 	static float s_PrevLanguageScrollY = 0.0f;
 	const SLanguageListRowLayout RowLayout = ResolveLanguageListRowLayout(Metrics);
-	const int NumLanguages = (int)g_Localization.Languages().size();
-	const int VisibleRows = ResolveLanguageListVisibleRows(MainView.h, NumLanguages, RowLayout);
+	const int NumRows = g_Localization.LanguageSelectionRowCount();
+	const bool FollowSystem = g_Config.m_QmLanguageFollowSystem != 0;
+	const int VisibleRows = ResolveLanguageListVisibleRows(MainView.h, NumRows, RowLayout);
 	// 容器高度按「完整行 + 上下两档内边距」反推（与 CListBox 同一条 PaddedRowsHeight）：
 	// 首/末行胶囊既不会被容器圆角切掉，也不会因为让出内边距而少显示一行。父矩形连
 	// 一行都放不下（窗口极窄）时按它的实际高度收敛，避免画到卡片外。
@@ -949,14 +964,19 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	s_SelectedFeedback.BeginFrame(Ui()->QmAnimationRuntime(), FeedbackKey, SnapFeedback, UpdateFeedback);
 	s_HoverFeedback.BeginFrame(Ui()->QmAnimationRuntime(), FeedbackKey ^ 0x9E3779B97F4A7C15ULL, SnapFeedback, UpdateFeedback);
 	const float EntryFadeValue = QmListEntryFade(EntryElapsed, g_Config.m_QmUiMotionLevel);
-	for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
+	const auto LanguageTextElement = [this](const CLanguage &Language) -> CUIElement & {
+		return SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(Language));
+	};
+	for(int Row = 0; Row < NumRows; ++Row)
 	{
-		const auto &Language = g_Localization.Languages()[i];
+		const bool SystemRow = Row == 0;
+		const CLanguage *pLanguage = SystemRow ? nullptr : &g_Localization.Languages()[Row - 1];
+		const char *pRowText = SystemRow ? Localize("Follow system language") : pLanguage->m_Name.c_str();
 		CUIRect ItemRect;
 		Content.HSplitTop(RowLayout.m_RowHeight, &ItemRect, &Content);
-		if(i + 1 < g_Localization.Languages().size())
+		if(Row + 1 < NumRows)
 			Content.HSplitTop(RowLayout.m_RowSpacing, nullptr, &Content);
-		const bool Selected = !FoundSelectedLanguage && str_comp(Language.m_Filename.c_str(), g_Config.m_ClLanguagefile) == 0;
+		const bool Selected = !FoundSelectedLanguage && (SystemRow ? FollowSystem : str_comp(pLanguage->m_Filename.c_str(), g_Config.m_ClLanguagefile) == 0);
 		if(Selected)
 			FoundSelectedLanguage = true;
 		const bool Visible = LanguageScrollRegion.AddRect(ItemRect, s_ScrollToInitialSelection && Selected, Selected);
@@ -968,19 +988,25 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		if(EntryFadeValue < 0.999f)
 			EntryFade.emplace(Ui(), EntryFadeValue);
 
-		void *pRowId = UseCache ? static_cast<void *>(&gs_aLanguageRowIds[i]) : const_cast<char *>(Language.m_Filename.c_str());
-		Ui()->DoConfigTooltip(pRowId, &ItemRect, g_Config.m_ClLanguagefile);
+		void *pRowId = UseCache ? static_cast<void *>(&gs_aLanguageRowIds[Row]) :
+					  (SystemRow ? static_cast<void *>(const_cast<char *>(LANGUAGE_SYSTEM_ROW_BUTTON_ID)) : static_cast<void *>(const_cast<char *>(pLanguage->m_Filename.c_str())));
+		Ui()->DoConfigTooltip(pRowId, &ItemRect, SystemRow ? static_cast<const void *>(&g_Config.m_QmLanguageFollowSystem) : static_cast<const void *>(g_Config.m_ClLanguagefile));
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 		const int ButtonResult = Ui()->DoButtonLogic(pRowId, 0, &ItemRect, BUTTONFLAG_LEFT);
 		if(ButtonResult)
-			pActivatedLanguage = &Language;
+		{
+			if(SystemRow)
+				ActivatedSystem = true;
+			else
+				pActivatedLanguage = pLanguage;
+		}
 
 		if(Selected)
-			s_SelectedFeedback.Observe((int)i);
-		const float SelectedAlpha = s_SelectedFeedback.Alpha((int)i);
+			s_SelectedFeedback.Observe(Row);
+		const float SelectedAlpha = s_SelectedFeedback.Alpha(Row);
 		if(Ui()->HotItem() == pRowId)
-			s_HoverFeedback.Observe((int)i);
-		const float HoverAlpha = s_HoverFeedback.Alpha((int)i);
+			s_HoverFeedback.Observe(Row);
+		const float HoverAlpha = s_HoverFeedback.Alpha(Row);
 		// 整行胶囊：圆角取自行高，宽高与绘制都走公共 DrawRoundedSurface。
 		// 悬浮与选中同一份强调色（QmControlTheme().m_Selected 由 qm_ui_accent_color 派生，
 		// 由强调色派生、alpha 0.22），都按 token 原色整行填充、不加描边；悬浮先画、
@@ -1002,18 +1028,19 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		FlagRect.VMargin(6.0f, &FlagRect);
 		FlagRect.HMargin(3.0f, &FlagRect);
 		// 国旗是裸纹理 quad（不经过 CUi 显隐系数），行淡入系数单独传入。
-		GameClient()->m_CountryFlags.Render(Language.m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
+		// 「跟随系统语言」行复用 countryflags 的 default（None）旗标。
+		GameClient()->m_CountryFlags.Render(SystemRow ? -1 : pLanguage->m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
 		if(UseCache)
 		{
-			CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(Language));
+			CUIElement &LabelElement = SystemRow ? SettingsTextElement(SETTINGS_LANGUAGE, -1, LANGUAGE_SYSTEM_ROW_TEXT_ID) : LanguageTextElement(*pLanguage);
 			if(LabelElement.Rect(0)->m_UITextContainer.Valid())
 				++CacheHits;
 			else
 				++CacheMisses;
-			DoSettingsLabelStreamed(LabelElement, &Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML);
+			DoSettingsLabelStreamed(LabelElement, &Label, pRowText, Metrics.m_BodySize, TEXTALIGN_ML);
 		}
 		else
-			Ui()->DoLabel(&Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML);
+			Ui()->DoLabel(&Label, pRowText, Metrics.m_BodySize, TEXTALIGN_ML);
 	}
 	s_SelectedFeedback.EndFrame();
 	s_HoverFeedback.EndFrame();
@@ -1034,7 +1061,7 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		SQmMenuUiFramePerf MenuUiPerf;
 		MenuUiPerf.m_pPage = "settings:language";
 		MenuUiPerf.m_pOperation = "language_list_scroll";
-		MenuUiPerf.m_ItemsTotal = (int)g_Localization.Languages().size();
+		MenuUiPerf.m_ItemsTotal = NumRows;
 		MenuUiPerf.m_ItemsVisible = VisibleLanguages;
 		MenuUiPerf.m_ItemsProcessed = VisibleLanguages;
 		MenuUiPerf.m_ItemsSkipped = std::max(0, MenuUiPerf.m_ItemsTotal - VisibleLanguages);
@@ -1044,13 +1071,26 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		QmLogMenuUiFramePerf(MenuUiPerf, Client());
 	}
 
-	if(pActivatedLanguage != nullptr && str_comp(pActivatedLanguage->m_Filename.c_str(), g_Config.m_ClLanguagefile) != 0)
+	if(ActivatedSystem)
 	{
-		str_copy(g_Config.m_ClLanguagefile, pActivatedLanguage->m_Filename.c_str());
-		GameClient()->OnLanguageChange();
+		g_Config.m_QmLanguageFollowSystem = 1;
+		if(GameClient()->ResolveFollowSystemLanguage())
+			GameClient()->OnLanguageChange();
+		return true;
+	}
+	if(pActivatedLanguage != nullptr)
+	{
+		const bool Changed = str_comp(pActivatedLanguage->m_Filename.c_str(), g_Config.m_ClLanguagefile) != 0;
+		g_Config.m_QmLanguageFollowSystem = 0;
+		if(Changed)
+		{
+			str_copy(g_Config.m_ClLanguagefile, pActivatedLanguage->m_Filename.c_str());
+			GameClient()->OnLanguageChange();
+		}
+		return true;
 	}
 
-	return pActivatedLanguage != nullptr;
+	return false;
 }
 
 void CMenus::RenderSettings(CUIRect MainView)
@@ -1072,7 +1112,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 	if(g_Config.m_UiSettingsPage < 0 || g_Config.m_UiSettingsPage >= SETTINGS_LENGTH)
 		g_Config.m_UiSettingsPage = SETTINGS_GENERAL;
 	// 手机端不呈现的页签（键鼠绑键、资源包等）也不能成为落地页：旧配置或搜索跳转会回落到通用页。
-	if(SettingsPageHiddenForMobile(g_Config.m_UiSettingsPage, SettingsMobilePlatform()))
+	if(SettingsPageHiddenForMobile(g_Config.m_UiSettingsPage, SettingsMobilePlatform()) || !SettingsPageVisibleInBuild(g_Config.m_UiSettingsPage))
 		g_Config.m_UiSettingsPage = SETTINGS_GENERAL;
 	// 退出确认仍在素材页绘制，结束后再执行离页操作。
 	struct SAssetsEditorExitRequest
@@ -1120,47 +1160,155 @@ void CMenus::RenderSettings(CUIRect MainView)
 
 	// render background
 	const int64_t ShellLayoutStartTime = PerfDebugStartTime();
-	CUIRect Button, TabBar, RestartBar;
+	CUIRect TabBar, RestartBar;
 	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate;
-	const SSettingsShellLayoutFrame Shell = ResolveSettingsShellLayout(MainView, NeedRestart ? 30.0f : 0.0f);
-	m_SettingsShellLayout = Shell;
-	m_SettingsContentMetrics = ResolveSettingsContentMetrics(Shell.m_ContentRect.w);
+	const bool SidebarOnLeft = g_Config.m_QmSettingsSidebarSide != 0;
+	const bool SidebarCollapsed = g_Config.m_QmSettingsSidebarCollapsed != 0;
+	// 低端机降级：在每次切换目标时锁定本次过渡是否采用步进布局，避免动画自身抬高的
+	// 主线程耗时在中途翻转判定导致布局/动画路径突然切换。侧栏动画本身保留，只把
+	// 内容页重排压缩到少量布局步进。
+	static bool s_SidebarMotionTargetInitialized = false;
+	static bool s_LastSidebarCollapsedTarget = SidebarCollapsed;
+	static bool s_SidebarLowEndLatched = false;
+	if(!s_SidebarMotionTargetInitialized)
+	{
+		s_SidebarMotionTargetInitialized = true;
+		s_LastSidebarCollapsedTarget = SidebarCollapsed;
+		s_SidebarLowEndLatched = QmUiCpuMsAverage() > 6.0f;
+	}
+	else if(SidebarCollapsed != s_LastSidebarCollapsedTarget)
+	{
+		s_LastSidebarCollapsedTarget = SidebarCollapsed;
+		s_SidebarLowEndLatched = QmUiCpuMsAverage() > 6.0f;
+	}
+	const bool LowEndMotionBudget = s_SidebarLowEndLatched;
+	const bool SidebarMotionEnabled = !CollectingMenuTextPlan && !Ui()->MeasurementOnly() && !Ui()->RenderOnly() && !Ui()->AnimationsBlocked() && g_Config.m_QmUiMotionLevel != 0;
+
+	// 折叠/展开走逐帧实时布局插值：侧栏宽度、图标位置与文字透明度共享同一条动画进度，
+	// 不再用两张不同排版的整屏快照交叉淡入（叠加拉伸会产生重影和文字错位）。
+	float CollapseProgress = SidebarCollapsed ? 1.0f : 0.0f;
+	if(SidebarMotionEnabled)
+	{
+		const uint64_t SidebarCollapseKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_sidebar_collapse"), 0);
+		CollapseProgress = std::clamp(ResolveUiAnimValue(GameClient()->UiRuntimeV2()->AnimRuntime(), SidebarCollapseKey, EUiAnimProperty::ALPHA, CollapseProgress, 0.24f, EEasing::EASE_IN_OUT_CUBIC), 0.0f, 1.0f);
+	}
+	const bool SidebarAnimating = SidebarMotionEnabled && std::abs(CollapseProgress - (SidebarCollapsed ? 1.0f : 0.0f)) > 0.002f;
+	// 宽度变化用二次曲线滞后于文字淡出：收起时文字先消失再收窄侧栏，展开时侧栏先撑开
+	// 再淡入文字，避免文字被自身面板的裁剪边缘切掉半截。
+	const float LayoutProgress = CollapseProgress * CollapseProgress;
+	const float LabelFade = std::clamp(1.0f - CollapseProgress / 0.35f, 0.0f, 1.0f);
+	const float TitleFade = std::clamp(1.0f - CollapseProgress / 0.22f, 0.0f, 1.0f);
+
+	const SSettingsShellLayoutFrame Shell = ResolveSettingsShellLayoutAnimated(MainView, NeedRestart ? 30.0f : 0.0f, SidebarOnLeft, LayoutProgress);
+	const SSettingsShellLayoutFrame ExpandedShell = ResolveSettingsShellLayout(MainView, NeedRestart ? 30.0f : 0.0f, SidebarOnLeft, false);
+	// 侧栏本体与背景始终按平滑进度绘制；低端机只把内容页布局宽度吸附到少数几步，
+	// 让 0.24s 过渡期间整页文本/卡片最多重建 4 次而不是每帧一次。
+	SSettingsShellLayoutFrame LayoutShell = Shell;
+	float LayoutQuantizedProgress = LayoutProgress;
+	if(SidebarAnimating && LowEndMotionBudget)
+	{
+		constexpr float LOW_END_LAYOUT_STEPS = 4.0f;
+		const float QuantizedProgress = ResolveSettingsShellQuantizedProgress(LayoutProgress, LOW_END_LAYOUT_STEPS);
+		LayoutQuantizedProgress = QuantizedProgress;
+		if(std::abs(QuantizedProgress - LayoutProgress) > 0.0001f)
+		{
+			const SSettingsShellLayoutFrame QuantizedShell = ResolveSettingsShellLayoutAnimated(MainView, NeedRestart ? 30.0f : 0.0f, SidebarOnLeft, QuantizedProgress);
+			const float DeltaX = Shell.m_ContentRect.x - QuantizedShell.m_ContentRect.x;
+			LayoutShell = QuantizedShell;
+			LayoutShell.m_ContentRect.x = Shell.m_ContentRect.x;
+			LayoutShell.m_ScrollViewport.x += DeltaX;
+		}
+	}
+	m_SettingsShellLayout = LayoutShell;
+	m_SettingsContentMetrics = ResolveSettingsContentMetrics(LayoutShell.m_ContentRect.w);
 	m_SettingsShellLayoutValid = true;
 	AddMenuHitRegion(Shell.m_TabBarRect);
 	AddMenuHitRegion(Shell.m_ContentPanelRect);
 	if(NeedRestart)
 		AddMenuHitRegion(Shell.m_RestartBarRect);
-	MainView = Shell.m_ContentRect;
+	MainView = LayoutShell.m_ContentRect;
 	TabBar = Shell.m_TabBarRect;
 	if(NeedRestart)
 		RestartBar = Shell.m_RestartBarRect;
 	if(!CollectingMenuTextPlan)
 	{
 		TabBar.Draw(SettingsTabbarColor(), IGraphics::CORNER_ALL, ui_token::radius::CARD);
-		const auto *pAnimation = Ui()->QmAnimationRuntime();
-		m_QmSeasonalSidebar.Render(Ui(), Graphics(), TabBar, pAnimation != nullptr ? pAnimation->TimeSec() : 0.0);
 		Shell.m_ContentPanelRect.Draw(MenuPanelColor(), IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	}
 	const float PreviousDropDownFontSize = Ui()->DropDownFontSize();
 	Ui()->SetDropDownFontSize(m_SettingsContentMetrics.m_BodySize);
 
 	{
-		// 标题与竖排页签都在页签栏表面上绘制；白色主题下必须让文字/描边走同一表面规则。
-		CUiScopedSurfaceText TabBarSurface(TextRender(), SettingsTabbarColor());
-		TabBar.Margin(ui_token::panel::PADDING, &TabBar);
-		TabBar.HSplitTop(ui_token::page_title::HEIGHT, &Button, &TabBar);
-		// 「齿轮 + 文字」作为一个**整体**在标题行里居中。以前文字按整行 MC 单独居中、
-		// 图标再挂到它左边，整组重心会偏左 (图标宽+缝)/2，实机看着始终没对齐；
-		// 垂直方向已由 ICON_Y_OFFSET 做视觉下沉，这里只修水平。
-		{
-			const float TitleTextWidth = TextRender()->TextWidth(ui_token::page_title::FONT_SIZE, Localize("Settings"));
-			const ui_token::page_title::STitleGroupLayout Group = ui_token::page_title::ResolveTitleGroup(Button, TitleTextWidth);
-			Ui()->DoLabel_QmIcon(&Group.m_Icon, EQmIcon::GEAR, FontIcons::FONT_ICON_GEAR, ui_token::page_title::ICON_SIZE, TEXTALIGN_MC);
-			// 文字矩形用于整组居中；标题始终按自然字号单行排版。
-			SLabelProperties TitleProps;
-			TitleProps.m_EnableWidthCheck = false;
-			DoSettingsMenuLabel(SETTINGS_GENERAL, -1, -1, "settings-shell-title", &Group.m_Text, Localize("Settings"), ui_token::page_title::FONT_SIZE, TEXTALIGN_MC, TitleProps);
-		}
+		// 标题与竖排页签都在页签栏表面上绘制；文本保持游戏 UI 的白字黑描边风格，
+		// 若用户自定义成很亮的浅色底，则自动切换前景色保证可读。
+		const ColorRGBA TabBarBg = SettingsTabbarColor();
+		CUiScopedSurfaceText TabBarSurface(TextRender(), TabBarBg);
+		const CUIRect TabBarClipRect = Shell.m_TabBarRect;
+		if(!CollectingMenuTextPlan)
+			Ui()->ClipEnable(&TabBarClipRect);
+		const float SidePadH = mix(ui_token::panel::PADDING, 6.0f, LayoutProgress);
+		TabBar.HMargin(SidePadH, &TabBar);
+		TabBar.VMargin(ui_token::panel::PADDING, &TabBar);
+		CUIRect HeaderRow;
+		TabBar.HSplitTop(ui_token::page_title::HEIGHT, &HeaderRow, &TabBar);
+
+		static CButtonContainer s_SidebarCollapseButton;
+		const auto DrawSidebarToggleIcon = [this](const CUIRect &HitRect, bool OnLeft, float CollapsedT, float HoverT) {
+			const ColorRGBA BaseFg = ResolveUiSurfaceForeground(SettingsTabbarColor());
+			if(HoverT > 0.01f)
+				DrawRoundedSurface(Ui(), HitRect, BaseFg.WithAlpha(0.12f * HoverT), ColorRGBA(), HitRect.h * 0.5f, 0.0f, IGraphics::CORNER_ALL);
+			const float FrameW = 13.5f;
+			const float FrameH = SETTINGS_SIDEBAR_TOGGLE_FRAME_HEIGHT;
+			const CUIRect Frame{
+				HitRect.x + (HitRect.w - FrameW) * 0.5f,
+				HitRect.y + (HitRect.h - FrameH) * 0.5f,
+				FrameW,
+				FrameH};
+			const float StrokeW = 1.2f;
+			const ColorRGBA IconColor = BaseFg.WithAlpha(mix(0.76f, 0.96f, HoverT));
+			// 精致圆角方框（无填充块）+ 悬浮时浮现方向尖括号。
+			DrawRoundedSurface(Ui(), Frame, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), IconColor, 3.0f, StrokeW, IGraphics::CORNER_ALL);
+			const float DividerInset = 3.2f;
+			const float DividerX = OnLeft ? (Frame.x + DividerInset) : (Frame.x + Frame.w - DividerInset);
+			const float DividerPadY = 2.6f;
+			const CUIRect Divider{DividerX - 0.55f, Frame.y + DividerPadY, 1.1f, FrameH - DividerPadY * 2.0f};
+			DrawRoundedSurface(Ui(), Divider, IconColor, ColorRGBA(), 0.55f, 0.0f, IGraphics::CORNER_ALL);
+			// 方向规则：右栏展开→`>`、右栏收起→`<`；左栏镜像。
+			// 尖括号走图标交换轨道（烘焙帧条形变 / 静止态字形），不再用自由四边形手绘，
+			// 过渡与静止态都是同一套抗锯齿字形。
+			const bool Collapsed = CollapsedT >= 0.5f;
+			const bool PointRight = (!OnLeft && !Collapsed) || (OnLeft && Collapsed);
+			const ui_widget::SIconSwapBinding Chevron = ui_widget::ResolveIconSwapBinding(
+				TabBarUiContext(), EQmIconSwapPair::CHEVRON_HORIZONTAL,
+				EQmIcon::CHEVRON_RIGHT, FontIcons::FONT_ICON_CHEVRON_RIGHT,
+				EQmIcon::CHEVRON_LEFT, FontIcons::FONT_ICON_CHEVRON_LEFT,
+				PointRight ? 0.0f : 1.0f, str_quickhash("settings-sidebar-toggle-chevron"), &s_SidebarCollapseButton);
+			if(HoverT > 0.02f)
+			{
+				const float CenterY = Frame.y + Frame.h * 0.5f;
+				const float MidX = OnLeft ? (DividerX + (Frame.x + Frame.w - DividerX) * 0.52f) : (Frame.x + (DividerX - Frame.x) * 0.48f);
+				const float ChevSide = SETTINGS_SIDEBAR_TOGGLE_CHEVRON_BOX;
+				const CUIRect ChevRect{MidX - ChevSide * 0.5f, CenterY - ChevSide * 0.5f, ChevSide, ChevSide};
+				const ColorRGBA ChevColor = IconColor.WithMultipliedAlpha(HoverT);
+				const ColorRGBA PrevOutline = TextRender()->GetTextOutlineColor();
+				TextRender()->TextOutlineColor(PrevOutline.WithMultipliedAlpha(HoverT));
+				Ui()->FlushQuadBatch();
+				ui_widget::DrawIconSwapBinding(TabBarUiContext(), ChevRect, ChevColor, &Chevron);
+				TextRender()->TextOutlineColor(PrevOutline);
+			}
+		};
+
+		const char *pCollapseTooltip = SidebarCollapsed ? Localize("Expand sidebar") : Localize("Collapse sidebar");
+		const float ToggleSize = 24.0f;
+		// 页签在右侧时折叠按钮放左侧（靠内容区），页签在左侧时放右侧，并避免 Tooltip 贴屏边裁切。
+		const float ExpandedToggleX = SidebarOnLeft ? (HeaderRow.x + HeaderRow.w - ToggleSize + 1.0f) : (HeaderRow.x - 1.0f);
+		const float CollapsedToggleX = HeaderRow.x + (HeaderRow.w - ToggleSize) * 0.5f;
+		// 与标题组前置图标共用同一视觉下沉量，避免自绘方框在高对比标题行里显得偏高。
+		const CUIRect ToggleRect{
+			mix(ExpandedToggleX, CollapsedToggleX, LayoutProgress),
+			HeaderRow.y + (HeaderRow.h - ToggleSize) * 0.5f + ui_token::page_title::ICON_Y_OFFSET,
+			ToggleSize,
+			ToggleSize};
 		if(SettingsPerfEnabled)
 		{
 			char aSettingsPerfTab[16];
@@ -1181,60 +1329,319 @@ void CMenus::RenderSettings(CUIRect MainView)
 			LogPerfStage(Client(), "settings_shell_layout", PerfDebugElapsedMs(ShellLayoutStartTime), false, aShellExtra);
 		}
 
-		const float SettingsTabBarButtonWidth = std::max(0.0f, TabBar.w - 20.0f);
-		PrepareSettingsTabLabelCache(MainView.w, SettingsTabBarButtonWidth);
+		const float LayoutSidePadH = LowEndMotionBudget && SidebarAnimating ? mix(ui_token::panel::PADDING, 6.0f, LayoutQuantizedProgress) : SidePadH;
+		const float SettingsTabBarButtonWidth = std::max(0.0f, (SidebarAnimating && LowEndMotionBudget ? (LayoutShell.m_TabBarRect.w - LayoutSidePadH * 2.0f) : TabBar.w) - 20.0f);
+		if(!SidebarCollapsed || SidebarAnimating)
+			PrepareSettingsTabLabelCache(MainView.w, SettingsTabBarButtonWidth);
 
 		{
 			CPerfTimer StageTimer;
-			static constexpr int s_aSettingsTabOrder[] = {
-				SETTINGS_GENERAL,
-				SETTINGS_TEE,
-				SETTINGS_APPEARANCE,
-				SETTINGS_CONTROLS,
-				SETTINGS_GRAPHICS,
-				SETTINGS_SOUND,
-				SETTINGS_ASSETS,
-				SETTINGS_DDNET,
-				SETTINGS_TCLIENT,
-				SETTINGS_QMCLIENT,
-				SETTINGS_SEARCH,
-				SETTINGS_CONTRIBUTORS,
+			struct SSettingsSidebarEntry
+			{
+				int m_Page;
+				int m_Group; // 0=搜索 1=基础 2=扩展 3=底部锚定
+				EQmIcon m_Icon;
+				const char *m_pFallbackIcon;
 			};
-			// 竖排页签（设置页左栏）保持原来的分块选中/悬停底色，只换胶囊端头形状，不加滑块。
-			const ColorRGBA SettingsNavigationSelected = ResolveConfiguredAccentColor().WithAlpha(0.42f);
-			const ColorRGBA SettingsNavigationHover = ResolveConfiguredAccentColor().WithAlpha(0.20f);
+			static constexpr SSettingsSidebarEntry s_aSettingsSidebarEntries[] = {
+				{SETTINGS_SEARCH, 0, EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS},
+				{SETTINGS_GENERAL, 1, EQmIcon::GEAR, FONT_ICON_GEAR},
+				{SETTINGS_TEE, 1, EQmIcon::USER, FONT_ICON_USER},
+				{SETTINGS_APPEARANCE, 1, EQmIcon::EYE, FONT_ICON_EYE},
+				{SETTINGS_CONTROLS, 1, EQmIcon::KEYBOARD, FONT_ICON_KEYBOARD},
+				{SETTINGS_GRAPHICS, 1, EQmIcon::IMAGE, FONT_ICON_IMAGE},
+				{SETTINGS_SOUND, 1, EQmIcon::SPEAKER_HIGH, FONT_ICON_MUSIC},
+				{SETTINGS_ASSETS, 1, EQmIcon::FOLDER, FONT_ICON_FOLDER},
+				{SETTINGS_DDNET, 2, EQmIcon::EARTH_AMERICAS, FONT_ICON_EARTH_AMERICAS},
+				{SETTINGS_TCLIENT, 2, EQmIcon::TERMINAL, FONT_ICON_TERMINAL},
+				{SETTINGS_QMCLIENT, 2, EQmIcon::COUNT, nullptr},
+				{SETTINGS_CONTRIBUTORS, 3, EQmIcon::USERS, FONT_ICON_USERS},
+#if defined(QMCLIENT_DEV_BUILD)
+				{SETTINGS_DOGFOOD, 3, EQmIcon::TERMINAL, FONT_ICON_TERMINAL},
+#endif
+			};
+			const ColorRGBA AccentColor = ResolveConfiguredAccentColor();
+			// 胶囊选中底采用柔和强调色透明层：保持深色基底下「白字黑描边」的锐利对比。
+			const ColorRGBA SettingsNavigationSelected = AccentColor.WithAlpha(0.22f);
+			const ColorRGBA SettingsNavigationHover = AccentColor.WithAlpha(0.12f);
+			const ColorRGBA DividerColor = ResolveUiSurfaceForeground(TabBarBg).WithAlpha(0.14f);
+
 			std::array<CUIRect, SETTINGS_LENGTH> aSlots;
-			std::array<int, SETTINGS_LENGTH> aPages;
-			// 手机端虚拟高度更小（UI 缩放更大），固定的页签高度会把右侧目录撑出面板。
-			// 先算出可见页签需要的总高度，超出可用高度时按比例收缩行高与间距。
-			int VisibleTabCount = 0;
-			for(int i : s_aSettingsTabOrder)
+			std::array<SSettingsSidebarEntry, SETTINGS_LENGTH> aVisibleEntries;
+			std::array<CUIRect, 4> aDividers;
+			int DividerCount = 0;
+
+			int VisibleCount = 0;
+			int GroupTransitions = 0;
+			int PrevGroup = -1;
+			for(const auto &Entry : s_aSettingsSidebarEntries)
 			{
-				if(SettingsPageVisibleInRightTabBar(i))
-					++VisibleTabCount;
-			}
-			const float TabSlotNeeded = VisibleTabCount * (ui_token::settings::TAB_HEIGHT + ui_token::settings::TAB_GAP);
-			const float TabSlotFit = (TabSlotNeeded > TabBar.h && TabSlotNeeded > 0.0f) ? TabBar.h / TabSlotNeeded : 1.0f;
-			const float TabSlotHeight = ui_token::settings::TAB_HEIGHT * TabSlotFit;
-			const float TabSlotGap = ui_token::settings::TAB_GAP * TabSlotFit;
-			int Count = 0;
-			for(int i : s_aSettingsTabOrder)
-			{
-				if(!SettingsPageVisibleInRightTabBar(i))
+				if(!SettingsPageVisibleInRightTabBar(Entry.m_Page))
 					continue;
-				TabBar.HSplitTop(TabSlotGap, nullptr, &TabBar);
-				TabBar.HSplitTop(TabSlotHeight, &aSlots[Count], &TabBar);
-				aPages[Count++] = i;
+				if(PrevGroup != -1 && Entry.m_Group != PrevGroup)
+					++GroupTransitions;
+				PrevGroup = Entry.m_Group;
+				++VisibleCount;
 			}
+
+			const float BaseRowHeight = ui_token::settings::TAB_HEIGHT;
+			const float BaseRowGap = 4.0f;
+			const float BaseDividerBlock = 11.0f;
+			const float NeededHeight = VisibleCount * (BaseRowHeight + BaseRowGap) + GroupTransitions * BaseDividerBlock;
+			const float Fit = (NeededHeight > TabBar.h && NeededHeight > 0.0f) ? (TabBar.h / NeededHeight) : 1.0f;
+			const float RowHeight = BaseRowHeight * Fit;
+			const float RowGap = BaseRowGap * Fit;
+			const float DividerBlock = BaseDividerBlock * Fit;
+
+			CUIRect ListRect = TabBar;
+			const float TreeGroundY = Shell.m_TabBarRect.y + Shell.m_TabBarRect.h - 4.0f;
+			int Count = 0;
+			PrevGroup = -1;
+			float LastRowBottom = TabBar.y;
+			for(const auto &Entry : s_aSettingsSidebarEntries)
+			{
+				if(!SettingsPageVisibleInRightTabBar(Entry.m_Page))
+					continue;
+				if(PrevGroup != -1 && Entry.m_Group != PrevGroup)
+				{
+					CUIRect DivRow;
+					ListRect.HSplitTop(DividerBlock, &DivRow, &ListRect);
+					if(!CollectingMenuTextPlan && DividerCount < (int)aDividers.size())
+						aDividers[DividerCount++] = DivRow;
+				}
+				else
+				{
+					ListRect.HSplitTop(RowGap, nullptr, &ListRect);
+				}
+				PrevGroup = Entry.m_Group;
+				ListRect.HSplitTop(RowHeight, &aSlots[Count], &ListRect);
+				LastRowBottom = aSlots[Count].y + aSlots[Count].h;
+				aVisibleEntries[Count++] = Entry;
+			}
+			// 「贡献者」位于扩展页下方；开发构建的 Dogfood 紧接在「贡献者」下方。
+			// 圣诞松林稳稳落在侧栏底部空白处，不与任何页签重叠。
+			const float TreeMinTopY = LastRowBottom + 6.0f;
+
+			// 季节背景必须在布局算出分割线之后、绘制标题与胶囊页签之前绘制。
+			if(!CollectingMenuTextPlan)
+			{
+				const auto *pAnimation = Ui()->QmAnimationRuntime();
+				m_QmSeasonalSidebar.Render(Ui(), Graphics(), Shell.m_TabBarRect, pAnimation != nullptr ? pAnimation->TimeSec() : 0.0, TreeGroundY, TreeMinTopY);
+			}
+
+			// 标题按展开态宽度居中，比折叠按钮更早淡出，且描边衰减更快，避免黑边残影叠合。
+			if(TitleFade > 0.02f)
+			{
+				const float ExpandedHeaderW = std::max(0.0f, ExpandedShell.m_TabBarRect.w - ui_token::panel::PADDING * 2.0f);
+				const CUIRect ExpandedHeaderRow{
+					HeaderRow.x + (HeaderRow.w - ExpandedHeaderW) * 0.5f,
+					HeaderRow.y,
+					ExpandedHeaderW,
+					HeaderRow.h};
+				const ColorRGBA PrevTitleColor = TextRender()->GetTextColor();
+				const ColorRGBA PrevTitleOutline = TextRender()->GetTextOutlineColor();
+				TextRender()->TextColor(PrevTitleColor.WithMultipliedAlpha(TitleFade));
+				TextRender()->TextOutlineColor(PrevTitleOutline.WithMultipliedAlpha(TitleFade * TitleFade * TitleFade));
+				const float TitleTextWidth = TextRender()->TextWidth(ui_token::page_title::FONT_SIZE, Localize("Settings"));
+				const ui_token::page_title::STitleGroupLayout Group = ui_token::page_title::ResolveTitleGroup(ExpandedHeaderRow, TitleTextWidth);
+				Ui()->DoLabel_QmIcon(&Group.m_Icon, EQmIcon::GEAR, FontIcons::FONT_ICON_GEAR, ui_token::page_title::ICON_SIZE, TEXTALIGN_MC);
+				SLabelProperties TitleProps;
+				TitleProps.m_EnableWidthCheck = false;
+				DoSettingsMenuLabel(SETTINGS_GENERAL, -1, -1, "settings-shell-title", &Group.m_Text, Localize("Settings"), ui_token::page_title::FONT_SIZE, TEXTALIGN_MC, TitleProps);
+				TextRender()->TextColor(PrevTitleColor);
+				TextRender()->TextOutlineColor(PrevTitleOutline);
+			}
+			const bool ToggleHovered = Interactive && !Ui()->IsPopupOpen() && Ui()->MouseHovered(&ToggleRect);
+			if(Interactive && Ui()->DoButtonLogic(&s_SidebarCollapseButton, 0, &ToggleRect, BUTTONFLAG_LEFT))
+			{
+				g_Config.m_QmSettingsSidebarCollapsed ^= 1;
+			}
+			float ToggleHoverAnim = ToggleHovered ? 1.0f : 0.0f;
+			if(SidebarMotionEnabled)
+			{
+				const uint64_t ToggleHoverKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_sidebar_toggle_hover"), 0);
+				ToggleHoverAnim = std::clamp(ResolveUiAnimValue(GameClient()->UiRuntimeV2()->AnimRuntime(), ToggleHoverKey, EUiAnimProperty::ALPHA, ToggleHoverAnim, 0.12f, EEasing::EASE_OUT), 0.0f, 1.0f);
+			}
+			if(!CollectingMenuTextPlan)
+				DrawSidebarToggleIcon(ToggleRect, SidebarOnLeft, SidebarCollapsed ? 1.0f : 0.0f, ToggleHoverAnim);
+			if(Interactive)
+				GameClient()->m_Tooltips.DoToolTip(&s_SidebarCollapseButton, &ToggleRect, pCollapseTooltip);
+
 			const int Pressed = ui_widget::CapsuleTabBarPressedIndex(TabBarUiContext(), aSlots.data(), Count, 0.0f);
 			if(Interactive && Pressed >= 0)
-				SelectSettingsPage(aPages[Pressed]);
+				SelectSettingsPage(aVisibleEntries[Pressed].m_Page);
+
+			if(!CollectingMenuTextPlan && DividerCount > 0)
+			{
+				// 中间粗、两头渐细渐隐的对称梭形分割线。
+				const float DividerInset = mix(10.0f, 6.0f, LayoutProgress);
+				const ColorRGBA PeakColor = DividerColor.WithAlpha(std::min(1.0f, DividerColor.a * 1.55f));
+				Ui()->FlushQuadBatch();
+				Graphics()->TextureClear();
+				Graphics()->QuadsBegin();
+				Graphics()->QuadsSetRotation(0.0f);
+				constexpr int SEGMENTS = 14;
+				const float MaxHalfH = 0.85f;
+				for(int d = 0; d < DividerCount; ++d)
+				{
+					CUIRect Line = aDividers[d];
+					Line.HMargin(DividerInset, &Line);
+					if(Line.w <= 2.0f)
+						continue;
+					const float CenterY = Line.y + Line.h * 0.5f;
+					for(int s = 0; s < SEGMENTS; ++s)
+					{
+						const float T0 = static_cast<float>(s) / SEGMENTS;
+						const float T1 = static_cast<float>(s + 1) / SEGMENTS;
+						const float P0 = std::sin(T0 * pi);
+						const float P1 = std::sin(T1 * pi);
+						const float W0 = P0 * P0;
+						const float W1 = P1 * P1;
+						const float X0 = Line.x + Line.w * T0;
+						const float X1 = Line.x + Line.w * T1;
+						const float H0 = MaxHalfH * (0.12f + 0.88f * P0);
+						const float H1 = MaxHalfH * (0.12f + 0.88f * P1);
+						const ColorRGBA C0 = PeakColor.WithMultipliedAlpha(W0);
+						const ColorRGBA C1 = PeakColor.WithMultipliedAlpha(W1);
+						const IGraphics::CColorVertex aVerts[4] = {
+							IGraphics::CColorVertex(0, C0.r, C0.g, C0.b, C0.a),
+							IGraphics::CColorVertex(1, C1.r, C1.g, C1.b, C1.a),
+							IGraphics::CColorVertex(2, C0.r, C0.g, C0.b, C0.a),
+							IGraphics::CColorVertex(3, C1.r, C1.g, C1.b, C1.a)};
+						Graphics()->SetColorVertex(aVerts, 4);
+						const IGraphics::CFreeformItem Item(
+							vec2(X0, CenterY - H0),
+							vec2(X1, CenterY - H1),
+							vec2(X0, CenterY + H0),
+							vec2(X1, CenterY + H1));
+						Graphics()->QuadsDrawFreeform(&Item, 1);
+					}
+				}
+				Graphics()->QuadsEnd();
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			}
+
+			// 共享选中胶囊滑块：切换设置页签时带弹簧顺滑滑动，与顶部胶囊导航手感一致。
+			int SelectedIndex = -1;
 			for(int Index = 0; Index < Count; ++Index)
 			{
-				const int Page = aPages[Index];
-				// 一级页签、预热缓存和子页签共用 TAB_FONT_SIZE。
-				DoButton_MenuTab(&m_aSettingsTabButtons[Page], m_SettingsTabLabels.Get(Page), g_Config.m_UiSettingsPage == Page, &aSlots[Index], IGraphics::CORNER_ALL, &m_aAnimatorsSettingsTab[Page], nullptr, &SettingsNavigationSelected, &SettingsNavigationHover, ui_token::radius::PILL, nullptr, &m_aSettingsTabLabelElements[Page], ui_token::settings::TAB_FONT_SIZE);
+				if(aVisibleEntries[Index].m_Page == g_Config.m_UiSettingsPage)
+				{
+					SelectedIndex = Index;
+					break;
+				}
 			}
+			if(!CollectingMenuTextPlan && SelectedIndex >= 0)
+			{
+				const CUIRect &TargetSlot = aSlots[SelectedIndex];
+				CUIRect Indicator = TargetSlot;
+				if(SidebarMotionEnabled)
+				{
+					const uint64_t ActivePillKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_sidebar_active_pill"), 0);
+					auto &AnimRt = GameClient()->UiRuntimeV2()->AnimRuntime();
+					Indicator.y = ResolveUiAnimSpringValue(AnimRt, ActivePillKey, EUiAnimProperty::POS_Y, TargetSlot.y, ui_token::motion::NAVIGATION_SPRING, 2);
+					Indicator.h = ResolveUiAnimSpringValue(AnimRt, ActivePillKey, EUiAnimProperty::HEIGHT, TargetSlot.h, ui_token::motion::NAVIGATION_SPRING, 2);
+				}
+				DrawRoundedSurface(Ui(), Indicator, SettingsNavigationSelected, ColorRGBA(), ui_token::radius::PILL, 0.0f, IGraphics::CORNER_ALL);
+			}
+
+			for(int Index = 0; Index < Count; ++Index)
+			{
+				const auto &Entry = aVisibleEntries[Index];
+				const int Page = Entry.m_Page;
+				const CUIRect &Slot = aSlots[Index];
+				const bool Selected = g_Config.m_UiSettingsPage == Page;
+				const bool Hovered = !SidebarAnimating && Interactive && !Ui()->IsPopupOpen() && Ui()->MouseHovered(&Slot);
+				const char *pLabelText = m_SettingsTabLabels.Get(Page);
+				const float HoverTarget = Hovered ? 1.0f : 0.0f;
+				float HoverStrength = HoverTarget;
+				if(!Ui()->RenderOnly() && !SidebarAnimating)
+				{
+					const uint64_t HoverKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_sidebar_hover"), static_cast<uint64_t>(Page + 1));
+					HoverStrength = std::clamp(ResolveUiAnimValue(GameClient()->UiRuntimeV2()->AnimRuntime(), HoverKey, EUiAnimProperty::ALPHA, HoverTarget, 0.12f, EEasing::EASE_OUT), 0.0f, 1.0f);
+				}
+
+				if(!CollectingMenuTextPlan && !Selected && HoverStrength > 0.01f)
+					DrawRoundedSurface(Ui(), Slot, SettingsNavigationHover.WithMultipliedAlpha(HoverStrength), ColorRGBA(), ui_token::radius::PILL, 0.0f, IGraphics::CORNER_ALL);
+
+				const ColorRGBA ActiveComposited = CompositeUiSurface(Selected ? SettingsNavigationSelected : ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), TabBarBg);
+				const bool ForceDarkText = Selected && UiSurfaceLuminance(ActiveComposited) > 0.45f;
+				const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
+				const ColorRGBA PreviousOutlineColor = TextRender()->GetTextOutlineColor();
+				if(ForceDarkText)
+				{
+					const ColorRGBA DarkFg = ui_token::color::TEXT_FORCED_DARK;
+					TextRender()->TextColor(DarkFg);
+					TextRender()->TextOutlineColor(ResolveUiTextOutlineColor(DarkFg, PreviousOutlineColor.a));
+				}
+				else if(!Selected)
+				{
+					const float IdleAlpha = 0.88f + 0.12f * HoverStrength;
+					TextRender()->TextColor(PreviousTextColor.WithMultipliedAlpha(IdleAlpha));
+					TextRender()->TextOutlineColor(PreviousOutlineColor.WithMultipliedAlpha(IdleAlpha));
+				}
+
+				const auto DrawEntryIcon = [&](const CUIRect &Box, float Size) {
+					if(Page == SETTINGS_QMCLIENT)
+					{
+						// 复用栖梦客户端正式 SDF 兔耳 logo，不用收藏星标替代。
+						if(!CollectingMenuTextPlan)
+						{
+							const CUIRect LogoRect{
+								Box.x + (Box.w - Size) * 0.5f,
+								Box.y + (Box.h - Size) * 0.5f,
+								Size,
+								Size};
+							const ColorRGBA LogoColor = ConfiguredQmUiIconColor(TextRender()->GetTextColor());
+							Ui()->FlushQuadBatch();
+							GameClient()->m_QmClient.TitleBadge().RenderLogo(Graphics(), LogoRect, LogoColor);
+						}
+					}
+					else
+					{
+						Ui()->DoLabel_QmIcon(&Box, Entry.m_Icon, Entry.m_pFallbackIcon, Size, TEXTALIGN_MC);
+					}
+				};
+
+				// 图标尺寸在展开/动画/折叠全程保持恒定，避免途中触发字形重光栅化产生残影；
+				// 仅平滑插值 X 坐标到居中位。
+				const float IconBoxW = 18.0f;
+				const float ExpandedIconX = Slot.x + 12.0f;
+				const float CollapsedIconX = Slot.x + (Slot.w - IconBoxW) * 0.5f;
+				const float IconX = mix(ExpandedIconX, CollapsedIconX, LayoutProgress);
+				const CUIRect IconRect{SidebarAnimating ? IconX : std::round(IconX), Slot.y, IconBoxW, Slot.h};
+				const float IconSize = std::min(13.5f, Slot.h * 0.56f);
+				DrawEntryIcon(IconRect, IconSize);
+
+				if(LabelFade > 0.02f)
+				{
+					const ColorRGBA IconTextColor = TextRender()->GetTextColor();
+					const ColorRGBA IconOutlineColor = TextRender()->GetTextOutlineColor();
+					TextRender()->TextColor(IconTextColor.WithMultipliedAlpha(LabelFade));
+					// 描边比填充淡得更快，防止低透明度下黑色描边显露成暗灰残影。
+					TextRender()->TextOutlineColor(IconOutlineColor.WithMultipliedAlpha(LabelFade * LabelFade * LabelFade));
+					const float ExpandedSlotW = std::max(0.0f, ExpandedShell.m_TabBarRect.w - ui_token::panel::PADDING * 2.0f);
+					const float LabelX = ExpandedIconX + IconBoxW + 8.0f;
+					const float LabelW = std::max(0.0f, (Slot.x + ExpandedSlotW - 6.0f) - LabelX);
+					const CUIRect LabelRect{LabelX, Slot.y, LabelW, Slot.h};
+					SLabelProperties Props;
+					// 折叠淡出期间禁用截断省略号，避免宽→窄瞬间文字闪成 "..."。
+					Props.m_MaxWidth = SidebarAnimating ? -1.0f : LabelRect.w;
+					Props.m_MinimumFontSize = ui_token::settings::TAB_FONT_SIZE;
+					Props.m_EllipsisAtEnd = !SidebarAnimating;
+					Ui()->DoLabel(&LabelRect, pLabelText, ui_token::settings::TAB_FONT_SIZE, TEXTALIGN_ML, Props);
+					TextRender()->TextColor(IconTextColor);
+					TextRender()->TextOutlineColor(IconOutlineColor);
+				}
+
+				if(LayoutProgress > 0.9f && Interactive)
+					GameClient()->m_Tooltips.DoToolTip(&m_aSettingsTabButtons[Page], &Slot, pLabelText);
+
+				TextRender()->TextColor(PreviousTextColor);
+				TextRender()->TextOutlineColor(PreviousOutlineColor);
+			}
+			if(!CollectingMenuTextPlan)
+				Ui()->ClipDisable();
 
 			if(SettingsPerfEnabled)
 			{
@@ -1316,6 +1723,8 @@ void CMenus::RenderSettings(CUIRect MainView)
 
 	{
 		CPerfTimer StageTimer;
+		if(!CollectingMenuTextPlan && SidebarAnimating)
+			Ui()->ClipEnable(&Shell.m_ContentPanelRect);
 		std::optional<CScopedMenuTextVisibleGuard> TextVisibleGuard;
 		if(!CollectingMenuTextPlan)
 			TextVisibleGuard.emplace(this);
@@ -1403,6 +1812,14 @@ void CMenus::RenderSettings(CUIRect MainView)
 				GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_RESERVED1);
 			RenderSettingsContributors(ContentView, CollectingMenuTextPlan);
 		}
+#if defined(QMCLIENT_DEV_BUILD)
+		else if(g_Config.m_UiSettingsPage == SETTINGS_DOGFOOD)
+		{
+			if(!CollectingMenuTextPlan)
+				GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_RESERVED1);
+			RenderSettingsDogfood(ContentView, CollectingMenuTextPlan);
+		}
+#endif
 		else
 		{
 			dbg_assert_failed("ui_settings_page invalid");
@@ -1428,6 +1845,8 @@ void CMenus::RenderSettings(CUIRect MainView)
 		m_SettingsTextContextPage = PreviousTextContextPage;
 		m_SettingsTextContextTab = PreviousTextContextTab;
 		m_SettingsTextContextSubtab = PreviousTextContextSubtab;
+		if(!CollectingMenuTextPlan && SidebarAnimating)
+			Ui()->ClipDisable();
 	}
 
 	if(!CollectingMenuTextPlan && m_SettingsPerfLastPage == g_Config.m_UiSettingsPage)

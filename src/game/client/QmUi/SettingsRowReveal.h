@@ -420,11 +420,11 @@ public:
 	float Progress() const { return m_Progress; }
 };
 
-inline void QmDrawSettingsSecondaryLabel(CUi &Ui, ITextRender &TextRender, const CUIRect &Rect, const char *pText, float FontSize, int Align, const SLabelProperties &Props)
+inline void QmDrawSettingsLabel(CUi &Ui, ITextRender &TextRender, const CUIRect &Rect, const char *pText, float FontSize, int Align, const SLabelProperties &Props, const ColorRGBA &Color)
 try
 {
 	const CUiScopedTextRenderState TextState(TextRender);
-	TextRender.TextColor(ui_token::color::TEXT_SECONDARY);
+	TextRender.TextColor(Color);
 	Ui.DoLabel(&Rect, pText, FontSize, Align, Props);
 }
 catch(const std::bad_alloc &)
@@ -435,6 +435,11 @@ catch(const std::bad_alloc &)
 catch(const std::length_error &)
 {
 	return;
+}
+
+inline void QmDrawSettingsSecondaryLabel(CUi &Ui, ITextRender &TextRender, const CUIRect &Rect, const char *pText, float FontSize, int Align, const SLabelProperties &Props)
+{
+	QmDrawSettingsLabel(Ui, TextRender, Rect, pText, FontSize, Align, Props, ui_token::color::TEXT_SECONDARY);
 }
 
 // ---------------------------------------------------------------------------
@@ -487,7 +492,7 @@ inline void DoSettingsInlineHint(CUi *pUi, const char *pElementId, const CUIRect
 // 卡片内分组标题的唯一入口，替代各卡自己写的标题 lambda / 手写 Flow.Text：
 //   * 字号固定 Metrics.m_HeadlineSize（比正文大一档）；
 //   * 段前距固定 ui_token::settings::SectionGap(行距)（= 2 倍行距），把标题和上一段分开；
-//   * 颜色固定 ui_token::color::TEXT_SECONDARY；
+//   * 颜色固定 ui_token::settings::SECTION_HEADING_COLOR（与正文次级同档）；
 //   * 标题行本身是普通行，行后不再补 Space（间距只有段前这一档）。
 inline void DoSettingsSectionHeading(CUi *pUi, CSettingsContentLayoutFlow &Flow, const char *pId, const char *pText, const SSettingsContentMetrics &Metrics, const float SpacingBefore = -1.0f)
 {
@@ -508,7 +513,7 @@ inline void DoSettingsSectionHeading(CUi *pUi, CSettingsContentLayoutFlow &Flow,
 		SLabelProperties Props;
 		Props.m_MaxWidth = Rect.w;
 		Props.m_EllipsisAtEnd = true;
-		QmDrawSettingsSecondaryLabel(*pUi, *pTextRender, Rect, pValue, FontSize, TEXTALIGN_ML, Props);
+		QmDrawSettingsLabel(*pUi, *pTextRender, Rect, pValue, FontSize, TEXTALIGN_ML, Props, ui_token::settings::SECTION_HEADING_COLOR);
 	};
 	// 标题占一档常规行高：比正文大一档字号，但不再单独占两档。
 	Flow.Text(pId, pText, 0.0f, FontSize, 0.0f, Measure, Draw, Metrics.m_LineHeight);

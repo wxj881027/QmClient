@@ -189,6 +189,34 @@ TEST_F(QmThemeListRequest, AllocationScanFailureKeepsCatalogAndRetriesAtDeadline
 	EXPECT_EQ(m_Themes[5].m_Name, "old.map");
 }
 
+TEST_F(QmThemeListRequest, RefreshSyncsRetainedStateAndRemovalsWithoutClearingCatalog)
+{
+	ASSERT_NO_FATAL_FAILURE(Store("themes/keep.map"));
+	ASSERT_NO_FATAL_FAILURE(Store("themes/drop.map"));
+	ASSERT_TRUE(m_Request.TryStart(m_IsolatedStorage, m_Engine, 1s));
+	ASSERT_TRUE(WaitForJobFinished(*m_Engine.m_pLastJob));
+	ASSERT_TRUE(m_Request.Poll(m_Themes, 4, 1s));
+	ASSERT_EQ(m_Themes.size(), 6u);
+	for(auto &Theme : m_Themes)
+	{
+		if(Theme.m_Name == "keep")
+		{
+			Theme.m_IconLoadRequested = true;
+			Theme.m_MapPreviewFailed = true;
+		}
+	}
+	ASSERT_TRUE(m_pStorage->RemoveFile("themes/drop.map", IStorage::TYPE_SAVE));
+	ASSERT_NO_FATAL_FAILURE(Store("themes/added.map"));
+	ASSERT_TRUE(m_Request.TryStart(m_IsolatedStorage, m_Engine, 2s));
+	ASSERT_TRUE(WaitForJobFinished(*m_Engine.m_pLastJob));
+	ASSERT_TRUE(m_Request.PollRefresh(m_Themes, 4, 2s, nullptr));
+	ASSERT_EQ(m_Themes.size(), 6u);
+	EXPECT_EQ(m_Themes[4].m_Name, "added");
+	EXPECT_EQ(m_Themes[5].m_Name, "keep");
+	EXPECT_TRUE(m_Themes[5].m_IconLoadRequested);
+	EXPECT_FALSE(m_Themes[5].m_MapPreviewFailed);
+}
+
 TEST_F(QmThemeListRequest, NonStandardScanFailureDoesNotPublishPartialCandidate)
 {
 	m_FailureStorage.m_Unknown = true;

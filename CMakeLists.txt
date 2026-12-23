@@ -72,6 +72,24 @@ if(QMCLIENT_PREVIEW_NUMBER GREATER 0)
 endif()
 file(APPEND "${DATA_VERSION_FILE}" "QmClient ${QMCLIENT_PACKAGE_VERSION}\n")
 
+# Windows PE 版本资源统一使用 QmClient 自身版本，不能混入上游 DDNet 版本。
+string(REPLACE "." ";" QMCLIENT_VERSION_PARTS "${QMCLIENT_VERSION_NUMBER}")
+list(GET QMCLIENT_VERSION_PARTS 0 QMCLIENT_VERSION_MAJOR)
+list(GET QMCLIENT_VERSION_PARTS 1 QMCLIENT_VERSION_MINOR)
+set(QMCLIENT_VERSION_BUILD_NUMBER ${QMCLIENT_PREVIEW_NUMBER})
+if(QMCLIENT_PREVIEW_NUMBER EQUAL 0)
+  # 同版本预览必须低于正式版；正式版 build 取 Windows 版本字段上限。
+  set(QMCLIENT_VERSION_BUILD_NUMBER 65535)
+endif()
+set(QMCLIENT_VERSION_NUMERIC "${QMCLIENT_VERSION_MAJOR},${QMCLIENT_VERSION_MINOR},${QMCLIENT_VERSION_BUILD_NUMBER},0")
+set(QMCLIENT_VERSION_PRODUCT_NAME "QmClient")
+set(QMCLIENT_BUNDLE_VERSION "${QMCLIENT_VERSION_MAJOR}.${QMCLIENT_VERSION_MINOR}.${QMCLIENT_VERSION_BUILD_NUMBER}")
+if(QMCLIENT_PREVIEW_NUMBER GREATER 0)
+  set(QMCLIENT_VERSION_PRODUCT_NAME "QmClient Nightly")
+endif()
+set(QMCLIENT_COMPANY_NAME "QmClient")
+set(QMCLIENT_LEGAL_COPYRIGHT "Copyright (C) DDNet Team; QmClient fork modifications")
+
 # </QmClient>
 
 set(ORIGINAL_CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH})
@@ -121,6 +139,37 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set(TARGET_OS "emscripten")
 endif()
+
+# 为 Windows 可执行文件/动态库附加 QmClient 版本资源。
+function(qm_attach_windows_versioninfo TARGET)
+  if(NOT TARGET_OS STREQUAL "windows")
+    return()
+  endif()
+  cmake_parse_arguments(QMVI "" "DESCRIPTION;INTERNAL_NAME;ORIGINAL_FILENAME" "" ${ARGN})
+  get_target_property(QMVI_TYPE ${TARGET} TYPE)
+  if(NOT QMVI_DESCRIPTION)
+    set(QMVI_DESCRIPTION "${QMCLIENT_VERSION_PRODUCT_NAME}")
+  endif()
+  if(NOT QMVI_INTERNAL_NAME)
+    get_target_property(QMVI_INTERNAL_NAME ${TARGET} OUTPUT_NAME)
+    if(NOT QMVI_INTERNAL_NAME)
+      set(QMVI_INTERNAL_NAME "${TARGET}")
+    endif()
+  endif()
+  if(NOT QMVI_ORIGINAL_FILENAME)
+    if(QMVI_TYPE STREQUAL "SHARED_LIBRARY" OR QMVI_TYPE STREQUAL "MODULE_LIBRARY")
+      set(QMVI_ORIGINAL_FILENAME "${QMVI_INTERNAL_NAME}${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    else()
+      set(QMVI_ORIGINAL_FILENAME "${QMVI_INTERNAL_NAME}${CMAKE_EXECUTABLE_SUFFIX}")
+    endif()
+  endif()
+  set(QMCLIENT_FILE_DESCRIPTION "${QMVI_DESCRIPTION}")
+  set(QMCLIENT_INTERNAL_NAME "${QMVI_INTERNAL_NAME}")
+  set(QMCLIENT_ORIGINAL_FILENAME "${QMVI_ORIGINAL_FILENAME}")
+  set(QMCLIENT_VERSIONINFO "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.versioninfo.rc")
+  configure_file("${PROJECT_SOURCE_DIR}/other/versioninfo/versioninfo.rc.in" "${QMCLIENT_VERSIONINFO}" @ONLY)
+  target_sources(${TARGET} PRIVATE "${QMCLIENT_VERSIONINFO}")
+endfunction()
 
 include(CheckCCompilerFlag)
 include(CheckCXXCompilerFlag)
@@ -178,6 +227,7 @@ option(DISCORD "Enable Discord rich presence support" OFF)
 option(DISCORD_DYNAMIC "Enable discovering Discord rich presence libraries at runtime (Linux only)" OFF)
 option(PREFER_BUNDLED_LIBS "Prefer bundled libraries over system libraries" ${AUTO_DEPENDENCIES_DEFAULT})
 option(DEV "Don't generate stuff necessary for packaging" OFF)
+option(QMCLIENT_DEV_UI "Build internal developer UI pages (dogfood)" ${DEV})
 option(VULKAN "Enable the vulkan backend" ${AUTO_VULKAN_BACKEND})
 option(METAL "Enable the native Metal backend" ${AUTO_METAL_BACKEND})
 option(MPRIS "Enable MPRIS media session integration via D-Bus (Linux)" ON)
@@ -224,6 +274,18 @@ endif()
 if(QMCLIENT_CANDIDATE_BUILD AND QMCLIENT_PREVIEW_NUMBER GREATER 0)
   message(FATAL_ERROR "Candidate builds use a formal X.Y version and cannot also be nightly previews")
 endif()
+if(QMCLIENT_DEV_UI)
+  # 仅开发构建启用内部 UI 验证页；CI 与发布打包保持关闭。
+  set_source_files_properties(
+    src/game/client/QmUi/UiDogfood.cpp
+    src/game/client/components/menus.cpp
+    src/game/client/components/menus_settings.cpp
+    src/game/client/components/qmclient/menus_qmclient.cpp
+    src/game/client/components/settings_runtime_cache.cpp
+    src/test/integration/qmclient/ui/qm_ui_dogfood_interaction_test.cpp
+    PROPERTIES COMPILE_DEFINITIONS "QMCLIENT_DEV_BUILD=1"
+  )
+endif()
 
 # 网易云/汽水音乐 Hook 依赖 MinHook（仅支持 x86/x64）且注入目标是 x64 进程，
 # 仅在客户端本体为 x64 时构建；ARM64 客户端跳过这些组件。
@@ -244,6 +306,7 @@ if(TARGET_OS STREQUAL "windows" AND TARGET_BITS STREQUAL "64" AND CMAKE_C_COMPIL
   target_include_directories(qm-nmt-hook64 PRIVATE src vendor/minhook/include)
   target_compile_definitions(qm-nmt-hook64 PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(qm-nmt-hook64 PRIVATE minhook windowsapp bcrypt)
+  qm_attach_windows_versioninfo(qm-nmt-hook64 DESCRIPTION "QmClient NetEase Music Hook")
 
   # 网易云启动期 Bootstrap 在 QmClient 目录中使用独立文件名；部署器只在
   # 网易云安装目录内将它安装为 version.dll，并拒绝覆盖未知同名 DLL。
@@ -261,6 +324,7 @@ if(TARGET_OS STREQUAL "windows" AND TARGET_BITS STREQUAL "64" AND CMAKE_C_COMPIL
   target_include_directories(qm-nmt-bootstrap PRIVATE src)
   target_compile_definitions(qm-nmt-bootstrap PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(qm-nmt-bootstrap PRIVATE ws2_32)
+  qm_attach_windows_versioninfo(qm-nmt-bootstrap DESCRIPTION "QmClient NetEase Music Bootstrap")
 
   add_executable(qm-nmt-helper src/qm/hooks/netease/qm_netease_hook_helper.cpp)
   target_sources(qm-nmt-helper PRIVATE
@@ -290,6 +354,7 @@ if(TARGET_OS STREQUAL "windows" AND TARGET_BITS STREQUAL "64" AND CMAKE_C_COMPIL
   target_include_directories(qm-nmt-helper PRIVATE src)
   target_compile_definitions(qm-nmt-helper PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(qm-nmt-helper PRIVATE bcrypt winhttp ws2_32)
+  qm_attach_windows_versioninfo(qm-nmt-helper DESCRIPTION "QmClient NetEase Music Helper")
 
   # 汽水音乐 Hook Helper:发现 SodaMusic.exe 主进程,激活 Node inspector(9229),
   # 提取 sharedState 播放态(整首 KRC 歌词 + 逐字 + 翻译)。复用网易云 CDP 会话。
@@ -323,6 +388,7 @@ if(TARGET_OS STREQUAL "windows" AND TARGET_BITS STREQUAL "64" AND CMAKE_C_COMPIL
   target_include_directories(qm-soda-helper PRIVATE src)
   target_compile_definitions(qm-soda-helper PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(qm-soda-helper PRIVATE bcrypt winhttp ws2_32)
+  qm_attach_windows_versioninfo(qm-soda-helper DESCRIPTION "QmClient Soda Music Helper")
 
   # 酷狗与 QQ 音乐共用独立采集进程，网络与进程读取不进入游戏主线程。
   add_executable(qm-music-helper
@@ -360,6 +426,7 @@ if(TARGET_OS STREQUAL "windows" AND TARGET_BITS STREQUAL "64" AND CMAKE_C_COMPIL
   target_include_directories(qm-music-helper PRIVATE src)
   target_compile_definitions(qm-music-helper PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(qm-music-helper PRIVATE bcrypt winhttp ws2_32 iphlpapi version advapi32 user32)
+  qm_attach_windows_versioninfo(qm-music-helper DESCRIPTION "QmClient Music Helper")
 endif()
 
 if(TARGET_OS STREQUAL "android")
@@ -424,7 +491,7 @@ endif()
 
 set(SERVER_EXECUTABLE DDNet-Server CACHE STRING "Name of the built server executable")
 set(CLIENT_EXECUTABLE DDNet CACHE STRING "Name of the build client executable")
-set(IOS_BUNDLE_IDENTIFIER "org.qmclient.client" CACHE STRING "iOS bundle identifier")
+set(IOS_BUNDLE_IDENTIFIER "com.qmclient.client" CACHE STRING "iOS bundle identifier")
 option(IOS_USE_ASSET_CATALOG "Compile the iOS app icon asset catalog" ON)
 
 ########################################################################
@@ -4200,6 +4267,8 @@ if(CLIENT)
     components/qmclient/menus_qmclient.cpp
     components/qmclient/menus_qmclient_internal.h
     components/qmclient/menus_qmclient_popups.cpp
+    components/qmclient/menus_qmclient_first_launch.cpp
+    components/qmclient/first_launch_ui.h
     components/qmclient/menus_qmclient_search.cpp
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h
@@ -4478,10 +4547,6 @@ if(CLIENT)
     components/qmclient/statusbar_items.h
     components/qmclient/warlist_model.cpp
     components/qmclient/warlist_model.h
-    components/qmclient/pose_file.cpp
-    components/qmclient/pose_file.h
-    components/qmclient/pose_scene.cpp
-    components/qmclient/pose_scene.h
     components/qmclient/player_display_privacy.h
     components/qmclient/update_version.h
     components/qmclient/update_manifest.cpp
@@ -4913,14 +4978,8 @@ if(CLIENT)
   endif()
 
   if(TARGET_OS STREQUAL "windows")
-    set(VERSION_EXECUTABLE "${CLIENT_EXECUTABLE}")
-    set(VERSION_PRODUCT_NAME "QmClient")
-    set(VERSION_COMPANY "QmClient")
-    set(VERSION_LEGAL_COPYRIGHT "Copyright (C) DDNet Team; QmClient fork modifications")
-    configure_file("other/versioninfo/versioninfo.rc.in" "client.versioninfo.rc")
     configure_file("other/manifest/client.manifest.in" "client.manifest")
     set(CLIENT_ICON "other/icons/DDNet.rc")
-    set(CLIENT_VERSIONINFO "${CMAKE_CURRENT_BINARY_DIR}/client.versioninfo.rc")
     if(NOT MINGW)
       set(CLIENT_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/client.manifest")
     else()
@@ -4929,7 +4988,6 @@ if(CLIENT)
     endif()
   else()
     set(CLIENT_ICON)
-    set(CLIENT_VERSIONINFO)
     set(CLIENT_MANIFEST)
   endif()
 
@@ -4938,7 +4996,6 @@ if(CLIENT)
     add_library(game-client SHARED
       ${CLIENT_SRC}
       ${CLIENT_ICON}
-      ${CLIENT_VERSIONINFO}
       ${CLIENT_MANIFEST}
       ${DEPS_CLIENT}
       $<TARGET_OBJECTS:engine-gfx>
@@ -4950,7 +5007,6 @@ if(CLIENT)
     add_executable(game-client MACOSX_BUNDLE
       ${CLIENT_SRC}
       ${CLIENT_ICON}
-      ${CLIENT_VERSIONINFO}
       ${CLIENT_MANIFEST}
       ${DEPS_CLIENT}
       $<TARGET_OBJECTS:engine-gfx>
@@ -4962,7 +5018,6 @@ if(CLIENT)
     add_executable(game-client WIN32
       ${CLIENT_SRC}
       ${CLIENT_ICON}
-      ${CLIENT_VERSIONINFO}
       ${CLIENT_MANIFEST}
       ${DEPS_CLIENT}
       $<TARGET_OBJECTS:engine-gfx>
@@ -5006,6 +5061,7 @@ if(CLIENT)
   set_property(TARGET game-client
       PROPERTY OUTPUT_NAME ${CLIENT_EXECUTABLE}
   )
+  qm_attach_windows_versioninfo(game-client DESCRIPTION "QmClient")
   if(TARGET_OS STREQUAL "harmonyos")
     set_target_properties(game-client PROPERTIES OUTPUT_NAME main)
     target_link_libraries(game-client ace_napi.z ace_ndk.z hilog_ndk.z)
@@ -5121,6 +5177,7 @@ if(CLIENT)
       ${DEPS}
     )
     target_link_libraries(qm-update-download-probe PRIVATE ${LIBS} winhttp bcrypt ws2_32)
+    qm_attach_windows_versioninfo(qm-update-download-probe DESCRIPTION "QmClient Update Download Probe")
     list(APPEND TARGETS_OWN qm-update-download-probe)
     list(APPEND TARGETS_LINK qm-update-download-probe)
     # 更新窗口跟安装器共用同一套自绘外观：图标和左侧品牌图直接取安装器素材，
@@ -5135,8 +5192,6 @@ if(CLIENT)
     set(QM_UPDATER_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/updater.manifest")
     configure_file(src/qm/update/updater.manifest.in "${QM_UPDATER_MANIFEST}" @ONLY)
     # 版本资源：窗口左侧品牌区读 FileVersion，缺了那行就不显示。
-    set(QM_UPDATER_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
-    set(QM_UPDATER_VERSION_MINOR ${PROJECT_VERSION_MINOR})
     set(QM_UPDATER_VERSION ${QMCLIENT_PACKAGE_VERSION})
     configure_file(src/qm/update/updater.rc.in "${CMAKE_CURRENT_BINARY_DIR}/updater.rc" @ONLY)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/updater.rc" PROPERTIES OBJECT_DEPENDS "${QM_UPDATER_ICON};${QM_UPDATER_ARTWORK};${QM_UPDATER_MANIFEST}")
@@ -5158,8 +5213,6 @@ if(CLIENT)
     set(QM_UNINSTALLER_MANIFEST_ARCH "${QM_UPDATER_MANIFEST_ARCH}")
     set(QM_UNINSTALLER_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.manifest")
     configure_file(src/qm/uninstall/uninstall.manifest.in "${QM_UNINSTALLER_MANIFEST}" @ONLY)
-    set(QM_UNINSTALLER_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
-    set(QM_UNINSTALLER_VERSION_MINOR ${PROJECT_VERSION_MINOR})
     set(QM_UNINSTALLER_VERSION ${QMCLIENT_PACKAGE_VERSION})
     configure_file(src/qm/uninstall/uninstall.rc.in "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc" @ONLY)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc" PROPERTIES OBJECT_DEPENDS "${QM_UPDATER_ICON};${QM_UPDATER_ARTWORK};${QM_UNINSTALLER_MANIFEST}")
@@ -5285,16 +5338,9 @@ if(SERVER)
   )
   set(SERVER_SRC ${ENGINE_SERVER_WITHOUT_MAIN} ${GAME_SERVER} ${GAME_GENERATED_SERVER})
   if(TARGET_OS STREQUAL "windows")
-    set(VERSION_EXECUTABLE "${SERVER_EXECUTABLE}")
-    set(VERSION_PRODUCT_NAME "QmClient Server")
-    set(VERSION_COMPANY "QmClient")
-    set(VERSION_LEGAL_COPYRIGHT "Copyright (C) DDNet Team; QmClient fork modifications")
-    configure_file("other/versioninfo/versioninfo.rc.in" "server.versioninfo.rc")
     set(SERVER_ICON "other/icons/DDNet-Server.rc")
-    set(SERVER_VERSIONINFO "${CMAKE_CURRENT_BINARY_DIR}/server.versioninfo.rc")
   else()
     set(SERVER_ICON)
-    set(SERVER_VERSIONINFO)
   endif()
 
   # Antibot
@@ -5339,7 +5385,6 @@ if(SERVER)
       src/android/jni_calls.h
       src/android/jni_server.h
       ${SERVER_ICON}
-      ${SERVER_VERSIONINFO}
       $<TARGET_OBJECTS:engine-shared>
       $<TARGET_OBJECTS:game-shared>
       $<TARGET_OBJECTS:rust-bridge-shared>
@@ -5349,7 +5394,6 @@ if(SERVER)
       ${DEPS}
       "${PROJECT_SOURCE_DIR}/src/engine/server/main.cpp"
       ${SERVER_ICON}
-      ${SERVER_VERSIONINFO}
       $<TARGET_OBJECTS:game-server-without-main>
       $<TARGET_OBJECTS:engine-shared>
       $<TARGET_OBJECTS:game-shared>
@@ -5359,6 +5403,7 @@ if(SERVER)
   set_property(TARGET game-server
       PROPERTY OUTPUT_NAME ${SERVER_EXECUTABLE}
   )
+  qm_attach_windows_versioninfo(game-server DESCRIPTION "QmClient Server")
   target_link_libraries(game-server game-server-common)
   list(APPEND TARGETS_OWN game-server)
   list(APPEND TARGETS_LINK game-server)
@@ -5473,6 +5518,7 @@ if(TOOLS)
         $<TARGET_OBJECTS:game-shared>
         $<TARGET_OBJECTS:rust-bridge-shared>
       )
+      qm_attach_windows_versioninfo(${TOOL} DESCRIPTION "QmClient ${TOOL}")
       target_include_directories(${TOOL} SYSTEM PRIVATE ${TOOL_INCLUDE_DIRS})
       target_link_libraries(${TOOL} ${TOOL_LIBS})
       if(TOOL MATCHES "^map_render$")
@@ -5655,6 +5701,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/QmColorPickerPaletteTest.cpp
     src/test/unit/qmclient/ui/qm_input_focus_glow_test.cpp
     src/test/unit/qmclient/ui/qm_secondary_button_style_test.cpp
+    src/test/unit/qmclient/ui/qm_first_launch_layout_test.cpp
     src/test/unit/qmclient/ui/qm_list_card_layout_test.cpp
     src/test/unit/qmclient/ui/qm_font_fit_test.cpp
     src/test/unit/qmclient/ui/qm_page_title_group_test.cpp
@@ -5785,7 +5832,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_rank_demo_cache_test.cpp
     src/test/integration/qmclient/music/netease_shared_memory_readonly_test.cpp
     src/test/integration/qmclient/client/qm_screenshot_image_job_test.cpp
-    src/test/integration/qmclient/client/qm_pose_capture_save_test.cpp
+    src/test/integration/qmclient/client/qm_screenshot_save_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_text_cache_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_layout_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_coordinates_test.cpp
@@ -6218,11 +6265,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_demo_display_test.cpp
     src/test/unit/qmclient/client/qm_demo_ui_test.cpp
     src/test/unit/client/qm_demo_browser_metadata_order_test.cpp
-    src/test/unit/qmclient/client/qm_pose_file_test.cpp
-    src/test/unit/qmclient/client/qm_pose_scene_test.cpp
-    src/test/unit/qmclient/client/qm_pose_map_test.cpp
-    src/test/unit/qmclient/client/qm_pose_capture_test.cpp
-    src/test/integration/qmclient/client/qm_pose_map_console_test.cpp
     src/test/integration/qmclient/client/qm_rank_ghost_legacy_cleanup_test.cpp
     src/test/unit/qmclient/client/qm_axiom_checkpoint_test.cpp
     src/test/unit/qmclient/client/qm_video_preset_labels_test.cpp
@@ -6824,6 +6866,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_settings_asset_image_job_test.cpp
     src/test/integration/qmclient/client/qm_settings_asset_list_job_test.cpp
     src/test/integration/qmclient/client/qm_theme_catalog_release_test.cpp
+    src/test/integration/qmclient/client/theme_map_preview_cache_test.cpp
     src/test/unit/client/theme_catalog_test.cpp
     src/test/unit/client/menu_background_prepare_test.cpp
     src/test/unit/client/entity_background_load_test.cpp
@@ -6916,8 +6959,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/tclient/map_history.cpp
     src/game/client/components/tclient/bg_draw_file.cpp
     src/game/client/components/qmclient/warlist_model.cpp
-    src/game/client/components/qmclient/pose_file.cpp
-    src/game/client/components/qmclient/pose_scene.cpp
     src/game/client/components/tclient/swap_countdown_message.cpp
     src/game/client/components/tclient/qm_tee_trail.cpp
     src/game/client/components/qmclient/tee_trail_styles.cpp
@@ -7765,7 +7806,6 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_map_progress_allocation_test.cpp
       src/test/unit/engine/net_client_allocation_test.cpp
       src/test/unit/engine/favorites_allocation_test.cpp
-      src/test/unit/qmclient/client/qm_pose_capture_allocation_test.cpp
       src/test/unit/qmclient/client/qm_public_word_filter_match_allocation_test.cpp
       src/test/integration/qmclient/client/qm_map_tags_write_completion_allocation_test.cpp
       src/test/unit/qmclient/client/qm_rank_demo_manifest_allocation_test.cpp

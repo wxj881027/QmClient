@@ -64,6 +64,15 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("--draft=false --prerelease --latest=false", workflow[publish_step:])
 		self.assertIn("--draft=false --prerelease=false --latest", workflow[publish_step:])
 
+	def test_release_notes_title_and_baseline_contract(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+		notes_step = workflow[workflow.index("Generate release notes") : workflow.index("Show release notes")]
+		self.assertIn('--commit "$SHORT_SHA"', notes_step)
+		self.assertNotIn("releases/latest", notes_step)
+		self.assertNotIn("--previous-tag", notes_step)
+		self.assertIn("name: QmClient ${{ env.RELEASE_TAG }}", workflow)
+		self.assertNotIn("(${{ env.SHORT_SHA }})", workflow)
+
 	def test_release_workflow_includes_harmonyos_hap(self) -> None:
 		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
 		self.assertIn("  build_harmonyos:", workflow)

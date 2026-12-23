@@ -10,6 +10,7 @@
 #include <engine/client/gpu_upload_limiter.h>
 #include <engine/engine.h>
 #include <engine/gfx/image_loader.h>
+#include <engine/gfx/image_manipulation.h>
 #include <engine/shared/config.h>
 #include <engine/shared/json.h>
 #include <engine/shared/jsonwriter.h>
@@ -24,6 +25,7 @@
 #include <atomic>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -37,6 +39,9 @@
 #include <windows.h>
 #endif
 
+// 水印编辑器拖拽时只改变图层参数；底图、字体、Logo 与文字印章都必须跨预览任务复用，
+// 否则每次移动鼠标都要重新解码整张截图、读取 20 MB 字体并重建字形。
+// 接口与存储布局见 screenshot_manager.h 的 CQmScreenshotWatermarkCache。
 namespace
 {
 	struct SImageLifetime
@@ -56,13 +61,14 @@ namespace
 			Image.SetPixelColor((size_t)X, (size_t)Y, ColorRGBA((Base.r * Base.a * (1.0f - Alpha) + Color.r * Alpha) / OutAlpha, (Base.g * Base.a * (1.0f - Alpha) + Color.g * Alpha) / OutAlpha, (Base.b * Base.a * (1.0f - Alpha) + Color.b * Alpha) / OutAlpha, OutAlpha));
 	}
 
-	// 水印导出需要把用户输入的 UTF-8 文字栅格化到图片中。字体数据只在一次导出期间持有，
-	// 不把字体资源和截图缩略图缓存绑定在一起。
+	// 水印导出需要把用户输入的 UTF-8 文字栅格化到图片中。
+	// 编辑会话的字体字节由水印缓存持有，预览任务只创建轻量 FreeType 字面。
 	struct SWatermarkFont
 	{
 		FT_Library m_Library = nullptr;
 		FT_Face m_Face = nullptr;
-		std::unique_ptr<unsigned char, decltype(&free)> m_pData{nullptr, free};
+		std::unique_ptr<unsigned char, decltype(&free)> m_pOwnedData{nullptr, free};
+		std::shared_ptr<const std::vector<unsigned char>> m_pSharedData;
 
 		~SWatermarkFont()
 		{
@@ -72,7 +78,7 @@ namespace
 				FT_Done_FreeType(m_Library);
 		}
 
-		bool Load(IStorage *pStorage, const std::vector<std::string> &vFontPaths)
+		bool Load(IStorage *pStorage, const std::vector<std::string> &vFontPaths, CQmScreenshotWatermarkCache *pCache = nullptr)
 		{
 			if(pStorage == nullptr || FT_Init_FreeType(&m_Library) != 0)
 				return false;
@@ -80,28 +86,52 @@ namespace
 			// 水印与当前随包中文资源保持一致；从集合中选择简体中文的字面，
 			// 缺失或损坏时仍可用 DejaVu 导出拉丁文本。
 			const std::vector<std::string> vPaths = vFontPaths.empty() ? std::vector<std::string>{"fonts/SourceHanSans.ttc", "fonts/DejaVuSans.ttf"} : vFontPaths;
-			for(const std::string &Path : vPaths)
+			std::vector<std::shared_ptr<const std::vector<unsigned char>>> vCachedFonts;
+			if(pCache != nullptr)
+				vCachedFonts = pCache->FontData(pStorage, vPaths);
+			for(size_t Index = 0; Index < vPaths.size(); ++Index)
 			{
-				IOHANDLE File = pStorage->OpenFile(Path.c_str(), IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE);
-				if(File == nullptr)
-					continue;
-				void *pData = nullptr;
-				unsigned DataSize = 0;
-				const bool ReadOk = io_read_all(File, &pData, &DataSize);
-				io_close(File);
-				std::unique_ptr<unsigned char, decltype(&free)> Data(static_cast<unsigned char *>(pData), free);
-				if(!ReadOk || Data == nullptr || DataSize == 0 || (uint64_t)DataSize > (uint64_t)std::numeric_limits<FT_Long>::max())
+				const unsigned char *pBytes = nullptr;
+				size_t BytesSize = 0;
+				std::unique_ptr<unsigned char, decltype(&free)> OwnedBytes(nullptr, free);
+				std::shared_ptr<const std::vector<unsigned char>> SharedBytes;
+				if(pCache != nullptr)
+				{
+					if(Index >= vCachedFonts.size() || !vCachedFonts[Index] || vCachedFonts[Index]->empty())
+						continue;
+					SharedBytes = vCachedFonts[Index];
+					pBytes = SharedBytes->data();
+					BytesSize = SharedBytes->size();
+				}
+				else
+				{
+					const std::string &Path = vPaths[Index];
+					IOHANDLE File = pStorage->OpenFile(Path.c_str(), IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE);
+					if(File == nullptr)
+						continue;
+					void *pData = nullptr;
+					unsigned DataSize = 0;
+					const bool ReadOk = io_read_all(File, &pData, &DataSize);
+					io_close(File);
+					OwnedBytes.reset(static_cast<unsigned char *>(pData));
+					if(!ReadOk || OwnedBytes == nullptr || DataSize == 0)
+						continue;
+					pBytes = OwnedBytes.get();
+					BytesSize = DataSize;
+				}
+				if(BytesSize == 0 || (uint64_t)BytesSize > (uint64_t)std::numeric_limits<FT_Long>::max())
 					continue;
 
-				// FreeType 借用文件缓冲，字体面释放前始终由本对象持有，不再复制一份。
-				m_pData = std::move(Data);
-				if(FT_New_Memory_Face(m_Library, m_pData.get(), static_cast<FT_Long>(DataSize), 0, &m_Face) == 0)
+				// FreeType 借用字体缓冲，字体面释放前始终由本对象持有，不再复制一份。
+				m_pOwnedData = std::move(OwnedBytes);
+				m_pSharedData = std::move(SharedBytes);
+				if(FT_New_Memory_Face(m_Library, pBytes, static_cast<FT_Long>(BytesSize), 0, &m_Face) == 0)
 				{
 					// TTC 的默认字面是日文，不依赖当前集合中的简体字面序号。
 					for(FT_Long FaceIndex = 1; FaceIndex < m_Face->num_faces; ++FaceIndex)
 					{
 						FT_Face Candidate = nullptr;
-						if(FT_New_Memory_Face(m_Library, m_pData.get(), static_cast<FT_Long>(DataSize), FaceIndex, &Candidate) != 0)
+						if(FT_New_Memory_Face(m_Library, pBytes, static_cast<FT_Long>(BytesSize), FaceIndex, &Candidate) != 0)
 							continue;
 						if(Candidate->family_name != nullptr && str_comp(Candidate->family_name, "Source Han Sans SC") == 0)
 						{
@@ -113,7 +143,8 @@ namespace
 					}
 					return true;
 				}
-				m_pData.reset();
+				m_pOwnedData.reset();
+				m_pSharedData.reset();
 			}
 
 			return false;
@@ -273,6 +304,152 @@ namespace
 	}
 }
 
+std::shared_ptr<const CImageInfo> CQmScreenshotWatermarkCache::PreviewBase(IStorage *pStorage, const std::string &SourcePath, int StorageType, int MaxEdge, bool *pCreated)
+{
+	if(pCreated != nullptr)
+		*pCreated = false;
+	if(pStorage == nullptr || SourcePath.empty() || MaxEdge <= 0)
+		return nullptr;
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		if(m_pBaseImage && m_BasePath == SourcePath && m_BaseStorageType == StorageType && m_BaseMaxEdge == MaxEdge)
+			return m_pBaseImage;
+	}
+
+	auto pImage = MakeSharedImage();
+	if(!CQmScreenshotImageJob::LoadImageFromDisk(pStorage, SourcePath, StorageType, MaxEdge, *pImage, QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES))
+		return nullptr;
+	if(pImage->m_Format != CImageInfo::FORMAT_RGBA)
+		ConvertToRgba(*pImage);
+	if(pImage->m_pData == nullptr || pImage->m_Format != CImageInfo::FORMAT_RGBA)
+		return nullptr;
+
+	std::shared_ptr<const CImageInfo> pResult = pImage;
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		m_BasePath = SourcePath;
+		m_BaseStorageType = StorageType;
+		m_BaseMaxEdge = MaxEdge;
+		m_pBaseImage = pResult;
+	}
+	if(pCreated != nullptr)
+		*pCreated = true;
+	return pResult;
+}
+
+std::shared_ptr<const CImageInfo> CQmScreenshotWatermarkCache::CachedPreviewBase() const
+{
+	const std::lock_guard<std::mutex> Lock(m_Mutex);
+	return m_pBaseImage;
+}
+
+std::shared_ptr<const CImageInfo> CQmScreenshotWatermarkCache::CachedLogoImage(const std::string &Path, int MaxEdge) const
+{
+	const std::lock_guard<std::mutex> Lock(m_Mutex);
+	if(m_pLogoImage && m_LogoPath == Path && m_LogoMaxEdge == MaxEdge)
+		return m_pLogoImage;
+	return nullptr;
+}
+
+std::vector<std::shared_ptr<const std::vector<unsigned char>>> CQmScreenshotWatermarkCache::FontData(IStorage *pStorage, const std::vector<std::string> &vPaths)
+{
+	if(pStorage == nullptr)
+		return {};
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		if(m_FontsLoaded && m_vFontPaths == vPaths)
+			return m_vFontData;
+	}
+
+	std::vector<std::shared_ptr<const std::vector<unsigned char>>> vData(vPaths.size());
+	for(size_t Index = 0; Index < vPaths.size(); ++Index)
+	{
+		IOHANDLE File = pStorage->OpenFile(vPaths[Index].c_str(), IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE);
+		if(File == nullptr)
+			continue;
+		void *pData = nullptr;
+		unsigned DataSize = 0;
+		const bool ReadOk = io_read_all(File, &pData, &DataSize);
+		io_close(File);
+		std::unique_ptr<unsigned char, decltype(&free)> Data(static_cast<unsigned char *>(pData), free);
+		if(!ReadOk || Data == nullptr || DataSize == 0)
+			continue;
+		try
+		{
+			vData[Index] = std::make_shared<std::vector<unsigned char>>(Data.get(), Data.get() + DataSize);
+		}
+		catch(const std::bad_alloc &)
+		{
+			continue;
+		}
+	}
+
+	const std::lock_guard<std::mutex> Lock(m_Mutex);
+	if(m_FontsLoaded && m_vFontPaths == vPaths)
+		return m_vFontData;
+	m_vFontPaths = vPaths;
+	m_vFontData = std::move(vData);
+	m_FontsLoaded = true;
+	return m_vFontData;
+}
+
+std::shared_ptr<const CImageInfo> CQmScreenshotWatermarkCache::LogoImage(IStorage *pStorage, const std::string &Path, int MaxEdge)
+{
+	if(pStorage == nullptr || Path.empty() || MaxEdge <= 0)
+		return nullptr;
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		if(m_pLogoImage && m_LogoPath == Path && m_LogoMaxEdge == MaxEdge)
+			return m_pLogoImage;
+	}
+
+	auto pImage = MakeSharedImage();
+	if(!CQmScreenshotImageJob::LoadImageFromDisk(pStorage, Path, IStorage::TYPE_ALL_OR_ABSOLUTE, MaxEdge, *pImage, QM_SCREENSHOT_IMAGE_MAX_DECODED_BYTES))
+		return nullptr;
+	if(pImage->m_Format != CImageInfo::FORMAT_RGBA)
+		ConvertToRgba(*pImage);
+	if(pImage->m_pData == nullptr || pImage->m_Format != CImageInfo::FORMAT_RGBA)
+		return nullptr;
+
+	std::shared_ptr<const CImageInfo> pResult = pImage;
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		m_LogoPath = Path;
+		m_LogoMaxEdge = MaxEdge;
+		m_pLogoImage = pResult;
+	}
+	return pResult;
+}
+
+std::shared_ptr<const CImageInfo> CQmScreenshotWatermarkCache::TextStamp(const std::string &Text, int ImageWidth, int LayerSize) const
+{
+	const std::lock_guard<std::mutex> Lock(m_Mutex);
+	if(m_pTextStamp && m_TextStampText == Text && m_TextStampImageWidth == ImageWidth && m_TextStampLayerSize == LayerSize)
+		return m_pTextStamp;
+	return nullptr;
+}
+
+void CQmScreenshotWatermarkCache::CacheTextStamp(const std::string &Text, int ImageWidth, int LayerSize, std::shared_ptr<const CImageInfo> pStamp)
+{
+	const std::lock_guard<std::mutex> Lock(m_Mutex);
+	m_TextStampText = Text;
+	m_TextStampImageWidth = ImageWidth;
+	m_TextStampLayerSize = LayerSize;
+	m_pTextStamp = std::move(pStamp);
+}
+
+std::shared_ptr<CQmScreenshotWatermarkCache> CQmScreenshotManager::CreateWatermarkPreviewCache()
+{
+	try
+	{
+		return std::make_shared<CQmScreenshotWatermarkCache>();
+	}
+	catch(const std::bad_alloc &)
+	{
+		return nullptr;
+	}
+}
+
 void CQmScreenshotManager::Refresh(IStorage *pStorage, const char *pFolder, int StorageType)
 {
 	m_vEntries.clear();
@@ -359,6 +536,13 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 			(void)Key;
 			if(!Entry.m_Thumbnail.m_Loading || Entry.m_pJob == nullptr || !Entry.m_pJob->Finished())
 				continue;
+			if(Entry.m_pJob->NeedsLargerBudget())
+			{
+				// 常规预算装不下的超采样静帧：保持加载中，下一轮按大预算独占槽位重试。
+				Entry.m_LargeBudget = true;
+				Entry.m_pJob.reset();
+				continue;
+			}
 			if(Entry.m_pJob->State() != IJob::STATE_DONE)
 			{
 				Entry.m_Thumbnail.m_LoadFailed = true;
@@ -379,6 +563,7 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 				Entry.m_Thumbnail.m_Width = Width;
 				Entry.m_Thumbnail.m_Height = Height;
 				Entry.m_Thumbnail.m_Texture = Texture;
+				Entry.m_Thumbnail.m_AppearStart = 0;
 				Entry.m_Thumbnail.m_LoadFailed = !Entry.m_Thumbnail.m_Texture.IsValid();
 				if(pLimiter != nullptr)
 					pLimiter->OnUploaded();
@@ -393,7 +578,7 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 		}
 	}
 
-	int OutstandingJobs = 0;
+	int OutstandingUnits = 0;
 	for(auto &[Key, Entry] : m_vThumbnails)
 	{
 		(void)Key;
@@ -406,21 +591,24 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 			Entry.m_Thumbnail.m_Loading = true;
 			continue;
 		}
-		// 在途解码和等待上传的结果都占名额。
-		++OutstandingJobs;
+		// 在途解码和等待上传的结果都占名额；大预算任务独占全部槽位。
+		OutstandingUnits += QmScreenshotImageJobSlotCost(Entry.m_LargeBudget, QM_SCREENSHOT_THUMBNAIL_MAX_CONCURRENT_JOBS);
 	}
 
 	int PendingRequests = 0;
+	bool PendingLarge = false;
 	for(const std::string &Key : m_vThumbnailRequests)
 	{
 		const auto It = m_vThumbnails.find(Key);
-		if(It != m_vThumbnails.end() && It->second.m_pJob == nullptr && It->second.m_Thumbnail.m_Loading)
-			++PendingRequests;
+		if(It == m_vThumbnails.end() || It->second.m_pJob != nullptr || !It->second.m_Thumbnail.m_Loading)
+			continue;
+		++PendingRequests;
+		PendingLarge |= It->second.m_LargeBudget;
 	}
 
 	if(pEngine != nullptr && pStorage != nullptr)
 	{
-		int JobsToStart = QmScreenshotImageJobsToStart(OutstandingJobs, PendingRequests, QM_SCREENSHOT_THUMBNAIL_MAX_CONCURRENT_JOBS);
+		int JobsToStart = QmScreenshotImageAdmissionBudget(OutstandingUnits, PendingRequests, PendingLarge, QM_SCREENSHOT_THUMBNAIL_MAX_CONCURRENT_JOBS);
 		for(const std::string &Key : m_vThumbnailRequests)
 		{
 			if(JobsToStart <= 0)
@@ -430,12 +618,14 @@ void CQmScreenshotManager::PumpThumbnailWork(IGraphics *pGraphics, IStorage *pSt
 				continue;
 
 			SThumbnailEntry &Entry = It->second;
-			if(Entry.m_pJob != nullptr || !Entry.m_Thumbnail.m_Loading)
+			// 大图等待时只启动大图任务；普通任务只在不等待大图时启动。
+			if(Entry.m_pJob != nullptr || !Entry.m_Thumbnail.m_Loading || Entry.m_LargeBudget != PendingLarge)
 				continue;
 
 			try
 			{
-				auto pJob = std::make_shared<CQmScreenshotImageJob>(pStorage, Entry.m_Path, Entry.m_StorageType, QM_SCREENSHOT_THUMBNAIL_MAX_EDGE);
+				const size_t MaxDecodedBytes = Entry.m_LargeBudget ? QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES : QM_SCREENSHOT_IMAGE_MAX_DECODED_BYTES;
+				auto pJob = std::make_shared<CQmScreenshotImageJob>(pStorage, Entry.m_Path, Entry.m_StorageType, QM_SCREENSHOT_THUMBNAIL_MAX_EDGE, MaxDecodedBytes);
 				if(!pEngine->TryAddJob(pJob))
 					continue;
 				Entry.m_pJob = std::move(pJob);
@@ -640,18 +830,16 @@ IGraphics::FScreenshotProcessor CQmScreenshotManager::CaptureProcessor(IStorage 
 	};
 }
 
-const CQmScreenshotManager::SCaptureMetadata &CQmScreenshotManager::CaptureMetadata(IStorage *pStorage, const char *pPath, int StorageType) const
+bool CQmScreenshotManager::ReadCaptureMetadataRaw(IStorage *pStorage, const char *pPath, int StorageType, SCaptureMetadata &Metadata)
 {
-	const std::string Key = ThumbnailKey(pPath, StorageType);
-	auto [It, Inserted] = m_CaptureMetadata.try_emplace(Key);
-	if(!Inserted || pStorage == nullptr || pPath == nullptr || str_endswith_nocase(pPath, ".png") == nullptr)
-		return It->second;
+	if(pStorage == nullptr || pPath == nullptr || str_endswith_nocase(pPath, ".png") == nullptr)
+		return false;
 	std::string Comment;
 	if(!CImageLoader::ReadPngComment(pStorage->OpenFile(pPath, IOFLAG_READ, StorageType), pPath, Comment) || Comment.empty())
-		return It->second;
+		return false;
 	std::unique_ptr<json_value, decltype(&json_value_free)> Json(JsonParse(Comment.c_str(), Comment.size()), json_value_free);
 	if(!Json || Json->type != json_object)
-		return It->second;
+		return false;
 	const json_value *pVersion = json_object_get(Json.get(), "qm_screenshot");
 	const json_value *pTimestamp = json_object_get(Json.get(), "timestamp");
 	const json_value *pMap = json_object_get(Json.get(), "map");
@@ -659,16 +847,27 @@ const CQmScreenshotManager::SCaptureMetadata &CQmScreenshotManager::CaptureMetad
 		pTimestamp->u.string.length == 0 || pTimestamp->u.string.length > 64 || pMap->u.string.length > 128 ||
 		pTimestamp->u.string.length != static_cast<size_t>(str_length(pTimestamp->u.string.ptr)) || pMap->u.string.length != static_cast<size_t>(str_length(pMap->u.string.ptr)) ||
 		!str_utf8_check(pTimestamp->u.string.ptr) || !str_utf8_check(pMap->u.string.ptr))
+		return false;
+	Metadata.m_Timestamp = pTimestamp->u.string.ptr;
+	Metadata.m_MapName = pMap->u.string.ptr;
+	Metadata.m_Comment = std::move(Comment);
+	return true;
+}
+
+const CQmScreenshotManager::SCaptureMetadata &CQmScreenshotManager::CaptureMetadata(IStorage *pStorage, const char *pPath, int StorageType) const
+{
+	const std::string Key = ThumbnailKey(pPath, StorageType);
+	auto [It, Inserted] = m_CaptureMetadata.try_emplace(Key);
+	if(!Inserted || pStorage == nullptr || pPath == nullptr || str_endswith_nocase(pPath, ".png") == nullptr)
 		return It->second;
-	It->second.m_Timestamp = pTimestamp->u.string.ptr;
-	It->second.m_MapName = pMap->u.string.ptr;
-	It->second.m_Comment = std::move(Comment);
+	SCaptureMetadata Parsed;
+	if(ReadCaptureMetadataRaw(pStorage, pPath, StorageType, Parsed))
+		It->second = std::move(Parsed);
 	return It->second;
 }
 
-std::string CQmScreenshotManager::BuildWatermarkText(IStorage *pStorage, const char *pSourcePath, int SourceStorageType, const SWatermarkOptions &Options) const
+std::string CQmScreenshotManager::BuildWatermarkTextFromMetadata(IStorage *pStorage, const char *pSourcePath, int SourceStorageType, const SWatermarkOptions &Options, const SCaptureMetadata &Metadata)
 {
-	const SCaptureMetadata &Metadata = CaptureMetadata(pStorage, pSourcePath, SourceStorageType);
 	std::string Timestamp;
 	if(Options.m_ShowTimestamp)
 	{
@@ -687,6 +886,12 @@ std::string CQmScreenshotManager::BuildWatermarkText(IStorage *pStorage, const c
 	}
 	// 旧图没有拍摄地图信息，保持空白，不能拿当前服务器的地图填补。
 	return ComposeWatermarkText(Options.m_ShowTimestamp ? Timestamp.c_str() : nullptr, Options.m_ShowMapName ? Metadata.m_MapName.c_str() : nullptr, Options.m_CustomText);
+}
+
+std::string CQmScreenshotManager::BuildWatermarkText(IStorage *pStorage, const char *pSourcePath, int SourceStorageType, const SWatermarkOptions &Options) const
+{
+	const SCaptureMetadata &Metadata = CaptureMetadata(pStorage, pSourcePath, SourceStorageType);
+	return BuildWatermarkTextFromMetadata(pStorage, pSourcePath, SourceStorageType, Options, Metadata);
 }
 
 bool CQmScreenshotManager::DrawWatermark(IStorage *pStorage, CImageInfo &Image, const std::string &Text, EWatermarkPosition Position, const std::vector<std::string> &vFontPaths)
@@ -718,50 +923,125 @@ bool CQmScreenshotManager::DrawWatermark(IStorage *pStorage, CImageInfo &Image, 
 	return true;
 }
 
-bool CQmScreenshotManager::DrawEditorWatermark(IStorage *pStorage, CImageInfo &Image, const std::string &Text, const SWatermarkOptions &Options, const std::vector<std::string> &vFontPaths, std::array<SQmWatermarkBounds, 2> *pBounds)
+bool CQmScreenshotManager::PrepareEditorWatermark(IStorage *pStorage, int ImageWidth, int ImageHeight, const std::string &Text, const SWatermarkOptions &Options, const std::vector<std::string> &vFontPaths, std::array<SQmWatermarkBounds, 2> *pBounds, CQmScreenshotWatermarkCache *pCache, std::shared_ptr<const CImageInfo> *ppTextStamp, std::shared_ptr<const CImageInfo> *ppLogoStamp)
 {
-	if(!EnsureRgba(Image) || !Image.m_pData || Image.m_Width == 0 || Image.m_Height == 0)
+	if(pStorage == nullptr || ImageWidth <= 0 || ImageHeight <= 0)
 		return false;
-	struct SStamp
-	{
-		CImageInfo m_Image;
-		~SStamp() { m_Image.Free(); }
-	} TextStamp, LogoStamp;
-	const auto Composite = [&](const CImageInfo &Stamp, const SQmWatermarkLayer &Layer, int Index) {
-		if(pBounds)
-			(*pBounds)[Index] = QmWatermarkBounds(Image.m_Width, Image.m_Height, Stamp.m_Width, Stamp.m_Height, Layer);
-		return QmCompositeWatermark(Image, Stamp, Layer);
-	};
+	if(pBounds)
+		*pBounds = {};
+	if(ppTextStamp)
+		ppTextStamp->reset();
+	if(ppLogoStamp)
+		ppLogoStamp->reset();
 	if(!Text.empty())
 	{
-		SWatermarkFont Font;
-		if(!Font.Load(pStorage, vFontPaths) || !Font.SetPixelSize(64))
-			return false;
-		const int ReferenceWidth = std::max(1, Font.TextWidth(Text));
-		const int FontSize = std::clamp((int)(Image.m_Width * std::clamp(Options.m_TextLayer.m_Size, 3, 70) / 100.0f * 64 / ReferenceWidth), 6, 512);
-		if(!Font.SetPixelSize(FontSize))
-			return false;
-		CImageInfo &Stamp = TextStamp.m_Image;
-		const int Pad = std::max(2, FontSize / 4);
-		Stamp.m_Width = std::clamp(Font.TextWidth(Text) + 2 * Pad, 1, 16384);
-		Stamp.m_Height = FontSize * 2 + 2 * Pad;
-		Stamp.m_Format = CImageInfo::FORMAT_RGBA;
-		Stamp.m_pData = static_cast<uint8_t *>(std::calloc(Stamp.DataSize(), 1));
-		if(!Stamp.m_pData)
-			return false;
-		// 阴影随文字图层变换，不绘制原先贯穿图片的黑色条带。
-		Font.Draw(Stamp, Text, Pad + 1, Pad + FontSize + 1, ui_token::color::NEUTRAL_BLACK.WithAlpha(0.75f));
-		Font.Draw(Stamp, Text, Pad, Pad + FontSize, ui_token::color::NEUTRAL_WHITE);
-		if(!Composite(Stamp, Options.m_TextLayer, 0))
-			return false;
+		// 拖拽只改图层坐标时复用已栅格化的文字印章，避免每次预览重新解析字体并绘制字形。
+		std::shared_ptr<const CImageInfo> pStamp;
+		if(pCache != nullptr)
+			pStamp = pCache->TextStamp(Text, ImageWidth, Options.m_TextLayer.m_Size);
+		if(!pStamp)
+		{
+			SWatermarkFont Font;
+			if(!Font.Load(pStorage, vFontPaths, pCache))
+				return false;
+			const int FontSize = std::clamp((int)std::lround(ImageWidth * std::clamp(Options.m_TextLayer.m_Size, 3, 70) / 100.0f * 0.08f), 6, 512);
+			if(!Font.SetPixelSize(FontSize))
+				return false;
+			// 先按足够容纳上伸/下伸的临时画布栅格化，随后只保留实际字形和阴影像素。
+			SImageLifetime RawLifetime;
+			CImageInfo &Raw = RawLifetime.m_Image;
+			const int Pad = std::max(2, FontSize / 4);
+			Raw.m_Width = std::clamp(Font.TextWidth(Text) + 2 * Pad, 1, 16384);
+			Raw.m_Height = FontSize * 2 + 2 * Pad;
+			Raw.m_Format = CImageInfo::FORMAT_RGBA;
+			Raw.m_pData = static_cast<uint8_t *>(std::calloc(Raw.DataSize(), 1));
+			if(!Raw.m_pData)
+				return false;
+			// 阴影随文字图层变换，不绘制原先贯穿图片的黑色条带。
+			Font.Draw(Raw, Text, Pad + 1, Pad + FontSize + 1, ui_token::color::NEUTRAL_BLACK.WithAlpha(0.75f));
+			Font.Draw(Raw, Text, Pad, Pad + FontSize, ui_token::color::NEUTRAL_WHITE);
+
+			int MinX = (int)Raw.m_Width, MinY = (int)Raw.m_Height, MaxX = -1, MaxY = -1;
+			for(int Y = 0; Y < (int)Raw.m_Height; ++Y)
+			{
+				const uint8_t *pRow = Raw.m_pData + (size_t)Y * Raw.m_Width * 4;
+				for(int X = 0; X < (int)Raw.m_Width; ++X)
+				{
+					if(pRow[(size_t)X * 4 + 3] == 0)
+						continue;
+					MinX = std::min(MinX, X);
+					MaxX = std::max(MaxX, X);
+					MinY = std::min(MinY, Y);
+					MaxY = std::max(MaxY, Y);
+				}
+			}
+			if(MaxX < MinX || MaxY < MinY)
+			{
+				MinX = MaxX = (int)Raw.m_Width / 2;
+				MinY = MaxY = (int)Raw.m_Height / 2;
+			}
+			// 只保留实际字形和阴影像素，不留整行透明空白；需要留白时由图层 Padding 控制。
+			const int CropLeft = MinX;
+			const int CropTop = MinY;
+			const int CropRight = MaxX + 1;
+			const int CropBottom = MaxY + 1;
+			auto pNewStamp = CQmScreenshotWatermarkCache::MakeSharedImage();
+			CImageInfo &Stamp = *pNewStamp;
+			Stamp.m_Width = (size_t)(CropRight - CropLeft);
+			Stamp.m_Height = (size_t)(CropBottom - CropTop);
+			Stamp.m_Format = CImageInfo::FORMAT_RGBA;
+			Stamp.m_pData = static_cast<uint8_t *>(std::malloc(Stamp.DataSize()));
+			if(!Stamp.m_pData)
+				return false;
+			for(int Y = 0; Y < (int)Stamp.m_Height; ++Y)
+				std::memcpy(Stamp.m_pData + (size_t)Y * Stamp.m_Width * 4,
+					Raw.m_pData + ((size_t)(CropTop + Y) * Raw.m_Width + CropLeft) * 4,
+					Stamp.m_Width * 4);
+			pStamp = pNewStamp;
+			if(pCache != nullptr)
+				pCache->CacheTextStamp(Text, ImageWidth, Options.m_TextLayer.m_Size, pStamp);
+		}
+		if(pBounds)
+			(*pBounds)[0] = QmWatermarkBounds(ImageWidth, ImageHeight, pStamp->m_Width, pStamp->m_Height, Options.m_TextLayer);
+		if(ppTextStamp)
+			*ppTextStamp = pStamp;
 	}
 	if(!Options.m_LogoPath.empty())
 	{
-		if(!CQmScreenshotImageJob::LoadImageFromDisk(pStorage, Options.m_LogoPath, IStorage::TYPE_ALL_OR_ABSOLUTE, std::min(4096, (int)Image.m_Width), LogoStamp.m_Image) || !EnsureRgba(LogoStamp.m_Image))
-			return false;
-		if(!Composite(LogoStamp.m_Image, Options.m_LogoLayer, 1))
-			return false;
+		const int LogoMaxEdge = std::min(4096, ImageWidth);
+		std::shared_ptr<const CImageInfo> pLogo;
+		if(pCache != nullptr)
+		{
+			pLogo = pCache->LogoImage(pStorage, Options.m_LogoPath, LogoMaxEdge);
+			if(!pLogo)
+				return false;
+		}
+		else
+		{
+			auto pLoaded = CQmScreenshotWatermarkCache::MakeSharedImage();
+			if(!CQmScreenshotImageJob::LoadImageFromDisk(pStorage, Options.m_LogoPath, IStorage::TYPE_ALL_OR_ABSOLUTE, LogoMaxEdge, *pLoaded) || !EnsureRgba(*pLoaded))
+				return false;
+			pLogo = pLoaded;
+		}
+		if(pBounds)
+			(*pBounds)[1] = QmWatermarkBounds(ImageWidth, ImageHeight, pLogo->m_Width, pLogo->m_Height, Options.m_LogoLayer);
+		if(ppLogoStamp)
+			*ppLogoStamp = pLogo;
 	}
+	return true;
+}
+
+bool CQmScreenshotManager::DrawEditorWatermark(IStorage *pStorage, CImageInfo &Image, const std::string &Text, const SWatermarkOptions &Options, const std::vector<std::string> &vFontPaths, std::array<SQmWatermarkBounds, 2> *pBounds, CQmScreenshotWatermarkCache *pCache)
+{
+	if(!EnsureRgba(Image) || !Image.m_pData || Image.m_Width == 0 || Image.m_Height == 0)
+		return false;
+	std::shared_ptr<const CImageInfo> pTextStamp, pLogo;
+	if(!PrepareEditorWatermark(pStorage, (int)Image.m_Width, (int)Image.m_Height, Text, Options, vFontPaths, pBounds, pCache, &pTextStamp, &pLogo))
+		return false;
+	if(pTextStamp && !QmCompositeWatermark(Image, *pTextStamp, Options.m_TextLayer))
+		return false;
+	if(pLogo && !QmCompositeWatermark(Image, *pLogo, Options.m_LogoLayer))
+		return false;
 	return true;
 }
 
@@ -882,7 +1162,7 @@ bool CQmScreenshotManager::SavePngAtomically(const std::string &TargetPath, cons
 	return Saved;
 }
 
-std::shared_ptr<CQmScreenshotWatermarkJob> CQmScreenshotManager::CreateWatermarkJob(IStorage *pStorage, const char *pSourcePath, int SourceStorageType, const char *pTargetPath, const SWatermarkOptions &Options, int PreviewMaxEdge) const
+std::shared_ptr<CQmScreenshotWatermarkJob> CQmScreenshotManager::CreateWatermarkJob(IStorage *pStorage, const char *pSourcePath, int SourceStorageType, const char *pTargetPath, const SWatermarkOptions &Options, int PreviewMaxEdge, std::shared_ptr<CQmScreenshotWatermarkCache> pCache, bool BasePreviewOnly, bool ReturnPreviewImage) const
 {
 	if(pStorage == nullptr || pSourcePath == nullptr)
 		return nullptr;
@@ -908,17 +1188,27 @@ std::shared_ptr<CQmScreenshotWatermarkJob> CQmScreenshotManager::CreateWatermark
 			io_close(File);
 		vFontPaths.push_back(Found ? AbsoluteScreenshotPath(aFont) : std::string());
 	}
-	return std::make_shared<CQmScreenshotWatermarkJob>(Source, Target, BuildWatermarkText(pStorage, pSourcePath, SourceStorageType, Options), CaptureMetadata(pStorage, pSourcePath, SourceStorageType).m_Comment, std::move(vFontPaths), Options, PreviewMaxEdge);
+	// GPU 编辑器首帧的字体、PNG 元数据与文字拼接全部丢给后台任务，避免进编辑器时同步读盘。
+	std::string Text, Comment;
+	if(!BasePreviewOnly)
+	{
+		Text = BuildWatermarkText(pStorage, pSourcePath, SourceStorageType, Options);
+		Comment = CaptureMetadata(pStorage, pSourcePath, SourceStorageType).m_Comment;
+	}
+	return std::make_shared<CQmScreenshotWatermarkJob>(Source, Target, std::move(Text), std::move(Comment), std::move(vFontPaths), Options, PreviewMaxEdge, std::move(pCache), BasePreviewOnly, ReturnPreviewImage);
 }
 
-CQmScreenshotWatermarkJob::CQmScreenshotWatermarkJob(std::string SourcePath, std::string TargetPath, std::string Text, std::string Comment, std::vector<std::string> vFontPaths, CQmScreenshotManager::SWatermarkOptions Options, int PreviewMaxEdge) :
+CQmScreenshotWatermarkJob::CQmScreenshotWatermarkJob(std::string SourcePath, std::string TargetPath, std::string Text, std::string Comment, std::vector<std::string> vFontPaths, CQmScreenshotManager::SWatermarkOptions Options, int PreviewMaxEdge, std::shared_ptr<CQmScreenshotWatermarkCache> pCache, bool BasePreviewOnly, bool ReturnPreviewImage) :
 	m_SourcePath(std::move(SourcePath)),
 	m_TargetPath(std::move(TargetPath)),
 	m_Text(std::move(Text)),
 	m_Comment(std::move(Comment)),
 	m_vFontPaths(std::move(vFontPaths)),
 	m_Options(std::move(Options)),
-	m_PreviewMaxEdge(std::clamp(PreviewMaxEdge, 0, 1600))
+	m_pCache(std::move(pCache)),
+	m_PreviewMaxEdge(std::clamp(PreviewMaxEdge, 0, (int)QM_SCREENSHOT_PREVIEW_MAX_EDGE)),
+	m_BasePreviewOnly(BasePreviewOnly),
+	m_ReturnPreviewImage(ReturnPreviewImage)
 {
 }
 
@@ -931,13 +1221,51 @@ void CQmScreenshotWatermarkJob::Run()
 	try
 	{
 		auto pStorage = CreateLocalStorage();
-		if(!pStorage || !CQmScreenshotImageJob::LoadImageFromDisk(pStorage.get(), m_SourcePath, IStorage::TYPE_ABSOLUTE, m_PreviewMaxEdge, Image) || m_Control.Canceled())
+		if(!pStorage || m_Control.Canceled())
 			return;
-		if(!(m_Options.m_Editor ? CQmScreenshotManager::DrawEditorWatermark(pStorage.get(), Image, m_Text, m_Options, m_vFontPaths, &m_aBounds) : CQmScreenshotManager::DrawWatermark(pStorage.get(), Image, m_Text, m_Options.m_Position, m_vFontPaths)) || m_Control.Canceled())
+		if(m_Options.m_Editor && m_BasePreviewOnly && m_pCache && m_PreviewMaxEdge > 0)
+		{
+			if(m_Text.empty())
+			{
+				CQmScreenshotManager::SCaptureMetadata Metadata;
+				CQmScreenshotManager::ReadCaptureMetadataRaw(pStorage.get(), m_SourcePath.c_str(), IStorage::TYPE_ABSOLUTE, Metadata);
+				m_Text = CQmScreenshotManager::BuildWatermarkTextFromMetadata(pStorage.get(), m_SourcePath.c_str(), IStorage::TYPE_ABSOLUTE, m_Options, Metadata);
+				if(m_Comment.empty())
+					m_Comment = Metadata.m_Comment;
+			}
+			bool Created = false;
+			const auto pBase = m_pCache->PreviewBase(pStorage.get(), m_SourcePath, IStorage::TYPE_ABSOLUTE, m_PreviewMaxEdge, &Created);
+			if(!pBase || m_Control.Canceled())
+				return;
+			if(!CQmScreenshotManager::PrepareEditorWatermark(pStorage.get(), (int)pBase->m_Width, (int)pBase->m_Height, m_Text, m_Options, m_vFontPaths, &m_aBounds, m_pCache.get()) || m_Control.Canceled())
+				return;
+			if(m_ReturnPreviewImage)
+			{
+				m_Preview = pBase->DeepCopy();
+				if(m_Preview.m_pData == nullptr)
+					return;
+			}
+			m_Succeeded = true;
+			return;
+		}
+		if(m_pCache && m_PreviewMaxEdge > 0)
+		{
+			// 预览底图只在首次请求时解码；后续拖拽只复制已缩小的 RGBA 底图再合成水印。
+			const auto pBase = m_pCache->PreviewBase(pStorage.get(), m_SourcePath, IStorage::TYPE_ABSOLUTE, m_PreviewMaxEdge);
+			if(!pBase || m_Control.Canceled())
+				return;
+			Image = pBase->DeepCopy();
+			if(Image.m_pData == nullptr || m_Control.Canceled())
+				return;
+		}
+		else if(!CQmScreenshotImageJob::LoadImageFromDisk(pStorage.get(), m_SourcePath, IStorage::TYPE_ABSOLUTE, m_PreviewMaxEdge, Image, QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES) || m_Control.Canceled())
+			return;
+		if(!(m_Options.m_Editor ? CQmScreenshotManager::DrawEditorWatermark(pStorage.get(), Image, m_Text, m_Options, m_vFontPaths, &m_aBounds, m_pCache.get()) : CQmScreenshotManager::DrawWatermark(pStorage.get(), Image, m_Text, m_Options.m_Position, m_vFontPaths)) || m_Control.Canceled())
 			return;
 		if(m_PreviewMaxEdge > 0)
 		{
 			m_Preview = std::move(Image);
+			m_Succeeded = true;
 			return;
 		}
 		m_Saved = CQmScreenshotManager::SavePngAtomically(m_TargetPath, Image, m_Comment.c_str(), &m_Control);

@@ -7,7 +7,9 @@
 
 #include <engine/engine.h>
 
+#include <game/client/QmUi/QmMotion.h>
 #include <game/client/QmUi/QmToast.h>
+#include <game/client/QmUi/UiButtons.h>
 #include <game/client/components/qmclient/browser_status_layout.h>
 #include <game/client/components/qmclient/screenshot_viewer.h>
 #include <game/client/gameclient.h>
@@ -45,32 +47,14 @@ namespace
 		ImageRect.x = Rect.x + (Rect.w - ImageRect.w) * 0.5f;
 		ImageRect.y = Rect.y + (Rect.h - ImageRect.h) * 0.5f;
 
+		const float Fade = qm_motion::ResolveSmoothAppearFade(&Thumbnail.m_AppearStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
+			ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+		if(Fade <= 0.001f)
+			return;
 		pGraphics->TextureSet(Thumbnail.m_Texture);
 		pGraphics->WrapClamp();
 		pGraphics->QuadsBegin();
-		pGraphics->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-		IGraphics::CQuadItem QuadItem(ImageRect.x, ImageRect.y, ImageRect.w, ImageRect.h);
-		pGraphics->QuadsDrawTL(&QuadItem, 1);
-		pGraphics->QuadsEnd();
-		pGraphics->WrapNormal();
-	}
-
-	void RenderScreenshotTexture(IGraphics *pGraphics, IGraphics::CTextureHandle Texture, int Width, int Height, CUIRect Rect)
-	{
-		if(!Texture.IsValid() || Width <= 0 || Height <= 0)
-			return;
-
-		const float Scale = std::min(Rect.w / Width, Rect.h / Height);
-		CUIRect ImageRect;
-		ImageRect.w = Width * Scale;
-		ImageRect.h = Height * Scale;
-		ImageRect.x = Rect.x + (Rect.w - ImageRect.w) * 0.5f;
-		ImageRect.y = Rect.y + (Rect.h - ImageRect.h) * 0.5f;
-
-		pGraphics->TextureSet(Texture);
-		pGraphics->WrapClamp();
-		pGraphics->QuadsBegin();
-		pGraphics->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+		pGraphics->SetColor(1.0f, 1.0f, 1.0f, Fade);
 		IGraphics::CQuadItem QuadItem(ImageRect.x, ImageRect.y, ImageRect.w, ImageRect.h);
 		pGraphics->QuadsDrawTL(&QuadItem, 1);
 		pGraphics->QuadsEnd();
@@ -104,18 +88,23 @@ void CMenus::RenderDemoScreenshotWatermarkPreview(CUIRect PreviewRect, const CDe
 	PreviewRect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.20f), IGraphics::CORNER_ALL, 6.0f);
 	PreviewRect.Margin(5.0f, &PreviewRect);
 
-	if(!LoadDemoScreenshotPreviewTexture(Item) || m_DemoScreenshotPreviewWidth <= 0 || m_DemoScreenshotPreviewHeight <= 0)
+	const CQmScreenshotManager::SThumbnail *pThumbnail = LoadDemoScreenshotPreviewTexture(Item);
+	if(pThumbnail != nullptr && pThumbnail->m_Texture.IsValid())
 	{
-		Ui()->DoLabel(&PreviewRect, Localize("Could not preview this image"), 11.0f, TEXTALIGN_MC);
+		RenderScreenshotTexture(Graphics(), *pThumbnail, PreviewRect);
 		return;
 	}
-
-	RenderScreenshotTexture(Graphics(), m_DemoScreenshotPreviewTexture, m_DemoScreenshotPreviewWidth, m_DemoScreenshotPreviewHeight, PreviewRect);
+	if(pThumbnail != nullptr && pThumbnail->m_LoadFailed)
+	{
+		Ui()->DoLabel(&PreviewRect, Localize("Could not preview this image"), ui_token::font::SMALL, TEXTALIGN_MC);
+		return;
+	}
+	Ui()->DoLabel(&PreviewRect, Localize("Loading…"), ui_token::font::SMALL, TEXTALIGN_MC);
 }
 
-void CMenus::RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item, float FontSize)
+void CMenus::RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item)
 {
-	const float Gap = 6.0f;
+	const float Gap = ui_token::settings::ROW_GAP;
 	static CScrollRegion s_DetailsScroll;
 	s_DetailsScroll.Begin(&Contents);
 	const float PreviewHeight = std::clamp(Contents.w * 0.72f, 92.0f, 170.0f);
@@ -136,11 +125,11 @@ void CMenus::RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item
 	MetadataCard.Margin(7.0f, &MetadataCard);
 	CUIRect Row, Left, Right;
 	MetadataCard.HSplitTop(15.0f, &Row, &MetadataCard);
-	Ui()->DoLabel(&Row, Localize("File information"), 10.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Row, Localize("File information"), ui_token::font::SMALL, TEXTALIGN_ML);
 	MetadataCard.HSplitTop(16.0f, &Row, &MetadataCard);
 	Row.VSplitMid(&Left, &Right);
-	Ui()->DoLabel(&Left, Localize("Created"), 10.0f, TEXTALIGN_ML);
-	Ui()->DoLabel(&Right, Localize("Size"), 10.0f, TEXTALIGN_ML);
+	Ui()->DoLabel(&Left, Localize("Created"), ui_token::font::SMALL, TEXTALIGN_ML);
+	Ui()->DoLabel(&Right, Localize("Size"), ui_token::font::SMALL, TEXTALIGN_ML);
 	MetadataCard.HSplitTop(22.0f, &Row, &MetadataCard);
 	Row.VSplitMid(&Left, &Right);
 	char aValue[256];
@@ -150,12 +139,12 @@ void CMenus::RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item
 	ValueProperties.m_MaxWidth = Left.w;
 	ValueProperties.m_EllipsisAtEnd = true;
 	ValueProperties.m_EnableWidthCheck = false;
-	Ui()->DoLabel(&Left, aValue, 9.0f, TEXTALIGN_ML, ValueProperties);
+	Ui()->DoLabel(&Left, aValue, ui_token::font::TIP, TEXTALIGN_ML, ValueProperties);
 	if(Item.m_SizeLoaded)
 		FormatScreenshotFileSize(Item.m_Size, aValue, sizeof(aValue));
 	else
 		str_copy(aValue, "-");
-	Ui()->DoLabel(&Right, aValue, 9.0f, TEXTALIGN_ML, ValueProperties);
+	Ui()->DoLabel(&Right, aValue, ui_token::font::TIP, TEXTALIGN_ML, ValueProperties);
 
 	Contents.HSplitTop(Gap, nullptr, &Contents);
 	CUIRect WatermarkCard;
@@ -163,12 +152,13 @@ void CMenus::RenderDemoScreenshotDetails(CUIRect Contents, const CDemoItem &Item
 	WatermarkCard.Draw(MenuPanelColor(0.72f), IGraphics::CORNER_ALL, ui_token::radius::BASE);
 	WatermarkCard.Margin(7.0f, &WatermarkCard);
 	WatermarkCard.HSplitTop(18.0f, &Row, &WatermarkCard);
-	Ui()->DoLabel(&Row, Localize("Watermark"), FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Row, Localize("Watermark"), ui_token::font::BODY, TEXTALIGN_ML);
 
 	WatermarkCard.HSplitTop(8.0f, nullptr, &WatermarkCard);
 	WatermarkCard.HSplitTop(26.0f, &Row, &WatermarkCard);
 	static CButtonContainer s_EditButton;
-	if(DoButton_Menu(&s_EditButton, Localize("Watermark editor"), 0, &Row))
+	const IUiContext EditButtonCtx = SettingsUiContext("screenshot_details_watermark");
+	if(ui_widget::SecondaryButton(EditButtonCtx, &s_EditButton, Localize("Watermark editor"), Row))
 		ApplyDemoScreenshotWatermark(Item);
 
 	// 侧栏保留原图预览，编辑操作使用独立的大图工作区。
@@ -183,7 +173,7 @@ bool CMenus::DoDemoScreenshotWatermarkButton(const CUIRect &Rect)
 	const unsigned PreviousFlags = TextRender()->GetRenderFlags();
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-	const bool Clicked = DoButton_Menu_QmIcon(&s_WatermarkButton, EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, &Rect);
+	const bool Clicked = DoButton_Menu_QmIcon(&s_WatermarkButton, EQmIcon::EYE_DROPPER, FONT_ICON_EYE_DROPPER, 0, &Rect);
 	TextRender()->SetRenderFlags(PreviousFlags);
 	TextRender()->SetFontPreset(PreviousPreset);
 	GameClient()->m_Tooltips.DoToolTip(&s_WatermarkButton, &Rect, Localize("Watermark editor"));
@@ -318,7 +308,7 @@ void CMenus::RenderDemoScreenshotGallery(CUIRect ListBox, bool &WasListboxItemAc
 			}
 			else if(pThumbnail != nullptr && pThumbnail->m_LoadFailed)
 			{
-				Ui()->DoLabel(&Preview, Localize("Could not preview this image"), 10.0f, TEXTALIGN_MC);
+				Ui()->DoLabel(&Preview, Localize("Could not preview this image"), ui_token::font::SMALL, TEXTALIGN_MC);
 			}
 			// 其余情况是后台正在解码：保留卡片底色，贴图就绪后的帧再画。
 		}
@@ -327,7 +317,7 @@ void CMenus::RenderDemoScreenshotGallery(CUIRect ListBox, bool &WasListboxItemAc
 		LabelProperties.m_MaxWidth = Caption.w;
 		LabelProperties.m_EllipsisAtEnd = true;
 		LabelProperties.m_EnableWidthCheck = false;
-		Ui()->DoLabel(&Caption, pItem->m_aName, 11.0f, TEXTALIGN_MC, LabelProperties);
+		Ui()->DoLabel(&Caption, pItem->m_aName, ui_token::font::SMALL, TEXTALIGN_MC, LabelProperties);
 	}
 
 	// 可见项已全部登记：本帧只在预算内回收结果并上传缩略图，解码全部发生在后台线程。
@@ -337,7 +327,7 @@ void CMenus::RenderDemoScreenshotGallery(CUIRect ListBox, bool &WasListboxItemAc
 	{
 		const CListboxItem EmptyItem = s_GalleryListBox.DoCustomRow(RowHeight, false);
 		if(EmptyItem.m_Visible)
-			Ui()->DoLabel(&EmptyItem.m_Rect, Localize("No screenshots"), 12.0f, TEXTALIGN_MC);
+			Ui()->DoLabel(&EmptyItem.m_Rect, Localize("No screenshots"), ui_token::font::BODY, TEXTALIGN_MC);
 	}
 
 	const int OldSelected = m_DemolistSelectedIndex;

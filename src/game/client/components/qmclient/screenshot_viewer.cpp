@@ -159,9 +159,8 @@ int RunQmScreenshotViewer(const char *pPath, const char *pErrorTitle, const char
 	{
 		auto pStorage = CreateLocalStorage();
 		// 超采样静帧可以到 4 倍（约 530 MB RGBA，文件也可能超过 64 MiB）：
-		// 看图窗口要用更大的预算，否则「查看截图」只会得到「无法打开截图文件」。
-		constexpr size_t VIEWER_MAX_DECODED_BYTES = 768 * 1024 * 1024;
-		if(!CQmScreenshotImageJob::LoadRgbaImageFromDisk(pStorage.get(), pPath, IStorage::TYPE_ABSOLUTE, Image, VIEWER_MAX_DECODED_BYTES))
+		// 看图窗口与缩略图的大预算共用同一上限，否则「查看截图」会得到「无法打开截图文件」。
+		if(!CQmScreenshotImageJob::LoadRgbaImageFromDisk(pStorage.get(), pPath, IStorage::TYPE_ABSOLUTE, Image, QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES))
 			return Fail();
 	}
 	catch(const std::exception &)

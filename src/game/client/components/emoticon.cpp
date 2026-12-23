@@ -751,31 +751,14 @@ bool CEmoticon::IsLocalSuperHeadEmoticon(int ClientId, int Emoticon) const
 	       Client()->GameTick(g_Config.m_ClDummy) <= m_aRemoteSuperHeadExpireTicks[ClientId];
 }
 
-void CEmoticon::EyeEmote(int Emote)
+void CEmoticon::EyeEmote(int Emote, int Connection)
 {
+	if(Emote < EMOTE_NORMAL || Emote >= NUM_EMOTES)
+		return;
+	static const char *const s_apNames[NUM_EMOTES] = {"normal", "pain", "happy", "surprise", "angry", "blink"};
 	char aBuf[32];
-	switch(Emote)
-	{
-	case EMOTE_NORMAL:
-		str_format(aBuf, sizeof(aBuf), "/emote normal %d", g_Config.m_ClEyeDuration);
-		break;
-	case EMOTE_PAIN:
-		str_format(aBuf, sizeof(aBuf), "/emote pain %d", g_Config.m_ClEyeDuration);
-		break;
-	case EMOTE_HAPPY:
-		str_format(aBuf, sizeof(aBuf), "/emote happy %d", g_Config.m_ClEyeDuration);
-		break;
-	case EMOTE_SURPRISE:
-		str_format(aBuf, sizeof(aBuf), "/emote surprise %d", g_Config.m_ClEyeDuration);
-		break;
-	case EMOTE_ANGRY:
-		str_format(aBuf, sizeof(aBuf), "/emote angry %d", g_Config.m_ClEyeDuration);
-		break;
-	case EMOTE_BLINK:
-		str_format(aBuf, sizeof(aBuf), "/emote blink %d", g_Config.m_ClEyeDuration);
-		break;
-	}
-	GameClient()->m_Chat.SendChat(0, aBuf);
+	str_format(aBuf, sizeof(aBuf), "/emote %s %d", s_apNames[Emote], g_Config.m_ClEyeDuration);
+	GameClient()->m_Chat.SendChat(0, aBuf, nullptr, Connection);
 }
 
 void CEmoticon::TriggerLocalBlink()

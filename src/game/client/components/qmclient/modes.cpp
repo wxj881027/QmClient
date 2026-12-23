@@ -435,6 +435,11 @@ bool ShouldRenderAnyFocusFilteredChat(bool FocusHidePlayerMessages, bool FocusHi
 	return !(FocusHidePlayerMessages && FocusHideSystemInfoMessages && FocusHideSystemPromptMessages && FocusHideEcho) || HasForceVisibleLine;
 }
 
+bool ShouldHideFocusServerNotification(bool FocusHideSystemInfoMessages, bool FocusHideSystemPromptMessages, bool ServerMessageIsBasicInfo)
+{
+	return ServerMessageIsBasicInfo ? FocusHideSystemInfoMessages : FocusHideSystemPromptMessages;
+}
+
 SQmFocusModeConfig QmReadFocusModeConfig(const CConfig &Config)
 {
 	SQmFocusModeConfig Focus;

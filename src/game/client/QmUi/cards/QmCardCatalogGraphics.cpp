@@ -194,8 +194,10 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_aGraphicsIconWeightButtons[4];
 	static CButtonContainer s_aGraphicsPasswordIconButtons[2];
 	static CButtonContainer s_aGraphicsBlurModeButtons[4];
+	static CButtonContainer s_aGraphicsBlurLevelButtons[IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS];
 	static CButtonContainer s_aGraphicsTextColorModeButtons[4];
 	static CButtonContainer s_aGraphicsSignalColorModeButtons[3];
+	static CButtonContainer s_aGraphicsSidebarSideButtons[2];
 	static CButtonContainer s_GraphicsIconCustomColorResetId;
 	static CButtonContainer s_GraphicsFriendIconColorResetId;
 	static CButtonContainer s_GraphicsFavoriteIconColorResetId;
@@ -740,6 +742,16 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				RenderQmSettingsSliderWithValueInput(&s_QmUiScaleInputId, Control, &g_Config.m_QmUiScale, 50, 200, "%", Ui()->RenderOnly(), CUi::SCROLLBAR_OPTION_DELAYUPDATE);
 			});
 
+			RowAction("graphics-settings-sidebar-side", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
+				const char *apSideLabels[] = {Localize("Right"), Localize("Left")};
+				const SSettingsRadioRowLayout SideLayout = ResolveSettingsRadioRowLayout(Row, (int)std::size(apSideLabels), GraphicsMetrics);
+				DoSettingsLabel(SETTINGS_GRAPHICS, GRAPHICS_TAB_VISUAL, "graphics-settings-sidebar-side", &SideLayout.m_LabelRect, Localize("Settings tabs position"), BodySize, TEXTALIGN_ML);
+				const int CurrentSide = std::clamp(g_Config.m_QmSettingsSidebarSide, 0, 1);
+				const int PickedSide = DoSegmentedChoice(s_aGraphicsSidebarSideButtons, apSideLabels, (int)std::size(apSideLabels), CurrentSide, SideLayout.m_ButtonsRect);
+				if(PickedSide != CurrentSide)
+					g_Config.m_QmSettingsSidebarSide = PickedSide;
+			});
+
 			// 圆角曲线四档：原圆弧是旧外观（同时关掉沿边生长与曲线），其余三档都是
 			// 连续曲率，区别只在曲率沿弧长怎么分布。小控件受 25% 生长上限约束，
 			// 实际会退化成圆弧，所以四档的差别只在卡片和面板这类大表面上看得出来。
@@ -840,6 +852,28 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					// 整行 tooltip 跟随当前模式，保留原先逐段的说明文案。
 					GameClient()->m_Tooltips.DoToolTip(&s_aGraphicsBlurModeButtons[0], &BlurModeRow, apBlurModeTooltips[std::clamp(g_Config.m_QmBlurMode, 0, (int)std::size(apBlurModeTooltips) - 1)]);
 				}
+
+				// 「模糊层级」只控制多分辨率模式的金字塔层数；高斯与 Kawase 模式
+				// 不使用金字塔，故作为模糊模式的从属行随模式切换显隐。
+				const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
+				if(const auto BlurLevelRows = SettingsDependentRows::Reveal("blur-levels", this, Flow, IGraphics::UsesDualKawasePyramid(static_cast<IGraphics::EBlurMode>(BlurMode))))
+				{
+					CUIRect BlurLevelRow;
+					if(Flow.Control("graphics-blur-levels", GraphicsMetrics.m_LineHeight, BlurLevelRow, ui_token::settings::row::SUB.m_Spacing))
+					{
+						const char *apBlurLevelLabels[] = {"1", "2", "3", "4"};
+						static_assert(std::size(apBlurLevelLabels) == IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
+						CUIRect BlurLevelLabel, BlurLevelSegments;
+						SplitSettingsControlRow(BlurLevelRow, GraphicsMetrics, &BlurLevelLabel, &BlurLevelSegments, ESettingsControlWidth::LONG_CHOICE);
+						Ui()->DoLabel(&BlurLevelLabel, Localize("Blur levels"), BodySize, TEXTALIGN_ML);
+						static const char s_BlurLevelHelpId[] = "graphics-blur-levels-help";
+						GameClient()->m_Tooltips.DoSettingsToolTipForConfig(s_BlurLevelHelpId, &BlurLevelRow, &g_Config.m_QmBlurLevels, &BlurLevelLabel);
+						const int CurrentLevels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
+						const int PickedLevel = DoSegmentedChoice(s_aGraphicsBlurLevelButtons, apBlurLevelLabels, (int)std::size(apBlurLevelLabels), CurrentLevels - 1, BlurLevelSegments);
+						if(PickedLevel >= 0 && PickedLevel + 1 != g_Config.m_QmBlurLevels)
+							g_Config.m_QmBlurLevels = PickedLevel + 1;
+					}
+				}
 			}
 			// 聚焦光晕与背景模糊同属「界面效果」，两行挨着放。光晕颜色取强调色，
 			// 这里只有开关，不额外给光晕开一条颜色配置（见 UI 视觉分组与自定义边界）。
@@ -869,6 +903,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			// 控件底与弹层底各只留一行：按钮/输入框同属「控件」，展开列表/二级菜单同属「弹层」，
 			// 分两行配置时用户得同时调两处才能改对一块区域，还容易调成两种底色。
+			// 弹层底默认值与控件底一致（黑色 32%），但两行独立配置仍可分别调整。
 			RowAction("graphics-control-surface", GraphicsMetrics.m_ButtonHeight, [&](CUIRect ControlColorRow) {
 				static CButtonContainer s_ControlColorResetId;
 

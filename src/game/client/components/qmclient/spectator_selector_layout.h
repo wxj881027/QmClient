@@ -64,7 +64,10 @@ namespace qm_spectator_layout
 			float BodyWidth, BodyHeight;
 			CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, &Info, Offset);
 			CRenderTools::GetRenderTeeBodySize(pIdle, &Info, BodyOffset, BodyWidth, BodyHeight);
-			const float BodyTop = (pIdle->GetBody()->m_Y - 32.0f) * Info.m_Size / 64.0f + BodyOffset.y;
+			float AnimScale, BaseSize, BodyScale;
+			CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&Info, AnimScale, BaseSize);
+			CRenderTools::GetRenderTeeBodyScale(BaseSize, BodyScale);
+			const float BodyTop = pIdle->GetBody()->m_Y * AnimScale - 32.0f * BodyScale + BodyOffset.y;
 			RenderedHeight = -2.0f * (BodyTop + Offset.y);
 		}
 		// 按皮肤实际墨迹缩放，包含胖皮肤和脚部；上下各留出一成行高。

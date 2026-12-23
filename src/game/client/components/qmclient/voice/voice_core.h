@@ -259,7 +259,7 @@ class CRClientVoice
 	bool SendVoicePacket(const uint8_t *pData, size_t Size) NO_THREAD_SAFETY_ANALYSIS;
 	bool EnsureAudio() NO_THREAD_SAFETY_ANALYSIS;
 	bool EnsureAudioSubsystem();
-	void CloseCaptureStream();
+	void CloseCaptureStream() NO_THREAD_SAFETY_ANALYSIS;
 	void CloseOutputStream();
 	static bool SDLCALL AudioDeviceEvent(void *pUser, SDL_Event *pEvent);
 	void UpdateServerAddrConfig();
@@ -280,7 +280,7 @@ class CRClientVoice
 	void ResetTransmitState(bool ClearQueuedCapture) NO_THREAD_SAFETY_ANALYSIS;
 	void ProcessCapture() NO_THREAD_SAFETY_ANALYSIS;
 	void ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS;
-	void DecodeJitter();
+	void DecodeJitter() NO_THREAD_SAFETY_ANALYSIS;
 	void UpdateEncoderParams();
 	void UpdateMicLevel(float Peak);
 	void PushPeerFrame(int PeerId, const int16_t *pPcm, int Samples, float LeftGain, float RightGain);

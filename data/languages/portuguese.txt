@@ -824,18 +824,6 @@ Aim bind
 Air jump
 == Salto no ar
 
-Alias of poses_close
-== Alias de poses_close
-
-Alias of poses_open
-== Alias de poses_open
-
-Alias of poses_render
-== Alias de poses_render
-
-Alias of poses_video
-== Alias de poses_video
-
 Alignment
 == Alinhamento
 
@@ -853,6 +841,9 @@ All categories
 
 All combined
 == Todos combinados
+
+All files
+== Todos os ficheiros
 
 All groups
 == Todos os grupos
@@ -941,6 +932,9 @@ Already last
 Also apply to dummy
 == Aplicar também ao dummy
 
+Also download skins hosted on DDStats, including unapproved ones
+== Transferir também skins alojadas no DDStats, incluindo as não aprovadas
+
 Also save the cut replay (.demo)
 == Guardar também a gravação cortada (.demo)
 
@@ -1006,9 +1000,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == Animação
-
-Animation duration
-== Duração da animação
 
 Animation range
 == Alcance da animação
@@ -1964,6 +1955,9 @@ Blue team
 Blue team wins!
 == A equipa azul venceu!
 
+Blur levels
+== Níveis de desfocagem
+
 Blur mode
 == Modo de desfocagem
 
@@ -2918,6 +2912,12 @@ Collapse all clans
 Collapse console
 == Recolher consola
 
+Collapse settings sidebar to an icon-only rail
+== Recolher a barra lateral de definições para uma faixa apenas de ícones
+
+Collapse sidebar
+== Recolher barra lateral
+
 Collect CP %d before teleporting
 == Ativa o CP %d antes de te teletransportares
 
@@ -3046,9 +3046,6 @@ Compact
 
 Compatibility mode
 == Modo de compatibilidade
-
-Compatible with single-player area hints from other servers
-== Compatível com avisos de área individual semelhantes de outros servidores
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == O restauro completo substitui os ficheiros listados. Uma cópia de segurança é guardada antes da importação. O cliente será reiniciado.
@@ -4337,9 +4334,6 @@ Destroy player's lasers on death
 Detailed reason
 == Motivo detalhado
 
-Detect compatible solo prompts from custom servers
-== Detectar avisos compatíveis de solo de servidores personalizados
-
 Detect Steam again
 == Detetar Steam novamente
 
@@ -4573,6 +4567,9 @@ Do not translate server messages
 
 Document too large for the editor (%d of %d bytes)
 == Documento demasiado grande para o editor (%d de %d bytes)
+
+Dogfood
+== Teste dogfood
 
 Done
 == Concluído
@@ -4813,6 +4810,9 @@ Drown deaths
 
 Dual Kawase
 == Kawase duplo
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Níveis da pirâmide de desfocagem Dual Kawase; níveis mais altos espalham mais o desfoque com maior custo de GPU
 
 Dummies are not allowed on this server
 == Dummies não são permitidos neste servidor
@@ -5432,6 +5432,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == Ativar cores arco-íris do HUD
 
+Enable IME border
+== Ativar borda do IME
+
 Enable in-game touch controls
 == Ativar controlos táteis no jogo
 
@@ -5488,6 +5491,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == Ativar partículas 3D de fundo no estilo QmClient
+
+Enable rainbow
+== Ativar arco-íris
+
+Enable rainbow effects
+== Ativar efeitos de arco-íris
 
 Enable rainbow rendering for hook
 == Ativar renderização arco-íris para o gancho
@@ -5963,6 +5972,9 @@ Expand all clans
 Expand console
 == Expandir consola
 
+Expand sidebar
+== Expandir barra lateral
+
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Secções de personalização expandidas (formato: stableId=1;stableId2=0;)
 
@@ -6392,9 +6404,6 @@ First finish
 First page in console
 == Primeira página na consola
 
-Fit view
-== Ajustar vista
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Em servidores cheios, as linhas do placar têm altura fixa; desloque com a roda do rato
 
@@ -6473,11 +6482,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == Seguir entre servidores
 
+Follow system language
+== Seguir o idioma do sistema
+
 Follow Tee
 == Seguir o Tee
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Seguir o idioma do sistema (0=usar o idioma selecionado, 1=seguir o idioma do sistema)
+
 Follow their clan [%s]
 == Seguir o clã [%s] do jogador
+
+Follow this friend across servers
+== Seguir este amigo entre servidores
 
 Follow this player across servers
 == Acompanhar este jogador entre servidores
@@ -7241,9 +7259,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == Altura
 
-Hello from ui_widget::Modal
-== Olá de ui_widget::Modal
-
 Hello there
 == Olá!
 
@@ -7408,9 +7423,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == Ocultar o HUD do jogo, o chat e as informações de espetador durante a gravação. A troca de câmara continua disponível.
-
-Hide toast
-== Ocultar toast
 
 Hide UI for focused gameplay
 == Ocultar IU para jogabilidade focada
@@ -7771,6 +7783,9 @@ IME appearance
 
 IME background color
 == Cor de fundo do IME
+
+IME candidate bar border color
+== Cor da borda da barra de candidatos IME
 
 IME font size
 == Tamanho da letra do IME
@@ -8261,9 +8276,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == Tempo de espera antes de voltar a ligar ao entrar no servidor (milissegundos)
 
-Join, version, rules, and help messages stay in chat instead of popups
-== Mensagens de entrada, versão, regras e ajuda ficam no chat em vez de pop-ups
-
 Joining Tutorial server
 == Entrando no servidor de Tutorial
 
@@ -8642,9 +8654,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Deixe-o desligado em servidores normais: a troca automática sobrepõe as suas teclas de arma, pelo que a escolha pode mudar antes de disparar.
 
-Leave preview
-== Sair da pré-visualização
-
 Leave solo split mode
 == Sair do modo de divisão a solo
 
@@ -8656,9 +8665,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Deixa o caminho vazio para detetar sozinho; preenche-o só quando o estado disser que o Steam não foi encontrado.
-
-Leave the pose session
-== Sair da sessão de poses
 
 Left jump
 == Salto esquerdo
@@ -9193,9 +9199,6 @@ Map folders
 
 Map name
 == Nome do mapa
-
-Map name or path:
-== Nome ou caminho do mapa:
 
 Map not downloaded yet — join the server to preview it
 == Mapa ainda não transferido. Entre no servidor para pré-visualizar
@@ -10193,9 +10196,6 @@ Ninja pickup
 No
 == Não
 
-No .map files in this folder
-== Nenhum ficheiro .map nesta pasta
-
 No ammunition
 == Sem munição
 
@@ -10321,15 +10321,6 @@ No login required
 
 No Logo selected
 == Nenhum logótipo selecionado
-
-No map
-== Sem mapa
-
-No map matches the typed name
-== Nenhum mapa corresponde ao nome escrito
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== Nenhum mapa com o nome '%s' foi encontrado em maps/ ou downloadedmaps/
 
 No map play history yet
 == Ainda sem histórico de reprodução de mapas
@@ -10556,9 +10547,6 @@ Note:
 Nothing hookable
 == Nada que possa ser agarrado
 
-Notification animation duration (ms)
-== Duração da animação da barra de notificações (ms)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == Tipo de animação da barra de notificações (0=desvanecer+deslizar, 1=só desvanecer, 2=sem animação)
 
@@ -10570,21 +10558,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == Barra de notificações assume mensagens echo
-
-Notification bar overrides server system messages (except version info)
-== Barra de notificações assume avisos do sistema do servidor (exceto informações de versão de entrada)
-
-Notification bar shows basic server info
-== Barra de notificações mostra informações básicas do servidor
-
-Notification bar shows important server hints
-== Barra de notificações mostra avisos importantes do servidor
-
-Notification bar shows server help
-== Barra de notificações mostra ajuda do servidor
-
-Notification bar shows unknown server messages
-== Barra de notificações mostra mensagens desconhecidas do servidor
 
 Notification display duration (ms)
 == Tempo de exibição da barra de notificações (ms)
@@ -10663,6 +10636,9 @@ Ok
 
 Old chat style: no tee icons, no background
 == Estilo de chat antigo: sem ícones de tee, sem fundo
+
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== Os ficheiros antigos são apagados quando o limite é atingido, por isso copia para outro sítio qualquer demo que queiras guardar.
 
 Old single-segment hook collision line
 == Linha de colisão de gancho antiga de segmento único
@@ -11015,9 +10991,6 @@ Output switch
 Output voice debug log
 == Registar depuração de voz na saída
 
-Output:
-== Saída:
-
 Overall sponsor title badge color
 == Cor geral do emblema do título de apoiante
 
@@ -11062,6 +11035,9 @@ Pack name
 
 packets
 == pacotes
+
+Padding
+== Margem interior
 
 Pain
 == Dor
@@ -11365,9 +11341,6 @@ Pistol
 
 Pistol guide line
 == Linha guia da pistola
-
-Pixel budget
-== Orçamento de píxeis
 
 Pixel: Layer Shift
 == Píxeis: deslocamento de camadas
@@ -11705,9 +11678,6 @@ Please enable finished indicator first
 Please enable voice first
 == Por favor, ative primeiro a voz
 
-Please enter your nickname below.
-== Por favor, insere a tua alcunha abaixo.
-
 Please save your changes before duplicating a button.
 == Por favor, guarde as suas alterações antes de duplicar um botão.
 
@@ -11752,30 +11722,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Porta para a consola externa.
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== Orçamento de píxeis da captura de poses em megapixéis (0 = ilimitado)
-
-Pose file
-== Ficheiro de poses
-
-Pose preview
-== Pré-visualização das poses
-
-Pose render fills the background with the entity layer
-== A renderização de poses preenche o fundo com a camada de entidades
-
-Pose render output format (0 = png, 1 = webp)
-== Formato de saída da renderização de poses (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== Fator de supersampling da renderização de poses (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== Intensidade da máscara de nitidez da renderização de poses (0 = desativado)
-
-Poses
-== Poses
 
 Position
 == Posição
@@ -12524,6 +12470,9 @@ Rainbow card titles
 Rainbow hook
 == Gancho arco-íris
 
+Rainbow mode
+== Modo arco-íris
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Modo arco-íris (1=Arco-íris, 2=Pulso, 3=Escuro, 4=Aleatório)
 
@@ -12748,9 +12697,6 @@ Reconnect as new player
 
 Reconnect in %d sec
 == Reconnectar em %d seg
-
-Record a MomentCap .poses scene to a video
-== Grava uma cena de MomentCap .poses em vídeo
 
 Record chat replays.
 == Gravar replays de chat.
@@ -13049,12 +12995,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Muda o nome do seu Tee automaticamente quando se aproxima da meta, para que a chegada fique registada com o nome que preparou.
 
-Render
-== Renderizar
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== Renderiza um ficheiro de MomentCap .poses como captura de ecrã (1-4x de supersampling opcional, sobreposição de entidades, nitidez 0-100)
-
 Render all custom colored feet as white feet skin
 == Renderizar todas as cores de pés personalizadas como pele de pés branca
 
@@ -13087,9 +13027,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Renderizar gráficos quando a janela está em segundo plano
-
-Render pose file
-== Renderizar ficheiro de poses
 
 Render preset
 == Predefinição de renderização
@@ -13349,9 +13286,6 @@ Reset zone tuning in zone x or in all zones
 Resetting restores defaults immediately, so note down values you want to keep.
 == Repor volta aos predefinidos de imediato, por isso aponta antes os valores que queres manter.
 
-Resolution:
-== Resolução:
-
 Resource preview VRAM budget override (MB, 0=auto)
 == Substituição do orçamento de memória de vídeo para pré-visualização de recursos (MB, 0 = Automático)
 
@@ -13535,8 +13469,8 @@ Rounded outer corners
 Rounded pill
 == Cápsula arredondada
 
-Route Echo messages to notifications
-== Encaminhar mensagens Echo para notificações
+Route server system messages to the notification bar; category filters control which types are included
+== Mensagens do sistema do servidor vão para a barra de notificações; os filtros de categoria decidem que tipos aparecem
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == Estas linhas costumam vir de configs antigos, por isso testa cada comando antes de confiar nele.
@@ -13778,9 +13712,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == Escalar duração da incerteza pelo ping (100=1.0x)
 
-Scanning the map folders...
-== A procurar nas pastas de mapas...
-
 Score
 == Pontuação
 
@@ -13952,9 +13883,6 @@ Search player name
 Search players or clans
 == Procurar jogadores ou clãs
 
-Search results
-== Resultados da pesquisa
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14042,11 +13970,11 @@ Select export
 Select map
 == Selecionar mapa
 
-Select map for the pose file
-== Selecionar mapa para o ficheiro de poses
-
 Select the country flag for each player
 == Select the country flag for each player
+
+Select word list file
+== Selecionar ficheiro de palavras
 
 Selected %d
 == Selecionados %d
@@ -14414,6 +14342,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == Migração do valor predefinido de pré-aquecimento das configurações concluída
 
+Settings sidebar side: 0=right, 1=left
+== Lado da barra lateral de definições: 0=direita, 1=esquerda
+
+Settings tabs position
+== Posição dos separadores de definições
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Inclui configurações, binds, perfis de skin, binds de chat e lista de guerra. Selecione ficheiros cfg adicionais abaixo.
 
@@ -14434,9 +14368,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 
 Share of the server browser name/map split given to the name column (per mille)
 == Parte da divisão nome/mapa do navegador de servidores dada à coluna de nome (por mil)
-
-Sharpen
-== Nitidez
 
 Shield pickup range
 == Alcance de recolha de escudo
@@ -14479,9 +14410,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Mostra um fantasma do teu melhor tempo após cruzar a linha de partida
-
-Show a MomentCap .poses file in game (no export)
-== Mostra um ficheiro de MomentCap .poses no jogo (sem exportação)
 
 Show a per-character wave on text titles locally
 == Mostrar no meu ecrã a ondulação de cada letra dos títulos em texto
@@ -14536,9 +14464,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == Mostrar lista de bans (página 1 por defeito, 20 entradas por página)
-
-Show basic server information
-== Mostrar informações básicas do servidor
 
 Show blocked words in console
 == Mostrar palavras bloqueadas na consola
@@ -14741,17 +14666,11 @@ Show entities
 Show entities only (hide textures)
 == Mostrar apenas entidades (ocultar texturas)
 
-Show entity layer
-== Mostrar camada de entidades
-
 Show existing saves
 == Mostrar gravações existentes
 
 Show eye wheel and expressions
 == Mostrar roda do olho e expressões
-
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== Mostrar página dogfood dos primitivos UI partilhados feat-003 (substitui a página de definições do QmClient, para verificação visual de 11 primitivos + animações spring/easing)
 
 Show filtered words in console
 == Mostrar palavras bloqueadas na consola
@@ -14876,14 +14795,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == Mostrar HUD
 
+Show IME candidate bar border
+== Mostrar borda da barra de candidatos IME
+
 Show important messages when rendering video
 == Mostrar mensagens importantes ao renderizar vídeo
-
-Show important server prompts
-== Mostrar avisos importantes do servidor
-
-Show important server prompts as notifications
-== Mostrar avisos importantes do servidor como notificações
 
 Show in Dynamic Island
 == Mostrar na Dynamic Island
@@ -14994,7 +14910,7 @@ Show key stuck status
 == Mostrar estado de tecla presa
 
 Show kill messages
-== Mostrar mensagens de morte
+== Mostrar mensagens de morte e suicídio
 
 Show labels on status bar items
 == Mostrar etiquetas nos itens da barra de estado
@@ -15064,9 +14980,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == Mostrar skin de ninja
-
-Show notification bar advanced settings
-== Mostrar definições avançadas da barra de notificações
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Mostrar número de Tees congelados na equipa (0=Desligado, 1=Mostrar Tee ativo, 2=Mostrar Tee congelado)
@@ -15284,9 +15197,6 @@ Show seconds on clock
 Show server chat messages
 == Mostrar mensagens de chat do servidor
 
-Show server help and usage messages
-== Mostrar ajuda e mensagens de uso do servidor
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15481,9 +15391,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == Mostrar contorno dos blocos não gancháveis
-
-Show unknown server messages
-== Mostrar mensagens desconhecidas do servidor
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == Mostrar tee sombra imprevisível (0 = desligado, 1 = próprio, 2 = apenas outros, 3 = todos)
@@ -15697,6 +15604,9 @@ Simple noise reduction strength
 
 Singing
 == Cantar
+
+Singing key
+== Tecla de cantar
 
 Size
 == Tamanho
@@ -16670,8 +16580,8 @@ System message color
 System message text gradient color
 == Cor do gradiente do texto de mensagens do sistema
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== Os avisos de sistema seguem a cor das mensagens de sistema do chat e o Echo segue a sua cor original no chat; os filtros de categoria e o fundo das notificações estão em «Ajustes personalizados».
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== Os avisos de sistema seguem a cor das mensagens de sistema do chat e o Echo segue a sua cor original no chat; o fundo das notificações e as definições de aparência estão em «Ajustes personalizados».
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: aplicar · Cima/Baixo: selecionar
@@ -16679,8 +16589,35 @@ Tab / Enter: apply · Up/Down: select
 Take a screenshot
 == Tirar um screenshot
 
-Take photo
-== Tirar fotografia
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== Assumir informações básicas do servidor: mensagens de entrada/saída, versão/hash do Git, links oficiais, regras do servidor
+
+Take over basic server information
+== Assumir informações básicas do servidor
+
+Take over Echo messages
+== Assumir mensagens Echo
+
+Take over important server prompts
+== Assumir avisos importantes do servidor
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== Assumir avisos importantes do servidor: guardar/carregar equipa, convites, proteção de tempo limite, resgate/troca, votações, mudanças de estado, dicas de área solo
+
+Take over server help and usage messages
+== Assumir ajuda e mensagens de uso do servidor
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== Assumir ajuda e uso do servidor: /practicecmdlist, modos de /rescue, comandos de emote, exemplos de votação de mapa
+
+Take over server information
+== Assumir informações do servidor
+
+Take over server messages not matching any known category (displayed as raw text)
+== Assumir mensagens do servidor que não correspondem a nenhuma categoria conhecida (exibidas como texto original)
+
+Take over unknown server messages
+== Assumir mensagens desconhecidas do servidor
 
 Taper trail ends
 == Pontas do rastro em cone
@@ -16913,9 +16850,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Rastos de Tee
 
-Tee trails
-== Rastros do Tee
-
 Tees per side
 == Tees por lado
 
@@ -17086,6 +17020,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == Modo de cor do texto: 0=branco, 1=preto, 2=arco-íris, 3=personalizado
+
+Text files
+== Ficheiros de texto
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == O texto segue o modo escolhido, não a superfície, pelo que texto branco numa superfície clara é ilegível por design.
@@ -17339,9 +17276,6 @@ This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 == Esta opção antiga é guardada por compatibilidade. A captura usa apenas o volume do microfone definido manualmente.
 
-This map path cannot be used.
-== Este caminho de mapa não pode ser utilizado.
-
 This name cannot be used for files and folders
 == Este nome não pode ser usado para ficheiros e pastas
 
@@ -17356,9 +17290,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Este jogador não tem clã. Mude para «Por jogador» para o adicionar.
-
-This pose file does not record a map. Choose the map used for rendering.
-== Este ficheiro de poses não regista um mapa. Escolha o mapa usado para renderizar.
 
 This save exists, but you are not part of it. 
 == Este save existe, mas não fazes parte dele.
@@ -17840,11 +17771,17 @@ Trail alpha
 Trail color
 == Cor do rastro
 
+Trail color mode
+== Modo de cor do rasto
+
 Trail length
 == Comprimento do rasto
 
 Trail opacity
 == Opacidade do rastro
+
+Trail style
+== Estilo do rasto
 
 Trail width
 == Largura do rasto
@@ -18029,8 +17966,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Ative ativar o modo Gores ou deixe a ativação automática no modo Gores fazê-lo, escolha opções como troca automática de arma e associe a tecla do modo Gores.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Ative 'Ativar barra de notificações HUD', depois escolha 'Mostrar avisos importantes do servidor como notificações' ou 'Encaminhar mensagens Echo para notificações'; 'Ajustes personalizados' contém a duração, o tamanho do texto, a animação e as cores.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== Ative «Ativar barra de notificações HUD» e escolha «Assumir informações do servidor» ou «Assumir mensagens Echo»; as categorias de mensagens do servidor alternam-se em «Assumir informações do servidor», enquanto «Ajustes personalizados» contém duração, tamanho do texto, animação e cores.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Ative «Ativar menu de pizza», defina o comando «Menu de pizza» na página «Vincular», mantenha essa tecla perto de um jogador e largue sobre uma opção. Arraste as opções entre as duas listas para as mostrar ou ocultar.
@@ -18112,12 +18049,6 @@ Type
 
 Type a folder path
 == Introduza um caminho de pasta
-
-Type a map name or choose one from the list.
-== Escreva o nome de um mapa ou escolha um da lista.
-
-Type a map name or pick one below
-== Escreva o nome de um mapa ou escolha um abaixo
 
 Type a word; results filter as you type across cards and config names.
 == Escreve uma palavra; os resultados filtram-se à medida que escreves, nos cartões e nos nomes de configuração.
@@ -18647,12 +18578,6 @@ Use new smoothing algorithm
 Use ninja or dark skin in frozen Tee HUD
 == Usar skin ninja ou escura no HUD de Tee congelado
 
-Use notification bar category filter
-== Usar filtro de categorias da barra de notificações
-
-Use notification category filters
-== Usar filtros de categoria de notificações
-
 Use old chat style
 == Usar estilo de chat antigo
 
@@ -18695,6 +18620,9 @@ Use sounds
 Use style colors
 == Usar cores do estilo
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== Cores do estilo (paleta fixa integrada; desligado segue o Tee)
+
 Use team colors for name plates
 == Usar cores da equipa para placas de nome
 
@@ -18706,9 +18634,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Use o modo cursor do placar para deslocar a lista
-
-Use the selected tee trail style palette
-== Usar a paleta do estilo de rasto do Tee selecionado
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Use isto após `add_favorite` para agrupar favoritos. Comece com `begin_favorite_group`
@@ -18856,9 +18781,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== Ver o ficheiro de poses selecionado
 
 Violet gradient
 == Gradiente violeta
@@ -19184,8 +19106,8 @@ Weapons
 Website
 == Site
 
-Welcome to DDNet
-== Bem-vindo ao DDNet
+Welcome to DDRaceNetwork
+== Bem-vindo ao DDRaceNetwork
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == Nível para o qual a vinculação DDRace está definida (automático, não precisas de usar)
@@ -19417,6 +19339,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == O ficheiro de palavras excede 2 MiB.
+
+Word list file path (.txt/.log/.csv/.md)
+== Caminho do ficheiro de palavras (.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == A lista deve ser texto UTF-8 sem caracteres NUL.
@@ -20006,10 +19931,6 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == Realçar martelo e gancho mantidos durante o congelamento
-
-[card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== Ao atingir o limite, os ficheiros antigos são eliminados; copie as demos que quiser guardar. O orçamento de píxeis das capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

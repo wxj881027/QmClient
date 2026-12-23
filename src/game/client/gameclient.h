@@ -525,8 +525,11 @@ private:
 	static void ConReadyChange7(IConsole::IResult *pResult, void *pUserData);
 
 	static void ConchainLanguageUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
+	static void ConchainLanguageFollowSystemUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainSpecialInfoupdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainSpecialDummyInfoupdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
+	static void ConchainPlayerDefaultEyes(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
+	static void ConchainDummyDefaultEyes(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainRefreshSkins(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainRefreshEventSkins(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainSpecialDummy(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
@@ -1032,8 +1035,6 @@ public:
 	SPerfUiState PerfUiState() const override;
 	void OnScreenshotTaken(class CImageInfo &&Image, const char *pPath) override;
 	IGraphics::FScreenshotProcessor ScreenshotProcessor() override;
-	void SetPoseCamera(vec2 Center, float Zoom) override;
-	bool PoseSkinsReady() override;
 	void OnDummyDisconnect() override;
 	void OnDummyManualDisconnect() override;
 	virtual void OnRelease();
@@ -1084,6 +1085,7 @@ public:
 	void InitializeLanguage() override;
 	bool m_LanguageChanged = false;
 	void OnLanguageChange();
+	bool ResolveFollowSystemLanguage();
 	void HandleLanguageChanged();
 
 	void ForceUpdateConsoleRemoteCompletionSuggestions() override;

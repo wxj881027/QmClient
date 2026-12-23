@@ -842,6 +842,7 @@ void CGameClient::OnConsoleInit()
 		pComponent->OnConsoleInit();
 
 	pConsole->Chain("cl_languagefile", ConchainLanguageUpdate, this);
+	pConsole->Chain("qm_language_follow_system", ConchainLanguageFollowSystemUpdate, this);
 
 	pConsole->Chain("player_name", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player_clan", ConchainSpecialInfoupdate, this);
@@ -850,6 +851,7 @@ void CGameClient::OnConsoleInit()
 	pConsole->Chain("player_color_body", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player_color_feet", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player_skin", ConchainSpecialInfoupdate, this);
+	pConsole->Chain("player_default_eyes", ConchainPlayerDefaultEyes, this);
 
 	pConsole->Chain("player7_skin", ConchainSpecialInfoupdate, this);
 	pConsole->Chain("player7_skin_body", ConchainSpecialInfoupdate, this);
@@ -878,6 +880,7 @@ void CGameClient::OnConsoleInit()
 	pConsole->Chain("dummy_color_body", ConchainSpecialDummyInfoupdate, this);
 	pConsole->Chain("dummy_color_feet", ConchainSpecialDummyInfoupdate, this);
 	pConsole->Chain("dummy_skin", ConchainSpecialDummyInfoupdate, this);
+	pConsole->Chain("dummy_default_eyes", ConchainDummyDefaultEyes, this);
 
 	pConsole->Chain("dummy7_skin", ConchainSpecialDummyInfoupdate, this);
 	pConsole->Chain("dummy7_skin_body", ConchainSpecialDummyInfoupdate, this);
@@ -963,8 +966,8 @@ void CGameClient::InitializeLanguage()
 {
 	// set the language
 	g_Localization.LoadIndexfile(Storage(), Console());
-	if(g_Config.m_ClShowWelcome)
-		g_Localization.SelectDefaultLanguage(Console(), g_Config.m_ClLanguagefile, sizeof(g_Config.m_ClLanguagefile));
+	if(g_Config.m_QmLanguageFollowSystem)
+		ResolveFollowSystemLanguage();
 	const bool Loaded = g_Localization.Load(g_Config.m_ClLanguagefile, Storage(), Console());
 	if(Loaded)
 		str_copy(gs_aLoadedLanguageFile, g_Config.m_ClLanguagefile);
@@ -3773,44 +3776,6 @@ IGraphics::FScreenshotProcessor CGameClient::ScreenshotProcessor()
 	return CQmScreenshotManager::CaptureProcessor(Storage(), g_Config.m_QmScreenshotWatermark != 0, Options, pMapName, std::time(nullptr));
 }
 
-void CGameClient::SetPoseCamera(vec2 Center, float Zoom)
-{
-	m_Camera.SetDemoView(Center, Zoom);
-	// 自由视角下相机中心取自 m_aMousePos（和 demo 同一套），所以外部给定的取景
-	// 必须同时写进那里，否则「适配取景」和拖动平移会被下一帧的鼠标位置覆盖。
-	m_Controls.m_aMousePos[g_Config.m_ClDummy] = Center;
-}
-
-bool CGameClient::PoseSkinsReady()
-{
-	// 合影是合成快照，没有 demo 播放，也就没有任何"皮肤已经加载"的前置动作。
-	// 这里按快照里真实用到的皮肤名驱动加载，并回报是否都已经是可绘制状态，
-	// 让引擎在开拍前等它们就绪——否则社区皮肤会以 default 出现在成片里。
-	// 只收集快照里真的存在的客户端：m_aClients 是定长数组，未使用的槽位也带着
-	// 默认名字，把它们算进来会让闸门永远在等一批不存在的皮肤。
-	std::vector<std::string> vNames;
-	vNames.reserve(MAX_CLIENTS);
-	for(int i = 0; i < MAX_CLIENTS; ++i)
-	{
-		if(!m_Snap.m_aCharacters[i].m_Active)
-			continue;
-		const CClientData &ClientData = m_aClients[i];
-		if(ClientData.m_aSkinName[0] == 0)
-			continue;
-		// 与 RefreshSkin 取的是同一个字段：名字一致才可能拿到同一份皮肤。
-		vNames.emplace_back(ClientData.m_aSkinName);
-	}
-	if(vNames.empty())
-		return true;
-	std::string PendingName;
-	if(m_Skins.PoseSkinsReady(vNames, &PendingName))
-		return true;
-	// 等待期间必须主动推进皮肤管线：OnUpdate 有最高 500 ms 的节流，
-	// 只靠常规帧循环等待会变成空等，抓帧永远等不到 LOADED。
-	m_Skins.UpdateForSettingsWarmup();
-	return false;
-}
-
 bool CGameClient::QmUiAnimationsIdle() const
 {
 	const CUiV2AnimationRuntime *pRuntime = m_UI.QmAnimationRuntime();
@@ -3886,6 +3851,14 @@ void CGameClient::OnLanguageChange()
 	// might require clearing the text render font atlas,
 	// which would invalidate text that is currently drawn.
 	m_LanguageChanged = true;
+}
+
+bool CGameClient::ResolveFollowSystemLanguage()
+{
+	char aPrevious[sizeof(g_Config.m_ClLanguagefile)];
+	str_copy(aPrevious, g_Config.m_ClLanguagefile, sizeof(aPrevious));
+	g_Localization.SelectDefaultLanguage(Console(), g_Config.m_ClLanguagefile, sizeof(g_Config.m_ClLanguagefile));
+	return str_comp(aPrevious, g_Config.m_ClLanguagefile) != 0;
 }
 
 void CGameClient::HandleLanguageChanged()
@@ -7577,8 +7550,17 @@ void CGameClient::ConchainLanguageUpdate(IConsole::IResult *pResult, void *pUser
 	const bool Changed = pThis->CanRunRuntimeConfigConchainEffects() && HasArgument && str_comp(aRequestedLanguage, aPreviousLanguage) != 0;
 	if(Changed)
 	{
+		g_Config.m_QmLanguageFollowSystem = 0;
 		pThis->OnLanguageChange();
 	}
+}
+
+void CGameClient::ConchainLanguageFollowSystemUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
+{
+	CGameClient *pThis = static_cast<CGameClient *>(pUserData);
+	pfnCallback(pResult, pCallbackUserData);
+	if(pThis->CanRunRuntimeConfigConchainEffects() && g_Config.m_QmLanguageFollowSystem && pThis->ResolveFollowSystemLanguage())
+		pThis->OnLanguageChange();
 }
 
 void CGameClient::ConchainSpecialInfoupdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
@@ -7595,6 +7577,23 @@ void CGameClient::ConchainSpecialDummyInfoupdate(IConsole::IResult *pResult, voi
 	pfnCallback(pResult, pCallbackUserData);
 	if(pResult->NumArguments() && pThis->CanRunRuntimeConfigConchainEffects())
 		pThis->SendDummyInfo(false);
+}
+
+void CGameClient::ConchainPlayerDefaultEyes(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
+{
+	CGameClient *pThis = static_cast<CGameClient *>(pUserData);
+	pfnCallback(pResult, pCallbackUserData);
+	// default_eyes 平时只在进服时发送；身份/绑定菜单在局内改它时必须立即生效。
+	if(pResult->NumArguments() && pThis->CanRunRuntimeConfigConchainEffects() && pThis->ClientStateOnline())
+		pThis->m_Emoticon.EyeEmote(g_Config.m_ClPlayerDefaultEyes, IClient::CONN_MAIN);
+}
+
+void CGameClient::ConchainDummyDefaultEyes(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
+{
+	CGameClient *pThis = static_cast<CGameClient *>(pUserData);
+	pfnCallback(pResult, pCallbackUserData);
+	if(pResult->NumArguments() && pThis->CanRunRuntimeConfigConchainEffects() && pThis->ClientStateOnline())
+		pThis->m_Emoticon.EyeEmote(g_Config.m_ClDummyDefaultEyes, IClient::CONN_DUMMY);
 }
 
 void CGameClient::ConchainSpecialDummy(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)

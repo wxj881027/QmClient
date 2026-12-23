@@ -279,6 +279,45 @@ TEST(QmBindWheelState, RevealScaleStartsSmallAndSettlesAtFullSize)
 	EXPECT_FLOAT_EQ(qm_bind_menu_preview::RevealScaleFor(qm_bind_menu::ELayout::PANEL, 1.0f), 1.0f);
 }
 
+TEST(QmBindWheelState, TeeEntranceUsesConfiguredSkinTransitionAndSettles)
+{
+	for(int Type = 0; Type < SKIN_CHANGE_TRANSITION_TYPE_COUNT; ++Type)
+	{
+		const auto Start = qm_bind_menu_preview::ResolveBindMenuTeeEntrance(0.0f, Type,
+			SKIN_CHANGE_TRANSITION_EASING_EASE_OUT_CUBIC, 100);
+		const auto Mid = qm_bind_menu_preview::ResolveBindMenuTeeEntrance(0.5f, Type,
+			SKIN_CHANGE_TRANSITION_EASING_EASE_OUT_CUBIC, 100);
+		const auto Full = qm_bind_menu_preview::ResolveBindMenuTeeEntrance(1.0f, Type,
+			SKIN_CHANGE_TRANSITION_EASING_EASE_OUT_CUBIC, 100);
+		const auto Overshoot = qm_bind_menu_preview::ResolveBindMenuTeeEntrance(1.2f, Type,
+			SKIN_CHANGE_TRANSITION_EASING_EASE_OUT_CUBIC, 100);
+		EXPECT_GE(Start.m_Alpha, 0.0f);
+		EXPECT_LE(Start.m_Alpha, 1.0f);
+		EXPECT_GE(Mid.m_Alpha, 0.0f);
+		EXPECT_LE(Mid.m_Alpha, 1.0f);
+		EXPECT_FLOAT_EQ(Full.m_Alpha, 1.0f);
+		EXPECT_FLOAT_EQ(Full.m_BodyScale.x, 1.0f);
+		EXPECT_FLOAT_EQ(Full.m_BodyScale.y, 1.0f);
+		EXPECT_FLOAT_EQ(Full.m_FeetScale.x, 1.0f);
+		EXPECT_FLOAT_EQ(Full.m_FeetScale.y, 1.0f);
+		EXPECT_FLOAT_EQ(Full.m_PosOffset.x, 0.0f);
+		EXPECT_FLOAT_EQ(Full.m_PosOffset.y, 0.0f);
+		EXPECT_FLOAT_EQ(Full.m_AngleOffset, 0.0f);
+		EXPECT_FLOAT_EQ(Overshoot.m_Alpha, Full.m_Alpha);
+		EXPECT_FLOAT_EQ(Overshoot.m_BodyScale.x, Full.m_BodyScale.x);
+		EXPECT_FLOAT_EQ(Overshoot.m_PosOffset.x, Full.m_PosOffset.x);
+		EXPECT_FLOAT_EQ(Overshoot.m_AngleOffset, Full.m_AngleOffset);
+	}
+
+	const auto Ghost = qm_bind_menu_preview::ResolveBindMenuTeeEntrance(0.0f, SKIN_CHANGE_TRANSITION_GHOST_POP,
+		SKIN_CHANGE_TRANSITION_EASING_EASE_OUT_CUBIC, 100);
+	EXPECT_LT(Ghost.m_Alpha, 1.0f);
+	EXPECT_LT(Ghost.m_BodyScale.x, 1.0f);
+	const auto Slide = qm_bind_menu_preview::ResolveBindMenuTeeEntrance(0.5f, SKIN_CHANGE_TRANSITION_SLIDE_LEFT,
+		SKIN_CHANGE_TRANSITION_EASING_EASE_OUT_CUBIC, 100);
+	EXPECT_GT(Slide.m_PosOffset.x, 0.0f);
+}
+
 TEST(QmBindWheelState, FullMotionOpensWithVisibleOvershootAndSettles)
 {
 	float Progress = 0.0f;

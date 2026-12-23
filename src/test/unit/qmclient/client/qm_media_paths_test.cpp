@@ -123,7 +123,6 @@ TEST(QmMediaPaths, RenameTargetKeepsSupportedExtension)
 	EXPECT_EQ(RenameTargetName("abc.demo.demo", "Foo.demo", false), "abc.demo.demo");
 	// 已经被旧逻辑改成无扩展名的文件，再改名时能补回来。
 	EXPECT_EQ(RenameTargetName("q出场demo", "Lost Story 2_2026-10-08_demo", false), "q出场demo.demo");
-	EXPECT_EQ(RenameTargetName("abc", "run.poses", false), "abc.poses");
 	EXPECT_EQ(RenameTargetName("abc", "shot.png", true), "abc.png");
 	EXPECT_EQ(RenameTargetName("abc", "no_ext", true), "abc.png");
 	EXPECT_EQ(RenameTargetName("", "Foo.demo", false), "");

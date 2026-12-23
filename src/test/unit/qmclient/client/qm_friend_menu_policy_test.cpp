@@ -26,6 +26,31 @@ TEST(QmNewUiMenuGameplaySocialContract, FriendCategoryHeaderActionExcludesManage
 		ui_token::server_browser::FRIENDS_ACTION_ICON_SIZE + 2.0f * ButtonInset);
 }
 
+TEST(QmNewUiMenuGameplaySocialContract, ServerBrowserEmptyStateActionUsesSharedButtonMetrics)
+{
+	using namespace ui_token::server_browser;
+	const CUIRect View{100.0f, 80.0f, 600.0f, 400.0f};
+	const auto EmptyState = QmServerBrowserEmptyStateLayout(View);
+	const float ExpectedHeight = EMPTY_STATE_TITLE_HEIGHT + EMPTY_STATE_TITLE_BUTTON_GAP + EMPTY_STATE_BUTTON_HEIGHT;
+
+	EXPECT_FLOAT_EQ(EmptyState.m_Title.h, EMPTY_STATE_TITLE_HEIGHT);
+	EXPECT_FLOAT_EQ(EmptyState.m_Title.y, View.y + (View.h - ExpectedHeight) / 2.0f);
+	EXPECT_FLOAT_EQ(EmptyState.m_Button.y, EmptyState.m_Title.y + EMPTY_STATE_TITLE_HEIGHT + EMPTY_STATE_TITLE_BUTTON_GAP);
+	EXPECT_FLOAT_EQ(EmptyState.m_Button.w, EMPTY_STATE_BUTTON_WIDTH);
+	EXPECT_FLOAT_EQ(EmptyState.m_Button.h, EMPTY_STATE_BUTTON_HEIGHT);
+	EXPECT_FLOAT_EQ(EmptyState.m_Button.x, View.x + (View.w - EMPTY_STATE_BUTTON_WIDTH) / 2.0f);
+}
+
+TEST(QmNewUiMenuGameplaySocialContract, ServerBrowserEmptyStateButtonClampsToNarrowView)
+{
+	const CUIRect View{10.0f, 20.0f, 120.0f, 200.0f};
+	const auto EmptyState = QmServerBrowserEmptyStateLayout(View);
+
+	EXPECT_GE(EmptyState.m_Button.x, View.x);
+	EXPECT_LE(EmptyState.m_Button.x + EmptyState.m_Button.w, View.x + View.w);
+	EXPECT_FLOAT_EQ(EmptyState.m_Button.w, View.w);
+}
+
 TEST(QmNewUiMenuGameplaySocialContract, ServerBrowserEnterDoesNotStealTextInput)
 {
 	EXPECT_TRUE(CMenus::ServerBrowserShouldConnectOnEnter(false, false));

@@ -49,6 +49,8 @@ class BuildWindowsSetupTest(unittest.TestCase):
 		self.assertIn("-DQM_SETUP_APP_ID=" + self.identity, self.commands[1])
 		self.assertIn("-DQM_SETUP_VERSION=3.3-preview.2", self.commands[1])
 		self.assertIn("-DQM_SETUP_NUMERIC_VERSION=3,3,2,0", self.commands[1])
+		self.assertEqual(setup.numeric_version("3.3"), "3,3,65535,0")
+		self.assertEqual(setup.numeric_version("3.3-preview.2"), "3,3,2,0")
 		self.assertIn("/DSourceDir=" + str(self.source), self.commands[0])
 		self.assertEqual(self.commands[2][-2:], ["-j", "2"])
 

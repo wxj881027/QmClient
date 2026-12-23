@@ -26,6 +26,8 @@ namespace qm_storage
 	inline constexpr const char *CACHE_MAPS_DIR = "qmclient/cache/maps";
 	inline constexpr const char *CACHE_MAP_COVERS_DIR = "qmclient/cache/maps/covers";
 	inline constexpr const char *CACHE_MAP_PREVIEWS_DIR = "qmclient/cache/maps/previews";
+	inline constexpr const char *CACHE_THEMES_DIR = "qmclient/cache/themes";
+	inline constexpr const char *CACHE_THEME_PREVIEWS_DIR = "qmclient/cache/themes/previews";
 	inline constexpr const char *CACHE_SETTINGS_DIR = "qmclient/cache/settings";
 	inline constexpr const char *CACHE_SOCIAL_DIR = "qmclient/cache/social";
 

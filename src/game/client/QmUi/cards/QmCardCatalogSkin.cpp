@@ -7,6 +7,7 @@
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsPreview.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/menus.h>
@@ -77,7 +78,11 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		if(Flow.Input() && !Ui()->RenderOnly())
 			RenderSettingsTeeDrownPreview(PreviewBox, Metrics, true);
 		if(Flow.Drawing() && !Ui()->DrawingSuppressed())
-			RenderSettingsTeeDrownPreview(PreviewBox, Metrics, false);
+		{
+			ui_widget::RenderSettingsPreviewBox(Ui(), PreviewBox, 0.0f, [&](CUi *, const CUIRect &ContentRect) {
+				RenderSettingsTeeDrownPreview(ContentRect, Metrics, false);
+			});
+		}
 	}
 	CUIRect PreviewMode;
 	if(Flow.Control("tee-preview-mode", LineHeight, PreviewMode, ui_token::settings::RowGap(LineSpacing)))

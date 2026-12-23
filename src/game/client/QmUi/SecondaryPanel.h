@@ -92,8 +92,9 @@ namespace ui_widget
 		return Props;
 	}
 
-	// 全屏业务对话框和弹层栈中的二级面板共用外框尺寸及主题。
-	inline CUIRect DrawSecondaryPanelShell(const IUiContext &Ctx, const CUIRect &Viewport, const ESettingsSecondaryPanelKind Kind = ESettingsSecondaryPanelKind::LIBRARY, const float UiScale = 1.0f)
+	// 二级面板统一外壳：根视口遮罩、高斯模糊、主题表面与静态边框。
+	// 尺寸由调用方决定时用本入口（例如首次启动欢迎卡片），保证外观与二级面板同源。
+	inline void DrawSecondaryPanelChrome(const IUiContext &Ctx, const CUIRect &Viewport, const CUIRect &Panel)
 	{
 		// 遮罩覆盖根视口，面板沿用调用方的既有安全区，避免修遮罩时放大布局。
 		CUi *pUi = Ctx.m_pUi;
@@ -105,11 +106,17 @@ namespace ui_widget
 			const CUiScopedGaussianBlurSuppression MaskBlurSuppression(pUi);
 			MaskViewport.Draw(ui_token::color::SURFACE_OVERLAY, IGraphics::CORNER_NONE, 0.0f);
 		}
-		const CUIRect Panel = ResolveSettingsSecondaryPanelRect(Viewport, Kind, UiScale);
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 		if(pUi != nullptr && pUi->GaussianBlurScopeActive() && Theme.m_Surface.a > 0.0f && Theme.m_Surface.a < 1.0f)
 			pUi->RenderGaussianBlur(Panel, pUi->GaussianBlurScopeAlpha(), IGraphics::CORNER_ALL, ui_token::radius::CARD);
 		DrawRoundedSurface(Ctx, Panel, Theme.m_Surface, ResolveUiStaticBorder(Theme.m_Border), ui_token::radius::CARD);
+	}
+
+	// 全屏业务对话框和弹层栈中的二级面板共用外框尺寸及主题。
+	inline CUIRect DrawSecondaryPanelShell(const IUiContext &Ctx, const CUIRect &Viewport, const ESettingsSecondaryPanelKind Kind = ESettingsSecondaryPanelKind::LIBRARY, const float UiScale = 1.0f)
+	{
+		const CUIRect Panel = ResolveSettingsSecondaryPanelRect(Viewport, Kind, UiScale);
+		DrawSecondaryPanelChrome(Ctx, Viewport, Panel);
 		return Panel;
 	}
 

@@ -9,7 +9,9 @@
 #include <game/client/QmUi/QmScroll.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsCardCollapseState.h>
+#if defined(QMCLIENT_DEV_BUILD)
 #include <game/client/QmUi/UiDogfood.h>
+#endif
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/cards/QmCardMeasureRevision.h>
 #include <game/client/components/menus.h>
@@ -49,29 +51,20 @@ void CMenus::RenderSettingsQmClient(CUIRect MainView, bool PrewarmOnly)
 	RenderSettingsQmClientContent(MainView, PrewarmOnly);
 }
 
+#if defined(QMCLIENT_DEV_BUILD)
+void CMenus::RenderSettingsDogfood(CUIRect MainView, bool PrewarmOnly)
+{
+	if(PrewarmOnly)
+		return;
+
+	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(MainView.w);
+	IUiContext Ctx = SettingsUiContext("settings_dogfood", Metrics.m_UiScale);
+	RenderQmUiDogfood(Ctx, MainView);
+}
+#endif
+
 void CMenus::RenderSettingsQmClientContent(CUIRect MainView, bool PrewarmOnly)
 {
-	// feat-003 dogfood: when dbg_qm_ui_dogfood is on, take over the QmClient
-	// settings panel and render the widget gallery. First visible verification
-	// of feat-002 (animation runtime) + feat-003 (tokens + 11 widgets).
-	if(g_Config.m_DbgQmUiDogfood != 0)
-	{
-		if(PrewarmOnly)
-			return;
-
-		IUiContext Ctx;
-		Ctx.m_pUi = Ui();
-		Ctx.m_pMenus = this;
-		Ctx.m_pTextRender = TextRender();
-		Ctx.m_pTooltips = &GameClient()->m_Tooltips;
-		Ctx.m_pAnim = PrewarmOnly ? nullptr : &GameClient()->UiRuntimeV2()->AnimRuntime();
-		Ctx.m_pTree = PrewarmOnly ? nullptr : &GameClient()->UiRuntimeV2()->Tree();
-		Ctx.m_ScopeHash = MakeUiScopeHash("qm_ui_dogfood");
-		Ctx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-		RenderQmUiDogfood(Ctx, MainView);
-		return;
-	}
-
 	const bool ReadOnly = PrewarmOnly || Ui()->RenderOnly();
 	const float UiScale = ResolveSettingsContentMetrics(MainView.w).m_UiScale;
 	const SSettingsSubTabLayoutFrame SubTabs = ResolveSettingsSubTabLayout(MainView, UiScale);

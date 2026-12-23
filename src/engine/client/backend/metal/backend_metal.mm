@@ -3681,14 +3681,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 
 		std::array<CCommandBuffer::SVertex, 4> aVertices{};
+		// Metal 的 NDC 原点在下方、纹理 v=0 是首行；按目标纹理自身方向取样（不逐 Pass 上下翻转），
+		// 与 Vulkan/OpenGL 保持同一采样方向，区域裁剪才能按目标纹理行号直接生效。
 		aVertices[0].m_Pos = vec2(-1.0f, -1.0f);
-		aVertices[0].m_Tex = vec2(0.0f, 0.0f);
+		aVertices[0].m_Tex = vec2(0.0f, 1.0f);
 		aVertices[1].m_Pos = vec2(1.0f, -1.0f);
-		aVertices[1].m_Tex = vec2(1.0f, 0.0f);
+		aVertices[1].m_Tex = vec2(1.0f, 1.0f);
 		aVertices[2].m_Pos = vec2(1.0f, 1.0f);
-		aVertices[2].m_Tex = vec2(1.0f, 1.0f);
+		aVertices[2].m_Tex = vec2(1.0f, 0.0f);
 		aVertices[3].m_Pos = vec2(-1.0f, 1.0f);
-		aVertices[3].m_Tex = vec2(0.0f, 1.0f);
+		aVertices[3].m_Tex = vec2(0.0f, 0.0f);
 		for(CCommandBuffer::SVertex &Vertex : aVertices)
 			Vertex.m_Color = CCommandBuffer::SColor{255, 255, 255, 255};
 
@@ -3723,9 +3725,29 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:FragmentUniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:Source.m_Texture atIndex:0];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
-		[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{0, 0, Destination.m_Width, Destination.m_Height}];
+		const auto &Regions = pCommand->m_Regions;
+		if(Regions.m_Count == 0)
+		{
+			[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{0, 0, Destination.m_Width, Destination.m_Height}];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+		}
+		else
+		{
+			// 模糊 Pass 只写目标纹理中本帧实际会被采样的区域。
+			for(int i = 0; i < Regions.m_Count; ++i)
+			{
+				const auto Rect = Regions.m_aRects[i].Scissor(static_cast<int>(Destination.m_Width), static_cast<int>(Destination.m_Height));
+				if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
+					continue;
+				[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{
+					static_cast<NSUInteger>(Rect.m_X0),
+					static_cast<NSUInteger>(Rect.m_Y0),
+					static_cast<NSUInteger>(Rect.m_X1 - Rect.m_X0),
+					static_cast<NSUInteger>(Rect.m_Y1 - Rect.m_Y0)}];
+				[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+			}
+		}
 		m_HasBoundScissorRect = false;
-		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
 		Frame.m_VertexOffset = FragmentUniformOffset + sizeof(FragmentUniforms);
 		return true;
 	}
@@ -3843,9 +3865,29 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:CurrentBackbufferTexture() atIndex:0];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
-		[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{0, 0, Target.m_Width, Target.m_Height}];
+		const auto &Regions = pCommand->m_Regions;
+		if(Regions.m_Count == 0)
+		{
+			[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{0, 0, Target.m_Width, Target.m_Height}];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+		}
+		else
+		{
+			// 只拷贝本帧模糊链需要采样的目标纹理行。
+			for(int i = 0; i < Regions.m_Count; ++i)
+			{
+				const auto Rect = Regions.m_aRects[i].Scissor(static_cast<int>(Target.m_Width), static_cast<int>(Target.m_Height));
+				if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
+					continue;
+				[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{
+					static_cast<NSUInteger>(Rect.m_X0),
+					static_cast<NSUInteger>(Rect.m_Y0),
+					static_cast<NSUInteger>(Rect.m_X1 - Rect.m_X0),
+					static_cast<NSUInteger>(Rect.m_Y1 - Rect.m_Y0)}];
+				[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+			}
+		}
 		m_HasBoundScissorRect = false;
-		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
 		Frame.m_VertexOffset = UniformOffset + sizeof(Uniforms);
 		EndActiveEncoders();
 		return true;

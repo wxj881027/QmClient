@@ -29,10 +29,12 @@ def numeric_version(version: str) -> str:
 	match = re.fullmatch(r"(\d+)\.(\d+)(?:-preview\.(\d+))?", version)
 	if match is None:
 		raise ValueError("version must be X.Y or X.Y-preview.N")
-	parts = [int(part or 0) for part in match.groups()]
-	if any(part > 65535 for part in parts):
+	major, minor, preview = (int(part or 0) for part in match.groups())
+	if max(major, minor, preview) > 65535:
 		raise ValueError("version components must fit Windows version resources")
-	return ",".join(str(part) for part in [*parts, 0])
+	# 同版本预览必须低于正式版，正式版占第三段最大值。
+	build = preview or 65535
+	return f"{major},{minor},{build},0"
 
 
 def find_iscc() -> str:

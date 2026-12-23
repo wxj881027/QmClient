@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=DDNet
+Name=QmClient
 GenericName=Platform Game
 Exec=DDNet %u
 Icon=ddnet
@@ -8,4 +8,5 @@ Terminal=false
 Keywords=game;multiplayer;
 Categories=Game;ArcadeGame;
 MimeType=x-scheme-handler/ddnet;
-Comment=Launch DDNet
+StartupWMClass=DDNet
+Comment=Launch QmClient

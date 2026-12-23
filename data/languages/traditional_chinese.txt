@@ -824,18 +824,6 @@ Aim bind
 Air jump
 == 空中二段跳
 
-Alias of poses_close
-== poses_close 的別名
-
-Alias of poses_open
-== poses_open 的別名
-
-Alias of poses_render
-== poses_render 的別名
-
-Alias of poses_video
-== poses_video 的別名
-
 Alignment
 == 對齊
 
@@ -853,6 +841,9 @@ All categories
 
 All combined
 == 全部文件
+
+All files
+== 所有檔案
 
 All groups
 == 所有群組
@@ -941,6 +932,9 @@ Already last
 Also apply to dummy
 == 同時應用到分身
 
+Also download skins hosted on DDStats, including unapproved ones
+== 同時下載 DDStats 託管的皮膚，包括未審核的皮膚
+
 Also save the cut replay (.demo)
 == 同時儲存裁剪後的重播（.demo）
 
@@ -1006,9 +1000,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == 動畫效果
-
-Animation duration
-== 動畫持續多久
 
 Animation range
 == 動畫範圍
@@ -1964,6 +1955,9 @@ Blue team
 Blue team wins!
 == 藍隊勝利！
 
+Blur levels
+== 模糊層級
+
 Blur mode
 == 模糊模式
 
@@ -2918,6 +2912,12 @@ Collapse all clans
 Collapse console
 == 收起控制台
 
+Collapse settings sidebar to an icon-only rail
+== 將設定側欄摺疊為純圖示窄欄
+
+Collapse sidebar
+== 收起側欄
+
 Collect CP %d before teleporting
 == 請先吃 CP %d，再進入回傳入口
 
@@ -3046,9 +3046,6 @@ Compact
 
 Compatibility mode
 == 相容模式
-
-Compatible with single-player area hints from other servers
-== 進入或離開單人區域時，也識別其他社群伺服器使用的提示文字，並按單人區域通知設定顯示。
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 完整還原會取代所列檔案，匯入前先儲存備份，完成後重新啟動用戶端。
@@ -4337,9 +4334,6 @@ Destroy player's lasers on death
 Detailed reason
 == 詳細原因
 
-Detect compatible solo prompts from custom servers
-== 檢測自訂伺服器的相容單人區域提示
-
 Detect Steam again
 == 重新偵測 Steam
 
@@ -4573,6 +4567,9 @@ Do not translate server messages
 
 Document too large for the editor (%d of %d bytes)
 == 文件過大，無法在客戶端編輯器內修改（%d / %d 位元組）
+
+Dogfood
+== 內部試用
 
 Done
 == 完成
@@ -4813,6 +4810,9 @@ Drown deaths
 
 Dual Kawase
 == 雙重 Kawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Dual Kawase 模糊金字塔層級；層級越高模糊擴散越遠，GPU 開銷越高
 
 Dummies are not allowed on this server
 == 此伺服器不允許分身
@@ -5432,6 +5432,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == 啟用 HUD 彩虹色
 
+Enable IME border
+== 啟用 IME 邊框
+
 Enable in-game touch controls
 == 啟用遊戲內觸摸控制
 
@@ -5488,6 +5491,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == 啟用 QmClient 風格背景 3D 粒子
+
+Enable rainbow
+== 啟用彩虹
+
+Enable rainbow effects
+== 啟用彩虹效果
 
 Enable rainbow rendering for hook
 == 啟用鉤子彩虹渲染
@@ -5963,6 +5972,9 @@ Expand all clans
 Expand console
 == 展開控制台
 
+Expand sidebar
+== 展開側欄
+
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 已展開的個性調整分區（格式：stableId=1;stableId2=0;）
 
@@ -6392,9 +6404,6 @@ First finish
 First page in console
 == 控制台第一頁
 
-Fit view
-== 適配取景
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 滿人伺服器改用固定行高計分板，滾輪翻看其餘玩家
 
@@ -6473,11 +6482,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == 跨服跟隨
 
+Follow system language
+== 跟隨系統語言
+
 Follow Tee
 == 跟隨 Tee
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== 跟隨系統語言（0=使用所選語言，1=跟隨系統語言）
+
 Follow their clan [%s]
 == 關注其戰隊 [%s]
+
+Follow this friend across servers
+== 跟隨好友換服
 
 Follow this player across servers
 == 跨服跟隨此玩家
@@ -7241,9 +7259,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == 高
 
-Hello from ui_widget::Modal
-== 來自 ui_widget::Modal 的問候
-
 Hello there
 == 你好呀
 
@@ -7408,9 +7423,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 錄製時隱藏遊戲內 HUD、聊天與旁觀資訊；切換相機仍可使用。
-
-Hide toast
-== 隱藏提示
 
 Hide UI for focused gameplay
 == 隱去 UI 專注遊戲
@@ -7771,6 +7783,9 @@ IME appearance
 
 IME background color
 == IME 背景顏色
+
+IME candidate bar border color
+== IME 候選欄邊框顏色
 
 IME font size
 == 輸入法字級
@@ -8261,9 +8276,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == 進服監控等待重新連線的時間（毫秒）
 
-Join, version, rules, and help messages stay in chat instead of popups
-== 入服、版本、規則和幫助消息會留在聊天裡，不彈出顯示
-
 Joining Tutorial server
 == 正在加入教學伺服器
 
@@ -8642,9 +8654,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 只在 Gores 伺服器開啟，普通伺服器保持關閉；自動換槍先配合「有額外武器時」使用，確認不會打斷正常切槍。快速輸入如果伺服器報異常就關掉。
 
-Leave preview
-== 離開預覽
-
 Leave solo split mode
 == 退出單刷模式
 
@@ -8656,9 +8665,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Steam 版或需要計時就開啟；便攜版可以關閉。自動探測失敗時再手動填路徑，換盤後重新探測。
-
-Leave the pose session
-== 離開姿態會話
 
 Left jump
 == 左跳
@@ -9193,9 +9199,6 @@ Map folders
 
 Map name
 == 地圖名稱
-
-Map name or path:
-== 地圖名稱或路徑：
 
 Map not downloaded yet — join the server to preview it
 == 地圖尚未下載，進入伺服器下載後即可預覽
@@ -10193,9 +10196,6 @@ Ninja pickup
 No
 == 否
 
-No .map files in this folder
-== 這個資料夾裡沒有 .map 檔案
-
 No ammunition
 == 彈藥耗盡
 
@@ -10321,15 +10321,6 @@ No login required
 
 No Logo selected
 == 尚未選擇 Logo
-
-No map
-== 無地圖
-
-No map matches the typed name
-== 沒有符合輸入的地圖
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== 在 maps/ 和 downloadedmaps/ 裡沒有找到名為「%s」的地圖
 
 No map play history yet
 == 暫無地圖遊玩歷史
@@ -10556,9 +10547,6 @@ Note:
 Nothing hookable
 == 未瞄準可鉤物體
 
-Notification animation duration (ms)
-== 通知欄動畫時間（毫秒）
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == 通知欄動畫類型（0=淡入滑入 1=僅淡入 2=無動畫）
 
@@ -10570,21 +10558,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == 通知欄接管 echo 消息
-
-Notification bar overrides server system messages (except version info)
-== 通知欄接管伺服器系統提示（入場版本信息除外）
-
-Notification bar shows basic server info
-== 通知欄顯示基礎伺服器信息
-
-Notification bar shows important server hints
-== 通知欄顯示重要伺服器提示
-
-Notification bar shows server help
-== 通知欄顯示伺服器幫助說明
-
-Notification bar shows unknown server messages
-== 通知欄顯示未知伺服器消息
 
 Notification display duration (ms)
 == 通知欄停留時間（毫秒）
@@ -10663,6 +10636,9 @@ Ok
 
 Old chat style: no tee icons, no background
 == 舊的聊天風格：無球座，無背景
+
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== 達到儲存上限後舊檔案會被刪掉，想留的回放記得另存一份。
 
 Old single-segment hook collision line
 == 舊版單段鉤索碰撞線
@@ -11015,9 +10991,6 @@ Output switch
 Output voice debug log
 == 輸出語音調試日誌
 
-Output:
-== 輸出：
-
 Overall sponsor title badge color
 == 贊助頭銜整體顏色
 
@@ -11062,6 +11035,9 @@ Pack name
 
 packets
 == 個封包
+
+Padding
+== 內邊距
 
 Pain
 == 疼痛
@@ -11365,9 +11341,6 @@ Pistol
 
 Pistol guide line
 == 手槍輔助線
-
-Pixel budget
-== 像素預算
 
 Pixel: Layer Shift
 == 像素風：層移
@@ -11705,9 +11678,6 @@ Please enable finished indicator first
 Please enable voice first
 == 請先啟用語音
 
-Please enter your nickname below.
-== 請在下方輸入你的暱稱。
-
 Please save your changes before duplicating a button.
 == 請在複製按鍵之前先保存更改。
 
@@ -11752,30 +11722,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 用於外部控制台的端口
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== 姿態擷取像素預算（百萬像素）（0 = 不限）
-
-Pose file
-== 合影檔案
-
-Pose preview
-== 合影預覽
-
-Pose render fills the background with the entity layer
-== 姿態渲染用實體層填充背景
-
-Pose render output format (0 = png, 1 = webp)
-== 姿態渲染輸出格式（0 = png，1 = webp）
-
-Pose render supersampling scale (1-4)
-== 姿態渲染超取樣倍率（1-4）
-
-Pose render unsharp mask strength (0 = off)
-== 姿態渲染銳利化遮罩強度（0 = 關閉）
-
-Poses
-== 姿態
 
 Position
 == 位置
@@ -12524,6 +12470,9 @@ Rainbow card titles
 Rainbow hook
 == 彩虹色鉤索
 
+Rainbow mode
+== 彩虹模式
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == 彩虹模式（1=彩虹，2=脈衝，3=暗色，4=隨機）
 
@@ -12748,9 +12697,6 @@ Reconnect as new player
 
 Reconnect in %d sec
 == %d 秒後重新連接
-
-Record a MomentCap .poses scene to a video
-== 將 MomentCap .poses 場景錄製為影片
 
 Record chat replays.
 == 錄製聊天回放
@@ -13049,12 +12995,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 靠近終點時自動幫你的 Tee 改名，讓這次終點成績記在你事先準備好的名字下。
 
-Render
-== 渲染
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== 將 MomentCap .poses 檔案渲染為截圖（可選 1-4 倍超取樣、實體層疊加、銳利化 0-100）
-
 Render all custom colored feet as white feet skin
 == 將所有自定義腳部顏色渲染為白色
 
@@ -13087,9 +13027,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 視窗在背景時仍渲染畫面
-
-Render pose file
-== 算繪合影檔案
 
 Render preset
 == 渲染預設
@@ -13349,9 +13286,6 @@ Reset zone tuning in zone x or in all zones
 Resetting restores defaults immediately, so note down values you want to keep.
 == 重置前先匯出配置或記下關鍵項；一次只重置確定不要的改動，尤其是畫面、按鍵和網路相關變數，避免把整套手感清掉。
 
-Resolution:
-== 解析度：
-
 Resource preview VRAM budget override (MB, 0=auto)
 == 資源預覽顯存預算覆蓋（MB，0=自動）
 
@@ -13535,8 +13469,8 @@ Rounded outer corners
 Rounded pill
 == 圓潤膠囊
 
-Route Echo messages to notifications
-== Echo 消息改走通知欄
+Route server system messages to the notification bar; category filters control which types are included
+== 伺服器系統訊息改走通知欄；由分類過濾決定顯示哪些類型
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == 只保留自己確認過的命令，舊配置遷移來的行先逐條測試；不認識的命令直接清空按鍵，避免誤觸後刷屏或改壞配置。
@@ -13778,9 +13712,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == 按 ping 比例縮放不確定性時長（100=1.0 倍）
 
-Scanning the map folders...
-== 正在掃描地圖目錄……
-
 Score
 == 分數
 
@@ -13952,9 +13883,6 @@ Search player name
 Search players or clans
 == 搜尋玩家或戰隊
 
-Search results
-== 搜尋結果
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14042,11 +13970,11 @@ Select export
 Select map
 == 選擇地圖
 
-Select map for the pose file
-== 為合影檔案選擇地圖
-
 Select the country flag for each player
 == Select the country flag for each player
+
+Select word list file
+== 選擇詞表檔案
 
 Selected %d
 == 已選擇 %d 項
@@ -14414,6 +14342,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == 設定預熱預設值遷移已完成
 
+Settings sidebar side: 0=right, 1=left
+== 設定側欄位置：0=右側，1=左側
+
+Settings tabs position
+== 設定頁籤位置
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 包含設定、按鍵綁定、外觀配置、聊天綁定和敵對列表。請在下方選擇額外的 cfg 檔案。
 
@@ -14434,9 +14368,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 
 Share of the server browser name/map split given to the name column (per mille)
 == 伺服器瀏覽器名稱/地圖分欄中分配給名稱列的千分比
-
-Sharpen
-== 銳利化
 
 Shield pickup range
 == 護盾拾取範圍
@@ -14479,9 +14410,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 越過起跑線後顯示最佳成績的殘影
-
-Show a MomentCap .poses file in game (no export)
-== 在遊戲中檢視 MomentCap .poses 檔案（不匯出）
 
 Show a per-character wave on text titles locally
 == 在本機為文字頭銜顯示逐字波動
@@ -14536,9 +14464,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == 顯示封禁列表（默認第 1 頁，每頁 20 條）
-
-Show basic server information
-== 顯示基礎伺服器信息
 
 Show blocked words in console
 == 在控制台中顯示被屏蔽的詞語
@@ -14741,17 +14666,11 @@ Show entities
 Show entities only (hide textures)
 == 使用實體層預覽（隱藏貼圖）
 
-Show entity layer
-== 顯示實體層
-
 Show existing saves
 == 查看已有存檔
 
 Show eye wheel and expressions
 == 顯示眼輪和表情
-
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== 展示 feat-003 共享 UI 原語 dogfood 頁面（接管 QmClient 設置頁，用於視覺驗證 11 個原語 + spring/easing 動畫）
 
 Show filtered words in console
 == 控制台顯示被屏蔽詞
@@ -14876,14 +14795,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == HUD 開關
 
+Show IME candidate bar border
+== 顯示 IME 候選欄邊框
+
 Show important messages when rendering video
 == 渲染視頻時顯示重要提示
-
-Show important server prompts
-== 顯示重要伺服器提示
-
-Show important server prompts as notifications
-== 重要伺服器提示改走通知欄
 
 Show in Dynamic Island
 == 顯示在靈動島內
@@ -14994,7 +14910,7 @@ Show key stuck status
 == 顯示卡鍵狀態
 
 Show kill messages
-== 顯示擊殺消息
+== 顯示擊殺/自殺消息
 
 Show labels on status bar items
 == 在狀態欄上顯示條目標籤
@@ -15064,9 +14980,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == 顯示忍者皮膚
-
-Show notification bar advanced settings
-== 顯示通知欄高級設置
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == 顯示隊伍中凍結 Tee 的數量（0=關閉，1=顯示活動 Tee，2=顯示凍結 Tee）
@@ -15284,9 +15197,6 @@ Show seconds on clock
 Show server chat messages
 == 顯示來自伺服器的聊天消息
 
-Show server help and usage messages
-== 顯示伺服器幫助和用法說明
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15481,9 +15391,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == 顯示不可鉤方塊描邊
-
-Show unknown server messages
-== 顯示未知伺服器消息
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == 顯示不可預測的陰影 tee（0 = 關閉，1 = 自己，2 = 僅其他玩家，3 = 全部）
@@ -15697,6 +15604,9 @@ Simple noise reduction strength
 
 Singing
 == 唱歌
+
+Singing key
+== 唱歌按鍵
 
 Size
 == 大小
@@ -16670,8 +16580,8 @@ System message color
 System message text gradient color
 == 系統消息文字漸變顏色
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== 系統提示跟隨聊天系統訊息顏色，Echo 跟隨其原始聊天顏色；分類過濾與通知背景位於「個性調整」中。
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== 系統提示跟隨聊天系統訊息顏色，Echo 跟隨其原始聊天顏色；通知背景與外觀設定位於「個性調整」中。
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter：套用 · 上下鍵：選擇
@@ -16679,8 +16589,35 @@ Tab / Enter: apply · Up/Down: select
 Take a screenshot
 == 截圖
 
-Take photo
-== 拍一張
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== 接管基礎伺服器資訊：入服/離服訊息、版本號/Git 雜湊、官網連結、伺服器規則
+
+Take over basic server information
+== 接管基礎伺服器資訊
+
+Take over Echo messages
+== 接管 Echo 訊息
+
+Take over important server prompts
+== 接管重要伺服器提示
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== 接管重要伺服器提示：隊伍存讀檔、組隊邀請、逾時保護、救援/換位、投票、狀態變化、單人區域提示等
+
+Take over server help and usage messages
+== 接管伺服器幫助和用法說明
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== 接管伺服器幫助與用法說明：/practicecmdlist、/rescue 模式、表情指令、換圖投票範例等
+
+Take over server information
+== 接管伺服器資訊
+
+Take over server messages not matching any known category (displayed as raw text)
+== 接管未匹配到任何已知分類的伺服器訊息（依原文顯示）
+
+Take over unknown server messages
+== 接管未知伺服器訊息
 
 Taper trail ends
 == 軌跡末端漸細
@@ -16913,9 +16850,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Tee 拖尾
 
-Tee trails
-== Tee 軌跡
-
 Tees per side
 == 單側顯示 Tee 數
 
@@ -17086,6 +17020,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == 文字顏色模式：0=白色，1=黑色，2=彩虹，3=自定義
+
+Text files
+== 文字檔
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == 先定文字顏色模式，再調錶面和控制元件底色，保證正文對比度；強調色只用於焦點和選中態，不要大面積鋪開。模糊好看但增加 GPU 開銷，低端機可以關掉。
@@ -17339,9 +17276,6 @@ This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 == 此開關僅保留舊設定。目前錄音只使用手動設定的麥克風音量，開啟後也不會自動調節增益。
 
-This map path cannot be used.
-== 這個地圖路徑不能使用。
-
 This name cannot be used for files and folders
 == 此名稱不能用於文件和文件夾
 
@@ -17356,9 +17290,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 該玩家沒有戰隊，請切換為「按玩家」新增
-
-This pose file does not record a map. Choose the map used for rendering.
-== 該合影檔案沒有記錄地圖，請選擇用於渲染的地圖。
 
 This save exists, but you are not part of it. 
 == 這個存檔存在，但你不在其中。
@@ -17840,11 +17771,17 @@ Trail alpha
 Trail color
 == 軌跡顏色
 
+Trail color mode
+== 軌跡顏色模式
+
 Trail length
 == 拖尾長度
 
 Trail opacity
 == 軌跡透明度
+
+Trail style
+== 拖尾樣式
 
 Trail width
 == 拖尾寬度
@@ -18029,8 +17966,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Gores 模式把錘子和手槍的切換規則改成 KOG 習慣：開啟自動換槍後，切到錘子會在開火後回到手槍；「有額外武器時」按住開火短暫切錘再恢復。「禁用分身錘」阻止分身誤錘，「快速輸入」改變輸入傳送時機，「隱藏輔助線」和「跳過切換動畫」只改本地表現。Axiom 登入和移動方塊預測是獨立實驗項。
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== 開啟「啟用 HUD 通知欄」，然後選擇「重要伺服器提示改走通知欄」或「Echo 消息改走通知欄」；「個性調整」中可設定顯示時長、文字大小、動畫和顏色。
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== 開啟「啟用 HUD 通知欄」，然後選擇「接管伺服器資訊」或「接管 Echo 訊息」；伺服器訊息類別在「接管伺服器資訊」下方開關，「個性調整」中可設定顯示時長、文字大小、動畫和顏色。
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == 按住輪盤鍵時在「檢測距離」內尋找最近玩家並展開扇區，鬆開執行高亮項；每個動作有獨立開關和顏色，選單縮放、透明度、開關動畫可調。動作包括悄悄話、觀戰、加好友、組隊、複製名字/皮膚和改名佇列。
@@ -18112,12 +18049,6 @@ Type
 
 Type a folder path
 == 輸入資料夾路徑
-
-Type a map name or choose one from the list.
-== 請先填寫地圖名或從列表中選擇。
-
-Type a map name or pick one below
-== 輸入地圖名，或在下方選擇
 
 Type a word; results filter as you type across cards and config names.
 == 搜尋框對卡片標題、功能名稱、配置變數名和別名做實時匹配，輸入即過濾結果；查詢會忽略常見問句詞，並支援按配置名直接定位。它不修改任何設定。
@@ -18647,12 +18578,6 @@ Use new smoothing algorithm
 Use ninja or dark skin in frozen Tee HUD
 == 在凍結 Tee HUD 中使用忍者皮膚或深色皮膚
 
-Use notification bar category filter
-== 使用通知欄分類過濾
-
-Use notification category filters
-== 使用通知欄分類過濾
-
 Use old chat style
 == 舊版聊天框
 
@@ -18695,6 +18620,9 @@ Use sounds
 Use style colors
 == 使用樣式顏色
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== 使用樣式配色（固定內建配色；關閉後跟隨 Tee 顏色）
+
 Use team colors for name plates
 == 用隊伍顏色顯示暱稱
 
@@ -18706,9 +18634,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == 使用計分板游標模式滾動查看清單
-
-Use the selected tee trail style palette
-== 使用所選 Tee 拖尾樣式的色板
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == 在 `add_favorite` 之後使用它來對收藏夾進行分組。從 `begin_favorite_group` 開始
@@ -18856,9 +18781,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== 檢視選取的合影檔案
 
 Violet gradient
 == 紫羅蘭漸層
@@ -19184,8 +19106,8 @@ Weapons
 Website
 == 官網
 
-Welcome to DDNet
-== 歡迎加入 DDNet
+Welcome to DDRaceNetwork
+== 歡迎加入 DDRaceNetwork
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace 綁定設置為什麼級別（這是自動的，你不需要使用它）
@@ -19417,6 +19339,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == 詞表檔案超過 2 MiB。
+
+Word list file path (.txt/.log/.csv/.md)
+== 詞表檔案路徑（.txt/.log/.csv/.md）
 
 Word list must be UTF-8 text without NUL characters.
 == 詞表必須是 UTF-8 文字，且不含 NUL 字元。
@@ -20006,10 +19931,6 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == 凍結時高亮你按住的錘子和鉤子輸入。
-
-[card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== 先設一個有限的保留數量，避免長期對局把磁碟寫滿；想留的 demo 及時複製到別處。水印只在分享截圖時需要，日常截圖可以關掉。
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

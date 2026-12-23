@@ -32,6 +32,8 @@ struct SSettingsPageLayoutFrame
 	CUIRect m_aColumns[2];
 	float m_CardGap = 0.0f;
 	bool m_TwoColumns = false;
+	bool m_SidebarOnLeft = false;
+	bool m_SidebarCollapsed = false;
 };
 
 struct SSettingsShellLayoutFrame
@@ -47,6 +49,8 @@ struct SSettingsShellLayoutFrame
 	float m_UiScale = 1.0f;
 	float m_CardGap = 0.0f;
 	bool m_TwoColumns = false;
+	bool m_SidebarOnLeft = false;
+	bool m_SidebarCollapsed = false;
 };
 
 enum class ESettingsSecondaryPanelKind
@@ -1296,29 +1300,62 @@ inline SSettingsPageLayoutFrame ResolveSettingsPageLayoutForScrollViewport(const
 // 设置页壳层的两栏缝隙与面板内边距取全局面板档：与服务器列表面板同一条基准，
 // 各页面之间不再各写 8/10/12。
 inline constexpr float SETTINGS_SHELL_GAP = ui_token::panel::GAP;
+inline constexpr float SETTINGS_SIDEBAR_TOGGLE_FRAME_HEIGHT = 12.0f;
+inline constexpr float SETTINGS_SIDEBAR_TOGGLE_CHEVRON_BOX = SETTINGS_SIDEBAR_TOGGLE_FRAME_HEIGHT * 0.68f;
 // 设置页内容区相对可用区的内缩（10）：这是设置页壳层自己的排版档，不是页面面板
 // 到窗口的外距（那是 panel::MARGIN，8）。两处数值不同，不能互相顶替。
 inline constexpr float SETTINGS_PANEL_MARGIN = ui_token::panel::PADDING;
 
-inline float ResolveSettingsShellTabBarWidth(float AvailableWidth)
+inline constexpr float SETTINGS_SHELL_TABBAR_COLLAPSED_WIDTH = 52.0f;
+
+inline float ResolveSettingsShellTabBarWidth(float AvailableWidth, const bool Collapsed = false)
 {
+	if(Collapsed)
+		return std::min(SETTINGS_SHELL_TABBAR_COLLAPSED_WIDTH, std::max(0.0f, AvailableWidth * 0.25f));
 	return std::clamp(AvailableWidth * 0.16f, 132.0f, 168.0f);
 }
 
-inline SSettingsShellLayoutFrame ResolveSettingsShellLayout(const CUIRect &AvailableRect, const float BottomReservedHeight = 0.0f)
+inline float ResolveSettingsShellTabBarWidthAnimated(const float AvailableWidth, const float CollapsedProgress)
+{
+	const float Expanded = ResolveSettingsShellTabBarWidth(AvailableWidth, false);
+	const float Collapsed = ResolveSettingsShellTabBarWidth(AvailableWidth, true);
+	return mix(Expanded, Collapsed, std::clamp(CollapsedProgress, 0.0f, 1.0f));
+}
+
+// 低端机降级：把连续布局进度吸附到有限步，避免侧栏过渡期间每帧重建整页卡片文本布局。
+// 端点保持精确的 0/1，保证动画结束后与静态布局逐位一致。
+inline float ResolveSettingsShellQuantizedProgress(const float CollapsedProgress, const float Steps)
+{
+	const float Clamped = std::clamp(CollapsedProgress, 0.0f, 1.0f);
+	if(Steps <= 1.0f)
+		return Clamped;
+	return std::clamp(std::round(Clamped * Steps) / Steps, 0.0f, 1.0f);
+}
+
+inline SSettingsShellLayoutFrame ResolveSettingsShellLayoutAnimated(const CUIRect &AvailableRect, const float BottomReservedHeight = 0.0f, const bool SidebarOnLeft = false, const float CollapsedProgress = 0.0f)
 {
 	constexpr float RestartBarHeight = 20.0f;
 	SSettingsShellLayoutFrame Frame;
 	CUIRect ShellAvailable = AvailableRect;
 	ShellAvailable.h = std::max(0.0f, ShellAvailable.h - std::max(0.0f, BottomReservedHeight));
-	Frame.m_TabBarWidth = ResolveSettingsShellTabBarWidth(AvailableRect.w);
+	Frame.m_SidebarOnLeft = SidebarOnLeft;
+	Frame.m_SidebarCollapsed = false;
+	Frame.m_TabBarWidth = ResolveSettingsShellTabBarWidthAnimated(AvailableRect.w, CollapsedProgress);
 	const float AvailablePanelWidth = std::max(0.0f, ShellAvailable.w - Frame.m_TabBarWidth - SETTINGS_SHELL_GAP);
 	const float MaxPanelWidth = ui_token::settings::MAX_CONTENT_WIDTH + SETTINGS_PANEL_MARGIN * 2.0f;
 	const float PanelWidth = std::min(AvailablePanelWidth, MaxPanelWidth);
 	const float ShellWidth = PanelWidth + SETTINGS_SHELL_GAP + Frame.m_TabBarWidth;
 	ShellAvailable.VMargin(std::max(0.0f, (ShellAvailable.w - ShellWidth) * 0.5f), &Frame.m_ShellRect);
-	Frame.m_ShellRect.VSplitRight(Frame.m_TabBarWidth, &Frame.m_ContentPanelRect, &Frame.m_TabBarRect);
-	Frame.m_ContentPanelRect.VSplitRight(SETTINGS_SHELL_GAP, &Frame.m_ContentPanelRect, nullptr);
+	if(SidebarOnLeft)
+	{
+		Frame.m_ShellRect.VSplitLeft(Frame.m_TabBarWidth, &Frame.m_TabBarRect, &Frame.m_ContentPanelRect);
+		Frame.m_ContentPanelRect.VSplitLeft(SETTINGS_SHELL_GAP, nullptr, &Frame.m_ContentPanelRect);
+	}
+	else
+	{
+		Frame.m_ShellRect.VSplitRight(Frame.m_TabBarWidth, &Frame.m_ContentPanelRect, &Frame.m_TabBarRect);
+		Frame.m_ContentPanelRect.VSplitRight(SETTINGS_SHELL_GAP, &Frame.m_ContentPanelRect, nullptr);
+	}
 	Frame.m_ContentRect = Frame.m_ContentPanelRect;
 	Frame.m_ContentRect.Margin(SETTINGS_PANEL_MARGIN, &Frame.m_ContentRect);
 	if(BottomReservedHeight >= RestartBarHeight)
@@ -1334,6 +1371,13 @@ inline SSettingsShellLayoutFrame ResolveSettingsShellLayout(const CUIRect &Avail
 	Frame.m_aColumns[1] = EffectivePage.m_aColumns[1];
 	Frame.m_CardGap = Page.m_CardGap;
 	Frame.m_TwoColumns = EffectivePage.m_TwoColumns;
+	return Frame;
+}
+
+inline SSettingsShellLayoutFrame ResolveSettingsShellLayout(const CUIRect &AvailableRect, const float BottomReservedHeight = 0.0f, const bool SidebarOnLeft = false, const bool SidebarCollapsed = false)
+{
+	SSettingsShellLayoutFrame Frame = ResolveSettingsShellLayoutAnimated(AvailableRect, BottomReservedHeight, SidebarOnLeft, SidebarCollapsed ? 1.0f : 0.0f);
+	Frame.m_SidebarCollapsed = SidebarCollapsed;
 	return Frame;
 }
 

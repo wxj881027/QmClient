@@ -15,11 +15,15 @@
 #include <game/map/map_render_items.h>
 #include <game/mapitems.h>
 
+#include <zlib.h>
+
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -118,6 +122,128 @@ inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentM
 	return false;
 }
 
+// 内嵌 quad 图按 GPU 上限降采样；tile 图集依赖原始尺寸，不能缩放。
+inline constexpr int QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION = 4096;
+// 超过此大小的内嵌图若流式解码失败，不再回退整块解压，避免压力图拖垮内存。
+inline constexpr int64_t QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT = 64LL * 1024 * 1024;
+
+inline bool QmPreviewImageDownsampleSize(int Width, int Height, int &OutWidth, int &OutHeight)
+{
+	if(Width <= 0 || Height <= 0)
+		return false;
+	if(Width <= QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION && Height <= QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION)
+		return false;
+	const double Scale = std::min(
+		(double)QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION / Width,
+		(double)QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION / Height);
+	OutWidth = std::clamp((int)std::lround(Width * Scale), 1, QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION);
+	OutHeight = std::clamp((int)std::lround(Height * Scale), 1, QM_PREVIEW_EMBEDDED_IMAGE_MAX_DIMENSION);
+	return OutWidth < Width || OutHeight < Height;
+}
+
+// 边解压边抽样到目标缩略尺寸：不分配原始分辨率的 RGBA 缓冲。
+// 适用于只被 quad 层引用的超大内嵌图（例如 24000x16000 的压力测试图）。
+inline bool QmPreviewLoadEmbeddedImageDownsampled(CDataFileReader &Reader, int DataIndex, int SrcWidth, int SrcHeight,
+	int DstWidth, int DstHeight, CImageInfo &Out, const IJob *pJob)
+{
+	if(SrcWidth <= 0 || SrcHeight <= 0 || DstWidth <= 0 || DstHeight <= 0 || DstWidth > SrcWidth || DstHeight > SrcHeight)
+		return false;
+	const size_t RowBytes = static_cast<size_t>(SrcWidth) * 4;
+	const int64_t OutBytes64 = static_cast<int64_t>(DstWidth) * DstHeight * 4;
+	if(RowBytes > std::numeric_limits<uInt>::max() || OutBytes64 <= 0 ||
+		static_cast<uint64_t>(OutBytes64) > std::numeric_limits<size_t>::max())
+		return false;
+	const size_t OutBytes = static_cast<size_t>(OutBytes64);
+	std::unique_ptr<uint8_t, decltype(&free)> pRow(static_cast<uint8_t *>(malloc(RowBytes)), free);
+	std::unique_ptr<uint8_t, decltype(&free)> pOut(static_cast<uint8_t *>(malloc(OutBytes)), free);
+	if(!pRow || !pOut)
+		return false;
+
+	z_stream Stream{};
+	if(inflateInit(&Stream) != Z_OK)
+		return false;
+	Stream.next_out = pRow.get();
+	Stream.avail_out = static_cast<uInt>(RowBytes);
+	int SrcY = 0;
+	int LastDstY = -1;
+	bool Done = false;
+	bool Failed = false;
+	const bool Read = Reader.ReadCompressedDataChunked(DataIndex, [&](const unsigned char *pData, size_t Size) {
+		if(Done || Failed)
+			return !Failed;
+		if(Size > std::numeric_limits<uInt>::max())
+		{
+			Failed = true;
+			return false;
+		}
+		Stream.next_in = const_cast<Bytef *>(reinterpret_cast<const Bytef *>(pData));
+		Stream.avail_in = static_cast<uInt>(Size);
+		while(Stream.avail_in > 0 && !Done)
+		{
+			if(pJob != nullptr && pJob->State() == IJob::STATE_ABORTED)
+			{
+				Failed = true;
+				return false;
+			}
+			const uInt BeforeIn = Stream.avail_in;
+			const uInt BeforeOut = Stream.avail_out;
+			const int Result = inflate(&Stream, Z_NO_FLUSH);
+			if(Result != Z_OK && Result != Z_STREAM_END && Result != Z_BUF_ERROR)
+			{
+				Failed = true;
+				return false;
+			}
+			if(Result == Z_BUF_ERROR && Stream.avail_in == BeforeIn && Stream.avail_out == BeforeOut)
+			{
+				Failed = true;
+				return false;
+			}
+			if(Stream.avail_out == 0)
+			{
+				const int DstY = static_cast<int>(static_cast<int64_t>(SrcY) * DstHeight / SrcHeight);
+				if(DstY != LastDstY)
+				{
+					uint8_t *pDst = pOut.get() + static_cast<size_t>(DstY) * DstWidth * 4;
+					for(int DstX = 0; DstX < DstWidth; ++DstX)
+					{
+						const int SrcX = static_cast<int>((static_cast<int64_t>(DstX) * SrcWidth + SrcWidth / 2) / DstWidth);
+						const uint8_t *pSrc = pRow.get() + static_cast<size_t>(std::min(SrcX, SrcWidth - 1)) * 4;
+						mem_copy(pDst + static_cast<size_t>(DstX) * 4, pSrc, 4);
+					}
+					LastDstY = DstY;
+				}
+				++SrcY;
+				if(SrcY >= SrcHeight)
+				{
+					Done = true;
+					break;
+				}
+				Stream.next_out = pRow.get();
+				Stream.avail_out = static_cast<uInt>(RowBytes);
+			}
+			if(Result == Z_STREAM_END)
+			{
+				if(SrcY < SrcHeight)
+					Failed = true;
+				else
+					Done = true;
+				break;
+			}
+			if(Result == Z_BUF_ERROR && Stream.avail_in == 0)
+				break;
+		}
+		return !Failed;
+	});
+	inflateEnd(&Stream);
+	if(!Read || Failed || !Done || SrcY < SrcHeight)
+		return false;
+	Out.m_Width = static_cast<size_t>(DstWidth);
+	Out.m_Height = static_cast<size_t>(DstHeight);
+	Out.m_Format = CImageInfo::FORMAT_RGBA;
+	Out.m_pData = pOut.release();
+	return true;
+}
+
 // worker 只拥有本地地图与解码结果；不引用菜单、客户端状态或图形接口。
 class CQmBrowserMapPreviewLoadJob : public IJob
 {
@@ -128,6 +254,7 @@ class CQmBrowserMapPreviewLoadJob : public IJob
 	// 实体背景缩略图只需要游戏层之前的背景图层；跳过 game/front 后
 	// 不再解码它们的图片，减少 worker 和显存开销。
 	bool m_BackgroundOnly;
+	int64_t m_MaxBytes;
 
 	bool Cancelled() const { return m_Cancelled.load() || State() == STATE_ABORTED; }
 
@@ -135,18 +262,15 @@ public:
 	void Run() override
 	{
 		char aPath[IO_MAX_PATH_LENGTH];
-		if(Cancelled() || !ResolveLocalPreviewMapPath(m_pStorage, m_aCurrentPath, m_aName, aPath, sizeof(aPath)) || Cancelled())
+		if(Cancelled() || !ResolveLocalPreviewMapPath(m_pStorage, m_aCurrentPath, m_aName, aPath, sizeof(aPath), m_MaxBytes) || Cancelled())
 			return;
 		m_pMap = std::make_unique<CMap>(m_pStorage);
 		if(!m_pMap->Load(aPath, IStorage::TYPE_ALL_OR_ABSOLUTE) || Cancelled())
 			return;
 		m_pLayers = std::make_unique<CLayers>();
-		// 实体背景与游戏内 CBackground 同路径：只认游戏层，不初始化 skip 表。
-		// 完整初始化会顺带扫描实体层并生成设计层 skip，纯属额外成本。
-		if(m_BackgroundOnly)
-			m_pLayers->Init(m_pMap.get(), true, false);
-		else
-			m_pLayers->Init(m_pMap.get(), false);
+		// 预览渲染不需要瓦片 skip 表；完整初始化会同步解压并扫描所有 tile 层，
+		// 对大型地图纯属额外成本。实体背景预览仍只认游戏层。
+		m_pLayers->Init(m_pMap.get(), m_BackgroundOnly, false);
 		// 实体背景预览也按游戏内初始镜头取景：优先普通出生点，其次队伍
 		// 出生点/计时起点。没有游戏层的纯背景地图则保持无起点，由渲染端
 		// 回退到原点；不能把所有地图都按整图中心取景。
@@ -237,17 +361,37 @@ public:
 				Image.m_Width = ImageItem->m_Width;
 				Image.m_Height = ImageItem->m_Height;
 				Image.m_Format = CImageInfo::FORMAT_RGBA;
-				const void *pData = m_pMap->GetData(ImageItem->m_ImageData);
-				if(Cancelled())
-					return;
-				size_t Size;
-				if(pData && Image.DataSize(Size) && m_pMap->GetDataSize(ImageItem->m_ImageData) >= 0 && Size <= static_cast<size_t>(m_pMap->GetDataSize(ImageItem->m_ImageData)))
+				const int DataSize = m_pMap->GetDataSize(ImageItem->m_ImageData);
+				const int64_t ExpectedSize = static_cast<int64_t>(ImageItem->m_Width) * ImageItem->m_Height * 4;
+				int DstWidth = 0;
+				int DstHeight = 0;
+				bool Loaded = false;
+				if((m_vUsage[Index] & 2) != 0 && (m_vUsage[Index] & 1) == 0 &&
+					DataSize == ExpectedSize &&
+					QmPreviewImageDownsampleSize(ImageItem->m_Width, ImageItem->m_Height, DstWidth, DstHeight))
 				{
-					Image.m_pData = static_cast<uint8_t *>(malloc(Size));
-					if(Image.m_pData)
-						mem_copy(Image.m_pData, pData, Size);
+					Loaded = QmPreviewLoadEmbeddedImageDownsampled(
+						*m_pMap->GetReader(), ImageItem->m_ImageData,
+						ImageItem->m_Width, ImageItem->m_Height, DstWidth, DstHeight, Image, this);
+					if(Cancelled())
+						return;
 				}
-				m_pMap->UnloadData(ImageItem->m_ImageData);
+				// 超大内嵌图流式解码失败时不回退 GetData，避免一次分配数 GB 缓冲。
+				if(!Loaded && !Cancelled() && DataSize == ExpectedSize &&
+					ExpectedSize <= QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT)
+				{
+					const void *pData = m_pMap->GetData(ImageItem->m_ImageData);
+					if(Cancelled())
+						return;
+					size_t Size;
+					if(pData && Image.DataSize(Size) && DataSize >= 0 && Size <= static_cast<size_t>(DataSize))
+					{
+						Image.m_pData = static_cast<uint8_t *>(malloc(Size));
+						if(Image.m_pData)
+							mem_copy(Image.m_pData, pData, Size);
+					}
+					m_pMap->UnloadData(ImageItem->m_ImageData);
+				}
 			}
 		}
 		m_Success = !Cancelled();
@@ -261,8 +405,8 @@ public:
 	std::vector<int> m_vUsage;
 	bool m_Success = false;
 	std::optional<vec2> m_Start;
-	CQmBrowserMapPreviewLoadJob(IStorage *pStorage, const char *pName, const char *pCurrentPath, bool Sixup, bool BackgroundOnly = false) :
-		m_pStorage(pStorage), m_Sixup(Sixup), m_BackgroundOnly(BackgroundOnly)
+	CQmBrowserMapPreviewLoadJob(IStorage *pStorage, const char *pName, const char *pCurrentPath, bool Sixup, bool BackgroundOnly = false, int64_t MaxBytes = -1) :
+		m_pStorage(pStorage), m_Sixup(Sixup), m_BackgroundOnly(BackgroundOnly), m_MaxBytes(MaxBytes)
 	{
 		str_copy(m_aName, pName);
 		str_copy(m_aCurrentPath, pCurrentPath);

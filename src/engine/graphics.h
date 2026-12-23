@@ -438,10 +438,10 @@ public:
 
 	static constexpr int MEDIA_ISLAND_SDF_MAX_ITEMS = 12;
 	static constexpr int GAUSSIAN_BLUR_MAX_RADIUS = 10;
-	// Kawase 每次再偏移半个纹素做线性过滤，半分辨率下保持单轴标准差约 12 个屏幕像素。
-	static constexpr std::array<int, 4> KAWASE_OFFSETS = {1, 2, 2, 4};
-	// 背景模糊源为屏幕宽高的一半，继续缩小三级使最小层保持在屏幕的 1/16。
-	static constexpr int DUAL_KAWASE_PYRAMID_LEVELS = 3;
+	// 背景模糊源为屏幕宽高的四分之一，默认继续缩小两级使最小层保持在屏幕的 1/16。
+	static constexpr int DUAL_KAWASE_PYRAMID_MIN_LEVELS = 1;
+	static constexpr int DUAL_KAWASE_PYRAMID_DEFAULT_LEVELS = 2;
+	static constexpr int DUAL_KAWASE_PYRAMID_MAX_LEVELS = 4;
 	enum class EBlurMode
 	{
 		GAUSSIAN = 0,
@@ -461,6 +461,8 @@ public:
 		int m_Radius = 4;
 		float m_Sigma = 2.0f;
 		EBlurMode m_Mode = EBlurMode::GAUSSIAN;
+		// Dual Kawase/Noise 金字塔层数；高斯与 Kawase 模式忽略。
+		int m_Levels = DUAL_KAWASE_PYRAMID_DEFAULT_LEVELS;
 	};
 
 	static constexpr int DualKawasePyramidDimension(int SourceDimension, int Level)
@@ -950,7 +952,10 @@ public:
 	virtual bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) = 0;
 	// 必须在非活动渲染目标状态下调用。高斯和 Kawase 只用第一个同尺寸临时目标。
 	// Dual Kawase 和噪点模式逐层减半，再逐层放大到输出尺寸。
-	virtual bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
+	virtual bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
+	// 捕获后的 2× Karis 降采样：把半分辨率背板降到模糊源，抑制细文本走样闪烁。
+	// 默认实现用于不实现离屏后端的测试替身；真实后端必须覆盖，否则调用方按失败处理。
+	virtual bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) { return false; }
 	// 必须在非活动渲染目标状态下调用。Source 和 Destination 为完整分辨率目标，
 	// 三个中间目标必须使用相同的较小尺寸。操作依次执行降采样、模糊和升采样。
 	virtual bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
@@ -1320,7 +1325,6 @@ public:
 	virtual void TakeScreenshot(const char *pFilename) = 0;
 	virtual void TakeScreenshot(const char *pFilename, FScreenshotCallback pfnCallback, FScreenshotProcessor pfnProcessor = nullptr) = 0;
 	// 把内存里的图像按 TakeScreenshot 的命名、目录与水印流程落盘（扩展名决定编码）。
-	// 合影超采样静帧用：图像来自离屏渲染目标，而不是窗口帧缓冲。
 	// 默认实现返回 false，表示后端不支持从外部图像落盘。
 	// 虚函数的默认实现什么都不做，但后端实现要把回调 move 进保存任务，
 	// 所以这里保持按值接收，调用方一次移动即可，改成引用反而多一次拷贝。
@@ -1334,7 +1338,7 @@ public:
 	}
 	virtual void TakeCustomScreenshot(const char *pFilename) = 0;
 
-	// 合影超采样静帧：把接下来的这一帧整幅画面渲染到 Width×Height 的离屏目标，
+	// 把接下来的一帧渲染到 Width×Height 的离屏目标，
 	// 期间 ScreenWidth()/ScreenHeight() 报告该尺寸，于是几何、皮肤与文字都按目标
 	// 尺寸重新光栅化（世界投影只由宽高比与相机缩放决定，取景不变）。
 	// 必须在帧的绘制命令之前调用，并在同一帧的 EndOffscreenFrame 收尾。
@@ -1363,7 +1367,7 @@ public:
 	//
 	// 尚未完成的部分（调用方必须自己解决，否则四个块会各画一整幅）：
 	//   1. 世界几何是"世界坐标 + 相机视图投影"直接画进目标的，改 MapScreen 只影响
-	//      屏幕空间（UI/文字），所以必须按块驱动相机（qm_pose::TileView）。
+	//      屏幕空间（UI/文字），所以必须按块驱动相机。
 	//   2. 文字按逻辑屏高度光栅化，与"物理块只有窗口大"之间存在换算关系，
 	//      相机分块与文字 N 倍放大目前不能同时成立。
 	// 本接口提供"逻辑/物理分家"这一层，TileOriginX/Y 目前只做边界校验。

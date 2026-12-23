@@ -75,9 +75,6 @@ struct SQmPlayersMenuState
 	CLineInputBuffered<64> m_Search;
 	QmPlayersUi::CActionPress m_ActionPress;
 	int m_Filter = 0;
-	// 复制类图标按钮的轻提示：记录到期时刻（Client()->GlobalTime() 秒），
-	// 到期后不再绘制；文案统一取「Copied」，避免每个字段各造一条翻译。
-	float m_CopyToastUntil = 0.0f;
 };
 
 #endif

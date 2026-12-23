@@ -824,18 +824,6 @@ Aim bind
 Air jump
 == Прыжок в воздухе
 
-Alias of poses_close
-== Псевдоним poses_close
-
-Alias of poses_open
-== Псевдоним poses_open
-
-Alias of poses_render
-== Псевдоним poses_render
-
-Alias of poses_video
-== Псевдоним poses_video
-
 Alignment
 == Выравнивание
 
@@ -853,6 +841,9 @@ All categories
 
 All combined
 == Все вместе
+
+All files
+== Все файлы
 
 All groups
 == Все группы
@@ -941,6 +932,9 @@ Already last
 Also apply to dummy
 == Также применить к дамми
 
+Also download skins hosted on DDStats, including unapproved ones
+== Также скачивать скины с DDStats, включая неодобренные
+
 Also save the cut replay (.demo)
 == Сохранить также обрезанный повтор (.demo)
 
@@ -1006,9 +1000,6 @@ Animates the weapon in your hand when you switch or reload, plus an optional ham
 
 Animation
 == Анимация
-
-Animation duration
-== Длительность анимации
 
 Animation range
 == Диапазон анимации
@@ -1964,6 +1955,9 @@ Blue team
 Blue team wins!
 == Синяя команда побеждает!
 
+Blur levels
+== Уровни размытия
+
 Blur mode
 == Режим размытия
 
@@ -2918,6 +2912,12 @@ Collapse all clans
 Collapse console
 == Уменьшить консоль
 
+Collapse settings sidebar to an icon-only rail
+== Свернуть боковую панель настроек до полосы только с иконками
+
+Collapse sidebar
+== Свернуть боковую панель
+
 Collect CP %d before teleporting
 == Перед телепортацией активируйте CP %d
 
@@ -3046,9 +3046,6 @@ Compact
 
 Compatibility mode
 == Режим совместимости
-
-Compatible with single-player area hints from other servers
-== Совместимость с подсказками одиночной зоны на других серверах
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == Полное восстановление заменяет перечисленные файлы. Перед импортом сохраняется резервная копия. Клиент будет перезапущен.
@@ -4337,9 +4334,6 @@ Destroy player's lasers on death
 Detailed reason
 == Подробная причина
 
-Detect compatible solo prompts from custom servers
-== Обнаружение совместимых подсказок соло на пользовательских серверах
-
 Detect Steam again
 == Повторно найти Steam
 
@@ -4573,6 +4567,9 @@ Do not translate server messages
 
 Document too large for the editor (%d of %d bytes)
 == Документ слишком большой для редактора клиента (%d из %d байт)
+
+Dogfood
+== Догфудинг
 
 Done
 == Готово
@@ -4813,6 +4810,9 @@ Drown deaths
 
 Dual Kawase
 == Двойной Kawase
+
+Dual Kawase blur pyramid levels; higher levels spread blur further at higher GPU cost
+== Уровни пирамиды размытия Dual Kawase; чем выше уровень, тем сильнее размытие и нагрузка на GPU
 
 Dummies are not allowed on this server
 == Дамми не разрешены на этом сервере
@@ -5432,6 +5432,9 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 == Включить радужные цвета HUD
 
+Enable IME border
+== Включить рамку IME
+
 Enable in-game touch controls
 == Включить сенсорное управление в игре
 
@@ -5488,6 +5491,12 @@ Enable practice mode for teams. Allows /rescue but scores not recorded
 
 Enable QmClient style background 3D particles
 == Включить фоновые 3D-частицы в стиле QmClient
+
+Enable rainbow
+== Включить радугу
+
+Enable rainbow effects
+== Включить эффекты радуги
 
 Enable rainbow rendering for hook
 == Включить радужную отрисовку крюка
@@ -5963,6 +5972,9 @@ Expand all clans
 Expand console
 == Развернуть консоль
 
+Expand sidebar
+== Развернуть боковую панель
+
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Развёрнутые разделы персонализации (формат: stableId=1;stableId2=0;)
 
@@ -6392,9 +6404,6 @@ First finish
 First page in console
 == Первая страница в консоли
 
-Fit view
-== Вписать в кадр
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == На переполненных серверах строки таблицы имеют фиксированную высоту, остальных игроков просматривайте колесом мыши
 
@@ -6473,11 +6482,20 @@ Follow remote placements in the collaborative editor
 Follow server
 == Следовать между серверами
 
+Follow system language
+== Следовать языку системы
+
 Follow Tee
 == Следовать за Tee
 
+Follow the system language (0=Use the selected language, 1=Follow the system language)
+== Следовать языку системы (0=использовать выбранный язык, 1=следовать языку системы)
+
 Follow their clan [%s]
 == Подписаться на клан игрока [%s]
+
+Follow this friend across servers
+== Следовать за другом между серверами
 
 Follow this player across servers
 == Следовать за игроком между серверами
@@ -7241,9 +7259,6 @@ Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 == Высота
 
-Hello from ui_widget::Modal
-== Привет от ui_widget::Modal
-
 Hello there
 == Привет!
 
@@ -7408,9 +7423,6 @@ Hide the *** prefix before server chat messages
 
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == Скрывать игровой HUD, чат и информацию наблюдателя при записи. Переключение камеры остаётся доступным.
-
-Hide toast
-== Скрыть toast
 
 Hide UI for focused gameplay
 == Скрыть UI для сосредоточенной игры
@@ -7771,6 +7783,9 @@ IME appearance
 
 IME background color
 == Цвет фона IME
+
+IME candidate bar border color
+== Цвет рамки панели кандидатов IME
 
 IME font size
 == Размер шрифта IME
@@ -8261,9 +8276,6 @@ Join watchdog automatic reconnect attempts before giving up
 Join watchdog timeout before reconnecting (milliseconds)
 == Время ожидания при входе на сервер до повторного подключения (мс)
 
-Join, version, rules, and help messages stay in chat instead of popups
-== Сообщения о входе, версии, правилах и помощи остаются в чате, а не всплывают
-
 Joining Tutorial server
 == Подключение к учебному серверу
 
@@ -8642,9 +8654,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == На обычных серверах не включайте: авто-смена перекрывает ваши клавиши оружия, и выбор может измениться до выстрела.
 
-Leave preview
-== Выйти из просмотра
-
 Leave solo split mode
 == Выйти из режима соло-разделения
 
@@ -8656,9 +8665,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Оставьте путь пустым для автоопределения; заполняйте его только если статус сообщает, что Steam не найден.
-
-Leave the pose session
-== Покинуть сеанс поз
 
 Left jump
 == Левый прыжок
@@ -9193,9 +9199,6 @@ Map folders
 
 Map name
 == Название карты
-
-Map name or path:
-== Имя карты или путь:
 
 Map not downloaded yet — join the server to preview it
 == Карта ещё не загружена. Зайдите на сервер для предпросмотра
@@ -10193,9 +10196,6 @@ Ninja pickup
 No
 == Нет
 
-No .map files in this folder
-== В этой папке нет файлов .map
-
 No ammunition
 == Нет патронов
 
@@ -10321,15 +10321,6 @@ No login required
 
 No Logo selected
 == Логотип не выбран
-
-No map
-== Нет карты
-
-No map matches the typed name
-== Нет карты, совпадающей с введённым именем
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== Карта с именем «%s» не найдена в maps/ или downloadedmaps/
 
 No map play history yet
 == История прохождения карт пока пуста
@@ -10556,9 +10547,6 @@ Note:
 Nothing hookable
 == Ничего не зацепляется
 
-Notification animation duration (ms)
-== Длительность анимации панели уведомлений (мс)
-
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
 == Тип анимации панели уведомлений (0 = затухание + скольжение, 1 = только затухание, 2 = без анимации)
 
@@ -10570,21 +10558,6 @@ Notification bar background color
 
 Notification bar overrides echo messages
 == Панель уведомлений перехватывает сообщения echo
-
-Notification bar overrides server system messages (except version info)
-== Панель уведомлений перехватывает системные подсказки сервера (кроме информации о версии при входе)
-
-Notification bar shows basic server info
-== Отображение базовой информации о сервере в панели уведомлений
-
-Notification bar shows important server hints
-== Отображение важных подсказок сервера в панели уведомлений
-
-Notification bar shows server help
-== Отображение справки по серверу в панели уведомлений
-
-Notification bar shows unknown server messages
-== Отображение неизвестных сообщений сервера в панели уведомлений
 
 Notification display duration (ms)
 == Время отображения панели уведомлений (мс)
@@ -10663,6 +10636,9 @@ Ok
 
 Old chat style: no tee icons, no background
 == Старый стиль чата: без иконок ти, без фона
+
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== При достижении лимита старые файлы удаляются, поэтому копируйте нужные демо в другое место.
 
 Old single-segment hook collision line
 == Старая односегментная линия столкновения крюка
@@ -11015,9 +10991,6 @@ Output switch
 Output voice debug log
 == Выводить отладочный лог голосового чата
 
-Output:
-== Вывод:
-
 Overall sponsor title badge color
 == Общий цвет титула спонсора
 
@@ -11062,6 +11035,9 @@ Pack name
 
 packets
 == пак.
+
+Padding
+== Отступ
 
 Pain
 == Боль
@@ -11365,9 +11341,6 @@ Pistol
 
 Pistol guide line
 == Линия траектории пистолета
-
-Pixel budget
-== Бюджет пикселей
 
 Pixel: Layer Shift
 == Пиксели: сдвиг слоёв
@@ -11705,9 +11678,6 @@ Please enable finished indicator first
 Please enable voice first
 == Пожалуйста, сначала включите голос.
 
-Please enter your nickname below.
-== Пожалуйста, введите свой никнейм ниже.
-
 Please save your changes before duplicating a button.
 == Пожалуйста, сохраните изменения перед дублированием кнопки.
 
@@ -11752,30 +11722,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Порт для внешней консоли.
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== Бюджет пикселей захвата поз в мегапикселях (0 = без ограничений)
-
-Pose file
-== Файл поз
-
-Pose preview
-== Просмотр поз
-
-Pose render fills the background with the entity layer
-== Рендер поз заполняет фон слоем сущностей
-
-Pose render output format (0 = png, 1 = webp)
-== Формат вывода рендера поз (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== Масштаб суперсэмплинга рендера поз (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== Сила маски нерезкости рендера поз (0 = выкл.)
-
-Poses
-== Позы
 
 Position
 == Позиция
@@ -12524,6 +12470,9 @@ Rainbow card titles
 Rainbow hook
 == Радужный крюк
 
+Rainbow mode
+== Режим радуги
+
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Радужный режим (1=Радуга, 2=Пульс, 3=Тёмный, 4=Случайный)
 
@@ -12748,9 +12697,6 @@ Reconnect as new player
 
 Reconnect in %d sec
 == Переподключение через %d сек
-
-Record a MomentCap .poses scene to a video
-== Записать сцену MomentCap .poses в видео
 
 Record chat replays.
 == Записывать повторы чата.
@@ -13049,12 +12995,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Автоматически переименовывает вашего Tee при приближении к финишу, чтобы финиш записался под подготовленным именем.
 
-Render
-== Рендер
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== Отрисовать файл MomentCap .poses как скриншот (опционально 1-4-кратный суперсэмплинг, наложение слоя сущностей, резкость 0-100)
-
 Render all custom colored feet as white feet skin
 == Отображать все кастомные цвета ног как белый скин ног
 
@@ -13087,9 +13027,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Рендерить графику, когда окно в фоне
-
-Render pose file
-== Отрендерить файл поз
 
 Render preset
 == Пресет рендеринга
@@ -13349,9 +13286,6 @@ Reset zone tuning in zone x or in all zones
 Resetting restores defaults immediately, so note down values you want to keep.
 == Сброс сразу возвращает значения по умолчанию, поэтому заранее запишите нужные.
 
-Resolution:
-== Разрешение:
-
 Resource preview VRAM budget override (MB, 0=auto)
 == Переопределение бюджета видеопамяти для предпросмотра ресурсов (МБ, 0=авто)
 
@@ -13535,8 +13469,8 @@ Rounded outer corners
 Rounded pill
 == Скруглённая капсула
 
-Route Echo messages to notifications
-== Направлять сообщения Echo в уведомления
+Route server system messages to the notification bar; category filters control which types are included
+== Системные сообщения сервера отображаются в панели уведомлений; фильтр категорий определяет, какие типы показывать
 
 Rows here usually come from old configs, so test each command before you rely on it.
 == Такие строки обычно приходят из старых конфигов, поэтому проверьте каждую команду, прежде чем на неё полагаться.
@@ -13778,9 +13712,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == Масштабировать длительность неопределённости по пингу (100=1.0x)
 
-Scanning the map folders...
-== Сканирование папок с картами...
-
 Score
 == Очки
 
@@ -13952,9 +13883,6 @@ Search player name
 Search players or clans
 == Поиск игроков или кланов
 
-Search results
-== Результаты поиска
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14042,11 +13970,11 @@ Select export
 Select map
 == Выбрать карту
 
-Select map for the pose file
-== Выбор карты для файла поз
-
 Select the country flag for each player
 == Select the country flag for each player
+
+Select word list file
+== Выбрать файл списка слов
 
 Selected %d
 == Выбрано %d
@@ -14414,6 +14342,12 @@ Settings page right panel opacity
 Settings prewarm default migration done
 == Миграция значения по умолчанию для предварительного прогрева настроек завершена
 
+Settings sidebar side: 0=right, 1=left
+== Сторона боковой панели настроек: 0=справа, 1=слева
+
+Settings tabs position
+== Расположение вкладок настроек
+
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Включены настройки, привязки клавиш, профили скинов, чат-привязки и список врагов. Ниже выберите дополнительные файлы cfg.
 
@@ -14434,9 +14368,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 
 Share of the server browser name/map split given to the name column (per mille)
 == Доля разделения имени и карты в браузере серверов для столбца имени (промилле)
-
-Sharpen
-== Резкость
 
 Shield pickup range
 == Радиус подбора щита
@@ -14479,9 +14410,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Показывать призрак лучшего времени после пересечения стартовой линии
-
-Show a MomentCap .poses file in game (no export)
-== Показать файл MomentCap .poses в игре (без экспорта)
 
 Show a per-character wave on text titles locally
 == Показывать на своём экране волнообразное движение букв в текстовых титулах
@@ -14536,9 +14464,6 @@ Show background quads (only for mappers or if system is very slow)
 
 Show banlist (page 1 by default, 20 entries per page)
 == Показать список банов (страница 1 по умолчанию, 20 записей на странице)
-
-Show basic server information
-== Показывать базовую информацию сервера
 
 Show blocked words in console
 == Показывать заблокированные слова в консоли
@@ -14741,17 +14666,11 @@ Show entities
 Show entities only (hide textures)
 == Только объекты (скрыть текстуры)
 
-Show entity layer
-== Показывать слой объектов
-
 Show existing saves
 == Показать существующие сохранения
 
 Show eye wheel and expressions
 == Показывать колесо глаза и выражения
-
-Show feat-003 shared UI primitives dogfood page (takes over QmClient settings page, for visual verification of 11 primitives + spring/easing animations)
-== Показать страницу dogfood общих UI-примитивов feat-003 (заменяет страницу настроек QmClient для визуальной проверки 11 примитивов + анимации spring/easing)
 
 Show filtered words in console
 == Показывать заблокированные слова в консоли
@@ -14876,14 +14795,11 @@ Show how weapons, shields, snowflakes, and flags appear in game
 Show HUD
 == Показать HUD
 
+Show IME candidate bar border
+== Показывать рамку панели кандидатов IME
+
 Show important messages when rendering video
 == Показывать важные сообщения при рендеринге видео
-
-Show important server prompts
-== Показывать важные подсказки сервера
-
-Show important server prompts as notifications
-== Показывать важные подсказки сервера как уведомления
 
 Show in Dynamic Island
 == Показывать в Dynamic Island
@@ -14994,7 +14910,7 @@ Show key stuck status
 == Показывать статус залипших клавиш
 
 Show kill messages
-== Показывать сообщения об убийствах
+== Показывать сообщения об убийствах и самоубийствах
 
 Show labels on status bar items
 == Показывать метки на элементах строки состояния
@@ -15064,9 +14980,6 @@ Show names in chat in team colors
 
 Show ninja skin
 == Показывать скин ниндзя
-
-Show notification bar advanced settings
-== Показывать расширенные настройки панели уведомлений
 
 Show number of frozen Tees in team (0=Off, 1=Show active Tee, 2=Show frozen Tee)
 == Показывать количество замороженных Tee в команде (0=Выкл, 1=Показать активного Tee, 2=Показать замороженного Tee)
@@ -15284,9 +15197,6 @@ Show seconds on clock
 Show server chat messages
 == Показывать серверные сообщения чата
 
-Show server help and usage messages
-== Показывать справку и сообщения об использовании сервера
-
 Show server prompts and Echo messages as popups
 == Show server prompts and Echo messages as popups
 
@@ -15481,9 +15391,6 @@ Show unfreeze tile outlines
 
 Show unhookable tile outlines
 == Показывать контуры блоков, за которые нельзя зацепиться
-
-Show unknown server messages
-== Показывать неизвестные сообщения сервера
 
 Show unpredictable shadow tee (0 = off, 1 = self, 2 = others only, 3 = all)
 == Показывать непредсказуемого теневого ти (0 = выкл, 1 = себя, 2 = только других, 3 = всех)
@@ -15697,6 +15604,9 @@ Simple noise reduction strength
 
 Singing
 == Пение
+
+Singing key
+== Клавиша пения
 
 Size
 == Размер
@@ -16670,8 +16580,8 @@ System message color
 System message text gradient color
 == Цвет градиента текста системных сообщений
 
-System prompts follow the chat system message color and Echo follows its original chat color; category filters and notification background live under "Personal adjustments".
-== Системные подсказки наследуют цвет системных сообщений чата, а Echo — исходный цвет чата; фильтры категорий и фон уведомлений находятся в разделе «Индивидуальные настройки».
+System prompts follow the chat system message color and Echo follows its original chat color; notification background and appearance settings live under "Personal adjustments".
+== Системные подсказки наследуют цвет системных сообщений чата, а Echo — исходный цвет чата; фон уведомлений и настройки внешнего вида находятся в разделе «Индивидуальные настройки».
 
 Tab / Enter: apply · Up/Down: select
 == Tab / Enter: применить · вверх/вниз: выбор
@@ -16679,8 +16589,35 @@ Tab / Enter: apply · Up/Down: select
 Take a screenshot
 == Сделать скриншот
 
-Take photo
-== Сделать снимок
+Take over basic server info: join/leave messages, version/Git hash, official links, server rules
+== Перехватывать базовую информацию сервера: сообщения о входе/выходе, версию/Git-хэш, официальные ссылки, правила сервера
+
+Take over basic server information
+== Перехватывать базовую информацию сервера
+
+Take over Echo messages
+== Перехватывать сообщения Echo
+
+Take over important server prompts
+== Перехватывать важные подсказки сервера
+
+Take over important server prompts: team save/load, invites, timeout protection, rescue/swap, votes, status changes, solo area hints
+== Перехватывать важные подсказки сервера: сохранение/загрузка команды, приглашения, защита от тайм-аута, спасение/замена, голосования, изменения статуса, подсказки одиночной зоны
+
+Take over server help and usage messages
+== Перехватывать справку и сообщения об использовании сервера
+
+Take over server help and usage: /practicecmdlist, /rescue modes, emote commands, map vote examples
+== Перехватывать справку и примеры использования сервера: /practicecmdlist, режимы /rescue, команды эмоций, примеры голосования за карту
+
+Take over server information
+== Перехватывать информацию сервера
+
+Take over server messages not matching any known category (displayed as raw text)
+== Перехватывать сообщения сервера, не подходящие ни под одну известную категорию (как есть, без изменений)
+
+Take over unknown server messages
+== Перехватывать неизвестные сообщения сервера
 
 Taper trail ends
 == Сужающиеся концы следа
@@ -16913,9 +16850,6 @@ Tee trail style (0=Original, 1=Manga, 2=Magic, 3=Pixel, 4=Legacy manga, 5=Legacy
 Tee Trails
 == Следы ти
 
-Tee trails
-== Следы Tee
-
 Tees per side
 == Tee на сторону
 
@@ -17086,6 +17020,9 @@ Text color mode
 
 Text color mode: 0 white, 1 black, 2 rainbow, 3 custom
 == Режим цвета текста: 0=белый, 1=чёрный, 2=радуга, 3=пользовательский
+
+Text files
+== Текстовые файлы
 
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 == Текст следует выбранному режиму, а не поверхности, поэтому белый текст на светлой поверхности нечитаем по замыслу.
@@ -17339,9 +17276,6 @@ This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 == Сохраняется для совместимости. При записи сейчас применяется только уровень микрофона, заданный вручную.
 
-This map path cannot be used.
-== Этот путь к карте нельзя использовать.
-
 This name cannot be used for files and folders
 == Это имя нельзя использовать для файлов и папок
 
@@ -17356,9 +17290,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == У этого игрока нет клана. Переключитесь на «По игроку», чтобы добавить его.
-
-This pose file does not record a map. Choose the map used for rendering.
-== Этот файл поз не содержит карты. Выберите карту для рендера.
 
 This save exists, but you are not part of it. 
 == Это сохранение существует, но вы не в его составе.
@@ -17840,11 +17771,17 @@ Trail alpha
 Trail color
 == Цвет следа
 
+Trail color mode
+== Режим цвета следа
+
 Trail length
 == Длина следа
 
 Trail opacity
 == Непрозрачность следа
+
+Trail style
+== Стиль следа
 
 Trail width
 == Ширина следа
@@ -18029,8 +17966,8 @@ Turn on "Enable dummy window", then set "Dummy window size" and "Dummy window zo
 Turn on "Enable Gores mode" or let "Auto enable in Gores mode" do it, pick options like "Auto weapon switch", and bind "Gores mode key".
 == Включите режим Gores вручную или доверьте это автовключению в режиме Gores, выберите параметры вроде авто-смены оружия и назначьте клавишу режима Gores.
 
-Turn on "Enable HUD notification bar", then choose "Show important server prompts as notifications" or "Route Echo messages to notifications"; "Personal adjustments" holds display duration, text size, animation and colors.
-== Включите «Включить панель уведомлений HUD», затем выберите «Показывать важные подсказки сервера как уведомления» или «Направлять сообщения Echo в уведомления»; в «Индивидуальные настройки» задаются время показа, размер текста, анимация и цвета.
+Turn on "Enable HUD notification bar", then choose "Take over server information" or "Take over Echo messages"; server-message categories toggle under "Take over server information", while "Personal adjustments" holds display duration, text size, animation and colors.
+== Включите «Включить панель уведомлений HUD», затем выберите «Перехватывать информацию сервера» или «Перехватывать сообщения Echo»; категории сообщений сервера переключаются под «Перехватывать информацию сервера», а в «Индивидуальные настройки» задаются время показа, размер текста, анимация и цвета.
 
 Turn on "Enable pie menu", bind the "Pie menu" command on the Bind page, then hold that key near a player and release on an option. Drag options between the two lists to show or hide them.
 == Включите «Включить круговое меню», назначьте команду «Круговое меню» на странице «Привязка», затем удерживайте эту клавишу рядом с игроком и отпустите на нужном пункте. Перетаскивайте пункты между двумя списками, чтобы показать или скрыть их.
@@ -18112,12 +18049,6 @@ Type
 
 Type a folder path
 == Введите путь к папке
-
-Type a map name or choose one from the list.
-== Введите имя карты или выберите её из списка.
-
-Type a map name or pick one below
-== Введите имя карты или выберите ниже
 
 Type a word; results filter as you type across cards and config names.
 == Введите слово — результаты фильтруются по мере ввода, охватывая карточки и названия конфигов.
@@ -18647,12 +18578,6 @@ Use new smoothing algorithm
 Use ninja or dark skin in frozen Tee HUD
 == Использовать скин ниндзя или тёмный скин в HUD замороженных Tee
 
-Use notification bar category filter
-== Использовать фильтрацию по категориям в панели уведомлений
-
-Use notification category filters
-== Использовать фильтры категорий уведомлений
-
 Use old chat style
 == Использовать старый стиль чата
 
@@ -18695,6 +18620,9 @@ Use sounds
 Use style colors
 == Использовать цвета стиля
 
+Use style colors (fixed built-in palette; off follows Tee colors)
+== Цвета стиля (фиксированная встроенная палитра; выкл. — цвет Tee)
+
 Use team colors for name plates
 == Использовать цвета команды для табличек с именами
 
@@ -18706,9 +18634,6 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Для прокрутки списка используйте режим курсора таблицы
-
-Use the selected tee trail style palette
-== Использовать палитру выбранного стиля следа Tee
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Используйте это после `add_favorite` для группировки избранного. Начните с `begin_favorite_group`
@@ -18856,9 +18781,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== Просмотреть выбранный файл поз
 
 Violet gradient
 == Фиолетовый градиент
@@ -19184,8 +19106,8 @@ Weapons
 Website
 == Веб-сайт
 
-Welcome to DDNet
-== Добро пожаловать в DDNet
+Welcome to DDRaceNetwork
+== Добро пожаловать в DDRaceNetwork
 
 What level DDRace binding is set to (automatic, you don't need to use it).
 == Какой уровень привязки DDRace установлен (автоматически, вам не нужно его использовать).
@@ -19417,6 +19339,9 @@ Word list file
 
 Word list file exceeds 2 MiB.
 == Файл списка слов превышает 2 MiB.
+
+Word list file path (.txt/.log/.csv/.md)
+== Путь к файлу списка слов (.txt/.log/.csv/.md)
 
 Word list must be UTF-8 text without NUL characters.
 == Список слов должен быть текстом UTF-8 без символов NUL.
@@ -20006,10 +19931,6 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == Подсвечивать удержание молотка и крюка при заморозке
-
-[card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== При достижении лимита старые файлы удаляются, поэтому скопируйте нужные демо в другое место. Бюджет пикселей для скриншота позы находится не здесь, а в окне рендеринга файла .poses.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

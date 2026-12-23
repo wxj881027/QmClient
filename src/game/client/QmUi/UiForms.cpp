@@ -115,7 +115,28 @@ namespace ui_widget
 				Border.a = std::max(Border.a, 0.24f);
 				Border = ResolveUiStaticBorder(Border);
 			}
-			DrawControlSurface(Ctx, Rect, Fill, Border, Radius, pBorderColorOverride != nullptr ? BorderWidthOverride : ResolveUiStaticBorderWidth(BorderWidthOverride), Corners);
+			const float BorderWidth = pBorderColorOverride != nullptr ? BorderWidthOverride : ResolveUiStaticBorderWidth(BorderWidthOverride);
+			// 填充只铺在输入框矩形内；描边以矩形边线为中点向内外各扩一半，
+			// 聚焦加粗时外缘与内缘同步变化，与非聚焦态的边框中点对齐。
+			DrawControlSurface(Ctx, Rect, Fill, ui_token::color::COLOR_TRANSPARENT, Radius, 0.0f, Corners);
+			if(BorderWidth > 0.0f && Border.a > 0.0f)
+			{
+				const ColorRGBA ScaledBorder = Ctx.m_pUi != nullptr ? Ctx.m_pUi->ScaleControlAlpha(Border) : Border;
+				if(ScaledBorder.a > 0.0f)
+				{
+					// 居中描边一半压在输入框填充上、一半压在外层背景上；直接提交半透明描边时
+					// 两种底色各混出不同颜色，看起来像内外双色圈。先在统一的当前表面上把
+					// 描边合成为不透明色，再以 alpha=1 提交，整圈覆盖底层且颜色一致。
+					const ColorRGBA RingColor = CompositeUiSurface(ScaledBorder, CUiScopedSurfaceText::CurrentSurface()).WithAlpha(1.0f);
+					SRoundedSurfaceParams BorderParams;
+					BorderParams.m_Radius = Radius;
+					BorderParams.m_BorderWidth = BorderWidth;
+					BorderParams.m_ShapeExpand = BorderWidth * 0.5f;
+					BorderParams.m_BorderOnly = true;
+					BorderParams.m_Corners = Corners;
+					DrawRoundedSurface(Ctx, Rect, ui_token::color::COLOR_TRANSPARENT, RingColor, BorderParams);
+				}
+			}
 		}
 
 		bool NumericFieldTextIsInfinite(const char *pText)
@@ -296,7 +317,9 @@ namespace ui_widget
 		const float FontSize = Options.m_FontSize > 0.0f ? std::min(Options.m_FontSize, Rect.h * CUi::ms_FontmodHeight) :
 								   Rect.h * CUi::ms_FontmodHeight * ui_token::control::ICON_INK_RATIO;
 		const float BodySize = FontSize > 0.0f ? FontSize : ui_token::control::BodySizeFromScale(Ctx.m_UiScale);
-		const SInputFieldLayout Layout = ResolveInputFieldLayout(Rect, HasIcon, Clearable, Ctx.m_UiScale, InlineTrailingText ? 0.0f : TrailingWidth, BodySize, Options.m_MinTextWidth);
+		const float ActionSlotHeight = Options.m_ActionSlotHeight > 0.0f ? Options.m_ActionSlotHeight :
+										   (Options.m_Mode == EInputFieldMode::MULTILINE ? std::max(18.0f * std::max(Ctx.m_UiScale, 0.1f), BodySize / CUi::ms_FontmodHeight) : 0.0f);
+		const SInputFieldLayout Layout = ResolveInputFieldLayout(Rect, HasIcon, Clearable, Ctx.m_UiScale, InlineTrailingText ? 0.0f : TrailingWidth, BodySize, Options.m_MinTextWidth, ActionSlotHeight);
 		if(pLayout != nullptr)
 			*pLayout = Layout;
 		const bool ShowClear = Layout.m_ClearRect.w > 0.0f &&
@@ -431,7 +454,12 @@ namespace ui_widget
 		{
 			const CQmCardLabelHintScope PreserveInput(Ctx.m_pUi, !RenderOnly && Ctx.m_pUi->CardLabelHintsEnabled());
 			if(Options.m_Mode == EInputFieldMode::MULTILINE)
-				Changed = Ctx.m_pUi->DoEditBoxMultiLine(pInput, &TextRect, FontSize, Options.m_LineSpacing, TextAlign, RenderOptions);
+			{
+				// 多行从顶部起排，直接使用内容框（只横向前导/清除槽内缩，不再上下退让）；
+				// DoEditBoxMultiLine 自己再加 EDITBOX_V_SPACING，两侧不能重复算内边距。
+				CUIRect MultilineRect = Layout.m_ContentRect;
+				Changed = Ctx.m_pUi->DoEditBoxMultiLine(pInput, &MultilineRect, FontSize, Options.m_LineSpacing, TextAlign, RenderOptions);
+			}
 			else
 				Changed = Ctx.m_pUi->DoEditBox(pInput, &TextRect, FontSize, Options.m_Corners, {}, TextAlign, RenderOptions);
 		}
@@ -454,7 +482,8 @@ namespace ui_widget
 													       IGraphics::CORNER_R;
 			ActionOptions.m_Radius = Options.m_FullPill ? ClearRect.h * 0.5f : JoinedActions ? ui_token::radius::NONE :
 													   ShellRadius;
-			ActionOptions.m_UseCallerRadius = JoinedActions;
+			// 右侧动作按钮必须沿用外壳自身的圆角形状，不能由图标按钮默认半径改成半高圆。
+			ActionOptions.m_UseCallerRadius = true;
 			DrawButtonSurface(Ctx, pInput->GetClearButtonId(), ClearRect, ActionOptions);
 			const uint64_t MorphKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0xC1EA2ull, reinterpret_cast<uint64_t>(pInput->GetClearButtonId()));
 			const float Target = UndoClear ? 1.0f : 0.0f;
@@ -502,7 +531,7 @@ namespace ui_widget
 			ActionOptions.m_Corners = Options.m_FullPill ? IGraphics::CORNER_ALL : (JoinedActions ? IGraphics::CORNER_NONE : IGraphics::CORNER_R);
 			// 与清除槽同一条口径：普通单行右端与外壳对齐，FullPill 内嵌为同心正圆。
 			ActionOptions.m_Radius = Options.m_FullPill ? ActionRect.h * 0.5f : ShellRadius;
-			ActionOptions.m_UseCallerRadius = JoinedActions;
+			ActionOptions.m_UseCallerRadius = true;
 			const ColorRGBA ActionFill = DrawButtonSurface(Ctx, Options.m_pTrailingActionId, ActionRect, ActionOptions);
 			const ColorRGBA ActionIconColor = Options.m_TrailingActionSelected ?
 								  ResolveUiSurfaceIconColor(CompositeUiSurface(ActionFill, CUiScopedSurfaceText::CurrentSurface()), InputIconColor) :

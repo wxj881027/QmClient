@@ -1423,22 +1423,6 @@ turkish = "Dosya bilgileri"
 polish = "Informacje o pliku"
 
 [[message]]
-key = "Fit view"
-[message.translations]
-simplified_chinese = "适配取景"
-traditional_chinese = "適配取景"
-japanese = "全体を収める"
-korean = "화면에 맞추기"
-russian = "Вписать в кадр"
-german = "Ansicht anpassen"
-spanish = "Ajustar vista"
-french = "Ajuster la vue"
-brazilian_portuguese = "Ajustar visão"
-portuguese = "Ajustar vista"
-turkish = "Görünümü sığdır"
-polish = "Dopasuj widok"
-
-[[message]]
 key = "Folder"
 [message.translations]
 simplified_chinese = "文件夹"
@@ -1823,22 +1807,6 @@ turkish = "Anahtar kare aralığı (GOP):"
 polish = "Interwał klatek kluczowych (GOP):"
 
 [[message]]
-key = "Leave preview"
-[message.translations]
-simplified_chinese = "退出预览"
-traditional_chinese = "離開預覽"
-japanese = "プレビューを終了"
-korean = "미리보기 나가기"
-russian = "Выйти из просмотра"
-german = "Vorschau verlassen"
-spanish = "Salir de la vista previa"
-french = "Quitter l'aperçu"
-brazilian_portuguese = "Sair da prévia"
-portuguese = "Sair da pré-visualização"
-turkish = "Önizlemeden çık"
-polish = "Wyjdź z podglądu"
-
-[[message]]
 key = "Length"
 [message.translations]
 simplified_chinese = "时长"
@@ -1949,22 +1917,6 @@ brazilian_portuguese = "Valores menores significam melhor qualidade e arquivos m
 portuguese = "Valores mais baixos significam melhor qualidade e ficheiros maiores; 18 é o recomendado"
 turkish = "Düşük değerler daha iyi kalite ve daha büyük dosya anlamına gelir; 18 önerilir"
 polish = "Niższa wartość oznacza lepszą jakość i większe pliki; zalecane 18"
-
-[[message]]
-key = "Map name or path:"
-[message.translations]
-simplified_chinese = "地图名称或路径："
-traditional_chinese = "地圖名稱或路徑："
-japanese = "マップ名またはパス:"
-korean = "맵 이름 또는 경로:"
-russian = "Имя карты или путь:"
-german = "Kartenname oder Pfad:"
-spanish = "Nombre o ruta del mapa:"
-french = "Nom ou chemin de la carte :"
-brazilian_portuguese = "Nome ou caminho do mapa:"
-portuguese = "Nome ou caminho do mapa:"
-turkish = "Harita adı veya yolu:"
-polish = "Nazwa lub ścieżka mapy:"
 
 [[message]]
 key = "Map size"
@@ -2079,22 +2031,6 @@ turkish = "Ağ sürümü"
 polish = "Wersja sieciowa"
 
 [[message]]
-key = "No .map files in this folder"
-[message.translations]
-simplified_chinese = "这个文件夹里没有 .map 文件"
-traditional_chinese = "這個資料夾裡沒有 .map 檔案"
-japanese = "このフォルダーに .map ファイルはありません"
-korean = "이 폴더에 .map 파일이 없습니다"
-russian = "В этой папке нет файлов .map"
-german = "In diesem Ordner gibt es keine .map-Dateien"
-spanish = "No hay archivos .map en esta carpeta"
-french = "Aucun fichier .map dans ce dossier"
-brazilian_portuguese = "Nenhum arquivo .map nesta pasta"
-portuguese = "Nenhum ficheiro .map nesta pasta"
-turkish = "Bu klasörde .map dosyası yok"
-polish = "W tym folderze nie ma plików .map"
-
-[[message]]
 key = "No camera keyframes"
 [message.translations]
 simplified_chinese = "尚无相机关键帧"
@@ -2125,54 +2061,6 @@ brazilian_portuguese = "Nenhuma demo selecionada"
 portuguese = "Nenhuma demo selecionada"
 turkish = "Demo seçilmedi"
 polish = "Nie wybrano demo"
-
-[[message]]
-key = "No map"
-[message.translations]
-simplified_chinese = "无地图"
-traditional_chinese = "無地圖"
-japanese = "マップなし"
-korean = "맵 없음"
-russian = "Нет карты"
-german = "Keine Karte"
-spanish = "Sin mapa"
-french = "Aucune carte"
-brazilian_portuguese = "Sem mapa"
-portuguese = "Sem mapa"
-turkish = "Harita yok"
-polish = "Brak mapy"
-
-[[message]]
-key = "No map matches the typed name"
-[message.translations]
-simplified_chinese = "没有匹配输入的地图"
-traditional_chinese = "沒有符合輸入的地圖"
-japanese = "入力した名前に一致するマップはありません"
-korean = "입력한 이름과 일치하는 맵이 없습니다"
-russian = "Нет карты, совпадающей с введённым именем"
-german = "Keine Karte entspricht dem eingegebenen Namen"
-spanish = "Ningún mapa coincide con el nombre escrito"
-french = "Aucune carte ne correspond au nom saisi"
-brazilian_portuguese = "Nenhum mapa corresponde ao nome digitado"
-portuguese = "Nenhum mapa corresponde ao nome escrito"
-turkish = "Yazılan adla eşleşen harita yok"
-polish = "Żadna mapa nie pasuje do wpisanej nazwy"
-
-[[message]]
-key = "No map named '%s' was found in maps/ or downloadedmaps/"
-[message.translations]
-simplified_chinese = "在 maps/ 和 downloadedmaps/ 里没有找到名为“%s”的地图"
-traditional_chinese = "在 maps/ 和 downloadedmaps/ 裡沒有找到名為「%s」的地圖"
-japanese = "maps/ と downloadedmaps/ に「%s」という名前のマップはありませんでした"
-korean = "maps/ 및 downloadedmaps/ 에서 '%s' 이름의 맵을 찾지 못했습니다"
-russian = "Карта с именем «%s» не найдена в maps/ или downloadedmaps/"
-german = "In maps/ und downloadedmaps/ wurde keine Karte namens „%s“ gefunden"
-spanish = "No se encontró ningún mapa llamado «%s» en maps/ ni downloadedmaps/"
-french = "Aucune carte nommée « %s » n’a été trouvée dans maps/ ou downloadedmaps/"
-brazilian_portuguese = "Nenhum mapa chamado '%s' foi encontrado em maps/ ou downloadedmaps/"
-portuguese = "Nenhum mapa com o nome '%s' foi encontrado em maps/ ou downloadedmaps/"
-turkish = "maps/ veya downloadedmaps/ içinde '%s' adlı harita bulunamadı"
-polish = "Nie znaleziono mapy o nazwie „%s” w maps/ ani downloadedmaps/"
 
 [[message]]
 key = "No screenshot selected"
@@ -2335,22 +2223,6 @@ turkish = "Çıktı çözünürlüğü"
 polish = "Rozdzielczość wyjściowa"
 
 [[message]]
-key = "Output:"
-[message.translations]
-simplified_chinese = "输出："
-traditional_chinese = "輸出："
-japanese = "出力:"
-korean = "출력:"
-russian = "Вывод:"
-german = "Ausgabe:"
-spanish = "Salida:"
-french = "Sortie :"
-brazilian_portuguese = "Saída:"
-portuguese = "Saída:"
-turkish = "Çıktı:"
-polish = "Wyjście:"
-
-[[message]]
 key = "Parent Folder"
 [message.translations]
 simplified_chinese = "上级目录"
@@ -2461,54 +2333,6 @@ brazilian_portuguese = "Use um nome de arquivo diferente"
 portuguese = "Use um nome de ficheiro diferente"
 turkish = "Lütfen farklı bir dosya adı kullanın"
 polish = "Użyj innej nazwy pliku"
-
-[[message]]
-key = "Pose file"
-[message.translations]
-simplified_chinese = "合影文件"
-traditional_chinese = "合影檔案"
-japanese = "ポーズファイル"
-korean = "포즈 파일"
-russian = "Файл поз"
-german = "Posendatei"
-spanish = "Archivo de poses"
-french = "Fichier de poses"
-brazilian_portuguese = "Arquivo de poses"
-portuguese = "Ficheiro de poses"
-turkish = "Poz dosyası"
-polish = "Plik póz"
-
-[[message]]
-key = "Pose preview"
-[message.translations]
-simplified_chinese = "合影预览"
-traditional_chinese = "合影預覽"
-japanese = "ポーズプレビュー"
-korean = "포즈 미리보기"
-russian = "Просмотр поз"
-german = "Posen-Vorschau"
-spanish = "Vista previa de poses"
-french = "Aperçu des poses"
-brazilian_portuguese = "Prévia das poses"
-portuguese = "Pré-visualização das poses"
-turkish = "Poz önizlemesi"
-polish = "Podgląd póz"
-
-[[message]]
-key = "Poses"
-[message.translations]
-simplified_chinese = "姿态"
-traditional_chinese = "姿態"
-japanese = "ポーズ"
-korean = "포즈"
-russian = "Позы"
-german = "Posen"
-spanish = "Poses"
-french = "Poses"
-brazilian_portuguese = "Poses"
-portuguese = "Poses"
-turkish = "Pozlar"
-polish = "Pozy"
 
 [[message]]
 key = "Preview cut (P)"
@@ -2783,22 +2607,6 @@ turkish = "Sohbeti kaldır"
 polish = "Usuń czat"
 
 [[message]]
-key = "Render"
-[message.translations]
-simplified_chinese = "渲染"
-traditional_chinese = "渲染"
-japanese = "レンダリング"
-korean = "렌더링"
-russian = "Рендер"
-german = "Rendern"
-spanish = "Renderizar"
-french = "Rendu"
-brazilian_portuguese = "Renderizar"
-portuguese = "Renderizar"
-turkish = "Oluştur"
-polish = "Renderuj"
-
-[[message]]
 key = "Render cut to video"
 [message.translations]
 simplified_chinese = "渲染裁剪部分"
@@ -2831,22 +2639,6 @@ turkish = "Yalnızca demo"
 polish = "Tylko demo"
 
 [[message]]
-key = "Render pose file"
-[message.translations]
-simplified_chinese = "渲染合影文件"
-traditional_chinese = "算繪合影檔案"
-japanese = "ポーズファイルをレンダリング"
-korean = "포즈 파일 렌더링"
-russian = "Отрендерить файл поз"
-german = "Posendatei rendern"
-spanish = "Renderizar archivo de poses"
-french = "Rendre le fichier de poses"
-brazilian_portuguese = "Renderizar arquivo de poses"
-portuguese = "Renderizar ficheiro de poses"
-turkish = "Poz dosyasını işle"
-polish = "Wyrenderuj plik póz"
-
-[[message]]
 key = "Render preset"
 [message.translations]
 simplified_chinese = "渲染预设"
@@ -2861,22 +2653,6 @@ brazilian_portuguese = "Predefinição de renderização"
 portuguese = "Predefinição de renderização"
 turkish = "Render ön ayarı"
 polish = "Preset renderowania"
-
-[[message]]
-key = "Resolution:"
-[message.translations]
-simplified_chinese = "分辨率："
-traditional_chinese = "解析度："
-japanese = "解像度:"
-korean = "해상도:"
-russian = "Разрешение:"
-german = "Auflösung:"
-spanish = "Resolución:"
-french = "Résolution :"
-brazilian_portuguese = "Resolução:"
-portuguese = "Resolução:"
-turkish = "Çözünürlük:"
-polish = "Rozdzielczość:"
 
 [[message]]
 key = "Restore recommended"
@@ -2909,22 +2685,6 @@ brazilian_portuguese = "Salvo em Downloads/QmClient"
 portuguese = "Guardado em Transferências/QmClient"
 turkish = "İndirilenler/QmClient konumuna kaydedildi"
 polish = "Zapisano w Pobrane/QmClient"
-
-[[message]]
-key = "Scanning the map folders..."
-[message.translations]
-simplified_chinese = "正在扫描地图目录……"
-traditional_chinese = "正在掃描地圖目錄……"
-japanese = "マップフォルダーをスキャンしています..."
-korean = "맵 폴더를 검색하는 중..."
-russian = "Сканирование папок с картами..."
-german = "Kartenordner werden durchsucht..."
-spanish = "Buscando en las carpetas de mapas..."
-french = "Analyse des dossiers de cartes..."
-brazilian_portuguese = "Procurando nas pastas de mapas..."
-portuguese = "A procurar nas pastas de mapas..."
-turkish = "Harita klasörleri taranıyor..."
-polish = "Skanowanie folderów z mapami..."
 
 [[message]]
 key = "Screenshot"
@@ -3007,22 +2767,6 @@ turkish = "Ekran görüntüleri dizini"
 polish = "Katalog zrzutów ekranu"
 
 [[message]]
-key = "Search results"
-[message.translations]
-simplified_chinese = "搜索结果"
-traditional_chinese = "搜尋結果"
-japanese = "検索結果"
-korean = "검색 결과"
-russian = "Результаты поиска"
-german = "Suchergebnisse"
-spanish = "Resultados de la búsqueda"
-french = "Résultats de recherche"
-brazilian_portuguese = "Resultados da pesquisa"
-portuguese = "Resultados da pesquisa"
-turkish = "Arama sonuçları"
-polish = "Wyniki wyszukiwania"
-
-[[message]]
 key = "Segment length (s)"
 [message.translations]
 simplified_chinese = "分段时长（秒）"
@@ -3055,22 +2799,6 @@ turkish = "Segment ısınması (tick)"
 polish = "Rozgrzewka segmentu (ticki)"
 
 [[message]]
-key = "Select map for the pose file"
-[message.translations]
-simplified_chinese = "为合影文件选择地图"
-traditional_chinese = "為合影檔案選擇地圖"
-japanese = "ポーズファイルのマップを選択"
-korean = "포즈 파일 맵 선택"
-russian = "Выбор карты для файла поз"
-german = "Karte für die Posendatei wählen"
-spanish = "Seleccionar mapa para el archivo de poses"
-french = "Choisir une carte pour le fichier de poses"
-brazilian_portuguese = "Selecionar mapa para o arquivo de poses"
-portuguese = "Selecionar mapa para o ficheiro de poses"
-turkish = "Poz dosyası için harita seç"
-polish = "Wybierz mapę dla pliku póz"
-
-[[message]]
 key = "Selection"
 [message.translations]
 simplified_chinese = "已选项"
@@ -3085,38 +2813,6 @@ brazilian_portuguese = "Seleção"
 portuguese = "Seleção"
 turkish = "Seçim"
 polish = "Wybór"
-
-[[message]]
-key = "Sharpen"
-[message.translations]
-simplified_chinese = "锐化"
-traditional_chinese = "銳利化"
-japanese = "シャープン"
-korean = "샤픈"
-russian = "Резкость"
-german = "Schärfen"
-spanish = "Enfocar"
-french = "Netteté"
-brazilian_portuguese = "Nitidez"
-portuguese = "Nitidez"
-turkish = "Keskinleştirme"
-polish = "Wyostrzanie"
-
-[[message]]
-key = "Show entity layer"
-[message.translations]
-simplified_chinese = "显示实体层"
-traditional_chinese = "顯示實體層"
-japanese = "エンティティレイヤーを表示"
-korean = "엔티티 레이어 표시"
-russian = "Показывать слой объектов"
-german = "Objekt-Ebene anzeigen"
-spanish = "Mostrar capa de entidades"
-french = "Afficher le calque des entités"
-brazilian_portuguese = "Mostrar camada de entidades"
-portuguese = "Mostrar camada de entidades"
-turkish = "Varlık katmanını göster"
-polish = "Pokaż warstwę obiektów"
 
 [[message]]
 key = "Show key presses"
@@ -3343,22 +3039,6 @@ turkish = "Geçerli demoyu durdur"
 polish = "Zatrzymaj bieżące demo"
 
 [[message]]
-key = "Take photo"
-[message.translations]
-simplified_chinese = "拍一张"
-traditional_chinese = "拍一張"
-japanese = "撮影"
-korean = "사진 찍기"
-russian = "Сделать снимок"
-german = "Foto aufnehmen"
-spanish = "Tomar foto"
-french = "Prendre une photo"
-brazilian_portuguese = "Tirar foto"
-portuguese = "Tirar fotografia"
-turkish = "Fotoğraf çek"
-polish = "Zrób zdjęcie"
-
-[[message]]
 key = "The watermarked screenshot was saved next to the original"
 [message.translations]
 simplified_chinese = "带水印的截图已保存到原图旁边"
@@ -3373,38 +3053,6 @@ brazilian_portuguese = "A captura com marca d'água foi salva ao lado da origina
 portuguese = "A captura com marca de água foi guardada ao lado da original"
 turkish = "Filigranlı ekran görüntüsü orijinalin yanına kaydedildi"
 polish = "Zrzut z dodanym znakiem wodnym zapisano obok oryginału"
-
-[[message]]
-key = "This map path cannot be used."
-[message.translations]
-simplified_chinese = "这个地图路径不能使用。"
-traditional_chinese = "這個地圖路徑不能使用。"
-japanese = "このマップパスは使用できません。"
-korean = "이 맵 경로는 사용할 수 없습니다."
-russian = "Этот путь к карте нельзя использовать."
-german = "Dieser Kartenpfad kann nicht verwendet werden."
-spanish = "Esta ruta de mapa no se puede usar."
-french = "Ce chemin de carte ne peut pas être utilisé."
-brazilian_portuguese = "Este caminho de mapa não pode ser usado."
-portuguese = "Este caminho de mapa não pode ser utilizado."
-turkish = "Bu harita yolu kullanılamaz."
-polish = "Tej ścieżki mapy nie można użyć."
-
-[[message]]
-key = "This pose file does not record a map. Choose the map used for rendering."
-[message.translations]
-simplified_chinese = "该合影文件没有记录地图，请选择用于渲染的地图。"
-traditional_chinese = "該合影檔案沒有記錄地圖，請選擇用於渲染的地圖。"
-japanese = "このポーズファイルにはマップが記録されていません。レンダリングに使うマップを選択してください。"
-korean = "이 포즈 파일에는 맵이 기록되어 있지 않습니다. 렌더링에 사용할 맵을 선택하세요."
-russian = "Этот файл поз не содержит карты. Выберите карту для рендера."
-german = "Diese Posendatei enthält keine Karte. Wähle die Karte für das Rendern."
-spanish = "Este archivo de poses no guarda un mapa. Elige el mapa que se usará al renderizar."
-french = "Ce fichier de poses ne contient pas de carte. Choisissez la carte à utiliser pour le rendu."
-brazilian_portuguese = "Este arquivo de poses não registra um mapa. Escolha o mapa usado para renderizar."
-portuguese = "Este ficheiro de poses não regista um mapa. Escolha o mapa usado para renderizar."
-turkish = "Bu poz dosyası bir harita kaydetmiyor. İşlemede kullanılacak haritayı seçin."
-polish = "Ten plik póz nie zawiera mapy. Wybierz mapę używaną do renderowania."
 
 [[message]]
 key = "Ticks played without recording before each segment so effects and chat state match the segment start. 50 ticks equal one second."
@@ -3501,38 +3149,6 @@ brazilian_portuguese = "Superior direito"
 portuguese = "Superior direito"
 turkish = "Sağ üst"
 polish = "Prawy górny"
-
-[[message]]
-key = "Type a map name or choose one from the list."
-[message.translations]
-simplified_chinese = "请先填写地图名或从列表中选择。"
-traditional_chinese = "請先填寫地圖名或從列表中選擇。"
-japanese = "マップ名を入力するか、リストから選んでください。"
-korean = "맵 이름을 입력하거나 목록에서 선택하세요."
-russian = "Введите имя карты или выберите её из списка."
-german = "Gib einen Kartennamen ein oder wähle eine aus der Liste."
-spanish = "Escribe el nombre de un mapa o elige uno de la lista."
-french = "Saisissez un nom de carte ou choisissez-en une dans la liste."
-brazilian_portuguese = "Digite o nome de um mapa ou escolha um da lista."
-portuguese = "Escreva o nome de um mapa ou escolha um da lista."
-turkish = "Bir harita adı yazın veya listeden birini seçin."
-polish = "Wpisz nazwę mapy lub wybierz ją z listy."
-
-[[message]]
-key = "Type a map name or pick one below"
-[message.translations]
-simplified_chinese = "输入地图名，或在下方选择"
-traditional_chinese = "輸入地圖名，或在下方選擇"
-japanese = "マップ名を入力するか、下から選んでください"
-korean = "맵 이름을 입력하거나 아래에서 선택하세요"
-russian = "Введите имя карты или выберите ниже"
-german = "Kartennamen eingeben oder unten auswählen"
-spanish = "Escribe el nombre de un mapa o elige uno abajo"
-french = "Saisissez un nom de carte ou choisissez-en une ci-dessous"
-brazilian_portuguese = "Digite o nome de um mapa ou escolha um abaixo"
-portuguese = "Escreva o nome de um mapa ou escolha um abaixo"
-turkish = "Harita adı yazın veya aşağıdan seçin"
-polish = "Wpisz nazwę mapy lub wybierz ją poniżej"
 
 [[message]]
 key = "Unable to delete %d selected items. The first failing item was '%s'."
@@ -3773,22 +3389,6 @@ brazilian_portuguese = "Qualidade do vídeo (CRF)"
 portuguese = "Qualidade do vídeo (CRF)"
 turkish = "Video kalitesi (CRF)"
 polish = "Jakość wideo (CRF)"
-
-[[message]]
-key = "View the selected pose file"
-[message.translations]
-simplified_chinese = "查看选中的合影文件"
-traditional_chinese = "檢視選取的合影檔案"
-japanese = "選択したポーズファイルを表示"
-korean = "선택한 포즈 파일 보기"
-russian = "Просмотреть выбранный файл поз"
-german = "Ausgewählte Posendatei ansehen"
-spanish = "Ver el archivo de poses seleccionado"
-french = "Afficher le fichier de poses sélectionné"
-brazilian_portuguese = "Ver o arquivo de poses selecionado"
-portuguese = "Ver o ficheiro de poses selecionado"
-turkish = "Seçili poz dosyasını görüntüle"
-polish = "Pokaż wybrany plik póz"
 
 [[message]]
 key = "Watermark"

@@ -4,7 +4,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
-const ASSET_SCHEMA = '3';
+const ASSET_SCHEMA = '4';
 const PREFERENCES_NAME = 'qmclient_engine_assets';
 const INSTALLED_VERSION = 'installedVersion';
 const LOG_TAG = 'QmClientAssets';
@@ -78,9 +78,12 @@ function logSentinels(directory: string): boolean {
 export function ensureEngineAssets(context: common.UIAbilityContext): string {
   const directory = `${context.filesDir}/engine`;
   const store = preferences.getPreferencesSync(context, { name: PREFERENCES_NAME });
-  const versionCode = bundleManager.getBundleInfoForSelfSync(
-    bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionCode;
-  const expectedVersion = `${versionCode}:${ASSET_SCHEMA}`;
+  const bundleInfo = bundleManager.getBundleInfoForSelfSync(
+    bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+  // HAP 覆盖安装后沙箱内的引擎资源也要随包刷新：只比较 versionCode 和手写的
+  // 资源 schema，会让同版本重装（例如本地调试包）或未抬版本号的更新跳过复制，
+  // 导致新增语言包、地图与配置资源继续沿用旧文件。updateTime 每次安装都会变化。
+  const expectedVersion = `${bundleInfo.versionCode}:${bundleInfo.updateTime}:${ASSET_SCHEMA}`;
   const installedVersion = store.getSync(INSTALLED_VERSION, '') as string;
 
   if (installedVersion === expectedVersion && logSentinels(directory)) {

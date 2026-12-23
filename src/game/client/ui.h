@@ -86,19 +86,28 @@ inline CUIRect QmUiSquareIconButtonRect(const CUIRect &Rect)
 	return CUIRect{Rect.x + (Rect.w - Side) * 0.5f, Rect.y + (Rect.h - Side) * 0.5f, Side, Side};
 }
 
-constexpr int UiGaussianBlurTargetDimension(int ScreenDimension)
+constexpr int UiGaussianBlurCaptureDimension(int ScreenDimension)
 {
-	return ScreenDimension > 0 ? ScreenDimension / 2 + ScreenDimension % 2 : 0;
+	return ScreenDimension > 0 ? ScreenDimension / 2 + (ScreenDimension % 2 != 0) : 0;
 }
 
-// 长边不超过 2560 时，噪点按原生像素生成，避免放大磨砂颗粒。
-// 其余情况与模糊源同尺寸，宽高均为屏幕的一半。
+constexpr int UiGaussianBlurTargetDimension(int ScreenDimension)
+{
+	return ScreenDimension > 0 ? ScreenDimension / 4 + (ScreenDimension % 4 != 0) : 0;
+}
+
+// 噪点模式需要把最终模糊目标保持在原生像素（超 2560 时等比半分辨率），
+// 避免 1/4 缓冲放大后把磨砂颗粒糊成粗大色块；其余模式维持 1/4 尺寸。
 constexpr ivec2 UiBlurDestinationSize(int ScreenWidth, int ScreenHeight, IGraphics::EBlurMode Mode)
 {
 	if(ScreenWidth <= 0 || ScreenHeight <= 0)
 		return ivec2(0, 0);
-	if(Mode == IGraphics::EBlurMode::NOISE && ScreenWidth <= 2560 && ScreenHeight <= 2560)
+	if(Mode == IGraphics::EBlurMode::NOISE)
+	{
+		if(ScreenWidth > 2560 || ScreenHeight > 2560)
+			return ivec2(ScreenWidth / 2 + ScreenWidth % 2, ScreenHeight / 2 + ScreenHeight % 2);
 		return ivec2(ScreenWidth, ScreenHeight);
+	}
 	return ivec2(UiGaussianBlurTargetDimension(ScreenWidth), UiGaussianBlurTargetDimension(ScreenHeight));
 }
 
@@ -890,7 +899,8 @@ private:
 	std::vector<float> m_vGaussianBlurScopeAlphas;
 	int m_GaussianBlurSuppressionDepth = 0;
 	IGraphics::CRenderTargetHandle m_GaussianBlurSource;
-	std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_LEVELS> m_aGaussianBlurTemporary;
+	IGraphics::CRenderTargetHandle m_GaussianBlurCapture;
+	std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS> m_aGaussianBlurTemporary;
 	IGraphics::CRenderTargetHandle m_GaussianBlurTarget;
 	// 世界/菜单背景离屏层：多采样附件在 End 时 resolve，模糊只采样 resolve 图。
 	IGraphics::CRenderTargetHandle m_BackgroundLayerTarget;
@@ -904,9 +914,12 @@ private:
 	uint64_t m_OverlayBlurFrame = 0;
 	int m_GaussianBlurWidth = 0;
 	int m_GaussianBlurHeight = 0;
+	int m_GaussianBlurCaptureWidth = 0;
+	int m_GaussianBlurCaptureHeight = 0;
 	int m_GaussianBlurTargetWidth = 0;
 	int m_GaussianBlurTargetHeight = 0;
 	int m_GaussianBlurMode = -1;
+	int m_GaussianBlurLevels = 0;
 	bool m_GaussianBlurPrepared = false;
 	uint64_t m_GaussianBlurPreparedFrame = 0;
 	// 记录显式指定的离屏目标。同一帧切换来源后要重新生成模糊。

@@ -4,6 +4,10 @@
 	<dict>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>English</string>
+		<key>CFBundleName</key>
+		<string>${QMCLIENT_VERSION_PRODUCT_NAME}</string>
+		<key>CFBundleDisplayName</key>
+		<string>${QMCLIENT_VERSION_PRODUCT_NAME}</string>
 		<key>CFBundleExecutable</key>
 		<string>${CLIENT_EXECUTABLE}</string>
 		<key>CFBundleIconFile</key>
@@ -14,15 +18,19 @@
 		<string>APPL</string>
 		<key>CFBundleSignature</key>
 		<string>????</string>
+		<key>CFBundleShortVersionString</key>
+		<string>${QMCLIENT_VERSION_NUMBER}</string>
 		<key>CFBundleVersion</key>
-		<string>${PROJECT_VERSION}</string>
+		<string>${QMCLIENT_BUNDLE_VERSION}</string>
+		<key>NSHumanReadableCopyright</key>
+		<string>${QMCLIENT_LEGAL_COPYRIGHT}</string>
 		<key>CFBundleIdentifier</key>
-		<string>org.DDNetClient.app</string>
+		<string>com.qmclient.client</string>
 		<key>CFBundleURLTypes</key>
 		<array>
 			<dict>
 				<key>CFBundleURLName</key>
-				<string>DDNet server link</string>
+				<string>QmClient server link</string>
 				<key>CFBundleURLSchemes</key>
 				<array>
 					<string>ddnet</string>
@@ -33,18 +41,18 @@
 		<array>
 			<dict>
 				<key>CFBundleTypeName</key>
-				<string>DDNet demo</string>
+				<string>QmClient demo</string>
 				<key>CFBundleTypeRole</key>
-				<string>DDNet demo viewer</string>
+				<string>QmClient demo viewer</string>
 				<key>LSItemContentTypes</key>
 				<array>
 					<string>dyn.ah62d4rv4ge80k3prr6</string>
 					<string>public.data</string>
 				</array>
 				<key>CFBundleTypeName</key>
-				<string>DDNet map</string>
+				<string>QmClient map</string>
 				<key>CFBundleTypeRole</key>
-				<string>DDNet map editor</string>
+				<string>QmClient map editor</string>
 				<key>LSItemContentTypes</key>
 				<array>
 					<string>dyn.ah62d4rv4ge8042pu</string>

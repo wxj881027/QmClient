@@ -25,9 +25,15 @@
   #define SetupArch "x64compatible"
 #endif
 
+#if Pos("-preview.", AppVersion) > 0
+  #define ProductName "QmClient Nightly"
+#else
+  #define ProductName "QmClient"
+#endif
+
 [Setup]
 AppId={#SetupAppId}
-AppName=QmClient
+AppName={#ProductName}
 AppVersion={#AppVersion}
 AppPublisher=QmClient
 AppPublisherURL=https://github.com/wxj881027/QmClient
@@ -35,7 +41,7 @@ AppSupportURL=https://github.com/wxj881027/QmClient/issues
 AppUpdatesURL=https://github.com/wxj881027/QmClient/releases
 AppCopyright=Copyright (C) DDNet Team; QmClient fork modifications
 ; 系统设置的应用列表只显示名称；版本由 DisplayVersion 承担，不再重复“版本 X.Y”。
-UninstallDisplayName=QmClient
+UninstallDisplayName={#ProductName}
 DefaultDirName={localappdata}\Programs\QmClient
 DefaultGroupName={#SetupGroupName}
 ; 自动更新走正常向导（updater 不再传 /SILENT）：跳过欢迎页，
@@ -55,7 +61,7 @@ WizardStyle=modern
 SetupIconFile=assets\setup-icon.ico
 WizardImageFile=assets\wizard-side.png
 WizardSmallImageFile=assets\wizard-small.png
-UninstallDisplayIcon={app}\QmClient-Uninstaller.exe
+UninstallDisplayIcon={app}\DDNet.exe
 CloseApplications=yes
 RestartApplications=no
 DisableProgramGroupPage=yes

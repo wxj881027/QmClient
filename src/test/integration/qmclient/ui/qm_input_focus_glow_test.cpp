@@ -6,6 +6,7 @@
 
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
 
 #include <gtest/gtest.h>
@@ -18,11 +19,11 @@
 
 namespace
 {
-	// 光晕在设备边界上的唯一特征：只描边（填充丢弃）且边框有颜色。
-	// 外壳自己是「有填充 + 有描边」，两者不会混淆。
+	// 光晕在设备边界上的唯一特征：只描边、带羽化衰减且边框有颜色。
+	// 外壳聚焦描边同样只描边，但不带衰减带，不能算作光晕。
 	bool IsGlowSurface(const IGraphics::SRoundedRectSdfParams &Surface)
 	{
-		return Surface.m_GradientParams2.y > 0.5f && Surface.m_BorderColor.w > 0.0f;
+		return Surface.m_GradientParams2.y > 0.5f && Surface.m_GradientParams2.z > 0.0f && Surface.m_BorderColor.w > 0.0f;
 	}
 
 	std::vector<IGraphics::SRoundedRectSdfParams> CollectGlowSurfaces(const std::vector<IGraphics::SRoundedRectSdfParams> &vSurfaces)
@@ -144,16 +145,21 @@ namespace
 			return Count;
 		}
 
-		// 外壳描边的透明度：取非光晕、矩形与外壳同尺寸的那一条提交。
-		// 焦点描边会把这个值从常态灰推高到强调色，因此它同时是「焦点提示还在不在」的观察点。
+		// 外壳描边的透明度：居中描边以矩形边为中点向内外各扩一半，
+		// 因此只描边提交的外接矩形是外壳尺寸加描边宽度。
+		// 描边合成为不透明整圈后 alpha 恒为 1，这个值实际表达「外壳描边是否存在」；
+		// 静止态无边框时为 0，焦点提示开启描边后为 1。
 		float ShellBorderAlpha(const std::vector<IGraphics::SRoundedRectSdfParams> &vSurfaces) const
 		{
 			float Alpha = 0.0f;
 			for(const auto &Surface : vSurfaces)
 			{
-				if(IsGlowSurface(Surface))
+				if(IsGlowSurface(Surface) || Surface.m_GradientParams2.y <= 0.5f || Surface.m_BorderColor.a <= 0.0f)
 					continue;
-				if(std::abs(Surface.m_Rect.z - m_Rect.w) > 1.5f || std::abs(Surface.m_Rect.w - m_Rect.h) > 1.5f)
+				const float BorderWidth = Surface.m_Params.x;
+				if(BorderWidth <= 0.0f)
+					continue;
+				if(std::abs(Surface.m_Rect.z - (m_Rect.w + BorderWidth)) > 1.5f || std::abs(Surface.m_Rect.w - (m_Rect.h + BorderWidth)) > 1.5f)
 					continue;
 				Alpha = std::max(Alpha, Surface.m_BorderColor.a);
 			}
@@ -201,17 +207,37 @@ TEST_F(CInputFocusGlow, FocusedSearchFieldSubmitsInnerAndOuterHaloAroundTheShell
 	// 外层宽度由令牌上限与外壳高度共同决定，内层按比例收窄。
 	EXPECT_NEAR(OuterSpread, ui_token::glow::InputFocusSpread(m_Rect.h), 0.5f);
 
-	// 外壳本体仍然照常提交（填充 + 描边），光晕没有把它顶掉。
+	// 外壳填充与居中描边仍然照常提交，光晕没有把它顶掉。
 	UiGraphics()->m_vRoundedSubmissions.clear();
 	DrawField(&m_Search, m_Rect, ui_widget::EInputFieldMode::SEARCH);
-	bool SawShell = false;
+	bool SawShellFill = false;
+	bool SawShellBorder = false;
+	vec4 ShellBorder{};
 	for(const auto &Surface : UiGraphics()->m_vRoundedSubmissions)
 	{
-		// 外壳仍按原始矩形提交（像素对齐误差一像素以内），且不是光晕那条只描边路径。
-		if(!IsGlowSurface(Surface) && Surface.m_BorderColor.a > 0.0f && std::abs(Surface.m_Rect.z - m_Rect.w) <= 1.5f && std::abs(Surface.m_Rect.w - m_Rect.h) <= 1.5f)
-			SawShell = true;
+		if(IsGlowSurface(Surface))
+			continue;
+		if(Surface.m_GradientParams2.y <= 0.5f && std::abs(Surface.m_Rect.z - m_Rect.w) <= 1.5f && std::abs(Surface.m_Rect.w - m_Rect.h) <= 1.5f)
+			SawShellFill = true;
+		const float BorderWidth = Surface.m_Params.x;
+		if(Surface.m_GradientParams2.y > 0.5f && Surface.m_BorderColor.a > 0.0f && BorderWidth > 0.0f &&
+			std::abs(Surface.m_Rect.z - (m_Rect.w + BorderWidth)) <= 1.5f && std::abs(Surface.m_Rect.w - (m_Rect.h + BorderWidth)) <= 1.5f)
+		{
+			SawShellBorder = true;
+			ShellBorder = Surface.m_BorderColor;
+		}
 	}
-	EXPECT_TRUE(SawShell);
+	EXPECT_TRUE(SawShellFill);
+	EXPECT_TRUE(SawShellBorder);
+	// 聚焦描边合成成不透明整圈：alpha 恒为 1，RGB 是强调色压在输入框当前表面上的合成色，
+	// 内外半圈不再各自混底色而出现双色。
+	EXPECT_FLOAT_EQ(ShellBorder.a, 1.0f);
+	const SUiTheme Theme = ResolveInputFallbackTheme();
+	const ColorRGBA InputSurface = CompositeUiSurface(ResolveConfiguredInputSurface(), ui_token::color::SURFACE_BACKDROP);
+	const ColorRGBA ExpectedBorder = CompositeUiSurface(Theme.m_FocusRing, InputSurface);
+	EXPECT_NEAR(ShellBorder.r, ExpectedBorder.r, 0.01f);
+	EXPECT_NEAR(ShellBorder.g, ExpectedBorder.g, 0.01f);
+	EXPECT_NEAR(ShellBorder.b, ExpectedBorder.b, 0.01f);
 }
 
 TEST_F(CInputFocusGlow, EveryFieldModeGlowsWhenFocused)

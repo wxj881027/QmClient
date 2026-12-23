@@ -29,12 +29,18 @@ vec4 DualKawaseUpsample(vec2 SampleCoord, vec2 Texel)
 	return Result / 12.0;
 }
 
+// Karis 加权：高亮度样本权重更低，抑制高对比边缘在首级降采样时产生的闪烁。
+float KarisWeight(vec4 Color)
+{
+	return 1.0 / (1.0 + dot(Color.rgb, vec3(0.2126, 0.7152, 0.0722)));
+}
+
 void main()
 {
 	vec2 Texel = gTexelOffset;
 	if(gMode == 1)
 	{
-		float Step = float(gPass) + 0.5;
+		float Step = gPass == 0 ? 1.5 : 2.5;
 		vec2 Offset = Texel * Step;
 		FragClr = (texture(gTextureSampler, texCoord + vec2(Offset.x, Offset.y)) +
 			texture(gTextureSampler, texCoord + vec2(-Offset.x, Offset.y)) +
@@ -44,15 +50,28 @@ void main()
 	}
 	if(gMode == 2 || gMode == 3)
 	{
-		if(gPass == 0)
+		if(gPass == 0 || gPass == 4)
 		{
 			vec2 Offset = Texel * 0.5;
-			vec4 Result = texture(gTextureSampler, texCoord) * 4.0;
-			Result += texture(gTextureSampler, texCoord + vec2(-Offset.x, -Offset.y));
-			Result += texture(gTextureSampler, texCoord + vec2(Offset.x, -Offset.y));
-			Result += texture(gTextureSampler, texCoord + vec2(-Offset.x, Offset.y));
-			Result += texture(gTextureSampler, texCoord + vec2(Offset.x, Offset.y));
-			FragClr = Result / 8.0;
+			vec4 Center = texture(gTextureSampler, texCoord);
+			vec4 Corner0 = texture(gTextureSampler, texCoord + vec2(-Offset.x, -Offset.y));
+			vec4 Corner1 = texture(gTextureSampler, texCoord + vec2(Offset.x, -Offset.y));
+			vec4 Corner2 = texture(gTextureSampler, texCoord + vec2(-Offset.x, Offset.y));
+			vec4 Corner3 = texture(gTextureSampler, texCoord + vec2(Offset.x, Offset.y));
+			if(gPass == 0)
+			{
+				// 首级降采样按 Karis 权重加权；后续层（gPass == 4）保持等权盒式采样。
+				float WCenter = 4.0 * KarisWeight(Center);
+				float W0 = KarisWeight(Corner0);
+				float W1 = KarisWeight(Corner1);
+				float W2 = KarisWeight(Corner2);
+				float W3 = KarisWeight(Corner3);
+				FragClr = (Center * WCenter + Corner0 * W0 + Corner1 * W1 + Corner2 * W2 + Corner3 * W3) / (WCenter + W0 + W1 + W2 + W3);
+			}
+			else
+			{
+				FragClr = (Center * 4.0 + Corner0 + Corner1 + Corner2 + Corner3) / 8.0;
+			}
 		}
 		else
 		{

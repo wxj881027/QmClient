@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+class CQmEntityBgMapRenderJob;
 class CQmThemeIconLoadJob;
 
 class CMenuMap : public CBackgroundEngineMap
@@ -114,6 +115,9 @@ private:
 	void ProcessThemeListJob();
 	void QueueNextThemeIconLoad();
 	void QueueThemeIconLoad(CTheme &Theme);
+	bool TryQueueThemeMapPreview(CTheme &Theme);
+	void ProcessThemeMapPreviewJob();
+	void InvalidateThemeMapPreviewCache(const CTheme &Theme);
 	void ProcessThemeIconJobs();
 	void UpdateThemeLoading();
 	void InvalidateCurrentPosition();
@@ -129,11 +133,16 @@ private:
 	std::vector<CTheme> m_vThemes;
 	CQmThemeListLoadRequest m_ThemeListRequest;
 	std::vector<std::shared_ptr<CQmThemeIconLoadJob>> m_vThemeIconLoadJobs;
+	std::unique_ptr<CQmEntityBgMapRenderJob> m_pThemeMapPreviewJob;
+	std::string m_ThemeMapPreviewName;
+	std::string m_ThemeMapPreviewCachePath;
 	bool m_ThemeListLoaded = false;
+	bool m_ThemeRescanActive = false;
 	bool m_ThemeRefreshPending = false;
 
 public:
 	CMenuBackground();
+	~CMenuBackground() override;
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnInterfacesInit(CGameClient *pClient) override;
@@ -157,6 +166,7 @@ public:
 	void ChangePosition(int PositionNumber);
 
 	void RefreshThemes();
+	void RescanThemes();
 	const std::vector<CTheme> &GetThemes();
 };
 

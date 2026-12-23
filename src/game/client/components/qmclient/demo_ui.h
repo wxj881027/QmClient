@@ -271,41 +271,6 @@ namespace qm_demo_ui
 		const float PopupHeight = std::min(ContentHeight, std::max(0.0f, Screen.h - 24.0f));
 		return {Screen.x + (Screen.w - PopupWidth) * 0.5f, Screen.y + (Screen.h - PopupHeight) * 0.5f, PopupWidth, PopupHeight};
 	}
-
-	// 公共弹窗外壳固定占位：上下各 12 内边距、标题 22、标题后 6 间隔、
-	// 底部 26 按钮行 + 8 间隔。内容高度只需要算自己的部分。
-	constexpr float POPUP_CHROME_HEIGHT = 86.0f;
-
-	// 合影地图选择弹窗沿用渲染回放弹窗的行节奏（20 高、4 间距、6 分组间隔），
-	// 列表高度按可见地图条数收缩：只有一两张地图时不留整片空白，超过上限后不再长高。
-	constexpr float POSE_MAP_HINT_HEIGHT = 16.0f;
-	constexpr float POSE_MAP_ROW_HEIGHT = ui_token::settings::ROW_HEIGHT;
-	constexpr float POSE_MAP_ERROR_HEIGHT = 14.0f;
-	constexpr float POSE_MAP_GAP = ui_token::settings::ROW_GAP;
-	constexpr float POSE_MAP_LIST_GAP = 6.0f;
-	// 文件夹选择器本质是列表：一次至少给 8 行，地图多时给到 12 行，避免只有几行还要滚动。
-	constexpr int POSE_MAP_MIN_ROWS = 8;
-	constexpr int POSE_MAP_MAX_ROWS = 12;
-
-	inline int PoseMapVisibleRows(int MapCount)
-	{
-		return std::clamp(MapCount, POSE_MAP_MIN_ROWS, POSE_MAP_MAX_ROWS);
-	}
-
-	// 渲染模式在输入行下方多画四行（输出格式 / 分辨率倍数 / 锐化 / 像素预算），
-	// 列表下移，高度必须一起算。
-	constexpr int POSE_MAP_RENDER_ROWS = 4;
-
-	inline float PoseMapRenderRowsHeight(int RenderRows)
-	{
-		return RenderRows > 0 ? RenderRows * (POSE_MAP_ROW_HEIGHT + POSE_MAP_GAP) : 0.0f;
-	}
-
-	inline float PoseMapContentHeight(int MapCount, int RenderRows = 0)
-	{
-		return POSE_MAP_HINT_HEIGHT + POSE_MAP_GAP + POSE_MAP_ROW_HEIGHT + PoseMapRenderRowsHeight(RenderRows) + POSE_MAP_LIST_GAP +
-		       PoseMapVisibleRows(MapCount) * POSE_MAP_ROW_HEIGHT + POSE_MAP_GAP + POSE_MAP_ERROR_HEIGHT;
-	}
 }
 
 #endif // GAME_CLIENT_COMPONENTS_QMCLIENT_DEMO_UI_H

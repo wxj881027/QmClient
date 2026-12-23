@@ -31,6 +31,16 @@ class ReleaseVersion(NamedTuple):
 		return self.base + (f" Preview {self.preview}" if self.preview else "")
 
 	@property
+	def bundle_version(self) -> str:
+		# Apple CFBundleVersion 只接受点分数字；同版本预览必须低于正式版，
+		# 正式版 build 取 Windows/Apple 版本字段上限 65535。
+		return f"{self.major}.{self.sequence}.{self.preview or 65535}"
+
+	@property
+	def semver(self) -> str:
+		return f"{self.major}.{self.sequence}.0" + (f"-preview.{self.preview}" if self.preview else "")
+
+	@property
 	def sort_key(self) -> tuple[int, int, bool, int]:
 		return self.major, self.sequence, self.preview == 0, self.preview
 
