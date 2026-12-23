@@ -3221,26 +3221,15 @@ QmHudMapProgress::ESurface CHud::MapProgressSurface() const
 
 void CHud::EnsureMediaIslandFrameCache() const
 {
-	const uint64_t CurrentFrame = Client()->PerfFrame();
 	SHudMediaIslandFrameCache &Cache = m_MediaIslandFrameCache;
-	if(Cache.m_Valid && Cache.m_Frame == CurrentFrame)
+	if(!Cache.BeginFrame(Client()->PerfFrame()))
 		return;
 
-	Cache.Reset();
-	Cache.m_Frame = CurrentFrame;
-	Cache.m_Valid = true;
-	const bool MusicLyricsEnabled = GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NONE;
-	const bool MediaHudEnabled = g_Config.m_QmSmtcShowHud && SystemMediaControls::AnyMediaSourceEnabled(g_Config.m_QmSmtcEnable != 0, MusicLyricsEnabled);
-	const bool DetachedLyrics = g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
-	const bool HasSession = (MediaHudEnabled || DetachedLyrics) && GameClient()->m_SystemMediaControls.GetStateSnapshot(Cache.m_MediaState);
-	Cache.m_HasMediaState = MediaHudEnabled && HasSession;
-
-	const auto &Lyrics = GameClient()->m_LyricsPresentation.Frame();
-	Cache.m_LyricsActive = Lyrics.m_Active;
-	Cache.m_ShowLyrics = Lyrics.m_RowCount > 0;
-	Cache.m_LyricsRowCount = Lyrics.m_RowCount;
-	str_copy(Cache.m_aLyrics, Lyrics.m_aaRows[0], sizeof(Cache.m_aLyrics));
-	str_copy(Cache.m_aLyricsTranslation, Lyrics.m_aaRows[1], sizeof(Cache.m_aLyricsTranslation));
+	const bool MediaHudEnabled = g_Config.m_QmSmtcShowHud && SystemMediaControls::AnyMediaSourceEnabled(
+		g_Config.m_QmSmtcEnable != 0, GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NONE);
+	Cache.ReadMedia(MediaHudEnabled, GameClient()->m_SystemMediaControls);
+	Cache.ReadInlineLyrics(g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsInMediaIsland, g_Config.m_QmLyricsSeparateIsland != 0,
+		[this]() -> const auto & { return GameClient()->m_LyricsPresentation.Frame(); });
 	if(!g_Config.m_QmHudIslandEnabled)
 		return;
 	if(g_Config.m_QmShowFrozenText || g_Config.m_QmShowFrozenHud)
@@ -3267,7 +3256,7 @@ void CHud::EnsureMediaIslandFrameCache() const
 		Cache.m_HasVisible = true;
 		return;
 	}
-	if(Cache.m_SpectatorCount > 0)
+	if(Cache.m_SpectatorCount > 0 || Cache.m_HasMediaState || Cache.HasInlineLyrics())
 	{
 		Cache.m_HasVisible = true;
 		return;
@@ -3309,16 +3298,7 @@ void CHud::EnsureMediaIslandFrameCache() const
 	}
 
 	if(g_Config.m_ClShowhudTimer)
-	{
-		const SHudGameTimerInfo TimerInfo = BuildHudGameTimerInfo(*GameClient(), *Client(), TextRender(), m_Width);
-		if(TimerInfo.m_Visible)
-		{
-			Cache.m_HasVisible = true;
-			return;
-		}
-	}
-
-	Cache.m_HasVisible = (!g_Config.m_QmLyricsSeparateIsland && (Cache.m_ShowLyrics || Cache.m_LyricsActive)) || Cache.m_HasMediaState;
+		Cache.m_HasVisible = BuildHudGameTimerInfo(*GameClient(), *Client(), TextRender(), m_Width).m_Visible;
 }
 
 bool CHud::HasVisibleMediaIsland() const
@@ -3627,7 +3607,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const int64_t Now = time_get();
 	const CSystemMediaControls::SState &MediaState = m_MediaIslandFrameCache.m_MediaState;
 	const bool HasMediaState = m_MediaIslandFrameCache.m_HasMediaState;
-	const bool LyricsActive = !g_Config.m_QmLyricsSeparateIsland && m_MediaIslandFrameCache.m_LyricsActive;
+	const bool LyricsActive = m_MediaIslandFrameCache.m_LyricsActive;
 	const bool ShowMapProgress = MapProgressSurface() == QmHudMapProgress::ESurface::ISLAND;
 	if(!ShowMapProgress)
 	{
@@ -3851,9 +3831,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const bool HasSatellitePresentation = HadSatellitePresentation || HasSpectatorSatellitePresentation;
 	char aTeamBuf[32];
 	const bool ShowTeam = BuildHudTeamText(*GameClient(), aTeamBuf, sizeof(aTeamBuf));
-	const char *pLyricsIslandBuf = m_MediaIslandFrameCache.m_aLyrics;
 	const ColorRGBA &LyricsIslandColor = m_MediaIslandFrameCache.m_LyricsColor;
-	const bool ShowLyricsIslandLine = !HideLyrics && !g_Config.m_QmLyricsSeparateIsland && (m_MediaIslandFrameCache.m_ShowLyrics || LyricsActive);
+	const bool ShowLyricsIslandLine = !HideLyrics && m_MediaIslandFrameCache.HasInlineLyrics();
 	const SHudMediaIslandSwapRows SwapRows = QmHudMediaIslandSwapRows(0, TimerCapsule.m_Visible, ShowLyricsIslandLine, m_MediaIslandFrameCache.m_LyricsRowCount);
 	const auto LeftPlan = QmHudMediaIslandPlanLeftWing(HasMediaState, ShowTeam, ShowFrozenSummary, ShowRecordingStatus, ShowMapProgress, ShowInfoStack, TimerCapsule.m_Visible);
 	const bool ShowMapProgressRow = ShowMapProgress && !LeftPlan.m_MapProgressOnLeft;
@@ -5270,13 +5249,13 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			const float ContentWidth = std::max(0.0f, UnifiedWidth - BottomRowPaddingX * 2.0f);
 			if(ShowLyricsIslandLine)
 			{
-				const char *apRows[] = {pLyricsIslandBuf, m_MediaIslandFrameCache.m_aLyricsTranslation};
-				const int Count = m_MediaIslandFrameCache.m_LyricsRowCount;
-				const float LyricsProgress = GameClient()->m_LyricsPresentation.Frame().m_Progress;
+				const auto &Lyrics = GameClient()->m_LyricsPresentation.Frame();
+				const char *apRows[] = {Lyrics.m_aaRows[0], Lyrics.m_aaRows[1]};
+				const int Count = Lyrics.m_RowCount;
 				const CUIRect LyricsRect{ContentX, BottomTextY + BottomRowLineHeight * SwapRows.m_LyricsLineIndex,
 					ContentWidth, BottomRowLineHeight * std::max(1, Count)};
 				QmRenderLyricsRows(*Graphics(), *TextRender(), LyricsRect, apRows, Count, LyricsFontSize,
-					LyricsIslandColor.WithMultipliedAlpha(VisibleBottomAlpha), LyricsProgress);
+					LyricsIslandColor.WithMultipliedAlpha(VisibleBottomAlpha), Lyrics.m_Progress);
 			}
 		}
 	}
@@ -7008,8 +6987,7 @@ float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)
 	const CSystemMediaControls::SState &MediaState = *pMediaState;
 	const SQmLegacyMediaHudContent Content = QmLegacyMediaHudContent(
 		MediaState.m_aTitle[0] != '\0', MediaState.m_aArtist[0] != '\0',
-		!g_Config.m_QmLyricsSeparateIsland && m_MediaIslandFrameCache.m_ShowLyrics,
-		!g_Config.m_QmLyricsSeparateIsland && m_MediaIslandFrameCache.m_LyricsActive, m_MediaIslandFrameCache.m_LyricsRowCount);
+		m_MediaIslandFrameCache.m_LyricsRowCount > 0, m_MediaIslandFrameCache.m_LyricsActive, m_MediaIslandFrameCache.m_LyricsRowCount);
 	if(!Content.m_Visible)
 	{
 		return CenterY;
@@ -7020,10 +6998,10 @@ float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::LegacyMediaInfo, Layout.m_Panel);
 	m_LyricsIslandAnchor = QmLyricsHudAnchor(Layout.m_Panel, Layout.m_Panel, HudEditorScope.m_TargetRect);
 	m_LyricsIslandAnchorValid = true;
-	const char *pLyrics = Content.m_ShowLyrics ? m_MediaIslandFrameCache.m_aLyrics : "";
-	QmRenderLegacyMediaHud(*Ui(), *Graphics(), *TextRender(), MediaState, Content, Layout, pLyrics,
-		m_MediaIslandFrameCache.m_LyricsColor, GameClient()->m_LyricsPresentation.Frame().m_Progress, HudEditorScope.m_Corners,
-		m_MediaIslandFrameCache.m_aLyricsTranslation);
+	const auto *pLyrics = Content.m_ShowLyrics ? &GameClient()->m_LyricsPresentation.Frame() : nullptr;
+	QmRenderLegacyMediaHud(*Ui(), *Graphics(), *TextRender(), MediaState, Content, Layout, pLyrics ? pLyrics->m_aaRows[0] : "",
+		m_MediaIslandFrameCache.m_LyricsColor, pLyrics ? pLyrics->m_Progress : -1.0f, HudEditorScope.m_Corners,
+		pLyrics ? pLyrics->m_aaRows[1] : "");
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 	return Layout.m_Panel.y + Layout.m_Panel.h;
 }
@@ -8016,15 +7994,15 @@ void CHud::RenderLyricsIsland(bool HideLyrics)
 	const bool Enabled = g_Config.m_QmLyricsEnable && g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland;
 	auto &Visibility = m_LyricsVisibility;
 	const bool CanShow = Enabled && (!Attached || m_LyricsIslandAnchorValid || EditorActive);
-	const auto &Lyrics = GameClient()->m_LyricsPresentation.Frame();
-	const bool HasLyrics = CanShow && Lyrics.m_RowCount > 0;
 	if(!CanShow && Visibility.m_Position == 0.0f && !Visibility.m_TargetVisible)
 		return;
-	EnsureMediaIslandFrameCache();
+	const auto &Lyrics = GameClient()->m_LyricsPresentation.Frame();
+	const bool HasLyrics = CanShow && Lyrics.m_RowCount > 0;
+	if(HasLyrics)
+		EnsureMediaIslandFrameCache();
 	const float Dt = std::clamp(GameClient()->UiRuntimeV2()->FrameDt(), 0.0f, 0.1f);
 	const int MotionLevel = g_Config.m_QmUiMotionLevel;
-	const auto &MediaState = m_MediaIslandFrameCache.m_MediaState;
-	const bool Playing = MediaState.m_Playing;
+	const bool Playing = m_MediaIslandFrameCache.PlayingForLyrics(HasLyrics, GameClient()->m_SystemMediaControls);
 	Visibility.Update(HasLyrics, Playing, CanShow && EditorActive, Dt, MotionLevel);
 	if(Visibility.m_Presence <= 0.005f && !Visibility.m_TargetVisible)
 		return;
