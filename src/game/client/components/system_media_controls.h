@@ -596,6 +596,10 @@ public:
 	void OnShutdown() override;
 	void OnUpdate() override;
 
+#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
+	bool BackendRunning() const { return m_Worker.Running(); }
+	bool BackendStopping() const { return m_Worker.Stopping(); }
+#endif
 	bool GetStateSnapshot(SState &State) const;
 	// 读取网易云私有 v5 快照；不会把其字段合并到标准 SMTC 状态。
 	bool GetNeteaseSnapshot(QmNeteaseHook::SSnapshotV5 &Snapshot) const;

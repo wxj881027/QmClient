@@ -763,6 +763,28 @@ namespace
 	}
 }
 
+TEST(QmCatalogSearch, FeatureManagementIsAStandaloneGeneralCardInSearch)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	const auto &vGeneral = qm_card_catalog::CatalogPageStableIds("general");
+	EXPECT_EQ(std::count_if(vGeneral.begin(), vGeneral.end(), [](const char *pId) { return str_comp(pId, "qm:feature_modules") == 0; }), 1);
+	for(const char *pQuery : {"功能管理", "Feature management", "gongneng guanli"})
+	{
+		SCOPED_TRACE(pQuery);
+		const auto vResults = qm_card_catalog::SearchResultEntries(pQuery, Model);
+		const auto It = std::find_if(vResults.begin(), vResults.end(), [](const auto &Entry) {
+			return str_comp(Entry.m_pStableId, "qm:feature_modules") == 0;
+		});
+		ASSERT_NE(It, vResults.end());
+		EXPECT_STREQ(It->m_pTab, "general");
+	}
+	ExpectSearchRow(Model, "qm_3d_particles", "qm:feature_modules", "Enable 3D background particles");
+	ExpectSearchRow(Model, "qm_voice_enable", "qm:feature_modules", "Enable voice");
+	ExpectSearchRow(Model, "qm_smtc_enable", "qm:feature_modules", "Enable system media control");
+	ExpectSearchRow(Model, "qm_lyrics_enable", "qm:feature_modules", "Enable lyrics");
+}
+
 TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)
 {
 	qm_card_order::CModel Model;

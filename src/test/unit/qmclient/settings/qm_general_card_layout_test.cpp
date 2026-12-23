@@ -2,9 +2,12 @@
 
 #include <game/client/QmUi/SettingsPersonalization.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
+#include <game/client/QmUi/cards/QmFeatureModules.h>
 #include <game/client/QmUi/cards/QmRecordingCardLayout.h>
 
 #include <gtest/gtest.h>
+
+#include <string>
 
 class CQmGeneralCardLayoutTest : public ::testing::Test
 {
@@ -56,6 +59,116 @@ protected:
 		return m_RecordingLayout.Resolve(vRows, 320.0f, 0, {});
 	}
 };
+
+TEST_F(CQmGeneralCardLayoutTest, FeatureSwitchesOnlyCommitInputAndKeepPersonalSettings)
+{
+	g_Config.m_Qm3DParticles = 0;
+	g_Config.m_QmVoiceEnable = 0;
+	g_Config.m_QmSmtcEnable = 1;
+	g_Config.m_QmLyricsEnable = 1;
+	g_Config.m_Qm3DParticlesCount = 37;
+	g_Config.m_QmLyricsLanguage = 2;
+	g_Config.m_QmSmtcShowHud = 0;
+	g_Config.m_QmVoiceStereo = 1;
+	qm_feature_modules::SActivity Activity{};
+	Activity.m_MediaSupported = true;
+	Activity.m_VoiceSupported = true;
+	Activity.m_LyricsSupported = true;
+	const auto Render = [&](const char *pClicked, bool ReadOnly) {
+		CUIRect Rect{0, 0, 240, 600};
+		CSettingsContentLayoutFlow Flow(Rect);
+		qm_feature_modules::RenderRows(Flow, m_Metrics, g_Config, Activity, ReadOnly,
+			[pClicked](const auto &Feature, const CUIRect &, bool) { return str_comp(Feature.m_pId, pClicked) == 0; },
+			{}, [](const CUIRect &, const char *) {});
+	};
+	CSettingsContentLayoutCache Cache;
+	auto &vRows = Cache.ScratchDeclarations();
+	{
+		const CSettingsContentLayoutScope Declare(vRows);
+		Render("feature-voice", false);
+	}
+	const auto pLayout = Cache.Resolve(vRows, 240, 0, {});
+	{
+		const CSettingsContentLayoutScope Draw(*pLayout, ESettingsContentPass::DRAW);
+		Render("feature-voice", false);
+	}
+	const CSettingsContentLayoutScope Input(*pLayout, ESettingsContentPass::INPUT);
+	Render("feature-voice", true);
+	EXPECT_EQ(g_Config.m_QmVoiceEnable, 0);
+	Render("feature-media", false);
+	EXPECT_EQ(g_Config.m_QmSmtcEnable, 0);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 1);
+	Render("feature-lyrics", false);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 0);
+	Render("feature-media", false);
+	EXPECT_EQ(g_Config.m_QmSmtcEnable, 1);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 0);
+	Render("feature-particles", false);
+	EXPECT_EQ(g_Config.m_Qm3DParticles, 1);
+	Render("feature-voice", false);
+	EXPECT_EQ(g_Config.m_QmVoiceEnable, 1);
+	Activity.m_MediaSupported = false;
+	Render("feature-media", false);
+	EXPECT_EQ(g_Config.m_QmSmtcEnable, 1);
+	EXPECT_EQ(g_Config.m_Qm3DParticlesCount, 37);
+	EXPECT_EQ(g_Config.m_QmLyricsLanguage, 2);
+	EXPECT_EQ(g_Config.m_QmSmtcShowHud, 0);
+	EXPECT_EQ(g_Config.m_QmVoiceStereo, 1);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, MediaStatusFollowsTheWorkerWhileReenableIsPending)
+{
+	CSettingsContentLayoutCache Cache;
+	qm_feature_modules::SActivity Activity{};
+	Activity.m_MediaSupported = true;
+	g_Config.m_QmSmtcEnable = 1;
+	const auto MediaDetails = [&]() -> std::string {
+		auto &vRows = Cache.ScratchDeclarations();
+		CUIRect Rect{0, 0, 300, 0};
+		{
+			const CSettingsContentLayoutScope Declare(vRows);
+			CSettingsContentLayoutFlow Flow(Rect);
+			qm_feature_modules::RenderRows(Flow, m_Metrics, g_Config, Activity, true,
+				[](const auto &, const CUIRect &, bool) { return false; }, {}, [](const CUIRect &, const char *) {});
+		}
+		const auto pLayout = Cache.Resolve(vRows, Rect.w, 0, {});
+		const auto *pRow = pLayout->Find("feature-media-info");
+		return pRow ? pRow->m_Declaration.m_Text : "";
+	};
+	EXPECT_EQ(MediaDetails().find(Localize("Idle")), 0u);
+	Activity.m_MediaRunning = true;
+	EXPECT_EQ(MediaDetails().find(Localize("Running")), 0u);
+	Activity.m_MediaRunning = false;
+	Activity.m_MediaStopping = true;
+	g_Config.m_QmSmtcEnable = 0;
+	EXPECT_EQ(MediaDetails().find(Localize("Stopping…")), 0u);
+	g_Config.m_QmSmtcEnable = 1;
+	EXPECT_EQ(MediaDetails().find(Localize("Stopping…")), 0u);
+	Activity.m_MediaStopping = false;
+	Activity.m_MediaRunning = true;
+	EXPECT_EQ(MediaDetails().find(Localize("Running")), 0u);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, FeatureDetailsWrapBeforeTheNextSwitchInNarrowColumns)
+{
+	CSettingsContentLayoutCache Cache;
+	auto &vRows = Cache.ScratchDeclarations();
+	CUIRect Rect{0, 0, 132, 0};
+	{
+		const CSettingsContentLayoutScope Declare(vRows);
+		CSettingsContentLayoutFlow Flow(Rect);
+		qm_feature_modules::RenderRows(Flow, m_Metrics, g_Config, {}, false,
+			[](const auto &, const CUIRect &, bool) { return false; }, {}, [](const CUIRect &, const char *) {});
+	}
+	const auto pLayout = Cache.Resolve(vRows, Rect.w, 0, [](const char *, float, float Size) { return Size * 4; });
+	const auto *pDetails = pLayout->Find("feature-particles-info");
+	const auto *pNext = pLayout->Find("feature-voice");
+	ASSERT_NE(pDetails, nullptr);
+	ASSERT_NE(pNext, nullptr);
+	EXPECT_GE(pDetails->m_Rect.h, m_Metrics.m_SmallSize * 4);
+	EXPECT_LE(pDetails->m_Rect.y + pDetails->m_Rect.h, pNext->m_Rect.y);
+	EXPECT_LE(pNext->m_Rect.x + pNext->m_Rect.w, Rect.w);
+}
 
 TEST_F(CQmGeneralCardLayoutTest, RevealingASettingsRowInvalidatesSharedCardDefinitions)
 {

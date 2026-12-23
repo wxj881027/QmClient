@@ -299,6 +299,7 @@ public:
 	void ExportUiStatus(VoiceUtils::SVoiceUiStatus &Out) const NO_THREAD_SAFETY_ANALYSIS;
 	int PingMs() const { return m_PingMs.load(); }
 	float MicLevel() const { return m_MicLevel.load(); }
+	bool WorkerRunning() const { return m_Worker.HasThread() && !m_Worker.HasFailed(); }
 	bool IsSpeaking() const { return m_TxWasActive.load(); }
 	bool IsCaptureUnavailable() const { return m_CaptureUnavailable.load(); }
 	bool IsOutputUnavailable() const { return m_OutputUnavailable.load(); }

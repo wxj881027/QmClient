@@ -110,6 +110,7 @@ namespace qm_card_catalog
 			"deck:general-game",
 			"deck:general-language",
 			"deck:general-client",
+			"qm:feature_modules",
 			"deck:general-update",
 			"deck:general-recording",
 			"deck:tclient-info-files",

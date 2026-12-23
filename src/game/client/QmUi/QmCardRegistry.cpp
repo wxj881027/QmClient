@@ -222,6 +222,7 @@ namespace qm_card_registry
 			{"deck:general-game", "general", false, Localizable("Game"), "general game camera weapon 动态镜头 dongtai jingtou 平滑 pinghua 拾取切枪 shiqu qieqiang 弹药 danyao", "Configure camera, weapon, and gameplay defaults"},
 			{"deck:general-language", "general", false, Localizable("Language"), "general language localization 语言 yuyan 中文 zhongwen 英文 yingwen", "Choose the language used by the client"},
 			{"deck:general-client", "general", false, Localizable("Client"), "general client theme steam 主菜单 zhucaidan 跳过主菜单 tiaoguo 主题 zhuti 主题目录 zhuti mulu 刷新 shuaxin", "Manage client theme and menu preferences"},
+			{"qm:feature_modules", "general", false, Localizable("Feature management"), "功能管理 gongneng guanli 模块管理 mokuai guanli 性能优化 performance optional modules", Localizable("Turn off unused features and keep your settings")},
 			{"deck:general-update", "general", false, Localizable("Update"), "update channel auto check install on exit stable preview 更新 更新通道 自动检查 退出安装 版本 检查更新", "Check for updates"},
 			{"deck:general-recording", "general", false, Localizable("Demo"), "general demo screenshot video directory path csv recording 自动录像 zidong luxiang 回放保存目录 路径 截图 jietu 视频导出 计分板 jifenban 导出 daochu 录制回放", "Automate demos, screenshots, and match exports"},
 			{"deck:tclient-info-files", "general", false, "Config Files", "config files settings saves directory identities profiles war list chat binds 配置文件 peizhi wenjian 设置文件 存档密码文件 配置目录 个人身份 配置方案 peizhi fangan 战争列表 zhanzheng liebiao 聊天绑定 liaotian bangding", "Open QmClient configuration file locations"},
