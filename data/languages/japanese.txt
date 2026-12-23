@@ -824,18 +824,6 @@ Aim bind
 Air jump
 == 空中ジャンプ
 
-Alias of poses_close
-== poses_close のエイリアス
-
-Alias of poses_open
-== poses_open のエイリアス
-
-Alias of poses_render
-== poses_render のエイリアス
-
-Alias of poses_video
-== poses_video のエイリアス
-
 Alignment
 == 配置
 
@@ -6449,9 +6437,6 @@ First page in console
 Fit full replay
 == リプレイ全体を表示
 
-Fit view
-== 全体を収める
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 人数の多いサーバーでは行の高さを固定にし、ホイールでスクロールして表示します
 
@@ -8714,9 +8699,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 通常のサーバーではオフのままに。自動切り替えが武器キーを上書きするため、撃つ前に武器が変わることがあります。
 
-Leave preview
-== プレビューを終了
-
 Leave solo split mode
 == ソロスプリットモードを終了
 
@@ -8728,9 +8710,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == パスを空にすると自動検出します。状態が Steam が見つかりませんと表示されたときだけ入力してください。
-
-Leave the pose session
-== ポーズセッションを離れる
 
 Left jump
 == 左ジャンプ
@@ -9265,9 +9244,6 @@ Map folders
 
 Map name
 == マップ名
-
-Map name or path:
-== マップ名またはパス:
 
 Map not downloaded yet — join the server to preview it
 == 未ダウンロードのマップです。サーバーに参加するとプレビューできます
@@ -10268,9 +10244,6 @@ Ninja pickup
 No
 == いいえ
 
-No .map files in this folder
-== このフォルダーに .map ファイルはありません
-
 No ammunition
 == 弾切れ
 
@@ -10396,15 +10369,6 @@ No login required
 
 No Logo selected
 == ロゴ未選択
-
-No map
-== マップなし
-
-No map matches the typed name
-== 入力した名前に一致するマップはありません
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== maps/ と downloadedmaps/ に「%s」という名前のマップはありませんでした
 
 No map play history yet
 == マッププレイ履歴がまだありません
@@ -10720,6 +10684,9 @@ Ok
 
 Old chat style: no tee icons, no background
 == 古いチャットスタイル: ティーアイコンなし、背景なし
+
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== 保存上限に達すると古いファイルは削除されるので、残したいデモは別の場所にコピーしておきましょう。
 
 Old single-segment hook collision line
 == 旧式の単一セグメントフック衝突線
@@ -11072,9 +11039,6 @@ Output switch
 Output voice debug log
 == 音声デバッグログを出力
 
-Output:
-== 出力:
-
 Overall sponsor title badge color
 == 支援者称号全体の色
 
@@ -11425,9 +11389,6 @@ Pistol
 
 Pistol guide line
 == ピストル補助線
-
-Pixel budget
-== 画素予算
 
 Pixel: Layer Shift
 == ピクセル風：レイヤーシフト
@@ -11806,30 +11767,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 外部コンソール用ポート
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== ポーズキャプチャのピクセル予算（メガピクセル）（0 = 無制限）
-
-Pose file
-== ポーズファイル
-
-Pose preview
-== ポーズプレビュー
-
-Pose render fills the background with the entity layer
-== ポーズレンダリングはエンティティレイヤーで背景を埋めます
-
-Pose render output format (0 = png, 1 = webp)
-== ポーズレンダリングの出力形式（0 = png、1 = webp）
-
-Pose render supersampling scale (1-4)
-== ポーズレンダリングのスーパーサンプリング倍率（1-4）
-
-Pose render unsharp mask strength (0 = off)
-== ポーズレンダリングのアンシャープマスク強度（0 = オフ）
-
-Poses
-== ポーズ
 
 Position
 == 位置
@@ -12809,9 +12746,6 @@ Reconnect as new player
 Reconnect in %d sec
 == %d 秒後に再接続
 
-Record a MomentCap .poses scene to a video
-== MomentCap .poses シーンを動画に録画します
-
 Record chat replays.
 == チャットリプレイを録画
 
@@ -13109,12 +13043,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == ゴールに近づくと Tee の名前を自動で変更し、準備しておいた名前でゴールが記録されます。
 
-Render
-== レンダリング
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== MomentCap .poses ファイルをスクリーンショットとしてレンダリング（任意で 1-4 倍スーパーサンプリング、エンティティオーバーレイ、シャープン 0-100）
-
 Render all custom colored feet as white feet skin
 == カスタム足色をすべて白い足スキンとしてレンダリング
 
@@ -13147,9 +13075,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == ウィンドウがバックグラウンドの時にグラフィックをレンダリング
-
-Render pose file
-== ポーズファイルをレンダリング
 
 Render preset
 == レンダリングプリセット
@@ -13408,9 +13333,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == リセットするとすぐ既定値に戻るので、残したい値は先に控えておきましょう。
-
-Resolution:
-== 解像度:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == リソースプレビューのVRAM予算オーバーライド（MB、0=自動）
@@ -13841,9 +13763,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == 不確実性の持続時間を ping で拡大縮小 (100=1.0 倍)
 
-Scanning the map folders...
-== マップフォルダーをスキャンしています...
-
 Score
 == スコア
 
@@ -14015,9 +13934,6 @@ Search player name
 Search players or clans
 == プレイヤー・クランを検索
 
-Search results
-== 検索結果
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14104,9 +14020,6 @@ Select export
 
 Select map
 == マップを選択
-
-Select map for the pose file
-== ポーズファイルのマップを選択
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14513,9 +14426,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == サーバーブラウザーの名前/マップ分割で名前列に割り当てる割合（パーミル）
 
-Sharpen
-== シャープン
-
 Shield pickup range
 == シールドの取得範囲
 
@@ -14557,9 +14467,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == スタートライン通過後にベストタイムのゴーストを表示
-
-Show a MomentCap .poses file in game (no export)
-== MomentCap .poses ファイルをゲーム内で表示（書き出しなし）
 
 Show a per-character wave on text titles locally
 == 自分の画面ではテキスト称号の文字を一文字ずつ波打たせる
@@ -14815,9 +14722,6 @@ Show entities
 
 Show entities only (hide textures)
 == エンティティのみ表示（テクスチャを非表示）
-
-Show entity layer
-== エンティティレイヤーを表示
 
 Show existing saves
 == 既存のセーブを表示
@@ -16775,9 +16679,6 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == 不明なサーバーメッセージを引き継ぐ
 
-Take photo
-== 撮影
-
 Taper trail ends
 == トレイルの先端を細くする
 
@@ -17435,9 +17336,6 @@ This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 == 旧設定として保存されます。現在の録音には手動で設定したマイク音量だけが適用されます。
 
-This map path cannot be used.
-== このマップパスは使用できません。
-
 This name cannot be used for files and folders
 == この名前はファイルやフォルダーに使用できません
 
@@ -17452,9 +17350,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == このプレイヤーにはクランがありません。「プレイヤー順」に切り替えて追加してください。
-
-This pose file does not record a map. Choose the map used for rendering.
-== このポーズファイルにはマップが記録されていません。レンダリングに使うマップを選択してください。
 
 This save exists, but you are not part of it. 
 == このセーブは存在しますが、あなたは含まれていません。
@@ -18218,12 +18113,6 @@ Type
 Type a folder path
 == フォルダーのパスを入力
 
-Type a map name or choose one from the list.
-== マップ名を入力するか、リストから選んでください。
-
-Type a map name or pick one below
-== マップ名を入力するか、下から選んでください
-
 Type a word; results filter as you type across cards and config names.
 == 単語を入力すると、カードと設定名を対象に入力に合わせて結果が絞り込まれます。
 
@@ -18961,9 +18850,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== 選択したポーズファイルを表示
 
 Violet gradient
 == すみれ色のグラデーション
@@ -20114,10 +20000,6 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == 凍結中に押したままのハンマーとフックを強調表示
-
-[card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== 保存数の上限に達すると古いファイルが削除されます。残したいデモは別の場所へコピーしてください。ポーズスクリーンショットの画素予算はここではなく、.poses ファイルのレンダーダイアログにある出力和オプションです。
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

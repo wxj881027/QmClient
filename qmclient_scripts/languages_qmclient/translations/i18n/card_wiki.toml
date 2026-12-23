@@ -7605,23 +7605,6 @@ turkish = "Güncelleme ve kare hızı sınırları Grafik sayfasına taşındı;
 polish = "Limity częstotliwości aktualizacji i klatek przeniesiono na stronę Grafiki; należą one do ustawień renderowania, nie tutaj."
 
 [[message]]
-key = "Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog."
-context = "card-wiki"
-[message.translations]
-simplified_chinese = "先设一个有限的保留数量，避免长期对局把磁盘写满；想留的 demo 及时复制到别处。水印只在分享截图时需要，日常截图可以关掉。"
-traditional_chinese = "先設一個有限的保留數量，避免長期對局把磁碟寫滿；想留的 demo 及時複製到別處。水印只在分享截圖時需要，日常截圖可以關掉。"
-japanese = "保存数の上限に達すると古いファイルが削除されます。残したいデモは別の場所へコピーしてください。ポーズスクリーンショットの画素予算はここではなく、.poses ファイルのレンダーダイアログにある出力和オプションです。"
-korean = "저장 한도에 도달하면 오래된 파일이 삭제되므로 보관할 데모는 다른 곳에 복사하세요. 포즈 스크린샷 픽셀 예산은 여기에 없고 .poses 파일 렌더링 창의 출력 옵션입니다."
-russian = "При достижении лимита старые файлы удаляются, поэтому скопируйте нужные демо в другое место. Бюджет пикселей для скриншота позы находится не здесь, а в окне рендеринга файла .poses."
-german = "Sobald das Speicherlimit erreicht ist, werden alte Dateien gelöscht; kopiere Demos, die du behalten willst. Das Pixelbudget für Pose-Screenshots steht nicht hier, sondern im Render-Dialog der .poses-Datei."
-spanish = "Al alcanzar el límite se borran los archivos antiguos, así que copia aparte las demos que quieras conservar. El presupuesto de píxeles para capturas de pose no está aquí: es una opción de salida en el diálogo de renderizado de .poses."
-french = "Une fois la limite atteinte, les anciens fichiers sont supprimés : copiez ailleurs les demos à conserver. Le budget de pixels des captures de pose n'est pas ici, c'est une option de rendu dans la fenêtre des fichiers .poses."
-brazilian_portuguese = "Ao atingir o limite, arquivos antigos são excluídos; copie as demos que quiser manter. O orçamento de pixels para capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses."
-portuguese = "Ao atingir o limite, os ficheiros antigos são eliminados; copie as demos que quiser guardar. O orçamento de píxeis das capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses."
-turkish = "Kayıt sınırına ulaşıldığında eski dosyalar silinir; saklamak istediğiniz demoları başka yere kopyalayın. Poz ekran görüntüsü piksel bütçesi burada değil, .poses dosyası render penceresindeki bir çıktı seçeneğidir."
-polish = "Po osiągnięciu limitu stare pliki są usuwane, więc skopiuj dema, które chcesz zachować. Budżet pikseli zrzutu pozy nie jest tutaj: to opcja wyjściowa w oknie renderowania pliku .poses."
-
-[[message]]
 key = "Sets how much motion the interface plays (transitions, card entrance, reorder animations, scroll feel) and the shape of the text caret in every input field."
 context = "card-wiki"
 [message.translations]

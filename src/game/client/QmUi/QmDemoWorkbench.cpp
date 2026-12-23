@@ -69,7 +69,7 @@ void QmDemoClipTime(int64_t Ticks, int TickSpeed, char *pBuffer, size_t Size)
 void CMenus::SyncDemoClips()
 {
 	const bool Online = GameClient()->ReplaySessionStatus().ViewMode();
-	if((!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK) || Client()->PoseSessionActive())
+	if(!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 	const IDemoPlayer *pPlayer = PlaybackPlayer();
 	const auto &Info = *pPlayer->BaseInfo();
