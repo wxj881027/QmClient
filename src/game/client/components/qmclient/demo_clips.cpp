@@ -1,6 +1,7 @@
 #include "demo_clips.h"
 
 #include <base/fs.h>
+#include <base/io.h>
 
 #include <engine/storage.h>
 
