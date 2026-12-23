@@ -18,6 +18,7 @@ PROBE_X = 8
 PROBE_Y = 8
 PROBE_W = 512
 PROBE_H = 128
+CARD_Y = 152
 # 探针先铺纯黑底板，羽化像素落在固定底色上。
 BACKGROUND = (0, 0, 0)
 
@@ -44,6 +45,9 @@ def build_probe(*, aa: bool = True, gradient: bool = True) -> list[tuple[int, in
 	两者都是真实回归会出现的样子。
 	"""
 	pixels = [BACKGROUND] * (WIDTH * HEIGHT)
+	for y in range(CARD_Y, CARD_Y + PROBE_H):
+		start = y * WIDTH + PROBE_X
+		pixels[start : start + PROBE_W] = [(128, 128, 128)] * PROBE_W
 	# 与 shader 相同的圆角矩形 SDF；半径取高度一半，形状是两端半圆的胶囊，
 	# 但顶边中段仍是平直的，所以顶部边框应覆盖整条平直段。
 	half_x = PROBE_W / 2.0
@@ -96,6 +100,15 @@ class QmImeGradientSdfAnalysisTest(unittest.TestCase):
 		with self.assertRaises(AssertionError) as raised:
 			assert_metrics(metrics)
 		self.assertIn("gradient span too small", str(raised.exception))
+
+	def test_single_pixel_seams_inside_card_fail(self):
+		pixels = build_probe()
+		for x in range(PROBE_X + 30, PROBE_X + 130):
+			pixels[(CARD_Y + 30) * WIDTH + x] = (136, 136, 136)
+		for y in range(CARD_Y + 30, CARD_Y + 80):
+			pixels[y * WIDTH + PROBE_X + 30] = (120, 120, 120)
+		with self.assertRaisesRegex(AssertionError, "rounded card interior is uneven"):
+			assert_metrics(self.analyse(pixels))
 
 	def test_hard_edges_without_feather_fail(self):
 		metrics = self.analyse(build_probe(aa=False))

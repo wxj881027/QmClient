@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""IME 渐变圆角 SDF 的真实 GPU 像素回归。
+"""IME 渐变与半透明圆角卡片的真实 GPU 像素回归。
 
-候选栏是 `DrawRoundedGradientSurface` 的唯一生产调用点，而它只有 GPU 片元着色器才能
-决定渐变是否连续、圆角边缘是否约 1 像素羽化。这里用真实 Vulkan 客户端把同一份生产
-绘制函数画到交换链的固定矩形上，再用引擎自己的 `screenshot` 命令取回最终呈现像素，
-按日志坐标逐像素断言：
+用 Vulkan 或 OpenGL 客户端在固定位置绘制渐变候选栏和半透明卡片，
+通过引擎的 `screenshot` 命令检查最终呈现的像素。
 
 - 渐变横向连续：R 通道跨度接近满量程、没有长平台、没有反向跳变；
 - 圆角收窄：胶囊尖端列高明显小于中心列高；
 - 边框存在：顶部边框带命中绿色边框色；
 - 边缘羽化：中线上出现少量部分覆盖像素，而不是硬阶梯。
+- 半透明卡片内部颜色均匀，无矩形接缝。
 
-用法：python qmclient_scripts/integration/ime_gradient_sdf_smoke.py <build-dir>
-证据（截图、日志）留在 <build-dir>/tmp/tests/ime-gradient-sdf-*。
+用法：python qmclient_scripts/integration/ime_gradient_sdf_smoke.py <build-dir> [--backend Vulkan|OpenGL]
+截图和日志留在 <build-dir>/tmp/tests/qm_ime_gradient_*。
 """
 
 from __future__ import annotations
@@ -41,6 +40,7 @@ PROBE_Y = 8
 PROBE_WIDTH = 512
 PROBE_HEIGHT = 128
 PROBE_BORDER = 2
+CARD_Y = PROBE_Y + PROBE_HEIGHT + 2 * PROBE_Y
 
 # 判据：解析 SDF + 片元渐变的可观察特征。
 MIN_GRADIENT_SPAN = 240
@@ -233,7 +233,20 @@ def analyse_png(path: Path) -> dict[str, float]:
 	top_border = sum(1 for x in range(border_min_x, border_max_x + 1) if is_border(x, border_min_y))
 	bottom_border = sum(1 for x in range(border_min_x, border_max_x + 1) if is_border(x, border_max_y))
 
+	# 探针按物理像素绘制。只排除外缘和圆角，扫描整个内部以捕获不连续的单像素细线。
+	if width < PROBE_X + PROBE_WIDTH or height < CARD_Y + PROBE_HEIGHT:
+		raise AssertionError("rounded card does not fit in screenshot")
+	inset = 16
+	card_min, card_max = 255, 0
+	for y in range(CARD_Y + inset, CARD_Y + PROBE_HEIGHT - inset):
+		for x in range(PROBE_X + inset, PROBE_X + PROBE_WIDTH - inset):
+			r, g, b, _ = pixel(x, y)
+			card_min = min(card_min, r, g, b)
+			card_max = max(card_max, r, g, b)
+
 	return {
+		"card_min": card_min,
+		"card_max": card_max,
 		"gradient_span": maximum_red - minimum_red,
 		"max_flat_run": max_flat_run,
 		"reversals": reversals,
@@ -250,6 +263,11 @@ def analyse_png(path: Path) -> dict[str, float]:
 
 def assert_metrics(metrics: dict[str, float]) -> None:
 	failures = []
+	# 半透明白色叠在黑底上，允许不同后端的颜色空间和少量抖动差异。
+	if metrics["card_min"] < 96 or metrics["card_max"] > 208:
+		failures.append("semi-transparent rounded card missing or outside expected brightness range")
+	if metrics["card_max"] - metrics["card_min"] > 2:
+		failures.append(f"rounded card interior is uneven: {metrics['card_min']}..{metrics['card_max']}")
 	if metrics["probe_width"] != PROBE_WIDTH or metrics["probe_height"] != PROBE_HEIGHT:
 		failures.append(f"probe geometry changed: {metrics['probe_width']}x{metrics['probe_height']} != {PROBE_WIDTH}x{PROBE_HEIGHT}")
 	if metrics["gradient_span"] < MIN_GRADIENT_SPAN:
@@ -278,15 +296,18 @@ def find_screenshot(root: Path, timeout: float = 20.0) -> Path:
 	raise AssertionError(f"screenshot was not written under {root}")
 
 
-def smoke_ime_gradient_sdf(build_dir: Path) -> int:
+def smoke_ime_gradient_sdf(build_dir: Path, backend: str = "Vulkan") -> int:
 	# 直接起进程而不经过 ProcessEnvironment：后者会先跑一次目标构建，
 	# 而 LTCG 链接在 CI 里可能耗时数分钟，像素回归不需要重复链接。
-	temp_dir = Path(tempfile.mkdtemp(prefix="qm_ime_gradient_", dir=build_dir))
+	test_root = build_dir / "tmp" / "tests"
+	test_root.mkdir(parents=True, exist_ok=True)
+	temp_dir = Path(tempfile.mkdtemp(prefix="qm_ime_gradient_", dir=test_root))
 	(temp_dir / "storage.cfg").write_text(f"add_path .\nadd_path {build_dir / 'data'}\n", encoding="utf-8")
 	arguments = [
 		str(build_dir / "DDNet.exe"),
 		"gfx_fullscreen 0",
-		"gfx_backend Vulkan",
+		f"gfx_backend {backend}",
+		"qm_graphics_mode -1",
 		# FSAA 0 是重点：没有多重采样兜底时，圆角和渐变只能靠 SDF 自己。
 		"gfx_fsaa_samples 0",
 		"gfx_screen_width 1280",
@@ -307,7 +328,7 @@ def smoke_ime_gradient_sdf(build_dir: Path) -> int:
 		pipe_prefix="qm_ime_gradient_",
 		# 探针只能由测试环境变量开启（正式构建不提供控制台命令），
 		# 否则屏幕上会出现测试色块。
-		env={"QMCLIENT_TEST_HIDE_DIALOG": "1", "QMCLIENT_TEST_IME_GRADIENT_PROBE": "1"},
+		env={"QMCLIENT_TEST_HIDE_DIALOG": "1", "QMCLIENT_TEST_IME_GRADIENT_PROBE": "1", "DDNET_DRIVER": backend},
 	)
 	try:
 		client.wait_for(lambda line: line.startswith("client: version"), "client startup", 30)
@@ -317,6 +338,10 @@ def smoke_ime_gradient_sdf(build_dir: Path) -> int:
 			raise AssertionError("could not focus the client window; screenshots require a presented swapchain")
 		# 探针由环境变量开启，首帧渲染即绘制；等它确实画出固定矩形。
 		drawn = client.wait_for(lambda line: "ime/probe: drawn" in line, "probe surface drawn", 20)
+		# 图形初始化失败时客户端可能自动回退，按最后创建的上下文确认实际后端。
+		context = next((line for line in reversed(client._lines) if "gfx: Created " in line and " context" in line), "")
+		if f"gfx: Created {backend} " not in context:
+			raise AssertionError(f"expected {backend} context, got {context or 'no context log'}")
 		match = re.search(r"drawn x=(\d+) y=(\d+) w=(\d+) h=(\d+) border=(\d+) sdf=(\d+)", drawn)
 		if match is None:
 			raise AssertionError(f"probe draw log was malformed: {drawn}")
@@ -359,13 +384,14 @@ def smoke_ime_gradient_sdf(build_dir: Path) -> int:
 def main() -> int:
 	parser = argparse.ArgumentParser(description="Real-GPU pixel check for the IME gradient rounded SDF")
 	parser.add_argument("build_dir", type=Path)
+	parser.add_argument("--backend", choices=("Vulkan", "OpenGL"), default="Vulkan")
 	args = parser.parse_args()
 	build_dir = args.build_dir.resolve()
 	if not (build_dir / "DDNet.exe").is_file():
 		print(f"missing client binary: {build_dir / 'DDNet.exe'}", file=sys.stderr)
 		return 2
 	try:
-		return smoke_ime_gradient_sdf(build_dir)
+		return smoke_ime_gradient_sdf(build_dir, args.backend)
 	except AssertionError as exc:
 		print(f"FAILED: {exc}", file=sys.stderr)
 		return 1

@@ -18,6 +18,7 @@ namespace
 	constexpr int PROBE_HEIGHT = 128;
 	constexpr int PROBE_BORDER = 2;
 	constexpr int PROBE_MARGIN = 8;
+	constexpr int CARD_Y = PROBE_MARGIN + PROBE_HEIGHT + 2 * PROBE_MARGIN;
 }
 
 SQmImeGradientProbeRect QmImeGradientProbeDraw(CGameClient *pGameClient)
@@ -35,7 +36,7 @@ SQmImeGradientProbeRect QmImeGradientProbeDraw(CGameClient *pGameClient)
 	pGraphics->MapScreen(0.0f, 0.0f, (float)pGraphics->ScreenWidth(), (float)pGraphics->ScreenHeight());
 	// 先铺一块纯色底板：菜单背景本身是渐变的，羽化像素只有落在固定底色上
 	// 才能被逐像素判定。底板向外多留 8 像素，让 SDF 的 2 像素 padding 也有底色。
-	const CUIRect Backdrop{(float)PROBE_MARGIN - 8.0f, (float)PROBE_MARGIN - 8.0f, (float)PROBE_WIDTH + 16.0f, (float)PROBE_HEIGHT + 16.0f};
+	const CUIRect Backdrop{0.0f, 0.0f, (float)(PROBE_WIDTH + 2 * PROBE_MARGIN), (float)(CARD_Y + PROBE_HEIGHT + PROBE_MARGIN)};
 	pGraphics->TextureClear();
 	pGraphics->QuadsBegin();
 	pGraphics->SetColor(ColorRGBA(0.0f, 0.0f, 0.0f, 1.0f));
@@ -59,10 +60,15 @@ SQmImeGradientProbeRect QmImeGradientProbeDraw(CGameClient *pGameClient)
 	Params.m_PixelSize = 1.0f;
 	Params.m_Corners = IGraphics::CORNER_ALL;
 	const bool Drawn = DrawRoundedGradientSurface(pGraphics, Rect, Gradient, 1.0f, ColorRGBA(0.0f, 1.0f, 0.0f, 1.0f), Params);
+	// 胶囊没有矩形内芯。另画一张半透明卡片，内部覆盖率的变化会在黑底上显出细线。
+	const CUIRect Card{Rect.x, (float)CARD_Y, Rect.w, Rect.h};
+	Params.m_Radius = 16.0f;
+	Params.m_BorderWidth = 0.0f;
+	const bool CardDrawn = DrawRoundedSurface(pGraphics, Card, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), ColorRGBA(), Params);
 	pGraphics->MapScreen(OldScreenX0, OldScreenY0, OldScreenX1, OldScreenY1);
-	if(!Drawn)
+	if(!Drawn || !CardDrawn)
 	{
-		log_error("ime/probe", "gradient surface draw failed");
+		log_error("ime/probe", "rounded surface draw failed");
 		return Result;
 	}
 
