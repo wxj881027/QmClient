@@ -1,6 +1,7 @@
 #include <base/bytes.h>
 
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/demo_list_job.h>
 #include <game/client/components/qmclient/demo_ui.h>
 
 #include <gtest/gtest.h>
@@ -28,7 +29,24 @@ namespace
 	};
 }
 
-TEST_F(QmDemoBrowserSort, MetadataSortKeepsDemosTogetherInEitherDirection)
+TEST(QmDemoBrowserFiles, OnlyListsDemosInReplayFolders)
+{
+	EXPECT_TRUE(qm_demo_list::IsSupportedFile("run.demo", false));
+	EXPECT_TRUE(qm_demo_list::IsSupportedFile("run.DEMO", false));
+	EXPECT_FALSE(qm_demo_list::IsSupportedFile("group.poses", false));
+	EXPECT_FALSE(qm_demo_list::IsSupportedFile("run.demo.POSES", false));
+	EXPECT_FALSE(qm_demo_list::IsSupportedFile("shot.png", false));
+}
+
+TEST(QmDemoBrowserFiles, ScreenshotFoldersKeepTheirImageFormats)
+{
+	for(const char *pName : {"shot.png", "shot.jpg", "shot.jpeg", "shot.WEBP"})
+		EXPECT_TRUE(qm_demo_list::IsSupportedFile(pName, true)) << pName;
+	EXPECT_FALSE(qm_demo_list::IsSupportedFile("group.poses", true));
+	EXPECT_FALSE(qm_demo_list::IsSupportedFile("run.demo", true));
+}
+
+TEST_F(QmDemoBrowserSort, MetadataSortKeepsLoadedDemosAheadInEitherDirection)
 {
 	CMenuAccess::CDemoItem Longer{};
 	str_copy(Longer.m_aFilename, "a.demo");
@@ -44,8 +62,8 @@ TEST_F(QmDemoBrowserSort, MetadataSortKeepsDemosTogetherInEitherDirection)
 	uint_to_bytes_be(Shorter.m_Info.m_aLength, 10);
 	uint_to_bytes_be(Shorter.m_TimelineMarkers.m_aNumTimelineMarkers, 1);
 
-	CMenuAccess::CDemoItem Pose{};
-	str_copy(Pose.m_aFilename, "b.poses");
+	CMenuAccess::CDemoItem Unloaded{};
+	str_copy(Unloaded.m_aFilename, "b.demo");
 
 	for(const int Sort : {CMenuAccess::SORT_BY_MARKERS, CMenuAccess::SORT_BY_LENGTH})
 	{
@@ -57,11 +75,11 @@ TEST_F(QmDemoBrowserSort, MetadataSortKeepsDemosTogetherInEitherDirection)
 			const auto &First = Descending ? Longer : Shorter;
 			const auto &Second = Descending ? Shorter : Longer;
 			EXPECT_TRUE(First < Second);
-			EXPECT_TRUE(Second < Pose);
-			EXPECT_TRUE(First < Pose);
+			EXPECT_TRUE(Second < Unloaded);
+			EXPECT_TRUE(First < Unloaded);
 			EXPECT_FALSE(Second < First);
-			EXPECT_FALSE(Pose < First);
-			EXPECT_FALSE(Pose < Second);
+			EXPECT_FALSE(Unloaded < First);
+			EXPECT_FALSE(Unloaded < Second);
 		}
 	}
 }
@@ -143,6 +161,29 @@ TEST(QmDemoUi, CameraPanelKeepsTheBottomEdgeAndFitsTheShortPlayerViewport)
 	EXPECT_GE(Camera.y, Screen.y);
 	const CUIRect Dragged = qm_demo_ui::DraggedPlayerRect(Screen, Camera, 1000.0f, 1000.0f);
 	EXPECT_LE(Dragged.y + Dragged.h, Screen.y + Screen.h);
+}
+
+TEST(QmDemoUi, CutControlsStaySeparateAndInsideThePlayer)
+{
+	for(const float ScreenWidth : {120.0f, 320.0f, 400.0f, 1000.0f})
+	{
+		SCOPED_TRACE(ScreenWidth);
+		const CUIRect Panel = qm_demo_ui::PlayerRect({40.0f, 20.0f, ScreenWidth, 600.0f}, 0.0f);
+		const float Margin = qm_demo_ui::PLAYER_MARGIN;
+		const float Height = ui_token::settings::ROW_HEIGHT;
+		const CUIRect Bar{Panel.x + Margin, Panel.y + Panel.h - Margin - Height, Panel.w - 2.0f * Margin, Height};
+		const auto Controls = qm_demo_ui::CutControls(Bar, qm_demo_ui::TransportButtonSize(Panel.w, true));
+		float PreviousRight = Bar.x;
+		for(const CUIRect &Button : {Controls.m_Start, Controls.m_End, Controls.m_Add, Controls.m_Clear, Controls.m_Preview, Controls.m_Export})
+		{
+			EXPECT_GT(Button.w, 0.0f);
+			EXPECT_GE(Button.x, PreviousRight);
+			EXPECT_LE(Button.x + Button.w, Bar.x + Bar.w + 0.001f);
+			EXPECT_FLOAT_EQ(Button.y, Bar.y);
+			EXPECT_FLOAT_EQ(Button.h, Bar.h);
+			PreviousRight = Button.x + Button.w;
+		}
+	}
 }
 
 TEST(QmDemoUi, PresetGopMakesEditingAllIntraAndResetsOthers)
@@ -234,49 +275,6 @@ TEST(QmDemoUi, PopupFitsTheViewportAndKeepsContentHeightWhenPossible)
 	EXPECT_FLOAT_EQ(Narrow.y, 12.0f);
 	EXPECT_FLOAT_EQ(Narrow.w, 376.0f);
 	EXPECT_FLOAT_EQ(Narrow.h, 216.0f);
-}
-
-TEST(QmDemoUi, PoseMapPopupGrowsWithRowsAndStopsAtTheCap)
-{
-	// 文件夹选择器是列表：少于 8 项也按 8 行给高度，超过 12 项不再长高。
-	EXPECT_EQ(qm_demo_ui::PoseMapVisibleRows(0), qm_demo_ui::POSE_MAP_MIN_ROWS);
-	EXPECT_EQ(qm_demo_ui::PoseMapVisibleRows(2), qm_demo_ui::POSE_MAP_MIN_ROWS);
-	EXPECT_EQ(qm_demo_ui::PoseMapVisibleRows(8), 8);
-	EXPECT_EQ(qm_demo_ui::PoseMapVisibleRows(10), 10);
-	EXPECT_EQ(qm_demo_ui::PoseMapVisibleRows(200), qm_demo_ui::POSE_MAP_MAX_ROWS);
-	EXPECT_GE(qm_demo_ui::POSE_MAP_MIN_ROWS, 8);
-
-	const float Eight = qm_demo_ui::PoseMapContentHeight(8);
-	const float Ten = qm_demo_ui::PoseMapContentHeight(10);
-	const float Many = qm_demo_ui::PoseMapContentHeight(200);
-	// 每多一行只增加一个行高，不额外引入空档。
-	EXPECT_FLOAT_EQ(Ten - Eight, 2.0f * qm_demo_ui::POSE_MAP_ROW_HEIGHT);
-	EXPECT_FLOAT_EQ(Many - Ten, 2.0f * qm_demo_ui::POSE_MAP_ROW_HEIGHT);
-
-	// 行节奏与渲染回放弹窗同一套，两个弹窗并排看不会像两代界面。
-	EXPECT_FLOAT_EQ(qm_demo_ui::POSE_MAP_ROW_HEIGHT, ui_token::settings::ROW_HEIGHT);
-	// 整框仍明显小于渲染回放弹窗（704），不会占满整屏。
-	EXPECT_LT(qm_demo_ui::PoseMapContentHeight(200) + qm_demo_ui::POPUP_CHROME_HEIGHT, 460.0f);
-}
-
-TEST(QmDemoUi, PoseMapRenderRowsReserveHeightForBothOutputRows)
-{
-	// 渲染模式比观看模式多四行（输出格式、分辨率倍数、锐化、像素预算）：高度必须一起长，
-	// 否则列表会压到按钮上或把这几行裁掉。
-	constexpr int RenderRows = qm_demo_ui::POSE_MAP_RENDER_ROWS;
-	EXPECT_EQ(RenderRows, 4);
-	EXPECT_FLOAT_EQ(qm_demo_ui::PoseMapRenderRowsHeight(0), 0.0f);
-	EXPECT_FLOAT_EQ(qm_demo_ui::PoseMapRenderRowsHeight(RenderRows), RenderRows * (qm_demo_ui::POSE_MAP_ROW_HEIGHT + qm_demo_ui::POSE_MAP_GAP));
-
-	const int MapCount = qm_demo_ui::PoseMapVisibleRows(3);
-	EXPECT_FLOAT_EQ(
-		qm_demo_ui::PoseMapContentHeight(3, RenderRows) - qm_demo_ui::PoseMapContentHeight(3),
-		qm_demo_ui::PoseMapRenderRowsHeight(RenderRows));
-	// 行数扩展不影响这两行的占位：地图多少都只差可见行高。
-	EXPECT_FLOAT_EQ(
-		qm_demo_ui::PoseMapContentHeight(200, RenderRows) - qm_demo_ui::PoseMapContentHeight(200),
-		qm_demo_ui::PoseMapRenderRowsHeight(RenderRows));
-	EXPECT_EQ(MapCount, qm_demo_ui::POSE_MAP_MIN_ROWS);
 }
 
 TEST(QmDemoUi, TouchPanelMovesOnlyFromTitleAndLeavesHeaderButtonsFree)

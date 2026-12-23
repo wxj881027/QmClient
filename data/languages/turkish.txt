@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | ana oyuncu: %s | kukla: %s
 
-%d/%d clips enabled · %s
-== %d/%d klip etkin · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -638,6 +635,9 @@ Add clan name
 Add command
 == Komut ekle
 
+Add current cut to the export list
+== Geçerli kesimi dışa aktarma listesine ekle
+
 Add debug dummy to server (Debug build only)
 == Sunucuya hata ayıklama dummy'si ekle (Yalnızca Debug yapısı)
 
@@ -821,18 +821,6 @@ Aim bind
 Air jump
 == Havada zıplama
 
-Alias of poses_close
-== poses_close takma adı
-
-Alias of poses_open
-== poses_open takma adı
-
-Alias of poses_render
-== poses_render takma adı
-
-Alias of poses_video
-== poses_video takma adı
-
 Alignment
 == Hizalama
 
@@ -916,6 +904,9 @@ Allow mic permission in system settings, then reopen voice
 
 Allow notification access in Windows settings
 == Windows ayarlarında bildirimlere erişime izin verin
+
+Allow other clients to identify QmClient
+== Diğer istemcilerin QmClient’ı tanımasına izin ver
 
 Allow voting to kick players
 == Oyuncuları atmak için oylamaya izin ver
@@ -2756,6 +2747,9 @@ Clear Changes
 Clear chat messages
 == Sohbet mesajlarını temizle
 
+Clear current cut (right click to clear all cuts)
+== Geçerli kesimi temizle (sağ tık tüm kesimleri temizler)
+
 Clear current queue
 == Geçerli kuyruğu temizle
 
@@ -2896,15 +2890,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == İstemci tarafı intihar koruması
-
-Clip %d
-== Klip %d
-
-Clip list
-== Klip listesi
-
-Clips from markers
-== İşaretçilerden klip oluştur
 
 Close
 == Kapat
@@ -3746,6 +3731,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == Mevcut klan: %s
 
+Current cut is invalid or already added
+== Geçerli kesim geçersiz veya zaten eklendi
+
 Current dummy tee
 == Mevcut dummy
 
@@ -4331,6 +4319,9 @@ Destroy player's lasers on death
 Detailed reason
 == Ayrıntılı sebep
 
+Detect BestClient players
+== BestClient oyuncularını tanı
+
 Detect Steam again
 == Steam'i yeniden algıla
 
@@ -4676,20 +4667,8 @@ Downloading…
 Downscaled (0.78)
 == Küçültülmüş (0.78)
 
-Draft
-== Taslak
-
-Draft autosaved
-== Taslak otomatik kaydedildi
-
 Draft file is empty
 == Taslak dosyası boş
-
-Draft load failed
-== Taslak yüklenemedi
-
-Draft save failed
-== Taslak kaydedilemedi
 
 Draft: %d characters · saved as %s
 == Taslak: %d karakter · dosya %s
@@ -5039,9 +5018,6 @@ Duplicate
 Duplicate chat shortcut title
 == Sohbet kısayolu başlığı zaten kullanılıyor
 
-Duplicate clip
-== Klibi çoğalt
-
 Duration
 == Süre
 
@@ -5131,9 +5107,6 @@ Edge margin
 
 Edit
 == Düzenle
-
-Edit (%d clips)
-== Düzenle (%d klip)
 
 Edit audio pack
 == Ses paketini düzenle
@@ -5326,9 +5299,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == İstemci kaynaklı intiharı etkinleştir (K tuşu / kill komutu)
-
-Enable clip
-== Klibi etkinleştir
 
 Enable collision hitboxes
 == Hitbox'ları etkinleştir
@@ -5690,9 +5660,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Test komutlarını (diğer adıyla hileler) etkinleştir/devre dışı bırak (ayar yalnızca ilk yapılandırmada etkilidir).
 
-Enabled
-== Etkin
-
 Enables audio output and selects the playback device.
 == Ses çıkışını etkinleştirir ve oynatma cihazını seçer.
 
@@ -6002,9 +5969,6 @@ Export
 Export %d replays
 == %d tekrarı dışa aktar
 
-Export (%d clips)
-== Dışa aktar (%d klip)
-
 Export camera path
 == Kamera yolunu dışa aktar
 
@@ -6013,6 +5977,9 @@ Export clips separately
 
 Export configuration package
 == Yapılandırma paketini dışa aktar
+
+Export cut as a separate demo
+== Kesimi ayrı bir demo olarak dışa aktar
 
 Export failed
 == Dışa aktarma başarısız
@@ -6311,9 +6278,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Bağlanma ve katılma komutu alanlarını doldurun, birden fazla komutu noktalı virgülle ayırın ve sunucu henüz hazır değilse gecikmeyi artırın.
 
-Fill missing points from replay bounds
-== Eksik noktaları tekrarın sınırlarıyla doldur
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Adrese göre filtreleyin; kısmi eşleşme desteklenir. örn. 127.0.0.1:8303
 
@@ -6419,12 +6383,6 @@ First finish
 First page in console
 == Konsolda ilk sayfa
 
-Fit full replay
-== Tekrarın tamamını sığdır
-
-Fit view
-== Görünümü sığdır
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Kalabalık sunucularda skor tablosu satırları sabit yükseklikte olur; kalanları görmek için fare tekerleğiyle kaydırın
 
@@ -6448,9 +6406,6 @@ Flag returned
 
 Fluid
 == Akışkan
-
-Focus clip
-== Klibe odaklan
 
 Folder
 == Klasör
@@ -6811,9 +6766,6 @@ Full quality nameplate count
 
 Full width
 == Tam genişlik
-
-Full-length clip
-== Tam uzunlukta klip ekle
 
 Full: uses the complete transition everywhere
 == Tam: her yerde tam geçiş kullanır
@@ -7286,9 +7238,6 @@ Height
 Hello there
 == Merhaba!
 
-Help
-== Yardım
-
 Help: %s
 == Yardım: %s
 
@@ -7726,9 +7675,6 @@ Hue speed
 
 Humming
 == Mırıldanma
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: giriş / çıkış    N: yeni    S: böl    P / Shift+P: önizle    Alt: yapışmayı kapat    Shift: ince konumlandır
 
 i = Receive rate
 == i = Alma hızı
@@ -8684,9 +8630,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Normal sunucularda kapalı bırakın: otomatik değiştirme silah tuşlarınızı ezer, bu yüzden seçiminiz ateş etmeden değişebilir.
 
-Leave preview
-== Önizlemeden çık
-
 Leave solo split mode
 == Solo bölme modundan çık
 
@@ -8698,9 +8641,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Yolu boş bırakırsan otomatik bulunur; yalnızca durum Steam bulunamadı dediğinde doldur.
-
-Leave the pose session
-== Poz oturumundan ayrıl
 
 Left jump
 == Sol zıplama
@@ -9233,9 +9173,6 @@ Map folders
 Map name
 == Harita adı
 
-Map name or path:
-== Harita adı veya yolu:
-
 Map not downloaded yet — join the server to preview it
 == Harita henüz indirilmedi. Önizlemek için sunucuya katılın
 
@@ -9335,8 +9272,14 @@ Margin when notification is docked
 Mark demo
 == Demoyu işaretle
 
+Mark the beginning of a cut (right click to reset)
+== Bir kesimin başlangıcını işaretle (sağ tık sıfırlar)
+
 Mark the beginning of a demo cut
 == Bir demo kesintisinin başlangıcını işaretle
+
+Mark the end of a cut (right click to reset)
+== Bir kesimin sonunu işaretle (sağ tık sıfırlar)
 
 Mark the end of a demo cut
 == Bir demo kesintisinin sonunu işaretle
@@ -9767,9 +9710,6 @@ Move a friend category to a position
 Move and switch
 == Taşı ve değiştir
 
-Move down
-== Aşağı taşı
-
 Move down (decrease priority)
 == Aşağı taşı (önceliği düşür)
 
@@ -9787,9 +9727,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Kategoriye taşı
-
-Move up
-== Yukarı taşı
 
 Move up (increase match color priority)
 == Yukarı taşı (eşleşme rengi önceliğini artır)
@@ -10154,9 +10091,6 @@ New category name
 New cfg
 == Yeni cfg
 
-New clip
-== Yeni klip
-
 New features
 == Yeni özellikler
 
@@ -10234,9 +10168,6 @@ Ninja pickup
 
 No
 == Hayır
-
-No .map files in this folder
-== Bu klasörde .map dosyası yok
 
 No ammunition
 == Mermi yok
@@ -10363,15 +10294,6 @@ No login required
 
 No Logo selected
 == Logo seçilmedi
-
-No map
-== Harita yok
-
-No map matches the typed name
-== Yazılan adla eşleşen harita yok
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== maps/ veya downloadedmaps/ içinde '%s' adlı harita bulunamadı
 
 No map play history yet
 == Henüz harita oynama geçmişi yok
@@ -10676,6 +10598,9 @@ Ok
 Old chat style: no tee icons, no background
 == Eski sohbet stili: tee simgesi yok, arka plan yok
 
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== Kayıt sınırına ulaşınca eski dosyalar silinir; saklamak istediğin demoyu başka bir yere kopyala.
+
 Old single-segment hook collision line
 == Eski tek parçalı kanca çarpışma çizgisi
 
@@ -10687,6 +10612,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Açık
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== 0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient’ı CCID ile tanıyabilir. QmClient merkez sunucusuyla eşitleme etkilenmez.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Bir tuş birden çok komut taşıyabilir; tuşu tümden temizlemek yerine Atanmış işlevler altından tek tek sil.
@@ -11026,9 +10954,6 @@ Output switch
 
 Output voice debug log
 == Ses Hata Ayıklama Günlüğünü Çıktıla
-
-Output:
-== Çıktı:
 
 Overall sponsor title badge color
 == Destekçi unvanı rozetinin genel rengi
@@ -11381,9 +11306,6 @@ Pistol
 Pistol guide line
 == Tabanca yardımcı çizgisi
 
-Pixel budget
-== Piksel bütçesi
-
 Pixel: Layer Shift
 == Piksel: katman kayması
 
@@ -11708,6 +11630,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Oyun süresi sorgulanamadı. Kısa süre sonra yeniden denenecek.
 
+Please add a valid cut first
+== Lütfen önce geçerli bir kesim ekleyin
+
 Please balance teams!
 == Lütfen takımları dengeleyin!
 
@@ -11761,30 +11686,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Harici konsol için port.
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== Poz yakalama piksel bütçesi (megapiksel) (0 = sınırsız)
-
-Pose file
-== Poz dosyası
-
-Pose preview
-== Poz önizlemesi
-
-Pose render fills the background with the entity layer
-== Poz işleme, arka planı varlık katmanıyla doldurur
-
-Pose render output format (0 = png, 1 = webp)
-== Poz işleme çıktı biçimi (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== Poz işleme supersampling ölçeği (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== Poz işleme unsharp mask gücü (0 = kapalı)
-
-Poses
-== Pozlar
 
 Position
 == Konum
@@ -12014,14 +11915,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Düzenleyici etkinken önizleme düğmesi görünürlüğü.
 
-Preview clip
-== Klibi önizle
+Preview cut (P)
+== Kesiti önizle (P)
 
 Preview dummy nameplate
 == Dummy isim plakasını önizle
-
-Preview enabled clips (Shift+P)
-== Etkin klipleri önizle (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Önizleme başarısız. Görüntüyü ve logoyu kontrol edip tekrar deneyin.
@@ -12761,9 +12659,6 @@ Reconnect as new player
 Reconnect in %d sec
 == %d sn sonra yeniden bağlan
 
-Record a MomentCap .poses scene to a video
-== MomentCap .poses sahnesini videoya kaydet
-
 Record chat replays.
 == Sohbet tekrarlarını kaydet.
 
@@ -13061,12 +12956,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Bitişe yaklaştığınızda Tee'nizin adını otomatik olarak değiştirir; böylece bitiş, hazırladığınız adla kaydedilir.
 
-Render
-== Oluştur
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== MomentCap .poses dosyasını ekran görüntüsü olarak işleyin (isteğe bağlı 1-4x supersampling, varlık katmanı, keskinleştirme 0-100)
-
 Render all custom colored feet as white feet skin
 == Tüm özel renkli ayakları beyaz ayak görünümü olarak işle
 
@@ -13099,9 +12988,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Pencere arka plandayken grafikleri işle
-
-Render pose file
-== Poz dosyasını işle
 
 Render preset
 == Render ön ayarı
@@ -13360,9 +13246,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Sıfırlama varsayılanları hemen geri yükler; saklamak istediğin değerleri önceden not al.
-
-Resolution:
-== Çözünürlük:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Kaynak Önizleme VRAM Bütçe Geçersiz Kılma (MB, 0=Otomatik)
@@ -13763,9 +13646,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == Bu haritadaki kayıtlar · %d · Yüklemek için /qm yes
 
-Saving draft
-== Taslak kaydediliyor
-
 Saving…
 == Kaydediliyor…
 
@@ -13792,9 +13672,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == Belirsizlik süresini ping'e göre ölçekle (100=1.0x)
-
-Scanning the map folders...
-== Harita klasörleri taranıyor...
 
 Score
 == Skor
@@ -13967,9 +13844,6 @@ Search player name
 Search players or clans
 == Oyuncu veya klan ara
 
-Search results
-== Arama sonuçları
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14056,9 +13930,6 @@ Select export
 
 Select map
 == Harita seç
-
-Select map for the pose file
-== Poz dosyası için harita seç
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14333,14 +14204,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Tam ekran modunu ayarla: 0=kapalı, 1=özel, 2=masaüstü, 3=pencereli tam ekran
 
-Set in point
-== Giriş noktasını ayarla
-
 Set microphone mute state (0=on, 1=mute)
 == Mikrofon sessiz durumunu ayarla (0=açık, 1=sessiz)
-
-Set out point
-== Çıkış noktasını ayarla
 
 Set practice respawn point
 == Pratik yeniden doğma noktasını ayarla
@@ -14465,9 +14330,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Sunucu tarayıcısı ad/harita bölünmesinden ad sütununa ayrılan oran (binde)
 
-Sharpen
-== Keskinleştirme
-
 Shield pickup range
 == Kalkan alma menzili
 
@@ -14509,9 +14371,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Başlangıç çizgisini geçtikten sonra en iyi sürenin hayaletini göster
-
-Show a MomentCap .poses file in game (no export)
-== MomentCap .poses dosyasını oyun içinde göster (dışa aktarma yok)
 
 Show a per-character wave on text titles locally
 == Metin unvanlarının harflerini kendi ekranımda dalgalandır
@@ -14764,9 +14623,6 @@ Show entities
 
 Show entities only (hide textures)
 == Yalnızca varlıkları göster (dokuları gizle)
-
-Show entity layer
-== Varlık katmanını göster
 
 Show existing saves
 == Mevcut kayıtları göster
@@ -15836,9 +15692,6 @@ Skins directory
 Skip
 == Atla
 
-Skip clip
-== Klibi atla
-
 Skip existing files
 == Mevcut dosyaları atla
 
@@ -16169,9 +16022,6 @@ Sphere
 Spin pop
 == Döndürerek aç
 
-Split at playhead
-== Oynatma konumunda böl
-
 Split main and dummy into different teams for solo-run sync
 == Ana karakter ve kuklayı solo koşu senkronizasyonu için farklı takımlara dağıtır
 
@@ -16420,6 +16270,9 @@ Stop practice
 
 Stop preview
 == Önizlemeyi durdur
+
+Stop preview (P)
+== Önizlemeyi durdur (P)
 
 Stop record
 == Kaydı durdur
@@ -16717,9 +16570,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == Bilinmeyen sunucu mesajlarını devral
-
-Take photo
-== Fotoğraf çek
 
 Taper trail ends
 == İz uçlarını incelt
@@ -17375,9 +17225,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == Tüm arayüz animasyonlarının ana anahtarı
 
-This map path cannot be used.
-== Bu harita yolu kullanılamaz.
-
 This name cannot be used for files and folders
 == Bu isim dosya ve klasörler için kullanılamaz
 
@@ -17392,9 +17239,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Bu oyuncunun klanı yok. Eklemek için 'Oyuncuya göre' seçeneğine geçin.
-
-This pose file does not record a map. Choose the map used for rendering.
-== Bu poz dosyası bir harita kaydetmiyor. İşlemede kullanılacak haritayı seçin.
 
 This save exists, but you are not part of it. 
 == Bu kayıt var, ancak siz bu kaydın parçası değilsiniz.
@@ -17560,9 +17404,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == Pasif oyuncuları işlemeden önce beklenecek süre (dakika)
-
-Timeline
-== Zaman çizelgesi
 
 Timeout code to use for dummy
 == Dummy için kullanılacak zaman aşımı kodu
@@ -18155,12 +17996,6 @@ Type
 Type a folder path
 == Klasör yolu yazın
 
-Type a map name or choose one from the list.
-== Bir harita adı yazın veya listeden birini seçin.
-
-Type a map name or pick one below
-== Harita adı yazın veya aşağıdan seçin
-
 Type a word; results filter as you type across cards and config names.
 == Bir sözcük yazın; yazdıkça sonuçlar kartlar ve yapılandırma adları arasında filtrelenir.
 
@@ -18629,9 +18464,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == Özel sohbet balonu renkleri kullan
 
-Use custom clip names
-== Özel klip adlarını kullan
-
 Use custom colors
 == Özel renkler kullan
 
@@ -18667,9 +18499,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Yüksek bant genişliği modunu kullan (sunucu bant genişliğini iki katına çıkarır, yalnızca LAN)
-
-Use I and O to mark a clip, or add the full replay.
-== I ve O ile bir klip belirle veya tekrarın tamamını ekle.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Yeniden başlamak için k tuşunu (öldür), duraklatmak ve diğer oyuncuları izlemek için q tuşunu kullanın. Diğer tuş bağlantıları için ayarlara bakın.
@@ -18895,9 +18724,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== Seçili poz dosyasını görüntüle
 
 Violet gradient
 == Mor renk geçişi
@@ -19327,6 +19153,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Bölgeden ayrılırken hangi mesajın gösterileceği; normal alan için 0 kullanın
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Çevrimiçi oynarken BestClient’ın harici hizmetine doğrudan bağlanılır. Skor tablosunda BC’yi görmek için «Qm rozetini göster» seçeneğini açın.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Tee'niz donmuşken tahmin süresini ayarlanan sınıra kadar kademeli olarak kısaltır, böylece görünen hareket sunucu verilerine daha yakın kalır.
@@ -20047,10 +19876,6 @@ Highlight held hammer and hook inputs while frozen
 == Donmuşken basılı tutulan çekiç ve kanca girişlerini vurgula
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== Kayıt sınırına ulaşıldığında eski dosyalar silinir; saklamak istediğiniz demoları başka yere kopyalayın. Poz ekran görüntüsü piksel bütçesi burada değil, .poses dosyası render penceresindeki bir çıktı seçeneğidir.
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == Kendin, ana Tee’ni ve kuklanı kapsar. Diğer oyuncular takımında olmalı ve sunucu ön girdiyi desteklemelidir.
 
@@ -20133,14 +19958,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s sn.
-
-[Demo workbench]
-Redo
-== Yinele
-
-[Demo workbench]
-Undo
-== Geri al
 
 [Direct touch input]
 Active action

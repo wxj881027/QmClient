@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | 본체: %s | 더미: %s
 
-%d/%d clips enabled · %s
-== 활성 클립 %d/%d개 · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -638,6 +635,9 @@ Add clan name
 Add command
 == 명령어 추가
 
+Add current cut to the export list
+== 현재 잘라낸 구간을 내보내기 목록에 추가
+
 Add debug dummy to server (Debug build only)
 == 서버에 디버그 더미 추가 (디버그 빌드 전용)
 
@@ -821,18 +821,6 @@ Aim bind
 Air jump
 == 공중 점프
 
-Alias of poses_close
-== poses_close의 별칭
-
-Alias of poses_open
-== poses_open의 별칭
-
-Alias of poses_render
-== poses_render의 별칭
-
-Alias of poses_video
-== poses_video의 별칭
-
 Alignment
 == 정렬
 
@@ -916,6 +904,9 @@ Allow mic permission in system settings, then reopen voice
 
 Allow notification access in Windows settings
 == Windows 설정에서 알림 액세스를 허용하세요
+
+Allow other clients to identify QmClient
+== 다른 클라이언트가 QmClient를 식별하도록 허용
 
 Allow voting to kick players
 == 플레이어 추방 투표 허용
@@ -2756,6 +2747,9 @@ Clear Changes
 Clear chat messages
 == 채팅 메시지 지우기
 
+Clear current cut (right click to clear all cuts)
+== 현재 잘라낸 구간 지우기 (우클릭 시 모든 구간 지우기)
+
 Clear current queue
 == 현재 큐 비우기
 
@@ -2896,15 +2890,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == 클라이언트 측 자살 보호
-
-Clip %d
-== 클립 %d
-
-Clip list
-== 클립 목록
-
-Clips from markers
-== 마커로 클립 만들기
 
 Close
 == 닫기
@@ -3746,6 +3731,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == 현재 클랜: %s
 
+Current cut is invalid or already added
+== 현재 잘라낸 구간이 유효하지 않거나 이미 추가되었습니다
+
 Current dummy tee
 == 현재 더미
 
@@ -4331,6 +4319,9 @@ Destroy player's lasers on death
 Detailed reason
 == 상세 사유
 
+Detect BestClient players
+== BestClient 플레이어 식별
+
 Detect Steam again
 == Steam 다시 감지
 
@@ -4676,20 +4667,8 @@ Downloading…
 Downscaled (0.78)
 == 축소됨 (0.78)
 
-Draft
-== 초안
-
-Draft autosaved
-== 초안 자동 저장됨
-
 Draft file is empty
 == 초안 파일이 비어 있습니다
-
-Draft load failed
-== 초안 불러오기 실패
-
-Draft save failed
-== 초안 저장 실패
 
 Draft: %d characters · saved as %s
 == 초안: %d자 · 파일 %s
@@ -5039,9 +5018,6 @@ Duplicate
 Duplicate chat shortcut title
 == 채팅 바로가기 제목이 중복됩니다
 
-Duplicate clip
-== 클립 복제
-
 Duration
 == 지속 시간
 
@@ -5131,9 +5107,6 @@ Edge margin
 
 Edit
 == 편집
-
-Edit (%d clips)
-== 편집 (클립 %d개)
 
 Edit audio pack
 == 오디오 팩 편집
@@ -5326,9 +5299,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == 클라이언트 발 자살 활성화 (K키 / kill 명령)
-
-Enable clip
-== 클립 활성화
 
 Enable collision hitboxes
 == 히트박스 활성화
@@ -5690,9 +5660,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 테스트 명령 (일명 치트) 활성화/비활성화 (초기 설정에서만 적용)
 
-Enabled
-== 활성화됨
-
 Enables audio output and selects the playback device.
 == 오디오 출력을 활성화하고 재생 장치를 선택합니다.
 
@@ -6002,9 +5969,6 @@ Export
 Export %d replays
 == 리플레이 %d개 내보내기
 
-Export (%d clips)
-== 내보내기 (클립 %d개)
-
 Export camera path
 == 카메라 경로 내보내기
 
@@ -6013,6 +5977,9 @@ Export clips separately
 
 Export configuration package
 == 설정 패키지 내보내기
+
+Export cut as a separate demo
+== 잘라낸 구간을 별도의 데모로 내보내기
 
 Export failed
 == 내보내기 실패
@@ -6311,9 +6278,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 연결 명령어와 참가 명령어 입력란을 채우고, 여러 명령어는 세미콜론으로 구분하세요. 서버가 아직 준비되지 않았다면 지연을 늘리세요.
 
-Fill missing points from replay bounds
-== 리플레이의 처음과 끝으로 누락된 지점 채우기
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == 주소로 필터링합니다. 부분 일치를 지원합니다. 예: 127.0.0.1:8303
 
@@ -6419,12 +6383,6 @@ First finish
 First page in console
 == 콘솔 첫 페이지
 
-Fit full replay
-== 전체 리플레이 맞춤
-
-Fit view
-== 화면에 맞추기
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 많은 인원의 서버에서는 행 높이를 고정하고 마우스 휠로 스크롤하여 표시합니다
 
@@ -6448,9 +6406,6 @@ Flag returned
 
 Fluid
 == 유체
-
-Focus clip
-== 클립에 맞춤
 
 Folder
 == 폴더
@@ -6811,9 +6766,6 @@ Full quality nameplate count
 
 Full width
 == 전체 너비
-
-Full-length clip
-== 전체 길이 클립 추가
 
 Full: uses the complete transition everywhere
 == 전체: 모든 전환을 전체 길이로 사용
@@ -7286,9 +7238,6 @@ Height
 Hello there
 == 안녕!
 
-Help
-== 도움말
-
 Help: %s
 == 도움말: %s
 
@@ -7726,9 +7675,6 @@ Hue speed
 
 Humming
 == 흥얼거리기
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: 시작 / 끝    N: 새 클립    S: 분할    P / Shift+P: 미리 보기    Alt: 스냅 해제    Shift: 미세 탐색
 
 i = Receive rate
 == i = 수신 속도
@@ -8684,9 +8630,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 일반 서버에서는 꺼 두세요. 자동 전환이 무기 키를 덮어써서 쏘기 전에 무기가 바뀔 수 있습니다.
 
-Leave preview
-== 미리보기 나가기
-
 Leave solo split mode
 == 솔로 스플릿 모드 종료
 
@@ -8698,9 +8641,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == 경로를 비워 두면 자동으로 찾습니다. 상태에 Steam을 찾을 수 없음이 표시될 때만 입력하세요.
-
-Leave the pose session
-== 포즈 세션 나가기
 
 Left jump
 == 왼쪽 점프
@@ -9233,9 +9173,6 @@ Map folders
 Map name
 == 맵 이름
 
-Map name or path:
-== 맵 이름 또는 경로:
-
 Map not downloaded yet — join the server to preview it
 == 아직 다운로드하지 않은 맵입니다. 서버에 접속하면 미리 볼 수 있습니다
 
@@ -9335,8 +9272,14 @@ Margin when notification is docked
 Mark demo
 == 데모 표시
 
+Mark the beginning of a cut (right click to reset)
+== 잘라내기 시작 지점 표시 (우클릭 시 초기화)
+
 Mark the beginning of a demo cut
 == 데모 컷의 시작을 표시합니다
+
+Mark the end of a cut (right click to reset)
+== 잘라내기 끝 지점 표시 (우클릭 시 초기화)
 
 Mark the end of a demo cut
 == 데모 컷의 끝을 표시합니다
@@ -9767,9 +9710,6 @@ Move a friend category to a position
 Move and switch
 == 이동 후 전환
 
-Move down
-== 아래로 이동
-
 Move down (decrease priority)
 == 아래로 이동 (우선순위 낮춤)
 
@@ -9787,9 +9727,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == 카테고리로 이동
-
-Move up
-== 위로 이동
 
 Move up (increase match color priority)
 == 위로 이동 (일치 색상 우선순위 높임)
@@ -10154,9 +10091,6 @@ New category name
 New cfg
 == 새 cfg
 
-New clip
-== 새 클립
-
 New features
 == 새 기능
 
@@ -10234,9 +10168,6 @@ Ninja pickup
 
 No
 == 아니요
-
-No .map files in this folder
-== 이 폴더에 .map 파일이 없습니다
 
 No ammunition
 == 탄약 없음
@@ -10363,15 +10294,6 @@ No login required
 
 No Logo selected
 == 선택한 로고 없음
-
-No map
-== 맵 없음
-
-No map matches the typed name
-== 입력한 이름과 일치하는 맵이 없습니다
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== maps/ 및 downloadedmaps/ 에서 '%s' 이름의 맵을 찾지 못했습니다
 
 No map play history yet
 == 아직 맵 플레이 기록이 없습니다
@@ -10676,6 +10598,9 @@ Ok
 Old chat style: no tee icons, no background
 == 이전 채팅 스타일: 티 아이콘 없음, 배경 없음
 
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== 저장 한도에 도달하면 오래된 파일이 삭제되니, 남기고 싶은 데모는 다른 곳에 복사해 두세요.
+
 Old single-segment hook collision line
 == 이전 단일 구간 갈고리 충돌선
 
@@ -10687,6 +10612,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == 켜기
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== 0.6에서는 다른 클라이언트와 일부 서버 목록이 CCID로 QmClient를 식별할 수 있습니다. QmClient 중앙 서버 동기화에는 영향을 주지 않습니다.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 키 하나에 명령을 여러 개 둘 수 있으니, 키를 통째로 지우지 말고 지정된 기능에서 하나씩 삭제하세요.
@@ -11026,9 +10954,6 @@ Output switch
 
 Output voice debug log
 == 음성 디버그 로그 출력
-
-Output:
-== 출력:
 
 Overall sponsor title badge color
 == 후원자 칭호 전체 색상
@@ -11381,9 +11306,6 @@ Pistol
 Pistol guide line
 == 권총 보조선
 
-Pixel budget
-== 픽셀 예산
-
 Pixel: Layer Shift
 == 픽셀풍: 레이어 이동
 
@@ -11708,6 +11630,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == 플레이 시간 조회에 실패했습니다. 잠시 후 다시 시도합니다.
 
+Please add a valid cut first
+== 먼저 유효한 잘라내기 구간을 추가하세요
+
 Please balance teams!
 == 팀 균형을 맞춰주세요!
 
@@ -11761,30 +11686,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 외부 콘솔 포트
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== 포즈 캡처 픽셀 예산(메가픽셀) (0 = 무제한)
-
-Pose file
-== 포즈 파일
-
-Pose preview
-== 포즈 미리보기
-
-Pose render fills the background with the entity layer
-== 포즈 렌더링은 엔티티 레이어로 배경을 채웁니다
-
-Pose render output format (0 = png, 1 = webp)
-== 포즈 렌더링 출력 형식 (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== 포즈 렌더링 슈퍼샘플링 배율 (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== 포즈 렌더링 언샵 마스크 강도 (0 = 끔)
-
-Poses
-== 포즈
 
 Position
 == 위치
@@ -12014,14 +11915,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == 편집기 활성화 시 버튼 가시성 미리보기
 
-Preview clip
-== 클립 미리 보기
+Preview cut (P)
+== 구간 미리 보기 (P)
 
 Preview dummy nameplate
 == 더미 이름표 미리보기
-
-Preview enabled clips (Shift+P)
-== 활성 클립 이어서 미리 보기 (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == 미리보기에 실패했습니다. 이미지와 로고를 확인한 후 다시 시도하세요.
@@ -12761,9 +12659,6 @@ Reconnect as new player
 Reconnect in %d sec
 == %d 초 후 재접속
 
-Record a MomentCap .poses scene to a video
-== MomentCap .poses 장면을 영상으로 녹화합니다
-
 Record chat replays.
 == 채팅 리플레이 녹화
 
@@ -13061,12 +12956,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 결승점에 가까워지면 Tee 이름을 자동으로 바꿔서, 준비해 둔 이름으로 결승 기록이 남습니다.
 
-Render
-== 렌더링
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== MomentCap .poses 파일을 스크린샷으로 렌더링 (선택적 1-4배 슈퍼샘플링, 엔티티 오버레이, 샤픈 0-100)
-
 Render all custom colored feet as white feet skin
 == 모든 사용자 지정 발 색상을 흰색 발 스킨으로 렌더링
 
@@ -13099,9 +12988,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 창이 백그라운드에 있을 때 그래픽 렌더링
-
-Render pose file
-== 포즈 파일 렌더링
 
 Render preset
 == 렌더링 프리셋
@@ -13360,9 +13246,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == 초기화하면 곧바로 기본값으로 돌아가니, 유지할 값은 미리 적어 두세요.
-
-Resolution:
-== 해상도:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == 리소스 미리보기 VRAM 예산 오버라이드 (MB, 0=자동)
@@ -13763,9 +13646,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == 이 맵의 저장 기록 · %d개 · /qm yes로 불러오기
 
-Saving draft
-== 초안 저장 중
-
 Saving…
 == 저장 중…
 
@@ -13792,9 +13672,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == 핑에 따라 불확실성 지속 시간 조정 (100=1.0배)
-
-Scanning the map folders...
-== 맵 폴더를 검색하는 중...
 
 Score
 == 점수
@@ -13967,9 +13844,6 @@ Search player name
 Search players or clans
 == 플레이어 또는 클랜 검색
 
-Search results
-== 검색 결과
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14056,9 +13930,6 @@ Select export
 
 Select map
 == 맵 선택
-
-Select map for the pose file
-== 포즈 파일 맵 선택
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14333,14 +14204,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == 전체 화면 모드 설정: 0=끄기, 1=독점, 2=데스크탑, 3=창 전체 화면
 
-Set in point
-== 시작점 설정
-
 Set microphone mute state (0=on, 1=mute)
 == 마이크 음소거 상태 설정 (0=켜짐, 1=음소거)
-
-Set out point
-== 끝점 설정
 
 Set practice respawn point
 == 연습 리스폰 지점 설정
@@ -14465,9 +14330,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == 서버 브라우저 이름/맵 분할에서 이름 열에 할당할 비율(천분율)
 
-Sharpen
-== 샤픈
-
 Shield pickup range
 == 보호막 획득 범위
 
@@ -14509,9 +14371,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 시작선을 통과한 후 최고 기록의 고스트 표시
-
-Show a MomentCap .poses file in game (no export)
-== 게임 내에서 MomentCap .poses 파일 보기 (내보내기 없음)
 
 Show a per-character wave on text titles locally
 == 내 화면에서 텍스트 칭호의 글자를 하나씩 물결처럼 움직임
@@ -14764,9 +14623,6 @@ Show entities
 
 Show entities only (hide textures)
 == 엔티티만 표시 (텍스처 숨김)
-
-Show entity layer
-== 엔티티 레이어 표시
 
 Show existing saves
 == 저장된 팀 목록 보기
@@ -15836,9 +15692,6 @@ Skins directory
 Skip
 == 건너뛰기
 
-Skip clip
-== 클립 건너뛰기
-
 Skip existing files
 == 기존 파일 건너뛰기
 
@@ -16169,9 +16022,6 @@ Sphere
 Spin pop
 == 회전 팝
 
-Split at playhead
-== 재생 헤드에서 분할
-
 Split main and dummy into different teams for solo-run sync
 == 본체와 분신을 서로 다른 팀에 넣어 solo 런 시작을 동기화합니다（team-0 동기화가 어려운 맵용）
 
@@ -16420,6 +16270,9 @@ Stop practice
 
 Stop preview
 == 미리 보기 중지
+
+Stop preview (P)
+== 미리 보기 중지 (P)
 
 Stop record
 == 녹화 중지
@@ -16717,9 +16570,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == 알 수 없는 서버 메시지 넘겨받기
-
-Take photo
-== 사진 찍기
 
 Taper trail ends
 == 궤적 끝부분 가늘게 하기
@@ -17375,9 +17225,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == 모든 인터페이스 애니메이션의 총 스위치
 
-This map path cannot be used.
-== 이 맵 경로는 사용할 수 없습니다.
-
 This name cannot be used for files and folders
 == 이 이름은 파일 및 폴더에 사용할 수 없습니다
 
@@ -17392,9 +17239,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 이 플레이어에게는 클랜이 없습니다. '플레이어 기준'으로 전환해 추가하세요.
-
-This pose file does not record a map. Choose the map used for rendering.
-== 이 포즈 파일에는 맵이 기록되어 있지 않습니다. 렌더링에 사용할 맵을 선택하세요.
 
 This save exists, but you are not part of it. 
 == 이 저장 기록은 존재하지만 당신은 포함되어 있지 않습니다.
@@ -17560,9 +17404,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 비활성 플레이어를 처리하기 전 대기 시간 (분)
-
-Timeline
-== 타임라인
 
 Timeout code to use for dummy
 == 더미에 사용할 타임아웃 코드
@@ -18155,12 +17996,6 @@ Type
 Type a folder path
 == 폴더 경로 입력
 
-Type a map name or choose one from the list.
-== 맵 이름을 입력하거나 목록에서 선택하세요.
-
-Type a map name or pick one below
-== 맵 이름을 입력하거나 아래에서 선택하세요
-
 Type a word; results filter as you type across cards and config names.
 == 단어를 입력하면 카드와 설정 이름을 대상으로 입력하는 대로 결과가 걸러집니다.
 
@@ -18629,9 +18464,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == 사용자 지정 채팅 말풍선 색상 사용
 
-Use custom clip names
-== 사용자 지정 클립 이름 사용
-
 Use custom colors
 == 사용자 지정 색상 사용
 
@@ -18667,9 +18499,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 높은 대역폭 모드 사용 (서버 대역폭 두 배, LAN 전용)
-
-Use I and O to mark a clip, or add the full replay.
-== I와 O로 클립을 지정하거나 전체 리플레이를 추가하세요.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == K 키를 사용하여 죽기(재시작), Q 키를 사용하여 일시 중지 및 다른 플레이어 관전. 다른 키 바인딩은 설정에서 확인하세요.
@@ -18895,9 +18724,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== 선택한 포즈 파일 보기
 
 Violet gradient
 == 보라색 그라데이션
@@ -19327,6 +19153,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == 구역 이탈 시 표시할 메시지; 일반 구역은 0 사용
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== 온라인 플레이 중 BestClient 외부 서비스에 직접 접속합니다. 점수판에 BC를 표시하려면 ‘Qm 배지 표시’를 켜세요.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == 자신의 티가 얼어 있는 동안 설정한 한도까지 예측 시간을 서서히 줄여 화면 위치를 서버 정보에 가깝게 표시합니다.
@@ -20047,10 +19876,6 @@ Highlight held hammer and hook inputs while frozen
 == 얼어 있는 동안 누른 해머와 갈고리 입력 강조
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== 저장 한도에 도달하면 오래된 파일이 삭제되므로 보관할 데모는 다른 곳에 복사하세요. 포즈 스크린샷 픽셀 예산은 여기에 없고 .poses 파일 렌더링 창의 출력 옵션입니다.
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == 자신의 Tee에는 본체와 더미가 포함됩니다. 다른 플레이어를 표시하려면 같은 팀이어야 하며 서버가 사전 입력을 지원해야 합니다.
 
@@ -20133,14 +19958,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s초
-
-[Demo workbench]
-Redo
-== 다시 실행
-
-[Demo workbench]
-Undo
-== 실행 취소
 
 [Direct touch input]
 Active action

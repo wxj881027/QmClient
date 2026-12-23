@@ -21,7 +21,7 @@ enum
 	QM_SCREENSHOT_THUMBNAIL_MAX_UPLOADS_PER_FRAME = 8,
 	// 四个常规缩略图解码任务的像素总量最多 512 MiB；标准 8K RGBA 仍在单图预算内。
 	QM_SCREENSHOT_IMAGE_MAX_DECODED_BYTES = 128 * 1024 * 1024,
-	// 合影超采样静帧（4K 窗口 4 倍 = 15360×8640 ≈ 530 MB RGBA）：与看图窗口一致的单张预算。
+	// 大图与看图窗口共用单张预算，足以容纳 15360×8640 的 RGBA 截图。
 	// 超过常规预算的缩略图独占全部并发槽位串行解码，避免多张大图同时撑爆内存。
 	QM_SCREENSHOT_IMAGE_LARGE_DECODED_BYTES = 768 * 1024 * 1024,
 };

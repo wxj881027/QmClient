@@ -14,20 +14,20 @@
 #include <iterator>
 #include <string>
 
-// 合影超采样静帧的落盘契约：保存函数报告的路径必须就是磁盘上的最终文件，
+// 截图的落盘契约：保存函数报告的路径必须就是磁盘上的最终文件，
 // 而且回调只在文件写完之后触发。游戏内照片卡会把回调路径直接交给看图子进程，
 // 路径对不上或文件还没写完，用户看到的就是「无法打开截图文件」。
 namespace
 {
 	// 每个用例独占临时存档目录与一张 RGBA 测试图，不依赖执行顺序。
-	class CQmPoseCaptureSaveFixture
+	class CQmScreenshotSaveFixture
 	{
 	public:
 		CTestInfo m_Info;
 		std::unique_ptr<IStorage> m_pStorage;
 		CImageInfo m_Image;
 
-		CQmPoseCaptureSaveFixture()
+		CQmScreenshotSaveFixture()
 		{
 			m_pStorage = m_Info.CreateTestStorage();
 			if(m_pStorage == nullptr)
@@ -38,7 +38,7 @@ namespace
 			m_Image.m_pData = static_cast<uint8_t *>(std::calloc(m_Image.DataSize(), 1));
 		}
 
-		~CQmPoseCaptureSaveFixture() { m_Image.Free(); }
+		~CQmScreenshotSaveFixture() { m_Image.Free(); }
 
 		static std::string Read(const std::string &Path)
 		{
@@ -48,20 +48,20 @@ namespace
 	};
 }
 
-TEST(QmPoseCaptureSave, ReportsThePathThatActuallyLandedOnDisk)
+TEST(QmScreenshotSave, ReportsThePathThatActuallyLandedOnDisk)
 {
-	CQmPoseCaptureSaveFixture Fixture;
+	CQmScreenshotSaveFixture Fixture;
 	ASSERT_NE(Fixture.m_pStorage, nullptr);
 	ASSERT_NE(Fixture.m_Image.m_pData, nullptr);
 
 	char aWholePath[IO_MAX_PATH_LENGTH] = "";
-	ASSERT_TRUE(screenshot_save::Save(Fixture.m_pStorage.get(), "screenshots/pose_2x.png", Fixture.m_Image, nullptr, aWholePath, sizeof(aWholePath)));
+	ASSERT_TRUE(screenshot_save::Save(Fixture.m_pStorage.get(), "screenshots/capture.png", Fixture.m_Image, nullptr, aWholePath, sizeof(aWholePath)));
 
 	// 界面拿到的就是这条路径：必须真实存在，而且内容就是刚抓的那张图。
 	ASSERT_NE(aWholePath[0], '\0');
 	ASSERT_TRUE(std::filesystem::is_regular_file(fs_path_from_utf8(aWholePath)));
 
-	const std::string Bytes = CQmPoseCaptureSaveFixture::Read(aWholePath);
+	const std::string Bytes = CQmScreenshotSaveFixture::Read(aWholePath);
 	CImageInfo Loaded;
 	ASSERT_TRUE(CImageLoader::LoadPng(Bytes.data(), Bytes.size(), aWholePath, Loaded));
 	EXPECT_EQ(Loaded.m_Width, 96u);
@@ -69,10 +69,10 @@ TEST(QmPoseCaptureSave, ReportsThePathThatActuallyLandedOnDisk)
 	Loaded.Free();
 }
 
-TEST(QmPoseCaptureSave, CallbackOnlyRunsAfterTheFileIsOnDisk)
+TEST(QmScreenshotSave, CallbackOnlyRunsAfterTheFileIsOnDisk)
 {
 	// 「查看截图」打不开的回归：回调必须晚于落盘，并且回传最终写盘路径。
-	CQmPoseCaptureSaveFixture Fixture;
+	CQmScreenshotSaveFixture Fixture;
 	ASSERT_NE(Fixture.m_pStorage, nullptr);
 	ASSERT_NE(Fixture.m_Image.m_pData, nullptr);
 
@@ -84,42 +84,42 @@ TEST(QmPoseCaptureSave, CallbackOnlyRunsAfterTheFileIsOnDisk)
 		Moved.Free();
 	};
 
-	ASSERT_TRUE(screenshot_save::SaveAndNotify(Fixture.m_pStorage.get(), "screenshots/pose_4x.png", std::move(Fixture.m_Image), nullptr, Callback));
+	ASSERT_TRUE(screenshot_save::SaveAndNotify(Fixture.m_pStorage.get(), "screenshots/capture.png", std::move(Fixture.m_Image), nullptr, Callback));
 
 	EXPECT_TRUE(ExistedInsideCallback) << "callback path did not exist yet: " << CallbackPath;
 	ASSERT_FALSE(CallbackPath.empty());
 	EXPECT_TRUE(std::filesystem::is_regular_file(fs_path_from_utf8(CallbackPath)));
 	// 回调路径是最终文件名（调用方决定的名字与后缀），不是没解析的请求名。
-	EXPECT_NE(CallbackPath.find("pose_4x.png"), std::string::npos);
+	EXPECT_NE(CallbackPath.find("capture.png"), std::string::npos);
 }
 
-TEST(QmPoseCaptureSave, WebpNameSelectsTheWebpEncoder)
+TEST(QmScreenshotSave, WebpNameSelectsTheWebpEncoder)
 {
-	CQmPoseCaptureSaveFixture Fixture;
+	CQmScreenshotSaveFixture Fixture;
 	ASSERT_NE(Fixture.m_pStorage, nullptr);
 	ASSERT_NE(Fixture.m_Image.m_pData, nullptr);
 
 	char aWholePath[IO_MAX_PATH_LENGTH] = "";
-	ASSERT_TRUE(screenshot_save::Save(Fixture.m_pStorage.get(), "screenshots/pose_4x.webp", Fixture.m_Image, nullptr, aWholePath, sizeof(aWholePath)));
+	ASSERT_TRUE(screenshot_save::Save(Fixture.m_pStorage.get(), "screenshots/capture.webp", Fixture.m_Image, nullptr, aWholePath, sizeof(aWholePath)));
 	ASSERT_TRUE(std::filesystem::is_regular_file(fs_path_from_utf8(aWholePath)));
 
-	const std::string Bytes = CQmPoseCaptureSaveFixture::Read(aWholePath);
+	const std::string Bytes = CQmScreenshotSaveFixture::Read(aWholePath);
 	ASSERT_GE(Bytes.size(), 12u);
 	// RIFF....WEBP：扩展名决定编码器，而不是永远写 PNG。
 	EXPECT_EQ(Bytes.compare(0, 4, "RIFF"), 0);
 	EXPECT_EQ(Bytes.compare(8, 4, "WEBP"), 0);
 }
 
-TEST(QmPoseCaptureSave, ProcessorFailureLeavesNoFileBehind)
+TEST(QmScreenshotSave, ProcessorFailureLeavesNoFileBehind)
 {
 	// 后处理（水印等）失败时不能落一张没处理过的图，也不能报告一个可用路径。
-	CQmPoseCaptureSaveFixture Fixture;
+	CQmScreenshotSaveFixture Fixture;
 	ASSERT_NE(Fixture.m_pStorage, nullptr);
 	ASSERT_NE(Fixture.m_Image.m_pData, nullptr);
 
 	const IGraphics::FScreenshotProcessor Failing = [](CImageInfo &, std::string &) { return false; };
 	char aWholePath[IO_MAX_PATH_LENGTH] = "";
-	EXPECT_FALSE(screenshot_save::Save(Fixture.m_pStorage.get(), "screenshots/pose_failed.png", Fixture.m_Image, Failing, aWholePath, sizeof(aWholePath)));
+	EXPECT_FALSE(screenshot_save::Save(Fixture.m_pStorage.get(), "screenshots/capture_failed.png", Fixture.m_Image, Failing, aWholePath, sizeof(aWholePath)));
 	EXPECT_EQ(aWholePath[0], '\0');
-	EXPECT_FALSE(Fixture.m_pStorage->FileExists("screenshots/pose_failed.png", IStorage::TYPE_SAVE));
+	EXPECT_FALSE(Fixture.m_pStorage->FileExists("screenshots/capture_failed.png", IStorage::TYPE_SAVE));
 }

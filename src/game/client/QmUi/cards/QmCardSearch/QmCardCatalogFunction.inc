@@ -299,6 +299,8 @@ namespace
 		{Localizable("Random emoticon"), nullptr, "随机表情"},
 		{Localizable("Short server names"), nullptr, "短服务器名称"},
 		{Localizable("Show Qm badge"), nullptr, "显示 Qm 标识"},
+		{Localizable("Allow other clients to identify QmClient"), "qm_client_announce_ccid", "允许其他客户端识别 QmClient 公开身份 CCID"},
+		{Localizable("Detect BestClient players"), "qm_client_detect_bestclient", "识别 BestClient 玩家 BC 客户端标识"},
 		{Localizable("Show tune zone colors"), nullptr, "显示 Tune Zone 颜色"},
 		{Localizable("CP guide"), "qm_checkpoint_guide", "CP 引导 吃CP 检查点 传送 寻路 checkpoint guide"},
 		{Localizable("Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters"), nullptr, "引导补吃附近遗漏的传送检查点，接近检查点回传入口时提醒 漏踩CP怎么提示 漏踩检查点"},

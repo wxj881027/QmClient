@@ -80,6 +80,11 @@ public:
 		Request.m_aErr[0] = '\0';
 		Request.OnCompletionInternal(pHandle, Code);
 	}
+	static void CompleteResponse(CHttpRequestCurl &Request, int Status)
+	{
+		Request.m_StatusCode = Status;
+		Complete(Request);
+	}
 };
 
 #endif

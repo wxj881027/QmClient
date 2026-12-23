@@ -222,7 +222,7 @@ void CCrossServerFollow::OnUpdate()
 void CCrossServerFollow::UpdateFollow(double Now, const CServerInfo *pImmediateServerHint)
 {
 	const int State = Client()->State();
-	if(State >= IClient::STATE_DEMOPLAYBACK || Client()->PoseSessionActive() || Now < m_NextScan)
+	if(State >= IClient::STATE_DEMOPLAYBACK || Now < m_NextScan)
 		return;
 	m_NextScan = Now + 0.5;
 

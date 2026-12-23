@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | 本體：%s | 分身：%s
 
-%d/%d clips enabled · %s
-== 已啟用 %d/%d 段 · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB（%.1f KiB/s）
 
@@ -638,6 +635,9 @@ Add clan name
 Add command
 == 添加命令
 
+Add current cut to the export list
+== 將當前片段加入導出列表
+
 Add debug dummy to server (Debug build only)
 == 向伺服器新增除錯用分身（僅 Debug 建置）
 
@@ -821,18 +821,6 @@ Aim bind
 Air jump
 == 空中二段跳
 
-Alias of poses_close
-== poses_close 的別名
-
-Alias of poses_open
-== poses_open 的別名
-
-Alias of poses_render
-== poses_render 的別名
-
-Alias of poses_video
-== poses_video 的別名
-
 Alignment
 == 對齊
 
@@ -916,6 +904,9 @@ Allow mic permission in system settings, then reopen voice
 
 Allow notification access in Windows settings
 == 請在 Windows 設定中允許存取通知
+
+Allow other clients to identify QmClient
+== 允許其他用戶端識別 QmClient
 
 Allow voting to kick players
 == 允許投票踢出玩家
@@ -2756,6 +2747,9 @@ Clear Changes
 Clear chat messages
 == 清除聊天消息
 
+Clear current cut (right click to clear all cuts)
+== 清除當前片段（右鍵清除全部片段）
+
 Clear current queue
 == 清空當前隊列
 
@@ -2896,15 +2890,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == 客戶端側自殺保護
-
-Clip %d
-== 片段 %d
-
-Clip list
-== 片段清單
-
-Clips from markers
-== 依標記產生片段
 
 Close
 == 關閉
@@ -3746,6 +3731,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == 目前戰隊：%s
 
+Current cut is invalid or already added
+== 當前裁剪無效或已添加
+
 Current dummy tee
 == 目前分身
 
@@ -4331,6 +4319,9 @@ Destroy player's lasers on death
 Detailed reason
 == 詳細原因
 
+Detect BestClient players
+== 識別 BestClient 玩家
+
 Detect Steam again
 == 重新偵測 Steam
 
@@ -4676,20 +4667,8 @@ Downloading…
 Downscaled (0.78)
 == 降採樣縮放 (0.78)
 
-Draft
-== 草稿
-
-Draft autosaved
-== 草稿已自動儲存
-
 Draft file is empty
 == 草稿檔案為空
-
-Draft load failed
-== 草稿載入失敗
-
-Draft save failed
-== 草稿儲存失敗
 
 Draft: %d characters · saved as %s
 == 草稿：%d 個字元 · 檔案 %s
@@ -5039,9 +5018,6 @@ Duplicate
 Duplicate chat shortcut title
 == 聊天快捷項目標題重複
 
-Duplicate clip
-== 複製片段
-
 Duration
 == 持續時間
 
@@ -5131,9 +5107,6 @@ Edge margin
 
 Edit
 == 更改
-
-Edit (%d clips)
-== 剪輯（%d 段）
 
 Edit audio pack
 == 編輯音頻包
@@ -5326,9 +5299,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == 啟用用戶端發起的自殺（K 鍵 / kill 指令）
-
-Enable clip
-== 啟用片段
 
 Enable collision hitboxes
 == 啟用碰撞箱
@@ -5690,9 +5660,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 打開/關閉測試命令（又名作弊）（設置僅在初始配置中有效）
 
-Enabled
-== 啟用
-
 Enables audio output and selects the playback device.
 == 啟用音訊輸出並選擇播放裝置。
 
@@ -6002,9 +5969,6 @@ Export
 Export %d replays
 == 匯出 %d 個重播
 
-Export (%d clips)
-== 匯出（%d 段）
-
 Export camera path
 == 同步匯出鏡頭路徑
 
@@ -6013,6 +5977,9 @@ Export clips separately
 
 Export configuration package
 == 匯出配置包
+
+Export cut as a separate demo
+== 另存為新回放文件
 
 Export failed
 == 匯出失敗
@@ -6311,9 +6278,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 「連線時執行」在建立連線後立即執行，「加入時執行」在進入地圖後按延遲執行；多條命令用分號分隔。每次連線只執行一次，不隨換圖重複。
 
-Fill missing points from replay bounds
-== 用重播首尾補全缺少的入出點
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == 依位址篩選，支援部分比對，例如 127.0.0.1:8303
 
@@ -6419,12 +6383,6 @@ First finish
 First page in console
 == 控制台第一頁
 
-Fit full replay
-== 顯示完整長度
-
-Fit view
-== 適配取景
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 滿人伺服器改用固定行高計分板，滾輪翻看其餘玩家
 
@@ -6448,9 +6406,6 @@ Flag returned
 
 Fluid
 == 流體
-
-Focus clip
-== 聚焦片段
 
 Folder
 == 文件夾
@@ -6811,9 +6766,6 @@ Full quality nameplate count
 
 Full width
 == 全寬
-
-Full-length clip
-== 新增全長片段
 
 Full: uses the complete transition everywhere
 == 完整：所有過渡使用完整時長
@@ -7286,9 +7238,6 @@ Height
 Hello there
 == 你好呀
 
-Help
-== 幫助
-
 Help: %s
 == 幫助：%s
 
@@ -7726,9 +7675,6 @@ Hue speed
 
 Humming
 == 哼歌
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O 設入出點    N 新片段    S 分割    P / Shift+P 預覽    Alt 關閉貼齊    Shift 微調
 
 i = Receive rate
 == i = 接收速率
@@ -8684,9 +8630,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 只在 Gores 伺服器開啟，普通伺服器保持關閉；自動換槍先配合「有額外武器時」使用，確認不會打斷正常切槍。快速輸入如果伺服器報異常就關掉。
 
-Leave preview
-== 離開預覽
-
 Leave solo split mode
 == 退出單刷模式
 
@@ -8698,9 +8641,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Steam 版或需要計時就開啟；便攜版可以關閉。自動探測失敗時再手動填路徑，換盤後重新探測。
-
-Leave the pose session
-== 離開姿態會話
 
 Left jump
 == 左跳
@@ -9233,9 +9173,6 @@ Map folders
 Map name
 == 地圖名稱
 
-Map name or path:
-== 地圖名稱或路徑：
-
 Map not downloaded yet — join the server to preview it
 == 地圖尚未下載，進入伺服器下載後即可預覽
 
@@ -9335,8 +9272,14 @@ Margin when notification is docked
 Mark demo
 == 標記回放
 
+Mark the beginning of a cut (right click to reset)
+== 標記裁剪起點 (右鍵重置)
+
 Mark the beginning of a demo cut
 == 標記回放剪輯起點
+
+Mark the end of a cut (right click to reset)
+== 標記裁剪終點 (右鍵重置)
 
 Mark the end of a demo cut
 == 標記回放剪輯終點
@@ -9767,9 +9710,6 @@ Move a friend category to a position
 Move and switch
 == 移動並切換
 
-Move down
-== 下移
-
 Move down (decrease priority)
 == 下移（降低優先級）
 
@@ -9787,9 +9727,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == 移動到分類
-
-Move up
-== 上移
 
 Move up (increase match color priority)
 == 上移（提高匹配顏色優先級）
@@ -10154,9 +10091,6 @@ New category name
 New cfg
 == 新增 cfg
 
-New clip
-== 新片段
-
 New features
 == 新功能
 
@@ -10234,9 +10168,6 @@ Ninja pickup
 
 No
 == 否
-
-No .map files in this folder
-== 這個資料夾裡沒有 .map 檔案
 
 No ammunition
 == 彈藥耗盡
@@ -10363,15 +10294,6 @@ No login required
 
 No Logo selected
 == 尚未選擇 Logo
-
-No map
-== 無地圖
-
-No map matches the typed name
-== 沒有符合輸入的地圖
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== 在 maps/ 和 downloadedmaps/ 裡沒有找到名為「%s」的地圖
 
 No map play history yet
 == 暫無地圖遊玩歷史
@@ -10676,6 +10598,9 @@ Ok
 Old chat style: no tee icons, no background
 == 舊的聊天風格：無球座，無背景
 
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== 達到儲存上限後舊檔案會被刪掉，想留的回放記得另存一份。
+
 Old single-segment hook collision line
 == 舊版單段鉤索碰撞線
 
@@ -10687,6 +10612,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == 開
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== 在 0.6 伺服器上，其他用戶端和部分伺服器清單可透過 CCID 識別你使用的 QmClient。此開關不影響 QmClient 中心伺服器同步。
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 一個鍵放多條命令時先確認順序，避免後一條覆蓋前一條的狀態；改鍵後到總覽裡檢查衝突。組合鍵不要和系統快捷鍵衝突。
@@ -11026,9 +10954,6 @@ Output switch
 
 Output voice debug log
 == 輸出語音調試日誌
-
-Output:
-== 輸出：
 
 Overall sponsor title badge color
 == 贊助頭銜整體顏色
@@ -11381,9 +11306,6 @@ Pistol
 Pistol guide line
 == 手槍輔助線
 
-Pixel budget
-== 像素預算
-
 Pixel: Layer Shift
 == 像素風：層移
 
@@ -11708,6 +11630,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == 遊玩時長查詢失敗，稍後重試。
 
+Please add a valid cut first
+== 請先添加有效裁剪片段
+
 Please balance teams!
 == 隊伍人數不平衡！
 
@@ -11761,30 +11686,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 用於外部控制台的端口
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== 姿態擷取像素預算（百萬像素）（0 = 不限）
-
-Pose file
-== 合影檔案
-
-Pose preview
-== 合影預覽
-
-Pose render fills the background with the entity layer
-== 姿態渲染用實體層填充背景
-
-Pose render output format (0 = png, 1 = webp)
-== 姿態渲染輸出格式（0 = png，1 = webp）
-
-Pose render supersampling scale (1-4)
-== 姿態渲染超取樣倍率（1-4）
-
-Pose render unsharp mask strength (0 = off)
-== 姿態渲染銳利化遮罩強度（0 = 關閉）
-
-Poses
-== 姿態
 
 Position
 == 位置
@@ -12014,14 +11915,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == 按鍵編輯器打開時用於預覽按鍵的可見度
 
-Preview clip
-== 預覽片段
+Preview cut (P)
+== 預覽片段 (P)
 
 Preview dummy nameplate
 == 預覽分身名牌
-
-Preview enabled clips (Shift+P)
-== 串播預覽（Shift+P）
 
 Preview failed. Check the image and Logo, then retry.
 == 預覽失敗，請檢查圖片和 Logo 後重試。
@@ -12761,9 +12659,6 @@ Reconnect as new player
 Reconnect in %d sec
 == %d 秒後重新連接
 
-Record a MomentCap .poses scene to a video
-== 將 MomentCap .poses 場景錄製為影片
-
 Record chat replays.
 == 錄製聊天回放
 
@@ -13061,12 +12956,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 靠近終點時自動幫你的 Tee 改名，讓這次終點成績記在你事先準備好的名字下。
 
-Render
-== 渲染
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== 將 MomentCap .poses 檔案渲染為截圖（可選 1-4 倍超取樣、實體層疊加、銳利化 0-100）
-
 Render all custom colored feet as white feet skin
 == 將所有自定義腳部顏色渲染為白色
 
@@ -13099,9 +12988,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 視窗在背景時仍渲染畫面
-
-Render pose file
-== 算繪合影檔案
 
 Render preset
 == 渲染預設
@@ -13360,9 +13246,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == 重置前先匯出配置或記下關鍵項；一次只重置確定不要的改動，尤其是畫面、按鍵和網路相關變數，避免把整套手感清掉。
-
-Resolution:
-== 解析度：
 
 Resource preview VRAM budget override (MB, 0=auto)
 == 資源預覽顯存預算覆蓋（MB，0=自動）
@@ -13763,9 +13646,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == 這張地圖有 %d 個存檔 · 輸入 /qm yes 讀取
 
-Saving draft
-== 正在儲存草稿
-
 Saving…
 == 正在儲存…
 
@@ -13792,9 +13672,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == 按 ping 比例縮放不確定性時長（100=1.0 倍）
-
-Scanning the map folders...
-== 正在掃描地圖目錄……
 
 Score
 == 分數
@@ -13967,9 +13844,6 @@ Search player name
 Search players or clans
 == 搜尋玩家或戰隊
 
-Search results
-== 搜尋結果
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14056,9 +13930,6 @@ Select export
 
 Select map
 == 選擇地圖
-
-Select map for the pose file
-== 為合影檔案選擇地圖
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14333,14 +14204,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == 設置全屏模式：0=無全屏，1=純全屏，2=桌面全屏，3=窗口全屏
 
-Set in point
-== 設入點
-
 Set microphone mute state (0=on, 1=mute)
 == 設置麥克風靜音狀態（0=開啟，1=靜音）
-
-Set out point
-== 設出點
 
 Set practice respawn point
 == 設定練習重生點
@@ -14465,9 +14330,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == 伺服器瀏覽器名稱/地圖分欄中分配給名稱列的千分比
 
-Sharpen
-== 銳利化
-
 Shield pickup range
 == 護盾拾取範圍
 
@@ -14509,9 +14371,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 越過起跑線後顯示最佳成績的殘影
-
-Show a MomentCap .poses file in game (no export)
-== 在遊戲中檢視 MomentCap .poses 檔案（不匯出）
 
 Show a per-character wave on text titles locally
 == 在本機為文字頭銜顯示逐字波動
@@ -14764,9 +14623,6 @@ Show entities
 
 Show entities only (hide textures)
 == 使用實體層預覽（隱藏貼圖）
-
-Show entity layer
-== 顯示實體層
 
 Show existing saves
 == 查看已有存檔
@@ -15836,9 +15692,6 @@ Skins directory
 Skip
 == 略過
 
-Skip clip
-== 略過片段
-
 Skip existing files
 == 略過已存在的檔案
 
@@ -16169,9 +16022,6 @@ Sphere
 Spin pop
 == 旋轉彈出
 
-Split at playhead
-== 在播放頭分割
-
 Split main and dummy into different teams for solo-run sync
 == 本體和分身分別進隊，方便開局 solo 同步（部分地圖不好同步時使用）
 
@@ -16420,6 +16270,9 @@ Stop practice
 
 Stop preview
 == 停止預覽
+
+Stop preview (P)
+== 停止預覽 (P)
 
 Stop record
 == 停止錄製
@@ -16717,9 +16570,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == 接管未知伺服器訊息
-
-Take photo
-== 拍一張
 
 Taper trail ends
 == 軌跡末端漸細
@@ -17375,9 +17225,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == 這是所有介面動畫的總開關
 
-This map path cannot be used.
-== 這個地圖路徑不能使用。
-
 This name cannot be used for files and folders
 == 此名稱不能用於文件和文件夾
 
@@ -17392,9 +17239,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 該玩家沒有戰隊，請切換為「按玩家」新增
-
-This pose file does not record a map. Choose the map used for rendering.
-== 該合影檔案沒有記錄地圖，請選擇用於渲染的地圖。
 
 This save exists, but you are not part of it. 
 == 這個存檔存在，但你不在其中。
@@ -17560,9 +17404,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 處理不活躍玩家前等待的時間（單位：分鐘）
-
-Timeline
-== 時間軸
 
 Timeout code to use for dummy
 == 要使用的分身超時代碼
@@ -18155,12 +17996,6 @@ Type
 Type a folder path
 == 輸入資料夾路徑
 
-Type a map name or choose one from the list.
-== 請先填寫地圖名或從列表中選擇。
-
-Type a map name or pick one below
-== 輸入地圖名，或在下方選擇
-
 Type a word; results filter as you type across cards and config names.
 == 搜尋框對卡片標題、功能名稱、配置變數名和別名做實時匹配，輸入即過濾結果；查詢會忽略常見問句詞，並支援按配置名直接定位。它不修改任何設定。
 
@@ -18629,9 +18464,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == 使用自訂訊息氣泡顏色
 
-Use custom clip names
-== 使用自訂片段名稱
-
 Use custom colors
 == 使用自訂顏色
 
@@ -18667,9 +18499,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 使用高帶寬模式。伺服器所需的帶寬加倍。僅限局域網使用
-
-Use I and O to mark a clip, or add the full replay.
-== 按 I 和 O 標記片段，也可以新增整個重播。
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == 使用 K 鍵自殺（重新開始），Q 鍵暫停並旁觀其他玩家。其他按鍵綁定可在設置中查看。
@@ -18895,9 +18724,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== 檢視選取的合影檔案
 
 Violet gradient
 == 紫羅蘭漸層
@@ -19327,6 +19153,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == 離開區域時顯示哪些消息；使用 0 表示正常區域
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== 連線遊戲時會直接存取 BestClient 的第三方服務。開啟「顯示 Qm 標識」後，計分板會顯示 BC。
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == 自己的角色被凍結後，按設定的時間逐步縮短預測提前量，直到設定上限，使畫面更接近伺服器位置。
@@ -20047,10 +19876,6 @@ Highlight held hammer and hook inputs while frozen
 == 凍結時高亮你按住的錘子和鉤子輸入。
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== 先設一個有限的保留數量，避免長期對局把磁碟寫滿；想留的 demo 及時複製到別處。水印只在分享截圖時需要，日常截圖可以關掉。
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == 只開自己需要的圖示，方向和錘鉤分開看更清楚；顏色和凍結特效拉開對比。他人提示依賴伺服器，缺失時不要當成自己按鍵沒生效。
 
@@ -20133,14 +19958,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s 秒
-
-[Demo workbench]
-Redo
-== 重做
-
-[Demo workbench]
-Undo
-== 復原
 
 [Direct touch input]
 Active action

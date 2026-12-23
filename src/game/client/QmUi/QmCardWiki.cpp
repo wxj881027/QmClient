@@ -256,7 +256,7 @@ namespace
 			"deck:general-recording",
 			Localizable("Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks."),
 			Localizable("Turn on \"Automatically record demos\" or a screenshot option, set \"Max demos\" or \"Max Screenshots\", and fill \"Demo directory\" or \"Screenshot directory\" to move the files."),
-			Localizable("Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.", "card-wiki"),
+			Localizable("Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else."),
 		},
 		{
 			"deck:general-update",

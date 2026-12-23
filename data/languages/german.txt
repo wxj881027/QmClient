@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | Hauptspieler: %s | Dummy: %s
 
-%d/%d clips enabled · %s
-== %d/%d Clips aktiv · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -638,6 +635,9 @@ Add clan name
 Add command
 == Befehl hinzufügen
 
+Add current cut to the export list
+== Aktuellen Schnitt zur Exportliste hinzufügen
+
 Add debug dummy to server (Debug build only)
 == Debug-Dummy zum Server hinzufügen (nur Debug-Build)
 
@@ -821,18 +821,6 @@ Aim bind
 Air jump
 == Luftsprung
 
-Alias of poses_close
-== Alias von poses_close
-
-Alias of poses_open
-== Alias von poses_open
-
-Alias of poses_render
-== Alias von poses_render
-
-Alias of poses_video
-== Alias von poses_video
-
 Alignment
 == Ausrichtung
 
@@ -916,6 +904,9 @@ Allow mic permission in system settings, then reopen voice
 
 Allow notification access in Windows settings
 == In den Windows-Einstellungen den Zugriff auf Benachrichtigungen erlauben
+
+Allow other clients to identify QmClient
+== Anderen Clients erlauben, QmClient zu erkennen
 
 Allow voting to kick players
 == Abstimmungen zum Kicken von Spielern erlauben
@@ -2756,6 +2747,9 @@ Clear Changes
 Clear chat messages
 == Chat-Nachrichten löschen
 
+Clear current cut (right click to clear all cuts)
+== Aktuellen Schnitt löschen (Rechtsklick, um alle Schnitte zu löschen)
+
 Clear current queue
 == Aktuelle Warteschlange leeren
 
@@ -2896,15 +2890,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == Clientseitiger Selbstmordschutz
-
-Clip %d
-== Ausschnitt %d
-
-Clip list
-== Clipliste
-
-Clips from markers
-== Clips aus Markierungen erstellen
 
 Close
 == Schließen
@@ -3746,6 +3731,9 @@ Current aspect ratio: Show default
 Current clan: %s
 == Aktueller Clan: %s
 
+Current cut is invalid or already added
+== Aktueller Schnitt ist ungültig oder bereits hinzugefügt
+
 Current dummy tee
 == Aktueller Dummy
 
@@ -4331,6 +4319,9 @@ Destroy player's lasers on death
 Detailed reason
 == Detaillierter Grund
 
+Detect BestClient players
+== BestClient-Spieler erkennen
+
 Detect Steam again
 == Steam erneut erkennen
 
@@ -4676,20 +4667,8 @@ Downloading…
 Downscaled (0.78)
 == Herunterskaliert (0.78)
 
-Draft
-== Entwurf
-
-Draft autosaved
-== Entwurf automatisch gespeichert
-
 Draft file is empty
 == Entwurfsdatei ist leer
-
-Draft load failed
-== Entwurf konnte nicht geladen werden
-
-Draft save failed
-== Entwurf konnte nicht gespeichert werden
 
 Draft: %d characters · saved as %s
 == Entwurf: %d Zeichen · Datei %s
@@ -5039,9 +5018,6 @@ Duplicate
 Duplicate chat shortcut title
 == Titel des Chat-Kurzbefehls bereits vergeben
 
-Duplicate clip
-== Clip duplizieren
-
 Duration
 == Dauer
 
@@ -5131,9 +5107,6 @@ Edge margin
 
 Edit
 == Bearbeiten
-
-Edit (%d clips)
-== Bearbeiten (%d Clips)
 
 Edit audio pack
 == Audio-Paket bearbeiten
@@ -5326,9 +5299,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == Clientseitige Selbsttötung aktivieren (Taste K / Befehl kill)
-
-Enable clip
-== Clip aktivieren
 
 Enable collision hitboxes
 == Hitboxen aktivieren
@@ -5690,9 +5660,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Testbefehle (auch Cheats) aktivieren/deaktivieren (Einstellung nur in der initialen Konfiguration wirksam).
 
-Enabled
-== Aktiviert
-
 Enables audio output and selects the playback device.
 == Aktiviert die Audioausgabe und wählt das Wiedergabegerät.
 
@@ -6002,9 +5969,6 @@ Export
 Export %d replays
 == %d Replays exportieren
 
-Export (%d clips)
-== Exportieren (%d Clips)
-
 Export camera path
 == Kamerapfad exportieren
 
@@ -6013,6 +5977,9 @@ Export clips separately
 
 Export configuration package
 == Konfigurationspaket exportieren
+
+Export cut as a separate demo
+== Schnitt als separate Demo exportieren
 
 Export failed
 == Export fehlgeschlagen
@@ -6311,9 +6278,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Fülle die Felder für Verbindungs- und Beitrittsbefehle aus, trenne mehrere Befehle mit Semikolons und erhöhe die Verzögerung, wenn der Server noch nicht bereit ist.
 
-Fill missing points from replay bounds
-== Fehlende Schnittpunkte aus den Replay-Grenzen ergänzen
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Nach Adresse filtern; Teilübereinstimmung wird unterstützt. z. B. 127.0.0.1:8303
 
@@ -6419,12 +6383,6 @@ First finish
 First page in console
 == Erste Seite in der Konsole
 
-Fit full replay
-== Gesamten Replay einpassen
-
-Fit view
-== Ansicht anpassen
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Bei vollen Servern haben die Scoreboard-Zeilen eine feste Höhe; scrollen Sie mit dem Mausrad
 
@@ -6448,9 +6406,6 @@ Flag returned
 
 Fluid
 == Flüssigkeit
-
-Focus clip
-== Auf Clip zoomen
 
 Folder
 == Ordner
@@ -6811,9 +6766,6 @@ Full quality nameplate count
 
 Full width
 == Volle Breite
-
-Full-length clip
-== Clip über die volle Länge hinzufügen
 
 Full: uses the complete transition everywhere
 == Voll: überall vollständige Übergänge
@@ -7286,9 +7238,6 @@ Height
 Hello there
 == Hallo!
 
-Help
-== Hilfe
-
 Help: %s
 == Hilfe: %s
 
@@ -7726,9 +7675,6 @@ Hue speed
 
 Humming
 == Mitsummen
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: Anfang / Ende    N: neu    S: teilen    P / Shift+P: Vorschau    Alt: Einrasten aus    Shift: Feinpositionierung
 
 i = Receive rate
 == i = Empfangsrate
@@ -8684,9 +8630,6 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Auf normalen Servern aus lassen: Der automatische Wechsel überschreibt Ihre Waffentasten, sodass sich die Auswahl vor dem Schuss ändern kann.
 
-Leave preview
-== Vorschau verlassen
-
 Leave solo split mode
 == Solo-Aufteilungsmodus verlassen
 
@@ -8698,9 +8641,6 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Lass den Pfad leer für die automatische Suche; trage ihn nur ein, wenn der Status Steam nicht gefunden meldet.
-
-Leave the pose session
-== Posen-Sitzung verlassen
 
 Left jump
 == Links springen
@@ -9233,9 +9173,6 @@ Map folders
 Map name
 == Kartenname
 
-Map name or path:
-== Kartenname oder Pfad:
-
 Map not downloaded yet — join the server to preview it
 == Karte noch nicht heruntergeladen. Zum Vorschauen dem Server beitreten
 
@@ -9335,8 +9272,14 @@ Margin when notification is docked
 Mark demo
 == Demo markieren
 
+Mark the beginning of a cut (right click to reset)
+== Anfang eines Schnitts markieren (Rechtsklick zum Zurücksetzen)
+
 Mark the beginning of a demo cut
 == Markiere den Beginn eines Demo-Schnitts
+
+Mark the end of a cut (right click to reset)
+== Ende eines Schnitts markieren (Rechtsklick zum Zurücksetzen)
 
 Mark the end of a demo cut
 == Markiere das Ende eines Demo-Schnitts
@@ -9767,9 +9710,6 @@ Move a friend category to a position
 Move and switch
 == Verschieben und wechseln
 
-Move down
-== Nach unten
-
 Move down (decrease priority)
 == Nach unten (Priorität verringern)
 
@@ -9787,9 +9727,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == In Kategorie verschieben
-
-Move up
-== Nach oben
 
 Move up (increase match color priority)
 == Nach oben (Priorität der Trefferfarbe erhöhen)
@@ -10154,9 +10091,6 @@ New category name
 New cfg
 == Neue cfg
 
-New clip
-== Neuer Clip
-
 New features
 == Neue Funktionen
 
@@ -10234,9 +10168,6 @@ Ninja pickup
 
 No
 == Nein
-
-No .map files in this folder
-== In diesem Ordner gibt es keine .map-Dateien
 
 No ammunition
 == Keine Munition
@@ -10363,15 +10294,6 @@ No login required
 
 No Logo selected
 == Kein Logo ausgewählt
-
-No map
-== Keine Karte
-
-No map matches the typed name
-== Keine Karte entspricht dem eingegebenen Namen
-
-No map named '%s' was found in maps/ or downloadedmaps/
-== In maps/ und downloadedmaps/ wurde keine Karte namens „%s“ gefunden
 
 No map play history yet
 == Noch kein Karten-Spielverlauf
@@ -10676,6 +10598,9 @@ Ok
 Old chat style: no tee icons, no background
 == Alter Chat-Stil: keine Tee-Symbole, kein Hintergrund
 
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
+== Alte Dateien werden gelöscht, sobald das Speicherlimit erreicht ist; kopiere Demos, die du behalten willst, woandershin.
+
 Old single-segment hook collision line
 == Alte einteilige Haken-Kollisionslinie
 
@@ -10687,6 +10612,9 @@ Omit the typing flag from both tees' outgoing input so other players do not see 
 
 On
 == Ein
+
+On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+== Unter 0.6 können andere Clients und einige Serverlisten QmClient per CCID erkennen. Die Synchronisierung mit dem zentralen QmClient-Server bleibt unverändert.
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Eine Taste kann mehrere Funktionen tragen, entferne einzelne Einträge unter Zugewiesene Funktionen, statt die Taste zu leeren.
@@ -11026,9 +10954,6 @@ Output switch
 
 Output voice debug log
 == Sprach-Debug-Logs ausgeben
-
-Output:
-== Ausgabe:
 
 Overall sponsor title badge color
 == Gesamtfarbe des Sponsortitel-Abzeichens
@@ -11381,9 +11306,6 @@ Pistol
 Pistol guide line
 == Pistolen-Hilfslinie
 
-Pixel budget
-== Pixelbudget
-
 Pixel: Layer Shift
 == Pixel: Ebenenversatz
 
@@ -11708,6 +11630,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Spielzeit konnte nicht abgerufen werden. Erneuter Versuch folgt in Kürze.
 
+Please add a valid cut first
+== Bitte fügen Sie zuerst einen gültigen Schnitt hinzu
+
 Please balance teams!
 == Bitte Teams ausgleichen!
 
@@ -11761,30 +11686,6 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Port für die externe Konsole.
-
-Pose capture pixel budget in megapixels (0 = unlimited)
-== Pixel-Budget der Posen-Aufnahme in Megapixeln (0 = unbegrenzt)
-
-Pose file
-== Posendatei
-
-Pose preview
-== Posen-Vorschau
-
-Pose render fills the background with the entity layer
-== Das Posen-Rendering füllt den Hintergrund mit der Entity-Ebene
-
-Pose render output format (0 = png, 1 = webp)
-== Ausgabeformat des Posen-Renderings (0 = png, 1 = webp)
-
-Pose render supersampling scale (1-4)
-== Supersampling-Faktor des Posen-Renderings (1-4)
-
-Pose render unsharp mask strength (0 = off)
-== Unsharp-Mask-Stärke des Posen-Renderings (0 = aus)
-
-Poses
-== Posen
 
 Position
 == Position
@@ -12014,14 +11915,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Sichtbarkeit des Vorschau-Buttons, während der Editor aktiv ist.
 
-Preview clip
-== Clip ansehen
+Preview cut (P)
+== Schnittvorschau (P)
 
 Preview dummy nameplate
 == Vorschau des Dummy-Namensschilds
-
-Preview enabled clips (Shift+P)
-== Aktive Clips nacheinander ansehen (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Vorschau fehlgeschlagen. Bild und Logo prüfen und erneut versuchen.
@@ -12761,9 +12659,6 @@ Reconnect as new player
 Reconnect in %d sec
 == Erneute Verbindung in %d Sek.
 
-Record a MomentCap .poses scene to a video
-== Eine MomentCap-.poses-Szene als Video aufnehmen
-
 Record chat replays.
 == Chat-Wiederholungen aufzeichnen.
 
@@ -13061,12 +12956,6 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Benennt deinen Tee automatisch um, sobald du dich dem Ziel näherst, damit der Zieleinlauf unter dem vorbereiteten Namen erfasst wird.
 
-Render
-== Rendern
-
-Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
-== Eine MomentCap-.poses-Datei als Screenshot rendern (optional 1-4x Supersampling, Entity-Overlay, Schärfen 0-100)
-
 Render all custom colored feet as white feet skin
 == Alle benutzerdefinierten Fußfarben als weißen Fuß-Skin rendern
 
@@ -13099,9 +12988,6 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Grafik rendern, wenn Fenster im Hintergrund ist
-
-Render pose file
-== Posendatei rendern
 
 Render preset
 == Render-Preset
@@ -13360,9 +13246,6 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Zurücksetzen stellt sofort die Standardwerte her; notiere vorher die Werte, die du behalten willst.
-
-Resolution:
-== Auflösung:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == VRAM-Budget-Überschreibung für die Ressourcenvorschau (MB, 0=Auto)
@@ -13763,9 +13646,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == Spielstände auf dieser Karte · %d · Mit /qm yes laden
 
-Saving draft
-== Entwurf wird gespeichert
-
 Saving…
 == Wird gespeichert…
 
@@ -13792,9 +13672,6 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 
 Scale uncertainty duration by ping (100=1.0x)
 == Unsicherheitsdauer anhand des Pings skalieren (100=1.0x)
-
-Scanning the map folders...
-== Kartenordner werden durchsucht...
 
 Score
 == Punktzahl
@@ -13967,9 +13844,6 @@ Search player name
 Search players or clans
 == Spieler oder Clans suchen
 
-Search results
-== Suchergebnisse
-
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14056,9 +13930,6 @@ Select export
 
 Select map
 == Karte auswählen
-
-Select map for the pose file
-== Karte für die Posendatei wählen
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14333,14 +14204,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Vollbildmodus einstellen: 0=aus, 1=exklusiv, 2=Desktop, 3=fenstergefüllter Vollbildmodus
 
-Set in point
-== Startpunkt setzen
-
 Set microphone mute state (0=on, 1=mute)
 == Mikrofon-Stummschaltungszustand festlegen (0=an, 1=stumm)
-
-Set out point
-== Endpunkt setzen
 
 Set practice respawn point
 == Übungs-Respawn-Punkt setzen
@@ -14465,9 +14330,6 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Anteil der Name/Karte-Aufteilung im Serverbrowser für die Namensspalte (Promille)
 
-Sharpen
-== Schärfen
-
 Shield pickup range
 == Schild-Aufnahmebereich
 
@@ -14509,9 +14371,6 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Nach der Startlinie einen Geist deiner Bestzeit anzeigen
-
-Show a MomentCap .poses file in game (no export)
-== Eine MomentCap-.poses-Datei im Spiel anzeigen (ohne Export)
 
 Show a per-character wave on text titles locally
 == Die Buchstaben von Texttiteln auf dem eigenen Bildschirm wellenförmig bewegen
@@ -14764,9 +14623,6 @@ Show entities
 
 Show entities only (hide textures)
 == Nur Entities anzeigen (Texturen ausblenden)
-
-Show entity layer
-== Objekt-Ebene anzeigen
 
 Show existing saves
 == Vorhandene Saves anzeigen
@@ -15836,9 +15692,6 @@ Skins directory
 Skip
 == Überspringen
 
-Skip clip
-== Clip überspringen
-
 Skip existing files
 == Vorhandene Dateien überspringen
 
@@ -16169,9 +16022,6 @@ Sphere
 Spin pop
 == Dreh-Popup
 
-Split at playhead
-== An Abspielposition teilen
-
 Split main and dummy into different teams for solo-run sync
 == Verteilt Haupt- und Dummy-Tee auf verschiedene Teams zur Solo-Run-Synchronisation
 
@@ -16420,6 +16270,9 @@ Stop practice
 
 Stop preview
 == Vorschau beenden
+
+Stop preview (P)
+== Vorschau stoppen (P)
 
 Stop record
 == Aufnahme beenden
@@ -16717,9 +16570,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == Unbekannte Server-Nachrichten übernehmen
-
-Take photo
-== Foto aufnehmen
 
 Taper trail ends
 == Spur-Enden verjüngen
@@ -17375,9 +17225,6 @@ This is already the current directory
 This is the master switch for all interface animations
 == Hauptschalter für alle Oberflächenanimationen
 
-This map path cannot be used.
-== Dieser Kartenpfad kann nicht verwendet werden.
-
 This name cannot be used for files and folders
 == Dieser Name kann nicht für Dateien und Ordner verwendet werden
 
@@ -17392,9 +17239,6 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Dieser Spieler hat keinen Clan. Wechsle zu „Nach Spieler“, um ihn hinzuzufügen.
-
-This pose file does not record a map. Choose the map used for rendering.
-== Diese Posendatei enthält keine Karte. Wähle die Karte für das Rendern.
 
 This save exists, but you are not part of it. 
 == Dieser Speicherstand existiert, aber du gehörst nicht dazu.
@@ -17560,9 +17404,6 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == Wartezeit vor der Behandlung inaktiver Spieler (in Minuten)
-
-Timeline
-== Zeitleiste
 
 Timeout code to use for dummy
 == Timeout-Code für den Dummy
@@ -18155,12 +17996,6 @@ Type
 Type a folder path
 == Ordnerpfad eingeben
 
-Type a map name or choose one from the list.
-== Gib einen Kartennamen ein oder wähle eine aus der Liste.
-
-Type a map name or pick one below
-== Kartennamen eingeben oder unten auswählen
-
 Type a word; results filter as you type across cards and config names.
 == Tippe ein Wort ein; die Ergebnisse werden beim Tippen nach Karten und Konfigurationsnamen gefiltert.
 
@@ -18629,9 +18464,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == Eigene Farben für Chat-Blasen verwenden
 
-Use custom clip names
-== Eigene Clipnamen verwenden
-
 Use custom colors
 == Eigene Farben verwenden
 
@@ -18667,9 +18499,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == High-Bandwidth-Modus verwenden (verdoppelt Serverbandbreite, nur LAN)
-
-Use I and O to mark a clip, or add the full replay.
-== Markiere einen Clip mit I und O oder füge den gesamten Replay hinzu.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Drücke K zum Töten (Neustart), Q zum Pausieren und Zuschauen. Siehe Einstellungen für andere Tastenbelegungen.
@@ -18895,9 +18724,6 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
-
-View the selected pose file
-== Ausgewählte Posendatei ansehen
 
 Violet gradient
 == Violetter Farbverlauf
@@ -19327,6 +19153,9 @@ Which message to display on zone enter; use 0 for normal area
 
 Which message to display on zone leave; use 0 for normal area
 == Welche Nachricht beim Verlassen einer Zone angezeigt wird; 0 für normale Zone
+
+While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.
+== Beim Onlinespielen wird der externe Dienst von BestClient direkt kontaktiert. Aktiviere „Qm-Abzeichen anzeigen“, um BC auf der Punktetafel zu sehen.
 
 While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.
 == Verkürzt die Vorhersage bei eingefrorenem eigenem Tee schrittweise bis zur eingestellten Grenze. Die angezeigte Bewegung bleibt näher an den Serverdaten.
@@ -20047,10 +19876,6 @@ Highlight held hammer and hook inputs while frozen
 == Gehaltene Hammer- und Hakeneingaben im eingefrorenen Zustand hervorheben
 
 [card-wiki]
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
-== Sobald das Speicherlimit erreicht ist, werden alte Dateien gelöscht; kopiere Demos, die du behalten willst. Das Pixelbudget für Pose-Screenshots steht nicht hier, sondern im Render-Dialog der .poses-Datei.
-
-[card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.
 == Eigene umfasst deinen Haupt-Tee und Dummy. Andere Spieler müssen in deinem Team sein und der Server muss Vorabeingaben unterstützen.
 
@@ -20133,14 +19958,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s Sek.
-
-[Demo workbench]
-Redo
-== Wiederholen
-
-[Demo workbench]
-Undo
-== Rückgängig
 
 [Direct touch input]
 Active action

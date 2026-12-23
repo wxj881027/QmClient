@@ -4,7 +4,7 @@
 #include <engine/demo.h>
 
 #include <cstdint>
-#include <span>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,14 +13,13 @@ class IStorage;
 namespace qm_demo_clips
 {
 	constexpr int MAX_CLIPS = 512;
-	constexpr int MAX_NAME_BYTES = 96;
 
 	inline int64_t ToCentiseconds(int64_t Ticks, int TickSpeed)
 	{
 		return Ticks * 100 / TickSpeed;
 	}
 
-	// 编辑器和视频使用半开区间，未设置的端点为 -1。
+	// 导出队列使用半开区间。
 	struct SClip
 	{
 		int m_Id;
@@ -32,60 +31,29 @@ namespace qm_demo_clips
 		bool Complete() const { return m_StartTick >= 0 && m_EndTick > m_StartTick; }
 	};
 
-	struct SSelection
+	// 当前起止点只用于预览。点击添加后才进入剪辑列表，未添加任何片段时可直接导出当前选区。
+	class CCutSelection
 	{
-		int m_Enabled = 0;
-		int m_Incomplete = 0;
-		int64_t m_Ticks = 0;
-	};
-
-	class CClips
-	{
-		struct SState
-		{
-			std::vector<SClip> m_vClips;
-			int m_Selected = 0;
-		};
-
-		SState m_State;
-		std::vector<SState> m_vUndo;
-		std::vector<SState> m_vRedo;
 		int m_First = 0;
 		int m_Last = 0;
-		int m_NextId = 1;
-		uint64_t m_Revision = 0;
-
-		void Record();
-		bool Restore(std::vector<SState> &vSource, std::vector<SState> &vDestination);
-		int Insert(int Start, int End, std::string Name, bool Enabled);
-		SClip *FindMutable(int Id);
+		int m_Begin = -1;
+		int m_End = -1;
+		std::vector<SClip> m_vAdded;
 
 	public:
-		void Reset(int First, int Last, std::vector<SClip> vClips = {});
+		void Reset(int First, int Last);
 		int First() const { return m_First; }
 		int Last() const { return m_Last; }
-		uint64_t Revision() const { return m_Revision; }
-		const std::vector<SClip> &Clips() const { return m_State.m_vClips; }
-		int Selected() const { return m_State.m_Selected; }
-		const SClip *Find(int Id) const;
-		void Select(int Id);
-		bool CanUndo() const { return !m_vUndo.empty(); }
-		bool CanRedo() const { return !m_vRedo.empty(); }
-		bool Undo() { return Restore(m_vUndo, m_vRedo); }
-		bool Redo() { return Restore(m_vRedo, m_vUndo); }
-		bool NewClip(int Tick, bool Full = false);
-		bool SetPoint(bool In, int Tick);
-		bool Trim(int Id, bool In, int Tick);
-		bool Split(int Id, int Tick);
-		bool Duplicate(int Id);
-		bool Remove(int Id);
-		bool Move(int Id, int Direction);
-		bool Rename(int Id, const char *pName);
-		bool Toggle(int Id);
-		bool CompleteDrafts();
-		bool GenerateFromMarkers(std::span<const int> Markers);
-		SSelection Summary() const;
-		std::vector<SDemoSliceSegment> Ranges() const;
+		int Begin() const { return m_Begin; }
+		int End() const { return m_End; }
+		bool HasMarker() const { return m_Begin >= 0 || m_End >= 0; }
+		void SetPoint(bool In, int Tick);
+		void Clear(bool AddedOnly);
+		std::optional<SDemoSliceSegment> Pending() const;
+		bool Add();
+		void Remove(size_t Index);
+		const std::vector<SClip> &Added() const { return m_vAdded; }
+		std::vector<SClip> ExportClips() const;
 	};
 
 	// 播放顺序来自操作开始时的片段快照。跳转与暂停由播放器负责。
@@ -110,18 +78,7 @@ namespace qm_demo_clips
 		SStep Advance(int Tick);
 	};
 
-	enum class EDraftLoad
-	{
-		MISSING,
-		LOADED,
-		FAILED,
-	};
-
-	std::string EncodeDraft(const std::vector<SClip> &vClips);
-	bool DecodeDraft(const std::string &Json, std::vector<SClip> &vClips);
 	std::string ResolveSource(IStorage &Storage, const char *pFilename, int StorageType);
-	EDraftLoad LoadDraft(IStorage &Storage, const std::string &Source, std::vector<SClip> &vClips);
-	bool SaveDraft(IStorage &Storage, const std::string &Source, const std::vector<SClip> &vClips);
 
 	// 文件裁剪的引擎接口含末 tick。源末帧只在出点到达源末时保留。
 	std::vector<SDemoSliceSegment> SliceRanges(const std::vector<SDemoSliceSegment> &vRanges, int SourceLastTick);

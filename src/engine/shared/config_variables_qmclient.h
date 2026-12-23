@@ -439,6 +439,8 @@ MACRO_CONFIG_INT(QmEntityOverlaySwitchAlpha, qm_entity_overlay_switch_alpha, 100
 
 // Q1menG Client Recognition / Q1menG客户端识别
 MACRO_CONFIG_INT(QmClientShowBadge, qm_client_show_badge, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show Qm badge: identify via central server and mark QmClient users on nameplate/scoreboard")
+MACRO_CONFIG_INT(QmClientAnnounceCcid, qm_client_announce_ccid, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.")
+MACRO_CONFIG_INT(QmClientDetectBestclient, qm_client_detect_bestclient, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.")
 
 // Fast Input / 快速输入
 MACRO_CONFIG_INT(QmAutoMargin, qm_auto_margin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "With SyncWeaponInput, adjust the prediction margin to network timing. When off, use the larger of the base margin and the enabled fast input lead. Without server support, always use 10 ms.")
@@ -1126,21 +1128,6 @@ MACRO_CONFIG_INT(QmJumpHintSize, qm_jump_hint_size, 10, 0, 50, CFGFLAG_CLIENT | 
 // Friends - 好友
 MACRO_CONFIG_INT(QmFriendAutoFollow, qm_friend_auto_follow, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow this friend across servers")
 MACRO_CONFIG_INT(QmFriendAutoFollowDelay, qm_friend_auto_follow_delay, 3, 0, 30, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-follow friend server switch delay (seconds)")
-
-// 合影渲染界面的选项记住上次选择：这三个值原本只存在内存里，重启就回到默认，
-// 玩家每次都要重选。0=png 1=webp / 1-4 倍 / 实体层开关。
-MACRO_CONFIG_INT(QmPoseOutput, qm_pose_output, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render output format (0 = png, 1 = webp)")
-MACRO_CONFIG_INT(QmPoseCaptureScale, qm_pose_capture_scale, 1, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render supersampling scale (1-4)")
-MACRO_CONFIG_INT(QmPoseEntityLayer, qm_pose_entity_layer, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render fills the background with the entity layer")
-MACRO_CONFIG_INT(QmPoseSharpen, qm_pose_sharpen, 0, 0, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render unsharp mask strength (0 = off)")
-
-// 合影超采样的像素预算（百万像素）。0 = 不限制。
-// 默认 40 MP：必须容得下 4K 窗口的 2 倍（3840x2160x2 = 33.2 MP）——
-// 早期写死 33 MP（3300 万，比 3318 万略小）会把 4K 用户的所有倍数都压成 1 倍，
-// 表现为「选 1 倍还是 4 倍都一样模糊」。
-// 4 倍 4K 是 133 MP（颜色+深度+读回各 530 MB，PNG 编码几十秒，实测会触发
-// 「客户端卡死」看门狗），需要显式调高，不给默认。
-MACRO_CONFIG_INT(QmPoseCaptureMaxMegapixels, qm_pose_capture_max_megapixels, 40, 0, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose capture pixel budget in megapixels (0 = unlimited)")
 
 MACRO_CONFIG_INT(QmFreezeStarsAlphaInsideFreeze, qm_freeze_stars_alpha_inside_freeze, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Opacity of freeze stars inside freeze")
 

@@ -188,25 +188,11 @@ namespace ui_token::color
 	}
 } // namespace ui_token::color
 
-// 回放控制卡（demo 播放与 Rank 1 / 练习组查看模式共用）只保留时间线/轨道/工作台
-// 的专用度量；卡面、按钮、槽位与遮罩颜色统一取 UiTheme / ui_token::color，
-// 单行控件高度/间距继续走 ui_token::settings（不再另造一套回放配色与行高）。
+// 回放剪辑栏与导出中心共用设置页行高、控件主题和间距。
 namespace ui_token::replay
 {
-	// 剪辑工作台的轨道、时间标尺、侧栏与导出中心度量。
-	inline constexpr float WORKBENCH_HEIGHT = 320.0f;
-	inline constexpr float WORKBENCH_MIN_COLUMNS = 720.0f;
-	inline constexpr float WORKBENCH_WRAP_WIDTH = 420.0f;
-	inline constexpr float WORKBENCH_SIDEBAR_WIDTH = 288.0f;
-	inline constexpr float WORKBENCH_CLIP_ROW = 32.0f;
-	inline constexpr float WORKBENCH_RULER_LABEL = 56.0f;
-	inline constexpr float WORKBENCH_CLIP_HANDLE = 6.0f;
-	inline constexpr float WORKBENCH_SNAP_DISTANCE = 8.0f;
-	inline constexpr float WORKBENCH_MARKER_WIDTH = 2.0f;
-	inline constexpr float WORKBENCH_KEYFRAME_SIZE = 7.0f;
-	inline constexpr float WORKBENCH_CONTEXT_WIDTH = 176.0f;
+	inline constexpr float CUT_MARKER_WIDTH = 2.0f;
 	inline constexpr float CLIP_FILL_ALPHA = 0.38f;
-	inline constexpr float CLIP_SKIPPED_ALPHA = 0.16f;
 	inline constexpr float CLIP_SELECTED_ALPHA = 0.70f;
 	inline constexpr float EXPORT_WIDTH = 620.0f;
 	inline constexpr float EXPORT_HEIGHT = 448.0f;
