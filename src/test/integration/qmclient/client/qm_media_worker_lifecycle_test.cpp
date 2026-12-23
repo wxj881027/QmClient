@@ -24,8 +24,6 @@ namespace
 		std::atomic_bool m_Ready{false}, m_FailureAfterUnwind{true}, m_DestroyedAfterRelease{true};
 		int m_FailRuns = 0;
 		bool m_ReturnImmediately = false;
-		std::atomic_bool m_HoldExit{false};
-		std::atomic_int m_StopRequests{0};
 		void Notify()
 		{
 			const std::lock_guard<std::mutex> Lock(m_Mutex);
@@ -91,14 +89,6 @@ namespace
 				m_Trace.m_Changed.wait_until(Lock, std::min(Deadline, Now + std::chrono::milliseconds(5)));
 			}
 			++m_Trace.m_Stopped;
-			m_Trace.m_Changed.notify_all();
-			if(!m_Trace.m_Changed.wait_until(Lock, Deadline, [&] { return !m_Trace.m_HoldExit.load(); }))
-				throw std::runtime_error("media worker release timeout");
-		}
-		void OnStopRequested() noexcept override
-		{
-			++m_Trace.m_StopRequests;
-			m_Trace.Notify();
 		}
 		void OnFailure() noexcept override
 		{
@@ -152,65 +142,6 @@ TEST(QmMediaWorkerLifecycleIntegration, RunningStateIsPublishedOnceAndRepeatedEn
 	EXPECT_EQ(Operations.m_CreateCalls, 1);
 	Worker.Stop();
 	EXPECT_EQ(Trace.m_Destroyed, 1);
-}
-
-TEST(QmMediaWorkerLifecycleIntegration, RapidReenableWaitsForTheOldWorkerWithoutPublishingIt)
-{
-	CTrace Trace;
-	Trace.m_HoldExit = true;
-	COperations Operations(Trace);
-	CQmMediaWorker Worker;
-	ASSERT_TRUE(Worker.Update(true, Operations, 0, 500));
-	ASSERT_TRUE(Trace.Wait([&] { return Trace.m_Ready.load(); }));
-	EXPECT_FALSE(Worker.Update(false, Operations, 1, 500));
-	ASSERT_TRUE(Trace.Wait([&] { return Trace.m_Stopped == 1; }));
-	EXPECT_FALSE(Worker.Update(true, Operations, 2, 500));
-	EXPECT_FALSE(Worker.Update(false, Operations, 3, 500));
-	EXPECT_FALSE(Worker.Update(true, Operations, 4, 500));
-	EXPECT_TRUE(Worker.Stopping());
-	EXPECT_FALSE(Worker.Running());
-	EXPECT_EQ(Worker.State(), nullptr);
-	EXPECT_EQ(Trace.m_StopRequests, 1);
-	EXPECT_EQ(Trace.m_Destroyed, 0);
-	EXPECT_EQ(Operations.m_CreateCalls, 1);
-
-	Trace.m_HoldExit = false;
-	Trace.Notify();
-	ASSERT_TRUE(Trace.Wait([&] { return Trace.m_Released == 1; }));
-	// Update 可能回收状态，不能在持有 Trace 锁的 Wait 谓词内调用。
-	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-	while(!Worker.Update(true, Operations, 5, 500) && std::chrono::steady_clock::now() < Deadline)
-		std::this_thread::yield();
-	ASSERT_TRUE(Worker.Running());
-	ASSERT_TRUE(Trace.Wait([&] { return Trace.m_Runs == 2; }));
-	EXPECT_EQ(Trace.m_Destroyed, 1);
-	EXPECT_EQ(Operations.m_CreateCalls, 2);
-	EXPECT_TRUE(Trace.m_DestroyedAfterRelease);
-	Worker.Stop();
-	EXPECT_EQ(Trace.m_StopRequests, 2);
-}
-
-TEST(QmMediaWorkerLifecycleIntegration, LastDisableReapsWithoutRestartAndShutdownIsIdempotent)
-{
-	CTrace Trace;
-	COperations Operations(Trace);
-	CQmMediaWorker Worker;
-	ASSERT_TRUE(Worker.Update(true, Operations, 0, 200));
-	ASSERT_TRUE(Trace.Wait([&] { return Trace.m_Ready.load(); }));
-	EXPECT_FALSE(Worker.Update(false, Operations, 1, 200));
-	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-	while(Worker.Stopping() && std::chrono::steady_clock::now() < Deadline)
-	{
-		EXPECT_FALSE(Worker.Update(false, Operations, 2, 200));
-		std::this_thread::yield();
-	}
-	EXPECT_FALSE(Worker.Stopping());
-	EXPECT_EQ(Worker.State(), nullptr);
-	EXPECT_EQ(Trace.m_Destroyed, 1);
-	EXPECT_FALSE(Worker.Update(false, Operations, 1000, 200));
-	Worker.Stop();
-	EXPECT_EQ(Trace.m_StopRequests, 1);
-	EXPECT_EQ(Operations.m_CreateCalls, 1);
 }
 
 TEST(QmMediaWorkerLifecycleIntegration, NormalExitKeepsStateOwnedUntilTheMainThreadStopsIt)

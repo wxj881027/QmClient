@@ -6221,9 +6221,6 @@ feat-003 dogfood: tokens + 12 widgets
 Feature guide and announcements
 == Guide des fonctionnalités et annonces
 
-Feature management
-== Gestion des fonctionnalités
-
 Feature Search
 == Recherche de fonctionnalités
 
@@ -6460,9 +6457,6 @@ Follow system language
 
 Follow Tee
 == Suivre le Tee
-
-Follow the current song. Spotify and NetEase need system media control.
-== Affiche les paroles du morceau en cours. Spotify et NetEase nécessitent le contrôle multimédia du système.
 
 Follow the system language (0=Use the selected language, 1=Follow the system language)
 == Suivre la langue du système (0=utiliser la langue sélectionnée, 1=suivre la langue du système)
@@ -7702,9 +7696,6 @@ Identity composer
 
 Identity name
 == Nom de l'identité
-
-Idle
-== En attente
 
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 == Si 1, enregistrement automatique une seule fois à la connexion ; si 0, l'enregistrement automatique redémarre après la fin de la partie
@@ -11462,9 +11453,6 @@ Player death
 Player decoration color
 == Couleur de la décoration du joueur
 
-Player detected
-== Lecteur détecté
-
 Player eyes color
 == Couleur des yeux du joueur
 
@@ -12578,9 +12566,6 @@ Ratio
 Ratio threshold for local target language detection
 == Seuil de proportion de reconnaissance de la langue cible locale
 
-Read and control playback through the system media session.
-== Consulte et contrôle la lecture via la session multimédia du système.
-
 Read QQ messages from Windows notifications
 == Lire les messages QQ dans les notifications Windows
 
@@ -13480,9 +13465,6 @@ Run selected commands after joining a server
 
 Run server
 == Lancer le serveur
-
-Running
-== En cours
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Lance votre propre copie de la carte pendant que le serveur garde votre vrai Tee là où vous êtes entré, avec un chronomètre et des touches pour les commandes de pratique.
@@ -15545,9 +15527,6 @@ Silky capsule
 Simple
 == Simple
 
-Simulate and draw particles behind the map.
-== Simule et affiche des particules en arrière-plan de la carte.
-
 Singing
 == Chanter
 
@@ -16298,9 +16277,6 @@ Stop server
 Stop the current demo
 == Arrêter la démo actuelle
 
-Stopping…
-== Arrêt en cours…
-
 Store the current practice tee state as the respawn point
 == Enregistrer l'état actuel du tee d'entraînement comme point de réapparition
 
@@ -16570,9 +16546,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == Prendre en charge les messages serveur inconnus
-
-Talk and listen in game. Speaking requires microphone access.
-== Discutez en jeu. Pour parler, vous devez autoriser l’accès au micro.
 
 Taper trail ends
 == Extrémités de la traînée effilées
@@ -17893,9 +17866,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Désactivez « Afficher le fantôme du monde principal » pour masquer tous les Tees du serveur, y compris ceux des autres joueurs. Si cette option est activée, réglez leur visibilité avec le curseur d’opacité. Dans « Contrôles », ouvrez « Entraînement rapide » pour attribuer des touches aux commandes du menu d’entraînement.
-
-Turn off unused features and keep your settings
-== Désactivez les fonctionnalités inutilisées sans perdre vos réglages
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == Active la traduction automatique des messages reçus, choisis le service de traduction, définis la langue cible, puis clique sur « Tester la traduction ».
@@ -19868,10 +19838,6 @@ Menu
 == Touche de menu
 
 [card-wiki]
-Check which optional features are running.
-== Vérifiez quelles fonctionnalités facultatives sont en cours d’exécution.
-
-[card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
 == Choisissez désactivé, réduit ou complet ; ce seul interrupteur pilote toutes les animations. Choisissez ensuite la forme du curseur pour les réglages, la console et le chat.
 
@@ -19908,10 +19874,6 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == Le périmètre s’applique à la couleur des Tee et aux icônes. Chaque icône peut être activée indépendamment des touches directionnelles.
 
 [card-wiki]
-These switches also appear in the individual feature settings.
-== Ces interrupteurs figurent aussi dans les réglages de chaque fonctionnalité.
-
-[card-wiki]
 Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
 == Cochez « Ignorer le menu principal » ; utilisez l'icône de dossier à côté de l'en-tête « Thème » pour ouvrir le dossier themes et l'icône d'actualisation pour le rescanner.
 
@@ -19922,10 +19884,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == Activez « Effets de texte du panneau de nom », ouvrez « Ajustements personnels », puis activez « Bordure », « Dégradé », « Arc-en-ciel » ou « Lueur » et réglez les plages et couleurs correspondantes.
-
-[card-wiki]
-Turning off media control keeps independent lyrics sources available.
-== Les sources de paroles indépendantes restent disponibles si vous désactivez le contrôle multimédia.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.

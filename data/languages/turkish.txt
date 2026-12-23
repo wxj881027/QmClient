@@ -6221,9 +6221,6 @@ feat-003 dogfood: tokens + 12 widgets
 Feature guide and announcements
 == Özellik kılavuzu ve duyurular
 
-Feature management
-== Özellik yönetimi
-
 Feature Search
 == Özellik Arama
 
@@ -6460,9 +6457,6 @@ Follow system language
 
 Follow Tee
 == Tee'yi takip et
-
-Follow the current song. Spotify and NetEase need system media control.
-== Çalan şarkının sözlerini gösterir. Spotify ve NetEase için sistem medya denetimi gerekir.
 
 Follow the system language (0=Use the selected language, 1=Follow the system language)
 == Sistem dilini izle (0=seçili dili kullan, 1=sistem dilini izle)
@@ -7702,9 +7696,6 @@ Identity composer
 
 Identity name
 == Kimlik adı
-
-Idle
-== Beklemede
 
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 == 1 ise, bağlantıda yalnızca bir kez otomatik kayıt yap; 0 ise, oyun bittikten sonra otomatik kayıt yeniden başlar
@@ -11462,9 +11453,6 @@ Player death
 Player decoration color
 == Oyuncu dekorasyon rengi
 
-Player detected
-== Oynatıcı algılandı
-
 Player eyes color
 == Oyuncu göz rengi
 
@@ -12578,9 +12566,6 @@ Ratio
 Ratio threshold for local target language detection
 == Yerel hedef dil tanıma oranı eşiği
 
-Read and control playback through the system media session.
-== Sistemin medya oturumu üzerinden oynatma bilgilerini okur ve oynatmayı denetler.
-
 Read QQ messages from Windows notifications
 == Windows bildirimlerinden QQ mesajlarını oku
 
@@ -13480,9 +13465,6 @@ Run selected commands after joining a server
 
 Run server
 == Sunucuyu çalıştır
-
-Running
-== Çalışıyor
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Siz girerken sunucu gerçek Tee'nizi girdiğiniz yerde tutarken kendi harita kopyanızı çalıştırır; tur süresi ve pratik komut tuşlarıyla birlikte.
@@ -15545,9 +15527,6 @@ Silky capsule
 Simple
 == Basit
 
-Simulate and draw particles behind the map.
-== Haritanın arka planındaki parçacıkların hareketini hesaplar ve çizer.
-
 Singing
 == Şarkı söyleme
 
@@ -16298,9 +16277,6 @@ Stop server
 Stop the current demo
 == Geçerli demoyu durdur
 
-Stopping…
-== Durduruluyor…
-
 Store the current practice tee state as the respawn point
 == Mevcut pratik Tee durumunu yeniden doğma noktası olarak kaydet
 
@@ -16570,9 +16546,6 @@ Take over server messages not matching any known category (displayed as raw text
 
 Take over unknown server messages
 == Bilinmeyen sunucu mesajlarını devral
-
-Talk and listen in game. Speaking requires microphone access.
-== Oyun içinde sesli sohbet et. Konuşmak için mikrofon izni gerekir.
 
 Taper trail ends
 == İz uçlarını incelt
@@ -17893,9 +17866,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Diğer oyuncularınkiler dâhil sunucudaki tüm Tee’leri gizlemek için “Ana dünya hayaletini göster” seçeneğini kapatın. Seçenek açıkken görünürlüğü opaklık kaydırıcısıyla ayarlayabilirsiniz. Antrenman menüsündeki komutlara tuş atamak için “Kontroller” altında “Hızlı antrenman” bölümünü açın.
-
-Turn off unused features and keep your settings
-== Ayarlarını koruyarak kullanmadığın özellikleri kapat
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == Gelen mesajları otomatik çevir seçeneğini aç, çeviri hizmetini seç, gelen mesajların çevrileceği dili belirle ve çeviriyi test et düğmesine bas.
@@ -19868,10 +19838,6 @@ Menu
 == Menü tuşu
 
 [card-wiki]
-Check which optional features are running.
-== Hangi isteğe bağlı özelliklerin çalıştığını gör.
-
-[card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
 == Kapalı, azaltılmış veya tam seçin; tüm animasyonlar bu tek anahtarla çalışır. Ardından ayarlar, konsol ve sohbet giriş alanları için imleç biçimini seçin.
 
@@ -19908,10 +19874,6 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == Gösterim kapsamı Tee renkleri ve simgeler için geçerlidir. Her simge yön tuşu göstergesinden bağımsız olarak açılıp kapatılabilir.
 
 [card-wiki]
-These switches also appear in the individual feature settings.
-== Bu anahtarlar her özelliğin kendi ayarlarında da bulunur.
-
-[card-wiki]
 Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
 == "Ana menüyü atla"yı işaretleyin; themes dizinini açmak için "Tema" başlığının yanındaki klasör simgesini, yeniden taramak için yenile simgesini kullanın.
 
@@ -19922,10 +19884,6 @@ Turn motion off on weaker machines; cards then open and scroll immediately. The 
 [card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == "İsim plakası metin efektleri"ni açın, "Kişisel ayarlar"ı açıp "Kenarlık", "Gradyan", "Gökkuşağı" veya "Parlama"yı etkinleştirin ve ilgili aralıkları ve renkleri ayarlayın.
-
-[card-wiki]
-Turning off media control keeps independent lyrics sources available.
-== Medya denetimini kapatsan da bağımsız şarkı sözü kaynaklarını kullanabilirsin.
 
 [card-wiki]
 Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.

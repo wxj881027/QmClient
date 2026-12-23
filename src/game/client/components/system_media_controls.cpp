@@ -45,6 +45,8 @@
 #endif
 
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
+#include "system_media_controls_mpris_policy.h"
+
 #include <base/str.h>
 
 #include <game/client/components/qmclient/media_volume_logic.h>
@@ -58,7 +60,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <semaphore>
 #include <string>
 #include <utility>
 #include <vector>
@@ -236,12 +237,11 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 	CSystemMediaControls &m_Owner;
 	std::unique_ptr<SShared> m_pShared;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-	std::atomic_bool m_Enabled{true};
 	std::unique_ptr<SWinrt> m_pWinrt;
 #endif
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
-	std::binary_semaphore m_StopSignal{0};
 	std::unique_ptr<SMpris> m_pMpris;
+	SystemMediaControls::CMprisSessionIdentity m_SessionIdentity;
 #endif
 	explicit SRuntime(CSystemMediaControls &Owner) :
 		m_Owner(Owner), m_pShared(std::make_unique<SShared>())
@@ -255,16 +255,6 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 	}
 	~SRuntime() override { ClearMainState(); }
 	void Run(const std::atomic_bool &Stop) override { m_Owner.ThreadMain(*this, Stop); }
-	void OnStopRequested() noexcept override
-	{
-#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-		m_Enabled.store(false, std::memory_order_relaxed);
-		m_pShared->m_Changed.Notify();
-#elif SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
-		m_StopSignal.release();
-#endif
-		ClearMainState();
-	}
 	void OnFailure() noexcept override
 	{
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
@@ -286,7 +276,7 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 			// worker 的完成标记仍会使主线程停止公开这份快照。
 		}
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
-		m_Owner.m_MprisSessionIdentity.Clear();
+		m_SessionIdentity.Clear();
 #endif
 	}
 	void BeforeRestart() noexcept override
@@ -302,12 +292,8 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 			if(m_pWinrt)
 			{
 				m_pWinrt->m_HasMedia = false;
-				auto *pGraphics = m_Owner.Graphics();
-				// 关闭和退出也可能紧随图形重建，旧版本的句柄已由图形后端释放。
-				if(pGraphics && m_pWinrt->m_GraphicsResetVersion && *m_pWinrt->m_GraphicsResetVersion != pGraphics->GraphicsResourcesResetVersion())
-					pGraphics = nullptr;
-				ClearState(m_pWinrt->m_State, pGraphics);
-				m_pWinrt->ClearOutgoingAlbumArt(pGraphics);
+				ClearState(m_pWinrt->m_State, m_Owner.Graphics());
+				m_pWinrt->ClearOutgoingAlbumArt(m_Owner.Graphics());
 			}
 #endif
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
@@ -1065,7 +1051,7 @@ namespace
 
 void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool &Stop)
 {
-	Runtime.m_pShared->Supervise(Runtime.m_Enabled, Stop);
+	Runtime.m_pShared->Supervise(m_BackendEnabled, Stop);
 }
 
 int QmSmtc::RunWorker(int argc, const char **ppArgv)
@@ -1597,8 +1583,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 	SPlainState State{};
 	bool HasMedia = false;
 	std::string ActiveName;
-	auto &SessionIdentity = m_MprisSessionIdentity;
-	SessionIdentity.Clear();
+	auto &SessionIdentity = Runtime.m_SessionIdentity;
 	SystemMediaControls::CMprisTrackIdentity TrackIdentity;
 	SystemMediaControls::CMprisCandidateScheduler CandidateScheduler;
 	const SystemMediaControls::CMprisRequestContextScope Context(s_MprisContext, Stop);
@@ -1619,14 +1604,28 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 				ResetMprisSharedState(pShared);
 			HasMedia = false;
 			State = SPlainState{};
-			if(Runtime.m_StopSignal.try_acquire_for(std::chrono::milliseconds(MPRIS_POLL_INTERVAL_MS)))
-				break;
+			std::this_thread::sleep_for(std::chrono::milliseconds(MPRIS_POLL_INTERVAL_MS));
 			continue;
 		}
 		dbus_connection_set_exit_on_disconnect(pConnection, FALSE);
 
 		while(!Stop)
 		{
+			if(!m_BackendEnabled.load(std::memory_order_relaxed))
+			{
+				if(HasMedia)
+					ResetMprisSharedState(pShared);
+				HasMedia = false;
+				State = SPlainState{};
+				ActiveName.clear();
+				TimelineGenerationTracker.Reset();
+				SessionIdentity.Clear();
+				TrackIdentity.Clear();
+				if(!dbus_connection_read_write_dispatch(pConnection, MPRIS_POLL_INTERVAL_MS))
+					break;
+				continue;
+			}
+
 			const SystemMediaControls::CMprisPollBudget PollBudget(MprisNowMs(), 1000);
 			const SystemMediaControls::CMprisRequestContextScope PollContext(s_MprisContext, Stop, &PollBudget, 200);
 			MprisListPlayers(pConnection, Players);
@@ -1684,7 +1683,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 				TimelineGenerationTracker.Reset();
 				SessionIdentity.Clear();
 				TrackIdentity.Clear();
-				if(Stop.load() || !dbus_connection_read_write_dispatch(pConnection, MPRIS_POLL_INTERVAL_MS))
+				if(!dbus_connection_read_write_dispatch(pConnection, MPRIS_POLL_INTERVAL_MS))
 					break;
 				continue;
 			}
@@ -1761,7 +1760,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 				VolumeRequest = pShared->m_PendingVolume.Take(SessionIdentity.Generation());
 			}
 			if(VolumeRequest.has_value() && State.m_CanSetVolume &&
-				!Stop.load(std::memory_order_relaxed) &&
+				!Stop.load(std::memory_order_relaxed) && m_BackendEnabled.load(std::memory_order_relaxed) &&
 				MprisSetVolume(pConnection, SelectedOwner.c_str(), VolumeRequest->m_Level))
 			{
 				State.m_Volume = VolumeRequest->m_Level;
@@ -1824,7 +1823,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 			}
 			for(const SMediaCommand &Command : Commands)
 			{
-				if(!SessionIdentity.Accepts(Command.m_Generation))
+				if(!m_BackendEnabled.load(std::memory_order_relaxed) || !SessionIdentity.Accepts(Command.m_Generation))
 					continue;
 				if(Stop.load())
 					break;
@@ -1834,7 +1833,7 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 			pSelected.reset();
 
 			// 带超时的读取代替 sleep：既不空转，又能及时清掉连接队列里的信号。
-			if(Stop.load() || !dbus_connection_read_write_dispatch(pConnection, MPRIS_POLL_INTERVAL_MS))
+			if(!dbus_connection_read_write_dispatch(pConnection, MPRIS_POLL_INTERVAL_MS))
 				break;
 		}
 
@@ -1856,9 +1855,9 @@ CSystemMediaControls::SRuntime *CSystemMediaControls::Runtime() const
 	return static_cast<SRuntime *>(m_Worker.State());
 }
 
-void CSystemMediaControls::SyncBackend(bool Enabled) noexcept
+void CSystemMediaControls::EnsureBackendStarted() noexcept
 {
-	if(Enabled && m_Worker.Running())
+	if(m_Worker.Running())
 		return;
 	class COperations : public CQmMediaWorker::COperations
 	{
@@ -1874,7 +1873,7 @@ void CSystemMediaControls::SyncBackend(bool Enabled) noexcept
 #else
 	constexpr int RetryMs = MPRIS_POLL_INTERVAL_MS;
 #endif
-	m_Worker.Update(Enabled, Operations, Enabled ? MediaNowMs() : 0, RetryMs);
+	m_Worker.EnsureStarted(Operations, MediaNowMs(), RetryMs);
 }
 #endif
 
@@ -1887,7 +1886,8 @@ void CSystemMediaControls::OnInit()
 	m_NeteaseHookReadTimeInitialized = false;
 	SyncNeteaseHookConfiguration();
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-	SyncBackend(g_Config.m_QmSmtcEnable != 0);
+	m_BackendEnabled.store(g_Config.m_QmSmtcEnable != 0, std::memory_order_relaxed);
+	EnsureBackendStarted();
 #endif
 }
 
@@ -1895,6 +1895,11 @@ void CSystemMediaControls::OnShutdown()
 {
 	m_Initialized = false;
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
+	m_BackendEnabled.store(false, std::memory_order_relaxed);
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	if(auto *pRuntime = Runtime())
+		pRuntime->m_pShared->m_Changed.Notify();
+#endif
 	m_Worker.Stop();
 #endif
 	m_HookRetry.Reset();
@@ -1911,15 +1916,6 @@ void CSystemMediaControls::OnShutdown()
 void CSystemMediaControls::OnUpdate()
 {
 	if(!m_Initialized)
-		return;
-#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-	const bool BackendEnabled = g_Config.m_QmSmtcEnable != 0;
-	if(!BackendEnabled)
-		SyncBackend(false);
-#endif
-	// 网易云桥接跟随歌词来源。关掉系统控制后仍须处理来源切换和最后一次清理。
-	if(!(SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED && g_Config.m_QmSmtcEnable) && !m_LastNeteaseHookEnabled &&
-		(!GameClient() || GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NETEASE))
 		return;
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
 	const int64_t EntryStart = time_get_nanoseconds().count();
@@ -1976,11 +1972,14 @@ void CSystemMediaControls::OnUpdate()
 		if(NeteaseTotalMs >= 20.0)
 			QmPerfLogStage("perf/system_media_controls", "netease_total", NeteaseTotalMs, true);
 	}
-	if(!BackendEnabled)
-		return;
+	const bool BackendEnabled = g_Config.m_QmSmtcEnable != 0;
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	const bool BackendChanged = m_BackendEnabled.load(std::memory_order_relaxed) != BackendEnabled;
+#endif
+	m_BackendEnabled.store(BackendEnabled, std::memory_order_relaxed);
 	{
 		const int64_t Start = time_get_nanoseconds().count();
-		SyncBackend(true);
+		EnsureBackendStarted();
 		const double BackendStartMs = (double)(time_get_nanoseconds().count() - Start) * 1000.0 / time_freq();
 		if(BackendStartMs >= 20.0)
 			QmPerfLogStage("perf/system_media_controls", "backend_start", BackendStartMs, true);
@@ -1999,6 +1998,8 @@ void CSystemMediaControls::OnUpdate()
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 	auto &Winrt = *pRuntime->m_pWinrt;
 	IGraphics *pGraphics = Graphics();
+	if(BackendChanged)
+		pShared->m_Changed.Notify();
 	if(pGraphics)
 	{
 		const uint32_t GraphicsVersion = pGraphics->GraphicsResourcesResetVersion();
@@ -2008,18 +2009,22 @@ void CSystemMediaControls::OnUpdate()
 			ClearAlbumArtLocal(*pMainState, nullptr);
 			Winrt.ClearOutgoingAlbumArt(nullptr);
 			pMainState->m_AlbumArtGeneration = ++m_AlbumArtGeneration;
-			RequestAlbumArtRetry(*pShared);
+			if(BackendEnabled)
+				RequestAlbumArtRetry(*pShared);
 		}
 		Winrt.m_GraphicsResetVersion = GraphicsVersion;
 	}
 #endif
 
-	if(!m_Worker.Running())
+	if(!BackendEnabled || !m_Worker.Running())
 	{
 		if(MainHasMedia())
 		{
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 			Winrt.ClearOutgoingAlbumArt(pGraphics);
+			// 快速关闭再打开时，后台可能还保留当前曲目的封面缓存键。
+			if(!BackendEnabled && (pMainState->m_AlbumArt.IsValid() || pMainState->m_AlbumArtCircular.IsValid()))
+				RequestAlbumArtRetry(*pShared);
 #endif
 			ClearState(*pMainState, Graphics());
 			SetMainHasMedia(false);

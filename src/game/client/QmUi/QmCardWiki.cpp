@@ -535,12 +535,6 @@ namespace
 			Localizable("Fading death and freeze tiles helps you see tees and weapons behind them, but the exact tile edge gets harder to judge."),
 		},
 		{
-			"qm:feature_modules",
-			Localizable("Check which optional features are running.", "card-wiki"),
-			Localizable("These switches also appear in the individual feature settings.", "card-wiki"),
-			Localizable("Turning off media control keeps independent lyrics sources available.", "card-wiki"),
-		},
-		{
 			"qm:focus_mode",
 			Localizable("A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen."),
 			Localizable("Turn on \"Enable Zen mode\", pick what to hide under \"Interface\", \"Players\", \"Visuals\", \"Audio\" and \"Chat\", then set the \"Zen mode key\" for quick switching."),
