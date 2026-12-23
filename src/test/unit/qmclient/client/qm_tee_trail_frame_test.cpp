@@ -1,4 +1,5 @@
 #include <game/client/components/tclient/qm_tee_trail.h>
+#include <game/client/components/tclient/trails.h>
 
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
@@ -189,4 +190,49 @@ TEST(QmTeeTrailFrame, PreparationFailureDoesNotRollBackExternalSamplingProgress)
 	EXPECT_FALSE(Complete);
 	EXPECT_EQ(SampledPlayers, 1);
 	EXPECT_TRUE(vFrame.empty());
+}
+
+TEST(QmTeeTrailFrame, LazyPlayerAllocationFailureSkipsDrawingAndCanRetry)
+{
+	qm_tee_trail::CTrailRuntime::SRun Run(qm_tee_trail::STYLE_ORIGINAL, 25);
+	bool Drawn = false;
+	const auto Prepare = [&](auto &) { Run.Player(3).m_PositionSource = 7; };
+	const auto Draw = [&](const auto &) { Drawn = true; };
+	bool Complete, Triggered;
+	{
+		CPredictionAllocationFailure Fault;
+		Complete = qm_tee_trail::RenderFrame(Run.m_vFrameQuads, Prepare, Draw);
+		Triggered = Fault.Triggered();
+	}
+	EXPECT_TRUE(Triggered);
+	EXPECT_FALSE(Complete);
+	EXPECT_FALSE(Drawn);
+	EXPECT_TRUE(qm_tee_trail::RenderFrame(Run.m_vFrameQuads, Prepare, Draw));
+	EXPECT_TRUE(Drawn);
+	EXPECT_EQ(Run.Player(3).m_PositionSource, 7);
+}
+
+TEST(QmTeeTrailFrame, PixelCacheFailureDoesNotDrawPartialGeometryOrPoisonTheNextFrame)
+{
+	qm_tee_trail::CTrailRuntime::SRun Run(qm_tee_trail::STYLE_PIXEL, 25);
+	Run.m_vFrameQuads.reserve(1);
+	bool Drawn = false;
+	const auto Prepare = [&](auto &vOut) {
+		vOut.push_back(Quad(1));
+		Run.PixelNoiseCache();
+	};
+	const auto Draw = [&](const auto &) { Drawn = true; };
+	bool Complete, Triggered;
+	{
+		CPredictionAllocationFailure Fault;
+		Complete = qm_tee_trail::RenderFrame(Run.m_vFrameQuads, Prepare, Draw);
+		Triggered = Fault.Triggered();
+	}
+	EXPECT_TRUE(Triggered);
+	EXPECT_FALSE(Complete);
+	EXPECT_FALSE(Drawn);
+	EXPECT_TRUE(Run.m_vFrameQuads.empty());
+	EXPECT_TRUE(qm_tee_trail::RenderFrame(Run.m_vFrameQuads, Prepare, Draw));
+	EXPECT_TRUE(Drawn);
+	EXPECT_NE(Run.m_pPixelNoiseCache, nullptr);
 }
