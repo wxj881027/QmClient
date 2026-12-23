@@ -21,7 +21,7 @@ class CNeteaseIntegration : public CComponent
 {
 public:
 	CNeteaseIntegration();
-	~CNeteaseIntegration() override = default;
+	~CNeteaseIntegration() override;
 
 	int Sizeof() const override { return sizeof(*this); }
 	void OnInit() override;
@@ -42,7 +42,7 @@ private:
 	void UpdateLyricsData(const QmNeteaseHook::SSnapshotV5 &Snapshot);
 	void ResetLyricsData();
 	class CLyricsParseJob;
-	std::shared_ptr<CLyricsParseJob> m_pLyricsParseJob;
+	QmMusicLyrics::CSourceJob<CLyricsParseJob> m_LyricsParseJob;
 	QmNeteaseHook::CLyricsChannel m_LyricsChannel;
 	QmMusicLyrics::SLyricsData m_LyricsData;
 	bool m_HasWordTiming = false;
@@ -69,6 +69,7 @@ private:
 	uint64_t m_LastSmtcAlignedBridgeGeneration = 0;
 	bool m_ActiveLyrics = false;
 	bool m_LastBridgePositionValid = false;
+	bool m_HasMediaState = false;
 	bool m_Initialized = false;
 };
 

@@ -1,7 +1,6 @@
 #include "music_lyrics_integration.h"
 
 #include "music_lyrics_community_format.h"
-#include "qm_soda_lyric_file.h"
 
 #include <base/color.h>
 
@@ -52,51 +51,6 @@ namespace
 	}
 
 	constexpr uint64_t LYRIC_LOAD_RETRY_DELAY_MS = 1000;
-
-	class CSodaLyricLoadJob final : public IJob
-	{
-	public:
-		struct SResult
-		{
-			std::string m_Path;
-			uint64_t m_SongId = 0;
-			uint64_t m_Generation = 0;
-			uint64_t m_Epoch = 0;
-			bool m_Parsed = false;
-			QmMusicLyrics::SLyricsData m_Lyrics;
-		};
-
-	private:
-		std::string m_Path;
-		uint64_t m_SongId;
-		uint64_t m_Generation;
-		uint64_t m_Epoch;
-		SResult m_Result;
-
-	protected:
-		void Run() override
-		{
-			m_Result.m_Path = m_Path;
-			m_Result.m_SongId = m_SongId;
-			m_Result.m_Generation = m_Generation;
-			m_Result.m_Epoch = m_Epoch;
-			m_Result.m_Parsed = QmSodaLyricFile::LoadLyricFile(m_Path.c_str(), &m_Result.m_Lyrics);
-		}
-
-	public:
-		CSodaLyricLoadJob(std::string Path, uint64_t SongId, uint64_t Generation, uint64_t Epoch) :
-			m_Path(std::move(Path)),
-			m_SongId(SongId),
-			m_Generation(Generation),
-			m_Epoch(Epoch)
-		{
-		}
-
-		SResult TakeResult()
-		{
-			return std::move(m_Result);
-		}
-	};
 }
 
 struct CMusicLyricsIntegration::SImpl
@@ -110,8 +64,8 @@ struct CMusicLyricsIntegration::SImpl
 	std::string m_Status;
 	std::string m_SetupError;
 	std::string m_LastHelperPath;
-	QmSodaHook::SSnapshot m_Snapshot{};
-	bool m_HasSnapshot = false;
+	// 稳定快照的序号非零。仅用它识别新的发布，重复读取不延长宽限期。
+	uint64_t m_LastSequence = 0;
 	uint64_t m_LastReadTick = 0;
 
 	// 歌词数据。
@@ -125,7 +79,7 @@ struct CMusicLyricsIntegration::SImpl
 	int64_t m_PositionMs = 0;
 	bool m_PositionValid = false;
 	bool m_ActiveLyrics = false;
-	std::shared_ptr<CSodaLyricLoadJob> m_pLyricLoadJob;
+	QmMusicLyrics::CSourceJob<QmMusicLyrics::CFileLoadJob> m_LyricLoadJob;
 	std::string m_LyricLoadPath;
 	uint64_t m_LyricLoadSongId = 0;
 	uint64_t m_LyricLoadGeneration = 0;
@@ -147,39 +101,18 @@ void CMusicLyricsIntegration::OnInit()
 {
 	m_pImpl->m_HookConfigInitialized = false;
 	m_pImpl->m_Source = 0;
-	m_pImpl->m_MediaId.clear();
 	m_pImpl->m_Status.clear();
 	m_pImpl->m_LastHelperPath.clear();
-	m_pImpl->m_HasSnapshot = false;
-	m_pImpl->m_Snapshot = {};
-	m_pImpl->m_HasLyrics = false;
-	m_pImpl->m_LoadedFilePath.clear();
-	m_pImpl->m_LoadedGeneration = 0;
-	m_pImpl->m_pLyricLoadJob.reset();
-	m_pImpl->m_LyricLoadPath.clear();
-	m_pImpl->m_LyricLoadSongId = 0;
-	m_pImpl->m_LyricLoadGeneration = 0;
-	m_pImpl->m_LyricLoadEpoch = 0;
-	m_pImpl->m_NextLyricLoadRetryTick = 0;
-	m_pImpl->m_SongId = 0;
-	m_pImpl->m_HasSong = false;
-	m_pImpl->m_PositionValid = false;
-	m_pImpl->m_ActiveLyrics = false;
-	m_pImpl->m_CurrentLyric.clear();
-	m_pImpl->m_LineStartMs = -1;
-	m_pImpl->m_LineEndMs = -1;
+	ClearForStaleMedia();
 	SyncHookConfiguration();
 }
 
 void CMusicLyricsIntegration::OnShutdown()
 {
 	m_pImpl->m_Provider.Stop();
-	m_pImpl->m_HasLyrics = false;
-	m_pImpl->m_HasSnapshot = false;
-	m_pImpl->m_ActiveLyrics = false;
-	m_pImpl->m_CurrentLyric.clear();
-	++m_pImpl->m_LyricLoadEpoch;
-	m_pImpl->m_pLyricLoadJob.reset();
+	ClearForStaleMedia();
+	m_pImpl->m_Source = 0;
+	m_pImpl->m_HookConfigInitialized = false;
 }
 
 void CMusicLyricsIntegration::OnReset()
@@ -192,6 +125,8 @@ try
 {
 	const auto Active = GameClient() ? GameClient()->m_MusicAppWatcher.ActiveSource() : EQmMusicSource::NONE;
 	const int Source = Active == EQmMusicSource::SODA ? 1 : Active == EQmMusicSource::KUGOU ? 2 : Active == EQmMusicSource::QQMUSIC ? 3 : 0;
+	if(Source == 0 && m_pImpl->m_HookConfigInitialized && m_pImpl->m_Source == 0)
+		return true;
 	const char *pPath = Source == 1 ? g_Config.m_QmSodaHookHelperPath : Source == 2 ? g_Config.m_QmKugouHookHelperPath :
 								    Source == 3         ? g_Config.m_QmQQMusicHookHelperPath :
 											  "";
@@ -232,12 +167,23 @@ catch(const std::length_error &)
 
 void CMusicLyricsIntegration::ClearForStaleMedia()
 {
+	m_pImpl->m_LastSequence = 0;
+	ClearSong();
+}
+
+void CMusicLyricsIntegration::ClearSong()
+{
+	if(!m_pImpl->m_HasSong)
+		return;
+	m_pImpl->m_LyricLoadJob.Cancel();
+	m_pImpl->m_Lyrics = {};
 	m_pImpl->m_HasLyrics = false;
-	m_pImpl->m_HasSnapshot = false;
-	m_pImpl->m_Snapshot = {};
+	m_pImpl->m_HasWordTiming = false;
 	m_pImpl->m_HasSong = false;
 	m_pImpl->m_SongId = 0;
+	m_pImpl->m_SongProcessId = 0;
 	m_pImpl->m_MediaId.clear();
+	m_pImpl->m_PositionMs = 0;
 	m_pImpl->m_PositionValid = false;
 	m_pImpl->m_ActiveLyrics = false;
 	m_pImpl->m_CurrentLyric.clear();
@@ -264,6 +210,7 @@ try
 	if(IdentityChanged)
 	{
 		std::string PreparedPath(Path);
+		m_pImpl->m_LyricLoadJob.Cancel();
 		m_pImpl->m_LyricLoadPath.swap(PreparedPath);
 		m_pImpl->m_LyricLoadSongId = m_pImpl->m_SongId;
 		m_pImpl->m_LyricLoadGeneration = m_pImpl->m_LoadedGeneration;
@@ -273,15 +220,15 @@ try
 	ProcessLyricLoadJob();
 	if(m_pImpl->m_HasLyrics)
 		return;
-	if(m_pImpl->m_pLyricLoadJob || MonotonicTickMs() < m_pImpl->m_NextLyricLoadRetryTick)
+	if(m_pImpl->m_LyricLoadJob.Pending() || MonotonicTickMs() < m_pImpl->m_NextLyricLoadRetryTick)
 		return;
-	auto pJob = std::make_shared<CSodaLyricLoadJob>(
+	auto pJob = std::make_shared<QmMusicLyrics::CFileLoadJob>(
 		m_pImpl->m_LyricLoadPath,
 		m_pImpl->m_LyricLoadSongId,
 		m_pImpl->m_LyricLoadGeneration,
 		m_pImpl->m_LyricLoadEpoch);
 	if(Engine()->TryAddJob(pJob))
-		m_pImpl->m_pLyricLoadJob = std::move(pJob);
+		m_pImpl->m_LyricLoadJob.Replace(std::move(pJob));
 }
 catch(const std::bad_alloc &)
 {
@@ -293,16 +240,15 @@ catch(const std::length_error &)
 
 void CMusicLyricsIntegration::ProcessLyricLoadJob()
 {
-	if(!m_pImpl->m_pLyricLoadJob || !m_pImpl->m_pLyricLoadJob->Finished())
+	const auto pJob = m_pImpl->m_LyricLoadJob.TakeFinished();
+	if(!pJob)
 		return;
-	if(m_pImpl->m_pLyricLoadJob->State() != IJob::STATE_DONE)
+	if(pJob->State() != IJob::STATE_DONE)
 	{
-		m_pImpl->m_pLyricLoadJob.reset();
 		m_pImpl->m_NextLyricLoadRetryTick = MonotonicTickMs() + LYRIC_LOAD_RETRY_DELAY_MS;
 		return;
 	}
-	CSodaLyricLoadJob::SResult Result = m_pImpl->m_pLyricLoadJob->TakeResult();
-	m_pImpl->m_pLyricLoadJob.reset();
+	auto Result = pJob->TakeResult();
 	if(!m_pImpl->m_HasSong || Result.m_SongId != m_pImpl->m_SongId ||
 		Result.m_Generation != m_pImpl->m_LoadedGeneration || Result.m_Path != m_pImpl->m_LyricLoadPath ||
 		Result.m_Epoch != m_pImpl->m_LyricLoadEpoch)
@@ -326,13 +272,8 @@ void CMusicLyricsIntegration::ProcessLyricLoadJob()
 
 void CMusicLyricsIntegration::OnUpdate()
 {
-	if(!SyncHookConfiguration())
+	if(!SyncHookConfiguration() || m_pImpl->m_Source == 0)
 		return;
-	if(m_pImpl->m_Source == 0)
-	{
-		ClearForStaleMedia();
-		return;
-	}
 
 	QmSodaHook::SSnapshot Snapshot{};
 	const bool HasSnapshot = m_pImpl->m_Provider.Read(&Snapshot, m_pImpl->m_TimeoutMs);
@@ -341,7 +282,7 @@ void CMusicLyricsIntegration::OnUpdate()
 		char aError[256];
 		UpdateDiagnostic(m_pImpl->m_Status, m_pImpl->m_Provider.GetStatus(aError, sizeof(aError)) ? aError : "等待音乐应用的歌词采集器");
 		// 短暂读取失败保留有限窗口,避免闪烁;超时后清理。
-		if(m_pImpl->m_HasSnapshot)
+		if(m_pImpl->m_LastSequence != 0)
 		{
 			const uint64_t Now = MonotonicTickMs();
 			if(m_pImpl->m_LastReadTick == 0 || Now - m_pImpl->m_LastReadTick <= (uint64_t)std::max(1, m_pImpl->m_TimeoutMs))
@@ -350,21 +291,24 @@ void CMusicLyricsIntegration::OnUpdate()
 		ClearForStaleMedia();
 		return;
 	}
-	if(!m_pImpl->m_HasSnapshot || m_pImpl->m_Snapshot.m_Sequence != Snapshot.m_Sequence)
-		m_pImpl->m_LastReadTick = MonotonicTickMs();
 	UpdateDiagnostic(m_pImpl->m_Status, Snapshot.m_aError[0] != '\0'                         ? Snapshot.m_aError :
 					    (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_LYRIC_FILE) ? "已连接，正在跟随歌词" :
 					    (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_SONG)       ? "已连接，等待当前歌曲歌词" :
 												   "等待音乐应用播放歌曲");
-	m_pImpl->m_Snapshot = Snapshot;
-	m_pImpl->m_HasSnapshot = true;
-
-	const bool HasSong = (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_SONG) != 0;
+	if((Snapshot.m_Flags & QmSodaHook::FLAG_HAS_SONG) == 0)
+	{
+		ClearForStaleMedia();
+		return;
+	}
+	if(m_pImpl->m_LastSequence != Snapshot.m_Sequence)
+	{
+		m_pImpl->m_LastSequence = Snapshot.m_Sequence;
+		m_pImpl->m_LastReadTick = MonotonicTickMs();
+	}
 	const std::string_view MediaId = Snapshot.m_aMediaId;
-	const uint64_t SongId = MediaIdToken(MediaId);
 	const uint64_t Generation = Snapshot.m_Generation;
-	const bool SongChanged = HasSong && (!m_pImpl->m_HasSong || m_pImpl->m_MediaId != MediaId || m_pImpl->m_SongProcessId != Snapshot.m_SodaMusicPid || m_pImpl->m_LoadedGeneration != Generation ||
-						    (Snapshot.m_aLyricFilePath[0] != '\0' && !m_pImpl->m_LoadedFilePath.empty() && m_pImpl->m_LoadedFilePath != Snapshot.m_aLyricFilePath));
+	const bool SongChanged = !m_pImpl->m_HasSong || m_pImpl->m_MediaId != MediaId || m_pImpl->m_SongProcessId != Snapshot.m_SodaMusicPid || m_pImpl->m_LoadedGeneration != Generation ||
+				 (Snapshot.m_aLyricFilePath[0] != '\0' && !m_pImpl->m_LoadedFilePath.empty() && m_pImpl->m_LoadedFilePath != Snapshot.m_aLyricFilePath);
 	if(SongChanged)
 	{
 		std::string PreparedMediaId;
@@ -380,33 +324,17 @@ void CMusicLyricsIntegration::OnUpdate()
 		{
 			return;
 		}
-		// 歌曲或 generation 变化:清空旧歌词并加载新歌词文件。
-		m_pImpl->m_HasLyrics = false;
-		m_pImpl->m_CurrentLyric.clear();
-		m_pImpl->m_LineStartMs = -1;
-		m_pImpl->m_LineEndMs = -1;
+		// 先准备新身份，再解除旧任务的绑定。保留当前快照的序号和读取时间。
+		ClearSong();
 		m_pImpl->m_HasSong = true;
-		m_pImpl->m_SongId = SongId;
+		m_pImpl->m_SongId = MediaIdToken(MediaId);
 		m_pImpl->m_MediaId.swap(PreparedMediaId);
 		m_pImpl->m_SongProcessId = Snapshot.m_SodaMusicPid;
-		m_pImpl->m_PositionValid = false;
 		m_pImpl->m_LoadedGeneration = Generation;
-		m_pImpl->m_LoadedFilePath.clear();
-		m_pImpl->m_LyricLoadPath.clear();
-		m_pImpl->m_LyricLoadSongId = 0;
-		m_pImpl->m_LyricLoadGeneration = 0;
-		++m_pImpl->m_LyricLoadEpoch;
-		m_pImpl->m_NextLyricLoadRetryTick = 0;
-		m_pImpl->m_ActiveLyrics = false;
-	}
-	else if(!HasSong)
-	{
-		ClearForStaleMedia();
-		return;
 	}
 	// 同一首歌持续播放时,helper 每次发布都带歌词路径(歌曲变化时重写文件)。
 	// 若客户端启动晚于 helper、首次快照没有路径,这里在后续快照带路径时补加载。
-	if(HasSong && !m_pImpl->m_HasLyrics && (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_LYRIC_FILE) != 0)
+	if(!m_pImpl->m_HasLyrics && (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_LYRIC_FILE) != 0)
 		LoadLyricFile(Snapshot.m_aLyricFilePath);
 
 	// 进度有效性每次取快照，不能沿用上一首歌或断连前的进度。

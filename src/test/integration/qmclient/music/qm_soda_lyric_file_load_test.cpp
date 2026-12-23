@@ -3,15 +3,19 @@
 #include <engine/storage.h>
 
 #include <game/client/components/qmclient/music_lyrics/music_lyrics_display.h>
+#include <game/client/components/qmclient/music_lyrics/music_lyrics_integration.h>
 #include <game/client/components/qmclient/music_lyrics/qm_soda_lyric_file.h>
 
 #include <gtest/gtest.h>
 #include <qm/music/qm_music_publication.h>
+#include <test/support/job_wait.h>
 #include <test/support/prediction_allocation_failure.h>
 #include <test/test.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
+#include <future>
 #include <limits>
 #include <memory>
 #include <string>
@@ -20,6 +24,24 @@
 namespace
 {
 	using CFile = std::unique_ptr<void, decltype(&io_close)>;
+
+	// 模拟已经进入同步读取的任务。即使断言提前退出，工作线程也能在超时后返回。
+	class CDelayedRead final : public IJob
+	{
+		std::promise<void> m_Started;
+		std::promise<void> m_Release;
+
+		void Run() override
+		{
+			m_Started.set_value();
+			(void)m_Release.get_future().wait_for(std::chrono::seconds(5));
+		}
+
+	public:
+		CDelayedRead() { Abortable(true); }
+		bool WaitUntilStarted() { return m_Started.get_future().wait_for(std::chrono::seconds(2)) == std::future_status::ready; }
+		void Release() { m_Release.set_value(); }
+	};
 
 	struct SInput
 	{
@@ -138,6 +160,104 @@ TEST_F(QmSodaLyricFileLoad, LoadsPublishedMetadataAndBothTracksFromUtf8Filename)
 	ASSERT_NO_FATAL_FAILURE(PrepareOld(Data));
 	ASSERT_TRUE(QmSodaLyricFile::LoadLyricFile(m_aPath, &Data));
 	ExpectNew(Data);
+}
+
+TEST_F(QmSodaLyricFileLoad, CancellationDuringReadPreservesBothTracksAndAllowsRetry)
+{
+	ASSERT_NO_FATAL_FAILURE(Write(m_Input.m_Json));
+	QmMusicLyrics::SLyricsData Data;
+	ASSERT_NO_FATAL_FAILURE(PrepareOld(Data));
+	bool Started = false;
+	EXPECT_FALSE(QmSodaLyricFile::LoadLyricFile(m_aPath, &Data, [&] {
+		// 首次允许打开文件，下一个可取消点模拟来源已经切换。
+		if(Started)
+			return true;
+		Started = true;
+		return false;
+	}));
+	EXPECT_TRUE(Started);
+	ExpectOld(Data);
+	Retry(Data);
+}
+
+TEST_F(QmSodaLyricFileLoad, DisablingCancelsQueuedLoadAndSameSongCanRestart)
+{
+	ASSERT_NO_FATAL_FAILURE(Write(m_Input.m_Json));
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	const auto pBusy = std::make_shared<CDelayedRead>();
+	ASSERT_TRUE(Pool.TryAdd(pBusy));
+	ASSERT_TRUE(pBusy->WaitUntilStarted());
+
+	QmMusicLyrics::CSourceJob<QmMusicLyrics::CFileLoadJob> Source;
+	const auto pOld = std::make_shared<QmMusicLyrics::CFileLoadJob>(m_aPath, 5, 7, 10);
+	ASSERT_TRUE(Pool.TryAdd(pOld));
+	Source.Replace(pOld);
+	EXPECT_TRUE(Source.Pending());
+	EXPECT_EQ(Source.TakeFinished(), nullptr);
+	Source.Cancel();
+	Source.Cancel();
+	EXPECT_FALSE(Source.Pending());
+	EXPECT_EQ(pOld->State(), IJob::STATE_ABORTED);
+
+	const auto pNew = std::make_shared<QmMusicLyrics::CFileLoadJob>(m_aPath, 5, 7, 11);
+	ASSERT_TRUE(Pool.TryAdd(pNew));
+	Source.Replace(pNew);
+	pBusy->Release();
+	ASSERT_TRUE(WaitForJobFinished(*pOld));
+	ASSERT_TRUE(WaitForJobFinished(*pNew));
+	ASSERT_EQ(pNew->State(), IJob::STATE_DONE);
+	ASSERT_EQ(Source.TakeFinished(), pNew);
+	const auto Result = pNew->TakeResult();
+	EXPECT_TRUE(Result.m_Parsed);
+	EXPECT_EQ(Result.m_Path, m_aPath);
+	EXPECT_EQ(Result.m_SongId, 5u);
+	EXPECT_EQ(Result.m_Generation, 7u);
+	EXPECT_EQ(Result.m_Epoch, 11u);
+	ExpectNew(Result.m_Lyrics);
+	EXPECT_EQ(Source.TakeFinished(), nullptr);
+	EXPECT_FALSE(Source.Pending());
+}
+
+TEST_F(QmSodaLyricFileLoad, ReplacementCanPublishBeforeCancelledReadReturns)
+{
+	ASSERT_NO_FATAL_FAILURE(Write(m_Input.m_Json));
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2));
+	QmMusicLyrics::CSourceJob<IJob> Source;
+	const auto pOld = std::make_shared<CDelayedRead>();
+	ASSERT_TRUE(Pool.TryAdd(pOld));
+	Source.Replace(pOld);
+	ASSERT_TRUE(pOld->WaitUntilStarted());
+	const auto pNew = std::make_shared<QmMusicLyrics::CFileLoadJob>(m_aPath, 8, 12, 15);
+	ASSERT_TRUE(Pool.TryAdd(pNew));
+	Source.Replace(pNew);
+	EXPECT_EQ(pOld->State(), IJob::STATE_ABORTED);
+	ASSERT_TRUE(WaitForJobFinished(*pNew));
+	EXPECT_FALSE(pOld->Finished());
+	ASSERT_EQ(Source.TakeFinished(), pNew);
+	ASSERT_EQ(pNew->State(), IJob::STATE_DONE);
+	ExpectNew(pNew->TakeResult().m_Lyrics);
+	pOld->Release();
+	ASSERT_TRUE(WaitForJobFinished(*pOld));
+	EXPECT_EQ(Source.TakeFinished(), nullptr);
+}
+
+TEST(QmLyricsSourceJob, SourceDestructionCancelsRunningReadWithoutWaitingForIt)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	const auto pRead = std::make_shared<CDelayedRead>();
+	{
+		QmMusicLyrics::CSourceJob<CDelayedRead> Source;
+		ASSERT_TRUE(Pool.TryAdd(pRead));
+		Source.Replace(pRead);
+		ASSERT_TRUE(pRead->WaitUntilStarted());
+	}
+	EXPECT_EQ(pRead->State(), IJob::STATE_ABORTED);
+	EXPECT_FALSE(pRead->Finished());
+	pRead->Release();
+	ASSERT_TRUE(WaitForJobFinished(*pRead));
 }
 
 TEST_F(QmSodaLyricFileLoad, KrcFilePublishesWordTimingAndSeparateTranslationTogether)
