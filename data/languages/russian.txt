@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | основной: %s | дамми: %s
 
-%d/%d clips enabled · %s
-== Включено фрагментов: %d/%d · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d КиБ (%.1f КиБ/с)
 
@@ -637,6 +634,9 @@ Add clan name
 
 Add command
 == Добавить команду
+
+Add current cut to the export list
+== Добавить текущий отрезок в список экспорта
 
 Add debug dummy to server (Debug build only)
 == Добавить отладочного дамми на сервер (только для отладочной сборки)
@@ -2747,6 +2747,9 @@ Clear Changes
 Clear chat messages
 == Очистить сообщения чата
 
+Clear current cut (right click to clear all cuts)
+== Очистить текущий отрезок (правый клик — очистить все отрезки)
+
 Clear current queue
 == Очистить текущую очередь
 
@@ -2887,15 +2890,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == Защита от самоубийства на стороне клиента
-
-Clip %d
-== Фрагмент %d
-
-Clip list
-== Список фрагментов
-
-Clips from markers
-== Создать фрагменты по меткам
 
 Close
 == Закрыть
@@ -3751,6 +3745,9 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == Текущий клан: %s
+
+Current cut is invalid or already added
+== Текущий отрезок недействителен или уже добавлен
 
 Current dummy tee
 == Текущий думми
@@ -4682,20 +4679,8 @@ Downloading…
 Downscaled (0.78)
 == Уменьшенный масштаб (0.78)
 
-Draft
-== Черновик
-
-Draft autosaved
-== Черновик сохранён автоматически
-
 Draft file is empty
 == Файл черновика пуст
-
-Draft load failed
-== Не удалось загрузить черновик
-
-Draft save failed
-== Не удалось сохранить черновик
 
 Draft: %d characters · saved as %s
 == Черновик: %d символов · файл %s
@@ -5045,9 +5030,6 @@ Duplicate
 Duplicate chat shortcut title
 == Название чат-команды уже используется
 
-Duplicate clip
-== Дублировать фрагмент
-
 Duration
 == Длительность
 
@@ -5137,9 +5119,6 @@ Edge margin
 
 Edit
 == Редактировать
-
-Edit (%d clips)
-== Монтаж (%d фрагм.)
 
 Edit audio pack
 == Редактировать аудиопакет
@@ -5332,9 +5311,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == Включить самоубийство со стороны клиента (клавиша K / команда kill)
-
-Enable clip
-== Включить фрагмент
 
 Enable collision hitboxes
 == Включить хитбоксы
@@ -5705,9 +5681,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Включить/отключить тестовые команды (читай: читы) (настройка действует только в начальной конфигурации).
 
-Enabled
-== Включено
-
 Enables audio output and selects the playback device.
 == Включает вывод звука и выбирает устройство воспроизведения.
 
@@ -6017,9 +5990,6 @@ Export
 Export %d replays
 == Экспортировать %d повторов
 
-Export (%d clips)
-== Экспорт (%d фрагм.)
-
 Export camera path
 == Экспортировать траекторию камеры
 
@@ -6028,6 +5998,9 @@ Export clips separately
 
 Export configuration package
 == Экспортировать пакет настроек
+
+Export cut as a separate demo
+== Экспортировать отрезок как отдельное демо
 
 Export failed
 == Не удалось экспортировать
@@ -6326,9 +6299,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Заполните поля команд подключения и входа, разделяйте несколько команд точкой с запятой, а если сервер ещё не готов — увеличьте задержку.
 
-Fill missing points from replay bounds
-== Заполнить пропущенные точки по границам повтора
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Фильтр по адресу; поддерживается частичное совпадение. Например, 127.0.0.1:8303
 
@@ -6434,9 +6404,6 @@ First finish
 First page in console
 == Первая страница в консоли
 
-Fit full replay
-== Показать весь повтор
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == На переполненных серверах строки таблицы имеют фиксированную высоту, остальных игроков просматривайте колесом мыши
 
@@ -6460,9 +6427,6 @@ Flag returned
 
 Fluid
 == Жидкость
-
-Focus clip
-== Приблизить фрагмент
 
 Folder
 == Папка
@@ -6826,9 +6790,6 @@ Full quality nameplate count
 
 Full width
 == Полная ширина
-
-Full-length clip
-== Добавить фрагмент на весь повтор
 
 Full: uses the complete transition everywhere
 == Полностью: везде используются полные переходы
@@ -7301,9 +7262,6 @@ Height
 Hello there
 == Привет!
 
-Help
-== Помощь
-
 Help: %s
 == Помощь: %s
 
@@ -7741,9 +7699,6 @@ Hue speed
 
 Humming
 == Напевание
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: начало / конец    N: новый    S: разрезать    P / Shift+P: просмотр    Alt: без привязки    Shift: точная перемотка
 
 i = Receive rate
 == i = Скорость приёма
@@ -9344,8 +9299,14 @@ Margin when notification is docked
 Mark demo
 == Отметить демку
 
+Mark the beginning of a cut (right click to reset)
+== Отметить начало обрезки (правый клик — сбросить)
+
 Mark the beginning of a demo cut
 == Отметить начало обрезки демо
+
+Mark the end of a cut (right click to reset)
+== Отметить конец обрезки (правый клик — сбросить)
 
 Mark the end of a demo cut
 == Отметить конец обрезки демо
@@ -9776,9 +9737,6 @@ Move a friend category to a position
 Move and switch
 == Переместить и переключить
 
-Move down
-== Переместить вниз
-
 Move down (decrease priority)
 == Переместить вниз (понизить приоритет)
 
@@ -9796,9 +9754,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Переместить в категорию
-
-Move up
-== Переместить вверх
 
 Move up (increase match color priority)
 == Переместить вверх (повысить приоритет цвета совпадения)
@@ -10162,9 +10117,6 @@ New category name
 
 New cfg
 == Новый cfg
-
-New clip
-== Новый фрагмент
 
 New features
 == Новые возможности
@@ -11714,6 +11666,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Не удалось получить время игры. Скоро будет повторная попытка.
 
+Please add a valid cut first
+== Сначала добавьте действительный отрезок обрезки
+
 Please balance teams!
 == Пожалуйста, сбалансируйте команды!
 
@@ -11999,14 +11954,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Видимость кнопки при активном редакторе.
 
-Preview clip
-== Просмотреть фрагмент
+Preview cut (P)
+== Просмотр отрезка (P)
 
 Preview dummy nameplate
 == Предпросмотр таблички дамми
-
-Preview enabled clips (Shift+P)
-== Просмотреть включённые фрагменты (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Ошибка предпросмотра. Проверьте изображение и логотип и повторите попытку.
@@ -13733,9 +13685,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == Сохранений на карте · %d · /qm yes для загрузки
 
-Saving draft
-== Сохранение черновика
-
 Saving…
 == Сохранение…
 
@@ -14294,14 +14243,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Режим полноэкранного режима: 0=выкл, 1=исключительный, 2=рабочий стол, 3=оконный полноэкранный
 
-Set in point
-== Установить точку входа
-
 Set microphone mute state (0=on, 1=mute)
 == Установить состояние отключения микрофона (0=вкл, 1=выкл)
-
-Set out point
-== Установить точку выхода
 
 Set practice respawn point
 == Задать точку возрождения практики
@@ -15797,9 +15740,6 @@ Skins directory
 Skip
 == Пропустить
 
-Skip clip
-== Пропустить фрагмент
-
 Skip existing files
 == Пропускать существующие файлы
 
@@ -16130,9 +16070,6 @@ Sphere
 Spin pop
 == Вращающееся появление
 
-Split at playhead
-== Разрезать в позиции воспроизведения
-
 Split main and dummy into different teams for solo-run sync
 == Распределяет основного и двойника по разным командам для синхронизации соло-забегов
 
@@ -16381,6 +16318,9 @@ Stop practice
 
 Stop preview
 == Остановить просмотр
+
+Stop preview (P)
+== Остановить просмотр (P)
 
 Stop record
 == Остановить запись
@@ -17516,9 +17456,6 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == Время ожидания перед обработкой неактивных игроков (в минутах)
 
-Timeline
-== Шкала времени
-
 Timeout code to use for dummy
 == Код тайм-аута для дамми
 
@@ -18584,9 +18521,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == Использовать свои цвета пузырей чата
 
-Use custom clip names
-== Использовать заданные имена фрагментов
-
 Use custom colors
 == Использовать свои цвета
 
@@ -18622,9 +18556,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Использовать режим высокой пропускной способности (удваивает пропускную способность сервера, только LAN)
-
-Use I and O to mark a clip, or add the full replay.
-== Отметьте фрагмент клавишами I и O или добавьте весь повтор.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Используйте клавишу K, чтобы убить (перезапустить), Q, чтобы поставить на паузу и смотреть за другими игроками. Другие привязки клавиш смотрите в настройках.
@@ -20084,14 +20015,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s сек.
-
-[Demo workbench]
-Redo
-== Повторить
-
-[Demo workbench]
-Undo
-== Отменить
 
 [Direct touch input]
 Active action

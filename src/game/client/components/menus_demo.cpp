@@ -444,7 +444,7 @@ void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek, int TickT
 	if((PositionToSeek >= 0.0f && PositionToSeek <= 1.0f) || TimeToSeek != 0.0f || TickToSeek >= 0)
 	{
 		if(!PreserveClipPreview)
-			m_DemoWorkbench.m_Preview.Reset();
+			m_DemoCuts.m_Preview.Reset();
 		if(GameClient()->ReplaySessionStatus().ViewMode())
 		{
 			if(TickToSeek >= 0)
@@ -493,7 +493,7 @@ bool CMenus::DemoSeekToTick(int Tick)
 
 void CMenus::DemoSeekTick(IDemoPlayer::ETickOffset TickOffset)
 {
-	m_DemoWorkbench.m_Preview.Reset();
+	m_DemoCuts.m_Preview.Reset();
 	if(GameClient()->ReplaySessionStatus().ViewMode())
 	{
 		PlaybackPlayer()->SeekTick(TickOffset);
@@ -566,7 +566,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		m_OnlineReplayControlsGeneration = Generation;
 		m_DemoControlsDragOperation = 0;
 		m_DemoControlsPositionOffset = vec2(0.0f, 0.0f);
-		ResetDemoWorkbench();
+		m_DemoCuts = {};
 		m_PrevSeekAmount = -1.0f;
 		m_PausedBeforeSeeking = true;
 		m_DemoTouchSeeking = false;
@@ -575,8 +575,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const IDemoPlayer::CInfo *pInfo = PlaybackPlayer()->BaseInfo();
 	// 回放控制卡的强调色跟随 qm_ui_accent_color；不能再用写死的蓝色。
 	const ColorRGBA ReplayAccent = Ui()->QmControlTheme().m_Accent;
-	SyncDemoClips();
-	const bool ShowCutControls = !m_DemoWorkbench.m_Source.empty();
+	SyncDemoCuts();
+	const bool ShowCutControls = !m_DemoCuts.m_Source.empty();
 	const int CurrentTick = pInfo->m_CurrentTick - pInfo->m_FirstTick;
 	const int TotalTicks = std::max(1, pInfo->m_LastTick - pInfo->m_FirstTick);
 
@@ -685,7 +685,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const auto ShortcutPressed = [&](int Key) {
 		// 键表是唯一登记处：表外的键不参与回放快捷键，绑定层也用同一张表让路，
 		// 两处口径不会漂移。
-		if(Ui()->RenderOnly() || CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())) || !QmPlaybackShortcutKey(Key, ShowCutControls))
+		if(Ui()->RenderOnly() || CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())) || !QmPlaybackShortcutKey(Key))
 			return false;
 		return Input()->KeyPress(Key) && (!OnlineReplay || !m_OnlineReplayShortcutClaims.Claimed(Client()->PerfFrame(), Key));
 	};
@@ -693,39 +693,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	{
 		const bool Control = Input()->ModifierIsPressed();
 		const bool Shift = Input()->ShiftIsPressed();
-		if(ShowCutControls && !VideoRendering && !Input()->AltIsPressed())
-		{
-			auto &Work = m_DemoWorkbench;
-			// TAB 留给 Controls 里的 +scoreboard 等绑定，剪辑工作台只用按钮/页面内快捷键。
-			if(Control && ShortcutPressed(KEY_Z))
-			{
-				if(Shift)
-					Work.m_Clips.Redo();
-				else
-					Work.m_Clips.Undo();
-				Work.m_Preview.Reset();
-			}
-			else if(Control && ShortcutPressed(KEY_Y))
-			{
-				Work.m_Clips.Redo();
-				Work.m_Preview.Reset();
-			}
-			else if(!Control)
-			{
-				if(ShortcutPressed(KEY_I))
-					SetDemoClipPoint(true, pInfo->m_CurrentTick);
-				if(ShortcutPressed(KEY_O))
-					SetDemoClipPoint(false, pInfo->m_CurrentTick);
-				if(Work.m_Expanded && ShortcutPressed(KEY_N))
-					Work.m_Clips.NewClip(pInfo->m_CurrentTick);
-				if(Work.m_Expanded && ShortcutPressed(KEY_S))
-					Work.m_Clips.Split(Work.m_Clips.Selected(), pInfo->m_CurrentTick);
-				if(Work.m_Expanded && ShortcutPressed(KEY_DELETE))
-					Work.m_Clips.Remove(Work.m_Clips.Selected());
-				if(ShortcutPressed(KEY_P))
-					PreviewDemoClips(Shift);
-			}
-		}
+		if(ShowCutControls && !VideoRendering && !Control && !Shift && !Input()->AltIsPressed() && ShortcutPressed(KEY_P))
+			PreviewDemoCut();
 
 		// pause/unpause
 		if(!Control && !Shift && !Input()->AltIsPressed() && (ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER) || ShortcutPressed(KEY_K)))
@@ -745,12 +714,12 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// 上下调倍速：与官方一致，受 cl_demo_keyboard_shortcuts 总开关控制。
 	if(DirectionShortcutsActive && !Ui()->RenderOnly() && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
 	{
-		if(ShortcutPressed(KEY_UP) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_UP)))
+		if(ShortcutPressed(KEY_UP) || (ControlsActive && ShortcutPressed(KEY_MOUSE_WHEEL_UP)))
 		{
 			PlaybackPlayer()->AdjustSpeedIndex(+1);
 			UpdateLastSpeedChange();
 		}
-		else if(ShortcutPressed(KEY_DOWN) || (ControlsActive && !m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_MOUSE_WHEEL_DOWN)))
+		else if(ShortcutPressed(KEY_DOWN) || (ControlsActive && ShortcutPressed(KEY_MOUSE_WHEEL_DOWN)))
 		{
 			PlaybackPlayer()->AdjustSpeedIndex(-1);
 			UpdateLastSpeedChange();
@@ -846,7 +815,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const float DisplayExpandProgress = ResolveExpandProgress("demo-display-expand", DisplayExpanded);
 	const bool CameraExpanded = !OnlineReplay && GameClient()->m_DemoCamera.PanelOpen();
 	const float CameraExpandProgress = ResolveExpandProgress("demo-camera-expand", CameraExpanded);
-	const float WorkbenchExpandProgress = ResolveExpandProgress("demo-workbench-expand", m_DemoWorkbench.m_Expanded);
 	const bool ShowSkipDuration = NumDurationLabels >= 2;
 	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (qm_demo_ui::DISPLAY_HEIGHT + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress, ShowCutControls);
 	const float SeekBarHeight = qm_demo_ui::SEEK_BAR_HEIGHT;
@@ -927,7 +895,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	// 播到末尾自动回到开头；但不能覆盖同一帧里玩家自己按下的跳转与单帧步进
 	// （Home/End/数字写 PositionToSeek，方向键写 TimeToSeek，句号/逗号立即跳）。
-	if(CurrentTick == TotalTicks && !m_DemoWorkbench.m_Preview.Finished() && PositionToSeek < 0.0f && TimeToSeek == 0.0f && !TickSteppedThisFrame)
+	if(CurrentTick == TotalTicks && !m_DemoCuts.m_Preview.Finished() && PositionToSeek < 0.0f && TimeToSeek == 0.0f && !TickSteppedThisFrame)
 	{
 		PlaybackPlayer()->Pause();
 		PositionToSeek = 0.0f;
@@ -938,29 +906,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	{
 		m_DemoControlsDragOperation = 0;
 		HandleDemoSeeking(PositionToSeek, TimeToSeek);
-		return;
-	}
-
-	if(ShowCutControls && (m_DemoWorkbench.m_Expanded || WorkbenchExpandProgress > 0.001f) && !VideoRendering)
-	{
-		if(m_DemoWorkbench.m_Expanded)
-			HandleDemoSeeking(PositionToSeek, TimeToSeek);
-		if(m_DemoWorkbench.m_Expanded && ShortcutPressed(KEY_C) && ShortcutsActive && CBinds::GetModifierMask(Input()) == KeyModifier::NONE)
-		{
-			if(OnlineReplay)
-			{
-				ResetDemoWorkbench();
-				GameClient()->m_RankGhost.ViewStop();
-			}
-			else
-			{
-				Client()->Disconnect();
-				SetMenuPage(PAGE_DEMOS);
-				DemolistOnUpdate(false);
-			}
-		}
-		else
-			RenderDemoWorkbench(MainView, WorkbenchExpandProgress);
 		return;
 	}
 
@@ -1078,7 +1023,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		FilledBar.Draw(ReplayAccent.WithAlpha(0.40f), IGraphics::CORNER_ALL, Rounding);
 
 		if(ShowCutControls)
-			RenderDemoClipHighlights(SeekBar, Rounding);
+			RenderDemoCutHighlights(SeekBar, Rounding);
 
 		// draw markers
 		for(int i = 0; i < pInfo->m_NumTimelineMarkers; i++)
@@ -1348,7 +1293,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	const bool CutControlsEnabled = !VideoRendering && m_Popup == POPUP_NONE && !Ui()->IsPopupOpen();
 	if(ShowCutControls)
-		RenderDemoPlayerActions(CutBar, CutControlsEnabled);
+		RenderDemoCutBar(CutBar, ButtonbarHeight, CutControlsEnabled);
 
 	// close button
 	NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);

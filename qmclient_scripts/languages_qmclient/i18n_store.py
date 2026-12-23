@@ -91,7 +91,7 @@ def module_name_for_source(source: Path | None) -> str:
     if "/menus_browser." in normalized:
         return "server_browser"
     if normalized.endswith((
-        "/menus_demo.cpp", "/QmDemoCameraPanel.cpp", "/QmDemoWorkbench.cpp",
+        "/menus_demo.cpp", "/QmDemoCameraPanel.cpp", "/QmDemoCutBar.cpp",
         "/QmDemoExport.cpp", "/QmDemoExportVideoSettings.cpp", "/qmclient/demo_export.cpp",
     )):
         return "demo"

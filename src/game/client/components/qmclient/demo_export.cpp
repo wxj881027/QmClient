@@ -103,15 +103,15 @@ void CMenus::OpenBrowserDemoExport()
 
 void CMenus::OpenPlayerDemoExport()
 {
-	auto &Work = m_DemoWorkbench;
+	const auto &Cuts = m_DemoCuts.m_Selection;
 	const bool Online = GameClient()->ReplaySessionStatus().ViewMode();
-	if((!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK) || Work.m_Online != Online || Work.m_Source.empty())
+	if((!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK) || m_DemoCuts.m_Online != Online || m_DemoCuts.m_Source.empty())
 		return;
 	char aName[IO_MAX_PATH_LENGTH];
 	PlaybackPlayer()->GetDemoName(aName, sizeof(aName));
-	SSource Source{Work.m_Source, aName, Work.m_Clips.Last(), Work.m_Clips.Clips()};
+	SSource Source{m_DemoCuts.m_Source, aName, Cuts.Last(), Cuts.ExportClips()};
 	if(Online)
-		Source.m_DefaultRange = SDemoSliceSegment{Work.m_Clips.First(), Work.m_Clips.Last()};
+		Source.m_DefaultRange = SDemoSliceSegment{Cuts.First(), Cuts.Last()};
 	OpenDemoExport({std::move(Source)}, true);
 }
 
@@ -130,7 +130,7 @@ void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
 	Export.m_Online = FromPlayer && GameClient()->ReplaySessionStatus().ViewMode();
 	Export.m_OnlineGeneration = Export.m_Online ? GameClient()->m_RankGhost.ViewGeneration() : 0;
 	Export.m_SourceOwner = Export.m_Online ? GameClient()->m_RankGhost.ViewDemoSourceOwner() : nullptr;
-	Export.m_PlayerWasExpanded = FromPlayer && m_DemoWorkbench.m_Expanded;
+	Export.m_CameraWasOpen = FromPlayer && GameClient()->m_DemoCamera.PanelOpen();
 	Export.m_PlayerWasPaused = FromPlayer && PlaybackPlayer()->BaseInfo()->m_Paused;
 	Export.m_PlayerTick = FromPlayer ? PlaybackPlayer()->BaseInfo()->m_CurrentTick : -1;
 	Export.m_PlayerSpeed = FromPlayer ? PlaybackPlayer()->BaseInfo()->m_Speed : 1.0f;
@@ -140,11 +140,10 @@ void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
 #else
 	Export.m_Options.m_Type = EType::DEMO;
 #endif
-	if(Export.m_Online)
-	{
+	if(FromPlayer)
 		Export.m_Options.m_Type = EType::DEMO;
+	if(Export.m_Online)
 		Export.m_ExportCamera = false;
-	}
 	Export.m_Name.Set(Export.m_vSources.size() == 1 ? Export.m_vSources.front().m_Name.c_str() : "replay");
 	if(str_length(Export.m_Name.GetString()) > 180 || !str_valid_filename(Export.m_Name.GetString()))
 		Export.m_Name.Set("replay");
@@ -154,7 +153,7 @@ void CMenus::OpenDemoExport(std::vector<SSource> vSources, bool FromPlayer)
 		qmclient::demo_browser::DemoCutOutputDirectory(*Storage(), g_Config, m_aCurrentDemoFolder, DemoBrowserBrowsingScreenshots()));
 	if(FromPlayer)
 	{
-		m_DemoWorkbench.m_Preview.Reset();
+		m_DemoCuts.m_Preview.Reset();
 		PlaybackPlayer()->Pause();
 	}
 	RebuildDemoExportPlan();
@@ -170,7 +169,7 @@ void CMenus::CloseDemoExport(bool RestorePlayback)
 	const bool SamePlayer = Export.m_Online ?
 					GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_RankGhost.ViewGeneration() == Export.m_OnlineGeneration :
 					Client()->State() == IClient::STATE_DEMOPLAYBACK && !Export.m_vSources.empty() &&
-						m_DemoWorkbench.m_Source == Export.m_vSources.front().m_Path;
+						m_DemoCuts.m_Source == Export.m_vSources.front().m_Path;
 	if(RestorePlayback && Export.m_FromPlayer && SamePlayer && !Export.m_PlayerWasPaused)
 		PlaybackPlayer()->Unpause();
 	if(Export.m_Online && SamePlayer)
@@ -386,15 +385,14 @@ void CMenus::FinishDemoExport()
 			GameClient()->m_DemoCamera.PrepareSource(Source.m_Path.c_str(), IStorage::TYPE_ABSOLUTE);
 			if(Client()->DemoPlayer_Play(Source.m_Path.c_str(), IStorage::TYPE_ABSOLUTE) == nullptr)
 			{
-				m_DemoWorkbench.m_Filename = DemoPlayer()->Filename();
+				m_DemoCuts.m_Filename = DemoPlayer()->Filename();
 				DemoPlayer()->Pause();
 				DemoSeekToTick(Export.m_PlayerTick);
 				DemoPlayer()->SetSpeed(Export.m_PlayerSpeed);
-				SetDemoWorkbenchExpanded(Export.m_PlayerWasExpanded);
-				GameClient()->m_DemoCamera.SetPanelOpen(m_DemoWorkbench.m_Camera);
+				GameClient()->m_DemoCamera.SetPanelOpen(Export.m_CameraWasOpen);
 			}
 			else
-				ResetDemoWorkbench();
+				m_DemoCuts = {};
 		}
 		else
 		{
@@ -404,6 +402,11 @@ void CMenus::FinishDemoExport()
 		}
 	}
 #endif
+	const auto &vResults = Export.m_Queue.Results();
+	if(Export.m_FromPlayer && !vResults.empty() && std::all_of(vResults.begin(), vResults.end(), [](const SResult &Result) {
+		   return Result.m_Result == EResult::SAVED;
+	   }))
+		m_DemoCuts.m_Selection.Clear(true);
 	Export.m_Running = false;
 	Export.m_Scroll.Reset();
 	m_Popup = POPUP_DEMO_EXPORT_DONE;

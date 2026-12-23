@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | 本體：%s | 分身：%s
 
-%d/%d clips enabled · %s
-== 已啟用 %d/%d 段 · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB（%.1f KiB/s）
 
@@ -637,6 +634,9 @@ Add clan name
 
 Add command
 == 添加命令
+
+Add current cut to the export list
+== 將當前片段加入導出列表
 
 Add debug dummy to server (Debug build only)
 == 向伺服器新增除錯用分身（僅 Debug 建置）
@@ -2747,6 +2747,9 @@ Clear Changes
 Clear chat messages
 == 清除聊天消息
 
+Clear current cut (right click to clear all cuts)
+== 清除當前片段（右鍵清除全部片段）
+
 Clear current queue
 == 清空當前隊列
 
@@ -2887,15 +2890,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == 客戶端側自殺保護
-
-Clip %d
-== 片段 %d
-
-Clip list
-== 片段清單
-
-Clips from markers
-== 依標記產生片段
 
 Close
 == 關閉
@@ -3751,6 +3745,9 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == 目前戰隊：%s
+
+Current cut is invalid or already added
+== 當前裁剪無效或已添加
 
 Current dummy tee
 == 目前分身
@@ -4682,20 +4679,8 @@ Downloading…
 Downscaled (0.78)
 == 降採樣縮放 (0.78)
 
-Draft
-== 草稿
-
-Draft autosaved
-== 草稿已自動儲存
-
 Draft file is empty
 == 草稿檔案為空
-
-Draft load failed
-== 草稿載入失敗
-
-Draft save failed
-== 草稿儲存失敗
 
 Draft: %d characters · saved as %s
 == 草稿：%d 個字元 · 檔案 %s
@@ -5045,9 +5030,6 @@ Duplicate
 Duplicate chat shortcut title
 == 聊天快捷項目標題重複
 
-Duplicate clip
-== 複製片段
-
 Duration
 == 持續時間
 
@@ -5137,9 +5119,6 @@ Edge margin
 
 Edit
 == 更改
-
-Edit (%d clips)
-== 剪輯（%d 段）
 
 Edit audio pack
 == 編輯音頻包
@@ -5332,9 +5311,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == 啟用用戶端發起的自殺（K 鍵 / kill 指令）
-
-Enable clip
-== 啟用片段
 
 Enable collision hitboxes
 == 啟用碰撞箱
@@ -5705,9 +5681,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 打開/關閉測試命令（又名作弊）（設置僅在初始配置中有效）
 
-Enabled
-== 啟用
-
 Enables audio output and selects the playback device.
 == 啟用音訊輸出並選擇播放裝置。
 
@@ -6017,9 +5990,6 @@ Export
 Export %d replays
 == 匯出 %d 個重播
 
-Export (%d clips)
-== 匯出（%d 段）
-
 Export camera path
 == 同步匯出鏡頭路徑
 
@@ -6028,6 +5998,9 @@ Export clips separately
 
 Export configuration package
 == 匯出配置包
+
+Export cut as a separate demo
+== 另存為新回放文件
 
 Export failed
 == 匯出失敗
@@ -6326,9 +6299,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 「連線時執行」在建立連線後立即執行，「加入時執行」在進入地圖後按延遲執行；多條命令用分號分隔。每次連線只執行一次，不隨換圖重複。
 
-Fill missing points from replay bounds
-== 用重播首尾補全缺少的入出點
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == 依位址篩選，支援部分比對，例如 127.0.0.1:8303
 
@@ -6434,9 +6404,6 @@ First finish
 First page in console
 == 控制台第一頁
 
-Fit full replay
-== 顯示完整長度
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 滿人伺服器改用固定行高計分板，滾輪翻看其餘玩家
 
@@ -6460,9 +6427,6 @@ Flag returned
 
 Fluid
 == 流體
-
-Focus clip
-== 聚焦片段
 
 Folder
 == 文件夾
@@ -6826,9 +6790,6 @@ Full quality nameplate count
 
 Full width
 == 全寬
-
-Full-length clip
-== 新增全長片段
 
 Full: uses the complete transition everywhere
 == 完整：所有過渡使用完整時長
@@ -7301,9 +7262,6 @@ Height
 Hello there
 == 你好呀
 
-Help
-== 幫助
-
 Help: %s
 == 幫助：%s
 
@@ -7741,9 +7699,6 @@ Hue speed
 
 Humming
 == 哼歌
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O 設入出點    N 新片段    S 分割    P / Shift+P 預覽    Alt 關閉貼齊    Shift 微調
 
 i = Receive rate
 == i = 接收速率
@@ -9344,8 +9299,14 @@ Margin when notification is docked
 Mark demo
 == 標記回放
 
+Mark the beginning of a cut (right click to reset)
+== 標記裁剪起點 (右鍵重置)
+
 Mark the beginning of a demo cut
 == 標記回放剪輯起點
+
+Mark the end of a cut (right click to reset)
+== 標記裁剪終點 (右鍵重置)
 
 Mark the end of a demo cut
 == 標記回放剪輯終點
@@ -9776,9 +9737,6 @@ Move a friend category to a position
 Move and switch
 == 移動並切換
 
-Move down
-== 下移
-
 Move down (decrease priority)
 == 下移（降低優先級）
 
@@ -9796,9 +9754,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == 移動到分類
-
-Move up
-== 上移
 
 Move up (increase match color priority)
 == 上移（提高匹配顏色優先級）
@@ -10162,9 +10117,6 @@ New category name
 
 New cfg
 == 新增 cfg
-
-New clip
-== 新片段
 
 New features
 == 新功能
@@ -11714,6 +11666,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == 遊玩時長查詢失敗，稍後重試。
 
+Please add a valid cut first
+== 請先添加有效裁剪片段
+
 Please balance teams!
 == 隊伍人數不平衡！
 
@@ -11999,14 +11954,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == 按鍵編輯器打開時用於預覽按鍵的可見度
 
-Preview clip
-== 預覽片段
+Preview cut (P)
+== 預覽片段 (P)
 
 Preview dummy nameplate
 == 預覽分身名牌
-
-Preview enabled clips (Shift+P)
-== 串播預覽（Shift+P）
 
 Preview failed. Check the image and Logo, then retry.
 == 預覽失敗，請檢查圖片和 Logo 後重試。
@@ -13733,9 +13685,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == 這張地圖有 %d 個存檔 · 輸入 /qm yes 讀取
 
-Saving draft
-== 正在儲存草稿
-
 Saving…
 == 正在儲存…
 
@@ -14294,14 +14243,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == 設置全屏模式：0=無全屏，1=純全屏，2=桌面全屏，3=窗口全屏
 
-Set in point
-== 設入點
-
 Set microphone mute state (0=on, 1=mute)
 == 設置麥克風靜音狀態（0=開啟，1=靜音）
-
-Set out point
-== 設出點
 
 Set practice respawn point
 == 設定練習重生點
@@ -15797,9 +15740,6 @@ Skins directory
 Skip
 == 略過
 
-Skip clip
-== 略過片段
-
 Skip existing files
 == 略過已存在的檔案
 
@@ -16130,9 +16070,6 @@ Sphere
 Spin pop
 == 旋轉彈出
 
-Split at playhead
-== 在播放頭分割
-
 Split main and dummy into different teams for solo-run sync
 == 本體和分身分別進隊，方便開局 solo 同步（部分地圖不好同步時使用）
 
@@ -16381,6 +16318,9 @@ Stop practice
 
 Stop preview
 == 停止預覽
+
+Stop preview (P)
+== 停止預覽 (P)
 
 Stop record
 == 停止錄製
@@ -17516,9 +17456,6 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == 處理不活躍玩家前等待的時間（單位：分鐘）
 
-Timeline
-== 時間軸
-
 Timeout code to use for dummy
 == 要使用的分身超時代碼
 
@@ -18584,9 +18521,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == 使用自訂訊息氣泡顏色
 
-Use custom clip names
-== 使用自訂片段名稱
-
 Use custom colors
 == 使用自訂顏色
 
@@ -18622,9 +18556,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 使用高帶寬模式。伺服器所需的帶寬加倍。僅限局域網使用
-
-Use I and O to mark a clip, or add the full replay.
-== 按 I 和 O 標記片段，也可以新增整個重播。
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == 使用 K 鍵自殺（重新開始），Q 鍵暫停並旁觀其他玩家。其他按鍵綁定可在設置中查看。
@@ -20084,14 +20015,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s 秒
-
-[Demo workbench]
-Redo
-== 重做
-
-[Demo workbench]
-Undo
-== 復原
 
 [Direct touch input]
 Active action

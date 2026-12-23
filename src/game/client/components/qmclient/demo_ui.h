@@ -205,6 +205,37 @@ namespace qm_demo_ui
 			ui_token::settings::ROW_HEIGHT - 2.0f * TRANSPORT_EDGE_GAP);
 	}
 
+	struct SCutControls
+	{
+		CUIRect m_Start;
+		CUIRect m_End;
+		CUIRect m_Add;
+		CUIRect m_Clear;
+		CUIRect m_Preview;
+		CUIRect m_Export;
+	};
+
+	inline SCutControls CutControls(CUIRect Bar, float ButtonSize)
+	{
+		// 保留两块时间读数，窄屏等比压缩其余按钮与间距。
+		const float SmallGap = NAME_ACTION_GAP;
+		const float GroupGap = ui_token::spacing::SM;
+		const float Size = std::clamp(ButtonSize, Bar.h * 0.5f, Bar.h);
+		const float FixedWidth = 2.0f * (Bar.h + Size + GroupGap) + 3.0f * SmallGap;
+		const float Scale = std::min(1.0f, Bar.w * 0.6f / FixedWidth);
+		SCutControls Controls;
+		Bar.VSplitRight(Bar.h * Scale, &Bar, &Controls.m_Export);
+		Bar.VSplitRight(SmallGap * Scale, &Bar, nullptr);
+		Bar.VSplitRight(Bar.h * Scale, &Bar, &Controls.m_Preview);
+		Bar.VSplitRight(GroupGap * Scale, &Bar, nullptr);
+		Bar.VSplitRight(Size * Scale, &Bar, &Controls.m_Clear);
+		Bar.VSplitRight(SmallGap * Scale, &Bar, nullptr);
+		Bar.VSplitRight(Size * Scale, &Bar, &Controls.m_Add);
+		Bar.VSplitRight(GroupGap * Scale, &Bar, nullptr);
+		Bar.VSplitMid(&Controls.m_Start, &Controls.m_End, SmallGap * Scale);
+		return Controls;
+	}
+
 	// 控制卡标题只显示 demo 名 + .demo 后缀，不再带 Demofile 前缀。
 	inline void DemoDisplayFilename(const char *pName, char *pBuffer, size_t BufferSize)
 	{

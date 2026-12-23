@@ -121,9 +121,6 @@
 %d. %s | main: %s | dummy: %s
 == %d. %s | ana oyuncu: %s | kukla: %s
 
-%d/%d clips enabled · %s
-== %d/%d klip etkin · %s
-
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
 
@@ -637,6 +634,9 @@ Add clan name
 
 Add command
 == Komut ekle
+
+Add current cut to the export list
+== Geçerli kesimi dışa aktarma listesine ekle
 
 Add debug dummy to server (Debug build only)
 == Sunucuya hata ayıklama dummy'si ekle (Yalnızca Debug yapısı)
@@ -2747,6 +2747,9 @@ Clear Changes
 Clear chat messages
 == Sohbet mesajlarını temizle
 
+Clear current cut (right click to clear all cuts)
+== Geçerli kesimi temizle (sağ tık tüm kesimleri temizler)
+
 Clear current queue
 == Geçerli kuyruğu temizle
 
@@ -2887,15 +2890,6 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == İstemci tarafı intihar koruması
-
-Clip %d
-== Klip %d
-
-Clip list
-== Klip listesi
-
-Clips from markers
-== İşaretçilerden klip oluştur
 
 Close
 == Kapat
@@ -3751,6 +3745,9 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == Mevcut klan: %s
+
+Current cut is invalid or already added
+== Geçerli kesim geçersiz veya zaten eklendi
 
 Current dummy tee
 == Mevcut dummy
@@ -4682,20 +4679,8 @@ Downloading…
 Downscaled (0.78)
 == Küçültülmüş (0.78)
 
-Draft
-== Taslak
-
-Draft autosaved
-== Taslak otomatik kaydedildi
-
 Draft file is empty
 == Taslak dosyası boş
-
-Draft load failed
-== Taslak yüklenemedi
-
-Draft save failed
-== Taslak kaydedilemedi
 
 Draft: %d characters · saved as %s
 == Taslak: %d karakter · dosya %s
@@ -5045,9 +5030,6 @@ Duplicate
 Duplicate chat shortcut title
 == Sohbet kısayolu başlığı zaten kullanılıyor
 
-Duplicate clip
-== Klibi çoğalt
-
 Duration
 == Süre
 
@@ -5137,9 +5119,6 @@ Edge margin
 
 Edit
 == Düzenle
-
-Edit (%d clips)
-== Düzenle (%d klip)
 
 Edit audio pack
 == Ses paketini düzenle
@@ -5332,9 +5311,6 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == İstemci kaynaklı intiharı etkinleştir (K tuşu / kill komutu)
-
-Enable clip
-== Klibi etkinleştir
 
 Enable collision hitboxes
 == Hitbox'ları etkinleştir
@@ -5705,9 +5681,6 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Test komutlarını (diğer adıyla hileler) etkinleştir/devre dışı bırak (ayar yalnızca ilk yapılandırmada etkilidir).
 
-Enabled
-== Etkin
-
 Enables audio output and selects the playback device.
 == Ses çıkışını etkinleştirir ve oynatma cihazını seçer.
 
@@ -6017,9 +5990,6 @@ Export
 Export %d replays
 == %d tekrarı dışa aktar
 
-Export (%d clips)
-== Dışa aktar (%d klip)
-
 Export camera path
 == Kamera yolunu dışa aktar
 
@@ -6028,6 +5998,9 @@ Export clips separately
 
 Export configuration package
 == Yapılandırma paketini dışa aktar
+
+Export cut as a separate demo
+== Kesimi ayrı bir demo olarak dışa aktar
 
 Export failed
 == Dışa aktarma başarısız
@@ -6326,9 +6299,6 @@ Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Bağlanma ve katılma komutu alanlarını doldurun, birden fazla komutu noktalı virgülle ayırın ve sunucu henüz hazır değilse gecikmeyi artırın.
 
-Fill missing points from replay bounds
-== Eksik noktaları tekrarın sınırlarıyla doldur
-
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Adrese göre filtreleyin; kısmi eşleşme desteklenir. örn. 127.0.0.1:8303
 
@@ -6434,9 +6404,6 @@ First finish
 First page in console
 == Konsolda ilk sayfa
 
-Fit full replay
-== Tekrarın tamamını sığdır
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Kalabalık sunucularda skor tablosu satırları sabit yükseklikte olur; kalanları görmek için fare tekerleğiyle kaydırın
 
@@ -6460,9 +6427,6 @@ Flag returned
 
 Fluid
 == Akışkan
-
-Focus clip
-== Klibe odaklan
 
 Folder
 == Klasör
@@ -6826,9 +6790,6 @@ Full quality nameplate count
 
 Full width
 == Tam genişlik
-
-Full-length clip
-== Tam uzunlukta klip ekle
 
 Full: uses the complete transition everywhere
 == Tam: her yerde tam geçiş kullanır
@@ -7301,9 +7262,6 @@ Height
 Hello there
 == Merhaba!
 
-Help
-== Yardım
-
 Help: %s
 == Yardım: %s
 
@@ -7741,9 +7699,6 @@ Hue speed
 
 Humming
 == Mırıldanma
-
-I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
-== I / O: giriş / çıkış    N: yeni    S: böl    P / Shift+P: önizle    Alt: yapışmayı kapat    Shift: ince konumlandır
 
 i = Receive rate
 == i = Alma hızı
@@ -9344,8 +9299,14 @@ Margin when notification is docked
 Mark demo
 == Demoyu işaretle
 
+Mark the beginning of a cut (right click to reset)
+== Bir kesimin başlangıcını işaretle (sağ tık sıfırlar)
+
 Mark the beginning of a demo cut
 == Bir demo kesintisinin başlangıcını işaretle
+
+Mark the end of a cut (right click to reset)
+== Bir kesimin sonunu işaretle (sağ tık sıfırlar)
 
 Mark the end of a demo cut
 == Bir demo kesintisinin sonunu işaretle
@@ -9776,9 +9737,6 @@ Move a friend category to a position
 Move and switch
 == Taşı ve değiştir
 
-Move down
-== Aşağı taşı
-
 Move down (decrease priority)
 == Aşağı taşı (önceliği düşür)
 
@@ -9796,9 +9754,6 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Kategoriye taşı
-
-Move up
-== Yukarı taşı
 
 Move up (increase match color priority)
 == Yukarı taşı (eşleşme rengi önceliğini artır)
@@ -10162,9 +10117,6 @@ New category name
 
 New cfg
 == Yeni cfg
-
-New clip
-== Yeni klip
 
 New features
 == Yeni özellikler
@@ -11714,6 +11666,9 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Oyun süresi sorgulanamadı. Kısa süre sonra yeniden denenecek.
 
+Please add a valid cut first
+== Lütfen önce geçerli bir kesim ekleyin
+
 Please balance teams!
 == Lütfen takımları dengeleyin!
 
@@ -11999,14 +11954,11 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Düzenleyici etkinken önizleme düğmesi görünürlüğü.
 
-Preview clip
-== Klibi önizle
+Preview cut (P)
+== Kesiti önizle (P)
 
 Preview dummy nameplate
 == Dummy isim plakasını önizle
-
-Preview enabled clips (Shift+P)
-== Etkin klipleri önizle (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Önizleme başarısız. Görüntüyü ve logoyu kontrol edip tekrar deneyin.
@@ -13733,9 +13685,6 @@ Saves on this map · %d
 Saves on this map · %d · /qm yes to restore
 == Bu haritadaki kayıtlar · %d · Yüklemek için /qm yes
 
-Saving draft
-== Taslak kaydediliyor
-
 Saving…
 == Kaydediliyor…
 
@@ -14294,14 +14243,8 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Tam ekran modunu ayarla: 0=kapalı, 1=özel, 2=masaüstü, 3=pencereli tam ekran
 
-Set in point
-== Giriş noktasını ayarla
-
 Set microphone mute state (0=on, 1=mute)
 == Mikrofon sessiz durumunu ayarla (0=açık, 1=sessiz)
-
-Set out point
-== Çıkış noktasını ayarla
 
 Set practice respawn point
 == Pratik yeniden doğma noktasını ayarla
@@ -15797,9 +15740,6 @@ Skins directory
 Skip
 == Atla
 
-Skip clip
-== Klibi atla
-
 Skip existing files
 == Mevcut dosyaları atla
 
@@ -16130,9 +16070,6 @@ Sphere
 Spin pop
 == Döndürerek aç
 
-Split at playhead
-== Oynatma konumunda böl
-
 Split main and dummy into different teams for solo-run sync
 == Ana karakter ve kuklayı solo koşu senkronizasyonu için farklı takımlara dağıtır
 
@@ -16381,6 +16318,9 @@ Stop practice
 
 Stop preview
 == Önizlemeyi durdur
+
+Stop preview (P)
+== Önizlemeyi durdur (P)
 
 Stop record
 == Kaydı durdur
@@ -17516,9 +17456,6 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == Pasif oyuncuları işlemeden önce beklenecek süre (dakika)
 
-Timeline
-== Zaman çizelgesi
-
 Timeout code to use for dummy
 == Dummy için kullanılacak zaman aşımı kodu
 
@@ -18584,9 +18521,6 @@ Use current skin and colors
 Use custom chat bubble colors
 == Özel sohbet balonu renkleri kullan
 
-Use custom clip names
-== Özel klip adlarını kullan
-
 Use custom colors
 == Özel renkler kullan
 
@@ -18622,9 +18556,6 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Yüksek bant genişliği modunu kullan (sunucu bant genişliğini iki katına çıkarır, yalnızca LAN)
-
-Use I and O to mark a clip, or add the full replay.
-== I ve O ile bir klip belirle veya tekrarın tamamını ekle.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Yeniden başlamak için k tuşunu (öldür), duraklatmak ve diğer oyuncuları izlemek için q tuşunu kullanın. Diğer tuş bağlantıları için ayarlara bakın.
@@ -20084,14 +20015,6 @@ Live
 [Demo player duration]
 %s sec.
 == %s sn.
-
-[Demo workbench]
-Redo
-== Yinele
-
-[Demo workbench]
-Undo
-== Geri al
 
 [Direct touch input]
 Active action

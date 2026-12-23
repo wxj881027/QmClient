@@ -28,7 +28,6 @@
 #include <game/client/QmUi/QmAuthorTee.h>
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/QmDemoExport.h>
-#include <game/client/QmUi/QmDemoWorkbench.h>
 #include <game/client/QmUi/QmIslandNotice.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
@@ -61,6 +60,7 @@
 #include <game/client/components/qmclient/audio_pack_catalog.h>
 #include <game/client/components/qmclient/browser_friend_list.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
+#include <game/client/components/qmclient/demo_clips.h>
 #include <game/client/components/qmclient/demo_list_job.h>
 #include <game/client/components/qmclient/local_save_display.h>
 #include <game/client/components/qmclient/map_difficulty_catalog.h>
@@ -1917,7 +1917,15 @@ protected:
 	char m_aDemoBrowserDirectorySetting[IO_MAX_PATH_LENGTH] = "";
 	char m_aCurrentDemoSelectionName[IO_MAX_PATH_LENGTH];
 	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_DemoRenameInput;
-	SQmDemoWorkbench m_DemoWorkbench;
+	struct SDemoCuts
+	{
+		qm_demo_clips::CCutSelection m_Selection;
+		qm_demo_clips::CPreview m_Preview;
+		std::string m_Filename;
+		std::string m_Source;
+		bool m_Online = false;
+	};
+	SDemoCuts m_DemoCuts;
 	SQmDemoExport m_DemoExport;
 	bool m_DemoDisplayExpanded = false;
 	CButtonContainer m_DemoDisplayButton;
@@ -2288,16 +2296,10 @@ protected:
 	void HandleDemoSeeking(float PositionToSeek, float TimeToSeek, int TickToSeek = -1, bool PreserveClipPreview = false);
 	void RenderDemoCard(const CUIRect &Rect, bool Popup = false);
 	void RenderDemoPlayer(CUIRect MainView);
-	void SyncDemoClips();
-	void SaveDemoClips();
-	void ResetDemoWorkbench();
-	void SetDemoWorkbenchExpanded(bool Expanded);
-	void RenderDemoWorkbench(CUIRect Screen, float ExpandProgress = 1.0f);
-	void RenderDemoTimeline(CUIRect View);
-	void RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, const CUIRect &ClipRow);
-	void RenderDemoClipList(CUIRect View);
-	void ShowDemoClipContext(int Id);
-	void PreviewDemoClips(bool All);
+	void SyncDemoCuts();
+	void PreviewDemoCut();
+	void RenderDemoCutBar(CUIRect Bar, float ButtonSize, bool Enabled);
+	void RenderDemoCutHighlights(CUIRect SeekBar, float Rounding);
 	void OpenPlayerDemoExport();
 	void OpenBrowserDemoExport();
 	int NumSelectedExportableDemos() const;
@@ -2309,14 +2311,12 @@ protected:
 	void FinishDemoExport();
 	void PromptCancelDemoExport();
 	void RenderDemoExportPopup(CUIRect Screen);
+	void RenderDemoExportCuts(CUIRect &View, int &PreviewIndex, int &DeleteIndex);
 	void RenderDemoExportOptions(CUIRect &View);
 	void RenderDemoExportSummary(CUIRect &View);
 #if defined(CONF_VIDEORECORDER)
 	void ApplyDemoVideoOptions();
 #endif
-	void RenderDemoPlayerActions(CUIRect View, bool Enabled);
-	void RenderDemoClipHighlights(CUIRect SeekBar, float Rounding);
-	void DemoExportLabel(char *pBuffer, size_t Size) const;
 	// 回放/导出共用的显示选项面板与其折叠开关；WithToggles=false 时只渲染标题与三组段选
 	//（渲染弹窗平铺用，HUD/聊天开关由弹窗主区提供）。
 	void RenderDemoDisplaySettings(CUIRect View, bool Enabled = true, bool WithToggles = true, CConfig *pExportOptions = nullptr);
