@@ -199,7 +199,7 @@ python3 qmclient_scripts/gate/check_settings_ui_migration.py --all
 ### GitHub Release 说明
 
 ```bash
-python3 qmclient_scripts/generate_release_notes.py --version vX.Y --current-tag vX.Y --output tmp/release-notes.md
+python3 qmclient_scripts/generate_release_notes.py --current-tag vX.Y --commit <短哈希> --output tmp/release-notes.md
 ```
 
 ### 版本号收口

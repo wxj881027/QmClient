@@ -350,7 +350,13 @@ def list_tags_by_creatordate() -> list[str]:
 
 
 def list_stable_tags() -> list[str]:
-    return [tag for tag in list_tags_by_creatordate() if STABLE_TAG_RE.match(tag)]
+    # 只认 QmClient 发布用的 vX.Y（及历史 vX.Y.Z）Tag；上游同步带来的纯数字
+    # Tag（如 20.2.1）没有对应 Release，不能作为发布说明基线。
+    return [
+        tag
+        for tag in list_tags_by_creatordate()
+        if tag.startswith("v") and STABLE_TAG_RE.match(tag)
+    ]
 
 
 def resolve_previous_preview_tag(current_tag: str) -> str | None:
@@ -380,13 +386,16 @@ def resolve_previous_preview_tag(current_tag: str) -> str | None:
 
 
 def resolve_previous_tag(current_tag: str, channel: str) -> str | None:
-    """正式版：同通道上一 tag；预发布：同基础版本上一预览，缺失时回退最近正式版。"""
+    """上一个发布基线：预览版取同基础版本上一批次；正式版取上一个 Tag。
+
+    正式版不再固定回溯上一个正式 Release，而是承接最近一次发布（通常是同基础
+    版本的最后一个预览批次），避免一次列出数月累积的上千条变更。
+    """
     if channel == "pre-release":
         previous_preview = resolve_previous_preview_tag(current_tag)
         if previous_preview is not None:
             return previous_preview
-        stables = list_stable_tags()
-        for tag in stables:
+        for tag in list_stable_tags():
             if tag != current_tag:
                 return tag
         return None
@@ -394,11 +403,9 @@ def resolve_previous_tag(current_tag: str, channel: str) -> str | None:
     tags = run_git(["tag", "--sort=-creatordate", "--merged", current_tag]).splitlines()
     for tag in tags:
         tag = tag.strip()
-        if tag and tag != current_tag and STABLE_TAG_RE.match(tag):
-            return tag
-    for tag in tags:
-        tag = tag.strip()
-        if tag and tag != current_tag:
+        if tag and tag != current_tag and tag.startswith("v") and (
+            STABLE_TAG_RE.match(tag) or PREVIEW_TAG_RE.match(tag)
+        ):
             return tag
     return None
 
@@ -451,7 +458,7 @@ def render_domain(domain: str, notes: list[CommitNote]) -> list[str]:
     types = {note.commit_type for note in grouped}
     omit_prefix = len(types) == 1
 
-    lines = [f"## {domain}"]
+    lines = [f"### {domain}"]
     for note in grouped:
         lines.append(format_player_bullet(note, omit_prefix=omit_prefix))
     if omitted:
@@ -464,7 +471,6 @@ def render_domain(domain: str, notes: list[CommitNote]) -> list[str]:
 def render_header(
     *,
     channel: str,
-    version: str,
     current_tag: str,
     previous_tag: str | None,
     commit: str | None,
@@ -473,20 +479,13 @@ def render_header(
 ) -> list[str]:
     lines: list[str] = []
     if channel == "stable":
-        lines.append(f"# QmClient {version} · 正式版（Stable）")
-        lines.append("")
-        lines.append("> **通道**：正式发布 · 建议日常使用")
+        lines.append("> **通道**：正式版（Stable） · 建议日常使用")
         lines.append(f"> **Tag**：`{current_tag}`")
     elif channel == "candidate":
-        lines.append(f"# QmClient {version} · 候选版（Pre-release）")
-        lines.append("")
-        lines.append("> **通道**：候选版 · 只进「预览版」更新通道")
+        lines.append("> **通道**：候选版（Pre-release） · 只进「预览版」更新通道")
         lines.append("> **说明**：正式发布前的候选构建；稳定通道用户不会收到本次更新。")
         lines.append(f"> **Tag**：`{current_tag}`")
     else:
-        title = "Nightly" if current_tag == "nightly" else version
-        lines.append(f"# QmClient {title} · 预发布（Pre-release）")
-        lines.append("")
         lines.append("> **通道**：预览版（Pre-release）")
         if current_tag == "nightly":
             lines.append("> **注意**：旧 Nightly 构建可能不稳定，**不建议当主力客户端**")
@@ -501,29 +500,40 @@ def render_header(
         lines.append(f"> **Tag**：`{current_tag}`")
         if branch:
             lines.append(f"> **分支**：`{branch}`")
-        if commit:
-            lines.append(f"> **Commit**：`{commit}`")
         if built_at:
             lines.append(f"> **构建时间**：{built_at}")
 
+    if commit:
+        lines.append(f"> **Commit**：`{commit}`")
     if previous_tag:
         lines.append(f"> **范围**：`{previous_tag}..{current_tag}`")
     else:
         lines.append(f"> **范围**：`{current_tag}`")
     lines.append("")
-    lines.append("---")
-    lines.append("")
     return lines
 
 
-DOWNLOAD_ASSETS: list[tuple[str, list[tuple[str, str]]]] = [
+DOWNLOAD_ASSETS: list[tuple[str, list[tuple[str, str]], str]] = [
     (
         "Windows x64",
         [("安装包", "QmClient-Setup.exe"), ("便携版", "QmClient-windows-portable.7z")],
+        "64 位 Windows 首选安装包；不想安装、解压即用选便携版。",
     ),
-    ("Windows ARM64", [("安装包", "QmClient-Setup-arm64.exe")]),
-    ("Linux x86_64", [("tar.xz", "QmClient-ubuntu-24.04.tar.xz")]),
-    ("macOS", [("dmg", "QmClient-macOS.dmg")]),
+    (
+        "Windows ARM64",
+        [("安装包", "QmClient-Setup-arm64.exe")],
+        "仅 Windows on ARM 设备选这个；Intel/AMD 机器请下载 Windows x64。",
+    ),
+    (
+        "Linux x86_64",
+        [("tar.xz", "QmClient-ubuntu-24.04.tar.xz")],
+        "适用于 Ubuntu 24.04 及更新版本（glibc 2.39+）的 x86_64 系统。",
+    ),
+    (
+        "macOS",
+        [("dmg", "QmClient-macOS.dmg")],
+        "macOS 用户下载 dmg，打开后把 QmClient 拖入应用程序目录。",
+    ),
     (
         "Android",
         [
@@ -531,21 +541,30 @@ DOWNLOAD_ASSETS: list[tuple[str, list[tuple[str, str]]]] = [
             ("arm64-v8a", "QmClient-android-arm64-v8a.apk"),
             ("armeabi-v7a", "QmClient-android-armeabi-v7a.apk"),
         ],
+        "不确定架构选通用包；主流 64 位手机选 arm64-v8a 更省空间；仅 32 位旧设备选 armeabi-v7a。",
     ),
-    ("iOS", [("IPA（未签名，需自行签名安装）", "QmClient-iOS.ipa")]),
-    ("HarmonyOS", [("HAP（未签名，需自行签名安装）", "QmClient-harmonyos-unsigned.hap")]),
+    (
+        "iOS",
+        [("IPA（未签名，需自行签名安装）", "QmClient-iOS.ipa")],
+        "未签名 IPA，需自备 Apple 开发者证书和 provisioning profile 重签后安装。",
+    ),
+    (
+        "HarmonyOS",
+        [("HAP（未签名，需自行签名安装）", "QmClient-harmonyos-unsigned.hap")],
+        "未签名 HAP，需自备华为开发者证书与 Profile 签名后安装。",
+    ),
 ]
 
 
 def render_downloads(current_tag: str, repo: str) -> list[str]:
-    """生成按平台分类的下载链接，避免用户在一堆更新校验文件里找安装包。"""
+    """生成按平台分类的下载链接和选择指南，避免用户在一堆更新校验文件里找安装包。"""
     if not repo or current_tag == "nightly":
         return []
     base = f"https://github.com/{repo}/releases/download/{current_tag}"
-    lines = ["## 下载", "", "| 平台 | 下载 |", "|---|---|"]
-    for platform, assets in DOWNLOAD_ASSETS:
+    lines = ["# 下载", "", "| 平台 | 下载 | 下载指南 |", "|---|---|---|"]
+    for platform, assets, guide in DOWNLOAD_ASSETS:
         links = " · ".join(f"[{label}]({base}/{name})" for label, name in assets)
-        lines.append(f"| {platform} | {links} |")
+        lines.append(f"| {platform} | {links} | {guide} |")
     lines.append("")
     lines.append(
         "> `*.sig` 和 `*-update.json` 是客户端自动更新用的校验文件，普通用户无需下载。"
@@ -556,7 +575,6 @@ def render_downloads(current_tag: str, repo: str) -> list[str]:
 
 def render_markdown(
     *,
-    version: str,
     current_tag: str,
     previous_tag: str | None,
     notes: list[CommitNote],
@@ -569,7 +587,6 @@ def render_markdown(
 ) -> str:
     lines = render_header(
         channel=channel,
-        version=version,
         current_tag=current_tag,
         previous_tag=previous_tag,
         commit=commit,
@@ -578,22 +595,24 @@ def render_markdown(
     )
     if repo:
         lines.extend(render_downloads(current_tag, repo))
+    lines.append("# 更新日志")
+    lines.append("")
     if not notes:
         if channel == "pre-release":
-            lines.append("## 说明")
+            lines.append("### 说明")
             # 预览批次是按提交攒的：没有新提交就说明这批和上一批完全一样，
             # 别让玩家以为「没解析到提交」是工具出错了。
             lines.append("- 当前没有新增提交，本预览与上一批次内容相同，无需重复更新。")
             lines.append("")
         else:
-            lines.append("## 说明")
+            lines.append("### 说明")
             lines.append("- 本区间未解析到面向玩家的提交（或仅有工程类变更）。")
             lines.append("")
     else:
         for domain in DOMAIN_ORDER:
             lines.extend(render_domain(domain, notes))
 
-    lines.append("## 完整变更")
+    lines.append("# 完整变更")
     if previous_tag:
         lines.append(
             f"- 对比：`{previous_tag}...{current_tag}`（GitHub Compare / `git log`）"
@@ -631,7 +650,6 @@ def resolve_repo_path(path: Path | None) -> Path | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="生成 GitHub Release 说明（正式版 / 预发布）")
-    parser.add_argument("--version", default="UNRELEASED", help="展示用版本号")
     parser.add_argument("--current-tag", required=True, help="当前 tag/ref，如 v3.3 或 v3.4-preview.1")
     parser.add_argument("--previous-tag", default=None, help="上一个 tag；不传则按通道自动推断")
     parser.add_argument(
@@ -682,18 +700,19 @@ def main() -> int:
         return 2
 
     previous_tag = args.previous_tag or resolve_previous_tag(args.current_tag, channel)
-    # 预览说明只列本批增量，但要留一条回到最近正式版的累计入口。
+    # 预览说明只列本批增量，但要留一条回到最近正式版的累计入口；正式版同样保留
+    # 自上一正式版起的累计对比链接。
     baseline_tag = None
-    if channel == "pre-release":
-        stable_tags = list_stable_tags()
-        baseline_tag = stable_tags[0] if stable_tags else None
+    if channel in ("pre-release", "stable"):
+        baseline_tag = next(
+            (tag for tag in list_stable_tags() if tag != args.current_tag), None
+        )
     output_path = resolve_repo_path(args.output)
     player_types = set(PLAYER_TYPES)
     if args.include_refactor:
         player_types |= OPTIONAL_PLAYER_TYPES
     notes = collect_notes(args.current_tag, previous_tag, player_types=player_types)
     markdown = render_markdown(
-        version=args.version,
         current_tag=args.current_tag,
         previous_tag=previous_tag,
         notes=notes,
