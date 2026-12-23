@@ -20,3 +20,32 @@ TEST(QmHudMediaIslandVisibility, DisabledIslandClearsVisibleAreaAndHudAvoidance)
 	EXPECT_FLOAT_EQ(QmHudMediaIslandAvoidanceRight(true, 0.0f), 0.0f);
 	EXPECT_FLOAT_EQ(QmHudMediaIslandAvoidanceRight(true, 240.0f), 240.0f);
 }
+
+TEST(QmHudMediaIslandVisibility, InactiveFramesSkipContentAndOnlyHideAnExistingIsland)
+{
+	using EAction = EHudMediaIslandFrameAction;
+	int Reads = 0;
+	const auto HasContent = [&] {
+		++Reads;
+		return true;
+	};
+	EXPECT_EQ(QmHudMediaIslandFrameAction(false, true, false, HasContent), EAction::IDLE);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(false, true, true, HasContent), EAction::HIDE);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(false, false, true, HasContent), EAction::HIDE);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(true, false, false, HasContent), EAction::IDLE);
+	EXPECT_EQ(Reads, 0);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(true, true, false, HasContent), EAction::RENDER);
+	EXPECT_EQ(Reads, 1);
+}
+
+TEST(QmHudMediaIslandVisibility, HidingTheHudKeepsAnExistingIslandUntilItsContentDisappears)
+{
+	using EAction = EHudMediaIslandFrameAction;
+	const auto Visible = [] { return true; };
+	const auto Empty = [] { return false; };
+	EXPECT_EQ(QmHudMediaIslandFrameAction(true, false, true, Visible), EAction::IDLE);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(true, true, true, Visible), EAction::RENDER);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(true, false, true, Empty), EAction::HIDE);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(true, true, true, Empty), EAction::HIDE);
+	EXPECT_EQ(QmHudMediaIslandFrameAction(true, true, false, Empty), EAction::IDLE);
+}

@@ -2236,12 +2236,11 @@ void CHud::RenderTextInfo()
 	}
 }
 
-void CHud::RenderFrozenHud()
+void CHud::RenderFrozenHud(bool IslandVisible)
 {
 	if((!g_Config.m_QmShowFrozenText && !g_Config.m_QmShowFrozenHud) || !GameClient()->m_GameInfo.m_EntitiesDDRace)
 		return;
 
-	const bool IslandVisible = HasVisibleMediaIsland();
 	const auto FrozenInfo = !g_Config.m_QmHudIslandEnabled ? BuildHudFrozenTeamInfo(*GameClient()) : m_MediaIslandFrameCache.m_FrozenTeam;
 	char aBuf[64];
 	if(!IslandVisible && BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf)))
@@ -3600,6 +3599,17 @@ void CHud::UpdateIslandIdle(bool Unobstructed, bool MediaChanged)
 	State.m_IdleEgg.Update(Eligible, Active, ServerAfk, Dt, g_Config.m_QmUiMotionLevel, RandomRoll, RandomChoice);
 }
 
+void CHud::HideMediaIsland()
+{
+	// 动画后端会继续推进弹簧。只在离开可见状态时提交回落目标。
+	if(m_MediaIslandLastVisibleRectValid)
+		RelaxMediaIslandEntranceSprings(GameClient()->UiRuntimeV2()->AnimRuntime());
+	m_MediaIslandLastVisibleRectValid = false;
+	for(auto &Progress : m_aIslandMapProgress)
+		Progress.Reset();
+	m_MediaIslandAnimState.Reset();
+}
+
 void CHud::RenderMediaIsland(bool HideLyrics)
 {
 	EnsureMediaIslandFrameCache();
@@ -3894,9 +3904,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 
 	if(!ShowTopRow && !ShowLyricsIslandLine && !HasSatellitePresentation && !ShowMapProgress && !ShowFinish && !RenderFinish && !SwapSliceActive && !AnimState.m_VoteActive)
 	{
-		RelaxMediaIslandEntranceSprings(GameClient()->UiRuntimeV2()->AnimRuntime());
-		m_MediaIslandAnimState.Reset();
-		m_MediaIslandLastVisibleRectValid = false;
+		HideMediaIsland();
 		return;
 	}
 
@@ -7136,15 +7144,6 @@ void CHud::OnRender()
 	m_LyricsIslandAnchorValid = false;
 	UpdateSwitchCountdownTracker();
 	UpdateHookCountdownTracker();
-	const bool ShowMediaIsland = HasVisibleMediaIsland();
-	if(!ShowMediaIsland)
-	{
-		for(auto &Progress : m_aIslandMapProgress)
-			Progress.Reset();
-		RelaxMediaIslandEntranceSprings(GameClient()->UiRuntimeV2()->AnimRuntime());
-		m_MediaIslandAnimState.Reset();
-		m_MediaIslandLastVisibleRectValid = false;
-	}
 
 #if defined(CONF_VIDEORECORDER)
 	const bool VideoRendering = IVideo::Current() != nullptr;
@@ -7154,6 +7153,11 @@ void CHud::OnRender()
 	// 回放/导出走独立显示选项；其余情况沿用 cl_showhud / cl_video_showhud。
 	const auto DisplaySettings = qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->ReplaySessionStatus().ViewMode(), VideoRendering);
 	const bool MainHudVisible = DisplaySettings.m_Hud;
+	const auto IslandAction = QmHudMediaIslandFrameAction(g_Config.m_QmHudIslandEnabled != 0, MainHudVisible, m_MediaIslandLastVisibleRectValid,
+		[this] { return HasVisibleMediaIsland(); });
+	const bool ShowMediaIsland = IslandAction == EHudMediaIslandFrameAction::RENDER;
+	if(IslandAction == EHudMediaIslandFrameAction::HIDE)
+		HideMediaIsland();
 	const bool RenderDemoOnly = DisplaySettings.m_RenderDemoOnly;
 	const bool FocusSpectatorHudVisible = !RenderDemoOnly && ShouldRenderFocusSpectatorHud(
 									 GameClient()->m_Snap.m_SpecInfo.m_Active,
@@ -7238,7 +7242,7 @@ void CHud::OnRender()
 			RenderScoreHud();
 		RenderDummyActions();
 		RenderWarmupTimer();
-		RenderFrozenHud();
+		RenderFrozenHud(ShowMediaIsland);
 		RenderDummyMiniMap();
 		RenderTextInfo();
 		GameClient()->m_TClient.RenderCenterLines();

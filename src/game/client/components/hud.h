@@ -521,7 +521,7 @@ class CHud : public CComponent
 	void RenderCursor();
 
 	void RenderTextInfo();
-	void RenderFrozenHud();
+	void RenderFrozenHud(bool IslandVisible);
 	void RenderSwapCountdown();
 	void RenderSwitchCountdowns();
 	void UpdateSwitchCountdownTracker();
@@ -548,6 +548,7 @@ class CHud : public CComponent
 	bool HasIncomingSwapSlice() const;
 	float GetTopIslandAvoidanceRight() const;
 	IGraphics::CRenderTargetHandle MediaIslandBlurBackdrop();
+	void HideMediaIsland();
 	void RenderMediaIsland(bool HideLyrics);
 	void UpdateIslandIdle(bool Unobstructed, bool MediaChanged);
 	qm_finish_summary::CSurface m_FinishSummarySurface;

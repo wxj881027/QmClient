@@ -81,7 +81,6 @@ TEST(QmHudMediaIslandSource, RenderPathKeepsStableNodesAndEditorRect)
 	EXPECT_NE(RenderBody.find("QmHudMediaIslandResolveEntranceSprings"), std::string::npos);
 	EXPECT_NE(RenderBody.find("HudMediaIslandNodeKey(\"entrance_drop\")"), std::string::npos);
 	EXPECT_NE(RenderBody.find("EntranceSprings.m_ExpandProgress"), std::string::npos);
-	EXPECT_NE(RenderBody.find("RelaxMediaIslandEntranceSprings"), std::string::npos);
 	EXPECT_NE(RenderBody.find("QmHudMediaIslandEntrancePose"), std::string::npos);
 	EXPECT_NE(RenderBody.find("EntrancePose.m_BackgroundColor"), std::string::npos);
 	EXPECT_NE(RenderBody.find("EntrancePose.m_ContentAlpha"), std::string::npos);
