@@ -263,7 +263,6 @@ Adjust the opacity of entity overlays
 Adjust trails rendered behind Tees
 Adjust verbosity in external console (-3 = none, -2 = errors only, -1 = warnings, 0 = info, 1 = debug, 2 = trace).
 Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
-Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 Advanced
 Advanced encoding and segmentation
@@ -442,8 +441,6 @@ Auto concurrency: %d (smart default)
 Auto enable in Gores mode
 Auto enable/disable IME on text focus
 Auto fetch replay info on refresh
-Auto gain control for mic
-Auto gain control for mic (AGC, experimental)
 Auto greet friend on map join
 Auto greet friend text
 Auto greet friends entering map
@@ -890,6 +887,7 @@ Choose export name first.
 Choose flag
 Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
+Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
 Choose Logo (PNG / WebP)
 Choose skin
 Choose the language used by the client
@@ -901,6 +899,7 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 Choose whether to lock the kill key or let it through after several quick presses.
 Choose which parts get the rainbow; adjust speed and saturation to taste.
+Choose which stats to show, whether to show the scoreboard after death and whether to scroll the player list.
 Chooses the font family and weight used by the menus.
 Chooses the language used by every menu, setting and message in the client.
 Chooses the menu background map and the colors drawn behind the UI.
@@ -1047,11 +1046,6 @@ Complete snapshots are arriving late or not arriving
 Completed
 Completed files will stay on disk.
 Completion records unavailable. Try refreshing.
-Compressor attack time (ms)
-Compressor makeup gain (percent)
-Compressor ratio (x10)
-Compressor release time (ms)
-Compressor threshold (percent)
 Concurrency
 Concurrency (0 = auto)
 Concurrent requests when refreshing server browser
@@ -1818,7 +1812,6 @@ Enable colored console output
 Enable coloring and hearts for friends
 Enable connections from vanilla 0.6 clients
 Enable controller
-Enable custom prediction margin when frozen
 Enable custom procedural entity colors
 Enable Discord RPC (requires restart)
 Enable DNSBL (DNS-based Blackhole List)
@@ -1832,7 +1825,6 @@ Enable Dynamic Island HUD style
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 Enable enhanced laser effect (glow + pulse animation)
-Enable enhanced scoreboard presentation
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 Enable fast input for other players in Gores mode
 Enable fast input if your key presses feel late; turn on auto margin to stop the cursor sticking to screen edges.
@@ -1926,7 +1918,6 @@ Enable UPnP support (requires -DCONF_UPNP=ON at compile time).
 Enable visual markers for enemy list
 Enable voice
 Enable voice chat
-Enable voice filtering (highpass/compressor/limiter)
 Enable warlist
 Enable weapon switch animation or reload animation, then tune range, duration, rotation and easing.
 Enable word filter list
@@ -2309,7 +2300,6 @@ Friends only
 From
 Frozen color darkening
 Frozen fire attempt
-Frozen prediction margin
 FSAA samples
 FSAA samples (may cause lag)
 FTAPI auto-translate is disabled to prevent overload. Enable in settings if needed.
@@ -2981,7 +2971,6 @@ LibreTranslate endpoint
 Light
 Limit cursor to game window
 Limit information in spectator mode
-Limiter threshold (percent)
 Line
 Line length
 Line width
@@ -3539,7 +3528,6 @@ no matching settings found, type /settings to view them
 No members of this clan are online. Members will appear when they come online.
 No members online. Follow to see members when they come online.
 No menu background image
-No noise reduction
 No obvious anomaly
 No output device available
 No password
@@ -3581,9 +3569,6 @@ No unfinished maps available
 Node
 Nodes
 Noise
-Noise reduction mode
-Noise suppression mode (0=off 1=simple 2=RNNoise)
-Noise suppression strength (percent)
 Non-friends use default skin
 None
 None right now.
@@ -4046,7 +4031,6 @@ Prediction Lead
 Prediction lead
 Prediction lead is high, check prediction settings and server timing
 Prediction margin
-Prediction margin when frozen
 Prediction time
 Prefer developer title
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
@@ -4999,7 +4983,6 @@ Show dummy velocity in movement info HUD
 Show emoji completion in chat
 Show enemy color in chat
 Show enemy color in scoreboard
-Show enemy color in spectator menu
 Show enemy colors in chat
 Show enemy colors in scoreboard
 Show enemy group players
@@ -5317,8 +5300,6 @@ Silently disconnect using all|dummy|reconnect|detach (default: all)
 Silently reconnect using the same local port
 Silky capsule
 Simple
-Simple noise reduction
-Simple noise reduction strength
 Singing
 Singing key
 Single
@@ -5891,7 +5872,6 @@ This ID is not connected
 This identity has no atoms to bind.
 This is already the current directory
 This is the master switch for all interface animations
-This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
 This name cannot be used for files and folders
 This only affects your own screen; votes still follow the server rules.
 This PC
@@ -6121,7 +6101,6 @@ Turn it off to play normally; the switch applies immediately without restarting 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
-Turn on "Better scoreboard", then enable what you need: "Scoreboard point check", "Show scoreboard after death" or "Scroll mode".
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
 Turn on "Enable collision hitboxes", choose what to draw, then pick which players to show under "Show hitboxes for".
 Turn on "Enable controller", choose the device, pick "Relative" or "Absolute" under "Ingame controller mode", then tick the axes you want under "Aim bind".
@@ -6308,7 +6287,6 @@ Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
 Use 12 hour clock
 Use 12-hour clock for local time
-Use a fixed prediction margin while frozen
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 Use alternative world tick calculation making hooks behave as if all players have Strong.
 Use animated title style (overrides qm_title_color_mode)
@@ -6435,7 +6413,6 @@ Voice chat
 Voice chat settings and diagnostics
 Voice distance radius (Tiles)
 Voice distance radius (tiles)
-Voice group mode
 Voice input device (empty=default)
 Voice mute list (comma-separated)
 Voice output device (empty=default)

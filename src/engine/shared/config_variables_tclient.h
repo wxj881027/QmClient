@@ -42,8 +42,6 @@ MACRO_CONFIG_INT(QmUnfreezeLagTicks, qm_remove_anti_ticks, 5, 0, 20, CFGFLAG_CLI
 MACRO_CONFIG_INT(QmUnfreezeLagDelayTicks, qm_remove_anti_delay_ticks, 25, 5, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Ticks after freeze before applying max prediction reduction")
 
 MACRO_CONFIG_INT(QmUnpredOthersInFreeze, qm_unpred_others_in_freeze, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Do not predict other players when frozen")
-MACRO_CONFIG_INT(QmPredMarginInFreeze, qm_pred_margin_in_freeze, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable custom prediction margin when frozen")
-MACRO_CONFIG_INT(QmPredMarginInFreezeAmount, qm_pred_margin_in_freeze_amount, 15, 0, 2000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Prediction margin when frozen")
 
 MACRO_CONFIG_INT(QmShowOthersGhosts, qm_show_others_ghosts, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Draw a ghost at the server position of other tees so you can compare it with their predicted position.")
 MACRO_CONFIG_INT(QmSwapGhosts, qm_swap_ghosts, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.")
@@ -224,7 +222,6 @@ MACRO_CONFIG_INT(QmWarListReason, qm_warlist_reason, 1, 0, 1, CFGFLAG_CLIENT | C
 MACRO_CONFIG_INT(QmWarListChat, qm_warlist_chat, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show enemy color in chat")
 MACRO_CONFIG_INT(QmWarListScoreboard, qm_warlist_scoreboard, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show enemy color in scoreboard")
 MACRO_CONFIG_INT(QmWarListAllowDuplicates, qm_warlist_allow_duplicates, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Allow duplicate enemy entries")
-MACRO_CONFIG_INT(QmWarListSpectate, qm_warlist_spectate, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show enemy color in spectator menu")
 
 MACRO_CONFIG_INT(QmWarListIndicator, qm_warlist_indicator, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use enemy list to drive player indicators")
 MACRO_CONFIG_INT(QmWarListIndicatorColors, qm_warlist_indicator_colors, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use enemy color instead of frozen color")

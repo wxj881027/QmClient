@@ -33,19 +33,9 @@ struct OpusEncoder;
 
 struct SRClientVoiceConfigSnapshot
 {
-	int m_QmVoiceFilterEnable = 0;
-	int m_QmVoiceAgcEnable = 0;
 	int m_QmVoiceBitrateProfile = 0;
 	int m_QmVoiceProtocolVersion = 0;
-	int m_QmVoiceNoiseSuppressEnable = 0;
-	int m_QmVoiceNoiseSuppressStrength = 0;
 	int m_QmVoicePttReleaseDelayMs = 0;
-	int m_QmVoiceCompThreshold = 0;
-	int m_QmVoiceCompRatio = 0;
-	int m_QmVoiceCompAttackMs = 0;
-	int m_QmVoiceCompReleaseMs = 0;
-	int m_QmVoiceCompMakeup = 0;
-	int m_QmVoiceLimiter = 0;
 	int m_QmVoiceStereo = 0;
 	int m_QmVoiceStereoWidth = 0;
 	int m_QmVoiceRadius = 0;
@@ -61,7 +51,6 @@ struct SRClientVoiceConfigSnapshot
 	int m_QmVoiceVisibilityMode = 0;
 	int m_QmVoiceListMode = 0;
 	int m_QmVoiceDebug = 0;
-	int m_QmVoiceGroupMode = 0;
 	int m_QmVoiceHearOnSpecPos = 0;
 	int m_QmVoiceHearPeoplesInSpectate = 0;
 	int m_QmVoiceHearVad = 0;

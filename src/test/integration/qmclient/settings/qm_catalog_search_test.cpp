@@ -143,7 +143,7 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		{"输入光标样式", "deck:graphics-interaction"},
 		// 旧标签删掉后靠卡片关键词兜底，检索意图不能丢。
 		{"Config Filters", "deck:tclient-configs-actions"},
-		{"Show enemy color in spectator menu", "deck:tclient-warlist"},
+		{"Show enemy colors in scoreboard", "deck:tclient-warlist"},
 		// 取色入口是动作按钮文案，标签位置由别名承接。
 		{"set color", "qm:pie_menu"},
 	};

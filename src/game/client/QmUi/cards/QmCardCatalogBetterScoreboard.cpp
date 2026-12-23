@@ -12,7 +12,6 @@ void CMenus::RenderQmFunctionBetterScoreboardContent(CUIRect &Content, float, fl
 {
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, Content,
 		{
-			{&g_Config.m_QmBetterScoreboard, "Better scoreboard", Localize("Better scoreboard")},
 			{&g_Config.m_QmScoreboardPoints, "Scoreboard point check", Localize("Scoreboard point check")},
 			{&g_Config.m_QmScoreboardPlaytime, "Scoreboard playtime", Localize("Scoreboard playtime"), nullptr, 0, Localize("Show total playtime from DDStats instead of points in scoreboard")},
 			{&g_Config.m_QmScoreboardOnDeath, "Show scoreboard after death", Localize("Show scoreboard after death")},

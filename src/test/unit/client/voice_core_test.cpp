@@ -4,7 +4,6 @@
 #include <base/system.h>
 #include <base/vmath.h>
 
-#include <engine/shared/config.h>
 #include <engine/shared/json.h>
 #include <engine/shared/websocket_client.h>
 
@@ -133,21 +132,6 @@ TEST(VoiceCore, VoiceProcessingFactoryDefaultsMatchRoadmapDefaults)
 	EXPECT_EQ(Defaults.m_EncoderComplexity, 8);
 }
 
-TEST(VoiceCore, ConfigDefaultsMatchFactoryDefaults)
-{
-	const auto Defaults = VoiceProcessingFactoryDefaults();
-
-	EXPECT_EQ(DefaultConfig::QmVoiceNoiseSuppressEnable, Defaults.m_NoiseSuppressMode);
-	EXPECT_EQ(DefaultConfig::QmVoiceNoiseSuppressStrength, Defaults.m_NoiseSuppressStrength);
-	EXPECT_NEAR(DefaultConfig::QmVoiceCompThreshold / 100.0f, Defaults.m_CompressorThreshold, 0.001f);
-	EXPECT_NEAR(DefaultConfig::QmVoiceCompRatio / 10.0f, Defaults.m_CompressorRatio, 0.001f);
-	EXPECT_NEAR(DefaultConfig::QmVoiceCompAttackMs / 1000.0f, Defaults.m_CompressorAttackSec, 0.001f);
-	EXPECT_NEAR(DefaultConfig::QmVoiceCompReleaseMs / 1000.0f, Defaults.m_CompressorReleaseSec, 0.001f);
-	EXPECT_NEAR(DefaultConfig::QmVoiceCompMakeup / 100.0f, Defaults.m_CompressorMakeupGain, 0.001f);
-	EXPECT_NEAR(DefaultConfig::QmVoiceLimiter / 100.0f, Defaults.m_Limiter, 0.001f);
-	EXPECT_EQ(DefaultConfig::QmVoiceAgcEnable, 0);
-}
-
 TEST(VoiceCore, VoiceProcessTraceCallbackRecordsStagesInOrder)
 {
 	std::vector<EVoiceProcessStage> vStages;
@@ -175,10 +159,7 @@ TEST(VoiceCore, VoiceProcessTraceCallbackRecordsStagesInOrder)
 TEST(VoiceCore, CaptureProcessKeepsOnlyMicGain)
 {
 	SRClientVoiceConfigSnapshot Config;
-	Config.m_QmVoiceAgcEnable = 1;
 	Config.m_QmVoiceMicVolume = 100;
-	Config.m_QmVoiceNoiseSuppressEnable = 2;
-	Config.m_QmVoiceFilterEnable = 1;
 
 	std::vector<EVoiceProcessStage> vStages;
 	SetVoiceProcessTraceCallback(
@@ -212,39 +193,31 @@ TEST(VoiceCore, CaptureProcessKeepsOnlyMicGain)
 	EXPECT_FLOAT_EQ(CompEnv, 0.0f);
 }
 
-TEST(VoiceCore, CaptureLegacyNoiseModesDoNotChangeMicGain)
+TEST(VoiceCore, CaptureAppliesManualGainAndClipsRepeatedFrames)
 {
-	for(const int Mode : {-1, 0, 1, 2, 99})
+	SRClientVoiceConfigSnapshot Config;
+	Config.m_QmVoiceMicVolume = 150;
+	float AgcGain = 2.0f;
+	float NoiseFloor = 3.0f;
+	float NoiseGate = 0.0f;
+	float HpfPrevIn = 4.0f;
+	float HpfPrevOut = 5.0f;
+	float CompEnv = 6.0f;
+	for(int Repeat = 0; Repeat < 2; ++Repeat)
 	{
-		SCOPED_TRACE(Mode);
-		SRClientVoiceConfigSnapshot Config;
-		Config.m_QmVoiceMicVolume = 150;
-		Config.m_QmVoiceNoiseSuppressEnable = Mode;
-		Config.m_QmVoiceNoiseSuppressStrength = 100;
-		Config.m_QmVoiceAgcEnable = 1;
-		Config.m_QmVoiceFilterEnable = 1;
-		float AgcGain = 2.0f;
-		float NoiseFloor = 3.0f;
-		float NoiseGate = 0.0f;
-		float HpfPrevIn = 4.0f;
-		float HpfPrevOut = 5.0f;
-		float CompEnv = 6.0f;
-		for(int Repeat = 0; Repeat < 2; ++Repeat)
-		{
-			int16_t aSamples[] = {1000, -1000, 0, 30000, -30000};
-			VoiceUtils::ProcessVoiceCaptureFrame(Config, aSamples, 5, AgcGain, NoiseFloor, NoiseGate, HpfPrevIn, HpfPrevOut, CompEnv);
-			EXPECT_EQ(aSamples[0], 1500);
-			EXPECT_EQ(aSamples[1], -1500);
-			EXPECT_EQ(aSamples[2], 0);
-			EXPECT_EQ(aSamples[3], 32767);
-			EXPECT_EQ(aSamples[4], -32768);
-			EXPECT_FLOAT_EQ(AgcGain, 1.0f);
-			EXPECT_FLOAT_EQ(NoiseFloor, 0.0f);
-			EXPECT_FLOAT_EQ(NoiseGate, 1.0f);
-			EXPECT_FLOAT_EQ(HpfPrevIn, 0.0f);
-			EXPECT_FLOAT_EQ(HpfPrevOut, 0.0f);
-			EXPECT_FLOAT_EQ(CompEnv, 0.0f);
-		}
+		int16_t aSamples[] = {1000, -1000, 0, 30000, -30000};
+		VoiceUtils::ProcessVoiceCaptureFrame(Config, aSamples, 5, AgcGain, NoiseFloor, NoiseGate, HpfPrevIn, HpfPrevOut, CompEnv);
+		EXPECT_EQ(aSamples[0], 1500);
+		EXPECT_EQ(aSamples[1], -1500);
+		EXPECT_EQ(aSamples[2], 0);
+		EXPECT_EQ(aSamples[3], 32767);
+		EXPECT_EQ(aSamples[4], -32768);
+		EXPECT_FLOAT_EQ(AgcGain, 1.0f);
+		EXPECT_FLOAT_EQ(NoiseFloor, 0.0f);
+		EXPECT_FLOAT_EQ(NoiseGate, 1.0f);
+		EXPECT_FLOAT_EQ(HpfPrevIn, 0.0f);
+		EXPECT_FLOAT_EQ(HpfPrevOut, 0.0f);
+		EXPECT_FLOAT_EQ(CompEnv, 0.0f);
 	}
 }
 

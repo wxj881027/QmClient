@@ -132,7 +132,7 @@ float CMenus::LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBu
 	if(!Render && CSettingsContentLayoutScope::Current() == nullptr)
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Button, Row;
+	CUIRect Row;
 	if(Flow.Control("remove-anti", LineSize, Row, RowSpacing))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmRemoveAnti, "tclient-remove-anti-freeze", Localize("Reduce prediction while frozen"), &g_Config.m_QmRemoveAnti, &Row, LineSize);
 	if(const auto RemoveAntiRevealScope = SettingsDependentRows::Reveal("remove-anti", this, Flow, g_Config.m_QmRemoveAnti))
@@ -152,13 +152,6 @@ float CMenus::LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBu
 	}
 	if(Flow.Control("unpred-others", LineSize, Row, RowSpacing))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmUnpredOthersInFreeze, "tclient-unpred-others-in-freeze", Localize("Dont predict other players if you are frozen"), &g_Config.m_QmUnpredOthersInFreeze, &Row, LineSize);
-	if(Flow.Control("frozen-margin-toggle", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmPredMarginInFreeze, "tclient-pred-margin-in-freeze", Localize("Use a fixed prediction margin while frozen"), &g_Config.m_QmPredMarginInFreeze, &Row, LineSize);
-	if(const auto PredMarginInFreezeRevealScope = SettingsDependentRows::Reveal("pred-margin-in-freeze", this, Flow, g_Config.m_QmPredMarginInFreeze))
-	{
-		if(Flow.Control("frozen-margin", LineSize, Button, RowSpacing))
-			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-frozen-margin", &g_Config.m_QmPredMarginInFreezeAmount, &g_Config.m_QmPredMarginInFreezeAmount, &Button, Localize("Frozen prediction margin"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "ms");
-	}
 	if(MeasureScope)
 	{
 		CSettingsContentLayoutCache Cache;
