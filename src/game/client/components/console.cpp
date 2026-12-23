@@ -1852,14 +1852,17 @@ void CGameConsole::OnRender()
 		const bool ShowSearchMatchInfo = pConsole->m_SearchInput.IsSearching() && !pConsole->m_Input.IsEmpty();
 		const bool AnalysisReady = !pConsole->m_Input.IsEmpty() && pConsole->UpdateCompletionSuggestions();
 		const auto &Completion = pConsole->m_CompletionCycle.Current(pConsole->m_Analysis.m_Completion);
-		const bool ShowCandidates = AnalysisReady && !pConsole->m_Input.HasSelection() &&
-					    !Input()->HasComposition() && !Completion.m_vCandidates.empty();
+		// 候选/提示的占位只由分析结果决定，不跟随选区开关：鼠标拖选期间选区按
+		// 指针每帧重算，若占位随 HasSelection 改变，输入行会在指针下上下跳动并
+		// 反过来改变命中的字符，形成逐帧闪烁。
+		const bool CompletionAvailable = AnalysisReady && !Input()->HasComposition() && !Completion.m_vCandidates.empty();
+		const bool ShowCandidates = CompletionAvailable && !pConsole->m_Input.HasSelection();
 		std::string DiagnosticText;
 		char aBindWarning[1024];
 		char aCommandHelpText[1024] = "";
 		char aCommandUsageText[1024] = "";
 		int HelpLines = 0;
-		int HintLines = ShowSearchMatchInfo ? 1 : 0;
+		int HintLines = ShowSearchMatchInfo || CompletionAvailable ? 1 : 0;
 		if(AnalysisReady)
 		{
 			if(const auto *pDiagnostic = QmConsoleSyntax::PreferredDiagnostic(pConsole->m_Analysis.m_vDiagnostics, pConsole->m_Input.GetCursorOffset()))
@@ -1868,7 +1871,7 @@ void CGameConsole::OnRender()
 				pConsole->m_BindHintSlot, pConsole->m_Analysis.m_BindKey.c_str());
 			if(aBindWarning[0])
 				QmStreamerWordFilter::Filter(aBindWarning, g_Config.m_QmStreamerFilterWords);
-			const auto Rows = QmConsoleUi::ResolveCommandHintRows(ShowCandidates, !DiagnosticText.empty(), aBindWarning[0] != '\0', pConsole->m_CommandHint.has_value());
+			const auto Rows = QmConsoleUi::ResolveCommandHintRows(CompletionAvailable, !DiagnosticText.empty(), aBindWarning[0] != '\0', pConsole->m_CommandHint.has_value());
 			if(Rows.m_ShowUsage)
 			{
 				const auto &Hint = *pConsole->m_CommandHint;
@@ -1880,7 +1883,7 @@ void CGameConsole::OnRender()
 				const char *pParams = Localize(Hint.m_Params.c_str());
 				str_format(aCommandHelpText, sizeof(aCommandHelpText), Localize("Help: %s"), pHelp);
 				str_format(aCommandUsageText, sizeof(aCommandUsageText), Localize("Usage: %s %s"), Hint.m_Name.c_str(), pParams);
-				if(ShowCandidates)
+				if(CompletionAvailable)
 				{
 					if(Hint.m_Params.empty())
 						str_copy(aCommandUsageText, aCommandHelpText);
