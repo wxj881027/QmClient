@@ -36,6 +36,8 @@ public:
 	public:
 		virtual ~CState() = default;
 		virtual void Run(const std::atomic_bool &Stop) = 0;
+		// 主线程只撤销可见状态、唤醒等待，工作线程仍可能在使用后台资源。
+		virtual void OnStopRequested() noexcept {}
 		virtual void OnFailure() noexcept {}
 		virtual void BeforeRestart() noexcept {}
 	};
@@ -62,8 +64,23 @@ public:
 	};
 
 	~CQmMediaWorker() { Stop(); }
+	// 开关与失败重试共用同一入口。旧线程未退出前不复用停止标志，也不发布旧状态。
+	bool Update(bool Enabled, COperations &Operations, int64_t NowMs, int64_t RetryMs) noexcept
+	{
+		if(!Enabled)
+			RequestStop();
+		if(m_Stopping)
+		{
+			if(!m_Finished.load(std::memory_order_acquire))
+				return false;
+			Stop();
+		}
+		return Enabled && EnsureStarted(Operations, NowMs, RetryMs);
+	}
 	bool EnsureStarted(COperations &Operations, int64_t NowMs, int64_t RetryMs) noexcept
 	{
+		if(m_Stopping)
+			return false;
 		if(Running())
 			return true;
 		if(!m_Retry.Begin(NowMs, RetryMs))
@@ -107,17 +124,29 @@ public:
 	}
 	void Stop() noexcept
 	{
-		m_Stop.store(true, std::memory_order_relaxed);
+		RequestStop();
 		if(m_Thread.joinable())
 			m_Thread.join();
 		m_pState.reset();
 		m_Finished.store(true, std::memory_order_release);
-		m_Retry.Reset();
+		m_Stopping = false;
 	}
-	bool Running() const noexcept { return m_pState && !m_Finished.load(std::memory_order_acquire); }
-	CState *State() const noexcept { return m_pState.get(); }
+	bool Stopping() const noexcept { return m_Stopping; }
+	bool Running() const noexcept { return !m_Stopping && m_pState && !m_Finished.load(std::memory_order_acquire); }
+	CState *State() const noexcept { return m_Stopping ? nullptr : m_pState.get(); }
 
 private:
+	void RequestStop() noexcept
+	{
+		m_Retry.Reset();
+		if(!m_pState || m_Stopping)
+			return;
+		m_Stopping = true;
+		m_Stop.store(true, std::memory_order_release);
+		m_pState->OnStopRequested();
+	}
+
+	bool m_Stopping = false;
 	CQmMediaRetryClock m_Retry;
 	std::unique_ptr<CState> m_pState;
 	std::thread m_Thread;

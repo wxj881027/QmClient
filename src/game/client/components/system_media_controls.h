@@ -520,6 +520,7 @@ namespace SystemMediaControls
 // 由 CMake 在找到 libdbus-1 时定义 CONF_MPRIS。
 #if !SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED && defined(CONF_FAMILY_UNIX) && defined(CONF_MPRIS)
 #define SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED 1
+#include "system_media_controls_mpris_policy.h"
 #else
 #define SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED 0
 #endif
@@ -618,14 +619,15 @@ private:
 	int64_t m_LastNeteaseHookReadTime = 0;
 	bool m_NeteaseHookReadTimeInitialized = false;
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-	// 主线程发布开关快照；先析构 worker，再结束后台读取的原子值寿命。
-	std::atomic_bool m_BackendEnabled{false};
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 	uint64_t m_AlbumArtGeneration = 0;
+#elif SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
+	// 工作线程退出后才能重用，重建后端时仍保留音量代次。
+	SystemMediaControls::CMprisSessionIdentity m_MprisSessionIdentity;
 #endif
 	CQmMediaWorker m_Worker;
 
-	void EnsureBackendStarted() noexcept;
+	void SyncBackend(bool Enabled) noexcept;
 	SRuntime *Runtime() const;
 	void ThreadMain(SRuntime &Runtime, const std::atomic_bool &Stop);
 
