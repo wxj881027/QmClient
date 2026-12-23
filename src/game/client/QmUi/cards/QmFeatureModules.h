@@ -26,6 +26,7 @@ namespace qm_feature_modules
 		bool m_MediaStopping = false;
 		bool m_LyricsSupported = false;
 		bool m_PlayerDetected = false;
+		bool m_TrailsActive = false;
 	};
 
 	struct SFeature
@@ -55,6 +56,8 @@ namespace qm_feature_modules
 				Localizable("Read and control playback through the system media session."), Activity.m_MediaSupported, Activity.m_MediaRunning, Activity.m_MediaStopping},
 			{"feature-lyrics", "feature-lyrics-info", &Config.m_QmLyricsEnable, Localizable("Enable lyrics"),
 				Localizable("Follow the current song. Spotify and NetEase need system media control."), Activity.m_LyricsSupported, Activity.m_PlayerDetected, false, Localizable("Player detected")},
+			{"feature-trails", "feature-trails-info", &Config.m_QmTeeTrail, Localizable("Enable tee trails"),
+				Localizable("Shows a trail behind Tees so their recent movement stays visible."), true, Activity.m_TrailsActive},
 		};
 
 		float Gap = 0.0f;

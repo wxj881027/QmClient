@@ -783,6 +783,9 @@ TEST(QmCatalogSearch, FeatureManagementIsAStandaloneGeneralCardInSearch)
 	ExpectSearchRow(Model, "qm_voice_enable", "qm:feature_modules", "Enable voice");
 	ExpectSearchRow(Model, "qm_smtc_enable", "qm:feature_modules", "Enable system media control");
 	ExpectSearchRow(Model, "qm_lyrics_enable", "qm:feature_modules", "Enable lyrics");
+	ExpectSearchRow(Model, "qm_tee_trail", "qm:feature_modules", "Enable tee trails");
+	ExpectSearchRow(Model, "角色拖尾", "qm:feature_modules", "Enable tee trails");
+	ExpectSearchRow(Model, "角色拖尾", "tclient:tee-trails", "Enable tee trails");
 }
 
 TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)

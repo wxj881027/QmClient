@@ -102,6 +102,7 @@ namespace qm_card_catalog
 				const auto *pGame = pMenus->GameClient();
 				qm_feature_modules::SActivity Activity;
 				Activity.m_ParticlesActive = pGame->m_BackgroundParticles.HasActiveParticles();
+				Activity.m_TrailsActive = pGame->m_Trails.Active();
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 				Activity.m_VoiceSupported = true;
 				Activity.m_VoiceRunning = pGame->m_Voice.Voice().WorkerRunning();
