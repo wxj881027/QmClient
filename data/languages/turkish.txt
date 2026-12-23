@@ -3548,11 +3548,20 @@ Could not back up configuration files.
 Could not check for existing player with your name. Check your internet connection.
 == Adınızla mevcut bir oyuncu kontrol edilemedi. İnternet bağlantınızı kontrol edin.
 
+Could not close the map file after writing. Check free disk space.
+== Yazma işleminden sonra harita dosyası kapatılamadı. Diskteki boş alanı kontrol edin.
+
 Could not connect dummy
 == Dublör bağlanamadı
 
 Could not connect to the translation service. Please try again later.
 == Çeviri servisine bağlanılamadı. Daha sonra tekrar deneyin.
+
+Could not create a temporary map file in downloadedmaps. Check write permissions.
+== downloadedmaps klasöründe geçici harita dosyası oluşturulamadı. Yazma izinlerini kontrol edin.
+
+Could not create the downloadedmaps folder. Check write permissions.
+== downloadedmaps klasörü oluşturulamadı. Yazma izinlerini kontrol edin.
 
 Could not create the folder
 == Klasör oluşturulamadı
@@ -3593,6 +3602,9 @@ Could not load touch controls from clipboard. See local console for details.
 Could not load touch controls from file. See local console for details.
 == Dokunmatik kontroller dosyadan yüklenemedi. Ayrıntılar için yerel konsola bakın.
 
+Could not move the downloaded map into place. Check if the destination is in use.
+== İndirilen harita hedefine taşınamadı. Hedef yolun kullanımda olup olmadığını kontrol edin.
+
 Could not open system graphics settings.
 == Sistem grafik ayarları açılamadı.
 
@@ -3617,9 +3629,6 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Yapılandırma paketi kaydedilemedi.
 
-Could not save downloaded map. Try manually deleting this file: %s
-== İndirilen harita kaydedilemedi. Bu dosyayı manuel olarak silmeyi deneyin: %s
-
 Could not save title credential
 == Unvan kimlik bilgileri kaydedilemedi
 
@@ -3637,6 +3646,9 @@ Could not start the directory migration
 
 Could not start the replay export job.
 == Tekrar dışa aktarma görevi başlatılamadı.
+
+Could not write the downloaded map. Check free disk space.
+== İndirilen harita diske yazılamadı. Diskteki boş alanı kontrol edin.
 
 Count
 == Sayı
@@ -16966,6 +16978,9 @@ The auth level you need to tele others
 
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
 == Otomatik etkinleştirme için geri sayım haritaya katıldığınızda başlar. Hızlı antrenmanı sıfırlama ve sunucu komutları çalışmaya devam eder.
+
+The background task could not save the map. Try reconnecting.
+== Arka plan görevi haritayı kaydedemedi. Yeniden bağlanmayı deneyin.
 
 The bind menu is full.
 == Bağlama menüsü dolu.

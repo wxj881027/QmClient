@@ -13,6 +13,7 @@ namespace
 	{
 	public:
 		bool m_FailOpen = false;
+		bool m_FailFirstOpen = false;
 		bool m_ThrowOpen = false;
 		bool m_ShortWrite = false;
 		bool m_ThrowWrite = false;
@@ -24,12 +25,14 @@ namespace
 		const CMapDownloadFile *m_pOwner = nullptr;
 		bool m_CloseObservedDetachedOwner = false;
 
-		IOHANDLE Open(IStorage &Storage, const char *pFilename) override
+		IOHANDLE Open(IStorage &Storage, const char *pFilename, int Flags) override
 		{
 			++m_Opens;
 			if(m_ThrowOpen)
 				throw std::bad_alloc();
-			return m_FailOpen ? nullptr : CMapDownloadFileOperations::Open(Storage, pFilename);
+			if(m_FailOpen || (m_FailFirstOpen && m_Opens == 1))
+				return nullptr;
+			return CMapDownloadFileOperations::Open(Storage, pFilename, Flags);
 		}
 		unsigned Write(IOHANDLE File, const void *pData, unsigned Size) override
 		{
@@ -96,6 +99,72 @@ TEST_F(CMapDownloadFileTest, CompleteWriteClosesAndRetainsAllBytes)
 	EXPECT_EQ(m_Operations.m_Closes, 1);
 }
 
+TEST_F(CMapDownloadFileTest, ServerDownloadRecreatesMissingDirectoryAndPublishesMap)
+{
+	ASSERT_FALSE(m_pStorage->FolderExists("downloadedmaps", IStorage::TYPE_SAVE));
+	char aPath[IO_MAX_PATH_LENGTH];
+	ASSERT_TRUE(m_File.OpenTemporary(*m_pStorage, 1, aPath));
+	ASSERT_TRUE(m_File.Write("map-data", 8));
+	ASSERT_TRUE(m_File.Close());
+	const char *pTarget = "downloadedmaps/Map Name_12345678.map";
+	ASSERT_TRUE(map_download::Publish(*m_pStorage, aPath, pTarget));
+	EXPECT_EQ(ReadFile(pTarget), "map-data");
+	EXPECT_FALSE(m_pStorage->FileExists(aPath, IStorage::TYPE_SAVE));
+}
+
+TEST_F(CMapDownloadFileTest, ReusedDownloadSerialPreservesExistingTemporaryFile)
+{
+	char aOldPath[IO_MAX_PATH_LENGTH];
+	ASSERT_TRUE(m_File.OpenTemporary(*m_pStorage, 1, aOldPath));
+	ASSERT_TRUE(m_File.Write("other", 5));
+	ASSERT_TRUE(m_File.Close());
+	char aPath[IO_MAX_PATH_LENGTH];
+	ASSERT_TRUE(m_File.OpenTemporary(*m_pStorage, 1, aPath));
+	EXPECT_STRNE(aPath, aOldPath);
+	ASSERT_TRUE(m_File.Write("new", 3));
+	ASSERT_TRUE(m_File.Close());
+	EXPECT_EQ(ReadFile(aOldPath), "other");
+	EXPECT_EQ(ReadFile(aPath), "new");
+}
+
+TEST_F(CMapDownloadFileTest, BlockedDirectoryIsReportedWithoutRemovingTheBlockingFile)
+{
+	IOHANDLE Blocker = m_pStorage->OpenFile("downloadedmaps", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(Blocker, nullptr);
+	EXPECT_EQ(io_write(Blocker, "keep", 4), 4U);
+	ASSERT_EQ(io_close(Blocker), 0);
+	char aPath[IO_MAX_PATH_LENGTH];
+	EXPECT_FALSE(m_File.OpenTemporary(*m_pStorage, 1, aPath));
+	EXPECT_EQ(m_File.Error(), map_download::ESaveError::DIRECTORY);
+	EXPECT_EQ(m_Operations.m_Opens, 0);
+	EXPECT_EQ(ReadFile("downloadedmaps"), "keep");
+}
+
+TEST_F(CMapDownloadFileTest, TransientOpenFailureWithoutAFileRecoversDuringTheSameTransfer)
+{
+	m_Operations.m_FailFirstOpen = true;
+	char aPath[IO_MAX_PATH_LENGTH];
+	ASSERT_TRUE(m_File.OpenTemporary(*m_pStorage, 1, aPath));
+	ASSERT_TRUE(m_File.Write("recovered", 9));
+	ASSERT_TRUE(m_File.Close());
+	EXPECT_EQ(ReadFile(aPath), "recovered");
+	EXPECT_EQ(m_File.Error(), map_download::ESaveError::NONE);
+}
+
+TEST_F(CMapDownloadFileTest, FailedTemporaryOpenCanRetryWithoutAnExistingFile)
+{
+	char aPath[IO_MAX_PATH_LENGTH];
+	m_Operations.m_FailOpen = true;
+	EXPECT_FALSE(m_File.OpenTemporary(*m_pStorage, 1, aPath));
+	EXPECT_EQ(m_File.Error(), map_download::ESaveError::OPEN);
+	EXPECT_EQ(m_Operations.m_Opens, 2);
+	EXPECT_FALSE(m_pStorage->FileExists(aPath, IStorage::TYPE_SAVE));
+	m_Operations.m_FailOpen = false;
+	ASSERT_TRUE(m_File.OpenTemporary(*m_pStorage, 2, aPath));
+	EXPECT_TRUE(m_File.Close());
+	EXPECT_EQ(m_File.Error(), map_download::ESaveError::NONE);
+}
+
 TEST_F(CMapDownloadFileTest, FailedOpenDoesNotOwnOrCloseAHandle)
 {
 	m_Operations.m_FailOpen = true;
@@ -124,6 +193,7 @@ TEST_F(CMapDownloadFileTest, ShortWriteReportsFailureAndClosesOnlyOnce)
 	EXPECT_FALSE(m_File.Write("data", 4));
 	EXPECT_FALSE(m_File.Write("tail", 4));
 	EXPECT_FALSE(m_File.Close());
+	EXPECT_EQ(m_File.Error(), map_download::ESaveError::WRITE);
 	EXPECT_TRUE(m_File.Close());
 	EXPECT_EQ(m_Operations.m_Closes, 1);
 	EXPECT_EQ(ReadFile(CANDIDATE), "dat");
@@ -159,6 +229,7 @@ TEST_F(CMapDownloadFileTest, CloseFailureConsumesOwnershipBeforeCallback)
 	ASSERT_TRUE(m_File.Open(*m_pStorage, CANDIDATE));
 	m_Operations.m_FailClose = true;
 	EXPECT_FALSE(m_File.Close());
+	EXPECT_EQ(m_File.Error(), map_download::ESaveError::CLOSE);
 	EXPECT_FALSE(m_File);
 	EXPECT_TRUE(m_Operations.m_CloseObservedDetachedOwner);
 	EXPECT_TRUE(m_File.Close());

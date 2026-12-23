@@ -265,21 +265,27 @@ public:
 class CMapDownloadWriteJob final : public IJob
 {
 	IStorage *m_pStorage;
-	std::string m_Path;
+	const uint64_t m_Serial;
+	char m_aPath[IO_MAX_PATH_LENGTH] = "";
 	std::mutex m_Lock;
 	std::condition_variable m_Wakeup;
 	std::vector<unsigned char> m_vPending;
 	std::atomic<size_t> m_QueuedBytes{0};
 	bool m_Complete = false;
 	bool m_Opened = false;
-	bool m_Saved = false;
+	map_download::ESaveError m_Error = map_download::ESaveError::JOB;
 	bool m_KeepFile = false;
 
 	void Run() override
 	{
 		CMapDownloadFile File;
-		if(State() == STATE_ABORTED || !File.Open(*m_pStorage, m_Path.c_str()))
+		if(State() == STATE_ABORTED)
 			return;
+		if(!File.OpenTemporary(*m_pStorage, m_Serial, m_aPath))
+		{
+			m_Error = File.Error();
+			return;
+		}
 		m_Opened = true;
 
 		std::vector<unsigned char> vBatch;
@@ -300,16 +306,20 @@ class CMapDownloadWriteJob final : public IJob
 				vBatch.swap(m_vPending);
 			}
 			if(!File.Write(vBatch.data(), static_cast<unsigned>(vBatch.size())))
+			{
+				m_Error = File.Error();
 				return;
+			}
 			m_QueuedBytes.fetch_sub(vBatch.size(), std::memory_order_relaxed);
 			vBatch.clear();
 		}
-		m_Saved = File.Close();
+		File.Close();
+		m_Error = File.Error();
 	}
 
 public:
-	CMapDownloadWriteJob(IStorage *pStorage, const char *pPath) :
-		m_pStorage(pStorage), m_Path(pPath)
+	CMapDownloadWriteJob(IStorage *pStorage, uint64_t Serial) :
+		m_pStorage(pStorage), m_Serial(Serial)
 	{
 		Abortable(true);
 	}
@@ -317,7 +327,7 @@ public:
 	~CMapDownloadWriteJob() override
 	{
 		if(m_Opened && !m_KeepFile)
-			m_pStorage->RemoveFile(m_Path.c_str(), IStorage::TYPE_SAVE);
+			m_pStorage->RemoveFile(m_aPath, IStorage::TYPE_SAVE);
 	}
 
 	bool Append(const unsigned char *pData, unsigned Size)
@@ -342,8 +352,8 @@ public:
 
 	bool Accepting() const { return !m_Complete && !Done(); }
 	bool Backlogged() const { return m_QueuedBytes.load(std::memory_order_relaxed) >= 512 * 1024; }
-	bool Saved() const { return m_Saved; }
-	const char *Path() const { return m_Path.c_str(); }
+	map_download::ESaveError Error() const { return m_Error; }
+	const char *Path() const { return m_aPath; }
 	void KeepFile() { m_KeepFile = true; }
 
 	void Complete()
@@ -1063,21 +1073,19 @@ void CClient::SendReady(int Conn)
 void CClient::SendMapRequest()
 {
 	dbg_assert(!m_pMapDownloadWriter, "Map download already in progress");
-	char aTemporary[IO_MAX_PATH_LENGTH];
-	str_format(aTemporary, sizeof(aTemporary), "%s.udp-%" PRIu64, m_aMapdownloadFilenameTemp, ++m_MapDownloadWriteSerial);
 	try
 	{
-		m_pMapDownloadWriter = std::make_shared<CMapDownloadWriteJob>(Storage(), aTemporary);
+		m_pMapDownloadWriter = std::make_shared<CMapDownloadWriteJob>(Storage(), ++m_MapDownloadWriteSerial);
 	}
 	catch(const std::bad_alloc &)
 	{
-		ReportMapDownloadSaveFailure(aTemporary);
+		ReportMapDownloadSaveFailure(map_download::ESaveError::JOB);
 		return;
 	}
 	if(!Engine()->TryAddJob(m_pMapDownloadWriter))
 	{
 		m_pMapDownloadWriter.reset();
-		ReportMapDownloadSaveFailure(aTemporary);
+		ReportMapDownloadSaveFailure(map_download::ESaveError::JOB);
 		return;
 	}
 	map_download::SendRequest(IsSixup(), m_MapdownloadChunk, [this](CMsgPacker &Msg) {
@@ -2867,7 +2875,7 @@ void CClient::PollMapLoad()
 			SendMapRequest();
 		}
 		else if(pJob->DownloadPublishFailed())
-			ReportMapDownloadSaveFailure(m_aMapdownloadFilename);
+			ReportMapDownloadSaveFailure(map_download::ESaveError::PUBLISH);
 		else
 		{
 			char aError[256];
@@ -3346,7 +3354,11 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 
 			if(!m_pMapDownloadWriter->Append(pData, static_cast<unsigned>(Size)))
 			{
-				ReportMapDownloadSaveFailure(m_pMapDownloadWriter->Path());
+				// 检查接收状态后写入线程可能刚好失败，优先报告它发布的原因。
+				if(m_pMapDownloadWriter->Done())
+					PollMapDownloadWriter();
+				else
+					ReportMapDownloadSaveFailure(map_download::ESaveError::JOB);
 				return;
 			}
 
@@ -4101,13 +4113,14 @@ void CClient::ResetMapDownload(bool ResetActive)
 		Storage()->RemoveFile(m_aMapdownloadFilenameTemp, IStorage::TYPE_SAVE);
 	}
 
+	// HTTP 完成后若加载失败，服务器重传也要从第一个分块、零字节开始。
+	m_MapdownloadChunk = 0;
+	m_MapdownloadAmount = 0;
 	if(ResetActive)
 	{
-		m_MapdownloadChunk = 0;
 		m_MapdownloadSha256 = std::nullopt;
 		m_MapdownloadCrc = 0;
 		m_MapdownloadTotalsize = -1;
-		m_MapdownloadAmount = 0;
 		m_aMapdownloadFilename[0] = '\0';
 		m_aMapdownloadFilenameTemp[0] = '\0';
 		m_aMapdownloadName[0] = '\0';
@@ -4115,11 +4128,33 @@ void CClient::ResetMapDownload(bool ResetActive)
 	}
 }
 
-void CClient::ReportMapDownloadSaveFailure(const char *pFilename)
+void CClient::ReportMapDownloadSaveFailure(map_download::ESaveError Error)
 {
-	char aError[128 + IO_MAX_PATH_LENGTH];
-	str_format(aError, sizeof(aError), Localize("Could not save downloaded map. Try manually deleting this file: %s"), pFilename);
-	DisconnectWithReason(aError);
+	using ESaveError = map_download::ESaveError;
+	const char *pReason;
+	switch(Error)
+	{
+	case ESaveError::DIRECTORY:
+		pReason = Localize("Could not create the downloadedmaps folder. Check write permissions.");
+		break;
+	case ESaveError::OPEN:
+		pReason = Localize("Could not create a temporary map file in downloadedmaps. Check write permissions.");
+		break;
+	case ESaveError::WRITE:
+		pReason = Localize("Could not write the downloaded map. Check free disk space.");
+		break;
+	case ESaveError::CLOSE:
+		pReason = Localize("Could not close the map file after writing. Check free disk space.");
+		break;
+	case ESaveError::PUBLISH:
+		pReason = Localize("Could not move the downloaded map into place. Check if the destination is in use.");
+		break;
+	default:
+		pReason = Localize("The background task could not save the map. Try reconnecting.");
+		break;
+	}
+	log_error("client/map", "failed to save '%s' after receiving %d/%d bytes: %s", m_aMapdownloadName, m_MapdownloadAmount, m_MapdownloadTotalsize, pReason);
+	DisconnectWithReason(pReason);
 }
 
 void CClient::PollMapDownloadWriter()
@@ -4127,9 +4162,10 @@ void CClient::PollMapDownloadWriter()
 	if(!m_pMapDownloadWriter || !m_pMapDownloadWriter->Done())
 		return;
 	auto pJob = std::move(m_pMapDownloadWriter);
-	if(pJob->State() != IJob::STATE_DONE || !pJob->Saved())
+	const auto Error = pJob->State() == IJob::STATE_DONE ? pJob->Error() : map_download::ESaveError::JOB;
+	if(Error != map_download::ESaveError::NONE)
 	{
-		ReportMapDownloadSaveFailure(pJob->Path());
+		ReportMapDownloadSaveFailure(Error);
 		return;
 	}
 	str_copy(m_aMapdownloadFilenameTemp, pJob->Path());

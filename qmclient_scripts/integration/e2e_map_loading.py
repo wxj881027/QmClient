@@ -319,6 +319,69 @@ def scenario_http_map_download_enters_game(env: ProcessEnvironment) -> None:
 			http_thread.join(timeout=5)
 
 
+def scenario_udp_map_save_recovery(env: ProcessEnvironment) -> None:
+	"""下载目录和目标被占用时分别报告原因，解除占用后可重连并从服务器下载。"""
+	map_name = "qm_e2e_udp_map"
+	map_path = env.path("maps", f"{map_name}.map")
+	_write_laser_door_map(map_path)
+	http_root = env.path("map-http")
+	http_root.mkdir()
+	with ThreadingHTTPServer(("127.0.0.1", 0), partial(_QuietMapHttpHandler, directory=str(http_root))) as http:
+		http_thread = threading.Thread(target=http.serve_forever, daemon=True)
+		http_thread.start()
+		try:
+			port = env.start_server()
+			env.server.command("stdout_output_level 2")
+			env.server.command(f"sv_maps_base_url http://127.0.0.1:{http.server_port}/")
+			env.server.command(f"sv_map {map_name}")
+			loaded = env.server.wait_for(lambda line: f"{map_name}.map sha256 is " in line, "server loaded the UDP fixture", 15)
+			sha256 = re.search(r"sha256 is ([0-9a-f]{64})$", loaded)
+			if sha256 is None:
+				raise AssertionError(f"server did not report the fixture SHA-256: {loaded}")
+			filename = f"{map_name}_{sha256.group(1)}.map"
+			map_data = map_path.read_bytes()
+			map_path.unlink()
+			client = env.start_client(
+				["stdout_output_level 2", "http_allow_insecure 1", "qm_steam_auto_launch 0", "qm_websocket_url disabled", "minimize"],
+				connect=False, env={"QMCLIENT_TEST_HIDE_DIALOG": "1", "NO_PROXY": "127.0.0.1"}, startup_timeout=60,
+			)
+			client.command('cl_languagefile ""; echo udp_map_ready')
+			client.wait_for(lambda line: line == "console: udp_map_ready", "language selected", 10)
+			connect = f"connect tw-0.6+udp://127.0.0.1:{port}"
+			folder = env.path("downloadedmaps")
+			folder.rmdir()
+			folder.write_bytes(b"keep")
+			client.command(connect)
+			client.wait_for(lambda line: line.startswith("client: disconnecting. reason='Could not create the downloadedmaps folder."), "directory failure", 20)
+			if folder.read_bytes() != b"keep":
+				raise AssertionError("download replaced the file blocking the directory")
+
+			# HTTP 已收齐全部字节，但目标位置是目录。回退 UDP 后须从零收齐再报告替换失败。
+			folder.unlink()
+			target = folder / filename
+			target.mkdir(parents=True)
+			(http_root / filename).write_bytes(map_data)
+			client.command(connect)
+			client.wait_for(lambda line: f"task done: http://127.0.0.1:{http.server_port}/{filename}" in line, "HTTP transfer completed", 20)
+			client.wait_for(lambda line: line.startswith("client: disconnecting. reason='Could not move the downloaded map into place."), "UDP publication failure", 20)
+			if sum("client/network: download complete, loading map" in line for line in client._lines) != 2:
+				raise AssertionError("expected completed HTTP and UDP downloads before reporting the blocked target")
+
+			# 本地 HTTP 返回 404，只有游戏服务器能够提供地图。
+			target.rmdir()
+			(http_root / filename).unlink()
+			client.command(connect)
+			env.server.wait_for(lambda line: line.startswith("server: player has entered the game"), "entry after unblocking the map", 30)
+			if target.read_bytes() != map_data or list(folder.glob("*.tmp")):
+				raise AssertionError("UDP retry did not publish the expected map and clean up temporary files")
+			client.command("quit")
+			if (code := client.wait_for_exit(15)) != 0:
+				raise AssertionError(f"client exited with {code} after UDP retry")
+		finally:
+			http.shutdown()
+			http_thread.join(timeout=5)
+
+
 def scenario_current_map_entity_background_during_loading(env: ProcessEnvironment) -> None:
 	"""切图握手等待时选择当前地图作实体背景，恢复接收后正常进服。"""
 	env.start_server()
