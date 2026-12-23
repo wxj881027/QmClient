@@ -446,9 +446,6 @@ A key that already has a command is overwritten, so recheck your other binds aft
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 == La touche assignée ici est retirée à l'action qui l'utilisait avant : vérifie tes autres touches après un changement.
 
-A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
-== Impossible d’enregistrer une règle de mots-clés. Vérifiez si le déclencheur contient => ou commence par un préfixe réservé.
-
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 == Un fichier source manuel est prioritaire sur le candidat sélectionné. Seule cette variante est remplacée.
 
@@ -797,6 +794,9 @@ Advanced encoding and segmentation
 Advanced options
 == Options avancées
 
+After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent.
+== Après 3 secondes de gel, une seule demande d’aide est envoyée. Les deux comptes partagent un délai de 30 secondes. Aucun message public n’est envoyé.
+
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 == Après un envoi réussi, connectez-vous avec F2 et lancez la commande change_map ; les fichiers doivent rester sous 64 MiB.
 
@@ -862,9 +862,6 @@ All groups
 
 All items
 == Tous les éléments
-
-All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
-== Toutes les réponses par mot-clé partagent un délai de 300 secondes. Les règles qui ajoutent « 恰 » au nom partagent aussi un délai de 600 secondes.
 
 All maps
 == Toutes les cartes
@@ -1072,9 +1069,6 @@ Appearance
 
 Appearance of help bubbles
 == Apparence des bulles d’aide
-
-Append Qia to my name after replying
-== Ajouter « 恰 » à la fin de mon nom après avoir répondu
 
 Append saved word list chunk
 == Ajouter un fragment enregistré de la liste
@@ -2005,9 +1999,6 @@ Borderless window (not for fullscreen)
 
 Both
 == Les deux
-
-Both sides of keyword rules must be filled
-== Les deux côtés des règles de mots-clés doivent être remplis
 
 Bottom left
 == En bas à gauche
@@ -3200,9 +3191,6 @@ Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
 == Configurer les raccourcis du clavier, de la souris, de la molette et des modificateurs
 
-Configure keyword-based automatic replies
-== Configure keyword-based automatic replies
-
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
@@ -3664,9 +3652,6 @@ Could not save configuration package.
 
 Could not save downloaded map. Try manually deleting this file: %s
 == Impossible de sauvegarder la carte téléchargée. Essayez de supprimer manuellement ce fichier : %s
-
-Could not save keyword rules. Edit a rule to retry.
-== Impossible d’enregistrer les règles de mots-clés. Modifiez une règle pour réessayer.
 
 Could not save title credential
 == Impossible de sauvegarder les identifiants du titre
@@ -5480,9 +5465,6 @@ Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 == Activer les raccourcis clavier dans le lecteur de rediffusion
 
-Enable keyword reply
-== Activer la réponse par mot-clé
-
 Enable LLM thinking mode (may increase response time)
 == Activer le mode de réflexion LLM (peut augmenter le temps de réponse)
 
@@ -5558,6 +5540,9 @@ Enable repeat function
 Enable replays
 == Activer les rediffusions
 
+Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately.
+== Activez la demande d’aide et saisissez le message privé. Il est envoyé au coéquipier non gelé le plus proche, même dans l’équipe 0. Les émoticônes s’activent séparément.
+
 Enable rotation
 == Activer la rotation
 
@@ -5623,9 +5608,6 @@ Enable Tee trail
 
 Enable tee trails
 == Activer les traînées de tee
-
-Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
-== Active l’émoticône et choisis son ID. Ton tee l’envoie quand il gèle ou touche une tuile mortelle.
 
 Enable the finished indicator and wait for player data
 == Activez l’indicateur de réussite et attendez les données du joueur
@@ -5779,9 +5761,6 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == Saisissez un nom de dossier
-
-Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
-== Saisis un mot-clé et une réponse, puis active les réponses par mot-clé. Un mot-clé simple doit correspondre à tout le message public. Utilise une expression régulière pour une correspondance partielle.
 
 Enter a phrase.
 == Saisissez une phrase.
@@ -7097,9 +7076,6 @@ Go!
 Gores
 == Gores
 
-Gores actor
-== Acteur Gores
-
 Gores ahead/behind panel opacity
 == Opacité du panneau devant/derrière Gores
 
@@ -7117,6 +7093,12 @@ Gores Mode
 
 Gores mode key
 == Touche du mode Gores
+
+Gores rescue and emoticons
+== Aide et émoticônes dans Gores
+
+Gores rescue whisper text
+== Texte du message privé de secours dans Gores
 
 Gores team drown board opacity
 == Opacité du tableau des noyades de l'équipe Gores
@@ -8489,21 +8471,6 @@ Keys that select each weapon and step to the next or previous one.
 Keyword
 == Keyword
 
-Keyword reply
-== Réponse par mot-clé
-
-Keyword reply rules (each line: [rename] [regex] keyword=>reply)
-== Règles de réponse par mots-clés (par ligne : [rename] [regex] mot-clé=>réponse)
-
-Keyword reply use Dummy
-== Utiliser le Dummy pour les réponses par mots-clés
-
-Keyword rules
-== Règles de mots-clés
-
-Keyword rules are too long. Changes were not saved; shorten or remove a rule.
-== Les règles de mots-clés sont trop longues. Les modifications n’ont pas été enregistrées ; raccourcissez ou supprimez une règle.
-
 Kick player
 == Expulser le joueur
 
@@ -9403,6 +9370,9 @@ Matched personal best
 
 Matched with callable peer
 == Correspondance avec un pair appelable trouvée
+
+Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
+== Seules les invitations du chat public sont reconnues. Après l’envoi du message privé, « 恰 » est ajouté une seule fois à la fin du nom de l’expéditeur s’il reste de la place. Les deux comptes partagent un délai de 600 secondes.
 
 Max attempts for remote console authentication
 == Tentatives maximales pour l'authentification de la console distante
@@ -10760,9 +10730,6 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Autoriser uniquement les clients autorisés à voter
 
-Only an emoticon is sent. No chat message is posted.
-== Seule l’émoticône est envoyée. Aucun message n’est publié dans le chat.
-
 Only count unfrozen Tees in Gores ahead/behind panel
 == Ne compter que les Tees non gelés dans le panneau devant/derrière Gores
 
@@ -10801,9 +10768,6 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == Afficher uniquement quand l'autre Tee n'est pas à l'écran
-
-Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
-== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == Seul le Tee sélectionné change ; passe sur Dummy avant de régler les couleurs de ton dummy.
@@ -12413,6 +12377,9 @@ Pyramid
 q = Connection quality
 == q = Qualité de la connexion
 
+Qiafen whisper text
+== Texte du message privé pour Qiafen
+
 Qm recommended appearance
 == Apparence recommandée par Qm
 
@@ -12872,9 +12839,6 @@ Refresh isolated serverlist consumer
 Refresh the demo list
 == Actualiser la liste des démos
 
-Regex
-== Regex
-
 Region
 == Région
 
@@ -13271,11 +13235,11 @@ Replays directory
 Reply
 == Répondre
 
-Reply content
-== Contenu de la réponse
-
 Reply to messages from muted players
 == Répondre aux messages des joueurs muets
+
+Reply to Qiafen invitations with my dummy when connected
+== Répondre aux invitations Qiafen avec le dummy s’il est connecté
 
 Reply to the last whisper target
 == Répondre au dernier destinataire de chuchotement
@@ -13636,9 +13600,6 @@ Rule line 8.
 
 Rule line 9.
 == Ligne de règle 9.
-
-Rule list
-== Liste des règles
 
 Run "hot_reload" on local server with rcon auth on map save
 == Exécuter "hot_reload" sur le serveur local avec authentification rcon lors de la sauvegarde de la carte
@@ -14222,9 +14183,6 @@ Separate Dynamic Island
 Separate enter and leave keys
 == Touches distinctes pour entrer et sortir
 
-Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
-== Sépare les mots-clés avec , ; |. Chacun doit correspondre au message entier, sans tenir compte de la casse ni des espaces aux extrémités. L’expression régulière ne s’applique qu’au déclencheur.
-
 Separate with commas
 == Séparez par des virgules
 
@@ -14350,6 +14308,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Mets l'intervalle de changement à 0 pour couper le changement minuté et garder la file pour les changements manuels ou à l'entrée sur une map.
+
+Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
+== Saisissez la réponse privée à envoyer à la personne qui vous invite. Si le dummy sélectionné est déconnecté, votre compte principal répond.
 
 Set all to Rifle
 == Tout mettre au fusil
@@ -16421,6 +16382,9 @@ Status bar text opacity
 Status normal, check details below if still experiencing issues
 == Statut normal, vérifiez les détails ci-dessous si vous rencontrez toujours des problèmes
 
+Status replies and Qiafen invitations
+== Réponses de statut et invitations Qiafen
+
 Status Scheme:
 == Schéma d'état :
 
@@ -18056,9 +18020,6 @@ Treats this phone or tablet as a spectator-only client.
 Trigger key
 == Touche de déclenchement
 
-Trigger limits
-== Conditions de déclenchement
-
 Troubleshooting suggestions
 == Suggestions de dépannage
 
@@ -19411,6 +19372,12 @@ Whisper something to someone (private message)
 
 Whisper target left the game
 == Le destinataire du chuchotement a quitté la partie
+
+Whisper the nearest unfrozen teammate in Gores
+== Écrire en privé au coéquipier non gelé le plus proche dans Gores
+
+Whisper the Qiafen inviter and append Qia to my name
+== Répondre en privé à l’invitation Qiafen et ajouter « 恰 » à mon nom
 
 Whisper to %s
 == Chuchoter à %s

@@ -452,9 +452,6 @@ A key that already has a command is overwritten, so recheck your other binds aft
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 == 保持默认的 WASD 与鼠标左右键，除非你已经有稳定的个人习惯；改键后检查跳跃、钩子和开火是否互相冲突，再进服务器测试。
 
-A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
-== 有一条关键词规则无法保存。请检查触发词是否含有 => 或以保留前缀开头。
-
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 == 手动指定的源文件优先于选中的候选文件。仅替换当前音效变体。
 
@@ -812,6 +809,9 @@ Advanced encoding and segmentation
 Advanced options
 == 高级选项
 
+After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent.
+== 连续冻结 3 秒后求救一次。主号和分身共用 30 秒冷却，不发公屏消息。
+
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 == 上传前先在本地确认地图能正常加载；只使用可信端点，上传后按提示用 F2 登录并执行 change_map。大文件先压缩资源而不是硬传。
 
@@ -877,9 +877,6 @@ All groups
 
 All items
 == 全部项目
-
-All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
-== 所有关键词回复共用 300 秒冷却。勾选追加「恰」的规则还共用 600 秒冷却。
 
 All maps
 == 全部地图
@@ -1093,9 +1090,6 @@ Appearance
 
 Appearance of help bubbles
 == 提示气泡外观
-
-Append Qia to my name after replying
-== 回复后在我的名字末尾加上「恰」
 
 Append saved word list chunk
 == 追加已保存的词表分段
@@ -2056,9 +2050,6 @@ Borderless window (not for fullscreen)
 
 Both
 == 两者
-
-Both sides of keyword rules must be filled
-== 关键词规则的两侧都必须填写
 
 Bottom left
 == 左下
@@ -3287,9 +3278,6 @@ Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
 == 配置键盘、鼠标、滚轮和修饰键绑定
 
-Configure keyword-based automatic replies
-== 配置基于关键词的自动回复
-
 Configure laser shape, glow, and animation
 == 配置激光形状、辉光和动画
 
@@ -3757,9 +3745,6 @@ Could not save configuration package.
 
 Could not save downloaded map. Try manually deleting this file: %s
 == 地图下载失败，请尝试手动删除此文件：%s
-
-Could not save keyword rules. Edit a rule to retry.
-== 无法保存关键词规则。编辑任意一条规则可重试。
 
 Could not save title credential
 == 无法保存头衔凭证，请检查存储权限
@@ -5609,9 +5594,6 @@ Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 == 在回放玩家中启用键盘快捷键
 
-Enable keyword reply
-== 启用关键词回复
-
 Enable LLM thinking mode (may increase response time)
 == 请求支持推理的模型在翻译前进行思考，译文可能更晚返回。具体效果取决于所用模型和服务端。
 
@@ -5687,6 +5669,9 @@ Enable repeat function
 Enable replays
 == 启用短时回放
 
+Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately.
+== 开启求救并填写私信内容。客户端只私信最近的未冻结队友，0 队同样只找本队玩家。落水表情可以单独开启。
+
 Enable rotation
 == 启用轮换
 
@@ -5752,9 +5737,6 @@ Enable Tee trail
 
 Enable tee trails
 == 启用 Tee 拖尾
-
-Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
-== 开启落水表情并选择表情 ID。进入冻结状态或踩到死亡地块时，角色会发出所选表情。
 
 Enable the finished indicator and wait for player data
 == 启用完成状态指示，并等待玩家数据加载
@@ -5908,9 +5890,6 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == 请输入文件夹名称
-
-Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
-== 填写关键词和回复内容，再启用关键词回复。普通词只匹配公屏整句，需要部分匹配时请用正则。
 
 Enter a phrase.
 == 请输入语录。
@@ -7262,9 +7241,6 @@ Go!
 Gores
 == Gores 模式
 
-Gores actor
-== 演员模式
-
 Gores ahead/behind panel opacity
 == Gores 前后 Tee 面板透明度
 
@@ -7282,6 +7258,12 @@ Gores Mode
 
 Gores mode key
 == Gores 模式按键
+
+Gores rescue and emoticons
+== Gores 求救与表情
+
+Gores rescue whisper text
+== Gores 求救私信内容
 
 Gores team drown board opacity
 == Gores 队伍落水榜不透明度
@@ -8690,21 +8672,6 @@ Keys that select each weapon and step to the next or previous one.
 Keyword
 == 关键词
 
-Keyword reply
-== 关键词回复
-
-Keyword reply rules (each line: [rename] [regex] keyword=>reply)
-== 关键词回复规则（每行：[rename] [regex] 关键词=>回复）
-
-Keyword reply use Dummy
-== 关键词回复使用分身
-
-Keyword rules
-== 关键词规则
-
-Keyword rules are too long. Changes were not saved; shorten or remove a rule.
-== 关键词规则过长，未保存更改；请缩短或删除部分规则。
-
 Kick player
 == 踢出玩家
 
@@ -9637,6 +9604,9 @@ Matched personal best
 
 Matched with callable peer
 == 已匹配到可通话对端
+
+Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
+== 只识别公屏邀请。私信发送成功后，若名字还有空间，发送账号会在名字末尾加上「恰」，已有该后缀就不再追加。主号和分身共用 600 秒冷却。
 
 Max attempts for remote console authentication
 == 远程控制台身份验证的最大尝试次数
@@ -11042,9 +11012,6 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 只允许经过授权的客户端进行投票
 
-Only an emoticon is sent. No chat message is posted.
-== 只发表情，不发聊天消息。
-
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores 前后 Tee 面板仅统计未冻结的 Tee
 
@@ -11089,9 +11056,6 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == 仅当另一个 Tee 不在屏幕上时显示
-
-Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
-== 只有发出这条规则回复的账号会改名：你，或开启「使用分身回复」时的分身；触发关键词的发言者不会被改名。
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 先切到要改的角色再动颜色，避免改错对象；默认眼睛选正常或眨眼最不干扰，名称和战队保持简短。
@@ -12719,6 +12683,9 @@ Pyramid
 q = Connection quality
 == q = 连接质量
 
+Qiafen whisper text
+== 恰分私信内容
+
 Qm recommended appearance
 == 栖梦推荐外观
 
@@ -13184,9 +13151,6 @@ Refresh isolated serverlist consumer
 Refresh the demo list
 == 刷新回放列表
 
-Regex
-== 正则
-
 Region
 == 地域
 
@@ -13583,11 +13547,11 @@ Replays directory
 Reply
 == 回复
 
-Reply content
-== 回复内容
-
 Reply to messages from muted players
 == 回复静音玩家的消息
+
+Reply to Qiafen invitations with my dummy when connected
+== 分身已连接时用分身回复恰分邀请
 
 Reply to the last whisper target
 == 回复上一个私聊对象
@@ -13966,9 +13930,6 @@ Rule line 8.
 
 Rule line 9.
 == 规则第 9 行
-
-Rule list
-== 规则列表
 
 Run "hot_reload" on local server with rcon auth on map save
 == 保存地图时，在已通过 RCON 认证的本地服务器上运行“hot_reload”
@@ -14570,9 +14531,6 @@ Separate Dynamic Island
 Separate enter and leave keys
 == 双按键切换
 
-Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
-== 用 , ; | 分隔多个关键词。普通词须匹配整句，忽略大小写和首尾空白。正则只用于触发词。
-
 Separate with commas
 == 用 , 分隔
 
@@ -14698,6 +14656,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 间隔设在 30 秒以上，避免跑图中频繁换肤分散注意；只想手动换肤时把间隔设为 0，保留队列用于进图随机。
+
+Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
+== 填写发给邀请人的私信内容。选用分身回复时，如果分身未连接，就由主号回复。
 
 Set all to Rifle
 == 统一为激光枪颜色
@@ -16787,6 +16748,9 @@ Status bar text opacity
 Status normal, check details below if still experiencing issues
 == 当前状态正常，如仍异常请查看下方详细原因
 
+Status replies and Qiafen invitations
+== 状态回复与恰分邀请
+
 Status Scheme:
 == 状态方案：
 
@@ -18470,9 +18434,6 @@ Treats this phone or tablet as a spectator-only client.
 Trigger key
 == 触发键
 
-Trigger limits
-== 触发限制
-
 Troubleshooting suggestions
 == 建议排查
 
@@ -19870,6 +19831,12 @@ Whisper something to someone (private message)
 
 Whisper target left the game
 == 私聊对象已离开游戏
+
+Whisper the nearest unfrozen teammate in Gores
+== Gores 落水时私信最近的未冻结队友
+
+Whisper the Qiafen inviter and append Qia to my name
+== 私信恰分邀请人并在名字末尾加「恰」
 
 Whisper to %s
 == 对 %s 说悄悄话

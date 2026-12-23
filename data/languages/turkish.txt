@@ -446,9 +446,6 @@ A key that already has a command is overwritten, so recheck your other binds aft
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 == Burada atadığın tuş, onu daha önce kullanan eylemden alınır; birini değiştirdikten sonra diğer tuşları kontrol et.
 
-A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
-== Bir anahtar kelime kuralı kaydedilemedi. Tetikleyicinin => içerip içermediğini veya ayrılmış bir ön ekle başlayıp başlamadığını kontrol edin.
-
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 == Manuel kaynak dosyası, seçilen aday dosyaya göre önceliklidir. Yalnızca bu varyant değiştirilir.
 
@@ -797,6 +794,9 @@ Advanced encoding and segmentation
 Advanced options
 == Gelişmiş seçenekler
 
+After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent.
+== 3 saniye donmuş kalınca bir kez yardım istenir. İki hesap da aynı 30 saniyelik bekleme süresini kullanır. Genel sohbete mesaj gönderilmez.
+
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 == Yükleme başarılıysa F2 ile giriş yapıp change_map komutunu çalıştırın; dosyalar 64 MiB'nin altında kalmalı.
 
@@ -862,9 +862,6 @@ All groups
 
 All items
 == Tüm öğeler
-
-All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
-== Tüm anahtar kelime yanıtları 300 saniyelik ortak bir bekleme süresine tabidir. Ada “恰” ekleyen kurallar ayrıca 600 saniyelik bir bekleme süresini paylaşır.
 
 All maps
 == Tüm haritalar
@@ -1072,9 +1069,6 @@ Appearance
 
 Appearance of help bubbles
 == Yardım balonlarının görünümü
-
-Append Qia to my name after replying
-== Yanıt verdikten sonra adımın sonuna “恰” ekle
 
 Append saved word list chunk
 == Kaydedilmiş kelime listesi parçasını ekle
@@ -2005,9 +1999,6 @@ Borderless window (not for fullscreen)
 
 Both
 == Her ikisi
-
-Both sides of keyword rules must be filled
-== Anahtar kelime kurallarının her iki tarafı da doldurulmalıdır
 
 Bottom left
 == Sol alt
@@ -3200,9 +3191,6 @@ Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
 == Klavye, fare, tekerlek ve değiştirici tuş atamalarını yapılandır
 
-Configure keyword-based automatic replies
-== Configure keyword-based automatic replies
-
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
@@ -3664,9 +3652,6 @@ Could not save configuration package.
 
 Could not save downloaded map. Try manually deleting this file: %s
 == İndirilen harita kaydedilemedi. Bu dosyayı manuel olarak silmeyi deneyin: %s
-
-Could not save keyword rules. Edit a rule to retry.
-== Anahtar kelime kuralları kaydedilemedi. Yeniden denemek için bir kuralı düzenleyin.
 
 Could not save title credential
 == Unvan kimlik bilgileri kaydedilemedi
@@ -5480,9 +5465,6 @@ Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 == Tekrar oynatıcısında klavye kısayollarını etkinleştir
 
-Enable keyword reply
-== Anahtar kelime yanıtını etkinleştir
-
 Enable LLM thinking mode (may increase response time)
 == LLM Düşünme Modu’nu etkinleştir (yanıt süresini artırabilir)
 
@@ -5558,6 +5540,9 @@ Enable repeat function
 Enable replays
 == Tekrar oynatmaları etkinleştir
 
+Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately.
+== Yardım isteğini aç ve özel mesajı yaz. İstek, 0 numaralı takımda da donmamış en yakın takım arkadaşına gönderilir. İfadeleri ayrı olarak açabilirsin.
+
 Enable rotation
 == Döndürmeyi etkinleştir
 
@@ -5623,9 +5608,6 @@ Enable Tee trail
 
 Enable tee trails
 == Tee izlerini etkinleştir
-
-Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
-== İfadeyi etkinleştir ve kimliğini seç. Tee donduğunda veya ölüm karesine dokunduğunda bu ifadeyi gönderir.
 
 Enable the finished indicator and wait for player data
 == Tamamlanma göstergesini açıp oyuncu verilerini bekleyin
@@ -5779,9 +5761,6 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == Bir klasör adı girin
-
-Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
-== Anahtar kelimeyi ve yanıtı girip anahtar kelime yanıtlarını aç. Düz metin, genel sohbetteki mesajın tamamıyla eşleşmelidir. Kısmi eşleşme için düzenli ifade kullan.
 
 Enter a phrase.
 == Bir ifade girin.
@@ -7097,9 +7076,6 @@ Go!
 Gores
 == Gores
 
-Gores actor
-== Gores aktörü
-
 Gores ahead/behind panel opacity
 == Gores önde/arkada panel opaklığı
 
@@ -7117,6 +7093,12 @@ Gores Mode
 
 Gores mode key
 == Gores modu tuşu
+
+Gores rescue and emoticons
+== Gores yardım isteği ve ifadeler
+
+Gores rescue whisper text
+== Gores yardım isteği için özel mesaj metni
 
 Gores team drown board opacity
 == Gores takım boğulma panosu opaklığı
@@ -8489,21 +8471,6 @@ Keys that select each weapon and step to the next or previous one.
 Keyword
 == Keyword
 
-Keyword reply
-== Anahtar kelime yanıtı
-
-Keyword reply rules (each line: [rename] [regex] keyword=>reply)
-== Anahtar kelime yanıt kuralları (her satır: [rename] [regex] anahtarkelime=>yanıt)
-
-Keyword reply use Dummy
-== Anahtar kelime yanıtı için Dummy kullan
-
-Keyword rules
-== Anahtar kelime kuralları
-
-Keyword rules are too long. Changes were not saved; shorten or remove a rule.
-== Anahtar kelime kuralları çok uzun. Değişiklikler kaydedilmedi; bir kuralı kısaltın veya kaldırın.
-
 Kick player
 == Oyuncuyu at
 
@@ -9403,6 +9370,9 @@ Matched personal best
 
 Matched with callable peer
 == Aranabilir eşle eşleşti
+
+Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
+== Yalnızca genel sohbetteki davetler tanınır. Özel mesaj gönderildikten sonra yer varsa gönderen hesabın adının sonuna bir kez “恰” eklenir. İki hesap da aynı 600 saniyelik bekleme süresini kullanır.
 
 Max attempts for remote console authentication
 == Uzaktan konsol kimlik doğrulaması için maksimum deneme sayısı
@@ -10760,9 +10730,6 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Yalnızca yetkili istemcilerin oy kullanmasına izin ver
 
-Only an emoticon is sent. No chat message is posted.
-== Yalnızca ifade gönderilir. Sohbete mesaj yazılmaz.
-
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores önde/arkada panelinde yalnızca donmamış Tee'leri say
 
@@ -10801,9 +10768,6 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == Yalnızca diğer Tee ekranda olmadığında göster
-
-Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
-== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == Yalnızca seçili Tee değişir; dummy'nin renklerini düzenlemeden önce Dummy'ye geç.
@@ -12413,6 +12377,9 @@ Pyramid
 q = Connection quality
 == q = Bağlantı kalitesi
 
+Qiafen whisper text
+== Qiafen özel mesaj metni
+
 Qm recommended appearance
 == Qm önerilen görünümü
 
@@ -12872,9 +12839,6 @@ Refresh isolated serverlist consumer
 Refresh the demo list
 == Demo listesini yenile
 
-Regex
-== Düzenli ifade
-
 Region
 == Bölge
 
@@ -13271,11 +13235,11 @@ Replays directory
 Reply
 == Yanıtla
 
-Reply content
-== Yanıt içeriği
-
 Reply to messages from muted players
 == Sessize alınmış oyunculardan gelen mesajlara yanıt ver
+
+Reply to Qiafen invitations with my dummy when connected
+== Dummy bağlıysa Qiafen davetlerini onunla yanıtla
 
 Reply to the last whisper target
 == Son fısıltı hedefine yanıt ver
@@ -13636,9 +13600,6 @@ Rule line 8.
 
 Rule line 9.
 == Kural satırı 9.
-
-Rule list
-== Kural listesi
 
 Run "hot_reload" on local server with rcon auth on map save
 == Harita kaydında rcon yetkilendirmesi ile yerel sunucuda "hot_reload" çalıştır
@@ -14222,9 +14183,6 @@ Separate Dynamic Island
 Separate enter and leave keys
 == Giriş ve çıkış için ayrı tuşlar
 
-Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
-== Anahtar kelimeleri , ; | ile ayır. Büyük ve küçük harf farkı ile baştaki ve sondaki boşluklar yok sayılır. Kelime tüm mesajla eşleşmelidir. Düzenli ifade yalnızca tetikleyiciye uygulanır.
-
 Separate with commas
 == Virgülle ayır
 
@@ -14350,6 +14308,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Değiştirme aralığını 0 yapmak zamanlı değişimi durdurur; sıra yalnızca elle ya da haritaya girişte kullanılır.
+
+Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
+== Daveti gönderen oyuncuya verilecek özel yanıtı yaz. Seçtiğin dummy bağlı değilse ana hesabın yanıt verir.
 
 Set all to Rifle
 == Tümünü Tüfek olarak ayarla
@@ -16421,6 +16382,9 @@ Status bar text opacity
 Status normal, check details below if still experiencing issues
 == Durum normal, hala sorun yaşıyorsanız aşağıdaki ayrıntıları kontrol edin
 
+Status replies and Qiafen invitations
+== Durum yanıtları ve Qiafen davetleri
+
 Status Scheme:
 == Durum Şeması:
 
@@ -18056,9 +18020,6 @@ Treats this phone or tablet as a spectator-only client.
 Trigger key
 == Tetik tuşu
 
-Trigger limits
-== Tetikleme sınırları
-
 Troubleshooting suggestions
 == Sorun giderme önerileri
 
@@ -19411,6 +19372,12 @@ Whisper something to someone (private message)
 
 Whisper target left the game
 == Fısıldama hedefi oyundan ayrıldı
+
+Whisper the nearest unfrozen teammate in Gores
+== Gores modunda donmamış en yakın takım arkadaşına özel mesaj gönder
+
+Whisper the Qiafen inviter and append Qia to my name
+== Qiafen davetini özel mesajla yanıtla ve adımın sonuna “恰” ekle
 
 Whisper to %s
 == %s kişisine fısılda

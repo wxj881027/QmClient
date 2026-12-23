@@ -446,9 +446,6 @@ A key that already has a command is overwritten, so recheck your other binds aft
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 == ここで割り当てたキーは、それまでそのキーを使っていた動作から外れます。変更したら他のキーも確認してください。
 
-A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
-== キーワードルールを保存できませんでした。トリガーに => が含まれていないか、予約済みの接頭辞で始まっていないか確認してください。
-
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 == 手動指定したソースファイルは選択した候補より優先されます。このバリアントのみ置き換えられます。
 
@@ -797,6 +794,9 @@ Advanced encoding and segmentation
 Advanced options
 == 詳細オプション
 
+After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent.
+== 凍結が 3 秒続くと一度だけ助けを求めます。メインとダミーで 30 秒のクールダウンを共有します。公開チャットには送信しません。
+
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 == アップロードに成功したら F2 でログインし、change_map コマンドを実行します。ファイルは 64 MiB 未満である必要があります。
 
@@ -862,9 +862,6 @@ All groups
 
 All items
 == すべての項目
-
-All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
-== キーワード返信全体のクールダウンは300秒です。名前に「恰」を付けるルールには、さらに共通の600秒のクールダウンがあります。
 
 All maps
 == すべてのマップ
@@ -1072,9 +1069,6 @@ Appearance
 
 Appearance of help bubbles
 == ヘルプ吹き出しの外観
-
-Append Qia to my name after replying
-== 返信後に自分の名前の末尾に「恰」を付ける
 
 Append saved word list chunk
 == 保存済み単語リストの断片を追加
@@ -2005,9 +1999,6 @@ Borderless window (not for fullscreen)
 
 Both
 == 両方
-
-Both sides of keyword rules must be filled
-== キーワードルールの両側を入力する必要があります
 
 Bottom left
 == 左下
@@ -3200,9 +3191,6 @@ Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
 == キーボード、マウス、ホイール、修飾キーの割り当てを設定
 
-Configure keyword-based automatic replies
-== Configure keyword-based automatic replies
-
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
@@ -3664,9 +3652,6 @@ Could not save configuration package.
 
 Could not save downloaded map. Try manually deleting this file: %s
 == ダウンロードしたマップを保存できませんでした。このファイルを手動で削除してみてください：%s
-
-Could not save keyword rules. Edit a rule to retry.
-== キーワードルールを保存できませんでした。いずれかのルールを編集して再試行してください。
 
 Could not save title credential
 == 称号の認証情報を保存できません
@@ -5480,9 +5465,6 @@ Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 == リプレイプレーヤーでキーボードショートカットを有効にする
 
-Enable keyword reply
-== キーワード返信を有効化
-
 Enable LLM thinking mode (may increase response time)
 == LLM 思考モードを有効化（応答時間が増加する可能性あり）
 
@@ -5558,6 +5540,9 @@ Enable repeat function
 Enable replays
 == リプレイを有効化
 
+Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately.
+== 救助要請をオンにしてウィスパーの内容を設定します。チーム 0 でも、凍結していない一番近くのチームメイトにだけ送ります。エモートは個別に有効にできます。
+
 Enable rotation
 == ローテーションを有効にする
 
@@ -5623,9 +5608,6 @@ Enable Tee trail
 
 Enable tee trails
 == Tee の軌跡を有効化
-
-Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
-== エモートを有効にして ID を選びます。凍結したときやデスタイルに触れたときにそのエモートを送ります。
 
 Enable the finished indicator and wait for player data
 == クリア表示を有効にし、プレイヤーデータの取得をお待ちください
@@ -5779,9 +5761,6 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == フォルダー名を入力してください
-
-Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
-== キーワードと返信内容を入力し、キーワード返信を有効にします。通常は公開チャットの全文と一致した場合に返信します。部分一致には正規表現を使います。
 
 Enter a phrase.
 == フレーズを入力してください。
@@ -7097,9 +7076,6 @@ Go!
 Gores
 == ゴア
 
-Gores actor
-== ゴアアクター
-
 Gores ahead/behind panel opacity
 == Gores 前後パネルの不透明度
 
@@ -7117,6 +7093,12 @@ Gores Mode
 
 Gores mode key
 == Gores モードキー
+
+Gores rescue and emoticons
+== Gores の救助要請とエモート
+
+Gores rescue whisper text
+== Gores の救助要請のウィスパー内容
 
 Gores team drown board opacity
 == Gores チーム溺死ボードの不透明度
@@ -8489,21 +8471,6 @@ Keys that select each weapon and step to the next or previous one.
 Keyword
 == Keyword
 
-Keyword reply
-== キーワード返信
-
-Keyword reply rules (each line: [rename] [regex] keyword=>reply)
-== キーワード返信ルール（各行: [rename] [regex] キーワード=>返信）
-
-Keyword reply use Dummy
-== キーワード返信にダミーを使用
-
-Keyword rules
-== キワードルール
-
-Keyword rules are too long. Changes were not saved; shorten or remove a rule.
-== キーワードルールが長すぎるため、変更を保存できませんでした。ルールを短くするか削除してください。
-
 Kick player
 == プレイヤーをキック
 
@@ -9403,6 +9370,9 @@ Matched personal best
 
 Matched with callable peer
 == 通話可能なピアとマッチしました
+
+Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
+== 公開チャットの招待だけを認識します。ウィスパーを送信後、名前に空きがあれば送信したアカウントの名前の末尾に「恰」を一度だけ付けます。メインとダミーで 600 秒のクールダウンを共有します。
 
 Max attempts for remote console authentication
 == リモートコンソール認証の最大試行回数
@@ -10760,9 +10730,6 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 認証されたクライアントのみ投票を許可
 
-Only an emoticon is sent. No chat message is posted.
-== エモートだけを送り、チャットには投稿しません。
-
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores 前後パネルで未凍結の Tee のみを集計
 
@@ -10801,9 +10768,6 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == もう一方のTeeが画面にいない場合のみ表示
-
-Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
-== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 変更は選択中の Tee にだけ効くので、dummy の色を変える前に Dummy へ切り替えてください。
@@ -12413,6 +12377,9 @@ Pyramid
 q = Connection quality
 == q = 接続品質
 
+Qiafen whisper text
+== 恰分のウィスパー内容
+
 Qm recommended appearance
 == Qm 推奨の外観
 
@@ -12872,9 +12839,6 @@ Refresh isolated serverlist consumer
 Refresh the demo list
 == デモリストを更新
 
-Regex
-== 正規表現
-
 Region
 == 地域
 
@@ -13271,11 +13235,11 @@ Replays directory
 Reply
 == 返信
 
-Reply content
-== 返信内容
-
 Reply to messages from muted players
 == ミュートされたプレイヤーからのメッセージに返信
+
+Reply to Qiafen invitations with my dummy when connected
+== ダミー接続時はダミーで恰分の招待に返信
 
 Reply to the last whisper target
 == 最後の whisper 相手に返信
@@ -13636,9 +13600,6 @@ Rule line 8.
 
 Rule line 9.
 == ルール 9 行目
-
-Rule list
-== ルール一覧
 
 Run "hot_reload" on local server with rcon auth on map save
 == マップ保存時に rcon 認証でローカルサーバー上で「hot_reload」を実行
@@ -14222,9 +14183,6 @@ Separate Dynamic Island
 Separate enter and leave keys
 == 参加と退出に別々のキーを使用
 
-Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
-== キーワードは , ; | で区切ります。大文字と小文字の違いと前後の空白を除き、メッセージ全体と一致する必要があります。正規表現はトリガーにのみ適用されます。
-
 Separate with commas
 == カンマで区切る
 
@@ -14350,6 +14308,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 切り替え間隔を 0 にすると時間での切り替えが止まり、キューは手動やマップ参加時の変更に使えます。
+
+Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
+== 招待者へのウィスパーの内容を設定します。ダミーを選択しても、未接続ならメインで返信します。
 
 Set all to Rifle
 == すべてをライフルに設定
@@ -16421,6 +16382,9 @@ Status bar text opacity
 Status normal, check details below if still experiencing issues
 == 状態は正常です。それでも問題が発生する場合は、以下の詳細を確認してください
 
+Status replies and Qiafen invitations
+== ステータス返信と恰分の招待
+
 Status Scheme:
 == ステータススキーム：
 
@@ -18056,9 +18020,6 @@ Treats this phone or tablet as a spectator-only client.
 Trigger key
 == トリガーキー
 
-Trigger limits
-== 発動条件
-
 Troubleshooting suggestions
 == トラブルシューティングの提案
 
@@ -19411,6 +19372,12 @@ Whisper something to someone (private message)
 
 Whisper target left the game
 == ささやき相手がゲームを離れました
+
+Whisper the nearest unfrozen teammate in Gores
+== Gores で凍結していない一番近くの味方にウィスパー
+
+Whisper the Qiafen inviter and append Qia to my name
+== 恰分の招待者にウィスパーを送り、名前の末尾に「恰」を付ける
 
 Whisper to %s
 == %s にささやく

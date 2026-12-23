@@ -148,7 +148,6 @@ A folder with this name already exists
 A frozen Tee shows the ninja skin. Enable this to tint it with your own body color instead of plain white.
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
-A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 A pack missing files falls back to the default sounds.
 a player
@@ -268,6 +267,7 @@ Adjusts TClient-specific HUD elements that are not part of the standard DDNet HU
 Advanced
 Advanced encoding and segmentation
 Advanced options
+After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent.
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 After hammer fly, whether dummy switches back to previous weapon
 After uploading again, use: reload or hot_reload
@@ -290,7 +290,6 @@ All combined
 All files
 All groups
 All items
-All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
 All maps
 All my tags are already on the server.
 All players
@@ -362,7 +361,6 @@ API key
 APP ID
 Appearance
 Appearance of help bubbles
-Append Qia to my name after replying
 Append saved word list chunk
 Append to log file instead of overwriting
 Apple
@@ -683,7 +681,6 @@ Border color
 Border range
 Borderless window (not for fullscreen)
 Both
-Both sides of keyword rules must be filled
 Bottom left
 Bottom right
 Bounce
@@ -1093,7 +1090,6 @@ Configure identity, chat, assets, and custom bind menus
 Configure input helpers and cursor behavior
 Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
-Configure keyword-based automatic replies
 Configure laser shape, glow, and animation
 Configure moving tile and water prediction, automatic login, and website access for Axiom.
 Configure nameplate text, badges, and visibility
@@ -1250,7 +1246,6 @@ Could not read the map file.
 Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 Could not save downloaded map. Try manually deleting this file: %s
-Could not save keyword rules. Edit a rule to retry.
 Could not save title credential
 Could not save touch controls to file. See local console for details.
 Could not slice or save the replay.
@@ -1867,7 +1862,6 @@ Enable IME border
 Enable in-game touch controls
 Enable Jelly Tee
 Enable keyboard shortcuts in replay player
-Enable keyword reply
 Enable LLM thinking mode (may increase response time)
 Enable lyrics
 Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)
@@ -1893,6 +1887,7 @@ Enable regular chat sound
 Enable repeat
 Enable repeat function
 Enable replays
+Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately.
 Enable rotation
 Enable saving games (/save and /load)
 Enable self-kill protection
@@ -1915,7 +1910,6 @@ Enable team chat message sound
 Enable team chat sound
 Enable Tee trail
 Enable tee trails
-Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
 Enable the finished indicator and wait for player data
 Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then set the icon size and the maximum number of rows.
 Enable the guide line, then set its length, style and colors.
@@ -1967,7 +1961,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 Enter a folder name
-Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
 Enter a phrase.
 Enter a player or clan name first
 Enter a preset name
@@ -2418,13 +2411,14 @@ Go forward the specified duration
 Go to keyframe
 Go!
 Gores
-Gores actor
 Gores ahead/behind panel opacity
 Gores ahead/behind panel style (0=count, 1=Tee skins)
 Gores auto weapon switch
 Gores drown board
 Gores Mode
 Gores mode key
+Gores rescue and emoticons
+Gores rescue whisper text
 Gores team drown board opacity
 Gores · Axiom
 GPU name, chosen by backend (if supported)
@@ -2894,11 +2888,6 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
 Keys that select each weapon and step to the next or previous one.
 Keyword
-Keyword reply
-Keyword reply rules (each line: [rename] [regex] keyword=>reply)
-Keyword reply use Dummy
-Keyword rules
-Keyword rules are too long. Changes were not saved; shorten or remove a rule.
 Kick player
 Kick player with specified id for any reason
 Kick voting requires %s players
@@ -3210,6 +3199,7 @@ Match ghost by map version instead of map name
 Match lyrics island width to the main Dynamic Island, excluding satellites
 Matched personal best
 Matched with callable peer
+Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 Max attempts for remote console authentication
 Max automatic screenshots
 Max CSVs
@@ -3678,7 +3668,6 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
 Only allow authorized clients to vote
-Only an emoticon is sent. No chat message is posted.
 Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 Only multi-action
@@ -3694,7 +3683,6 @@ Only show messages related to me
 Only show outlines in the entities layer
 Only show skins available in Vanilla Teeworlds
 Only show when the other Tee is not on screen
-Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 Only what you can't imagine, nothing Dream can't do
 Only your own copy of the world is simulated: other players are server-side Tees, so switches you hit do not affect them. The ghost toggle and opacity apply to them too.
@@ -4237,6 +4225,7 @@ Puts you out of live freeze
 Puts you out of solo part
 Pyramid
 q = Connection quality
+Qiafen whisper text
 Qm recommended appearance
 Qm UI custom icon color
 Qm UI icon color: 1=White, 2=Black, 3=Custom, 4=Rainbow
@@ -4392,7 +4381,6 @@ Refresh file list
 Refresh interval
 Refresh isolated serverlist consumer
 Refresh the demo list
-Regex
 Region
 Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
@@ -4525,8 +4513,8 @@ Replay list: not loaded yet
 Replay saved, camera path failed
 Replays directory
 Reply
-Reply content
 Reply to messages from muted players
+Reply to Qiafen invitations with my dummy when connected
 Reply to the last whisper target
 Reply to the last whisper target: %s
 Reply to whisper
@@ -4653,7 +4641,6 @@ Rule line 6.
 Rule line 7.
 Rule line 8.
 Rule line 9.
-Rule list
 Run "hot_reload" on local server with rcon auth on map save
 Run chai script
 Run on join
@@ -4854,7 +4841,6 @@ Sends a saved .map file from your client to the public test server and reports p
 Sensitivity only
 Separate Dynamic Island
 Separate enter and leave keys
-Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
 Separate with commas
 Serif
 Server
@@ -4897,6 +4883,7 @@ Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" and then choose what to predict; the redundancy switch is experimental and only useful on lossy connections.
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
+Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 Set all to Rifle
 Set camera position relative to current view in the map
 Set camera position to x and y in the map
@@ -5593,6 +5580,7 @@ Status bar item order
 Status bar text color
 Status bar text opacity
 Status normal, check details below if still experiencing issues
+Status replies and Qiafen invitations
 Status Scheme:
 Stay in the map
 Steam client path
@@ -6154,7 +6142,6 @@ Treat this device as a spectator client
 Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
 Treats this phone or tablet as a spectator-only client.
 Trigger key
-Trigger limits
 Troubleshooting suggestions
 Try again
 Try reselecting input device, confirm default mic or headset mic is online
@@ -6621,6 +6608,8 @@ Whisper
 Whisper option color
 Whisper something to someone (private message)
 Whisper target left the game
+Whisper the nearest unfrozen teammate in Gores
+Whisper the Qiafen inviter and append Qia to my name
 Whisper to %s
 Whisper to %s: %s
 Whisper: /w player message

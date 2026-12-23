@@ -446,9 +446,6 @@ A key that already has a command is overwritten, so recheck your other binds aft
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 == 保持預設的 WASD 與滑鼠左右鍵，除非你已經有穩定的個人習慣；改鍵後檢查跳躍、鉤子和開火是否互相沖突，再進伺服器測試。
 
-A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
-== 有一條關鍵詞規則無法儲存。請檢查觸發詞是否含有 => 或以保留前綴開頭。
-
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 == 手動指定的來源檔案優先於選取的候選檔案。僅替換目前音效變體。
 
@@ -797,6 +794,9 @@ Advanced encoding and segmentation
 Advanced options
 == 高級選項
 
+After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent.
+== 持續凍結 3 秒後求救一次。主帳號與分身共用 30 秒冷卻時間，不發送公開訊息。
+
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 == 上傳前先在本地確認地圖能正常載入；只使用可信端點，上傳後按提示用 F2 登入並執行 change_map。大檔案先壓縮資源而不是硬傳。
 
@@ -862,9 +862,6 @@ All groups
 
 All items
 == 全部項目
-
-All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
-== 所有關鍵詞回覆共用 300 秒冷卻。勾選附加「恰」的規則還共用 600 秒冷卻。
 
 All maps
 == 全部地圖
@@ -1072,9 +1069,6 @@ Appearance
 
 Appearance of help bubbles
 == 提示氣泡外觀
-
-Append Qia to my name after replying
-== 回覆後在我的名字末尾加上「恰」
 
 Append saved word list chunk
 == 附加已儲存的詞表片段
@@ -2005,9 +1999,6 @@ Borderless window (not for fullscreen)
 
 Both
 == 兩者
-
-Both sides of keyword rules must be filled
-== 關鍵詞規則的兩側都必須填寫
 
 Bottom left
 == 左下
@@ -3200,9 +3191,6 @@ Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
 == 設定鍵盤、滑鼠、滾輪和修飾鍵綁定
 
-Configure keyword-based automatic replies
-== Configure keyword-based automatic replies
-
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
@@ -3664,9 +3652,6 @@ Could not save configuration package.
 
 Could not save downloaded map. Try manually deleting this file: %s
 == 地圖下載失敗，請嘗試手動刪除此文件：%s
-
-Could not save keyword rules. Edit a rule to retry.
-== 無法儲存關鍵詞規則。編輯任一條規則即可重試。
 
 Could not save title credential
 == 無法儲存頭銜憑證，請檢查儲存權限
@@ -5480,9 +5465,6 @@ Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 == 在回放玩家中啟用鍵盤快捷鍵
 
-Enable keyword reply
-== 啟用關鍵詞回覆
-
 Enable LLM thinking mode (may increase response time)
 == 請求支援推理的模型在翻譯前進行思考，譯文可能更晚返回。具體效果取決於所用模型和伺服器端。
 
@@ -5558,6 +5540,9 @@ Enable repeat function
 Enable replays
 == 啟用短時回放
 
+Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately.
+== 開啟求救並填寫私訊內容。只會私訊最近且未凍結的隊友，0 隊同樣只找本隊玩家。落水表情可獨立開啟。
+
 Enable rotation
 == 啟用輪換
 
@@ -5623,9 +5608,6 @@ Enable Tee trail
 
 Enable tee trails
 == 啟用 Tee 拖尾
-
-Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
-== 開啟落水表情並選擇表情 ID。進入凍結狀態或踩到死亡地塊時，角色會送出所選表情。
 
 Enable the finished indicator and wait for player data
 == 啟用完成狀態指示，並等待玩家資料載入
@@ -5779,9 +5761,6 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == 請輸入資料夾名稱
-
-Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
-== 填寫關鍵詞和回覆內容，再啟用關鍵詞回覆。一般關鍵詞只比對公開聊天的整句，需要部分比對時請用正規表示式。
 
 Enter a phrase.
 == 請輸入語錄。
@@ -7097,9 +7076,6 @@ Go!
 Gores
 == Gores 模式
 
-Gores actor
-== 演員模式
-
 Gores ahead/behind panel opacity
 == Gores 前後 Tee 面板透明度
 
@@ -7117,6 +7093,12 @@ Gores Mode
 
 Gores mode key
 == Gores 模式按鍵
+
+Gores rescue and emoticons
+== Gores 求救與表情
+
+Gores rescue whisper text
+== Gores 求救私訊內容
 
 Gores team drown board opacity
 == Gores 團隊落水榜不透明度
@@ -8489,21 +8471,6 @@ Keys that select each weapon and step to the next or previous one.
 Keyword
 == Keyword
 
-Keyword reply
-== 關鍵字回覆
-
-Keyword reply rules (each line: [rename] [regex] keyword=>reply)
-== 關鍵詞回覆規則（每行：[rename] [regex] 關鍵詞=>回覆）
-
-Keyword reply use Dummy
-== 關鍵詞回覆使用分身
-
-Keyword rules
-== 關鍵詞規則
-
-Keyword rules are too long. Changes were not saved; shorten or remove a rule.
-== 關鍵字規則過長，未儲存變更；請縮短或刪除部分規則。
-
 Kick player
 == 踢出玩家
 
@@ -9403,6 +9370,9 @@ Matched personal best
 
 Matched with callable peer
 == 已匹配到可通話對端
+
+Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
+== 只辨識公開頻道的邀請。送出私訊後，若名稱還有空間，發送帳號會在名稱末尾加上「恰」，已有此後綴就不再附加。主帳號與分身共用 600 秒冷卻時間。
 
 Max attempts for remote console authentication
 == 遠程控制台身份驗證的最大嘗試次數
@@ -10760,9 +10730,6 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == 只允許經過授權的客戶端進行投票
 
-Only an emoticon is sent. No chat message is posted.
-== 只送出表情，不傳送聊天訊息。
-
 Only count unfrozen Tees in Gores ahead/behind panel
 == Gores 前後 Tee 面板僅統計未凍結的 Tee
 
@@ -10801,9 +10768,6 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == 僅當另一個 Tee 不在屏幕上時顯示
-
-Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
-== 只有發出這條規則回覆的帳號會改名：你，或開啟「使用分身回覆」時的分身；觸發關鍵詞的發言者不會被改名。
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 先切到要改的角色再動顏色，避免改錯物件；預設眼睛選正常或眨眼最不干擾，名稱和戰隊保持簡短。
@@ -12413,6 +12377,9 @@ Pyramid
 q = Connection quality
 == q = 連接質量
 
+Qiafen whisper text
+== 恰分私訊內容
+
 Qm recommended appearance
 == 栖夢推薦外觀
 
@@ -12872,9 +12839,6 @@ Refresh isolated serverlist consumer
 Refresh the demo list
 == 重新整理錄影列表
 
-Regex
-== 正則
-
 Region
 == 地域
 
@@ -13271,11 +13235,11 @@ Replays directory
 Reply
 == 回覆
 
-Reply content
-== 回覆內容
-
 Reply to messages from muted players
 == 回覆靜音玩家的消息
+
+Reply to Qiafen invitations with my dummy when connected
+== 分身已連線時用分身回覆恰分邀請
 
 Reply to the last whisper target
 == 回覆上一個私聊對象
@@ -13636,9 +13600,6 @@ Rule line 8.
 
 Rule line 9.
 == 規則第 9 行
-
-Rule list
-== 規則清單
 
 Run "hot_reload" on local server with rcon auth on map save
 == 在本地伺服器上運行“hot_reload”，同時在地圖保存上進行 rcon 驗證
@@ -14222,9 +14183,6 @@ Separate Dynamic Island
 Separate enter and leave keys
 == 雙按鍵切換
 
-Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
-== 用 , ; | 分隔多個關鍵詞。一般關鍵詞須符合整句，忽略大小寫和首尾空白。正規表示式只套用於觸發詞。
-
 Separate with commas
 == 用 , 分隔
 
@@ -14350,6 +14308,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 間隔設在 30 秒以上，避免跑圖中頻繁換膚分散注意；只想手動換膚時把間隔設為 0，保留佇列用於進圖隨機。
+
+Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
+== 填寫傳給邀請人的私訊內容。選用分身回覆時，若分身未連線，就由主帳號回覆。
 
 Set all to Rifle
 == 統一為激光槍顏色
@@ -16421,6 +16382,9 @@ Status bar text opacity
 Status normal, check details below if still experiencing issues
 == 當前狀態正常，如仍異常請查看下方詳細原因
 
+Status replies and Qiafen invitations
+== 狀態回覆與恰分邀請
+
 Status Scheme:
 == 狀態方案：
 
@@ -18056,9 +18020,6 @@ Treats this phone or tablet as a spectator-only client.
 Trigger key
 == 觸發鍵
 
-Trigger limits
-== 觸發限制
-
 Troubleshooting suggestions
 == 建議排查
 
@@ -19411,6 +19372,12 @@ Whisper something to someone (private message)
 
 Whisper target left the game
 == 私聊對象已離開遊戲
+
+Whisper the nearest unfrozen teammate in Gores
+== Gores 落水時私訊最近且未凍結的隊友
+
+Whisper the Qiafen inviter and append Qia to my name
+== 私訊恰分邀請人並在名稱末尾加「恰」
 
 Whisper to %s
 == 對 %s 說悄悄話

@@ -446,9 +446,6 @@ A key that already has a command is overwritten, so recheck your other binds aft
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 == Назначенная здесь клавиша отнимается у действия, которое использовало её раньше, поэтому после замены проверьте остальные клавиши.
 
-A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
-== Не удалось сохранить правило для ключевого слова. Проверьте, нет ли в триггере символов => и не начинается ли он с зарезервированного префикса.
-
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 == Выбранный вручную исходный файл имеет приоритет над кандидатом из списка. Заменяется только этот вариант.
 
@@ -797,6 +794,9 @@ Advanced encoding and segmentation
 Advanced options
 == Расширенные настройки
 
+After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent.
+== Через 3 секунды заморозки отправляется одна просьба о помощи. Общая задержка для основного игрока и дамми составляет 30 секунд. В общий чат ничего не отправляется.
+
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 == После успешной загрузки войдите по F2 и выполните команду change_map; файл должен быть меньше 64 MiB.
 
@@ -862,9 +862,6 @@ All groups
 
 All items
 == Все элементы
-
-All keyword replies share a 300-second cooldown. Rules that append Qia also share a 600-second cooldown.
-== Общая пауза между ответами по ключевым словам составляет 300 секунд. Для всех правил, добавляющих «恰» к имени, также действует общая пауза в 600 секунд.
 
 All maps
 == Все карты
@@ -1072,9 +1069,6 @@ Appearance
 
 Appearance of help bubbles
 == Внешний вид всплывающих подсказок
-
-Append Qia to my name after replying
-== Добавлять «恰» в конец моего имени после ответа
 
 Append saved word list chunk
 == Добавить сохранённый фрагмент списка слов
@@ -2005,9 +1999,6 @@ Borderless window (not for fullscreen)
 
 Both
 == Оба
-
-Both sides of keyword rules must be filled
-== Обе стороны правил ключевых слов должны быть заполнены
 
 Bottom left
 == Слева внизу
@@ -3200,9 +3191,6 @@ Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
 == Настройка клавиш, кнопок мыши, колеса и модификаторов
 
-Configure keyword-based automatic replies
-== Configure keyword-based automatic replies
-
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
 
@@ -3664,9 +3652,6 @@ Could not save configuration package.
 
 Could not save downloaded map. Try manually deleting this file: %s
 == Не удалось сохранить загруженную карту. Попробуйте вручную удалить этот файл: %s
-
-Could not save keyword rules. Edit a rule to retry.
-== Не удалось сохранить правила для ключевых слов. Измените одно из правил, чтобы повторить попытку.
 
 Could not save title credential
 == Не удалось сохранить данные авторизации
@@ -5480,9 +5465,6 @@ Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 == Включить горячие клавиши в проигрывателе повторов
 
-Enable keyword reply
-== Включить ответ по ключевым словам
-
 Enable LLM thinking mode (may increase response time)
 == Включить режим размышлений LLM (может увеличить время отклика)
 
@@ -5558,6 +5540,9 @@ Enable repeat function
 Enable replays
 == Включить повторы
 
+Enable rescue and set the whisper text. The nearest unfrozen teammate gets the request, including in team 0. You can enable emoticons separately.
+== Включите просьбы о помощи и задайте текст личного сообщения. Его получит ближайший незамороженный союзник, в том числе в команде 0. Эмоции включаются отдельно.
+
 Enable rotation
 == Включить ротацию
 
@@ -5623,9 +5608,6 @@ Enable Tee trail
 
 Enable tee trails
 == Включить следы ти
-
-Enable the emoticon and choose its ID. Your tee sends it when entering freeze or a death tile.
-== Включите смайлик и выберите его ID. Ваш ти отправит его при заморозке или попадании на тайл смерти.
 
 Enable the finished indicator and wait for player data
 == Включите индикатор прохождения и дождитесь данных игрока
@@ -5779,9 +5761,6 @@ Enter a CP number from 1 to 255.
 
 Enter a folder name
 == Введите имя папки
-
-Enter a keyword and reply, then enable keyword replies. Plain keywords match whole public messages. Use regex for partial matches.
-== Введите ключевое слово и ответ, затем включите ответы по ключевым словам. Обычно сравнивается всё сообщение общего чата. Для частичного совпадения используйте регулярное выражение.
 
 Enter a phrase.
 == Введите фразу.
@@ -7097,9 +7076,6 @@ Go!
 Gores
 == Горы
 
-Gores actor
-== Актёр Gores
-
 Gores ahead/behind panel opacity
 == Прозрачность панели впереди/позади Gores
 
@@ -7117,6 +7093,12 @@ Gores Mode
 
 Gores mode key
 == Клавиша режима Gores
+
+Gores rescue and emoticons
+== Помощь и эмоции в Gores
+
+Gores rescue whisper text
+== Текст личной просьбы о помощи в Gores
 
 Gores team drown board opacity
 == Непрозрачность доски утонувших команды Gores
@@ -8489,21 +8471,6 @@ Keys that select each weapon and step to the next or previous one.
 Keyword
 == Keyword
 
-Keyword reply
-== Ответ по ключевому слову
-
-Keyword reply rules (each line: [rename] [regex] keyword=>reply)
-== Правила ответа по ключевым словам (каждая строка: [rename] [regex] ключевое_слово=>ответ)
-
-Keyword reply use Dummy
-== Использовать дамми для ответа по ключевым словам
-
-Keyword rules
-== Правила ключевых слов
-
-Keyword rules are too long. Changes were not saved; shorten or remove a rule.
-== Правила ключевых слов слишком длинные. Изменения не сохранены; сократите или удалите правило.
-
 Kick player
 == Кикнуть игрока
 
@@ -9403,6 +9370,9 @@ Matched personal best
 
 Matched with callable peer
 == Найден вызываемый пир
+
+Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
+== Распознаются только приглашения в общем чате. После отправки личного сообщения в конец имени отправителя один раз добавляется «恰», если хватает места. Общая задержка для обоих аккаунтов составляет 600 секунд.
 
 Max attempts for remote console authentication
 == Максимальное количество попыток аутентификации удаленной консоли
@@ -10760,9 +10730,6 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Разрешить голосование только авторизованным клиентам
 
-Only an emoticon is sent. No chat message is posted.
-== Отправляется только смайлик без сообщения в чате.
-
 Only count unfrozen Tees in Gores ahead/behind panel
 == Учитывать только незамороженных Tee на панели впереди/позади Gores
 
@@ -10801,9 +10768,6 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == Показывать только тогда, когда другой ти не на экране
-
-Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
-== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == Меняется только выбранный Tee, поэтому перед правкой цветов dummy переключитесь на Dummy.
@@ -12413,6 +12377,9 @@ Pyramid
 q = Connection quality
 == q = Качество соединения
 
+Qiafen whisper text
+== Текст личного ответа на приглашение Qiafen
+
 Qm recommended appearance
 == Рекомендуемый вид Qm
 
@@ -12872,9 +12839,6 @@ Refresh isolated serverlist consumer
 Refresh the demo list
 == Обновить список демок
 
-Regex
-== Регулярное выражение
-
 Region
 == Регион
 
@@ -13271,11 +13235,11 @@ Replays directory
 Reply
 == Ответить
 
-Reply content
-== Текст ответа
-
 Reply to messages from muted players
 == Отвечать на сообщения от заглушённых игроков
+
+Reply to Qiafen invitations with my dummy when connected
+== Отвечать на приглашения Qiafen с дамми, если он подключён
 
 Reply to the last whisper target
 == Ответить последнему адресату шёпота
@@ -13636,9 +13600,6 @@ Rule line 8.
 
 Rule line 9.
 == Строка правил 9.
-
-Rule list
-== Список правил
 
 Run "hot_reload" on local server with rcon auth on map save
 == Запускать «hot_reload» на локальном сервере с rcon-авторизацией при сохранении карты
@@ -14222,9 +14183,6 @@ Separate Dynamic Island
 Separate enter and leave keys
 == Разные клавиши для входа и выхода
 
-Separate keywords with , ; or |. Each must match the whole message, ignoring case and surrounding spaces. Regex applies only to the trigger.
-== Разделяйте ключевые слова знаками , ; |. Слово должно совпадать со всем сообщением без учёта регистра и пробелов по краям. Регулярное выражение действует только на условие.
-
 Separate with commas
 == Разделяйте запятыми
 
@@ -14350,6 +14308,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Поставьте Интервал смены на 0, чтобы отключить смену по таймеру; очередь останется для смены вручную или при входе на карту.
+
+Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
+== Задайте текст личного ответа автору приглашения. Если выбранный дамми не подключён, ответ отправляется с основного аккаунта.
 
 Set all to Rifle
 == Установить все на винтовку
@@ -16421,6 +16382,9 @@ Status bar text opacity
 Status normal, check details below if still experiencing issues
 == Статус в норме, если проблемы остаются, проверьте подробные причины ниже
 
+Status replies and Qiafen invitations
+== Ответы о статусе и приглашения Qiafen
+
 Status Scheme:
 == Схема состояния:
 
@@ -18056,9 +18020,6 @@ Treats this phone or tablet as a spectator-only client.
 Trigger key
 == Клавиша вызова
 
-Trigger limits
-== Условия срабатывания
-
 Troubleshooting suggestions
 == Рекомендации по устранению неполадок
 
@@ -19411,6 +19372,12 @@ Whisper something to someone (private message)
 
 Whisper target left the game
 == Собеседник вышел из игры
+
+Whisper the nearest unfrozen teammate in Gores
+== В Gores писать лично ближайшему незамороженному союзнику
+
+Whisper the Qiafen inviter and append Qia to my name
+== Ответить автору приглашения Qiafen лично и добавить «恰» к имени
 
 Whisper to %s
 == Шепнуть %s
