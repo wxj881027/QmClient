@@ -199,7 +199,7 @@ namespace
 			for(const auto &Feedback : m_aFeedback)
 				Active |= Feedback.m_Hover.Active() || Feedback.m_Press.Active();
 			Active |= m_Animations && m_Page == EPage::INSTALLING && m_Progress == 0.0f;
-			return Active && m_Window != nullptr && !IsIconic(m_Window);
+			return Active && !m_Renderer.Failed() && m_Window != nullptr && !IsIconic(m_Window);
 		}
 
 		void AdvanceAnimations()
