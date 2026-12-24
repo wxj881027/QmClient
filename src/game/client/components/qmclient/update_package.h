@@ -17,13 +17,15 @@ namespace qm_update
 {
 	// 更新包最多 8 段并发；全局仍限制 16，避免其他模块同时发起过多请求。
 	static constexpr int QMCLIENT_MAX_PACKAGE_SEGMENTS = 8;
+	// 镜像节点对多路 Range 更敏感，实测 8 段会触发限流或整包回退，保守保留 4 段。
+	static constexpr int QMCLIENT_MIRROR_MAX_PACKAGE_SEGMENTS = 4;
 
 	// 参考 Ketch 的连续区间规划与分段边界检查，独立使用现有 HTTP/Job 接口实现。
-	inline std::vector<CHttpByteRange> PlanPackageRanges(int64_t Size)
+	inline std::vector<CHttpByteRange> PlanPackageRanges(int64_t Size, int MaxSegments = QMCLIENT_MAX_PACKAGE_SEGMENTS)
 	{
 		if(Size <= 0)
 			return {};
-		const int64_t Count = std::min<int64_t>(QMCLIENT_MAX_PACKAGE_SEGMENTS, std::max<int64_t>(1, Size / (1024 * 1024)));
+		const int64_t Count = std::min<int64_t>(std::max(1, MaxSegments), std::max<int64_t>(1, Size / (1024 * 1024)));
 		std::vector<CHttpByteRange> vRanges;
 		int64_t Offset = 0;
 		for(int64_t Index = 0; Index < Count; ++Index)
@@ -135,6 +137,7 @@ namespace qm_update
 		IStorage *m_pStorage;
 		std::string m_Destination;
 		int64_t m_MaxSize;
+		int m_MaxSegments;
 		TStart m_Start;
 		TAddJob m_AddJob;
 		TCreate m_Create;
@@ -264,7 +267,7 @@ namespace qm_update
 			if(Size)
 			{
 				m_Size = *Size;
-				for(const auto &Range : PlanPackageRanges(*Size))
+				for(const auto &Range : PlanPackageRanges(*Size, m_MaxSegments))
 					m_vParts.push_back({nullptr, Range, m_Destination + ".part" + std::to_string(m_vParts.size()), {}, false, 0});
 			}
 			else
@@ -274,8 +277,8 @@ namespace qm_update
 		}
 
 	public:
-		CPackageDownload(const std::string &Url, IStorage *pStorage, const std::string &Destination, int64_t MaxSize, TStart Start, TAddJob AddJob, TCreate Create = [](const std::string &Address) -> std::shared_ptr<IHttpRequest> { return HttpGet(Address.c_str()); }) :
-			IHttpRequest(Url.c_str()), m_pStorage(pStorage), m_Destination(Destination), m_MaxSize(MaxSize), m_Start(std::move(Start)), m_AddJob(std::move(AddJob)), m_Create(std::move(Create))
+		CPackageDownload(const std::string &Url, IStorage *pStorage, const std::string &Destination, int64_t MaxSize, TStart Start, TAddJob AddJob, TCreate Create = [](const std::string &Address) -> std::shared_ptr<IHttpRequest> { return HttpGet(Address.c_str()); }, int MaxSegments = QMCLIENT_MAX_PACKAGE_SEGMENTS) :
+			IHttpRequest(Url.c_str()), m_pStorage(pStorage), m_Destination(Destination), m_MaxSize(MaxSize), m_MaxSegments(std::max(1, MaxSegments)), m_Start(std::move(Start)), m_AddJob(std::move(AddJob)), m_Create(std::move(Create))
 		{
 			m_WriteToMemory = false;
 			m_State = EHttpState::RUNNING;

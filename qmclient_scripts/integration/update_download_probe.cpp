@@ -102,7 +102,9 @@ namespace
 		auto Bytes = Read(pPath, 4 * 1024 * 1024);
 		SQmClientUpdateRelease Release;
 		char aError[256] = "";
-		const bool Valid = (InfoOnly ? ParseQmClientReleaseInfo : ParseQmClientUpdateRelease)(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), pCurrent, Release, aError, sizeof(aError), false, Portable);
+		const bool Valid = InfoOnly ?
+					   ParseQmClientReleaseInfo(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), pCurrent, Release, aError, sizeof(aError), false, Portable, false, false) :
+					   ParseQmClientUpdateRelease(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), pCurrent, Release, aError, sizeof(aError), false, Portable, false, false);
 		CJsonStringWriter Writer;
 		Writer.BeginObject();
 		Bool(Writer, "valid", Valid);
@@ -187,7 +189,7 @@ namespace
 		Check.Begin(Sources, Url, qm_update::API, 0, [&](const std::string &RequestUrl) { return Factory(RequestUrl, false); }, [](const IHttpRequest &Request) {
                 unsigned char *Data = nullptr; size_t Size = 0; Request.Result(&Data,&Size);
                 SQmClientUpdateRelease Release; char Error[256];
-                return ParseQmClientUpdateRelease(reinterpret_cast<const char *>(Data),Size,"0.0",Release,Error,sizeof(Error)); }, [&](const std::string &RequestUrl) { return Factory(RequestUrl, true); });
+                return ParseQmClientUpdateRelease(reinterpret_cast<const char *>(Data),Size,"0.0",Release,Error,sizeof(Error),false,false,false,false); }, [&](const std::string &RequestUrl) { return Factory(RequestUrl, true); });
 		auto Start = TClock::now();
 		auto State = qm_update::CUpdateRequest::EState::RUNNING;
 		while(State == qm_update::CUpdateRequest::EState::RUNNING && Seconds(Start) < 60)
@@ -314,7 +316,7 @@ namespace
 				// 使用与客户端相同的代理策略，测试环境设置不可达代理。
 				if(!qm_update::UpdateUsesSystemProxy(Request->Url()))
 					Request->Proxy("");
-				Http->Run(Request); }, [&](std::shared_ptr<IJob> Job) { Jobs.Add(std::move(Job)); });
+				Http->Run(Request); }, [&](std::shared_ptr<IJob> Job) { return Jobs.TryAdd(std::move(Job)); });
 		const auto Start = TClock::now();
 		while(!Package.Done() && Seconds(Start) < Budget)
 		{
@@ -468,7 +470,9 @@ int main(int argc, const char **argv)
 			return Fetch(argv[2], argv[3], argv[4], std::stod(argv[5]), std::stoll(argv[6]));
 		if(argc == 5 && std::string(argv[1]) == "segmented")
 			return Segmented(argv[2], argv[3], std::stod(argv[4]));
-		throw std::runtime_error("usage: sources | release FILE | info FILE VERSION portable|normal | verify PACKAGE SIG MANIFEST SIG | fetch URL tmp/FILE direct|system|environment BUDGET MAX_BYTES");
+		if(argc == 8 && std::string(argv[1]) == "throughput")
+			return Throughput(argv[2], argv[3], std::stoi(argv[4]), std::stod(argv[5]), std::stoll(argv[6]), argv[7]);
+		throw std::runtime_error("usage: sources | release FILE | info FILE VERSION portable|normal | verify PACKAGE SIG MANIFEST SIG | fetch URL tmp/FILE direct|system|environment BUDGET MAX_BYTES | segmented URL tmp/FILE BUDGET | throughput URL tmp/FILE SEGMENTS BUDGET MAX_BYTES direct|system");
 	}
 	catch(const std::exception &Error)
 	{

@@ -493,6 +493,8 @@ try
 	};
 	const char *apPaths[] = {m_aUpdatePackageTmp, m_aUpdatePackageSignatureTmp, m_aUpdateManifestTmp, m_aUpdateManifestSignatureTmp};
 	const int64_t aMaxSizes[] = {QMCLIENT_UPDATE_MAX_PACKAGE_SIZE, 64, QMCLIENT_UPDATE_MAX_MANIFEST_SIZE, 64};
+	// 官方源保留 8 段并发；镜像源回到 4 段，避免镜像限流或整包回退拖慢下载。
+	const int PackageSegments = m_UpdateDownloadAttempt.Current()->m_Prefix.empty() ? qm_update::QMCLIENT_MAX_PACKAGE_SEGMENTS : qm_update::QMCLIENT_MIRROR_MAX_PACKAGE_SEGMENTS;
 	if(!m_UpdateDownloadTasks.TryStart([&](qm_update::CDownloadTasks::EFile File, std::shared_ptr<IHttpRequest> &pTask, std::shared_ptr<qm_update::CPackageFileCleanup> &pCleanup) {
 		   const std::string Url = m_UpdateDownloadAttempt.Current()->m_Prefix + apUrls[File];
 		   if(File == qm_update::CDownloadTasks::PACKAGE)
@@ -504,7 +506,7 @@ try
 					   Http()->Run(Request);
 				   }
 				   else
-					   RunUpdateHttp(Request); }, [this](std::shared_ptr<IJob> Job) { return Engine()->TryAddJob(std::move(Job)); });
+					   RunUpdateHttp(Request); }, [this](std::shared_ptr<IJob> Job) { return Engine()->TryAddJob(std::move(Job)); }, [](const std::string &Address) -> std::shared_ptr<IHttpRequest> { return HttpGet(Address.c_str()); }, PackageSegments);
 			   pTask = m_pUpdatePackageDownload;
 			   return;
 		   }
