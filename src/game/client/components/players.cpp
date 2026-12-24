@@ -2068,6 +2068,8 @@ void CPlayers::OnRender()
 	// 练习参与者可能不在当前服务器快照里（服务器侧死亡、暂停或短暂离线），
 	// 但分支世界仍在模拟它。可用性以分支角色为准，否则画面上人会消失、碰撞体还在。
 	const auto IsRenderableClient = [&](int ClientId) {
+		if(GameClient()->m_FastPractice.IsPracticeCharacterHidden(ClientId))
+			return false;
 		return IsPlayerInfoAvailable(ClientId) ||
 		       GameClient()->m_FastPractice.ResolvePracticeCharacter(ClientId) != nullptr;
 	};

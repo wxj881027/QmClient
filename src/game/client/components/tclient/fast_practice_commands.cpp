@@ -651,6 +651,40 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 		return false;
 	}
 
+	if(!vArgs.empty() &&
+		(str_comp_nocase(vArgs[0].c_str(), "/spec") == 0 || str_comp_nocase(vArgs[0].c_str(), "/pause") == 0))
+	{
+		// /spec 仍交给服务器切换暂停与自由视角；但快速练习不走服务器练习队伍，
+		// 地图没开 sv_pauseable 时服务器只会进入 PAUSE_PAUSED。客户端记住这次
+		// 暂停由 /spec 发起，分支世界照样按真旁观（落地隐藏 + x_spec 轮廓）处理。
+		const int ClientId = CurrentLocalPracticeId();
+		if(ClientId >= 0 && IsPracticeParticipant(ClientId))
+		{
+			const auto &ClientData = GameClient()->m_aClients[ClientId];
+			const bool CurrentlyPaused = ClientData.m_Paused || ClientData.m_Spec ||
+						     GameClient()->m_Snap.m_SpecInfo.m_Active ||
+						     (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
+			if(str_comp_nocase(vArgs[0].c_str(), "/spec") == 0)
+			{
+				if(!CurrentlyPaused)
+				{
+					m_aPracticeSpecRequested[ClientId] = true;
+					m_aPracticeSpecObservedPaused[ClientId] = false;
+					m_aPracticeSpecRequestDeadline[ClientId] = Client()->GameTick(g_Config.m_ClDummy) + 2 * Client()->GameTickSpeed();
+				}
+				// 已暂停时 /spec 是恢复：标记保留到服务器真正解除暂停，期间地图
+				// 不支持 spec 时也不会因本地标记提前变回 PAUSE 语义。
+			}
+			else if(!CurrentlyPaused)
+			{
+				m_aPracticeSpecRequested[ClientId] = false;
+				m_aPracticeSpecObservedPaused[ClientId] = false;
+				m_aPracticeSpecRequestDeadline[ClientId] = 0;
+			}
+		}
+		return false;
+	}
+
 	if(!vArgs.empty() && str_comp_nocase(vArgs[0].c_str(), "/restart") == 0)
 	{
 		// 重开会替换整个世界（连同角色），不能继续使用下面缓存的 pBaseChar，

@@ -2,8 +2,11 @@
 
 #include <game/client/components/qmclient/practice_branch_state.h>
 #include <game/client/components/qmclient/practice_predict_plan.h>
+#include <game/collision.h>
+#include <game/layers.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
 #include <algorithm>
@@ -146,6 +149,119 @@ TEST(QmFastPracticePredictLoopRecovery, SpectatingDoesNotSwingEitherHammerAndThe
 		pChar->OnDirectInput(&Press);
 		EXPECT_EQ(pChar->GetAttackTick(), World.GameTick());
 	}
+}
+
+TEST(QmFastPracticePredictLoopRecovery, ServerPauseKeepsLastInputPhysicsInsteadOfFreezing)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	CPredictionTestWorld World;
+	World.Init(&Collision, World.TuningList(), nullptr);
+	World.m_GameTick = 100;
+	World.m_WorldConfig.m_PredictWeapons = true;
+
+	CNetObj_Character Snap = {};
+	Snap.m_HookState = HOOK_IDLE;
+	Snap.m_HookedPlayer = -1;
+	Snap.m_Weapon = WEAPON_HAMMER;
+	Snap.m_AttackTick = 10;
+	auto *pChar = new CCharacter(&World, 0, &Snap);
+	World.InsertEntity(pChar);
+
+	CCharacterCore Core = pChar->GetCore();
+	Core.m_Pos = vec2(100.0f, 100.0f);
+	Core.m_HookState = HOOK_GRABBED;
+	Core.m_HookPos = vec2(200.0f, 100.0f);
+	Core.SetHookedPlayer(-1);
+	pChar->SetCore(Core);
+	pChar->m_Pos = Core.m_Pos;
+
+	// /pause 前角色按住钩子；暂停后服务器不再收新输入，但角色仍在世界里用上一份
+	// 输入继续物理。分支世界直接 tick、不喂中性输入，钩子才会继续拉着 Tee 走。
+	CNetObj_PlayerInput HookInput = {};
+	HookInput.m_TargetX = 1;
+	HookInput.m_Hook = 1;
+	pChar->OnDirectInput(&HookInput);
+	pChar->OnPredictedInput(&HookInput);
+	const vec2 BeforePos = pChar->Core()->m_Pos;
+	const float BeforeVelX = pChar->Core()->m_Vel.x;
+	for(int I = 0; I < 3; ++I)
+	{
+		World.m_GameTick++;
+		pChar->Tick();
+	}
+	EXPECT_FALSE(pChar->m_PredictedDead);
+	EXPECT_EQ(pChar->Core()->m_HookState, HOOK_GRABBED);
+	EXPECT_GT(pChar->Core()->m_Vel.x, BeforeVelX);
+	EXPECT_EQ(pChar->Core()->m_Pos, BeforePos);
+
+	// 暂停期间没有新开火边沿，不会误出锤；恢复后按下开火仍然能挥锤
+	// （离开旁观不能把按住的开火或下一次点击吞进冷却）。
+	EXPECT_EQ(pChar->GetAttackTick(), 10);
+	CNetObj_PlayerInput Press = *pChar->LatestInput();
+	Press.m_Fire = QmInputCounterAfterEvent(Press.m_Fire, 1);
+	pChar->OnDirectInput(&Press);
+	EXPECT_EQ(pChar->GetAttackTick(), World.m_GameTick);
+}
+
+TEST(QmFastPracticePredictLoopRecovery, ServerSpecPauseKeepsGroundHookAndReleasesPlayerHook)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	CPredictionTestWorld World;
+	World.Init(&Collision, World.TuningList(), nullptr);
+	World.m_WorldConfig.m_PredictWeapons = true;
+	CNetObj_Character Snap = {};
+	Snap.m_HookState = HOOK_IDLE;
+	Snap.m_HookedPlayer = -1;
+	Snap.m_Weapon = WEAPON_HAMMER;
+
+	auto *pGroundHook = new CCharacter(&World, 0, &Snap);
+	World.InsertEntity(pGroundHook);
+	CCharacterCore GroundCore = pGroundHook->GetCore();
+	GroundCore.m_Pos = vec2(100.0f, 100.0f);
+	GroundCore.m_HookState = HOOK_GRABBED;
+	GroundCore.m_HookPos = vec2(160.0f, 60.0f);
+	GroundCore.m_HookDir = vec2(1.0f, -1.0f);
+	GroundCore.SetHookedPlayer(-1);
+	pGroundHook->SetCore(GroundCore);
+
+	auto *pTarget = new CCharacter(&World, 2, &Snap);
+	World.InsertEntity(pTarget);
+	Snap.m_X = 256;
+	auto *pPlayerHook = new CCharacter(&World, 1, &Snap);
+	World.InsertEntity(pPlayerHook);
+	CCharacterCore PlayerCore = pPlayerHook->GetCore();
+	PlayerCore.m_Pos = vec2(200.0f, 100.0f);
+	PlayerCore.m_HookState = HOOK_GRABBED;
+	PlayerCore.m_HookPos = vec2(100.0f, 100.0f);
+	PlayerCore.SetHookedPlayer(2);
+	pPlayerHook->SetCore(PlayerCore);
+
+	// 服务器 CCharacter::Pause(true) 只断开挂在玩家身上的钩子；
+	// 挂在墙/地面上的钩子随隐藏角色保留在核心状态里。
+	QmApplyPracticeServerSpecPause(pGroundHook, World);
+	EXPECT_TRUE(pGroundHook->m_PredictedDead);
+	EXPECT_EQ(pGroundHook->Core()->m_HookState, HOOK_GRABBED);
+	EXPECT_EQ(pGroundHook->Core()->HookedPlayer(), -1);
+	EXPECT_NEAR(pGroundHook->Core()->m_HookPos.x, 160.0f, 0.001f);
+	EXPECT_NEAR(pGroundHook->Core()->m_HookPos.y, 60.0f, 0.001f);
+
+	QmApplyPracticeServerSpecPause(pPlayerHook, World);
+	EXPECT_TRUE(pPlayerHook->m_PredictedDead);
+	EXPECT_EQ(pPlayerHook->Core()->m_HookState, HOOK_RETRACTED);
+	EXPECT_EQ(pPlayerHook->Core()->HookedPlayer(), -1);
+	EXPECT_NEAR(pPlayerHook->Core()->m_HookPos.x, 200.0f, 0.001f);
+	EXPECT_NEAR(pPlayerHook->Core()->m_HookPos.y, 100.0f, 0.001f);
+
+	// 落地静止判定用的是服务器 CanSpec 口径：站在地面且本 tick 没有位移。
+	EXPECT_FALSE(QmPracticeCanServerSpecPause(pGroundHook));
 }
 
 TEST(QmFastPracticePredictLoopRecovery, LateDummyAttachLeavesTheOtherCoreToTheMainLoop)

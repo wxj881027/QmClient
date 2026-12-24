@@ -8409,10 +8409,16 @@ void CGameClient::UpdateRenderedCharacters()
 			m_aClients[i].m_RenderPrev.m_Emote = Emote;
 			// 冻结状态也只有分支世界知道：快照里的 FreezeEnd 属于服务器时间线。
 			// 本地/分身 Tee 的冻结皮肤与武器隐藏读 m_Predicted，HUD 读 ClientData；
-			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖。
+			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖为分支状态。
 			if(pPracticeChar)
+				QmApplyPracticeRenderState(m_aClients[i], pPracticeChar->GetCore());
+			// /spec 落地静止后服务器把角色移出世界，只在原位置保留 x_spec 轮廓；
+			// 分支角色留在世界供 /tc 与恢复使用，这里隐藏正身并发出轮廓位置。
+			if(m_FastPractice.IsPracticeCharacterHidden(i))
 			{
-				QmApplyPracticeRenderFreeze(m_aClients[i], QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
+				m_aClients[i].m_PredictedDead = true;
+				m_aClients[i].m_SpecCharPresent = true;
+				m_aClients[i].m_SpecChar = Pos;
 			}
 		}
 		m_aClients[i].m_RenderPos = Pos;

@@ -2081,8 +2081,9 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 		Alpha *= std::clamp(1.0f - std::pow(distance(GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy], Position) / 200.0f, 16.0f), 0.0f, 1.0f);
 	if(OtherTeam)
 		Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
-	// 名牌跟着服务器侧 Tee 走：影子整组隐藏时名牌也一起消失。
-	Alpha = GameClient()->m_FastPractice.ServerTeeAlpha(pPlayerInfo->m_ClientId, Alpha);
+	// 名牌跟着服务器侧 Tee 走：影子整组隐藏时名牌也一起消失；但影子透明度只作用在
+	// Tee 本体上，否则名字与强弱钩会淡到几乎不可见。
+	Alpha = GameClient()->m_FastPractice.ServerTeeNameplateAlpha(pPlayerInfo->m_ClientId, Alpha);
 	Data.m_CoordXAlignColor.a *= Alpha;
 
 	Data.m_Color = NameplateTextColor(*GameClient(), ClientId);

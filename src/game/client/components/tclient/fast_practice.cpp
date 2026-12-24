@@ -281,6 +281,11 @@ void CFastPractice::ResetPracticeState()
 	m_EnableDummyClientId = -1;
 	m_PracticeWorldInitialized = false;
 	m_SpectatingBranch = false;
+	m_SpectateMode = EPracticeSpectateMode::NONE;
+	m_aServerSpecHidden.fill(false);
+	m_aPracticeSpecRequested.fill(false);
+	m_aPracticeSpecObservedPaused.fill(false);
+	m_aPracticeSpecRequestDeadline.fill(0);
 	m_HasDummyAnchor = false;
 	m_HasPendingLocalTee = false;
 	m_PendingLocalTee = {};
@@ -515,6 +520,11 @@ bool CFastPractice::IsPracticeParticipant(int ClientId) const
 	return ClientId == m_EnableLocalClientId || (m_EnableDummyClientId >= 0 && ClientId == m_EnableDummyClientId);
 }
 
+bool CFastPractice::IsPracticeCharacterHidden(int ClientId) const
+{
+	return ClientId >= 0 && ClientId < MAX_CLIENTS && m_aServerSpecHidden[ClientId];
+}
+
 float CFastPractice::ServerTeeAlpha(int ClientId, float DefaultAlpha) const
 {
 	// 参与者渲染的是分支世界里的自己，必须保持原样；其余客户端（包括其他玩家）
@@ -527,6 +537,14 @@ float CFastPractice::ServerTeeAlpha(int ClientId, float DefaultAlpha) const
 		return 0.0f;
 	const float GhostAlpha = std::clamp(g_Config.m_QmFastPracticeMainWorldAlpha, 0, 100) / 100.0f;
 	return std::min(DefaultAlpha, GhostAlpha);
+}
+
+float CFastPractice::ServerTeeNameplateAlpha(int ClientId, float DefaultAlpha) const
+{
+	if(!m_Enabled || ClientId < 0 || IsPracticeParticipant(ClientId))
+		return DefaultAlpha;
+	// 整组关闭影子时名牌一起隐藏；只调低影子透明度时名牌保持正常亮度。
+	return g_Config.m_QmFastPracticeShowMainWorld ? DefaultAlpha : 0.0f;
 }
 
 float CFastPractice::ServerTeeShadowAlpha(int ClientId, float DefaultAlpha) const
@@ -1060,6 +1078,28 @@ bool CFastPractice::InitPracticeWorld()
 	};
 	std::array<SPracticeWeaponCarry, NUM_DUMMIES> aWeaponCarry{};
 	const int aWeaponClientIds[NUM_DUMMIES] = {m_EnableLocalClientId, m_EnableDummyClientId};
+	// 碰撞/攻击/钩子命中开关也是分支世界状态；重新 fork 时不能退回服务器快照。
+	// 新接入的分身没有旧分支状态，后面继承本体的交互开关，避免分身无法攻击。
+	struct SPracticeInteractionCarry
+	{
+		bool m_Valid = false;
+		CCharacterCore m_Core;
+	};
+	std::array<SPracticeInteractionCarry, NUM_DUMMIES> aInteractionCarry{};
+	if(m_PracticeBranchLive)
+	{
+		for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
+		{
+			const int ClientId = aWeaponClientIds[Slot];
+			if(ClientId < 0 || ClientId >= MAX_CLIENTS || (Slot == 1 && ClientId == aWeaponClientIds[0]))
+				continue;
+			if(CCharacter *pPrevious = m_PracticeBaseWorld.GetCharacterById(ClientId))
+			{
+				aInteractionCarry[Slot].m_Valid = true;
+				aInteractionCarry[Slot].m_Core = pPrevious->GetCore();
+			}
+		}
+	}
 	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
 	{
 		const int ClientId = aWeaponClientIds[Slot];
@@ -1119,6 +1159,34 @@ bool CFastPractice::InitPracticeWorld()
 		pChar->SetCore(Core);
 		pChar->SetLastWeapon(Carry.m_LastWeapon >= 0 && Carry.m_LastWeapon < NUM_WEAPONS ? Carry.m_LastWeapon : Core.m_ActiveWeapon);
 		pChar->SetQueuedWeapon(Carry.m_QueuedWeapon);
+	}
+	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
+	{
+		const int ClientId = aWeaponClientIds[Slot];
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || (Slot == 1 && ClientId == aWeaponClientIds[0]))
+			continue;
+		CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(ClientId);
+		if(pChar == nullptr)
+			continue;
+		const CCharacterCore *pSource = nullptr;
+		if(aInteractionCarry[Slot].m_Valid)
+			pSource = &aInteractionCarry[Slot].m_Core;
+		else if(Slot == 1)
+		{
+			// 新监听的分身继承本体当前的交互开关，而不是服务器快照里的旧值。
+			if(CCharacter *pMain = m_PracticeBaseWorld.GetCharacterById(m_EnableLocalClientId))
+				pSource = pMain->Core();
+		}
+		if(pSource == nullptr)
+			continue;
+		CCharacterCore Core = pChar->GetCore();
+		Core.m_CollisionDisabled = pSource->m_CollisionDisabled;
+		Core.m_HookHitDisabled = pSource->m_HookHitDisabled;
+		Core.m_HammerHitDisabled = pSource->m_HammerHitDisabled;
+		Core.m_ShotgunHitDisabled = pSource->m_ShotgunHitDisabled;
+		Core.m_GrenadeHitDisabled = pSource->m_GrenadeHitDisabled;
+		Core.m_LaserHitDisabled = pSource->m_LaserHitDisabled;
+		pChar->SetCore(Core);
 	}
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 	{
@@ -1679,6 +1747,7 @@ void CFastPractice::StandbyCharacter(CCharacter *pChar) const
 
 	CNetObj_PlayerInput NeutralInput = *pChar->LatestInput();
 	QmNeutralizePracticeInput(NeutralInput);
+	QmPracticeCopyWeaponSelection(*pChar->LatestInput(), NeutralInput);
 	pChar->SetInput(&NeutralInput);
 
 	CCharacterCore Core = pChar->GetCore();
@@ -1693,6 +1762,109 @@ void CFastPractice::StandbyCharacter(CCharacter *pChar) const
 	Core.m_NewHook = false;
 	Core.m_TriggeredEvents = 0;
 	pChar->SetCore(Core);
+}
+
+void CFastPractice::UpdatePracticeSpecRequestState()
+{
+	const int NowTick = Client()->GameTick(g_Config.m_ClDummy);
+	const int aClientIds[2] = {m_EnableLocalClientId, m_EnableDummyClientId};
+	for(const int ClientId : aClientIds)
+	{
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+			continue;
+		const auto &Client = GameClient()->m_aClients[ClientId];
+		const bool ServerPaused = Client.m_Paused || Client.m_Spec;
+		if(ServerPaused)
+		{
+			if(m_aPracticeSpecRequested[ClientId])
+				m_aPracticeSpecObservedPaused[ClientId] = true;
+		}
+		else if(m_aPracticeSpecObservedPaused[ClientId])
+		{
+			// 服务器已解除这次暂停，本次 /spec 会话结束。
+			m_aPracticeSpecObservedPaused[ClientId] = false;
+			m_aPracticeSpecRequested[ClientId] = false;
+		}
+		else if(m_aPracticeSpecRequested[ClientId] && NowTick > m_aPracticeSpecRequestDeadline[ClientId])
+		{
+			m_aPracticeSpecRequested[ClientId] = false;
+		}
+	}
+}
+
+void CFastPractice::FinishPracticeBranchSpectating()
+{
+	const EPracticeSpectateMode PrevMode = m_SpectateMode;
+	m_SpectatingBranch = false;
+	m_SpectateMode = EPracticeSpectateMode::NONE;
+	ResumePracticeCharactersFromSpectate();
+
+	// 离开旁观的第一帧可能还没跨过本地 tick；这里立即把分支世界发布成
+	// 预测/渲染世界并同步本地角色核心，否则这一帧仍会显示旁观期间残留的
+	// 服务器预测世界和旧镜头位置，表现为屏幕回闪一下之前画面。
+	int LocalClientId = -1;
+	int DummyClientId = -1;
+	if(ResolvePracticeRoles(LocalClientId, DummyClientId))
+	{
+		if(m_PracticeWorldInitialized)
+		{
+			PublishPracticeWorldSnapshot(m_PracticeBaseWorld, LocalClientId, DummyClientId);
+			CapturePracticePrevCores();
+		}
+		GameClient()->m_PredictedDummyId = DummyClientId;
+	}
+	if(PrevMode == EPracticeSpectateMode::TEAM || PrevMode == EPracticeSpectateMode::NONE)
+	{
+		CapturePracticeInputFilterStates(true);
+		ReleaseBufferedActionInputState();
+		// 队伍旁观路径把控制输入计数器清零了，分支角色最新输入也要同步清零，
+		// 否则下一 tick CountInput 会看到历史差值并连续切枪。
+		if(m_PracticeWorldInitialized)
+		{
+			if(CCharacter *pMain = m_PracticeBaseWorld.GetCharacterById(m_EnableLocalClientId))
+				NormalizeWeaponSelectionInput(pMain);
+			if(CCharacter *pDummy = m_PracticeBaseWorld.GetCharacterById(m_EnableDummyClientId))
+				NormalizeWeaponSelectionInput(pDummy);
+		}
+		m_SuppressFireOnNextPredictTick = true;
+		m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
+	}
+}
+
+bool CFastPractice::ResolveLocalServerPauseMode(bool &Paused, bool &Spec) const
+{
+	Paused = false;
+	Spec = false;
+	if(!m_Enabled)
+		return false;
+	int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
+	if(LocalClientId < 0 || LocalClientId >= MAX_CLIENTS)
+		LocalClientId = m_EnableLocalClientId;
+	if(LocalClientId < 0 || LocalClientId >= MAX_CLIENTS)
+		LocalClientId = m_EnableDummyClientId;
+	if(LocalClientId < 0 || LocalClientId >= MAX_CLIENTS)
+		return false;
+	Paused = GameClient()->m_aClients[LocalClientId].m_Paused;
+	Spec = GameClient()->m_aClients[LocalClientId].m_Spec;
+	return Paused || Spec;
+}
+
+void CFastPractice::ResumePracticeCharactersFromSpectate()
+{
+	const int aClientIds[2] = {m_EnableLocalClientId, m_EnableDummyClientId};
+	for(const int ClientId : aClientIds)
+	{
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || !m_aServerSpecHidden[ClientId])
+			continue;
+		if(CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(ClientId))
+		{
+			// 对齐服务器 CPlayer::Pause(PAUSE_NONE) 重新插入角色：速度归零，
+			// 位置、钩子状态与输入沿用旁观期间的结果（/tc 可以移动隐藏中的角色）。
+			pChar->m_PredictedDead = false;
+			pChar->ResetVelocity();
+		}
+	}
+	m_aServerSpecHidden.fill(false);
 }
 
 void CFastPractice::PrepareForSpectating()
@@ -1872,9 +2044,11 @@ bool CFastPractice::RestartPracticeFromStart()
 	const auto NeutralizeRestartedInput = [](CCharacter *pChar, int Fire) {
 		if(!pChar)
 			return;
+		const CNetObj_PlayerInput Latest = *pChar->LatestInput();
 		CNetObj_PlayerInput NeutralInput = {};
 		NeutralInput.m_TargetY = -1;
 		NeutralInput.m_Fire = Fire;
+		QmPracticeCopyWeaponSelection(Latest, NeutralInput);
 		pChar->SetInput(&NeutralInput);
 		pChar->ResetInput();
 	};
@@ -2137,6 +2311,23 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		return;
 	}
 
+	bool ServerPaused = false;
+	bool ServerSpec = false;
+	const bool HasServerPauseMode = ResolveLocalServerPauseMode(ServerPaused, ServerSpec);
+	const bool TeamSpectating = GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS;
+	const bool SpecRequested =
+		(m_EnableLocalClientId >= 0 && m_EnableLocalClientId < MAX_CLIENTS && m_aPracticeSpecRequested[m_EnableLocalClientId]) ||
+		(DummyClientId >= 0 && DummyClientId < MAX_CLIENTS && m_aPracticeSpecRequested[DummyClientId]);
+	if(TeamSpectating)
+		m_SpectateMode = EPracticeSpectateMode::TEAM;
+	else if(HasServerPauseMode && (ServerSpec || SpecRequested))
+		m_SpectateMode = EPracticeSpectateMode::SERVER_SPEC;
+	else if(HasServerPauseMode)
+		m_SpectateMode = EPracticeSpectateMode::SERVER_PAUSE;
+	else
+		m_SpectateMode = EPracticeSpectateMode::TEAM;
+	const bool ServerPauseMode = m_SpectateMode == EPracticeSpectateMode::SERVER_PAUSE || m_SpectateMode == EPracticeSpectateMode::SERVER_SPEC;
+
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseTick, Client()->GameTickSpeed());
 	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
 	{
@@ -2153,15 +2344,55 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		// 分支只在事件屏障之后创建自己的事件，随后在本函数末尾统一记账。
 		m_PracticeBaseWorld.m_WorldConfig.m_PredictEvents = QmPracticeTickAllowsPredictedEvents(Tick, m_EventBarrierTick);
 
-		// 玩家不操控时两个参与者都保持中性输入，分支世界继续按自己的时间线走。
-		CNetObj_PlayerInput LocalInput = QmBuildPracticeSpectatorInput(*pLocalChar->LatestInput());
-		CNetObj_PlayerInput DummyInput = pDummyChar ? QmBuildPracticeSpectatorInput(*pDummyChar->LatestInput()) : CNetObj_PlayerInput{};
+		const auto ApplyHiddenState = [&](CCharacter *pChar) {
+			if(!pChar || pChar->GetCid() < 0 || pChar->GetCid() >= MAX_CLIENTS)
+				return;
+			if(m_aServerSpecHidden[pChar->GetCid()])
+				pChar->m_PredictedDead = true;
+		};
+		ApplyHiddenState(pLocalChar);
+		ApplyHiddenState(pDummyChar);
 
 		const vec2 LocalPosBeforeTick = pLocalChar->Core()->m_Pos;
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
 		CapturePracticePrevCores();
-		ApplyPracticeActorInputs(pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, Tick, TargetTick);
-		StepPracticeWorld(GameClient(), m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr);
+
+		if(ServerPauseMode)
+		{
+			if(m_SpectateMode == EPracticeSpectateMode::SERVER_SPEC)
+			{
+				// 对齐服务器 CPlayer::ProcessPause：/spec 期间角色仍在世界里按上一份
+				// 输入物理，落地且本 tick 没移动后才移出世界并保留 x_spec 轮廓。
+				const auto TryPauseForSpec = [&](CCharacter *pChar) {
+					if(!pChar || pChar->GetCid() < 0 || pChar->GetCid() >= MAX_CLIENTS)
+						return;
+					if(m_aServerSpecHidden[pChar->GetCid()] || !QmPracticeCanServerSpecPause(pChar))
+						return;
+					QmApplyPracticeServerSpecPause(pChar, m_PracticeBaseWorld);
+					m_aServerSpecHidden[pChar->GetCid()] = true;
+				};
+				TryPauseForSpec(pLocalChar);
+				TryPauseForSpec(pDummyChar);
+			}
+
+			// 服务器 /pause、/spec 都不再调用 OnDirectInput/OnPredictedInput：角色沿用
+			// 暂停前最后一份输入继续物理（钩住仍会被拖动），所以这里直接推进世界，
+			// 不送中性输入，也不冻结角色。
+			pLocalChar->m_CanMoveInFreeze = g_Config.m_ClPredictFreeze == 2 &&
+							TargetTick - 1 - TargetTick % 2 <= Tick;
+			if(pDummyChar)
+				pDummyChar->m_CanMoveInFreeze = false;
+			m_PracticeBaseWorld.m_GameTick = Tick;
+		}
+		else
+		{
+			// 队伍旁观/兼容旧协议：沿用待机中性输入，避免把本地操控输入带进旁观世界。
+			CNetObj_PlayerInput LocalInput = QmBuildPracticeSpectatorInput(*pLocalChar->LatestInput());
+			CNetObj_PlayerInput DummyInput = pDummyChar ? QmBuildPracticeSpectatorInput(*pDummyChar->LatestInput()) : CNetObj_PlayerInput{};
+
+			ApplyPracticeActorInputs(pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, Tick, TargetTick);
+			StepPracticeWorld(GameClient(), m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr);
+		}
 		TickPracticeGuns(m_PracticeBaseWorld, Tick);
 		m_PracticeBaseWorld.Tick();
 
@@ -2200,19 +2431,34 @@ bool CFastPractice::UpdateLocalPrediction()
 	}
 	// 每帧保留快速输入的按键边沿和瞄准方向。只有跨过本地 tick 边界才消费
 	// 控制输入并推进世界，收到额外快照时保留上一帧的快速输入预览。
+	UpdatePracticeSpecRequestState();
 	const bool Advanced = m_Clock.Advance(time_get(), Client()->GameTickSpeed());
 	if(Advanced)
 		SamplePracticeInputs();
 	const bool Playing = ForcePredictPractice() && !IsPracticeServerPauseActive();
 	if(Playing && GameClient()->IsFastInputActive())
 		GameClient()->CheckNewInput();
+
+	bool LocalPaused = false;
+	bool LocalSpec = false;
+	const bool HasLocalPauseMode = ResolveLocalServerPauseMode(LocalPaused, LocalSpec);
+	const bool SpectatingNow = GameClient()->m_Snap.m_SpecInfo.m_Active || HasLocalPauseMode ||
+				   (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
+	// 离开旁观必须在帧首立即恢复并发布分支世界，不能等下一次本地 tick；
+	// 否则第一帧仍会渲染旁观期间留在预测世界里的服务器身影和旧镜头位置。
+	if(m_SpectatingBranch && !SpectatingNow)
+	{
+		FinishPracticeBranchSpectating();
+		if(!Advanced)
+			return m_PracticeWorldInitialized && ForcePredictPractice();
+	}
 	if(!Advanced)
 		return m_PracticeWorldInitialized && Playing;
 
 	GameClient()->UpdateQmAxiomPrediction();
 
 	// 旁观优先于“服务器暂停”判断：pause 型旁观在快照里同样带 paused 标记。
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
+	if(SpectatingNow)
 	{
 		// 旁观不结束练习也不暂停救援计时：分支世界继续推进并保持渲染/镜头权威。这里直接推进
 		// m_PracticeBaseWorld，因为旁观期间 m_PredictedWorld 已归服务器预测。
@@ -2225,17 +2471,6 @@ bool CFastPractice::UpdateLocalPrediction()
 	{
 		FreezePracticeWorldForServerPause();
 		return false;
-	}
-	if(m_SpectatingBranch)
-	{
-		// 旁观期间分支已经按本地时钟推进，回到游戏时
-		// 直接接回，不再补跳；只清理旁观期间保留的输入状态。
-		m_SpectatingBranch = false;
-		CapturePracticePrevCores();
-		CapturePracticeInputFilterStates();
-		ReleaseBufferedActionInputState();
-		m_SuppressFireOnNextPredictTick = true;
-		m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
 	}
 	// 分身连接断开：降级为本体单人练习，并重新 fork 去掉分支世界里的残留分身。
 	// 重新 fork 会把本地角色换到服务器世界的位置，先存住分支里的本地 tee。
@@ -2408,10 +2643,11 @@ bool CFastPractice::UpdateLocalPrediction()
 		const bool SuppressCooldownTick = Tick >= BaseGameTick + 1 && m_InputSuppressTicks > 0;
 		if(SuppressTransitionTick || SuppressCooldownTick)
 		{
-			// 开火状态沿用上一 tick，避免把松手边沿当成一次开火。
-			QmPracticeSuppressActionInput(*pInputData, pLocalChar->LatestInput()->m_Fire);
+			// 开火状态沿用上一 tick，避免把松手边沿当成一次开火；换武器计数器
+			// 不能清零，否则压制结束那一 tick 会把历史累计值算成连续切枪。
+			QmPracticeSuppressFireInput(*pInputData, pLocalChar->LatestInput()->m_Fire);
 			if(pDummyInputData)
-				QmPracticeSuppressActionInput(*pDummyInputData, pDummyChar->LatestInput()->m_Fire);
+				QmPracticeSuppressFireInput(*pDummyInputData, pDummyChar->LatestInput()->m_Fire);
 			if(m_InputSuppressTicks > 0)
 				m_InputSuppressTicks--;
 			m_SuppressFireOnNextPredictTick = false;
@@ -2665,9 +2901,13 @@ void CFastPractice::OnNewSnapshot()
 		return;
 	}
 
-	// 自身旁观同样会带上 paused 标记，先认旁观，否则会被当成“服务器暂停”。
+	bool LocalPaused = false;
+	bool LocalSpec = false;
+	const bool HasLocalPauseMode = ResolveLocalServerPauseMode(LocalPaused, LocalSpec);
+	// 自身旁观/暂停同样会带上 paused 标记，先认旁观，否则会被当成“服务器暂停”。
 	// 旁观期间分支仍按本地时钟推进，不冻结世界。
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
+	if(GameClient()->m_Snap.m_SpecInfo.m_Active || HasLocalPauseMode ||
+		(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
 	{
 		m_SpectatingBranch = m_PracticeWorldInitialized;
 		GameClient()->m_PredictedDummyId = -1;
@@ -2841,7 +3081,7 @@ int CFastPractice::FindClientByName(const char *pName) const
 	return -1;
 }
 
-void CFastPractice::NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFreezeFlags) const
+void CFastPractice::NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFreezeFlags, bool ResetHook) const
 {
 	if(!pChar)
 		return;
@@ -2850,13 +3090,18 @@ void CFastPractice::NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFre
 	Core.m_Vel = vec2(0.0f, 0.0f);
 	Core.m_Jumped = 0;
 	Core.m_JumpedTotal = 0;
-	Core.m_HookState = HOOK_RETRACTED;
-	Core.m_HookPos = Core.m_Pos;
-	Core.m_HookDir = vec2(0.0f, 0.0f);
-	Core.m_HookTick = 0;
-	Core.m_NewHook = false;
-	Core.SetHookedPlayer(-1);
-	Core.m_AttachedPlayers.clear();
+	if(ResetHook)
+	{
+		// 复位/重生后的钩子直接回到空闲，不留在 RETRACTED：按住钩子键时下一
+		// tick 仍能立刻发射，否则会一直卡到松手。
+		Core.m_HookState = HOOK_IDLE;
+		Core.m_HookPos = Core.m_Pos;
+		Core.m_HookDir = vec2(0.0f, 0.0f);
+		Core.m_HookTick = 0;
+		Core.m_NewHook = false;
+		Core.SetHookedPlayer(-1);
+		Core.m_AttachedPlayers.clear();
+	}
 	if(!KeepFreezeFlags)
 	{
 		Core.m_DeepFrozen = false;
@@ -2868,7 +3113,6 @@ void CFastPractice::NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFre
 	pChar->m_Pos = Core.m_Pos;
 	pChar->m_PrevPos = Core.m_Pos;
 	pChar->m_PrevPrevPos = Core.m_Pos;
-	pChar->ResetHook();
 	pChar->ResetVelocity();
 	if(!KeepFreezeFlags)
 	{
@@ -2878,11 +3122,14 @@ void CFastPractice::NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFre
 	pChar->m_CanMoveInFreeze = false;
 	pChar->m_FrozenLastTick = false;
 
+	const CNetObj_PlayerInput Latest = *pChar->LatestInput();
 	CNetObj_PlayerInput NeutralInput = {};
 	NeutralInput.m_TargetY = -1;
 	// SetInput 会连"最新输入"一起覆盖。开火状态一旦被清零，下一 tick 恢复按住
-	// 就会被 CountInput 记成一次新的按下——传送落地后莫名挥一锤。
-	NeutralInput.m_Fire = pChar->LatestInput()->m_Fire;
+	// 就会被 CountInput 记成一次新的按下——传送落地后莫名挥一锤。换武器字段
+	// 同样是计数器，归零后恢复真实输入会把历史累计值算成连续切枪。
+	NeutralInput.m_Fire = Latest.m_Fire;
+	QmPracticeCopyWeaponSelection(Latest, NeutralInput);
 	pChar->SetInput(&NeutralInput);
 	pChar->ResetInput();
 }
@@ -2946,7 +3193,8 @@ void CFastPractice::TeleportCharacter(CCharacter *pChar, const vec2 &Pos) const
 	pChar->m_Pos = Pos;
 	pChar->m_PrevPos = Pos;
 	pChar->m_PrevPrevPos = Pos;
-	NormalizeCharacterAfterReset(pChar, false);
+	// 与服务器 /tp、/tc 一致：传送只挪位置并清速度/跳跃/冻结，不断开已经挂住的钩子。
+	NormalizeCharacterAfterReset(pChar, false, false);
 }
 
 void CFastPractice::RecordPracticeCommandTeleport(int ClientId, CCharacter *pChar)
@@ -3015,11 +3263,13 @@ void CFastPractice::ApplyPracticeRescueTee(CCharacter *pChar, const SQmPracticeS
 	// 服务器 CSaveTee::Load 末尾用 SetSolo 同时更新角色核心与队伍核心。
 	pChar->SetSolo(Tee.m_Solo);
 
-	// 与 NormalizeCharacterAfterReset 相同的输入处理：保留开火按下状态，
-	// 否则松手后的第一 tick 会被 CountInput 记成新的按下，落地就挥一锤。
+	// 与 NormalizeCharacterAfterReset 相同的输入处理：保留开火按下状态与换武器
+	// 计数器，否则松手后的第一 tick 会被 CountInput 记成新的按下/连续切枪。
+	const CNetObj_PlayerInput Latest = *pChar->LatestInput();
 	CNetObj_PlayerInput NeutralInput = {};
 	NeutralInput.m_TargetY = -1;
-	NeutralInput.m_Fire = pChar->LatestInput()->m_Fire;
+	NeutralInput.m_Fire = Latest.m_Fire;
+	QmPracticeCopyWeaponSelection(Latest, NeutralInput);
 	pChar->SetInput(&NeutralInput);
 	pChar->ResetInput();
 }

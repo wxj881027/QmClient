@@ -60,12 +60,17 @@ public:
 	bool ForcePredictPractice() const;
 	void InvalidateBufferedInputState();
 	bool IsPracticeParticipant(int ClientId) const;
+	// /spec 落地静止后服务器把角色移出世界，只保留 x_spec 轮廓；分支世界同样
+	// 停止 tick 并隐藏正身，避免渲染成还站在地图里。
+	bool IsPracticeCharacterHidden(int ClientId) const;
 	// 练习参与者的表情以分支时间线为准：服务器 AFK 或快照失活时用本地默认眼睛，
 	// 手动 /emote 在有效期内覆盖；非参与者仍返回服务器快照值。
 	int ResolvePracticeEyeEmote(int ClientId, int ServerEmote, bool ServerActive, bool ServerAfk);
 	// 非参与者都停在服务器时间线上，练习期间只作画面参照物。影子开关和
 	// 不透明度统一管这一整组，不是只管自己的主世界影子。
 	float ServerTeeAlpha(int ClientId, float DefaultAlpha) const;
+	// 名牌与强弱钩不乘影子透明度，否则淡到不可见；只在整组隐藏时一起消失。
+	float ServerTeeNameplateAlpha(int ClientId, float DefaultAlpha) const;
 	// 未预测影子（cl_unpredicted_shadow）的透明度。练习参与者的影子来自
 	// 主世界快照，缩放视野时会从分支 Tee 背后露出来，练习期间必须隐藏。
 	float ServerTeeShadowAlpha(int ClientId, float DefaultAlpha) const;
@@ -166,9 +171,25 @@ private:
 	int m_EnableLocalClientId = -1;
 	int m_EnableDummyClientId = -1;
 	bool m_PracticeWorldInitialized = false;
-	// 旁观期间分支世界继续按自己的时间线推进，玩家不操控时两个参与者使用中性输入。
+	// 旁观期间分支世界仍按本地时间线推进。服务器 /pause 与 /spec 在角色落地前
+	// 都只停止接收新输入、按上一份输入继续物理；/spec 落地静止后才移除角色。
 	// 退出旁观直接接回当前分支状态，不再补跳时钟。
+	enum class EPracticeSpectateMode
+	{
+		NONE,
+		TEAM,
+		SERVER_PAUSE,
+		SERVER_SPEC,
+	};
 	bool m_SpectatingBranch = false;
+	EPracticeSpectateMode m_SpectateMode = EPracticeSpectateMode::NONE;
+	std::array<bool, MAX_CLIENTS> m_aServerSpecHidden{};
+	// 快速练习不看服务器地图的 sv_pauseable：/spec 在普通队伍可能只被服务器
+	// 当成 PAUSE_PAUSED。客户端记住本次暂停由 /spec 发起，分支世界按真旁观处理；
+	// 等服务器解除暂停后再清零，避免 /pause 与 /spec 串味。
+	std::array<bool, MAX_CLIENTS> m_aPracticeSpecRequested{};
+	std::array<bool, MAX_CLIENTS> m_aPracticeSpecObservedPaused{};
+	std::array<int, MAX_CLIENTS> m_aPracticeSpecRequestDeadline{};
 	bool m_HasDummyAnchor = false;
 	// 分身接入/断开会重新 fork 分支世界。这份待还原的本地 tee 让角色留在
 	// 练习分支的位置上，而不是被换回服务器世界里的 tee。
@@ -269,12 +290,17 @@ private:
 	bool IsPracticeServerPauseActive() const;
 	bool ShiftPracticeWorldTicks(int64_t TickDelta);
 	static bool ShiftPracticeGunTicks(std::vector<SPracticeGun> &vGuns, int64_t TickDelta, QmTickShift::EMode Mode);
-	// 旁观时 m_PredictedWorld 归服务器预测所有；这里直接推进分支世界，
-	// 用中性输入继续计时、机关与轨迹采样，退出旁观无需追赶。
+	// 旁观时 m_PredictedWorld 归服务器预测所有；这里直接推进分支世界。
+	// /pause、/spec 期间不喂新输入，角色按暂停前的输入继续物理；/spec 落地
+	// 静止后按服务器语义隐藏角色。退出旁观无需追赶。
 	void TickPracticeWorldDuringSpectate();
 	// 分支每推进一 tick 前把当前核心记成“上一 tick”，供旁观插值。
 	void CapturePracticePrevCores();
 	void FreezePracticeWorldForServerPause();
+	void ResumePracticeCharactersFromSpectate();
+	void FinishPracticeBranchSpectating();
+	void UpdatePracticeSpecRequestState();
+	bool ResolveLocalServerPauseMode(bool &Paused, bool &Spec) const;
 	void UpdateGhostData();
 	void UpdateGhostForClientId(int ClientId, SGhostData &Ghost);
 	int ApplyVisualFastInputPrediction(int FinalTickRegular, int LocalClientId, int DummyClientId, int LocalInputConn, int DummyInputConn);
@@ -339,6 +365,8 @@ public:
 	// 服务器快照里的 FreezeEnd 属于另一条世界线。返回 false 表示该 client
 	// 不在练习分支世界里，调用方回落到服务器快照。
 	bool ResolvePracticeCharacterCore(int ClientId, const CCharacterCore **ppCore, int &Tick);
+	// 当前实际控制的练习参与者（本体/分身）；公共菜单与状态读取用它，不能固定取主连接。
+	int CurrentLocalPracticeClientId() const { return CurrentLocalPracticeId(); }
 	// 分支世界里重建的静态激光。网络裁剪外的服务器快照没有它们，
 	// 渲染层必须自己遍历这棵树，才能让画面与分支碰撞一致。
 	CGameWorld *PracticeLightWorld();
@@ -366,7 +394,7 @@ private:
 	static bool ParseCommandArgs(const char *pLine, std::vector<std::string> &vArgs);
 	static bool ParseCoordinateToken(const char *pToken, float Base, float &Out);
 	int FindClientByName(const char *pName) const;
-	void NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFreezeFlags) const;
+	void NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFreezeFlags, bool ResetHook = true) const;
 	void NormalizeWeaponSelectionInput(CCharacter *pChar) const;
 	void TeleportCharacter(CCharacter *pChar, const vec2 &Pos) const;
 	// 把传送落地后的整份 tee 存成 /lasttp 记录，对齐服务器 m_LastTeleTee 的保存时机。
