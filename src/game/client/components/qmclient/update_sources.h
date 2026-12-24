@@ -43,7 +43,8 @@ namespace qm_update
 			{"https://gh-proxy.org/", "gh-proxy", 20, RELEASE | RAW | API},
 			// TLS 验证未通过，未批准任何能力；重新验证后才可启用。
 			{"https://cdn.gh-proxy.org/", "gh-proxy", 30, 0, false},
-			{"https://ghfast.top/", "ghproxy", 40, RELEASE | RAW},
+			// 截至 2026-12-24 已标记离线且 DNS 无法解析；保留条目但禁用，避免每次探测白等。
+			{"https://ghfast.top/", "ghproxy", 40, RELEASE | RAW, false},
 			{"https://ghproxy.net/", "ghproxy", 50, RELEASE | RAW},
 		};
 	}

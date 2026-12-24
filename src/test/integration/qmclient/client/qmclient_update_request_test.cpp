@@ -178,7 +178,7 @@ TEST_F(QmUpdateRequest, WrongHashAndHtmlPackagesNeverBecomeSuccessful)
 	m_vResponses[1]->Reply(200, "corrupt package");
 	EXPECT_EQ(m_Request.Poll(2), EState::RUNNING);
 	ASSERT_EQ(m_vResponses.size(), 3U);
-	EXPECT_EQ(m_vResponses[2]->Url(), "https://ghfast.top/" + s_Asset);
+	EXPECT_EQ(m_vResponses[2]->Url(), "https://ghproxy.net/" + s_Asset);
 	m_vResponses[2]->Reply(200, Good);
 	EXPECT_EQ(m_Request.Poll(3), EState::SUCCEEDED);
 }
